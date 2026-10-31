@@ -7,6 +7,9 @@ export type TickDuration = Brand<number, 'TickDuration'>;
 export type NoteId = Brand<string, 'NoteId'>;
 export type TrackId = Brand<string, 'TrackId'>;
 export type BasisId = Brand<string, 'BasisId'>;
+export type VoiceId = Brand<string, 'VoiceId'>;
+export type RunId = Brand<string, 'RunId'>;
+export type AudioSeconds = Brand<number, 'AudioSeconds'>;
 export type Velocity = Brand<number, 'Velocity'>;
 export type MidiNote = Brand<number, 'MidiNote'>;
 
@@ -93,6 +96,9 @@ export type ValueErrorCode =
   | 'empty-note-id'
   | 'empty-track-id'
   | 'empty-basis-id'
+  | 'empty-voice-id'
+  | 'empty-run-id'
+  | 'invalid-audio-seconds'
   | 'invalid-ratio';
 
 export type ValueError = Readonly<{

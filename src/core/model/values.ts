@@ -1,15 +1,18 @@
 import type {
+  AudioSeconds,
   BasisId,
   MidiNote,
   NoteId,
   Ratio,
   Result,
+  RunId,
   Tick,
   TickDuration,
   TrackId,
   ValueError,
   ValueErrorCode,
   Velocity,
+  VoiceId,
 } from './types';
 
 export const MIDI_NOTE_MAX = 127;
@@ -108,6 +111,37 @@ export function makeBasisId(input: string): Result<BasisId, ValueError> {
   }
 
   return ok(input as BasisId);
+}
+
+export function makeVoiceId(input: string): Result<VoiceId, ValueError> {
+  if (input.length === 0) {
+    return err(valueError('empty-voice-id', 'voice ID は空にできません。'));
+  }
+
+  return ok(input as VoiceId);
+}
+
+export function makeRunId(input: string): Result<RunId, ValueError> {
+  if (input.length === 0) {
+    return err(valueError('empty-run-id', 'run ID は空にできません。'));
+  }
+
+  return ok(input as RunId);
+}
+
+export function makeAudioSeconds(
+  input: number,
+): Result<AudioSeconds, ValueError> {
+  if (!Number.isFinite(input) || input < 0) {
+    return err(
+      valueError(
+        'invalid-audio-seconds',
+        'audio seconds は有限の非負数である必要があります。',
+      ),
+    );
+  }
+
+  return ok(input as AudioSeconds);
 }
 
 function greatestCommonDivisor(left: number, right: number): number {

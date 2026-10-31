@@ -1,4 +1,5 @@
 export type {
+  AudioSeconds,
   BasisDefinition,
   BasisId,
   Diagnostic,
@@ -17,6 +18,7 @@ export type {
   Ratio,
   RepresentativeProjection,
   Result,
+  RunId,
   Tick,
   TickDuration,
   TempoPoint,
@@ -28,17 +30,21 @@ export type {
   ValueError,
   ValueErrorCode,
   Velocity,
+  VoiceId,
 } from './types';
 export {
   err,
+  makeAudioSeconds,
   makeBasisId,
   makeDuration,
   makeMidiNote,
   makeNoteId,
   makeRatio,
+  makeRunId,
   makeTick,
   makeTrackId,
   makeVelocity,
+  makeVoiceId,
   MIDI_CHANNEL_MAX,
   MIDI_NOTE_MAX,
   ok,
@@ -47,3 +53,4 @@ export {
   VELOCITY_MIN,
 } from './values';
 export { makeNote, validateProject } from './validation';
+export { GM_PERCUSSION_CHANNEL, isPercussionTrack } from './track';

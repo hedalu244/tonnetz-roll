@@ -1,0 +1,149 @@
+import { describe, expect, test } from 'vitest';
+import fc from 'fast-check';
+import {
+  makeAudioSeconds,
+  makeRunId,
+  type Note,
+  type NoteId,
+  type Tick,
+  type TickDuration,
+  type TrackId,
+} from '../../src/core/model';
+import { tickToSeconds } from '../../src/core/timeline';
+import { planWindow, startTransport } from '../../src/application/transport';
+import { createProject, deepFreeze } from '../fixtures/project';
+
+function audioSeconds(value: number) {
+  const result = makeAudioSeconds(value);
+  if (!result.ok) throw new Error('generated audio time is invalid');
+  return result.value;
+}
+
+describe('C07 transport properties', () => {
+  test('plans every onset at or after the start tick exactly once over any partition', () => {
+    fc.assert(
+      fc.property(
+        fc.integer({ min: 1, max: 32767 }),
+        fc.integer({ min: 100_000, max: 2_000_000 }),
+        fc.array(
+          fc.record({
+            delta: fc.integer({ min: 1, max: 500 }),
+            microsecondsPerQuarter: fc.integer({
+              min: 100_000,
+              max: 2_000_000,
+            }),
+          }),
+          { maxLength: 5 },
+        ),
+        fc.integer({ min: 0, max: 800 }),
+        fc.array(
+          fc.record({
+            start: fc.integer({ min: 0, max: 1000 }),
+            duration: fc.integer({ min: 1, max: 300 }),
+            u: fc.integer({ min: -4, max: 4 }),
+            v: fc.integer({ min: -4, max: 4 }),
+          }),
+          { minLength: 1, maxLength: 12 },
+        ),
+        fc.array(fc.integer({ min: 0, max: 18_000 }), { maxLength: 12 }),
+        (ppq, initialTempo, changes, startTick, noteValues, cuts) => {
+          let at = 0;
+          const tempoMap = [
+            { at: 0 as Tick, microsecondsPerQuarter: initialTempo },
+          ];
+          for (const change of changes) {
+            at += change.delta;
+            tempoMap.push({
+              at: at as Tick,
+              microsecondsPerQuarter: change.microsecondsPerQuarter,
+            });
+          }
+
+          const base = createProject();
+          const notes: Note[] = noteValues.map((value, index) => ({
+            ...base.notes[0]!,
+            id: `generated-${index}` as NoteId,
+            trackId: 'track-1' as TrackId,
+            start: (value.start + index * 1500) as Tick,
+            duration: value.duration as TickDuration,
+            pitch: {
+              ...base.notes[0]!.pitch,
+              coord: { u: value.u, v: value.v },
+            },
+          }));
+          const project = deepFreeze(createProject({ ppq, tempoMap, notes }));
+          const runResult = makeRunId('property-run');
+          if (!runResult.ok) throw new Error('property run ID is invalid');
+          const audioStartedAt = audioSeconds(2);
+          const state = startTransport(
+            project,
+            startTick as Tick,
+            runResult.value,
+            audioStartedAt,
+          );
+
+          const lastEnd = Math.max(
+            ...notes.map(({ start, duration }) => start + duration),
+          );
+          const boundaries =
+            lastEnd <= startTick
+              ? []
+              : [
+                  startTick,
+                  ...cuts.filter((cut) => cut > startTick && cut < lastEnd),
+                  lastEnd,
+                ]
+                  .sort((left, right) => left - right)
+                  .filter(
+                    (tick, index, values) =>
+                      index === 0 || tick !== values[index - 1],
+                  );
+          const voiceIds: string[] = [];
+          const startsAt: number[] = [];
+
+          if (state !== null) {
+            for (let index = 0; index + 1 < boundaries.length; index += 1) {
+              const fromTick = boundaries[index]!;
+              const toTick = boundaries[index + 1]!;
+              const from =
+                audioStartedAt +
+                tickToSeconds(project, fromTick) -
+                tickToSeconds(project, startTick);
+              const to =
+                audioStartedAt +
+                tickToSeconds(project, toTick) -
+                tickToSeconds(project, startTick);
+              const plans = planWindow(
+                state,
+                {
+                  from: audioSeconds(from),
+                  to: audioSeconds(to),
+                  initial: index === 0,
+                },
+                { includeSustainedAtStart: false },
+              );
+              for (const plan of plans) {
+                voiceIds.push(String(plan.voiceId));
+                startsAt.push(plan.startsAt);
+              }
+            }
+          }
+
+          const expectedStarts = notes
+            .filter((note) => note.start >= startTick)
+            .map(
+              (note) =>
+                audioStartedAt +
+                tickToSeconds(project, note.start) -
+                tickToSeconds(project, startTick),
+            )
+            .sort((left, right) => left - right);
+          expect(startsAt.sort((left, right) => left - right)).toEqual(
+            expectedStarts,
+          );
+          expect(new Set(voiceIds).size).toBe(expectedStarts.length);
+        },
+      ),
+    );
+  });
+});

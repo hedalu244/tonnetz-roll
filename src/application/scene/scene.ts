@@ -1,5 +1,7 @@
 import {
+  GM_PERCUSSION_CHANNEL,
   MIDI_NOTE_MAX,
+  isPercussionTrack,
   type LatticeCoord,
   type LatticePitch,
   type MidiNote,
@@ -39,7 +41,7 @@ import type {
   ViewGeometry,
 } from './types';
 
-export const GM_PERCUSSION_CHANNEL = 9;
+export { GM_PERCUSSION_CHANNEL };
 
 const NOTE_NAMES = Object.freeze([
   'C',
@@ -229,16 +231,11 @@ function midiForPitch(
 }
 
 function getEligibleNotes(input: SceneInput): readonly Note[] {
-  const percussionTracks = new Set(
-    input.project.tracks
-      .filter((track) => track.midiChannel === GM_PERCUSSION_CHANNEL)
-      .map((track) => track.id),
-  );
   return input.project.notes.filter((note) => {
     const track = input.project.tracks.find(({ id }) => id === note.trackId);
     return (
-      !percussionTracks.has(note.trackId) &&
       track !== undefined &&
+      !isPercussionTrack(track) &&
       (input.session.analysisTrack === 'all' ||
         note.trackId === input.session.analysisTrack)
     );
