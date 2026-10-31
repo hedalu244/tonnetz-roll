@@ -8,6 +8,7 @@ import {
 } from '../../src/core/model';
 import type { DurationPolicy } from '../../src/core/geometry';
 import {
+  gestureHead,
   reduceGesture,
   type GestureInput,
   type GestureStart,
@@ -35,8 +36,7 @@ const context: GestureStart = {
     basisId: project.space.basis.id,
     coord: { u: 3, v: -2 },
   },
-  forwardAnchor: value(makeTick(20)),
-  backwardAnchor: value(makeTick(30)),
+  anchor: value(makeTick(30)),
   trackId: project.tracks[0]!.id,
   velocity: value(makeVelocity(100)),
   noteId: value(makeNoteId('property-gesture')),
@@ -131,9 +131,9 @@ describe('C05 gesture properties', () => {
 
         expect(note.start).toBeGreaterThanOrEqual(0);
         if (dx < -durationPolicy.dragThresholdPx) {
-          expect(note.start + note.duration).toBe(context.backwardAnchor);
+          expect(note.start + note.duration).toBe(context.anchor);
         } else {
-          expect(note.start).toBe(context.forwardAnchor);
+          expect(note.start).toBe(context.anchor);
         }
       }),
     );
@@ -143,20 +143,18 @@ describe('C05 gesture properties', () => {
     fc.assert(
       fc.property(
         fc.record({
-          forwardAnchor: fc.integer({ min: 0, max: 500 }),
-          backwardAnchor: fc.integer({ min: 0, max: 500 }),
+          anchor: fc.integer({ min: 0, max: 500 }),
           deltaX: fc.integer({ min: -100, max: 100 }),
           headAfterInsert: fc.constantFrom('drag-start', 'drag-end'),
         }),
-        ({ forwardAnchor, backwardAnchor, deltaX, headAfterInsert }) => {
+        ({ anchor, deltaX, headAfterInsert }) => {
           const begun = reduceGesture(
             { status: 'idle' },
             deepFreeze({
               type: 'begin',
               context: {
                 ...context,
-                forwardAnchor: value(makeTick(forwardAnchor)),
-                backwardAnchor: value(makeTick(backwardAnchor)),
+                anchor: value(makeTick(anchor)),
                 headAfterInsert,
               },
             }),
@@ -180,6 +178,65 @@ describe('C05 gesture properties', () => {
           );
         },
       ),
+    );
+  });
+
+  test('drag-end follows the final moved endpoint after crossing the threshold', () => {
+    fc.assert(
+      fc.property(
+        fc.record({
+          direction: fc.constantFrom(-1, 1),
+          distance: fc.integer({ min: 4, max: 100 }),
+        }),
+        ({ direction, distance }) => {
+          const dragContext = {
+            ...context,
+            headAfterInsert: 'drag-end' as const,
+          };
+          const begun = reduceGesture(
+            { status: 'idle' },
+            deepFreeze({ type: 'begin', context: dragContext }),
+          );
+          const point = { x: direction * distance, y: 900 };
+          const moved = reduceGesture(
+            begun.state,
+            deepFreeze({ type: 'move', pointerId: 1, point }),
+          );
+          const ended = reduceGesture(
+            moved.state,
+            deepFreeze({ type: 'end', pointerId: 1, point }),
+          );
+          if (ended.commit?.command.type !== 'insert-notes')
+            throw new Error('the drag should create one note');
+          const note = ended.commit.command.notes[0];
+          if (note === undefined) throw new Error('the note is missing');
+
+          expect(gestureHead(moved.state)).toBe(ended.commit.after.editHead);
+          expect(ended.commit.after.editHead).toBe(
+            direction > 0 ? note.start + note.duration : note.start,
+          );
+        },
+      ),
+    );
+  });
+
+  test('drag-start always keeps the gesture head at its anchor', () => {
+    fc.assert(
+      fc.property(fc.integer({ min: -100, max: 100 }), (deltaX) => {
+        const begun = reduceGesture(
+          { status: 'idle' },
+          deepFreeze({ type: 'begin', context }),
+        );
+        const moved = reduceGesture(
+          begun.state,
+          deepFreeze({
+            type: 'move',
+            pointerId: 1,
+            point: { x: deltaX, y: -500 },
+          }),
+        );
+        expect(gestureHead(moved.state)).toBe(context.anchor);
+      }),
     );
   });
 });

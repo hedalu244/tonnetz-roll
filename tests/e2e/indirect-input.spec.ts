@@ -18,6 +18,10 @@ async function noteCount(page: Page): Promise<number> {
   return page.locator('.piano-note[data-note-id]').count();
 }
 
+async function editHeadX(page: Page): Promise<number> {
+  return Number(await page.locator('.edit-head-line').getAttribute('x1'));
+}
+
 async function ready(page: Page): Promise<void> {
   await page.goto('/');
   await expect(page.locator('.tonnetz-node').first()).toBeVisible();
@@ -242,7 +246,7 @@ test('keyboard left drags show a leftward ghost and create adjacent notes', asyn
   expect(earlierX + earlierWidth).toBeCloseTo(laterX, 5);
 });
 
-test('piano roll left drag uses the nearest grid point as note off', async ({
+test('piano roll left drag uses the pressed cell start as note off and Escape restores the head', async ({
   page,
 }) => {
   await ready(page);
@@ -251,20 +255,91 @@ test('piano roll left drag uses the nearest grid point as note off', async ({
   const roll = await page.getByTestId('piano-roll-area').boundingBox();
   if (rowBounds === null || roll === null)
     throw new Error('ピアノロールのセル座標を取得できません。');
-  const point = { x: roll.x + 50, y: rowBounds.y + rowBounds.height / 2 };
+  const snapXs = await page
+    .locator('.roll-grid-line--snap')
+    .evaluateAll((lines) =>
+      lines
+        .map((line) => Number(line.getAttribute('x1')))
+        .filter(Number.isFinite)
+        .sort((left, right) => left - right),
+    );
+  const cellIndex = Math.min(3, snapXs.length - 2);
+  const cellStart = snapXs[cellIndex];
+  const nextCell = snapXs[cellIndex + 1];
+  if (cellStart === undefined || nextCell === undefined)
+    throw new Error('ピアノロールのスナップ線を取得できません。');
+  const point = {
+    x: cellStart + (nextCell - cellStart) * 0.75,
+    y: rowBounds.y + rowBounds.height / 2,
+  };
+  const initialHeadX = await editHeadX(page);
+
+  await page.mouse.move(point.x, point.y);
+  await page.mouse.down();
+  await expect.poll(() => editHeadX(page)).toBe(cellStart);
+  await page.mouse.move(point.x - 30, point.y, { steps: 3 });
+  await expect(page.locator('.piano-preview')).toBeVisible();
+  await expect(page.locator('.piano-preview-label')).toContainText('開始');
+  const preview = page.locator('.piano-preview-shape');
+  const previewX = Number(await preview.getAttribute('x'));
+  const previewWidth = Number(await preview.getAttribute('width'));
+  expect(previewX + previewWidth).toBeCloseTo(cellStart, 5);
+  await page.keyboard.press('Escape');
+  await expect.poll(() => editHeadX(page)).toBe(initialHeadX);
+  await expect(page.locator('.piano-preview')).toHaveCount(0);
+  await page.mouse.up();
 
   await page.mouse.move(point.x, point.y);
   await page.mouse.down();
   await page.mouse.move(point.x - 30, point.y, { steps: 3 });
-  await expect(page.locator('.piano-preview')).toBeVisible();
-  await expect(page.locator('.piano-preview-label')).toContainText(
-    '開始 1.1.240',
-  );
   await page.mouse.up();
 
   await expect(page.locator('.piano-note[data-midi="48"]')).toHaveCount(1);
   const shape = page.locator('.piano-note[data-midi="48"] .piano-note-shape');
-  expect(Number(await shape.getAttribute('width'))).toBeCloseTo(30, 5);
+  const noteX = Number(await shape.getAttribute('x'));
+  const noteWidth = Number(await shape.getAttribute('width'));
+  expect(noteX + noteWidth).toBeCloseTo(cellStart, 5);
+});
+
+test('drag-end keeps the head line on the note endpoint for direct and indirect input', async ({
+  page,
+}) => {
+  await ready(page);
+  await page
+    .getByRole('button', { name: '入力後の編集ヘッド: 始点に残す' })
+    .click();
+  const row = page.locator('.piano-row[data-midi="48"]');
+  const rowBounds = await row.boundingBox();
+  const roll = await page.getByTestId('piano-roll-area').boundingBox();
+  if (rowBounds === null || roll === null)
+    throw new Error('ピアノロールのセル座標を取得できません。');
+  const snapXs = await page
+    .locator('.roll-grid-line--snap')
+    .evaluateAll((lines) =>
+      lines
+        .map((line) => Number(line.getAttribute('x1')))
+        .filter(Number.isFinite)
+        .sort((left, right) => left - right),
+    );
+  const startX = snapXs.find((x) => x >= roll.x + 24);
+  if (startX === undefined)
+    throw new Error('ピアノロールの開始スナップ線を取得できません。');
+  const y = rowBounds.y + rowBounds.height / 2;
+
+  await page.mouse.move(startX, y);
+  await page.mouse.down();
+  await expect.poll(() => editHeadX(page)).toBe(startX);
+  await page.mouse.move(startX + 30, y, { steps: 3 });
+  await expect.poll(() => editHeadX(page)).toBe(startX + 30);
+  await page.mouse.up();
+
+  const anchorX = await editHeadX(page);
+  const keyboardPoint = await centerOf(keyboardMidi(page, 60));
+  await page.mouse.move(keyboardPoint.x, keyboardPoint.y);
+  await page.mouse.down();
+  await page.mouse.move(keyboardPoint.x + 30, keyboardPoint.y, { steps: 3 });
+  await expect.poll(() => editHeadX(page)).toBe(anchorX + 30);
+  await page.mouse.up();
 });
 
 test('roll input, selection, deletion, undo and redo work from buttons and keys', async ({

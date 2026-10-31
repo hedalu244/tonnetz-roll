@@ -439,7 +439,7 @@ describe('C12 runtime', () => {
     roll.dispose();
   });
 
-  test('uses floor and nearest roll anchors and retains the pressed Tonnetz coordinate on a left drag', () => {
+  test('uses the same floored roll anchor in either direction and retains Tonnetz coordinates', () => {
     const project = createDefaultProject();
     const session = {
       ...createDefaultSession(project),
@@ -483,6 +483,9 @@ describe('C12 runtime', () => {
       point: rightPoint,
       pointerId: 4,
     });
+    expect(rollRight.getSnapshot().scene.editHead.x).toBe(
+      tickToX(rightScene.geometry.timeAxis, 240 as Tick),
+    );
     dispatch(rollRight, {
       type: 'pointer-up',
       point: { x: rightPoint.x + 30, y: rightPoint.y },
@@ -507,16 +510,123 @@ describe('C12 runtime', () => {
       point: leftPoint,
       pointerId: 5,
     });
+    expect(rollLeft.getSnapshot().scene.editHead.x).toBe(
+      tickToX(leftScene.geometry.timeAxis, 240 as Tick),
+    );
     dispatch(rollLeft, {
       type: 'pointer-up',
       point: { x: leftPoint.x - 30, y: leftPoint.y },
       pointerId: 5,
     });
     expect(rollLeft.getSnapshot().editor.project.notes[0]).toMatchObject({
-      start: 240,
+      start: 0,
       duration: 240,
     });
     rollLeft.dispose();
+  });
+
+  test('roll gesture moves only the scene head until commit, then cancel and undo restore the prior head', () => {
+    const project = createDefaultProject();
+    const previousHead = 600 as Tick;
+    const editor = createRuntime({
+      project,
+      session: { ...createDefaultSession(project), editHead: previousHead },
+    });
+    const initial = editor.getSnapshot();
+    const row = initial.scene.pitchRows.find(({ midi }) => midi === 60)!;
+    const point = {
+      x: tickToX(initial.scene.geometry.timeAxis, 400 as Tick),
+      y: row.y,
+    };
+    dispatch(editor, {
+      type: 'pointer-down',
+      area: 'roll',
+      point,
+      pointerId: 16,
+    });
+    expect(editor.getSnapshot().scene.editHead.x).toBe(
+      tickToX(initial.scene.geometry.timeAxis, 240 as Tick),
+    );
+    expect(editor.getSnapshot().editor.session.editHead).toBe(previousHead);
+    expect(editor.getSnapshot().editor.history.past).toHaveLength(0);
+    dispatch(editor, { type: 'shortcut', command: 'cancel' });
+    expect(editor.getSnapshot().scene.editHead.x).toBe(
+      tickToX(initial.scene.geometry.timeAxis, previousHead),
+    );
+    expect(editor.getSnapshot().editor.session.editHead).toBe(previousHead);
+
+    dispatch(editor, {
+      type: 'pointer-down',
+      area: 'roll',
+      point,
+      pointerId: 17,
+    });
+    dispatch(editor, {
+      type: 'pointer-up',
+      pointerId: 17,
+      point: { ...point, x: point.x - 30 },
+    });
+    expect(editor.getSnapshot().editor.session.editHead).toBe(240);
+    dispatch(editor, { type: 'shortcut', command: 'undo' });
+    expect(editor.getSnapshot().editor.session.editHead).toBe(previousHead);
+    editor.dispose();
+  });
+
+  test('drag-end roll gestures move the displayed cross-section during the drag', () => {
+    const project = createDefaultProject();
+    const activeNote = noteFor(
+      project,
+      'head-cross-section',
+      { u: 0, v: 0 },
+      {
+        start: 480 as Tick,
+      },
+    );
+    const editor = createRuntime({
+      project: { ...project, notes: [activeNote] },
+      session: {
+        ...createDefaultSession(project),
+        headAfterInsert: 'drag-end',
+      },
+    });
+    const initial = editor.getSnapshot();
+    const row = initial.scene.pitchRows.find(({ midi }) => midi === 60)!;
+    const start = {
+      x: tickToX(initial.scene.geometry.timeAxis, 400 as Tick),
+      y: row.y,
+    };
+    dispatch(editor, {
+      type: 'pointer-down',
+      area: 'roll',
+      point: start,
+      pointerId: 19,
+    });
+    dispatch(editor, {
+      type: 'pointer-move',
+      pointerId: 19,
+      point: {
+        ...start,
+        x: tickToX(initial.scene.geometry.timeAxis, 640 as Tick),
+      },
+    });
+
+    const moving = editor.getSnapshot();
+    expect(moving.scene.editHead.x).toBe(
+      tickToX(initial.scene.geometry.timeAxis, 480 as Tick),
+    );
+    expect(moving.editor.session.editHead).toBe(0);
+    expect(
+      moving.scene.pitchBands.find(({ midi }) => midi === 60)?.glow,
+    ).toEqual({
+      level: 'active',
+      colorIndex: 0,
+    });
+    dispatch(editor, { type: 'cancel-gesture', reason: 'escape' });
+    expect(
+      editor.getSnapshot().scene.pitchBands.find(({ midi }) => midi === 60)
+        ?.glow ?? null,
+    ).toBeNull();
+    editor.dispose();
   });
 
   test('stores the clicked Tonnetz coordinate and the displayed representative for a key', () => {

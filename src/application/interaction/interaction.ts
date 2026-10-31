@@ -25,8 +25,7 @@ export type GestureStart = Readonly<{
   pointerId: number;
   startPoint: Point;
   pitch: LatticePitch;
-  forwardAnchor: Tick;
-  backwardAnchor: Tick;
+  anchor: Tick;
   trackId: TrackId;
   velocity: Velocity;
   noteId: NoteId;
@@ -41,6 +40,7 @@ export type GestureState =
       status: 'active';
       context: GestureStart;
       preview: NotePreview;
+      dragged: boolean;
     }>;
 
 export type GestureInput =
@@ -214,36 +214,42 @@ function previewFor(context: GestureStart, span: DragSpan): NotePreview {
     return Object.freeze({
       pitch: context.pitch,
       direction: span.direction,
-      start: context.forwardAnchor,
+      start: context.anchor,
       duration: span.duration,
       sourcePoint: context.startPoint,
     });
   }
 
-  const clippedDuration = Math.min(span.duration, context.backwardAnchor);
+  const clippedDuration = Math.min(span.duration, context.anchor);
   const durationResult = makeDuration(clippedDuration);
   const valid =
-    context.backwardAnchor > 0 &&
+    context.anchor > 0 &&
     durationResult.ok &&
     durationResult.value >= context.durationPolicy.minDuration;
   return Object.freeze({
     pitch: context.pitch,
     direction: span.direction,
     start: valid
-      ? ((context.backwardAnchor - clippedDuration) as Tick)
-      : context.backwardAnchor,
+      ? ((context.anchor - clippedDuration) as Tick)
+      : context.anchor,
     duration: valid ? durationResult.value : null,
     sourcePoint: context.startPoint,
   });
 }
 
-function previewAt(context: GestureStart, point: Point): NotePreview {
+function previewAt(
+  context: GestureStart,
+  point: Point,
+): Readonly<{
+  preview: NotePreview;
+  span: DragSpan;
+}> {
   const span = spanFromDrag(
     point.x - context.startPoint.x,
     context.pixelsPerTick,
     context.durationPolicy,
   );
-  return previewFor(context, span);
+  return Object.freeze({ preview: previewFor(context, span), span });
 }
 
 function commitFor(
@@ -267,15 +273,28 @@ function commitFor(
     type: 'insert-notes',
     notes: Object.freeze([note]),
   });
-  const dragStart =
-    preview.direction === 'forward' ? preview.start : (end as Tick);
   const dragEnd =
     preview.direction === 'forward' ? (end as Tick) : preview.start;
   const after: EditSessionPatch = Object.freeze({
     selection: 'affected',
-    editHead: context.headAfterInsert === 'drag-start' ? dragStart : dragEnd,
+    editHead:
+      context.headAfterInsert === 'drag-start' ? context.anchor : dragEnd,
   });
   return Object.freeze({ command, after });
+}
+
+export function gestureHead(state: GestureState): Tick | null {
+  if (state.status === 'idle') return null;
+  if (
+    state.context.headAfterInsert === 'drag-start' ||
+    !state.dragged ||
+    state.preview.duration === null
+  ) {
+    return state.context.anchor;
+  }
+  return state.preview.direction === 'forward'
+    ? ((state.preview.start + state.preview.duration) as Tick)
+    : state.preview.start;
 }
 
 export function reduceGesture(
@@ -288,11 +307,13 @@ export function reduceGesture(
     const preview = previewFor(context, {
       direction: 'forward',
       duration: context.durationPolicy.defaultDuration,
+      dragged: false,
     });
     const nextState: GestureState = Object.freeze({
       status: 'active',
       context,
       preview,
+      dragged: false,
     });
     const audition: AuditionRequest = Object.freeze({
       type: 'start',
@@ -311,16 +332,17 @@ export function reduceGesture(
     return transition(state, state.preview);
 
   if (input.type === 'move') {
-    const preview = previewAt(context, input.point);
+    const { preview, span } = previewAt(context, input.point);
     const nextState: GestureState = Object.freeze({
       status: 'active',
       context,
       preview,
+      dragged: span.dragged,
     });
     return transition(nextState, preview);
   }
 
-  const preview = previewAt(context, input.point);
+  const { preview } = previewAt(context, input.point);
   return transition(
     IDLE_STATE,
     null,

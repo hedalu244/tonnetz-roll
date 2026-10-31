@@ -173,8 +173,16 @@ describe('C03 geometry', () => {
     const duration = makeDurationPolicy();
     const atNormalZoom = spanFromDrag(48, 0.25, deepFreeze(duration));
     const atDoubleZoom = spanFromDrag(48, 0.5, deepFreeze(duration));
-    expect(atNormalZoom).toEqual({ direction: 'forward', duration: 192 });
-    expect(atDoubleZoom).toEqual({ direction: 'forward', duration: 96 });
+    expect(atNormalZoom).toEqual({
+      direction: 'forward',
+      duration: 192,
+      dragged: true,
+    });
+    expect(atDoubleZoom).toEqual({
+      direction: 'forward',
+      duration: 96,
+      dragged: true,
+    });
 
     const lowHorizontal = representativeProjection(
       requireTransform(space, { ...layout, horizontalScale: 8 }),
@@ -194,26 +202,32 @@ describe('C03 geometry', () => {
     expect(spanFromDrag(4, 2, deepFreeze(policy))).toEqual({
       direction: 'forward',
       duration: 96,
+      dragged: false,
     });
     expect(spanFromDrag(-4, 2, deepFreeze(policy))).toEqual({
       direction: 'forward',
       duration: 96,
+      dragged: false,
     });
     expect(spanFromDrag(4.01, 2, deepFreeze(policy))).toEqual({
       direction: 'forward',
       duration: 10,
+      dragged: true,
     });
     expect(spanFromDrag(-4.01, 2, deepFreeze(policy))).toEqual({
       direction: 'backward',
       duration: 10,
+      dragged: true,
     });
     expect(spanFromDrag(24, 2, deepFreeze(policy))).toEqual({
       direction: 'forward',
       duration: 12,
+      dragged: true,
     });
     expect(spanFromDrag(-24, 2, deepFreeze(policy))).toEqual({
       direction: 'backward',
       duration: 12,
+      dragged: true,
     });
 
     const snappedPolicy = makeDurationPolicy({
@@ -222,14 +236,17 @@ describe('C03 geometry', () => {
     expect(spanFromDrag(55, 1, deepFreeze(snappedPolicy))).toEqual({
       direction: 'forward',
       duration: 60,
+      dragged: true,
     });
     expect(spanFromDrag(-55, 1, deepFreeze(snappedPolicy))).toEqual({
       direction: 'backward',
       duration: 60,
+      dragged: true,
     });
     expect(spanFromDrag(5, 100, deepFreeze(snappedPolicy))).toEqual({
       direction: 'forward',
       duration: 10,
+      dragged: true,
     });
 
     const oneTickDuration = makeDuration(1);

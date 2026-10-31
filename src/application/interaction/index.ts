@@ -15,5 +15,10 @@ export type {
   Notice,
   ShortcutContext,
 } from './interaction';
-export { reduceGesture, reduceHeadScrub, resolveShortcut } from './interaction';
+export {
+  gestureHead,
+  reduceGesture,
+  reduceHeadScrub,
+  resolveShortcut,
+} from './interaction';
 export type { KeyChord, Keymap, ShortcutCommand } from '../config';

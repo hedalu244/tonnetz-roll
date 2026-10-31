@@ -20,7 +20,11 @@ import type {
 } from '../application/config';
 import { buildScene, hitTest } from '../application/scene';
 import type { EditorScene, SceneSize } from '../application/scene';
-import { reduceGesture, reduceHeadScrub } from '../application/interaction';
+import {
+  gestureHead,
+  reduceGesture,
+  reduceHeadScrub,
+} from '../application/interaction';
 import type {
   AppSnapshot,
   AuditionRequest,
@@ -110,6 +114,7 @@ function sameGesturePreview(left: GestureState, right: GestureState): boolean {
     return left.status === right.status;
   return (
     left.context === right.context &&
+    left.dragged === right.dragged &&
     left.preview.direction === right.preview.direction &&
     left.preview.start === right.preview.start &&
     left.preview.duration === right.preview.duration &&
@@ -173,11 +178,16 @@ export function createEditor(
   }
 
   function makeScene(): EditorScene {
+    const movingHead = gestureHead(gesture);
+    const session =
+      movingHead === null
+        ? editor.session
+        : { ...editor.session, editHead: movingHead };
     return buildScene({
       project: editor.project,
-      session: editor.session,
+      session,
       preview: currentPreview(),
-      displayHead: playHead ?? editor.session.editHead,
+      displayHead: playHead ?? movingHead ?? editor.session.editHead,
       playHead,
       view: initial.view,
       midiReference: initial.midiReference,
@@ -643,8 +653,7 @@ export function createEditor(
     point: Point,
     pointerId: number,
     pitch: LatticePitch,
-    forwardAnchor: Tick,
-    backwardAnchor: Tick,
+    anchor: Tick,
     trackId: TrackId,
     scene: EditorScene,
   ): void {
@@ -681,8 +690,7 @@ export function createEditor(
         pointerId,
         startPoint: point,
         pitch,
-        forwardAnchor,
-        backwardAnchor,
+        anchor,
         trackId,
         velocity: velocity.value,
         noteId: noteId.value,
@@ -944,8 +952,7 @@ export function createEditor(
     if (isPlaybackLocked()) return;
 
     let pitch: LatticePitch | null;
-    let forwardAnchor = editor.session.editHead;
-    let backwardAnchor = editor.session.editHead;
+    let anchor = editor.session.editHead;
     if (hit.kind === 'tonnetz-node') {
       pitch = {
         basisId: editor.project.space.basis.id,
@@ -957,18 +964,14 @@ export function createEditor(
       pitch = pitchForMidi(scene, hit.midi);
       const snap = snapPolicy('floor');
       if (snap === null) return;
-      forwardAnchor = xToTick(scene.geometry.timeAxis, hit.x, snap);
-      const nearestSnap = snapPolicy('nearest');
-      if (nearestSnap === null) return;
-      backwardAnchor = xToTick(scene.geometry.timeAxis, hit.x, nearestSnap);
+      anchor = xToTick(scene.geometry.timeAxis, hit.x, snap);
     }
     if (pitch === null) return;
     beginGesture(
       intent.point,
       intent.pointerId,
       pitch,
-      forwardAnchor,
-      backwardAnchor,
+      anchor,
       editor.session.editTrackId,
       scene,
     );

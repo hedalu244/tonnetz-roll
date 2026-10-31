@@ -59,6 +59,7 @@ export type DurationPolicy = Readonly<{
 export type DragSpan = Readonly<{
   direction: 'forward' | 'backward';
   duration: TickDuration;
+  dragged: boolean;
 }>;
 
 export type GeometryErrorCode =

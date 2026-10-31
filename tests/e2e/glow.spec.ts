@@ -27,6 +27,14 @@ function keyboardMidi(page: Page, midi: number): Locator {
   );
 }
 
+async function dragKeyboardPreview(page: Page, midi: number): Promise<void> {
+  const start = await centerOf(keyboardMidi(page, midi));
+  await page.mouse.move(start.x, start.y);
+  await page.mouse.down();
+  await page.mouse.move(start.x + 40, start.y, { steps: 3 });
+  await expect(page.locator('.piano-preview')).toBeVisible();
+}
+
 function tonnetzMidi(page: Page, midi: number): Locator {
   return page
     .locator(
@@ -203,7 +211,7 @@ test('keeps same-color preview over a lit pitch as a separate layer', async ({
   await expect(
     page.locator('.tonnetz-node[data-midi="51"][data-glow="active"]').first(),
   ).toBeVisible();
-  await dragRollPreview(page, 51, 0.72);
+  await dragKeyboardPreview(page, 51);
 
   const node = page
     .locator(
@@ -239,19 +247,15 @@ test('keeps same-color preview over a lit pitch as a separate layer', async ({
   await page.mouse.up();
 });
 
-test('shows roll input far from the edit head while bands and nodes glow', async ({
+test('shows the roll input anchor and preview bands while nodes glow', async ({
   page,
 }) => {
   await ready(page);
   await dragRollPreview(page, 51, 0.72);
 
-  const headX = await page
-    .locator('.edit-head-line')
-    .evaluate((line) => line.getBoundingClientRect().x);
-  const previewX = await page
-    .locator('.piano-preview')
-    .evaluate((preview) => preview.getBoundingClientRect().x);
-  expect(previewX - headX).toBeGreaterThan(200);
+  const headX = await page.locator('.edit-head-line').getAttribute('x1');
+  const previewX = await page.locator('.piano-preview-shape').getAttribute('x');
+  expect(Number(previewX)).toBeCloseTo(Number(headX), 5);
   for (const [area, testId] of [
     ['tonnetz', 'tonnetz-area'],
     ['keyboard', 'keyboard-area'],
@@ -279,7 +283,7 @@ test('keeps track glow colors independent while previewing another track pitch',
 }) => {
   await ready(page);
   await openMidi(page, multiTrackMidi());
-  await dragRollPreview(page, 64, 0.72);
+  await dragKeyboardPreview(page, 64);
 
   const node = page
     .locator(

@@ -306,6 +306,7 @@ export function spanFromDrag(
     return Object.freeze({
       direction: 'forward',
       duration: policy.defaultDuration,
+      dragged: false,
     });
   }
 
@@ -313,6 +314,7 @@ export function spanFromDrag(
     return Object.freeze({
       direction: 'forward',
       duration: policy.defaultDuration,
+      dragged: false,
     });
   }
 
@@ -336,10 +338,12 @@ export function spanFromDrag(
     return Object.freeze({
       direction: 'forward',
       duration: policy.defaultDuration,
+      dragged: true,
     });
   }
   return Object.freeze({
     direction: dx > 0 ? 'forward' : 'backward',
     duration: duration.value,
+    dragged: true,
   });
 }
