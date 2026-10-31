@@ -1,0 +1,97 @@
+import { describe, expect, test } from 'vitest';
+import fc from 'fast-check';
+import {
+  makeDuration,
+  makeMidiNote,
+  makeNoteId,
+  makeTick,
+  makeVelocity,
+} from '../../src/core/model';
+import type { DurationPolicy } from '../../src/core/geometry';
+import {
+  reduceGesture,
+  type GestureInput,
+  type GestureStart,
+  type GestureState,
+} from '../../src/application/interaction';
+import { createProject } from '../fixtures/project';
+
+const value = <T>(result: { ok: true; value: T } | { ok: false }): T => {
+  if (!result.ok) throw new Error('property fixture value is invalid');
+  return result.value;
+};
+
+const durationPolicy: DurationPolicy = {
+  defaultDuration: value(makeDuration(64)),
+  minDuration: value(makeDuration(1)),
+  dragThresholdPx: 3,
+  snap: { enabled: false, gridTicks: 1, rounding: 'nearest' },
+};
+
+const project = createProject();
+const context: GestureStart = {
+  source: 'keyboard',
+  pointerId: 1,
+  startPoint: { x: 0, y: 0 },
+  pitch: {
+    basisId: project.space.basis.id,
+    coord: { u: 3, v: -2 },
+  },
+  midi: value(makeMidiNote(70)),
+  start: value(makeTick(20)),
+  trackId: project.tracks[0]!.id,
+  velocity: value(makeVelocity(100)),
+  noteId: value(makeNoteId('property-gesture')),
+  pixelsPerTick: 1,
+  durationPolicy,
+  headAfterInsert: 'advance',
+};
+
+const pointerEvent = fc.oneof(
+  fc
+    .record({ x: fc.integer({ min: -100, max: 100 }), y: fc.integer() })
+    .map((point): GestureInput => ({ type: 'move', pointerId: 1, point })),
+  fc
+    .record({ x: fc.integer({ min: -100, max: 100 }), y: fc.integer() })
+    .map((point): GestureInput => ({ type: 'end', pointerId: 1, point })),
+  fc.constant<GestureInput>({ type: 'cancel', reason: 'escape' }),
+  fc.constant<GestureInput>({ type: 'cancel', reason: 'playback-start' }),
+);
+
+describe('C05 gesture properties', () => {
+  test('commits at most once, cancellation before end prevents commits, and audition is paired', () => {
+    fc.assert(
+      fc.property(fc.array(pointerEvent, { maxLength: 40 }), (events) => {
+        let state: GestureState = { status: 'idle' };
+        let commits = 0;
+        let starts = 0;
+        let stops = 0;
+        let firstTerminal: GestureInput['type'] | null = null;
+
+        const begun = reduceGesture(state, { type: 'begin', context });
+        state = begun.state;
+        if (begun.audition?.type === 'start') starts += 1;
+
+        for (const event of [
+          ...events,
+          { type: 'cancel', reason: 'escape' } as const,
+        ]) {
+          const result = reduceGesture(state, event);
+          state = result.state;
+          if (result.commit !== null) commits += 1;
+          if (result.audition?.type === 'start') starts += 1;
+          if (result.audition?.type === 'stop') stops += 1;
+          if (
+            firstTerminal === null &&
+            (event.type === 'end' || event.type === 'cancel')
+          )
+            firstTerminal = event.type;
+        }
+
+        expect(commits).toBeLessThanOrEqual(1);
+        if (firstTerminal === 'cancel') expect(commits).toBe(0);
+        expect(starts).toBe(stops);
+      }),
+    );
+  });
+});

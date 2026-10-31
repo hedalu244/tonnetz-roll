@@ -11,6 +11,7 @@ import { MIDI_NOTE_MAX, validateProject } from '../core/model';
 import type { MidiPitchReference } from '../core/pitch';
 import type { EditorSession } from '../application/editor';
 import type { ThemeConfig, ViewConfig } from '../application/config';
+import type { Keymap } from '../application/interaction';
 
 export const DEFAULT_PPQ = 960 satisfies number;
 export const DEFAULT_TEMPO_BPM = 120 satisfies number;
@@ -45,6 +46,37 @@ export const DEFAULT_KEYBOARD_AREA_WIDTH_PX = 96 satisfies number;
 export const DEFAULT_RULER_HEIGHT_PX = 28 satisfies number;
 export const DEFAULT_MIN_GRID_LINE_SPACING_PX = 10 satisfies number;
 export const DEFAULT_MIN_BAR_LABEL_SPACING_PX = 40 satisfies number;
+
+export function createDefaultKeymap(): Keymap {
+  const chord = (
+    key: string,
+    modifiers: Partial<Omit<Keymap[keyof Keymap][number], 'key'>> = {},
+  ): Keymap[keyof Keymap][number] =>
+    Object.freeze({
+      key,
+      ctrl: modifiers.ctrl ?? false,
+      shift: modifiers.shift ?? false,
+      alt: modifiers.alt ?? false,
+      meta: modifiers.meta ?? false,
+    });
+
+  return Object.freeze({
+    'delete-selection': Object.freeze([chord('Delete'), chord('Backspace')]),
+    undo: Object.freeze([
+      chord('z', { ctrl: true }),
+      chord('z', { meta: true }),
+    ]),
+    redo: Object.freeze([
+      chord('z', { ctrl: true, shift: true }),
+      chord('y', { ctrl: true }),
+      chord('z', { meta: true, shift: true }),
+    ]),
+    'toggle-playback': Object.freeze([chord('Space')]),
+    'seek-previous-grid': Object.freeze([chord('ArrowLeft')]),
+    'seek-next-grid': Object.freeze([chord('ArrowRight')]),
+    cancel: Object.freeze([chord('Escape')]),
+  });
+}
 
 export const DEFAULT_MIDI_REFERENCE: MidiPitchReference = Object.freeze({
   note: 69,
