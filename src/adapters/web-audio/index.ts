@@ -11,10 +11,11 @@ type WebAudioConfig = Readonly<{
 
 export type AudioContextConstructor = new () => AudioContext;
 
-type Voice = Readonly<{
+type Voice = {
   oscillator: OscillatorNode;
   gain: GainNode;
-}>;
+  cancelAt: AudioSeconds | null;
+};
 
 function audioError(code: AudioError['code'], message: string): AudioError {
   return Object.freeze({ code, message });
@@ -78,6 +79,8 @@ export function createWebAudioPort(
   }
 
   function cancelVoice(voice: Voice, at: AudioSeconds): void {
+    if (voice.cancelAt !== null && at >= voice.cancelAt) return;
+    voice.cancelAt = at;
     try {
       const fade = Math.min(Math.max(config.releaseSeconds, 0), 0.02);
       voice.gain.gain.cancelAndHoldAtTime(at);
@@ -99,8 +102,8 @@ export function createWebAudioPort(
   function cancelRun(run: RunId, at: AudioSeconds): void {
     const runVoices = voices.get(run);
     if (runVoices === undefined) return;
-    voices.delete(run);
     for (const voice of runVoices.values()) cancelVoice(voice, at);
+    if (at <= (context?.currentTime ?? 0)) voices.delete(run);
   }
 
   function scheduleVoice(
@@ -118,7 +121,7 @@ export function createWebAudioPort(
 
     const oscillator = activeContext.createOscillator();
     const gain = activeContext.createGain();
-    const voice = Object.freeze({ oscillator, gain });
+    const voice: Voice = { oscillator, gain, cancelAt: null };
     const peak = plan.velocity / 127;
     const attackEnd = Math.min(
       startAt + Math.max(config.attackSeconds, 0),

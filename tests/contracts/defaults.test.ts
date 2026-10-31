@@ -3,6 +3,8 @@ import {
   createDefaultAudioConfig,
   createDefaultTheme,
   DEFAULT_MIDI_REFERENCE,
+  DEFAULT_AUDITION_MAX_SECONDS,
+  DEFAULT_AUDITION_MIN_SECONDS,
   DEFAULT_TONNETZ_HORIZONTAL,
   createDefaultProject,
   createDefaultSession,
@@ -17,7 +19,10 @@ describe('composition defaults', () => {
   test('keeps the scheduler interval shorter than its scheduling horizon', () => {
     const audio = deepFreeze(createDefaultAudioConfig());
     expect(audio.waveform).toBe('triangle');
-    expect(audio.auditionDurationSeconds).toBe(0.3);
+    expect(audio.auditionMinSeconds).toBe(DEFAULT_AUDITION_MIN_SECONDS);
+    expect(audio.auditionMaxSeconds).toBe(DEFAULT_AUDITION_MAX_SECONDS);
+    expect(audio.auditionMinSeconds).toBe(0.3);
+    expect(audio.auditionMaxSeconds).toBe(60);
     expect(audio.scheduleAheadSeconds).toBe(0.1);
     expect(audio.schedulerIntervalMs / 1000).toBeLessThan(
       audio.scheduleAheadSeconds,

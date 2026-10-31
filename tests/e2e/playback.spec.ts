@@ -64,6 +64,21 @@ test('plays notes with a moving playhead, stops by Space, and stops at the natur
 test('shows preview glow, keeps audition separate, and seeks to active notes', async ({
   page,
 }) => {
+  const pageErrors: string[] = [];
+  page.on('pageerror', (error) => pageErrors.push(error.message));
+  await page.addInitScript(() => {
+    const contexts: AudioContext[] = [];
+    const NativeAudioContext = window.AudioContext;
+    window.AudioContext = class extends NativeAudioContext {
+      constructor(options?: AudioContextOptions) {
+        super(options);
+        contexts.push(this);
+      }
+    };
+    Object.defineProperty(window, '__auditionAudioContexts', {
+      value: contexts,
+    });
+  });
   await page.goto('/');
   await expect(page.locator('.tonnetz-node').first()).toBeVisible();
 
@@ -83,7 +98,19 @@ test('shows preview glow, keeps audition separate, and seeks to active notes', a
       '[data-testid="keyboard-area"] [data-band-midi="60"][data-glow="preview"]',
     ),
   ).toBeVisible();
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        const contexts = (
+          window as Window & { __auditionAudioContexts?: AudioContext[] }
+        ).__auditionAudioContexts;
+        return contexts?.at(-1)?.state ?? null;
+      }),
+    )
+    .toBe('running');
   await page.mouse.up();
+  await page.waitForTimeout(350);
+  expect(pageErrors).toEqual([]);
 
   const roll = await page.getByTestId('piano-roll-area').boundingBox();
   const row = await page.locator('.piano-row[data-midi="60"]').boundingBox();

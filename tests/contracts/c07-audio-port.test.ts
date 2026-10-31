@@ -19,6 +19,10 @@ class FakeParam {
   setValues: number[] = [];
   ramps: number[] = [];
   held: number[] = [];
+  cancelled: number[] = [];
+  cancelAndHoldAtTime: ((time: number) => void) | undefined = (time) => {
+    this.held.push(time);
+  };
 
   setValueAtTime(value: number): void {
     this.value = value;
@@ -30,11 +34,9 @@ class FakeParam {
     this.ramps.push(value);
   }
 
-  cancelAndHoldAtTime(time: number): void {
-    this.held.push(time);
+  cancelScheduledValues(time: number): void {
+    this.cancelled.push(time);
   }
-
-  cancelScheduledValues(): void {}
 }
 
 class FakeNode {
@@ -185,6 +187,51 @@ describe('C07 Web Audio port', () => {
     expect(stopsAfterFirstCancel).toEqual([4.05, 0.02]);
     expect(context?.oscillators[0]?.stops).toEqual(stopsAfterFirstCancel);
     expect(context?.gains[1]?.gain.held).toEqual([0]);
+    audio.dispose();
+  });
+
+  test('keeps future cancellations registered so an earlier time can shorten them', async () => {
+    FakeAudioContext.latest = null;
+    const audio = createWebAudioPort(createDefaultAudioConfig(), FAKE_CONTEXT);
+    await audio.ensureReady();
+    const context = currentFakeContext();
+    const run = runId('run-shorter-cancel');
+    expect(
+      audio.schedule(run, [voicePlan('voice-shorter-cancel', 3, 4)]).ok,
+    ).toBe(true);
+
+    audio.cancelRun(run, audioTime(1));
+    audio.cancelRun(run, audioTime(0.5));
+    audio.cancelRun(run, audioTime(0.5));
+    audio.cancelRun(run, audioTime(0.75));
+
+    expect(context?.oscillators[0]?.stops).toEqual([4.05, 1.02, 0.52]);
+    expect(context?.gains[1]?.gain.held).toEqual([1, 0.5]);
+    context?.oscillators[0]?.onended?.();
+    audio.cancelRun(run, audioTime(0.25));
+    expect(context?.oscillators[0]?.stops).toEqual([4.05, 1.02, 0.52]);
+    audio.dispose();
+  });
+
+  test('shortens future cancellation in environments without cancelAndHoldAtTime', async () => {
+    FakeAudioContext.latest = null;
+    const audio = createWebAudioPort(createDefaultAudioConfig(), FAKE_CONTEXT);
+    await audio.ensureReady();
+    const context = currentFakeContext();
+    const run = runId('run-fallback-cancel');
+    expect(
+      audio.schedule(run, [voicePlan('voice-fallback-cancel', 3, 4)]).ok,
+    ).toBe(true);
+    const gain = context?.gains[1]?.gain;
+    if (gain === undefined) throw new Error('voice gain fixture is missing');
+    gain.cancelAndHoldAtTime = undefined;
+
+    audio.cancelRun(run, audioTime(1));
+    audio.cancelRun(run, audioTime(0.5));
+
+    expect(context?.oscillators[0]?.stops).toEqual([4.05, 1.02, 0.52]);
+    expect(gain.cancelled).toEqual([1, 0.5]);
+    expect(gain.ramps.slice(-2)).toEqual([0, 0]);
     audio.dispose();
   });
 

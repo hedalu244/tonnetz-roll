@@ -48,7 +48,8 @@ export type AudioConfig = Readonly<{
   volume: number;
   attackSeconds: number;
   releaseSeconds: number;
-  auditionDurationSeconds: number;
+  auditionMinSeconds: number;
+  auditionMaxSeconds: number;
   scheduleAheadSeconds: number;
   schedulerIntervalMs: number;
   startLeadSeconds: number;

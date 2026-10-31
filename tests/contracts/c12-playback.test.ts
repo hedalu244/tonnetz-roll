@@ -427,7 +427,7 @@ describe('C12 playback runtime', () => {
     editor.dispose();
   });
 
-  test('reserves an audition if finish precedes ensureReady completion', async () => {
+  test('reserves the minimum audition duration if finish precedes ensureReady completion', async () => {
     const audio = new ManualAudioPort();
     audio.deferReady = true;
     const editor = createRuntime(audio, new ManualTimerPort());
@@ -442,16 +442,226 @@ describe('C12 playback runtime', () => {
       pointerId: 12,
     });
     dispatch(editor, { type: 'pointer-up', pointerId: 12, point });
+    audio.time = 0.2;
     audio.resolveReady(0);
     await flushMicrotasks();
 
     expect(audio.scheduleCalls).toHaveLength(1);
     expect(audio.scheduleCalls[0]?.voices).toHaveLength(1);
+    expect(audio.scheduleCalls[0]?.voices[0]?.startsAt).toBe(audioTime(0.2));
+    expect(audio.scheduleCalls[0]?.voices[0]?.endsAt).toBe(audioTime(0.5));
     expect(audio.cancelCalls).toHaveLength(0);
     editor.dispose();
   });
 
-  test('finishing the input preview leaves selected note glow without cancelling audition audio', async () => {
+  test('holds an audition to the maximum reservation while the pointer stays down', async () => {
+    const audio = new ManualAudioPort();
+    const editor = createRuntime(audio, new ManualTimerPort());
+    const key = editor
+      .getSnapshot()
+      .scene.keyboard.keys.find(({ midi }) => midi === 60)!;
+    dispatch(editor, {
+      type: 'pointer-down',
+      area: 'keyboard',
+      point: { x: key.rect.x + 4, y: key.centerY },
+      pointerId: 20,
+    });
+    await flushMicrotasks();
+
+    expect(audio.scheduleCalls[0]?.voices[0]?.endsAt).toBe(audioTime(60));
+    expect(audio.cancelCalls).toHaveLength(0);
+    editor.dispose();
+  });
+
+  test('finishes at the current time after the minimum audition duration', async () => {
+    const audio = new ManualAudioPort();
+    const editor = createRuntime(audio, new ManualTimerPort());
+    const key = editor
+      .getSnapshot()
+      .scene.keyboard.keys.find(({ midi }) => midi === 60)!;
+    const point = { x: key.rect.x + 4, y: key.centerY };
+    dispatch(editor, {
+      type: 'pointer-down',
+      area: 'keyboard',
+      point,
+      pointerId: 21,
+    });
+    await flushMicrotasks();
+    const auditionRun = audio.scheduleCalls[0]?.run;
+    audio.time = 0.5;
+    dispatch(editor, { type: 'pointer-up', pointerId: 21, point });
+
+    expect(audio.scheduleCalls[0]?.voices[0]?.endsAt).toBe(audioTime(60));
+    expect(audio.cancelCalls).toEqual([
+      { run: auditionRun, at: audioTime(0.5) },
+    ]);
+    editor.dispose();
+  });
+
+  test('finishes at the minimum duration when the pointer is released early', async () => {
+    const audio = new ManualAudioPort();
+    const editor = createRuntime(audio, new ManualTimerPort());
+    const key = editor
+      .getSnapshot()
+      .scene.keyboard.keys.find(({ midi }) => midi === 60)!;
+    const point = { x: key.rect.x + 4, y: key.centerY };
+    dispatch(editor, {
+      type: 'pointer-down',
+      area: 'keyboard',
+      point,
+      pointerId: 22,
+    });
+    await flushMicrotasks();
+    const auditionRun = audio.scheduleCalls[0]?.run;
+    audio.time = 0.1;
+    dispatch(editor, { type: 'pointer-up', pointerId: 22, point });
+
+    expect(audio.cancelCalls).toEqual([
+      { run: auditionRun, at: audioTime(0.3) },
+    ]);
+    editor.dispose();
+  });
+
+  test('cuts an audition immediately when the gesture is cancelled', async () => {
+    const audio = new ManualAudioPort();
+    const editor = createRuntime(audio, new ManualTimerPort());
+    const key = editor
+      .getSnapshot()
+      .scene.keyboard.keys.find(({ midi }) => midi === 60)!;
+    dispatch(editor, {
+      type: 'pointer-down',
+      area: 'keyboard',
+      point: { x: key.rect.x + 4, y: key.centerY },
+      pointerId: 23,
+    });
+    await flushMicrotasks();
+    const auditionRun = audio.scheduleCalls[0]?.run;
+    audio.time = 0.1;
+    dispatch(editor, { type: 'cancel-gesture', reason: 'escape' });
+
+    expect(audio.cancelCalls).toEqual([
+      { run: auditionRun, at: audioTime(0.1) },
+    ]);
+    editor.dispose();
+  });
+
+  test('a new audition cuts a prior audition that is finishing its minimum duration', async () => {
+    const audio = new ManualAudioPort();
+    const editor = createRuntime(audio, new ManualTimerPort());
+    const key = editor
+      .getSnapshot()
+      .scene.keyboard.keys.find(({ midi }) => midi === 60)!;
+    const point = { x: key.rect.x + 4, y: key.centerY };
+    dispatch(editor, {
+      type: 'pointer-down',
+      area: 'keyboard',
+      point,
+      pointerId: 24,
+    });
+    await flushMicrotasks();
+    const firstRun = audio.scheduleCalls[0]?.run;
+    audio.time = 0.1;
+    dispatch(editor, { type: 'pointer-up', pointerId: 24, point });
+    dispatch(editor, {
+      type: 'pointer-down',
+      area: 'keyboard',
+      point,
+      pointerId: 25,
+    });
+    await flushMicrotasks();
+
+    expect(audio.cancelCalls).toEqual([
+      { run: firstRun, at: audioTime(0.3) },
+      { run: firstRun, at: audioTime(0.1) },
+    ]);
+    expect(audio.scheduleCalls).toHaveLength(2);
+    editor.dispose();
+  });
+
+  test('playback cuts an audition that is finishing its minimum duration', async () => {
+    const audio = new ManualAudioPort();
+    const editor = createRuntime(audio, new ManualTimerPort());
+    const key = editor
+      .getSnapshot()
+      .scene.keyboard.keys.find(({ midi }) => midi === 60)!;
+    const point = { x: key.rect.x + 4, y: key.centerY };
+    dispatch(editor, {
+      type: 'pointer-down',
+      area: 'keyboard',
+      point,
+      pointerId: 26,
+    });
+    await flushMicrotasks();
+    const auditionRun = audio.scheduleCalls[0]?.run;
+    audio.time = 0.1;
+    dispatch(editor, { type: 'pointer-up', pointerId: 26, point });
+    dispatch(editor, { type: 'shortcut', command: 'toggle-playback' });
+    await flushMicrotasks();
+
+    expect(editor.getSnapshot().playing).toBe(true);
+    expect(audio.cancelCalls).toEqual([
+      { run: auditionRun, at: audioTime(0.3) },
+      { run: auditionRun, at: audioTime(0.1) },
+    ]);
+    editor.dispose();
+  });
+
+  test('dispose cuts an audition that is finishing its minimum duration', async () => {
+    const audio = new ManualAudioPort();
+    const editor = createRuntime(audio, new ManualTimerPort());
+    const key = editor
+      .getSnapshot()
+      .scene.keyboard.keys.find(({ midi }) => midi === 60)!;
+    const point = { x: key.rect.x + 4, y: key.centerY };
+    dispatch(editor, {
+      type: 'pointer-down',
+      area: 'keyboard',
+      point,
+      pointerId: 27,
+    });
+    await flushMicrotasks();
+    const auditionRun = audio.scheduleCalls[0]?.run;
+    audio.time = 0.1;
+    dispatch(editor, { type: 'pointer-up', pointerId: 27, point });
+    editor.dispose();
+
+    expect(audio.cancelCalls).toEqual([
+      { run: auditionRun, at: audioTime(0.3) },
+      { run: auditionRun, at: audioTime(0.1) },
+    ]);
+  });
+
+  test('finishes an invalid note preview using the same audition minimum', async () => {
+    const audio = new ManualAudioPort();
+    const editor = createRuntime(audio, new ManualTimerPort());
+    const key = editor
+      .getSnapshot()
+      .scene.keyboard.keys.find(({ midi }) => midi === 60)!;
+    const point = { x: key.rect.x + 4, y: key.centerY };
+    const notesBefore = editor.getSnapshot().editor.project.notes;
+    dispatch(editor, {
+      type: 'pointer-down',
+      area: 'keyboard',
+      point,
+      pointerId: 28,
+    });
+    await flushMicrotasks();
+    const auditionRun = audio.scheduleCalls[0]?.run;
+    audio.time = 0.1;
+    dispatch(editor, {
+      type: 'pointer-up',
+      pointerId: 28,
+      point: { x: -1000, y: point.y },
+    });
+
+    expect(editor.getSnapshot().editor.project.notes).toBe(notesBefore);
+    expect(audio.cancelCalls).toEqual([
+      { run: auditionRun, at: audioTime(0.3) },
+    ]);
+    editor.dispose();
+  });
+
+  test('finishing the input preview leaves selected note glow while the audition reaches its minimum', async () => {
     const audio = new ManualAudioPort();
     const editor = createRuntime(audio, new ManualTimerPort());
     const key = editor
@@ -470,7 +680,9 @@ describe('C12 playback runtime', () => {
 
     dispatch(editor, { type: 'pointer-up', pointerId: 13, point });
 
-    expect(audio.cancelCalls).toHaveLength(0);
+    expect(audio.cancelCalls).toEqual([
+      { run: auditionRun, at: audioTime(0.3) },
+    ]);
     expect(
       editor
         .getSnapshot()

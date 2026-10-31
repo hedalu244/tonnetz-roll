@@ -48,7 +48,8 @@ export const DEFAULT_AUDIO_WAVEFORM =
 export const DEFAULT_AUDIO_VOLUME = 0.2 satisfies number;
 export const DEFAULT_AUDIO_ATTACK_SECONDS = 0.01 satisfies number;
 export const DEFAULT_AUDIO_RELEASE_SECONDS = 0.05 satisfies number;
-export const DEFAULT_AUDITION_DURATION_SECONDS = 0.3 satisfies number;
+export const DEFAULT_AUDITION_MIN_SECONDS = 0.3 satisfies number;
+export const DEFAULT_AUDITION_MAX_SECONDS = 60 satisfies number;
 export const DEFAULT_SCHEDULE_AHEAD_SECONDS = 0.1 satisfies number;
 export const DEFAULT_SCHEDULER_INTERVAL_MS = 25 satisfies number;
 export const DEFAULT_PLAYBACK_START_LEAD_SECONDS = 0.05 satisfies number;
@@ -114,7 +115,8 @@ export function createDefaultAudioConfig(): AudioConfig {
     volume: DEFAULT_AUDIO_VOLUME,
     attackSeconds: DEFAULT_AUDIO_ATTACK_SECONDS,
     releaseSeconds: DEFAULT_AUDIO_RELEASE_SECONDS,
-    auditionDurationSeconds: DEFAULT_AUDITION_DURATION_SECONDS,
+    auditionMinSeconds: DEFAULT_AUDITION_MIN_SECONDS,
+    auditionMaxSeconds: DEFAULT_AUDITION_MAX_SECONDS,
     scheduleAheadSeconds: DEFAULT_SCHEDULE_AHEAD_SECONDS,
     schedulerIntervalMs: DEFAULT_SCHEDULER_INTERVAL_MS,
     startLeadSeconds: DEFAULT_PLAYBACK_START_LEAD_SECONDS,

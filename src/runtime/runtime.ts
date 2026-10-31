@@ -47,6 +47,7 @@ import {
   isPercussionTrack,
 } from '../core/model';
 import type {
+  AudioSeconds,
   LatticePitch,
   MidiNote,
   NoteId,
@@ -158,6 +159,8 @@ export function createEditor(
   let playbackOperation = 0;
   let auditionOperation = 0;
   let auditionRun: RunId | null = null;
+  let auditionStartedAt: AudioSeconds | null = null;
+  let auditionReleased = false;
   let pendingReplace = false;
   let loading = false;
   let midiOperation = 0;
@@ -273,6 +276,8 @@ export function createEditor(
     auditionOperation += 1;
     const run = auditionRun;
     auditionRun = null;
+    auditionStartedAt = null;
+    auditionReleased = false;
     if (run !== null) ports.audio.cancelRun(run, ports.audio.now());
   }
 
@@ -458,7 +463,25 @@ export function createEditor(
   function handleAudition(request: AuditionRequest | null): void {
     if (request === null) return;
     if (request.type === 'stop') {
-      if (request.mode === 'cut') stopAudition();
+      if (request.mode === 'cut') {
+        stopAudition();
+      } else if (auditionRun !== null) {
+        auditionReleased = true;
+        if (auditionStartedAt !== null) {
+          const minEnd = makeAudioSeconds(
+            auditionStartedAt + initial.audio.auditionMinSeconds,
+          );
+          if (!minEnd.ok) {
+            addNotice(minEnd.error.message);
+            return;
+          }
+          const now = ports.audio.now();
+          ports.audio.cancelRun(
+            auditionRun,
+            now > minEnd.value ? now : minEnd.value,
+          );
+        }
+      }
       return;
     }
     if (isPlaybackLocked() || disposed) return;
@@ -481,6 +504,8 @@ export function createEditor(
       return;
     }
     auditionRun = run;
+    auditionStartedAt = null;
+    auditionReleased = false;
     void (async () => {
       let ready: Result<void, AudioError> | null;
       try {
@@ -498,8 +523,12 @@ export function createEditor(
         return;
       }
       const startsAt = ports.audio.now();
+      auditionStartedAt = startsAt;
       const endsAt = makeAudioSeconds(
-        startsAt + initial.audio.auditionDurationSeconds,
+        startsAt +
+          (auditionReleased
+            ? initial.audio.auditionMinSeconds
+            : initial.audio.auditionMaxSeconds),
       );
       const voice: VoicePlan = Object.freeze({
         voiceId: voiceId.value,
