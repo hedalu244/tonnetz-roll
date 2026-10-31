@@ -93,6 +93,12 @@ export type EditorIntent =
   | Readonly<{ type: 'shortcut'; command: ShortcutCommand }>
   | Readonly<{ type: 'set-head-after-insert'; value: HeadAfterInsert }>
   | Readonly<{ type: 'set-snap-enabled'; value: boolean }>
+  | Readonly<{ type: 'zoom-time'; factor: number; anchorX: number }>
+  | Readonly<{ type: 'scroll-pitch'; deltaY: number }>
+  | Readonly<{ type: 'scroll-time'; deltaX: number }>
+  | Readonly<{ type: 'pan-tonnetz'; deltaX: number }>
+  | Readonly<{ type: 'set-snap-quarters'; value: number }>
+  | Readonly<{ type: 'dismiss-notice'; id: string }>
   | Readonly<{ type: 'resize'; size: SceneSize }>;
 
 export type Notice = Readonly<{

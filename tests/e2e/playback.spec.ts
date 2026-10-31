@@ -60,3 +60,45 @@ test('plays notes with a moving playhead, stops by Space, and stops at the natur
     editHeadX,
   );
 });
+
+test('shows audition, seeks on the ruler, and highlights the note at playback start', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await expect(page.locator('.tonnetz-node').first()).toBeVisible();
+
+  const key = page.locator(
+    '[data-testid="keyboard-area"] .keyboard-key-center[data-midi="60"]',
+  );
+  const keyBounds = await key.boundingBox();
+  if (keyBounds === null) throw new Error('鍵盤の座標を取得できません。');
+  const keyPoint = {
+    x: keyBounds.x + keyBounds.width / 2,
+    y: keyBounds.y + keyBounds.height / 2,
+  };
+  await page.mouse.move(keyPoint.x, keyPoint.y);
+  await page.mouse.down();
+  await expect(
+    page.locator(
+      '[data-testid="keyboard-area"] .keyboard-key.scene-emphasis--audition[data-midi="60"]',
+    ),
+  ).toBeVisible();
+  await page.mouse.up();
+
+  const roll = await page.getByTestId('piano-roll-area').boundingBox();
+  const row = await page.locator('.piano-row[data-midi="60"]').boundingBox();
+  const ruler = await page.getByTestId('time-axis-area').boundingBox();
+  if (roll === null || row === null || ruler === null)
+    throw new Error('シーク位置の座標を取得できません。');
+  const notePoint = { x: roll.x + 80, y: row.y + row.height / 2 };
+  await page.mouse.click(notePoint.x, notePoint.y);
+  await expect(page.locator('.piano-note[data-midi="60"]')).toHaveCount(2);
+
+  await page.mouse.click(roll.x + 60, ruler.y + ruler.height / 2);
+  await expect(page.locator('.head-status output')).toHaveText('1.1.480');
+  await page.getByRole('button', { name: '再生' }).click();
+  await expect(page.getByRole('button', { name: '停止' })).toBeVisible();
+  await expect(page.locator('.piano-note--active[data-midi="60"]')).toHaveCount(
+    1,
+  );
+});

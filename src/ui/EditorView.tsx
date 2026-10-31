@@ -1,6 +1,7 @@
-import { memo } from 'react';
+import { memo, useEffect, useRef } from 'react';
 import type { PointerEvent } from 'react';
 import type { EditorIntent } from '../application/interaction';
+import type { ViewConfig } from '../application/config';
 import type {
   EditorArea,
   EditorScene,
@@ -10,6 +11,7 @@ import type {
 export type EditorViewProps = Readonly<{
   scene: EditorScene;
   onIntent: (intent: EditorIntent) => void;
+  viewConfig: ViewConfig;
 }>;
 
 function emphasisClasses(emphasis: SceneEmphasis): string {
@@ -342,8 +344,10 @@ function areaAtPoint(
 export const EditorView = memo(function EditorView({
   scene,
   onIntent,
+  viewConfig,
 }: EditorViewProps) {
   const { layout } = scene.geometry;
+  const svgRef = useRef<SVGSVGElement>(null);
   const pointFromEvent = (event: PointerEvent<SVGSVGElement>) => {
     const bounds = event.currentTarget.getBoundingClientRect();
     return Object.freeze({
@@ -352,8 +356,53 @@ export const EditorView = memo(function EditorView({
     });
   };
 
+  useEffect(() => {
+    const svg = svgRef.current;
+    if (svg === null) return;
+
+    const onWheel = (event: WheelEvent) => {
+      const bounds = svg.getBoundingClientRect();
+      const point = {
+        x: event.clientX - bounds.left,
+        y: event.clientY - bounds.top,
+      };
+      const area = areaAtPoint(scene, point);
+      if (area !== 'tonnetz' && area !== 'keyboard' && area !== 'roll') {
+        return;
+      }
+      event.preventDefault();
+
+      if (event.ctrlKey) {
+        if (area === 'roll') {
+          onIntent({
+            type: 'zoom-time',
+            factor:
+              viewConfig.zoomWheelBase **
+              (-event.deltaY / viewConfig.zoomWheelDelta),
+            anchorX: point.x,
+          });
+        }
+        return;
+      }
+
+      if (event.shiftKey || event.deltaX !== 0) {
+        const deltaX = event.shiftKey ? event.deltaY : event.deltaX;
+        if (area === 'roll') onIntent({ type: 'scroll-time', deltaX });
+        if (area === 'tonnetz')
+          onIntent({ type: 'pan-tonnetz', deltaX: -deltaX });
+        return;
+      }
+
+      onIntent({ type: 'scroll-pitch', deltaY: event.deltaY });
+    };
+
+    svg.addEventListener('wheel', onWheel, { passive: false });
+    return () => svg.removeEventListener('wheel', onWheel);
+  }, [onIntent, scene, viewConfig.zoomWheelBase, viewConfig.zoomWheelDelta]);
+
   return (
     <svg
+      ref={svgRef}
       className="editor-svg"
       role="img"
       aria-label="Tonnetz Roll エディタ"

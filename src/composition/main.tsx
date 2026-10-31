@@ -51,6 +51,10 @@ const controller = createEditor(
 
 createRoot(rootElement).render(
   <StrictMode>
-    <App controller={controller} keymap={interaction.keymap} />
+    <App
+      controller={controller}
+      keymap={interaction.keymap}
+      viewConfig={view}
+    />
   </StrictMode>,
 );

@@ -8,6 +8,12 @@ export type ViewConfig = Readonly<{
   rulerHeightPx: number;
   minGridLineSpacingPx: number;
   minBarLabelSpacingPx: number;
+  minPixelsPerQuarter: number;
+  maxPixelsPerQuarter: number;
+  zoomButtonFactor: number;
+  zoomWheelBase: number;
+  zoomWheelDelta: number;
+  playHeadPageRatio: number;
 }>;
 
 export type ShortcutCommand =

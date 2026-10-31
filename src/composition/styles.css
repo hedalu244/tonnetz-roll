@@ -45,7 +45,9 @@ body {
 
 .toolbar-controls {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
+  justify-content: flex-end;
   gap: 8px;
 }
 
@@ -71,17 +73,54 @@ body {
   border-color: var(--color-glow);
 }
 
+.toolbar select {
+  min-height: 30px;
+  color: var(--color-text);
+  background: var(--color-background);
+  border: 1px solid var(--color-grid-line);
+  border-radius: 4px;
+  font: inherit;
+  font-size: 12px;
+}
+
+.snap-control {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--color-muted-text);
+  font-size: 12px;
+}
+
+.snap-rounding-notice {
+  color: var(--color-muted-text);
+  font-size: 11px;
+}
+
 .notice-list {
   z-index: 1;
   flex: none;
 }
 
 .notice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
   padding: 6px 18px;
   color: var(--color-text);
   background: var(--color-surface);
   border-bottom: 1px solid var(--color-grid-line);
   font-size: 12px;
+}
+
+.notice button {
+  flex: none;
+  color: inherit;
+  background: transparent;
+  border: 1px solid currentColor;
+  border-radius: 4px;
+  font: inherit;
+  cursor: pointer;
 }
 
 .notice--warning {

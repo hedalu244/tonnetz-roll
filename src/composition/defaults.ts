@@ -60,6 +60,12 @@ export const DEFAULT_KEYBOARD_AREA_WIDTH_PX = 96 satisfies number;
 export const DEFAULT_RULER_HEIGHT_PX = 28 satisfies number;
 export const DEFAULT_MIN_GRID_LINE_SPACING_PX = 10 satisfies number;
 export const DEFAULT_MIN_BAR_LABEL_SPACING_PX = 40 satisfies number;
+export const DEFAULT_MIN_PIXELS_PER_QUARTER = 10 satisfies number;
+export const DEFAULT_MAX_PIXELS_PER_QUARTER = 1000 satisfies number;
+export const DEFAULT_ZOOM_BUTTON_FACTOR = 1.25 satisfies number;
+export const DEFAULT_ZOOM_WHEEL_BASE = 1.2 satisfies number;
+export const DEFAULT_ZOOM_WHEEL_DELTA = 100 satisfies number;
+export const DEFAULT_PLAY_HEAD_PAGE_RATIO = 0.1 satisfies number;
 
 export function createDefaultKeymap(): Keymap {
   const chord = (
@@ -132,6 +138,12 @@ export function createDefaultViewConfig(): ViewConfig {
     rulerHeightPx: DEFAULT_RULER_HEIGHT_PX,
     minGridLineSpacingPx: DEFAULT_MIN_GRID_LINE_SPACING_PX,
     minBarLabelSpacingPx: DEFAULT_MIN_BAR_LABEL_SPACING_PX,
+    minPixelsPerQuarter: DEFAULT_MIN_PIXELS_PER_QUARTER,
+    maxPixelsPerQuarter: DEFAULT_MAX_PIXELS_PER_QUARTER,
+    zoomButtonFactor: DEFAULT_ZOOM_BUTTON_FACTOR,
+    zoomWheelBase: DEFAULT_ZOOM_WHEEL_BASE,
+    zoomWheelDelta: DEFAULT_ZOOM_WHEEL_DELTA,
+    playHeadPageRatio: DEFAULT_PLAY_HEAD_PAGE_RATIO,
   });
 }
 

@@ -4,6 +4,7 @@ import type {
   EditorIntent,
   Keymap,
 } from '../application/interaction';
+import type { ViewConfig } from '../application/config';
 import { EditorView } from './EditorView';
 import { useElementSize } from './useElementSize';
 import { useShortcuts } from './useShortcuts';
@@ -11,9 +12,10 @@ import { useShortcuts } from './useShortcuts';
 export type AppProps = Readonly<{
   controller: EditorController;
   keymap: Keymap;
+  viewConfig: ViewConfig;
 }>;
 
-export function App({ controller, keymap }: AppProps) {
+export function App({ controller, keymap, viewConfig }: AppProps) {
   const snapshot = useSyncExternalStore(
     controller.subscribe,
     controller.getSnapshot,
@@ -106,6 +108,59 @@ export function App({ controller, keymap }: AppProps) {
           >
             スナップ: {snapshot.editor.session.snapEnabled ? 'ON' : 'OFF'}
           </button>
+          <button
+            type="button"
+            aria-label="時間を縮小"
+            onClick={() =>
+              dispatch({
+                type: 'zoom-time',
+                factor: 1 / viewConfig.zoomButtonFactor,
+                anchorX: snapshot.scene.editHead.x,
+              })
+            }
+          >
+            −
+          </button>
+          <button
+            type="button"
+            aria-label="時間を拡大"
+            onClick={() =>
+              dispatch({
+                type: 'zoom-time',
+                factor: viewConfig.zoomButtonFactor,
+                anchorX: snapshot.scene.editHead.x,
+              })
+            }
+          >
+            ＋
+          </button>
+          <label className="snap-control">
+            スナップ間隔
+            <select
+              aria-label="スナップ間隔"
+              value={snapshot.editor.session.snapQuarters}
+              onChange={(event) =>
+                dispatch({
+                  type: 'set-snap-quarters',
+                  value: Number(event.currentTarget.value),
+                })
+              }
+            >
+              <option value={4}>1/1 音符</option>
+              <option value={2}>1/2 音符</option>
+              <option value={1}>1/4 音符</option>
+              <option value={0.5}>1/8 音符</option>
+              <option value={0.25}>1/16 音符</option>
+              <option value={0.125}>1/32 音符</option>
+            </select>
+          </label>
+          {!Number.isInteger(
+            snapshot.editor.project.ppq * snapshot.editor.session.snapQuarters,
+          ) && (
+            <span className="snap-rounding-notice" aria-live="polite">
+              最大 0.5 tick の誤差あり
+            </span>
+          )}
           <div className="head-status">
             編集ヘッド{' '}
             <output aria-live="polite">{snapshot.scene.editHead.label}</output>
@@ -120,11 +175,24 @@ export function App({ controller, keymap }: AppProps) {
             role={notice.severity === 'warning' ? 'alert' : 'status'}
           >
             {notice.message}
+            <button
+              type="button"
+              aria-label="通知を閉じる"
+              onClick={() =>
+                dispatch({ type: 'dismiss-notice', id: notice.id })
+              }
+            >
+              閉じる
+            </button>
           </div>
         ))}
       </div>
       <div className="editor-frame" ref={ref}>
-        <EditorView scene={snapshot.scene} onIntent={onIntent} />
+        <EditorView
+          scene={snapshot.scene}
+          onIntent={onIntent}
+          viewConfig={viewConfig}
+        />
       </div>
     </main>
   );

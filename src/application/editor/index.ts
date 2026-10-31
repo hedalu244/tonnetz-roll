@@ -13,3 +13,12 @@ export {
   redo,
   undo,
 } from './editor';
+export {
+  clampViewport,
+  pageViewportToHead,
+  panTonnetz,
+  scrollPitch,
+  scrollTime,
+  zoomTime,
+} from './viewport';
+export type { ViewportContext, ViewportError } from './viewport';

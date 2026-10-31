@@ -1,10 +1,16 @@
 import {
   canRedo,
   canUndo,
+  clampViewport,
   commitEdit,
   createEditorState,
+  pageViewportToHead,
+  panTonnetz,
   redo,
+  scrollPitch,
+  scrollTime,
   undo,
+  zoomTime,
 } from '../application/editor';
 import type { EditorSession, EditorState } from '../application/editor';
 import type {
@@ -318,7 +324,10 @@ export function createEditor(
     }
     const next = playbackTick(state, now);
     if (next === null || next === playHead) return;
+    const nextTick = makeTick(Math.floor(next));
+    if (!nextTick.ok) return;
     playHead = next;
+    pagePlaybackHead(nextTick.value);
     publishSnapshot();
   }
 
@@ -327,6 +336,7 @@ export function createEditor(
   ): void {
     transport = state;
     playHead = state.startTick;
+    pagePlaybackHead(state.startTick);
     const initialTo = Math.min(
       state.audioStartedAt + initial.audio.scheduleAheadSeconds,
       transportEndsAt(state),
@@ -504,6 +514,26 @@ export function createEditor(
 
   function updateHead(head: Tick): void {
     updateSession({ editHead: head });
+  }
+
+  function viewportContext() {
+    return {
+      project: editor.project,
+      editHead: editor.session.editHead,
+      view: initial.view,
+      size,
+    } as const;
+  }
+
+  function applyViewportResult(result: ReturnType<typeof clampViewport>): void {
+    if (result.ok) updateSession({ viewport: result.value });
+    else addNotice(result.error.message);
+  }
+
+  function pagePlaybackHead(head: Tick): void {
+    applyViewportResult(
+      pageViewportToHead(editor.session.viewport, viewportContext(), head),
+    );
   }
 
   function applyGestureInput(
@@ -839,9 +869,63 @@ export function createEditor(
         case 'set-snap-enabled':
           updateSession({ snapEnabled: intent.value });
           break;
+        case 'set-snap-quarters':
+          if (!Number.isFinite(intent.value) || intent.value <= 0) {
+            addNotice('スナップ間隔の設定が無効です。');
+          } else {
+            updateSession({ snapQuarters: intent.value });
+          }
+          break;
+        case 'zoom-time':
+          if (gesture.status === 'active') break;
+          applyViewportResult(
+            zoomTime(
+              editor.session.viewport,
+              viewportContext(),
+              intent.factor,
+              intent.anchorX,
+            ),
+          );
+          break;
+        case 'scroll-pitch':
+          if (gesture.status === 'active') break;
+          applyViewportResult(
+            scrollPitch(
+              editor.session.viewport,
+              viewportContext(),
+              intent.deltaY,
+            ),
+          );
+          break;
+        case 'scroll-time':
+          if (gesture.status === 'active') break;
+          applyViewportResult(
+            scrollTime(
+              editor.session.viewport,
+              viewportContext(),
+              intent.deltaX,
+            ),
+          );
+          break;
+        case 'pan-tonnetz':
+          if (gesture.status === 'active') break;
+          applyViewportResult(
+            panTonnetz(editor.session.viewport, intent.deltaX),
+          );
+          break;
+        case 'dismiss-notice': {
+          const nextNotices = notices.filter(({ id }) => id !== intent.id);
+          if (nextNotices.length !== notices.length)
+            notices = Object.freeze(nextNotices);
+          break;
+        }
         case 'resize':
-          if (!sameSize(size, intent.size))
+          if (!sameSize(size, intent.size)) {
             size = Object.freeze({ ...intent.size });
+            applyViewportResult(
+              clampViewport(editor.session.viewport, viewportContext()),
+            );
+          }
           break;
       }
       publishIfChanged(
