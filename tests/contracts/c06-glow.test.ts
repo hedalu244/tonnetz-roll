@@ -1,0 +1,399 @@
+import { describe, expect, test } from 'vitest';
+import type {
+  LatticeCoord,
+  Note,
+  NoteId,
+  Project,
+  Tick,
+  TickDuration,
+  Track,
+  TrackId,
+} from '../../src/core/model';
+import { buildScene, type SceneInput } from '../../src/application/scene';
+import {
+  createDefaultProject,
+  createDefaultSession,
+  createDefaultViewConfig,
+  DEFAULT_MIDI_REFERENCE,
+} from '../../src/composition/defaults';
+import { deepFreeze } from '../fixtures/project';
+
+const SIZE = Object.freeze({ width: 1000, height: 600 });
+const C4 = Object.freeze({ u: 0, v: 0 });
+const C4_EQUIVALENT = Object.freeze({ u: 4, v: -3 });
+
+function makeNote(
+  project: Project,
+  id: string,
+  coord: LatticeCoord,
+  start = 0,
+  duration = 480,
+  trackId: TrackId = project.tracks[0]!.id,
+): Note {
+  return {
+    id: id as NoteId,
+    trackId,
+    pitch: { basisId: project.space.basis.id, coord },
+    start: start as Tick,
+    duration: duration as TickDuration,
+    velocity: 96 as Note['velocity'],
+  };
+}
+
+function makeInput(
+  project = createDefaultProject(),
+  overrides: Partial<SceneInput> = {},
+): SceneInput {
+  return {
+    project,
+    session: createDefaultSession(project),
+    preview: null,
+    auditionMidi: [],
+    displayHead: 0,
+    playHead: null,
+    view: createDefaultViewConfig(),
+    midiReference: DEFAULT_MIDI_REFERENCE,
+    size: SIZE,
+    ...overrides,
+  };
+}
+
+function makeScene(input: SceneInput) {
+  return buildScene(deepFreeze(input));
+}
+
+function glowsAt(scene: ReturnType<typeof buildScene>, midi: number) {
+  return scene.tonnetz.nodes
+    .filter((node) => node.midi === midi)
+    .map((node) => node.glow);
+}
+
+function previewAt(project: Project, start: number, duration: number | null) {
+  return {
+    pitch: { basisId: project.space.basis.id, coord: C4 },
+    start: start as Tick,
+    duration: duration === null ? null : (duration as TickDuration),
+    sourcePoint: { x: 220, y: 220 },
+  };
+}
+
+describe('C06 scene glow', () => {
+  test('uses active and selected glow levels for notes at the display head', () => {
+    const project = createDefaultProject();
+    const active = makeNote(project, 'active', C4);
+    const selected = makeNote(project, 'selected', { u: 0, v: 1 });
+    const scene = makeScene(
+      makeInput(
+        { ...project, notes: [active, selected] },
+        {
+          session: {
+            ...createDefaultSession(project),
+            selection: [selected.id],
+          },
+        },
+      ),
+    );
+
+    expect(glowsAt(scene, 60).every((glow) => glow?.level === 'active')).toBe(
+      true,
+    );
+    expect(glowsAt(scene, 64).every((glow) => glow?.level === 'selected')).toBe(
+      true,
+    );
+  });
+
+  test('does not glow a selected note away from the display head', () => {
+    const project = createDefaultProject();
+    const selected = makeNote(project, 'selected', C4, 120, 120);
+    const scene = makeScene(
+      makeInput(
+        { ...project, notes: [selected] },
+        {
+          session: {
+            ...createDefaultSession(project),
+            selection: [selected.id],
+          },
+        },
+      ),
+    );
+
+    expect(glowsAt(scene, 60).every((glow) => glow === null)).toBe(true);
+    expect(scene.pitchBands).toEqual([]);
+  });
+
+  test('keeps the strongest same-pitch glow and its note color', () => {
+    const base = createDefaultProject();
+    const secondTrack: Track = {
+      id: 'track-2' as TrackId,
+      name: 'Track 2',
+      midiChannel: 1,
+    };
+    const project: Project = {
+      ...base,
+      tracks: [...base.tracks, secondTrack],
+      notes: [
+        makeNote(base, 'selected', C4, 0, 480, base.tracks[0]!.id),
+        makeNote(base, 'active', C4_EQUIVALENT, 0, 480, secondTrack.id),
+      ],
+    };
+    const scene = makeScene(
+      makeInput(project, {
+        session: {
+          ...createDefaultSession(project),
+          selection: ['selected' as NoteId],
+        },
+      }),
+    );
+    const glow = glowsAt(scene, 60)[0];
+
+    expect(glow).toEqual({ level: 'selected', colorIndex: 0 });
+    expect(
+      scene.roll.notes.find(({ id }) => id === 'selected')?.colorIndex,
+    ).toBe(glow?.colorIndex);
+  });
+
+  test('uses the later project note color when active notes share a pitch', () => {
+    const base = createDefaultProject();
+    const secondTrack: Track = {
+      id: 'track-2' as TrackId,
+      name: 'Track 2',
+      midiChannel: 1,
+    };
+    const project: Project = {
+      ...base,
+      tracks: [...base.tracks, secondTrack],
+      notes: [
+        makeNote(base, 'first', C4, 0, 480, base.tracks[0]!.id),
+        makeNote(base, 'later', C4_EQUIVALENT, 0, 480, secondTrack.id),
+      ],
+    };
+    const scene = makeScene(makeInput(project));
+    const glow = glowsAt(scene, 60)[0];
+
+    expect(glow).toEqual({ level: 'active', colorIndex: 1 });
+    expect(
+      scene.roll.notes.map(({ id, colorIndex }) => [id, colorIndex]),
+    ).toEqual([
+      ['first', 0],
+      ['later', 1],
+    ]);
+    expect(glow?.colorIndex).toBe(
+      scene.roll.notes.find(({ id }) => id === 'later')?.colorIndex,
+    );
+  });
+
+  test.each([100, 150, 200])(
+    'includes a preview at its start, interior, and inclusive end (head %i)',
+    (displayHead) => {
+      const base = createDefaultProject();
+      const secondTrack: Track = {
+        id: 'track-2' as TrackId,
+        name: 'Track 2',
+        midiChannel: 1,
+      };
+      const project = { ...base, tracks: [...base.tracks, secondTrack] };
+      const scene = makeScene(
+        makeInput(project, {
+          preview: previewAt(project, 100, 100),
+          displayHead,
+          session: {
+            ...createDefaultSession(project),
+            editTrackId: secondTrack.id,
+          },
+        }),
+      );
+
+      expect(
+        glowsAt(scene, 60).every((glow) => glow?.level === 'preview'),
+      ).toBe(true);
+      expect(glowsAt(scene, 60)[0]?.colorIndex).toBe(1);
+      expect(scene.roll.preview?.colorIndex).toBe(1);
+    },
+  );
+
+  test('omits previews outside the duration and with null duration', () => {
+    const project = createDefaultProject();
+    const outside = makeScene(
+      makeInput(project, {
+        preview: previewAt(project, 100, 100),
+        displayHead: 201,
+      }),
+    );
+    const indefinite = makeScene(
+      makeInput(project, {
+        preview: previewAt(project, 100, null),
+        displayHead: 100,
+      }),
+    );
+
+    expect(glowsAt(outside, 60).every((glow) => glow === null)).toBe(true);
+    expect(glowsAt(indefinite, 60).every((glow) => glow === null)).toBe(true);
+  });
+
+  test('leaves an active note glow unchanged when a preview shares its pitch', () => {
+    const base = createDefaultProject();
+    const secondTrack: Track = {
+      id: 'track-2' as TrackId,
+      name: 'Track 2',
+      midiChannel: 1,
+    };
+    const project = {
+      ...base,
+      tracks: [...base.tracks, secondTrack],
+      notes: [makeNote(base, 'active', C4, 100, 100, base.tracks[0]!.id)],
+    };
+    const scene = makeScene(
+      makeInput(project, {
+        preview: previewAt(project, 100, 100),
+        displayHead: 150,
+        session: {
+          ...createDefaultSession(project),
+          editTrackId: secondTrack.id,
+        },
+      }),
+    );
+
+    expect(glowsAt(scene, 60).every((glow) => glow?.level === 'active')).toBe(
+      true,
+    );
+    expect(glowsAt(scene, 60)[0]?.colorIndex).toBe(0);
+  });
+
+  test('applies the same absolute-pitch glow to every equivalent node only', () => {
+    const project = createDefaultProject();
+    const scene = makeScene(
+      makeInput(
+        { ...project, notes: [makeNote(project, 'c4', C4)] },
+        {
+          view: { ...createDefaultViewConfig(), tonnetzHorizontalRatio: 0.2 },
+        },
+      ),
+    );
+    const c4Nodes = scene.tonnetz.nodes.filter(({ midi }) => midi === 60);
+
+    expect(c4Nodes.length).toBeGreaterThan(1);
+    expect(c4Nodes.every(({ glow }) => glow?.level === 'active')).toBe(true);
+    expect(
+      scene.tonnetz.nodes
+        .filter(({ midi }) => midi === 72)
+        .every(({ glow }) => glow === null),
+    ).toBe(true);
+  });
+
+  test('marks the preview coordinate stored without marking its equivalents', () => {
+    const project = createDefaultProject();
+    const scene = makeScene(
+      makeInput(project, {
+        preview: previewAt(project, 0, 120),
+        view: { ...createDefaultViewConfig(), tonnetzHorizontalRatio: 0.2 },
+      }),
+    );
+    const c4Nodes = scene.tonnetz.nodes.filter(({ midi }) => midi === 60);
+    const target = c4Nodes.find(
+      ({ coord }) => coord.u === C4.u && coord.v === C4.v,
+    );
+
+    expect(target?.emphasis.storedCoord).toBe(true);
+    expect(
+      c4Nodes
+        .filter(({ coord }) => coord.u !== C4.u || coord.v !== C4.v)
+        .every(({ emphasis }) => !emphasis.storedCoord),
+    ).toBe(true);
+  });
+
+  test('aligns visible pitch bands with rows and omits offscreen pitches', () => {
+    const project = createDefaultProject();
+    const scene = makeScene({
+      ...makeInput({
+        ...project,
+        notes: [
+          makeNote(project, 'visible', C4),
+          makeNote(project, 'offscreen', { u: 8, v: 0 }),
+        ],
+      }),
+      displayHead: 120,
+    });
+    const row = scene.pitchRows.find(({ midi }) => midi === 60);
+
+    expect(row).toBeDefined();
+    expect(scene.pitchBands).toHaveLength(1);
+    expect(scene.pitchBands[0]?.midi).toBe(60);
+    expect(scene.pitchBands[0]?.y).toBe(row!.y);
+    expect(scene.pitchBands[0]?.height).toBe(row!.height);
+    expect(scene.pitchBands[0]?.glow.level).toBe('active');
+    expect(scene.pitchBands.some(({ midi }) => midi === 84)).toBe(false);
+  });
+
+  test('filters hidden tracks and percussion from glow and pitch bands', () => {
+    const base = createDefaultProject();
+    const secondTrack: Track = {
+      id: 'track-2' as TrackId,
+      name: 'Track 2',
+      midiChannel: 1,
+    };
+    const drums: Track = {
+      id: 'drums' as TrackId,
+      name: 'Drums',
+      midiChannel: 9,
+    };
+    const project: Project = {
+      ...base,
+      tracks: [...base.tracks, secondTrack, drums],
+      notes: [
+        makeNote(base, 'hidden', C4, 0, 480, base.tracks[0]!.id),
+        makeNote(base, 'shown', C4_EQUIVALENT, 0, 480, secondTrack.id),
+        makeNote(base, 'percussion', { u: 0, v: 1 }, 0, 480, drums.id),
+      ],
+    };
+    const scene = makeScene(
+      makeInput(project, {
+        session: {
+          ...createDefaultSession(project),
+          analysisTrack: secondTrack.id,
+        },
+      }),
+    );
+
+    expect(glowsAt(scene, 60).every((glow) => glow?.colorIndex === 1)).toBe(
+      true,
+    );
+    expect(glowsAt(scene, 64).every((glow) => glow === null)).toBe(true);
+    expect(scene.pitchBands.map(({ midi }) => midi)).toEqual([60]);
+
+    const allTracksScene = makeScene(
+      makeInput(project, {
+        view: { ...createDefaultViewConfig(), tonnetzHorizontalRatio: 0.2 },
+      }),
+    );
+    expect(glowsAt(allTracksScene, 64).every((glow) => glow === null)).toBe(
+      true,
+    );
+  });
+
+  test('uses displayHead rather than playHead for the section', () => {
+    const project = createDefaultProject();
+    const note = makeNote(project, 'future', C4, 120, 120);
+    const scene = makeScene(
+      makeInput(
+        { ...project, notes: [note] },
+        { displayHead: 180, playHead: 0 },
+      ),
+    );
+
+    expect(glowsAt(scene, 60).every((glow) => glow?.level === 'active')).toBe(
+      true,
+    );
+  });
+
+  test('builds the glow scene from deeply frozen inputs', () => {
+    const project = createDefaultProject();
+    const input = deepFreeze(
+      makeInput({ ...project, notes: [makeNote(project, 'c4', C4)] }),
+    );
+
+    expect(Object.isFrozen(input.project.notes[0])).toBe(true);
+    expect(glowsAt(buildScene(input), 60).every((glow) => glow !== null)).toBe(
+      true,
+    );
+  });
+});

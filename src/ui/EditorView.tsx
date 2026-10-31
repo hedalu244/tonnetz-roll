@@ -159,16 +159,18 @@ const KeyboardRegion = memo(function KeyboardRegion({ data }: KeyboardProps) {
 
 type PianoRollProps = Readonly<{
   data: EditorScene['roll'];
+  pitchRows: EditorScene['pitchRows'];
   area: EditorScene['geometry']['layout']['roll'];
 }>;
 
 const PianoRollRegion = memo(function PianoRollRegion({
   data,
+  pitchRows,
   area,
 }: PianoRollProps) {
   return (
     <g className="piano-roll-region" data-testid="piano-roll-area">
-      {data.rows.map((row) => (
+      {pitchRows.map((row) => (
         <rect
           key={`row-${row.midi}`}
           className={`piano-row ${
@@ -469,7 +471,11 @@ export const EditorView = memo(function EditorView({
         <KeyboardRegion data={scene.keyboard} />
       </g>
       <g clipPath="url(#roll-clip)">
-        <PianoRollRegion data={scene.roll} area={layout.roll} />
+        <PianoRollRegion
+          data={scene.roll}
+          pitchRows={scene.pitchRows}
+          area={layout.roll}
+        />
         <HeadOverlay
           editHead={scene.editHead}
           playHeadX={scene.playHeadX}

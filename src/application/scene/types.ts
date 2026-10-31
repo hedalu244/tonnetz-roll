@@ -55,6 +55,17 @@ export type SceneEmphasis = Readonly<{
   audition: boolean;
 }>;
 
+export type GlowLevel = 'preview' | 'active' | 'selected';
+
+export type SceneGlow = Readonly<{ level: GlowLevel; colorIndex: number }>;
+
+export type PitchBand = Readonly<{
+  midi: MidiNote;
+  y: number;
+  height: number;
+  glow: SceneGlow;
+}>;
+
 export type TonnetzNode = Readonly<{
   coord: LatticeCoord;
   midi: MidiNote;
@@ -69,6 +80,7 @@ export type TonnetzNode = Readonly<{
   label: string;
   diatonic: boolean;
   emphasis: SceneEmphasis;
+  glow: SceneGlow | null;
 }>;
 
 export type TonnetzEdgeKind = 'minor-third' | 'major-third' | 'fifth';
@@ -93,7 +105,7 @@ export type KeyboardKey = Readonly<{
   emphasis: SceneEmphasis;
 }>;
 
-export type PianoRollRow = Readonly<{
+export type PitchRow = Readonly<{
   midi: MidiNote;
   y: number;
   height: number;
@@ -112,6 +124,7 @@ export type SceneGridLine = Readonly<{
 export type SceneNoteRect = Readonly<{
   id: NoteId;
   trackOrder: number;
+  colorIndex: number;
   midi: MidiNote;
   rect: Rect;
   selected: boolean;
@@ -122,6 +135,7 @@ export type SceneNoteRect = Readonly<{
 export type ScenePreview = Readonly<{
   pitch: LatticePitch;
   midi: MidiNote | null;
+  colorIndex: number;
   rect: Rect;
   valid: boolean;
   sourcePoint: Point;
@@ -146,8 +160,9 @@ export type EditorScene = Readonly<{
     edges: readonly TonnetzEdge[];
   }>;
   keyboard: Readonly<{ keys: readonly KeyboardKey[] }>;
+  pitchRows: readonly PitchRow[];
+  pitchBands: readonly PitchBand[];
   roll: Readonly<{
-    rows: readonly PianoRollRow[];
     gridLines: readonly SceneGridLine[];
     notes: readonly SceneNoteRect[];
     preview: ScenePreview | null;

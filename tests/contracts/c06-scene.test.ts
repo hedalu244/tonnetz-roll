@@ -80,7 +80,7 @@ describe('C06 scene', () => {
     const node = scene.tonnetz.nodes.find(
       ({ midi, coord }) => midi === 60 && coord.u === 0 && coord.v === 0,
     );
-    const row = scene.roll.rows.find(({ midi }) => midi === 60);
+    const row = scene.pitchRows.find(({ midi }) => midi === 60);
     const rect = scene.roll.notes[0]?.rect;
 
     expect(node).toBeDefined();
@@ -94,7 +94,7 @@ describe('C06 scene', () => {
     expect(row!.rect.y + row!.rect.height / 2).toBeCloseTo(row!.y, 10);
     expect(node!.center.y).toBeCloseTo(rect!.y + rect!.height / 2, 10);
 
-    const c5 = scene.roll.rows.find(({ midi }) => midi === 72);
+    const c5 = scene.pitchRows.find(({ midi }) => midi === 72);
     expect(c5).toBeDefined();
     expect(row!.y - c5!.y).toBeCloseTo(192, 10);
   });
@@ -198,7 +198,7 @@ describe('C06 scene', () => {
     const scene = sceneWith(input);
 
     expect(scene.roll.notes).toEqual([]);
-    expect(scene.roll.rows.every(({ midi }) => midi >= 0 && midi <= 127)).toBe(
+    expect(scene.pitchRows.every(({ midi }) => midi >= 0 && midi <= 127)).toBe(
       true,
     );
     expect(
@@ -221,8 +221,8 @@ describe('C06 scene', () => {
         },
       }),
     );
-    expect(scrolled.roll.rows.map(({ midi }) => midi)).not.toEqual(
-      unscrolled.roll.rows.map(({ midi }) => midi),
+    expect(scrolled.pitchRows.map(({ midi }) => midi)).not.toEqual(
+      unscrolled.pitchRows.map(({ midi }) => midi),
     );
     expect(
       scrolled.tonnetz.nodes.map(({ coord }) => `${coord.u},${coord.v}`),

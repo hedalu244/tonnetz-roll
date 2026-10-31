@@ -166,7 +166,7 @@ describe('C12 runtime', () => {
 
     const roll = createRuntime();
     const rollScene = roll.getSnapshot().scene;
-    const row = rollScene.roll.rows.find((candidate) => candidate.midi === 60)!;
+    const row = rollScene.pitchRows.find((candidate) => candidate.midi === 60)!;
     const cellLine = rollScene.roll.gridLines.find(
       (candidate) => candidate.kind === 'snap' && candidate.tick === 240,
     )!;
