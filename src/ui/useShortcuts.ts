@@ -1,0 +1,52 @@
+import { useEffect } from 'react';
+import { resolveShortcut } from '../application/interaction';
+import type { EditorIntent, Keymap } from '../application/interaction';
+
+type ShortcutOptions = Readonly<{
+  keymap: Keymap;
+  onIntent: (intent: EditorIntent) => void;
+  gestureActive: boolean;
+}>;
+
+function textInputFocused(target: EventTarget | null): boolean {
+  if (!(target instanceof Element)) return false;
+  if (target.matches('input, textarea, select')) return true;
+  const editable = target.closest('[contenteditable]');
+  return (
+    editable !== null && editable.getAttribute('contenteditable') !== 'false'
+  );
+}
+
+export function useShortcuts({
+  keymap,
+  onIntent,
+  gestureActive,
+}: ShortcutOptions): void {
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      const chord = Object.freeze({
+        key: event.key === ' ' ? 'Space' : event.key,
+        ctrl: event.ctrlKey,
+        shift: event.shiftKey,
+        alt: event.altKey,
+        meta: event.metaKey,
+      });
+      const command = resolveShortcut(
+        chord,
+        {
+          textInputFocused: textInputFocused(event.target),
+          imeComposing: event.isComposing,
+          gestureActive,
+          playing: false,
+        },
+        keymap,
+      );
+      if (command === null) return;
+      event.preventDefault();
+      onIntent({ type: 'shortcut', command });
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [gestureActive, keymap, onIntent]);
+}

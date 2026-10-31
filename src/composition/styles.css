@@ -43,6 +43,51 @@ body {
   border-bottom: 1px solid var(--color-grid-line);
 }
 
+.toolbar-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.toolbar button {
+  min-height: 30px;
+  padding: 0 10px;
+  color: var(--color-text);
+  background: var(--color-background);
+  border: 1px solid var(--color-grid-line);
+  border-radius: 4px;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.toolbar button:disabled {
+  color: var(--color-muted-text);
+  cursor: default;
+  opacity: 0.55;
+}
+
+.toolbar button[aria-pressed='true'] {
+  border-color: var(--color-glow);
+}
+
+.notice-list {
+  z-index: 1;
+  flex: none;
+}
+
+.notice {
+  padding: 6px 18px;
+  color: var(--color-text);
+  background: var(--color-surface);
+  border-bottom: 1px solid var(--color-grid-line);
+  font-size: 12px;
+}
+
+.notice--warning {
+  color: oklch(0.83 0.14 35);
+}
+
 .toolbar h1 {
   margin: 0;
   font-size: 16px;
@@ -98,6 +143,18 @@ body {
 
 .tonnetz-node--diatonic .tonnetz-node-base {
   fill: var(--color-node-diatonic);
+}
+
+.tonnetz-node--diatonic .tonnetz-node-label {
+  fill: var(--color-node-diatonic-text);
+}
+
+.tonnetz-node--chromatic .tonnetz-node-label {
+  fill: var(--color-node-chromatic-text);
+}
+
+.scene-emphasis--main .tonnetz-node-label {
+  fill: var(--color-background);
 }
 
 .tonnetz-node-label {
@@ -238,11 +295,25 @@ body {
 
 .piano-preview--invalid .piano-preview-shape {
   fill: none;
+  stroke: var(--color-selection);
+  stroke-dasharray: 3 2;
+}
+
+.piano-preview-invalid-mark {
+  fill: none;
+  stroke: var(--color-selection);
+  stroke-linecap: round;
+  stroke-width: 2;
 }
 
 .piano-preview-label {
   fill: var(--color-text);
   font-size: 11px;
+  pointer-events: none;
+}
+
+.piano-preview-label--invalid {
+  fill: var(--color-selection);
 }
 
 .time-axis-background {

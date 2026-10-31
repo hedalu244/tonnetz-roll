@@ -1,8 +1,10 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App, themeToCssVariables } from '../ui/index';
+import { createEditor } from '../runtime';
 import {
   createDefaultProject,
+  createDefaultInteractionConfig,
   createDefaultSession,
   createDefaultTheme,
   createDefaultViewConfig,
@@ -23,14 +25,22 @@ for (const [name, value] of Object.entries(themeVariables)) {
 
 const project = createDefaultProject();
 const session = createDefaultSession(project);
+const view = createDefaultViewConfig();
+const interaction = createDefaultInteractionConfig();
+const controller = createEditor(
+  {
+    project,
+    session,
+    view,
+    interaction,
+    midiReference: DEFAULT_MIDI_REFERENCE,
+    size: { width: 0, height: 0 },
+  },
+  { nextNoteId: () => crypto.randomUUID() },
+);
 
 createRoot(rootElement).render(
   <StrictMode>
-    <App
-      project={project}
-      session={session}
-      view={createDefaultViewConfig()}
-      midiReference={DEFAULT_MIDI_REFERENCE}
-    />
+    <App controller={controller} keymap={interaction.keymap} />
   </StrictMode>,
 );

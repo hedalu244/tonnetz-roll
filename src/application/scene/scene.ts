@@ -716,6 +716,27 @@ function buildPreview(
   const valid = midi !== null && preview.duration !== null;
   const duration = preview.duration;
   const endTick = duration === null ? preview.start : preview.start + duration;
+  const lengthLabel =
+    valid && duration !== null
+      ? readableLength(duration, input.project.ppq)
+      : '作成できません';
+  const endLabel = valid ? timeLabel(input.project, endTick) : '作成できません';
+  const sceneWidth = geometry.layout.roll.x + geometry.layout.roll.width;
+  const sceneHeight = geometry.layout.roll.y + geometry.layout.roll.height;
+  const labelWidth = (lengthLabel.length + endLabel.length + 3) * 11;
+  const preferredX = preview.sourcePoint.x + 8;
+  const candidateX =
+    preferredX + labelWidth <= sceneWidth - 4
+      ? preferredX
+      : preview.sourcePoint.x - labelWidth - 8;
+  const labelX = Math.min(
+    Math.max(4, candidateX),
+    Math.max(4, sceneWidth - labelWidth - 4),
+  );
+  const labelY = Math.min(
+    Math.max(12, preview.sourcePoint.y - 34),
+    Math.max(12, sceneHeight - 4),
+  );
   return Object.freeze({
     pitch: preview.pitch,
     midi,
@@ -731,14 +752,11 @@ function buildPreview(
     valid,
     sourcePoint: preview.sourcePoint,
     labelPosition: Object.freeze({
-      x: preview.sourcePoint.x + 8,
-      y: preview.sourcePoint.y - 8,
+      x: labelX,
+      y: labelY,
     }),
-    lengthLabel:
-      valid && duration !== null
-        ? readableLength(duration, input.project.ppq)
-        : '作成できません',
-    endLabel: valid ? timeLabel(input.project, endTick) : '作成できません',
+    lengthLabel,
+    endLabel,
   });
 }
 

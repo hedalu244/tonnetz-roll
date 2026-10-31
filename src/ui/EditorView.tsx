@@ -1,7 +1,16 @@
 import { memo } from 'react';
-import type { EditorScene, SceneEmphasis } from '../application/scene';
+import type { PointerEvent } from 'react';
+import type { EditorIntent } from '../application/interaction';
+import type {
+  EditorArea,
+  EditorScene,
+  SceneEmphasis,
+} from '../application/scene';
 
-export type EditorViewProps = Readonly<{ scene: EditorScene }>;
+export type EditorViewProps = Readonly<{
+  scene: EditorScene;
+  onIntent: (intent: EditorIntent) => void;
+}>;
 
 function emphasisClasses(emphasis: SceneEmphasis): string {
   return [
@@ -219,13 +228,12 @@ const PianoRollRegion = memo(function PianoRollRegion({
             width={data.preview.rect.width}
             height={data.preview.rect.height}
           />
-          <text
-            className="piano-preview-label"
-            x={data.preview.labelPosition.x}
-            y={data.preview.labelPosition.y}
-          >
-            {data.preview.lengthLabel} · {data.preview.endLabel}
-          </text>
+          {!data.preview.valid && (
+            <path
+              className="piano-preview-invalid-mark"
+              d={`M ${data.preview.rect.x - 4} ${data.preview.rect.y + data.preview.rect.height / 2 - 4} l 8 8 m 0 -8 l -8 8`}
+            />
+          )}
         </g>
       )}
     </g>
@@ -307,10 +315,83 @@ const HeadOverlay = memo(function HeadOverlay({
   );
 });
 
-export const EditorView = memo(function EditorView({ scene }: EditorViewProps) {
-  const { layout } = scene.geometry;
+function containsPoint(
+  rect: Readonly<{ x: number; y: number; width: number; height: number }>,
+  point: Readonly<{ x: number; y: number }>,
+): boolean {
   return (
-    <svg className="editor-svg" role="img" aria-label="Tonnetz Roll エディタ">
+    point.x >= rect.x &&
+    point.x < rect.x + rect.width &&
+    point.y >= rect.y &&
+    point.y < rect.y + rect.height
+  );
+}
+
+function areaAtPoint(
+  scene: EditorScene,
+  point: Readonly<{ x: number; y: number }>,
+): EditorArea | null {
+  const { layout } = scene.geometry;
+  if (containsPoint(layout.tonnetz, point)) return 'tonnetz';
+  if (containsPoint(layout.keyboard, point)) return 'keyboard';
+  if (containsPoint(layout.roll, point)) return 'roll';
+  if (containsPoint(layout.ruler, point)) return 'ruler';
+  return null;
+}
+
+export const EditorView = memo(function EditorView({
+  scene,
+  onIntent,
+}: EditorViewProps) {
+  const { layout } = scene.geometry;
+  const pointFromEvent = (event: PointerEvent<SVGSVGElement>) => {
+    const bounds = event.currentTarget.getBoundingClientRect();
+    return Object.freeze({
+      x: event.clientX - bounds.left,
+      y: event.clientY - bounds.top,
+    });
+  };
+
+  return (
+    <svg
+      className="editor-svg"
+      role="img"
+      aria-label="Tonnetz Roll エディタ"
+      style={{ touchAction: 'none', userSelect: 'none' }}
+      onPointerDown={(event) => {
+        if (event.button !== 0 || !event.isPrimary) return;
+        const point = pointFromEvent(event);
+        const area = areaAtPoint(scene, point);
+        if (area === null) return;
+        event.currentTarget.setPointerCapture(event.pointerId);
+        onIntent({
+          type: 'pointer-down',
+          area,
+          point,
+          pointerId: event.pointerId,
+        });
+      }}
+      onPointerMove={(event) => {
+        onIntent({
+          type: 'pointer-move',
+          pointerId: event.pointerId,
+          point: pointFromEvent(event),
+        });
+      }}
+      onPointerUp={(event) => {
+        onIntent({
+          type: 'pointer-up',
+          pointerId: event.pointerId,
+          point: pointFromEvent(event),
+        });
+      }}
+      onPointerCancel={() =>
+        onIntent({ type: 'cancel-gesture', reason: 'pointer-cancel' })
+      }
+      onLostPointerCapture={() =>
+        onIntent({ type: 'cancel-gesture', reason: 'capture-lost' })
+      }
+    >
       <defs>
         <clipPath id="tonnetz-clip">
           <rect {...layout.tonnetz} />
@@ -349,6 +430,16 @@ export const EditorView = memo(function EditorView({ scene }: EditorViewProps) {
       <g clipPath="url(#ruler-clip)">
         <TimeAxisRegion bars={scene.ruler.bars} area={layout.ruler} />
       </g>
+      {scene.roll.preview !== null && (
+        <text
+          className={`piano-preview-label ${scene.roll.preview.valid ? '' : 'piano-preview-label--invalid'}`}
+          x={scene.roll.preview.labelPosition.x}
+          y={scene.roll.preview.labelPosition.y}
+          aria-label={`プレビュー ${scene.roll.preview.lengthLabel} ${scene.roll.preview.endLabel}`}
+        >
+          {scene.roll.preview.lengthLabel} · {scene.roll.preview.endLabel}
+        </text>
+      )}
     </svg>
   );
 });

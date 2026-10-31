@@ -52,6 +52,8 @@ export type ThemeConfig = Readonly<{
   keyboardBorder: OklchColor;
   nodeDiatonic: OklchColor;
   nodeChromatic: OklchColor;
+  nodeDiatonicText: OklchColor;
+  nodeChromaticText: OklchColor;
   nodeBorder: OklchColor;
   notePalette: readonly [
     OklchColor,

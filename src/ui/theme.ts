@@ -16,6 +16,8 @@ export function themeToCssVariables(
     '--color-keyboard-border': theme.keyboardBorder,
     '--color-node-diatonic': theme.nodeDiatonic,
     '--color-node-chromatic': theme.nodeChromatic,
+    '--color-node-diatonic-text': theme.nodeDiatonicText,
+    '--color-node-chromatic-text': theme.nodeChromaticText,
     '--color-node-border': theme.nodeBorder,
     '--color-glow': theme.glow,
     '--color-selection': theme.selection,

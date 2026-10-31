@@ -19,7 +19,9 @@ test('three pitch regions share rows and resize without page scrolling', async (
   await expect(page.getByTestId('keyboard-area')).toBeVisible();
   await expect(page.getByTestId('piano-roll-area')).toBeVisible();
   await expect(page.getByTestId('time-axis-area')).toBeVisible();
-  await expect(page.locator('[aria-live="polite"]')).toBeVisible();
+  await expect(
+    page.locator('.head-status output[aria-live="polite"]'),
+  ).toBeVisible();
 
   for (const midi of [60, 64, 67]) {
     const node = page

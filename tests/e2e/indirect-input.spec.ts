@@ -1,0 +1,190 @@
+import { expect, test } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
+
+type Point = Readonly<{ x: number; y: number }>;
+
+async function centerOf(locator: Locator): Promise<Point> {
+  const bounds = await locator.boundingBox();
+  if (bounds === null) throw new Error('対象要素の座標を取得できません。');
+  return { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 };
+}
+
+async function clickCenter(page: Page, locator: Locator): Promise<void> {
+  const point = await centerOf(locator);
+  await page.mouse.click(point.x, point.y);
+}
+
+async function noteCount(page: Page): Promise<number> {
+  return page.locator('.piano-note[data-note-id]').count();
+}
+
+async function ready(page: Page): Promise<void> {
+  await page.goto('/');
+  await expect(page.locator('.tonnetz-node').first()).toBeVisible();
+}
+
+function keyboardMidi(page: Page, midi: number): Locator {
+  return page.locator(
+    `[data-testid="keyboard-area"] .keyboard-key-center[data-midi="${midi}"]`,
+  );
+}
+
+function tonnetzMidi(page: Page, midi: number): Locator {
+  return page
+    .locator(
+      `[data-testid="tonnetz-area"] .tonnetz-node-base[data-midi="${midi}"]`,
+    )
+    .first();
+}
+
+test('keyboard input creates a note and highlights its pitch', async ({
+  page,
+}) => {
+  await ready(page);
+
+  await clickCenter(page, keyboardMidi(page, 60));
+
+  await expect(page.locator('.piano-note[data-midi="60"]')).toHaveCount(1);
+  await expect(
+    page.locator('.keyboard-key.scene-emphasis--main[data-midi="60"]'),
+  ).toBeVisible();
+  await expect(
+    page.locator('.tonnetz-node.scene-emphasis--main[data-midi="60"]').first(),
+  ).toBeVisible();
+  await expect(page.locator('.head-status output')).toHaveText('1.1.0');
+});
+
+test('tonnetz drag previews outside its region and commits snapped length', async ({
+  page,
+}) => {
+  await ready(page);
+  const start = await centerOf(tonnetzMidi(page, 64));
+  const roll = await page.getByTestId('piano-roll-area').boundingBox();
+  if (roll === null) throw new Error('ピアノロールの座標を取得できません。');
+  const end = { x: roll.x + 12, y: roll.y - 8 };
+  const dx = end.x - start.x;
+
+  await page.mouse.move(start.x, start.y);
+  await page.mouse.down();
+  await page.mouse.move(end.x, end.y, { steps: 6 });
+  await expect(page.locator('.piano-preview')).toBeVisible();
+  await expect(page.locator('.piano-preview-label')).toContainText('拍');
+  await expect.poll(() => noteCount(page)).toBe(0);
+  await page.screenshot({ path: 'test-results/t10-input.png' });
+
+  await page.mouse.up();
+
+  const note = page.locator('.piano-note[data-midi="64"]');
+  await expect(note).toHaveCount(1);
+  const expectedTicks = Math.max(240, Math.round(dx / 0.125 / 240) * 240);
+  const shape = note.locator('.piano-note-shape');
+  const width = await shape.getAttribute('width');
+  if (width === null) throw new Error('確定したノートの長さを取得できません。');
+  expect(Number(width)).toBeCloseTo(expectedTicks * 0.125, 5);
+  await expect(page.locator('.piano-preview')).toHaveCount(0);
+});
+
+test('Escape cancels a preview without creating undo history', async ({
+  page,
+}) => {
+  await ready(page);
+  const start = await centerOf(tonnetzMidi(page, 64));
+
+  await page.mouse.move(start.x, start.y);
+  await page.mouse.down();
+  await page.mouse.move(start.x + 80, start.y, { steps: 3 });
+  await expect(page.locator('.piano-preview')).toBeVisible();
+  await page.keyboard.press('Escape');
+
+  await expect(page.locator('.piano-preview')).toHaveCount(0);
+  await expect(page.locator('.piano-note[data-note-id]')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Undo' })).toBeDisabled();
+  await page.mouse.up();
+});
+
+test('leftward drag does not create a note', async ({ page }) => {
+  await ready(page);
+  const start = await centerOf(tonnetzMidi(page, 64));
+
+  await page.mouse.move(start.x, start.y);
+  await page.mouse.down();
+  await page.mouse.move(start.x - 80, start.y, { steps: 3 });
+  await expect(page.locator('.piano-preview--invalid')).toBeVisible();
+  await page.mouse.up();
+
+  await expect(page.locator('.piano-note[data-note-id]')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Undo' })).toBeDisabled();
+});
+
+test('melody mode advances the head and undo restores it', async ({ page }) => {
+  await ready(page);
+  await clickCenter(page, keyboardMidi(page, 60));
+  await expect(page.locator('.head-status output')).toHaveText('1.1.0');
+
+  await page.getByRole('button', { name: '入力後: 和音' }).click();
+  await clickCenter(page, keyboardMidi(page, 64));
+  await expect(page.locator('.head-status output')).toHaveText('1.1.240');
+  await expect(page.locator('.piano-note[data-note-id]')).toHaveCount(2);
+
+  await page.keyboard.press('Control+z');
+  await expect(page.locator('.head-status output')).toHaveText('1.1.0');
+  await expect(page.locator('.piano-note[data-note-id]')).toHaveCount(1);
+});
+
+test('roll input, selection, deletion, undo and redo work from buttons and keys', async ({
+  page,
+}) => {
+  await ready(page);
+  const row = page.locator('.piano-row[data-midi="48"]');
+  const rowBounds = await row.boundingBox();
+  const roll = await page.getByTestId('piano-roll-area').boundingBox();
+  if (rowBounds === null || roll === null)
+    throw new Error('ピアノロールのセル座標を取得できません。');
+  await page.mouse.click(roll.x + 80, rowBounds.y + rowBounds.height / 2);
+
+  const note = page.locator('.piano-note[data-midi="48"]');
+  await expect(note).toHaveCount(1);
+  await clickCenter(page, note.locator('.piano-note-shape'));
+  await expect(note).toHaveClass(/scene-emphasis--selected/);
+  await page.keyboard.press('Delete');
+  await expect(note).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect(page.locator('.piano-note[data-midi="48"]')).toHaveCount(1);
+  await page.getByRole('button', { name: 'Redo' }).click();
+  await expect(page.locator('.piano-note[data-midi="48"]')).toHaveCount(0);
+
+  await page.keyboard.press('Control+z');
+  await expect(page.locator('.piano-note[data-midi="48"]')).toHaveCount(1);
+  await page.keyboard.press('Control+Shift+z');
+  await expect(page.locator('.piano-note[data-midi="48"]')).toHaveCount(0);
+});
+
+test('repeating the same input creates no duplicate history entry', async ({
+  page,
+}) => {
+  await ready(page);
+  await clickCenter(page, keyboardMidi(page, 60));
+  await clickCenter(page, keyboardMidi(page, 60));
+
+  await expect(page.locator('.piano-note[data-midi="60"]')).toHaveCount(1);
+  await page.keyboard.press('Control+z');
+  await expect(page.locator('.piano-note[data-note-id]')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Undo' })).toBeDisabled();
+});
+
+test('window blur cancels an active drag', async ({ page }) => {
+  await ready(page);
+  const start = await centerOf(tonnetzMidi(page, 64));
+
+  await page.mouse.move(start.x, start.y);
+  await page.mouse.down();
+  await page.mouse.move(start.x + 80, start.y, { steps: 3 });
+  await expect(page.locator('.piano-preview')).toBeVisible();
+  await page.evaluate(() => window.dispatchEvent(new Event('blur')));
+
+  await expect(page.locator('.piano-preview')).toHaveCount(0);
+  await expect(page.locator('.piano-note[data-note-id]')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Undo' })).toBeDisabled();
+  await page.mouse.up();
+});
