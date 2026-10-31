@@ -1,0 +1,160 @@
+import { describe, expect, test } from 'vitest';
+import fc from 'fast-check';
+import {
+  makeNoteId,
+  makeTick,
+  validateProject,
+  type Note,
+  type NoteId,
+  type Tick,
+} from '../../src/core/model';
+import {
+  canUndo,
+  commitEdit,
+  createEditorState,
+  redo,
+  undo,
+  type EditorSession,
+} from '../../src/application/editor';
+import type { EditCommand } from '../../src/core/edit';
+import { createProject, deepFreeze } from '../fixtures/project';
+
+function id(value: string): NoteId {
+  const result = makeNoteId(value);
+  if (!result.ok) throw new Error('fixture note ID is invalid');
+  return result.value;
+}
+
+function tick(value: number): Tick {
+  const result = makeTick(value);
+  if (!result.ok) throw new Error('fixture tick is invalid');
+  return result.value;
+}
+
+function editorSession(): EditorSession {
+  return {
+    editHead: tick(0),
+    selection: [],
+    editTrackId: 'track-1' as EditorSession['editTrackId'],
+    analysisTrack: 'all',
+    headAfterInsert: 'hold',
+    snapEnabled: true,
+    snapQuarters: 0.25,
+    viewport: {
+      scrollTick: tick(0),
+      pixelsPerTick: 1,
+      pitchRowHeight: 10,
+      scrollY: 0,
+      tonnetzPanX: 0,
+    },
+  };
+}
+
+function insertedNote(index: number, coordinate: number): Note {
+  const project = createProject();
+  return {
+    ...project.notes[0]!,
+    id: id(`property-${index}`),
+    start: tick(index * 17),
+    pitch: {
+      basisId: project.space.basis.id,
+      coord: { u: coordinate, v: -coordinate },
+    },
+  };
+}
+
+function commandFor(
+  operation: number,
+  index: number,
+  insertedIds: readonly NoteId[],
+): EditCommand {
+  if (operation === 0) {
+    return { type: 'insert-notes', notes: [insertedNote(index, index + 1)] };
+  }
+  if (operation === 1) {
+    const current = createProject().notes[0]!;
+    return {
+      type: 'replace-notes',
+      notes: [
+        {
+          ...current,
+          start: tick(index + 1),
+          pitch: { ...current.pitch, coord: { u: index, v: index + 2 } },
+        },
+      ],
+    };
+  }
+  if (operation === 2 && insertedIds.length > 0) {
+    return { type: 'delete-notes', ids: [insertedIds[0]!] };
+  }
+  if (operation === 3) {
+    const original = createProject().notes[0]!;
+    return {
+      type: 'insert-notes',
+      notes: [{ ...original, id: id(`duplicate-${index}`) }],
+    };
+  }
+  return { type: 'delete-notes', ids: [] };
+}
+
+describe('C04 edit properties', () => {
+  test('undoing and redoing arbitrary valid operation sequences restores endpoints', () => {
+    fc.assert(
+      fc.property(
+        fc.array(fc.integer({ min: 0, max: 3 }), { maxLength: 24 }),
+        (operations) => {
+          const initial = createEditorState(
+            deepFreeze(createProject()),
+            deepFreeze(editorSession()),
+          );
+          let current = initial;
+          let insertedIds: NoteId[] = [];
+
+          operations.forEach((operation, index) => {
+            const command = deepFreeze(
+              commandFor(operation, index, insertedIds),
+            );
+            if (operation === 0)
+              insertedIds = [...insertedIds, id(`property-${index}`)];
+            if (operation === 2 && insertedIds.length > 0)
+              insertedIds = insertedIds.slice(1);
+            const next = commitEdit(current, command, deepFreeze({}));
+            expect(next.ok).toBe(true);
+            if (!next.ok)
+              throw new Error('generated edit command was rejected');
+            current = next.value;
+            const validated = validateProject(deepFreeze(current.project));
+            expect(validated.ok).toBe(true);
+          });
+
+          const finalEndpoint = {
+            project: current.project,
+            session: current.session,
+          };
+          let rewound = current;
+          while (canUndo(rewound)) rewound = undo(rewound);
+          expect({
+            project: rewound.project,
+            session: rewound.session,
+          }).toEqual({
+            project: initial.project,
+            session: initial.session,
+          });
+
+          let replayed = rewound;
+          for (let index = 0; index < operations.length; index += 1) {
+            const next = redo(replayed);
+            if (next === replayed) break;
+            replayed = next;
+            expect(validateProject(deepFreeze(replayed.project)).ok).toBe(true);
+          }
+          expect({
+            project: replayed.project,
+            session: replayed.session,
+          }).toEqual(finalEndpoint);
+        },
+      ),
+      { numRuns: 100 },
+    );
+  });
+});

@@ -1,0 +1,403 @@
+import { describe, expect, test } from 'vitest';
+import {
+  makeDuration,
+  makeNoteId,
+  makeTick,
+  type Note,
+  type NoteId,
+  type Tick,
+} from '../../src/core/model';
+import { applyEdit } from '../../src/core/edit';
+import { resolvePitch } from '../../src/core/pitch';
+import {
+  canRedo,
+  canUndo,
+  commitEdit,
+  createEditorState,
+  redo,
+  undo,
+  type EditorSession,
+} from '../../src/application/editor';
+import { createProject, deepFreeze } from '../fixtures/project';
+
+function brandedId(value: string): NoteId {
+  const result = makeNoteId(value);
+  if (!result.ok) throw new Error('fixture note ID is invalid');
+  return result.value;
+}
+
+function brandedTick(value: number): Tick {
+  const result = makeTick(value);
+  if (!result.ok) throw new Error('fixture tick is invalid');
+  return result.value;
+}
+
+function brandedDuration(value: number): Note['duration'] {
+  const result = makeDuration(value);
+  if (!result.ok) throw new Error('fixture duration is invalid');
+  return result.value;
+}
+
+function note(overrides: Partial<Note> = {}): Note {
+  return {
+    ...createProject().notes[0]!,
+    id: brandedId('new-note'),
+    ...overrides,
+  };
+}
+
+function session(overrides: Partial<EditorSession> = {}): EditorSession {
+  return {
+    editHead: brandedTick(10),
+    selection: [brandedId('note-1')],
+    editTrackId: 'track-1' as EditorSession['editTrackId'],
+    analysisTrack: 'all',
+    headAfterInsert: 'hold',
+    snapEnabled: true,
+    snapQuarters: 0.25,
+    viewport: {
+      scrollTick: brandedTick(0),
+      pixelsPerTick: 2,
+      pitchRowHeight: 12,
+      scrollY: 0,
+      tonnetzPanX: 0,
+    },
+    ...overrides,
+  };
+}
+
+describe('C04 edit and editor', () => {
+  test('inserts validated notes and preserves distinct lattice coordinates', () => {
+    const project = deepFreeze(createProject());
+    const first = note({
+      id: brandedId('first'),
+      pitch: {
+        basisId: 'basis-1' as Note['pitch']['basisId'],
+        coord: { u: 2, v: 0 },
+      },
+    });
+    const otherCoordinate = note({
+      id: brandedId('other-coordinate'),
+      pitch: { basisId: first.pitch.basisId, coord: { u: 6, v: -7 } },
+    });
+    expect(resolvePitch(project.space, first.pitch)).toMatchObject({
+      ok: true,
+      value: { stepFromOrigin: 14 },
+    });
+    expect(resolvePitch(project.space, otherCoordinate.pitch)).toMatchObject({
+      ok: true,
+      value: { stepFromOrigin: 14 },
+    });
+    const result = applyEdit(
+      project,
+      deepFreeze({ type: 'insert-notes', notes: [first, otherCoordinate] }),
+    );
+
+    expect(result).toMatchObject({ ok: true });
+    if (result.ok) {
+      expect(result.value.changed).toBe(true);
+      expect(result.value.project.notes).toHaveLength(3);
+      expect(result.value.project.notes.slice(1)).toEqual([
+        first,
+        otherCoordinate,
+      ]);
+      expect(result.value.affectedIds).toEqual([first.id, otherCoordinate.id]);
+    }
+    expect(project.notes).toHaveLength(1);
+  });
+
+  test('rejects duplicate IDs and invalid notes atomically', () => {
+    const project = deepFreeze(createProject());
+    const duplicate = applyEdit(
+      project,
+      deepFreeze({
+        type: 'insert-notes',
+        notes: [note({ id: brandedId('note-1') })],
+      }),
+    );
+    const invalid = applyEdit(
+      project,
+      deepFreeze({
+        type: 'insert-notes',
+        notes: [
+          note({ id: brandedId('valid-first') }),
+          note({ velocity: 0 as Note['velocity'] }),
+        ],
+      }),
+    );
+
+    expect(duplicate).toMatchObject({
+      ok: false,
+      error: { code: 'DuplicateNoteId', noteId: 'note-1' },
+    });
+    expect(invalid).toMatchObject({
+      ok: false,
+      error: { code: 'InvalidNote', noteId: 'new-note' },
+    });
+    expect(project.notes).toHaveLength(1);
+  });
+
+  test('deduplicates exact notes and reports the retained IDs', () => {
+    const project = deepFreeze(createProject());
+    const duplicate = note({ id: brandedId('new-id') });
+    const result = applyEdit(
+      project,
+      deepFreeze({ type: 'insert-notes', notes: [duplicate] }),
+    );
+    const sameCommand = applyEdit(
+      project,
+      deepFreeze({
+        type: 'insert-notes',
+        notes: [duplicate, note({ id: brandedId('second-id') })],
+      }),
+    );
+    const duplicateWithinCommand = applyEdit(
+      project,
+      deepFreeze({
+        type: 'insert-notes',
+        notes: [
+          note({ id: brandedId('first-new'), start: brandedTick(300) }),
+          note({ id: brandedId('second-new'), start: brandedTick(300) }),
+        ],
+      }),
+    );
+
+    expect(result).toEqual({
+      ok: true,
+      value: {
+        project,
+        changed: false,
+        affectedIds: [brandedId('note-1')],
+      },
+    });
+    expect(result.ok && result.value.project).toBe(project);
+    expect(sameCommand).toMatchObject({
+      ok: true,
+      value: { changed: false, affectedIds: ['note-1'] },
+    });
+    expect(duplicateWithinCommand).toMatchObject({
+      ok: true,
+      value: { changed: true, affectedIds: ['first-new'] },
+    });
+    expect(
+      duplicateWithinCommand.ok && duplicateWithinCommand.value.project.notes,
+    ).toHaveLength(2);
+  });
+
+  test('deletes and replaces by ID, rejecting any missing ID without changes', () => {
+    const project = deepFreeze(
+      createProject({
+        notes: [
+          ...createProject().notes,
+          note({ id: brandedId('note-2'), start: brandedTick(500) }),
+        ],
+      }),
+    );
+    const missingDelete = applyEdit(
+      project,
+      deepFreeze({
+        type: 'delete-notes',
+        ids: [brandedId('note-2'), brandedId('missing')],
+      }),
+    );
+    const deleted = applyEdit(
+      project,
+      deepFreeze({ type: 'delete-notes', ids: [brandedId('note-2')] }),
+    );
+    const replacement = note({
+      id: brandedId('note-1'),
+      start: brandedTick(50),
+      pitch: { basisId: project.space.basis.id, coord: { u: 3, v: -2 } },
+    });
+    const replaced = applyEdit(
+      project,
+      deepFreeze({ type: 'replace-notes', notes: [replacement] }),
+    );
+    const unchangedReplace = applyEdit(
+      project,
+      deepFreeze({
+        type: 'replace-notes',
+        notes: [project.notes[0]!],
+      }),
+    );
+    const missingReplace = applyEdit(
+      project,
+      deepFreeze({
+        type: 'replace-notes',
+        notes: [note({ id: brandedId('missing') })],
+      }),
+    );
+
+    expect(missingDelete).toMatchObject({
+      ok: false,
+      error: { code: 'UnknownNote', noteId: 'missing' },
+    });
+    expect(project.notes.map(({ id }) => id)).toEqual(['note-1', 'note-2']);
+    expect(deleted).toMatchObject({
+      ok: true,
+      value: { changed: true, affectedIds: ['note-2'] },
+    });
+    expect(
+      deleted.ok && deleted.value.project.notes.map(({ id }) => id),
+    ).toEqual(['note-1']);
+    expect(replaced).toMatchObject({
+      ok: true,
+      value: { changed: true, affectedIds: ['note-1'] },
+    });
+    expect(replaced.ok && replaced.value.project.notes[0]).toEqual(replacement);
+    expect(unchangedReplace).toEqual({
+      ok: true,
+      value: {
+        project,
+        changed: false,
+        affectedIds: [brandedId('note-1')],
+      },
+    });
+    expect(missingReplace).toMatchObject({
+      ok: false,
+      error: { code: 'UnknownNote', noteId: 'missing' },
+    });
+    expect(project.notes[0]?.start).toBe(0);
+  });
+
+  test('commits once and undo/redo restores notes, selection, and edit head', () => {
+    const initial = createEditorState(
+      deepFreeze(createProject()),
+      deepFreeze(session()),
+    );
+    const added = note({
+      id: brandedId('added'),
+      start: brandedTick(20),
+      duration: brandedDuration(30),
+      pitch: { basisId: initial.project.space.basis.id, coord: { u: 2, v: 1 } },
+    });
+    const committed = commitEdit(
+      initial,
+      deepFreeze({ type: 'insert-notes', notes: [added] }),
+      deepFreeze({ selection: 'affected', editHead: brandedTick(50) }),
+    );
+
+    expect(committed.ok).toBe(true);
+    if (!committed.ok) return;
+    expect(canUndo(committed.value)).toBe(true);
+    expect(canRedo(committed.value)).toBe(false);
+    expect(committed.value.project.notes[1]).toEqual(added);
+    expect(committed.value.session.selection).toEqual([added.id]);
+    expect(committed.value.session.editHead).toBe(50);
+
+    const undone = undo(committed.value);
+    expect(undone.project).toEqual(initial.project);
+    expect(undone.session.selection).toEqual(initial.session.selection);
+    expect(undone.session.editHead).toBe(initial.session.editHead);
+    expect(undone.session.viewport).toEqual(committed.value.session.viewport);
+    expect(canUndo(undone)).toBe(false);
+    expect(canRedo(undone)).toBe(true);
+
+    const redone = redo(undone);
+    expect(redone.project).toEqual(committed.value.project);
+    expect(redone.project.notes[1]?.id).toBe(added.id);
+    expect(redone.project.notes[1]?.pitch.coord).toEqual({ u: 2, v: 1 });
+    expect(redone.session.selection).toEqual(committed.value.session.selection);
+    expect(redone.session.editHead).toBe(committed.value.session.editHead);
+    expect(canUndo(redone)).toBe(true);
+    expect(canRedo(redone)).toBe(false);
+  });
+
+  test('a fresh edit after undo clears redo and removes deleted IDs from selection', () => {
+    const initial = createEditorState(
+      deepFreeze(createProject()),
+      deepFreeze(session()),
+    );
+    const inserted = commitEdit(
+      initial,
+      deepFreeze({
+        type: 'insert-notes',
+        notes: [note({ id: brandedId('first'), start: brandedTick(1) })],
+      }),
+      deepFreeze({ selection: 'affected' }),
+    );
+    expect(inserted.ok).toBe(true);
+    if (!inserted.ok) return;
+    const undone = undo(inserted.value);
+    expect(canRedo(undone)).toBe(true);
+
+    const replacement = commitEdit(
+      undone,
+      deepFreeze({
+        type: 'replace-notes',
+        notes: [
+          note({
+            id: brandedId('note-1'),
+            start: brandedTick(5),
+          }),
+        ],
+      }),
+      deepFreeze({}),
+    );
+    expect(replacement.ok).toBe(true);
+    if (!replacement.ok) return;
+    expect(canRedo(replacement.value)).toBe(false);
+
+    const selected = createEditorState(
+      deepFreeze(createProject()),
+      deepFreeze(session({ selection: [brandedId('note-1')] })),
+    );
+    const deleted = commitEdit(
+      selected,
+      deepFreeze({ type: 'delete-notes', ids: [brandedId('note-1')] }),
+      deepFreeze({}),
+    );
+    expect(deleted.ok && deleted.value.session.selection).toEqual([]);
+    expect(
+      undo(deleted.ok ? deleted.value : selected).session.selection,
+    ).toEqual([brandedId('note-1')]);
+  });
+
+  test('a duplicate insert updates selection and head without changing history', () => {
+    const initial = createEditorState(
+      deepFreeze(createProject()),
+      deepFreeze(session()),
+    );
+    const changed = commitEdit(
+      initial,
+      deepFreeze({
+        type: 'insert-notes',
+        notes: [
+          note({
+            id: brandedId('first'),
+            start: brandedTick(400),
+          }),
+        ],
+      }),
+      deepFreeze({}),
+    );
+    expect(changed.ok).toBe(true);
+    if (!changed.ok) return;
+    const undone = undo(changed.value);
+    expect(canRedo(undone)).toBe(true);
+
+    const duplicate = note({
+      id: brandedId('duplicate'),
+      start: brandedTick(0),
+      duration: initial.project.notes[0]!.duration,
+      pitch: initial.project.notes[0]!.pitch,
+      velocity: initial.project.notes[0]!.velocity,
+      trackId: initial.project.notes[0]!.trackId,
+    });
+    const selected = commitEdit(
+      undone,
+      deepFreeze({ type: 'insert-notes', notes: [duplicate] }),
+      deepFreeze({ selection: 'affected', editHead: brandedTick(240) }),
+    );
+
+    expect(selected.ok).toBe(true);
+    if (selected.ok) {
+      expect(selected.value.project).toBe(undone.project);
+      expect(selected.value.session.selection).toEqual([brandedId('note-1')]);
+      expect(selected.value.session.editHead).toBe(240);
+      expect(canRedo(selected.value)).toBe(true);
+    }
+    expect(undo(initial)).toBe(initial);
+    expect(redo(initial)).toBe(initial);
+  });
+});
