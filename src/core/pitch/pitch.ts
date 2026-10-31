@@ -18,6 +18,9 @@ import type {
 } from './types';
 
 export const PROJECTION_RELATIVE_TOLERANCE = 1e-9;
+const PROJECTION_TOLERANCE_DENOMINATOR = BigInt(
+  Math.round(1 / PROJECTION_RELATIVE_TOLERANCE),
+);
 
 const MAX_SAFE_BIGINT = BigInt(Number.MAX_SAFE_INTEGER);
 const MIN_SAFE_BIGINT = -MAX_SAFE_BIGINT;
@@ -434,7 +437,9 @@ export function representGridStep(
         firstDistance >= secondDistance
           ? firstDistance - secondDistance
           : secondDistance - firstDistance;
-      const tie = distanceDifference * 1_000_000_000n <= exact.maxMagnitude;
+      const tie =
+        distanceDifference * PROJECTION_TOLERANCE_DENOMINATOR <=
+        exact.maxMagnitude;
       if (tie) {
         if (secondX < firstX) chosenIndex = 1;
       } else if (secondDistance < firstDistance) {

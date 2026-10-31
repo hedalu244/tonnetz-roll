@@ -87,12 +87,38 @@ describe('C06 scene', () => {
     expect(row).toBeDefined();
     expect(rect).toBeDefined();
     expect(node!.center.y).toBeCloseTo(keyFor(scene, 60).centerY, 10);
+    expect(
+      keyFor(scene, 60).centerRect.y + keyFor(scene, 60).centerRect.height / 2,
+    ).toBeCloseTo(keyFor(scene, 60).centerY, 10);
     expect(node!.center.y).toBeCloseTo(row!.y, 10);
+    expect(row!.rect.y + row!.rect.height / 2).toBeCloseTo(row!.y, 10);
     expect(node!.center.y).toBeCloseTo(rect!.y + rect!.height / 2, 10);
 
     const c5 = scene.roll.rows.find(({ midi }) => midi === 72);
     expect(c5).toBeDefined();
     expect(row!.y - c5!.y).toBeCloseTo(192, 10);
+  });
+
+  test('uses the supplied MIDI reference for view geometry', () => {
+    const project = createDefaultProject();
+    const reference = Object.freeze({
+      note: 60,
+      hz: project.space.tuning.originHz,
+      toleranceSemitones: 0,
+    });
+    const input = deepFreeze(makeInput(project, { midiReference: reference }));
+    const geometry = buildViewGeometry(
+      input.project,
+      input.session,
+      input.view,
+      input.size,
+      input.midiReference,
+    );
+    const scene = buildScene(input);
+
+    expect(geometry.pitchAxis.referenceHz).toBe(reference.hz);
+    expect(geometry.pitchAxis.referenceY).toBeCloseTo(220, 10);
+    expect(scene.geometry.pitchAxis).toEqual(geometry.pitchAxis);
   });
 
   test('glows every visible lattice coordinate of an active absolute pitch', () => {
@@ -332,6 +358,7 @@ describe('C06 scene', () => {
       input.session,
       input.view,
       input.size,
+      input.midiReference,
     );
     const scene = buildScene(input);
 

@@ -41,7 +41,6 @@ import type {
 
 export const GM_PERCUSSION_CHANNEL = 9;
 
-const STANDARD_MIDI_REFERENCE = Object.freeze({ note: 69, hz: 440 });
 const NOTE_NAMES = Object.freeze([
   'C',
   'C#',
@@ -169,9 +168,7 @@ function makeViewGeometry(
     midiReference.hz,
     project.space.tuning.originHz,
   );
-  const referenceNote = Number.isFinite(midiReference.note)
-    ? midiReference.note
-    : STANDARD_MIDI_REFERENCE.note;
+  const referenceNote = midiReference.note;
   const scrollY = Number.isFinite(session.viewport.scrollY)
     ? session.viewport.scrollY
     : 0;
@@ -217,14 +214,9 @@ export function buildViewGeometry(
   session: EditorSession,
   view: ViewConfig,
   size: Readonly<{ width: number; height: number }>,
+  midiReference: SceneInput['midiReference'],
 ): ViewGeometry {
-  return makeViewGeometry(
-    project,
-    session,
-    view,
-    size,
-    STANDARD_MIDI_REFERENCE,
-  );
+  return makeViewGeometry(project, session, view, size, midiReference);
 }
 
 function midiForPitch(
@@ -323,6 +315,7 @@ function buildTonnetzNodes(
   const area = geometry.layout.tonnetz;
   if (transform === null || area.width <= 0 || area.height <= 0) return [];
   const radius = finiteNonNegative(input.view.tonnetzNodeRadiusPx);
+  const ringGap = finiteNonNegative(input.view.emphasisRingGapPx);
   const range = latticeRange(transform, area, radius);
   if (range === null) return [];
   const nodes: TonnetzNode[] = [];
@@ -357,6 +350,12 @@ function buildTonnetzNodes(
           midi,
           center,
           radius,
+          emphasisRadii: Object.freeze({
+            storedCoord: radius + ringGap,
+            selected: radius + ringGap * 2,
+            preview: radius + ringGap * 3,
+            audition: radius + ringGap * 4,
+          }),
           label: NOTE_NAMES[pc] ?? 'C',
           diatonic: DIATONIC_PITCH_CLASSES.has(pc),
           emphasis: makeEmphasis(
@@ -475,12 +474,18 @@ function buildPitchRowsAndKeys(
       midiLog2(input.midiReference, midiNumber),
     );
     const black = isBlackKey(midiNumber);
-    const row = Object.freeze({ midi, y: centerY, height, black });
     const rowRect = Object.freeze({
       x: area.x,
       y: centerY - height / 2,
       width: area.width,
       height,
+    });
+    const row = Object.freeze({
+      midi,
+      y: centerY,
+      height,
+      black,
+      rect: rowRect,
     });
     if (intersecting(rowRect, area)) rows.push(row);
 
@@ -498,11 +503,18 @@ function buildPitchRowsAndKeys(
       width: black ? keyboardArea.width * 0.62 : keyboardArea.width,
       height: black ? height : Math.max(0, bottom - top),
     });
+    const centerRect = Object.freeze({
+      x: rect.x,
+      y: centerY - height / 2,
+      width: rect.width,
+      height,
+    });
     if (keyboardArea.width <= 0 || !intersecting(rect, keyboardArea)) continue;
     const key: KeyboardKey = Object.freeze({
       midi,
       centerY,
       rect,
+      centerRect,
       black,
       label: pitchClass(midiNumber) === 0 ? noteName(midiNumber) : null,
       emphasis: makeEmphasis(
@@ -767,7 +779,7 @@ function buildRulerBars(
 }
 
 export function buildScene(input: SceneInput): EditorScene {
-  const geometry = makeViewGeometry(
+  const geometry = buildViewGeometry(
     input.project,
     input.session,
     input.view,

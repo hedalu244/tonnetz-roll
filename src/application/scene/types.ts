@@ -60,6 +60,12 @@ export type TonnetzNode = Readonly<{
   midi: MidiNote;
   center: Point;
   radius: number;
+  emphasisRadii: Readonly<{
+    storedCoord: number;
+    selected: number;
+    preview: number;
+    audition: number;
+  }>;
   label: string;
   diatonic: boolean;
   emphasis: SceneEmphasis;
@@ -81,6 +87,7 @@ export type KeyboardKey = Readonly<{
   midi: MidiNote;
   centerY: number;
   rect: Rect;
+  centerRect: Rect;
   black: boolean;
   label: string | null;
   emphasis: SceneEmphasis;
@@ -91,6 +98,7 @@ export type PianoRollRow = Readonly<{
   y: number;
   height: number;
   black: boolean;
+  rect: Rect;
 }>;
 
 export type SceneGridLine = Readonly<{

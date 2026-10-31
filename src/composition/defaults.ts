@@ -10,7 +10,7 @@ import type {
 import { MIDI_NOTE_MAX, validateProject } from '../core/model';
 import type { MidiPitchReference } from '../core/pitch';
 import type { EditorSession } from '../application/editor';
-import type { ViewConfig } from '../application/config';
+import type { ThemeConfig, ViewConfig } from '../application/config';
 
 export const DEFAULT_PPQ = 960 satisfies number;
 export const DEFAULT_TEMPO_BPM = 120 satisfies number;
@@ -39,6 +39,7 @@ export const DEFAULT_PITCH_ROW_HEIGHT_PX = 16 satisfies number;
 export const DEFAULT_PIXELS_PER_QUARTER = 120 satisfies number;
 export const DEFAULT_TONNETZ_HORIZONTAL_RATIO = 1 satisfies number;
 export const DEFAULT_TONNETZ_NODE_RADIUS_PX = 28 satisfies number;
+export const DEFAULT_EMPHASIS_RING_GAP_PX = 3 satisfies number;
 export const DEFAULT_TONNETZ_AREA_WIDTH_PX = 440 satisfies number;
 export const DEFAULT_KEYBOARD_AREA_WIDTH_PX = 96 satisfies number;
 export const DEFAULT_RULER_HEIGHT_PX = 28 satisfies number;
@@ -56,11 +57,45 @@ export function createDefaultViewConfig(): ViewConfig {
     tonnetzHorizontalForm: DEFAULT_TONNETZ_HORIZONTAL,
     tonnetzHorizontalRatio: DEFAULT_TONNETZ_HORIZONTAL_RATIO,
     tonnetzNodeRadiusPx: DEFAULT_TONNETZ_NODE_RADIUS_PX,
+    emphasisRingGapPx: DEFAULT_EMPHASIS_RING_GAP_PX,
     tonnetzAreaWidthPx: DEFAULT_TONNETZ_AREA_WIDTH_PX,
     keyboardAreaWidthPx: DEFAULT_KEYBOARD_AREA_WIDTH_PX,
     rulerHeightPx: DEFAULT_RULER_HEIGHT_PX,
     minGridLineSpacingPx: DEFAULT_MIN_GRID_LINE_SPACING_PX,
     minBarLabelSpacingPx: DEFAULT_MIN_BAR_LABEL_SPACING_PX,
+  });
+}
+
+export function createDefaultTheme(): ThemeConfig {
+  return Object.freeze({
+    background: 'oklch(0.17 0.02 260)',
+    surface: 'oklch(0.22 0.02 260)',
+    text: 'oklch(0.93 0.015 260)',
+    mutedText: 'oklch(0.72 0.025 260)',
+    gridLine: 'oklch(0.37 0.018 260)',
+    rowLight: 'oklch(0.27 0.018 260)',
+    rowDark: 'oklch(0.23 0.018 260)',
+    keyboardWhite: 'oklch(0.88 0.012 90)',
+    keyboardBlack: 'oklch(0.12 0.015 260)',
+    keyboardBorder: 'oklch(0.48 0.018 260)',
+    nodeDiatonic: 'oklch(0.76 0.11 92)',
+    nodeChromatic: 'oklch(0.49 0.035 260)',
+    nodeBorder: 'oklch(0.8 0.025 260)',
+    notePalette: Object.freeze([
+      'oklch(0.72 0.17 145)',
+      'oklch(0.72 0.16 195)',
+      'oklch(0.73 0.17 265)',
+      'oklch(0.76 0.16 315)',
+      'oklch(0.75 0.17 35)',
+      'oklch(0.78 0.16 85)',
+      'oklch(0.7 0.18 225)',
+      'oklch(0.73 0.16 165)',
+    ] as const),
+    glow: 'oklch(0.88 0.17 100)',
+    selection: 'oklch(0.82 0.16 45)',
+    preview: 'oklch(0.83 0.14 195)',
+    audition: 'oklch(0.87 0.13 285)',
+    head: 'oklch(0.82 0.17 35)',
   });
 }
 

@@ -1,0 +1,269 @@
+:root {
+  font-family: Inter, 'Yu Gothic UI', 'Meiryo UI', sans-serif;
+  color: var(--color-text);
+  background: var(--color-background);
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+}
+
+body {
+  min-width: 0;
+}
+
+.app-shell {
+  display: flex;
+  width: 100%;
+  height: 100dvh;
+  min-width: 0;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.toolbar {
+  z-index: 1;
+  display: flex;
+  min-height: 52px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 18px;
+  background: var(--color-surface);
+  border-bottom: 1px solid var(--color-grid-line);
+}
+
+.toolbar h1 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 650;
+  letter-spacing: 0.02em;
+}
+
+.head-status {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--color-muted-text);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.head-status output {
+  min-width: 64px;
+  color: var(--color-text);
+  font-weight: 600;
+}
+
+.editor-frame {
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+  flex: 1;
+  overflow: hidden;
+}
+
+.editor-svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--color-background);
+}
+
+.editor-background {
+  fill: var(--color-background);
+}
+
+.tonnetz-edge {
+  stroke: var(--color-grid-line);
+  stroke-width: 1;
+}
+
+.tonnetz-node-base {
+  fill: var(--color-node-chromatic);
+  stroke: var(--color-node-border);
+  stroke-width: 1;
+}
+
+.tonnetz-node--diatonic .tonnetz-node-base {
+  fill: var(--color-node-diatonic);
+}
+
+.tonnetz-node-label {
+  fill: var(--color-text);
+  font-size: 13px;
+  font-weight: 650;
+  pointer-events: none;
+  text-anchor: middle;
+  dominant-baseline: central;
+}
+
+.scene-emphasis--main .tonnetz-node-base,
+.scene-emphasis--main .keyboard-key-shape {
+  fill: var(--color-glow);
+}
+
+.emphasis-ring {
+  fill: none;
+  pointer-events: none;
+}
+
+.emphasis-ring--stored {
+  stroke: var(--color-glow);
+  stroke-width: 3;
+}
+
+.emphasis-ring--selected,
+.key-emphasis--selected {
+  fill: none;
+  stroke: var(--color-selection);
+  stroke-dasharray: 5 3;
+  stroke-width: 2;
+}
+
+.emphasis-ring--preview,
+.key-emphasis--preview {
+  fill: none;
+  stroke: var(--color-preview);
+  stroke-dasharray: 1 3;
+  stroke-linecap: round;
+  stroke-width: 2;
+}
+
+.emphasis-ring--audition,
+.key-emphasis--audition {
+  fill: none;
+  stroke: var(--color-audition);
+  stroke-width: 1;
+}
+
+.keyboard-key-shape {
+  fill: var(--color-keyboard-white);
+  stroke: var(--color-keyboard-border);
+  stroke-width: 0.75;
+}
+
+.keyboard-key--black .keyboard-key-shape {
+  fill: var(--color-keyboard-black);
+}
+
+.keyboard-key-center {
+  fill: none;
+  stroke: var(--color-grid-line);
+  stroke-width: 0.35;
+}
+
+.keyboard-key-label {
+  fill: var(--color-background);
+  font-size: 10px;
+  font-weight: 700;
+  dominant-baseline: central;
+}
+
+.keyboard-key--black .keyboard-key-label {
+  fill: var(--color-text);
+}
+
+.key-emphasis {
+  pointer-events: none;
+}
+
+.piano-row--light {
+  fill: var(--color-row-light);
+}
+
+.piano-row--dark {
+  fill: var(--color-row-dark);
+}
+
+.piano-row {
+  stroke: var(--color-grid-line);
+  stroke-width: 0.35;
+}
+
+.roll-grid-line,
+.time-axis-bar {
+  stroke: var(--color-grid-line);
+}
+
+.roll-grid-line--bar,
+.time-axis-bar {
+  stroke-width: 1;
+}
+
+.roll-grid-line--beat {
+  stroke-width: 0.65;
+}
+
+.roll-grid-line--snap {
+  stroke-dasharray: 2 4;
+  stroke-width: 0.5;
+}
+
+.piano-note-shape {
+  fill: inherit;
+  stroke: var(--color-background);
+  stroke-width: 0.5;
+}
+
+.piano-note--active .piano-note-shape {
+  stroke: var(--color-glow);
+  stroke-width: 1.5;
+}
+
+.piano-note.scene-emphasis--selected .piano-note-shape {
+  stroke: var(--color-selection);
+  stroke-dasharray: 5 3;
+  stroke-width: 2;
+}
+
+.piano-preview-shape {
+  fill: var(--color-preview);
+  fill-opacity: 0.42;
+  stroke: var(--color-preview);
+  stroke-dasharray: 1 3;
+  stroke-width: 2;
+}
+
+.piano-preview--invalid .piano-preview-shape {
+  fill: none;
+}
+
+.piano-preview-label {
+  fill: var(--color-text);
+  font-size: 11px;
+}
+
+.time-axis-background {
+  fill: var(--color-surface);
+}
+
+.time-axis-label {
+  fill: var(--color-text);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  text-anchor: start;
+  dominant-baseline: hanging;
+}
+
+.edit-head-line {
+  stroke: var(--color-head);
+  stroke-width: 1.5;
+}
+
+.play-head-line {
+  stroke: var(--color-glow);
+  stroke-dasharray: 4 3;
+  stroke-width: 2;
+}

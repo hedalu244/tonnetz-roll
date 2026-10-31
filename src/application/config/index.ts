@@ -1,1 +1,1 @@
-export type { ViewConfig } from './config';
+export type { OklchColor, ThemeConfig, ViewConfig } from './config';

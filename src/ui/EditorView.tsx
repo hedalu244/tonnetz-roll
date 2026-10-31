@@ -1,0 +1,354 @@
+import { memo } from 'react';
+import type { EditorScene, SceneEmphasis } from '../application/scene';
+
+export type EditorViewProps = Readonly<{ scene: EditorScene }>;
+
+function emphasisClasses(emphasis: SceneEmphasis): string {
+  return [
+    emphasis.main && 'scene-emphasis--main',
+    emphasis.storedCoord && 'scene-emphasis--storedCoord',
+    emphasis.selected && 'scene-emphasis--selected',
+    emphasis.preview && 'scene-emphasis--preview',
+    emphasis.audition && 'scene-emphasis--audition',
+  ]
+    .filter(Boolean)
+    .join(' ');
+}
+
+type TonnetzProps = Readonly<{ data: EditorScene['tonnetz'] }>;
+
+const TonnetzRegion = memo(function TonnetzRegion({ data }: TonnetzProps) {
+  return (
+    <g className="tonnetz-region" data-testid="tonnetz-area">
+      {data.edges.map((edge) => (
+        <line
+          key={`${edge.kind}:${edge.fromCoord.u},${edge.fromCoord.v}:${edge.toCoord.u},${edge.toCoord.v}`}
+          className={`tonnetz-edge tonnetz-edge--${edge.kind}`}
+          x1={edge.from.x}
+          y1={edge.from.y}
+          x2={edge.to.x}
+          y2={edge.to.y}
+        />
+      ))}
+      {data.nodes.map((node) => (
+        <g
+          key={`${node.coord.u},${node.coord.v}`}
+          role="group"
+          aria-label={`MIDI ${node.midi} のノード、座標 ${node.coord.u},${node.coord.v}`}
+          className={`tonnetz-node ${node.diatonic ? 'tonnetz-node--diatonic' : 'tonnetz-node--chromatic'} ${emphasisClasses(node.emphasis)}`}
+          data-midi={node.midi}
+          data-coord={`${node.coord.u},${node.coord.v}`}
+        >
+          <circle
+            className="tonnetz-node-base"
+            data-midi={node.midi}
+            cx={node.center.x}
+            cy={node.center.y}
+            r={node.radius}
+          />
+          {node.emphasis.storedCoord && (
+            <circle
+              className="emphasis-ring emphasis-ring--stored"
+              cx={node.center.x}
+              cy={node.center.y}
+              r={node.emphasisRadii.storedCoord}
+            />
+          )}
+          {node.emphasis.selected && (
+            <circle
+              className="emphasis-ring emphasis-ring--selected"
+              cx={node.center.x}
+              cy={node.center.y}
+              r={node.emphasisRadii.selected}
+            />
+          )}
+          {node.emphasis.preview && (
+            <circle
+              className="emphasis-ring emphasis-ring--preview"
+              cx={node.center.x}
+              cy={node.center.y}
+              r={node.emphasisRadii.preview}
+            />
+          )}
+          {node.emphasis.audition && (
+            <circle
+              className="emphasis-ring emphasis-ring--audition"
+              cx={node.center.x}
+              cy={node.center.y}
+              r={node.emphasisRadii.audition}
+            />
+          )}
+          <text
+            className="tonnetz-node-label"
+            x={node.center.x}
+            y={node.center.y}
+          >
+            {node.label}
+          </text>
+        </g>
+      ))}
+    </g>
+  );
+});
+
+type KeyboardProps = Readonly<{ data: EditorScene['keyboard'] }>;
+
+const KeyboardRegion = memo(function KeyboardRegion({ data }: KeyboardProps) {
+  return (
+    <g className="keyboard-region" data-testid="keyboard-area">
+      {data.keys.map((key) => (
+        <g
+          key={key.midi}
+          role="group"
+          aria-label={`MIDI ${key.midi} の鍵盤`}
+          className={`keyboard-key ${key.black ? 'keyboard-key--black' : 'keyboard-key--white'} ${emphasisClasses(key.emphasis)}`}
+          data-midi={key.midi}
+        >
+          <rect
+            className="keyboard-key-shape"
+            data-midi={key.midi}
+            x={key.rect.x}
+            y={key.rect.y}
+            width={key.rect.width}
+            height={key.rect.height}
+          />
+          <rect
+            className="keyboard-key-center"
+            data-midi={key.midi}
+            {...key.centerRect}
+          />
+          {key.emphasis.selected && (
+            <rect
+              className="key-emphasis key-emphasis--selected"
+              {...key.rect}
+            />
+          )}
+          {key.emphasis.preview && (
+            <rect
+              className="key-emphasis key-emphasis--preview"
+              {...key.rect}
+            />
+          )}
+          {key.emphasis.audition && (
+            <rect
+              className="key-emphasis key-emphasis--audition"
+              {...key.rect}
+            />
+          )}
+          {key.label !== null && (
+            <text className="keyboard-key-label" x={key.rect.x} y={key.centerY}>
+              {key.label}
+            </text>
+          )}
+        </g>
+      ))}
+    </g>
+  );
+});
+
+type PianoRollProps = Readonly<{
+  data: EditorScene['roll'];
+  area: EditorScene['geometry']['layout']['roll'];
+}>;
+
+const PianoRollRegion = memo(function PianoRollRegion({
+  data,
+  area,
+}: PianoRollProps) {
+  return (
+    <g className="piano-roll-region" data-testid="piano-roll-area">
+      {data.rows.map((row) => (
+        <rect
+          key={`row-${row.midi}`}
+          className={`piano-row ${
+            row.black ? 'piano-row--dark' : 'piano-row--light'
+          }`}
+          data-midi={row.midi}
+          x={row.rect.x}
+          y={row.rect.y}
+          width={row.rect.width}
+          height={row.rect.height}
+        />
+      ))}
+      <g transform={`translate(0 ${area.y})`}>
+        {data.gridLines.map((line) => (
+          <line
+            key={`${line.kind}-${line.tick}`}
+            className={`roll-grid-line roll-grid-line--${line.kind}`}
+            x1={line.x}
+            x2={line.x}
+            y1={0}
+            y2={area.height}
+          />
+        ))}
+      </g>
+      {data.notes.map((note) => (
+        <g
+          key={note.id}
+          className={`piano-note ${note.active ? 'piano-note--active' : ''} ${
+            note.selected ? 'scene-emphasis--selected' : ''
+          }`}
+          data-midi={note.midi}
+          data-note-id={note.id}
+          aria-label={note.label}
+          style={{ fill: `var(--color-note-${note.trackOrder % 8})` }}
+        >
+          <rect
+            className="piano-note-shape"
+            data-midi={note.midi}
+            data-note-id={note.id}
+            x={note.rect.x}
+            y={note.rect.y}
+            width={note.rect.width}
+            height={note.rect.height}
+          />
+        </g>
+      ))}
+      {data.preview !== null && (
+        <g
+          className={`piano-preview ${
+            data.preview.valid ? '' : 'piano-preview--invalid'
+          }`}
+          data-midi={data.preview.midi ?? undefined}
+          aria-label={`プレビュー ${data.preview.lengthLabel} ${data.preview.endLabel}`}
+        >
+          <rect
+            className="piano-preview-shape"
+            x={data.preview.rect.x}
+            y={data.preview.rect.y}
+            width={data.preview.rect.width}
+            height={data.preview.rect.height}
+          />
+          <text
+            className="piano-preview-label"
+            x={data.preview.labelPosition.x}
+            y={data.preview.labelPosition.y}
+          >
+            {data.preview.lengthLabel} · {data.preview.endLabel}
+          </text>
+        </g>
+      )}
+    </g>
+  );
+});
+
+type TimeAxisProps = Readonly<{
+  bars: EditorScene['ruler']['bars'];
+  area: EditorScene['geometry']['layout']['ruler'];
+}>;
+
+const TimeAxisRegion = memo(function TimeAxisRegion({
+  bars,
+  area,
+}: TimeAxisProps) {
+  return (
+    <g className="time-axis-region" data-testid="time-axis-area">
+      <rect
+        className="time-axis-background"
+        x={area.x}
+        y={area.y}
+        width={area.width}
+        height={area.height}
+      />
+      <g transform={`translate(0 ${area.y})`}>
+        {bars.map((bar) => (
+          <g key={`bar-${bar.tick}`}>
+            <line
+              className="time-axis-bar"
+              x1={bar.x}
+              x2={bar.x}
+              y1={0}
+              y2={area.height}
+            />
+            {bar.label !== null && (
+              <text className="time-axis-label" x={bar.x} y={0}>
+                {bar.label}
+              </text>
+            )}
+          </g>
+        ))}
+      </g>
+    </g>
+  );
+});
+
+type HeadProps = Readonly<{
+  editHead: EditorScene['editHead'];
+  playHeadX: EditorScene['playHeadX'];
+  area: EditorScene['geometry']['layout']['roll'];
+}>;
+
+const HeadOverlay = memo(function HeadOverlay({
+  editHead,
+  playHeadX,
+  area,
+}: HeadProps) {
+  return (
+    <g className="head-overlay" data-testid="head-overlay">
+      <g transform={`translate(0 ${area.y})`}>
+        <line
+          className="edit-head-line"
+          x1={editHead.x}
+          x2={editHead.x}
+          y1={0}
+          y2={area.height}
+        />
+        {playHeadX !== null && (
+          <line
+            className="play-head-line"
+            x1={playHeadX}
+            x2={playHeadX}
+            y1={0}
+            y2={area.height}
+          />
+        )}
+      </g>
+    </g>
+  );
+});
+
+export const EditorView = memo(function EditorView({ scene }: EditorViewProps) {
+  const { layout } = scene.geometry;
+  return (
+    <svg className="editor-svg" role="img" aria-label="Tonnetz Roll エディタ">
+      <defs>
+        <clipPath id="tonnetz-clip">
+          <rect {...layout.tonnetz} />
+        </clipPath>
+        <clipPath id="keyboard-clip">
+          <rect {...layout.keyboard} />
+        </clipPath>
+        <clipPath id="roll-clip">
+          <rect {...layout.roll} />
+        </clipPath>
+        <clipPath id="ruler-clip">
+          <rect {...layout.ruler} />
+        </clipPath>
+      </defs>
+      <rect
+        className="editor-background"
+        x={0}
+        y={0}
+        width="100%"
+        height="100%"
+      />
+      <g clipPath="url(#tonnetz-clip)">
+        <TonnetzRegion data={scene.tonnetz} />
+      </g>
+      <g clipPath="url(#keyboard-clip)">
+        <KeyboardRegion data={scene.keyboard} />
+      </g>
+      <g clipPath="url(#roll-clip)">
+        <PianoRollRegion data={scene.roll} area={layout.roll} />
+        <HeadOverlay
+          editHead={scene.editHead}
+          playHeadX={scene.playHeadX}
+          area={layout.roll}
+        />
+      </g>
+      <g clipPath="url(#ruler-clip)">
+        <TimeAxisRegion bars={scene.ruler.bars} area={layout.ruler} />
+      </g>
+    </svg>
+  );
+});

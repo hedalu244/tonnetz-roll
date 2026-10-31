@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import {
+  createDefaultTheme,
   DEFAULT_MIDI_REFERENCE,
   DEFAULT_TONNETZ_HORIZONTAL,
   createDefaultProject,
@@ -8,6 +9,7 @@ import {
 } from '../../src/composition/defaults';
 import { makeMidiNote, validateProject } from '../../src/core/model';
 import { pitchFromMidi } from '../../src/core/pitch';
+import { themeToCssVariables } from '../../src/ui';
 import { deepFreeze } from '../fixtures/project';
 
 describe('composition defaults', () => {
@@ -52,5 +54,38 @@ describe('composition defaults', () => {
           .ok,
       ).toBe(true);
     }
+  });
+
+  test('provides a frozen OKLCH theme and matching CSS variables', () => {
+    const theme = deepFreeze(createDefaultTheme());
+    const colors = [
+      theme.background,
+      theme.surface,
+      theme.text,
+      theme.mutedText,
+      theme.gridLine,
+      theme.rowLight,
+      theme.rowDark,
+      theme.keyboardWhite,
+      theme.keyboardBlack,
+      theme.keyboardBorder,
+      theme.nodeDiatonic,
+      theme.nodeChromatic,
+      theme.nodeBorder,
+      ...theme.notePalette,
+      theme.glow,
+      theme.selection,
+      theme.preview,
+      theme.audition,
+      theme.head,
+    ];
+    const variables = themeToCssVariables(theme);
+
+    expect(colors.every((color) => color.startsWith('oklch('))).toBe(true);
+    expect(variables['--color-background']).toBe(theme.background);
+    expect(variables['--color-node-diatonic']).toBe(theme.nodeDiatonic);
+    expect(variables['--color-note-0']).toBe(theme.notePalette[0]);
+    expect(Object.isFrozen(variables)).toBe(true);
+    expect(Object.isFrozen(theme.notePalette)).toBe(true);
   });
 });
