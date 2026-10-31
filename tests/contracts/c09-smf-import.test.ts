@@ -1,0 +1,581 @@
+import { describe, expect, test } from 'vitest';
+import { makeBasisId, validateProject } from '../../src/core/model';
+import type {
+  MusicalSpace,
+  RepresentativeProjection,
+} from '../../src/core/model';
+import { pitchToMidi } from '../../src/core/pitch';
+import type { MidiPitchReference } from '../../src/core/pitch';
+import { importMidi, type MidiImportOptions } from '../../src/adapters/smf';
+import { createProject, deepFreeze } from '../fixtures/project';
+import { smfBytes, smfEvent, smfTrack } from '../fixtures/smf';
+
+const space: MusicalSpace = createProject().space;
+const basisId = makeBasisId('basis-1');
+if (!basisId.ok) throw new Error('fixture basis ID is invalid');
+
+const projection: RepresentativeProjection = {
+  basisId: basisId.value,
+  horizontalForm: [4, -3],
+};
+const alternateProjection: RepresentativeProjection = {
+  basisId: basisId.value,
+  horizontalForm: [2, 1],
+};
+const midiReference: MidiPitchReference = {
+  note: 60,
+  hz: 261.625565,
+  toleranceSemitones: 1e-9,
+};
+
+function options(
+  overrides: Partial<MidiImportOptions> = {},
+): MidiImportOptions {
+  return deepFreeze({
+    space,
+    projection,
+    midiReference,
+    idPrefix: 'import-test',
+    title: 'Imported song',
+    ...overrides,
+  });
+}
+
+function importTracks(
+  tracks: Parameters<typeof smfBytes>[0],
+  override: Partial<Parameters<typeof smfBytes>[1]> = {},
+  importOptions: MidiImportOptions = options(),
+) {
+  return importMidi(smfBytes(tracks, override), importOptions);
+}
+
+function mustImport(result: ReturnType<typeof importMidi>) {
+  expect(result.ok).toBe(true);
+  if (!result.ok) throw new Error(result.error.message);
+  return result.value;
+}
+
+function handwrittenFormatZero(): Uint8Array {
+  return new Uint8Array([
+    0x4d, 0x54, 0x68, 0x64, 0, 0, 0, 6, 0, 0, 0, 1, 0, 96, 0x4d, 0x54, 0x72,
+    0x6b, 0, 0, 0, 0x15, 0, 0xff, 3, 5, 0x50, 0x69, 0x61, 0x6e, 0x6f, 0, 0x90,
+    60, 100, 96, 0x80, 60, 64, 0, 0xff, 0x2f, 0,
+  ]);
+}
+
+describe('C09 SMF import', () => {
+  test('parses a hand-written format 0 file and validates the Project', () => {
+    const result = mustImport(importMidi(handwrittenFormatZero(), options()));
+
+    expect(result.project.ppq).toBe(96);
+    expect(result.project.tracks).toEqual([
+      { id: 'import-test-track-0-0', name: 'Piano', midiChannel: 0 },
+    ]);
+    expect(result.project.notes).toHaveLength(1);
+    expect(result.project.notes[0]).toMatchObject({
+      trackId: 'import-test-track-0-0',
+      start: 0,
+      duration: 96,
+      velocity: 100,
+    });
+    expect(validateProject(result.project).ok).toBe(true);
+  });
+
+  test('imports format 1 tracks and keeps PPQ values 96, 480, and 960', () => {
+    for (const ppq of [96, 480, 960]) {
+      const result = mustImport(
+        importTracks(
+          [
+            smfTrack(
+              smfEvent.trackName(0, 'Lead'),
+              smfEvent.noteOn(0, 0, 60, 90),
+              smfEvent.noteOff(ppq, 0, 60),
+            ),
+            smfTrack(
+              smfEvent.trackName(0, 'Bass'),
+              smfEvent.noteOn(0, 1, 48, 70),
+              smfEvent.noteOff(ppq * 2, 1, 48),
+            ),
+          ],
+          { format: 1, ppq },
+        ),
+      );
+
+      expect(result.project.ppq).toBe(ppq);
+      expect(result.project.tracks.map((track) => track.name)).toEqual([
+        'Lead',
+        'Bass',
+      ]);
+      expect(result.project.notes.map((note) => note.duration)).toEqual([
+        ppq,
+        ppq * 2,
+      ]);
+    }
+  });
+
+  test('creates channel tracks in first-note order and suffixes multi-channel names', () => {
+    const result = mustImport(
+      importTracks([
+        smfTrack(
+          smfEvent.trackName(0, 'Combo'),
+          smfEvent.noteOn(0, 2, 60, 90),
+          smfEvent.noteOn(10, 1, 64, 90),
+          smfEvent.noteOff(10, 2, 60),
+          smfEvent.noteOff(10, 1, 64),
+        ),
+        smfTrack(
+          smfEvent.trackName(0, 'Later'),
+          smfEvent.noteOn(5, 0, 67, 90),
+          smfEvent.noteOff(10, 0, 67),
+        ),
+      ]),
+    );
+
+    expect(
+      result.project.tracks.map(({ name, midiChannel }) => [name, midiChannel]),
+    ).toEqual([
+      ['Combo Ch 3', 2],
+      ['Later', 0],
+      ['Combo Ch 2', 1],
+    ]);
+    expect(result.project.notes.map((note) => note.trackId)).toEqual([
+      'import-test-track-0-2',
+      'import-test-track-1-0',
+      'import-test-track-0-1',
+    ]);
+  });
+
+  test('keeps tempo and meter changes and reports inserted defaults', () => {
+    const result = mustImport(
+      importTracks([
+        smfTrack(
+          smfEvent.tempo(0, 500000),
+          smfEvent.meter(0, 4, 4),
+          smfEvent.tempo(480, 600000),
+          smfEvent.meter(0, 3, 4),
+          smfEvent.noteOn(0, 0, 60, 90),
+          smfEvent.noteOff(960, 0, 60),
+        ),
+      ]),
+    );
+
+    expect(result.project.tempoMap).toEqual([
+      { at: 0, microsecondsPerQuarter: 500000 },
+      { at: 480, microsecondsPerQuarter: 600000 },
+    ]);
+    expect(result.project.meterMap).toEqual([
+      { at: 0, numerator: 4, denominator: 4 },
+      { at: 480, numerator: 3, denominator: 4 },
+    ]);
+
+    const defaults = mustImport(
+      importTracks([
+        smfTrack(smfEvent.noteOn(0, 0, 60, 90), smfEvent.noteOff(10, 0, 60)),
+      ]),
+    );
+    expect(defaults.diagnostics).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ code: 'default-tempo', severity: 'info' }),
+        expect.objectContaining({ code: 'default-meter', severity: 'info' }),
+      ]),
+    );
+  });
+
+  test('coalesces identical tempo and meter events across tracks', () => {
+    const result = mustImport(
+      importTracks([
+        smfTrack(smfEvent.tempo(0, 500000), smfEvent.meter(0, 4, 4)),
+        smfTrack(smfEvent.tempo(0, 500000), smfEvent.meter(0, 4, 4)),
+      ]),
+    );
+    expect(result.project.tempoMap).toEqual([
+      { at: 0, microsecondsPerQuarter: 500000 },
+    ]);
+    expect(result.project.meterMap).toEqual([
+      { at: 0, numerator: 4, denominator: 4 },
+    ]);
+  });
+
+  test('rejects conflicting tempo and meter values with track and tick context', () => {
+    const tempo = importTracks(
+      [
+        smfTrack(smfEvent.trackName(0, 'Tempo A'), smfEvent.tempo(0, 500000)),
+        smfTrack(smfEvent.trackName(0, 'Tempo B'), smfEvent.tempo(0, 600000)),
+      ],
+      { format: 1 },
+    );
+    expect(tempo).toMatchObject({
+      ok: false,
+      error: { code: 'ConflictingTempo' },
+    });
+    if (!tempo.ok) {
+      expect(tempo.error.message).toContain('Tempo B');
+      expect(tempo.error.message).toContain('tick 0');
+    }
+
+    const meter = importTracks(
+      [
+        smfTrack(smfEvent.trackName(0, 'Meter A'), smfEvent.meter(0, 4, 4)),
+        smfTrack(smfEvent.trackName(0, 'Meter B'), smfEvent.meter(0, 3, 4)),
+      ],
+      { format: 1 },
+    );
+    expect(meter).toMatchObject({
+      ok: false,
+      error: { code: 'ConflictingMeter' },
+    });
+    if (!meter.ok) {
+      expect(meter.error.message).toContain('Meter B');
+      expect(meter.error.message).toContain('tick 0');
+    }
+  });
+
+  test('treats velocity zero as note-off and allows adjacent notes at one tick', () => {
+    const bytes = smfBytes([
+      smfTrack(
+        smfEvent.noteOn(0, 0, 60, 90),
+        smfEvent.noteOn(96, 0, 60, 0),
+        smfEvent.noteOn(0, 0, 60, 80),
+        smfEvent.noteOff(96, 0, 60),
+      ),
+    ]);
+    const result = mustImport(importMidi(bytes, options()));
+
+    expect(
+      result.project.notes.map(({ start, duration, velocity }) => [
+        start,
+        duration,
+        velocity,
+      ]),
+    ).toEqual([
+      [0, 96, 90],
+      [96, 96, 80],
+    ]);
+  });
+
+  test('matches overlapping notes to note-offs in FIFO order', () => {
+    const result = mustImport(
+      importTracks([
+        smfTrack(
+          smfEvent.noteOn(0, 0, 60, 90),
+          smfEvent.noteOn(10, 0, 60, 80),
+          smfEvent.noteOff(10, 0, 60),
+          smfEvent.noteOff(10, 0, 60),
+        ),
+      ]),
+    );
+    expect(
+      result.project.notes.map(({ start, duration, velocity }) => [
+        start,
+        duration,
+        velocity,
+      ]),
+    ).toEqual([
+      [0, 20, 90],
+      [10, 20, 80],
+    ]);
+  });
+
+  test('rejects unterminated and zero-length notes with track, tick, and pitch', () => {
+    const unterminated = importTracks([
+      smfTrack(
+        smfEvent.trackName(0, 'Open Notes'),
+        smfEvent.noteOn(24, 0, 60, 90),
+      ),
+    ]);
+    expect(unterminated).toMatchObject({
+      ok: false,
+      error: { code: 'UnterminatedNote' },
+    });
+    if (!unterminated.ok) {
+      expect(unterminated.error.message).toContain('Open Notes');
+      expect(unterminated.error.message).toContain('tick 24');
+      expect(unterminated.error.message).toContain('C4');
+    }
+
+    const zero = importTracks([
+      smfTrack(
+        smfEvent.trackName(0, 'Zero Notes'),
+        smfEvent.noteOn(0, 0, 60, 90),
+        smfEvent.noteOff(0, 0, 60),
+      ),
+    ]);
+    expect(zero).toMatchObject({
+      ok: false,
+      error: { code: 'ZeroLengthNote' },
+    });
+    if (!zero.ok) {
+      expect(zero.error.message).toContain('Zero Notes');
+      expect(zero.error.message).toContain('tick 0');
+      expect(zero.error.message).toContain('C4');
+    }
+  });
+
+  test('rejects SMPTE timing, format 2, and invalid PPQ', () => {
+    const track = smfTrack(
+      smfEvent.noteOn(0, 0, 60, 90),
+      smfEvent.noteOff(10, 0, 60),
+    );
+    expect(
+      importTracks([track], {
+        smpte: { framesPerSecond: 25, ticksPerFrame: 40 },
+      }),
+    ).toMatchObject({
+      ok: false,
+      error: { code: 'SmpteTiming' },
+    });
+    expect(importTracks([track], { format: 2 })).toMatchObject({
+      ok: false,
+      error: { code: 'UnsupportedFormat' },
+    });
+    const invalidPpqBytes = smfBytes([track]);
+    invalidPpqBytes[12] = 0;
+    invalidPpqBytes[13] = 0;
+    expect(importMidi(invalidPpqBytes, options())).toMatchObject({
+      ok: false,
+      error: { code: 'InvalidPpq' },
+    });
+  });
+
+  test('turns malformed byte sequences into InvalidFile', () => {
+    expect(importMidi(new Uint8Array([0x4d, 0x54]), options())).toMatchObject({
+      ok: false,
+      error: { code: 'InvalidFile' },
+    });
+  });
+
+  test('reports unsupported event counts and a separate sustain warning', () => {
+    const track = smfTrack(
+      {
+        deltaTime: 0,
+        type: 'controller',
+        channel: 0,
+        controllerType: 1,
+        value: 10,
+      },
+      {
+        deltaTime: 0,
+        type: 'controller',
+        channel: 0,
+        controllerType: 64,
+        value: 127,
+      },
+      { deltaTime: 0, type: 'programChange', channel: 0, programNumber: 4 },
+      { deltaTime: 0, type: 'pitchBend', channel: 0, value: 8192 },
+      { deltaTime: 0, type: 'channelAftertouch', channel: 0, amount: 5 },
+      {
+        deltaTime: 0,
+        type: 'noteAftertouch',
+        channel: 0,
+        noteNumber: 60,
+        amount: 5,
+      },
+      { deltaTime: 0, type: 'sysEx', data: [] },
+      { deltaTime: 0, type: 'text', text: 'ignored metadata' },
+      smfEvent.noteOn(0, 0, 60, 90),
+      smfEvent.noteOff(10, 0, 60),
+    );
+    const result = mustImport(importTracks([track]));
+
+    expect(result.diagnostics).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          code: 'unsupported-controller',
+          message: expect.stringContaining('2'),
+        }),
+        expect.objectContaining({
+          code: 'unsupported-programChange',
+          message: expect.stringContaining('1'),
+        }),
+        expect.objectContaining({
+          code: 'unsupported-pitchBend',
+          message: expect.stringContaining('1'),
+        }),
+        expect.objectContaining({
+          code: 'unsupported-channelAftertouch',
+          message: expect.stringContaining('1'),
+        }),
+        expect.objectContaining({
+          code: 'unsupported-noteAftertouch',
+          message: expect.stringContaining('1'),
+        }),
+        expect.objectContaining({
+          code: 'unsupported-sysEx',
+          message: expect.stringContaining('1'),
+        }),
+        expect.objectContaining({
+          code: 'unsupported-text',
+          message: expect.stringContaining('1'),
+        }),
+        expect.objectContaining({
+          code: 'sustain-may-change-playback',
+          severity: 'warning',
+        }),
+      ]),
+    );
+    expect(
+      result.diagnostics.some(({ code }) => code === 'unsupported-trackName'),
+    ).toBe(false);
+  });
+
+  test('preserves percussion channel 9 and reports its analysis and playback exclusion', () => {
+    const result = mustImport(
+      importTracks([
+        smfTrack(smfEvent.noteOn(0, 9, 36, 110), smfEvent.noteOff(24, 9, 36)),
+      ]),
+    );
+
+    expect(result.project.tracks).toMatchObject([{ midiChannel: 9 }]);
+    expect(result.project.notes).toHaveLength(1);
+    expect(result.diagnostics).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          code: 'percussion-excluded',
+          severity: 'info',
+        }),
+      ]),
+    );
+  });
+
+  test('ignores unmatched note-offs and reports their count', () => {
+    const result = mustImport(
+      importTracks([
+        smfTrack(
+          smfEvent.noteOff(0, 0, 60),
+          smfEvent.noteOff(10, 0, 61),
+          smfEvent.noteOn(0, 0, 62, 90),
+          smfEvent.noteOff(10, 0, 62),
+        ),
+      ]),
+    );
+    expect(result.project.notes).toHaveLength(1);
+    expect(result.diagnostics).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          code: 'unmatched-note-off',
+          severity: 'warning',
+          message: expect.stringContaining('2'),
+        }),
+      ]),
+    );
+  });
+
+  test('creates a default track when there are no notes', () => {
+    const result = mustImport(
+      importTracks([smfTrack(smfEvent.trackName(0, 'Conductor'))]),
+    );
+    expect(result.project.tracks).toEqual([
+      { id: 'import-test-track-0-0', name: 'Track 1', midiChannel: 0 },
+    ]);
+    expect(result.project.notes).toEqual([]);
+  });
+
+  test('uses the SMF track number when a note track has no trackName event', () => {
+    const result = mustImport(
+      importTracks([
+        smfTrack(smfEvent.noteOn(0, 0, 60, 90), smfEvent.noteOff(10, 0, 60)),
+      ]),
+    );
+    expect(result.project.tracks).toEqual([
+      { id: 'import-test-track-0-0', name: 'Track 1', midiChannel: 0 },
+    ]);
+  });
+
+  test('is deterministic and does not mutate input bytes', () => {
+    const bytes = smfBytes([
+      smfTrack(smfEvent.noteOn(0, 0, 60, 90), smfEvent.noteOff(100, 0, 60)),
+    ]);
+    const before = bytes.slice();
+    const first = importMidi(bytes, options());
+    const second = importMidi(bytes, options());
+
+    expect(bytes).toEqual(before);
+    expect(second).toEqual(first);
+  });
+
+  test('changes coordinates with projection while preserving pitch, time, and velocity', () => {
+    const bytes = smfBytes([
+      smfTrack(
+        smfEvent.noteOn(0, 0, 61, 91),
+        smfEvent.noteOff(120, 0, 61),
+        smfEvent.noteOn(80, 0, 65, 70),
+        smfEvent.noteOff(120, 0, 65),
+      ),
+    ]);
+    const first = mustImport(importMidi(bytes, options()));
+    const second = mustImport(
+      importMidi(bytes, options({ projection: alternateProjection })),
+    );
+
+    expect(
+      first.project.notes.map(({ pitch, start, duration, velocity }) => ({
+        pitch,
+        start,
+        duration,
+        velocity,
+      })),
+    ).not.toEqual(
+      second.project.notes.map(({ pitch, start, duration, velocity }) => ({
+        pitch,
+        start,
+        duration,
+        velocity,
+      })),
+    );
+    expect(
+      first.project.notes.map(({ start, duration, velocity }) => [
+        start,
+        duration,
+        velocity,
+      ]),
+    ).toEqual(
+      second.project.notes.map(({ start, duration, velocity }) => [
+        start,
+        duration,
+        velocity,
+      ]),
+    );
+    expect(
+      first.project.notes.map(({ pitch }) =>
+        pitchToMidi(space, pitch, midiReference),
+      ),
+    ).toEqual(
+      second.project.notes.map(({ pitch }) =>
+        pitchToMidi(space, pitch, midiReference),
+      ),
+    );
+  });
+
+  test('reports track name, tick, and note name for pitch mapping failures', () => {
+    if (space.tuning.kind !== 'equal-step') {
+      throw new Error('fixture tuning must be equal-step');
+    }
+    const unsupportedSpace: MusicalSpace = {
+      ...space,
+      tuning: {
+        ...space.tuning,
+        stepsPerPeriod: 19,
+      },
+    };
+    const result = importTracks(
+      [
+        smfTrack(
+          smfEvent.trackName(0, 'Out of tune'),
+          smfEvent.noteOn(12, 0, 60, 90),
+          smfEvent.noteOff(12, 0, 60),
+        ),
+      ],
+      {},
+      options({ space: unsupportedSpace }),
+    );
+    expect(result).toMatchObject({
+      ok: false,
+      error: { code: 'PitchMapping' },
+    });
+    if (!result.ok) {
+      expect(result.error.message).toContain('Out of tune');
+      expect(result.error.message).toContain('tick 12');
+      expect(result.error.message).toContain('C4');
+    }
+  });
+});
