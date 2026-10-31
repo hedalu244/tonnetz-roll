@@ -41,10 +41,6 @@ export type MidiImportError = Readonly<{
     | 'UnsupportedFormat'
     | 'SmpteTiming'
     | 'InvalidPpq'
-    | 'UnterminatedNote'
-    | 'ZeroLengthNote'
-    | 'ConflictingTempo'
-    | 'ConflictingMeter'
     | 'PitchMapping';
   message: string;
 }>;

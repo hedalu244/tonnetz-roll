@@ -9,7 +9,7 @@ import type { MidiPitchReference } from '../../src/core/pitch';
 import { importMidi } from '../../src/adapters/smf';
 import type { MidiImportOptions } from '../../src/ports';
 import { createProject, deepFreeze } from '../fixtures/project';
-import { smfBytes, smfEvent, smfTrack } from '../fixtures/smf';
+import { rmidBytes, smfBytes, smfEvent, smfTrack } from '../fixtures/smf';
 
 const space: MusicalSpace = createProject().space;
 const basisId = makeBasisId('basis-1');
@@ -84,6 +84,9 @@ describe('C09 SMF import', () => {
       velocity: 100,
     });
     expect(validateProject(result.project).ok).toBe(true);
+    expect(
+      result.diagnostics.filter(({ severity }) => severity === 'warning'),
+    ).toEqual([]);
   });
 
   test('imports format 1 tracks and keeps PPQ values 96, 480, and 960', () => {
@@ -228,40 +231,62 @@ describe('C09 SMF import', () => {
     expect(result.project.meterMap).toEqual([
       { at: 0, numerator: 4, denominator: 4 },
     ]);
+    expect(
+      result.diagnostics.filter(({ code }) => code.startsWith('conflicting-')),
+    ).toEqual([]);
   });
 
-  test('rejects conflicting tempo and meter values with track and tick context', () => {
-    const tempo = importTracks(
-      [
-        smfTrack(smfEvent.trackName(0, 'Tempo A'), smfEvent.tempo(0, 500000)),
-        smfTrack(smfEvent.trackName(0, 'Tempo B'), smfEvent.tempo(0, 600000)),
-      ],
-      { format: 1 },
+  test('uses the later tempo and meter at the same tick and warns once per type', () => {
+    const result = mustImport(
+      importTracks(
+        [
+          smfTrack(
+            smfEvent.trackName(0, 'Tempo A'),
+            smfEvent.tempo(0, 500000),
+            smfEvent.meter(0, 4, 4),
+            smfEvent.tempo(0, 600000),
+            smfEvent.meter(0, 3, 4),
+          ),
+          smfTrack(
+            smfEvent.trackName(0, 'Tempo B'),
+            smfEvent.tempo(0, 700000),
+            smfEvent.meter(0, 5, 4),
+          ),
+        ],
+        { format: 1 },
+      ),
     );
-    expect(tempo).toMatchObject({
-      ok: false,
-      error: { code: 'ConflictingTempo' },
-    });
-    if (!tempo.ok) {
-      expect(tempo.error.message).toContain('Tempo B');
-      expect(tempo.error.message).toContain('tick 0');
-    }
 
-    const meter = importTracks(
-      [
-        smfTrack(smfEvent.trackName(0, 'Meter A'), smfEvent.meter(0, 4, 4)),
-        smfTrack(smfEvent.trackName(0, 'Meter B'), smfEvent.meter(0, 3, 4)),
-      ],
-      { format: 1 },
-    );
-    expect(meter).toMatchObject({
-      ok: false,
-      error: { code: 'ConflictingMeter' },
-    });
-    if (!meter.ok) {
-      expect(meter.error.message).toContain('Meter B');
-      expect(meter.error.message).toContain('tick 0');
-    }
+    expect(result.project.tempoMap).toEqual([
+      { at: 0, microsecondsPerQuarter: 700000 },
+    ]);
+    expect(result.project.meterMap).toEqual([
+      { at: 0, numerator: 5, denominator: 4 },
+    ]);
+    expect(
+      result.diagnostics.filter(({ code }) => code.startsWith('conflicting-')),
+    ).toEqual([
+      expect.objectContaining({
+        code: 'conflicting-tempo-repaired',
+        severity: 'warning',
+        message: expect.stringContaining('2 件'),
+      }),
+      expect.objectContaining({
+        code: 'conflicting-meter-repaired',
+        severity: 'warning',
+        message: expect.stringContaining('2 件'),
+      }),
+    ]);
+    expect(
+      result.diagnostics.find(
+        ({ code }) => code === 'conflicting-tempo-repaired',
+      )?.message,
+    ).toContain('Tempo A');
+    expect(
+      result.diagnostics.find(
+        ({ code }) => code === 'conflicting-meter-repaired',
+      )?.message,
+    ).toContain('tick 0');
   });
 
   test('treats velocity zero as note-off and allows adjacent notes at one tick', () => {
@@ -310,39 +335,128 @@ describe('C09 SMF import', () => {
     ]);
   });
 
-  test('rejects unterminated and zero-length notes with track, tick, and pitch', () => {
-    const unterminated = importTracks([
-      smfTrack(
-        smfEvent.trackName(0, 'Open Notes'),
-        smfEvent.noteOn(24, 0, 60, 90),
-      ),
-    ]);
-    expect(unterminated).toMatchObject({
-      ok: false,
-      error: { code: 'UnterminatedNote' },
-    });
-    if (!unterminated.ok) {
-      expect(unterminated.error.message).toContain('Open Notes');
-      expect(unterminated.error.message).toContain('tick 24');
-      expect(unterminated.error.message).toContain('C4');
-    }
+  test('repairs every zero-length note to one tick and reports count and location', () => {
+    const result = mustImport(
+      importTracks([
+        smfTrack(
+          smfEvent.trackName(0, 'Zero Notes'),
+          smfEvent.noteOn(0, 0, 60, 90),
+          smfEvent.noteOn(0, 0, 60, 80),
+          smfEvent.noteOff(0, 0, 60),
+          smfEvent.noteOff(0, 0, 60),
+        ),
+      ]),
+    );
 
-    const zero = importTracks([
-      smfTrack(
-        smfEvent.trackName(0, 'Zero Notes'),
-        smfEvent.noteOn(0, 0, 60, 90),
-        smfEvent.noteOff(0, 0, 60),
-      ),
+    expect(
+      result.project.notes.map(({ start, duration }) => [start, duration]),
+    ).toEqual([
+      [0, 1],
+      [0, 1],
     ]);
-    expect(zero).toMatchObject({
-      ok: false,
-      error: { code: 'ZeroLengthNote' },
+    expect(validateProject(result.project).ok).toBe(true);
+    const repairDiagnostics = result.diagnostics.filter(
+      ({ code }) => code === 'zero-length-note-repaired',
+    );
+    expect(repairDiagnostics).toHaveLength(1);
+    expect(repairDiagnostics[0]).toMatchObject({
+      severity: 'warning',
+      message: expect.stringContaining('2 件'),
     });
-    if (!zero.ok) {
-      expect(zero.error.message).toContain('Zero Notes');
-      expect(zero.error.message).toContain('tick 0');
-      expect(zero.error.message).toContain('C4');
-    }
+    expect(repairDiagnostics[0]?.message).toContain('Zero Notes');
+    expect(repairDiagnostics[0]?.message).toContain('tick 0');
+    expect(repairDiagnostics[0]?.message).toContain('C4');
+  });
+
+  test('closes all FIFO leftovers at each source track end, independent of other tracks', () => {
+    const result = mustImport(
+      importTracks(
+        [
+          [
+            smfEvent.trackName(0, 'Open Notes'),
+            smfEvent.noteOn(24, 0, 60, 90),
+            smfEvent.noteOn(6, 0, 60, 80),
+            { deltaTime: 30, type: 'endOfTrack' },
+          ],
+          [
+            smfEvent.trackName(0, 'Short Track'),
+            smfEvent.noteOn(15, 1, 62, 70),
+            { deltaTime: 0, type: 'endOfTrack' },
+          ],
+          smfTrack(
+            smfEvent.trackName(0, 'Long Track'),
+            smfEvent.noteOn(0, 2, 67, 70),
+            smfEvent.noteOff(200, 2, 67),
+          ),
+        ],
+        { format: 1 },
+      ),
+    );
+
+    expect(
+      result.project.notes.map(({ start, duration, velocity }) => [
+        start,
+        duration,
+        velocity,
+      ]),
+    ).toEqual([
+      [0, 200, 70],
+      [15, 1, 70],
+      [24, 36, 90],
+      [30, 30, 80],
+    ]);
+    expect(validateProject(result.project).ok).toBe(true);
+    const repairDiagnostics = result.diagnostics.filter(
+      ({ code }) => code === 'unterminated-note-closed',
+    );
+    expect(repairDiagnostics).toHaveLength(1);
+    expect(repairDiagnostics[0]).toMatchObject({
+      severity: 'warning',
+      message: expect.stringContaining('3 件'),
+    });
+    expect(repairDiagnostics[0]?.message).toContain('Open Notes');
+    expect(repairDiagnostics[0]?.message).toContain('tick 24');
+    expect(repairDiagnostics[0]?.message).toContain('C4');
+  });
+
+  test('imports RMID data chunks after even and odd chunks and reports the container', () => {
+    const smf = smfBytes([
+      smfTrack(smfEvent.noteOn(0, 0, 60, 90), smfEvent.noteOff(24, 0, 60)),
+    ]);
+    const bytes = rmidBytes([
+      { id: 'JUNK', data: new Uint8Array([1, 2]) },
+      { id: 'LIST', data: new Uint8Array([3]) },
+      { id: 'data', data: smf },
+      { id: 'TAIL', data: new Uint8Array([4]) },
+    ]);
+    const result = mustImport(importMidi(bytes, options()));
+
+    expect(result.project.notes).toHaveLength(1);
+    expect(result.diagnostics).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          code: 'rmid-container-read',
+          severity: 'info',
+        }),
+      ]),
+    );
+  });
+
+  test('rejects RMID without a data chunk or with an out-of-range chunk', () => {
+    const absent = importMidi(
+      rmidBytes([{ id: 'JUNK', data: new Uint8Array([1]) }]),
+      options(),
+    );
+    expect(absent).toMatchObject({ ok: false, error: { code: 'InvalidFile' } });
+
+    const outOfRange = new Uint8Array([
+      0x52, 0x49, 0x46, 0x46, 12, 0, 0, 0, 0x52, 0x4d, 0x49, 0x44, 0x64, 0x61,
+      0x74, 0x61, 100, 0, 0, 0,
+    ]);
+    expect(importMidi(outOfRange, options())).toMatchObject({
+      ok: false,
+      error: { code: 'InvalidFile' },
+    });
   });
 
   test('rejects SMPTE timing, format 2, and invalid PPQ', () => {
@@ -372,7 +486,12 @@ describe('C09 SMF import', () => {
   });
 
   test('turns malformed byte sequences into InvalidFile', () => {
-    expect(importMidi(new Uint8Array([0x4d, 0x54]), options())).toMatchObject({
+    expect(
+      importMidi(
+        new Uint8Array([0x4d, 0x54, 0x68, 0x64, 0, 0, 0, 6]),
+        options(),
+      ),
+    ).toMatchObject({
       ok: false,
       error: { code: 'InvalidFile' },
     });
@@ -522,7 +641,11 @@ describe('C09 SMF import', () => {
 
   test('is deterministic and does not mutate input bytes', () => {
     const bytes = smfBytes([
-      smfTrack(smfEvent.noteOn(0, 0, 60, 90), smfEvent.noteOff(100, 0, 60)),
+      smfTrack(
+        smfEvent.noteOn(0, 0, 60, 90),
+        smfEvent.noteOff(0, 0, 60),
+        smfEvent.noteOn(100, 0, 62, 80),
+      ),
     ]);
     const before = bytes.slice();
     const first = importMidi(bytes, options());

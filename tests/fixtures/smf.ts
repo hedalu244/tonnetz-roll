@@ -10,6 +10,8 @@ export type SmfHeaderOptions = Readonly<{
   }>;
 }>;
 
+export type RmidChunk = Readonly<{ id: string; data: Uint8Array }>;
+
 export function smfTrack(...events: MidiEvent[]): MidiEvent[] {
   return [...events, { deltaTime: 0, type: 'endOfTrack' }];
 }
@@ -27,6 +29,35 @@ export function smfBytes(
   };
   const data: MidiData = { header, tracks: tracks.map((track) => [...track]) };
   return new Uint8Array(writeMidi(data));
+}
+
+export function rmidBytes(chunks: readonly RmidChunk[]): Uint8Array {
+  const size = chunks.reduce(
+    (total, chunk) => total + 8 + chunk.data.length + (chunk.data.length % 2),
+    4,
+  );
+  const bytes = new Uint8Array(8 + size);
+  bytes.set([0x52, 0x49, 0x46, 0x46], 0);
+  writeUint32Le(bytes, 4, size);
+  bytes.set([0x52, 0x4d, 0x49, 0x44], 8);
+
+  let offset = 12;
+  for (const chunk of chunks) {
+    for (let index = 0; index < 4; index += 1) {
+      bytes[offset + index] = chunk.id.charCodeAt(index);
+    }
+    writeUint32Le(bytes, offset + 4, chunk.data.length);
+    bytes.set(chunk.data, offset + 8);
+    offset += 8 + chunk.data.length + (chunk.data.length % 2);
+  }
+  return bytes;
+}
+
+function writeUint32Le(bytes: Uint8Array, offset: number, value: number): void {
+  bytes[offset] = value & 0xff;
+  bytes[offset + 1] = (value >>> 8) & 0xff;
+  bytes[offset + 2] = (value >>> 16) & 0xff;
+  bytes[offset + 3] = (value >>> 24) & 0xff;
 }
 
 export const smfEvent = {

@@ -50,6 +50,9 @@ type ImportedNote = Readonly<{
   order: number;
 }>;
 type MapEntry<T> = Readonly<{ tick: number; value: T }>;
+type NoteRepairSummary = { count: number; first?: OpenNote };
+
+type RmidExtraction = Readonly<{ bytes: Uint8Array; isRmid: boolean }>;
 
 const noteNames = [
   'C',
@@ -82,6 +85,89 @@ function context(track: ParsedTrack, tick: number): string {
 
 function fileContext(message: string): string {
   return `Track 1, tick 0: ${message}`;
+}
+
+function hasSignature(
+  bytes: Uint8Array,
+  offset: number,
+  signature: string,
+): boolean {
+  if (offset + signature.length > bytes.length) return false;
+  return [...signature].every(
+    (character, index) => bytes[offset + index] === character.charCodeAt(0),
+  );
+}
+
+function readUint32Le(bytes: Uint8Array, offset: number): number | undefined {
+  if (offset + 4 > bytes.length) return undefined;
+  return (
+    (bytes[offset] ?? 0) +
+    (bytes[offset + 1] ?? 0) * 0x100 +
+    (bytes[offset + 2] ?? 0) * 0x10000 +
+    (bytes[offset + 3] ?? 0) * 0x1000000
+  );
+}
+
+function extractRmid(
+  bytes: Uint8Array,
+): Result<RmidExtraction, MidiImportError> {
+  if (!hasSignature(bytes, 0, 'RIFF') || !hasSignature(bytes, 8, 'RMID')) {
+    return ok({ bytes, isRmid: false });
+  }
+
+  const riffSize = readUint32Le(bytes, 4);
+  const riffEnd = riffSize === undefined ? Number.NaN : 8 + riffSize;
+  if (
+    riffSize === undefined ||
+    riffSize < 4 ||
+    !Number.isSafeInteger(riffEnd) ||
+    riffEnd > bytes.length
+  ) {
+    return err(
+      importError('InvalidFile', fileContext('RMID の範囲が不正です。')),
+    );
+  }
+
+  let position = 12;
+  let data: Uint8Array | undefined;
+  while (position < riffEnd) {
+    if (position + 8 > riffEnd) {
+      return err(
+        importError('InvalidFile', fileContext('RMID チャンクが不正です。')),
+      );
+    }
+    const chunkSize = readUint32Le(bytes, position + 4);
+    if (chunkSize === undefined) {
+      return err(
+        importError('InvalidFile', fileContext('RMID チャンクが不正です。')),
+      );
+    }
+    const chunkStart = position + 8;
+    const chunkEnd = chunkStart + chunkSize;
+    const paddedEnd = chunkEnd + (chunkSize % 2);
+    if (chunkEnd > riffEnd || paddedEnd > riffEnd) {
+      return err(
+        importError(
+          'InvalidFile',
+          fileContext('RMID チャンクの範囲が不正です。'),
+        ),
+      );
+    }
+    if (data === undefined && hasSignature(bytes, position, 'data')) {
+      data = bytes.subarray(chunkStart, chunkEnd);
+    }
+    position = paddedEnd;
+  }
+
+  if (data === undefined) {
+    return err(
+      importError(
+        'InvalidFile',
+        fileContext('RMID に data チャンクがありません。'),
+      ),
+    );
+  }
+  return ok({ bytes: data, isRmid: true });
 }
 
 function noteName(noteNumber: number): string {
@@ -137,12 +223,15 @@ function isPositivePowerOfTwo(value: number): boolean {
 function parseTracks(
   bytes: Uint8Array,
 ): Result<
-  Readonly<{ ppq: number; tracks: readonly ParsedTrack[] }>,
+  Readonly<{ ppq: number; tracks: readonly ParsedTrack[]; isRmid: boolean }>,
   MidiImportError
 > {
+  const extracted = extractRmid(bytes);
+  if (!extracted.ok) return extracted;
+
   let parsed: ReturnType<typeof parseMidi>;
   try {
-    parsed = parseMidi(bytes);
+    parsed = parseMidi(extracted.value.bytes);
   } catch {
     return err(
       importError('InvalidFile', fileContext('MIDI 構文を解析できません。')),
@@ -241,7 +330,7 @@ function parseTracks(
     }
     tracks.push({ events: parsedEvents, index, name });
   }
-  return ok({ ppq, tracks });
+  return ok({ ppq, tracks, isRmid: extracted.value.isRmid });
 }
 
 function unsupportedKind(event: MidiEvent): string | null {
@@ -284,7 +373,7 @@ export function importMidi(
 ): Result<MidiImport, MidiImportError> {
   const parsedResult = parseTracks(bytes);
   if (!parsedResult.ok) return parsedResult;
-  const { ppq, tracks } = parsedResult.value;
+  const { ppq, tracks, isRmid } = parsedResult.value;
   const tempoByTick = new Map<number, MapEntry<number>>();
   const meterByTick = new Map<
     number,
@@ -301,6 +390,14 @@ export function importMidi(
   let firstUnmatched:
     Readonly<{ track: ParsedTrack; tick: number }> | undefined;
   let sustainDetected = false;
+  const zeroLengthNotes: NoteRepairSummary = { count: 0 };
+  const unterminatedNotes: NoteRepairSummary = { count: 0 };
+  let conflictingTempoCount = 0;
+  let firstConflictingTempo:
+    Readonly<{ track: ParsedTrack; tick: number }> | undefined;
+  let conflictingMeterCount = 0;
+  let firstConflictingMeter:
+    Readonly<{ track: ParsedTrack; tick: number }> | undefined;
 
   for (const track of tracks) {
     for (const { event, tick } of track.events) {
@@ -321,12 +418,8 @@ export function importMidi(
           previous !== undefined &&
           previous.value !== event.microsecondsPerBeat
         ) {
-          return err(
-            importError(
-              'ConflictingTempo',
-              `${context(track, tick)}: 同じ tick に異なるテンポがあります。`,
-            ),
-          );
+          conflictingTempoCount += 1;
+          firstConflictingTempo ??= { track, tick };
         }
         tempoByTick.set(tick, {
           tick,
@@ -355,12 +448,8 @@ export function importMidi(
           (previous.value.numerator !== meter.numerator ||
             previous.value.denominator !== meter.denominator)
         ) {
-          return err(
-            importError(
-              'ConflictingMeter',
-              `${context(track, tick)}: 同じ tick に異なる拍子があります。`,
-            ),
-          );
+          conflictingMeterCount += 1;
+          firstConflictingMeter ??= { track, tick };
         }
         meterByTick.set(tick, { tick, value: meter });
       }
@@ -408,19 +497,21 @@ export function importMidi(
           firstUnmatched ??= { track, tick };
           continue;
         }
-        if (open.start === tick) {
-          return err(
-            importError(
-              'ZeroLengthNote',
-              `${context(track, tick)}: ${noteName(event.noteNumber)} のノート長が 0 tick です。`,
-            ),
-          );
+        const duration = Math.max(1, tick - open.start);
+        if (tick === open.start) {
+          zeroLengthNotes.count += 1;
+          if (
+            zeroLengthNotes.first === undefined ||
+            open.order < zeroLengthNotes.first.order
+          ) {
+            zeroLengthNotes.first = open;
+          }
         }
         importedNotes.push({
           id: open.id,
           order: open.order,
           note: {
-            duration: tick - open.start,
+            duration,
             pitch: open.pitch,
             start: open.start,
             trackId: open.trackId,
@@ -490,16 +581,31 @@ export function importMidi(
   }
 
   for (const queue of openNotes.values()) {
-    const open = queue[0];
-    if (open === undefined) continue;
-    const track = tracks[open.trackIndex];
-    if (track === undefined) continue;
-    return err(
-      importError(
-        'UnterminatedNote',
-        `${context(track, open.start)}: ${noteName(open.noteNumber)} に対応する note-off がありません。`,
-      ),
-    );
+    for (const open of queue) {
+      const track = tracks[open.trackIndex];
+      if (track === undefined) continue;
+      const lastEvent = track.events[track.events.length - 1];
+      if (lastEvent === undefined) continue;
+      const duration = Math.max(1, lastEvent.tick - open.start);
+      unterminatedNotes.count += 1;
+      if (
+        unterminatedNotes.first === undefined ||
+        open.order < unterminatedNotes.first.order
+      ) {
+        unterminatedNotes.first = open;
+      }
+      importedNotes.push({
+        id: open.id,
+        order: open.order,
+        note: {
+          duration,
+          pitch: open.pitch,
+          start: open.start,
+          trackId: open.trackId,
+          velocity: open.velocity,
+        },
+      });
+    }
   }
 
   const sortedGroups = [...noteGroups.entries()].sort((left, right) => {
@@ -535,6 +641,50 @@ export function importMidi(
   const tempos = [...tempoByTick.values()].sort((a, b) => a.tick - b.tick);
   const meters = [...meterByTick.values()].sort((a, b) => a.tick - b.tick);
   const diagnostics: Diagnostic[] = [];
+  if (zeroLengthNotes.count > 0 && zeroLengthNotes.first !== undefined) {
+    const first = zeroLengthNotes.first;
+    const track = tracks[first.trackIndex];
+    diagnostics.push({
+      code: 'zero-length-note-repaired',
+      severity: 'warning',
+      message: `長さ 0 tick のノートを ${zeroLengthNotes.count} 件、1 tick に補正しました。最初: ${track === undefined ? `Track ${first.trackIndex + 1}, tick ${first.start}` : context(track, first.start)}: ${noteName(first.noteNumber)}。`,
+      noteIds: [],
+    });
+  }
+  if (unterminatedNotes.count > 0 && unterminatedNotes.first !== undefined) {
+    const first = unterminatedNotes.first;
+    const track = tracks[first.trackIndex];
+    diagnostics.push({
+      code: 'unterminated-note-closed',
+      severity: 'warning',
+      message: `note-off がないノートを ${unterminatedNotes.count} 件、各トラックの最終 tick で閉じました。最初: ${track === undefined ? `Track ${first.trackIndex + 1}, tick ${first.start}` : context(track, first.start)}: ${noteName(first.noteNumber)}。`,
+      noteIds: [],
+    });
+  }
+  if (conflictingTempoCount > 0 && firstConflictingTempo !== undefined) {
+    diagnostics.push({
+      code: 'conflicting-tempo-repaired',
+      severity: 'warning',
+      message: `同じ tick の競合テンポを ${conflictingTempoCount} 件、ファイル順の後の値に補正しました。最初: ${context(firstConflictingTempo.track, firstConflictingTempo.tick)}。`,
+      noteIds: [],
+    });
+  }
+  if (conflictingMeterCount > 0 && firstConflictingMeter !== undefined) {
+    diagnostics.push({
+      code: 'conflicting-meter-repaired',
+      severity: 'warning',
+      message: `同じ tick の競合拍子を ${conflictingMeterCount} 件、ファイル順の後の値に補正しました。最初: ${context(firstConflictingMeter.track, firstConflictingMeter.tick)}。`,
+      noteIds: [],
+    });
+  }
+  if (isRmid) {
+    diagnostics.push({
+      code: 'rmid-container-read',
+      severity: 'info',
+      message: 'RMID コンテナから MIDI データを読み込みました。',
+      noteIds: [],
+    });
+  }
   if (tempoByTick.has(0) === false) {
     tempos.unshift({ tick: 0, value: 500000 });
     diagnostics.push({

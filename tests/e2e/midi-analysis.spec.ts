@@ -210,6 +210,25 @@ test('keeps the loaded song after malformed input and file-picker cancellation',
   await expect(page.locator('.piano-note')).toHaveCount(2);
 });
 
+test('opens a MIDI with an unterminated note and shows its repair notice', async ({
+  page,
+}) => {
+  await page.goto('/');
+  const bytes = smfBytes([
+    [
+      smfEvent.trackName(0, 'Open Melody'),
+      smfEvent.noteOn(0, 0, 60, 96),
+      { deltaTime: 480, type: 'endOfTrack' },
+    ],
+  ]);
+  await openMidi(page, 'open-note.mid', bytes);
+
+  await expect(page.locator('.piano-note[data-midi="60"]')).toHaveCount(1);
+  await expect(
+    page.locator('.notice').filter({ hasText: 'note-off がないノートを 1 件' }),
+  ).toBeVisible();
+});
+
 test('asks before replacing edits and Escape cancels the replacement', async ({
   page,
 }) => {
