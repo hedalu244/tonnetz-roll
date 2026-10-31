@@ -1,0 +1,56 @@
+import { describe, expect, test } from 'vitest';
+import {
+  DEFAULT_MIDI_REFERENCE,
+  DEFAULT_TONNETZ_HORIZONTAL,
+  createDefaultProject,
+  createDefaultSession,
+  createDefaultSpace,
+} from '../../src/composition/defaults';
+import { makeMidiNote, validateProject } from '../../src/core/model';
+import { pitchFromMidi } from '../../src/core/pitch';
+import { deepFreeze } from '../fixtures/project';
+
+describe('composition defaults', () => {
+  test('creates a valid empty project and a session at its initial view', () => {
+    const project = deepFreeze(createDefaultProject());
+    expect(validateProject(project).ok).toBe(true);
+    expect(project.title).toBe('Untitled');
+    expect(project.notes).toEqual([]);
+
+    const session = createDefaultSession(project);
+    expect(session.editHead).toBe(0);
+    expect(session.selection).toEqual([]);
+    expect(session.analysisTrack).toBe('all');
+    expect(session.headAfterInsert).toBe('hold');
+    expect(session.snapEnabled).toBe(true);
+    expect(session.snapQuarters).toBe(0.25);
+    expect(session.viewport.pixelsPerTick).toBe(120 / project.ppq);
+    expect(session.viewport.scrollY).toBe((127 - 72) * 16);
+  });
+
+  test('derives C4 from A4 and maps every MIDI note in the default space', () => {
+    const space = deepFreeze(createDefaultSpace());
+    expect(space.tuning.kind).toBe('equal-step');
+    if (space.tuning.kind === 'equal-step')
+      expect(space.tuning.originHz).toBeCloseTo(261.6255653005986, 12);
+    expect(DEFAULT_MIDI_REFERENCE).toEqual({
+      note: 69,
+      hz: 440,
+      toleranceSemitones: 1e-6,
+    });
+
+    const projection = deepFreeze({
+      basisId: space.basis.id,
+      horizontalForm: DEFAULT_TONNETZ_HORIZONTAL,
+    });
+    for (let midiNumber = 0; midiNumber <= 127; midiNumber += 1) {
+      const midiNote = makeMidiNote(midiNumber);
+      expect(midiNote.ok).toBe(true);
+      if (!midiNote.ok) throw new Error('MIDI fixture note is out of range');
+      expect(
+        pitchFromMidi(space, midiNote.value, DEFAULT_MIDI_REFERENCE, projection)
+          .ok,
+      ).toBe(true);
+    }
+  });
+});
