@@ -83,7 +83,7 @@ function window(from: number, to: number, initial = false) {
 }
 
 describe('C07 transport', () => {
-  test('advances from a fake audio clock across a tempo change', () => {
+  test('moves with a fake audio clock across a tempo change', () => {
     const project = deepFreeze(
       createProject({
         notes: [makeNote('tempo-note', 480, 1200)],

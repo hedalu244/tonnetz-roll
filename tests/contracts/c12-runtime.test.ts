@@ -434,6 +434,7 @@ describe('C12 runtime', () => {
     finishPointer(roll, 'roll', rollPoint);
     expect(roll.getSnapshot().editor.project.notes).toHaveLength(1);
     expect(roll.getSnapshot().editor.project.notes[0]?.start).toBe(240);
+    expect(roll.getSnapshot().editor.session.editHead).toBe(240);
     expect(roll.getSnapshot().editor.history.past).toHaveLength(1);
     roll.dispose();
   });
@@ -587,9 +588,9 @@ describe('C12 runtime', () => {
     editor.dispose();
   });
 
-  test('advances the melody head after insertion and restores it on undo', () => {
+  test('moves the edit head to the chosen endpoint after insertion and restores it on undo', () => {
     const editor = createRuntime();
-    dispatch(editor, { type: 'set-head-after-insert', value: 'advance' });
+    dispatch(editor, { type: 'set-head-after-insert', value: 'drag-end' });
     const scene = editor.getSnapshot().scene;
     const node = scene.tonnetz.nodes.find(
       (candidate) =>
@@ -602,6 +603,78 @@ describe('C12 runtime', () => {
     dispatch(editor, { type: 'shortcut', command: 'undo' });
     expect(editor.getSnapshot().editor.session.editHead).toBe(0);
     expect(editor.getSnapshot().editor.project.notes).toHaveLength(0);
+    editor.dispose();
+  });
+
+  test('moves the head to the piano-roll note endpoint and restores the previous position on undo', () => {
+    const project = createDefaultProject();
+    const editor = createRuntime({
+      project,
+      session: {
+        ...createDefaultSession(project),
+        editHead: 600 as Tick,
+        headAfterInsert: 'drag-end',
+      },
+    });
+    const scene = editor.getSnapshot().scene;
+    const row = scene.pitchRows.find(({ midi }) => midi === 60)!;
+    const start = {
+      x: tickToX(scene.geometry.timeAxis, 400 as Tick),
+      y: row.y,
+    };
+    dispatch(editor, {
+      type: 'pointer-down',
+      area: 'roll',
+      point: start,
+      pointerId: 18,
+    });
+    dispatch(editor, {
+      type: 'pointer-up',
+      point: { ...start, x: start.x + 30 },
+      pointerId: 18,
+    });
+
+    expect(editor.getSnapshot().editor.project.notes[0]).toMatchObject({
+      start: 240,
+      duration: 240,
+    });
+    expect(editor.getSnapshot().editor.session.editHead).toBe(480);
+    dispatch(editor, { type: 'shortcut', command: 'undo' });
+    expect(editor.getSnapshot().editor.session.editHead).toBe(600);
+    expect(editor.getSnapshot().editor.project.notes).toHaveLength(0);
+    editor.dispose();
+  });
+
+  test('selecting a piano-roll note leaves the edit head unchanged', () => {
+    const project = createDefaultProject();
+    const existing = noteFor(
+      project,
+      'selected',
+      { u: 0, v: 0 },
+      {
+        start: 240 as Tick,
+      },
+    );
+    const editor = createRuntime({
+      project: { ...project, notes: [existing] },
+      session: {
+        ...createDefaultSession(project),
+        editHead: 600 as Tick,
+      },
+    });
+    const note = editor
+      .getSnapshot()
+      .scene.roll.notes.find(({ id }) => id === existing.id)!;
+    const point = {
+      x: note.rect.x + note.rect.width / 2,
+      y: note.rect.y + note.rect.height / 2,
+    };
+    finishPointer(editor, 'roll', point);
+
+    expect(editor.getSnapshot().editor.session.selection).toEqual([
+      existing.id,
+    ]);
+    expect(editor.getSnapshot().editor.session.editHead).toBe(600);
     editor.dispose();
   });
 
@@ -638,25 +711,37 @@ describe('C12 runtime', () => {
     atStart.dispose();
   });
 
-  test('selects a complete duplicate without adding a history entry', () => {
+  test('moves the edit head for a complete duplicate without adding history', () => {
     const project = createDefaultProject();
-    const existing = noteFor(project, 'existing', { u: 0, v: 0 });
+    const existing = noteFor(
+      project,
+      'existing',
+      { u: 0, v: 0 },
+      {
+        start: 240 as Tick,
+      },
+    );
     const editor = createRuntime({
       project: { ...project, notes: [existing] },
+      session: {
+        ...createDefaultSession(project),
+        editHead: 240 as Tick,
+        headAfterInsert: 'drag-end',
+      },
     });
-    const node = editor
-      .getSnapshot()
-      .scene.tonnetz.nodes.find(
-        (candidate) =>
-          candidate.midi === 60 &&
-          candidate.coord.u === 0 &&
-          candidate.coord.v === 0,
-      )!;
+    const scene = editor.getSnapshot().scene;
+    const node = scene.tonnetz.nodes.find(
+      (candidate) =>
+        candidate.midi === 60 &&
+        candidate.coord.u === 0 &&
+        candidate.coord.v === 0,
+    )!;
     finishPointer(editor, 'tonnetz', node.center);
     expect(editor.getSnapshot().editor.project.notes).toHaveLength(1);
     expect(editor.getSnapshot().editor.session.selection).toEqual([
       existing.id,
     ]);
+    expect(editor.getSnapshot().editor.session.editHead).toBe(480);
     expect(editor.getSnapshot().editor.history.past).toHaveLength(0);
     editor.dispose();
   });

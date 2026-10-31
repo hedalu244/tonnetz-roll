@@ -2,7 +2,7 @@ import { applyEdit } from '../../core/edit';
 import type { EditCommand, EditError } from '../../core/edit';
 import type { NoteId, Project, Tick, TrackId } from '../../core/model';
 
-export type HeadAfterInsert = 'hold' | 'advance';
+export type HeadAfterInsert = 'drag-start' | 'drag-end';
 
 export type EditorViewport = Readonly<{
   scrollTick: Tick;

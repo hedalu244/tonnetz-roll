@@ -6,7 +6,6 @@ export type {
   EditorIntent,
   GestureCommit,
   GestureInput,
-  GestureSource,
   GestureStart,
   GestureState,
   GestureTransition,

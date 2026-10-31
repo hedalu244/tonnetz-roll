@@ -83,14 +83,15 @@ export function App({
             <select
               aria-label="分析対象トラック"
               value={snapshot.editor.session.analysisTrack}
-              onChange={(event) =>
+              onChange={(event) => {
                 dispatch({
                   type: 'set-analysis-track',
                   value: event.currentTarget.value as
                     | 'all'
                     | (typeof snapshot.editor.project.tracks)[number]['id'],
-                })
-              }
+                });
+                event.currentTarget.blur();
+              }}
             >
               <option value="all">全トラック</option>
               {snapshot.editor.project.tracks.map((track) => {
@@ -130,21 +131,24 @@ export function App({
           </button>
           <button
             type="button"
-            aria-pressed={snapshot.editor.session.headAfterInsert === 'advance'}
+            aria-pressed={
+              snapshot.editor.session.headAfterInsert === 'drag-end'
+            }
+            title="ノートを入力した後の編集ヘッドの位置"
             onClick={() =>
               dispatch({
                 type: 'set-head-after-insert',
                 value:
-                  snapshot.editor.session.headAfterInsert === 'hold'
-                    ? 'advance'
-                    : 'hold',
+                  snapshot.editor.session.headAfterInsert === 'drag-start'
+                    ? 'drag-end'
+                    : 'drag-start',
               })
             }
           >
-            入力後:{' '}
-            {snapshot.editor.session.headAfterInsert === 'hold'
-              ? '和音'
-              : '旋律'}
+            入力後の編集ヘッド:{' '}
+            {snapshot.editor.session.headAfterInsert === 'drag-start'
+              ? '始点に残す'
+              : '終点に移動'}
           </button>
           <button
             type="button"
@@ -189,12 +193,13 @@ export function App({
             <select
               aria-label="スナップ間隔"
               value={snapshot.editor.session.snapQuarters}
-              onChange={(event) =>
+              onChange={(event) => {
                 dispatch({
                   type: 'set-snap-quarters',
                   value: Number(event.currentTarget.value),
-                })
-              }
+                });
+                event.currentTarget.blur();
+              }}
             >
               <option value={4}>1/1 音符</option>
               <option value={2}>1/2 音符</option>

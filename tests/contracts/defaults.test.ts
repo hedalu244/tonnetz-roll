@@ -34,7 +34,7 @@ describe('composition defaults', () => {
     expect(session.editHead).toBe(0);
     expect(session.selection).toEqual([]);
     expect(session.analysisTrack).toBe('all');
-    expect(session.headAfterInsert).toBe('hold');
+    expect(session.headAfterInsert).toBe('drag-start');
     expect(session.snapEnabled).toBe(true);
     expect(session.snapQuarters).toBe(0.25);
     expect(session.viewport.pixelsPerTick).toBe(120 / project.ppq);

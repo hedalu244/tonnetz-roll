@@ -29,7 +29,6 @@ const durationPolicy: DurationPolicy = {
 
 const project = createProject();
 const context: GestureStart = {
-  source: 'keyboard',
   pointerId: 1,
   startPoint: { x: 0, y: 0 },
   pitch: {
@@ -43,7 +42,7 @@ const context: GestureStart = {
   noteId: value(makeNoteId('property-gesture')),
   pixelsPerTick: 1,
   durationPolicy,
-  headAfterInsert: 'advance',
+  headAfterInsert: 'drag-start',
 };
 
 const pointerEvent = fc.oneof(
@@ -137,6 +136,50 @@ describe('C05 gesture properties', () => {
           expect(note.start).toBe(context.forwardAnchor);
         }
       }),
+    );
+  });
+
+  test('a committed edit head always matches a note endpoint', () => {
+    fc.assert(
+      fc.property(
+        fc.record({
+          forwardAnchor: fc.integer({ min: 0, max: 500 }),
+          backwardAnchor: fc.integer({ min: 0, max: 500 }),
+          deltaX: fc.integer({ min: -100, max: 100 }),
+          headAfterInsert: fc.constantFrom('drag-start', 'drag-end'),
+        }),
+        ({ forwardAnchor, backwardAnchor, deltaX, headAfterInsert }) => {
+          const begun = reduceGesture(
+            { status: 'idle' },
+            deepFreeze({
+              type: 'begin',
+              context: {
+                ...context,
+                forwardAnchor: value(makeTick(forwardAnchor)),
+                backwardAnchor: value(makeTick(backwardAnchor)),
+                headAfterInsert,
+              },
+            }),
+          );
+          const ended = reduceGesture(
+            begun.state,
+            deepFreeze({
+              type: 'end',
+              pointerId: 1,
+              point: { x: deltaX, y: 0 },
+            }),
+          );
+          const commit = ended.commit;
+          if (commit?.command.type !== 'insert-notes') return;
+          const note = commit.command.notes[0];
+          if (note === undefined) throw new Error('the note is missing');
+
+          expect(commit.after.editHead).toBeDefined();
+          expect([note.start, note.start + note.duration]).toContain(
+            commit.after.editHead,
+          );
+        },
+      ),
     );
   });
 });

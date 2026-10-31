@@ -30,7 +30,6 @@ const policy: DurationPolicy = deepFreeze({
 function start(overrides: Partial<GestureStart> = {}): GestureStart {
   const project = createProject();
   return {
-    source: 'tonnetz',
     pointerId: 7,
     startPoint: { x: 40, y: 50 },
     pitch: {
@@ -44,7 +43,7 @@ function start(overrides: Partial<GestureStart> = {}): GestureStart {
     noteId: required(makeNoteId('gesture-note')),
     pixelsPerTick: 2,
     durationPolicy: policy,
-    headAfterInsert: 'hold',
+    headAfterInsert: 'drag-start',
     ...overrides,
   };
 }
@@ -163,58 +162,147 @@ describe('C05 gesture', () => {
           },
         ],
       },
-      after: { selection: 'affected' },
+      after: { selection: 'affected', editHead: 100 as Tick },
     });
   });
 
-  test('keeps the edit head for chord mode and advances to the dragged endpoint for melody mode', () => {
-    const held = endAt(begin(start({ headAfterInsert: 'hold' })).state, 80);
-    const advanced = endAt(
-      begin(start({ headAfterInsert: 'advance' })).state,
-      80,
-    );
+  test.each([
+    {
+      source: 'tonnetz',
+      gesture: 'click',
+      forwardAnchor: 100,
+      backwardAnchor: 100,
+      endX: 40,
+      noteStart: 100,
+      duration: 80,
+      dragStart: 100,
+      dragEnd: 180,
+    },
+    {
+      source: 'keyboard',
+      gesture: 'click',
+      forwardAnchor: 100,
+      backwardAnchor: 100,
+      endX: 40,
+      noteStart: 100,
+      duration: 80,
+      dragStart: 100,
+      dragEnd: 180,
+    },
+    {
+      source: 'roll',
+      gesture: 'click',
+      forwardAnchor: 160,
+      backwardAnchor: 200,
+      endX: 40,
+      noteStart: 160,
+      duration: 80,
+      dragStart: 160,
+      dragEnd: 240,
+    },
+    {
+      source: 'tonnetz',
+      gesture: 'right drag',
+      forwardAnchor: 100,
+      backwardAnchor: 100,
+      endX: 80,
+      noteStart: 100,
+      duration: 20,
+      dragStart: 100,
+      dragEnd: 120,
+    },
+    {
+      source: 'keyboard',
+      gesture: 'right drag',
+      forwardAnchor: 100,
+      backwardAnchor: 100,
+      endX: 80,
+      noteStart: 100,
+      duration: 20,
+      dragStart: 100,
+      dragEnd: 120,
+    },
+    {
+      source: 'roll',
+      gesture: 'right drag',
+      forwardAnchor: 160,
+      backwardAnchor: 200,
+      endX: 80,
+      noteStart: 160,
+      duration: 20,
+      dragStart: 160,
+      dragEnd: 180,
+    },
+    {
+      source: 'tonnetz',
+      gesture: 'left drag',
+      forwardAnchor: 60,
+      backwardAnchor: 100,
+      endX: 20,
+      noteStart: 90,
+      duration: 10,
+      dragStart: 100,
+      dragEnd: 90,
+    },
+    {
+      source: 'keyboard',
+      gesture: 'left drag',
+      forwardAnchor: 60,
+      backwardAnchor: 100,
+      endX: 20,
+      noteStart: 90,
+      duration: 10,
+      dragStart: 100,
+      dragEnd: 90,
+    },
+    {
+      source: 'roll',
+      gesture: 'left drag',
+      forwardAnchor: 160,
+      backwardAnchor: 200,
+      endX: 20,
+      noteStart: 190,
+      duration: 10,
+      dragStart: 200,
+      dragEnd: 190,
+    },
+  ] as const)(
+    '$source $gesture applies both edit-head settings to the note endpoints',
+    ({
+      forwardAnchor,
+      backwardAnchor,
+      endX,
+      noteStart,
+      duration,
+      dragStart,
+      dragEnd,
+    }) => {
+      const actual = (['drag-start', 'drag-end'] as const).map(
+        (headAfterInsert) => {
+          const ended = endAt(
+            begin(
+              start({
+                forwardAnchor: required(makeTick(forwardAnchor)),
+                backwardAnchor: required(makeTick(backwardAnchor)),
+                headAfterInsert,
+              }),
+            ).state,
+            endX,
+          );
+          expect(ended.commit?.command).toMatchObject({
+            type: 'insert-notes',
+            notes: [{ start: noteStart, duration }],
+          });
+          return ended.commit?.after;
+        },
+      );
 
-    expect(held.commit?.after).toEqual({ selection: 'affected' });
-    expect(advanced.commit?.after).toEqual({
-      selection: 'affected',
-      editHead: 120 as Tick,
-    });
-
-    const backwardHeld = endAt(
-      begin(
-        start({
-          forwardAnchor: required(makeTick(60)),
-          backwardAnchor: required(makeTick(100)),
-          headAfterInsert: 'hold',
-        }),
-      ).state,
-      20,
-    );
-    const backwardAdvanced = endAt(
-      begin(
-        start({
-          forwardAnchor: required(makeTick(60)),
-          backwardAnchor: required(makeTick(100)),
-          headAfterInsert: 'advance',
-        }),
-      ).state,
-      20,
-    );
-    expect(backwardHeld.commit?.after).toEqual({ selection: 'affected' });
-    expect(backwardAdvanced.commit?.after).toEqual({
-      selection: 'affected',
-      editHead: 90 as Tick,
-    });
-  });
-
-  test('never advances the edit head for direct piano roll input', () => {
-    const ended = endAt(
-      begin(start({ source: 'roll', headAfterInsert: 'advance' })).state,
-      80,
-    );
-
-    expect(ended.commit?.after).toEqual({ selection: 'affected' });
-  });
+      expect(actual).toEqual([
+        { selection: 'affected', editHead: dragStart as Tick },
+        { selection: 'affected', editHead: dragEnd as Tick },
+      ]);
+    },
+  );
 
   test('ignores another pointer and a repeated end during a backward drag', () => {
     const begun = begin();
@@ -331,31 +419,6 @@ describe('C05 gesture', () => {
     expect(secondEnd.commit).toBeNull();
   });
 
-  test('produces matching pitch and timing across input sources while retaining Tonnetz coordinates', () => {
-    const results = (['tonnetz', 'keyboard', 'roll'] as const).map((source) =>
-      endAt(begin(start({ source, headAfterInsert: 'advance' })).state, 80),
-    );
-    const notes = results.map((result) => {
-      const commit = result.commit;
-      if (commit?.command.type !== 'insert-notes')
-        throw new Error('gesture should produce an insert command');
-      return commit.command.notes[0]!;
-    });
-
-    expect(
-      notes.map(({ pitch, start: noteStart, duration }) => ({
-        pitch,
-        start: noteStart,
-        duration,
-      })),
-    ).toEqual([
-      { pitch: notes[0]!.pitch, start: 100, duration: 20 },
-      { pitch: notes[0]!.pitch, start: 100, duration: 20 },
-      { pitch: notes[0]!.pitch, start: 100, duration: 20 },
-    ]);
-    expect(notes[0]!.pitch.coord).toEqual({ u: 2, v: -1 });
-  });
-
   test('uses the default length for clicks and a drag exactly at threshold', () => {
     const click = endAt(begin().state, 40);
     const threshold = endAt(begin().state, 44);
@@ -425,7 +488,8 @@ describe('C05 gesture', () => {
       start: 5,
       duration: null,
     });
-    expect(endAt(begin(tooShortContext).state, -20).commit).toBeNull();
+    const tooShortCommit = endAt(begin(tooShortContext).state, -20);
+    expect(tooShortCommit.commit).toBeNull();
 
     const zeroContext = start({ backwardAnchor: required(makeTick(0)) });
     const atZero = reduceGesture(
@@ -433,7 +497,8 @@ describe('C05 gesture', () => {
       deepFreeze({ type: 'move', pointerId: 7, point: { x: -20, y: 50 } }),
     );
     expect(atZero.preview).toMatchObject({ start: 0, duration: null });
-    expect(endAt(begin(zeroContext).state, -20).commit).toBeNull();
+    const zeroCommit = endAt(begin(zeroContext).state, -20);
+    expect(zeroCommit.commit).toBeNull();
   });
 
   test('updates the preview when drag direction changes and commits only on end', () => {

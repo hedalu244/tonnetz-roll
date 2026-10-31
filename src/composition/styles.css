@@ -198,6 +198,49 @@ dialog h2 {
   letter-spacing: 0.02em;
 }
 
+@media (min-width: 1200px) {
+  .toolbar {
+    gap: 10px;
+    padding-inline: 12px;
+  }
+
+  .toolbar h1 {
+    flex: none;
+    font-size: 14px;
+  }
+
+  .toolbar-controls {
+    min-width: 0;
+    flex-wrap: nowrap;
+    gap: 4px;
+  }
+
+  .toolbar button {
+    padding-inline: 6px;
+    font-size: 11px;
+  }
+
+  .toolbar select,
+  .snap-control,
+  .analysis-track-control {
+    font-size: 11px;
+  }
+
+  .snap-control,
+  .analysis-track-control {
+    gap: 3px;
+  }
+
+  .head-status {
+    gap: 6px;
+    font-size: 12px;
+  }
+
+  .head-status output {
+    min-width: 50px;
+  }
+}
+
 .head-status {
   display: flex;
   align-items: center;

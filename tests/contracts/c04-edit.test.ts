@@ -52,7 +52,7 @@ function session(overrides: Partial<EditorSession> = {}): EditorSession {
     selection: [brandedId('note-1')],
     editTrackId: 'track-1' as EditorSession['editTrackId'],
     analysisTrack: 'all',
-    headAfterInsert: 'hold',
+    headAfterInsert: 'drag-start',
     snapEnabled: true,
     snapQuarters: 0.25,
     viewport: {

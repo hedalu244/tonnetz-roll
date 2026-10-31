@@ -56,6 +56,61 @@ test('keyboard input creates a note and highlights its pitch', async ({
   await expect(page.locator('.head-status output')).toHaveText('1.1.0');
 });
 
+test('piano-roll click moves the edit head to the note and lights its pitch', async ({
+  page,
+}) => {
+  await ready(page);
+  const row = page.locator('.piano-row[data-midi="48"]');
+  const rowBounds = await row.boundingBox();
+  const roll = await page.getByTestId('piano-roll-area').boundingBox();
+  if (rowBounds === null || roll === null)
+    throw new Error('ピアノロールのセル座標を取得できません。');
+
+  await page.mouse.click(roll.x + 80, rowBounds.y + rowBounds.height / 2);
+
+  const note = page.locator('.piano-note[data-midi="48"]');
+  await expect(note).toHaveCount(1);
+  await expect(page.locator('.head-status output')).toHaveText('1.1.480');
+  await expect(
+    page.locator(
+      '[data-band-area="roll"][data-band-midi="48"][data-glow="selected"]',
+    ),
+  ).toBeVisible();
+});
+
+test('changing the snap interval blurs its select so Space starts playback', async ({
+  page,
+}) => {
+  await ready(page);
+  await clickCenter(page, keyboardMidi(page, 60));
+
+  const snapSelect = page.getByLabel('スナップ間隔');
+  await snapSelect.selectOption('0.5');
+  await expect(snapSelect).not.toBeFocused();
+  await page.keyboard.press('Space');
+
+  await expect(page.getByRole('button', { name: '停止' })).toBeVisible();
+  await page.keyboard.press('Space');
+  await expect(page.getByRole('button', { name: '再生' })).toBeVisible();
+});
+
+test('keeps the toolbar in one row without overflow at 1280 pixels', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await ready(page);
+
+  const metrics = await page
+    .locator('.toolbar-controls')
+    .evaluate((element) => ({
+      wrap: getComputedStyle(element).flexWrap,
+      clientWidth: element.clientWidth,
+      scrollWidth: element.scrollWidth,
+    }));
+  expect(metrics.wrap).toBe('nowrap');
+  expect(metrics.scrollWidth).toBeLessThanOrEqual(metrics.clientWidth);
+});
+
 test('tonnetz drag previews outside its region and commits snapped length', async ({
   page,
 }) => {
@@ -120,12 +175,16 @@ test('leftward drag at edit head zero does not create a note', async ({
   await expect(page.getByRole('button', { name: 'Undo' })).toBeDisabled();
 });
 
-test('melody mode advances the head and undo restores it', async ({ page }) => {
+test('the end-position setting moves the head and undo restores it', async ({
+  page,
+}) => {
   await ready(page);
   await clickCenter(page, keyboardMidi(page, 60));
   await expect(page.locator('.head-status output')).toHaveText('1.1.0');
 
-  await page.getByRole('button', { name: '入力後: 和音' }).click();
+  await page
+    .getByRole('button', { name: '入力後の編集ヘッド: 始点に残す' })
+    .click();
   await clickCenter(page, keyboardMidi(page, 64));
   await expect(page.locator('.head-status output')).toHaveText('1.1.240');
   await expect(page.locator('.piano-note[data-note-id]')).toHaveCount(2);
@@ -135,11 +194,13 @@ test('melody mode advances the head and undo restores it', async ({ page }) => {
   await expect(page.locator('.piano-note[data-note-id]')).toHaveCount(1);
 });
 
-test('keyboard left drags show a leftward ghost and create adjacent melody notes', async ({
+test('keyboard left drags show a leftward ghost and create adjacent notes', async ({
   page,
 }) => {
   await ready(page);
-  await page.getByRole('button', { name: '入力後: 和音' }).click();
+  await page
+    .getByRole('button', { name: '入力後の編集ヘッド: 始点に残す' })
+    .click();
   await clickCenter(page, keyboardMidi(page, 60));
   await clickCenter(page, keyboardMidi(page, 62));
   await expect(page.locator('.head-status output')).toHaveText('1.1.480');

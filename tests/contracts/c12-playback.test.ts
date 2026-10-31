@@ -176,7 +176,7 @@ async function flushMicrotasks(): Promise<void> {
 }
 
 describe('C12 playback runtime', () => {
-  test('starts, plans ahead, advances the playhead, and stops at the natural end', async () => {
+  test('starts, plans ahead, moves the playhead, and stops at the natural end', async () => {
     const audio = new ManualAudioPort();
     const timers = new ManualTimerPort();
     const editor = createRuntime(audio, timers);

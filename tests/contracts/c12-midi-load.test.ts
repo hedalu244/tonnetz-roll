@@ -202,7 +202,7 @@ describe('C12 MIDI load runtime', () => {
     const files = new DeferredFilePort();
     const editor = createRuntime({ filePort: files });
     addSelectedNote(editor);
-    dispatch(editor, { type: 'set-head-after-insert', value: 'advance' });
+    dispatch(editor, { type: 'set-head-after-insert', value: 'drag-end' });
     const before = editor.getSnapshot();
     let notifications = 0;
     editor.subscribe(() => {

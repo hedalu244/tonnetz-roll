@@ -640,7 +640,6 @@ export function createEditor(
   }
 
   function beginGesture(
-    source: 'tonnetz' | 'keyboard' | 'roll',
     point: Point,
     pointerId: number,
     pitch: LatticePitch,
@@ -679,7 +678,6 @@ export function createEditor(
     const transition = reduceGesture(gesture, {
       type: 'begin',
       context: {
-        source,
         pointerId,
         startPoint: point,
         pitch,
@@ -945,21 +943,17 @@ export function createEditor(
 
     if (isPlaybackLocked()) return;
 
-    let source: 'tonnetz' | 'keyboard' | 'roll';
     let pitch: LatticePitch | null;
     let forwardAnchor = editor.session.editHead;
     let backwardAnchor = editor.session.editHead;
     if (hit.kind === 'tonnetz-node') {
-      source = 'tonnetz';
       pitch = {
         basisId: editor.project.space.basis.id,
         coord: hit.coord,
       };
     } else if (hit.kind === 'key') {
-      source = 'keyboard';
       pitch = pitchForMidi(scene, hit.midi);
     } else {
-      source = 'roll';
       pitch = pitchForMidi(scene, hit.midi);
       const snap = snapPolicy('floor');
       if (snap === null) return;
@@ -970,7 +964,6 @@ export function createEditor(
     }
     if (pitch === null) return;
     beginGesture(
-      source,
       intent.point,
       intent.pointerId,
       pitch,

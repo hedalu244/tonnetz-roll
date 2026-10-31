@@ -14,7 +14,6 @@ import { makeDuration } from '../../core/model';
 import type { EditSessionPatch, EditorState, HeadAfterInsert } from '../editor';
 import type { EditorArea, EditorScene, NotePreview, SceneSize } from '../scene';
 
-export type GestureSource = 'tonnetz' | 'keyboard' | 'roll';
 export type CancelReason =
   | 'escape'
   | 'pointer-cancel'
@@ -23,7 +22,6 @@ export type CancelReason =
   | 'playback-start';
 
 export type GestureStart = Readonly<{
-  source: GestureSource;
   pointerId: number;
   startPoint: Point;
   pitch: LatticePitch;
@@ -269,14 +267,14 @@ function commitFor(
     type: 'insert-notes',
     notes: Object.freeze([note]),
   });
-  const after: EditSessionPatch =
-    context.source !== 'roll' && context.headAfterInsert === 'advance'
-      ? Object.freeze({
-          selection: 'affected',
-          editHead:
-            preview.direction === 'forward' ? (end as Tick) : preview.start,
-        })
-      : Object.freeze({ selection: 'affected' });
+  const dragStart =
+    preview.direction === 'forward' ? preview.start : (end as Tick);
+  const dragEnd =
+    preview.direction === 'forward' ? (end as Tick) : preview.start;
+  const after: EditSessionPatch = Object.freeze({
+    selection: 'affected',
+    editHead: context.headAfterInsert === 'drag-start' ? dragStart : dragEnd,
+  });
   return Object.freeze({ command, after });
 }
 

@@ -37,7 +37,7 @@ function editorSession(): EditorSession {
     selection: [],
     editTrackId: 'track-1' as EditorSession['editTrackId'],
     analysisTrack: 'all',
-    headAfterInsert: 'hold',
+    headAfterInsert: 'drag-start',
     snapEnabled: true,
     snapQuarters: 0.25,
     viewport: {
