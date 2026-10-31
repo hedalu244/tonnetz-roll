@@ -1,0 +1,344 @@
+import { describe, expect, test } from 'vitest';
+import type {
+  LatticeCoord,
+  Note,
+  NoteId,
+  Project,
+  Tick,
+  TickDuration,
+  Track,
+  TrackId,
+} from '../../src/core/model';
+import {
+  buildScene,
+  buildViewGeometry,
+  hitTest,
+  type SceneInput,
+} from '../../src/application/scene';
+import {
+  createDefaultProject,
+  createDefaultSession,
+  createDefaultViewConfig,
+  DEFAULT_MIDI_REFERENCE,
+} from '../../src/composition/defaults';
+import { deepFreeze } from '../fixtures/project';
+
+const SIZE = Object.freeze({ width: 1000, height: 600 });
+
+function makeNote(
+  project: Project,
+  id: string,
+  coord: LatticeCoord,
+  start = 0,
+  duration = 480,
+  trackId: TrackId = project.tracks[0]!.id,
+): Note {
+  return {
+    id: id as NoteId,
+    trackId,
+    pitch: { basisId: project.space.basis.id, coord },
+    start: start as Tick,
+    duration: duration as TickDuration,
+    velocity: 96 as Note['velocity'],
+  };
+}
+
+function makeInput(
+  project = createDefaultProject(),
+  overrides: Partial<SceneInput> = {},
+): SceneInput {
+  return {
+    project,
+    session: createDefaultSession(project),
+    preview: null,
+    auditionMidi: [],
+    displayHead: 0,
+    playHead: null,
+    view: createDefaultViewConfig(),
+    midiReference: DEFAULT_MIDI_REFERENCE,
+    size: SIZE,
+    ...overrides,
+  };
+}
+
+function sceneWith(input: SceneInput) {
+  return buildScene(deepFreeze(input));
+}
+
+function keyFor(scene: ReturnType<typeof buildScene>, midi: number) {
+  const key = scene.keyboard.keys.find((item) => item.midi === midi);
+  if (key === undefined) throw new Error(`MIDI ${midi} key is not visible`);
+  return key;
+}
+
+describe('C06 scene', () => {
+  test('keeps a MIDI row aligned across Tonnetz, keyboard, roll, and notes', () => {
+    const project = createDefaultProject();
+    const note = makeNote(project, 'c4', { u: 0, v: 0 });
+    const input = makeInput({ ...project, notes: [note] });
+    const scene = sceneWith(input);
+    const node = scene.tonnetz.nodes.find(
+      ({ midi, coord }) => midi === 60 && coord.u === 0 && coord.v === 0,
+    );
+    const row = scene.roll.rows.find(({ midi }) => midi === 60);
+    const rect = scene.roll.notes[0]?.rect;
+
+    expect(node).toBeDefined();
+    expect(row).toBeDefined();
+    expect(rect).toBeDefined();
+    expect(node!.center.y).toBeCloseTo(keyFor(scene, 60).centerY, 10);
+    expect(node!.center.y).toBeCloseTo(row!.y, 10);
+    expect(node!.center.y).toBeCloseTo(rect!.y + rect!.height / 2, 10);
+
+    const c5 = scene.roll.rows.find(({ midi }) => midi === 72);
+    expect(c5).toBeDefined();
+    expect(row!.y - c5!.y).toBeCloseTo(192, 10);
+  });
+
+  test('glows every visible lattice coordinate of an active absolute pitch', () => {
+    const project = createDefaultProject();
+    const note = makeNote(project, 'c4', { u: 0, v: 0 });
+    const input = makeInput(
+      { ...project, notes: [note] },
+      {
+        view: { ...createDefaultViewConfig(), tonnetzHorizontalRatio: 0.2 },
+        displayHead: 120,
+      },
+    );
+    const scene = sceneWith(input);
+    const equivalent = scene.tonnetz.nodes.filter(({ midi }) => midi === 60);
+
+    expect(equivalent.length).toBeGreaterThan(1);
+    expect(equivalent.every(({ emphasis }) => emphasis.main)).toBe(true);
+    expect(
+      equivalent
+        .filter(({ emphasis }) => emphasis.storedCoord)
+        .map(({ coord }) => coord),
+    ).toEqual([{ u: 0, v: 0 }]);
+    expect(
+      scene.tonnetz.nodes
+        .filter(({ midi }) => midi === 72)
+        .every(({ emphasis }) => !emphasis.main),
+    ).toBe(true);
+
+    const remaining = sceneWith({
+      ...input,
+      project: { ...input.project, notes: [] },
+    });
+    expect(
+      remaining.tonnetz.nodes.every(({ emphasis }) => !emphasis.main),
+    ).toBe(true);
+  });
+
+  test('limits visible rows, notes, and lattice nodes to their viewports', () => {
+    const project = createDefaultProject();
+    const outsideRange = makeNote(project, 'too-high', { u: 1000, v: 0 });
+    const outsideTime = makeNote(project, 'earlier', { u: 0, v: 0 }, 0);
+    const outsidePitch = makeNote(
+      project,
+      'offscreen-pitch',
+      { u: 0, v: 0 },
+      960,
+    );
+    const input = makeInput(
+      { ...project, notes: [outsideRange, outsideTime, outsidePitch] },
+      {
+        session: {
+          ...createDefaultSession(project),
+          viewport: {
+            ...createDefaultSession(project).viewport,
+            scrollTick: 960 as Tick,
+            scrollY: 0,
+          },
+        },
+      },
+    );
+    const scene = sceneWith(input);
+
+    expect(scene.roll.notes).toEqual([]);
+    expect(scene.roll.rows.every(({ midi }) => midi >= 0 && midi <= 127)).toBe(
+      true,
+    );
+    expect(
+      scene.tonnetz.nodes.every(({ midi }) => midi >= 0 && midi <= 127),
+    ).toBe(true);
+    expect(
+      scene.keyboard.keys.every(({ midi }) => midi >= 0 && midi <= 127),
+    ).toBe(true);
+
+    const unscrolled = sceneWith(makeInput(project));
+    const scrolled = sceneWith(
+      makeInput(project, {
+        session: {
+          ...createDefaultSession(project),
+          viewport: {
+            ...createDefaultSession(project).viewport,
+            scrollY: 0,
+            tonnetzPanX: 500,
+          },
+        },
+      }),
+    );
+    expect(scrolled.roll.rows.map(({ midi }) => midi)).not.toEqual(
+      unscrolled.roll.rows.map(({ midi }) => midi),
+    );
+    expect(
+      scrolled.tonnetz.nodes.map(({ coord }) => `${coord.u},${coord.v}`),
+    ).not.toEqual(
+      unscrolled.tonnetz.nodes.map(({ coord }) => `${coord.u},${coord.v}`),
+    );
+  });
+
+  test('uses visible key and note shapes for hit testing', () => {
+    const project = createDefaultProject();
+    const first = makeNote(project, 'first', { u: 0, v: 0 });
+    const second = makeNote(project, 'second', { u: 0, v: 0 });
+    const scene = sceneWith(makeInput({ ...project, notes: [first, second] }));
+    const node = scene.tonnetz.nodes.find(
+      ({ midi, coord }) => midi === 60 && coord.u === 0 && coord.v === 0,
+    )!;
+    const outsideNode = hitTest(scene, 'tonnetz', {
+      x: node.center.x + node.radius + 1,
+      y: node.center.y,
+    });
+    expect(outsideNode).toBeNull();
+
+    const blackKey = keyFor(scene, 61);
+    const rightSide = hitTest(scene, 'keyboard', {
+      x: blackKey.rect.x + blackKey.rect.width + 1,
+      y: blackKey.centerY,
+    });
+    expect(rightSide).toMatchObject({ kind: 'key' });
+    if (rightSide?.kind === 'key') expect(rightSide.midi).not.toBe(61);
+
+    const noteHit = hitTest(scene, 'roll', {
+      x: scene.roll.notes[0]!.rect.x + 1,
+      y: scene.roll.notes[0]!.rect.y + 1,
+    });
+    expect(noteHit).toEqual({
+      kind: 'note',
+      id: 'second',
+      candidates: ['second', 'first'],
+    });
+  });
+
+  test('applies analysis-track filtering and omits GM percussion', () => {
+    const base = createDefaultProject();
+    const selectedTrack = {
+      id: 'track-2' as TrackId,
+      name: 'Other',
+      midiChannel: 1,
+    };
+    const drums = { id: 'drums' as TrackId, name: 'Drums', midiChannel: 9 };
+    const tracks: readonly Track[] = [...base.tracks, selectedTrack, drums];
+    const project: Project = {
+      ...base,
+      tracks,
+      notes: [
+        makeNote(base, 'left-track', { u: 0, v: 0 }),
+        makeNote(
+          base,
+          'selected-track',
+          { u: 4, v: -3 },
+          0,
+          480,
+          selectedTrack.id,
+        ),
+        makeNote(base, 'drums-note', { u: 0, v: 3 }, 0, 480, drums.id),
+      ],
+    };
+    const input = deepFreeze(
+      makeInput(project, {
+        session: {
+          ...createDefaultSession(project),
+          analysisTrack: selectedTrack.id,
+        },
+        view: { ...createDefaultViewConfig(), tonnetzHorizontalRatio: 0.2 },
+      }),
+    );
+    const scene = buildScene(input);
+
+    expect(scene.roll.notes.map(({ id }) => id)).toEqual(['selected-track']);
+    expect(scene.roll.notes.every(({ id }) => id !== 'drums-note')).toBe(true);
+    expect(
+      scene.tonnetz.nodes
+        .filter(({ midi }) => midi === 60)
+        .every(({ emphasis }) => emphasis.main),
+    ).toBe(true);
+    expect(
+      scene.tonnetz.nodes
+        .filter(({ midi }) => midi === 72)
+        .every(({ emphasis }) => !emphasis.main && !emphasis.storedCoord),
+    ).toBe(true);
+    expect(input.project).toBe(project);
+  });
+
+  test('renders preview, ruler heads, and only grid tiers that fit', () => {
+    const project = createDefaultProject();
+    const input = makeInput(project, {
+      preview: {
+        pitch: { basisId: project.space.basis.id, coord: { u: 0, v: 0 } },
+        start: 0 as Tick,
+        duration: null,
+        sourcePoint: { x: 220, y: 220 },
+      },
+      playHead: 960,
+      view: {
+        ...createDefaultViewConfig(),
+        minGridLineSpacingPx: 150,
+        minBarLabelSpacingPx: 500,
+      },
+    });
+    const scene = sceneWith(input);
+
+    expect(scene.roll.preview).toMatchObject({
+      valid: false,
+      rect: { width: 0 },
+      lengthLabel: '作成できません',
+      endLabel: '作成できません',
+    });
+    expect(scene.editHead.label).toBe('1.1.0');
+    expect(scene.playHeadX).toBeGreaterThan(scene.editHead.x);
+    expect(scene.ruler.bars.some(({ label }) => label !== null)).toBe(true);
+    expect(scene.roll.gridLines.every(({ kind }) => kind === 'bar')).toBe(true);
+  });
+
+  test('includes edge kinds with their default semitone intervals', () => {
+    const scene = sceneWith(makeInput(createDefaultProject()));
+    const expected = new Map([
+      ['minor-third', 3],
+      ['major-third', 4],
+      ['fifth', 7],
+    ]);
+
+    for (const edge of scene.tonnetz.edges) {
+      if (edge.fromMidi === null || edge.toMidi === null) continue;
+      expect(edge.toMidi - edge.fromMidi).toBe(expected.get(edge.kind));
+    }
+    expect(new Set(scene.tonnetz.edges.map(({ kind }) => kind))).toEqual(
+      new Set(['minor-third', 'major-third', 'fifth']),
+    );
+  });
+
+  test('keeps frozen inputs unchanged and marks degenerate Tonnetz geometry', () => {
+    const project = createDefaultProject();
+    const input = deepFreeze(
+      makeInput(project, {
+        view: { ...createDefaultViewConfig(), tonnetzHorizontalRatio: 0 },
+      }),
+    );
+    const geometry = buildViewGeometry(
+      input.project,
+      input.session,
+      input.view,
+      input.size,
+    );
+    const scene = buildScene(input);
+
+    expect(geometry.tonnetz).toBeNull();
+    expect(scene.tonnetz.nodes).toEqual([]);
+    expect(Object.isFrozen(input.project)).toBe(true);
+    expect(Object.isFrozen(input.session.viewport)).toBe(true);
+    expect(Object.isFrozen(input.view)).toBe(true);
+  });
+});

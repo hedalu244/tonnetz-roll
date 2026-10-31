@@ -1,0 +1,26 @@
+export type {
+  EditorArea,
+  EditorScene,
+  Hit,
+  KeyboardKey,
+  NotePreview,
+  PianoRollRow,
+  RulerBar,
+  SceneEmphasis,
+  SceneGridLine,
+  SceneHead,
+  SceneInput,
+  SceneNoteRect,
+  ScenePreview,
+  SceneSize,
+  TonnetzEdge,
+  TonnetzEdgeKind,
+  TonnetzNode,
+  ViewGeometry,
+} from './types';
+export {
+  buildScene,
+  buildViewGeometry,
+  GM_PERCUSSION_CHANNEL,
+  hitTest,
+} from './scene';
