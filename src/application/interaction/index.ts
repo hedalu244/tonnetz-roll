@@ -10,8 +10,11 @@ export type {
   GestureStart,
   GestureState,
   GestureTransition,
+  HeadScrubInput,
+  HeadScrubState,
+  HeadScrubTransition,
   Notice,
   ShortcutContext,
 } from './interaction';
-export { reduceGesture, resolveShortcut } from './interaction';
+export { reduceGesture, reduceHeadScrub, resolveShortcut } from './interaction';
 export type { KeyChord, Keymap, ShortcutCommand } from '../config';

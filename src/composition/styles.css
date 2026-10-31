@@ -455,6 +455,10 @@ dialog h2 {
   fill: var(--color-surface);
 }
 
+.time-axis-region {
+  cursor: ew-resize;
+}
+
 .time-axis-label {
   fill: var(--color-text);
   font-size: 11px;

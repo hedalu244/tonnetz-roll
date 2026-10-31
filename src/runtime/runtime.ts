@@ -20,7 +20,7 @@ import type {
 } from '../application/config';
 import { buildScene, hitTest } from '../application/scene';
 import type { EditorScene, SceneSize } from '../application/scene';
-import { reduceGesture } from '../application/interaction';
+import { reduceGesture, reduceHeadScrub } from '../application/interaction';
 import type {
   AppSnapshot,
   AuditionRequest,
@@ -28,6 +28,7 @@ import type {
   EditorController,
   EditorIntent,
   GestureState,
+  HeadScrubState,
   Notice,
 } from '../application/interaction';
 import {
@@ -56,7 +57,7 @@ import {
   snapGridTicks,
   xToTick,
 } from '../core/geometry';
-import type { Point, SnapPolicy } from '../core/geometry';
+import type { Point, SnapPolicy, TimeAxis } from '../core/geometry';
 import { pitchFromMidi, pitchToMidi, resolvePitch } from '../core/pitch';
 import type { MidiPitchReference } from '../core/pitch';
 import type {
@@ -97,6 +98,7 @@ export type EditorInitialState = Readonly<{
 }>;
 
 const IDLE_GESTURE: GestureState = Object.freeze({ status: 'idle' });
+const IDLE_HEAD_SCRUB: HeadScrubState = Object.freeze({ status: 'idle' });
 const STOPPED_TRANSPORT: TransportState = Object.freeze({ status: 'stopped' });
 
 function samePoint(left: Point, right: Point): boolean {
@@ -138,6 +140,9 @@ export function createEditor(
 ): EditorController {
   let editor = createEditorState(initial.project, initial.session);
   let gesture: GestureState = IDLE_GESTURE;
+  let headScrub: HeadScrubState = IDLE_HEAD_SCRUB;
+  let headScrubAxis: TimeAxis | null = null;
+  let headScrubBounds: Readonly<{ left: number; right: number }> | null = null;
   let size: SceneSize = Object.freeze({ ...initial.size });
   let notices: readonly Notice[] = Object.freeze([]);
   let noticeIndex = 0;
@@ -157,6 +162,10 @@ export function createEditor(
 
   function isPlaybackLocked(): boolean {
     return playbackPending || transport.status === 'playing';
+  }
+
+  function isGestureActive(): boolean {
+    return gesture.status === 'active' || headScrub.status === 'active';
   }
 
   function currentPreview() {
@@ -180,7 +189,7 @@ export function createEditor(
     return Object.freeze({
       editor,
       scene: makeScene(),
-      gestureActive: gesture.status === 'active',
+      gestureActive: isGestureActive(),
       playing: isPlaybackLocked(),
       canUndo: canUndo(editor),
       canRedo: canRedo(editor),
@@ -195,6 +204,7 @@ export function createEditor(
   function publishIfChanged(
     previousEditor: EditorState,
     previousGesture: GestureState,
+    previousHeadScrub: HeadScrubState,
     previousSize: SceneSize,
     previousNotices: readonly Notice[],
     previousTransport: TransportState,
@@ -206,6 +216,7 @@ export function createEditor(
     if (
       previousEditor === editor &&
       previousGesture === gesture &&
+      previousHeadScrub === headScrub &&
       sameSize(previousSize, size) &&
       previousNotices === notices &&
       previousTransport === transport &&
@@ -524,6 +535,43 @@ export function createEditor(
     updateSession({ editHead: head });
   }
 
+  function tickAtScrubPoint(x: number): Tick | null {
+    if (headScrubAxis === null || headScrubBounds === null) return null;
+    const snap = snapPolicy('nearest');
+    if (snap === null) return null;
+    const boundedX = Math.max(
+      headScrubBounds.left,
+      Math.min(headScrubBounds.right, x),
+    );
+    return xToTick(headScrubAxis, boundedX, snap);
+  }
+
+  function applyHeadScrubEnd(pointerId: number, point: Point): void {
+    if (headScrub.status !== 'active' || headScrub.pointerId !== pointerId)
+      return;
+    const head = tickAtScrubPoint(point.x);
+    if (head !== null) updateHead(head);
+    const transition = reduceHeadScrub(headScrub, { type: 'end', pointerId });
+    headScrub = transition.state;
+    headScrubAxis = null;
+    headScrubBounds = null;
+  }
+
+  function applyHeadScrubMove(pointerId: number, point: Point): void {
+    if (headScrub.status !== 'active' || headScrub.pointerId !== pointerId)
+      return;
+    const head = tickAtScrubPoint(point.x);
+    if (head !== null) updateHead(head);
+  }
+
+  function cancelHeadScrub(): void {
+    const transition = reduceHeadScrub(headScrub, { type: 'cancel' });
+    headScrub = transition.state;
+    headScrubAxis = null;
+    headScrubBounds = null;
+    if (transition.restoreHead !== null) updateHead(transition.restoreHead);
+  }
+
   function viewportContext() {
     return {
       project: editor.project,
@@ -758,6 +806,7 @@ export function createEditor(
     loading = true;
     if (gesture.status === 'active')
       applyGestureInput({ type: 'cancel', reason: 'window-blur' });
+    cancelHeadScrub();
     stopAudition();
     stopPlayback(false);
     playHead = null;
@@ -842,6 +891,7 @@ export function createEditor(
   }
 
   function requestMidiOpen(): void {
+    cancelHeadScrub();
     if (canUndo(editor)) {
       midiOperation += 1;
       loading = false;
@@ -854,7 +904,7 @@ export function createEditor(
   function pointerDown(
     intent: Extract<EditorIntent, { type: 'pointer-down' }>,
   ): void {
-    if (gesture.status === 'active') return;
+    if (isGestureActive()) return;
     const scene = snapshot.scene;
     if (intent.area === 'tonnetz' && scene.geometry.tonnetz === null) {
       addNotice('トネッツの表示変換を利用できないため、入力できません。');
@@ -871,7 +921,25 @@ export function createEditor(
       if (isPlaybackLocked()) stopPlayback(false);
       const snap = snapPolicy('nearest');
       if (snap === null) return;
-      updateHead(xToTick(scene.geometry.timeAxis, hit.x, snap));
+      const transition = reduceHeadScrub(headScrub, {
+        type: 'begin',
+        pointerId: intent.pointerId,
+        originHead: editor.session.editHead,
+      });
+      headScrub = transition.state;
+      if (headScrub.status === 'active') {
+        headScrubAxis = scene.geometry.timeAxis;
+        headScrubBounds = Object.freeze({
+          left: scene.geometry.layout.roll.x,
+          right:
+            scene.geometry.layout.roll.x + scene.geometry.layout.roll.width,
+        });
+        const boundedX = Math.max(
+          headScrubBounds.left,
+          Math.min(headScrubBounds.right, hit.x),
+        );
+        updateHead(xToTick(headScrubAxis, boundedX, snap));
+      }
       return;
     }
 
@@ -949,12 +1017,17 @@ export function createEditor(
       applyGestureInput({ type: 'cancel', reason: 'escape' });
       return;
     }
+    if (headScrub.status === 'active') {
+      cancelHeadScrub();
+      return;
+    }
     if (editor.session.selection.length > 0) updateSession({ selection: [] });
   }
 
   function shortcut(
     command: Extract<EditorIntent, { type: 'shortcut' }>,
   ): void {
+    if (headScrub.status === 'active' && command.command !== 'cancel') return;
     switch (command.command) {
       case 'delete-selection': {
         if (isPlaybackLocked()) return;
@@ -1009,6 +1082,7 @@ export function createEditor(
       if (disposed) return;
       const previousEditor = editor;
       const previousGesture = gesture;
+      const previousHeadScrub = headScrub;
       const previousSize = size;
       const previousNotices = notices;
       const previousTransport = transport;
@@ -1022,25 +1096,36 @@ export function createEditor(
           pointerDown(intent);
           break;
         case 'pointer-move':
-          applyGestureInput({
-            type: 'move',
-            pointerId: intent.pointerId,
-            point: intent.point,
-          });
+          if (headScrub.status === 'active') {
+            applyHeadScrubMove(intent.pointerId, intent.point);
+          } else {
+            applyGestureInput({
+              type: 'move',
+              pointerId: intent.pointerId,
+              point: intent.point,
+            });
+          }
           break;
         case 'pointer-up':
-          applyGestureInput({
-            type: 'end',
-            pointerId: intent.pointerId,
-            point: intent.point,
-          });
+          if (headScrub.status === 'active') {
+            applyHeadScrubEnd(intent.pointerId, intent.point);
+          } else {
+            applyGestureInput({
+              type: 'end',
+              pointerId: intent.pointerId,
+              point: intent.point,
+            });
+          }
           break;
         case 'cancel-gesture':
-          applyGestureInput({ type: 'cancel', reason: intent.reason });
+          if (gesture.status === 'active')
+            applyGestureInput({ type: 'cancel', reason: intent.reason });
+          cancelHeadScrub();
           break;
         case 'app-hidden':
           if (gesture.status === 'active')
             applyGestureInput({ type: 'cancel', reason: 'window-blur' });
+          cancelHeadScrub();
           stopAudition();
           stopPlayback(false);
           break;
@@ -1080,7 +1165,7 @@ export function createEditor(
           }
           break;
         case 'zoom-time':
-          if (gesture.status === 'active') break;
+          if (isGestureActive()) break;
           applyViewportResult(
             zoomTime(
               editor.session.viewport,
@@ -1091,7 +1176,7 @@ export function createEditor(
           );
           break;
         case 'scroll-pitch':
-          if (gesture.status === 'active') break;
+          if (isGestureActive()) break;
           applyViewportResult(
             scrollPitch(
               editor.session.viewport,
@@ -1101,7 +1186,7 @@ export function createEditor(
           );
           break;
         case 'scroll-time':
-          if (gesture.status === 'active') break;
+          if (isGestureActive()) break;
           applyViewportResult(
             scrollTime(
               editor.session.viewport,
@@ -1111,7 +1196,7 @@ export function createEditor(
           );
           break;
         case 'pan-tonnetz':
-          if (gesture.status === 'active') break;
+          if (isGestureActive()) break;
           applyViewportResult(
             panTonnetz(editor.session.viewport, intent.deltaX),
           );
@@ -1137,6 +1222,7 @@ export function createEditor(
       publishIfChanged(
         previousEditor,
         previousGesture,
+        previousHeadScrub,
         previousSize,
         previousNotices,
         previousTransport,
@@ -1154,6 +1240,7 @@ export function createEditor(
       pendingReplace = false;
       if (gesture.status === 'active')
         applyGestureInput({ type: 'cancel', reason: 'window-blur' });
+      cancelHeadScrub();
       stopAudition();
       stopPlayback();
       ports.audio.stopAll(ports.audio.now());

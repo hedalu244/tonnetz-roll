@@ -109,6 +109,266 @@ function dispatch(editor: EditorController, intent: EditorIntent): void {
 }
 
 describe('C12 runtime', () => {
+  test('scrubs the edit head with nearest snapping without adding history', () => {
+    const editor = createRuntime();
+    const initial = editor.getSnapshot();
+    const { timeAxis, layout } = initial.scene.geometry;
+    const rulerY = layout.ruler.y + layout.ruler.height / 2;
+    const pressPoint = {
+      x: tickToX(timeAxis, 250 as Tick),
+      y: rulerY,
+    };
+
+    dispatch(editor, {
+      type: 'pointer-down',
+      area: 'ruler',
+      point: pressPoint,
+      pointerId: 5,
+    });
+    expect(editor.getSnapshot().gestureActive).toBe(true);
+    expect(editor.getSnapshot().editor.session.editHead).toBe(240);
+    expect(editor.getSnapshot().editor.history.past).toHaveLength(0);
+
+    const at240 = editor.getSnapshot();
+    dispatch(editor, {
+      type: 'pointer-move',
+      pointerId: 5,
+      point: { x: tickToX(timeAxis, 275 as Tick), y: rulerY },
+    });
+    expect(editor.getSnapshot()).toBe(at240);
+
+    dispatch(editor, {
+      type: 'pointer-move',
+      pointerId: 8,
+      point: { x: tickToX(timeAxis, 480 as Tick), y: rulerY },
+    });
+    expect(editor.getSnapshot().editor.session.editHead).toBe(240);
+    dispatch(editor, {
+      type: 'pointer-move',
+      pointerId: 5,
+      point: { x: tickToX(timeAxis, 360 as Tick), y: rulerY },
+    });
+    expect(editor.getSnapshot().editor.session.editHead).toBe(480);
+
+    dispatch(editor, {
+      type: 'pointer-up',
+      pointerId: 5,
+      point: { x: tickToX(timeAxis, 480 as Tick), y: rulerY },
+    });
+    expect(editor.getSnapshot().editor.session.editHead).toBe(480);
+    expect(editor.getSnapshot().gestureActive).toBe(false);
+    expect(editor.getSnapshot().editor.history.past).toHaveLength(0);
+    editor.dispose();
+  });
+
+  test.each(['cancel-gesture', 'shortcut', 'app-hidden'] as const)(
+    'restores the original head when cancelled through %s',
+    (cancelPath) => {
+      const project = createDefaultProject();
+      const editor = createRuntime({
+        project,
+        session: {
+          ...createDefaultSession(project),
+          editHead: 600 as Tick,
+        },
+      });
+      const scene = editor.getSnapshot().scene;
+      const point = {
+        x: tickToX(scene.geometry.timeAxis, 240 as Tick),
+        y:
+          scene.geometry.layout.ruler.y +
+          scene.geometry.layout.ruler.height / 2,
+      };
+      dispatch(editor, {
+        type: 'pointer-down',
+        area: 'ruler',
+        point,
+        pointerId: 12,
+      });
+      dispatch(editor, {
+        type: 'pointer-move',
+        pointerId: 12,
+        point: { ...point, x: tickToX(scene.geometry.timeAxis, 960 as Tick) },
+      });
+      expect(editor.getSnapshot().editor.session.editHead).toBe(960);
+
+      if (cancelPath === 'cancel-gesture') {
+        dispatch(editor, { type: 'cancel-gesture', reason: 'escape' });
+      } else if (cancelPath === 'shortcut') {
+        dispatch(editor, { type: 'shortcut', command: 'cancel' });
+      } else {
+        dispatch(editor, { type: 'app-hidden' });
+      }
+
+      expect(editor.getSnapshot().editor.session.editHead).toBe(600);
+      expect(editor.getSnapshot().gestureActive).toBe(false);
+      expect(editor.getSnapshot().editor.history.past).toHaveLength(0);
+      editor.dispose();
+    },
+  );
+
+  test('clamps head scrubbing to both visible roll edges', () => {
+    const editor = createRuntime();
+    const scene = editor.getSnapshot().scene;
+    const { layout } = scene.geometry;
+    const rulerY = layout.ruler.y + layout.ruler.height / 2;
+
+    dispatch(editor, {
+      type: 'pointer-down',
+      area: 'ruler',
+      point: { x: layout.roll.x, y: rulerY },
+      pointerId: 21,
+    });
+    dispatch(editor, {
+      type: 'pointer-move',
+      pointerId: 21,
+      point: { x: layout.roll.x - 500, y: rulerY },
+    });
+    const atLeftEdge = editor.getSnapshot();
+    dispatch(editor, {
+      type: 'pointer-move',
+      pointerId: 21,
+      point: { x: layout.roll.x, y: rulerY },
+    });
+    expect(editor.getSnapshot()).toBe(atLeftEdge);
+
+    dispatch(editor, {
+      type: 'pointer-move',
+      pointerId: 21,
+      point: { x: layout.roll.x + layout.roll.width + 500, y: rulerY },
+    });
+    const atRightEdge = editor.getSnapshot();
+    dispatch(editor, {
+      type: 'pointer-move',
+      pointerId: 21,
+      point: { x: layout.roll.x + layout.roll.width, y: rulerY },
+    });
+    expect(editor.getSnapshot()).toBe(atRightEdge);
+    dispatch(editor, {
+      type: 'pointer-up',
+      pointerId: 21,
+      point: { x: layout.roll.x + layout.roll.width + 500, y: rulerY },
+    });
+    editor.dispose();
+  });
+
+  test('blocks viewport changes, note input, and shortcuts during head scrubbing', () => {
+    const project = createDefaultProject();
+    const existing = noteFor(project, 'scrub-block-note', { u: 0, v: 0 });
+    const editor = createRuntime({
+      project: { ...project, notes: [existing] },
+    });
+    const initial = editor.getSnapshot();
+    const scene = initial.scene;
+    const point = {
+      x: tickToX(scene.geometry.timeAxis, 240 as Tick),
+      y: scene.geometry.layout.ruler.y + scene.geometry.layout.ruler.height / 2,
+    };
+    dispatch(editor, {
+      type: 'pointer-down',
+      area: 'ruler',
+      point,
+      pointerId: 31,
+    });
+    const active = editor.getSnapshot();
+    const viewport = active.editor.session.viewport;
+    const projectBefore = active.editor.project;
+
+    dispatch(editor, {
+      type: 'zoom-time',
+      factor: 2,
+      anchorX: point.x,
+    });
+    dispatch(editor, { type: 'scroll-time', deltaX: 80 });
+    dispatch(editor, { type: 'scroll-pitch', deltaY: 80 });
+    dispatch(editor, { type: 'pan-tonnetz', deltaX: 80 });
+    expect(editor.getSnapshot().editor.session.viewport).toBe(viewport);
+
+    const key = scene.keyboard.keys.find(({ midi }) => midi === 64)!;
+    dispatch(editor, {
+      type: 'pointer-down',
+      area: 'keyboard',
+      point: {
+        x: key.rect.x + key.rect.width / 2,
+        y: key.centerY,
+      },
+      pointerId: 32,
+    });
+    dispatch(editor, {
+      type: 'pointer-up',
+      point: {
+        x: key.rect.x + key.rect.width / 2,
+        y: key.centerY,
+      },
+      pointerId: 32,
+    });
+    dispatch(editor, { type: 'shortcut', command: 'seek-next-grid' });
+    dispatch(editor, { type: 'shortcut', command: 'toggle-playback' });
+    expect(editor.getSnapshot().editor.project).toBe(projectBefore);
+    expect(editor.getSnapshot().editor.project.notes).toHaveLength(1);
+    expect(editor.getSnapshot().editor.session.editHead).toBe(240);
+    expect(editor.getSnapshot().playing).toBe(false);
+    expect(editor.getSnapshot().gestureActive).toBe(true);
+
+    dispatch(editor, { type: 'shortcut', command: 'cancel' });
+    expect(editor.getSnapshot().gestureActive).toBe(false);
+    editor.dispose();
+  });
+
+  test('stops playback before beginning a timeline scrub', async () => {
+    const project = createDefaultProject();
+    const note = noteFor(
+      project,
+      'scrub-playback-note',
+      { u: 0, v: 0 },
+      {
+        duration: 960 as TickDuration,
+      },
+    );
+    const editor = createRuntime({ project: { ...project, notes: [note] } });
+    dispatch(editor, { type: 'shortcut', command: 'toggle-playback' });
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(editor.getSnapshot().playing).toBe(true);
+
+    const scene = editor.getSnapshot().scene;
+    const point = {
+      x: tickToX(scene.geometry.timeAxis, 480 as Tick),
+      y: scene.geometry.layout.ruler.y + scene.geometry.layout.ruler.height / 2,
+    };
+    dispatch(editor, {
+      type: 'pointer-down',
+      area: 'ruler',
+      point,
+      pointerId: 41,
+    });
+    expect(editor.getSnapshot().playing).toBe(false);
+    expect(editor.getSnapshot().gestureActive).toBe(true);
+    expect(editor.getSnapshot().editor.session.editHead).toBe(480);
+    dispatch(editor, { type: 'pointer-up', pointerId: 41, point });
+    editor.dispose();
+  });
+
+  test('keeps timeline click behavior as a snapped one-shot seek', () => {
+    const editor = createRuntime();
+    const scene = editor.getSnapshot().scene;
+    const point = {
+      x: tickToX(scene.geometry.timeAxis, 250 as Tick),
+      y: scene.geometry.layout.ruler.y + scene.geometry.layout.ruler.height / 2,
+    };
+    dispatch(editor, {
+      type: 'pointer-down',
+      area: 'ruler',
+      point,
+      pointerId: 51,
+    });
+    expect(editor.getSnapshot().editor.session.editHead).toBe(240);
+    dispatch(editor, { type: 'pointer-up', pointerId: 51, point });
+    expect(editor.getSnapshot().editor.session.editHead).toBe(240);
+    expect(editor.getSnapshot().gestureActive).toBe(false);
+    editor.dispose();
+  });
+
   test('keeps no-op snapshots stable and publishes pending playback to subscribers', () => {
     const editor = createRuntime();
     let notifications = 0;

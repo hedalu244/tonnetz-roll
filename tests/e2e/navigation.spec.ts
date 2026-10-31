@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import type { Locator } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 
 async function centerOf(locator: Locator) {
   const bounds = await locator.boundingBox();
@@ -135,4 +135,114 @@ test('same unsnapped drag creates a shorter note in ticks after zooming in', asy
   const secondLabel = await secondNote.getAttribute('aria-label');
   expect(secondLabel).toContain('0.4拍');
   expect(firstLabel).toContain('0.5拍');
+});
+
+async function createLongNote(page: Page) {
+  const key = page.locator(
+    '[data-testid="keyboard-area"] .keyboard-key-center[data-midi="60"]',
+  );
+  const point = await centerOf(key);
+  await page.mouse.move(point.x, point.y);
+  await page.mouse.down();
+  await page.mouse.move(point.x + 240, point.y, { steps: 5 });
+  await page.mouse.up();
+  const note = page.locator('.piano-note[data-midi="60"]');
+  await expect(note).toHaveCount(1);
+  return note;
+}
+
+test('timeline dragging moves the edit head before pointer up', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto('/');
+  const ruler = page.getByTestId('time-axis-area');
+  const rulerBounds = await ruler.boundingBox();
+  if (rulerBounds === null) throw new Error('時間軸の座標を取得できません。');
+  const head = page.locator('.edit-head-line');
+  const initialX = await head.getAttribute('x1');
+  const start = {
+    x: rulerBounds.x + 20,
+    y: rulerBounds.y + rulerBounds.height / 2,
+  };
+  const target = { x: start.x + 120, y: start.y };
+
+  expect(
+    await ruler.evaluate((element) => getComputedStyle(element).cursor),
+  ).toBe('ew-resize');
+  await page.mouse.move(start.x, start.y);
+  await page.mouse.down();
+  await page.mouse.move(target.x, target.y, { steps: 3 });
+  await expect.poll(() => head.getAttribute('x1')).not.toBe(initialX);
+  await page.mouse.up();
+});
+
+test('moving the head across a note turns its glow on and off during the drag', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto('/');
+  const note = await createLongNote(page);
+  const noteBounds = await note.boundingBox();
+  const rulerBounds = await page.getByTestId('time-axis-area').boundingBox();
+  if (noteBounds === null || rulerBounds === null)
+    throw new Error('ノートまたは時間軸の座標を取得できません。');
+
+  const activeGlow = page.locator('.tonnetz-node[data-midi="60"][data-glow]');
+  const point = {
+    x: noteBounds.x + noteBounds.width / 2,
+    y: rulerBounds.y + rulerBounds.height / 2,
+  };
+  await page.mouse.move(point.x, point.y);
+  await page.mouse.down();
+  await expect(activeGlow).not.toHaveCount(0);
+  await page.mouse.move(noteBounds.x + noteBounds.width + 80, point.y, {
+    steps: 3,
+  });
+  await expect(activeGlow).toHaveCount(0);
+  await page.mouse.up();
+});
+
+test('Escape restores the head position from before a timeline drag', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto('/');
+  const ruler = await page.getByTestId('time-axis-area').boundingBox();
+  if (ruler === null) throw new Error('時間軸の座標を取得できません。');
+  const head = page.locator('.edit-head-line');
+  const originalX = await head.getAttribute('x1');
+  const start = { x: ruler.x + 16, y: ruler.y + ruler.height / 2 };
+
+  await page.mouse.move(start.x, start.y);
+  await page.mouse.down();
+  await page.mouse.move(start.x + 160, start.y, { steps: 3 });
+  await expect.poll(() => head.getAttribute('x1')).not.toBe(originalX);
+  await page.keyboard.press('Escape');
+  await expect.poll(() => head.getAttribute('x1')).toBe(originalX);
+  await page.mouse.up();
+});
+
+test('timeline dragging stops playback and continues to move the edit head', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto('/');
+  await createLongNote(page);
+  const playButton = page.getByRole('button', { name: '再生' });
+  await playButton.click();
+  await expect(page.getByRole('button', { name: '停止' })).toBeVisible();
+
+  const ruler = await page.getByTestId('time-axis-area').boundingBox();
+  if (ruler === null) throw new Error('時間軸の座標を取得できません。');
+  const head = page.locator('.edit-head-line');
+  const originalX = await head.getAttribute('x1');
+  const start = { x: ruler.x + 24, y: ruler.y + ruler.height / 2 };
+
+  await page.mouse.move(start.x, start.y);
+  await page.mouse.down();
+  await expect(page.getByRole('button', { name: '再生' })).toBeVisible();
+  await page.mouse.move(start.x + 120, start.y, { steps: 3 });
+  await expect.poll(() => head.getAttribute('x1')).not.toBe(originalX);
+  await page.mouse.up();
 });
