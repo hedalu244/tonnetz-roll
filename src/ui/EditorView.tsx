@@ -20,6 +20,53 @@ function noteColorStyle(
   return { '--note-color': `var(--color-note-${index})` } as CSSProperties;
 }
 
+type PitchBandArea = 'tonnetz' | 'keyboard' | 'roll';
+
+type PitchBandsProps = Readonly<{
+  bands: EditorScene['pitchBands'];
+  area: EditorScene['geometry']['layout'][PitchBandArea];
+  notePaletteLength: number;
+  name: PitchBandArea;
+}>;
+
+const PitchBands = memo(function PitchBands({
+  bands,
+  area,
+  notePaletteLength,
+  name,
+}: PitchBandsProps) {
+  return bands.map((band) => (
+    <g key={`band-${band.midi}`}>
+      {band.glow !== null && (
+        <rect
+          className={`pitch-band pitch-band--${name}`}
+          data-band-midi={band.midi}
+          data-band-area={name}
+          data-glow={band.glow.level}
+          x={area.x}
+          y={band.y}
+          width={area.width}
+          height={band.height}
+          style={noteColorStyle(band.glow.colorIndex, notePaletteLength)}
+        />
+      )}
+      {band.previewGlow !== null && (
+        <rect
+          className={`pitch-band pitch-band--${name}`}
+          data-band-midi={band.midi}
+          data-band-area={name}
+          data-glow="preview"
+          x={area.x}
+          y={band.y}
+          width={area.width}
+          height={band.height}
+          style={noteColorStyle(band.previewGlow.colorIndex, notePaletteLength)}
+        />
+      )}
+    </g>
+  ));
+});
+
 type TonnetzProps = Readonly<{
   data: EditorScene['tonnetz'];
   pitchRows: EditorScene['pitchRows'];
@@ -50,20 +97,12 @@ const TonnetzRegion = memo(function TonnetzRegion({
           height={row.height}
         />
       ))}
-      {pitchBands.map((band) => (
-        <rect
-          key={`band-${band.midi}`}
-          className="pitch-band pitch-band--tonnetz"
-          data-band-midi={band.midi}
-          data-band-area="tonnetz"
-          data-glow={band.glow.level}
-          x={area.x}
-          y={band.y}
-          width={area.width}
-          height={band.height}
-          style={noteColorStyle(band.glow.colorIndex, notePaletteLength)}
-        />
-      ))}
+      <PitchBands
+        bands={pitchBands}
+        area={area}
+        notePaletteLength={notePaletteLength}
+        name="tonnetz"
+      />
       {data.edges.map((edge) => (
         <line
           key={`${edge.kind}:${edge.fromCoord.u},${edge.fromCoord.v}:${edge.toCoord.u},${edge.toCoord.v}`}
@@ -79,18 +118,14 @@ const TonnetzRegion = memo(function TonnetzRegion({
           key={`${node.coord.u},${node.coord.v}`}
           role="group"
           aria-label={`MIDI ${node.midi} のノード、座標 ${node.coord.u},${node.coord.v}`}
-          className={`tonnetz-node ${node.diatonic ? 'tonnetz-node--diatonic' : 'tonnetz-node--chromatic'} ${node.storedCoord ? 'tonnetz-node--stored' : ''}`}
+          className={`tonnetz-node ${node.diatonic ? 'tonnetz-node--diatonic' : 'tonnetz-node--chromatic'}`}
           data-midi={node.midi}
           data-coord={`${node.coord.u},${node.coord.v}`}
           data-glow={node.glow?.level}
+          data-preview-glow={node.previewGlow === null ? undefined : 'true'}
           data-sub-glow={node.subGlow === null ? undefined : 'true'}
-          style={
-            node.glow === null && node.subGlow === null
-              ? undefined
-              : noteColorStyle(
-                  (node.glow ?? node.subGlow)!.colorIndex,
-                  notePaletteLength,
-                )
+          data-preview-sub-glow={
+            node.previewSubGlow === null ? undefined : 'true'
           }
         >
           <circle
@@ -99,21 +134,43 @@ const TonnetzRegion = memo(function TonnetzRegion({
             cx={node.center.x}
             cy={node.center.y}
             r={node.radius}
+            style={
+              node.glow === null
+                ? undefined
+                : noteColorStyle(node.glow.colorIndex, notePaletteLength)
+            }
           />
+          {node.previewGlow !== null && (
+            <circle
+              className="tonnetz-node-preview-glow"
+              cx={node.center.x}
+              cy={node.center.y}
+              r={node.radius}
+              style={noteColorStyle(
+                node.previewGlow.colorIndex,
+                notePaletteLength,
+              )}
+            />
+          )}
           {node.subGlow !== null && (
             <circle
               className="tonnetz-node-sub-glow-outline"
               cx={node.center.x}
               cy={node.center.y}
               r={node.emphasisRadii.ringRadius}
+              style={noteColorStyle(node.subGlow.colorIndex, notePaletteLength)}
             />
           )}
-          {node.storedCoord && (
+          {node.previewSubGlow !== null && (
             <circle
-              className="tonnetz-node-stored-outline"
+              className="tonnetz-node-preview-sub-glow-outline"
               cx={node.center.x}
               cy={node.center.y}
               r={node.emphasisRadii.ringRadius}
+              style={noteColorStyle(
+                node.previewSubGlow.colorIndex,
+                notePaletteLength,
+              )}
             />
           )}
           <text
@@ -167,20 +224,12 @@ const KeyboardRegion = memo(function KeyboardRegion({
           />
         </g>
       ))}
-      {pitchBands.map((band) => (
-        <rect
-          key={`band-${band.midi}`}
-          className="pitch-band pitch-band--keyboard"
-          data-band-midi={band.midi}
-          data-band-area="keyboard"
-          data-glow={band.glow.level}
-          x={area.x}
-          y={band.y}
-          width={area.width}
-          height={band.height}
-          style={noteColorStyle(band.glow.colorIndex, notePaletteLength)}
-        />
-      ))}
+      <PitchBands
+        bands={pitchBands}
+        area={area}
+        notePaletteLength={notePaletteLength}
+        name="keyboard"
+      />
       {data.keys.map(
         (key) =>
           key.label !== null && (
@@ -228,20 +277,12 @@ const PianoRollRegion = memo(function PianoRollRegion({
           height={row.rect.height}
         />
       ))}
-      {pitchBands.map((band) => (
-        <rect
-          key={`band-${band.midi}`}
-          className="pitch-band pitch-band--roll"
-          data-band-midi={band.midi}
-          data-band-area="roll"
-          data-glow={band.glow.level}
-          x={area.x}
-          y={band.y}
-          width={area.width}
-          height={band.height}
-          style={noteColorStyle(band.glow.colorIndex, notePaletteLength)}
-        />
-      ))}
+      <PitchBands
+        bands={pitchBands}
+        area={area}
+        notePaletteLength={notePaletteLength}
+        name="roll"
+      />
       <g transform={`translate(0 ${area.y})`}>
         {data.gridLines.map((line) => (
           <line

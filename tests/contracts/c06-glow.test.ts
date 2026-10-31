@@ -182,55 +182,7 @@ describe('C06 scene glow', () => {
     );
   });
 
-  test.each([100, 150, 200])(
-    'includes a preview at its start, interior, and inclusive end (head %i)',
-    (displayHead) => {
-      const base = createDefaultProject();
-      const secondTrack: Track = {
-        id: 'track-2' as TrackId,
-        name: 'Track 2',
-        midiChannel: 1,
-      };
-      const project = { ...base, tracks: [...base.tracks, secondTrack] };
-      const scene = makeScene(
-        makeInput(project, {
-          preview: previewAt(project, 100, 100),
-          displayHead,
-          session: {
-            ...createDefaultSession(project),
-            editTrackId: secondTrack.id,
-          },
-        }),
-      );
-
-      expect(
-        glowsAt(scene, 60).every((glow) => glow?.level === 'preview'),
-      ).toBe(true);
-      expect(glowsAt(scene, 60)[0]?.colorIndex).toBe(1);
-      expect(scene.roll.preview?.colorIndex).toBe(1);
-    },
-  );
-
-  test('omits previews outside the duration and with null duration', () => {
-    const project = createDefaultProject();
-    const outside = makeScene(
-      makeInput(project, {
-        preview: previewAt(project, 100, 100),
-        displayHead: 201,
-      }),
-    );
-    const indefinite = makeScene(
-      makeInput(project, {
-        preview: previewAt(project, 100, null),
-        displayHead: 100,
-      }),
-    );
-
-    expect(glowsAt(outside, 60).every((glow) => glow === null)).toBe(true);
-    expect(glowsAt(indefinite, 60).every((glow) => glow === null)).toBe(true);
-  });
-
-  test('leaves an active note glow unchanged when a preview shares its pitch', () => {
+  test('shows preview layers away from the display head and gives the pitch band two layers', () => {
     const base = createDefaultProject();
     const secondTrack: Track = {
       id: 'track-2' as TrackId,
@@ -240,23 +192,86 @@ describe('C06 scene glow', () => {
     const project = {
       ...base,
       tracks: [...base.tracks, secondTrack],
-      notes: [makeNote(base, 'active', C4, 100, 100, base.tracks[0]!.id)],
+      notes: [],
     };
     const scene = makeScene(
       makeInput(project, {
         preview: previewAt(project, 100, 100),
-        displayHead: 150,
+        displayHead: 1000,
         session: {
           ...createDefaultSession(project),
           editTrackId: secondTrack.id,
         },
       }),
     );
+    const nodes = scene.tonnetz.nodes.filter(({ midi }) => midi === 60);
+    const band = scene.pitchBands.find(({ midi }) => midi === 60);
 
-    expect(glowsAt(scene, 60).every((glow) => glow?.level === 'active')).toBe(
-      true,
+    expect(nodes.length).toBeGreaterThan(0);
+    expect(nodes.every(({ glow }) => glow === null)).toBe(true);
+    expect(
+      nodes.every(({ previewGlow }) => previewGlow?.colorIndex === 1),
+    ).toBe(true);
+    expect(
+      nodes.every(({ previewSubGlow }) => previewSubGlow?.colorIndex === 1),
+    ).toBe(true);
+    expect(band).toBeDefined();
+    expect(band?.glow).toBeNull();
+    expect(band?.previewGlow).toEqual({ colorIndex: 1 });
+    expect(scene.roll.preview?.colorIndex).toBe(1);
+  });
+
+  test('keeps active glow and preview tint independent on the same pitch', () => {
+    const base = createDefaultProject();
+    const secondTrack: Track = {
+      id: 'track-2' as TrackId,
+      name: 'Track 2',
+      midiChannel: 1,
+    };
+    const project = {
+      ...base,
+      tracks: [...base.tracks, secondTrack],
+      notes: [makeNote(base, 'active', C4, 0, 480, base.tracks[0]!.id)],
+    };
+    const scene = makeScene(
+      makeInput(project, {
+        preview: previewAt(project, 100, 100),
+        displayHead: 0,
+        session: {
+          ...createDefaultSession(project),
+          editTrackId: secondTrack.id,
+        },
+      }),
     );
-    expect(glowsAt(scene, 60)[0]?.colorIndex).toBe(0);
+    const nodes = scene.tonnetz.nodes.filter(({ midi }) => midi === 60);
+    const band = scene.pitchBands.find(({ midi }) => midi === 60);
+
+    expect(nodes.every(({ glow }) => glow?.level === 'active')).toBe(true);
+    expect(nodes.every(({ glow }) => glow?.colorIndex === 0)).toBe(true);
+    expect(
+      nodes.every(({ previewGlow }) => previewGlow?.colorIndex === 1),
+    ).toBe(true);
+    expect(band?.glow).toEqual({ level: 'active', colorIndex: 0 });
+    expect(band?.previewGlow).toEqual({ colorIndex: 1 });
+  });
+
+  test('shows a preview with null duration when its pitch is known', () => {
+    const project = createDefaultProject();
+    const scene = makeScene(
+      makeInput(project, {
+        preview: previewAt(project, 100, null),
+        displayHead: 1000,
+      }),
+    );
+    const nodes = scene.tonnetz.nodes.filter(({ midi }) => midi === 60);
+
+    expect(nodes.length).toBeGreaterThan(0);
+    expect(
+      nodes.every(({ previewGlow }) => previewGlow?.colorIndex === 0),
+    ).toBe(true);
+    expect(
+      scene.pitchBands.find(({ midi }) => midi === 60)?.previewGlow,
+    ).toEqual({ colorIndex: 0 });
   });
 
   test('applies the same absolute-pitch glow to every equivalent node only', () => {
@@ -280,27 +295,6 @@ describe('C06 scene glow', () => {
     ).toBe(true);
   });
 
-  test('marks the preview coordinate stored without marking its equivalents', () => {
-    const project = createDefaultProject();
-    const scene = makeScene(
-      makeInput(project, {
-        preview: previewAt(project, 0, 120),
-        view: { ...createDefaultViewConfig(), tonnetzHorizontalRatio: 0.2 },
-      }),
-    );
-    const c4Nodes = scene.tonnetz.nodes.filter(({ midi }) => midi === 60);
-    const target = c4Nodes.find(
-      ({ coord }) => coord.u === C4.u && coord.v === C4.v,
-    );
-
-    expect(target?.storedCoord).toBe(true);
-    expect(
-      c4Nodes
-        .filter(({ coord }) => coord.u !== C4.u || coord.v !== C4.v)
-        .every(({ storedCoord }) => !storedCoord),
-    ).toBe(true);
-  });
-
   test('aligns visible pitch bands with rows and omits offscreen pitches', () => {
     const project = createDefaultProject();
     const scene = makeScene({
@@ -320,7 +314,7 @@ describe('C06 scene glow', () => {
     expect(scene.pitchBands[0]?.midi).toBe(60);
     expect(scene.pitchBands[0]?.y).toBe(row!.rect.y);
     expect(scene.pitchBands[0]?.height).toBe(row!.height);
-    expect(scene.pitchBands[0]?.glow.level).toBe('active');
+    expect(scene.pitchBands[0]?.glow?.level).toBe('active');
     expect(scene.pitchBands.some(({ midi }) => midi === 84)).toBe(false);
   });
 

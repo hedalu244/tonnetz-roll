@@ -312,7 +312,7 @@ dialog h2 {
   fill: var(--note-color);
 }
 
-.tonnetz-node[data-glow],
+.tonnetz-node[data-glow] .tonnetz-node-base,
 .pitch-band,
 .piano-note {
   --note-color-bright: color-mix(
@@ -322,21 +322,11 @@ dialog h2 {
   );
 }
 
-.tonnetz-node[data-glow='preview'] .tonnetz-node-base {
-  fill: color-mix(
-    in oklab,
-    var(--note-color) var(--preview-note-mix-ratio),
-    var(--color-node-chromatic)
-  );
-  fill-opacity: 1;
-}
-
-.tonnetz-node--diatonic[data-glow='preview'] .tonnetz-node-base {
-  fill: color-mix(
-    in oklab,
-    var(--note-color) var(--preview-note-mix-ratio),
-    var(--color-node-diatonic)
-  );
+.tonnetz-node-preview-glow {
+  fill: var(--note-color);
+  fill-opacity: var(--preview-note-opacity);
+  pointer-events: none;
+  stroke: none;
 }
 
 .tonnetz-node[data-glow='selected'] .tonnetz-node-base {
@@ -348,17 +338,18 @@ dialog h2 {
   fill: var(--color-background);
 }
 
-.tonnetz-node-stored-outline {
-  fill: none;
-  pointer-events: none;
-  stroke: var(--note-color);
-  stroke-width: 3;
-}
-
 .tonnetz-node-sub-glow-outline {
   fill: none;
   pointer-events: none;
   stroke: var(--note-color);
+  stroke-width: 2;
+}
+
+.tonnetz-node-preview-sub-glow-outline {
+  fill: none;
+  pointer-events: none;
+  stroke: var(--note-color);
+  stroke-opacity: var(--preview-note-opacity);
   stroke-width: 2;
 }
 

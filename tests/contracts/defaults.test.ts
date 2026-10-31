@@ -101,9 +101,10 @@ describe('composition defaults', () => {
     expect(variables['--color-note-0']).toBe(theme.notePalette[0]);
     expect(variables['--pitch-band-opacity-preview']).toBe('0.12');
     expect(variables['--keyboard-band-opacity-selected']).toBe('1');
-    expect(variables['--preview-note-mix-ratio']).toBe(
-      `${theme.previewNoteOpacity * 100}%`,
+    expect(variables['--preview-note-opacity']).toBe(
+      String(theme.previewNoteOpacity),
     );
+    expect(variables).not.toHaveProperty('--preview-note-mix-ratio');
     expect(variables['--color-selection-outline']).toBe(theme.selectionOutline);
     expect(Object.isFrozen(variables)).toBe(true);
     expect(Object.isFrozen(theme.notePalette)).toBe(true);

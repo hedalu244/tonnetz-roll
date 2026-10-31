@@ -32,6 +32,7 @@ import type {
   KeyboardKey,
   RulerBar,
   SceneGlow,
+  SceneTint,
   SceneGridLine,
   SceneInput,
   SceneNoteRect,
@@ -93,10 +94,6 @@ function isBlackKey(midi: number): boolean {
 
 function pointKey(coord: LatticeCoord): string {
   return `${coord.u},${coord.v}`;
-}
-
-function storedKey(midi: MidiNote, coord: LatticeCoord): string {
-  return `${midi}:${pointKey(coord)}`;
 }
 
 function intersecting(rect: Rect, bounds: Rect): boolean {
@@ -251,18 +248,15 @@ function makeActiveSceneState(
   input: SceneInput,
   activeNotes: readonly Note[],
 ): Readonly<{
-  stored: Set<string>;
   glowByMidi: Map<MidiNote, SceneGlow>;
   glowByPitchClass: Map<number, SceneGlow>;
 }> {
-  const stored = new Set<string>();
   const glowByMidi = new Map<MidiNote, SceneGlow>();
   const glowByPitchClass = new Map<number, SceneGlow>();
   const selectedIds = new Set(input.session.selection);
   for (const note of activeNotes) {
     const value = midiForPitch(input.project, note.pitch, input.midiReference);
     if (value !== null) {
-      stored.add(storedKey(value, note.pitch.coord));
       const glow = Object.freeze({
         level: selectedIds.has(note.id) ? 'selected' : 'active',
         colorIndex: noteColorIndex(input.project, note.trackId),
@@ -271,7 +265,7 @@ function makeActiveSceneState(
       keepStrongerGlow(glowByPitchClass, pitchClass(value), glow);
     }
   }
-  return Object.freeze({ stored, glowByMidi, glowByPitchClass });
+  return Object.freeze({ glowByMidi, glowByPitchClass });
 }
 
 function keepStrongerGlow<Key>(
@@ -290,8 +284,6 @@ function keepStrongerGlow<Key>(
 
 function glowPriority(level: SceneGlow['level']): number {
   switch (level) {
-    case 'preview':
-      return 0;
     case 'active':
       return 1;
     case 'selected':
@@ -299,35 +291,24 @@ function glowPriority(level: SceneGlow['level']): number {
   }
 }
 
-function previewIsAtDisplayHead(input: SceneInput): boolean {
-  const preview = input.preview;
-  return (
-    preview !== null &&
-    preview.duration !== null &&
-    preview.start <= input.displayHead &&
-    input.displayHead <= preview.start + preview.duration
-  );
-}
+type PreviewGlow = Readonly<{
+  midi: MidiNote;
+  pitchClass: number;
+  tint: SceneTint;
+}>;
 
-function addPreviewGlow(
-  input: SceneInput,
-  glowByMidi: Map<MidiNote, SceneGlow>,
-  stored: Set<string>,
-): void {
+function makePreviewGlow(input: SceneInput): PreviewGlow | null {
   const preview = input.preview;
-  if (preview === null || !previewIsAtDisplayHead(input)) return;
+  if (preview === null) return null;
   const midi = midiForPitch(input.project, preview.pitch, input.midiReference);
-  if (midi === null) return;
-  stored.add(storedKey(midi, preview.pitch.coord));
-  if (!glowByMidi.has(midi)) {
-    glowByMidi.set(
-      midi,
-      Object.freeze({
-        level: 'preview',
-        colorIndex: noteColorIndex(input.project, input.session.editTrackId),
-      }),
-    );
-  }
+  if (midi === null) return null;
+  return Object.freeze({
+    midi,
+    pitchClass: pitchClass(midi),
+    tint: Object.freeze({
+      colorIndex: noteColorIndex(input.project, input.session.editTrackId),
+    }),
+  });
 }
 
 function latticeRange(
@@ -361,7 +342,7 @@ function buildTonnetzNodes(
   geometry: ViewGeometry,
   glowByMidi: ReadonlyMap<MidiNote, SceneGlow>,
   glowByPitchClass: ReadonlyMap<number, SceneGlow>,
-  stored: ReadonlySet<string>,
+  previewGlow: PreviewGlow | null,
 ): readonly TonnetzNode[] {
   const transform = geometry.tonnetz;
   const area = geometry.layout.tonnetz;
@@ -397,7 +378,7 @@ function buildTonnetzNodes(
       if (midi === null) continue;
       const pc = pitchClass(midi);
       const glow = glowByMidi.get(midi) ?? null;
-      const subGlow = glow === null ? (glowByPitchClass.get(pc) ?? null) : null;
+      const subGlow = glowByPitchClass.get(pc) ?? null;
       nodes.push(
         Object.freeze({
           coord,
@@ -409,12 +390,14 @@ function buildTonnetzNodes(
           }),
           label: NOTE_NAMES[pc] ?? 'C',
           diatonic: DIATONIC_PITCH_CLASSES.has(pc),
-          storedCoord: stored.has(storedKey(midi, coord)),
           glow,
+          previewGlow: previewGlow?.midi === midi ? previewGlow.tint : null,
           subGlow:
             subGlow === null
               ? null
               : Object.freeze({ colorIndex: subGlow.colorIndex }),
+          previewSubGlow:
+            previewGlow?.pitchClass === pc ? previewGlow.tint : null,
         }),
       );
     }
@@ -576,17 +559,21 @@ function buildPitchRowsAndKeys(
 function buildPitchBands(
   pitchRows: readonly PitchRow[],
   glowByMidi: ReadonlyMap<MidiNote, SceneGlow>,
+  previewGlow: PreviewGlow | null,
 ): readonly PitchBand[] {
   const bands: PitchBand[] = [];
   for (const row of pitchRows) {
-    const glow = glowByMidi.get(row.midi);
-    if (glow === undefined) continue;
+    const glow = glowByMidi.get(row.midi) ?? null;
+    const rowPreviewGlow =
+      previewGlow?.midi === row.midi ? previewGlow.tint : null;
+    if (glow === null && rowPreviewGlow === null) continue;
     bands.push(
       Object.freeze({
         midi: row.midi,
         y: row.rect.y,
         height: row.height,
         glow,
+        previewGlow: rowPreviewGlow,
       }),
     );
   }
@@ -874,19 +861,21 @@ export function buildScene(input: SceneInput): EditorScene {
     input.displayHead,
   );
   const active = makeActiveSceneState(input, activeNotes);
-  const stored = active.stored;
-  const glowByMidi = new Map(active.glowByMidi);
-  addPreviewGlow(input, glowByMidi, stored);
+  const previewGlow = makePreviewGlow(input);
   const nodes = buildTonnetzNodes(
     input,
     geometry,
-    glowByMidi,
+    active.glowByMidi,
     active.glowByPitchClass,
-    stored,
+    previewGlow,
   );
   const edges = buildTonnetzEdges(input, geometry.tonnetz, nodes);
   const pitch = buildPitchRowsAndKeys(input, geometry);
-  const pitchBands = buildPitchBands(pitch.pitchRows, glowByMidi);
+  const pitchBands = buildPitchBands(
+    pitch.pitchRows,
+    active.glowByMidi,
+    previewGlow,
+  );
   const editPosition = barBeatAt(input.project, input.session.editHead);
   return Object.freeze({
     geometry,

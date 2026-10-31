@@ -137,11 +137,6 @@ describe('C06 scene', () => {
     expect(equivalent.length).toBeGreaterThan(1);
     expect(equivalent.every(({ glow }) => glow?.level === 'active')).toBe(true);
     expect(
-      equivalent
-        .filter(({ storedCoord }) => storedCoord)
-        .map(({ coord }) => coord),
-    ).toEqual([{ u: 0, v: 0 }]);
-    expect(
       scene.tonnetz.nodes
         .filter(({ midi }) => midi === 72)
         .every(({ glow }) => glow === null),
@@ -154,22 +149,6 @@ describe('C06 scene', () => {
     expect(remaining.tonnetz.nodes.every(({ glow }) => glow === null)).toBe(
       true,
     );
-  });
-
-  test('does not outline a stored coordinate for a note away from the head', () => {
-    const project = createDefaultProject();
-    const active = makeNote(project, 'active', { u: 0, v: 0 }, 0, 120);
-    const inactive = makeNote(project, 'inactive', { u: 1, v: 1 }, 120, 120);
-    const scene = sceneWith(
-      makeInput({ ...project, notes: [active, inactive] }, { displayHead: 0 }),
-    );
-    const node = scene.tonnetz.nodes.find(
-      ({ coord }) => coord.u === 1 && coord.v === 1,
-    );
-
-    expect(node).toBeDefined();
-    expect(node!.glow).toBeNull();
-    expect(node!.storedCoord).toBe(false);
   });
 
   test('limits visible rows, notes, and lattice nodes to their viewports', () => {
@@ -310,7 +289,7 @@ describe('C06 scene', () => {
     expect(
       scene.tonnetz.nodes
         .filter(({ midi }) => midi === 72)
-        .every(({ glow, storedCoord }) => glow === null && !storedCoord),
+        .every(({ glow }) => glow === null),
     ).toBe(true);
     expect(input.project).toBe(project);
   });

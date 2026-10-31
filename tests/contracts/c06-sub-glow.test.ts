@@ -76,12 +76,16 @@ function previewAt(project: Project, coord: LatticeCoord) {
 }
 
 describe('C06 sub-glow', () => {
-  test('marks other octaves of an active pitch class with only a sub-glow', () => {
+  test('marks every node in an active pitch class with a sub-glow ring', () => {
     const project = createDefaultProject();
     const scene = makeScene(
-      makeInput({ ...project, notes: [makeNote(project, 'c4', C4)] }),
+      makeInput(
+        { ...project, notes: [makeNote(project, 'c4', C4)] },
+        { view: { ...createDefaultViewConfig(), tonnetzHorizontalRatio: 0.2 } },
+      ),
     );
 
+    expect(nodesAt(scene, 60).length).toBeGreaterThan(1);
     expect(nodesAt(scene, 48).length).toBeGreaterThan(0);
     expect(nodesAt(scene, 72).length).toBeGreaterThan(0);
     expect(nodesAt(scene, 48).every(({ subGlow }) => subGlow !== null)).toBe(
@@ -92,7 +96,8 @@ describe('C06 sub-glow', () => {
     );
     expect(
       nodesAt(scene, 60).every(
-        ({ glow, subGlow }) => glow?.level === 'active' && subGlow === null,
+        ({ glow, subGlow }) =>
+          glow?.level === 'active' && subGlow?.colorIndex === 0,
       ),
     ).toBe(true);
     expect(
@@ -131,6 +136,9 @@ describe('C06 sub-glow', () => {
     expect(nodesAt(scene, 72).every(({ glow }) => glow?.colorIndex === 1)).toBe(
       true,
     );
+    expect(
+      nodesAt(scene, 60).every(({ subGlow }) => subGlow?.colorIndex === 1),
+    ).toBe(true);
     expect(unlitOctaves.length).toBeGreaterThan(0);
     expect(unlitOctaves.every(({ subGlow }) => subGlow?.colorIndex === 1)).toBe(
       true,
@@ -194,7 +202,7 @@ describe('C06 sub-glow', () => {
     );
   });
 
-  test('does not create sub-glow from a preview and excludes its half-lit node', () => {
+  test('creates independent preview pitch and pitch-class layers', () => {
     const project = createDefaultProject();
     const previewOnly = makeScene(
       makeInput(project, { preview: previewAt(project, C4) }),
@@ -211,13 +219,34 @@ describe('C06 sub-glow', () => {
       previewOnly.tonnetz.nodes.every(({ subGlow }) => subGlow === null),
     ).toBe(true);
     expect(
+      nodesAt(previewOnly, 60).every(
+        ({ previewGlow, previewSubGlow }) =>
+          previewGlow?.colorIndex === 0 && previewSubGlow?.colorIndex === 0,
+      ),
+    ).toBe(true);
+    expect(
       nodesAt(activeWithPreview, 72).every(
-        ({ glow, subGlow }) => glow?.level === 'preview' && subGlow === null,
+        ({ glow, previewGlow, subGlow, previewSubGlow }) =>
+          glow === null &&
+          previewGlow?.colorIndex === 0 &&
+          subGlow?.colorIndex === 0 &&
+          previewSubGlow?.colorIndex === 0,
       ),
     ).toBe(true);
     expect(
       nodesAt(activeWithPreview, 48).every(({ subGlow }) => subGlow !== null),
     ).toBe(true);
+  });
+
+  test('does not expose saved coordinates in Scene nodes', () => {
+    const project = createDefaultProject();
+    const scene = makeScene(
+      makeInput({ ...project, notes: [makeNote(project, 'c4', C4)] }),
+    );
+
+    expect(scene.tonnetz.nodes.every((node) => !('storedCoord' in node))).toBe(
+      true,
+    );
   });
 
   test('ignores hidden tracks and percussion when collecting pitch classes', () => {

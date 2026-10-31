@@ -48,15 +48,18 @@ export type ViewGeometry = Readonly<{
   tonnetz: TonnetzTransform | null;
 }>;
 
-export type GlowLevel = 'preview' | 'active' | 'selected';
+export type GlowLevel = 'active' | 'selected';
 
 export type SceneGlow = Readonly<{ level: GlowLevel; colorIndex: number }>;
+
+export type SceneTint = Readonly<{ colorIndex: number }>;
 
 export type PitchBand = Readonly<{
   midi: MidiNote;
   y: number;
   height: number;
-  glow: SceneGlow;
+  glow: SceneGlow | null;
+  previewGlow: SceneTint | null;
 }>;
 
 export type TonnetzNode = Readonly<{
@@ -67,9 +70,10 @@ export type TonnetzNode = Readonly<{
   emphasisRadii: Readonly<{ ringRadius: number }>;
   label: string;
   diatonic: boolean;
-  storedCoord: boolean;
   glow: SceneGlow | null;
-  subGlow: Readonly<{ colorIndex: number }> | null;
+  previewGlow: SceneTint | null;
+  subGlow: SceneTint | null;
+  previewSubGlow: SceneTint | null;
 }>;
 
 export type TonnetzEdgeKind = 'minor-third' | 'major-third' | 'fifth';

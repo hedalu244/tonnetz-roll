@@ -67,6 +67,33 @@ async function openMidi(page: Page, bytes: Uint8Array): Promise<void> {
   await expect(page.locator('.piano-note')).toHaveCount(2);
 }
 
+async function dragRollPreview(
+  page: Page,
+  midi: number,
+  position: number,
+): Promise<void> {
+  const roll = await page.getByTestId('piano-roll-area').boundingBox();
+  const row = await page
+    .locator(`.piano-row[data-midi="${midi}"]`)
+    .boundingBox();
+  if (roll === null || row === null)
+    throw new Error('ピアノロールのセル座標を取得できません。');
+  const start = {
+    x: roll.x + roll.width * position,
+    y: row.y + row.height / 2,
+  };
+  await page.mouse.move(start.x, start.y);
+  await page.mouse.down();
+  await page.mouse.move(start.x + 40, start.y, { steps: 3 });
+  await expect(page.locator('.piano-preview')).toBeVisible();
+}
+
+async function seekToStart(page: Page): Promise<void> {
+  const axis = await page.getByTestId('time-axis-area').boundingBox();
+  if (axis === null) throw new Error('時間軸の座標を取得できません。');
+  await page.mouse.click(axis.x + 5, axis.y + axis.height / 2);
+}
+
 test('draws matching pitch bands across all regions without changing white keys', async ({
   page,
 }) => {
@@ -122,6 +149,169 @@ test('draws matching pitch bands across all regions without changing white keys'
     throw new Error('鍵盤とピアノロールの高さを取得できません。');
   expect(reference.height).toBe(rowHeight);
   expect(whiteKey.height).toBeGreaterThan(rowHeight);
+});
+
+test('rings every visible same-pitch node in a single-note section', async ({
+  page,
+}) => {
+  await ready(page);
+  await clickCenter(page, keyboardMidi(page, 51));
+  await seekToStart(page);
+  await page.keyboard.press('Escape');
+
+  const notes = page.locator(
+    '.tonnetz-node[data-midi="51"][data-glow="active"][data-sub-glow="true"]',
+  );
+  expect(await notes.count()).toBeGreaterThan(1);
+  await expect(
+    notes.first().locator('.tonnetz-node-sub-glow-outline'),
+  ).toBeVisible();
+  await page.screenshot({ path: 'test-results/h1-note.png' });
+});
+
+test('shows an unlit pitch preview in every region while dragging in the roll', async ({
+  page,
+}) => {
+  await ready(page);
+  await dragRollPreview(page, 51, 0.22);
+
+  await expect(
+    page
+      .locator(
+        '.tonnetz-node[data-midi="51"][data-preview-glow="true"]:not([data-glow])',
+      )
+      .first(),
+  ).toBeVisible();
+  for (const area of ['tonnetz', 'keyboard', 'roll']) {
+    await expect(
+      page.locator(
+        `.pitch-band[data-band-area="${area}"][data-band-midi="51"][data-glow="preview"]`,
+      ),
+    ).toBeVisible();
+  }
+  await page.screenshot({ path: 'test-results/h1-preview-unlit.png' });
+  await page.mouse.up();
+});
+
+test('keeps same-color preview over a lit pitch as a separate layer', async ({
+  page,
+}) => {
+  await ready(page);
+  await clickCenter(page, keyboardMidi(page, 51));
+  await seekToStart(page);
+  await page.keyboard.press('Escape');
+  await expect(
+    page.locator('.tonnetz-node[data-midi="51"][data-glow="active"]').first(),
+  ).toBeVisible();
+  await dragRollPreview(page, 51, 0.72);
+
+  const node = page
+    .locator(
+      '.tonnetz-node[data-midi="51"][data-glow="active"][data-preview-glow="true"]',
+    )
+    .first();
+  await expect(node).toBeVisible();
+  await expect(
+    page.locator('.pitch-band[data-band-area="tonnetz"][data-band-midi="51"]'),
+  ).toHaveCount(2);
+  const opacities = await node.evaluate((element) => {
+    const base = element.querySelector('.tonnetz-node-base');
+    const preview = element.querySelector('.tonnetz-node-preview-glow');
+    const label = element.querySelector('.tonnetz-node-label');
+    if (base === null || preview === null || label === null)
+      throw new Error('ノードの発光層またはラベルがありません。');
+    return {
+      node: getComputedStyle(element).opacity,
+      base: getComputedStyle(base).fillOpacity,
+      baseFill: getComputedStyle(base).fill,
+      preview: getComputedStyle(preview).fillOpacity,
+      previewFill: getComputedStyle(preview).fill,
+      label: getComputedStyle(label).fill,
+    };
+  });
+  expect(opacities.node).toBe('1');
+  expect(opacities.base).toBe('1');
+  expect(opacities.preview).toBe('0.42');
+  expect(opacities.label).not.toBe('none');
+  expect(opacities.baseFill).toBe(opacities.previewFill);
+  await expect(node.locator('.tonnetz-node-label')).toBeVisible();
+  await page.screenshot({ path: 'test-results/h1-preview-same-color.png' });
+  await page.mouse.up();
+});
+
+test('shows roll input far from the edit head while bands and nodes glow', async ({
+  page,
+}) => {
+  await ready(page);
+  await dragRollPreview(page, 51, 0.72);
+
+  const headX = await page
+    .locator('.edit-head-line')
+    .evaluate((line) => line.getBoundingClientRect().x);
+  const previewX = await page
+    .locator('.piano-preview')
+    .evaluate((preview) => preview.getBoundingClientRect().x);
+  expect(previewX - headX).toBeGreaterThan(200);
+  for (const [area, testId] of [
+    ['tonnetz', 'tonnetz-area'],
+    ['keyboard', 'keyboard-area'],
+    ['roll', 'piano-roll-area'],
+  ] as const) {
+    await expect(
+      page.locator(
+        `[data-testid="${testId}"] [data-band-area="${area}"][data-band-midi="51"][data-glow="preview"]`,
+      ),
+    ).toBeVisible();
+  }
+  await expect(
+    page
+      .locator(
+        '[data-testid="tonnetz-area"] .tonnetz-node[data-midi="51"][data-preview-glow="true"]',
+      )
+      .first(),
+  ).toBeVisible();
+  await page.screenshot({ path: 'test-results/h1-preview-far.png' });
+  await page.mouse.up();
+});
+
+test('keeps track glow colors independent while previewing another track pitch', async ({
+  page,
+}) => {
+  await ready(page);
+  await openMidi(page, multiTrackMidi());
+  await dragRollPreview(page, 64, 0.72);
+
+  const node = page
+    .locator(
+      '.tonnetz-node[data-midi="64"][data-glow="active"][data-preview-glow="true"]',
+    )
+    .first();
+  await expect(node).toBeVisible();
+  const colors = await node.evaluate((element) => {
+    const base = element.querySelector('.tonnetz-node-base');
+    const preview = element.querySelector('.tonnetz-node-preview-glow');
+    const ring = element.querySelector('.tonnetz-node-sub-glow-outline');
+    const previewRing = element.querySelector(
+      '.tonnetz-node-preview-sub-glow-outline',
+    );
+    if (
+      base === null ||
+      preview === null ||
+      ring === null ||
+      previewRing === null
+    )
+      throw new Error('ノードの音高層またはピッチクラス層がありません。');
+    return {
+      base: getComputedStyle(base).fill,
+      preview: getComputedStyle(preview).fill,
+      ring: getComputedStyle(ring).stroke,
+      previewRing: getComputedStyle(previewRing).stroke,
+    };
+  });
+  expect(colors.base).not.toBe(colors.preview);
+  expect(colors.ring).not.toBe(colors.previewRing);
+  await page.screenshot({ path: 'test-results/h1-preview-other-track.png' });
+  await page.mouse.up();
 });
 
 test('shows octave sub-glow only on Tonnetz nodes and preserves their fill', async ({
@@ -189,72 +379,26 @@ test('shows octave sub-glow only on Tonnetz nodes and preserves their fill', asy
   await page.mouse.move(roll.x + 80, roll.y + roll.height / 2, { steps: 5 });
   await expect(page.locator('.piano-preview')).toBeVisible();
   const previewNode = page.locator(
-    '.tonnetz-node--diatonic[data-glow="preview"][data-midi="48"]',
+    '.tonnetz-node--diatonic[data-preview-glow="true"][data-midi="48"]',
   );
   await expect(previewNode).toBeVisible();
   const previewNodeStyle = await previewNode.evaluate((node) => {
     const base = node.querySelector('.tonnetz-node-base');
+    const preview = node.querySelector('.tonnetz-node-preview-glow');
     const label = node.querySelector('.tonnetz-node-label');
-    if (base === null || label === null)
+    if (base === null || preview === null || label === null)
       throw new Error('プレビューのノード要素がありません。');
     return {
       opacity: getComputedStyle(node).opacity,
-      fill: getComputedStyle(base).fill,
+      baseOpacity: getComputedStyle(base).fillOpacity,
+      previewOpacity: getComputedStyle(preview).fillOpacity,
       labelFill: getComputedStyle(label).fill,
     };
   });
-  const originalDiatonicStyle = await page
-    .locator('.tonnetz-node--diatonic:not([data-glow]) .tonnetz-node-base')
-    .first()
-    .evaluate((shape) => {
-      const label = shape.parentElement?.querySelector('.tonnetz-node-label');
-      if (label === null || label === undefined)
-        throw new Error('ダイアトニックノードのラベルがありません。');
-      return {
-        fill: getComputedStyle(shape).fill,
-        labelFill: getComputedStyle(label).fill,
-      };
-    });
   expect(previewNodeStyle.opacity).toBe('1');
-  expect(previewNodeStyle.fill).not.toBe(originalDiatonicStyle.fill);
-  expect(previewNodeStyle.labelFill).toBe(originalDiatonicStyle.labelFill);
-
-  const chromaticNode = page
-    .locator('.tonnetz-node--chromatic[data-midi="61"]')
-    .first();
-  await expect(chromaticNode).not.toHaveAttribute('data-glow');
-  await chromaticNode.evaluate((node) => {
-    node.setAttribute('data-glow', 'preview');
-    node.style.setProperty('--note-color', 'var(--color-note-0)');
-  });
-  const chromaticPreviewStyle = await chromaticNode.evaluate((node) => {
-    const base = node.querySelector('.tonnetz-node-base');
-    const label = node.querySelector('.tonnetz-node-label');
-    if (base === null || label === null)
-      throw new Error('半発光のノード要素がありません。');
-    return {
-      opacity: getComputedStyle(node).opacity,
-      fill: getComputedStyle(base).fill,
-      labelFill: getComputedStyle(label).fill,
-    };
-  });
-  const originalChromaticStyle = await page
-    .locator('.tonnetz-node--chromatic:not([data-glow]) .tonnetz-node-base')
-    .first()
-    .evaluate((shape) => {
-      const label = shape.parentElement?.querySelector('.tonnetz-node-label');
-      if (label === null || label === undefined)
-        throw new Error('クロマチックノードのラベルがありません。');
-      return {
-        fill: getComputedStyle(shape).fill,
-        labelFill: getComputedStyle(label).fill,
-      };
-    });
-  expect(chromaticPreviewStyle.opacity).toBe('1');
-  expect(chromaticPreviewStyle.fill).not.toBe(originalChromaticStyle.fill);
-  expect(chromaticPreviewStyle.labelFill).toBe(
-    originalChromaticStyle.labelFill,
-  );
+  expect(previewNodeStyle.baseOpacity).toBe('1');
+  expect(previewNodeStyle.previewOpacity).toBe('0.42');
+  expect(previewNodeStyle.labelFill).not.toBe('none');
   await expect(
     page.locator('.tonnetz-node[data-midi="52"][data-sub-glow="true"]'),
   ).toBeVisible();
@@ -344,7 +488,9 @@ test('keeps preview bands and the piano ghost translucent while dragging from To
   );
   expect(previewLabelX).toBeLessThan(start.x);
   await expect(
-    page.locator('.tonnetz-node[data-midi="64"][data-glow="preview"]').first(),
+    page
+      .locator('.tonnetz-node[data-midi="64"][data-preview-glow="true"]')
+      .first(),
   ).toBeVisible();
   await expect(
     page.locator('[data-band-area="tonnetz"][data-band-midi="64"]'),
