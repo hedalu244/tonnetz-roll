@@ -14,7 +14,7 @@ import {
   type GestureStart,
   type GestureState,
 } from '../../src/application/interaction';
-import { createProject } from '../fixtures/project';
+import { createProject, deepFreeze } from '../fixtures/project';
 
 const value = <T>(result: { ok: true; value: T } | { ok: false }): T => {
   if (!result.ok) throw new Error('property fixture value is invalid');
@@ -65,22 +65,29 @@ describe('C05 gesture properties', () => {
         let state: GestureState = { status: 'idle' };
         let commits = 0;
         let starts = 0;
-        let stops = 0;
         let firstTerminal: GestureInput['type'] | null = null;
 
-        const begun = reduceGesture(state, { type: 'begin', context });
+        const begun = reduceGesture(
+          state,
+          deepFreeze({ type: 'begin', context }),
+        );
         state = begun.state;
         if (begun.audition?.type === 'start') starts += 1;
+        let finishes = 0;
+        let cuts = 0;
 
         for (const event of [
           ...events,
           { type: 'cancel', reason: 'escape' } as const,
         ]) {
-          const result = reduceGesture(state, event);
+          const result = reduceGesture(state, deepFreeze(event));
           state = result.state;
           if (result.commit !== null) commits += 1;
           if (result.audition?.type === 'start') starts += 1;
-          if (result.audition?.type === 'stop') stops += 1;
+          if (result.audition?.type === 'stop') {
+            if (result.audition.mode === 'finish') finishes += 1;
+            else cuts += 1;
+          }
           if (
             firstTerminal === null &&
             (event.type === 'end' || event.type === 'cancel')
@@ -90,7 +97,15 @@ describe('C05 gesture properties', () => {
 
         expect(commits).toBeLessThanOrEqual(1);
         if (firstTerminal === 'cancel') expect(commits).toBe(0);
-        expect(starts).toBe(stops);
+        expect(starts).toBe(finishes + cuts);
+        if (firstTerminal === 'end') {
+          expect(finishes).toBe(1);
+          expect(cuts).toBe(0);
+        }
+        if (firstTerminal === 'cancel') {
+          expect(finishes).toBe(0);
+          expect(cuts).toBe(1);
+        }
       }),
     );
   });

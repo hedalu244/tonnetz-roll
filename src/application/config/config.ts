@@ -37,6 +37,17 @@ export type InteractionConfig = Readonly<{
   keymap: Keymap;
 }>;
 
+export type AudioConfig = Readonly<{
+  waveform: 'sine' | 'square' | 'sawtooth' | 'triangle';
+  volume: number;
+  attackSeconds: number;
+  releaseSeconds: number;
+  auditionDurationSeconds: number;
+  scheduleAheadSeconds: number;
+  schedulerIntervalMs: number;
+  startLeadSeconds: number;
+}>;
+
 export type OklchColor = `oklch(${string})`;
 
 export type ThemeConfig = Readonly<{

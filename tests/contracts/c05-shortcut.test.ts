@@ -97,13 +97,15 @@ describe('C05 shortcuts', () => {
     ).toBeNull();
   });
 
-  test('allows only cancel during a gesture', () => {
+  test('allows cancel and playback toggle during a gesture', () => {
     const context = { ...idle, gestureActive: true };
     expect(resolveShortcut(chord('Escape'), context, keymap)).toBe('cancel');
     expect(
       resolveShortcut(chord('z', { ctrl: true }), context, keymap),
     ).toBeNull();
-    expect(resolveShortcut(chord('Space'), context, keymap)).toBeNull();
+    expect(resolveShortcut(chord('Space'), context, keymap)).toBe(
+      'toggle-playback',
+    );
   });
 
   test('blocks editing commands during playback while preserving transport commands', () => {

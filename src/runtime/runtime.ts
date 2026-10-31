@@ -7,12 +7,17 @@ import {
   undo,
 } from '../application/editor';
 import type { EditorSession, EditorState } from '../application/editor';
-import type { InteractionConfig, ViewConfig } from '../application/config';
+import type {
+  AudioConfig,
+  InteractionConfig,
+  ViewConfig,
+} from '../application/config';
 import { buildScene, hitTest } from '../application/scene';
 import type { EditorScene, SceneSize } from '../application/scene';
 import { reduceGesture } from '../application/interaction';
 import type {
   AppSnapshot,
+  AuditionRequest,
   CancelReason,
   EditorController,
   EditorIntent,
@@ -20,16 +25,21 @@ import type {
   Notice,
 } from '../application/interaction';
 import {
+  makeAudioSeconds,
   makeDuration,
   makeNoteId,
+  makeRunId,
   makeTick,
   makeVelocity,
+  makeVoiceId,
 } from '../core/model';
 import type {
   LatticePitch,
   MidiNote,
   NoteId,
   Project,
+  Result,
+  RunId,
   Tick,
   TrackId,
 } from '../core/model';
@@ -39,11 +49,23 @@ import {
   xToTick,
 } from '../core/geometry';
 import type { Point, SnapPolicy } from '../core/geometry';
-import { pitchFromMidi } from '../core/pitch';
+import { pitchFromMidi, resolvePitch } from '../core/pitch';
 import type { MidiPitchReference } from '../core/pitch';
+import type { AudioPort, TimerPort, VoicePlan } from '../ports';
+import type { AudioError } from '../ports';
+import {
+  playbackTick,
+  planWindow,
+  startTransport,
+  transportEndsAt,
+} from '../application/transport';
+import type { TransportState } from '../application/transport';
 
 export type EditorPorts = Readonly<{
   nextNoteId: () => string;
+  audio: AudioPort;
+  timers: TimerPort;
+  nextRunId: () => string;
 }>;
 
 export type EditorInitialState = Readonly<{
@@ -51,11 +73,13 @@ export type EditorInitialState = Readonly<{
   session: EditorSession;
   view: ViewConfig;
   interaction: InteractionConfig;
+  audio: AudioConfig;
   midiReference: MidiPitchReference;
   size: SceneSize;
 }>;
 
 const IDLE_GESTURE: GestureState = Object.freeze({ status: 'idle' });
+const STOPPED_TRANSPORT: TransportState = Object.freeze({ status: 'stopped' });
 
 function samePoint(left: Point, right: Point): boolean {
   return left.x === right.x && left.y === right.y;
@@ -99,7 +123,20 @@ export function createEditor(
   let notices: readonly Notice[] = Object.freeze([]);
   let noticeIndex = 0;
   let disposed = false;
+  let transport: TransportState = STOPPED_TRANSPORT;
+  let playHead: number | null = null;
+  let playbackPending = false;
+  let playbackOperation = 0;
+  let auditionOperation = 0;
+  let auditionRun: RunId | null = null;
+  let auditionMidi: MidiNote | null = null;
+  let playbackPlannedUntil = 0;
+  let playbackCleanups: (() => void)[] = [];
   const listeners = new Set<() => void>();
+
+  function isPlaybackLocked(): boolean {
+    return playbackPending || transport.status === 'playing';
+  }
 
   function currentPreview() {
     return gesture.status === 'active' ? gesture.preview : null;
@@ -110,9 +147,9 @@ export function createEditor(
       project: editor.project,
       session: editor.session,
       preview: currentPreview(),
-      auditionMidi: [],
-      displayHead: editor.session.editHead,
-      playHead: null,
+      auditionMidi: auditionMidi === null ? [] : [auditionMidi],
+      displayHead: playHead ?? editor.session.editHead,
+      playHead,
       view: initial.view,
       midiReference: initial.midiReference,
       size,
@@ -124,6 +161,7 @@ export function createEditor(
       editor,
       scene: makeScene(),
       gestureActive: gesture.status === 'active',
+      playing: isPlaybackLocked(),
       canUndo: canUndo(editor),
       canRedo: canRedo(editor),
       notices,
@@ -137,15 +175,28 @@ export function createEditor(
     previousGesture: GestureState,
     previousSize: SceneSize,
     previousNotices: readonly Notice[],
+    previousTransport: TransportState,
+    previousPlaybackLocked: boolean,
+    previousPlayHead: number | null,
+    previousAuditionMidi: MidiNote | null,
   ): void {
     if (
       previousEditor === editor &&
       previousGesture === gesture &&
       sameSize(previousSize, size) &&
-      previousNotices === notices
+      previousNotices === notices &&
+      previousTransport === transport &&
+      previousPlaybackLocked === isPlaybackLocked() &&
+      previousPlayHead === playHead &&
+      previousAuditionMidi === auditionMidi
     ) {
       return;
     }
+    publishSnapshot();
+  }
+
+  function publishSnapshot(): void {
+    if (disposed) return;
     snapshot = makeSnapshot();
     for (const listener of [...listeners]) {
       if (listeners.has(listener)) listener();
@@ -165,6 +216,273 @@ export function createEditor(
         message,
       }),
     ]);
+  }
+
+  function clearPlaybackTimers(): void {
+    const cleanups = playbackCleanups;
+    playbackCleanups = [];
+    for (const cleanup of cleanups) cleanup();
+  }
+
+  function stopAudition(): void {
+    auditionOperation += 1;
+    const run = auditionRun;
+    auditionRun = null;
+    auditionMidi = null;
+    if (run !== null) ports.audio.cancelRun(run, ports.audio.now());
+  }
+
+  function finishAudition(): void {
+    auditionMidi = null;
+  }
+
+  function stopPlayback(publish = true): void {
+    playbackOperation += 1;
+    playbackPending = false;
+    const current = transport;
+    const wasPlaying = current.status === 'playing';
+    if (wasPlaying) {
+      transport = STOPPED_TRANSPORT;
+      playHead = null;
+      clearPlaybackTimers();
+      ports.audio.cancelRun(current.runId, ports.audio.now());
+    }
+    if (wasPlaying && publish) publishSnapshot();
+  }
+
+  function stopWithNotice(message: string): void {
+    addNotice(message);
+    stopPlayback(false);
+    publishSnapshot();
+  }
+
+  function scheduleWindow(
+    state: Extract<TransportState, { status: 'playing' }>,
+    from: number,
+    to: number,
+    initial: boolean,
+  ): boolean {
+    const fromTime = makeAudioSeconds(from);
+    const toTime = makeAudioSeconds(to);
+    if (!fromTime.ok || !toTime.ok) {
+      stopWithNotice('再生時刻を計算できません。');
+      return false;
+    }
+    const voices = planWindow(
+      state,
+      { from: fromTime.value, to: toTime.value, initial },
+      { includeSustainedAtStart: true },
+    );
+    const result = ports.audio.schedule(state.runId, voices);
+    if (!result.ok) {
+      ports.audio.cancelRun(state.runId, ports.audio.now());
+      stopWithNotice(result.error.message);
+      return false;
+    }
+    return true;
+  }
+
+  function scheduleNextWindow(runId: RunId): void {
+    if (disposed || transport.status !== 'playing' || transport.runId !== runId)
+      return;
+    const state = transport;
+    const now = ports.audio.now();
+    if (now >= transportEndsAt(state)) {
+      stopPlayback();
+      return;
+    }
+    const ahead = initial.audio.scheduleAheadSeconds;
+    if (now - playbackPlannedUntil >= ahead) {
+      stopWithNotice('再生タイマーが停止したため、再生を終了しました。');
+      return;
+    }
+    const to = Math.min(now + ahead, transportEndsAt(state));
+    if (to <= playbackPlannedUntil) {
+      const readiness = ports.audio.schedule(runId, []);
+      if (!readiness.ok) stopWithNotice(readiness.error.message);
+      return;
+    }
+    const from = playbackPlannedUntil;
+    if (!scheduleWindow(state, from, to, false)) return;
+    playbackPlannedUntil = to;
+  }
+
+  function updatePlaybackHead(runId: RunId): void {
+    if (disposed || transport.status !== 'playing' || transport.runId !== runId)
+      return;
+    const state = transport;
+    const now = ports.audio.now();
+    if (now >= transportEndsAt(state)) {
+      stopPlayback();
+      return;
+    }
+    const next = playbackTick(state, now);
+    if (next === null || next === playHead) return;
+    playHead = next;
+    publishSnapshot();
+  }
+
+  function activatePlayback(
+    state: Extract<TransportState, { status: 'playing' }>,
+  ): void {
+    transport = state;
+    playHead = state.startTick;
+    const initialTo = Math.min(
+      state.audioStartedAt + initial.audio.scheduleAheadSeconds,
+      transportEndsAt(state),
+    );
+    if (!scheduleWindow(state, state.audioStartedAt, initialTo, true)) return;
+    playbackPlannedUntil = initialTo;
+    const cleanups: (() => void)[] = [];
+    try {
+      cleanups.push(
+        ports.timers.every(initial.audio.schedulerIntervalMs, () =>
+          scheduleNextWindow(state.runId),
+        ),
+      );
+      cleanups.push(
+        ports.timers.onFrame(() => updatePlaybackHead(state.runId)),
+      );
+      playbackCleanups = cleanups;
+    } catch {
+      for (const cleanup of cleanups) cleanup();
+      stopWithNotice('再生タイマーを開始できません。');
+      return;
+    }
+    publishSnapshot();
+  }
+
+  function startPlayback(): void {
+    if (isPlaybackLocked() || disposed) return;
+    if (gesture.status === 'active')
+      applyGestureInput({ type: 'cancel', reason: 'playback-start' });
+    stopAudition();
+    playbackOperation += 1;
+    const operation = playbackOperation;
+    playbackPending = true;
+    const madeRunId = makeRunId(ports.nextRunId());
+    if (!madeRunId.ok) {
+      playbackPending = false;
+      addNotice(madeRunId.error.message);
+      publishSnapshot();
+      return;
+    }
+    const runId = madeRunId.value;
+    void (async () => {
+      let ready: Result<void, AudioError> | null;
+      try {
+        ready = await ports.audio.ensureReady();
+      } catch {
+        ready = null;
+      }
+      if (disposed || operation !== playbackOperation) return;
+      playbackPending = false;
+      if (ready === null || !ready.ok) {
+        addNotice(ready?.error.message ?? '音声を初期化できませんでした。');
+        publishSnapshot();
+        return;
+      }
+      const now = ports.audio.now();
+      const startTime = makeAudioSeconds(now + initial.audio.startLeadSeconds);
+      if (!startTime.ok) {
+        addNotice(startTime.error.message);
+        publishSnapshot();
+        return;
+      }
+      const state = startTransport(
+        editor.project,
+        editor.session.editHead,
+        runId,
+        startTime.value,
+      );
+      if (state === null) {
+        publishSnapshot();
+        return;
+      }
+      activatePlayback(state);
+    })();
+  }
+
+  function togglePlayback(publish = true): void {
+    if (isPlaybackLocked()) {
+      stopPlayback(publish);
+      return;
+    }
+    startPlayback();
+  }
+
+  function handleAudition(request: AuditionRequest | null): void {
+    if (request === null) return;
+    if (request.type === 'stop') {
+      if (request.mode === 'finish') finishAudition();
+      else stopAudition();
+      return;
+    }
+    if (isPlaybackLocked() || disposed) return;
+    stopAudition();
+    const operation = ++auditionOperation;
+    const madeRunId = makeRunId(ports.nextRunId());
+    if (!madeRunId.ok) {
+      addNotice(madeRunId.error.message);
+      return;
+    }
+    const pitch = resolvePitch(editor.project.space, request.pitch);
+    if (!pitch.ok) {
+      addNotice(pitch.error.message);
+      return;
+    }
+    const run = madeRunId.value;
+    const voiceId = makeVoiceId(`audition:${run}`);
+    if (!voiceId.ok) {
+      addNotice(voiceId.error.message);
+      return;
+    }
+    auditionRun = run;
+    auditionMidi = request.midi;
+    void (async () => {
+      let ready: Result<void, AudioError> | null;
+      try {
+        ready = await ports.audio.ensureReady();
+      } catch {
+        ready = null;
+      }
+      if (disposed || operation !== auditionOperation || auditionRun !== run) {
+        return;
+      }
+      if (ready === null || !ready.ok) {
+        auditionRun = null;
+        auditionMidi = null;
+        addNotice(ready?.error.message ?? '音声を初期化できませんでした。');
+        publishSnapshot();
+        return;
+      }
+      const startsAt = ports.audio.now();
+      const endsAt = makeAudioSeconds(
+        startsAt + initial.audio.auditionDurationSeconds,
+      );
+      const voice: VoicePlan = Object.freeze({
+        voiceId: voiceId.value,
+        frequencyHz: pitch.value.frequencyHz,
+        velocity: request.velocity,
+        startsAt,
+        endsAt: endsAt.ok ? endsAt.value : startsAt,
+      });
+      if (!endsAt.ok) {
+        auditionRun = null;
+        auditionMidi = null;
+        addNotice(endsAt.error.message);
+        publishSnapshot();
+        return;
+      }
+      const result = ports.audio.schedule(run, [voice]);
+      if (!result.ok) {
+        ports.audio.cancelRun(run, ports.audio.now());
+        auditionRun = null;
+        auditionMidi = null;
+        addNotice(result.error.message);
+        publishSnapshot();
+      }
+    })();
   }
 
   function updateSession(changes: Partial<EditorSession>): void {
@@ -200,6 +518,7 @@ export function createEditor(
         ? gesture
         : transition.state;
     gesture = nextGesture;
+    handleAudition(transition.audition);
 
     if (transition.commit !== null) {
       const result = commitEdit(
@@ -294,6 +613,7 @@ export function createEditor(
       },
     });
     gesture = transition.state;
+    handleAudition(transition.audition);
   }
 
   function pitchForMidi(
@@ -335,11 +655,14 @@ export function createEditor(
       return;
     }
     if (hit.kind === 'timeline') {
+      if (isPlaybackLocked()) stopPlayback(false);
       const snap = snapPolicy('nearest');
       if (snap === null) return;
       updateHead(xToTick(scene.geometry.timeAxis, hit.x, snap));
       return;
     }
+
+    if (isPlaybackLocked()) return;
 
     let source: 'tonnetz' | 'keyboard' | 'roll';
     let pitch: LatticePitch | null;
@@ -421,6 +744,7 @@ export function createEditor(
   ): void {
     switch (command.command) {
       case 'delete-selection': {
+        if (isPlaybackLocked()) return;
         if (editor.session.selection.length === 0) return;
         const result = commitEdit(
           editor,
@@ -432,9 +756,11 @@ export function createEditor(
         return;
       }
       case 'undo':
+        if (isPlaybackLocked()) return;
         editor = undo(editor);
         return;
       case 'redo':
+        if (isPlaybackLocked()) return;
         editor = redo(editor);
         return;
       case 'seek-previous-grid':
@@ -447,6 +773,7 @@ export function createEditor(
         cancelSelectionOrGesture();
         return;
       case 'toggle-playback':
+        togglePlayback(false);
         return;
     }
   }
@@ -471,6 +798,10 @@ export function createEditor(
       const previousGesture = gesture;
       const previousSize = size;
       const previousNotices = notices;
+      const previousTransport = transport;
+      const previousPlaybackLocked = isPlaybackLocked();
+      const previousPlayHead = playHead;
+      const previousAuditionMidi = auditionMidi;
 
       switch (intent.type) {
         case 'pointer-down':
@@ -493,6 +824,12 @@ export function createEditor(
         case 'cancel-gesture':
           applyGestureInput({ type: 'cancel', reason: intent.reason });
           break;
+        case 'app-hidden':
+          if (gesture.status === 'active')
+            applyGestureInput({ type: 'cancel', reason: 'window-blur' });
+          stopAudition();
+          stopPlayback(false);
+          break;
         case 'shortcut':
           shortcut(intent);
           break;
@@ -512,11 +849,22 @@ export function createEditor(
         previousGesture,
         previousSize,
         previousNotices,
+        previousTransport,
+        previousPlaybackLocked,
+        previousPlayHead,
+        previousAuditionMidi,
       );
     },
     dispose(): void {
       if (disposed) return;
       disposed = true;
+      if (gesture.status === 'active')
+        applyGestureInput({ type: 'cancel', reason: 'window-blur' });
+      stopAudition();
+      stopPlayback();
+      ports.audio.stopAll(ports.audio.now());
+      ports.audio.dispose();
+      clearPlaybackTimers();
       listeners.clear();
     },
   };

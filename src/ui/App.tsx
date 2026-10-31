@@ -30,19 +30,19 @@ export function App({ controller, keymap }: AppProps) {
     keymap,
     onIntent,
     gestureActive: snapshot.gestureActive,
+    playing: snapshot.playing,
   });
 
   useEffect(() => {
-    const cancel = () =>
-      onIntent({ type: 'cancel-gesture', reason: 'window-blur' });
-    const cancelWhenHidden = () => {
-      if (document.hidden) cancel();
+    const stop = () => onIntent({ type: 'app-hidden' });
+    const stopWhenHidden = () => {
+      if (document.hidden) stop();
     };
-    window.addEventListener('blur', cancel);
-    document.addEventListener('visibilitychange', cancelWhenHidden);
+    window.addEventListener('blur', stop);
+    document.addEventListener('visibilitychange', stopWhenHidden);
     return () => {
-      window.removeEventListener('blur', cancel);
-      document.removeEventListener('visibilitychange', cancelWhenHidden);
+      window.removeEventListener('blur', stop);
+      document.removeEventListener('visibilitychange', stopWhenHidden);
     };
   }, [onIntent]);
 
@@ -55,17 +55,26 @@ export function App({ controller, keymap }: AppProps) {
         <div className="toolbar-controls">
           <button
             type="button"
-            disabled={!snapshot.canUndo}
+            disabled={!snapshot.canUndo || snapshot.playing}
             onClick={() => dispatch({ type: 'shortcut', command: 'undo' })}
           >
             Undo
           </button>
           <button
             type="button"
-            disabled={!snapshot.canRedo}
+            disabled={!snapshot.canRedo || snapshot.playing}
             onClick={() => dispatch({ type: 'shortcut', command: 'redo' })}
           >
             Redo
+          </button>
+          <button
+            type="button"
+            aria-pressed={snapshot.playing}
+            onClick={() =>
+              dispatch({ type: 'shortcut', command: 'toggle-playback' })
+            }
+          >
+            {snapshot.playing ? '停止' : '再生'}
           </button>
           <button
             type="button"

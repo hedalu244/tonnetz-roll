@@ -1,0 +1,497 @@
+import { describe, expect, test } from 'vitest';
+import {
+  createDefaultAudioConfig,
+  createDefaultInteractionConfig,
+  createDefaultSession,
+  createDefaultViewConfig,
+  DEFAULT_MIDI_REFERENCE,
+} from '../../src/composition/defaults';
+import { err, makeAudioSeconds, makeDuration, ok } from '../../src/core/model';
+import type { AudioSeconds, Result } from '../../src/core/model';
+import type {
+  AudioError,
+  AudioPort,
+  TimerPort,
+  VoicePlan,
+} from '../../src/ports';
+import type {
+  EditorController,
+  EditorIntent,
+} from '../../src/application/interaction';
+import { createEditor, type EditorInitialState } from '../../src/runtime';
+import { createProject, deepFreeze } from '../fixtures/project';
+
+const SIZE = Object.freeze({ width: 1100, height: 640 });
+
+function audioTime(seconds: number): AudioSeconds {
+  const result = makeAudioSeconds(seconds);
+  if (!result.ok) throw new Error('audio clock fixture is invalid');
+  return result.value;
+}
+
+class ManualAudioPort implements AudioPort {
+  time = 0;
+  deferReady = false;
+  failOnEmptySchedule = false;
+  readyResult: Result<void, AudioError> = ok(undefined);
+  readyResolvers: Array<(result: Result<void, AudioError>) => void> = [];
+  scheduleCalls: Array<
+    Readonly<{ run: string; voices: readonly VoicePlan[] }>
+  > = [];
+  cancelCalls: Array<Readonly<{ run: string; at: number }>> = [];
+  ensureCalls = 0;
+  stopAllCalls = 0;
+  disposeCalls = 0;
+
+  ensureReady(): Promise<Result<void, AudioError>> {
+    this.ensureCalls += 1;
+    if (!this.deferReady) return Promise.resolve(this.readyResult);
+    return new Promise((resolve) => this.readyResolvers.push(resolve));
+  }
+
+  resolveReady(
+    index: number,
+    result: Result<void, AudioError> = ok(undefined),
+  ): void {
+    this.readyResolvers[index]?.(result);
+  }
+
+  now() {
+    return audioTime(this.time);
+  }
+
+  schedule(
+    run: Parameters<AudioPort['schedule']>[0],
+    voices: readonly VoicePlan[],
+  ) {
+    this.scheduleCalls.push(Object.freeze({ run, voices }));
+    if (voices.length === 0 && this.failOnEmptySchedule) {
+      const error: AudioError = Object.freeze({
+        code: 'AudioSuspended',
+        message: '音声出力が停止しています。',
+      });
+      return err(error);
+    }
+    return ok(undefined);
+  }
+
+  cancelRun(
+    run: Parameters<AudioPort['cancelRun']>[0],
+    at: Parameters<AudioPort['cancelRun']>[1],
+  ): void {
+    this.cancelCalls.push(Object.freeze({ run, at }));
+  }
+
+  stopAll(): void {
+    this.stopAllCalls += 1;
+  }
+
+  dispose(): void {
+    this.disposeCalls += 1;
+  }
+}
+
+type ManualTask = { callback: () => void; active: boolean };
+
+class ManualTimerPort implements TimerPort {
+  readonly intervals: Array<ManualTask & { intervalMs: number }> = [];
+  readonly frames: ManualTask[] = [];
+
+  every(intervalMs: number, callback: () => void): () => void {
+    const task = { callback, active: true, intervalMs };
+    this.intervals.push(task);
+    return () => {
+      task.active = false;
+    };
+  }
+
+  onFrame(callback: () => void): () => void {
+    const task = { callback, active: true };
+    this.frames.push(task);
+    return () => {
+      task.active = false;
+    };
+  }
+
+  fireIntervals(): void {
+    for (const task of [...this.intervals]) if (task.active) task.callback();
+  }
+
+  fireFrames(): void {
+    for (const task of [...this.frames]) if (task.active) task.callback();
+  }
+}
+
+function createRuntime(
+  audio: ManualAudioPort,
+  timers: ManualTimerPort,
+  options: Readonly<{
+    project?: ReturnType<typeof createProject>;
+    audioConfig?: ReturnType<typeof createDefaultAudioConfig>;
+  }> = {},
+): EditorController {
+  const project = options.project ?? createProject();
+  const initial: EditorInitialState = deepFreeze({
+    project,
+    session: createDefaultSession(project),
+    view: createDefaultViewConfig(),
+    interaction: createDefaultInteractionConfig(),
+    audio: options.audioConfig ?? createDefaultAudioConfig(),
+    midiReference: DEFAULT_MIDI_REFERENCE,
+    size: SIZE,
+  });
+  let nextRun = 0;
+  let nextNote = 0;
+  return createEditor(initial, {
+    nextNoteId: () => `playback-note-${++nextNote}`,
+    nextRunId: () => `playback-run-${++nextRun}`,
+    audio,
+    timers,
+  });
+}
+
+function projectWithDuration(
+  durationTicks: number,
+): ReturnType<typeof createProject> {
+  const duration = makeDuration(durationTicks);
+  if (!duration.ok) throw new Error('note duration fixture is invalid');
+  const baseProject = createProject();
+  return createProject({
+    notes: [{ ...baseProject.notes[0]!, duration: duration.value }],
+  });
+}
+
+function dispatch(editor: EditorController, intent: EditorIntent): void {
+  editor.dispatch(deepFreeze(intent));
+}
+
+async function flushMicrotasks(): Promise<void> {
+  await Promise.resolve();
+  await Promise.resolve();
+}
+
+describe('C12 playback runtime', () => {
+  test('starts, plans ahead, advances the playhead, and stops at the natural end', async () => {
+    const audio = new ManualAudioPort();
+    const timers = new ManualTimerPort();
+    const editor = createRuntime(audio, timers);
+    const editHeadX = editor.getSnapshot().scene.editHead.x;
+
+    dispatch(editor, { type: 'shortcut', command: 'toggle-playback' });
+    await flushMicrotasks();
+    expect(editor.getSnapshot().playing).toBe(true);
+    expect(audio.scheduleCalls).toHaveLength(1);
+    expect(audio.scheduleCalls[0]?.voices).toHaveLength(1);
+    expect(timers.intervals[0]?.intervalMs).toBe(25);
+
+    audio.time = 0.12;
+    timers.fireIntervals();
+    expect(audio.scheduleCalls).toHaveLength(2);
+    timers.fireFrames();
+    expect(editor.getSnapshot().scene.playHeadX).toBeGreaterThan(editHeadX);
+
+    audio.time = 0.55;
+    timers.fireFrames();
+    expect(editor.getSnapshot().playing).toBe(false);
+    expect(editor.getSnapshot().scene.playHeadX).toBeNull();
+    expect(editor.getSnapshot().scene.editHead.x).toBe(editHeadX);
+    expect(audio.cancelCalls).toHaveLength(1);
+    const schedulesAfterStop = audio.scheduleCalls.length;
+    timers.fireIntervals();
+    expect(audio.scheduleCalls).toHaveLength(schedulesAfterStop);
+    editor.dispose();
+  });
+
+  test('reports initialization failure and stays stopped', async () => {
+    const audio = new ManualAudioPort();
+    audio.readyResult = err({
+      code: 'AudioUnavailable',
+      message: '音声が利用できません。',
+    });
+    const editor = createRuntime(audio, new ManualTimerPort());
+
+    dispatch(editor, { type: 'shortcut', command: 'toggle-playback' });
+    await flushMicrotasks();
+
+    expect(editor.getSnapshot().playing).toBe(false);
+    expect(editor.getSnapshot().notices.at(-1)?.message).toBe(
+      '音声が利用できません。',
+    );
+    expect(audio.scheduleCalls).toHaveLength(0);
+    editor.dispose();
+  });
+
+  test('ignores a stale readiness result and leaves only one run after rapid toggles', async () => {
+    const audio = new ManualAudioPort();
+    audio.deferReady = true;
+    const editor = createRuntime(audio, new ManualTimerPort());
+
+    dispatch(editor, { type: 'shortcut', command: 'toggle-playback' });
+    dispatch(editor, { type: 'shortcut', command: 'toggle-playback' });
+    dispatch(editor, { type: 'shortcut', command: 'toggle-playback' });
+    expect(audio.ensureCalls).toBe(2);
+
+    audio.resolveReady(0);
+    await flushMicrotasks();
+    expect(audio.scheduleCalls).toHaveLength(0);
+    audio.resolveReady(1);
+    await flushMicrotasks();
+
+    expect(editor.getSnapshot().playing).toBe(true);
+    expect(new Set(audio.scheduleCalls.map(({ run }) => run)).size).toBe(1);
+    dispatch(editor, { type: 'shortcut', command: 'toggle-playback' });
+    editor.dispose();
+  });
+
+  test('blocks edits during playback, permits selection, then stops and seeks on ruler click', async () => {
+    const audio = new ManualAudioPort();
+    const editor = createRuntime(audio, new ManualTimerPort(), {
+      project: projectWithDuration(1920),
+    });
+    dispatch(editor, { type: 'shortcut', command: 'toggle-playback' });
+    await flushMicrotasks();
+
+    const playingScene = editor.getSnapshot().scene;
+    const note = playingScene.roll.notes[0]!;
+    dispatch(editor, {
+      type: 'pointer-down',
+      area: 'roll',
+      point: {
+        x: note.rect.x + note.rect.width / 2,
+        y: note.rect.y + note.rect.height / 2,
+      },
+      pointerId: 4,
+    });
+    dispatch(editor, { type: 'shortcut', command: 'undo' });
+    dispatch(editor, { type: 'shortcut', command: 'delete-selection' });
+    const key = playingScene.keyboard.keys.find(({ midi }) => midi === 60)!;
+    dispatch(editor, {
+      type: 'pointer-down',
+      area: 'keyboard',
+      point: {
+        x: key.rect.x + key.rect.width / 2,
+        y: key.centerY,
+      },
+      pointerId: 5,
+    });
+    expect(editor.getSnapshot().playing).toBe(true);
+    expect(editor.getSnapshot().editor.project.notes).toHaveLength(1);
+    expect(editor.getSnapshot().editor.session.selection).toEqual(['note-1']);
+
+    const ruler = playingScene.geometry.layout.ruler;
+    dispatch(editor, {
+      type: 'pointer-down',
+      area: 'ruler',
+      point: { x: ruler.x + 60, y: ruler.y + 4 },
+      pointerId: 6,
+    });
+    expect(editor.getSnapshot().playing).toBe(false);
+    expect(editor.getSnapshot().editor.session.editHead).toBeGreaterThan(0);
+    expect(audio.cancelCalls).toHaveLength(1);
+    editor.dispose();
+  });
+
+  test('blocks note creation while playback readiness is pending', async () => {
+    const audio = new ManualAudioPort();
+    audio.deferReady = true;
+    const editor = createRuntime(audio, new ManualTimerPort());
+    const projectBefore = editor.getSnapshot().editor.project;
+    const key = editor
+      .getSnapshot()
+      .scene.keyboard.keys.find(({ midi }) => midi === 60)!;
+
+    dispatch(editor, { type: 'shortcut', command: 'toggle-playback' });
+    expect(editor.getSnapshot().playing).toBe(true);
+    dispatch(editor, {
+      type: 'pointer-down',
+      area: 'keyboard',
+      point: { x: key.rect.x + 4, y: key.centerY },
+      pointerId: 11,
+    });
+
+    expect(editor.getSnapshot().gestureActive).toBe(false);
+    expect(editor.getSnapshot().editor.project).toBe(projectBefore);
+    audio.resolveReady(0);
+    await flushMicrotasks();
+    editor.dispose();
+  });
+
+  test('cancels a gesture and its audition when playback starts', async () => {
+    const audio = new ManualAudioPort();
+    const editor = createRuntime(audio, new ManualTimerPort());
+    const key = editor
+      .getSnapshot()
+      .scene.keyboard.keys.find(({ midi }) => midi === 60)!;
+    dispatch(editor, {
+      type: 'pointer-down',
+      area: 'keyboard',
+      point: { x: key.rect.x + 4, y: key.centerY },
+      pointerId: 1,
+    });
+    await flushMicrotasks();
+    const auditionRun = audio.scheduleCalls[0]?.run;
+    expect(editor.getSnapshot().gestureActive).toBe(true);
+
+    dispatch(editor, { type: 'shortcut', command: 'toggle-playback' });
+    await flushMicrotasks();
+
+    expect(editor.getSnapshot().gestureActive).toBe(false);
+    expect(editor.getSnapshot().playing).toBe(true);
+    expect(audio.cancelCalls.some(({ run }) => run === auditionRun)).toBe(true);
+    editor.dispose();
+  });
+
+  test('stops with a notice when the scheduler falls behind its planned window', async () => {
+    const audio = new ManualAudioPort();
+    const timers = new ManualTimerPort();
+    const editor = createRuntime(audio, timers, {
+      project: projectWithDuration(1920),
+    });
+    dispatch(editor, { type: 'shortcut', command: 'toggle-playback' });
+    await flushMicrotasks();
+
+    audio.time = 0.26;
+    timers.fireIntervals();
+
+    expect(editor.getSnapshot().playing).toBe(false);
+    expect(editor.getSnapshot().notices.at(-1)?.message).toContain('タイマー');
+    expect(audio.cancelCalls).toHaveLength(1);
+    editor.dispose();
+  });
+
+  test('stops when the scheduler detects suspended audio', async () => {
+    const audio = new ManualAudioPort();
+    const timers = new ManualTimerPort();
+    const editor = createRuntime(audio, timers, {
+      project: projectWithDuration(1920),
+    });
+    dispatch(editor, { type: 'shortcut', command: 'toggle-playback' });
+    await flushMicrotasks();
+    audio.failOnEmptySchedule = true;
+
+    timers.fireIntervals();
+
+    expect(editor.getSnapshot().playing).toBe(false);
+    expect(editor.getSnapshot().notices.at(-1)?.message).toBe(
+      '音声出力が停止しています。',
+    );
+    expect(audio.cancelCalls).toHaveLength(1);
+    editor.dispose();
+  });
+
+  test('stops playback when the application becomes hidden', async () => {
+    const audio = new ManualAudioPort();
+    const editor = createRuntime(audio, new ManualTimerPort());
+    dispatch(editor, { type: 'shortcut', command: 'toggle-playback' });
+    await flushMicrotasks();
+
+    dispatch(editor, { type: 'app-hidden' });
+
+    expect(editor.getSnapshot().playing).toBe(false);
+    expect(editor.getSnapshot().scene.playHeadX).toBeNull();
+    expect(audio.cancelCalls).toHaveLength(1);
+    editor.dispose();
+  });
+
+  test('does not reserve an audition if cut precedes ensureReady completion', async () => {
+    const audio = new ManualAudioPort();
+    audio.deferReady = true;
+    const editor = createRuntime(audio, new ManualTimerPort());
+    const key = editor
+      .getSnapshot()
+      .scene.keyboard.keys.find(({ midi }) => midi === 60)!;
+    dispatch(editor, {
+      type: 'pointer-down',
+      area: 'keyboard',
+      point: { x: key.rect.x + 4, y: key.centerY },
+      pointerId: 2,
+    });
+    dispatch(editor, { type: 'cancel-gesture', reason: 'escape' });
+    audio.resolveReady(0);
+    await flushMicrotasks();
+
+    expect(audio.scheduleCalls).toHaveLength(0);
+    expect(audio.cancelCalls).toHaveLength(1);
+    expect(
+      editor
+        .getSnapshot()
+        .scene.tonnetz.nodes.every(({ emphasis }) => !emphasis.audition),
+    ).toBe(true);
+    editor.dispose();
+  });
+
+  test('reserves an audition if finish precedes ensureReady completion', async () => {
+    const audio = new ManualAudioPort();
+    audio.deferReady = true;
+    const editor = createRuntime(audio, new ManualTimerPort());
+    const key = editor
+      .getSnapshot()
+      .scene.keyboard.keys.find(({ midi }) => midi === 60)!;
+    const point = { x: key.rect.x + 4, y: key.centerY };
+    dispatch(editor, {
+      type: 'pointer-down',
+      area: 'keyboard',
+      point,
+      pointerId: 12,
+    });
+    dispatch(editor, { type: 'pointer-up', pointerId: 12, point });
+    audio.resolveReady(0);
+    await flushMicrotasks();
+
+    expect(audio.scheduleCalls).toHaveLength(1);
+    expect(audio.scheduleCalls[0]?.voices).toHaveLength(1);
+    expect(audio.cancelCalls).toHaveLength(0);
+    editor.dispose();
+  });
+
+  test('finishing an audition clears its highlight without cancelling its voice', async () => {
+    const audio = new ManualAudioPort();
+    const editor = createRuntime(audio, new ManualTimerPort());
+    const key = editor
+      .getSnapshot()
+      .scene.keyboard.keys.find(({ midi }) => midi === 60)!;
+    const point = { x: key.rect.x + 4, y: key.centerY };
+    dispatch(editor, {
+      type: 'pointer-down',
+      area: 'keyboard',
+      point,
+      pointerId: 13,
+    });
+    await flushMicrotasks();
+    const auditionRun = audio.scheduleCalls[0]?.run;
+    expect(auditionRun).toBeDefined();
+
+    dispatch(editor, { type: 'pointer-up', pointerId: 13, point });
+
+    expect(audio.cancelCalls).toHaveLength(0);
+    expect(
+      editor
+        .getSnapshot()
+        .scene.tonnetz.nodes.every(({ emphasis }) => !emphasis.audition),
+    ).toBe(true);
+    editor.dispose();
+  });
+
+  test('dispose cancels pending work and is idempotent', async () => {
+    const audio = new ManualAudioPort();
+    audio.deferReady = true;
+    const editor = createRuntime(audio, new ManualTimerPort());
+    let notifications = 0;
+    editor.subscribe(() => {
+      notifications += 1;
+    });
+    dispatch(editor, { type: 'shortcut', command: 'toggle-playback' });
+    expect(notifications).toBe(1);
+    const notificationsBeforeDispose = notifications;
+    editor.dispose();
+    editor.dispose();
+    audio.resolveReady(0);
+    await flushMicrotasks();
+
+    expect(audio.scheduleCalls).toHaveLength(0);
+    expect(audio.stopAllCalls).toBe(1);
+    expect(audio.disposeCalls).toBe(1);
+    expect(notifications).toBe(notificationsBeforeDispose);
+    expect(editor.getSnapshot().notices).toHaveLength(0);
+  });
+});

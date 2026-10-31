@@ -146,7 +146,7 @@ describe('C05 gesture', () => {
 
     expect(ended.state.status).toBe('idle');
     expect(ended.preview).toBeNull();
-    expect(ended.audition).toEqual({ type: 'stop' });
+    expect(ended.audition).toEqual({ type: 'stop', mode: 'finish' });
     expect(ended.commit).toMatchObject({
       command: {
         type: 'insert-notes',
@@ -244,7 +244,7 @@ describe('C05 gesture', () => {
     }
   });
 
-  test('stops audition without committing on every cancellation path', () => {
+  test('cuts audition without committing on every cancellation path', () => {
     const reasons = [
       'escape',
       'pointer-cancel',
@@ -261,7 +261,7 @@ describe('C05 gesture', () => {
       expect(cancelled.state.status).toBe('idle');
       expect(cancelled.preview).toBeNull();
       expect(cancelled.commit).toBeNull();
-      expect(cancelled.audition).toEqual({ type: 'stop' });
+      expect(cancelled.audition).toEqual({ type: 'stop', mode: 'cut' });
     }
 
     const idleCancel = reduceGesture(idle, {
@@ -341,7 +341,7 @@ describe('C05 gesture', () => {
 
     expect(moved.preview?.duration).toBeNull();
     expect(ended.commit).toBeNull();
-    expect(ended.audition).toEqual({ type: 'stop' });
+    expect(ended.audition).toEqual({ type: 'stop', mode: 'finish' });
   });
 
   test('active begin and idle cancellation do not create edits', () => {

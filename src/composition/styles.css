@@ -309,7 +309,11 @@ body {
 .piano-preview-label {
   fill: var(--color-text);
   font-size: 11px;
+  paint-order: stroke;
   pointer-events: none;
+  stroke: var(--color-background);
+  stroke-linejoin: round;
+  stroke-width: 4px;
 }
 
 .piano-preview-label--invalid {

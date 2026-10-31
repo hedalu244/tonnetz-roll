@@ -2,7 +2,10 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App, themeToCssVariables } from '../ui/index';
 import { createEditor } from '../runtime';
+import { createBrowserTimerPort } from '../adapters/browser-timers';
+import { createWebAudioPort } from '../adapters/web-audio';
 import {
+  createDefaultAudioConfig,
   createDefaultProject,
   createDefaultInteractionConfig,
   createDefaultSession,
@@ -27,16 +30,23 @@ const project = createDefaultProject();
 const session = createDefaultSession(project);
 const view = createDefaultViewConfig();
 const interaction = createDefaultInteractionConfig();
+const audio = createDefaultAudioConfig();
 const controller = createEditor(
   {
     project,
     session,
     view,
     interaction,
+    audio,
     midiReference: DEFAULT_MIDI_REFERENCE,
     size: { width: 0, height: 0 },
   },
-  { nextNoteId: () => crypto.randomUUID() },
+  {
+    nextNoteId: () => crypto.randomUUID(),
+    nextRunId: () => crypto.randomUUID(),
+    audio: createWebAudioPort(audio),
+    timers: createBrowserTimerPort(),
+  },
 );
 
 createRoot(rootElement).render(

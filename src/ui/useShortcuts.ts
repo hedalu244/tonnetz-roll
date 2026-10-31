@@ -6,6 +6,7 @@ type ShortcutOptions = Readonly<{
   keymap: Keymap;
   onIntent: (intent: EditorIntent) => void;
   gestureActive: boolean;
+  playing: boolean;
 }>;
 
 function textInputFocused(target: EventTarget | null): boolean {
@@ -21,6 +22,7 @@ export function useShortcuts({
   keymap,
   onIntent,
   gestureActive,
+  playing,
 }: ShortcutOptions): void {
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -37,16 +39,17 @@ export function useShortcuts({
           textInputFocused: textInputFocused(event.target),
           imeComposing: event.isComposing,
           gestureActive,
-          playing: false,
+          playing,
         },
         keymap,
       );
       if (command === null) return;
+      if (event.repeat && command === 'toggle-playback') return;
       event.preventDefault();
       onIntent({ type: 'shortcut', command });
     };
 
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [gestureActive, keymap, onIntent]);
+  }, [gestureActive, keymap, onIntent, playing]);
 }

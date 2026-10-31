@@ -11,6 +11,7 @@ import { MIDI_NOTE_MAX, validateProject } from '../core/model';
 import type { MidiPitchReference } from '../core/pitch';
 import type { EditorSession } from '../application/editor';
 import type {
+  AudioConfig,
   InteractionConfig,
   Keymap,
   ThemeConfig,
@@ -42,6 +43,15 @@ export const DEFAULT_HEAD_AFTER_INSERT = 'hold' satisfies HeadAfterInsert;
 export const DEFAULT_DRAG_THRESHOLD_PX = 4 satisfies number;
 export const DEFAULT_PITCH_ROW_HEIGHT_PX = 16 satisfies number;
 export const DEFAULT_PIXELS_PER_QUARTER = 120 satisfies number;
+export const DEFAULT_AUDIO_WAVEFORM =
+  'triangle' satisfies AudioConfig['waveform'];
+export const DEFAULT_AUDIO_VOLUME = 0.2 satisfies number;
+export const DEFAULT_AUDIO_ATTACK_SECONDS = 0.01 satisfies number;
+export const DEFAULT_AUDIO_RELEASE_SECONDS = 0.05 satisfies number;
+export const DEFAULT_AUDITION_DURATION_SECONDS = 0.3 satisfies number;
+export const DEFAULT_SCHEDULE_AHEAD_SECONDS = 0.1 satisfies number;
+export const DEFAULT_SCHEDULER_INTERVAL_MS = 25 satisfies number;
+export const DEFAULT_PLAYBACK_START_LEAD_SECONDS = 0.05 satisfies number;
 export const DEFAULT_TONNETZ_HORIZONTAL_RATIO = 1 satisfies number;
 export const DEFAULT_TONNETZ_NODE_RADIUS_PX = 28 satisfies number;
 export const DEFAULT_EMPHASIS_RING_GAP_PX = 3 satisfies number;
@@ -89,6 +99,19 @@ export function createDefaultInteractionConfig(): InteractionConfig {
     defaultVelocity: DEFAULT_VELOCITY,
     dragThresholdPx: DEFAULT_DRAG_THRESHOLD_PX,
     keymap: createDefaultKeymap(),
+  });
+}
+
+export function createDefaultAudioConfig(): AudioConfig {
+  return Object.freeze({
+    waveform: DEFAULT_AUDIO_WAVEFORM,
+    volume: DEFAULT_AUDIO_VOLUME,
+    attackSeconds: DEFAULT_AUDIO_ATTACK_SECONDS,
+    releaseSeconds: DEFAULT_AUDIO_RELEASE_SECONDS,
+    auditionDurationSeconds: DEFAULT_AUDITION_DURATION_SECONDS,
+    scheduleAheadSeconds: DEFAULT_SCHEDULE_AHEAD_SECONDS,
+    schedulerIntervalMs: DEFAULT_SCHEDULER_INTERVAL_MS,
+    startLeadSeconds: DEFAULT_PLAYBACK_START_LEAD_SECONDS,
   });
 }
 

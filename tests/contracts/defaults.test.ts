@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import {
+  createDefaultAudioConfig,
   createDefaultTheme,
   DEFAULT_MIDI_REFERENCE,
   DEFAULT_TONNETZ_HORIZONTAL,
@@ -13,6 +14,16 @@ import { themeToCssVariables } from '../../src/ui';
 import { deepFreeze } from '../fixtures/project';
 
 describe('composition defaults', () => {
+  test('keeps the scheduler interval shorter than its scheduling horizon', () => {
+    const audio = deepFreeze(createDefaultAudioConfig());
+    expect(audio.waveform).toBe('triangle');
+    expect(audio.auditionDurationSeconds).toBe(0.3);
+    expect(audio.scheduleAheadSeconds).toBe(0.1);
+    expect(audio.schedulerIntervalMs / 1000).toBeLessThan(
+      audio.scheduleAheadSeconds,
+    );
+  });
+
   test('creates a valid empty project and a session at its initial view', () => {
     const project = deepFreeze(createDefaultProject());
     expect(validateProject(project).ok).toBe(true);

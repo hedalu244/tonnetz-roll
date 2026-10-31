@@ -8,15 +8,18 @@ import type {
   TickDuration,
   Velocity,
 } from '../../src/core/model';
+import { makeAudioSeconds, ok } from '../../src/core/model';
 import { representativeProjection } from '../../src/core/geometry';
 import { pitchFromMidi } from '../../src/core/pitch';
 import type {
   EditorController,
   EditorIntent,
 } from '../../src/application/interaction';
+import type { AudioPort, TimerPort } from '../../src/ports';
 import { createEditor, type EditorInitialState } from '../../src/runtime';
 import {
   createDefaultInteractionConfig,
+  createDefaultAudioConfig,
   createDefaultProject,
   createDefaultSession,
   createDefaultViewConfig,
@@ -25,6 +28,24 @@ import {
 import { deepFreeze } from '../fixtures/project';
 
 const SIZE = Object.freeze({ width: 1100, height: 640 });
+
+function idleAudioPort(): AudioPort {
+  const initialTime = makeAudioSeconds(0);
+  if (!initialTime.ok) throw new Error('zero is a valid audio time');
+  return {
+    ensureReady: async () => ok(undefined),
+    now: () => initialTime.value,
+    schedule: () => ok(undefined),
+    cancelRun: () => undefined,
+    stopAll: () => undefined,
+    dispose: () => undefined,
+  };
+}
+
+const IDLE_TIMERS: TimerPort = Object.freeze({
+  every: () => () => undefined,
+  onFrame: () => () => undefined,
+});
 
 function createRuntime(
   overrides: Partial<EditorInitialState> = {},
@@ -39,10 +60,16 @@ function createRuntime(
     session: overrides.session ?? createDefaultSession(project),
     view: overrides.view ?? createDefaultViewConfig(),
     interaction: overrides.interaction ?? createDefaultInteractionConfig(),
+    audio: overrides.audio ?? createDefaultAudioConfig(),
     midiReference: overrides.midiReference ?? DEFAULT_MIDI_REFERENCE,
     size: overrides.size ?? SIZE,
   });
-  return createEditor(initial, { nextNoteId: idFactory });
+  return createEditor(initial, {
+    nextNoteId: idFactory,
+    nextRunId: () => 'runtime-run',
+    audio: idleAudioPort(),
+    timers: IDLE_TIMERS,
+  });
 }
 
 function noteFor(
@@ -77,7 +104,7 @@ function dispatch(editor: EditorController, intent: EditorIntent): void {
 }
 
 describe('C12 runtime', () => {
-  test('keeps snapshots stable for no-op dispatch and notifies only subscribers', () => {
+  test('keeps no-op snapshots stable and publishes pending playback to subscribers', () => {
     const editor = createRuntime();
     let notifications = 0;
     const unsubscribe = editor.subscribe(() => {
@@ -90,14 +117,17 @@ describe('C12 runtime', () => {
       pointerId: 9,
       point: { x: 1, y: 1 },
     });
-    dispatch(editor, { type: 'shortcut', command: 'toggle-playback' });
     expect(editor.getSnapshot()).toBe(before);
-    expect(notifications).toBe(0);
+    dispatch(editor, { type: 'shortcut', command: 'toggle-playback' });
+    const pending = editor.getSnapshot();
+    expect(pending).not.toBe(before);
+    expect(pending.playing).toBe(true);
+    expect(notifications).toBe(1);
 
     unsubscribe();
     dispatch(editor, { type: 'set-snap-enabled', value: false });
-    expect(editor.getSnapshot()).not.toBe(before);
-    expect(notifications).toBe(0);
+    expect(editor.getSnapshot()).not.toBe(pending);
+    expect(notifications).toBe(1);
     editor.dispose();
   });
 

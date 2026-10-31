@@ -27,3 +27,8 @@ export interface AudioPort {
   stopAll(at: AudioSeconds): void;
   dispose(): void;
 }
+
+export interface TimerPort {
+  every(intervalMs: number, callback: () => void): () => void;
+  onFrame(callback: () => void): () => void;
+}

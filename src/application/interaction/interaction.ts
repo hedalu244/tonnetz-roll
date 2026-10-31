@@ -63,7 +63,7 @@ export type AuditionRequest =
       midi: MidiNote;
       velocity: Velocity;
     }>
-  | Readonly<{ type: 'stop' }>;
+  | Readonly<{ type: 'stop'; mode: 'finish' | 'cut' }>;
 
 export type GestureTransition = Readonly<{
   state: GestureState;
@@ -89,6 +89,7 @@ export type EditorIntent =
   | Readonly<{ type: 'pointer-move'; pointerId: number; point: Point }>
   | Readonly<{ type: 'pointer-up'; pointerId: number; point: Point }>
   | Readonly<{ type: 'cancel-gesture'; reason: CancelReason }>
+  | Readonly<{ type: 'app-hidden' }>
   | Readonly<{ type: 'shortcut'; command: ShortcutCommand }>
   | Readonly<{ type: 'set-head-after-insert'; value: HeadAfterInsert }>
   | Readonly<{ type: 'set-snap-enabled'; value: boolean }>
@@ -104,6 +105,7 @@ export type AppSnapshot = Readonly<{
   editor: EditorState;
   scene: EditorScene;
   gestureActive: boolean;
+  playing: boolean;
   canUndo: boolean;
   canRedo: boolean;
   notices: readonly Notice[];
@@ -117,7 +119,14 @@ export interface EditorController {
 }
 
 const IDLE_STATE: GestureState = Object.freeze({ status: 'idle' });
-const STOP_AUDITION: AuditionRequest = Object.freeze({ type: 'stop' });
+const FINISH_AUDITION: AuditionRequest = Object.freeze({
+  type: 'stop',
+  mode: 'finish',
+});
+const CUT_AUDITION: AuditionRequest = Object.freeze({
+  type: 'stop',
+  mode: 'cut',
+});
 
 function transition(
   state: GestureState,
@@ -217,7 +226,7 @@ export function reduceGesture(
 
   if (state.status === 'idle') return transition(state);
   if (input.type === 'cancel')
-    return transition(IDLE_STATE, null, null, STOP_AUDITION);
+    return transition(IDLE_STATE, null, null, CUT_AUDITION);
 
   const { context } = state;
   if (input.pointerId !== context.pointerId)
@@ -238,7 +247,7 @@ export function reduceGesture(
     IDLE_STATE,
     null,
     duration === null ? null : commitFor(context, duration),
-    STOP_AUDITION,
+    FINISH_AUDITION,
   );
 }
 
@@ -272,7 +281,10 @@ export function resolveShortcut(
   for (const command of SHORTCUT_COMMANDS) {
     if (!keymap[command].some((candidate) => sameChord(chord, candidate)))
       continue;
-    if (context.gestureActive) return command === 'cancel' ? command : null;
+    if (context.gestureActive)
+      return command === 'cancel' || command === 'toggle-playback'
+        ? command
+        : null;
     if (
       context.playing &&
       (command === 'delete-selection' ||
