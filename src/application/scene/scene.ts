@@ -253,9 +253,11 @@ function makeActiveSceneState(
 ): Readonly<{
   stored: Set<string>;
   glowByMidi: Map<MidiNote, SceneGlow>;
+  glowByPitchClass: Map<number, SceneGlow>;
 }> {
   const stored = new Set<string>();
   const glowByMidi = new Map<MidiNote, SceneGlow>();
+  const glowByPitchClass = new Map<number, SceneGlow>();
   const selectedIds = new Set(input.session.selection);
   for (const note of activeNotes) {
     const value = midiForPitch(input.project, note.pitch, input.midiReference);
@@ -265,16 +267,25 @@ function makeActiveSceneState(
         level: selectedIds.has(note.id) ? 'selected' : 'active',
         colorIndex: noteColorIndex(input.project, note.trackId),
       }) satisfies SceneGlow;
-      const previous = glowByMidi.get(value);
-      if (
-        previous === undefined ||
-        glowPriority(glow.level) >= glowPriority(previous.level)
-      ) {
-        glowByMidi.set(value, glow);
-      }
+      keepStrongerGlow(glowByMidi, value, glow);
+      keepStrongerGlow(glowByPitchClass, pitchClass(value), glow);
     }
   }
-  return Object.freeze({ stored, glowByMidi });
+  return Object.freeze({ stored, glowByMidi, glowByPitchClass });
+}
+
+function keepStrongerGlow<Key>(
+  glows: Map<Key, SceneGlow>,
+  key: Key,
+  glow: SceneGlow,
+): void {
+  const previous = glows.get(key);
+  if (
+    previous === undefined ||
+    glowPriority(glow.level) >= glowPriority(previous.level)
+  ) {
+    glows.set(key, glow);
+  }
 }
 
 function glowPriority(level: SceneGlow['level']): number {
@@ -349,13 +360,14 @@ function buildTonnetzNodes(
   input: SceneInput,
   geometry: ViewGeometry,
   glowByMidi: ReadonlyMap<MidiNote, SceneGlow>,
+  glowByPitchClass: ReadonlyMap<number, SceneGlow>,
   stored: ReadonlySet<string>,
 ): readonly TonnetzNode[] {
   const transform = geometry.tonnetz;
   const area = geometry.layout.tonnetz;
   if (transform === null || area.width <= 0 || area.height <= 0) return [];
   const radius = finiteNonNegative(input.view.tonnetzNodeRadiusPx);
-  const ringGap = finiteNonNegative(input.view.storedCoordRingGapPx);
+  const ringGap = finiteNonNegative(input.view.nodeRingGapPx);
   const range = latticeRange(transform, area, radius);
   if (range === null) return [];
   const nodes: TonnetzNode[] = [];
@@ -384,6 +396,8 @@ function buildTonnetzNodes(
       );
       if (midi === null) continue;
       const pc = pitchClass(midi);
+      const glow = glowByMidi.get(midi) ?? null;
+      const subGlow = glow === null ? (glowByPitchClass.get(pc) ?? null) : null;
       nodes.push(
         Object.freeze({
           coord,
@@ -391,12 +405,16 @@ function buildTonnetzNodes(
           center,
           radius,
           emphasisRadii: Object.freeze({
-            storedCoord: radius + ringGap,
+            ringRadius: radius + ringGap,
           }),
           label: NOTE_NAMES[pc] ?? 'C',
           diatonic: DIATONIC_PITCH_CLASSES.has(pc),
           storedCoord: stored.has(storedKey(midi, coord)),
-          glow: glowByMidi.get(midi) ?? null,
+          glow,
+          subGlow:
+            subGlow === null
+              ? null
+              : Object.freeze({ colorIndex: subGlow.colorIndex }),
         }),
       );
     }
@@ -859,7 +877,13 @@ export function buildScene(input: SceneInput): EditorScene {
   const stored = active.stored;
   const glowByMidi = new Map(active.glowByMidi);
   addPreviewGlow(input, glowByMidi, stored);
-  const nodes = buildTonnetzNodes(input, geometry, glowByMidi, stored);
+  const nodes = buildTonnetzNodes(
+    input,
+    geometry,
+    glowByMidi,
+    active.glowByPitchClass,
+    stored,
+  );
   const edges = buildTonnetzEdges(input, geometry.tonnetz, nodes);
   const pitch = buildPitchRowsAndKeys(input, geometry);
   const pitchBands = buildPitchBands(pitch.pitchRows, glowByMidi);

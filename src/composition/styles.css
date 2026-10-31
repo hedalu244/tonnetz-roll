@@ -280,14 +280,28 @@ dialog h2 {
 }
 
 .tonnetz-node[data-glow='preview'] .tonnetz-node-base {
-  fill-opacity: var(--preview-note-opacity);
+  fill: color-mix(
+    in oklab,
+    var(--note-color) var(--preview-note-mix-ratio),
+    var(--color-node-chromatic)
+  );
+  fill-opacity: 1;
+}
+
+.tonnetz-node--diatonic[data-glow='preview'] .tonnetz-node-base {
+  fill: color-mix(
+    in oklab,
+    var(--note-color) var(--preview-note-mix-ratio),
+    var(--color-node-diatonic)
+  );
 }
 
 .tonnetz-node[data-glow='selected'] .tonnetz-node-base {
   fill: var(--note-color-bright);
 }
 
-.tonnetz-node[data-glow] .tonnetz-node-label {
+.tonnetz-node[data-glow='active'] .tonnetz-node-label,
+.tonnetz-node[data-glow='selected'] .tonnetz-node-label {
   fill: var(--color-background);
 }
 
@@ -296,6 +310,13 @@ dialog h2 {
   pointer-events: none;
   stroke: var(--note-color);
   stroke-width: 3;
+}
+
+.tonnetz-node-sub-glow-outline {
+  fill: none;
+  pointer-events: none;
+  stroke: var(--note-color);
+  stroke-width: 2;
 }
 
 .pitch-band {

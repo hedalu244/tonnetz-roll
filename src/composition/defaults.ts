@@ -54,7 +54,7 @@ export const DEFAULT_SCHEDULER_INTERVAL_MS = 25 satisfies number;
 export const DEFAULT_PLAYBACK_START_LEAD_SECONDS = 0.05 satisfies number;
 export const DEFAULT_TONNETZ_HORIZONTAL_RATIO = 1 satisfies number;
 export const DEFAULT_TONNETZ_NODE_RADIUS_PX = 28 satisfies number;
-export const DEFAULT_STORED_COORD_RING_GAP_PX = 3 satisfies number;
+export const DEFAULT_NODE_RING_GAP_PX = 3 satisfies number;
 export const DEFAULT_TONNETZ_AREA_WIDTH_PX = 440 satisfies number;
 export const DEFAULT_KEYBOARD_AREA_WIDTH_PX = 96 satisfies number;
 export const DEFAULT_RULER_HEIGHT_PX = 28 satisfies number;
@@ -132,7 +132,7 @@ export function createDefaultViewConfig(): ViewConfig {
     tonnetzHorizontalForm: DEFAULT_TONNETZ_HORIZONTAL,
     tonnetzHorizontalRatio: DEFAULT_TONNETZ_HORIZONTAL_RATIO,
     tonnetzNodeRadiusPx: DEFAULT_TONNETZ_NODE_RADIUS_PX,
-    storedCoordRingGapPx: DEFAULT_STORED_COORD_RING_GAP_PX,
+    nodeRingGapPx: DEFAULT_NODE_RING_GAP_PX,
     tonnetzAreaWidthPx: DEFAULT_TONNETZ_AREA_WIDTH_PX,
     keyboardAreaWidthPx: DEFAULT_KEYBOARD_AREA_WIDTH_PX,
     rulerHeightPx: DEFAULT_RULER_HEIGHT_PX,

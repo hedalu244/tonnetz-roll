@@ -83,10 +83,14 @@ const TonnetzRegion = memo(function TonnetzRegion({
           data-midi={node.midi}
           data-coord={`${node.coord.u},${node.coord.v}`}
           data-glow={node.glow?.level}
+          data-sub-glow={node.subGlow === null ? undefined : 'true'}
           style={
-            node.glow === null
+            node.glow === null && node.subGlow === null
               ? undefined
-              : noteColorStyle(node.glow.colorIndex, notePaletteLength)
+              : noteColorStyle(
+                  (node.glow ?? node.subGlow)!.colorIndex,
+                  notePaletteLength,
+                )
           }
         >
           <circle
@@ -96,12 +100,20 @@ const TonnetzRegion = memo(function TonnetzRegion({
             cy={node.center.y}
             r={node.radius}
           />
+          {node.subGlow !== null && (
+            <circle
+              className="tonnetz-node-sub-glow-outline"
+              cx={node.center.x}
+              cy={node.center.y}
+              r={node.emphasisRadii.ringRadius}
+            />
+          )}
           {node.storedCoord && (
             <circle
               className="tonnetz-node-stored-outline"
               cx={node.center.x}
               cy={node.center.y}
-              r={node.emphasisRadii.storedCoord}
+              r={node.emphasisRadii.ringRadius}
             />
           )}
           <text

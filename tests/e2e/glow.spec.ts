@@ -124,6 +124,144 @@ test('draws matching pitch bands across all regions without changing white keys'
   expect(whiteKey.height).toBeGreaterThan(rowHeight);
 });
 
+test('shows octave sub-glow only on Tonnetz nodes and preserves their fill', async ({
+  page,
+}) => {
+  await ready(page);
+  for (const midi of [60, 64, 67]) {
+    await clickCenter(page, keyboardMidi(page, midi));
+  }
+
+  const lowerOctaveMidis = [48, 52, 55];
+  for (const lowerMidi of lowerOctaveMidis) {
+    await expect(
+      page
+        .locator(
+          `.tonnetz-node[data-midi="${lowerMidi}"][data-sub-glow="true"]`,
+        )
+        .first(),
+    ).toBeVisible();
+    for (const area of ['keyboard', 'roll']) {
+      await expect(
+        page.locator(
+          `[data-band-area="${area}"][data-band-midi="${lowerMidi}"]`,
+        ),
+      ).toHaveCount(0);
+    }
+  }
+
+  const subGlowNode = page
+    .locator('.tonnetz-node[data-midi="48"][data-sub-glow="true"]')
+    .first();
+  const subGlowFill = await subGlowNode
+    .locator('.tonnetz-node-base')
+    .evaluate((shape) => getComputedStyle(shape).fill);
+  const unlitFill = await page
+    .locator(
+      '.tonnetz-node[data-midi="62"]:not([data-glow]) .tonnetz-node-base',
+    )
+    .first()
+    .evaluate((shape) => getComputedStyle(shape).fill);
+  expect(subGlowFill).toBe(unlitFill);
+
+  const ringColor = await subGlowNode
+    .locator('.tonnetz-node-sub-glow-outline')
+    .evaluate((ring) => getComputedStyle(ring).stroke);
+  const noteColor = await page
+    .locator('.piano-note[data-midi="60"]')
+    .evaluate((note) =>
+      getComputedStyle(note).getPropertyValue('--note-color').trim(),
+    );
+  expect(ringColor).toBe(noteColor);
+  await page.screenshot({ path: 'test-results/g1-sub-glow.png' });
+
+  const start = await centerOf(
+    page
+      .locator(
+        '.tonnetz-node[data-midi="48"][data-sub-glow="true"] .tonnetz-node-base',
+      )
+      .first(),
+  );
+  const roll = await page.getByTestId('piano-roll-area').boundingBox();
+  if (roll === null) throw new Error('ピアノロールの座標を取得できません。');
+  await page.mouse.move(start.x, start.y);
+  await page.mouse.down();
+  await page.mouse.move(roll.x + 80, roll.y + roll.height / 2, { steps: 5 });
+  await expect(page.locator('.piano-preview')).toBeVisible();
+  const previewNode = page.locator(
+    '.tonnetz-node--diatonic[data-glow="preview"][data-midi="48"]',
+  );
+  await expect(previewNode).toBeVisible();
+  const previewNodeStyle = await previewNode.evaluate((node) => {
+    const base = node.querySelector('.tonnetz-node-base');
+    const label = node.querySelector('.tonnetz-node-label');
+    if (base === null || label === null)
+      throw new Error('プレビューのノード要素がありません。');
+    return {
+      opacity: getComputedStyle(node).opacity,
+      fill: getComputedStyle(base).fill,
+      labelFill: getComputedStyle(label).fill,
+    };
+  });
+  const originalDiatonicStyle = await page
+    .locator('.tonnetz-node--diatonic:not([data-glow]) .tonnetz-node-base')
+    .first()
+    .evaluate((shape) => {
+      const label = shape.parentElement?.querySelector('.tonnetz-node-label');
+      if (label === null || label === undefined)
+        throw new Error('ダイアトニックノードのラベルがありません。');
+      return {
+        fill: getComputedStyle(shape).fill,
+        labelFill: getComputedStyle(label).fill,
+      };
+    });
+  expect(previewNodeStyle.opacity).toBe('1');
+  expect(previewNodeStyle.fill).not.toBe(originalDiatonicStyle.fill);
+  expect(previewNodeStyle.labelFill).toBe(originalDiatonicStyle.labelFill);
+
+  const chromaticNode = page
+    .locator('.tonnetz-node--chromatic[data-midi="61"]')
+    .first();
+  await expect(chromaticNode).not.toHaveAttribute('data-glow');
+  await chromaticNode.evaluate((node) => {
+    node.setAttribute('data-glow', 'preview');
+    node.style.setProperty('--note-color', 'var(--color-note-0)');
+  });
+  const chromaticPreviewStyle = await chromaticNode.evaluate((node) => {
+    const base = node.querySelector('.tonnetz-node-base');
+    const label = node.querySelector('.tonnetz-node-label');
+    if (base === null || label === null)
+      throw new Error('半発光のノード要素がありません。');
+    return {
+      opacity: getComputedStyle(node).opacity,
+      fill: getComputedStyle(base).fill,
+      labelFill: getComputedStyle(label).fill,
+    };
+  });
+  const originalChromaticStyle = await page
+    .locator('.tonnetz-node--chromatic:not([data-glow]) .tonnetz-node-base')
+    .first()
+    .evaluate((shape) => {
+      const label = shape.parentElement?.querySelector('.tonnetz-node-label');
+      if (label === null || label === undefined)
+        throw new Error('クロマチックノードのラベルがありません。');
+      return {
+        fill: getComputedStyle(shape).fill,
+        labelFill: getComputedStyle(label).fill,
+      };
+    });
+  expect(chromaticPreviewStyle.opacity).toBe('1');
+  expect(chromaticPreviewStyle.fill).not.toBe(originalChromaticStyle.fill);
+  expect(chromaticPreviewStyle.labelFill).toBe(
+    originalChromaticStyle.labelFill,
+  );
+  await expect(
+    page.locator('.tonnetz-node[data-midi="52"][data-sub-glow="true"]'),
+  ).toBeVisible();
+  await page.screenshot({ path: 'test-results/g1-sub-glow-drag.png' });
+  await page.mouse.up();
+});
+
 test('keeps selected piano notes selected away from the head and clears scene glow', async ({
   page,
 }) => {
@@ -188,7 +326,7 @@ test('keeps selected piano notes selected away from the head and clears scene gl
   ).toBeVisible();
 });
 
-test('shows a translucent solid preview glow while dragging from Tonnetz', async ({
+test('keeps preview bands and the piano ghost translucent while dragging from Tonnetz', async ({
   page,
 }) => {
   await ready(page);

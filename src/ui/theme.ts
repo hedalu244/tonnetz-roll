@@ -23,6 +23,7 @@ export function themeToCssVariables(
     '--pitch-band-opacity-preview': String(theme.pitchBandOpacity.preview),
     '--pitch-band-opacity-active': String(theme.pitchBandOpacity.active),
     '--pitch-band-opacity-selected': String(theme.pitchBandOpacity.selected),
+    '--preview-note-mix-ratio': `${theme.previewNoteOpacity * 100}%`,
     '--keyboard-band-opacity-preview': String(
       theme.keyboardBandOpacity.preview,
     ),

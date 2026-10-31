@@ -64,11 +64,12 @@ export type TonnetzNode = Readonly<{
   midi: MidiNote;
   center: Point;
   radius: number;
-  emphasisRadii: Readonly<{ storedCoord: number }>;
+  emphasisRadii: Readonly<{ ringRadius: number }>;
   label: string;
   diatonic: boolean;
   storedCoord: boolean;
   glow: SceneGlow | null;
+  subGlow: Readonly<{ colorIndex: number }> | null;
 }>;
 
 export type TonnetzEdgeKind = 'minor-third' | 'major-third' | 'fifth';

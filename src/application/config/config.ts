@@ -2,7 +2,7 @@ export type ViewConfig = Readonly<{
   tonnetzHorizontalForm: readonly [number, number];
   tonnetzHorizontalRatio: number;
   tonnetzNodeRadiusPx: number;
-  storedCoordRingGapPx: number;
+  nodeRingGapPx: number;
   tonnetzAreaWidthPx: number;
   keyboardAreaWidthPx: number;
   rulerHeightPx: number;
