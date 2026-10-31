@@ -10,6 +10,33 @@ export type ViewConfig = Readonly<{
   minBarLabelSpacingPx: number;
 }>;
 
+export type ShortcutCommand =
+  | 'delete-selection'
+  | 'undo'
+  | 'redo'
+  | 'toggle-playback'
+  | 'seek-previous-grid'
+  | 'seek-next-grid'
+  | 'cancel';
+
+export type KeyChord = Readonly<{
+  key: string;
+  ctrl: boolean;
+  shift: boolean;
+  alt: boolean;
+  meta: boolean;
+}>;
+
+export type Keymap = Readonly<Record<ShortcutCommand, readonly KeyChord[]>>;
+
+export type InteractionConfig = Readonly<{
+  defaultNoteQuarters: number;
+  minDurationTicks: number;
+  defaultVelocity: number;
+  dragThresholdPx: number;
+  keymap: Keymap;
+}>;
+
 export type OklchColor = `oklch(${string})`;
 
 export type ThemeConfig = Readonly<{

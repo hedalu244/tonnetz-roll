@@ -10,8 +10,12 @@ import type {
 import { MIDI_NOTE_MAX, validateProject } from '../core/model';
 import type { MidiPitchReference } from '../core/pitch';
 import type { EditorSession } from '../application/editor';
-import type { ThemeConfig, ViewConfig } from '../application/config';
-import type { Keymap } from '../application/interaction';
+import type {
+  InteractionConfig,
+  Keymap,
+  ThemeConfig,
+  ViewConfig,
+} from '../application/config';
 
 export const DEFAULT_PPQ = 960 satisfies number;
 export const DEFAULT_TEMPO_BPM = 120 satisfies number;
@@ -75,6 +79,16 @@ export function createDefaultKeymap(): Keymap {
     'seek-previous-grid': Object.freeze([chord('ArrowLeft')]),
     'seek-next-grid': Object.freeze([chord('ArrowRight')]),
     cancel: Object.freeze([chord('Escape')]),
+  });
+}
+
+export function createDefaultInteractionConfig(): InteractionConfig {
+  return Object.freeze({
+    defaultNoteQuarters: DEFAULT_NOTE_LENGTH_QUARTERS,
+    minDurationTicks: MIN_NOTE_DURATION_TICKS,
+    defaultVelocity: DEFAULT_VELOCITY,
+    dragThresholdPx: DEFAULT_DRAG_THRESHOLD_PX,
+    keymap: createDefaultKeymap(),
   });
 }
 

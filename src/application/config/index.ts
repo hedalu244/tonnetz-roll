@@ -1,1 +1,9 @@
-export type { OklchColor, ThemeConfig, ViewConfig } from './config';
+export type {
+  InteractionConfig,
+  KeyChord,
+  Keymap,
+  OklchColor,
+  ShortcutCommand,
+  ThemeConfig,
+  ViewConfig,
+} from './config';

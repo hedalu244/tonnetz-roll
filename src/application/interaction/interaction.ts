@@ -1,5 +1,6 @@
 import { durationFromDrag } from '../../core/geometry';
 import type { DurationPolicy, Point } from '../../core/geometry';
+import type { KeyChord, Keymap, ShortcutCommand } from '../config';
 import type { EditCommand } from '../../core/edit';
 import type {
   LatticePitch,
@@ -10,8 +11,8 @@ import type {
   TrackId,
   Velocity,
 } from '../../core/model';
-import type { EditSessionPatch, HeadAfterInsert } from '../editor';
-import type { NotePreview } from '../scene';
+import type { EditSessionPatch, EditorState, HeadAfterInsert } from '../editor';
+import type { EditorArea, EditorScene, NotePreview, SceneSize } from '../scene';
 
 export type GestureSource = 'tonnetz' | 'keyboard' | 'roll';
 export type CancelReason =
@@ -71,23 +72,6 @@ export type GestureTransition = Readonly<{
   audition: AuditionRequest | null;
 }>;
 
-export type ShortcutCommand =
-  | 'delete-selection'
-  | 'undo'
-  | 'redo'
-  | 'toggle-playback'
-  | 'seek-previous-grid'
-  | 'seek-next-grid'
-  | 'cancel';
-
-export type KeyChord = Readonly<{
-  key: string;
-  ctrl: boolean;
-  shift: boolean;
-  alt: boolean;
-  meta: boolean;
-}>;
-
 export type ShortcutContext = Readonly<{
   textInputFocused: boolean;
   imeComposing: boolean;
@@ -95,7 +79,42 @@ export type ShortcutContext = Readonly<{
   playing: boolean;
 }>;
 
-export type Keymap = Readonly<Record<ShortcutCommand, readonly KeyChord[]>>;
+export type EditorIntent =
+  | Readonly<{
+      type: 'pointer-down';
+      area: EditorArea;
+      point: Point;
+      pointerId: number;
+    }>
+  | Readonly<{ type: 'pointer-move'; pointerId: number; point: Point }>
+  | Readonly<{ type: 'pointer-up'; pointerId: number; point: Point }>
+  | Readonly<{ type: 'cancel-gesture'; reason: CancelReason }>
+  | Readonly<{ type: 'shortcut'; command: ShortcutCommand }>
+  | Readonly<{ type: 'set-head-after-insert'; value: HeadAfterInsert }>
+  | Readonly<{ type: 'set-snap-enabled'; value: boolean }>
+  | Readonly<{ type: 'resize'; size: SceneSize }>;
+
+export type Notice = Readonly<{
+  id: string;
+  severity: 'info' | 'warning';
+  message: string;
+}>;
+
+export type AppSnapshot = Readonly<{
+  editor: EditorState;
+  scene: EditorScene;
+  gestureActive: boolean;
+  canUndo: boolean;
+  canRedo: boolean;
+  notices: readonly Notice[];
+}>;
+
+export interface EditorController {
+  getSnapshot(): AppSnapshot;
+  subscribe(listener: () => void): () => void;
+  dispatch(intent: EditorIntent): void;
+  dispose(): void;
+}
 
 const IDLE_STATE: GestureState = Object.freeze({ status: 'idle' });
 const STOP_AUDITION: AuditionRequest = Object.freeze({ type: 'stop' });
