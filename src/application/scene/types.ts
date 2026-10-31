@@ -32,7 +32,6 @@ export type SceneInput = Readonly<{
   project: Project;
   session: EditorSession;
   preview: NotePreview | null;
-  auditionMidi: readonly MidiNote[];
   displayHead: number;
   playHead: number | null;
   view: ViewConfig;
@@ -45,14 +44,6 @@ export type ViewGeometry = Readonly<{
   pitchAxis: PitchAxis;
   timeAxis: TimeAxis;
   tonnetz: TonnetzTransform | null;
-}>;
-
-export type SceneEmphasis = Readonly<{
-  main: boolean;
-  storedCoord: boolean;
-  selected: boolean;
-  preview: boolean;
-  audition: boolean;
 }>;
 
 export type GlowLevel = 'preview' | 'active' | 'selected';
@@ -71,15 +62,10 @@ export type TonnetzNode = Readonly<{
   midi: MidiNote;
   center: Point;
   radius: number;
-  emphasisRadii: Readonly<{
-    storedCoord: number;
-    selected: number;
-    preview: number;
-    audition: number;
-  }>;
+  emphasisRadii: Readonly<{ storedCoord: number }>;
   label: string;
   diatonic: boolean;
-  emphasis: SceneEmphasis;
+  storedCoord: boolean;
   glow: SceneGlow | null;
 }>;
 
@@ -102,7 +88,6 @@ export type KeyboardKey = Readonly<{
   centerRect: Rect;
   black: boolean;
   label: string | null;
-  emphasis: SceneEmphasis;
 }>;
 
 export type PitchRow = Readonly<{
@@ -123,7 +108,6 @@ export type SceneGridLine = Readonly<{
 
 export type SceneNoteRect = Readonly<{
   id: NoteId;
-  trackOrder: number;
   colorIndex: number;
   midi: MidiNote;
   rect: Rect;

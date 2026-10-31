@@ -147,7 +147,6 @@ export function createEditor(
   let playbackOperation = 0;
   let auditionOperation = 0;
   let auditionRun: RunId | null = null;
-  let auditionMidi: MidiNote | null = null;
   let pendingReplace = false;
   let loading = false;
   let midiOperation = 0;
@@ -168,7 +167,6 @@ export function createEditor(
       project: editor.project,
       session: editor.session,
       preview: currentPreview(),
-      auditionMidi: auditionMidi === null ? [] : [auditionMidi],
       displayHead: playHead ?? editor.session.editHead,
       playHead,
       view: initial.view,
@@ -201,7 +199,6 @@ export function createEditor(
     previousTransport: TransportState,
     previousPlaybackLocked: boolean,
     previousPlayHead: number | null,
-    previousAuditionMidi: MidiNote | null,
     previousPendingReplace: boolean,
     previousLoading: boolean,
   ): void {
@@ -213,7 +210,6 @@ export function createEditor(
       previousTransport === transport &&
       previousPlaybackLocked === isPlaybackLocked() &&
       previousPlayHead === playHead &&
-      previousAuditionMidi === auditionMidi &&
       previousPendingReplace === pendingReplace &&
       previousLoading === loading
     ) {
@@ -255,12 +251,7 @@ export function createEditor(
     auditionOperation += 1;
     const run = auditionRun;
     auditionRun = null;
-    auditionMidi = null;
     if (run !== null) ports.audio.cancelRun(run, ports.audio.now());
-  }
-
-  function finishAudition(): void {
-    auditionMidi = null;
   }
 
   function stopPlayback(publish = true): void {
@@ -445,8 +436,7 @@ export function createEditor(
   function handleAudition(request: AuditionRequest | null): void {
     if (request === null) return;
     if (request.type === 'stop') {
-      if (request.mode === 'finish') finishAudition();
-      else stopAudition();
+      if (request.mode === 'cut') stopAudition();
       return;
     }
     if (isPlaybackLocked() || disposed) return;
@@ -469,7 +459,6 @@ export function createEditor(
       return;
     }
     auditionRun = run;
-    auditionMidi = request.midi;
     void (async () => {
       let ready: Result<void, AudioError> | null;
       try {
@@ -482,7 +471,6 @@ export function createEditor(
       }
       if (ready === null || !ready.ok) {
         auditionRun = null;
-        auditionMidi = null;
         addNotice(ready?.error.message ?? '音声を初期化できませんでした。');
         publishSnapshot();
         return;
@@ -500,7 +488,6 @@ export function createEditor(
       });
       if (!endsAt.ok) {
         auditionRun = null;
-        auditionMidi = null;
         addNotice(endsAt.error.message);
         publishSnapshot();
         return;
@@ -509,7 +496,6 @@ export function createEditor(
       if (!result.ok) {
         ports.audio.cancelRun(run, ports.audio.now());
         auditionRun = null;
-        auditionMidi = null;
         addNotice(result.error.message);
         publishSnapshot();
       }
@@ -609,7 +595,6 @@ export function createEditor(
     point: Point,
     pointerId: number,
     pitch: LatticePitch,
-    midi: MidiNote,
     start: Tick,
     trackId: TrackId,
     scene: EditorScene,
@@ -648,7 +633,6 @@ export function createEditor(
         pointerId,
         startPoint: point,
         pitch,
-        midi,
         start,
         trackId,
         velocity: velocity.value,
@@ -893,21 +877,17 @@ export function createEditor(
     let source: 'tonnetz' | 'keyboard' | 'roll';
     let pitch: LatticePitch | null;
     let start = editor.session.editHead;
-    let midi: MidiNote;
     if (hit.kind === 'tonnetz-node') {
       source = 'tonnetz';
       pitch = {
         basisId: editor.project.space.basis.id,
         coord: hit.coord,
       };
-      midi = hit.midi;
     } else if (hit.kind === 'key') {
       source = 'keyboard';
-      midi = hit.midi;
       pitch = pitchForMidi(scene, hit.midi);
     } else {
       source = 'roll';
-      midi = hit.midi;
       pitch = pitchForMidi(scene, hit.midi);
       const snap = snapPolicy('floor');
       if (snap === null) return;
@@ -919,7 +899,6 @@ export function createEditor(
       intent.point,
       intent.pointerId,
       pitch,
-      midi,
       start,
       editor.session.editTrackId,
       scene,
@@ -1027,7 +1006,6 @@ export function createEditor(
       const previousTransport = transport;
       const previousPlaybackLocked = isPlaybackLocked();
       const previousPlayHead = playHead;
-      const previousAuditionMidi = auditionMidi;
       const previousPendingReplace = pendingReplace;
       const previousLoading = loading;
 
@@ -1156,7 +1134,6 @@ export function createEditor(
         previousTransport,
         previousPlaybackLocked,
         previousPlayHead,
-        previousAuditionMidi,
         previousPendingReplace,
         previousLoading,
       );

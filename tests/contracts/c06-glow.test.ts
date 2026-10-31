@@ -48,7 +48,6 @@ function makeInput(
     project,
     session: createDefaultSession(project),
     preview: null,
-    auditionMidi: [],
     displayHead: 0,
     playHead: null,
     view: createDefaultViewConfig(),
@@ -293,11 +292,11 @@ describe('C06 scene glow', () => {
       ({ coord }) => coord.u === C4.u && coord.v === C4.v,
     );
 
-    expect(target?.emphasis.storedCoord).toBe(true);
+    expect(target?.storedCoord).toBe(true);
     expect(
       c4Nodes
         .filter(({ coord }) => coord.u !== C4.u || coord.v !== C4.v)
-        .every(({ emphasis }) => !emphasis.storedCoord),
+        .every(({ storedCoord }) => !storedCoord),
     ).toBe(true);
   });
 
@@ -318,7 +317,7 @@ describe('C06 scene glow', () => {
     expect(row).toBeDefined();
     expect(scene.pitchBands).toHaveLength(1);
     expect(scene.pitchBands[0]?.midi).toBe(60);
-    expect(scene.pitchBands[0]?.y).toBe(row!.y);
+    expect(scene.pitchBands[0]?.y).toBe(row!.rect.y);
     expect(scene.pitchBands[0]?.height).toBe(row!.height);
     expect(scene.pitchBands[0]?.glow.level).toBe('active');
     expect(scene.pitchBands.some(({ midi }) => midi === 84)).toBe(false);

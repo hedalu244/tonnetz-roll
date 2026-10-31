@@ -84,11 +84,9 @@ describe('composition defaults', () => {
       theme.nodeChromatic,
       theme.nodeBorder,
       ...theme.notePalette,
-      theme.glow,
-      theme.selection,
-      theme.preview,
-      theme.audition,
+      theme.selectionOutline,
       theme.head,
+      theme.playHead,
       theme.warning,
       theme.dialogBackdrop,
       theme.transparent,
@@ -101,6 +99,9 @@ describe('composition defaults', () => {
     expect(variables['--color-warning']).toBe(theme.warning);
     expect(variables['--color-dialog-backdrop']).toBe(theme.dialogBackdrop);
     expect(variables['--color-note-0']).toBe(theme.notePalette[0]);
+    expect(variables['--pitch-band-opacity-preview']).toBe('0.12');
+    expect(variables['--keyboard-band-opacity-selected']).toBe('1');
+    expect(variables['--color-selection-outline']).toBe(theme.selectionOutline);
     expect(Object.isFrozen(variables)).toBe(true);
     expect(Object.isFrozen(theme.notePalette)).toBe(true);
   });

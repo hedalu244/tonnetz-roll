@@ -14,9 +14,15 @@ export type AppProps = Readonly<{
   controller: EditorController;
   keymap: Keymap;
   viewConfig: ViewConfig;
+  notePaletteLength: number;
 }>;
 
-export function App({ controller, keymap, viewConfig }: AppProps) {
+export function App({
+  controller,
+  keymap,
+  viewConfig,
+  notePaletteLength,
+}: AppProps) {
   const snapshot = useSyncExternalStore(
     controller.subscribe,
     controller.getSnapshot,
@@ -275,6 +281,7 @@ export function App({ controller, keymap, viewConfig }: AppProps) {
           scene={snapshot.scene}
           onIntent={onIntent}
           viewConfig={viewConfig}
+          notePaletteLength={notePaletteLength}
         />
       </div>
     </main>

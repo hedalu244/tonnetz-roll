@@ -2,7 +2,6 @@ import { describe, expect, test } from 'vitest';
 import fc from 'fast-check';
 import {
   makeDuration,
-  makeMidiNote,
   makeNoteId,
   makeTick,
   makeVelocity,
@@ -37,7 +36,6 @@ const context: GestureStart = {
     basisId: project.space.basis.id,
     coord: { u: 3, v: -2 },
   },
-  midi: value(makeMidiNote(70)),
   start: value(makeTick(20)),
   trackId: project.tracks[0]!.id,
   velocity: value(makeVelocity(100)),

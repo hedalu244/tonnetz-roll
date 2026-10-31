@@ -31,7 +31,6 @@ import type {
   Hit,
   KeyboardKey,
   RulerBar,
-  SceneEmphasis,
   SceneGlow,
   SceneGridLine,
   SceneInput,
@@ -252,18 +251,15 @@ function makeActiveSceneState(
   input: SceneInput,
   activeNotes: readonly Note[],
 ): Readonly<{
-  midi: Set<MidiNote>;
   stored: Set<string>;
   glowByMidi: Map<MidiNote, SceneGlow>;
 }> {
-  const midi = new Set<MidiNote>();
   const stored = new Set<string>();
   const glowByMidi = new Map<MidiNote, SceneGlow>();
   const selectedIds = new Set(input.session.selection);
   for (const note of activeNotes) {
     const value = midiForPitch(input.project, note.pitch, input.midiReference);
     if (value !== null) {
-      midi.add(value);
       stored.add(storedKey(value, note.pitch.coord));
       const glow = Object.freeze({
         level: selectedIds.has(note.id) ? 'selected' : 'active',
@@ -278,7 +274,7 @@ function makeActiveSceneState(
       }
     }
   }
-  return Object.freeze({ midi, stored, glowByMidi });
+  return Object.freeze({ stored, glowByMidi });
 }
 
 function glowPriority(level: SceneGlow['level']): number {
@@ -323,23 +319,6 @@ function addPreviewGlow(
   }
 }
 
-function makeEmphasis(
-  midi: MidiNote,
-  mainMidi: ReadonlySet<MidiNote>,
-  selectedMidi: ReadonlySet<MidiNote>,
-  previewMidi: MidiNote | null,
-  auditionMidi: ReadonlySet<MidiNote>,
-  storedCoord: boolean,
-): SceneEmphasis {
-  return Object.freeze({
-    main: mainMidi.has(midi),
-    storedCoord,
-    selected: selectedMidi.has(midi),
-    preview: previewMidi === midi,
-    audition: auditionMidi.has(midi),
-  });
-}
-
 function latticeRange(
   transform: TonnetzTransform,
   rect: Rect,
@@ -370,17 +349,13 @@ function buildTonnetzNodes(
   input: SceneInput,
   geometry: ViewGeometry,
   glowByMidi: ReadonlyMap<MidiNote, SceneGlow>,
-  mainMidi: ReadonlySet<MidiNote>,
-  selectedMidi: ReadonlySet<MidiNote>,
-  previewMidi: MidiNote | null,
-  auditionMidi: ReadonlySet<MidiNote>,
   stored: ReadonlySet<string>,
 ): readonly TonnetzNode[] {
   const transform = geometry.tonnetz;
   const area = geometry.layout.tonnetz;
   if (transform === null || area.width <= 0 || area.height <= 0) return [];
   const radius = finiteNonNegative(input.view.tonnetzNodeRadiusPx);
-  const ringGap = finiteNonNegative(input.view.emphasisRingGapPx);
+  const ringGap = finiteNonNegative(input.view.storedCoordRingGapPx);
   const range = latticeRange(transform, area, radius);
   if (range === null) return [];
   const nodes: TonnetzNode[] = [];
@@ -417,21 +392,11 @@ function buildTonnetzNodes(
           radius,
           emphasisRadii: Object.freeze({
             storedCoord: radius + ringGap,
-            selected: radius + ringGap * 2,
-            preview: radius + ringGap * 3,
-            audition: radius + ringGap * 4,
           }),
           label: NOTE_NAMES[pc] ?? 'C',
           diatonic: DIATONIC_PITCH_CLASSES.has(pc),
+          storedCoord: stored.has(storedKey(midi, coord)),
           glow: glowByMidi.get(midi) ?? null,
-          emphasis: makeEmphasis(
-            midi,
-            mainMidi,
-            selectedMidi,
-            previewMidi,
-            auditionMidi,
-            stored.has(storedKey(midi, coord)),
-          ),
         }),
       );
     }
@@ -521,10 +486,6 @@ function midiLog2(
 function buildPitchRowsAndKeys(
   input: SceneInput,
   geometry: ViewGeometry,
-  mainMidi: ReadonlySet<MidiNote>,
-  selectedMidi: ReadonlySet<MidiNote>,
-  previewMidi: MidiNote | null,
-  auditionMidi: ReadonlySet<MidiNote>,
 ): Readonly<{ pitchRows: readonly PitchRow[]; keys: readonly KeyboardKey[] }> {
   const area = geometry.layout.roll;
   const keyboardArea = geometry.layout.keyboard;
@@ -583,14 +544,6 @@ function buildPitchRowsAndKeys(
       centerRect,
       black,
       label: pitchClass(midiNumber) === 0 ? noteName(midiNumber) : null,
-      emphasis: makeEmphasis(
-        midi,
-        mainMidi,
-        selectedMidi,
-        previewMidi,
-        auditionMidi,
-        false,
-      ),
     });
     if (black) blackKeys.push(key);
     else whiteKeys.push(key);
@@ -613,7 +566,7 @@ function buildPitchBands(
     bands.push(
       Object.freeze({
         midi: row.midi,
-        y: row.y,
+        y: row.rect.y,
         height: row.height,
         glow,
       }),
@@ -742,9 +695,6 @@ function buildSceneNotes(
   const visibleStart = Math.max(0, timeAxis.originTick);
   const visibleEnd = visibleStart + area.width / timeAxis.pixelsPerTick;
   const selected = new Set(input.session.selection);
-  const trackOrder = new Map(
-    input.project.tracks.map((track, index) => [track.id, index]),
-  );
   const activeIds = new Set(activeNotes.map(({ id }) => id));
   const notes: SceneNoteRect[] = [];
 
@@ -765,14 +715,11 @@ function buildSceneNotes(
       height: noteHeight,
     });
     if (!intersecting(rect, area)) continue;
-    const trackPosition = trackOrder.get(note.trackId);
-    if (trackPosition === undefined) continue;
     const position = barBeatAt(input.project, note.start);
     const label = `${noteName(midi)}、${position.bar}.${position.beat}、${readableLength(note.duration, input.project.ppq)}`;
     notes.push(
       Object.freeze({
         id: note.id,
-        trackOrder: trackPosition,
         colorIndex: noteColorIndex(input.project, note.trackId),
         midi,
         rect,
@@ -806,8 +753,16 @@ function buildPreview(
   const endLabel = valid ? timeLabel(input.project, endTick) : '作成できません';
   const sceneWidth = geometry.layout.roll.x + geometry.layout.roll.width;
   const sceneHeight = geometry.layout.roll.y + geometry.layout.roll.height;
-  const labelWidth = (lengthLabel.length + endLabel.length + 3) * 11;
-  const preferredX = preview.sourcePoint.x + 8;
+  const labelWidth = (lengthLabel.length + endLabel.length + 3) * 8;
+  const tonnetzArea = geometry.layout.tonnetz;
+  const leftOfSourceX = preview.sourcePoint.x - labelWidth - 8;
+  const sourceIsInTonnetz =
+    preview.sourcePoint.x >= tonnetzArea.x &&
+    preview.sourcePoint.x <= tonnetzArea.x + tonnetzArea.width;
+  const preferredX =
+    sourceIsInTonnetz && leftOfSourceX >= tonnetzArea.x + 4
+      ? leftOfSourceX
+      : preview.sourcePoint.x + 8;
   const candidateX =
     preferredX + labelWidth <= sceneWidth - 4
       ? preferredX
@@ -894,42 +849,12 @@ export function buildScene(input: SceneInput): EditorScene {
     input.displayHead,
   );
   const active = makeActiveSceneState(input, activeNotes);
-  const mainMidi = active.midi;
   const stored = active.stored;
   const glowByMidi = new Map(active.glowByMidi);
   addPreviewGlow(input, glowByMidi, stored);
-  const selectedNotes = eligibleNotes.filter(({ id }) =>
-    input.session.selection.includes(id),
-  );
-  const selectedMidi = new Set<MidiNote>();
-  for (const note of selectedNotes) {
-    const midi = midiForPitch(input.project, note.pitch, input.midiReference);
-    if (midi !== null) selectedMidi.add(midi);
-  }
-  const previewMidi =
-    input.preview === null
-      ? null
-      : midiForPitch(input.project, input.preview.pitch, input.midiReference);
-  const auditionMidi = new Set(input.auditionMidi);
-  const nodes = buildTonnetzNodes(
-    input,
-    geometry,
-    glowByMidi,
-    mainMidi,
-    selectedMidi,
-    previewMidi,
-    auditionMidi,
-    stored,
-  );
+  const nodes = buildTonnetzNodes(input, geometry, glowByMidi, stored);
   const edges = buildTonnetzEdges(input, geometry.tonnetz, nodes);
-  const pitch = buildPitchRowsAndKeys(
-    input,
-    geometry,
-    mainMidi,
-    selectedMidi,
-    previewMidi,
-    auditionMidi,
-  );
+  const pitch = buildPitchRowsAndKeys(input, geometry);
   const pitchBands = buildPitchBands(pitch.pitchRows, glowByMidi);
   const editPosition = barBeatAt(input.project, input.session.editHead);
   return Object.freeze({

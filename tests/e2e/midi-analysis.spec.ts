@@ -106,13 +106,13 @@ test('seeks, filters, scrolls, and returns playback to the edit head', async ({
   await expect(
     page
       .locator(
-        '[data-testid="tonnetz-area"] .tonnetz-node.scene-emphasis--main[data-midi="60"]',
+        '[data-testid="tonnetz-area"] .tonnetz-node[data-glow="active"][data-midi="60"]',
       )
       .first(),
   ).toBeVisible();
   await expect(
     page.locator(
-      '[data-testid="keyboard-area"] .keyboard-key.scene-emphasis--main[data-midi="64"]',
+      '[data-testid="keyboard-area"] [data-band-midi="64"][data-glow="active"]',
     ),
   ).toBeVisible();
 
@@ -124,7 +124,7 @@ test('seeks, filters, scrolls, and returns playback to the edit head', async ({
   await expect(page.locator('.piano-note[data-midi="64"]')).toHaveCount(0);
   await expect(
     page.locator(
-      '[data-testid="keyboard-area"] .keyboard-key.scene-emphasis--main[data-midi="64"]',
+      '[data-testid="keyboard-area"] [data-band-midi="64"][data-glow="active"]',
     ),
   ).toHaveCount(0);
   await analysisTrack.selectOption('all');

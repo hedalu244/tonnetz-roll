@@ -1,7 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import {
   makeDuration,
-  makeMidiNote,
   makeNoteId,
   makeTick,
   makeVelocity,
@@ -38,7 +37,6 @@ function start(overrides: Partial<GestureStart> = {}): GestureStart {
       basisId: project.space.basis.id,
       coord: { u: 2, v: -1 },
     },
-    midi: required(makeMidiNote(67)),
     start: required(makeTick(100)),
     trackId: project.tracks[0]!.id,
     velocity: required(makeVelocity(96)),
@@ -84,7 +82,10 @@ describe('C05 gesture', () => {
       duration: 80,
       sourcePoint: { x: 40, y: 50 },
     });
-    expect(begun.audition).toMatchObject({ type: 'start', midi: 67 });
+    expect(begun.audition).toMatchObject({
+      type: 'start',
+      pitch: { coord: { u: 2, v: -1 } },
+    });
     expect(begun.commit).toBeNull();
     expect(ended.commit?.command).toMatchObject({
       type: 'insert-notes',

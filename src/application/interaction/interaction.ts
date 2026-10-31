@@ -4,7 +4,6 @@ import type { KeyChord, Keymap, ShortcutCommand } from '../config';
 import type { EditCommand } from '../../core/edit';
 import type {
   LatticePitch,
-  MidiNote,
   Note,
   NoteId,
   Tick,
@@ -27,7 +26,6 @@ export type GestureStart = Readonly<{
   pointerId: number;
   startPoint: Point;
   pitch: LatticePitch;
-  midi: MidiNote;
   start: Tick;
   trackId: TrackId;
   velocity: Velocity;
@@ -60,7 +58,6 @@ export type AuditionRequest =
   | Readonly<{
       type: 'start';
       pitch: LatticePitch;
-      midi: MidiNote;
       velocity: Velocity;
     }>
   | Readonly<{ type: 'stop'; mode: 'finish' | 'cut' }>;
@@ -231,7 +228,6 @@ export function reduceGesture(
     const audition: AuditionRequest = Object.freeze({
       type: 'start',
       pitch: context.pitch,
-      midi: context.midi,
       velocity: context.velocity,
     });
     return transition(nextState, preview, null, audition);

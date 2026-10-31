@@ -46,10 +46,12 @@ test('keyboard input creates a note and highlights its pitch', async ({
 
   await expect(page.locator('.piano-note[data-midi="60"]')).toHaveCount(1);
   await expect(
-    page.locator('.keyboard-key.scene-emphasis--main[data-midi="60"]'),
+    page.locator(
+      '[data-testid="keyboard-area"] [data-band-midi="60"][data-glow="selected"]',
+    ),
   ).toBeVisible();
   await expect(
-    page.locator('.tonnetz-node.scene-emphasis--main[data-midi="60"]').first(),
+    page.locator('.tonnetz-node[data-glow="selected"][data-midi="60"]').first(),
   ).toBeVisible();
   await expect(page.locator('.head-status output')).toHaveText('1.1.0');
 });
@@ -145,7 +147,7 @@ test('roll input, selection, deletion, undo and redo work from buttons and keys'
   const note = page.locator('.piano-note[data-midi="48"]');
   await expect(note).toHaveCount(1);
   await clickCenter(page, note.locator('.piano-note-shape'));
-  await expect(note).toHaveClass(/scene-emphasis--selected/);
+  await expect(note).toHaveAttribute('data-selected', 'true');
   await page.keyboard.press('Delete');
   await expect(note).toHaveCount(0);
 

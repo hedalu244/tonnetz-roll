@@ -8,7 +8,6 @@ export type {
   PitchBand,
   PitchRow,
   RulerBar,
-  SceneEmphasis,
   SceneGlow,
   SceneGridLine,
   SceneHead,

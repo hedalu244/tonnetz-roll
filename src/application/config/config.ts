@@ -2,7 +2,7 @@ export type ViewConfig = Readonly<{
   tonnetzHorizontalForm: readonly [number, number];
   tonnetzHorizontalRatio: number;
   tonnetzNodeRadiusPx: number;
-  emphasisRingGapPx: number;
+  storedCoordRingGapPx: number;
   tonnetzAreaWidthPx: number;
   keyboardAreaWidthPx: number;
   rulerHeightPx: number;
@@ -56,6 +56,12 @@ export type AudioConfig = Readonly<{
 
 export type OklchColor = `oklch(${string})`;
 
+export type GlowOpacity = Readonly<{
+  preview: number;
+  active: number;
+  selected: number;
+}>;
+
 export type ThemeConfig = Readonly<{
   background: OklchColor;
   surface: OklchColor;
@@ -82,11 +88,12 @@ export type ThemeConfig = Readonly<{
     OklchColor,
     OklchColor,
   ];
-  glow: OklchColor;
-  selection: OklchColor;
-  preview: OklchColor;
-  audition: OklchColor;
+  pitchBandOpacity: GlowOpacity;
+  keyboardBandOpacity: GlowOpacity;
+  previewNoteOpacity: number;
+  selectionOutline: OklchColor;
   head: OklchColor;
+  playHead: OklchColor;
   warning: OklchColor;
   dialogBackdrop: OklchColor;
   transparent: OklchColor;

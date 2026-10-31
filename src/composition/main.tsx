@@ -23,7 +23,8 @@ if (rootElement === null) {
   throw new Error('ルート要素が見つかりません。');
 }
 
-const themeVariables = themeToCssVariables(createDefaultTheme());
+const theme = createDefaultTheme();
+const themeVariables = themeToCssVariables(theme);
 for (const [name, value] of Object.entries(themeVariables)) {
   document.documentElement.style.setProperty(name, value);
 }
@@ -59,6 +60,7 @@ createRoot(rootElement).render(
       controller={controller}
       keymap={interaction.keymap}
       viewConfig={view}
+      notePaletteLength={theme.notePalette.length}
     />
   </StrictMode>,
 );

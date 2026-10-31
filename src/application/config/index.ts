@@ -1,5 +1,6 @@
 export type {
   AudioConfig,
+  GlowOpacity,
   InteractionConfig,
   KeyChord,
   Keymap,

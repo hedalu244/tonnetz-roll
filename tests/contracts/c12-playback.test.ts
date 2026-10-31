@@ -404,7 +404,7 @@ describe('C12 playback runtime', () => {
     const editor = createRuntime(audio, new ManualTimerPort());
     const key = editor
       .getSnapshot()
-      .scene.keyboard.keys.find(({ midi }) => midi === 60)!;
+      .scene.keyboard.keys.find(({ midi }) => midi === 62)!;
     dispatch(editor, {
       type: 'pointer-down',
       area: 'keyboard',
@@ -417,11 +417,13 @@ describe('C12 playback runtime', () => {
 
     expect(audio.scheduleCalls).toHaveLength(0);
     expect(audio.cancelCalls).toHaveLength(1);
+    const scene = editor.getSnapshot().scene;
     expect(
-      editor
-        .getSnapshot()
-        .scene.tonnetz.nodes.every(({ emphasis }) => !emphasis.audition),
+      scene.tonnetz.nodes
+        .filter(({ midi }) => midi === 62)
+        .every(({ glow }) => glow === null),
     ).toBe(true);
+    expect(scene.pitchBands.some(({ midi }) => midi === 62)).toBe(false);
     editor.dispose();
   });
 
@@ -449,7 +451,7 @@ describe('C12 playback runtime', () => {
     editor.dispose();
   });
 
-  test('finishing an audition clears its highlight without cancelling its voice', async () => {
+  test('finishing the input preview leaves selected note glow without cancelling audition audio', async () => {
     const audio = new ManualAudioPort();
     const editor = createRuntime(audio, new ManualTimerPort());
     const key = editor
@@ -472,7 +474,8 @@ describe('C12 playback runtime', () => {
     expect(
       editor
         .getSnapshot()
-        .scene.tonnetz.nodes.every(({ emphasis }) => !emphasis.audition),
+        .scene.tonnetz.nodes.filter(({ midi }) => midi === 60)
+        .every(({ glow }) => glow?.level === 'selected'),
     ).toBe(true);
     editor.dispose();
   });

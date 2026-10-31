@@ -1,36 +1,69 @@
 import { memo, useEffect, useRef } from 'react';
-import type { PointerEvent } from 'react';
+import type { CSSProperties, PointerEvent } from 'react';
 import type { EditorIntent } from '../application/interaction';
 import type { ViewConfig } from '../application/config';
-import type {
-  EditorArea,
-  EditorScene,
-  SceneEmphasis,
-} from '../application/scene';
+import type { EditorArea, EditorScene } from '../application/scene';
 
 export type EditorViewProps = Readonly<{
   scene: EditorScene;
   onIntent: (intent: EditorIntent) => void;
   viewConfig: ViewConfig;
+  notePaletteLength: number;
 }>;
 
-function emphasisClasses(emphasis: SceneEmphasis): string {
-  return [
-    emphasis.main && 'scene-emphasis--main',
-    emphasis.storedCoord && 'scene-emphasis--storedCoord',
-    emphasis.selected && 'scene-emphasis--selected',
-    emphasis.preview && 'scene-emphasis--preview',
-    emphasis.audition && 'scene-emphasis--audition',
-  ]
-    .filter(Boolean)
-    .join(' ');
+function noteColorStyle(
+  colorIndex: number,
+  paletteLength: number,
+): CSSProperties {
+  const size = Math.max(1, paletteLength);
+  const index = ((colorIndex % size) + size) % size;
+  return { '--note-color': `var(--color-note-${index})` } as CSSProperties;
 }
 
-type TonnetzProps = Readonly<{ data: EditorScene['tonnetz'] }>;
+type TonnetzProps = Readonly<{
+  data: EditorScene['tonnetz'];
+  pitchRows: EditorScene['pitchRows'];
+  pitchBands: EditorScene['pitchBands'];
+  area: EditorScene['geometry']['layout']['tonnetz'];
+  notePaletteLength: number;
+}>;
 
-const TonnetzRegion = memo(function TonnetzRegion({ data }: TonnetzProps) {
+const TonnetzRegion = memo(function TonnetzRegion({
+  data,
+  pitchRows,
+  pitchBands,
+  area,
+  notePaletteLength,
+}: TonnetzProps) {
   return (
     <g className="tonnetz-region" data-testid="tonnetz-area">
+      {pitchRows.map((row) => (
+        <rect
+          key={`row-${row.midi}`}
+          className={`tonnetz-row ${
+            row.black ? 'piano-row--dark' : 'piano-row--light'
+          }`}
+          data-midi={row.midi}
+          x={area.x}
+          y={row.rect.y}
+          width={area.width}
+          height={row.height}
+        />
+      ))}
+      {pitchBands.map((band) => (
+        <rect
+          key={`band-${band.midi}`}
+          className="pitch-band pitch-band--tonnetz"
+          data-band-midi={band.midi}
+          data-band-area="tonnetz"
+          data-glow={band.glow.level}
+          x={area.x}
+          y={band.y}
+          width={area.width}
+          height={band.height}
+          style={noteColorStyle(band.glow.colorIndex, notePaletteLength)}
+        />
+      ))}
       {data.edges.map((edge) => (
         <line
           key={`${edge.kind}:${edge.fromCoord.u},${edge.fromCoord.v}:${edge.toCoord.u},${edge.toCoord.v}`}
@@ -46,9 +79,15 @@ const TonnetzRegion = memo(function TonnetzRegion({ data }: TonnetzProps) {
           key={`${node.coord.u},${node.coord.v}`}
           role="group"
           aria-label={`MIDI ${node.midi} のノード、座標 ${node.coord.u},${node.coord.v}`}
-          className={`tonnetz-node ${node.diatonic ? 'tonnetz-node--diatonic' : 'tonnetz-node--chromatic'} ${emphasisClasses(node.emphasis)}`}
+          className={`tonnetz-node ${node.diatonic ? 'tonnetz-node--diatonic' : 'tonnetz-node--chromatic'} ${node.storedCoord ? 'tonnetz-node--stored' : ''}`}
           data-midi={node.midi}
           data-coord={`${node.coord.u},${node.coord.v}`}
+          data-glow={node.glow?.level}
+          style={
+            node.glow === null
+              ? undefined
+              : noteColorStyle(node.glow.colorIndex, notePaletteLength)
+          }
         >
           <circle
             className="tonnetz-node-base"
@@ -57,36 +96,12 @@ const TonnetzRegion = memo(function TonnetzRegion({ data }: TonnetzProps) {
             cy={node.center.y}
             r={node.radius}
           />
-          {node.emphasis.storedCoord && (
+          {node.storedCoord && (
             <circle
-              className="emphasis-ring emphasis-ring--stored"
+              className="tonnetz-node-stored-outline"
               cx={node.center.x}
               cy={node.center.y}
               r={node.emphasisRadii.storedCoord}
-            />
-          )}
-          {node.emphasis.selected && (
-            <circle
-              className="emphasis-ring emphasis-ring--selected"
-              cx={node.center.x}
-              cy={node.center.y}
-              r={node.emphasisRadii.selected}
-            />
-          )}
-          {node.emphasis.preview && (
-            <circle
-              className="emphasis-ring emphasis-ring--preview"
-              cx={node.center.x}
-              cy={node.center.y}
-              r={node.emphasisRadii.preview}
-            />
-          )}
-          {node.emphasis.audition && (
-            <circle
-              className="emphasis-ring emphasis-ring--audition"
-              cx={node.center.x}
-              cy={node.center.y}
-              r={node.emphasisRadii.audition}
             />
           )}
           <text
@@ -102,9 +117,19 @@ const TonnetzRegion = memo(function TonnetzRegion({ data }: TonnetzProps) {
   );
 });
 
-type KeyboardProps = Readonly<{ data: EditorScene['keyboard'] }>;
+type KeyboardProps = Readonly<{
+  data: EditorScene['keyboard'];
+  pitchBands: EditorScene['pitchBands'];
+  area: EditorScene['geometry']['layout']['keyboard'];
+  notePaletteLength: number;
+}>;
 
-const KeyboardRegion = memo(function KeyboardRegion({ data }: KeyboardProps) {
+const KeyboardRegion = memo(function KeyboardRegion({
+  data,
+  pitchBands,
+  area,
+  notePaletteLength,
+}: KeyboardProps) {
   return (
     <g className="keyboard-region" data-testid="keyboard-area">
       {data.keys.map((key) => (
@@ -112,7 +137,7 @@ const KeyboardRegion = memo(function KeyboardRegion({ data }: KeyboardProps) {
           key={key.midi}
           role="group"
           aria-label={`MIDI ${key.midi} の鍵盤`}
-          className={`keyboard-key ${key.black ? 'keyboard-key--black' : 'keyboard-key--white'} ${emphasisClasses(key.emphasis)}`}
+          className={`keyboard-key ${key.black ? 'keyboard-key--black' : 'keyboard-key--white'}`}
           data-midi={key.midi}
         >
           <rect
@@ -128,31 +153,35 @@ const KeyboardRegion = memo(function KeyboardRegion({ data }: KeyboardProps) {
             data-midi={key.midi}
             {...key.centerRect}
           />
-          {key.emphasis.selected && (
-            <rect
-              className="key-emphasis key-emphasis--selected"
-              {...key.rect}
-            />
-          )}
-          {key.emphasis.preview && (
-            <rect
-              className="key-emphasis key-emphasis--preview"
-              {...key.rect}
-            />
-          )}
-          {key.emphasis.audition && (
-            <rect
-              className="key-emphasis key-emphasis--audition"
-              {...key.rect}
-            />
-          )}
-          {key.label !== null && (
-            <text className="keyboard-key-label" x={key.rect.x} y={key.centerY}>
-              {key.label}
-            </text>
-          )}
         </g>
       ))}
+      {pitchBands.map((band) => (
+        <rect
+          key={`band-${band.midi}`}
+          className="pitch-band pitch-band--keyboard"
+          data-band-midi={band.midi}
+          data-band-area="keyboard"
+          data-glow={band.glow.level}
+          x={area.x}
+          y={band.y}
+          width={area.width}
+          height={band.height}
+          style={noteColorStyle(band.glow.colorIndex, notePaletteLength)}
+        />
+      ))}
+      {data.keys.map(
+        (key) =>
+          key.label !== null && (
+            <text
+              key={`label-${key.midi}`}
+              className="keyboard-key-label"
+              x={key.rect.x}
+              y={key.centerY}
+            >
+              {key.label}
+            </text>
+          ),
+      )}
     </g>
   );
 });
@@ -160,13 +189,17 @@ const KeyboardRegion = memo(function KeyboardRegion({ data }: KeyboardProps) {
 type PianoRollProps = Readonly<{
   data: EditorScene['roll'];
   pitchRows: EditorScene['pitchRows'];
+  pitchBands: EditorScene['pitchBands'];
   area: EditorScene['geometry']['layout']['roll'];
+  notePaletteLength: number;
 }>;
 
 const PianoRollRegion = memo(function PianoRollRegion({
   data,
   pitchRows,
+  pitchBands,
   area,
+  notePaletteLength,
 }: PianoRollProps) {
   return (
     <g className="piano-roll-region" data-testid="piano-roll-area">
@@ -181,6 +214,20 @@ const PianoRollRegion = memo(function PianoRollRegion({
           y={row.rect.y}
           width={row.rect.width}
           height={row.rect.height}
+        />
+      ))}
+      {pitchBands.map((band) => (
+        <rect
+          key={`band-${band.midi}`}
+          className="pitch-band pitch-band--roll"
+          data-band-midi={band.midi}
+          data-band-area="roll"
+          data-glow={band.glow.level}
+          x={area.x}
+          y={band.y}
+          width={area.width}
+          height={band.height}
+          style={noteColorStyle(band.glow.colorIndex, notePaletteLength)}
         />
       ))}
       <g transform={`translate(0 ${area.y})`}>
@@ -199,12 +246,13 @@ const PianoRollRegion = memo(function PianoRollRegion({
         <g
           key={note.id}
           className={`piano-note ${note.active ? 'piano-note--active' : ''} ${
-            note.selected ? 'scene-emphasis--selected' : ''
+            note.selected ? 'piano-note--selected' : ''
           }`}
           data-midi={note.midi}
           data-note-id={note.id}
+          data-selected={note.selected}
           aria-label={note.label}
-          style={{ fill: `var(--color-note-${note.trackOrder % 8})` }}
+          style={noteColorStyle(note.colorIndex, notePaletteLength)}
         >
           <rect
             className="piano-note-shape"
@@ -224,6 +272,7 @@ const PianoRollRegion = memo(function PianoRollRegion({
           }`}
           data-midi={data.preview.midi ?? undefined}
           aria-label={`プレビュー ${data.preview.lengthLabel} ${data.preview.endLabel}`}
+          style={noteColorStyle(data.preview.colorIndex, notePaletteLength)}
         >
           <rect
             className="piano-preview-shape"
@@ -347,6 +396,7 @@ export const EditorView = memo(function EditorView({
   scene,
   onIntent,
   viewConfig,
+  notePaletteLength,
 }: EditorViewProps) {
   const { layout } = scene.geometry;
   const svgRef = useRef<SVGSVGElement>(null);
@@ -465,16 +515,29 @@ export const EditorView = memo(function EditorView({
         height="100%"
       />
       <g clipPath="url(#tonnetz-clip)">
-        <TonnetzRegion data={scene.tonnetz} />
+        <TonnetzRegion
+          data={scene.tonnetz}
+          pitchRows={scene.pitchRows}
+          pitchBands={scene.pitchBands}
+          area={layout.tonnetz}
+          notePaletteLength={notePaletteLength}
+        />
       </g>
       <g clipPath="url(#keyboard-clip)">
-        <KeyboardRegion data={scene.keyboard} />
+        <KeyboardRegion
+          data={scene.keyboard}
+          pitchBands={scene.pitchBands}
+          area={layout.keyboard}
+          notePaletteLength={notePaletteLength}
+        />
       </g>
       <g clipPath="url(#roll-clip)">
         <PianoRollRegion
           data={scene.roll}
           pitchRows={scene.pitchRows}
+          pitchBands={scene.pitchBands}
           area={layout.roll}
+          notePaletteLength={notePaletteLength}
         />
         <HeadOverlay
           editHead={scene.editHead}

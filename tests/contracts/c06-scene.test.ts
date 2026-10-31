@@ -51,7 +51,6 @@ function makeInput(
     project,
     session: createDefaultSession(project),
     preview: null,
-    auditionMidi: [],
     displayHead: 0,
     playHead: null,
     view: createDefaultViewConfig(),
@@ -135,25 +134,25 @@ describe('C06 scene', () => {
     const equivalent = scene.tonnetz.nodes.filter(({ midi }) => midi === 60);
 
     expect(equivalent.length).toBeGreaterThan(1);
-    expect(equivalent.every(({ emphasis }) => emphasis.main)).toBe(true);
+    expect(equivalent.every(({ glow }) => glow?.level === 'active')).toBe(true);
     expect(
       equivalent
-        .filter(({ emphasis }) => emphasis.storedCoord)
+        .filter(({ storedCoord }) => storedCoord)
         .map(({ coord }) => coord),
     ).toEqual([{ u: 0, v: 0 }]);
     expect(
       scene.tonnetz.nodes
         .filter(({ midi }) => midi === 72)
-        .every(({ emphasis }) => !emphasis.main),
+        .every(({ glow }) => glow === null),
     ).toBe(true);
 
     const remaining = sceneWith({
       ...input,
       project: { ...input.project, notes: [] },
     });
-    expect(
-      remaining.tonnetz.nodes.every(({ emphasis }) => !emphasis.main),
-    ).toBe(true);
+    expect(remaining.tonnetz.nodes.every(({ glow }) => glow === null)).toBe(
+      true,
+    );
   });
 
   test('does not outline a stored coordinate for a note away from the head', () => {
@@ -168,8 +167,8 @@ describe('C06 scene', () => {
     );
 
     expect(node).toBeDefined();
-    expect(node!.emphasis.main).toBe(false);
-    expect(node!.emphasis.storedCoord).toBe(false);
+    expect(node!.glow).toBeNull();
+    expect(node!.storedCoord).toBe(false);
   });
 
   test('limits visible rows, notes, and lattice nodes to their viewports', () => {
@@ -305,12 +304,12 @@ describe('C06 scene', () => {
     expect(
       scene.tonnetz.nodes
         .filter(({ midi }) => midi === 60)
-        .every(({ emphasis }) => emphasis.main),
+        .every(({ glow }) => glow?.level === 'active'),
     ).toBe(true);
     expect(
       scene.tonnetz.nodes
         .filter(({ midi }) => midi === 72)
-        .every(({ emphasis }) => !emphasis.main && !emphasis.storedCoord),
+        .every(({ glow, storedCoord }) => glow === null && !storedCoord),
     ).toBe(true);
     expect(input.project).toBe(project);
   });

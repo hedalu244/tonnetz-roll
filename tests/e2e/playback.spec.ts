@@ -61,7 +61,7 @@ test('plays notes with a moving playhead, stops by Space, and stops at the natur
   );
 });
 
-test('shows audition, seeks on the ruler, and highlights the note at playback start', async ({
+test('shows preview glow, keeps audition separate, and seeks to active notes', async ({
   page,
 }) => {
   await page.goto('/');
@@ -80,7 +80,7 @@ test('shows audition, seeks on the ruler, and highlights the note at playback st
   await page.mouse.down();
   await expect(
     page.locator(
-      '[data-testid="keyboard-area"] .keyboard-key.scene-emphasis--audition[data-midi="60"]',
+      '[data-testid="keyboard-area"] [data-band-midi="60"][data-glow="preview"]',
     ),
   ).toBeVisible();
   await page.mouse.up();

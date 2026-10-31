@@ -384,7 +384,7 @@ describe('C12 MIDI load runtime', () => {
     expect(before.scene.roll.notes).toHaveLength(2);
     expect(
       before.scene.tonnetz.nodes.some(
-        (node) => node.midi === 64 && node.emphasis.main,
+        (node) => node.midi === 64 && node.glow !== null,
       ),
     ).toBe(true);
 
@@ -404,12 +404,14 @@ describe('C12 MIDI load runtime', () => {
     expect(after.scene.roll.notes).toHaveLength(1);
     expect(
       after.scene.tonnetz.nodes.some(
-        (node) => node.midi === 64 && node.emphasis.main,
+        (node) => node.midi === 64 && node.glow !== null,
       ),
     ).toBe(false);
     expect(
       after.scene.keyboard.keys.some(
-        (key) => key.midi === 64 && key.emphasis.main,
+        (key) =>
+          key.midi === 64 &&
+          after.scene.pitchBands.some(({ midi }) => midi === key.midi),
       ),
     ).toBe(false);
     expect(audio.scheduled).toEqual(scheduled);
