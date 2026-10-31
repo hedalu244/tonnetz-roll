@@ -89,12 +89,17 @@ describe('composition defaults', () => {
       theme.preview,
       theme.audition,
       theme.head,
+      theme.warning,
+      theme.dialogBackdrop,
+      theme.transparent,
     ];
     const variables = themeToCssVariables(theme);
 
     expect(colors.every((color) => color.startsWith('oklch('))).toBe(true);
     expect(variables['--color-background']).toBe(theme.background);
     expect(variables['--color-node-diatonic']).toBe(theme.nodeDiatonic);
+    expect(variables['--color-warning']).toBe(theme.warning);
+    expect(variables['--color-dialog-backdrop']).toBe(theme.dialogBackdrop);
     expect(variables['--color-note-0']).toBe(theme.notePalette[0]);
     expect(Object.isFrozen(variables)).toBe(true);
     expect(Object.isFrozen(theme.notePalette)).toBe(true);

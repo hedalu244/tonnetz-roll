@@ -1,10 +1,11 @@
-import { useEffect, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useSyncExternalStore } from 'react';
 import type {
   EditorController,
   EditorIntent,
   Keymap,
 } from '../application/interaction';
 import type { ViewConfig } from '../application/config';
+import { GM_PERCUSSION_CHANNEL } from '../application/scene';
 import { EditorView } from './EditorView';
 import { useElementSize } from './useElementSize';
 import { useShortcuts } from './useShortcuts';
@@ -22,6 +23,7 @@ export function App({ controller, keymap, viewConfig }: AppProps) {
     controller.getSnapshot,
   );
   const { ref, size } = useElementSize<HTMLDivElement>();
+  const replaceDialog = useRef<HTMLDialogElement>(null);
   const onIntent = controller.dispatch;
 
   useEffect(() => {
@@ -34,6 +36,13 @@ export function App({ controller, keymap, viewConfig }: AppProps) {
     gestureActive: snapshot.gestureActive,
     playing: snapshot.playing,
   });
+
+  useEffect(() => {
+    const dialog = replaceDialog.current;
+    if (dialog === null) return;
+    if (snapshot.pendingReplace && !dialog.open) dialog.showModal();
+    if (!snapshot.pendingReplace && dialog.open) dialog.close();
+  }, [snapshot.pendingReplace]);
 
   useEffect(() => {
     const stop = () => onIntent({ type: 'app-hidden' });
@@ -55,6 +64,41 @@ export function App({ controller, keymap, viewConfig }: AppProps) {
       <header className="toolbar">
         <h1>Tonnetz Roll</h1>
         <div className="toolbar-controls">
+          <button
+            type="button"
+            disabled={snapshot.loading}
+            aria-busy={snapshot.loading}
+            onClick={() => dispatch({ type: 'open-midi' })}
+          >
+            MIDI を開く
+          </button>
+          <label className="analysis-track-control">
+            分析対象
+            <select
+              aria-label="分析対象トラック"
+              value={snapshot.editor.session.analysisTrack}
+              onChange={(event) =>
+                dispatch({
+                  type: 'set-analysis-track',
+                  value: event.currentTarget.value as
+                    | 'all'
+                    | (typeof snapshot.editor.project.tracks)[number]['id'],
+                })
+              }
+            >
+              <option value="all">全トラック</option>
+              {snapshot.editor.project.tracks.map((track) => {
+                const percussion = track.midiChannel === GM_PERCUSSION_CHANNEL;
+                return (
+                  <option key={track.id} value={track.id} disabled={percussion}>
+                    {percussion
+                      ? `${track.name} (打楽器: 分析対象外)`
+                      : track.name}
+                  </option>
+                );
+              })}
+            </select>
+          </label>
           <button
             type="button"
             disabled={!snapshot.canUndo || snapshot.playing}
@@ -167,26 +211,65 @@ export function App({ controller, keymap, viewConfig }: AppProps) {
           </div>
         </div>
       </header>
-      <div className="notice-list" aria-live="polite">
-        {snapshot.notices.map((notice) => (
-          <div
-            className={`notice notice--${notice.severity}`}
-            key={notice.id}
-            role={notice.severity === 'warning' ? 'alert' : 'status'}
-          >
-            {notice.message}
-            <button
-              type="button"
-              aria-label="通知を閉じる"
-              onClick={() =>
-                dispatch({ type: 'dismiss-notice', id: notice.id })
-              }
-            >
-              閉じる
-            </button>
+      {snapshot.notices.length > 0 && (
+        <div className="notice-region">
+          {snapshot.notices.length >= 2 && (
+            <div className="notice-list-actions">
+              <button
+                type="button"
+                onClick={() => dispatch({ type: 'dismiss-all-notices' })}
+              >
+                すべて閉じる
+              </button>
+            </div>
+          )}
+          <div className="notice-list" aria-live="polite">
+            {snapshot.notices.map((notice) => (
+              <div
+                className={`notice notice--${notice.severity}`}
+                key={notice.id}
+                role={notice.severity === 'warning' ? 'alert' : 'status'}
+              >
+                {notice.message}
+                <button
+                  type="button"
+                  aria-label="通知を閉じる"
+                  onClick={() =>
+                    dispatch({ type: 'dismiss-notice', id: notice.id })
+                  }
+                >
+                  閉じる
+                </button>
+              </div>
+            ))}
           </div>
-        ))}
-      </div>
+        </div>
+      )}
+      <dialog
+        ref={replaceDialog}
+        aria-labelledby="replace-dialog-title"
+        onCancel={(event) => {
+          event.preventDefault();
+          dispatch({ type: 'cancel-replace' });
+        }}
+      >
+        <h2 id="replace-dialog-title">MIDI を読み込みますか？</h2>
+        <p>編集内容が失われます。読み込みを続行しますか？</p>
+        <div className="dialog-actions">
+          <button
+            type="button"
+            onClick={() => dispatch({ type: 'confirm-replace' })}
+          >
+            続行
+          </button>
+          <button
+            type="button"
+            onClick={() => dispatch({ type: 'cancel-replace' })}
+          >
+            キャンセル
+          </button>
+        </div>
+      </dialog>
       <div className="editor-frame" ref={ref}>
         <EditorView
           scene={snapshot.scene}

@@ -244,16 +244,18 @@ function getEligibleNotes(input: SceneInput): readonly Note[] {
 
 function makeMainMidiSet(
   input: SceneInput,
-  eligibleNotes: readonly Note[],
-): ReadonlySet<MidiNote> {
-  const filteredProject: Project = { ...input.project, notes: eligibleNotes };
-  const active = activeNotesAt(filteredProject, input.displayHead);
+  activeNotes: readonly Note[],
+): Readonly<{ midi: ReadonlySet<MidiNote>; stored: ReadonlySet<string> }> {
   const midi = new Set<MidiNote>();
-  for (const note of active) {
+  const stored = new Set<string>();
+  for (const note of activeNotes) {
     const value = midiForPitch(input.project, note.pitch, input.midiReference);
-    if (value !== null) midi.add(value);
+    if (value !== null) {
+      midi.add(value);
+      stored.add(storedKey(value, note.pitch.coord));
+    }
   }
-  return midi;
+  return Object.freeze({ midi, stored });
 }
 
 function makeEmphasis(
@@ -645,6 +647,7 @@ function buildSceneNotes(
   input: SceneInput,
   geometry: ViewGeometry,
   eligibleNotes: readonly Note[],
+  activeNotes: readonly Note[],
 ): readonly SceneNoteRect[] {
   const area = geometry.layout.roll;
   if (area.width <= 0 || area.height <= 0) return [];
@@ -655,12 +658,7 @@ function buildSceneNotes(
   const trackOrder = new Map(
     input.project.tracks.map((track, index) => [track.id, index]),
   );
-  const activeIds = new Set(
-    activeNotesAt(
-      { ...input.project, notes: eligibleNotes },
-      input.displayHead,
-    ).map(({ id }) => id),
-  );
+  const activeIds = new Set(activeNotes.map(({ id }) => id));
   const notes: SceneNoteRect[] = [];
 
   for (const note of eligibleNotes) {
@@ -802,17 +800,17 @@ export function buildScene(input: SceneInput): EditorScene {
     input.midiReference,
   );
   const eligibleNotes = getEligibleNotes(input);
-  const mainMidi = makeMainMidiSet(input, eligibleNotes);
+  const activeNotes = activeNotesAt(
+    { ...input.project, notes: eligibleNotes },
+    input.displayHead,
+  );
+  const active = makeMainMidiSet(input, activeNotes);
+  const mainMidi = active.midi;
   const selectedNotes = eligibleNotes.filter(({ id }) =>
     input.session.selection.includes(id),
   );
   const selectedMidi = new Set<MidiNote>();
-  const stored = new Set<string>();
-  for (const note of eligibleNotes) {
-    const midi = midiForPitch(input.project, note.pitch, input.midiReference);
-    if (midi === null) continue;
-    stored.add(storedKey(midi, note.pitch.coord));
-  }
+  const stored = active.stored;
   for (const note of selectedNotes) {
     const midi = midiForPitch(input.project, note.pitch, input.midiReference);
     if (midi !== null) selectedMidi.add(midi);
@@ -848,7 +846,7 @@ export function buildScene(input: SceneInput): EditorScene {
     roll: Object.freeze({
       rows: pitch.rows,
       gridLines: buildGridLines(input, geometry),
-      notes: buildSceneNotes(input, geometry, eligibleNotes),
+      notes: buildSceneNotes(input, geometry, eligibleNotes, activeNotes),
       preview: buildPreview(input, geometry),
     }),
     ruler: Object.freeze({ bars: buildRulerBars(input, geometry) }),

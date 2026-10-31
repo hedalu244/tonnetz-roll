@@ -38,6 +38,8 @@ import {
   makeTick,
   makeVelocity,
   makeVoiceId,
+  MIDI_NOTE_MAX,
+  isPercussionTrack,
 } from '../core/model';
 import type {
   LatticePitch,
@@ -55,9 +57,17 @@ import {
   xToTick,
 } from '../core/geometry';
 import type { Point, SnapPolicy } from '../core/geometry';
-import { pitchFromMidi, resolvePitch } from '../core/pitch';
+import { pitchFromMidi, pitchToMidi, resolvePitch } from '../core/pitch';
 import type { MidiPitchReference } from '../core/pitch';
-import type { AudioPort, TimerPort, VoicePlan } from '../ports';
+import type {
+  AudioPort,
+  FileError,
+  MidiDecoder,
+  MidiFileOpenPort,
+  OpenedFile,
+  TimerPort,
+  VoicePlan,
+} from '../ports';
 import type { AudioError } from '../ports';
 import {
   playbackTick,
@@ -72,6 +82,8 @@ export type EditorPorts = Readonly<{
   audio: AudioPort;
   timers: TimerPort;
   nextRunId: () => string;
+  midiFiles: MidiFileOpenPort;
+  decodeMidi: MidiDecoder;
 }>;
 
 export type EditorInitialState = Readonly<{
@@ -136,6 +148,9 @@ export function createEditor(
   let auditionOperation = 0;
   let auditionRun: RunId | null = null;
   let auditionMidi: MidiNote | null = null;
+  let pendingReplace = false;
+  let loading = false;
+  let midiOperation = 0;
   let playbackPlannedUntil = 0;
   let playbackCleanups: (() => void)[] = [];
   const listeners = new Set<() => void>();
@@ -170,6 +185,8 @@ export function createEditor(
       playing: isPlaybackLocked(),
       canUndo: canUndo(editor),
       canRedo: canRedo(editor),
+      pendingReplace,
+      loading,
       notices,
     });
   }
@@ -185,6 +202,8 @@ export function createEditor(
     previousPlaybackLocked: boolean,
     previousPlayHead: number | null,
     previousAuditionMidi: MidiNote | null,
+    previousPendingReplace: boolean,
+    previousLoading: boolean,
   ): void {
     if (
       previousEditor === editor &&
@@ -194,7 +213,9 @@ export function createEditor(
       previousTransport === transport &&
       previousPlaybackLocked === isPlaybackLocked() &&
       previousPlayHead === playHead &&
-      previousAuditionMidi === auditionMidi
+      previousAuditionMidi === auditionMidi &&
+      previousPendingReplace === pendingReplace &&
+      previousLoading === loading
     ) {
       return;
     }
@@ -668,6 +689,181 @@ export function createEditor(
     return result.value;
   }
 
+  function centeredScrollY(project: Project): number {
+    const pitchedTrackIds = new Set(
+      project.tracks
+        .filter((track) => !isPercussionTrack(track))
+        .map(({ id }) => id),
+    );
+    let minMidi = Number.POSITIVE_INFINITY;
+    let maxMidi = Number.NEGATIVE_INFINITY;
+    for (const note of project.notes) {
+      if (!pitchedTrackIds.has(note.trackId)) continue;
+      const result = pitchToMidi(
+        project.space,
+        note.pitch,
+        initial.midiReference,
+      );
+      if (!result.ok) continue;
+      minMidi = Math.min(minMidi, result.value);
+      maxMidi = Math.max(maxMidi, result.value);
+    }
+    const pitchCenter = Number.isFinite(minMidi)
+      ? (minMidi + maxMidi) / 2
+      : initial.midiReference.note;
+    const rowHeight = editor.session.viewport.pitchRowHeight;
+    const rulerHeight = Math.min(initial.view.rulerHeightPx, size.height);
+    const pitchHeight = Math.max(0, size.height - rulerHeight);
+    const maxScrollY = Math.max(0, 128 * rowHeight - pitchHeight);
+    return Math.max(
+      0,
+      Math.min(
+        maxScrollY,
+        (MIDI_NOTE_MAX - pitchCenter) * rowHeight - pitchHeight / 2,
+      ),
+    );
+  }
+
+  function replaceWithMidiProject(project: Project): void {
+    const editTrack =
+      project.tracks.find((track) => !isPercussionTrack(track)) ??
+      project.tracks[0];
+    if (editTrack === undefined) {
+      addNotice('読み込んだ MIDI にトラックがありません。');
+      return;
+    }
+
+    const editHead = 0 as Tick;
+    const session: EditorSession = {
+      ...editor.session,
+      editHead,
+      selection: [],
+      editTrackId: editTrack.id,
+      analysisTrack: 'all',
+      viewport: {
+        ...editor.session.viewport,
+        scrollTick: editHead,
+        pixelsPerTick:
+          (editor.session.viewport.pixelsPerTick * editor.project.ppq) /
+          project.ppq,
+        scrollY: centeredScrollY(project),
+      },
+    };
+    const viewport = clampViewport(session.viewport, {
+      project,
+      editHead,
+      view: initial.view,
+      size,
+    });
+    editor = createEditorState(
+      project,
+      viewport.ok ? { ...session, viewport: viewport.value } : session,
+    );
+    if (!viewport.ok) addNotice(viewport.error.message);
+  }
+
+  function startMidiOpen(): void {
+    const operation = ++midiOperation;
+    const transform = snapshot.scene.geometry.tonnetz;
+    const projection =
+      transform === null ? null : representativeProjection(transform);
+    pendingReplace = false;
+    loading = true;
+    if (gesture.status === 'active')
+      applyGestureInput({ type: 'cancel', reason: 'window-blur' });
+    stopAudition();
+    stopPlayback(false);
+    playHead = null;
+    playbackPlannedUntil = 0;
+
+    void (async () => {
+      let opened: Result<OpenedFile | null, FileError>;
+      try {
+        opened = await ports.midiFiles.open('midi');
+      } catch {
+        opened = {
+          ok: false,
+          error: {
+            code: 'ReadFailed',
+            message: 'MIDI ファイルを読み込めませんでした。',
+          },
+        };
+      }
+      if (disposed || operation !== midiOperation) return;
+      if (!opened.ok) {
+        loading = false;
+        addNotice(opened.error.message);
+        publishSnapshot();
+        return;
+      }
+      if (opened.value === null) {
+        loading = false;
+        publishSnapshot();
+        return;
+      }
+      if (projection === null) {
+        loading = false;
+        addNotice('現在の表示設定では音高の代表座標を求められません。');
+        publishSnapshot();
+        return;
+      }
+
+      let idPrefix: string;
+      try {
+        idPrefix = `midi-${ports.nextNoteId()}`;
+      } catch {
+        loading = false;
+        addNotice('MIDI 読み込み用の ID を作成できませんでした。');
+        publishSnapshot();
+        return;
+      }
+
+      let decoded: ReturnType<MidiDecoder>;
+      try {
+        const title =
+          opened.value.name.replace(/\.(mid|midi)$/i, '') || opened.value.name;
+        decoded = ports.decodeMidi(opened.value.bytes, {
+          space: editor.project.space,
+          projection,
+          midiReference: initial.midiReference,
+          idPrefix,
+          title,
+        });
+      } catch {
+        decoded = {
+          ok: false,
+          error: {
+            code: 'InvalidFile',
+            message: 'MIDI ファイルを解析できませんでした。',
+          },
+        };
+      }
+      if (disposed || operation !== midiOperation) return;
+      loading = false;
+      if (!decoded.ok) {
+        addNotice(decoded.error.message);
+        publishSnapshot();
+        return;
+      }
+
+      replaceWithMidiProject(decoded.value.project);
+      for (const diagnostic of decoded.value.diagnostics) {
+        addNotice(diagnostic.message, diagnostic.severity);
+      }
+      publishSnapshot();
+    })();
+  }
+
+  function requestMidiOpen(): void {
+    if (canUndo(editor)) {
+      midiOperation += 1;
+      loading = false;
+      pendingReplace = true;
+      return;
+    }
+    startMidiOpen();
+  }
+
   function pointerDown(
     intent: Extract<EditorIntent, { type: 'pointer-down' }>,
   ): void {
@@ -832,6 +1028,8 @@ export function createEditor(
       const previousPlaybackLocked = isPlaybackLocked();
       const previousPlayHead = playHead;
       const previousAuditionMidi = auditionMidi;
+      const previousPendingReplace = pendingReplace;
+      const previousLoading = loading;
 
       switch (intent.type) {
         case 'pointer-down':
@@ -859,6 +1057,25 @@ export function createEditor(
             applyGestureInput({ type: 'cancel', reason: 'window-blur' });
           stopAudition();
           stopPlayback(false);
+          break;
+        case 'open-midi':
+          requestMidiOpen();
+          break;
+        case 'confirm-replace':
+          if (pendingReplace) startMidiOpen();
+          break;
+        case 'cancel-replace':
+          if (pendingReplace) pendingReplace = false;
+          break;
+        case 'set-analysis-track':
+          if (
+            intent.value === 'all' ||
+            editor.project.tracks.some(
+              (track) => track.id === intent.value && !isPercussionTrack(track),
+            )
+          ) {
+            updateSession({ analysisTrack: intent.value });
+          }
           break;
         case 'shortcut':
           shortcut(intent);
@@ -919,6 +1136,9 @@ export function createEditor(
             notices = Object.freeze(nextNotices);
           break;
         }
+        case 'dismiss-all-notices':
+          if (notices.length > 0) notices = Object.freeze([]);
+          break;
         case 'resize':
           if (!sameSize(size, intent.size)) {
             size = Object.freeze({ ...intent.size });
@@ -937,11 +1157,16 @@ export function createEditor(
         previousPlaybackLocked,
         previousPlayHead,
         previousAuditionMidi,
+        previousPendingReplace,
+        previousLoading,
       );
     },
     dispose(): void {
       if (disposed) return;
       disposed = true;
+      midiOperation += 1;
+      loading = false;
+      pendingReplace = false;
       if (gesture.status === 'active')
         applyGestureInput({ type: 'cancel', reason: 'window-blur' });
       stopAudition();

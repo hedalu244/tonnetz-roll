@@ -7,43 +7,14 @@ import {
   SMF_MAX_PPQ,
   validateProject,
 } from '../../core/model';
-import type {
-  Diagnostic,
-  LatticePitch,
-  MusicalSpace,
-  Project,
-  RepresentativeProjection,
-  Result,
-} from '../../core/model';
+import type { Diagnostic, LatticePitch, Result } from '../../core/model';
 import { pitchFromMidi } from '../../core/pitch';
-import type { MidiPitchReference, PitchMappingError } from '../../core/pitch';
-
-export type MidiImportOptions = Readonly<{
-  space: MusicalSpace;
-  projection: RepresentativeProjection;
-  midiReference: MidiPitchReference;
-  idPrefix: string;
-  title: string;
-}>;
-
-export type MidiImport = Readonly<{
-  project: Project;
-  diagnostics: readonly Diagnostic[];
-}>;
-
-export type MidiImportError = Readonly<{
-  code:
-    | 'InvalidFile'
-    | 'UnsupportedFormat'
-    | 'SmpteTiming'
-    | 'InvalidPpq'
-    | 'UnterminatedNote'
-    | 'ZeroLengthNote'
-    | 'ConflictingTempo'
-    | 'ConflictingMeter'
-    | 'PitchMapping';
-  message: string;
-}>;
+import type { PitchMappingError } from '../../core/pitch';
+import type {
+  MidiImport,
+  MidiImportError,
+  MidiImportOptions,
+} from '../../ports';
 
 type ParsedEvent = Readonly<{ event: MidiEvent; tick: number; order: number }>;
 type ParsedTrack = Readonly<{
@@ -115,6 +86,45 @@ function fileContext(message: string): string {
 
 function noteName(noteNumber: number): string {
   return `${noteNames[noteNumber % 12]}${Math.floor(noteNumber / 12) - 1}`;
+}
+
+function decodeTrackName(text: string): string {
+  const bytes = new Uint8Array(text.length);
+  for (let index = 0; index < text.length; index += 1) {
+    const code = text.charCodeAt(index);
+    if (code > 0xff) return text;
+    bytes[index] = code;
+  }
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+  } catch {
+    try {
+      return new TextDecoder('shift_jis', { fatal: true }).decode(bytes);
+    } catch {
+      return text;
+    }
+  }
+}
+
+function unsupportedEventLabel(kind: string): string {
+  switch (kind) {
+    case 'controller':
+      return 'CC イベント';
+    case 'pitchBend':
+      return 'Pitch Bend イベント';
+    case 'programChange':
+      return 'Program Change イベント';
+    case 'channelAftertouch':
+      return 'Channel Aftertouch イベント';
+    case 'noteAftertouch':
+      return 'Note Aftertouch イベント';
+    case 'keySignature':
+      return '調号イベント';
+    case 'sysEx':
+      return 'SysEx イベント';
+    default:
+      return `その他のイベント (${kind})`;
+  }
 }
 
 function isPositivePowerOfTwo(value: number): boolean {
@@ -190,9 +200,10 @@ function parseTracks(
   for (const [index, events] of parsed.tracks.entries()) {
     let tick = 0;
     const parsedEvents: ParsedEvent[] = [];
-    const name =
+    const name = decodeTrackName(
       events.find((event) => event.type === 'trackName')?.text ??
-      `Track ${index + 1}`;
+        `Track ${index + 1}`,
+    );
     let sawEndOfTrack = false;
 
     for (const [order, event] of events.entries()) {
@@ -552,7 +563,7 @@ export function importMidi(
     diagnostics.push({
       code: `unsupported-${kind}`,
       severity: 'warning',
-      message: `未対応の ${kind} イベントを ${count} 件無視しました。`,
+      message: `未対応の${unsupportedEventLabel(kind)}を ${count} 件無視しました。`,
       noteIds: [],
     });
   }

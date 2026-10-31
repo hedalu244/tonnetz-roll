@@ -87,4 +87,7 @@ export type ThemeConfig = Readonly<{
   preview: OklchColor;
   audition: OklchColor;
   head: OklchColor;
+  warning: OklchColor;
+  dialogBackdrop: OklchColor;
+  transparent: OklchColor;
 }>;

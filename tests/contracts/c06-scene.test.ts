@@ -156,6 +156,22 @@ describe('C06 scene', () => {
     ).toBe(true);
   });
 
+  test('does not outline a stored coordinate for a note away from the head', () => {
+    const project = createDefaultProject();
+    const active = makeNote(project, 'active', { u: 0, v: 0 }, 0, 120);
+    const inactive = makeNote(project, 'inactive', { u: 1, v: 1 }, 120, 120);
+    const scene = sceneWith(
+      makeInput({ ...project, notes: [active, inactive] }, { displayHead: 0 }),
+    );
+    const node = scene.tonnetz.nodes.find(
+      ({ coord }) => coord.u === 1 && coord.v === 1,
+    );
+
+    expect(node).toBeDefined();
+    expect(node!.emphasis.main).toBe(false);
+    expect(node!.emphasis.storedCoord).toBe(false);
+  });
+
   test('limits visible rows, notes, and lattice nodes to their viewports', () => {
     const project = createDefaultProject();
     const outsideRange = makeNote(project, 'too-high', { u: 1000, v: 0 });

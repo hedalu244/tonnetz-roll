@@ -179,6 +179,9 @@ export function createDefaultTheme(): ThemeConfig {
     preview: 'oklch(0.83 0.14 195)',
     audition: 'oklch(0.87 0.13 285)',
     head: 'oklch(0.82 0.17 35)',
+    warning: 'oklch(0.83 0.14 35)',
+    dialogBackdrop: 'oklch(0 0 0 / 55%)',
+    transparent: 'oklch(0 0 0 / 0%)',
   });
 }
 

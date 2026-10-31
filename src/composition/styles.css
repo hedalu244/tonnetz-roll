@@ -91,14 +91,44 @@ body {
   font-size: 12px;
 }
 
+.analysis-track-control {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--color-muted-text);
+  font-size: 12px;
+}
+
 .snap-rounding-notice {
   color: var(--color-muted-text);
   font-size: 11px;
 }
 
-.notice-list {
+.notice-region {
   z-index: 1;
   flex: none;
+}
+
+.notice-list-actions {
+  display: flex;
+  justify-content: flex-end;
+  padding: 2px 18px;
+  background: var(--color-surface);
+}
+
+.notice-list-actions button {
+  color: var(--color-text);
+  background: var(--color-transparent);
+  border: 1px solid var(--color-grid-line);
+  border-radius: 4px;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.notice-list {
+  max-height: 64px;
+  overflow-y: auto;
 }
 
 .notice {
@@ -116,7 +146,7 @@ body {
 .notice button {
   flex: none;
   color: inherit;
-  background: transparent;
+  background: var(--color-transparent);
   border: 1px solid currentColor;
   border-radius: 4px;
   font: inherit;
@@ -124,7 +154,41 @@ body {
 }
 
 .notice--warning {
-  color: oklch(0.83 0.14 35);
+  color: var(--color-warning);
+}
+
+dialog {
+  max-width: min(420px, calc(100vw - 32px));
+  color: var(--color-text);
+  background: var(--color-surface);
+  border: 1px solid var(--color-grid-line);
+  border-radius: 8px;
+}
+
+dialog::backdrop {
+  background: var(--color-dialog-backdrop);
+}
+
+dialog h2 {
+  margin: 0 0 12px;
+  font-size: 18px;
+}
+
+.dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 20px;
+}
+
+.dialog-actions button {
+  min-height: 32px;
+  padding: 0 12px;
+  color: var(--color-text);
+  background: var(--color-background);
+  border: 1px solid var(--color-grid-line);
+  border-radius: 4px;
+  font: inherit;
 }
 
 .toolbar h1 {

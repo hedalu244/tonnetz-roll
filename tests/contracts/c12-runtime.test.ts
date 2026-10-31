@@ -69,6 +69,11 @@ function createRuntime(
     nextRunId: () => 'runtime-run',
     audio: idleAudioPort(),
     timers: IDLE_TIMERS,
+    midiFiles: { open: async () => ok(null) },
+    decodeMidi: () => ({
+      ok: false,
+      error: { code: 'InvalidFile', message: 'unused decoder' },
+    }),
   });
 }
 

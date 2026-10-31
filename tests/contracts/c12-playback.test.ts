@@ -147,6 +147,11 @@ function createRuntime(
     nextRunId: () => `playback-run-${++nextRun}`,
     audio,
     timers,
+    midiFiles: { open: async () => ok(null) },
+    decodeMidi: () => ({
+      ok: false,
+      error: { code: 'InvalidFile', message: 'unused decoder' },
+    }),
   });
 }
 

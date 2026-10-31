@@ -26,6 +26,13 @@ export function useShortcuts({
 }: ShortcutOptions): void {
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
+      if (
+        event.key === 'Escape' &&
+        event.target instanceof Element &&
+        event.target.closest('dialog[open]') !== null
+      ) {
+        return;
+      }
       const chord = Object.freeze({
         key: event.key === ' ' ? 'Space' : event.key,
         ctrl: event.ctrlKey,

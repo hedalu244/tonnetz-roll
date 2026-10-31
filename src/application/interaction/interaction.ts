@@ -90,6 +90,10 @@ export type EditorIntent =
   | Readonly<{ type: 'pointer-up'; pointerId: number; point: Point }>
   | Readonly<{ type: 'cancel-gesture'; reason: CancelReason }>
   | Readonly<{ type: 'app-hidden' }>
+  | Readonly<{ type: 'open-midi' }>
+  | Readonly<{ type: 'confirm-replace' }>
+  | Readonly<{ type: 'cancel-replace' }>
+  | Readonly<{ type: 'set-analysis-track'; value: 'all' | TrackId }>
   | Readonly<{ type: 'shortcut'; command: ShortcutCommand }>
   | Readonly<{ type: 'set-head-after-insert'; value: HeadAfterInsert }>
   | Readonly<{ type: 'set-snap-enabled'; value: boolean }>
@@ -99,6 +103,7 @@ export type EditorIntent =
   | Readonly<{ type: 'pan-tonnetz'; deltaX: number }>
   | Readonly<{ type: 'set-snap-quarters'; value: number }>
   | Readonly<{ type: 'dismiss-notice'; id: string }>
+  | Readonly<{ type: 'dismiss-all-notices' }>
   | Readonly<{ type: 'resize'; size: SceneSize }>;
 
 export type Notice = Readonly<{
@@ -114,6 +119,8 @@ export type AppSnapshot = Readonly<{
   playing: boolean;
   canUndo: boolean;
   canRedo: boolean;
+  pendingReplace: boolean;
+  loading: boolean;
   notices: readonly Notice[];
 }>;
 

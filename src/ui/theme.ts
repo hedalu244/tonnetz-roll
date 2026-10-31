@@ -24,6 +24,9 @@ export function themeToCssVariables(
     '--color-preview': theme.preview,
     '--color-audition': theme.audition,
     '--color-head': theme.head,
+    '--color-warning': theme.warning,
+    '--color-dialog-backdrop': theme.dialogBackdrop,
+    '--color-transparent': theme.transparent,
   };
   theme.notePalette.forEach((color, index) => {
     variables[`--color-note-${index}`] = color;

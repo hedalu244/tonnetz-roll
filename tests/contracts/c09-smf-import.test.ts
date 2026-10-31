@@ -6,7 +6,8 @@ import type {
 } from '../../src/core/model';
 import { pitchToMidi } from '../../src/core/pitch';
 import type { MidiPitchReference } from '../../src/core/pitch';
-import { importMidi, type MidiImportOptions } from '../../src/adapters/smf';
+import { importMidi } from '../../src/adapters/smf';
+import type { MidiImportOptions } from '../../src/ports';
 import { createProject, deepFreeze } from '../fixtures/project';
 import { smfBytes, smfEvent, smfTrack } from '../fixtures/smf';
 
@@ -47,6 +48,10 @@ function importTracks(
   importOptions: MidiImportOptions = options(),
 ) {
   return importMidi(smfBytes(tracks, override), importOptions);
+}
+
+function byteString(bytes: Uint8Array): string {
+  return String.fromCharCode(...bytes);
 }
 
 function mustImport(result: ReturnType<typeof importMidi>) {
@@ -111,6 +116,35 @@ describe('C09 SMF import', () => {
         ppq * 2,
       ]);
     }
+  });
+
+  test('decodes UTF-8 and Shift_JIS track names from byte strings', () => {
+    const utf8Name = '東京の旋律';
+    const shiftJisName = 'テスト曲';
+    const result = mustImport(
+      importTracks([
+        smfTrack(
+          smfEvent.trackName(0, byteString(new TextEncoder().encode(utf8Name))),
+          smfEvent.noteOn(0, 0, 60, 90),
+          smfEvent.noteOff(24, 0, 60),
+        ),
+        smfTrack(
+          smfEvent.trackName(
+            0,
+            byteString(
+              new Uint8Array([0x83, 0x65, 0x83, 0x58, 0x83, 0x67, 0x8b, 0xc8]),
+            ),
+          ),
+          smfEvent.noteOn(0, 1, 64, 90),
+          smfEvent.noteOff(24, 1, 64),
+        ),
+      ]),
+    );
+
+    expect(result.project.tracks.map(({ name }) => name)).toEqual([
+      utf8Name,
+      shiftJisName,
+    ]);
   });
 
   test('creates channel tracks in first-note order and suffixes multi-channel names', () => {
@@ -371,6 +405,7 @@ describe('C09 SMF import', () => {
         amount: 5,
       },
       { deltaTime: 0, type: 'sysEx', data: [] },
+      { deltaTime: 0, type: 'keySignature', key: 0, scale: 0 },
       { deltaTime: 0, type: 'text', text: 'ignored metadata' },
       smfEvent.noteOn(0, 0, 60, 90),
       smfEvent.noteOff(10, 0, 60),
@@ -381,31 +416,35 @@ describe('C09 SMF import', () => {
       expect.arrayContaining([
         expect.objectContaining({
           code: 'unsupported-controller',
-          message: expect.stringContaining('2'),
+          message: '未対応のCC イベントを 2 件無視しました。',
         }),
         expect.objectContaining({
           code: 'unsupported-programChange',
-          message: expect.stringContaining('1'),
+          message: '未対応のProgram Change イベントを 1 件無視しました。',
         }),
         expect.objectContaining({
           code: 'unsupported-pitchBend',
-          message: expect.stringContaining('1'),
+          message: '未対応のPitch Bend イベントを 1 件無視しました。',
         }),
         expect.objectContaining({
           code: 'unsupported-channelAftertouch',
-          message: expect.stringContaining('1'),
+          message: '未対応のChannel Aftertouch イベントを 1 件無視しました。',
         }),
         expect.objectContaining({
           code: 'unsupported-noteAftertouch',
-          message: expect.stringContaining('1'),
+          message: '未対応のNote Aftertouch イベントを 1 件無視しました。',
         }),
         expect.objectContaining({
           code: 'unsupported-sysEx',
-          message: expect.stringContaining('1'),
+          message: '未対応のSysEx イベントを 1 件無視しました。',
+        }),
+        expect.objectContaining({
+          code: 'unsupported-keySignature',
+          message: '未対応の調号イベントを 1 件無視しました。',
         }),
         expect.objectContaining({
           code: 'unsupported-text',
-          message: expect.stringContaining('1'),
+          message: '未対応のその他のイベント (text)を 1 件無視しました。',
         }),
         expect.objectContaining({
           code: 'sustain-may-change-playback',
