@@ -745,12 +745,19 @@ function buildPreview(
     : geometry.layout.roll.y;
   const valid = midi !== null && preview.duration !== null;
   const duration = preview.duration;
-  const endTick = duration === null ? preview.start : preview.start + duration;
+  const endpointTick =
+    duration === null
+      ? preview.start
+      : preview.direction === 'forward'
+        ? preview.start + duration
+        : preview.start;
   const lengthLabel =
     valid && duration !== null
       ? readableLength(duration, input.project.ppq)
       : '作成できません';
-  const endLabel = valid ? timeLabel(input.project, endTick) : '作成できません';
+  const endLabel = valid
+    ? `${preview.direction === 'forward' ? '終端' : '開始'} ${timeLabel(input.project, endpointTick)}`
+    : '作成できません';
   const sceneWidth = geometry.layout.roll.x + geometry.layout.roll.width;
   const sceneHeight = geometry.layout.roll.y + geometry.layout.roll.height;
   const labelWidth = (lengthLabel.length + endLabel.length + 3) * 8;

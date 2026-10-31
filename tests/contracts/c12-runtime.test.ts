@@ -9,7 +9,7 @@ import type {
   Velocity,
 } from '../../src/core/model';
 import { makeAudioSeconds, ok } from '../../src/core/model';
-import { representativeProjection } from '../../src/core/geometry';
+import { representativeProjection, tickToX } from '../../src/core/geometry';
 import { pitchFromMidi } from '../../src/core/pitch';
 import type {
   EditorController,
@@ -176,6 +176,86 @@ describe('C12 runtime', () => {
     expect(roll.getSnapshot().editor.project.notes[0]?.start).toBe(240);
     expect(roll.getSnapshot().editor.history.past).toHaveLength(1);
     roll.dispose();
+  });
+
+  test('uses floor and nearest roll anchors and retains the pressed Tonnetz coordinate on a left drag', () => {
+    const project = createDefaultProject();
+    const session = {
+      ...createDefaultSession(project),
+      editHead: 480 as Tick,
+    };
+    const tonnetz = createRuntime({ project, session });
+    const node = tonnetz
+      .getSnapshot()
+      .scene.tonnetz.nodes.find(
+        (candidate) =>
+          candidate.midi === 60 &&
+          candidate.coord.u === 0 &&
+          candidate.coord.v === 0,
+      )!;
+    dispatch(tonnetz, {
+      type: 'pointer-down',
+      area: 'tonnetz',
+      point: node.center,
+      pointerId: 3,
+    });
+    dispatch(tonnetz, {
+      type: 'pointer-up',
+      point: { x: node.center.x - 30, y: node.center.y },
+      pointerId: 3,
+    });
+    const indirectNote = tonnetz.getSnapshot().editor.project.notes[0];
+    expect(indirectNote).toMatchObject({ start: 240, duration: 240 });
+    expect(indirectNote?.pitch.coord).toEqual(node.coord);
+    tonnetz.dispose();
+
+    const rollRight = createRuntime({ project });
+    const rightScene = rollRight.getSnapshot().scene;
+    const rightRow = rightScene.pitchRows.find(({ midi }) => midi === 60)!;
+    const rightPoint = {
+      x: tickToX(rightScene.geometry.timeAxis, 400 as Tick),
+      y: rightRow.y,
+    };
+    dispatch(rollRight, {
+      type: 'pointer-down',
+      area: 'roll',
+      point: rightPoint,
+      pointerId: 4,
+    });
+    dispatch(rollRight, {
+      type: 'pointer-up',
+      point: { x: rightPoint.x + 30, y: rightPoint.y },
+      pointerId: 4,
+    });
+    expect(rollRight.getSnapshot().editor.project.notes[0]).toMatchObject({
+      start: 240,
+      duration: 240,
+    });
+    rollRight.dispose();
+
+    const rollLeft = createRuntime({ project });
+    const leftScene = rollLeft.getSnapshot().scene;
+    const leftRow = leftScene.pitchRows.find(({ midi }) => midi === 60)!;
+    const leftPoint = {
+      x: tickToX(leftScene.geometry.timeAxis, 400 as Tick),
+      y: leftRow.y,
+    };
+    dispatch(rollLeft, {
+      type: 'pointer-down',
+      area: 'roll',
+      point: leftPoint,
+      pointerId: 5,
+    });
+    dispatch(rollLeft, {
+      type: 'pointer-up',
+      point: { x: leftPoint.x - 30, y: leftPoint.y },
+      pointerId: 5,
+    });
+    expect(rollLeft.getSnapshot().editor.project.notes[0]).toMatchObject({
+      start: 240,
+      duration: 240,
+    });
+    rollLeft.dispose();
   });
 
   test('stores the clicked Tonnetz coordinate and the displayed representative for a key', () => {

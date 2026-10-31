@@ -36,7 +36,8 @@ const context: GestureStart = {
     basisId: project.space.basis.id,
     coord: { u: 3, v: -2 },
   },
-  start: value(makeTick(20)),
+  forwardAnchor: value(makeTick(20)),
+  backwardAnchor: value(makeTick(30)),
   trackId: project.tracks[0]!.id,
   velocity: value(makeVelocity(100)),
   noteId: value(makeNoteId('property-gesture')),
@@ -103,6 +104,37 @@ describe('C05 gesture properties', () => {
         if (firstTerminal === 'cancel') {
           expect(finishes).toBe(0);
           expect(cuts).toBe(1);
+        }
+      }),
+    );
+  });
+
+  test('a committed note keeps its dragged endpoint at its source anchor and never starts before zero', () => {
+    fc.assert(
+      fc.property(fc.integer({ min: -200, max: 200 }), (dx) => {
+        const begun = reduceGesture(
+          { status: 'idle' },
+          deepFreeze({ type: 'begin', context }),
+        );
+        const ended = reduceGesture(
+          begun.state,
+          deepFreeze({
+            type: 'end',
+            pointerId: 1,
+            point: { x: dx, y: 0 },
+          }),
+        );
+        const command = ended.commit?.command;
+        if (command?.type !== 'insert-notes')
+          throw new Error('the gesture should produce one note');
+        const note = command.notes[0];
+        if (note === undefined) throw new Error('the note is missing');
+
+        expect(note.start).toBeGreaterThanOrEqual(0);
+        if (dx < -durationPolicy.dragThresholdPx) {
+          expect(note.start + note.duration).toBe(context.backwardAnchor);
+        } else {
+          expect(note.start).toBe(context.forwardAnchor);
         }
       }),
     );

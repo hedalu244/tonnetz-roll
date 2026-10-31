@@ -8,11 +8,11 @@ import {
 import {
   buildTonnetzTransform,
   coordToPoint,
-  durationFromDrag,
   log2HzToY,
   pointToLattice,
   representativeProjection,
   snapGridTicks,
+  spanFromDrag,
   tickToX,
   xToTick,
   yToLog2Hz,
@@ -171,10 +171,10 @@ describe('C03 geometry', () => {
     );
 
     const duration = makeDurationPolicy();
-    const atNormalZoom = durationFromDrag(48, 0.25, deepFreeze(duration));
-    const atDoubleZoom = durationFromDrag(48, 0.5, deepFreeze(duration));
-    expect(atNormalZoom).toMatchObject({ ok: true, value: 192 });
-    expect(atDoubleZoom).toMatchObject({ ok: true, value: 96 });
+    const atNormalZoom = spanFromDrag(48, 0.25, deepFreeze(duration));
+    const atDoubleZoom = spanFromDrag(48, 0.5, deepFreeze(duration));
+    expect(atNormalZoom).toEqual({ direction: 'forward', duration: 192 });
+    expect(atDoubleZoom).toEqual({ direction: 'forward', duration: 96 });
 
     const lowHorizontal = representativeProjection(
       requireTransform(space, { ...layout, horizontalScale: 8 }),
@@ -185,38 +185,62 @@ describe('C03 geometry', () => {
     expect(lowHorizontal.horizontalForm).not.toEqual(
       highHorizontal.horizontalForm,
     );
-    expect(durationFromDrag(48, 0.25, deepFreeze(duration))).toEqual(
-      atNormalZoom,
-    );
+    expect(spanFromDrag(48, 0.25, deepFreeze(duration))).toEqual(atNormalZoom);
     expect(snapGridTicks(960, 0.25)).toBe(240);
   });
 
-  test('applies click threshold, minimum duration, left-drag, and nearest duration snapping', () => {
+  test('returns direction, symmetric lengths, threshold clicks, and snapped durations', () => {
     const policy = makeDurationPolicy();
-    expect(durationFromDrag(4, 2, deepFreeze(policy))).toMatchObject({
-      ok: true,
-      value: 96,
+    expect(spanFromDrag(4, 2, deepFreeze(policy))).toEqual({
+      direction: 'forward',
+      duration: 96,
     });
-    expect(durationFromDrag(4.01, 2, deepFreeze(policy))).toMatchObject({
-      ok: true,
-      value: 10,
+    expect(spanFromDrag(-4, 2, deepFreeze(policy))).toEqual({
+      direction: 'forward',
+      duration: 96,
     });
-    expect(durationFromDrag(-4.01, 2, deepFreeze(policy))).toMatchObject({
-      ok: false,
-      error: { code: 'LeftwardDrag' },
+    expect(spanFromDrag(4.01, 2, deepFreeze(policy))).toEqual({
+      direction: 'forward',
+      duration: 10,
+    });
+    expect(spanFromDrag(-4.01, 2, deepFreeze(policy))).toEqual({
+      direction: 'backward',
+      duration: 10,
+    });
+    expect(spanFromDrag(24, 2, deepFreeze(policy))).toEqual({
+      direction: 'forward',
+      duration: 12,
+    });
+    expect(spanFromDrag(-24, 2, deepFreeze(policy))).toEqual({
+      direction: 'backward',
+      duration: 12,
     });
 
     const snappedPolicy = makeDurationPolicy({
       snap: { enabled: true, gridTicks: 10, rounding: 'floor' },
     });
-    expect(durationFromDrag(55, 1, deepFreeze(snappedPolicy))).toMatchObject({
-      ok: true,
-      value: 60,
+    expect(spanFromDrag(55, 1, deepFreeze(snappedPolicy))).toEqual({
+      direction: 'forward',
+      duration: 60,
     });
-    expect(durationFromDrag(5, 100, deepFreeze(snappedPolicy))).toMatchObject({
-      ok: true,
-      value: 10,
+    expect(spanFromDrag(-55, 1, deepFreeze(snappedPolicy))).toEqual({
+      direction: 'backward',
+      duration: 60,
     });
+    expect(spanFromDrag(5, 100, deepFreeze(snappedPolicy))).toEqual({
+      direction: 'forward',
+      duration: 10,
+    });
+
+    const oneTickDuration = makeDuration(1);
+    if (!oneTickDuration.ok) throw new Error('fixture duration is invalid');
+    const oneTickPolicy = makeDurationPolicy({
+      defaultDuration: oneTickDuration.value,
+      minDuration: oneTickDuration.value,
+      dragThresholdPx: 0,
+    });
+    expect(spanFromDrag(1.49, 1, deepFreeze(oneTickPolicy)).duration).toBe(1);
+    expect(spanFromDrag(1.5, 1, deepFreeze(oneTickPolicy)).duration).toBe(2);
   });
 
   test('snaps around midpoints and tick boundaries, floors cells, and clamps negative ticks', () => {
@@ -332,7 +356,7 @@ describe('C03 geometry', () => {
       10,
       frozenSnap,
     );
-    durationFromDrag(10, 1, frozenPolicy);
+    spanFromDrag(10, 1, frozenPolicy);
 
     expect(Object.isFrozen(frozenLayout)).toBe(true);
     expect(Object.isFrozen(frozenAxis)).toBe(true);

@@ -8,13 +8,12 @@ import {
   type RepresentativeProjection,
   type Result,
   type Tick,
-  type TickDuration,
 } from '../model';
 import { generatorLog2s } from '../pitch';
 import type {
   DurationPolicy,
+  DragSpan,
   GeometryError,
-  InputError,
   PitchAxis,
   Point,
   SnapPolicy,
@@ -29,10 +28,6 @@ function geometryError(
   code: GeometryError['code'],
   message: string,
 ): GeometryError {
-  return Object.freeze({ code, message });
-}
-
-function inputError(code: InputError['code'], message: string): InputError {
   return Object.freeze({ code, message });
 }
 
@@ -297,37 +292,31 @@ function validDurationPolicy(policy: DurationPolicy): boolean {
   );
 }
 
-export function durationFromDrag(
+export function spanFromDrag(
   dx: number,
   scale: number,
   policy: DurationPolicy,
-): Result<TickDuration, InputError> {
+): DragSpan {
   if (
     !Number.isFinite(dx) ||
     !Number.isFinite(scale) ||
     scale <= 0 ||
     !validDurationPolicy(policy)
   ) {
-    return err(
-      inputError('InvalidInput', 'ドラッグ距離、倍率、長さ設定が無効です。'),
-    );
+    return Object.freeze({
+      direction: 'forward',
+      duration: policy.defaultDuration,
+    });
   }
 
   if (Math.abs(dx) <= policy.dragThresholdPx) {
-    return ok(policy.defaultDuration);
-  }
-  if (dx < -policy.dragThresholdPx) {
-    return err(
-      inputError('LeftwardDrag', '左向きのドラッグでは作成できません。'),
-    );
+    return Object.freeze({
+      direction: 'forward',
+      duration: policy.defaultDuration,
+    });
   }
 
-  const rawDuration = dx / scale;
-  if (!Number.isFinite(rawDuration)) {
-    return err(
-      inputError('InvalidInput', 'ドラッグ長が有限値ではありません。'),
-    );
-  }
+  const rawDuration = Math.abs(dx) / scale;
   let durationTicks: number;
   if (policy.snap.enabled) {
     const multiple = Math.max(
@@ -338,12 +327,19 @@ export function durationFromDrag(
   } else {
     durationTicks = Math.floor(rawDuration + 0.5);
   }
-  durationTicks = Math.max(policy.minDuration, durationTicks);
+  durationTicks = Math.min(
+    Number.MAX_SAFE_INTEGER,
+    Math.max(policy.minDuration, durationTicks),
+  );
   const duration = makeDuration(durationTicks);
   if (!duration.ok) {
-    return err(
-      inputError('InvalidInput', 'ドラッグ長が有効な tick 範囲外です。'),
-    );
+    return Object.freeze({
+      direction: 'forward',
+      duration: policy.defaultDuration,
+    });
   }
-  return ok(duration.value);
+  return Object.freeze({
+    direction: dx > 0 ? 'forward' : 'backward',
+    duration: duration.value,
+  });
 }

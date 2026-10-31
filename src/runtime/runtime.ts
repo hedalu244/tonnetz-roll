@@ -108,6 +108,7 @@ function sameGesturePreview(left: GestureState, right: GestureState): boolean {
     return left.status === right.status;
   return (
     left.context === right.context &&
+    left.preview.direction === right.preview.direction &&
     left.preview.start === right.preview.start &&
     left.preview.duration === right.preview.duration &&
     left.preview.pitch.basisId === right.preview.pitch.basisId &&
@@ -595,7 +596,8 @@ export function createEditor(
     point: Point,
     pointerId: number,
     pitch: LatticePitch,
-    start: Tick,
+    forwardAnchor: Tick,
+    backwardAnchor: Tick,
     trackId: TrackId,
     scene: EditorScene,
   ): void {
@@ -633,7 +635,8 @@ export function createEditor(
         pointerId,
         startPoint: point,
         pitch,
-        start,
+        forwardAnchor,
+        backwardAnchor,
         trackId,
         velocity: velocity.value,
         noteId: noteId.value,
@@ -876,7 +879,8 @@ export function createEditor(
 
     let source: 'tonnetz' | 'keyboard' | 'roll';
     let pitch: LatticePitch | null;
-    let start = editor.session.editHead;
+    let forwardAnchor = editor.session.editHead;
+    let backwardAnchor = editor.session.editHead;
     if (hit.kind === 'tonnetz-node') {
       source = 'tonnetz';
       pitch = {
@@ -891,7 +895,10 @@ export function createEditor(
       pitch = pitchForMidi(scene, hit.midi);
       const snap = snapPolicy('floor');
       if (snap === null) return;
-      start = xToTick(scene.geometry.timeAxis, hit.x, snap);
+      forwardAnchor = xToTick(scene.geometry.timeAxis, hit.x, snap);
+      const nearestSnap = snapPolicy('nearest');
+      if (nearestSnap === null) return;
+      backwardAnchor = xToTick(scene.geometry.timeAxis, hit.x, nearestSnap);
     }
     if (pitch === null) return;
     beginGesture(
@@ -899,7 +906,8 @@ export function createEditor(
       intent.point,
       intent.pointerId,
       pitch,
-      start,
+      forwardAnchor,
+      backwardAnchor,
       editor.session.editTrackId,
       scene,
     );

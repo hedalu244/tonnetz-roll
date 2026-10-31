@@ -1,5 +1,5 @@
-import { durationFromDrag } from '../../core/geometry';
-import type { DurationPolicy, Point } from '../../core/geometry';
+import { spanFromDrag } from '../../core/geometry';
+import type { DragSpan, DurationPolicy, Point } from '../../core/geometry';
 import type { KeyChord, Keymap, ShortcutCommand } from '../config';
 import type { EditCommand } from '../../core/edit';
 import type {
@@ -10,6 +10,7 @@ import type {
   TrackId,
   Velocity,
 } from '../../core/model';
+import { makeDuration } from '../../core/model';
 import type { EditSessionPatch, EditorState, HeadAfterInsert } from '../editor';
 import type { EditorArea, EditorScene, NotePreview, SceneSize } from '../scene';
 
@@ -26,7 +27,8 @@ export type GestureStart = Readonly<{
   pointerId: number;
   startPoint: Point;
   pitch: LatticePitch;
-  start: Tick;
+  forwardAnchor: Tick;
+  backwardAnchor: Tick;
   trackId: TrackId;
   velocity: Velocity;
   noteId: NoteId;
@@ -162,42 +164,57 @@ function snapshotContext(context: GestureStart): GestureStart {
   });
 }
 
-function previewFor(
-  context: GestureStart,
-  duration: NotePreview['duration'],
-): NotePreview {
+function previewFor(context: GestureStart, span: DragSpan): NotePreview {
+  if (span.direction === 'forward') {
+    return Object.freeze({
+      pitch: context.pitch,
+      direction: span.direction,
+      start: context.forwardAnchor,
+      duration: span.duration,
+      sourcePoint: context.startPoint,
+    });
+  }
+
+  const clippedDuration = Math.min(span.duration, context.backwardAnchor);
+  const durationResult = makeDuration(clippedDuration);
+  const valid =
+    context.backwardAnchor > 0 &&
+    durationResult.ok &&
+    durationResult.value >= context.durationPolicy.minDuration;
   return Object.freeze({
     pitch: context.pitch,
-    start: context.start,
-    duration,
+    direction: span.direction,
+    start: valid
+      ? ((context.backwardAnchor - clippedDuration) as Tick)
+      : context.backwardAnchor,
+    duration: valid ? durationResult.value : null,
     sourcePoint: context.startPoint,
   });
 }
 
-function durationAt(
-  context: GestureStart,
-  point: Point,
-): NotePreview['duration'] {
-  const result = durationFromDrag(
+function previewAt(context: GestureStart, point: Point): NotePreview {
+  const span = spanFromDrag(
     point.x - context.startPoint.x,
     context.pixelsPerTick,
     context.durationPolicy,
   );
-  return result.ok ? result.value : null;
+  return previewFor(context, span);
 }
 
 function commitFor(
   context: GestureStart,
-  duration: NonNullable<NotePreview['duration']>,
+  preview: NotePreview,
 ): GestureCommit | null {
-  const end = context.start + duration;
+  const duration = preview.duration;
+  if (duration === null) return null;
+  const end = preview.start + duration;
   if (!Number.isSafeInteger(end)) return null;
 
   const note: Note = Object.freeze({
     id: context.noteId,
     trackId: context.trackId,
     pitch: context.pitch,
-    start: context.start,
+    start: preview.start,
     duration,
     velocity: context.velocity,
   });
@@ -207,7 +224,11 @@ function commitFor(
   });
   const after: EditSessionPatch =
     context.source !== 'roll' && context.headAfterInsert === 'advance'
-      ? Object.freeze({ selection: 'affected', editHead: end as Tick })
+      ? Object.freeze({
+          selection: 'affected',
+          editHead:
+            preview.direction === 'forward' ? (end as Tick) : preview.start,
+        })
       : Object.freeze({ selection: 'affected' });
   return Object.freeze({ command, after });
 }
@@ -219,7 +240,10 @@ export function reduceGesture(
   if (input.type === 'begin') {
     if (state.status !== 'idle') return transition(state, state.preview);
     const context = snapshotContext(input.context);
-    const preview = previewFor(context, context.durationPolicy.defaultDuration);
+    const preview = previewFor(context, {
+      direction: 'forward',
+      duration: context.durationPolicy.defaultDuration,
+    });
     const nextState: GestureState = Object.freeze({
       status: 'active',
       context,
@@ -242,7 +266,7 @@ export function reduceGesture(
     return transition(state, state.preview);
 
   if (input.type === 'move') {
-    const preview = previewFor(context, durationAt(context, input.point));
+    const preview = previewAt(context, input.point);
     const nextState: GestureState = Object.freeze({
       status: 'active',
       context,
@@ -251,11 +275,11 @@ export function reduceGesture(
     return transition(nextState, preview);
   }
 
-  const duration = durationAt(context, input.point);
+  const preview = previewAt(context, input.point);
   return transition(
     IDLE_STATE,
     null,
-    duration === null ? null : commitFor(context, duration),
+    preview.duration === null ? null : commitFor(context, preview),
     FINISH_AUDITION,
   );
 }

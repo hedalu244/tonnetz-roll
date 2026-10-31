@@ -37,7 +37,8 @@ function start(overrides: Partial<GestureStart> = {}): GestureStart {
       basisId: project.space.basis.id,
       coord: { u: 2, v: -1 },
     },
-    start: required(makeTick(100)),
+    forwardAnchor: required(makeTick(100)),
+    backwardAnchor: required(makeTick(100)),
     trackId: project.tracks[0]!.id,
     velocity: required(makeVelocity(96)),
     noteId: required(makeNoteId('gesture-note')),
@@ -68,7 +69,7 @@ describe('C05 gesture', () => {
     const begun = reduceGesture(idle, { type: 'begin', context });
 
     firstPoint.x = 900;
-    context.start = required(makeTick(500));
+    context.forwardAnchor = required(makeTick(500));
     context.pitch = {
       basisId: context.pitch.basisId,
       coord: { u: 9, v: 9 },
@@ -78,6 +79,7 @@ describe('C05 gesture', () => {
     expect(begun.state.status).toBe('active');
     expect(begun.preview).toEqual({
       pitch: { basisId: 'basis-1', coord: { u: 2, v: -1 } },
+      direction: 'forward',
       start: 100,
       duration: 80,
       sourcePoint: { x: 40, y: 50 },
@@ -128,6 +130,7 @@ describe('C05 gesture', () => {
 
     expect(moved.preview).toEqual({
       pitch: start().pitch,
+      direction: 'forward',
       start: 100,
       duration: 10,
       sourcePoint: { x: 40, y: 50 },
@@ -164,7 +167,7 @@ describe('C05 gesture', () => {
     });
   });
 
-  test('keeps the edit head for chord mode and advances to the note end for melody mode', () => {
+  test('keeps the edit head for chord mode and advances to the dragged endpoint for melody mode', () => {
     const held = endAt(begin(start({ headAfterInsert: 'hold' })).state, 80);
     const advanced = endAt(
       begin(start({ headAfterInsert: 'advance' })).state,
@@ -175,6 +178,32 @@ describe('C05 gesture', () => {
     expect(advanced.commit?.after).toEqual({
       selection: 'affected',
       editHead: 120 as Tick,
+    });
+
+    const backwardHeld = endAt(
+      begin(
+        start({
+          forwardAnchor: required(makeTick(60)),
+          backwardAnchor: required(makeTick(100)),
+          headAfterInsert: 'hold',
+        }),
+      ).state,
+      20,
+    );
+    const backwardAdvanced = endAt(
+      begin(
+        start({
+          forwardAnchor: required(makeTick(60)),
+          backwardAnchor: required(makeTick(100)),
+          headAfterInsert: 'advance',
+        }),
+      ).state,
+      20,
+    );
+    expect(backwardHeld.commit?.after).toEqual({ selection: 'affected' });
+    expect(backwardAdvanced.commit?.after).toEqual({
+      selection: 'affected',
+      editHead: 90 as Tick,
     });
   });
 
@@ -187,13 +216,17 @@ describe('C05 gesture', () => {
     expect(ended.commit?.after).toEqual({ selection: 'affected' });
   });
 
-  test('ignores another pointer and a repeated end', () => {
+  test('ignores another pointer and a repeated end during a backward drag', () => {
     const begun = begin();
-    const otherPointer = endAt(begun.state, 80, 50, 8);
-    const firstEnd = endAt(begun.state, 80);
+    const moved = reduceGesture(
+      begun.state,
+      deepFreeze({ type: 'move', pointerId: 7, point: { x: 20, y: 50 } }),
+    );
+    const otherPointer = endAt(moved.state, 80, 50, 8);
+    const firstEnd = endAt(moved.state, 20);
     const repeatedEnd = endAt(firstEnd.state, 100);
 
-    expect(otherPointer.state).toBe(begun.state);
+    expect(otherPointer.state).toBe(moved.state);
     expect(otherPointer.commit).toBeNull();
     expect(otherPointer.audition).toBeNull();
     expect(firstEnd.commit).not.toBeNull();
@@ -255,8 +288,17 @@ describe('C05 gesture', () => {
     ] as const;
 
     for (const reason of reasons) {
+      const begun = begin();
+      const backwardPreview = reduceGesture(
+        begun.state,
+        deepFreeze({
+          type: 'move',
+          pointerId: 7,
+          point: { x: 20, y: 50 },
+        }),
+      );
       const cancelled = reduceGesture(
-        begin().state,
+        backwardPreview.state,
         deepFreeze({ type: 'cancel', reason }),
       );
       expect(cancelled.state.status).toBe('idle');
@@ -317,6 +359,7 @@ describe('C05 gesture', () => {
   test('uses the default length for clicks and a drag exactly at threshold', () => {
     const click = endAt(begin().state, 40);
     const threshold = endAt(begin().state, 44);
+    const backwardThreshold = endAt(begin().state, 36);
 
     expect(click.commit?.command).toMatchObject({
       type: 'insert-notes',
@@ -326,23 +369,94 @@ describe('C05 gesture', () => {
       type: 'insert-notes',
       notes: [{ duration: 80 }],
     });
+    expect(backwardThreshold.commit?.command).toMatchObject({
+      type: 'insert-notes',
+      notes: [{ start: 100, duration: 80 }],
+    });
   });
 
-  test('shows an invalid preview and does not commit a leftward drag', () => {
+  test('uses the pressed time as note off during a leftward drag', () => {
     const begun = begin();
     const moved = reduceGesture(
       begun.state,
       deepFreeze({
         type: 'move',
         pointerId: 7,
-        point: { x: 30, y: 50 },
+        point: { x: 20, y: 50 },
       }),
     );
-    const ended = endAt(begun.state, 30);
+    const ended = endAt(begun.state, 20);
 
-    expect(moved.preview?.duration).toBeNull();
-    expect(ended.commit).toBeNull();
+    expect(moved.preview).toMatchObject({
+      direction: 'backward',
+      start: 90,
+      duration: 10,
+    });
+    expect(ended.commit?.command).toMatchObject({
+      type: 'insert-notes',
+      notes: [{ start: 90, duration: 10 }],
+    });
     expect(ended.audition).toEqual({ type: 'stop', mode: 'finish' });
+  });
+
+  test('clips a backward note at zero and rejects a clipped span below its minimum', () => {
+    const clipped = endAt(
+      begin(start({ backwardAnchor: required(makeTick(5)) })).state,
+      -20,
+    );
+    expect(clipped.commit?.command).toMatchObject({
+      type: 'insert-notes',
+      notes: [{ start: 0, duration: 5 }],
+    });
+
+    const tooShortContext = start({
+      backwardAnchor: required(makeTick(5)),
+      durationPolicy: {
+        ...policy,
+        minDuration: required(makeDuration(6)),
+      },
+    });
+    const tooShort = reduceGesture(
+      begin(tooShortContext).state,
+      deepFreeze({ type: 'move', pointerId: 7, point: { x: -20, y: 50 } }),
+    );
+    expect(tooShort.preview).toMatchObject({
+      direction: 'backward',
+      start: 5,
+      duration: null,
+    });
+    expect(endAt(begin(tooShortContext).state, -20).commit).toBeNull();
+
+    const zeroContext = start({ backwardAnchor: required(makeTick(0)) });
+    const atZero = reduceGesture(
+      begin(zeroContext).state,
+      deepFreeze({ type: 'move', pointerId: 7, point: { x: -20, y: 50 } }),
+    );
+    expect(atZero.preview).toMatchObject({ start: 0, duration: null });
+    expect(endAt(begin(zeroContext).state, -20).commit).toBeNull();
+  });
+
+  test('updates the preview when drag direction changes and commits only on end', () => {
+    const begun = begin();
+    const right = reduceGesture(
+      begun.state,
+      deepFreeze({ type: 'move', pointerId: 7, point: { x: 60, y: 50 } }),
+    );
+    const left = reduceGesture(
+      right.state,
+      deepFreeze({ type: 'move', pointerId: 7, point: { x: 20, y: 50 } }),
+    );
+    const ended = endAt(left.state, 20);
+
+    expect(right.preview).toMatchObject({ direction: 'forward', start: 100 });
+    expect(left.preview).toMatchObject({ direction: 'backward', start: 90 });
+    expect(right.commit).toBeNull();
+    expect(left.commit).toBeNull();
+    expect(ended.commit?.command).toMatchObject({
+      type: 'insert-notes',
+      notes: [{ start: 90, duration: 10 }],
+    });
+    expect(endAt(ended.state, 20).commit).toBeNull();
   });
 
   test('active begin and idle cancellation do not create edits', () => {

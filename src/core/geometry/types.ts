@@ -56,17 +56,15 @@ export type DurationPolicy = Readonly<{
   snap: SnapPolicy;
 }>;
 
+export type DragSpan = Readonly<{
+  direction: 'forward' | 'backward';
+  duration: TickDuration;
+}>;
+
 export type GeometryErrorCode =
   'InvalidAxis' | 'InvalidLayout' | 'DegenerateTransform';
 
 export type GeometryError = Readonly<{
   code: GeometryErrorCode;
-  message: string;
-}>;
-
-export type InputErrorCode = 'LeftwardDrag' | 'InvalidInput';
-
-export type InputError = Readonly<{
-  code: InputErrorCode;
   message: string;
 }>;

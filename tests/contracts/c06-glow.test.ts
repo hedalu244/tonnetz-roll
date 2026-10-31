@@ -70,6 +70,7 @@ function glowsAt(scene: ReturnType<typeof buildScene>, midi: number) {
 function previewAt(project: Project, start: number, duration: number | null) {
   return {
     pitch: { basisId: project.space.basis.id, coord: C4 },
+    direction: 'forward' as const,
     start: start as Tick,
     duration: duration === null ? null : (duration as TickDuration),
     sourcePoint: { x: 220, y: 220 },

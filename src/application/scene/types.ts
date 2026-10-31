@@ -7,6 +7,7 @@ import type {
   Tick,
   TickDuration,
 } from '../../core/model';
+import type { DragSpan } from '../../core/geometry';
 import type {
   Point,
   PitchAxis,
@@ -23,6 +24,7 @@ export type SceneSize = Readonly<{ width: number; height: number }>;
 
 export type NotePreview = Readonly<{
   pitch: LatticePitch;
+  direction: DragSpan['direction'];
   start: Tick;
   duration: TickDuration | null;
   sourcePoint: Point;

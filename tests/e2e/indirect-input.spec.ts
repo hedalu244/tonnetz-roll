@@ -104,7 +104,9 @@ test('Escape cancels a preview without creating undo history', async ({
   await page.mouse.up();
 });
 
-test('leftward drag does not create a note', async ({ page }) => {
+test('leftward drag at edit head zero does not create a note', async ({
+  page,
+}) => {
   await ready(page);
   const start = await centerOf(tonnetzMidi(page, 64));
 
@@ -131,6 +133,77 @@ test('melody mode advances the head and undo restores it', async ({ page }) => {
   await page.keyboard.press('Control+z');
   await expect(page.locator('.head-status output')).toHaveText('1.1.0');
   await expect(page.locator('.piano-note[data-note-id]')).toHaveCount(1);
+});
+
+test('keyboard left drags show a leftward ghost and create adjacent melody notes', async ({
+  page,
+}) => {
+  await ready(page);
+  await page.getByRole('button', { name: '入力後: 和音' }).click();
+  await clickCenter(page, keyboardMidi(page, 60));
+  await clickCenter(page, keyboardMidi(page, 62));
+  await expect(page.locator('.head-status output')).toHaveText('1.1.480');
+
+  const firstStart = await centerOf(keyboardMidi(page, 64));
+  const anchorX = Number(
+    await page.locator('.edit-head-line').getAttribute('x1'),
+  );
+  await page.mouse.move(firstStart.x, firstStart.y);
+  await page.mouse.down();
+  await page.mouse.move(firstStart.x - 30, firstStart.y, { steps: 3 });
+  await expect(page.locator('.piano-preview')).toBeVisible();
+  await expect(page.locator('.piano-preview-label')).toContainText(
+    '開始 1.1.240',
+  );
+  const firstPreview = page.locator('.piano-preview-shape');
+  const firstPreviewX = Number(await firstPreview.getAttribute('x'));
+  const firstPreviewWidth = Number(await firstPreview.getAttribute('width'));
+  expect(firstPreviewX).toBeLessThan(anchorX);
+  expect(firstPreviewX + firstPreviewWidth).toBeCloseTo(anchorX, 5);
+  await page.mouse.up();
+  await expect(page.locator('.head-status output')).toHaveText('1.1.240');
+
+  const secondStart = await centerOf(keyboardMidi(page, 67));
+  await page.mouse.move(secondStart.x, secondStart.y);
+  await page.mouse.down();
+  await page.mouse.move(secondStart.x - 30, secondStart.y, { steps: 3 });
+  await expect(page.locator('.piano-preview-label')).toContainText(
+    '開始 1.1.0',
+  );
+  await page.mouse.up();
+
+  await expect(page.locator('.head-status output')).toHaveText('1.1.0');
+  const earlier = page.locator('.piano-note[data-midi="67"] .piano-note-shape');
+  const later = page.locator('.piano-note[data-midi="64"] .piano-note-shape');
+  const earlierX = Number(await earlier.getAttribute('x'));
+  const earlierWidth = Number(await earlier.getAttribute('width'));
+  const laterX = Number(await later.getAttribute('x'));
+  expect(earlierX + earlierWidth).toBeCloseTo(laterX, 5);
+});
+
+test('piano roll left drag uses the nearest grid point as note off', async ({
+  page,
+}) => {
+  await ready(page);
+  const row = page.locator('.piano-row[data-midi="48"]');
+  const rowBounds = await row.boundingBox();
+  const roll = await page.getByTestId('piano-roll-area').boundingBox();
+  if (rowBounds === null || roll === null)
+    throw new Error('ピアノロールのセル座標を取得できません。');
+  const point = { x: roll.x + 50, y: rowBounds.y + rowBounds.height / 2 };
+
+  await page.mouse.move(point.x, point.y);
+  await page.mouse.down();
+  await page.mouse.move(point.x - 30, point.y, { steps: 3 });
+  await expect(page.locator('.piano-preview')).toBeVisible();
+  await expect(page.locator('.piano-preview-label')).toContainText(
+    '開始 1.1.240',
+  );
+  await page.mouse.up();
+
+  await expect(page.locator('.piano-note[data-midi="48"]')).toHaveCount(1);
+  const shape = page.locator('.piano-note[data-midi="48"] .piano-note-shape');
+  expect(Number(await shape.getAttribute('width'))).toBeCloseTo(30, 5);
 });
 
 test('roll input, selection, deletion, undo and redo work from buttons and keys', async ({

@@ -15,6 +15,7 @@ import {
   hitTest,
   type SceneInput,
 } from '../../src/application/scene';
+import { tickToX } from '../../src/core/geometry';
 import {
   createDefaultProject,
   createDefaultSession,
@@ -319,6 +320,7 @@ describe('C06 scene', () => {
     const input = makeInput(project, {
       preview: {
         pitch: { basisId: project.space.basis.id, coord: { u: 0, v: 0 } },
+        direction: 'forward',
         start: 0 as Tick,
         duration: null,
         sourcePoint: { x: 220, y: 220 },
@@ -342,6 +344,25 @@ describe('C06 scene', () => {
     expect(scene.playHeadX).toBeGreaterThan(scene.editHead.x);
     expect(scene.ruler.bars.some(({ label }) => label !== null)).toBe(true);
     expect(scene.roll.gridLines.every(({ kind }) => kind === 'bar')).toBe(true);
+
+    const backward = sceneWith(
+      makeInput(project, {
+        preview: {
+          pitch: { basisId: project.space.basis.id, coord: { u: 0, v: 0 } },
+          direction: 'backward',
+          start: 240 as Tick,
+          duration: 120 as TickDuration,
+          sourcePoint: { x: 220, y: 220 },
+        },
+      }),
+    );
+    expect(backward.roll.preview).toMatchObject({
+      rect: {
+        x: tickToX(backward.geometry.timeAxis, 240 as Tick),
+        width: 120 * backward.geometry.timeAxis.pixelsPerTick,
+      },
+      endLabel: '開始 1.1.240',
+    });
   });
 
   test('includes edge kinds with their default semitone intervals', () => {
