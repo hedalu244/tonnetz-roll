@@ -1,4 +1,4 @@
-import { audibleTrackIds } from '../application/editor';
+import { audibleTrackIds, type LoopRange } from '../application/editor';
 import {
   playbackTick,
   planWindow,
@@ -19,7 +19,6 @@ import {
 } from '../core/model';
 import type {
   AudioSeconds,
-  Project,
   Result,
   RunId,
   Tick,
@@ -41,6 +40,7 @@ export function createPlayback(
     status: 'stopped',
   });
   let transport: TransportState = STOPPED_TRANSPORT;
+  let requestedLoop: LoopRange | null = null;
   let playHead: number | null = null;
   let pending = false;
   let operation = 0;
@@ -49,6 +49,21 @@ export function createPlayback(
 
   function isPlaying(): boolean {
     return pending || transport.status === 'playing';
+  }
+
+  function activeLoop(): LoopRange | null {
+    return context.editor.session.loopEnabled
+      ? context.editor.session.loop
+      : null;
+  }
+
+  function sameLoopRange(
+    left: LoopRange | null,
+    right: LoopRange | null,
+  ): boolean {
+    return left === null || right === null
+      ? left === right
+      : left.start === right.start && left.end === right.end;
   }
 
   function metronomeSound(): Parameters<typeof metronomeVoices>[2] | null {
@@ -257,17 +272,19 @@ export function createPlayback(
         context.publishSnapshot();
         return;
       }
+      const loop = activeLoop();
       const state = startTransport(
         context.editor.project,
         context.editor.session.editHead,
         runId,
         startTime.value,
-        context.editor.session.loopEnabled ? context.editor.session.loop : null,
+        loop,
       );
       if (state === null) {
         context.publishSnapshot();
         return;
       }
+      requestedLoop = loop;
       activatePlayback(state);
     })();
   }
@@ -345,11 +362,16 @@ export function createPlayback(
     context.ports.audio.cancelVoices(transport.runId, voiceIds, from.value);
   }
 
-  function syncProject(project: Project): void {
-    if (transport.status !== 'playing' || transport.project === project) return;
+  function syncTransport(): void {
+    if (transport.status !== 'playing') return;
+    const project = context.editor.project;
+    const loop = activeLoop();
+    if (transport.project === project && sameLoopRange(requestedLoop, loop))
+      return;
     const previous = transport;
     const now = context.ports.audio.now();
-    const next = retargetTransport(previous, project, now);
+    requestedLoop = loop;
+    const next = retargetTransport(previous, project, now, loop);
     transport = next;
     const horizon =
       plannedUntil > now
@@ -393,7 +415,7 @@ export function createPlayback(
     stopForReplacement,
     updateAudibleTracks,
     updateMetronome,
-    syncProject,
+    syncTransport,
     dispose(): void {
       stopPlayback();
       clearTimers();

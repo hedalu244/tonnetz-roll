@@ -38,6 +38,97 @@ async function openMidi(
   });
 }
 
+async function waitForLoopWrap(
+  page: import('@playwright/test').Page,
+  timeoutMs: number,
+): Promise<boolean> {
+  return page.evaluate(
+    (timeout) =>
+      new Promise<boolean>((resolve) => {
+        let previousPosition: number | null = null;
+        const startedAt = performance.now();
+        const sample = () => {
+          const head = document.querySelector('.play-head-line');
+          const loop = document.querySelector('[data-testid="loop-range"]');
+          const headX = head?.getAttribute('x1');
+          const loopX = loop?.getAttribute('x');
+          const loopWidth = loop?.getAttribute('width');
+          if (
+            headX === null ||
+            headX === undefined ||
+            loopX === null ||
+            loopX === undefined ||
+            loopWidth === null ||
+            loopWidth === undefined
+          ) {
+            resolve(false);
+            return;
+          }
+          const position = Number(headX) - Number(loopX);
+          if (
+            previousPosition !== null &&
+            previousPosition - position > Number(loopWidth) * 0.5
+          ) {
+            resolve(true);
+            return;
+          }
+          previousPosition = position;
+          if (performance.now() - startedAt >= timeout) {
+            resolve(false);
+            return;
+          }
+          requestAnimationFrame(sample);
+        };
+        requestAnimationFrame(sample);
+      }),
+    timeoutMs,
+  );
+}
+
+async function waitForStopAfterLoopEnd(
+  page: import('@playwright/test').Page,
+  timeoutMs: number,
+): Promise<boolean> {
+  return page.evaluate(
+    (timeout) =>
+      new Promise<boolean>((resolve) => {
+        let passedEnd = false;
+        const startedAt = performance.now();
+        const sample = () => {
+          const head = document.querySelector('.play-head-line');
+          const loop = document.querySelector('[data-testid="loop-range"]');
+          if (head === null) {
+            resolve(passedEnd);
+            return;
+          }
+          const headX = head.getAttribute('x1');
+          const loopX = loop?.getAttribute('x');
+          const loopWidth = loop?.getAttribute('width');
+          if (
+            headX === null ||
+            headX === undefined ||
+            loopX === null ||
+            loopX === undefined ||
+            loopWidth === null ||
+            loopWidth === undefined
+          ) {
+            resolve(false);
+            return;
+          }
+          if (Number(headX) - Number(loopX) > Number(loopWidth))
+            passedEnd = true;
+          if (performance.now() - startedAt >= timeout) {
+            resolve(false);
+            return;
+          }
+          requestAnimationFrame(sample);
+        };
+        requestAnimationFrame(sample);
+      }),
+    timeoutMs,
+  );
+}
+
 test('sets a loop with a ruler right-drag and toggles it with L', async ({
   page,
 }) => {
@@ -62,6 +153,72 @@ test('sets a loop with a ruler right-drag and toggles it with L', async ({
   await expect(loopButton).toHaveAttribute('aria-pressed', 'false');
   await expect(loop).toBeVisible();
   await expect(loop).toHaveAttribute('data-enabled', 'false');
+});
+
+test('applies loop changes during playback', async ({ page }) => {
+  await page.goto('/');
+  await openMidi(page, 'long.mid', longNoteMidi());
+  await expect(page.locator('.piano-note')).toHaveCount(1);
+  await page.getByRole('button', { name: '全体表示', exact: true }).click();
+
+  const ruler = await page.getByTestId('time-axis-area').boundingBox();
+  if (ruler === null) throw new Error('時間軸の座標を取得できません。');
+  const barXs = await page
+    .locator('.time-axis-bar')
+    .evaluateAll((lines) =>
+      lines.map((line) => Number(line.getAttribute('x1'))),
+    );
+  const barWidth = (barXs[1] ?? 0) - (barXs[0] ?? 0);
+  if (barWidth <= 0) throw new Error('小節線の間隔を取得できません。');
+  const initialStart = { x: ruler.x + 12, y: ruler.y + ruler.height / 2 };
+  const initialEnd = {
+    x: initialStart.x + barWidth / 2,
+    y: initialStart.y,
+  };
+  await page.mouse.move(initialStart.x, initialStart.y);
+  await page.mouse.down({ button: 'right' });
+  await page.mouse.move(initialEnd.x, initialEnd.y, { steps: 5 });
+  await page.mouse.up({ button: 'right' });
+
+  const loop = page.getByTestId('loop-range');
+  const loopButton = page.getByRole('button', { name: 'ループ', exact: true });
+  await expect(loop).toHaveAttribute('data-enabled', 'true');
+  await loopButton.click();
+  await expect(loopButton).toHaveAttribute('aria-pressed', 'false');
+
+  const playButton = page.getByRole('button', { name: '再生', exact: true });
+  const stopButton = page.getByRole('button', { name: '停止', exact: true });
+  await playButton.click();
+  await expect(stopButton).toBeVisible();
+  await loopButton.click();
+  await expect(loopButton).toHaveAttribute('aria-pressed', 'true');
+  expect(await waitForLoopWrap(page, 8_000)).toBe(true);
+
+  const beforeRange = {
+    x: Number(await loop.getAttribute('x')),
+    width: Number(await loop.getAttribute('width')),
+  };
+  const dragStart = { x: ruler.x + 12, y: ruler.y + ruler.height / 2 };
+  const dragEnd = {
+    x: dragStart.x + barWidth / 4,
+    y: dragStart.y,
+  };
+  await page.mouse.move(dragStart.x, dragStart.y);
+  await page.mouse.down({ button: 'right' });
+  await page.mouse.move(dragEnd.x, dragEnd.y, { steps: 5 });
+  await page.mouse.up({ button: 'right' });
+  await expect
+    .poll(async () => ({
+      x: Number(await loop.getAttribute('x')),
+      width: Number(await loop.getAttribute('width')),
+    }))
+    .not.toEqual(beforeRange);
+
+  await loopButton.click();
+  await expect(loopButton).toHaveAttribute('aria-pressed', 'false');
+  expect(await waitForStopAfterLoopEnd(page, 8_000)).toBe(true);
+  await expect(playButton).toBeVisible();
+  await expect(page.locator('.play-head-line')).toHaveCount(0);
 });
 
 test('turns the loop on with the button when no range is set', async ({

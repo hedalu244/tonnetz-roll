@@ -426,30 +426,119 @@ describe('C12 playback runtime', () => {
     editor.dispose();
   });
 
-  test('applies loop toggles to the next playback run', async () => {
+  test('turns a loop on during playback and keeps running past the natural end', async () => {
     const audio = new ManualAudioPort();
     const timers = new ManualTimerPort();
-    const project = projectWithDuration(1920);
-    const session = {
+    const project = projectWithDuration(3840);
+    const session = deepFreeze({
       ...createDefaultSession(project),
       loop: { start: 0 as Tick, end: 960 as Tick },
       loopEnabled: false,
-    };
+    });
     const editor = createRuntime(audio, timers, { project, session });
 
     dispatch(editor, { type: 'shortcut', command: 'toggle-playback' });
     await flushMicrotasks();
+    audio.time = 0.25;
     dispatch(editor, { type: 'shortcut', command: 'toggle-loop' });
     expect(editor.getSnapshot().editor.session.loopEnabled).toBe(true);
-    audio.time = 1.1;
+    audio.time = 2.1;
     timers.fireFrames();
-    expect(editor.getSnapshot().playing).toBe(false);
+    expect(editor.getSnapshot().playing).toBe(true);
+    dispatch(editor, { type: 'shortcut', command: 'toggle-playback' });
+    editor.dispose();
+  });
+
+  test('turns a loop off during playback and stops at the natural end', async () => {
+    const audio = new ManualAudioPort();
+    const timers = new ManualTimerPort();
+    const project = projectWithDuration(3840);
+    const session = deepFreeze({
+      ...createDefaultSession(project),
+      loop: { start: 0 as Tick, end: 960 as Tick },
+      loopEnabled: true,
+    });
+    const editor = createRuntime(audio, timers, { project, session });
 
     dispatch(editor, { type: 'shortcut', command: 'toggle-playback' });
     await flushMicrotasks();
-    audio.time = 1.7;
+    audio.time = 0.25;
+    dispatch(editor, { type: 'shortcut', command: 'toggle-loop' });
+    expect(editor.getSnapshot().editor.session.loopEnabled).toBe(false);
+    audio.time = 1.1;
     timers.fireFrames();
     expect(editor.getSnapshot().playing).toBe(true);
+    audio.time = 2.1;
+    timers.fireFrames();
+    expect(editor.getSnapshot().playing).toBe(false);
+    editor.dispose();
+  });
+
+  test('cancels scheduled next-pass notes and clicks when loop playback is turned off', async () => {
+    const audio = new ManualAudioPort();
+    const timers = new ManualTimerPort();
+    const project = projectWithNotes([
+      { id: 'off-next-pass', start: 0, duration: 240 },
+      { id: 'natural-tail', start: 1440, duration: 240 },
+    ]);
+    const session = deepFreeze({
+      ...createDefaultSession(project),
+      loop: { start: 0 as Tick, end: 960 as Tick },
+      loopEnabled: true,
+      metronomeEnabled: true,
+    });
+    const editor = createRuntime(audio, timers, { project, session });
+
+    dispatch(editor, { type: 'shortcut', command: 'toggle-playback' });
+    await flushMicrotasks();
+    audio.time = 0.3;
+    timers.fireIntervals();
+    const scheduled = audio.scheduleCalls
+      .flatMap(({ voices }) => voices)
+      .filter(({ startsAt }) => startsAt >= 0.5 && startsAt < 0.8);
+    const nextPassNote = scheduled.find(({ voiceId }) =>
+      String(voiceId).includes('off-next-pass'),
+    );
+    const nextPassClick = scheduled.find(
+      ({ voiceId }) =>
+        String(voiceId).startsWith('click:') &&
+        String(voiceId).includes(':1:0'),
+    );
+    expect(nextPassNote).toBeDefined();
+    expect(nextPassClick).toBeDefined();
+
+    dispatch(editor, { type: 'shortcut', command: 'toggle-loop' });
+
+    const cancelled = audio.cancelVoiceCalls.flatMap(({ voices }) => voices);
+    expect(cancelled).toContain(String(nextPassNote?.voiceId));
+    expect(cancelled).toContain(String(nextPassClick?.voiceId));
+    dispatch(editor, { type: 'shortcut', command: 'toggle-playback' });
+    editor.dispose();
+  });
+
+  test('does not replan each frame after enabling a loop whose end was passed', async () => {
+    const audio = new ManualAudioPort();
+    const timers = new ManualTimerPort();
+    const project = projectWithDuration(3840);
+    const session = deepFreeze({
+      ...createDefaultSession(project),
+      loop: { start: 0 as Tick, end: 960 as Tick },
+      loopEnabled: false,
+    });
+    const editor = createRuntime(audio, timers, { project, session });
+
+    dispatch(editor, { type: 'shortcut', command: 'toggle-playback' });
+    await flushMicrotasks();
+    audio.time = 1.25;
+    dispatch(editor, { type: 'shortcut', command: 'toggle-loop' });
+    const scheduleCount = audio.scheduleCalls.length;
+    for (const time of [1.3, 1.4, 1.5]) {
+      audio.time = time;
+      timers.fireFrames();
+    }
+
+    expect(editor.getSnapshot().playing).toBe(true);
+    expect(audio.scheduleCalls).toHaveLength(scheduleCount);
     dispatch(editor, { type: 'shortcut', command: 'toggle-playback' });
     editor.dispose();
   });

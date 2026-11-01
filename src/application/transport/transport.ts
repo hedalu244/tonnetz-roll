@@ -33,6 +33,7 @@ import type {
 type PendingVoice = Readonly<{ plan: VoicePlan; order: number }>;
 type PlaybackSegment = Readonly<{
   pass: number;
+  repeated: boolean;
   from: number;
   to: number;
   chartFrom: number;
@@ -109,6 +110,7 @@ function playbackSegments(
     return Object.freeze([
       Object.freeze({
         pass: state.firstPass,
+        repeated: false,
         from,
         to,
         chartFrom: state.startSeconds + (from - state.audioStartedAt),
@@ -126,6 +128,7 @@ function playbackSegments(
     segments.push(
       Object.freeze({
         pass: state.firstPass,
+        repeated: false,
         from: segmentFrom,
         to: segmentTo,
         chartFrom: state.startSeconds + (segmentFrom - state.audioStartedAt),
@@ -147,6 +150,7 @@ function playbackSegments(
       segments.push(
         Object.freeze({
           pass: state.firstPass + pass,
+          repeated: true,
           from: segmentFrom,
           to: segmentTo,
           chartFrom: loop.startSeconds + (segmentFrom - audioOrigin),
@@ -176,6 +180,22 @@ function loopSeconds(
         endSeconds,
       })
     : null;
+}
+
+function engagedLoop(
+  project: Project,
+  requested: LoopRange | null,
+  position: number,
+): LoopSeconds | null {
+  const loop = loopSeconds(project, requested);
+  return loop !== null && requested !== null && position < requested.end
+    ? loop
+    : null;
+}
+
+function loopTransportEnd(): AudioSeconds | null {
+  const end = makeAudioSeconds(Number.MAX_SAFE_INTEGER);
+  return end.ok ? end.value : null;
 }
 
 function buildPlan(
@@ -232,13 +252,7 @@ export function startTransport(
   requestedLoop: LoopRange | null,
 ): PlayingState | null {
   const startSeconds = tickToSeconds(project, startTick);
-  const candidateLoop = loopSeconds(project, requestedLoop);
-  const loop =
-    candidateLoop !== null &&
-    requestedLoop !== null &&
-    startTick < requestedLoop.end
-      ? candidateLoop
-      : null;
+  const loop = engagedLoop(project, requestedLoop, startTick);
   const built = buildPlan(project, startTick, loop);
 
   if (loop === null && built.lastEndSeconds === null) return null;
@@ -252,9 +266,9 @@ export function startTransport(
     if (!madeEnd.ok) return null;
     endTime = madeEnd.value;
   } else {
-    const loopEndTime = makeAudioSeconds(Number.MAX_SAFE_INTEGER);
-    if (!loopEndTime.ok) return null;
-    endTime = loopEndTime.value;
+    const loopEnd = loopTransportEnd();
+    if (loopEnd === null) return null;
+    endTime = loopEnd;
   }
 
   return Object.freeze({
@@ -366,12 +380,12 @@ export function planWindow(
       for (const entry of state.plan) {
         if (!options.audibleTrackIds.has(entry.note.trackId)) continue;
         const isInitialSustain =
-          segment.pass === 0 &&
+          !segment.repeated &&
           range.initial &&
           options.includeSustainedAtStart &&
           entry.note.start < state.startTick &&
           state.startTick < entry.note.start + entry.note.duration;
-        if (segment.pass > 0 && entry.note.start < loop.startTick) continue;
+        if (segment.repeated && entry.note.start < loop.startTick) continue;
         if (entry.note.start >= loop.endTick) continue;
         if (!isInitialSustain && entry.startSeconds < segment.chartFrom)
           continue;
@@ -480,7 +494,7 @@ export function overlappingVoices(
     for (const entry of state.plan) {
       if (trackIds !== null && !trackIds.has(entry.note.trackId)) continue;
       if (
-        segment.pass > 0 &&
+        segment.repeated &&
         state.loop !== null &&
         entry.note.start < state.loop.startTick
       )
@@ -552,37 +566,45 @@ export function retargetTransport(
   state: PlayingState,
   project: Project,
   now: AudioSeconds,
+  requestedLoop: LoopRange | null,
 ): PlayingState {
   const tempoUnchanged = project.tempoMap === state.project.tempoMap;
   const position = playbackTick(state, now) ?? state.startTick;
+  const sameLoop =
+    state.loop === null
+      ? requestedLoop === null
+      : requestedLoop !== null &&
+        state.loop.startTick === requestedLoop.start &&
+        state.loop.endTick === requestedLoop.end;
+  const loop = sameLoop
+    ? tempoUnchanged
+      ? state.loop
+      : (loopSeconds(project, requestedLoop) ?? state.loop)
+    : engagedLoop(project, requestedLoop, position);
+  const reposition =
+    !tempoUnchanged || (!sameLoop && (state.loop !== null || loop !== null));
   const madeStartTick = makeTick(Math.floor(position));
-  const nextStartTick = tempoUnchanged
-    ? state.startTick
-    : madeStartTick.ok
+  const nextStartTick = reposition
+    ? madeStartTick.ok
       ? madeStartTick.value
-      : state.startTick;
+      : state.startTick
+    : state.startTick;
   const madeAudioStartedAt = makeAudioSeconds(
     Math.max(now, state.audioStartedAt),
   );
-  const audioStartedAt = tempoUnchanged
-    ? state.audioStartedAt
-    : madeAudioStartedAt.ok
+  const audioStartedAt = reposition
+    ? madeAudioStartedAt.ok
       ? madeAudioStartedAt.value
-      : state.audioStartedAt;
-  const startSeconds = tempoUnchanged
-    ? state.startSeconds
-    : tickToSeconds(project, position);
-  const loop = tempoUnchanged
-    ? state.loop
-    : state.loop === null
-      ? null
-      : (loopSeconds(project, {
-          start: state.loop.startTick,
-          end: state.loop.endTick,
-        }) ?? state.loop);
+      : state.audioStartedAt
+    : state.audioStartedAt;
+  const startSeconds = reposition
+    ? tickToSeconds(project, position)
+    : state.startSeconds;
   const built = buildPlan(project, nextStartTick, loop);
-  let transportEnd = state.transportEnd;
-  if (loop === null) {
+  let transportEnd: AudioSeconds;
+  if (loop !== null) {
+    transportEnd = loopTransportEnd() ?? now;
+  } else {
     const requestedEnd =
       built.lastEndSeconds === null
         ? now
@@ -595,9 +617,9 @@ export function retargetTransport(
     runId: state.runId,
     startTick: nextStartTick,
     audioStartedAt,
-    firstPass: tempoUnchanged
-      ? state.firstPass
-      : state.firstPass + relativeLoopPass(state, now),
+    firstPass: reposition
+      ? state.firstPass + relativeLoopPass(state, now)
+      : state.firstPass,
     startSeconds,
     project,
     plan: built.plan,

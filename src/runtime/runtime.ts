@@ -466,7 +466,7 @@ export function createEditor(
 
   function publishSnapshot(): void {
     if (disposed) return;
-    playback.syncProject(editor.project);
+    playback.syncTransport();
     autosave.onSnapshotPublished();
     snapshot = makeSnapshot();
     for (const listener of [...listeners]) {

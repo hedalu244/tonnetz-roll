@@ -573,7 +573,7 @@ describe('C12 runtime', () => {
     editor.dispose();
   });
 
-  test('does not begin loop-range selection during playback', async () => {
+  test('commits a loop range after previewing it during playback', async () => {
     const project = createDefaultProject();
     const note = noteFor(project, 'loop-playback-lock', { u: 0, v: 0 });
     const editor = createRuntime({ project: { ...project, notes: [note] } });
@@ -583,20 +583,113 @@ describe('C12 runtime', () => {
     expect(editor.getSnapshot().playing).toBe(true);
 
     const scene = editor.getSnapshot().scene;
-    const point = {
+    const start = {
       x: tickToX(scene.geometry.timeAxis, 240 as Tick),
+      y: scene.geometry.layout.ruler.y + scene.geometry.layout.ruler.height / 2,
+    };
+    const end = {
+      x: tickToX(scene.geometry.timeAxis, 960 as Tick),
+      y: start.y,
+    };
+    dispatch(editor, {
+      type: 'pointer-down',
+      area: 'ruler',
+      point: start,
+      pointerId: 44,
+      button: 'right',
+    });
+    dispatch(editor, { type: 'pointer-move', pointerId: 44, point: end });
+    const preview = editor.getSnapshot();
+    expect(preview.gestureActive).toBe(true);
+    expect(preview.editor.session.loop).toBeNull();
+    expect(preview.scene.ruler.loop).toEqual({
+      x: start.x,
+      width: end.x - start.x,
+      enabled: true,
+    });
+
+    dispatch(editor, { type: 'pointer-up', pointerId: 44, point: end });
+    expect(editor.getSnapshot().editor.session.loop).toEqual({
+      start: 240,
+      end: 960,
+    });
+    expect(editor.getSnapshot().playing).toBe(true);
+    editor.dispose();
+  });
+
+  test('cancels a loop-range preview during playback without changing the session', async () => {
+    const project = createDefaultProject();
+    const note = noteFor(project, 'loop-cancel-playback', { u: 0, v: 0 });
+    const originalLoop = { start: 240 as Tick, end: 960 as Tick };
+    const editor = createRuntime({
+      project: { ...project, notes: [note] },
+      session: {
+        ...createDefaultSession(project),
+        loop: originalLoop,
+        loopEnabled: true,
+      },
+    });
+    dispatch(editor, { type: 'shortcut', command: 'toggle-playback' });
+    await Promise.resolve();
+    await Promise.resolve();
+
+    const scene = editor.getSnapshot().scene;
+    const start = {
+      x: tickToX(scene.geometry.timeAxis, 1200 as Tick),
+      y: scene.geometry.layout.ruler.y + scene.geometry.layout.ruler.height / 2,
+    };
+    const end = {
+      x: tickToX(scene.geometry.timeAxis, 1920 as Tick),
+      y: start.y,
+    };
+    dispatch(editor, {
+      type: 'pointer-down',
+      area: 'ruler',
+      point: start,
+      pointerId: 45,
+      button: 'right',
+    });
+    dispatch(editor, { type: 'pointer-move', pointerId: 45, point: end });
+    dispatch(editor, { type: 'shortcut', command: 'cancel' });
+
+    expect(editor.getSnapshot().editor.session.loop).toEqual(originalLoop);
+    expect(editor.getSnapshot().gestureActive).toBe(false);
+    expect(editor.getSnapshot().playing).toBe(true);
+    editor.dispose();
+  });
+
+  test('clears a loop with a ruler right-click during playback', async () => {
+    const project = createDefaultProject();
+    const note = noteFor(project, 'loop-clear-playback', { u: 0, v: 0 });
+    const editor = createRuntime({
+      project: { ...project, notes: [note] },
+      session: {
+        ...createDefaultSession(project),
+        loop: { start: 240 as Tick, end: 960 as Tick },
+        loopEnabled: true,
+      },
+    });
+    dispatch(editor, { type: 'shortcut', command: 'toggle-playback' });
+    await Promise.resolve();
+    await Promise.resolve();
+
+    const scene = editor.getSnapshot().scene;
+    const click = {
+      x: tickToX(scene.geometry.timeAxis, 480 as Tick),
       y: scene.geometry.layout.ruler.y + scene.geometry.layout.ruler.height / 2,
     };
     dispatch(editor, {
       type: 'pointer-down',
       area: 'ruler',
-      point,
-      pointerId: 44,
+      point: click,
+      pointerId: 46,
       button: 'right',
     });
-    expect(editor.getSnapshot().gestureActive).toBe(false);
+    dispatch(editor, { type: 'pointer-up', pointerId: 46, point: click });
+
     expect(editor.getSnapshot().editor.session.loop).toBeNull();
-    dispatch(editor, { type: 'shortcut', command: 'toggle-playback' });
+    expect(editor.getSnapshot().editor.session.loopEnabled).toBe(false);
+    expect(editor.getSnapshot().playing).toBe(true);
     editor.dispose();
   });
 

@@ -554,7 +554,7 @@ export function createPointer(
       intent.point.y >= bounds.y &&
       intent.point.y < bounds.y + bounds.height;
     if (intent.button === 'right') {
-      if (intent.area === 'ruler' && !context.isPlaying())
+      if (intent.area === 'ruler')
         beginLoopRange(intent.point, intent.pointerId, scene);
       if (intent.area === 'roll' && inRoll)
         beginMarquee(

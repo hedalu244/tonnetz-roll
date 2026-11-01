@@ -11,7 +11,9 @@ import {
 } from '../../src/core/model';
 import { tickToSeconds } from '../../src/core/timeline';
 import {
+  playbackTick,
   planWindow,
+  retargetTransport,
   startTransport,
   sustainedVoiceIds,
 } from '../../src/application/transport';
@@ -24,6 +26,61 @@ function audioSeconds(value: number) {
 }
 
 describe('C07 transport properties', () => {
+  test('preserves the playback tick when retargeting any loop request', () => {
+    const range = fc.record({
+      start: fc.integer({ min: 0, max: 2000 }),
+      length: fc.integer({ min: 1, max: 2000 }),
+    });
+    fc.assert(
+      fc.property(
+        range,
+        fc.option(range, { nil: null }),
+        fc.integer({ min: 0, max: 20_000 }),
+        (initialRange, requestedRange, milliseconds) => {
+          const base = createProject();
+          const note: Note = {
+            ...base.notes[0]!,
+            id: 'retarget-tick-property' as NoteId,
+            trackId: 'track-1' as TrackId,
+            start: 0 as Tick,
+            duration: 6000 as TickDuration,
+          };
+          const project = deepFreeze(createProject({ notes: [note] }));
+          const run = makeRunId('retarget-tick-property-run');
+          if (!run.ok) throw new Error('property run ID is invalid');
+          const initialLoop = deepFreeze({
+            start: initialRange.start as Tick,
+            end: (initialRange.start + initialRange.length) as Tick,
+          });
+          const requestedLoop =
+            requestedRange === null
+              ? null
+              : deepFreeze({
+                  start: requestedRange.start as Tick,
+                  end: (requestedRange.start + requestedRange.length) as Tick,
+                });
+          const state = startTransport(
+            project,
+            0 as Tick,
+            run.value,
+            audioSeconds(0),
+            initialLoop,
+          );
+          if (state === null)
+            throw new Error('retarget property transport did not start');
+          const now = audioSeconds(milliseconds / 1000);
+          const before = playbackTick(state, now);
+          const next = retargetTransport(state, project, now, requestedLoop);
+          const after = playbackTick(next, now);
+
+          expect(before).not.toBeNull();
+          expect(after).not.toBeNull();
+          expect(Math.abs(after! - before!)).toBeLessThanOrEqual(1e-6);
+        },
+      ),
+    );
+  });
+
   test('plans every onset at or after the start tick exactly once over any partition', () => {
     fc.assert(
       fc.property(

@@ -92,6 +92,18 @@ function makePlaying(
   return state;
 }
 
+function retarget(
+  state: ReturnType<typeof makePlaying>,
+  project: Project,
+  now: AudioSeconds,
+) {
+  const loop =
+    state.loop === null
+      ? null
+      : { start: state.loop.startTick, end: state.loop.endTick };
+  return retargetTransport(state, project, now, loop);
+}
+
 function options(
   state: ReturnType<typeof makePlaying>,
   includeSustainedAtStart: boolean,
@@ -702,7 +714,7 @@ describe('C07 transport follows the project', () => {
     });
     const now = audioSeconds(4.125);
     const beforePosition = playbackTick(state, now);
-    const next = retargetTransport(state, edited, now);
+    const next = retarget(state, edited, now);
 
     expect(next.startTick).toBe(state.startTick);
     expect(next.audioStartedAt).toBe(state.audioStartedAt);
@@ -728,7 +740,7 @@ describe('C07 transport follows the project', () => {
       notes: [makeNote('keep', 0, 480), makeNote('add', 480, 240)],
     });
     const now = audioSeconds(0.125);
-    const next = retargetTransport(state, edited, now);
+    const next = retarget(state, edited, now);
     const beforeVoices = overlappingVoices(
       state,
       null,
@@ -763,7 +775,7 @@ describe('C07 transport follows the project', () => {
     });
     const now = audioSeconds(0.5);
     const previousTick = playbackTick(state, now)!;
-    const next = retargetTransport(state, edited, now);
+    const next = retarget(state, edited, now);
     const future = planWindow(next, window(0.5, 1.1), options(next, false));
 
     expect(playbackTick(next, now)).toBeCloseTo(previousTick, 6);
@@ -782,7 +794,7 @@ describe('C07 transport follows the project', () => {
       ...original,
       tempoMap: [{ at: 0 as Tick, microsecondsPerQuarter: 1_000_000 }],
     });
-    const next = retargetTransport(state, edited, audioSeconds(0.1));
+    const next = retarget(state, edited, audioSeconds(0.1));
 
     expect(next.audioStartedAt).toBe(audioSeconds(0.2));
     expect(next.startTick).toBe(480);
@@ -801,7 +813,7 @@ describe('C07 transport follows the project', () => {
       ...original,
       tempoMap: [{ at: 0 as Tick, microsecondsPerQuarter: 1_000_000 }],
     });
-    const next = retargetTransport(state, edited, audioSeconds(2.75));
+    const next = retarget(state, edited, audioSeconds(2.75));
     const secondPass = planWindow(
       next,
       window(3.25, 3.4),
@@ -836,7 +848,7 @@ describe('C07 transport follows the project', () => {
       ...original,
       tempoMap: [{ at: 0 as Tick, microsecondsPerQuarter: 1_000_000 }],
     });
-    const next = retargetTransport(state, edited, audioSeconds(2.25));
+    const next = retarget(state, edited, audioSeconds(2.25));
     const repeated = planWindow(next, window(3.25, 4), options(next, false));
 
     expect(next.firstPass).toBe(0);
@@ -870,24 +882,300 @@ describe('C07 transport follows the project', () => {
     });
     const empty = deepFreeze({ ...original, notes: [] });
 
-    expect(transportEndsAt(retargetTransport(state, extended, now))).toBe(
+    expect(transportEndsAt(retarget(state, extended, now))).toBe(
       audioSeconds(1.125),
     );
-    expect(transportEndsAt(retargetTransport(state, shortened, now))).toBe(
+    expect(transportEndsAt(retarget(state, shortened, now))).toBe(
       audioSeconds(0.25),
     );
-    expect(transportEndsAt(retargetTransport(state, noFutureNotes, now))).toBe(
+    expect(transportEndsAt(retarget(state, noFutureNotes, now))).toBe(
       audioSeconds(0.25),
     );
-    expect(transportEndsAt(retargetTransport(state, empty, now))).toBe(now);
+    expect(transportEndsAt(retarget(state, empty, now))).toBe(now);
 
     const loopState = makePlaying(original, 0, 0, 'empty-loop-run', {
       start: 0 as Tick,
       end: 960 as Tick,
     });
-    const emptyLoop = retargetTransport(loopState, empty, audioSeconds(0.75));
+    const emptyLoop = retarget(loopState, empty, audioSeconds(0.75));
     expect(transportEndsAt(emptyLoop)).toBe(Number.MAX_SAFE_INTEGER);
     expect(playbackTick(emptyLoop, audioSeconds(1.25))).toBe(480);
+  });
+
+  test('turns a loop on at the current position and wraps at its end', () => {
+    const project = deepFreeze(
+      createProject({
+        ppq: 480,
+        notes: [
+          makeNote('a', 0, 240),
+          makeNote('b', 480, 240),
+          makeNote('c', 1200, 240),
+        ],
+      }),
+    );
+    const state = makePlaying(project);
+    const requested = deepFreeze({ start: 480 as Tick, end: 960 as Tick });
+    const now = audioSeconds(0.75);
+    const next = retargetTransport(state, project, now, requested);
+    const planned = planWindow(next, window(1, 1.2), options(next, false));
+
+    expect(next.startTick).toBe(720);
+    expect(next.audioStartedAt).toBe(now);
+    expect(next.firstPass).toBe(0);
+    expect(transportEndsAt(next)).toBe(Number.MAX_SAFE_INTEGER);
+    expect(playbackTick(next, now)).toBe(720);
+    expect(playbackTick(next, audioSeconds(1))).toBe(480);
+    expect(playbackTick(next, audioSeconds(1.125))).toBe(600);
+    expect(planned).toHaveLength(1);
+    expect(planned[0]).toMatchObject({ startsAt: audioSeconds(1) });
+    expect(String(planned[0]?.voiceId)).toMatch(/:b:480:1$/);
+    expect(planned.some(({ voiceId }) => String(voiceId).includes(':c:'))).toBe(
+      false,
+    );
+  });
+
+  test('allows pre-loop notes in the first segment after a nonzero pass retarget', () => {
+    const original = deepFreeze(
+      createProject({
+        ppq: 480,
+        notes: [makeNote('before-new-start', 720, 120)],
+      }),
+    );
+    const state = makePlaying(original, 0, 0, 'nonzero-first-pass', {
+      start: 0 as Tick,
+      end: 480 as Tick,
+    });
+    const tempoChanged = deepFreeze({
+      ...original,
+      tempoMap: [{ at: 0 as Tick, microsecondsPerQuarter: 1_000_000 }],
+    });
+    const atThirdPass = retargetTransport(
+      state,
+      tempoChanged,
+      audioSeconds(1.75),
+      deepFreeze({ start: 0 as Tick, end: 480 as Tick }),
+    );
+    const requested = deepFreeze({ start: 1440 as Tick, end: 1920 as Tick });
+    const next = retargetTransport(
+      atThirdPass,
+      tempoChanged,
+      audioSeconds(1.75),
+      requested,
+    );
+    const firstSegment = planWindow(
+      next,
+      window(2.75, 3),
+      options(next, false),
+    );
+    const repeatedSegment = planWindow(
+      next,
+      window(5.25, 5.5),
+      options(next, false),
+    );
+
+    expect(atThirdPass.firstPass).toBe(3);
+    expect(firstSegment).toHaveLength(1);
+    expect(String(firstSegment[0]?.voiceId)).toMatch(
+      /:before-new-start:720:3$/,
+    );
+    expect(repeatedSegment).toHaveLength(0);
+  });
+
+  test('does not enter a loop requested after its end, including later syncs', () => {
+    const project = deepFreeze(
+      createProject({
+        ppq: 480,
+        notes: [makeNote('early', 0, 240), makeNote('late', 1200, 240)],
+      }),
+    );
+    const state = makePlaying(project);
+    const requested = deepFreeze({ start: 480 as Tick, end: 960 as Tick });
+    const first = retargetTransport(
+      state,
+      project,
+      audioSeconds(1.25),
+      requested,
+    );
+    const later = retargetTransport(
+      first,
+      project,
+      audioSeconds(1.4),
+      requested,
+    );
+
+    expect(first.loop).toBeNull();
+    expect(first.startTick).toBe(state.startTick);
+    expect(first.audioStartedAt).toBe(state.audioStartedAt);
+    expect(transportEndsAt(first)).toBe(transportEndsAt(state));
+    expect(later.loop).toBeNull();
+    expect(later.startTick).toBe(state.startTick);
+    expect(later.audioStartedAt).toBe(state.audioStartedAt);
+    expect(transportEndsAt(later)).toBe(transportEndsAt(state));
+  });
+
+  test('turns a loop off without moving the head and restores the natural end', () => {
+    const project = deepFreeze(
+      createProject({ ppq: 480, notes: [makeNote('late', 1440, 240)] }),
+    );
+    const state = makePlaying(project, 0, 0, 'turn-off-loop', {
+      start: 0 as Tick,
+      end: 960 as Tick,
+    });
+    const now = audioSeconds(2.25);
+    const next = retargetTransport(state, project, now, null);
+    const planned = planWindow(next, window(3.4, 3.8), options(next, false));
+
+    expect(next.loop).toBeNull();
+    expect(next.firstPass).toBe(2);
+    expect(next.startTick).toBe(240);
+    expect(next.audioStartedAt).toBe(now);
+    expect(planned).toHaveLength(1);
+    expect(planned[0]).toMatchObject({
+      startsAt: audioSeconds(3.5),
+      endsAt: audioSeconds(3.75),
+    });
+    expect(transportEndsAt(next)).toBe(audioSeconds(3.75));
+    expect(playbackTick(next, audioSeconds(3))).toBe(960);
+  });
+
+  test('ends immediately when turning off after all notes have ended', () => {
+    const project = deepFreeze(
+      createProject({ ppq: 480, notes: [makeNote('finished', 0, 240)] }),
+    );
+    const state = makePlaying(project, 0, 0, 'finished-loop', {
+      start: 0 as Tick,
+      end: 960 as Tick,
+    });
+    const now = audioSeconds(2.25);
+    const next = retargetTransport(state, project, now, null);
+
+    expect(next.loop).toBeNull();
+    expect(transportEndsAt(next)).toBeLessThanOrEqual(now);
+  });
+
+  test('shrinks a loop at its new end and declines a range already passed', () => {
+    const project = deepFreeze(
+      createProject({ ppq: 480, notes: [makeNote('long', 0, 3840)] }),
+    );
+    const state = makePlaying(project, 0, 0, 'shrink-loop', {
+      start: 0 as Tick,
+      end: 1920 as Tick,
+    });
+    const shorter = deepFreeze({ start: 0 as Tick, end: 960 as Tick });
+    const beforeEnd = retargetTransport(
+      state,
+      project,
+      audioSeconds(0.75),
+      shorter,
+    );
+    const afterEnd = retargetTransport(
+      state,
+      project,
+      audioSeconds(1.25),
+      shorter,
+    );
+
+    expect(playbackTick(beforeEnd, audioSeconds(1))).toBe(0);
+    expect(afterEnd.loop).toBeNull();
+    expect(transportEndsAt(afterEnd)).toBe(audioSeconds(4));
+    expect(playbackTick(afterEnd, audioSeconds(1.5))).toBe(1440);
+  });
+
+  test('cuts voices at a shortened loop end and cancels the next pass on OFF', () => {
+    const project = deepFreeze(
+      createProject({ ppq: 480, notes: [makeNote('held', 0, 1920)] }),
+    );
+    const tracks = new Set([project.tracks[0]!.id]);
+    const state = makePlaying(project, 0, 0, 'loop-cut', {
+      start: 0 as Tick,
+      end: 1920 as Tick,
+    });
+    const now = audioSeconds(0.75);
+    const shorter = retargetTransport(
+      state,
+      project,
+      now,
+      deepFreeze({ start: 0 as Tick, end: 960 as Tick }),
+    );
+    const before = overlappingVoices(state, tracks, now, audioSeconds(1.1));
+    const after = overlappingVoices(shorter, tracks, now, audioSeconds(1.1));
+    const shortenedCut = staleVoiceCuts(before, after, now).find(
+      ({ voiceId }) => voiceId === before[0]?.voiceId,
+    );
+
+    expect(shortenedCut?.at).toBe(audioSeconds(1));
+
+    const shortLoop = makePlaying(project, 0, 0, 'loop-off-cut', {
+      start: 0 as Tick,
+      end: 960 as Tick,
+    });
+    const offAt = audioSeconds(0.9);
+    const off = retargetTransport(shortLoop, project, offAt, null);
+    const loopVoices = overlappingVoices(
+      shortLoop,
+      tracks,
+      offAt,
+      audioSeconds(1.2),
+    );
+    const linearVoices = overlappingVoices(
+      off,
+      tracks,
+      offAt,
+      audioSeconds(1.2),
+    );
+    const cuts = staleVoiceCuts(loopVoices, linearVoices, offAt);
+    const nextPassVoice = loopVoices.find(({ startsAt }) =>
+      Object.is(startsAt, audioSeconds(1)),
+    );
+
+    expect(nextPassVoice).toBeDefined();
+    expect(cuts).toContainEqual({ voiceId: nextPassVoice?.voiceId, at: offAt });
+  });
+
+  test('keeps separate pass voice IDs unique through ON, OFF, and ON', () => {
+    const project = deepFreeze(
+      createProject({ ppq: 480, notes: [makeNote('pass-identity', 480, 120)] }),
+    );
+    const initial = makePlaying(project, 0, 0, 'toggle-pass-identity', {
+      start: 0 as Tick,
+      end: 960 as Tick,
+    });
+    const history = [
+      ...planWindow(initial, window(0, 1.5), options(initial, false)),
+    ];
+    const off = retargetTransport(initial, project, audioSeconds(0.75), null);
+    const on = retargetTransport(
+      off,
+      project,
+      audioSeconds(0.75),
+      deepFreeze({ start: 0 as Tick, end: 1920 as Tick }),
+    );
+    history.push(...planWindow(on, window(0.75, 3.5), options(on, false)));
+    const offAgain = retargetTransport(on, project, audioSeconds(2.1), null);
+    history.push(
+      ...planWindow(offAgain, window(2.1, 3.5), options(offAgain, false)),
+    );
+    const onAgain = retargetTransport(
+      offAgain,
+      project,
+      audioSeconds(2.1),
+      deepFreeze({ start: 0 as Tick, end: 1920 as Tick }),
+    );
+    history.push(
+      ...planWindow(onAgain, window(2.1, 5), options(onAgain, false)),
+    );
+
+    const startsById = new Map<string, Set<number>>();
+    for (const voice of history) {
+      const starts = startsById.get(String(voice.voiceId)) ?? new Set<number>();
+      starts.add(voice.startsAt);
+      startsById.set(String(voice.voiceId), starts);
+    }
+
+    expect([...startsById.values()].every((starts) => starts.size === 1)).toBe(
+      true,
+    );
+    expect(startsById.size).toBeGreaterThan(2);
   });
 
   test('does not mutate frozen inputs and returns frozen retargeted state', () => {
@@ -899,7 +1187,7 @@ describe('C07 transport follows the project', () => {
     const stateBefore = structuredClone(state);
     const edited = deepFreeze({ ...project, notes: [...project.notes] });
 
-    const next = retargetTransport(state, edited, audioSeconds(0.1));
+    const next = retarget(state, edited, audioSeconds(0.1));
 
     expect(project).toEqual(projectBefore);
     expect(state).toEqual(stateBefore);
