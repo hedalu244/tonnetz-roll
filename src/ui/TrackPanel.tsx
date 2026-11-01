@@ -211,7 +211,7 @@ export function TrackPanel({
                     className="track-row-name"
                     type="button"
                     aria-pressed={row.editTarget}
-                    disabled={row.percussion || playing}
+                    disabled={row.percussion}
                     onClick={() =>
                       onIntent({ type: 'set-edit-track', trackId: row.id })
                     }
@@ -232,7 +232,7 @@ export function TrackPanel({
                         ? '編集対象は常に編集できます'
                         : `${row.name} をロック`
                     }
-                    disabled={playing || row.percussion || row.editTarget}
+                    disabled={row.percussion || row.editTarget}
                     onClick={() =>
                       onIntent({
                         type: 'set-track-view',
@@ -252,7 +252,7 @@ export function TrackPanel({
                         ? '編集対象は常に表示されます'
                         : `${row.name} を表示`
                     }
-                    disabled={playing || row.percussion || row.editTarget}
+                    disabled={row.percussion || row.editTarget}
                     onClick={(event) =>
                       onIntent(
                         event.shiftKey
@@ -272,7 +272,7 @@ export function TrackPanel({
                     aria-pressed={row.muted}
                     aria-label={`${row.name} をミュート`}
                     title={`${row.name} をミュート`}
-                    disabled={playing || row.percussion}
+                    disabled={row.percussion}
                     onClick={() =>
                       onIntent({
                         type: 'set-track-view',
@@ -288,7 +288,7 @@ export function TrackPanel({
                     aria-pressed={row.soloed}
                     aria-label={`${row.name} をソロ`}
                     title={`${row.name} をソロ`}
-                    disabled={playing || row.percussion}
+                    disabled={row.percussion}
                     onClick={(event) =>
                       onIntent(
                         event.altKey

@@ -1,30 +1,33 @@
 import { expect, test } from '@playwright/test';
 import { smfBytes, smfEvent, smfTrack } from '../fixtures/smf';
 
-function tracksMidi(): Uint8Array {
+function tracksMidi(duration = 960): Uint8Array {
   return smfBytes(
     [
       smfTrack(
         smfEvent.trackName(0, 'Melody'),
         smfEvent.noteOn(0, 0, 60, 96),
-        smfEvent.noteOff(960, 0, 60),
+        smfEvent.noteOff(duration, 0, 60),
       ),
       smfTrack(
         smfEvent.trackName(0, 'Harmony'),
         smfEvent.noteOn(0, 1, 64, 88),
-        smfEvent.noteOff(960, 1, 64),
+        smfEvent.noteOff(duration, 1, 64),
       ),
       smfTrack(
         smfEvent.trackName(0, 'Drums'),
         smfEvent.noteOn(0, 9, 36, 110),
-        smfEvent.noteOff(960, 9, 36),
+        smfEvent.noteOff(duration, 9, 36),
       ),
     ],
     { format: 1, ppq: 480 },
   );
 }
 
-async function openMidi(page: import('@playwright/test').Page): Promise<void> {
+async function openMidi(
+  page: import('@playwright/test').Page,
+  bytes = tracksMidi(),
+): Promise<void> {
   await page.evaluate(() => {
     Object.defineProperty(window, 'showOpenFilePicker', {
       value: undefined,
@@ -38,7 +41,7 @@ async function openMidi(page: import('@playwright/test').Page): Promise<void> {
   await chooser.setFiles({
     name: 'tracks.mid',
     mimeType: 'audio/midi',
-    buffer: Buffer.from(tracksMidi()),
+    buffer: Buffer.from(bytes),
   });
 }
 
@@ -193,4 +196,91 @@ test('adds, renames, reorders, deletes a track, and restores it with undo', asyn
   await expect(
     page.getByRole('button', { name: 'Lead', exact: true }),
   ).toBeVisible();
+});
+
+test('changes track views during playback while project controls stay disabled', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await openMidi(page, tracksMidi(19200));
+  const playButton = page.getByRole('button', { name: '再生', exact: true });
+  await playButton.click();
+  const stopButton = page.getByRole('button', { name: '停止', exact: true });
+  await expect(stopButton).toBeVisible();
+
+  const harmonyRow = page.locator('.track-row').filter({
+    has: page.getByRole('button', { name: 'Harmony', exact: true }),
+  });
+  const harmonyName = page.getByRole('button', {
+    name: 'Harmony',
+    exact: true,
+  });
+  const harmonyMute = page.getByRole('button', { name: 'Harmony をミュート' });
+  const harmonySolo = page.getByRole('button', { name: 'Harmony をソロ' });
+  const harmonyVisibility = page.getByRole('button', {
+    name: 'Harmony を表示',
+  });
+  const harmonyLock = page.getByRole('button', { name: 'Harmony をロック' });
+
+  await expect(harmonyName).toBeEnabled();
+  await expect(harmonyRow).toHaveAttribute('data-edit-target', 'false');
+  await harmonyMute.click();
+  await expect(harmonyMute).toHaveAttribute('aria-pressed', 'true');
+  await expect(stopButton).toBeVisible();
+  await harmonyMute.click();
+  await expect(harmonyMute).toHaveAttribute('aria-pressed', 'false');
+  await expect(stopButton).toBeVisible();
+
+  await harmonySolo.click();
+  await expect(harmonySolo).toHaveAttribute('aria-pressed', 'true');
+  await expect(stopButton).toBeVisible();
+  await harmonySolo.click();
+  await expect(harmonySolo).toHaveAttribute('aria-pressed', 'false');
+  await expect(stopButton).toBeVisible();
+
+  await expect(page.locator('.piano-note')).toHaveCount(2);
+  await harmonyVisibility.click();
+  await expect(page.locator('.piano-note')).toHaveCount(1);
+  await expect(stopButton).toBeVisible();
+  await harmonyVisibility.click();
+  await expect(page.locator('.piano-note')).toHaveCount(2);
+  await expect(stopButton).toBeVisible();
+
+  await harmonyLock.click();
+  await expect(harmonyLock).toHaveAttribute('aria-pressed', 'false');
+  await expect(stopButton).toBeVisible();
+  await harmonyLock.click();
+  await expect(harmonyLock).toHaveAttribute('aria-pressed', 'true');
+  await expect(stopButton).toBeVisible();
+
+  await harmonyName.click();
+  await expect(harmonyName).toHaveAttribute('aria-pressed', 'true');
+  await expect(harmonyRow).toHaveAttribute('data-edit-target', 'true');
+  await expect(stopButton).toBeVisible();
+
+  await expect(
+    page.getByRole('button', { name: 'トラックを追加' }),
+  ).toBeDisabled();
+  await expect(
+    page.getByRole('button', { name: 'Harmony の並べ替え' }),
+  ).toBeDisabled();
+  await expect(
+    page.getByRole('combobox', { name: 'Harmony のチャンネル' }),
+  ).toBeDisabled();
+  await expect(
+    page.getByRole('button', { name: 'Harmony を削除' }),
+  ).toBeDisabled();
+  await expect(
+    page.getByRole('button', { name: 'Drums をミュート' }),
+  ).toBeDisabled();
+  await expect(stopButton).toBeVisible();
+
+  const melodyMute = page.getByRole('button', { name: 'Melody をミュート' });
+  await melodyMute.click();
+  await expect(melodyMute).toHaveAttribute('aria-pressed', 'true');
+  await page.keyboard.press('Space');
+  await expect(
+    page.getByRole('button', { name: '再生', exact: true }),
+  ).toBeVisible();
+  await expect(melodyMute).toHaveAttribute('aria-pressed', 'true');
 });

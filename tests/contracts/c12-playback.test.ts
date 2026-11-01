@@ -20,7 +20,6 @@ import type {
   Note,
   Result,
   Tick,
-  TickDuration,
   Track,
   TrackId,
 } from '../../src/core/model';
@@ -240,6 +239,42 @@ function projectWithStallNotes(): ReturnType<typeof createProject> {
 }
 
 function projectWithTracks() {
+  return projectWithSwitchNotes([
+    {
+      id: 'melody-active',
+      trackId: 'track-1' as TrackId,
+      start: 0,
+      duration: 960,
+    },
+    {
+      id: 'melody-future',
+      trackId: 'track-1' as TrackId,
+      start: 960,
+      duration: 960,
+    },
+    {
+      id: 'harmony-active',
+      trackId: 'harmony' as TrackId,
+      start: 0,
+      duration: 1920,
+    },
+    {
+      id: 'harmony-future',
+      trackId: 'harmony' as TrackId,
+      start: 960,
+      duration: 960,
+    },
+  ]);
+}
+
+function projectWithSwitchNotes(
+  notes: readonly Readonly<{
+    id: string;
+    trackId: TrackId;
+    start: number;
+    duration: number;
+  }>[],
+) {
   const base = createProject();
   const melody: Track = {
     id: 'track-1' as TrackId,
@@ -255,31 +290,23 @@ function projectWithTracks() {
     colorIndex: 1,
     passthrough: [],
   };
-  const note = (
-    id: string,
-    trackId: TrackId,
-    start: number,
-    duration: number,
-  ): Note => {
+  const mappedNotes = notes.map(({ id, trackId, start, duration }) => {
     const madeId = makeNoteId(id);
-    if (!madeId.ok) throw new Error('fixture note ID is invalid');
+    const madeDuration = makeDuration(duration);
+    if (!madeId.ok || !madeDuration.ok)
+      throw new Error('fixture note is invalid');
     return {
       ...base.notes[0]!,
       id: madeId.value,
       trackId,
       start: start as Tick,
-      duration: duration as TickDuration,
+      duration: madeDuration.value,
     };
-  };
+  });
   return deepFreeze({
     ...base,
     tracks: [melody, harmony],
-    notes: [
-      note('melody-active', melody.id, 0, 960),
-      note('melody-future', melody.id, 960, 960),
-      note('harmony-active', harmony.id, 0, 1920),
-      note('harmony-future', harmony.id, 960, 960),
-    ],
+    notes: mappedNotes,
   });
 }
 
@@ -524,6 +551,368 @@ describe('C12 playback runtime', () => {
         voiceId.includes('melody-active'),
       ),
     ).toHaveLength(1);
+    editor.dispose();
+  });
+
+  test('soloing another track cancels active and reserved voices', async () => {
+    const audio = new ManualAudioPort();
+    const timers = new ManualTimerPort();
+    const editor = createRuntime(audio, timers, {
+      project: projectWithTracks(),
+    });
+    dispatch(editor, { type: 'shortcut', command: 'toggle-playback' });
+    await flushMicrotasks();
+
+    const initialMelody = audio.scheduleCalls[0]?.voices.find(({ voiceId }) =>
+      String(voiceId).includes('melody-active'),
+    );
+    expect(initialMelody?.startsAt).toBe(audioTime(0.05));
+    expect(initialMelody?.endsAt).toBe(audioTime(0.55));
+    audio.time = 0.12;
+    timers.fireIntervals();
+    expect(
+      audio.scheduleCalls
+        .at(-1)
+        ?.voices.some(({ voiceId }) =>
+          String(voiceId).includes('melody-future'),
+        ),
+    ).toBe(true);
+
+    audio.time = 0.13;
+    dispatch(editor, {
+      type: 'set-track-view',
+      trackId: 'harmony' as TrackId,
+      changes: { soloed: true },
+    });
+
+    const cancelled = audio.cancelVoiceCalls.at(-1)?.voices ?? [];
+    expect(cancelled.some((voiceId) => voiceId.includes('melody-active'))).toBe(
+      true,
+    );
+    expect(cancelled.some((voiceId) => voiceId.includes('melody-future'))).toBe(
+      true,
+    );
+    expect(editor.getSnapshot().playing).toBe(true);
+    editor.dispose();
+  });
+
+  test('unmuting skips a started note and schedules its next note-on', async () => {
+    const audio = new ManualAudioPort();
+    const timers = new ManualTimerPort();
+    const project = projectWithSwitchNotes([
+      {
+        id: 'melody-started-muted',
+        trackId: 'track-1' as TrackId,
+        start: 0,
+        duration: 1920,
+      },
+      {
+        id: 'melody-next-muted',
+        trackId: 'track-1' as TrackId,
+        start: 1920,
+        duration: 960,
+      },
+    ]);
+    const editor = createRuntime(audio, timers, { project });
+    dispatch(editor, {
+      type: 'set-track-view',
+      trackId: 'track-1' as TrackId,
+      changes: { muted: true },
+    });
+    dispatch(editor, { type: 'shortcut', command: 'toggle-playback' });
+    await flushMicrotasks();
+
+    audio.time = 0.25;
+    dispatch(editor, {
+      type: 'set-track-view',
+      trackId: 'track-1' as TrackId,
+      changes: { muted: false },
+    });
+    audio.time = 0.6;
+    timers.fireIntervals();
+
+    const scheduled = audio.scheduleCalls.flatMap(({ voices }) =>
+      voices.map(({ voiceId }) => String(voiceId)),
+    );
+    expect(
+      scheduled.some((voiceId) => voiceId.includes('melody-started-muted')),
+    ).toBe(false);
+    expect(
+      scheduled.some((voiceId) => voiceId.includes('melody-next-muted')),
+    ).toBe(true);
+    editor.dispose();
+  });
+
+  test('unsoloing skips a started note and schedules its next note-on', async () => {
+    const audio = new ManualAudioPort();
+    const timers = new ManualTimerPort();
+    const project = projectWithSwitchNotes([
+      {
+        id: 'melody-started-unsoloed',
+        trackId: 'track-1' as TrackId,
+        start: 0,
+        duration: 1920,
+      },
+      {
+        id: 'melody-next-unsoloed',
+        trackId: 'track-1' as TrackId,
+        start: 1920,
+        duration: 960,
+      },
+      {
+        id: 'harmony-audible',
+        trackId: 'harmony' as TrackId,
+        start: 0,
+        duration: 2880,
+      },
+    ]);
+    const editor = createRuntime(audio, timers, { project });
+    dispatch(editor, {
+      type: 'set-track-view',
+      trackId: 'harmony' as TrackId,
+      changes: { soloed: true },
+    });
+    dispatch(editor, { type: 'shortcut', command: 'toggle-playback' });
+    await flushMicrotasks();
+
+    audio.time = 0.25;
+    dispatch(editor, {
+      type: 'set-track-view',
+      trackId: 'harmony' as TrackId,
+      changes: { soloed: false },
+    });
+    audio.time = 0.6;
+    timers.fireIntervals();
+
+    const scheduled = audio.scheduleCalls.flatMap(({ voices }) =>
+      voices.map(({ voiceId }) => String(voiceId)),
+    );
+    expect(
+      scheduled.some((voiceId) => voiceId.includes('melody-started-unsoloed')),
+    ).toBe(false);
+    expect(
+      scheduled.some((voiceId) => voiceId.includes('melody-next-unsoloed')),
+    ).toBe(true);
+    editor.dispose();
+  });
+
+  test('mutes an active voice after the scheduling horizon is exhausted', async () => {
+    const audio = new ManualAudioPort();
+    const editor = createRuntime(audio, new ManualTimerPort(), {
+      project: projectWithSwitchNotes([
+        {
+          id: 'melody-stalled-active',
+          trackId: 'track-1' as TrackId,
+          start: 0,
+          duration: 3840,
+        },
+      ]),
+    });
+    dispatch(editor, { type: 'shortcut', command: 'toggle-playback' });
+    await flushMicrotasks();
+    expect(audio.scheduleCalls[0]?.voices[0]?.endsAt).toBe(audioTime(2.05));
+
+    audio.time = 0.7;
+    dispatch(editor, {
+      type: 'set-track-view',
+      trackId: 'track-1' as TrackId,
+      changes: { muted: true },
+    });
+
+    expect(
+      audio.cancelVoiceCalls.flatMap(({ voices }) => voices),
+    ).toContainEqual(expect.stringContaining('melody-stalled-active'));
+    expect(audio.cancelVoiceCalls.at(-1)?.at).toBe(audioTime(0.7));
+    expect(editor.getSnapshot().playing).toBe(true);
+    editor.dispose();
+  });
+
+  test('unmuting after the scheduling horizon skips notes already started', async () => {
+    const audio = new ManualAudioPort();
+    const timers = new ManualTimerPort();
+    const editor = createRuntime(audio, timers, {
+      project: projectWithSwitchNotes([
+        {
+          id: 'melody-stall-started',
+          trackId: 'track-1' as TrackId,
+          start: 1440,
+          duration: 3840,
+        },
+        {
+          id: 'melody-stall-next',
+          trackId: 'track-1' as TrackId,
+          start: 2400,
+          duration: 960,
+        },
+        {
+          id: 'harmony-stall-started',
+          trackId: 'harmony' as TrackId,
+          start: 1440,
+          duration: 3840,
+        },
+      ]),
+    });
+    dispatch(editor, {
+      type: 'set-track-view',
+      trackId: 'track-1' as TrackId,
+      changes: { muted: true },
+    });
+    dispatch(editor, { type: 'shortcut', command: 'toggle-playback' });
+    await flushMicrotasks();
+    expect(audio.scheduleCalls[0]?.voices).toEqual([]);
+
+    audio.time = 1;
+    dispatch(editor, {
+      type: 'set-track-view',
+      trackId: 'track-1' as TrackId,
+      changes: { muted: false },
+    });
+    for (const time of [1.1, 1.2, 1.3]) {
+      audio.time = time;
+      timers.fireIntervals();
+    }
+
+    const scheduled = audio.scheduleCalls.flatMap(({ voices }) =>
+      voices.map(({ voiceId }) => String(voiceId)),
+    );
+    expect(
+      scheduled.some((voiceId) => voiceId.includes('harmony-stall-started')),
+    ).toBe(true);
+    expect(
+      scheduled.some((voiceId) => voiceId.includes('melody-stall-started')),
+    ).toBe(false);
+    expect(
+      scheduled.some((voiceId) => voiceId.includes('melody-stall-next')),
+    ).toBe(true);
+    editor.dispose();
+  });
+
+  test('does not replay a stopped note after unmuting, but plays it on the next loop', async () => {
+    const audio = new ManualAudioPort();
+    const timers = new ManualTimerPort();
+    const project = projectWithSwitchNotes([
+      {
+        id: 'loop-muted-note',
+        trackId: 'track-1' as TrackId,
+        start: 0,
+        duration: 960,
+      },
+    ]);
+    const session = {
+      ...createDefaultSession(project),
+      loop: { start: 0 as Tick, end: 960 as Tick },
+      loopEnabled: true,
+    };
+    const editor = createRuntime(audio, timers, { project, session });
+    dispatch(editor, { type: 'shortcut', command: 'toggle-playback' });
+    await flushMicrotasks();
+    const firstVoice = audio.scheduleCalls[0]?.voices[0]?.voiceId;
+    expect(String(firstVoice)).toContain('loop-muted-note');
+    expect(String(firstVoice)).toMatch(/:0$/);
+
+    audio.time = 0.2;
+    dispatch(editor, {
+      type: 'set-track-view',
+      trackId: 'track-1' as TrackId,
+      changes: { muted: true },
+    });
+    audio.time = 0.3;
+    dispatch(editor, {
+      type: 'set-track-view',
+      trackId: 'track-1' as TrackId,
+      changes: { muted: false },
+    });
+    audio.time = 0.52;
+    timers.fireIntervals();
+
+    const scheduled = audio.scheduleCalls.flatMap(({ voices }) =>
+      voices.map(({ voiceId }) => String(voiceId)),
+    );
+    expect(
+      scheduled.filter((voiceId) => voiceId.includes('loop-muted-note')),
+    ).toHaveLength(2);
+    expect(scheduled.some((voiceId) => /:1$/.test(voiceId))).toBe(true);
+    editor.dispose();
+  });
+
+  test('changes track views during playback without history or audio effects from visibility', async () => {
+    const audio = new ManualAudioPort();
+    const project = projectWithTracks();
+    const session = {
+      ...createDefaultSession(project),
+      selection: ['harmony-active' as Note['id']],
+      trackViews: {
+        harmony: {
+          visible: true,
+          locked: false,
+          muted: false,
+          soloed: false,
+        },
+      },
+    };
+    const editor = createRuntime(audio, new ManualTimerPort(), {
+      project,
+      session,
+    });
+    dispatch(editor, { type: 'shortcut', command: 'toggle-playback' });
+    await flushMicrotasks();
+    const canUndo = editor.getSnapshot().canUndo;
+    const expectPlaybackUnchanged = () => {
+      expect(editor.getSnapshot().playing).toBe(true);
+      expect(editor.getSnapshot().canUndo).toBe(canUndo);
+    };
+
+    expect(editor.getSnapshot().editor.session.selection).toContain(
+      'harmony-active',
+    );
+    dispatch(editor, {
+      type: 'set-track-view',
+      trackId: 'harmony' as TrackId,
+      changes: { locked: true },
+    });
+    expectPlaybackUnchanged();
+    expect(editor.getSnapshot().editor.session.selection).not.toContain(
+      'harmony-active',
+    );
+
+    dispatch(editor, {
+      type: 'set-track-view',
+      trackId: 'harmony' as TrackId,
+      changes: { visible: false },
+    });
+    expect(
+      editor
+        .getSnapshot()
+        .scene.roll.notes.some(
+          ({ id }) => id === ('harmony-active' as Note['id']),
+        ),
+    ).toBe(false);
+    expect(audio.cancelVoiceCalls).toHaveLength(0);
+    expectPlaybackUnchanged();
+
+    dispatch(editor, {
+      type: 'set-edit-track',
+      trackId: 'harmony' as TrackId,
+    });
+    expectPlaybackUnchanged();
+    dispatch(editor, {
+      type: 'set-edit-track',
+      trackId: 'track-1' as TrackId,
+    });
+    expectPlaybackUnchanged();
+    dispatch(editor, {
+      type: 'set-track-view',
+      trackId: 'harmony' as TrackId,
+      changes: { muted: true },
+    });
+    expectPlaybackUnchanged();
+    dispatch(editor, {
+      type: 'set-track-view',
+      trackId: 'harmony' as TrackId,
+      changes: { soloed: true },
+    });
+
+    expectPlaybackUnchanged();
     editor.dispose();
   });
 

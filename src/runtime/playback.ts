@@ -84,6 +84,10 @@ export function createPlayback(
     from: number,
     to: number,
     isInitial: boolean,
+    audible: ReadonlySet<TrackId> = audibleTrackIds(
+      context.editor.project,
+      context.editor.session,
+    ),
   ): boolean {
     const fromTime = makeAudioSeconds(from);
     const toTime = makeAudioSeconds(to);
@@ -93,10 +97,7 @@ export function createPlayback(
     }
     const options = {
       includeSustainedAtStart: true,
-      audibleTrackIds: audibleTrackIds(
-        context.editor.project,
-        context.editor.session,
-      ),
+      audibleTrackIds: audible,
       metronome: context.editor.session.metronomeEnabled,
     } as const;
     const range = {
@@ -280,20 +281,30 @@ export function createPlayback(
     );
     const enabled = [...nextAudible].some((id) => !previousAudible.has(id));
     if (silenced.size === 0 && !enabled) return;
+    const now = context.ports.audio.now();
     if (silenced.size > 0) {
-      const from = makeAudioSeconds(context.ports.audio.now());
-      const to = makeAudioSeconds(plannedUntil);
-      if (from.ok && to.ok && from.value < to.value) {
-        const voiceIds = sustainedVoiceIds(
-          transport,
-          silenced,
-          from.value,
-          to.value,
-        );
-        context.ports.audio.cancelVoices(transport.runId, voiceIds, from.value);
+      const to = makeAudioSeconds(
+        plannedUntil > now
+          ? plannedUntil
+          : now + context.initial.audio.scheduleAheadSeconds,
+      );
+      if (to.ok) {
+        // 先読みを使い切っていても、発音中のvoiceは現在時刻に重なる。
+        const voiceIds = sustainedVoiceIds(transport, silenced, now, to.value);
+        context.ports.audio.cancelVoices(transport.runId, voiceIds, now);
       }
     }
-    if (enabled) replanAhead(transport);
+    if (enabled) {
+      if (plannedUntil < now) {
+        const kept = new Set(
+          [...previousAudible].filter((id) => nextAudible.has(id)),
+        );
+        // 解除より前に開始したノートを停滞の取り戻しで鳴らさない。
+        if (scheduleWindow(transport, plannedUntil, now, false, kept))
+          plannedUntil = now;
+      }
+      replanAhead(transport);
+    }
   }
 
   function replanAhead(state: PlayingState): void {
