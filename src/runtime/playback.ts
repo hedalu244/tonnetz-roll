@@ -1,4 +1,4 @@
-import { audibleTrackIds, type LoopRange } from '../application/editor';
+import { audibleTrackIds } from '../application/editor';
 import {
   playbackTick,
   planWindow,
@@ -10,7 +10,11 @@ import {
   sustainedVoiceIds,
   transportEndsAt,
 } from '../application/transport';
-import type { PlayingState, TransportState } from '../application/transport';
+import type {
+  LoopRequest,
+  PlayingState,
+  TransportState,
+} from '../application/transport';
 import {
   makeAudioSeconds,
   makeRunId,
@@ -40,7 +44,7 @@ export function createPlayback(
     status: 'stopped',
   });
   let transport: TransportState = STOPPED_TRANSPORT;
-  let requestedLoop: LoopRange | null = null;
+  let requestedLoop: LoopRequest = null;
   let playHead: number | null = null;
   let pending = false;
   let operation = 0;
@@ -51,19 +55,20 @@ export function createPlayback(
     return pending || transport.status === 'playing';
   }
 
-  function activeLoop(): LoopRange | null {
-    return context.editor.session.loopEnabled
-      ? context.editor.session.loop
-      : null;
+  function activeLoop(): LoopRequest {
+    if (!context.editor.session.loopEnabled) return null;
+    return context.editor.session.loop ?? 'whole-song';
   }
 
-  function sameLoopRange(
-    left: LoopRange | null,
-    right: LoopRange | null,
-  ): boolean {
-    return left === null || right === null
-      ? left === right
-      : left.start === right.start && left.end === right.end;
+  function sameLoopRange(left: LoopRequest, right: LoopRequest): boolean {
+    if (
+      typeof left === 'object' &&
+      left !== null &&
+      typeof right === 'object' &&
+      right !== null
+    )
+      return left.start === right.start && left.end === right.end;
+    return left === right;
   }
 
   function metronomeSound(): Parameters<typeof metronomeVoices>[2] | null {

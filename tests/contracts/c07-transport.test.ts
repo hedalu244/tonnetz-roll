@@ -28,6 +28,7 @@ import {
   staleVoiceCuts,
   sustainedVoiceIds,
   transportEndsAt,
+  type LoopRequest,
 } from '../../src/application/transport';
 import type { VoicePlan } from '../../src/ports';
 import { audibleTrackIds } from '../../src/application/editor';
@@ -79,7 +80,7 @@ function makePlaying(
   startTick = 0,
   startedAt = 0,
   run = 'run-1',
-  loop: Readonly<{ start: Tick; end: Tick }> | null = null,
+  loop: LoopRequest = null,
 ) {
   const state = startTransport(
     project,
@@ -1383,5 +1384,230 @@ describe('C07 transport follows the project', () => {
       'negative-first-audio',
     );
     expect(repeated[0]?.startsAt).toBe(audioSeconds(0.25));
+  });
+
+  test.each([
+    { end: 2000, meterChange: false, expected: 3840 },
+    { end: 1920, meterChange: false, expected: 1920 },
+    { end: 2000, meterChange: true, expected: 3360 },
+  ])(
+    'rounds a whole-song loop end to a bar line: %s',
+    ({ end, meterChange, expected }) => {
+      const base = createProject({ ppq: 480 });
+      const project = deepFreeze(
+        createProject({
+          ...base,
+          notes: [makeNote('whole-song-rounding', end - 480, 480)],
+          meterMap: meterChange
+            ? [
+                { at: 0 as Tick, numerator: 4, denominator: 4 },
+                { at: 1920 as Tick, numerator: 3, denominator: 4 },
+              ]
+            : base.meterMap,
+        }),
+      );
+      const state = makePlaying(
+        project,
+        0,
+        0,
+        'whole-song-rounding',
+        'whole-song',
+      );
+
+      expect(state.loop?.startTick).toBe(0);
+      expect(state.loop?.endTick).toBe(expected);
+    },
+  );
+
+  test('keeps a whole-song loop running after the project becomes empty', () => {
+    const project = deepFreeze(
+      createProject({
+        ppq: 480,
+        notes: [makeNote('empty-loop-source', 0, 480)],
+      }),
+    );
+    const state = makePlaying(project, 0, 0, 'empty-whole-song', 'whole-song');
+    const empty = deepFreeze({ ...project, notes: [] });
+    const now = audioSeconds(0.5);
+    const next = retargetTransport(state, empty, now, 'whole-song');
+
+    expect(next.loop).toMatchObject({ startTick: 0, endTick: 1920 });
+    expect(playbackTick(next, now)).toBe(480);
+    expect(transportEndsAt(next)).toBe(Number.MAX_SAFE_INTEGER);
+    expect(
+      startTransport(empty, 0 as Tick, runId('empty-start'), now, 'whole-song'),
+    ).toBeNull();
+  });
+
+  test('extends a whole-song loop and keeps the playback tick continuous', () => {
+    const project = deepFreeze(
+      createProject({
+        ppq: 480,
+        notes: [makeNote('whole-song-initial', 0, 1920)],
+      }),
+    );
+    const state = makePlaying(project, 0, 0, 'whole-song-extend', 'whole-song');
+    const extended = deepFreeze({
+      ...project,
+      notes: [...project.notes, makeNote('whole-song-tail', 2520, 480)],
+    });
+    const now = audioSeconds(1.25);
+    const next = retargetTransport(state, extended, now, 'whole-song');
+
+    expect(next.loop?.endTick).toBe(3840);
+    expect(playbackTick(next, now)).toBe(1200);
+    expect(playbackTick(next, audioSeconds(3.5))).toBe(3360);
+    expect(playbackTick(next, audioSeconds(4))).toBe(0);
+  });
+
+  test('preserves the loop reference and timing when an edit keeps its range', () => {
+    const project = deepFreeze(
+      createProject({
+        ppq: 480,
+        notes: [makeNote('whole-song-same', 0, 1920)],
+      }),
+    );
+    const state = makePlaying(
+      project,
+      0,
+      0,
+      'whole-song-same-run',
+      'whole-song',
+    );
+    const edited = deepFreeze({ ...project, notes: [...project.notes] });
+    const now = audioSeconds(0.5);
+    const next = retargetTransport(state, edited, now, 'whole-song');
+
+    expect(next.loop).toBe(state.loop);
+    expect(next.startTick).toBe(state.startTick);
+    expect(next.audioStartedAt).toBe(state.audioStartedAt);
+    expect(playbackTick(next, now)).toBe(480);
+  });
+
+  test('shrinks a whole-song loop while the playback head remains inside it', () => {
+    const project = deepFreeze(
+      createProject({
+        ppq: 480,
+        notes: [makeNote('whole-song-long', 0, 3840)],
+      }),
+    );
+    const state = makePlaying(
+      project,
+      0,
+      0,
+      'whole-song-shrink-inside',
+      'whole-song',
+    );
+    const shortened = deepFreeze({
+      ...project,
+      notes: [makeNote('whole-song-short', 1020, 480)],
+    });
+    const now = audioSeconds(1.25);
+    const next = retargetTransport(state, shortened, now, 'whole-song');
+
+    expect(next.loop?.endTick).toBe(1920);
+    expect(playbackTick(next, now)).toBe(1200);
+  });
+
+  test('restarts at the beginning when a shrink moves the playhead beyond the whole-song loop', () => {
+    const project = deepFreeze(
+      createProject({
+        ppq: 480,
+        notes: [makeNote('whole-song-long', 0, 3840)],
+      }),
+    );
+    const state = makePlaying(
+      project,
+      0,
+      0,
+      'whole-song-shrink-outside',
+      'whole-song',
+    );
+    const shortened = deepFreeze({
+      ...project,
+      notes: [makeNote('whole-song-short', 0, 1000)],
+    });
+    const now = audioSeconds(2.5);
+    const next = retargetTransport(state, shortened, now, 'whole-song');
+    const voices = planWindow(next, window(2.5, 2.6), options(next, false));
+
+    expect(next.loop?.endTick).toBe(1920);
+    expect(next.startTick).toBe(0);
+    expect(next.audioStartedAt).toBe(now);
+    expect(next.firstPass).toBe(state.firstPass + 1);
+    expect(playbackTick(next, now)).toBe(0);
+    expect(voices[0]?.startsAt).toBe(now);
+    expect(String(voices[0]?.voiceId)).toMatch(/:1$/);
+  });
+
+  test('turns a loop on at the current playback tick with a whole-song request', () => {
+    const project = deepFreeze(
+      createProject({
+        ppq: 480,
+        notes: [makeNote('whole-song-enable', 0, 3840)],
+      }),
+    );
+    const state = makePlaying(project);
+    const now = audioSeconds(2.5);
+    const next = retargetTransport(state, project, now, 'whole-song');
+
+    expect(next.loop?.endTick).toBe(3840);
+    expect(playbackTick(next, now)).toBe(2400);
+    expect(playbackTick(next, audioSeconds(4))).toBe(0);
+  });
+
+  test('starts a whole-song loop at zero when the requested start is at its end', () => {
+    const project = deepFreeze(
+      createProject({
+        ppq: 480,
+        notes: [makeNote('whole-song-start', 0, 1920)],
+      }),
+    );
+    const atEnd = makePlaying(
+      project,
+      1920,
+      0,
+      'whole-song-at-end',
+      'whole-song',
+    );
+    const beyondEnd = makePlaying(
+      project,
+      2400,
+      0,
+      'whole-song-beyond-end',
+      'whole-song',
+    );
+    const inside = makePlaying(
+      project,
+      480,
+      0,
+      'whole-song-inside',
+      'whole-song',
+    );
+
+    expect(atEnd.startTick).toBe(0);
+    expect(playbackTick(atEnd, audioSeconds(0.25))).toBe(240);
+    expect(beyondEnd.startTick).toBe(0);
+    expect(inside.startTick).toBe(480);
+  });
+
+  test('does not reposition when a specified loop range is already behind the start', () => {
+    const project = deepFreeze(
+      createProject({
+        ppq: 480,
+        notes: [makeNote('specified-loop-late', 0, 3840)],
+      }),
+    );
+    const requested = deepFreeze({ start: 0 as Tick, end: 960 as Tick });
+    const state = makePlaying(
+      project,
+      1200,
+      0,
+      'specified-loop-late',
+      requested,
+    );
+
+    expect(state.loop).toBeNull();
+    expect(state.startTick).toBe(1200);
   });
 });

@@ -9,13 +9,18 @@ import {
   type TickDuration,
   type TrackId,
 } from '../../src/core/model';
-import { tickToSeconds } from '../../src/core/timeline';
+import {
+  barLineAtOrBefore,
+  lastNoteEnd,
+  tickToSeconds,
+} from '../../src/core/timeline';
 import {
   playbackTick,
   planWindow,
   retargetTransport,
   startTransport,
   sustainedVoiceIds,
+  type LoopRequest,
 } from '../../src/application/transport';
 import { createProject, deepFreeze } from '../fixtures/project';
 
@@ -26,17 +31,17 @@ function audioSeconds(value: number) {
 }
 
 describe('C07 transport properties', () => {
-  test('preserves the playback tick when retargeting any loop request', () => {
+  test('preserves the playback tick when retargeting a loop request that contains it', () => {
     const range = fc.record({
-      start: fc.integer({ min: 0, max: 2000 }),
-      length: fc.integer({ min: 1, max: 2000 }),
+      start: fc.integer({ min: 0, max: 10_000 }),
+      length: fc.integer({ min: 1, max: 4000 }),
     });
     fc.assert(
       fc.property(
         range,
-        fc.option(range, { nil: null }),
+        fc.oneof(range, fc.constant(null), fc.constant('whole-song' as const)),
         fc.integer({ min: 0, max: 20_000 }),
-        (initialRange, requestedRange, milliseconds) => {
+        (initialRange, requested, milliseconds) => {
           const base = createProject();
           const note: Note = {
             ...base.notes[0]!,
@@ -52,12 +57,12 @@ describe('C07 transport properties', () => {
             start: initialRange.start as Tick,
             end: (initialRange.start + initialRange.length) as Tick,
           });
-          const requestedLoop =
-            requestedRange === null
-              ? null
+          const requestedLoop: LoopRequest =
+            requested === null || requested === 'whole-song'
+              ? requested
               : deepFreeze({
-                  start: requestedRange.start as Tick,
-                  end: (requestedRange.start + requestedRange.length) as Tick,
+                  start: requested.start as Tick,
+                  end: (requested.start + requested.length) as Tick,
                 });
           const state = startTransport(
             project,
@@ -75,7 +80,52 @@ describe('C07 transport properties', () => {
 
           expect(before).not.toBeNull();
           expect(after).not.toBeNull();
+          if (requestedLoop === 'whole-song' && before! >= 7680) return;
           expect(Math.abs(after! - before!)).toBeLessThanOrEqual(1e-6);
+        },
+      ),
+    );
+  });
+
+  test('whole-song loop ends are bar lines less than one bar past the last note', () => {
+    fc.assert(
+      fc.property(
+        fc.array(
+          fc.record({
+            start: fc.integer({ min: 0, max: 20_000 }),
+            duration: fc.integer({ min: 1, max: 2000 }),
+          }),
+          { minLength: 1, maxLength: 12 },
+        ),
+        (values) => {
+          const base = createProject({ ppq: 480 });
+          const notes: Note[] = values.map(({ start, duration }, index) => ({
+            ...base.notes[0]!,
+            id: `whole-song-property-${index}` as NoteId,
+            trackId: 'track-1' as TrackId,
+            start: start as Tick,
+            duration: duration as TickDuration,
+          }));
+          const project = deepFreeze(createProject({ ...base, notes }));
+          const run = makeRunId('whole-song-property-run');
+          if (!run.ok) throw new Error('property run ID is invalid');
+          const state = startTransport(
+            project,
+            0 as Tick,
+            run.value,
+            audioSeconds(0),
+            'whole-song',
+          );
+          if (state?.loop === null || state === null)
+            throw new Error('whole-song loop did not start');
+
+          expect(barLineAtOrBefore(project, state.loop.endTick)).toBe(
+            state.loop.endTick,
+          );
+          expect(
+            state.loop.endTick - lastNoteEnd(project),
+          ).toBeGreaterThanOrEqual(0);
+          expect(state.loop.endTick - lastNoteEnd(project)).toBeLessThan(1920);
         },
       ),
     );

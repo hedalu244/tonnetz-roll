@@ -12,7 +12,6 @@ export {
   canUndo,
   commitEdit,
   createEditorState,
-  defaultLoopRange,
   redo,
   undo,
 } from './editor';

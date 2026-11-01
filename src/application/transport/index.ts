@@ -3,6 +3,7 @@ export type {
   PlaybackOptions,
   PlaybackPlanEntry,
   PlayingState,
+  LoopRequest,
   LoopRange,
   TransportState,
 } from './types';

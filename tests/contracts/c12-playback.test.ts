@@ -392,6 +392,22 @@ function rulerPointAt(editor: EditorController, tick: Tick) {
   };
 }
 
+function pasteAtRulerTick(
+  editor: EditorController,
+  tick: Tick,
+  pointerId: number,
+): void {
+  const point = rulerPointAt(editor, tick);
+  dispatch(editor, {
+    type: 'pointer-down',
+    area: 'ruler',
+    point,
+    pointerId,
+  });
+  dispatch(editor, { type: 'pointer-up', pointerId, point });
+  dispatch(editor, { type: 'shortcut', command: 'paste' });
+}
+
 function dispatch(editor: EditorController, intent: EditorIntentInput): void {
   dispatchEditorIntent(editor, intent);
 }
@@ -402,6 +418,175 @@ async function flushMicrotasks(): Promise<void> {
 }
 
 describe('C12 playback runtime', () => {
+  test('loops beyond the natural end when enabled without a stored range', async () => {
+    const audio = new ManualAudioPort();
+    const timers = new ManualTimerPort();
+    const project = deepFreeze({ ...projectWithDuration(480), ppq: 480 });
+    const editor = createRuntime(audio, timers, { project });
+
+    dispatch(editor, { type: 'shortcut', command: 'toggle-loop' });
+    expect(editor.getSnapshot().editor.session.loop).toBeNull();
+    expect(editor.getSnapshot().editor.session.loopEnabled).toBe(true);
+    dispatch(editor, { type: 'shortcut', command: 'toggle-playback' });
+    await flushMicrotasks();
+    audio.time = 0.75;
+    timers.fireFrames();
+
+    expect(editor.getSnapshot().playing).toBe(true);
+    expect(editor.getSnapshot().editor.session.loop).toBeNull();
+    dispatch(editor, { type: 'shortcut', command: 'toggle-playback' });
+    editor.dispose();
+  });
+
+  test('extends a whole-song loop during playback when a later note is pasted', async () => {
+    const audio = new ManualAudioPort();
+    const timers = new ManualTimerPort();
+    const project = deepFreeze({ ...projectWithDuration(960), ppq: 480 });
+    const session = deepFreeze({
+      ...selectedSession(project, ['note-1']),
+      loopEnabled: true,
+    });
+    const editor = createRuntime(audio, timers, { project, session });
+    dispatch(editor, { type: 'shortcut', command: 'copy' });
+    dispatch(editor, { type: 'shortcut', command: 'toggle-playback' });
+    await flushMicrotasks();
+    audio.time = 1.25;
+    pasteAtRulerTick(editor, 2000 as Tick, 81);
+    const lastEnd = Math.max(
+      ...editor
+        .getSnapshot()
+        .editor.project.notes.map(({ start, duration }) => start + duration),
+    );
+
+    audio.time = 2.5;
+    timers.fireFrames();
+    const scene = editor.getSnapshot().scene;
+
+    expect(lastEnd).toBeGreaterThan(1920);
+    expect(editor.getSnapshot().editor.session.loop).toBeNull();
+    expect(editor.getSnapshot().playing).toBe(true);
+    expect(scene.playHeadX).toBeGreaterThan(
+      tickToX(scene.geometry.timeAxis, 1920 as Tick),
+    );
+    dispatch(editor, { type: 'shortcut', command: 'toggle-playback' });
+    editor.dispose();
+  });
+
+  test('uses the extended whole-song loop after stopping and starting again', async () => {
+    const audio = new ManualAudioPort();
+    const timers = new ManualTimerPort();
+    const project = deepFreeze({ ...projectWithDuration(960), ppq: 480 });
+    const session = deepFreeze({
+      ...selectedSession(project, ['note-1']),
+      loopEnabled: true,
+    });
+    const editor = createRuntime(audio, timers, { project, session });
+    dispatch(editor, { type: 'shortcut', command: 'copy' });
+    dispatch(editor, { type: 'shortcut', command: 'toggle-playback' });
+    await flushMicrotasks();
+    audio.time = 0.2;
+    dispatch(editor, { type: 'shortcut', command: 'toggle-playback' });
+    pasteAtRulerTick(editor, 2000 as Tick, 82);
+    dispatch(editor, { type: 'shortcut', command: 'head-start' });
+
+    dispatch(editor, { type: 'shortcut', command: 'toggle-playback' });
+    await flushMicrotasks();
+    audio.time = 2.5;
+    timers.fireFrames();
+    const scene = editor.getSnapshot().scene;
+
+    expect(editor.getSnapshot().editor.project.notes).toHaveLength(2);
+    expect(editor.getSnapshot().editor.session.loop).toBeNull();
+    expect(editor.getSnapshot().playing).toBe(true);
+    expect(scene.playHeadX).toBeGreaterThan(
+      tickToX(scene.geometry.timeAxis, 1920 as Tick),
+    );
+    dispatch(editor, { type: 'shortcut', command: 'toggle-playback' });
+    editor.dispose();
+  });
+
+  test('keeps whole-song playback running and restarts when the last bar is deleted', async () => {
+    const audio = new ManualAudioPort();
+    const timers = new ManualTimerPort();
+    const project = deepFreeze({
+      ...projectWithNotes([
+        { id: 'first-bar', start: 0, duration: 480 },
+        { id: 'last-bar', start: 2400, duration: 480 },
+      ]),
+      ppq: 480,
+    });
+    const session = deepFreeze({
+      ...selectedSession(project, ['last-bar']),
+      loopEnabled: true,
+    });
+    const editor = await startPlaying(audio, timers, project, session);
+    audio.time = 3.1;
+    timers.fireFrames();
+    expect(editor.getSnapshot().scene.playHeadX).toBeGreaterThan(
+      tickToX(editor.getSnapshot().scene.geometry.timeAxis, 1920 as Tick),
+    );
+
+    dispatch(editor, { type: 'shortcut', command: 'delete-selection' });
+    timers.fireFrames();
+    const scene = editor.getSnapshot().scene;
+
+    expect(editor.getSnapshot().playing).toBe(true);
+    expect(editor.getSnapshot().editor.session.loop).toBeNull();
+    expect(scene.playHeadX).toBeCloseTo(
+      tickToX(scene.geometry.timeAxis, 0 as Tick),
+    );
+    dispatch(editor, { type: 'shortcut', command: 'toggle-playback' });
+    editor.dispose();
+  });
+
+  test('starts from zero when the edit head is at the whole-song loop end', async () => {
+    const audio = new ManualAudioPort();
+    const project = deepFreeze({ ...projectWithDuration(1920), ppq: 480 });
+    const session = deepFreeze({
+      ...createDefaultSession(project),
+      editHead: 1920 as Tick,
+      loopEnabled: true,
+    });
+    const editor = await startPlaying(
+      audio,
+      new ManualTimerPort(),
+      project,
+      session,
+    );
+    const scene = editor.getSnapshot().scene;
+
+    expect(scene.playHeadX).toBeCloseTo(
+      tickToX(scene.geometry.timeAxis, 0 as Tick),
+    );
+    expect(scene.editHead.x).toBeCloseTo(
+      tickToX(scene.geometry.timeAxis, 1920 as Tick),
+    );
+    expect(editor.getSnapshot().editor.session.loop).toBeNull();
+    dispatch(editor, { type: 'shortcut', command: 'toggle-playback' });
+    editor.dispose();
+  });
+
+  test('does not schedule again on each frame for whole-song looping', async () => {
+    const audio = new ManualAudioPort();
+    const timers = new ManualTimerPort();
+    const project = deepFreeze({ ...projectWithDuration(960), ppq: 480 });
+    const session = deepFreeze({
+      ...createDefaultSession(project),
+      loopEnabled: true,
+    });
+    const editor = await startPlaying(audio, timers, project, session);
+    const scheduleCount = audio.scheduleCalls.length;
+    for (const time of [0.1, 0.2, 0.3]) {
+      audio.time = time;
+      timers.fireFrames();
+    }
+
+    expect(audio.scheduleCalls).toHaveLength(scheduleCount);
+    expect(editor.getSnapshot().editor.session.loop).toBeNull();
+    dispatch(editor, { type: 'shortcut', command: 'toggle-playback' });
+    editor.dispose();
+  });
+
   test('loops past the natural song end and stops with Space', async () => {
     const audio = new ManualAudioPort();
     const timers = new ManualTimerPort();

@@ -1,20 +1,8 @@
 import { applyEdit } from '../../core/edit';
 import type { EditCommand, EditError } from '../../core/edit';
-import { makeTick, ok } from '../../core/model';
-import type {
-  NoteId,
-  Project,
-  Result,
-  Tick,
-  ValueError,
-} from '../../core/model';
-import {
-  barLineAfter,
-  barLineAtOrBefore,
-  lastNoteEnd,
-} from '../../core/timeline';
+import type { NoteId, Project, Tick } from '../../core/model';
 import { editableSelection, validEditTrackId } from './tracks';
-import type { EditorSession, LoopRange } from './session';
+import type { EditorSession } from './session';
 
 export type {
   EditorSession,
@@ -112,26 +100,6 @@ export function createEditorState(
   session: EditorSession,
 ): EditorState {
   return createState(project, session, createHistory());
-}
-
-export function defaultLoopRange(
-  project: Project,
-): Result<LoopRange, ValueError> {
-  const noteEnd = makeTick(lastNoteEnd(project));
-  if (!noteEnd.ok) return noteEnd;
-
-  let end: Tick;
-  if (noteEnd.value === 0) {
-    end = barLineAfter(project, noteEnd.value);
-  } else {
-    const precedingBarLine = barLineAtOrBefore(project, noteEnd.value);
-    end =
-      precedingBarLine === noteEnd.value
-        ? precedingBarLine
-        : barLineAfter(project, noteEnd.value);
-  }
-
-  return ok(Object.freeze({ start: 0 as Tick, end }));
 }
 
 export function commitEdit(

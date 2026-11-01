@@ -12,7 +12,6 @@ import type {
 import { makeAudioSeconds, ok } from '../../src/core/model';
 import { representativeProjection, tickToX } from '../../src/core/geometry';
 import { pitchFromMidi } from '../../src/core/pitch';
-import { defaultLoopRange } from '../../src/application/editor';
 import type { EditorController } from '../../src/application/interaction';
 import {
   dispatchEditorIntent,
@@ -315,96 +314,70 @@ describe('C12 runtime', () => {
     editor.dispose();
   });
 
-  test('creates the default loop range when toggled without a range', () => {
-    const project = { ...createDefaultProject(), ppq: 480 };
-    const cases: readonly Readonly<{
-      project: Project;
-      end: number;
-    }>[] = [
-      { project, end: 1920 },
-      {
-        project: {
-          ...project,
-          notes: [
-            noteFor(
-              project,
-              'loop-end-2000',
-              { u: 0, v: 0 },
-              {
-                start: 1520 as Tick,
-                duration: 480 as TickDuration,
-              },
-            ),
-          ],
-        },
-        end: 3840,
-      },
-      {
-        project: {
-          ...project,
-          notes: [
-            noteFor(
-              project,
-              'loop-end-1920',
-              { u: 0, v: 0 },
-              {
-                start: 1440 as Tick,
-                duration: 480 as TickDuration,
-              },
-            ),
-          ],
-        },
-        end: 1920,
-      },
-      {
-        project: {
-          ...project,
-          notes: [
-            noteFor(
-              project,
-              'loop-meter-change',
-              { u: 0, v: 0 },
-              {
-                start: 1520 as Tick,
-                duration: 480 as TickDuration,
-              },
-            ),
-          ],
-          meterMap: [
-            { at: 0 as Tick, numerator: 4, denominator: 4 },
-            { at: 1920 as Tick, numerator: 3, denominator: 4 },
-          ],
-        },
-        end: 3360,
-      },
-    ];
+  test('toggles whole-song looping without storing or showing a range', () => {
+    const editor = createRuntime();
 
-    for (const { project: caseProject, end } of cases) {
-      const editor = createRuntime({ project: caseProject });
-      dispatch(editor, { type: 'shortcut', command: 'toggle-loop' });
+    dispatch(editor, { type: 'shortcut', command: 'toggle-loop' });
 
-      const snapshot = editor.getSnapshot();
-      expect(snapshot.editor.session.loop).toEqual({ start: 0, end });
-      expect(snapshot.editor.session.loopEnabled).toBe(true);
-      expect(snapshot.scene.ruler.loop?.enabled).toBe(true);
-      editor.dispose();
-    }
+    expect(editor.getSnapshot().editor.session.loop).toBeNull();
+    expect(editor.getSnapshot().editor.session.loopEnabled).toBe(true);
+    expect(editor.getSnapshot().scene.ruler.loop).toBeNull();
 
-    const alreadyEnabled = createRuntime({
-      project,
-      session: {
-        ...createDefaultSession(project),
-        loopEnabled: true,
-      },
+    dispatch(editor, { type: 'shortcut', command: 'toggle-loop' });
+
+    expect(editor.getSnapshot().editor.session.loop).toBeNull();
+    expect(editor.getSnapshot().editor.session.loopEnabled).toBe(false);
+    editor.dispose();
+  });
+
+  test('turns whole-song looping off with a ruler right-click', () => {
+    const editor = createRuntime();
+    dispatch(editor, { type: 'shortcut', command: 'toggle-loop' });
+    const scene = editor.getSnapshot().scene;
+    const click = {
+      x: tickToX(scene.geometry.timeAxis, 480 as Tick),
+      y: scene.geometry.layout.ruler.y + scene.geometry.layout.ruler.height / 2,
+    };
+
+    dispatch(editor, {
+      type: 'pointer-down',
+      area: 'ruler',
+      point: click,
+      pointerId: 47,
+      button: 'right',
     });
-    dispatch(alreadyEnabled, { type: 'shortcut', command: 'toggle-loop' });
-    expect(alreadyEnabled.getSnapshot().editor.session.loop).toEqual({
-      start: 0,
-      end: 1920,
+    dispatch(editor, { type: 'pointer-up', pointerId: 47, point: click });
+
+    expect(editor.getSnapshot().editor.session.loop).toBeNull();
+    expect(editor.getSnapshot().editor.session.loopEnabled).toBe(false);
+    editor.dispose();
+  });
+
+  test('replaces whole-song looping with a range after a ruler right-drag', () => {
+    const editor = createRuntime();
+    dispatch(editor, { type: 'shortcut', command: 'toggle-loop' });
+    const scene = editor.getSnapshot().scene;
+    const y =
+      scene.geometry.layout.ruler.y + scene.geometry.layout.ruler.height / 2;
+    const start = { x: tickToX(scene.geometry.timeAxis, 240 as Tick), y };
+    const end = { x: tickToX(scene.geometry.timeAxis, 960 as Tick), y };
+
+    dispatch(editor, {
+      type: 'pointer-down',
+      area: 'ruler',
+      point: start,
+      pointerId: 48,
+      button: 'right',
     });
-    expect(alreadyEnabled.getSnapshot().editor.session.loopEnabled).toBe(true);
-    expect(alreadyEnabled.getSnapshot().scene.ruler.loop?.enabled).toBe(true);
-    alreadyEnabled.dispose();
+    dispatch(editor, { type: 'pointer-move', pointerId: 48, point: end });
+    dispatch(editor, { type: 'pointer-up', pointerId: 48, point: end });
+
+    expect(editor.getSnapshot().editor.session.loop).toEqual({
+      start: 240,
+      end: 960,
+    });
+    expect(editor.getSnapshot().editor.session.loopEnabled).toBe(true);
+    editor.dispose();
   });
 
   test.each([true, false])(
@@ -431,35 +404,6 @@ describe('C12 runtime', () => {
     },
   );
 
-  test('returns a frozen default range and propagates invalid note endpoints', () => {
-    const project = deepFreeze({ ...createDefaultProject(), ppq: 480 });
-    const result = defaultLoopRange(project);
-    expect(result).toEqual({
-      ok: true,
-      value: { start: 0, end: 1920 },
-    });
-    if (result.ok) expect(Object.isFrozen(result.value)).toBe(true);
-
-    const invalidProject = deepFreeze({
-      ...project,
-      notes: [
-        noteFor(
-          project,
-          'loop-invalid-end',
-          { u: 0, v: 0 },
-          {
-            start: Number.MAX_SAFE_INTEGER as Tick,
-            duration: 1 as TickDuration,
-          },
-        ),
-      ],
-    });
-    expect(defaultLoopRange(invalidProject)).toMatchObject({
-      ok: false,
-      error: { code: 'invalid-tick' },
-    });
-  });
-
   test('does not add loop changes to editor history', () => {
     const editor = createRuntime();
     const history = editor.getSnapshot().editor.history;
@@ -468,108 +412,6 @@ describe('C12 runtime', () => {
 
     expect(editor.getSnapshot().editor.history).toBe(history);
     expect(editor.getSnapshot().editor.history.past).toHaveLength(0);
-    editor.dispose();
-  });
-
-  test('keeps a created range when toggled after notes extend the project', () => {
-    const project = { ...createDefaultProject(), ppq: 480 };
-    const initialNote = noteFor(
-      project,
-      'loop-kept',
-      { u: 0, v: 0 },
-      {
-        start: 1520 as Tick,
-        duration: 480 as TickDuration,
-      },
-    );
-    const editor = createRuntime({
-      project: { ...project, notes: [initialNote] },
-      session: {
-        ...createDefaultSession(project),
-        editHead: 4000 as Tick,
-      },
-    });
-    dispatch(editor, { type: 'shortcut', command: 'toggle-loop' });
-    const originalRange = editor.getSnapshot().editor.session.loop;
-    expect(originalRange).toEqual({ start: 0, end: 3840 });
-
-    dispatch(editor, { type: 'shortcut', command: 'toggle-loop' });
-    expect(editor.getSnapshot().editor.session.loop).toEqual(originalRange);
-    expect(editor.getSnapshot().editor.session.loopEnabled).toBe(false);
-
-    const key = editor
-      .getSnapshot()
-      .scene.keyboard.keys.find(({ midi }) => midi === 64)!;
-    finishPointer(editor, 'keyboard', {
-      x: key.rect.x + key.rect.width / 2,
-      y: key.centerY,
-    });
-    expect(
-      Math.max(
-        ...editor
-          .getSnapshot()
-          .editor.project.notes.map((note) => note.start + note.duration),
-      ),
-    ).toBeGreaterThan(3840);
-
-    dispatch(editor, { type: 'shortcut', command: 'toggle-loop' });
-    expect(editor.getSnapshot().editor.session.loop).toEqual(originalRange);
-    expect(editor.getSnapshot().editor.session.loopEnabled).toBe(true);
-    editor.dispose();
-  });
-
-  test('recreates the default range from the current project after clearing it', () => {
-    const project = { ...createDefaultProject(), ppq: 480 };
-    const initialNote = noteFor(
-      project,
-      'loop-recreated',
-      { u: 0, v: 0 },
-      {
-        start: 1520 as Tick,
-        duration: 480 as TickDuration,
-      },
-    );
-    const editor = createRuntime({
-      project: { ...project, notes: [initialNote] },
-      session: {
-        ...createDefaultSession(project),
-        editHead: 4000 as Tick,
-      },
-    });
-    dispatch(editor, { type: 'shortcut', command: 'toggle-loop' });
-    expect(editor.getSnapshot().editor.session.loop).toEqual({
-      start: 0,
-      end: 3840,
-    });
-
-    const key = editor
-      .getSnapshot()
-      .scene.keyboard.keys.find(({ midi }) => midi === 64)!;
-    finishPointer(editor, 'keyboard', {
-      x: key.rect.x + key.rect.width / 2,
-      y: key.centerY,
-    });
-    const scene = editor.getSnapshot().scene;
-    const click = {
-      x: tickToX(scene.geometry.timeAxis, 480 as Tick),
-      y: scene.geometry.layout.ruler.y + scene.geometry.layout.ruler.height / 2,
-    };
-    dispatch(editor, {
-      type: 'pointer-down',
-      area: 'ruler',
-      point: click,
-      pointerId: 44,
-      button: 'right',
-    });
-    dispatch(editor, { type: 'pointer-up', pointerId: 44, point: click });
-    expect(editor.getSnapshot().editor.session.loop).toBeNull();
-
-    dispatch(editor, { type: 'shortcut', command: 'toggle-loop' });
-    expect(editor.getSnapshot().editor.session.loop).toEqual({
-      start: 0,
-      end: 5760,
-    });
-    expect(editor.getSnapshot().editor.session.loopEnabled).toBe(true);
     editor.dispose();
   });
 

@@ -3,7 +3,6 @@ import {
   canUndo,
   clampViewport,
   createEditorState,
-  defaultLoopRange,
   editorAreaLayout,
   fitViewportToSong,
   panTonnetz,
@@ -690,13 +689,7 @@ export function createEditor(
         playback.togglePlayback(false);
         return;
       case 'toggle-loop':
-        if (editor.session.loop === null) {
-          const loop = defaultLoopRange(editor.project);
-          if (loop.ok) updateSession({ loop: loop.value, loopEnabled: true });
-          else addNotice(loop.error.message);
-        } else {
-          updateSession({ loopEnabled: !editor.session.loopEnabled });
-        }
+        updateSession({ loopEnabled: !editor.session.loopEnabled });
         return;
       case 'toggle-metronome':
         updateSession({ metronomeEnabled: !editor.session.metronomeEnabled });

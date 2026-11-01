@@ -48,6 +48,8 @@ export type PlaybackOptions = Readonly<{
   metronome: boolean;
 }>;
 
+export type LoopRequest = LoopRange | 'whole-song' | null;
+
 export type { LoopRange };
 
 export type PlayingState = Extract<TransportState, { status: 'playing' }>;

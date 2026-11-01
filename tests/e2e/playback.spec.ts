@@ -85,6 +85,40 @@ async function waitForLoopWrap(
   );
 }
 
+async function waitForUnrangedHeadWrap(
+  page: import('@playwright/test').Page,
+  timeoutMs: number,
+): Promise<boolean> {
+  return page.evaluate(
+    (timeout) =>
+      new Promise<boolean>((resolve) => {
+        let previousPosition: number | null = null;
+        const startedAt = performance.now();
+        const sample = () => {
+          const head = document.querySelector('.play-head-line');
+          const value = head?.getAttribute('x1');
+          if (value === null || value === undefined) {
+            resolve(false);
+            return;
+          }
+          const position = Number(value);
+          if (previousPosition !== null && previousPosition - position > 40) {
+            resolve(true);
+            return;
+          }
+          previousPosition = position;
+          if (performance.now() - startedAt >= timeout) {
+            resolve(false);
+            return;
+          }
+          requestAnimationFrame(sample);
+        };
+        requestAnimationFrame(sample);
+      }),
+    timeoutMs,
+  );
+}
+
 async function waitForStopAfterLoopEnd(
   page: import('@playwright/test').Page,
   timeoutMs: number,
@@ -225,34 +259,92 @@ test('turns the loop on with the button when no range is set', async ({
   page,
 }) => {
   await page.goto('/');
-  await expect(page.locator('.tonnetz-node').first()).toBeVisible();
-
-  const key = page.locator(
-    '[data-testid="keyboard-area"] .keyboard-key-center[data-midi="60"]',
-  );
-  const bounds = await key.boundingBox();
-  if (bounds === null) throw new Error('鍵盤の座標を取得できません。');
-  const start = {
-    x: bounds.x + bounds.width / 2,
-    y: bounds.y + bounds.height / 2,
-  };
-  await page.mouse.move(start.x, start.y);
-  await page.mouse.down();
-  await page.mouse.move(start.x + 300, start.y, { steps: 8 });
-  await page.mouse.up();
-  await expect(page.locator('.piano-note[data-midi="60"]')).toHaveCount(1);
+  await openMidi(page, 'long.mid', longNoteMidi());
+  await expect(page.locator('.piano-note')).toHaveCount(1);
+  await page.getByRole('button', { name: '全体表示', exact: true }).click();
 
   const loopButton = page.getByRole('button', { name: 'ループ', exact: true });
   const loop = page.getByTestId('loop-range');
   await loopButton.click();
   await expect(loopButton).toHaveAttribute('aria-pressed', 'true');
-  await expect(loop).toBeVisible();
-  await expect(loop).toHaveAttribute('data-enabled', 'true');
+  await expect(loop).toHaveCount(0);
+
+  await page.getByRole('button', { name: '追従: ON' }).click();
+  await expect(page.getByRole('button', { name: '追従: OFF' })).toHaveAttribute(
+    'aria-pressed',
+    'false',
+  );
+  const playButton = page.getByRole('button', { name: '再生' });
+  const stopButton = page.getByRole('button', { name: '停止' });
+  await playButton.click();
+  await expect(stopButton).toBeVisible();
+  expect(await waitForUnrangedHeadWrap(page, 8_000)).toBe(true);
+  await expect(loop).toHaveCount(0);
+  await expect(stopButton).toBeVisible();
 
   await loopButton.click();
   await expect(loopButton).toHaveAttribute('aria-pressed', 'false');
-  await expect(loop).toBeVisible();
-  await expect(loop).toHaveAttribute('data-enabled', 'false');
+  await expect(loop).toHaveCount(0);
+  await stopButton.click();
+});
+
+test('extends an unranged whole-song loop when a note is added after its old end', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await openMidi(page, 'long.mid', longNoteMidi());
+  await expect(page.locator('.piano-note')).toHaveCount(1);
+  await page.getByRole('button', { name: '全体表示', exact: true }).click();
+  for (let zoomOut = 0; zoomOut < 6; zoomOut += 1)
+    await page.getByRole('button', { name: '時間を縮小' }).click();
+  const loopButton = page.getByRole('button', { name: 'ループ', exact: true });
+  const loop = page.getByTestId('loop-range');
+  await loopButton.click();
+  await expect(loopButton).toHaveAttribute('aria-pressed', 'true');
+  await expect(loop).toHaveCount(0);
+  await page.getByRole('button', { name: '追従: ON' }).click();
+
+  const playButton = page.getByRole('button', { name: '再生' });
+  const stopButton = page.getByRole('button', { name: '停止' });
+  await playButton.click();
+  await expect(stopButton).toBeVisible();
+  const roll = await page.getByTestId('piano-roll-area').boundingBox();
+  const originalNote = await page
+    .locator('.piano-note-shape')
+    .first()
+    .boundingBox();
+  if (roll === null || originalNote === null)
+    throw new Error('曲の終端より後の入力位置を取得できません。');
+  const notePoint = {
+    x: originalNote.x + originalNote.width * 1.05,
+    y: originalNote.y + originalNote.height / 2,
+  };
+  const oldEndX = originalNote.x + originalNote.width;
+  const barWidth = originalNote.width / 2;
+  if (barWidth <= 0 || notePoint.x >= roll.x + roll.width)
+    throw new Error('曲の終端より後の入力位置が表示範囲外です。');
+  await page.mouse.click(notePoint.x, notePoint.y);
+  await expect(page.locator('.piano-note')).toHaveCount(2);
+  await expect(loop).toHaveCount(0);
+  const addedNote = await page
+    .locator('.piano-note-shape')
+    .nth(1)
+    .boundingBox();
+  if (addedNote === null || addedNote.x < oldEndX)
+    throw new Error('追加ノートが元の曲の終端より後ろにありません。');
+
+  const playHead = page.locator('.play-head-line');
+  await expect
+    .poll(
+      async () => playHead.evaluate((head) => head.getBoundingClientRect().x),
+      {
+        timeout: 8_000,
+      },
+    )
+    .toBeGreaterThan(oldEndX + barWidth * 0.4);
+  await expect(stopButton).toBeVisible();
+  await expect(loop).toHaveCount(0);
+  await stopButton.click();
 });
 
 test('plays notes with a moving playhead, stops by Space, and stops at the natural end', async ({
