@@ -4,12 +4,15 @@ import {
   clampViewport,
   commitEdit,
   createEditorState,
+  editorAreaLayout,
   pageViewportToHead,
   panTonnetz,
   redo,
+  scrollToRatio,
   scrollPitch,
   scrollTime,
   undo,
+  zoomPitch,
   zoomTime,
 } from '../application/editor';
 import type { EditorSession, EditorState } from '../application/editor';
@@ -66,6 +69,9 @@ import {
   gridMap,
   gridRoundsToTicks,
   isValidGridSpec,
+  barLineAfter,
+  barLineBefore,
+  lastNoteEnd,
 } from '../core/timeline';
 import { pitchFromMidi, pitchToMidi, resolvePitch } from '../core/pitch';
 import type { MidiPitchReference } from '../core/pitch';
@@ -631,6 +637,7 @@ export function createEditor(
   }
 
   function pagePlaybackHead(head: Tick): void {
+    if (!editor.session.followPlayback) return;
     applyViewportResult(
       pageViewportToHead(editor.session.viewport, viewportContext(), head),
     );
@@ -764,8 +771,7 @@ export function createEditor(
       ? (minMidi + maxMidi) / 2
       : initial.midiReference.note;
     const rowHeight = editor.session.viewport.pitchRowHeight;
-    const rulerHeight = Math.min(initial.view.rulerHeightPx, size.height);
-    const pitchHeight = Math.max(0, size.height - rulerHeight);
+    const pitchHeight = editorAreaLayout(initial.view, size).roll.height;
     const maxScrollY = Math.max(0, 128 * rowHeight - pitchHeight);
     return Math.max(
       0,
@@ -998,7 +1004,15 @@ export function createEditor(
       addNotice(next.error.message);
       return;
     }
-    updateHead(next.value);
+    moveHead(next.value);
+  }
+
+  function moveHead(head: Tick): void {
+    if (isPlaybackLocked()) stopPlayback(false);
+    updateHead(head);
+    applyViewportResult(
+      pageViewportToHead(editor.session.viewport, viewportContext(), head),
+    );
   }
 
   function cancelSelectionOrGesture(): void {
@@ -1044,6 +1058,32 @@ export function createEditor(
       case 'seek-next-grid':
         seek(1);
         return;
+      case 'head-start':
+        moveHead(0 as Tick);
+        return;
+      case 'head-end': {
+        if (editor.project.notes.length === 0) return;
+        const end = makeTick(lastNoteEnd(editor.project));
+        if (end.ok) moveHead(end.value);
+        else addNotice(end.error.message);
+        return;
+      }
+      case 'head-previous-bar': {
+        const previous = makeTick(
+          barLineBefore(editor.project, editor.session.editHead),
+        );
+        if (previous.ok) moveHead(previous.value);
+        else addNotice(previous.error.message);
+        return;
+      }
+      case 'head-next-bar': {
+        const next = makeTick(
+          barLineAfter(editor.project, editor.session.editHead),
+        );
+        if (next.ok) moveHead(next.value);
+        else addNotice(next.error.message);
+        return;
+      }
       case 'cancel':
         cancelSelectionOrGesture();
         return;
@@ -1149,6 +1189,9 @@ export function createEditor(
         case 'set-snap-enabled':
           updateSession({ snapEnabled: intent.value });
           break;
+        case 'set-follow-playback':
+          updateSession({ followPlayback: intent.value });
+          break;
         case 'set-grid':
           if (!isValidGridSpec(intent.value)) {
             addNotice('スナップ間隔の設定が無効です。');
@@ -1164,6 +1207,17 @@ export function createEditor(
               viewportContext(),
               intent.factor,
               intent.anchorX,
+            ),
+          );
+          break;
+        case 'zoom-pitch':
+          if (isGestureActive()) break;
+          applyViewportResult(
+            zoomPitch(
+              editor.session.viewport,
+              viewportContext(),
+              intent.factor,
+              intent.anchorY,
             ),
           );
           break;
@@ -1184,6 +1238,17 @@ export function createEditor(
               editor.session.viewport,
               viewportContext(),
               intent.deltaX,
+            ),
+          );
+          break;
+        case 'scroll-to':
+          if (isGestureActive()) break;
+          applyViewportResult(
+            scrollToRatio(
+              editor.session.viewport,
+              viewportContext(),
+              intent.axis,
+              intent.ratio,
             ),
           );
           break;

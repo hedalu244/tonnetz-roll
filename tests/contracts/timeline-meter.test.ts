@@ -1,6 +1,12 @@
 import { describe, expect, test } from 'vitest';
 import type { Tick } from '../../src/core/model';
-import { barBeatAt, timeGridLines } from '../../src/core/timeline';
+import { makeTick } from '../../src/core/model';
+import {
+  barBeatAt,
+  barLineAfter,
+  barLineBefore,
+  timeGridLines,
+} from '../../src/core/timeline';
 import { createProject, deepFreeze } from '../fixtures/project';
 
 function projectWithMeter(
@@ -22,7 +28,38 @@ function projectWithMeter(
   );
 }
 
+function tick(value: number): Tick {
+  const result = makeTick(value);
+  if (!result.ok) throw new Error('fixture tick is invalid');
+  return result.value;
+}
+
 describe('timeline meter positions', () => {
+  test('finds the strict previous and next bar lines across meter changes', () => {
+    const project = projectWithMeter(960, [
+      { at: 0, numerator: 4, denominator: 4 },
+      { at: 3840, numerator: 3, denominator: 4 },
+    ]);
+
+    expect(barLineBefore(project, tick(0))).toBe(0);
+    expect(barLineBefore(project, tick(500))).toBe(0);
+    expect(barLineBefore(project, tick(3840))).toBe(0);
+    expect(barLineBefore(project, tick(5000))).toBe(3840);
+    expect(barLineAfter(project, tick(0))).toBe(3840);
+    expect(barLineAfter(project, tick(3840))).toBe(6720);
+    expect(barLineAfter(project, tick(5000))).toBe(6720);
+    expect(Object.isFrozen(project)).toBe(true);
+  });
+
+  test('ends a partial bar at the next meter change', () => {
+    const project = projectWithMeter(960, [
+      { at: 0, numerator: 4, denominator: 4 },
+      { at: 2000, numerator: 3, denominator: 4 },
+    ]);
+
+    expect(barLineAfter(project, tick(1000))).toBe(2000);
+  });
+
   test('locates bars and beats in 4/4, 3/4 and 6/8', () => {
     const fourFour = projectWithMeter(960, [
       { at: 0, numerator: 4, denominator: 4 },

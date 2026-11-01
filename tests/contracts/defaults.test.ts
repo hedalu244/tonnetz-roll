@@ -41,6 +41,7 @@ describe('composition defaults', () => {
     expect(session.analysisTrack).toBe('all');
     expect(session.headAfterInsert).toBe('drag-start');
     expect(session.snapEnabled).toBe(true);
+    expect(session.followPlayback).toBe(true);
     expect(session.grid).toEqual({
       noteQuarters: 0.25,
       kind: 'straight',

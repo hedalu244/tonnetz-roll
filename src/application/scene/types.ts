@@ -15,12 +15,12 @@ import type {
   TimeAxis,
   TonnetzTransform,
 } from '../../core/geometry';
-import type { EditorSession } from '../editor';
+import type { EditorSession, SceneSize, ScrollExtent } from '../editor';
 import type { MidiPitchReference } from '../../core/pitch';
 import type { ViewConfig } from '../config';
 
 export type EditorArea = 'tonnetz' | 'keyboard' | 'roll' | 'ruler';
-export type SceneSize = Readonly<{ width: number; height: number }>;
+export type { SceneSize } from '../editor';
 
 export type NotePreview = Readonly<{
   pitch: LatticePitch;
@@ -68,7 +68,7 @@ export type TonnetzNode = Readonly<{
   center: Point;
   radius: number;
   emphasisRadii: Readonly<{ ringRadius: number }>;
-  label: string;
+  label: string | null;
   diatonic: boolean;
   glow: SceneGlow | null;
   previewGlow: SceneTint | null;
@@ -159,6 +159,12 @@ export type EditorScene = Readonly<{
     preview: ScenePreview | null;
   }>;
   ruler: Readonly<{ bars: readonly RulerBar[] }>;
+  scroll: Readonly<{
+    time: ScrollExtent;
+    pitch: ScrollExtent;
+    timeBar: Rect;
+    pitchBar: Rect;
+  }> | null;
   editHead: SceneHead;
   playHeadX: number | null;
 }>;

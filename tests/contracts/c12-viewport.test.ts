@@ -2,10 +2,14 @@ import { describe, expect, test } from 'vitest';
 import type { AudioPort, TimerPort } from '../../src/ports';
 import {
   clampViewport,
+  editorAreaLayout,
   pageViewportToHead,
   panTonnetz,
+  scrollExtents,
+  scrollToRatio,
   scrollPitch,
   scrollTime,
+  zoomPitch,
   zoomTime,
 } from '../../src/application/editor';
 import type {
@@ -200,11 +204,98 @@ describe('C12 viewport', () => {
     );
   });
 
+  test('zooms pitch around the pointer row and clamps pitch scale and scroll', () => {
+    const input = context();
+    const viewport = deepFreeze(createDefaultSession(input.project).viewport);
+    const layout = editorAreaLayout(input.view, input.size);
+    const anchorY = layout.roll.y + 210;
+    const anchorRow =
+      (anchorY - layout.roll.y + viewport.scrollY) / viewport.pitchRowHeight;
+
+    const zoomed = zoomPitch(viewport, input, 1.5, anchorY);
+    expect(zoomed.ok).toBe(true);
+    if (!zoomed.ok) return;
+    expect(zoomed.value.pitchRowHeight).toBe(24);
+    const afterAnchorRow =
+      (anchorY - layout.roll.y + zoomed.value.scrollY) /
+      zoomed.value.pitchRowHeight;
+    expect(afterAnchorRow).toBeCloseTo(anchorRow, 10);
+    expect(
+      layout.roll.y +
+        afterAnchorRow * zoomed.value.pitchRowHeight -
+        zoomed.value.scrollY,
+    ).toBeCloseTo(anchorY, 10);
+
+    const tooSmall = zoomPitch(zoomed.value, input, 0.0001, anchorY);
+    const tooLarge = zoomPitch(zoomed.value, input, 1_000_000, anchorY);
+    expect(tooSmall.ok && tooSmall.value.pitchRowHeight).toBe(
+      input.view.minPitchRowHeightPx,
+    );
+    expect(tooLarge.ok && tooLarge.value.pitchRowHeight).toBe(
+      input.view.maxPitchRowHeightPx,
+    );
+
+    const atTop = zoomPitch(
+      { ...viewport, scrollY: 0 },
+      input,
+      2,
+      layout.roll.y,
+    );
+    const atBottom = zoomPitch(
+      {
+        ...viewport,
+        scrollY: 128 * viewport.pitchRowHeight - layout.roll.height,
+      },
+      input,
+      2,
+      layout.roll.y + layout.roll.height,
+    );
+    expect(atTop.ok && atTop.value.scrollY).toBe(0);
+    expect(atBottom.ok && atBottom.value.scrollY).toBe(
+      128 * 32 - layout.roll.height,
+    );
+    expect(viewport.pitchRowHeight).toBe(16);
+  });
+
+  test('maps scroll ratios to time and pitch extents and clamps both ends', () => {
+    const input = context();
+    const viewport = deepFreeze({
+      ...createDefaultSession(input.project).viewport,
+      scrollTick: 1200 as Tick,
+      scrollY: 300,
+    });
+    const extents = scrollExtents(viewport, input);
+    expect(extents.ok).toBe(true);
+    if (!extents.ok) return;
+
+    const timeRatio = extents.value.time.position / extents.value.time.total;
+    const pitchRatio = extents.value.pitch.position / extents.value.pitch.total;
+    const time = scrollToRatio(viewport, input, 'time', timeRatio);
+    const pitch = scrollToRatio(viewport, input, 'pitch', pitchRatio);
+    expect(time.ok && time.value.scrollTick).toBe(viewport.scrollTick);
+    expect(pitch.ok && pitch.value.scrollY).toBeCloseTo(viewport.scrollY, 10);
+
+    const timeStart = scrollToRatio(viewport, input, 'time', -1);
+    const timeEnd = scrollToRatio(viewport, input, 'time', 1);
+    const pitchEnd = scrollToRatio(viewport, input, 'pitch', 1);
+    expect(timeStart.ok && timeStart.value.scrollTick).toBe(0);
+    expect(timeEnd.ok && timeEnd.value.scrollTick).toBe(
+      extents.value.time.total - extents.value.time.visible,
+    );
+    expect(pitchEnd.ok && pitchEnd.value.scrollY).toBe(
+      extents.value.pitch.total - extents.value.pitch.visible,
+    );
+    expect(viewport.scrollTick).toBe(1200);
+    expect(viewport.scrollY).toBe(300);
+  });
+
   test('clamps pitch and time scrolling and keeps eight empty bars reachable', () => {
     const input = context();
     const viewport = createDefaultSession(input.project).viewport;
     const down = scrollPitch(viewport, input, 100_000);
-    expect(down.ok && down.value.scrollY).toBe(128 * 16 - (640 - 28));
+    expect(down.ok && down.value.scrollY).toBe(
+      128 * 16 - editorAreaLayout(input.view, input.size).roll.height,
+    );
     const up = scrollPitch(viewport, input, -100_000);
     expect(up.ok && up.value.scrollY).toBe(0);
     const far = scrollTime(viewport, input, 1_000_000);
@@ -215,7 +306,9 @@ describe('C12 viewport', () => {
       editHead: 40_000 as Tick,
     };
     const extended = scrollTime(viewport, laterEditHead, 1_000_000);
-    expect(extended.ok && extended.value.scrollTick).toBe(40_000 + 564 / 0.125);
+    expect(extended.ok && extended.value.scrollTick).toBe(
+      40_000 + editorAreaLayout(input.view, input.size).roll.width / 0.125,
+    );
 
     const expanded = context(input.project);
     const noPitchOverflow = scrollPitch(
@@ -238,7 +331,11 @@ describe('C12 viewport', () => {
     const editor = createRuntime({ project, session });
     dispatch(editor, { type: 'resize', size: { width: 1100, height: 300 } });
     expect(editor.getSnapshot().editor.session.viewport.scrollY).toBe(
-      128 * 16 - (300 - 28),
+      128 * 16 -
+        editorAreaLayout(createDefaultViewConfig(), {
+          width: 1100,
+          height: 300,
+        }).roll.height,
     );
 
     const beforeHistory = editor.getSnapshot().editor.history;
@@ -261,8 +358,10 @@ describe('C12 viewport', () => {
     });
     const viewport = editor.getSnapshot().editor.session.viewport;
     dispatch(editor, { type: 'zoom-time', factor: 2, anchorX: 700 });
+    dispatch(editor, { type: 'zoom-pitch', factor: 2, anchorY: point.y });
     dispatch(editor, { type: 'scroll-pitch', deltaY: 100 });
     dispatch(editor, { type: 'scroll-time', deltaX: 100 });
+    dispatch(editor, { type: 'scroll-to', axis: 'pitch', ratio: 0.5 });
     dispatch(editor, { type: 'pan-tonnetz', deltaX: 100 });
     expect(editor.getSnapshot().gestureActive).toBe(true);
     expect(editor.getSnapshot().editor.session.viewport).toBe(viewport);
@@ -362,6 +461,34 @@ describe('C12 viewport', () => {
         layout.roll.width * createDefaultViewConfig().playHeadPageRatio,
       1,
     );
+    editor.dispose();
+  });
+
+  test('does not page the viewport during playback when follow mode is off', async () => {
+    const project = createDefaultProject();
+    const longProject = {
+      ...project,
+      notes: [noteAt(project, 'unfollowed-note', { u: 0, v: 0 }, 40_000)],
+    };
+    const audio = new IdleAudioPort();
+    const timers = new ManualTimerPort();
+    const editor = createRuntime(
+      {
+        project: longProject,
+        session: {
+          ...createDefaultSession(longProject),
+          followPlayback: false,
+        },
+      },
+      audio,
+      timers,
+    );
+    dispatch(editor, { type: 'shortcut', command: 'toggle-playback' });
+    await flushMicrotasks();
+    audio.time = 10;
+    timers.fireFrames();
+    expect(editor.getSnapshot().editor.session.followPlayback).toBe(false);
+    expect(editor.getSnapshot().editor.session.viewport.scrollTick).toBe(0);
     editor.dispose();
   });
 

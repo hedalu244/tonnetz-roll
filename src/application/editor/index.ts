@@ -1,4 +1,5 @@
 export type {
+  SceneSize,
   EditSessionPatch,
   EditorSession,
   EditorState,
@@ -15,10 +16,19 @@ export {
 } from './editor';
 export {
   clampViewport,
+  editorAreaLayout,
   pageViewportToHead,
   panTonnetz,
+  scrollExtents,
   scrollPitch,
+  scrollToRatio,
   scrollTime,
+  zoomPitch,
   zoomTime,
 } from './viewport';
-export type { ViewportContext, ViewportError } from './viewport';
+export type {
+  EditorAreaLayout,
+  ScrollExtent,
+  ViewportContext,
+  ViewportError,
+} from './viewport';

@@ -146,7 +146,7 @@ test('swing slider keeps keyboard focus and blurs after pointer release', async 
   await expect(swing).not.toBeFocused();
 });
 
-test('keeps the toolbar in one row without overflow at 1280 pixels', async ({
+test('wraps the toolbar without horizontal overflow at 1280 pixels', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
@@ -159,7 +159,7 @@ test('keeps the toolbar in one row without overflow at 1280 pixels', async ({
       clientWidth: element.clientWidth,
       scrollWidth: element.scrollWidth,
     }));
-  expect(metrics.wrap).toBe('nowrap');
+  expect(metrics.wrap).toBe('wrap');
   expect(metrics.scrollWidth).toBeLessThanOrEqual(metrics.clientWidth);
 });
 

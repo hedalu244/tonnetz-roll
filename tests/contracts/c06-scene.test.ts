@@ -16,6 +16,7 @@ import {
   type SceneInput,
 } from '../../src/application/scene';
 import { tickToX } from '../../src/core/geometry';
+import { editorAreaLayout } from '../../src/application/editor';
 import {
   createDefaultProject,
   createDefaultSession,
@@ -72,6 +73,18 @@ function keyFor(scene: ReturnType<typeof buildScene>, midi: number) {
 }
 
 describe('C06 scene', () => {
+  test('keeps scrollbar rectangles separate from the four editor areas', () => {
+    const input = deepFreeze(makeInput());
+    const scene = buildScene(input);
+    const areas = editorAreaLayout(input.view, input.size);
+
+    expect(Object.keys(scene.geometry.layout).sort()).toEqual(
+      ['keyboard', 'roll', 'ruler', 'tonnetz'].sort(),
+    );
+    expect(scene.scroll?.timeBar).toEqual(areas.timeScrollbar);
+    expect(scene.scroll?.pitchBar).toEqual(areas.pitchScrollbar);
+  });
+
   test('keeps grid lines with snapping disabled and hides cells below minimum spacing', () => {
     const project = createDefaultProject();
     const session = createDefaultSession(project);
@@ -122,6 +135,69 @@ describe('C06 scene', () => {
     const c5 = scene.pitchRows.find(({ midi }) => midi === 72);
     expect(c5).toBeDefined();
     expect(row!.y - c5!.y).toBeCloseTo(192, 10);
+  });
+
+  test('scales Tonnetz nodes with pitch rows and hides labels below the threshold', () => {
+    const project = createDefaultProject();
+    const session = createDefaultSession(project);
+    const normal = sceneWith(makeInput(project));
+    const halfHeight = sceneWith(
+      makeInput(project, {
+        session: {
+          ...session,
+          viewport: {
+            ...session.viewport,
+            pitchRowHeight: 8,
+            scrollY: session.viewport.scrollY / 2,
+          },
+        },
+      }),
+    );
+    const compact = sceneWith(
+      makeInput(project, {
+        session: {
+          ...session,
+          viewport: {
+            ...session.viewport,
+            pitchRowHeight: 6,
+            scrollY: session.viewport.scrollY * (6 / 16),
+          },
+        },
+      }),
+    );
+    const defaultNode = normal.tonnetz.nodes.find(
+      ({ coord }) => coord.u === 0 && coord.v === 0,
+    );
+    const halfNode = halfHeight.tonnetz.nodes.find(
+      ({ coord }) => coord.u === 0 && coord.v === 0,
+    );
+    const neighbor = normal.tonnetz.nodes.find(
+      ({ coord }) => coord.u === 1 && coord.v === 0,
+    );
+    const halfNeighbor = halfHeight.tonnetz.nodes.find(
+      ({ coord }) => coord.u === 1 && coord.v === 0,
+    );
+    expect(defaultNode).toBeDefined();
+    expect(halfNode).toBeDefined();
+    expect(neighbor).toBeDefined();
+    expect(halfNeighbor).toBeDefined();
+    expect(halfNode!.radius).toBeCloseTo(defaultNode!.radius / 2, 10);
+    const defaultSpacing = Math.hypot(
+      neighbor!.center.x - defaultNode!.center.x,
+      neighbor!.center.y - defaultNode!.center.y,
+    );
+    const halfSpacing = Math.hypot(
+      halfNeighbor!.center.x - halfNode!.center.x,
+      halfNeighbor!.center.y - halfNode!.center.y,
+    );
+    expect(halfNode!.radius / halfSpacing).toBeCloseTo(
+      defaultNode!.radius / defaultSpacing,
+      10,
+    );
+    expect(halfNode!.label).not.toBeNull();
+    expect(compact.tonnetz.nodes.every(({ label }) => label === null)).toBe(
+      true,
+    );
   });
 
   test('uses the supplied MIDI reference for view geometry', () => {

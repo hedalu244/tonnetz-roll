@@ -213,7 +213,7 @@ dialog h2 {
 
   .toolbar-controls {
     min-width: 0;
-    flex-wrap: nowrap;
+    flex-wrap: wrap;
     gap: 4px;
   }
 
@@ -263,11 +263,44 @@ dialog h2 {
 }
 
 .editor-frame {
+  position: relative;
   width: 100%;
   min-width: 0;
   min-height: 0;
   flex: 1;
   overflow: hidden;
+}
+
+.editor-scrollbar {
+  position: absolute;
+  z-index: 2;
+  background: var(--color-surface);
+  touch-action: none;
+  user-select: none;
+}
+
+.editor-scrollbar--time {
+  border-top: 1px solid var(--color-grid-line);
+}
+
+.editor-scrollbar--pitch {
+  border-left: 1px solid var(--color-grid-line);
+}
+
+.editor-scrollbar-thumb {
+  position: absolute;
+  background: var(--color-grid-line);
+  border-radius: 4px;
+}
+
+.editor-scrollbar--time .editor-scrollbar-thumb {
+  top: 1px;
+  bottom: 1px;
+}
+
+.editor-scrollbar--pitch .editor-scrollbar-thumb {
+  right: 1px;
+  left: 1px;
 }
 
 .editor-svg {

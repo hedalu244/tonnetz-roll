@@ -1,4 +1,4 @@
-import type { MeterPoint, Note, Project } from '../model';
+import type { MeterPoint, Note, Project, Tick } from '../model';
 import type { BarBeat, TimeGridLine } from './types';
 
 type MeterSegment = Readonly<{
@@ -102,6 +102,36 @@ function meterSegmentAt(
     selected = segment;
   }
   return selected!;
+}
+
+export function barLineBefore(project: Project, tick: Tick): Tick {
+  const target = nonNegative(tick);
+  if (target === 0) return 0 as Tick;
+  const segments = meterSegments(project);
+  let segment = segments[0];
+  for (const candidate of segments) {
+    if (candidate.point.at >= target) break;
+    segment = candidate;
+  }
+  if (segment === undefined) return 0 as Tick;
+  const elapsed = target - segment.point.at;
+  const bars = Math.floor(elapsed / segment.barLength);
+  const candidate = segment.point.at + bars * segment.barLength;
+  const rounded = Math.round(candidate);
+  const previous =
+    rounded >= target ? candidate - segment.barLength : candidate;
+  return Math.max(0, Math.round(previous)) as Tick;
+}
+
+export function barLineAfter(project: Project, tick: Tick): Tick {
+  const target = nonNegative(tick);
+  const segment = meterSegmentAt(meterSegments(project), target);
+  const elapsed = target - segment.point.at;
+  const bars = Math.floor(elapsed / segment.barLength) + 1;
+  return Math.min(
+    segment.end,
+    Math.round(segment.point.at + bars * segment.barLength),
+  ) as Tick;
 }
 
 function barBeatAtSegment(segment: MeterSegment, tick: number): BarBeat {

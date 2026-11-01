@@ -60,6 +60,14 @@ describe('C05 shortcuts', () => {
     expect(resolveShortcut(chord('ArrowRight'), idle, keymap)).toBe(
       'seek-next-grid',
     );
+    expect(resolveShortcut(chord('Home'), idle, keymap)).toBe('head-start');
+    expect(resolveShortcut(chord('End'), idle, keymap)).toBe('head-end');
+    expect(
+      resolveShortcut(chord('ArrowLeft', { ctrl: true }), idle, keymap),
+    ).toBe('head-previous-bar');
+    expect(
+      resolveShortcut(chord('ArrowRight', { ctrl: true }), idle, keymap),
+    ).toBe('head-next-bar');
     expect(resolveShortcut(chord('Escape'), idle, keymap)).toBe('cancel');
   });
 
@@ -107,6 +115,10 @@ describe('C05 shortcuts', () => {
     expect(resolveShortcut(chord('Space'), context, keymap)).toBe(
       'toggle-playback',
     );
+    expect(resolveShortcut(chord('Home'), context, keymap)).toBeNull();
+    expect(
+      resolveShortcut(chord('ArrowLeft', { ctrl: true }), context, keymap),
+    ).toBeNull();
   });
 
   test('blocks editing commands during playback while preserving transport commands', () => {
@@ -125,5 +137,13 @@ describe('C05 shortcuts', () => {
       'seek-next-grid',
     );
     expect(resolveShortcut(chord('n'), context, keymap)).toBe('toggle-snap');
+    expect(resolveShortcut(chord('Home'), context, keymap)).toBe('head-start');
+    expect(resolveShortcut(chord('End'), context, keymap)).toBe('head-end');
+    expect(
+      resolveShortcut(chord('ArrowLeft', { ctrl: true }), context, keymap),
+    ).toBe('head-previous-bar');
+    expect(
+      resolveShortcut(chord('ArrowRight', { ctrl: true }), context, keymap),
+    ).toBe('head-next-bar');
   });
 });

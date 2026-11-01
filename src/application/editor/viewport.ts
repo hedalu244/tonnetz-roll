@@ -1,13 +1,94 @@
 import { err, makeTick, ok } from '../../core/model';
 import type { Project, Result, Tick } from '../../core/model';
+import type { Rect } from '../../core/geometry';
 import type { ViewConfig } from '../config';
-import type { EditorViewport } from './editor';
+import type { EditorViewport, SceneSize } from './editor';
+
+export type EditorAreaLayout = Readonly<{
+  tonnetz: Rect;
+  keyboard: Rect;
+  roll: Rect;
+  ruler: Rect;
+  timeScrollbar: Rect;
+  pitchScrollbar: Rect;
+}>;
+
+export type ScrollExtent = Readonly<{
+  position: number;
+  visible: number;
+  total: number;
+}>;
+
+export function editorAreaLayout(
+  view: ViewConfig,
+  size: SceneSize,
+): EditorAreaLayout {
+  const width = Math.max(0, Number.isFinite(size.width) ? size.width : 0);
+  const height = Math.max(0, Number.isFinite(size.height) ? size.height : 0);
+  const scrollbarSize = Math.min(
+    Math.max(
+      0,
+      Number.isFinite(view.scrollbarSizePx) ? view.scrollbarSizePx : 0,
+    ),
+    width,
+    height,
+  );
+  const contentWidth = Math.max(0, width - scrollbarSize);
+  const contentHeight = Math.max(0, height - scrollbarSize);
+  const rulerHeight = Math.min(
+    Math.max(0, Number.isFinite(view.rulerHeightPx) ? view.rulerHeightPx : 0),
+    contentHeight,
+  );
+  const tonnetzWidth = Math.min(
+    Math.max(
+      0,
+      Number.isFinite(view.tonnetzAreaWidthPx) ? view.tonnetzAreaWidthPx : 0,
+    ),
+    contentWidth,
+  );
+  const keyboardX = tonnetzWidth;
+  const keyboardWidth = Math.min(
+    Math.max(
+      0,
+      Number.isFinite(view.keyboardAreaWidthPx) ? view.keyboardAreaWidthPx : 0,
+    ),
+    Math.max(0, contentWidth - keyboardX),
+  );
+  const rollX = keyboardX + keyboardWidth;
+  const rollWidth = Math.max(0, contentWidth - rollX);
+  const pitchHeight = Math.max(0, contentHeight - rulerHeight);
+  const rect = (
+    x: number,
+    y: number,
+    rectWidth: number,
+    rectHeight: number,
+  ): Rect => Object.freeze({ x, y, width: rectWidth, height: rectHeight });
+
+  return Object.freeze({
+    tonnetz: rect(0, rulerHeight, tonnetzWidth, pitchHeight),
+    keyboard: rect(keyboardX, rulerHeight, keyboardWidth, pitchHeight),
+    roll: rect(rollX, rulerHeight, rollWidth, pitchHeight),
+    ruler: rect(rollX, 0, rollWidth, rulerHeight),
+    timeScrollbar: rect(
+      rollX,
+      rulerHeight + pitchHeight,
+      rollWidth,
+      scrollbarSize,
+    ),
+    pitchScrollbar: rect(
+      width - scrollbarSize,
+      rulerHeight,
+      scrollbarSize,
+      pitchHeight,
+    ),
+  });
+}
 
 export type ViewportContext = Readonly<{
   project: Project;
   editHead: Tick;
   view: ViewConfig;
-  size: Readonly<{ width: number; height: number }>;
+  size: SceneSize;
 }>;
 
 export type ViewportError = Readonly<{
@@ -21,6 +102,9 @@ type ViewportMetrics = Readonly<{
   rollX: number;
   rollWidth: number;
   pitchHeight: number;
+  rulerY: number;
+  minPitchRowHeight: number;
+  maxPitchRowHeight: number;
   maxScrollTick: number;
 }>;
 
@@ -48,6 +132,9 @@ function makeMetrics(
     view.tonnetzAreaWidthPx,
     view.keyboardAreaWidthPx,
     view.rulerHeightPx,
+    view.scrollbarSizePx,
+    view.minPitchRowHeightPx,
+    view.maxPitchRowHeightPx,
     view.minPixelsPerQuarter,
     view.maxPixelsPerQuarter,
     viewport.pixelsPerTick,
@@ -60,23 +147,20 @@ function makeMetrics(
     size.height < 0 ||
     view.minPixelsPerQuarter <= 0 ||
     view.maxPixelsPerQuarter < view.minPixelsPerQuarter ||
+    view.scrollbarSizePx < 0 ||
+    view.minPitchRowHeightPx <= 0 ||
+    view.maxPitchRowHeightPx < view.minPitchRowHeightPx ||
     viewport.pitchRowHeight <= 0 ||
     viewport.pixelsPerTick <= 0
   ) {
     return err(viewportError('表示倍率または表示領域の設定が無効です。'));
   }
 
-  const width = size.width;
-  const height = size.height;
-  const tonnetzWidth = Math.min(view.tonnetzAreaWidthPx, width);
-  const keyboardWidth = Math.min(
-    view.keyboardAreaWidthPx,
-    Math.max(0, width - tonnetzWidth),
-  );
-  const rollX = tonnetzWidth + keyboardWidth;
-  const rollWidth = Math.max(0, width - rollX);
-  const rulerHeight = Math.min(view.rulerHeightPx, height);
-  const pitchHeight = Math.max(0, height - rulerHeight);
+  const layout = editorAreaLayout(view, size);
+  const rollX = layout.roll.x;
+  const rollWidth = layout.roll.width;
+  const pitchHeight = layout.roll.height;
+  const rulerY = layout.roll.y;
   const minPixelsPerTick = view.minPixelsPerQuarter / project.ppq;
   const maxPixelsPerTick = view.maxPixelsPerQuarter / project.ppq;
   const pixelsPerTick = clamp(
@@ -112,6 +196,9 @@ function makeMetrics(
       rollX,
       rollWidth,
       pitchHeight,
+      rulerY,
+      minPitchRowHeight: view.minPitchRowHeightPx,
+      maxPitchRowHeight: view.maxPitchRowHeightPx,
       maxScrollTick,
     }),
   );
@@ -121,23 +208,23 @@ function makeViewport(
   viewport: EditorViewport,
   scrollTick: number,
   pixelsPerTick: number,
+  pitchRowHeight: number,
   scrollY: number,
   tonnetzPanX = viewport.tonnetzPanX,
 ): Result<EditorViewport, ViewportError> {
   const tick = makeTick(Math.round(scrollTick));
   if (
     !tick.ok ||
-    ![pixelsPerTick, scrollY, tonnetzPanX, viewport.pitchRowHeight].every(
-      finite,
-    ) ||
+    ![pixelsPerTick, pitchRowHeight, scrollY, tonnetzPanX].every(finite) ||
     pixelsPerTick <= 0 ||
-    viewport.pitchRowHeight <= 0
+    pitchRowHeight <= 0
   ) {
     return err(viewportError('表示位置が有効な範囲外です。'));
   }
   if (
     tick.value === viewport.scrollTick &&
     pixelsPerTick === viewport.pixelsPerTick &&
+    pitchRowHeight === viewport.pitchRowHeight &&
     scrollY === viewport.scrollY &&
     tonnetzPanX === viewport.tonnetzPanX
   ) {
@@ -148,6 +235,7 @@ function makeViewport(
       ...viewport,
       scrollTick: tick.value,
       pixelsPerTick,
+      pitchRowHeight,
       scrollY,
       tonnetzPanX,
     }),
@@ -159,7 +247,13 @@ export function clampViewport(
   context: ViewportContext,
 ): Result<EditorViewport, ViewportError> {
   if (
-    ![viewport.scrollTick, viewport.scrollY, viewport.tonnetzPanX].every(finite)
+    ![
+      viewport.scrollTick,
+      viewport.pixelsPerTick,
+      viewport.pitchRowHeight,
+      viewport.scrollY,
+      viewport.tonnetzPanX,
+    ].every(finite)
   ) {
     return err(viewportError('表示位置が有限値ではありません。'));
   }
@@ -167,7 +261,13 @@ export function clampViewport(
   if (!metrics.ok) return metrics;
   const maxScrollY = Math.max(
     0,
-    128 * viewport.pitchRowHeight - metrics.value.pitchHeight,
+    128 *
+      clamp(
+        viewport.pitchRowHeight,
+        metrics.value.minPitchRowHeight,
+        metrics.value.maxPitchRowHeight,
+      ) -
+      metrics.value.pitchHeight,
   );
   return makeViewport(
     viewport,
@@ -176,6 +276,11 @@ export function clampViewport(
       viewport.pixelsPerTick,
       metrics.value.minPixelsPerTick,
       metrics.value.maxPixelsPerTick,
+    ),
+    clamp(
+      viewport.pitchRowHeight,
+      metrics.value.minPitchRowHeight,
+      metrics.value.maxPitchRowHeight,
     ),
     clamp(viewport.scrollY, 0, maxScrollY),
   );
@@ -214,6 +319,32 @@ export function zoomTime(
   );
 }
 
+export function zoomPitch(
+  viewport: EditorViewport,
+  context: ViewportContext,
+  factor: number,
+  anchorY: number,
+): Result<EditorViewport, ViewportError> {
+  if (!finite(factor) || factor <= 0 || !finite(anchorY)) {
+    return err(viewportError('音高ズームの倍率または基準位置が無効です。'));
+  }
+  const clamped = clampViewport(viewport, context);
+  if (!clamped.ok) return clamped;
+  const metrics = makeMetrics(clamped.value, context);
+  if (!metrics.ok) return metrics;
+
+  const current = clamped.value;
+  const anchorRow =
+    (anchorY - metrics.value.rulerY + current.scrollY) / current.pitchRowHeight;
+  const pitchRowHeight = clamp(
+    current.pitchRowHeight * factor,
+    metrics.value.minPitchRowHeight,
+    metrics.value.maxPitchRowHeight,
+  );
+  const scrollY = anchorRow * pitchRowHeight - (anchorY - metrics.value.rulerY);
+  return clampViewport({ ...current, pitchRowHeight, scrollY }, context);
+}
+
 export function scrollPitch(
   viewport: EditorViewport,
   context: ViewportContext,
@@ -232,6 +363,7 @@ export function scrollPitch(
     clamped.value,
     clamped.value.scrollTick,
     clamped.value.pixelsPerTick,
+    clamped.value.pitchRowHeight,
     clamp(clamped.value.scrollY + deltaY, 0, maxScrollY),
   );
 }
@@ -254,6 +386,64 @@ export function scrollTime(
   );
 }
 
+export function scrollExtents(
+  viewport: EditorViewport,
+  context: ViewportContext,
+): Result<
+  Readonly<{ time: ScrollExtent; pitch: ScrollExtent }>,
+  ViewportError
+> {
+  const clamped = clampViewport(viewport, context);
+  if (!clamped.ok) return clamped;
+  const metrics = makeMetrics(clamped.value, context);
+  if (!metrics.ok) return metrics;
+  const visibleTicks = metrics.value.rollWidth / clamped.value.pixelsPerTick;
+  const timeTotal = metrics.value.maxScrollTick + visibleTicks;
+  const pitchTotal = 128 * clamped.value.pitchRowHeight;
+  if (![visibleTicks, timeTotal, pitchTotal].every(finite)) {
+    return err(viewportError('スクロール範囲を計算できません。'));
+  }
+  return ok(
+    Object.freeze({
+      time: Object.freeze({
+        position: clamped.value.scrollTick,
+        visible: visibleTicks,
+        total: timeTotal,
+      }),
+      pitch: Object.freeze({
+        position: clamped.value.scrollY,
+        visible: metrics.value.pitchHeight,
+        total: pitchTotal,
+      }),
+    }),
+  );
+}
+
+export function scrollToRatio(
+  viewport: EditorViewport,
+  context: ViewportContext,
+  axis: 'time' | 'pitch',
+  ratio: number,
+): Result<EditorViewport, ViewportError> {
+  if (!finite(ratio)) return err(viewportError('スクロール位置が無効です。'));
+  const clamped = clampViewport(viewport, context);
+  if (!clamped.ok) return clamped;
+  const extents = scrollExtents(clamped.value, context);
+  if (!extents.ok) return extents;
+  const extent = extents.value[axis];
+  const maximum = Math.max(0, extent.total - extent.visible);
+  const position =
+    clamp(ratio, 0, extent.total <= 0 ? 0 : maximum / extent.total) *
+    extent.total;
+  if (axis === 'time') {
+    return clampViewport(
+      { ...clamped.value, scrollTick: Math.round(position) as Tick },
+      context,
+    );
+  }
+  return clampViewport({ ...clamped.value, scrollY: position }, context);
+}
+
 export function panTonnetz(
   viewport: EditorViewport,
   deltaX: number,
@@ -265,6 +455,7 @@ export function panTonnetz(
     viewport,
     viewport.scrollTick,
     viewport.pixelsPerTick,
+    viewport.pitchRowHeight,
     viewport.scrollY,
     viewport.tonnetzPanX + deltaX,
   );

@@ -173,13 +173,15 @@ const TonnetzRegion = memo(function TonnetzRegion({
               )}
             />
           )}
-          <text
-            className="tonnetz-node-label"
-            x={node.center.x}
-            y={node.center.y}
-          >
-            {node.label}
-          </text>
+          {node.label !== null && (
+            <text
+              className="tonnetz-node-label"
+              x={node.center.x}
+              y={node.center.y}
+            >
+              {node.label}
+            </text>
+          )}
         </g>
       ))}
     </g>
@@ -478,7 +480,7 @@ export const EditorView = memo(function EditorView({
       event.preventDefault();
 
       if (event.ctrlKey) {
-        if (area === 'roll') {
+        if (area === 'roll' && !event.shiftKey) {
           onIntent({
             type: 'zoom-time',
             factor:
@@ -486,12 +488,24 @@ export const EditorView = memo(function EditorView({
               (-event.deltaY / viewConfig.zoomWheelDelta),
             anchorX: point.x,
           });
+        } else {
+          const delta = event.deltaY === 0 ? event.deltaX : event.deltaY;
+          onIntent({
+            type: 'zoom-pitch',
+            factor:
+              viewConfig.zoomWheelBase ** (-delta / viewConfig.zoomWheelDelta),
+            anchorY: point.y,
+          });
         }
         return;
       }
 
       if (event.shiftKey || event.deltaX !== 0) {
-        const deltaX = event.shiftKey ? event.deltaY : event.deltaX;
+        const deltaX = event.shiftKey
+          ? event.deltaY === 0
+            ? event.deltaX
+            : event.deltaY
+          : event.deltaX;
         if (area === 'roll') onIntent({ type: 'scroll-time', deltaX });
         if (area === 'tonnetz')
           onIntent({ type: 'pan-tonnetz', deltaX: -deltaX });

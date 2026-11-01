@@ -1,11 +1,15 @@
 export type ViewConfig = Readonly<{
   tonnetzHorizontalForm: readonly [number, number];
   tonnetzHorizontalRatio: number;
-  tonnetzNodeRadiusPx: number;
+  tonnetzNodeRadiusRatio: number;
+  tonnetzLabelMinRowHeightPx: number;
   nodeRingGapPx: number;
   tonnetzAreaWidthPx: number;
   keyboardAreaWidthPx: number;
   rulerHeightPx: number;
+  scrollbarSizePx: number;
+  minPitchRowHeightPx: number;
+  maxPitchRowHeightPx: number;
   minGridLineSpacingPx: number;
   minBarLabelSpacingPx: number;
   minPixelsPerQuarter: number;
@@ -24,6 +28,10 @@ export type ShortcutCommand =
   | 'toggle-snap'
   | 'seek-previous-grid'
   | 'seek-next-grid'
+  | 'head-start'
+  | 'head-end'
+  | 'head-previous-bar'
+  | 'head-next-bar'
   | 'cancel';
 
 export type KeyChord = Readonly<{

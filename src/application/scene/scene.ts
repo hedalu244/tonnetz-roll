@@ -29,6 +29,7 @@ import {
 import { pitchToMidi, resolvePitch } from '../../core/pitch';
 import type { EditorSession } from '../editor';
 import type { ViewConfig } from '../config';
+import { editorAreaLayout, scrollExtents } from '../editor';
 import type {
   EditorArea,
   EditorScene,
@@ -127,47 +128,15 @@ function makeViewGeometry(
   size: Readonly<{ width: number; height: number }>,
   midiReference: Readonly<{ note: number; hz: number }>,
 ): ViewGeometry {
-  const width = finiteNonNegative(size.width);
-  const height = finiteNonNegative(size.height);
-  const rulerHeight = Math.min(finiteNonNegative(view.rulerHeightPx), height);
-  const tonnetzWidth = Math.min(
-    finiteNonNegative(view.tonnetzAreaWidthPx),
-    width,
-  );
-  const keyboardX = tonnetzWidth;
-  const keyboardWidth = Math.min(
-    finiteNonNegative(view.keyboardAreaWidthPx),
-    Math.max(0, width - keyboardX),
-  );
-  const rollX = keyboardX + keyboardWidth;
-  const rollWidth = Math.max(0, width - rollX);
-  const pitchHeight = Math.max(0, height - rulerHeight);
+  const areas = editorAreaLayout(view, size);
   const layout = Object.freeze({
-    tonnetz: Object.freeze({
-      x: 0,
-      y: rulerHeight,
-      width: tonnetzWidth,
-      height: pitchHeight,
-    }),
-    keyboard: Object.freeze({
-      x: keyboardX,
-      y: rulerHeight,
-      width: keyboardWidth,
-      height: pitchHeight,
-    }),
-    roll: Object.freeze({
-      x: rollX,
-      y: rulerHeight,
-      width: rollWidth,
-      height: pitchHeight,
-    }),
-    ruler: Object.freeze({
-      x: rollX,
-      y: 0,
-      width: rollWidth,
-      height: rulerHeight,
-    }),
+    tonnetz: areas.tonnetz,
+    keyboard: areas.keyboard,
+    roll: areas.roll,
+    ruler: areas.ruler,
   });
+  const rulerHeight = layout.roll.y;
+  const rollX = layout.roll.x;
 
   const rowHeight = finitePositive(session.viewport.pitchRowHeight, 1);
   const referenceHz = finitePositive(
@@ -353,8 +322,13 @@ function buildTonnetzNodes(
   const transform = geometry.tonnetz;
   const area = geometry.layout.tonnetz;
   if (transform === null || area.width <= 0 || area.height <= 0) return [];
-  const radius = finiteNonNegative(input.view.tonnetzNodeRadiusPx);
+  const radius =
+    finiteNonNegative(input.session.viewport.pitchRowHeight) *
+    finiteNonNegative(input.view.tonnetzNodeRadiusRatio);
   const ringGap = finiteNonNegative(input.view.nodeRingGapPx);
+  const showLabel =
+    input.session.viewport.pitchRowHeight >=
+    input.view.tonnetzLabelMinRowHeightPx;
   const range = latticeRange(transform, area, radius);
   if (range === null) return [];
   const nodes: TonnetzNode[] = [];
@@ -394,7 +368,7 @@ function buildTonnetzNodes(
           emphasisRadii: Object.freeze({
             ringRadius: radius + ringGap,
           }),
-          label: NOTE_NAMES[pc] ?? 'C',
+          label: showLabel ? (NOTE_NAMES[pc] ?? 'C') : null,
           diatonic: DIATONIC_PITCH_CLASSES.has(pc),
           glow,
           previewGlow: previewGlow?.midi === midi ? previewGlow.tint : null,
@@ -875,6 +849,14 @@ export function buildScene(input: SceneInput): EditorScene {
     previewGlow,
   );
   const editPosition = barBeatAt(input.project, input.session.editHead);
+  const areaLayout = editorAreaLayout(input.view, input.size);
+  const viewportContext = {
+    project: input.project,
+    editHead: input.session.editHead,
+    view: input.view,
+    size: input.size,
+  } as const;
+  const extents = scrollExtents(input.session.viewport, viewportContext);
   return Object.freeze({
     geometry,
     tonnetz: Object.freeze({ nodes, edges }),
@@ -887,6 +869,13 @@ export function buildScene(input: SceneInput): EditorScene {
       preview: buildPreview(input, geometry),
     }),
     ruler: Object.freeze({ bars: buildRulerBars(input, geometry) }),
+    scroll: extents.ok
+      ? Object.freeze({
+          ...extents.value,
+          timeBar: areaLayout.timeScrollbar,
+          pitchBar: areaLayout.pitchScrollbar,
+        })
+      : null,
     editHead: Object.freeze({
       x: tickToX(geometry.timeAxis, input.session.editHead),
       label: `${editPosition.bar}.${editPosition.beat}.${Math.floor(editPosition.tickInBeat)}`,

@@ -1062,6 +1062,9 @@ declare function createEditor(initial: EditorInitialState, ports: EditorPorts): 
 | `MIN_PITCH_ROW_HEIGHT_PX`、`MAX_PITCH_ROW_HEIGHT_PX` | 半音あたり6〜40 CSS px |
 | `DEFAULT_TONNETZ_NODE_RADIUS_RATIO` | 1.75。ノードの半径を行の高さの倍率で持つ。現在の28 px(行の高さ16 px)と同じ大きさになる |
 | `DEFAULT_PIXELS_PER_QUARTER` | 120 CSS px |
+| `DEFAULT_TONNETZ_LABEL_MIN_ROW_HEIGHT_PX` | 8 CSS px。これより低い行ではノードのラベルを省く |
+| `DEFAULT_SCROLLBAR_SIZE_PX` | 12 CSS px |
+| `DEFAULT_FOLLOW_PLAYBACK` | `true`。再生ヘッドに表示を追従させる |
 | `DEFAULT_TRACK_PANEL_WIDTH_PX` | 200 CSS px |
 | `DEFAULT_PASTE_TO_SOURCE_TRACK` | `false`。貼り付けは編集対象トラックへ入れる |
 | `DEFAULT_AUDITION_MIN_SECONDS` | 0.3秒。短いクリックでも鳴らす下限 |

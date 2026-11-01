@@ -17,6 +17,7 @@ import {
 import type { AudioSeconds, Result, Tick } from '../../src/core/model';
 import { makeAudioSeconds, ok } from '../../src/core/model';
 import { representativeProjection, tickToX } from '../../src/core/geometry';
+import { editorAreaLayout } from '../../src/application/editor';
 import type {
   EditorController,
   EditorIntent,
@@ -228,7 +229,13 @@ describe('C12 MIDI load runtime', () => {
     expect(after.editor.session.selection).toEqual([]);
     expect(after.editor.session.editHead).toBe(0);
     expect(after.editor.session.viewport.scrollTick).toBe(0);
-    expect(after.editor.session.viewport.scrollY).toBe(734);
+    const loadedPitchHeight = editorAreaLayout(createDefaultViewConfig(), SIZE)
+      .roll.height;
+    expect(after.editor.session.viewport.scrollY).toBe(
+      (127 - (60 + 64) / 2) *
+        createDefaultSession(after.editor.project).viewport.pitchRowHeight -
+        loadedPitchHeight / 2,
+    );
     expect(after.editor.session.analysisTrack).toBe('all');
     expect(after.editor.session.editTrackId).toBe(
       after.editor.project.tracks[0]?.id,

@@ -113,7 +113,10 @@ export type EditorIntent =
   | Readonly<{ type: 'shortcut'; command: ShortcutCommand }>
   | Readonly<{ type: 'set-head-after-insert'; value: HeadAfterInsert }>
   | Readonly<{ type: 'set-snap-enabled'; value: boolean }>
+  | Readonly<{ type: 'set-follow-playback'; value: boolean }>
   | Readonly<{ type: 'zoom-time'; factor: number; anchorX: number }>
+  | Readonly<{ type: 'zoom-pitch'; factor: number; anchorY: number }>
+  | Readonly<{ type: 'scroll-to'; axis: 'time' | 'pitch'; ratio: number }>
   | Readonly<{ type: 'scroll-pitch'; deltaY: number }>
   | Readonly<{ type: 'scroll-time'; deltaX: number }>
   | Readonly<{ type: 'pan-tonnetz'; deltaX: number }>
@@ -374,6 +377,10 @@ const SHORTCUT_COMMANDS: readonly ShortcutCommand[] = Object.freeze([
   'toggle-snap',
   'seek-previous-grid',
   'seek-next-grid',
+  'head-start',
+  'head-end',
+  'head-previous-bar',
+  'head-next-bar',
   'cancel',
 ]);
 

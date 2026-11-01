@@ -7,6 +7,90 @@ async function centerOf(locator: Locator) {
   return { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 };
 }
 
+test('moves the head with Home and the bar navigation buttons', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto('/');
+  const roll = page.getByTestId('piano-roll-area');
+  await expect
+    .poll(async () => (await roll.boundingBox())?.width ?? 0)
+    .toBeGreaterThan(0);
+  const headStatus = page.locator('.head-status output');
+  await expect(headStatus).toHaveText('1.1.0');
+
+  await page.getByRole('button', { name: '次の小節へ' }).click();
+  await expect(headStatus).toHaveText('2.1.0');
+  await page.getByRole('button', { name: '前の小節へ' }).click();
+  await expect(headStatus).toHaveText('1.1.0');
+  await page.getByRole('button', { name: '次の小節へ' }).click();
+  await expect(headStatus).toHaveText('2.1.0');
+  await page.keyboard.press('Home');
+  await expect(headStatus).toHaveText('1.1.0');
+  await page.getByRole('button', { name: '曲の先頭へ' }).click();
+  await expect(headStatus).toHaveText('1.1.0');
+});
+
+test('zooms pitch and drags the time and pitch scrollbars', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto('/');
+
+  const pitchSpacing = async () => {
+    const c4 = await page
+      .locator(
+        '[data-testid="keyboard-area"] .keyboard-key-center[data-midi="60"]',
+      )
+      .boundingBox();
+    const c5 = await page
+      .locator(
+        '[data-testid="keyboard-area"] .keyboard-key-center[data-midi="67"]',
+      )
+      .boundingBox();
+    if (c4 === null || c5 === null)
+      throw new Error('鍵盤の音高位置を取得できません。');
+    return Math.abs(c4.y + c4.height / 2 - c5.y - c5.height / 2);
+  };
+  const beforeSpacing = await pitchSpacing();
+  await page.getByRole('button', { name: '音高を拡大' }).click();
+  await expect.poll(pitchSpacing).toBeGreaterThan(beforeSpacing);
+  await page.getByRole('button', { name: '音高を縮小' }).click();
+
+  const dragScrollbar = async (name: string, dx: number, dy: number) => {
+    const scrollbar = page.getByRole('scrollbar', { name });
+    const bounds = await scrollbar.boundingBox();
+    if (bounds === null)
+      throw new Error('スクロールバーの座標を取得できません。');
+    const before = Number(await scrollbar.getAttribute('aria-valuenow'));
+    const point = {
+      x: bounds.x + bounds.width / 2,
+      y: bounds.y + bounds.height / 2,
+    };
+    await page.mouse.move(point.x, point.y);
+    await page.mouse.down();
+    await page.mouse.move(point.x + dx, point.y + dy, { steps: 3 });
+    await page.mouse.up();
+    await expect
+      .poll(async () => Number(await scrollbar.getAttribute('aria-valuenow')))
+      .toBeGreaterThan(before);
+  };
+
+  await dragScrollbar('時間のスクロール', 60, 0);
+  await dragScrollbar('音高のスクロール', 0, 60);
+});
+
+test('toggles playback follow mode from the toolbar', async ({ page }) => {
+  await page.goto('/');
+  const follow = page.getByRole('button', { name: '追従: ON' });
+  await expect(follow).toHaveAttribute('aria-pressed', 'true');
+  await follow.click();
+  await expect(page.getByRole('button', { name: '追従: OFF' })).toHaveAttribute(
+    'aria-pressed',
+    'false',
+  );
+});
+
 test('wheel pitch scrolling moves C4 equally in all three pitch areas', async ({
   page,
 }) => {

@@ -19,6 +19,8 @@ export {
 } from './grid';
 export {
   activeNotesAt,
+  barLineAfter,
+  barLineBefore,
   barBeatAt,
   lastNoteEnd,
   secondsToTick,

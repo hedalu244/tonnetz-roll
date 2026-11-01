@@ -109,6 +109,63 @@ function dispatch(editor: EditorController, intent: EditorIntent): void {
 }
 
 describe('C12 runtime', () => {
+  test('moves the head to the start, end, and neighboring bars without history', async () => {
+    const empty = createRuntime();
+    dispatch(empty, { type: 'shortcut', command: 'head-end' });
+    expect(empty.getSnapshot().editor.session.editHead).toBe(0);
+    expect(empty.getSnapshot().editor.history.past).toHaveLength(0);
+    empty.dispose();
+
+    const project = createDefaultProject();
+    const note = noteFor(
+      project,
+      'head-navigation',
+      { u: 0, v: 0 },
+      {
+        start: 40_000 as Tick,
+        duration: 240 as TickDuration,
+      },
+    );
+    const editor = createRuntime({
+      project: { ...project, notes: [note] },
+      session: {
+        ...createDefaultSession(project),
+        editHead: 3_900 as Tick,
+      },
+    });
+    const initialHistory = editor.getSnapshot().editor.history;
+    dispatch(editor, { type: 'shortcut', command: 'head-previous-bar' });
+    expect(editor.getSnapshot().editor.session.editHead).toBe(3_840);
+    dispatch(editor, { type: 'shortcut', command: 'head-next-bar' });
+    expect(editor.getSnapshot().editor.session.editHead).toBe(7_680);
+    dispatch(editor, { type: 'shortcut', command: 'head-end' });
+    expect(editor.getSnapshot().editor.session.editHead).toBe(40_240);
+    expect(
+      editor.getSnapshot().editor.session.viewport.scrollTick,
+    ).toBeGreaterThan(0);
+    dispatch(editor, { type: 'shortcut', command: 'head-start' });
+    expect(editor.getSnapshot().editor.session.editHead).toBe(0);
+    expect(editor.getSnapshot().editor.history).toBe(initialHistory);
+
+    dispatch(editor, { type: 'shortcut', command: 'toggle-playback' });
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(editor.getSnapshot().playing).toBe(true);
+    dispatch(editor, { type: 'shortcut', command: 'head-start' });
+    expect(editor.getSnapshot().playing).toBe(false);
+    expect(editor.getSnapshot().editor.session.editHead).toBe(0);
+
+    dispatch(editor, { type: 'shortcut', command: 'toggle-playback' });
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(editor.getSnapshot().playing).toBe(true);
+    dispatch(editor, { type: 'shortcut', command: 'seek-next-grid' });
+    expect(editor.getSnapshot().playing).toBe(false);
+    expect(editor.getSnapshot().editor.session.editHead).toBe(240);
+    expect(editor.getSnapshot().editor.history).toBe(initialHistory);
+    editor.dispose();
+  });
+
   test('scrubs the edit head with nearest snapping without adding history', () => {
     const editor = createRuntime();
     const initial = editor.getSnapshot();

@@ -2,6 +2,7 @@ import { applyEdit } from '../../core/edit';
 import type { EditCommand, EditError } from '../../core/edit';
 import type { NoteId, Project, Tick, TrackId } from '../../core/model';
 import type { GridSpec } from '../../core/timeline';
+export type SceneSize = Readonly<{ width: number; height: number }>;
 
 export type HeadAfterInsert = 'drag-start' | 'drag-end';
 
@@ -20,6 +21,7 @@ export type EditorSession = Readonly<{
   analysisTrack: 'all' | TrackId;
   headAfterInsert: HeadAfterInsert;
   snapEnabled: boolean;
+  followPlayback: boolean;
   grid: GridSpec;
   viewport: EditorViewport;
 }>;

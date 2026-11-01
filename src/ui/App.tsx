@@ -7,6 +7,7 @@ import type {
 import type { ViewConfig } from '../application/config';
 import { GM_PERCUSSION_CHANNEL } from '../application/scene';
 import { EditorView } from './EditorView';
+import { ScrollBar } from './ScrollBar';
 import { useElementSize } from './useElementSize';
 import { useShortcuts } from './useShortcuts';
 
@@ -131,6 +132,52 @@ export function App({
           </button>
           <button
             type="button"
+            aria-label="曲の先頭へ"
+            onClick={() =>
+              dispatch({ type: 'shortcut', command: 'head-start' })
+            }
+          >
+            ⏮
+          </button>
+          <button
+            type="button"
+            aria-label="前の小節へ"
+            onClick={() =>
+              dispatch({ type: 'shortcut', command: 'head-previous-bar' })
+            }
+          >
+            ◀|
+          </button>
+          <button
+            type="button"
+            aria-label="次の小節へ"
+            onClick={() =>
+              dispatch({ type: 'shortcut', command: 'head-next-bar' })
+            }
+          >
+            |▶
+          </button>
+          <button
+            type="button"
+            aria-label="曲の末尾へ"
+            onClick={() => dispatch({ type: 'shortcut', command: 'head-end' })}
+          >
+            ⏭
+          </button>
+          <button
+            type="button"
+            aria-pressed={snapshot.editor.session.followPlayback}
+            onClick={() =>
+              dispatch({
+                type: 'set-follow-playback',
+                value: !snapshot.editor.session.followPlayback,
+              })
+            }
+          >
+            追従: {snapshot.editor.session.followPlayback ? 'ON' : 'OFF'}
+          </button>
+          <button
+            type="button"
             aria-pressed={
               snapshot.editor.session.headAfterInsert === 'drag-end'
             }
@@ -187,6 +234,36 @@ export function App({
             }
           >
             ＋
+          </button>
+          <button
+            type="button"
+            aria-label="音高を縮小"
+            onClick={() =>
+              dispatch({
+                type: 'zoom-pitch',
+                factor: 1 / viewConfig.zoomButtonFactor,
+                anchorY:
+                  snapshot.scene.geometry.layout.roll.y +
+                  snapshot.scene.geometry.layout.roll.height / 2,
+              })
+            }
+          >
+            ↓
+          </button>
+          <button
+            type="button"
+            aria-label="音高を拡大"
+            onClick={() =>
+              dispatch({
+                type: 'zoom-pitch',
+                factor: viewConfig.zoomButtonFactor,
+                anchorY:
+                  snapshot.scene.geometry.layout.roll.y +
+                  snapshot.scene.geometry.layout.roll.height / 2,
+              })
+            }
+          >
+            ↑
           </button>
           <label className="snap-control">
             スナップ間隔
@@ -338,6 +415,22 @@ export function App({
           viewConfig={viewConfig}
           notePaletteLength={notePaletteLength}
         />
+        {snapshot.scene.scroll !== null && (
+          <>
+            <ScrollBar
+              axis="time"
+              extent={snapshot.scene.scroll.time}
+              rect={snapshot.scene.scroll.timeBar}
+              onIntent={onIntent}
+            />
+            <ScrollBar
+              axis="pitch"
+              extent={snapshot.scene.scroll.pitch}
+              rect={snapshot.scene.scroll.pitchBar}
+              onIntent={onIntent}
+            />
+          </>
+        )}
       </div>
     </main>
   );

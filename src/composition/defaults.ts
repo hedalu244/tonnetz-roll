@@ -44,8 +44,11 @@ export const DEFAULT_GRID = Object.freeze({
 export const MIN_NOTE_DURATION_TICKS = 1 satisfies number;
 export const DEFAULT_VELOCITY = 96 as const satisfies number;
 export const DEFAULT_HEAD_AFTER_INSERT = 'drag-start' satisfies HeadAfterInsert;
+export const DEFAULT_FOLLOW_PLAYBACK = true satisfies boolean;
 export const DEFAULT_DRAG_THRESHOLD_PX = 4 satisfies number;
 export const DEFAULT_PITCH_ROW_HEIGHT_PX = 16 satisfies number;
+export const MIN_PITCH_ROW_HEIGHT_PX = 6 satisfies number;
+export const MAX_PITCH_ROW_HEIGHT_PX = 40 satisfies number;
 export const DEFAULT_PIXELS_PER_QUARTER = 120 satisfies number;
 export const DEFAULT_AUDIO_WAVEFORM =
   'triangle' satisfies AudioConfig['waveform'];
@@ -58,11 +61,13 @@ export const DEFAULT_SCHEDULE_AHEAD_SECONDS = 0.1 satisfies number;
 export const DEFAULT_SCHEDULER_INTERVAL_MS = 25 satisfies number;
 export const DEFAULT_PLAYBACK_START_LEAD_SECONDS = 0.05 satisfies number;
 export const DEFAULT_TONNETZ_HORIZONTAL_RATIO = 1 satisfies number;
-export const DEFAULT_TONNETZ_NODE_RADIUS_PX = 28 satisfies number;
+export const DEFAULT_TONNETZ_NODE_RADIUS_RATIO = 1.75 satisfies number;
+export const DEFAULT_TONNETZ_LABEL_MIN_ROW_HEIGHT_PX = 8 satisfies number;
 export const DEFAULT_NODE_RING_GAP_PX = 3 satisfies number;
 export const DEFAULT_TONNETZ_AREA_WIDTH_PX = 440 satisfies number;
 export const DEFAULT_KEYBOARD_AREA_WIDTH_PX = 96 satisfies number;
 export const DEFAULT_RULER_HEIGHT_PX = 28 satisfies number;
+export const DEFAULT_SCROLLBAR_SIZE_PX = 12 satisfies number;
 export const DEFAULT_MIN_GRID_LINE_SPACING_PX = 10 satisfies number;
 export const DEFAULT_MIN_BAR_LABEL_SPACING_PX = 40 satisfies number;
 export const DEFAULT_MIN_PIXELS_PER_QUARTER = 10 satisfies number;
@@ -100,6 +105,10 @@ export function createDefaultKeymap(): Keymap {
     'toggle-snap': Object.freeze([chord('n')]),
     'seek-previous-grid': Object.freeze([chord('ArrowLeft')]),
     'seek-next-grid': Object.freeze([chord('ArrowRight')]),
+    'head-start': Object.freeze([chord('Home')]),
+    'head-end': Object.freeze([chord('End')]),
+    'head-previous-bar': Object.freeze([chord('ArrowLeft', { ctrl: true })]),
+    'head-next-bar': Object.freeze([chord('ArrowRight', { ctrl: true })]),
     cancel: Object.freeze([chord('Escape')]),
   });
 }
@@ -137,11 +146,15 @@ export function createDefaultViewConfig(): ViewConfig {
   return Object.freeze({
     tonnetzHorizontalForm: DEFAULT_TONNETZ_HORIZONTAL,
     tonnetzHorizontalRatio: DEFAULT_TONNETZ_HORIZONTAL_RATIO,
-    tonnetzNodeRadiusPx: DEFAULT_TONNETZ_NODE_RADIUS_PX,
+    tonnetzNodeRadiusRatio: DEFAULT_TONNETZ_NODE_RADIUS_RATIO,
+    tonnetzLabelMinRowHeightPx: DEFAULT_TONNETZ_LABEL_MIN_ROW_HEIGHT_PX,
     nodeRingGapPx: DEFAULT_NODE_RING_GAP_PX,
     tonnetzAreaWidthPx: DEFAULT_TONNETZ_AREA_WIDTH_PX,
     keyboardAreaWidthPx: DEFAULT_KEYBOARD_AREA_WIDTH_PX,
     rulerHeightPx: DEFAULT_RULER_HEIGHT_PX,
+    scrollbarSizePx: DEFAULT_SCROLLBAR_SIZE_PX,
+    minPitchRowHeightPx: MIN_PITCH_ROW_HEIGHT_PX,
+    maxPitchRowHeightPx: MAX_PITCH_ROW_HEIGHT_PX,
     minGridLineSpacingPx: DEFAULT_MIN_GRID_LINE_SPACING_PX,
     minBarLabelSpacingPx: DEFAULT_MIN_BAR_LABEL_SPACING_PX,
     minPixelsPerQuarter: DEFAULT_MIN_PIXELS_PER_QUARTER,
@@ -254,6 +267,7 @@ export function createDefaultSession(project: Project): EditorSession {
     analysisTrack: 'all',
     headAfterInsert: DEFAULT_HEAD_AFTER_INSERT,
     snapEnabled: true,
+    followPlayback: DEFAULT_FOLLOW_PLAYBACK,
     grid: DEFAULT_GRID,
     viewport: {
       scrollTick: 0 as EditorSession['viewport']['scrollTick'],
