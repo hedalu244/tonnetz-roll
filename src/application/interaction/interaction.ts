@@ -1,10 +1,12 @@
-import { spanFromDrag } from '../../core/geometry';
+import { spanFromDrag, tickToX, xToTick } from '../../core/geometry';
 import type { GridMap, GridSpec } from '../../core/timeline';
 import type {
   DragSpan,
   DurationPolicy,
   Point,
   Rect,
+  SnapPolicy,
+  TimeAxis,
 } from '../../core/geometry';
 import type { KeyChord, Keymap, ShortcutCommand } from '../config';
 import { sameNote } from '../../core/edit';
@@ -36,6 +38,7 @@ import type {
   EditSessionPatch,
   EditorState,
   HeadAfterInsert,
+  LoopRange,
   TrackRow,
   TrackView,
 } from '../editor';
@@ -102,6 +105,16 @@ export type TimeRangeStart = Readonly<{
   dragThresholdPx: number;
 }>;
 
+export type LoopRangeStart = Readonly<{
+  kind: 'loop-range';
+  pointerId: number;
+  startPoint: Point;
+  timeAxis: TimeAxis;
+  snap: SnapPolicy;
+  bounds: Rect;
+  dragThresholdPx: number;
+}>;
+
 export type NoteEditStart = Readonly<{
   kind: 'move' | 'resize-start' | 'resize-end';
   pointerId: number;
@@ -136,7 +149,8 @@ export type GestureStart =
   | NoteEditStart
   | VelocityEditStart
   | MarqueeStart
-  | TimeRangeStart;
+  | TimeRangeStart
+  | LoopRangeStart;
 
 export type GestureState =
   | Readonly<{ status: 'idle' }>
@@ -169,6 +183,13 @@ export type GestureState =
       context: TimeRangeStart;
       rect: Rect | null;
       selection: readonly NoteId[];
+    }>
+  | Readonly<{
+      status: 'active';
+      kind: 'loop-range';
+      context: LoopRangeStart;
+      rect: Rect | null;
+      loopRange: LoopRange | null;
     }>
   | Readonly<{
       status: 'active';
@@ -418,6 +439,18 @@ function snapshotContext(context: GestureStart): GestureStart {
       candidates: Object.freeze(
         context.candidates.map((candidate) => Object.freeze({ ...candidate })),
       ),
+      bounds: Object.freeze({ ...context.bounds }),
+    });
+  }
+  if (context.kind === 'loop-range') {
+    return Object.freeze({
+      ...context,
+      startPoint: Object.freeze({ ...context.startPoint }),
+      timeAxis: Object.freeze({ ...context.timeAxis }),
+      snap: Object.freeze({
+        ...context.snap,
+        grid: Object.freeze({ ...context.snap.grid }),
+      }),
       bounds: Object.freeze({ ...context.bounds }),
     });
   }
@@ -800,6 +833,7 @@ export function gestureHead(state: GestureState): Tick | null {
     state.status === 'idle' ||
     state.kind === 'marquee' ||
     state.kind === 'time-range' ||
+    state.kind === 'loop-range' ||
     state.kind === 'velocity-edit'
   )
     return null;
@@ -857,6 +891,12 @@ export function gestureMarquee(state: GestureState): Rect | null {
   return state.status === 'active' &&
     (state.kind === 'marquee' || state.kind === 'time-range')
     ? state.rect
+    : null;
+}
+
+export function gestureLoopRange(state: GestureState): LoopRange | null {
+  return state.status === 'active' && state.kind === 'loop-range'
+    ? state.loopRange
     : null;
 }
 
@@ -984,6 +1024,52 @@ function moveTimeRange(
   return Object.freeze({ rect, selection: Object.freeze(selection) });
 }
 
+function moveLoopRange(
+  context: LoopRangeStart,
+  previousRect: Rect | null,
+  point: Point,
+): Readonly<{ rect: Rect | null; loopRange: LoopRange | null }> {
+  if (
+    previousRect === null &&
+    Math.abs(point.x - context.startPoint.x) <= context.dragThresholdPx
+  )
+    return Object.freeze({ rect: null, loopRange: null });
+
+  const clampX = (x: number) =>
+    Math.max(
+      context.bounds.x,
+      Math.min(context.bounds.x + context.bounds.width, x),
+    );
+  const startX = clampX(context.startPoint.x);
+  const endX = clampX(point.x);
+  const first = xToTick(context.timeAxis, Math.min(startX, endX), context.snap);
+  const last = xToTick(context.timeAxis, Math.max(startX, endX), context.snap);
+  if (first === last)
+    return Object.freeze({
+      rect: Object.freeze({
+        x: tickToX(context.timeAxis, first),
+        y: context.bounds.y,
+        width: 0,
+        height: context.bounds.height,
+      }),
+      loopRange: null,
+    });
+
+  const start = first < last ? first : last;
+  const end = first < last ? last : first;
+  const x = tickToX(context.timeAxis, start);
+  const right = tickToX(context.timeAxis, end);
+  return Object.freeze({
+    rect: Object.freeze({
+      x,
+      y: context.bounds.y,
+      width: right - x,
+      height: context.bounds.height,
+    }),
+    loopRange: Object.freeze({ start, end }),
+  });
+}
+
 export function reduceGesture(
   state: GestureState,
   input: GestureInput,
@@ -1008,6 +1094,16 @@ export function reduceGesture(
         context,
         rect: null,
         selection: context.baseSelection,
+      });
+      return transition(nextState);
+    }
+    if (context.kind === 'loop-range') {
+      const nextState: GestureState = Object.freeze({
+        status: 'active',
+        kind: 'loop-range',
+        context,
+        rect: null,
+        loopRange: null,
       });
       return transition(nextState);
     }
@@ -1140,6 +1236,28 @@ export function reduceGesture(
     );
   }
 
+  if (state.kind === 'loop-range') {
+    const context = state.context;
+    const next = moveLoopRange(context, state.rect, input.point);
+    if (input.type === 'move')
+      return transition(
+        Object.freeze({
+          status: 'active',
+          kind: 'loop-range',
+          context,
+          ...next,
+        }),
+      );
+    return transition(
+      IDLE_STATE,
+      Object.freeze({
+        command: null,
+        after: Object.freeze({}),
+        loopRange: next.loopRange,
+      }),
+    );
+  }
+
   if (state.kind === 'note-edit') {
     const context = state.context;
     const dx = input.point.x - context.startPoint.x;
@@ -1258,6 +1376,8 @@ const SHORTCUT_COMMANDS: readonly ShortcutCommand[] = Object.freeze([
   'undo',
   'redo',
   'toggle-playback',
+  'toggle-loop',
+  'toggle-metronome',
   'toggle-snap',
   'seek-previous-grid',
   'seek-next-grid',

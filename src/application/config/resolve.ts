@@ -58,6 +58,7 @@ function preferencesFrom(
     'snapEnabled',
     'grid',
     'followPlayback',
+    'metronomeEnabled',
     'pasteToSourceTrack',
     'velocityLaneVisible',
   ] as const;
@@ -84,6 +85,7 @@ function preferencesFrom(
     key:
       | 'snapEnabled'
       | 'followPlayback'
+      | 'metronomeEnabled'
       | 'pasteToSourceTrack'
       | 'velocityLaneVisible',
     fallback: boolean,
@@ -133,6 +135,10 @@ function preferencesFrom(
     followPlayback: booleanPreference(
       'followPlayback',
       defaults.followPlayback,
+    ),
+    metronomeEnabled: booleanPreference(
+      'metronomeEnabled',
+      defaults.metronomeEnabled,
     ),
     pasteToSourceTrack: booleanPreference(
       'pasteToSourceTrack',
@@ -342,6 +348,7 @@ function patchShapeIssues(patch: unknown): readonly ConfigIssue[] {
           'snapEnabled',
           'grid',
           'followPlayback',
+          'metronomeEnabled',
           'pasteToSourceTrack',
           'velocityLaneVisible',
         ],

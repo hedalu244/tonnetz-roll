@@ -14,6 +14,8 @@ export type EditorViewport = Readonly<{
   tonnetzPanX: number;
 }>;
 
+export type LoopRange = Readonly<{ start: Tick; end: Tick }>;
+
 export type EditorSession = Readonly<{
   editHead: Tick;
   selection: readonly NoteId[];
@@ -22,6 +24,9 @@ export type EditorSession = Readonly<{
   headAfterInsert: HeadAfterInsert;
   snapEnabled: boolean;
   followPlayback: boolean;
+  loop: LoopRange | null;
+  loopEnabled: boolean;
+  metronomeEnabled: boolean;
   pasteToSourceTrack: boolean;
   velocityLaneVisible: boolean;
   grid: GridSpec;

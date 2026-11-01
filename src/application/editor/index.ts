@@ -5,6 +5,7 @@ export type {
   EditorViewport,
   SceneSize,
   HeadAfterInsert,
+  LoopRange,
 } from './editor';
 export {
   canRedo,

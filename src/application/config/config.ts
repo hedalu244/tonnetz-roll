@@ -37,6 +37,8 @@ export type ShortcutCommand =
   | 'undo'
   | 'redo'
   | 'toggle-playback'
+  | 'toggle-loop'
+  | 'toggle-metronome'
   | 'toggle-snap'
   | 'seek-previous-grid'
   | 'seek-next-grid'
@@ -85,6 +87,7 @@ export type UserPreferences = Readonly<{
   snapEnabled: boolean;
   grid: GridSpec;
   followPlayback: boolean;
+  metronomeEnabled: boolean;
   pasteToSourceTrack: boolean;
   velocityLaneVisible: boolean;
 }>;
@@ -133,6 +136,10 @@ export type AudioConfig = Readonly<{
   scheduleAheadSeconds: number;
   schedulerIntervalMs: number;
   startLeadSeconds: number;
+  metronomeBarHz: number;
+  metronomeBeatHz: number;
+  metronomeClickSeconds: number;
+  metronomeVelocity: number;
 }>;
 
 export type OklchColor = `oklch(${string})`;

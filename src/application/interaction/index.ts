@@ -22,12 +22,14 @@ export type {
   MarqueeStart,
   TimeRangeCandidate,
   TimeRangeStart,
+  LoopRangeStart,
   PointerButton,
   ShortcutContext,
 } from './interaction';
 export {
   gestureHead,
   gestureMarquee,
+  gestureLoopRange,
   gesturePreviews,
   gestureHiddenNoteIds,
   gestureSelection,

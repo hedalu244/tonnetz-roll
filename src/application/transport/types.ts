@@ -6,6 +6,7 @@ import type {
   Tick,
   TrackId,
 } from '../../core/model';
+import type { LoopRange } from '../editor';
 
 export type PlaybackPlanEntry = Readonly<{
   note: Note;
@@ -26,6 +27,12 @@ export type TransportState =
       project: Project;
       plan: readonly PlaybackPlanEntry[];
       transportEnd: AudioSeconds;
+      loop: Readonly<{
+        startTick: Tick;
+        endTick: Tick;
+        startSeconds: number;
+        endSeconds: number;
+      }> | null;
     }>;
 
 export type AudioTimeRange = Readonly<{
@@ -37,6 +44,9 @@ export type AudioTimeRange = Readonly<{
 export type PlaybackOptions = Readonly<{
   includeSustainedAtStart: boolean;
   audibleTrackIds: ReadonlySet<TrackId>;
+  metronome: boolean;
 }>;
+
+export type { LoopRange };
 
 export type PlayingState = Extract<TransportState, { status: 'playing' }>;

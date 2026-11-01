@@ -191,6 +191,24 @@ export function App({
           </button>
           <button
             type="button"
+            aria-pressed={snapshot.editor.session.loopEnabled}
+            onClick={() =>
+              dispatch({ type: 'shortcut', command: 'toggle-loop' })
+            }
+          >
+            ループ
+          </button>
+          <button
+            type="button"
+            aria-pressed={snapshot.editor.session.metronomeEnabled}
+            onClick={() =>
+              dispatch({ type: 'shortcut', command: 'toggle-metronome' })
+            }
+          >
+            メトロノーム
+          </button>
+          <button
+            type="button"
             aria-label="曲の先頭へ"
             onClick={() =>
               dispatch({ type: 'shortcut', command: 'head-start' })

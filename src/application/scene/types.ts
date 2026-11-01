@@ -193,6 +193,7 @@ export type EditorScene = Readonly<{
   ruler: Readonly<{
     bars: readonly RulerBar[];
     marks: readonly RulerMark[];
+    loop: Readonly<{ x: number; width: number; enabled: boolean }> | null;
   }>;
   scroll: Readonly<{
     time: ScrollExtent;

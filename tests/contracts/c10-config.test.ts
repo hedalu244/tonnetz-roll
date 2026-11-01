@@ -89,6 +89,33 @@ describe('C10 config resolution', () => {
     ]);
   });
 
+  test('persists the metronome preference without including project loop state', () => {
+    const changed = applyConfigPatch(
+      defaults,
+      deepFreeze({ preferences: { metronomeEnabled: true } }),
+    );
+    expect(changed.ok).toBe(true);
+    if (!changed.ok) throw new Error('metronome preference patch is invalid');
+    expect(changed.value.preferences.metronomeEnabled).toBe(true);
+
+    const loaded = resolveConfig(
+      defaults,
+      deepFreeze({
+        version: 1,
+        preferences: {
+          metronomeEnabled: true,
+          loop: { start: 0, end: 960 },
+          loopEnabled: true,
+        },
+      }),
+    );
+    expect(loaded.config.preferences.metronomeEnabled).toBe(true);
+    expect(loaded.diagnostics.map(({ path }) => path)).toEqual([
+      'preferences.loop',
+      'preferences.loopEnabled',
+    ]);
+  });
+
   test('resets an invalid key combination for its command', () => {
     const result = resolveConfig(defaults, {
       version: 1,

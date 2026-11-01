@@ -995,6 +995,16 @@ export function buildScene(input: SceneInput): EditorScene {
     ruler: Object.freeze({
       bars: buildRulerBars(input, geometry),
       marks: buildRulerMarks(input, geometry),
+      loop:
+        input.session.loop === null
+          ? null
+          : Object.freeze({
+              x: tickToX(geometry.timeAxis, input.session.loop.start),
+              width:
+                tickToX(geometry.timeAxis, input.session.loop.end) -
+                tickToX(geometry.timeAxis, input.session.loop.start),
+              enabled: input.session.loopEnabled,
+            }),
     }),
     scroll: extents.ok
       ? Object.freeze({

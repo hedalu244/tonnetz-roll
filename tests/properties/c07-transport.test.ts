@@ -10,7 +10,11 @@ import {
   type TrackId,
 } from '../../src/core/model';
 import { tickToSeconds } from '../../src/core/timeline';
-import { planWindow, startTransport } from '../../src/application/transport';
+import {
+  planWindow,
+  startTransport,
+  sustainedVoiceIds,
+} from '../../src/application/transport';
 import { createProject, deepFreeze } from '../fixtures/project';
 
 function audioSeconds(value: number) {
@@ -80,6 +84,7 @@ describe('C07 transport properties', () => {
             startTick as Tick,
             runResult.value,
             audioStartedAt,
+            null,
           );
 
           const lastEnd = Math.max(
@@ -125,6 +130,7 @@ describe('C07 transport properties', () => {
                   audibleTrackIds: new Set(
                     state.plan.map(({ note }) => note.trackId),
                   ),
+                  metronome: false,
                 },
               );
               for (const plan of plans) {
@@ -147,6 +153,172 @@ describe('C07 transport properties', () => {
             expectedStarts,
           );
           expect(new Set(voiceIds).size).toBe(expectedStarts.length);
+        },
+      ),
+    );
+  });
+
+  test('produces the same loop voices when an audio range is split at arbitrary points', () => {
+    fc.assert(
+      fc.property(
+        fc.integer({ min: 50, max: 2400 }),
+        fc.array(fc.integer({ min: 0, max: 960 }), {
+          minLength: 1,
+          maxLength: 10,
+        }),
+        fc.array(fc.integer({ min: 0, max: 2400 }), { maxLength: 12 }),
+        (durationMs, starts, cuts) => {
+          const base = createProject();
+          const notes: Note[] = starts.map((start, index) => ({
+            ...base.notes[0]!,
+            id: `loop-property-${index}` as NoteId,
+            trackId: 'track-1' as TrackId,
+            start: start as Tick,
+            duration: (120 + (index % 3) * 240) as TickDuration,
+          }));
+          const project = deepFreeze(createProject({ notes }));
+          const run = makeRunId('loop-property-run');
+          if (!run.ok) throw new Error('property run ID is invalid');
+          const startedAt = audioSeconds(2);
+          const state = startTransport(
+            project,
+            0 as Tick,
+            run.value,
+            startedAt,
+            deepFreeze({ start: 0 as Tick, end: 960 as Tick }),
+          );
+          if (state === null)
+            throw new Error('loop property transport did not start');
+
+          const end = 2 + durationMs / 1000;
+          const boundaries = [
+            2,
+            ...cuts
+              .map((cut) => 2 + cut / 1000)
+              .filter((cut) => cut > 2 && cut < end),
+            end,
+          ]
+            .sort((left, right) => left - right)
+            .filter(
+              (value, index, all) => index === 0 || value !== all[index - 1],
+            );
+          const options = {
+            includeSustainedAtStart: false,
+            audibleTrackIds: new Set(
+              state.plan.map(({ note }) => note.trackId),
+            ),
+            metronome: false,
+          } as const;
+          const all = planWindow(
+            state,
+            {
+              from: startedAt,
+              to: audioSeconds(end),
+              initial: false,
+            },
+            options,
+          ).map(({ voiceId, startsAt, endsAt }) => [
+            String(voiceId),
+            startsAt,
+            endsAt,
+          ]);
+          const partitioned = boundaries.slice(0, -1).flatMap((from, index) =>
+            planWindow(
+              state,
+              {
+                from: audioSeconds(from),
+                to: audioSeconds(boundaries[index + 1]!),
+                initial: false,
+              },
+              options,
+            ).map(({ voiceId, startsAt, endsAt }) => [
+              String(voiceId),
+              startsAt,
+              endsAt,
+            ]),
+          );
+
+          expect(partitioned).toEqual(all);
+        },
+      ),
+    );
+  });
+
+  test('replays a note at the loop start across inexact tempo and tick pairs', () => {
+    fc.assert(
+      fc.property(
+        fc.constantFrom(
+          { microsecondsPerQuarter: 487013, loopStart: 7 },
+          { microsecondsPerQuarter: 500000, loopStart: 5 },
+          { microsecondsPerQuarter: 499999, loopStart: 15 },
+          { microsecondsPerQuarter: 523107, loopStart: 23 },
+        ),
+        ({ microsecondsPerQuarter, loopStart }) => {
+          const base = createProject();
+          const note: Note = {
+            ...base.notes[0]!,
+            id: 'loop-start-property' as NoteId,
+            trackId: 'track-1' as TrackId,
+            start: loopStart as Tick,
+            duration: 24 as TickDuration,
+          };
+          const project = deepFreeze(
+            createProject({
+              ppq: 96,
+              tempoMap: [
+                {
+                  at: 0 as Tick,
+                  microsecondsPerQuarter,
+                },
+              ],
+              notes: [note],
+            }),
+          );
+          const run = makeRunId('loop-start-property-run');
+          if (!run.ok) throw new Error('property run ID is invalid');
+          const startedAt = audioSeconds(2);
+          const loopEnd = loopStart + 96;
+          const state = startTransport(
+            project,
+            0 as Tick,
+            run.value,
+            startedAt,
+            deepFreeze({ start: loopStart as Tick, end: loopEnd as Tick }),
+          );
+          if (state === null)
+            throw new Error('loop start property transport did not start');
+
+          const passStart =
+            startedAt + tickToSeconds(project, loopEnd) - state.startSeconds;
+          const passEnd = passStart + tickToSeconds(project, note.duration);
+          const options = {
+            includeSustainedAtStart: false,
+            audibleTrackIds: new Set([note.trackId]),
+            metronome: false,
+          } as const;
+          const plans = planWindow(
+            state,
+            {
+              from: audioSeconds(passStart),
+              to: audioSeconds(passEnd),
+              initial: false,
+            },
+            options,
+          );
+
+          expect(plans).toHaveLength(1);
+          expect(plans[0]).toMatchObject({
+            startsAt: audioSeconds(passStart),
+          });
+          expect(String(plans[0]!.voiceId)).toMatch(/:1$/);
+          expect(
+            sustainedVoiceIds(
+              state,
+              new Set([note.trackId]),
+              audioSeconds(passStart),
+              audioSeconds(passEnd),
+            ).map(String),
+          ).toEqual([String(plans[0]!.voiceId)]);
         },
       ),
     );

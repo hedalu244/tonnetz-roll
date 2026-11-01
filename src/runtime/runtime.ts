@@ -38,6 +38,7 @@ import { buildScene, hitTest } from '../application/scene';
 import type { EditorScene, Hit, SceneSize } from '../application/scene';
 import {
   gestureMarquee,
+  gestureLoopRange,
   gestureHead,
   gesturePreviews,
   gestureHiddenNoteIds,
@@ -67,6 +68,7 @@ import type {
   NoteEditTarget,
   NoteEditStart,
   TimeRangeStart,
+  LoopRangeStart,
   VelocityEditStart,
   HeadScrubState,
   Notice,
@@ -145,6 +147,7 @@ import type { AudioError } from '../ports';
 import {
   playbackTick,
   planWindow,
+  metronomeVoices,
   startTransport,
   sustainedVoiceIds,
   transportEndsAt,
@@ -218,6 +221,15 @@ function sameGesturePreview(left: GestureState, right: GestureState): boolean {
         ? right.rect === null
         : right.rect !== null && sameRect(left.rect, right.rect)) &&
       sameSelection(left.selection, right.selection)
+    );
+  }
+  if (left.kind === 'loop-range' && right.kind === 'loop-range') {
+    return (
+      (left.rect === null
+        ? right.rect === null
+        : right.rect !== null && sameRect(left.rect, right.rect)) &&
+      left.loopRange?.start === right.loopRange?.start &&
+      left.loopRange?.end === right.loopRange?.end
     );
   }
   if (left.kind === 'note-edit' && right.kind === 'note-edit') {
@@ -328,8 +340,15 @@ export function createEditor(
   function makeScene(): EditorScene {
     const movingHead = gestureHead(gesture);
     const selection = gestureSelection(gesture);
+    const gestureLoop = gestureLoopRange(gesture);
+    const loopGestureActive =
+      gesture.status === 'active' && gesture.kind === 'loop-range';
     const session = {
       ...editor.session,
+      loop: loopGestureActive ? gestureLoop : editor.session.loop,
+      loopEnabled: loopGestureActive
+        ? gestureLoop !== null
+        : editor.session.loopEnabled,
       ...(movingHead === null ? {} : { editHead: movingHead }),
       ...(selection === null ? {} : { selection }),
     };
@@ -531,7 +550,7 @@ export function createEditor(
     state: Extract<TransportState, { status: 'playing' }>,
     from: number,
     to: number,
-    initial: boolean,
+    isInitial: boolean,
   ): boolean {
     const fromTime = makeAudioSeconds(from);
     const toTime = makeAudioSeconds(to);
@@ -539,13 +558,31 @@ export function createEditor(
       stopWithNotice('再生時刻を計算できません。');
       return false;
     }
-    const voices = planWindow(
-      state,
-      { from: fromTime.value, to: toTime.value, initial },
-      {
-        includeSustainedAtStart: true,
-        audibleTrackIds: audibleTrackIds(editor.project, editor.session),
-      },
+    const options = {
+      includeSustainedAtStart: true,
+      audibleTrackIds: audibleTrackIds(editor.project, editor.session),
+      metronome: editor.session.metronomeEnabled,
+    } as const;
+    const range = {
+      from: fromTime.value,
+      to: toTime.value,
+      initial: isInitial,
+    } as const;
+    const noteVoices = planWindow(state, range, options);
+    const velocity = makeVelocity(initial.audio.metronomeVelocity);
+    const clickVoices =
+      options.metronome && velocity.ok
+        ? metronomeVoices(state, range, {
+            barHz: initial.audio.metronomeBarHz,
+            beatHz: initial.audio.metronomeBeatHz,
+            seconds: initial.audio.metronomeClickSeconds,
+            velocity: velocity.value,
+          })
+        : Object.freeze([]);
+    const voices = Object.freeze(
+      [...noteVoices, ...clickVoices].sort(
+        (left, right) => left.startsAt - right.startsAt,
+      ),
     );
     const result = ports.audio.schedule(state.runId, voices);
     if (!result.ok) {
@@ -672,6 +709,7 @@ export function createEditor(
         editor.session.editHead,
         runId,
         startTime.value,
+        editor.session.loopEnabled ? editor.session.loop : null,
       );
       if (state === null) {
         publishSnapshot();
@@ -832,6 +870,8 @@ export function createEditor(
       preferences.grid = session.grid;
     if (previousSession.followPlayback !== session.followPlayback)
       preferences.followPlayback = session.followPlayback;
+    if (previousSession.metronomeEnabled !== session.metronomeEnabled)
+      preferences.metronomeEnabled = session.metronomeEnabled;
     if (previousSession.pasteToSourceTrack !== session.pasteToSourceTrack)
       preferences.pasteToSourceTrack = session.pasteToSourceTrack;
     if (previousSession.velocityLaneVisible !== session.velocityLaneVisible)
@@ -1257,7 +1297,12 @@ export function createEditor(
     handleAudition(transition.audition);
 
     if (transition.commit !== null) {
-      if (transition.commit.command === null) {
+      if ('loopRange' in transition.commit) {
+        updateSession({
+          loop: transition.commit.loopRange ?? null,
+          loopEnabled: transition.commit.loopRange !== null,
+        });
+      } else if (transition.commit.command === null) {
         const selection = transition.commit.after.selection;
         if (selection !== undefined && selection !== 'affected')
           updateSession({ selection });
@@ -1416,6 +1461,8 @@ export function createEditor(
     const session: EditorSession = {
       ...editor.session,
       editHead,
+      loop: null,
+      loopEnabled: false,
       selection: [],
       editTrackId: editTrack.id,
       trackViews,
@@ -1856,6 +1903,8 @@ export function createEditor(
       intent.point.y >= bounds.y &&
       intent.point.y < bounds.y + bounds.height;
     if (intent.button === 'right') {
+      if (intent.area === 'ruler' && !isPlaybackLocked())
+        beginLoopRange(intent.point, intent.pointerId, scene);
       if (intent.area === 'roll' && inRoll)
         beginMarquee(intent.point, intent.pointerId, 'right', scene);
       return;
@@ -2028,6 +2077,23 @@ export function createEditor(
       bounds,
       originTick: scene.geometry.timeAxis.originTick,
       pixelsPerTick: scene.geometry.timeAxis.pixelsPerTick,
+      dragThresholdPx: initial.interaction.dragThresholdPx,
+    });
+    gesture = reduceGesture(gesture, { type: 'begin', context }).state;
+  }
+
+  function beginLoopRange(
+    point: Point,
+    pointerId: number,
+    scene: EditorScene,
+  ): void {
+    const context: LoopRangeStart = Object.freeze({
+      kind: 'loop-range',
+      pointerId,
+      startPoint: point,
+      timeAxis: scene.geometry.timeAxis,
+      snap: snapPolicy('nearest'),
+      bounds: scene.geometry.layout.ruler,
       dragThresholdPx: initial.interaction.dragThresholdPx,
     });
     gesture = reduceGesture(gesture, { type: 'begin', context }).state;
@@ -2428,6 +2494,13 @@ export function createEditor(
         return;
       case 'toggle-playback':
         togglePlayback(false);
+        return;
+      case 'toggle-loop':
+        if (editor.session.loop !== null)
+          updateSession({ loopEnabled: !editor.session.loopEnabled });
+        return;
+      case 'toggle-metronome':
+        updateSession({ metronomeEnabled: !editor.session.metronomeEnabled });
         return;
       case 'toggle-snap':
         updateSession({ snapEnabled: !editor.session.snapEnabled });

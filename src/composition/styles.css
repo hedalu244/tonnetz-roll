@@ -838,6 +838,17 @@ dialog h2 {
   fill: var(--color-surface);
 }
 
+.time-axis-loop {
+  fill: oklch(0.7 0.16 145 / 18%);
+  stroke: oklch(0.78 0.16 145 / 55%);
+  stroke-width: 1;
+}
+
+.time-axis-loop--enabled {
+  fill: oklch(0.7 0.16 145 / 30%);
+  stroke: oklch(0.82 0.18 145);
+}
+
 .time-axis-region {
   cursor: ew-resize;
 }

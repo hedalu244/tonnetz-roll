@@ -53,6 +53,8 @@ export const DEFAULT_VELOCITY = 96 as const satisfies number;
 export const DEFAULT_HEAD_AFTER_INSERT = 'drag-start' satisfies HeadAfterInsert;
 export const DEFAULT_SNAP_ENABLED = true satisfies boolean;
 export const DEFAULT_FOLLOW_PLAYBACK = true satisfies boolean;
+export const DEFAULT_LOOP_ENABLED = false satisfies boolean;
+export const DEFAULT_METRONOME_ENABLED = false satisfies boolean;
 export const DEFAULT_PASTE_TO_SOURCE_TRACK = false satisfies boolean;
 export const DEFAULT_VELOCITY_LANE_VISIBLE = false satisfies boolean;
 export const DEFAULT_VELOCITY_LANE_HEIGHT_PX = 96 satisfies number;
@@ -72,6 +74,10 @@ export const DEFAULT_AUDITION_MAX_SECONDS = 60 satisfies number;
 export const DEFAULT_SCHEDULE_AHEAD_SECONDS = 0.1 satisfies number;
 export const DEFAULT_SCHEDULER_INTERVAL_MS = 25 satisfies number;
 export const DEFAULT_PLAYBACK_START_LEAD_SECONDS = 0.05 satisfies number;
+export const DEFAULT_METRONOME_BAR_HZ = 1760 satisfies number;
+export const DEFAULT_METRONOME_BEAT_HZ = 880 satisfies number;
+export const DEFAULT_METRONOME_CLICK_SECONDS = 0.03 satisfies number;
+export const DEFAULT_METRONOME_VELOCITY = 100 satisfies number;
 export const DEFAULT_TONNETZ_HORIZONTAL_RATIO = 1 satisfies number;
 export const DEFAULT_TONNETZ_NODE_RADIUS_RATIO = 1.75 satisfies number;
 export const DEFAULT_TONNETZ_LABEL_MIN_ROW_HEIGHT_PX = 8 satisfies number;
@@ -133,6 +139,8 @@ export function createDefaultKeymap(): Keymap {
       chord('z', { meta: true, shift: true }),
     ]),
     'toggle-playback': Object.freeze([chord('Space')]),
+    'toggle-loop': Object.freeze([chord('l')]),
+    'toggle-metronome': Object.freeze([chord('c')]),
     'toggle-snap': Object.freeze([chord('n')]),
     'seek-previous-grid': Object.freeze([chord('ArrowLeft')]),
     'seek-next-grid': Object.freeze([chord('ArrowRight')]),
@@ -234,6 +242,7 @@ export function createDefaultAppConfig(): AppConfig {
       snapEnabled: DEFAULT_SNAP_ENABLED,
       grid: DEFAULT_GRID,
       followPlayback: DEFAULT_FOLLOW_PLAYBACK,
+      metronomeEnabled: DEFAULT_METRONOME_ENABLED,
       pasteToSourceTrack: DEFAULT_PASTE_TO_SOURCE_TRACK,
       velocityLaneVisible: DEFAULT_VELOCITY_LANE_VISIBLE,
     }),
@@ -252,6 +261,10 @@ export function createDefaultAudioConfig(): AudioConfig {
     scheduleAheadSeconds: DEFAULT_SCHEDULE_AHEAD_SECONDS,
     schedulerIntervalMs: DEFAULT_SCHEDULER_INTERVAL_MS,
     startLeadSeconds: DEFAULT_PLAYBACK_START_LEAD_SECONDS,
+    metronomeBarHz: DEFAULT_METRONOME_BAR_HZ,
+    metronomeBeatHz: DEFAULT_METRONOME_BEAT_HZ,
+    metronomeClickSeconds: DEFAULT_METRONOME_CLICK_SECONDS,
+    metronomeVelocity: DEFAULT_METRONOME_VELOCITY,
   });
 }
 
@@ -393,6 +406,9 @@ export function createDefaultSession(project: Project): EditorSession {
     headAfterInsert: DEFAULT_HEAD_AFTER_INSERT,
     snapEnabled: DEFAULT_SNAP_ENABLED,
     followPlayback: DEFAULT_FOLLOW_PLAYBACK,
+    loop: null,
+    loopEnabled: DEFAULT_LOOP_ENABLED,
+    metronomeEnabled: DEFAULT_METRONOME_ENABLED,
     pasteToSourceTrack: DEFAULT_PASTE_TO_SOURCE_TRACK,
     velocityLaneVisible: DEFAULT_VELOCITY_LANE_VISIBLE,
     grid: DEFAULT_GRID,

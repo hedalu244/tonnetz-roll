@@ -1,5 +1,31 @@
 import { expect, test } from '@playwright/test';
 
+test('sets a loop with a ruler right-drag and toggles it with L', async ({
+  page,
+}) => {
+  await page.goto('/');
+  const ruler = await page.getByTestId('time-axis-area').boundingBox();
+  if (ruler === null) throw new Error('時間軸の座標を取得できません。');
+  const start = { x: ruler.x + 12, y: ruler.y + ruler.height / 2 };
+  const end = { x: ruler.x + 160, y: start.y };
+
+  await page.mouse.move(start.x, start.y);
+  await page.mouse.down({ button: 'right' });
+  await page.mouse.move(end.x, end.y, { steps: 5 });
+  await page.mouse.up({ button: 'right' });
+
+  const loop = page.getByTestId('loop-range');
+  await expect(loop).toBeVisible();
+  await expect(loop).toHaveAttribute('data-enabled', 'true');
+  const loopButton = page.getByRole('button', { name: 'ループ' });
+  await expect(loopButton).toHaveAttribute('aria-pressed', 'true');
+
+  await page.keyboard.press('l');
+  await expect(loopButton).toHaveAttribute('aria-pressed', 'false');
+  await expect(loop).toBeVisible();
+  await expect(loop).toHaveAttribute('data-enabled', 'false');
+});
+
 test('plays notes with a moving playhead, stops by Space, and stops at the natural end', async ({
   page,
 }) => {

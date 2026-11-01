@@ -408,12 +408,14 @@ const VelocityRegion = memo(function VelocityRegion({
 type TimeAxisProps = Readonly<{
   bars: EditorScene['ruler']['bars'];
   marks: EditorScene['ruler']['marks'];
+  loop: EditorScene['ruler']['loop'];
   area: EditorScene['geometry']['layout']['ruler'];
 }>;
 
 const TimeAxisRegion = memo(function TimeAxisRegion({
   bars,
   marks,
+  loop,
   area,
 }: TimeAxisProps) {
   return (
@@ -425,6 +427,18 @@ const TimeAxisRegion = memo(function TimeAxisRegion({
         width={area.width}
         height={area.height}
       />
+      {loop !== null && (
+        <rect
+          className={`time-axis-loop ${loop.enabled ? 'time-axis-loop--enabled' : ''}`}
+          data-testid="loop-range"
+          data-enabled={loop.enabled}
+          x={loop.x}
+          y={area.y}
+          width={loop.width}
+          height={area.height}
+          pointerEvents="none"
+        />
+      )}
       <g transform={`translate(0 ${area.y})`}>
         {bars.map((bar) => (
           <g key={`bar-${bar.tick}`}>
@@ -631,7 +645,7 @@ export const EditorView = memo(function EditorView({
         const point = pointFromEvent(event);
         const area = areaAtPoint(scene, point);
         if (area === null) return;
-        if (event.button === 2 && area !== 'roll') return;
+        if (event.button === 2 && area !== 'roll' && area !== 'ruler') return;
         event.currentTarget.setPointerCapture(event.pointerId);
         onIntent({
           type: 'pointer-down',
@@ -759,6 +773,7 @@ export const EditorView = memo(function EditorView({
         <TimeAxisRegion
           bars={scene.ruler.bars}
           marks={scene.ruler.marks}
+          loop={scene.ruler.loop}
           area={layout.ruler}
         />
       </g>

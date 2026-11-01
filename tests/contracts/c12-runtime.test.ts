@@ -240,6 +240,101 @@ describe('C12 runtime', () => {
     editor.dispose();
   });
 
+  test('sets a loop with a ruler right-drag, previews it, and clears it on click', () => {
+    const editor = createRuntime();
+    const scene = editor.getSnapshot().scene;
+    const { timeAxis, layout } = scene.geometry;
+    const y = layout.ruler.y + layout.ruler.height / 2;
+    const start = { x: tickToX(timeAxis, 240 as Tick), y };
+    const end = { x: tickToX(timeAxis, 960 as Tick), y };
+
+    dispatch(editor, {
+      type: 'pointer-down',
+      area: 'ruler',
+      point: start,
+      pointerId: 41,
+      button: 'right',
+    });
+    dispatch(editor, { type: 'pointer-move', pointerId: 41, point: end });
+    expect(editor.getSnapshot().scene.ruler.loop).toEqual({
+      x: start.x,
+      width: end.x - start.x,
+      enabled: true,
+    });
+    dispatch(editor, { type: 'pointer-up', pointerId: 41, point: end });
+    expect(editor.getSnapshot().editor.session.loop).toEqual({
+      start: 240,
+      end: 960,
+    });
+    expect(editor.getSnapshot().editor.session.loopEnabled).toBe(true);
+
+    const previewStart = { x: tickToX(timeAxis, 1200 as Tick), y };
+    const previewEnd = { x: tickToX(timeAxis, 1920 as Tick), y };
+    dispatch(editor, {
+      type: 'pointer-down',
+      area: 'ruler',
+      point: previewStart,
+      pointerId: 42,
+      button: 'right',
+    });
+    dispatch(editor, {
+      type: 'pointer-move',
+      pointerId: 42,
+      point: previewEnd,
+    });
+    dispatch(editor, { type: 'shortcut', command: 'cancel' });
+    expect(editor.getSnapshot().editor.session.loop).toEqual({
+      start: 240,
+      end: 960,
+    });
+    expect(editor.getSnapshot().gestureActive).toBe(false);
+
+    dispatch(editor, { type: 'shortcut', command: 'toggle-loop' });
+    expect(editor.getSnapshot().editor.session.loopEnabled).toBe(false);
+    dispatch(editor, { type: 'shortcut', command: 'toggle-loop' });
+    expect(editor.getSnapshot().editor.session.loopEnabled).toBe(true);
+
+    const click = { x: tickToX(timeAxis, 480 as Tick), y };
+    dispatch(editor, {
+      type: 'pointer-down',
+      area: 'ruler',
+      point: click,
+      pointerId: 43,
+      button: 'right',
+    });
+    dispatch(editor, { type: 'pointer-up', pointerId: 43, point: click });
+    expect(editor.getSnapshot().editor.session.loop).toBeNull();
+    expect(editor.getSnapshot().editor.session.loopEnabled).toBe(false);
+    editor.dispose();
+  });
+
+  test('does not begin loop-range selection during playback', async () => {
+    const project = createDefaultProject();
+    const note = noteFor(project, 'loop-playback-lock', { u: 0, v: 0 });
+    const editor = createRuntime({ project: { ...project, notes: [note] } });
+    dispatch(editor, { type: 'shortcut', command: 'toggle-playback' });
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(editor.getSnapshot().playing).toBe(true);
+
+    const scene = editor.getSnapshot().scene;
+    const point = {
+      x: tickToX(scene.geometry.timeAxis, 240 as Tick),
+      y: scene.geometry.layout.ruler.y + scene.geometry.layout.ruler.height / 2,
+    };
+    dispatch(editor, {
+      type: 'pointer-down',
+      area: 'ruler',
+      point,
+      pointerId: 44,
+      button: 'right',
+    });
+    expect(editor.getSnapshot().gestureActive).toBe(false);
+    expect(editor.getSnapshot().editor.session.loop).toBeNull();
+    dispatch(editor, { type: 'shortcut', command: 'toggle-playback' });
+    editor.dispose();
+  });
+
   test.each(['cancel-gesture', 'shortcut', 'app-hidden'] as const)(
     'restores the original head when cancelled through %s',
     (cancelPath) => {

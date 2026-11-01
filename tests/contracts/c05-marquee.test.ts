@@ -1,9 +1,11 @@
 import { describe, expect, test } from 'vitest';
 import { makeNoteId, makeTick } from '../../src/core/model';
+import { gridMap } from '../../src/core/timeline';
 import type { NoteId, Tick } from '../../src/core/model';
 import type { Rect } from '../../src/core/geometry';
 import {
   gestureHead,
+  gestureLoopRange,
   gestureMarquee,
   gestureSelection,
   reduceGesture,
@@ -12,8 +14,9 @@ import {
   type GestureState,
   type MarqueeStart,
   type TimeRangeStart,
+  type LoopRangeStart,
 } from '../../src/application/interaction';
-import { deepFreeze } from '../fixtures/project';
+import { createProject, deepFreeze } from '../fixtures/project';
 
 function required<T>(result: { ok: true; value: T } | { ok: false }): T {
   if (!result.ok) throw new Error('marquee fixture value is invalid');
@@ -150,6 +153,49 @@ describe('C05 marquee gesture', () => {
     expect(ended.commit).toBeNull();
     expect(gestureMarquee(ended.state)).toBeNull();
     expect(gestureSelection(ended.state)).toBeNull();
+  });
+
+  test('tracks a snapped loop range, clears it on click, and cancels on Escape', () => {
+    const project = createProject();
+    const loopRange: LoopRangeStart = {
+      kind: 'loop-range',
+      pointerId: 9,
+      startPoint: { x: 20, y: 10 },
+      timeAxis: { originTick: tick(0), originX: 0, pixelsPerTick: 0.1 },
+      snap: {
+        enabled: true,
+        grid: gridMap(project, {
+          noteQuarters: 0.25,
+          kind: 'straight',
+          swing: 0,
+        }),
+        rounding: 'nearest',
+      },
+      bounds: { x: 0, y: 0, width: 100, height: 28 },
+      dragThresholdPx: 4,
+    };
+    const begun = begin(loopRange);
+    const moved = move(begun.state, { x: 73, y: 10 });
+
+    expect(gestureLoopRange(moved.state)).toEqual({
+      start: tick(240),
+      end: tick(720),
+    });
+    expect(gestureHead(moved.state)).toBeNull();
+
+    const committed = end(begun.state, { x: 73, y: 10 });
+    expect(committed.commit?.loopRange).toEqual({
+      start: tick(240),
+      end: tick(720),
+    });
+    expect(end(begun.state, { x: 20, y: 10 }).commit?.loopRange).toBeNull();
+
+    const canceled = reduceGesture(moved.state, {
+      type: 'cancel',
+      reason: 'escape',
+    });
+    expect(canceled.commit).toBeNull();
+    expect(gestureLoopRange(canceled.state)).toBeNull();
   });
 
   test('selects overlapping candidates and excludes candidates touching an edge', () => {

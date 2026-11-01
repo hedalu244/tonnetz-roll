@@ -4,7 +4,12 @@ import type { NoteId, Project, Tick } from '../../core/model';
 import { editableSelection, validEditTrackId } from './tracks';
 import type { EditorSession } from './session';
 
-export type { EditorSession, EditorViewport, HeadAfterInsert } from './session';
+export type {
+  EditorSession,
+  EditorViewport,
+  HeadAfterInsert,
+  LoopRange,
+} from './session';
 export type SceneSize = Readonly<{ width: number; height: number }>;
 
 export type EditSessionPatch = Readonly<{
@@ -56,6 +61,7 @@ function createSession(session: EditorSession): EditorSession {
       ),
     ),
     grid: Object.freeze({ ...session.grid }),
+    loop: session.loop === null ? null : Object.freeze({ ...session.loop }),
     viewport: Object.freeze({ ...session.viewport }),
   });
 }

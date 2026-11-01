@@ -18,13 +18,14 @@ import {
 import type { GridMap } from '../../core/timeline';
 import { gridLineAt, gridShiftAtLeast, gridSteps } from '../../core/timeline';
 import type { EditCommand } from '../../core/edit';
-import type { EditSessionPatch, HeadAfterInsert } from '../editor';
+import type { EditSessionPatch, HeadAfterInsert, LoopRange } from '../editor';
 
 export type NoteEditTarget = Readonly<{ note: Note; midi: MidiNote }>;
 
 export type GestureCommit = Readonly<{
   command: EditCommand | null;
   after: EditSessionPatch;
+  loopRange?: LoopRange | null;
 }>;
 
 export type NoteCommandContext = Readonly<{
