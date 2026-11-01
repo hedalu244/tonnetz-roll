@@ -98,7 +98,12 @@ describe('C09 SMF export', () => {
           ppq,
           tracks: [
             base.tracks[0]!,
-            { id: 'track-2' as Note['trackId'], name: 'Bass', midiChannel: 1 },
+            {
+              id: 'track-2' as Note['trackId'],
+              name: 'Bass',
+              midiChannel: 1,
+              colorIndex: 1,
+            },
           ],
           notes: [
             note(base, 'note-lead', {
@@ -207,8 +212,14 @@ describe('C09 SMF export', () => {
             id: 'empty-track' as Note['trackId'],
             name: 'Empty',
             midiChannel: 1,
+            colorIndex: 1,
           },
-          { id: 'drums' as Note['trackId'], name: 'Drums', midiChannel: 9 },
+          {
+            id: 'drums' as Note['trackId'],
+            name: 'Drums',
+            midiChannel: 9,
+            colorIndex: 2,
+          },
         ],
         notes: [
           note(base, 'lead'),
@@ -243,7 +254,12 @@ describe('C09 SMF export', () => {
       createProject({
         tracks: [
           base.tracks[0]!,
-          { id: 'track-2' as Note['trackId'], name: 'Other', midiChannel: 0 },
+          {
+            id: 'track-2' as Note['trackId'],
+            name: 'Other',
+            midiChannel: 0,
+            colorIndex: 1,
+          },
         ],
         notes: [
           note(base, 'overlap-a', { duration: 100 as Note['duration'] }),

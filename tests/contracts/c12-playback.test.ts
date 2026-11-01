@@ -181,6 +181,7 @@ function createRuntime(
   let nextNote = 0;
   return createEditor(initial, {
     nextNoteId: () => `playback-note-${++nextNote}`,
+    nextTrackId: () => `playback-track-${++nextNote}`,
     nextRunId: () => `playback-run-${++nextRun}`,
     audio,
     timers,
@@ -213,11 +214,13 @@ function projectWithTracks() {
     id: 'track-1' as TrackId,
     name: 'Melody',
     midiChannel: 0,
+    colorIndex: 0,
   };
   const harmony: Track = {
     id: 'harmony' as TrackId,
     name: 'Harmony',
     midiChannel: 1,
+    colorIndex: 1,
   };
   const note = (
     id: string,

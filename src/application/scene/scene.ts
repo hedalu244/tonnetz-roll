@@ -226,7 +226,7 @@ function getEligibleNotes(input: SceneInput): readonly Note[] {
 }
 
 function noteColorIndex(project: Project, trackId: Note['trackId']): number {
-  return project.tracks.findIndex((track) => track.id === trackId);
+  return project.tracks.find((track) => track.id === trackId)?.colorIndex ?? 0;
 }
 
 function makeActiveSceneState(

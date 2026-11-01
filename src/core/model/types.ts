@@ -67,6 +67,7 @@ export type Track = Readonly<{
   id: TrackId;
   name: string;
   midiChannel: number;
+  colorIndex: number;
 }>;
 export type TrackView = Readonly<{
   visible: boolean;
@@ -84,7 +85,7 @@ export type MeterPoint = Readonly<{
   denominator: number;
 }>;
 export type Project = Readonly<{
-  schemaVersion: 1;
+  schemaVersion: 2;
   title: string;
   ppq: number;
   space: MusicalSpace;

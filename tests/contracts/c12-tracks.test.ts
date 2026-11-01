@@ -44,7 +44,7 @@ function noteId(value: string): NoteId {
 }
 
 function track(id: TrackId, midiChannel = 0): Track {
-  return { id, name: String(id), midiChannel };
+  return { id, name: String(id), midiChannel, colorIndex: 0 };
 }
 
 function projectWithTracks(): Project {
@@ -110,6 +110,7 @@ function editorFor(project = projectWithTracks()): EditorController {
   };
   return createEditor(initial, {
     nextNoteId: () => `inserted-${++id}`,
+    nextTrackId: () => `added-track-${++id}`,
     nextRunId: () => 'tracks-run',
     audio,
     timers,

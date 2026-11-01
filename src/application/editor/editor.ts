@@ -1,7 +1,7 @@
 import { applyEdit } from '../../core/edit';
 import type { EditCommand, EditError } from '../../core/edit';
 import type { NoteId, Project, Tick } from '../../core/model';
-import { editableSelection } from './tracks';
+import { editableSelection, validEditTrackId } from './tracks';
 import type { EditorSession } from './session';
 
 export type { EditorSession, EditorViewport, HeadAfterInsert } from './session';
@@ -10,6 +10,7 @@ export type SceneSize = Readonly<{ width: number; height: number }>;
 export type EditSessionPatch = Readonly<{
   selection?: 'affected' | readonly NoteId[];
   editHead?: Tick;
+  editTrackId?: EditorSession['editTrackId'];
 }>;
 
 type EditHistoryEntry = Readonly<{
@@ -64,7 +65,14 @@ function createState(
   session: EditorSession,
   history: EditHistory,
 ): EditorState {
-  return Object.freeze({ project, session: createSession(session), history });
+  return Object.freeze({
+    project,
+    session: createSession({
+      ...session,
+      editTrackId: validEditTrackId(project, session.editTrackId),
+    }),
+    history,
+  });
 }
 
 function sameSelection(
@@ -112,9 +120,14 @@ export function commitEdit(
     );
   }
   const editHead = after.editHead ?? state.session.editHead;
+  const editTrackId = validEditTrackId(
+    result.value.project,
+    after.editTrackId ?? state.session.editTrackId,
+  );
   const sessionChanged =
     !sameSelection(selection, state.session.selection) ||
-    editHead !== state.session.editHead;
+    editHead !== state.session.editHead ||
+    editTrackId !== state.session.editTrackId;
 
   if (!result.value.changed && !sessionChanged)
     return { ok: true, value: state };
@@ -123,6 +136,7 @@ export function commitEdit(
     ...state.session,
     selection,
     editHead,
+    editTrackId,
   };
   let history = state.history;
   if (result.value.changed) {

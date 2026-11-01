@@ -64,7 +64,12 @@ function createProjectWithNotes(): Project {
     ...base,
     tracks: [
       ...base.tracks,
-      { id: LOCKED_TRACK, name: 'Locked', midiChannel: 1 },
+      {
+        id: LOCKED_TRACK,
+        name: 'Locked',
+        midiChannel: 1,
+        colorIndex: 1,
+      },
     ],
     notes: [
       makeNote('selection-first', 240),
@@ -113,6 +118,7 @@ function createRuntime(): EditorController {
   };
   return createEditor(initial, {
     nextNoteId: () => 'unused-selection-note',
+    nextTrackId: () => 'unused-selection-track',
     nextRunId: () => 'selection-run',
     audio,
     timers: TIMER_PORT,

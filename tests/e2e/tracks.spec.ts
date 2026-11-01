@@ -140,3 +140,57 @@ test('switches track, unlocks notes, toggles visibility, and collapses the list'
     /track-panel--collapsed/,
   );
 });
+
+test('adds, renames, reorders, deletes a track, and restores it with undo', async ({
+  page,
+}) => {
+  await page.goto('/');
+  const addTrack = page.getByRole('button', { name: 'トラックを追加' });
+  await addTrack.click();
+  await addTrack.click();
+  await expect(page.locator('.track-row')).toHaveCount(3);
+
+  await page.getByRole('button', { name: 'Track 2', exact: true }).dblclick();
+  const nameInput = page.getByRole('textbox', { name: 'Track 2 の名前' });
+  await nameInput.fill('Lead');
+  await nameInput.press('Enter');
+  await expect(
+    page.getByRole('button', { name: 'Lead', exact: true }),
+  ).toBeVisible();
+
+  const firstHandle = page
+    .locator('.track-row')
+    .nth(0)
+    .locator('.track-row-color');
+  const thirdHandle = page
+    .locator('.track-row')
+    .nth(2)
+    .locator('.track-row-color');
+  const firstBox = await firstHandle.boundingBox();
+  const thirdBox = await thirdHandle.boundingBox();
+  if (firstBox === null || thirdBox === null)
+    throw new Error('track color handle is not visible');
+  await page.mouse.move(
+    firstBox.x + firstBox.width / 2,
+    firstBox.y + firstBox.height / 2,
+  );
+  await page.mouse.down();
+  await page.mouse.move(
+    thirdBox.x + thirdBox.width / 2,
+    thirdBox.y + thirdBox.height / 2,
+    { steps: 4 },
+  );
+  await page.mouse.up();
+
+  await expect(page.locator('.track-row').nth(2)).toHaveAttribute(
+    'data-track-id',
+    'track-1',
+  );
+  await page.getByRole('button', { name: 'Lead を削除' }).click();
+  await expect(page.locator('.track-row')).toHaveCount(2);
+  await page.getByRole('button', { name: 'Undo', exact: true }).click();
+  await expect(page.locator('.track-row')).toHaveCount(3);
+  await expect(
+    page.getByRole('button', { name: 'Lead', exact: true }),
+  ).toBeVisible();
+});

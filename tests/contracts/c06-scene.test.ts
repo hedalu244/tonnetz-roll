@@ -391,8 +391,14 @@ describe('C06 scene', () => {
       id: 'track-2' as TrackId,
       name: 'Other',
       midiChannel: 1,
+      colorIndex: 1,
     };
-    const drums = { id: 'drums' as TrackId, name: 'Drums', midiChannel: 9 };
+    const drums = {
+      id: 'drums' as TrackId,
+      name: 'Drums',
+      midiChannel: 9,
+      colorIndex: 1,
+    };
     const tracks: readonly Track[] = [...base.tracks, selectedTrack, drums];
     const project: Project = {
       ...base,
@@ -454,7 +460,12 @@ describe('C06 scene', () => {
 
   test('treats locked non-target notes as background until they are unlocked', () => {
     const base = createDefaultProject();
-    const other = { id: 'other' as TrackId, name: 'Other', midiChannel: 1 };
+    const other = {
+      id: 'other' as TrackId,
+      name: 'Other',
+      midiChannel: 1,
+      colorIndex: 1,
+    };
     const note = makeNote(
       base,
       'locked-note',

@@ -1,5 +1,13 @@
 import { makeNote, ok, err } from '../model';
-import type { Note, NoteId, NoteInput, Project, Result } from '../model';
+import type {
+  Note,
+  NoteId,
+  NoteInput,
+  Project,
+  Result,
+  Track,
+  TrackId,
+} from '../model';
 import type { EditCommand, EditError, EditResult } from './types';
 
 function error(
@@ -8,6 +16,10 @@ function error(
   message: string,
 ): EditError {
   return Object.freeze({ code, noteId, message });
+}
+
+function trackError(message: string): EditError {
+  return Object.freeze({ code: 'InvalidTrack', message });
 }
 
 function readNoteId(note: unknown): NoteId {
@@ -187,6 +199,84 @@ function applyReplace(
   });
 }
 
+function sameTrack(left: Track, right: Track): boolean {
+  return (
+    left.id === right.id &&
+    left.name === right.name &&
+    left.midiChannel === right.midiChannel &&
+    left.colorIndex === right.colorIndex
+  );
+}
+
+function applyTracks(
+  project: Project,
+  tracks: readonly Track[],
+  deletedIds: readonly TrackId[],
+): Result<EditResult, EditError> {
+  if (tracks.length === 0)
+    return err(trackError('トラックを空にはできません。'));
+
+  const originalIds = new Set(project.tracks.map(({ id }) => id));
+  const nextIds = new Set<TrackId>();
+  const deleted = new Set<TrackId>();
+  for (const id of deletedIds) {
+    if (!originalIds.has(id))
+      return err(trackError('削除対象のトラックがありません。'));
+    deleted.add(id);
+  }
+  for (const track of tracks) {
+    if (typeof track !== 'object' || track === null)
+      return err(trackError('トラックの内容が不正です。'));
+    if (typeof track.id !== 'string' || track.id.length === 0)
+      return err(trackError('トラック ID が不正です。'));
+    if (nextIds.has(track.id))
+      return err(trackError('トラック ID が重複しています。'));
+    nextIds.add(track.id);
+    if (
+      typeof track.name !== 'string' ||
+      track.name.trim().length === 0 ||
+      !Number.isInteger(track.midiChannel) ||
+      track.midiChannel < 0 ||
+      track.midiChannel > 15 ||
+      !Number.isSafeInteger(track.colorIndex) ||
+      track.colorIndex < 0
+    ) {
+      return err(trackError('トラックの内容が不正です。'));
+    }
+    if (deleted.has(track.id))
+      return err(trackError('削除対象のトラックが変更後にも存在します。'));
+  }
+  for (const track of project.tracks) {
+    if (!nextIds.has(track.id) && !deleted.has(track.id))
+      return err(trackError('既存のトラックが変更結果から抜けています。'));
+  }
+
+  const changed =
+    tracks.length !== project.tracks.length ||
+    tracks.some((track, index) => {
+      const previous = project.tracks[index];
+      return previous === undefined || !sameTrack(previous, track);
+    });
+  if (!changed)
+    return ok({ project, changed: false, affectedIds: Object.freeze([]) });
+
+  const removed = new Set(deletedIds);
+  const ownedTracks = Object.freeze(
+    tracks.map((track) => Object.freeze({ ...track })),
+  );
+  return ok({
+    project: {
+      ...project,
+      tracks: ownedTracks,
+      notes: Object.freeze(
+        project.notes.filter((note) => !removed.has(note.trackId)),
+      ),
+    },
+    changed: true,
+    affectedIds: Object.freeze([]),
+  });
+}
+
 export function applyEdit(
   project: Project,
   command: EditCommand,
@@ -198,5 +288,7 @@ export function applyEdit(
       return applyDelete(project, command.ids);
     case 'replace-notes':
       return applyReplace(project, command.notes);
+    case 'set-tracks':
+      return applyTracks(project, command.tracks, command.deletedIds);
   }
 }

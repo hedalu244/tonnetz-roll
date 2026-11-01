@@ -78,6 +78,7 @@ function createRuntime(
   });
   return createEditor(initial, {
     nextNoteId: idFactory,
+    nextTrackId: () => 'unused-track-id',
     nextRunId: () => 'runtime-run',
     audio: idleAudioPort(),
     timers: IDLE_TIMERS,

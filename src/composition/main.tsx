@@ -80,6 +80,7 @@ async function startApplication(): Promise<void> {
     },
     {
       nextNoteId: () => crypto.randomUUID(),
+      nextTrackId: () => crypto.randomUUID(),
       nextRunId: () => crypto.randomUUID(),
       audio: createWebAudioPort(audio),
       timers: createBrowserTimerPort(),

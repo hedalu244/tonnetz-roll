@@ -74,7 +74,12 @@ describe('C09 SMF import', () => {
 
     expect(result.project.ppq).toBe(96);
     expect(result.project.tracks).toEqual([
-      { id: 'import-test-track-0-0', name: 'Piano', midiChannel: 0 },
+      {
+        id: 'import-test-track-0-0',
+        name: 'Piano',
+        midiChannel: 0,
+        colorIndex: 0,
+      },
     ]);
     expect(result.project.notes).toHaveLength(1);
     expect(result.project.notes[0]).toMatchObject({
@@ -110,9 +115,11 @@ describe('C09 SMF import', () => {
       );
 
       expect(result.project.ppq).toBe(ppq);
-      expect(result.project.tracks.map((track) => track.name)).toEqual([
-        'Lead',
-        'Bass',
+      expect(
+        result.project.tracks.map(({ name, colorIndex }) => [name, colorIndex]),
+      ).toEqual([
+        ['Lead', 0],
+        ['Bass', 1],
       ]);
       expect(result.project.notes.map((note) => note.duration)).toEqual([
         ppq,
@@ -169,11 +176,15 @@ describe('C09 SMF import', () => {
     );
 
     expect(
-      result.project.tracks.map(({ name, midiChannel }) => [name, midiChannel]),
+      result.project.tracks.map(({ name, midiChannel, colorIndex }) => [
+        name,
+        midiChannel,
+        colorIndex,
+      ]),
     ).toEqual([
-      ['Combo Ch 3', 2],
-      ['Later', 0],
-      ['Combo Ch 2', 1],
+      ['Combo Ch 3', 2, 0],
+      ['Later', 0, 1],
+      ['Combo Ch 2', 1, 2],
     ]);
     expect(result.project.notes.map((note) => note.trackId)).toEqual([
       'import-test-track-0-2',
@@ -623,7 +634,12 @@ describe('C09 SMF import', () => {
       importTracks([smfTrack(smfEvent.trackName(0, 'Conductor'))]),
     );
     expect(result.project.tracks).toEqual([
-      { id: 'import-test-track-0-0', name: 'Track 1', midiChannel: 0 },
+      {
+        id: 'import-test-track-0-0',
+        name: 'Track 1',
+        midiChannel: 0,
+        colorIndex: 0,
+      },
     ]);
     expect(result.project.notes).toEqual([]);
   });
@@ -635,7 +651,12 @@ describe('C09 SMF import', () => {
       ]),
     );
     expect(result.project.tracks).toEqual([
-      { id: 'import-test-track-0-0', name: 'Track 1', midiChannel: 0 },
+      {
+        id: 'import-test-track-0-0',
+        name: 'Track 1',
+        midiChannel: 0,
+        colorIndex: 0,
+      },
     ]);
   });
 

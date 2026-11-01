@@ -22,7 +22,12 @@ describe('C08 project JSON', () => {
         ppq: 480,
         tracks: [
           ...base.tracks,
-          { id: 'track-2' as TrackId, name: 'Second', midiChannel: 2 },
+          {
+            id: 'track-2' as TrackId,
+            name: 'Second',
+            midiChannel: 2,
+            colorIndex: 1,
+          },
         ],
         notes: [
           ...base.notes,
@@ -65,6 +70,7 @@ describe('C08 project JSON', () => {
 
     const result = decodeProject(encoded(project, trackViews));
 
+    expect(encoded(project, trackViews)).toContain('"formatVersion": 2');
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     expect(result.value.project).toEqual(project);
@@ -73,16 +79,66 @@ describe('C08 project JSON', () => {
     expect({ project, trackViews }).toEqual(original);
   });
 
+  test('migrates the fixed format version 1 fixture and preserves its input', () => {
+    const legacyProject = deepFreeze({
+      schemaVersion: 1,
+      title: 'Legacy fixture',
+      ppq: 960,
+      space: {
+        basis: {
+          id: 'legacy-basis',
+          generators: [
+            { two: 5, three: -3 },
+            { two: -6, three: 4 },
+          ],
+        },
+        tuning: {
+          kind: 'equal-step',
+          originHz: 261.625565,
+          periodRatio: { numerator: 2, denominator: 1 },
+          stepsPerPeriod: 12,
+          generatorSteps: [7, 4],
+        },
+      },
+      tracks: [
+        { id: 'legacy-one', name: 'First', midiChannel: 0 },
+        { id: 'legacy-two', name: 'Second', midiChannel: 1 },
+      ],
+      notes: [],
+      tempoMap: [{ at: 0, microsecondsPerQuarter: 500000 }],
+      meterMap: [{ at: 0, numerator: 4, denominator: 4 }],
+    });
+    const before = structuredClone(legacyProject);
+
+    const result = decodeProject(
+      JSON.stringify({ formatVersion: 1, project: legacyProject }),
+    );
+
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.value.project.schemaVersion).toBe(2);
+      expect(
+        result.value.project.tracks.map(({ colorIndex }) => colorIndex),
+      ).toEqual([0, 1]);
+    }
+    expect(legacyProject).toEqual(before);
+  });
+
   test('fills missing view fields and missing tracks, and discards unknown track views with a diagnostic', () => {
     const base = createProject();
     const project = createProject({
       tracks: [
         ...base.tracks,
-        { id: 'track-2' as TrackId, name: 'Second', midiChannel: 1 },
+        {
+          id: 'track-2' as TrackId,
+          name: 'Second',
+          midiChannel: 1,
+          colorIndex: 1,
+        },
       ],
     });
     const text = JSON.stringify({
-      formatVersion: 1,
+      formatVersion: 2,
       project,
       trackViews: {
         'track-1': { visible: false },
@@ -108,7 +164,7 @@ describe('C08 project JSON', () => {
 
   test('loads files without trackViews using default views', () => {
     const project = createProject();
-    const result = decodeProject(JSON.stringify({ formatVersion: 1, project }));
+    const result = decodeProject(JSON.stringify({ formatVersion: 2, project }));
 
     expect(result.ok).toBe(true);
     if (!result.ok) return;
@@ -141,7 +197,7 @@ describe('C08 project JSON', () => {
       expect(invalidFormat.error.code).toBe('InvalidFormat');
 
     const unknownVersion = decodeProject(
-      JSON.stringify({ formatVersion: 2, project: {}, trackViews: {} }),
+      JSON.stringify({ formatVersion: 3, project: {}, trackViews: {} }),
     );
     expect(unknownVersion.ok).toBe(false);
     if (!unknownVersion.ok)

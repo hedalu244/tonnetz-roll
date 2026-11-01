@@ -1,0 +1,325 @@
+import { describe, expect, test } from 'vitest';
+import type {
+  EditorController,
+  EditorIntent,
+} from '../../src/application/interaction';
+import { createProject, deepFreeze } from '../fixtures/project';
+import {
+  createDefaultAudioConfig,
+  createDefaultInteractionConfig,
+  createDefaultProject,
+  createDefaultSession,
+  createDefaultViewConfig,
+  DEFAULT_MIDI_REFERENCE,
+} from '../../src/composition/defaults';
+import { dispatchEditorIntent } from '../fixtures/editor-intent';
+import { makeAudioSeconds, ok } from '../../src/core/model';
+import type { Project, Track, TrackId } from '../../src/core/model';
+import type { AudioPort, TimerPort } from '../../src/ports';
+import { createEditor, type EditorInitialState } from '../../src/runtime';
+import { DEFAULT_APP_CONFIG, NOOP_CONFIG_STORAGE } from '../fixtures/settings';
+import {
+  DEFAULT_TEST_FILE_PORT,
+  UNUSED_MIDI_ENCODER,
+  UNUSED_PROJECT_DECODER,
+  UNUSED_PROJECT_ENCODER,
+} from '../fixtures/project-file';
+
+const SIZE = Object.freeze({ width: 1100, height: 640 });
+const TIMERS: TimerPort = Object.freeze({
+  every: () => () => undefined,
+  onFrame: () => () => undefined,
+});
+
+function track(
+  id: string,
+  name: string,
+  midiChannel: number,
+  colorIndex: number,
+): Track {
+  return { id: id as TrackId, name, midiChannel, colorIndex };
+}
+
+function makeAudio(waitForReady = false): AudioPort {
+  const now = makeAudioSeconds(0);
+  if (!now.ok) throw new Error('zero is a valid audio time');
+  return {
+    ensureReady: () =>
+      waitForReady
+        ? new Promise(() => undefined)
+        : Promise.resolve(ok(undefined)),
+    now: () => now.value,
+    schedule: () => ok(undefined),
+    cancelRun: () => undefined,
+    cancelVoices: () => undefined,
+    stopAll: () => undefined,
+    dispose: () => undefined,
+  };
+}
+
+function makeEditor(project: Project, audio = makeAudio()): EditorController {
+  let id = 0;
+  const initial: EditorInitialState = deepFreeze({
+    project,
+    createNewProject: createDefaultProject,
+    session: createDefaultSession(project),
+    view: createDefaultViewConfig(),
+    interaction: createDefaultInteractionConfig(),
+    audio: createDefaultAudioConfig(),
+    midiReference: DEFAULT_MIDI_REFERENCE,
+    size: SIZE,
+    config: DEFAULT_APP_CONFIG,
+    initialNotices: [],
+  });
+  return createEditor(initial, {
+    nextNoteId: () => `track-management-note-${++id}`,
+    nextTrackId: () => `track-management-${++id}`,
+    nextRunId: () => 'track-management-run',
+    audio,
+    timers: TIMERS,
+    files: DEFAULT_TEST_FILE_PORT,
+    decodeMidi: () => ({
+      ok: false,
+      error: { code: 'InvalidFile', message: 'unused' },
+    }),
+    decodeProject: UNUSED_PROJECT_DECODER,
+    encodeProject: UNUSED_PROJECT_ENCODER,
+    encodeMidi: UNUSED_MIDI_ENCODER,
+    config: NOOP_CONFIG_STORAGE,
+  });
+}
+
+function dispatch<T extends EditorIntent['type']>(
+  editor: EditorController,
+  type: T,
+  intent: Omit<Extract<EditorIntent, { type: T }>, 'type'>,
+): void {
+  dispatchEditorIntent(editor, {
+    ...intent,
+    type,
+  } as Extract<EditorIntent, { type: T }>);
+}
+
+describe('C12 track management', () => {
+  test('adds, renames, moves, changes channel, and deletes with undo and redo', () => {
+    const base = createDefaultProject();
+    const project = deepFreeze({
+      ...base,
+      tracks: [
+        base.tracks[0]!,
+        track('track-three', 'Track 3', 1, 4),
+        track('track-four', 'Track 4', 2, 7),
+      ],
+    });
+    const editor = makeEditor(project);
+
+    dispatch(editor, 'add-track', {});
+    let snapshot = editor.getSnapshot();
+    const added = snapshot.editor.project.tracks[1]!;
+    expect(added).toEqual({
+      id: 'track-management-1',
+      name: 'Track 2',
+      midiChannel: 3,
+      colorIndex: 1,
+    });
+    expect(snapshot.editor.session.editTrackId).toBe(added.id);
+    expect(snapshot.dirty).toBe(true);
+    dispatch(editor, 'shortcut', { command: 'undo' });
+    expect(editor.getSnapshot().editor.project.tracks).toEqual(project.tracks);
+    expect(editor.getSnapshot().editor.session.editTrackId).toBe(
+      project.tracks[0]!.id,
+    );
+    dispatch(editor, 'shortcut', { command: 'redo' });
+    expect(editor.getSnapshot().editor.project.tracks[1]).toEqual(added);
+    expect(editor.getSnapshot().editor.session.editTrackId).toBe(
+      project.tracks[0]!.id,
+    );
+
+    dispatch(editor, 'rename-track', { trackId: added.id, name: '  Lead  ' });
+    expect(editor.getSnapshot().editor.project.tracks[1]?.name).toBe('Lead');
+    dispatch(editor, 'shortcut', { command: 'undo' });
+    expect(editor.getSnapshot().editor.project.tracks[1]?.name).toBe('Track 2');
+    dispatch(editor, 'shortcut', { command: 'redo' });
+    expect(editor.getSnapshot().editor.project.tracks[1]?.name).toBe('Lead');
+
+    dispatch(editor, 'move-track', { trackId: added.id, toIndex: 99 });
+    snapshot = editor.getSnapshot();
+    expect(snapshot.editor.project.tracks.map(({ id }) => id)).toEqual([
+      project.tracks[0]!.id,
+      project.tracks[1]!.id,
+      project.tracks[2]!.id,
+      added.id,
+    ]);
+    expect(
+      snapshot.editor.project.tracks.map(({ colorIndex }) => colorIndex),
+    ).toEqual([0, 4, 7, 1]);
+    dispatch(editor, 'shortcut', { command: 'undo' });
+    expect(editor.getSnapshot().editor.project.tracks[1]?.id).toBe(added.id);
+    dispatch(editor, 'shortcut', { command: 'redo' });
+    expect(editor.getSnapshot().editor.project.tracks.at(-1)?.id).toBe(
+      added.id,
+    );
+
+    dispatch(editor, 'set-track-channel', { trackId: added.id, channel: 5 });
+    expect(editor.getSnapshot().editor.project.tracks.at(-1)?.midiChannel).toBe(
+      5,
+    );
+    dispatch(editor, 'shortcut', { command: 'undo' });
+    expect(editor.getSnapshot().editor.project.tracks.at(-1)?.midiChannel).toBe(
+      3,
+    );
+    dispatch(editor, 'shortcut', { command: 'redo' });
+    expect(editor.getSnapshot().editor.project.tracks.at(-1)?.midiChannel).toBe(
+      5,
+    );
+
+    dispatch(editor, 'delete-track', { trackId: added.id });
+    snapshot = editor.getSnapshot();
+    expect(snapshot.editor.project.tracks.map(({ id }) => id)).toEqual([
+      project.tracks[0]!.id,
+      project.tracks[1]!.id,
+      project.tracks[2]!.id,
+    ]);
+    expect(
+      snapshot.editor.project.tracks.map(({ colorIndex }) => colorIndex),
+    ).toEqual([0, 4, 7]);
+    expect(snapshot.editor.session.editTrackId).toBe(project.tracks[0]!.id);
+    dispatch(editor, 'shortcut', { command: 'undo' });
+    expect(editor.getSnapshot().editor.project.tracks.at(-1)?.id).toBe(
+      added.id,
+    );
+    dispatch(editor, 'shortcut', { command: 'redo' });
+    expect(editor.getSnapshot().editor.project.tracks.at(-1)?.id).toBe(
+      project.tracks[2]!.id,
+    );
+    editor.dispose();
+  });
+
+  test('deletes the next pitched track, then the previous one, skipping percussion', () => {
+    const base = createDefaultProject();
+    const drums = track('drums', 'Drums', 9, 8);
+    const next = track('next', 'Next', 1, 5);
+    const project = deepFreeze({
+      ...base,
+      tracks: [base.tracks[0]!, drums, next],
+    });
+    const editor = makeEditor(project);
+
+    dispatch(editor, 'delete-track', { trackId: project.tracks[0]!.id });
+    expect(editor.getSnapshot().editor.session.editTrackId).toBe(next.id);
+    dispatch(editor, 'shortcut', { command: 'undo' });
+    dispatch(editor, 'set-edit-track', { trackId: next.id });
+    dispatch(editor, 'delete-track', { trackId: next.id });
+    expect(editor.getSnapshot().editor.session.editTrackId).toBe(
+      project.tracks[0]!.id,
+    );
+    expect(
+      editor
+        .getSnapshot()
+        .editor.project.tracks.map(({ colorIndex }) => colorIndex),
+    ).toEqual([0, 8]);
+    editor.dispose();
+  });
+
+  test('keeps the last pitched track and ignores percussion channel edits', () => {
+    const base = createDefaultProject();
+    const drums = track('drums', 'Drums', 9, 1);
+    const project = deepFreeze({
+      ...base,
+      tracks: [base.tracks[0]!, drums],
+    });
+    const editor = makeEditor(project);
+    const original = editor.getSnapshot().editor.project;
+
+    dispatch(editor, 'delete-track', { trackId: project.tracks[0]!.id });
+    dispatch(editor, 'set-track-channel', { trackId: drums.id, channel: 2 });
+    dispatch(editor, 'set-track-channel', {
+      trackId: project.tracks[0]!.id,
+      channel: 9,
+    });
+
+    expect(editor.getSnapshot().editor.project).toBe(original);
+    editor.dispose();
+  });
+
+  test('deletes notes and selection with their track', () => {
+    const base = createProject();
+    const project = deepFreeze({
+      ...base,
+      tracks: [...base.tracks, track('second', 'Second', 1, 1)],
+    });
+    const editor = makeEditor(project);
+    const noteId = project.notes[0]!.id;
+    dispatch(editor, 'shortcut', { command: 'select-all' });
+    expect(editor.getSnapshot().editor.session.selection).toEqual([noteId]);
+
+    dispatch(editor, 'delete-track', { trackId: project.tracks[0]!.id });
+    expect(editor.getSnapshot().editor.project.notes).toEqual([]);
+    expect(editor.getSnapshot().editor.session.selection).toEqual([]);
+    expect(editor.getSnapshot().editor.session.editTrackId).toBe('second');
+
+    dispatch(editor, 'shortcut', { command: 'undo' });
+    expect(editor.getSnapshot().editor.project.notes).toEqual(project.notes);
+    expect(editor.getSnapshot().editor.session.selection).toEqual([]);
+    dispatch(editor, 'shortcut', { command: 'redo' });
+    expect(editor.getSnapshot().editor.project.notes).toEqual([]);
+    editor.dispose();
+  });
+
+  test('ignores track intents during playback and an active gesture', () => {
+    const base = createProject();
+    const project = deepFreeze({
+      ...base,
+      tracks: [...base.tracks, track('second', 'Second', 1, 1)],
+    });
+    const playing = makeEditor(project, makeAudio(true));
+    dispatch(playing, 'shortcut', { command: 'toggle-playback' });
+    expect(playing.getSnapshot().playing).toBe(true);
+    dispatch(playing, 'add-track', {});
+    dispatch(playing, 'delete-track', { trackId: 'second' as TrackId });
+    dispatch(playing, 'rename-track', {
+      trackId: project.tracks[0]!.id,
+      name: 'Renamed',
+    });
+    dispatch(playing, 'move-track', {
+      trackId: 'second' as TrackId,
+      toIndex: 0,
+    });
+    dispatch(playing, 'set-track-channel', {
+      trackId: 'second' as TrackId,
+      channel: 2,
+    });
+    expect(playing.getSnapshot().editor.project).toBe(project);
+    playing.dispose();
+
+    const editor = makeEditor(project);
+    const note = editor.getSnapshot().scene.roll.notes[0]!;
+    dispatchEditorIntent(editor, {
+      type: 'pointer-down',
+      area: 'roll',
+      point: {
+        x: note.rect.x + note.rect.width / 2,
+        y: note.rect.y + note.rect.height / 2,
+      },
+      pointerId: 44,
+    });
+    expect(editor.getSnapshot().gestureActive).toBe(true);
+    dispatch(editor, 'add-track', {});
+    dispatch(editor, 'delete-track', { trackId: 'second' as TrackId });
+    dispatch(editor, 'rename-track', {
+      trackId: project.tracks[0]!.id,
+      name: 'Renamed',
+    });
+    dispatch(editor, 'move-track', {
+      trackId: 'second' as TrackId,
+      toIndex: 0,
+    });
+    dispatch(editor, 'set-track-channel', {
+      trackId: 'second' as TrackId,
+      channel: 2,
+    });
+    expect(editor.getSnapshot().editor.project).toBe(project);
+    dispatchEditorIntent(editor, { type: 'cancel-gesture', reason: 'escape' });
+    editor.dispose();
+  });
+});

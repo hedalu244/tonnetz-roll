@@ -34,6 +34,7 @@ export {
   isTrackShown,
   trackRows,
   trackViewOf,
+  validEditTrackId,
 } from './tracks';
 export type { TrackRow, TrackView } from './tracks';
 export type {

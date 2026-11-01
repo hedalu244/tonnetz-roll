@@ -67,9 +67,12 @@ import {
   makeDuration,
   makeNoteId,
   makeRunId,
+  makeTrackId,
   makeTick,
   makeVelocity,
   makeVoiceId,
+  GM_PERCUSSION_CHANNEL,
+  MIDI_CHANNEL_MAX,
   MIDI_NOTE_MAX,
   isPercussionTrack,
 } from '../core/model';
@@ -82,6 +85,7 @@ import type {
   Project,
   Result,
   RunId,
+  Track,
   Tick,
   TrackId,
 } from '../core/model';
@@ -135,6 +139,7 @@ import {
 
 export type EditorPorts = Readonly<{
   nextNoteId: () => string;
+  nextTrackId: () => string;
   audio: AudioPort;
   timers: TimerPort;
   nextRunId: () => string;
@@ -791,6 +796,162 @@ export function createEditor(
 
   function trackOf(id: TrackId) {
     return editor.project.tracks.find((track) => track.id === id);
+  }
+
+  function commitTracks(
+    tracks: readonly Track[],
+    deletedIds: readonly TrackId[] = [],
+    editTrackId?: TrackId,
+  ): void {
+    const result = commitEdit(
+      editor,
+      {
+        type: 'set-tracks',
+        tracks: Object.freeze([...tracks]),
+        deletedIds: Object.freeze([...deletedIds]),
+      },
+      editTrackId === undefined ? {} : { editTrackId },
+    );
+    if (!result.ok) {
+      addNotice(result.error.message);
+      return;
+    }
+    editor = result.value;
+  }
+
+  function addTrack(): void {
+    if (isPlaybackLocked() || isGestureActive()) return;
+    let trackId: ReturnType<typeof makeTrackId>;
+    try {
+      trackId = makeTrackId(ports.nextTrackId());
+    } catch {
+      addNotice('トラックの ID を作成できませんでした。');
+      return;
+    }
+    if (!trackId.ok) {
+      addNotice(trackId.error.message);
+      return;
+    }
+    if (trackOf(trackId.value) !== undefined) return;
+
+    const names = new Set(editor.project.tracks.map(({ name }) => name));
+    let nameIndex = 1;
+    while (names.has(`Track ${nameIndex}`)) nameIndex += 1;
+    const channels = new Set(
+      editor.project.tracks.map(({ midiChannel }) => midiChannel),
+    );
+    let channel = 0;
+    while (
+      channel <= MIDI_CHANNEL_MAX &&
+      (channel === GM_PERCUSSION_CHANNEL || channels.has(channel))
+    )
+      channel += 1;
+    if (channel > MIDI_CHANNEL_MAX) channel = 0;
+    const colors = new Set(
+      editor.project.tracks.map(({ colorIndex }) => colorIndex),
+    );
+    let colorIndex = 0;
+    while (colors.has(colorIndex)) colorIndex += 1;
+
+    const track: Track = Object.freeze({
+      id: trackId.value,
+      name: `Track ${nameIndex}`,
+      midiChannel: channel,
+      colorIndex,
+    });
+    const targetIndex = editor.project.tracks.findIndex(
+      ({ id }) => id === editor.session.editTrackId,
+    );
+    const tracks = [...editor.project.tracks];
+    tracks.splice(targetIndex + 1, 0, track);
+    commitTracks(tracks, [], track.id);
+  }
+
+  function deleteTrack(trackId: TrackId): void {
+    if (isPlaybackLocked() || isGestureActive()) return;
+    const trackIndex = editor.project.tracks.findIndex(
+      (track) => track.id === trackId,
+    );
+    if (trackIndex < 0 || editor.project.tracks.length <= 1) return;
+    const track = editor.project.tracks[trackIndex];
+    if (track === undefined) return;
+    const pitchedTracks = editor.project.tracks.filter(
+      (item) => !isPercussionTrack(item),
+    );
+    if (!isPercussionTrack(track) && pitchedTracks.length <= 1) return;
+
+    const tracks = editor.project.tracks.filter((item) => item.id !== trackId);
+    let nextEditTrackId: TrackId | undefined;
+    if (editor.session.editTrackId === trackId) {
+      nextEditTrackId =
+        tracks.slice(trackIndex).find((item) => !isPercussionTrack(item))?.id ??
+        [...tracks.slice(0, trackIndex)]
+          .reverse()
+          .find((item) => !isPercussionTrack(item))?.id ??
+        tracks[0]?.id;
+    }
+    if (nextEditTrackId === undefined && editor.session.editTrackId === trackId)
+      return;
+    commitTracks(tracks, [trackId], nextEditTrackId);
+  }
+
+  function renameTrack(trackId: TrackId, name: string): void {
+    if (isPlaybackLocked() || isGestureActive()) return;
+    const track = trackOf(trackId);
+    const trimmed = name.trim();
+    if (
+      track === undefined ||
+      isPercussionTrack(track) ||
+      trimmed.length === 0 ||
+      trimmed === track.name
+    )
+      return;
+    commitTracks(
+      editor.project.tracks.map((item) =>
+        item.id === trackId ? Object.freeze({ ...item, name: trimmed }) : item,
+      ),
+    );
+  }
+
+  function moveTrack(trackId: TrackId, toIndex: number): void {
+    if (isPlaybackLocked() || isGestureActive() || !Number.isFinite(toIndex))
+      return;
+    const fromIndex = editor.project.tracks.findIndex(
+      (track) => track.id === trackId,
+    );
+    if (fromIndex < 0) return;
+    const tracks = [...editor.project.tracks];
+    const destination = Math.max(
+      0,
+      Math.min(tracks.length - 1, Math.trunc(toIndex)),
+    );
+    if (fromIndex === destination) return;
+    const [track] = tracks.splice(fromIndex, 1);
+    if (track === undefined) return;
+    tracks.splice(destination, 0, track);
+    commitTracks(tracks);
+  }
+
+  function setTrackChannel(trackId: TrackId, channel: number): void {
+    if (isPlaybackLocked() || isGestureActive()) return;
+    const track = trackOf(trackId);
+    if (
+      track === undefined ||
+      isPercussionTrack(track) ||
+      !Number.isInteger(channel) ||
+      channel < 0 ||
+      channel > MIDI_CHANNEL_MAX ||
+      channel === GM_PERCUSSION_CHANNEL ||
+      channel === track.midiChannel
+    )
+      return;
+    commitTracks(
+      editor.project.tracks.map((item) =>
+        item.id === trackId
+          ? Object.freeze({ ...item, midiChannel: channel })
+          : item,
+      ),
+    );
   }
 
   function updateTrackViews(
@@ -2157,6 +2318,21 @@ export function createEditor(
           break;
         case 'set-edit-track':
           setEditTrack(intent.trackId);
+          break;
+        case 'add-track':
+          addTrack();
+          break;
+        case 'delete-track':
+          deleteTrack(intent.trackId);
+          break;
+        case 'rename-track':
+          renameTrack(intent.trackId, intent.name);
+          break;
+        case 'move-track':
+          moveTrack(intent.trackId, intent.toIndex);
+          break;
+        case 'set-track-channel':
+          setTrackChannel(intent.trackId, intent.channel);
           break;
         case 'set-track-view':
           updateTrackView(intent.trackId, intent.changes);

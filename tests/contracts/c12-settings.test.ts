@@ -53,6 +53,7 @@ function createRuntime(
   });
   return createEditor(initial, {
     nextNoteId: () => 'settings-note',
+    nextTrackId: () => 'settings-track',
     nextRunId: () => 'settings-run',
     audio: {
       ensureReady: async () => ok(undefined),

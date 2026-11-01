@@ -6,6 +6,8 @@ import {
   type Note,
   type NoteId,
   type Tick,
+  type Track,
+  type TrackId,
 } from '../../src/core/model';
 import { applyEdit } from '../../src/core/edit';
 import { resolvePitch } from '../../src/core/pitch';
@@ -402,5 +404,101 @@ describe('C04 edit and editor', () => {
     }
     expect(undo(initial)).toBe(initial);
     expect(redo(initial)).toBe(initial);
+  });
+
+  test('set-tracks rejects invalid changes atomically', () => {
+    const project = deepFreeze(createProject());
+    const original = project.tracks[0]!;
+    const replacement: Track = {
+      id: 'replacement' as TrackId,
+      name: 'Replacement',
+      midiChannel: 1,
+      colorIndex: 1,
+    };
+    const invalidTracks: readonly (readonly Track[])[] = [
+      [],
+      [original, original],
+      [replacement],
+      [original],
+      [{ ...original, name: '   ' }],
+      [{ ...original, midiChannel: 16 }],
+      [{ ...original, colorIndex: -1 }],
+    ];
+    const deletedIds = [[], [], [], [original.id], [], [], []] as const;
+
+    invalidTracks.forEach((tracks, index) => {
+      const result = applyEdit(
+        project,
+        deepFreeze({
+          type: 'set-tracks',
+          tracks,
+          deletedIds: deletedIds[index] ?? [],
+        }),
+      );
+      expect(result).toMatchObject({
+        ok: false,
+        error: { code: 'InvalidTrack' },
+      });
+      if (!result.ok) expect(result.error).not.toHaveProperty('noteId');
+    });
+
+    const unknownDelete = applyEdit(
+      project,
+      deepFreeze({
+        type: 'set-tracks',
+        tracks: [original],
+        deletedIds: ['missing' as TrackId],
+      }),
+    );
+    expect(unknownDelete).toMatchObject({
+      ok: false,
+      error: { code: 'InvalidTrack' },
+    });
+  });
+
+  test('set-tracks removes deleted-track notes without changing frozen input', () => {
+    const project = deepFreeze(createProject());
+    const input = deepFreeze({
+      type: 'set-tracks' as const,
+      tracks: [
+        {
+          id: 'replacement' as TrackId,
+          name: 'Replacement',
+          midiChannel: 1,
+          colorIndex: 1,
+        },
+      ],
+      deletedIds: [project.tracks[0]!.id],
+    });
+    const before = structuredClone(input);
+    const result = applyEdit(project, input);
+
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.value.changed).toBe(true);
+      expect(result.value.project.tracks).toEqual(input.tracks);
+      expect(result.value.project.notes).toEqual([]);
+      expect(result.value.affectedIds).toEqual([]);
+    }
+    expect(input).toEqual(before);
+    expect(project.tracks).toHaveLength(1);
+    expect(project.notes).toHaveLength(1);
+  });
+
+  test('set-tracks reports identical track content as unchanged', () => {
+    const project = deepFreeze(createProject());
+    const result = applyEdit(
+      project,
+      deepFreeze({
+        type: 'set-tracks',
+        tracks: [...project.tracks],
+        deletedIds: [],
+      }),
+    );
+
+    expect(result).toEqual({
+      ok: true,
+      value: { project, changed: false, affectedIds: [] },
+    });
   });
 });

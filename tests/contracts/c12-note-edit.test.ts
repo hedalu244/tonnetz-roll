@@ -131,6 +131,7 @@ function runtime(
   });
   return createEditor(initial, {
     nextNoteId: ids,
+    nextTrackId: () => 'unused-track-id',
     nextRunId: () => 'note-edit-run',
     audio: audioPort(onSchedule),
     timers: TIMERS,
@@ -183,6 +184,7 @@ function noteProject() {
     id: 'track-2' as TrackId,
     name: 'Track 2',
     midiChannel: 1,
+    colorIndex: 1,
   };
   const project: Project = {
     ...base,

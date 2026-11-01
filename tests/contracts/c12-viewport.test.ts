@@ -135,6 +135,7 @@ function createRuntime(
   let nextId = 0;
   return createEditor(initial, {
     nextNoteId: () => `viewport-note-${++nextId}`,
+    nextTrackId: () => `viewport-track-${++nextId}`,
     nextRunId: () => 'viewport-run',
     audio,
     timers,

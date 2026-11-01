@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+import type { PointerEvent as ReactPointerEvent } from 'react';
 import type { CSSProperties } from 'react';
 import type { TrackRow } from '../application/editor';
 import type { EditorIntent } from '../application/interaction';
@@ -9,6 +10,7 @@ export type TrackPanelProps = Readonly<{
   collapsedWidth: number;
   notePaletteLength: number;
   pasteToSourceTrack: boolean;
+  playing: boolean;
   onIntent: (intent: EditorIntent) => void;
 }>;
 
@@ -18,10 +20,63 @@ export function TrackPanel({
   collapsedWidth,
   notePaletteLength,
   pasteToSourceTrack,
+  playing,
   onIntent,
 }: TrackPanelProps) {
   const [collapsed, setCollapsed] = useState(false);
+  const [editing, setEditing] = useState<Readonly<{
+    id: TrackRow['id'];
+    value: string;
+  }> | null>(null);
+  const editingId = useRef<TrackRow['id'] | null>(null);
+  const rowsElement = useRef<HTMLDivElement | null>(null);
+  const [drag, setDrag] = useState<Readonly<{
+    id: TrackRow['id'];
+    pointerId: number;
+    toIndex: number;
+  }> | null>(null);
   const paletteLength = Math.max(1, notePaletteLength);
+  const pitchedCount = rows.filter((row) => !row.percussion).length;
+
+  function beginRename(id: TrackRow['id'], value: string): void {
+    if (playing) return;
+    editingId.current = id;
+    setEditing({ id, value });
+  }
+
+  function finishRename(id: TrackRow['id'], value: string): void {
+    if (editingId.current !== id) return;
+    editingId.current = null;
+    setEditing(null);
+    onIntent({ type: 'rename-track', trackId: id, name: value });
+  }
+
+  function cancelRename(id: TrackRow['id']): void {
+    if (editingId.current !== id) return;
+    editingId.current = null;
+    setEditing(null);
+  }
+
+  function updateDropIndex(
+    event: ReactPointerEvent<HTMLButtonElement>,
+    id: TrackRow['id'],
+  ): void {
+    if (drag === null || drag.id !== id || drag.pointerId !== event.pointerId)
+      return;
+    const row = event.currentTarget.closest('.track-row');
+    const container = rowsElement.current;
+    if (row === null || container === null) return;
+    const rowHeight = row.getBoundingClientRect().height;
+    if (rowHeight <= 0) return;
+    const top = container.getBoundingClientRect().top;
+    const index = Math.floor(
+      (event.clientY - top + container.scrollTop) / rowHeight,
+    );
+    setDrag({
+      ...drag,
+      toIndex: Math.max(0, Math.min(rows.length - 1, index)),
+    });
+  }
 
   return (
     <aside
@@ -32,6 +87,16 @@ export function TrackPanel({
       <header className="track-panel-header">
         <div className="track-panel-header-main">
           {!collapsed && <h2>トラック</h2>}
+          {!collapsed && (
+            <button
+              type="button"
+              aria-label="トラックを追加"
+              disabled={playing}
+              onClick={() => onIntent({ type: 'add-track' })}
+            >
+              ＋
+            </button>
+          )}
           <button
             type="button"
             aria-label={
@@ -70,8 +135,8 @@ export function TrackPanel({
           </button>
         </div>
       </header>
-      <div className="track-panel-rows" aria-label="トラック">
-        {rows.map((row) => {
+      <div className="track-panel-rows" aria-label="トラック" ref={rowsElement}>
+        {rows.map((row, index) => {
           const color =
             ((row.colorIndex % paletteLength) + paletteLength) % paletteLength;
           const colorStyle = {
@@ -82,27 +147,80 @@ export function TrackPanel({
             : row.name;
           return (
             <div
-              className={`track-row${row.editTarget ? ' track-row--edit-target' : ''}`}
+              className={`track-row${
+                row.editTarget ? ' track-row--edit-target' : ''
+              }`}
               key={row.id}
               data-track-id={row.id}
               data-edit-target={row.editTarget}
               style={colorStyle}
             >
-              <span className="track-row-color" aria-hidden="true" />
-              {!collapsed && (
-                <button
-                  className="track-row-name"
-                  type="button"
-                  aria-pressed={row.editTarget}
-                  disabled={row.percussion}
-                  onClick={() =>
-                    onIntent({ type: 'set-edit-track', trackId: row.id })
-                  }
-                  title={rowName}
-                >
-                  {rowName}
-                </button>
-              )}
+              <button
+                className="track-row-color"
+                type="button"
+                aria-label={`${row.name} の並べ替え`}
+                disabled={playing}
+                data-drop-before={drag?.toIndex === index}
+                onPointerDown={(event) => {
+                  if (playing) return;
+                  event.currentTarget.setPointerCapture(event.pointerId);
+                  setDrag({
+                    id: row.id,
+                    pointerId: event.pointerId,
+                    toIndex: index,
+                  });
+                }}
+                onPointerMove={(event) => updateDropIndex(event, row.id)}
+                onPointerUp={(event) => {
+                  if (drag?.id !== row.id || drag.pointerId !== event.pointerId)
+                    return;
+                  onIntent({
+                    type: 'move-track',
+                    trackId: row.id,
+                    toIndex: drag.toIndex,
+                  });
+                  setDrag(null);
+                }}
+                onPointerCancel={() => setDrag(null)}
+                onLostPointerCapture={() => setDrag(null)}
+              />
+              {!collapsed &&
+                (editing?.id === row.id ? (
+                  <input
+                    className="track-row-name-input"
+                    aria-label={`${row.name} の名前`}
+                    value={editing.value}
+                    autoFocus
+                    disabled={playing}
+                    onChange={(event) =>
+                      setEditing({
+                        id: row.id,
+                        value: event.currentTarget.value,
+                      })
+                    }
+                    onBlur={(event) =>
+                      finishRename(row.id, event.currentTarget.value)
+                    }
+                    onKeyDown={(event) => {
+                      if (event.key === 'Enter') event.currentTarget.blur();
+                      if (event.key === 'Escape') cancelRename(row.id);
+                    }}
+                  />
+                ) : (
+                  <button
+                    className="track-row-name"
+                    type="button"
+                    aria-pressed={row.editTarget}
+                    disabled={row.percussion || playing}
+                    onClick={() =>
+                      onIntent({ type: 'set-edit-track', trackId: row.id })
+                    }
+                    onDoubleClick={() => beginRename(row.id, row.name)}
+                    title={rowName}
+                  >
+                    {rowName}
+                  </button>
+                ))}
               {!collapsed && (
                 <div className="track-row-controls">
                   <button
@@ -114,7 +232,7 @@ export function TrackPanel({
                         ? '編集対象は常に編集できます'
                         : `${row.name} をロック`
                     }
-                    disabled={row.percussion || row.editTarget}
+                    disabled={playing || row.percussion || row.editTarget}
                     onClick={() =>
                       onIntent({
                         type: 'set-track-view',
@@ -134,7 +252,7 @@ export function TrackPanel({
                         ? '編集対象は常に表示されます'
                         : `${row.name} を表示`
                     }
-                    disabled={row.percussion || row.editTarget}
+                    disabled={playing || row.percussion || row.editTarget}
                     onClick={(event) =>
                       onIntent(
                         event.shiftKey
@@ -154,7 +272,7 @@ export function TrackPanel({
                     aria-pressed={row.muted}
                     aria-label={`${row.name} をミュート`}
                     title={`${row.name} をミュート`}
-                    disabled={row.percussion}
+                    disabled={playing || row.percussion}
                     onClick={() =>
                       onIntent({
                         type: 'set-track-view',
@@ -170,7 +288,7 @@ export function TrackPanel({
                     aria-pressed={row.soloed}
                     aria-label={`${row.name} をソロ`}
                     title={`${row.name} をソロ`}
-                    disabled={row.percussion}
+                    disabled={playing || row.percussion}
                     onClick={(event) =>
                       onIntent(
                         event.altKey
@@ -187,6 +305,40 @@ export function TrackPanel({
                     }
                   >
                     S
+                  </button>
+                </div>
+              )}
+              {!collapsed && (
+                <div className="track-row-management">
+                  <select
+                    aria-label={`${row.name} のチャンネル`}
+                    value={row.midiChannel + 1}
+                    disabled={playing || row.percussion}
+                    onChange={(event) =>
+                      onIntent({
+                        type: 'set-track-channel',
+                        trackId: row.id,
+                        channel: Number(event.currentTarget.value) - 1,
+                      })
+                    }
+                  >
+                    {Array.from({ length: 16 }, (_, channel) => channel + 1)
+                      .filter((channel) => channel !== 10)
+                      .map((channel) => (
+                        <option key={channel} value={channel}>
+                          {channel}
+                        </option>
+                      ))}
+                  </select>
+                  <button
+                    type="button"
+                    aria-label={`${row.name} を削除`}
+                    disabled={playing || (!row.percussion && pitchedCount <= 1)}
+                    onClick={() =>
+                      onIntent({ type: 'delete-track', trackId: row.id })
+                    }
+                  >
+                    削除
                   </button>
                 </div>
               )}

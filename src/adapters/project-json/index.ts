@@ -32,6 +32,20 @@ const trackViewSchema = z
 
 const trackViewsSchema = z.record(z.string(), trackViewSchema);
 
+function migrateProjectV1(input: unknown): unknown {
+  if (typeof input !== 'object' || input === null || Array.isArray(input))
+    return input;
+  const project = input as Record<string, unknown>;
+  const tracks = Array.isArray(project.tracks)
+    ? project.tracks.map((track, index) => {
+        if (typeof track !== 'object' || track === null || Array.isArray(track))
+          return track;
+        return { ...(track as Record<string, unknown>), colorIndex: index };
+      })
+    : project.tracks;
+  return { ...project, schemaVersion: 2, tracks };
+}
+
 function loadError(
   code: ProjectLoadError['code'],
   message: string,
@@ -57,11 +71,15 @@ export const decodeProject: ProjectDecoder = (text) => {
       'プロジェクトファイルの形式が正しくありません。',
     );
   }
-  if (envelope.data.formatVersion !== 1) {
+  if (envelope.data.formatVersion !== 1 && envelope.data.formatVersion !== 2) {
     return loadError('UnknownVersion', '対応していないプロジェクト形式です。');
   }
 
-  const projectResult = validateProject(envelope.data.project);
+  const projectInput =
+    envelope.data.formatVersion === 1
+      ? migrateProjectV1(envelope.data.project)
+      : envelope.data.project;
+  const projectResult = validateProject(projectInput);
   if (!projectResult.ok) {
     return loadError(
       'InvalidProject',
@@ -121,7 +139,7 @@ export const encodeProject: ProjectEncoder = (
   try {
     return Object.freeze({
       ok: true,
-      value: JSON.stringify({ formatVersion: 1, project, trackViews }, null, 2),
+      value: JSON.stringify({ formatVersion: 2, project, trackViews }, null, 2),
     });
   } catch {
     return Object.freeze({

@@ -477,6 +477,7 @@ export function App({
           collapsedWidth={viewConfig.trackPanelCollapsedWidthPx}
           notePaletteLength={notePaletteLength}
           pasteToSourceTrack={snapshot.editor.session.pasteToSourceTrack}
+          playing={snapshot.playing}
           onIntent={onIntent}
         />
         <div className="editor-frame" ref={ref}>

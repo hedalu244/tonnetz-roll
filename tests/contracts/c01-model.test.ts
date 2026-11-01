@@ -50,7 +50,12 @@ type RawProject = {
     };
     tuning: RawTuning;
   };
-  tracks: { id: string; name: string; midiChannel: number }[];
+  tracks: {
+    id: string;
+    name: string;
+    midiChannel: number;
+    colorIndex: number;
+  }[];
   notes: {
     id: string;
     trackId: string;
@@ -96,9 +101,9 @@ const rejectedProjects: ReadonlyArray<{
   code: ValidationIssueCode;
 }> = [
   {
-    name: 'rejects schema versions other than 1',
+    name: 'rejects schema versions other than 2',
     change: (project) => {
-      project.schemaVersion = 2;
+      project.schemaVersion = 1;
     },
     path: 'schemaVersion',
     code: 'unsupported-schema-version',
@@ -118,6 +123,22 @@ const rejectedProjects: ReadonlyArray<{
     },
     path: 'ppq',
     code: 'invalid-ppq',
+  },
+  {
+    name: 'rejects negative track color indexes',
+    change: (project) => {
+      project.tracks[0]!.colorIndex = -1;
+    },
+    path: 'tracks[0].colorIndex',
+    code: 'invalid-track',
+  },
+  {
+    name: 'rejects fractional track color indexes',
+    change: (project) => {
+      project.tracks[0]!.colorIndex = 0.5;
+    },
+    path: 'tracks[0].colorIndex',
+    code: 'invalid-track',
   },
   {
     name: 'rejects negative note starts',

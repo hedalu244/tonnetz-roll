@@ -174,6 +174,7 @@ function createRuntime(
   let nextId = 0;
   return createEditor(initial, {
     nextNoteId: () => `load-id-${++nextId}`,
+    nextTrackId: () => `load-track-${++nextId}`,
     nextRunId: () => 'load-run',
     audio: options.audio ?? new TestAudioPort(),
     timers: options.timers ?? new TestTimerPort(),

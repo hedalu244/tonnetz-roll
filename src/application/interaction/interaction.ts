@@ -220,6 +220,15 @@ export type EditorIntent =
   | Readonly<{ type: 'confirm-replace' }>
   | Readonly<{ type: 'cancel-replace' }>
   | Readonly<{ type: 'set-edit-track'; trackId: TrackId }>
+  | Readonly<{ type: 'add-track' }>
+  | Readonly<{ type: 'delete-track'; trackId: TrackId }>
+  | Readonly<{ type: 'rename-track'; trackId: TrackId; name: string }>
+  | Readonly<{ type: 'move-track'; trackId: TrackId; toIndex: number }>
+  | Readonly<{
+      type: 'set-track-channel';
+      trackId: TrackId;
+      channel: number;
+    }>
   | Readonly<{
       type: 'set-track-view';
       trackId: TrackId;

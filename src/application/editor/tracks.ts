@@ -65,6 +65,7 @@ export function editableSelection(
 export type TrackRow = Readonly<{
   id: TrackId;
   name: string;
+  midiChannel: number;
   colorIndex: number;
   percussion: boolean;
   editTarget: boolean;
@@ -79,12 +80,13 @@ export function trackRows(
   session: EditorSession,
 ): readonly TrackRow[] {
   return Object.freeze(
-    project.tracks.map((track, colorIndex) => {
+    project.tracks.map((track) => {
       const view = trackViewOf(session, track.id);
       return Object.freeze({
         id: track.id,
         name: track.name,
-        colorIndex,
+        midiChannel: track.midiChannel,
+        colorIndex: track.colorIndex,
         percussion: isPercussionTrack(track),
         editTarget: track.id === session.editTrackId,
         visible: view.visible,
@@ -93,5 +95,16 @@ export function trackRows(
         soloed: view.soloed,
       });
     }),
+  );
+}
+
+export function validEditTrackId(project: Project, current: TrackId): TrackId {
+  const currentTrack = project.tracks.find((track) => track.id === current);
+  if (currentTrack !== undefined && !isPercussionTrack(currentTrack))
+    return currentTrack.id;
+  return (
+    project.tracks.find((track) => !isPercussionTrack(track))?.id ??
+    project.tracks[0]?.id ??
+    current
   );
 }

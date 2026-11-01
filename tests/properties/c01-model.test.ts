@@ -62,7 +62,7 @@ const projectArbitrary = fc
     ),
   })
   .map(({ title, ppq, tuning, noteValues }) => ({
-    schemaVersion: 1,
+    schemaVersion: 2,
     title,
     ppq,
     space: {
@@ -75,7 +75,14 @@ const projectArbitrary = fc
       },
       tuning,
     },
-    tracks: [{ id: 'track-property', name: 'Property track', midiChannel: 0 }],
+    tracks: [
+      {
+        id: 'track-property',
+        name: 'Property track',
+        midiChannel: 0,
+        colorIndex: 0,
+      },
+    ],
     notes: noteValues.map((value, index) => ({
       id: `note-${index}`,
       trackId: 'track-property',

@@ -536,6 +536,19 @@ function readTracks(
         'midiChannel は 0..15 の整数である必要があります。',
       );
     }
+    const colorIndex = record.colorIndex;
+    if (
+      typeof colorIndex !== 'number' ||
+      !Number.isSafeInteger(colorIndex) ||
+      colorIndex < 0
+    ) {
+      addIssue(
+        issues,
+        `${path}.colorIndex`,
+        'invalid-track',
+        'colorIndex は 0 以上の安全な整数である必要があります。',
+      );
+    }
 
     result.push({
       id: id as TrackId,
@@ -543,6 +556,10 @@ function readTracks(
       midiChannel:
         typeof midiChannel === 'number' && Number.isInteger(midiChannel)
           ? midiChannel
+          : 0,
+      colorIndex:
+        typeof colorIndex === 'number' && Number.isSafeInteger(colorIndex)
+          ? colorIndex
           : 0,
     });
   });
@@ -955,12 +972,12 @@ export function validateProject(
     return issueResult(issues);
   }
 
-  if (input.schemaVersion !== 1) {
+  if (input.schemaVersion !== 2) {
     addIssue(
       issues,
       'schemaVersion',
       'unsupported-schema-version',
-      'schemaVersion は 1 である必要があります。',
+      'schemaVersion は 2 である必要があります。',
     );
   }
   const title = input.title;
@@ -1010,7 +1027,7 @@ export function validateProject(
   }
 
   return ok({
-    schemaVersion: 1,
+    schemaVersion: 2,
     title: title as string,
     ppq: ppq as number,
     space,

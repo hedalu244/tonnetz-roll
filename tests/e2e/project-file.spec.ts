@@ -49,7 +49,7 @@ test('saves, opens, and confirms replacing unsaved project edits', async ({
     .locator('html')
     .getAttribute('data-saved-project');
   expect(serialized).not.toBeNull();
-  expect(JSON.parse(serialized ?? 'null')).toMatchObject({ formatVersion: 1 });
+  expect(JSON.parse(serialized ?? 'null')).toMatchObject({ formatVersion: 2 });
 
   const roll = await page.getByTestId('piano-roll-area').boundingBox();
   const row = await page.locator('.piano-row[data-midi="60"]').boundingBox();

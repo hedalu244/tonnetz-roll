@@ -624,7 +624,7 @@ export function importMidi(
       leftGroup.firstNoteOrder - rightGroup.firstNoteOrder
     );
   });
-  const outputTracks = sortedGroups.map(([key, group]) => {
+  const outputTracks = sortedGroups.map(([key, group], colorIndex) => {
     const source = tracks[group.trackIndex];
     const channels = channelSets.get(group.trackIndex);
     const name =
@@ -635,6 +635,7 @@ export function importMidi(
       id: `${options.idPrefix}-track-${key.replace(':', '-')}`,
       name,
       midiChannel: group.channel,
+      colorIndex,
     };
   });
   if (outputTracks.length === 0) {
@@ -642,6 +643,7 @@ export function importMidi(
       id: `${options.idPrefix}-track-0-0`,
       name: 'Track 1',
       midiChannel: 0,
+      colorIndex: 0,
     });
   }
 
@@ -754,7 +756,7 @@ export function importMidi(
     .sort((a, b) => a.note.start - b.note.start || a.order - b.order)
     .map(({ id, note }) => ({ id, ...note }));
   const projectResult = validateProject({
-    schemaVersion: 1,
+    schemaVersion: 2,
     title: options.title,
     ppq,
     space: options.space,

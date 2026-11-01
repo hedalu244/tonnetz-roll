@@ -55,7 +55,12 @@ function makeProject(): Project {
   const base = createDefaultProject();
   const tracks = [
     base.tracks[0]!,
-    { id: 'track-2' as TrackId, name: 'Track 2', midiChannel: 1 },
+    {
+      id: 'track-2' as TrackId,
+      name: 'Track 2',
+      midiChannel: 1,
+      colorIndex: 1,
+    },
   ];
   const project: Project = { ...base, tracks, notes: [] };
   const projection = {
@@ -144,6 +149,7 @@ function runtime(
   let nextId = 0;
   return createEditor(initial, {
     nextNoteId: () => `clipboard-${++nextId}`,
+    nextTrackId: () => `clipboard-track-${++nextId}`,
     nextRunId: () => 'clipboard-run',
     audio: audioPort(options.onSchedule),
     timers: TIMERS,
@@ -301,6 +307,7 @@ describe('C12 clipboard runtime', () => {
                   id: 'track-new' as TrackId,
                   name: 'New Track',
                   midiChannel: 0,
+                  colorIndex: 0,
                 },
               ],
               notes: [],

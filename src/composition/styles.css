@@ -366,8 +366,9 @@ dialog h2 {
 }
 
 .track-row {
+  position: relative;
   display: grid;
-  min-height: 36px;
+  min-height: 64px;
   grid-template-columns: 7px minmax(0, 1fr) auto;
   align-items: center;
   gap: 4px;
@@ -386,6 +387,32 @@ dialog h2 {
   border-radius: 2px;
 }
 
+.track-row[data-drop-before='true']::before {
+  position: absolute;
+  top: -1px;
+  right: 0;
+  left: 0;
+  height: 2px;
+  background: var(--color-head);
+  content: '';
+}
+
+.track-panel .track-row-color {
+  min-width: 6px;
+  width: 6px;
+  height: 24px;
+  padding: 0;
+  background: var(--note-color);
+  border: 0;
+  border-radius: 2px;
+  cursor: grab;
+  touch-action: none;
+}
+
+.track-panel .track-row-color:active {
+  cursor: grabbing;
+}
+
 .track-panel .track-row-name {
   min-width: 0;
   overflow: hidden;
@@ -400,6 +427,16 @@ dialog h2 {
   font-weight: 700;
 }
 
+.track-panel .track-row-name-input {
+  min-width: 0;
+  width: 100%;
+  color: var(--color-text);
+  background: var(--color-background);
+  border: 1px solid var(--color-head);
+  border-radius: 3px;
+  font: inherit;
+}
+
 .track-row-controls {
   display: flex;
   gap: 2px;
@@ -411,6 +448,29 @@ dialog h2 {
   min-height: 24px;
   padding: 1px;
   font-size: 12px;
+}
+
+.track-row-management {
+  display: flex;
+  grid-column: 2 / -1;
+  gap: 4px;
+}
+
+.track-row-management select {
+  min-width: 0;
+  min-height: 24px;
+  flex: 1;
+  color: var(--color-text);
+  background: var(--color-background);
+  border: 1px solid var(--color-grid-line);
+  border-radius: 3px;
+  font: inherit;
+  font-size: 11px;
+}
+
+.track-row-management button {
+  min-height: 24px !important;
+  font-size: 11px !important;
 }
 
 .track-panel--collapsed .track-panel-header {
