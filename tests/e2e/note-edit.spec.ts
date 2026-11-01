@@ -37,6 +37,38 @@ async function openNoteEditMidi(page: import('@playwright/test').Page) {
   });
 }
 
+test('quantizes a selected note with Q and splits it at the edit head', async ({
+  page,
+}) => {
+  await page.goto('/');
+  const roll = await page.getByTestId('piano-roll-area').boundingBox();
+  const row = await page.locator('.piano-row[data-midi="48"]').boundingBox();
+  if (roll === null || row === null)
+    throw new Error('ピアノロールの座標を取得できません。');
+
+  const start = { x: roll.x + 67, y: row.y + row.height / 2 };
+  await page.mouse.move(start.x, start.y);
+  await page.keyboard.down('Alt');
+  await page.mouse.down();
+  await page.mouse.move(start.x + 60, start.y, { steps: 4 });
+  await page.mouse.up();
+  await page.keyboard.up('Alt');
+
+  const note = page.locator('.piano-note-shape').first();
+  const before = await note.boundingBox();
+  if (before === null) throw new Error('ノートを作成できませんでした。');
+  await page.keyboard.press('q');
+  const quantized = await note.boundingBox();
+  if (quantized === null)
+    throw new Error('クォンタイズ後のノートがありません。');
+  expect(quantized.x).toBeLessThan(before.x);
+  expect(quantized.width).toBeCloseTo(before.width, 0);
+
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('Control+e');
+  await expect(page.locator('.piano-note')).toHaveCount(2);
+});
+
 test('moves, resizes, copies, and deletes piano-roll notes', async ({
   page,
 }) => {

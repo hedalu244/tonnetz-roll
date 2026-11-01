@@ -182,6 +182,16 @@ export function createDefaultKeymap(): Keymap {
       chord('ArrowDown', { ctrl: true, shift: true }),
       chord('ArrowDown', { meta: true, shift: true }),
     ]),
+    'quantize-selection': Object.freeze([chord('q')]),
+    'split-at-head': Object.freeze([
+      chord('e', { ctrl: true }),
+      chord('e', { meta: true }),
+    ]),
+    'join-selection': Object.freeze([
+      chord('j', { ctrl: true }),
+      chord('j', { meta: true }),
+    ]),
+    'move-selection-to-edit-track': Object.freeze([]),
     copy: Object.freeze([
       chord('c', { ctrl: true }),
       chord('c', { meta: true }),

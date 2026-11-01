@@ -1,21 +1,27 @@
 import { describe, expect, test } from 'vitest';
-import { makeNoteId } from '../../src/core/model';
-import type { NoteId } from '../../src/core/model';
+import { makeNoteId, makeTick } from '../../src/core/model';
+import type { NoteId, Tick } from '../../src/core/model';
 import type { Rect } from '../../src/core/geometry';
 import {
   gestureHead,
   gestureMarquee,
   gestureSelection,
   reduceGesture,
+  type GestureStart,
   type GestureModifiers,
   type GestureState,
   type MarqueeStart,
+  type TimeRangeStart,
 } from '../../src/application/interaction';
 import { deepFreeze } from '../fixtures/project';
 
 function required<T>(result: { ok: true; value: T } | { ok: false }): T {
   if (!result.ok) throw new Error('marquee fixture value is invalid');
   return result.value;
+}
+
+function tick(value: number): Tick {
+  return required(makeTick(value));
 }
 
 const ids = Object.freeze({
@@ -59,7 +65,7 @@ function context(overrides: Partial<MarqueeStart> = {}): MarqueeStart {
 
 const idle: GestureState = Object.freeze({ status: 'idle' });
 
-function begin(start = context()) {
+function begin(start: GestureStart = context()) {
   return reduceGesture(idle, deepFreeze({ type: 'begin', context: start }));
 }
 
@@ -88,6 +94,50 @@ function end(
 }
 
 describe('C05 marquee gesture', () => {
+  test('time-range selects overlapping time intervals, previews selection, and leaves the head alone', () => {
+    const timeRange: TimeRangeStart = {
+      kind: 'time-range',
+      pointerId: 9,
+      startPoint: { x: 20, y: 20 },
+      baseSelection: [ids.outside],
+      candidates: [
+        { id: ids.first, start: tick(100), end: tick(200) },
+        { id: ids.second, start: tick(200), end: tick(300) },
+        { id: ids.edge, start: tick(300), end: tick(400) },
+      ],
+      bounds: { x: 10, y: 100, width: 100, height: 40 },
+      originTick: 90,
+      pixelsPerTick: 0.5,
+      dragThresholdPx: 4,
+    };
+    const begun = begin(timeRange);
+    const moved = move(begun.state, { x: 90, y: 80 });
+
+    expect(moved.state.status === 'active' && moved.state.kind).toBe(
+      'time-range',
+    );
+    expect(gestureMarquee(moved.state)).toEqual({
+      x: 20,
+      y: 100,
+      width: 70,
+      height: 40,
+    });
+    expect(gestureSelection(moved.state)).toEqual([ids.first, ids.second]);
+    expect(gestureHead(moved.state)).toBeNull();
+
+    const committed = end(begun.state, { x: 90, y: 80 });
+    expect(committed.commit?.command).toBeNull();
+    expect(committed.commit?.after.selection).toEqual([ids.first, ids.second]);
+    expect(gestureHead(committed.state)).toBeNull();
+
+    const canceled = reduceGesture(moved.state, {
+      type: 'cancel',
+      reason: 'escape',
+    });
+    expect(canceled.commit).toBeNull();
+    expect(gestureSelection(canceled.state)).toBeNull();
+  });
+
   test('waits for the drag threshold and a click does not commit selection', () => {
     const begun = begin();
     const atThreshold = move(begun.state, { x: 14, y: 10 });

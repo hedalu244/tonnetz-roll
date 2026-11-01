@@ -84,6 +84,24 @@ export type MarqueeStart = Readonly<{
   dragThresholdPx: number;
 }>;
 
+export type TimeRangeCandidate = Readonly<{
+  id: NoteId;
+  start: Tick;
+  end: Tick;
+}>;
+
+export type TimeRangeStart = Readonly<{
+  kind: 'time-range';
+  pointerId: number;
+  startPoint: Point;
+  baseSelection: readonly NoteId[];
+  candidates: readonly TimeRangeCandidate[];
+  bounds: Rect;
+  originTick: number;
+  pixelsPerTick: number;
+  dragThresholdPx: number;
+}>;
+
 export type NoteEditStart = Readonly<{
   kind: 'move' | 'resize-start' | 'resize-end';
   pointerId: number;
@@ -114,7 +132,11 @@ export type VelocityEditStart = Readonly<{
 }>;
 
 export type GestureStart =
-  NoteInputStart | NoteEditStart | VelocityEditStart | MarqueeStart;
+  | NoteInputStart
+  | NoteEditStart
+  | VelocityEditStart
+  | MarqueeStart
+  | TimeRangeStart;
 
 export type GestureState =
   | Readonly<{ status: 'idle' }>
@@ -138,6 +160,13 @@ export type GestureState =
       status: 'active';
       kind: 'marquee';
       context: MarqueeStart;
+      rect: Rect | null;
+      selection: readonly NoteId[];
+    }>
+  | Readonly<{
+      status: 'active';
+      kind: 'time-range';
+      context: TimeRangeStart;
       rect: Rect | null;
       selection: readonly NoteId[];
     }>
@@ -377,6 +406,17 @@ function snapshotContext(context: GestureStart): GestureStart {
             rect: Object.freeze({ ...candidate.rect }),
           }),
         ),
+      ),
+      bounds: Object.freeze({ ...context.bounds }),
+    });
+  }
+  if (context.kind === 'time-range') {
+    return Object.freeze({
+      ...context,
+      startPoint: Object.freeze({ ...context.startPoint }),
+      baseSelection: Object.freeze([...context.baseSelection]),
+      candidates: Object.freeze(
+        context.candidates.map((candidate) => Object.freeze({ ...candidate })),
       ),
       bounds: Object.freeze({ ...context.bounds }),
     });
@@ -759,6 +799,7 @@ export function gestureHead(state: GestureState): Tick | null {
   if (
     state.status === 'idle' ||
     state.kind === 'marquee' ||
+    state.kind === 'time-range' ||
     state.kind === 'velocity-edit'
   )
     return null;
@@ -813,7 +854,8 @@ export function gestureHiddenNoteIds(state: GestureState): readonly NoteId[] {
 }
 
 export function gestureMarquee(state: GestureState): Rect | null {
-  return state.status === 'active' && state.kind === 'marquee'
+  return state.status === 'active' &&
+    (state.kind === 'marquee' || state.kind === 'time-range')
     ? state.rect
     : null;
 }
@@ -822,7 +864,7 @@ export function gestureSelection(
   state: GestureState,
 ): readonly NoteId[] | null {
   return state.status === 'active' &&
-    state.kind === 'marquee' &&
+    (state.kind === 'marquee' || state.kind === 'time-range') &&
     state.rect !== null
     ? state.selection
     : null;
@@ -901,6 +943,47 @@ function moveMarquee(
   });
 }
 
+function moveTimeRange(
+  context: TimeRangeStart,
+  previousRect: Rect | null,
+  point: Point,
+  modifiers: GestureModifiers,
+): Readonly<{ rect: Rect | null; selection: readonly NoteId[] }> {
+  const dx = point.x - context.startPoint.x;
+  if (previousRect === null && Math.abs(dx) <= context.dragThresholdPx)
+    return Object.freeze({ rect: null, selection: context.baseSelection });
+  const startX = Math.max(
+    context.bounds.x,
+    Math.min(context.bounds.x + context.bounds.width, context.startPoint.x),
+  );
+  const endX = Math.max(
+    context.bounds.x,
+    Math.min(context.bounds.x + context.bounds.width, point.x),
+  );
+  const left = Math.min(startX, endX);
+  const right = Math.max(startX, endX);
+  const rect = Object.freeze({
+    x: left,
+    y: context.bounds.y,
+    width: right - left,
+    height: context.bounds.height,
+  });
+  const startTick =
+    context.originTick + (left - context.bounds.x) / context.pixelsPerTick;
+  const endTick =
+    context.originTick + (right - context.bounds.x) / context.pixelsPerTick;
+  const overlapping = context.candidates
+    .filter(({ start, end }) => start < endTick && end > startTick)
+    .map(({ id }) => id);
+  if (!modifiers.shift)
+    return Object.freeze({ rect, selection: Object.freeze(overlapping) });
+  const selection = [...context.baseSelection];
+  for (const id of overlapping) {
+    if (!selection.includes(id)) selection.push(id);
+  }
+  return Object.freeze({ rect, selection: Object.freeze(selection) });
+}
+
 export function reduceGesture(
   state: GestureState,
   input: GestureInput,
@@ -912,6 +995,16 @@ export function reduceGesture(
       const nextState: GestureState = Object.freeze({
         status: 'active',
         kind: 'marquee',
+        context,
+        rect: null,
+        selection: context.baseSelection,
+      });
+      return transition(nextState);
+    }
+    if (context.kind === 'time-range') {
+      const nextState: GestureState = Object.freeze({
+        status: 'active',
+        kind: 'time-range',
         context,
         rect: null,
         selection: context.baseSelection,
@@ -1001,6 +1094,41 @@ export function reduceGesture(
       );
     }
     const next = moveMarquee(context, state.rect, input.point, input.modifiers);
+    return transition(
+      IDLE_STATE,
+      next.rect === null
+        ? null
+        : Object.freeze({
+            command: null,
+            after: Object.freeze({ selection: next.selection }),
+          }),
+    );
+  }
+
+  if (state.kind === 'time-range') {
+    const context = state.context;
+    if (input.type === 'move') {
+      const next = moveTimeRange(
+        context,
+        state.rect,
+        input.point,
+        input.modifiers,
+      );
+      return transition(
+        Object.freeze({
+          status: 'active',
+          kind: 'time-range',
+          context,
+          ...next,
+        }),
+      );
+    }
+    const next = moveTimeRange(
+      context,
+      state.rect,
+      input.point,
+      input.modifiers,
+    );
     return transition(
       IDLE_STATE,
       next.rect === null
@@ -1153,6 +1281,10 @@ const SHORTCUT_COMMANDS: readonly ShortcutCommand[] = Object.freeze([
   'velocity-down',
   'velocity-up-fine',
   'velocity-down-fine',
+  'quantize-selection',
+  'split-at-head',
+  'join-selection',
+  'move-selection-to-edit-track',
   'copy',
   'cut',
   'paste',
@@ -1176,6 +1308,10 @@ const PLAYBACK_DISABLED_COMMANDS: ReadonlySet<ShortcutCommand> = new Set([
   'velocity-down',
   'velocity-up-fine',
   'velocity-down-fine',
+  'quantize-selection',
+  'split-at-head',
+  'join-selection',
+  'move-selection-to-edit-track',
   'cut',
   'paste',
   'duplicate',

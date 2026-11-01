@@ -357,6 +357,30 @@ export function applyEdit(
   project: Project,
   command: EditCommand,
 ): Result<EditResult, EditError> {
+  if (command.type === 'compound') {
+    let current = project;
+    let changed = false;
+    const affectedIds: NoteId[] = [];
+    for (const child of command.commands) {
+      if (child.type === 'compound')
+        return err(
+          Object.freeze({
+            code: 'NestedCompound',
+            message: 'compound コマンドは入れ子にできません。',
+          }),
+        );
+      const result = applyEdit(current, child);
+      if (!result.ok) return result;
+      current = result.value.project;
+      changed ||= result.value.changed;
+      affectedIds.push(...result.value.affectedIds);
+    }
+    return ok({
+      project: current,
+      changed,
+      affectedIds: unique(affectedIds),
+    });
+  }
   switch (command.type) {
     case 'insert-notes':
       return applyInsert(project, command.notes);

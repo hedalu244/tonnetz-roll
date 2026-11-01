@@ -204,6 +204,200 @@ function noteProject() {
 }
 
 describe('C12 note edit runtime', () => {
+  test('quantize, split, join, and track move each undo as one edit', () => {
+    const base = noteProject();
+    const firstId = required(makeNoteId('move-me'));
+    const quantizeProject = deepFreeze({
+      ...base,
+      notes: [
+        { ...base.notes[0]!, start: required(makeTick(510)) },
+        base.notes[1]!,
+      ],
+    });
+    const quantizeEditor = runtime(quantizeProject, [firstId], {
+      session: {
+        ...createDefaultSession(quantizeProject),
+        editHead: required(makeTick(650)),
+      },
+    });
+    dispatchEditorIntent(quantizeEditor, {
+      type: 'shortcut',
+      command: 'quantize-selection',
+    });
+    expect(
+      quantizeEditor
+        .getSnapshot()
+        .editor.project.notes.find(({ id }) => id === 'move-me')?.start,
+    ).toBe(480);
+    expect(quantizeEditor.getSnapshot().editor.session.editHead).toBe(480);
+    expect(quantizeEditor.getSnapshot().editor.history.past).toHaveLength(1);
+    dispatchEditorIntent(quantizeEditor, { type: 'shortcut', command: 'undo' });
+    expect(quantizeEditor.getSnapshot().editor.project).toEqual(
+      quantizeProject,
+    );
+    expect(quantizeEditor.getSnapshot().editor.session.editHead).toBe(650);
+    quantizeEditor.dispose();
+
+    const splitProject = deepFreeze({
+      ...base,
+      notes: [
+        {
+          ...base.notes[0]!,
+          start: required(makeTick(480)),
+          duration: required(makeDuration(480)),
+        },
+        base.notes[1]!,
+      ],
+    });
+    const splitEditor = runtime(splitProject, [firstId], {
+      session: {
+        ...createDefaultSession(splitProject),
+        editHead: required(makeTick(600)),
+      },
+    });
+    dispatchEditorIntent(splitEditor, {
+      type: 'shortcut',
+      command: 'split-at-head',
+    });
+    expect(splitEditor.getSnapshot().editor.project.notes).toHaveLength(3);
+    expect(
+      splitEditor
+        .getSnapshot()
+        .editor.project.notes.find(({ id }) => id === 'move-me'),
+    ).toMatchObject({ start: 480, duration: 120 });
+    expect(
+      splitEditor
+        .getSnapshot()
+        .editor.project.notes.find(
+          ({ id }) => id !== 'move-me' && id !== 'other-track',
+        ),
+    ).toMatchObject({ start: 600, duration: 360 });
+    expect(splitEditor.getSnapshot().editor.session.editHead).toBe(600);
+    expect(splitEditor.getSnapshot().editor.history.past).toHaveLength(1);
+    dispatchEditorIntent(splitEditor, { type: 'shortcut', command: 'undo' });
+    expect(splitEditor.getSnapshot().editor.project).toEqual(splitProject);
+    splitEditor.dispose();
+
+    const joinProject = deepFreeze({
+      ...base,
+      notes: [
+        note(base, 'join-first', base.tracks[0]!.id, 60, 480),
+        note(base, 'join-next', base.tracks[0]!.id, 60, 720, 360),
+      ],
+    });
+    const joinEditor = runtime(joinProject, [
+      required(makeNoteId('join-first')),
+      required(makeNoteId('join-next')),
+    ]);
+    dispatchEditorIntent(joinEditor, {
+      type: 'shortcut',
+      command: 'join-selection',
+    });
+    expect(joinEditor.getSnapshot().editor.project.notes).toHaveLength(1);
+    expect(joinEditor.getSnapshot().editor.project.notes[0]).toMatchObject({
+      id: 'join-first',
+      start: 480,
+      duration: 600,
+    });
+    expect(joinEditor.getSnapshot().editor.history.past).toHaveLength(1);
+    dispatchEditorIntent(joinEditor, { type: 'shortcut', command: 'undo' });
+    expect(joinEditor.getSnapshot().editor.project).toEqual(joinProject);
+    joinEditor.dispose();
+
+    const moveProject = noteProject();
+    const moveEditor = runtime(
+      moveProject,
+      [required(makeNoteId('other-track'))],
+      {
+        session: {
+          ...createDefaultSession(moveProject),
+          trackViews: {
+            ['track-2' as TrackId]: {
+              visible: true,
+              locked: false,
+              muted: false,
+              soloed: false,
+            },
+          },
+        },
+      },
+    );
+    dispatchEditorIntent(moveEditor, {
+      type: 'shortcut',
+      command: 'move-selection-to-edit-track',
+    });
+    expect(
+      moveEditor
+        .getSnapshot()
+        .editor.project.notes.find(({ id }) => id === 'other-track')?.trackId,
+    ).toBe(moveProject.tracks[0]?.id);
+    expect(moveEditor.getSnapshot().editor.history.past).toHaveLength(1);
+    dispatchEditorIntent(moveEditor, { type: 'shortcut', command: 'undo' });
+    expect(moveEditor.getSnapshot().editor.project).toEqual(moveProject);
+    moveEditor.dispose();
+  });
+
+  test('does nothing for an empty selection, blocks edits during playback, and leaves locked source notes in place', async () => {
+    const project = noteProject();
+    const empty = runtime(project);
+    for (const command of [
+      'quantize-selection',
+      'split-at-head',
+      'join-selection',
+      'move-selection-to-edit-track',
+    ] as const) {
+      dispatchEditorIntent(empty, { type: 'shortcut', command });
+    }
+    expect(empty.getSnapshot().editor.project).toBe(project);
+    expect(empty.getSnapshot().editor.history.past).toHaveLength(0);
+    empty.dispose();
+
+    const playback = runtime(project, [required(makeNoteId('move-me'))]);
+    dispatchEditorIntent(playback, {
+      type: 'shortcut',
+      command: 'toggle-playback',
+    });
+    await Promise.resolve();
+    await Promise.resolve();
+    const before = playback.getSnapshot();
+    dispatchEditorIntent(playback, {
+      type: 'shortcut',
+      command: 'quantize-selection',
+    });
+    expect(playback.getSnapshot().editor.project).toBe(before.editor.project);
+    expect(playback.getSnapshot().editor.history).toBe(before.editor.history);
+    dispatchEditorIntent(playback, {
+      type: 'shortcut',
+      command: 'toggle-playback',
+    });
+    playback.dispose();
+
+    const locked = runtime(project, [required(makeNoteId('other-track'))], {
+      session: {
+        ...createDefaultSession(project),
+        trackViews: {
+          ['track-2' as TrackId]: {
+            visible: true,
+            locked: true,
+            muted: false,
+            soloed: false,
+          },
+        },
+      },
+    });
+    dispatchEditorIntent(locked, {
+      type: 'shortcut',
+      command: 'move-selection-to-edit-track',
+    });
+    expect(
+      locked
+        .getSnapshot()
+        .editor.project.notes.find(({ id }) => id === 'other-track')?.trackId,
+    ).toBe('track-2');
+    expect(locked.getSnapshot().editor.history.past).toHaveLength(0);
+    locked.dispose();
+  });
+
   test('commits a velocity drag once, supports undo, and keeps the head fixed', () => {
     const project = noteProject();
     const selected = [required(makeNoteId('move-me'))];

@@ -20,6 +20,8 @@ export type {
   NoteEditTarget,
   MarqueeCandidate,
   MarqueeStart,
+  TimeRangeCandidate,
+  TimeRangeStart,
   PointerButton,
   ShortcutContext,
 } from './interaction';
@@ -37,6 +39,10 @@ export {
 export {
   duplicateNotes,
   changeNoteVelocity,
+  joinNotes,
+  moveNotesToTrack,
+  quantizeNotes,
+  splitNotesAt,
   withVelocity,
   pasteNotes,
   resizeNoteEnds,

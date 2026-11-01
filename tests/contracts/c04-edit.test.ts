@@ -72,6 +72,96 @@ function session(overrides: Partial<EditorSession> = {}): EditorSession {
 }
 
 describe('C04 edit and editor', () => {
+  test('applies compound commands in order and stores one undo entry', () => {
+    const project = deepFreeze(createProject());
+    const original = project.notes[0]!;
+    const inserted = note({ id: brandedId('compound-inserted') });
+    const command = deepFreeze({
+      type: 'compound' as const,
+      commands: [
+        {
+          type: 'replace-notes' as const,
+          notes: [{ ...original, start: brandedTick(240) }],
+        },
+        { type: 'insert-notes' as const, notes: [inserted] },
+      ],
+    });
+    const result = applyEdit(project, command);
+    const committed = commitEdit(
+      createEditorState(project, session()),
+      command,
+      { selection: [original.id, inserted.id] },
+    );
+
+    expect(result).toMatchObject({
+      ok: true,
+      value: {
+        changed: true,
+        affectedIds: [original.id, inserted.id],
+        project: { notes: [{ start: 240 }, inserted] },
+      },
+    });
+    expect(committed.ok && committed.value.history.past).toHaveLength(1);
+    if (committed.ok) {
+      const restored = undo(committed.value);
+      expect(restored.project).toEqual(project);
+      expect(redo(restored).project).toEqual(committed.value.project);
+    }
+  });
+
+  test('rejects a compound failure without exposing earlier intermediate edits', () => {
+    const project = deepFreeze(createProject());
+    const original = project.notes[0]!;
+    const result = applyEdit(
+      project,
+      deepFreeze({
+        type: 'compound',
+        commands: [
+          {
+            type: 'replace-notes',
+            notes: [{ ...original, start: brandedTick(240) }],
+          },
+          { type: 'delete-notes', ids: [brandedId('missing-note')] },
+        ],
+      }),
+    );
+
+    expect(result).toMatchObject({ ok: false, error: { code: 'UnknownNote' } });
+    expect(project.notes[0]).toEqual(original);
+  });
+
+  test('rejects nested compound commands', () => {
+    const project = deepFreeze(createProject());
+    const result = applyEdit(
+      project,
+      deepFreeze({
+        type: 'compound',
+        commands: [
+          {
+            type: 'compound',
+            commands: [{ type: 'delete-notes', ids: [project.notes[0]!.id] }],
+          },
+        ],
+      }),
+    );
+
+    expect(result).toMatchObject({
+      ok: false,
+      error: { code: 'NestedCompound' },
+    });
+    expect(project.notes).toHaveLength(1);
+  });
+
+  test('treats an empty compound command as unchanged', () => {
+    const project = deepFreeze(createProject());
+    expect(
+      applyEdit(project, deepFreeze({ type: 'compound', commands: [] })),
+    ).toEqual({
+      ok: true,
+      value: { project, changed: false, affectedIds: [] },
+    });
+  });
+
   test('inserts validated notes and preserves distinct lattice coordinates', () => {
     const project = deepFreeze(createProject());
     const first = note({

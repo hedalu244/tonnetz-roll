@@ -18,7 +18,8 @@ export type EditCommand =
       deletedIds: readonly TrackId[];
     }>
   | Readonly<{ type: 'set-tempo-map'; tempoMap: readonly TempoPoint[] }>
-  | Readonly<{ type: 'set-meter-map'; meterMap: readonly MeterPoint[] }>;
+  | Readonly<{ type: 'set-meter-map'; meterMap: readonly MeterPoint[] }>
+  | Readonly<{ type: 'compound'; commands: readonly EditCommand[] }>;
 
 export type EditResult = Readonly<{
   project: Project;
@@ -36,4 +37,5 @@ export type EditError =
       code: 'InvalidTrack';
       message: string;
     }>
-  | Readonly<{ code: 'InvalidTimeMap'; message: string }>;
+  | Readonly<{ code: 'InvalidTimeMap'; message: string }>
+  | Readonly<{ code: 'NestedCompound'; message: string }>;

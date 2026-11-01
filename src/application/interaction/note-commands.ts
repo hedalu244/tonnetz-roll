@@ -16,7 +16,7 @@ import {
   VELOCITY_MIN,
 } from '../../core/model';
 import type { GridMap } from '../../core/timeline';
-import { gridShiftAtLeast, gridSteps } from '../../core/timeline';
+import { gridLineAt, gridShiftAtLeast, gridSteps } from '../../core/timeline';
 import type { EditCommand } from '../../core/edit';
 import type { EditSessionPatch, HeadAfterInsert } from '../editor';
 
@@ -117,6 +117,17 @@ function insertCommit(
     }),
     after: Object.freeze({ selection: 'affected', editHead }),
   });
+}
+
+function rangeHead(
+  notes: readonly Note[],
+  context: NoteCommandContext,
+): Tick | null {
+  return noteRangeHead(notes, context.headAfterInsert);
+}
+
+function uniqueIds(ids: readonly NoteId[]): readonly NoteId[] {
+  return Object.freeze([...new Set(ids)]);
 }
 
 export function transposeNotes(
@@ -260,4 +271,175 @@ export function pasteNotes(
       ? head
       : noteRangeHead(results, 'drag-end');
   return editHead === null ? null : insertCommit(results, editHead);
+}
+
+export function quantizeNotes(
+  notes: readonly Note[],
+  context: NoteCommandContext,
+): GestureCommit | null {
+  if (notes.length === 0) return null;
+  const results = notes.map((note) =>
+    Object.freeze({
+      ...note,
+      start: gridLineAt(context.grid, note.start, 'nearest'),
+    }),
+  );
+  if (results.every((note, index) => sameNote(note, notes[index]!)))
+    return null;
+  const editHead = rangeHead(results, context);
+  if (editHead === null) return null;
+  return Object.freeze({
+    command: Object.freeze({
+      type: 'replace-notes',
+      notes: Object.freeze(results),
+    }),
+    after: Object.freeze({
+      selection: Object.freeze(results.map(({ id }) => id)),
+      editHead,
+    }),
+  });
+}
+
+export function splitNotesAt(
+  notes: readonly Note[],
+  head: Tick,
+  ids: readonly NoteId[],
+): GestureCommit | null {
+  const splitNotes = notes.filter(
+    (note) => note.start < head && head < note.start + note.duration,
+  );
+  if (splitNotes.length === 0 || ids.length < splitNotes.length) return null;
+  const before: Note[] = [];
+  const after: Note[] = [];
+  let idIndex = 0;
+  for (const note of splitNotes) {
+    const id = ids[idIndex];
+    idIndex += 1;
+    if (id === undefined) return null;
+    const firstDuration = makeDuration(head - note.start);
+    const secondDuration = makeDuration(note.start + note.duration - head);
+    if (!firstDuration.ok || !secondDuration.ok) return null;
+    before.push(Object.freeze({ ...note, duration: firstDuration.value }));
+    after.push(
+      Object.freeze({
+        ...note,
+        id,
+        start: head,
+        duration: secondDuration.value,
+      }),
+    );
+  }
+  return Object.freeze({
+    command: Object.freeze({
+      type: 'compound',
+      commands: Object.freeze([
+        Object.freeze({ type: 'replace-notes', notes: Object.freeze(before) }),
+        Object.freeze({ type: 'insert-notes', notes: Object.freeze(after) }),
+      ]),
+    }),
+    after: Object.freeze({
+      selection: Object.freeze([
+        ...before.map(({ id }) => id),
+        ...after.map(({ id }) => id),
+      ]),
+    }),
+  });
+}
+
+export function joinNotes(
+  targets: readonly NoteEditTarget[],
+  context: NoteCommandContext,
+): GestureCommit | null {
+  if (targets.length < 2) return null;
+  const groups = new Map<string, NoteEditTarget[]>();
+  for (const target of targets) {
+    const key = JSON.stringify([target.note.trackId, target.midi]);
+    const group = groups.get(key);
+    if (group === undefined) groups.set(key, [target]);
+    else group.push(target);
+  }
+
+  const replacements: Note[] = [];
+  const deleted: NoteId[] = [];
+  for (const group of groups.values()) {
+    const ordered = [...group].sort(
+      (left, right) => left.note.start - right.note.start,
+    );
+    let run: Note[] = [];
+    let end = 0;
+    const finishRun = (): boolean => {
+      const first = run[0];
+      if (first === undefined) return true;
+      if (run.length > 1) {
+        const duration = makeDuration(end - first.start);
+        if (!duration.ok) return false;
+        replacements.push(
+          Object.freeze({ ...first, duration: duration.value }),
+        );
+        deleted.push(...run.slice(1).map(({ id }) => id));
+      }
+      run = [];
+      return true;
+    };
+    for (const { note } of ordered) {
+      if (run.length === 0) {
+        run = [note];
+        end = note.start + note.duration;
+      } else if (end >= note.start) {
+        run.push(note);
+        end = Math.max(end, note.start + note.duration);
+      } else {
+        if (!finishRun()) return null;
+        run = [note];
+        end = note.start + note.duration;
+      }
+    }
+    if (!finishRun()) return null;
+  }
+
+  const uniqueDeleted = uniqueIds(deleted);
+  if (uniqueDeleted.length === 0) return null;
+  const replacementById = new Map(
+    replacements.map((note) => [note.id, note] as const),
+  );
+  const joined = targets
+    .map(({ note }) => note)
+    .filter(({ id }) => !uniqueDeleted.includes(id))
+    .map((note) => replacementById.get(note.id) ?? note);
+  const editHead = rangeHead(joined, context);
+  if (editHead === null) return null;
+  return Object.freeze({
+    command: Object.freeze({
+      type: 'compound',
+      commands: Object.freeze([
+        Object.freeze({
+          type: 'replace-notes',
+          notes: Object.freeze(replacements),
+        }),
+        Object.freeze({ type: 'delete-notes', ids: uniqueDeleted }),
+      ]),
+    }),
+    after: Object.freeze({
+      selection: Object.freeze(joined.map(({ id }) => id)),
+      editHead,
+    }),
+  });
+}
+
+export function moveNotesToTrack(
+  notes: readonly Note[],
+  trackId: TrackId,
+): GestureCommit | null {
+  if (notes.length === 0 || notes.every((note) => note.trackId === trackId))
+    return null;
+  const results = notes.map((note) => Object.freeze({ ...note, trackId }));
+  return Object.freeze({
+    command: Object.freeze({
+      type: 'replace-notes',
+      notes: Object.freeze(results),
+    }),
+    after: Object.freeze({
+      selection: Object.freeze(results.map(({ id }) => id)),
+    }),
+  });
 }

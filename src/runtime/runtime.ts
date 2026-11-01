@@ -46,8 +46,12 @@ import {
   reduceGesture,
   reduceHeadScrub,
   duplicateNotes,
+  joinNotes,
+  moveNotesToTrack,
   pasteNotes,
+  quantizeNotes,
   resizeNoteEnds,
+  splitNotesAt,
   shiftNotes,
   transposeNotes,
   changeNoteVelocity,
@@ -62,6 +66,7 @@ import type {
   GestureState,
   NoteEditTarget,
   NoteEditStart,
+  TimeRangeStart,
   VelocityEditStart,
   HeadScrubState,
   Notice,
@@ -200,6 +205,14 @@ function sameGesturePreview(left: GestureState, right: GestureState): boolean {
     return left.status === right.status;
   if (left.kind !== right.kind || left.context !== right.context) return false;
   if (left.kind === 'marquee' && right.kind === 'marquee') {
+    return (
+      (left.rect === null
+        ? right.rect === null
+        : right.rect !== null && sameRect(left.rect, right.rect)) &&
+      sameSelection(left.selection, right.selection)
+    );
+  }
+  if (left.kind === 'time-range' && right.kind === 'time-range') {
     return (
       (left.rect === null
         ? right.rect === null
@@ -1847,6 +1860,10 @@ export function createEditor(
         beginMarquee(intent.point, intent.pointerId, 'right', scene);
       return;
     }
+    if (intent.area === 'ruler' && intent.modifiers.ctrl) {
+      beginTimeRange(intent.point, intent.pointerId, scene);
+      return;
+    }
     const hit = hitTest(scene, intent.area, intent.point);
     if (intent.area === 'velocity') {
       if (hit?.kind === 'velocity-stem') beginVelocityEdit(intent, hit, scene);
@@ -1872,6 +1889,30 @@ export function createEditor(
       return;
     }
     if (hit === null) return;
+
+    if (
+      intent.area === 'keyboard' &&
+      hit.kind === 'key' &&
+      intent.modifiers.ctrl
+    ) {
+      const matching = editor.project.notes.flatMap((note) => {
+        const track = trackOf(note.trackId);
+        if (track === undefined || !isTrackEditable(editor.session, track))
+          return [];
+        const midi = pitchToMidi(
+          editor.project.space,
+          note.pitch,
+          initial.midiReference,
+        );
+        return midi.ok && midi.value === hit.midi ? [note.id] : [];
+      });
+      updateSession({
+        selection: intent.modifiers.shift
+          ? [...new Set([...editor.session.selection, ...matching])]
+          : matching,
+      });
+      return;
+    }
 
     if (hit.kind === 'note') {
       beginNoteEdit(intent, hit, scene);
@@ -1957,6 +1998,39 @@ export function createEditor(
       },
     });
     gesture = transition.state;
+  }
+
+  function beginTimeRange(
+    point: Point,
+    pointerId: number,
+    scene: EditorScene,
+  ): void {
+    const bounds = scene.geometry.layout.roll;
+    const context: TimeRangeStart = Object.freeze({
+      kind: 'time-range',
+      pointerId,
+      startPoint: point,
+      baseSelection: editor.session.selection,
+      candidates: Object.freeze(
+        editor.project.notes.flatMap((note) => {
+          const track = trackOf(note.trackId);
+          return track !== undefined && isTrackEditable(editor.session, track)
+            ? [
+                Object.freeze({
+                  id: note.id,
+                  start: note.start,
+                  end: (note.start + note.duration) as Tick,
+                }),
+              ]
+            : [];
+        }),
+      ),
+      bounds,
+      originTick: scene.geometry.timeAxis.originTick,
+      pixelsPerTick: scene.geometry.timeAxis.pixelsPerTick,
+      dragThresholdPx: initial.interaction.dragThresholdPx,
+    });
+    gesture = reduceGesture(gesture, { type: 'begin', context }).state;
   }
 
   function noteDoubleClick(point: Point): void {
@@ -2084,13 +2158,48 @@ export function createEditor(
       | 'move-selection-left'
       | 'move-selection-right'
       | 'shorten-selection'
-      | 'lengthen-selection',
+      | 'lengthen-selection'
+      | 'quantize-selection'
+      | 'split-at-head'
+      | 'join-selection'
+      | 'move-selection-to-edit-track',
   ): void {
     if (isPlaybackLocked() || isGestureActive()) return;
     const notes = selectedNotesInSelectionOrder();
     if (notes.length === 0) return;
     const context = noteCommandContext();
     if (context === null) return;
+    if (command === 'quantize-selection') {
+      commitNoteCommand(quantizeNotes(notes, context));
+      return;
+    }
+    if (command === 'split-at-head') {
+      const head = editor.session.editHead;
+      const splitTargets = notes.filter(
+        (note) => note.start < head && head < note.start + note.duration,
+      );
+      if (splitTargets.length === 0) return;
+      const ids = makeNoteIds(splitTargets.length);
+      if (ids === null) return;
+      commitNoteCommand(splitNotesAt(notes, head, ids));
+      return;
+    }
+    if (command === 'join-selection') {
+      const targets = noteEditTargets(notes.map(({ id }) => id));
+      if (targets === null) return;
+      commitNoteCommand(joinNotes(targets, context));
+      return;
+    }
+    if (command === 'move-selection-to-edit-track') {
+      const editableNotes = notes.filter((note) => {
+        const track = trackOf(note.trackId);
+        return track !== undefined && isTrackEditable(editor.session, track);
+      });
+      commitNoteCommand(
+        moveNotesToTrack(editableNotes, editor.session.editTrackId),
+      );
+      return;
+    }
     if (
       command === 'move-selection-left' ||
       command === 'move-selection-right'
@@ -2341,6 +2450,12 @@ export function createEditor(
         );
         return;
       }
+      case 'quantize-selection':
+      case 'split-at-head':
+      case 'join-selection':
+      case 'move-selection-to-edit-track':
+        editSelectedNotes(command.command);
+        return;
       case 'toggle-edit-track-mute': {
         const trackId = editor.session.editTrackId;
         updateTrackView(trackId, {

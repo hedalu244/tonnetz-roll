@@ -12,6 +12,7 @@ import type {
   TickDuration,
   TrackId,
 } from '../../src/core/model';
+import { tickToX } from '../../src/core/geometry';
 import type { AudioPort, TimerPort } from '../../src/ports';
 import { createEditor, type EditorInitialState } from '../../src/runtime';
 import {
@@ -205,6 +206,125 @@ function rangeAround(
 }
 
 describe('C12 selection runtime', () => {
+  test('Ctrl-clicking the keyboard selects editable notes at that MIDI pitch and Shift adds them', () => {
+    const editor = createRuntime();
+    clickNote(editor, 'selection-second');
+    const before = editor.getSnapshot();
+    const key = before.scene.keyboard.keys.find(({ midi }) => midi === 60);
+    if (key === undefined) throw new Error('MIDI 60 key is not visible');
+    const point = center(key.rect);
+
+    dispatchEditorIntent(editor, {
+      type: 'pointer-down',
+      area: 'keyboard',
+      point,
+      pointerId: 20,
+      modifiers: { ...NO_MODIFIERS, ctrl: true, shift: true },
+    });
+    dispatchEditorIntent(editor, {
+      type: 'pointer-up',
+      point,
+      pointerId: 20,
+      modifiers: { ...NO_MODIFIERS, ctrl: true, shift: true },
+    });
+
+    expect(editor.getSnapshot().editor.session.selection).toEqual([
+      'selection-second',
+      'selection-first',
+    ]);
+    expect(editor.getSnapshot().editor.session.editHead).toBe(
+      before.editor.session.editHead,
+    );
+    expect(editor.getSnapshot().editor.history.past).toHaveLength(0);
+    expect(editor.getSnapshot().gestureActive).toBe(false);
+    editor.dispose();
+  });
+
+  test('Ctrl-dragging the ruler selects time overlaps without moving the head and Escape restores selection', () => {
+    const editor = createRuntime();
+    clickNote(editor, 'selection-first');
+    const before = editor.getSnapshot();
+    const axis = before.scene.geometry.timeAxis;
+    const start = {
+      x: tickToX(axis, 0 as Tick),
+      y: before.scene.geometry.layout.ruler.y + 4,
+    };
+    const end = {
+      x: tickToX(axis, 1100 as Tick),
+      y: start.y,
+    };
+    const modifiers = { ...NO_MODIFIERS, ctrl: true };
+    dispatchEditorIntent(editor, {
+      type: 'pointer-down',
+      area: 'ruler',
+      point: start,
+      pointerId: 21,
+      modifiers,
+    });
+    dispatchEditorIntent(editor, {
+      type: 'pointer-move',
+      point: end,
+      pointerId: 21,
+      modifiers,
+    });
+
+    expect(editor.getSnapshot().scene.roll.marquee).toMatchObject({
+      y: before.scene.geometry.layout.roll.y,
+      height: before.scene.geometry.layout.roll.height,
+    });
+    expect(editor.getSnapshot().editor.session.selection).toEqual([
+      'selection-first',
+    ]);
+    expect(
+      editor
+        .getSnapshot()
+        .scene.roll.notes.filter(({ selected }) => selected)
+        .map(({ id }) => id),
+    ).toEqual(['selection-first', 'selection-second']);
+    expect(editor.getSnapshot().editor.session.editHead).toBe(
+      before.editor.session.editHead,
+    );
+
+    dispatchEditorIntent(editor, { type: 'shortcut', command: 'cancel' });
+    expect(editor.getSnapshot().scene.roll.marquee).toBeNull();
+    expect(editor.getSnapshot().editor.session.selection).toEqual([
+      'selection-first',
+    ]);
+    expect(editor.getSnapshot().editor.history.past).toHaveLength(0);
+    expect(editor.getSnapshot().editor.session.editHead).toBe(
+      before.editor.session.editHead,
+    );
+
+    dispatchEditorIntent(editor, {
+      type: 'pointer-down',
+      area: 'ruler',
+      point: start,
+      pointerId: 22,
+      modifiers,
+    });
+    dispatchEditorIntent(editor, {
+      type: 'pointer-move',
+      point: end,
+      pointerId: 22,
+      modifiers,
+    });
+    dispatchEditorIntent(editor, {
+      type: 'pointer-up',
+      point: end,
+      pointerId: 22,
+      modifiers,
+    });
+    expect(editor.getSnapshot().editor.session.selection).toEqual([
+      'selection-first',
+      'selection-second',
+    ]);
+    expect(editor.getSnapshot().editor.session.editHead).toBe(
+      before.editor.session.editHead,
+    );
+    expect(editor.getSnapshot().editor.history.past).toHaveLength(0);
+    editor.dispose();
+  });
+
   test('toggles notes with Shift and Ctrl clicks and leaves the edit head unchanged', () => {
     const editor = createRuntime();
     const initialHead = editor.getSnapshot().editor.session.editHead;

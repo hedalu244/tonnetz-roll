@@ -2,8 +2,12 @@ import { describe, expect, test } from 'vitest';
 import {
   duplicateNotes,
   changeNoteVelocity,
+  joinNotes,
+  moveNotesToTrack,
   pasteNotes,
+  quantizeNotes,
   resizeNoteEnds,
+  splitNotesAt,
   shiftNotes,
   transposeNotes,
   type NoteCommandContext,
@@ -81,10 +85,11 @@ function note(
 function context(
   headAfterInsert: NoteCommandContext['headAfterInsert'] = 'drag-start',
   minDuration = 1,
-  kind: 'straight' | 'triplet' = 'straight',
+  kind: 'straight' | 'triplet' | 'swing' = 'straight',
+  swing = 0,
 ): NoteCommandContext {
   return deepFreeze({
-    grid: gridMap(project, { noteQuarters: 0.25, kind, swing: 0 }),
+    grid: gridMap(project, { noteQuarters: 0.25, kind, swing }),
     minDuration: required(makeDuration(minDuration)),
     headAfterInsert,
   });
@@ -95,6 +100,148 @@ function target(value: Note, midi: number) {
 }
 
 describe('C05 note commands', () => {
+  test('quantizes starts to the current swing grid and preserves duration', () => {
+    const source = deepFreeze([note('swing-note', 60, 300, 240)]);
+    const result = quantizeNotes(source, context('drag-end', 1, 'swing', 0.5));
+
+    expect(result?.command).toMatchObject({
+      type: 'replace-notes',
+      notes: [{ start: 360, duration: 240 }],
+    });
+    expect(result?.after).toEqual({
+      selection: ['swing-note'],
+      editHead: 600,
+    });
+    expect(
+      quantizeNotes([note('on-grid', 60, 240, 120)], context()),
+    ).toBeNull();
+    expect(source[0]?.start).toBe(300);
+  });
+
+  test('splits only notes crossing the head and drops unused IDs', () => {
+    const before = note('before-head', 60, 360, 120);
+    const crossing = note('crossing-head', 60, 240, 480);
+    const after = note('after-head', 60, 480, 120);
+    const result = splitNotesAt(
+      deepFreeze([before, crossing, after]),
+      480 as Tick,
+      deepFreeze([
+        required(makeNoteId('split-right')),
+        required(makeNoteId('unused-id')),
+      ]),
+    );
+
+    expect(result?.command).toMatchObject({
+      type: 'compound',
+      commands: [
+        { type: 'replace-notes', notes: [{ id: crossing.id, duration: 240 }] },
+        {
+          type: 'insert-notes',
+          notes: [{ id: 'split-right', start: 480, duration: 240 }],
+        },
+      ],
+    });
+    expect(result?.after).toEqual({
+      selection: ['crossing-head', 'split-right'],
+    });
+    expect(splitNotesAt([before, after], 480 as Tick, [])).toBeNull();
+  });
+
+  test('places the drag-end head at the joined note end', () => {
+    const first = note('join-head-first', 60, 0, 240);
+    const second = note('join-head-second', 60, 240, 240);
+    const result = joinNotes(
+      deepFreeze([target(first, 60), target(second, 60)]),
+      context('drag-end'),
+    );
+
+    expect(result?.after.editHead).toBe(480);
+  });
+
+  test('joins adjacent and overlapping same-pitch notes while preserving first-note data', () => {
+    const first = deepFreeze({
+      ...note('join-first', 60, 0, 120),
+      velocity: required(makeVelocity(72)),
+    });
+    const adjacent = note('join-adjacent', 60, 120, 120);
+    const overlapping = note('join-overlap', 60, 220, 100);
+    const gap = note('join-gap', 60, 450, 80);
+    const otherTrack = note('join-other-track', 60, 0, 120, secondTrack.id);
+    const otherPitch = note('join-other-pitch', 61, 0, 120);
+    const alternateCoordinate = deepFreeze({
+      ...note('join-alt-coordinate', 60, 320, 80),
+      pitch: {
+        ...first.pitch,
+        coord: {
+          u: first.pitch.coord.u + 4,
+          v: first.pitch.coord.v - 3,
+        },
+      },
+    });
+    const result = joinNotes(
+      deepFreeze(
+        [
+          first,
+          adjacent,
+          overlapping,
+          gap,
+          otherTrack,
+          otherPitch,
+          alternateCoordinate,
+        ].map((item) => target(item, item.id === otherPitch.id ? 61 : 60)),
+      ),
+      context('drag-end'),
+    );
+
+    expect(result?.command).toMatchObject({
+      type: 'compound',
+      commands: [
+        {
+          type: 'replace-notes',
+          notes: [
+            {
+              id: first.id,
+              start: 0,
+              duration: 400,
+              velocity: 72,
+              pitch: { coord: first.pitch.coord },
+            },
+          ],
+        },
+        {
+          type: 'delete-notes',
+          ids: [adjacent.id, overlapping.id, alternateCoordinate.id],
+        },
+      ],
+    });
+    expect(result?.after.selection).toEqual([
+      first.id,
+      gap.id,
+      otherTrack.id,
+      otherPitch.id,
+    ]);
+    expect(result?.after.editHead).toBe(530);
+    expect(joinNotes([target(first, 60)], context())).toBeNull();
+  });
+
+  test('moves selected notes to the edit track without changing other fields', () => {
+    const source = deepFreeze([note('move-track', 64, 240, 360)]);
+    const result = moveNotesToTrack(source, secondTrack.id);
+
+    expect(result?.command).toMatchObject({
+      type: 'replace-notes',
+      notes: [{ ...source[0], trackId: secondTrack.id }],
+    });
+    expect(result?.after).toEqual({ selection: ['move-track'] });
+    expect(
+      moveNotesToTrack(
+        [note('already-there', 64, 0, 120, secondTrack.id)],
+        secondTrack.id,
+      ),
+    ).toBeNull();
+    expect(source[0]?.trackId).toBe(project.tracks[0]?.id);
+  });
+
   test('transposes selected notes and places the head at either range edge', () => {
     const first = note('first', 60, 240, 240);
     const second = note('second', 64, 480, 120);

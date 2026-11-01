@@ -53,6 +53,31 @@ describe('C05 shortcuts', () => {
     expect(resolveShortcut(chord('Space'), idle, keymap)).toBe(
       'toggle-playback',
     );
+    expect(resolveShortcut(chord('q'), idle, keymap)).toBe(
+      'quantize-selection',
+    );
+    expect(resolveShortcut(chord('e', { ctrl: true }), idle, keymap)).toBe(
+      'split-at-head',
+    );
+    expect(resolveShortcut(chord('e', { meta: true }), idle, keymap)).toBe(
+      'split-at-head',
+    );
+    expect(resolveShortcut(chord('j', { ctrl: true }), idle, keymap)).toBe(
+      'join-selection',
+    );
+    expect(resolveShortcut(chord('j', { meta: true }), idle, keymap)).toBe(
+      'join-selection',
+    );
+    expect(keymap['move-selection-to-edit-track']).toEqual([]);
+    for (const keyChord of [
+      chord('q'),
+      chord('e', { ctrl: true }),
+      chord('j', { meta: true }),
+    ]) {
+      expect(
+        resolveShortcut(keyChord, { ...idle, playing: true }, keymap),
+      ).toBeNull();
+    }
     expect(resolveShortcut(chord('n'), idle, keymap)).toBe('toggle-snap');
     expect(resolveShortcut(chord('ArrowLeft'), idle, keymap)).toBe(
       'seek-previous-grid',
