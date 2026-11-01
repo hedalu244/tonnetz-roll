@@ -333,6 +333,113 @@ describe('C03 geometry', () => {
     });
   });
 
+  test('uses the piano-roll anchor offset to end spans at the nearest grid line', () => {
+    const clickDuration = makeDuration(120);
+    const minDuration = makeDuration(1);
+    if (!clickDuration.ok || !minDuration.ok)
+      throw new Error('fixture duration is invalid');
+    const policy = deepFreeze({
+      clickDuration: clickDuration.value,
+      minDuration: minDuration.value,
+      dragThresholdPx: 4,
+      snap: {
+        enabled: true,
+        grid: gridTicks(120),
+        rounding: 'nearest' as const,
+      },
+    });
+    const cases = deepFreeze([
+      { dx: 100, direction: 'forward', duration: 240 },
+      { dx: 70, direction: 'forward', duration: 240 },
+      { dx: 69, direction: 'forward', duration: 120 },
+      { dx: 11, direction: 'forward', duration: 120 },
+      { dx: -50, direction: 'forward', duration: 120 },
+      { dx: -109, direction: 'forward', duration: 120 },
+      { dx: -110, direction: 'forward', duration: 120 },
+      { dx: -111, direction: 'backward', duration: 120 },
+      { dx: -200, direction: 'backward', duration: 120 },
+      { dx: -291, direction: 'backward', duration: 240 },
+    ] as const);
+
+    for (const { dx, direction, duration } of cases) {
+      expect(spanFromDrag(dx, 1, 240 as Tick, policy, false, 110)).toEqual({
+        direction,
+        duration,
+        dragged: true,
+      });
+    }
+
+    for (const dx of [4, -4]) {
+      expect(spanFromDrag(dx, 1, 240 as Tick, policy, false, 110)).toEqual({
+        direction: 'forward',
+        duration: 120,
+        dragged: false,
+      });
+    }
+    for (const dx of [4.01, -4.01]) {
+      expect(spanFromDrag(dx, 1, 240 as Tick, policy, false, 110)).toEqual({
+        direction: 'forward',
+        duration: 120,
+        dragged: true,
+      });
+    }
+    expect(spanFromDrag(0, 1, 240 as Tick, policy, true, 110)).toEqual({
+      direction: 'forward',
+      duration: 120,
+      dragged: true,
+    });
+
+    const offSnapPolicy = deepFreeze({
+      ...policy,
+      snap: { ...policy.snap, enabled: false },
+    });
+    expect(
+      spanFromDrag(100, 1, 240 as Tick, offSnapPolicy, false, 110),
+    ).toEqual({ direction: 'forward', duration: 210, dragged: true });
+    expect(
+      spanFromDrag(-120, 1, 240 as Tick, offSnapPolicy, false, 110),
+    ).toEqual({ direction: 'backward', duration: 10, dragged: true });
+    expect(
+      spanFromDrag(-110, 1, 240 as Tick, offSnapPolicy, false, 110),
+    ).toEqual({ direction: 'forward', duration: 1, dragged: true });
+    expect(
+      spanFromDrag(12.5, 0.125, 240 as Tick, policy, false, 13.75),
+    ).toEqual({ direction: 'forward', duration: 240, dragged: true });
+
+    const swingPolicy = deepFreeze({
+      ...policy,
+      snap: {
+        ...policy.snap,
+        grid: gridMap(
+          gridProject,
+          deepFreeze({
+            noteQuarters: 120 / gridProject.ppq,
+            kind: 'swing' as const,
+            swing: 0.5,
+          }),
+        ),
+      },
+    });
+    for (const [reach, duration] of [
+      [110, 180],
+      [200, 180],
+      [220, 240],
+    ] as const) {
+      expect(
+        spanFromDrag(reach, 1, 240 as Tick, swingPolicy, false, 0),
+      ).toEqual({ direction: 'forward', duration, dragged: true });
+    }
+
+    expect(spanFromDrag(100, 1, 240 as Tick, policy, false)).toEqual(
+      spanFromDrag(100, 1, 240 as Tick, policy, false, 0),
+    );
+    for (const anchorOffsetPx of [Number.NaN, Number.POSITIVE_INFINITY]) {
+      expect(
+        spanFromDrag(100, 1, 240 as Tick, policy, false, anchorOffsetPx),
+      ).toEqual({ direction: 'forward', duration: 120, dragged: false });
+    }
+  });
+
   test('snaps around midpoints and tick boundaries, floors cells, and clamps negative ticks', () => {
     const zero = makeTick(0);
     if (!zero.ok) throw new Error('fixture tick is invalid');

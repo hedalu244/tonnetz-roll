@@ -41,6 +41,12 @@ const policy: DurationPolicy = deepFreeze({
   snap: { enabled: false, grid: gridTicks(10), rounding: 'nearest' },
 });
 
+const pianoRollPolicy: DurationPolicy = deepFreeze({
+  ...policy,
+  clickDuration: required(makeDuration(120)),
+  snap: { enabled: true, grid: gridTicks(120), rounding: 'nearest' },
+});
+
 function start(overrides: Partial<NoteInputStart> = {}): NoteInputStart {
   const project = createProject();
   return {
@@ -52,6 +58,7 @@ function start(overrides: Partial<NoteInputStart> = {}): NoteInputStart {
       coord: { u: 2, v: -1 },
     },
     anchor: required(makeTick(100)),
+    anchorOffsetPx: 0,
     trackId: project.tracks[0]!.id,
     velocity: required(makeVelocity(96)),
     noteId: required(makeNoteId('gesture-note')),
@@ -60,6 +67,32 @@ function start(overrides: Partial<NoteInputStart> = {}): NoteInputStart {
     headAfterInsert: 'drag-start',
     ...overrides,
   };
+}
+
+function pianoRollStart(
+  pressedX: number,
+  anchor = 240,
+  headAfterInsert: NoteInputStart['headAfterInsert'] = 'drag-start',
+): NoteInputStart {
+  return deepFreeze(
+    start({
+      startPoint: { x: pressedX, y: 50 },
+      anchor: required(makeTick(anchor)),
+      anchorOffsetPx: pressedX - anchor,
+      pixelsPerTick: 1,
+      durationPolicy: pianoRollPolicy,
+      headAfterInsert,
+    }),
+  );
+}
+
+function moveAt(state: GestureState, x: number, alt = false) {
+  return reduceGesture(state, {
+    type: 'move',
+    pointerId: 7,
+    point: { x, y: 50 },
+    modifiers: { ctrl: false, shift: false, alt },
+  });
 }
 
 type TestGestureInput =
@@ -713,5 +746,115 @@ describe('C05 gesture', () => {
 
     expect(ignored.commit).toBeNull();
     expect(idleResult.commit).toBeNull();
+  });
+
+  test('piano-roll input keeps the anchor and follows the pointer endpoint', () => {
+    for (const pressedX of [241, 300, 359]) {
+      const begun = begin(pianoRollStart(pressedX));
+      const moved = moveAt(begun.state, 450);
+      const ended = endAt(moved.state, 450);
+
+      expect(gesturePreview(moved.state)).toMatchObject({
+        direction: 'forward',
+        start: 240,
+        duration: 240,
+      });
+      expect(ended.commit?.command).toMatchObject({
+        type: 'insert-notes',
+        notes: [{ start: 240, duration: 240 }],
+      });
+    }
+
+    const begun = begin(pianoRollStart(350, 240, 'drag-end'));
+    const positions = [300, 239, 59, 350] as const;
+    const expected = [
+      { direction: 'forward', start: 240, duration: 120, head: 360 },
+      { direction: 'backward', start: 120, duration: 120, head: 120 },
+      { direction: 'backward', start: 0, duration: 240, head: 0 },
+      { direction: 'forward', start: 240, duration: 120, head: 360 },
+    ] as const;
+    let state = begun.state;
+    for (const [index, x] of positions.entries()) {
+      state = moveAt(state, x).state;
+      const expectation = expected[index];
+      expect(gesturePreview(state)).toMatchObject({
+        direction: expectation?.direction,
+        start: expectation?.start,
+        duration: expectation?.duration,
+      });
+      expect(gestureHead(state)).toBe(expectation?.head);
+    }
+    const ended = endAt(state, 350);
+    expect(ended.commit?.command).toMatchObject({
+      type: 'insert-notes',
+      notes: [{ start: 240, duration: 120 }],
+    });
+
+    let startHeadState = begin(pianoRollStart(350)).state;
+    for (const x of positions) {
+      startHeadState = moveAt(startHeadState, x).state;
+      expect(gestureHead(startHeadState)).toBe(240);
+    }
+  });
+
+  test('piano-roll threshold, zero clipping, and Alt use the pointer offset', () => {
+    const click = begin(pianoRollStart(350));
+    const clicked = moveAt(click.state, 352);
+    const clickCommit = endAt(clicked.state, 352);
+    expect(gesturePreview(clicked.state)).toMatchObject({
+      direction: 'forward',
+      start: 240,
+      duration: 120,
+    });
+    expect(clickCommit.commit?.command).toMatchObject({
+      type: 'insert-notes',
+      notes: [{ start: 240, duration: 120 }],
+    });
+
+    const zero = begin(pianoRollStart(50, 0));
+    const invalid = moveAt(zero.state, -10);
+    expect(gesturePreview(invalid.state)).toMatchObject({
+      direction: 'backward',
+      start: 0,
+      duration: null,
+    });
+    expect(endAt(invalid.state, -10).commit).toBeNull();
+    const returned = moveAt(invalid.state, 30);
+    expect(gesturePreview(returned.state)).toMatchObject({
+      direction: 'forward',
+      start: 0,
+      duration: 120,
+    });
+    expect(endAt(returned.state, 30).commit?.command).toMatchObject({
+      type: 'insert-notes',
+      notes: [{ start: 0, duration: 120 }],
+    });
+
+    const backward = begin(pianoRollStart(350));
+    const farLeft = moveAt(backward.state, -50);
+    expect(endAt(farLeft.state, -50).commit?.command).toMatchObject({
+      type: 'insert-notes',
+      notes: [{ start: 0, duration: 240 }],
+    });
+
+    const alt = begin(pianoRollStart(350));
+    const altForward = moveAt(alt.state, 300, true);
+    expect(gesturePreview(altForward.state)).toMatchObject({
+      direction: 'forward',
+      start: 240,
+      duration: 60,
+    });
+    const altBackward = moveAt(altForward.state, 230, true);
+    expect(gesturePreview(altBackward.state)).toMatchObject({
+      direction: 'backward',
+      start: 230,
+      duration: 10,
+    });
+    const snappedAgain = moveAt(altBackward.state, 230);
+    expect(gesturePreview(snappedAgain.state)).toMatchObject({
+      direction: 'backward',
+      start: 120,
+      duration: 120,
+    });
   });
 });

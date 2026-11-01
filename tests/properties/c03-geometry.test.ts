@@ -1,6 +1,11 @@
 import { describe, expect, test } from 'vitest';
 import fc from 'fast-check';
-import { makeBasisId, makeTick, type MusicalSpace } from '../../src/core/model';
+import {
+  makeBasisId,
+  makeDuration,
+  makeTick,
+  type MusicalSpace,
+} from '../../src/core/model';
 import {
   buildTonnetzTransform,
   coordToPoint,
@@ -8,6 +13,8 @@ import {
   pointToLattice,
   tickToX,
   xToTick,
+  spanFromDrag,
+  type DurationPolicy,
   type PitchAxis,
   type TimeAxis,
   type TonnetzLayout,
@@ -65,7 +72,137 @@ const axis: PitchAxis = {
   pixelsPerOctave: 192,
 };
 
+const gridProject = deepFreeze(createDefaultProject());
+
+function durationPolicy(cell: number): DurationPolicy {
+  const clickDuration = makeDuration(cell);
+  const minDuration = makeDuration(1);
+  if (!clickDuration.ok || !minDuration.ok)
+    throw new Error('property duration is invalid');
+  return deepFreeze({
+    clickDuration: clickDuration.value,
+    minDuration: minDuration.value,
+    dragThresholdPx: 4,
+    snap: {
+      enabled: true,
+      grid: gridMap(
+        gridProject,
+        deepFreeze({
+          noteQuarters: cell / gridProject.ppq,
+          kind: 'straight' as const,
+          swing: 0,
+        }),
+      ),
+      rounding: 'nearest' as const,
+    },
+  });
+}
+
 describe('C03 geometry properties', () => {
+  test('direct piano-roll spans follow the pointer and ignore the pressed offset', () => {
+    const inputArbitrary = fc
+      .record({
+        cell: fc.constantFrom(60, 120, 240),
+        multiplier: fc.integer({ min: 1, max: 50 }),
+      })
+      .chain(({ cell, multiplier }) =>
+        fc.record({
+          cell: fc.constant(cell),
+          anchorValue: fc.constant(cell * multiplier),
+          offset: fc.integer({ min: 0, max: cell - 1 }),
+          pointer: fc.integer({ min: 0, max: 50_000 }),
+        }),
+      );
+
+    fc.assert(
+      fc.property(inputArbitrary, ({ cell, anchorValue, offset, pointer }) => {
+        const anchor = makeTick(anchorValue);
+        if (!anchor.ok) throw new Error('property anchor is invalid');
+        const policy = durationPolicy(cell);
+        const input = deepFreeze({
+          dx: pointer - (anchorValue + offset),
+          anchor: anchor.value,
+          anchorOffsetPx: offset,
+          policy,
+        });
+        const span = spanFromDrag(
+          input.dx,
+          1,
+          input.anchor,
+          input.policy,
+          true,
+          input.anchorOffsetPx,
+        );
+        const end =
+          span.direction === 'forward'
+            ? anchorValue + span.duration
+            : anchorValue - span.duration;
+
+        expect(span.direction === 'forward').toBe(pointer >= anchorValue);
+        expect(span.duration % cell).toBe(0);
+        expect(
+          span.duration === cell || Math.abs(end - pointer) <= cell / 2,
+        ).toBe(true);
+      }),
+    );
+
+    const offsetInvariantArbitrary = fc
+      .record({
+        cell: fc.constantFrom(60, 120, 240),
+        multiplier: fc.integer({ min: 1, max: 50 }),
+      })
+      .chain(({ cell, multiplier }) =>
+        fc.record({
+          cell: fc.constant(cell),
+          anchorValue: fc.constant(cell * multiplier),
+          firstOffset: fc.integer({ min: 0, max: cell - 1 }),
+          secondOffset: fc.integer({ min: 0, max: cell - 1 }),
+          pointer: fc.integer({ min: 0, max: 50_000 }),
+        }),
+      );
+    fc.assert(
+      fc.property(
+        offsetInvariantArbitrary,
+        ({ cell, anchorValue, firstOffset, secondOffset, pointer }) => {
+          const anchor = makeTick(anchorValue);
+          if (!anchor.ok) throw new Error('property anchor is invalid');
+          const policy = durationPolicy(cell);
+          const firstInput = deepFreeze({
+            dx: pointer - (anchorValue + firstOffset),
+            anchor: anchor.value,
+            anchorOffsetPx: firstOffset,
+            policy,
+          });
+          const secondInput = deepFreeze({
+            dx: pointer - (anchorValue + secondOffset),
+            anchor: anchor.value,
+            anchorOffsetPx: secondOffset,
+            policy,
+          });
+          expect(
+            spanFromDrag(
+              firstInput.dx,
+              1,
+              firstInput.anchor,
+              firstInput.policy,
+              true,
+              firstInput.anchorOffsetPx,
+            ),
+          ).toEqual(
+            spanFromDrag(
+              secondInput.dx,
+              1,
+              secondInput.anchor,
+              secondInput.policy,
+              true,
+              secondInput.anchorOffsetPx,
+            ),
+          );
+        },
+      ),
+    );
+  });
+
   test('round-trips coordinates in 19-EDO and generator-ratio spaces', () => {
     for (const space of spaces) {
       const result = buildTonnetzTransform(

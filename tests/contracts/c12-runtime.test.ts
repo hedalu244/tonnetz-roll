@@ -831,7 +831,7 @@ describe('C12 runtime', () => {
     });
     expect(rollRight.getSnapshot().editor.project.notes[0]).toMatchObject({
       start: 240,
-      duration: 240,
+      duration: 480,
     });
     rollRight.dispose();
 
@@ -861,6 +861,104 @@ describe('C12 runtime', () => {
       duration: 240,
     });
     rollLeft.dispose();
+  });
+
+  test('piano-roll endpoints are independent of the pressed position and viewport origin', () => {
+    const project = createDefaultProject();
+    for (const pressedTick of [250, 470]) {
+      const editor = createRuntime({ project });
+      const scene = editor.getSnapshot().scene;
+      const row = scene.pitchRows.find(({ midi }) => midi === 60)!;
+      const start = {
+        x: tickToX(scene.geometry.timeAxis, pressedTick as Tick),
+        y: row.y,
+      };
+      dispatch(editor, {
+        type: 'pointer-down',
+        area: 'roll',
+        point: start,
+        pointerId: pressedTick,
+      });
+      dispatch(editor, {
+        type: 'pointer-up',
+        point: {
+          ...start,
+          x: tickToX(scene.geometry.timeAxis, 640 as Tick),
+        },
+        pointerId: pressedTick,
+      });
+      expect(editor.getSnapshot().editor.project.notes[0]).toMatchObject({
+        start: 240,
+        duration: 480,
+      });
+      editor.dispose();
+    }
+
+    const sameCellLeft = createRuntime({ project });
+    const leftScene = sameCellLeft.getSnapshot().scene;
+    const leftRow = leftScene.pitchRows.find(({ midi }) => midi === 60)!;
+    const leftStart = {
+      x: tickToX(leftScene.geometry.timeAxis, 470 as Tick),
+      y: leftRow.y,
+    };
+    dispatch(sameCellLeft, {
+      type: 'pointer-down',
+      area: 'roll',
+      point: leftStart,
+      pointerId: 470,
+    });
+    dispatch(sameCellLeft, {
+      type: 'pointer-up',
+      point: {
+        ...leftStart,
+        x: tickToX(leftScene.geometry.timeAxis, 300 as Tick),
+      },
+      pointerId: 470,
+    });
+    expect(sameCellLeft.getSnapshot().editor.project.notes[0]).toMatchObject({
+      start: 240,
+      duration: 240,
+    });
+    sameCellLeft.dispose();
+
+    const session = createDefaultSession(project);
+    const scrolled = createRuntime({
+      project,
+      session: {
+        ...session,
+        viewport: { ...session.viewport, scrollTick: 1200 as Tick },
+      },
+    });
+    const scrolledScene = scrolled.getSnapshot().scene;
+    const scrolledRow = scrolledScene.pitchRows.find(
+      ({ midi }) => midi === 60,
+    )!;
+    const scrolledStart = {
+      x: tickToX(scrolledScene.geometry.timeAxis, 1600 as Tick),
+      y: scrolledRow.y,
+    };
+    dispatch(scrolled, {
+      type: 'pointer-down',
+      area: 'roll',
+      point: scrolledStart,
+      pointerId: 1600,
+    });
+    dispatch(scrolled, {
+      type: 'pointer-up',
+      point: {
+        ...scrolledStart,
+        x: tickToX(scrolledScene.geometry.timeAxis, 1840 as Tick),
+      },
+      pointerId: 1600,
+    });
+    expect(
+      scrolled.getSnapshot().editor.session.viewport.scrollTick,
+    ).toBeGreaterThan(0);
+    expect(scrolled.getSnapshot().editor.project.notes[0]).toMatchObject({
+      start: 1440,
+      duration: 480,
+    });
+    scrolled.dispose();
   });
 
   test('roll gesture moves only the scene head until commit, then cancel and undo restore the prior head', () => {
@@ -944,7 +1042,7 @@ describe('C12 runtime', () => {
       pointerId: 19,
       point: {
         ...start,
-        x: tickToX(initial.scene.geometry.timeAxis, 640 as Tick),
+        x: tickToX(initial.scene.geometry.timeAxis, 500 as Tick),
       },
     });
 
@@ -1084,9 +1182,9 @@ describe('C12 runtime', () => {
 
     expect(editor.getSnapshot().editor.project.notes[0]).toMatchObject({
       start: 240,
-      duration: 240,
+      duration: 480,
     });
-    expect(editor.getSnapshot().editor.session.editHead).toBe(480);
+    expect(editor.getSnapshot().editor.session.editHead).toBe(720);
     dispatch(editor, { type: 'shortcut', command: 'undo' });
     expect(editor.getSnapshot().editor.session.editHead).toBe(600);
     expect(editor.getSnapshot().editor.project.notes).toHaveLength(0);

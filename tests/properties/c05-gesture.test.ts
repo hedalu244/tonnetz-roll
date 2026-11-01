@@ -55,6 +55,7 @@ const context: NoteInputStart = {
     coord: { u: 3, v: -2 },
   },
   anchor: value(makeTick(30)),
+  anchorOffsetPx: 0,
   trackId: project.tracks[0]!.id,
   velocity: value(makeVelocity(100)),
   noteId: value(makeNoteId('property-gesture')),

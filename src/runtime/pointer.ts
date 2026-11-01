@@ -21,7 +21,7 @@ import type {
 import { gestureMarquee, reduceGesture } from '../application/interaction';
 import type { EditorScene, Hit } from '../application/scene';
 import { editableNoteRects, hitTest } from '../application/scene';
-import { representativeProjection, xToTick } from '../core/geometry';
+import { representativeProjection, tickToX, xToTick } from '../core/geometry';
 import type { Point, Rect, SnapPolicy } from '../core/geometry';
 import { makeDuration, makeNoteId, makeVelocity } from '../core/model';
 import type {
@@ -355,6 +355,7 @@ export function createPointer(
     anchor: Tick,
     trackId: TrackId,
     scene: EditorScene,
+    anchorOffsetPx: number,
     alt = false,
   ): void {
     const snap = snapPolicy('nearest', alt);
@@ -385,6 +386,7 @@ export function createPointer(
         startPoint: point,
         pitch,
         anchor,
+        anchorOffsetPx,
         trackId,
         velocity: velocity.value,
         noteId: noteId.value,
@@ -653,6 +655,7 @@ export function createPointer(
 
     let pitch: LatticePitch | null;
     let anchor = context.editor.session.editHead;
+    let anchorOffsetPx = 0;
     if (hit.kind === 'tonnetz-node') {
       pitch = {
         basisId: context.editor.project.space.basis.id,
@@ -667,6 +670,8 @@ export function createPointer(
         hit.x,
         snapPolicy('floor', intent.modifiers.alt),
       );
+      // ポインタとグリッド線の位置関係が見えているので、基準時刻から測る。
+      anchorOffsetPx = hit.x - tickToX(scene.geometry.timeAxis, anchor);
     }
     if (pitch === null) return;
     beginGesture(
@@ -676,6 +681,7 @@ export function createPointer(
       anchor,
       context.editor.session.editTrackId,
       scene,
+      anchorOffsetPx,
       intent.modifiers.alt,
     );
   }

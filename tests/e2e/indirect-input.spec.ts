@@ -115,6 +115,64 @@ test('piano-roll click creates a note one selected quarter-note grid cell wide',
   expect(width).toBeCloseTo(nextX - startX, 5);
 });
 
+test('piano-roll drag ends on the grid line nearest the pointer', async ({
+  page,
+}) => {
+  await ready(page);
+  const firstRow = page.locator('.piano-row[data-midi="48"]');
+  const secondRow = page.locator('.piano-row[data-midi="50"]');
+  const firstBounds = await firstRow.boundingBox();
+  const secondBounds = await secondRow.boundingBox();
+  const roll = await page.getByTestId('piano-roll-area').boundingBox();
+  const svg = await page.locator('.editor-svg').boundingBox();
+  if (
+    firstBounds === null ||
+    secondBounds === null ||
+    roll === null ||
+    svg === null
+  )
+    throw new Error('ピアノロールの座標を取得できません。');
+  const snapXs = await page
+    .locator('.roll-grid-line--grid')
+    .evaluateAll((lines) =>
+      lines
+        .map((line) => Number(line.getAttribute('x1')))
+        .filter(Number.isFinite)
+        .sort((left, right) => left - right),
+    );
+  const startX = snapXs.find(
+    (x) => x >= roll.x - svg.x + 24 && x + 50 <= roll.x + roll.width - svg.x,
+  );
+  if (startX === undefined)
+    throw new Error('ピアノロールの開始スナップ線を取得できません。');
+
+  const firstY = firstBounds.y + firstBounds.height / 2;
+  await page.mouse.move(svg.x + startX + 25, firstY);
+  await page.mouse.down();
+  await page.mouse.move(svg.x + startX + 50, firstY, { steps: 3 });
+  await page.mouse.up();
+
+  const firstShape = page.locator(
+    '.piano-note[data-midi="48"] .piano-note-shape',
+  );
+  await expect(firstShape).toHaveCount(1);
+  expect(Number(await firstShape.getAttribute('x'))).toBeCloseTo(startX, 5);
+  expect(Number(await firstShape.getAttribute('width'))).toBeCloseTo(60, 5);
+
+  const secondY = secondBounds.y + secondBounds.height / 2;
+  await page.mouse.move(svg.x + startX + 25, secondY);
+  await page.mouse.down();
+  await page.mouse.move(svg.x + startX + 10, secondY, { steps: 3 });
+  await page.mouse.up();
+
+  const secondShape = page.locator(
+    '.piano-note[data-midi="50"] .piano-note-shape',
+  );
+  await expect(secondShape).toHaveCount(1);
+  expect(Number(await secondShape.getAttribute('x'))).toBeCloseTo(startX, 5);
+  expect(Number(await secondShape.getAttribute('width'))).toBeCloseTo(30, 5);
+});
+
 test('changing the snap interval blurs its select so Space starts playback', async ({
   page,
 }) => {

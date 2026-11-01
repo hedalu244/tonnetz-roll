@@ -67,6 +67,7 @@ export type NoteInputStart = Readonly<{
   startPoint: Point;
   pitch: LatticePitch;
   anchor: Tick;
+  anchorOffsetPx: number;
   trackId: TrackId;
   velocity: Velocity;
   noteId: NoteId;
@@ -591,6 +592,7 @@ function previewAt(
         }
       : context.durationPolicy,
     alreadyDragged,
+    context.anchorOffsetPx,
   );
   return Object.freeze({ preview: previewFor(context, span), span });
 }

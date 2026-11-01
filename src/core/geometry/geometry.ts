@@ -291,9 +291,11 @@ export function spanFromDrag(
   anchor: Tick,
   policy: DurationPolicy,
   alreadyDragged: boolean,
+  anchorOffsetPx = 0,
 ): DragSpan {
   if (
     !Number.isFinite(dx) ||
+    !Number.isFinite(anchorOffsetPx) ||
     !Number.isFinite(scale) ||
     scale <= 0 ||
     !validDurationPolicy(policy)
@@ -313,14 +315,15 @@ export function spanFromDrag(
     });
   }
 
-  const rawDuration = Math.abs(dx) / scale;
+  const reach = dx + anchorOffsetPx;
+  const rawDuration = Math.abs(reach) / scale;
   let durationTicks: number;
   if (policy.snap.enabled) {
     durationTicks = gridSpanNear(
       policy.snap.grid,
       anchor,
       rawDuration,
-      dx >= 0 ? 1 : -1,
+      reach >= 0 ? 1 : -1,
     );
   } else {
     durationTicks = Math.floor(rawDuration + 0.5);
@@ -338,7 +341,7 @@ export function spanFromDrag(
     });
   }
   return Object.freeze({
-    direction: dx >= 0 ? 'forward' : 'backward',
+    direction: reach >= 0 ? 'forward' : 'backward',
     duration: duration.value,
     dragged: true,
   });
