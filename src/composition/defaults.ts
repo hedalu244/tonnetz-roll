@@ -88,6 +88,7 @@ export const DEFAULT_TONNETZ_EDGE_WIDTH_RATIO = 0.0625 satisfies number;
 export const DEFAULT_TONNETZ_LABEL_FONT_RATIO = 0.8125 satisfies number;
 export const DEFAULT_TONNETZ_LABEL_MIN_FONT_PX = 9 satisfies number;
 export const DEFAULT_NOTE_EDGE_HANDLE_PX = 6 satisfies number;
+export const DEFAULT_VELOCITY_TIP_HANDLE_PX = 6 satisfies number;
 export const DEFAULT_TONNETZ_AREA_WIDTH_PX = 440 satisfies number;
 export const DEFAULT_KEYBOARD_AREA_WIDTH_PX = 96 satisfies number;
 export const DEFAULT_RULER_HEIGHT_PX = 28 satisfies number;
@@ -294,6 +295,7 @@ export function createDefaultViewConfig(): ViewConfig {
     tonnetzLabelFontRatio: DEFAULT_TONNETZ_LABEL_FONT_RATIO,
     tonnetzLabelMinFontPx: DEFAULT_TONNETZ_LABEL_MIN_FONT_PX,
     noteEdgeHandlePx: DEFAULT_NOTE_EDGE_HANDLE_PX,
+    velocityTipHandlePx: DEFAULT_VELOCITY_TIP_HANDLE_PX,
     tonnetzAreaWidthPx: DEFAULT_TONNETZ_AREA_WIDTH_PX,
     keyboardAreaWidthPx: DEFAULT_KEYBOARD_AREA_WIDTH_PX,
     rulerHeightPx: DEFAULT_RULER_HEIGHT_PX,

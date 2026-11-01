@@ -124,15 +124,16 @@ describe('C06 scene', () => {
     expect(scene.geometry.layout.tonnetz.y).toBe(scene.geometry.layout.roll.y);
   });
 
-  test('positions velocity stems and prioritizes selected then front hits', () => {
+  test('hits only the velocity tip circle and prioritizes distance, selection, then front', () => {
     const project = createDefaultProject();
     const first = makeNote(project, 'first', { u: 0, v: 0 });
     const second = makeNote(project, 'second', { u: 0, v: 0 });
+    const faster = { ...first, velocity: 100 as Note['velocity'] };
     const velocityPreview = new Map([
       ['first' as NoteId, 100 as Note['velocity']],
     ]);
     const input = makeInput(
-      { ...project, notes: [first, second] },
+      { ...project, notes: [faster, second] },
       {
         session: {
           ...createDefaultSession(project),
@@ -155,17 +156,9 @@ describe('C06 scene', () => {
     );
     expect(secondStem?.velocity).toBe(96);
 
-    const point = {
-      x: firstStem.x,
-      y: scene.velocity.area.y + scene.velocity.area.height / 2,
-    };
-    expect(hitTest(scene, 'velocity', point)).toEqual({
-      kind: 'velocity-stem',
-      id: 'first',
-    });
-    const frontScene = sceneWith(
+    const isolatedScene = sceneWith(
       makeInput(
-        { ...project, notes: [first, second] },
+        { ...project, notes: [faster] },
         {
           session: {
             ...createDefaultSession(project),
@@ -174,14 +167,164 @@ describe('C06 scene', () => {
         },
       ),
     );
+    const isolatedTip = isolatedScene.velocity?.stems[0];
+    if (isolatedTip === undefined)
+      throw new Error('isolated velocity stem is missing');
+    expect(
+      hitTest(isolatedScene, 'velocity', {
+        x: isolatedTip.x,
+        y: isolatedTip.y,
+      }),
+    ).toEqual({
+      kind: 'velocity-stem',
+      id: 'first',
+    });
+    expect(
+      hitTest(isolatedScene, 'velocity', {
+        x: isolatedTip.x + 3,
+        y: isolatedTip.y + 3,
+      }),
+    ).not.toBeNull();
+    expect(
+      hitTest(isolatedScene, 'velocity', {
+        x: isolatedTip.x + 6.1,
+        y: isolatedTip.y,
+      }),
+    ).toBeNull();
+    expect(
+      hitTest(isolatedScene, 'velocity', {
+        x: isolatedTip.x,
+        y: isolatedTip.y + 6.1,
+      }),
+    ).toBeNull();
+    expect(
+      hitTest(isolatedScene, 'velocity', {
+        x: isolatedTip.x,
+        y: isolatedTip.y + 14,
+      }),
+    ).toBeNull();
+
+    const nearestScene = sceneWith(
+      makeInput(
+        { ...project, notes: [faster, second] },
+        {
+          session: {
+            ...createDefaultSession(project),
+            velocityLaneVisible: true,
+          },
+        },
+      ),
+    );
+    const nearestTip = nearestScene.velocity?.stems[0];
+    if (nearestTip === undefined)
+      throw new Error('nearest velocity stem is missing');
+    expect(
+      hitTest(nearestScene, 'velocity', {
+        x: nearestTip.x,
+        y: nearestTip.y + 1,
+      }),
+    ).toEqual({ kind: 'velocity-stem', id: 'first' });
+
+    const overlapProject = { ...project, notes: [first, second] };
+    const frontScene = sceneWith(
+      makeInput(overlapProject, {
+        session: {
+          ...createDefaultSession(project),
+          velocityLaneVisible: true,
+          selection: ['first' as NoteId],
+        },
+      }),
+    );
     const front = frontScene.velocity?.stems[1];
     if (front === undefined) throw new Error('front stem is missing');
     expect(
       hitTest(frontScene, 'velocity', {
         x: front.x,
-        y: frontScene.velocity!.area.y,
+        y: front.y,
+      }),
+    ).toEqual({ kind: 'velocity-stem', id: 'first' });
+
+    const unselectedScene = sceneWith(
+      makeInput(overlapProject, {
+        session: {
+          ...createDefaultSession(project),
+          velocityLaneVisible: true,
+        },
+      }),
+    );
+    const unselectedFront = unselectedScene.velocity?.stems[1];
+    if (unselectedFront === undefined)
+      throw new Error('unselected front stem is missing');
+    expect(
+      hitTest(unselectedScene, 'velocity', {
+        x: unselectedFront.x,
+        y: unselectedFront.y,
       }),
     ).toEqual({ kind: 'velocity-stem', id: 'second' });
+  });
+
+  test('ignores locked velocity tips and stems that start before the lane', () => {
+    const project = createDefaultProject();
+    const first = makeNote(project, 'first', { u: 0, v: 0 });
+    const lockedTrack: Track = {
+      id: 'locked-track' as TrackId,
+      name: 'Locked Track',
+      midiChannel: 1,
+      colorIndex: 1,
+      passthrough: [],
+    };
+    const lockedProject = {
+      ...project,
+      tracks: [...project.tracks, lockedTrack],
+      notes: [{ ...first, trackId: lockedTrack.id }],
+    };
+    const lockedScene = sceneWith(
+      makeInput(lockedProject, {
+        session: {
+          ...createDefaultSession(lockedProject),
+          velocityLaneVisible: true,
+          trackViews: {
+            [lockedTrack.id]: {
+              visible: true,
+              locked: true,
+              muted: false,
+              soloed: false,
+            },
+          },
+        },
+      }),
+    );
+    const lockedTip = lockedScene.velocity?.stems[0];
+    if (lockedTip === undefined) throw new Error('locked stem is missing');
+    expect(lockedTip.editable).toBe(false);
+    expect(
+      hitTest(lockedScene, 'velocity', {
+        x: lockedTip.x,
+        y: lockedTip.y,
+      }),
+    ).toBeNull();
+
+    const scrolledSession = createDefaultSession(project);
+    const scrolledScene = sceneWith(
+      makeInput(
+        { ...project, notes: [first] },
+        {
+          session: {
+            ...scrolledSession,
+            velocityLaneVisible: true,
+            viewport: { ...scrolledSession.viewport, scrollTick: 240 as Tick },
+          },
+        },
+      ),
+    );
+    const partiallyVisible = scrolledScene.roll.notes[0];
+    expect(partiallyVisible?.rect.x).toBeLessThan(
+      scrolledScene.velocity!.area.x,
+    );
+    expect(
+      partiallyVisible!.rect.x + partiallyVisible!.rect.width,
+    ).toBeGreaterThan(scrolledScene.velocity!.area.x);
+    expect(scrolledScene.velocity?.stems).toEqual([]);
   });
 
   test('clips the marquee rectangle to the roll scene', () => {

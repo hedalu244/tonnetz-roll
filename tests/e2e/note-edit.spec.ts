@@ -301,12 +301,14 @@ test('edits velocity by dragging a stem and with Ctrl+ArrowUp', async ({
   const stem = page.getByTestId('velocity-stem').first();
   if (lane === null) throw new Error('ベロシティレーンがありません。');
   await expect(stem).toHaveAttribute('data-velocity', '96');
-  const stemBounds = await stem.boundingBox();
-  if (stemBounds === null) throw new Error('ベロシティの棒がありません。');
-  const x = stemBounds.x + stemBounds.width / 2;
-  await page.mouse.move(x, lane.y + lane.height / 2);
+  const cap = stem.locator('.velocity-stem-cap');
+  const capBounds = await cap.boundingBox();
+  if (capBounds === null) throw new Error('ベロシティの先端がありません。');
+  const x = capBounds.x + capBounds.width / 2;
+  const y = capBounds.y + capBounds.height / 2;
+  await page.mouse.move(x, y);
   await page.mouse.down();
-  await page.mouse.move(x, lane.y + lane.height - 1, { steps: 4 });
+  await page.mouse.move(x, lane.y + lane.height + 20, { steps: 4 });
   await page.mouse.up();
   await expect(stem).toHaveAttribute('data-velocity', '1');
 

@@ -435,10 +435,7 @@ describe('C12 note edit runtime', () => {
       throw new Error('velocity stem is not visible');
     const beforeHead = editor.getSnapshot().editor.session.editHead;
     const beforeHistoryLength = editor.getSnapshot().editor.history.past.length;
-    const point = {
-      x: stem.x,
-      y: lane.area.y + lane.area.height - 1,
-    };
+    const point = { x: stem.x, y: stem.y };
 
     dispatchEditorIntent(editor, {
       type: 'pointer-down',
@@ -448,15 +445,19 @@ describe('C12 note edit runtime', () => {
       modifiers: NO_MODIFIERS,
     });
     expect(editor.getSnapshot().editor.project.notes[0]?.velocity).toBe(96);
+    const endPoint = {
+      x: stem.x,
+      y: lane.area.y + lane.area.height + 10,
+    };
     dispatchEditorIntent(editor, {
       type: 'pointer-move',
-      point,
+      point: endPoint,
       pointerId: 31,
       modifiers: NO_MODIFIERS,
     });
     dispatchEditorIntent(editor, {
       type: 'pointer-up',
-      point,
+      point: endPoint,
       pointerId: 31,
       modifiers: NO_MODIFIERS,
     });
@@ -468,6 +469,221 @@ describe('C12 note edit runtime', () => {
     dispatchEditorIntent(editor, { type: 'shortcut', command: 'undo' });
     expect(editor.getSnapshot().editor.project.notes[0]?.velocity).toBe(96);
     expect(editor.getSnapshot().editor.session.editHead).toBe(beforeHead);
+    editor.dispose();
+  });
+
+  test('drags an unselected velocity tip without creating a selection', () => {
+    const project = noteProject();
+    const editor = runtime(project, [], {
+      session: {
+        ...createDefaultSession(project),
+        velocityLaneVisible: true,
+      },
+    });
+    const lane = editor.getSnapshot().scene.velocity;
+    const stem = lane?.stems.find(({ id }) => id === 'move-me');
+    if (lane === null || stem === undefined)
+      throw new Error('velocity stem is not visible');
+    const point = { x: stem.x, y: stem.y };
+    const originalNotes = editor.getSnapshot().editor.project.notes;
+    const originalHistory = editor.getSnapshot().editor.history.past.length;
+
+    dispatchEditorIntent(editor, {
+      type: 'pointer-down',
+      area: 'velocity',
+      point,
+      pointerId: 41,
+      modifiers: NO_MODIFIERS,
+    });
+    dispatchEditorIntent(editor, {
+      type: 'pointer-up',
+      point,
+      pointerId: 41,
+      modifiers: NO_MODIFIERS,
+    });
+    expect(editor.getSnapshot().editor.project.notes).toEqual(originalNotes);
+    expect(editor.getSnapshot().editor.session.selection).toEqual([]);
+    expect(editor.getSnapshot().editor.history.past).toHaveLength(
+      originalHistory,
+    );
+
+    const currentStem = editor
+      .getSnapshot()
+      .scene.velocity?.stems.find(({ id }) => id === 'move-me');
+    if (currentStem === undefined)
+      throw new Error('velocity stem disappeared after click');
+    const startPoint = { x: currentStem.x, y: currentStem.y };
+    const endPoint = { x: startPoint.x, y: startPoint.y - 30 };
+    dispatchEditorIntent(editor, {
+      type: 'pointer-down',
+      area: 'velocity',
+      point: startPoint,
+      pointerId: 42,
+      modifiers: NO_MODIFIERS,
+    });
+    dispatchEditorIntent(editor, {
+      type: 'pointer-move',
+      point: endPoint,
+      pointerId: 42,
+      modifiers: NO_MODIFIERS,
+    });
+    dispatchEditorIntent(editor, {
+      type: 'pointer-up',
+      point: endPoint,
+      pointerId: 42,
+      modifiers: NO_MODIFIERS,
+    });
+    const after = editor.getSnapshot();
+    expect(
+      after.editor.project.notes.find(({ id }) => id === 'move-me')?.velocity,
+    ).not.toBe(96);
+    expect(
+      after.editor.project.notes.find(({ id }) => id === 'other-track')
+        ?.velocity,
+    ).toBe(96);
+    expect(after.editor.session.selection).toEqual([]);
+    expect(after.editor.history.past).toHaveLength(originalHistory + 1);
+    editor.dispose();
+  });
+
+  test('moves all selected velocities by the same delta and preserves selection order', () => {
+    const base = noteProject();
+    const second = {
+      ...note(base, 'selected-too', base.tracks[0]!.id, 72, 720),
+      velocity: required(makeVelocity(80)),
+    };
+    const project = deepFreeze({ ...base, notes: [...base.notes, second] });
+    const selection = [
+      required(makeNoteId('selected-too')),
+      required(makeNoteId('move-me')),
+    ];
+    const editor = runtime(project, selection, {
+      session: {
+        ...createDefaultSession(project),
+        velocityLaneVisible: true,
+      },
+    });
+    const lane = editor.getSnapshot().scene.velocity;
+    const stem = lane?.stems.find(({ id }) => id === 'move-me');
+    if (lane === null || stem === undefined)
+      throw new Error('selected velocity stem is not visible');
+    const startPoint = { x: stem.x, y: stem.y };
+    const endPoint = { x: startPoint.x, y: startPoint.y - 20 };
+    dispatchEditorIntent(editor, {
+      type: 'pointer-down',
+      area: 'velocity',
+      point: startPoint,
+      pointerId: 43,
+      modifiers: NO_MODIFIERS,
+    });
+    dispatchEditorIntent(editor, {
+      type: 'pointer-move',
+      point: endPoint,
+      pointerId: 43,
+      modifiers: NO_MODIFIERS,
+    });
+    dispatchEditorIntent(editor, {
+      type: 'pointer-up',
+      point: endPoint,
+      pointerId: 43,
+      modifiers: NO_MODIFIERS,
+    });
+    const after = editor.getSnapshot();
+    const grabbed = after.editor.project.notes.find(
+      ({ id }) => id === 'move-me',
+    );
+    const selectedToo = after.editor.project.notes.find(
+      ({ id }) => id === 'selected-too',
+    );
+    expect(grabbed?.velocity).not.toBe(96);
+    expect((grabbed?.velocity ?? 0) - (selectedToo?.velocity ?? 0)).toBe(16);
+    expect(after.editor.session.selection).toEqual(selection);
+    editor.dispose();
+  });
+
+  test('selects a velocity tip outside the selection before editing it', () => {
+    const project = noteProject();
+    const previouslySelected = required(makeNoteId('other-track'));
+    const editor = runtime(project, [previouslySelected], {
+      session: {
+        ...createDefaultSession(project),
+        velocityLaneVisible: true,
+      },
+    });
+    const lane = editor.getSnapshot().scene.velocity;
+    const stem = lane?.stems.find(({ id }) => id === 'move-me');
+    if (lane === null || stem === undefined)
+      throw new Error('velocity stem is not visible');
+    const startPoint = { x: stem.x, y: stem.y };
+    const endPoint = { x: startPoint.x, y: startPoint.y + 20 };
+    dispatchEditorIntent(editor, {
+      type: 'pointer-down',
+      area: 'velocity',
+      point: startPoint,
+      pointerId: 44,
+      modifiers: NO_MODIFIERS,
+    });
+    expect(editor.getSnapshot().editor.session.selection).toEqual(['move-me']);
+    dispatchEditorIntent(editor, {
+      type: 'pointer-move',
+      point: endPoint,
+      pointerId: 44,
+      modifiers: NO_MODIFIERS,
+    });
+    dispatchEditorIntent(editor, {
+      type: 'pointer-up',
+      point: endPoint,
+      pointerId: 44,
+      modifiers: NO_MODIFIERS,
+    });
+    const after = editor.getSnapshot();
+    expect(
+      after.editor.project.notes.find(({ id }) => id === 'move-me')?.velocity,
+    ).not.toBe(96);
+    expect(
+      after.editor.project.notes.find(({ id }) => id === 'other-track')
+        ?.velocity,
+    ).toBe(96);
+    expect(after.editor.session.selection).toEqual(['move-me']);
+    editor.dispose();
+  });
+
+  test('ignores velocity presses away from the tip', () => {
+    const project = noteProject();
+    const editor = runtime(project, [], {
+      session: {
+        ...createDefaultSession(project),
+        velocityLaneVisible: true,
+      },
+    });
+    const stem = editor
+      .getSnapshot()
+      .scene.velocity?.stems.find(({ id }) => id === 'move-me');
+    if (stem === undefined) throw new Error('velocity stem is not visible');
+    const point = { x: stem.x, y: stem.y + 20 };
+    const original = editor.getSnapshot().editor;
+    dispatchEditorIntent(editor, {
+      type: 'pointer-down',
+      area: 'velocity',
+      point,
+      pointerId: 45,
+      modifiers: NO_MODIFIERS,
+    });
+    dispatchEditorIntent(editor, {
+      type: 'pointer-move',
+      point: { x: point.x + 20, y: point.y + 20 },
+      pointerId: 45,
+      modifiers: NO_MODIFIERS,
+    });
+    dispatchEditorIntent(editor, {
+      type: 'pointer-up',
+      point: { x: point.x + 20, y: point.y + 20 },
+      pointerId: 45,
+      modifiers: NO_MODIFIERS,
+    });
+    expect(editor.getSnapshot().editor.project).toEqual(original.project);
+    expect(editor.getSnapshot().editor.session.selection).toEqual([]);
+    expect(editor.getSnapshot().editor.history.past).toHaveLength(0);
     editor.dispose();
   });
 
@@ -488,10 +704,7 @@ describe('C12 note edit runtime', () => {
       type: 'shortcut',
       command: 'toggle-playback',
     });
-    const point = {
-      x: playbackStem.x,
-      y: playbackEditor.getSnapshot().scene.velocity!.area.y + 20,
-    };
+    const point = { x: playbackStem.x, y: playbackStem.y };
     dispatchEditorIntent(playbackEditor, {
       type: 'pointer-down',
       area: 'velocity',
@@ -500,9 +713,7 @@ describe('C12 note edit runtime', () => {
       modifiers: NO_MODIFIERS,
     });
     expect(playbackEditor.getSnapshot().gestureActive).toBe(true);
-    expect(playbackEditor.getSnapshot().editor.session.selection).toEqual([
-      'move-me',
-    ]);
+    expect(playbackEditor.getSnapshot().editor.session.selection).toEqual([]);
     dispatchEditorIntent(playbackEditor, {
       type: 'pointer-move',
       point: { x: point.x, y: point.y + 24 },
@@ -544,7 +755,7 @@ describe('C12 note edit runtime', () => {
       area: 'velocity',
       point: {
         x: lockedStem.x,
-        y: lockedLane.area.y + lockedLane.area.height / 2,
+        y: lockedStem.y,
       },
       pointerId: 33,
       modifiers: NO_MODIFIERS,

@@ -783,7 +783,8 @@ function velocityEditResults(
     return Object.freeze([...context.targets]);
   const grabbedVelocity = withVelocity(
     grabbed,
-    VELOCITY_MAX * (1 - (point.y - context.area.y) / context.area.height),
+    grabbed.velocity +
+      (VELOCITY_MAX * (context.startPoint.y - point.y)) / context.area.height,
   ).velocity;
   const delta = grabbedVelocity - grabbed.velocity;
   return Object.freeze(
@@ -805,9 +806,7 @@ function velocityEditCommit(
       type: 'replace-notes',
       notes: state.results,
     }),
-    after: Object.freeze({
-      selection: Object.freeze(state.context.targets.map(({ id }) => id)),
-    }),
+    after: Object.freeze({}),
   });
 }
 

@@ -199,6 +199,7 @@ function makeViewGeometry(
     timeAxis,
     tonnetz: transformResult.ok ? transformResult.value : null,
     noteEdgeHandlePx: finiteNonNegative(view.noteEdgeHandlePx),
+    velocityTipHandlePx: finiteNonNegative(view.velocityTipHandlePx),
   });
 }
 
@@ -822,6 +823,7 @@ function buildVelocityStems(
   const selected = new Set(selection);
   const byId = new Map(projectNotes.map((note) => [note.id, note]));
   const stems = notes.flatMap((note) => {
+    if (note.rect.x < area.x || note.rect.x > area.x + area.width) return [];
     const source = byId.get(note.id);
     if (source === undefined) return [];
     const velocity = velocityPreview.get(note.id) ?? source.velocity;
@@ -1558,11 +1560,11 @@ export function hitTest(
       .map((stem, index) => ({
         stem,
         index,
-        distance: Math.abs(point.x - stem.x),
+        distance: Math.hypot(point.x - stem.x, point.y - stem.y),
       }))
       .filter(
         ({ stem, distance }) =>
-          stem.editable && distance <= scene.geometry.noteEdgeHandlePx,
+          stem.editable && distance <= scene.geometry.velocityTipHandlePx,
       )
       .sort(
         (left, right) =>

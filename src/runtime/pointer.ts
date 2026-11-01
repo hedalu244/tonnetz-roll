@@ -518,7 +518,8 @@ export function createPointer(
   ): void {
     const currentSelection = context.editor.session.selection;
     const selected = currentSelection.includes(hit.id);
-    if (!selected) context.updateSession({ selection: [hit.id] });
+    if (!selected && currentSelection.length > 0)
+      context.updateSession({ selection: [hit.id] });
     const ids = selected
       ? [hit.id, ...currentSelection.filter((id) => id !== hit.id)]
       : [hit.id];

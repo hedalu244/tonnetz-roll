@@ -52,6 +52,7 @@ export type ViewGeometry = Readonly<{
   timeAxis: TimeAxis;
   tonnetz: TonnetzTransform | null;
   noteEdgeHandlePx: number;
+  velocityTipHandlePx: number;
 }>;
 
 export type GlowLevel = 'active' | 'selected';

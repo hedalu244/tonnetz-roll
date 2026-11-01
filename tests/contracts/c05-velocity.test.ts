@@ -104,74 +104,100 @@ describe('C05 velocity gesture', () => {
     expect(gestureVelocities(idle)).toBe(gestureVelocities(idle));
   });
 
-  test('edits velocities from the grabbed note and clamps multi-note offsets', () => {
+  test('applies the pointer Y difference to selected velocity offsets', () => {
     const targets = deepFreeze([
       note('grabbed', 40),
       note('middle', 55),
       note('high', 125),
     ]);
     const sourceBefore = structuredClone(targets);
-    const begun = begin(start(targets, { x: 5, y: 57 }));
-    expect(gestureVelocities(begun.state)).toEqual(
-      new Map([
-        ['grabbed', 80],
-        ['middle', 95],
-        ['high', 127],
-      ]),
-    );
-    expect(gestureHead(begun.state)).toBeNull();
+    for (const startY of [17, 300]) {
+      const begun = begin(start(targets, { x: 5, y: startY }));
+      expect(gestureVelocities(begun.state)).toEqual(
+        new Map([
+          ['grabbed', 40],
+          ['middle', 55],
+          ['high', 125],
+        ]),
+      );
+      expect(begun.commit).toBeNull();
+      expect(gestureHead(begun.state)).toBeNull();
 
-    const moved = move(begun.state, 7, area.y + area.height);
-    expect(gestureVelocities(moved.state)).toEqual(
-      new Map([
-        ['grabbed', 1],
-        ['middle', 16],
-        ['high', 86],
-      ]),
-    );
-    expect(gestureHead(moved.state)).toBeNull();
+      const raised = move(begun.state, 7, startY - 40);
+      expect(gestureVelocities(raised.state)).toEqual(
+        new Map([
+          ['grabbed', 80],
+          ['middle', 95],
+          ['high', 127],
+        ]),
+      );
 
-    const ended = move(moved.state, 7, area.y + area.height, 'end');
-    expect(ended.commit?.command).toMatchObject({
-      type: 'replace-notes',
-      notes: [{ velocity: 1 }, { velocity: 16 }, { velocity: 86 }],
-    });
-    expect(ended.commit?.after).toEqual({
-      selection: ['grabbed', 'middle', 'high'],
-    });
-    expect(ended.audition).toBeNull();
+      const lowered = move(begun.state, 7, startY + 39);
+      expect(gestureVelocities(lowered.state)).toEqual(
+        new Map([
+          ['grabbed', 1],
+          ['middle', 16],
+          ['high', 86],
+        ]),
+      );
+
+      const returned = move(begun.state, 7, startY);
+      expect(gestureVelocities(returned.state)).toEqual(
+        new Map([
+          ['grabbed', 40],
+          ['middle', 55],
+          ['high', 125],
+        ]),
+      );
+      const ended = move(returned.state, 7, startY, 'end');
+      expect(ended.commit).toBeNull();
+      expect(ended.audition).toBeNull();
+    }
     expect(targets).toEqual(sourceBefore);
   });
 
-  test('clamps pointer values and ignores a different pointer', () => {
+  test('clamps the grabbed note at both ends outside the lane and ignores another pointer', () => {
     const targets = deepFreeze([note('grabbed', 64)]);
-    const begun = begin(start(targets, { x: 5, y: area.y - 200 }, 11));
+    const begun = begin(start(targets, { x: 5, y: 60 }, 11));
     expect(
       gestureVelocities(begun.state).get(required(makeNoteId('grabbed'))),
-    ).toBe(127);
+    ).toBe(64);
 
-    const otherPointer = move(begun.state, 12, area.y + area.height + 200);
+    const otherPointer = move(begun.state, 12, -1000);
     expect(otherPointer.state).toBe(begun.state);
     expect(
       gestureVelocities(otherPointer.state).get(
         required(makeNoteId('grabbed')),
       ),
-    ).toBe(127);
+    ).toBe(64);
 
-    const lower = move(begun.state, 11, area.y + area.height + 200);
+    const upper = move(begun.state, 11, -1000);
+    expect(
+      gestureVelocities(upper.state).get(required(makeNoteId('grabbed'))),
+    ).toBe(127);
+    const lower = move(begun.state, 11, 1000);
     expect(
       gestureVelocities(lower.state).get(required(makeNoteId('grabbed'))),
     ).toBe(1);
   });
 
-  test('does not commit unchanged values and cancel leaves source notes alone', () => {
-    const unchanged = deepFreeze([note('same', 60)]);
-    const unchangedPoint = { x: 5, y: area.y + 67 };
-    const begun = begin(start(unchanged, unchangedPoint));
-    const ended = move(begun.state, 7, unchangedPoint.y, 'end');
-    expect(ended.commit).toBeNull();
+  test('commits the end coordinate without an intermediate move', () => {
+    const targets = deepFreeze([note('same', 60)]);
+    const begun = begin(start(targets, { x: 5, y: 200 }));
+    const ended = move(begun.state, 7, 180, 'end');
+    expect(ended.commit?.command).toMatchObject({
+      type: 'replace-notes',
+      notes: [{ velocity: 80 }],
+    });
+    expect(ended.commit?.after).toEqual({});
+    expect(gestureHead(ended.state)).toBeNull();
+    expect(ended.audition).toBeNull();
+  });
 
-    const changed = begin(start(unchanged, { x: 5, y: area.y }));
+  test('cancel leaves frozen source notes unchanged and does not commit', () => {
+    const targets = deepFreeze([note('same', 60)]);
+    const sourceBefore = structuredClone(targets);
+    const changed = begin(start(targets, { x: 5, y: 100 }));
     const canceled = reduceGesture(changed.state, {
       type: 'cancel',
       reason: 'escape',
@@ -179,6 +205,6 @@ describe('C05 velocity gesture', () => {
     expect(canceled.commit).toBeNull();
     expect(canceled.audition).toBeNull();
     expect(canceled.state).toEqual({ status: 'idle' });
-    expect(unchanged[0]?.velocity).toBe(60);
+    expect(targets).toEqual(sourceBefore);
   });
 });
