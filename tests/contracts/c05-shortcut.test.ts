@@ -83,6 +83,29 @@ describe('C05 shortcuts', () => {
     expect(resolveShortcut(chord('Escape'), idle, keymap)).toBe('cancel');
   });
 
+  test('selects all with Ctrl+A and Meta+A, including during playback', () => {
+    expect(resolveShortcut(chord('a', { ctrl: true }), idle, keymap)).toBe(
+      'select-all',
+    );
+    expect(resolveShortcut(chord('a', { meta: true }), idle, keymap)).toBe(
+      'select-all',
+    );
+    expect(
+      resolveShortcut(
+        chord('a', { ctrl: true }),
+        { ...idle, playing: true },
+        keymap,
+      ),
+    ).toBe('select-all');
+    expect(
+      resolveShortcut(
+        chord('a', { ctrl: true }),
+        { ...idle, gestureActive: true },
+        keymap,
+      ),
+    ).toBeNull();
+  });
+
   test('requires all modifier keys to match exactly', () => {
     expect(
       resolveShortcut(chord('Delete', { shift: true }), idle, keymap),

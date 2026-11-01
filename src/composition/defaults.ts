@@ -94,6 +94,10 @@ export function createDefaultKeymap(): Keymap {
 
   return Object.freeze({
     'delete-selection': Object.freeze([chord('Delete'), chord('Backspace')]),
+    'select-all': Object.freeze([
+      chord('a', { ctrl: true }),
+      chord('a', { meta: true }),
+    ]),
     undo: Object.freeze([
       chord('z', { ctrl: true }),
       chord('z', { meta: true }),

@@ -24,6 +24,7 @@ export type ViewConfig = Readonly<{
 
 export type ShortcutCommand =
   | 'delete-selection'
+  | 'select-all'
   | 'undo'
   | 'redo'
   | 'toggle-playback'

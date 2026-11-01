@@ -48,6 +48,7 @@ function makeInput(
     project,
     session: createDefaultSession(project),
     preview: null,
+    marquee: null,
     displayHead: 0,
     playHead: null,
     view: createDefaultViewConfig(),

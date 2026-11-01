@@ -32,7 +32,10 @@ import type {
 import { buildScene, hitTest } from '../application/scene';
 import type { EditorScene, SceneSize } from '../application/scene';
 import {
+  gestureMarquee,
   gestureHead,
+  gesturePreview,
+  gestureSelection,
   reduceGesture,
   reduceHeadScrub,
 } from '../application/interaction';
@@ -42,6 +45,7 @@ import type {
   CancelReason,
   EditorController,
   EditorIntent,
+  GestureModifiers,
   GestureState,
   HeadScrubState,
   Notice,
@@ -69,7 +73,7 @@ import type {
   TrackId,
 } from '../core/model';
 import { representativeProjection, xToTick } from '../core/geometry';
-import type { Point, SnapPolicy, TimeAxis } from '../core/geometry';
+import type { Point, Rect, SnapPolicy, TimeAxis } from '../core/geometry';
 import {
   gridCellAt,
   gridLineAfter,
@@ -129,11 +133,29 @@ function samePoint(left: Point, right: Point): boolean {
   return left.x === right.x && left.y === right.y;
 }
 
+function sameRect(left: Rect, right: Rect): boolean {
+  return (
+    left.x === right.x &&
+    left.y === right.y &&
+    left.width === right.width &&
+    left.height === right.height
+  );
+}
+
 function sameGesturePreview(left: GestureState, right: GestureState): boolean {
   if (left.status !== 'active' || right.status !== 'active')
     return left.status === right.status;
+  if (left.kind !== right.kind || left.context !== right.context) return false;
+  if (left.kind === 'marquee' && right.kind === 'marquee') {
+    return (
+      (left.rect === null
+        ? right.rect === null
+        : right.rect !== null && sameRect(left.rect, right.rect)) &&
+      sameSelection(left.selection, right.selection)
+    );
+  }
+  if (left.kind !== 'input' || right.kind !== 'input') return false;
   return (
-    left.context === right.context &&
     left.dragged === right.dragged &&
     left.preview.direction === right.preview.direction &&
     left.preview.start === right.preview.start &&
@@ -196,19 +218,22 @@ export function createEditor(
   }
 
   function currentPreview() {
-    return gesture.status === 'active' ? gesture.preview : null;
+    return gesturePreview(gesture);
   }
 
   function makeScene(): EditorScene {
     const movingHead = gestureHead(gesture);
-    const session =
-      movingHead === null
-        ? editor.session
-        : { ...editor.session, editHead: movingHead };
+    const selection = gestureSelection(gesture);
+    const session = {
+      ...editor.session,
+      ...(movingHead === null ? {} : { editHead: movingHead }),
+      ...(selection === null ? {} : { selection }),
+    };
     return buildScene({
       project: editor.project,
       session,
       preview: currentPreview(),
+      marquee: gestureMarquee(gesture),
       displayHead: playHead ?? movingHead ?? editor.session.editHead,
       playHead,
       view: initial.view,
@@ -749,8 +774,18 @@ export function createEditor(
 
   function applyGestureInput(
     input:
-      | Readonly<{ type: 'move'; pointerId: number; point: Point }>
-      | Readonly<{ type: 'end'; pointerId: number; point: Point }>
+      | Readonly<{
+          type: 'move';
+          pointerId: number;
+          point: Point;
+          modifiers: GestureModifiers;
+        }>
+      | Readonly<{
+          type: 'end';
+          pointerId: number;
+          point: Point;
+          modifiers: GestureModifiers;
+        }>
       | Readonly<{ type: 'cancel'; reason: CancelReason }>,
   ): void {
     const transition = reduceGesture(gesture, input);
@@ -762,13 +797,19 @@ export function createEditor(
     handleAudition(transition.audition);
 
     if (transition.commit !== null) {
-      const result = commitEdit(
-        editor,
-        transition.commit.command,
-        transition.commit.after,
-      );
-      if (result.ok) editor = result.value;
-      else addNotice(result.error.message);
+      if (transition.commit.command === null) {
+        const selection = transition.commit.after.selection;
+        if (selection !== undefined && selection !== 'affected')
+          updateSession({ selection });
+      } else {
+        const result = commitEdit(
+          editor,
+          transition.commit.command,
+          transition.commit.after,
+        );
+        if (result.ok) editor = result.value;
+        else addNotice(result.error.message);
+      }
     }
   }
 
@@ -809,6 +850,7 @@ export function createEditor(
     const transition = reduceGesture(gesture, {
       type: 'begin',
       context: {
+        kind: 'input',
         pointerId,
         startPoint: point,
         pitch,
@@ -1033,15 +1075,44 @@ export function createEditor(
   ): void {
     if (isGestureActive()) return;
     const scene = snapshot.scene;
+    const bounds = scene.geometry.layout.roll;
+    const inRoll =
+      intent.point.x >= bounds.x &&
+      intent.point.x < bounds.x + bounds.width &&
+      intent.point.y >= bounds.y &&
+      intent.point.y < bounds.y + bounds.height;
+    if (intent.button === 'right') {
+      if (intent.area === 'roll' && inRoll)
+        beginMarquee(intent.point, intent.pointerId, 'right', scene);
+      return;
+    }
     if (intent.area === 'tonnetz' && scene.geometry.tonnetz === null) {
       addNotice('トネッツの表示変換を利用できないため、入力できません。');
       return;
     }
     const hit = hitTest(scene, intent.area, intent.point);
+    if (
+      intent.area === 'roll' &&
+      inRoll &&
+      intent.modifiers.ctrl &&
+      (hit === null || hit.kind === 'roll-background')
+    ) {
+      beginMarquee(intent.point, intent.pointerId, 'left', scene);
+      return;
+    }
     if (hit === null) return;
 
     if (hit.kind === 'note') {
-      updateSession({ selection: [hit.id] });
+      if (intent.modifiers.shift || intent.modifiers.ctrl) {
+        const selection = editor.session.selection;
+        updateSession({
+          selection: selection.includes(hit.id)
+            ? selection.filter((id) => id !== hit.id)
+            : [...selection, hit.id],
+        });
+      } else {
+        updateSession({ selection: [hit.id] });
+      }
       return;
     }
     if (hit.kind === 'timeline') {
@@ -1096,6 +1167,30 @@ export function createEditor(
     );
   }
 
+  function beginMarquee(
+    point: Point,
+    pointerId: number,
+    button: 'left' | 'right',
+    scene: EditorScene,
+  ): void {
+    const transition = reduceGesture(gesture, {
+      type: 'begin',
+      context: {
+        kind: 'marquee',
+        pointerId,
+        startPoint: point,
+        button,
+        baseSelection: editor.session.selection,
+        candidates: scene.roll.notes
+          .filter(({ editable }) => editable)
+          .map(({ id, rect }) => ({ id, rect })),
+        bounds: scene.geometry.layout.roll,
+        dragThresholdPx: initial.interaction.dragThresholdPx,
+      },
+    });
+    gesture = transition.state;
+  }
+
   function seek(direction: -1 | 1): void {
     const current = editor.session.editHead;
     const grid = gridMap(editor.project, editor.session.grid);
@@ -1148,6 +1243,15 @@ export function createEditor(
         else addNotice(result.error.message);
         return;
       }
+      case 'select-all':
+        updateSession({
+          selection: editableSelection(
+            editor.project,
+            editor.session,
+            editor.project.notes.map(({ id }) => id),
+          ),
+        });
+        return;
       case 'undo':
         if (isPlaybackLocked()) return;
         editor = undo(editor);
@@ -1259,6 +1363,7 @@ export function createEditor(
               type: 'move',
               pointerId: intent.pointerId,
               point: intent.point,
+              modifiers: intent.modifiers,
             });
           }
           break;
@@ -1270,6 +1375,7 @@ export function createEditor(
               type: 'end',
               pointerId: intent.pointerId,
               point: intent.point,
+              modifiers: intent.modifiers,
             });
           }
           break;

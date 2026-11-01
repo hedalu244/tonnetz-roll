@@ -619,6 +619,14 @@ dialog h2 {
   stroke-width: 2;
 }
 
+.marquee-rect {
+  fill: var(--color-selection-outline);
+  fill-opacity: 0.12;
+  stroke: var(--color-selection-outline);
+  stroke-width: 1;
+  pointer-events: none;
+}
+
 .piano-preview {
   opacity: var(--preview-note-opacity);
 }

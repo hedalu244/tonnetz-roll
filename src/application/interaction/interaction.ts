@@ -1,6 +1,11 @@
 import { spanFromDrag } from '../../core/geometry';
 import type { GridSpec } from '../../core/timeline';
-import type { DragSpan, DurationPolicy, Point } from '../../core/geometry';
+import type {
+  DragSpan,
+  DurationPolicy,
+  Point,
+  Rect,
+} from '../../core/geometry';
 import type { KeyChord, Keymap, ShortcutCommand } from '../config';
 import type { EditCommand } from '../../core/edit';
 import type {
@@ -26,9 +31,19 @@ export type CancelReason =
   | 'pointer-cancel'
   | 'capture-lost'
   | 'window-blur'
-  | 'playback-start';
+  | 'playback-start'
+  | 'right-button';
 
-export type GestureStart = Readonly<{
+export type GestureModifiers = Readonly<{
+  ctrl: boolean;
+  shift: boolean;
+  alt: boolean;
+}>;
+
+export type PointerButton = 'left' | 'right';
+
+export type NoteInputStart = Readonly<{
+  kind: 'input';
   pointerId: number;
   startPoint: Point;
   pitch: LatticePitch;
@@ -41,23 +56,56 @@ export type GestureStart = Readonly<{
   headAfterInsert: HeadAfterInsert;
 }>;
 
+export type MarqueeCandidate = Readonly<{ id: NoteId; rect: Rect }>;
+
+export type MarqueeStart = Readonly<{
+  kind: 'marquee';
+  pointerId: number;
+  startPoint: Point;
+  button: PointerButton;
+  baseSelection: readonly NoteId[];
+  candidates: readonly MarqueeCandidate[];
+  bounds: Rect;
+  dragThresholdPx: number;
+}>;
+
+export type GestureStart = NoteInputStart | MarqueeStart;
+
 export type GestureState =
   | Readonly<{ status: 'idle' }>
   | Readonly<{
       status: 'active';
-      context: GestureStart;
+      kind: 'input';
+      context: NoteInputStart;
       preview: NotePreview;
       dragged: boolean;
+    }>
+  | Readonly<{
+      status: 'active';
+      kind: 'marquee';
+      context: MarqueeStart;
+      rect: Rect | null;
+      selection: readonly NoteId[];
     }>;
 
 export type GestureInput =
   | Readonly<{ type: 'begin'; context: GestureStart }>
-  | Readonly<{ type: 'move'; pointerId: number; point: Point }>
-  | Readonly<{ type: 'end'; pointerId: number; point: Point }>
+  | Readonly<{
+      type: 'move';
+      pointerId: number;
+      point: Point;
+      modifiers: GestureModifiers;
+    }>
+  | Readonly<{
+      type: 'end';
+      pointerId: number;
+      point: Point;
+      modifiers: GestureModifiers;
+    }>
   | Readonly<{ type: 'cancel'; reason: CancelReason }>;
 
 export type GestureCommit = Readonly<{
-  command: EditCommand;
+  command: EditCommand | null;
   after: EditSessionPatch;
 }>;
 
@@ -71,7 +119,6 @@ export type AuditionRequest =
 
 export type GestureTransition = Readonly<{
   state: GestureState;
-  preview: NotePreview | null;
   commit: GestureCommit | null;
   audition: AuditionRequest | null;
 }>;
@@ -107,9 +154,21 @@ export type EditorIntent =
       area: EditorArea;
       point: Point;
       pointerId: number;
+      button: PointerButton;
+      modifiers: GestureModifiers;
     }>
-  | Readonly<{ type: 'pointer-move'; pointerId: number; point: Point }>
-  | Readonly<{ type: 'pointer-up'; pointerId: number; point: Point }>
+  | Readonly<{
+      type: 'pointer-move';
+      pointerId: number;
+      point: Point;
+      modifiers: GestureModifiers;
+    }>
+  | Readonly<{
+      type: 'pointer-up';
+      pointerId: number;
+      point: Point;
+      modifiers: GestureModifiers;
+    }>
   | Readonly<{ type: 'cancel-gesture'; reason: CancelReason }>
   | Readonly<{ type: 'app-hidden' }>
   | Readonly<{ type: 'open-midi' }>
@@ -207,14 +266,29 @@ export function reduceHeadScrub(
 
 function transition(
   state: GestureState,
-  preview: NotePreview | null = null,
   commit: GestureCommit | null = null,
   audition: AuditionRequest | null = null,
 ): GestureTransition {
-  return Object.freeze({ state, preview, commit, audition });
+  return Object.freeze({ state, commit, audition });
 }
 
 function snapshotContext(context: GestureStart): GestureStart {
+  if (context.kind === 'marquee') {
+    return Object.freeze({
+      ...context,
+      startPoint: Object.freeze({ ...context.startPoint }),
+      baseSelection: Object.freeze([...context.baseSelection]),
+      candidates: Object.freeze(
+        context.candidates.map((candidate) =>
+          Object.freeze({
+            id: candidate.id,
+            rect: Object.freeze({ ...candidate.rect }),
+          }),
+        ),
+      ),
+      bounds: Object.freeze({ ...context.bounds }),
+    });
+  }
   return Object.freeze({
     ...context,
     startPoint: Object.freeze({ ...context.startPoint }),
@@ -229,7 +303,7 @@ function snapshotContext(context: GestureStart): GestureStart {
   });
 }
 
-function previewFor(context: GestureStart, span: DragSpan): NotePreview {
+function previewFor(context: NoteInputStart, span: DragSpan): NotePreview {
   if (span.direction === 'forward') {
     return Object.freeze({
       pitch: context.pitch,
@@ -258,7 +332,7 @@ function previewFor(context: GestureStart, span: DragSpan): NotePreview {
 }
 
 function previewAt(
-  context: GestureStart,
+  context: NoteInputStart,
   point: Point,
   alreadyDragged: boolean,
 ): Readonly<{
@@ -276,7 +350,7 @@ function previewAt(
 }
 
 function commitFor(
-  context: GestureStart,
+  context: NoteInputStart,
   preview: NotePreview,
 ): GestureCommit | null {
   const duration = preview.duration;
@@ -307,7 +381,7 @@ function commitFor(
 }
 
 export function gestureHead(state: GestureState): Tick | null {
-  if (state.status === 'idle') return null;
+  if (state.status === 'idle' || state.kind === 'marquee') return null;
   if (
     state.context.headAfterInsert === 'drag-start' ||
     !state.dragged ||
@@ -320,13 +394,118 @@ export function gestureHead(state: GestureState): Tick | null {
     : state.preview.start;
 }
 
+export function gesturePreview(state: GestureState): NotePreview | null {
+  return state.status === 'active' && state.kind === 'input'
+    ? state.preview
+    : null;
+}
+
+export function gestureMarquee(state: GestureState): Rect | null {
+  return state.status === 'active' && state.kind === 'marquee'
+    ? state.rect
+    : null;
+}
+
+export function gestureSelection(
+  state: GestureState,
+): readonly NoteId[] | null {
+  return state.status === 'active' &&
+    state.kind === 'marquee' &&
+    state.rect !== null
+    ? state.selection
+    : null;
+}
+
+function boundedPoint(point: Point, bounds: Rect): Point {
+  return Object.freeze({
+    x: Math.max(bounds.x, Math.min(bounds.x + bounds.width, point.x)),
+    y: Math.max(bounds.y, Math.min(bounds.y + bounds.height, point.y)),
+  });
+}
+
+function marqueeRect(context: MarqueeStart, point: Point): Rect {
+  const start = boundedPoint(context.startPoint, context.bounds);
+  const end = boundedPoint(point, context.bounds);
+  return Object.freeze({
+    x: Math.min(start.x, end.x),
+    y: Math.min(start.y, end.y),
+    width: Math.abs(end.x - start.x),
+    height: Math.abs(end.y - start.y),
+  });
+}
+
+function rectanglesOverlap(left: Rect, right: Rect): boolean {
+  return (
+    left.x < right.x + right.width &&
+    left.x + left.width > right.x &&
+    left.y < right.y + right.height &&
+    left.y + left.height > right.y
+  );
+}
+
+function marqueeSelection(
+  context: MarqueeStart,
+  rect: Rect,
+  modifiers: GestureModifiers,
+): readonly NoteId[] {
+  const intersecting = context.candidates
+    .filter(({ rect: candidateRect }) => rectanglesOverlap(rect, candidateRect))
+    .map(({ id }) => id);
+  if (modifiers.shift) {
+    const selected = [...context.baseSelection];
+    for (const id of intersecting) {
+      if (!selected.includes(id)) selected.push(id);
+    }
+    return Object.freeze(selected);
+  }
+  if (context.button === 'right' && modifiers.ctrl) {
+    const intersectingIds = new Set(intersecting);
+    const selected = context.baseSelection.filter(
+      (id) => !intersectingIds.has(id),
+    );
+    const selectedIds = new Set(selected);
+    for (const id of intersecting) {
+      if (!selectedIds.has(id)) selected.push(id);
+    }
+    return Object.freeze(selected);
+  }
+  return Object.freeze(intersecting);
+}
+
+function moveMarquee(
+  context: MarqueeStart,
+  previousRect: Rect | null,
+  point: Point,
+  modifiers: GestureModifiers,
+): Readonly<{ rect: Rect | null; selection: readonly NoteId[] }> {
+  const dx = point.x - context.startPoint.x;
+  const dy = point.y - context.startPoint.y;
+  if (previousRect === null && Math.hypot(dx, dy) <= context.dragThresholdPx)
+    return Object.freeze({ rect: null, selection: context.baseSelection });
+  const rect = marqueeRect(context, point);
+  return Object.freeze({
+    rect,
+    selection: marqueeSelection(context, rect, modifiers),
+  });
+}
+
 export function reduceGesture(
   state: GestureState,
   input: GestureInput,
 ): GestureTransition {
   if (input.type === 'begin') {
-    if (state.status !== 'idle') return transition(state, state.preview);
+    if (state.status !== 'idle') return transition(state);
     const context = snapshotContext(input.context);
+    if (context.kind === 'marquee') {
+      const nextState: GestureState = Object.freeze({
+        status: 'active',
+        kind: 'marquee',
+        context,
+        rect: null,
+        selection: context.baseSelection,
+      });
+      return transition(nextState);
+    }
     const preview = previewFor(context, {
       direction: 'forward',
       duration: context.durationPolicy.clickDuration,
@@ -334,6 +513,7 @@ export function reduceGesture(
     });
     const nextState: GestureState = Object.freeze({
       status: 'active',
+      kind: 'input',
       context,
       preview,
       dragged: false,
@@ -343,32 +523,65 @@ export function reduceGesture(
       pitch: context.pitch,
       velocity: context.velocity,
     });
-    return transition(nextState, preview, null, audition);
+    return transition(nextState, null, audition);
   }
 
   if (state.status === 'idle') return transition(state);
   if (input.type === 'cancel')
-    return transition(IDLE_STATE, null, null, CUT_AUDITION);
+    return transition(
+      IDLE_STATE,
+      null,
+      state.kind === 'input' ? CUT_AUDITION : null,
+    );
 
-  const { context } = state;
-  if (input.pointerId !== context.pointerId)
-    return transition(state, state.preview);
+  if (input.pointerId !== state.context.pointerId) return transition(state);
 
+  if (state.kind === 'marquee') {
+    const context = state.context;
+    if (input.type === 'move') {
+      const next = moveMarquee(
+        context,
+        state.rect,
+        input.point,
+        input.modifiers,
+      );
+      return transition(
+        Object.freeze({
+          status: 'active',
+          kind: 'marquee',
+          context,
+          ...next,
+        }),
+      );
+    }
+    const next = moveMarquee(context, state.rect, input.point, input.modifiers);
+    return transition(
+      IDLE_STATE,
+      next.rect === null
+        ? null
+        : Object.freeze({
+            command: null,
+            after: Object.freeze({ selection: next.selection }),
+          }),
+    );
+  }
+
+  const context = state.context;
   if (input.type === 'move') {
     const { preview, span } = previewAt(context, input.point, state.dragged);
     const nextState: GestureState = Object.freeze({
       status: 'active',
+      kind: 'input',
       context,
       preview,
       dragged: span.dragged,
     });
-    return transition(nextState, preview);
+    return transition(nextState);
   }
 
   const { preview } = previewAt(context, input.point, state.dragged);
   return transition(
     IDLE_STATE,
-    null,
     preview.duration === null ? null : commitFor(context, preview),
     FINISH_AUDITION,
   );
@@ -386,6 +599,7 @@ function sameChord(left: KeyChord, right: KeyChord): boolean {
 
 const SHORTCUT_COMMANDS: readonly ShortcutCommand[] = Object.freeze([
   'delete-selection',
+  'select-all',
   'undo',
   'redo',
   'toggle-playback',

@@ -53,6 +53,7 @@ function makeInput(
     project,
     session: createDefaultSession(project),
     preview: null,
+    marquee: null,
     displayHead: 0,
     playHead: null,
     view: createDefaultViewConfig(),
@@ -83,6 +84,13 @@ describe('C06 scene', () => {
     );
     expect(scene.scroll?.timeBar).toEqual(areas.timeScrollbar);
     expect(scene.scroll?.pitchBar).toEqual(areas.pitchScrollbar);
+  });
+
+  test('passes the current marquee rectangle through the roll scene', () => {
+    const marquee = { x: 20, y: 30, width: 40, height: 25 };
+    const scene = sceneWith(makeInput(createDefaultProject(), { marquee }));
+
+    expect(scene.roll.marquee).toEqual(marquee);
   });
 
   test('keeps grid lines with snapping disabled and hides cells below minimum spacing', () => {

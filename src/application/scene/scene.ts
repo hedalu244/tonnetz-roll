@@ -873,6 +873,7 @@ export function buildScene(input: SceneInput): EditorScene {
       gridLines: buildGridLines(input, geometry),
       notes: buildSceneNotes(input, geometry, eligibleNotes, activeNotes),
       preview: buildPreview(input, geometry),
+      marquee: input.marquee,
     }),
     ruler: Object.freeze({ bars: buildRulerBars(input, geometry) }),
     scroll: extents.ok

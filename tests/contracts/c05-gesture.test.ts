@@ -10,9 +10,11 @@ import { type DurationPolicy } from '../../src/core/geometry';
 import { gridMap } from '../../src/core/timeline';
 import {
   gestureHead,
-  reduceGesture,
+  gesturePreview,
+  reduceGesture as reduceGestureCore,
   type GestureInput,
-  type GestureStart,
+  type GestureModifiers,
+  type NoteInputStart,
   type GestureState,
 } from '../../src/application/interaction';
 import { createProject, deepFreeze } from '../fixtures/project';
@@ -39,9 +41,10 @@ const policy: DurationPolicy = deepFreeze({
   snap: { enabled: false, grid: gridTicks(10), rounding: 'nearest' },
 });
 
-function start(overrides: Partial<GestureStart> = {}): GestureStart {
+function start(overrides: Partial<NoteInputStart> = {}): NoteInputStart {
   const project = createProject();
   return {
+    kind: 'input',
     pointerId: 7,
     startPoint: { x: 40, y: 50 },
     pitch: {
@@ -59,6 +62,34 @@ function start(overrides: Partial<GestureStart> = {}): GestureStart {
   };
 }
 
+type TestGestureInput =
+  | Extract<GestureInput, { type: 'begin' | 'cancel' }>
+  | (Omit<Extract<GestureInput, { type: 'move' }>, 'modifiers'> & {
+      modifiers?: GestureModifiers;
+    })
+  | (Omit<Extract<GestureInput, { type: 'end' }>, 'modifiers'> & {
+      modifiers?: GestureModifiers;
+    });
+
+function reduceGesture(
+  state: GestureState,
+  input: TestGestureInput,
+): ReturnType<typeof reduceGestureCore> {
+  const normalized =
+    input.type === 'move' || input.type === 'end'
+      ? {
+          ...input,
+          modifiers: {
+            ctrl: false,
+            shift: false,
+            alt: false,
+            ...input.modifiers,
+          },
+        }
+      : input;
+  return reduceGestureCore(state, deepFreeze(normalized));
+}
+
 const idle: GestureState = Object.freeze({ status: 'idle' });
 
 function begin(context = start()) {
@@ -66,17 +97,14 @@ function begin(context = start()) {
 }
 
 function endAt(state: GestureState, x: number, y = 50, pointerId = 7) {
-  return reduceGesture(
-    state,
-    deepFreeze({ type: 'end', pointerId, point: { x, y } }),
-  );
+  return reduceGesture(state, { type: 'end', pointerId, point: { x, y } });
 }
 
 describe('C05 gesture', () => {
   test('captures begin values and starts audition with a default length preview', () => {
     const firstPoint = { x: 40, y: 50 };
     const context = { ...start(), startPoint: firstPoint };
-    const begun = reduceGesture(idle, { type: 'begin', context });
+    const begun = reduceGestureCore(idle, { type: 'begin', context });
 
     firstPoint.x = 900;
     context.anchor = required(makeTick(500));
@@ -87,7 +115,7 @@ describe('C05 gesture', () => {
     const ended = endAt(begun.state, 80);
 
     expect(begun.state.status).toBe('active');
-    expect(begun.preview).toEqual({
+    expect(gesturePreview(begun.state)).toEqual({
       pitch: { basisId: 'basis-1', coord: { u: 2, v: -1 } },
       direction: 'forward',
       start: 100,
@@ -119,7 +147,7 @@ describe('C05 gesture', () => {
     );
 
     expect(second.state).toBe(begun.state);
-    expect(second.preview).toBe(begun.preview);
+    expect(gesturePreview(second.state)).toBe(gesturePreview(begun.state));
     expect(second.state.status === 'active' && second.state.context).toBe(
       begun.state.status === 'active' ? begun.state.context : undefined,
     );
@@ -138,7 +166,7 @@ describe('C05 gesture', () => {
       }),
     );
 
-    expect(moved.preview).toEqual({
+    expect(gesturePreview(moved.state)).toEqual({
       pitch: start().pitch,
       direction: 'forward',
       start: 100,
@@ -146,11 +174,11 @@ describe('C05 gesture', () => {
       sourcePoint: { x: 40, y: 50 },
     });
     expect(moved.state.status).toBe('active');
-    if (moved.state.status === 'active') {
+    if (moved.state.status === 'active' && moved.state.kind === 'input') {
       expect(moved.state.context).toBe(
         begun.state.status === 'active' ? begun.state.context : undefined,
       );
-      expect(moved.state.preview).toBe(moved.preview);
+      expect(moved.state.preview).toBe(gesturePreview(moved.state));
     }
   });
 
@@ -159,7 +187,7 @@ describe('C05 gesture', () => {
     const ended = endAt(begun.state, 80, -2000);
 
     expect(ended.state.status).toBe('idle');
-    expect(ended.preview).toBeNull();
+    expect(gesturePreview(ended.state)).toBeNull();
     expect(ended.audition).toEqual({ type: 'stop', mode: 'finish' });
     expect(ended.commit).toMatchObject({
       command: {
@@ -331,8 +359,18 @@ describe('C05 gesture', () => {
     if (active.status !== 'active') throw new Error('gesture should be active');
 
     const ignoredInputs: readonly GestureInput[] = [
-      { type: 'move', pointerId: 8, point: { x: 100, y: 100 } },
-      { type: 'end', pointerId: 8, point: { x: 100, y: 100 } },
+      {
+        type: 'move',
+        pointerId: 8,
+        point: { x: 100, y: 100 },
+        modifiers: { ctrl: false, shift: false, alt: false },
+      },
+      {
+        type: 'end',
+        pointerId: 8,
+        point: { x: 100, y: 100 },
+        modifiers: { ctrl: false, shift: false, alt: false },
+      },
       { type: 'begin', context: start({ pointerId: 8 }) },
     ];
 
@@ -342,7 +380,7 @@ describe('C05 gesture', () => {
       expect(ignored.state.status === 'active' && ignored.state.context).toBe(
         active.context,
       );
-      expect(ignored.preview).toBe(active.preview);
+      expect(gesturePreview(ignored.state)).toBe(gesturePreview(active));
       expect(ignored.commit).toBeNull();
       expect(ignored.audition).toBeNull();
     }
@@ -367,6 +405,7 @@ describe('C05 gesture', () => {
       'capture-lost',
       'window-blur',
       'playback-start',
+      'right-button',
     ] as const;
 
     for (const reason of reasons) {
@@ -385,7 +424,7 @@ describe('C05 gesture', () => {
       );
       expect(cancelled.state.status).toBe('idle');
       expect(gestureHead(cancelled.state)).toBeNull();
-      expect(cancelled.preview).toBeNull();
+      expect(gesturePreview(cancelled.state)).toBeNull();
       expect(cancelled.commit).toBeNull();
       expect(cancelled.audition).toEqual({ type: 'stop', mode: 'cut' });
     }
@@ -470,7 +509,7 @@ describe('C05 gesture', () => {
       deepFreeze({ type: 'end', pointerId: 7, point: { x: 43, y: 50 } }),
     );
 
-    expect(returned.preview).toMatchObject({
+    expect(gesturePreview(returned.state)).toMatchObject({
       direction: 'forward',
       start: 100,
       duration: 12,
@@ -504,7 +543,7 @@ describe('C05 gesture', () => {
       deepFreeze({ type: 'end', pointerId: 7, point: { x: 37, y: 50 } }),
     );
 
-    expect(returned.preview).toMatchObject({
+    expect(gesturePreview(returned.state)).toMatchObject({
       direction: 'backward',
       start: 88,
       duration: 12,
@@ -527,7 +566,7 @@ describe('C05 gesture', () => {
     );
     const ended = endAt(begun.state, 20);
 
-    expect(moved.preview).toMatchObject({
+    expect(gesturePreview(moved.state)).toMatchObject({
       direction: 'backward',
       start: 90,
       duration: 10,
@@ -560,7 +599,7 @@ describe('C05 gesture', () => {
       begin(tooShortContext).state,
       deepFreeze({ type: 'move', pointerId: 7, point: { x: -20, y: 50 } }),
     );
-    expect(tooShort.preview).toMatchObject({
+    expect(gesturePreview(tooShort.state)).toMatchObject({
       direction: 'backward',
       start: 5,
       duration: null,
@@ -574,7 +613,10 @@ describe('C05 gesture', () => {
       begin(zeroContext).state,
       deepFreeze({ type: 'move', pointerId: 7, point: { x: -20, y: 50 } }),
     );
-    expect(atZero.preview).toMatchObject({ start: 0, duration: null });
+    expect(gesturePreview(atZero.state)).toMatchObject({
+      start: 0,
+      duration: null,
+    });
     expect(gestureHead(atZero.state)).toBe(0);
     const zeroCommit = endAt(begin(zeroContext).state, -20);
     expect(zeroCommit.commit).toBeNull();
@@ -610,8 +652,14 @@ describe('C05 gesture', () => {
     );
     const ended = endAt(left.state, 20);
 
-    expect(right.preview).toMatchObject({ direction: 'forward', start: 100 });
-    expect(left.preview).toMatchObject({ direction: 'backward', start: 90 });
+    expect(gesturePreview(right.state)).toMatchObject({
+      direction: 'forward',
+      start: 100,
+    });
+    expect(gesturePreview(left.state)).toMatchObject({
+      direction: 'backward',
+      start: 90,
+    });
     expect(right.commit).toBeNull();
     expect(left.commit).toBeNull();
     expect(ended.commit?.command).toMatchObject({

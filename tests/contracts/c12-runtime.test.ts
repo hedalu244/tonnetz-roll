@@ -11,10 +11,11 @@ import type {
 import { makeAudioSeconds, ok } from '../../src/core/model';
 import { representativeProjection, tickToX } from '../../src/core/geometry';
 import { pitchFromMidi } from '../../src/core/pitch';
-import type {
-  EditorController,
-  EditorIntent,
-} from '../../src/application/interaction';
+import type { EditorController } from '../../src/application/interaction';
+import {
+  dispatchEditorIntent,
+  type EditorIntentInput,
+} from '../fixtures/editor-intent';
 import type { AudioPort, TimerPort } from '../../src/ports';
 import { createEditor, type EditorInitialState } from '../../src/runtime';
 import {
@@ -101,12 +102,17 @@ function finishPointer(
   point: Readonly<{ x: number; y: number }>,
   pointerId = 7,
 ): void {
-  editor.dispatch(deepFreeze({ type: 'pointer-down', area, point, pointerId }));
-  editor.dispatch(deepFreeze({ type: 'pointer-up', pointerId, point }));
+  dispatchEditorIntent(editor, {
+    type: 'pointer-down',
+    area,
+    point,
+    pointerId,
+  });
+  dispatchEditorIntent(editor, { type: 'pointer-up', pointerId, point });
 }
 
-function dispatch(editor: EditorController, intent: EditorIntent): void {
-  editor.dispatch(deepFreeze(intent));
+function dispatch(editor: EditorController, intent: EditorIntentInput): void {
+  dispatchEditorIntent(editor, intent);
 }
 
 describe('C12 runtime', () => {

@@ -12,10 +12,11 @@ import {
   zoomPitch,
   zoomTime,
 } from '../../src/application/editor';
-import type {
-  EditorController,
-  EditorIntent,
-} from '../../src/application/interaction';
+import type { EditorController } from '../../src/application/interaction';
+import {
+  dispatchEditorIntent,
+  type EditorIntentInput,
+} from '../fixtures/editor-intent';
 import { createEditor, type EditorInitialState } from '../../src/runtime';
 import {
   createDefaultAudioConfig,
@@ -135,8 +136,8 @@ function createRuntime(
   });
 }
 
-function dispatch(editor: EditorController, intent: EditorIntent): void {
-  editor.dispatch(deepFreeze(intent));
+function dispatch(editor: EditorController, intent: EditorIntentInput): void {
+  dispatchEditorIntent(editor, intent);
 }
 
 function keyboardPoint(editor: EditorController, midi: number) {

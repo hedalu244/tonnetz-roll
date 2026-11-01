@@ -10,9 +10,11 @@ import type { DurationPolicy } from '../../src/core/geometry';
 import { gridMap } from '../../src/core/timeline';
 import {
   gestureHead,
-  reduceGesture,
+  gesturePreview,
+  reduceGesture as reduceGestureCore,
   type GestureInput,
-  type GestureStart,
+  type GestureModifiers,
+  type NoteInputStart,
   type GestureState,
 } from '../../src/application/interaction';
 import { createProject, deepFreeze } from '../fixtures/project';
@@ -40,7 +42,8 @@ const durationPolicy: DurationPolicy = {
   snap: { enabled: false, grid: gridTicks(1), rounding: 'nearest' },
 };
 
-const context: GestureStart = {
+const context: NoteInputStart = {
+  kind: 'input',
   pointerId: 1,
   startPoint: { x: 0, y: 0 },
   pitch: {
@@ -56,13 +59,51 @@ const context: GestureStart = {
   headAfterInsert: 'drag-start',
 };
 
+type TestGestureInput =
+  | Extract<GestureInput, { type: 'begin' | 'cancel' }>
+  | (Omit<Extract<GestureInput, { type: 'move' }>, 'modifiers'> & {
+      modifiers?: GestureModifiers;
+    })
+  | (Omit<Extract<GestureInput, { type: 'end' }>, 'modifiers'> & {
+      modifiers?: GestureModifiers;
+    });
+
+function reduceGesture(
+  state: GestureState,
+  input: TestGestureInput,
+): ReturnType<typeof reduceGestureCore> {
+  const normalized =
+    input.type === 'move' || input.type === 'end'
+      ? {
+          ...input,
+          modifiers: {
+            ctrl: false,
+            shift: false,
+            alt: false,
+            ...input.modifiers,
+          },
+        }
+      : input;
+  return reduceGestureCore(state, deepFreeze(normalized));
+}
+
 const pointerEvent = fc.oneof(
   fc
     .record({ x: fc.integer({ min: -100, max: 100 }), y: fc.integer() })
-    .map((point): GestureInput => ({ type: 'move', pointerId: 1, point })),
+    .map((point): GestureInput => ({
+      type: 'move',
+      pointerId: 1,
+      point,
+      modifiers: { ctrl: false, shift: false, alt: false },
+    })),
   fc
     .record({ x: fc.integer({ min: -100, max: 100 }), y: fc.integer() })
-    .map((point): GestureInput => ({ type: 'end', pointerId: 1, point })),
+    .map((point): GestureInput => ({
+      type: 'end',
+      pointerId: 1,
+      point,
+      modifiers: { ctrl: false, shift: false, alt: false },
+    })),
   fc.constant<GestureInput>({ type: 'cancel', reason: 'escape' }),
   fc.constant<GestureInput>({ type: 'cancel', reason: 'playback-start' }),
 );
@@ -179,7 +220,7 @@ describe('C05 gesture properties', () => {
             }),
           );
           const commit = ended.commit;
-          if (commit?.command.type !== 'insert-notes') return;
+          if (commit?.command?.type !== 'insert-notes') return;
           const note = commit.command.notes[0];
           if (note === undefined) throw new Error('the note is missing');
 
@@ -217,9 +258,11 @@ describe('C05 gesture properties', () => {
             moved.state,
             deepFreeze({ type: 'end', pointerId: 1, point }),
           );
-          if (ended.commit?.command.type !== 'insert-notes')
+          if (ended.commit?.command?.type !== 'insert-notes')
             throw new Error('the drag should create one note');
-          const note = ended.commit.command.notes[0];
+          const command = ended.commit.command;
+          if (command === null) throw new Error('the drag command is missing');
+          const note = command.notes[0];
           if (note === undefined) throw new Error('the note is missing');
 
           expect(gestureHead(moved.state)).toBe(ended.commit.after.editHead);
@@ -275,9 +318,13 @@ describe('C05 gesture properties', () => {
           );
 
           expect(returned.state.status).toBe('active');
-          if (returned.state.status !== 'active') return;
+          if (
+            returned.state.status !== 'active' ||
+            returned.state.kind !== 'input'
+          )
+            return;
           expect(returned.state.dragged).toBe(true);
-          expect(returned.preview).toMatchObject({
+          expect(gesturePreview(returned.state)).toMatchObject({
             direction: direction > 0 ? 'forward' : 'backward',
             duration: 12,
           });

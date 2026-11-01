@@ -34,6 +34,7 @@ export type SceneInput = Readonly<{
   project: Project;
   session: EditorSession;
   preview: NotePreview | null;
+  marquee: Rect | null;
   displayHead: number;
   playHead: number | null;
   view: ViewConfig;
@@ -158,6 +159,7 @@ export type EditorScene = Readonly<{
     gridLines: readonly SceneGridLine[];
     notes: readonly SceneNoteRect[];
     preview: ScenePreview | null;
+    marquee: Rect | null;
   }>;
   ruler: Readonly<{ bars: readonly RulerBar[] }>;
   scroll: Readonly<{

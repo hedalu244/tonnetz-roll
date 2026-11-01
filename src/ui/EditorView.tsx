@@ -321,6 +321,9 @@ const PianoRollRegion = memo(function PianoRollRegion({
           />
         </g>
       ))}
+      {data.marquee !== null && (
+        <rect className="marquee-rect" {...data.marquee} />
+      )}
       {data.preview !== null && (
         <g
           className={`piano-preview ${
@@ -528,23 +531,40 @@ export const EditorView = memo(function EditorView({
       aria-label="Tonnetz Roll エディタ"
       style={{ touchAction: 'none', userSelect: 'none' }}
       onPointerDown={(event) => {
-        if (event.button !== 0 || !event.isPrimary) return;
+        if ((event.button !== 0 && event.button !== 2) || !event.isPrimary)
+          return;
         const point = pointFromEvent(event);
         const area = areaAtPoint(scene, point);
         if (area === null) return;
+        if (event.button === 2 && area !== 'roll') return;
         event.currentTarget.setPointerCapture(event.pointerId);
         onIntent({
           type: 'pointer-down',
           area,
           point,
           pointerId: event.pointerId,
+          button: event.button === 2 ? 'right' : 'left',
+          modifiers: {
+            ctrl: event.ctrlKey || event.metaKey,
+            shift: event.shiftKey,
+            alt: event.altKey,
+          },
         });
       }}
       onPointerMove={(event) => {
+        if (event.button === 2) {
+          onIntent({ type: 'cancel-gesture', reason: 'right-button' });
+          return;
+        }
         onIntent({
           type: 'pointer-move',
           pointerId: event.pointerId,
           point: pointFromEvent(event),
+          modifiers: {
+            ctrl: event.ctrlKey || event.metaKey,
+            shift: event.shiftKey,
+            alt: event.altKey,
+          },
         });
       }}
       onPointerUp={(event) => {
@@ -552,8 +572,14 @@ export const EditorView = memo(function EditorView({
           type: 'pointer-up',
           pointerId: event.pointerId,
           point: pointFromEvent(event),
+          modifiers: {
+            ctrl: event.ctrlKey || event.metaKey,
+            shift: event.shiftKey,
+            alt: event.altKey,
+          },
         });
       }}
+      onContextMenu={(event) => event.preventDefault()}
       onPointerCancel={() =>
         onIntent({ type: 'cancel-gesture', reason: 'pointer-cancel' })
       }

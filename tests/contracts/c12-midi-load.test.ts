@@ -18,10 +18,11 @@ import type { AudioSeconds, Result, Tick } from '../../src/core/model';
 import { makeAudioSeconds, ok } from '../../src/core/model';
 import { representativeProjection, tickToX } from '../../src/core/geometry';
 import { editorAreaLayout } from '../../src/application/editor';
-import type {
-  EditorController,
-  EditorIntent,
-} from '../../src/application/interaction';
+import type { EditorController } from '../../src/application/interaction';
+import {
+  dispatchEditorIntent,
+  type EditorIntentInput,
+} from '../fixtures/editor-intent';
 import { createEditor, type EditorInitialState } from '../../src/runtime';
 import { deepFreeze } from '../fixtures/project';
 import { smfBytes, smfEvent, smfTrack } from '../fixtures/smf';
@@ -166,8 +167,8 @@ function createRuntime(
   });
 }
 
-function dispatch(editor: EditorController, intent: EditorIntent): void {
-  editor.dispatch(deepFreeze(intent));
+function dispatch(editor: EditorController, intent: EditorIntentInput): void {
+  dispatchEditorIntent(editor, intent);
 }
 
 async function flush(): Promise<void> {
