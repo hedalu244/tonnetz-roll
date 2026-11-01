@@ -1,6 +1,7 @@
 import {
   isPercussionTrack as isPercussionModelTrack,
   makeAudioSeconds,
+  makeTick,
   makeVelocity,
   makeVoiceId,
   type AudioSeconds,
@@ -39,13 +40,16 @@ type PlaybackSegment = Readonly<{
   chartOrigin: number;
   audioOrigin: number;
 }>;
+type LoopSeconds = NonNullable<PlayingState['loop']>;
 
 function voiceId(
   runId: RunId,
-  note: Note['id'],
+  note: Note,
   pass: number,
 ): ReturnType<typeof makeVoiceId> {
-  return makeVoiceId(`${runId.length}:${runId}${note.length}:${note}:${pass}`);
+  return makeVoiceId(
+    `${runId.length}:${runId}${note.id.length}:${note.id}:${note.start}:${pass}`,
+  );
 }
 
 function lowerBound(
@@ -85,6 +89,14 @@ function passAudioStart(state: PlayingState, pass: number): number {
   );
 }
 
+function relativeLoopPass(state: PlayingState, now: AudioSeconds): number {
+  const loop = state.loop;
+  const elapsed = now - state.audioStartedAt + state.startSeconds;
+  if (loop === null || elapsed < loop.endSeconds) return 0;
+  const duration = loop.endSeconds - loop.startSeconds;
+  return 1 + Math.floor((elapsed - loop.endSeconds) / duration);
+}
+
 function playbackSegments(
   state: PlayingState,
   range: AudioTimeRange,
@@ -96,7 +108,7 @@ function playbackSegments(
   if (loop === null)
     return Object.freeze([
       Object.freeze({
-        pass: 0,
+        pass: state.firstPass,
         from,
         to,
         chartFrom: state.startSeconds + (from - state.audioStartedAt),
@@ -113,7 +125,7 @@ function playbackSegments(
     const segmentTo = Math.min(to, firstPassEnd);
     segments.push(
       Object.freeze({
-        pass: 0,
+        pass: state.firstPass,
         from: segmentFrom,
         to: segmentTo,
         chartFrom: state.startSeconds + (segmentFrom - state.audioStartedAt),
@@ -134,7 +146,7 @@ function playbackSegments(
     if (segmentTo > segmentFrom)
       segments.push(
         Object.freeze({
-          pass,
+          pass: state.firstPass + pass,
           from: segmentFrom,
           to: segmentTo,
           chartFrom: loop.startSeconds + (segmentFrom - audioOrigin),
@@ -152,12 +164,7 @@ function playbackSegments(
 function loopSeconds(
   project: Project,
   loop: LoopRange | null,
-): Readonly<{
-  startTick: Tick;
-  endTick: Tick;
-  startSeconds: number;
-  endSeconds: number;
-}> | null {
+): LoopSeconds | null {
   if (loop === null || loop.start >= loop.end) return null;
   const startSeconds = tickToSeconds(project, loop.start);
   const endSeconds = tickToSeconds(project, loop.end);
@@ -171,35 +178,25 @@ function loopSeconds(
     : null;
 }
 
-export function startTransport(
+function buildPlan(
   project: Project,
   startTick: Tick,
-  runId: RunId,
-  audioStartedAt: AudioSeconds,
-  requestedLoop: LoopRange | null,
-): PlayingState | null {
+  loop: LoopSeconds | null,
+): Readonly<{
+  plan: readonly PlaybackPlanEntry[];
+  lastEndSeconds: number | null;
+}> {
   const tracks = new Map<string, Track>(
     project.tracks.map((track) => [track.id, track]),
   );
-  const startSeconds = tickToSeconds(project, startTick);
-  const candidateLoop = loopSeconds(project, requestedLoop);
-  const loop =
-    candidateLoop !== null &&
-    requestedLoop !== null &&
-    startTick < requestedLoop.end
-      ? candidateLoop
-      : null;
   const plan: PlaybackPlanEntry[] = [];
-  let latestEnd: AudioSeconds | null = null;
+  let lastEndSeconds: number | null = null;
 
   project.notes.forEach((note, order) => {
     const endTick = note.start + note.duration;
     const canReachOnFirstPass = endTick > startTick;
     const intersectsLoop =
-      loop !== null &&
-      requestedLoop !== null &&
-      note.start < requestedLoop.end &&
-      endTick > requestedLoop.start;
+      loop !== null && note.start < loop.endTick && endTick > loop.startTick;
     if (!canReachOnFirstPass && !intersectsLoop) return;
 
     const track = tracks.get(note.trackId);
@@ -210,11 +207,6 @@ export function startTransport(
 
     const noteStartSeconds = tickToSeconds(project, note.start);
     const noteEndSeconds = tickToSeconds(project, endTick);
-    const audioEnd = makeAudioSeconds(
-      audioStartedAt + noteEndSeconds - startSeconds,
-    );
-    if (!audioEnd.ok) return;
-
     plan.push(
       Object.freeze({
         note,
@@ -224,17 +216,41 @@ export function startTransport(
         order,
       }),
     );
-    if (latestEnd === null || audioEnd.value > latestEnd) {
-      latestEnd = audioEnd.value;
-    }
+    if (lastEndSeconds === null || noteEndSeconds > lastEndSeconds)
+      lastEndSeconds = noteEndSeconds;
   });
 
-  if (loop === null && latestEnd === null) return null;
+  plan.sort((left, right) => left.startSeconds - right.startSeconds);
+  return Object.freeze({ plan: Object.freeze(plan), lastEndSeconds });
+}
+
+export function startTransport(
+  project: Project,
+  startTick: Tick,
+  runId: RunId,
+  audioStartedAt: AudioSeconds,
+  requestedLoop: LoopRange | null,
+): PlayingState | null {
+  const startSeconds = tickToSeconds(project, startTick);
+  const candidateLoop = loopSeconds(project, requestedLoop);
+  const loop =
+    candidateLoop !== null &&
+    requestedLoop !== null &&
+    startTick < requestedLoop.end
+      ? candidateLoop
+      : null;
+  const built = buildPlan(project, startTick, loop);
+
+  if (loop === null && built.lastEndSeconds === null) return null;
   if (loop !== null && project.notes.length === 0) return null;
   let endTime: AudioSeconds;
   if (loop === null) {
-    if (latestEnd === null) return null;
-    endTime = latestEnd;
+    if (built.lastEndSeconds === null) return null;
+    const madeEnd = makeAudioSeconds(
+      audioStartedAt + built.lastEndSeconds - startSeconds,
+    );
+    if (!madeEnd.ok) return null;
+    endTime = madeEnd.value;
   } else {
     const loopEndTime = makeAudioSeconds(Number.MAX_SAFE_INTEGER);
     if (!loopEndTime.ok) return null;
@@ -246,11 +262,10 @@ export function startTransport(
     runId,
     startTick,
     audioStartedAt,
+    firstPass: 0,
     startSeconds,
     project,
-    plan: Object.freeze(
-      plan.sort((left, right) => left.startSeconds - right.startSeconds),
-    ),
+    plan: built.plan,
     transportEnd: endTime,
     loop,
   });
@@ -270,8 +285,7 @@ export function playbackTick(
       secondsToTick(state.project, Math.max(0, elapsed)),
     );
 
-  const duration = loop.endSeconds - loop.startSeconds;
-  const pass = 1 + Math.floor((elapsed - loop.endSeconds) / duration);
+  const pass = relativeLoopPass(state, now);
   const audioOrigin = passAudioStart(state, pass);
   const chartSeconds = loop.startSeconds + (now - audioOrigin);
   return Math.max(loop.startTick, secondsToTick(state.project, chartSeconds));
@@ -284,7 +298,7 @@ function noteVoice(
   startsAt: number,
   endsAt: number,
 ): PendingVoice | null {
-  const id = voiceId(state.runId, entry.note.id, pass);
+  const id = voiceId(state.runId, entry.note, pass);
   const start = makeAudioSeconds(startsAt);
   const end = makeAudioSeconds(endsAt);
   if (!id.ok || !start.ok || !end.ok) return null;
@@ -321,7 +335,7 @@ export function planWindow(
       const voice = noteVoice(
         state,
         entry,
-        0,
+        state.firstPass,
         state.audioStartedAt + entry.startSeconds - state.startSeconds,
         state.audioStartedAt + entry.endSeconds - state.startSeconds,
       );
@@ -339,7 +353,7 @@ export function planWindow(
         const voice = noteVoice(
           state,
           entry,
-          0,
+          state.firstPass,
           state.audioStartedAt,
           state.audioStartedAt + entry.endSeconds - state.startSeconds,
         );
@@ -450,10 +464,21 @@ export function sustainedVoiceIds(
   from: AudioSeconds,
   to: AudioSeconds,
 ): readonly VoiceId[] {
-  const ids: VoiceId[] = [];
+  return Object.freeze(
+    overlappingVoices(state, trackIds, from, to).map(({ voiceId: id }) => id),
+  );
+}
+
+export function overlappingVoices(
+  state: PlayingState,
+  trackIds: ReadonlySet<TrackId> | null,
+  from: AudioSeconds,
+  to: AudioSeconds,
+): readonly VoicePlan[] {
+  const voices: PendingVoice[] = [];
   for (const segment of playbackSegments(state, { from, to, initial: false })) {
     for (const entry of state.plan) {
-      if (!trackIds.has(entry.note.trackId)) continue;
+      if (trackIds !== null && !trackIds.has(entry.note.trackId)) continue;
       if (
         segment.pass > 0 &&
         state.loop !== null &&
@@ -467,13 +492,116 @@ export function sustainedVoiceIds(
         segment.chartTo,
       );
       if (effectiveStart >= effectiveEnd) continue;
-      const startAt =
+      const overlapStart =
         segment.audioOrigin + (effectiveStart - segment.chartOrigin);
-      const endAt = segment.audioOrigin + (effectiveEnd - segment.chartOrigin);
-      if (startAt >= segment.to || endAt <= segment.from) continue;
-      const id = voiceId(state.runId, entry.note.id, segment.pass);
-      if (id.ok) ids.push(id.value);
+      const overlapEnd =
+        segment.audioOrigin + (effectiveEnd - segment.chartOrigin);
+      if (overlapStart >= segment.to || overlapEnd <= segment.from) continue;
+      const startsAt = Math.max(
+        0,
+        segment.audioOrigin + entry.startSeconds - segment.chartOrigin,
+      );
+      const endsAt =
+        segment.audioOrigin +
+        Math.min(entry.endSeconds, state.loop?.endSeconds ?? entry.endSeconds) -
+        segment.chartOrigin;
+      const voice = noteVoice(state, entry, segment.pass, startsAt, endsAt);
+      if (voice !== null) voices.push(voice);
     }
   }
-  return Object.freeze(ids);
+  voices.sort(
+    (left, right) =>
+      left.plan.startsAt - right.plan.startsAt || left.order - right.order,
+  );
+  return Object.freeze(voices.map(({ plan }) => plan));
+}
+
+export type VoiceCut = Readonly<{ voiceId: VoiceId; at: AudioSeconds }>;
+
+export function staleVoiceCuts(
+  before: readonly VoicePlan[],
+  after: readonly VoicePlan[],
+  now: AudioSeconds,
+): readonly VoiceCut[] {
+  const afterById = new Map(after.map((voice) => [voice.voiceId, voice]));
+  const cuts: VoiceCut[] = [];
+  for (const previous of before) {
+    const next = afterById.get(previous.voiceId);
+    const started = previous.startsAt < now;
+    if (!started) {
+      if (
+        next === undefined ||
+        next.frequencyHz !== previous.frequencyHz ||
+        next.velocity !== previous.velocity ||
+        next.startsAt !== previous.startsAt ||
+        next.endsAt !== previous.endsAt
+      )
+        cuts.push(Object.freeze({ voiceId: previous.voiceId, at: now }));
+      continue;
+    }
+    if (next === undefined || next.frequencyHz !== previous.frequencyHz) {
+      cuts.push(Object.freeze({ voiceId: previous.voiceId, at: now }));
+    } else if (next.endsAt < previous.endsAt) {
+      cuts.push(Object.freeze({ voiceId: previous.voiceId, at: next.endsAt }));
+    }
+  }
+  return Object.freeze(cuts);
+}
+
+export function retargetTransport(
+  state: PlayingState,
+  project: Project,
+  now: AudioSeconds,
+): PlayingState {
+  const tempoUnchanged = project.tempoMap === state.project.tempoMap;
+  const position = playbackTick(state, now) ?? state.startTick;
+  const madeStartTick = makeTick(Math.floor(position));
+  const nextStartTick = tempoUnchanged
+    ? state.startTick
+    : madeStartTick.ok
+      ? madeStartTick.value
+      : state.startTick;
+  const madeAudioStartedAt = makeAudioSeconds(
+    Math.max(now, state.audioStartedAt),
+  );
+  const audioStartedAt = tempoUnchanged
+    ? state.audioStartedAt
+    : madeAudioStartedAt.ok
+      ? madeAudioStartedAt.value
+      : state.audioStartedAt;
+  const startSeconds = tempoUnchanged
+    ? state.startSeconds
+    : tickToSeconds(project, position);
+  const loop = tempoUnchanged
+    ? state.loop
+    : state.loop === null
+      ? null
+      : (loopSeconds(project, {
+          start: state.loop.startTick,
+          end: state.loop.endTick,
+        }) ?? state.loop);
+  const built = buildPlan(project, nextStartTick, loop);
+  let transportEnd = state.transportEnd;
+  if (loop === null) {
+    const requestedEnd =
+      built.lastEndSeconds === null
+        ? now
+        : audioStartedAt + built.lastEndSeconds - startSeconds;
+    const madeEnd = makeAudioSeconds(requestedEnd);
+    transportEnd = madeEnd.ok ? madeEnd.value : now;
+  }
+  return Object.freeze({
+    status: 'playing',
+    runId: state.runId,
+    startTick: nextStartTick,
+    audioStartedAt,
+    firstPass: tempoUnchanged
+      ? state.firstPass
+      : state.firstPass + relativeLoopPass(state, now),
+    startSeconds,
+    project,
+    plan: built.plan,
+    transportEnd,
+    loop,
+  });
 }

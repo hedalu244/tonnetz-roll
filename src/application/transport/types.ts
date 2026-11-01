@@ -23,6 +23,7 @@ export type TransportState =
       runId: RunId;
       startTick: Tick;
       audioStartedAt: AudioSeconds;
+      firstPass: number;
       startSeconds: number;
       project: Project;
       plan: readonly PlaybackPlanEntry[];

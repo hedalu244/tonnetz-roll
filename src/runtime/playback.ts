@@ -3,7 +3,10 @@ import {
   playbackTick,
   planWindow,
   metronomeVoices,
+  overlappingVoices,
+  retargetTransport,
   startTransport,
+  staleVoiceCuts,
   sustainedVoiceIds,
   transportEndsAt,
 } from '../application/transport';
@@ -14,8 +17,16 @@ import {
   makeTick,
   makeVelocity,
 } from '../core/model';
-import type { Result, RunId, Tick, TrackId } from '../core/model';
-import type { AudioError } from '../ports';
+import type {
+  AudioSeconds,
+  Project,
+  Result,
+  RunId,
+  Tick,
+  TrackId,
+  VoiceId,
+} from '../core/model';
+import type { AudioError, VoicePlan } from '../ports';
 import type { EditorContext } from './context';
 
 type PlaybackDependencies = Readonly<{
@@ -51,6 +62,18 @@ export function createPlayback(
       seconds: context.initial.audio.metronomeClickSeconds,
       velocity: velocity.value,
     };
+  }
+
+  function clickVoices(
+    state: PlayingState,
+    range: Parameters<typeof metronomeVoices>[1],
+    enabled: boolean,
+  ): readonly VoicePlan[] {
+    if (!enabled) return Object.freeze([]);
+    const sound = metronomeSound();
+    return sound === null
+      ? Object.freeze([])
+      : metronomeVoices(state, range, sound);
   }
 
   function clearTimers(): void {
@@ -106,13 +129,9 @@ export function createPlayback(
       initial: isInitial,
     } as const;
     const noteVoices = planWindow(state, range, options);
-    const sound = metronomeSound();
-    const clickVoices =
-      options.metronome && sound !== null
-        ? metronomeVoices(state, range, sound)
-        : Object.freeze([]);
+    const clicks = clickVoices(state, range, options.metronome);
     const voices = Object.freeze(
-      [...noteVoices, ...clickVoices].sort(
+      [...noteVoices, ...clicks].sort(
         (left, right) => left.startsAt - right.startsAt,
       ),
     );
@@ -321,14 +340,51 @@ export function createPlayback(
     const from = makeAudioSeconds(context.ports.audio.now());
     const to = makeAudioSeconds(plannedUntil);
     if (!from.ok || !to.ok || from.value >= to.value) return;
-    const sound = metronomeSound();
-    if (sound === null) return;
-    const voiceIds = metronomeVoices(
+    const clicks = clickVoices(
       transport,
       { from: from.value, to: to.value, initial: false },
-      sound,
-    ).map(({ voiceId }) => voiceId);
+      true,
+    );
+    const voiceIds = clicks.map(({ voiceId }) => voiceId);
     context.ports.audio.cancelVoices(transport.runId, voiceIds, from.value);
+  }
+
+  function syncProject(project: Project): void {
+    if (transport.status !== 'playing' || transport.project === project) return;
+    const previous = transport;
+    const now = context.ports.audio.now();
+    const next = retargetTransport(previous, project, now);
+    transport = next;
+    const horizon =
+      plannedUntil > now
+        ? plannedUntil
+        : now + context.initial.audio.scheduleAheadSeconds;
+    const to = makeAudioSeconds(horizon);
+    if (!to.ok) {
+      stopWithNotice('再生時刻を計算できません。');
+      return;
+    }
+    const range = { from: now, to: to.value, initial: false } as const;
+    const audible = audibleTrackIds(project, context.editor.session);
+    const metronomeEnabled = context.editor.session.metronomeEnabled;
+    const before = Object.freeze([
+      ...overlappingVoices(previous, null, now, to.value),
+      ...clickVoices(previous, range, metronomeEnabled),
+    ]);
+    const after = Object.freeze([
+      ...overlappingVoices(next, audible, now, to.value),
+      ...clickVoices(next, range, metronomeEnabled),
+    ]);
+    const cuts = staleVoiceCuts(before, after, now);
+    const cutsByTime = new Map<AudioSeconds, VoiceId[]>();
+    for (const cut of cuts) {
+      const ids = cutsByTime.get(cut.at) ?? [];
+      ids.push(cut.voiceId);
+      cutsByTime.set(cut.at, ids);
+    }
+    for (const [at, ids] of cutsByTime)
+      context.ports.audio.cancelVoices(next.runId, ids, at);
+    if (now < plannedUntil) scheduleWindow(next, now, plannedUntil, false);
   }
 
   return {
@@ -341,6 +397,7 @@ export function createPlayback(
     stopForReplacement,
     updateAudibleTracks,
     updateMetronome,
+    syncProject,
     dispose(): void {
       stopPlayback();
       clearTimers();

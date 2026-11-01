@@ -15,16 +15,21 @@ import {
   type TickDuration,
   type Track,
   type TrackId,
+  type Velocity,
 } from '../../src/core/model';
 import {
   isPercussionTrack,
   playbackTick,
   planWindow,
   metronomeVoices,
+  overlappingVoices,
+  retargetTransport,
   startTransport,
+  staleVoiceCuts,
   sustainedVoiceIds,
   transportEndsAt,
 } from '../../src/application/transport';
+import type { VoicePlan } from '../../src/ports';
 import { audibleTrackIds } from '../../src/application/editor';
 import { createProject, deepFreeze } from '../fixtures/project';
 import { createDefaultSession } from '../../src/composition/defaults';
@@ -91,11 +96,11 @@ function options(
   state: ReturnType<typeof makePlaying>,
   includeSustainedAtStart: boolean,
 ) {
-  return {
+  return deepFreeze({
     includeSustainedAtStart,
     audibleTrackIds: new Set(state.plan.map(({ note }) => note.trackId)),
     metronome: false,
-  };
+  });
 }
 
 function window(from: number, to: number, initial = false) {
@@ -190,9 +195,9 @@ describe('C07 transport', () => {
     );
     const state = makePlaying(project, 480, 3);
     const selectedTracks = new Set([project.tracks[0]!.id]);
-    const idFor = (id: string) => {
+    const idFor = (id: string, start: number) => {
       const result = makeVoiceId(
-        `${state.runId.length}:${state.runId}${id.length}:${id}:0`,
+        `${state.runId.length}:${state.runId}${id.length}:${id}:${start}:0`,
       );
       if (!result.ok) throw new Error('fixture voice ID is invalid');
       return result.value;
@@ -205,7 +210,7 @@ describe('C07 transport', () => {
         audioSeconds(3.125),
         audioSeconds(3.25),
       ),
-    ).toEqual([idFor('active-before'), idFor('starts-before-to')]);
+    ).toEqual([idFor('active-before', 0), idFor('starts-before-to', 720)]);
     expect(
       sustainedVoiceIds(
         state,
@@ -213,7 +218,7 @@ describe('C07 transport', () => {
         audioSeconds(3.25),
         audioSeconds(3.5),
       ),
-    ).toEqual([idFor('starts-at-to')]);
+    ).toEqual([idFor('starts-at-to', 960)]);
   });
 
   test('moves with a fake audio clock across a tempo change', () => {
@@ -678,5 +683,417 @@ describe('C07 transport', () => {
       error: { code: 'invalid-audio-seconds' },
     });
     expect(makeAudioSeconds(Number.POSITIVE_INFINITY).ok).toBe(false);
+  });
+});
+
+describe('C07 transport follows the project', () => {
+  test('retargets an edit with the same tempo without moving the playhead', () => {
+    const original = deepFreeze(
+      createProject({ notes: [makeNote('same-tempo', 0, 960)] }),
+    );
+    const state = makePlaying(original, 240, 4, 'same-tempo-run', {
+      start: 0 as Tick,
+      end: 960 as Tick,
+    });
+    const edited = deepFreeze({
+      ...original,
+      title: 'Edited title',
+      notes: [makeNote('same-tempo', 0, 960)],
+    });
+    const now = audioSeconds(4.125);
+    const beforePosition = playbackTick(state, now);
+    const next = retargetTransport(state, edited, now);
+
+    expect(next.startTick).toBe(state.startTick);
+    expect(next.audioStartedAt).toBe(state.audioStartedAt);
+    expect(next.startSeconds).toBe(state.startSeconds);
+    expect(next.firstPass).toBe(state.firstPass);
+    expect(next.loop).toBe(state.loop);
+    expect(next.runId).toBe(state.runId);
+    expect(next.project).toBe(edited);
+    expect(playbackTick(next, now)).toBe(beforePosition);
+    expect(state.project).toBe(original);
+    expect(Object.isFrozen(next)).toBe(true);
+  });
+
+  test('rebuilds notes after same-tempo additions and deletions while preserving unchanged voices', () => {
+    const original = deepFreeze(
+      createProject({
+        notes: [makeNote('keep', 0, 480), makeNote('remove', 960, 240)],
+      }),
+    );
+    const state = makePlaying(original);
+    const edited = deepFreeze({
+      ...original,
+      notes: [makeNote('keep', 0, 480), makeNote('add', 480, 240)],
+    });
+    const now = audioSeconds(0.125);
+    const next = retargetTransport(state, edited, now);
+    const beforeVoices = overlappingVoices(
+      state,
+      null,
+      now,
+      audioSeconds(0.25),
+    );
+    const afterVoices = overlappingVoices(next, null, now, audioSeconds(0.25));
+    const added = planWindow(next, window(0.125, 0.5), options(next, false));
+
+    expect(next.plan.map(({ note }) => note.id)).toEqual(['keep', 'add']);
+    expect(afterVoices).toEqual(beforeVoices);
+    expect(added.some(({ voiceId }) => String(voiceId).includes('add'))).toBe(
+      true,
+    );
+    expect(
+      added.some(({ voiceId }) => String(voiceId).includes('remove')),
+    ).toBe(false);
+    expect(afterVoices[0]).toMatchObject({
+      startsAt: audioSeconds(0),
+      endsAt: audioSeconds(0.25),
+    });
+  });
+
+  test('preserves the tick at a tempo edit and uses the new tempo afterwards', () => {
+    const original = deepFreeze(
+      createProject({ notes: [makeNote('future', 960, 240)] }),
+    );
+    const state = makePlaying(original, 0, 0.25);
+    const edited = deepFreeze({
+      ...original,
+      tempoMap: [{ at: 0 as Tick, microsecondsPerQuarter: 1_000_000 }],
+    });
+    const now = audioSeconds(0.5);
+    const previousTick = playbackTick(state, now)!;
+    const next = retargetTransport(state, edited, now);
+    const future = planWindow(next, window(0.5, 1.1), options(next, false));
+
+    expect(playbackTick(next, now)).toBeCloseTo(previousTick, 6);
+    expect(next.startTick).toBe(480);
+    expect(next.audioStartedAt).toBe(now);
+    expect(playbackTick(next, audioSeconds(0.75))).toBe(720);
+    expect(future[0]?.startsAt).toBe(audioSeconds(1));
+  });
+
+  test('keeps the scheduled start time when tempo changes during the lead-in', () => {
+    const original = deepFreeze(
+      createProject({ notes: [makeNote('lead-note', 480, 480)] }),
+    );
+    const state = makePlaying(original, 480, 0.2);
+    const edited = deepFreeze({
+      ...original,
+      tempoMap: [{ at: 0 as Tick, microsecondsPerQuarter: 1_000_000 }],
+    });
+    const next = retargetTransport(state, edited, audioSeconds(0.1));
+
+    expect(next.audioStartedAt).toBe(audioSeconds(0.2));
+    expect(next.startTick).toBe(480);
+    expect(playbackTick(next, audioSeconds(0.1))).toBe(480);
+  });
+
+  test('keeps absolute loop pass numbers unique after retargeting on the second pass', () => {
+    const original = deepFreeze(
+      createProject({ notes: [makeNote('loop-voice', 0, 240)] }),
+    );
+    const state = makePlaying(original, 0, 2, 'pass-run', {
+      start: 0 as Tick,
+      end: 960 as Tick,
+    });
+    const edited = deepFreeze({
+      ...original,
+      tempoMap: [{ at: 0 as Tick, microsecondsPerQuarter: 1_000_000 }],
+    });
+    const next = retargetTransport(state, edited, audioSeconds(2.75));
+    const secondPass = planWindow(
+      next,
+      window(3.25, 3.4),
+      options(next, false),
+    );
+    const thirdPass = planWindow(next, window(4.25, 4.4), options(next, false));
+
+    expect(next.firstPass).toBe(1);
+    expect(next.loop?.endSeconds).toBe(1);
+    expect(playbackTick(next, audioSeconds(3.25))).toBe(0);
+    expect(playbackTick(next, audioSeconds(3.5))).toBe(240);
+    expect(secondPass[0]?.startsAt).toBe(audioSeconds(3.25));
+    expect(String(secondPass[0]?.voiceId)).toContain(':0:2');
+    expect(String(thirdPass[0]?.voiceId)).toContain(':0:3');
+    expect(thirdPass[0]?.voiceId).not.toBe(secondPass[0]?.voiceId);
+  });
+
+  test('keeps first-pass loop notes and excludes pre-loop notes on later passes', () => {
+    const original = deepFreeze(
+      createProject({
+        notes: [
+          makeNote('pre-loop', 0, 960),
+          makeNote('inside-loop', 960, 240),
+        ],
+      }),
+    );
+    const state = makePlaying(original, 0, 2, 'first-pass-run', {
+      start: 480 as Tick,
+      end: 1440 as Tick,
+    });
+    const edited = deepFreeze({
+      ...original,
+      tempoMap: [{ at: 0 as Tick, microsecondsPerQuarter: 1_000_000 }],
+    });
+    const next = retargetTransport(state, edited, audioSeconds(2.25));
+    const repeated = planWindow(next, window(3.25, 4), options(next, false));
+
+    expect(next.firstPass).toBe(0);
+    expect(
+      repeated.some(({ voiceId }) => String(voiceId).includes('inside-loop')),
+    ).toBe(true);
+    expect(
+      repeated.some(({ voiceId }) => String(voiceId).includes('pre-loop')),
+    ).toBe(false);
+  });
+
+  test('retargets natural ends and keeps empty loops running', () => {
+    const original = deepFreeze(
+      createProject({
+        notes: [makeNote('early', 0, 480), makeNote('late', 960, 480)],
+      }),
+    );
+    const state = makePlaying(original);
+    const now = audioSeconds(0.3);
+    const extended = deepFreeze({
+      ...original,
+      notes: [...original.notes, makeNote('later', 1920, 240)],
+    });
+    const shortened = deepFreeze({
+      ...original,
+      notes: [makeNote('early', 0, 480)],
+    });
+    const noFutureNotes = deepFreeze({
+      ...original,
+      notes: [makeNote('early', 0, 480)],
+    });
+    const empty = deepFreeze({ ...original, notes: [] });
+
+    expect(transportEndsAt(retargetTransport(state, extended, now))).toBe(
+      audioSeconds(1.125),
+    );
+    expect(transportEndsAt(retargetTransport(state, shortened, now))).toBe(
+      audioSeconds(0.25),
+    );
+    expect(transportEndsAt(retargetTransport(state, noFutureNotes, now))).toBe(
+      audioSeconds(0.25),
+    );
+    expect(transportEndsAt(retargetTransport(state, empty, now))).toBe(now);
+
+    const loopState = makePlaying(original, 0, 0, 'empty-loop-run', {
+      start: 0 as Tick,
+      end: 960 as Tick,
+    });
+    const emptyLoop = retargetTransport(loopState, empty, audioSeconds(0.75));
+    expect(transportEndsAt(emptyLoop)).toBe(Number.MAX_SAFE_INTEGER);
+    expect(playbackTick(emptyLoop, audioSeconds(1.25))).toBe(480);
+  });
+
+  test('does not mutate frozen inputs and returns frozen retargeted state', () => {
+    const project = deepFreeze(
+      createProject({ notes: [makeNote('immutable', 0, 480)] }),
+    );
+    const state = makePlaying(project);
+    const projectBefore = structuredClone(project);
+    const stateBefore = structuredClone(state);
+    const edited = deepFreeze({ ...project, notes: [...project.notes] });
+
+    const next = retargetTransport(state, edited, audioSeconds(0.1));
+
+    expect(project).toEqual(projectBefore);
+    expect(state).toEqual(stateBefore);
+    expect(Object.isFrozen(next)).toBe(true);
+    expect(next.plan.every((entry) => Object.isFrozen(entry))).toBe(true);
+  });
+
+  test('includes note start tick in voice IDs but ignores pitch, velocity, and duration', () => {
+    const original = deepFreeze(
+      createProject({ notes: [makeNote('identity', 0, 240)] }),
+    );
+    const moved = deepFreeze(
+      createProject({ notes: [makeNote('identity', 120, 240)] }),
+    );
+    const alteredNote = {
+      ...makeNote('identity', 0, 480),
+      velocity: 80 as Velocity,
+      pitch: { ...makeNote('identity', 0, 240).pitch, coord: { u: 1, v: 0 } },
+    };
+    const altered = deepFreeze(createProject({ notes: [alteredNote] }));
+    const ids = (project: Project) =>
+      planWindow(
+        makePlaying(project),
+        window(0, 1),
+        options(makePlaying(project), false),
+      ).map(({ voiceId }) => voiceId);
+
+    expect(ids(original)[0]).not.toBe(ids(moved)[0]);
+    expect(ids(original)[0]).toBe(ids(altered)[0]);
+  });
+
+  test('returns full half-open overlapping voices and filters tracks', () => {
+    const secondTrack = makeTrack('track-2', 1);
+    const project = deepFreeze(
+      createProject({
+        tracks: [...createProject().tracks, secondTrack],
+        notes: [
+          makeNote('active', 0, 960),
+          makeNote('ends-at-from', 0, 240),
+          makeNote('starts-at-from', 240, 240),
+          makeNote('other-track', 480, 240, 'track-2'),
+          makeNote('starts-at-to', 720, 240),
+        ],
+      }),
+    );
+    const state = makePlaying(project);
+    const from = audioSeconds(0.125);
+    const to = audioSeconds(0.375);
+    const all = overlappingVoices(state, null, from, to);
+    const oneTrack = overlappingVoices(
+      state,
+      new Set([project.tracks[0]!.id]),
+      from,
+      to,
+    );
+
+    expect(all.map(({ voiceId }) => String(voiceId))).toEqual([
+      expect.stringContaining('active'),
+      expect.stringContaining('starts-at-from'),
+      expect.stringContaining('other-track'),
+    ]);
+    expect(all[0]).toMatchObject({
+      startsAt: audioSeconds(0),
+      endsAt: audioSeconds(0.5),
+    });
+    expect(all[1]).toMatchObject({
+      startsAt: from,
+      endsAt: audioSeconds(0.25),
+    });
+    expect(oneTrack.map(({ voiceId }) => String(voiceId))).toEqual([
+      expect.stringContaining('active'),
+      expect.stringContaining('starts-at-from'),
+    ]);
+  });
+
+  test('clips overlapping voices at loop ends and excludes pre-loop notes after pass one', () => {
+    const crossing = deepFreeze(
+      createProject({ notes: [makeNote('crossing', 840, 240)] }),
+    );
+    const crossingState = makePlaying(crossing, 0, 3, 'clip-run', {
+      start: 0 as Tick,
+      end: 960 as Tick,
+    });
+    const clipped = overlappingVoices(
+      crossingState,
+      null,
+      audioSeconds(3.4),
+      audioSeconds(3.6),
+    );
+    const preLoop = deepFreeze(
+      createProject({
+        notes: [
+          makeNote('pre-loop-overlap', 0, 1440),
+          makeNote('inside-loop-overlap', 960, 240),
+        ],
+      }),
+    );
+    const preLoopState = makePlaying(preLoop, 0, 3, 'filter-run', {
+      start: 480 as Tick,
+      end: 1440 as Tick,
+    });
+    const later = overlappingVoices(
+      preLoopState,
+      null,
+      audioSeconds(3.75),
+      audioSeconds(4.25),
+    );
+
+    expect(clipped[0]?.endsAt).toBe(audioSeconds(3.5));
+    expect(later.map(({ voiceId }) => String(voiceId))).toEqual([
+      expect.stringContaining('inside-loop-overlap'),
+    ]);
+  });
+
+  test('cuts stale voices according to their start and changed fields', () => {
+    const voice = (
+      id: string,
+      startsAt: number,
+      endsAt: number,
+      frequencyHz = 440,
+      velocityValue = 96,
+    ): VoicePlan => {
+      const voiceId = makeVoiceId(id);
+      const velocity = makeVelocity(velocityValue);
+      if (!voiceId.ok || !velocity.ok)
+        throw new Error('fixture voice is invalid');
+      return {
+        voiceId: voiceId.value,
+        frequencyHz,
+        velocity: velocity.value,
+        startsAt: audioSeconds(startsAt),
+        endsAt: audioSeconds(endsAt),
+      };
+    };
+    const future = voice('future', 1, 2);
+    const started = voice('started', 0, 2);
+    const now = audioSeconds(1);
+    const before = deepFreeze([
+      future,
+      voice('future-frequency', 1, 2),
+      voice('future-velocity', 1, 2),
+      voice('future-start', 1, 2),
+      voice('future-end', 1, 2),
+      voice('future-missing', 1, 2),
+      started,
+      voice('started-frequency', 0, 2),
+      voice('started-velocity', 0, 2),
+      voice('started-end-shortened', 0, 2),
+      voice('started-end-extended', 0, 2),
+    ]);
+    const after = deepFreeze([
+      future,
+      voice('future-frequency', 1, 2, 880),
+      voice('future-velocity', 1, 2, 440, 80),
+      voice('future-start', 1.1, 2),
+      voice('future-end', 1, 2.1),
+      voice('started-frequency', 0, 2, 880),
+      voice('started-velocity', 0, 2, 440, 80),
+      voice('started-end-shortened', 0, 1.5),
+      voice('started-end-extended', 0, 3),
+    ]);
+
+    expect(staleVoiceCuts(before, after, now)).toEqual([
+      { voiceId: before[1]!.voiceId, at: now },
+      { voiceId: before[2]!.voiceId, at: now },
+      { voiceId: before[3]!.voiceId, at: now },
+      { voiceId: before[4]!.voiceId, at: now },
+      { voiceId: before[5]!.voiceId, at: now },
+      { voiceId: before[6]!.voiceId, at: now },
+      { voiceId: before[7]!.voiceId, at: now },
+      { voiceId: before[9]!.voiceId, at: audioSeconds(1.5) },
+    ]);
+    expect(Object.isFrozen(staleVoiceCuts(before, after, now))).toBe(true);
+  });
+
+  test('keeps loop-head notes in a later pass when early audio time would be negative', () => {
+    const project = deepFreeze(
+      createProject({
+        notes: [makeNote('negative-first-audio', 4800, 120)],
+      }),
+    );
+    const state = makePlaying(project, 5280, 0, 'negative-loop-run', {
+      start: 4800 as Tick,
+      end: 5760 as Tick,
+    });
+    const repeated = planWindow(
+      state,
+      window(0.25, 0.3),
+      options(state, false),
+    );
+
+    expect(state.plan.map(({ note }) => note.id)).toContain(
+      'negative-first-audio',
+    );
+    expect(repeated[0]?.startsAt).toBe(audioSeconds(0.25));
   });
 });

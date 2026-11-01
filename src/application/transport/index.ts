@@ -11,7 +11,11 @@ export {
   playbackTick,
   planWindow,
   metronomeVoices,
+  overlappingVoices,
+  retargetTransport,
   startTransport,
+  staleVoiceCuts,
   sustainedVoiceIds,
   transportEndsAt,
 } from './transport';
+export type { VoiceCut } from './transport';
