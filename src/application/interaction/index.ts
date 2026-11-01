@@ -17,6 +17,8 @@ export type {
   Notice,
   NoteInputStart,
   NoteEditStart,
+  VelocityCurveStart,
+  VelocityCurveStem,
   VelocityEditStart,
   NoteEditTarget,
   MarqueeCandidate,

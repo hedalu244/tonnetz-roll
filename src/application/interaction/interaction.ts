@@ -141,10 +141,21 @@ export type VelocityEditStart = Readonly<{
   area: Rect;
 }>;
 
+export type VelocityCurveStem = Readonly<{ x: number; note: Note }>;
+
+export type VelocityCurveStart = Readonly<{
+  kind: 'velocity-curve';
+  pointerId: number;
+  startPoint: Point;
+  stems: readonly VelocityCurveStem[];
+  area: Rect;
+}>;
+
 export type GestureStart =
   | NoteInputStart
   | NoteEditStart
   | VelocityEditStart
+  | VelocityCurveStart
   | MarqueeStart
   | TimeRangeStart
   | LoopRangeStart;
@@ -193,6 +204,13 @@ export type GestureState =
       kind: 'velocity-edit';
       context: VelocityEditStart;
       results: readonly Note[];
+    }>
+  | Readonly<{
+      status: 'active';
+      kind: 'velocity-curve';
+      context: VelocityCurveStart;
+      lastPoint: Point;
+      velocities: ReadonlyMap<NoteId, Velocity>;
     }>;
 
 export type GestureInput =
@@ -484,10 +502,31 @@ function snapshotVelocityContext(
   });
 }
 
+function snapshotVelocityCurveContext(
+  context: VelocityCurveStart,
+): VelocityCurveStart {
+  return Object.freeze({
+    ...context,
+    startPoint: Object.freeze({ ...context.startPoint }),
+    stems: Object.freeze(
+      context.stems.map((stem) => Object.freeze({ ...stem })),
+    ),
+    area: Object.freeze({ ...context.area }),
+  });
+}
+
 function snapshotNoteEditContext(
   context: Exclude<
     GestureStart,
-    { kind: 'input' | 'marquee' | 'time-range' | 'loop-range' | 'velocity' }
+    {
+      kind:
+        | 'input'
+        | 'marquee'
+        | 'time-range'
+        | 'loop-range'
+        | 'velocity'
+        | 'velocity-curve';
+    }
   >,
 ): typeof context {
   return Object.freeze({
@@ -529,6 +568,8 @@ function snapshotContext(context: GestureStart): GestureStart {
       return snapshotLoopRangeContext(context);
     case 'velocity':
       return snapshotVelocityContext(context);
+    case 'velocity-curve':
+      return snapshotVelocityCurveContext(context);
     case 'input':
       return snapshotInputContext(context);
     default:
@@ -810,6 +851,60 @@ function velocityEditCommit(
   });
 }
 
+function crossedVelocities(
+  context: VelocityCurveStart,
+  from: Point,
+  to: Point,
+  velocities: ReadonlyMap<NoteId, Velocity>,
+): ReadonlyMap<NoteId, Velocity> {
+  if (
+    !Number.isFinite(from.x) ||
+    !Number.isFinite(from.y) ||
+    !Number.isFinite(to.x) ||
+    !Number.isFinite(to.y) ||
+    !Number.isFinite(context.area.height) ||
+    context.area.height <= 0 ||
+    from.x === to.x
+  )
+    return velocities;
+
+  const minX = Math.min(from.x, to.x);
+  const maxX = Math.max(from.x, to.x);
+  let next: Map<NoteId, Velocity> | null = null;
+  for (const stem of context.stems) {
+    if (stem.x < minX || stem.x > maxX) continue;
+    const y = from.y + ((to.y - from.y) * (stem.x - from.x)) / (to.x - from.x);
+    const velocity = withVelocity(
+      stem.note,
+      VELOCITY_MAX * (1 - (y - context.area.y) / context.area.height),
+    ).velocity;
+    const previous = velocities.get(stem.note.id) ?? stem.note.velocity;
+    if (velocity === previous) continue;
+    if (next === null) next = new Map(velocities);
+    next.set(stem.note.id, velocity);
+  }
+  return next ?? velocities;
+}
+
+function velocityCurveCommit(
+  state: Extract<GestureState, { kind: 'velocity-curve' }>,
+): GestureCommit | null {
+  const notes: Note[] = [];
+  for (const stem of state.context.stems) {
+    const velocity = state.velocities.get(stem.note.id);
+    if (velocity !== undefined && velocity !== stem.note.velocity)
+      notes.push(withVelocity(stem.note, velocity));
+  }
+  if (notes.length === 0) return null;
+  return Object.freeze({
+    command: Object.freeze({
+      type: 'replace-notes',
+      notes: Object.freeze(notes),
+    }),
+    after: Object.freeze({}),
+  });
+}
+
 function noteEditHead(
   state: Extract<GestureState, { kind: 'note-edit' }>,
 ): Tick | null {
@@ -882,7 +977,8 @@ export function gestureHead(state: GestureState): Tick | null {
     state.kind === 'marquee' ||
     state.kind === 'time-range' ||
     state.kind === 'loop-range' ||
-    state.kind === 'velocity-edit'
+    state.kind === 'velocity-edit' ||
+    state.kind === 'velocity-curve'
   )
     return null;
   if (state.kind === 'note-edit') return noteEditHead(state);
@@ -904,6 +1000,8 @@ const EMPTY_GESTURE_HIDDEN_NOTE_IDS: readonly NoteId[] = Object.freeze([]);
 export function gestureVelocities(
   state: GestureState,
 ): ReadonlyMap<NoteId, Velocity> {
+  if (state.status === 'active' && state.kind === 'velocity-curve')
+    return state.velocities;
   if (state.status !== 'active' || state.kind !== 'velocity-edit')
     return EMPTY_GESTURE_VELOCITIES;
   return new Map(state.results.map((note) => [note.id, note.velocity]));
@@ -1167,6 +1265,16 @@ export function reduceGesture(
       });
       return transition(nextState);
     }
+    if (context.kind === 'velocity-curve') {
+      const nextState: GestureState = Object.freeze({
+        status: 'active',
+        kind: 'velocity-curve',
+        context,
+        lastPoint: context.startPoint,
+        velocities: EMPTY_GESTURE_VELOCITIES,
+      });
+      return transition(nextState);
+    }
     if (context.kind !== 'input') {
       const nextState: GestureState = Object.freeze({
         status: 'active',
@@ -1375,6 +1483,24 @@ export function reduceGesture(
     return input.type === 'move'
       ? transition(nextState)
       : transition(IDLE_STATE, velocityEditCommit(nextState));
+  }
+
+  if (state.kind === 'velocity-curve') {
+    const nextState: GestureState = Object.freeze({
+      status: 'active',
+      kind: 'velocity-curve',
+      context: state.context,
+      lastPoint: Object.freeze({ ...input.point }),
+      velocities: crossedVelocities(
+        state.context,
+        state.lastPoint,
+        input.point,
+        state.velocities,
+      ),
+    });
+    return input.type === 'move'
+      ? transition(nextState)
+      : transition(IDLE_STATE, velocityCurveCommit(nextState));
   }
 
   const context = state.context;

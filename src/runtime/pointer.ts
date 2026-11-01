@@ -16,6 +16,7 @@ import type {
   LoopRangeStart,
   NoteEditStart,
   TimeRangeStart,
+  VelocityCurveStart,
   VelocityEditStart,
 } from '../application/interaction';
 import { gestureMarquee, reduceGesture } from '../application/interaction';
@@ -546,6 +547,35 @@ export function createPointer(
     }).state;
   }
 
+  function beginVelocityCurve(
+    intent: Extract<EditorIntent, { type: 'pointer-down' }>,
+    scene: EditorScene,
+  ): void {
+    const velocity = scene.velocity;
+    if (velocity === null) return;
+    const selection = context.editor.session.selection;
+    const masked = selection.length > 0;
+    const notesById = new Map(
+      context.editor.project.notes.map((note) => [note.id, note]),
+    );
+    const stems = velocity.stems.flatMap((stem) => {
+      if (!stem.editable || (masked && !stem.selected)) return [];
+      const note = notesById.get(stem.id);
+      return note === undefined ? [] : [Object.freeze({ x: stem.x, note })];
+    });
+    const gestureContext: VelocityCurveStart = Object.freeze({
+      kind: 'velocity-curve',
+      pointerId: intent.pointerId,
+      startPoint: intent.point,
+      stems: Object.freeze(stems),
+      area: velocity.area,
+    });
+    context.state.gesture = reduceGesture(context.state.gesture, {
+      type: 'begin',
+      context: gestureContext,
+    }).state;
+  }
+
   function pointerDown(
     intent: Extract<EditorIntent, { type: 'pointer-down' }>,
   ): void {
@@ -577,6 +607,7 @@ export function createPointer(
     const hit = hitTest(scene, intent.area, intent.point);
     if (intent.area === 'velocity') {
       if (hit?.kind === 'velocity-stem') beginVelocityEdit(intent, hit, scene);
+      else beginVelocityCurve(intent, scene);
       return;
     }
     if (intent.area === 'roll' && inRoll) {

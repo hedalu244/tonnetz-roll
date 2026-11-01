@@ -315,3 +315,83 @@ test('edits velocity by dragging a stem and with Ctrl+ArrowUp', async ({
   await page.keyboard.press('Control+ArrowUp');
   await expect(stem).toHaveAttribute('data-velocity', '11');
 });
+
+test('draws a velocity curve across stems and masks it to selected notes', async ({
+  page,
+}) => {
+  await page.goto('/');
+  const roll = await page.getByTestId('piano-roll-area').boundingBox();
+  const row = await page.locator('.piano-row[data-midi="48"]').boundingBox();
+  if (roll === null || row === null)
+    throw new Error('ピアノロールの座標を取得できません。');
+  for (const offset of [70, 180, 290])
+    await page.mouse.click(roll.x + offset, row.y + row.height / 2);
+  await expect(page.locator('.piano-note')).toHaveCount(3);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.piano-note[data-selected="true"]')).toHaveCount(
+    0,
+  );
+
+  const toggle = page.getByRole('button', { name: 'ベロシティ' });
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+
+  async function drawCurve() {
+    const lane = await page.getByTestId('velocity-lane-area').boundingBox();
+    const stems = page.getByTestId('velocity-stem');
+    await expect(stems).toHaveCount(3);
+    const first = await stems
+      .nth(0)
+      .locator('.velocity-stem-cap')
+      .boundingBox();
+    const last = await stems.nth(2).locator('.velocity-stem-cap').boundingBox();
+    if (lane === null || first === null || last === null)
+      throw new Error('ベロシティレーンの座標を取得できません。');
+    const y = lane.y + lane.height * 0.9;
+    const expected = 127 * (1 - (y - lane.y) / lane.height);
+    await page.mouse.move(first.x + first.width / 2 - 10, y);
+    await page.mouse.down();
+    await page.mouse.move(last.x + last.width / 2 + 10, y, { steps: 6 });
+    await page.mouse.up();
+    return { stems, expected };
+  }
+
+  const firstDraw = await drawCurve();
+  for (let index = 0; index < 3; index += 1) {
+    const velocity = Number(
+      await firstDraw.stems.nth(index).getAttribute('data-velocity'),
+    );
+    expect(velocity).toBeLessThan(96);
+    expect(Math.abs(velocity - firstDraw.expected)).toBeLessThanOrEqual(1);
+  }
+
+  await page.keyboard.press('Control+z');
+  for (const stem of await page.getByTestId('velocity-stem').all())
+    await expect(stem).toHaveAttribute('data-velocity', '96');
+
+  const middleNote = page
+    .locator('.piano-note')
+    .nth(1)
+    .locator('.piano-note-shape');
+  await middleNote.click();
+  await expect(page.locator('.piano-note').nth(1)).toHaveAttribute(
+    'data-selected',
+    'true',
+  );
+  const selectedDraw = await drawCurve();
+  await expect(selectedDraw.stems.nth(0)).toHaveAttribute(
+    'data-velocity',
+    '96',
+  );
+  const middleVelocity = Number(
+    await selectedDraw.stems.nth(1).getAttribute('data-velocity'),
+  );
+  expect(middleVelocity).toBeLessThan(96);
+  expect(Math.abs(middleVelocity - selectedDraw.expected)).toBeLessThanOrEqual(
+    1,
+  );
+  await expect(selectedDraw.stems.nth(2)).toHaveAttribute(
+    'data-velocity',
+    '96',
+  );
+});

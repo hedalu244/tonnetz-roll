@@ -214,6 +214,16 @@ function noteProject() {
   return deepFreeze(project);
 }
 
+function velocityProject(starts: readonly number[]): Project {
+  const base = createDefaultProject();
+  return deepFreeze({
+    ...base,
+    notes: starts.map((start, index) =>
+      note(base, `velocity-${index}`, base.tracks[0]!.id, 60 + index, start),
+    ),
+  });
+}
+
 describe('C12 note edit runtime', () => {
   test('quantize, split, join, and track move each undo as one edit', () => {
     const base = noteProject();
@@ -648,42 +658,254 @@ describe('C12 note edit runtime', () => {
     editor.dispose();
   });
 
-  test('ignores velocity presses away from the tip', () => {
-    const project = noteProject();
+  test('curves across unselected velocity stems as one undoable edit', () => {
+    const project = velocityProject([480, 960]);
+    const editor = runtime(project, [], {
+      session: {
+        ...createDefaultSession(project),
+        velocityLaneVisible: true,
+        editHead: required(makeTick(1200)),
+      },
+    });
+    const lane = editor.getSnapshot().scene.velocity;
+    const first = lane?.stems.find(({ id }) => id === 'velocity-0');
+    const second = lane?.stems.find(({ id }) => id === 'velocity-1');
+    if (lane === null || first === undefined || second === undefined)
+      throw new Error('velocity stems are not visible');
+    const before = editor.getSnapshot().editor;
+    const beforeHistory = before.history.past.length;
+    const bottom = lane.area.y + lane.area.height;
+    const startPoint = { x: first.x - 10, y: bottom };
+    const endPoint = { x: second.x + 10, y: bottom };
+
+    dispatchEditorIntent(editor, {
+      type: 'pointer-down',
+      area: 'velocity',
+      point: startPoint,
+      pointerId: 45,
+      modifiers: NO_MODIFIERS,
+    });
+    dispatchEditorIntent(editor, {
+      type: 'pointer-up',
+      point: endPoint,
+      pointerId: 45,
+      modifiers: NO_MODIFIERS,
+    });
+
+    const after = editor.getSnapshot().editor;
+    expect(after.project.notes.map(({ velocity }) => velocity)).toEqual([1, 1]);
+    expect(after.session.selection).toEqual([]);
+    expect(after.session.editHead).toBe(before.session.editHead);
+    expect(after.history.past).toHaveLength(beforeHistory + 1);
+    dispatchEditorIntent(editor, { type: 'shortcut', command: 'undo' });
+    expect(editor.getSnapshot().editor.project).toEqual(project);
+    editor.dispose();
+  });
+
+  test('uses selection as a mask for crossed velocity stems', () => {
+    const project = velocityProject([480, 960, 1440, 1920]);
+    const selection = [
+      required(makeNoteId('velocity-0')),
+      required(makeNoteId('velocity-2')),
+      required(makeNoteId('velocity-3')),
+    ];
+    const editor = runtime(project, selection, {
+      session: {
+        ...createDefaultSession(project),
+        velocityLaneVisible: true,
+      },
+    });
+    const lane = editor.getSnapshot().scene.velocity;
+    const first = lane?.stems.find(({ id }) => id === 'velocity-0');
+    const third = lane?.stems.find(({ id }) => id === 'velocity-2');
+    if (lane === null || first === undefined || third === undefined)
+      throw new Error('velocity stems are not visible');
+    const bottom = lane.area.y + lane.area.height;
+    dispatchEditorIntent(editor, {
+      type: 'pointer-down',
+      area: 'velocity',
+      point: { x: first.x - 10, y: bottom },
+      pointerId: 46,
+      modifiers: NO_MODIFIERS,
+    });
+    dispatchEditorIntent(editor, {
+      type: 'pointer-up',
+      point: { x: third.x + 10, y: bottom },
+      pointerId: 46,
+      modifiers: NO_MODIFIERS,
+    });
+
+    const after = editor.getSnapshot().editor;
+    const velocities = new Map(
+      after.project.notes.map(({ id, velocity }) => [id, velocity]),
+    );
+    expect(velocities.get(required(makeNoteId('velocity-0')))).toBe(1);
+    expect(velocities.get(required(makeNoteId('velocity-1')))).toBe(96);
+    expect(velocities.get(required(makeNoteId('velocity-2')))).toBe(1);
+    expect(velocities.get(required(makeNoteId('velocity-3')))).toBe(96);
+    expect(after.session.selection).toEqual(selection);
+    editor.dispose();
+  });
+
+  test('a click on a stem away from its tip changes no value, selection, or history', () => {
+    const project = velocityProject([480]);
     const editor = runtime(project, [], {
       session: {
         ...createDefaultSession(project),
         velocityLaneVisible: true,
       },
     });
-    const stem = editor
-      .getSnapshot()
-      .scene.velocity?.stems.find(({ id }) => id === 'move-me');
-    if (stem === undefined) throw new Error('velocity stem is not visible');
-    const point = { x: stem.x, y: stem.y + 20 };
+    const lane = editor.getSnapshot().scene.velocity;
+    const stem = lane?.stems[0];
+    if (lane === null || stem === undefined)
+      throw new Error('velocity stem is not visible');
+    const point = {
+      x: stem.x,
+      y: (stem.y + lane.area.y + lane.area.height) / 2,
+    };
     const original = editor.getSnapshot().editor;
     dispatchEditorIntent(editor, {
       type: 'pointer-down',
       area: 'velocity',
       point,
-      pointerId: 45,
-      modifiers: NO_MODIFIERS,
-    });
-    dispatchEditorIntent(editor, {
-      type: 'pointer-move',
-      point: { x: point.x + 20, y: point.y + 20 },
-      pointerId: 45,
+      pointerId: 47,
       modifiers: NO_MODIFIERS,
     });
     dispatchEditorIntent(editor, {
       type: 'pointer-up',
-      point: { x: point.x + 20, y: point.y + 20 },
-      pointerId: 45,
+      point,
+      pointerId: 47,
       modifiers: NO_MODIFIERS,
     });
-    expect(editor.getSnapshot().editor.project).toEqual(original.project);
+    expect(editor.getSnapshot().editor.project).toBe(original.project);
     expect(editor.getSnapshot().editor.session.selection).toEqual([]);
-    expect(editor.getSnapshot().editor.history.past).toHaveLength(0);
+    expect(editor.getSnapshot().editor.history.past).toHaveLength(
+      original.history.past.length,
+    );
+    editor.dispose();
+  });
+
+  test('starts a curve on a locked tip and edits only crossed editable stems', () => {
+    const project = noteProject();
+    const lockedTrack = {
+      visible: true,
+      locked: true,
+      muted: false,
+      soloed: false,
+    } as const;
+    const editor = runtime(project, [], {
+      session: {
+        ...createDefaultSession(project),
+        velocityLaneVisible: true,
+        trackViews: { ['track-2' as TrackId]: lockedTrack },
+      },
+    });
+    const lane = editor.getSnapshot().scene.velocity;
+    const locked = lane?.stems.find(({ id }) => id === 'other-track');
+    const editable = lane?.stems.find(({ id }) => id === 'move-me');
+    if (lane === null || locked === undefined || editable === undefined)
+      throw new Error('velocity stems are not visible');
+    dispatchEditorIntent(editor, {
+      type: 'pointer-down',
+      area: 'velocity',
+      point: { x: locked.x, y: locked.y },
+      pointerId: 48,
+      modifiers: NO_MODIFIERS,
+    });
+    expect(editor.getSnapshot().gestureActive).toBe(true);
+    dispatchEditorIntent(editor, {
+      type: 'pointer-up',
+      point: { x: editable.x, y: lane.area.y + lane.area.height },
+      pointerId: 48,
+      modifiers: NO_MODIFIERS,
+    });
+    const notes = new Map(
+      editor
+        .getSnapshot()
+        .editor.project.notes.map(({ id, velocity }) => [id, velocity]),
+    );
+    expect(notes.get(required(makeNoteId('move-me')))).toBe(1);
+    expect(notes.get(required(makeNoteId('other-track')))).toBe(96);
+    expect(editor.getSnapshot().editor.session.selection).toEqual([]);
+    editor.dispose();
+  });
+
+  test('uses the previous move as the next curve segment origin', () => {
+    const project = velocityProject([480]);
+    const editor = runtime(project, [], {
+      session: {
+        ...createDefaultSession(project),
+        velocityLaneVisible: true,
+      },
+    });
+    const lane = editor.getSnapshot().scene.velocity;
+    const stem = lane?.stems[0];
+    if (lane === null || stem === undefined)
+      throw new Error('velocity stem is not visible');
+    const bottom = lane.area.y + lane.area.height;
+    dispatchEditorIntent(editor, {
+      type: 'pointer-down',
+      area: 'velocity',
+      point: { x: stem.x - 10, y: lane.area.y },
+      pointerId: 49,
+      modifiers: NO_MODIFIERS,
+    });
+    dispatchEditorIntent(editor, {
+      type: 'pointer-move',
+      point: { x: stem.x - 5, y: bottom },
+      pointerId: 49,
+      modifiers: NO_MODIFIERS,
+    });
+    dispatchEditorIntent(editor, {
+      type: 'pointer-up',
+      point: { x: stem.x + 5, y: bottom },
+      pointerId: 49,
+      modifiers: NO_MODIFIERS,
+    });
+
+    expect(editor.getSnapshot().editor.project.notes[0]?.velocity).toBe(1);
+    editor.dispose();
+  });
+
+  test('previews curve values without changing the project and Escape cancels them', () => {
+    const project = velocityProject([480, 960]);
+    const editor = runtime(project, [], {
+      session: {
+        ...createDefaultSession(project),
+        velocityLaneVisible: true,
+      },
+    });
+    const before = editor.getSnapshot();
+    const lane = before.scene.velocity;
+    const first = lane?.stems[0];
+    const last = lane?.stems.at(-1);
+    if (lane === null || first === undefined || last === undefined)
+      throw new Error('velocity stems are not visible');
+    const bottom = lane.area.y + lane.area.height;
+    dispatchEditorIntent(editor, {
+      type: 'pointer-down',
+      area: 'velocity',
+      point: { x: first.x - 10, y: bottom },
+      pointerId: 50,
+      modifiers: NO_MODIFIERS,
+    });
+    dispatchEditorIntent(editor, {
+      type: 'pointer-move',
+      point: { x: last.x + 10, y: lane.area.y },
+      pointerId: 50,
+      modifiers: NO_MODIFIERS,
+    });
+    const preview = editor.getSnapshot();
+    expect(preview.editor.project).toBe(before.editor.project);
+    expect(
+      preview.scene.velocity?.stems.map(({ velocity }) => velocity),
+    ).not.toEqual([96, 96]);
+    dispatchEditorIntent(editor, { type: 'cancel-gesture', reason: 'escape' });
+    const canceled = editor.getSnapshot();
+    expect(canceled.editor.project).toBe(before.editor.project);
+    expect(
+      canceled.scene.velocity?.stems.map(({ velocity }) => velocity),
+    ).toEqual([96, 96]);
     editor.dispose();
   });
 
@@ -760,9 +982,17 @@ describe('C12 note edit runtime', () => {
       pointerId: 33,
       modifiers: NO_MODIFIERS,
     });
+    expect(lockedEditor.getSnapshot().gestureActive).toBe(true);
+    dispatchEditorIntent(lockedEditor, {
+      type: 'pointer-up',
+      point: { x: lockedStem.x, y: lockedStem.y },
+      pointerId: 33,
+      modifiers: NO_MODIFIERS,
+    });
     expect(lockedEditor.getSnapshot().gestureActive).toBe(false);
     expect(lockedEditor.getSnapshot().editor.session.selection).toEqual([]);
     expect(lockedEditor.getSnapshot().editor.project).toEqual(project);
+    expect(lockedEditor.getSnapshot().editor.history.past).toHaveLength(0);
     lockedEditor.dispose();
   });
 
