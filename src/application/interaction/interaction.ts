@@ -43,6 +43,7 @@ import type {
   TrackView,
 } from '../editor';
 import type { EditorArea, EditorScene, NotePreview, SceneSize } from '../scene';
+import type { MidiDeviceInfo } from '../../ports';
 
 export type CancelReason =
   | 'escape'
@@ -286,6 +287,9 @@ export type EditorIntent =
   | Readonly<{ type: 'note-double-click'; point: Point }>
   | Readonly<{ type: 'cancel-gesture'; reason: CancelReason }>
   | Readonly<{ type: 'app-hidden' }>
+  | Readonly<{ type: 'refresh-midi-devices' }>
+  | Readonly<{ type: 'connect-midi-device'; deviceId: string }>
+  | Readonly<{ type: 'disconnect-midi-device' }>
   | Readonly<{ type: 'new-project' }>
   | Readonly<{ type: 'open-project' }>
   | Readonly<{ type: 'save-project' }>
@@ -340,6 +344,12 @@ export type Notice = Readonly<{
   message: string;
 }>;
 
+export type MidiInputSnapshot = Readonly<{
+  status: 'off' | 'connected';
+  devices: readonly MidiDeviceInfo[];
+  deviceId: string | null;
+}>;
+
 export type AppSnapshot = Readonly<{
   editor: EditorState;
   scene: EditorScene;
@@ -356,6 +366,7 @@ export type AppSnapshot = Readonly<{
   pendingPasteUnlock: readonly string[] | null;
   loading: boolean;
   notices: readonly Notice[];
+  midiInput: MidiInputSnapshot;
   trackRows: readonly TrackRow[];
   headTempo: Readonly<{ bpm: number; isChangePoint: boolean }>;
   headMeter: Readonly<{

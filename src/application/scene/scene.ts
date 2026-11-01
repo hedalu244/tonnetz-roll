@@ -805,7 +805,7 @@ function buildPreview(
   input: SceneInput,
   geometry: ViewGeometry,
   preview: SceneInput['previews'][number],
-): Readonly<{ preview: ScenePreview; label: ScenePreviewLabel }> | null {
+): Readonly<{ preview: ScenePreview; label: ScenePreviewLabel | null }> | null {
   const midi = midiForPitch(input.project, preview.pitch, input.midiReference);
   const resolved = resolvePitch(input.project.space, preview.pitch);
   const centerY = resolved.ok
@@ -826,30 +826,44 @@ function buildPreview(
   const endLabel = valid
     ? `${preview.direction === 'forward' ? '終端' : '開始'} ${timeLabel(input.project, endpointTick)}`
     : '作成できません';
-  const sceneWidth = geometry.layout.roll.x + geometry.layout.roll.width;
-  const sceneHeight = geometry.layout.roll.y + geometry.layout.roll.height;
-  const labelWidth = (lengthLabel.length + endLabel.length + 3) * 8;
-  const tonnetzArea = geometry.layout.tonnetz;
-  const leftOfSourceX = preview.sourcePoint.x - labelWidth - 8;
-  const sourceIsInTonnetz =
-    preview.sourcePoint.x >= tonnetzArea.x &&
-    preview.sourcePoint.x <= tonnetzArea.x + tonnetzArea.width;
-  const preferredX =
-    sourceIsInTonnetz && leftOfSourceX >= tonnetzArea.x + 4
-      ? leftOfSourceX
-      : preview.sourcePoint.x + 8;
-  const candidateX =
-    preferredX + labelWidth <= sceneWidth - 4
-      ? preferredX
-      : preview.sourcePoint.x - labelWidth - 8;
-  const labelX = Math.min(
-    Math.max(4, candidateX),
-    Math.max(4, sceneWidth - labelWidth - 4),
-  );
-  const labelY = Math.min(
-    Math.max(12, preview.sourcePoint.y - 34),
-    Math.max(12, sceneHeight - 4),
-  );
+  const sourcePoint = preview.sourcePoint;
+  const label =
+    sourcePoint === null
+      ? null
+      : (() => {
+          const sceneWidth =
+            geometry.layout.roll.x + geometry.layout.roll.width;
+          const sceneHeight =
+            geometry.layout.roll.y + geometry.layout.roll.height;
+          const labelWidth = (lengthLabel.length + endLabel.length + 3) * 8;
+          const tonnetzArea = geometry.layout.tonnetz;
+          const leftOfSourceX = sourcePoint.x - labelWidth - 8;
+          const sourceIsInTonnetz =
+            sourcePoint.x >= tonnetzArea.x &&
+            sourcePoint.x <= tonnetzArea.x + tonnetzArea.width;
+          const preferredX =
+            sourceIsInTonnetz && leftOfSourceX >= tonnetzArea.x + 4
+              ? leftOfSourceX
+              : sourcePoint.x + 8;
+          const candidateX =
+            preferredX + labelWidth <= sceneWidth - 4
+              ? preferredX
+              : sourcePoint.x - labelWidth - 8;
+          const labelX = Math.min(
+            Math.max(4, candidateX),
+            Math.max(4, sceneWidth - labelWidth - 4),
+          );
+          const labelY = Math.min(
+            Math.max(12, sourcePoint.y - 34),
+            Math.max(12, sceneHeight - 4),
+          );
+          return Object.freeze({
+            position: Object.freeze({ x: labelX, y: labelY }),
+            lengthLabel,
+            endLabel,
+            valid,
+          });
+        })();
   const rect = Object.freeze({
     x: tickToX(geometry.timeAxis, preview.start),
     y: centerY - finitePositive(input.session.viewport.pitchRowHeight, 1) / 2,
@@ -876,12 +890,7 @@ function buildPreview(
       rect,
       valid,
     }),
-    label: Object.freeze({
-      position: Object.freeze({ x: labelX, y: labelY }),
-      lengthLabel,
-      endLabel,
-      valid,
-    }),
+    label,
   });
 }
 
@@ -1038,7 +1047,8 @@ export function buildScene(input: SceneInput): EditorScene {
       gridLines: buildGridLines(input, geometry),
       notes: rollNotes,
       previews: Object.freeze(builtPreviews.map(({ preview }) => preview)),
-      previewLabel: builtPreviews[0]?.label ?? null,
+      previewLabel:
+        builtPreviews.find(({ label }) => label !== null)?.label ?? null,
       marquee,
     }),
     velocity: buildVelocityStems(input, geometry, rollNotes),

@@ -1,5 +1,6 @@
 export type {
   AppSnapshot,
+  MidiInputSnapshot,
   AuditionRequest,
   CancelReason,
   EditorController,
@@ -26,6 +27,12 @@ export type {
   PointerButton,
   ShortcutContext,
 } from './interaction';
+export type {
+  StepHeldNote,
+  StepInputContext,
+  StepInputState,
+  StepInputTransition,
+} from './step-input';
 export {
   gestureHead,
   gestureMarquee,
@@ -51,5 +58,10 @@ export {
   shiftNotes,
   transposeNotes,
 } from './note-commands';
+export {
+  emptyStepInputState,
+  reduceStepInput,
+  stepInputPreviews,
+} from './step-input';
 export type { NoteCommandContext } from './note-commands';
 export type { KeyChord, Keymap, ShortcutCommand } from '../config';

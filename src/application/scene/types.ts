@@ -29,7 +29,7 @@ export type NotePreview = Readonly<{
   direction: DragSpan['direction'];
   start: Tick;
   duration: TickDuration | null;
-  sourcePoint: Point;
+  sourcePoint: Point | null;
 }>;
 
 export type SceneInput = Readonly<{

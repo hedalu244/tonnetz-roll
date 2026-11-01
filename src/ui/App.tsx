@@ -43,6 +43,7 @@ export function App({
   const meterNumeratorInput = useRef<HTMLInputElement>(null);
   const fileDragDepth = useRef(0);
   const [fileDragActive, setFileDragActive] = useState(false);
+  const [showMidiDevices, setShowMidiDevices] = useState(false);
   const [tempoDraft, setTempoDraft] = useState(() =>
     formatBpm(snapshot.headTempo.bpm),
   );
@@ -219,6 +220,64 @@ export function App({
               </button>
             </div>
           </details>
+          {snapshot.midiInput.status === 'connected' ? (
+            <div className="midi-input-control">
+              <span>
+                MIDI入力:{' '}
+                {snapshot.midiInput.devices.find(
+                  ({ id }) => id === snapshot.midiInput.deviceId,
+                )?.name ?? snapshot.midiInput.deviceId}
+              </span>
+              <button
+                type="button"
+                onClick={() => dispatch({ type: 'disconnect-midi-device' })}
+              >
+                切断
+              </button>
+            </div>
+          ) : (
+            <div className="midi-input-control">
+              <button
+                type="button"
+                onClick={() => {
+                  setShowMidiDevices(true);
+                  dispatch({ type: 'refresh-midi-devices' });
+                }}
+              >
+                MIDI入力
+              </button>
+              {showMidiDevices && (
+                <>
+                  {snapshot.midiInput.devices.length === 0 ? (
+                    <span>機器が見つかりません</span>
+                  ) : (
+                    <label>
+                      MIDI機器
+                      <select
+                        aria-label="MIDI機器"
+                        value=""
+                        onChange={(event) => {
+                          dispatch({
+                            type: 'connect-midi-device',
+                            deviceId: event.currentTarget.value,
+                          });
+                        }}
+                      >
+                        <option value="" disabled>
+                          機器を選択
+                        </option>
+                        {snapshot.midiInput.devices.map((device) => (
+                          <option key={device.id} value={device.id}>
+                            {device.name}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
+                </>
+              )}
+            </div>
+          )}
           <button
             type="button"
             disabled={!snapshot.canUndo || snapshot.playing}

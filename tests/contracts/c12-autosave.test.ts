@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'vitest';
+import { NOOP_MIDI_INPUT_PORT } from '../fixtures/midi-input';
 import type { EditorController } from '../../src/application/interaction';
 import {
   createDefaultProject,
@@ -170,6 +171,7 @@ function runtime(options: RuntimeOptions = {}): {
         noteIds: [],
       }),
     config: NOOP_CONFIG_STORAGE,
+    midiInput: NOOP_MIDI_INPUT_PORT,
   });
   return { editor, timers, autosave };
 }

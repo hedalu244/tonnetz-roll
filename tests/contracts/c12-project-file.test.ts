@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'vitest';
+import { NOOP_MIDI_INPUT_PORT } from '../fixtures/midi-input';
 import { decodeProject, encodeProject } from '../../src/adapters/project-json';
 import {
   createDefaultAudioConfig,
@@ -119,6 +120,7 @@ function createRuntime(
     encodeProject,
     encodeMidi,
     config: NOOP_CONFIG_STORAGE,
+    midiInput: NOOP_MIDI_INPUT_PORT,
   });
 }
 

@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'vitest';
+import { NOOP_MIDI_INPUT_PORT } from '../fixtures/midi-input';
 import {
   createDefaultProject,
   createDefaultAudioConfig,
@@ -131,6 +132,7 @@ function editorFor(project = projectWithTracks()): EditorController {
     encodeProject: UNUSED_PROJECT_ENCODER,
     encodeMidi: UNUSED_MIDI_ENCODER,
     config: NOOP_CONFIG_STORAGE,
+    midiInput: NOOP_MIDI_INPUT_PORT,
   });
 }
 

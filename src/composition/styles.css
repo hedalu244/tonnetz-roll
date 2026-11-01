@@ -62,6 +62,18 @@ body {
   gap: 8px;
 }
 
+.midi-input-control {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.midi-input-control label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
 .file-menu {
   position: relative;
 }

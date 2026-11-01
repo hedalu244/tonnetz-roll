@@ -2,6 +2,7 @@ import type {
   AudioSeconds,
   Diagnostic,
   MusicalSpace,
+  MidiNote,
   NoteId,
   Project,
   RepresentativeProjection,
@@ -164,4 +165,36 @@ export interface TimerPort {
   every(intervalMs: number, callback: () => void): () => void;
   after(delayMs: number, callback: () => void): () => void;
   onFrame(callback: () => void): () => void;
+}
+
+export type MidiDeviceInfo = Readonly<{ id: string; name: string }>;
+
+export type MidiDeviceError = Readonly<{
+  code: 'Unsupported' | 'PermissionDenied' | 'DeviceNotFound' | 'ConnectFailed';
+  message: string;
+}>;
+
+export type MidiInputEvent =
+  | Readonly<{
+      type: 'note-on';
+      deviceId: string;
+      channel: number;
+      note: MidiNote;
+      velocity: Velocity;
+      receivedAt: number;
+    }>
+  | Readonly<{
+      type: 'note-off';
+      deviceId: string;
+      channel: number;
+      note: MidiNote;
+      receivedAt: number;
+    }>
+  | Readonly<{ type: 'disconnected'; deviceId: string }>;
+
+export interface MidiInputPort {
+  listDevices(): Promise<Result<readonly MidiDeviceInfo[], MidiDeviceError>>;
+  connect(deviceId: string): Promise<Result<void, MidiDeviceError>>;
+  subscribe(listener: (event: MidiInputEvent) => void): () => void;
+  disconnect(): void;
 }

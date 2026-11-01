@@ -7,6 +7,7 @@ import { createBrowserFilePort } from '../adapters/browser-files';
 import { decodeProject, encodeProject } from '../adapters/project-json';
 import { exportMidi, importMidi } from '../adapters/smf';
 import { createWebAudioPort } from '../adapters/web-audio';
+import { createWebMidiInputPort } from '../adapters/web-midi';
 import { createBrowserSettingsPort } from '../adapters/browser-settings';
 import { createBrowserAutosavePort } from '../adapters/browser-autosave';
 import { resolveConfig } from '../application/config';
@@ -106,6 +107,7 @@ async function startApplication(): Promise<void> {
       encodeProject,
       config: settings,
       autosave,
+      midiInput: createWebMidiInputPort(),
     },
   );
 

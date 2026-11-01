@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'vitest';
+import { NOOP_MIDI_INPUT_PORT } from '../fixtures/midi-input';
 import {
   createDefaultAudioConfig,
   createDefaultInteractionConfig,
@@ -206,6 +207,7 @@ function createRuntime(
     encodeProject: UNUSED_PROJECT_ENCODER,
     encodeMidi: UNUSED_MIDI_ENCODER,
     config: NOOP_CONFIG_STORAGE,
+    midiInput: NOOP_MIDI_INPUT_PORT,
   });
 }
 

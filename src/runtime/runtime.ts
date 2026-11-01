@@ -38,7 +38,12 @@ import type {
   ViewConfig,
 } from '../application/config';
 import { applyConfigPatch } from '../application/config';
-import { buildScene, editableNoteRects, hitTest } from '../application/scene';
+import {
+  buildScene,
+  buildViewGeometry,
+  editableNoteRects,
+  hitTest,
+} from '../application/scene';
 import type { EditorScene, Hit, SceneSize } from '../application/scene';
 import {
   gestureMarquee,
@@ -60,6 +65,9 @@ import {
   shiftNotes,
   transposeNotes,
   changeNoteVelocity,
+  emptyStepInputState,
+  reduceStepInput,
+  stepInputPreviews,
 } from '../application/interaction';
 import type {
   AppSnapshot,
@@ -76,6 +84,7 @@ import type {
   VelocityEditStart,
   HeadScrubState,
   Notice,
+  StepInputState,
 } from '../application/interaction';
 import {
   makeAudioSeconds,
@@ -147,6 +156,9 @@ import type {
   ProjectEncoder,
   TimerPort,
   VoicePlan,
+  MidiInputPort,
+  MidiInputEvent,
+  MidiDeviceInfo,
 } from '../ports';
 import type { AudioError } from '../ports';
 import {
@@ -176,6 +188,7 @@ export type EditorPorts = Readonly<{
   encodeProject: ProjectEncoder;
   encodeMidi: MidiEncoder;
   config: ConfigStoragePort;
+  midiInput: MidiInputPort;
 }>;
 
 export type EditorInitialState = Readonly<{
@@ -292,7 +305,10 @@ function sameGesturePreview(left: GestureState, right: GestureState): boolean {
     left.preview.pitch.basisId === right.preview.pitch.basisId &&
     left.preview.pitch.coord.u === right.preview.pitch.coord.u &&
     left.preview.pitch.coord.v === right.preview.pitch.coord.v &&
-    samePoint(left.preview.sourcePoint, right.preview.sourcePoint)
+    (left.preview.sourcePoint === null
+      ? right.preview.sourcePoint === null
+      : right.preview.sourcePoint !== null &&
+        samePoint(left.preview.sourcePoint, right.preview.sourcePoint))
   );
 }
 
@@ -362,7 +378,20 @@ export function createEditor(
   let playbackPlannedUntil = 0;
   let playbackCleanups: (() => void)[] = [];
   let rollPresses: readonly [NoteId | null, NoteId | null] = [null, null];
+  let stepInput: StepInputState = emptyStepInputState();
+  let midiDevices: readonly MidiDeviceInfo[] = Object.freeze([]);
+  let midiDeviceId: string | null = null;
+  let midiRefreshOperation = 0;
+  let midiConnectionOperation = 0;
   const listeners = new Set<() => void>();
+
+  function midiInputSnapshot() {
+    return Object.freeze({
+      status: midiDeviceId === null ? ('off' as const) : ('connected' as const),
+      devices: midiDevices,
+      deviceId: midiDeviceId,
+    });
+  }
 
   function isPlaybackLocked(): boolean {
     return playbackPending || transport.status === 'playing';
@@ -397,10 +426,28 @@ export function createEditor(
       ...(movingHead === null ? {} : { editHead: movingHead }),
       ...(selection === null ? {} : { selection }),
     };
+    const geometry = buildViewGeometry(
+      editor.project,
+      session,
+      initial.view,
+      size,
+      initial.midiReference,
+    );
+    const stepPreviews =
+      geometry.tonnetz === null
+        ? []
+        : stepInputPreviews(stepInput, {
+            head: editor.session.editHead,
+            trackId: editor.session.editTrackId,
+            grid: gridMap(editor.project, editor.session.grid),
+            space: editor.project.space,
+            projection: representativeProjection(geometry.tonnetz),
+            midiReference: initial.midiReference,
+          });
     return buildScene({
       project: editor.project,
       session,
-      previews: gesturePreviews(gesture),
+      previews: Object.freeze([...gesturePreviews(gesture), ...stepPreviews]),
       hiddenNoteIds: gestureHiddenNoteIds(gesture),
       velocityPreview: gestureVelocities(gesture),
       marquee: sceneMarquee(),
@@ -446,6 +493,7 @@ export function createEditor(
             ),
       loading,
       notices,
+      midiInput: midiInputSnapshot(),
       headTempo: Object.freeze({
         bpm: 60_000_000 / headTempo.microsecondsPerQuarter,
         isChangePoint:
@@ -477,6 +525,8 @@ export function createEditor(
     previousLoading: boolean,
     previousClipboard: readonly Note[],
     previousPendingPasteUnlock: readonly TrackId[] | null,
+    previousMidiDeviceId: string | null,
+    previousMidiDevices: readonly MidiDeviceInfo[],
   ): void {
     if (previousEditor.project !== editor.project) {
       if (editor.project !== savedProject) {
@@ -502,7 +552,9 @@ export function createEditor(
       previousFileName === fileName &&
       previousLoading === loading &&
       previousClipboard === clipboard &&
-      previousPendingPasteUnlock === pendingPasteUnlock
+      previousPendingPasteUnlock === pendingPasteUnlock &&
+      previousMidiDeviceId === midiDeviceId &&
+      previousMidiDevices === midiDevices
     ) {
       return;
     }
@@ -673,6 +725,98 @@ export function createEditor(
     if (run !== null) ports.audio.cancelRun(run, ports.audio.now());
   }
 
+  function clearStepInput(): void {
+    stepInput = emptyStepInputState();
+    handleAudition({ type: 'stop', mode: 'cut' });
+  }
+
+  function handleMidiInput(event: MidiInputEvent): void {
+    if (event.type === 'disconnected') {
+      if (event.deviceId !== midiDeviceId) return;
+      midiDeviceId = null;
+      midiDevices = Object.freeze(
+        midiDevices.filter(({ id }) => id !== event.deviceId),
+      );
+      clearStepInput();
+      publishSnapshot();
+      return;
+    }
+    if (event.deviceId !== midiDeviceId) return;
+    if (event.type === 'note-on' && (isPlaybackLocked() || isGestureActive()))
+      return;
+
+    const transform = snapshot.scene.geometry.tonnetz;
+    if (transform === null) return;
+    const isFinalRelease =
+      event.type === 'note-off' &&
+      stepInput.held.has(`${event.channel}:${event.note}`) &&
+      stepInput.held.size === 1;
+    const ids = isFinalRelease ? makeNoteIds(stepInput.chord.length) : [];
+    const transition = reduceStepInput(stepInput, event, {
+      head: editor.session.editHead,
+      headAfterInsert: editor.session.headAfterInsert,
+      trackId: editor.session.editTrackId,
+      grid: gridMap(editor.project, editor.session.grid),
+      space: editor.project.space,
+      projection: representativeProjection(transform),
+      midiReference: initial.midiReference,
+      ids: ids ?? [],
+    });
+    stepInput = transition.state;
+    handleAudition(transition.audition);
+    if (transition.error !== null) addNotice(transition.error.message);
+    if (transition.commit !== null && !isPlaybackLocked() && !isGestureActive())
+      commitNoteCommand(transition.commit);
+    publishSnapshot();
+  }
+
+  function refreshMidiDevices(): void {
+    const operation = ++midiRefreshOperation;
+    void (async () => {
+      let result: Awaited<ReturnType<MidiInputPort['listDevices']>> | null;
+      try {
+        result = await ports.midiInput.listDevices();
+      } catch {
+        result = null;
+      }
+      if (disposed || operation !== midiRefreshOperation) return;
+      if (result === null) addNotice('MIDI機器を列挙できませんでした。');
+      else if (!result.ok) addNotice(result.error.message);
+      else
+        midiDevices = Object.freeze(
+          result.value.map((device) => Object.freeze({ ...device })),
+        );
+      publishSnapshot();
+    })();
+  }
+
+  function connectMidiDevice(deviceId: string): void {
+    const operation = ++midiConnectionOperation;
+    ports.midiInput.disconnect();
+    midiDeviceId = null;
+    clearStepInput();
+    void (async () => {
+      let result: Awaited<ReturnType<MidiInputPort['connect']>> | null;
+      try {
+        result = await ports.midiInput.connect(deviceId);
+      } catch {
+        result = null;
+      }
+      if (disposed || operation !== midiConnectionOperation) return;
+      if (result === null) addNotice('MIDI機器に接続できませんでした。');
+      else if (!result.ok) addNotice(result.error.message);
+      else midiDeviceId = deviceId;
+      publishSnapshot();
+    })();
+  }
+
+  function disconnectMidiDevice(): void {
+    midiConnectionOperation += 1;
+    ports.midiInput.disconnect();
+    midiDeviceId = null;
+    clearStepInput();
+  }
+
   function stopPlayback(publish = true): void {
     playbackOperation += 1;
     playbackPending = false;
@@ -816,6 +960,7 @@ export function createEditor(
 
   function startPlayback(): void {
     if (isPlaybackLocked() || disposed) return;
+    clearStepInput();
     if (gesture.status === 'active')
       applyGestureInput({ type: 'cancel', reason: 'playback-start' });
     stopAudition();
@@ -1005,6 +1150,9 @@ export function createEditor(
       selection: nextSelection,
     });
     editor = Object.freeze({ ...editor, session });
+
+    if (previousSession.headAfterInsert !== session.headAfterInsert)
+      clearStepInput();
 
     const preferences: {
       -readonly [Key in keyof UserPreferences]?: UserPreferences[Key];
@@ -2997,6 +3145,8 @@ export function createEditor(
     }
   }
 
+  const unsubscribeMidi = ports.midiInput.subscribe(handleMidiInput);
+
   return {
     getSnapshot(): AppSnapshot {
       return snapshot;
@@ -3028,6 +3178,8 @@ export function createEditor(
       const previousLoading = loading;
       const previousClipboard = clipboard;
       const previousPendingPasteUnlock = pendingPasteUnlock;
+      const previousMidiDeviceId = midiDeviceId;
+      const previousMidiDevices = midiDevices;
 
       switch (intent.type) {
         case 'set-tempo-at-head':
@@ -3093,8 +3245,18 @@ export function createEditor(
           if (gesture.status === 'active')
             applyGestureInput({ type: 'cancel', reason: 'window-blur' });
           cancelHeadScrub();
+          clearStepInput();
           stopAudition();
           stopPlayback(false);
+          break;
+        case 'refresh-midi-devices':
+          refreshMidiDevices();
+          break;
+        case 'connect-midi-device':
+          connectMidiDevice(intent.deviceId);
+          break;
+        case 'disconnect-midi-device':
+          disconnectMidiDevice();
           break;
         case 'new-project':
           requestReplacement('new');
@@ -3371,11 +3533,15 @@ export function createEditor(
         previousLoading,
         previousClipboard,
         previousPendingPasteUnlock,
+        previousMidiDeviceId,
+        previousMidiDevices,
       );
     },
     dispose(): void {
       if (disposed) return;
       disposed = true;
+      midiConnectionOperation += 1;
+      midiRefreshOperation += 1;
       fileOpenOperation += 1;
       loading = false;
       pendingReplacement = null;
@@ -3383,10 +3549,13 @@ export function createEditor(
       if (gesture.status === 'active')
         applyGestureInput({ type: 'cancel', reason: 'window-blur' });
       cancelHeadScrub();
+      clearStepInput();
       stopAudition();
       stopPlayback();
       ports.audio.stopAll(ports.audio.now());
       ports.audio.dispose();
+      unsubscribeMidi();
+      ports.midiInput.disconnect();
       clearPlaybackTimers();
       listeners.clear();
     },
