@@ -20,6 +20,7 @@ export {
   isValidGridSpec,
 } from './grid';
 export {
+  createActiveNoteIndex,
   activeNotesAt,
   barLineAfter,
   barLineAtOrBefore,
@@ -36,3 +37,4 @@ export {
   withoutMeterPoint,
   withoutTempoPoint,
 } from './timeline';
+export type { ActiveNoteIndex } from './timeline';

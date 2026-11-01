@@ -11,18 +11,27 @@ import type { EditorSession } from './session';
 export type { TrackView } from './session';
 export { DEFAULT_TRACK_VIEW } from '../../core/model';
 
-export function trackViewOf(session: EditorSession, id: TrackId): TrackView {
+export function trackViewOf(
+  session: Pick<EditorSession, 'trackViews'>,
+  id: TrackId,
+): TrackView {
   return session.trackViews[id] ?? DEFAULT_TRACK_VIEW;
 }
 
-export function isTrackShown(session: EditorSession, track: Track): boolean {
+export function isTrackShown(
+  session: Pick<EditorSession, 'trackViews' | 'editTrackId'>,
+  track: Track,
+): boolean {
   return (
     !isPercussionTrack(track) &&
     (trackViewOf(session, track.id).visible || track.id === session.editTrackId)
   );
 }
 
-export function isTrackEditable(session: EditorSession, track: Track): boolean {
+export function isTrackEditable(
+  session: Pick<EditorSession, 'trackViews' | 'editTrackId'>,
+  track: Track,
+): boolean {
   return (
     isTrackShown(session, track) &&
     (!trackViewOf(session, track.id).locked || track.id === session.editTrackId)

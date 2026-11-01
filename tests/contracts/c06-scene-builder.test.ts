@@ -1,0 +1,302 @@
+import { describe, expect, test } from 'vitest';
+import type {
+  Note,
+  NoteId,
+  Project,
+  Tick,
+  TickDuration,
+  Track,
+  TrackId,
+} from '../../src/core/model';
+import {
+  buildScene,
+  createSceneBuilder,
+  type SceneInput,
+} from '../../src/application/scene';
+import type { EditorSession } from '../../src/application/editor';
+import {
+  createDefaultProject,
+  createDefaultSession,
+  createDefaultViewConfig,
+  DEFAULT_MIDI_REFERENCE,
+} from '../../src/composition/defaults';
+import { deepFreeze } from '../fixtures/project';
+
+const SIZE = Object.freeze({ width: 1000, height: 600 });
+
+function makeNote(
+  project: Project,
+  id: string,
+  start: number,
+  duration: number,
+  coord: Readonly<{ u: number; v: number }>,
+  trackId: TrackId,
+): Note {
+  return {
+    id: id as NoteId,
+    trackId,
+    pitch: { basisId: project.space.basis.id, coord },
+    start: start as Tick,
+    duration: duration as TickDuration,
+    velocity: 96 as Note['velocity'],
+  };
+}
+
+function frozenInput(input: SceneInput): SceneInput {
+  return deepFreeze(input);
+}
+
+function withSession(
+  input: SceneInput,
+  changes: Partial<EditorSession>,
+): SceneInput {
+  return frozenInput({ ...input, session: { ...input.session, ...changes } });
+}
+
+describe('C06 scene builder', () => {
+  const initialProject = createDefaultProject();
+  const firstTrack = initialProject.tracks[0]!;
+  const secondTrack: Track = {
+    ...firstTrack,
+    id: 'track-2' as TrackId,
+    name: 'Track 2',
+    colorIndex: 1,
+    midiChannel: 1,
+  };
+  const project = deepFreeze({
+    ...initialProject,
+    tracks: [firstTrack, secondTrack],
+    notes: [
+      makeNote(initialProject, 'first', 0, 96, { u: 0, v: 0 }, firstTrack.id),
+      makeNote(
+        initialProject,
+        'second',
+        96,
+        300,
+        { u: 1, v: 0 },
+        firstTrack.id,
+      ),
+      makeNote(
+        initialProject,
+        'third',
+        180,
+        240,
+        { u: 0, v: 1 },
+        secondTrack.id,
+      ),
+      makeNote(
+        initialProject,
+        'fourth',
+        500,
+        120,
+        { u: -1, v: 1 },
+        firstTrack.id,
+      ),
+    ],
+  });
+  const baseSession = createDefaultSession(project);
+  const base = frozenInput({
+    project,
+    session: {
+      ...baseSession,
+      trackViews: {
+        [secondTrack.id]: {
+          visible: true,
+          locked: false,
+          muted: false,
+          soloed: false,
+        },
+      },
+    },
+    previews: Object.freeze([]),
+    hiddenNoteIds: Object.freeze([]),
+    velocityPreview: new Map(),
+    marquee: null,
+    displayHead: 10,
+    playHead: 10,
+    view: createDefaultViewConfig(),
+    midiReference: DEFAULT_MIDI_REFERENCE,
+    size: SIZE,
+  });
+
+  test('reuses calculations without changing the Scene result', () => {
+    const builder = createSceneBuilder();
+    const secondNoteId = project.notes[1]!.id;
+    const secondTrackView = base.session.trackViews[secondTrack.id]!;
+    const velocityLaneVisible = withSession(base, {
+      velocityLaneVisible: true,
+    });
+    const rollArea = buildScene(base).geometry.layout.roll;
+    const addedProject = deepFreeze({
+      ...project,
+      notes: [
+        ...project.notes,
+        makeNote(project, 'added', 720, 180, { u: 2, v: -1 }, secondTrack.id),
+      ],
+    });
+    const tempoProject = deepFreeze({
+      ...project,
+      tempoMap: [
+        ...project.tempoMap,
+        { at: 480 as Tick, microsecondsPerQuarter: 400_000 },
+      ],
+    });
+    const meterProject = deepFreeze({
+      ...project,
+      meterMap: [
+        ...project.meterMap,
+        { at: 960 as Tick, numerator: 3, denominator: 4 },
+      ],
+    });
+    const gridBaseline = withSession(base, {
+      grid: { ...base.session.grid },
+    });
+    const changedGrid = withSession(gridBaseline, {
+      grid: { ...gridBaseline.session.grid, noteQuarters: 0.5 },
+    });
+    const changedTrackViews = withSession(base, {
+      trackViews: {
+        ...base.session.trackViews,
+        [secondTrack.id]: { ...secondTrackView, visible: false },
+      },
+    });
+    const lockedTrack = withSession(base, {
+      trackViews: {
+        ...base.session.trackViews,
+        [secondTrack.id]: { ...secondTrackView, locked: true },
+      },
+    });
+    const switchedTrack = withSession(base, { editTrackId: secondTrack.id });
+    const scenarios: SceneInput[] = [
+      base,
+      withSession(base, { editHead: 240 as Tick }),
+      frozenInput({ ...base, displayHead: 24, playHead: 24 }),
+      frozenInput({ ...base, displayHead: 120, playHead: 120 }),
+      withSession(base, { selection: [secondNoteId] }),
+      frozenInput({
+        ...base,
+        marquee: {
+          x: rollArea.x + 20,
+          y: rollArea.y + 20,
+          width: 40,
+          height: 30,
+        },
+      }),
+      withSession(base, {
+        viewport: {
+          ...base.session.viewport,
+          scrollTick: 120 as Tick,
+          scrollY: base.session.viewport.scrollY + 48,
+          pixelsPerTick: base.session.viewport.pixelsPerTick * 1.5,
+          pitchRowHeight: base.session.viewport.pitchRowHeight * 1.25,
+        },
+      }),
+      frozenInput({ ...base, size: { width: 1200, height: 720 } }),
+      changedTrackViews,
+      lockedTrack,
+      switchedTrack,
+      frozenInput({ ...base, project: addedProject }),
+      frozenInput({ ...base, hiddenNoteIds: [secondNoteId] }),
+      frozenInput({
+        ...base,
+        previews: [
+          {
+            trackId: firstTrack.id,
+            pitch: project.notes[0]!.pitch,
+            direction: 'forward',
+            start: 240 as Tick,
+            duration: 120 as TickDuration,
+            sourcePoint: { x: 100, y: 100 },
+          },
+        ],
+      }),
+      velocityLaneVisible,
+      frozenInput({
+        ...velocityLaneVisible,
+        velocityPreview: new Map([[secondNoteId, 64 as Note['velocity']]]),
+      }),
+      velocityLaneVisible,
+      withSession(velocityLaneVisible, { selection: [secondNoteId] }),
+      gridBaseline,
+      changedGrid,
+      withSession(base, {
+        loop: { start: 120 as Tick, end: 720 as Tick },
+        loopEnabled: true,
+      }),
+      withSession(base, { loop: null, loopEnabled: false }),
+      frozenInput({ ...base, project: tempoProject }),
+      frozenInput({ ...base, project: meterProject }),
+      frozenInput({ ...base, displayHead: 120, playHead: null }),
+      base,
+    ];
+
+    for (const input of scenarios) {
+      const frozen = frozenInput(input);
+      expect(builder(frozen)).toEqual(buildScene(frozen));
+    }
+  });
+
+  test('keeps static scene sections when playback stays on the same notes', () => {
+    const builder = createSceneBuilder();
+    const first = builder(
+      frozenInput({ ...base, displayHead: 10, playHead: 10 }),
+    );
+    const second = builder(
+      frozenInput({ ...base, displayHead: 20, playHead: 20 }),
+    );
+
+    expect(second.roll).toBe(first.roll);
+    expect(second.keyboard).toBe(first.keyboard);
+    expect(second.pitchRows).toBe(first.pitchRows);
+    expect(second.pitchBands).toBe(first.pitchBands);
+    expect(second.tonnetz).toBe(first.tonnetz);
+    expect(second.ruler).toBe(first.ruler);
+  });
+
+  test('updates only active note and glow objects when playback changes notes', () => {
+    const builder = createSceneBuilder();
+    const first = builder(
+      frozenInput({ ...base, displayHead: 10, playHead: 10 }),
+    );
+    const second = builder(
+      frozenInput({ ...base, displayHead: 120, playHead: 120 }),
+    );
+
+    const firstNotes = new Map(first.roll.notes.map((note) => [note.id, note]));
+    const secondNotes = new Map(
+      second.roll.notes.map((note) => [note.id, note]),
+    );
+    expect(secondNotes.get(project.notes[0]!.id)).not.toBe(
+      firstNotes.get(project.notes[0]!.id),
+    );
+    expect(secondNotes.get(project.notes[1]!.id)).not.toBe(
+      firstNotes.get(project.notes[1]!.id),
+    );
+    expect(secondNotes.get(project.notes[2]!.id)).toBe(
+      firstNotes.get(project.notes[2]!.id),
+    );
+    expect(second.roll.gridLines).toBe(first.roll.gridLines);
+    expect(second.tonnetz.edges).toBe(first.tonnetz.edges);
+
+    const firstNodes = new Map(
+      first.tonnetz.nodes.map((node) => [
+        `${node.coord.u},${node.coord.v}`,
+        node,
+      ]),
+    );
+    const unchangedNode = second.tonnetz.nodes.find((node) => {
+      const before = firstNodes.get(`${node.coord.u},${node.coord.v}`);
+      return (
+        before !== undefined &&
+        before.glow === null &&
+        node.glow === null &&
+        before.subGlow === null &&
+        node.subGlow === null
+      );
+    });
+    expect(unchangedNode).toBeDefined();
+    expect(unchangedNode).toBe(
+      firstNodes.get(`${unchangedNode!.coord.u},${unchangedNode!.coord.v}`),
+    );
+  });
+});

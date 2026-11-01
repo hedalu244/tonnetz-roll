@@ -73,4 +73,15 @@ describe('C06 active notes', () => {
     expect(lastNoteEnd(project)).toBe(1200);
     expect(lastNoteEnd(deepFreeze(createProject({ notes: [] })))).toBe(0);
   });
+
+  test('uses each notes array for its last end tick', () => {
+    const first = deepFreeze(createProject({ notes: [note('first', 10, 20)] }));
+    const second = deepFreeze(
+      createProject({ notes: [note('second', 100, 50)] }),
+    );
+
+    expect(lastNoteEnd(first)).toBe(30);
+    expect(lastNoteEnd(second)).toBe(150);
+    expect(lastNoteEnd(deepFreeze(createProject({ notes: [] })))).toBe(0);
+  });
 });

@@ -187,10 +187,7 @@ function makeMetrics(
     minPixelsPerTick,
     maxPixelsPerTick,
   );
-  const lastNoteEnd = project.notes.reduce(
-    (latest, note) => Math.max(latest, note.start + note.duration),
-    0,
-  );
+  const songEnd = lastNoteEnd(project);
   const firstMeter = project.meterMap[0];
   if (firstMeter === undefined) {
     return err(viewportError('拍子設定を読み取れません。'));
@@ -199,7 +196,7 @@ function makeMetrics(
     (project.ppq * 4 * firstMeter.numerator) / firstMeter.denominator;
   const minimumScroll = barTicks * 8;
   const visibleTicks = rollWidth / pixelsPerTick;
-  const contentEnd = Math.max(lastNoteEnd, context.editHead) + visibleTicks;
+  const contentEnd = Math.max(songEnd, context.editHead) + visibleTicks;
   const maxScrollTick = Math.min(
     Number.MAX_SAFE_INTEGER,
     Math.max(minimumScroll, Math.ceil(contentEnd)),

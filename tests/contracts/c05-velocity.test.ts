@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import {
   gestureHead,
+  gestureHiddenNoteIds,
   gestureVelocities,
   reduceGesture,
 } from '../../src/application/interaction';
@@ -96,6 +97,13 @@ function move(
 }
 
 describe('C05 velocity gesture', () => {
+  test('reuses empty gesture outputs while idle', () => {
+    const idle: GestureState = deepFreeze({ status: 'idle' });
+
+    expect(gestureHiddenNoteIds(idle)).toBe(gestureHiddenNoteIds(idle));
+    expect(gestureVelocities(idle)).toBe(gestureVelocities(idle));
+  });
+
   test('edits velocities from the grabbed note and clamps multi-note offsets', () => {
     const targets = deepFreeze([
       note('grabbed', 40),

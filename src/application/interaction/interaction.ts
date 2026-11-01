@@ -905,11 +905,14 @@ export function gestureHead(state: GestureState): Tick | null {
     : state.preview.start;
 }
 
+const EMPTY_GESTURE_VELOCITIES: ReadonlyMap<NoteId, Velocity> = new Map();
+const EMPTY_GESTURE_HIDDEN_NOTE_IDS: readonly NoteId[] = Object.freeze([]);
+
 export function gestureVelocities(
   state: GestureState,
 ): ReadonlyMap<NoteId, Velocity> {
   if (state.status !== 'active' || state.kind !== 'velocity-edit')
-    return new Map();
+    return EMPTY_GESTURE_VELOCITIES;
   return new Map(state.results.map((note) => [note.id, note.velocity]));
 }
 
@@ -939,7 +942,7 @@ export function gestureHiddenNoteIds(state: GestureState): readonly NoteId[] {
     state.dragged &&
     !state.copy
     ? Object.freeze(state.context.targets.map(({ note }) => note.id))
-    : Object.freeze([]);
+    : EMPTY_GESTURE_HIDDEN_NOTE_IDS;
 }
 
 export function gestureMarquee(state: GestureState): Rect | null {

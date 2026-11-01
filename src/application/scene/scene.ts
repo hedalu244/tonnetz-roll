@@ -12,6 +12,7 @@ import {
 import {
   activeNotesAt,
   barBeatAt,
+  createActiveNoteIndex,
   gridLinesIn,
   gridMap,
   timeGridLines,
@@ -142,13 +143,14 @@ function contains(rect: Rect, point: Point): boolean {
 }
 
 function makeViewGeometry(
-  project: Project,
-  session: EditorSession,
+  space: Project['space'],
+  viewport: EditorSession['viewport'],
+  velocityLaneVisible: boolean,
   view: ViewConfig,
   size: Readonly<{ width: number; height: number }>,
   midiReference: Readonly<{ note: number; hz: number }>,
 ): ViewGeometry {
-  const areas = editorAreaLayout(view, size, session.velocityLaneVisible);
+  const areas = editorAreaLayout(view, size, velocityLaneVisible);
   const layout = Object.freeze({
     tonnetz: areas.tonnetz,
     keyboard: areas.keyboard,
@@ -159,40 +161,33 @@ function makeViewGeometry(
   const rulerHeight = layout.roll.y;
   const rollX = layout.roll.x;
 
-  const rowHeight = finitePositive(session.viewport.pitchRowHeight, 1);
-  const referenceHz = finitePositive(
-    midiReference.hz,
-    project.space.tuning.originHz,
-  );
+  const rowHeight = finitePositive(viewport.pitchRowHeight, 1);
+  const referenceHz = finitePositive(midiReference.hz, space.tuning.originHz);
   const referenceNote = midiReference.note;
-  const scrollY = Number.isFinite(session.viewport.scrollY)
-    ? session.viewport.scrollY
-    : 0;
+  const scrollY = Number.isFinite(viewport.scrollY) ? viewport.scrollY : 0;
   const pitchAxis = Object.freeze({
     referenceHz,
     referenceY:
       rulerHeight + (MIDI_NOTE_MAX - referenceNote) * rowHeight - scrollY,
     pixelsPerOctave: rowHeight * 12,
   });
-  const pixelsPerTick = finitePositive(session.viewport.pixelsPerTick, 1);
+  const pixelsPerTick = finitePositive(viewport.pixelsPerTick, 1);
   const timeAxis = Object.freeze({
-    originTick: session.viewport.scrollTick,
+    originTick: viewport.scrollTick,
     originX: rollX,
     pixelsPerTick,
   });
 
   const tonnetzScale = rowHeight * view.tonnetzHorizontalRatio;
   const transformResult = buildTonnetzTransform(
-    project.space,
+    space,
     {
       horizontalForm: view.tonnetzHorizontalForm,
       horizontalScale: tonnetzScale,
       originX:
         layout.tonnetz.x +
         layout.tonnetz.width / 2 +
-        (Number.isFinite(session.viewport.tonnetzPanX)
-          ? session.viewport.tonnetzPanX
-          : 0),
+        (Number.isFinite(viewport.tonnetzPanX) ? viewport.tonnetzPanX : 0),
     },
     pitchAxis,
   );
@@ -213,31 +208,45 @@ export function buildViewGeometry(
   size: Readonly<{ width: number; height: number }>,
   midiReference: SceneInput['midiReference'],
 ): ViewGeometry {
-  return makeViewGeometry(project, session, view, size, midiReference);
+  return makeViewGeometry(
+    project.space,
+    session.viewport,
+    session.velocityLaneVisible,
+    view,
+    size,
+    midiReference,
+  );
 }
 
 function midiForPitch(
-  project: Project,
+  space: Project['space'],
   pitch: LatticePitch,
   reference: SceneInput['midiReference'],
 ): MidiNote | null {
-  const result = pitchToMidi(project.space, pitch, reference);
+  const result = pitchToMidi(space, pitch, reference);
   return result.ok ? result.value : null;
 }
 
-function getEligibleNotes(input: SceneInput): readonly Note[] {
-  const hiddenNoteIds = new Set(input.hiddenNoteIds);
-  const notes = input.project.notes.filter((note) => {
-    const track = input.project.tracks.find(({ id }) => id === note.trackId);
+function getEligibleNotes(
+  notes: readonly Note[],
+  tracks: Project['tracks'],
+  trackViews: EditorSession['trackViews'],
+  editTrackId: EditorSession['editTrackId'],
+  hiddenIds: readonly NoteId[],
+): readonly Note[] {
+  const hiddenNoteIds = new Set(hiddenIds);
+  const tracksById = new Map(tracks.map((track) => [track.id, track]));
+  const eligible = notes.filter((note) => {
+    const track = tracksById.get(note.trackId);
     return (
       !hiddenNoteIds.has(note.id) &&
       track !== undefined &&
-      isTrackShown(input.session, track)
+      isTrackShown({ trackViews, editTrackId }, track)
     );
   });
   return Object.freeze([
-    ...notes.filter((note) => note.trackId !== input.session.editTrackId),
-    ...notes.filter((note) => note.trackId === input.session.editTrackId),
+    ...eligible.filter((note) => note.trackId !== editTrackId),
+    ...eligible.filter((note) => note.trackId === editTrackId),
   ]);
 }
 
@@ -256,7 +265,11 @@ function makeActiveSceneState(
   const glowByPitchClass = new Map<number, SceneGlow>();
   const selectedIds = new Set(input.session.selection);
   for (const note of activeNotes) {
-    const value = midiForPitch(input.project, note.pitch, input.midiReference);
+    const value = midiForPitch(
+      input.project.space,
+      note.pitch,
+      input.midiReference,
+    );
     if (value !== null) {
       const glow = Object.freeze({
         level: selectedIds.has(note.id) ? 'selected' : 'active',
@@ -300,7 +313,7 @@ function makePreviewGlow(input: SceneInput): Readonly<{
   const byPitchClass = new Map<number, SceneTint>();
   for (const preview of input.previews) {
     const midi = midiForPitch(
-      input.project,
+      input.project.space,
       preview.pitch,
       input.midiReference,
     );
@@ -342,8 +355,11 @@ function latticeRange(
 }
 
 function buildTonnetzNodes(
-  input: SceneInput,
+  space: Project['space'],
   geometry: ViewGeometry,
+  pitchRowHeight: number,
+  view: ViewConfig,
+  midiReference: SceneInput['midiReference'],
   glowByMidi: ReadonlyMap<MidiNote, SceneGlow>,
   glowByPitchClass: ReadonlyMap<number, SceneGlow>,
   previewGlow: ReturnType<typeof makePreviewGlow>,
@@ -352,12 +368,10 @@ function buildTonnetzNodes(
   const area = geometry.layout.tonnetz;
   if (transform === null || area.width <= 0 || area.height <= 0) return [];
   const radius =
-    finiteNonNegative(input.session.viewport.pitchRowHeight) *
-    finiteNonNegative(input.view.tonnetzNodeRadiusRatio);
-  const ringGap = finiteNonNegative(input.view.nodeRingGapPx);
-  const showLabel =
-    input.session.viewport.pitchRowHeight >=
-    input.view.tonnetzLabelMinRowHeightPx;
+    finiteNonNegative(pitchRowHeight) *
+    finiteNonNegative(view.tonnetzNodeRadiusRatio);
+  const ringGap = finiteNonNegative(view.nodeRingGapPx);
+  const showLabel = pitchRowHeight >= view.tonnetzLabelMinRowHeightPx;
   const range = latticeRange(transform, area, radius);
   if (range === null) return [];
   const nodes: TonnetzNode[] = [];
@@ -380,9 +394,9 @@ function buildTonnetzNodes(
         continue;
       }
       const midi = midiForPitch(
-        input.project,
-        { basisId: input.project.space.basis.id, coord },
-        input.midiReference,
+        space,
+        { basisId: space.basis.id, coord },
+        midiReference,
       );
       if (midi === null) continue;
       const pc = pitchClass(midi);
@@ -414,13 +428,13 @@ function buildTonnetzNodes(
 }
 
 function edgeEndpoint(
-  project: Project,
+  space: Project['space'],
   transform: TonnetzTransform,
   coord: LatticeCoord,
   reference: SceneInput['midiReference'],
 ): Readonly<{ midi: MidiNote | null; point: Point }> {
   const midi = midiForPitch(
-    project,
+    space,
     { basisId: transform.basisId, coord },
     reference,
   );
@@ -428,9 +442,10 @@ function edgeEndpoint(
 }
 
 function buildTonnetzEdges(
-  input: SceneInput,
+  space: Project['space'],
   transform: TonnetzTransform | null,
   nodes: readonly TonnetzNode[],
+  midiReference: SceneInput['midiReference'],
 ): readonly TonnetzEdge[] {
   if (transform === null || nodes.length === 0) return [];
   const edges = new Map<string, TonnetzEdge>();
@@ -455,18 +470,8 @@ function buildTonnetzEdges(
         }
         const key = `${pointKey(fromCoord)}>${pointKey(toCoord)}`;
         if (edges.has(key)) continue;
-        const from = edgeEndpoint(
-          input.project,
-          transform,
-          fromCoord,
-          input.midiReference,
-        );
-        const to = edgeEndpoint(
-          input.project,
-          transform,
-          toCoord,
-          input.midiReference,
-        );
+        const from = edgeEndpoint(space, transform, fromCoord, midiReference);
+        const to = edgeEndpoint(space, transform, toCoord, midiReference);
         edges.set(
           key,
           Object.freeze({
@@ -493,12 +498,13 @@ function midiLog2(
 }
 
 function buildPitchRowsAndKeys(
-  input: SceneInput,
   geometry: ViewGeometry,
+  pitchRowHeight: number,
+  midiReference: SceneInput['midiReference'],
 ): Readonly<{ pitchRows: readonly PitchRow[]; keys: readonly KeyboardKey[] }> {
   const area = geometry.layout.roll;
   const keyboardArea = geometry.layout.keyboard;
-  const height = finitePositive(input.session.viewport.pitchRowHeight, 1);
+  const height = finitePositive(pitchRowHeight, 1);
   const whiteKeys: KeyboardKey[] = [];
   const blackKeys: KeyboardKey[] = [];
   const pitchRows: PitchRow[] = [];
@@ -507,7 +513,7 @@ function buildPitchRowsAndKeys(
     const midi = midiNumber as MidiNote;
     const centerY = log2HzToY(
       geometry.pitchAxis,
-      midiLog2(input.midiReference, midiNumber),
+      midiLog2(midiReference, midiNumber),
     );
     const black = isBlackKey(midiNumber);
     const rowRect = Object.freeze({
@@ -608,7 +614,9 @@ function minimumVisibleSpacing(
 }
 
 function buildGridLines(
-  input: SceneInput,
+  project: Project,
+  gridSpec: EditorSession['grid'],
+  view: ViewConfig,
   geometry: ViewGeometry,
 ): readonly SceneGridLine[] {
   const area = geometry.layout.roll;
@@ -616,23 +624,23 @@ function buildGridLines(
   const { timeAxis } = geometry;
   const fromTick = Math.max(0, timeAxis.originTick);
   const toTick = fromTick + area.width / timeAxis.pixelsPerTick;
-  const minSpacing = finiteNonNegative(input.view.minGridLineSpacingPx);
+  const minSpacing = finiteNonNegative(view.minGridLineSpacingPx);
   const barSpacing =
-    minimumVisibleSpacing(input.project, fromTick, toTick, 'bar') *
+    minimumVisibleSpacing(project, fromTick, toTick, 'bar') *
     timeAxis.pixelsPerTick;
   const beatSpacing =
-    minimumVisibleSpacing(input.project, fromTick, toTick, 'beat') *
+    minimumVisibleSpacing(project, fromTick, toTick, 'beat') *
     timeAxis.pixelsPerTick;
-  const meterLength = input.project.meterMap.reduce(
+  const meterLength = project.meterMap.reduce(
     (largest, meter) =>
       Math.max(
         largest,
-        (input.project.ppq * 4 * meter.numerator) / meter.denominator,
+        (project.ppq * 4 * meter.numerator) / meter.denominator,
       ),
     0,
   );
   const gridStart = Math.max(0, fromTick - meterLength);
-  const candidates = timeGridLines(input.project, gridStart, toTick).filter(
+  const candidates = timeGridLines(project, gridStart, toTick).filter(
     ({ tick }) => {
       const x = tickToX(timeAxis, tick as Tick);
       return x >= area.x && x < area.x + area.width;
@@ -653,7 +661,7 @@ function buildGridLines(
     );
   }
 
-  const grid = gridMap(input.project, input.session.grid);
+  const grid = gridMap(project, gridSpec);
   if (grid.cell * timeAxis.pixelsPerTick >= minSpacing) {
     for (const tick of gridLinesIn(grid, fromTick, toTick)) {
       const x = tickToX(timeAxis, tick);
@@ -688,40 +696,44 @@ function timeLabel(project: Project, tick: number): string {
 }
 
 function buildSceneNotes(
-  input: SceneInput,
+  project: Project,
+  selection: EditorSession['selection'],
+  trackViews: EditorSession['trackViews'],
+  editTrackId: EditorSession['editTrackId'],
   geometry: ViewGeometry,
+  pitchRowHeight: number,
   eligibleNotes: readonly Note[],
-  activeNotes: readonly Note[],
+  midiReference: SceneInput['midiReference'],
 ): readonly SceneNoteRect[] {
   const area = geometry.layout.roll;
   if (area.width <= 0 || area.height <= 0) return [];
   const { timeAxis } = geometry;
   const visibleStart = Math.max(0, timeAxis.originTick);
   const visibleEnd = visibleStart + area.width / timeAxis.pixelsPerTick;
-  const selected = new Set(input.session.selection);
-  const activeIds = new Set(activeNotes.map(({ id }) => id));
+  const selected = new Set(selection);
+  const tracksById = new Map(project.tracks.map((track) => [track.id, track]));
   const notes: SceneNoteRect[] = [];
 
   for (const note of eligibleNotes) {
-    const track = input.project.tracks.find(({ id }) => id === note.trackId);
+    const track = tracksById.get(note.trackId);
     if (track === undefined) continue;
     const endTick = note.start + note.duration;
     if (note.start >= visibleEnd || endTick <= visibleStart) continue;
-    const midi = midiForPitch(input.project, note.pitch, input.midiReference);
-    const rect = noteRect(input, geometry, note);
+    const midi = midiForPitch(project.space, note.pitch, midiReference);
+    const rect = noteRect(project.space, geometry, note, pitchRowHeight);
     if (midi === null || rect === null) continue;
     if (!intersecting(rect, area)) continue;
-    const position = barBeatAt(input.project, note.start);
-    const label = `${noteName(midi)}、${position.bar}.${position.beat}、${readableLength(note.duration, input.project.ppq)}`;
+    const position = barBeatAt(project, note.start);
+    const label = `${noteName(midi)}、${position.bar}.${position.beat}、${readableLength(note.duration, project.ppq)}`;
     notes.push(
       Object.freeze({
         id: note.id,
-        colorIndex: noteColorIndex(input.project, note.trackId),
+        colorIndex: track.colorIndex,
         midi,
         rect,
         selected: selected.has(note.id),
-        active: activeIds.has(note.id),
-        editable: isTrackEditable(input.session, track),
+        active: false,
+        editable: isTrackEditable({ trackViews, editTrackId }, track),
         label,
       }),
     );
@@ -730,17 +742,15 @@ function buildSceneNotes(
 }
 
 function noteRect(
-  input: Pick<
-    SceneInput,
-    'project' | 'session' | 'view' | 'midiReference' | 'size'
-  >,
+  space: Project['space'],
   geometry: ViewGeometry,
   note: Note,
+  pitchRowHeight: number,
 ): Rect | null {
-  const resolved = resolvePitch(input.project.space, note.pitch);
+  const resolved = resolvePitch(space, note.pitch);
   if (!resolved.ok) return null;
   const centerY = log2HzToY(geometry.pitchAxis, resolved.value.log2Hz);
-  const noteHeight = finitePositive(input.session.viewport.pitchRowHeight, 1);
+  const noteHeight = finitePositive(pitchRowHeight, 1);
   return Object.freeze({
     x: tickToX(geometry.timeAxis, note.start),
     y: centerY - noteHeight / 2,
@@ -767,25 +777,33 @@ export function editableNoteRects(
       const track = input.project.tracks.find(({ id }) => id === note.trackId);
       if (track === undefined || !isTrackEditable(input.session, track))
         return [];
-      const rect = noteRect(input, geometry, note);
+      const rect = noteRect(
+        input.project.space,
+        geometry,
+        note,
+        input.session.viewport.pitchRowHeight,
+      );
       return rect === null ? [] : [Object.freeze({ id: note.id, rect })];
     }),
   );
 }
 
 function buildVelocityStems(
-  input: SceneInput,
+  projectNotes: Project['notes'],
+  velocityLaneVisible: boolean,
+  selection: EditorSession['selection'],
+  velocityPreview: SceneInput['velocityPreview'],
   geometry: ViewGeometry,
   notes: readonly SceneNoteRect[],
 ): Readonly<{ stems: readonly VelocityStem[]; area: Rect }> | null {
-  if (!input.session.velocityLaneVisible) return null;
+  if (!velocityLaneVisible) return null;
   const area = geometry.layout.velocity;
-  const selected = new Set(input.session.selection);
-  const byId = new Map(input.project.notes.map((note) => [note.id, note]));
+  const selected = new Set(selection);
+  const byId = new Map(projectNotes.map((note) => [note.id, note]));
   const stems = notes.flatMap((note) => {
     const source = byId.get(note.id);
     if (source === undefined) return [];
-    const velocity = input.velocityPreview.get(note.id) ?? source.velocity;
+    const velocity = velocityPreview.get(note.id) ?? source.velocity;
     return [
       Object.freeze({
         id: note.id,
@@ -806,7 +824,11 @@ function buildPreview(
   geometry: ViewGeometry,
   preview: SceneInput['previews'][number],
 ): Readonly<{ preview: ScenePreview; label: ScenePreviewLabel | null }> | null {
-  const midi = midiForPitch(input.project, preview.pitch, input.midiReference);
+  const midi = midiForPitch(
+    input.project.space,
+    preview.pitch,
+    input.midiReference,
+  );
   const resolved = resolvePitch(input.project.space, preview.pitch);
   const centerY = resolved.ok
     ? log2HzToY(geometry.pitchAxis, resolved.value.log2Hz)
@@ -895,30 +917,31 @@ function buildPreview(
 }
 
 function buildRulerBars(
-  input: SceneInput,
+  project: Project,
+  view: ViewConfig,
   geometry: ViewGeometry,
 ): readonly RulerBar[] {
   const area = geometry.layout.ruler;
   if (area.width <= 0) return [];
   const fromTick = Math.max(0, geometry.timeAxis.originTick);
   const toTick = fromTick + area.width / geometry.timeAxis.pixelsPerTick;
-  const largestBar = input.project.meterMap.reduce(
+  const largestBar = project.meterMap.reduce(
     (largest, meter) =>
       Math.max(
         largest,
-        (input.project.ppq * 4 * meter.numerator) / meter.denominator,
+        (project.ppq * 4 * meter.numerator) / meter.denominator,
       ),
     0,
   );
   const lines = timeGridLines(
-    input.project,
+    project,
     Math.max(0, fromTick - largestBar),
     toTick,
   ).filter(({ kind, tick }) => {
     const x = tickToX(geometry.timeAxis, tick as Tick);
     return kind === 'bar' && x >= area.x && x < area.x + area.width;
   });
-  const minimumSpacing = finiteNonNegative(input.view.minBarLabelSpacingPx);
+  const minimumSpacing = finiteNonNegative(view.minBarLabelSpacingPx);
   let lastLabelX = Number.NEGATIVE_INFINITY;
   return Object.freeze(
     lines.map(({ tick, bar }) => {
@@ -935,7 +958,7 @@ export function formatBpm(bpm: number): string {
 }
 
 function buildRulerMarks(
-  input: SceneInput,
+  project: Project,
   geometry: ViewGeometry,
 ): readonly RulerMark[] {
   const area = geometry.layout.ruler;
@@ -943,7 +966,7 @@ function buildRulerMarks(
   const fromTick = Math.max(0, geometry.timeAxis.originTick);
   const toTick = fromTick + area.width / geometry.timeAxis.pixelsPerTick;
   const marks: RulerMark[] = [];
-  for (const point of input.project.tempoMap) {
+  for (const point of project.tempoMap) {
     const x = tickToX(geometry.timeAxis, point.at);
     if (
       point.at < fromTick ||
@@ -957,7 +980,7 @@ function buildRulerMarks(
       Object.freeze({ tick: point.at, x, kind: 'tempo', label: `♩${bpm}` }),
     );
   }
-  for (const point of input.project.meterMap) {
+  for (const point of project.meterMap) {
     const x = tickToX(geometry.timeAxis, point.at);
     if (
       point.at < fromTick ||
@@ -981,108 +1004,433 @@ function buildRulerMarks(
   return Object.freeze(marks);
 }
 
-export function buildScene(input: SceneInput): EditorScene {
-  const geometry = buildViewGeometry(
-    input.project,
-    input.session,
-    input.view,
-    input.size,
-    input.midiReference,
+function memoizeLast<Args extends readonly unknown[], Value>(
+  compute: (...args: Args) => Value,
+): (...args: Args) => Value {
+  let previousArgs: Args | null = null;
+  let previousValue: Value;
+  return (...args) => {
+    if (
+      previousArgs !== null &&
+      args.length === previousArgs.length &&
+      args.every((argument, index) => Object.is(argument, previousArgs![index]))
+    ) {
+      return previousValue;
+    }
+    const value = compute(...args);
+    previousArgs = args;
+    previousValue = value;
+    return previousValue;
+  };
+}
+
+const EMPTY_SCENE_PREVIEWS: readonly ScenePreview[] = Object.freeze([]);
+const EMPTY_SCENE_GLOWS: ReadonlyMap<MidiNote, SceneGlow> = new Map();
+const EMPTY_PITCH_CLASS_GLOWS: ReadonlyMap<number, SceneGlow> = new Map();
+const EMPTY_PREVIEW_GLOW = Object.freeze({
+  byMidi: new Map<MidiNote, SceneTint>(),
+  byPitchClass: new Map<number, SceneTint>(),
+});
+
+function sameGlow(left: SceneGlow | null, right: SceneGlow | null): boolean {
+  return (
+    left === right ||
+    (left !== null &&
+      right !== null &&
+      left.level === right.level &&
+      left.colorIndex === right.colorIndex)
   );
-  const eligibleNotes = getEligibleNotes(input);
-  const activeNotes = activeNotesAt(
-    { ...input.project, notes: eligibleNotes },
-    input.displayHead,
+}
+
+function sameTint(left: SceneTint | null, right: SceneTint | null): boolean {
+  return (
+    left === right ||
+    (left !== null && right !== null && left.colorIndex === right.colorIndex)
   );
-  const active = makeActiveSceneState(input, activeNotes);
-  const previewGlow = makePreviewGlow(input);
-  const nodes = buildTonnetzNodes(
-    input,
-    geometry,
-    active.glowByMidi,
-    active.glowByPitchClass,
-    previewGlow,
+}
+
+function samePitchBands(
+  left: readonly PitchBand[],
+  right: readonly PitchBand[],
+): boolean {
+  return (
+    left.length === right.length &&
+    left.every((band, index) => {
+      const candidate = right[index];
+      return (
+        candidate !== undefined &&
+        band.midi === candidate.midi &&
+        band.y === candidate.y &&
+        band.height === candidate.height &&
+        sameGlow(band.glow, candidate.glow) &&
+        sameTint(band.previewGlow, candidate.previewGlow)
+      );
+    })
   );
-  const edges = buildTonnetzEdges(input, geometry.tonnetz, nodes);
-  const pitch = buildPitchRowsAndKeys(input, geometry);
-  const pitchBands = buildPitchBands(
-    pitch.pitchRows,
-    active.glowByMidi,
-    previewGlow,
+}
+
+function buildLoop(
+  loop: EditorSession['loop'],
+  enabled: boolean,
+  geometry: ViewGeometry,
+): Readonly<{ x: number; width: number; enabled: boolean }> | null {
+  return loop === null
+    ? null
+    : Object.freeze({
+        x: tickToX(geometry.timeAxis, loop.start),
+        width:
+          tickToX(geometry.timeAxis, loop.end) -
+          tickToX(geometry.timeAxis, loop.start),
+        enabled,
+      });
+}
+
+export function createSceneBuilder(): (input: SceneInput) => EditorScene {
+  const geometryFor = memoizeLast(
+    (
+      space: Project['space'],
+      viewport: EditorSession['viewport'],
+      velocityLaneVisible: boolean,
+      view: ViewConfig,
+      size: SceneInput['size'],
+      midiReference: SceneInput['midiReference'],
+    ) =>
+      makeViewGeometry(
+        space,
+        viewport,
+        velocityLaneVisible,
+        view,
+        size,
+        midiReference,
+      ),
   );
-  const builtPreviews = input.previews
-    .map((preview) => buildPreview(input, geometry, preview))
-    .filter((preview) => preview !== null);
-  const rollNotes = buildSceneNotes(
-    input,
-    geometry,
-    eligibleNotes,
-    activeNotes,
+  const eligibleNotesFor = memoizeLast(
+    (
+      notes: Project['notes'],
+      tracks: Project['tracks'],
+      trackViews: EditorSession['trackViews'],
+      editTrackId: EditorSession['editTrackId'],
+      hiddenNoteIds: readonly NoteId[],
+    ) =>
+      getEligibleNotes(notes, tracks, trackViews, editTrackId, hiddenNoteIds),
   );
-  const marquee =
-    input.marquee === null
-      ? null
-      : intersectRect(input.marquee, geometry.layout.roll);
-  const editPosition = barBeatAt(input.project, input.session.editHead);
-  const areaLayout = editorAreaLayout(
-    input.view,
-    input.size,
-    input.session.velocityLaneVisible,
+  const activeIndexFor = memoizeLast((notes: readonly Note[]) =>
+    createActiveNoteIndex(notes),
   );
-  const viewportContext = {
-    project: input.project,
-    editHead: input.session.editHead,
-    view: input.view,
-    size: input.size,
-    velocityLaneVisible: input.session.velocityLaneVisible,
-  } as const;
-  const extents = scrollExtents(input.session.viewport, viewportContext);
-  return Object.freeze({
-    geometry,
-    tonnetz: Object.freeze({ nodes, edges }),
-    keyboard: Object.freeze({ keys: pitch.keys }),
-    pitchRows: pitch.pitchRows,
-    pitchBands,
-    roll: Object.freeze({
-      gridLines: buildGridLines(input, geometry),
-      notes: rollNotes,
-      previews: Object.freeze(builtPreviews.map(({ preview }) => preview)),
-      previewLabel:
-        builtPreviews.find(({ label }) => label !== null)?.label ?? null,
-      marquee,
-    }),
-    velocity: buildVelocityStems(input, geometry, rollNotes),
-    velocityPreview: input.velocityPreview,
-    ruler: Object.freeze({
-      bars: buildRulerBars(input, geometry),
-      marks: buildRulerMarks(input, geometry),
-      loop:
-        input.session.loop === null
-          ? null
-          : Object.freeze({
-              x: tickToX(geometry.timeAxis, input.session.loop.start),
-              width:
-                tickToX(geometry.timeAxis, input.session.loop.end) -
-                tickToX(geometry.timeAxis, input.session.loop.start),
-              enabled: input.session.loopEnabled,
-            }),
-    }),
-    scroll: extents.ok
-      ? Object.freeze({
-          ...extents.value,
-          timeBar: areaLayout.timeScrollbar,
-          pitchBar: areaLayout.pitchScrollbar,
-        })
-      : null,
-    editHead: Object.freeze({
-      x: tickToX(geometry.timeAxis, input.session.editHead),
-      label: `${editPosition.bar}.${editPosition.beat}.${Math.floor(editPosition.tickInBeat)}`,
-    }),
-    playHeadX:
+  const staticNodesFor = memoizeLast(
+    (
+      space: Project['space'],
+      geometry: ViewGeometry,
+      pitchRowHeight: number,
+      view: ViewConfig,
+      midiReference: SceneInput['midiReference'],
+    ) =>
+      buildTonnetzNodes(
+        space,
+        geometry,
+        pitchRowHeight,
+        view,
+        midiReference,
+        EMPTY_SCENE_GLOWS,
+        EMPTY_PITCH_CLASS_GLOWS,
+        EMPTY_PREVIEW_GLOW,
+      ),
+  );
+  const edgesFor = memoizeLast(
+    (
+      space: Project['space'],
+      transform: ViewGeometry['tonnetz'],
+      nodes: readonly TonnetzNode[],
+      midiReference: SceneInput['midiReference'],
+    ) => buildTonnetzEdges(space, transform, nodes, midiReference),
+  );
+  const pitchFor = memoizeLast(
+    (
+      geometry: ViewGeometry,
+      pitchRowHeight: number,
+      midiReference: SceneInput['midiReference'],
+    ) => buildPitchRowsAndKeys(geometry, pitchRowHeight, midiReference),
+  );
+  const keyboardFor = memoizeLast((keys: readonly KeyboardKey[]) =>
+    Object.freeze({ keys }),
+  );
+  const inactiveNotesFor = memoizeLast(
+    (
+      project: Project,
+      selection: EditorSession['selection'],
+      trackViews: EditorSession['trackViews'],
+      editTrackId: EditorSession['editTrackId'],
+      geometry: ViewGeometry,
+      pitchRowHeight: number,
+      eligibleNotes: readonly Note[],
+      midiReference: SceneInput['midiReference'],
+    ) =>
+      buildSceneNotes(
+        project,
+        selection,
+        trackViews,
+        editTrackId,
+        geometry,
+        pitchRowHeight,
+        eligibleNotes,
+        midiReference,
+      ),
+  );
+  const velocityFor = memoizeLast(
+    (
+      notes: Project['notes'],
+      velocityLaneVisible: boolean,
+      selection: EditorSession['selection'],
+      velocityPreview: SceneInput['velocityPreview'],
+      geometry: ViewGeometry,
+      sceneNotes: readonly SceneNoteRect[],
+    ) =>
+      buildVelocityStems(
+        notes,
+        velocityLaneVisible,
+        selection,
+        velocityPreview,
+        geometry,
+        sceneNotes,
+      ),
+  );
+  const gridLinesFor = memoizeLast(
+    (
+      project: Project,
+      grid: EditorSession['grid'],
+      view: ViewConfig,
+      geometry: ViewGeometry,
+    ) => buildGridLines(project, grid, view, geometry),
+  );
+  const rulerBarsFor = memoizeLast(
+    (project: Project, view: ViewConfig, geometry: ViewGeometry) =>
+      buildRulerBars(project, view, geometry),
+  );
+  const rulerMarksFor = memoizeLast(
+    (project: Project, geometry: ViewGeometry) =>
+      buildRulerMarks(project, geometry),
+  );
+  const loopFor = memoizeLast(buildLoop);
+  const tonnetzFor = memoizeLast(
+    (nodes: readonly TonnetzNode[], edges: readonly TonnetzEdge[]) =>
+      Object.freeze({ nodes, edges }),
+  );
+  const rulerFor = memoizeLast(
+    (
+      bars: readonly RulerBar[],
+      marks: readonly RulerMark[],
+      loop: ReturnType<typeof buildLoop>,
+    ) => Object.freeze({ bars, marks, loop }),
+  );
+  const rollFor = memoizeLast(
+    (
+      gridLines: readonly SceneGridLine[],
+      notes: readonly SceneNoteRect[],
+      previews: readonly ScenePreview[],
+      previewLabel: ScenePreviewLabel | null,
+      marquee: Rect | null,
+    ) => Object.freeze({ gridLines, notes, previews, previewLabel, marquee }),
+  );
+
+  let markedNotesFrom: readonly SceneNoteRect[] | null = null;
+  let markedNotes: readonly SceneNoteRect[] = Object.freeze([]);
+  let markedNodesFrom: readonly TonnetzNode[] | null = null;
+  let markedNodes: readonly TonnetzNode[] = Object.freeze([]);
+  let previousPitchBands: readonly PitchBand[] = Object.freeze([]);
+
+  return (input) => {
+    const { project, session } = input;
+    const geometry = geometryFor(
+      project.space,
+      session.viewport,
+      session.velocityLaneVisible,
+      input.view,
+      input.size,
+      input.midiReference,
+    );
+    const eligibleNotes = eligibleNotesFor(
+      project.notes,
+      project.tracks,
+      session.trackViews,
+      session.editTrackId,
+      input.hiddenNoteIds,
+    );
+    const activeNotes =
       input.playHead === null
+        ? activeNotesAt({ ...project, notes: eligibleNotes }, input.displayHead)
+        : activeIndexFor(eligibleNotes)(input.displayHead);
+    const activeIds = new Set(activeNotes.map(({ id }) => id));
+    const active = makeActiveSceneState(input, activeNotes);
+    const previewGlow = makePreviewGlow(input);
+
+    const baseNodes = staticNodesFor(
+      project.space,
+      geometry,
+      session.viewport.pitchRowHeight,
+      input.view,
+      input.midiReference,
+    );
+    const nodesCandidate = baseNodes.map((node, index) => {
+      const previous =
+        markedNodesFrom === baseNodes ? (markedNodes[index] ?? node) : node;
+      const glow = active.glowByMidi.get(node.midi) ?? null;
+      const previewTint = previewGlow.byMidi.get(node.midi) ?? null;
+      const pitchClassGlow = active.glowByPitchClass.get(pitchClass(node.midi));
+      const subGlow =
+        pitchClassGlow === undefined
+          ? null
+          : Object.freeze({ colorIndex: pitchClassGlow.colorIndex });
+      const previewSubGlow =
+        previewGlow.byPitchClass.get(pitchClass(node.midi)) ?? null;
+      if (
+        sameGlow(previous.glow, glow) &&
+        sameTint(previous.previewGlow, previewTint) &&
+        sameTint(previous.subGlow, subGlow) &&
+        sameTint(previous.previewSubGlow, previewSubGlow)
+      ) {
+        return previous;
+      }
+      return Object.freeze({
+        ...previous,
+        glow,
+        previewGlow: previewTint,
+        subGlow,
+        previewSubGlow,
+      });
+    });
+    const nodesChanged =
+      markedNodesFrom !== baseNodes ||
+      nodesCandidate.some((node, index) => node !== markedNodes[index]);
+    const nodes = nodesChanged ? Object.freeze(nodesCandidate) : markedNodes;
+    markedNodesFrom = baseNodes;
+    markedNodes = nodes;
+
+    const edges = edgesFor(
+      project.space,
+      geometry.tonnetz,
+      baseNodes,
+      input.midiReference,
+    );
+    const tonnetz = tonnetzFor(nodes, edges);
+    const pitch = pitchFor(
+      geometry,
+      session.viewport.pitchRowHeight,
+      input.midiReference,
+    );
+    const keyboard = keyboardFor(pitch.keys);
+    const pitchBandsCandidate = buildPitchBands(
+      pitch.pitchRows,
+      active.glowByMidi,
+      previewGlow,
+    );
+    const pitchBands = samePitchBands(previousPitchBands, pitchBandsCandidate)
+      ? previousPitchBands
+      : pitchBandsCandidate;
+    previousPitchBands = pitchBands;
+
+    const builtPreviews = input.previews
+      .map((preview) => buildPreview(input, geometry, preview))
+      .filter((preview) => preview !== null);
+    const previews =
+      builtPreviews.length === 0
+        ? EMPTY_SCENE_PREVIEWS
+        : Object.freeze(builtPreviews.map(({ preview }) => preview));
+    const previewLabel =
+      builtPreviews.find(({ label }) => label !== null)?.label ?? null;
+
+    const baseNotes = inactiveNotesFor(
+      project,
+      session.selection,
+      session.trackViews,
+      session.editTrackId,
+      geometry,
+      session.viewport.pitchRowHeight,
+      eligibleNotes,
+      input.midiReference,
+    );
+    const notesCandidate = baseNotes.map((note, index) => {
+      const previous =
+        markedNotesFrom === baseNotes ? (markedNotes[index] ?? note) : note;
+      const activeNote = activeIds.has(note.id);
+      return previous.active === activeNote
+        ? previous
+        : Object.freeze({ ...previous, active: activeNote });
+    });
+    const notesChanged =
+      markedNotesFrom !== baseNotes ||
+      notesCandidate.some((note, index) => note !== markedNotes[index]);
+    const notes = notesChanged ? Object.freeze(notesCandidate) : markedNotes;
+    markedNotesFrom = baseNotes;
+    markedNotes = notes;
+
+    const marquee =
+      input.marquee === null
         ? null
-        : tickToX(geometry.timeAxis, input.playHead as Tick),
-  });
+        : intersectRect(input.marquee, geometry.layout.roll);
+    const roll = rollFor(
+      gridLinesFor(project, session.grid, input.view, geometry),
+      notes,
+      previews,
+      previewLabel,
+      marquee,
+    );
+    const velocity = velocityFor(
+      project.notes,
+      session.velocityLaneVisible,
+      session.selection,
+      input.velocityPreview,
+      geometry,
+      baseNotes,
+    );
+    const bars = rulerBarsFor(project, input.view, geometry);
+    const marks = rulerMarksFor(project, geometry);
+    const loop = loopFor(session.loop, session.loopEnabled, geometry);
+    const ruler = rulerFor(bars, marks, loop);
+    const editPosition = barBeatAt(project, session.editHead);
+    const areaLayout = editorAreaLayout(
+      input.view,
+      input.size,
+      session.velocityLaneVisible,
+    );
+    const viewportContext = {
+      project,
+      editHead: session.editHead,
+      view: input.view,
+      size: input.size,
+      velocityLaneVisible: session.velocityLaneVisible,
+    } as const;
+    const extents = scrollExtents(session.viewport, viewportContext);
+    return Object.freeze({
+      geometry,
+      tonnetz,
+      keyboard,
+      pitchRows: pitch.pitchRows,
+      pitchBands,
+      roll,
+      velocity,
+      velocityPreview: input.velocityPreview,
+      ruler,
+      scroll: extents.ok
+        ? Object.freeze({
+            ...extents.value,
+            timeBar: areaLayout.timeScrollbar,
+            pitchBar: areaLayout.pitchScrollbar,
+          })
+        : null,
+      editHead: Object.freeze({
+        x: tickToX(geometry.timeAxis, session.editHead),
+        label: `${editPosition.bar}.${editPosition.beat}.${Math.floor(editPosition.tickInBeat)}`,
+      }),
+      playHeadX:
+        input.playHead === null
+          ? null
+          : tickToX(geometry.timeAxis, input.playHead as Tick),
+    });
+  };
+}
+
+export function buildScene(input: SceneInput): EditorScene {
+  return createSceneBuilder()(input);
 }
 
 function areaRect(geometry: ViewGeometry, area: EditorArea): Rect {

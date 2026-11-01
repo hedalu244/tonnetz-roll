@@ -21,7 +21,11 @@ import type {
   EditorState,
   TrackView,
 } from '../application/editor';
-import { buildScene, buildViewGeometry, hitTest } from '../application/scene';
+import {
+  buildViewGeometry,
+  createSceneBuilder,
+  hitTest,
+} from '../application/scene';
 import type { EditorScene, SceneSize } from '../application/scene';
 import {
   gestureLoopRange,
@@ -125,6 +129,7 @@ export function createEditor(
   let midiConnectionOperation = 0;
   const listeners = new Set<() => void>();
   let snapshot: AppSnapshot;
+  const buildFrameScene = createSceneBuilder();
   let playbackIsLocked = () => false;
   let stepInputActions: ReturnType<typeof createStepInput> | null = null;
   const state = {
@@ -362,7 +367,7 @@ export function createEditor(
     );
     const stepPreviews =
       stepInputActions?.previews(stepInput, geometry.tonnetz) ?? [];
-    return buildScene({
+    return buildFrameScene({
       project: editor.project,
       session,
       previews: Object.freeze([...gesturePreviews(gesture), ...stepPreviews]),
