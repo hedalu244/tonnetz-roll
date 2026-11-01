@@ -10,6 +10,7 @@ import {
   redo,
   audibleTrackIds,
   editableSelection,
+  isTrackEditable,
   trackRows,
   trackViewOf,
   scrollToRatio,
@@ -30,7 +31,7 @@ import type {
   ViewConfig,
 } from '../application/config';
 import { buildScene, hitTest } from '../application/scene';
-import type { EditorScene, SceneSize } from '../application/scene';
+import type { EditorScene, Hit, SceneSize } from '../application/scene';
 import {
   gestureMarquee,
   gestureHead,
@@ -39,6 +40,11 @@ import {
   gestureSelection,
   reduceGesture,
   reduceHeadScrub,
+  duplicateNotes,
+  pasteNotes,
+  resizeNoteEnds,
+  shiftNotes,
+  transposeNotes,
 } from '../application/interaction';
 import type {
   AppSnapshot,
@@ -48,6 +54,7 @@ import type {
   EditorIntent,
   GestureModifiers,
   GestureState,
+  NoteEditTarget,
   NoteEditStart,
   HeadScrubState,
   Notice,
@@ -67,6 +74,7 @@ import type {
   AudioSeconds,
   LatticePitch,
   MidiNote,
+  Note,
   NoteId,
   Project,
   Result,
@@ -87,7 +95,12 @@ import {
   barLineBefore,
   lastNoteEnd,
 } from '../core/timeline';
-import { pitchFromMidi, pitchToMidi, resolvePitch } from '../core/pitch';
+import {
+  pitchFromMidi,
+  pitchOffset,
+  pitchToMidi,
+  resolvePitch,
+} from '../core/pitch';
 import type { MidiPitchReference } from '../core/pitch';
 import type {
   AudioPort,
@@ -221,6 +234,9 @@ export function createEditor(
   let auditionStartedAt: AudioSeconds | null = null;
   let auditionReleased = false;
   let pendingReplace = false;
+  let clipboard: readonly Note[] = Object.freeze([]);
+  let pendingPasteUnlock: readonly TrackId[] | null = null;
+  let pendingPasteNotes: readonly Note[] | null = null;
   let loading = false;
   let midiOperation = 0;
   let playbackPlannedUntil = 0;
@@ -270,6 +286,17 @@ export function createEditor(
       canUndo: canUndo(editor),
       canRedo: canRedo(editor),
       pendingReplace,
+      canPaste: clipboard.length > 0,
+      pendingPasteUnlock:
+        pendingPasteUnlock === null
+          ? null
+          : Object.freeze(
+              pendingPasteUnlock.map(
+                (id) =>
+                  editor.project.tracks.find((track) => track.id === id)
+                    ?.name ?? id,
+              ),
+            ),
       loading,
       notices,
     });
@@ -288,6 +315,8 @@ export function createEditor(
     previousPlayHead: number | null,
     previousPendingReplace: boolean,
     previousLoading: boolean,
+    previousClipboard: readonly Note[],
+    previousPendingPasteUnlock: readonly TrackId[] | null,
   ): void {
     if (
       previousEditor === editor &&
@@ -299,7 +328,9 @@ export function createEditor(
       previousPlaybackLocked === isPlaybackLocked() &&
       previousPlayHead === playHead &&
       previousPendingReplace === pendingReplace &&
-      previousLoading === loading
+      previousLoading === loading &&
+      previousClipboard === clipboard &&
+      previousPendingPasteUnlock === pendingPasteUnlock
     ) {
       return;
     }
@@ -1090,6 +1121,125 @@ export function createEditor(
     startMidiOpen();
   }
 
+  function noteEditTargets(
+    ids: readonly NoteId[],
+  ): readonly NoteEditTarget[] | null {
+    const notesById = new Map(
+      editor.project.notes.map((note) => [note.id, note]),
+    );
+    const targets: NoteEditTarget[] = [];
+    for (const id of ids) {
+      const note = notesById.get(id);
+      if (note === undefined) continue;
+      const midi = pitchToMidi(
+        editor.project.space,
+        note.pitch,
+        initial.midiReference,
+      );
+      if (!midi.ok) {
+        addNotice(midi.error.message);
+        return null;
+      }
+      targets.push(Object.freeze({ note, midi: midi.value }));
+    }
+    return Object.freeze(targets);
+  }
+
+  function beginNoteEdit(
+    intent: Extract<EditorIntent, { type: 'pointer-down' }>,
+    hit: Extract<Hit, { kind: 'note' }>,
+    scene: EditorScene,
+  ): void {
+    const currentSelection = editor.session.selection;
+    const selected = currentSelection.includes(hit.id);
+    const toggle = (selection: readonly NoteId[]): readonly NoteId[] =>
+      selection.includes(hit.id)
+        ? selection.filter((id) => id !== hit.id)
+        : [...selection, hit.id];
+    let clickSelection: readonly NoteId[] | null = null;
+    if (intent.modifiers.shift) {
+      updateSession({ selection: toggle(currentSelection) });
+      return;
+    }
+    if (intent.modifiers.ctrl) {
+      clickSelection = toggle(currentSelection);
+    } else if (!selected) {
+      updateSession({ selection: [hit.id] });
+    } else if (currentSelection.length > 1) {
+      clickSelection = [hit.id];
+    }
+    if (isPlaybackLocked()) {
+      if (clickSelection !== null) updateSession({ selection: clickSelection });
+      return;
+    }
+
+    const transform = scene.geometry.tonnetz;
+    if (transform === null) {
+      addNotice('現在の表示設定では音高の代表座標を求められません。');
+      return;
+    }
+    const targetIds =
+      intent.modifiers.ctrl && !selected
+        ? [hit.id]
+        : selected
+          ? currentSelection
+          : [hit.id];
+    const orderedIds = [hit.id, ...targetIds.filter((id) => id !== hit.id)];
+    const targets = noteEditTargets(orderedIds);
+    if (targets === null) return;
+    const grabbed = targets.find(({ note }) => note.id === hit.id);
+    if (grabbed === undefined) return;
+    const minDuration = makeDuration(initial.interaction.minDurationTicks);
+    if (!minDuration.ok) {
+      addNotice(minDuration.error.message);
+      return;
+    }
+    const kind =
+      hit.zone === 'start'
+        ? 'resize-start'
+        : hit.zone === 'end'
+          ? 'resize-end'
+          : 'move';
+    const copyIds: NoteId[] = [];
+    if (kind === 'move') {
+      try {
+        for (let index = 0; index < targets.length; index += 1) {
+          const id = makeNoteId(ports.nextNoteId());
+          if (!id.ok) {
+            addNotice(id.error.message);
+            return;
+          }
+          copyIds.push(id.value);
+        }
+      } catch {
+        addNotice('ノートの複製用 ID を作成できませんでした。');
+        return;
+      }
+    }
+    const context: NoteEditStart = Object.freeze({
+      kind,
+      pointerId: intent.pointerId,
+      startPoint: intent.point,
+      grabbedId: hit.id,
+      targets,
+      copyIds: Object.freeze(copyIds),
+      clickSelection,
+      pixelsPerTick: scene.geometry.timeAxis.pixelsPerTick,
+      rowHeight: scene.geometry.pitchAxis.pixelsPerOctave / 12,
+      grid: gridMap(editor.project, editor.session.grid),
+      snapEnabled: editor.session.snapEnabled,
+      minDuration: minDuration.value,
+      dragThresholdPx: initial.interaction.dragThresholdPx,
+      headAfterInsert: editor.session.headAfterInsert,
+      space: editor.project.space,
+      projection: representativeProjection(transform),
+      velocity: grabbed.note.velocity,
+    });
+    const transition = reduceGesture(gesture, { type: 'begin', context });
+    gesture = transition.state;
+    handleAudition(transition.audition);
+  }
+
   function pointerDown(
     intent: Extract<EditorIntent, { type: 'pointer-down' }>,
   ): void {
@@ -1129,114 +1279,7 @@ export function createEditor(
     if (hit === null) return;
 
     if (hit.kind === 'note') {
-      const currentSelection = editor.session.selection;
-      const selected = currentSelection.includes(hit.id);
-      const toggle = (selection: readonly NoteId[]): readonly NoteId[] =>
-        selection.includes(hit.id)
-          ? selection.filter((id) => id !== hit.id)
-          : [...selection, hit.id];
-      let clickSelection: readonly NoteId[] | null = null;
-      if (intent.modifiers.shift) {
-        updateSession({ selection: toggle(currentSelection) });
-        return;
-      }
-      if (intent.modifiers.ctrl) {
-        clickSelection = toggle(currentSelection);
-      } else if (!selected) {
-        updateSession({ selection: [hit.id] });
-      } else if (currentSelection.length > 1) {
-        clickSelection = [hit.id];
-      }
-      if (isPlaybackLocked()) {
-        if (clickSelection !== null)
-          updateSession({ selection: clickSelection });
-        return;
-      }
-
-      const transform = scene.geometry.tonnetz;
-      if (transform === null) {
-        addNotice('現在の表示設定では音高の代表座標を求められません。');
-        return;
-      }
-      const targetIds =
-        intent.modifiers.ctrl && !selected
-          ? [hit.id]
-          : selected
-            ? currentSelection
-            : [hit.id];
-      const orderedIds = [hit.id, ...targetIds.filter((id) => id !== hit.id)];
-      const targets: NoteEditStart['targets'][number][] = [];
-      const notesById = new Map(
-        editor.project.notes.map((note) => [note.id, note]),
-      );
-      for (const id of orderedIds) {
-        const note = notesById.get(id);
-        if (note === undefined) continue;
-        const midi = pitchToMidi(
-          editor.project.space,
-          note.pitch,
-          initial.midiReference,
-        );
-        if (!midi.ok) {
-          addNotice(midi.error.message);
-          return;
-        }
-        targets.push(Object.freeze({ note, midi: midi.value }));
-      }
-      const grabbed = targets.find(({ note }) => note.id === hit.id);
-      if (grabbed === undefined) return;
-      const minDuration = makeDuration(initial.interaction.minDurationTicks);
-      if (!minDuration.ok) {
-        addNotice(minDuration.error.message);
-        return;
-      }
-      const kind =
-        hit.zone === 'start'
-          ? 'resize-start'
-          : hit.zone === 'end'
-            ? 'resize-end'
-            : 'move';
-      const copyIds: NoteId[] = [];
-      if (kind === 'move') {
-        try {
-          for (let index = 0; index < targets.length; index += 1) {
-            const id = makeNoteId(ports.nextNoteId());
-            if (!id.ok) {
-              addNotice(id.error.message);
-              return;
-            }
-            copyIds.push(id.value);
-          }
-        } catch {
-          addNotice('ノートの複製用 ID を作成できませんでした。');
-          return;
-        }
-      }
-      const context: NoteEditStart = Object.freeze({
-        kind,
-        pointerId: intent.pointerId,
-        startPoint: intent.point,
-        grabbedId: hit.id,
-        targets: Object.freeze(targets),
-        copyIds: Object.freeze(copyIds),
-        clickSelection,
-        pixelsPerTick: scene.geometry.timeAxis.pixelsPerTick,
-        rowHeight: scene.geometry.pitchAxis.pixelsPerOctave / 12,
-        grid: gridMap(editor.project, editor.session.grid),
-        snapEnabled: editor.session.snapEnabled,
-        minDuration: minDuration.value,
-        dragThresholdPx: initial.interaction.dragThresholdPx,
-        headAfterInsert: editor.session.headAfterInsert,
-        space: editor.project.space,
-        projection: transform.projection,
-        velocity: grabbed.note.velocity,
-      });
-      const transition = reduceGesture(gesture, {
-        type: 'begin',
-        context,
-      });
-      gesture = transition.state;
-      handleAudition(transition.audition);
+      beginNoteEdit(intent, hit, scene);
       return;
     }
     if (hit.kind === 'timeline') {
@@ -1349,9 +1392,240 @@ export function createEditor(
   function moveHead(head: Tick): void {
     if (isPlaybackLocked()) stopPlayback(false);
     updateHead(head);
+    revealHead(head);
+  }
+
+  function revealHead(head: Tick): void {
     applyViewportResult(
       pageViewportToHead(editor.session.viewport, viewportContext(), head),
     );
+  }
+
+  function selectedNotesInProjectOrder(): readonly Note[] {
+    const selected = new Set(editor.session.selection);
+    return editor.project.notes.filter((note) => selected.has(note.id));
+  }
+
+  function selectedNotesInSelectionOrder(): readonly Note[] {
+    const notesById = new Map(
+      editor.project.notes.map((note) => [note.id, note]),
+    );
+    return editor.session.selection.flatMap((id) => {
+      const note = notesById.get(id);
+      return note === undefined ? [] : [note];
+    });
+  }
+
+  function noteCommandContext() {
+    const minDuration = makeDuration(initial.interaction.minDurationTicks);
+    if (!minDuration.ok) {
+      addNotice(minDuration.error.message);
+      return null;
+    }
+    return Object.freeze({
+      grid: gridMap(editor.project, editor.session.grid),
+      minDuration: minDuration.value,
+      headAfterInsert: editor.session.headAfterInsert,
+    });
+  }
+
+  function makeNoteIds(count: number): readonly NoteId[] | null {
+    const ids: NoteId[] = [];
+    try {
+      for (let index = 0; index < count; index += 1) {
+        const id = makeNoteId(ports.nextNoteId());
+        if (!id.ok) {
+          addNotice(id.error.message);
+          return null;
+        }
+        ids.push(id.value);
+      }
+    } catch {
+      addNotice('ノートの ID を作成できませんでした。');
+      return null;
+    }
+    return Object.freeze(ids);
+  }
+
+  function commitNoteCommand(
+    commit: ReturnType<typeof transposeNotes>,
+    auditionNoteId?: NoteId,
+  ): boolean {
+    if (commit === null || commit.command === null) return false;
+    const result = commitEdit(editor, commit.command, commit.after);
+    if (!result.ok) {
+      addNotice(result.error.message);
+      return false;
+    }
+    if (result.value === editor) return false;
+    editor = result.value;
+    revealHead(editor.session.editHead);
+    if (auditionNoteId !== undefined) {
+      const note = editor.project.notes.find(({ id }) => id === auditionNoteId);
+      if (note !== undefined) {
+        handleAudition({
+          type: 'start',
+          pitch: note.pitch,
+          velocity: note.velocity,
+        });
+        handleAudition({ type: 'stop', mode: 'finish' });
+      }
+    }
+    return true;
+  }
+
+  function editSelectedNotes(
+    command:
+      | 'transpose-up'
+      | 'transpose-down'
+      | 'transpose-octave-up'
+      | 'transpose-octave-down'
+      | 'move-selection-left'
+      | 'move-selection-right'
+      | 'shorten-selection'
+      | 'lengthen-selection',
+  ): void {
+    if (isPlaybackLocked() || isGestureActive()) return;
+    const notes = selectedNotesInSelectionOrder();
+    if (notes.length === 0) return;
+    const context = noteCommandContext();
+    if (context === null) return;
+    if (
+      command === 'move-selection-left' ||
+      command === 'move-selection-right'
+    ) {
+      commitNoteCommand(
+        shiftNotes(notes, command === 'move-selection-left' ? -1 : 1, context),
+      );
+      return;
+    }
+    if (command === 'shorten-selection' || command === 'lengthen-selection') {
+      commitNoteCommand(
+        resizeNoteEnds(
+          notes,
+          command === 'shorten-selection' ? -1 : 1,
+          context,
+        ),
+      );
+      return;
+    }
+
+    const targets = noteEditTargets(notes.map(({ id }) => id));
+    if (targets === null || targets.length === 0) return;
+    const transform = snapshot.scene.geometry.tonnetz;
+    if (transform === null) {
+      addNotice('現在の表示設定では音高の代表座標を求められません。');
+      return;
+    }
+    const semitones =
+      command === 'transpose-up'
+        ? 1
+        : command === 'transpose-down'
+          ? -1
+          : command === 'transpose-octave-up'
+            ? 12
+            : -12;
+    const offset = pitchOffset(
+      editor.project.space,
+      semitones,
+      representativeProjection(transform),
+    );
+    if (!offset.ok) {
+      addNotice(offset.error.message);
+      return;
+    }
+    commitNoteCommand(
+      transposeNotes(targets, semitones, offset.value, context),
+      targets[0]?.note.id,
+    );
+  }
+
+  function pasteRoutes(notes: readonly Note[]): Readonly<{
+    tracks: readonly TrackId[];
+    missingSource: boolean;
+  }> {
+    let missingSource = false;
+    const tracks = notes.map((note) => {
+      if (!editor.session.pasteToSourceTrack) return editor.session.editTrackId;
+      const source = trackOf(note.trackId);
+      if (source !== undefined && !isPercussionTrack(source)) return source.id;
+      if (source === undefined) missingSource = true;
+      return editor.session.editTrackId;
+    });
+    return Object.freeze({ tracks: Object.freeze(tracks), missingSource });
+  }
+
+  function finishPaste(notes: readonly Note[]): void {
+    const ids = makeNoteIds(notes.length);
+    if (ids === null) return;
+    const routes = pasteRoutes(notes);
+    const routeById = new Map(
+      notes.map((note, index) => [note, routes.tracks[index]]),
+    );
+    const context = noteCommandContext();
+    if (context === null) return;
+    const commit = pasteNotes(
+      notes,
+      ids,
+      editor.session.editHead,
+      (note) => routeById.get(note) ?? editor.session.editTrackId,
+      context,
+    );
+    if (!commitNoteCommand(commit)) return;
+    if (routes.missingSource)
+      addNotice(
+        'コピー元のトラックがないノートを編集対象へ貼り付けました。',
+        'info',
+      );
+  }
+
+  function pasteFromClipboard(): void {
+    if (isPlaybackLocked() || isGestureActive() || clipboard.length === 0)
+      return;
+    const routes = pasteRoutes(clipboard);
+    const lockedTrackIds = [...new Set(routes.tracks)].filter((id) => {
+      const track = trackOf(id);
+      return track !== undefined && !isTrackEditable(editor.session, track);
+    });
+    if (lockedTrackIds.length > 0) {
+      pendingPasteUnlock = Object.freeze(lockedTrackIds);
+      pendingPasteNotes = Object.freeze([...clipboard]);
+      return;
+    }
+    finishPaste(clipboard);
+  }
+
+  function copySelection(): void {
+    if (editor.session.selection.length === 0) return;
+    const selected = new Set(editor.session.selection);
+    clipboard = Object.freeze(
+      editor.project.notes.filter((note) => selected.has(note.id)),
+    );
+  }
+
+  function cutSelection(): void {
+    if (isPlaybackLocked()) return;
+    const notes = selectedNotesInProjectOrder();
+    if (notes.length === 0) return;
+    clipboard = Object.freeze([...notes]);
+    const result = commitEdit(
+      editor,
+      { type: 'delete-notes', ids: Object.freeze(notes.map(({ id }) => id)) },
+      { selection: Object.freeze([]) },
+    );
+    if (result.ok) editor = result.value;
+    else addNotice(result.error.message);
+  }
+
+  function duplicateSelection(): void {
+    if (isPlaybackLocked() || isGestureActive()) return;
+    const notes = selectedNotesInSelectionOrder();
+    if (notes.length === 0) return;
+    const ids = makeNoteIds(notes.length);
+    if (ids === null) return;
+    const context = noteCommandContext();
+    if (context === null) return;
+    commitNoteCommand(duplicateNotes(notes, ids, context));
   }
 
   function cancelSelectionOrGesture(): void {
@@ -1461,6 +1735,28 @@ export function createEditor(
       case 'next-edit-track':
         cycleEditTrack(1);
         return;
+      case 'transpose-up':
+      case 'transpose-down':
+      case 'transpose-octave-up':
+      case 'transpose-octave-down':
+      case 'move-selection-left':
+      case 'move-selection-right':
+      case 'shorten-selection':
+      case 'lengthen-selection':
+        editSelectedNotes(command.command);
+        return;
+      case 'copy':
+        copySelection();
+        return;
+      case 'cut':
+        cutSelection();
+        return;
+      case 'paste':
+        pasteFromClipboard();
+        return;
+      case 'duplicate':
+        duplicateSelection();
+        return;
     }
   }
 
@@ -1490,6 +1786,8 @@ export function createEditor(
       const previousPlayHead = playHead;
       const previousPendingReplace = pendingReplace;
       const previousLoading = loading;
+      const previousClipboard = clipboard;
+      const previousPendingPasteUnlock = pendingPasteUnlock;
 
       switch (intent.type) {
         case 'pointer-down':
@@ -1542,6 +1840,33 @@ export function createEditor(
           break;
         case 'cancel-replace':
           if (pendingReplace) pendingReplace = false;
+          break;
+        case 'set-paste-to-source-track':
+          updateSession({ pasteToSourceTrack: intent.value });
+          break;
+        case 'confirm-paste-unlock': {
+          if (pendingPasteUnlock === null) break;
+          const trackIds = pendingPasteUnlock;
+          const notes = pendingPasteNotes;
+          pendingPasteUnlock = null;
+          pendingPasteNotes = null;
+          updateTrackViews((views) => {
+            for (const id of trackIds) {
+              const track = trackOf(id);
+              if (track === undefined || isPercussionTrack(track)) continue;
+              views[id] = Object.freeze({
+                ...trackViewOf(editor.session, id),
+                locked: false,
+                visible: true,
+              });
+            }
+          });
+          if (notes !== null && !isPlaybackLocked()) finishPaste(notes);
+          break;
+        }
+        case 'cancel-paste-unlock':
+          pendingPasteUnlock = null;
+          pendingPasteNotes = null;
           break;
         case 'set-edit-track':
           setEditTrack(intent.trackId);
@@ -1716,6 +2041,8 @@ export function createEditor(
         previousPlayHead,
         previousPendingReplace,
         previousLoading,
+        previousClipboard,
+        previousPendingPasteUnlock,
       );
     },
     dispose(): void {

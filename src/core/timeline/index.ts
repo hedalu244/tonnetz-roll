@@ -11,6 +11,7 @@ export {
   gridLineAt,
   gridLineBefore,
   gridShiftNear,
+  gridShiftAtLeast,
   gridLinesIn,
   gridMap,
   gridRoundsToTicks,

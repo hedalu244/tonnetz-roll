@@ -26,6 +26,7 @@ export type EditorSession = Readonly<{
   headAfterInsert: HeadAfterInsert;
   snapEnabled: boolean;
   followPlayback: boolean;
+  pasteToSourceTrack: boolean;
   grid: GridSpec;
   viewport: EditorViewport;
 }>;

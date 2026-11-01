@@ -1,0 +1,296 @@
+import { describe, expect, test } from 'vitest';
+import {
+  duplicateNotes,
+  pasteNotes,
+  resizeNoteEnds,
+  shiftNotes,
+  transposeNotes,
+  type NoteCommandContext,
+} from '../../src/application/interaction';
+import {
+  makeDuration,
+  makeMidiNote,
+  makeNote,
+  makeNoteId,
+  makeTick,
+  makeVelocity,
+} from '../../src/core/model';
+import type { Note, Project, Tick, TrackId } from '../../src/core/model';
+import { pitchFromMidi } from '../../src/core/pitch';
+import { gridMap } from '../../src/core/timeline';
+import {
+  createDefaultProject,
+  DEFAULT_MIDI_REFERENCE,
+  DEFAULT_TONNETZ_HORIZONTAL,
+} from '../../src/composition/defaults';
+import { deepFreeze } from '../fixtures/project';
+
+const baseProject = createDefaultProject();
+const secondTrack = Object.freeze({
+  id: 'track-2' as TrackId,
+  name: 'Track 2',
+  midiChannel: 1,
+});
+const project: Project = deepFreeze({
+  ...baseProject,
+  tracks: [...baseProject.tracks, secondTrack],
+  notes: [],
+});
+const projection = deepFreeze({
+  basisId: project.space.basis.id,
+  horizontalForm: DEFAULT_TONNETZ_HORIZONTAL,
+});
+
+function required<T>(result: { ok: true; value: T } | { ok: false }): T {
+  if (!result.ok) throw new Error('note command fixture is invalid');
+  return result.value;
+}
+
+function note(
+  id: string,
+  midiNumber: number,
+  start: number,
+  duration: number,
+  trackId: TrackId = project.tracks[0]!.id,
+): Note {
+  const pitch = required(
+    pitchFromMidi(
+      project.space,
+      required(makeMidiNote(midiNumber)),
+      DEFAULT_MIDI_REFERENCE,
+      projection,
+    ),
+  );
+  return required(
+    makeNote(
+      {
+        id: required(makeNoteId(id)),
+        trackId,
+        pitch,
+        start: required(makeTick(start)),
+        duration: required(makeDuration(duration)),
+        velocity: required(makeVelocity(96)),
+      },
+      project,
+    ),
+  );
+}
+
+function context(
+  headAfterInsert: NoteCommandContext['headAfterInsert'] = 'drag-start',
+  minDuration = 1,
+  kind: 'straight' | 'triplet' = 'straight',
+): NoteCommandContext {
+  return deepFreeze({
+    grid: gridMap(project, { noteQuarters: 0.25, kind, swing: 0 }),
+    minDuration: required(makeDuration(minDuration)),
+    headAfterInsert,
+  });
+}
+
+function target(value: Note, midi: number) {
+  return deepFreeze({ note: value, midi: required(makeMidiNote(midi)) });
+}
+
+describe('C05 note commands', () => {
+  test('transposes selected notes and places the head at either range edge', () => {
+    const first = note('first', 60, 240, 240);
+    const second = note('second', 64, 480, 120);
+    const targets = deepFreeze([target(first, 60), target(second, 64)]);
+    const original = structuredClone(targets);
+
+    const startResult = transposeNotes(
+      targets,
+      1,
+      { u: 1, v: 0 },
+      context('drag-start'),
+    );
+    const endResult = transposeNotes(
+      targets,
+      1,
+      { u: 1, v: 0 },
+      context('drag-end'),
+    );
+
+    expect(startResult?.command).toMatchObject({ type: 'replace-notes' });
+    expect(startResult?.after).toEqual({
+      selection: ['first', 'second'],
+      editHead: 240,
+    });
+    expect(endResult?.after.editHead).toBe(600);
+    const changed = startResult?.command;
+    if (changed?.type !== 'replace-notes') throw new Error('expected replace');
+    const reversed = transposeNotes(
+      deepFreeze([
+        target(changed.notes[0]!, 61),
+        target(changed.notes[1]!, 65),
+      ]),
+      -1,
+      { u: -1, v: 0 },
+      context(),
+    );
+    if (reversed?.command?.type !== 'replace-notes')
+      throw new Error('expected reverse replace');
+    expect(reversed.command.notes).toEqual([first, second]);
+    expect(targets).toEqual(original);
+  });
+
+  test('rejects transposition outside MIDI range', () => {
+    expect(
+      transposeNotes(
+        [target(note('top', 127, 0, 240), 127)],
+        1,
+        { u: 1, v: 0 },
+        context(),
+      ),
+    ).toBeNull();
+  });
+
+  test('moves by one grid cell, preserves offsets, and stops at time zero', () => {
+    const first = note('first', 60, 500, 120);
+    const second = note('second', 64, 740, 120);
+    const moved = shiftNotes(deepFreeze([first, second]), -1, context());
+    const movedEnd = shiftNotes(
+      deepFreeze([first, second]),
+      1,
+      context('drag-end'),
+    );
+    if (moved?.command?.type !== 'replace-notes')
+      throw new Error('expected shifted notes');
+    if (movedEnd?.command?.type !== 'replace-notes')
+      throw new Error('expected forward shifted notes');
+    expect(moved.command.notes.map(({ start }) => start)).toEqual([260, 500]);
+    expect(moved.after.editHead).toBe(260);
+    expect(movedEnd.command.notes.map(({ start }) => start)).toEqual([
+      740, 980,
+    ]);
+    expect(movedEnd.after.editHead).toBe(1100);
+    expect(shiftNotes([note('at-zero', 60, 0, 120)], -1, context())).toBeNull();
+    expect(
+      shiftNotes([note('near-zero', 60, 120, 120)], -1, context()),
+    ).toBeNull();
+  });
+
+  test('resizes each end independently, honors minimum length, and steps triplets', () => {
+    const eligible = note('eligible', 60, 120, 480);
+    const unchanged = note('unchanged', 62, 0, 240);
+    const tooShort = note('too-short', 64, 120, 360);
+    const resized = resizeNoteEnds(
+      deepFreeze([eligible, unchanged, tooShort]),
+      -1,
+      context('drag-end', 240),
+    );
+    if (resized?.command?.type !== 'replace-notes')
+      throw new Error('expected resized notes');
+    expect(resized.command.notes.map(({ duration }) => duration)).toEqual([
+      240, 240, 360,
+    ]);
+    const triplet = resizeNoteEnds(
+      [note('triplet', 60, 80, 320)],
+      1,
+      context('drag-start', 1, 'triplet'),
+    );
+    if (triplet?.command?.type !== 'replace-notes')
+      throw new Error('expected triplet resize');
+    expect(triplet.command.notes[0]?.duration).toBe(480);
+    expect(triplet.after.editHead).toBe(80);
+  });
+
+  test('duplicates the range rounded up to whole cells and retains tracks', () => {
+    const first = note('first', 60, 0, 250);
+    const second = note('second', 64, 100, 150, secondTrack.id);
+    const duplicated = duplicateNotes(
+      deepFreeze([first, second]),
+      deepFreeze([
+        required(makeNoteId('copy-first')),
+        required(makeNoteId('copy-second')),
+      ]),
+      context('drag-end'),
+    );
+    const duplicatedStart = duplicateNotes(
+      deepFreeze([first, second]),
+      deepFreeze([
+        required(makeNoteId('copy-start-first')),
+        required(makeNoteId('copy-start-second')),
+      ]),
+      context('drag-start'),
+    );
+    if (duplicated?.command?.type !== 'insert-notes')
+      throw new Error('expected inserted notes');
+    if (duplicatedStart?.command?.type !== 'insert-notes')
+      throw new Error('expected duplicate with start head');
+    expect(duplicated.command.notes.map(({ start }) => start)).toEqual([
+      480, 580,
+    ]);
+    expect(duplicated.command.notes.map(({ trackId }) => trackId)).toEqual([
+      first.trackId,
+      second.trackId,
+    ]);
+    expect(duplicated.after).toEqual({ selection: 'affected', editHead: 730 });
+    expect(duplicatedStart.after).toEqual({
+      selection: 'affected',
+      editHead: 480,
+    });
+    expect(duplicateNotes([first], [], context())).toBeNull();
+  });
+
+  test('pastes at the head, remaps tracks, and keeps note coordinates', () => {
+    const first = note('source-a', 60, 480, 120);
+    const second = note('source-b', 64, 600, 240, secondTrack.id);
+    const pasted = pasteNotes(
+      deepFreeze([first, second]),
+      deepFreeze([
+        required(makeNoteId('paste-a')),
+        required(makeNoteId('paste-b')),
+      ]),
+      1000 as Tick,
+      () => secondTrack.id,
+      context('drag-end'),
+    );
+    const pastedStart = pasteNotes(
+      deepFreeze([first, second]),
+      deepFreeze([
+        required(makeNoteId('paste-start-a')),
+        required(makeNoteId('paste-start-b')),
+      ]),
+      1000 as Tick,
+      () => secondTrack.id,
+      context('drag-start'),
+    );
+    if (pasted?.command?.type !== 'insert-notes')
+      throw new Error('expected pasted notes');
+    if (pastedStart?.command?.type !== 'insert-notes')
+      throw new Error('expected paste with start head');
+    expect(pasted.command.notes.map(({ start }) => start)).toEqual([
+      1000, 1120,
+    ]);
+    expect(pasted.command.notes.map(({ trackId }) => trackId)).toEqual([
+      secondTrack.id,
+      secondTrack.id,
+    ]);
+    expect(pasted.command.notes.map(({ pitch }) => pitch.coord)).toEqual([
+      first.pitch.coord,
+      second.pitch.coord,
+    ]);
+    expect(pasted.after).toEqual({ selection: 'affected', editHead: 1360 });
+    expect(pastedStart.after).toEqual({
+      selection: 'affected',
+      editHead: 1000,
+    });
+  });
+
+  test('does not mutate deeply frozen note inputs', () => {
+    const source = deepFreeze([note('immutable', 60, 480, 240)]);
+    const before = structuredClone(source);
+    duplicateNotes(source, [required(makeNoteId('copy'))], context());
+    pasteNotes(
+      source,
+      [required(makeNoteId('paste'))],
+      960 as Tick,
+      (item) => item.trackId,
+      context(),
+    );
+    expect(source).toEqual(before);
+    expect(Object.isFrozen(source[0])).toBe(true);
+  });
+});

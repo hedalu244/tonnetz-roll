@@ -80,6 +80,62 @@ describe('C05 shortcuts', () => {
     expect(
       resolveShortcut(chord('PageDown', { alt: true }), idle, keymap),
     ).toBe('next-edit-track');
+    expect(resolveShortcut(chord('ArrowUp'), idle, keymap)).toBe(
+      'transpose-up',
+    );
+    expect(resolveShortcut(chord('ArrowDown'), idle, keymap)).toBe(
+      'transpose-down',
+    );
+    expect(
+      resolveShortcut(chord('ArrowUp', { shift: true }), idle, keymap),
+    ).toBe('transpose-octave-up');
+    expect(
+      resolveShortcut(
+        chord('ArrowUp', { meta: true, shift: true }),
+        idle,
+        keymap,
+      ),
+    ).toBe('transpose-octave-up');
+    expect(
+      resolveShortcut(chord('ArrowDown', { shift: true }), idle, keymap),
+    ).toBe('transpose-octave-down');
+    expect(
+      resolveShortcut(chord('ArrowLeft', { shift: true }), idle, keymap),
+    ).toBe('move-selection-left');
+    expect(
+      resolveShortcut(
+        chord('ArrowRight', { meta: true, shift: true }),
+        idle,
+        keymap,
+      ),
+    ).toBe('move-selection-right');
+    expect(
+      resolveShortcut(
+        chord('ArrowLeft', { ctrl: true, shift: true }),
+        idle,
+        keymap,
+      ),
+    ).toBe('shorten-selection');
+    expect(
+      resolveShortcut(
+        chord('ArrowRight', { ctrl: true, shift: true }),
+        idle,
+        keymap,
+      ),
+    ).toBe('lengthen-selection');
+    for (const [key, command] of [
+      ['c', 'copy'],
+      ['x', 'cut'],
+      ['v', 'paste'],
+      ['d', 'duplicate'],
+    ] as const) {
+      expect(resolveShortcut(chord(key, { ctrl: true }), idle, keymap)).toBe(
+        command,
+      );
+      expect(resolveShortcut(chord(key, { meta: true }), idle, keymap)).toBe(
+        command,
+      );
+    }
     expect(resolveShortcut(chord('Escape'), idle, keymap)).toBe('cancel');
   });
 
@@ -192,5 +248,28 @@ describe('C05 shortcuts', () => {
     expect(
       resolveShortcut(chord('PageDown', { alt: true }), context, keymap),
     ).toBe('next-edit-track');
+    expect(resolveShortcut(chord('c', { ctrl: true }), context, keymap)).toBe(
+      'copy',
+    );
+    for (const command of [
+      'transpose-up',
+      'transpose-down',
+      'transpose-octave-up',
+      'transpose-octave-down',
+      'move-selection-left',
+      'move-selection-right',
+      'shorten-selection',
+      'lengthen-selection',
+      'cut',
+      'paste',
+      'duplicate',
+    ] as const) {
+      expect(resolveShortcut(keymap[command][0]!, context, keymap)).toBeNull();
+    }
+    const gesture = { ...idle, gestureActive: true };
+    expect(
+      resolveShortcut(chord('c', { ctrl: true }), gesture, keymap),
+    ).toBeNull();
+    expect(resolveShortcut(chord('ArrowUp'), gesture, keymap)).toBeNull();
   });
 });

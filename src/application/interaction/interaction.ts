@@ -11,10 +11,8 @@ import { sameNote } from '../../core/edit';
 import type { EditCommand } from '../../core/edit';
 import type {
   LatticePitch,
-  LatticeCoord,
   Note,
   NoteId,
-  MidiNote,
   MusicalSpace,
   Tick,
   TickDuration,
@@ -30,6 +28,10 @@ import {
   gridShiftNear,
 } from '../../core/timeline';
 import { pitchOffset } from '../../core/pitch';
+import { addNoteOffset, noteRangeHead } from './note-commands';
+import type { GestureCommit, NoteEditTarget } from './note-commands';
+
+export type { GestureCommit, NoteEditTarget } from './note-commands';
 import type {
   EditSessionPatch,
   EditorState,
@@ -81,8 +83,6 @@ export type MarqueeStart = Readonly<{
   bounds: Rect;
   dragThresholdPx: number;
 }>;
-
-export type NoteEditTarget = Readonly<{ note: Note; midi: MidiNote }>;
 
 export type NoteEditStart = Readonly<{
   kind: 'move' | 'resize-start' | 'resize-end';
@@ -147,11 +147,6 @@ export type GestureInput =
       modifiers: GestureModifiers;
     }>
   | Readonly<{ type: 'cancel'; reason: CancelReason }>;
-
-export type GestureCommit = Readonly<{
-  command: EditCommand | null;
-  after: EditSessionPatch;
-}>;
 
 export type AuditionRequest =
   | Readonly<{
@@ -230,6 +225,9 @@ export type EditorIntent =
   | Readonly<{ type: 'show-all-tracks' }>
   | Readonly<{ type: 'shortcut'; command: ShortcutCommand }>
   | Readonly<{ type: 'set-head-after-insert'; value: HeadAfterInsert }>
+  | Readonly<{ type: 'set-paste-to-source-track'; value: boolean }>
+  | Readonly<{ type: 'confirm-paste-unlock' }>
+  | Readonly<{ type: 'cancel-paste-unlock' }>
   | Readonly<{ type: 'set-snap-enabled'; value: boolean }>
   | Readonly<{ type: 'set-follow-playback'; value: boolean }>
   | Readonly<{ type: 'zoom-time'; factor: number; anchorX: number }>
@@ -258,6 +256,8 @@ export type AppSnapshot = Readonly<{
   canUndo: boolean;
   canRedo: boolean;
   pendingReplace: boolean;
+  canPaste: boolean;
+  pendingPasteUnlock: readonly string[] | null;
   loading: boolean;
   notices: readonly Notice[];
   trackRows: readonly TrackRow[];
@@ -512,21 +512,9 @@ function noteEditResults(
         )
       : Math.max(minDelta, Math.floor(requestedDelta + 0.5));
     const delta = Math.min(maxDelta, rawDelta);
-    const results = context.targets.map(({ note }) => {
-      const u = note.pitch.coord.u + offset.value.u;
-      const v = note.pitch.coord.v + offset.value.v;
-      if (!Number.isSafeInteger(u) || !Number.isSafeInteger(v)) return note;
-      const start = makeTick(note.start + delta);
-      if (!start.ok) return note;
-      return Object.freeze({
-        ...note,
-        pitch: Object.freeze({
-          ...note.pitch,
-          coord: Object.freeze({ u, v }) as LatticeCoord,
-        }),
-        start: start.value,
-      });
-    });
+    const results = context.targets.map(
+      ({ note }) => addNoteOffset(note, offset.value, delta) ?? note,
+    );
     return Object.freeze({
       results: Object.freeze(results),
       semitones,
@@ -626,15 +614,9 @@ function noteEditHead(
         : grabbed.start
     ) as Tick;
   if (state.context.headAfterInsert === 'drag-start') {
-    return state.results.reduce(
-      (earliest, note) => Math.min(earliest, note.start),
-      Number.POSITIVE_INFINITY,
-    ) as Tick;
+    return noteRangeHead(state.results, 'drag-start');
   }
-  return state.results.reduce(
-    (latest, note) => Math.max(latest, note.start + note.duration),
-    Number.NEGATIVE_INFINITY,
-  ) as Tick;
+  return noteRangeHead(state.results, 'drag-end');
 }
 
 function commitNoteEdit(
@@ -1025,7 +1007,36 @@ const SHORTCUT_COMMANDS: readonly ShortcutCommand[] = Object.freeze([
   'toggle-edit-track-solo',
   'previous-edit-track',
   'next-edit-track',
+  'transpose-up',
+  'transpose-down',
+  'transpose-octave-up',
+  'transpose-octave-down',
+  'move-selection-left',
+  'move-selection-right',
+  'shorten-selection',
+  'lengthen-selection',
+  'copy',
+  'cut',
+  'paste',
+  'duplicate',
   'cancel',
+]);
+
+const PLAYBACK_DISABLED_COMMANDS: ReadonlySet<ShortcutCommand> = new Set([
+  'delete-selection',
+  'undo',
+  'redo',
+  'transpose-up',
+  'transpose-down',
+  'transpose-octave-up',
+  'transpose-octave-down',
+  'move-selection-left',
+  'move-selection-right',
+  'shorten-selection',
+  'lengthen-selection',
+  'cut',
+  'paste',
+  'duplicate',
 ]);
 
 export function resolveShortcut(
@@ -1042,14 +1053,7 @@ export function resolveShortcut(
       return command === 'cancel' || command === 'toggle-playback'
         ? command
         : null;
-    if (
-      context.playing &&
-      (command === 'delete-selection' ||
-        command === 'undo' ||
-        command === 'redo')
-    ) {
-      return null;
-    }
+    if (context.playing && PLAYBACK_DISABLED_COMMANDS.has(command)) return null;
     return command;
   }
   return null;

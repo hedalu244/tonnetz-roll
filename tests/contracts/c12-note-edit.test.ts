@@ -79,12 +79,15 @@ function note(
   );
 }
 
-function audioPort(): AudioPort {
+function audioPort(onSchedule: () => void = () => undefined): AudioPort {
   const now = required(makeAudioSeconds(0));
   return {
     ensureReady: async () => ok(undefined),
     now: () => now,
-    schedule: () => ok(undefined),
+    schedule: () => {
+      onSchedule();
+      return ok(undefined);
+    },
     cancelRun: () => undefined,
     cancelVoices: () => undefined,
     stopAll: () => undefined,
@@ -100,6 +103,7 @@ function runtime(
     let value = 0;
     return () => `edit-${++value}`;
   })(),
+  onSchedule: () => void = () => undefined,
 ): EditorController {
   const session = createDefaultSession(project);
   const initial: EditorInitialState = deepFreeze({
@@ -118,7 +122,7 @@ function runtime(
   return createEditor(initial, {
     nextNoteId: ids,
     nextRunId: () => 'note-edit-run',
-    audio: audioPort(),
+    audio: audioPort(onSchedule),
     timers: TIMERS,
     midiFiles: { open: async () => ok(null) },
     decodeMidi: () => ({
@@ -184,6 +188,56 @@ function noteProject() {
 }
 
 describe('C12 note edit runtime', () => {
+  test('keyboard edits honor both head settings, undo, and audition a transposition once', async () => {
+    const project = noteProject();
+    const selection = [required(makeNoteId('move-me'))];
+    let schedules = 0;
+    const editor = runtime(
+      project,
+      selection,
+      {
+        session: {
+          ...createDefaultSession(project),
+          editHead: 100 as Tick,
+          headAfterInsert: 'drag-start',
+        },
+      },
+      undefined,
+      () => schedules++,
+    );
+
+    dispatchEditorIntent(editor, { type: 'shortcut', command: 'transpose-up' });
+    await Promise.resolve();
+    await Promise.resolve();
+    const transposed = editor.getSnapshot();
+    expect(transposed.editor.project.notes[0]?.pitch).not.toEqual(
+      project.notes[0]?.pitch,
+    );
+    expect(transposed.editor.session.editHead).toBe(480);
+    expect(transposed.editor.history.past).toHaveLength(1);
+    expect(schedules).toBe(1);
+
+    dispatchEditorIntent(editor, { type: 'shortcut', command: 'undo' });
+    expect(editor.getSnapshot().editor.project.notes).toEqual(project.notes);
+    expect(editor.getSnapshot().editor.session.editHead).toBe(100);
+
+    dispatchEditorIntent(editor, {
+      type: 'set-head-after-insert',
+      value: 'drag-end',
+    });
+    dispatchEditorIntent(editor, {
+      type: 'shortcut',
+      command: 'move-selection-right',
+    });
+    expect(editor.getSnapshot().editor.project.notes[0]?.start).toBe(720);
+    expect(editor.getSnapshot().editor.session.editHead).toBe(960);
+    expect(editor.getSnapshot().editor.history.past).toHaveLength(1);
+    dispatchEditorIntent(editor, { type: 'shortcut', command: 'undo' });
+    expect(editor.getSnapshot().editor.project.notes).toEqual(project.notes);
+    expect(editor.getSnapshot().editor.session.editHead).toBe(100);
+    editor.dispose();
+  });
+
   test('commits a drag as one undoable edit and Escape leaves history and head alone', () => {
     const project = noteProject();
     const session = {

@@ -40,6 +40,18 @@ export type ShortcutCommand =
   | 'toggle-edit-track-solo'
   | 'previous-edit-track'
   | 'next-edit-track'
+  | 'transpose-up'
+  | 'transpose-down'
+  | 'transpose-octave-up'
+  | 'transpose-octave-down'
+  | 'move-selection-left'
+  | 'move-selection-right'
+  | 'shorten-selection'
+  | 'lengthen-selection'
+  | 'copy'
+  | 'cut'
+  | 'paste'
+  | 'duplicate'
   | 'cancel';
 
 export type KeyChord = Readonly<{

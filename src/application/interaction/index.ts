@@ -32,4 +32,12 @@ export {
   reduceHeadScrub,
   resolveShortcut,
 } from './interaction';
+export {
+  duplicateNotes,
+  pasteNotes,
+  resizeNoteEnds,
+  shiftNotes,
+  transposeNotes,
+} from './note-commands';
+export type { NoteCommandContext } from './note-commands';
 export type { KeyChord, Keymap, ShortcutCommand } from '../config';

@@ -288,6 +288,44 @@ export function gridSteps(
   return Number.isSafeInteger(result) && result >= 0 ? (result as Tick) : null;
 }
 
+function firstStepAtLeast(
+  map: GridMap,
+  tick: Tick,
+  distance: number,
+  minimumOrdinal: number,
+): number {
+  const ordinalLimit = 2 ** 52;
+  let low = minimumOrdinal;
+  let high = ordinalLimit;
+  while (low < high) {
+    const middle = Math.floor((low + high) / 2);
+    const shifted = gridSteps(map, tick, middle);
+    const shift =
+      shifted === null ? (middle < 0 ? -Infinity : Infinity) : shifted - tick;
+    if (shift >= distance) high = middle;
+    else low = middle + 1;
+  }
+  return low;
+}
+
+export function gridShiftAtLeast(
+  map: GridMap,
+  tick: Tick,
+  distance: number,
+): number {
+  if (
+    !validMap(map) ||
+    !Number.isSafeInteger(tick) ||
+    tick < 0 ||
+    !Number.isFinite(distance)
+  ) {
+    return 0;
+  }
+  const ordinal = firstStepAtLeast(map, tick, distance, 1);
+  const shifted = gridSteps(map, tick, ordinal);
+  return shifted === null ? 0 : shifted - tick;
+}
+
 export function gridShiftNear(
   map: GridMap,
   tick: Tick,
@@ -306,21 +344,7 @@ export function gridShiftNear(
 
   const target = Math.max(delta, minDelta);
   const ordinalLimit = 2 ** 52;
-  const firstAtOrAbove = (value: number): number => {
-    let low = -ordinalLimit;
-    let high = ordinalLimit;
-    while (low < high) {
-      const middle = Math.floor((low + high) / 2);
-      const shifted = gridSteps(map, tick, middle);
-      const shift =
-        shifted === null ? (middle < 0 ? -Infinity : Infinity) : shifted - tick;
-      if (shift >= value) high = middle;
-      else low = middle + 1;
-    }
-    return low;
-  };
-
-  const upperOrdinal = firstAtOrAbove(target);
+  const upperOrdinal = firstStepAtLeast(map, tick, target, -ordinalLimit);
   const candidates = [upperOrdinal - 1, upperOrdinal]
     .filter((ordinal) => Math.abs(ordinal) <= ordinalLimit)
     .map((ordinal) => {

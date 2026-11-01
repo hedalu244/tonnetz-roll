@@ -31,6 +31,7 @@ export function App({
   );
   const { ref, size } = useElementSize<HTMLDivElement>();
   const replaceDialog = useRef<HTMLDialogElement>(null);
+  const pasteUnlockDialog = useRef<HTMLDialogElement>(null);
   const onIntent = controller.dispatch;
 
   useEffect(() => {
@@ -50,6 +51,14 @@ export function App({
     if (snapshot.pendingReplace && !dialog.open) dialog.showModal();
     if (!snapshot.pendingReplace && dialog.open) dialog.close();
   }, [snapshot.pendingReplace]);
+
+  useEffect(() => {
+    const dialog = pasteUnlockDialog.current;
+    if (dialog === null) return;
+    if (snapshot.pendingPasteUnlock !== null && !dialog.open)
+      dialog.showModal();
+    if (snapshot.pendingPasteUnlock === null && dialog.open) dialog.close();
+  }, [snapshot.pendingPasteUnlock]);
 
   useEffect(() => {
     const stop = () => onIntent({ type: 'app-hidden' });
@@ -380,12 +389,41 @@ export function App({
           </button>
         </div>
       </dialog>
+      <dialog
+        ref={pasteUnlockDialog}
+        aria-labelledby="paste-unlock-dialog-title"
+        onCancel={(event) => {
+          event.preventDefault();
+          dispatch({ type: 'cancel-paste-unlock' });
+        }}
+      >
+        <h2 id="paste-unlock-dialog-title">ロックを解除して貼り付けますか？</h2>
+        <p>
+          {snapshot.pendingPasteUnlock?.join('、')}
+          のロックと非表示を解除して貼り付けます。
+        </p>
+        <div className="dialog-actions">
+          <button
+            type="button"
+            onClick={() => dispatch({ type: 'confirm-paste-unlock' })}
+          >
+            はい
+          </button>
+          <button
+            type="button"
+            onClick={() => dispatch({ type: 'cancel-paste-unlock' })}
+          >
+            いいえ
+          </button>
+        </div>
+      </dialog>
       <div className="editor-workspace">
         <TrackPanel
           rows={snapshot.trackRows}
           width={viewConfig.trackPanelWidthPx}
           collapsedWidth={viewConfig.trackPanelCollapsedWidthPx}
           notePaletteLength={notePaletteLength}
+          pasteToSourceTrack={snapshot.editor.session.pasteToSourceTrack}
           onIntent={onIntent}
         />
         <div className="editor-frame" ref={ref}>

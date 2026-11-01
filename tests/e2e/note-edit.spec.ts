@@ -1,4 +1,34 @@
 import { expect, test } from '@playwright/test';
+import { smfBytes, smfEvent, smfTrack } from '../fixtures/smf';
+
+function noteEditMidi(): Uint8Array {
+  return smfBytes(
+    [
+      smfTrack(
+        smfEvent.trackName(0, 'Melody'),
+        smfEvent.noteOn(0, 0, 60, 96),
+        smfEvent.noteOff(960, 0, 60),
+      ),
+      smfTrack(
+        smfEvent.trackName(0, 'Harmony'),
+        smfEvent.noteOn(0, 1, 64, 88),
+        smfEvent.noteOff(960, 1, 64),
+      ),
+    ],
+    { format: 1, ppq: 480 },
+  );
+}
+
+async function openNoteEditMidi(page: import('@playwright/test').Page) {
+  const chooserPromise = page.waitForEvent('filechooser');
+  await page.getByRole('button', { name: 'MIDI を開く' }).click();
+  const chooser = await chooserPromise;
+  await chooser.setFiles({
+    name: 'note-edit.mid',
+    mimeType: 'audio/midi',
+    buffer: Buffer.from(noteEditMidi()),
+  });
+}
 
 test('moves, resizes, copies, and deletes piano-roll notes', async ({
   page,
@@ -86,4 +116,74 @@ test('moves, resizes, copies, and deletes piano-roll notes', async ({
     duplicateBounds.y + duplicateBounds.height / 2,
   );
   await expect(page.locator('.piano-note')).toHaveCount(1);
+});
+
+test('edits notes with shortcuts, copies and duplicates, and confirms source-track unlock', async ({
+  page,
+}) => {
+  await page.goto('/');
+  const roll = await page.getByTestId('piano-roll-area').boundingBox();
+  const row = await page.locator('.piano-row[data-midi="48"]').boundingBox();
+  if (roll === null || row === null)
+    throw new Error('ピアノロールの座標を取得できません。');
+  await page.mouse.click(roll.x + 60, row.y + row.height / 2);
+  await expect(page.locator('.piano-note')).toHaveCount(1);
+  const original = await page.locator('.piano-note').first().boundingBox();
+  if (original === null) throw new Error('入力したノートがありません。');
+
+  await page.keyboard.press('ArrowUp');
+  await expect(page.locator('.piano-note[data-midi="49"]')).toHaveCount(1);
+  await page.keyboard.press('Shift+ArrowLeft');
+  const moved = await page.locator('.piano-note[data-midi="49"]').boundingBox();
+  if (moved === null) throw new Error('移動後のノートがありません。');
+  expect(moved.x).toBeCloseTo(original.x - 30, 0);
+  await page.getByRole('button', { name: '曲の末尾へ' }).click();
+  await page.keyboard.press('Control+c');
+  await page.keyboard.press('Control+v');
+  await expect(page.locator('.piano-note')).toHaveCount(2);
+  await page.keyboard.press('Control+d');
+  await expect(page.locator('.piano-note')).toHaveCount(3);
+
+  await page.goto('/');
+  await openNoteEditMidi(page);
+  await expect(page.locator('.piano-note[data-midi="64"]')).toHaveCount(1);
+  const harmonyLock = page.getByRole('button', { name: 'Harmony をロック' });
+  await harmonyLock.click();
+  await page.locator('.piano-note[data-midi="64"]').click();
+  await expect(page.locator('.piano-note[data-midi="64"]')).toHaveAttribute(
+    'data-selected',
+    'true',
+  );
+  await page.keyboard.press('Control+c');
+  await page.getByRole('button', { name: 'Melody', exact: true }).click();
+  await harmonyLock.click();
+  await page.getByRole('button', { name: 'Harmony を表示' }).click();
+  const pasteToSource = page.getByRole('button', {
+    name: 'コピー元のトラックに貼り付け',
+  });
+  await pasteToSource.click();
+  await expect(pasteToSource).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('button', { name: '曲の末尾へ' }).click();
+
+  await page.keyboard.press('Control+v');
+  const dialog = page.getByRole('dialog', {
+    name: 'ロックを解除して貼り付けますか？',
+  });
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toContainText('Harmony');
+  await dialog.getByRole('button', { name: 'いいえ' }).click();
+  await expect(dialog).toBeHidden();
+  await page.keyboard.press('Control+v');
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await page.keyboard.press('Control+v');
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole('button', { name: 'はい' }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.locator('.piano-note')).toHaveCount(3);
+  await expect(harmonyLock).toHaveAttribute('aria-pressed', 'false');
+  await expect(
+    page.getByRole('button', { name: 'Harmony を表示' }),
+  ).toHaveAttribute('aria-pressed', 'true');
 });

@@ -45,6 +45,7 @@ export const MIN_NOTE_DURATION_TICKS = 1 satisfies number;
 export const DEFAULT_VELOCITY = 96 as const satisfies number;
 export const DEFAULT_HEAD_AFTER_INSERT = 'drag-start' satisfies HeadAfterInsert;
 export const DEFAULT_FOLLOW_PLAYBACK = true satisfies boolean;
+export const DEFAULT_PASTE_TO_SOURCE_TRACK = false satisfies boolean;
 export const DEFAULT_DRAG_THRESHOLD_PX = 4 satisfies number;
 export const DEFAULT_PITCH_ROW_HEIGHT_PX = 16 satisfies number;
 export const MIN_PITCH_ROW_HEIGHT_PX = 6 satisfies number;
@@ -120,6 +121,48 @@ export function createDefaultKeymap(): Keymap {
     'toggle-edit-track-solo': Object.freeze([chord('s')]),
     'previous-edit-track': Object.freeze([chord('PageUp', { alt: true })]),
     'next-edit-track': Object.freeze([chord('PageDown', { alt: true })]),
+    'transpose-up': Object.freeze([chord('ArrowUp')]),
+    'transpose-down': Object.freeze([chord('ArrowDown')]),
+    'transpose-octave-up': Object.freeze([
+      chord('ArrowUp', { shift: true }),
+      chord('ArrowUp', { meta: true, shift: true }),
+    ]),
+    'transpose-octave-down': Object.freeze([
+      chord('ArrowDown', { shift: true }),
+      chord('ArrowDown', { meta: true, shift: true }),
+    ]),
+    'move-selection-left': Object.freeze([
+      chord('ArrowLeft', { shift: true }),
+      chord('ArrowLeft', { meta: true, shift: true }),
+    ]),
+    'move-selection-right': Object.freeze([
+      chord('ArrowRight', { shift: true }),
+      chord('ArrowRight', { meta: true, shift: true }),
+    ]),
+    'shorten-selection': Object.freeze([
+      chord('ArrowLeft', { ctrl: true, shift: true }),
+      chord('ArrowLeft', { meta: true, ctrl: true, shift: true }),
+    ]),
+    'lengthen-selection': Object.freeze([
+      chord('ArrowRight', { ctrl: true, shift: true }),
+      chord('ArrowRight', { meta: true, ctrl: true, shift: true }),
+    ]),
+    copy: Object.freeze([
+      chord('c', { ctrl: true }),
+      chord('c', { meta: true }),
+    ]),
+    cut: Object.freeze([
+      chord('x', { ctrl: true }),
+      chord('x', { meta: true }),
+    ]),
+    paste: Object.freeze([
+      chord('v', { ctrl: true }),
+      chord('v', { meta: true }),
+    ]),
+    duplicate: Object.freeze([
+      chord('d', { ctrl: true }),
+      chord('d', { meta: true }),
+    ]),
     cancel: Object.freeze([chord('Escape')]),
   });
 }
@@ -282,6 +325,7 @@ export function createDefaultSession(project: Project): EditorSession {
     headAfterInsert: DEFAULT_HEAD_AFTER_INSERT,
     snapEnabled: true,
     followPlayback: DEFAULT_FOLLOW_PLAYBACK,
+    pasteToSourceTrack: DEFAULT_PASTE_TO_SOURCE_TRACK,
     grid: DEFAULT_GRID,
     viewport: {
       scrollTick: 0 as EditorSession['viewport']['scrollTick'],

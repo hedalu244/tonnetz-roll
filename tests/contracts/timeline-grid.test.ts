@@ -10,6 +10,7 @@ import {
   gridRoundsToTicks,
   gridSpanNear,
   gridShiftNear,
+  gridShiftAtLeast,
   gridSteps,
   isValidGridSpec,
   type GridSpec,
@@ -146,6 +147,13 @@ describe('timeline grid', () => {
 
     const swing = gridMap(fourFour, spec(0.5, 'swing', 1 / 3));
     expect(gridShiftNear(swing, 100 as Tick, 800, -100)).toBe(960);
+  });
+
+  test('finds the smallest positive grid shift that reaches a distance', () => {
+    const map = gridMap(fourFour, spec(0.25));
+    expect(gridShiftAtLeast(map, 120 as Tick, 0)).toBe(240);
+    expect(gridShiftAtLeast(map, 120 as Tick, 240)).toBe(240);
+    expect(gridShiftAtLeast(map, 120 as Tick, 250)).toBe(480);
   });
 
   test('validates specs and reports grids that need integer tick rounding', () => {

@@ -8,6 +8,7 @@ export type TrackPanelProps = Readonly<{
   width: number;
   collapsedWidth: number;
   notePaletteLength: number;
+  pasteToSourceTrack: boolean;
   onIntent: (intent: EditorIntent) => void;
 }>;
 
@@ -16,6 +17,7 @@ export function TrackPanel({
   width,
   collapsedWidth,
   notePaletteLength,
+  pasteToSourceTrack,
   onIntent,
 }: TrackPanelProps) {
   const [collapsed, setCollapsed] = useState(false);
@@ -29,6 +31,20 @@ export function TrackPanel({
     >
       <header className="track-panel-header">
         {!collapsed && <h2>トラック</h2>}
+        {!collapsed && (
+          <button
+            type="button"
+            aria-pressed={pasteToSourceTrack}
+            onClick={() =>
+              onIntent({
+                type: 'set-paste-to-source-track',
+                value: !pasteToSourceTrack,
+              })
+            }
+          >
+            コピー元のトラックに貼り付け
+          </button>
+        )}
         <button
           type="button"
           aria-label="すべて表示"

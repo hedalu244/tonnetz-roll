@@ -55,6 +55,7 @@ function session(overrides: Partial<EditorSession> = {}): EditorSession {
     headAfterInsert: 'drag-start',
     snapEnabled: true,
     followPlayback: true,
+    pasteToSourceTrack: false,
     grid: { noteQuarters: 0.25, kind: 'straight', swing: 0 },
     viewport: {
       scrollTick: brandedTick(0),

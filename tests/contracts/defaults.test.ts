@@ -6,6 +6,7 @@ import {
   DEFAULT_AUDITION_MAX_SECONDS,
   DEFAULT_AUDITION_MIN_SECONDS,
   DEFAULT_TONNETZ_HORIZONTAL,
+  DEFAULT_PASTE_TO_SOURCE_TRACK,
   createDefaultProject,
   createDefaultSession,
   createDefaultViewConfig,
@@ -49,6 +50,8 @@ describe('composition defaults', () => {
     expect(session.headAfterInsert).toBe('drag-start');
     expect(session.snapEnabled).toBe(true);
     expect(session.followPlayback).toBe(true);
+    expect(DEFAULT_PASTE_TO_SOURCE_TRACK).toBe(false);
+    expect(session.pasteToSourceTrack).toBe(false);
     expect(session.grid).toEqual({
       noteQuarters: 0.25,
       kind: 'straight',
