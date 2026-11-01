@@ -22,7 +22,7 @@ function required<T>(result: { ok: true; value: T } | { ok: false }): T {
 }
 
 const policy: DurationPolicy = deepFreeze({
-  defaultDuration: required(makeDuration(80)),
+  clickDuration: required(makeDuration(80)),
   minDuration: required(makeDuration(1)),
   dragThresholdPx: 4,
   snap: { enabled: false, gridTicks: 10, rounding: 'nearest' },
@@ -403,7 +403,7 @@ describe('C05 gesture', () => {
     expect(secondEnd.commit).toBeNull();
   });
 
-  test('uses the default length for clicks and a drag exactly at threshold', () => {
+  test('uses clickDuration for clicks and a drag exactly at threshold', () => {
     const click = endAt(begin().state, 40);
     const threshold = endAt(begin().state, 44);
     const backwardThreshold = endAt(begin().state, 36);
@@ -434,6 +434,73 @@ describe('C05 gesture', () => {
     expect(backwardThreshold.commit?.command).toMatchObject({
       type: 'insert-notes',
       notes: [{ start: 100, duration: 80 }],
+    });
+  });
+
+  test('keeps a drag after returning inside the threshold and leaves drag-end at its endpoint', () => {
+    const context = start({
+      durationPolicy: {
+        ...policy,
+        snap: { enabled: true, gridTicks: 12, rounding: 'nearest' },
+      },
+      headAfterInsert: 'drag-end',
+    });
+    const begun = begin(context);
+    const crossed = reduceGesture(
+      begun.state,
+      deepFreeze({ type: 'move', pointerId: 7, point: { x: 45, y: 50 } }),
+    );
+    const returned = reduceGesture(
+      crossed.state,
+      deepFreeze({ type: 'move', pointerId: 7, point: { x: 43, y: 50 } }),
+    );
+    const ended = reduceGesture(
+      returned.state,
+      deepFreeze({ type: 'end', pointerId: 7, point: { x: 43, y: 50 } }),
+    );
+
+    expect(returned.preview).toMatchObject({
+      direction: 'forward',
+      start: 100,
+      duration: 12,
+    });
+    expect(gestureHead(returned.state)).toBe(112);
+    expect(ended.commit?.command).toMatchObject({
+      type: 'insert-notes',
+      notes: [{ start: 100, duration: 12 }],
+    });
+    expect(ended.commit?.after.editHead).toBe(112);
+  });
+
+  test('keeps backward direction after returning inside the threshold', () => {
+    const context = start({
+      durationPolicy: {
+        ...policy,
+        snap: { enabled: true, gridTicks: 12, rounding: 'nearest' },
+      },
+    });
+    const begun = begin(context);
+    const crossed = reduceGesture(
+      begun.state,
+      deepFreeze({ type: 'move', pointerId: 7, point: { x: 35, y: 50 } }),
+    );
+    const returned = reduceGesture(
+      crossed.state,
+      deepFreeze({ type: 'move', pointerId: 7, point: { x: 37, y: 50 } }),
+    );
+    const ended = reduceGesture(
+      returned.state,
+      deepFreeze({ type: 'end', pointerId: 7, point: { x: 37, y: 50 } }),
+    );
+
+    expect(returned.preview).toMatchObject({
+      direction: 'backward',
+      start: 88,
+      duration: 12,
+    });
+    expect(ended.commit?.command).toMatchObject({
+      type: 'insert-notes',
+      notes: [{ start: 88, duration: 12 }],
     });
   });
 
@@ -500,6 +567,24 @@ describe('C05 gesture', () => {
     expect(gestureHead(atZero.state)).toBe(0);
     const zeroCommit = endAt(begin(zeroContext).state, -20);
     expect(zeroCommit.commit).toBeNull();
+
+    const zeroDragged = reduceGesture(
+      begin(zeroContext).state,
+      deepFreeze({ type: 'move', pointerId: 7, point: { x: 35, y: 50 } }),
+    );
+    const zeroNegativeEnd = reduceGesture(
+      zeroDragged.state,
+      deepFreeze({ type: 'end', pointerId: 7, point: { x: 37, y: 50 } }),
+    );
+    const zeroAtAnchorEnd = reduceGesture(
+      zeroDragged.state,
+      deepFreeze({ type: 'end', pointerId: 7, point: { x: 40, y: 50 } }),
+    );
+    expect(zeroNegativeEnd.commit).toBeNull();
+    expect(zeroAtAnchorEnd.commit?.command).toMatchObject({
+      type: 'insert-notes',
+      notes: [{ start: 0, duration: 1 }],
+    });
   });
 
   test('updates the preview when drag direction changes and commits only on end', () => {

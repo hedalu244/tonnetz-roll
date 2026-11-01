@@ -36,7 +36,6 @@ export type KeyChord = Readonly<{
 export type Keymap = Readonly<Record<ShortcutCommand, readonly KeyChord[]>>;
 
 export type InteractionConfig = Readonly<{
-  defaultNoteQuarters: number;
   minDurationTicks: number;
   defaultVelocity: number;
   dragThresholdPx: number;

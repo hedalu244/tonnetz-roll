@@ -279,8 +279,8 @@ export function snapGridTicks(ppq: number, quarters: number): number {
 
 function validDurationPolicy(policy: DurationPolicy): boolean {
   return (
-    Number.isSafeInteger(policy.defaultDuration) &&
-    policy.defaultDuration >= 1 &&
+    Number.isSafeInteger(policy.clickDuration) &&
+    policy.clickDuration >= 1 &&
     Number.isSafeInteger(policy.minDuration) &&
     policy.minDuration >= 1 &&
     Number.isFinite(policy.dragThresholdPx) &&
@@ -296,6 +296,7 @@ export function spanFromDrag(
   dx: number,
   scale: number,
   policy: DurationPolicy,
+  alreadyDragged: boolean,
 ): DragSpan {
   if (
     !Number.isFinite(dx) ||
@@ -305,15 +306,15 @@ export function spanFromDrag(
   ) {
     return Object.freeze({
       direction: 'forward',
-      duration: policy.defaultDuration,
+      duration: policy.clickDuration,
       dragged: false,
     });
   }
 
-  if (Math.abs(dx) <= policy.dragThresholdPx) {
+  if (!alreadyDragged && Math.abs(dx) <= policy.dragThresholdPx) {
     return Object.freeze({
       direction: 'forward',
-      duration: policy.defaultDuration,
+      duration: policy.clickDuration,
       dragged: false,
     });
   }
@@ -337,12 +338,12 @@ export function spanFromDrag(
   if (!duration.ok) {
     return Object.freeze({
       direction: 'forward',
-      duration: policy.defaultDuration,
+      duration: policy.clickDuration,
       dragged: true,
     });
   }
   return Object.freeze({
-    direction: dx > 0 ? 'forward' : 'backward',
+    direction: dx >= 0 ? 'forward' : 'backward',
     duration: duration.value,
     dragged: true,
   });

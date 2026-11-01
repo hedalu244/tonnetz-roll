@@ -689,15 +689,14 @@ export function createEditor(
     const snap = snapPolicy('nearest');
     if (snap === null) return;
 
-    const defaultDurationValue = Math.round(
-      initial.interaction.defaultNoteQuarters * editor.project.ppq,
+    const clickDuration = makeDuration(
+      Math.max(1, Math.floor(snap.gridTicks + 0.5)),
     );
-    const defaultDuration = makeDuration(defaultDurationValue);
     const minDuration = makeDuration(initial.interaction.minDurationTicks);
     const velocity = makeVelocity(initial.interaction.defaultVelocity);
     const noteId = makeNoteId(ports.nextNoteId());
-    if (!defaultDuration.ok) {
-      addNotice(defaultDuration.error.message);
+    if (!clickDuration.ok) {
+      addNotice(clickDuration.error.message);
       return;
     }
     if (!minDuration.ok) {
@@ -725,7 +724,7 @@ export function createEditor(
         noteId: noteId.value,
         pixelsPerTick: scene.geometry.timeAxis.pixelsPerTick,
         durationPolicy: {
-          defaultDuration: defaultDuration.value,
+          clickDuration: clickDuration.value,
           minDuration: minDuration.value,
           dragThresholdPx: initial.interaction.dragThresholdPx,
           snap,

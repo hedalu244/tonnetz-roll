@@ -439,6 +439,102 @@ describe('C12 runtime', () => {
     roll.dispose();
   });
 
+  test('uses one grid cell for clicks from every input area and after a drag returns near its anchor', () => {
+    const quarterRoll = createRuntime();
+    dispatch(quarterRoll, { type: 'set-snap-quarters', value: 1 });
+    const rollScene = quarterRoll.getSnapshot().scene;
+    const rollRow = rollScene.pitchRows.find(({ midi }) => midi === 60)!;
+    const rollPoint = {
+      x: tickToX(rollScene.geometry.timeAxis, 100 as Tick),
+      y: rollRow.y,
+    };
+    finishPointer(quarterRoll, 'roll', rollPoint);
+    expect(quarterRoll.getSnapshot().editor.project.notes[0]?.duration).toBe(
+      960,
+    );
+    quarterRoll.dispose();
+
+    const quarterKeyboard = createRuntime();
+    dispatch(quarterKeyboard, { type: 'set-snap-quarters', value: 1 });
+    const key = quarterKeyboard
+      .getSnapshot()
+      .scene.keyboard.keys.find(({ midi }) => midi === 60)!;
+    finishPointer(quarterKeyboard, 'keyboard', {
+      x: key.rect.x + key.rect.width / 2,
+      y: key.centerY,
+    });
+    expect(
+      quarterKeyboard.getSnapshot().editor.project.notes[0]?.duration,
+    ).toBe(960);
+    quarterKeyboard.dispose();
+
+    const quarterTonnetz = createRuntime();
+    dispatch(quarterTonnetz, { type: 'set-snap-quarters', value: 1 });
+    const node = quarterTonnetz
+      .getSnapshot()
+      .scene.tonnetz.nodes.find(
+        ({ midi, coord }) => midi === 60 && coord.u === 0 && coord.v === 0,
+      )!;
+    finishPointer(quarterTonnetz, 'tonnetz', node.center);
+    expect(quarterTonnetz.getSnapshot().editor.project.notes[0]?.duration).toBe(
+      960,
+    );
+    quarterTonnetz.dispose();
+
+    const unsnapped = createRuntime();
+    dispatch(unsnapped, { type: 'set-snap-quarters', value: 1 });
+    dispatch(unsnapped, { type: 'set-snap-enabled', value: false });
+    const unsnappedKey = unsnapped
+      .getSnapshot()
+      .scene.keyboard.keys.find(({ midi }) => midi === 60)!;
+    finishPointer(unsnapped, 'keyboard', {
+      x: unsnappedKey.rect.x + unsnappedKey.rect.width / 2,
+      y: unsnappedKey.centerY,
+    });
+    expect(unsnapped.getSnapshot().editor.project.notes[0]?.duration).toBe(960);
+    unsnapped.dispose();
+
+    const returnedDrag = createRuntime();
+    dispatch(returnedDrag, { type: 'set-snap-quarters', value: 1 });
+    dispatch(returnedDrag, {
+      type: 'set-head-after-insert',
+      value: 'drag-end',
+    });
+    const dragKey = returnedDrag
+      .getSnapshot()
+      .scene.keyboard.keys.find(({ midi }) => midi === 60)!;
+    const start = {
+      x: dragKey.rect.x + dragKey.rect.width / 2,
+      y: dragKey.centerY,
+    };
+    dispatch(returnedDrag, {
+      type: 'pointer-down',
+      area: 'keyboard',
+      point: start,
+      pointerId: 42,
+    });
+    dispatch(returnedDrag, {
+      type: 'pointer-move',
+      point: { x: start.x + 8, y: start.y },
+      pointerId: 42,
+    });
+    dispatch(returnedDrag, {
+      type: 'pointer-move',
+      point: { x: start.x + 2, y: start.y },
+      pointerId: 42,
+    });
+    dispatch(returnedDrag, {
+      type: 'pointer-up',
+      point: { x: start.x + 2, y: start.y },
+      pointerId: 42,
+    });
+    expect(returnedDrag.getSnapshot().editor.project.notes[0]?.duration).toBe(
+      960,
+    );
+    expect(returnedDrag.getSnapshot().editor.session.editHead).toBe(960);
+    returnedDrag.dispose();
+  });
+
   test('uses the same floored roll anchor in either direction and retains Tonnetz coordinates', () => {
     const project = createDefaultProject();
     const session = {

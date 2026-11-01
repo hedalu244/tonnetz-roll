@@ -82,6 +82,39 @@ test('piano-roll click moves the edit head to the note and lights its pitch', as
   ).toBeVisible();
 });
 
+test('piano-roll click creates a note one selected quarter-note grid cell wide', async ({
+  page,
+}) => {
+  await ready(page);
+  await page.getByLabel('スナップ間隔').selectOption('1');
+
+  const row = page.locator('.piano-row[data-midi="48"]');
+  const rowBounds = await row.boundingBox();
+  const roll = await page.getByTestId('piano-roll-area').boundingBox();
+  if (rowBounds === null || roll === null)
+    throw new Error('ピアノロールのセル座標を取得できません。');
+  const snapXs = await page
+    .locator('.roll-grid-line--snap')
+    .evaluateAll((lines) =>
+      lines
+        .map((line) => Number(line.getAttribute('x1')))
+        .filter(Number.isFinite)
+        .sort((left, right) => left - right),
+    );
+  const startX = snapXs.find((x) => x >= roll.x + 24);
+  const nextX =
+    startX === undefined ? undefined : snapXs.find((x) => x > startX);
+  if (startX === undefined || nextX === undefined)
+    throw new Error('ピアノロールのスナップセルを取得できません。');
+
+  await page.mouse.click(startX + 1, rowBounds.y + rowBounds.height / 2);
+
+  const shape = page.locator('.piano-note[data-midi="48"] .piano-note-shape');
+  await expect(shape).toHaveCount(1);
+  const width = Number(await shape.getAttribute('width'));
+  expect(width).toBeCloseTo(nextX - startX, 5);
+});
+
 test('changing the snap interval blurs its select so Space starts playback', async ({
   page,
 }) => {

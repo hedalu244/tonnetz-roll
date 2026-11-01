@@ -22,7 +22,7 @@ const value = <T>(result: { ok: true; value: T } | { ok: false }): T => {
 };
 
 const durationPolicy: DurationPolicy = {
-  defaultDuration: value(makeDuration(64)),
+  clickDuration: value(makeDuration(64)),
   minDuration: value(makeDuration(1)),
   dragThresholdPx: 3,
   snap: { enabled: false, gridTicks: 1, rounding: 'nearest' },
@@ -215,6 +215,65 @@ describe('C05 gesture properties', () => {
           expect(ended.commit.after.editHead).toBe(
             direction > 0 ? note.start + note.duration : note.start,
           );
+        },
+      ),
+    );
+  });
+
+  test('a drag that returns inside the threshold remains a grid-sized drag', () => {
+    const snappedPolicy: DurationPolicy = {
+      ...durationPolicy,
+      snap: { enabled: true, gridTicks: 12, rounding: 'nearest' },
+    };
+    fc.assert(
+      fc.property(
+        fc.record({
+          direction: fc.constantFrom(-1, 1),
+          distance: fc.integer({ min: 4, max: 100 }),
+          returnDistance: fc.integer({ min: 1, max: 3 }),
+        }),
+        ({ direction, distance, returnDistance }) => {
+          const dragContext = { ...context, durationPolicy: snappedPolicy };
+          const begun = reduceGesture(
+            { status: 'idle' },
+            deepFreeze({ type: 'begin', context: dragContext }),
+          );
+          const crossed = reduceGesture(
+            begun.state,
+            deepFreeze({
+              type: 'move',
+              pointerId: 1,
+              point: { x: direction * distance, y: 0 },
+            }),
+          );
+          const returned = reduceGesture(
+            crossed.state,
+            deepFreeze({
+              type: 'move',
+              pointerId: 1,
+              point: { x: direction * returnDistance, y: 0 },
+            }),
+          );
+          const ended = reduceGesture(
+            returned.state,
+            deepFreeze({
+              type: 'end',
+              pointerId: 1,
+              point: { x: direction * returnDistance, y: 0 },
+            }),
+          );
+
+          expect(returned.state.status).toBe('active');
+          if (returned.state.status !== 'active') return;
+          expect(returned.state.dragged).toBe(true);
+          expect(returned.preview).toMatchObject({
+            direction: direction > 0 ? 'forward' : 'backward',
+            duration: 12,
+          });
+          expect(ended.commit?.command).toMatchObject({
+            type: 'insert-notes',
+            notes: [{ duration: 12 }],
+          });
         },
       ),
     );

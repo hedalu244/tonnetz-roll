@@ -50,7 +50,7 @@ export type SnapPolicy = Readonly<{
 }>;
 
 export type DurationPolicy = Readonly<{
-  defaultDuration: TickDuration;
+  clickDuration: TickDuration;
   minDuration: TickDuration;
   dragThresholdPx: number;
   snap: SnapPolicy;

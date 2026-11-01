@@ -240,6 +240,7 @@ function previewFor(context: GestureStart, span: DragSpan): NotePreview {
 function previewAt(
   context: GestureStart,
   point: Point,
+  alreadyDragged: boolean,
 ): Readonly<{
   preview: NotePreview;
   span: DragSpan;
@@ -248,6 +249,7 @@ function previewAt(
     point.x - context.startPoint.x,
     context.pixelsPerTick,
     context.durationPolicy,
+    alreadyDragged,
   );
   return Object.freeze({ preview: previewFor(context, span), span });
 }
@@ -306,7 +308,7 @@ export function reduceGesture(
     const context = snapshotContext(input.context);
     const preview = previewFor(context, {
       direction: 'forward',
-      duration: context.durationPolicy.defaultDuration,
+      duration: context.durationPolicy.clickDuration,
       dragged: false,
     });
     const nextState: GestureState = Object.freeze({
@@ -332,7 +334,7 @@ export function reduceGesture(
     return transition(state, state.preview);
 
   if (input.type === 'move') {
-    const { preview, span } = previewAt(context, input.point);
+    const { preview, span } = previewAt(context, input.point, state.dragged);
     const nextState: GestureState = Object.freeze({
       status: 'active',
       context,
@@ -342,7 +344,7 @@ export function reduceGesture(
     return transition(nextState, preview);
   }
 
-  const { preview } = previewAt(context, input.point);
+  const { preview } = previewAt(context, input.point, state.dragged);
   return transition(
     IDLE_STATE,
     null,
