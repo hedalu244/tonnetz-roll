@@ -58,7 +58,6 @@ type PointerDependencies = Readonly<{
   tracks: Pick<ReturnType<typeof createTracks>, 'trackOf'>;
   getSnapshot(): AppSnapshot;
   makeScene(): EditorScene;
-  playback: Readonly<{ stopPlayback(publish?: boolean): void }>;
   handleAudition(request: AuditionRequest | null): void;
   viewportContext(): Parameters<typeof scrollExtents>[1];
 }>;

@@ -125,6 +125,47 @@ test('plays notes with a moving playhead, stops by Space, and stops at the natur
   );
 });
 
+test('keeps playback running when timeline and Home move the edit head', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await openMidi(page, 'long.mid', longNoteMidi());
+  await expect(page.locator('.piano-note')).toHaveCount(1);
+
+  const playButton = page.getByRole('button', { name: '再生', exact: true });
+  const stopButton = page.getByRole('button', { name: '停止', exact: true });
+  await playButton.click();
+  await expect(stopButton).toBeVisible();
+
+  const ruler = await page.getByTestId('time-axis-area').boundingBox();
+  if (ruler === null) throw new Error('時間軸の座標を取得できません。');
+  const editHead = page.locator('.edit-head-line');
+  const playHead = page.locator('.play-head-line');
+  const initialEditHeadX = await editHead.getAttribute('x1');
+  const playHeadBeforeClick = await playHead.getAttribute('x1');
+  await page.mouse.click(ruler.x + 140, ruler.y + ruler.height / 2);
+
+  await expect
+    .poll(() => editHead.getAttribute('x1'))
+    .not.toBe(initialEditHeadX);
+  await expect(stopButton).toBeVisible();
+  await expect
+    .poll(() => playHead.getAttribute('x1'), { timeout: 1_000 })
+    .not.toBe(playHeadBeforeClick);
+
+  const editHeadAfterClick = await editHead.getAttribute('x1');
+  const playHeadBeforeHome = await playHead.getAttribute('x1');
+  await page.keyboard.press('Home');
+
+  await expect(stopButton).toBeVisible();
+  await expect
+    .poll(() => editHead.getAttribute('x1'))
+    .not.toBe(editHeadAfterClick);
+  await expect
+    .poll(() => playHead.getAttribute('x1'), { timeout: 1_000 })
+    .not.toBe(playHeadBeforeHome);
+});
+
 test('edits with the keyboard during playback and undoes without stopping', async ({
   page,
 }) => {

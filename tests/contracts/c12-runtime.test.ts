@@ -184,15 +184,11 @@ describe('C12 runtime', () => {
     await Promise.resolve();
     expect(editor.getSnapshot().playing).toBe(true);
     dispatch(editor, { type: 'shortcut', command: 'head-start' });
-    expect(editor.getSnapshot().playing).toBe(false);
+    expect(editor.getSnapshot().playing).toBe(true);
     expect(editor.getSnapshot().editor.session.editHead).toBe(0);
 
-    dispatch(editor, { type: 'shortcut', command: 'toggle-playback' });
-    await Promise.resolve();
-    await Promise.resolve();
-    expect(editor.getSnapshot().playing).toBe(true);
     dispatch(editor, { type: 'shortcut', command: 'seek-next-grid' });
-    expect(editor.getSnapshot().playing).toBe(false);
+    expect(editor.getSnapshot().playing).toBe(true);
     expect(editor.getSnapshot().editor.session.editHead).toBe(240);
     expect(editor.getSnapshot().editor.history).toBe(initialHistory);
     editor.dispose();
@@ -499,7 +495,7 @@ describe('C12 runtime', () => {
     editor.dispose();
   });
 
-  test('stops playback before beginning a timeline scrub', async () => {
+  test('begins a timeline scrub without stopping playback', async () => {
     const project = createDefaultProject();
     const note = noteFor(
       project,
@@ -526,7 +522,7 @@ describe('C12 runtime', () => {
       point,
       pointerId: 41,
     });
-    expect(editor.getSnapshot().playing).toBe(false);
+    expect(editor.getSnapshot().playing).toBe(true);
     expect(editor.getSnapshot().gestureActive).toBe(true);
     expect(editor.getSnapshot().editor.session.editHead).toBe(480);
     dispatch(editor, { type: 'pointer-up', pointerId: 41, point });

@@ -17,7 +17,6 @@ import {
 import type { EditorRuntimeContext } from './context';
 
 type HeadDependencies = Readonly<{
-  playback: Readonly<{ stopPlayback(stopAtHead: boolean): void }>;
   viewportContext(): Parameters<typeof pageViewportToHead>[1];
   applyViewportResult(result: ReturnType<typeof clampViewport>): void;
 }>;
@@ -102,7 +101,6 @@ export function createHead(
     hitX: number,
     scene: EditorScene,
   ): void {
-    if (context.isPlaying()) dependencies.playback.stopPlayback(false);
     context.state.headScrub = reduceHeadScrub(context.state.headScrub, {
       type: 'begin',
       pointerId,
@@ -122,6 +120,8 @@ export function createHead(
   }
 
   function revealHead(head: Tick): void {
+    // 追従中に送っても次のフレームで再生ヘッドへ戻り、表示が往復する。
+    if (context.isPlaying() && context.editor.session.followPlayback) return;
     dependencies.applyViewportResult(
       pageViewportToHead(
         context.editor.session.viewport,
@@ -132,7 +132,6 @@ export function createHead(
   }
 
   function moveHead(head: Tick): void {
-    if (context.isPlaying()) dependencies.playback.stopPlayback(false);
     updateHead(head);
     revealHead(head);
   }

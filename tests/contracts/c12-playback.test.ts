@@ -15,6 +15,7 @@ import {
   makeNoteId,
   ok,
 } from '../../src/core/model';
+import { tickToX } from '../../src/core/geometry';
 import type {
   AudioSeconds,
   Note,
@@ -380,6 +381,14 @@ function noteCenter(editor: EditorController, id: string) {
   return {
     x: note.rect.x + note.rect.width / 2,
     y: note.rect.y + note.rect.height / 2,
+  };
+}
+
+function rulerPointAt(editor: EditorController, tick: Tick) {
+  const scene = editor.getSnapshot().scene;
+  return {
+    x: tickToX(scene.geometry.timeAxis, tick),
+    y: scene.geometry.layout.ruler.y + scene.geometry.layout.ruler.height / 2,
   };
 }
 
@@ -1093,7 +1102,7 @@ describe('C12 playback runtime', () => {
     editor.dispose();
   });
 
-  test('allows selection, undo, deletion, and keyboard input during playback before a ruler click stops it', async () => {
+  test('allows selection, undo, deletion, and keyboard input during playback before a ruler click', async () => {
     const audio = new ManualAudioPort();
     const project = projectWithDuration(1920);
     const editor = createRuntime(audio, new ManualTimerPort(), {
@@ -1103,8 +1112,6 @@ describe('C12 playback runtime', () => {
     dispatch(editor, { type: 'shortcut', command: 'transpose-up' });
     dispatch(editor, { type: 'shortcut', command: 'toggle-playback' });
     await flushMicrotasks();
-    const run = playbackRun(audio);
-
     const playingScene = editor.getSnapshot().scene;
     const note = playingScene.roll.notes[0]!;
     const notePoint = {
@@ -1154,6 +1161,8 @@ describe('C12 playback runtime', () => {
       noteCountBeforeKeyboard + 1,
     );
 
+    const schedulesBeforeRulerClick = audio.scheduleCalls.slice();
+    const cancelsBeforeRulerClick = audio.cancelCalls.slice();
     const ruler = playingScene.geometry.layout.ruler;
     dispatch(editor, {
       type: 'pointer-down',
@@ -1161,11 +1170,10 @@ describe('C12 playback runtime', () => {
       point: { x: ruler.x + 120, y: ruler.y + 4 },
       pointerId: 6,
     });
-    expect(editor.getSnapshot().playing).toBe(false);
+    expect(editor.getSnapshot().playing).toBe(true);
     expect(editor.getSnapshot().editor.session.editHead).toBeGreaterThan(0);
-    expect(
-      audio.cancelCalls.some(({ run: cancelledRun }) => cancelledRun === run),
-    ).toBe(true);
+    expect(audio.cancelCalls).toEqual(cancelsBeforeRulerClick);
+    expect(audio.scheduleCalls).toEqual(schedulesBeforeRulerClick);
     editor.dispose();
   });
 
@@ -1668,6 +1676,374 @@ describe('C12 playback runtime', () => {
 });
 
 describe('C12 editing during playback', () => {
+  test('moves only the edit head on timeline clicks and drags during playback', async () => {
+    const project = projectWithNotes([
+      { id: 'timeline-head-background', start: 0, duration: 3840 },
+    ]);
+    const audio = new ManualAudioPort();
+    const editor = await startPlaying(audio, new ManualTimerPort(), project);
+    const initialScene = editor.getSnapshot().scene;
+    const initialPlayHeadX = initialScene.playHeadX;
+    const schedules = audio.scheduleCalls.slice();
+
+    const click = rulerPointAt(editor, 960 as Tick);
+    dispatch(editor, {
+      type: 'pointer-down',
+      area: 'ruler',
+      point: click,
+      pointerId: 101,
+    });
+    dispatch(editor, { type: 'pointer-up', pointerId: 101, point: click });
+
+    expect(editor.getSnapshot().playing).toBe(true);
+    expect(editor.getSnapshot().editor.session.editHead).toBe(960);
+    expect(editor.getSnapshot().scene.editHead.x).not.toBe(
+      initialScene.editHead.x,
+    );
+    expect(editor.getSnapshot().scene.playHeadX).toBe(initialPlayHeadX);
+
+    const start = rulerPointAt(editor, 1440 as Tick);
+    const end = rulerPointAt(editor, 1920 as Tick);
+    dispatch(editor, {
+      type: 'pointer-down',
+      area: 'ruler',
+      point: start,
+      pointerId: 102,
+    });
+    dispatch(editor, {
+      type: 'pointer-move',
+      point: end,
+      pointerId: 102,
+    });
+    expect(editor.getSnapshot().editor.session.editHead).toBe(1920);
+    expect(editor.getSnapshot().scene.editHead.x).not.toBe(
+      initialScene.editHead.x,
+    );
+    expect(editor.getSnapshot().scene.playHeadX).toBe(initialPlayHeadX);
+    dispatch(editor, { type: 'pointer-up', pointerId: 102, point: end });
+
+    expect(editor.getSnapshot().playing).toBe(true);
+    expect(audio.cancelCalls).toEqual([]);
+    expect(audio.scheduleCalls).toEqual(schedules);
+    editor.dispose();
+  });
+
+  test('keeps the Tonnetz cross-section at the playback head during a timeline drag', async () => {
+    const project = projectWithNotes([
+      { id: 'timeline-glow', start: 0, duration: 1920 },
+    ]);
+    const audio = new ManualAudioPort();
+    const editor = await startPlaying(audio, new ManualTimerPort(), project);
+    const initialScene = editor.getSnapshot().scene;
+    const initialPlayHeadX = initialScene.playHeadX;
+    const initialGlow = initialScene.tonnetz.nodes
+      .filter(({ midi }) => midi === 60)
+      .map(({ glow }) => glow);
+    expect(initialGlow.length).toBeGreaterThan(0);
+    expect(initialGlow.every((glow) => glow?.level === 'active')).toBe(true);
+
+    const start = rulerPointAt(editor, 1440 as Tick);
+    const end = rulerPointAt(editor, 1920 as Tick);
+    dispatch(editor, {
+      type: 'pointer-down',
+      area: 'ruler',
+      point: start,
+      pointerId: 103,
+    });
+    dispatch(editor, {
+      type: 'pointer-move',
+      point: end,
+      pointerId: 103,
+    });
+
+    const draggedScene = editor.getSnapshot().scene;
+    expect(draggedScene.editHead.x).not.toBe(initialScene.editHead.x);
+    expect(draggedScene.playHeadX).toBe(initialPlayHeadX);
+    expect(
+      draggedScene.tonnetz.nodes
+        .filter(({ midi }) => midi === 60)
+        .map(({ glow }) => glow),
+    ).toEqual(initialGlow);
+    expect(editor.getSnapshot().playing).toBe(true);
+    dispatch(editor, { type: 'pointer-up', pointerId: 103, point: end });
+    editor.dispose();
+  });
+
+  test('restores the edit head on Escape without stopping playback', async () => {
+    const project = projectWithNotes([
+      { id: 'timeline-cancel', start: 0, duration: 3840 },
+    ]);
+    const audio = new ManualAudioPort();
+    const editor = await startPlaying(audio, new ManualTimerPort(), project);
+    const initialScene = editor.getSnapshot().scene;
+    const schedules = audio.scheduleCalls.slice();
+    const start = rulerPointAt(editor, 960 as Tick);
+    const end = rulerPointAt(editor, 1920 as Tick);
+    dispatch(editor, {
+      type: 'pointer-down',
+      area: 'ruler',
+      point: start,
+      pointerId: 104,
+    });
+    dispatch(editor, {
+      type: 'pointer-move',
+      point: end,
+      pointerId: 104,
+    });
+    expect(editor.getSnapshot().editor.session.editHead).toBe(1920);
+
+    dispatch(editor, { type: 'cancel-gesture', reason: 'escape' });
+
+    expect(editor.getSnapshot().editor.session.editHead).toBe(0);
+    expect(editor.getSnapshot().scene.editHead.x).toBe(initialScene.editHead.x);
+    expect(editor.getSnapshot().playing).toBe(true);
+    expect(audio.cancelCalls).toEqual([]);
+    expect(audio.scheduleCalls).toEqual(schedules);
+    editor.dispose();
+  });
+
+  for (const { command, expected } of [
+    { command: 'seek-previous-grid', expected: 720 },
+    { command: 'seek-next-grid', expected: 1200 },
+    { command: 'head-start', expected: 0 },
+    { command: 'head-end', expected: 3840 },
+    { command: 'head-previous-bar', expected: 0 },
+    { command: 'head-next-bar', expected: 3840 },
+  ] as const) {
+    test(`moves only the edit head for ${command} during playback`, async () => {
+      const project = projectWithNotes([
+        { id: `head-command-${command}`, start: 0, duration: 3840 },
+      ]);
+      const initialSession = {
+        ...createDefaultSession(project),
+        editHead: 960 as Tick,
+      };
+      const audio = new ManualAudioPort();
+      const editor = await startPlaying(
+        audio,
+        new ManualTimerPort(),
+        project,
+        initialSession,
+      );
+      const initialScene = editor.getSnapshot().scene;
+      const schedules = audio.scheduleCalls.slice();
+
+      dispatch(editor, { type: 'shortcut', command });
+
+      expect(editor.getSnapshot().editor.session.editHead).toBe(expected);
+      expect(editor.getSnapshot().scene.editHead.x).not.toBe(
+        initialScene.editHead.x,
+      );
+      expect(editor.getSnapshot().scene.playHeadX).toBe(initialScene.playHeadX);
+      expect(editor.getSnapshot().playing).toBe(true);
+      expect(audio.cancelCalls).toEqual([]);
+      expect(audio.scheduleCalls).toEqual(schedules);
+      editor.dispose();
+    });
+  }
+
+  test('moves the edit head on a timeline mark click during playback', async () => {
+    const project = projectWithNotes([
+      { id: 'timeline-mark-head', start: 0, duration: 3840 },
+    ]);
+    const session = {
+      ...createDefaultSession(project),
+      editHead: 960 as Tick,
+    };
+    const audio = new ManualAudioPort();
+    const editor = await startPlaying(
+      audio,
+      new ManualTimerPort(),
+      project,
+      session,
+    );
+    const scene = editor.getSnapshot().scene;
+    const mark = scene.ruler.marks.find(({ tick }) => tick === 0);
+    if (mark === undefined) throw new Error('timeline mark is missing');
+    const point = {
+      x: mark.x + 10,
+      y: scene.geometry.layout.ruler.y + 5,
+    };
+    const schedules = audio.scheduleCalls.slice();
+
+    dispatch(editor, {
+      type: 'pointer-down',
+      area: 'ruler',
+      point,
+      pointerId: 105,
+    });
+
+    expect(editor.getSnapshot().editor.session.editHead).toBe(0);
+    expect(editor.getSnapshot().scene.editHead.x).not.toBe(scene.editHead.x);
+    expect(editor.getSnapshot().scene.playHeadX).toBe(scene.playHeadX);
+    expect(editor.getSnapshot().playing).toBe(true);
+    expect(audio.cancelCalls).toEqual([]);
+    expect(audio.scheduleCalls).toEqual(schedules);
+    editor.dispose();
+  });
+
+  test('restarts playback from the edit head after stopping', async () => {
+    const project = projectWithNotes([
+      { id: 'before-restart-head', start: 0, duration: 120 },
+      { id: 'active-at-restart-head', start: 0, duration: 1920 },
+    ]);
+    const audio = new ManualAudioPort();
+    const editor = await startPlaying(audio, new ManualTimerPort(), project);
+    const initialRun = playbackRun(audio);
+    expect(
+      scheduledNoteVoices(audio, 'before-restart-head', initialRun),
+    ).toHaveLength(1);
+    audio.time = 0.2;
+    dispatch(editor, { type: 'shortcut', command: 'seek-next-grid' });
+    const editHeadX = editor.getSnapshot().scene.editHead.x;
+    expect(editor.getSnapshot().editor.session.editHead).toBe(240);
+
+    dispatch(editor, { type: 'shortcut', command: 'toggle-playback' });
+    expect(editor.getSnapshot().playing).toBe(false);
+    expect(editor.getSnapshot().editor.session.editHead).toBe(240);
+    dispatch(editor, { type: 'shortcut', command: 'toggle-playback' });
+    await flushMicrotasks();
+
+    const resumedRun = audio.scheduleCalls.at(-1)?.run;
+    if (resumedRun === undefined) throw new Error('resumed run is missing');
+    expect(editor.getSnapshot().playing).toBe(true);
+    expect(editor.getSnapshot().scene.playHeadX).toBe(editHeadX);
+    expect(
+      scheduledNoteVoices(audio, 'before-restart-head', resumedRun),
+    ).toHaveLength(0);
+    expect(
+      scheduledNoteVoices(audio, 'active-at-restart-head', resumedRun)[0]
+        ?.startsAt,
+    ).toBe(audioTime(0.25));
+    editor.dispose();
+  });
+
+  test('does not cancel voices or reschedule audio when only the head moves', async () => {
+    const project = projectWithNotes([
+      { id: 'head-only-background', start: 0, duration: 3840 },
+    ]);
+    const audio = new ManualAudioPort();
+    const editor = await startPlaying(audio, new ManualTimerPort(), project);
+    const schedules = audio.scheduleCalls.slice();
+
+    dispatch(editor, {
+      type: 'pointer-down',
+      area: 'ruler',
+      point: rulerPointAt(editor, 960 as Tick),
+      pointerId: 106,
+    });
+    const point = rulerPointAt(editor, 960 as Tick);
+    dispatch(editor, { type: 'pointer-up', pointerId: 106, point });
+    dispatch(editor, { type: 'shortcut', command: 'head-next-bar' });
+
+    expect(editor.getSnapshot().playing).toBe(true);
+    expect(audio.cancelVoiceCalls).toEqual([]);
+    expect(audio.scheduleCalls).toEqual(schedules);
+    editor.dispose();
+  });
+
+  test('keeps the viewport fixed for head changes while playback following is on', async () => {
+    const project = projectWithNotes([
+      { id: 'far-keyboard-head', start: 2400, duration: 480 },
+    ]);
+    const baseSession = createDefaultSession(project);
+    const session = selectedSession(project, ['far-keyboard-head'], {
+      followPlayback: true,
+      viewport: {
+        ...baseSession.viewport,
+        scrollTick: 0 as Tick,
+        pixelsPerTick: 1,
+      },
+    });
+    const audio = new ManualAudioPort();
+    const editor = await startPlaying(
+      audio,
+      new ManualTimerPort(),
+      project,
+      session,
+    );
+    const viewport = editor.getSnapshot().editor.session.viewport;
+
+    dispatch(editor, { type: 'shortcut', command: 'head-end' });
+    expect(editor.getSnapshot().editor.session.editHead).toBe(2880);
+    expect(editor.getSnapshot().editor.session.viewport).toEqual(viewport);
+    dispatch(editor, { type: 'shortcut', command: 'move-selection-right' });
+
+    expect(editor.getSnapshot().editor.session.editHead).toBe(2640);
+    expect(editor.getSnapshot().editor.session.viewport).toEqual(viewport);
+    expect(editor.getSnapshot().playing).toBe(true);
+    editor.dispose();
+  });
+
+  test('pages the viewport for head changes while playback following is off', async () => {
+    const project = projectWithNotes([
+      { id: 'far-head-off', start: 2400, duration: 480 },
+    ]);
+    const baseSession = createDefaultSession(project);
+    const session = {
+      ...baseSession,
+      followPlayback: false,
+      viewport: {
+        ...baseSession.viewport,
+        scrollTick: 0 as Tick,
+        pixelsPerTick: 1,
+      },
+    };
+    const audio = new ManualAudioPort();
+    const editor = await startPlaying(
+      audio,
+      new ManualTimerPort(),
+      project,
+      session,
+    );
+    const beforeViewport = editor.getSnapshot().editor.session.viewport;
+
+    dispatch(editor, { type: 'shortcut', command: 'head-end' });
+
+    expect(editor.getSnapshot().editor.session.editHead).toBe(2880);
+    expect(
+      editor.getSnapshot().editor.session.viewport.scrollTick,
+    ).toBeGreaterThan(beforeViewport.scrollTick);
+    expect(editor.getSnapshot().playing).toBe(true);
+    editor.dispose();
+  });
+
+  test('starts pending playback from the edit head moved by a timeline click', async () => {
+    const project = projectWithNotes([
+      { id: 'pending-past', start: 0, duration: 480 },
+      { id: 'pending-start', start: 960, duration: 480 },
+    ]);
+    const audio = new ManualAudioPort();
+    audio.deferReady = true;
+    const editor = createRuntime(audio, new ManualTimerPort(), { project });
+    dispatch(editor, { type: 'shortcut', command: 'toggle-playback' });
+    expect(editor.getSnapshot().playing).toBe(true);
+
+    const point = rulerPointAt(editor, 960 as Tick);
+    dispatch(editor, {
+      type: 'pointer-down',
+      area: 'ruler',
+      point,
+      pointerId: 107,
+    });
+    dispatch(editor, { type: 'pointer-up', pointerId: 107, point });
+    expect(editor.getSnapshot().editor.session.editHead).toBe(960);
+    expect(editor.getSnapshot().playing).toBe(true);
+    expect(audio.scheduleCalls).toEqual([]);
+    expect(audio.cancelCalls).toEqual([]);
+
+    audio.resolveReady(0);
+    await flushMicrotasks();
+
+    const run = playbackRun(audio);
+    expect(editor.getSnapshot().playing).toBe(true);
+    expect(scheduledNoteVoices(audio, 'pending-past', run)).toHaveLength(0);
+    expect(
+      scheduledNoteVoices(audio, 'pending-start', run)[0]?.startsAt,
+    ).toBeCloseTo(audioTime(0.05));
+    editor.dispose();
+  });
+
   test('cuts a sounding note at the current audio time when deleted', async () => {
     const project = projectWithNotes([
       { id: 'sounding', start: 0, duration: 1920 },

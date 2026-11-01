@@ -265,11 +265,6 @@ export function createEditor(
   const audition = createAudition(context);
   const { handleAudition, stopAudition } = audition;
   const headActions = createHead(context, {
-    playback: {
-      stopPlayback(stopAtHead): void {
-        playback.stopPlayback(stopAtHead);
-      },
-    },
     viewportContext,
     applyViewportResult,
   });
@@ -306,7 +301,6 @@ export function createEditor(
     tracks,
     getSnapshot: () => snapshot,
     makeScene,
-    playback,
     handleAudition,
     viewportContext,
   });
