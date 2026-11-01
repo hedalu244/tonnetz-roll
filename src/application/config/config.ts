@@ -1,3 +1,7 @@
+import type { GridSpec } from '../../core/timeline';
+
+export type HeadAfterInsert = 'drag-start' | 'drag-end';
+
 export type ViewConfig = Readonly<{
   tonnetzHorizontalForm: readonly [number, number];
   tonnetzHorizontalRatio: number;
@@ -66,6 +70,36 @@ export type KeyChord = Readonly<{
 }>;
 
 export type Keymap = Readonly<Record<ShortcutCommand, readonly KeyChord[]>>;
+
+export type UserPreferences = Readonly<{
+  headAfterInsert: HeadAfterInsert;
+  snapEnabled: boolean;
+  grid: GridSpec;
+  followPlayback: boolean;
+  pasteToSourceTrack: boolean;
+}>;
+
+export type AppConfig = Readonly<{
+  version: 1;
+  preferences: UserPreferences;
+  keymap: Keymap;
+}>;
+
+export type ConfigIssue = Readonly<{
+  path: string;
+  code: string;
+  message: string;
+}>;
+
+export type ConfigResolution = Readonly<{
+  config: AppConfig;
+  diagnostics: readonly ConfigIssue[];
+}>;
+
+export type ConfigPatch = Readonly<{
+  preferences?: Partial<UserPreferences>;
+  keymap?: Partial<Keymap>;
+}>;
 
 export type InteractionConfig = Readonly<{
   minDurationTicks: number;

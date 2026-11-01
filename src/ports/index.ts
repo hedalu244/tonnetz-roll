@@ -14,6 +14,16 @@ import type {
 } from '../core/model';
 import type { MidiPitchReference } from '../core/pitch';
 
+export type ConfigStorageError = Readonly<{
+  code: 'StorageUnavailable' | 'ReadFailed' | 'WriteFailed';
+  message: string;
+}>;
+
+export interface ConfigStoragePort {
+  read(): Promise<Result<unknown, ConfigStorageError>>;
+  write(config: unknown): Promise<Result<void, ConfigStorageError>>;
+}
+
 export type OpenedFile = Readonly<{ name: string; bytes: Uint8Array }>;
 
 export type FileError = Readonly<{

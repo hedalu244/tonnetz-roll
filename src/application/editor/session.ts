@@ -1,7 +1,8 @@
 import type { NoteId, Tick, TrackId, TrackView } from '../../core/model';
 import type { GridSpec } from '../../core/timeline';
+import type { HeadAfterInsert } from '../config';
 
-export type HeadAfterInsert = 'drag-start' | 'drag-end';
+export type { HeadAfterInsert } from '../config';
 
 export type { TrackView } from '../../core/model';
 

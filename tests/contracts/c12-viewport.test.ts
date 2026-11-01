@@ -38,6 +38,7 @@ import type {
 } from '../../src/core/model';
 import type { AudioError, VoicePlan } from '../../src/ports';
 import { deepFreeze } from '../fixtures/project';
+import { DEFAULT_APP_CONFIG, NOOP_CONFIG_STORAGE } from '../fixtures/settings';
 import {
   DEFAULT_TEST_FILE_PORT,
   UNUSED_PROJECT_DECODER,
@@ -128,6 +129,8 @@ function createRuntime(
     audio: overrides.audio ?? createDefaultAudioConfig(),
     midiReference: overrides.midiReference ?? DEFAULT_MIDI_REFERENCE,
     size: overrides.size ?? SIZE,
+    config: overrides.config ?? DEFAULT_APP_CONFIG,
+    initialNotices: overrides.initialNotices ?? [],
   });
   let nextId = 0;
   return createEditor(initial, {
@@ -143,6 +146,7 @@ function createRuntime(
     decodeProject: UNUSED_PROJECT_DECODER,
     encodeProject: UNUSED_PROJECT_ENCODER,
     encodeMidi: UNUSED_MIDI_ENCODER,
+    config: NOOP_CONFIG_STORAGE,
   });
 }
 

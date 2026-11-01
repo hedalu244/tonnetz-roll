@@ -7,8 +7,11 @@ import { createBrowserFilePort } from '../adapters/browser-files';
 import { decodeProject, encodeProject } from '../adapters/project-json';
 import { exportMidi, importMidi } from '../adapters/smf';
 import { createWebAudioPort } from '../adapters/web-audio';
+import { createBrowserSettingsPort } from '../adapters/browser-settings';
+import { resolveConfig } from '../application/config';
 import {
   createDefaultAudioConfig,
+  createDefaultAppConfig,
   createDefaultProject,
   createDefaultInteractionConfig,
   createDefaultSession,
@@ -23,6 +26,7 @@ const rootElement = document.getElementById('root');
 if (rootElement === null) {
   throw new Error('ルート要素が見つかりません。');
 }
+const root = createRoot(rootElement);
 
 const theme = createDefaultTheme();
 const themeVariables = themeToCssVariables(theme);
@@ -30,42 +34,74 @@ for (const [name, value] of Object.entries(themeVariables)) {
   document.documentElement.style.setProperty(name, value);
 }
 
-const project = createDefaultProject();
-const session = createDefaultSession(project);
-const view = createDefaultViewConfig();
-const interaction = createDefaultInteractionConfig();
-const audio = createDefaultAudioConfig();
-const controller = createEditor(
-  {
-    project,
-    createNewProject: createDefaultProject,
-    session,
-    view,
-    interaction,
-    audio,
-    midiReference: DEFAULT_MIDI_REFERENCE,
-    size: { width: 0, height: 0 },
-  },
-  {
-    nextNoteId: () => crypto.randomUUID(),
-    nextRunId: () => crypto.randomUUID(),
-    audio: createWebAudioPort(audio),
-    timers: createBrowserTimerPort(),
-    files: createBrowserFilePort(),
-    decodeMidi: importMidi,
-    encodeMidi: exportMidi,
-    decodeProject,
-    encodeProject,
-  },
-);
+async function startApplication(): Promise<void> {
+  const settings = createBrowserSettingsPort();
+  const defaultConfig = createDefaultAppConfig();
+  const initialNotices: string[] = [];
+  let storedConfig: unknown = undefined;
+  try {
+    const loaded = await settings.read();
+    if (loaded.ok) storedConfig = loaded.value;
+    else initialNotices.push(loaded.error.message);
+  } catch {
+    initialNotices.push('設定を読み込めませんでした。既定値で起動します。');
+  }
+  const resolution = resolveConfig(defaultConfig, storedConfig);
+  const config = resolution.config;
+  initialNotices.push(
+    ...resolution.diagnostics.map(({ path, message }) =>
+      path.length === 0 ? message : `${path}: ${message}`,
+    ),
+  );
 
-createRoot(rootElement).render(
-  <StrictMode>
-    <App
-      controller={controller}
-      keymap={interaction.keymap}
-      viewConfig={view}
-      notePaletteLength={theme.notePalette.length}
-    />
-  </StrictMode>,
-);
+  const project = createDefaultProject();
+  const session = Object.freeze({
+    ...createDefaultSession(project),
+    ...config.preferences,
+  });
+  const view = createDefaultViewConfig();
+  const interaction = Object.freeze({
+    ...createDefaultInteractionConfig(),
+    keymap: config.keymap,
+  });
+  const audio = createDefaultAudioConfig();
+  const controller = createEditor(
+    {
+      project,
+      createNewProject: createDefaultProject,
+      session,
+      view,
+      interaction,
+      audio,
+      midiReference: DEFAULT_MIDI_REFERENCE,
+      size: { width: 0, height: 0 },
+      config,
+      initialNotices: Object.freeze(initialNotices),
+    },
+    {
+      nextNoteId: () => crypto.randomUUID(),
+      nextRunId: () => crypto.randomUUID(),
+      audio: createWebAudioPort(audio),
+      timers: createBrowserTimerPort(),
+      files: createBrowserFilePort(),
+      decodeMidi: importMidi,
+      encodeMidi: exportMidi,
+      decodeProject,
+      encodeProject,
+      config: settings,
+    },
+  );
+
+  root.render(
+    <StrictMode>
+      <App
+        controller={controller}
+        keymap={config.keymap}
+        viewConfig={view}
+        notePaletteLength={theme.notePalette.length}
+      />
+    </StrictMode>,
+  );
+}
+
+void startApplication();

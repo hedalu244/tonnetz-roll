@@ -15,6 +15,7 @@ import type { MidiExportOptions } from '../../src/ports';
 import type { EditorController } from '../../src/application/interaction';
 import { dispatchEditorIntent } from '../fixtures/editor-intent';
 import { deepFreeze } from '../fixtures/project';
+import { DEFAULT_APP_CONFIG, NOOP_CONFIG_STORAGE } from '../fixtures/settings';
 import {
   createEditor,
   type EditorInitialState,
@@ -78,6 +79,8 @@ function createRuntime(
     audio: createDefaultAudioConfig(),
     midiReference: DEFAULT_MIDI_REFERENCE,
     size: SIZE,
+    config: DEFAULT_APP_CONFIG,
+    initialNotices: [],
   });
   return createEditor(initial, {
     nextNoteId: () => `project-file-note-${++nextNoteId}`,
@@ -100,6 +103,7 @@ function createRuntime(
     decodeProject,
     encodeProject,
     encodeMidi,
+    config: NOOP_CONFIG_STORAGE,
   });
 }
 
@@ -209,6 +213,26 @@ describe('C12 project file runtime', () => {
     dispatchEditorIntent(editor, { type: 'save-project' });
     await flush();
     expect(files.saves.map(({ target }) => target)).toEqual(['export', 'new']);
+    editor.dispose();
+  });
+
+  test('exports MIDI using the opened master file name', async () => {
+    const files = new DeferredFilePort();
+    const editor = createRuntime(files);
+    dispatchEditorIntent(editor, { type: 'open-project' });
+    files.resolveOpen(
+      0,
+      ok({
+        name: 'Master Session.tonnetz.json',
+        bytes: encodedProject(createDefaultProject()),
+      }),
+    );
+    await flush();
+
+    dispatchEditorIntent(editor, { type: 'export-midi' });
+    await flush();
+
+    expect(files.saves[0]?.file.name).toBe('Master Session.mid');
     editor.dispose();
   });
 

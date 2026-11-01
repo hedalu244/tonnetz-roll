@@ -32,6 +32,7 @@ import {
 } from '../../src/composition/defaults';
 import { dispatchEditorIntent } from '../fixtures/editor-intent';
 import { deepFreeze } from '../fixtures/project';
+import { DEFAULT_APP_CONFIG, NOOP_CONFIG_STORAGE } from '../fixtures/settings';
 import {
   DEFAULT_TEST_FILE_PORT,
   UNUSED_PROJECT_DECODER,
@@ -137,6 +138,8 @@ function runtime(
     audio: createDefaultAudioConfig(),
     midiReference: DEFAULT_MIDI_REFERENCE,
     size: SIZE,
+    config: DEFAULT_APP_CONFIG,
+    initialNotices: [],
   });
   let nextId = 0;
   return createEditor(initial, {
@@ -154,6 +157,7 @@ function runtime(
     decodeProject: UNUSED_PROJECT_DECODER,
     encodeProject: UNUSED_PROJECT_ENCODER,
     encodeMidi: UNUSED_MIDI_ENCODER,
+    config: NOOP_CONFIG_STORAGE,
   });
 }
 

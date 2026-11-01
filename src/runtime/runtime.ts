@@ -26,10 +26,13 @@ import type {
   TrackView,
 } from '../application/editor';
 import type {
+  AppConfig,
   AudioConfig,
   InteractionConfig,
+  UserPreferences,
   ViewConfig,
 } from '../application/config';
+import { applyConfigPatch } from '../application/config';
 import { buildScene, hitTest } from '../application/scene';
 import type { EditorScene, Hit, SceneSize } from '../application/scene';
 import {
@@ -105,6 +108,7 @@ import {
 import type { MidiPitchReference } from '../core/pitch';
 import type {
   AudioPort,
+  ConfigStoragePort,
   FileError,
   FilePort,
   MidiDecoder,
@@ -139,6 +143,7 @@ export type EditorPorts = Readonly<{
   decodeProject: ProjectDecoder;
   encodeProject: ProjectEncoder;
   encodeMidi: MidiEncoder;
+  config: ConfigStoragePort;
 }>;
 
 export type EditorInitialState = Readonly<{
@@ -150,6 +155,8 @@ export type EditorInitialState = Readonly<{
   audio: AudioConfig;
   midiReference: MidiPitchReference;
   size: SceneSize;
+  config: AppConfig;
+  initialNotices: readonly string[];
 }>;
 
 const IDLE_GESTURE: GestureState = Object.freeze({ status: 'idle' });
@@ -238,8 +245,19 @@ export function createEditor(
   let headScrubAxis: TimeAxis | null = null;
   let headScrubBounds: Readonly<{ left: number; right: number }> | null = null;
   let size: SceneSize = Object.freeze({ ...initial.size });
-  let notices: readonly Notice[] = Object.freeze([]);
-  let noticeIndex = 0;
+  let notices: readonly Notice[] = Object.freeze(
+    initial.initialNotices.map((message, index) =>
+      Object.freeze({
+        id: `notice-${index + 1}`,
+        severity: 'warning' as const,
+        message,
+      }),
+    ),
+  );
+  let noticeIndex = notices.length;
+  let config = initial.config;
+  let configWriteFailedNotified = false;
+  let configWriteQueue = Promise.resolve();
   let disposed = false;
   let transport: TransportState = STOPPED_TRANSPORT;
   let playHead: number | null = null;
@@ -380,6 +398,42 @@ export function createEditor(
         message,
       }),
     ]);
+  }
+
+  function sameGrid(
+    left: EditorSession['grid'],
+    right: EditorSession['grid'],
+  ): boolean {
+    return (
+      left.noteQuarters === right.noteQuarters &&
+      left.kind === right.kind &&
+      left.swing === right.swing
+    );
+  }
+
+  function persistConfig(nextConfig: AppConfig): void {
+    configWriteQueue = configWriteQueue.then(async () => {
+      let saved: Awaited<ReturnType<ConfigStoragePort['write']>>;
+      try {
+        saved = await ports.config.write(nextConfig);
+      } catch {
+        saved = {
+          ok: false,
+          error: {
+            code: 'WriteFailed',
+            message: '設定を保存できませんでした。',
+          },
+        };
+      }
+      if (disposed) return;
+      if (!saved.ok) {
+        if (!configWriteFailedNotified) addNotice(saved.error.message);
+        configWriteFailedNotified = true;
+        publishSnapshot();
+        return;
+      }
+      configWriteFailedNotified = false;
+    });
   }
 
   function clearPlaybackTimers(): void {
@@ -673,6 +727,7 @@ export function createEditor(
   }
 
   function updateSession(changes: Partial<EditorSession>): void {
+    const previousSession = editor.session;
     const candidate: EditorSession = {
       ...editor.session,
       ...changes,
@@ -709,6 +764,29 @@ export function createEditor(
       selection: nextSelection,
     });
     editor = Object.freeze({ ...editor, session });
+
+    const preferences: {
+      -readonly [Key in keyof UserPreferences]?: UserPreferences[Key];
+    } = {};
+    if (previousSession.headAfterInsert !== session.headAfterInsert)
+      preferences.headAfterInsert = session.headAfterInsert;
+    if (previousSession.snapEnabled !== session.snapEnabled)
+      preferences.snapEnabled = session.snapEnabled;
+    if (!sameGrid(previousSession.grid, session.grid))
+      preferences.grid = session.grid;
+    if (previousSession.followPlayback !== session.followPlayback)
+      preferences.followPlayback = session.followPlayback;
+    if (previousSession.pasteToSourceTrack !== session.pasteToSourceTrack)
+      preferences.pasteToSourceTrack = session.pasteToSourceTrack;
+
+    if (Object.keys(preferences).length === 0) return;
+    const updatedConfig = applyConfigPatch(config, { preferences });
+    if (!updatedConfig.ok) {
+      addNotice('設定を保存できませんでした。');
+      return;
+    }
+    config = updatedConfig.value;
+    persistConfig(config);
   }
 
   function trackOf(id: TrackId) {
@@ -1271,6 +1349,7 @@ export function createEditor(
 
   function exportProjectMidi(): void {
     const projectAtStart = editor.project;
+    const fileNameAtStart = fileName;
     const encoded = ports.encodeMidi(projectAtStart, {
       midiReference: initial.midiReference,
       overlap: 'truncate',
@@ -1289,7 +1368,7 @@ export function createEditor(
       try {
         saved = await ports.files.save(
           {
-            name: `${projectAtStart.title}.mid`,
+            name: `${fileNameAtStart}.mid`,
             mimeType: 'audio/midi',
             bytes: encoded.value.bytes,
           },

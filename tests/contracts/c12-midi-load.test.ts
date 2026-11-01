@@ -26,6 +26,7 @@ import {
 } from '../fixtures/editor-intent';
 import { createEditor, type EditorInitialState } from '../../src/runtime';
 import { deepFreeze } from '../fixtures/project';
+import { DEFAULT_APP_CONFIG, NOOP_CONFIG_STORAGE } from '../fixtures/settings';
 import { smfBytes, smfEvent, smfTrack } from '../fixtures/smf';
 import {
   DEFAULT_TEST_FILE_PORT,
@@ -167,6 +168,8 @@ function createRuntime(
     audio: options.initial?.audio ?? createDefaultAudioConfig(),
     midiReference: options.initial?.midiReference ?? DEFAULT_MIDI_REFERENCE,
     size: options.initial?.size ?? SIZE,
+    config: options.initial?.config ?? DEFAULT_APP_CONFIG,
+    initialNotices: options.initial?.initialNotices ?? [],
   });
   let nextId = 0;
   return createEditor(initial, {
@@ -179,6 +182,7 @@ function createRuntime(
     decodeProject: UNUSED_PROJECT_DECODER,
     encodeProject: UNUSED_PROJECT_ENCODER,
     encodeMidi: UNUSED_MIDI_ENCODER,
+    config: NOOP_CONFIG_STORAGE,
   });
 }
 

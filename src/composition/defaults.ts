@@ -1,4 +1,3 @@
-import type { HeadAfterInsert } from '../application/editor';
 import type {
   BasisDefinition,
   BasisId,
@@ -11,7 +10,9 @@ import { MIDI_NOTE_MAX, validateProject } from '../core/model';
 import type { MidiPitchReference } from '../core/pitch';
 import type { EditorSession } from '../application/editor';
 import type {
+  AppConfig,
   AudioConfig,
+  HeadAfterInsert,
   InteractionConfig,
   Keymap,
   ThemeConfig,
@@ -44,6 +45,7 @@ export const DEFAULT_GRID = Object.freeze({
 export const MIN_NOTE_DURATION_TICKS = 1 satisfies number;
 export const DEFAULT_VELOCITY = 96 as const satisfies number;
 export const DEFAULT_HEAD_AFTER_INSERT = 'drag-start' satisfies HeadAfterInsert;
+export const DEFAULT_SNAP_ENABLED = true satisfies boolean;
 export const DEFAULT_FOLLOW_PLAYBACK = true satisfies boolean;
 export const DEFAULT_PASTE_TO_SOURCE_TRACK = false satisfies boolean;
 export const DEFAULT_DRAG_THRESHOLD_PX = 4 satisfies number;
@@ -184,6 +186,20 @@ export function createDefaultInteractionConfig(): InteractionConfig {
     minDurationTicks: MIN_NOTE_DURATION_TICKS,
     defaultVelocity: DEFAULT_VELOCITY,
     dragThresholdPx: DEFAULT_DRAG_THRESHOLD_PX,
+    keymap: createDefaultKeymap(),
+  });
+}
+
+export function createDefaultAppConfig(): AppConfig {
+  return Object.freeze({
+    version: 1,
+    preferences: Object.freeze({
+      headAfterInsert: DEFAULT_HEAD_AFTER_INSERT,
+      snapEnabled: DEFAULT_SNAP_ENABLED,
+      grid: DEFAULT_GRID,
+      followPlayback: DEFAULT_FOLLOW_PLAYBACK,
+      pasteToSourceTrack: DEFAULT_PASTE_TO_SOURCE_TRACK,
+    }),
     keymap: createDefaultKeymap(),
   });
 }
@@ -335,7 +351,7 @@ export function createDefaultSession(project: Project): EditorSession {
     editTrackId,
     trackViews: Object.freeze({}),
     headAfterInsert: DEFAULT_HEAD_AFTER_INSERT,
-    snapEnabled: true,
+    snapEnabled: DEFAULT_SNAP_ENABLED,
     followPlayback: DEFAULT_FOLLOW_PLAYBACK,
     pasteToSourceTrack: DEFAULT_PASTE_TO_SOURCE_TRACK,
     grid: DEFAULT_GRID,
