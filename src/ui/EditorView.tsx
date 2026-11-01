@@ -78,6 +78,254 @@ const PitchBands = memo(function PitchBands({
   ));
 });
 
+type PianoRowsProps = Readonly<{
+  rows: EditorScene['pitchRows'];
+}>;
+
+const PianoRows = memo(function PianoRows({ rows }: PianoRowsProps) {
+  return rows.map((row) => (
+    <rect
+      key={`row-${row.midi}`}
+      className={`piano-row ${
+        row.black ? 'piano-row--dark' : 'piano-row--light'
+      }`}
+      data-midi={row.midi}
+      x={row.rect.x}
+      y={row.rect.y}
+      width={row.rect.width}
+      height={row.rect.height}
+    />
+  ));
+});
+
+type TonnetzRowsProps = Readonly<{
+  rows: EditorScene['pitchRows'];
+  area: EditorScene['geometry']['layout']['tonnetz'];
+}>;
+
+const TonnetzRows = memo(function TonnetzRows({
+  rows,
+  area,
+}: TonnetzRowsProps) {
+  return rows.map((row) => (
+    <rect
+      key={`row-${row.midi}`}
+      className={`tonnetz-row ${
+        row.black ? 'piano-row--dark' : 'piano-row--light'
+      }`}
+      data-midi={row.midi}
+      x={area.x}
+      y={row.rect.y}
+      width={area.width}
+      height={row.height}
+    />
+  ));
+});
+
+type RollGridLinesProps = Readonly<{
+  lines: EditorScene['roll']['gridLines'];
+  area: EditorScene['geometry']['layout']['roll'];
+}>;
+
+const RollGridLines = memo(function RollGridLines({
+  lines,
+  area,
+}: RollGridLinesProps) {
+  return (
+    <g transform={`translate(0 ${area.y})`}>
+      {lines.map((line) => (
+        <line
+          key={`${line.kind}-${line.tick}`}
+          className={`roll-grid-line roll-grid-line--${line.kind}`}
+          x1={line.x}
+          x2={line.x}
+          y1={0}
+          y2={area.height}
+        />
+      ))}
+    </g>
+  );
+});
+
+type TonnetzEdgesProps = Readonly<{
+  edges: EditorScene['tonnetz']['edges'];
+}>;
+
+const TonnetzEdges = memo(function TonnetzEdges({ edges }: TonnetzEdgesProps) {
+  return edges.map((edge) => (
+    <line
+      key={`${edge.kind}:${edge.fromCoord.u},${edge.fromCoord.v}:${edge.toCoord.u},${edge.toCoord.v}`}
+      className={`tonnetz-edge tonnetz-edge--${edge.kind}`}
+      x1={edge.from.x}
+      y1={edge.from.y}
+      x2={edge.to.x}
+      y2={edge.to.y}
+    />
+  ));
+});
+
+type TonnetzNodeShapeProps = Readonly<{
+  node: EditorScene['tonnetz']['nodes'][number];
+  notePaletteLength: number;
+}>;
+
+const TonnetzNodeShape = memo(function TonnetzNodeShape({
+  node,
+  notePaletteLength,
+}: TonnetzNodeShapeProps) {
+  return (
+    <g
+      role="group"
+      aria-label={`MIDI ${node.midi} のノード、座標 ${node.coord.u},${node.coord.v}`}
+      className={`tonnetz-node ${node.diatonic ? 'tonnetz-node--diatonic' : 'tonnetz-node--chromatic'}`}
+      data-midi={node.midi}
+      data-coord={`${node.coord.u},${node.coord.v}`}
+      data-glow={node.glow?.level}
+      data-preview-glow={node.previewGlow === null ? undefined : 'true'}
+      data-sub-glow={node.subGlow === null ? undefined : 'true'}
+      data-preview-sub-glow={node.previewSubGlow === null ? undefined : 'true'}
+    >
+      <circle
+        className="tonnetz-node-base"
+        data-midi={node.midi}
+        cx={node.center.x}
+        cy={node.center.y}
+        r={node.radius}
+        style={
+          node.glow === null
+            ? undefined
+            : noteColorStyle(node.glow.colorIndex, notePaletteLength)
+        }
+      />
+      {node.previewGlow !== null && (
+        <circle
+          className="tonnetz-node-preview-glow"
+          cx={node.center.x}
+          cy={node.center.y}
+          r={node.radius}
+          style={noteColorStyle(node.previewGlow.colorIndex, notePaletteLength)}
+        />
+      )}
+      {node.subGlow !== null && (
+        <circle
+          className="tonnetz-node-sub-glow-outline"
+          cx={node.center.x}
+          cy={node.center.y}
+          r={node.emphasisRadii.ringRadius}
+          style={noteColorStyle(node.subGlow.colorIndex, notePaletteLength)}
+        />
+      )}
+      {node.previewSubGlow !== null && (
+        <circle
+          className="tonnetz-node-preview-sub-glow-outline"
+          cx={node.center.x}
+          cy={node.center.y}
+          r={node.emphasisRadii.ringRadius}
+          style={noteColorStyle(
+            node.previewSubGlow.colorIndex,
+            notePaletteLength,
+          )}
+        />
+      )}
+      {node.label !== null && (
+        <text
+          className="tonnetz-node-label"
+          x={node.center.x}
+          y={node.center.y}
+        >
+          {node.label}
+        </text>
+      )}
+    </g>
+  );
+});
+
+type KeyboardKeysProps = Readonly<{
+  keys: EditorScene['keyboard']['keys'];
+}>;
+
+const KeyboardKeys = memo(function KeyboardKeys({ keys }: KeyboardKeysProps) {
+  return keys.map((key) => (
+    <g
+      key={key.midi}
+      role="group"
+      aria-label={`MIDI ${key.midi} の鍵盤`}
+      className={`keyboard-key ${key.black ? 'keyboard-key--black' : 'keyboard-key--white'}`}
+      data-midi={key.midi}
+    >
+      <rect
+        className="keyboard-key-shape"
+        data-midi={key.midi}
+        x={key.rect.x}
+        y={key.rect.y}
+        width={key.rect.width}
+        height={key.rect.height}
+      />
+      <rect
+        className="keyboard-key-center"
+        data-midi={key.midi}
+        {...key.centerRect}
+      />
+    </g>
+  ));
+});
+
+type KeyboardLabelsProps = Readonly<{
+  keys: EditorScene['keyboard']['keys'];
+}>;
+
+const KeyboardLabels = memo(function KeyboardLabels({
+  keys,
+}: KeyboardLabelsProps) {
+  return keys.map(
+    (key) =>
+      key.label !== null && (
+        <text
+          key={`label-${key.midi}`}
+          className="keyboard-key-label"
+          x={key.rect.x}
+          y={key.centerY}
+        >
+          {key.label}
+        </text>
+      ),
+  );
+});
+
+type PianoNoteProps = Readonly<{
+  note: EditorScene['roll']['notes'][number];
+  notePaletteLength: number;
+}>;
+
+const PianoNote = memo(function PianoNote({
+  note,
+  notePaletteLength,
+}: PianoNoteProps) {
+  return (
+    <g
+      className={`piano-note ${note.active ? 'piano-note--active' : ''} ${
+        note.selected ? 'piano-note--selected' : ''
+      }`}
+      data-midi={note.midi}
+      data-editable={note.editable}
+      data-note-id={note.id}
+      data-selected={note.selected}
+      aria-label={note.label}
+      style={noteColorStyle(note.colorIndex, notePaletteLength)}
+    >
+      <rect
+        className="piano-note-shape"
+        data-midi={note.midi}
+        data-note-id={note.id}
+        x={note.rect.x}
+        y={note.rect.y}
+        width={note.rect.width}
+        height={note.rect.height}
+      />
+    </g>
+  );
+});
+
 type TonnetzProps = Readonly<{
   data: EditorScene['tonnetz'];
   pitchRows: EditorScene['pitchRows'];
@@ -95,105 +343,20 @@ const TonnetzRegion = memo(function TonnetzRegion({
 }: TonnetzProps) {
   return (
     <g className="tonnetz-region" data-testid="tonnetz-area">
-      {pitchRows.map((row) => (
-        <rect
-          key={`row-${row.midi}`}
-          className={`tonnetz-row ${
-            row.black ? 'piano-row--dark' : 'piano-row--light'
-          }`}
-          data-midi={row.midi}
-          x={area.x}
-          y={row.rect.y}
-          width={area.width}
-          height={row.height}
-        />
-      ))}
+      <TonnetzRows rows={pitchRows} area={area} />
       <PitchBands
         bands={pitchBands}
         area={area}
         notePaletteLength={notePaletteLength}
         name="tonnetz"
       />
-      {data.edges.map((edge) => (
-        <line
-          key={`${edge.kind}:${edge.fromCoord.u},${edge.fromCoord.v}:${edge.toCoord.u},${edge.toCoord.v}`}
-          className={`tonnetz-edge tonnetz-edge--${edge.kind}`}
-          x1={edge.from.x}
-          y1={edge.from.y}
-          x2={edge.to.x}
-          y2={edge.to.y}
-        />
-      ))}
+      <TonnetzEdges edges={data.edges} />
       {data.nodes.map((node) => (
-        <g
+        <TonnetzNodeShape
           key={`${node.coord.u},${node.coord.v}`}
-          role="group"
-          aria-label={`MIDI ${node.midi} のノード、座標 ${node.coord.u},${node.coord.v}`}
-          className={`tonnetz-node ${node.diatonic ? 'tonnetz-node--diatonic' : 'tonnetz-node--chromatic'}`}
-          data-midi={node.midi}
-          data-coord={`${node.coord.u},${node.coord.v}`}
-          data-glow={node.glow?.level}
-          data-preview-glow={node.previewGlow === null ? undefined : 'true'}
-          data-sub-glow={node.subGlow === null ? undefined : 'true'}
-          data-preview-sub-glow={
-            node.previewSubGlow === null ? undefined : 'true'
-          }
-        >
-          <circle
-            className="tonnetz-node-base"
-            data-midi={node.midi}
-            cx={node.center.x}
-            cy={node.center.y}
-            r={node.radius}
-            style={
-              node.glow === null
-                ? undefined
-                : noteColorStyle(node.glow.colorIndex, notePaletteLength)
-            }
-          />
-          {node.previewGlow !== null && (
-            <circle
-              className="tonnetz-node-preview-glow"
-              cx={node.center.x}
-              cy={node.center.y}
-              r={node.radius}
-              style={noteColorStyle(
-                node.previewGlow.colorIndex,
-                notePaletteLength,
-              )}
-            />
-          )}
-          {node.subGlow !== null && (
-            <circle
-              className="tonnetz-node-sub-glow-outline"
-              cx={node.center.x}
-              cy={node.center.y}
-              r={node.emphasisRadii.ringRadius}
-              style={noteColorStyle(node.subGlow.colorIndex, notePaletteLength)}
-            />
-          )}
-          {node.previewSubGlow !== null && (
-            <circle
-              className="tonnetz-node-preview-sub-glow-outline"
-              cx={node.center.x}
-              cy={node.center.y}
-              r={node.emphasisRadii.ringRadius}
-              style={noteColorStyle(
-                node.previewSubGlow.colorIndex,
-                notePaletteLength,
-              )}
-            />
-          )}
-          {node.label !== null && (
-            <text
-              className="tonnetz-node-label"
-              x={node.center.x}
-              y={node.center.y}
-            >
-              {node.label}
-            </text>
-          )}
-        </g>
+          node={node}
+          notePaletteLength={notePaletteLength}
+        />
       ))}
     </g>
   );
@@ -214,48 +377,14 @@ const KeyboardRegion = memo(function KeyboardRegion({
 }: KeyboardProps) {
   return (
     <g className="keyboard-region" data-testid="keyboard-area">
-      {data.keys.map((key) => (
-        <g
-          key={key.midi}
-          role="group"
-          aria-label={`MIDI ${key.midi} の鍵盤`}
-          className={`keyboard-key ${key.black ? 'keyboard-key--black' : 'keyboard-key--white'}`}
-          data-midi={key.midi}
-        >
-          <rect
-            className="keyboard-key-shape"
-            data-midi={key.midi}
-            x={key.rect.x}
-            y={key.rect.y}
-            width={key.rect.width}
-            height={key.rect.height}
-          />
-          <rect
-            className="keyboard-key-center"
-            data-midi={key.midi}
-            {...key.centerRect}
-          />
-        </g>
-      ))}
+      <KeyboardKeys keys={data.keys} />
       <PitchBands
         bands={pitchBands}
         area={area}
         notePaletteLength={notePaletteLength}
         name="keyboard"
       />
-      {data.keys.map(
-        (key) =>
-          key.label !== null && (
-            <text
-              key={`label-${key.midi}`}
-              className="keyboard-key-label"
-              x={key.rect.x}
-              y={key.centerY}
-            >
-              {key.label}
-            </text>
-          ),
-      )}
+      <KeyboardLabels keys={data.keys} />
     </g>
   );
 });
@@ -277,60 +406,20 @@ const PianoRollRegion = memo(function PianoRollRegion({
 }: PianoRollProps) {
   return (
     <g className="piano-roll-region" data-testid="piano-roll-area">
-      {pitchRows.map((row) => (
-        <rect
-          key={`row-${row.midi}`}
-          className={`piano-row ${
-            row.black ? 'piano-row--dark' : 'piano-row--light'
-          }`}
-          data-midi={row.midi}
-          x={row.rect.x}
-          y={row.rect.y}
-          width={row.rect.width}
-          height={row.rect.height}
-        />
-      ))}
+      <PianoRows rows={pitchRows} />
       <PitchBands
         bands={pitchBands}
         area={area}
         notePaletteLength={notePaletteLength}
         name="roll"
       />
-      <g transform={`translate(0 ${area.y})`}>
-        {data.gridLines.map((line) => (
-          <line
-            key={`${line.kind}-${line.tick}`}
-            className={`roll-grid-line roll-grid-line--${line.kind}`}
-            x1={line.x}
-            x2={line.x}
-            y1={0}
-            y2={area.height}
-          />
-        ))}
-      </g>
+      <RollGridLines lines={data.gridLines} area={area} />
       {data.notes.map((note) => (
-        <g
+        <PianoNote
           key={note.id}
-          className={`piano-note ${note.active ? 'piano-note--active' : ''} ${
-            note.selected ? 'piano-note--selected' : ''
-          }`}
-          data-midi={note.midi}
-          data-editable={note.editable}
-          data-note-id={note.id}
-          data-selected={note.selected}
-          aria-label={note.label}
-          style={noteColorStyle(note.colorIndex, notePaletteLength)}
-        >
-          <rect
-            className="piano-note-shape"
-            data-midi={note.midi}
-            data-note-id={note.id}
-            x={note.rect.x}
-            y={note.rect.y}
-            width={note.rect.width}
-            height={note.rect.height}
-          />
-        </g>
+          note={note}
+          notePaletteLength={notePaletteLength}
+        />
       ))}
       {data.marquee !== null && (
         <rect className="marquee-rect" {...data.marquee} />
