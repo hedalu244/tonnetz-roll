@@ -102,7 +102,7 @@ export function createHead(
     hitX: number,
     scene: EditorScene,
   ): void {
-    if (context.isPlaybackLocked()) dependencies.playback.stopPlayback(false);
+    if (context.isPlaying()) dependencies.playback.stopPlayback(false);
     context.state.headScrub = reduceHeadScrub(context.state.headScrub, {
       type: 'begin',
       pointerId,
@@ -132,7 +132,7 @@ export function createHead(
   }
 
   function moveHead(head: Tick): void {
-    if (context.isPlaybackLocked()) dependencies.playback.stopPlayback(false);
+    if (context.isPlaying()) dependencies.playback.stopPlayback(false);
     updateHead(head);
     revealHead(head);
   }
@@ -153,7 +153,9 @@ export function createHead(
   }
 
   function pagePlaybackHead(head: Tick): void {
-    if (!context.editor.session.followPlayback) return;
+    // ジェスチャ中に座標基準が動くと、押した点とノートの対応が崩れる。
+    if (!context.editor.session.followPlayback || context.isGestureActive())
+      return;
     dependencies.applyViewportResult(
       pageViewportToHead(
         context.editor.session.viewport,

@@ -177,7 +177,7 @@ export function createNoteCommands(
   }
 
   function editSelectedNotes(command: NoteEditCommand): void {
-    if (context.isPlaybackLocked() || context.isGestureActive()) return;
+    if (context.isGestureActive()) return;
     const notes = selectedNotesInSelectionOrder();
     if (notes.length === 0) return;
     const commandContext = noteCommandContext();
@@ -311,12 +311,7 @@ export function createNoteCommands(
 
   function pasteFromClipboard(): void {
     const clipboard = context.state.clipboard;
-    if (
-      context.isPlaybackLocked() ||
-      context.isGestureActive() ||
-      clipboard.length === 0
-    )
-      return;
+    if (context.isGestureActive() || clipboard.length === 0) return;
     const routes = pasteRoutes(clipboard);
     const lockedTrackIds = [...new Set(routes.tracks)].filter((id) => {
       const track = dependencies.tracks.trackOf(id);
@@ -339,7 +334,6 @@ export function createNoteCommands(
   }
 
   function cutSelection(): void {
-    if (context.isPlaybackLocked()) return;
     const notes = selectedNotesInProjectOrder();
     if (notes.length === 0) return;
     context.state.clipboard = Object.freeze([...notes]);
@@ -353,7 +347,7 @@ export function createNoteCommands(
   }
 
   function duplicateSelection(): void {
-    if (context.isPlaybackLocked() || context.isGestureActive()) return;
+    if (context.isGestureActive()) return;
     const notes = selectedNotesInSelectionOrder();
     if (notes.length === 0) return;
     const ids = makeNoteIds(notes.length);
@@ -398,7 +392,7 @@ export function createNoteCommands(
             });
           }
         });
-        if (notes !== null && !context.isPlaybackLocked()) finishPaste(notes);
+        if (notes !== null) finishPaste(notes);
         return true;
       }
       case 'cancel-paste-unlock':
@@ -416,11 +410,7 @@ export function createNoteCommands(
     const command = intent.command;
     if (dependencies.head.isScrubbing() && command !== 'cancel') return true;
     if (command === 'delete-selection') {
-      if (
-        context.isPlaybackLocked() ||
-        context.editor.session.selection.length === 0
-      )
-        return true;
+      if (context.editor.session.selection.length === 0) return true;
       const result = commitEdit(
         context.editor,
         { type: 'delete-notes', ids: context.editor.session.selection },
@@ -441,11 +431,11 @@ export function createNoteCommands(
       return true;
     }
     if (command === 'undo') {
-      if (!context.isPlaybackLocked()) context.editor = undo(context.editor);
+      context.editor = undo(context.editor);
       return true;
     }
     if (command === 'redo') {
-      if (!context.isPlaybackLocked()) context.editor = redo(context.editor);
+      context.editor = redo(context.editor);
       return true;
     }
     if (
@@ -454,7 +444,7 @@ export function createNoteCommands(
       command === 'velocity-up-fine' ||
       command === 'velocity-down-fine'
     ) {
-      if (context.isPlaybackLocked() || context.isGestureActive()) return true;
+      if (context.isGestureActive()) return true;
       const step = context.initial.interaction.velocityKeyStep;
       const delta =
         command === 'velocity-up'

@@ -449,12 +449,6 @@ export function createPointer(
     } else if (currentSelection.length > 1) {
       clickSelection = [hit.id];
     }
-    if (context.isPlaybackLocked()) {
-      if (clickSelection !== null)
-        context.updateSession({ selection: clickSelection });
-      return;
-    }
-
     const transform = scene.geometry.tonnetz;
     if (transform === null) {
       context.addNotice('現在の表示設定では音高の代表座標を求められません。');
@@ -523,7 +517,6 @@ export function createPointer(
     const currentSelection = context.editor.session.selection;
     const selected = currentSelection.includes(hit.id);
     if (!selected) context.updateSession({ selection: [hit.id] });
-    if (context.isPlaybackLocked()) return;
     const ids = selected
       ? [hit.id, ...currentSelection.filter((id) => id !== hit.id)]
       : [hit.id];
@@ -562,7 +555,7 @@ export function createPointer(
       intent.point.y >= bounds.y &&
       intent.point.y < bounds.y + bounds.height;
     if (intent.button === 'right') {
-      if (intent.area === 'ruler' && !context.isPlaybackLocked())
+      if (intent.area === 'ruler' && !context.isPlaying())
         beginLoopRange(intent.point, intent.pointerId, scene);
       if (intent.area === 'roll' && inRoll)
         beginMarquee(
@@ -651,7 +644,7 @@ export function createPointer(
       dependencies.head.beginScrub(intent.pointerId, hit.x, scene);
       return;
     }
-    if (hit.kind === 'velocity-stem' || context.isPlaybackLocked()) return;
+    if (hit.kind === 'velocity-stem') return;
 
     let pitch: LatticePitch | null;
     let anchor = context.editor.session.editHead;
@@ -791,8 +784,7 @@ export function createPointer(
   function noteDoubleClick(point: Point): void {
     const [previous, latest] = context.state.rollPresses;
     context.state.rollPresses = Object.freeze([null, null]);
-    if (context.isPlaybackLocked() || previous === null || previous !== latest)
-      return;
+    if (previous === null || previous !== latest) return;
     const hit = hitTest(dependencies.getSnapshot().scene, 'roll', point);
     if (hit?.kind !== 'note' || hit.id !== latest) return;
     const result = commitEdit(

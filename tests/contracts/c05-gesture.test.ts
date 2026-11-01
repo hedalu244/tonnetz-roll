@@ -467,7 +467,6 @@ describe('C05 gesture', () => {
       'pointer-cancel',
       'capture-lost',
       'window-blur',
-      'playback-start',
       'right-button',
     ] as const;
 
@@ -740,7 +739,7 @@ describe('C05 gesture', () => {
     );
     const noInput: GestureInput = {
       type: 'cancel',
-      reason: 'playback-start',
+      reason: 'escape',
     };
     const idleResult = reduceGesture(idle, noInput);
 

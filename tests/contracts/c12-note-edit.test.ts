@@ -348,8 +348,16 @@ describe('C12 note edit runtime', () => {
     moveEditor.dispose();
   });
 
-  test('does nothing for an empty selection, blocks edits during playback, and leaves locked source notes in place', async () => {
-    const project = noteProject();
+  test('does nothing for an empty selection, commits playback edits, and leaves locked source notes in place', async () => {
+    const source = noteProject();
+    const project = deepFreeze({
+      ...source,
+      notes: source.notes.map((note) =>
+        note.id === 'move-me'
+          ? Object.freeze({ ...note, start: 60 as Tick })
+          : note,
+      ),
+    });
     const empty = runtime(project);
     for (const command of [
       'quantize-selection',
@@ -375,12 +383,13 @@ describe('C12 note edit runtime', () => {
       type: 'shortcut',
       command: 'quantize-selection',
     });
-    expect(playback.getSnapshot().editor.project).toBe(before.editor.project);
-    expect(playback.getSnapshot().editor.history).toBe(before.editor.history);
-    dispatchEditorIntent(playback, {
-      type: 'shortcut',
-      command: 'toggle-playback',
-    });
+    expect(playback.getSnapshot().editor.project).not.toBe(
+      before.editor.project,
+    );
+    expect(playback.getSnapshot().editor.history.past).toHaveLength(
+      before.editor.history.past.length + 1,
+    );
+    expect(playback.getSnapshot().playing).toBe(true);
     playback.dispose();
 
     const locked = runtime(project, [required(makeNoteId('other-track'))], {
@@ -462,7 +471,7 @@ describe('C12 note edit runtime', () => {
     editor.dispose();
   });
 
-  test('blocks velocity edits during playback and on locked tracks', () => {
+  test('commits velocity drags during playback and blocks locked tracks', () => {
     const project = noteProject();
     const playbackEditor = runtime(project, [], {
       session: {
@@ -490,17 +499,26 @@ describe('C12 note edit runtime', () => {
       pointerId: 32,
       modifiers: NO_MODIFIERS,
     });
-    expect(playbackEditor.getSnapshot().gestureActive).toBe(false);
+    expect(playbackEditor.getSnapshot().gestureActive).toBe(true);
     expect(playbackEditor.getSnapshot().editor.session.selection).toEqual([
       'move-me',
     ]);
     dispatchEditorIntent(playbackEditor, {
-      type: 'shortcut',
-      command: 'velocity-up',
+      type: 'pointer-move',
+      point: { x: point.x, y: point.y + 24 },
+      pointerId: 32,
+      modifiers: NO_MODIFIERS,
     });
-    expect(playbackEditor.getSnapshot().editor.project.notes[0]?.velocity).toBe(
-      96,
-    );
+    dispatchEditorIntent(playbackEditor, {
+      type: 'pointer-up',
+      point: { x: point.x, y: point.y + 24 },
+      pointerId: 32,
+      modifiers: NO_MODIFIERS,
+    });
+    expect(
+      playbackEditor.getSnapshot().editor.project.notes[0]?.velocity,
+    ).not.toBe(96);
+    expect(playbackEditor.getSnapshot().playing).toBe(true);
     playbackEditor.dispose();
 
     const lockedTrack = {
@@ -832,7 +850,7 @@ describe('C12 note edit runtime', () => {
     editor.dispose();
   });
 
-  test('allows selection during playback without starting a note edit', () => {
+  test('moves a note during playback and keeps playback running', () => {
     const project = noteProject();
     const session = {
       ...createDefaultSession(project),
@@ -845,11 +863,9 @@ describe('C12 note edit runtime', () => {
         },
       },
     };
-    const editor = runtime(
-      project,
-      [required(makeNoteId('move-me')), required(makeNoteId('other-track'))],
-      { session },
-    );
+    const editor = runtime(project, [required(makeNoteId('move-me'))], {
+      session,
+    });
     dispatchEditorIntent(editor, {
       type: 'shortcut',
       command: 'toggle-playback',
@@ -863,13 +879,27 @@ describe('C12 note edit runtime', () => {
       modifiers: NO_MODIFIERS,
     });
     expect(editor.getSnapshot().playing).toBe(true);
-    expect(editor.getSnapshot().gestureActive).toBe(false);
+    expect(editor.getSnapshot().gestureActive).toBe(true);
     expect(editor.getSnapshot().editor.session.selection).toEqual(['move-me']);
     expect(editor.getSnapshot().editor.project.notes).toEqual(project.notes);
+    const destination = { x: point.x + 48, y: point.y };
     dispatchEditorIntent(editor, {
-      type: 'shortcut',
-      command: 'toggle-playback',
+      type: 'pointer-move',
+      point: destination,
+      pointerId: 15,
+      modifiers: NO_MODIFIERS,
     });
+    dispatchEditorIntent(editor, {
+      type: 'pointer-up',
+      point: destination,
+      pointerId: 15,
+      modifiers: NO_MODIFIERS,
+    });
+    expect(editor.getSnapshot().editor.project.notes).not.toEqual(
+      project.notes,
+    );
+    expect(editor.getSnapshot().editor.session.selection).toEqual(['move-me']);
+    expect(editor.getSnapshot().playing).toBe(true);
     editor.dispose();
   });
 

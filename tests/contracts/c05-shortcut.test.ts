@@ -11,7 +11,6 @@ const idle: ShortcutContext = {
   textInputFocused: false,
   imeComposing: false,
   gestureActive: false,
-  playing: false,
 };
 
 function chord(
@@ -70,15 +69,6 @@ describe('C05 shortcuts', () => {
       'join-selection',
     );
     expect(keymap['move-selection-to-edit-track']).toEqual([]);
-    for (const keyChord of [
-      chord('q'),
-      chord('e', { ctrl: true }),
-      chord('j', { meta: true }),
-    ]) {
-      expect(
-        resolveShortcut(keyChord, { ...idle, playing: true }, keymap),
-      ).toBeNull();
-    }
     expect(resolveShortcut(chord('n'), idle, keymap)).toBe('toggle-snap');
     expect(resolveShortcut(chord('ArrowLeft'), idle, keymap)).toBe(
       'seek-previous-grid',
@@ -152,20 +142,6 @@ describe('C05 shortcuts', () => {
         keymap,
       ),
     ).toBe('velocity-down-fine');
-    for (const command of [
-      'velocity-up',
-      'velocity-down',
-      'velocity-up-fine',
-      'velocity-down-fine',
-    ] as const) {
-      expect(
-        resolveShortcut(
-          keymap[command][0]!,
-          { ...idle, playing: true },
-          keymap,
-        ),
-      ).toBeNull();
-    }
     expect(
       resolveShortcut(chord('ArrowUp', { shift: true }), idle, keymap),
     ).toBe('transpose-octave-up');
@@ -219,7 +195,7 @@ describe('C05 shortcuts', () => {
     expect(resolveShortcut(chord('Escape'), idle, keymap)).toBe('cancel');
   });
 
-  test('selects all with Ctrl+A and Meta+A, including during playback', () => {
+  test('selects all with Ctrl+A and Meta+A', () => {
     expect(resolveShortcut(chord('a', { ctrl: true }), idle, keymap)).toBe(
       'select-all',
     );
@@ -229,20 +205,13 @@ describe('C05 shortcuts', () => {
     expect(
       resolveShortcut(
         chord('a', { ctrl: true }),
-        { ...idle, playing: true },
-        keymap,
-      ),
-    ).toBe('select-all');
-    expect(
-      resolveShortcut(
-        chord('a', { ctrl: true }),
         { ...idle, gestureActive: true },
         keymap,
       ),
     ).toBeNull();
   });
 
-  test('resolves project file shortcuts during playback but not during gestures', () => {
+  test('resolves project file shortcuts while gestures block them', () => {
     const fileShortcuts = [
       [chord('s', { ctrl: true }), 'save-project'],
       [chord('s', { meta: true }), 'save-project'],
@@ -253,9 +222,7 @@ describe('C05 shortcuts', () => {
     ] as const;
 
     for (const [keyChord, command] of fileShortcuts) {
-      expect(
-        resolveShortcut(keyChord, { ...idle, playing: true }, keymap),
-      ).toBe(command);
+      expect(resolveShortcut(keyChord, idle, keymap)).toBe(command);
       expect(
         resolveShortcut(keyChord, { ...idle, gestureActive: true }, keymap),
       ).toBeNull();
@@ -310,66 +277,5 @@ describe('C05 shortcuts', () => {
     expect(
       resolveShortcut(chord('ArrowLeft', { ctrl: true }), context, keymap),
     ).toBeNull();
-  });
-
-  test('blocks editing commands during playback while preserving transport commands', () => {
-    const context = { ...idle, playing: true };
-    expect(resolveShortcut(chord('Delete'), context, keymap)).toBeNull();
-    expect(
-      resolveShortcut(chord('z', { ctrl: true }), context, keymap),
-    ).toBeNull();
-    expect(
-      resolveShortcut(chord('z', { ctrl: true, shift: true }), context, keymap),
-    ).toBeNull();
-    expect(resolveShortcut(chord('Space'), context, keymap)).toBe(
-      'toggle-playback',
-    );
-    expect(resolveShortcut(chord('ArrowRight'), context, keymap)).toBe(
-      'seek-next-grid',
-    );
-    expect(resolveShortcut(chord('n'), context, keymap)).toBe('toggle-snap');
-    expect(resolveShortcut(chord('Home'), context, keymap)).toBe('head-start');
-    expect(resolveShortcut(chord('End'), context, keymap)).toBe('head-end');
-    expect(
-      resolveShortcut(chord('ArrowLeft', { ctrl: true }), context, keymap),
-    ).toBe('head-previous-bar');
-    expect(
-      resolveShortcut(chord('ArrowRight', { ctrl: true }), context, keymap),
-    ).toBe('head-next-bar');
-    expect(resolveShortcut(chord('m'), context, keymap)).toBe(
-      'toggle-edit-track-mute',
-    );
-    expect(resolveShortcut(chord('s'), context, keymap)).toBe(
-      'toggle-edit-track-solo',
-    );
-    expect(
-      resolveShortcut(chord('PageUp', { alt: true }), context, keymap),
-    ).toBe('previous-edit-track');
-    expect(
-      resolveShortcut(chord('PageDown', { alt: true }), context, keymap),
-    ).toBe('next-edit-track');
-    expect(resolveShortcut(chord('c', { ctrl: true }), context, keymap)).toBe(
-      'copy',
-    );
-    for (const command of [
-      'transpose-up',
-      'transpose-down',
-      'transpose-octave-up',
-      'transpose-octave-down',
-      'move-selection-left',
-      'move-selection-right',
-      'shorten-selection',
-      'lengthen-selection',
-      'cut',
-      'paste',
-      'duplicate',
-    ] as const) {
-      expect(resolveShortcut(keymap[command][0]!, context, keymap)).toBeNull();
-    }
-    const gesture = { ...idle, gestureActive: true };
-    expect(
-      resolveShortcut(chord('c', { ctrl: true }), gesture, keymap),
-    ).toBeNull();
-    expect(resolveShortcut(chord('ArrowUp'), gesture, keymap)).toBeNull();
   });
 });

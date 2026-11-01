@@ -61,11 +61,7 @@ export function createStepInput(
       return;
     }
     if (event.deviceId !== state.midiDeviceId) return;
-    if (
-      event.type === 'note-on' &&
-      (context.isPlaybackLocked() || context.isGestureActive())
-    )
-      return;
+    if (event.type === 'note-on' && context.isGestureActive()) return;
 
     const transform = dependencies.getSnapshot().scene.geometry.tonnetz;
     if (transform === null) return;
@@ -90,11 +86,7 @@ export function createStepInput(
     if (transition.audition !== null)
       dependencies.handleAudition(transition.audition);
     if (transition.error !== null) context.addNotice(transition.error.message);
-    if (
-      transition.commit !== null &&
-      !context.isPlaybackLocked() &&
-      !context.isGestureActive()
-    )
+    if (transition.commit !== null && !context.isGestureActive())
       dependencies.commitNoteCommand(transition.commit);
     context.publishSnapshot();
   }

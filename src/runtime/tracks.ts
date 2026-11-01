@@ -97,7 +97,7 @@ export function createTracks(
   }
 
   function addTrack(): void {
-    if (context.isPlaybackLocked() || context.isGestureActive()) return;
+    if (context.isGestureActive()) return;
     let trackId: ReturnType<typeof makeTrackId>;
     try {
       trackId = makeTrackId(context.ports.nextTrackId());
@@ -148,7 +148,7 @@ export function createTracks(
   }
 
   function deleteTrack(trackId: TrackId): void {
-    if (context.isPlaybackLocked() || context.isGestureActive()) return;
+    if (context.isGestureActive()) return;
     const trackIndex = context.editor.project.tracks.findIndex(
       (track) => track.id === trackId,
     );
@@ -181,7 +181,7 @@ export function createTracks(
   }
 
   function renameTrack(trackId: TrackId, name: string): void {
-    if (context.isPlaybackLocked() || context.isGestureActive()) return;
+    if (context.isGestureActive()) return;
     const track = trackOf(trackId);
     const trimmed = name.trim();
     if (
@@ -199,12 +199,7 @@ export function createTracks(
   }
 
   function moveTrack(trackId: TrackId, toIndex: number): void {
-    if (
-      context.isPlaybackLocked() ||
-      context.isGestureActive() ||
-      !Number.isFinite(toIndex)
-    )
-      return;
+    if (context.isGestureActive() || !Number.isFinite(toIndex)) return;
     const fromIndex = context.editor.project.tracks.findIndex(
       (track) => track.id === trackId,
     );
@@ -222,7 +217,7 @@ export function createTracks(
   }
 
   function setTrackChannel(trackId: TrackId, channel: number): void {
-    if (context.isPlaybackLocked() || context.isGestureActive()) return;
+    if (context.isGestureActive()) return;
     const track = trackOf(trackId);
     if (
       track === undefined ||

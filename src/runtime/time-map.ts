@@ -25,7 +25,7 @@ export function createTimeMap(
   }
 
   function setTempoAtHead(bpm: number): void {
-    if (context.isPlaybackLocked() || context.isGestureActive()) return;
+    if (context.isGestureActive()) return;
     if (
       !Number.isFinite(bpm) ||
       bpm < context.initial.interaction.minTempoBpm ||
@@ -52,7 +52,7 @@ export function createTimeMap(
   }
 
   function deleteTempoAtHead(): void {
-    if (context.isPlaybackLocked() || context.isGestureActive()) return;
+    if (context.isGestureActive()) return;
     const at = context.editor.session.editHead;
     if (
       at === 0 ||
@@ -66,7 +66,7 @@ export function createTimeMap(
   }
 
   function setMeterAtHead(numerator: number, denominator: number): void {
-    if (context.isPlaybackLocked() || context.isGestureActive()) return;
+    if (context.isGestureActive()) return;
     if (
       !Number.isInteger(numerator) ||
       numerator < 1 ||
@@ -91,7 +91,7 @@ export function createTimeMap(
   }
 
   function deleteMeterAtHead(): void {
-    if (context.isPlaybackLocked() || context.isGestureActive()) return;
+    if (context.isGestureActive()) return;
     const at = barLineAtOrBefore(
       context.editor.project,
       context.editor.session.editHead,

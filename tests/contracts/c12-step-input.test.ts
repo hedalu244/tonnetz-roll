@@ -101,24 +101,53 @@ class FakeMidiInput implements MidiInputPort {
   }
 }
 
-function audioPort(): AudioPort {
-  const zero = makeAudioSeconds(0);
-  if (!zero.ok) throw new Error('zero is a valid audio time');
-  return {
-    ensureReady: async () => ok(undefined),
-    now: () => zero.value,
-    schedule: () => ok(undefined),
-    cancelRun: () => undefined,
-    cancelVoices: () => undefined,
-    stopAll: () => undefined,
-    dispose: () => undefined,
-  };
+class RecordingAudioPort implements AudioPort {
+  readonly scheduleCalls: Array<
+    Readonly<{ run: string; voices: Parameters<AudioPort['schedule']>[1] }>
+  > = [];
+  readonly cancelCalls: Array<Readonly<{ run: string; at: number }>> = [];
+  readonly zero = makeAudioSeconds(0);
+
+  constructor() {
+    if (!this.zero.ok) throw new Error('zero is a valid audio time');
+  }
+
+  ensureReady() {
+    return Promise.resolve(ok(undefined));
+  }
+
+  now() {
+    if (!this.zero.ok) throw new Error('zero is a valid audio time');
+    return this.zero.value;
+  }
+
+  schedule(
+    run: Parameters<AudioPort['schedule']>[0],
+    voices: Parameters<AudioPort['schedule']>[1],
+  ) {
+    this.scheduleCalls.push(Object.freeze({ run, voices }));
+    return ok(undefined);
+  }
+
+  cancelRun(
+    run: Parameters<AudioPort['cancelRun']>[0],
+    at: Parameters<AudioPort['cancelRun']>[1],
+  ) {
+    this.cancelCalls.push(Object.freeze({ run, at }));
+  }
+
+  cancelVoices(): void {}
+
+  stopAll(): void {}
+
+  dispose(): void {}
 }
 
 function createRuntime(
   midiInput: FakeMidiInput,
   project = createDefaultProject(),
   headAfterInsert: EditorInitialState['session']['headAfterInsert'] = 'drag-end',
+  audio: AudioPort = new RecordingAudioPort(),
 ) {
   const session = Object.freeze({
     ...createDefaultSession(project),
@@ -139,11 +168,12 @@ function createRuntime(
     recovered: null,
   });
   let noteId = 0;
+  let runId = 0;
   return createEditor(initial, {
     nextNoteId: () => `midi-note-${++noteId}`,
     nextTrackId: () => 'unused-track',
-    nextRunId: () => 'midi-run',
-    audio: audioPort(),
+    nextRunId: () => `midi-run-${++runId}`,
+    audio,
     timers: TIMERS,
     files: DEFAULT_TEST_FILE_PORT,
     autosave: NOOP_AUTOSAVE_PORT,
@@ -238,7 +268,7 @@ describe('C12 runtime step input', () => {
     editor.dispose();
   });
 
-  test('ignores note-ons during playback', async () => {
+  test('commits step input during playback', async () => {
     const midi = new FakeMidiInput();
     const editor = createRuntime(midi, createProject());
     await connect(editor);
@@ -249,7 +279,44 @@ describe('C12 runtime step input', () => {
     midi.emit(midiEvent('note-on', 64));
     midi.emit(midiEvent('note-off', 64));
 
-    expect(editor.getSnapshot().editor.project.notes).toHaveLength(1);
+    expect(editor.getSnapshot().editor.project.notes).toHaveLength(2);
+    expect(editor.getSnapshot().editor.history.past).toHaveLength(1);
+    expect(editor.getSnapshot().playing).toBe(true);
+    editor.dispose();
+  });
+
+  test('updates the playback schedule for MIDI edits through snapshot publication', async () => {
+    const midi = new FakeMidiInput();
+    const audio = new RecordingAudioPort();
+    const project = createProject();
+    const editor = createRuntime(midi, project, 'drag-end', audio);
+    await connect(editor);
+    editor.dispatch({ type: 'shortcut', command: 'toggle-playback' });
+    await flushMicrotasks();
+    const playbackRun = audio.scheduleCalls[0]?.run;
+    if (playbackRun === undefined) throw new Error('playback did not schedule');
+
+    midi.emit(midiEvent('note-on', 64));
+    midi.emit(midiEvent('note-off', 64));
+    await flushMicrotasks();
+    const inserted = editor
+      .getSnapshot()
+      .editor.project.notes.find(
+        ({ id }) => !project.notes.some((note) => note.id === id),
+      );
+    if (inserted === undefined) throw new Error('MIDI note was not committed');
+
+    expect(
+      audio.scheduleCalls.some(
+        ({ run, voices }) =>
+          run === playbackRun &&
+          voices.some(({ voiceId }) =>
+            String(voiceId).includes(String(inserted.id)),
+          ),
+      ),
+    ).toBe(true);
+    expect(audio.cancelCalls).toEqual([]);
+    expect(editor.getSnapshot().playing).toBe(true);
     editor.dispose();
   });
 

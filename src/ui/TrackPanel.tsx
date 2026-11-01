@@ -10,7 +10,6 @@ export type TrackPanelProps = Readonly<{
   collapsedWidth: number;
   notePaletteLength: number;
   pasteToSourceTrack: boolean;
-  playing: boolean;
   onIntent: (intent: EditorIntent) => void;
 }>;
 
@@ -20,7 +19,6 @@ export function TrackPanel({
   collapsedWidth,
   notePaletteLength,
   pasteToSourceTrack,
-  playing,
   onIntent,
 }: TrackPanelProps) {
   const [collapsed, setCollapsed] = useState(false);
@@ -39,7 +37,6 @@ export function TrackPanel({
   const pitchedCount = rows.filter((row) => !row.percussion).length;
 
   function beginRename(id: TrackRow['id'], value: string): void {
-    if (playing) return;
     editingId.current = id;
     setEditing({ id, value });
   }
@@ -91,7 +88,6 @@ export function TrackPanel({
             <button
               type="button"
               aria-label="トラックを追加"
-              disabled={playing}
               onClick={() => onIntent({ type: 'add-track' })}
             >
               ＋
@@ -159,10 +155,8 @@ export function TrackPanel({
                 className="track-row-color"
                 type="button"
                 aria-label={`${row.name} の並べ替え`}
-                disabled={playing}
                 data-drop-before={drag?.toIndex === index}
                 onPointerDown={(event) => {
-                  if (playing) return;
                   event.currentTarget.setPointerCapture(event.pointerId);
                   setDrag({
                     id: row.id,
@@ -191,7 +185,6 @@ export function TrackPanel({
                     aria-label={`${row.name} の名前`}
                     value={editing.value}
                     autoFocus
-                    disabled={playing}
                     onChange={(event) =>
                       setEditing({
                         id: row.id,
@@ -313,7 +306,7 @@ export function TrackPanel({
                   <select
                     aria-label={`${row.name} のチャンネル`}
                     value={row.midiChannel + 1}
-                    disabled={playing || row.percussion}
+                    disabled={row.percussion}
                     onChange={(event) =>
                       onIntent({
                         type: 'set-track-channel',
@@ -333,7 +326,7 @@ export function TrackPanel({
                   <button
                     type="button"
                     aria-label={`${row.name} を削除`}
-                    disabled={playing || (!row.percussion && pitchedCount <= 1)}
+                    disabled={!row.percussion && pitchedCount <= 1}
                     onClick={() =>
                       onIntent({ type: 'delete-track', trackId: row.id })
                     }

@@ -110,7 +110,6 @@ const pointerEvent = fc.oneof(
       modifiers: { ctrl: false, shift: false, alt: false },
     })),
   fc.constant<GestureInput>({ type: 'cancel', reason: 'escape' }),
-  fc.constant<GestureInput>({ type: 'cancel', reason: 'playback-start' }),
 );
 
 describe('C05 gesture properties', () => {

@@ -130,7 +130,7 @@ export function createEditor(
   const listeners = new Set<() => void>();
   let snapshot: AppSnapshot;
   const buildFrameScene = createSceneBuilder();
-  let playbackIsLocked = () => false;
+  let playbackIsPlaying = () => false;
   let stepInputActions: ReturnType<typeof createStepInput> | null = null;
   const state = {
     get gesture() {
@@ -257,7 +257,7 @@ export function createEditor(
     addNotice,
     publishSnapshot,
     updateSession,
-    isPlaybackLocked: () => playbackIsLocked(),
+    isPlaying: () => playbackIsPlaying(),
     isGestureActive,
   };
   const settings = createSettings(context);
@@ -274,17 +274,11 @@ export function createEditor(
     applyViewportResult,
   });
   const playback = createPlayback(context, {
-    preparePlayback(): void {
-      clearStepInput();
-      if (gesture.status === 'active')
-        applyGestureInput({ type: 'cancel', reason: 'playback-start' });
-    },
-    stopAudition,
     pagePlaybackHead(head): void {
       headActions.pagePlaybackHead(head);
     },
   });
-  playbackIsLocked = playback.isLocked;
+  playbackIsPlaying = playback.isPlaying;
   const timeMap = createTimeMap(context);
   const tracks = createTracks(context, playback);
   const projectFile = createProjectFile(context, {
@@ -335,8 +329,8 @@ export function createEditor(
     );
   }
 
-  function isPlaybackLocked(): boolean {
-    return playback.isLocked();
+  function isPlaying(): boolean {
+    return playback.isPlaying();
   }
 
   function isGestureActive(): boolean {
@@ -397,7 +391,7 @@ export function createEditor(
       trackRows: trackRows(editor.project, editor.session),
       gridRounded: gridRoundsToTicks(grid),
       gestureActive: isGestureActive(),
-      playing: isPlaybackLocked(),
+      playing: isPlaying(),
       canUndo: canUndo(editor),
       canRedo: canRedo(editor),
       pendingReplace: projectFile.comparisonState().pendingReplacement !== null,
@@ -456,7 +450,7 @@ export function createEditor(
       sameSize(previousSize, size) &&
       previousNotices === notices &&
       previousPlayback.transport === currentPlayback.transport &&
-      previousPlayback.locked === currentPlayback.locked &&
+      previousPlayback.playing === currentPlayback.playing &&
       previousPlayback.playHead === currentPlayback.playHead &&
       previousProjectFile.pendingReplacement ===
         currentProjectFile.pendingReplacement &&

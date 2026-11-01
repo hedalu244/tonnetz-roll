@@ -30,8 +30,6 @@ import type { AudioError, VoicePlan } from '../ports';
 import type { EditorContext } from './context';
 
 type PlaybackDependencies = Readonly<{
-  preparePlayback(): void;
-  stopAudition(): void;
   pagePlaybackHead(head: Tick): void;
 }>;
 
@@ -49,7 +47,7 @@ export function createPlayback(
   let plannedUntil = 0;
   let cleanups: (() => void)[] = [];
 
-  function isLocked(): boolean {
+  function isPlaying(): boolean {
     return pending || transport.status === 'playing';
   }
 
@@ -222,9 +220,7 @@ export function createPlayback(
   }
 
   function startPlayback(): void {
-    if (isLocked() || context.disposed) return;
-    deps.preparePlayback();
-    deps.stopAudition();
+    if (isPlaying() || context.disposed) return;
     operation += 1;
     const currentOperation = operation;
     pending = true;
@@ -277,7 +273,7 @@ export function createPlayback(
   }
 
   function togglePlayback(publish = true): void {
-    if (isLocked()) {
+    if (isPlaying()) {
       stopPlayback(publish);
       return;
     }
@@ -388,9 +384,9 @@ export function createPlayback(
   }
 
   return {
-    isLocked,
+    isPlaying,
     getPlayHead: () => playHead,
-    comparisonState: () => ({ transport, locked: isLocked(), playHead }),
+    comparisonState: () => ({ transport, playing: isPlaying(), playHead }),
     stopPlayback,
     startPlayback,
     togglePlayback,

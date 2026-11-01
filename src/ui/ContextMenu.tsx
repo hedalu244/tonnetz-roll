@@ -5,7 +5,6 @@ export type ContextMenuProps = Readonly<{
   position: Readonly<{ x: number; y: number }>;
   selectionCount: number;
   canPaste: boolean;
-  playing: boolean;
   onIntent: (intent: EditorIntent) => void;
   onClose: () => void;
 }>;
@@ -33,7 +32,6 @@ export function ContextMenu({
   position,
   selectionCount,
   canPaste,
-  playing,
   onIntent,
   onClose,
 }: ContextMenuProps) {
@@ -95,7 +93,7 @@ export function ContextMenu({
           command === 'copy'
             ? !selected
             : command === 'paste'
-              ? !canPaste || playing
+              ? !canPaste
               : command === 'select-all'
                 ? false
                 : command === 'cut' ||
@@ -105,7 +103,7 @@ export function ContextMenu({
                     command === 'split-at-head' ||
                     command === 'join-selection' ||
                     command === 'move-selection-to-edit-track'
-                  ? !selected || playing
+                  ? !selected
                   : false;
         return (
           <button

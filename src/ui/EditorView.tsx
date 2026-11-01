@@ -1,4 +1,4 @@
-import { memo, useEffect, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { CSSProperties, PointerEvent } from 'react';
 import type {
@@ -19,7 +19,6 @@ export type EditorViewProps = Readonly<{
   dragThresholdPx: number;
   selectionCount: number;
   canPaste: boolean;
-  playing: boolean;
 }>;
 
 function noteColorStyle(
@@ -658,7 +657,6 @@ export const EditorView = memo(function EditorView({
   dragThresholdPx,
   selectionCount,
   canPaste,
-  playing,
 }: EditorViewProps) {
   const { layout } = scene.geometry;
   const svgRef = useRef<SVGSVGElement>(null);
@@ -677,6 +675,7 @@ export const EditorView = memo(function EditorView({
     x: number;
     y: number;
   }> | null>(null);
+  const closeContextMenu = useCallback(() => setContextMenu(null), []);
   const pointFromEvent = (event: {
     clientX: number;
     clientY: number;
@@ -997,9 +996,8 @@ export const EditorView = memo(function EditorView({
             position={contextMenu}
             selectionCount={selectionCount}
             canPaste={canPaste}
-            playing={playing}
             onIntent={onIntent}
-            onClose={() => setContextMenu(null)}
+            onClose={closeContextMenu}
           />,
           document.body,
         )}

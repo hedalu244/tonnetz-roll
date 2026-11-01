@@ -74,7 +74,6 @@ export function App({
     keymap,
     onIntent,
     gestureActive: snapshot.gestureActive,
-    playing: snapshot.playing,
   });
 
   useEffect(() => {
@@ -280,14 +279,14 @@ export function App({
           )}
           <button
             type="button"
-            disabled={!snapshot.canUndo || snapshot.playing}
+            disabled={!snapshot.canUndo}
             onClick={() => dispatch({ type: 'shortcut', command: 'undo' })}
           >
             Undo
           </button>
           <button
             type="button"
-            disabled={!snapshot.canRedo || snapshot.playing}
+            disabled={!snapshot.canRedo}
             onClick={() => dispatch({ type: 'shortcut', command: 'redo' })}
           >
             Redo
@@ -385,7 +384,6 @@ export function App({
               type="number"
               step="any"
               value={tempoDraft}
-              disabled={snapshot.playing}
               onChange={(event) => setTempoDraft(event.currentTarget.value)}
               onBlur={(event) => {
                 const value = event.currentTarget.value;
@@ -407,7 +405,7 @@ export function App({
             <button
               type="button"
               aria-label="テンポの変化点を削除"
-              disabled={snapshot.playing || !snapshot.headTempo.isChangePoint}
+              disabled={!snapshot.headTempo.isChangePoint}
               onClick={() => dispatch({ type: 'delete-tempo-at-head' })}
             >
               変化点を削除
@@ -421,7 +419,6 @@ export function App({
               type="number"
               step={1}
               value={meterNumeratorDraft}
-              disabled={snapshot.playing}
               onChange={(event) =>
                 setMeterNumeratorDraft(event.currentTarget.value)
               }
@@ -443,7 +440,6 @@ export function App({
             <select
               aria-label="拍子の分母"
               value={snapshot.headMeter.denominator}
-              disabled={snapshot.playing}
               onChange={(event) => {
                 dispatch({
                   type: 'set-meter-at-head',
@@ -462,7 +458,7 @@ export function App({
             <button
               type="button"
               aria-label="拍子の変化点を削除"
-              disabled={snapshot.playing || !snapshot.headMeter.isChangePoint}
+              disabled={!snapshot.headMeter.isChangePoint}
               onClick={() => dispatch({ type: 'delete-meter-at-head' })}
             >
               変化点を削除
@@ -766,7 +762,6 @@ export function App({
           collapsedWidth={viewConfig.trackPanelCollapsedWidthPx}
           notePaletteLength={notePaletteLength}
           pasteToSourceTrack={snapshot.editor.session.pasteToSourceTrack}
-          playing={snapshot.playing}
           onIntent={onIntent}
         />
         <div className="editor-frame" ref={ref}>
@@ -778,7 +773,6 @@ export function App({
             dragThresholdPx={dragThresholdPx}
             selectionCount={snapshot.editor.session.selection.length}
             canPaste={snapshot.canPaste}
-            playing={snapshot.playing}
             notePaletteLength={notePaletteLength}
           />
           {snapshot.scene.scroll !== null && (

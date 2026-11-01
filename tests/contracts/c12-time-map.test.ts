@@ -265,7 +265,7 @@ describe('C12 time-map editing', () => {
     editor.dispose();
   });
 
-  test('notifies on invalid values and ignores time-map edits during playback or a gesture', async () => {
+  test('notifies invalid values, allows playback edits, and ignores edits during a gesture', async () => {
     const base = createDefaultProject();
     const project = deepFreeze({
       ...base,
@@ -334,7 +334,14 @@ describe('C12 time-map editing', () => {
       numerator: 3,
       denominator: 4,
     });
-    expect(editor.getSnapshot().editor.project).toBe(playingProject);
+    expect(editor.getSnapshot().editor.project).not.toBe(playingProject);
+    expect(editor.getSnapshot().editor.project.tempoMap).not.toEqual(
+      playingProject.tempoMap,
+    );
+    expect(editor.getSnapshot().editor.project.meterMap).not.toEqual(
+      playingProject.meterMap,
+    );
+    expect(editor.getSnapshot().playing).toBe(true);
     expect(editor.getSnapshot().notices).toHaveLength(4);
     editor.dispose();
   });

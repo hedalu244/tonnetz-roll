@@ -46,12 +46,7 @@ import type { EditorArea, EditorScene, NotePreview, SceneSize } from '../scene';
 import type { MidiDeviceInfo } from '../../ports';
 
 export type CancelReason =
-  | 'escape'
-  | 'pointer-cancel'
-  | 'capture-lost'
-  | 'window-blur'
-  | 'playback-start'
-  | 'right-button';
+  'escape' | 'pointer-cancel' | 'capture-lost' | 'window-blur' | 'right-button';
 
 export type GestureModifiers = Readonly<{
   ctrl: boolean;
@@ -252,7 +247,6 @@ export type ShortcutContext = Readonly<{
   textInputFocused: boolean;
   imeComposing: boolean;
   gestureActive: boolean;
-  playing: boolean;
 }>;
 
 export type EditorIntent =
@@ -1471,31 +1465,6 @@ const SHORTCUT_COMMANDS: readonly ShortcutCommand[] = Object.freeze([
   'cancel',
 ]);
 
-const PLAYBACK_DISABLED_COMMANDS: ReadonlySet<ShortcutCommand> = new Set([
-  'delete-selection',
-  'undo',
-  'redo',
-  'transpose-up',
-  'transpose-down',
-  'transpose-octave-up',
-  'transpose-octave-down',
-  'move-selection-left',
-  'move-selection-right',
-  'shorten-selection',
-  'lengthen-selection',
-  'velocity-up',
-  'velocity-down',
-  'velocity-up-fine',
-  'velocity-down-fine',
-  'quantize-selection',
-  'split-at-head',
-  'join-selection',
-  'move-selection-to-edit-track',
-  'cut',
-  'paste',
-  'duplicate',
-]);
-
 export function resolveShortcut(
   chord: KeyChord,
   context: ShortcutContext,
@@ -1510,7 +1479,6 @@ export function resolveShortcut(
       return command === 'cancel' || command === 'toggle-playback'
         ? command
         : null;
-    if (context.playing && PLAYBACK_DISABLED_COMMANDS.has(command)) return null;
     return command;
   }
   return null;

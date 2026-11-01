@@ -89,7 +89,7 @@ test('plays notes with a moving playhead, stops by Space, and stops at the natur
   const playButton = page.getByRole('button', { name: '再生' });
   await playButton.click();
   await expect(page.getByRole('button', { name: '停止' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Undo' })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Undo' })).toBeEnabled();
   const playHead = page.locator('.play-head-line');
   await expect(playHead).toHaveCount(1);
   const initialPlayHeadX = await playHead.getAttribute('x1');
@@ -123,6 +123,73 @@ test('plays notes with a moving playhead, stops by Space, and stops at the natur
   expect(await page.locator('.edit-head-line').getAttribute('x1')).toBe(
     editHeadX,
   );
+});
+
+test('edits with the keyboard during playback and undoes without stopping', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await openMidi(page, 'long.mid', longNoteMidi());
+  await expect(page.locator('.piano-note')).toHaveCount(1);
+
+  await page.getByRole('button', { name: '再生', exact: true }).click();
+  const stopButton = page.getByRole('button', { name: '停止', exact: true });
+  await expect(stopButton).toBeVisible();
+
+  const key = page.locator(
+    '[data-testid="keyboard-area"] .keyboard-key-center[data-midi="64"]',
+  );
+  const bounds = await key.boundingBox();
+  if (bounds === null) throw new Error('鍵盤の座標を取得できません。');
+  const start = {
+    x: bounds.x + bounds.width / 2,
+    y: bounds.y + bounds.height / 2,
+  };
+  await page.mouse.move(start.x, start.y);
+  await page.mouse.down();
+  await page.mouse.move(start.x + 120, start.y, { steps: 5 });
+  await page.mouse.up();
+
+  await expect(page.locator('.piano-note')).toHaveCount(2);
+  await expect(stopButton).toBeVisible();
+  const undo = page.getByRole('button', { name: 'Undo', exact: true });
+  await expect(undo).toBeEnabled();
+  await undo.click();
+  await expect(page.locator('.piano-note')).toHaveCount(1);
+  await expect(stopButton).toBeVisible();
+});
+
+test('keeps context-menu focus on the second item during playback', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await openMidi(page, 'long.mid', longNoteMidi());
+  const note = page.locator('.piano-note[data-midi="60"] .piano-note-shape');
+  await expect(note).toBeVisible();
+  await note.click();
+  await expect(page.locator('.piano-note--selected')).toHaveCount(1);
+
+  await page.getByRole('button', { name: '再生', exact: true }).click();
+  await expect(
+    page.getByRole('button', { name: '停止', exact: true }),
+  ).toBeVisible();
+  const bounds = await note.boundingBox();
+  if (bounds === null) throw new Error('ノートの座標を取得できません。');
+  await page.mouse.click(
+    bounds.x + bounds.width / 2,
+    bounds.y + bounds.height / 2,
+    { button: 'right' },
+  );
+
+  const menu = page.getByRole('menu', { name: '編集メニュー' });
+  const secondItem = menu.getByRole('menuitem', { name: 'コピー' });
+  await expect(menu).toBeVisible();
+  await page.keyboard.press('Tab');
+  await page.waitForTimeout(250);
+  await expect(secondItem).toBeFocused();
+  await expect(
+    page.getByRole('button', { name: '停止', exact: true }),
+  ).toBeVisible();
 });
 
 test('continues playback when the main thread stalls beyond the scheduling horizon', async ({

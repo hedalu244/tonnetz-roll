@@ -277,7 +277,7 @@ describe('C12 track management', () => {
     editor.dispose();
   });
 
-  test('ignores track intents during playback and an active gesture', () => {
+  test('allows track intents during playback and blocks them during a gesture', () => {
     const base = createProject();
     const project = deepFreeze({
       ...base,
@@ -287,20 +287,34 @@ describe('C12 track management', () => {
     dispatch(playing, 'shortcut', { command: 'toggle-playback' });
     expect(playing.getSnapshot().playing).toBe(true);
     dispatch(playing, 'add-track', {});
-    dispatch(playing, 'delete-track', { trackId: 'second' as TrackId });
+    const addedTrack = playing
+      .getSnapshot()
+      .editor.project.tracks.find(
+        ({ id }) => !project.tracks.some((track) => track.id === id),
+      );
+    if (addedTrack === undefined) throw new Error('track was not added');
     dispatch(playing, 'rename-track', {
       trackId: project.tracks[0]!.id,
       name: 'Renamed',
     });
     dispatch(playing, 'move-track', {
-      trackId: 'second' as TrackId,
+      trackId: addedTrack.id,
       toIndex: 0,
     });
     dispatch(playing, 'set-track-channel', {
-      trackId: 'second' as TrackId,
+      trackId: addedTrack.id,
       channel: 2,
     });
-    expect(playing.getSnapshot().editor.project).toBe(project);
+    dispatch(playing, 'delete-track', { trackId: 'second' as TrackId });
+    expect(playing.getSnapshot().editor.project).not.toBe(project);
+    expect(
+      playing
+        .getSnapshot()
+        .editor.project.tracks.find(({ id }) => id === project.tracks[0]!.id)
+        ?.name,
+    ).toBe('Renamed');
+    expect(playing.getSnapshot().editor.project.tracks[0]?.midiChannel).toBe(2);
+    expect(playing.getSnapshot().playing).toBe(true);
     playing.dispose();
 
     const editor = makeEditor(project);

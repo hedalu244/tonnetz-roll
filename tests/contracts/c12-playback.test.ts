@@ -310,6 +310,79 @@ function projectWithSwitchNotes(
   });
 }
 
+function projectWithNotes(
+  notes: readonly Readonly<{
+    id: string;
+    trackId?: TrackId;
+    start: number;
+    duration: number;
+  }>[],
+) {
+  return projectWithSwitchNotes(
+    notes.map((note) => ({
+      ...note,
+      trackId: note.trackId ?? ('track-1' as TrackId),
+    })),
+  );
+}
+
+function selectedSession(
+  project: ReturnType<typeof createProject>,
+  selection: readonly string[],
+  changes: Partial<EditorInitialState['session']> = {},
+) {
+  return {
+    ...createDefaultSession(project),
+    ...changes,
+    selection: selection as readonly Note['id'][],
+  };
+}
+
+async function startPlaying(
+  audio: ManualAudioPort,
+  timers: ManualTimerPort,
+  project: ReturnType<typeof createProject>,
+  session = createDefaultSession(project),
+  audioConfig = createDefaultAudioConfig(),
+): Promise<EditorController> {
+  const editor = createRuntime(audio, timers, {
+    project,
+    session,
+    audioConfig,
+  });
+  dispatch(editor, { type: 'shortcut', command: 'toggle-playback' });
+  await flushMicrotasks();
+  return editor;
+}
+
+function playbackRun(audio: ManualAudioPort): string {
+  const run = audio.scheduleCalls[0]?.run;
+  if (run === undefined) throw new Error('playback run was not scheduled');
+  return run;
+}
+
+function scheduledNoteVoices(
+  audio: ManualAudioPort,
+  noteId: string,
+  run?: string,
+): readonly VoicePlan[] {
+  return audio.scheduleCalls
+    .filter((call) => run === undefined || call.run === run)
+    .flatMap(({ voices }) => voices)
+    .filter(({ voiceId }) => String(voiceId).includes(noteId));
+}
+
+function noteCenter(editor: EditorController, id: string) {
+  const note = editor
+    .getSnapshot()
+    .scene.roll.notes.find(({ id: noteId }) => String(noteId).includes(id));
+  if (note === undefined) throw new Error(`note ${id} is not visible`);
+  return {
+    x: note.rect.x + note.rect.width / 2,
+    y: note.rect.y + note.rect.height / 2,
+  };
+}
+
 function dispatch(editor: EditorController, intent: EditorIntentInput): void {
   dispatchEditorIntent(editor, intent);
 }
@@ -1020,40 +1093,66 @@ describe('C12 playback runtime', () => {
     editor.dispose();
   });
 
-  test('blocks edits during playback, permits selection, then stops and seeks on ruler click', async () => {
+  test('allows selection, undo, deletion, and keyboard input during playback before a ruler click stops it', async () => {
     const audio = new ManualAudioPort();
+    const project = projectWithDuration(1920);
     const editor = createRuntime(audio, new ManualTimerPort(), {
-      project: projectWithDuration(1920),
+      project,
+      session: selectedSession(project, [String(project.notes[0]!.id)]),
     });
+    dispatch(editor, { type: 'shortcut', command: 'transpose-up' });
     dispatch(editor, { type: 'shortcut', command: 'toggle-playback' });
     await flushMicrotasks();
+    const run = playbackRun(audio);
 
     const playingScene = editor.getSnapshot().scene;
     const note = playingScene.roll.notes[0]!;
+    const notePoint = {
+      x: note.rect.x + note.rect.width / 2,
+      y: note.rect.y + note.rect.height / 2,
+    };
     dispatch(editor, {
       type: 'pointer-down',
       area: 'roll',
-      point: {
-        x: note.rect.x + note.rect.width / 2,
-        y: note.rect.y + note.rect.height / 2,
-      },
+      point: notePoint,
       pointerId: 4,
     });
+    dispatch(editor, {
+      type: 'pointer-up',
+      point: notePoint,
+      pointerId: 4,
+    });
+    expect(editor.getSnapshot().editor.session.selection).toEqual(['note-1']);
     dispatch(editor, { type: 'shortcut', command: 'undo' });
+    expect(editor.getSnapshot().editor.project.notes[0]?.pitch).toEqual(
+      project.notes[0]?.pitch,
+    );
     dispatch(editor, { type: 'shortcut', command: 'delete-selection' });
+    expect(editor.getSnapshot().editor.project.notes).toHaveLength(0);
+    const noteCountBeforeKeyboard =
+      editor.getSnapshot().editor.project.notes.length;
     const key = playingScene.keyboard.keys.find(({ midi }) => midi === 60)!;
+    const keyPoint = { x: key.rect.x + 4, y: key.centerY };
     dispatch(editor, {
       type: 'pointer-down',
       area: 'keyboard',
-      point: {
-        x: key.rect.x + key.rect.width / 2,
-        y: key.centerY,
-      },
+      point: keyPoint,
+      pointerId: 5,
+    });
+    dispatch(editor, {
+      type: 'pointer-move',
+      point: { x: keyPoint.x + 100, y: keyPoint.y },
+      pointerId: 5,
+    });
+    dispatch(editor, {
+      type: 'pointer-up',
+      point: { x: keyPoint.x + 100, y: keyPoint.y },
       pointerId: 5,
     });
     expect(editor.getSnapshot().playing).toBe(true);
-    expect(editor.getSnapshot().editor.project.notes).toHaveLength(1);
-    expect(editor.getSnapshot().editor.session.selection).toEqual(['note-1']);
+    expect(editor.getSnapshot().editor.project.notes).toHaveLength(
+      noteCountBeforeKeyboard + 1,
+    );
 
     const ruler = playingScene.geometry.layout.ruler;
     dispatch(editor, {
@@ -1064,11 +1163,13 @@ describe('C12 playback runtime', () => {
     });
     expect(editor.getSnapshot().playing).toBe(false);
     expect(editor.getSnapshot().editor.session.editHead).toBeGreaterThan(0);
-    expect(audio.cancelCalls).toHaveLength(1);
+    expect(
+      audio.cancelCalls.some(({ run: cancelledRun }) => cancelledRun === run),
+    ).toBe(true);
     editor.dispose();
   });
 
-  test('blocks note creation while playback readiness is pending', async () => {
+  test('commits note creation while playback readiness is pending and starts from the edited project', async () => {
     const audio = new ManualAudioPort();
     audio.deferReady = true;
     const editor = createRuntime(audio, new ManualTimerPort());
@@ -1085,17 +1186,38 @@ describe('C12 playback runtime', () => {
       point: { x: key.rect.x + 4, y: key.centerY },
       pointerId: 11,
     });
-
-    expect(editor.getSnapshot().gestureActive).toBe(false);
-    expect(editor.getSnapshot().editor.project).toBe(projectBefore);
+    expect(editor.getSnapshot().gestureActive).toBe(true);
+    dispatch(editor, {
+      type: 'pointer-move',
+      point: { x: key.rect.x + 104, y: key.centerY },
+      pointerId: 11,
+    });
+    dispatch(editor, {
+      type: 'pointer-up',
+      point: { x: key.rect.x + 104, y: key.centerY },
+      pointerId: 11,
+    });
+    expect(editor.getSnapshot().editor.project).not.toBe(projectBefore);
+    const addedNote = editor.getSnapshot().editor.project.notes[0];
+    if (addedNote === undefined) throw new Error('note was not committed');
     audio.resolveReady(0);
     await flushMicrotasks();
+    audio.resolveReady(1);
+    await flushMicrotasks();
+    expect(editor.getSnapshot().playing).toBe(true);
+    expect(
+      audio.scheduleCalls.some(({ voices }) =>
+        voices.some(({ voiceId }) => String(voiceId).includes(addedNote.id)),
+      ),
+    ).toBe(true);
     editor.dispose();
   });
 
-  test('cancels a gesture and its audition when playback starts', async () => {
+  test('playback starts without interrupting a gesture or audition', async () => {
     const audio = new ManualAudioPort();
-    const editor = createRuntime(audio, new ManualTimerPort());
+    const project = createProject();
+    const editor = createRuntime(audio, new ManualTimerPort(), { project });
+    const originalNoteCount = editor.getSnapshot().editor.project.notes.length;
     const key = editor
       .getSnapshot()
       .scene.keyboard.keys.find(({ midi }) => midi === 60)!;
@@ -1112,9 +1234,28 @@ describe('C12 playback runtime', () => {
     dispatch(editor, { type: 'shortcut', command: 'toggle-playback' });
     await flushMicrotasks();
 
-    expect(editor.getSnapshot().gestureActive).toBe(false);
+    expect(editor.getSnapshot().gestureActive).toBe(true);
+    expect(editor.getSnapshot().playing).toBe(true);
+    expect(audio.cancelCalls).toEqual([]);
+    const inputPoint = { x: key.rect.x + 4, y: key.centerY };
+    dispatch(editor, {
+      type: 'pointer-move',
+      point: { x: inputPoint.x + 100, y: inputPoint.y },
+      pointerId: 1,
+    });
+    dispatch(editor, {
+      type: 'pointer-up',
+      point: { x: inputPoint.x + 100, y: inputPoint.y },
+      pointerId: 1,
+    });
+    expect(editor.getSnapshot().editor.project.notes).toHaveLength(
+      originalNoteCount + 1,
+    );
     expect(editor.getSnapshot().playing).toBe(true);
     expect(audio.cancelCalls.some(({ run }) => run === auditionRun)).toBe(true);
+    expect(audio.cancelCalls.some(({ run }) => run !== auditionRun)).toBe(
+      false,
+    );
     editor.dispose();
   });
 
@@ -1389,7 +1530,7 @@ describe('C12 playback runtime', () => {
     editor.dispose();
   });
 
-  test('playback cuts an audition that is finishing its minimum duration', async () => {
+  test('playback does not cut an audition that is finishing its minimum duration', async () => {
     const audio = new ManualAudioPort();
     const editor = createRuntime(audio, new ManualTimerPort());
     const key = editor
@@ -1412,7 +1553,6 @@ describe('C12 playback runtime', () => {
     expect(editor.getSnapshot().playing).toBe(true);
     expect(audio.cancelCalls).toEqual([
       { run: auditionRun, at: audioTime(0.3) },
-      { run: auditionRun, at: audioTime(0.1) },
     ]);
     editor.dispose();
   });
@@ -1524,5 +1664,936 @@ describe('C12 playback runtime', () => {
     expect(audio.disposeCalls).toBe(1);
     expect(notifications).toBe(notificationsBeforeDispose);
     expect(editor.getSnapshot().notices).toHaveLength(0);
+  });
+});
+
+describe('C12 editing during playback', () => {
+  test('cuts a sounding note at the current audio time when deleted', async () => {
+    const project = projectWithNotes([
+      { id: 'sounding', start: 0, duration: 1920 },
+    ]);
+    const audio = new ManualAudioPort();
+    const editor = await startPlaying(
+      audio,
+      new ManualTimerPort(),
+      project,
+      selectedSession(project, ['sounding']),
+    );
+    const run = playbackRun(audio);
+    const voice = scheduledNoteVoices(audio, 'sounding', run)[0];
+    if (voice === undefined) throw new Error('sounding voice is missing');
+    audio.time = 0.2;
+
+    dispatch(editor, { type: 'shortcut', command: 'delete-selection' });
+
+    expect(audio.cancelVoiceCalls).toContainEqual({
+      run,
+      voices: [voice.voiceId],
+      at: audioTime(0.2),
+    });
+    expect(audio.cancelCalls).toEqual([]);
+    expect(editor.getSnapshot().playing).toBe(true);
+    editor.dispose();
+  });
+
+  test('cuts a scheduled note after deletion without touching another voice', async () => {
+    const project = projectWithNotes([
+      { id: 'remove-future', start: 240, duration: 480 },
+      { id: 'keep-future', start: 360, duration: 480 },
+    ]);
+    const audio = new ManualAudioPort();
+    const editor = await startPlaying(
+      audio,
+      new ManualTimerPort(),
+      project,
+      selectedSession(project, ['remove-future']),
+    );
+    const run = playbackRun(audio);
+    const removed = scheduledNoteVoices(audio, 'remove-future', run)[0];
+    const kept = scheduledNoteVoices(audio, 'keep-future', run)[0];
+    if (removed === undefined || kept === undefined)
+      throw new Error('scheduled voices are missing');
+    audio.time = 0.1;
+
+    dispatch(editor, { type: 'shortcut', command: 'delete-selection' });
+
+    expect(audio.cancelVoiceCalls).toContainEqual({
+      run,
+      voices: [removed.voiceId],
+      at: audioTime(0.1),
+    });
+    expect(
+      audio.cancelVoiceCalls.flatMap(({ voices }) => voices),
+    ).not.toContain(kept.voiceId);
+    expect(scheduledNoteVoices(audio, 'remove-future', run)).toHaveLength(1);
+    expect(audio.cancelCalls).toEqual([]);
+    expect(editor.getSnapshot().playing).toBe(true);
+    editor.dispose();
+  });
+
+  test('replaces a scheduled note at the same voice ID after transposition', async () => {
+    const project = projectWithNotes([
+      { id: 'transpose-future', start: 240, duration: 480 },
+    ]);
+    const audio = new ManualAudioPort();
+    const editor = await startPlaying(
+      audio,
+      new ManualTimerPort(),
+      project,
+      selectedSession(project, ['transpose-future']),
+    );
+    const run = playbackRun(audio);
+    const before = scheduledNoteVoices(audio, 'transpose-future', run)[0];
+    if (before === undefined) throw new Error('future voice is missing');
+    audio.time = 0.1;
+
+    dispatch(editor, { type: 'shortcut', command: 'transpose-up' });
+
+    const replacement = scheduledNoteVoices(audio, 'transpose-future', run).at(
+      -1,
+    );
+    expect(replacement?.voiceId).toBe(before.voiceId);
+    expect(replacement?.frequencyHz).not.toBe(before.frequencyHz);
+    expect(audio.cancelVoiceCalls).toContainEqual({
+      run,
+      voices: [before.voiceId],
+      at: audioTime(0.1),
+    });
+    expect(audio.cancelCalls).toEqual([]);
+    expect(editor.getSnapshot().playing).toBe(true);
+    editor.dispose();
+  });
+
+  test('cuts a sounding note after transposition without restarting it', async () => {
+    const project = projectWithNotes([
+      { id: 'transpose-active', start: 0, duration: 1920 },
+    ]);
+    const audio = new ManualAudioPort();
+    const editor = await startPlaying(
+      audio,
+      new ManualTimerPort(),
+      project,
+      selectedSession(project, ['transpose-active']),
+    );
+    const run = playbackRun(audio);
+    const before = scheduledNoteVoices(audio, 'transpose-active', run)[0];
+    if (before === undefined) throw new Error('active voice is missing');
+    audio.time = 0.1;
+
+    dispatch(editor, { type: 'shortcut', command: 'transpose-up' });
+
+    expect(audio.cancelVoiceCalls).toContainEqual({
+      run,
+      voices: [before.voiceId],
+      at: audioTime(0.1),
+    });
+    expect(
+      audio.scheduleCalls
+        .filter((call) => call.run === run)
+        .slice(1)
+        .flatMap(({ voices }) => voices)
+        .some(({ voiceId }) => String(voiceId).includes('transpose-active')),
+    ).toBe(false);
+    expect(audio.cancelCalls).toEqual([]);
+    expect(editor.getSnapshot().playing).toBe(true);
+    editor.dispose();
+  });
+
+  test('moves a sounding note into the lookahead with a new voice ID', async () => {
+    const project = projectWithNotes([
+      { id: 'move-active', start: 0, duration: 1920 },
+    ]);
+    const audio = new ManualAudioPort();
+    const editor = await startPlaying(
+      audio,
+      new ManualTimerPort(),
+      project,
+      selectedSession(project, ['move-active']),
+    );
+    const run = playbackRun(audio);
+    const before = scheduledNoteVoices(audio, 'move-active', run)[0];
+    if (before === undefined) throw new Error('active voice is missing');
+    audio.time = 0.1;
+
+    dispatch(editor, { type: 'shortcut', command: 'move-selection-right' });
+
+    const moved = editor
+      .getSnapshot()
+      .editor.project.notes.find(({ id }) => id === 'move-active');
+    const replacement = scheduledNoteVoices(audio, 'move-active', run).at(-1);
+    expect(moved?.start).toBe(240);
+    expect(replacement?.voiceId).not.toBe(before.voiceId);
+    expect(replacement?.startsAt).toBeGreaterThan(audioTime(0.1));
+    expect(audio.cancelVoiceCalls).toContainEqual({
+      run,
+      voices: [before.voiceId],
+      at: audioTime(0.1),
+    });
+    expect(audio.cancelCalls).toEqual([]);
+    expect(editor.getSnapshot().playing).toBe(true);
+    editor.dispose();
+  });
+
+  test('cuts a sounding note at its shortened end', async () => {
+    const project = projectWithNotes([
+      { id: 'shorten-active', start: 0, duration: 1920 },
+    ]);
+    const audio = new ManualAudioPort();
+    const editor = await startPlaying(
+      audio,
+      new ManualTimerPort(),
+      project,
+      selectedSession(project, ['shorten-active']),
+    );
+    const run = playbackRun(audio);
+    const before = scheduledNoteVoices(audio, 'shorten-active', run)[0];
+    if (before === undefined) throw new Error('active voice is missing');
+    audio.time = 0.1;
+
+    dispatch(editor, { type: 'shortcut', command: 'shorten-selection' });
+
+    expect(audio.cancelVoiceCalls).toContainEqual({
+      run,
+      voices: [before.voiceId],
+      at: audioTime(before.endsAt - 0.125),
+    });
+    expect(audio.cancelCalls).toEqual([]);
+    expect(editor.getSnapshot().playing).toBe(true);
+    editor.dispose();
+  });
+
+  test('does not cut a sounding note when it is extended', async () => {
+    const project = projectWithNotes([
+      { id: 'extend-active', start: 0, duration: 1920 },
+    ]);
+    const audio = new ManualAudioPort();
+    const editor = await startPlaying(
+      audio,
+      new ManualTimerPort(),
+      project,
+      selectedSession(project, ['extend-active']),
+    );
+    audio.time = 0.1;
+
+    dispatch(editor, { type: 'shortcut', command: 'lengthen-selection' });
+
+    expect(audio.cancelVoiceCalls).toEqual([]);
+    expect(audio.cancelCalls).toEqual([]);
+    expect(editor.getSnapshot().playing).toBe(true);
+    editor.dispose();
+  });
+
+  test('does not cut a sounding note when its velocity changes', async () => {
+    const project = projectWithNotes([
+      { id: 'velocity-active', start: 0, duration: 1920 },
+    ]);
+    const audio = new ManualAudioPort();
+    const editor = await startPlaying(
+      audio,
+      new ManualTimerPort(),
+      project,
+      selectedSession(project, ['velocity-active']),
+    );
+    audio.time = 0.1;
+
+    dispatch(editor, { type: 'shortcut', command: 'velocity-up' });
+
+    expect(audio.cancelVoiceCalls).toEqual([]);
+    expect(audio.cancelCalls).toEqual([]);
+    expect(editor.getSnapshot().playing).toBe(true);
+    editor.dispose();
+  });
+
+  test('schedules a pasted note immediately when it is inside the lookahead', async () => {
+    const project = projectWithNotes([
+      { id: 'paste-background', start: 0, duration: 1920 },
+      { id: 'paste-source', start: 0, duration: 480 },
+      { id: 'paste-near', start: 240, duration: 480 },
+    ]);
+    const audio = new ManualAudioPort();
+    const editor = createRuntime(audio, new ManualTimerPort(), {
+      project,
+      session: selectedSession(project, ['paste-source', 'paste-near']),
+    });
+    dispatch(editor, { type: 'shortcut', command: 'copy' });
+    dispatch(editor, { type: 'shortcut', command: 'delete-selection' });
+    dispatch(editor, { type: 'shortcut', command: 'toggle-playback' });
+    await flushMicrotasks();
+    const run = playbackRun(audio);
+    audio.time = 0.1;
+
+    dispatch(editor, { type: 'shortcut', command: 'paste' });
+
+    const pasted = editor
+      .getSnapshot()
+      .editor.project.notes.find(
+        ({ id, start }) => id !== 'paste-background' && start === 240,
+      );
+    if (pasted === undefined) throw new Error('pasted note is missing');
+    expect(scheduledNoteVoices(audio, pasted.id, run).at(-1)?.startsAt).toBe(
+      audioTime(0.175),
+    );
+    expect(audio.cancelVoiceCalls).toEqual([]);
+    expect(audio.cancelCalls).toEqual([]);
+    expect(editor.getSnapshot().playing).toBe(true);
+    editor.dispose();
+  });
+
+  test('schedules a pasted note outside the lookahead in a later window', async () => {
+    const project = projectWithNotes([
+      { id: 'far-paste-background', start: 0, duration: 12000 },
+      { id: 'far-paste-head', start: 0, duration: 480 },
+      { id: 'far-paste-source', start: 9600, duration: 480 },
+    ]);
+    const audio = new ManualAudioPort();
+    const timers = new ManualTimerPort();
+    const editor = createRuntime(audio, timers, {
+      project,
+      session: selectedSession(project, ['far-paste-head', 'far-paste-source']),
+    });
+    dispatch(editor, { type: 'shortcut', command: 'copy' });
+    dispatch(editor, { type: 'shortcut', command: 'delete-selection' });
+    dispatch(editor, { type: 'shortcut', command: 'toggle-playback' });
+    await flushMicrotasks();
+    const run = playbackRun(audio);
+    audio.time = 0.1;
+    dispatch(editor, { type: 'shortcut', command: 'paste' });
+    const pasted = editor
+      .getSnapshot()
+      .editor.project.notes.find(
+        ({ id, start }) => id !== 'far-paste-background' && start === 9600,
+      );
+    if (pasted === undefined) throw new Error('pasted note is missing');
+    expect(scheduledNoteVoices(audio, pasted.id, run)).toHaveLength(0);
+
+    audio.time = 4.6;
+    timers.fireIntervals();
+
+    expect(
+      scheduledNoteVoices(audio, pasted.id, run).some(
+        ({ startsAt }) => startsAt === audioTime(5.05),
+      ),
+    ).toBe(true);
+    expect(audio.cancelVoiceCalls).toEqual([]);
+    expect(audio.cancelCalls).toEqual([]);
+    expect(editor.getSnapshot().playing).toBe(true);
+    editor.dispose();
+  });
+
+  test('does not schedule a pasted note before the playback head', async () => {
+    const project = projectWithNotes([
+      { id: 'past-paste-background', start: 0, duration: 1920 },
+      { id: 'past-paste-source', start: 0, duration: 480 },
+    ]);
+    const audio = new ManualAudioPort();
+    const editor = createRuntime(audio, new ManualTimerPort(), {
+      project,
+      session: selectedSession(project, ['past-paste-source']),
+    });
+    dispatch(editor, { type: 'shortcut', command: 'copy' });
+    dispatch(editor, { type: 'shortcut', command: 'delete-selection' });
+    dispatch(editor, { type: 'shortcut', command: 'toggle-playback' });
+    await flushMicrotasks();
+    const run = playbackRun(audio);
+    audio.time = 0.2;
+
+    dispatch(editor, { type: 'shortcut', command: 'paste' });
+
+    const pasted = editor
+      .getSnapshot()
+      .editor.project.notes.find(({ id }) => id !== 'past-paste-background');
+    if (pasted === undefined) throw new Error('pasted note is missing');
+    expect(scheduledNoteVoices(audio, pasted.id, run)).toHaveLength(0);
+    expect(audio.cancelVoiceCalls).toEqual([]);
+    expect(audio.cancelCalls).toEqual([]);
+    expect(editor.getSnapshot().playing).toBe(true);
+    editor.dispose();
+  });
+
+  test('undo reschedules a deleted future note with the same voice ID', async () => {
+    const project = projectWithNotes([
+      { id: 'undo-future', start: 240, duration: 480 },
+    ]);
+    const audio = new ManualAudioPort();
+    const editor = await startPlaying(
+      audio,
+      new ManualTimerPort(),
+      project,
+      selectedSession(project, ['undo-future']),
+    );
+    const run = playbackRun(audio);
+    const before = scheduledNoteVoices(audio, 'undo-future', run)[0];
+    if (before === undefined) throw new Error('future voice is missing');
+    audio.time = 0.1;
+    dispatch(editor, { type: 'shortcut', command: 'delete-selection' });
+
+    dispatch(editor, { type: 'shortcut', command: 'undo' });
+
+    expect(scheduledNoteVoices(audio, 'undo-future', run).at(-1)?.voiceId).toBe(
+      before.voiceId,
+    );
+    expect(audio.cancelVoiceCalls).toContainEqual({
+      run,
+      voices: [before.voiceId],
+      at: audioTime(0.1),
+    });
+    expect(audio.cancelCalls).toEqual([]);
+    expect(editor.getSnapshot().playing).toBe(true);
+    editor.dispose();
+  });
+
+  test('undo does not restart a note that was sounding before deletion', async () => {
+    const project = projectWithNotes([
+      { id: 'undo-sounding', start: 0, duration: 1920 },
+    ]);
+    const audio = new ManualAudioPort();
+    const editor = await startPlaying(
+      audio,
+      new ManualTimerPort(),
+      project,
+      selectedSession(project, ['undo-sounding']),
+    );
+    const run = playbackRun(audio);
+    const before = scheduledNoteVoices(audio, 'undo-sounding', run)[0];
+    if (before === undefined) throw new Error('active voice is missing');
+    audio.time = 0.1;
+    dispatch(editor, { type: 'shortcut', command: 'delete-selection' });
+
+    dispatch(editor, { type: 'shortcut', command: 'undo' });
+
+    expect(scheduledNoteVoices(audio, 'undo-sounding', run)).toHaveLength(1);
+    expect(audio.cancelVoiceCalls).toContainEqual({
+      run,
+      voices: [before.voiceId],
+      at: audioTime(0.1),
+    });
+    expect(audio.cancelCalls).toEqual([]);
+    expect(editor.getSnapshot().playing).toBe(true);
+    editor.dispose();
+  });
+
+  test('deletes a track and cuts its active and scheduled voices', async () => {
+    const project = projectWithSwitchNotes([
+      {
+        id: 'melody-active',
+        trackId: 'track-1' as TrackId,
+        start: 0,
+        duration: 1920,
+      },
+      {
+        id: 'harmony-active',
+        trackId: 'harmony' as TrackId,
+        start: 0,
+        duration: 1920,
+      },
+      {
+        id: 'melody-future',
+        trackId: 'track-1' as TrackId,
+        start: 240,
+        duration: 480,
+      },
+      {
+        id: 'harmony-future',
+        trackId: 'harmony' as TrackId,
+        start: 240,
+        duration: 480,
+      },
+    ]);
+    const audio = new ManualAudioPort();
+    const editor = await startPlaying(audio, new ManualTimerPort(), project);
+    const run = playbackRun(audio);
+    audio.time = 0.1;
+
+    dispatch(editor, { type: 'delete-track', trackId: 'harmony' as TrackId });
+
+    const cancelled = audio.cancelVoiceCalls.flatMap(({ voices }) => voices);
+    expect(cancelled).toEqual(
+      expect.arrayContaining([
+        expect.stringContaining('harmony-active'),
+        expect.stringContaining('harmony-future'),
+      ]),
+    );
+    expect(cancelled.some((id) => id.includes('melody'))).toBe(false);
+    expect(
+      audio.cancelVoiceCalls.every(
+        ({ run: callRun, at }) => callRun === run && at === audioTime(0.1),
+      ),
+    ).toBe(true);
+    expect(audio.cancelCalls).toEqual([]);
+    expect(editor.getSnapshot().playing).toBe(true);
+    editor.dispose();
+  });
+
+  test('deleting the solo track schedules future notes from other tracks only', async () => {
+    const project = projectWithSwitchNotes([
+      {
+        id: 'melody-active',
+        trackId: 'track-1' as TrackId,
+        start: 0,
+        duration: 1920,
+      },
+      {
+        id: 'harmony-active',
+        trackId: 'harmony' as TrackId,
+        start: 0,
+        duration: 1920,
+      },
+      {
+        id: 'melody-future',
+        trackId: 'track-1' as TrackId,
+        start: 240,
+        duration: 480,
+      },
+      {
+        id: 'harmony-future',
+        trackId: 'harmony' as TrackId,
+        start: 240,
+        duration: 480,
+      },
+    ]);
+    const audio = new ManualAudioPort();
+    const session = {
+      ...createDefaultSession(project),
+      trackViews: {
+        ['track-1' as TrackId]: {
+          visible: true,
+          locked: false,
+          muted: false,
+          soloed: true,
+        },
+      },
+    };
+    const editor = await startPlaying(
+      audio,
+      new ManualTimerPort(),
+      project,
+      session,
+    );
+    const run = playbackRun(audio);
+    audio.time = 0.1;
+
+    dispatch(editor, { type: 'delete-track', trackId: 'track-1' as TrackId });
+
+    expect(
+      scheduledNoteVoices(audio, 'harmony-future', run).length,
+    ).toBeGreaterThan(0);
+    expect(scheduledNoteVoices(audio, 'harmony-active', run)).toHaveLength(0);
+    expect(audio.cancelCalls).toEqual([]);
+    expect(editor.getSnapshot().playing).toBe(true);
+    editor.dispose();
+  });
+
+  test('track metadata changes leave all voices running', async () => {
+    const project = projectWithTracks();
+    const audio = new ManualAudioPort();
+    const editor = await startPlaying(audio, new ManualTimerPort(), project);
+
+    dispatch(editor, { type: 'add-track' });
+    dispatch(editor, {
+      type: 'rename-track',
+      trackId: 'track-1' as TrackId,
+      name: 'Renamed',
+    });
+    dispatch(editor, {
+      type: 'move-track',
+      trackId: 'harmony' as TrackId,
+      toIndex: 0,
+    });
+    dispatch(editor, {
+      type: 'set-track-channel',
+      trackId: 'harmony' as TrackId,
+      channel: 2,
+    });
+
+    expect(audio.cancelVoiceCalls).toEqual([]);
+    expect(audio.cancelCalls).toEqual([]);
+    expect(editor.getSnapshot().playing).toBe(true);
+    editor.dispose();
+  });
+
+  test('tempo edits keep the playhead tick and replan future voices', async () => {
+    const project = projectWithNotes([
+      { id: 'tempo-future', start: 240, duration: 480 },
+    ]);
+    const audio = new ManualAudioPort();
+    const timers = new ManualTimerPort();
+    const editor = await startPlaying(
+      audio,
+      timers,
+      project,
+      selectedSession(project, [], { editHead: 0 as Tick }),
+    );
+    const run = playbackRun(audio);
+    const before = scheduledNoteVoices(audio, 'tempo-future', run)[0];
+    if (before === undefined) throw new Error('future voice is missing');
+    audio.time = 0.1;
+    timers.fireFrames();
+    const playHeadX = editor.getSnapshot().scene.playHeadX;
+
+    dispatch(editor, { type: 'set-tempo-at-head', bpm: 60 });
+
+    const replacement = scheduledNoteVoices(audio, 'tempo-future', run).at(-1);
+    expect(editor.getSnapshot().scene.playHeadX).toBeCloseTo(playHeadX ?? 0);
+    expect(replacement?.startsAt).toBeCloseTo(audioTime(0.25));
+    expect(audio.cancelVoiceCalls).toContainEqual({
+      run,
+      voices: [before.voiceId],
+      at: audioTime(0.1),
+    });
+    expect(audio.cancelCalls).toEqual([]);
+    expect(editor.getSnapshot().playing).toBe(true);
+    editor.dispose();
+  });
+
+  test('metronome and meter changes replace planned clicks', async () => {
+    const project = projectWithNotes([
+      { id: 'meter-long', start: 0, duration: 6000 },
+    ]);
+    const audio = new ManualAudioPort();
+    const audioConfig = {
+      ...createDefaultAudioConfig(),
+      scheduleAheadSeconds: 3,
+    };
+    const editor = await startPlaying(
+      audio,
+      new ManualTimerPort(),
+      project,
+      createDefaultSession(project),
+      audioConfig,
+    );
+    const run = playbackRun(audio);
+    dispatch(editor, { type: 'shortcut', command: 'toggle-metronome' });
+    const firstClick = audio.scheduleCalls
+      .filter((call) => call.run === run)
+      .flatMap(({ voices }) => voices)
+      .find(({ voiceId }) => String(voiceId).startsWith('click:'));
+    if (firstClick === undefined) throw new Error('metronome click is missing');
+
+    dispatch(editor, {
+      type: 'set-meter-at-head',
+      numerator: 3,
+      denominator: 4,
+    });
+
+    expect(
+      audio.cancelVoiceCalls.some(({ voices }) =>
+        voices.some((voiceId) => String(voiceId).startsWith('click:')),
+      ),
+    ).toBe(true);
+    expect(
+      audio.scheduleCalls
+        .filter((call) => call.run === run)
+        .flatMap(({ voices }) => voices)
+        .some(({ voiceId }) => String(voiceId).startsWith('click:')),
+    ).toBe(true);
+    expect(audio.cancelCalls).toEqual([]);
+    expect(editor.getSnapshot().playing).toBe(true);
+    editor.dispose();
+  });
+
+  test('stops on the next timer after all notes ahead of the playhead are deleted', async () => {
+    const project = projectWithNotes([
+      { id: 'delete-after-one', start: 960, duration: 480 },
+      { id: 'delete-after-two', start: 1440, duration: 480 },
+    ]);
+    const audio = new ManualAudioPort();
+    const timers = new ManualTimerPort();
+    const editor = await startPlaying(
+      audio,
+      timers,
+      project,
+      selectedSession(project, ['delete-after-one', 'delete-after-two']),
+    );
+    audio.time = 0.1;
+
+    dispatch(editor, { type: 'shortcut', command: 'delete-selection' });
+    expect(editor.getSnapshot().playing).toBe(true);
+    timers.fireIntervals();
+
+    expect(editor.getSnapshot().playing).toBe(false);
+    editor.dispose();
+  });
+
+  test('continues past the old end and schedules a pasted later note', async () => {
+    const project = projectWithNotes([
+      { id: 'short-original', start: 0, duration: 480 },
+      { id: 'copy-head', start: 0, duration: 480 },
+      { id: 'copy-tail', start: 2880, duration: 1920 },
+    ]);
+    const audio = new ManualAudioPort();
+    const timers = new ManualTimerPort();
+    const session = selectedSession(project, ['copy-head', 'copy-tail']);
+    const editor = createRuntime(audio, timers, { project, session });
+    dispatch(editor, { type: 'shortcut', command: 'copy' });
+    dispatch(editor, { type: 'shortcut', command: 'delete-selection' });
+    dispatch(editor, { type: 'shortcut', command: 'toggle-playback' });
+    await flushMicrotasks();
+    const run = playbackRun(audio);
+    audio.time = 0.4;
+    dispatch(editor, { type: 'shortcut', command: 'paste' });
+    const pastedTail = editor
+      .getSnapshot()
+      .editor.project.notes.find(
+        ({ id, start }) => start === 2880 && id !== 'copy-tail',
+      );
+    if (pastedTail === undefined)
+      throw new Error('later pasted note is missing');
+
+    audio.time = 1.1;
+    timers.fireIntervals();
+    expect(editor.getSnapshot().playing).toBe(true);
+    audio.time = 1.6;
+    timers.fireIntervals();
+
+    expect(
+      scheduledNoteVoices(audio, pastedTail.id, run).length,
+    ).toBeGreaterThan(0);
+    expect(audio.cancelCalls).toEqual([]);
+    expect(editor.getSnapshot().playing).toBe(true);
+    editor.dispose();
+  });
+
+  test('schedules a note pasted before the head on the next loop pass', async () => {
+    const project = projectWithNotes([
+      { id: 'loop-paste-background', start: 0, duration: 1920 },
+      { id: 'loop-paste-source', start: 0, duration: 480 },
+    ]);
+    const audio = new ManualAudioPort();
+    const timers = new ManualTimerPort();
+    const session = selectedSession(project, ['loop-paste-source'], {
+      loop: { start: 0 as Tick, end: 960 as Tick },
+      loopEnabled: true,
+    });
+    const editor = createRuntime(audio, timers, { project, session });
+    dispatch(editor, { type: 'shortcut', command: 'copy' });
+    dispatch(editor, { type: 'shortcut', command: 'delete-selection' });
+    dispatch(editor, { type: 'shortcut', command: 'toggle-playback' });
+    await flushMicrotasks();
+    const run = playbackRun(audio);
+    audio.time = 0.2;
+    dispatch(editor, { type: 'shortcut', command: 'paste' });
+    const pasted = editor
+      .getSnapshot()
+      .editor.project.notes.find(({ id }) => id !== 'loop-paste-background');
+    if (pasted === undefined) throw new Error('pasted note is missing');
+    expect(scheduledNoteVoices(audio, pasted.id, run)).toHaveLength(0);
+
+    audio.time = 1.1;
+    timers.fireIntervals();
+
+    expect(scheduledNoteVoices(audio, pasted.id, run).length).toBeGreaterThan(
+      0,
+    );
+    expect(audio.cancelCalls).toEqual([]);
+    expect(editor.getSnapshot().playing).toBe(true);
+    editor.dispose();
+  });
+
+  test('keeps an empty loop running after every note is deleted', async () => {
+    const project = projectWithNotes([
+      { id: 'empty-loop-note', start: 0, duration: 480 },
+    ]);
+    const audio = new ManualAudioPort();
+    const timers = new ManualTimerPort();
+    const session = selectedSession(project, ['empty-loop-note'], {
+      loop: { start: 0 as Tick, end: 960 as Tick },
+      loopEnabled: true,
+    });
+    const editor = await startPlaying(audio, timers, project, session);
+
+    dispatch(editor, { type: 'shortcut', command: 'delete-selection' });
+    audio.time = 3;
+    timers.fireIntervals();
+
+    expect(editor.getSnapshot().playing).toBe(true);
+    expect(audio.cancelCalls).toEqual([]);
+    editor.dispose();
+  });
+
+  test('keeps project and schedules unchanged until a playback drag is released', async () => {
+    const project = projectWithNotes([
+      { id: 'drag-in-playback', start: 0, duration: 1920 },
+    ]);
+    const audio = new ManualAudioPort();
+    const editor = await startPlaying(
+      audio,
+      new ManualTimerPort(),
+      project,
+      selectedSession(project, []),
+    );
+    const run = playbackRun(audio);
+    const originalProject = editor.getSnapshot().editor.project;
+    const scheduleCount = audio.scheduleCalls.length;
+    const point = noteCenter(editor, 'drag-in-playback');
+    dispatch(editor, {
+      type: 'pointer-down',
+      area: 'roll',
+      point,
+      pointerId: 72,
+    });
+    dispatch(editor, {
+      type: 'pointer-move',
+      point: { x: point.x + 48, y: point.y },
+      pointerId: 72,
+    });
+    expect(editor.getSnapshot().editor.project).toBe(originalProject);
+    expect(audio.scheduleCalls).toHaveLength(scheduleCount);
+    dispatch(editor, {
+      type: 'pointer-up',
+      point: { x: point.x + 48, y: point.y },
+      pointerId: 72,
+    });
+
+    expect(editor.getSnapshot().editor.project).not.toBe(originalProject);
+    expect(
+      audio.cancelVoiceCalls.some(({ run: callRun }) => callRun === run),
+    ).toBe(true);
+    expect(audio.cancelCalls).toEqual([]);
+    expect(editor.getSnapshot().playing).toBe(true);
+    editor.dispose();
+  });
+
+  test('plays an audition on a separate run while playback continues', async () => {
+    const project = projectWithNotes([
+      { id: 'audition-background', start: 0, duration: 1920 },
+    ]);
+    const audio = new ManualAudioPort();
+    const editor = await startPlaying(audio, new ManualTimerPort(), project);
+    const run = playbackRun(audio);
+    const key = editor
+      .getSnapshot()
+      .scene.keyboard.keys.find(({ midi }) => midi === 64);
+    if (key === undefined) throw new Error('MIDI 64 key is not visible');
+    dispatch(editor, {
+      type: 'pointer-down',
+      area: 'keyboard',
+      point: { x: key.rect.x + 4, y: key.centerY },
+      pointerId: 73,
+    });
+    await flushMicrotasks();
+    const audition = audio.scheduleCalls.find(
+      ({ run: callRun }) => callRun !== run,
+    );
+    if (audition === undefined) throw new Error('audition run is missing');
+
+    expect(audition.voices).toHaveLength(1);
+    expect(audio.cancelCalls).toEqual([]);
+    expect(editor.getSnapshot().playing).toBe(true);
+    dispatch(editor, { type: 'cancel-gesture', reason: 'escape' });
+    expect(
+      audio.cancelCalls.some(({ run: callRun }) => callRun === audition.run),
+    ).toBe(true);
+    expect(audio.cancelCalls.some(({ run: callRun }) => callRun === run)).toBe(
+      false,
+    );
+    expect(editor.getSnapshot().playing).toBe(true);
+    editor.dispose();
+  });
+
+  test('keeps a gesture active when playback stops and commits it on release', async () => {
+    const project = projectWithNotes([
+      { id: 'stop-background', start: 0, duration: 6000 },
+    ]);
+    const audio = new ManualAudioPort();
+    const editor = await startPlaying(audio, new ManualTimerPort(), project);
+    const key = editor
+      .getSnapshot()
+      .scene.keyboard.keys.find(({ midi }) => midi === 60);
+    if (key === undefined) throw new Error('MIDI 60 key is not visible');
+    const point = { x: key.rect.x + 4, y: key.centerY };
+    dispatch(editor, {
+      type: 'pointer-down',
+      area: 'keyboard',
+      point,
+      pointerId: 74,
+    });
+    expect(editor.getSnapshot().gestureActive).toBe(true);
+    dispatch(editor, { type: 'shortcut', command: 'toggle-playback' });
+    expect(editor.getSnapshot().playing).toBe(false);
+    expect(editor.getSnapshot().gestureActive).toBe(true);
+    dispatch(editor, {
+      type: 'pointer-move',
+      point: { x: point.x + 100, y: point.y },
+      pointerId: 74,
+    });
+    dispatch(editor, {
+      type: 'pointer-up',
+      point: { x: point.x + 100, y: point.y },
+      pointerId: 74,
+    });
+
+    expect(editor.getSnapshot().editor.project.notes).toHaveLength(2);
+    expect(editor.getSnapshot().gestureActive).toBe(false);
+    expect(editor.getSnapshot().playing).toBe(false);
+    editor.dispose();
+  });
+
+  test('pauses viewport following during a gesture and resumes on the next frame', async () => {
+    const project = projectWithNotes([
+      { id: 'follow-drag', start: 0, duration: 9600 },
+    ]);
+    const audio = new ManualAudioPort();
+    const timers = new ManualTimerPort();
+    const session = {
+      ...createDefaultSession(project),
+      followPlayback: true,
+      viewport: {
+        ...createDefaultSession(project).viewport,
+        scrollTick: 0 as Tick,
+        pixelsPerTick: 1,
+      },
+    };
+    const editor = await startPlaying(audio, timers, project, session);
+    const key = editor
+      .getSnapshot()
+      .scene.keyboard.keys.find(({ midi }) => midi === 64);
+    if (key === undefined) throw new Error('MIDI 64 key is not visible');
+    const point = { x: key.rect.x + 4, y: key.centerY };
+    dispatch(editor, {
+      type: 'pointer-down',
+      area: 'keyboard',
+      point,
+      pointerId: 75,
+    });
+    const beforeViewport = editor.getSnapshot().editor.session.viewport;
+    audio.time = 2;
+    timers.fireFrames();
+
+    expect(editor.getSnapshot().editor.session.viewport).toEqual(
+      beforeViewport,
+    );
+    dispatch(editor, { type: 'pointer-up', point, pointerId: 75 });
+    audio.time = 2.1;
+    timers.fireFrames();
+
+    expect(
+      editor.getSnapshot().editor.session.viewport.scrollTick,
+    ).toBeGreaterThan(beforeViewport.scrollTick);
+    expect(editor.getSnapshot().playing).toBe(true);
+    editor.dispose();
+  });
+
+  test('undo remains enabled during playback and restores the project', async () => {
+    const project = projectWithNotes([
+      { id: 'undo-while-playing', start: 0, duration: 1920 },
+    ]);
+    const audio = new ManualAudioPort();
+    const editor = await startPlaying(
+      audio,
+      new ManualTimerPort(),
+      project,
+      selectedSession(project, ['undo-while-playing']),
+    );
+    dispatch(editor, { type: 'shortcut', command: 'transpose-up' });
+    const edited = editor.getSnapshot().editor.project;
+    expect(editor.getSnapshot().canUndo).toBe(true);
+    expect(edited).not.toBe(project);
+
+    dispatch(editor, { type: 'shortcut', command: 'undo' });
+
+    expect(editor.getSnapshot().editor.project.notes).toEqual(project.notes);
+    expect(editor.getSnapshot().playing).toBe(true);
+    expect(audio.cancelCalls).toEqual([]);
+    editor.dispose();
   });
 });

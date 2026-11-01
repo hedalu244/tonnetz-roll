@@ -45,7 +45,7 @@ export function createAudition(context: EditorContext) {
       }
       return;
     }
-    if (context.isPlaybackLocked() || context.disposed) return;
+    if (context.disposed) return;
     stopAudition();
     const currentOperation = ++operation;
     const madeRunId = makeRunId(context.ports.nextRunId());

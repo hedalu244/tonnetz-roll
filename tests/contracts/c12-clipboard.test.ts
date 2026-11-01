@@ -343,7 +343,7 @@ describe('C12 clipboard runtime', () => {
     original.dispose();
   });
 
-  test('does not paste while playback is active', async () => {
+  test('pastes while playback is active', async () => {
     let schedules = 0;
     const editor = runtime(
       project,
@@ -357,8 +357,9 @@ describe('C12 clipboard runtime', () => {
     expect(editor.getSnapshot().playing).toBe(true);
     const before = editor.getSnapshot().editor.project;
     dispatch(editor, { type: 'shortcut', command: 'paste' });
-    expect(editor.getSnapshot().editor.project).toBe(before);
-    expect(editor.getSnapshot().editor.history.past).toHaveLength(0);
+    expect(editor.getSnapshot().editor.project).not.toBe(before);
+    expect(editor.getSnapshot().editor.history.past).toHaveLength(1);
+    expect(editor.getSnapshot().playing).toBe(true);
     expect(schedules).toBeGreaterThan(0);
     editor.dispose();
   });

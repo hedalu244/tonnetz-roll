@@ -73,7 +73,7 @@ export type EditorContext = {
   addNotice(message: string, severity?: Notice['severity']): void;
   publishSnapshot(): void;
   updateSession(changes: Partial<EditorSession>): void;
-  isPlaybackLocked(): boolean;
+  isPlaying(): boolean;
   isGestureActive(): boolean;
 };
 

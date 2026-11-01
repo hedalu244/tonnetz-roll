@@ -198,7 +198,7 @@ test('adds, renames, reorders, deletes a track, and restores it with undo', asyn
   ).toBeVisible();
 });
 
-test('changes track views during playback while project controls stay disabled', async ({
+test('manages tracks during playback while percussion controls stay disabled', async ({
   page,
 }) => {
   await page.goto('/');
@@ -258,18 +258,31 @@ test('changes track views during playback while project controls stay disabled',
   await expect(harmonyRow).toHaveAttribute('data-edit-target', 'true');
   await expect(stopButton).toBeVisible();
 
-  await expect(
-    page.getByRole('button', { name: 'トラックを追加' }),
-  ).toBeDisabled();
-  await expect(
-    page.getByRole('button', { name: 'Harmony の並べ替え' }),
-  ).toBeDisabled();
-  await expect(
-    page.getByRole('combobox', { name: 'Harmony のチャンネル' }),
-  ).toBeDisabled();
-  await expect(
-    page.getByRole('button', { name: 'Harmony を削除' }),
-  ).toBeDisabled();
+  const initialTrackIds = await page
+    .locator('.track-row')
+    .evaluateAll((rows) =>
+      rows.map((row) => row.getAttribute('data-track-id')),
+    );
+  await page.getByRole('button', { name: 'トラックを追加' }).click();
+  await expect(page.locator('.track-row')).toHaveCount(
+    initialTrackIds.length + 1,
+  );
+  const addedTrackId = await page
+    .locator('.track-row')
+    .evaluateAll(
+      (rows, previousIds) =>
+        rows
+          .map((row) => row.getAttribute('data-track-id'))
+          .find((id) => id !== null && !previousIds.includes(id)),
+      initialTrackIds,
+    );
+  if (addedTrackId === undefined)
+    throw new Error('追加トラックが見つかりません。');
+  const addedRow = page.locator(`.track-row[data-track-id="${addedTrackId}"]`);
+  await expect(addedRow.getByRole('button', { name: /を削除$/ })).toBeEnabled();
+  await addedRow.getByRole('button', { name: /を削除$/ }).click();
+  await expect(page.locator('.track-row')).toHaveCount(initialTrackIds.length);
+  await expect(stopButton).toBeVisible();
   await expect(
     page.getByRole('button', { name: 'Drums をミュート' }),
   ).toBeDisabled();
