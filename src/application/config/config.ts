@@ -112,6 +112,10 @@ export type InteractionConfig = Readonly<{
   defaultVelocity: number;
   velocityKeyStep: number;
   dragThresholdPx: number;
+  minTempoBpm: number;
+  maxTempoBpm: number;
+  maxMeterNumerator: number;
+  meterDenominators: readonly number[];
   keymap: Keymap;
 }>;
 

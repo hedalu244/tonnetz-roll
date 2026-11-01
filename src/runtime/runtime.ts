@@ -25,6 +25,7 @@ import type {
   EditorState,
   TrackView,
 } from '../application/editor';
+import type { EditCommand } from '../core/edit';
 import type {
   AppConfig,
   AudioConfig,
@@ -78,6 +79,8 @@ import {
   MIDI_CHANNEL_MAX,
   MIDI_NOTE_MAX,
   isPercussionTrack,
+  type MeterPoint,
+  type TempoPoint,
 } from '../core/model';
 import type {
   AudioSeconds,
@@ -102,8 +105,15 @@ import {
   gridRoundsToTicks,
   isValidGridSpec,
   barLineAfter,
+  barLineAtOrBefore,
   barLineBefore,
   lastNoteEnd,
+  meterAt,
+  tempoAt,
+  withMeterPoint,
+  withTempoPoint,
+  withoutMeterPoint,
+  withoutTempoPoint,
 } from '../core/timeline';
 import {
   pitchFromMidi,
@@ -327,6 +337,12 @@ export function createEditor(
 
   function makeSnapshot(): AppSnapshot {
     const grid = gridMap(editor.project, editor.session.grid);
+    const headTempo = tempoAt(editor.project, editor.session.editHead);
+    const headMeterTick = barLineAtOrBefore(
+      editor.project,
+      editor.session.editHead,
+    );
+    const headMeter = meterAt(editor.project, headMeterTick);
     return Object.freeze({
       editor,
       scene: makeScene(),
@@ -352,6 +368,16 @@ export function createEditor(
             ),
       loading,
       notices,
+      headTempo: Object.freeze({
+        bpm: 60_000_000 / headTempo.microsecondsPerQuarter,
+        isChangePoint:
+          headTempo.at !== 0 && headTempo.at === editor.session.editHead,
+      }),
+      headMeter: Object.freeze({
+        numerator: headMeter.numerator,
+        denominator: headMeter.denominator,
+        isChangePoint: headMeter.at !== 0 && headMeter.at === headMeterTick,
+      }),
     });
   }
 
@@ -831,6 +857,90 @@ export function createEditor(
       return;
     }
     editor = result.value;
+  }
+
+  function commitTimeMap(command: EditCommand): void {
+    const result = commitEdit(editor, command, {});
+    if (!result.ok) {
+      addNotice(result.error.message);
+      return;
+    }
+    editor = result.value;
+  }
+
+  function setTempoAtHead(bpm: number): void {
+    if (isPlaybackLocked() || isGestureActive()) return;
+    if (
+      !Number.isFinite(bpm) ||
+      bpm < initial.interaction.minTempoBpm ||
+      bpm > initial.interaction.maxTempoBpm
+    ) {
+      addNotice(
+        `テンポは ${initial.interaction.minTempoBpm}〜${initial.interaction.maxTempoBpm} BPM の範囲で入力してください。`,
+      );
+      return;
+    }
+    const currentBpm =
+      60_000_000 /
+      tempoAt(editor.project, editor.session.editHead).microsecondsPerQuarter;
+    if (currentBpm === bpm) return;
+    const microsecondsPerQuarter = 60_000_000 / bpm;
+    const point: TempoPoint = Object.freeze({
+      at: editor.session.editHead,
+      microsecondsPerQuarter,
+    });
+    commitTimeMap({
+      type: 'set-tempo-map',
+      tempoMap: withTempoPoint(editor.project.tempoMap, point),
+    });
+  }
+
+  function deleteTempoAtHead(): void {
+    if (isPlaybackLocked() || isGestureActive()) return;
+    const at = editor.session.editHead;
+    if (at === 0 || !editor.project.tempoMap.some((point) => point.at === at))
+      return;
+    commitTimeMap({
+      type: 'set-tempo-map',
+      tempoMap: withoutTempoPoint(editor.project.tempoMap, at),
+    });
+  }
+
+  function setMeterAtHead(numerator: number, denominator: number): void {
+    if (isPlaybackLocked() || isGestureActive()) return;
+    if (
+      !Number.isInteger(numerator) ||
+      numerator < 1 ||
+      numerator > initial.interaction.maxMeterNumerator ||
+      !initial.interaction.meterDenominators.includes(denominator)
+    ) {
+      addNotice('拍子の値が範囲外です。');
+      return;
+    }
+    const at = barLineAtOrBefore(editor.project, editor.session.editHead);
+    const current = meterAt(editor.project, at);
+    if (current.numerator === numerator && current.denominator === denominator)
+      return;
+    const point: MeterPoint = Object.freeze({
+      at,
+      numerator,
+      denominator,
+    });
+    commitTimeMap({
+      type: 'set-meter-map',
+      meterMap: withMeterPoint(editor.project.meterMap, point),
+    });
+  }
+
+  function deleteMeterAtHead(): void {
+    if (isPlaybackLocked() || isGestureActive()) return;
+    const at = barLineAtOrBefore(editor.project, editor.session.editHead);
+    if (at === 0 || !editor.project.meterMap.some((point) => point.at === at))
+      return;
+    commitTimeMap({
+      type: 'set-meter-map',
+      meterMap: withoutMeterPoint(editor.project.meterMap, at),
+    });
   }
 
   function addTrack(): void {
@@ -1767,6 +1877,10 @@ export function createEditor(
       beginNoteEdit(intent, hit, scene);
       return;
     }
+    if (hit.kind === 'timeline-mark') {
+      moveHead(hit.tick);
+      return;
+    }
     if (hit.kind === 'timeline') {
       if (isPlaybackLocked()) stopPlayback(false);
       const snap = snapPolicy('nearest');
@@ -2304,6 +2418,18 @@ export function createEditor(
       const previousPendingPasteUnlock = pendingPasteUnlock;
 
       switch (intent.type) {
+        case 'set-tempo-at-head':
+          setTempoAtHead(intent.bpm);
+          break;
+        case 'delete-tempo-at-head':
+          deleteTempoAtHead();
+          break;
+        case 'set-meter-at-head':
+          setMeterAtHead(intent.numerator, intent.denominator);
+          break;
+        case 'delete-meter-at-head':
+          deleteMeterAtHead();
+          break;
         case 'pointer-down':
           pointerDown(intent);
           break;

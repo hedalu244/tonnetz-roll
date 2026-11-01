@@ -1,10 +1,11 @@
-import { useEffect, useRef, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type {
   EditorController,
   EditorIntent,
   Keymap,
 } from '../application/interaction';
 import type { ViewConfig } from '../application/config';
+import { formatBpm } from '../application/scene';
 import { EditorView } from './EditorView';
 import { TrackPanel } from './TrackPanel';
 import { ScrollBar } from './ScrollBar';
@@ -16,6 +17,7 @@ export type AppProps = Readonly<{
   keymap: Keymap;
   viewConfig: ViewConfig;
   notePaletteLength: number;
+  meterDenominators: readonly number[];
 }>;
 
 export function App({
@@ -23,6 +25,7 @@ export function App({
   keymap,
   viewConfig,
   notePaletteLength,
+  meterDenominators,
 }: AppProps) {
   const snapshot = useSyncExternalStore(
     controller.subscribe,
@@ -33,11 +36,33 @@ export function App({
   const fileMenu = useRef<HTMLDetailsElement>(null);
   const replaceDialog = useRef<HTMLDialogElement>(null);
   const pasteUnlockDialog = useRef<HTMLDialogElement>(null);
+  const tempoInput = useRef<HTMLInputElement>(null);
+  const meterNumeratorInput = useRef<HTMLInputElement>(null);
+  const [tempoDraft, setTempoDraft] = useState(() =>
+    formatBpm(snapshot.headTempo.bpm),
+  );
+  const [meterNumeratorDraft, setMeterNumeratorDraft] = useState(() =>
+    String(snapshot.headMeter.numerator),
+  );
   const onIntent = controller.dispatch;
 
   useEffect(() => {
     onIntent({ type: 'resize', size });
   }, [onIntent, size]);
+
+  useEffect(() => {
+    if (document.activeElement !== tempoInput.current)
+      setTempoDraft(formatBpm(snapshot.headTempo.bpm));
+  }, [snapshot.editor.session.editHead, snapshot.headTempo.bpm]);
+
+  useEffect(() => {
+    if (document.activeElement !== meterNumeratorInput.current)
+      setMeterNumeratorDraft(String(snapshot.headMeter.numerator));
+  }, [
+    snapshot.editor.session.editHead,
+    snapshot.headMeter.numerator,
+    snapshot.headMeter.denominator,
+  ]);
 
   useShortcuts({
     keymap,
@@ -222,6 +247,97 @@ export function App({
           >
             ベロシティ
           </button>
+          <label className="time-map-control">
+            テンポ
+            <input
+              ref={tempoInput}
+              aria-label="テンポ"
+              type="number"
+              step="any"
+              value={tempoDraft}
+              disabled={snapshot.playing}
+              onChange={(event) => setTempoDraft(event.currentTarget.value)}
+              onBlur={(event) => {
+                const value = event.currentTarget.value;
+                if (value !== formatBpm(snapshot.headTempo.bpm)) {
+                  dispatch({
+                    type: 'set-tempo-at-head',
+                    bpm: Number(value),
+                  });
+                }
+                setTempoDraft(formatBpm(snapshot.headTempo.bpm));
+              }}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter') {
+                  event.preventDefault();
+                  event.currentTarget.blur();
+                }
+              }}
+            />
+            <button
+              type="button"
+              aria-label="テンポの変化点を削除"
+              disabled={snapshot.playing || !snapshot.headTempo.isChangePoint}
+              onClick={() => dispatch({ type: 'delete-tempo-at-head' })}
+            >
+              変化点を削除
+            </button>
+          </label>
+          <div className="time-map-control">
+            <span>拍子</span>
+            <input
+              ref={meterNumeratorInput}
+              aria-label="拍子の分子"
+              type="number"
+              step={1}
+              value={meterNumeratorDraft}
+              disabled={snapshot.playing}
+              onChange={(event) =>
+                setMeterNumeratorDraft(event.currentTarget.value)
+              }
+              onBlur={(event) => {
+                dispatch({
+                  type: 'set-meter-at-head',
+                  numerator: Number(event.currentTarget.value),
+                  denominator: snapshot.headMeter.denominator,
+                });
+                setMeterNumeratorDraft(String(snapshot.headMeter.numerator));
+              }}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter') {
+                  event.preventDefault();
+                  event.currentTarget.blur();
+                }
+              }}
+            />
+            <select
+              aria-label="拍子の分母"
+              value={snapshot.headMeter.denominator}
+              disabled={snapshot.playing}
+              onChange={(event) => {
+                dispatch({
+                  type: 'set-meter-at-head',
+                  numerator: Number(meterNumeratorDraft),
+                  denominator: Number(event.currentTarget.value),
+                });
+                event.currentTarget.blur();
+              }}
+            >
+              {meterDenominators.map((denominator) => (
+                <option key={denominator} value={denominator}>
+                  {denominator}
+                </option>
+              ))}
+            </select>
+            <button
+              type="button"
+              aria-label="拍子の変化点を削除"
+              disabled={snapshot.playing || !snapshot.headMeter.isChangePoint}
+              onClick={() => dispatch({ type: 'delete-meter-at-head' })}
+            >
+              変化点を削除
+            </button>
+          </div>
           <button
             type="button"
             aria-pressed={

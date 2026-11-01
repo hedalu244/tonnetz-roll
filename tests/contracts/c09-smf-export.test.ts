@@ -6,6 +6,7 @@ import { SMF_MAX_PPQ } from '../../src/core/model';
 import type { Note, NoteId, Project, Tick } from '../../src/core/model';
 import { pitchToMidi } from '../../src/core/pitch';
 import type { MidiPitchReference } from '../../src/core/pitch';
+import { withMeterPoint, withTempoPoint } from '../../src/core/timeline';
 import type { MidiExportOptions, MidiImportOptions } from '../../src/ports';
 import { createProject, deepFreeze } from '../fixtures/project';
 
@@ -88,6 +89,53 @@ function midiNotes(project: Project) {
 }
 
 describe('C09 SMF export', () => {
+  test('exports tempo and meter map edits at their change points', () => {
+    const base = deepFreeze(createProject());
+    const project = deepFreeze(
+      createProject({
+        tempoMap: withTempoPoint(base.tempoMap, {
+          at: 960 as Tick,
+          microsecondsPerQuarter: 400_000,
+        }),
+        meterMap: withMeterPoint(base.meterMap, {
+          at: 3840 as Tick,
+          numerator: 3,
+          denominator: 8,
+        }),
+      }),
+    );
+    const output = mustExport(project);
+    const metaEvents = atTicks(parseMidi(output.bytes).tracks[0]!);
+    const tempos = metaEvents
+      .filter(({ event }) => event.type === 'setTempo')
+      .map(({ event, tick }) => ({
+        tick,
+        microsecondsPerBeat:
+          event.type === 'setTempo' ? event.microsecondsPerBeat : 0,
+      }));
+    const meters = metaEvents
+      .filter(({ event }) => event.type === 'timeSignature')
+      .map(({ event, tick }) => ({
+        tick,
+        numerator: event.type === 'timeSignature' ? event.numerator : 0,
+      }));
+
+    expect(tempos).toEqual([
+      { tick: 0, microsecondsPerBeat: 500_000 },
+      { tick: 960, microsecondsPerBeat: 400_000 },
+    ]);
+    expect(meters).toEqual([
+      { tick: 0, numerator: 4 },
+      { tick: 3840, numerator: 3 },
+    ]);
+
+    const imported = importMidi(output.bytes, importOptions(project));
+    expect(imported.ok).toBe(true);
+    if (!imported.ok) throw new Error(imported.error.message);
+    expect(imported.value.project.tempoMap).toEqual(project.tempoMap);
+    expect(imported.value.project.meterMap).toEqual(project.meterMap);
+  });
+
   test.each([480, 960])(
     'exports format 1 and round trips project data at PPQ %i',
     (ppq) => {

@@ -5,7 +5,7 @@ import type {
   GestureModifiers,
 } from '../application/interaction';
 import type { ViewConfig } from '../application/config';
-import { hitTest } from '../application/scene';
+import { hitTest, rulerMarkLabelRect } from '../application/scene';
 import type { EditorArea, EditorScene } from '../application/scene';
 
 export type EditorViewProps = Readonly<{
@@ -407,11 +407,13 @@ const VelocityRegion = memo(function VelocityRegion({
 
 type TimeAxisProps = Readonly<{
   bars: EditorScene['ruler']['bars'];
+  marks: EditorScene['ruler']['marks'];
   area: EditorScene['geometry']['layout']['ruler'];
 }>;
 
 const TimeAxisRegion = memo(function TimeAxisRegion({
   bars,
+  marks,
   area,
 }: TimeAxisProps) {
   return (
@@ -434,12 +436,30 @@ const TimeAxisRegion = memo(function TimeAxisRegion({
               y2={area.height}
             />
             {bar.label !== null && (
-              <text className="time-axis-label" x={bar.x} y={0}>
+              <text className="time-axis-label" x={bar.x} y={area.height - 12}>
                 {bar.label}
               </text>
             )}
           </g>
         ))}
+        {marks.map((mark) => {
+          const label = rulerMarkLabelRect(marks, area, mark);
+          return (
+            <text
+              key={`${mark.kind}-${mark.tick}`}
+              className="time-axis-mark"
+              data-testid="time-axis-mark"
+              data-kind={mark.kind}
+              data-tick={mark.tick}
+              x={label.x + label.width / 2}
+              y={10}
+              textAnchor="middle"
+              pointerEvents="none"
+            >
+              {mark.label}
+            </text>
+          );
+        })}
       </g>
     </g>
   );
@@ -736,7 +756,11 @@ export const EditorView = memo(function EditorView({
         </g>
       )}
       <g clipPath="url(#ruler-clip)">
-        <TimeAxisRegion bars={scene.ruler.bars} area={layout.ruler} />
+        <TimeAxisRegion
+          bars={scene.ruler.bars}
+          marks={scene.ruler.marks}
+          area={layout.ruler}
+        />
       </g>
       {scene.roll.previewLabel !== null && (
         <text

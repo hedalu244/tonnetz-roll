@@ -131,6 +131,26 @@ body {
   font-size: 12px;
 }
 
+.time-map-control {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--color-muted-text);
+  font-size: 12px;
+}
+
+.toolbar .time-map-control input[type='number'] {
+  box-sizing: border-box;
+  width: 64px;
+  min-height: 30px;
+  padding: 0 4px;
+  color: var(--color-text);
+  background: var(--color-background);
+  border: 1px solid var(--color-grid-line);
+  border-radius: 4px;
+  font: inherit;
+}
+
 .snap-rounding-notice {
   color: var(--color-muted-text);
   font-size: 11px;
@@ -828,6 +848,12 @@ dialog h2 {
   font-variant-numeric: tabular-nums;
   text-anchor: start;
   dominant-baseline: hanging;
+}
+
+.time-axis-mark {
+  fill: var(--color-head);
+  font-size: 9px;
+  font-variant-numeric: tabular-nums;
 }
 
 .edit-head-line {

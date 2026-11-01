@@ -1,4 +1,12 @@
-import type { Note, NoteId, Project, Track, TrackId } from '../model';
+import type {
+  MeterPoint,
+  Note,
+  NoteId,
+  Project,
+  TempoPoint,
+  Track,
+  TrackId,
+} from '../model';
 
 export type EditCommand =
   | Readonly<{ type: 'insert-notes'; notes: readonly Note[] }>
@@ -8,7 +16,9 @@ export type EditCommand =
       type: 'set-tracks';
       tracks: readonly Track[];
       deletedIds: readonly TrackId[];
-    }>;
+    }>
+  | Readonly<{ type: 'set-tempo-map'; tempoMap: readonly TempoPoint[] }>
+  | Readonly<{ type: 'set-meter-map'; meterMap: readonly MeterPoint[] }>;
 
 export type EditResult = Readonly<{
   project: Project;
@@ -25,4 +35,5 @@ export type EditError =
   | Readonly<{
       code: 'InvalidTrack';
       message: string;
-    }>;
+    }>
+  | Readonly<{ code: 'InvalidTimeMap'; message: string }>;

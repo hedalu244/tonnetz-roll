@@ -18,6 +18,7 @@ import {
   createDefaultTheme,
   createDefaultViewConfig,
   DEFAULT_MIDI_REFERENCE,
+  DEFAULT_METER_DENOMINATORS,
 } from './defaults';
 import './styles.css';
 
@@ -100,6 +101,7 @@ async function startApplication(): Promise<void> {
         keymap={config.keymap}
         viewConfig={view}
         notePaletteLength={theme.notePalette.length}
+        meterDenominators={DEFAULT_METER_DENOMINATORS}
       />
     </StrictMode>,
   );

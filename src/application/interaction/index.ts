@@ -37,6 +37,7 @@ export {
 export {
   duplicateNotes,
   changeNoteVelocity,
+  withVelocity,
   pasteNotes,
   resizeNoteEnds,
   shiftNotes,

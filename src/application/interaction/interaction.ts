@@ -20,13 +20,7 @@ import type {
   RepresentativeProjection,
   Velocity,
 } from '../../core/model';
-import {
-  makeDuration,
-  makeTick,
-  makeVelocity,
-  VELOCITY_MAX,
-  VELOCITY_MIN,
-} from '../../core/model';
+import { makeDuration, makeTick, VELOCITY_MAX } from '../../core/model';
 import {
   gridLineAfter,
   gridLineAt,
@@ -34,7 +28,7 @@ import {
   gridShiftNear,
 } from '../../core/timeline';
 import { pitchOffset } from '../../core/pitch';
-import { addNoteOffset, noteRangeHead } from './note-commands';
+import { addNoteOffset, noteRangeHead, withVelocity } from './note-commands';
 import type { GestureCommit, NoteEditTarget } from './note-commands';
 
 export type { GestureCommit, NoteEditTarget } from './note-commands';
@@ -210,6 +204,14 @@ export type ShortcutContext = Readonly<{
 }>;
 
 export type EditorIntent =
+  | Readonly<{ type: 'set-tempo-at-head'; bpm: number }>
+  | Readonly<{ type: 'delete-tempo-at-head' }>
+  | Readonly<{
+      type: 'set-meter-at-head';
+      numerator: number;
+      denominator: number;
+    }>
+  | Readonly<{ type: 'delete-meter-at-head' }>
   | Readonly<{
       type: 'pointer-down';
       area: EditorArea;
@@ -300,6 +302,12 @@ export type AppSnapshot = Readonly<{
   loading: boolean;
   notices: readonly Notice[];
   trackRows: readonly TrackRow[];
+  headTempo: Readonly<{ bpm: number; isChangePoint: boolean }>;
+  headMeter: Readonly<{
+    numerator: number;
+    denominator: number;
+    isChangePoint: boolean;
+  }>;
 }>;
 
 export interface EditorController {
@@ -377,17 +385,7 @@ function snapshotContext(context: GestureStart): GestureStart {
     return Object.freeze({
       ...context,
       startPoint: Object.freeze({ ...context.startPoint }),
-      targets: Object.freeze(
-        context.targets.map((note) =>
-          Object.freeze({
-            ...note,
-            pitch: Object.freeze({
-              ...note.pitch,
-              coord: Object.freeze({ ...note.pitch.coord }),
-            }),
-          }),
-        ),
-      ),
+      targets: Object.freeze([...context.targets]),
       area: Object.freeze({ ...context.area }),
     });
   }
@@ -661,25 +659,13 @@ function velocityEditResults(
     context.area.height <= 0
   )
     return Object.freeze([...context.targets]);
-  const grabbedVelocity = Math.max(
-    VELOCITY_MIN,
-    Math.min(
-      VELOCITY_MAX,
-      Math.round(
-        VELOCITY_MAX * (1 - (point.y - context.area.y) / context.area.height),
-      ),
-    ),
-  );
+  const grabbedVelocity = withVelocity(
+    grabbed,
+    VELOCITY_MAX * (1 - (point.y - context.area.y) / context.area.height),
+  ).velocity;
   const delta = grabbedVelocity - grabbed.velocity;
   return Object.freeze(
-    context.targets.map((note) => {
-      const velocity = makeVelocity(
-        Math.max(VELOCITY_MIN, Math.min(VELOCITY_MAX, note.velocity + delta)),
-      );
-      return velocity.ok
-        ? Object.freeze({ ...note, velocity: velocity.value })
-        : note;
-    }),
+    context.targets.map((note) => withVelocity(note, note.velocity + delta)),
   );
 }
 

@@ -710,4 +710,58 @@ describe('C06 scene', () => {
     expect(Object.isFrozen(input.session.viewport)).toBe(true);
     expect(Object.isFrozen(input.view)).toBe(true);
   });
+
+  test('shows visible time-map marks and hit-tests only their label areas', () => {
+    const base = createDefaultProject();
+    const project = deepFreeze({
+      ...base,
+      tempoMap: [
+        base.tempoMap[0]!,
+        { at: 960 as Tick, microsecondsPerQuarter: 400_000 },
+        { at: 1920 as Tick, microsecondsPerQuarter: 487_000 },
+        { at: 40_000 as Tick, microsecondsPerQuarter: 300_000 },
+      ],
+      meterMap: [
+        base.meterMap[0]!,
+        { at: 1920 as Tick, numerator: 3, denominator: 4 },
+        { at: 40_000 as Tick, numerator: 5, denominator: 8 },
+      ],
+    });
+    const scene = sceneWith(makeInput(project));
+    const tempoMark = scene.ruler.marks.find(
+      ({ kind, tick }) => kind === 'tempo' && tick === 960,
+    );
+    const meterMark = scene.ruler.marks.find(
+      ({ kind, tick }) => kind === 'meter' && tick === 1920,
+    );
+    const ruler = scene.geometry.layout.ruler;
+
+    expect(scene.ruler.marks.map(({ tick }) => tick)).toContain(0);
+    expect(scene.ruler.marks.map(({ tick }) => tick)).not.toContain(40_000);
+    expect(tempoMark?.label).toBe('♩150');
+    expect(
+      scene.ruler.marks.find(
+        ({ kind, tick }) => kind === 'tempo' && tick === 1920,
+      )?.label,
+    ).toBe('♩123.2');
+    expect(meterMark?.label).toBe('3/4');
+    expect(
+      hitTest(scene, 'ruler', {
+        x: tempoMark!.x + 20,
+        y: ruler.y + 5,
+      }),
+    ).toEqual({ kind: 'timeline-mark', tick: 960 });
+    expect(
+      hitTest(scene, 'ruler', {
+        x: meterMark!.x + 20,
+        y: ruler.y + 10,
+      }),
+    ).toEqual({ kind: 'timeline-mark', tick: 1920 });
+    expect(
+      hitTest(scene, 'ruler', {
+        x: tempoMark!.x + 60,
+        y: ruler.y + 5,
+      }),
+    ).toEqual({ kind: 'timeline', x: tempoMark!.x + 60 });
+  });
 });

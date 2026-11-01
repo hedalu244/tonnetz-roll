@@ -502,4 +502,107 @@ describe('C04 edit and editor', () => {
       value: { project, changed: false, affectedIds: [] },
     });
   });
+
+  test('sets validated time maps without moving notes', () => {
+    const project = deepFreeze(createProject());
+    const noteBefore = project.notes[0]!;
+    const tempo = applyEdit(
+      project,
+      deepFreeze({
+        type: 'set-tempo-map',
+        tempoMap: [
+          ...project.tempoMap,
+          { at: brandedTick(1920), microsecondsPerQuarter: 400_000 },
+        ],
+      }),
+    );
+    const meter = applyEdit(
+      project,
+      deepFreeze({
+        type: 'set-meter-map',
+        meterMap: [
+          ...project.meterMap,
+          { at: brandedTick(3840), numerator: 3, denominator: 4 },
+        ],
+      }),
+    );
+
+    expect(tempo).toMatchObject({
+      ok: true,
+      value: {
+        changed: true,
+        affectedIds: [],
+        project: {
+          tempoMap: [
+            { at: 0, microsecondsPerQuarter: 500_000 },
+            { at: 1920, microsecondsPerQuarter: 400_000 },
+          ],
+        },
+      },
+    });
+    expect(meter).toMatchObject({
+      ok: true,
+      value: {
+        changed: true,
+        affectedIds: [],
+        project: {
+          meterMap: [
+            { at: 0, numerator: 4, denominator: 4 },
+            { at: 3840, numerator: 3, denominator: 4 },
+          ],
+        },
+      },
+    });
+    expect(tempo.ok && tempo.value.project.notes[0]).toEqual(noteBefore);
+    expect(meter.ok && meter.value.project.notes[0]).toEqual(noteBefore);
+  });
+
+  test('rejects invalid time maps atomically and reports identical maps unchanged', () => {
+    const project = deepFreeze(createProject());
+    const invalidTempo = applyEdit(
+      project,
+      deepFreeze({
+        type: 'set-tempo-map',
+        tempoMap: [
+          ...project.tempoMap,
+          { at: brandedTick(1920), microsecondsPerQuarter: 0 },
+        ],
+      }),
+    );
+    const invalidMeter = applyEdit(
+      project,
+      deepFreeze({
+        type: 'set-meter-map',
+        meterMap: [
+          ...project.meterMap,
+          { at: brandedTick(1920), numerator: 3, denominator: 3 },
+        ],
+      }),
+    );
+    const unchangedTempo = applyEdit(
+      project,
+      deepFreeze({ type: 'set-tempo-map', tempoMap: project.tempoMap }),
+    );
+    const unchangedMeter = applyEdit(
+      project,
+      deepFreeze({ type: 'set-meter-map', meterMap: project.meterMap }),
+    );
+
+    expect(invalidTempo).toMatchObject({
+      ok: false,
+      error: { code: 'InvalidTimeMap' },
+    });
+    expect(invalidMeter).toMatchObject({
+      ok: false,
+      error: { code: 'InvalidTimeMap' },
+    });
+    expect(unchangedTempo).toEqual({
+      ok: true,
+      value: { project, changed: false, affectedIds: [] },
+    });
+    expect(unchangedMeter).toEqual({
+      ok: true,
+      value: { project, changed: false, affectedIds: [] },
+    });
+  });
 });

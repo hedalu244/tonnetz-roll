@@ -8,6 +8,7 @@ export type {
   PitchBand,
   PitchRow,
   RulerBar,
+  RulerMark,
   SceneGlow,
   SceneGridLine,
   SceneHead,
@@ -26,6 +27,8 @@ export type {
 export {
   buildScene,
   buildViewGeometry,
+  formatBpm,
   GM_PERCUSSION_CHANNEL,
   hitTest,
+  rulerMarkLabelRect,
 } from './scene';

@@ -1,11 +1,18 @@
 import { describe, expect, test } from 'vitest';
-import type { Tick } from '../../src/core/model';
+import type { MeterPoint, TempoPoint, Tick } from '../../src/core/model';
 import { makeTick } from '../../src/core/model';
 import {
   barBeatAt,
   barLineAfter,
+  barLineAtOrBefore,
   barLineBefore,
   timeGridLines,
+  meterAt,
+  tempoAt,
+  withMeterPoint,
+  withTempoPoint,
+  withoutMeterPoint,
+  withoutTempoPoint,
 } from '../../src/core/timeline';
 import { createProject, deepFreeze } from '../fixtures/project';
 
@@ -35,6 +42,84 @@ function tick(value: number): Tick {
 }
 
 describe('timeline meter positions', () => {
+  test('finds the active tempo and meter points and an inclusive bar line', () => {
+    const project = deepFreeze(
+      createProject({
+        tempoMap: [
+          { at: tick(0), microsecondsPerQuarter: 500_000 },
+          { at: tick(3840), microsecondsPerQuarter: 400_000 },
+        ],
+        meterMap: [
+          { at: tick(0), numerator: 4, denominator: 4 },
+          { at: tick(3840), numerator: 3, denominator: 4 },
+        ],
+      }),
+    );
+
+    expect(tempoAt(project, 3839)).toEqual(project.tempoMap[0]);
+    expect(tempoAt(project, 3840)).toEqual(project.tempoMap[1]);
+    expect(meterAt(project, 3839)).toEqual(project.meterMap[0]);
+    expect(meterAt(project, 3840)).toEqual(project.meterMap[1]);
+    expect(barLineAtOrBefore(project, tick(0))).toBe(0);
+    expect(barLineAtOrBefore(project, tick(3840))).toBe(3840);
+    expect(barLineAtOrBefore(project, tick(5000))).toBe(3840);
+  });
+
+  test('inserts, replaces and removes map points without changing frozen input', () => {
+    const tempoMap = deepFreeze([
+      { at: tick(0), microsecondsPerQuarter: 500_000 },
+      { at: tick(3840), microsecondsPerQuarter: 400_000 },
+    ] satisfies readonly TempoPoint[]);
+    const meterMap = deepFreeze([
+      { at: tick(0), numerator: 4, denominator: 4 },
+      { at: tick(3840), numerator: 3, denominator: 4 },
+    ] satisfies readonly MeterPoint[]);
+    const originalTempo = structuredClone(tempoMap);
+    const originalMeter = structuredClone(meterMap);
+    const tempoInserted = withTempoPoint(tempoMap, {
+      at: tick(1920),
+      microsecondsPerQuarter: 600_000,
+    });
+    const tempoReplaced = withTempoPoint(tempoInserted, {
+      at: tick(3840),
+      microsecondsPerQuarter: 300_000,
+    });
+    const meterInserted = withMeterPoint(meterMap, {
+      at: tick(1920),
+      numerator: 5,
+      denominator: 8,
+    });
+    const meterReplaced = withMeterPoint(meterInserted, {
+      at: tick(3840),
+      numerator: 6,
+      denominator: 8,
+    });
+
+    expect(tempoReplaced.map(({ at }) => at)).toEqual([0, 1920, 3840]);
+    expect(tempoReplaced[2]?.microsecondsPerQuarter).toBe(300_000);
+    expect(withoutTempoPoint(tempoReplaced, tick(1920))).toEqual([
+      tempoMap[0],
+      { at: tick(3840), microsecondsPerQuarter: 300_000 },
+    ]);
+    expect(meterReplaced.map(({ at }) => at)).toEqual([0, 1920, 3840]);
+    expect(meterReplaced[2]).toEqual({
+      at: tick(3840),
+      numerator: 6,
+      denominator: 8,
+    });
+    expect(withoutMeterPoint(meterReplaced, tick(1920))).toEqual([
+      meterMap[0],
+      { at: tick(3840), numerator: 6, denominator: 8 },
+    ]);
+    expect(withoutTempoPoint(tempoMap, tick(0))).toEqual(tempoMap);
+    expect(withoutMeterPoint(meterMap, tick(0))).toEqual(meterMap);
+    expect(tempoMap).toEqual(originalTempo);
+    expect(meterMap).toEqual(originalMeter);
+    expect(Object.isFrozen(tempoReplaced)).toBe(true);
+    expect(Object.isFrozen(tempoReplaced[0])).toBe(true);
+    expect(Object.isFrozen(meterReplaced)).toBe(true);
+  });
+
   test('finds the strict previous and next bar lines across meter changes', () => {
     const project = projectWithMeter(960, [
       { at: 0, numerator: 4, denominator: 4 },
@@ -58,6 +143,12 @@ describe('timeline meter positions', () => {
     ]);
 
     expect(barLineAfter(project, tick(1000))).toBe(2000);
+    const midBarChange = projectWithMeter(960, [
+      { at: 0, numerator: 4, denominator: 4 },
+      { at: 5000, numerator: 3, denominator: 4 },
+    ]);
+    expect(barLineBefore(midBarChange, tick(5000))).toBe(3840);
+    expect(barLineAtOrBefore(midBarChange, tick(5000))).toBe(5000);
   });
 
   test('locates bars and beats in 4/4, 3/4 and 6/8', () => {

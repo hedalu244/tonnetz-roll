@@ -7,6 +7,51 @@ async function centerOf(locator: Locator) {
   return { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 };
 }
 
+test('edits tempo and meter from the toolbar and undoes the meter change', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto('/');
+
+  const tempo = page.getByRole('spinbutton', { name: 'テンポ' });
+  await tempo.fill('90');
+  await tempo.press('Enter');
+  await expect(
+    page.getByTestId('time-axis-mark').filter({ hasText: '♩90' }),
+  ).toHaveCount(1);
+
+  const barSpacing = async () =>
+    page.locator('.time-axis-bar').evaluateAll((elements) => {
+      const positions = elements
+        .map((element) => Number(element.getAttribute('x1')))
+        .sort((left, right) => left - right);
+      return (positions[1] ?? 0) - (positions[0] ?? 0);
+    });
+  const initialSpacing = await barSpacing();
+  const numerator = page.getByRole('spinbutton', { name: '拍子の分子' });
+  await numerator.fill('3');
+  await numerator.press('Enter');
+  await expect.poll(barSpacing).toBeLessThan(initialSpacing);
+  await expect(numerator).toHaveValue('3');
+
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect.poll(barSpacing).toBe(initialSpacing);
+  await expect(numerator).toHaveValue('4');
+});
+
+test('blurring the unchanged tempo input does not enable Undo', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto('/');
+
+  const undo = page.getByRole('button', { name: 'Undo' });
+  await expect(undo).toBeDisabled();
+  await page.getByRole('spinbutton', { name: 'テンポ' }).focus();
+  await page.getByRole('heading', { name: 'Tonnetz Roll' }).click();
+  await expect(undo).toBeDisabled();
+});
+
 test('moves the head with Home and the bar navigation buttons', async ({
   page,
 }) => {

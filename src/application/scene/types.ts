@@ -163,6 +163,13 @@ export type RulerBar = Readonly<{
   label: string | null;
 }>;
 
+export type RulerMark = Readonly<{
+  tick: number;
+  x: number;
+  kind: 'tempo' | 'meter';
+  label: string;
+}>;
+
 export type SceneHead = Readonly<{ x: number; label: string }>;
 
 export type EditorScene = Readonly<{
@@ -183,7 +190,10 @@ export type EditorScene = Readonly<{
   }>;
   velocity: Readonly<{ stems: readonly VelocityStem[]; area: Rect }> | null;
   velocityPreview: ReadonlyMap<NoteId, Velocity>;
-  ruler: Readonly<{ bars: readonly RulerBar[] }>;
+  ruler: Readonly<{
+    bars: readonly RulerBar[];
+    marks: readonly RulerMark[];
+  }>;
   scroll: Readonly<{
     time: ScrollExtent;
     pitch: ScrollExtent;
@@ -205,6 +215,7 @@ export type Hit =
     }>
   | Readonly<{ kind: 'roll-background'; midi: MidiNote; x: number }>
   | Readonly<{ kind: 'timeline'; x: number }>
+  | Readonly<{ kind: 'timeline-mark'; tick: Tick }>
   | Readonly<{ kind: 'velocity-stem'; id: NoteId }>;
 
 export type { Project, Tick, TickDuration, NoteId };

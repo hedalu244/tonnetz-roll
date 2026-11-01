@@ -1,4 +1,4 @@
-import type { MeterPoint, Note, Project, Tick } from '../model';
+import type { MeterPoint, Note, Project, TempoPoint, Tick } from '../model';
 import type { BarBeat, TimeGridLine } from './types';
 
 type MeterSegment = Readonly<{
@@ -11,6 +11,86 @@ type MeterSegment = Readonly<{
 
 function nonNegative(value: number): number {
   return Number.isNaN(value) ? 0 : Math.max(0, value);
+}
+
+export function tempoAt(project: Project, tick: number): TempoPoint {
+  const target = nonNegative(tick);
+  let selected = project.tempoMap[0]!;
+  for (const point of project.tempoMap) {
+    if (point.at > target) break;
+    selected = point;
+  }
+  return selected;
+}
+
+export function meterAt(project: Project, tick: number): MeterPoint {
+  const target = nonNegative(tick);
+  let selected = project.meterMap[0]!;
+  for (const point of project.meterMap) {
+    if (point.at > target) break;
+    selected = point;
+  }
+  return selected;
+}
+
+function withPoint<Point extends Readonly<{ at: Tick }>>(
+  map: readonly Point[],
+  point: Point,
+): readonly Point[] {
+  const index = map.findIndex((candidate) => candidate.at === point.at);
+  const points = map.map((candidate, candidateIndex) =>
+    Object.freeze({ ...(candidateIndex === index ? point : candidate) }),
+  );
+  if (index < 0) {
+    const insertionIndex = points.findIndex(
+      (candidate) => candidate.at > point.at,
+    );
+    points.splice(
+      insertionIndex < 0 ? points.length : insertionIndex,
+      0,
+      Object.freeze({ ...point }),
+    );
+  }
+  return Object.freeze(points);
+}
+
+function withoutPoint<Point extends Readonly<{ at: Tick }>>(
+  map: readonly Point[],
+  at: Tick,
+): readonly Point[] {
+  return Object.freeze(
+    map
+      .filter((point) => point.at !== at || point.at === 0)
+      .map((point) => Object.freeze({ ...point })),
+  );
+}
+
+export function withTempoPoint(
+  map: readonly TempoPoint[],
+  point: TempoPoint,
+): readonly TempoPoint[] {
+  return withPoint(map, point);
+}
+
+export function withoutTempoPoint(
+  map: readonly TempoPoint[],
+  at: Tick,
+): readonly TempoPoint[] {
+  return withoutPoint(map, at);
+}
+
+export function withMeterPoint(
+  map: readonly MeterPoint[],
+  point: MeterPoint,
+): readonly MeterPoint[] {
+  return withPoint(map, point);
+}
+
+export function withoutMeterPoint(
+  map: readonly MeterPoint[],
+  at: Tick,
+): readonly MeterPoint[] {
+  return withoutPoint(map, at);
 }
 
 export function activeNotesAt(project: Project, tick: number): readonly Note[] {
@@ -104,13 +184,14 @@ function meterSegmentAt(
   return selected!;
 }
 
-export function barLineBefore(project: Project, tick: Tick): Tick {
+function barLine(project: Project, tick: Tick, inclusive: boolean): Tick {
   const target = nonNegative(tick);
   if (target === 0) return 0 as Tick;
   const segments = meterSegments(project);
   let segment = segments[0];
   for (const candidate of segments) {
-    if (candidate.point.at >= target) break;
+    if (inclusive ? candidate.point.at > target : candidate.point.at >= target)
+      break;
     segment = candidate;
   }
   if (segment === undefined) return 0 as Tick;
@@ -118,9 +199,22 @@ export function barLineBefore(project: Project, tick: Tick): Tick {
   const bars = Math.floor(elapsed / segment.barLength);
   const candidate = segment.point.at + bars * segment.barLength;
   const rounded = Math.round(candidate);
-  const previous =
-    rounded >= target ? candidate - segment.barLength : candidate;
+  const previous = inclusive
+    ? rounded > target
+      ? candidate - segment.barLength
+      : candidate
+    : rounded >= target
+      ? candidate - segment.barLength
+      : candidate;
   return Math.max(0, Math.round(previous)) as Tick;
+}
+
+export function barLineAtOrBefore(project: Project, tick: Tick): Tick {
+  return barLine(project, tick, true);
+}
+
+export function barLineBefore(project: Project, tick: Tick): Tick {
+  return barLine(project, tick, false);
 }
 
 export function barLineAfter(project: Project, tick: Tick): Tick {

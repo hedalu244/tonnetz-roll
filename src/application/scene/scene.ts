@@ -42,6 +42,7 @@ import type {
   Hit,
   KeyboardKey,
   RulerBar,
+  RulerMark,
   SceneGlow,
   SceneTint,
   SceneGridLine,
@@ -873,6 +874,57 @@ function buildRulerBars(
   );
 }
 
+export function formatBpm(bpm: number): string {
+  return Number(bpm.toFixed(2)).toString();
+}
+
+function buildRulerMarks(
+  input: SceneInput,
+  geometry: ViewGeometry,
+): readonly RulerMark[] {
+  const area = geometry.layout.ruler;
+  if (area.width <= 0) return Object.freeze([]);
+  const fromTick = Math.max(0, geometry.timeAxis.originTick);
+  const toTick = fromTick + area.width / geometry.timeAxis.pixelsPerTick;
+  const marks: RulerMark[] = [];
+  for (const point of input.project.tempoMap) {
+    const x = tickToX(geometry.timeAxis, point.at);
+    if (
+      point.at < fromTick ||
+      point.at >= toTick ||
+      x < area.x ||
+      x >= area.x + area.width
+    )
+      continue;
+    const bpm = formatBpm(60_000_000 / point.microsecondsPerQuarter);
+    marks.push(
+      Object.freeze({ tick: point.at, x, kind: 'tempo', label: `♩${bpm}` }),
+    );
+  }
+  for (const point of input.project.meterMap) {
+    const x = tickToX(geometry.timeAxis, point.at);
+    if (
+      point.at < fromTick ||
+      point.at >= toTick ||
+      x < area.x ||
+      x >= area.x + area.width
+    )
+      continue;
+    marks.push(
+      Object.freeze({
+        tick: point.at,
+        x,
+        kind: 'meter',
+        label: `${point.numerator}/${point.denominator}`,
+      }),
+    );
+  }
+  marks.sort(
+    (left, right) => left.tick - right.tick || (left.kind === 'tempo' ? -1 : 1),
+  );
+  return Object.freeze(marks);
+}
+
 export function buildScene(input: SceneInput): EditorScene {
   const geometry = buildViewGeometry(
     input.project,
@@ -940,7 +992,10 @@ export function buildScene(input: SceneInput): EditorScene {
     }),
     velocity: buildVelocityStems(input, geometry, rollNotes),
     velocityPreview: input.velocityPreview,
-    ruler: Object.freeze({ bars: buildRulerBars(input, geometry) }),
+    ruler: Object.freeze({
+      bars: buildRulerBars(input, geometry),
+      marks: buildRulerMarks(input, geometry),
+    }),
     scroll: extents.ok
       ? Object.freeze({
           ...extents.value,
@@ -961,6 +1016,32 @@ export function buildScene(input: SceneInput): EditorScene {
 
 function areaRect(geometry: ViewGeometry, area: EditorArea): Rect {
   return geometry.layout[area];
+}
+
+export function rulerMarkLabelRect(
+  marks: readonly RulerMark[],
+  area: Rect,
+  mark: RulerMark,
+): Rect {
+  const sameTick = marks.filter((candidate) => candidate.tick === mark.tick);
+  const widths = sameTick.map((candidate) => candidate.label.length * 7 + 8);
+  const gap = 4;
+  const totalWidth =
+    widths.reduce((sum, width) => sum + width, 0) +
+    gap * Math.max(0, widths.length - 1);
+  const fitsRight = mark.x + gap + totalWidth <= area.x + area.width;
+  const groupStart = fitsRight ? mark.x + gap : mark.x - gap - totalWidth;
+  const index = sameTick.indexOf(mark);
+  const previousWidth = widths
+    .slice(0, index)
+    .reduce((sum, width) => sum + width + gap, 0);
+  const width = widths[index] ?? mark.label.length * 7 + 8;
+  return Object.freeze({
+    x: groupStart + previousWidth,
+    y: area.y + 1,
+    width,
+    height: 11,
+  });
 }
 
 export function hitTest(
@@ -1006,7 +1087,22 @@ export function hitTest(
       : Object.freeze({ kind: 'key', midi: whiteKey.midi });
   }
 
-  if (area === 'ruler') return Object.freeze({ kind: 'timeline', x: point.x });
+  if (area === 'ruler') {
+    const mark = scene.ruler.marks
+      .map((candidate) => ({
+        candidate,
+        label: rulerMarkLabelRect(scene.ruler.marks, bounds, candidate),
+      }))
+      .filter(({ label }) => contains(label, point))
+      .sort(
+        (left, right) =>
+          Math.abs(point.x - left.candidate.x) -
+          Math.abs(point.x - right.candidate.x),
+      )[0]?.candidate;
+    return mark === undefined
+      ? Object.freeze({ kind: 'timeline', x: point.x })
+      : Object.freeze({ kind: 'timeline-mark', tick: mark.tick as Tick });
+  }
 
   if (area === 'velocity') {
     if (scene.velocity === null) return null;

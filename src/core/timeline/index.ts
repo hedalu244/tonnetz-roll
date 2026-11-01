@@ -22,10 +22,17 @@ export {
 export {
   activeNotesAt,
   barLineAfter,
+  barLineAtOrBefore,
   barLineBefore,
   barBeatAt,
   lastNoteEnd,
+  meterAt,
   secondsToTick,
+  tempoAt,
   tickToSeconds,
   timeGridLines,
+  withMeterPoint,
+  withTempoPoint,
+  withoutMeterPoint,
+  withoutTempoPoint,
 } from './timeline';

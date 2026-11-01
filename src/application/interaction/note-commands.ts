@@ -33,6 +33,15 @@ export type NoteCommandContext = Readonly<{
   headAfterInsert: HeadAfterInsert;
 }>;
 
+export function withVelocity(note: Note, value: number): Note {
+  const velocity = makeVelocity(
+    Math.max(VELOCITY_MIN, Math.min(VELOCITY_MAX, Math.round(value))),
+  );
+  return velocity.ok
+    ? Object.freeze({ ...note, velocity: velocity.value })
+    : note;
+}
+
 export function addNoteOffset(
   note: Note,
   offset: LatticeCoord,
@@ -136,14 +145,9 @@ export function changeNoteVelocity(
   delta: number,
 ): GestureCommit | null {
   if (notes.length === 0 || !Number.isSafeInteger(delta)) return null;
-  const results = notes.map((note) => {
-    const velocity = makeVelocity(
-      Math.max(VELOCITY_MIN, Math.min(VELOCITY_MAX, note.velocity + delta)),
-    );
-    return velocity.ok
-      ? Object.freeze({ ...note, velocity: velocity.value })
-      : note;
-  });
+  const results = notes.map((note) =>
+    withVelocity(note, note.velocity + delta),
+  );
   if (results.every((note, index) => note.velocity === notes[index]?.velocity))
     return null;
   return Object.freeze({

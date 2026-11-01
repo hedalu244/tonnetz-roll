@@ -454,7 +454,7 @@ describe('C12 playback runtime', () => {
     dispatch(editor, {
       type: 'pointer-down',
       area: 'ruler',
-      point: { x: ruler.x + 60, y: ruler.y + 4 },
+      point: { x: ruler.x + 120, y: ruler.y + 4 },
       pointerId: 6,
     });
     expect(editor.getSnapshot().playing).toBe(false);

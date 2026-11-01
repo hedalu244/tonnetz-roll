@@ -1,10 +1,12 @@
-import { makeNote, ok, err } from '../model';
+import { makeNote, ok, err, validateProject } from '../model';
 import type {
   Note,
   NoteId,
   NoteInput,
+  MeterPoint,
   Project,
   Result,
+  TempoPoint,
   Track,
   TrackId,
 } from '../model';
@@ -277,6 +279,80 @@ function applyTracks(
   });
 }
 
+function sameTempoPoint(left: TempoPoint, right: TempoPoint): boolean {
+  return (
+    left.at === right.at &&
+    left.microsecondsPerQuarter === right.microsecondsPerQuarter
+  );
+}
+
+function sameMeterPoint(left: MeterPoint, right: MeterPoint): boolean {
+  return (
+    left.at === right.at &&
+    left.numerator === right.numerator &&
+    left.denominator === right.denominator
+  );
+}
+
+function applyTimeMap(
+  project: Project,
+  nextProject: Project,
+  sameMap: (left: Project, right: Project) => boolean,
+  field: 'tempoMap' | 'meterMap',
+): Result<EditResult, EditError> {
+  const validated = validateProject(nextProject);
+  if (!validated.ok) {
+    return err(
+      Object.freeze({
+        code: 'InvalidTimeMap',
+        message: 'テンポまたは拍子の変化点が不正です。',
+      }),
+    );
+  }
+  if (sameMap(project, validated.value)) {
+    return ok({ project, changed: false, affectedIds: Object.freeze([]) });
+  }
+  return ok({
+    project: { ...project, [field]: validated.value[field] },
+    changed: true,
+    affectedIds: Object.freeze([]),
+  });
+}
+
+function applyTempoMap(
+  project: Project,
+  tempoMap: readonly TempoPoint[],
+): Result<EditResult, EditError> {
+  return applyTimeMap(
+    project,
+    { ...project, tempoMap },
+    (left, right) =>
+      left.tempoMap.length === right.tempoMap.length &&
+      left.tempoMap.every((point, index) => {
+        const candidate = right.tempoMap[index];
+        return candidate !== undefined && sameTempoPoint(point, candidate);
+      }),
+    'tempoMap',
+  );
+}
+
+function applyMeterMap(
+  project: Project,
+  meterMap: readonly MeterPoint[],
+): Result<EditResult, EditError> {
+  return applyTimeMap(
+    project,
+    { ...project, meterMap },
+    (left, right) =>
+      left.meterMap.length === right.meterMap.length &&
+      left.meterMap.every((point, index) => {
+        const candidate = right.meterMap[index];
+        return candidate !== undefined && sameMeterPoint(point, candidate);
+      }),
+    'meterMap',
+  );
+}
+
 export function applyEdit(
   project: Project,
   command: EditCommand,
@@ -290,5 +366,9 @@ export function applyEdit(
       return applyReplace(project, command.notes);
     case 'set-tracks':
       return applyTracks(project, command.tracks, command.deletedIds);
+    case 'set-tempo-map':
+      return applyTempoMap(project, command.tempoMap);
+    case 'set-meter-map':
+      return applyMeterMap(project, command.meterMap);
   }
 }

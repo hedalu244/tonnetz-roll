@@ -22,6 +22,12 @@ import type { GridSpec } from '../core/timeline';
 
 export const DEFAULT_PPQ = 960 satisfies number;
 export const DEFAULT_TEMPO_BPM = 120 satisfies number;
+export const DEFAULT_MIN_TEMPO_BPM = 20 satisfies number;
+export const DEFAULT_MAX_TEMPO_BPM = 300 satisfies number;
+export const DEFAULT_MAX_METER_NUMERATOR = 32 satisfies number;
+export const DEFAULT_METER_DENOMINATORS = Object.freeze([
+  1, 2, 4, 8, 16, 32,
+] as const);
 export const DEFAULT_METER = Object.freeze({
   numerator: 4,
   denominator: 4,
@@ -202,6 +208,10 @@ export function createDefaultInteractionConfig(): InteractionConfig {
     defaultVelocity: DEFAULT_VELOCITY,
     velocityKeyStep: DEFAULT_VELOCITY_KEY_STEP,
     dragThresholdPx: DEFAULT_DRAG_THRESHOLD_PX,
+    minTempoBpm: DEFAULT_MIN_TEMPO_BPM,
+    maxTempoBpm: DEFAULT_MAX_TEMPO_BPM,
+    maxMeterNumerator: DEFAULT_MAX_METER_NUMERATOR,
+    meterDenominators: DEFAULT_METER_DENOMINATORS,
     keymap: createDefaultKeymap(),
   });
 }
