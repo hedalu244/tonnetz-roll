@@ -87,6 +87,60 @@ describe('C05 shortcuts', () => {
       'transpose-down',
     );
     expect(
+      resolveShortcut(chord('ArrowUp', { ctrl: true }), idle, keymap),
+    ).toBe('velocity-up');
+    expect(
+      resolveShortcut(chord('ArrowUp', { meta: true }), idle, keymap),
+    ).toBe('velocity-up');
+    expect(
+      resolveShortcut(chord('ArrowDown', { ctrl: true }), idle, keymap),
+    ).toBe('velocity-down');
+    expect(
+      resolveShortcut(chord('ArrowDown', { meta: true }), idle, keymap),
+    ).toBe('velocity-down');
+    expect(
+      resolveShortcut(
+        chord('ArrowUp', { ctrl: true, shift: true }),
+        idle,
+        keymap,
+      ),
+    ).toBe('velocity-up-fine');
+    expect(
+      resolveShortcut(
+        chord('ArrowUp', { meta: true, shift: true }),
+        idle,
+        keymap,
+      ),
+    ).toBe('velocity-up-fine');
+    expect(
+      resolveShortcut(
+        chord('ArrowDown', { ctrl: true, shift: true }),
+        idle,
+        keymap,
+      ),
+    ).toBe('velocity-down-fine');
+    expect(
+      resolveShortcut(
+        chord('ArrowDown', { meta: true, shift: true }),
+        idle,
+        keymap,
+      ),
+    ).toBe('velocity-down-fine');
+    for (const command of [
+      'velocity-up',
+      'velocity-down',
+      'velocity-up-fine',
+      'velocity-down-fine',
+    ] as const) {
+      expect(
+        resolveShortcut(
+          keymap[command][0]!,
+          { ...idle, playing: true },
+          keymap,
+        ),
+      ).toBeNull();
+    }
+    expect(
       resolveShortcut(chord('ArrowUp', { shift: true }), idle, keymap),
     ).toBe('transpose-octave-up');
     expect(
@@ -95,7 +149,7 @@ describe('C05 shortcuts', () => {
         idle,
         keymap,
       ),
-    ).toBe('transpose-octave-up');
+    ).toBe('velocity-up-fine');
     expect(
       resolveShortcut(chord('ArrowDown', { shift: true }), idle, keymap),
     ).toBe('transpose-octave-down');

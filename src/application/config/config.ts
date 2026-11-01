@@ -12,6 +12,7 @@ export type ViewConfig = Readonly<{
   tonnetzAreaWidthPx: number;
   keyboardAreaWidthPx: number;
   rulerHeightPx: number;
+  velocityLaneHeightPx: number;
   trackPanelWidthPx: number;
   trackPanelCollapsedWidthPx: number;
   scrollbarSizePx: number;
@@ -55,6 +56,10 @@ export type ShortcutCommand =
   | 'move-selection-right'
   | 'shorten-selection'
   | 'lengthen-selection'
+  | 'velocity-up'
+  | 'velocity-down'
+  | 'velocity-up-fine'
+  | 'velocity-down-fine'
   | 'copy'
   | 'cut'
   | 'paste'
@@ -77,6 +82,7 @@ export type UserPreferences = Readonly<{
   grid: GridSpec;
   followPlayback: boolean;
   pasteToSourceTrack: boolean;
+  velocityLaneVisible: boolean;
 }>;
 
 export type AppConfig = Readonly<{
@@ -104,6 +110,7 @@ export type ConfigPatch = Readonly<{
 export type InteractionConfig = Readonly<{
   minDurationTicks: number;
   defaultVelocity: number;
+  velocityKeyStep: number;
   dragThresholdPx: number;
   keymap: Keymap;
 }>;

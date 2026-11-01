@@ -48,6 +48,9 @@ export const DEFAULT_HEAD_AFTER_INSERT = 'drag-start' satisfies HeadAfterInsert;
 export const DEFAULT_SNAP_ENABLED = true satisfies boolean;
 export const DEFAULT_FOLLOW_PLAYBACK = true satisfies boolean;
 export const DEFAULT_PASTE_TO_SOURCE_TRACK = false satisfies boolean;
+export const DEFAULT_VELOCITY_LANE_VISIBLE = false satisfies boolean;
+export const DEFAULT_VELOCITY_LANE_HEIGHT_PX = 96 satisfies number;
+export const DEFAULT_VELOCITY_KEY_STEP = 10 satisfies number;
 export const DEFAULT_DRAG_THRESHOLD_PX = 4 satisfies number;
 export const DEFAULT_PITCH_ROW_HEIGHT_PX = 16 satisfies number;
 export const MIN_PITCH_ROW_HEIGHT_PX = 6 satisfies number;
@@ -137,13 +140,9 @@ export function createDefaultKeymap(): Keymap {
     'next-edit-track': Object.freeze([chord('PageDown', { alt: true })]),
     'transpose-up': Object.freeze([chord('ArrowUp')]),
     'transpose-down': Object.freeze([chord('ArrowDown')]),
-    'transpose-octave-up': Object.freeze([
-      chord('ArrowUp', { shift: true }),
-      chord('ArrowUp', { meta: true, shift: true }),
-    ]),
+    'transpose-octave-up': Object.freeze([chord('ArrowUp', { shift: true })]),
     'transpose-octave-down': Object.freeze([
       chord('ArrowDown', { shift: true }),
-      chord('ArrowDown', { meta: true, shift: true }),
     ]),
     'move-selection-left': Object.freeze([
       chord('ArrowLeft', { shift: true }),
@@ -160,6 +159,22 @@ export function createDefaultKeymap(): Keymap {
     'lengthen-selection': Object.freeze([
       chord('ArrowRight', { ctrl: true, shift: true }),
       chord('ArrowRight', { meta: true, ctrl: true, shift: true }),
+    ]),
+    'velocity-up': Object.freeze([
+      chord('ArrowUp', { ctrl: true }),
+      chord('ArrowUp', { meta: true }),
+    ]),
+    'velocity-down': Object.freeze([
+      chord('ArrowDown', { ctrl: true }),
+      chord('ArrowDown', { meta: true }),
+    ]),
+    'velocity-up-fine': Object.freeze([
+      chord('ArrowUp', { ctrl: true, shift: true }),
+      chord('ArrowUp', { meta: true, shift: true }),
+    ]),
+    'velocity-down-fine': Object.freeze([
+      chord('ArrowDown', { ctrl: true, shift: true }),
+      chord('ArrowDown', { meta: true, shift: true }),
     ]),
     copy: Object.freeze([
       chord('c', { ctrl: true }),
@@ -185,6 +200,7 @@ export function createDefaultInteractionConfig(): InteractionConfig {
   return Object.freeze({
     minDurationTicks: MIN_NOTE_DURATION_TICKS,
     defaultVelocity: DEFAULT_VELOCITY,
+    velocityKeyStep: DEFAULT_VELOCITY_KEY_STEP,
     dragThresholdPx: DEFAULT_DRAG_THRESHOLD_PX,
     keymap: createDefaultKeymap(),
   });
@@ -199,6 +215,7 @@ export function createDefaultAppConfig(): AppConfig {
       grid: DEFAULT_GRID,
       followPlayback: DEFAULT_FOLLOW_PLAYBACK,
       pasteToSourceTrack: DEFAULT_PASTE_TO_SOURCE_TRACK,
+      velocityLaneVisible: DEFAULT_VELOCITY_LANE_VISIBLE,
     }),
     keymap: createDefaultKeymap(),
   });
@@ -235,6 +252,7 @@ export function createDefaultViewConfig(): ViewConfig {
     tonnetzAreaWidthPx: DEFAULT_TONNETZ_AREA_WIDTH_PX,
     keyboardAreaWidthPx: DEFAULT_KEYBOARD_AREA_WIDTH_PX,
     rulerHeightPx: DEFAULT_RULER_HEIGHT_PX,
+    velocityLaneHeightPx: DEFAULT_VELOCITY_LANE_HEIGHT_PX,
     trackPanelWidthPx: DEFAULT_TRACK_PANEL_WIDTH_PX,
     trackPanelCollapsedWidthPx: DEFAULT_TRACK_PANEL_COLLAPSED_WIDTH_PX,
     scrollbarSizePx: DEFAULT_SCROLLBAR_SIZE_PX,
@@ -356,6 +374,7 @@ export function createDefaultSession(project: Project): EditorSession {
     snapEnabled: DEFAULT_SNAP_ENABLED,
     followPlayback: DEFAULT_FOLLOW_PLAYBACK,
     pasteToSourceTrack: DEFAULT_PASTE_TO_SOURCE_TRACK,
+    velocityLaneVisible: DEFAULT_VELOCITY_LANE_VISIBLE,
     grid: DEFAULT_GRID,
     viewport: {
       scrollTick: 0 as EditorSession['viewport']['scrollTick'],

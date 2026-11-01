@@ -59,6 +59,7 @@ function preferencesFrom(
     'grid',
     'followPlayback',
     'pasteToSourceTrack',
+    'velocityLaneVisible',
   ] as const;
   unknownKeys(input, keys, 'preferences', diagnostics);
 
@@ -80,7 +81,11 @@ function preferencesFrom(
   }
 
   const booleanPreference = (
-    key: 'snapEnabled' | 'followPlayback' | 'pasteToSourceTrack',
+    key:
+      | 'snapEnabled'
+      | 'followPlayback'
+      | 'pasteToSourceTrack'
+      | 'velocityLaneVisible',
     fallback: boolean,
   ): boolean => {
     if (!(key in input)) return fallback;
@@ -132,6 +137,10 @@ function preferencesFrom(
     pasteToSourceTrack: booleanPreference(
       'pasteToSourceTrack',
       defaults.pasteToSourceTrack,
+    ),
+    velocityLaneVisible: booleanPreference(
+      'velocityLaneVisible',
+      defaults.velocityLaneVisible,
     ),
   });
 }
@@ -334,6 +343,7 @@ function patchShapeIssues(patch: unknown): readonly ConfigIssue[] {
           'grid',
           'followPlayback',
           'pasteToSourceTrack',
+          'velocityLaneVisible',
         ],
         key,
         diagnostics,

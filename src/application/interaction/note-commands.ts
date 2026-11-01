@@ -8,7 +8,13 @@ import type {
   TickDuration,
   TrackId,
 } from '../../core/model';
-import { makeDuration, makeTick } from '../../core/model';
+import {
+  makeDuration,
+  makeTick,
+  makeVelocity,
+  VELOCITY_MAX,
+  VELOCITY_MIN,
+} from '../../core/model';
 import type { GridMap } from '../../core/timeline';
 import { gridShiftAtLeast, gridSteps } from '../../core/timeline';
 import type { EditCommand } from '../../core/edit';
@@ -123,6 +129,32 @@ export function transposeNotes(
   if (results.every((note, index) => sameNote(note, targets[index]!.note)))
     return null;
   return replaceCommit(results, context);
+}
+
+export function changeNoteVelocity(
+  notes: readonly Note[],
+  delta: number,
+): GestureCommit | null {
+  if (notes.length === 0 || !Number.isSafeInteger(delta)) return null;
+  const results = notes.map((note) => {
+    const velocity = makeVelocity(
+      Math.max(VELOCITY_MIN, Math.min(VELOCITY_MAX, note.velocity + delta)),
+    );
+    return velocity.ok
+      ? Object.freeze({ ...note, velocity: velocity.value })
+      : note;
+  });
+  if (results.every((note, index) => note.velocity === notes[index]?.velocity))
+    return null;
+  return Object.freeze({
+    command: Object.freeze({
+      type: 'replace-notes',
+      notes: Object.freeze(results),
+    }),
+    after: Object.freeze({
+      selection: Object.freeze(results.map(({ id }) => id)),
+    }),
+  });
 }
 
 export function shiftNotes(

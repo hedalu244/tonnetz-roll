@@ -54,6 +54,7 @@ function makeInput(
     session: createDefaultSession(project),
     previews: [],
     hiddenNoteIds: [],
+    velocityPreview: new Map(),
     marquee: null,
     displayHead: 0,
     playHead: null,
@@ -78,13 +79,109 @@ describe('C06 scene', () => {
   test('keeps scrollbar rectangles separate from the four editor areas', () => {
     const input = deepFreeze(makeInput());
     const scene = buildScene(input);
-    const areas = editorAreaLayout(input.view, input.size);
+    const areas = editorAreaLayout(
+      input.view,
+      input.size,
+      input.session.velocityLaneVisible,
+    );
 
     expect(Object.keys(scene.geometry.layout).sort()).toEqual(
-      ['keyboard', 'roll', 'ruler', 'tonnetz'].sort(),
+      ['keyboard', 'roll', 'ruler', 'tonnetz', 'velocity'].sort(),
     );
     expect(scene.scroll?.timeBar).toEqual(areas.timeScrollbar);
     expect(scene.scroll?.pitchBar).toEqual(areas.pitchScrollbar);
+  });
+
+  test('reserves a velocity lane below the aligned pitch areas', () => {
+    const project = createDefaultProject();
+    const view = createDefaultViewConfig();
+    const hidden = editorAreaLayout(view, SIZE, false);
+    const visible = editorAreaLayout(view, SIZE, true);
+    const scene = sceneWith(
+      makeInput(project, {
+        session: {
+          ...createDefaultSession(project),
+          velocityLaneVisible: true,
+        },
+      }),
+    );
+
+    expect(visible.tonnetz.y).toBe(visible.keyboard.y);
+    expect(visible.keyboard.y).toBe(visible.roll.y);
+    expect(visible.roll.height).toBe(
+      hidden.roll.height - view.velocityLaneHeightPx,
+    );
+    expect(visible.velocity).toEqual({
+      x: visible.roll.x,
+      y: visible.roll.y + visible.roll.height,
+      width: visible.roll.width,
+      height: view.velocityLaneHeightPx,
+    });
+    expect(visible.timeScrollbar.y).toBe(
+      visible.velocity.y + visible.velocity.height,
+    );
+    expect(scene.geometry.layout.velocity).toEqual(visible.velocity);
+    expect(scene.geometry.layout.tonnetz.y).toBe(scene.geometry.layout.roll.y);
+  });
+
+  test('positions velocity stems and prioritizes selected then front hits', () => {
+    const project = createDefaultProject();
+    const first = makeNote(project, 'first', { u: 0, v: 0 });
+    const second = makeNote(project, 'second', { u: 0, v: 0 });
+    const velocityPreview = new Map([
+      ['first' as NoteId, 100 as Note['velocity']],
+    ]);
+    const input = makeInput(
+      { ...project, notes: [first, second] },
+      {
+        session: {
+          ...createDefaultSession(project),
+          velocityLaneVisible: true,
+          selection: ['first' as NoteId],
+        },
+        velocityPreview,
+      },
+    );
+    const scene = sceneWith(input);
+    const firstStem = scene.velocity?.stems.find(({ id }) => id === 'first');
+    const secondStem = scene.velocity?.stems.find(({ id }) => id === 'second');
+    if (scene.velocity === null || firstStem === undefined)
+      throw new Error('velocity stem fixture is missing');
+    expect(firstStem.x).toBe(scene.roll.notes[0]?.rect.x);
+    expect(firstStem.velocity).toBe(100);
+    expect(firstStem.y).toBeCloseTo(
+      scene.velocity.area.y + scene.velocity.area.height * (1 - 100 / 127),
+      10,
+    );
+    expect(secondStem?.velocity).toBe(96);
+
+    const point = {
+      x: firstStem.x,
+      y: scene.velocity.area.y + scene.velocity.area.height / 2,
+    };
+    expect(hitTest(scene, 'velocity', point)).toEqual({
+      kind: 'velocity-stem',
+      id: 'first',
+    });
+    const frontScene = sceneWith(
+      makeInput(
+        { ...project, notes: [first, second] },
+        {
+          session: {
+            ...createDefaultSession(project),
+            velocityLaneVisible: true,
+          },
+        },
+      ),
+    );
+    const front = frontScene.velocity?.stems[1];
+    if (front === undefined) throw new Error('front stem is missing');
+    expect(
+      hitTest(frontScene, 'velocity', {
+        x: front.x,
+        y: frontScene.velocity!.area.y,
+      }),
+    ).toEqual({ kind: 'velocity-stem', id: 'second' });
   });
 
   test('passes the current marquee rectangle through the roll scene', () => {

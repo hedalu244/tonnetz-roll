@@ -6,6 +6,7 @@ import type {
   Project,
   Tick,
   TickDuration,
+  Velocity,
 } from '../../core/model';
 import type { DragSpan } from '../../core/geometry';
 import type {
@@ -19,7 +20,7 @@ import type { EditorSession, SceneSize, ScrollExtent } from '../editor';
 import type { MidiPitchReference } from '../../core/pitch';
 import type { ViewConfig } from '../config';
 
-export type EditorArea = 'tonnetz' | 'keyboard' | 'roll' | 'ruler';
+export type EditorArea = 'tonnetz' | 'keyboard' | 'roll' | 'velocity' | 'ruler';
 export type { SceneSize } from '../editor';
 
 export type NotePreview = Readonly<{
@@ -36,6 +37,7 @@ export type SceneInput = Readonly<{
   session: EditorSession;
   previews: readonly NotePreview[];
   hiddenNoteIds: readonly NoteId[];
+  velocityPreview: ReadonlyMap<NoteId, Velocity>;
   marquee: Rect | null;
   displayHead: number;
   playHead: number | null;
@@ -128,6 +130,16 @@ export type SceneNoteRect = Readonly<{
   label: string;
 }>;
 
+export type VelocityStem = Readonly<{
+  id: NoteId;
+  x: number;
+  y: number;
+  colorIndex: number;
+  selected: boolean;
+  editable: boolean;
+  velocity: Velocity;
+}>;
+
 export type ScenePreview = Readonly<{
   trackId: Project['tracks'][number]['id'];
   pitch: LatticePitch;
@@ -169,6 +181,8 @@ export type EditorScene = Readonly<{
     previewLabel: ScenePreviewLabel | null;
     marquee: Rect | null;
   }>;
+  velocity: Readonly<{ stems: readonly VelocityStem[]; area: Rect }> | null;
+  velocityPreview: ReadonlyMap<NoteId, Velocity>;
   ruler: Readonly<{ bars: readonly RulerBar[] }>;
   scroll: Readonly<{
     time: ScrollExtent;
@@ -190,6 +204,7 @@ export type Hit =
       zone: 'body' | 'start' | 'end';
     }>
   | Readonly<{ kind: 'roll-background'; midi: MidiNote; x: number }>
-  | Readonly<{ kind: 'timeline'; x: number }>;
+  | Readonly<{ kind: 'timeline'; x: number }>
+  | Readonly<{ kind: 'velocity-stem'; id: NoteId }>;
 
 export type { Project, Tick, TickDuration, NoteId };

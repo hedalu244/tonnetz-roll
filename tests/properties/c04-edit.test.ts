@@ -46,6 +46,7 @@ function editorSession(): EditorSession {
     snapEnabled: true,
     followPlayback: true,
     pasteToSourceTrack: false,
+    velocityLaneVisible: false,
     grid: { noteQuarters: 0.25, kind: 'straight', swing: 0 },
     viewport: {
       scrollTick: tick(0),

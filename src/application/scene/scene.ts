@@ -52,6 +52,7 @@ import type {
   TonnetzEdge,
   TonnetzEdgeKind,
   TonnetzNode,
+  VelocityStem,
   ViewGeometry,
 } from './types';
 
@@ -133,11 +134,12 @@ function makeViewGeometry(
   size: Readonly<{ width: number; height: number }>,
   midiReference: Readonly<{ note: number; hz: number }>,
 ): ViewGeometry {
-  const areas = editorAreaLayout(view, size);
+  const areas = editorAreaLayout(view, size, session.velocityLaneVisible);
   const layout = Object.freeze({
     tonnetz: areas.tonnetz,
     keyboard: areas.keyboard,
     roll: areas.roll,
+    velocity: areas.velocity,
     ruler: areas.ruler,
   });
   const rulerHeight = layout.roll.y;
@@ -723,6 +725,34 @@ function buildSceneNotes(
   return Object.freeze(notes);
 }
 
+function buildVelocityStems(
+  input: SceneInput,
+  geometry: ViewGeometry,
+  notes: readonly SceneNoteRect[],
+): Readonly<{ stems: readonly VelocityStem[]; area: Rect }> | null {
+  if (!input.session.velocityLaneVisible) return null;
+  const area = geometry.layout.velocity;
+  const selected = new Set(input.session.selection);
+  const byId = new Map(input.project.notes.map((note) => [note.id, note]));
+  const stems = notes.flatMap((note) => {
+    const source = byId.get(note.id);
+    if (source === undefined) return [];
+    const velocity = input.velocityPreview.get(note.id) ?? source.velocity;
+    return [
+      Object.freeze({
+        id: note.id,
+        x: note.rect.x,
+        y: area.y + area.height * (1 - velocity / 127),
+        colorIndex: note.colorIndex,
+        selected: selected.has(note.id),
+        editable: note.editable,
+        velocity,
+      }),
+    ];
+  });
+  return Object.freeze({ stems: Object.freeze(stems), area });
+}
+
 function buildPreview(
   input: SceneInput,
   geometry: ViewGeometry,
@@ -875,13 +905,24 @@ export function buildScene(input: SceneInput): EditorScene {
   const builtPreviews = input.previews
     .map((preview) => buildPreview(input, geometry, preview))
     .filter((preview) => preview !== null);
+  const rollNotes = buildSceneNotes(
+    input,
+    geometry,
+    eligibleNotes,
+    activeNotes,
+  );
   const editPosition = barBeatAt(input.project, input.session.editHead);
-  const areaLayout = editorAreaLayout(input.view, input.size);
+  const areaLayout = editorAreaLayout(
+    input.view,
+    input.size,
+    input.session.velocityLaneVisible,
+  );
   const viewportContext = {
     project: input.project,
     editHead: input.session.editHead,
     view: input.view,
     size: input.size,
+    velocityLaneVisible: input.session.velocityLaneVisible,
   } as const;
   const extents = scrollExtents(input.session.viewport, viewportContext);
   return Object.freeze({
@@ -892,11 +933,13 @@ export function buildScene(input: SceneInput): EditorScene {
     pitchBands,
     roll: Object.freeze({
       gridLines: buildGridLines(input, geometry),
-      notes: buildSceneNotes(input, geometry, eligibleNotes, activeNotes),
+      notes: rollNotes,
       previews: Object.freeze(builtPreviews.map(({ preview }) => preview)),
       previewLabel: builtPreviews[0]?.label ?? null,
       marquee: input.marquee,
     }),
+    velocity: buildVelocityStems(input, geometry, rollNotes),
+    velocityPreview: input.velocityPreview,
     ruler: Object.freeze({ bars: buildRulerBars(input, geometry) }),
     scroll: extents.ok
       ? Object.freeze({
@@ -964,6 +1007,29 @@ export function hitTest(
   }
 
   if (area === 'ruler') return Object.freeze({ kind: 'timeline', x: point.x });
+
+  if (area === 'velocity') {
+    if (scene.velocity === null) return null;
+    const nearest = scene.velocity.stems
+      .map((stem, index) => ({
+        stem,
+        index,
+        distance: Math.abs(point.x - stem.x),
+      }))
+      .filter(
+        ({ stem, distance }) =>
+          stem.editable && distance <= scene.geometry.noteEdgeHandlePx,
+      )
+      .sort(
+        (left, right) =>
+          left.distance - right.distance ||
+          Number(right.stem.selected) - Number(left.stem.selected) ||
+          right.index - left.index,
+      )[0]?.stem;
+    return nearest === undefined
+      ? null
+      : Object.freeze({ kind: 'velocity-stem', id: nearest.id });
+  }
 
   const candidates = scene.roll.notes
     .filter(({ rect, editable }) => editable && contains(rect, point))

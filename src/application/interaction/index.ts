@@ -16,6 +16,7 @@ export type {
   Notice,
   NoteInputStart,
   NoteEditStart,
+  VelocityEditStart,
   NoteEditTarget,
   MarqueeCandidate,
   MarqueeStart,
@@ -28,12 +29,14 @@ export {
   gesturePreviews,
   gestureHiddenNoteIds,
   gestureSelection,
+  gestureVelocities,
   reduceGesture,
   reduceHeadScrub,
   resolveShortcut,
 } from './interaction';
 export {
   duplicateNotes,
+  changeNoteVelocity,
   pasteNotes,
   resizeNoteEnds,
   shiftNotes,

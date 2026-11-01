@@ -8,6 +8,7 @@ export type EditorAreaLayout = Readonly<{
   tonnetz: Rect;
   keyboard: Rect;
   roll: Rect;
+  velocity: Rect;
   ruler: Rect;
   timeScrollbar: Rect;
   pitchScrollbar: Rect;
@@ -22,6 +23,7 @@ export type ScrollExtent = Readonly<{
 export function editorAreaLayout(
   view: ViewConfig,
   size: SceneSize,
+  velocityLaneVisible: boolean,
 ): EditorAreaLayout {
   const width = Math.max(0, Number.isFinite(size.width) ? size.width : 0);
   const height = Math.max(0, Number.isFinite(size.height) ? size.height : 0);
@@ -56,7 +58,19 @@ export function editorAreaLayout(
   );
   const rollX = keyboardX + keyboardWidth;
   const rollWidth = Math.max(0, contentWidth - rollX);
-  const pitchHeight = Math.max(0, contentHeight - rulerHeight);
+  const availablePitchHeight = Math.max(0, contentHeight - rulerHeight);
+  const velocityHeight = velocityLaneVisible
+    ? Math.min(
+        availablePitchHeight,
+        Math.max(
+          0,
+          Number.isFinite(view.velocityLaneHeightPx)
+            ? view.velocityLaneHeightPx
+            : 0,
+        ),
+      )
+    : 0;
+  const pitchHeight = Math.max(0, availablePitchHeight - velocityHeight);
   const rect = (
     x: number,
     y: number,
@@ -68,10 +82,11 @@ export function editorAreaLayout(
     tonnetz: rect(0, rulerHeight, tonnetzWidth, pitchHeight),
     keyboard: rect(keyboardX, rulerHeight, keyboardWidth, pitchHeight),
     roll: rect(rollX, rulerHeight, rollWidth, pitchHeight),
+    velocity: rect(rollX, rulerHeight + pitchHeight, rollWidth, velocityHeight),
     ruler: rect(rollX, 0, rollWidth, rulerHeight),
     timeScrollbar: rect(
       rollX,
-      rulerHeight + pitchHeight,
+      rulerHeight + pitchHeight + velocityHeight,
       rollWidth,
       scrollbarSize,
     ),
@@ -89,6 +104,7 @@ export type ViewportContext = Readonly<{
   editHead: Tick;
   view: ViewConfig;
   size: SceneSize;
+  velocityLaneVisible: boolean;
 }>;
 
 export type ViewportError = Readonly<{
@@ -133,6 +149,7 @@ function makeMetrics(
     view.keyboardAreaWidthPx,
     view.rulerHeightPx,
     view.scrollbarSizePx,
+    view.velocityLaneHeightPx,
     view.minPitchRowHeightPx,
     view.maxPitchRowHeightPx,
     view.minPixelsPerQuarter,
@@ -142,6 +159,7 @@ function makeMetrics(
   ];
   if (
     !values.every(finite) ||
+    typeof context.velocityLaneVisible !== 'boolean' ||
     project.ppq <= 0 ||
     size.width < 0 ||
     size.height < 0 ||
@@ -156,7 +174,7 @@ function makeMetrics(
     return err(viewportError('表示倍率または表示領域の設定が無効です。'));
   }
 
-  const layout = editorAreaLayout(view, size);
+  const layout = editorAreaLayout(view, size, context.velocityLaneVisible);
   const rollX = layout.roll.x;
   const rollWidth = layout.roll.width;
   const pitchHeight = layout.roll.height;

@@ -212,6 +212,18 @@ export function App({
           </button>
           <button
             type="button"
+            aria-pressed={snapshot.editor.session.velocityLaneVisible}
+            onClick={() =>
+              dispatch({
+                type: 'set-velocity-lane-visible',
+                value: !snapshot.editor.session.velocityLaneVisible,
+              })
+            }
+          >
+            ベロシティ
+          </button>
+          <button
+            type="button"
             aria-pressed={
               snapshot.editor.session.headAfterInsert === 'drag-end'
             }

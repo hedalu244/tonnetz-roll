@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import {
   duplicateNotes,
+  changeNoteVelocity,
   pasteNotes,
   resizeNoteEnds,
   shiftNotes,
@@ -278,6 +279,43 @@ describe('C05 note commands', () => {
       selection: 'affected',
       editHead: 1000,
     });
+  });
+
+  test('changes velocity within MIDI bounds without moving the edit head', () => {
+    const first = deepFreeze({
+      ...note('first', 60, 0, 240),
+      velocity: required(makeVelocity(48)),
+    });
+    const second = deepFreeze({
+      ...note('second', 64, 240, 240),
+      velocity: required(makeVelocity(63)),
+    });
+    const source = deepFreeze([first, second]);
+    const before = structuredClone(source);
+    const raised = changeNoteVelocity(source, 10);
+
+    if (raised?.command?.type !== 'replace-notes')
+      throw new Error('expected velocity replacement');
+    expect(raised.command.notes.map(({ velocity }) => velocity)).toEqual([
+      58, 73,
+    ]);
+    expect(raised.after).toEqual({ selection: ['first', 'second'] });
+    expect(changeNoteVelocity([first], -100)?.command).toMatchObject({
+      type: 'replace-notes',
+      notes: [{ velocity: 1 }],
+    });
+    expect(changeNoteVelocity([second], 100)?.command).toMatchObject({
+      type: 'replace-notes',
+      notes: [{ velocity: 127 }],
+    });
+    expect(
+      changeNoteVelocity(
+        [deepFreeze({ ...second, velocity: required(makeVelocity(127)) })],
+        10,
+      ),
+    ).toBeNull();
+    expect(changeNoteVelocity(source, 0)).toBeNull();
+    expect(source).toEqual(before);
   });
 
   test('does not mutate deeply frozen note inputs', () => {

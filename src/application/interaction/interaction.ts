@@ -20,7 +20,13 @@ import type {
   RepresentativeProjection,
   Velocity,
 } from '../../core/model';
-import { makeDuration, makeTick } from '../../core/model';
+import {
+  makeDuration,
+  makeTick,
+  makeVelocity,
+  VELOCITY_MAX,
+  VELOCITY_MIN,
+} from '../../core/model';
 import {
   gridLineAfter,
   gridLineAt,
@@ -104,7 +110,17 @@ export type NoteEditStart = Readonly<{
   velocity: Velocity;
 }>;
 
-export type GestureStart = NoteInputStart | NoteEditStart | MarqueeStart;
+export type VelocityEditStart = Readonly<{
+  kind: 'velocity';
+  pointerId: number;
+  startPoint: Point;
+  grabbedId: NoteId;
+  targets: readonly Note[];
+  area: Rect;
+}>;
+
+export type GestureStart =
+  NoteInputStart | NoteEditStart | VelocityEditStart | MarqueeStart;
 
 export type GestureState =
   | Readonly<{ status: 'idle' }>
@@ -130,6 +146,12 @@ export type GestureState =
       context: MarqueeStart;
       rect: Rect | null;
       selection: readonly NoteId[];
+    }>
+  | Readonly<{
+      status: 'active';
+      kind: 'velocity-edit';
+      context: VelocityEditStart;
+      results: readonly Note[];
     }>;
 
 export type GestureInput =
@@ -244,6 +266,7 @@ export type EditorIntent =
   | Readonly<{ type: 'cancel-paste-unlock' }>
   | Readonly<{ type: 'set-snap-enabled'; value: boolean }>
   | Readonly<{ type: 'set-follow-playback'; value: boolean }>
+  | Readonly<{ type: 'set-velocity-lane-visible'; value: boolean }>
   | Readonly<{ type: 'zoom-time'; factor: number; anchorX: number }>
   | Readonly<{ type: 'zoom-pitch'; factor: number; anchorY: number }>
   | Readonly<{ type: 'scroll-to'; axis: 'time' | 'pitch'; ratio: number }>
@@ -348,6 +371,24 @@ function snapshotContext(context: GestureStart): GestureStart {
         ),
       ),
       bounds: Object.freeze({ ...context.bounds }),
+    });
+  }
+  if (context.kind === 'velocity') {
+    return Object.freeze({
+      ...context,
+      startPoint: Object.freeze({ ...context.startPoint }),
+      targets: Object.freeze(
+        context.targets.map((note) =>
+          Object.freeze({
+            ...note,
+            pitch: Object.freeze({
+              ...note.pitch,
+              coord: Object.freeze({ ...note.pitch.coord }),
+            }),
+          }),
+        ),
+      ),
+      area: Object.freeze({ ...context.area }),
     });
   }
   if (context.kind !== 'input') {
@@ -608,6 +649,60 @@ function noteEditResults(
   });
 }
 
+function velocityEditResults(
+  context: VelocityEditStart,
+  point: Point,
+): readonly Note[] {
+  const grabbed = context.targets.find(({ id }) => id === context.grabbedId);
+  if (
+    grabbed === undefined ||
+    !Number.isFinite(point.y) ||
+    !Number.isFinite(context.area.height) ||
+    context.area.height <= 0
+  )
+    return Object.freeze([...context.targets]);
+  const grabbedVelocity = Math.max(
+    VELOCITY_MIN,
+    Math.min(
+      VELOCITY_MAX,
+      Math.round(
+        VELOCITY_MAX * (1 - (point.y - context.area.y) / context.area.height),
+      ),
+    ),
+  );
+  const delta = grabbedVelocity - grabbed.velocity;
+  return Object.freeze(
+    context.targets.map((note) => {
+      const velocity = makeVelocity(
+        Math.max(VELOCITY_MIN, Math.min(VELOCITY_MAX, note.velocity + delta)),
+      );
+      return velocity.ok
+        ? Object.freeze({ ...note, velocity: velocity.value })
+        : note;
+    }),
+  );
+}
+
+function velocityEditCommit(
+  state: Extract<GestureState, { kind: 'velocity-edit' }>,
+): GestureCommit | null {
+  if (
+    state.results.every(
+      (note, index) => note.velocity === state.context.targets[index]?.velocity,
+    )
+  )
+    return null;
+  return Object.freeze({
+    command: Object.freeze({
+      type: 'replace-notes',
+      notes: state.results,
+    }),
+    after: Object.freeze({
+      selection: Object.freeze(state.context.targets.map(({ id }) => id)),
+    }),
+  });
+}
+
 function noteEditHead(
   state: Extract<GestureState, { kind: 'note-edit' }>,
 ): Tick | null {
@@ -675,7 +770,12 @@ function commitNoteEdit(
 }
 
 export function gestureHead(state: GestureState): Tick | null {
-  if (state.status === 'idle' || state.kind === 'marquee') return null;
+  if (
+    state.status === 'idle' ||
+    state.kind === 'marquee' ||
+    state.kind === 'velocity-edit'
+  )
+    return null;
   if (state.kind === 'note-edit') return noteEditHead(state);
   if (
     state.context.headAfterInsert === 'drag-start' ||
@@ -687,6 +787,14 @@ export function gestureHead(state: GestureState): Tick | null {
   return state.preview.direction === 'forward'
     ? ((state.preview.start + state.preview.duration) as Tick)
     : state.preview.start;
+}
+
+export function gestureVelocities(
+  state: GestureState,
+): ReadonlyMap<NoteId, Velocity> {
+  if (state.status !== 'active' || state.kind !== 'velocity-edit')
+    return new Map();
+  return new Map(state.results.map((note) => [note.id, note.velocity]));
 }
 
 export function gesturePreviews(state: GestureState): readonly NotePreview[] {
@@ -821,6 +929,15 @@ export function reduceGesture(
         context,
         rect: null,
         selection: context.baseSelection,
+      });
+      return transition(nextState);
+    }
+    if (context.kind === 'velocity') {
+      const nextState: GestureState = Object.freeze({
+        status: 'active',
+        kind: 'velocity-edit',
+        context,
+        results: velocityEditResults(context, context.startPoint),
       });
       return transition(nextState);
     }
@@ -965,6 +1082,18 @@ export function reduceGesture(
     return transition(IDLE_STATE, commitNoteEdit(nextState), FINISH_AUDITION);
   }
 
+  if (state.kind === 'velocity-edit') {
+    const nextState: GestureState = Object.freeze({
+      status: 'active',
+      kind: 'velocity-edit',
+      context: state.context,
+      results: velocityEditResults(state.context, input.point),
+    });
+    return input.type === 'move'
+      ? transition(nextState)
+      : transition(IDLE_STATE, velocityEditCommit(nextState));
+  }
+
   const context = state.context;
   if (input.type === 'move') {
     const { preview, span } = previewAt(
@@ -1034,6 +1163,10 @@ const SHORTCUT_COMMANDS: readonly ShortcutCommand[] = Object.freeze([
   'move-selection-right',
   'shorten-selection',
   'lengthen-selection',
+  'velocity-up',
+  'velocity-down',
+  'velocity-up-fine',
+  'velocity-down-fine',
   'copy',
   'cut',
   'paste',
@@ -1053,6 +1186,10 @@ const PLAYBACK_DISABLED_COMMANDS: ReadonlySet<ShortcutCommand> = new Set([
   'move-selection-right',
   'shorten-selection',
   'lengthen-selection',
+  'velocity-up',
+  'velocity-down',
+  'velocity-up-fine',
+  'velocity-down-fine',
   'cut',
   'paste',
   'duplicate',

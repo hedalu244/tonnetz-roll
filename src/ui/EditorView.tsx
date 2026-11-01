@@ -356,6 +356,55 @@ const PianoRollRegion = memo(function PianoRollRegion({
   );
 });
 
+type VelocityProps = Readonly<{
+  data: NonNullable<EditorScene['velocity']>;
+  preview: EditorScene['velocityPreview'];
+  notePaletteLength: number;
+}>;
+
+const VelocityRegion = memo(function VelocityRegion({
+  data,
+  preview,
+  notePaletteLength,
+}: VelocityProps) {
+  return (
+    <g className="velocity-lane" data-testid="velocity-lane-area">
+      <rect className="velocity-lane-background" {...data.area} />
+      {data.stems.map((stem) => (
+        <g
+          key={stem.id}
+          className={`velocity-stem ${stem.selected ? 'velocity-stem--selected' : ''} ${stem.editable ? '' : 'velocity-stem--locked'}`}
+          data-testid="velocity-stem"
+          data-note-id={stem.id}
+          data-selected={stem.selected}
+          data-editable={stem.editable}
+          data-velocity={stem.velocity}
+          style={noteColorStyle(stem.colorIndex, notePaletteLength)}
+        >
+          <line
+            className="velocity-stem-line"
+            x1={stem.x}
+            x2={stem.x}
+            y1={stem.y}
+            y2={data.area.y + data.area.height}
+          />
+          <circle className="velocity-stem-cap" cx={stem.x} cy={stem.y} r={3} />
+          {preview.has(stem.id) && (
+            <text
+              className="velocity-stem-label"
+              x={stem.x + 4}
+              y={Math.max(data.area.y + 11, stem.y - 4)}
+              aria-label={`ベロシティ ${stem.velocity}`}
+            >
+              {stem.velocity}
+            </text>
+          )}
+        </g>
+      ))}
+    </g>
+  );
+});
+
 type TimeAxisProps = Readonly<{
   bars: EditorScene['ruler']['bars'];
   area: EditorScene['geometry']['layout']['ruler'];
@@ -451,6 +500,7 @@ function areaAtPoint(
   if (containsPoint(layout.tonnetz, point)) return 'tonnetz';
   if (containsPoint(layout.keyboard, point)) return 'keyboard';
   if (containsPoint(layout.roll, point)) return 'roll';
+  if (containsPoint(layout.velocity, point)) return 'velocity';
   if (containsPoint(layout.ruler, point)) return 'ruler';
   return null;
 }
@@ -497,13 +547,18 @@ export const EditorView = memo(function EditorView({
         y: event.clientY - bounds.top,
       };
       const area = areaAtPoint(scene, point);
-      if (area !== 'tonnetz' && area !== 'keyboard' && area !== 'roll') {
+      if (
+        area !== 'tonnetz' &&
+        area !== 'keyboard' &&
+        area !== 'roll' &&
+        area !== 'velocity'
+      ) {
         return;
       }
       event.preventDefault();
 
       if (event.ctrlKey) {
-        if (area === 'roll' && !event.shiftKey) {
+        if ((area === 'roll' || area === 'velocity') && !event.shiftKey) {
           onIntent({
             type: 'zoom-time',
             factor:
@@ -529,7 +584,8 @@ export const EditorView = memo(function EditorView({
             ? event.deltaX
             : event.deltaY
           : event.deltaX;
-        if (area === 'roll') onIntent({ type: 'scroll-time', deltaX });
+        if (area === 'roll' || area === 'velocity')
+          onIntent({ type: 'scroll-time', deltaX });
         if (area === 'tonnetz')
           onIntent({ type: 'pan-tonnetz', deltaX: -deltaX });
         return;
@@ -574,13 +630,18 @@ export const EditorView = memo(function EditorView({
         if (!gestureActive) {
           const point = pointFromEvent(event);
           const area = areaAtPoint(scene, point);
-          const hit = area === 'roll' ? hitTest(scene, 'roll', point) : null;
+          const hit =
+            area === 'roll' || area === 'velocity'
+              ? hitTest(scene, area, point)
+              : null;
           event.currentTarget.style.cursor =
-            hit?.kind !== 'note'
-              ? ''
-              : hit.zone === 'body'
-                ? 'move'
-                : 'ew-resize';
+            hit?.kind === 'velocity-stem'
+              ? 'ns-resize'
+              : hit?.kind !== 'note'
+                ? ''
+                : hit.zone === 'body'
+                  ? 'move'
+                  : 'ew-resize';
         }
         onIntent({
           type: 'pointer-move',
@@ -619,6 +680,9 @@ export const EditorView = memo(function EditorView({
         </clipPath>
         <clipPath id="roll-clip">
           <rect {...layout.roll} />
+        </clipPath>
+        <clipPath id="velocity-clip">
+          <rect {...layout.velocity} />
         </clipPath>
         <clipPath id="ruler-clip">
           <rect {...layout.ruler} />
@@ -662,6 +726,15 @@ export const EditorView = memo(function EditorView({
           area={layout.roll}
         />
       </g>
+      {scene.velocity !== null && (
+        <g clipPath="url(#velocity-clip)">
+          <VelocityRegion
+            data={scene.velocity}
+            preview={scene.velocityPreview}
+            notePaletteLength={notePaletteLength}
+          />
+        </g>
+      )}
       <g clipPath="url(#ruler-clip)">
         <TimeAxisRegion bars={scene.ruler.bars} area={layout.ruler} />
       </g>

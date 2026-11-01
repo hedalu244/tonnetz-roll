@@ -694,6 +694,41 @@ dialog h2 {
   stroke-width: 0.35;
 }
 
+.velocity-lane-background {
+  fill: var(--color-surface);
+  stroke: var(--color-grid-line);
+  stroke-width: 0.75;
+}
+
+.velocity-stem--locked {
+  opacity: 0.45;
+}
+
+.velocity-stem-line {
+  stroke: var(--note-color);
+  stroke-width: 2;
+}
+
+.velocity-stem-cap {
+  fill: var(--note-color);
+}
+
+.velocity-stem--selected .velocity-stem-cap {
+  stroke: var(--color-selection-outline);
+  stroke-width: 1;
+}
+
+.velocity-stem-label {
+  fill: var(--color-text);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  paint-order: stroke;
+  pointer-events: none;
+  stroke: var(--color-background);
+  stroke-linejoin: round;
+  stroke-width: 3px;
+}
+
 .tonnetz-row {
   stroke: var(--color-grid-line);
   stroke-width: 0.35;

@@ -252,8 +252,11 @@ describe('C12 MIDI load runtime', () => {
     expect(after.editor.session.selection).toEqual([]);
     expect(after.editor.session.editHead).toBe(0);
     expect(after.editor.session.viewport.scrollTick).toBe(0);
-    const loadedPitchHeight = editorAreaLayout(createDefaultViewConfig(), SIZE)
-      .roll.height;
+    const loadedPitchHeight = editorAreaLayout(
+      createDefaultViewConfig(),
+      SIZE,
+      false,
+    ).roll.height;
     expect(after.editor.session.viewport.scrollY).toBe(
       (127 - (60 + 64) / 2) *
         createDefaultSession(after.editor.project).viewport.pitchRowHeight -

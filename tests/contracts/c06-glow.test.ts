@@ -49,6 +49,7 @@ function makeInput(
     session: createDefaultSession(project),
     previews: [],
     hiddenNoteIds: [],
+    velocityPreview: new Map(),
     marquee: null,
     displayHead: 0,
     playHead: null,

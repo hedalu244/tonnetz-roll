@@ -20,6 +20,7 @@ describe('C12 viewport properties', () => {
       editHead: 0 as Tick,
       view,
       size,
+      velocityLaneVisible: false,
     });
     const viewport = deepFreeze(session.viewport);
 

@@ -194,3 +194,33 @@ test('edits notes with shortcuts, copies and duplicates, and confirms source-tra
     page.getByRole('button', { name: 'Harmony を表示' }),
   ).toHaveAttribute('aria-pressed', 'true');
 });
+
+test('edits velocity by dragging a stem and with Ctrl+ArrowUp', async ({
+  page,
+}) => {
+  await page.goto('/');
+  const roll = await page.getByTestId('piano-roll-area').boundingBox();
+  const row = await page.locator('.piano-row[data-midi="48"]').boundingBox();
+  if (roll === null || row === null)
+    throw new Error('ピアノロールの座標を取得できません。');
+  await page.mouse.click(roll.x + 60, row.y + row.height / 2);
+
+  const toggle = page.getByRole('button', { name: 'ベロシティ' });
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+  const lane = await page.getByTestId('velocity-lane-area').boundingBox();
+  const stem = page.getByTestId('velocity-stem').first();
+  if (lane === null) throw new Error('ベロシティレーンがありません。');
+  await expect(stem).toHaveAttribute('data-velocity', '96');
+  const stemBounds = await stem.boundingBox();
+  if (stemBounds === null) throw new Error('ベロシティの棒がありません。');
+  const x = stemBounds.x + stemBounds.width / 2;
+  await page.mouse.move(x, lane.y + lane.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(x, lane.y + lane.height - 1, { steps: 4 });
+  await page.mouse.up();
+  await expect(stem).toHaveAttribute('data-velocity', '1');
+
+  await page.keyboard.press('Control+ArrowUp');
+  await expect(stem).toHaveAttribute('data-velocity', '11');
+});

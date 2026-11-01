@@ -41,6 +41,7 @@ import {
   gesturePreviews,
   gestureHiddenNoteIds,
   gestureSelection,
+  gestureVelocities,
   reduceGesture,
   reduceHeadScrub,
   duplicateNotes,
@@ -48,6 +49,7 @@ import {
   resizeNoteEnds,
   shiftNotes,
   transposeNotes,
+  changeNoteVelocity,
 } from '../application/interaction';
 import type {
   AppSnapshot,
@@ -59,6 +61,7 @@ import type {
   GestureState,
   NoteEditTarget,
   NoteEditStart,
+  VelocityEditStart,
   HeadScrubState,
   Notice,
 } from '../application/interaction';
@@ -210,6 +213,14 @@ function sameGesturePreview(left: GestureState, right: GestureState): boolean {
       })
     );
   }
+  if (left.kind === 'velocity-edit' && right.kind === 'velocity-edit') {
+    return (
+      left.results.length === right.results.length &&
+      left.results.every(
+        (note, index) => note.velocity === right.results[index]?.velocity,
+      )
+    );
+  }
   if (left.kind !== 'input' || right.kind !== 'input') return false;
   return (
     left.dragged === right.dragged &&
@@ -304,6 +315,7 @@ export function createEditor(
       session,
       previews: gesturePreviews(gesture),
       hiddenNoteIds: gestureHiddenNoteIds(gesture),
+      velocityPreview: gestureVelocities(gesture),
       marquee: gestureMarquee(gesture),
       displayHead: playHead ?? movingHead ?? editor.session.editHead,
       playHead,
@@ -783,6 +795,8 @@ export function createEditor(
       preferences.followPlayback = session.followPlayback;
     if (previousSession.pasteToSourceTrack !== session.pasteToSourceTrack)
       preferences.pasteToSourceTrack = session.pasteToSourceTrack;
+    if (previousSession.velocityLaneVisible !== session.velocityLaneVisible)
+      preferences.velocityLaneVisible = session.velocityLaneVisible;
 
     if (Object.keys(preferences).length === 0) return;
     const updatedConfig = applyConfigPatch(config, { preferences });
@@ -1065,12 +1079,27 @@ export function createEditor(
       editHead: editor.session.editHead,
       view: initial.view,
       size,
+      velocityLaneVisible: editor.session.velocityLaneVisible,
     } as const;
   }
 
   function applyViewportResult(result: ReturnType<typeof clampViewport>): void {
     if (result.ok) updateSession({ viewport: result.value });
     else addNotice(result.error.message);
+  }
+
+  function setVelocityLaneVisible(value: boolean): void {
+    if (value === editor.session.velocityLaneVisible || isGestureActive())
+      return;
+    const viewport = clampViewport(editor.session.viewport, {
+      ...viewportContext(),
+      velocityLaneVisible: value,
+    });
+    if (!viewport.ok) {
+      addNotice(viewport.error.message);
+      return;
+    }
+    updateSession({ velocityLaneVisible: value, viewport: viewport.value });
   }
 
   function pagePlaybackHead(head: Tick): void {
@@ -1229,7 +1258,11 @@ export function createEditor(
       ? (minMidi + maxMidi) / 2
       : initial.midiReference.note;
     const rowHeight = editor.session.viewport.pitchRowHeight;
-    const pitchHeight = editorAreaLayout(initial.view, size).roll.height;
+    const pitchHeight = editorAreaLayout(
+      initial.view,
+      size,
+      editor.session.velocityLaneVisible,
+    ).roll.height;
     const maxScrollY = Math.max(0, 128 * rowHeight - pitchHeight);
     return Math.max(
       0,
@@ -1277,6 +1310,7 @@ export function createEditor(
       editHead,
       view: initial.view,
       size,
+      velocityLaneVisible: session.velocityLaneVisible,
     });
     editor = createEditorState(
       project,
@@ -1655,6 +1689,38 @@ export function createEditor(
     handleAudition(transition.audition);
   }
 
+  function beginVelocityEdit(
+    intent: Extract<EditorIntent, { type: 'pointer-down' }>,
+    hit: Extract<Hit, { kind: 'velocity-stem' }>,
+    scene: EditorScene,
+  ): void {
+    const currentSelection = editor.session.selection;
+    const selected = currentSelection.includes(hit.id);
+    if (!selected) updateSession({ selection: [hit.id] });
+    if (isPlaybackLocked()) return;
+    const ids = selected
+      ? [hit.id, ...currentSelection.filter((id) => id !== hit.id)]
+      : [hit.id];
+    const notesById = new Map(
+      editor.project.notes.map((note) => [note.id, note]),
+    );
+    const targets = ids.flatMap((id) => {
+      const note = notesById.get(id);
+      return note === undefined ? [] : [note];
+    });
+    const area = scene.velocity?.area;
+    if (targets.length === 0 || area === undefined) return;
+    const context: VelocityEditStart = Object.freeze({
+      kind: 'velocity',
+      pointerId: intent.pointerId,
+      startPoint: intent.point,
+      grabbedId: hit.id,
+      targets: Object.freeze(targets),
+      area,
+    });
+    gesture = reduceGesture(gesture, { type: 'begin', context }).state;
+  }
+
   function pointerDown(
     intent: Extract<EditorIntent, { type: 'pointer-down' }>,
   ): void {
@@ -1672,6 +1738,10 @@ export function createEditor(
       return;
     }
     const hit = hitTest(scene, intent.area, intent.point);
+    if (intent.area === 'velocity') {
+      if (hit?.kind === 'velocity-stem') beginVelocityEdit(intent, hit, scene);
+      return;
+    }
     if (intent.area === 'roll' && inRoll) {
       rollPresses = Object.freeze([
         rollPresses[1],
@@ -1721,6 +1791,7 @@ export function createEditor(
       }
       return;
     }
+    if (hit.kind === 'velocity-stem') return;
 
     if (isPlaybackLocked()) return;
 
@@ -1874,7 +1945,8 @@ export function createEditor(
     }
     if (result.value === editor) return false;
     editor = result.value;
-    revealHead(editor.session.editHead);
+    if (commit.after.editHead !== undefined)
+      revealHead(editor.session.editHead);
     if (auditionNoteId !== undefined) {
       const note = editor.project.notes.find(({ id }) => id === auditionNoteId);
       if (note !== undefined) {
@@ -2137,6 +2209,24 @@ export function createEditor(
       case 'toggle-snap':
         updateSession({ snapEnabled: !editor.session.snapEnabled });
         return;
+      case 'velocity-up':
+      case 'velocity-down':
+      case 'velocity-up-fine':
+      case 'velocity-down-fine': {
+        if (isPlaybackLocked() || isGestureActive()) return;
+        const delta =
+          command.command === 'velocity-up'
+            ? initial.interaction.velocityKeyStep
+            : command.command === 'velocity-down'
+              ? -initial.interaction.velocityKeyStep
+              : command.command === 'velocity-up-fine'
+                ? 1
+                : -1;
+        commitNoteCommand(
+          changeNoteVelocity(selectedNotesInSelectionOrder(), delta),
+        );
+        return;
+      }
       case 'toggle-edit-track-mute': {
         const trackId = editor.session.editTrackId;
         updateTrackView(trackId, {
@@ -2408,6 +2498,9 @@ export function createEditor(
           break;
         case 'set-follow-playback':
           updateSession({ followPlayback: intent.value });
+          break;
+        case 'set-velocity-lane-visible':
+          setVelocityLaneVisible(intent.value);
           break;
         case 'set-grid':
           if (!isValidGridSpec(intent.value)) {

@@ -23,6 +23,7 @@ export type EditorSession = Readonly<{
   snapEnabled: boolean;
   followPlayback: boolean;
   pasteToSourceTrack: boolean;
+  velocityLaneVisible: boolean;
   grid: GridSpec;
   viewport: EditorViewport;
 }>;

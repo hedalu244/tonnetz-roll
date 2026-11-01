@@ -117,13 +117,23 @@ describe('C12 settings runtime', () => {
     expect(settings.writes).toHaveLength(2);
 
     dispatchEditorIntent(editor, {
+      type: 'set-velocity-lane-visible',
+      value: true,
+    });
+    await flush();
+    expect(settings.writes).toHaveLength(3);
+    expect(settings.writes.at(-1)).toMatchObject({
+      preferences: { velocityLaneVisible: true },
+    });
+
+    dispatchEditorIntent(editor, {
       type: 'zoom-time',
       factor: 1.2,
       anchorX: 400,
     });
     dispatchEditorIntent(editor, { type: 'scroll-time', deltaX: 12 });
     await flush();
-    expect(settings.writes).toHaveLength(2);
+    expect(settings.writes).toHaveLength(3);
     editor.dispose();
   });
 

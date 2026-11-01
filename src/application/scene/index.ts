@@ -20,6 +20,7 @@ export type {
   TonnetzEdge,
   TonnetzEdgeKind,
   TonnetzNode,
+  VelocityStem,
   ViewGeometry,
 } from './types';
 export {

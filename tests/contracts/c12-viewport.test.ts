@@ -54,6 +54,7 @@ function context(project = createDefaultProject()) {
     editHead: 0 as Tick,
     view: createDefaultViewConfig(),
     size: SIZE,
+    velocityLaneVisible: false,
   });
 }
 
@@ -188,6 +189,35 @@ async function flushMicrotasks(): Promise<void> {
 }
 
 describe('C12 viewport', () => {
+  test('clamps pitch scrolling when the velocity lane is hidden or shown', () => {
+    const project = createDefaultProject();
+    const view = createDefaultViewConfig();
+    const visibleRoll = editorAreaLayout(view, SIZE, true).roll;
+    const session = {
+      ...createDefaultSession(project),
+      velocityLaneVisible: true,
+      viewport: {
+        ...createDefaultSession(project).viewport,
+        scrollY: 128 * 16 - visibleRoll.height,
+      },
+    };
+    const editor = createRuntime({ project, session, view });
+
+    dispatch(editor, { type: 'set-velocity-lane-visible', value: false });
+    const hiddenRoll = editorAreaLayout(view, SIZE, false).roll;
+    expect(editor.getSnapshot().editor.session.velocityLaneVisible).toBe(false);
+    expect(editor.getSnapshot().editor.session.viewport.scrollY).toBe(
+      Math.max(0, 128 * 16 - hiddenRoll.height),
+    );
+
+    dispatch(editor, { type: 'set-velocity-lane-visible', value: true });
+    expect(editor.getSnapshot().editor.session.velocityLaneVisible).toBe(true);
+    expect(
+      editor.getSnapshot().editor.session.viewport.scrollY,
+    ).toBeLessThanOrEqual(128 * 16 - visibleRoll.height);
+    editor.dispose();
+  });
+
   test('zooms around the pointer tick and clamps pixels per quarter', () => {
     const input = context();
     const viewport = createDefaultSession(input.project).viewport;
@@ -224,7 +254,11 @@ describe('C12 viewport', () => {
   test('zooms pitch around the pointer row and clamps pitch scale and scroll', () => {
     const input = context();
     const viewport = deepFreeze(createDefaultSession(input.project).viewport);
-    const layout = editorAreaLayout(input.view, input.size);
+    const layout = editorAreaLayout(
+      input.view,
+      input.size,
+      input.velocityLaneVisible,
+    );
     const anchorY = layout.roll.y + 210;
     const anchorRow =
       (anchorY - layout.roll.y + viewport.scrollY) / viewport.pitchRowHeight;
@@ -311,7 +345,9 @@ describe('C12 viewport', () => {
     const viewport = createDefaultSession(input.project).viewport;
     const down = scrollPitch(viewport, input, 100_000);
     expect(down.ok && down.value.scrollY).toBe(
-      128 * 16 - editorAreaLayout(input.view, input.size).roll.height,
+      128 * 16 -
+        editorAreaLayout(input.view, input.size, input.velocityLaneVisible).roll
+          .height,
     );
     const up = scrollPitch(viewport, input, -100_000);
     expect(up.ok && up.value.scrollY).toBe(0);
@@ -323,8 +359,13 @@ describe('C12 viewport', () => {
       editHead: 40_000 as Tick,
     };
     const extended = scrollTime(viewport, laterEditHead, 1_000_000);
+    const rollWidth = editorAreaLayout(
+      input.view,
+      input.size,
+      input.velocityLaneVisible,
+    ).roll.width;
     expect(extended.ok && extended.value.scrollTick).toBe(
-      40_000 + editorAreaLayout(input.view, input.size).roll.width / 0.125,
+      40_000 + rollWidth / 0.125,
     );
 
     const expanded = context(input.project);
@@ -349,10 +390,11 @@ describe('C12 viewport', () => {
     dispatch(editor, { type: 'resize', size: { width: 1100, height: 300 } });
     expect(editor.getSnapshot().editor.session.viewport.scrollY).toBe(
       128 * 16 -
-        editorAreaLayout(createDefaultViewConfig(), {
-          width: 1100,
-          height: 300,
-        }).roll.height,
+        editorAreaLayout(
+          createDefaultViewConfig(),
+          { width: 1100, height: 300 },
+          false,
+        ).roll.height,
     );
 
     const beforeHistory = editor.getSnapshot().editor.history;

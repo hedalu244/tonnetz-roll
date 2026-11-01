@@ -204,6 +204,134 @@ function noteProject() {
 }
 
 describe('C12 note edit runtime', () => {
+  test('commits a velocity drag once, supports undo, and keeps the head fixed', () => {
+    const project = noteProject();
+    const selected = [required(makeNoteId('move-me'))];
+    const editor = runtime(project, selected, {
+      session: {
+        ...createDefaultSession(project),
+        editHead: 1200 as Tick,
+        velocityLaneVisible: true,
+      },
+    });
+    const scene = editor.getSnapshot().scene;
+    const lane = scene.velocity;
+    const stem = lane?.stems.find(({ id }) => id === 'move-me');
+    if (lane === null || stem === undefined)
+      throw new Error('velocity stem is not visible');
+    const beforeHead = editor.getSnapshot().editor.session.editHead;
+    const beforeHistoryLength = editor.getSnapshot().editor.history.past.length;
+    const point = {
+      x: stem.x,
+      y: lane.area.y + lane.area.height - 1,
+    };
+
+    dispatchEditorIntent(editor, {
+      type: 'pointer-down',
+      area: 'velocity',
+      point,
+      pointerId: 31,
+      modifiers: NO_MODIFIERS,
+    });
+    expect(editor.getSnapshot().editor.project.notes[0]?.velocity).toBe(96);
+    dispatchEditorIntent(editor, {
+      type: 'pointer-move',
+      point,
+      pointerId: 31,
+      modifiers: NO_MODIFIERS,
+    });
+    dispatchEditorIntent(editor, {
+      type: 'pointer-up',
+      point,
+      pointerId: 31,
+      modifiers: NO_MODIFIERS,
+    });
+    expect(editor.getSnapshot().editor.project.notes[0]?.velocity).toBe(1);
+    expect(editor.getSnapshot().editor.history.past).toHaveLength(
+      beforeHistoryLength + 1,
+    );
+    expect(editor.getSnapshot().editor.session.editHead).toBe(beforeHead);
+    dispatchEditorIntent(editor, { type: 'shortcut', command: 'undo' });
+    expect(editor.getSnapshot().editor.project.notes[0]?.velocity).toBe(96);
+    expect(editor.getSnapshot().editor.session.editHead).toBe(beforeHead);
+    editor.dispose();
+  });
+
+  test('blocks velocity edits during playback and on locked tracks', () => {
+    const project = noteProject();
+    const playbackEditor = runtime(project, [], {
+      session: {
+        ...createDefaultSession(project),
+        velocityLaneVisible: true,
+      },
+    });
+    const playbackStem = playbackEditor
+      .getSnapshot()
+      .scene.velocity?.stems.find(({ id }) => id === 'move-me');
+    if (playbackStem === undefined)
+      throw new Error('playback velocity stem is not visible');
+    dispatchEditorIntent(playbackEditor, {
+      type: 'shortcut',
+      command: 'toggle-playback',
+    });
+    const point = {
+      x: playbackStem.x,
+      y: playbackEditor.getSnapshot().scene.velocity!.area.y + 20,
+    };
+    dispatchEditorIntent(playbackEditor, {
+      type: 'pointer-down',
+      area: 'velocity',
+      point,
+      pointerId: 32,
+      modifiers: NO_MODIFIERS,
+    });
+    expect(playbackEditor.getSnapshot().gestureActive).toBe(false);
+    expect(playbackEditor.getSnapshot().editor.session.selection).toEqual([
+      'move-me',
+    ]);
+    dispatchEditorIntent(playbackEditor, {
+      type: 'shortcut',
+      command: 'velocity-up',
+    });
+    expect(playbackEditor.getSnapshot().editor.project.notes[0]?.velocity).toBe(
+      96,
+    );
+    playbackEditor.dispose();
+
+    const lockedTrack = {
+      visible: true,
+      locked: true,
+      muted: false,
+      soloed: false,
+    } as const;
+    const lockedEditor = runtime(project, [], {
+      session: {
+        ...createDefaultSession(project),
+        velocityLaneVisible: true,
+        trackViews: { ['track-2' as TrackId]: lockedTrack },
+      },
+    });
+    const lockedLane = lockedEditor.getSnapshot().scene.velocity;
+    const lockedStem = lockedLane?.stems.find(({ id }) => id === 'other-track');
+    if (lockedLane === null || lockedStem === undefined)
+      throw new Error('locked velocity stem is not visible');
+    expect(lockedStem.editable).toBe(false);
+    dispatchEditorIntent(lockedEditor, {
+      type: 'pointer-down',
+      area: 'velocity',
+      point: {
+        x: lockedStem.x,
+        y: lockedLane.area.y + lockedLane.area.height / 2,
+      },
+      pointerId: 33,
+      modifiers: NO_MODIFIERS,
+    });
+    expect(lockedEditor.getSnapshot().gestureActive).toBe(false);
+    expect(lockedEditor.getSnapshot().editor.session.selection).toEqual([]);
+    expect(lockedEditor.getSnapshot().editor.project).toEqual(project);
+    lockedEditor.dispose();
+  });
+
   test('keyboard edits honor both head settings, undo, and audition a transposition once', async () => {
     const project = noteProject();
     const selection = [required(makeNoteId('move-me'))];

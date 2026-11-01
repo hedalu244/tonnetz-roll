@@ -52,6 +52,7 @@ describe('composition defaults', () => {
     expect(session.followPlayback).toBe(true);
     expect(DEFAULT_PASTE_TO_SOURCE_TRACK).toBe(false);
     expect(session.pasteToSourceTrack).toBe(false);
+    expect(session.velocityLaneVisible).toBe(false);
     expect(session.grid).toEqual({
       noteQuarters: 0.25,
       kind: 'straight',
