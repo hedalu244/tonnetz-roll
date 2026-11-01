@@ -30,37 +30,45 @@ export function TrackPanel({
       aria-label="トラック一覧"
     >
       <header className="track-panel-header">
-        {!collapsed && <h2>トラック</h2>}
-        {!collapsed && (
+        <div className="track-panel-header-main">
+          {!collapsed && <h2>トラック</h2>}
           <button
             type="button"
-            aria-pressed={pasteToSourceTrack}
-            onClick={() =>
-              onIntent({
-                type: 'set-paste-to-source-track',
-                value: !pasteToSourceTrack,
-              })
+            aria-label={
+              collapsed ? 'トラック一覧を広げる' : 'トラック一覧を畳む'
             }
+            title={collapsed ? 'トラック一覧を広げる' : 'トラック一覧を畳む'}
+            onClick={() => setCollapsed(!collapsed)}
           >
-            コピー元のトラックに貼り付け
+            {collapsed ? '›' : '‹'}
           </button>
-        )}
-        <button
-          type="button"
-          aria-label="すべて表示"
-          title="すべて表示"
-          onClick={() => onIntent({ type: 'show-all-tracks' })}
-        >
-          {collapsed ? '全' : 'すべて表示'}
-        </button>
-        <button
-          type="button"
-          aria-label={collapsed ? 'トラック一覧を広げる' : 'トラック一覧を畳む'}
-          title={collapsed ? 'トラック一覧を広げる' : 'トラック一覧を畳む'}
-          onClick={() => setCollapsed(!collapsed)}
-        >
-          {collapsed ? '›' : '‹'}
-        </button>
+        </div>
+        <div className="track-panel-header-actions">
+          {!collapsed && (
+            <button
+              type="button"
+              aria-label="コピー元のトラックに貼り付け"
+              title="コピー元のトラックに貼り付け"
+              aria-pressed={pasteToSourceTrack}
+              onClick={() =>
+                onIntent({
+                  type: 'set-paste-to-source-track',
+                  value: !pasteToSourceTrack,
+                })
+              }
+            >
+              コピー元へ貼付
+            </button>
+          )}
+          <button
+            type="button"
+            aria-label="すべて表示"
+            title="すべて表示"
+            onClick={() => onIntent({ type: 'show-all-tracks' })}
+          >
+            {collapsed ? '全' : 'すべて表示'}
+          </button>
+        </div>
       </header>
       <div className="track-panel-rows" aria-label="トラック">
         {rows.map((row) => {

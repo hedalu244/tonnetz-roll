@@ -216,6 +216,7 @@ export type EditorIntent =
   | Readonly<{ type: 'save-project' }>
   | Readonly<{ type: 'save-project-as' }>
   | Readonly<{ type: 'open-midi' }>
+  | Readonly<{ type: 'export-midi' }>
   | Readonly<{ type: 'confirm-replace' }>
   | Readonly<{ type: 'cancel-replace' }>
   | Readonly<{ type: 'set-edit-track'; trackId: TrackId }>

@@ -5,7 +5,7 @@ import { createEditor } from '../runtime';
 import { createBrowserTimerPort } from '../adapters/browser-timers';
 import { createBrowserFilePort } from '../adapters/browser-files';
 import { decodeProject, encodeProject } from '../adapters/project-json';
-import { importMidi } from '../adapters/smf';
+import { exportMidi, importMidi } from '../adapters/smf';
 import { createWebAudioPort } from '../adapters/web-audio';
 import {
   createDefaultAudioConfig,
@@ -53,6 +53,7 @@ const controller = createEditor(
     timers: createBrowserTimerPort(),
     files: createBrowserFilePort(),
     decodeMidi: importMidi,
+    encodeMidi: exportMidi,
     decodeProject,
     encodeProject,
   },

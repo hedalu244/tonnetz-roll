@@ -133,6 +133,12 @@ export function App({
               >
                 MIDI読み込み
               </button>
+              <button
+                type="button"
+                onClick={() => runFileIntent({ type: 'export-midi' })}
+              >
+                MIDI書き出し
+              </button>
             </div>
           </details>
           <button

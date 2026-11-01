@@ -1,0 +1,381 @@
+import { parseMidi } from 'midi-file';
+import type { MidiEvent } from 'midi-file';
+import { describe, expect, test } from 'vitest';
+import { exportMidi, importMidi } from '../../src/adapters/smf';
+import { SMF_MAX_PPQ } from '../../src/core/model';
+import type { Note, NoteId, Project, Tick } from '../../src/core/model';
+import { pitchToMidi } from '../../src/core/pitch';
+import type { MidiPitchReference } from '../../src/core/pitch';
+import type { MidiExportOptions, MidiImportOptions } from '../../src/ports';
+import { createProject, deepFreeze } from '../fixtures/project';
+
+const midiReference: MidiPitchReference = {
+  note: 60,
+  hz: 261.625565,
+  toleranceSemitones: 1e-9,
+};
+const projection = {
+  basisId: createProject().space.basis.id,
+  horizontalForm: [4, -3] as const,
+};
+
+function exportOptions(
+  overrides: Partial<MidiExportOptions> = {},
+): MidiExportOptions {
+  return deepFreeze({ midiReference, overlap: 'reject', ...overrides });
+}
+
+function importOptions(project: Project): MidiImportOptions {
+  return deepFreeze({
+    space: project.space,
+    projection,
+    midiReference,
+    idPrefix: 'export-round-trip',
+    title: 'Round trip',
+  });
+}
+
+function mustExport(
+  project: Project,
+  overlap: MidiExportOptions['overlap'] = 'reject',
+) {
+  const result = exportMidi(project, exportOptions({ overlap }));
+  expect(result.ok).toBe(true);
+  if (!result.ok) throw new Error(result.error.message);
+  return result.value;
+}
+
+function note(
+  project: Project,
+  id: string,
+  overrides: Partial<Note> = {},
+): Note {
+  return {
+    ...project.notes[0]!,
+    id: id as NoteId,
+    ...overrides,
+  };
+}
+
+function atTicks(events: ReturnType<typeof parseMidi>['tracks'][number]) {
+  let tick = 0;
+  return events.map((event) => {
+    tick += event.deltaTime;
+    return { event, tick };
+  });
+}
+
+function trackName(events: readonly MidiEvent[]): string | undefined {
+  return events.find(
+    (event): event is Extract<MidiEvent, { type: 'trackName' }> =>
+      event.type === 'trackName',
+  )?.text;
+}
+
+function midiNotes(project: Project) {
+  return project.notes
+    .map((item) => {
+      const pitch = pitchToMidi(project.space, item.pitch, midiReference);
+      if (!pitch.ok) throw new Error(pitch.error.message);
+      return {
+        midi: pitch.value,
+        start: item.start,
+        duration: item.duration,
+        velocity: item.velocity,
+      };
+    })
+    .sort((left, right) => left.start - right.start || left.midi - right.midi);
+}
+
+describe('C09 SMF export', () => {
+  test.each([480, 960])(
+    'exports format 1 and round trips project data at PPQ %i',
+    (ppq) => {
+      const base = createProject();
+      const project = deepFreeze(
+        createProject({
+          title: 'Exported song',
+          ppq,
+          tracks: [
+            base.tracks[0]!,
+            { id: 'track-2' as Note['trackId'], name: 'Bass', midiChannel: 1 },
+          ],
+          notes: [
+            note(base, 'note-lead', {
+              start: 0 as Tick,
+              duration: ppq as Note['duration'],
+            }),
+            note(base, 'note-bass', {
+              trackId: 'track-2' as Note['trackId'],
+              pitch: { basisId: base.space.basis.id, coord: { u: 1, v: 0 } },
+              start: (ppq * 2) as Tick,
+              duration: (ppq / 2) as Note['duration'],
+              velocity: 70 as Note['velocity'],
+            }),
+          ],
+          tempoMap: [
+            { at: 0 as Tick, microsecondsPerQuarter: 500000 },
+            { at: (ppq * 2) as Tick, microsecondsPerQuarter: 400000 },
+          ],
+          meterMap: [
+            { at: 0 as Tick, numerator: 4, denominator: 4 },
+            { at: (ppq * 3) as Tick, numerator: 5, denominator: 8 },
+          ],
+        }),
+      );
+      const original = structuredClone(project);
+      const output = mustExport(project);
+      const parsed = parseMidi(output.bytes);
+
+      expect(parsed.header).toMatchObject({
+        format: 1,
+        ticksPerBeat: ppq,
+        numTracks: 3,
+      });
+      expect(parsed.tracks.map(trackName)).toEqual([
+        'Exported song',
+        'Track 1',
+        'Bass',
+      ]);
+      expect(parsed.tracks[0]).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            type: 'setTempo',
+            deltaTime: 0,
+            microsecondsPerBeat: 500000,
+          }),
+          expect.objectContaining({
+            type: 'setTempo',
+            microsecondsPerBeat: 400000,
+          }),
+          expect.objectContaining({ type: 'timeSignature', numerator: 4 }),
+          expect.objectContaining({ type: 'timeSignature', numerator: 5 }),
+        ]),
+      );
+      expect(output.diagnostics).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            code: 'CoordinatesDropped',
+            severity: 'info',
+          }),
+        ]),
+      );
+
+      const imported = importMidi(output.bytes, importOptions(project));
+      expect(imported.ok).toBe(true);
+      if (!imported.ok) throw new Error(imported.error.message);
+      expect(imported.value.project.ppq).toBe(ppq);
+      expect(imported.value.project.tracks.map(({ name }) => name)).toEqual([
+        'Track 1',
+        'Bass',
+      ]);
+      expect(midiNotes(imported.value.project)).toEqual(midiNotes(project));
+      expect(imported.value.project.tempoMap).toEqual(project.tempoMap);
+      expect(imported.value.project.meterMap).toEqual(project.meterMap);
+      expect(project).toEqual(original);
+    },
+  );
+
+  test('writes note-off before note-on at a shared tick', () => {
+    const base = createProject();
+    const project = deepFreeze(
+      createProject({
+        notes: [
+          note(base, 'next', {
+            start: 120 as Tick,
+            duration: 120 as Note['duration'],
+          }),
+          note(base, 'previous', { duration: 120 as Note['duration'] }),
+        ],
+      }),
+    );
+    const output = mustExport(project);
+    const track = atTicks(parseMidi(output.bytes).tracks[1]!);
+
+    expect(
+      track.filter(({ tick }) => tick === 120).map(({ event }) => event.type),
+    ).toEqual(['noteOff', 'noteOn']);
+  });
+
+  test('writes empty and percussion tracks in project order', () => {
+    const base = createProject();
+    const project = deepFreeze(
+      createProject({
+        tracks: [
+          base.tracks[0]!,
+          {
+            id: 'empty-track' as Note['trackId'],
+            name: 'Empty',
+            midiChannel: 1,
+          },
+          { id: 'drums' as Note['trackId'], name: 'Drums', midiChannel: 9 },
+        ],
+        notes: [
+          note(base, 'lead'),
+          note(base, 'drum-note', {
+            trackId: 'drums' as Note['trackId'],
+            pitch: { basisId: base.space.basis.id, coord: { u: 0, v: 0 } },
+          }),
+        ],
+      }),
+    );
+    const parsed = parseMidi(mustExport(project).bytes);
+
+    expect(parsed.header.numTracks).toBe(4);
+    expect(parsed.tracks.map(trackName)).toEqual([
+      'Fixture project',
+      'Track 1',
+      'Empty',
+      'Drums',
+    ]);
+    expect(parsed.tracks[2]).toEqual([
+      expect.objectContaining({ type: 'trackName', text: 'Empty' }),
+      expect.objectContaining({ type: 'endOfTrack' }),
+    ]);
+    expect(parsed.tracks[3]?.some((event) => event.type === 'noteOn')).toBe(
+      true,
+    );
+  });
+
+  test('rejects same channel and pitch overlaps across tracks with their IDs', () => {
+    const base = createProject();
+    const project = deepFreeze(
+      createProject({
+        tracks: [
+          base.tracks[0]!,
+          { id: 'track-2' as Note['trackId'], name: 'Other', midiChannel: 0 },
+        ],
+        notes: [
+          note(base, 'overlap-a', { duration: 100 as Note['duration'] }),
+          note(base, 'overlap-b', {
+            trackId: 'track-2' as Note['trackId'],
+            start: 50 as Tick,
+            duration: 100 as Note['duration'],
+          }),
+        ],
+      }),
+    );
+
+    const result = exportMidi(project, exportOptions());
+
+    expect(result).toMatchObject({
+      ok: false,
+      error: {
+        code: 'AmbiguousOverlap',
+        noteIds: ['overlap-a', 'overlap-b'],
+      },
+    });
+  });
+
+  test('truncates overlaps and ignores shorter notes with the same start', () => {
+    const base = createProject();
+    const project = deepFreeze(
+      createProject({
+        notes: [
+          note(base, 'first', { duration: 100 as Note['duration'] }),
+          note(base, 'long', {
+            start: 50 as Tick,
+            duration: 80 as Note['duration'],
+          }),
+          note(base, 'short', {
+            start: 50 as Tick,
+            duration: 40 as Note['duration'],
+          }),
+          note(base, 'later', {
+            start: 140 as Tick,
+            duration: 10 as Note['duration'],
+          }),
+        ],
+      }),
+    );
+    const output = mustExport(project, 'truncate');
+    const imported = importMidi(output.bytes, importOptions(project));
+
+    expect(imported.ok).toBe(true);
+    if (!imported.ok) throw new Error(imported.error.message);
+    expect(
+      imported.value.project.notes.map(({ start, duration }) => [
+        start,
+        duration,
+      ]),
+    ).toEqual([
+      [0, 50],
+      [50, 80],
+      [140, 10],
+    ]);
+    const overlapDiagnostic = output.diagnostics.find(
+      ({ code }) => code === 'overlap-truncated',
+    );
+    expect(overlapDiagnostic).toMatchObject({
+      severity: 'warning',
+      message: expect.stringContaining('2 件'),
+      noteIds: ['first', 'short'],
+    });
+    expect(overlapDiagnostic?.message).toContain('tick 50');
+  });
+
+  test('does not emit overlap warnings for adjacent notes', () => {
+    const base = createProject();
+    const project = deepFreeze(
+      createProject({
+        notes: [
+          note(base, 'first', { duration: 100 as Note['duration'] }),
+          note(base, 'next', {
+            start: 100 as Tick,
+            duration: 100 as Note['duration'],
+          }),
+        ],
+      }),
+    );
+    const output = mustExport(project, 'truncate');
+
+    expect(
+      output.diagnostics.filter(({ severity }) => severity === 'warning'),
+    ).toEqual([]);
+  });
+
+  test('returns typed errors for unsupported pitch, tempo, and PPQ', () => {
+    const base = createProject();
+    const nonTwelveTone = deepFreeze(
+      createProject({
+        space: {
+          ...base.space,
+          tuning: {
+            kind: 'equal-step',
+            originHz: 261.625565,
+            periodRatio: { numerator: 2, denominator: 1 },
+            stepsPerPeriod: 19,
+            generatorSteps: [7, 4],
+          },
+        },
+      }),
+    );
+    const unsupportedPitch = exportMidi(nonTwelveTone, exportOptions());
+    expect(unsupportedPitch).toMatchObject({
+      ok: false,
+      error: { code: 'UnsupportedPitch', noteIds: ['note-1'] },
+    });
+
+    const unsupportedTempo = exportMidi(
+      deepFreeze(
+        createProject({
+          tempoMap: [{ at: 0 as Tick, microsecondsPerQuarter: 0x1000000 }],
+        }),
+      ),
+      exportOptions(),
+    );
+    expect(unsupportedTempo).toMatchObject({
+      ok: false,
+      error: { code: 'UnsupportedTempo' },
+    });
+
+    const unsupportedPpq = exportMidi(
+      deepFreeze(createProject({ ppq: SMF_MAX_PPQ + 1 })),
+      exportOptions(),
+    );
+    expect(unsupportedPpq).toMatchObject({
+      ok: false,
+      error: { code: 'UnsupportedPpq' },
+    });
+  });
+});

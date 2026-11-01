@@ -18,7 +18,7 @@ import type {
 const envelopeSchema = z.object({
   formatVersion: z.number(),
   project: z.unknown(),
-  trackViews: z.unknown(),
+  trackViews: z.unknown().optional(),
 });
 
 const trackViewSchema = z
@@ -69,7 +69,9 @@ export const decodeProject: ProjectDecoder = (text) => {
     );
   }
 
-  const trackViewsResult = trackViewsSchema.safeParse(envelope.data.trackViews);
+  const trackViewsInput =
+    envelope.data.trackViews === undefined ? {} : envelope.data.trackViews;
+  const trackViewsResult = trackViewsSchema.safeParse(trackViewsInput);
   if (!trackViewsResult.success) {
     return loadError(
       'InvalidFormat',

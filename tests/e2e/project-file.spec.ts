@@ -68,3 +68,37 @@ test('saves, opens, and confirms replacing unsaved project edits', async ({
   await expect(page.locator('.piano-note')).toHaveCount(0);
   await expect(page).toHaveTitle('Untitled - Tonnetz Roll');
 });
+
+test('exports MIDI from the file menu as an SMF file', async ({ page }) => {
+  await page.addInitScript(() => {
+    const handle = {
+      createWritable: async () => ({
+        write: async (bytes: Uint8Array) => {
+          document.documentElement.dataset.savedMidiHeader =
+            String.fromCharCode(...bytes.slice(0, 4));
+        },
+        close: async () => undefined,
+      }),
+    };
+    Object.defineProperty(window, 'showSaveFilePicker', {
+      configurable: true,
+      value: async (options: { suggestedName?: string }) => {
+        document.documentElement.dataset.savedMidiName =
+          options.suggestedName ?? '';
+        return handle;
+      },
+    });
+  });
+
+  await page.goto('/');
+  await chooseFileMenuItem(page, 'MIDI書き出し');
+
+  await expect(page.locator('html')).toHaveAttribute(
+    'data-saved-midi-name',
+    'Untitled.mid',
+  );
+  await expect(page.locator('html')).toHaveAttribute(
+    'data-saved-midi-header',
+    'MThd',
+  );
+});

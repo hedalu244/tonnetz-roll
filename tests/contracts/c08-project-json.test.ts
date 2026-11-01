@@ -106,6 +106,18 @@ describe('C08 project JSON', () => {
     ]);
   });
 
+  test('loads files without trackViews using default views', () => {
+    const project = createProject();
+    const result = decodeProject(JSON.stringify({ formatVersion: 1, project }));
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.trackViews['track-1' as TrackId]).toBe(
+      DEFAULT_TRACK_VIEW,
+    );
+    expect(result.value.diagnostics).toEqual([]);
+  });
+
   test('reports syntax, envelope, version, and invalid project errors', () => {
     const base = createProject();
     const invalidProject = createProject({

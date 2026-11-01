@@ -16,6 +16,13 @@ import type {
   MidiImportOptions,
 } from '../../ports';
 
+export { exportMidi } from './export';
+export type {
+  MidiExport,
+  MidiExportError,
+  MidiExportOptions,
+} from '../../ports';
+
 type ParsedEvent = Readonly<{ event: MidiEvent; tick: number; order: number }>;
 type ParsedTrack = Readonly<{
   events: readonly ParsedEvent[];

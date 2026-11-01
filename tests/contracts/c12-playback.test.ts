@@ -40,6 +40,7 @@ import {
   DEFAULT_TEST_FILE_PORT,
   UNUSED_PROJECT_DECODER,
   UNUSED_PROJECT_ENCODER,
+  UNUSED_MIDI_ENCODER,
 } from '../fixtures/project-file';
 
 const SIZE = Object.freeze({ width: 1100, height: 640 });
@@ -187,6 +188,7 @@ function createRuntime(
     }),
     decodeProject: UNUSED_PROJECT_DECODER,
     encodeProject: UNUSED_PROJECT_ENCODER,
+    encodeMidi: UNUSED_MIDI_ENCODER,
   });
 }
 

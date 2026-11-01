@@ -11,10 +11,15 @@ import {
 import { err, makeAudioSeconds, ok } from '../../src/core/model';
 import type { TrackId, TrackView } from '../../src/core/model';
 import type { FilePort, SaveFile, SaveTarget } from '../../src/ports';
+import type { MidiExportOptions } from '../../src/ports';
 import type { EditorController } from '../../src/application/interaction';
 import { dispatchEditorIntent } from '../fixtures/editor-intent';
 import { deepFreeze } from '../fixtures/project';
-import { createEditor, type EditorInitialState } from '../../src/runtime';
+import {
+  createEditor,
+  type EditorInitialState,
+  type EditorPorts,
+} from '../../src/runtime';
 
 const SIZE = Object.freeze({ width: 1100, height: 640 });
 
@@ -55,6 +60,11 @@ class DeferredFilePort implements FilePort {
 function createRuntime(
   files = new DeferredFilePort(),
   project = createDefaultProject(),
+  encodeMidi: EditorPorts['encodeMidi'] = () =>
+    ok({
+      bytes: new Uint8Array([0x4d, 0x54, 0x68, 0x64]),
+      diagnostics: [],
+    }),
 ): EditorController {
   const audioTime = makeAudioSeconds(0);
   if (!audioTime.ok) throw new Error('zero is a valid audio time');
@@ -89,6 +99,7 @@ function createRuntime(
     }),
     decodeProject,
     encodeProject,
+    encodeMidi,
   });
 }
 
@@ -141,6 +152,83 @@ describe('C12 project file runtime', () => {
     ]);
     expect(files.saves[0]?.file.name).toBe('Untitled.tonnetz.json');
     expect(editor.getSnapshot().dirty).toBe(false);
+    editor.dispose();
+  });
+
+  test('exports with truncate through the export target without changing save state', async () => {
+    const files = new DeferredFilePort();
+    let receivedOptions: MidiExportOptions | undefined;
+    const editor = createRuntime(
+      files,
+      createDefaultProject(),
+      (_project, options) => {
+        receivedOptions = options;
+        return ok({
+          bytes: new Uint8Array([0x4d, 0x54, 0x68, 0x64]),
+          diagnostics: [
+            {
+              code: 'CoordinatesDropped',
+              severity: 'info',
+              message: '座標情報',
+              noteIds: [],
+            },
+            {
+              code: 'overlap-truncated',
+              severity: 'warning',
+              message: '重なりを補正しました。',
+              noteIds: [],
+            },
+          ],
+        });
+      },
+    );
+    addNote(editor, 60);
+    const projectBefore = editor.getSnapshot().editor.project;
+    expect(editor.getSnapshot().dirty).toBe(true);
+
+    dispatchEditorIntent(editor, { type: 'export-midi' });
+    await flush();
+
+    expect(receivedOptions?.overlap).toBe('truncate');
+    expect(files.saves).toEqual([
+      {
+        file: expect.objectContaining({
+          name: 'Untitled.mid',
+          mimeType: 'audio/midi',
+          bytes: new Uint8Array([0x4d, 0x54, 0x68, 0x64]),
+        }),
+        target: 'export',
+      },
+    ]);
+    expect(editor.getSnapshot().editor.project).toBe(projectBefore);
+    expect(editor.getSnapshot().dirty).toBe(true);
+    expect(editor.getSnapshot().notices.map(({ message }) => message)).toEqual([
+      '重なりを補正しました。',
+    ]);
+
+    dispatchEditorIntent(editor, { type: 'save-project' });
+    await flush();
+    expect(files.saves.map(({ target }) => target)).toEqual(['export', 'new']);
+    editor.dispose();
+  });
+
+  test('notifies MIDI export errors without saving', async () => {
+    const files = new DeferredFilePort();
+    const editor = createRuntime(files, createDefaultProject(), () =>
+      err({
+        code: 'UnsupportedPitch',
+        message: 'MIDI 音高へ変換できません。',
+        noteIds: [],
+      }),
+    );
+
+    dispatchEditorIntent(editor, { type: 'export-midi' });
+    await flush();
+
+    expect(files.saves).toEqual([]);
+    expect(editor.getSnapshot().notices.map(({ message }) => message)).toEqual([
+      'MIDI 音高へ変換できません。',
+    ]);
     editor.dispose();
   });
 

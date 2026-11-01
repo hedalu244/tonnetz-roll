@@ -22,6 +22,13 @@ test('three pitch regions share rows and resize without page scrolling', async (
   await expect(
     page.locator('.head-status output[aria-live="polite"]'),
   ).toBeVisible();
+  const trackHeading = await page
+    .locator('.track-panel-header h2')
+    .evaluate((element) => ({
+      height: element.getBoundingClientRect().height,
+      lineHeight: Number.parseFloat(getComputedStyle(element).lineHeight),
+    }));
+  expect(trackHeading.height).toBe(trackHeading.lineHeight);
 
   for (const midi of [60, 64, 67]) {
     const node = page

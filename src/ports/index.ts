@@ -2,6 +2,7 @@ import type {
   AudioSeconds,
   Diagnostic,
   MusicalSpace,
+  NoteId,
   Project,
   RepresentativeProjection,
   Result,
@@ -87,6 +88,31 @@ export type MidiDecoder = (
   bytes: Uint8Array,
   options: MidiImportOptions,
 ) => Result<MidiImport, MidiImportError>;
+
+export type MidiExportOptions = Readonly<{
+  midiReference: MidiPitchReference;
+  overlap: 'reject' | 'truncate';
+}>;
+
+export type MidiExport = Readonly<{
+  bytes: Uint8Array;
+  diagnostics: readonly Diagnostic[];
+}>;
+
+export type MidiExportError = Readonly<{
+  code:
+    | 'UnsupportedPitch'
+    | 'AmbiguousOverlap'
+    | 'UnsupportedTempo'
+    | 'UnsupportedPpq';
+  message: string;
+  noteIds: readonly NoteId[];
+}>;
+
+export type MidiEncoder = (
+  project: Project,
+  options: MidiExportOptions,
+) => Result<MidiExport, MidiExportError>;
 
 export type VoicePlan = Readonly<{
   voiceId: VoiceId;

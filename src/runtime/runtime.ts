@@ -108,6 +108,7 @@ import type {
   FileError,
   FilePort,
   MidiDecoder,
+  MidiEncoder,
   OpenedFile,
   ProjectDecoder,
   ProjectEncoder,
@@ -137,6 +138,7 @@ export type EditorPorts = Readonly<{
   decodeMidi: MidiDecoder;
   decodeProject: ProjectDecoder;
   encodeProject: ProjectEncoder;
+  encodeMidi: MidiEncoder;
 }>;
 
 export type EditorInitialState = Readonly<{
@@ -1267,6 +1269,47 @@ export function createEditor(
     requestProjectSave('new');
   }
 
+  function exportProjectMidi(): void {
+    const projectAtStart = editor.project;
+    const encoded = ports.encodeMidi(projectAtStart, {
+      midiReference: initial.midiReference,
+      overlap: 'truncate',
+    });
+    if (!encoded.ok) {
+      addNotice(encoded.error.message);
+      return;
+    }
+    for (const diagnostic of encoded.value.diagnostics) {
+      if (diagnostic.severity === 'warning')
+        addNotice(diagnostic.message, diagnostic.severity);
+    }
+
+    void (async () => {
+      let saved: Result<'saved' | 'cancelled', FileError>;
+      try {
+        saved = await ports.files.save(
+          {
+            name: `${projectAtStart.title}.mid`,
+            mimeType: 'audio/midi',
+            bytes: encoded.value.bytes,
+          },
+          'export',
+        );
+      } catch {
+        saved = {
+          ok: false,
+          error: {
+            code: 'WriteFailed',
+            message: 'MIDI を書き出せませんでした。',
+          },
+        };
+      }
+      if (disposed) return;
+      if (!saved.ok) addNotice(saved.error.message);
+      publishSnapshot();
+    })();
+  }
+
   function noteEditTargets(
     ids: readonly NoteId[],
   ): readonly NoteEditTarget[] | null {
@@ -1987,6 +2030,9 @@ export function createEditor(
           break;
         case 'open-midi':
           requestReplacement('open-midi');
+          break;
+        case 'export-midi':
+          exportProjectMidi();
           break;
         case 'confirm-replace': {
           const replacement = pendingReplacement;
