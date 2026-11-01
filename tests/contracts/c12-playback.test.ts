@@ -227,12 +227,14 @@ function projectWithTracks() {
     name: 'Melody',
     midiChannel: 0,
     colorIndex: 0,
+    passthrough: [],
   };
   const harmony: Track = {
     id: 'harmony' as TrackId,
     name: 'Harmony',
     midiChannel: 1,
     colorIndex: 1,
+    passthrough: [],
   };
   const note = (
     id: string,

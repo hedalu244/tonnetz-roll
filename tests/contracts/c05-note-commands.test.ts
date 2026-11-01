@@ -36,6 +36,7 @@ const secondTrack = Object.freeze({
   name: 'Track 2',
   midiChannel: 1,
   colorIndex: 1,
+  passthrough: [],
 });
 const project: Project = deepFreeze({
   ...baseProject,

@@ -507,12 +507,14 @@ describe('C06 scene', () => {
       name: 'Other',
       midiChannel: 1,
       colorIndex: 1,
+      passthrough: [],
     };
     const drums = {
       id: 'drums' as TrackId,
       name: 'Drums',
       midiChannel: 9,
       colorIndex: 1,
+      passthrough: [],
     };
     const tracks: readonly Track[] = [...base.tracks, selectedTrack, drums];
     const project: Project = {
@@ -580,6 +582,7 @@ describe('C06 scene', () => {
       name: 'Other',
       midiChannel: 1,
       colorIndex: 1,
+      passthrough: [],
     };
     const note = makeNote(
       base,

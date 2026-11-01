@@ -80,7 +80,7 @@ test('opens a multi-track MIDI and shows track and import diagnostics', async ({
     page.locator('.notice').filter({ hasText: '打楽器' }),
   ).toBeVisible();
   await expect(
-    page.locator('.notice').filter({ hasText: '未対応' }),
+    page.locator('.notice').filter({ hasText: '再生に使わない' }),
   ).toBeVisible();
   await page.screenshot({
     path: 'test-results/t15-analysis.png',

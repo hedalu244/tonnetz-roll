@@ -302,6 +302,41 @@ describe('C12 autosave runtime', () => {
     editor.dispose();
   });
 
+  test('notifies once across consecutive failures and rearms after a successful write', async () => {
+    const autosave = new MemoryAutosavePort();
+    const failure = err<void, AutosaveError>({
+      code: 'WriteFailed',
+      message: '自動保存に失敗しました。',
+    });
+    autosave.writeResult = failure;
+    const { editor, timers } = runtime({ autosave });
+
+    addNote(editor, 60);
+    timers.fire();
+    await flush();
+    addNote(editor, 62);
+    timers.fire();
+    await flush();
+    expect(editor.getSnapshot().notices.map(({ message }) => message)).toEqual([
+      '自動保存に失敗しました。',
+    ]);
+
+    autosave.writeResult = ok(undefined);
+    addNote(editor, 64);
+    timers.fire();
+    await flush();
+    autosave.writeResult = failure;
+    addNote(editor, 65);
+    timers.fire();
+    await flush();
+
+    expect(editor.getSnapshot().notices.map(({ message }) => message)).toEqual([
+      '自動保存に失敗しました。',
+      '自動保存に失敗しました。',
+    ]);
+    editor.dispose();
+  });
+
   test('restores the recovered project as dirty and preserves its file name', async () => {
     const recoveredProject = {
       ...createDefaultProject(),

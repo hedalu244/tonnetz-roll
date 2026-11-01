@@ -75,6 +75,7 @@ function createProjectWithNotes(): Project {
         name: 'Locked',
         midiChannel: 1,
         colorIndex: 1,
+        passthrough: [],
       },
     ],
     notes: [

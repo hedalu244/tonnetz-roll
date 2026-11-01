@@ -508,6 +508,7 @@ describe('C04 edit and editor', () => {
       name: 'Replacement',
       midiChannel: 1,
       colorIndex: 1,
+      passthrough: [],
     };
     const invalidTracks: readonly (readonly Track[])[] = [
       [],
@@ -560,6 +561,7 @@ describe('C04 edit and editor', () => {
           name: 'Replacement',
           midiChannel: 1,
           colorIndex: 1,
+          passthrough: [],
         },
       ],
       deletedIds: [project.tracks[0]!.id],
@@ -579,6 +581,42 @@ describe('C04 edit and editor', () => {
     expect(project.notes).toHaveLength(1);
   });
 
+  test('deleting a track removes its passthrough events and Undo restores them', () => {
+    const base = createProject();
+    const second: Track = {
+      id: 'track-2' as TrackId,
+      name: 'Second',
+      midiChannel: 1,
+      colorIndex: 1,
+      passthrough: [
+        {
+          tick: brandedTick(120),
+          event: { type: 'programChange', channel: 1, programNumber: 40 },
+        },
+      ],
+    };
+    const project = deepFreeze(
+      createProject({ tracks: [...base.tracks, second] }),
+    );
+    const state = createEditorState(project, session());
+    const deleted = commitEdit(
+      state,
+      deepFreeze({
+        type: 'set-tracks',
+        tracks: [project.tracks[0]!],
+        deletedIds: [second.id],
+      }),
+      {},
+    );
+
+    expect(deleted.ok).toBe(true);
+    if (!deleted.ok) return;
+    expect(deleted.value.project.tracks).toEqual([project.tracks[0]]);
+    const restored = undo(deleted.value);
+    expect(restored.project.tracks).toEqual(project.tracks);
+    expect(restored.project.tracks[1]?.passthrough).toEqual(second.passthrough);
+  });
+
   test('set-tracks reports identical track content as unchanged', () => {
     const project = deepFreeze(createProject());
     const result = applyEdit(
@@ -594,6 +632,30 @@ describe('C04 edit and editor', () => {
       ok: true,
       value: { project, changed: false, affectedIds: [] },
     });
+  });
+
+  test('set-tracks detects passthrough changes and keeps the supplied array', () => {
+    const project = deepFreeze(createProject());
+    const passthrough = [
+      {
+        tick: brandedTick(24),
+        event: { type: 'marker', text: 'kept' },
+      },
+    ];
+    const result = applyEdit(
+      project,
+      deepFreeze({
+        type: 'set-tracks',
+        tracks: [{ ...project.tracks[0]!, passthrough }],
+        deletedIds: [],
+      }),
+    );
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.changed).toBe(true);
+    expect(result.value.project.tracks[0]?.passthrough).toEqual(passthrough);
+    expect(result.value.project.tracks[0]?.passthrough).toBe(passthrough);
   });
 
   test('sets validated time maps without moving notes', () => {

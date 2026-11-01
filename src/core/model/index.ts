@@ -13,6 +13,7 @@ export type {
   NoteErrorCode,
   NoteId,
   NoteInput,
+  PassthroughEvent,
   Project,
   PythagoreanMonzo,
   Ratio,

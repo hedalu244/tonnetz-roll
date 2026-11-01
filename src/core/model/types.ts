@@ -63,11 +63,16 @@ export type Note = Readonly<{
   duration: TickDuration;
   velocity: Velocity;
 }>;
+export type PassthroughEvent = Readonly<{
+  tick: Tick;
+  event: Readonly<{ type: string } & Record<string, unknown>>;
+}>;
 export type Track = Readonly<{
   id: TrackId;
   name: string;
   midiChannel: number;
   colorIndex: number;
+  passthrough: readonly PassthroughEvent[];
 }>;
 export type TrackView = Readonly<{
   visible: boolean;
@@ -85,11 +90,12 @@ export type MeterPoint = Readonly<{
   denominator: number;
 }>;
 export type Project = Readonly<{
-  schemaVersion: 2;
+  schemaVersion: 3;
   title: string;
   ppq: number;
   space: MusicalSpace;
   tracks: readonly Track[];
+  conductorEvents: readonly PassthroughEvent[];
   notes: readonly Note[];
   tempoMap: readonly TempoPoint[];
   meterMap: readonly MeterPoint[];
@@ -166,6 +172,10 @@ export type ValidationIssueCode =
   | 'duplicate-track-id'
   | 'invalid-track-name'
   | 'invalid-midi-channel'
+  | 'invalid-passthrough-events'
+  | 'invalid-passthrough-event'
+  | 'invalid-passthrough-tick'
+  | 'invalid-passthrough-event-type'
   | 'invalid-notes'
   | 'invalid-note'
   | 'invalid-note-id'

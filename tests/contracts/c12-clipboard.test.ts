@@ -65,6 +65,7 @@ function makeProject(): Project {
       name: 'Track 2',
       midiChannel: 1,
       colorIndex: 1,
+      passthrough: [],
     },
   ];
   const project: Project = { ...base, tracks, notes: [] };
@@ -316,6 +317,7 @@ describe('C12 clipboard runtime', () => {
                   name: 'New Track',
                   midiChannel: 0,
                   colorIndex: 0,
+                  passthrough: [],
                 },
               ],
               notes: [],

@@ -21,12 +21,26 @@ describe('C08 project JSON', () => {
         title: '保存対象',
         ppq: 480,
         tracks: [
-          ...base.tracks,
+          {
+            ...base.tracks[0]!,
+            passthrough: [
+              {
+                tick: 240 as Tick,
+                event: {
+                  type: 'controller',
+                  channel: 0,
+                  controllerType: 64,
+                  value: 127,
+                },
+              },
+            ],
+          },
           {
             id: 'track-2' as TrackId,
             name: 'Second',
             midiChannel: 2,
             colorIndex: 1,
+            passthrough: [],
           },
         ],
         notes: [
@@ -50,6 +64,12 @@ describe('C08 project JSON', () => {
           { at: 0 as Tick, numerator: 3, denominator: 4 },
           { at: 480 as Tick, numerator: 5, denominator: 8 },
         ],
+        conductorEvents: [
+          {
+            tick: 120 as Tick,
+            event: { type: 'marker', text: 'Verse' },
+          },
+        ],
       }),
     );
     const trackViews = deepFreeze({
@@ -70,7 +90,7 @@ describe('C08 project JSON', () => {
 
     const result = decodeProject(encoded(project, trackViews));
 
-    expect(encoded(project, trackViews)).toContain('"formatVersion": 2');
+    expect(encoded(project, trackViews)).toContain('"formatVersion": 3');
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     expect(result.value.project).toEqual(project);
@@ -116,12 +136,38 @@ describe('C08 project JSON', () => {
 
     expect(result.ok).toBe(true);
     if (result.ok) {
-      expect(result.value.project.schemaVersion).toBe(2);
+      expect(result.value.project.schemaVersion).toBe(3);
       expect(
         result.value.project.tracks.map(({ colorIndex }) => colorIndex),
       ).toEqual([0, 1]);
+      expect(
+        result.value.project.tracks.map(({ passthrough }) => passthrough),
+      ).toEqual([[], []]);
+      expect(result.value.project.conductorEvents).toEqual([]);
     }
     expect(legacyProject).toEqual(before);
+  });
+
+  test('migrates format version 2 by adding empty event arrays', () => {
+    const oldProject = structuredClone(createProject()) as unknown as Record<
+      string,
+      unknown
+    >;
+    oldProject.schemaVersion = 2;
+    delete oldProject.conductorEvents;
+    const tracks = oldProject.tracks as Array<Record<string, unknown>>;
+    tracks.forEach((track) => delete track.passthrough);
+
+    const result = decodeProject(
+      JSON.stringify({ formatVersion: 2, project: oldProject }),
+    );
+
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.value.project.schemaVersion).toBe(3);
+      expect(result.value.project.tracks[0]?.passthrough).toEqual([]);
+      expect(result.value.project.conductorEvents).toEqual([]);
+    }
   });
 
   test('fills missing view fields and missing tracks, and discards unknown track views with a diagnostic', () => {
@@ -134,11 +180,12 @@ describe('C08 project JSON', () => {
           name: 'Second',
           midiChannel: 1,
           colorIndex: 1,
+          passthrough: [],
         },
       ],
     });
     const text = JSON.stringify({
-      formatVersion: 2,
+      formatVersion: 3,
       project,
       trackViews: {
         'track-1': { visible: false },
@@ -164,7 +211,7 @@ describe('C08 project JSON', () => {
 
   test('loads files without trackViews using default views', () => {
     const project = createProject();
-    const result = decodeProject(JSON.stringify({ formatVersion: 2, project }));
+    const result = decodeProject(JSON.stringify({ formatVersion: 3, project }));
 
     expect(result.ok).toBe(true);
     if (!result.ok) return;
@@ -197,7 +244,7 @@ describe('C08 project JSON', () => {
       expect(invalidFormat.error.code).toBe('InvalidFormat');
 
     const unknownVersion = decodeProject(
-      JSON.stringify({ formatVersion: 3, project: {}, trackViews: {} }),
+      JSON.stringify({ formatVersion: 4, project: {}, trackViews: {} }),
     );
     expect(unknownVersion.ok).toBe(false);
     if (!unknownVersion.ok)

@@ -339,6 +339,7 @@ export function createEditor(
   let noticeIndex = notices.length;
   let config = initial.config;
   let configWriteFailedNotified = false;
+  let autosaveWriteFailedNotified = false;
   let configWriteQueue = Promise.resolve();
   let disposed = false;
   let transport: TransportState = STOPPED_TRANSPORT;
@@ -610,10 +611,12 @@ export function createEditor(
         }
         if (disposed || editor.project !== project) return;
         if (!written.ok) {
-          addNotice(written.error.message);
+          if (!autosaveWriteFailedNotified) addNotice(written.error.message);
+          autosaveWriteFailedNotified = true;
           publishSnapshot();
           return;
         }
+        autosaveWriteFailedNotified = false;
         stopAutosaveTimer();
       });
     });
@@ -1179,6 +1182,7 @@ export function createEditor(
       name: `Track ${nameIndex}`,
       midiChannel: channel,
       colorIndex,
+      passthrough: [],
     });
     const targetIndex = editor.project.tracks.findIndex(
       ({ id }) => id === editor.session.editTrackId,

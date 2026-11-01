@@ -206,7 +206,8 @@ function sameTrack(left: Track, right: Track): boolean {
     left.id === right.id &&
     left.name === right.name &&
     left.midiChannel === right.midiChannel &&
-    left.colorIndex === right.colorIndex
+    left.colorIndex === right.colorIndex &&
+    left.passthrough === right.passthrough
   );
 }
 

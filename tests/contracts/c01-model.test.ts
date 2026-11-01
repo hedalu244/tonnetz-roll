@@ -55,7 +55,9 @@ type RawProject = {
     name: string;
     midiChannel: number;
     colorIndex: number;
+    passthrough: { tick: number; event: unknown }[];
   }[];
+  conductorEvents: { tick: number; event: unknown }[];
   notes: {
     id: string;
     trackId: string;
@@ -101,7 +103,7 @@ const rejectedProjects: ReadonlyArray<{
   code: ValidationIssueCode;
 }> = [
   {
-    name: 'rejects schema versions other than 2',
+    name: 'rejects schema versions other than 3',
     change: (project) => {
       project.schemaVersion = 1;
     },
@@ -284,6 +286,30 @@ const rejectedProjects: ReadonlyArray<{
     },
     path: 'tracks[0].midiChannel',
     code: 'invalid-midi-channel',
+  },
+  {
+    name: 'rejects invalid passthrough ticks',
+    change: (project) => {
+      project.tracks[0]!.passthrough = [{ tick: -1, event: { type: 'text' } }];
+    },
+    path: 'tracks[0].passthrough[0].tick',
+    code: 'invalid-passthrough-tick',
+  },
+  {
+    name: 'rejects passthrough events without an object payload',
+    change: (project) => {
+      project.conductorEvents = [{ tick: 0, event: null }];
+    },
+    path: 'conductorEvents[0].event',
+    code: 'invalid-passthrough-event',
+  },
+  {
+    name: 'rejects passthrough events without a string type',
+    change: (project) => {
+      project.conductorEvents = [{ tick: 0, event: { type: 1 } }];
+    },
+    path: 'conductorEvents[0].event.type',
+    code: 'invalid-passthrough-event-type',
   },
   {
     name: 'rejects a degenerate basis',
@@ -554,12 +580,52 @@ describe('core/model C01', () => {
       expect(result.value.space.tuning).not.toBe(input.space.tuning);
       expect(result.value.tracks).not.toBe(input.tracks);
       expect(result.value.tracks[0]).not.toBe(input.tracks[0]);
+      expect(result.value.conductorEvents).not.toBe(input.conductorEvents);
       expect(result.value.notes).not.toBe(input.notes);
       expect(result.value.notes[0]).not.toBe(input.notes[0]);
       expect(result.value.notes[0]?.pitch).not.toBe(input.notes[0]?.pitch);
       expect(result.value.tempoMap).not.toBe(input.tempoMap);
       expect(result.value.meterMap).not.toBe(input.meterMap);
     }
+  });
+
+  test('copies and preserves passthrough event order and payloads', () => {
+    const input = mutableProject();
+    input.tracks[0]!.passthrough = [
+      {
+        tick: 20,
+        event: { type: 'text', payload: { values: [1, 2] } },
+      },
+      {
+        tick: 10,
+        event: { type: 'marker', text: 'earlier tick stays second' },
+      },
+    ];
+    input.conductorEvents = [
+      { tick: 7, event: { type: 'keySignature', key: 2 } },
+      { tick: 7, event: { type: 'marker', text: 'same tick' } },
+    ];
+    const result = validateProject(deepFreeze(input));
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.tracks[0]?.passthrough.map(({ tick }) => tick)).toEqual(
+      [20, 10],
+    );
+    expect(result.value.conductorEvents.map(({ event }) => event.type)).toEqual(
+      ['keySignature', 'marker'],
+    );
+    expect(result.value.tracks[0]?.passthrough[0]?.event).not.toBe(
+      input.tracks[0]?.passthrough[0]?.event,
+    );
+    const sourceEvent = input.tracks[0]?.passthrough[0]?.event;
+    const sourcePayload =
+      typeof sourceEvent === 'object' && sourceEvent !== null
+        ? (sourceEvent as Record<string, unknown>).payload
+        : undefined;
+    expect(result.value.tracks[0]?.passthrough[0]?.event.payload).not.toBe(
+      sourcePayload,
+    );
   });
 
   test('copies known project fields and drops unknown fields', () => {
@@ -582,7 +648,7 @@ describe('core/model C01', () => {
 
   test('collects multiple issues in one pass', () => {
     const input = frozenInput((project) => {
-      project.schemaVersion = 3;
+      project.schemaVersion = 2;
       project.ppq = 0;
       project.notes[0]!.velocity = 0;
     });

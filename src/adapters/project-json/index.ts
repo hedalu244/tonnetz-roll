@@ -32,7 +32,7 @@ const trackViewSchema = z
 
 const trackViewsSchema = z.record(z.string(), trackViewSchema);
 
-function migrateProjectV1(input: unknown): unknown {
+function migrateProjectV1ToV2(input: unknown): unknown {
   if (typeof input !== 'object' || input === null || Array.isArray(input))
     return input;
   const project = input as Record<string, unknown>;
@@ -44,6 +44,20 @@ function migrateProjectV1(input: unknown): unknown {
       })
     : project.tracks;
   return { ...project, schemaVersion: 2, tracks };
+}
+
+function migrateProjectV2ToV3(input: unknown): unknown {
+  if (typeof input !== 'object' || input === null || Array.isArray(input))
+    return input;
+  const project = input as Record<string, unknown>;
+  const tracks = Array.isArray(project.tracks)
+    ? project.tracks.map((track) => {
+        if (typeof track !== 'object' || track === null || Array.isArray(track))
+          return track;
+        return { ...(track as Record<string, unknown>), passthrough: [] };
+      })
+    : project.tracks;
+  return { ...project, schemaVersion: 3, tracks, conductorEvents: [] };
 }
 
 function loadError(
@@ -71,14 +85,20 @@ export const decodeProject: ProjectDecoder = (text) => {
       'プロジェクトファイルの形式が正しくありません。',
     );
   }
-  if (envelope.data.formatVersion !== 1 && envelope.data.formatVersion !== 2) {
+  if (
+    envelope.data.formatVersion !== 1 &&
+    envelope.data.formatVersion !== 2 &&
+    envelope.data.formatVersion !== 3
+  ) {
     return loadError('UnknownVersion', '対応していないプロジェクト形式です。');
   }
 
-  const projectInput =
-    envelope.data.formatVersion === 1
-      ? migrateProjectV1(envelope.data.project)
-      : envelope.data.project;
+  let projectInput = envelope.data.project;
+  if (envelope.data.formatVersion <= 2) {
+    if (envelope.data.formatVersion === 1)
+      projectInput = migrateProjectV1ToV2(projectInput);
+    projectInput = migrateProjectV2ToV3(projectInput);
+  }
   const projectResult = validateProject(projectInput);
   if (!projectResult.ok) {
     return loadError(
@@ -139,7 +159,7 @@ export const encodeProject: ProjectEncoder = (
   try {
     return Object.freeze({
       ok: true,
-      value: JSON.stringify({ formatVersion: 2, project, trackViews }, null, 2),
+      value: JSON.stringify({ formatVersion: 3, project, trackViews }, null, 2),
     });
   } catch {
     return Object.freeze({

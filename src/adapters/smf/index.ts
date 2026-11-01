@@ -7,7 +7,12 @@ import {
   SMF_MAX_PPQ,
   validateProject,
 } from '../../core/model';
-import type { Diagnostic, LatticePitch, Result } from '../../core/model';
+import type {
+  Diagnostic,
+  LatticePitch,
+  PassthroughEvent,
+  Result,
+} from '../../core/model';
 import { pitchFromMidi } from '../../core/pitch';
 import type { PitchMappingError } from '../../core/pitch';
 import type {
@@ -371,7 +376,68 @@ function unsupportedKind(event: MidiEvent): string | null {
       return event.type;
     case 'unknownMeta':
       return `unknownMeta-${event.metatypeByte.toString(16).padStart(2, '0')}`;
+    default:
+      return (event as unknown as Readonly<{ type: string }>).type;
   }
+}
+
+function isRetainedEvent(event: MidiEvent): boolean {
+  switch (event.type) {
+    case 'controller':
+    case 'programChange':
+    case 'pitchBend':
+    case 'channelAftertouch':
+    case 'noteAftertouch':
+    case 'sysEx':
+    case 'endSysEx':
+    case 'sequenceNumber':
+    case 'text':
+    case 'copyrightNotice':
+    case 'instrumentName':
+    case 'lyrics':
+    case 'marker':
+    case 'cuePoint':
+    case 'channelPrefix':
+    case 'portPrefix':
+    case 'smpteOffset':
+    case 'keySignature':
+    case 'sequencerSpecific':
+    case 'unknownMeta':
+      return true;
+    default:
+      return false;
+  }
+}
+
+function isChannelEvent(event: MidiEvent): event is Extract<
+  MidiEvent,
+  {
+    type:
+      | 'controller'
+      | 'programChange'
+      | 'pitchBend'
+      | 'channelAftertouch'
+      | 'noteAftertouch';
+  }
+> {
+  return (
+    event.type === 'controller' ||
+    event.type === 'programChange' ||
+    event.type === 'pitchBend' ||
+    event.type === 'channelAftertouch' ||
+    event.type === 'noteAftertouch'
+  );
+}
+
+function toPassthroughEvent(event: MidiEvent, tick: number): PassthroughEvent {
+  const payload: Record<string, unknown> = {};
+  Object.entries(event).forEach(([key, value]) => {
+    if (key !== 'deltaTime') payload[key] = value;
+  });
+  return {
+    tick: tick as PassthroughEvent['tick'],
+    event: payload as Readonly<{ type: string } & Record<string, unknown>>,
+  };
 }
 
 export function importMidi(
@@ -387,6 +453,10 @@ export function importMidi(
     MapEntry<Readonly<{ numerator: number; denominator: number }>>
   >();
   const unsupportedCounts = new Map<string, number>();
+  const ignoredCounts = new Map<string, number>();
+  const retainedEvents: Array<
+    Readonly<{ event: MidiEvent; tick: number; trackIndex: number }>
+  > = [];
   const noteGroups = new Map<string, NoteGroup>();
   const channelSets = new Map<number, Set<number>>();
   const pitchCache = new Map<number, Result<LatticePitch, PitchMappingError>>();
@@ -464,6 +534,11 @@ export function importMidi(
       const kind = unsupportedKind(event);
       if (kind !== null) {
         unsupportedCounts.set(kind, (unsupportedCounts.get(kind) ?? 0) + 1);
+        if (isRetainedEvent(event)) {
+          retainedEvents.push({ event, tick, trackIndex: track.index });
+        } else {
+          ignoredCounts.set(kind, (ignoredCounts.get(kind) ?? 0) + 1);
+        }
       }
       if (event.type === 'controller' && event.controllerType === 64) {
         sustainDetected = true;
@@ -636,6 +711,7 @@ export function importMidi(
       name,
       midiChannel: group.channel,
       colorIndex,
+      passthrough: [] as PassthroughEvent[],
     };
   });
   if (outputTracks.length === 0) {
@@ -644,8 +720,34 @@ export function importMidi(
       name: 'Track 1',
       midiChannel: 0,
       colorIndex: 0,
+      passthrough: [],
     });
   }
+
+  const trackEventLists = new Map(
+    outputTracks.map((track) => [track.id, [] as PassthroughEvent[]]),
+  );
+  const trackBySourceChannel = new Map<string, (typeof outputTracks)[number]>();
+  outputTracks.forEach((track, index) => {
+    const group = sortedGroups[index]?.[1];
+    if (group !== undefined)
+      trackBySourceChannel.set(`${group.trackIndex}:${group.channel}`, track);
+  });
+  const conductorEvents: PassthroughEvent[] = [];
+  for (const { event, tick, trackIndex } of retainedEvents) {
+    const target = isChannelEvent(event)
+      ? trackBySourceChannel.get(`${trackIndex}:${event.channel}`)
+      : undefined;
+    const passthrough = toPassthroughEvent(event, tick);
+    if (target === undefined) {
+      conductorEvents.push(passthrough);
+    } else {
+      trackEventLists.get(target.id)?.push(passthrough);
+    }
+  }
+  outputTracks.forEach((track) => {
+    track.passthrough = trackEventLists.get(track.id) ?? [];
+  });
 
   const tempos = [...tempoByTick.values()].sort((a, b) => a.tick - b.tick);
   const meters = [...meterByTick.values()].sort((a, b) => a.tick - b.tick);
@@ -719,6 +821,17 @@ export function importMidi(
   for (const [kind, count] of [...unsupportedCounts.entries()].sort(
     ([a], [b]) => a.localeCompare(b),
   )) {
+    if (ignoredCounts.has(kind)) continue;
+    diagnostics.push({
+      code: `unsupported-${kind}`,
+      severity: 'warning',
+      message: `再生に使わない${unsupportedEventLabel(kind)}を ${count} 件保持しました。`,
+      noteIds: [],
+    });
+  }
+  for (const [kind, count] of [...ignoredCounts.entries()].sort(([a], [b]) =>
+    a.localeCompare(b),
+  )) {
     diagnostics.push({
       code: `unsupported-${kind}`,
       severity: 'warning',
@@ -739,7 +852,7 @@ export function importMidi(
       code: 'sustain-may-change-playback',
       severity: 'warning',
       message:
-        'Sustain (CC 64) を保持しないため、再生結果が変わる可能性があります。',
+        'Sustain (CC 64) を再生に使わないため、再生結果が変わる可能性があります。',
       noteIds: [],
     });
   }
@@ -756,11 +869,12 @@ export function importMidi(
     .sort((a, b) => a.note.start - b.note.start || a.order - b.order)
     .map(({ id, note }) => ({ id, ...note }));
   const projectResult = validateProject({
-    schemaVersion: 2,
+    schemaVersion: 3,
     title: options.title,
     ppq,
     space: options.space,
     tracks: outputTracks,
+    conductorEvents,
     notes,
     tempoMap: tempos.map(({ tick, value }) => ({
       at: tick,

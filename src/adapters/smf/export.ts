@@ -62,9 +62,9 @@ function toDeltaEvents(events: readonly TimedEvent[]): MidiEvent[] {
 function eventPriority(event: MidiEvent): number {
   if (event.type === 'trackName') return -1;
   if (event.type === 'noteOff') return 0;
-  if (event.type === 'noteOn') return 1;
+  if (event.type === 'noteOn') return 2;
   if (event.type === 'endOfTrack') return 3;
-  return 2;
+  return 1;
 }
 
 function noteGroups(notes: readonly ExportNote[]): Map<string, ExportNote[]> {
@@ -201,6 +201,13 @@ function conductorTrack(
     },
   ];
   events.push(...tempoEventsResult);
+  project.conductorEvents.forEach(({ tick, event }, order) => {
+    events.push({
+      tick,
+      order,
+      event: { ...event } as unknown as MidiEvent,
+    });
+  });
   const endTick = events.reduce(
     (latest, { tick }) => Math.max(latest, tick),
     0,
@@ -216,6 +223,8 @@ function conductorTrack(
 function noteTrack(
   trackName: string,
   notes: readonly ExportNote[],
+  passthrough: Project['tracks'][number]['passthrough'],
+  midiChannel: number,
 ): MidiEvent[] {
   const events: TimedEvent[] = [
     {
@@ -226,6 +235,17 @@ function noteTrack(
   ];
   let order = 0;
   let endTick = 0;
+  passthrough.forEach(({ tick, event }, eventOrder) => {
+    events.push({
+      tick,
+      order: eventOrder - passthrough.length,
+      event: {
+        ...event,
+        ...('channel' in event ? { channel: midiChannel } : {}),
+      } as unknown as MidiEvent,
+    });
+    endTick = Math.max(endTick, tick);
+  });
   for (const { channel, end, midi, note } of notes) {
     events.push({
       tick: note.start,
@@ -337,6 +357,8 @@ export const exportMidi = (
     noteTrack(
       track.name,
       finalNotes.filter(({ note }) => note.trackId === track.id),
+      track.passthrough,
+      track.midiChannel,
     ),
   );
   const data: MidiData = {

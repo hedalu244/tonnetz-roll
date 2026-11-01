@@ -79,6 +79,7 @@ describe('C09 SMF import', () => {
         name: 'Piano',
         midiChannel: 0,
         colorIndex: 0,
+        passthrough: [],
       },
     ]);
     expect(result.project.notes).toHaveLength(1);
@@ -508,7 +509,7 @@ describe('C09 SMF import', () => {
     });
   });
 
-  test('reports unsupported event counts and a separate sustain warning', () => {
+  test('retains unsupported events and reports a separate sustain warning', () => {
     const track = smfTrack(
       {
         deltaTime: 0,
@@ -525,7 +526,7 @@ describe('C09 SMF import', () => {
         value: 127,
       },
       { deltaTime: 0, type: 'programChange', channel: 0, programNumber: 4 },
-      { deltaTime: 0, type: 'pitchBend', channel: 0, value: 8192 },
+      { deltaTime: 0, type: 'pitchBend', channel: 0, value: 0 },
       { deltaTime: 0, type: 'channelAftertouch', channel: 0, amount: 5 },
       {
         deltaTime: 0,
@@ -546,35 +547,37 @@ describe('C09 SMF import', () => {
       expect.arrayContaining([
         expect.objectContaining({
           code: 'unsupported-controller',
-          message: '未対応のCC イベントを 2 件無視しました。',
+          message: '再生に使わないCC イベントを 2 件保持しました。',
         }),
         expect.objectContaining({
           code: 'unsupported-programChange',
-          message: '未対応のProgram Change イベントを 1 件無視しました。',
+          message: '再生に使わないProgram Change イベントを 1 件保持しました。',
         }),
         expect.objectContaining({
           code: 'unsupported-pitchBend',
-          message: '未対応のPitch Bend イベントを 1 件無視しました。',
+          message: '再生に使わないPitch Bend イベントを 1 件保持しました。',
         }),
         expect.objectContaining({
           code: 'unsupported-channelAftertouch',
-          message: '未対応のChannel Aftertouch イベントを 1 件無視しました。',
+          message:
+            '再生に使わないChannel Aftertouch イベントを 1 件保持しました。',
         }),
         expect.objectContaining({
           code: 'unsupported-noteAftertouch',
-          message: '未対応のNote Aftertouch イベントを 1 件無視しました。',
+          message:
+            '再生に使わないNote Aftertouch イベントを 1 件保持しました。',
         }),
         expect.objectContaining({
           code: 'unsupported-sysEx',
-          message: '未対応のSysEx イベントを 1 件無視しました。',
+          message: '再生に使わないSysEx イベントを 1 件保持しました。',
         }),
         expect.objectContaining({
           code: 'unsupported-keySignature',
-          message: '未対応の調号イベントを 1 件無視しました。',
+          message: '再生に使わない調号イベントを 1 件保持しました。',
         }),
         expect.objectContaining({
           code: 'unsupported-text',
-          message: '未対応のその他のイベント (text)を 1 件無視しました。',
+          message: '再生に使わないその他のイベント (text)を 1 件保持しました。',
         }),
         expect.objectContaining({
           code: 'sustain-may-change-playback',
@@ -582,9 +585,129 @@ describe('C09 SMF import', () => {
         }),
       ]),
     );
+    expect(result.project.tracks[0]?.passthrough).toEqual([
+      {
+        tick: 0,
+        event: { type: 'controller', channel: 0, controllerType: 1, value: 10 },
+      },
+      {
+        tick: 0,
+        event: {
+          type: 'controller',
+          channel: 0,
+          controllerType: 64,
+          value: 127,
+        },
+      },
+      {
+        tick: 0,
+        event: { type: 'programChange', channel: 0, programNumber: 4 },
+      },
+      { tick: 0, event: { type: 'pitchBend', channel: 0, value: 0 } },
+      {
+        tick: 0,
+        event: { type: 'channelAftertouch', channel: 0, amount: 5 },
+      },
+      {
+        tick: 0,
+        event: {
+          type: 'noteAftertouch',
+          channel: 0,
+          noteNumber: 60,
+          amount: 5,
+        },
+      },
+    ]);
+    expect(
+      result.project.conductorEvents.map(({ event }) => event.type),
+    ).toEqual(['sysEx', 'keySignature', 'text']);
     expect(
       result.diagnostics.some(({ code }) => code === 'unsupported-trackName'),
     ).toBe(false);
+  });
+
+  test('routes channel events without a matching note track to the conductor and keeps file order', () => {
+    const result = mustImport(
+      importTracks([
+        smfTrack(
+          {
+            deltaTime: 0,
+            type: 'controller',
+            channel: 1,
+            controllerType: 7,
+            value: 90,
+          },
+          { deltaTime: 0, type: 'programChange', channel: 1, programNumber: 5 },
+          { deltaTime: 0, type: 'pitchBend', channel: 1, value: 0 },
+          { deltaTime: 0, type: 'channelAftertouch', channel: 1, amount: 8 },
+          {
+            deltaTime: 0,
+            type: 'noteAftertouch',
+            channel: 1,
+            noteNumber: 60,
+            amount: 7,
+          },
+          { deltaTime: 0, type: 'sysEx', data: [1, 2] },
+          { deltaTime: 0, type: 'endSysEx', data: [3] },
+          { deltaTime: 0, type: 'sequenceNumber', number: 1 },
+          { deltaTime: 0, type: 'text', text: 'text' },
+          { deltaTime: 0, type: 'copyrightNotice', text: 'copyright' },
+          { deltaTime: 0, type: 'instrumentName', text: 'instrument' },
+          { deltaTime: 0, type: 'lyrics', text: 'lyrics' },
+          { deltaTime: 0, type: 'marker', text: 'marker' },
+          { deltaTime: 0, type: 'cuePoint', text: 'cue' },
+          { deltaTime: 0, type: 'keySignature', key: 2, scale: 0 },
+          {
+            deltaTime: 0,
+            type: 'smpteOffset',
+            frameRate: 25,
+            hour: 0,
+            min: 0,
+            sec: 0,
+            frame: 0,
+            subFrame: 0,
+          },
+          { deltaTime: 0, type: 'sequencerSpecific', data: [4, 5] },
+          { deltaTime: 0, type: 'channelPrefix', channel: 2 },
+          { deltaTime: 0, type: 'portPrefix', port: 1 },
+          { deltaTime: 0, type: 'unknownMeta', metatypeByte: 0x70, data: [6] },
+          smfEvent.noteOn(0, 0, 60, 90),
+          smfEvent.noteOff(10, 0, 60),
+        ),
+      ]),
+    );
+
+    expect(result.project.tracks[0]?.passthrough).toEqual([]);
+    expect(
+      result.project.conductorEvents.map(({ event }) => event.type),
+    ).toEqual([
+      'controller',
+      'programChange',
+      'pitchBend',
+      'channelAftertouch',
+      'noteAftertouch',
+      'sysEx',
+      'endSysEx',
+      'sequenceNumber',
+      'text',
+      'copyrightNotice',
+      'instrumentName',
+      'lyrics',
+      'marker',
+      'cuePoint',
+      'keySignature',
+      'smpteOffset',
+      'sequencerSpecific',
+      'channelPrefix',
+      'portPrefix',
+      'unknownMeta',
+    ]);
+    expect(result.project.conductorEvents.every(({ tick }) => tick === 0)).toBe(
+      true,
+    );
+    expect(result.project.conductorEvents[0]?.event).not.toHaveProperty(
+      'deltaTime',
+    );
   });
 
   test('preserves percussion channel 9 and reports its analysis and playback exclusion', () => {
@@ -639,6 +762,7 @@ describe('C09 SMF import', () => {
         name: 'Track 1',
         midiChannel: 0,
         colorIndex: 0,
+        passthrough: [],
       },
     ]);
     expect(result.project.notes).toEqual([]);
@@ -656,6 +780,7 @@ describe('C09 SMF import', () => {
         name: 'Track 1',
         midiChannel: 0,
         colorIndex: 0,
+        passthrough: [],
       },
     ]);
   });

@@ -42,7 +42,13 @@ function runId(value: string): RunId {
 }
 
 function makeTrack(id: string, midiChannel = 0): Track {
-  return { id: id as TrackId, name: id, midiChannel, colorIndex: 0 };
+  return {
+    id: id as TrackId,
+    name: id,
+    midiChannel,
+    colorIndex: 0,
+    passthrough: [],
+  };
 }
 
 function makeNote(

@@ -378,13 +378,20 @@ export function createDefaultSpace(): MusicalSpace {
 
 export function createDefaultProject(): Project {
   const project: Project = {
-    schemaVersion: 2,
+    schemaVersion: 3,
     title: 'Untitled',
     ppq: DEFAULT_PPQ,
     space: createDefaultSpace(),
     tracks: [
-      { id: DEFAULT_TRACK_ID, name: 'Track 1', midiChannel: 0, colorIndex: 0 },
+      {
+        id: DEFAULT_TRACK_ID,
+        name: 'Track 1',
+        midiChannel: 0,
+        colorIndex: 0,
+        passthrough: [],
+      },
     ],
+    conductorEvents: [],
     notes: [],
     tempoMap: [
       {

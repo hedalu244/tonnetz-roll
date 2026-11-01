@@ -18,6 +18,7 @@ import type {
   NoteErrorCode,
   NoteInput,
   NoteId,
+  PassthroughEvent,
   Project,
   PythagoreanMonzo,
   Ratio,
@@ -550,6 +551,12 @@ function readTracks(
       );
     }
 
+    const passthrough = readPassthroughEvents(
+      record.passthrough,
+      `${path}.passthrough`,
+      issues,
+    );
+
     result.push({
       id: id as TrackId,
       name: typeof name === 'string' ? name : '',
@@ -561,10 +568,92 @@ function readTracks(
         typeof colorIndex === 'number' && Number.isSafeInteger(colorIndex)
           ? colorIndex
           : 0,
+      passthrough,
     });
   });
 
   return result;
+}
+
+function cloneImmutable(
+  value: unknown,
+  seen = new WeakMap<object, unknown>(),
+): unknown {
+  if (typeof value !== 'object' || value === null) return value;
+  const previous = seen.get(value);
+  if (previous !== undefined) return previous;
+  if (Array.isArray(value)) {
+    const copy: unknown[] = [];
+    seen.set(value, copy);
+    value.forEach((item) => copy.push(cloneImmutable(item, seen)));
+    return Object.freeze(copy);
+  }
+  const copy: Record<string, unknown> = {};
+  seen.set(value, copy);
+  Object.entries(value).forEach(([key, item]) => {
+    copy[key] = cloneImmutable(item, seen);
+  });
+  return Object.freeze(copy);
+}
+
+function readPassthroughEvents(
+  value: unknown,
+  path: string,
+  issues: ValidationIssue[],
+): readonly PassthroughEvent[] {
+  const events = readArray(
+    value,
+    path,
+    'invalid-passthrough-events',
+    'passthrough は配列である必要があります。',
+    issues,
+  );
+  return events.map((rawEvent, index) => {
+    const eventPath = `${path}[${index}]`;
+    const record = readRecord(
+      rawEvent,
+      eventPath,
+      'invalid-passthrough-event',
+      'passthrough event はオブジェクトである必要があります。',
+      issues,
+    );
+    const tick = record.tick;
+    if (typeof tick !== 'number' || !Number.isSafeInteger(tick) || tick < 0) {
+      addIssue(
+        issues,
+        `${eventPath}.tick`,
+        'invalid-passthrough-tick',
+        'passthrough event の tick は非負の安全な整数である必要があります。',
+      );
+    }
+    const rawMidiEvent = record.event;
+    const midiEvent = readRecord(
+      rawMidiEvent,
+      `${eventPath}.event`,
+      'invalid-passthrough-event',
+      'passthrough event の event はオブジェクトである必要があります。',
+      issues,
+    );
+    if (typeof midiEvent.type !== 'string') {
+      addIssue(
+        issues,
+        `${eventPath}.event.type`,
+        'invalid-passthrough-event-type',
+        'passthrough event の type は文字列である必要があります。',
+      );
+    }
+    const immutableEvent = cloneImmutable(midiEvent) as Readonly<
+      { type: string } & Record<string, unknown>
+    >;
+    const safeTick =
+      typeof tick === 'number' && Number.isSafeInteger(tick) && tick >= 0
+        ? tick
+        : 0;
+    return {
+      tick: safeTick as Tick,
+      event: immutableEvent,
+    };
+  });
 }
 
 function readNotes(
@@ -972,12 +1061,12 @@ export function validateProject(
     return issueResult(issues);
   }
 
-  if (input.schemaVersion !== 2) {
+  if (input.schemaVersion !== 3) {
     addIssue(
       issues,
       'schemaVersion',
       'unsupported-schema-version',
-      'schemaVersion は 2 である必要があります。',
+      'schemaVersion は 3 である必要があります。',
     );
   }
   const title = input.title;
@@ -1007,6 +1096,11 @@ export function validateProject(
   const space = readSpace(input.space, issues);
   const trackIds = new Set<string>();
   const tracks = readTracks(input.tracks, issues, trackIds);
+  const conductorEvents = readPassthroughEvents(
+    input.conductorEvents,
+    'conductorEvents',
+    issues,
+  );
   const rawSpace = isRecord(input.space) ? input.space : undefined;
   const rawBasis =
     rawSpace !== undefined && isRecord(rawSpace.basis)
@@ -1027,11 +1121,12 @@ export function validateProject(
   }
 
   return ok({
-    schemaVersion: 2,
+    schemaVersion: 3,
     title: title as string,
     ppq: ppq as number,
     space,
     tracks,
+    conductorEvents,
     notes,
     tempoMap,
     meterMap,

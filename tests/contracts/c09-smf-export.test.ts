@@ -151,6 +151,7 @@ describe('C09 SMF export', () => {
               name: 'Bass',
               midiChannel: 1,
               colorIndex: 1,
+              passthrough: [],
             },
           ],
           notes: [
@@ -229,10 +230,21 @@ describe('C09 SMF export', () => {
     },
   );
 
-  test('writes note-off before note-on at a shared tick', () => {
+  test('writes note-off before passthrough and note-on at a shared tick', () => {
     const base = createProject();
     const project = deepFreeze(
       createProject({
+        tracks: [
+          {
+            ...base.tracks[0]!,
+            passthrough: [
+              {
+                tick: 120 as Tick,
+                event: { type: 'programChange', channel: 0, programNumber: 5 },
+              },
+            ],
+          },
+        ],
         notes: [
           note(base, 'next', {
             start: 120 as Tick,
@@ -247,7 +259,160 @@ describe('C09 SMF export', () => {
 
     expect(
       track.filter(({ tick }) => tick === 120).map(({ event }) => event.type),
-    ).toEqual(['noteOff', 'noteOn']);
+    ).toEqual(['noteOff', 'programChange', 'noteOn']);
+  });
+
+  test('round trips channel and conductor events at their original ticks', () => {
+    const base = createProject();
+    const project = deepFreeze(
+      createProject({
+        tracks: [
+          {
+            ...base.tracks[0]!,
+            midiChannel: 3,
+            passthrough: [
+              {
+                tick: 0 as Tick,
+                event: {
+                  type: 'controller',
+                  channel: 0,
+                  controllerType: 64,
+                  value: 127,
+                },
+              },
+              {
+                tick: 0 as Tick,
+                event: {
+                  type: 'programChange',
+                  channel: 0,
+                  programNumber: 12,
+                },
+              },
+              {
+                tick: 0 as Tick,
+                event: { type: 'pitchBend', channel: 0, value: 0 },
+              },
+            ],
+          },
+        ],
+        conductorEvents: [
+          { tick: 0 as Tick, event: { type: 'sysEx', data: [1, 2, 3] } },
+          { tick: 0 as Tick, event: { type: 'marker', text: 'Verse' } },
+          {
+            tick: 0 as Tick,
+            event: { type: 'keySignature', key: 2, scale: 0 },
+          },
+        ],
+      }),
+    );
+    const bytes = mustExport(project).bytes;
+    const parsed = parseMidi(bytes);
+    const trackEvents = atTicks(parsed.tracks[1]!);
+    const programIndex = trackEvents.findIndex(
+      ({ event }) => event.type === 'programChange',
+    );
+    const noteOnIndex = trackEvents.findIndex(
+      ({ event }) => event.type === 'noteOn',
+    );
+
+    expect(
+      trackEvents
+        .filter(({ tick }) => tick === 0)
+        .map(({ event }) => event.type),
+    ).toEqual([
+      'trackName',
+      'controller',
+      'programChange',
+      'pitchBend',
+      'noteOn',
+    ]);
+    expect(programIndex).toBeLessThan(noteOnIndex);
+    expect(
+      trackEvents
+        .filter(
+          ({ event }) =>
+            event.type === 'controller' ||
+            event.type === 'programChange' ||
+            event.type === 'pitchBend',
+        )
+        .map(({ event }) => ('channel' in event ? event.channel : null)),
+    ).toEqual([3, 3, 3]);
+    expect(
+      atTicks(parsed.tracks[0]!)
+        .filter(
+          ({ tick, event }) =>
+            tick === 0 &&
+            event.type !== 'trackName' &&
+            event.type !== 'setTempo' &&
+            event.type !== 'timeSignature' &&
+            event.type !== 'endOfTrack',
+        )
+        .map(({ event }) => event.type),
+    ).toEqual(['sysEx', 'marker', 'keySignature']);
+
+    const imported = importMidi(bytes, importOptions(project));
+    expect(imported.ok).toBe(true);
+    if (!imported.ok) throw new Error(imported.error.message);
+    expect(imported.value.project.tracks[0]?.midiChannel).toBe(3);
+    expect(
+      imported.value.project.tracks[0]?.passthrough.map(({ tick, event }) => [
+        tick,
+        event.type,
+      ]),
+    ).toEqual([
+      [0, 'controller'],
+      [0, 'programChange'],
+      [0, 'pitchBend'],
+    ]);
+    expect(
+      imported.value.project.conductorEvents.map(({ tick, event }) => [
+        tick,
+        event.type,
+      ]),
+    ).toEqual([
+      [0, 'sysEx'],
+      [0, 'marker'],
+      [0, 'keySignature'],
+    ]);
+  });
+
+  test('keeps passthrough ticks fixed when notes move and extends endOfTrack', () => {
+    const base = createProject();
+    const project = deepFreeze(
+      createProject({
+        tracks: [
+          {
+            ...base.tracks[0]!,
+            passthrough: [
+              {
+                tick: 800 as Tick,
+                event: {
+                  type: 'controller',
+                  channel: 0,
+                  controllerType: 1,
+                  value: 45,
+                },
+              },
+            ],
+          },
+        ],
+        notes: [note(base, 'moved-note', { start: 480 as Tick })],
+      }),
+    );
+    const bytes = mustExport(project).bytes;
+    const events = atTicks(parseMidi(bytes).tracks[1]!);
+    expect(
+      events.find(({ event }) => event.type === 'controller'),
+    ).toMatchObject({ tick: 800 });
+    expect(
+      events.find(({ event }) => event.type === 'endOfTrack'),
+    ).toMatchObject({ tick: 800 });
+
+    const imported = importMidi(bytes, importOptions(project));
+    expect(imported.ok).toBe(true);
+    if (!imported.ok) throw new Error(imported.error.message);
+    expect(imported.value.project.notes[0]?.start).toBe(480);
+    expect(imported.value.project.tracks[0]?.passthrough[0]?.tick).toBe(800);
   });
 
   test('writes empty and percussion tracks in project order', () => {
@@ -261,12 +426,14 @@ describe('C09 SMF export', () => {
             name: 'Empty',
             midiChannel: 1,
             colorIndex: 1,
+            passthrough: [],
           },
           {
             id: 'drums' as Note['trackId'],
             name: 'Drums',
             midiChannel: 9,
             colorIndex: 2,
+            passthrough: [],
           },
         ],
         notes: [
@@ -307,6 +474,7 @@ describe('C09 SMF export', () => {
             name: 'Other',
             midiChannel: 0,
             colorIndex: 1,
+            passthrough: [],
           },
         ],
         notes: [

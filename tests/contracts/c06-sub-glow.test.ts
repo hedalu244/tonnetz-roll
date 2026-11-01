@@ -121,6 +121,7 @@ describe('C06 sub-glow', () => {
       name: 'Track 2',
       midiChannel: 1,
       colorIndex: 1,
+      passthrough: [],
     };
     const project: Project = {
       ...base,
@@ -157,6 +158,7 @@ describe('C06 sub-glow', () => {
       name: 'Track 2',
       midiChannel: 1,
       colorIndex: 1,
+      passthrough: [],
     };
     const project: Project = {
       ...base,
@@ -262,12 +264,14 @@ describe('C06 sub-glow', () => {
       name: 'Hidden',
       midiChannel: 1,
       colorIndex: 1,
+      passthrough: [],
     };
     const drums: Track = {
       id: 'drums' as TrackId,
       name: 'Drums',
       midiChannel: 9,
       colorIndex: 2,
+      passthrough: [],
     };
     const project: Project = {
       ...base,

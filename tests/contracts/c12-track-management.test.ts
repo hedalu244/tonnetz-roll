@@ -42,7 +42,7 @@ function track(
   midiChannel: number,
   colorIndex: number,
 ): Track {
-  return { id: id as TrackId, name, midiChannel, colorIndex };
+  return { id: id as TrackId, name, midiChannel, colorIndex, passthrough: [] };
 }
 
 function makeAudio(waitForReady = false): AudioPort {
@@ -129,6 +129,7 @@ describe('C12 track management', () => {
       name: 'Track 2',
       midiChannel: 3,
       colorIndex: 1,
+      passthrough: [],
     });
     expect(snapshot.editor.session.editTrackId).toBe(added.id);
     expect(snapshot.dirty).toBe(true);
