@@ -1,6 +1,12 @@
 import type { EditorSession, EditorState } from '../application/editor';
-import type { Notice } from '../application/interaction';
-import type { Project } from '../core/model';
+import type {
+  GestureState,
+  HeadScrubState,
+  Notice,
+  StepInputState,
+} from '../application/interaction';
+import type { Note, NoteId, Project, TrackId } from '../core/model';
+import type { TimeAxis } from '../core/geometry';
 import type {
   AppConfig,
   AudioConfig,
@@ -18,6 +24,7 @@ import type {
   MidiDecoder,
   MidiEncoder,
   MidiInputPort,
+  MidiDeviceInfo,
   ProjectDecoder,
   ProjectEncoder,
   TimerPort,
@@ -68,4 +75,24 @@ export type EditorContext = {
   updateSession(changes: Partial<EditorSession>): void;
   isPlaybackLocked(): boolean;
   isGestureActive(): boolean;
+};
+
+export type EditorRuntimeState = {
+  gesture: GestureState;
+  headScrub: HeadScrubState;
+  headScrubAxis: TimeAxis | null;
+  headScrubBounds: Readonly<{ left: number; right: number }> | null;
+  clipboard: readonly Note[];
+  pendingPasteUnlock: readonly TrackId[] | null;
+  pendingPasteNotes: readonly Note[] | null;
+  stepInput: StepInputState;
+  midiDevices: readonly MidiDeviceInfo[];
+  midiDeviceId: string | null;
+  midiRefreshOperation: number;
+  midiConnectionOperation: number;
+  rollPresses: readonly [NoteId | null, NoteId | null];
+};
+
+export type EditorRuntimeContext = EditorContext & {
+  readonly state: EditorRuntimeState;
 };

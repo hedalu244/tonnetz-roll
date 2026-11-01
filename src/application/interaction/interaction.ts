@@ -430,66 +430,86 @@ function transition(
   return Object.freeze({ state, commit, audition });
 }
 
-function snapshotContext(context: GestureStart): GestureStart {
-  if (context.kind === 'marquee') {
-    return Object.freeze({
-      ...context,
-      startPoint: Object.freeze({ ...context.startPoint }),
-      baseSelection: Object.freeze([...context.baseSelection]),
-      candidates: Object.freeze(
-        context.candidates.map((candidate) =>
-          Object.freeze({
-            id: candidate.id,
-            rect: Object.freeze({ ...candidate.rect }),
-          }),
-        ),
+function snapshotMarqueeContext(
+  context: Extract<GestureStart, { kind: 'marquee' }>,
+): Extract<GestureStart, { kind: 'marquee' }> {
+  return Object.freeze({
+    ...context,
+    startPoint: Object.freeze({ ...context.startPoint }),
+    baseSelection: Object.freeze([...context.baseSelection]),
+    candidates: Object.freeze(
+      context.candidates.map((candidate) =>
+        Object.freeze({
+          id: candidate.id,
+          rect: Object.freeze({ ...candidate.rect }),
+        }),
       ),
-      bounds: Object.freeze({ ...context.bounds }),
-    });
-  }
-  if (context.kind === 'time-range') {
-    return Object.freeze({
-      ...context,
-      startPoint: Object.freeze({ ...context.startPoint }),
-      baseSelection: Object.freeze([...context.baseSelection]),
-      candidates: Object.freeze(
-        context.candidates.map((candidate) => Object.freeze({ ...candidate })),
-      ),
-      bounds: Object.freeze({ ...context.bounds }),
-    });
-  }
-  if (context.kind === 'loop-range') {
-    return Object.freeze({
-      ...context,
-      startPoint: Object.freeze({ ...context.startPoint }),
-      timeAxis: Object.freeze({ ...context.timeAxis }),
-      snap: Object.freeze({
-        ...context.snap,
-        grid: Object.freeze({ ...context.snap.grid }),
-      }),
-      bounds: Object.freeze({ ...context.bounds }),
-    });
-  }
-  if (context.kind === 'velocity') {
-    return Object.freeze({
-      ...context,
-      startPoint: Object.freeze({ ...context.startPoint }),
-      targets: Object.freeze([...context.targets]),
-      area: Object.freeze({ ...context.area }),
-    });
-  }
-  if (context.kind !== 'input') {
-    return Object.freeze({
-      ...context,
-      startPoint: Object.freeze({ ...context.startPoint }),
-      targets: Object.freeze([...context.targets]),
-      copyIds: Object.freeze([...context.copyIds]),
-      clickSelection:
-        context.clickSelection === null
-          ? null
-          : Object.freeze([...context.clickSelection]),
-    });
-  }
+    ),
+    bounds: Object.freeze({ ...context.bounds }),
+  });
+}
+
+function snapshotTimeRangeContext(
+  context: Extract<GestureStart, { kind: 'time-range' }>,
+): Extract<GestureStart, { kind: 'time-range' }> {
+  return Object.freeze({
+    ...context,
+    startPoint: Object.freeze({ ...context.startPoint }),
+    baseSelection: Object.freeze([...context.baseSelection]),
+    candidates: Object.freeze(
+      context.candidates.map((candidate) => Object.freeze({ ...candidate })),
+    ),
+    bounds: Object.freeze({ ...context.bounds }),
+  });
+}
+
+function snapshotLoopRangeContext(
+  context: Extract<GestureStart, { kind: 'loop-range' }>,
+): Extract<GestureStart, { kind: 'loop-range' }> {
+  return Object.freeze({
+    ...context,
+    startPoint: Object.freeze({ ...context.startPoint }),
+    timeAxis: Object.freeze({ ...context.timeAxis }),
+    snap: Object.freeze({
+      ...context.snap,
+      grid: Object.freeze({ ...context.snap.grid }),
+    }),
+    bounds: Object.freeze({ ...context.bounds }),
+  });
+}
+
+function snapshotVelocityContext(
+  context: Extract<GestureStart, { kind: 'velocity' }>,
+): Extract<GestureStart, { kind: 'velocity' }> {
+  return Object.freeze({
+    ...context,
+    startPoint: Object.freeze({ ...context.startPoint }),
+    targets: Object.freeze([...context.targets]),
+    area: Object.freeze({ ...context.area }),
+  });
+}
+
+function snapshotNoteEditContext(
+  context: Exclude<
+    GestureStart,
+    { kind: 'input' | 'marquee' | 'time-range' | 'loop-range' | 'velocity' }
+  >,
+): typeof context {
+  return Object.freeze({
+    ...context,
+    startPoint: Object.freeze({ ...context.startPoint }),
+    targets: Object.freeze([...context.targets]),
+    copyIds: Object.freeze([...context.copyIds]),
+    clickSelection:
+      context.clickSelection === null
+        ? null
+        : Object.freeze([...context.clickSelection]),
+  });
+}
+
+function snapshotInputContext(
+  context: Extract<GestureStart, { kind: 'input' }>,
+): Extract<GestureStart, { kind: 'input' }> {
   return Object.freeze({
     ...context,
     startPoint: Object.freeze({ ...context.startPoint }),
@@ -502,6 +522,23 @@ function snapshotContext(context: GestureStart): GestureStart {
       snap: Object.freeze({ ...context.durationPolicy.snap }),
     }),
   });
+}
+
+function snapshotContext(context: GestureStart): GestureStart {
+  switch (context.kind) {
+    case 'marquee':
+      return snapshotMarqueeContext(context);
+    case 'time-range':
+      return snapshotTimeRangeContext(context);
+    case 'loop-range':
+      return snapshotLoopRangeContext(context);
+    case 'velocity':
+      return snapshotVelocityContext(context);
+    case 'input':
+      return snapshotInputContext(context);
+    default:
+      return snapshotNoteEditContext(context);
+  }
 }
 
 function previewFor(context: NoteInputStart, span: DragSpan): NotePreview {
