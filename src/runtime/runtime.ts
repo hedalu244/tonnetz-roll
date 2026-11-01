@@ -30,14 +30,6 @@ import type {
   TrackView,
 } from '../application/editor';
 import type { EditCommand } from '../core/edit';
-import type {
-  AppConfig,
-  AudioConfig,
-  InteractionConfig,
-  UserPreferences,
-  ViewConfig,
-} from '../application/config';
-import { applyConfigPatch } from '../application/config';
 import {
   buildScene,
   buildViewGeometry,
@@ -71,7 +63,6 @@ import {
 } from '../application/interaction';
 import type {
   AppSnapshot,
-  AuditionRequest,
   CancelReason,
   EditorController,
   EditorIntent,
@@ -87,14 +78,11 @@ import type {
   StepInputState,
 } from '../application/interaction';
 import {
-  makeAudioSeconds,
   makeDuration,
   makeNoteId,
-  makeRunId,
   makeTrackId,
   makeTick,
   makeVelocity,
-  makeVoiceId,
   GM_PERCUSSION_CHANNEL,
   MIDI_CHANNEL_MAX,
   isPercussionTrack,
@@ -102,14 +90,11 @@ import {
   type TempoPoint,
 } from '../core/model';
 import type {
-  AudioSeconds,
   LatticePitch,
   MidiNote,
   Note,
   NoteId,
   Project,
-  Result,
-  RunId,
   Track,
   Tick,
   TrackId,
@@ -134,92 +119,18 @@ import {
   withoutMeterPoint,
   withoutTempoPoint,
 } from '../core/timeline';
-import {
-  pitchFromMidi,
-  pitchOffset,
-  pitchToMidi,
-  resolvePitch,
-  inspectPitchSpace,
-} from '../core/pitch';
-import type { MidiPitchReference } from '../core/pitch';
-import type {
-  AudioPort,
-  AutosavePort,
-  AutosaveRecord,
-  ConfigStoragePort,
-  FileError,
-  FilePort,
-  MidiDecoder,
-  MidiEncoder,
-  OpenedFile,
-  ProjectDecoder,
-  ProjectEncoder,
-  TimerPort,
-  VoicePlan,
-  MidiInputPort,
-  MidiInputEvent,
-  MidiDeviceInfo,
-} from '../ports';
-import type { AudioError } from '../ports';
-import {
-  playbackTick,
-  planWindow,
-  metronomeVoices,
-  startTransport,
-  sustainedVoiceIds,
-  transportEndsAt,
-} from '../application/transport';
-import type { TransportState } from '../application/transport';
-import {
-  encodeProjectSaveFile,
-  projectTitleFromFileName,
-} from './project-file';
-
-export type EditorPorts = Readonly<{
-  nextNoteId: () => string;
-  nextTrackId: () => string;
-  audio: AudioPort;
-  timers: TimerPort;
-  nextRunId: () => string;
-  files: FilePort;
-  autosave: AutosavePort;
-  decodeMidi: MidiDecoder;
-  decodeProject: ProjectDecoder;
-  encodeProject: ProjectEncoder;
-  encodeMidi: MidiEncoder;
-  config: ConfigStoragePort;
-  midiInput: MidiInputPort;
-}>;
-
-export type EditorInitialState = Readonly<{
-  project: Project;
-  createNewProject: () => Project;
-  session: EditorSession;
-  view: ViewConfig;
-  interaction: InteractionConfig;
-  audio: AudioConfig;
-  midiReference: MidiPitchReference;
-  size: SceneSize;
-  config: AppConfig;
-  initialNotices: readonly string[];
-  autosaveDelayMs: number;
-  recovered: AutosaveRecord | null;
-}>;
+import { pitchFromMidi, pitchOffset, pitchToMidi } from '../core/pitch';
+import type { MidiInputPort, MidiInputEvent, MidiDeviceInfo } from '../ports';
+import { createAudition } from './audition';
+import { createAutosave } from './autosave';
+import type { EditorContext, EditorInitialState, EditorPorts } from './context';
+export type { EditorInitialState, EditorPorts } from './context';
+import { createPlayback } from './playback';
+import { createProjectFile } from './project-file';
+import { createSettings } from './settings';
 
 const IDLE_GESTURE: GestureState = Object.freeze({ status: 'idle' });
 const IDLE_HEAD_SCRUB: HeadScrubState = Object.freeze({ status: 'idle' });
-const STOPPED_TRANSPORT: TransportState = Object.freeze({ status: 'stopped' });
-type PendingReplacement =
-  'new' | 'open-project' | 'open-midi' | 'dropped-file' | null;
-type PendingDroppedFile = Readonly<{
-  kind: 'project' | 'midi';
-  file: OpenedFile;
-  projection: ReturnType<typeof representativeProjection> | null;
-}>;
-type OpenFileProjection = Readonly<{
-  operation: number;
-  value: ReturnType<typeof representativeProjection> | null;
-}>;
 
 type AutoScrollState = {
   pointerId: number;
@@ -334,10 +245,6 @@ export function createEditor(
   let savedProject = initial.project;
   let fileName = initial.project.title;
   let recoveredRecord = initial.recovered;
-  let autosaveTimerCleanup: (() => void) | null = null;
-  let autosaveQueue = Promise.resolve();
-  let autosaveReplacementClearQueued = false;
-  let hasSaveTarget = false;
   let gesture: GestureState = IDLE_GESTURE;
   let headScrub: HeadScrubState = IDLE_HEAD_SCRUB;
   let headScrubAxis: TimeAxis | null = null;
@@ -353,30 +260,11 @@ export function createEditor(
     ),
   );
   let noticeIndex = notices.length;
-  let config = initial.config;
-  let configWriteFailedNotified = false;
-  let autosaveWriteFailedNotified = false;
-  let configWriteQueue = Promise.resolve();
   let disposed = false;
-  let transport: TransportState = STOPPED_TRANSPORT;
-  let playHead: number | null = null;
-  let playbackPending = false;
-  let playbackOperation = 0;
-  let auditionOperation = 0;
-  let auditionRun: RunId | null = null;
-  let auditionStartedAt: AudioSeconds | null = null;
-  let auditionReleased = false;
-  let pendingReplacement: PendingReplacement = null;
-  let pendingDroppedFile: PendingDroppedFile | null = null;
-  let openFileProjection: OpenFileProjection | null = null;
   let autoScroll: AutoScrollState | null = null;
   let clipboard: readonly Note[] = Object.freeze([]);
   let pendingPasteUnlock: readonly TrackId[] | null = null;
   let pendingPasteNotes: readonly Note[] | null = null;
-  let loading = false;
-  let fileOpenOperation = 0;
-  let playbackPlannedUntil = 0;
-  let playbackCleanups: (() => void)[] = [];
   let rollPresses: readonly [NoteId | null, NoteId | null] = [null, null];
   let stepInput: StepInputState = emptyStepInputState();
   let midiDevices: readonly MidiDeviceInfo[] = Object.freeze([]);
@@ -384,6 +272,74 @@ export function createEditor(
   let midiRefreshOperation = 0;
   let midiConnectionOperation = 0;
   const listeners = new Set<() => void>();
+  let snapshot: AppSnapshot;
+  let playbackIsLocked = () => false;
+  const context: EditorContext = {
+    initial,
+    ports,
+    get editor() {
+      return editor;
+    },
+    set editor(value) {
+      editor = value;
+    },
+    get size() {
+      return size;
+    },
+    set size(value) {
+      size = value;
+    },
+    get disposed() {
+      return disposed;
+    },
+    set disposed(value) {
+      disposed = value;
+    },
+    get savedProject() {
+      return savedProject;
+    },
+    set savedProject(value) {
+      savedProject = value;
+    },
+    get fileName() {
+      return fileName;
+    },
+    set fileName(value) {
+      fileName = value;
+    },
+    get recoveredRecord() {
+      return recoveredRecord;
+    },
+    set recoveredRecord(value) {
+      recoveredRecord = value;
+    },
+    addNotice,
+    publishSnapshot,
+    updateSession,
+    isPlaybackLocked: () => playbackIsLocked(),
+    isGestureActive,
+  };
+  const settings = createSettings(context);
+  const autosave = createAutosave(context);
+  const audition = createAudition(context);
+  const { handleAudition, stopAudition } = audition;
+  const playback = createPlayback(context, {
+    preparePlayback(): void {
+      clearStepInput();
+      if (gesture.status === 'active')
+        applyGestureInput({ type: 'cancel', reason: 'playback-start' });
+    },
+    stopAudition,
+    pagePlaybackHead,
+  });
+  playbackIsLocked = playback.isLocked;
+  const projectFile = createProjectFile(context, {
+    getSnapshot: () => snapshot,
+    cancelHeadScrub,
+    stopForReplacement,
+    centeredScrollY,
+    autosave,
+  });
 
   function midiInputSnapshot() {
     return Object.freeze({
@@ -394,7 +350,7 @@ export function createEditor(
   }
 
   function isPlaybackLocked(): boolean {
-    return playbackPending || transport.status === 'playing';
+    return playback.isLocked();
   }
 
   function isGestureActive(): boolean {
@@ -451,8 +407,9 @@ export function createEditor(
       hiddenNoteIds: gestureHiddenNoteIds(gesture),
       velocityPreview: gestureVelocities(gesture),
       marquee: sceneMarquee(),
-      displayHead: playHead ?? movingHead ?? editor.session.editHead,
-      playHead,
+      displayHead:
+        playback.getPlayHead() ?? movingHead ?? editor.session.editHead,
+      playHead: playback.getPlayHead(),
       view: initial.view,
       midiReference: initial.midiReference,
       size,
@@ -476,10 +433,10 @@ export function createEditor(
       playing: isPlaybackLocked(),
       canUndo: canUndo(editor),
       canRedo: canRedo(editor),
-      pendingReplace: pendingReplacement !== null,
-      pendingRecovery: recoveredRecord?.fileName ?? null,
-      dirty: editor.project !== savedProject,
-      fileName,
+      pendingReplace: projectFile.comparisonState().pendingReplacement !== null,
+      pendingRecovery: context.recoveredRecord?.fileName ?? null,
+      dirty: editor.project !== context.savedProject,
+      fileName: context.fileName,
       canPaste: clipboard.length > 0,
       pendingPasteUnlock:
         pendingPasteUnlock === null
@@ -491,7 +448,7 @@ export function createEditor(
                     ?.name ?? id,
               ),
             ),
-      loading,
+      loading: projectFile.loading,
       notices,
       midiInput: midiInputSnapshot(),
       headTempo: Object.freeze({
@@ -507,7 +464,7 @@ export function createEditor(
     });
   }
 
-  let snapshot = makeSnapshot();
+  snapshot = makeSnapshot();
 
   function publishIfChanged(
     previousEditor: EditorState,
@@ -515,42 +472,32 @@ export function createEditor(
     previousHeadScrub: HeadScrubState,
     previousSize: SceneSize,
     previousNotices: readonly Notice[],
-    previousTransport: TransportState,
-    previousPlaybackLocked: boolean,
-    previousPlayHead: number | null,
-    previousPendingReplacement: PendingReplacement,
-    previousPendingRecovery: string | null,
-    previousSavedProject: Project,
-    previousFileName: string,
-    previousLoading: boolean,
+    previousPlayback: ReturnType<typeof playback.comparisonState>,
+    previousProjectFile: ReturnType<typeof projectFile.comparisonState>,
     previousClipboard: readonly Note[],
     previousPendingPasteUnlock: readonly TrackId[] | null,
     previousMidiDeviceId: string | null,
     previousMidiDevices: readonly MidiDeviceInfo[],
   ): void {
-    if (previousEditor.project !== editor.project) {
-      if (editor.project !== savedProject) {
-        scheduleAutosave(editor.project);
-      } else {
-        stopAutosaveTimer();
-        if (!autosaveReplacementClearQueued) queueAutosaveClear();
-      }
-      autosaveReplacementClearQueued = false;
-    }
+    autosave.onProjectChanged(previousEditor.project, editor.project);
+    const currentPlayback = playback.comparisonState();
+    const currentProjectFile = projectFile.comparisonState();
     if (
       previousEditor === editor &&
       previousGesture === gesture &&
       previousHeadScrub === headScrub &&
       sameSize(previousSize, size) &&
       previousNotices === notices &&
-      previousTransport === transport &&
-      previousPlaybackLocked === isPlaybackLocked() &&
-      previousPlayHead === playHead &&
-      previousPendingReplacement === pendingReplacement &&
-      previousPendingRecovery === (recoveredRecord?.fileName ?? null) &&
-      previousSavedProject === savedProject &&
-      previousFileName === fileName &&
-      previousLoading === loading &&
+      previousPlayback.transport === currentPlayback.transport &&
+      previousPlayback.locked === currentPlayback.locked &&
+      previousPlayback.playHead === currentPlayback.playHead &&
+      previousProjectFile.pendingReplacement ===
+        currentProjectFile.pendingReplacement &&
+      previousProjectFile.pendingRecovery ===
+        currentProjectFile.pendingRecovery &&
+      previousProjectFile.savedProject === currentProjectFile.savedProject &&
+      previousProjectFile.fileName === currentProjectFile.fileName &&
+      previousProjectFile.loading === currentProjectFile.loading &&
       previousClipboard === clipboard &&
       previousPendingPasteUnlock === pendingPasteUnlock &&
       previousMidiDeviceId === midiDeviceId &&
@@ -563,7 +510,7 @@ export function createEditor(
 
   function publishSnapshot(): void {
     if (disposed) return;
-    autosaveReplacementClearQueued = false;
+    autosave.onSnapshotPublished();
     snapshot = makeSnapshot();
     for (const listener of [...listeners]) {
       if (listeners.has(listener)) listener();
@@ -583,146 +530,6 @@ export function createEditor(
         message,
       }),
     ]);
-  }
-
-  function stopAutosaveTimer(): void {
-    autosaveTimerCleanup?.();
-    autosaveTimerCleanup = null;
-  }
-
-  function enqueueAutosave(task: () => Promise<void>): void {
-    autosaveQueue = autosaveQueue
-      .then(async () => {
-        if (disposed) return;
-        await task();
-      })
-      .catch(() => {
-        if (disposed) return;
-        addNotice('自動保存を実行できませんでした。');
-        publishSnapshot();
-      });
-  }
-
-  async function clearAutosaveRecord(): Promise<void> {
-    let cleared: Awaited<ReturnType<AutosavePort['clear']>>;
-    try {
-      cleared = await ports.autosave.clear();
-    } catch {
-      cleared = {
-        ok: false,
-        error: {
-          code: 'WriteFailed',
-          message: '自動保存を消去できませんでした。',
-        },
-      };
-    }
-    if (!disposed && !cleared.ok) {
-      addNotice(cleared.error.message);
-      publishSnapshot();
-    }
-  }
-
-  function queueAutosaveClear(): void {
-    enqueueAutosave(clearAutosaveRecord);
-  }
-
-  function scheduleAutosave(project: Project): void {
-    stopAutosaveTimer();
-    autosaveTimerCleanup = ports.timers.after(initial.autosaveDelayMs, () => {
-      autosaveTimerCleanup = null;
-      if (disposed || editor.project !== project || project === savedProject)
-        return;
-      let encoded: ReturnType<EditorPorts['encodeProject']>;
-      try {
-        encoded = ports.encodeProject(project, editor.session.trackViews);
-      } catch {
-        addNotice('自動保存用のプロジェクトを作成できませんでした。');
-        publishSnapshot();
-        return;
-      }
-      if (!encoded.ok) {
-        addNotice(encoded.error.message);
-        publishSnapshot();
-        return;
-      }
-      const record = Object.freeze({ fileName, text: encoded.value });
-      enqueueAutosave(async () => {
-        if (disposed || editor.project !== project || project === savedProject)
-          return;
-        let written: Awaited<ReturnType<AutosavePort['write']>>;
-        try {
-          written = await ports.autosave.write(record);
-        } catch {
-          written = {
-            ok: false,
-            error: {
-              code: 'WriteFailed',
-              message: '自動保存を書き込めませんでした。',
-            },
-          };
-        }
-        if (disposed || editor.project !== project) return;
-        if (!written.ok) {
-          if (!autosaveWriteFailedNotified) addNotice(written.error.message);
-          autosaveWriteFailedNotified = true;
-          publishSnapshot();
-          return;
-        }
-        autosaveWriteFailedNotified = false;
-        stopAutosaveTimer();
-      });
-    });
-  }
-
-  function sameGrid(
-    left: EditorSession['grid'],
-    right: EditorSession['grid'],
-  ): boolean {
-    return (
-      left.noteQuarters === right.noteQuarters &&
-      left.kind === right.kind &&
-      left.swing === right.swing
-    );
-  }
-
-  function persistConfig(nextConfig: AppConfig): void {
-    configWriteQueue = configWriteQueue.then(async () => {
-      let saved: Awaited<ReturnType<ConfigStoragePort['write']>>;
-      try {
-        saved = await ports.config.write(nextConfig);
-      } catch {
-        saved = {
-          ok: false,
-          error: {
-            code: 'WriteFailed',
-            message: '設定を保存できませんでした。',
-          },
-        };
-      }
-      if (disposed) return;
-      if (!saved.ok) {
-        if (!configWriteFailedNotified) addNotice(saved.error.message);
-        configWriteFailedNotified = true;
-        publishSnapshot();
-        return;
-      }
-      configWriteFailedNotified = false;
-    });
-  }
-
-  function clearPlaybackTimers(): void {
-    const cleanups = playbackCleanups;
-    playbackCleanups = [];
-    for (const cleanup of cleanups) cleanup();
-  }
-
-  function stopAudition(): void {
-    auditionOperation += 1;
-    const run = auditionRun;
-    auditionRun = null;
-    auditionStartedAt = null;
-    auditionReleased = false;
-    if (run !== null) ports.audio.cancelRun(run, ports.audio.now());
   }
 
   function clearStepInput(): void {
@@ -817,301 +624,6 @@ export function createEditor(
     clearStepInput();
   }
 
-  function stopPlayback(publish = true): void {
-    playbackOperation += 1;
-    playbackPending = false;
-    const current = transport;
-    const wasPlaying = current.status === 'playing';
-    if (wasPlaying) {
-      transport = STOPPED_TRANSPORT;
-      playHead = null;
-      clearPlaybackTimers();
-      ports.audio.cancelRun(current.runId, ports.audio.now());
-    }
-    if (wasPlaying && publish) publishSnapshot();
-  }
-
-  function stopWithNotice(message: string): void {
-    addNotice(message);
-    stopPlayback(false);
-    publishSnapshot();
-  }
-
-  function scheduleWindow(
-    state: Extract<TransportState, { status: 'playing' }>,
-    from: number,
-    to: number,
-    isInitial: boolean,
-  ): boolean {
-    const fromTime = makeAudioSeconds(from);
-    const toTime = makeAudioSeconds(to);
-    if (!fromTime.ok || !toTime.ok) {
-      stopWithNotice('再生時刻を計算できません。');
-      return false;
-    }
-    const options = {
-      includeSustainedAtStart: true,
-      audibleTrackIds: audibleTrackIds(editor.project, editor.session),
-      metronome: editor.session.metronomeEnabled,
-    } as const;
-    const range = {
-      from: fromTime.value,
-      to: toTime.value,
-      initial: isInitial,
-    } as const;
-    const noteVoices = planWindow(state, range, options);
-    const velocity = makeVelocity(initial.audio.metronomeVelocity);
-    const clickVoices =
-      options.metronome && velocity.ok
-        ? metronomeVoices(state, range, {
-            barHz: initial.audio.metronomeBarHz,
-            beatHz: initial.audio.metronomeBeatHz,
-            seconds: initial.audio.metronomeClickSeconds,
-            velocity: velocity.value,
-          })
-        : Object.freeze([]);
-    const voices = Object.freeze(
-      [...noteVoices, ...clickVoices].sort(
-        (left, right) => left.startsAt - right.startsAt,
-      ),
-    );
-    const result = ports.audio.schedule(state.runId, voices);
-    if (!result.ok) {
-      ports.audio.cancelRun(state.runId, ports.audio.now());
-      stopWithNotice(result.error.message);
-      return false;
-    }
-    return true;
-  }
-
-  function scheduleNextWindow(runId: RunId): void {
-    if (disposed || transport.status !== 'playing' || transport.runId !== runId)
-      return;
-    const state = transport;
-    const now = ports.audio.now();
-    if (now >= transportEndsAt(state)) {
-      stopPlayback();
-      return;
-    }
-    const ahead = initial.audio.scheduleAheadSeconds;
-    if (now - playbackPlannedUntil >= ahead) {
-      stopWithNotice('再生タイマーが停止したため、再生を終了しました。');
-      return;
-    }
-    const to = Math.min(now + ahead, transportEndsAt(state));
-    if (to <= playbackPlannedUntil) {
-      const readiness = ports.audio.schedule(runId, []);
-      if (!readiness.ok) stopWithNotice(readiness.error.message);
-      return;
-    }
-    const from = playbackPlannedUntil;
-    if (!scheduleWindow(state, from, to, false)) return;
-    playbackPlannedUntil = to;
-  }
-
-  function updatePlaybackHead(runId: RunId): void {
-    if (disposed || transport.status !== 'playing' || transport.runId !== runId)
-      return;
-    const state = transport;
-    const now = ports.audio.now();
-    if (now >= transportEndsAt(state)) {
-      stopPlayback();
-      return;
-    }
-    const next = playbackTick(state, now);
-    if (next === null || next === playHead) return;
-    const nextTick = makeTick(Math.floor(next));
-    if (!nextTick.ok) return;
-    playHead = next;
-    pagePlaybackHead(nextTick.value);
-    publishSnapshot();
-  }
-
-  function activatePlayback(
-    state: Extract<TransportState, { status: 'playing' }>,
-  ): void {
-    transport = state;
-    playHead = state.startTick;
-    pagePlaybackHead(state.startTick);
-    const initialTo = Math.min(
-      state.audioStartedAt + initial.audio.scheduleAheadSeconds,
-      transportEndsAt(state),
-    );
-    if (!scheduleWindow(state, state.audioStartedAt, initialTo, true)) return;
-    playbackPlannedUntil = initialTo;
-    const cleanups: (() => void)[] = [];
-    try {
-      cleanups.push(
-        ports.timers.every(initial.audio.schedulerIntervalMs, () =>
-          scheduleNextWindow(state.runId),
-        ),
-      );
-      cleanups.push(
-        ports.timers.onFrame(() => updatePlaybackHead(state.runId)),
-      );
-      playbackCleanups = cleanups;
-    } catch {
-      for (const cleanup of cleanups) cleanup();
-      stopWithNotice('再生タイマーを開始できません。');
-      return;
-    }
-    publishSnapshot();
-  }
-
-  function startPlayback(): void {
-    if (isPlaybackLocked() || disposed) return;
-    clearStepInput();
-    if (gesture.status === 'active')
-      applyGestureInput({ type: 'cancel', reason: 'playback-start' });
-    stopAudition();
-    playbackOperation += 1;
-    const operation = playbackOperation;
-    playbackPending = true;
-    const madeRunId = makeRunId(ports.nextRunId());
-    if (!madeRunId.ok) {
-      playbackPending = false;
-      addNotice(madeRunId.error.message);
-      publishSnapshot();
-      return;
-    }
-    const runId = madeRunId.value;
-    void (async () => {
-      let ready: Result<void, AudioError> | null;
-      try {
-        ready = await ports.audio.ensureReady();
-      } catch {
-        ready = null;
-      }
-      if (disposed || operation !== playbackOperation) return;
-      playbackPending = false;
-      if (ready === null || !ready.ok) {
-        addNotice(ready?.error.message ?? '音声を初期化できませんでした。');
-        publishSnapshot();
-        return;
-      }
-      const now = ports.audio.now();
-      const startTime = makeAudioSeconds(now + initial.audio.startLeadSeconds);
-      if (!startTime.ok) {
-        addNotice(startTime.error.message);
-        publishSnapshot();
-        return;
-      }
-      const state = startTransport(
-        editor.project,
-        editor.session.editHead,
-        runId,
-        startTime.value,
-        editor.session.loopEnabled ? editor.session.loop : null,
-      );
-      if (state === null) {
-        publishSnapshot();
-        return;
-      }
-      activatePlayback(state);
-    })();
-  }
-
-  function togglePlayback(publish = true): void {
-    if (isPlaybackLocked()) {
-      stopPlayback(publish);
-      return;
-    }
-    startPlayback();
-  }
-
-  function handleAudition(request: AuditionRequest | null): void {
-    if (request === null) return;
-    if (request.type === 'stop') {
-      if (request.mode === 'cut') {
-        stopAudition();
-      } else if (auditionRun !== null) {
-        auditionReleased = true;
-        if (auditionStartedAt !== null) {
-          const minEnd = makeAudioSeconds(
-            auditionStartedAt + initial.audio.auditionMinSeconds,
-          );
-          if (!minEnd.ok) {
-            addNotice(minEnd.error.message);
-            return;
-          }
-          const now = ports.audio.now();
-          ports.audio.cancelRun(
-            auditionRun,
-            now > minEnd.value ? now : minEnd.value,
-          );
-        }
-      }
-      return;
-    }
-    if (isPlaybackLocked() || disposed) return;
-    stopAudition();
-    const operation = ++auditionOperation;
-    const madeRunId = makeRunId(ports.nextRunId());
-    if (!madeRunId.ok) {
-      addNotice(madeRunId.error.message);
-      return;
-    }
-    const pitch = resolvePitch(editor.project.space, request.pitch);
-    if (!pitch.ok) {
-      addNotice(pitch.error.message);
-      return;
-    }
-    const run = madeRunId.value;
-    const voiceId = makeVoiceId(`audition:${run}`);
-    if (!voiceId.ok) {
-      addNotice(voiceId.error.message);
-      return;
-    }
-    auditionRun = run;
-    auditionStartedAt = null;
-    auditionReleased = false;
-    void (async () => {
-      let ready: Result<void, AudioError> | null;
-      try {
-        ready = await ports.audio.ensureReady();
-      } catch {
-        ready = null;
-      }
-      if (disposed || operation !== auditionOperation || auditionRun !== run) {
-        return;
-      }
-      if (ready === null || !ready.ok) {
-        auditionRun = null;
-        addNotice(ready?.error.message ?? '音声を初期化できませんでした。');
-        publishSnapshot();
-        return;
-      }
-      const startsAt = ports.audio.now();
-      auditionStartedAt = startsAt;
-      const endsAt = makeAudioSeconds(
-        startsAt +
-          (auditionReleased
-            ? initial.audio.auditionMinSeconds
-            : initial.audio.auditionMaxSeconds),
-      );
-      const voice: VoicePlan = Object.freeze({
-        voiceId: voiceId.value,
-        frequencyHz: pitch.value.frequencyHz,
-        velocity: request.velocity,
-        startsAt,
-        endsAt: endsAt.ok ? endsAt.value : startsAt,
-      });
-      if (!endsAt.ok) {
-        auditionRun = null;
-        addNotice(endsAt.error.message);
-        publishSnapshot();
-        return;
-      }
-      const result = ports.audio.schedule(run, [voice]);
-      if (!result.ok) {
-        ports.audio.cancelRun(run, ports.audio.now());
-        auditionRun = null;
-        addNotice(result.error.message);
-        publishSnapshot();
-      }
-    })();
-  }
-
   function updateSession(changes: Partial<EditorSession>): void {
     const previousSession = editor.session;
     const candidate: EditorSession = {
@@ -1154,32 +666,7 @@ export function createEditor(
     if (previousSession.headAfterInsert !== session.headAfterInsert)
       clearStepInput();
 
-    const preferences: {
-      -readonly [Key in keyof UserPreferences]?: UserPreferences[Key];
-    } = {};
-    if (previousSession.headAfterInsert !== session.headAfterInsert)
-      preferences.headAfterInsert = session.headAfterInsert;
-    if (previousSession.snapEnabled !== session.snapEnabled)
-      preferences.snapEnabled = session.snapEnabled;
-    if (!sameGrid(previousSession.grid, session.grid))
-      preferences.grid = session.grid;
-    if (previousSession.followPlayback !== session.followPlayback)
-      preferences.followPlayback = session.followPlayback;
-    if (previousSession.metronomeEnabled !== session.metronomeEnabled)
-      preferences.metronomeEnabled = session.metronomeEnabled;
-    if (previousSession.pasteToSourceTrack !== session.pasteToSourceTrack)
-      preferences.pasteToSourceTrack = session.pasteToSourceTrack;
-    if (previousSession.velocityLaneVisible !== session.velocityLaneVisible)
-      preferences.velocityLaneVisible = session.velocityLaneVisible;
-
-    if (Object.keys(preferences).length === 0) return;
-    const updatedConfig = applyConfigPatch(config, { preferences });
-    if (!updatedConfig.ok) {
-      addNotice('設定を保存できませんでした。');
-      return;
-    }
-    config = updatedConfig.value;
-    persistConfig(config);
+    settings.updatePreferences(previousSession, session);
   }
 
   function trackOf(id: TrackId) {
@@ -1436,22 +923,10 @@ export function createEditor(
     update(views);
     const trackViews = Object.freeze(views);
     updateSession({ trackViews });
-    if (transport.status !== 'playing') return;
-    const nextAudible = audibleTrackIds(editor.project, editor.session);
-    const silenced = new Set(
-      [...previousAudible].filter((id) => !nextAudible.has(id)),
+    playback.disconnectMutedTracks(
+      previousAudible,
+      audibleTrackIds(editor.project, editor.session),
     );
-    if (silenced.size === 0) return;
-    const from = makeAudioSeconds(ports.audio.now());
-    const to = makeAudioSeconds(playbackPlannedUntil);
-    if (!from.ok || !to.ok || from.value >= to.value) return;
-    const voiceIds = sustainedVoiceIds(
-      transport,
-      silenced,
-      from.value,
-      to.value,
-    );
-    ports.audio.cancelVoices(transport.runId, voiceIds, from.value);
   }
 
   function updateTrackView(
@@ -1867,422 +1342,34 @@ export function createEditor(
     return pitchScrollForCenter(pitchCenter, rowHeight, pitchHeight);
   }
 
-  function replaceProject(
-    project: Project,
-    trackViews: Readonly<Record<TrackId, TrackView>>,
-    nextFileName: string,
-    saveTarget: boolean,
-    emptyTrackMessage = 'プロジェクトにトラックがありません。',
-  ): void {
-    stopForReplacement();
-    const editTrack =
-      project.tracks.find((track) => !isPercussionTrack(track)) ??
-      project.tracks[0];
-    if (editTrack === undefined) {
-      addNotice(emptyTrackMessage);
-      return;
-    }
-
-    const editHead = 0 as Tick;
-    const session: EditorSession = {
-      ...editor.session,
-      editHead,
-      loop: null,
-      loopEnabled: false,
-      selection: [],
-      editTrackId: editTrack.id,
-      trackViews,
-      viewport: {
-        ...editor.session.viewport,
-        scrollTick: editHead,
-        pixelsPerTick:
-          (editor.session.viewport.pixelsPerTick * editor.project.ppq) /
-          project.ppq,
-        scrollY: centeredScrollY(project, trackViews),
-      },
-    };
-    const viewport = clampViewport(session.viewport, {
-      project,
-      editHead,
-      view: initial.view,
-      size,
-      velocityLaneVisible: session.velocityLaneVisible,
-    });
-    stopAutosaveTimer();
-    queueAutosaveClear();
-    autosaveReplacementClearQueued = true;
-    recoveredRecord = null;
-    editor = createEditorState(
-      project,
-      viewport.ok ? { ...session, viewport: viewport.value } : session,
-    );
-    savedProject = project;
-    fileName = nextFileName;
-    hasSaveTarget = saveTarget;
-    if (!viewport.ok) addNotice(viewport.error.message);
-  }
-
-  function restoreAutosave(): void {
-    const recovered = recoveredRecord;
-    if (recovered === null) return;
-    let decoded: ReturnType<ProjectDecoder>;
-    try {
-      decoded = ports.decodeProject(recovered.text);
-    } catch {
-      decoded = {
-        ok: false,
-        error: {
-          code: 'InvalidJson',
-          message: '自動保存のプロジェクトを解析できませんでした。',
-        },
-      };
-    }
-    if (!decoded.ok) {
-      recoveredRecord = null;
-      queueAutosaveClear();
-      addNotice(decoded.error.message);
-      return;
-    }
-    const capabilities = inspectPitchSpace(decoded.value.project.space);
-    if (!capabilities.ok || !capabilities.value.supportsStandardKeyboard) {
-      addNotice(
-        capabilities.ok
-          ? 'この音律は現在のキーボード表示に対応していません。'
-          : capabilities.error.message,
-      );
-      return;
-    }
-    const projectBeforeRestore = editor.project;
-    replaceProject(
-      decoded.value.project,
-      decoded.value.trackViews,
-      recovered.fileName,
-      false,
-    );
-    if (editor.project === decoded.value.project) {
-      savedProject = projectBeforeRestore;
-      recoveredRecord = null;
-    }
-  }
-
-  function discardAutosave(): void {
-    recoveredRecord = null;
-    queueAutosaveClear();
-  }
-
   function stopForReplacement(): void {
     if (gesture.status === 'active')
       applyGestureInput({ type: 'cancel', reason: 'window-blur' });
     cancelHeadScrub();
     stopAudition();
-    stopPlayback(false);
-    playHead = null;
-    playbackPlannedUntil = 0;
-  }
-
-  function stopForFileOpen(): void {
-    loading = true;
-    stopForReplacement();
-  }
-
-  function startFileOpen(kind: 'project' | 'midi'): void {
-    const operation = ++fileOpenOperation;
-    openFileProjection = Object.freeze({
-      operation,
-      value:
-        snapshot.scene.geometry.tonnetz === null
-          ? null
-          : representativeProjection(snapshot.scene.geometry.tonnetz),
-    });
-    pendingReplacement = null;
-    pendingDroppedFile = null;
-    stopForFileOpen();
-
-    void (async () => {
-      let opened: Result<OpenedFile | null, FileError>;
-      try {
-        opened = await ports.files.open(kind);
-      } catch {
-        opened = {
-          ok: false,
-          error: {
-            code: 'ReadFailed',
-            message: 'MIDI ファイルを読み込めませんでした。',
-          },
-        };
-      }
-      if (disposed || operation !== fileOpenOperation) return;
-      if (!opened.ok) {
-        loading = false;
-        addNotice(opened.error.message);
-        publishSnapshot();
-        return;
-      }
-      if (opened.value === null) {
-        loading = false;
-        publishSnapshot();
-        return;
-      }
-      applyOpenedFile(kind, opened.value, operation);
-    })();
-  }
-
-  function applyOpenedFile(
-    kind: 'project' | 'midi',
-    file: OpenedFile,
-    operation: number,
-  ): void {
-    if (disposed || operation !== fileOpenOperation) return;
-    if (!loading) stopForFileOpen();
-    pendingReplacement = null;
-    pendingDroppedFile = null;
-    const openedProjection =
-      openFileProjection?.operation === operation
-        ? openFileProjection.value
-        : snapshot.scene.geometry.tonnetz === null
-          ? null
-          : representativeProjection(snapshot.scene.geometry.tonnetz);
-    openFileProjection = null;
-    const projection = kind === 'midi' ? openedProjection : null;
-    if (kind === 'midi') {
-      if (projection === null) {
-        loading = false;
-        addNotice('現在の表示設定では音高の代表座標を求められません。');
-        publishSnapshot();
-        return;
-      }
-      let idPrefix: string;
-      try {
-        idPrefix = `midi-${ports.nextNoteId()}`;
-      } catch {
-        loading = false;
-        addNotice('MIDI 読み込み用の ID を作成できませんでした。');
-        publishSnapshot();
-        return;
-      }
-
-      let decoded: ReturnType<MidiDecoder>;
-      try {
-        const title = file.name.replace(/\.(mid|midi)$/i, '') || file.name;
-        decoded = ports.decodeMidi(file.bytes, {
-          space: editor.project.space,
-          projection,
-          midiReference: initial.midiReference,
-          idPrefix,
-          title,
-        });
-      } catch {
-        decoded = {
-          ok: false,
-          error: {
-            code: 'InvalidFile',
-            message: 'MIDI ファイルを解析できませんでした。',
-          },
-        };
-      }
-      if (disposed || operation !== fileOpenOperation) return;
-      loading = false;
-      if (!decoded.ok) {
-        addNotice(decoded.error.message);
-        publishSnapshot();
-        return;
-      }
-
-      const title = file.name.replace(/\.(mid|midi)$/i, '') || file.name;
-      replaceProject(
-        decoded.value.project,
-        Object.freeze({}),
-        title,
-        false,
-        '読み込んだ MIDI にトラックがありません。',
-      );
-      for (const diagnostic of decoded.value.diagnostics) {
-        addNotice(diagnostic.message, diagnostic.severity);
-      }
-    } else {
-      let decoded: ReturnType<ProjectDecoder>;
-      try {
-        decoded = ports.decodeProject(new TextDecoder().decode(file.bytes));
-      } catch {
-        decoded = {
-          ok: false,
-          error: {
-            code: 'InvalidJson',
-            message: 'プロジェクトの JSON を解析できませんでした。',
-          },
-        };
-      }
-      if (disposed || operation !== fileOpenOperation) return;
-      loading = false;
-      if (!decoded.ok) {
-        addNotice(decoded.error.message);
-        publishSnapshot();
-        return;
-      }
-      const capabilities = inspectPitchSpace(decoded.value.project.space);
-      if (!capabilities.ok || !capabilities.value.supportsStandardKeyboard) {
-        addNotice(
-          capabilities.ok
-            ? 'この音律は現在のキーボード表示に対応していません。'
-            : capabilities.error.message,
-        );
-        publishSnapshot();
-        return;
-      }
-      replaceProject(
-        decoded.value.project,
-        decoded.value.trackViews,
-        projectTitleFromFileName(file.name),
-        true,
-      );
-      for (const diagnostic of decoded.value.diagnostics) {
-        addNotice(diagnostic.message, diagnostic.severity);
-      }
-    }
-    publishSnapshot();
+    playback.stopForReplacement();
   }
 
   function requestDroppedFile(name: string, bytes: Uint8Array): void {
-    const match = /\.([^.]+)$/.exec(name);
-    const extension = match?.[1]?.toLowerCase();
-    const kind =
-      extension === 'mid' || extension === 'midi'
-        ? 'midi'
-        : extension === 'json'
-          ? 'project'
-          : null;
-    if (kind === null) {
-      addNotice('対応していないファイル形式です。');
-      return;
-    }
-    const file = Object.freeze({ name, bytes: new Uint8Array(bytes) });
-    const transform = snapshot.scene.geometry.tonnetz;
-    const projection =
-      transform === null ? null : representativeProjection(transform);
-    cancelHeadScrub();
-    if (snapshot.dirty) {
-      fileOpenOperation += 1;
-      loading = false;
-      pendingReplacement = 'dropped-file';
-      pendingDroppedFile = Object.freeze({ kind, file, projection });
-      return;
-    }
-    const operation = ++fileOpenOperation;
-    openFileProjection = Object.freeze({ operation, value: projection });
-    applyOpenedFile(kind, file, operation);
+    projectFile.requestDroppedFile(name, bytes);
   }
 
-  function requestReplacement(action: Exclude<PendingReplacement, null>): void {
-    cancelHeadScrub();
-    pendingDroppedFile = null;
-    openFileProjection = null;
-    if (snapshot.dirty) {
-      fileOpenOperation += 1;
-      loading = false;
-      pendingReplacement = action;
-      return;
-    }
-    if (action === 'new') {
-      fileOpenOperation += 1;
-      const project = initial.createNewProject();
-      replaceProject(project, Object.freeze({}), project.title, false);
-      return;
-    }
-    startFileOpen(action === 'open-project' ? 'project' : 'midi');
-  }
-
-  function requestProjectSave(target: 'current' | 'new'): void {
-    const projectAtStart = editor.project;
-    const viewsAtStart = editor.session.trackViews;
-    const encoded = encodeProjectSaveFile(
-      projectAtStart,
-      viewsAtStart,
-      fileName,
-      ports.encodeProject,
-    );
-    if (!encoded.ok) {
-      addNotice(encoded.error.message);
-      return;
-    }
-    void (async () => {
-      let saved: Result<'saved' | 'cancelled', FileError>;
-      try {
-        saved = await ports.files.save(encoded.value, target);
-      } catch {
-        saved = {
-          ok: false,
-          error: {
-            code: 'WriteFailed',
-            message: 'プロジェクトを保存できませんでした。',
-          },
-        };
-      }
-      if (disposed) return;
-      if (!saved.ok) {
-        addNotice(saved.error.message);
-        publishSnapshot();
-        return;
-      }
-      if (saved.value === 'cancelled') return;
-      savedProject = projectAtStart;
-      hasSaveTarget = true;
-      fileName = projectTitleFromFileName(encoded.value.name);
-      if (editor.project === projectAtStart) {
-        stopAutosaveTimer();
-        queueAutosaveClear();
-      }
-      publishSnapshot();
-    })();
+  function requestReplacement(
+    action: 'new' | 'open-project' | 'open-midi',
+  ): void {
+    projectFile.requestReplacement(action);
   }
 
   function saveProject(): void {
-    requestProjectSave(hasSaveTarget ? 'current' : 'new');
+    projectFile.saveProject();
   }
 
   function saveProjectAs(): void {
-    requestProjectSave('new');
+    projectFile.saveProjectAs();
   }
 
   function exportProjectMidi(): void {
-    const projectAtStart = editor.project;
-    const fileNameAtStart = fileName;
-    const encoded = ports.encodeMidi(projectAtStart, {
-      midiReference: initial.midiReference,
-      overlap: 'truncate',
-    });
-    if (!encoded.ok) {
-      addNotice(encoded.error.message);
-      return;
-    }
-    for (const diagnostic of encoded.value.diagnostics) {
-      if (diagnostic.severity === 'warning')
-        addNotice(diagnostic.message, diagnostic.severity);
-    }
-
-    void (async () => {
-      let saved: Result<'saved' | 'cancelled', FileError>;
-      try {
-        saved = await ports.files.save(
-          {
-            name: `${fileNameAtStart}.mid`,
-            mimeType: 'audio/midi',
-            bytes: encoded.value.bytes,
-          },
-          'export',
-        );
-      } catch {
-        saved = {
-          ok: false,
-          error: {
-            code: 'WriteFailed',
-            message: 'MIDI を書き出せませんでした。',
-          },
-        };
-      }
-      if (disposed) return;
-      if (!saved.ok) addNotice(saved.error.message);
-      publishSnapshot();
-    })();
+    projectFile.exportProjectMidi();
   }
 
   function noteEditTargets(
@@ -2516,7 +1603,7 @@ export function createEditor(
       return;
     }
     if (hit.kind === 'timeline') {
-      if (isPlaybackLocked()) stopPlayback(false);
+      if (isPlaybackLocked()) playback.stopPlayback(false);
       const snap = snapPolicy('nearest');
       const transition = reduceHeadScrub(headScrub, {
         type: 'begin',
@@ -2691,7 +1778,7 @@ export function createEditor(
   }
 
   function moveHead(head: Tick): void {
-    if (isPlaybackLocked()) stopPlayback(false);
+    if (isPlaybackLocked()) playback.stopPlayback(false);
     updateHead(head);
     revealHead(head);
   }
@@ -3064,7 +2151,7 @@ export function createEditor(
         cancelSelectionOrGesture();
         return;
       case 'toggle-playback':
-        togglePlayback(false);
+        playback.togglePlayback(false);
         return;
       case 'toggle-loop':
         if (editor.session.loop !== null)
@@ -3168,14 +2255,8 @@ export function createEditor(
       const previousHeadScrub = headScrub;
       const previousSize = size;
       const previousNotices = notices;
-      const previousTransport = transport;
-      const previousPlaybackLocked = isPlaybackLocked();
-      const previousPlayHead = playHead;
-      const previousPendingReplacement = pendingReplacement;
-      const previousPendingRecovery = recoveredRecord?.fileName ?? null;
-      const previousSavedProject = savedProject;
-      const previousFileName = fileName;
-      const previousLoading = loading;
+      const previousPlayback = playback.comparisonState();
+      const previousProjectFile = projectFile.comparisonState();
       const previousClipboard = clipboard;
       const previousPendingPasteUnlock = pendingPasteUnlock;
       const previousMidiDeviceId = midiDeviceId;
@@ -3247,7 +2328,7 @@ export function createEditor(
           cancelHeadScrub();
           clearStepInput();
           stopAudition();
-          stopPlayback(false);
+          playback.stopPlayback(false);
           break;
         case 'refresh-midi-devices':
           refreshMidiDevices();
@@ -3277,38 +2358,17 @@ export function createEditor(
           exportProjectMidi();
           break;
         case 'confirm-replace': {
-          const replacement = pendingReplacement;
-          pendingReplacement = null;
-          if (replacement === 'new') {
-            fileOpenOperation += 1;
-            const project = initial.createNewProject();
-            replaceProject(project, Object.freeze({}), project.title, false);
-          } else if (
-            replacement === 'dropped-file' &&
-            pendingDroppedFile !== null
-          ) {
-            const droppedFile = pendingDroppedFile;
-            pendingDroppedFile = null;
-            const operation = ++fileOpenOperation;
-            openFileProjection = Object.freeze({
-              operation,
-              value: droppedFile.projection,
-            });
-            applyOpenedFile(droppedFile.kind, droppedFile.file, operation);
-          } else if (replacement !== null) {
-            startFileOpen(replacement === 'open-project' ? 'project' : 'midi');
-          }
+          projectFile.confirmReplacement();
           break;
         }
         case 'cancel-replace':
-          pendingReplacement = null;
-          pendingDroppedFile = null;
+          projectFile.cancelReplacement();
           break;
         case 'restore-autosave':
-          restoreAutosave();
+          autosave.restore(projectFile.replaceProject);
           break;
         case 'discard-autosave':
-          discardAutosave();
+          autosave.discard();
           break;
         case 'set-paste-to-source-track':
           updateSession({ pasteToSourceTrack: intent.value });
@@ -3523,14 +2583,8 @@ export function createEditor(
         previousHeadScrub,
         previousSize,
         previousNotices,
-        previousTransport,
-        previousPlaybackLocked,
-        previousPlayHead,
-        previousPendingReplacement,
-        previousPendingRecovery,
-        previousSavedProject,
-        previousFileName,
-        previousLoading,
+        previousPlayback,
+        previousProjectFile,
         previousClipboard,
         previousPendingPasteUnlock,
         previousMidiDeviceId,
@@ -3542,21 +2596,18 @@ export function createEditor(
       disposed = true;
       midiConnectionOperation += 1;
       midiRefreshOperation += 1;
-      fileOpenOperation += 1;
-      loading = false;
-      pendingReplacement = null;
-      stopAutosaveTimer();
+      projectFile.dispose();
+      autosave.dispose();
       if (gesture.status === 'active')
         applyGestureInput({ type: 'cancel', reason: 'window-blur' });
       cancelHeadScrub();
       clearStepInput();
       stopAudition();
-      stopPlayback();
+      playback.dispose();
       ports.audio.stopAll(ports.audio.now());
       ports.audio.dispose();
       unsubscribeMidi();
       ports.midiInput.disconnect();
-      clearPlaybackTimers();
       listeners.clear();
     },
   };

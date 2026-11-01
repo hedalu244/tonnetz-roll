@@ -1,6 +1,6 @@
 # Tonnetz Roll 設計・実装計画
 
-作成日: 2026-10-31。更新日: 2026-11-01。状態: P1完了、次の段階はP2(第10節)。P1とP2の直接編集の基本設計は第3.6〜3.11節にある。エージェントが未合意のまま採っている判断は第11節に一覧する。
+作成日: 2026-10-31。更新日: 2026-11-01。状態: P2完了、次の段階はP3(第10節)。P1とP2の直接編集の基本設計は第3.6〜3.11節にある。エージェントが未合意のまま採っている判断は第11節に一覧する。
 
 ## 1. 目的と設計の前提
 
@@ -323,7 +323,9 @@ audible(track) = !track.muted && (ソロのトラックがない || track.soloed
 
 上書き保存はChromium系のFile System Access APIで行い、対応しないブラウザではダウンロードにする。第7.8節のとおり、このAPIを必須にはしない。
 
-未保存の判定は、保存した時点の `Project` と現在の `Project` の参照の比較で行う。スナップショットは不変なので、Undoで保存時点へ戻れば未保存ではなくなる。ロック、表示、ミュート、ソロの変更は未保存に数えない。未保存の変更があるときの置き換えはアプリ内で確認し、タブを閉じるときは `beforeunload` で確認する。現在の確認ダイアログは `canUndo` で判定しているので置き換える。
+未保存の判定は、保存した時点の `Project` と現在の `Project` の参照の比較で行う。スナップショットは不変なので、Undoで保存時点へ戻れば未保存ではなくなる。ロック、表示、ミュート、ソロの変更は未保存に数えない。未保存の変更があるときの置き換えはアプリ内で確認し、タブを閉じるときは `beforeunload` で確認する。
+
+未保存の編集は最後の変更から `DEFAULT_AUTOSAVE_DELAY_MS` 後にIndexedDBへ自動で保存する。保存、Undoでの保存時点への復帰、プロジェクトの置き換えで記録を消す。起動時に記録があれば復元を確認する。復元したプロジェクトは未保存として扱い、次の保存で保存先を選ぶ。
 
 ### 3.11 調べた資料と採用した挙動
 
@@ -510,6 +512,12 @@ type Track = Readonly<{
   id: TrackId;
   name: string;
   midiChannel: number; // 0..15
+  colorIndex: number;  // 並び順によらないトラックの色の番号
+  passthrough: readonly PassthroughEvent[];
+}>;
+type PassthroughEvent = Readonly<{
+  tick: Tick;
+  event: Readonly<{ type: string } & Record<string, unknown>>; // coreは解釈しない
 }>;
 type TrackView = Readonly<{
   visible: boolean;
@@ -520,7 +528,7 @@ type TrackView = Readonly<{
 type TempoPoint = Readonly<{ at: Tick; microsecondsPerQuarter: number }>;
 type MeterPoint = Readonly<{ at: Tick; numerator: number; denominator: number }>;
 type Project = Readonly<{
-  schemaVersion: 1;
+  schemaVersion: 3;
   title: string;
   ppq: number;
   space: MusicalSpace;
@@ -528,6 +536,7 @@ type Project = Readonly<{
   notes: readonly Note[];
   tempoMap: readonly TempoPoint[];
   meterMap: readonly MeterPoint[];
+  conductorEvents: readonly PassthroughEvent[];
 }>;
 ```
 
@@ -736,10 +745,10 @@ type EditCommand =
   | Readonly<{ type: 'delete-notes'; ids: readonly NoteId[] }>
   | Readonly<{ type: 'replace-notes'; notes: readonly Note[] }>
   | Readonly<{ type: 'set-musical-space'; space: MusicalSpace }>
-  | Readonly<{ type: 'compound'; commands: readonly EditCommand[] }>      // P2
-  | Readonly<{ type: 'set-tracks'; tracks: readonly Track[]; deletedIds: readonly TrackId[] }> // P2
-  | Readonly<{ type: 'set-tempo-map'; tempoMap: readonly TempoPoint[] }>  // P2
-  | Readonly<{ type: 'set-meter-map'; meterMap: readonly MeterPoint[] }>; // P2
+  | Readonly<{ type: 'compound'; commands: readonly EditCommand[] }>
+  | Readonly<{ type: 'set-tracks'; tracks: readonly Track[]; deletedIds: readonly TrackId[] }>
+  | Readonly<{ type: 'set-tempo-map'; tempoMap: readonly TempoPoint[] }>
+  | Readonly<{ type: 'set-meter-map'; meterMap: readonly MeterPoint[] }>;
 type EditResult = Readonly<{
   project: Project;
   changed: boolean;
@@ -951,7 +960,7 @@ declare function exportMidi(project: Project, options: MidiExportOptions): Resul
 - SMF format 0/1、PPQ方式。format 2とSMPTE時間方式は型付きエラーとする。
 - ノート、ベロシティ、テンポ、拍子、トラック名・チャンネルを扱う。読込は標準の12平均律Projectを新規作成する。
 - PPQとノートのtick位置を保持する。note-on velocity 0はnote-offとして扱う。同一トラック・チャンネル・音高に重なるnote-onはFIFOで対応付ける。
-- 未対応のCC、Program Change、Pitch Bend、SysEx等は黙って処理済みにせず、種類・件数をdiagnosticsに出す。sustain等を落とすと再生結果が変わる可能性も示す。初期版は任意のMIDIを無損失で往復するエディタとはしない。
+- CC、Program Change、Pitch Bend、SysEx、メタイベント等はこのアプリの再生には使わないが、Projectに保持して書き出しで元の位置へ戻す。チャンネルイベントは対応する `Track.passthrough` へ、それ以外と対応するトラックがないものは `Project.conductorEvents` へ入れる。トラックのチャンネルを変えるとチャンネルイベントも追随する。ノートを動かしても保持イベントは動かない。種類と件数をdiagnosticsに出し、sustain等を再生しないため再生結果が変わる可能性も示す。書き出せない未知のイベントは無視して通知する。
 - 補正できるデータは読み込み、種類ごとの件数と最初の位置を警告のdiagnosticsに出す。長さ0のノートは1 tickにする。対応するnote-offのないノートは、そのSMFトラックの最後のイベントの時刻で閉じる(同じ時刻なら1 tick)。同じtickの異なるテンポ・拍子はファイルの後の値を採る。これは実際の再生機の振る舞いに合わせた補正で、実ファイル394件のうち50件がこれらに該当した。
 - RIFFで包んだRMID形式は、`data` チャンクのSMFを取り出して読む。
 - 構文を解析できないデータ、format 2、SMPTE時間方式、対応範囲外のPPQは読込エラーとする。
@@ -998,7 +1007,7 @@ declare function reduceStepInput(state: StepInputState, event: MidiInputEvent, c
 
 デバイス列挙に対応状況・許可状態も含める。Web MIDIの非対応や拒否はファイル編集を妨げない。アプリ起動だけで接続許可を要求せず、デバイス入力の有効化から開始する。
 
-`MidiInputEvent` はデバイスID・チャンネル・ノート・ベロシティ・受信時刻を持つ正規化したnote-on/off、接続喪失。初期はリアルタイム録音ではなくステップ入力とする。入力後の編集ヘッドが「始点に残す」のときは同じヘッドにグリッド1セルの長さで入力し、「終点に移動」のときは最初のnote-onから全鍵を離すまでを1和音として、最後のnote-offで一度だけヘッドを進める。
+`MidiInputEvent` はデバイスID・チャンネル・ノート・ベロシティ・受信時刻を持つ正規化したnote-on/off、接続喪失。初期はリアルタイム録音ではなくステップ入力とする。入力後の編集ヘッドが「始点に残す」のときは同じヘッドにグリッド1セルの長さで入力し、「終点に移動」のときは最初のnote-onから全鍵を離すまでを1和音として、最後のnote-offで一度だけヘッドを進める。どちらの設定でも、全鍵を離した時点で和音を1回の編集として確定する。押している間は半発光で示す。
 
 `StepInputContext` に対象トラック・編集ヘッド・音律・設定・ID供給値を渡す。受信時刻を楽曲のtickへ暗黙に変換しない。接続喪失・停止・入力後の編集ヘッドの設定変更では保持状態と試聴を解除する。生MIDIバイトをapplicationへ漏らさない。
 
@@ -1070,6 +1079,10 @@ declare function createEditor(initial: EditorInitialState, ports: EditorPorts): 
 | `DEFAULT_FOLLOW_PLAYBACK` | `true`。再生ヘッドに表示を追従させる |
 | `DEFAULT_TRACK_PANEL_WIDTH_PX` | 200 CSS px |
 | `DEFAULT_PASTE_TO_SOURCE_TRACK` | `false`。貼り付けは編集対象トラックへ入れる |
+| `DEFAULT_VELOCITY_LANE_HEIGHT_PX` | 96 CSS px |
+| `DEFAULT_VELOCITY_KEY_STEP` | 10。Ctrl+↑/↓ の増減量 |
+| `DEFAULT_MIN_TEMPO_BPM`、`DEFAULT_MAX_TEMPO_BPM` | 20、300。入力できるテンポの範囲 |
+| `DEFAULT_AUTOSAVE_DELAY_MS` | 3000 ms。最後の編集から自動保存までの時間 |
 | `DEFAULT_AUDITION_MIN_SECONDS` | 0.3秒。短いクリックでも鳴らす下限 |
 | `DEFAULT_AUDITION_MAX_SECONDS` | 60秒。押し続けても鳴らす上限 |
 | `DEFAULT_SCHEDULE_AHEAD_SECONDS` | 0.1秒 |
@@ -1125,7 +1138,7 @@ UXと分析用途の有用性は、利用者本人が実際に触って判断す
 
 ### 10.1 完成している範囲
 
-PoCとP1は完了し、次の範囲は実装済みである。`npm run check` と `npm run test:e2e` で検証している。
+PoC、P1、P2は完了し、次の範囲は実装済みである。`npm run check` と `npm run test:e2e` で検証している。
 
 | 範囲 | 内容 | 契約 |
 | --- | --- | --- |
@@ -1137,10 +1150,17 @@ PoCとP1は完了し、次の範囲は実装済みである。`npm run check` �
 | 直接編集(P1) | グリッド、ヘッドの移動、縦横の倍率、スクロールバー、複数選択、ノートの移動・複製・リサイズ、キーボードでの編集、クリップボード | C02〜C07、C12 |
 | トラック(P1) | 編集対象、ロック、表示、ミュート、ソロ | C06、C07、C12 |
 | ファイルと設定(P1) | マスターの保存と読込、新規作成、未保存の判定、MIDI書き出し、設定の保存 | C08、C09、C10、C12 |
+| シーケンサ機能(P2) | トラックの管理、ベロシティ、テンポと拍子、クォンタイズ・分割・結合、ループ再生、メトロノーム、コンテキストメニュー、自動スクロール、自動保存、未対応MIDIイベントの保持、ステップ入力 | C04〜C09、C11、C12 |
 
-未実装の契約はC11である。C10のうち配色と `resolveNoteStyle` はP3で扱う。
+C10のうち配色と `resolveNoteStyle` はP3で扱う。
 
-全件のE2Eを4ワーカーで走らせると、`tests/e2e/playback.spec.ts` がまれに時間切れになる。単独の再実行では通る。実時間の音声に依存するテストなので、CIを設定するときに原因を調べる。
+既知の制限は次のとおりである。
+
+- MIDI機器のステップ入力は、fakeの `MIDIAccess` でだけ確認している。実機の確認は利用者が行う。
+- 試聴は単音なので、ステップ入力で和音を押すと最後の音だけが鳴る。
+- ブラウザの保存ダイアログで選んだファイル名をアプリは受け取らないので、別名で保存しても画面の題名は変わらない。
+- バンドルが500 kBを超え、ビルドで警告が出る。読み込みの遅さは確認していない。
+- 全件のE2Eを4ワーカーで走らせると、`tests/e2e/playback.spec.ts` や `tests/e2e/midi-analysis.spec.ts` がまれに失敗する。単独の再実行では通る。負荷に依存するテストなので、CIを設定するときに原因を調べる。
 
 ### 10.2 今後の作業
 
@@ -1171,16 +1191,16 @@ P1は次の順に進める。1行が1回の依頼の大きさで、同じファ�
 | 9 | MIDI書き出し | `exportMidi`、重なりの切り詰め、往復テスト | 第7.9節、C09 |
 | 10 | 設定の保存 | `resolveConfig`、`ConfigStoragePort`、グリッド、入力後のヘッド、貼り付け先の切替の保持 | 第7.10節、C10 |
 
-P2の作業の設計は次のとおりである。着手時に、ここを詳しくしてから依頼する。
+P2は次の設計で実装した。
 
 | 作業 | 設計 |
 | --- | --- |
 | トラック管理 | 第3.9節のとおり。一覧に追加ボタンを置き、ダブルクリックで改名し、行のドラッグで並べ替える。削除は確認を出さず、ノートごとUndoで戻せるようにする。新しいトラックのチャンネルは未使用の番号から選び、打楽器のチャンネルを避ける |
 | ベロシティ | ピアノロールの下に畳めるレーンを足し、ノートごとの縦棒をドラッグで変える。選択ノートがあれば選択だけを対象にし、差を保って動かす。トネッツ図と鍵盤も同じ高さだけ縮めて、3領域の行を揃えたままにする。第3.4節のとおり発光には使わない |
-| テンポ・拍子 | ツールバーにヘッド位置の値を出し、そこから変化点を追加・変更・削除する。時間軸に変化点の印を出す。拍子の変化点は小節頭に限る。どちらの編集でもノートのtickは動かさない |
+| テンポ・拍子 | ツールバーにヘッド位置の値を出し、そこから変化点を追加・変更・削除する。テンポの変化点はヘッドのtickに、拍子の変化点はヘッド以前で最も近い小節線に置く。時間軸に変化点の印を出し、印を押すとヘッドがその位置へ動く。どちらの編集でもノートのtickは動かさない |
 | クォンタイズ、分割、結合 | クォンタイズは選択ノートの開始を最寄りの線へ合わせ、長さは保つ。分割はヘッドで選択ノートを2つに分ける。結合は選択の中で連続する同じ音高のノートを1つにまとめる。どれも座標を保つ |
 | 選択の補助 | 鍵盤のCtrl+クリックでその音高、時間軸のCtrl+ドラッグでその時間の、編集できるトラックの全ノートを選択する。選択ノートを編集対象トラックへ移すコマンドも足す |
-| ループ再生 | 時間軸の右ドラッグで範囲を決め、Lで切り替える。終端に達したら始端へ戻す。範囲をまたぐノートは終端で切る |
+| ループ再生 | 時間軸の右ドラッグで範囲を決め、右クリックで解除し、Lで切り替える。切替は次の再生から効く。終端に達したら始端へ戻す。範囲をまたぐノートは終端で切る。2周目以降は、始端より前から続くノートを鳴らさない |
 | メトロノーム | 拍に合わせて短い音を鳴らす。ツールバーとCで切り替える |
 | 操作の補助 | 右クリックのコンテキストメニューには既存のコマンドだけを並べる。移動・リサイズ・範囲選択のドラッグでは領域の端で自動スクロールする。中ボタンのドラッグでパンする。曲全体が収まる倍率へのボタン、ファイルのドロップでの読み込みを足す |
 | 自動保存 | 編集のあとしばらくしてブラウザのストレージへ保存し、起動時に保存していない内容があれば復元を確認する。専用のportを足す |
@@ -1224,3 +1244,8 @@ P2の作業の設計は次のとおりである。着手時に、ここを詳し
 | U33 | 既定のキー割り当てを決めた。Ctrl+←/→、M、S、N、Alt+PageUp/PageDown、P2のQ、L、C、Ctrl+E、Ctrl+Jなどである。P3でキーマップを編集できるようになるまでの暫定として保留する | 資料で確認できたものはそれに合わせ、残りはブラウザの予約キーを避けて決めた | 影響: 既定のキーマップ | 第3.6節 |
 | U36 | ロック中のノートも通常の色で描く。描画を見た利用者の判断まで保留する | 読み込んだ曲は既定で1トラック以外がロックなので、薄く描くと分析表示で他のトラックが見えにくくなるため | 対抗案: REAPERのように編集できないノートを薄く描く。押しても選べない理由が見て分かる。影響: 配色、C06 | 第3.9節 |
 | U37 | 「コピー元のトラックに貼り付け」の既定をOFFにする | REAPERとIllustratorの既定の行き先に揃え、ロックの確認が出ない形を基本にするため | 対抗案: 既定をONにする。複数トラックのコピーが最初から元のトラックへ戻るが、別トラックへ写すときに切替が要る | 第3.6節 |
+| U38 | トラックの削除に確認を出さず、Undoで戻す | 操作を止めず、誤操作はUndoで戻せるため | 対抗案: ノートがあるトラックの削除だけ確認する | 第10.2節 |
+| U39 | ステップ入力は全鍵を離した時点で和音を1回の編集として確定する。押している間は半発光で示す | 和音を1件の履歴にし、音の数によらずUndo 1回で戻せるようにするため | 対抗案: note-onごとに確定する。押した瞬間にノートができるが、和音の分だけ履歴が増える | 第7.11節 |
+| U40 | ループの切替は次の再生から効く。2周目以降は始端より前から続くノートを鳴らさない | 再生中の計画を作り直さず、1つのRunで繰り返すため | 対抗案: 切替を再生中に反映する。持続中のノートを周回でも鳴らす | 第10.2節 |
+| U41 | ベロシティの棒は押した位置の値へすぐ変わる。複数選択では掴んだノートとの差を保って動かす。ヘッドは動かさない | クリックで値を直接指定でき、選択内の強弱を崩さないため | 対抗案: ドラッグの移動量だけで増減する。選択の全ノートを同じ値にする | 第10.2節 |
+| U42 | 未対応のチャンネルイベントは対応するトラックに持たせ、ノートを動かしても動かさない。チャンネルのないイベントはトラックに結び付けず `conductorEvents` に持つ | ノートとCCの対応を自動で推測しないため | 対抗案: ノートの移動にCCも追随させる。メタイベントを元のSMFトラックごとに持つ | 第7.9節 |
