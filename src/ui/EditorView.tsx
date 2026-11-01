@@ -31,6 +31,17 @@ function noteColorStyle(
   return { '--note-color': `var(--color-note-${index})` } as CSSProperties;
 }
 
+function tonnetzMetricsStyle(
+  metrics: EditorScene['tonnetz']['metrics'],
+): CSSProperties {
+  return {
+    '--tonnetz-edge-width': `${metrics.edgeWidth}px`,
+    '--tonnetz-node-border-width': `${metrics.nodeBorderWidth}px`,
+    '--tonnetz-ring-width': `${metrics.ringWidth}px`,
+    '--tonnetz-label-font-size': `${metrics.labelFontSize}px`,
+  } as CSSProperties;
+}
+
 type PitchBandArea = 'tonnetz' | 'keyboard' | 'roll';
 
 type PitchBandsProps = Readonly<{
@@ -342,7 +353,11 @@ const TonnetzRegion = memo(function TonnetzRegion({
   notePaletteLength,
 }: TonnetzProps) {
   return (
-    <g className="tonnetz-region" data-testid="tonnetz-area">
+    <g
+      className="tonnetz-region"
+      data-testid="tonnetz-area"
+      style={tonnetzMetricsStyle(data.metrics)}
+    >
       <TonnetzRows rows={pitchRows} area={area} />
       <PitchBands
         bands={pitchBands}

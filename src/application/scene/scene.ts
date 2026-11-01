@@ -54,6 +54,7 @@ import type {
   ScenePreviewLabel,
   TonnetzEdge,
   TonnetzEdgeKind,
+  TonnetzMetrics,
   TonnetzNode,
   VelocityStem,
   ViewGeometry,
@@ -354,6 +355,20 @@ function latticeRange(
   return { minU, maxU, minV, maxV };
 }
 
+function tonnetzMetrics(
+  pitchRowHeight: number,
+  view: ViewConfig,
+): TonnetzMetrics {
+  const rowHeight = finiteNonNegative(pitchRowHeight);
+  return Object.freeze({
+    edgeWidth: rowHeight * finiteNonNegative(view.tonnetzEdgeWidthRatio),
+    nodeBorderWidth:
+      rowHeight * finiteNonNegative(view.tonnetzNodeBorderWidthRatio),
+    ringWidth: rowHeight * finiteNonNegative(view.tonnetzRingWidthRatio),
+    labelFontSize: rowHeight * finiteNonNegative(view.tonnetzLabelFontRatio),
+  });
+}
+
 function buildTonnetzNodes(
   space: Project['space'],
   geometry: ViewGeometry,
@@ -367,12 +382,14 @@ function buildTonnetzNodes(
   const transform = geometry.tonnetz;
   const area = geometry.layout.tonnetz;
   if (transform === null || area.width <= 0 || area.height <= 0) return [];
-  const radius =
-    finiteNonNegative(pitchRowHeight) *
-    finiteNonNegative(view.tonnetzNodeRadiusRatio);
-  const ringGap = finiteNonNegative(view.nodeRingGapPx);
-  const showLabel = pitchRowHeight >= view.tonnetzLabelMinRowHeightPx;
-  const range = latticeRange(transform, area, radius);
+  const rowHeight = finiteNonNegative(pitchRowHeight);
+  const radius = rowHeight * finiteNonNegative(view.tonnetzNodeRadiusRatio);
+  const ringRadius =
+    radius + rowHeight * finiteNonNegative(view.tonnetzRingGapRatio);
+  const metrics = tonnetzMetrics(pitchRowHeight, view);
+  const drawnRadius = ringRadius + metrics.ringWidth / 2;
+  const showLabel = metrics.labelFontSize >= view.tonnetzLabelMinFontPx;
+  const range = latticeRange(transform, area, drawnRadius);
   if (range === null) return [];
   const nodes: TonnetzNode[] = [];
 
@@ -390,7 +407,11 @@ function buildTonnetzNodes(
       );
       const distanceX = center.x - nearestX;
       const distanceY = center.y - nearestY;
-      if (distanceX * distanceX + distanceY * distanceY > radius * radius) {
+      // 円だけで判定すると、領域の端のリングがスクロールの途中で現れたり消えたりする。
+      if (
+        distanceX * distanceX + distanceY * distanceY >
+        drawnRadius * drawnRadius
+      ) {
         continue;
       }
       const midi = midiForPitch(
@@ -409,7 +430,7 @@ function buildTonnetzNodes(
           center,
           radius,
           emphasisRadii: Object.freeze({
-            ringRadius: radius + ringGap,
+            ringRadius,
           }),
           label: showLabel ? (NOTE_NAMES[pc] ?? 'C') : null,
           diatonic: DIATONIC_PITCH_CLASSES.has(pc),
@@ -1136,6 +1157,7 @@ export function createSceneBuilder(): (input: SceneInput) => EditorScene {
         EMPTY_PREVIEW_GLOW,
       ),
   );
+  const metricsFor = memoizeLast(tonnetzMetrics);
   const edgesFor = memoizeLast(
     (
       space: Project['space'],
@@ -1212,8 +1234,11 @@ export function createSceneBuilder(): (input: SceneInput) => EditorScene {
   );
   const loopFor = memoizeLast(buildLoop);
   const tonnetzFor = memoizeLast(
-    (nodes: readonly TonnetzNode[], edges: readonly TonnetzEdge[]) =>
-      Object.freeze({ nodes, edges }),
+    (
+      nodes: readonly TonnetzNode[],
+      edges: readonly TonnetzEdge[],
+      metrics: TonnetzMetrics,
+    ) => Object.freeze({ nodes, edges, metrics }),
   );
   const rulerFor = memoizeLast(
     (
@@ -1311,7 +1336,11 @@ export function createSceneBuilder(): (input: SceneInput) => EditorScene {
       baseNodes,
       input.midiReference,
     );
-    const tonnetz = tonnetzFor(nodes, edges);
+    const tonnetz = tonnetzFor(
+      nodes,
+      edges,
+      metricsFor(session.viewport.pitchRowHeight, input.view),
+    );
     const pitch = pitchFor(
       geometry,
       session.viewport.pitchRowHeight,

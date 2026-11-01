@@ -261,7 +261,7 @@ describe('C06 scene', () => {
     expect(row!.y - c5!.y).toBeCloseTo(192, 10);
   });
 
-  test('scales Tonnetz nodes with pitch rows and hides labels below the threshold', () => {
+  test('scales Tonnetz node radius and spacing with pitch rows', () => {
     const project = createDefaultProject();
     const session = createDefaultSession(project);
     const normal = sceneWith(makeInput(project));
@@ -273,18 +273,6 @@ describe('C06 scene', () => {
             ...session.viewport,
             pitchRowHeight: 8,
             scrollY: session.viewport.scrollY / 2,
-          },
-        },
-      }),
-    );
-    const compact = sceneWith(
-      makeInput(project, {
-        session: {
-          ...session,
-          viewport: {
-            ...session.viewport,
-            pitchRowHeight: 6,
-            scrollY: session.viewport.scrollY * (6 / 16),
           },
         },
       }),
@@ -318,10 +306,167 @@ describe('C06 scene', () => {
       defaultNode!.radius / defaultSpacing,
       10,
     );
-    expect(halfNode!.label).not.toBeNull();
-    expect(compact.tonnetz.nodes.every(({ label }) => label === null)).toBe(
+  });
+
+  test('scales Tonnetz rings, strokes, and labels with pitch rows', () => {
+    const project = createDefaultProject();
+    const session = createDefaultSession(project);
+    const sceneAt = (pitchRowHeight: number) =>
+      sceneWith(
+        makeInput(project, {
+          session: {
+            ...session,
+            viewport: {
+              ...session.viewport,
+              pitchRowHeight,
+              scrollY: session.viewport.scrollY * (pitchRowHeight / 16),
+            },
+          },
+        }),
+      );
+    const expected = [
+      {
+        height: 16,
+        ringGap: 3,
+        ringWidth: 2,
+        nodeBorderWidth: 1,
+        edgeWidth: 1,
+        labelFontSize: 13,
+      },
+      {
+        height: 8,
+        ringGap: 1.5,
+        ringWidth: 1,
+        nodeBorderWidth: 0.5,
+        edgeWidth: 0.5,
+        labelFontSize: 6.5,
+      },
+      {
+        height: 32,
+        ringGap: 6,
+        ringWidth: 4,
+        nodeBorderWidth: 2,
+        edgeWidth: 2,
+        labelFontSize: 26,
+      },
+    ];
+
+    for (const values of expected) {
+      const scene = sceneAt(values.height);
+      const node = scene.tonnetz.nodes.find(
+        ({ coord }) => coord.u === 0 && coord.v === 0,
+      );
+      expect(node).toBeDefined();
+      expect(node!.emphasisRadii.ringRadius - node!.radius).toBe(
+        values.ringGap,
+      );
+      expect(scene.tonnetz.metrics.ringWidth).toBe(values.ringWidth);
+      expect(scene.tonnetz.metrics.nodeBorderWidth).toBe(
+        values.nodeBorderWidth,
+      );
+      expect(scene.tonnetz.metrics.edgeWidth).toBe(values.edgeWidth);
+      expect(scene.tonnetz.metrics.labelFontSize).toBe(values.labelFontSize);
+    }
+  });
+
+  test('hides every Tonnetz label below the minimum font size', () => {
+    const project = createDefaultProject();
+    const session = createDefaultSession(project);
+    const sceneAt = (pitchRowHeight: number, minimumFontPx?: number) =>
+      sceneWith(
+        makeInput(project, {
+          session: {
+            ...session,
+            viewport: {
+              ...session.viewport,
+              pitchRowHeight,
+              scrollY: session.viewport.scrollY * (pitchRowHeight / 16),
+            },
+          },
+          ...(minimumFontPx === undefined
+            ? {}
+            : {
+                view: {
+                  ...createDefaultViewConfig(),
+                  tonnetzLabelMinFontPx: minimumFontPx,
+                },
+              }),
+        }),
+      );
+
+    const readable = sceneAt(12);
+    expect(readable.tonnetz.nodes.length).toBeGreaterThan(0);
+    expect(readable.tonnetz.metrics.labelFontSize).toBe(9.75);
+    expect(readable.tonnetz.nodes.every(({ label }) => label !== null)).toBe(
       true,
     );
+
+    for (const height of [11, 6]) {
+      const small = sceneAt(height);
+      expect(small.tonnetz.nodes.length).toBeGreaterThan(0);
+      expect(small.tonnetz.nodes.every(({ label }) => label === null)).toBe(
+        true,
+      );
+    }
+
+    const atMinimum = sceneAt(16, 13);
+    expect(atMinimum.tonnetz.nodes.every(({ label }) => label !== null)).toBe(
+      true,
+    );
+    const belowMinimum = sceneAt(16, 13.5);
+    expect(
+      belowMinimum.tonnetz.nodes.every(({ label }) => label === null),
+    ).toBe(true);
+  });
+
+  test('lists nodes whose ring reaches the area and keeps the hit area on the circle', () => {
+    const project = createDefaultProject();
+    const session = createDefaultSession(project);
+    const baseScene = sceneWith(makeInput(project));
+    const baseNode = baseScene.tonnetz.nodes.find(
+      ({ coord }) => coord.u === 0 && coord.v === 0,
+    );
+    expect(baseNode).toBeDefined();
+    expect(baseNode!.radius).toBe(28);
+    expect(baseNode!.emphasisRadii.ringRadius + 1).toBe(32);
+    const area = baseScene.geometry.layout.tonnetz;
+    const buildWithNodeAboveArea = (distanceAbove: number) => {
+      const scrollDelta = baseNode!.center.y - area.y + distanceAbove;
+      return sceneWith(
+        makeInput(project, {
+          session: {
+            ...session,
+            viewport: {
+              ...session.viewport,
+              scrollY: session.viewport.scrollY + scrollDelta,
+            },
+          },
+        }),
+      );
+    };
+
+    const ringOverlapping = buildWithNodeAboveArea(30);
+    const ringNode = ringOverlapping.tonnetz.nodes.find(
+      ({ coord }) => coord.u === 0 && coord.v === 0,
+    );
+    expect(ringNode).toBeDefined();
+    const hit = hitTest(ringOverlapping, 'tonnetz', {
+      x: ringNode!.center.x,
+      y: ringOverlapping.geometry.layout.tonnetz.y + 0.5,
+    });
+    expect(hit).not.toEqual(
+      expect.objectContaining({
+        kind: 'tonnetz-node',
+        coord: { u: 0, v: 0 },
+      }),
+    );
+
+    const ringOutside = buildWithNodeAboveArea(33);
+    expect(
+      ringOutside.tonnetz.nodes.some(
+        ({ coord }) => coord.u === 0 && coord.v === 0,
+      ),
+    ).toBe(false);
   });
 
   test('uses the supplied MIDI reference for view geometry', () => {

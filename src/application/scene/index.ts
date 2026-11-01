@@ -20,6 +20,7 @@ export type {
   SceneSize,
   TonnetzEdge,
   TonnetzEdgeKind,
+  TonnetzMetrics,
   TonnetzNode,
   VelocityStem,
   ViewGeometry,

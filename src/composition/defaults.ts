@@ -81,8 +81,12 @@ export const DEFAULT_METRONOME_CLICK_SECONDS = 0.03 satisfies number;
 export const DEFAULT_METRONOME_VELOCITY = 100 satisfies number;
 export const DEFAULT_TONNETZ_HORIZONTAL_RATIO = 1 satisfies number;
 export const DEFAULT_TONNETZ_NODE_RADIUS_RATIO = 1.75 satisfies number;
-export const DEFAULT_TONNETZ_LABEL_MIN_ROW_HEIGHT_PX = 8 satisfies number;
-export const DEFAULT_NODE_RING_GAP_PX = 3 satisfies number;
+export const DEFAULT_TONNETZ_RING_GAP_RATIO = 0.1875 satisfies number;
+export const DEFAULT_TONNETZ_RING_WIDTH_RATIO = 0.125 satisfies number;
+export const DEFAULT_TONNETZ_NODE_BORDER_WIDTH_RATIO = 0.0625 satisfies number;
+export const DEFAULT_TONNETZ_EDGE_WIDTH_RATIO = 0.0625 satisfies number;
+export const DEFAULT_TONNETZ_LABEL_FONT_RATIO = 0.8125 satisfies number;
+export const DEFAULT_TONNETZ_LABEL_MIN_FONT_PX = 9 satisfies number;
 export const DEFAULT_NOTE_EDGE_HANDLE_PX = 6 satisfies number;
 export const DEFAULT_TONNETZ_AREA_WIDTH_PX = 440 satisfies number;
 export const DEFAULT_KEYBOARD_AREA_WIDTH_PX = 96 satisfies number;
@@ -283,8 +287,12 @@ export function createDefaultViewConfig(): ViewConfig {
     tonnetzHorizontalForm: DEFAULT_TONNETZ_HORIZONTAL,
     tonnetzHorizontalRatio: DEFAULT_TONNETZ_HORIZONTAL_RATIO,
     tonnetzNodeRadiusRatio: DEFAULT_TONNETZ_NODE_RADIUS_RATIO,
-    tonnetzLabelMinRowHeightPx: DEFAULT_TONNETZ_LABEL_MIN_ROW_HEIGHT_PX,
-    nodeRingGapPx: DEFAULT_NODE_RING_GAP_PX,
+    tonnetzRingGapRatio: DEFAULT_TONNETZ_RING_GAP_RATIO,
+    tonnetzRingWidthRatio: DEFAULT_TONNETZ_RING_WIDTH_RATIO,
+    tonnetzNodeBorderWidthRatio: DEFAULT_TONNETZ_NODE_BORDER_WIDTH_RATIO,
+    tonnetzEdgeWidthRatio: DEFAULT_TONNETZ_EDGE_WIDTH_RATIO,
+    tonnetzLabelFontRatio: DEFAULT_TONNETZ_LABEL_FONT_RATIO,
+    tonnetzLabelMinFontPx: DEFAULT_TONNETZ_LABEL_MIN_FONT_PX,
     noteEdgeHandlePx: DEFAULT_NOTE_EDGE_HANDLE_PX,
     tonnetzAreaWidthPx: DEFAULT_TONNETZ_AREA_WIDTH_PX,
     keyboardAreaWidthPx: DEFAULT_KEYBOARD_AREA_WIDTH_PX,

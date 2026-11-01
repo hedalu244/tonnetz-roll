@@ -624,13 +624,13 @@ dialog h2 {
 
 .tonnetz-edge {
   stroke: var(--color-grid-line);
-  stroke-width: 1;
+  stroke-width: var(--tonnetz-edge-width);
 }
 
 .tonnetz-node-base {
   fill: var(--color-node-chromatic);
   stroke: var(--color-node-border);
-  stroke-width: 1;
+  stroke-width: var(--tonnetz-node-border-width);
 }
 
 .tonnetz-node--diatonic .tonnetz-node-base {
@@ -647,7 +647,7 @@ dialog h2 {
 
 .tonnetz-node-label {
   fill: var(--color-text);
-  font-size: 13px;
+  font-size: var(--tonnetz-label-font-size);
   font-weight: 650;
   pointer-events: none;
   text-anchor: middle;
@@ -688,7 +688,7 @@ dialog h2 {
   fill: none;
   pointer-events: none;
   stroke: var(--note-color);
-  stroke-width: 2;
+  stroke-width: var(--tonnetz-ring-width);
 }
 
 .tonnetz-node-preview-sub-glow-outline {
@@ -696,7 +696,7 @@ dialog h2 {
   pointer-events: none;
   stroke: var(--note-color);
   stroke-opacity: var(--preview-note-opacity);
-  stroke-width: 2;
+  stroke-width: var(--tonnetz-ring-width);
 }
 
 .pitch-band {

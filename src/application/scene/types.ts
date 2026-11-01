@@ -84,6 +84,13 @@ export type TonnetzNode = Readonly<{
 
 export type TonnetzEdgeKind = 'minor-third' | 'major-third' | 'fifth';
 
+export type TonnetzMetrics = Readonly<{
+  edgeWidth: number;
+  nodeBorderWidth: number;
+  ringWidth: number;
+  labelFontSize: number;
+}>;
+
 export type TonnetzEdge = Readonly<{
   kind: TonnetzEdgeKind;
   fromCoord: LatticeCoord;
@@ -177,6 +184,7 @@ export type EditorScene = Readonly<{
   tonnetz: Readonly<{
     nodes: readonly TonnetzNode[];
     edges: readonly TonnetzEdge[];
+    metrics: TonnetzMetrics;
   }>;
   keyboard: Readonly<{ keys: readonly KeyboardKey[] }>;
   pitchRows: readonly PitchRow[];

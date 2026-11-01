@@ -6,8 +6,12 @@ export type ViewConfig = Readonly<{
   tonnetzHorizontalForm: readonly [number, number];
   tonnetzHorizontalRatio: number;
   tonnetzNodeRadiusRatio: number;
-  tonnetzLabelMinRowHeightPx: number;
-  nodeRingGapPx: number;
+  tonnetzRingGapRatio: number;
+  tonnetzRingWidthRatio: number;
+  tonnetzNodeBorderWidthRatio: number;
+  tonnetzEdgeWidthRatio: number;
+  tonnetzLabelFontRatio: number;
+  tonnetzLabelMinFontPx: number;
   noteEdgeHandlePx: number;
   tonnetzAreaWidthPx: number;
   keyboardAreaWidthPx: number;

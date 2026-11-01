@@ -277,6 +277,7 @@ describe('C06 scene builder', () => {
     );
     expect(second.roll.gridLines).toBe(first.roll.gridLines);
     expect(second.tonnetz.edges).toBe(first.tonnetz.edges);
+    expect(second.tonnetz.metrics).toBe(first.tonnetz.metrics);
 
     const firstNodes = new Map(
       first.tonnetz.nodes.map((node) => [

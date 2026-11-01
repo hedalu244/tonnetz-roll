@@ -184,6 +184,73 @@ test('rings every visible same-pitch node in a single-note section', async ({
   await page.screenshot({ path: 'test-results/h1-note.png' });
 });
 
+test('scales Tonnetz rings, strokes, and labels with the pitch zoom and hides small labels', async ({
+  page,
+}) => {
+  await ready(page);
+  await clickCenter(page, keyboardMidi(page, 51));
+  await seekToStart(page);
+  await page.keyboard.press('Escape');
+
+  const measureTonnetzShape = async () => {
+    const node = page.locator('.tonnetz-node[data-sub-glow="true"]').first();
+    return node.evaluate((element) => {
+      const base = element.querySelector('.tonnetz-node-base');
+      const ring = element.querySelector('.tonnetz-node-sub-glow-outline');
+      const label = element.querySelector('.tonnetz-node-label');
+      const edge = document.querySelector('.tonnetz-edge');
+      if (base === null || ring === null || label === null || edge === null)
+        throw new Error('トネッツ図の図形を取得できません。');
+      return {
+        radius: Number(base.getAttribute('r')),
+        nodeBorderWidth: Number.parseFloat(getComputedStyle(base).strokeWidth),
+        ringRadius: Number(ring.getAttribute('r')),
+        ringWidth: Number.parseFloat(getComputedStyle(ring).strokeWidth),
+        labelFontSize: Number.parseFloat(getComputedStyle(label).fontSize),
+        edgeWidth: Number.parseFloat(getComputedStyle(edge).strokeWidth),
+      };
+    });
+  };
+
+  const defaultShape = await measureTonnetzShape();
+  expect(defaultShape).toEqual({
+    radius: 28,
+    nodeBorderWidth: 1,
+    ringRadius: 31,
+    ringWidth: 2,
+    labelFontSize: 13,
+    edgeWidth: 1,
+  });
+
+  await page.getByRole('button', { name: '音高を拡大' }).click();
+  const pitchRow = page.locator('.piano-row[data-midi="51"]');
+  await expect
+    .poll(async () => Number(await pitchRow.getAttribute('height')))
+    .toBeCloseTo(20);
+  const zoomedShape = await measureTonnetzShape();
+  expect(zoomedShape.radius).toBeCloseTo(35);
+  expect(zoomedShape.ringRadius).toBeCloseTo(38.75);
+  expect(zoomedShape.ringWidth).toBeCloseTo(2.5);
+  expect(zoomedShape.nodeBorderWidth).toBeCloseTo(1.25);
+  expect(zoomedShape.labelFontSize).toBeCloseTo(16.25);
+  expect(zoomedShape.edgeWidth).toBeCloseTo(1.25);
+
+  const zoomOut = page.getByRole('button', { name: '音高を縮小' });
+  await zoomOut.click();
+  await zoomOut.click();
+  await expect
+    .poll(async () => Number(await pitchRow.getAttribute('height')))
+    .toBeCloseTo(12.8);
+  await expect(page.locator('.tonnetz-node-label').first()).toBeAttached();
+
+  await zoomOut.click();
+  await expect
+    .poll(async () => Number(await pitchRow.getAttribute('height')))
+    .toBeCloseTo(10.24);
+  await expect(page.locator('.tonnetz-node-label')).toHaveCount(0);
+  await expect(page.locator('.tonnetz-node-base').first()).toBeAttached();
+});
+
 test('shows an unlit pitch preview in every region while dragging in the roll', async ({
   page,
 }) => {
