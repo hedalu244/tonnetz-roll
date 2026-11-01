@@ -295,6 +295,8 @@ export type EditorIntent =
   | Readonly<{ type: 'export-midi' }>
   | Readonly<{ type: 'confirm-replace' }>
   | Readonly<{ type: 'cancel-replace' }>
+  | Readonly<{ type: 'restore-autosave' }>
+  | Readonly<{ type: 'discard-autosave' }>
   | Readonly<{ type: 'set-edit-track'; trackId: TrackId }>
   | Readonly<{ type: 'add-track' }>
   | Readonly<{ type: 'delete-track'; trackId: TrackId }>
@@ -347,6 +349,7 @@ export type AppSnapshot = Readonly<{
   canUndo: boolean;
   canRedo: boolean;
   pendingReplace: boolean;
+  pendingRecovery: string | null;
   dirty: boolean;
   fileName: string;
   canPaste: boolean;

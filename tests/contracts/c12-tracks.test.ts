@@ -23,6 +23,10 @@ import {
 import type { AudioPort, TimerPort } from '../../src/ports';
 import { createEditor, type EditorInitialState } from '../../src/runtime';
 import { deepFreeze } from '../fixtures/project';
+import {
+  NOOP_AUTOSAVE_PORT,
+  TEST_AUTOSAVE_DELAY_MS,
+} from '../fixtures/autosave';
 import { DEFAULT_APP_CONFIG, NOOP_CONFIG_STORAGE } from '../fixtures/settings';
 import {
   DEFAULT_TEST_FILE_PORT,
@@ -90,6 +94,8 @@ function editorFor(project = projectWithTracks()): EditorController {
     size: SIZE,
     config: DEFAULT_APP_CONFIG,
     initialNotices: [],
+    autosaveDelayMs: TEST_AUTOSAVE_DELAY_MS,
+    recovered: null,
   });
   const audio: AudioPort = {
     ensureReady: async () => ok(undefined),
@@ -106,6 +112,7 @@ function editorFor(project = projectWithTracks()): EditorController {
   };
   const timers: TimerPort = {
     every: () => () => undefined,
+    after: () => () => undefined,
     onFrame: () => () => undefined,
   };
   return createEditor(initial, {
@@ -114,6 +121,7 @@ function editorFor(project = projectWithTracks()): EditorController {
     nextRunId: () => 'tracks-run',
     audio,
     timers,
+    autosave: NOOP_AUTOSAVE_PORT,
     files: DEFAULT_TEST_FILE_PORT,
     decodeMidi: () => ({
       ok: false,

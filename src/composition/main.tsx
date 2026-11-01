@@ -8,7 +8,9 @@ import { decodeProject, encodeProject } from '../adapters/project-json';
 import { exportMidi, importMidi } from '../adapters/smf';
 import { createWebAudioPort } from '../adapters/web-audio';
 import { createBrowserSettingsPort } from '../adapters/browser-settings';
+import { createBrowserAutosavePort } from '../adapters/browser-autosave';
 import { resolveConfig } from '../application/config';
+import type { AutosaveRecord } from '../ports';
 import {
   createDefaultAudioConfig,
   createDefaultAppConfig,
@@ -19,6 +21,7 @@ import {
   createDefaultViewConfig,
   DEFAULT_MIDI_REFERENCE,
   DEFAULT_METER_DENOMINATORS,
+  DEFAULT_AUTOSAVE_DELAY_MS,
 } from './defaults';
 import './styles.css';
 
@@ -37,8 +40,17 @@ for (const [name, value] of Object.entries(themeVariables)) {
 
 async function startApplication(): Promise<void> {
   const settings = createBrowserSettingsPort();
+  const autosave = createBrowserAutosavePort();
   const defaultConfig = createDefaultAppConfig();
   const initialNotices: string[] = [];
+  let recovered: AutosaveRecord | null = null;
+  try {
+    const loaded = await autosave.read();
+    if (loaded.ok) recovered = loaded.value;
+    else initialNotices.push(loaded.error.message);
+  } catch {
+    initialNotices.push('自動保存を読み込めませんでした。');
+  }
   let storedConfig: unknown = undefined;
   try {
     const loaded = await settings.read();
@@ -78,6 +90,8 @@ async function startApplication(): Promise<void> {
       size: { width: 0, height: 0 },
       config,
       initialNotices: Object.freeze(initialNotices),
+      autosaveDelayMs: DEFAULT_AUTOSAVE_DELAY_MS,
+      recovered,
     },
     {
       nextNoteId: () => crypto.randomUUID(),
@@ -91,6 +105,7 @@ async function startApplication(): Promise<void> {
       decodeProject,
       encodeProject,
       config: settings,
+      autosave,
     },
   );
 

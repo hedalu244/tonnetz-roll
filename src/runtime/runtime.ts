@@ -135,6 +135,8 @@ import {
 import type { MidiPitchReference } from '../core/pitch';
 import type {
   AudioPort,
+  AutosavePort,
+  AutosaveRecord,
   ConfigStoragePort,
   FileError,
   FilePort,
@@ -168,6 +170,7 @@ export type EditorPorts = Readonly<{
   timers: TimerPort;
   nextRunId: () => string;
   files: FilePort;
+  autosave: AutosavePort;
   decodeMidi: MidiDecoder;
   decodeProject: ProjectDecoder;
   encodeProject: ProjectEncoder;
@@ -186,6 +189,8 @@ export type EditorInitialState = Readonly<{
   size: SceneSize;
   config: AppConfig;
   initialNotices: readonly string[];
+  autosaveDelayMs: number;
+  recovered: AutosaveRecord | null;
 }>;
 
 const IDLE_GESTURE: GestureState = Object.freeze({ status: 'idle' });
@@ -312,6 +317,10 @@ export function createEditor(
   let editor = createEditorState(initial.project, initial.session);
   let savedProject = initial.project;
   let fileName = initial.project.title;
+  let recoveredRecord = initial.recovered;
+  let autosaveTimerCleanup: (() => void) | null = null;
+  let autosaveQueue = Promise.resolve();
+  let autosaveReplacementClearQueued = false;
   let hasSaveTarget = false;
   let gesture: GestureState = IDLE_GESTURE;
   let headScrub: HeadScrubState = IDLE_HEAD_SCRUB;
@@ -420,6 +429,7 @@ export function createEditor(
       canUndo: canUndo(editor),
       canRedo: canRedo(editor),
       pendingReplace: pendingReplacement !== null,
+      pendingRecovery: recoveredRecord?.fileName ?? null,
       dirty: editor.project !== savedProject,
       fileName,
       canPaste: clipboard.length > 0,
@@ -460,12 +470,22 @@ export function createEditor(
     previousPlaybackLocked: boolean,
     previousPlayHead: number | null,
     previousPendingReplacement: PendingReplacement,
+    previousPendingRecovery: string | null,
     previousSavedProject: Project,
     previousFileName: string,
     previousLoading: boolean,
     previousClipboard: readonly Note[],
     previousPendingPasteUnlock: readonly TrackId[] | null,
   ): void {
+    if (previousEditor.project !== editor.project) {
+      if (editor.project !== savedProject) {
+        scheduleAutosave(editor.project);
+      } else {
+        stopAutosaveTimer();
+        if (!autosaveReplacementClearQueued) queueAutosaveClear();
+      }
+      autosaveReplacementClearQueued = false;
+    }
     if (
       previousEditor === editor &&
       previousGesture === gesture &&
@@ -476,6 +496,7 @@ export function createEditor(
       previousPlaybackLocked === isPlaybackLocked() &&
       previousPlayHead === playHead &&
       previousPendingReplacement === pendingReplacement &&
+      previousPendingRecovery === (recoveredRecord?.fileName ?? null) &&
       previousSavedProject === savedProject &&
       previousFileName === fileName &&
       previousLoading === loading &&
@@ -489,6 +510,7 @@ export function createEditor(
 
   function publishSnapshot(): void {
     if (disposed) return;
+    autosaveReplacementClearQueued = false;
     snapshot = makeSnapshot();
     for (const listener of [...listeners]) {
       if (listeners.has(listener)) listener();
@@ -508,6 +530,93 @@ export function createEditor(
         message,
       }),
     ]);
+  }
+
+  function stopAutosaveTimer(): void {
+    autosaveTimerCleanup?.();
+    autosaveTimerCleanup = null;
+  }
+
+  function enqueueAutosave(task: () => Promise<void>): void {
+    autosaveQueue = autosaveQueue
+      .then(async () => {
+        if (disposed) return;
+        await task();
+      })
+      .catch(() => {
+        if (disposed) return;
+        addNotice('自動保存を実行できませんでした。');
+        publishSnapshot();
+      });
+  }
+
+  async function clearAutosaveRecord(): Promise<void> {
+    let cleared: Awaited<ReturnType<AutosavePort['clear']>>;
+    try {
+      cleared = await ports.autosave.clear();
+    } catch {
+      cleared = {
+        ok: false,
+        error: {
+          code: 'WriteFailed',
+          message: '自動保存を消去できませんでした。',
+        },
+      };
+    }
+    if (!disposed && !cleared.ok) {
+      addNotice(cleared.error.message);
+      publishSnapshot();
+    }
+  }
+
+  function queueAutosaveClear(): void {
+    enqueueAutosave(clearAutosaveRecord);
+  }
+
+  function scheduleAutosave(project: Project): void {
+    stopAutosaveTimer();
+    autosaveTimerCleanup = ports.timers.after(initial.autosaveDelayMs, () => {
+      autosaveTimerCleanup = null;
+      if (disposed || editor.project !== project || project === savedProject)
+        return;
+      let encoded: ReturnType<EditorPorts['encodeProject']>;
+      try {
+        encoded = ports.encodeProject(project, editor.session.trackViews);
+      } catch {
+        addNotice('自動保存用のプロジェクトを作成できませんでした。');
+        publishSnapshot();
+        return;
+      }
+      if (!encoded.ok) {
+        addNotice(encoded.error.message);
+        publishSnapshot();
+        return;
+      }
+      const record = Object.freeze({ fileName, text: encoded.value });
+      enqueueAutosave(async () => {
+        if (disposed || editor.project !== project || project === savedProject)
+          return;
+        let written: Awaited<ReturnType<AutosavePort['write']>>;
+        try {
+          written = await ports.autosave.write(record);
+        } catch {
+          written = {
+            ok: false,
+            error: {
+              code: 'WriteFailed',
+              message: '自動保存を書き込めませんでした。',
+            },
+          };
+        }
+        if (disposed || editor.project !== project) return;
+        if (!written.ok) {
+          addNotice(written.error.message);
+          publishSnapshot();
+          return;
+        }
+        stopAutosaveTimer();
+      });
+    });
   }
 
   function sameGrid(
@@ -1647,6 +1756,10 @@ export function createEditor(
       size,
       velocityLaneVisible: session.velocityLaneVisible,
     });
+    stopAutosaveTimer();
+    queueAutosaveClear();
+    autosaveReplacementClearQueued = true;
+    recoveredRecord = null;
     editor = createEditorState(
       project,
       viewport.ok ? { ...session, viewport: viewport.value } : session,
@@ -1655,6 +1768,54 @@ export function createEditor(
     fileName = nextFileName;
     hasSaveTarget = saveTarget;
     if (!viewport.ok) addNotice(viewport.error.message);
+  }
+
+  function restoreAutosave(): void {
+    const recovered = recoveredRecord;
+    if (recovered === null) return;
+    let decoded: ReturnType<ProjectDecoder>;
+    try {
+      decoded = ports.decodeProject(recovered.text);
+    } catch {
+      decoded = {
+        ok: false,
+        error: {
+          code: 'InvalidJson',
+          message: '自動保存のプロジェクトを解析できませんでした。',
+        },
+      };
+    }
+    if (!decoded.ok) {
+      recoveredRecord = null;
+      queueAutosaveClear();
+      addNotice(decoded.error.message);
+      return;
+    }
+    const capabilities = inspectPitchSpace(decoded.value.project.space);
+    if (!capabilities.ok || !capabilities.value.supportsStandardKeyboard) {
+      addNotice(
+        capabilities.ok
+          ? 'この音律は現在のキーボード表示に対応していません。'
+          : capabilities.error.message,
+      );
+      return;
+    }
+    const projectBeforeRestore = editor.project;
+    replaceProject(
+      decoded.value.project,
+      decoded.value.trackViews,
+      recovered.fileName,
+      false,
+    );
+    if (editor.project === decoded.value.project) {
+      savedProject = projectBeforeRestore;
+      recoveredRecord = null;
+    }
+  }
+
+  function discardAutosave(): void {
+    recoveredRecord = null;
+    queueAutosaveClear();
   }
 
   function stopForReplacement(): void {
@@ -1914,6 +2075,10 @@ export function createEditor(
       savedProject = projectAtStart;
       hasSaveTarget = true;
       fileName = projectTitleFromFileName(encoded.value.name);
+      if (editor.project === projectAtStart) {
+        stopAutosaveTimer();
+        queueAutosaveClear();
+      }
       publishSnapshot();
     })();
   }
@@ -2853,6 +3018,7 @@ export function createEditor(
       const previousPlaybackLocked = isPlaybackLocked();
       const previousPlayHead = playHead;
       const previousPendingReplacement = pendingReplacement;
+      const previousPendingRecovery = recoveredRecord?.fileName ?? null;
       const previousSavedProject = savedProject;
       const previousFileName = fileName;
       const previousLoading = loading;
@@ -2971,6 +3137,12 @@ export function createEditor(
         case 'cancel-replace':
           pendingReplacement = null;
           pendingDroppedFile = null;
+          break;
+        case 'restore-autosave':
+          restoreAutosave();
+          break;
+        case 'discard-autosave':
+          discardAutosave();
           break;
         case 'set-paste-to-source-track':
           updateSession({ pasteToSourceTrack: intent.value });
@@ -3189,6 +3361,7 @@ export function createEditor(
         previousPlaybackLocked,
         previousPlayHead,
         previousPendingReplacement,
+        previousPendingRecovery,
         previousSavedProject,
         previousFileName,
         previousLoading,
@@ -3202,6 +3375,7 @@ export function createEditor(
       fileOpenOperation += 1;
       loading = false;
       pendingReplacement = null;
+      stopAutosaveTimer();
       if (gesture.status === 'active')
         applyGestureInput({ type: 'cancel', reason: 'window-blur' });
       cancelHeadScrub();

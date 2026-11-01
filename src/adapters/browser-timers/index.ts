@@ -6,6 +6,10 @@ export function createBrowserTimerPort(): TimerPort {
       const timer = window.setInterval(callback, intervalMs);
       return () => window.clearInterval(timer);
     },
+    after(delayMs, callback) {
+      const timer = window.setTimeout(callback, delayMs);
+      return () => window.clearTimeout(timer);
+    },
     onFrame(callback) {
       let active = true;
       let frame = 0;

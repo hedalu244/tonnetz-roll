@@ -30,6 +30,10 @@ import {
 } from '../../src/composition/defaults';
 import { dispatchEditorIntent } from '../fixtures/editor-intent';
 import { deepFreeze } from '../fixtures/project';
+import {
+  NOOP_AUTOSAVE_PORT,
+  TEST_AUTOSAVE_DELAY_MS,
+} from '../fixtures/autosave';
 import { DEFAULT_APP_CONFIG, NOOP_CONFIG_STORAGE } from '../fixtures/settings';
 import {
   DEFAULT_TEST_FILE_PORT,
@@ -42,6 +46,7 @@ const SIZE = Object.freeze({ width: 1100, height: 640 });
 const NO_MODIFIERS = Object.freeze({ ctrl: false, shift: false, alt: false });
 const TIMERS: TimerPort = Object.freeze({
   every: () => () => undefined,
+  after: () => () => undefined,
   onFrame: () => () => undefined,
 });
 
@@ -128,6 +133,8 @@ function runtime(
     size: overrides.size ?? SIZE,
     config: overrides.config ?? DEFAULT_APP_CONFIG,
     initialNotices: overrides.initialNotices ?? [],
+    autosaveDelayMs: TEST_AUTOSAVE_DELAY_MS,
+    recovered: null,
   });
   return createEditor(initial, {
     nextNoteId: ids,
@@ -135,6 +142,7 @@ function runtime(
     nextRunId: () => 'note-edit-run',
     audio: audioPort(onSchedule),
     timers: TIMERS,
+    autosave: NOOP_AUTOSAVE_PORT,
     files: DEFAULT_TEST_FILE_PORT,
     decodeMidi: () => ({
       ok: false,

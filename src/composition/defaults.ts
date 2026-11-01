@@ -73,6 +73,7 @@ export const DEFAULT_AUDITION_MIN_SECONDS = 0.3 satisfies number;
 export const DEFAULT_AUDITION_MAX_SECONDS = 60 satisfies number;
 export const DEFAULT_SCHEDULE_AHEAD_SECONDS = 0.1 satisfies number;
 export const DEFAULT_SCHEDULER_INTERVAL_MS = 25 satisfies number;
+export const DEFAULT_AUTOSAVE_DELAY_MS = 3000 satisfies number;
 export const DEFAULT_PLAYBACK_START_LEAD_SECONDS = 0.05 satisfies number;
 export const DEFAULT_METRONOME_BAR_HZ = 1760 satisfies number;
 export const DEFAULT_METRONOME_BEAT_HZ = 880 satisfies number;

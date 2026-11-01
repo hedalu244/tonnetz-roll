@@ -14,6 +14,10 @@ import { makeAudioSeconds, ok } from '../../src/core/model';
 import type { Note, Project, Tick, TickDuration } from '../../src/core/model';
 import { dispatchEditorIntent } from '../fixtures/editor-intent';
 import { deepFreeze } from '../fixtures/project';
+import {
+  NOOP_AUTOSAVE_PORT,
+  TEST_AUTOSAVE_DELAY_MS,
+} from '../fixtures/autosave';
 import { DEFAULT_APP_CONFIG, NOOP_CONFIG_STORAGE } from '../fixtures/settings';
 import {
   DEFAULT_TEST_FILE_PORT,
@@ -25,6 +29,7 @@ import {
 const SIZE = Object.freeze({ width: 1100, height: 640 });
 const TIMER_PORT: TimerPort = Object.freeze({
   every: () => () => undefined,
+  after: () => () => undefined,
   onFrame: () => () => undefined,
 });
 
@@ -65,6 +70,8 @@ function runtime(selection: readonly string[] = []): EditorController {
     size: SIZE,
     config: DEFAULT_APP_CONFIG,
     initialNotices: [],
+    autosaveDelayMs: TEST_AUTOSAVE_DELAY_MS,
+    recovered: null,
   });
   const audio: AudioPort = {
     ensureReady: async () => ok(undefined),
@@ -81,6 +88,7 @@ function runtime(selection: readonly string[] = []): EditorController {
     nextRunId: () => 'context-run',
     audio,
     timers: TIMER_PORT,
+    autosave: NOOP_AUTOSAVE_PORT,
     files: DEFAULT_TEST_FILE_PORT,
     decodeMidi: () => ({
       ok: false,

@@ -25,6 +25,10 @@ import {
 } from '../../src/composition/defaults';
 import { dispatchEditorIntent } from '../fixtures/editor-intent';
 import { deepFreeze } from '../fixtures/project';
+import {
+  NOOP_AUTOSAVE_PORT,
+  TEST_AUTOSAVE_DELAY_MS,
+} from '../fixtures/autosave';
 import { DEFAULT_APP_CONFIG, NOOP_CONFIG_STORAGE } from '../fixtures/settings';
 import {
   DEFAULT_TEST_FILE_PORT,
@@ -44,6 +48,7 @@ const NO_MODIFIERS: GestureModifiers = Object.freeze({
 
 const TIMER_PORT: TimerPort = Object.freeze({
   every: () => () => undefined,
+  after: () => () => undefined,
   onFrame: () => () => undefined,
 });
 
@@ -105,6 +110,8 @@ function createRuntime(): EditorController {
     size: SIZE,
     config: DEFAULT_APP_CONFIG,
     initialNotices: [],
+    autosaveDelayMs: TEST_AUTOSAVE_DELAY_MS,
+    recovered: null,
   });
   const audioTime = makeAudioSeconds(0);
   if (!audioTime.ok) throw new Error('zero is a valid audio time');
@@ -123,6 +130,7 @@ function createRuntime(): EditorController {
     nextRunId: () => 'selection-run',
     audio,
     timers: TIMER_PORT,
+    autosave: NOOP_AUTOSAVE_PORT,
     files: DEFAULT_TEST_FILE_PORT,
     decodeMidi: () => ({
       ok: false,

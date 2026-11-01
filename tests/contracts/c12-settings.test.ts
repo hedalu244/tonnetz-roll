@@ -15,6 +15,10 @@ import { createEditor } from '../../src/runtime';
 import type { EditorInitialState } from '../../src/runtime';
 import { dispatchEditorIntent } from '../fixtures/editor-intent';
 import { deepFreeze } from '../fixtures/project';
+import {
+  NOOP_AUTOSAVE_PORT,
+  TEST_AUTOSAVE_DELAY_MS,
+} from '../fixtures/autosave';
 
 const SIZE = Object.freeze({ width: 1100, height: 640 });
 
@@ -50,6 +54,8 @@ function createRuntime(
     size: SIZE,
     config: createDefaultAppConfig(),
     initialNotices,
+    autosaveDelayMs: TEST_AUTOSAVE_DELAY_MS,
+    recovered: null,
   });
   return createEditor(initial, {
     nextNoteId: () => 'settings-note',
@@ -64,7 +70,12 @@ function createRuntime(
       stopAll: () => undefined,
       dispose: () => undefined,
     },
-    timers: { every: () => () => undefined, onFrame: () => () => undefined },
+    timers: {
+      every: () => () => undefined,
+      after: () => () => undefined,
+      onFrame: () => () => undefined,
+    },
+    autosave: NOOP_AUTOSAVE_PORT,
     files: {
       open: async () => ok(null),
       save: async () => ok('cancelled'),

@@ -36,6 +36,10 @@ import {
 } from '../fixtures/editor-intent';
 import { createEditor, type EditorInitialState } from '../../src/runtime';
 import { createProject, deepFreeze } from '../fixtures/project';
+import {
+  NOOP_AUTOSAVE_PORT,
+  TEST_AUTOSAVE_DELAY_MS,
+} from '../fixtures/autosave';
 import { DEFAULT_APP_CONFIG, NOOP_CONFIG_STORAGE } from '../fixtures/settings';
 import {
   DEFAULT_TEST_FILE_PORT,
@@ -139,6 +143,10 @@ class ManualTimerPort implements TimerPort {
     };
   }
 
+  after(): () => void {
+    return () => undefined;
+  }
+
   onFrame(callback: () => void): () => void {
     const task = { callback, active: true };
     this.frames.push(task);
@@ -177,6 +185,8 @@ function createRuntime(
     size: SIZE,
     config: DEFAULT_APP_CONFIG,
     initialNotices: [],
+    autosaveDelayMs: TEST_AUTOSAVE_DELAY_MS,
+    recovered: null,
   });
   let nextRun = 0;
   let nextNote = 0;
@@ -186,6 +196,7 @@ function createRuntime(
     nextRunId: () => `playback-run-${++nextRun}`,
     audio,
     timers,
+    autosave: NOOP_AUTOSAVE_PORT,
     files: DEFAULT_TEST_FILE_PORT,
     decodeMidi: () => ({
       ok: false,

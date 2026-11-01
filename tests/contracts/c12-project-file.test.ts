@@ -15,6 +15,10 @@ import type { MidiExportOptions } from '../../src/ports';
 import type { EditorController } from '../../src/application/interaction';
 import { dispatchEditorIntent } from '../fixtures/editor-intent';
 import { deepFreeze } from '../fixtures/project';
+import {
+  NOOP_AUTOSAVE_PORT,
+  TEST_AUTOSAVE_DELAY_MS,
+} from '../fixtures/autosave';
 import { DEFAULT_APP_CONFIG, NOOP_CONFIG_STORAGE } from '../fixtures/settings';
 import {
   createEditor,
@@ -82,6 +86,8 @@ function createRuntime(
     size: SIZE,
     config: DEFAULT_APP_CONFIG,
     initialNotices: [],
+    autosaveDelayMs: TEST_AUTOSAVE_DELAY_MS,
+    recovered: null,
   });
   return createEditor(initial, {
     nextNoteId: () => `project-file-note-${++nextNoteId}`,
@@ -96,7 +102,12 @@ function createRuntime(
       stopAll: () => undefined,
       dispose: () => undefined,
     },
-    timers: { every: () => () => undefined, onFrame: () => () => undefined },
+    timers: {
+      every: () => () => undefined,
+      after: () => () => undefined,
+      onFrame: () => () => undefined,
+    },
+    autosave: NOOP_AUTOSAVE_PORT,
     files,
     decodeMidi:
       decoders.decodeMidi ??

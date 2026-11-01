@@ -26,6 +26,10 @@ import {
 } from '../fixtures/editor-intent';
 import { createEditor, type EditorInitialState } from '../../src/runtime';
 import { deepFreeze } from '../fixtures/project';
+import {
+  NOOP_AUTOSAVE_PORT,
+  TEST_AUTOSAVE_DELAY_MS,
+} from '../fixtures/autosave';
 import { DEFAULT_APP_CONFIG, NOOP_CONFIG_STORAGE } from '../fixtures/settings';
 import { smfBytes, smfEvent, smfTrack } from '../fixtures/smf';
 import {
@@ -100,6 +104,10 @@ class TestTimerPort implements TimerPort {
     return () => undefined;
   }
 
+  after(): () => void {
+    return () => undefined;
+  }
+
   onFrame(callback: () => void): () => void {
     this.frames.push(callback);
     return () => undefined;
@@ -170,6 +178,8 @@ function createRuntime(
     size: options.initial?.size ?? SIZE,
     config: options.initial?.config ?? DEFAULT_APP_CONFIG,
     initialNotices: options.initial?.initialNotices ?? [],
+    autosaveDelayMs: options.initial?.autosaveDelayMs ?? TEST_AUTOSAVE_DELAY_MS,
+    recovered: options.initial?.recovered ?? null,
   });
   let nextId = 0;
   return createEditor(initial, {
@@ -178,6 +188,7 @@ function createRuntime(
     nextRunId: () => 'load-run',
     audio: options.audio ?? new TestAudioPort(),
     timers: options.timers ?? new TestTimerPort(),
+    autosave: NOOP_AUTOSAVE_PORT,
     files: options.filePort ?? DEFAULT_TEST_FILE_PORT,
     decodeMidi: options.decodeMidi ?? decoder(),
     decodeProject: UNUSED_PROJECT_DECODER,

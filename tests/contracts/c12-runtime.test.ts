@@ -27,6 +27,10 @@ import {
   DEFAULT_MIDI_REFERENCE,
 } from '../../src/composition/defaults';
 import { deepFreeze } from '../fixtures/project';
+import {
+  NOOP_AUTOSAVE_PORT,
+  TEST_AUTOSAVE_DELAY_MS,
+} from '../fixtures/autosave';
 import { DEFAULT_APP_CONFIG, NOOP_CONFIG_STORAGE } from '../fixtures/settings';
 import {
   DEFAULT_TEST_FILE_PORT,
@@ -53,6 +57,7 @@ function idleAudioPort(): AudioPort {
 
 const IDLE_TIMERS: TimerPort = Object.freeze({
   every: () => () => undefined,
+  after: () => () => undefined,
   onFrame: () => () => undefined,
 });
 
@@ -75,6 +80,8 @@ function createRuntime(
     size: overrides.size ?? SIZE,
     config: overrides.config ?? DEFAULT_APP_CONFIG,
     initialNotices: overrides.initialNotices ?? [],
+    autosaveDelayMs: TEST_AUTOSAVE_DELAY_MS,
+    recovered: null,
   });
   return createEditor(initial, {
     nextNoteId: idFactory,
@@ -82,6 +89,7 @@ function createRuntime(
     nextRunId: () => 'runtime-run',
     audio: idleAudioPort(),
     timers: IDLE_TIMERS,
+    autosave: NOOP_AUTOSAVE_PORT,
     files: DEFAULT_TEST_FILE_PORT,
     decodeMidi: () => ({
       ok: false,

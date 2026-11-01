@@ -69,6 +69,28 @@ test('saves, opens, and confirms replacing unsaved project edits', async ({
   await expect(page).toHaveTitle('Untitled - Tonnetz Roll');
 });
 
+test('recovers an autosaved note after reload', async ({ page }) => {
+  await page.goto('/');
+  const roll = await page.getByTestId('piano-roll-area').boundingBox();
+  const row = await page.locator('.piano-row[data-midi="60"]').boundingBox();
+  if (roll === null || row === null)
+    throw new Error('編集入力の座標を取得できません。');
+  await page.mouse.click(roll.x + 16, row.y + row.height / 2);
+  await expect(page.locator('.piano-note')).toHaveCount(1);
+
+  await page.waitForTimeout(3500);
+  await page.reload();
+
+  const recoveryDialog = page.getByRole('dialog');
+  await expect(recoveryDialog).toContainText('保存していない内容があります');
+  await expect(recoveryDialog).toContainText(
+    '前回の編集内容(Untitled)を復元しますか？',
+  );
+  await page.getByRole('button', { name: '復元', exact: true }).click();
+  await expect(page.locator('.piano-note')).toHaveCount(1);
+  await expect(page).toHaveTitle('Untitled * - Tonnetz Roll');
+});
+
 test('exports MIDI from the file menu as an SMF file', async ({ page }) => {
   await page.addInitScript(() => {
     const handle = {

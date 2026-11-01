@@ -23,6 +23,10 @@ import type {
   Velocity,
 } from '../../src/core/model';
 import { deepFreeze } from '../fixtures/project';
+import {
+  NOOP_AUTOSAVE_PORT,
+  TEST_AUTOSAVE_DELAY_MS,
+} from '../fixtures/autosave';
 import { DEFAULT_APP_CONFIG, NOOP_CONFIG_STORAGE } from '../fixtures/settings';
 import {
   DEFAULT_TEST_FILE_PORT,
@@ -48,6 +52,8 @@ function createRuntime(
     size: overrides.size ?? SIZE,
     config: overrides.config ?? DEFAULT_APP_CONFIG,
     initialNotices: overrides.initialNotices ?? [],
+    autosaveDelayMs: overrides.autosaveDelayMs ?? TEST_AUTOSAVE_DELAY_MS,
+    recovered: overrides.recovered ?? null,
   });
   const zero = makeAudioSeconds(0);
   if (!zero.ok) throw new Error('zero is a valid audio time');
@@ -62,6 +68,7 @@ function createRuntime(
   };
   const timers: TimerPort = Object.freeze({
     every: () => () => undefined,
+    after: () => () => undefined,
     onFrame: () => () => undefined,
   });
   return createEditor(initial, {
@@ -70,6 +77,7 @@ function createRuntime(
     nextRunId: () => 'time-map-run',
     audio,
     timers,
+    autosave: NOOP_AUTOSAVE_PORT,
     files: DEFAULT_TEST_FILE_PORT,
     decodeMidi: () => ({
       ok: false,

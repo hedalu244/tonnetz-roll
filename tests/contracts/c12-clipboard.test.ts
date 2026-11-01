@@ -32,6 +32,10 @@ import {
 } from '../../src/composition/defaults';
 import { dispatchEditorIntent } from '../fixtures/editor-intent';
 import { deepFreeze } from '../fixtures/project';
+import {
+  NOOP_AUTOSAVE_PORT,
+  TEST_AUTOSAVE_DELAY_MS,
+} from '../fixtures/autosave';
 import { DEFAULT_APP_CONFIG, NOOP_CONFIG_STORAGE } from '../fixtures/settings';
 import {
   DEFAULT_TEST_FILE_PORT,
@@ -43,6 +47,7 @@ import {
 const SIZE = Object.freeze({ width: 1100, height: 640 });
 const TIMERS: TimerPort = Object.freeze({
   every: () => () => undefined,
+  after: () => () => undefined,
   onFrame: () => () => undefined,
 });
 
@@ -145,6 +150,8 @@ function runtime(
     size: SIZE,
     config: DEFAULT_APP_CONFIG,
     initialNotices: [],
+    autosaveDelayMs: TEST_AUTOSAVE_DELAY_MS,
+    recovered: null,
   });
   let nextId = 0;
   return createEditor(initial, {
@@ -153,6 +160,7 @@ function runtime(
     nextRunId: () => 'clipboard-run',
     audio: audioPort(options.onSchedule),
     timers: TIMERS,
+    autosave: NOOP_AUTOSAVE_PORT,
     files: options.filePort ?? DEFAULT_TEST_FILE_PORT,
     decodeMidi:
       options.decodeMidi ??

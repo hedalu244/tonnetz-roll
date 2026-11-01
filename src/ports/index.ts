@@ -24,6 +24,19 @@ export interface ConfigStoragePort {
   write(config: unknown): Promise<Result<void, ConfigStorageError>>;
 }
 
+export type AutosaveRecord = Readonly<{ fileName: string; text: string }>;
+
+export type AutosaveError = Readonly<{
+  code: 'StorageUnavailable' | 'ReadFailed' | 'WriteFailed';
+  message: string;
+}>;
+
+export interface AutosavePort {
+  read(): Promise<Result<AutosaveRecord | null, AutosaveError>>;
+  write(record: AutosaveRecord): Promise<Result<void, AutosaveError>>;
+  clear(): Promise<Result<void, AutosaveError>>;
+}
+
 export type OpenedFile = Readonly<{ name: string; bytes: Uint8Array }>;
 
 export type FileError = Readonly<{
@@ -149,5 +162,6 @@ export interface AudioPort {
 
 export interface TimerPort {
   every(intervalMs: number, callback: () => void): () => void;
+  after(delayMs: number, callback: () => void): () => void;
   onFrame(callback: () => void): () => void;
 }

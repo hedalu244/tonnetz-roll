@@ -5,6 +5,10 @@ import type {
 } from '../../src/application/interaction';
 import { createProject, deepFreeze } from '../fixtures/project';
 import {
+  NOOP_AUTOSAVE_PORT,
+  TEST_AUTOSAVE_DELAY_MS,
+} from '../fixtures/autosave';
+import {
   createDefaultAudioConfig,
   createDefaultInteractionConfig,
   createDefaultProject,
@@ -28,6 +32,7 @@ import {
 const SIZE = Object.freeze({ width: 1100, height: 640 });
 const TIMERS: TimerPort = Object.freeze({
   every: () => () => undefined,
+  after: () => () => undefined,
   onFrame: () => () => undefined,
 });
 
@@ -70,6 +75,8 @@ function makeEditor(project: Project, audio = makeAudio()): EditorController {
     size: SIZE,
     config: DEFAULT_APP_CONFIG,
     initialNotices: [],
+    autosaveDelayMs: TEST_AUTOSAVE_DELAY_MS,
+    recovered: null,
   });
   return createEditor(initial, {
     nextNoteId: () => `track-management-note-${++id}`,
@@ -77,6 +84,7 @@ function makeEditor(project: Project, audio = makeAudio()): EditorController {
     nextRunId: () => 'track-management-run',
     audio,
     timers: TIMERS,
+    autosave: NOOP_AUTOSAVE_PORT,
     files: DEFAULT_TEST_FILE_PORT,
     decodeMidi: () => ({
       ok: false,

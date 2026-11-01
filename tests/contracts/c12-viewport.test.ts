@@ -28,6 +28,10 @@ import {
   DEFAULT_MIDI_REFERENCE,
 } from '../../src/composition/defaults';
 import { makeAudioSeconds, ok } from '../../src/core/model';
+import {
+  NOOP_AUTOSAVE_PORT,
+  TEST_AUTOSAVE_DELAY_MS,
+} from '../fixtures/autosave';
 import type {
   AudioSeconds,
   Note,
@@ -96,6 +100,10 @@ type ManualTask = { callback: () => void; active: boolean };
 class ManualTimerPort implements TimerPort {
   readonly frames: ManualTask[] = [];
 
+  after(): () => void {
+    return () => undefined;
+  }
+
   every(_intervalMs: number, callback: () => void): () => void {
     const task = { callback, active: true };
     return () => {
@@ -133,6 +141,8 @@ function createRuntime(
     size: overrides.size ?? SIZE,
     config: overrides.config ?? DEFAULT_APP_CONFIG,
     initialNotices: overrides.initialNotices ?? [],
+    autosaveDelayMs: overrides.autosaveDelayMs ?? TEST_AUTOSAVE_DELAY_MS,
+    recovered: overrides.recovered ?? null,
   });
   let nextId = 0;
   return createEditor(initial, {
@@ -141,6 +151,7 @@ function createRuntime(
     nextRunId: () => 'viewport-run',
     audio,
     timers,
+    autosave: NOOP_AUTOSAVE_PORT,
     files: DEFAULT_TEST_FILE_PORT,
     decodeMidi: () => ({
       ok: false,

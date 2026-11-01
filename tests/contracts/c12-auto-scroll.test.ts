@@ -15,6 +15,10 @@ import { createEditor, type EditorInitialState } from '../../src/runtime';
 import { editableNoteRects } from '../../src/application/scene';
 import { dispatchEditorIntent } from '../fixtures/editor-intent';
 import { deepFreeze } from '../fixtures/project';
+import {
+  NOOP_AUTOSAVE_PORT,
+  TEST_AUTOSAVE_DELAY_MS,
+} from '../fixtures/autosave';
 import { DEFAULT_APP_CONFIG, NOOP_CONFIG_STORAGE } from '../fixtures/settings';
 import {
   DEFAULT_TEST_FILE_PORT,
@@ -32,6 +36,10 @@ class ManualTimerPort implements TimerPort {
   readonly frames: FrameTask[] = [];
 
   every(): () => void {
+    return () => undefined;
+  }
+
+  after(): () => void {
     return () => undefined;
   }
 
@@ -85,6 +93,8 @@ function runtime(project: Project, timers: ManualTimerPort): EditorController {
     size: SIZE,
     config: DEFAULT_APP_CONFIG,
     initialNotices: [],
+    autosaveDelayMs: TEST_AUTOSAVE_DELAY_MS,
+    recovered: null,
   });
   const audio: AudioPort = {
     ensureReady: async () => ok(undefined),
@@ -101,6 +111,7 @@ function runtime(project: Project, timers: ManualTimerPort): EditorController {
     nextRunId: () => 'auto-scroll-run',
     audio,
     timers,
+    autosave: NOOP_AUTOSAVE_PORT,
     files: DEFAULT_TEST_FILE_PORT,
     decodeMidi: () => ({
       ok: false,

@@ -37,6 +37,7 @@ export function App({
   const { ref, size } = useElementSize<HTMLDivElement>();
   const fileMenu = useRef<HTMLDetailsElement>(null);
   const replaceDialog = useRef<HTMLDialogElement>(null);
+  const recoveryDialog = useRef<HTMLDialogElement>(null);
   const pasteUnlockDialog = useRef<HTMLDialogElement>(null);
   const tempoInput = useRef<HTMLInputElement>(null);
   const meterNumeratorInput = useRef<HTMLInputElement>(null);
@@ -81,6 +82,13 @@ export function App({
     if (snapshot.pendingReplace && !dialog.open) dialog.showModal();
     if (!snapshot.pendingReplace && dialog.open) dialog.close();
   }, [snapshot.pendingReplace]);
+
+  useEffect(() => {
+    const dialog = recoveryDialog.current;
+    if (dialog === null) return;
+    if (snapshot.pendingRecovery !== null && !dialog.open) dialog.showModal();
+    if (snapshot.pendingRecovery === null && dialog.open) dialog.close();
+  }, [snapshot.pendingRecovery]);
 
   useEffect(() => {
     const dialog = pasteUnlockDialog.current;
@@ -636,6 +644,31 @@ export function App({
             onClick={() => dispatch({ type: 'cancel-replace' })}
           >
             キャンセル
+          </button>
+        </div>
+      </dialog>
+      <dialog
+        ref={recoveryDialog}
+        aria-labelledby="recovery-dialog-title"
+        onCancel={(event) => {
+          event.preventDefault();
+          dispatch({ type: 'discard-autosave' });
+        }}
+      >
+        <h2 id="recovery-dialog-title">保存していない内容があります</h2>
+        <p>前回の編集内容({snapshot.pendingRecovery})を復元しますか？</p>
+        <div className="dialog-actions">
+          <button
+            type="button"
+            onClick={() => dispatch({ type: 'restore-autosave' })}
+          >
+            復元
+          </button>
+          <button
+            type="button"
+            onClick={() => dispatch({ type: 'discard-autosave' })}
+          >
+            破棄
           </button>
         </div>
       </dialog>
