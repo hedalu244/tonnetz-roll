@@ -214,6 +214,64 @@ describe('C07 Web Audio port', () => {
     audio.dispose();
   });
 
+  test('allows a cancelled voice that has not started to be scheduled again', async () => {
+    FakeAudioContext.latest = null;
+    const audio = createWebAudioPort(createDefaultAudioConfig(), FAKE_CONTEXT);
+    await audio.ensureReady();
+    const context = currentFakeContext();
+    const run = runId('run-reschedule-cancelled');
+    const plan = voicePlan('voice-reschedule-cancelled', 3, 4);
+    expect(audio.schedule(run, [plan]).ok).toBe(true);
+
+    audio.cancelVoices(run, [plan.voiceId], audioTime(0));
+    expect(audio.schedule(run, [plan]).ok).toBe(true);
+    context?.oscillators[0]?.onended?.();
+    expect(audio.schedule(run, [plan]).ok).toBe(true);
+
+    expect(context?.oscillators).toHaveLength(2);
+    expect(context?.oscillators[1]?.starts).toEqual([3]);
+    audio.dispose();
+  });
+
+  test('does not reschedule a voice that has already started', async () => {
+    FakeAudioContext.latest = null;
+    const audio = createWebAudioPort(createDefaultAudioConfig(), FAKE_CONTEXT);
+    await audio.ensureReady();
+    const context = currentFakeContext();
+    const run = runId('run-no-reschedule-started');
+    const plan = voicePlan('voice-no-reschedule-started', 1, 3);
+    expect(audio.schedule(run, [plan]).ok).toBe(true);
+
+    if (context === null) throw new Error('audio context fixture is missing');
+    context.currentTime = 1.1;
+    audio.cancelVoices(run, [plan.voiceId], audioTime(1.1));
+    expect(audio.schedule(run, [plan]).ok).toBe(true);
+
+    expect(context.oscillators).toHaveLength(1);
+    audio.dispose();
+  });
+
+  test('starts a late voice now and skips one whose end has passed', async () => {
+    FakeAudioContext.latest = null;
+    const audio = createWebAudioPort(createDefaultAudioConfig(), FAKE_CONTEXT);
+    await audio.ensureReady();
+    const context = currentFakeContext();
+    const run = runId('run-late-window');
+    if (context === null) throw new Error('audio context fixture is missing');
+    context.currentTime = 2;
+
+    expect(
+      audio.schedule(run, [
+        voicePlan('voice-late-but-live', 1, 3),
+        voicePlan('voice-late-and-ended', 1, 1.9),
+      ]).ok,
+    ).toBe(true);
+
+    expect(context.oscillators).toHaveLength(1);
+    expect(context.oscillators[0]?.starts).toEqual([2]);
+    audio.dispose();
+  });
+
   test('keeps future cancellations registered so an earlier time can shorten them', async () => {
     FakeAudioContext.latest = null;
     const audio = createWebAudioPort(createDefaultAudioConfig(), FAKE_CONTEXT);

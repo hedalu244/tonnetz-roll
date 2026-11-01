@@ -14,6 +14,7 @@ export type AudioContextConstructor = new () => AudioContext;
 type Voice = {
   oscillator: OscillatorNode;
   gain: GainNode;
+  startsAt: number;
   cancelAt: AudioSeconds | null;
 };
 
@@ -121,7 +122,12 @@ export function createWebAudioPort(
 
     const oscillator = activeContext.createOscillator();
     const gain = activeContext.createGain();
-    const voice: Voice = { oscillator, gain, cancelAt: null };
+    const voice: Voice = {
+      oscillator,
+      gain,
+      startsAt: startAt,
+      cancelAt: null,
+    };
     const peak = plan.velocity / 127;
     const attackEnd = Math.min(
       startAt + Math.max(config.attackSeconds, 0),
@@ -209,7 +215,10 @@ export function createWebAudioPort(
       if (runVoices === undefined) return;
       for (const voiceId of voiceIds) {
         const voice = runVoices.get(voiceId);
-        if (voice !== undefined) cancelVoice(voice, at);
+        if (voice !== undefined) {
+          cancelVoice(voice, at);
+          if (voice.startsAt >= at) removeVoice(run, voiceId, voice);
+        }
       }
     },
     stopAll(at) {

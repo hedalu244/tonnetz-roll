@@ -31,7 +31,7 @@ describe('composition defaults', () => {
     expect(audio.auditionMaxSeconds).toBe(DEFAULT_AUDITION_MAX_SECONDS);
     expect(audio.auditionMinSeconds).toBe(0.3);
     expect(audio.auditionMaxSeconds).toBe(60);
-    expect(audio.scheduleAheadSeconds).toBe(0.1);
+    expect(audio.scheduleAheadSeconds).toBe(0.5);
     expect(audio.schedulerIntervalMs / 1000).toBeLessThan(
       audio.scheduleAheadSeconds,
     );

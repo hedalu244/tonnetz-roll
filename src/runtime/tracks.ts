@@ -15,7 +15,7 @@ import type { Track, TrackId } from '../core/model';
 import type { EditorContext } from './context';
 
 type PlaybackTrackActions = Readonly<{
-  disconnectMutedTracks(
+  updateAudibleTracks(
     previous: ReadonlySet<TrackId>,
     current: ReadonlySet<TrackId>,
   ): void;
@@ -68,7 +68,7 @@ export function createTracks(
     };
     update(views);
     context.updateSession({ trackViews: Object.freeze(views) });
-    playback.disconnectMutedTracks(
+    playback.updateAudibleTracks(
       previousAudible,
       audibleTrackIds(context.editor.project, context.editor.session),
     );

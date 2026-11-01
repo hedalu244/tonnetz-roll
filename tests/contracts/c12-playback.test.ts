@@ -222,6 +222,23 @@ function projectWithDuration(
   });
 }
 
+function projectWithStallNotes(): ReturnType<typeof createProject> {
+  const baseProject = createProject();
+  const duration = makeDuration(480);
+  if (!duration.ok) throw new Error('note duration fixture is invalid');
+  const notes = [0, 480, 960, 1440, 1920, 2400, 2880].map((start) => {
+    const id = makeNoteId(`stall-note-${start}`);
+    if (!id.ok) throw new Error('fixture note ID is invalid');
+    return {
+      ...baseProject.notes[0]!,
+      id: id.value,
+      start: start as Tick,
+      duration: duration.value,
+    };
+  });
+  return createProject({ notes });
+}
+
 function projectWithTracks() {
   const base = createProject();
   const melody: Track = {
@@ -261,6 +278,7 @@ function projectWithTracks() {
       note('melody-active', melody.id, 0, 960),
       note('melody-future', melody.id, 960, 960),
       note('harmony-active', harmony.id, 0, 1920),
+      note('harmony-future', harmony.id, 960, 960),
     ],
   });
 }
@@ -327,7 +345,7 @@ describe('C12 playback runtime', () => {
     editor.dispose();
   });
 
-  test('uses the current metronome setting for the next scheduled window', async () => {
+  test('plans metronome clicks immediately when it is enabled', async () => {
     const audio = new ManualAudioPort();
     const timers = new ManualTimerPort();
     const editor = createRuntime(audio, timers, {
@@ -344,17 +362,80 @@ describe('C12 playback runtime', () => {
 
     dispatch(editor, { type: 'shortcut', command: 'toggle-metronome' });
     expect(editor.getSnapshot().editor.session.metronomeEnabled).toBe(true);
-    for (const time of [0.12, 0.24, 0.36, 0.48]) {
-      audio.time = time;
-      timers.fireIntervals();
-    }
     expect(
       audio.scheduleCalls
-        .slice(1)
-        .flatMap(({ voices }) => voices)
-        .some(({ voiceId }) => String(voiceId).startsWith('click:')),
+        .at(-1)
+        ?.voices.some(({ voiceId }) => String(voiceId).startsWith('click:')),
     ).toBe(true);
+    expect(timers.intervals[0]?.active).toBe(true);
     dispatch(editor, { type: 'shortcut', command: 'toggle-playback' });
+    editor.dispose();
+  });
+
+  test('cancels only planned metronome clicks immediately when disabled', async () => {
+    const audio = new ManualAudioPort();
+    const timers = new ManualTimerPort();
+    const project = projectWithDuration(1920);
+    const session = {
+      ...createDefaultSession(project),
+      metronomeEnabled: true,
+    };
+    const editor = createRuntime(audio, timers, { project, session });
+
+    dispatch(editor, { type: 'shortcut', command: 'toggle-playback' });
+    await flushMicrotasks();
+    const initialClicks = audio.scheduleCalls[0]?.voices.filter(({ voiceId }) =>
+      String(voiceId).startsWith('click:'),
+    );
+    const firstClick = initialClicks?.[0];
+    if (firstClick === undefined) throw new Error('metronome click is missing');
+    audio.time = firstClick.startsAt + 0.07;
+    timers.fireIntervals();
+    const switchedAt = audio.now();
+    const plannedClicks = audio.scheduleCalls
+      .flatMap(({ voices }) => voices)
+      .filter(
+        ({ voiceId, startsAt }) =>
+          String(voiceId).startsWith('click:') && startsAt >= switchedAt,
+      );
+    const plannedClickIds = plannedClicks.map(({ voiceId }) => String(voiceId));
+    expect(firstClick.startsAt).toBeLessThan(switchedAt);
+    expect(plannedClickIds.length).toBeGreaterThan(0);
+    expect(plannedClicks[0]?.startsAt).toBeGreaterThan(switchedAt);
+
+    dispatch(editor, { type: 'shortcut', command: 'toggle-metronome' });
+
+    const cancellation = audio.cancelVoiceCalls.at(-1);
+    expect(cancellation).toEqual({
+      run: audio.scheduleCalls[0]?.run,
+      voices: plannedClickIds,
+      at: switchedAt,
+    });
+    expect(
+      (cancellation?.voices ?? []).every((id) =>
+        plannedClicks
+          .filter(({ voiceId }) => String(voiceId) === id)
+          .every(({ startsAt }) => startsAt >= switchedAt),
+      ),
+    ).toBe(true);
+    timers.fireIntervals();
+    expect(
+      audio.scheduleCalls
+        .at(-1)
+        ?.voices.some(({ voiceId }) => String(voiceId).startsWith('click:')),
+    ).toBe(false);
+    dispatch(editor, { type: 'shortcut', command: 'toggle-playback' });
+    editor.dispose();
+  });
+
+  test('does not call audio when metronome is toggled while stopped', () => {
+    const audio = new ManualAudioPort();
+    const editor = createRuntime(audio, new ManualTimerPort());
+
+    dispatch(editor, { type: 'shortcut', command: 'toggle-metronome' });
+
+    expect(audio.scheduleCalls).toHaveLength(0);
+    expect(audio.cancelVoiceCalls).toHaveLength(0);
     editor.dispose();
   });
 
@@ -432,10 +513,6 @@ describe('C12 playback runtime', () => {
       trackId: 'track-1' as TrackId,
       changes: { muted: false },
     });
-    for (const time of [0.44, 0.52]) {
-      audio.time = time;
-      timers.fireIntervals();
-    }
     const scheduledAfterUnmute = audio.scheduleCalls.flatMap(({ voices }) =>
       voices.map(({ voiceId }) => voiceId),
     );
@@ -447,6 +524,46 @@ describe('C12 playback runtime', () => {
         voiceId.includes('melody-active'),
       ),
     ).toHaveLength(1);
+    editor.dispose();
+  });
+
+  test('keeps muted tracks out of replanning and replans the newly soloed track', async () => {
+    const audio = new ManualAudioPort();
+    const timers = new ManualTimerPort();
+    const editor = createRuntime(audio, timers, {
+      project: projectWithTracks(),
+    });
+    dispatch(editor, { type: 'shortcut', command: 'toggle-playback' });
+    await flushMicrotasks();
+
+    audio.time = 0.06;
+    dispatch(editor, {
+      type: 'set-track-solo-exclusive',
+      trackId: 'track-1' as TrackId,
+    });
+    audio.time = 0.12;
+    timers.fireIntervals();
+    const schedulesBeforeSwitch = audio.scheduleCalls.length;
+    const cancellationsBeforeSwitch = audio.cancelVoiceCalls.length;
+
+    audio.time = 0.13;
+    dispatch(editor, {
+      type: 'set-track-solo-exclusive',
+      trackId: 'harmony' as TrackId,
+    });
+
+    expect(audio.cancelVoiceCalls).toHaveLength(cancellationsBeforeSwitch + 1);
+    expect(audio.cancelVoiceCalls.at(-1)?.at).toBe(audioTime(0.13));
+    expect(audio.scheduleCalls).toHaveLength(schedulesBeforeSwitch + 1);
+    const replannedIds = audio.scheduleCalls
+      .at(-1)
+      ?.voices.map(({ voiceId }) => String(voiceId));
+    expect(
+      replannedIds?.some((voiceId) => voiceId.includes('harmony-future')),
+    ).toBe(true);
+    expect(replannedIds?.some((voiceId) => voiceId.includes('melody-'))).toBe(
+      false,
+    );
     editor.dispose();
   });
 
@@ -612,21 +729,60 @@ describe('C12 playback runtime', () => {
     editor.dispose();
   });
 
-  test('stops with a notice when the scheduler falls behind its planned window', async () => {
+  test('continues after a stall longer than the scheduling horizon', async () => {
     const audio = new ManualAudioPort();
     const timers = new ManualTimerPort();
     const editor = createRuntime(audio, timers, {
-      project: projectWithDuration(1920),
+      project: projectWithStallNotes(),
+    });
+    dispatch(editor, { type: 'shortcut', command: 'toggle-playback' });
+    await flushMicrotasks();
+    const previouslyPlannedUntil = audioTime(0.55);
+
+    audio.time = 1.1;
+    timers.fireIntervals();
+
+    expect(editor.getSnapshot().playing).toBe(true);
+    expect(editor.getSnapshot().notices).toEqual([]);
+    expect(audio.cancelCalls).toEqual([]);
+    const recovery = audio.scheduleCalls.at(-1)?.voices ?? [];
+    expect(recovery.map(({ voiceId }) => String(voiceId))).toEqual(
+      expect.arrayContaining([
+        expect.stringContaining('stall-note-960'),
+        expect.stringContaining('stall-note-1440'),
+        expect.stringContaining('stall-note-1920'),
+        expect.stringContaining('stall-note-2400'),
+        expect.stringContaining('stall-note-2880'),
+      ]),
+    );
+    const lateButLive = recovery.find(({ voiceId }) =>
+      String(voiceId).includes('stall-note-1920'),
+    );
+    expect(lateButLive?.startsAt).toBe(audioTime(1.05));
+    expect(lateButLive?.startsAt).toBeLessThan(audioTime(audio.time));
+    expect(recovery[0]?.startsAt).toBeGreaterThanOrEqual(
+      previouslyPlannedUntil,
+    );
+    expect(
+      recovery.every(({ startsAt }) => startsAt < audioTime(audio.time + 0.5)),
+    ).toBe(true);
+    editor.dispose();
+  });
+
+  test('stops naturally without a notice when a stall passes the song end', async () => {
+    const audio = new ManualAudioPort();
+    const timers = new ManualTimerPort();
+    const editor = createRuntime(audio, timers, {
+      project: projectWithDuration(960),
     });
     dispatch(editor, { type: 'shortcut', command: 'toggle-playback' });
     await flushMicrotasks();
 
-    audio.time = 0.26;
+    audio.time = 1;
     timers.fireIntervals();
 
     expect(editor.getSnapshot().playing).toBe(false);
-    expect(editor.getSnapshot().notices.at(-1)?.message).toContain('タイマー');
-    expect(audio.cancelCalls).toHaveLength(1);
+    expect(editor.getSnapshot().notices).toEqual([]);
     editor.dispose();
   });
 

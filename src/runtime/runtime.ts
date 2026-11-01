@@ -700,6 +700,7 @@ export function createEditor(
         return;
       case 'toggle-metronome':
         updateSession({ metronomeEnabled: !editor.session.metronomeEnabled });
+        playback.updateMetronome(editor.session.metronomeEnabled);
         return;
       case 'toggle-snap':
         updateSession({ snapEnabled: !editor.session.snapEnabled });

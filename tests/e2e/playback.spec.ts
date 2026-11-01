@@ -1,4 +1,42 @@
 import { expect, test } from '@playwright/test';
+import { smfBytes, smfEvent, smfTrack } from '../fixtures/smf';
+
+function longNoteMidi(): Uint8Array {
+  return smfBytes(
+    [
+      smfTrack(
+        smfEvent.trackName(0, 'Long note'),
+        smfEvent.tempo(0, 500000),
+        smfEvent.meter(0, 4, 4),
+        smfEvent.noteOn(0, 0, 60, 96),
+        smfEvent.noteOff(3840, 0, 60),
+      ),
+    ],
+    { format: 0, ppq: 480 },
+  );
+}
+
+async function openMidi(
+  page: import('@playwright/test').Page,
+  name: string,
+  bytes: Uint8Array,
+): Promise<void> {
+  await page.evaluate(() => {
+    Object.defineProperty(window, 'showOpenFilePicker', {
+      value: undefined,
+      configurable: true,
+    });
+  });
+  await page.getByText('ファイル', { exact: true }).click();
+  const chooserPromise = page.waitForEvent('filechooser');
+  await page.getByRole('button', { name: 'MIDI読み込み' }).click();
+  const chooser = await chooserPromise;
+  await chooser.setFiles({
+    name,
+    mimeType: 'audio/midi',
+    buffer: Buffer.from(bytes),
+  });
+}
 
 test('sets a loop with a ruler right-drag and toggles it with L', async ({
   page,
@@ -85,6 +123,40 @@ test('plays notes with a moving playhead, stops by Space, and stops at the natur
   expect(await page.locator('.edit-head-line').getAttribute('x1')).toBe(
     editHeadX,
   );
+});
+
+test('continues playback when the main thread stalls beyond the scheduling horizon', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await expect(page.locator('.tonnetz-node').first()).toBeVisible();
+  await openMidi(page, 'long-note.mid', longNoteMidi());
+  await expect(page.locator('.piano-note')).toHaveCount(1);
+  await expect(page.locator('.notice')).toHaveCount(0);
+
+  const playhead = page.locator('.play-head-line');
+  await page.getByRole('button', { name: '再生' }).click();
+  await expect(page.getByRole('button', { name: '停止' })).toBeVisible();
+  const beforeStall = await playhead.getAttribute('x1');
+
+  await page.evaluate(() => {
+    const until = performance.now() + 700;
+    while (performance.now() < until) {
+      // メインスレッドの停滞を再現する。
+    }
+  });
+
+  await expect(page.getByRole('button', { name: '停止' })).toBeVisible();
+  await expect(page.locator('.notice')).toHaveCount(0);
+  await expect
+    .poll(() => playhead.getAttribute('x1'), { timeout: 1_000 })
+    .not.toBe(beforeStall);
+  const afterStall = await playhead.getAttribute('x1');
+  await expect
+    .poll(() => playhead.getAttribute('x1'), { timeout: 1_000 })
+    .not.toBe(afterStall);
+  await page.getByRole('button', { name: '停止' }).click();
+  await expect(page.getByRole('button', { name: '再生' })).toBeVisible();
 });
 
 test('shows preview glow, keeps audition separate, and seeks to active notes', async ({

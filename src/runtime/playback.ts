@@ -7,7 +7,7 @@ import {
   sustainedVoiceIds,
   transportEndsAt,
 } from '../application/transport';
-import type { TransportState } from '../application/transport';
+import type { PlayingState, TransportState } from '../application/transport';
 import {
   makeAudioSeconds,
   makeRunId,
@@ -42,6 +42,17 @@ export function createPlayback(
     return pending || transport.status === 'playing';
   }
 
+  function metronomeSound(): Parameters<typeof metronomeVoices>[2] | null {
+    const velocity = makeVelocity(context.initial.audio.metronomeVelocity);
+    if (!velocity.ok) return null;
+    return {
+      barHz: context.initial.audio.metronomeBarHz,
+      beatHz: context.initial.audio.metronomeBeatHz,
+      seconds: context.initial.audio.metronomeClickSeconds,
+      velocity: velocity.value,
+    };
+  }
+
   function clearTimers(): void {
     const currentCleanups = cleanups;
     cleanups = [];
@@ -69,7 +80,7 @@ export function createPlayback(
   }
 
   function scheduleWindow(
-    state: Extract<TransportState, { status: 'playing' }>,
+    state: PlayingState,
     from: number,
     to: number,
     isInitial: boolean,
@@ -94,15 +105,10 @@ export function createPlayback(
       initial: isInitial,
     } as const;
     const noteVoices = planWindow(state, range, options);
-    const velocity = makeVelocity(context.initial.audio.metronomeVelocity);
+    const sound = metronomeSound();
     const clickVoices =
-      options.metronome && velocity.ok
-        ? metronomeVoices(state, range, {
-            barHz: context.initial.audio.metronomeBarHz,
-            beatHz: context.initial.audio.metronomeBeatHz,
-            seconds: context.initial.audio.metronomeClickSeconds,
-            velocity: velocity.value,
-          })
+      options.metronome && sound !== null
+        ? metronomeVoices(state, range, sound)
         : Object.freeze([]);
     const voices = Object.freeze(
       [...noteVoices, ...clickVoices].sort(
@@ -132,10 +138,6 @@ export function createPlayback(
       return;
     }
     const ahead = context.initial.audio.scheduleAheadSeconds;
-    if (now - plannedUntil >= ahead) {
-      stopWithNotice('再生タイマーが停止したため、再生を終了しました。');
-      return;
-    }
     const to = Math.min(now + ahead, transportEndsAt(state));
     if (to <= plannedUntil) {
       const readiness = context.ports.audio.schedule(runId, []);
@@ -169,9 +171,7 @@ export function createPlayback(
     context.publishSnapshot();
   }
 
-  function activatePlayback(
-    state: Extract<TransportState, { status: 'playing' }>,
-  ): void {
+  function activatePlayback(state: PlayingState): void {
     transport = state;
     playHead = state.startTick;
     deps.pagePlaybackHead(state.startTick);
@@ -270,7 +270,7 @@ export function createPlayback(
     plannedUntil = 0;
   }
 
-  function disconnectMutedTracks(
+  function updateAudibleTracks(
     previousAudible: ReadonlySet<TrackId>,
     nextAudible: ReadonlySet<TrackId>,
   ): void {
@@ -278,16 +278,45 @@ export function createPlayback(
     const silenced = new Set(
       [...previousAudible].filter((id) => !nextAudible.has(id)),
     );
-    if (silenced.size === 0) return;
+    const enabled = [...nextAudible].some((id) => !previousAudible.has(id));
+    if (silenced.size === 0 && !enabled) return;
+    if (silenced.size > 0) {
+      const from = makeAudioSeconds(context.ports.audio.now());
+      const to = makeAudioSeconds(plannedUntil);
+      if (from.ok && to.ok && from.value < to.value) {
+        const voiceIds = sustainedVoiceIds(
+          transport,
+          silenced,
+          from.value,
+          to.value,
+        );
+        context.ports.audio.cancelVoices(transport.runId, voiceIds, from.value);
+      }
+    }
+    if (enabled) replanAhead(transport);
+  }
+
+  function replanAhead(state: PlayingState): void {
+    const now = context.ports.audio.now();
+    if (now < plannedUntil) scheduleWindow(state, now, plannedUntil, false);
+  }
+
+  function updateMetronome(enabled: boolean): void {
+    if (transport.status !== 'playing') return;
+    if (enabled) {
+      replanAhead(transport);
+      return;
+    }
     const from = makeAudioSeconds(context.ports.audio.now());
     const to = makeAudioSeconds(plannedUntil);
     if (!from.ok || !to.ok || from.value >= to.value) return;
-    const voiceIds = sustainedVoiceIds(
+    const sound = metronomeSound();
+    if (sound === null) return;
+    const voiceIds = metronomeVoices(
       transport,
-      silenced,
-      from.value,
-      to.value,
-    );
+      { from: from.value, to: to.value, initial: false },
+      sound,
+    ).map(({ voiceId }) => voiceId);
     context.ports.audio.cancelVoices(transport.runId, voiceIds, from.value);
   }
 
@@ -299,7 +328,8 @@ export function createPlayback(
     startPlayback,
     togglePlayback,
     stopForReplacement,
-    disconnectMutedTracks,
+    updateAudibleTracks,
+    updateMetronome,
     dispose(): void {
       stopPlayback();
       clearTimers();
