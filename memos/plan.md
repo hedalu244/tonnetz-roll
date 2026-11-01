@@ -825,6 +825,8 @@ declare function gridLineAfter(map: GridMap, tick: Tick): Tick;
 declare function gridCellAt(map: GridMap, tick: Tick): TickDuration;
 declare function gridSteps(map: GridMap, tick: Tick, cells: number): Tick | null;
 declare function gridSpanNear(map: GridMap, anchor: Tick, distance: number, direction: 1 | -1): number;
+declare function gridShiftNear(map: GridMap, tick: Tick, delta: number, minDelta: number): number;
+declare function gridShiftAtLeast(map: GridMap, tick: Tick, distance: number): number;
 declare function gridLinesIn(map: GridMap, fromTick: number, toTick: number): readonly Tick[];
 declare function gridRoundsToTicks(map: GridMap): boolean;
 declare function barLineBefore(project: Project, tick: Tick): Tick;
@@ -916,12 +918,12 @@ interface FilePort extends MidiFileOpenPort {
   open(kind: 'project' | 'midi'): Promise<Result<OpenedFile | null, FileError>>;
   save(
     file: SaveFile,
-    target: 'current' | 'new'
+    target: 'current' | 'new' | 'export'
   ): Promise<Result<'saved' | 'cancelled', FileError>>;
 }
 ```
 
-`ProjectLoad` はProject、`TrackView`、diagnostics、`OpenedFile` は名前と所有権を渡されたbytes、`SaveFile` は推奨名・MIME型・bytes。ファイルの選択・保存ダイアログとJSON/SMFの解釈を分離する。portはブラウザのFileやTauriのパスを公開型へ出さない。`target` の `current` は直前に開いた、または保存したファイルへの上書きである。上書き先のハンドルはアダプタの内部に持ち、上書きできない環境では `new` と同じに動く。新規作成とMIDI読み込みの後は保存先がないので、ランタイムが `new` を渡す。
+`ProjectLoad` はProject、`TrackView`、diagnostics、`OpenedFile` は名前と所有権を渡されたbytes、`SaveFile` は推奨名・MIME型・bytes。ファイルの選択・保存ダイアログとJSON/SMFの解釈を分離する。portはブラウザのFileやTauriのパスを公開型へ出さない。`target` の `current` は直前に開いた、または保存したファイルへの上書きで、`export` は保存先を覚えないMIDI書き出し用の保存である。上書き先のハンドルはアダプタの内部に持ち、上書きできない環境では `new` と同じに動く。新規作成とMIDI読み込みの後は保存先がないので、ランタイムが `new` を渡す。
 
 現在は狭い契約である `MidiFileOpenPort` を注入し、`open('midi')` と読込結果の原子的な反映に必要な経路だけを実装している。JSON codec、`FilePort` の `open('project')`・`save` はP1で実装する。未提供の操作はUIに出さない。
 

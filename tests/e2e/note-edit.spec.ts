@@ -20,8 +20,15 @@ function noteEditMidi(): Uint8Array {
 }
 
 async function openNoteEditMidi(page: import('@playwright/test').Page) {
+  await page.evaluate(() => {
+    Object.defineProperty(window, 'showOpenFilePicker', {
+      value: undefined,
+      configurable: true,
+    });
+  });
+  await page.getByText('ファイル', { exact: true }).click();
   const chooserPromise = page.waitForEvent('filechooser');
-  await page.getByRole('button', { name: 'MIDI を開く' }).click();
+  await page.getByRole('button', { name: 'MIDI読み込み' }).click();
   const chooser = await chooserPromise;
   await chooser.setFiles({
     name: 'note-edit.mid',

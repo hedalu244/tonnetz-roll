@@ -1,15 +1,15 @@
-import type { NoteId, Project, Track, TrackId } from '../../core/model';
-import { isPercussionTrack } from '../../core/model';
-import type { EditorSession, TrackView } from './session';
+import type {
+  NoteId,
+  Project,
+  Track,
+  TrackId,
+  TrackView,
+} from '../../core/model';
+import { DEFAULT_TRACK_VIEW, isPercussionTrack } from '../../core/model';
+import type { EditorSession } from './session';
 
 export type { TrackView } from './session';
-
-export const DEFAULT_TRACK_VIEW: TrackView = Object.freeze({
-  visible: true,
-  locked: true,
-  muted: false,
-  soloed: false,
-});
+export { DEFAULT_TRACK_VIEW } from '../../core/model';
 
 export function trackViewOf(session: EditorSession, id: TrackId): TrackView {
   return session.trackViews[id] ?? DEFAULT_TRACK_VIEW;

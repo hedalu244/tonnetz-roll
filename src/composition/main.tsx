@@ -3,7 +3,8 @@ import { createRoot } from 'react-dom/client';
 import { App, themeToCssVariables } from '../ui/index';
 import { createEditor } from '../runtime';
 import { createBrowserTimerPort } from '../adapters/browser-timers';
-import { createBrowserMidiFilePort } from '../adapters/browser-files';
+import { createBrowserFilePort } from '../adapters/browser-files';
+import { decodeProject, encodeProject } from '../adapters/project-json';
 import { importMidi } from '../adapters/smf';
 import { createWebAudioPort } from '../adapters/web-audio';
 import {
@@ -37,6 +38,7 @@ const audio = createDefaultAudioConfig();
 const controller = createEditor(
   {
     project,
+    createNewProject: createDefaultProject,
     session,
     view,
     interaction,
@@ -49,8 +51,10 @@ const controller = createEditor(
     nextRunId: () => crypto.randomUUID(),
     audio: createWebAudioPort(audio),
     timers: createBrowserTimerPort(),
-    midiFiles: createBrowserMidiFilePort(),
+    files: createBrowserFilePort(),
     decodeMidi: importMidi,
+    decodeProject,
+    encodeProject,
   },
 );
 

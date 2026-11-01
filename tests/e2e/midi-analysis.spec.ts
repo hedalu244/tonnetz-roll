@@ -40,17 +40,22 @@ async function openMidi(
   name: string,
   bytes: Uint8Array,
 ): Promise<void> {
+  await page.evaluate(() => {
+    Object.defineProperty(window, 'showOpenFilePicker', {
+      value: undefined,
+      configurable: true,
+    });
+  });
+  await page.getByText('ファイル', { exact: true }).click();
   const chooserPromise = page.waitForEvent('filechooser');
-  const openButton = page.getByRole('button', { name: 'MIDI を開く' });
+  const openButton = page.getByRole('button', { name: 'MIDI読み込み' });
   await openButton.click();
   const chooser = await chooserPromise;
-  await expect(openButton).toBeDisabled();
   await chooser.setFiles({
     name,
     mimeType: 'audio/midi',
     buffer: Buffer.from(bytes),
   });
-  await expect(openButton).toBeEnabled();
 }
 
 test('opens a multi-track MIDI and shows track and import diagnostics', async ({
@@ -206,10 +211,21 @@ test('keeps the loaded song after malformed input and file-picker cancellation',
   await expect(page.locator('.piano-note')).toHaveCount(2);
 
   const chooserPromise = page.waitForEvent('filechooser');
-  await page.getByRole('button', { name: 'MIDI を開く' }).click();
+  await page.evaluate(() => {
+    Object.defineProperty(window, 'showOpenFilePicker', {
+      value: undefined,
+      configurable: true,
+    });
+  });
+  await page.getByText('ファイル', { exact: true }).click();
+  await page.getByRole('button', { name: 'MIDI読み込み' }).click();
   const chooser = await chooserPromise;
   await chooser.setFiles([]);
-  await expect(page.getByRole('button', { name: 'MIDI を開く' })).toBeEnabled();
+  await page.getByText('ファイル', { exact: true }).click();
+  await expect(
+    page.getByRole('button', { name: 'MIDI読み込み' }),
+  ).toBeEnabled();
+  await page.getByText('ファイル', { exact: true }).click();
   await expect(page.locator('.piano-note')).toHaveCount(2);
 });
 
@@ -245,9 +261,10 @@ test('asks before replacing edits and Escape cancels the replacement', async ({
   await page.mouse.click(roll.x + 10, row.y + row.height / 2);
   await expect(page.locator('.piano-note')).toHaveCount(initialNotes + 1);
 
-  await page.getByRole('button', { name: 'MIDI を開く' }).click();
+  await page.getByText('ファイル', { exact: true }).click();
+  await page.getByRole('button', { name: 'MIDI読み込み' }).click();
   const dialog = page.getByRole('dialog');
-  await expect(dialog).toContainText('編集内容が失われます');
+  await expect(dialog).toContainText('保存していない変更があります');
   await page.keyboard.press('Escape');
   await expect(dialog).toBeHidden();
   await expect(page.locator('.piano-note')).toHaveCount(initialNotes + 1);

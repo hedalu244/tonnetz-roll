@@ -68,6 +68,12 @@ export type Track = Readonly<{
   name: string;
   midiChannel: number;
 }>;
+export type TrackView = Readonly<{
+  visible: boolean;
+  locked: boolean;
+  muted: boolean;
+  soloed: boolean;
+}>;
 export type TempoPoint = Readonly<{
   at: Tick;
   microsecondsPerQuarter: number;

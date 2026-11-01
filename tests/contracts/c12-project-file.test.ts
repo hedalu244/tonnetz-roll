@@ -1,0 +1,301 @@
+import { describe, expect, test } from 'vitest';
+import { decodeProject, encodeProject } from '../../src/adapters/project-json';
+import {
+  createDefaultAudioConfig,
+  createDefaultInteractionConfig,
+  createDefaultProject,
+  createDefaultSession,
+  createDefaultViewConfig,
+  DEFAULT_MIDI_REFERENCE,
+} from '../../src/composition/defaults';
+import { err, makeAudioSeconds, ok } from '../../src/core/model';
+import type { TrackId, TrackView } from '../../src/core/model';
+import type { FilePort, SaveFile, SaveTarget } from '../../src/ports';
+import type { EditorController } from '../../src/application/interaction';
+import { dispatchEditorIntent } from '../fixtures/editor-intent';
+import { deepFreeze } from '../fixtures/project';
+import { createEditor, type EditorInitialState } from '../../src/runtime';
+
+const SIZE = Object.freeze({ width: 1100, height: 640 });
+
+class DeferredFilePort implements FilePort {
+  readonly opens: Array<{
+    kind: 'project' | 'midi';
+    resolve: (result: Awaited<ReturnType<FilePort['open']>>) => void;
+  }> = [];
+  readonly saves: Array<{ file: SaveFile; target: SaveTarget }> = [];
+  saveResult: Awaited<ReturnType<FilePort['save']>> = ok('saved');
+  deferSaves = false;
+  readonly saveResolvers: Array<
+    (result: Awaited<ReturnType<FilePort['save']>>) => void
+  > = [];
+
+  open(kind: 'project' | 'midi') {
+    return new Promise<Awaited<ReturnType<FilePort['open']>>>((resolve) => {
+      this.opens.push({ kind, resolve });
+    });
+  }
+
+  save(file: SaveFile, target: SaveTarget) {
+    this.saves.push({ file, target });
+    if (!this.deferSaves) return Promise.resolve(this.saveResult);
+    return new Promise<Awaited<ReturnType<FilePort['save']>>>((resolve) =>
+      this.saveResolvers.push(resolve),
+    );
+  }
+
+  resolveOpen(
+    index: number,
+    result: Awaited<ReturnType<FilePort['open']>>,
+  ): void {
+    this.opens[index]?.resolve(result);
+  }
+}
+
+function createRuntime(
+  files = new DeferredFilePort(),
+  project = createDefaultProject(),
+): EditorController {
+  const audioTime = makeAudioSeconds(0);
+  if (!audioTime.ok) throw new Error('zero is a valid audio time');
+  let nextNoteId = 0;
+  const initial: EditorInitialState = deepFreeze({
+    project,
+    createNewProject: createDefaultProject,
+    session: createDefaultSession(project),
+    view: createDefaultViewConfig(),
+    interaction: createDefaultInteractionConfig(),
+    audio: createDefaultAudioConfig(),
+    midiReference: DEFAULT_MIDI_REFERENCE,
+    size: SIZE,
+  });
+  return createEditor(initial, {
+    nextNoteId: () => `project-file-note-${++nextNoteId}`,
+    nextRunId: () => 'project-file-run',
+    audio: {
+      ensureReady: async () => ok(undefined),
+      now: () => audioTime.value,
+      schedule: () => ok(undefined),
+      cancelRun: () => undefined,
+      cancelVoices: () => undefined,
+      stopAll: () => undefined,
+      dispose: () => undefined,
+    },
+    timers: { every: () => () => undefined, onFrame: () => () => undefined },
+    files,
+    decodeMidi: () => ({
+      ok: false,
+      error: { code: 'InvalidFile', message: 'unused MIDI decoder' },
+    }),
+    decodeProject,
+    encodeProject,
+  });
+}
+
+function addNote(editor: EditorController, midi: number): void {
+  const key = editor
+    .getSnapshot()
+    .scene.keyboard.keys.find((candidate) => candidate.midi === midi);
+  if (key === undefined) throw new Error('keyboard fixture is missing');
+  const point = { x: key.rect.x + key.rect.width / 2, y: key.centerY };
+  dispatchEditorIntent(editor, {
+    type: 'pointer-down',
+    area: 'keyboard',
+    point,
+    pointerId: midi,
+  });
+  dispatchEditorIntent(editor, { type: 'pointer-up', point, pointerId: midi });
+}
+
+async function flush(): Promise<void> {
+  await Promise.resolve();
+  await Promise.resolve();
+  await Promise.resolve();
+}
+
+function encodedProject(
+  project: ReturnType<typeof createDefaultProject>,
+  trackViews: Readonly<Record<TrackId, TrackView>> = {},
+): Uint8Array {
+  const encoded = encodeProject(project, trackViews);
+  if (!encoded.ok) throw new Error(encoded.error.message);
+  return new TextEncoder().encode(encoded.value);
+}
+
+describe('C12 project file runtime', () => {
+  test('saves with new first, current next, and new for save as', async () => {
+    const files = new DeferredFilePort();
+    const editor = createRuntime(files);
+
+    dispatchEditorIntent(editor, { type: 'save-project' });
+    await flush();
+    dispatchEditorIntent(editor, { type: 'save-project' });
+    await flush();
+    dispatchEditorIntent(editor, { type: 'save-project-as' });
+    await flush();
+
+    expect(files.saves.map(({ target }) => target)).toEqual([
+      'new',
+      'current',
+      'new',
+    ]);
+    expect(files.saves[0]?.file.name).toBe('Untitled.tonnetz.json');
+    expect(editor.getSnapshot().dirty).toBe(false);
+    editor.dispose();
+  });
+
+  test('dirty follows project identity and undo returns to the saved snapshot', async () => {
+    const editor = createRuntime();
+    addNote(editor, 60);
+    expect(editor.getSnapshot().dirty).toBe(true);
+
+    dispatchEditorIntent(editor, { type: 'save-project' });
+    await flush();
+    expect(editor.getSnapshot().dirty).toBe(false);
+
+    addNote(editor, 64);
+    expect(editor.getSnapshot().dirty).toBe(true);
+    dispatchEditorIntent(editor, { type: 'shortcut', command: 'undo' });
+    expect(editor.getSnapshot().dirty).toBe(false);
+    editor.dispose();
+  });
+
+  test('a save captures the project from its start and a failure only notifies', async () => {
+    const files = new DeferredFilePort();
+    files.deferSaves = true;
+    const editor = createRuntime(files);
+    dispatchEditorIntent(editor, { type: 'save-project' });
+    const savedAtStart = editor.getSnapshot().editor.project;
+    addNote(editor, 60);
+    files.saveResolvers[0]?.(ok('saved'));
+    await flush();
+    expect(editor.getSnapshot().editor.project).not.toBe(savedAtStart);
+    expect(editor.getSnapshot().dirty).toBe(true);
+
+    files.deferSaves = false;
+    files.saveResult = err({ code: 'WriteFailed', message: 'write failed' });
+    const before = editor.getSnapshot().editor;
+    dispatchEditorIntent(editor, { type: 'save-project' });
+    await flush();
+    expect(editor.getSnapshot().editor).toBe(before);
+    expect(editor.getSnapshot().dirty).toBe(true);
+    expect(editor.getSnapshot().notices.at(-1)?.message).toBe('write failed');
+    editor.dispose();
+  });
+
+  test('new-project waits for dirty confirmation and resets history and selection', () => {
+    const editor = createRuntime();
+    addNote(editor, 60);
+    const before = editor.getSnapshot().editor;
+
+    dispatchEditorIntent(editor, { type: 'new-project' });
+    expect(editor.getSnapshot().pendingReplace).toBe(true);
+    expect(editor.getSnapshot().editor).toBe(before);
+    dispatchEditorIntent(editor, { type: 'cancel-replace' });
+    expect(editor.getSnapshot().editor).toBe(before);
+    expect(editor.getSnapshot().dirty).toBe(true);
+
+    dispatchEditorIntent(editor, { type: 'new-project' });
+    dispatchEditorIntent(editor, { type: 'confirm-replace' });
+    expect(editor.getSnapshot().dirty).toBe(false);
+    expect(editor.getSnapshot().editor.project.notes).toEqual([]);
+    expect(editor.getSnapshot().editor.session.selection).toEqual([]);
+    expect(editor.getSnapshot().canUndo).toBe(false);
+    editor.dispose();
+  });
+
+  test('opens projects with track views and rejects failed, cancelled, stale, and unsupported loads', async () => {
+    const files = new DeferredFilePort();
+    const editor = createRuntime(files);
+    const loaded = createDefaultProject();
+    const loadedTrackView: TrackView = Object.freeze({
+      visible: false,
+      locked: false,
+      muted: true,
+      soloed: false,
+    });
+    const contents = encodedProject(loaded, {
+      [loaded.tracks[0]!.id]: loadedTrackView,
+    });
+    dispatchEditorIntent(editor, { type: 'open-project' });
+    files.resolveOpen(0, ok({ name: 'My Song.tonnetz.json', bytes: contents }));
+    await flush();
+    expect(editor.getSnapshot().fileName).toBe('My Song');
+    expect(editor.getSnapshot().editor.project).toEqual(loaded);
+    expect(editor.getSnapshot().dirty).toBe(false);
+    expect(
+      editor.getSnapshot().editor.session.trackViews[loaded.tracks[0]!.id],
+    ).toEqual(loadedTrackView);
+    addNote(editor, 60);
+    dispatchEditorIntent(editor, { type: 'open-project' });
+    expect(editor.getSnapshot().pendingReplace).toBe(true);
+    expect(files.opens).toHaveLength(1);
+    dispatchEditorIntent(editor, { type: 'confirm-replace' });
+    files.resolveOpen(
+      1,
+      ok({ name: 'Restored.tonnetz.json', bytes: contents }),
+    );
+    await flush();
+    expect(editor.getSnapshot().editor.project).toEqual(loaded);
+    expect(editor.getSnapshot().dirty).toBe(false);
+    const loadedProject = editor.getSnapshot().editor.project;
+
+    dispatchEditorIntent(editor, { type: 'open-project' });
+    files.resolveOpen(2, err({ code: 'ReadFailed', message: 'read failed' }));
+    await flush();
+    expect(editor.getSnapshot().editor.project).toBe(loadedProject);
+
+    dispatchEditorIntent(editor, { type: 'open-project' });
+    files.resolveOpen(3, ok(null));
+    await flush();
+    expect(editor.getSnapshot().editor.project).toBe(loadedProject);
+
+    dispatchEditorIntent(editor, { type: 'open-project' });
+    dispatchEditorIntent(editor, { type: 'open-project' });
+    files.resolveOpen(5, ok({ name: 'New.tonnetz.json', bytes: contents }));
+    await flush();
+    files.resolveOpen(4, ok({ name: 'Old.tonnetz.json', bytes: contents }));
+    await flush();
+    expect(editor.getSnapshot().fileName).toBe('New');
+
+    const nonStandard = createDefaultProject();
+    const unsupported = {
+      ...nonStandard,
+      space: {
+        ...nonStandard.space,
+        tuning: {
+          kind: 'equal-step' as const,
+          originHz: 440,
+          periodRatio: { numerator: 2, denominator: 1 },
+          stepsPerPeriod: 19,
+          generatorSteps: [11, 7] as const,
+        },
+      },
+    };
+    const unsupportedContents = encodedProject(unsupported);
+    const beforeUnsupported = editor.getSnapshot().editor;
+    dispatchEditorIntent(editor, { type: 'open-project' });
+    files.resolveOpen(
+      6,
+      ok({ name: 'Unsupported.tonnetz.json', bytes: unsupportedContents }),
+    );
+    await flush();
+    expect(editor.getSnapshot().editor).toBe(beforeUnsupported);
+    expect(editor.getSnapshot().notices.at(-1)?.message).toContain(
+      'キーボード表示',
+    );
+    editor.dispose();
+  });
+
+  test('keeps pending file state when an unsaved project open is cancelled', () => {
+    const editor = createRuntime();
+    addNote(editor, 60);
+    const before = editor.getSnapshot().editor;
+    dispatchEditorIntent(editor, { type: 'open-project' });
+    expect(editor.getSnapshot().pendingReplace).toBe(true);
+    dispatchEditorIntent(editor, { type: 'cancel-replace' });
+    expect(editor.getSnapshot().editor).toBe(before);
+    expect(editor.getSnapshot().dirty).toBe(true);
+    editor.dispose();
+  });
+});

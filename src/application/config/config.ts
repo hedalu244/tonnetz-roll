@@ -24,6 +24,9 @@ export type ViewConfig = Readonly<{
 }>;
 
 export type ShortcutCommand =
+  | 'save-project'
+  | 'save-project-as'
+  | 'open-project'
   | 'delete-selection'
   | 'select-all'
   | 'undo'

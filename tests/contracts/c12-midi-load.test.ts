@@ -1,8 +1,9 @@
 import { describe, expect, test } from 'vitest';
 import type {
   AudioPort,
+  FileError,
+  FilePort,
   MidiDecoder,
-  MidiFileOpenPort,
   TimerPort,
 } from '../../src/ports';
 import { importMidi } from '../../src/adapters/smf';
@@ -26,16 +27,25 @@ import {
 import { createEditor, type EditorInitialState } from '../../src/runtime';
 import { deepFreeze } from '../fixtures/project';
 import { smfBytes, smfEvent, smfTrack } from '../fixtures/smf';
+import {
+  DEFAULT_TEST_FILE_PORT,
+  UNUSED_PROJECT_DECODER,
+  UNUSED_PROJECT_ENCODER,
+} from '../fixtures/project-file';
 
 const SIZE = Object.freeze({ width: 1100, height: 640 });
 
-type OpenResult = Awaited<ReturnType<MidiFileOpenPort['open']>>;
+type OpenResult = Awaited<ReturnType<FilePort['open']>>;
 
-class DeferredFilePort implements MidiFileOpenPort {
+class DeferredFilePort implements FilePort {
   readonly resolvers: Array<(result: OpenResult) => void> = [];
 
   open(): Promise<OpenResult> {
     return new Promise((resolve) => this.resolvers.push(resolve));
+  }
+
+  async save(): Promise<Result<'saved' | 'cancelled', FileError>> {
+    return ok('cancelled');
   }
 
   resolve(index: number, result: OpenResult): void {
@@ -138,7 +148,7 @@ function decoder(): MidiDecoder {
 
 function createRuntime(
   options: Readonly<{
-    filePort?: MidiFileOpenPort;
+    filePort?: FilePort;
     decodeMidi?: MidiDecoder;
     audio?: AudioPort;
     timers?: TimerPort;
@@ -148,6 +158,7 @@ function createRuntime(
   const project = options.initial?.project ?? createDefaultProject();
   const initial: EditorInitialState = deepFreeze({
     project,
+    createNewProject: createDefaultProject,
     session: options.initial?.session ?? createDefaultSession(project),
     view: options.initial?.view ?? createDefaultViewConfig(),
     interaction:
@@ -162,8 +173,10 @@ function createRuntime(
     nextRunId: () => 'load-run',
     audio: options.audio ?? new TestAudioPort(),
     timers: options.timers ?? new TestTimerPort(),
-    midiFiles: options.filePort ?? { open: async () => ok(null) },
+    files: options.filePort ?? DEFAULT_TEST_FILE_PORT,
     decodeMidi: options.decodeMidi ?? decoder(),
+    decodeProject: UNUSED_PROJECT_DECODER,
+    encodeProject: UNUSED_PROJECT_ENCODER,
   });
 }
 

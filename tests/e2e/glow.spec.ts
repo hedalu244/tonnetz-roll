@@ -64,8 +64,15 @@ function multiTrackMidi(): Uint8Array {
 }
 
 async function openMidi(page: Page, bytes: Uint8Array): Promise<void> {
+  await page.evaluate(() => {
+    Object.defineProperty(window, 'showOpenFilePicker', {
+      value: undefined,
+      configurable: true,
+    });
+  });
+  await page.getByText('ファイル', { exact: true }).click();
   const chooserPromise = page.waitForEvent('filechooser');
-  await page.getByRole('button', { name: 'MIDI を開く' }).click();
+  await page.getByRole('button', { name: 'MIDI読み込み' }).click();
   const chooser = await chooserPromise;
   await chooser.setFiles({
     name: 'glow-tracks.mid',

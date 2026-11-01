@@ -95,6 +95,18 @@ export function createDefaultKeymap(): Keymap {
     });
 
   return Object.freeze({
+    'save-project': Object.freeze([
+      chord('s', { ctrl: true }),
+      chord('s', { meta: true }),
+    ]),
+    'save-project-as': Object.freeze([
+      chord('s', { ctrl: true, shift: true }),
+      chord('s', { meta: true, shift: true }),
+    ]),
+    'open-project': Object.freeze([
+      chord('o', { ctrl: true }),
+      chord('o', { meta: true }),
+    ]),
     'delete-selection': Object.freeze([chord('Delete'), chord('Backspace')]),
     'select-all': Object.freeze([
       chord('a', { ctrl: true }),

@@ -18,8 +18,8 @@ import type { Note, NoteId, Project, TrackId } from '../../src/core/model';
 import { pitchFromMidi } from '../../src/core/pitch';
 import type {
   AudioPort,
+  FilePort,
   MidiDecoder,
-  MidiFileOpenPort,
   TimerPort,
 } from '../../src/ports';
 import {
@@ -32,6 +32,11 @@ import {
 } from '../../src/composition/defaults';
 import { dispatchEditorIntent } from '../fixtures/editor-intent';
 import { deepFreeze } from '../fixtures/project';
+import {
+  DEFAULT_TEST_FILE_PORT,
+  UNUSED_PROJECT_DECODER,
+  UNUSED_PROJECT_ENCODER,
+} from '../fixtures/project-file';
 
 const SIZE = Object.freeze({ width: 1100, height: 640 });
 const TIMERS: TimerPort = Object.freeze({
@@ -113,13 +118,14 @@ function runtime(
   selection: readonly NoteId[] = [],
   sessionChanges: Partial<EditorInitialState['session']> = {},
   options: Readonly<{
-    filePort?: MidiFileOpenPort;
+    filePort?: FilePort;
     decodeMidi?: MidiDecoder;
     onSchedule?: () => void;
   }> = {},
 ): EditorController {
   const initial: EditorInitialState = deepFreeze({
     project,
+    createNewProject: createDefaultProject,
     session: {
       ...createDefaultSession(project),
       ...sessionChanges,
@@ -137,13 +143,15 @@ function runtime(
     nextRunId: () => 'clipboard-run',
     audio: audioPort(options.onSchedule),
     timers: TIMERS,
-    midiFiles: options.filePort ?? { open: async () => ok(null) },
+    files: options.filePort ?? DEFAULT_TEST_FILE_PORT,
     decodeMidi:
       options.decodeMidi ??
       (() => ({
         ok: false,
         error: { code: 'InvalidFile', message: 'unused decoder' },
       })),
+    decodeProject: UNUSED_PROJECT_DECODER,
+    encodeProject: UNUSED_PROJECT_ENCODER,
   });
 }
 
@@ -276,6 +284,7 @@ describe('C12 clipboard runtime', () => {
         filePort: {
           open: async () =>
             ok({ name: 'replacement.mid', bytes: new Uint8Array() }),
+          save: async () => ok('cancelled'),
         },
         decodeMidi: () =>
           ok({

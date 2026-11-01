@@ -23,6 +23,11 @@ import {
 import type { AudioPort, TimerPort } from '../../src/ports';
 import { createEditor, type EditorInitialState } from '../../src/runtime';
 import { deepFreeze } from '../fixtures/project';
+import {
+  DEFAULT_TEST_FILE_PORT,
+  UNUSED_PROJECT_DECODER,
+  UNUSED_PROJECT_ENCODER,
+} from '../fixtures/project-file';
 
 const SIZE = Object.freeze({ width: 1100, height: 640 });
 const TRACK_ONE = 'track-1' as TrackId;
@@ -74,6 +79,7 @@ function editorFor(project = projectWithTracks()): EditorController {
   let id = 0;
   const initial: EditorInitialState = deepFreeze({
     project,
+    createNewProject: createDefaultProject,
     session: createDefaultSession(project),
     view: createDefaultViewConfig(),
     interaction: createDefaultInteractionConfig(),
@@ -103,11 +109,13 @@ function editorFor(project = projectWithTracks()): EditorController {
     nextRunId: () => 'tracks-run',
     audio,
     timers,
-    midiFiles: { open: async () => ok(null) },
+    files: DEFAULT_TEST_FILE_PORT,
     decodeMidi: () => ({
       ok: false,
       error: { code: 'InvalidFile', message: 'unused' },
     }),
+    decodeProject: UNUSED_PROJECT_DECODER,
+    encodeProject: UNUSED_PROJECT_ENCODER,
   });
 }
 

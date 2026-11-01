@@ -2,6 +2,7 @@ import { describe, expect, test } from 'vitest';
 import {
   createDefaultAudioConfig,
   createDefaultInteractionConfig,
+  createDefaultProject,
   createDefaultSession,
   createDefaultViewConfig,
   DEFAULT_MIDI_REFERENCE,
@@ -35,6 +36,11 @@ import {
 } from '../fixtures/editor-intent';
 import { createEditor, type EditorInitialState } from '../../src/runtime';
 import { createProject, deepFreeze } from '../fixtures/project';
+import {
+  DEFAULT_TEST_FILE_PORT,
+  UNUSED_PROJECT_DECODER,
+  UNUSED_PROJECT_ENCODER,
+} from '../fixtures/project-file';
 
 const SIZE = Object.freeze({ width: 1100, height: 640 });
 
@@ -159,6 +165,7 @@ function createRuntime(
   const project = options.project ?? createProject();
   const initial: EditorInitialState = deepFreeze({
     project,
+    createNewProject: createDefaultProject,
     session: createDefaultSession(project),
     view: createDefaultViewConfig(),
     interaction: createDefaultInteractionConfig(),
@@ -173,11 +180,13 @@ function createRuntime(
     nextRunId: () => `playback-run-${++nextRun}`,
     audio,
     timers,
-    midiFiles: { open: async () => ok(null) },
+    files: DEFAULT_TEST_FILE_PORT,
     decodeMidi: () => ({
       ok: false,
       error: { code: 'InvalidFile', message: 'unused decoder' },
     }),
+    decodeProject: UNUSED_PROJECT_DECODER,
+    encodeProject: UNUSED_PROJECT_ENCODER,
   });
 }
 

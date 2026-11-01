@@ -30,6 +30,7 @@ export function App({
     controller.getSnapshot,
   );
   const { ref, size } = useElementSize<HTMLDivElement>();
+  const fileMenu = useRef<HTMLDetailsElement>(null);
   const replaceDialog = useRef<HTMLDialogElement>(null);
   const pasteUnlockDialog = useRef<HTMLDialogElement>(null);
   const onIntent = controller.dispatch;
@@ -73,21 +74,67 @@ export function App({
     };
   }, [onIntent]);
 
+  useEffect(() => {
+    document.title = `${snapshot.fileName}${snapshot.dirty ? ' *' : ''} - Tonnetz Roll`;
+  }, [snapshot.dirty, snapshot.fileName]);
+
+  useEffect(() => {
+    const beforeUnload = (event: BeforeUnloadEvent) => {
+      if (!snapshot.dirty) return;
+      event.preventDefault();
+      event.returnValue = '';
+    };
+    window.addEventListener('beforeunload', beforeUnload);
+    return () => window.removeEventListener('beforeunload', beforeUnload);
+  }, [snapshot.dirty]);
+
   const dispatch = (intent: EditorIntent) => onIntent(intent);
+  const runFileIntent = (intent: EditorIntent) => {
+    if (fileMenu.current !== null) fileMenu.current.open = false;
+    dispatch(intent);
+  };
 
   return (
     <main className="app-shell">
       <header className="toolbar">
         <h1>Tonnetz Roll</h1>
         <div className="toolbar-controls">
-          <button
-            type="button"
-            disabled={snapshot.loading}
-            aria-busy={snapshot.loading}
-            onClick={() => dispatch({ type: 'open-midi' })}
-          >
-            MIDI を開く
-          </button>
+          <details className="file-menu" ref={fileMenu}>
+            <summary>ファイル</summary>
+            <div className="file-menu-items">
+              <button
+                type="button"
+                onClick={() => runFileIntent({ type: 'new-project' })}
+              >
+                新規
+              </button>
+              <button
+                type="button"
+                onClick={() => runFileIntent({ type: 'open-project' })}
+              >
+                開く
+              </button>
+              <button
+                type="button"
+                onClick={() => runFileIntent({ type: 'save-project' })}
+              >
+                保存
+              </button>
+              <button
+                type="button"
+                onClick={() => runFileIntent({ type: 'save-project-as' })}
+              >
+                別名で保存
+              </button>
+              <button
+                type="button"
+                disabled={snapshot.loading}
+                onClick={() => runFileIntent({ type: 'open-midi' })}
+              >
+                MIDI読み込み
+              </button>
+            </div>
+          </details>
           <button
             type="button"
             disabled={!snapshot.canUndo || snapshot.playing}
@@ -372,8 +419,8 @@ export function App({
           dispatch({ type: 'cancel-replace' });
         }}
       >
-        <h2 id="replace-dialog-title">MIDI を読み込みますか？</h2>
-        <p>編集内容が失われます。読み込みを続行しますか？</p>
+        <h2 id="replace-dialog-title">保存していない変更があります</h2>
+        <p>現在の内容は失われます。続行しますか？</p>
         <div className="dialog-actions">
           <button
             type="button"

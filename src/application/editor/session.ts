@@ -1,14 +1,9 @@
-import type { NoteId, Tick, TrackId } from '../../core/model';
+import type { NoteId, Tick, TrackId, TrackView } from '../../core/model';
 import type { GridSpec } from '../../core/timeline';
 
 export type HeadAfterInsert = 'drag-start' | 'drag-end';
 
-export type TrackView = Readonly<{
-  visible: boolean;
-  locked: boolean;
-  muted: boolean;
-  soloed: boolean;
-}>;
+export type { TrackView } from '../../core/model';
 
 export type EditorViewport = Readonly<{
   scrollTick: Tick;

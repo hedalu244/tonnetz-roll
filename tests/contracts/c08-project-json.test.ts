@@ -1,0 +1,165 @@
+import { describe, expect, test } from 'vitest';
+import { decodeProject, encodeProject } from '../../src/adapters/project-json';
+import { DEFAULT_TRACK_VIEW } from '../../src/core/model';
+import type { NoteId, Tick, TrackId, TrackView } from '../../src/core/model';
+import { createProject, deepFreeze } from '../fixtures/project';
+
+function encoded(
+  project = createProject(),
+  trackViews: Readonly<Record<TrackId, TrackView>> = {},
+): string {
+  const result = encodeProject(project, trackViews);
+  if (!result.ok) throw new Error(result.error.message);
+  return result.value;
+}
+
+describe('C08 project JSON', () => {
+  test('round trips all project data and track views without changing the input', () => {
+    const base = createProject();
+    const project = deepFreeze(
+      createProject({
+        title: '保存対象',
+        ppq: 480,
+        tracks: [
+          ...base.tracks,
+          { id: 'track-2' as TrackId, name: 'Second', midiChannel: 2 },
+        ],
+        notes: [
+          ...base.notes,
+          {
+            ...base.notes[0]!,
+            id: 'note-2' as NoteId,
+            trackId: 'track-2' as TrackId,
+            pitch: {
+              basisId: base.space.basis.id,
+              coord: { u: -7, v: 5 },
+            },
+            start: 480 as Tick,
+          },
+        ],
+        tempoMap: [
+          { at: 0 as Tick, microsecondsPerQuarter: 400000 },
+          { at: 480 as Tick, microsecondsPerQuarter: 600000 },
+        ],
+        meterMap: [
+          { at: 0 as Tick, numerator: 3, denominator: 4 },
+          { at: 480 as Tick, numerator: 5, denominator: 8 },
+        ],
+      }),
+    );
+    const trackViews = deepFreeze({
+      ['track-1' as TrackId]: {
+        visible: false,
+        locked: false,
+        muted: true,
+        soloed: false,
+      },
+      ['track-2' as TrackId]: {
+        visible: true,
+        locked: true,
+        muted: false,
+        soloed: true,
+      },
+    });
+    const original = structuredClone({ project, trackViews });
+
+    const result = decodeProject(encoded(project, trackViews));
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.project).toEqual(project);
+    expect(result.value.trackViews).toEqual(trackViews);
+    expect(result.value.diagnostics).toEqual([]);
+    expect({ project, trackViews }).toEqual(original);
+  });
+
+  test('fills missing view fields and missing tracks, and discards unknown track views with a diagnostic', () => {
+    const base = createProject();
+    const project = createProject({
+      tracks: [
+        ...base.tracks,
+        { id: 'track-2' as TrackId, name: 'Second', midiChannel: 1 },
+      ],
+    });
+    const text = JSON.stringify({
+      formatVersion: 1,
+      project,
+      trackViews: {
+        'track-1': { visible: false },
+        'removed-track': { visible: true },
+      },
+    });
+
+    const result = decodeProject(text);
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.trackViews['track-1' as TrackId]).toEqual({
+      ...DEFAULT_TRACK_VIEW,
+      visible: false,
+    });
+    expect(result.value.trackViews['track-2' as TrackId]).toBe(
+      DEFAULT_TRACK_VIEW,
+    );
+    expect(result.value.diagnostics).toEqual([
+      expect.objectContaining({ code: 'unknown-track-view', severity: 'info' }),
+    ]);
+  });
+
+  test('reports syntax, envelope, version, and invalid project errors', () => {
+    const base = createProject();
+    const invalidProject = createProject({
+      notes: [
+        {
+          ...base.notes[0]!,
+          trackId: 'missing-track' as TrackId,
+        },
+      ],
+    });
+
+    const invalidJson = decodeProject('{');
+    expect(invalidJson.ok).toBe(false);
+    if (!invalidJson.ok) expect(invalidJson.error.code).toBe('InvalidJson');
+
+    const invalidFormat = decodeProject(
+      JSON.stringify({ formatVersion: '1', project: {}, trackViews: {} }),
+    );
+    expect(invalidFormat.ok).toBe(false);
+    if (!invalidFormat.ok)
+      expect(invalidFormat.error.code).toBe('InvalidFormat');
+
+    const unknownVersion = decodeProject(
+      JSON.stringify({ formatVersion: 2, project: {}, trackViews: {} }),
+    );
+    expect(unknownVersion.ok).toBe(false);
+    if (!unknownVersion.ok)
+      expect(unknownVersion.error.code).toBe('UnknownVersion');
+
+    const rejectedProject = decodeProject(encoded(invalidProject));
+    expect(rejectedProject.ok).toBe(false);
+    if (!rejectedProject.ok)
+      expect(rejectedProject.error.code).toBe('InvalidProject');
+  });
+
+  test('accepts valid non-12 equal-step tunings', () => {
+    const base = createProject();
+    const project = createProject({
+      space: {
+        ...base.space,
+        tuning: {
+          kind: 'equal-step',
+          originHz: 440,
+          periodRatio: { numerator: 2, denominator: 1 },
+          stepsPerPeriod: 19,
+          generatorSteps: [11, 7],
+        },
+      },
+    });
+
+    const decoded = decodeProject(encoded(project));
+
+    expect(decoded.ok).toBe(true);
+    if (decoded.ok)
+      expect(decoded.value.project.space.tuning).toEqual(project.space.tuning);
+  });
+});

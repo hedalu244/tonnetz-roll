@@ -38,6 +38,11 @@ import type {
 } from '../../src/core/model';
 import type { AudioError, VoicePlan } from '../../src/ports';
 import { deepFreeze } from '../fixtures/project';
+import {
+  DEFAULT_TEST_FILE_PORT,
+  UNUSED_PROJECT_DECODER,
+  UNUSED_PROJECT_ENCODER,
+} from '../fixtures/project-file';
 
 const SIZE = Object.freeze({ width: 1100, height: 640 });
 
@@ -115,6 +120,7 @@ function createRuntime(
   const project = overrides.project ?? createDefaultProject();
   const initial: EditorInitialState = deepFreeze({
     project,
+    createNewProject: createDefaultProject,
     session: overrides.session ?? createDefaultSession(project),
     view: overrides.view ?? createDefaultViewConfig(),
     interaction: overrides.interaction ?? createDefaultInteractionConfig(),
@@ -128,11 +134,13 @@ function createRuntime(
     nextRunId: () => 'viewport-run',
     audio,
     timers,
-    midiFiles: { open: async () => ok(null) },
+    files: DEFAULT_TEST_FILE_PORT,
     decodeMidi: () => ({
       ok: false,
       error: { code: 'InvalidFile', message: 'unused decoder' },
     }),
+    decodeProject: UNUSED_PROJECT_DECODER,
+    encodeProject: UNUSED_PROJECT_ENCODER,
   });
 }
 

@@ -162,6 +162,26 @@ describe('C05 shortcuts', () => {
     ).toBeNull();
   });
 
+  test('resolves project file shortcuts during playback but not during gestures', () => {
+    const fileShortcuts = [
+      [chord('s', { ctrl: true }), 'save-project'],
+      [chord('s', { meta: true }), 'save-project'],
+      [chord('s', { ctrl: true, shift: true }), 'save-project-as'],
+      [chord('s', { meta: true, shift: true }), 'save-project-as'],
+      [chord('o', { ctrl: true }), 'open-project'],
+      [chord('o', { meta: true }), 'open-project'],
+    ] as const;
+
+    for (const [keyChord, command] of fileShortcuts) {
+      expect(
+        resolveShortcut(keyChord, { ...idle, playing: true }, keymap),
+      ).toBe(command);
+      expect(
+        resolveShortcut(keyChord, { ...idle, gestureActive: true }, keymap),
+      ).toBeNull();
+    }
+  });
+
   test('requires all modifier keys to match exactly', () => {
     expect(
       resolveShortcut(chord('Delete', { shift: true }), idle, keymap),

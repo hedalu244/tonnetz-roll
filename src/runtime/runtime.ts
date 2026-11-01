@@ -100,14 +100,17 @@ import {
   pitchOffset,
   pitchToMidi,
   resolvePitch,
+  inspectPitchSpace,
 } from '../core/pitch';
 import type { MidiPitchReference } from '../core/pitch';
 import type {
   AudioPort,
   FileError,
+  FilePort,
   MidiDecoder,
-  MidiFileOpenPort,
   OpenedFile,
+  ProjectDecoder,
+  ProjectEncoder,
   TimerPort,
   VoicePlan,
 } from '../ports';
@@ -120,18 +123,25 @@ import {
   transportEndsAt,
 } from '../application/transport';
 import type { TransportState } from '../application/transport';
+import {
+  encodeProjectSaveFile,
+  projectTitleFromFileName,
+} from './project-file';
 
 export type EditorPorts = Readonly<{
   nextNoteId: () => string;
   audio: AudioPort;
   timers: TimerPort;
   nextRunId: () => string;
-  midiFiles: MidiFileOpenPort;
+  files: FilePort;
   decodeMidi: MidiDecoder;
+  decodeProject: ProjectDecoder;
+  encodeProject: ProjectEncoder;
 }>;
 
 export type EditorInitialState = Readonly<{
   project: Project;
+  createNewProject: () => Project;
   session: EditorSession;
   view: ViewConfig;
   interaction: InteractionConfig;
@@ -143,6 +153,7 @@ export type EditorInitialState = Readonly<{
 const IDLE_GESTURE: GestureState = Object.freeze({ status: 'idle' });
 const IDLE_HEAD_SCRUB: HeadScrubState = Object.freeze({ status: 'idle' });
 const STOPPED_TRANSPORT: TransportState = Object.freeze({ status: 'stopped' });
+type PendingReplacement = 'new' | 'open-project' | 'open-midi' | null;
 
 function samePoint(left: Point, right: Point): boolean {
   return left.x === right.x && left.y === right.y;
@@ -217,6 +228,9 @@ export function createEditor(
   ports: EditorPorts,
 ): EditorController {
   let editor = createEditorState(initial.project, initial.session);
+  let savedProject = initial.project;
+  let fileName = initial.project.title;
+  let hasSaveTarget = false;
   let gesture: GestureState = IDLE_GESTURE;
   let headScrub: HeadScrubState = IDLE_HEAD_SCRUB;
   let headScrubAxis: TimeAxis | null = null;
@@ -233,12 +247,12 @@ export function createEditor(
   let auditionRun: RunId | null = null;
   let auditionStartedAt: AudioSeconds | null = null;
   let auditionReleased = false;
-  let pendingReplace = false;
+  let pendingReplacement: PendingReplacement = null;
   let clipboard: readonly Note[] = Object.freeze([]);
   let pendingPasteUnlock: readonly TrackId[] | null = null;
   let pendingPasteNotes: readonly Note[] | null = null;
   let loading = false;
-  let midiOperation = 0;
+  let fileOpenOperation = 0;
   let playbackPlannedUntil = 0;
   let playbackCleanups: (() => void)[] = [];
   let rollPresses: readonly [NoteId | null, NoteId | null] = [null, null];
@@ -285,7 +299,9 @@ export function createEditor(
       playing: isPlaybackLocked(),
       canUndo: canUndo(editor),
       canRedo: canRedo(editor),
-      pendingReplace,
+      pendingReplace: pendingReplacement !== null,
+      dirty: editor.project !== savedProject,
+      fileName,
       canPaste: clipboard.length > 0,
       pendingPasteUnlock:
         pendingPasteUnlock === null
@@ -313,7 +329,9 @@ export function createEditor(
     previousTransport: TransportState,
     previousPlaybackLocked: boolean,
     previousPlayHead: number | null,
-    previousPendingReplace: boolean,
+    previousPendingReplacement: PendingReplacement,
+    previousSavedProject: Project,
+    previousFileName: string,
     previousLoading: boolean,
     previousClipboard: readonly Note[],
     previousPendingPasteUnlock: readonly TrackId[] | null,
@@ -327,7 +345,9 @@ export function createEditor(
       previousTransport === transport &&
       previousPlaybackLocked === isPlaybackLocked() &&
       previousPlayHead === playHead &&
-      previousPendingReplace === pendingReplace &&
+      previousPendingReplacement === pendingReplacement &&
+      previousSavedProject === savedProject &&
+      previousFileName === fileName &&
       previousLoading === loading &&
       previousClipboard === clipboard &&
       previousPendingPasteUnlock === pendingPasteUnlock
@@ -979,12 +999,19 @@ export function createEditor(
     );
   }
 
-  function replaceWithMidiProject(project: Project): void {
+  function replaceProject(
+    project: Project,
+    trackViews: Readonly<Record<TrackId, TrackView>>,
+    nextFileName: string,
+    saveTarget: boolean,
+    emptyTrackMessage = 'プロジェクトにトラックがありません。',
+  ): void {
+    stopForReplacement();
     const editTrack =
       project.tracks.find((track) => !isPercussionTrack(track)) ??
       project.tracks[0];
     if (editTrack === undefined) {
-      addNotice('読み込んだ MIDI にトラックがありません。');
+      addNotice(emptyTrackMessage);
       return;
     }
 
@@ -994,7 +1021,7 @@ export function createEditor(
       editHead,
       selection: [],
       editTrackId: editTrack.id,
-      trackViews: Object.freeze({}),
+      trackViews,
       viewport: {
         ...editor.session.viewport,
         scrollTick: editHead,
@@ -1014,16 +1041,13 @@ export function createEditor(
       project,
       viewport.ok ? { ...session, viewport: viewport.value } : session,
     );
+    savedProject = project;
+    fileName = nextFileName;
+    hasSaveTarget = saveTarget;
     if (!viewport.ok) addNotice(viewport.error.message);
   }
 
-  function startMidiOpen(): void {
-    const operation = ++midiOperation;
-    const transform = snapshot.scene.geometry.tonnetz;
-    const projection =
-      transform === null ? null : representativeProjection(transform);
-    pendingReplace = false;
-    loading = true;
+  function stopForReplacement(): void {
     if (gesture.status === 'active')
       applyGestureInput({ type: 'cancel', reason: 'window-blur' });
     cancelHeadScrub();
@@ -1031,11 +1055,27 @@ export function createEditor(
     stopPlayback(false);
     playHead = null;
     playbackPlannedUntil = 0;
+  }
+
+  function stopForFileOpen(): void {
+    loading = true;
+    stopForReplacement();
+  }
+
+  function startFileOpen(kind: 'project' | 'midi'): void {
+    const operation = ++fileOpenOperation;
+    const transform = snapshot.scene.geometry.tonnetz;
+    const projection =
+      kind === 'midi' && transform !== null
+        ? representativeProjection(transform)
+        : null;
+    pendingReplacement = null;
+    stopForFileOpen();
 
     void (async () => {
       let opened: Result<OpenedFile | null, FileError>;
       try {
-        opened = await ports.midiFiles.open('midi');
+        opened = await ports.files.open(kind);
       } catch {
         opened = {
           ok: false,
@@ -1045,7 +1085,7 @@ export function createEditor(
           },
         };
       }
-      if (disposed || operation !== midiOperation) return;
+      if (disposed || operation !== fileOpenOperation) return;
       if (!opened.ok) {
         loading = false;
         addNotice(opened.error.message);
@@ -1057,68 +1097,174 @@ export function createEditor(
         publishSnapshot();
         return;
       }
-      if (projection === null) {
+      if (kind === 'midi' && projection === null) {
         loading = false;
         addNotice('現在の表示設定では音高の代表座標を求められません。');
         publishSnapshot();
         return;
       }
 
-      let idPrefix: string;
-      try {
-        idPrefix = `midi-${ports.nextNoteId()}`;
-      } catch {
-        loading = false;
-        addNotice('MIDI 読み込み用の ID を作成できませんでした。');
-        publishSnapshot();
-        return;
-      }
+      if (kind === 'midi') {
+        let idPrefix: string;
+        try {
+          idPrefix = `midi-${ports.nextNoteId()}`;
+        } catch {
+          loading = false;
+          addNotice('MIDI 読み込み用の ID を作成できませんでした。');
+          publishSnapshot();
+          return;
+        }
 
-      let decoded: ReturnType<MidiDecoder>;
-      try {
+        let decoded: ReturnType<MidiDecoder>;
+        try {
+          const title =
+            opened.value.name.replace(/\.(mid|midi)$/i, '') ||
+            opened.value.name;
+          decoded = ports.decodeMidi(opened.value.bytes, {
+            space: editor.project.space,
+            projection: projection!,
+            midiReference: initial.midiReference,
+            idPrefix,
+            title,
+          });
+        } catch {
+          decoded = {
+            ok: false,
+            error: {
+              code: 'InvalidFile',
+              message: 'MIDI ファイルを解析できませんでした。',
+            },
+          };
+        }
+        if (disposed || operation !== fileOpenOperation) return;
+        loading = false;
+        if (!decoded.ok) {
+          addNotice(decoded.error.message);
+          publishSnapshot();
+          return;
+        }
+
         const title =
           opened.value.name.replace(/\.(mid|midi)$/i, '') || opened.value.name;
-        decoded = ports.decodeMidi(opened.value.bytes, {
-          space: editor.project.space,
-          projection,
-          midiReference: initial.midiReference,
-          idPrefix,
+        replaceProject(
+          decoded.value.project,
+          Object.freeze({}),
           title,
-        });
-      } catch {
-        decoded = {
-          ok: false,
-          error: {
-            code: 'InvalidFile',
-            message: 'MIDI ファイルを解析できませんでした。',
-          },
-        };
-      }
-      if (disposed || operation !== midiOperation) return;
-      loading = false;
-      if (!decoded.ok) {
-        addNotice(decoded.error.message);
-        publishSnapshot();
-        return;
-      }
-
-      replaceWithMidiProject(decoded.value.project);
-      for (const diagnostic of decoded.value.diagnostics) {
-        addNotice(diagnostic.message, diagnostic.severity);
+          false,
+          '読み込んだ MIDI にトラックがありません。',
+        );
+        for (const diagnostic of decoded.value.diagnostics) {
+          addNotice(diagnostic.message, diagnostic.severity);
+        }
+      } else {
+        let decoded: ReturnType<ProjectDecoder>;
+        try {
+          decoded = ports.decodeProject(
+            new TextDecoder().decode(opened.value.bytes),
+          );
+        } catch {
+          decoded = {
+            ok: false,
+            error: {
+              code: 'InvalidJson',
+              message: 'プロジェクトの JSON を解析できませんでした。',
+            },
+          };
+        }
+        if (disposed || operation !== fileOpenOperation) return;
+        loading = false;
+        if (!decoded.ok) {
+          addNotice(decoded.error.message);
+          publishSnapshot();
+          return;
+        }
+        const capabilities = inspectPitchSpace(decoded.value.project.space);
+        if (!capabilities.ok || !capabilities.value.supportsStandardKeyboard) {
+          addNotice(
+            capabilities.ok
+              ? 'この音律は現在のキーボード表示に対応していません。'
+              : capabilities.error.message,
+          );
+          publishSnapshot();
+          return;
+        }
+        replaceProject(
+          decoded.value.project,
+          decoded.value.trackViews,
+          projectTitleFromFileName(opened.value.name),
+          true,
+        );
+        for (const diagnostic of decoded.value.diagnostics) {
+          addNotice(diagnostic.message, diagnostic.severity);
+        }
       }
       publishSnapshot();
     })();
   }
 
-  function requestMidiOpen(): void {
+  function requestReplacement(action: Exclude<PendingReplacement, null>): void {
     cancelHeadScrub();
-    if (canUndo(editor)) {
-      midiOperation += 1;
+    if (snapshot.dirty) {
+      fileOpenOperation += 1;
       loading = false;
-      pendingReplace = true;
+      pendingReplacement = action;
       return;
     }
-    startMidiOpen();
+    if (action === 'new') {
+      fileOpenOperation += 1;
+      const project = initial.createNewProject();
+      replaceProject(project, Object.freeze({}), project.title, false);
+      return;
+    }
+    startFileOpen(action === 'open-project' ? 'project' : 'midi');
+  }
+
+  function requestProjectSave(target: 'current' | 'new'): void {
+    const projectAtStart = editor.project;
+    const viewsAtStart = editor.session.trackViews;
+    const encoded = encodeProjectSaveFile(
+      projectAtStart,
+      viewsAtStart,
+      fileName,
+      ports.encodeProject,
+    );
+    if (!encoded.ok) {
+      addNotice(encoded.error.message);
+      return;
+    }
+    void (async () => {
+      let saved: Result<'saved' | 'cancelled', FileError>;
+      try {
+        saved = await ports.files.save(encoded.value, target);
+      } catch {
+        saved = {
+          ok: false,
+          error: {
+            code: 'WriteFailed',
+            message: 'プロジェクトを保存できませんでした。',
+          },
+        };
+      }
+      if (disposed) return;
+      if (!saved.ok) {
+        addNotice(saved.error.message);
+        publishSnapshot();
+        return;
+      }
+      if (saved.value === 'cancelled') return;
+      savedProject = projectAtStart;
+      hasSaveTarget = true;
+      fileName = projectTitleFromFileName(encoded.value.name);
+      publishSnapshot();
+    })();
+  }
+
+  function saveProject(): void {
+    requestProjectSave(hasSaveTarget ? 'current' : 'new');
+  }
+
+  function saveProjectAs(): void {
+    requestProjectSave('new');
   }
 
   function noteEditTargets(
@@ -1200,22 +1346,8 @@ export function createEditor(
         : hit.zone === 'end'
           ? 'resize-end'
           : 'move';
-    const copyIds: NoteId[] = [];
-    if (kind === 'move') {
-      try {
-        for (let index = 0; index < targets.length; index += 1) {
-          const id = makeNoteId(ports.nextNoteId());
-          if (!id.ok) {
-            addNotice(id.error.message);
-            return;
-          }
-          copyIds.push(id.value);
-        }
-      } catch {
-        addNotice('ノートの複製用 ID を作成できませんでした。');
-        return;
-      }
-    }
+    const copyIds = kind === 'move' ? makeNoteIds(targets.length) : [];
+    if (copyIds === null) return;
     const context: NoteEditStart = Object.freeze({
       kind,
       pointerId: intent.pointerId,
@@ -1596,11 +1728,9 @@ export function createEditor(
   }
 
   function copySelection(): void {
-    if (editor.session.selection.length === 0) return;
-    const selected = new Set(editor.session.selection);
-    clipboard = Object.freeze(
-      editor.project.notes.filter((note) => selected.has(note.id)),
-    );
+    const notes = selectedNotesInProjectOrder();
+    if (notes.length === 0) return;
+    clipboard = Object.freeze([...notes]);
   }
 
   function cutSelection(): void {
@@ -1645,6 +1775,15 @@ export function createEditor(
   ): void {
     if (headScrub.status === 'active' && command.command !== 'cancel') return;
     switch (command.command) {
+      case 'save-project':
+        saveProject();
+        return;
+      case 'save-project-as':
+        saveProjectAs();
+        return;
+      case 'open-project':
+        requestReplacement('open-project');
+        return;
       case 'delete-selection': {
         if (isPlaybackLocked()) return;
         if (editor.session.selection.length === 0) return;
@@ -1784,7 +1923,9 @@ export function createEditor(
       const previousTransport = transport;
       const previousPlaybackLocked = isPlaybackLocked();
       const previousPlayHead = playHead;
-      const previousPendingReplace = pendingReplace;
+      const previousPendingReplacement = pendingReplacement;
+      const previousSavedProject = savedProject;
+      const previousFileName = fileName;
       const previousLoading = loading;
       const previousClipboard = clipboard;
       const previousPendingPasteUnlock = pendingPasteUnlock;
@@ -1832,14 +1973,35 @@ export function createEditor(
           stopAudition();
           stopPlayback(false);
           break;
+        case 'new-project':
+          requestReplacement('new');
+          break;
+        case 'open-project':
+          requestReplacement('open-project');
+          break;
+        case 'save-project':
+          saveProject();
+          break;
+        case 'save-project-as':
+          saveProjectAs();
+          break;
         case 'open-midi':
-          requestMidiOpen();
+          requestReplacement('open-midi');
           break;
-        case 'confirm-replace':
-          if (pendingReplace) startMidiOpen();
+        case 'confirm-replace': {
+          const replacement = pendingReplacement;
+          pendingReplacement = null;
+          if (replacement === 'new') {
+            fileOpenOperation += 1;
+            const project = initial.createNewProject();
+            replaceProject(project, Object.freeze({}), project.title, false);
+          } else if (replacement !== null) {
+            startFileOpen(replacement === 'open-project' ? 'project' : 'midi');
+          }
           break;
+        }
         case 'cancel-replace':
-          if (pendingReplace) pendingReplace = false;
+          pendingReplacement = null;
           break;
         case 'set-paste-to-source-track':
           updateSession({ pasteToSourceTrack: intent.value });
@@ -2039,7 +2201,9 @@ export function createEditor(
         previousTransport,
         previousPlaybackLocked,
         previousPlayHead,
-        previousPendingReplace,
+        previousPendingReplacement,
+        previousSavedProject,
+        previousFileName,
         previousLoading,
         previousClipboard,
         previousPendingPasteUnlock,
@@ -2048,9 +2212,9 @@ export function createEditor(
     dispose(): void {
       if (disposed) return;
       disposed = true;
-      midiOperation += 1;
+      fileOpenOperation += 1;
       loading = false;
-      pendingReplace = false;
+      pendingReplacement = null;
       if (gesture.status === 'active')
         applyGestureInput({ type: 'cancel', reason: 'window-blur' });
       cancelHeadScrub();

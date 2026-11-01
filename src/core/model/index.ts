@@ -24,6 +24,7 @@ export type {
   TempoPoint,
   Track,
   TrackId,
+  TrackView,
   Tuning,
   ValidationIssue,
   ValidationIssueCode,
@@ -53,4 +54,8 @@ export {
   VELOCITY_MIN,
 } from './values';
 export { makeNote, validateProject } from './validation';
-export { GM_PERCUSSION_CHANNEL, isPercussionTrack } from './track';
+export {
+  DEFAULT_TRACK_VIEW,
+  GM_PERCUSSION_CHANNEL,
+  isPercussionTrack,
+} from './track';

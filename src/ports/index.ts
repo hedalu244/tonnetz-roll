@@ -6,6 +6,8 @@ import type {
   RepresentativeProjection,
   Result,
   RunId,
+  TrackId,
+  TrackView,
   Velocity,
   VoiceId,
 } from '../core/model';
@@ -14,12 +16,48 @@ import type { MidiPitchReference } from '../core/pitch';
 export type OpenedFile = Readonly<{ name: string; bytes: Uint8Array }>;
 
 export type FileError = Readonly<{
-  code: 'ReadFailed';
+  code: 'ReadFailed' | 'WriteFailed';
   message: string;
 }>;
 
-export interface MidiFileOpenPort {
-  open(kind: 'midi'): Promise<Result<OpenedFile | null, FileError>>;
+export type ProjectLoad = Readonly<{
+  project: Project;
+  trackViews: Readonly<Record<TrackId, TrackView>>;
+  diagnostics: readonly Diagnostic[];
+}>;
+
+export type ProjectLoadError = Readonly<{
+  code: 'InvalidJson' | 'InvalidFormat' | 'UnknownVersion' | 'InvalidProject';
+  message: string;
+}>;
+
+export type ProjectSaveError = Readonly<{
+  code: 'EncodeFailed';
+  message: string;
+}>;
+
+export type ProjectDecoder = (
+  text: string,
+) => Result<ProjectLoad, ProjectLoadError>;
+export type ProjectEncoder = (
+  project: Project,
+  trackViews: Readonly<Record<TrackId, TrackView>>,
+) => Result<string, ProjectSaveError>;
+
+export type SaveFile = Readonly<{
+  name: string;
+  mimeType: string;
+  bytes: Uint8Array;
+}>;
+
+export type SaveTarget = 'current' | 'new' | 'export';
+
+export interface FilePort {
+  open(kind: 'project' | 'midi'): Promise<Result<OpenedFile | null, FileError>>;
+  save(
+    file: SaveFile,
+    target: SaveTarget,
+  ): Promise<Result<'saved' | 'cancelled', FileError>>;
 }
 
 export type MidiImportOptions = Readonly<{

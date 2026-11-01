@@ -211,6 +211,10 @@ export type EditorIntent =
   | Readonly<{ type: 'note-double-click'; point: Point }>
   | Readonly<{ type: 'cancel-gesture'; reason: CancelReason }>
   | Readonly<{ type: 'app-hidden' }>
+  | Readonly<{ type: 'new-project' }>
+  | Readonly<{ type: 'open-project' }>
+  | Readonly<{ type: 'save-project' }>
+  | Readonly<{ type: 'save-project-as' }>
   | Readonly<{ type: 'open-midi' }>
   | Readonly<{ type: 'confirm-replace' }>
   | Readonly<{ type: 'cancel-replace' }>
@@ -256,6 +260,8 @@ export type AppSnapshot = Readonly<{
   canUndo: boolean;
   canRedo: boolean;
   pendingReplace: boolean;
+  dirty: boolean;
+  fileName: string;
   canPaste: boolean;
   pendingPasteUnlock: readonly string[] | null;
   loading: boolean;
@@ -991,6 +997,9 @@ function sameChord(left: KeyChord, right: KeyChord): boolean {
 }
 
 const SHORTCUT_COMMANDS: readonly ShortcutCommand[] = Object.freeze([
+  'save-project',
+  'save-project-as',
+  'open-project',
   'delete-selection',
   'select-all',
   'undo',
