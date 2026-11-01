@@ -96,6 +96,26 @@ test('dismisses all import diagnostics together', async ({ page }) => {
   await expect(page.locator('.notice')).toHaveCount(0);
 });
 
+test('keeps every file menu item above import notices', async ({ page }) => {
+  await page.goto('/');
+  await openMidi(page, 'analysis.mid', analysisMidi());
+  await expect(page.locator('.notice')).toHaveCount(2);
+  await page.getByText('ファイル', { exact: true }).click();
+
+  for (const name of [
+    '新規',
+    '開く',
+    '保存',
+    '別名で保存',
+    'MIDI読み込み',
+    'MIDI書き出し',
+  ]) {
+    await page
+      .getByRole('button', { name, exact: true })
+      .click({ trial: true, timeout: 2000 });
+  }
+});
+
 test('seeks, filters, scrolls, and returns playback to the edit head', async ({
   page,
 }) => {

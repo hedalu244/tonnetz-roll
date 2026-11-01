@@ -44,7 +44,6 @@ body {
 }
 
 .toolbar {
-  z-index: 1;
   display: flex;
   min-height: 52px;
   align-items: center;
@@ -98,7 +97,7 @@ body {
   position: absolute;
   top: calc(100% + 4px);
   left: 0;
-  z-index: 5;
+  z-index: 30;
   display: grid;
   min-width: 150px;
   padding: 4px;
