@@ -47,7 +47,8 @@ function makeInput(
   return {
     project,
     session: createDefaultSession(project),
-    preview: null,
+    previews: [],
+    hiddenNoteIds: [],
     marquee: null,
     displayHead: 0,
     playHead: null,
@@ -68,8 +69,14 @@ function glowsAt(scene: ReturnType<typeof buildScene>, midi: number) {
     .map((node) => node.glow);
 }
 
-function previewAt(project: Project, start: number, duration: number | null) {
+function previewAt(
+  project: Project,
+  start: number,
+  duration: number | null,
+  trackId = project.tracks[0]!.id,
+) {
   return {
+    trackId,
     pitch: { basisId: project.space.basis.id, coord: C4 },
     direction: 'forward' as const,
     start: start as Tick,
@@ -197,7 +204,7 @@ describe('C06 scene glow', () => {
     };
     const scene = makeScene(
       makeInput(project, {
-        preview: previewAt(project, 100, 100),
+        previews: [previewAt(project, 100, 100, secondTrack.id)],
         displayHead: 1000,
         session: {
           ...createDefaultSession(project),
@@ -219,7 +226,7 @@ describe('C06 scene glow', () => {
     expect(band).toBeDefined();
     expect(band?.glow).toBeNull();
     expect(band?.previewGlow).toEqual({ colorIndex: 1 });
-    expect(scene.roll.preview?.colorIndex).toBe(1);
+    expect(scene.roll.previews[0]?.colorIndex).toBe(1);
   });
 
   test('keeps active glow and preview tint independent on the same pitch', () => {
@@ -236,7 +243,7 @@ describe('C06 scene glow', () => {
     };
     const scene = makeScene(
       makeInput(project, {
-        preview: previewAt(project, 100, 100),
+        previews: [previewAt(project, 100, 100, secondTrack.id)],
         displayHead: 0,
         session: {
           ...createDefaultSession(project),
@@ -256,11 +263,46 @@ describe('C06 scene glow', () => {
     expect(band?.previewGlow).toEqual({ colorIndex: 1 });
   });
 
+  test('uses the first preview column when several notes share a pitch', () => {
+    const base = createDefaultProject();
+    const secondTrack: Track = {
+      id: 'track-2' as TrackId,
+      name: 'Track 2',
+      midiChannel: 1,
+    };
+    const project = {
+      ...base,
+      tracks: [...base.tracks, secondTrack],
+      notes: [],
+    };
+    const scene = makeScene(
+      makeInput(project, {
+        previews: [
+          previewAt(project, 100, 100, secondTrack.id),
+          previewAt(project, 200, 100, base.tracks[0]!.id),
+        ],
+        displayHead: 1000,
+      }),
+    );
+
+    expect(scene.roll.previews.map(({ colorIndex }) => colorIndex)).toEqual([
+      1, 0,
+    ]);
+    expect(
+      scene.tonnetz.nodes
+        .filter(({ midi }) => midi === 60)
+        .every(
+          ({ previewGlow, previewSubGlow }) =>
+            previewGlow?.colorIndex === 1 && previewSubGlow?.colorIndex === 1,
+        ),
+    ).toBe(true);
+  });
+
   test('shows a preview with null duration when its pitch is known', () => {
     const project = createDefaultProject();
     const scene = makeScene(
       makeInput(project, {
-        preview: previewAt(project, 100, null),
+        previews: [previewAt(project, 100, null)],
         displayHead: 1000,
       }),
     );

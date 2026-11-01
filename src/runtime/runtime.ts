@@ -34,7 +34,8 @@ import type { EditorScene, SceneSize } from '../application/scene';
 import {
   gestureMarquee,
   gestureHead,
-  gesturePreview,
+  gesturePreviews,
+  gestureHiddenNoteIds,
   gestureSelection,
   reduceGesture,
   reduceHeadScrub,
@@ -47,6 +48,7 @@ import type {
   EditorIntent,
   GestureModifiers,
   GestureState,
+  NoteEditStart,
   HeadScrubState,
   Notice,
 } from '../application/interaction';
@@ -154,6 +156,22 @@ function sameGesturePreview(left: GestureState, right: GestureState): boolean {
       sameSelection(left.selection, right.selection)
     );
   }
+  if (left.kind === 'note-edit' && right.kind === 'note-edit') {
+    return (
+      left.dragged === right.dragged &&
+      left.copy === right.copy &&
+      left.semitones === right.semitones &&
+      left.results.length === right.results.length &&
+      left.results.every((note, index) => {
+        const other = right.results[index];
+        return (
+          other !== undefined &&
+          note.start === other.start &&
+          note.duration === other.duration
+        );
+      })
+    );
+  }
   if (left.kind !== 'input' || right.kind !== 'input') return false;
   return (
     left.dragged === right.dragged &&
@@ -207,6 +225,7 @@ export function createEditor(
   let midiOperation = 0;
   let playbackPlannedUntil = 0;
   let playbackCleanups: (() => void)[] = [];
+  let rollPresses: readonly [NoteId | null, NoteId | null] = [null, null];
   const listeners = new Set<() => void>();
 
   function isPlaybackLocked(): boolean {
@@ -215,10 +234,6 @@ export function createEditor(
 
   function isGestureActive(): boolean {
     return gesture.status === 'active' || headScrub.status === 'active';
-  }
-
-  function currentPreview() {
-    return gesturePreview(gesture);
   }
 
   function makeScene(): EditorScene {
@@ -232,7 +247,8 @@ export function createEditor(
     return buildScene({
       project: editor.project,
       session,
-      preview: currentPreview(),
+      previews: gesturePreviews(gesture),
+      hiddenNoteIds: gestureHiddenNoteIds(gesture),
       marquee: gestureMarquee(gesture),
       displayHead: playHead ?? movingHead ?? editor.session.editHead,
       playHead,
@@ -813,9 +829,12 @@ export function createEditor(
     }
   }
 
-  function snapPolicy(rounding: SnapPolicy['rounding']): SnapPolicy {
+  function snapPolicy(
+    rounding: SnapPolicy['rounding'],
+    alt = false,
+  ): SnapPolicy {
     return {
-      enabled: editor.session.snapEnabled,
+      enabled: editor.session.snapEnabled && !alt,
       grid: gridMap(editor.project, editor.session.grid),
       rounding,
     };
@@ -828,8 +847,9 @@ export function createEditor(
     anchor: Tick,
     trackId: TrackId,
     scene: EditorScene,
+    alt = false,
   ): void {
-    const snap = snapPolicy('nearest');
+    const snap = snapPolicy('nearest', alt);
     const clickDuration = gridCellAt(snap.grid, anchor);
     const minDuration = makeDuration(initial.interaction.minDurationTicks);
     const velocity = makeVelocity(initial.interaction.defaultVelocity);
@@ -1086,11 +1106,17 @@ export function createEditor(
         beginMarquee(intent.point, intent.pointerId, 'right', scene);
       return;
     }
+    const hit = hitTest(scene, intent.area, intent.point);
+    if (intent.area === 'roll' && inRoll) {
+      rollPresses = Object.freeze([
+        rollPresses[1],
+        hit?.kind === 'note' ? hit.id : null,
+      ]);
+    }
     if (intent.area === 'tonnetz' && scene.geometry.tonnetz === null) {
       addNotice('トネッツの表示変換を利用できないため、入力できません。');
       return;
     }
-    const hit = hitTest(scene, intent.area, intent.point);
     if (
       intent.area === 'roll' &&
       inRoll &&
@@ -1103,16 +1129,114 @@ export function createEditor(
     if (hit === null) return;
 
     if (hit.kind === 'note') {
-      if (intent.modifiers.shift || intent.modifiers.ctrl) {
-        const selection = editor.session.selection;
-        updateSession({
-          selection: selection.includes(hit.id)
-            ? selection.filter((id) => id !== hit.id)
-            : [...selection, hit.id],
-        });
-      } else {
-        updateSession({ selection: [hit.id] });
+      const currentSelection = editor.session.selection;
+      const selected = currentSelection.includes(hit.id);
+      const toggle = (selection: readonly NoteId[]): readonly NoteId[] =>
+        selection.includes(hit.id)
+          ? selection.filter((id) => id !== hit.id)
+          : [...selection, hit.id];
+      let clickSelection: readonly NoteId[] | null = null;
+      if (intent.modifiers.shift) {
+        updateSession({ selection: toggle(currentSelection) });
+        return;
       }
+      if (intent.modifiers.ctrl) {
+        clickSelection = toggle(currentSelection);
+      } else if (!selected) {
+        updateSession({ selection: [hit.id] });
+      } else if (currentSelection.length > 1) {
+        clickSelection = [hit.id];
+      }
+      if (isPlaybackLocked()) {
+        if (clickSelection !== null)
+          updateSession({ selection: clickSelection });
+        return;
+      }
+
+      const transform = scene.geometry.tonnetz;
+      if (transform === null) {
+        addNotice('現在の表示設定では音高の代表座標を求められません。');
+        return;
+      }
+      const targetIds =
+        intent.modifiers.ctrl && !selected
+          ? [hit.id]
+          : selected
+            ? currentSelection
+            : [hit.id];
+      const orderedIds = [hit.id, ...targetIds.filter((id) => id !== hit.id)];
+      const targets: NoteEditStart['targets'][number][] = [];
+      const notesById = new Map(
+        editor.project.notes.map((note) => [note.id, note]),
+      );
+      for (const id of orderedIds) {
+        const note = notesById.get(id);
+        if (note === undefined) continue;
+        const midi = pitchToMidi(
+          editor.project.space,
+          note.pitch,
+          initial.midiReference,
+        );
+        if (!midi.ok) {
+          addNotice(midi.error.message);
+          return;
+        }
+        targets.push(Object.freeze({ note, midi: midi.value }));
+      }
+      const grabbed = targets.find(({ note }) => note.id === hit.id);
+      if (grabbed === undefined) return;
+      const minDuration = makeDuration(initial.interaction.minDurationTicks);
+      if (!minDuration.ok) {
+        addNotice(minDuration.error.message);
+        return;
+      }
+      const kind =
+        hit.zone === 'start'
+          ? 'resize-start'
+          : hit.zone === 'end'
+            ? 'resize-end'
+            : 'move';
+      const copyIds: NoteId[] = [];
+      if (kind === 'move') {
+        try {
+          for (let index = 0; index < targets.length; index += 1) {
+            const id = makeNoteId(ports.nextNoteId());
+            if (!id.ok) {
+              addNotice(id.error.message);
+              return;
+            }
+            copyIds.push(id.value);
+          }
+        } catch {
+          addNotice('ノートの複製用 ID を作成できませんでした。');
+          return;
+        }
+      }
+      const context: NoteEditStart = Object.freeze({
+        kind,
+        pointerId: intent.pointerId,
+        startPoint: intent.point,
+        grabbedId: hit.id,
+        targets: Object.freeze(targets),
+        copyIds: Object.freeze(copyIds),
+        clickSelection,
+        pixelsPerTick: scene.geometry.timeAxis.pixelsPerTick,
+        rowHeight: scene.geometry.pitchAxis.pixelsPerOctave / 12,
+        grid: gridMap(editor.project, editor.session.grid),
+        snapEnabled: editor.session.snapEnabled,
+        minDuration: minDuration.value,
+        dragThresholdPx: initial.interaction.dragThresholdPx,
+        headAfterInsert: editor.session.headAfterInsert,
+        space: editor.project.space,
+        projection: transform.projection,
+        velocity: grabbed.note.velocity,
+      });
+      const transition = reduceGesture(gesture, {
+        type: 'begin',
+        context,
+      });
+      gesture = transition.state;
+      handleAudition(transition.audition);
       return;
     }
     if (hit.kind === 'timeline') {
@@ -1153,7 +1277,7 @@ export function createEditor(
       pitch = pitchForMidi(scene, hit.midi);
     } else {
       pitch = pitchForMidi(scene, hit.midi);
-      const snap = snapPolicy('floor');
+      const snap = snapPolicy('floor', intent.modifiers.alt);
       anchor = xToTick(scene.geometry.timeAxis, hit.x, snap);
     }
     if (pitch === null) return;
@@ -1164,6 +1288,7 @@ export function createEditor(
       anchor,
       editor.session.editTrackId,
       scene,
+      intent.modifiers.alt,
     );
   }
 
@@ -1189,6 +1314,21 @@ export function createEditor(
       },
     });
     gesture = transition.state;
+  }
+
+  function noteDoubleClick(point: Point): void {
+    const [previous, latest] = rollPresses;
+    rollPresses = Object.freeze([null, null]);
+    if (isPlaybackLocked() || previous === null || previous !== latest) return;
+    const hit = hitTest(snapshot.scene, 'roll', point);
+    if (hit?.kind !== 'note' || hit.id !== latest) return;
+    const result = commitEdit(
+      editor,
+      { type: 'delete-notes', ids: Object.freeze([hit.id]) },
+      { selection: Object.freeze([]) },
+    );
+    if (result.ok) editor = result.value;
+    else addNotice(result.error.message);
   }
 
   function seek(direction: -1 | 1): void {
@@ -1354,6 +1494,9 @@ export function createEditor(
       switch (intent.type) {
         case 'pointer-down':
           pointerDown(intent);
+          break;
+        case 'note-double-click':
+          noteDoubleClick(intent.point);
           break;
         case 'pointer-move':
           if (headScrub.status === 'active') {

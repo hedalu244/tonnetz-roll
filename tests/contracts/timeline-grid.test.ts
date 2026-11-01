@@ -9,6 +9,7 @@ import {
   gridMap,
   gridRoundsToTicks,
   gridSpanNear,
+  gridShiftNear,
   gridSteps,
   isValidGridSpec,
   type GridSpec,
@@ -133,6 +134,18 @@ describe('timeline grid', () => {
     expect(gridSpanNear(map, 480 as Tick, 0, 1)).toBe(240);
     expect(gridSpanNear(map, 0 as Tick, 100, -1)).toBe(240);
     expect(gridSpanNear(map, 30 as Tick, 500, -1)).toBe(30);
+  });
+
+  test('finds the nearest grid shift while preserving off-grid offsets and bounds', () => {
+    const map = gridMap(fourFour, spec(0.25));
+    expect(gridShiftNear(map, 510 as Tick, 250, -510)).toBe(240);
+    expect(gridShiftNear(map, 510 as Tick, 360, -510)).toBe(480);
+    expect(gridShiftNear(map, 510 as Tick, -100, -510)).toBe(0);
+    expect(gridShiftNear(map, 510 as Tick, -240, -50)).toBe(0);
+    expect(gridShiftNear(map, 30 as Tick, -240, -30)).toBe(0);
+
+    const swing = gridMap(fourFour, spec(0.5, 'swing', 1 / 3));
+    expect(gridShiftNear(swing, 100 as Tick, 800, -100)).toBe(960);
   });
 
   test('validates specs and reports grids that need integer tick rounding', () => {

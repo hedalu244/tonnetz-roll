@@ -10,7 +10,7 @@ import { type DurationPolicy } from '../../src/core/geometry';
 import { gridMap } from '../../src/core/timeline';
 import {
   gestureHead,
-  gesturePreview,
+  gesturePreviews,
   reduceGesture as reduceGestureCore,
   type GestureInput,
   type GestureModifiers,
@@ -92,6 +92,10 @@ function reduceGesture(
 
 const idle: GestureState = Object.freeze({ status: 'idle' });
 
+function gesturePreview(state: GestureState) {
+  return gesturePreviews(state)[0] ?? null;
+}
+
 function begin(context = start()) {
   return reduceGesture(idle, deepFreeze({ type: 'begin', context }));
 }
@@ -116,6 +120,7 @@ describe('C05 gesture', () => {
 
     expect(begun.state.status).toBe('active');
     expect(gesturePreview(begun.state)).toEqual({
+      trackId: 'track-1',
       pitch: { basisId: 'basis-1', coord: { u: 2, v: -1 } },
       direction: 'forward',
       start: 100,
@@ -167,6 +172,7 @@ describe('C05 gesture', () => {
     );
 
     expect(gesturePreview(moved.state)).toEqual({
+      trackId: start().trackId,
       pitch: start().pitch,
       direction: 'forward',
       start: 100,
@@ -180,6 +186,30 @@ describe('C05 gesture', () => {
       );
       expect(moved.state.preview).toBe(gesturePreview(moved.state));
     }
+  });
+
+  test('temporarily disables input snapping while Alt is held', () => {
+    const snappedStart = start({
+      durationPolicy: deepFreeze({
+        ...policy,
+        snap: { ...policy.snap, enabled: true },
+      }),
+    });
+    const begun = begin(snappedStart);
+    const snapped = reduceGesture(begun.state, {
+      type: 'move',
+      pointerId: 7,
+      point: { x: 70, y: 50 },
+      modifiers: { ctrl: false, shift: false, alt: false },
+    });
+    const unsnapped = reduceGesture(begun.state, {
+      type: 'move',
+      pointerId: 7,
+      point: { x: 70, y: 50 },
+      modifiers: { ctrl: false, shift: false, alt: true },
+    });
+    expect(gesturePreview(snapped.state)?.duration).toBe(20);
+    expect(gesturePreview(unsnapped.state)?.duration).toBe(15);
   });
 
   test('uses the end coordinate when the final move was not delivered', () => {

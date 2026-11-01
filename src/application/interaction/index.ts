@@ -15,6 +15,8 @@ export type {
   HeadScrubTransition,
   Notice,
   NoteInputStart,
+  NoteEditStart,
+  NoteEditTarget,
   MarqueeCandidate,
   MarqueeStart,
   PointerButton,
@@ -23,7 +25,8 @@ export type {
 export {
   gestureHead,
   gestureMarquee,
-  gesturePreview,
+  gesturePreviews,
+  gestureHiddenNoteIds,
   gestureSelection,
   reduceGesture,
   reduceHeadScrub,

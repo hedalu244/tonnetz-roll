@@ -1,0 +1,500 @@
+import { describe, expect, test } from 'vitest';
+import type { EditorController } from '../../src/application/interaction';
+import { createEditor, type EditorInitialState } from '../../src/runtime';
+import {
+  makeAudioSeconds,
+  makeDuration,
+  makeMidiNote,
+  makeNote,
+  makeNoteId,
+  makeTick,
+  makeVelocity,
+  ok,
+} from '../../src/core/model';
+import type {
+  Note,
+  NoteId,
+  Project,
+  Tick,
+  TrackId,
+} from '../../src/core/model';
+import { pitchFromMidi } from '../../src/core/pitch';
+import type { AudioPort, TimerPort } from '../../src/ports';
+import {
+  createDefaultAudioConfig,
+  createDefaultInteractionConfig,
+  createDefaultProject,
+  createDefaultSession,
+  createDefaultViewConfig,
+  DEFAULT_MIDI_REFERENCE,
+} from '../../src/composition/defaults';
+import { dispatchEditorIntent } from '../fixtures/editor-intent';
+import { deepFreeze } from '../fixtures/project';
+
+const SIZE = Object.freeze({ width: 1100, height: 640 });
+const NO_MODIFIERS = Object.freeze({ ctrl: false, shift: false, alt: false });
+const TIMERS: TimerPort = Object.freeze({
+  every: () => () => undefined,
+  onFrame: () => () => undefined,
+});
+
+function required<T>(result: { ok: true; value: T } | { ok: false }): T {
+  if (!result.ok) throw new Error('note edit runtime fixture is invalid');
+  return result.value;
+}
+
+function note(
+  project: Project,
+  id: string,
+  trackId: TrackId,
+  midiNumber: number,
+  start: number,
+  duration = 240,
+): Note {
+  const transform = createDefaultViewConfig();
+  const spaceProjection = {
+    basisId: project.space.basis.id,
+    horizontalForm: transform.tonnetzHorizontalForm,
+  };
+  const pitch = required(
+    pitchFromMidi(
+      project.space,
+      required(makeMidiNote(midiNumber)),
+      DEFAULT_MIDI_REFERENCE,
+      spaceProjection,
+    ),
+  );
+  return required(
+    makeNote(
+      {
+        id: required(makeNoteId(id)),
+        trackId,
+        pitch,
+        start: required(makeTick(start)),
+        duration: required(makeDuration(duration)),
+        velocity: required(makeVelocity(96)),
+      },
+      project,
+    ),
+  );
+}
+
+function audioPort(): AudioPort {
+  const now = required(makeAudioSeconds(0));
+  return {
+    ensureReady: async () => ok(undefined),
+    now: () => now,
+    schedule: () => ok(undefined),
+    cancelRun: () => undefined,
+    cancelVoices: () => undefined,
+    stopAll: () => undefined,
+    dispose: () => undefined,
+  };
+}
+
+function runtime(
+  project: Project,
+  selection: readonly NoteId[] = [],
+  overrides: Partial<EditorInitialState> = {},
+  ids: () => string = (() => {
+    let value = 0;
+    return () => `edit-${++value}`;
+  })(),
+): EditorController {
+  const session = createDefaultSession(project);
+  const initial: EditorInitialState = deepFreeze({
+    project,
+    session: {
+      ...session,
+      ...overrides.session,
+      selection,
+    },
+    view: overrides.view ?? createDefaultViewConfig(),
+    interaction: overrides.interaction ?? createDefaultInteractionConfig(),
+    audio: overrides.audio ?? createDefaultAudioConfig(),
+    midiReference: overrides.midiReference ?? DEFAULT_MIDI_REFERENCE,
+    size: overrides.size ?? SIZE,
+  });
+  return createEditor(initial, {
+    nextNoteId: ids,
+    nextRunId: () => 'note-edit-run',
+    audio: audioPort(),
+    timers: TIMERS,
+    midiFiles: { open: async () => ok(null) },
+    decodeMidi: () => ({
+      ok: false,
+      error: { code: 'InvalidFile', message: 'unused decoder' },
+    }),
+  });
+}
+
+function rectangle(editor: EditorController, id: string) {
+  const target = editor
+    .getSnapshot()
+    .scene.roll.notes.find((item) => item.id === id);
+  if (target === undefined) throw new Error(`note ${id} is not visible`);
+  return target.rect;
+}
+
+function center(
+  rect: Readonly<{ x: number; y: number; width: number; height: number }>,
+) {
+  return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
+}
+
+function clickNote(editor: EditorController, id: string): void {
+  const point = center(rectangle(editor, id));
+  dispatchEditorIntent(editor, {
+    type: 'pointer-down',
+    area: 'roll',
+    point,
+    pointerId: 3,
+    modifiers: NO_MODIFIERS,
+  });
+  dispatchEditorIntent(editor, {
+    type: 'pointer-up',
+    point,
+    pointerId: 3,
+    modifiers: NO_MODIFIERS,
+  });
+}
+
+function noteProject() {
+  const base = createDefaultProject();
+  const secondTrack = {
+    id: 'track-2' as TrackId,
+    name: 'Track 2',
+    midiChannel: 1,
+  };
+  const project: Project = {
+    ...base,
+    tracks: [...base.tracks, secondTrack],
+    notes: [
+      note(base, 'move-me', base.tracks[0]!.id, 60, 480),
+      note(
+        { ...base, tracks: [...base.tracks, secondTrack] },
+        'other-track',
+        secondTrack.id,
+        64,
+        960,
+      ),
+    ],
+  };
+  return deepFreeze(project);
+}
+
+describe('C12 note edit runtime', () => {
+  test('commits a drag as one undoable edit and Escape leaves history and head alone', () => {
+    const project = noteProject();
+    const session = {
+      ...createDefaultSession(project),
+      editHead: 100 as Tick,
+      headAfterInsert: 'drag-end' as const,
+      trackViews: {
+        ['track-2' as TrackId]: {
+          visible: true,
+          locked: false,
+          muted: false,
+          soloed: false,
+        },
+      },
+    };
+    const editor = runtime(project, [], { session });
+    const original = rectangle(editor, 'move-me');
+    const point = center(original);
+    dispatchEditorIntent(editor, {
+      type: 'pointer-down',
+      area: 'roll',
+      point,
+      pointerId: 8,
+      modifiers: NO_MODIFIERS,
+    });
+    dispatchEditorIntent(editor, {
+      type: 'pointer-move',
+      point: { x: point.x + 30, y: point.y - 16 },
+      pointerId: 8,
+      modifiers: NO_MODIFIERS,
+    });
+    dispatchEditorIntent(editor, {
+      type: 'pointer-up',
+      point: { x: point.x + 30, y: point.y - 16 },
+      pointerId: 8,
+      modifiers: NO_MODIFIERS,
+    });
+    const moved = editor.getSnapshot();
+    const edited = moved.editor.project.notes.find(
+      ({ id }) => id === 'move-me',
+    );
+    expect(edited?.start).toBe(720);
+    expect(edited?.pitch).not.toEqual(project.notes[0]!.pitch);
+    expect(moved.editor.session.selection).toEqual(['move-me']);
+    expect(moved.editor.session.editHead).toBe(960);
+    expect(moved.editor.history.past).toHaveLength(1);
+
+    dispatchEditorIntent(editor, { type: 'shortcut', command: 'undo' });
+    expect(editor.getSnapshot().editor.project.notes).toEqual(project.notes);
+    expect(editor.getSnapshot().editor.session.selection).toEqual(['move-me']);
+    expect(editor.getSnapshot().editor.session.editHead).toBe(100);
+
+    const beforeCancel = editor.getSnapshot();
+    const restored = center(rectangle(editor, 'move-me'));
+    dispatchEditorIntent(editor, {
+      type: 'pointer-down',
+      area: 'roll',
+      point: restored,
+      pointerId: 9,
+      modifiers: NO_MODIFIERS,
+    });
+    dispatchEditorIntent(editor, {
+      type: 'pointer-move',
+      point: { x: restored.x + 30, y: restored.y },
+      pointerId: 9,
+      modifiers: NO_MODIFIERS,
+    });
+    dispatchEditorIntent(editor, { type: 'cancel-gesture', reason: 'escape' });
+    expect(editor.getSnapshot().editor.project).toBe(
+      beforeCancel.editor.project,
+    );
+    expect(editor.getSnapshot().editor.history).toBe(
+      beforeCancel.editor.history,
+    );
+    expect(editor.getSnapshot().editor.session.editHead).toBe(100);
+    editor.dispose();
+  });
+
+  test('copies a multi-track selection onto each source track', () => {
+    const project = noteProject();
+    const selection = [
+      required(makeNoteId('move-me')),
+      required(makeNoteId('other-track')),
+    ];
+    const session = {
+      ...createDefaultSession(project),
+      trackViews: {
+        ['track-2' as TrackId]: {
+          visible: true,
+          locked: false,
+          muted: false,
+          soloed: false,
+        },
+      },
+    };
+    const editor = runtime(project, selection, { session });
+    const point = center(rectangle(editor, 'move-me'));
+    dispatchEditorIntent(editor, {
+      type: 'pointer-down',
+      area: 'roll',
+      point,
+      pointerId: 10,
+      modifiers: { ctrl: true, shift: false, alt: false },
+    });
+    expect(editor.getSnapshot().gestureActive).toBe(true);
+    expect(editor.getSnapshot().editor.session.selection).toEqual([
+      'move-me',
+      'other-track',
+    ]);
+    dispatchEditorIntent(editor, {
+      type: 'pointer-move',
+      point: { x: point.x + 30, y: point.y },
+      pointerId: 10,
+      modifiers: { ctrl: true, shift: false, alt: false },
+    });
+    expect(editor.getSnapshot().scene.roll.previews).toHaveLength(2);
+    dispatchEditorIntent(editor, {
+      type: 'pointer-up',
+      point: { x: point.x + 30, y: point.y },
+      pointerId: 10,
+      modifiers: { ctrl: true, shift: false, alt: false },
+    });
+    const added = editor.getSnapshot().editor.project.notes.slice(2);
+    expect(added).toHaveLength(2);
+    expect(added.map(({ trackId }) => trackId)).toEqual([
+      project.notes[0]!.trackId,
+      project.notes[1]!.trackId,
+    ]);
+    expect(editor.getSnapshot().editor.session.selection).toEqual(
+      added.map(({ id }) => id),
+    );
+    editor.dispose();
+  });
+
+  test('keeps playback and locked notes out of editing and deletes only a true double click', () => {
+    const project = noteProject();
+    const session = {
+      ...createDefaultSession(project),
+      trackViews: {
+        ['track-2' as TrackId]: {
+          visible: true,
+          locked: true,
+          muted: false,
+          soloed: false,
+        },
+      },
+    };
+    const editor = runtime(project, [], { session });
+    const lockedPoint = center(rectangle(editor, 'other-track'));
+    dispatchEditorIntent(editor, {
+      type: 'pointer-down',
+      area: 'roll',
+      point: lockedPoint,
+      pointerId: 11,
+      modifiers: NO_MODIFIERS,
+    });
+    dispatchEditorIntent(editor, {
+      type: 'pointer-up',
+      point: lockedPoint,
+      pointerId: 11,
+      modifiers: NO_MODIFIERS,
+    });
+    expect(
+      editor
+        .getSnapshot()
+        .editor.project.notes.find(({ id }) => id === 'other-track'),
+    ).toEqual(project.notes[1]);
+    expect(editor.getSnapshot().editor.session.selection).not.toContain(
+      'other-track',
+    );
+
+    clickNote(editor, 'move-me');
+    const point = center(rectangle(editor, 'move-me'));
+    dispatchEditorIntent(editor, {
+      type: 'pointer-down',
+      area: 'roll',
+      point,
+      pointerId: 12,
+      modifiers: NO_MODIFIERS,
+    });
+    dispatchEditorIntent(editor, {
+      type: 'pointer-up',
+      point,
+      pointerId: 12,
+      modifiers: NO_MODIFIERS,
+    });
+    dispatchEditorIntent(editor, {
+      type: 'note-double-click',
+      point,
+    });
+    expect(
+      editor
+        .getSnapshot()
+        .editor.project.notes.some(({ id }) => id === 'move-me'),
+    ).toBe(false);
+    expect(editor.getSnapshot().editor.session.selection).toEqual([]);
+
+    const roll = editor.getSnapshot().scene.geometry.layout.roll;
+    const midiRow = editor
+      .getSnapshot()
+      .scene.pitchRows.find(({ midi }) => midi === 60);
+    if (midiRow === undefined) throw new Error('MIDI 60 row is not visible');
+    const emptyPoint = { x: roll.x + 100, y: midiRow.y };
+    dispatchEditorIntent(editor, {
+      type: 'pointer-down',
+      area: 'roll',
+      point: emptyPoint,
+      pointerId: 13,
+      modifiers: NO_MODIFIERS,
+    });
+    dispatchEditorIntent(editor, {
+      type: 'pointer-up',
+      point: emptyPoint,
+      pointerId: 13,
+      modifiers: NO_MODIFIERS,
+    });
+    const afterInput = editor.getSnapshot().editor.project.notes;
+    const inputNote = afterInput.find(({ id }) => id !== 'other-track');
+    if (inputNote === undefined)
+      throw new Error('empty-cell input did not create a note');
+    dispatchEditorIntent(editor, {
+      type: 'pointer-down',
+      area: 'roll',
+      point: emptyPoint,
+      pointerId: 14,
+      modifiers: NO_MODIFIERS,
+    });
+    dispatchEditorIntent(editor, {
+      type: 'pointer-up',
+      point: emptyPoint,
+      pointerId: 14,
+      modifiers: NO_MODIFIERS,
+    });
+    dispatchEditorIntent(editor, {
+      type: 'note-double-click',
+      point: emptyPoint,
+    });
+    expect(
+      editor
+        .getSnapshot()
+        .editor.project.notes.some(({ id }) => id === inputNote.id),
+    ).toBe(true);
+    editor.dispose();
+  });
+
+  test('allows selection during playback without starting a note edit', () => {
+    const project = noteProject();
+    const session = {
+      ...createDefaultSession(project),
+      trackViews: {
+        ['track-2' as TrackId]: {
+          visible: true,
+          locked: false,
+          muted: false,
+          soloed: false,
+        },
+      },
+    };
+    const editor = runtime(
+      project,
+      [required(makeNoteId('move-me')), required(makeNoteId('other-track'))],
+      { session },
+    );
+    dispatchEditorIntent(editor, {
+      type: 'shortcut',
+      command: 'toggle-playback',
+    });
+    const point = center(rectangle(editor, 'move-me'));
+    dispatchEditorIntent(editor, {
+      type: 'pointer-down',
+      area: 'roll',
+      point,
+      pointerId: 15,
+      modifiers: NO_MODIFIERS,
+    });
+    expect(editor.getSnapshot().playing).toBe(true);
+    expect(editor.getSnapshot().gestureActive).toBe(false);
+    expect(editor.getSnapshot().editor.session.selection).toEqual(['move-me']);
+    expect(editor.getSnapshot().editor.project.notes).toEqual(project.notes);
+    dispatchEditorIntent(editor, {
+      type: 'shortcut',
+      command: 'toggle-playback',
+    });
+    editor.dispose();
+  });
+
+  test('keeps the selection when Ctrl-drag is canceled with Escape', () => {
+    const project = noteProject();
+    const selection = [required(makeNoteId('move-me'))];
+    const editor = runtime(project, selection);
+    const point = center(rectangle(editor, 'move-me'));
+    dispatchEditorIntent(editor, {
+      type: 'pointer-down',
+      area: 'roll',
+      point,
+      pointerId: 16,
+      modifiers: { ctrl: true, shift: false, alt: false },
+    });
+    expect(editor.getSnapshot().editor.session.selection).toEqual(selection);
+    dispatchEditorIntent(editor, {
+      type: 'pointer-move',
+      point: { x: point.x + 30, y: point.y },
+      pointerId: 16,
+      modifiers: { ctrl: true, shift: false, alt: false },
+    });
+    dispatchEditorIntent(editor, {
+      type: 'shortcut',
+      command: 'cancel',
+    });
+    expect(editor.getSnapshot().editor.session.selection).toEqual(selection);
+    expect(editor.getSnapshot().editor.project.notes).toEqual(project.notes);
+    editor.dispose();
+  });
+});

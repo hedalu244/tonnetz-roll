@@ -12,6 +12,7 @@ export {
   generatorLog2s,
   inspectPitchSpace,
   pitchFromMidi,
+  pitchOffset,
   pitchToMidi,
   representGridStep,
   resolvePitch,

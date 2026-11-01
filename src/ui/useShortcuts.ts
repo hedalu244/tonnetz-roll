@@ -26,6 +26,10 @@ export function useShortcuts({
 }: ShortcutOptions): void {
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
+      if (gestureActive && event.key === 'Alt') {
+        event.preventDefault();
+        return;
+      }
       if (
         event.key === 'Escape' &&
         event.target instanceof Element &&
@@ -55,8 +59,15 @@ export function useShortcuts({
       event.preventDefault();
       onIntent({ type: 'shortcut', command });
     };
+    const onKeyUp = (event: KeyboardEvent) => {
+      if (gestureActive && event.key === 'Alt') event.preventDefault();
+    };
 
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+    };
   }, [gestureActive, keymap, onIntent, playing]);
 }

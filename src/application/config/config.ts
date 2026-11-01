@@ -4,6 +4,7 @@ export type ViewConfig = Readonly<{
   tonnetzNodeRadiusRatio: number;
   tonnetzLabelMinRowHeightPx: number;
   nodeRingGapPx: number;
+  noteEdgeHandlePx: number;
   tonnetzAreaWidthPx: number;
   keyboardAreaWidthPx: number;
   rulerHeightPx: number;

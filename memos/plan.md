@@ -784,21 +784,22 @@ type GestureInput =
   | Readonly<{ type: 'cancel'; reason: CancelReason }>;
 type GestureTransition = Readonly<{
   state: GestureState;
-  previews: readonly NotePreview[];
-  hiddenNoteIds: readonly NoteId[];
-  marquee: Rect | null;
   commit: GestureCommit | null;
   audition: AuditionRequest | null;
 }>;
 
 declare function reduceGesture(state: GestureState, input: GestureInput): GestureTransition;
 declare function gestureHead(state: GestureState): Tick | null;
+declare function gesturePreviews(state: GestureState): readonly NotePreview[];
+declare function gestureHiddenNoteIds(state: GestureState): readonly NoteId[];
+declare function gestureMarquee(state: GestureState): Rect | null;
+declare function gestureSelection(state: GestureState): readonly NoteId[] | null;
 declare function resolveShortcut(chord: KeyChord, context: ShortcutContext, keymap: Keymap): ShortcutCommand | null;
 ```
 
 `GestureStart` はpointer ID、開始点、固定した倍率・設定を共通に持つ。`NoteInputStart` は固定した音高、基準時刻、外から供給したNote IDを含む。基準時刻はトネッツ図・鍵盤では編集ヘッド、ピアノロールでは押したセルの左端である。`NoteEditStart` は掴んだノートのID、対象ノートの押した時点のスナップショット、固定した表示射影、グリッド、複製で使うNote IDを含む。`MarqueeStart` は押す前の選択と修飾キーを含む。
 
-ジェスチャ中に表示する編集ヘッドは `gestureHead` が `GestureState` から純粋に求め、ジェスチャ中でなければ `null` を返す。ランタイムはこの値をSceneにだけ渡す。確定までセッションの編集ヘッドは変えないので、キャンセルでは元の位置に戻り、Undoでも押す前の位置へ戻る。範囲選択の `gestureHead` は常に `null` である。`GestureState` は `idle / active` の判別共用体。`NotePreview` は確定前のトラック・音高・向き・開始・長さ・押した点で、無効なプレビューでは長さが `null` になる。`hiddenNoteIds` は確定するまで隠す元のノートである。`GestureCommit` は編集コマンドとセッションの更新で、範囲選択では編集コマンドが `null` になる。`AuditionRequest` は開始・終了を識別する試聴要求である。
+ジェスチャ中に表示する編集ヘッドは `gestureHead` が `GestureState` から純粋に求め、ジェスチャ中でなければ `null` を返す。ランタイムはこの値をSceneにだけ渡す。確定までセッションの編集ヘッドは変えないので、キャンセルでは元の位置に戻り、Undoでも押す前の位置へ戻る。範囲選択の `gestureHead` は常に `null` である。`GestureState` は `idle / active` の判別共用体。`NotePreview` は確定前のトラック・音高・向き・開始・長さ・押した点で、無効なプレビューでは長さが `null` になる。ジェスチャの表示は `GestureState` から純粋に求める。`gesturePreviews` の先頭がラベルの対象で、`gestureHiddenNoteIds` は確定するまで隠す元のノート、`gestureSelection` は範囲選択の途中の結果である。`GestureCommit` は編集コマンドとセッションの更新で、範囲選択では編集コマンドが `null` になる。`AuditionRequest` は開始・終了を識別する試聴要求である。
 
 生のDOMイベントはUIでDTOへ正規化する。実際のcapture取得・解放と試聴は外側で行う。`end` の座標で最終長を計算し、最後の `move` が届かない場合も正しく確定する。同じ `end` の再送は2回目の編集を発生させない。
 
@@ -1031,8 +1032,8 @@ declare function createEditor(initial: EditorInitialState, ports: EditorPorts): 
 | --- | --- | --- |
 | プロトコル・数学上の定義 | MIDIのノート・チャンネル範囲、対数・単位の変換 | 名前付き定数。ユーザー設定にはしない |
 | 音楽データ | 音律、基底と2・3生成元への対応、基準周波数、PPQ、テンポ・拍子 | Projectの値。表示テーマや図のシアーで更新しない |
-| 操作設定 | キーマップ、グリッド、入力後の編集ヘッド、ドラッグ閾値、ノートの端の当たり幅 | `InteractionConfig`。初期は既定設定の注入、後で編集UIを追加 |
-| 表示設定 | 表示基底・シアー、縦横倍率の範囲、ノード径、ラベル、辺、余白、領域幅、表示有無 | `ViewConfig`。基底・シアーは新規入力の表示Xによる代表選択にも影響する。既存ノートは更新しない |
+| 操作設定 | キーマップ、グリッド、入力後の編集ヘッド、ドラッグ閾値 | `InteractionConfig`。初期は既定設定の注入、後で編集UIを追加 |
+| 表示設定 | 表示基底・シアー、縦横倍率の範囲、ノード径、ノートの端の当たり幅、ラベル、辺、余白、領域幅、表示有無 | `ViewConfig`。基底・シアーは新規入力の表示Xによる代表選択にも影響する。既存ノートは更新しない |
 | 配色 | OKLCHパレット、発光、背景、輪郭、サブ発光 | `ThemeConfig`。CSS変数も同じ設定から生成 |
 | 音声 | 波形、ゲイン、エンベロープ、試聴の下限と上限の長さ、先読み幅・周期 | `AudioConfig`。音楽上のノート長と音源のリリースを混ぜない |
 | テスト用の値 | 数値計算の許容誤差、境界ケースのfixture値 | テストの名前付き定数。製品の音楽データに混ぜず、UXの数値評価とは切り離す |

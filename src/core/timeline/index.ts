@@ -10,6 +10,7 @@ export {
   gridLineAfter,
   gridLineAt,
   gridLineBefore,
+  gridShiftNear,
   gridLinesIn,
   gridMap,
   gridRoundsToTicks,

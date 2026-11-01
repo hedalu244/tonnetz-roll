@@ -47,7 +47,8 @@ function makeInput(
   return {
     project,
     session: createDefaultSession(project),
-    preview: null,
+    previews: [],
+    hiddenNoteIds: [],
     marquee: null,
     displayHead: 0,
     playHead: null,
@@ -68,6 +69,7 @@ function nodesAt(scene: ReturnType<typeof buildScene>, midi: number) {
 
 function previewAt(project: Project, coord: LatticeCoord) {
   return {
+    trackId: project.tracks[0]!.id,
     pitch: { basisId: project.space.basis.id, coord },
     direction: 'forward' as const,
     start: 0 as Tick,
@@ -206,13 +208,13 @@ describe('C06 sub-glow', () => {
   test('creates independent preview pitch and pitch-class layers', () => {
     const project = createDefaultProject();
     const previewOnly = makeScene(
-      makeInput(project, { preview: previewAt(project, C4) }),
+      makeInput(project, { previews: [previewAt(project, C4)] }),
     );
     const active = makeNote(project, 'active-c4', C4);
     const activeWithPreview = makeScene(
       makeInput(
         { ...project, notes: [active] },
-        { preview: previewAt(project, C5) },
+        { previews: [previewAt(project, C5)] },
       ),
     );
 

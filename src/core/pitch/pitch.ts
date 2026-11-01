@@ -2,6 +2,7 @@ import {
   err,
   makeMidiNote,
   ok,
+  type LatticeCoord,
   type LatticePitch,
   type MidiNote,
   type MusicalSpace,
@@ -461,6 +462,32 @@ export function representGridStep(
       coord: Object.freeze({ u: Number(chosen.u), v: Number(chosen.v) }),
     }),
   );
+}
+
+export function pitchOffset(
+  space: MusicalSpace,
+  semitones: number,
+  projection: RepresentativeProjection,
+): Result<LatticeCoord, PitchMappingError> {
+  if (!Number.isSafeInteger(semitones)) {
+    return err(
+      mappingError('UnreachableStep', '目標ステップを整数座標で表せません。'),
+    );
+  }
+  if (semitones === 0) return ok(Object.freeze({ u: 0, v: 0 }));
+
+  const magnitude = Math.abs(semitones);
+  const represented = representGridStep(space, magnitude, projection);
+  if (!represented.ok) return represented;
+  const sign = semitones < 0 ? -1 : 1;
+  const u = represented.value.coord.u * sign;
+  const v = represented.value.coord.v * sign;
+  if (!Number.isSafeInteger(u) || !Number.isSafeInteger(v)) {
+    return err(
+      mappingError('UnreachableStep', '代表座標が安全な整数の範囲外です。'),
+    );
+  }
+  return ok(Object.freeze({ u, v }));
 }
 
 function originMidiNote(

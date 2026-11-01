@@ -23,6 +23,7 @@ export type EditorArea = 'tonnetz' | 'keyboard' | 'roll' | 'ruler';
 export type { SceneSize } from '../editor';
 
 export type NotePreview = Readonly<{
+  trackId: Project['tracks'][number]['id'];
   pitch: LatticePitch;
   direction: DragSpan['direction'];
   start: Tick;
@@ -33,7 +34,8 @@ export type NotePreview = Readonly<{
 export type SceneInput = Readonly<{
   project: Project;
   session: EditorSession;
-  preview: NotePreview | null;
+  previews: readonly NotePreview[];
+  hiddenNoteIds: readonly NoteId[];
   marquee: Rect | null;
   displayHead: number;
   playHead: number | null;
@@ -47,6 +49,7 @@ export type ViewGeometry = Readonly<{
   pitchAxis: PitchAxis;
   timeAxis: TimeAxis;
   tonnetz: TonnetzTransform | null;
+  noteEdgeHandlePx: number;
 }>;
 
 export type GlowLevel = 'active' | 'selected';
@@ -126,15 +129,19 @@ export type SceneNoteRect = Readonly<{
 }>;
 
 export type ScenePreview = Readonly<{
+  trackId: Project['tracks'][number]['id'];
   pitch: LatticePitch;
   midi: MidiNote | null;
   colorIndex: number;
   rect: Rect;
   valid: boolean;
-  sourcePoint: Point;
-  labelPosition: Point;
+}>;
+
+export type ScenePreviewLabel = Readonly<{
+  position: Point;
   lengthLabel: string;
   endLabel: string;
+  valid: boolean;
 }>;
 
 export type RulerBar = Readonly<{
@@ -158,7 +165,8 @@ export type EditorScene = Readonly<{
   roll: Readonly<{
     gridLines: readonly SceneGridLine[];
     notes: readonly SceneNoteRect[];
-    preview: ScenePreview | null;
+    previews: readonly ScenePreview[];
+    previewLabel: ScenePreviewLabel | null;
     marquee: Rect | null;
   }>;
   ruler: Readonly<{ bars: readonly RulerBar[] }>;
@@ -175,7 +183,12 @@ export type EditorScene = Readonly<{
 export type Hit =
   | Readonly<{ kind: 'tonnetz-node'; coord: LatticeCoord; midi: MidiNote }>
   | Readonly<{ kind: 'key'; midi: MidiNote }>
-  | Readonly<{ kind: 'note'; id: NoteId; candidates: readonly NoteId[] }>
+  | Readonly<{
+      kind: 'note';
+      id: NoteId;
+      candidates: readonly NoteId[];
+      zone: 'body' | 'start' | 'end';
+    }>
   | Readonly<{ kind: 'roll-background'; midi: MidiNote; x: number }>
   | Readonly<{ kind: 'timeline'; x: number }>;
 

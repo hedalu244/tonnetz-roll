@@ -52,7 +52,8 @@ function makeInput(
   return {
     project,
     session: createDefaultSession(project),
-    preview: null,
+    previews: [],
+    hiddenNoteIds: [],
     marquee: null,
     displayHead: 0,
     playHead: null,
@@ -349,7 +350,39 @@ describe('C06 scene', () => {
       kind: 'note',
       id: 'second',
       candidates: ['second', 'first'],
+      zone: 'start',
     });
+  });
+
+  test('uses edge zones while keeping the center of a short note grabbable', () => {
+    const project = createDefaultProject();
+    const short = makeNote(project, 'short', { u: 0, v: 0 }, 0, 16);
+    const scene = sceneWith(makeInput({ ...project, notes: [short] }));
+    const rect = scene.roll.notes[0]!.rect;
+    const at = (x: number) =>
+      hitTest(scene, 'roll', { x, y: rect.y + rect.height / 2 });
+
+    expect(at(rect.x + rect.width * 0.1)).toMatchObject({ zone: 'start' });
+    expect(at(rect.x + rect.width / 2)).toMatchObject({ zone: 'body' });
+    expect(at(rect.x + rect.width * 0.9)).toMatchObject({ zone: 'end' });
+  });
+
+  test('hides moved source notes before calculating active cross-section glow', () => {
+    const project = createDefaultProject();
+    const active = makeNote(project, 'hidden-source', { u: 0, v: 0 });
+    const scene = sceneWith(
+      makeInput(
+        { ...project, notes: [active] },
+        { hiddenNoteIds: [active.id] },
+      ),
+    );
+
+    expect(scene.roll.notes).toHaveLength(0);
+    expect(
+      scene.tonnetz.nodes
+        .filter(({ midi }) => midi === 60)
+        .every(({ glow }) => glow === null),
+    ).toBe(true);
   });
 
   test('shows an invisible edit target last and omits GM percussion', () => {
@@ -475,13 +508,16 @@ describe('C06 scene', () => {
   test('renders preview, ruler heads, and only grid tiers that fit', () => {
     const project = createDefaultProject();
     const input = makeInput(project, {
-      preview: {
-        pitch: { basisId: project.space.basis.id, coord: { u: 0, v: 0 } },
-        direction: 'forward',
-        start: 0 as Tick,
-        duration: null,
-        sourcePoint: { x: 220, y: 220 },
-      },
+      previews: [
+        {
+          trackId: project.tracks[0]!.id,
+          pitch: { basisId: project.space.basis.id, coord: { u: 0, v: 0 } },
+          direction: 'forward',
+          start: 0 as Tick,
+          duration: null,
+          sourcePoint: { x: 220, y: 220 },
+        },
+      ],
       playHead: 960,
       view: {
         ...createDefaultViewConfig(),
@@ -491,9 +527,11 @@ describe('C06 scene', () => {
     });
     const scene = sceneWith(input);
 
-    expect(scene.roll.preview).toMatchObject({
+    expect(scene.roll.previews[0]).toMatchObject({
       valid: false,
       rect: { width: 0 },
+    });
+    expect(scene.roll.previewLabel).toMatchObject({
       lengthLabel: '作成できません',
       endLabel: '作成できません',
     });
@@ -504,22 +542,25 @@ describe('C06 scene', () => {
 
     const backward = sceneWith(
       makeInput(project, {
-        preview: {
-          pitch: { basisId: project.space.basis.id, coord: { u: 0, v: 0 } },
-          direction: 'backward',
-          start: 240 as Tick,
-          duration: 120 as TickDuration,
-          sourcePoint: { x: 220, y: 220 },
-        },
+        previews: [
+          {
+            trackId: project.tracks[0]!.id,
+            pitch: { basisId: project.space.basis.id, coord: { u: 0, v: 0 } },
+            direction: 'backward',
+            start: 240 as Tick,
+            duration: 120 as TickDuration,
+            sourcePoint: { x: 220, y: 220 },
+          },
+        ],
       }),
     );
-    expect(backward.roll.preview).toMatchObject({
+    expect(backward.roll.previews[0]).toMatchObject({
       rect: {
         x: tickToX(backward.geometry.timeAxis, 240 as Tick),
         width: 120 * backward.geometry.timeAxis.pixelsPerTick,
       },
-      endLabel: '開始 1.1.240',
     });
+    expect(backward.roll.previewLabel?.endLabel).toBe('開始 1.1.240');
   });
 
   test('includes edge kinds with their default semitone intervals', () => {

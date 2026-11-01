@@ -10,7 +10,7 @@ import type { DurationPolicy } from '../../src/core/geometry';
 import { gridMap } from '../../src/core/timeline';
 import {
   gestureHead,
-  gesturePreview,
+  gesturePreviews,
   reduceGesture as reduceGestureCore,
   type GestureInput,
   type GestureModifiers,
@@ -18,6 +18,10 @@ import {
   type GestureState,
 } from '../../src/application/interaction';
 import { createProject, deepFreeze } from '../fixtures/project';
+
+function gesturePreview(state: GestureState) {
+  return gesturePreviews(state)[0] ?? null;
+}
 
 const value = <T>(result: { ok: true; value: T } | { ok: false }): T => {
   if (!result.ok) throw new Error('property fixture value is invalid');

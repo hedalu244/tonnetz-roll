@@ -10,6 +10,7 @@ import {
 } from '../../src/core/model';
 import {
   pitchFromMidi,
+  pitchOffset,
   pitchToMidi,
   representGridStep,
   resolvePitch,
@@ -124,6 +125,30 @@ function inverseTransform(matrix: Matrix, coord: LatticeCoord): LatticeCoord {
 }
 
 describe('C02 pitch properties', () => {
+  test('pitch offsets reverse to the exact negative lattice vector', () => {
+    fc.assert(
+      fc.property(fc.integer({ min: 1, max: 127 }), (semitones) => {
+        const positive = pitchOffset(
+          deepFreeze(initialSpace),
+          semitones,
+          deepFreeze(initialProjection),
+        );
+        const negative = pitchOffset(
+          deepFreeze(initialSpace),
+          -semitones,
+          deepFreeze(initialProjection),
+        );
+        expect(positive.ok).toBe(true);
+        expect(negative.ok).toBe(true);
+        if (positive.ok && negative.ok)
+          expect(negative.value).toEqual({
+            u: -positive.value.u,
+            v: -positive.value.v,
+          });
+      }),
+    );
+  });
+
   test('round-trips all standard MIDI notes', () => {
     for (let noteNumber = 0; noteNumber <= 127; noteNumber += 1) {
       const note = makeMidiNote(noteNumber);

@@ -908,10 +908,10 @@ describe('C12 runtime', () => {
     });
 
     expect(editor.getSnapshot().editor.project).toBe(before.editor.project);
-    expect(editor.getSnapshot().scene.roll.preview?.valid).toBe(true);
+    expect(editor.getSnapshot().scene.roll.previews[0]?.valid).toBe(true);
     dispatch(editor, { type: 'cancel-gesture', reason: 'escape' });
     expect(editor.getSnapshot().editor.project).toBe(before.editor.project);
-    expect(editor.getSnapshot().scene.roll.preview).toBeNull();
+    expect(editor.getSnapshot().scene.roll.previews).toHaveLength(0);
     expect(editor.getSnapshot().editor.history.past).toHaveLength(0);
     editor.dispose();
   });

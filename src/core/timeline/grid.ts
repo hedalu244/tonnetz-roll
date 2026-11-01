@@ -288,6 +288,57 @@ export function gridSteps(
   return Number.isSafeInteger(result) && result >= 0 ? (result as Tick) : null;
 }
 
+export function gridShiftNear(
+  map: GridMap,
+  tick: Tick,
+  delta: number,
+  minDelta: number,
+): number {
+  if (
+    !validMap(map) ||
+    !Number.isSafeInteger(tick) ||
+    tick < 0 ||
+    !Number.isFinite(delta) ||
+    !Number.isFinite(minDelta)
+  ) {
+    return 0;
+  }
+
+  const target = Math.max(delta, minDelta);
+  const ordinalLimit = 2 ** 52;
+  const firstAtOrAbove = (value: number): number => {
+    let low = -ordinalLimit;
+    let high = ordinalLimit;
+    while (low < high) {
+      const middle = Math.floor((low + high) / 2);
+      const shifted = gridSteps(map, tick, middle);
+      const shift =
+        shifted === null ? (middle < 0 ? -Infinity : Infinity) : shifted - tick;
+      if (shift >= value) high = middle;
+      else low = middle + 1;
+    }
+    return low;
+  };
+
+  const upperOrdinal = firstAtOrAbove(target);
+  const candidates = [upperOrdinal - 1, upperOrdinal]
+    .filter((ordinal) => Math.abs(ordinal) <= ordinalLimit)
+    .map((ordinal) => {
+      const shifted = gridSteps(map, tick, ordinal);
+      return shifted === null ? null : shifted - tick;
+    })
+    .filter((shift): shift is number => shift !== null && shift >= minDelta);
+  if (candidates.length === 0) return 0;
+  return candidates.reduce((best, candidate) => {
+    const bestDistance = Math.abs(best - delta);
+    const candidateDistance = Math.abs(candidate - delta);
+    return candidateDistance < bestDistance ||
+      (candidateDistance === bestDistance && candidate > best)
+      ? candidate
+      : best;
+  });
+}
+
 export function gridSpanNear(
   map: GridMap,
   anchor: Tick,

@@ -8,6 +8,7 @@ import {
 import {
   inspectPitchSpace,
   pitchFromMidi,
+  pitchOffset,
   pitchToMidi,
   representGridStep,
   resolvePitch,
@@ -129,6 +130,56 @@ describe('C02 pitch', () => {
         coversAllIntegerSteps: false,
         supportsStandardKeyboard: false,
       },
+    });
+  });
+
+  test('moves a pitch by the requested MIDI interval and keeps offset symmetry', () => {
+    const base = representGridStep(
+      deepFreeze(initialSpace),
+      5,
+      deepFreeze(initialProjection),
+    );
+    const offset = pitchOffset(
+      deepFreeze(initialSpace),
+      7,
+      deepFreeze(initialProjection),
+    );
+    const reverse = pitchOffset(
+      deepFreeze(initialSpace),
+      -7,
+      deepFreeze(initialProjection),
+    );
+    expect(base.ok && offset.ok && reverse.ok).toBe(true);
+    if (!base.ok || !offset.ok || !reverse.ok) return;
+
+    const originalMidi = pitchToMidi(
+      deepFreeze(initialSpace),
+      base.value,
+      midiReference,
+    );
+    const movedMidi = pitchToMidi(
+      deepFreeze(initialSpace),
+      {
+        basisId: base.value.basisId,
+        coord: {
+          u: base.value.coord.u + offset.value.u,
+          v: base.value.coord.v + offset.value.v,
+        },
+      },
+      midiReference,
+    );
+
+    expect(originalMidi.ok && movedMidi.ok).toBe(true);
+    if (originalMidi.ok && movedMidi.ok)
+      expect(movedMidi.value - originalMidi.value).toBe(7);
+    expect(reverse.value).toEqual({ u: -offset.value.u, v: -offset.value.v });
+    expect(pitchOffset(initialSpace, 0, initialProjection)).toMatchObject({
+      ok: true,
+      value: { u: 0, v: 0 },
+    });
+    expect(pitchOffset(initialSpace, 1.5, initialProjection)).toMatchObject({
+      ok: false,
+      error: { code: 'UnreachableStep' },
     });
   });
 

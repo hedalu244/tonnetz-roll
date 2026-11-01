@@ -64,6 +64,7 @@ export const DEFAULT_TONNETZ_HORIZONTAL_RATIO = 1 satisfies number;
 export const DEFAULT_TONNETZ_NODE_RADIUS_RATIO = 1.75 satisfies number;
 export const DEFAULT_TONNETZ_LABEL_MIN_ROW_HEIGHT_PX = 8 satisfies number;
 export const DEFAULT_NODE_RING_GAP_PX = 3 satisfies number;
+export const DEFAULT_NOTE_EDGE_HANDLE_PX = 6 satisfies number;
 export const DEFAULT_TONNETZ_AREA_WIDTH_PX = 440 satisfies number;
 export const DEFAULT_KEYBOARD_AREA_WIDTH_PX = 96 satisfies number;
 export const DEFAULT_RULER_HEIGHT_PX = 28 satisfies number;
@@ -159,6 +160,7 @@ export function createDefaultViewConfig(): ViewConfig {
     tonnetzNodeRadiusRatio: DEFAULT_TONNETZ_NODE_RADIUS_RATIO,
     tonnetzLabelMinRowHeightPx: DEFAULT_TONNETZ_LABEL_MIN_ROW_HEIGHT_PX,
     nodeRingGapPx: DEFAULT_NODE_RING_GAP_PX,
+    noteEdgeHandlePx: DEFAULT_NOTE_EDGE_HANDLE_PX,
     tonnetzAreaWidthPx: DEFAULT_TONNETZ_AREA_WIDTH_PX,
     keyboardAreaWidthPx: DEFAULT_KEYBOARD_AREA_WIDTH_PX,
     rulerHeightPx: DEFAULT_RULER_HEIGHT_PX,

@@ -391,6 +391,7 @@ export function App({
         <div className="editor-frame" ref={ref}>
           <EditorView
             scene={snapshot.scene}
+            gestureActive={snapshot.gestureActive}
             onIntent={onIntent}
             viewConfig={viewConfig}
             notePaletteLength={notePaletteLength}

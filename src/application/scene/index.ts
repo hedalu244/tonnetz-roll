@@ -14,6 +14,7 @@ export type {
   SceneInput,
   SceneNoteRect,
   ScenePreview,
+  ScenePreviewLabel,
   SceneTint,
   SceneSize,
   TonnetzEdge,

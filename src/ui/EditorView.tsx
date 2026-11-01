@@ -1,11 +1,16 @@
 import { memo, useEffect, useRef } from 'react';
 import type { CSSProperties, PointerEvent } from 'react';
-import type { EditorIntent } from '../application/interaction';
+import type {
+  EditorIntent,
+  GestureModifiers,
+} from '../application/interaction';
 import type { ViewConfig } from '../application/config';
+import { hitTest } from '../application/scene';
 import type { EditorArea, EditorScene } from '../application/scene';
 
 export type EditorViewProps = Readonly<{
   scene: EditorScene;
+  gestureActive: boolean;
   onIntent: (intent: EditorIntent) => void;
   viewConfig: ViewConfig;
   notePaletteLength: number;
@@ -324,30 +329,29 @@ const PianoRollRegion = memo(function PianoRollRegion({
       {data.marquee !== null && (
         <rect className="marquee-rect" {...data.marquee} />
       )}
-      {data.preview !== null && (
+      {data.previews.map((preview, index) => (
         <g
-          className={`piano-preview ${
-            data.preview.valid ? '' : 'piano-preview--invalid'
-          }`}
-          data-midi={data.preview.midi ?? undefined}
-          aria-label={`プレビュー ${data.preview.lengthLabel} ${data.preview.endLabel}`}
-          style={noteColorStyle(data.preview.colorIndex, notePaletteLength)}
+          key={`preview-${index}`}
+          className={`piano-preview ${preview.valid ? '' : 'piano-preview--invalid'}`}
+          data-midi={preview.midi ?? undefined}
+          data-track-id={preview.trackId}
+          style={noteColorStyle(preview.colorIndex, notePaletteLength)}
         >
           <rect
             className="piano-preview-shape"
-            x={data.preview.rect.x}
-            y={data.preview.rect.y}
-            width={data.preview.rect.width}
-            height={data.preview.rect.height}
+            x={preview.rect.x}
+            y={preview.rect.y}
+            width={preview.rect.width}
+            height={preview.rect.height}
           />
-          {!data.preview.valid && (
+          {!preview.valid && (
             <path
               className="piano-preview-invalid-mark"
-              d={`M ${data.preview.rect.x - 4} ${data.preview.rect.y + data.preview.rect.height / 2 - 4} l 8 8 m 0 -8 l -8 8`}
+              d={`M ${preview.rect.x - 4} ${preview.rect.y + preview.rect.height / 2 - 4} l 8 8 m 0 -8 l -8 8`}
             />
           )}
         </g>
-      )}
+      ))}
     </g>
   );
 });
@@ -453,19 +457,34 @@ function areaAtPoint(
 
 export const EditorView = memo(function EditorView({
   scene,
+  gestureActive,
   onIntent,
   viewConfig,
   notePaletteLength,
 }: EditorViewProps) {
   const { layout } = scene.geometry;
   const svgRef = useRef<SVGSVGElement>(null);
-  const pointFromEvent = (event: PointerEvent<SVGSVGElement>) => {
+  const pointFromEvent = (event: {
+    clientX: number;
+    clientY: number;
+    currentTarget: SVGSVGElement;
+  }) => {
     const bounds = event.currentTarget.getBoundingClientRect();
     return Object.freeze({
       x: event.clientX - bounds.left,
       y: event.clientY - bounds.top,
     });
   };
+  const modifiersFromEvent = (
+    event: Pick<
+      PointerEvent<SVGSVGElement>,
+      'ctrlKey' | 'metaKey' | 'shiftKey' | 'altKey'
+    >,
+  ): GestureModifiers => ({
+    ctrl: event.ctrlKey || event.metaKey,
+    shift: event.shiftKey,
+    alt: event.altKey,
+  });
 
   useEffect(() => {
     const svg = svgRef.current;
@@ -544,11 +563,7 @@ export const EditorView = memo(function EditorView({
           point,
           pointerId: event.pointerId,
           button: event.button === 2 ? 'right' : 'left',
-          modifiers: {
-            ctrl: event.ctrlKey || event.metaKey,
-            shift: event.shiftKey,
-            alt: event.altKey,
-          },
+          modifiers: modifiersFromEvent(event),
         });
       }}
       onPointerMove={(event) => {
@@ -556,15 +571,22 @@ export const EditorView = memo(function EditorView({
           onIntent({ type: 'cancel-gesture', reason: 'right-button' });
           return;
         }
+        if (!gestureActive) {
+          const point = pointFromEvent(event);
+          const area = areaAtPoint(scene, point);
+          const hit = area === 'roll' ? hitTest(scene, 'roll', point) : null;
+          event.currentTarget.style.cursor =
+            hit?.kind !== 'note'
+              ? ''
+              : hit.zone === 'body'
+                ? 'move'
+                : 'ew-resize';
+        }
         onIntent({
           type: 'pointer-move',
           pointerId: event.pointerId,
           point: pointFromEvent(event),
-          modifiers: {
-            ctrl: event.ctrlKey || event.metaKey,
-            shift: event.shiftKey,
-            alt: event.altKey,
-          },
+          modifiers: modifiersFromEvent(event),
         });
       }}
       onPointerUp={(event) => {
@@ -572,12 +594,13 @@ export const EditorView = memo(function EditorView({
           type: 'pointer-up',
           pointerId: event.pointerId,
           point: pointFromEvent(event),
-          modifiers: {
-            ctrl: event.ctrlKey || event.metaKey,
-            shift: event.shiftKey,
-            alt: event.altKey,
-          },
+          modifiers: modifiersFromEvent(event),
         });
+      }}
+      onDoubleClick={(event) => {
+        const point = pointFromEvent(event);
+        if (areaAtPoint(scene, point) === 'roll')
+          onIntent({ type: 'note-double-click', point });
       }}
       onContextMenu={(event) => event.preventDefault()}
       onPointerCancel={() =>
@@ -642,14 +665,15 @@ export const EditorView = memo(function EditorView({
       <g clipPath="url(#ruler-clip)">
         <TimeAxisRegion bars={scene.ruler.bars} area={layout.ruler} />
       </g>
-      {scene.roll.preview !== null && (
+      {scene.roll.previewLabel !== null && (
         <text
-          className={`piano-preview-label ${scene.roll.preview.valid ? '' : 'piano-preview-label--invalid'}`}
-          x={scene.roll.preview.labelPosition.x}
-          y={scene.roll.preview.labelPosition.y}
-          aria-label={`プレビュー ${scene.roll.preview.lengthLabel} ${scene.roll.preview.endLabel}`}
+          className={`piano-preview-label ${scene.roll.previewLabel.valid ? '' : 'piano-preview-label--invalid'}`}
+          x={scene.roll.previewLabel.position.x}
+          y={scene.roll.previewLabel.position.y}
+          aria-label={`プレビュー ${scene.roll.previewLabel.lengthLabel} ${scene.roll.previewLabel.endLabel}`}
         >
-          {scene.roll.preview.lengthLabel} · {scene.roll.preview.endLabel}
+          {scene.roll.previewLabel.lengthLabel} ·{' '}
+          {scene.roll.previewLabel.endLabel}
         </text>
       )}
     </svg>

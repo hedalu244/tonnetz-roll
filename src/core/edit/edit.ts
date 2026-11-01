@@ -30,7 +30,7 @@ function sameContent(left: Note, right: Note): boolean {
   );
 }
 
-function sameNote(left: Note, right: Note): boolean {
+export function sameNote(left: Note, right: Note): boolean {
   return left.id === right.id && sameContent(left, right);
 }
 
