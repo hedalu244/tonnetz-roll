@@ -64,6 +64,40 @@ test('sets a loop with a ruler right-drag and toggles it with L', async ({
   await expect(loop).toHaveAttribute('data-enabled', 'false');
 });
 
+test('turns the loop on with the button when no range is set', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await expect(page.locator('.tonnetz-node').first()).toBeVisible();
+
+  const key = page.locator(
+    '[data-testid="keyboard-area"] .keyboard-key-center[data-midi="60"]',
+  );
+  const bounds = await key.boundingBox();
+  if (bounds === null) throw new Error('鍵盤の座標を取得できません。');
+  const start = {
+    x: bounds.x + bounds.width / 2,
+    y: bounds.y + bounds.height / 2,
+  };
+  await page.mouse.move(start.x, start.y);
+  await page.mouse.down();
+  await page.mouse.move(start.x + 300, start.y, { steps: 8 });
+  await page.mouse.up();
+  await expect(page.locator('.piano-note[data-midi="60"]')).toHaveCount(1);
+
+  const loopButton = page.getByRole('button', { name: 'ループ', exact: true });
+  const loop = page.getByTestId('loop-range');
+  await loopButton.click();
+  await expect(loopButton).toHaveAttribute('aria-pressed', 'true');
+  await expect(loop).toBeVisible();
+  await expect(loop).toHaveAttribute('data-enabled', 'true');
+
+  await loopButton.click();
+  await expect(loopButton).toHaveAttribute('aria-pressed', 'false');
+  await expect(loop).toBeVisible();
+  await expect(loop).toHaveAttribute('data-enabled', 'false');
+});
+
 test('plays notes with a moving playhead, stops by Space, and stops at the natural end', async ({
   page,
 }) => {
