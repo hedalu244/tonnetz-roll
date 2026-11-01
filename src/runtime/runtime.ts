@@ -8,6 +8,10 @@ import {
   pageViewportToHead,
   panTonnetz,
   redo,
+  audibleTrackIds,
+  editableSelection,
+  trackRows,
+  trackViewOf,
   scrollToRatio,
   scrollPitch,
   scrollTime,
@@ -15,7 +19,11 @@ import {
   zoomPitch,
   zoomTime,
 } from '../application/editor';
-import type { EditorSession, EditorState } from '../application/editor';
+import type {
+  EditorSession,
+  EditorState,
+  TrackView,
+} from '../application/editor';
 import type {
   AudioConfig,
   InteractionConfig,
@@ -89,6 +97,7 @@ import {
   playbackTick,
   planWindow,
   startTransport,
+  sustainedVoiceIds,
   transportEndsAt,
 } from '../application/transport';
 import type { TransportState } from '../application/transport';
@@ -213,6 +222,7 @@ export function createEditor(
     return Object.freeze({
       editor,
       scene: makeScene(),
+      trackRows: trackRows(editor.project, editor.session),
       gridRounded: gridRoundsToTicks(grid),
       gestureActive: isGestureActive(),
       playing: isPlaybackLocked(),
@@ -328,7 +338,10 @@ export function createEditor(
     const voices = planWindow(
       state,
       { from: fromTime.value, to: toTime.value, initial },
-      { includeSustainedAtStart: true },
+      {
+        includeSustainedAtStart: true,
+        audibleTrackIds: audibleTrackIds(editor.project, editor.session),
+      },
     );
     const result = ports.audio.schedule(state.runId, voices);
     if (!result.ok) {
@@ -566,20 +579,111 @@ export function createEditor(
   }
 
   function updateSession(changes: Partial<EditorSession>): void {
-    const nextSelection = changes.selection ?? editor.session.selection;
-    const sessionChanged = Object.entries(changes).some(([key, value]) => {
-      if (key === 'selection')
-        return !sameSelection(editor.session.selection, nextSelection);
-      return editor.session[key as keyof EditorSession] !== value;
-    });
+    const candidate: EditorSession = {
+      ...editor.session,
+      ...changes,
+    };
+    const mustFilterSelection =
+      'selection' in changes ||
+      'trackViews' in changes ||
+      'editTrackId' in changes;
+    const nextSelection = mustFilterSelection
+      ? editableSelection(
+          editor.project,
+          candidate,
+          changes.selection ?? editor.session.selection,
+        )
+      : editor.session.selection;
+    const sessionChanged =
+      Object.entries(changes).some(([key, value]) => {
+        if (key === 'selection')
+          return !sameSelection(editor.session.selection, nextSelection);
+        return editor.session[key as keyof EditorSession] !== value;
+      }) || !sameSelection(editor.session.selection, nextSelection);
     if (!sessionChanged) return;
 
     const session: EditorSession = Object.freeze({
-      ...editor.session,
-      ...changes,
-      selection: Object.freeze([...nextSelection]),
+      ...candidate,
+      trackViews: Object.freeze(
+        Object.fromEntries(
+          Object.entries(candidate.trackViews).map(([id, view]) => [
+            id,
+            Object.freeze({ ...view }),
+          ]),
+        ),
+      ),
+      selection: nextSelection,
     });
     editor = Object.freeze({ ...editor, session });
+  }
+
+  function trackOf(id: TrackId) {
+    return editor.project.tracks.find((track) => track.id === id);
+  }
+
+  function updateTrackViews(
+    update: (views: Record<TrackId, TrackView>) => void,
+  ): void {
+    if (isGestureActive()) return;
+    const previousAudible = audibleTrackIds(editor.project, editor.session);
+    const views: Record<TrackId, TrackView> = { ...editor.session.trackViews };
+    update(views);
+    const trackViews = Object.freeze(views);
+    updateSession({ trackViews });
+    if (transport.status !== 'playing') return;
+    const nextAudible = audibleTrackIds(editor.project, editor.session);
+    const silenced = new Set(
+      [...previousAudible].filter((id) => !nextAudible.has(id)),
+    );
+    if (silenced.size === 0) return;
+    const from = makeAudioSeconds(ports.audio.now());
+    const to = makeAudioSeconds(playbackPlannedUntil);
+    if (!from.ok || !to.ok || from.value >= to.value) return;
+    const voiceIds = sustainedVoiceIds(
+      transport,
+      silenced,
+      from.value,
+      to.value,
+    );
+    ports.audio.cancelVoices(transport.runId, voiceIds, from.value);
+  }
+
+  function updateTrackView(
+    trackId: TrackId,
+    changes: Partial<TrackView>,
+  ): void {
+    const track = trackOf(trackId);
+    if (track === undefined || isPercussionTrack(track) || isGestureActive())
+      return;
+    const current = trackViewOf(editor.session, trackId);
+    const next = {
+      ...current,
+      ...changes,
+      ...(changes.locked === false ? { visible: true } : {}),
+    };
+    updateTrackViews((views) => {
+      views[trackId] = Object.freeze(next);
+    });
+  }
+
+  function setEditTrack(trackId: TrackId): void {
+    const track = trackOf(trackId);
+    if (track === undefined || isPercussionTrack(track) || isGestureActive())
+      return;
+    updateSession({ editTrackId: trackId });
+  }
+
+  function cycleEditTrack(direction: -1 | 1): void {
+    if (isGestureActive()) return;
+    const tracks = editor.project.tracks.filter(
+      (track) => !isPercussionTrack(track),
+    );
+    const index = tracks.findIndex(
+      ({ id }) => id === editor.session.editTrackId,
+    );
+    const next =
+      tracks[Math.max(0, Math.min(tracks.length - 1, index + direction))];
+    if (next !== undefined) setEditTrack(next.id);
   }
 
   function updateHead(head: Tick): void {
@@ -797,7 +901,7 @@ export function createEditor(
       editHead,
       selection: [],
       editTrackId: editTrack.id,
-      analysisTrack: 'all',
+      trackViews: Object.freeze({}),
       viewport: {
         ...editor.session.viewport,
         scrollTick: editHead,
@@ -1093,6 +1197,26 @@ export function createEditor(
       case 'toggle-snap':
         updateSession({ snapEnabled: !editor.session.snapEnabled });
         return;
+      case 'toggle-edit-track-mute': {
+        const trackId = editor.session.editTrackId;
+        updateTrackView(trackId, {
+          muted: !trackViewOf(editor.session, trackId).muted,
+        });
+        return;
+      }
+      case 'toggle-edit-track-solo': {
+        const trackId = editor.session.editTrackId;
+        updateTrackView(trackId, {
+          soloed: !trackViewOf(editor.session, trackId).soloed,
+        });
+        return;
+      }
+      case 'previous-edit-track':
+        cycleEditTrack(-1);
+        return;
+      case 'next-edit-track':
+        cycleEditTrack(1);
+        return;
     }
   }
 
@@ -1170,15 +1294,71 @@ export function createEditor(
         case 'cancel-replace':
           if (pendingReplace) pendingReplace = false;
           break;
-        case 'set-analysis-track':
+        case 'set-edit-track':
+          setEditTrack(intent.trackId);
+          break;
+        case 'set-track-view':
+          updateTrackView(intent.trackId, intent.changes);
+          break;
+        case 'set-track-solo-exclusive': {
+          const target = trackOf(intent.trackId);
           if (
-            intent.value === 'all' ||
-            editor.project.tracks.some(
-              (track) => track.id === intent.value && !isPercussionTrack(track),
-            )
-          ) {
-            updateSession({ analysisTrack: intent.value });
-          }
+            target === undefined ||
+            isPercussionTrack(target) ||
+            isGestureActive()
+          )
+            break;
+          const pitchedTracks = editor.project.tracks.filter(
+            (track) => !isPercussionTrack(track),
+          );
+          const targetView = trackViewOf(editor.session, intent.trackId);
+          const isOnlySolo =
+            targetView.soloed &&
+            pitchedTracks.every(
+              ({ id }) =>
+                id === intent.trackId ||
+                !trackViewOf(editor.session, id).soloed,
+            );
+          updateTrackViews((views) => {
+            for (const track of editor.project.tracks) {
+              const current = trackViewOf(editor.session, track.id);
+              views[track.id] = Object.freeze({
+                ...current,
+                soloed: !isOnlySolo && track.id === intent.trackId,
+              });
+            }
+          });
+          break;
+        }
+        case 'show-only-track': {
+          const target = trackOf(intent.trackId);
+          if (
+            target === undefined ||
+            isPercussionTrack(target) ||
+            isGestureActive()
+          )
+            break;
+          updateTrackViews((views) => {
+            for (const track of editor.project.tracks) {
+              views[track.id] = Object.freeze({
+                ...trackViewOf(editor.session, track.id),
+                visible: track.id === intent.trackId,
+              });
+            }
+          });
+          updateSession({ editTrackId: intent.trackId });
+          break;
+        }
+        case 'show-all-tracks':
+          if (isGestureActive()) break;
+          updateTrackViews((views) => {
+            for (const track of editor.project.tracks) {
+              views[track.id] = Object.freeze({
+                ...trackViewOf(editor.session, track.id),
+                visible: true,
+              });
+            }
+          });
           break;
         case 'shortcut':
           shortcut(intent);

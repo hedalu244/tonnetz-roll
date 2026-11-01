@@ -51,7 +51,7 @@ function session(overrides: Partial<EditorSession> = {}): EditorSession {
     editHead: brandedTick(10),
     selection: [brandedId('note-1')],
     editTrackId: 'track-1' as EditorSession['editTrackId'],
-    analysisTrack: 'all',
+    trackViews: {},
     headAfterInsert: 'drag-start',
     snapEnabled: true,
     followPlayback: true,

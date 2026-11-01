@@ -204,6 +204,14 @@ export function createWebAudioPort(
       return ok(undefined);
     },
     cancelRun,
+    cancelVoices(run, voiceIds, at) {
+      const runVoices = voices.get(run);
+      if (runVoices === undefined) return;
+      for (const voiceId of voiceIds) {
+        const voice = runVoices.get(voiceId);
+        if (voice !== undefined) cancelVoice(voice, at);
+      }
+    },
     stopAll(at) {
       for (const run of [...voices.keys()]) cancelRun(run, at);
     },

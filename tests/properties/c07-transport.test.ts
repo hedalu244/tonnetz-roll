@@ -120,7 +120,12 @@ describe('C07 transport properties', () => {
                   to: audioSeconds(to),
                   initial: index === 0,
                 },
-                { includeSustainedAtStart: false },
+                {
+                  includeSustainedAtStart: false,
+                  audibleTrackIds: new Set(
+                    state.plan.map(({ note }) => note.trackId),
+                  ),
+                },
               );
               for (const plan of plans) {
                 voiceIds.push(String(plan.voiceId));

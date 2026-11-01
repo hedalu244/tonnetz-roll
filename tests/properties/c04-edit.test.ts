@@ -36,7 +36,7 @@ function editorSession(): EditorSession {
     editHead: tick(0),
     selection: [],
     editTrackId: 'track-1' as EditorSession['editTrackId'],
-    analysisTrack: 'all',
+    trackViews: {},
     headAfterInsert: 'drag-start',
     snapEnabled: true,
     followPlayback: true,

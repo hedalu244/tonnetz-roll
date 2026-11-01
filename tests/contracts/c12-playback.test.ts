@@ -6,8 +6,22 @@ import {
   createDefaultViewConfig,
   DEFAULT_MIDI_REFERENCE,
 } from '../../src/composition/defaults';
-import { err, makeAudioSeconds, makeDuration, ok } from '../../src/core/model';
-import type { AudioSeconds, Result } from '../../src/core/model';
+import {
+  err,
+  makeAudioSeconds,
+  makeDuration,
+  makeNoteId,
+  ok,
+} from '../../src/core/model';
+import type {
+  AudioSeconds,
+  Note,
+  Result,
+  Tick,
+  TickDuration,
+  Track,
+  TrackId,
+} from '../../src/core/model';
 import type {
   AudioError,
   AudioPort,
@@ -39,6 +53,9 @@ class ManualAudioPort implements AudioPort {
     Readonly<{ run: string; voices: readonly VoicePlan[] }>
   > = [];
   cancelCalls: Array<Readonly<{ run: string; at: number }>> = [];
+  cancelVoiceCalls: Array<
+    Readonly<{ run: string; voices: readonly string[]; at: number }>
+  > = [];
   ensureCalls = 0;
   stopAllCalls = 0;
   disposeCalls = 0;
@@ -80,6 +97,14 @@ class ManualAudioPort implements AudioPort {
     at: Parameters<AudioPort['cancelRun']>[1],
   ): void {
     this.cancelCalls.push(Object.freeze({ run, at }));
+  }
+
+  cancelVoices(
+    run: Parameters<AudioPort['cancelVoices']>[0],
+    voices: Parameters<AudioPort['cancelVoices']>[1],
+    at: Parameters<AudioPort['cancelVoices']>[2],
+  ): void {
+    this.cancelVoiceCalls.push(Object.freeze({ run, voices: [...voices], at }));
   }
 
   stopAll(): void {
@@ -166,6 +191,45 @@ function projectWithDuration(
   });
 }
 
+function projectWithTracks() {
+  const base = createProject();
+  const melody: Track = {
+    id: 'track-1' as TrackId,
+    name: 'Melody',
+    midiChannel: 0,
+  };
+  const harmony: Track = {
+    id: 'harmony' as TrackId,
+    name: 'Harmony',
+    midiChannel: 1,
+  };
+  const note = (
+    id: string,
+    trackId: TrackId,
+    start: number,
+    duration: number,
+  ): Note => {
+    const madeId = makeNoteId(id);
+    if (!madeId.ok) throw new Error('fixture note ID is invalid');
+    return {
+      ...base.notes[0]!,
+      id: madeId.value,
+      trackId,
+      start: start as Tick,
+      duration: duration as TickDuration,
+    };
+  };
+  return deepFreeze({
+    ...base,
+    tracks: [melody, harmony],
+    notes: [
+      note('melody-active', melody.id, 0, 960),
+      note('melody-future', melody.id, 960, 960),
+      note('harmony-active', harmony.id, 0, 1920),
+    ],
+  });
+}
+
 function dispatch(editor: EditorController, intent: EditorIntent): void {
   editor.dispatch(deepFreeze(intent));
 }
@@ -204,6 +268,90 @@ describe('C12 playback runtime', () => {
     const schedulesAfterStop = audio.scheduleCalls.length;
     timers.fireIntervals();
     expect(audio.scheduleCalls).toHaveLength(schedulesAfterStop);
+    editor.dispose();
+  });
+
+  test('mutes active voices and excludes later notes until they are audible again', async () => {
+    const audio = new ManualAudioPort();
+    const timers = new ManualTimerPort();
+    const editor = createRuntime(audio, timers, {
+      project: projectWithTracks(),
+    });
+    dispatch(editor, { type: 'shortcut', command: 'toggle-playback' });
+    await flushMicrotasks();
+    expect(
+      audio.scheduleCalls[0]?.voices.map(({ voiceId }) => voiceId),
+    ).toEqual(
+      expect.arrayContaining([
+        expect.stringContaining('melody-active'),
+        expect.stringContaining('harmony-active'),
+      ]),
+    );
+
+    audio.time = 0.06;
+    dispatch(editor, {
+      type: 'set-track-view',
+      trackId: 'track-1' as TrackId,
+      changes: { muted: true },
+    });
+    expect(audio.cancelVoiceCalls[0]?.voices).toEqual([
+      expect.stringContaining('melody-active'),
+    ]);
+
+    for (const time of [0.12, 0.2, 0.28, 0.36]) {
+      audio.time = time;
+      timers.fireIntervals();
+    }
+    const scheduledWhileMuted = audio.scheduleCalls.flatMap(({ voices }) =>
+      voices.map(({ voiceId }) => voiceId),
+    );
+    expect(
+      scheduledWhileMuted.some((voiceId) => voiceId.includes('melody-future')),
+    ).toBe(false);
+
+    dispatch(editor, {
+      type: 'set-track-view',
+      trackId: 'track-1' as TrackId,
+      changes: { muted: false },
+    });
+    for (const time of [0.44, 0.52]) {
+      audio.time = time;
+      timers.fireIntervals();
+    }
+    const scheduledAfterUnmute = audio.scheduleCalls.flatMap(({ voices }) =>
+      voices.map(({ voiceId }) => voiceId),
+    );
+    expect(
+      scheduledAfterUnmute.some((voiceId) => voiceId.includes('melody-future')),
+    ).toBe(true);
+    expect(
+      scheduledAfterUnmute.filter((voiceId) =>
+        voiceId.includes('melody-active'),
+      ),
+    ).toHaveLength(1);
+    editor.dispose();
+  });
+
+  test('runs to the original song end when every track is muted', async () => {
+    const audio = new ManualAudioPort();
+    const timers = new ManualTimerPort();
+    const editor = createRuntime(audio, timers, {
+      project: projectWithDuration(1920),
+    });
+    dispatch(editor, {
+      type: 'set-track-view',
+      trackId: 'track-1' as TrackId,
+      changes: { muted: true },
+    });
+    dispatch(editor, { type: 'shortcut', command: 'toggle-playback' });
+    await flushMicrotasks();
+
+    expect(editor.getSnapshot().playing).toBe(true);
+    expect(audio.scheduleCalls[0]?.voices).toEqual([]);
+    audio.time = 1.05;
+    timers.fireFrames();
+    expect(editor.getSnapshot().playing).toBe(false);
+    expect(audio.scheduleCalls.flatMap(({ voices }) => voices)).toEqual([]);
     editor.dispose();
   });
 

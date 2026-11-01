@@ -93,14 +93,6 @@ body {
   font-size: 12px;
 }
 
-.analysis-track-control {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  color: var(--color-muted-text);
-  font-size: 12px;
-}
-
 .snap-rounding-notice {
   color: var(--color-muted-text);
   font-size: 11px;
@@ -226,17 +218,9 @@ dialog h2 {
   .snap-control,
   .grid-kind-control,
   .swing-control,
-  .analysis-track-control {
-    font-size: 11px;
-  }
-
   .snap-control,
   .grid-kind-control,
   .swing-control,
-  .analysis-track-control {
-    gap: 3px;
-  }
-
   .head-status {
     gap: 6px;
     font-size: 12px;
@@ -262,9 +246,135 @@ dialog h2 {
   font-weight: 600;
 }
 
+.editor-workspace {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex: 1;
+}
+
+.track-panel {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex: none;
+  flex-direction: column;
+  color: var(--color-text);
+  background: var(--color-surface);
+  border-right: 1px solid var(--color-grid-line);
+}
+
+.track-panel-header {
+  display: flex;
+  min-height: 40px;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border-bottom: 1px solid var(--color-grid-line);
+}
+
+.track-panel-header h2 {
+  min-width: 0;
+  flex: 1;
+  margin: 0;
+  font-size: 13px;
+}
+
+.track-panel button {
+  min-width: 26px;
+  min-height: 26px;
+  padding: 2px 4px;
+  color: var(--color-text);
+  background: var(--color-background);
+  border: 1px solid var(--color-grid-line);
+  border-radius: 3px;
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.track-panel button:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+
+.track-panel button[aria-pressed='true'] {
+  border-color: var(--color-head);
+}
+
+.track-panel-rows {
+  min-height: 0;
+  flex: 1;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.track-row {
+  display: grid;
+  min-height: 36px;
+  grid-template-columns: 7px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 5px;
+  border-bottom: 1px solid var(--color-grid-line);
+}
+
+.track-row--edit-target {
+  background: color-mix(in oklab, var(--note-color) 12%, var(--color-surface));
+}
+
+.track-row-color {
+  width: 6px;
+  height: 24px;
+  background: var(--note-color);
+  border-radius: 2px;
+}
+
+.track-panel .track-row-name {
+  min-width: 0;
+  overflow: hidden;
+  padding-inline: 4px;
+  border-color: transparent;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.track-row--edit-target .track-row-name {
+  font-weight: 700;
+}
+
+.track-row-controls {
+  display: flex;
+  gap: 2px;
+}
+
+.track-panel .track-row-controls button {
+  min-width: 22px;
+  width: 22px;
+  min-height: 24px;
+  padding: 1px;
+  font-size: 12px;
+}
+
+.track-panel--collapsed .track-panel-header {
+  flex-direction: column;
+}
+
+.track-panel--collapsed .track-row {
+  grid-template-columns: 1fr;
+  justify-items: center;
+  padding-inline: 4px;
+}
+
+.track-panel--collapsed .track-row-color {
+  width: 24px;
+  height: 24px;
+}
+
 .editor-frame {
   position: relative;
-  width: 100%;
+  width: auto;
   min-width: 0;
   min-height: 0;
   flex: 1;

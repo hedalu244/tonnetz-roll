@@ -61,13 +61,16 @@ test('opens a multi-track MIDI and shows track and import diagnostics', async ({
   await openMidi(page, 'analysis.mid', analysisMidi());
 
   await expect(page.locator('.piano-note')).toHaveCount(2);
-  const analysisTrack = page.getByRole('combobox', {
-    name: '分析対象トラック',
-  });
-  await expect(analysisTrack.locator('option')).toHaveCount(4);
-  await expect(analysisTrack.locator('option:disabled')).toContainText(
-    'Drums (打楽器: 分析対象外)',
-  );
+  await page.getByRole('button', { name: 'Harmony', exact: true }).click();
+  await expect(
+    page.getByRole('button', { name: 'Melody をロック' }),
+  ).toBeEnabled();
+  await expect(
+    page.getByRole('button', { name: 'Drums をロック' }),
+  ).toBeDisabled();
+  await expect(
+    page.getByRole('button', { name: /Drums \(打楽器: 分析対象外\)/ }),
+  ).toBeDisabled();
   await expect(
     page.locator('.notice').filter({ hasText: '打楽器' }),
   ).toBeVisible();
@@ -116,10 +119,10 @@ test('seeks, filters, scrolls, and returns playback to the edit head', async ({
     ),
   ).toBeVisible();
 
-  const analysisTrack = page.getByRole('combobox', {
-    name: '分析対象トラック',
-  });
-  await analysisTrack.selectOption({ label: 'Melody' });
+  await page.getByRole('button', { name: 'Harmony', exact: true }).click();
+  await page
+    .getByRole('button', { name: 'Melody を表示' })
+    .click({ modifiers: ['Shift'] });
   await expect(page.locator('.piano-note')).toHaveCount(1);
   await expect(page.locator('.piano-note[data-midi="64"]')).toHaveCount(0);
   await expect(
@@ -127,7 +130,7 @@ test('seeks, filters, scrolls, and returns playback to the edit head', async ({
       '[data-testid="keyboard-area"] [data-band-midi="64"][data-glow="active"]',
     ),
   ).toHaveCount(0);
-  await analysisTrack.selectOption('all');
+  await page.getByRole('button', { name: 'すべて表示' }).click();
   await expect(page.locator('.piano-note')).toHaveCount(2);
 
   const pitchSelectors = [

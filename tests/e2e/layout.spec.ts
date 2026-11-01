@@ -69,5 +69,10 @@ test('three pitch regions share rows and resize without page scrolling', async (
         .locator('.editor-svg')
         .evaluate((element) => element.getBoundingClientRect().width),
     )
-    .toBe(960);
+    .toBe(
+      960 -
+        (await page
+          .locator('.track-panel')
+          .evaluate((element) => element.getBoundingClientRect().width)),
+    );
 });

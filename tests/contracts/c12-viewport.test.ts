@@ -76,6 +76,7 @@ class IdleAudioPort implements AudioPort {
   }
 
   cancelRun(): void {}
+  cancelVoices(): void {}
   stopAll(): void {}
   dispose(): void {}
 }

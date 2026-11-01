@@ -1,7 +1,6 @@
 import {
   GM_PERCUSSION_CHANNEL,
   MIDI_NOTE_MAX,
-  isPercussionTrack,
   type LatticeCoord,
   type LatticePitch,
   type MidiNote,
@@ -29,7 +28,12 @@ import {
 import { pitchToMidi, resolvePitch } from '../../core/pitch';
 import type { EditorSession } from '../editor';
 import type { ViewConfig } from '../config';
-import { editorAreaLayout, scrollExtents } from '../editor';
+import {
+  editorAreaLayout,
+  isTrackEditable,
+  isTrackShown,
+  scrollExtents,
+} from '../editor';
 import type {
   EditorArea,
   EditorScene,
@@ -204,15 +208,14 @@ function midiForPitch(
 }
 
 function getEligibleNotes(input: SceneInput): readonly Note[] {
-  return input.project.notes.filter((note) => {
+  const notes = input.project.notes.filter((note) => {
     const track = input.project.tracks.find(({ id }) => id === note.trackId);
-    return (
-      track !== undefined &&
-      !isPercussionTrack(track) &&
-      (input.session.analysisTrack === 'all' ||
-        note.trackId === input.session.analysisTrack)
-    );
+    return track !== undefined && isTrackShown(input.session, track);
   });
+  return Object.freeze([
+    ...notes.filter((note) => note.trackId !== input.session.editTrackId),
+    ...notes.filter((note) => note.trackId === input.session.editTrackId),
+  ]);
 }
 
 function noteColorIndex(project: Project, trackId: Note['trackId']): number {
@@ -676,6 +679,8 @@ function buildSceneNotes(
   const notes: SceneNoteRect[] = [];
 
   for (const note of eligibleNotes) {
+    const track = input.project.tracks.find(({ id }) => id === note.trackId);
+    if (track === undefined) continue;
     const endTick = note.start + note.duration;
     if (note.start >= visibleEnd || endTick <= visibleStart) continue;
     const midi = midiForPitch(input.project, note.pitch, input.midiReference);
@@ -702,6 +707,7 @@ function buildSceneNotes(
         rect,
         selected: selected.has(note.id),
         active: activeIds.has(note.id),
+        editable: isTrackEditable(input.session, track),
         label,
       }),
     );
@@ -937,7 +943,7 @@ export function hitTest(
   if (area === 'ruler') return Object.freeze({ kind: 'timeline', x: point.x });
 
   const candidates = scene.roll.notes
-    .filter(({ rect }) => contains(rect, point))
+    .filter(({ rect, editable }) => editable && contains(rect, point))
     .map(({ id }) => id)
     .reverse();
   const front = candidates[0];

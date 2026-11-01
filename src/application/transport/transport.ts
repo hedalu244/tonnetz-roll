@@ -7,6 +7,8 @@ import {
   type Project,
   type RunId,
   type Tick,
+  type TrackId,
+  type VoiceId,
   type Track,
 } from '../../core/model';
 import { resolvePitch } from '../../core/pitch';
@@ -16,10 +18,10 @@ import type {
   AudioTimeRange,
   PlaybackOptions,
   PlaybackPlanEntry,
+  PlayingState,
   TransportState,
 } from './types';
 
-type PlayingState = Extract<TransportState, { status: 'playing' }>;
 type PendingVoice = Readonly<{ plan: VoicePlan; order: number }>;
 
 function voiceId(
@@ -139,7 +141,12 @@ export function planWindow(
 
   for (let index = first; index < afterLast; index += 1) {
     const entry = state.plan[index];
-    if (entry === undefined || entry.note.start < state.startTick) continue;
+    if (
+      entry === undefined ||
+      entry.note.start < state.startTick ||
+      !options.audibleTrackIds.has(entry.note.trackId)
+    )
+      continue;
     const id = voiceId(state.runId, entry.note.id);
     const startsAt = makeAudioSeconds(
       state.audioStartedAt + entry.startSeconds - state.startSeconds,
@@ -165,7 +172,8 @@ export function planWindow(
     for (const entry of state.plan) {
       if (
         entry.note.start >= state.startTick ||
-        state.startTick >= entry.note.start + entry.note.duration
+        state.startTick >= entry.note.start + entry.note.duration ||
+        !options.audibleTrackIds.has(entry.note.trackId)
       ) {
         continue;
       }
@@ -197,4 +205,25 @@ export function planWindow(
 
 export function transportEndsAt(state: PlayingState): AudioSeconds {
   return state.transportEnd;
+}
+
+export function sustainedVoiceIds(
+  state: PlayingState,
+  trackIds: ReadonlySet<TrackId>,
+  from: AudioSeconds,
+  to: AudioSeconds,
+): readonly VoiceId[] {
+  const ids: VoiceId[] = [];
+  for (const entry of state.plan) {
+    if (!trackIds.has(entry.note.trackId)) continue;
+    const startsAt =
+      entry.note.start < state.startTick
+        ? state.audioStartedAt
+        : state.audioStartedAt + entry.startSeconds - state.startSeconds;
+    const endsAt = state.audioStartedAt + entry.endSeconds - state.startSeconds;
+    if (startsAt >= to || endsAt <= from) continue;
+    const id = voiceId(state.runId, entry.note.id);
+    if (id.ok) ids.push(id.value);
+  }
+  return Object.freeze(ids);
 }

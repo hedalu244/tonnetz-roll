@@ -110,7 +110,7 @@ describe('C06 sub-glow', () => {
     ).toBe(true);
   });
 
-  test('keeps each octave lit and uses the later project note color elsewhere', () => {
+  test('keeps each octave lit and uses the edit-target color elsewhere', () => {
     const base = createDefaultProject();
     const secondTrack: Track = {
       id: 'track-2' as TrackId,
@@ -137,10 +137,10 @@ describe('C06 sub-glow', () => {
       true,
     );
     expect(
-      nodesAt(scene, 60).every(({ subGlow }) => subGlow?.colorIndex === 1),
+      nodesAt(scene, 60).every(({ subGlow }) => subGlow?.colorIndex === 0),
     ).toBe(true);
     expect(unlitOctaves.length).toBeGreaterThan(0);
-    expect(unlitOctaves.every(({ subGlow }) => subGlow?.colorIndex === 1)).toBe(
+    expect(unlitOctaves.every(({ subGlow }) => subGlow?.colorIndex === 0)).toBe(
       true,
     );
   });
@@ -273,7 +273,15 @@ describe('C06 sub-glow', () => {
       makeInput(project, {
         session: {
           ...createDefaultSession(project),
-          analysisTrack: hiddenTrack.id,
+          editTrackId: hiddenTrack.id,
+          trackViews: {
+            [base.tracks[0]!.id]: {
+              visible: false,
+              locked: true,
+              muted: false,
+              soloed: false,
+            },
+          },
         },
       }),
     );

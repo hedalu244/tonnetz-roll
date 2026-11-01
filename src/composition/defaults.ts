@@ -67,6 +67,8 @@ export const DEFAULT_NODE_RING_GAP_PX = 3 satisfies number;
 export const DEFAULT_TONNETZ_AREA_WIDTH_PX = 440 satisfies number;
 export const DEFAULT_KEYBOARD_AREA_WIDTH_PX = 96 satisfies number;
 export const DEFAULT_RULER_HEIGHT_PX = 28 satisfies number;
+export const DEFAULT_TRACK_PANEL_WIDTH_PX = 200 satisfies number;
+export const DEFAULT_TRACK_PANEL_COLLAPSED_WIDTH_PX = 44 satisfies number;
 export const DEFAULT_SCROLLBAR_SIZE_PX = 12 satisfies number;
 export const DEFAULT_MIN_GRID_LINE_SPACING_PX = 10 satisfies number;
 export const DEFAULT_MIN_BAR_LABEL_SPACING_PX = 40 satisfies number;
@@ -109,6 +111,10 @@ export function createDefaultKeymap(): Keymap {
     'head-end': Object.freeze([chord('End')]),
     'head-previous-bar': Object.freeze([chord('ArrowLeft', { ctrl: true })]),
     'head-next-bar': Object.freeze([chord('ArrowRight', { ctrl: true })]),
+    'toggle-edit-track-mute': Object.freeze([chord('m')]),
+    'toggle-edit-track-solo': Object.freeze([chord('s')]),
+    'previous-edit-track': Object.freeze([chord('PageUp', { alt: true })]),
+    'next-edit-track': Object.freeze([chord('PageDown', { alt: true })]),
     cancel: Object.freeze([chord('Escape')]),
   });
 }
@@ -152,6 +158,8 @@ export function createDefaultViewConfig(): ViewConfig {
     tonnetzAreaWidthPx: DEFAULT_TONNETZ_AREA_WIDTH_PX,
     keyboardAreaWidthPx: DEFAULT_KEYBOARD_AREA_WIDTH_PX,
     rulerHeightPx: DEFAULT_RULER_HEIGHT_PX,
+    trackPanelWidthPx: DEFAULT_TRACK_PANEL_WIDTH_PX,
+    trackPanelCollapsedWidthPx: DEFAULT_TRACK_PANEL_COLLAPSED_WIDTH_PX,
     scrollbarSizePx: DEFAULT_SCROLLBAR_SIZE_PX,
     minPitchRowHeightPx: MIN_PITCH_ROW_HEIGHT_PX,
     maxPitchRowHeightPx: MAX_PITCH_ROW_HEIGHT_PX,
@@ -264,7 +272,7 @@ export function createDefaultSession(project: Project): EditorSession {
     editHead: 0 as EditorSession['editHead'],
     selection: [],
     editTrackId,
-    analysisTrack: 'all',
+    trackViews: Object.freeze({}),
     headAfterInsert: DEFAULT_HEAD_AFTER_INSERT,
     snapEnabled: true,
     followPlayback: DEFAULT_FOLLOW_PLAYBACK,

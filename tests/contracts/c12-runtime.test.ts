@@ -37,6 +37,7 @@ function idleAudioPort(): AudioPort {
     now: () => initialTime.value,
     schedule: () => ok(undefined),
     cancelRun: () => undefined,
+    cancelVoices: () => undefined,
     stopAll: () => undefined,
     dispose: () => undefined,
   };

@@ -152,7 +152,7 @@ describe('C06 scene glow', () => {
     ).toBe(glow?.colorIndex);
   });
 
-  test('uses the later project note color when active notes share a pitch', () => {
+  test('uses the edit-target note color when active notes share a pitch', () => {
     const base = createDefaultProject();
     const secondTrack: Track = {
       id: 'track-2' as TrackId,
@@ -170,15 +170,15 @@ describe('C06 scene glow', () => {
     const scene = makeScene(makeInput(project));
     const glow = glowsAt(scene, 60)[0];
 
-    expect(glow).toEqual({ level: 'active', colorIndex: 1 });
+    expect(glow).toEqual({ level: 'active', colorIndex: 0 });
     expect(
       scene.roll.notes.map(({ id, colorIndex }) => [id, colorIndex]),
     ).toEqual([
-      ['first', 0],
       ['later', 1],
+      ['first', 0],
     ]);
     expect(glow?.colorIndex).toBe(
-      scene.roll.notes.find(({ id }) => id === 'later')?.colorIndex,
+      scene.roll.notes.find(({ id }) => id === 'first')?.colorIndex,
     );
   });
 
@@ -343,7 +343,15 @@ describe('C06 scene glow', () => {
       makeInput(project, {
         session: {
           ...createDefaultSession(project),
-          analysisTrack: secondTrack.id,
+          editTrackId: secondTrack.id,
+          trackViews: {
+            [base.tracks[0]!.id]: {
+              visible: false,
+              locked: true,
+              muted: false,
+              soloed: false,
+            },
+          },
         },
       }),
     );

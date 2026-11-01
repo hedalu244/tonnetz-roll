@@ -304,6 +304,7 @@ const PianoRollRegion = memo(function PianoRollRegion({
             note.selected ? 'piano-note--selected' : ''
           }`}
           data-midi={note.midi}
+          data-editable={note.editable}
           data-note-id={note.id}
           data-selected={note.selected}
           aria-label={note.label}

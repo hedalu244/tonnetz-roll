@@ -300,8 +300,8 @@ test('piano roll left drag uses the pressed cell start as note off and Escape re
   await ready(page);
   const row = page.locator('.piano-row[data-midi="48"]');
   const rowBounds = await row.boundingBox();
-  const roll = await page.getByTestId('piano-roll-area').boundingBox();
-  if (rowBounds === null || roll === null)
+  const svg = await page.locator('.editor-svg').boundingBox();
+  if (rowBounds === null || svg === null)
     throw new Error('ピアノロールのセル座標を取得できません。');
   const snapXs = await page
     .locator('.roll-grid-line--grid')
@@ -317,7 +317,7 @@ test('piano roll left drag uses the pressed cell start as note off and Escape re
   if (cellStart === undefined || nextCell === undefined)
     throw new Error('ピアノロールのスナップ線を取得できません。');
   const point = {
-    x: cellStart + (nextCell - cellStart) * 0.75,
+    x: svg.x + cellStart + (nextCell - cellStart) * 0.75,
     y: rowBounds.y + rowBounds.height / 2,
   };
   const initialHeadX = await editHeadX(page);
@@ -359,7 +359,8 @@ test('drag-end keeps the head line on the note endpoint for direct and indirect 
   const row = page.locator('.piano-row[data-midi="48"]');
   const rowBounds = await row.boundingBox();
   const roll = await page.getByTestId('piano-roll-area').boundingBox();
-  if (rowBounds === null || roll === null)
+  const svg = await page.locator('.editor-svg').boundingBox();
+  if (rowBounds === null || roll === null || svg === null)
     throw new Error('ピアノロールのセル座標を取得できません。');
   const snapXs = await page
     .locator('.roll-grid-line--grid')
@@ -369,15 +370,15 @@ test('drag-end keeps the head line on the note endpoint for direct and indirect 
         .filter(Number.isFinite)
         .sort((left, right) => left - right),
     );
-  const startX = snapXs.find((x) => x >= roll.x + 24);
+  const startX = snapXs.find((x) => x >= roll.x - svg.x + 24);
   if (startX === undefined)
     throw new Error('ピアノロールの開始スナップ線を取得できません。');
   const y = rowBounds.y + rowBounds.height / 2;
 
-  await page.mouse.move(startX, y);
+  await page.mouse.move(svg.x + startX, y);
   await page.mouse.down();
   await expect.poll(() => editHeadX(page)).toBe(startX);
-  await page.mouse.move(startX + 30, y, { steps: 3 });
+  await page.mouse.move(svg.x + startX + 30, y, { steps: 3 });
   await expect.poll(() => editHeadX(page)).toBe(startX + 30);
   await page.mouse.up();
 

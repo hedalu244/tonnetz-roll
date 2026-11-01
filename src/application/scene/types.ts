@@ -120,6 +120,7 @@ export type SceneNoteRect = Readonly<{
   rect: Rect;
   selected: boolean;
   active: boolean;
+  editable: boolean;
   label: string;
 }>;
 

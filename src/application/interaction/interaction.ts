@@ -12,7 +12,13 @@ import type {
   Velocity,
 } from '../../core/model';
 import { makeDuration } from '../../core/model';
-import type { EditSessionPatch, EditorState, HeadAfterInsert } from '../editor';
+import type {
+  EditSessionPatch,
+  EditorState,
+  HeadAfterInsert,
+  TrackRow,
+  TrackView,
+} from '../editor';
 import type { EditorArea, EditorScene, NotePreview, SceneSize } from '../scene';
 
 export type CancelReason =
@@ -109,7 +115,15 @@ export type EditorIntent =
   | Readonly<{ type: 'open-midi' }>
   | Readonly<{ type: 'confirm-replace' }>
   | Readonly<{ type: 'cancel-replace' }>
-  | Readonly<{ type: 'set-analysis-track'; value: 'all' | TrackId }>
+  | Readonly<{ type: 'set-edit-track'; trackId: TrackId }>
+  | Readonly<{
+      type: 'set-track-view';
+      trackId: TrackId;
+      changes: Partial<TrackView>;
+    }>
+  | Readonly<{ type: 'set-track-solo-exclusive'; trackId: TrackId }>
+  | Readonly<{ type: 'show-only-track'; trackId: TrackId }>
+  | Readonly<{ type: 'show-all-tracks' }>
   | Readonly<{ type: 'shortcut'; command: ShortcutCommand }>
   | Readonly<{ type: 'set-head-after-insert'; value: HeadAfterInsert }>
   | Readonly<{ type: 'set-snap-enabled'; value: boolean }>
@@ -142,6 +156,7 @@ export type AppSnapshot = Readonly<{
   pendingReplace: boolean;
   loading: boolean;
   notices: readonly Notice[];
+  trackRows: readonly TrackRow[];
 }>;
 
 export interface EditorController {
@@ -381,6 +396,10 @@ const SHORTCUT_COMMANDS: readonly ShortcutCommand[] = Object.freeze([
   'head-end',
   'head-previous-bar',
   'head-next-bar',
+  'toggle-edit-track-mute',
+  'toggle-edit-track-solo',
+  'previous-edit-track',
+  'next-edit-track',
   'cancel',
 ]);
 

@@ -68,6 +68,7 @@ export interface AudioPort {
   now(): AudioSeconds;
   schedule(run: RunId, voices: readonly VoicePlan[]): Result<void, AudioError>;
   cancelRun(run: RunId, at: AudioSeconds): void;
+  cancelVoices(run: RunId, voices: readonly VoiceId[], at: AudioSeconds): void;
   stopAll(at: AudioSeconds): void;
   dispose(): void;
 }

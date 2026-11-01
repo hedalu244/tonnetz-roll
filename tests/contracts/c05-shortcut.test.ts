@@ -68,6 +68,18 @@ describe('C05 shortcuts', () => {
     expect(
       resolveShortcut(chord('ArrowRight', { ctrl: true }), idle, keymap),
     ).toBe('head-next-bar');
+    expect(resolveShortcut(chord('m'), idle, keymap)).toBe(
+      'toggle-edit-track-mute',
+    );
+    expect(resolveShortcut(chord('s'), idle, keymap)).toBe(
+      'toggle-edit-track-solo',
+    );
+    expect(resolveShortcut(chord('PageUp', { alt: true }), idle, keymap)).toBe(
+      'previous-edit-track',
+    );
+    expect(
+      resolveShortcut(chord('PageDown', { alt: true }), idle, keymap),
+    ).toBe('next-edit-track');
     expect(resolveShortcut(chord('Escape'), idle, keymap)).toBe('cancel');
   });
 
@@ -145,5 +157,17 @@ describe('C05 shortcuts', () => {
     expect(
       resolveShortcut(chord('ArrowRight', { ctrl: true }), context, keymap),
     ).toBe('head-next-bar');
+    expect(resolveShortcut(chord('m'), context, keymap)).toBe(
+      'toggle-edit-track-mute',
+    );
+    expect(resolveShortcut(chord('s'), context, keymap)).toBe(
+      'toggle-edit-track-solo',
+    );
+    expect(
+      resolveShortcut(chord('PageUp', { alt: true }), context, keymap),
+    ).toBe('previous-edit-track');
+    expect(
+      resolveShortcut(chord('PageDown', { alt: true }), context, keymap),
+    ).toBe('next-edit-track');
   });
 });

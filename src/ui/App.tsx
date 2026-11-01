@@ -5,8 +5,8 @@ import type {
   Keymap,
 } from '../application/interaction';
 import type { ViewConfig } from '../application/config';
-import { GM_PERCUSSION_CHANNEL } from '../application/scene';
 import { EditorView } from './EditorView';
+import { TrackPanel } from './TrackPanel';
 import { ScrollBar } from './ScrollBar';
 import { useElementSize } from './useElementSize';
 import { useShortcuts } from './useShortcuts';
@@ -79,34 +79,6 @@ export function App({
           >
             MIDI を開く
           </button>
-          <label className="analysis-track-control">
-            分析対象
-            <select
-              aria-label="分析対象トラック"
-              value={snapshot.editor.session.analysisTrack}
-              onChange={(event) => {
-                dispatch({
-                  type: 'set-analysis-track',
-                  value: event.currentTarget.value as
-                    | 'all'
-                    | (typeof snapshot.editor.project.tracks)[number]['id'],
-                });
-                event.currentTarget.blur();
-              }}
-            >
-              <option value="all">全トラック</option>
-              {snapshot.editor.project.tracks.map((track) => {
-                const percussion = track.midiChannel === GM_PERCUSSION_CHANNEL;
-                return (
-                  <option key={track.id} value={track.id} disabled={percussion}>
-                    {percussion
-                      ? `${track.name} (打楽器: 分析対象外)`
-                      : track.name}
-                  </option>
-                );
-              })}
-            </select>
-          </label>
           <button
             type="button"
             disabled={!snapshot.canUndo || snapshot.playing}
@@ -408,29 +380,38 @@ export function App({
           </button>
         </div>
       </dialog>
-      <div className="editor-frame" ref={ref}>
-        <EditorView
-          scene={snapshot.scene}
-          onIntent={onIntent}
-          viewConfig={viewConfig}
+      <div className="editor-workspace">
+        <TrackPanel
+          rows={snapshot.trackRows}
+          width={viewConfig.trackPanelWidthPx}
+          collapsedWidth={viewConfig.trackPanelCollapsedWidthPx}
           notePaletteLength={notePaletteLength}
+          onIntent={onIntent}
         />
-        {snapshot.scene.scroll !== null && (
-          <>
-            <ScrollBar
-              axis="time"
-              extent={snapshot.scene.scroll.time}
-              rect={snapshot.scene.scroll.timeBar}
-              onIntent={onIntent}
-            />
-            <ScrollBar
-              axis="pitch"
-              extent={snapshot.scene.scroll.pitch}
-              rect={snapshot.scene.scroll.pitchBar}
-              onIntent={onIntent}
-            />
-          </>
-        )}
+        <div className="editor-frame" ref={ref}>
+          <EditorView
+            scene={snapshot.scene}
+            onIntent={onIntent}
+            viewConfig={viewConfig}
+            notePaletteLength={notePaletteLength}
+          />
+          {snapshot.scene.scroll !== null && (
+            <>
+              <ScrollBar
+                axis="time"
+                extent={snapshot.scene.scroll.time}
+                rect={snapshot.scene.scroll.timeBar}
+                onIntent={onIntent}
+              />
+              <ScrollBar
+                axis="pitch"
+                extent={snapshot.scene.scroll.pitch}
+                rect={snapshot.scene.scroll.pitchBar}
+                onIntent={onIntent}
+              />
+            </>
+          )}
+        </div>
       </div>
     </main>
   );

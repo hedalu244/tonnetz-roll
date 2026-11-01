@@ -1,30 +1,11 @@
 import { applyEdit } from '../../core/edit';
 import type { EditCommand, EditError } from '../../core/edit';
-import type { NoteId, Project, Tick, TrackId } from '../../core/model';
-import type { GridSpec } from '../../core/timeline';
+import type { NoteId, Project, Tick } from '../../core/model';
+import { editableSelection } from './tracks';
+import type { EditorSession } from './session';
+
+export type { EditorSession, EditorViewport, HeadAfterInsert } from './session';
 export type SceneSize = Readonly<{ width: number; height: number }>;
-
-export type HeadAfterInsert = 'drag-start' | 'drag-end';
-
-export type EditorViewport = Readonly<{
-  scrollTick: Tick;
-  pixelsPerTick: number;
-  pitchRowHeight: number;
-  scrollY: number;
-  tonnetzPanX: number;
-}>;
-
-export type EditorSession = Readonly<{
-  editHead: Tick;
-  selection: readonly NoteId[];
-  editTrackId: TrackId;
-  analysisTrack: 'all' | TrackId;
-  headAfterInsert: HeadAfterInsert;
-  snapEnabled: boolean;
-  followPlayback: boolean;
-  grid: GridSpec;
-  viewport: EditorViewport;
-}>;
 
 export type EditSessionPatch = Readonly<{
   selection?: 'affected' | readonly NoteId[];
@@ -65,6 +46,14 @@ function createSession(session: EditorSession): EditorSession {
   return Object.freeze({
     ...session,
     selection: Object.freeze([...session.selection]),
+    trackViews: Object.freeze(
+      Object.fromEntries(
+        Object.entries(session.trackViews).map(([id, view]) => [
+          id,
+          Object.freeze({ ...view }),
+        ]),
+      ),
+    ),
     grid: Object.freeze({ ...session.grid }),
     viewport: Object.freeze({ ...session.viewport }),
   });
@@ -161,7 +150,11 @@ export function undo(state: EditorState): EditorState {
     entry.beforeProject,
     {
       ...state.session,
-      selection: entry.beforeSelection,
+      selection: editableSelection(
+        entry.beforeProject,
+        state.session,
+        entry.beforeSelection,
+      ),
       editHead: entry.beforeEditHead,
     },
     createHistory(state.history.past.slice(0, -1), [
@@ -178,7 +171,11 @@ export function redo(state: EditorState): EditorState {
     entry.afterProject,
     {
       ...state.session,
-      selection: entry.afterSelection,
+      selection: editableSelection(
+        entry.afterProject,
+        state.session,
+        entry.afterSelection,
+      ),
       editHead: entry.afterEditHead,
     },
     createHistory(

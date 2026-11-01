@@ -4,6 +4,7 @@ import type {
   Project,
   RunId,
   Tick,
+  TrackId,
 } from '../../core/model';
 
 export type PlaybackPlanEntry = Readonly<{
@@ -35,4 +36,7 @@ export type AudioTimeRange = Readonly<{
 
 export type PlaybackOptions = Readonly<{
   includeSustainedAtStart: boolean;
+  audibleTrackIds: ReadonlySet<TrackId>;
 }>;
+
+export type PlayingState = Extract<TransportState, { status: 'playing' }>;

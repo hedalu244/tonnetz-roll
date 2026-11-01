@@ -344,7 +344,7 @@ describe('C06 scene', () => {
     });
   });
 
-  test('applies analysis-track filtering and omits GM percussion', () => {
+  test('shows an invisible edit target last and omits GM percussion', () => {
     const base = createDefaultProject();
     const selectedTrack = {
       id: 'track-2' as TrackId,
@@ -373,7 +373,21 @@ describe('C06 scene', () => {
       makeInput(project, {
         session: {
           ...createDefaultSession(project),
-          analysisTrack: selectedTrack.id,
+          editTrackId: selectedTrack.id,
+          trackViews: {
+            [base.tracks[0]!.id]: {
+              visible: false,
+              locked: true,
+              muted: false,
+              soloed: false,
+            },
+            [selectedTrack.id]: {
+              visible: false,
+              locked: true,
+              muted: false,
+              soloed: false,
+            },
+          },
         },
         view: { ...createDefaultViewConfig(), tonnetzHorizontalRatio: 0.2 },
       }),
@@ -381,6 +395,8 @@ describe('C06 scene', () => {
     const scene = buildScene(input);
 
     expect(scene.roll.notes.map(({ id }) => id)).toEqual(['selected-track']);
+    expect(scene.roll.notes[0]?.editable).toBe(true);
+    expect(scene.roll.notes[0]?.colorIndex).toBe(1);
     expect(scene.roll.notes.every(({ id }) => id !== 'drums-note')).toBe(true);
     expect(
       scene.tonnetz.nodes
@@ -393,6 +409,59 @@ describe('C06 scene', () => {
         .every(({ glow }) => glow === null),
     ).toBe(true);
     expect(input.project).toBe(project);
+  });
+
+  test('treats locked non-target notes as background until they are unlocked', () => {
+    const base = createDefaultProject();
+    const other = { id: 'other' as TrackId, name: 'Other', midiChannel: 1 };
+    const note = makeNote(
+      base,
+      'locked-note',
+      { u: 0, v: 0 },
+      0,
+      480,
+      other.id,
+    );
+    const project: Project = {
+      ...base,
+      tracks: [...base.tracks, other],
+      notes: [note],
+    };
+    const locked = sceneWith(makeInput(project));
+    const rect = locked.roll.notes[0]?.rect;
+    if (rect === undefined) throw new Error('fixture note is not visible');
+    const point = {
+      x: rect.x + rect.width / 2,
+      y: rect.y + rect.height / 2,
+    };
+    expect(hitTest(locked, 'roll', point)).toMatchObject({
+      kind: 'roll-background',
+    });
+
+    const unlocked = sceneWith(
+      makeInput(project, {
+        session: {
+          ...createDefaultSession(project),
+          trackViews: {
+            [other.id]: {
+              visible: true,
+              locked: false,
+              muted: false,
+              soloed: false,
+            },
+          },
+        },
+      }),
+    );
+    const unlockedRect = unlocked.roll.notes[0]?.rect;
+    if (unlockedRect === undefined)
+      throw new Error('fixture note is not visible');
+    expect(
+      hitTest(unlocked, 'roll', {
+        x: unlockedRect.x + unlockedRect.width / 2,
+        y: unlockedRect.y + unlockedRect.height / 2,
+      }),
+    ).toMatchObject({ kind: 'note', id: 'locked-note' });
   });
 
   test('renders preview, ruler heads, and only grid tiers that fit', () => {

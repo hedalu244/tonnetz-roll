@@ -8,7 +8,9 @@ import {
   DEFAULT_TONNETZ_HORIZONTAL,
   createDefaultProject,
   createDefaultSession,
+  createDefaultViewConfig,
   createDefaultSpace,
+  DEFAULT_TRACK_PANEL_COLLAPSED_WIDTH_PX,
 } from '../../src/composition/defaults';
 import { makeMidiNote, validateProject } from '../../src/core/model';
 import { pitchFromMidi } from '../../src/core/pitch';
@@ -16,6 +18,11 @@ import { themeToCssVariables } from '../../src/ui';
 import { deepFreeze } from '../fixtures/project';
 
 describe('composition defaults', () => {
+  test('sets the default collapsed track panel width', () => {
+    expect(DEFAULT_TRACK_PANEL_COLLAPSED_WIDTH_PX).toBe(44);
+    expect(createDefaultViewConfig().trackPanelCollapsedWidthPx).toBe(44);
+  });
+
   test('keeps the scheduler interval shorter than its scheduling horizon', () => {
     const audio = deepFreeze(createDefaultAudioConfig());
     expect(audio.waveform).toBe('triangle');
@@ -38,7 +45,7 @@ describe('composition defaults', () => {
     const session = createDefaultSession(project);
     expect(session.editHead).toBe(0);
     expect(session.selection).toEqual([]);
-    expect(session.analysisTrack).toBe('all');
+    expect(session.trackViews).toEqual({});
     expect(session.headAfterInsert).toBe('drag-start');
     expect(session.snapEnabled).toBe(true);
     expect(session.followPlayback).toBe(true);

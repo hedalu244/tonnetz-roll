@@ -1,9 +1,9 @@
 export type {
-  SceneSize,
   EditSessionPatch,
   EditorSession,
   EditorState,
   EditorViewport,
+  SceneSize,
   HeadAfterInsert,
 } from './editor';
 export {
@@ -26,6 +26,16 @@ export {
   zoomPitch,
   zoomTime,
 } from './viewport';
+export {
+  audibleTrackIds,
+  DEFAULT_TRACK_VIEW,
+  editableSelection,
+  isTrackEditable,
+  isTrackShown,
+  trackRows,
+  trackViewOf,
+} from './tracks';
+export type { TrackRow, TrackView } from './tracks';
 export type {
   EditorAreaLayout,
   ScrollExtent,

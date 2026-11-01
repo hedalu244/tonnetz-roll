@@ -190,6 +190,30 @@ describe('C07 Web Audio port', () => {
     audio.dispose();
   });
 
+  test('cancels only the requested voices and ignores unknown IDs', async () => {
+    FakeAudioContext.latest = null;
+    const audio = createWebAudioPort(createDefaultAudioConfig(), FAKE_CONTEXT);
+    await audio.ensureReady();
+    const context = currentFakeContext();
+    const run = runId('run-selective-cancel');
+    expect(
+      audio.schedule(run, [
+        voicePlan('voice-cancelled', 1, 2),
+        voicePlan('voice-kept', 1, 3),
+      ]).ok,
+    ).toBe(true);
+
+    audio.cancelVoices(
+      run,
+      [voiceId('voice-cancelled'), voiceId('unknown-voice')],
+      audioTime(0),
+    );
+
+    expect(context?.oscillators[0]?.stops).toEqual([2.05, 0.02]);
+    expect(context?.oscillators[1]?.stops).toEqual([3.05]);
+    audio.dispose();
+  });
+
   test('keeps future cancellations registered so an earlier time can shorten them', async () => {
     FakeAudioContext.latest = null;
     const audio = createWebAudioPort(createDefaultAudioConfig(), FAKE_CONTEXT);

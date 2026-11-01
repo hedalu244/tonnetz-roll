@@ -74,6 +74,8 @@ class TestAudioPort implements AudioPort {
     this.cancelled.push(run);
   }
 
+  cancelVoices(): void {}
+
   stopAll(): void {}
   dispose(): void {}
 }
@@ -236,7 +238,7 @@ describe('C12 MIDI load runtime', () => {
         createDefaultSession(after.editor.project).viewport.pitchRowHeight -
         loadedPitchHeight / 2,
     );
-    expect(after.editor.session.analysisTrack).toBe('all');
+    expect(after.editor.session.trackViews).toEqual({});
     expect(after.editor.session.editTrackId).toBe(
       after.editor.project.tracks[0]?.id,
     );
@@ -403,7 +405,7 @@ describe('C12 MIDI load runtime', () => {
     const firstTrack = project.tracks[0];
     if (firstTrack === undefined)
       throw new Error('MIDI track fixture is missing');
-    dispatch(editor, { type: 'set-analysis-track', value: firstTrack.id });
+    dispatch(editor, { type: 'show-only-track', trackId: firstTrack.id });
 
     const after = editor.getSnapshot();
     expect(after.editor.project).toBe(project);
@@ -422,7 +424,7 @@ describe('C12 MIDI load runtime', () => {
       ),
     ).toBe(false);
     expect(audio.scheduled).toEqual(scheduled);
-    dispatch(editor, { type: 'set-analysis-track', value: 'all' });
+    dispatch(editor, { type: 'show-all-tracks' });
     expect(editor.getSnapshot().scene.roll.notes).toHaveLength(2);
     editor.dispose();
   });

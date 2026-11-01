@@ -7,6 +7,8 @@ export type ViewConfig = Readonly<{
   tonnetzAreaWidthPx: number;
   keyboardAreaWidthPx: number;
   rulerHeightPx: number;
+  trackPanelWidthPx: number;
+  trackPanelCollapsedWidthPx: number;
   scrollbarSizePx: number;
   minPitchRowHeightPx: number;
   maxPitchRowHeightPx: number;
@@ -32,6 +34,10 @@ export type ShortcutCommand =
   | 'head-end'
   | 'head-previous-bar'
   | 'head-next-bar'
+  | 'toggle-edit-track-mute'
+  | 'toggle-edit-track-solo'
+  | 'previous-edit-track'
+  | 'next-edit-track'
   | 'cancel';
 
 export type KeyChord = Readonly<{
