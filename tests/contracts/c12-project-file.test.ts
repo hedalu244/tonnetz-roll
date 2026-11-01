@@ -66,6 +66,7 @@ function createRuntime(
       bytes: new Uint8Array([0x4d, 0x54, 0x68, 0x64]),
       diagnostics: [],
     }),
+  decoders: Partial<Pick<EditorPorts, 'decodeMidi' | 'decodeProject'>> = {},
 ): EditorController {
   const audioTime = makeAudioSeconds(0);
   if (!audioTime.ok) throw new Error('zero is a valid audio time');
@@ -97,11 +98,13 @@ function createRuntime(
     },
     timers: { every: () => () => undefined, onFrame: () => () => undefined },
     files,
-    decodeMidi: () => ({
-      ok: false,
-      error: { code: 'InvalidFile', message: 'unused MIDI decoder' },
-    }),
-    decodeProject,
+    decodeMidi:
+      decoders.decodeMidi ??
+      (() => ({
+        ok: false,
+        error: { code: 'InvalidFile', message: 'unused MIDI decoder' },
+      })),
+    decodeProject: decoders.decodeProject ?? decodeProject,
     encodeProject,
     encodeMidi,
     config: NOOP_CONFIG_STORAGE,
@@ -410,5 +413,127 @@ describe('C12 project file runtime', () => {
     expect(editor.getSnapshot().editor).toBe(before);
     expect(editor.getSnapshot().dirty).toBe(true);
     editor.dispose();
+  });
+
+  test('opens dropped MIDI and project files and rejects other extensions', async () => {
+    const midiCalls: Array<Readonly<{ bytes: Uint8Array; title: string }>> = [];
+    const loaded = createDefaultProject();
+    const editor = createRuntime(
+      new DeferredFilePort(),
+      createDefaultProject(),
+      undefined,
+      {
+        decodeMidi: (bytes, options) => {
+          midiCalls.push({
+            bytes: new Uint8Array(bytes),
+            title: options.title,
+          });
+          return ok({ project: loaded, diagnostics: [] });
+        },
+      },
+    );
+
+    for (const extension of ['mid', 'midi']) {
+      const bytes = new Uint8Array([0x4d, 0x54, 0x68, 0x64]);
+      dispatchEditorIntent(editor, {
+        type: 'open-dropped-file',
+        name: `Dropped.${extension}`,
+        bytes,
+      });
+      await flush();
+    }
+    expect(midiCalls.map(({ title }) => title)).toEqual(['Dropped', 'Dropped']);
+    expect(midiCalls[0]?.bytes).toEqual(
+      new Uint8Array([0x4d, 0x54, 0x68, 0x64]),
+    );
+    expect(editor.getSnapshot().fileName).toBe('Dropped');
+
+    const projectBytes = new TextEncoder().encode('master payload');
+    let decodedText: string | undefined;
+    const projectEditor = createRuntime(
+      new DeferredFilePort(),
+      createDefaultProject(),
+      undefined,
+      {
+        decodeProject: (text) => {
+          decodedText = text;
+          return ok({
+            project: loaded,
+            trackViews: Object.freeze({}),
+            diagnostics: [],
+          });
+        },
+      },
+    );
+    dispatchEditorIntent(projectEditor, {
+      type: 'open-dropped-file',
+      name: 'Master.JSON',
+      bytes: projectBytes,
+    });
+    expect(decodedText).toBe('master payload');
+    expect(projectEditor.getSnapshot().fileName).toBe('Master');
+
+    const before = projectEditor.getSnapshot().editor;
+    dispatchEditorIntent(projectEditor, {
+      type: 'open-dropped-file',
+      name: 'notes.txt',
+      bytes: new Uint8Array([1]),
+    });
+    expect(projectEditor.getSnapshot().editor).toBe(before);
+    expect(projectEditor.getSnapshot().notices.at(-1)?.message).toContain(
+      '対応していない',
+    );
+    editor.dispose();
+    projectEditor.dispose();
+  });
+
+  test('holds a dropped file through dirty confirmation and cancellation', () => {
+    const editor = createRuntime();
+    addNote(editor, 60);
+    const before = editor.getSnapshot().editor;
+    const originalBytes = new TextEncoder().encode('held master');
+    let decodedText: string | undefined;
+    const dirtyEditor = createRuntime(
+      new DeferredFilePort(),
+      createDefaultProject(),
+      undefined,
+      {
+        decodeProject: (text) => {
+          decodedText = text;
+          return ok({
+            project: createDefaultProject(),
+            trackViews: {},
+            diagnostics: [],
+          });
+        },
+      },
+    );
+    addNote(dirtyEditor, 60);
+    const dirtyBefore = dirtyEditor.getSnapshot().editor;
+    dispatchEditorIntent(dirtyEditor, {
+      type: 'open-dropped-file',
+      name: 'held.json',
+      bytes: originalBytes,
+    });
+    originalBytes.fill(0);
+    expect(dirtyEditor.getSnapshot().pendingReplace).toBe(true);
+    expect(decodedText).toBeUndefined();
+    dispatchEditorIntent(dirtyEditor, { type: 'confirm-replace' });
+    expect(decodedText).toBe('held master');
+    expect(dirtyEditor.getSnapshot().dirty).toBe(false);
+    expect(dirtyEditor.getSnapshot().fileName).toBe('held');
+
+    dispatchEditorIntent(editor, {
+      type: 'open-dropped-file',
+      name: 'cancel.json',
+      bytes: new TextEncoder().encode('ignored'),
+    });
+    expect(editor.getSnapshot().pendingReplace).toBe(true);
+    dispatchEditorIntent(editor, { type: 'cancel-replace' });
+    expect(editor.getSnapshot().editor).toBe(before);
+    expect(editor.getSnapshot().dirty).toBe(true);
+    expect(dirtyEditor.getSnapshot().editor).not.toBe(dirtyBefore);
+    editor.dispose();
+    dirtyEditor.dispose();
   });
 });

@@ -26,6 +26,8 @@ export type ViewConfig = Readonly<{
   zoomWheelBase: number;
   zoomWheelDelta: number;
   playHeadPageRatio: number;
+  autoScrollMarginPx: number;
+  autoScrollMaxSpeedPxPerFrame: number;
 }>;
 
 export type ShortcutCommand =
@@ -46,6 +48,7 @@ export type ShortcutCommand =
   | 'head-end'
   | 'head-previous-bar'
   | 'head-next-bar'
+  | 'fit-song'
   | 'toggle-edit-track-mute'
   | 'toggle-edit-track-solo'
   | 'previous-edit-track'

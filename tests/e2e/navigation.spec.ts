@@ -125,6 +125,61 @@ test('zooms pitch and drags the time and pitch scrollbars', async ({
   await dragScrollbar('音高のスクロール', 0, 60);
 });
 
+test('fits the song from the toolbar and F shortcut, and pans with the middle button', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto('/');
+  await expect(
+    page.getByRole('heading', { name: 'Tonnetz Roll' }),
+  ).toBeVisible();
+  await expect(page.locator('.time-axis-bar').nth(1)).toBeAttached();
+  const timeSpacing = async () => {
+    const bars = await page
+      .locator('.time-axis-bar')
+      .evaluateAll((elements) =>
+        elements
+          .map((element) => Number(element.getAttribute('x1')))
+          .sort((left, right) => left - right),
+      );
+    if (bars.length < 2) throw new Error('小節線が2本以上必要です。');
+    return (bars[1] ?? 0) - (bars[0] ?? 0);
+  };
+  const initialSpacing = await timeSpacing();
+  await page.getByRole('button', { name: '全体表示' }).click();
+  const fittedSpacing = await timeSpacing();
+  expect(fittedSpacing).toBeLessThan(initialSpacing);
+  await page.getByRole('button', { name: '時間を拡大' }).click();
+  await page.keyboard.press('f');
+  await expect.poll(timeSpacing).toBeCloseTo(fittedSpacing, 0);
+
+  const timeScrollbar = page.getByRole('scrollbar', {
+    name: '時間のスクロール',
+  });
+  const pitchScrollbar = page.getByRole('scrollbar', {
+    name: '音高のスクロール',
+  });
+  const initialTime = Number(await timeScrollbar.getAttribute('aria-valuenow'));
+  const initialPitch = Number(
+    await pitchScrollbar.getAttribute('aria-valuenow'),
+  );
+  const roll = await page.getByTestId('piano-roll-area').boundingBox();
+  if (roll === null) throw new Error('ピアノロールの座標を取得できません。');
+  const start = { x: roll.x + roll.width / 2, y: roll.y + roll.height / 2 };
+  await page.mouse.move(start.x, start.y);
+  await page.mouse.down({ button: 'middle' });
+  await page.mouse.move(start.x - 90, start.y - 45, { steps: 4 });
+  await page.mouse.up({ button: 'middle' });
+  await expect
+    .poll(async () => Number(await timeScrollbar.getAttribute('aria-valuenow')))
+    .toBeGreaterThan(initialTime);
+  await expect
+    .poll(async () =>
+      Number(await pitchScrollbar.getAttribute('aria-valuenow')),
+    )
+    .toBeGreaterThan(initialPitch);
+});
+
 test('toggles playback follow mode from the toolbar', async ({ page }) => {
   await page.goto('/');
   const follow = page.getByRole('button', { name: '追従: ON' });

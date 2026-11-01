@@ -184,11 +184,29 @@ describe('C06 scene', () => {
     ).toEqual({ kind: 'velocity-stem', id: 'second' });
   });
 
-  test('passes the current marquee rectangle through the roll scene', () => {
-    const marquee = { x: 20, y: 30, width: 40, height: 25 };
-    const scene = sceneWith(makeInput(createDefaultProject(), { marquee }));
+  test('clips the marquee rectangle to the roll scene', () => {
+    const input = makeInput();
+    const roll = buildViewGeometry(
+      input.project,
+      input.session,
+      input.view,
+      input.size,
+      input.midiReference,
+    ).layout.roll;
+    const marquee = {
+      x: roll.x - 10,
+      y: roll.y + 5,
+      width: 40,
+      height: 25,
+    };
+    const scene = sceneWith({ ...input, marquee });
 
-    expect(scene.roll.marquee).toEqual(marquee);
+    expect(scene.roll.marquee).toEqual({
+      x: roll.x,
+      y: roll.y + 5,
+      width: 30,
+      height: 25,
+    });
   });
 
   test('keeps grid lines with snapping disabled and hides cells below minimum spacing', () => {

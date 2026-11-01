@@ -1,4 +1,5 @@
-import { memo, useEffect, useRef } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import type { CSSProperties, PointerEvent } from 'react';
 import type {
   EditorIntent,
@@ -7,6 +8,7 @@ import type {
 import type { ViewConfig } from '../application/config';
 import { hitTest, rulerMarkLabelRect } from '../application/scene';
 import type { EditorArea, EditorScene } from '../application/scene';
+import { ContextMenu } from './ContextMenu';
 
 export type EditorViewProps = Readonly<{
   scene: EditorScene;
@@ -14,6 +16,10 @@ export type EditorViewProps = Readonly<{
   onIntent: (intent: EditorIntent) => void;
   viewConfig: ViewConfig;
   notePaletteLength: number;
+  dragThresholdPx: number;
+  selectionCount: number;
+  canPaste: boolean;
+  playing: boolean;
 }>;
 
 function noteColorStyle(
@@ -545,9 +551,28 @@ export const EditorView = memo(function EditorView({
   onIntent,
   viewConfig,
   notePaletteLength,
+  dragThresholdPx,
+  selectionCount,
+  canPaste,
+  playing,
 }: EditorViewProps) {
   const { layout } = scene.geometry;
   const svgRef = useRef<SVGSVGElement>(null);
+  const rightPress = useRef<{
+    pointerId: number;
+    point: Readonly<{ x: number; y: number }>;
+    dragged: boolean;
+    released: boolean;
+  } | null>(null);
+  const middlePan = useRef<{
+    pointerId: number;
+    area: 'tonnetz' | 'keyboard' | 'roll';
+    point: Readonly<{ x: number; y: number }>;
+  } | null>(null);
+  const [contextMenu, setContextMenu] = useState<Readonly<{
+    x: number;
+    y: number;
+  }> | null>(null);
   const pointFromEvent = (event: {
     clientX: number;
     clientY: number;
@@ -640,12 +665,29 @@ export const EditorView = memo(function EditorView({
       aria-label="Tonnetz Roll エディタ"
       style={{ touchAction: 'none', userSelect: 'none' }}
       onPointerDown={(event) => {
-        if ((event.button !== 0 && event.button !== 2) || !event.isPrimary)
-          return;
+        if (!event.isPrimary) return;
         const point = pointFromEvent(event);
         const area = areaAtPoint(scene, point);
         if (area === null) return;
+        if (event.button === 1) {
+          if (area !== 'tonnetz' && area !== 'keyboard' && area !== 'roll')
+            return;
+          event.preventDefault();
+          rightPress.current = null;
+          middlePan.current = { pointerId: event.pointerId, area, point };
+          event.currentTarget.setPointerCapture(event.pointerId);
+          return;
+        }
+        if (event.button !== 0 && event.button !== 2) return;
         if (event.button === 2 && area !== 'roll' && area !== 'ruler') return;
+        if (event.button === 2 && area === 'roll')
+          rightPress.current = {
+            pointerId: event.pointerId,
+            point,
+            dragged: false,
+            released: false,
+          };
+        else rightPress.current = null;
         event.currentTarget.setPointerCapture(event.pointerId);
         onIntent({
           type: 'pointer-down',
@@ -657,9 +699,24 @@ export const EditorView = memo(function EditorView({
         });
       }}
       onPointerMove={(event) => {
-        if (event.button === 2) {
-          onIntent({ type: 'cancel-gesture', reason: 'right-button' });
+        const point = pointFromEvent(event);
+        const pan = middlePan.current;
+        if (pan !== null && pan.pointerId === event.pointerId) {
+          const deltaX = pan.point.x - point.x;
+          const deltaY = pan.point.y - point.y;
+          if (pan.area === 'roll' && deltaX !== 0)
+            onIntent({ type: 'scroll-time', deltaX });
+          if (deltaY !== 0) onIntent({ type: 'scroll-pitch', deltaY });
+          middlePan.current = { ...pan, point };
           return;
+        }
+        const press = rightPress.current;
+        if (press !== null && press.pointerId === event.pointerId) {
+          if (
+            Math.hypot(point.x - press.point.x, point.y - press.point.y) >
+            dragThresholdPx
+          )
+            press.dragged = true;
         }
         if (!gestureActive) {
           const point = pointFromEvent(event);
@@ -680,11 +737,29 @@ export const EditorView = memo(function EditorView({
         onIntent({
           type: 'pointer-move',
           pointerId: event.pointerId,
-          point: pointFromEvent(event),
+          point,
           modifiers: modifiersFromEvent(event),
         });
       }}
       onPointerUp={(event) => {
+        if (middlePan.current?.pointerId === event.pointerId) {
+          middlePan.current = null;
+          return;
+        }
+        if (
+          event.button === 2 &&
+          rightPress.current?.pointerId === event.pointerId
+        ) {
+          rightPress.current.released = true;
+          const point = pointFromEvent(event);
+          if (
+            Math.hypot(
+              point.x - rightPress.current.point.x,
+              point.y - rightPress.current.point.y,
+            ) > dragThresholdPx
+          )
+            rightPress.current.dragged = true;
+        }
         onIntent({
           type: 'pointer-up',
           pointerId: event.pointerId,
@@ -697,13 +772,37 @@ export const EditorView = memo(function EditorView({
         if (areaAtPoint(scene, point) === 'roll')
           onIntent({ type: 'note-double-click', point });
       }}
-      onContextMenu={(event) => event.preventDefault()}
-      onPointerCancel={() =>
-        onIntent({ type: 'cancel-gesture', reason: 'pointer-cancel' })
-      }
-      onLostPointerCapture={() =>
-        onIntent({ type: 'cancel-gesture', reason: 'capture-lost' })
-      }
+      onAuxClick={(event) => {
+        if (event.button === 1) event.preventDefault();
+      }}
+      onContextMenu={(event) => {
+        event.preventDefault();
+        const press = rightPress.current;
+        const point = pointFromEvent(event);
+        if (
+          areaAtPoint(scene, point) === 'roll' &&
+          press !== null &&
+          press.released &&
+          !press.dragged &&
+          Math.hypot(point.x - press.point.x, point.y - press.point.y) <=
+            dragThresholdPx
+        ) {
+          onIntent({ type: 'select-note-at', point });
+          setContextMenu({ x: event.clientX, y: event.clientY });
+        } else {
+          setContextMenu(null);
+        }
+        rightPress.current = null;
+      }}
+      onPointerCancel={() => {
+        if (middlePan.current !== null) middlePan.current = null;
+        else onIntent({ type: 'cancel-gesture', reason: 'pointer-cancel' });
+        rightPress.current = null;
+      }}
+      onLostPointerCapture={() => {
+        if (middlePan.current !== null) middlePan.current = null;
+        else onIntent({ type: 'cancel-gesture', reason: 'capture-lost' });
+      }}
     >
       <defs>
         <clipPath id="tonnetz-clip">
@@ -788,6 +887,18 @@ export const EditorView = memo(function EditorView({
           {scene.roll.previewLabel.endLabel}
         </text>
       )}
+      {contextMenu !== null &&
+        createPortal(
+          <ContextMenu
+            position={contextMenu}
+            selectionCount={selectionCount}
+            canPaste={canPaste}
+            playing={playing}
+            onIntent={onIntent}
+            onClose={() => setContextMenu(null)}
+          />,
+          document.body,
+        )}
     </svg>
   );
 });

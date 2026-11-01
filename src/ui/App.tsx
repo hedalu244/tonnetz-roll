@@ -16,6 +16,7 @@ export type AppProps = Readonly<{
   controller: EditorController;
   keymap: Keymap;
   viewConfig: ViewConfig;
+  dragThresholdPx: number;
   notePaletteLength: number;
   meterDenominators: readonly number[];
 }>;
@@ -24,6 +25,7 @@ export function App({
   controller,
   keymap,
   viewConfig,
+  dragThresholdPx,
   notePaletteLength,
   meterDenominators,
 }: AppProps) {
@@ -38,6 +40,8 @@ export function App({
   const pasteUnlockDialog = useRef<HTMLDialogElement>(null);
   const tempoInput = useRef<HTMLInputElement>(null);
   const meterNumeratorInput = useRef<HTMLInputElement>(null);
+  const fileDragDepth = useRef(0);
+  const [fileDragActive, setFileDragActive] = useState(false);
   const [tempoDraft, setTempoDraft] = useState(() =>
     formatBpm(snapshot.headTempo.bpm),
   );
@@ -120,7 +124,48 @@ export function App({
   };
 
   return (
-    <main className="app-shell">
+    <main
+      className={`app-shell${fileDragActive ? ' app-shell--file-dragging' : ''}`}
+      onDragEnter={(event) => {
+        if (!Array.from(event.dataTransfer.types).includes('Files')) return;
+        event.preventDefault();
+        fileDragDepth.current += 1;
+        setFileDragActive(true);
+      }}
+      onDragOver={(event) => {
+        if (!Array.from(event.dataTransfer.types).includes('Files')) return;
+        event.preventDefault();
+        event.dataTransfer.dropEffect = 'copy';
+      }}
+      onDragLeave={(event) => {
+        if (!Array.from(event.dataTransfer.types).includes('Files')) return;
+        fileDragDepth.current = Math.max(0, fileDragDepth.current - 1);
+        if (fileDragDepth.current === 0) setFileDragActive(false);
+      }}
+      onDrop={(event) => {
+        event.preventDefault();
+        fileDragDepth.current = 0;
+        setFileDragActive(false);
+        const file = event.dataTransfer.files.item(0);
+        if (file === null) return;
+        void file
+          .arrayBuffer()
+          .then((buffer) => {
+            dispatch({
+              type: 'open-dropped-file',
+              name: file.name,
+              bytes: new Uint8Array(buffer),
+            });
+          })
+          .catch(() => {
+            dispatch({
+              type: 'open-dropped-file',
+              name: file.name,
+              bytes: new Uint8Array(),
+            });
+          });
+      }}
+    >
       <header className="toolbar">
         <h1>Tonnetz Roll</h1>
         <div className="toolbar-controls">
@@ -445,6 +490,12 @@ export function App({
           >
             ↑
           </button>
+          <button
+            type="button"
+            onClick={() => dispatch({ type: 'shortcut', command: 'fit-song' })}
+          >
+            全体表示
+          </button>
           <label className="snap-control">
             スナップ間隔
             <select
@@ -632,6 +683,10 @@ export function App({
             gestureActive={snapshot.gestureActive}
             onIntent={onIntent}
             viewConfig={viewConfig}
+            dragThresholdPx={dragThresholdPx}
+            selectionCount={snapshot.editor.session.selection.length}
+            canPaste={snapshot.canPaste}
+            playing={snapshot.playing}
             notePaletteLength={notePaletteLength}
           />
           {snapshot.scene.scroll !== null && (

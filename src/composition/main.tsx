@@ -100,6 +100,7 @@ async function startApplication(): Promise<void> {
         controller={controller}
         keymap={config.keymap}
         viewConfig={view}
+        dragThresholdPx={interaction.dragThresholdPx}
         notePaletteLength={theme.notePalette.length}
         meterDenominators={DEFAULT_METER_DENOMINATORS}
       />

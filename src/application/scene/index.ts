@@ -27,6 +27,7 @@ export type {
 export {
   buildScene,
   buildViewGeometry,
+  editableNoteRects,
   formatBpm,
   GM_PERCUSSION_CHANNEL,
   hitTest,

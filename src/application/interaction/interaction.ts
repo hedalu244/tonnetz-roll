@@ -282,6 +282,7 @@ export type EditorIntent =
       point: Point;
       modifiers: GestureModifiers;
     }>
+  | Readonly<{ type: 'select-note-at'; point: Point }>
   | Readonly<{ type: 'note-double-click'; point: Point }>
   | Readonly<{ type: 'cancel-gesture'; reason: CancelReason }>
   | Readonly<{ type: 'app-hidden' }>
@@ -290,6 +291,7 @@ export type EditorIntent =
   | Readonly<{ type: 'save-project' }>
   | Readonly<{ type: 'save-project-as' }>
   | Readonly<{ type: 'open-midi' }>
+  | Readonly<{ type: 'open-dropped-file'; name: string; bytes: Uint8Array }>
   | Readonly<{ type: 'export-midi' }>
   | Readonly<{ type: 'confirm-replace' }>
   | Readonly<{ type: 'cancel-replace' }>
@@ -1385,6 +1387,7 @@ const SHORTCUT_COMMANDS: readonly ShortcutCommand[] = Object.freeze([
   'head-end',
   'head-previous-bar',
   'head-next-bar',
+  'fit-song',
   'toggle-edit-track-mute',
   'toggle-edit-track-solo',
   'previous-edit-track',

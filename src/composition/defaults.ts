@@ -97,6 +97,8 @@ export const DEFAULT_ZOOM_BUTTON_FACTOR = 1.25 satisfies number;
 export const DEFAULT_ZOOM_WHEEL_BASE = 1.2 satisfies number;
 export const DEFAULT_ZOOM_WHEEL_DELTA = 100 satisfies number;
 export const DEFAULT_PLAY_HEAD_PAGE_RATIO = 0.1 satisfies number;
+export const DEFAULT_AUTO_SCROLL_MARGIN_PX = 24 satisfies number;
+export const DEFAULT_AUTO_SCROLL_MAX_SPEED_PX_PER_FRAME = 16 satisfies number;
 
 export function createDefaultKeymap(): Keymap {
   const chord = (
@@ -148,6 +150,7 @@ export function createDefaultKeymap(): Keymap {
     'head-end': Object.freeze([chord('End')]),
     'head-previous-bar': Object.freeze([chord('ArrowLeft', { ctrl: true })]),
     'head-next-bar': Object.freeze([chord('ArrowRight', { ctrl: true })]),
+    'fit-song': Object.freeze([chord('f')]),
     'toggle-edit-track-mute': Object.freeze([chord('m')]),
     'toggle-edit-track-solo': Object.freeze([chord('s')]),
     'previous-edit-track': Object.freeze([chord('PageUp', { alt: true })]),
@@ -299,6 +302,8 @@ export function createDefaultViewConfig(): ViewConfig {
     zoomWheelBase: DEFAULT_ZOOM_WHEEL_BASE,
     zoomWheelDelta: DEFAULT_ZOOM_WHEEL_DELTA,
     playHeadPageRatio: DEFAULT_PLAY_HEAD_PAGE_RATIO,
+    autoScrollMarginPx: DEFAULT_AUTO_SCROLL_MARGIN_PX,
+    autoScrollMaxSpeedPxPerFrame: DEFAULT_AUTO_SCROLL_MAX_SPEED_PX_PER_FRAME,
   });
 }
 

@@ -157,6 +157,63 @@ test('moves, resizes, copies, and deletes piano-roll notes', async ({
   await expect(page.locator('.piano-note')).toHaveCount(1);
 });
 
+test('duplicates a note from the right-click menu', async ({ page }) => {
+  await page.goto('/');
+  await openNoteEditMidi(page);
+  const note = page
+    .locator('.piano-note[data-midi="60"] .piano-note-shape')
+    .first();
+  const bounds = await note.boundingBox();
+  if (bounds === null) throw new Error('右クリックするノートがありません。');
+  await page.mouse.click(
+    bounds.x + bounds.width / 2,
+    bounds.y + bounds.height / 2,
+    { button: 'right' },
+  );
+  const menu = page.getByRole('menu', { name: '編集メニュー' });
+  await expect(menu).toBeVisible();
+  await menu.getByRole('menuitem', { name: '複製' }).click();
+  await expect(page.locator('.piano-note[data-midi="60"]')).toHaveCount(2);
+  await expect(menu).toBeHidden();
+});
+
+test('keeps a note drag active while the pointer passes the roll edge', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto('/');
+  await openNoteEditMidi(page);
+  const roll = await page.getByTestId('piano-roll-area').boundingBox();
+  const note = await page
+    .locator('.piano-note[data-midi="60"] .piano-note-shape')
+    .boundingBox();
+  const scrollbar = page.getByRole('scrollbar', { name: '時間のスクロール' });
+  if (roll === null || note === null)
+    throw new Error('ドラッグするノートの座標を取得できません。');
+  const initialScroll = Number(await scrollbar.getAttribute('aria-valuenow'));
+  const point = {
+    x: note.x + note.width / 2,
+    y: note.y + note.height / 2,
+  };
+  await page.mouse.move(point.x, point.y);
+  await page.mouse.down();
+  await page.mouse.move(roll.x + roll.width - 2, point.y, { steps: 8 });
+  await expect
+    .poll(async () => Number(await scrollbar.getAttribute('aria-valuenow')))
+    .toBeGreaterThan(initialScroll);
+  await page.mouse.move(roll.x + roll.width + 6, point.y, { steps: 4 });
+  await page.mouse.up();
+  await page.keyboard.press('Control+z');
+  const scrollbarBounds = await scrollbar.boundingBox();
+  if (scrollbarBounds === null)
+    throw new Error('時間スクロールバーの座標を取得できません。');
+  await page.mouse.click(scrollbarBounds.x + 1, scrollbarBounds.y + 1);
+  await expect
+    .poll(async () => Number(await scrollbar.getAttribute('aria-valuenow')))
+    .toBe(0);
+  await expect(page.locator('.piano-note[data-midi="60"]')).toHaveCount(1);
+});
+
 test('edits notes with shortcuts, copies and duplicates, and confirms source-track unlock', async ({
   page,
 }) => {

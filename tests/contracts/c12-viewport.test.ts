@@ -3,6 +3,7 @@ import type { AudioPort, TimerPort } from '../../src/ports';
 import {
   clampViewport,
   editorAreaLayout,
+  fitViewportToSong,
   pageViewportToHead,
   panTonnetz,
   scrollExtents,
@@ -562,6 +563,58 @@ describe('C12 viewport', () => {
       size: { width: 1100, height: 3000 },
     });
     expect(resized.ok && resized.value.scrollY).toBe(0);
+  });
+
+  test('fits the song duration and visible pitch range with octave margins', () => {
+    const project = createDefaultProject();
+    const song = deepFreeze({
+      ...project,
+      notes: [noteAt(project, 'fit-note', { u: 0, v: 0 }, 1920)],
+    });
+    const input = context(song);
+    const viewport = createDefaultSession(song).viewport;
+    const result = fitViewportToSong(viewport, input, { min: 60, max: 72 });
+    const roll = editorAreaLayout(input.view, input.size, false).roll;
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+
+    expect(result.value.scrollTick).toBe(0);
+    expect(result.value.pixelsPerTick).toBeCloseTo(roll.width / 1920, 12);
+    expect(result.value.pitchRowHeight).toBeCloseTo(roll.height / 37, 12);
+    expect(
+      (127 - 66) * result.value.pitchRowHeight - roll.height / 2,
+    ).toBeCloseTo(result.value.scrollY, 10);
+  });
+
+  test('fits within configured pitch row bounds and uses eight bars for empty songs', () => {
+    const project = createDefaultProject();
+    const input = context(project);
+    const viewport = createDefaultSession(project).viewport;
+    const roll = editorAreaLayout(input.view, input.size, false).roll;
+    const lowerBound = fitViewportToSong(viewport, input, { min: 0, max: 127 });
+    const upperBound = fitViewportToSong(
+      viewport,
+      {
+        ...input,
+        size: { width: 1100, height: 5000 },
+      },
+      { min: 60, max: 60 },
+    );
+    const empty = fitViewportToSong(viewport, input, null);
+    expect(lowerBound.ok && lowerBound.value.pitchRowHeight).toBe(
+      input.view.minPitchRowHeightPx,
+    );
+    expect(upperBound.ok && upperBound.value.pitchRowHeight).toBe(
+      input.view.maxPitchRowHeightPx,
+    );
+    expect(empty.ok).toBe(true);
+    if (empty.ok) {
+      expect(empty.value.scrollTick).toBe(0);
+      expect(empty.value.pixelsPerTick).toBeCloseTo(
+        roll.width / (8 * 4 * project.ppq),
+        12,
+      );
+    }
   });
 
   test('pages the head from either side and keeps Tonnetz pan pure', () => {

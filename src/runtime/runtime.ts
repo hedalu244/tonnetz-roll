@@ -5,15 +5,19 @@ import {
   commitEdit,
   createEditorState,
   editorAreaLayout,
+  fitViewportToSong,
   pageViewportToHead,
   panTonnetz,
+  pitchScrollForCenter,
   redo,
   audibleTrackIds,
   editableSelection,
   isTrackEditable,
+  isTrackShown,
   trackRows,
   trackViewOf,
   scrollToRatio,
+  scrollExtents,
   scrollPitch,
   scrollTime,
   undo,
@@ -34,7 +38,7 @@ import type {
   ViewConfig,
 } from '../application/config';
 import { applyConfigPatch } from '../application/config';
-import { buildScene, hitTest } from '../application/scene';
+import { buildScene, editableNoteRects, hitTest } from '../application/scene';
 import type { EditorScene, Hit, SceneSize } from '../application/scene';
 import {
   gestureMarquee,
@@ -84,7 +88,6 @@ import {
   makeVoiceId,
   GM_PERCUSSION_CHANNEL,
   MIDI_CHANNEL_MAX,
-  MIDI_NOTE_MAX,
   isPercussionTrack,
   type MeterPoint,
   type TempoPoint,
@@ -188,7 +191,26 @@ export type EditorInitialState = Readonly<{
 const IDLE_GESTURE: GestureState = Object.freeze({ status: 'idle' });
 const IDLE_HEAD_SCRUB: HeadScrubState = Object.freeze({ status: 'idle' });
 const STOPPED_TRANSPORT: TransportState = Object.freeze({ status: 'stopped' });
-type PendingReplacement = 'new' | 'open-project' | 'open-midi' | null;
+type PendingReplacement =
+  'new' | 'open-project' | 'open-midi' | 'dropped-file' | null;
+type PendingDroppedFile = Readonly<{
+  kind: 'project' | 'midi';
+  file: OpenedFile;
+  projection: ReturnType<typeof representativeProjection> | null;
+}>;
+type OpenFileProjection = Readonly<{
+  operation: number;
+  value: ReturnType<typeof representativeProjection> | null;
+}>;
+
+type AutoScrollState = {
+  pointerId: number;
+  point: Point;
+  modifiers: GestureModifiers;
+  offsetX: number;
+  offsetY: number;
+  cleanup: (() => void) | null;
+};
 
 function samePoint(left: Point, right: Point): boolean {
   return left.x === right.x && left.y === right.y;
@@ -319,6 +341,9 @@ export function createEditor(
   let auditionStartedAt: AudioSeconds | null = null;
   let auditionReleased = false;
   let pendingReplacement: PendingReplacement = null;
+  let pendingDroppedFile: PendingDroppedFile | null = null;
+  let openFileProjection: OpenFileProjection | null = null;
+  let autoScroll: AutoScrollState | null = null;
   let clipboard: readonly Note[] = Object.freeze([]);
   let pendingPasteUnlock: readonly TrackId[] | null = null;
   let pendingPasteNotes: readonly Note[] | null = null;
@@ -335,6 +360,16 @@ export function createEditor(
 
   function isGestureActive(): boolean {
     return gesture.status === 'active' || headScrub.status === 'active';
+  }
+
+  function sceneMarquee(): Rect | null {
+    const marquee = gestureMarquee(gesture);
+    if (marquee === null) return null;
+    return Object.freeze({
+      ...marquee,
+      x: marquee.x - (autoScroll?.offsetX ?? 0),
+      y: marquee.y - (autoScroll?.offsetY ?? 0),
+    });
   }
 
   function makeScene(): EditorScene {
@@ -358,7 +393,7 @@ export function createEditor(
       previews: gesturePreviews(gesture),
       hiddenNoteIds: gestureHiddenNoteIds(gesture),
       velocityPreview: gestureVelocities(gesture),
-      marquee: gestureMarquee(gesture),
+      marquee: sceneMarquee(),
       displayHead: playHead ?? movingHead ?? editor.session.editHead,
       playHead,
       view: initial.view,
@@ -1272,6 +1307,109 @@ export function createEditor(
     );
   }
 
+  function stopAutoScroll(): void {
+    const active = autoScroll;
+    autoScroll = null;
+    active?.cleanup?.();
+  }
+
+  function edgeSpeed(
+    position: number,
+    start: number,
+    end: number,
+    margin: number,
+    maximum: number,
+  ): number {
+    if (position < start + margin)
+      return -maximum * Math.min(1, (start + margin - position) / margin);
+    if (position > end - margin)
+      return maximum * Math.min(1, (position - (end - margin)) / margin);
+    return 0;
+  }
+
+  function runAutoScrollFrame(state: AutoScrollState): void {
+    if (
+      autoScroll !== state ||
+      gesture.status !== 'active' ||
+      (gesture.kind !== 'note-edit' && gesture.kind !== 'marquee')
+    ) {
+      stopAutoScroll();
+      return;
+    }
+    const bounds = makeScene().geometry.layout.roll;
+    const margin = initial.view.autoScrollMarginPx;
+    const maximum = initial.view.autoScrollMaxSpeedPxPerFrame;
+    if (
+      !Number.isFinite(margin) ||
+      margin <= 0 ||
+      !Number.isFinite(maximum) ||
+      maximum <= 0
+    )
+      return;
+    const deltaX = edgeSpeed(
+      state.point.x,
+      bounds.x,
+      bounds.x + bounds.width,
+      margin,
+      maximum,
+    );
+    const deltaY = edgeSpeed(
+      state.point.y,
+      bounds.y,
+      bounds.y + bounds.height,
+      margin,
+      maximum,
+    );
+    if (deltaX === 0 && deltaY === 0) return;
+
+    const previousViewport = editor.session.viewport;
+    const context = viewportContext();
+    const horizontal = scrollTime(previousViewport, context, deltaX);
+    if (!horizontal.ok) return;
+    const vertical = scrollPitch(horizontal.value, context, deltaY);
+    if (!vertical.ok || vertical.value === previousViewport) return;
+    updateSession({ viewport: vertical.value });
+    state.offsetX +=
+      (vertical.value.scrollTick - previousViewport.scrollTick) *
+      previousViewport.pixelsPerTick;
+    state.offsetY += vertical.value.scrollY - previousViewport.scrollY;
+    applyGestureInput({
+      type: 'move',
+      pointerId: state.pointerId,
+      point: state.point,
+      modifiers: state.modifiers,
+    });
+    publishSnapshot();
+  }
+
+  function startAutoScroll(
+    pointerId: number,
+    point: Point,
+    modifiers: GestureModifiers,
+  ): void {
+    if (
+      gesture.status !== 'active' ||
+      (gesture.kind !== 'note-edit' && gesture.kind !== 'marquee')
+    )
+      return;
+    stopAutoScroll();
+    const state: AutoScrollState = {
+      pointerId,
+      point,
+      modifiers,
+      offsetX: 0,
+      offsetY: 0,
+      cleanup: null,
+    };
+    autoScroll = state;
+    try {
+      state.cleanup = ports.timers.onFrame(() => runAutoScrollFrame(state));
+    } catch {
+      autoScroll = null;
+      addNotice('自動スクロールを開始できませんでした。');
+    }
+  }
+
   function applyGestureInput(
     input:
       | Readonly<{
@@ -1288,12 +1426,29 @@ export function createEditor(
         }>
       | Readonly<{ type: 'cancel'; reason: CancelReason }>,
   ): void {
-    const transition = reduceGesture(gesture, input);
+    let gestureInput = input;
+    const auto = autoScroll;
+    if (input.type === 'cancel') {
+      stopAutoScroll();
+    } else if (auto !== null && input.pointerId === auto.pointerId) {
+      auto.point = input.point;
+      auto.modifiers = input.modifiers;
+      gestureInput = {
+        ...input,
+        point: Object.freeze({
+          x: input.point.x + auto.offsetX,
+          y: input.point.y + auto.offsetY,
+        }),
+      };
+      if (input.type === 'end') stopAutoScroll();
+    }
+    const transition = reduceGesture(gesture, gestureInput);
     const nextGesture =
       input.type === 'move' && sameGesturePreview(gesture, transition.state)
         ? gesture
         : transition.state;
     gesture = nextGesture;
+    if (gesture.status !== 'active') stopAutoScroll();
     handleAudition(transition.audition);
 
     if (transition.commit !== null) {
@@ -1403,16 +1558,21 @@ export function createEditor(
     return result.value;
   }
 
-  function centeredScrollY(project: Project): number {
-    const pitchedTrackIds = new Set(
+  function pitchRangeOfVisibleTracks(
+    project: Project,
+    session: EditorSession,
+  ): Readonly<{ min: number; max: number }> | null {
+    const visiblePitchTrackIds = new Set(
       project.tracks
-        .filter((track) => !isPercussionTrack(track))
+        .filter(
+          (track) => !isPercussionTrack(track) && isTrackShown(session, track),
+        )
         .map(({ id }) => id),
     );
     let minMidi = Number.POSITIVE_INFINITY;
     let maxMidi = Number.NEGATIVE_INFINITY;
     for (const note of project.notes) {
-      if (!pitchedTrackIds.has(note.trackId)) continue;
+      if (!visiblePitchTrackIds.has(note.trackId)) continue;
       const result = pitchToMidi(
         project.space,
         note.pitch,
@@ -1422,23 +1582,28 @@ export function createEditor(
       minMidi = Math.min(minMidi, result.value);
       maxMidi = Math.max(maxMidi, result.value);
     }
-    const pitchCenter = Number.isFinite(minMidi)
-      ? (minMidi + maxMidi) / 2
-      : initial.midiReference.note;
+    return Number.isFinite(minMidi)
+      ? Object.freeze({ min: minMidi, max: maxMidi })
+      : null;
+  }
+
+  function centeredScrollY(
+    project: Project,
+    trackViews: Readonly<Record<TrackId, TrackView>>,
+  ): number {
+    const range = pitchRangeOfVisibleTracks(project, {
+      ...editor.session,
+      trackViews,
+    });
+    const pitchCenter =
+      range === null ? initial.midiReference.note : (range.min + range.max) / 2;
     const rowHeight = editor.session.viewport.pitchRowHeight;
     const pitchHeight = editorAreaLayout(
       initial.view,
       size,
       editor.session.velocityLaneVisible,
     ).roll.height;
-    const maxScrollY = Math.max(0, 128 * rowHeight - pitchHeight);
-    return Math.max(
-      0,
-      Math.min(
-        maxScrollY,
-        (MIDI_NOTE_MAX - pitchCenter) * rowHeight - pitchHeight / 2,
-      ),
-    );
+    return pitchScrollForCenter(pitchCenter, rowHeight, pitchHeight);
   }
 
   function replaceProject(
@@ -1472,7 +1637,7 @@ export function createEditor(
         pixelsPerTick:
           (editor.session.viewport.pixelsPerTick * editor.project.ppq) /
           project.ppq,
-        scrollY: centeredScrollY(project),
+        scrollY: centeredScrollY(project, trackViews),
       },
     };
     const viewport = clampViewport(session.viewport, {
@@ -1509,12 +1674,15 @@ export function createEditor(
 
   function startFileOpen(kind: 'project' | 'midi'): void {
     const operation = ++fileOpenOperation;
-    const transform = snapshot.scene.geometry.tonnetz;
-    const projection =
-      kind === 'midi' && transform !== null
-        ? representativeProjection(transform)
-        : null;
+    openFileProjection = Object.freeze({
+      operation,
+      value:
+        snapshot.scene.geometry.tonnetz === null
+          ? null
+          : representativeProjection(snapshot.scene.geometry.tonnetz),
+    });
     pendingReplacement = null;
+    pendingDroppedFile = null;
     stopForFileOpen();
 
     void (async () => {
@@ -1542,113 +1710,159 @@ export function createEditor(
         publishSnapshot();
         return;
       }
-      if (kind === 'midi' && projection === null) {
+      applyOpenedFile(kind, opened.value, operation);
+    })();
+  }
+
+  function applyOpenedFile(
+    kind: 'project' | 'midi',
+    file: OpenedFile,
+    operation: number,
+  ): void {
+    if (disposed || operation !== fileOpenOperation) return;
+    if (!loading) stopForFileOpen();
+    pendingReplacement = null;
+    pendingDroppedFile = null;
+    const openedProjection =
+      openFileProjection?.operation === operation
+        ? openFileProjection.value
+        : snapshot.scene.geometry.tonnetz === null
+          ? null
+          : representativeProjection(snapshot.scene.geometry.tonnetz);
+    openFileProjection = null;
+    const projection = kind === 'midi' ? openedProjection : null;
+    if (kind === 'midi') {
+      if (projection === null) {
         loading = false;
         addNotice('現在の表示設定では音高の代表座標を求められません。');
         publishSnapshot();
         return;
       }
-
-      if (kind === 'midi') {
-        let idPrefix: string;
-        try {
-          idPrefix = `midi-${ports.nextNoteId()}`;
-        } catch {
-          loading = false;
-          addNotice('MIDI 読み込み用の ID を作成できませんでした。');
-          publishSnapshot();
-          return;
-        }
-
-        let decoded: ReturnType<MidiDecoder>;
-        try {
-          const title =
-            opened.value.name.replace(/\.(mid|midi)$/i, '') ||
-            opened.value.name;
-          decoded = ports.decodeMidi(opened.value.bytes, {
-            space: editor.project.space,
-            projection: projection!,
-            midiReference: initial.midiReference,
-            idPrefix,
-            title,
-          });
-        } catch {
-          decoded = {
-            ok: false,
-            error: {
-              code: 'InvalidFile',
-              message: 'MIDI ファイルを解析できませんでした。',
-            },
-          };
-        }
-        if (disposed || operation !== fileOpenOperation) return;
+      let idPrefix: string;
+      try {
+        idPrefix = `midi-${ports.nextNoteId()}`;
+      } catch {
         loading = false;
-        if (!decoded.ok) {
-          addNotice(decoded.error.message);
-          publishSnapshot();
-          return;
-        }
-
-        const title =
-          opened.value.name.replace(/\.(mid|midi)$/i, '') || opened.value.name;
-        replaceProject(
-          decoded.value.project,
-          Object.freeze({}),
-          title,
-          false,
-          '読み込んだ MIDI にトラックがありません。',
-        );
-        for (const diagnostic of decoded.value.diagnostics) {
-          addNotice(diagnostic.message, diagnostic.severity);
-        }
-      } else {
-        let decoded: ReturnType<ProjectDecoder>;
-        try {
-          decoded = ports.decodeProject(
-            new TextDecoder().decode(opened.value.bytes),
-          );
-        } catch {
-          decoded = {
-            ok: false,
-            error: {
-              code: 'InvalidJson',
-              message: 'プロジェクトの JSON を解析できませんでした。',
-            },
-          };
-        }
-        if (disposed || operation !== fileOpenOperation) return;
-        loading = false;
-        if (!decoded.ok) {
-          addNotice(decoded.error.message);
-          publishSnapshot();
-          return;
-        }
-        const capabilities = inspectPitchSpace(decoded.value.project.space);
-        if (!capabilities.ok || !capabilities.value.supportsStandardKeyboard) {
-          addNotice(
-            capabilities.ok
-              ? 'この音律は現在のキーボード表示に対応していません。'
-              : capabilities.error.message,
-          );
-          publishSnapshot();
-          return;
-        }
-        replaceProject(
-          decoded.value.project,
-          decoded.value.trackViews,
-          projectTitleFromFileName(opened.value.name),
-          true,
-        );
-        for (const diagnostic of decoded.value.diagnostics) {
-          addNotice(diagnostic.message, diagnostic.severity);
-        }
+        addNotice('MIDI 読み込み用の ID を作成できませんでした。');
+        publishSnapshot();
+        return;
       }
-      publishSnapshot();
-    })();
+
+      let decoded: ReturnType<MidiDecoder>;
+      try {
+        const title = file.name.replace(/\.(mid|midi)$/i, '') || file.name;
+        decoded = ports.decodeMidi(file.bytes, {
+          space: editor.project.space,
+          projection,
+          midiReference: initial.midiReference,
+          idPrefix,
+          title,
+        });
+      } catch {
+        decoded = {
+          ok: false,
+          error: {
+            code: 'InvalidFile',
+            message: 'MIDI ファイルを解析できませんでした。',
+          },
+        };
+      }
+      if (disposed || operation !== fileOpenOperation) return;
+      loading = false;
+      if (!decoded.ok) {
+        addNotice(decoded.error.message);
+        publishSnapshot();
+        return;
+      }
+
+      const title = file.name.replace(/\.(mid|midi)$/i, '') || file.name;
+      replaceProject(
+        decoded.value.project,
+        Object.freeze({}),
+        title,
+        false,
+        '読み込んだ MIDI にトラックがありません。',
+      );
+      for (const diagnostic of decoded.value.diagnostics) {
+        addNotice(diagnostic.message, diagnostic.severity);
+      }
+    } else {
+      let decoded: ReturnType<ProjectDecoder>;
+      try {
+        decoded = ports.decodeProject(new TextDecoder().decode(file.bytes));
+      } catch {
+        decoded = {
+          ok: false,
+          error: {
+            code: 'InvalidJson',
+            message: 'プロジェクトの JSON を解析できませんでした。',
+          },
+        };
+      }
+      if (disposed || operation !== fileOpenOperation) return;
+      loading = false;
+      if (!decoded.ok) {
+        addNotice(decoded.error.message);
+        publishSnapshot();
+        return;
+      }
+      const capabilities = inspectPitchSpace(decoded.value.project.space);
+      if (!capabilities.ok || !capabilities.value.supportsStandardKeyboard) {
+        addNotice(
+          capabilities.ok
+            ? 'この音律は現在のキーボード表示に対応していません。'
+            : capabilities.error.message,
+        );
+        publishSnapshot();
+        return;
+      }
+      replaceProject(
+        decoded.value.project,
+        decoded.value.trackViews,
+        projectTitleFromFileName(file.name),
+        true,
+      );
+      for (const diagnostic of decoded.value.diagnostics) {
+        addNotice(diagnostic.message, diagnostic.severity);
+      }
+    }
+    publishSnapshot();
+  }
+
+  function requestDroppedFile(name: string, bytes: Uint8Array): void {
+    const match = /\.([^.]+)$/.exec(name);
+    const extension = match?.[1]?.toLowerCase();
+    const kind =
+      extension === 'mid' || extension === 'midi'
+        ? 'midi'
+        : extension === 'json'
+          ? 'project'
+          : null;
+    if (kind === null) {
+      addNotice('対応していないファイル形式です。');
+      return;
+    }
+    const file = Object.freeze({ name, bytes: new Uint8Array(bytes) });
+    const transform = snapshot.scene.geometry.tonnetz;
+    const projection =
+      transform === null ? null : representativeProjection(transform);
+    cancelHeadScrub();
+    if (snapshot.dirty) {
+      fileOpenOperation += 1;
+      loading = false;
+      pendingReplacement = 'dropped-file';
+      pendingDroppedFile = Object.freeze({ kind, file, projection });
+      return;
+    }
+    const operation = ++fileOpenOperation;
+    openFileProjection = Object.freeze({ operation, value: projection });
+    applyOpenedFile(kind, file, operation);
   }
 
   function requestReplacement(action: Exclude<PendingReplacement, null>): void {
     cancelHeadScrub();
+    pendingDroppedFile = null;
+    openFileProjection = null;
     if (snapshot.dirty) {
       fileOpenOperation += 1;
       loading = false;
@@ -1857,6 +2071,7 @@ export function createEditor(
     const transition = reduceGesture(gesture, { type: 'begin', context });
     gesture = transition.state;
     handleAudition(transition.audition);
+    startAutoScroll(intent.pointerId, intent.point, intent.modifiers);
   }
 
   function beginVelocityEdit(
@@ -1906,7 +2121,13 @@ export function createEditor(
       if (intent.area === 'ruler' && !isPlaybackLocked())
         beginLoopRange(intent.point, intent.pointerId, scene);
       if (intent.area === 'roll' && inRoll)
-        beginMarquee(intent.point, intent.pointerId, 'right', scene);
+        beginMarquee(
+          intent.point,
+          intent.pointerId,
+          'right',
+          scene,
+          intent.modifiers,
+        );
       return;
     }
     if (intent.area === 'ruler' && intent.modifiers.ctrl) {
@@ -1934,7 +2155,13 @@ export function createEditor(
       intent.modifiers.ctrl &&
       (hit === null || hit.kind === 'roll-background')
     ) {
-      beginMarquee(intent.point, intent.pointerId, 'left', scene);
+      beginMarquee(
+        intent.point,
+        intent.pointerId,
+        'left',
+        scene,
+        intent.modifiers,
+      );
       return;
     }
     if (hit === null) return;
@@ -2030,7 +2257,19 @@ export function createEditor(
     pointerId: number,
     button: 'left' | 'right',
     scene: EditorScene,
+    modifiers: GestureModifiers,
   ): void {
+    const extent = scrollExtents(editor.session.viewport, viewportContext());
+    const timeScale = scene.geometry.timeAxis.pixelsPerTick;
+    const visibleBounds = scene.geometry.layout.roll;
+    const bounds = extent.ok
+      ? Object.freeze({
+          x: visibleBounds.x - editor.session.viewport.scrollTick * timeScale,
+          y: visibleBounds.y - editor.session.viewport.scrollY,
+          width: extent.value.time.total * timeScale,
+          height: extent.value.pitch.total,
+        })
+      : visibleBounds;
     const transition = reduceGesture(gesture, {
       type: 'begin',
       context: {
@@ -2039,14 +2278,19 @@ export function createEditor(
         startPoint: point,
         button,
         baseSelection: editor.session.selection,
-        candidates: scene.roll.notes
-          .filter(({ editable }) => editable)
-          .map(({ id, rect }) => ({ id, rect })),
-        bounds: scene.geometry.layout.roll,
+        candidates: editableNoteRects({
+          project: editor.project,
+          session: editor.session,
+          view: initial.view,
+          midiReference: initial.midiReference,
+          size,
+        }),
+        bounds,
         dragThresholdPx: initial.interaction.dragThresholdPx,
       },
     });
     gesture = transition.state;
+    startAutoScroll(pointerId, point, modifiers);
   }
 
   function beginTimeRange(
@@ -2489,6 +2733,16 @@ export function createEditor(
         else addNotice(next.error.message);
         return;
       }
+      case 'fit-song':
+        if (isGestureActive()) return;
+        applyViewportResult(
+          fitViewportToSong(
+            editor.session.viewport,
+            viewportContext(),
+            pitchRangeOfVisibleTracks(editor.project, editor.session),
+          ),
+        );
+        return;
       case 'cancel':
         cancelSelectionOrGesture();
         return;
@@ -2621,6 +2875,18 @@ export function createEditor(
         case 'pointer-down':
           pointerDown(intent);
           break;
+        case 'select-note-at': {
+          const hit = hitTest(snapshot.scene, 'roll', intent.point);
+          if (
+            hit?.kind === 'note' &&
+            !editor.session.selection.includes(hit.id)
+          )
+            updateSession({ selection: [hit.id] });
+          break;
+        }
+        case 'open-dropped-file':
+          requestDroppedFile(intent.name, intent.bytes);
+          break;
         case 'note-double-click':
           noteDoubleClick(intent.point);
           break;
@@ -2685,6 +2951,18 @@ export function createEditor(
             fileOpenOperation += 1;
             const project = initial.createNewProject();
             replaceProject(project, Object.freeze({}), project.title, false);
+          } else if (
+            replacement === 'dropped-file' &&
+            pendingDroppedFile !== null
+          ) {
+            const droppedFile = pendingDroppedFile;
+            pendingDroppedFile = null;
+            const operation = ++fileOpenOperation;
+            openFileProjection = Object.freeze({
+              operation,
+              value: droppedFile.projection,
+            });
+            applyOpenedFile(droppedFile.kind, droppedFile.file, operation);
           } else if (replacement !== null) {
             startFileOpen(replacement === 'open-project' ? 'project' : 'midi');
           }
@@ -2692,6 +2970,7 @@ export function createEditor(
         }
         case 'cancel-replace':
           pendingReplacement = null;
+          pendingDroppedFile = null;
           break;
         case 'set-paste-to-source-track':
           updateSession({ pasteToSourceTrack: intent.value });

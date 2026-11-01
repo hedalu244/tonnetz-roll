@@ -5,6 +5,7 @@ import {
   type LatticePitch,
   type MidiNote,
   type Note,
+  type NoteId,
   type Project,
   type Tick,
 } from '../../core/model';
@@ -117,6 +118,18 @@ function intersecting(rect: Rect, bounds: Rect): boolean {
     rect.y < bounds.y + bounds.height &&
     rect.y + rect.height > bounds.y
   );
+}
+
+function intersectRect(rect: Rect, bounds: Rect): Rect | null {
+  if (!intersecting(rect, bounds)) return null;
+  const x = Math.max(rect.x, bounds.x);
+  const y = Math.max(rect.y, bounds.y);
+  return Object.freeze({
+    x,
+    y,
+    width: Math.min(rect.x + rect.width, bounds.x + bounds.width) - x,
+    height: Math.min(rect.y + rect.height, bounds.y + bounds.height) - y,
+  });
 }
 
 function contains(rect: Rect, point: Point): boolean {
@@ -695,18 +708,8 @@ function buildSceneNotes(
     const endTick = note.start + note.duration;
     if (note.start >= visibleEnd || endTick <= visibleStart) continue;
     const midi = midiForPitch(input.project, note.pitch, input.midiReference);
-    if (midi === null) continue;
-    const resolved = resolvePitch(input.project.space, note.pitch);
-    if (!resolved.ok) continue;
-    const centerY = log2HzToY(geometry.pitchAxis, resolved.value.log2Hz);
-    const x = tickToX(timeAxis, note.start);
-    const noteHeight = finitePositive(input.session.viewport.pitchRowHeight, 1);
-    const rect = Object.freeze({
-      x,
-      y: centerY - noteHeight / 2,
-      width: note.duration * timeAxis.pixelsPerTick,
-      height: noteHeight,
-    });
+    const rect = noteRect(input, geometry, note);
+    if (midi === null || rect === null) continue;
     if (!intersecting(rect, area)) continue;
     const position = barBeatAt(input.project, note.start);
     const label = `${noteName(midi)}、${position.bar}.${position.beat}、${readableLength(note.duration, input.project.ppq)}`;
@@ -724,6 +727,50 @@ function buildSceneNotes(
     );
   }
   return Object.freeze(notes);
+}
+
+function noteRect(
+  input: Pick<
+    SceneInput,
+    'project' | 'session' | 'view' | 'midiReference' | 'size'
+  >,
+  geometry: ViewGeometry,
+  note: Note,
+): Rect | null {
+  const resolved = resolvePitch(input.project.space, note.pitch);
+  if (!resolved.ok) return null;
+  const centerY = log2HzToY(geometry.pitchAxis, resolved.value.log2Hz);
+  const noteHeight = finitePositive(input.session.viewport.pitchRowHeight, 1);
+  return Object.freeze({
+    x: tickToX(geometry.timeAxis, note.start),
+    y: centerY - noteHeight / 2,
+    width: note.duration * geometry.timeAxis.pixelsPerTick,
+    height: noteHeight,
+  });
+}
+
+export function editableNoteRects(
+  input: Pick<
+    SceneInput,
+    'project' | 'session' | 'view' | 'midiReference' | 'size'
+  >,
+): readonly Readonly<{ id: NoteId; rect: Rect }>[] {
+  const geometry = buildViewGeometry(
+    input.project,
+    input.session,
+    input.view,
+    input.size,
+    input.midiReference,
+  );
+  return Object.freeze(
+    input.project.notes.flatMap((note) => {
+      const track = input.project.tracks.find(({ id }) => id === note.trackId);
+      if (track === undefined || !isTrackEditable(input.session, track))
+        return [];
+      const rect = noteRect(input, geometry, note);
+      return rect === null ? [] : [Object.freeze({ id: note.id, rect })];
+    }),
+  );
 }
 
 function buildVelocityStems(
@@ -963,6 +1010,10 @@ export function buildScene(input: SceneInput): EditorScene {
     eligibleNotes,
     activeNotes,
   );
+  const marquee =
+    input.marquee === null
+      ? null
+      : intersectRect(input.marquee, geometry.layout.roll);
   const editPosition = barBeatAt(input.project, input.session.editHead);
   const areaLayout = editorAreaLayout(
     input.view,
@@ -988,7 +1039,7 @@ export function buildScene(input: SceneInput): EditorScene {
       notes: rollNotes,
       previews: Object.freeze(builtPreviews.map(({ preview }) => preview)),
       previewLabel: builtPreviews[0]?.label ?? null,
-      marquee: input.marquee,
+      marquee,
     }),
     velocity: buildVelocityStems(input, geometry, rollNotes),
     velocityPreview: input.velocityPreview,

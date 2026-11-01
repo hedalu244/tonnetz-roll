@@ -58,6 +58,7 @@ export function createProject(overrides: Partial<Project> = {}): Project {
 }
 
 export function deepFreeze<T>(value: T): T {
+  if (ArrayBuffer.isView(value)) return value;
   if (typeof value === 'object' && value !== null && !Object.isFrozen(value)) {
     Object.freeze(value);
     Object.keys(value).forEach((key) => {

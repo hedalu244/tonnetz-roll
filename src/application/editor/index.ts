@@ -18,8 +18,10 @@ export {
 export {
   clampViewport,
   editorAreaLayout,
+  fitViewportToSong,
   pageViewportToHead,
   panTonnetz,
+  pitchScrollForCenter,
   scrollExtents,
   scrollPitch,
   scrollToRatio,
