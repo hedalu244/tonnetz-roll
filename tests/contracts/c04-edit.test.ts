@@ -54,7 +54,7 @@ function session(overrides: Partial<EditorSession> = {}): EditorSession {
     analysisTrack: 'all',
     headAfterInsert: 'drag-start',
     snapEnabled: true,
-    snapQuarters: 0.25,
+    grid: { noteQuarters: 0.25, kind: 'straight', swing: 0 },
     viewport: {
       scrollTick: brandedTick(0),
       pixelsPerTick: 2,
@@ -265,6 +265,7 @@ describe('C04 edit and editor', () => {
       deepFreeze(createProject()),
       deepFreeze(session()),
     );
+    expect(Object.isFrozen(initial.session.grid)).toBe(true);
     const added = note({
       id: brandedId('added'),
       start: brandedTick(20),

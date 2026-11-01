@@ -108,7 +108,7 @@ export type PitchRow = Readonly<{
 export type SceneGridLine = Readonly<{
   tick: number;
   x: number;
-  kind: 'bar' | 'beat' | 'snap';
+  kind: 'bar' | 'beat' | 'grid';
   bar: number | null;
   beat: number | null;
 }>;

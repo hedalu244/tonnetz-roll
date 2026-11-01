@@ -4,6 +4,7 @@ import {
   makeDuration,
   makeTick,
   type MusicalSpace,
+  type Tick,
 } from '../../src/core/model';
 import {
   buildTonnetzTransform,
@@ -11,7 +12,6 @@ import {
   log2HzToY,
   pointToLattice,
   representativeProjection,
-  snapGridTicks,
   spanFromDrag,
   tickToX,
   xToTick,
@@ -23,11 +23,23 @@ import {
   type TonnetzLayout,
 } from '../../src/core/geometry';
 import { resolvePitch } from '../../src/core/pitch';
+import { gridMap } from '../../src/core/timeline';
+import { createDefaultProject } from '../../src/composition/defaults';
 import { deepFreeze } from '../fixtures/project';
 
 const basisResult = makeBasisId('geometry-basis');
 if (!basisResult.ok) throw new Error('fixture basis ID is invalid');
 const basisId = basisResult.value;
+const gridProject = deepFreeze(createDefaultProject());
+const anchor = 0 as Tick;
+
+function gridTicks(ticks: number) {
+  return gridMap(gridProject, {
+    noteQuarters: ticks / gridProject.ppq,
+    kind: 'straight',
+    swing: 0,
+  });
+}
 
 const space: MusicalSpace = {
   basis: {
@@ -60,7 +72,7 @@ const layout: TonnetzLayout = {
 
 const offSnap: SnapPolicy = {
   enabled: false,
-  gridTicks: 120,
+  grid: gridTicks(120),
   rounding: 'nearest',
 };
 
@@ -171,8 +183,20 @@ describe('C03 geometry', () => {
     );
 
     const duration = makeDurationPolicy();
-    const atNormalZoom = spanFromDrag(48, 0.25, deepFreeze(duration), false);
-    const atDoubleZoom = spanFromDrag(48, 0.5, deepFreeze(duration), false);
+    const atNormalZoom = spanFromDrag(
+      48,
+      0.25,
+      anchor,
+      deepFreeze(duration),
+      false,
+    );
+    const atDoubleZoom = spanFromDrag(
+      48,
+      0.5,
+      anchor,
+      deepFreeze(duration),
+      false,
+    );
     expect(atNormalZoom).toEqual({
       direction: 'forward',
       duration: 192,
@@ -193,59 +217,65 @@ describe('C03 geometry', () => {
     expect(lowHorizontal.horizontalForm).not.toEqual(
       highHorizontal.horizontalForm,
     );
-    expect(spanFromDrag(48, 0.25, deepFreeze(duration), false)).toEqual(
+    expect(spanFromDrag(48, 0.25, anchor, deepFreeze(duration), false)).toEqual(
       atNormalZoom,
     );
-    expect(snapGridTicks(960, 0.25)).toBe(240);
+    expect(gridTicks(240).cell).toBe(240);
   });
 
   test('returns direction, symmetric lengths, threshold clicks, and snapped durations', () => {
     const policy = makeDurationPolicy();
-    expect(spanFromDrag(4, 2, deepFreeze(policy), false)).toEqual({
+    expect(spanFromDrag(4, 2, anchor, deepFreeze(policy), false)).toEqual({
       direction: 'forward',
       duration: 96,
       dragged: false,
     });
-    expect(spanFromDrag(-4, 2, deepFreeze(policy), false)).toEqual({
+    expect(spanFromDrag(-4, 2, anchor, deepFreeze(policy), false)).toEqual({
       direction: 'forward',
       duration: 96,
       dragged: false,
     });
-    expect(spanFromDrag(4.01, 2, deepFreeze(policy), false)).toEqual({
+    expect(spanFromDrag(4.01, 2, anchor, deepFreeze(policy), false)).toEqual({
       direction: 'forward',
       duration: 10,
       dragged: true,
     });
-    expect(spanFromDrag(-4.01, 2, deepFreeze(policy), false)).toEqual({
+    expect(spanFromDrag(-4.01, 2, anchor, deepFreeze(policy), false)).toEqual({
       direction: 'backward',
       duration: 10,
       dragged: true,
     });
-    expect(spanFromDrag(24, 2, deepFreeze(policy), false)).toEqual({
+    expect(spanFromDrag(24, 2, anchor, deepFreeze(policy), false)).toEqual({
       direction: 'forward',
       duration: 12,
       dragged: true,
     });
-    expect(spanFromDrag(-24, 2, deepFreeze(policy), false)).toEqual({
+    expect(spanFromDrag(-24, 2, anchor, deepFreeze(policy), false)).toEqual({
       direction: 'backward',
       duration: 12,
       dragged: true,
     });
 
     const snappedPolicy = makeDurationPolicy({
-      snap: { enabled: true, gridTicks: 10, rounding: 'floor' },
+      snap: { enabled: true, grid: gridTicks(10), rounding: 'floor' },
     });
-    expect(spanFromDrag(55, 1, deepFreeze(snappedPolicy), false)).toEqual({
+    expect(
+      spanFromDrag(55, 1, anchor, deepFreeze(snappedPolicy), false),
+    ).toEqual({
       direction: 'forward',
       duration: 60,
       dragged: true,
     });
-    expect(spanFromDrag(-55, 1, deepFreeze(snappedPolicy), false)).toEqual({
+    expect(
+      spanFromDrag(-55, 1, 100 as Tick, deepFreeze(snappedPolicy), false),
+    ).toEqual({
       direction: 'backward',
       duration: 60,
       dragged: true,
     });
-    expect(spanFromDrag(5, 100, deepFreeze(snappedPolicy), false)).toEqual({
+    expect(
+      spanFromDrag(5, 100, anchor, deepFreeze(snappedPolicy), false),
+    ).toEqual({
       direction: 'forward',
       duration: 10,
       dragged: true,
@@ -259,26 +289,32 @@ describe('C03 geometry', () => {
       dragThresholdPx: 0,
     });
     expect(
-      spanFromDrag(1.49, 1, deepFreeze(oneTickPolicy), false).duration,
+      spanFromDrag(1.49, 1, anchor, deepFreeze(oneTickPolicy), false).duration,
     ).toBe(1);
     expect(
-      spanFromDrag(1.5, 1, deepFreeze(oneTickPolicy), false).duration,
+      spanFromDrag(1.5, 1, anchor, deepFreeze(oneTickPolicy), false).duration,
     ).toBe(2);
 
     const draggedPolicy = makeDurationPolicy({
-      snap: { enabled: true, gridTicks: 60, rounding: 'nearest' },
+      snap: { enabled: true, grid: gridTicks(60), rounding: 'nearest' },
     });
-    expect(spanFromDrag(0, 1, deepFreeze(draggedPolicy), true)).toEqual({
-      direction: 'forward',
-      duration: 60,
-      dragged: true,
-    });
-    expect(spanFromDrag(3, 1, deepFreeze(draggedPolicy), true)).toEqual({
-      direction: 'forward',
-      duration: 60,
-      dragged: true,
-    });
-    expect(spanFromDrag(-3, 1, deepFreeze(draggedPolicy), true)).toEqual({
+    expect(spanFromDrag(0, 1, anchor, deepFreeze(draggedPolicy), true)).toEqual(
+      {
+        direction: 'forward',
+        duration: 60,
+        dragged: true,
+      },
+    );
+    expect(spanFromDrag(3, 1, anchor, deepFreeze(draggedPolicy), true)).toEqual(
+      {
+        direction: 'forward',
+        duration: 60,
+        dragged: true,
+      },
+    );
+    expect(
+      spanFromDrag(-3, 1, anchor, deepFreeze(draggedPolicy), true),
+    ).toEqual({
       direction: 'backward',
       duration: 60,
       dragged: true,
@@ -286,9 +322,11 @@ describe('C03 geometry', () => {
 
     const oneTickMinimumPolicy = makeDurationPolicy({
       minDuration: oneTickDuration.value,
-      snap: { enabled: false, gridTicks: 10, rounding: 'nearest' },
+      snap: { enabled: false, grid: gridTicks(10), rounding: 'nearest' },
     });
-    expect(spanFromDrag(0, 1, deepFreeze(oneTickMinimumPolicy), true)).toEqual({
+    expect(
+      spanFromDrag(0, 1, anchor, deepFreeze(oneTickMinimumPolicy), true),
+    ).toEqual({
       direction: 'forward',
       duration: 1,
       dragged: true,
@@ -305,7 +343,7 @@ describe('C03 geometry', () => {
     };
     const grid: SnapPolicy = {
       enabled: true,
-      gridTicks: 10,
+      grid: gridTicks(10),
       rounding: 'nearest',
     };
     const floorGrid: SnapPolicy = { ...grid, rounding: 'floor' };
@@ -319,18 +357,18 @@ describe('C03 geometry', () => {
 
     const fractional: SnapPolicy = {
       enabled: true,
-      gridTicks: 0.6,
+      grid: gridTicks(0.6),
       rounding: 'nearest',
     };
-    expect(xToTick(deepFreeze(timeAxis), 0.4, deepFreeze(fractional))).toBe(1);
+    expect(xToTick(deepFreeze(timeAxis), 0.4, deepFreeze(fractional))).toBe(0);
 
     const nonIntegerGrid: SnapPolicy = {
       enabled: true,
-      gridTicks: 2.35,
+      grid: gridTicks(2.35),
       rounding: 'nearest',
     };
     for (let multiple = 1; multiple <= 100; multiple += 1) {
-      const expected = multiple * nonIntegerGrid.gridTicks;
+      const expected = multiple * nonIntegerGrid.grid.cell;
       const snapped = xToTick(
         deepFreeze(timeAxis),
         expected,
@@ -408,7 +446,7 @@ describe('C03 geometry', () => {
       10,
       frozenSnap,
     );
-    spanFromDrag(10, 1, frozenPolicy, false);
+    spanFromDrag(10, 1, anchor, frozenPolicy, false);
 
     expect(Object.isFrozen(frozenLayout)).toBe(true);
     expect(Object.isFrozen(frozenAxis)).toBe(true);

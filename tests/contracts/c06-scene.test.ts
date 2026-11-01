@@ -72,6 +72,31 @@ function keyFor(scene: ReturnType<typeof buildScene>, midi: number) {
 }
 
 describe('C06 scene', () => {
+  test('keeps grid lines with snapping disabled and hides cells below minimum spacing', () => {
+    const project = createDefaultProject();
+    const session = createDefaultSession(project);
+    const unsnapped = sceneWith(
+      makeInput(project, { session: { ...session, snapEnabled: false } }),
+    );
+    expect(
+      unsnapped.roll.gridLines.some(
+        ({ kind, tick }) => kind === 'grid' && tick === 240,
+      ),
+    ).toBe(true);
+
+    const narrow = sceneWith(
+      makeInput(project, {
+        session: {
+          ...session,
+          viewport: { ...session.viewport, pixelsPerTick: 0.01 },
+        },
+      }),
+    );
+    expect(narrow.roll.gridLines.some(({ kind }) => kind === 'grid')).toBe(
+      false,
+    );
+  });
+
   test('keeps a MIDI row aligned across Tonnetz, keyboard, roll, and notes', () => {
     const project = createDefaultProject();
     const note = makeNote(project, 'c4', { u: 0, v: 0 });

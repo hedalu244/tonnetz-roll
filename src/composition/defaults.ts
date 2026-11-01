@@ -17,6 +17,7 @@ import type {
   ThemeConfig,
   ViewConfig,
 } from '../application/config';
+import type { GridSpec } from '../core/timeline';
 
 export const DEFAULT_PPQ = 960 satisfies number;
 export const DEFAULT_TEMPO_BPM = 120 satisfies number;
@@ -35,7 +36,11 @@ export const DEFAULT_BASIS_GENERATORS = Object.freeze([
 export const DEFAULT_TONNETZ_HORIZONTAL = Object.freeze([
   4, -3,
 ] as const satisfies readonly [number, number]);
-export const DEFAULT_SNAP_QUARTERS = 0.25 satisfies number;
+export const DEFAULT_GRID = Object.freeze({
+  noteQuarters: 0.25,
+  kind: 'straight',
+  swing: 0,
+} as const satisfies GridSpec);
 export const MIN_NOTE_DURATION_TICKS = 1 satisfies number;
 export const DEFAULT_VELOCITY = 96 as const satisfies number;
 export const DEFAULT_HEAD_AFTER_INSERT = 'drag-start' satisfies HeadAfterInsert;
@@ -92,6 +97,7 @@ export function createDefaultKeymap(): Keymap {
       chord('z', { meta: true, shift: true }),
     ]),
     'toggle-playback': Object.freeze([chord('Space')]),
+    'toggle-snap': Object.freeze([chord('n')]),
     'seek-previous-grid': Object.freeze([chord('ArrowLeft')]),
     'seek-next-grid': Object.freeze([chord('ArrowRight')]),
     cancel: Object.freeze([chord('Escape')]),
@@ -248,7 +254,7 @@ export function createDefaultSession(project: Project): EditorSession {
     analysisTrack: 'all',
     headAfterInsert: DEFAULT_HEAD_AFTER_INSERT,
     snapEnabled: true,
-    snapQuarters: DEFAULT_SNAP_QUARTERS,
+    grid: DEFAULT_GRID,
     viewport: {
       scrollTick: 0 as EditorSession['viewport']['scrollTick'],
       pixelsPerTick: DEFAULT_PIXELS_PER_QUARTER / project.ppq,

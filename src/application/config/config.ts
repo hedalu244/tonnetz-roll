@@ -21,6 +21,7 @@ export type ShortcutCommand =
   | 'undo'
   | 'redo'
   | 'toggle-playback'
+  | 'toggle-snap'
   | 'seek-previous-grid'
   | 'seek-next-grid'
   | 'cancel';

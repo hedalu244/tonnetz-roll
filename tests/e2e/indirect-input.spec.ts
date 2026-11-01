@@ -94,7 +94,7 @@ test('piano-roll click creates a note one selected quarter-note grid cell wide',
   if (rowBounds === null || roll === null)
     throw new Error('ピアノロールのセル座標を取得できません。');
   const snapXs = await page
-    .locator('.roll-grid-line--snap')
+    .locator('.roll-grid-line--grid')
     .evaluateAll((lines) =>
       lines
         .map((line) => Number(line.getAttribute('x1')))
@@ -129,6 +129,21 @@ test('changing the snap interval blurs its select so Space starts playback', asy
   await expect(page.getByRole('button', { name: '停止' })).toBeVisible();
   await page.keyboard.press('Space');
   await expect(page.getByRole('button', { name: '再生' })).toBeVisible();
+});
+
+test('swing slider keeps keyboard focus and blurs after pointer release', async ({
+  page,
+}) => {
+  await ready(page);
+  await page.getByLabel('グリッドの種類').selectOption('swing');
+
+  const swing = page.getByLabel('スウィング');
+  await swing.focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(swing).toBeFocused();
+
+  await swing.click({ position: { x: 1, y: 10 } });
+  await expect(swing).not.toBeFocused();
 });
 
 test('keeps the toolbar in one row without overflow at 1280 pixels', async ({
@@ -289,7 +304,7 @@ test('piano roll left drag uses the pressed cell start as note off and Escape re
   if (rowBounds === null || roll === null)
     throw new Error('ピアノロールのセル座標を取得できません。');
   const snapXs = await page
-    .locator('.roll-grid-line--snap')
+    .locator('.roll-grid-line--grid')
     .evaluateAll((lines) =>
       lines
         .map((line) => Number(line.getAttribute('x1')))
@@ -347,7 +362,7 @@ test('drag-end keeps the head line on the note endpoint for direct and indirect 
   if (rowBounds === null || roll === null)
     throw new Error('ピアノロールのセル座標を取得できません。');
   const snapXs = await page
-    .locator('.roll-grid-line--snap')
+    .locator('.roll-grid-line--grid')
     .evaluateAll((lines) =>
       lines
         .map((line) => Number(line.getAttribute('x1')))

@@ -53,6 +53,7 @@ describe('C05 shortcuts', () => {
     expect(resolveShortcut(chord('Space'), idle, keymap)).toBe(
       'toggle-playback',
     );
+    expect(resolveShortcut(chord('n'), idle, keymap)).toBe('toggle-snap');
     expect(resolveShortcut(chord('ArrowLeft'), idle, keymap)).toBe(
       'seek-previous-grid',
     );
@@ -123,5 +124,6 @@ describe('C05 shortcuts', () => {
     expect(resolveShortcut(chord('ArrowRight'), context, keymap)).toBe(
       'seek-next-grid',
     );
+    expect(resolveShortcut(chord('n'), context, keymap)).toBe('toggle-snap');
   });
 });

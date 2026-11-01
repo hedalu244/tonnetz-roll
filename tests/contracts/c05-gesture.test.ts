@@ -7,6 +7,7 @@ import {
   type Tick,
 } from '../../src/core/model';
 import { type DurationPolicy } from '../../src/core/geometry';
+import { gridMap } from '../../src/core/timeline';
 import {
   gestureHead,
   reduceGesture,
@@ -15,6 +16,16 @@ import {
   type GestureState,
 } from '../../src/application/interaction';
 import { createProject, deepFreeze } from '../fixtures/project';
+
+const gestureProject = deepFreeze(createProject());
+
+function gridTicks(ticks: number) {
+  return gridMap(gestureProject, {
+    noteQuarters: ticks / gestureProject.ppq,
+    kind: 'straight',
+    swing: 0,
+  });
+}
 
 function required<T>(result: { ok: true; value: T } | { ok: false }): T {
   if (!result.ok) throw new Error('gesture fixture value is invalid');
@@ -25,7 +36,7 @@ const policy: DurationPolicy = deepFreeze({
   clickDuration: required(makeDuration(80)),
   minDuration: required(makeDuration(1)),
   dragThresholdPx: 4,
-  snap: { enabled: false, gridTicks: 10, rounding: 'nearest' },
+  snap: { enabled: false, grid: gridTicks(10), rounding: 'nearest' },
 });
 
 function start(overrides: Partial<GestureStart> = {}): GestureStart {
@@ -441,7 +452,7 @@ describe('C05 gesture', () => {
     const context = start({
       durationPolicy: {
         ...policy,
-        snap: { enabled: true, gridTicks: 12, rounding: 'nearest' },
+        snap: { enabled: true, grid: gridTicks(12), rounding: 'nearest' },
       },
       headAfterInsert: 'drag-end',
     });
@@ -476,7 +487,7 @@ describe('C05 gesture', () => {
     const context = start({
       durationPolicy: {
         ...policy,
-        snap: { enabled: true, gridTicks: 12, rounding: 'nearest' },
+        snap: { enabled: true, grid: gridTicks(12), rounding: 'nearest' },
       },
     });
     const begun = begin(context);

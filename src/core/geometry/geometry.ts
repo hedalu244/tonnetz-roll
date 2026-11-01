@@ -9,6 +9,7 @@ import {
   type Result,
   type Tick,
 } from '../model';
+import { gridLineAt, gridSpanNear } from '../timeline';
 import { generatorLog2s } from '../pitch';
 import type {
   DurationPolicy,
@@ -261,20 +262,12 @@ export function tickToX(axis: TimeAxis, tick: Tick): number {
 
 function snapTick(value: number, policy: SnapPolicy): number {
   if (!policy.enabled) return Math.floor(value + 0.5);
-  const multiple =
-    policy.rounding === 'floor'
-      ? Math.floor(value / policy.gridTicks)
-      : Math.floor(value / policy.gridTicks + 0.5);
-  return Math.floor(multiple * policy.gridTicks + 0.5);
+  return gridLineAt(policy.grid, value, policy.rounding);
 }
 
 export function xToTick(axis: TimeAxis, x: number, snap: SnapPolicy): Tick {
   const rawTick = axis.originTick + (x - axis.originX) / axis.pixelsPerTick;
   return boundedTick(snapTick(rawTick, snap), axis.originTick);
-}
-
-export function snapGridTicks(ppq: number, quarters: number): number {
-  return ppq * quarters;
 }
 
 function validDurationPolicy(policy: DurationPolicy): boolean {
@@ -286,8 +279,8 @@ function validDurationPolicy(policy: DurationPolicy): boolean {
     Number.isFinite(policy.dragThresholdPx) &&
     policy.dragThresholdPx >= 0 &&
     typeof policy.snap.enabled === 'boolean' &&
-    Number.isFinite(policy.snap.gridTicks) &&
-    policy.snap.gridTicks > 0 &&
+    Number.isFinite(policy.snap.grid.cell) &&
+    policy.snap.grid.cell > 0 &&
     (policy.snap.rounding === 'nearest' || policy.snap.rounding === 'floor')
   );
 }
@@ -295,6 +288,7 @@ function validDurationPolicy(policy: DurationPolicy): boolean {
 export function spanFromDrag(
   dx: number,
   scale: number,
+  anchor: Tick,
   policy: DurationPolicy,
   alreadyDragged: boolean,
 ): DragSpan {
@@ -322,11 +316,12 @@ export function spanFromDrag(
   const rawDuration = Math.abs(dx) / scale;
   let durationTicks: number;
   if (policy.snap.enabled) {
-    const multiple = Math.max(
-      1,
-      Math.floor(rawDuration / policy.snap.gridTicks + 0.5),
+    durationTicks = gridSpanNear(
+      policy.snap.grid,
+      anchor,
+      rawDuration,
+      dx >= 0 ? 1 : -1,
     );
-    durationTicks = Math.floor(multiple * policy.snap.gridTicks + 0.5);
   } else {
     durationTicks = Math.floor(rawDuration + 0.5);
   }

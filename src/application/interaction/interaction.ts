@@ -1,4 +1,5 @@
 import { spanFromDrag } from '../../core/geometry';
+import type { GridSpec } from '../../core/timeline';
 import type { DragSpan, DurationPolicy, Point } from '../../core/geometry';
 import type { KeyChord, Keymap, ShortcutCommand } from '../config';
 import type { EditCommand } from '../../core/edit';
@@ -116,7 +117,7 @@ export type EditorIntent =
   | Readonly<{ type: 'scroll-pitch'; deltaY: number }>
   | Readonly<{ type: 'scroll-time'; deltaX: number }>
   | Readonly<{ type: 'pan-tonnetz'; deltaX: number }>
-  | Readonly<{ type: 'set-snap-quarters'; value: number }>
+  | Readonly<{ type: 'set-grid'; value: GridSpec }>
   | Readonly<{ type: 'dismiss-notice'; id: string }>
   | Readonly<{ type: 'dismiss-all-notices' }>
   | Readonly<{ type: 'resize'; size: SceneSize }>;
@@ -130,6 +131,7 @@ export type Notice = Readonly<{
 export type AppSnapshot = Readonly<{
   editor: EditorState;
   scene: EditorScene;
+  gridRounded: boolean;
   gestureActive: boolean;
   playing: boolean;
   canUndo: boolean;
@@ -248,6 +250,7 @@ function previewAt(
   const span = spanFromDrag(
     point.x - context.startPoint.x,
     context.pixelsPerTick,
+    context.anchor,
     context.durationPolicy,
     alreadyDragged,
   );
@@ -368,6 +371,7 @@ const SHORTCUT_COMMANDS: readonly ShortcutCommand[] = Object.freeze([
   'undo',
   'redo',
   'toggle-playback',
+  'toggle-snap',
   'seek-previous-grid',
   'seek-next-grid',
   'cancel',

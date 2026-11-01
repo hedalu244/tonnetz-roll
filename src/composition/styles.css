@@ -83,7 +83,9 @@ body {
   font-size: 12px;
 }
 
-.snap-control {
+.snap-control,
+.grid-kind-control,
+.swing-control {
   display: flex;
   align-items: center;
   gap: 6px;
@@ -222,11 +224,15 @@ dialog h2 {
 
   .toolbar select,
   .snap-control,
+  .grid-kind-control,
+  .swing-control,
   .analysis-track-control {
     font-size: 11px;
   }
 
   .snap-control,
+  .grid-kind-control,
+  .swing-control,
   .analysis-track-control {
     gap: 3px;
   }
@@ -448,7 +454,7 @@ dialog h2 {
   stroke-width: 0.65;
 }
 
-.roll-grid-line--snap {
+.roll-grid-line--grid {
   stroke-dasharray: 2 4;
   stroke-width: 0.5;
 }

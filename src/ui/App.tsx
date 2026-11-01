@@ -192,11 +192,14 @@ export function App({
             スナップ間隔
             <select
               aria-label="スナップ間隔"
-              value={snapshot.editor.session.snapQuarters}
+              value={snapshot.editor.session.grid.noteQuarters}
               onChange={(event) => {
                 dispatch({
-                  type: 'set-snap-quarters',
-                  value: Number(event.currentTarget.value),
+                  type: 'set-grid',
+                  value: {
+                    ...snapshot.editor.session.grid,
+                    noteQuarters: Number(event.currentTarget.value),
+                  },
                 });
                 event.currentTarget.blur();
               }}
@@ -207,11 +210,58 @@ export function App({
               <option value={0.5}>1/8 音符</option>
               <option value={0.25}>1/16 音符</option>
               <option value={0.125}>1/32 音符</option>
+              <option value={0.0625}>1/64 音符</option>
             </select>
           </label>
-          {!Number.isInteger(
-            snapshot.editor.project.ppq * snapshot.editor.session.snapQuarters,
-          ) && (
+          <label className="grid-kind-control">
+            グリッドの種類
+            <select
+              aria-label="グリッドの種類"
+              value={snapshot.editor.session.grid.kind}
+              onChange={(event) => {
+                dispatch({
+                  type: 'set-grid',
+                  value: {
+                    ...snapshot.editor.session.grid,
+                    kind: event.currentTarget
+                      .value as typeof snapshot.editor.session.grid.kind,
+                  },
+                });
+                event.currentTarget.blur();
+              }}
+            >
+              <option value="straight">等間隔</option>
+              <option value="triplet">3連</option>
+              <option value="dotted">付点</option>
+              <option value="swing">スウィング</option>
+            </select>
+          </label>
+          {snapshot.editor.session.grid.kind === 'swing' && (
+            <label className="swing-control">
+              スウィング
+              <input
+                aria-label="スウィング"
+                type="range"
+                min={0}
+                max={75}
+                step={1}
+                value={Math.round(snapshot.editor.session.grid.swing * 100)}
+                onChange={(event) => {
+                  dispatch({
+                    type: 'set-grid',
+                    value: {
+                      ...snapshot.editor.session.grid,
+                      swing: Number(event.currentTarget.value) / 100,
+                    },
+                  });
+                }}
+                onPointerUp={(event) => {
+                  event.currentTarget.blur();
+                }}
+              />
+            </label>
+          )}
+          {snapshot.gridRounded && (
             <span className="snap-rounding-notice" aria-live="polite">
               最大 0.5 tick の誤差あり
             </span>

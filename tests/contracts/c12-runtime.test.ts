@@ -428,7 +428,7 @@ describe('C12 runtime', () => {
     const rollScene = roll.getSnapshot().scene;
     const row = rollScene.pitchRows.find((candidate) => candidate.midi === 60)!;
     const cellLine = rollScene.roll.gridLines.find(
-      (candidate) => candidate.kind === 'snap' && candidate.tick === 240,
+      (candidate) => candidate.kind === 'grid' && candidate.tick === 240,
     )!;
     const rollPoint = { x: cellLine.x + 1, y: row.y };
     finishPointer(roll, 'roll', rollPoint);
@@ -441,7 +441,10 @@ describe('C12 runtime', () => {
 
   test('uses one grid cell for clicks from every input area and after a drag returns near its anchor', () => {
     const quarterRoll = createRuntime();
-    dispatch(quarterRoll, { type: 'set-snap-quarters', value: 1 });
+    dispatch(quarterRoll, {
+      type: 'set-grid',
+      value: { noteQuarters: 1, kind: 'straight', swing: 0 },
+    });
     const rollScene = quarterRoll.getSnapshot().scene;
     const rollRow = rollScene.pitchRows.find(({ midi }) => midi === 60)!;
     const rollPoint = {
@@ -455,7 +458,10 @@ describe('C12 runtime', () => {
     quarterRoll.dispose();
 
     const quarterKeyboard = createRuntime();
-    dispatch(quarterKeyboard, { type: 'set-snap-quarters', value: 1 });
+    dispatch(quarterKeyboard, {
+      type: 'set-grid',
+      value: { noteQuarters: 1, kind: 'straight', swing: 0 },
+    });
     const key = quarterKeyboard
       .getSnapshot()
       .scene.keyboard.keys.find(({ midi }) => midi === 60)!;
@@ -469,7 +475,10 @@ describe('C12 runtime', () => {
     quarterKeyboard.dispose();
 
     const quarterTonnetz = createRuntime();
-    dispatch(quarterTonnetz, { type: 'set-snap-quarters', value: 1 });
+    dispatch(quarterTonnetz, {
+      type: 'set-grid',
+      value: { noteQuarters: 1, kind: 'straight', swing: 0 },
+    });
     const node = quarterTonnetz
       .getSnapshot()
       .scene.tonnetz.nodes.find(
@@ -482,7 +491,10 @@ describe('C12 runtime', () => {
     quarterTonnetz.dispose();
 
     const unsnapped = createRuntime();
-    dispatch(unsnapped, { type: 'set-snap-quarters', value: 1 });
+    dispatch(unsnapped, {
+      type: 'set-grid',
+      value: { noteQuarters: 1, kind: 'straight', swing: 0 },
+    });
     dispatch(unsnapped, { type: 'set-snap-enabled', value: false });
     const unsnappedKey = unsnapped
       .getSnapshot()
@@ -495,7 +507,10 @@ describe('C12 runtime', () => {
     unsnapped.dispose();
 
     const returnedDrag = createRuntime();
-    dispatch(returnedDrag, { type: 'set-snap-quarters', value: 1 });
+    dispatch(returnedDrag, {
+      type: 'set-grid',
+      value: { noteQuarters: 1, kind: 'straight', swing: 0 },
+    });
     dispatch(returnedDrag, {
       type: 'set-head-after-insert',
       value: 'drag-end',
@@ -533,6 +548,49 @@ describe('C12 runtime', () => {
     );
     expect(returnedDrag.getSnapshot().editor.session.editHead).toBe(960);
     returnedDrag.dispose();
+  });
+
+  test('uses triplet lines for seeking, click length, and grid rounding state', () => {
+    const editor = createRuntime();
+    dispatch(editor, {
+      type: 'set-grid',
+      value: { noteQuarters: 0.5, kind: 'triplet', swing: 0 },
+    });
+    expect(editor.getSnapshot().gridRounded).toBe(false);
+
+    dispatch(editor, { type: 'shortcut', command: 'seek-next-grid' });
+    expect(editor.getSnapshot().editor.session.editHead).toBe(320);
+    const key = editor
+      .getSnapshot()
+      .scene.keyboard.keys.find(({ midi }) => midi === 60)!;
+    finishPointer(editor, 'keyboard', {
+      x: key.rect.x + key.rect.width / 2,
+      y: key.centerY,
+    });
+    expect(editor.getSnapshot().editor.project.notes[0]).toMatchObject({
+      start: 320,
+      duration: 320,
+    });
+    editor.dispose();
+  });
+
+  test('rejects invalid grids with a notice and toggles snapping by shortcut', () => {
+    const editor = createRuntime();
+    const originalGrid = editor.getSnapshot().editor.session.grid;
+    dispatch(editor, {
+      type: 'set-grid',
+      value: { noteQuarters: 0, kind: 'straight', swing: 0 },
+    });
+    expect(editor.getSnapshot().editor.session.grid).toBe(originalGrid);
+    expect(editor.getSnapshot().notices.at(-1)?.message).toBe(
+      'スナップ間隔の設定が無効です。',
+    );
+
+    dispatch(editor, { type: 'shortcut', command: 'toggle-snap' });
+    expect(editor.getSnapshot().editor.session.snapEnabled).toBe(false);
+    dispatch(editor, { type: 'shortcut', command: 'toggle-snap' });
+    expect(editor.getSnapshot().editor.session.snapEnabled).toBe(true);
+    editor.dispose();
   });
 
   test('uses the same floored roll anchor in either direction and retains Tonnetz coordinates', () => {

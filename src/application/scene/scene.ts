@@ -9,7 +9,13 @@ import {
   type Project,
   type Tick,
 } from '../../core/model';
-import { activeNotesAt, barBeatAt, timeGridLines } from '../../core/timeline';
+import {
+  activeNotesAt,
+  barBeatAt,
+  gridLinesIn,
+  gridMap,
+  timeGridLines,
+} from '../../core/timeline';
 import {
   buildTonnetzTransform,
   coordToPoint,
@@ -646,28 +652,20 @@ function buildGridLines(
     );
   }
 
-  if (input.session.snapEnabled) {
-    const snapTicks = input.project.ppq * input.session.snapQuarters;
-    if (
-      Number.isFinite(snapTicks) &&
-      snapTicks > 0 &&
-      snapTicks * timeAxis.pixelsPerTick >= minSpacing
-    ) {
-      const first = Math.ceil(fromTick / snapTicks) * snapTicks;
-      for (let tick = first; tick < toTick; tick += snapTicks) {
-        const roundedTick = Math.round(tick);
-        const x = tickToX(timeAxis, roundedTick as Tick);
-        if (x < area.x || x >= area.x + area.width) continue;
-        lines.push(
-          Object.freeze({
-            tick: roundedTick,
-            x,
-            kind: 'snap',
-            bar: null,
-            beat: null,
-          }),
-        );
-      }
+  const grid = gridMap(input.project, input.session.grid);
+  if (grid.cell * timeAxis.pixelsPerTick >= minSpacing) {
+    for (const tick of gridLinesIn(grid, fromTick, toTick)) {
+      const x = tickToX(timeAxis, tick);
+      if (x < area.x || x >= area.x + area.width) continue;
+      lines.push(
+        Object.freeze({
+          tick,
+          x,
+          kind: 'grid',
+          bar: null,
+          beat: null,
+        }),
+      );
     }
   }
   return Object.freeze(

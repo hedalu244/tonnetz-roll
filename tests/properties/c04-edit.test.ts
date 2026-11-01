@@ -39,7 +39,7 @@ function editorSession(): EditorSession {
     analysisTrack: 'all',
     headAfterInsert: 'drag-start',
     snapEnabled: true,
-    snapQuarters: 0.25,
+    grid: { noteQuarters: 0.25, kind: 'straight', swing: 0 },
     viewport: {
       scrollTick: tick(0),
       pixelsPerTick: 1,

@@ -10,3 +10,31 @@ export type TimeGridLine = Readonly<{
   bar: number;
   beat: number;
 }>;
+
+export type GridKind = 'straight' | 'triplet' | 'dotted' | 'swing';
+
+export type GridSpec = Readonly<{
+  noteQuarters: number;
+  kind: GridKind;
+  swing: number;
+}>;
+
+export type GridSegment = Readonly<{
+  start: number;
+  end: number;
+  barLength: number;
+  firstLine: number;
+  fullBars: number;
+  fullLineCount: number;
+  partialLineCount: number;
+  lineCount: number;
+}>;
+
+export type GridMap = Readonly<{
+  ppq: number;
+  cell: number;
+  kind: GridKind;
+  swing: number;
+  roundsToTicks: boolean;
+  segments: readonly GridSegment[];
+}>;

@@ -4,6 +4,7 @@ import type {
   Tick,
   TickDuration,
 } from '../model';
+import type { GridMap } from '../timeline';
 
 export type Point = Readonly<{ x: number; y: number }>;
 export type Rect = Readonly<{
@@ -45,7 +46,7 @@ export type TonnetzTransform = Readonly<{
 
 export type SnapPolicy = Readonly<{
   enabled: boolean;
-  gridTicks: number;
+  grid: GridMap;
   rounding: 'nearest' | 'floor';
 }>;
 

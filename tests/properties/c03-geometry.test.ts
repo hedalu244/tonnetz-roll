@@ -13,6 +13,8 @@ import {
   type TonnetzLayout,
 } from '../../src/core/geometry';
 import { resolvePitch } from '../../src/core/pitch';
+import { gridMap } from '../../src/core/timeline';
+import { createDefaultProject } from '../../src/composition/defaults';
 import { deepFreeze } from '../fixtures/project';
 
 const basisResult = makeBasisId('geometry-properties-basis');
@@ -111,7 +113,11 @@ describe('C03 geometry properties', () => {
     };
     const snap = deepFreeze({
       enabled: false,
-      gridTicks: 1,
+      grid: gridMap(deepFreeze(createDefaultProject()), {
+        noteQuarters: 1 / 960,
+        kind: 'straight',
+        swing: 0,
+      }),
       rounding: 'nearest' as const,
     });
 

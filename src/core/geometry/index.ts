@@ -18,7 +18,6 @@ export {
   log2HzToY,
   pointToLattice,
   representativeProjection,
-  snapGridTicks,
   spanFromDrag,
   tickToX,
   xToTick,

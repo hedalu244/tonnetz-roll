@@ -7,6 +7,7 @@ import {
   makeVelocity,
 } from '../../src/core/model';
 import type { DurationPolicy } from '../../src/core/geometry';
+import { gridMap } from '../../src/core/timeline';
 import {
   gestureHead,
   reduceGesture,
@@ -21,14 +22,24 @@ const value = <T>(result: { ok: true; value: T } | { ok: false }): T => {
   return result.value;
 };
 
+const project = createProject();
+const frozenProject = deepFreeze(project);
+
+function gridTicks(ticks: number) {
+  return gridMap(frozenProject, {
+    noteQuarters: ticks / frozenProject.ppq,
+    kind: 'straight',
+    swing: 0,
+  });
+}
+
 const durationPolicy: DurationPolicy = {
   clickDuration: value(makeDuration(64)),
   minDuration: value(makeDuration(1)),
   dragThresholdPx: 3,
-  snap: { enabled: false, gridTicks: 1, rounding: 'nearest' },
+  snap: { enabled: false, grid: gridTicks(1), rounding: 'nearest' },
 };
 
-const project = createProject();
 const context: GestureStart = {
   pointerId: 1,
   startPoint: { x: 0, y: 0 },
@@ -223,7 +234,7 @@ describe('C05 gesture properties', () => {
   test('a drag that returns inside the threshold remains a grid-sized drag', () => {
     const snappedPolicy: DurationPolicy = {
       ...durationPolicy,
-      snap: { enabled: true, gridTicks: 12, rounding: 'nearest' },
+      snap: { enabled: true, grid: gridTicks(12), rounding: 'nearest' },
     };
     fc.assert(
       fc.property(

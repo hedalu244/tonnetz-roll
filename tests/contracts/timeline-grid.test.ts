@@ -1,0 +1,154 @@
+import { describe, expect, test } from 'vitest';
+import type { MeterPoint, Project, Tick } from '../../src/core/model';
+import {
+  gridCellAt,
+  gridLineAfter,
+  gridLineAt,
+  gridLineBefore,
+  gridLinesIn,
+  gridMap,
+  gridRoundsToTicks,
+  gridSpanNear,
+  gridSteps,
+  isValidGridSpec,
+  type GridSpec,
+} from '../../src/core/timeline';
+import { createDefaultProject } from '../../src/composition/defaults';
+import { deepFreeze } from '../fixtures/project';
+
+function projectWith(
+  ppq: number,
+  meter: readonly Readonly<{
+    at: number;
+    numerator: number;
+    denominator: number;
+  }>[],
+): Project {
+  return deepFreeze({
+    ...createDefaultProject(),
+    ppq,
+    meterMap: meter.map((point) => ({
+      ...point,
+      at: point.at as Tick,
+    })) as readonly MeterPoint[],
+  });
+}
+
+function spec(
+  noteQuarters: number,
+  kind: GridSpec['kind'] = 'straight',
+  swing = 0,
+): GridSpec {
+  return deepFreeze({ noteQuarters, kind, swing });
+}
+
+function lines(project: Project, grid: GridSpec, toTick: number) {
+  return gridLinesIn(gridMap(project, grid), 0, toTick);
+}
+
+describe('timeline grid', () => {
+  const fourFour = projectWith(960, [{ at: 0, numerator: 4, denominator: 4 }]);
+
+  test('builds straight, triplet, dotted, and swing grids from bar starts', () => {
+    expect(lines(fourFour, spec(0.25), 3841)).toEqual([
+      0, 240, 480, 720, 960, 1200, 1440, 1680, 1920, 2160, 2400, 2640, 2880,
+      3120, 3360, 3600, 3840,
+    ]);
+    expect(lines(fourFour, spec(0.5, 'triplet'), 3841)).toEqual([
+      0, 320, 640, 960, 1280, 1600, 1920, 2240, 2560, 2880, 3200, 3520, 3840,
+    ]);
+    expect(lines(fourFour, spec(0.5, 'dotted'), 3841)).toEqual([
+      0, 720, 1440, 2160, 2880, 3600, 3840,
+    ]);
+    expect(lines(fourFour, spec(0.5, 'swing', 1 / 3), 1921)).toEqual([
+      0, 640, 960, 1600, 1920,
+    ]);
+  });
+
+  test('uses each meter segment as the origin for bars and partial bars', () => {
+    const fiveEight = projectWith(960, [
+      { at: 0, numerator: 5, denominator: 8 },
+    ]);
+    const threeFour = projectWith(960, [
+      { at: 0, numerator: 3, denominator: 4 },
+    ]);
+    const changed = projectWith(960, [
+      { at: 0, numerator: 4, denominator: 4 },
+      { at: 3840, numerator: 3, denominator: 4 },
+    ]);
+
+    expect(lines(fiveEight, spec(1), 3840)).toEqual([0, 960, 1920, 2400, 3360]);
+    expect(lines(threeFour, spec(4), 7000)).toEqual([0, 2880, 5760]);
+    expect(lines(changed, spec(0.25), 4321)).toEqual([
+      0, 240, 480, 720, 960, 1200, 1440, 1680, 1920, 2160, 2400, 2640, 2880,
+      3120, 3360, 3600, 3840, 4080, 4320,
+    ]);
+  });
+
+  test('keeps a delayed swing line inside its measure', () => {
+    const threeFour = projectWith(960, [
+      { at: 0, numerator: 3, denominator: 4 },
+    ]);
+
+    expect(lines(threeFour, spec(2, 'swing', 0.75), 8641)).toEqual([
+      0, 2880, 5760, 8640,
+    ]);
+  });
+
+  test('finds rounded, preceding, following, and containing grid lines', () => {
+    const map = gridMap(fourFour, spec(0.25));
+    const dotted = gridMap(fourFour, spec(0.5, 'dotted'));
+
+    expect(gridLineAt(map, 239, 'floor')).toBe(0);
+    expect(gridLineAt(map, 239, 'nearest')).toBe(240);
+    expect(gridLineAt(map, 120, 'nearest')).toBe(240);
+    expect(gridLineAt(map, 240, 'nearest')).toBe(240);
+    expect(gridLineBefore(map, 0 as Tick)).toBe(0);
+    expect(gridLineBefore(map, 240 as Tick)).toBe(0);
+    expect(gridLineAfter(map, 240 as Tick)).toBe(480);
+    expect(gridCellAt(dotted, 3600 as Tick)).toBe(240);
+  });
+
+  test('compares triplet lines by their rounded tick positions', () => {
+    const triplet = gridMap(
+      projectWith(100, [{ at: 0, numerator: 4, denominator: 4 }]),
+      spec(0.5, 'triplet'),
+    );
+
+    expect(gridLineAt(triplet, 33, 'floor')).toBe(33);
+    expect(gridCellAt(triplet, 33 as Tick)).toBe(34);
+    expect(gridSteps(triplet, 33 as Tick, 1)).toBe(67);
+  });
+
+  test('steps from the current line while keeping its offset and chooses nearby spans', () => {
+    const map = gridMap(fourFour, spec(0.25));
+
+    expect(gridSteps(map, 480 as Tick, 2)).toBe(960);
+    expect(gridSteps(map, 510 as Tick, 2)).toBe(990);
+    expect(gridSteps(map, 30 as Tick, -1)).toBeNull();
+    expect(gridSpanNear(map, 480 as Tick, 300, 1)).toBe(240);
+    expect(gridSpanNear(map, 480 as Tick, 360, 1)).toBe(480);
+    expect(gridSpanNear(map, 480 as Tick, 300, -1)).toBe(240);
+    expect(gridSpanNear(map, 480 as Tick, 360, -1)).toBe(480);
+    expect(gridSpanNear(map, 480 as Tick, 0, 1)).toBe(240);
+    expect(gridSpanNear(map, 0 as Tick, 100, -1)).toBe(240);
+    expect(gridSpanNear(map, 30 as Tick, 500, -1)).toBe(30);
+  });
+
+  test('validates specs and reports grids that need integer tick rounding', () => {
+    expect(isValidGridSpec(spec(0.25))).toBe(true);
+    expect(isValidGridSpec(spec(0, 'straight'))).toBe(false);
+    expect(isValidGridSpec(spec(0.25, 'swing', 0.76))).toBe(false);
+    expect(gridRoundsToTicks(gridMap(fourFour, spec(0.25, 'triplet')))).toBe(
+      false,
+    );
+    expect(
+      gridRoundsToTicks(
+        gridMap(
+          projectWith(100, [{ at: 0, numerator: 4, denominator: 4 }]),
+          spec(0.25, 'triplet'),
+        ),
+      ),
+    ).toBe(true);
+  });
+});

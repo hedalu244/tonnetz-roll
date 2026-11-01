@@ -1,6 +1,7 @@
 import { applyEdit } from '../../core/edit';
 import type { EditCommand, EditError } from '../../core/edit';
 import type { NoteId, Project, Tick, TrackId } from '../../core/model';
+import type { GridSpec } from '../../core/timeline';
 
 export type HeadAfterInsert = 'drag-start' | 'drag-end';
 
@@ -19,7 +20,7 @@ export type EditorSession = Readonly<{
   analysisTrack: 'all' | TrackId;
   headAfterInsert: HeadAfterInsert;
   snapEnabled: boolean;
-  snapQuarters: number;
+  grid: GridSpec;
   viewport: EditorViewport;
 }>;
 
@@ -62,6 +63,7 @@ function createSession(session: EditorSession): EditorSession {
   return Object.freeze({
     ...session,
     selection: Object.freeze([...session.selection]),
+    grid: Object.freeze({ ...session.grid }),
     viewport: Object.freeze({ ...session.viewport }),
   });
 }

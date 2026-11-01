@@ -57,12 +57,16 @@ import type {
   Tick,
   TrackId,
 } from '../core/model';
-import {
-  representativeProjection,
-  snapGridTicks,
-  xToTick,
-} from '../core/geometry';
+import { representativeProjection, xToTick } from '../core/geometry';
 import type { Point, SnapPolicy, TimeAxis } from '../core/geometry';
+import {
+  gridCellAt,
+  gridLineAfter,
+  gridLineBefore,
+  gridMap,
+  gridRoundsToTicks,
+  isValidGridSpec,
+} from '../core/timeline';
 import { pitchFromMidi, pitchToMidi, resolvePitch } from '../core/pitch';
 import type { MidiPitchReference } from '../core/pitch';
 import type {
@@ -199,9 +203,11 @@ export function createEditor(
   }
 
   function makeSnapshot(): AppSnapshot {
+    const grid = gridMap(editor.project, editor.session.grid);
     return Object.freeze({
       editor,
       scene: makeScene(),
+      gridRounded: gridRoundsToTicks(grid),
       gestureActive: isGestureActive(),
       playing: isPlaybackLocked(),
       canUndo: canUndo(editor),
@@ -577,7 +583,6 @@ export function createEditor(
   function tickAtScrubPoint(x: number): Tick | null {
     if (headScrubAxis === null || headScrubBounds === null) return null;
     const snap = snapPolicy('nearest');
-    if (snap === null) return null;
     const boundedX = Math.max(
       headScrubBounds.left,
       Math.min(headScrubBounds.right, x),
@@ -656,24 +661,10 @@ export function createEditor(
     }
   }
 
-  function snapGridInterval(): number | null {
-    const interval = snapGridTicks(
-      editor.project.ppq,
-      editor.session.snapQuarters,
-    );
-    if (!Number.isFinite(interval) || interval <= 0) {
-      addNotice('スナップ間隔の設定が無効です。');
-      return null;
-    }
-    return interval;
-  }
-
-  function snapPolicy(rounding: SnapPolicy['rounding']): SnapPolicy | null {
-    const gridTicks = snapGridInterval();
-    if (gridTicks === null) return null;
+  function snapPolicy(rounding: SnapPolicy['rounding']): SnapPolicy {
     return {
       enabled: editor.session.snapEnabled,
-      gridTicks,
+      grid: gridMap(editor.project, editor.session.grid),
       rounding,
     };
   }
@@ -687,18 +678,10 @@ export function createEditor(
     scene: EditorScene,
   ): void {
     const snap = snapPolicy('nearest');
-    if (snap === null) return;
-
-    const clickDuration = makeDuration(
-      Math.max(1, Math.floor(snap.gridTicks + 0.5)),
-    );
+    const clickDuration = gridCellAt(snap.grid, anchor);
     const minDuration = makeDuration(initial.interaction.minDurationTicks);
     const velocity = makeVelocity(initial.interaction.defaultVelocity);
     const noteId = makeNoteId(ports.nextNoteId());
-    if (!clickDuration.ok) {
-      addNotice(clickDuration.error.message);
-      return;
-    }
     if (!minDuration.ok) {
       addNotice(minDuration.error.message);
       return;
@@ -724,7 +707,7 @@ export function createEditor(
         noteId: noteId.value,
         pixelsPerTick: scene.geometry.timeAxis.pixelsPerTick,
         durationPolicy: {
-          clickDuration: clickDuration.value,
+          clickDuration,
           minDuration: minDuration.value,
           dragThresholdPx: initial.interaction.dragThresholdPx,
           snap,
@@ -954,7 +937,6 @@ export function createEditor(
     if (hit.kind === 'timeline') {
       if (isPlaybackLocked()) stopPlayback(false);
       const snap = snapPolicy('nearest');
-      if (snap === null) return;
       const transition = reduceHeadScrub(headScrub, {
         type: 'begin',
         pointerId: intent.pointerId,
@@ -991,7 +973,6 @@ export function createEditor(
     } else {
       pitch = pitchForMidi(scene, hit.midi);
       const snap = snapPolicy('floor');
-      if (snap === null) return;
       anchor = xToTick(scene.geometry.timeAxis, hit.x, snap);
     }
     if (pitch === null) return;
@@ -1006,31 +987,15 @@ export function createEditor(
   }
 
   function seek(direction: -1 | 1): void {
-    const interval = snapGridInterval();
-    if (interval === null) return;
     const current = editor.session.editHead;
-    const multiple =
+    const grid = gridMap(editor.project, editor.session.grid);
+    const next = makeTick(
       direction < 0
-        ? Math.max(0, Math.ceil((current - 0.5) / interval) - 1)
-        : Math.max(1, Math.ceil((current + 0.5) / interval));
-    const tick = Math.floor(multiple * interval + 0.5);
-    const next = makeTick(tick);
+        ? gridLineBefore(grid, current)
+        : gridLineAfter(grid, current),
+    );
     if (!next.ok) {
       addNotice(next.error.message);
-      return;
-    }
-    if (
-      (direction > 0 && next.value <= current) ||
-      (direction < 0 && current > 0 && next.value >= current)
-    ) {
-      const adjustedMultiple = multiple + direction;
-      const adjustedTick = Math.floor(adjustedMultiple * interval + 0.5);
-      const adjusted = makeTick(adjustedTick);
-      if (!adjusted.ok) {
-        addNotice(adjusted.error.message);
-        return;
-      }
-      updateHead(adjusted.value);
       return;
     }
     updateHead(next.value);
@@ -1084,6 +1049,9 @@ export function createEditor(
         return;
       case 'toggle-playback':
         togglePlayback(false);
+        return;
+      case 'toggle-snap':
+        updateSession({ snapEnabled: !editor.session.snapEnabled });
         return;
     }
   }
@@ -1181,11 +1149,11 @@ export function createEditor(
         case 'set-snap-enabled':
           updateSession({ snapEnabled: intent.value });
           break;
-        case 'set-snap-quarters':
-          if (!Number.isFinite(intent.value) || intent.value <= 0) {
+        case 'set-grid':
+          if (!isValidGridSpec(intent.value)) {
             addNotice('スナップ間隔の設定が無効です。');
           } else {
-            updateSession({ snapQuarters: intent.value });
+            updateSession({ grid: Object.freeze({ ...intent.value }) });
           }
           break;
         case 'zoom-time':

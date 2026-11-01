@@ -241,7 +241,7 @@ type GridSpec = Readonly<{
 
 セルの長さは `noteQuarters * ppq` に、3連なら2/3、付点なら3/2を掛けたものである。選択肢は1/1〜1/64音符とする。
 
-グリッド線は小節頭から数える。tick 0から数えると、5/8拍子のような小節の頭に線が来ないためである。小節の最後のセルは短くなることがある。スウィングでは、小節頭から数えて奇数番目の線をセルの長さ×`swing` だけ後ろへずらす。線はスナップのON/OFFによらず描く。クリックの長さの目安になるためである。
+グリッド線は小節頭から数える。tick 0から数えると、5/8拍子のような小節の頭に線が来ないためである。小節の最後のセルは短くなることがある。スウィングでは、小節頭から数えて奇数番目の線をセルの長さ×`swing` だけ後ろへずらす。ずらすと小節の境界を越える線は省く。線はスナップのON/OFFによらず描く。クリックの長さの目安になるためである。
 
 既定長は常に基準時刻を含むセルの長さで、スナップOFFでも同じである。音価と別の長さを指定する設定や、直前のノートの長さを使う方式は入れない。
 
@@ -714,6 +714,7 @@ declare function xToTick(axis: TimeAxis, x: number, snap: SnapPolicy): Tick;
 declare function spanFromDrag(
   dx: number,
   scale: number,
+  anchor: Tick,
   policy: DurationPolicy,
   alreadyDragged: boolean
 ): DragSpan;
@@ -815,12 +816,16 @@ declare function resolveShortcut(chord: KeyChord, context: ShortcutContext, keym
 declare function activeNotesAt(project: Project, tick: number): readonly Note[];
 declare function tickToSeconds(project: Project, tick: number): number;
 declare function secondsToTick(project: Project, seconds: number): number;
-declare function gridMap(project: Project, grid: GridSpec, range: TickRange): GridMap;
+declare function isValidGridSpec(grid: GridSpec): boolean;
+declare function gridMap(project: Project, grid: GridSpec): GridMap;
 declare function gridLineAt(map: GridMap, tick: number, rounding: 'nearest' | 'floor'): Tick;
 declare function gridLineBefore(map: GridMap, tick: Tick): Tick;
 declare function gridLineAfter(map: GridMap, tick: Tick): Tick;
 declare function gridCellAt(map: GridMap, tick: Tick): TickDuration;
-declare function gridSteps(map: GridMap, tick: Tick, cells: number): number;
+declare function gridSteps(map: GridMap, tick: Tick, cells: number): Tick | null;
+declare function gridSpanNear(map: GridMap, anchor: Tick, distance: number, direction: 1 | -1): number;
+declare function gridLinesIn(map: GridMap, fromTick: number, toTick: number): readonly Tick[];
+declare function gridRoundsToTicks(map: GridMap): boolean;
 declare function barLineBefore(project: Project, tick: Tick): Tick;
 declare function barLineAfter(project: Project, tick: Tick): Tick;
 declare function buildScene(input: SceneInput): EditorScene;
@@ -830,7 +835,7 @@ declare function hitTest(scene: EditorScene, area: EditorArea, point: Point): Hi
 declare function EditorView(props: EditorViewProps): React.ReactElement;
 ```
 
-`GridMap` は小節と `GridSpec` から作るグリッド線の計算用DTOで、`gridSteps` はグリッド線からの位置を保ったままセルの整数個分動かした時刻を返す。等間隔のグリッドでは `tick + cells * セルの長さ` になる。線の表示、スナップ、ヘッドの移動は同じ関数を使い、別の計算を持たない。
+`GridMap` は小節と `GridSpec` から作るグリッド線の計算用DTOで、計算量は線の本数に比例させない。線はtickへ丸めた位置で比較するので、整数で表せないグリッドでも線の上のノートはそのセルに入る。`gridSteps` はグリッド線からの位置を保ったままセルの整数個分動かした時刻を返し、0より前なら `null` を返す。等間隔のグリッドでは `tick + cells * セルの長さ` になる。`gridSpanNear` は基準時刻からセルの整数個分の長さのうち、指定の距離に最も近いものを返す。線の表示、スナップ、ヘッドの移動は同じ関数を使い、別の計算を持たない。
 
 `SceneInput` はProject、セッション、プレビューの列、隠すノート、範囲選択の矩形、現在の表示ヘッド、解決済み設定、表示領域の寸法を持つ。`EditorScene` はトネッツのノード・辺、鍵盤、音高の行、発光の帯、ノート矩形、範囲選択の矩形、時間軸、スクロールバーの位置、ヘッド、発光の段階と色を含む描画DTO。発光は第3.4節の断面の規則で求め、色はノートの色の番号として持つ。半発光は発光の段階に含めず、別の層として持つ。半発光の色はプレビューのトラックの色で、複数のプレビューがあれば音高ごとに持つ。表示中のトラックをノート表示と本発光へ一貫して適用し、編集対象トラックは常に表示に含める。編集対象トラックのノートを最前面に描き、発光の採用も同じ順で行う。ノート矩形は編集できるかどうかを持ち、当たり判定は編集できるノートだけを見る。ロック中のノートの上は背景として返す。`Hit` は座標ノード・鍵盤音高・Note ID・時間軸・背景を区別し、ノートには掴んだ場所 `zone: 'body' | 'start' | 'end'` を持たせる。ReactやSVGの型を含めない。
 

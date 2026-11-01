@@ -1,4 +1,22 @@
-export type { BarBeat, TimeGridLine } from './types';
+export type {
+  BarBeat,
+  GridKind,
+  GridMap,
+  GridSpec,
+  TimeGridLine,
+} from './types';
+export {
+  gridCellAt,
+  gridLineAfter,
+  gridLineAt,
+  gridLineBefore,
+  gridLinesIn,
+  gridMap,
+  gridRoundsToTicks,
+  gridSpanNear,
+  gridSteps,
+  isValidGridSpec,
+} from './grid';
 export {
   activeNotesAt,
   barBeatAt,
