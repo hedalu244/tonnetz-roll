@@ -60,7 +60,7 @@ export function createPlayback(
     return context.editor.session.loop ?? 'whole-song';
   }
 
-  function sameLoopRange(left: LoopRequest, right: LoopRequest): boolean {
+  function sameLoopRequest(left: LoopRequest, right: LoopRequest): boolean {
     if (
       typeof left === 'object' &&
       left !== null &&
@@ -371,7 +371,7 @@ export function createPlayback(
     if (transport.status !== 'playing') return;
     const project = context.editor.project;
     const loop = activeLoop();
-    if (transport.project === project && sameLoopRange(requestedLoop, loop))
+    if (transport.project === project && sameLoopRequest(requestedLoop, loop))
       return;
     const previous = transport;
     const now = context.ports.audio.now();

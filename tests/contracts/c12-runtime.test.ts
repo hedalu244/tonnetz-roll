@@ -310,6 +310,36 @@ describe('C12 runtime', () => {
     });
     dispatch(editor, { type: 'pointer-up', pointerId: 43, point: click });
     expect(editor.getSnapshot().editor.session.loop).toBeNull();
+    expect(editor.getSnapshot().editor.session.loopEnabled).toBe(true);
+    editor.dispose();
+  });
+
+  test('keeps whole-song looping off after a ruler right-click', () => {
+    const project = createDefaultProject();
+    const editor = createRuntime({
+      project,
+      session: {
+        ...createDefaultSession(project),
+        loop: { start: 240 as Tick, end: 960 as Tick },
+        loopEnabled: false,
+      },
+    });
+    const scene = editor.getSnapshot().scene;
+    const click = {
+      x: tickToX(scene.geometry.timeAxis, 480 as Tick),
+      y: scene.geometry.layout.ruler.y + scene.geometry.layout.ruler.height / 2,
+    };
+
+    dispatch(editor, {
+      type: 'pointer-down',
+      area: 'ruler',
+      point: click,
+      pointerId: 48,
+      button: 'right',
+    });
+    dispatch(editor, { type: 'pointer-up', pointerId: 48, point: click });
+
+    expect(editor.getSnapshot().editor.session.loop).toBeNull();
     expect(editor.getSnapshot().editor.session.loopEnabled).toBe(false);
     editor.dispose();
   });
@@ -330,7 +360,7 @@ describe('C12 runtime', () => {
     editor.dispose();
   });
 
-  test('turns whole-song looping off with a ruler right-click', () => {
+  test('keeps whole-song looping on after a ruler right-click', () => {
     const editor = createRuntime();
     dispatch(editor, { type: 'shortcut', command: 'toggle-loop' });
     const scene = editor.getSnapshot().scene;
@@ -349,7 +379,7 @@ describe('C12 runtime', () => {
     dispatch(editor, { type: 'pointer-up', pointerId: 47, point: click });
 
     expect(editor.getSnapshot().editor.session.loop).toBeNull();
-    expect(editor.getSnapshot().editor.session.loopEnabled).toBe(false);
+    expect(editor.getSnapshot().editor.session.loopEnabled).toBe(true);
     editor.dispose();
   });
 
@@ -530,7 +560,7 @@ describe('C12 runtime', () => {
     dispatch(editor, { type: 'pointer-up', pointerId: 46, point: click });
 
     expect(editor.getSnapshot().editor.session.loop).toBeNull();
-    expect(editor.getSnapshot().editor.session.loopEnabled).toBe(false);
+    expect(editor.getSnapshot().editor.session.loopEnabled).toBe(true);
     expect(editor.getSnapshot().playing).toBe(true);
     editor.dispose();
   });

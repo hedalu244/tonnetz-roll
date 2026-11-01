@@ -611,6 +611,96 @@ describe('C12 playback runtime', () => {
     editor.dispose();
   });
 
+  test('clearing a range during playback switches to a whole-song loop', async () => {
+    const audio = new ManualAudioPort();
+    const timers = new ManualTimerPort();
+    const project = deepFreeze({
+      ...projectWithNotes([
+        { id: 'range-note', start: 0, duration: 480 },
+        { id: 'song-tail', start: 2400, duration: 240 },
+      ]),
+      ppq: 480,
+    });
+    const session = deepFreeze({
+      ...createDefaultSession(project),
+      loop: { start: 0 as Tick, end: 480 as Tick },
+      loopEnabled: true,
+    });
+    const editor = await startPlaying(audio, timers, project, session, {
+      ...createDefaultAudioConfig(),
+      startLeadSeconds: 0,
+    });
+
+    audio.time = 0.1;
+    const click = rulerPointAt(editor, 240 as Tick);
+    dispatch(editor, {
+      type: 'pointer-down',
+      area: 'ruler',
+      point: click,
+      pointerId: 100,
+      button: 'right',
+    });
+    dispatch(editor, { type: 'pointer-up', pointerId: 100, point: click });
+
+    expect(editor.getSnapshot().editor.session.loop).toBeNull();
+    expect(editor.getSnapshot().editor.session.loopEnabled).toBe(true);
+    audio.time = 0.6;
+    timers.fireFrames();
+    const pastOldRangeEnd = editor.getSnapshot().scene;
+    expect(editor.getSnapshot().playing).toBe(true);
+    expect(pastOldRangeEnd.playHeadX).toBeGreaterThan(
+      tickToX(pastOldRangeEnd.geometry.timeAxis, 480 as Tick),
+    );
+
+    audio.time = 4.1;
+    timers.fireFrames();
+    const afterWholeSongWrap = editor.getSnapshot().scene;
+    expect(editor.getSnapshot().playing).toBe(true);
+    expect(afterWholeSongWrap.playHeadX).toBeCloseTo(
+      tickToX(afterWholeSongWrap.geometry.timeAxis, 96 as Tick),
+    );
+    editor.dispose();
+  });
+
+  test('starts from the range start when the edit head is exactly at its end', async () => {
+    const audio = new ManualAudioPort();
+    const timers = new ManualTimerPort();
+    const project = deepFreeze({
+      ...projectWithNotes([{ id: 'range-head', start: 480, duration: 240 }]),
+      ppq: 480,
+    });
+    const session = deepFreeze({
+      ...createDefaultSession(project),
+      editHead: 1440 as Tick,
+      loop: { start: 480 as Tick, end: 1440 as Tick },
+      loopEnabled: true,
+    });
+    const editor = await startPlaying(audio, timers, project, session, {
+      ...createDefaultAudioConfig(),
+      startLeadSeconds: 0,
+    });
+    const originalEditHead = editor.getSnapshot().editor.session.editHead;
+
+    timers.fireFrames();
+    const start = editor.getSnapshot().scene;
+    expect(start.playHeadX).toBeCloseTo(
+      tickToX(start.geometry.timeAxis, 480 as Tick),
+    );
+
+    audio.time = 0.25;
+    timers.fireFrames();
+    const moving = editor.getSnapshot().scene;
+    expect(moving.playHeadX).toBeCloseTo(
+      tickToX(moving.geometry.timeAxis, 720 as Tick),
+    );
+    audio.time = 1;
+    timers.fireFrames();
+
+    expect(editor.getSnapshot().playing).toBe(true);
+    expect(editor.getSnapshot().editor.session.editHead).toBe(originalEditHead);
+    editor.dispose();
+  });
+
   test('turns a loop on during playback and keeps running past the natural end', async () => {
     const audio = new ManualAudioPort();
     const timers = new ManualTimerPort();

@@ -189,6 +189,29 @@ test('sets a loop with a ruler right-drag and toggles it with L', async ({
   await expect(loop).toHaveAttribute('data-enabled', 'false');
 });
 
+test('keeps the loop on when the range is cleared', async ({ page }) => {
+  await page.goto('/');
+  const ruler = await page.getByTestId('time-axis-area').boundingBox();
+  if (ruler === null) throw new Error('時間軸の座標を取得できません。');
+  const start = { x: ruler.x + 12, y: ruler.y + ruler.height / 2 };
+  const end = { x: ruler.x + 160, y: start.y };
+
+  await page.mouse.move(start.x, start.y);
+  await page.mouse.down({ button: 'right' });
+  await page.mouse.move(end.x, end.y, { steps: 5 });
+  await page.mouse.up({ button: 'right' });
+
+  const loop = page.getByTestId('loop-range');
+  const loopButton = page.getByRole('button', { name: 'ループ', exact: true });
+  await expect(loop).toBeVisible();
+  await expect(loopButton).toHaveAttribute('aria-pressed', 'true');
+
+  await page.mouse.click(start.x, start.y, { button: 'right' });
+
+  await expect(loop).toHaveCount(0);
+  await expect(loopButton).toHaveAttribute('aria-pressed', 'true');
+});
+
 test('applies loop changes during playback', async ({ page }) => {
   await page.goto('/');
   await openMidi(page, 'long.mid', longNoteMidi());

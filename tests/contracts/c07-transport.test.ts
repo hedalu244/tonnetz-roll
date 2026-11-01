@@ -294,6 +294,83 @@ describe('C07 transport', () => {
     expect(after.loop).toBeNull();
   });
 
+  test('starts a range loop from its start when playback begins at its end', () => {
+    const project = deepFreeze(
+      createProject({
+        ppq: 480,
+        notes: [
+          makeNote('before', 0, 960),
+          makeNote('head', 480, 240),
+          makeNote('cross', 1200, 480),
+          makeNote('after', 1440, 240),
+        ],
+      }),
+    );
+    const state = makePlaying(project, 1440, 0, 'range-at-end', {
+      start: 480 as Tick,
+      end: 1440 as Tick,
+    });
+    const initial = planWindow(
+      state,
+      window(0, 0.1, true),
+      options(state, true),
+    );
+    const secondPass = planWindow(state, window(1, 1.1), options(state, false));
+
+    expect(state.loop).not.toBeNull();
+    expect(transportEndsAt(state)).toBe(Number.MAX_SAFE_INTEGER);
+    expect(playbackTick(state, audioSeconds(0))).toBe(480);
+    expect(playbackTick(state, audioSeconds(0.25))).toBe(720);
+    expect(initial).toHaveLength(1);
+    expect(initial[0]).toMatchObject({
+      voiceId: expect.stringMatching(/:head:480:1$/),
+      startsAt: audioSeconds(0),
+    });
+    expect(
+      initial.some(({ voiceId }) =>
+        ['before', 'cross', 'after'].some((id) => String(voiceId).includes(id)),
+      ),
+    ).toBe(false);
+    expect(secondPass).toHaveLength(1);
+    expect(secondPass[0]).toMatchObject({
+      voiceId: expect.stringMatching(/:head:480:2$/),
+      startsAt: audioSeconds(1),
+    });
+  });
+
+  test('does not enter a range loop when playback starts one tick after its end', () => {
+    const project = deepFreeze(
+      createProject({ ppq: 480, notes: [makeNote('after-range', 1440, 240)] }),
+    );
+    const state = makePlaying(project, 1441, 0, 'range-one-tick-after', {
+      start: 480 as Tick,
+      end: 1440 as Tick,
+    });
+
+    expect(state.loop).toBeNull();
+  });
+
+  test('enters a range loop when requested at the current playback end tick', () => {
+    const project = deepFreeze(
+      createProject({ ppq: 480, notes: [makeNote('head', 0, 1920)] }),
+    );
+    const state = makePlaying(project);
+    const now = audioSeconds(1);
+    const next = retargetTransport(state, project, now, {
+      start: 0 as Tick,
+      end: 960 as Tick,
+    });
+    const voices = planWindow(next, window(1, 1.1), options(next, false));
+
+    expect(next.loop).not.toBeNull();
+    expect(playbackTick(next, now)).toBe(0);
+    expect(voices).toHaveLength(1);
+    expect(voices[0]).toMatchObject({
+      voiceId: expect.stringMatching(/:head:0:1$/),
+      startsAt: now,
+    });
+  });
+
   test('splits a scheduling window at the loop boundary and clips note endings', () => {
     const project = deepFreeze(
       createProject({

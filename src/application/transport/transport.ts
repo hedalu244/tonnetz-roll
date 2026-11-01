@@ -204,12 +204,14 @@ function requestedRange(
   return requested === 'whole-song' ? wholeSongRange(project) : requested;
 }
 
-function wholeSongStartsAfterEnd(
+function wholeSongRestartTick(
   requested: LoopRequest,
   range: LoopRange | null,
   position: number,
-): boolean {
-  return requested === 'whole-song' && range !== null && position >= range.end;
+): Tick | null {
+  return requested === 'whole-song' && range !== null && position >= range.end
+    ? range.start
+    : null;
 }
 
 function engagedLoop(
@@ -218,7 +220,7 @@ function engagedLoop(
   position: number,
 ): LoopSeconds | null {
   const loop = loopSeconds(project, requested);
-  return loop !== null && requested !== null && position < requested.end
+  return loop !== null && requested !== null && position <= requested.end
     ? loop
     : null;
 }
@@ -283,9 +285,7 @@ export function startTransport(
 ): PlayingState | null {
   const range = requestedRange(project, requestedLoop);
   const actualStartTick =
-    range !== null && wholeSongStartsAfterEnd(requestedLoop, range, startTick)
-      ? range.start
-      : startTick;
+    wholeSongRestartTick(requestedLoop, range, startTick) ?? startTick;
   const startSeconds = tickToSeconds(project, actualStartTick);
   const loop = engagedLoop(project, range, actualStartTick);
   const built = buildPlan(project, actualStartTick, loop);
@@ -612,25 +612,25 @@ export function retargetTransport(
       : range !== null &&
         state.loop.startTick === range.start &&
         state.loop.endTick === range.end;
-  const restartWholeSong =
-    !sameLoop && wholeSongStartsAfterEnd(requestedLoop, range, position);
+  const restartTick = sameLoop
+    ? null
+    : wholeSongRestartTick(requestedLoop, range, position);
   const loop = sameLoop
     ? tempoUnchanged
       ? state.loop
       : (loopSeconds(project, range) ?? state.loop)
-    : restartWholeSong
+    : restartTick !== null
       ? loopSeconds(project, range)
       : engagedLoop(project, range, position);
   const reposition =
     !tempoUnchanged || (!sameLoop && (state.loop !== null || loop !== null));
-  const madeStartTick = makeTick(Math.floor(position));
-  const nextStartTick = restartWholeSong
-    ? (range?.start ?? state.startTick)
-    : reposition
-      ? madeStartTick.ok
-        ? madeStartTick.value
-        : state.startTick
-      : state.startTick;
+  const nextPosition = restartTick ?? position;
+  const madeStartTick = makeTick(Math.floor(nextPosition));
+  const nextStartTick = reposition
+    ? madeStartTick.ok
+      ? madeStartTick.value
+      : state.startTick
+    : state.startTick;
   const madeAudioStartedAt = makeAudioSeconds(
     Math.max(now, state.audioStartedAt),
   );
@@ -639,11 +639,9 @@ export function retargetTransport(
       ? madeAudioStartedAt.value
       : state.audioStartedAt
     : state.audioStartedAt;
-  const startSeconds = restartWholeSong
-    ? tickToSeconds(project, nextStartTick)
-    : reposition
-      ? tickToSeconds(project, position)
-      : state.startSeconds;
+  const startSeconds = reposition
+    ? tickToSeconds(project, nextPosition)
+    : state.startSeconds;
   const built = buildPlan(project, nextStartTick, loop);
   let transportEnd: AudioSeconds;
   if (loop !== null) {
@@ -661,11 +659,11 @@ export function retargetTransport(
     runId: state.runId,
     startTick: nextStartTick,
     audioStartedAt,
-    firstPass: restartWholeSong
-      ? state.firstPass + relativeLoopPass(state, now) + 1
-      : reposition
-        ? state.firstPass + relativeLoopPass(state, now)
-        : state.firstPass,
+    firstPass: reposition
+      ? state.firstPass +
+        relativeLoopPass(state, now) +
+        (restartTick === null ? 0 : 1)
+      : state.firstPass,
     startSeconds,
     project,
     plan: built.plan,

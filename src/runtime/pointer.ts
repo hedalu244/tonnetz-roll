@@ -224,10 +224,13 @@ export function createPointer(
 
     if (transition.commit !== null) {
       if ('loopRange' in transition.commit) {
-        context.updateSession({
-          loop: transition.commit.loopRange ?? null,
-          loopEnabled: transition.commit.loopRange !== null,
-        });
+        if (transition.commit.loopRange === null)
+          context.updateSession({ loop: null });
+        else
+          context.updateSession({
+            loop: transition.commit.loopRange,
+            loopEnabled: true,
+          });
       } else if (transition.commit.command === null) {
         const selection = transition.commit.after.selection;
         if (selection !== undefined && selection !== 'affected')
