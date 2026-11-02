@@ -2,6 +2,7 @@ import { describe, expect, test } from 'vitest';
 import {
   makeBasisId,
   makeMidiNote,
+  type ScaleDefinition,
   type MusicalSpace,
   type RepresentativeProjection,
 } from '../../src/core/model';
@@ -12,9 +13,11 @@ import {
   pitchToMidi,
   representGridStep,
   resolvePitch,
+  scalePitchClasses,
+  transposePitchClasses,
   type MidiPitchReference,
 } from '../../src/core/pitch';
-import { deepFreeze } from '../fixtures/project';
+import { createProject, deepFreeze } from '../fixtures/project';
 
 const basisId = makeBasisId('initial-basis');
 const otherBasisId = makeBasisId('other-basis');
@@ -457,5 +460,121 @@ describe('C02 pitch', () => {
       ok: false,
       error: { code: 'OutOfMidiRange' },
     });
+  });
+
+  test('derives standard key signatures from the C major pitch classes', () => {
+    const expected = [0, 2, 4, 5, 7, 9, 11];
+    const examples = [
+      { scale: { fifths: 0, mode: 'major' }, pitchClasses: expected },
+      {
+        scale: { fifths: 1, mode: 'major' },
+        pitchClasses: [0, 2, 4, 6, 7, 9, 11],
+      },
+      {
+        scale: { fifths: -1, mode: 'major' },
+        pitchClasses: [0, 2, 4, 5, 7, 9, 10],
+      },
+      { scale: { fifths: 0, mode: 'minor' }, pitchClasses: expected },
+    ] as const;
+
+    for (const { scale, pitchClasses } of examples) {
+      const result = scalePitchClasses(deepFreeze(scale));
+      expect(result).toEqual({ ok: true, value: pitchClasses });
+    }
+  });
+
+  test('treats enharmonic key signatures and modes as the same pitch-class set', () => {
+    const pitchClasses = (
+      fifths: number,
+      mode: 'major' | 'minor' = 'major',
+    ) => {
+      const result = scalePitchClasses(deepFreeze({ fifths, mode }));
+      if (!result.ok) throw new Error('fixture scale is invalid');
+      return result.value;
+    };
+
+    expect(pitchClasses(7)).toEqual(pitchClasses(-5));
+    expect(pitchClasses(6)).toEqual(pitchClasses(-6));
+    expect(pitchClasses(-7)).toEqual(pitchClasses(5));
+    for (let fifths = -7; fifths <= 7; fifths += 1)
+      expect(pitchClasses(fifths, 'major')).toEqual(
+        pitchClasses(fifths, 'minor'),
+      );
+  });
+
+  test('returns sorted unique pitch classes and rejects invalid scale definitions', () => {
+    const result = scalePitchClasses(deepFreeze({ fifths: 3, mode: 'major' }));
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.value).toEqual(
+        [...result.value].sort((left, right) => left - right),
+      );
+      expect(new Set(result.value).size).toBe(7);
+      expect(result.value).toHaveLength(7);
+      expect(Object.isFrozen(result.value)).toBe(true);
+    }
+
+    const invalidScales = [
+      { fifths: 8, mode: 'major' },
+      { fifths: 0.5, mode: 'major' },
+      { fifths: 0, mode: 'dorian' },
+      { fifths: 0, mode: 'major', extra: true },
+    ];
+    for (const scale of invalidScales)
+      expect(
+        scalePitchClasses(deepFreeze(scale as unknown as ScaleDefinition)),
+      ).toMatchObject({ ok: false, error: { code: 'InvalidScale' } });
+  });
+
+  test('normalizes negative transpositions without returning negative zero', () => {
+    const result = transposePitchClasses(deepFreeze([0, 2, 11] as const), -1);
+    expect(result).toEqual([1, 10, 11]);
+    expect(Object.is(result[0], -0)).toBe(false);
+    expect(Object.is(result[1], -0)).toBe(false);
+    expect(Object.is(result[2], -0)).toBe(false);
+  });
+
+  test('scale-map differences do not affect MIDI representative coordinates', () => {
+    const base = createProject();
+    const projection = deepFreeze({
+      basisId: base.space.basis.id,
+      horizontalForm: initialProjection.horizontalForm,
+    });
+    const reference = deepFreeze({
+      note: 60,
+      hz: base.space.tuning.originHz,
+      toleranceSemitones: 1e-9,
+    });
+    const projects = [
+      deepFreeze({ ...base, scaleMap: [] }),
+      deepFreeze({
+        ...base,
+        scaleMap: [
+          {
+            at: 0 as (typeof base.notes)[number]['start'],
+            scale: { fifths: 4, mode: 'minor' as const },
+          },
+        ],
+      }),
+    ];
+
+    for (let midiValue = 0; midiValue <= 127; midiValue += 1) {
+      const midi = makeMidiNote(midiValue);
+      if (!midi.ok) throw new Error('fixture MIDI note is invalid');
+      const coordinates = projects.map((project) => {
+        const mapped = pitchFromMidi(
+          deepFreeze(project.space),
+          midi.value,
+          reference,
+          projection,
+        );
+        if (!mapped.ok)
+          throw new Error(
+            `fixture MIDI pitch ${midiValue}: ${mapped.error.code}`,
+          );
+        return mapped.value.coord;
+      });
+      expect(coordinates[0]).toEqual(coordinates[1]);
+    }
   });
 });

@@ -3,6 +3,7 @@ export type {
   GridKind,
   GridMap,
   GridSpec,
+  ScaleSegment,
   TimeGridLine,
   TimelineDefaults,
 } from './types';
@@ -30,13 +31,17 @@ export {
   barBeatAt,
   lastNoteEnd,
   meterAt,
+  scaleAt,
+  scaleSegments,
   secondsToTick,
   tempoAt,
   tickToSeconds,
   timeGridLines,
   withMeterPoint,
+  withScalePoint,
   withTempoPoint,
   withoutMeterPoint,
+  withoutScalePoint,
   withoutTempoPoint,
 } from './timeline';
 export type { ActiveNoteIndex } from './timeline';

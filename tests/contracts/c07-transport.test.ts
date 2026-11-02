@@ -24,6 +24,7 @@ import {
   metronomeVoices,
   overlappingVoices,
   retargetTransport as retargetTransportApi,
+  samePlaybackInput,
   startTransport as startTransportApi,
   staleVoiceCuts,
   sustainedVoiceIds,
@@ -153,6 +154,35 @@ function window(from: number, to: number, initial = false) {
 }
 
 describe('C07 transport', () => {
+  test('ignores project changes that do not affect playback inputs', () => {
+    const project = deepFreeze(createProject());
+    expect(samePlaybackInput(project, project)).toBe(true);
+    expect(
+      samePlaybackInput(
+        project,
+        deepFreeze({
+          ...project,
+          scaleMap: [
+            { at: 0 as Tick, scale: { fifths: 2, mode: 'minor' as const } },
+          ],
+          title: 'Renamed',
+          conductorEvents: [],
+        }),
+      ),
+    ).toBe(true);
+
+    const playbackChanges = [
+      { ...project, notes: [...project.notes] },
+      { ...project, tempoMap: [...project.tempoMap] },
+      { ...project, meterMap: [...project.meterMap] },
+      { ...project, tracks: [...project.tracks] },
+      { ...project, ppq: project.ppq + 1 },
+      { ...project, space: { ...project.space } },
+    ];
+    for (const changed of playbackChanges)
+      expect(samePlaybackInput(project, deepFreeze(changed))).toBe(false);
+  });
+
   test('plays empty timeline maps using defaults and keeps them in the state', () => {
     const note = makeNote('default-timeline-note', 960, 960);
     const project = deepFreeze(

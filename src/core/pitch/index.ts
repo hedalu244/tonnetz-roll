@@ -16,4 +16,6 @@ export {
   pitchToMidi,
   representGridStep,
   resolvePitch,
+  scalePitchClasses,
+  transposePitchClasses,
 } from './pitch';

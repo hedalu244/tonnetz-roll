@@ -1,14 +1,18 @@
 import {
   err,
+  isValidScale,
   makeMidiNote,
   ok,
   type LatticeCoord,
   type LatticePitch,
   type MidiNote,
   type MusicalSpace,
+  type PitchClass,
   type Ratio,
   type RepresentativeProjection,
   type Result,
+  type ScaleDefinition,
+  type ScaleError,
 } from '../model';
 import type {
   MidiPitchReference,
@@ -25,6 +29,35 @@ const PROJECTION_TOLERANCE_DENOMINATOR = BigInt(
 
 const MAX_SAFE_BIGINT = BigInt(Number.MAX_SAFE_INTEGER);
 const MIN_SAFE_BIGINT = -MAX_SAFE_BIGINT;
+const C_MAJOR_PITCH_CLASSES: readonly PitchClass[] = Object.freeze([
+  0, 2, 4, 5, 7, 9, 11,
+]);
+
+export function transposePitchClasses(
+  pitchClasses: readonly PitchClass[],
+  semitones: number,
+): readonly PitchClass[] {
+  const transposed = pitchClasses.map((pitchClass) => {
+    const normalized = (((pitchClass + semitones) % 12) + 12) % 12;
+    return (normalized === 0 ? 0 : normalized) as PitchClass;
+  });
+  transposed.sort((left, right) => left - right);
+  return Object.freeze(transposed);
+}
+
+export function scalePitchClasses(
+  scale: ScaleDefinition,
+): Result<readonly PitchClass[], ScaleError> {
+  if (!isValidScale(scale)) {
+    return err(
+      Object.freeze({
+        code: 'InvalidScale',
+        message: '調号または長調・短調の指定が不正です。',
+      }),
+    );
+  }
+  return ok(transposePitchClasses(C_MAJOR_PITCH_CLASSES, 7 * scale.fifths));
+}
 
 function pitchError(code: PitchError['code'], message: string): PitchError {
   return Object.freeze({ code, message });

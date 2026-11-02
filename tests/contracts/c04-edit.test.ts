@@ -5,6 +5,7 @@ import {
   makeTick,
   type Note,
   type NoteId,
+  type ScalePoint,
   type Tick,
   type Track,
   type TrackId,
@@ -759,5 +760,156 @@ describe('C04 edit and editor', () => {
       ok: true,
       value: { project, changed: false, affectedIds: [] },
     });
+  });
+
+  test('replaces scale maps atomically, including explicit defaults', () => {
+    const project = deepFreeze(createProject({ scaleMap: [] }));
+    const explicitDefault: readonly ScalePoint[] = deepFreeze([
+      { at: brandedTick(0), scale: { fifths: 0, mode: 'major' } },
+    ]);
+    const added = applyEdit(
+      project,
+      deepFreeze({ type: 'set-scale-map', scaleMap: explicitDefault }),
+    );
+    expect(added).toMatchObject({
+      ok: true,
+      value: {
+        changed: true,
+        affectedIds: [],
+        project: { scaleMap: explicitDefault },
+      },
+    });
+    if (!added.ok) return;
+
+    const replacedMap: readonly ScalePoint[] = deepFreeze([
+      { at: brandedTick(0), scale: { fifths: 1, mode: 'minor' } },
+      { at: brandedTick(480), scale: { fifths: -2, mode: 'major' } },
+    ]);
+    const replaced = applyEdit(
+      added.value.project,
+      deepFreeze({ type: 'set-scale-map', scaleMap: replacedMap }),
+    );
+    expect(replaced).toMatchObject({
+      ok: true,
+      value: {
+        changed: true,
+        affectedIds: [],
+        project: { scaleMap: replacedMap },
+      },
+    });
+    if (!replaced.ok) return;
+
+    const deleted = applyEdit(
+      replaced.value.project,
+      deepFreeze({ type: 'set-scale-map', scaleMap: [] }),
+    );
+    expect(deleted).toMatchObject({
+      ok: true,
+      value: { changed: true, affectedIds: [], project: { scaleMap: [] } },
+    });
+    expect(project.scaleMap).toEqual([]);
+  });
+
+  test('rejects invalid scale maps unchanged and compares explicit event values', () => {
+    const project = deepFreeze(createProject({ scaleMap: [] }));
+    const invalid = applyEdit(
+      project,
+      deepFreeze({
+        type: 'set-scale-map',
+        scaleMap: [
+          { at: brandedTick(480), scale: { fifths: 0, mode: 'major' } },
+          { at: brandedTick(480), scale: { fifths: 1, mode: 'major' } },
+        ],
+      }),
+    );
+    const explicitDefault = deepFreeze({
+      type: 'set-scale-map' as const,
+      scaleMap: [
+        { at: brandedTick(0), scale: { fifths: 0, mode: 'major' as const } },
+      ],
+    });
+    const addedDefault = applyEdit(project, explicitDefault);
+    const sameContent = addedDefault.ok
+      ? applyEdit(
+          addedDefault.value.project,
+          deepFreeze({ ...explicitDefault }),
+        )
+      : addedDefault;
+
+    expect(invalid).toMatchObject({
+      ok: false,
+      error: { code: 'InvalidTimeMap', message: '変化点が不正です。' },
+    });
+    expect(project.scaleMap).toEqual([]);
+    expect(addedDefault).toMatchObject({
+      ok: true,
+      value: {
+        changed: true,
+        project: { scaleMap: explicitDefault.scaleMap },
+      },
+    });
+    expect(sameContent).toEqual({
+      ok: true,
+      value: {
+        project: addedDefault.ok ? addedDefault.value.project : project,
+        changed: false,
+        affectedIds: [],
+      },
+    });
+  });
+
+  test('commits scale changes without changing notes or session and restores empty maps', () => {
+    const project = deepFreeze(createProject({ scaleMap: [] }));
+    const initialSession = deepFreeze(session());
+    const initial = createEditorState(project, initialSession);
+    const scaleMap: readonly ScalePoint[] = deepFreeze([
+      { at: brandedTick(0), scale: { fifths: 0, mode: 'major' } },
+      { at: brandedTick(777), scale: { fifths: 3, mode: 'minor' } },
+    ]);
+    const command = deepFreeze({ type: 'set-scale-map' as const, scaleMap });
+    const committed = commitEdit(initial, command, deepFreeze({}));
+    expect(committed.ok).toBe(true);
+    if (!committed.ok) return;
+    expect(committed.value.history.past).toHaveLength(1);
+    expect(committed.value.project.scaleMap).toEqual(scaleMap);
+    expect(committed.value.project.notes).toBe(project.notes);
+    expect(committed.value.session).toEqual(initialSession);
+
+    const unchanged = commitEdit(committed.value, command, deepFreeze({}));
+    expect(unchanged.ok).toBe(true);
+    if (unchanged.ok) {
+      expect(unchanged.value).toBe(committed.value);
+      expect(unchanged.value.history.past).toHaveLength(1);
+    }
+
+    const restored = undo(committed.value);
+    expect(restored.project.scaleMap).toEqual([]);
+    expect(restored.project.notes).toBe(project.notes);
+    expect(restored.session).toEqual(initialSession);
+    expect(canRedo(restored)).toBe(true);
+    const replayed = redo(restored);
+    expect(replayed.project.scaleMap).toEqual(scaleMap);
+    expect(replayed.project.notes).toBe(project.notes);
+    expect(replayed.session).toEqual(initialSession);
+  });
+
+  test('applies scale-map commands inside a compound edit', () => {
+    const project = deepFreeze(createProject({ scaleMap: [] }));
+    const scaleMap: readonly ScalePoint[] = deepFreeze([
+      { at: brandedTick(321), scale: { fifths: -3, mode: 'minor' } },
+    ]);
+    const result = applyEdit(
+      project,
+      deepFreeze({
+        type: 'compound',
+        commands: [{ type: 'set-scale-map', scaleMap }],
+      }),
+    );
+
+    expect(result).toMatchObject({
+      ok: true,
+      value: { changed: true, project: { scaleMap }, affectedIds: [] },
+    });
+    expect(project.scaleMap).toEqual([]);
   });
 });

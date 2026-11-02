@@ -6,6 +6,7 @@ import type {
   MeterPoint,
   Project,
   Result,
+  ScalePoint,
   TempoPoint,
   Track,
   TrackId,
@@ -295,18 +296,26 @@ function sameMeterPoint(left: MeterPoint, right: MeterPoint): boolean {
   );
 }
 
+function sameScalePoint(left: ScalePoint, right: ScalePoint): boolean {
+  return (
+    left.at === right.at &&
+    left.scale.fifths === right.scale.fifths &&
+    left.scale.mode === right.scale.mode
+  );
+}
+
 function applyTimeMap(
   project: Project,
   nextProject: Project,
   sameMap: (left: Project, right: Project) => boolean,
-  field: 'tempoMap' | 'meterMap',
+  field: 'tempoMap' | 'meterMap' | 'scaleMap',
 ): Result<EditResult, EditError> {
   const validated = validateProject(nextProject);
   if (!validated.ok) {
     return err(
       Object.freeze({
         code: 'InvalidTimeMap',
-        message: 'テンポまたは拍子の変化点が不正です。',
+        message: '変化点が不正です。',
       }),
     );
   }
@@ -354,6 +363,23 @@ function applyMeterMap(
   );
 }
 
+function applyScaleMap(
+  project: Project,
+  scaleMap: readonly ScalePoint[],
+): Result<EditResult, EditError> {
+  return applyTimeMap(
+    project,
+    { ...project, scaleMap },
+    (left, right) =>
+      left.scaleMap.length === right.scaleMap.length &&
+      left.scaleMap.every((point, index) => {
+        const candidate = right.scaleMap[index];
+        return candidate !== undefined && sameScalePoint(point, candidate);
+      }),
+    'scaleMap',
+  );
+}
+
 export function applyEdit(
   project: Project,
   command: EditCommand,
@@ -395,5 +421,7 @@ export function applyEdit(
       return applyTempoMap(project, command.tempoMap);
     case 'set-meter-map':
       return applyMeterMap(project, command.meterMap);
+    case 'set-scale-map':
+      return applyScaleMap(project, command.scaleMap);
   }
 }

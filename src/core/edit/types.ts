@@ -3,6 +3,7 @@ import type {
   Note,
   NoteId,
   Project,
+  ScalePoint,
   TempoPoint,
   Track,
   TrackId,
@@ -19,6 +20,7 @@ export type EditCommand =
     }>
   | Readonly<{ type: 'set-tempo-map'; tempoMap: readonly TempoPoint[] }>
   | Readonly<{ type: 'set-meter-map'; meterMap: readonly MeterPoint[] }>
+  | Readonly<{ type: 'set-scale-map'; scaleMap: readonly ScalePoint[] }>
   | Readonly<{ type: 'compound'; commands: readonly EditCommand[] }>;
 
 export type EditResult = Readonly<{

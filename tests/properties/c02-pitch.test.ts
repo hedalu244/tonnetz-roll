@@ -14,6 +14,8 @@ import {
   pitchToMidi,
   representGridStep,
   resolvePitch,
+  scalePitchClasses,
+  transposePitchClasses,
 } from '../../src/core/pitch';
 import { deepFreeze } from '../fixtures/project';
 
@@ -125,6 +127,22 @@ function inverseTransform(matrix: Matrix, coord: LatticeCoord): LatticeCoord {
 }
 
 describe('C02 pitch properties', () => {
+  test('transposing each standard key signature back restores C major', () => {
+    const cMajor = [0, 2, 4, 5, 7, 9, 11];
+    fc.assert(
+      fc.property(fc.integer({ min: -7, max: 7 }), (fifths) => {
+        const scale = deepFreeze({ fifths, mode: 'major' as const });
+        const pitchClasses = scalePitchClasses(scale);
+        expect(pitchClasses.ok).toBe(true);
+        if (!pitchClasses.ok) return;
+        expect(transposePitchClasses(pitchClasses.value, -7 * fifths)).toEqual(
+          cMajor,
+        );
+      }),
+      { numRuns: 100 },
+    );
+  });
+
   test('pitch offsets reverse to the exact negative lattice vector', () => {
     fc.assert(
       fc.property(fc.integer({ min: 1, max: 127 }), (semitones) => {

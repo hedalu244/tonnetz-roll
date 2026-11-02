@@ -48,6 +48,17 @@ type PlaybackSegment = Readonly<{
 }>;
 type LoopSeconds = NonNullable<PlayingState['loop']>;
 
+export function samePlaybackInput(left: Project, right: Project): boolean {
+  return (
+    left.ppq === right.ppq &&
+    left.space === right.space &&
+    left.tracks === right.tracks &&
+    left.notes === right.notes &&
+    left.tempoMap === right.tempoMap &&
+    left.meterMap === right.meterMap
+  );
+}
+
 function voiceId(
   runId: RunId,
   note: Note,

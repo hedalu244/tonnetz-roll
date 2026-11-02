@@ -5,6 +5,7 @@ import {
   metronomeVoices,
   overlappingVoices,
   retargetTransport,
+  samePlaybackInput,
   startTransport,
   staleVoiceCuts,
   sustainedVoiceIds,
@@ -372,6 +373,15 @@ export function createPlayback(
     if (transport.status !== 'playing') return;
     const project = context.editor.project;
     const loop = activeLoop();
+    if (
+      sameLoopRequest(requestedLoop, loop) &&
+      transport.timelineDefaults === context.initial.timelineDefaults &&
+      samePlaybackInput(transport.project, project)
+    ) {
+      if (transport.project !== project)
+        transport = Object.freeze({ ...transport, project });
+      return;
+    }
     if (
       transport.project === project &&
       transport.timelineDefaults === context.initial.timelineDefaults &&

@@ -109,6 +109,45 @@ function commandFor(
 }
 
 describe('C04 edit properties', () => {
+  test('undoing any valid scale-map replacement restores the original project', () => {
+    fc.assert(
+      fc.property(
+        fc.array(
+          fc.record({
+            gap: fc.integer({ min: 0, max: 1000 }),
+            fifths: fc.integer({ min: -7, max: 7 }),
+            mode: fc.constantFrom('major' as const, 'minor' as const),
+          }),
+          { maxLength: 20 },
+        ),
+        (entries) => {
+          const originalProject = deepFreeze(createProject({ scaleMap: [] }));
+          const initial = createEditorState(
+            originalProject,
+            deepFreeze(editorSession()),
+          );
+          let at = 0;
+          const scaleMap = entries.map(({ gap, fifths, mode }) => {
+            at += gap + 1;
+            return deepFreeze({
+              at: tick(at),
+              scale: { fifths, mode },
+            });
+          });
+          const committed = commitEdit(
+            initial,
+            deepFreeze({ type: 'set-scale-map', scaleMap }),
+            deepFreeze({}),
+          );
+          expect(committed.ok).toBe(true);
+          if (!committed.ok) return;
+          expect(undo(committed.value).project).toEqual(originalProject);
+        },
+      ),
+      { numRuns: 100 },
+    );
+  });
+
   test('transposing by any supported semitone offset and back restores coordinates', () => {
     fc.assert(
       fc.property(fc.integer({ min: -12, max: 12 }), (semitones) => {

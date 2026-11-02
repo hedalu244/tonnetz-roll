@@ -1,5 +1,21 @@
-import type { MeterPoint, Note, Project, TempoPoint, Tick } from '../model';
-import type { BarBeat, TimeGridLine, TimelineDefaults } from './types';
+import { err, isValidScale, ok } from '../model';
+import type {
+  MeterPoint,
+  Note,
+  Project,
+  Result,
+  ScaleDefinition,
+  ScaleError,
+  ScalePoint,
+  TempoPoint,
+  Tick,
+} from '../model';
+import type {
+  BarBeat,
+  ScaleSegment,
+  TimeGridLine,
+  TimelineDefaults,
+} from './types';
 
 type MeterSegment = Readonly<{
   point: MeterPoint;
@@ -11,6 +27,99 @@ type MeterSegment = Readonly<{
 
 function nonNegative(value: number): number {
   return Number.isNaN(value) ? 0 : Math.max(0, value);
+}
+
+function scaleError(code: ScaleError['code'], message: string): ScaleError {
+  return Object.freeze({ code, message });
+}
+
+const validScaleMaps = new WeakMap<readonly ScalePoint[], boolean>();
+
+function validScaleMap(project: Project): boolean {
+  const scaleMap = project.scaleMap;
+  if (!Array.isArray(scaleMap)) return false;
+  const cached = validScaleMaps.get(scaleMap);
+  if (cached !== undefined) return cached;
+  let previous: number | undefined;
+  for (const point of scaleMap) {
+    if (
+      typeof point !== 'object' ||
+      point === null ||
+      !Number.isSafeInteger(point.at) ||
+      point.at < 0 ||
+      (previous !== undefined && point.at <= previous) ||
+      !isValidScale(point.scale)
+    ) {
+      validScaleMaps.set(scaleMap, false);
+      return false;
+    }
+    previous = point.at;
+  }
+  // Projectは不変なので、scaleMapの参照ごとに検証結果を再利用する。
+  validScaleMaps.set(scaleMap, true);
+  return true;
+}
+
+function ownedScale(scale: ScaleDefinition): ScaleDefinition {
+  return Object.freeze({ fifths: scale.fifths, mode: scale.mode });
+}
+
+function validateScaleTick(tick: number): ScaleError | null {
+  return Number.isFinite(tick) && tick >= 0
+    ? null
+    : scaleError('InvalidTick', 'tick は有限の0以上である必要があります。');
+}
+
+export function scaleAt(
+  project: Project,
+  tick: number,
+  defaults: TimelineDefaults,
+): Result<ScaleDefinition, ScaleError> {
+  const invalidTick = validateScaleTick(tick);
+  if (invalidTick !== null) return err(invalidTick);
+  if (!validScaleMap(project))
+    return err(scaleError('InvalidScaleMap', 'スケールの変化点が不正です。'));
+
+  let selected = defaults.scale;
+  for (const point of project.scaleMap) {
+    if (point.at > tick) break;
+    selected = point.scale;
+  }
+  return ok(ownedScale(selected));
+}
+
+export function scaleSegments(
+  project: Project,
+  from: Tick,
+  to: Tick,
+  defaults: TimelineDefaults,
+): Result<readonly ScaleSegment[], ScaleError> {
+  const invalidFrom = validateScaleTick(from);
+  if (invalidFrom !== null) return err(invalidFrom);
+  const invalidTo = validateScaleTick(to);
+  if (invalidTo !== null) return err(invalidTo);
+  const initialScale = scaleAt(project, from, defaults);
+  if (!initialScale.ok) return initialScale;
+  if (to <= from) return ok(Object.freeze([]));
+
+  const segments: ScaleSegment[] = [];
+  let segmentFrom = from;
+  let selected = initialScale.value;
+  for (const point of project.scaleMap) {
+    if (point.at <= from) continue;
+    if (point.at >= to) break;
+    segments.push(
+      Object.freeze({
+        from: segmentFrom,
+        to: point.at,
+        scale: selected,
+      }),
+    );
+    segmentFrom = point.at;
+    selected = ownedScale(point.scale);
+  }
+  segments.push(Object.freeze({ from: segmentFrom, to, scale: selected }));
+  return ok(Object.freeze(segments));
 }
 
 function effectiveTempoMap(
@@ -124,6 +233,20 @@ export function withoutMeterPoint(
   map: readonly MeterPoint[],
   at: Tick,
 ): readonly MeterPoint[] {
+  return withoutPoint(map, at);
+}
+
+export function withScalePoint(
+  map: readonly ScalePoint[],
+  point: ScalePoint,
+): readonly ScalePoint[] {
+  return withPoint(map, point);
+}
+
+export function withoutScalePoint(
+  map: readonly ScalePoint[],
+  at: Tick,
+): readonly ScalePoint[] {
   return withoutPoint(map, at);
 }
 

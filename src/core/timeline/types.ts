@@ -1,8 +1,14 @@
-import type { ScaleDefinition } from '../model';
+import type { ScaleDefinition, Tick } from '../model';
 
 export type TimelineDefaults = Readonly<{
   tempo: Readonly<{ microsecondsPerQuarter: number }>;
   meter: Readonly<{ numerator: number; denominator: number }>;
+  scale: ScaleDefinition;
+}>;
+
+export type ScaleSegment = Readonly<{
+  from: Tick;
+  to: Tick;
   scale: ScaleDefinition;
 }>;
 
