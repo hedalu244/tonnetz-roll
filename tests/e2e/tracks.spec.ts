@@ -510,7 +510,17 @@ test('keeps playback scene unchanged during a range draft and follows theme only
   await page.goto('/');
   await page.getByRole('button', { name: '配色' }).click();
   const appearance = page.getByRole('dialog', { name: '配色' });
-  await appearance.getByLabel('音の配色').selectOption('track-glow');
+  await appearance.getByLabel('音の配色').selectOption('custom');
+  await appearance
+    .locator('fieldset')
+    .filter({ hasText: 'ノート' })
+    .getByLabel('ノートの色源')
+    .selectOption('track');
+  await appearance
+    .locator('fieldset')
+    .filter({ hasText: '共通発光' })
+    .getByLabel('共通発光の色源')
+    .selectOption('track');
   await expect
     .poll(() =>
       page.evaluate(() => localStorage.getItem('tonnetz-roll.settings')),

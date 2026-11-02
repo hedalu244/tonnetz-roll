@@ -1138,20 +1138,6 @@ test('profiles apply together while preserving the selected theme', async ({
     ),
     fullPage: true,
   });
-  dialog = await openAppearance(page);
-  await dialog.getByLabel('音の配色').selectOption('track-glow');
-  await expect
-    .poll(() =>
-      page.evaluate(() => localStorage.getItem('tonnetz-roll.settings')),
-    )
-    .toContain('"notes":{"source":"track"');
-  await dialog.getByLabel('音の配色').selectOption('custom');
-  await expect(target(dialog, 'ノート').getByLabel('ノートの色源')).toHaveValue(
-    'track',
-  );
-  await expect(
-    target(dialog, '共通発光').getByLabel('共通発光の色源'),
-  ).toHaveValue('track');
 });
 
 test('appearance profile selection applies immediately and custom mode exposes its scope', async ({
@@ -1161,6 +1147,11 @@ test('appearance profile selection applies immediately and custom mode exposes i
   const dialog = await openRawAppearance(page);
   const profile = dialog.getByLabel('音の配色');
   await expect(profile).toHaveValue('scale');
+  await expect(profile.locator('option')).toHaveText([
+    'カスタム',
+    'スケールを表示',
+    'ピッチクラスを表示',
+  ]);
   await profile.selectOption('pitch-class');
   await expect(profile).toHaveValue('pitch-class');
   await expect(target(dialog, '鍵盤')).toHaveCount(0);

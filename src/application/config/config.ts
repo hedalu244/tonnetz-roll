@@ -270,7 +270,7 @@ export type AppearanceProfile = Omit<
   AppearancePreferences,
   'themePreset' | 'themeOverrides' | 'pitchClassColors'
 >;
-export type AppearanceProfileId = 'scale' | 'pitch-class' | 'track-glow';
+export type AppearanceProfileId = 'scale' | 'pitch-class';
 export type AppearanceProfiles = Readonly<
   Record<AppearanceProfileId, AppearanceProfile>
 >;

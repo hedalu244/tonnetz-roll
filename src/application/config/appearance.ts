@@ -942,7 +942,7 @@ export function resolveAppearanceProfile(
     'themePreset' | 'themeOverrides' | 'pitchClassColors'
   >,
 ): Result<AppearanceProfile, readonly ConfigIssue[]> {
-  if (id !== 'scale' && id !== 'pitch-class' && id !== 'track-glow')
+  if (id !== 'scale' && id !== 'pitch-class')
     return err(
       Object.freeze([
         issue('profile', 'InvalidValue', '配色プリセットIDが不正です。'),

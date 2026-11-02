@@ -5,7 +5,10 @@ import {
   resolveAppearance,
   resolveSurfaceStyle,
 } from '../../src/application/config';
-import type { AppearanceProfiles } from '../../src/application/config';
+import type {
+  AppearanceProfileId,
+  AppearanceProfiles,
+} from '../../src/application/config';
 import {
   createDefaultAppConfig,
   createAppearanceProfiles,
@@ -17,13 +20,13 @@ describe('C10 note appearance presets', () => {
   const defaultConfig = createDefaultAppConfig();
 
   function resolveProfile(
-    id: 'scale' | 'pitch-class' | 'track-glow',
+    id: 'scale' | 'pitch-class',
     profiles: AppearanceProfiles,
   ) {
     return resolveAppearanceProfile(id, profiles, defaultConfig.appearance);
   }
 
-  test('provides five-target scale, analysis, and track-glow profiles', () => {
+  test('provides five-target scale and pitch-class profiles', () => {
     const presets = createAppearanceProfiles();
     expect(presets.scale).toMatchObject({
       keyboard: { source: 'solid', outsideScale: { enabled: true } },
@@ -35,8 +38,14 @@ describe('C10 note appearance presets', () => {
     });
     expect(presets['pitch-class'].keyboard.source).toBe('pitch-class');
     expect(presets['pitch-class'].notes.source).toBe('pitch-class');
-    expect(presets['track-glow'].notes.source).toBe('track');
-    expect(presets['track-glow'].glow.source).toBe('track');
+    for (const target of [
+      'keyboard',
+      'tonnetz',
+      'background',
+      'notes',
+      'glow',
+    ] as const)
+      expect(presets['pitch-class'][target].outsideScale.enabled).toBe(false);
     expect(presets['pitch-class']).not.toHaveProperty('pitchClassColors');
   });
 
@@ -70,9 +79,7 @@ describe('C10 note appearance presets', () => {
       expect(inside.value.fill.l).toBeCloseTo(0.481, 14);
       expect(inside.value.fill.c).toBeCloseTo(0.0715, 14);
       expect(inside.value.fill).toMatchObject({ h: 25, alpha: 1 });
-      expect(outside.value.fill.l).toBeCloseTo(0.3367, 14);
-      expect(outside.value.fill.c).toBeCloseTo(0.0572, 14);
-      expect(outside.value.fill.h).toBe(25);
+      expect(outside.value.fill).toEqual(inside.value.fill);
     }
   });
 
@@ -94,7 +101,7 @@ describe('C10 note appearance presets', () => {
       expect(applied.value.appearance).toMatchObject(resolved.value);
   });
 
-  test('keeps the theme and track palette when reapplying after an individual appearance edit', () => {
+  test('keeps the theme and track palette when reapplying a profile after an individual appearance edit', () => {
     const base = createDefaultAppConfig();
     const configured = applyConfigPatch(
       base,
@@ -121,7 +128,7 @@ describe('C10 note appearance presets', () => {
     );
     expect(edited.ok).toBe(true);
     if (!edited.ok) return;
-    const preset = resolveProfile('track-glow', createAppearanceProfiles());
+    const preset = resolveProfile('scale', createAppearanceProfiles());
     expect(preset.ok).toBe(true);
     if (!preset.ok) return;
     const reapplied = applyConfigPatch(
@@ -140,15 +147,24 @@ describe('C10 note appearance presets', () => {
         edited.value.appearance.themeOverrides.trackPalette,
       );
       expect(reapplied.value.appearance.notes.source).toBe('track');
-      expect(reapplied.value.appearance.background.opacity).toBe(0.12);
+      expect(reapplied.value.appearance.background.opacity).toBe(
+        base.appearance.background.opacity,
+      );
     }
   });
 
-  test('rejects unknown identifiers and invalid preset values', () => {
+  test('rejects unknown and retired identifiers and invalid preset values', () => {
     const presets = createAppearanceProfiles();
     expect(
       resolveAppearanceProfile(
         'unknown' as 'scale',
+        presets,
+        defaultConfig.appearance,
+      ).ok,
+    ).toBe(false);
+    expect(
+      resolveAppearanceProfile(
+        'track-glow' as AppearanceProfileId,
         presets,
         defaultConfig.appearance,
       ).ok,

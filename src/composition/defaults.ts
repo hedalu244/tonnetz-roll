@@ -522,6 +522,7 @@ export function createAppearanceProfiles(): AppearanceProfiles {
           lightnessOffset: 0,
           chromaScale: DEFAULT_ANALYSIS_OUTSIDE_CHROMA_RATIO,
         }),
+        false,
       ),
     }),
     tonnetz: Object.freeze({
@@ -534,6 +535,7 @@ export function createAppearanceProfiles(): AppearanceProfiles {
           lightnessOffset: 0,
           chromaScale: DEFAULT_ANALYSIS_OUTSIDE_CHROMA_RATIO,
         }),
+        false,
       ),
     }),
     background: Object.freeze({
@@ -546,6 +548,7 @@ export function createAppearanceProfiles(): AppearanceProfiles {
           lightnessOffset: 0,
           chromaScale: DEFAULT_ANALYSIS_OUTSIDE_CHROMA_RATIO,
         }),
+        false,
       ),
       opacity: DEFAULT_ANALYSIS_BACKGROUND_OPACITY,
     }),
@@ -558,6 +561,7 @@ export function createAppearanceProfiles(): AppearanceProfiles {
           lightnessOffset: 0,
           chromaScale: DEFAULT_ANALYSIS_OUTSIDE_CHROMA_RATIO,
         }),
+        false,
       ),
     }),
     glow: Object.freeze({
@@ -570,17 +574,13 @@ export function createAppearanceProfiles(): AppearanceProfiles {
           lightnessOffset: 0,
           chromaScale: DEFAULT_ANALYSIS_OUTSIDE_CHROMA_RATIO,
         }),
+        false,
       ),
     }),
   });
   return Object.freeze({
     scale,
     'pitch-class': analysis,
-    'track-glow': Object.freeze({
-      ...analysis,
-      notes: Object.freeze({ ...analysis.notes, source: 'track' }),
-      glow: Object.freeze({ ...analysis.glow, source: 'track' }),
-    }),
   });
 }
 

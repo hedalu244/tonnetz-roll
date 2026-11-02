@@ -68,9 +68,8 @@ const PROFILES: readonly Readonly<{
   id: AppearanceProfileId;
   label: string;
 }>[] = Object.freeze([
-  { id: 'scale', label: 'スケールを重視（標準）' },
-  { id: 'pitch-class', label: 'ピッチクラスで分析' },
-  { id: 'track-glow', label: 'カラフルとトラック発光' },
+  { id: 'scale', label: 'スケールを表示' },
+  { id: 'pitch-class', label: 'ピッチクラスを表示' },
 ]);
 const PITCH_PRESETS: readonly Readonly<{
   id: PitchClassPreset;
