@@ -101,9 +101,10 @@ export type UserPreferences = Readonly<{
 }>;
 
 export type AppConfig = Readonly<{
-  version: 1;
+  version: 2;
   preferences: UserPreferences;
   keymap: Keymap;
+  appearance: AppearancePreferences;
 }>;
 
 export type ConfigIssue = Readonly<{
@@ -120,6 +121,7 @@ export type ConfigResolution = Readonly<{
 export type ConfigPatch = Readonly<{
   preferences?: Partial<UserPreferences>;
   keymap?: Partial<Keymap>;
+  appearance?: AppearancePatch;
 }>;
 
 export type InteractionConfig = Readonly<{
@@ -150,7 +152,58 @@ export type AudioConfig = Readonly<{
   metronomeVelocity: number;
 }>;
 
-export type OklchColor = `oklch(${string})`;
+export type OklchValue = Readonly<{
+  l: number;
+  c: number;
+  h: number;
+  alpha: number;
+}>;
+
+export type PitchClassPalette = readonly [
+  OklchValue,
+  OklchValue,
+  OklchValue,
+  OklchValue,
+  OklchValue,
+  OklchValue,
+  OklchValue,
+  OklchValue,
+  OklchValue,
+  OklchValue,
+  OklchValue,
+  OklchValue,
+];
+
+export type TrackPalette = readonly [
+  OklchValue,
+  OklchValue,
+  OklchValue,
+  OklchValue,
+  OklchValue,
+  OklchValue,
+  OklchValue,
+  OklchValue,
+];
+
+export type ThemePreset = 'dark' | 'light';
+export type ThemeColorToken =
+  | 'background'
+  | 'surface'
+  | 'text'
+  | 'mutedText'
+  | 'gridLine'
+  | 'rowLight'
+  | 'rowDark'
+  | 'keyboardBorder'
+  | 'nodeBorder'
+  | 'labelOnLight'
+  | 'labelOnDark'
+  | 'selectionOutline'
+  | 'head'
+  | 'playHead'
+  | 'warning'
+  | 'dialogBackdrop';
+export type ThemeColors = Readonly<Record<ThemeColorToken, OklchValue>>;
 
 export type GlowOpacity = Readonly<{
   preview: number;
@@ -159,38 +212,82 @@ export type GlowOpacity = Readonly<{
 }>;
 
 export type ThemeConfig = Readonly<{
-  background: OklchColor;
-  surface: OklchColor;
-  text: OklchColor;
-  mutedText: OklchColor;
-  gridLine: OklchColor;
-  rowLight: OklchColor;
-  rowDark: OklchColor;
-  keyboardWhite: OklchColor;
-  keyboardBlack: OklchColor;
-  keyboardBorder: OklchColor;
-  nodeDiatonic: OklchColor;
-  nodeChromatic: OklchColor;
-  nodeDiatonicText: OklchColor;
-  nodeChromaticText: OklchColor;
-  nodeBorder: OklchColor;
-  notePalette: readonly [
-    OklchColor,
-    OklchColor,
-    OklchColor,
-    OklchColor,
-    OklchColor,
-    OklchColor,
-    OklchColor,
-    OklchColor,
-  ];
+  colors: ThemeColors;
+  notePalette: TrackPalette;
   pitchBandOpacity: GlowOpacity;
   keyboardBandOpacity: GlowOpacity;
   previewNoteOpacity: number;
-  selectionOutline: OklchColor;
-  head: OklchColor;
-  playHead: OklchColor;
-  warning: OklchColor;
-  dialogBackdrop: OklchColor;
-  transparent: OklchColor;
+  selectedEmphasisRatio: number;
+  labelLightnessThreshold: number;
+}>;
+
+export type ThemeOverrides = Readonly<{
+  colors?: Partial<ThemeColors>;
+  notePalette?: TrackPalette;
+}>;
+
+export type NoteColorSource = 'track' | 'pitch-class';
+export type VelocityShading = 'none' | 'lightness';
+export type AppearancePreferences = Readonly<{
+  themePreset: ThemePreset;
+  themeOverrides: ThemeOverrides;
+  pitchClassColors: PitchClassPalette;
+  noteColorSource: NoteColorSource;
+  dimOutOfScaleNotes: boolean;
+  velocityShading: VelocityShading;
+  outsideScaleLightnessRatio: number;
+  velocityMinLightnessRatio: number;
+}>;
+
+export type AppearancePatch = Readonly<{
+  themePreset?: ThemePreset;
+  themeOverrides?: ThemeOverrides;
+  pitchClassColors?: PitchClassPalette;
+  noteColorSource?: NoteColorSource;
+  dimOutOfScaleNotes?: boolean;
+  velocityShading?: VelocityShading;
+  outsideScaleLightnessRatio?: number;
+  velocityMinLightnessRatio?: number;
+}>;
+
+export type ThemePresets = Readonly<Record<ThemePreset, ThemeConfig>>;
+export type ResolvedAppearance = Readonly<{
+  themePreset: ThemePreset;
+  theme: ThemeConfig;
+  pitchClassColors: PitchClassPalette;
+  noteColorSource: NoteColorSource;
+  dimOutOfScaleNotes: boolean;
+  velocityShading: VelocityShading;
+  outsideScaleLightnessRatio: number;
+  velocityMinLightnessRatio: number;
+}>;
+
+export type PitchClassStyleInput = Readonly<{
+  pitchClass: number;
+  inScale: boolean;
+}>;
+export type PitchClassStyle = Readonly<{
+  fill: OklchValue;
+  label: OklchValue;
+}>;
+export type GlowStyleLevel = 'none' | 'active' | 'selected';
+export type NoteStyleInput = Readonly<{
+  pitchClass: number;
+  inScale: boolean;
+  trackColorIndex: number;
+  velocity: number;
+  selected: boolean;
+  glowLevel: GlowStyleLevel;
+  preview: boolean;
+}>;
+export type NoteStyle = Readonly<{
+  fill: OklchValue;
+  glow: OklchValue;
+  outline: OklchValue;
+  label: OklchValue;
+  opacity: number;
+}>;
+export type StyleError = Readonly<{
+  code: 'InvalidPitchClass' | 'InvalidColor' | 'InvalidStyleInput';
+  message: string;
 }>;

@@ -192,7 +192,7 @@ body {
 
 .notice-list-actions button {
   color: var(--color-text);
-  background: var(--color-transparent);
+  background: transparent;
   border: 1px solid var(--color-grid-line);
   border-radius: 4px;
   font: inherit;
@@ -220,7 +220,7 @@ body {
 .notice button {
   flex: none;
   color: inherit;
-  background: var(--color-transparent);
+  background: transparent;
   border: 1px solid currentColor;
   border-radius: 4px;
   font: inherit;

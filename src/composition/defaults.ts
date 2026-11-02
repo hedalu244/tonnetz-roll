@@ -17,7 +17,15 @@ import type {
   HeadAfterInsert,
   InteractionConfig,
   Keymap,
+  OklchValue,
+  PitchClassPalette,
+  PitchClassPresetParams,
+  AppearancePreferences,
+  ThemeColors,
+  ThemeColorToken,
+  ThemePresets,
   ThemeConfig,
+  TrackPalette,
   ViewConfig,
 } from '../application/config';
 import type { GridSpec } from '../core/timeline';
@@ -259,9 +267,148 @@ export function createDefaultInteractionConfig(): InteractionConfig {
   });
 }
 
+export const DEFAULT_PITCH_CLASS_COLOR: OklchValue = Object.freeze({
+  l: 0.86,
+  c: 0.01,
+  h: 260,
+  alpha: 1,
+});
+
+export const DEFAULT_PITCH_CLASS_COLORS: PitchClassPalette = Object.freeze([
+  DEFAULT_PITCH_CLASS_COLOR,
+  DEFAULT_PITCH_CLASS_COLOR,
+  DEFAULT_PITCH_CLASS_COLOR,
+  DEFAULT_PITCH_CLASS_COLOR,
+  DEFAULT_PITCH_CLASS_COLOR,
+  DEFAULT_PITCH_CLASS_COLOR,
+  DEFAULT_PITCH_CLASS_COLOR,
+  DEFAULT_PITCH_CLASS_COLOR,
+  DEFAULT_PITCH_CLASS_COLOR,
+  DEFAULT_PITCH_CLASS_COLOR,
+  DEFAULT_PITCH_CLASS_COLOR,
+  DEFAULT_PITCH_CLASS_COLOR,
+]);
+
+export const DEFAULT_OUTSIDE_SCALE_LIGHTNESS_RATIO = 0.45 satisfies number;
+export const DEFAULT_VELOCITY_MIN_LIGHTNESS_RATIO = 0.4 satisfies number;
+export const DEFAULT_PITCH_CLASS_PRESET_PARAMS = Object.freeze({
+  lightness: 0.75,
+  chroma: 0.14,
+  startHue: 30,
+} satisfies PitchClassPresetParams);
+
+function oklch(l: number, c: number, h: number, alpha = 1): OklchValue {
+  return Object.freeze({ l, c, h, alpha });
+}
+
+const DEFAULT_DARK_TRACK_PALETTE: TrackPalette = Object.freeze([
+  oklch(0.72, 0.17, 145),
+  oklch(0.72, 0.16, 195),
+  oklch(0.73, 0.17, 265),
+  oklch(0.76, 0.16, 315),
+  oklch(0.75, 0.17, 35),
+  oklch(0.78, 0.16, 85),
+  oklch(0.7, 0.18, 225),
+  oklch(0.73, 0.16, 165),
+]);
+const DEFAULT_TRACK_HUES = Object.freeze(
+  DEFAULT_DARK_TRACK_PALETTE.map(({ h }) => h),
+);
+
+function createTrackPalette(light: boolean): ThemeConfig['notePalette'] {
+  if (!light) return DEFAULT_DARK_TRACK_PALETTE;
+  return Object.freeze(
+    DEFAULT_TRACK_HUES.map((hue) => oklch(0.58, 0.15, hue)),
+  ) as ThemeConfig['notePalette'];
+}
+
+function createThemeColors(
+  entries: Readonly<Record<ThemeColorToken, OklchValue>>,
+): ThemeColors {
+  return Object.freeze(entries);
+}
+
+export function createThemePresets(): ThemePresets {
+  const darkColors = createThemeColors({
+    background: oklch(0.17, 0.02, 260),
+    surface: oklch(0.22, 0.02, 260),
+    text: oklch(0.93, 0.015, 260),
+    mutedText: oklch(0.72, 0.025, 260),
+    gridLine: oklch(0.37, 0.018, 260),
+    rowLight: oklch(0.27, 0.018, 260),
+    rowDark: oklch(0.23, 0.018, 260),
+    keyboardBorder: oklch(0.48, 0.018, 260),
+    nodeBorder: oklch(0.8, 0.025, 260),
+    labelOnLight: oklch(0.2, 0.02, 260),
+    labelOnDark: oklch(0.93, 0.015, 260),
+    selectionOutline: oklch(1, 0, 0),
+    head: oklch(0.82, 0.17, 35),
+    playHead: oklch(0.93, 0.015, 260),
+    warning: oklch(0.83, 0.14, 35),
+    dialogBackdrop: oklch(0, 0, 0, 0.55),
+  });
+  const lightColors = createThemeColors({
+    background: oklch(0.97, 0.005, 260),
+    surface: oklch(0.93, 0.008, 260),
+    text: oklch(0.25, 0.02, 260),
+    mutedText: oklch(0.45, 0.02, 260),
+    gridLine: oklch(0.8, 0.01, 260),
+    rowLight: oklch(0.95, 0.006, 260),
+    rowDark: oklch(0.9, 0.008, 260),
+    keyboardBorder: oklch(0.6, 0.015, 260),
+    nodeBorder: oklch(0.45, 0.02, 260),
+    labelOnLight: oklch(0.2, 0.02, 260),
+    labelOnDark: oklch(0.97, 0.005, 260),
+    selectionOutline: oklch(0.25, 0.03, 260),
+    head: oklch(0.62, 0.19, 35),
+    playHead: oklch(0.3, 0.02, 260),
+    warning: oklch(0.6, 0.17, 35),
+    dialogBackdrop: oklch(0, 0, 0, 0.35),
+  });
+  const common = {
+    pitchBandOpacity: Object.freeze({
+      preview: 0.12,
+      active: 0.22,
+      selected: 0.34,
+    }),
+    keyboardBandOpacity: Object.freeze({
+      preview: 0.45,
+      active: 0.85,
+      selected: 1,
+    }),
+    previewNoteOpacity: 0.42,
+    selectedEmphasisRatio: 0.4,
+    labelLightnessThreshold: 0.6,
+  } as const;
+  const dark: ThemeConfig = Object.freeze({
+    ...common,
+    colors: darkColors,
+    notePalette: createTrackPalette(false),
+  });
+  const light: ThemeConfig = Object.freeze({
+    ...common,
+    colors: lightColors,
+    notePalette: createTrackPalette(true),
+  });
+  return Object.freeze({ dark, light });
+}
+
+export function createDefaultAppearance(): AppearancePreferences {
+  return Object.freeze({
+    themePreset: 'dark',
+    themeOverrides: Object.freeze({}),
+    pitchClassColors: DEFAULT_PITCH_CLASS_COLORS,
+    noteColorSource: 'track',
+    dimOutOfScaleNotes: false,
+    velocityShading: 'none',
+    outsideScaleLightnessRatio: DEFAULT_OUTSIDE_SCALE_LIGHTNESS_RATIO,
+    velocityMinLightnessRatio: DEFAULT_VELOCITY_MIN_LIGHTNESS_RATIO,
+  });
+}
+
 export function createDefaultAppConfig(): AppConfig {
   return Object.freeze({
-    version: 1,
+    version: 2,
     preferences: Object.freeze({
       headAfterInsert: DEFAULT_HEAD_AFTER_INSERT,
       snapEnabled: DEFAULT_SNAP_ENABLED,
@@ -272,6 +419,7 @@ export function createDefaultAppConfig(): AppConfig {
       velocityLaneVisible: DEFAULT_VELOCITY_LANE_VISIBLE,
     }),
     keymap: createDefaultKeymap(),
+    appearance: createDefaultAppearance(),
   });
 }
 
@@ -331,53 +479,6 @@ export function createDefaultViewConfig(): ViewConfig {
     playHeadPageRatio: DEFAULT_PLAY_HEAD_PAGE_RATIO,
     autoScrollMarginPx: DEFAULT_AUTO_SCROLL_MARGIN_PX,
     autoScrollMaxSpeedPxPerFrame: DEFAULT_AUTO_SCROLL_MAX_SPEED_PX_PER_FRAME,
-  });
-}
-
-export function createDefaultTheme(): ThemeConfig {
-  return Object.freeze({
-    background: 'oklch(0.17 0.02 260)',
-    surface: 'oklch(0.22 0.02 260)',
-    text: 'oklch(0.93 0.015 260)',
-    mutedText: 'oklch(0.72 0.025 260)',
-    gridLine: 'oklch(0.37 0.018 260)',
-    rowLight: 'oklch(0.27 0.018 260)',
-    rowDark: 'oklch(0.23 0.018 260)',
-    keyboardWhite: 'oklch(0.88 0.012 90)',
-    keyboardBlack: 'oklch(0.12 0.015 260)',
-    keyboardBorder: 'oklch(0.48 0.018 260)',
-    nodeDiatonic: 'oklch(0.86 0.01 260)',
-    nodeChromatic: 'oklch(0.38 0.02 260)',
-    nodeDiatonicText: 'oklch(0.2 0.02 260)',
-    nodeChromaticText: 'oklch(0.93 0.015 260)',
-    nodeBorder: 'oklch(0.8 0.025 260)',
-    notePalette: Object.freeze([
-      'oklch(0.72 0.17 145)',
-      'oklch(0.72 0.16 195)',
-      'oklch(0.73 0.17 265)',
-      'oklch(0.76 0.16 315)',
-      'oklch(0.75 0.17 35)',
-      'oklch(0.78 0.16 85)',
-      'oklch(0.7 0.18 225)',
-      'oklch(0.73 0.16 165)',
-    ] as const),
-    pitchBandOpacity: Object.freeze({
-      preview: 0.12,
-      active: 0.22,
-      selected: 0.34,
-    }),
-    keyboardBandOpacity: Object.freeze({
-      preview: 0.45,
-      active: 0.85,
-      selected: 1,
-    }),
-    previewNoteOpacity: 0.42,
-    selectionOutline: 'oklch(1 0 0)',
-    head: 'oklch(0.82 0.17 35)',
-    playHead: 'oklch(0.93 0.015 260)',
-    warning: 'oklch(0.83 0.14 35)',
-    dialogBackdrop: 'oklch(0 0 0 / 55%)',
-    transparent: 'oklch(0 0 0 / 0%)',
   });
 }
 

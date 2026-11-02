@@ -437,9 +437,8 @@ test('shows octave sub-glow only on Tonnetz nodes and preserves their fill', asy
     .evaluate((ring) => getComputedStyle(ring).stroke);
   const noteColor = await page
     .locator('.piano-note[data-midi="60"]')
-    .evaluate((note) =>
-      getComputedStyle(note).getPropertyValue('--note-color').trim(),
-    );
+    .locator('.piano-note-shape')
+    .evaluate((shape) => getComputedStyle(shape).fill);
   expect(ringColor).toBe(noteColor);
   await page.screenshot({ path: 'test-results/g1-sub-glow.png' });
 

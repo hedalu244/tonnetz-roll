@@ -10,7 +10,7 @@ import { createWebAudioPort } from '../adapters/web-audio';
 import { createWebMidiInputPort } from '../adapters/web-midi';
 import { createBrowserSettingsPort } from '../adapters/browser-settings';
 import { createBrowserAutosavePort } from '../adapters/browser-autosave';
-import { resolveConfig } from '../application/config';
+import { resolveAppearance, resolveConfig } from '../application/config';
 import type { AutosaveRecord } from '../ports';
 import {
   createDefaultAudioConfig,
@@ -18,7 +18,7 @@ import {
   createDefaultProject,
   createDefaultInteractionConfig,
   createDefaultSession,
-  createDefaultTheme,
+  createThemePresets,
   createDefaultTimelineDefaults,
   createDefaultViewConfig,
   DEFAULT_MIDI_REFERENCE,
@@ -33,12 +33,6 @@ if (rootElement === null) {
   throw new Error('ルート要素が見つかりません。');
 }
 const root = createRoot(rootElement);
-
-const theme = createDefaultTheme();
-const themeVariables = themeToCssVariables(theme);
-for (const [name, value] of Object.entries(themeVariables)) {
-  document.documentElement.style.setProperty(name, value);
-}
 
 async function startApplication(): Promise<void> {
   const settings = createBrowserSettingsPort();
@@ -63,6 +57,11 @@ async function startApplication(): Promise<void> {
   }
   const resolution = resolveConfig(defaultConfig, storedConfig);
   const config = resolution.config;
+  const appearance = resolveAppearance(config.appearance, createThemePresets());
+  const themeVariables = themeToCssVariables(appearance);
+  for (const [name, value] of Object.entries(themeVariables)) {
+    document.documentElement.style.setProperty(name, value);
+  }
   initialNotices.push(
     ...resolution.diagnostics.map(({ path, message }) =>
       path.length === 0 ? message : `${path}: ${message}`,
@@ -121,7 +120,7 @@ async function startApplication(): Promise<void> {
         keymap={config.keymap}
         viewConfig={view}
         dragThresholdPx={interaction.dragThresholdPx}
-        notePaletteLength={theme.notePalette.length}
+        notePaletteLength={appearance.theme.notePalette.length}
         meterDenominators={DEFAULT_METER_DENOMINATORS}
       />
     </StrictMode>,

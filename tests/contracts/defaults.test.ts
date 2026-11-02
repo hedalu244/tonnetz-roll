@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'vitest';
 import {
   createDefaultAudioConfig,
-  createDefaultTheme,
+  createDefaultAppConfig,
+  createThemePresets,
   DEFAULT_MIDI_REFERENCE,
   DEFAULT_AUDITION_MAX_SECONDS,
   DEFAULT_AUDITION_MIN_SECONDS,
@@ -14,9 +15,14 @@ import {
   createDefaultSpace,
   DEFAULT_TRACK_PANEL_COLLAPSED_WIDTH_PX,
 } from '../../src/composition/defaults';
+import {
+  resolveAppearance,
+  resolveConfig,
+  resolvePitchClassStyle,
+} from '../../src/application/config';
 import { makeMidiNote, validateProject } from '../../src/core/model';
 import { pitchFromMidi } from '../../src/core/pitch';
-import { themeToCssVariables } from '../../src/ui';
+import { oklchCss, themeToCssVariables } from '../../src/ui';
 import { deepFreeze } from '../fixtures/project';
 
 describe('composition defaults', () => {
@@ -105,46 +111,77 @@ describe('composition defaults', () => {
     }
   });
 
-  test('provides a frozen OKLCH theme and matching CSS variables', () => {
-    const theme = deepFreeze(createDefaultTheme());
-    const colors = [
-      theme.background,
-      theme.surface,
-      theme.text,
-      theme.mutedText,
-      theme.gridLine,
-      theme.rowLight,
-      theme.rowDark,
-      theme.keyboardWhite,
-      theme.keyboardBlack,
-      theme.keyboardBorder,
-      theme.nodeDiatonic,
-      theme.nodeChromatic,
-      theme.nodeBorder,
-      ...theme.notePalette,
-      theme.selectionOutline,
-      theme.head,
-      theme.playHead,
-      theme.warning,
-      theme.dialogBackdrop,
-      theme.transparent,
-    ];
-    const variables = themeToCssVariables(theme);
+  test('provides valid frozen appearance defaults and matching CSS variables', () => {
+    const config = createDefaultAppConfig();
+    const presets = deepFreeze(createThemePresets());
+    const resolvedConfig = resolveConfig(config, config);
+    expect(resolvedConfig.config.appearance).toEqual(config.appearance);
+    expect(resolvedConfig.diagnostics).toEqual([]);
 
-    expect(colors.every((color) => color.startsWith('oklch('))).toBe(true);
-    expect(variables['--color-background']).toBe(theme.background);
-    expect(variables['--color-node-diatonic']).toBe(theme.nodeDiatonic);
-    expect(variables['--color-warning']).toBe(theme.warning);
-    expect(variables['--color-dialog-backdrop']).toBe(theme.dialogBackdrop);
-    expect(variables['--color-note-0']).toBe(theme.notePalette[0]);
+    for (const theme of Object.values(presets)) {
+      const colors = [...Object.values(theme.colors), ...theme.notePalette];
+      expect(
+        colors.every(
+          ({ l, c, h, alpha }) =>
+            Number.isFinite(l) &&
+            l >= 0 &&
+            l <= 1 &&
+            Number.isFinite(c) &&
+            c >= 0 &&
+            Number.isFinite(h) &&
+            h >= 0 &&
+            h < 360 &&
+            Number.isFinite(alpha) &&
+            alpha >= 0 &&
+            alpha <= 1,
+        ),
+      ).toBe(true);
+      expect(Object.isFrozen(theme.notePalette)).toBe(true);
+    }
+
+    const resolved = resolveAppearance(config.appearance, presets);
+    const variables = themeToCssVariables(resolved);
+    const pitchClass = resolvePitchClassStyle(
+      deepFreeze({ pitchClass: 0, inScale: true }),
+      resolved,
+    );
+    expect(pitchClass.ok).toBe(true);
+    if (!pitchClass.ok) throw new Error('default pitch-class style is invalid');
+    expect(oklchCss(presets.dark.colors.background)).toBe(
+      'oklch(0.17 0.02 260 / 1)',
+    );
+    expect(variables['--color-background']).toBe(
+      oklchCss(resolved.theme.colors.background),
+    );
+    expect(variables['--color-node-diatonic']).toBe(
+      oklchCss(pitchClass.value.fill),
+    );
+    expect(variables['--color-warning']).toBe(
+      oklchCss(resolved.theme.colors.warning),
+    );
+    expect(variables['--color-dialog-backdrop']).toBe(
+      oklchCss(resolved.theme.colors.dialogBackdrop),
+    );
+    expect(variables['--color-note-0']).toBe(
+      oklchCss(resolved.theme.notePalette[0]),
+    );
     expect(variables['--pitch-band-opacity-preview']).toBe('0.12');
     expect(variables['--keyboard-band-opacity-selected']).toBe('1');
     expect(variables['--preview-note-opacity']).toBe(
-      String(theme.previewNoteOpacity),
+      String(resolved.theme.previewNoteOpacity),
     );
     expect(variables).not.toHaveProperty('--preview-note-mix-ratio');
-    expect(variables['--color-selection-outline']).toBe(theme.selectionOutline);
+    expect(variables['--color-selection-outline']).toBe(
+      oklchCss(resolved.theme.colors.selectionOutline),
+    );
+    expect(variables).not.toHaveProperty('--color-transparent');
+    expect(variables['--color-node-diatonic-text']).toBe(
+      oklchCss(pitchClass.value.label),
+    );
+    expect(variables['--color-node-chromatic-text']).toBe(
+      oklchCss(resolved.theme.colors.labelOnDark),
+    );
     expect(Object.isFrozen(variables)).toBe(true);
-    expect(Object.isFrozen(theme.notePalette)).toBe(true);
+    expect(Object.isFrozen(resolved.theme.notePalette)).toBe(true);
   });
 });

@@ -2,6 +2,11 @@ import { err, ok } from '../../core/model';
 import type { Result } from '../../core/model';
 import { isValidGridSpec } from '../../core/timeline';
 import type { GridSpec } from '../../core/timeline';
+import {
+  appearanceFrom,
+  appearancePatchShapeIssues,
+  mergeAppearancePatch,
+} from './appearance';
 import type {
   AppConfig,
   ConfigIssue,
@@ -299,7 +304,7 @@ export function resolveConfig(
     });
   }
 
-  if (userInput.version !== 1) {
+  if (userInput.version !== 1 && userInput.version !== 2) {
     return Object.freeze({
       config: defaults,
       diagnostics: Object.freeze([
@@ -312,15 +317,30 @@ export function resolveConfig(
     });
   }
 
-  unknownKeys(userInput, ['version', 'preferences', 'keymap'], '', diagnostics);
+  unknownKeys(
+    userInput,
+    userInput.version === 1
+      ? ['version', 'preferences', 'keymap']
+      : ['version', 'preferences', 'keymap', 'appearance'],
+    '',
+    diagnostics,
+  );
   const config: AppConfig = Object.freeze({
-    version: 1,
+    version: 2,
     preferences: preferencesFrom(
       defaults.preferences,
       userInput.preferences,
       diagnostics,
     ),
     keymap: keymapFrom(defaults.keymap, userInput.keymap, diagnostics),
+    appearance:
+      userInput.version === 1
+        ? defaults.appearance
+        : appearanceFrom(
+            defaults.appearance,
+            userInput.appearance,
+            diagnostics,
+          ),
   });
   return Object.freeze({ config, diagnostics: Object.freeze(diagnostics) });
 }
@@ -331,8 +351,8 @@ function patchShapeIssues(patch: unknown): readonly ConfigIssue[] {
     return Object.freeze([
       issue('', 'InvalidValue', '設定の更新内容が不正です。'),
     ]);
-  unknownKeys(patch, ['preferences', 'keymap'], '', diagnostics);
-  for (const key of ['preferences', 'keymap'] as const) {
+  unknownKeys(patch, ['preferences', 'keymap', 'appearance'], '', diagnostics);
+  for (const key of ['preferences', 'keymap', 'appearance'] as const) {
     if (!(key in patch)) continue;
     if (!isRecord(patch[key])) {
       diagnostics.push(
@@ -355,6 +375,8 @@ function patchShapeIssues(patch: unknown): readonly ConfigIssue[] {
         key,
         diagnostics,
       );
+    if (key === 'appearance')
+      diagnostics.push(...appearancePatchShapeIssues(patch.appearance));
   }
   return Object.freeze(diagnostics);
 }
@@ -367,9 +389,10 @@ export function applyConfigPatch(
   if (shapeIssues.length > 0) return err(shapeIssues);
 
   const resolved = resolveConfig(config, {
-    version: 1,
+    version: 2,
     preferences: { ...config.preferences, ...patch.preferences },
     keymap: { ...config.keymap, ...patch.keymap },
+    appearance: mergeAppearancePatch(config.appearance, patch.appearance),
   });
   if (resolved.diagnostics.length > 0) return err(resolved.diagnostics);
   return ok(resolved.config);
