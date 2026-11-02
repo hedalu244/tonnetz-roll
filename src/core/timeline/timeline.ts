@@ -203,7 +203,7 @@ function withoutPoint<Point extends Readonly<{ at: Tick }>>(
 ): readonly Point[] {
   return Object.freeze(
     map
-      .filter((point) => point.at !== at || point.at === 0)
+      .filter((point) => point.at !== at)
       .map((point) => Object.freeze({ ...point })),
   );
 }

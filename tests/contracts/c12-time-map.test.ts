@@ -282,13 +282,8 @@ describe('C12 time-map editing', () => {
       denominator: 4,
     });
     dispatch(editor, { type: 'delete-meter-at-head' });
-    expect(editor.getSnapshot().editor.project.meterMap).toHaveLength(1);
-    expect(editor.getSnapshot().editor.project.meterMap[0]).toMatchObject({
-      at: 0,
-      numerator: 5,
-      denominator: 4,
-    });
-    expect(editor.getSnapshot().editor.history.past).toHaveLength(4);
+    expect(editor.getSnapshot().editor.project.meterMap).toEqual([]);
+    expect(editor.getSnapshot().editor.history.past).toHaveLength(5);
     editor.dispose();
   });
 
@@ -393,7 +388,7 @@ describe('C12 time-map editing', () => {
     onBarLine.dispose();
   });
 
-  test('allows replacing a tick-zero scale point but does not delete it', () => {
+  test('allows replacing and deleting a tick-zero scale point', () => {
     const base = createDefaultProject();
     const initialScale: ScaleDefinition = { fifths: 1, mode: 'major' };
     const project = deepFreeze({
@@ -405,7 +400,7 @@ describe('C12 time-map editing', () => {
     expect(before.headScale).toEqual({
       scale: { fifths: 1, mode: 'major' },
       hasPoint: true,
-      isChangePoint: false,
+      isChangePoint: true,
     });
 
     dispatch(editor, {
@@ -417,46 +412,116 @@ describe('C12 time-map editing', () => {
     ]);
     const replaced = editor.getSnapshot();
     dispatch(editor, { type: 'delete-scale-at-head' });
-    expect(editor.getSnapshot().editor.project).toBe(replaced.editor.project);
-    expect(editor.getSnapshot().editor.history).toBe(replaced.editor.history);
-    expect(editor.getSnapshot().headScale.isChangePoint).toBe(false);
+    expect(editor.getSnapshot().editor.project.scaleMap).toEqual([]);
+    expect(editor.getSnapshot().editor.history.past).toHaveLength(
+      replaced.editor.history.past.length + 1,
+    );
+    expect(editor.getSnapshot().headScale).toEqual({
+      scale: { fifths: 0, mode: 'major' },
+      hasPoint: false,
+      isChangePoint: false,
+    });
     editor.dispose();
   });
 
-  test('reports explicit tick-zero tempo, meter, and scale points without making them deletable', () => {
+  test('tick-zero tempo, meter, and scale points can be deleted', () => {
     const base = createDefaultProject();
     const defaultScale: ScaleDefinition = { fifths: 0, mode: 'major' };
+    const pointScale: ScaleDefinition = { fifths: 1, mode: 'major' };
+    const note = {
+      id: 'tick-zero-time-map-note' as NoteId,
+      trackId: base.tracks[0]!.id,
+      pitch: { basisId: base.space.basis.id, coord: { u: 0, v: 0 } },
+      start: 0 as Tick,
+      duration: 480 as TickDuration,
+      velocity: 96 as Velocity,
+    } satisfies Note;
     const project = deepFreeze({
       ...base,
-      tempoMap: [{ at: 0 as Tick, microsecondsPerQuarter: 500_000 }],
-      meterMap: [{ at: 0 as Tick, numerator: 4, denominator: 4 }],
-      scaleMap: [{ at: 0 as Tick, scale: defaultScale }],
+      notes: [note],
+      tempoMap: [{ at: 0 as Tick, microsecondsPerQuarter: 600_000 }],
+      meterMap: [{ at: 0 as Tick, numerator: 3, denominator: 4 }],
+      scaleMap: [{ at: 0 as Tick, scale: pointScale }],
     });
-    const editor = createRuntime({ project });
+    const editor = createRuntime({
+      project,
+      session: { ...createDefaultSession(project), selection: [note.id] },
+    });
     const before = editor.getSnapshot();
     expect(before.headTempo).toEqual({
-      bpm: 120,
+      bpm: 100,
       hasPoint: true,
-      isChangePoint: false,
+      isChangePoint: true,
     });
     expect(before.headMeter).toEqual({
-      numerator: 4,
+      numerator: 3,
       denominator: 4,
       hasPoint: true,
-      isChangePoint: false,
+      isChangePoint: true,
     });
     expect(before.headScale).toEqual({
-      scale: { fifths: 0, mode: 'major' },
+      scale: { fifths: 1, mode: 'major' },
       hasPoint: true,
-      isChangePoint: false,
+      isChangePoint: true,
     });
 
+    expect(
+      before.scene.ruler.marks.filter(({ tick }) => tick === 0),
+    ).toHaveLength(3);
+    dispatch(editor, { type: 'delete-tempo-at-head' });
+    expect(editor.getSnapshot().headTempo).toEqual({
+      bpm: 120,
+      hasPoint: false,
+      isChangePoint: false,
+    });
+    expect(editor.getSnapshot().editor.project.tempoMap).toEqual([]);
+    dispatch(editor, { type: 'shortcut', command: 'undo' });
+    expect(editor.getSnapshot().headTempo).toEqual(before.headTempo);
+    dispatch(editor, { type: 'shortcut', command: 'redo' });
+    expect(editor.getSnapshot().editor.project.tempoMap).toEqual([]);
+
+    dispatch(editor, { type: 'delete-meter-at-head' });
+    expect(editor.getSnapshot().headMeter).toEqual({
+      numerator: 4,
+      denominator: 4,
+      hasPoint: false,
+      isChangePoint: false,
+    });
+    expect(editor.getSnapshot().editor.project.meterMap).toEqual([]);
+    dispatch(editor, { type: 'shortcut', command: 'undo' });
+    expect(editor.getSnapshot().headMeter).toEqual(before.headMeter);
+    dispatch(editor, { type: 'shortcut', command: 'redo' });
+    expect(editor.getSnapshot().editor.project.meterMap).toEqual([]);
+
+    dispatch(editor, { type: 'delete-scale-at-head' });
+    expect(editor.getSnapshot().headScale).toEqual({
+      scale: defaultScale,
+      hasPoint: false,
+      isChangePoint: false,
+    });
+    expect(editor.getSnapshot().editor.project.scaleMap).toEqual([]);
+    expect(
+      editor.getSnapshot().scene.ruler.marks.filter(({ tick }) => tick === 0),
+    ).toHaveLength(0);
+    dispatch(editor, { type: 'shortcut', command: 'undo' });
+    expect(editor.getSnapshot().headScale).toEqual(before.headScale);
+    dispatch(editor, { type: 'shortcut', command: 'redo' });
+    expect(editor.getSnapshot().editor.project.scaleMap).toEqual([]);
+
+    const afterDeletes = editor.getSnapshot();
     dispatch(editor, { type: 'delete-tempo-at-head' });
     dispatch(editor, { type: 'delete-meter-at-head' });
     dispatch(editor, { type: 'delete-scale-at-head' });
-
-    expect(editor.getSnapshot().editor.project).toBe(before.editor.project);
-    expect(editor.getSnapshot().editor.history).toBe(before.editor.history);
+    expect(editor.getSnapshot().editor.project).toBe(
+      afterDeletes.editor.project,
+    );
+    expect(editor.getSnapshot().editor.history).toBe(
+      afterDeletes.editor.history,
+    );
+    expect(editor.getSnapshot().dirty).toBe(true);
+    expect(editor.getSnapshot().editor.session.editHead).toBe(0);
+    expect(editor.getSnapshot().editor.session.selection).toEqual([note.id]);
+    expect(editor.getSnapshot().editor.project.notes).toEqual([note]);
     editor.dispose();
   });
 

@@ -168,7 +168,7 @@ describe('C06 scale timeline', () => {
     });
   });
 
-  test('adds, replaces, and removes points while retaining tick zero', () => {
+  test('adds, replaces, and removes points including tick zero', () => {
     const original = deepFreeze([point(0), point(200)]);
     const added = withScalePoint(original, point(100, fMajor));
     expect(added.map(({ at }) => at)).toEqual([tick(0), tick(100), tick(200)]);
@@ -180,10 +180,9 @@ describe('C06 scale timeline', () => {
     ]);
     const removed = withoutScalePoint(replaced, tick(100));
     expect(removed.map(({ at }) => at)).toEqual([tick(0), tick(200)]);
-    expect(withoutScalePoint(removed, tick(0)).map(({ at }) => at)).toEqual([
-      tick(0),
-      tick(200),
-    ]);
+    const withoutFirst = withoutScalePoint(removed, tick(0));
+    expect(withoutFirst).toEqual([point(200)]);
+    expect(Object.isFrozen(withoutFirst)).toBe(true);
     expect(original.map(({ at }) => at)).toEqual([tick(0), tick(200)]);
   });
 

@@ -28,6 +28,30 @@ test('edits the key signature from the toolbar and supports undo and redo', asyn
   );
 });
 
+test('deletes a tick-zero key point and undo restores it', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto('/');
+
+  const deletePoint = page.getByRole('button', { name: '調の変化点を削除' });
+  await expect(deletePoint).toBeDisabled();
+  await page.getByLabel('調', { exact: true }).selectOption('1:major');
+  await expect(page.locator('[data-kind="scale"][data-tick="0"]')).toHaveText(
+    'G',
+  );
+  await expect(deletePoint).toBeEnabled();
+
+  await deletePoint.click();
+  await expect(page.locator('[data-kind="scale"]')).toHaveCount(0);
+  await expect(page.getByLabel('調', { exact: true })).toHaveValue('0:major');
+  await expect(deletePoint).toBeDisabled();
+
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect(page.locator('[data-kind="scale"][data-tick="0"]')).toHaveText(
+    'G',
+  );
+  await expect(deletePoint).toBeEnabled();
+});
+
 test('adds an explicit default key point and places a mid-bar edit at the bar line', async ({
   page,
 }) => {

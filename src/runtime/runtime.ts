@@ -440,20 +440,20 @@ export function createEditor(
       headTempo: Object.freeze({
         bpm: 60_000_000 / headTempo.microsecondsPerQuarter,
         hasPoint: hasTempoPoint,
-        isChangePoint: hasTempoPoint && editor.session.editHead > 0,
+        isChangePoint: hasTempoPoint,
       }),
       headMeter: Object.freeze({
         numerator: headMeter.numerator,
         denominator: headMeter.denominator,
         hasPoint: hasMeterPoint,
-        isChangePoint: hasMeterPoint && headMeterTick > 0,
+        isChangePoint: hasMeterPoint,
       }),
       headScale: Object.freeze({
         scale: headScaleResult.ok
           ? headScaleResult.value
           : initial.timelineDefaults.scale,
         hasPoint: hasScalePoint,
-        isChangePoint: hasScalePoint && headMeterTick > 0,
+        isChangePoint: hasScalePoint,
       }),
     });
   }

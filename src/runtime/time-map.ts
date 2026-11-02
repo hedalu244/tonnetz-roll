@@ -69,10 +69,7 @@ export function createTimeMap(
   function deleteTempoAtHead(): void {
     if (context.isGestureActive()) return;
     const at = context.editor.session.editHead;
-    if (
-      at === 0 ||
-      !context.editor.project.tempoMap.some((point) => point.at === at)
-    )
+    if (!context.editor.project.tempoMap.some((point) => point.at === at))
       return;
     commitTimeMap({
       type: 'set-tempo-map',
@@ -109,10 +106,7 @@ export function createTimeMap(
   function deleteMeterAtHead(): void {
     if (context.isGestureActive()) return;
     const at = barLineAtHead();
-    if (
-      at === 0 ||
-      !context.editor.project.meterMap.some((point) => point.at === at)
-    )
+    if (!context.editor.project.meterMap.some((point) => point.at === at))
       return;
     commitTimeMap({
       type: 'set-meter-map',
@@ -195,10 +189,7 @@ export function createTimeMap(
   function deleteScaleAtHead(): void {
     if (context.isGestureActive()) return;
     const at = barLineAtHead();
-    if (
-      at === 0 ||
-      !context.editor.project.scaleMap.some((point) => point.at === at)
-    )
+    if (!context.editor.project.scaleMap.some((point) => point.at === at))
       return;
     commitTimeMap({
       type: 'set-scale-map',

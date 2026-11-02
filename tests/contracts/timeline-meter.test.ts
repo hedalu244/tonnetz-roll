@@ -139,8 +139,14 @@ describe('timeline meter positions', () => {
       meterMap[0],
       { at: tick(3840), numerator: 6, denominator: 8 },
     ]);
-    expect(withoutTempoPoint(tempoMap, tick(0))).toEqual(tempoMap);
-    expect(withoutMeterPoint(meterMap, tick(0))).toEqual(meterMap);
+    expect(withoutTempoPoint(tempoMap, tick(0))).toEqual([
+      { at: tick(3840), microsecondsPerQuarter: 400_000 },
+    ]);
+    expect(withoutMeterPoint(meterMap, tick(0))).toEqual([
+      { at: tick(3840), numerator: 3, denominator: 4 },
+    ]);
+    expect(withoutTempoPoint(deepFreeze([tempoMap[0]!]), tick(0))).toEqual([]);
+    expect(withoutMeterPoint(deepFreeze([meterMap[0]!]), tick(0))).toEqual([]);
     expect(tempoMap).toEqual(originalTempo);
     expect(meterMap).toEqual(originalMeter);
     expect(Object.isFrozen(tempoReplaced)).toBe(true);
