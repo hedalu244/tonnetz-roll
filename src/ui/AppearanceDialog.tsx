@@ -498,6 +498,7 @@ export function AppearanceDialog({
                           <div className="appearance-target-color">
                             <ColorField
                               label={`${label}の単色`}
+                              compact
                               color={appearance.solidColors[id]}
                               alpha
                               ranges={appearanceUiRanges}

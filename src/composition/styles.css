@@ -309,6 +309,7 @@ dialog h2 {
   max-width: 72ch;
   margin: 0 0 var(--appearance-space-row);
   color: var(--color-muted-text);
+  font-size: var(--type-control-label);
   line-height: 1.5;
 }
 
@@ -382,7 +383,13 @@ dialog h2 {
   font-weight: 600;
 }
 
-.appearance-target-main-row,
+.appearance-target-main-row {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--appearance-space-group);
+}
+
 .appearance-target-adjustments {
   display: flex;
   min-width: 0;
@@ -402,13 +409,6 @@ dialog h2 {
   max-width: 100%;
   align-items: center;
   gap: var(--appearance-space-item);
-}
-
-.appearance-target-color .appearance-color-editor {
-  grid-template-columns: minmax(0, var(--appearance-color-label-width)) var(
-      --appearance-color-swatch-size
-    );
-  gap: var(--appearance-color-gap);
 }
 
 .appearance-dialog .appearance-target-reset {
@@ -735,6 +735,7 @@ dialog h2 {
 .appearance-pitch-preset-help {
   margin: var(--appearance-space-group) 0;
   color: var(--color-muted-text);
+  font-size: var(--type-control-label);
   line-height: 1.5;
 }
 
@@ -807,13 +808,6 @@ dialog h2 {
 @media (max-width: 700px) {
   .appearance-special-controls {
     grid-template-columns: minmax(0, 1fr);
-  }
-
-  .appearance-color-editor {
-    grid-template-columns: minmax(0, var(--appearance-color-label-width)) var(
-        --appearance-color-swatch-size
-      );
-    gap: var(--appearance-color-gap);
   }
 
   .appearance-pitch-classes {
