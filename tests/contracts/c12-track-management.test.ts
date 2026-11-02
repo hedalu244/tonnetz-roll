@@ -23,7 +23,11 @@ import { makeAudioSeconds, ok } from '../../src/core/model';
 import type { Project, Track, TrackId } from '../../src/core/model';
 import type { AudioPort, TimerPort } from '../../src/ports';
 import { createEditor, type EditorInitialState } from '../../src/runtime';
-import { DEFAULT_APP_CONFIG, NOOP_CONFIG_STORAGE } from '../fixtures/settings';
+import {
+  DEFAULT_APP_CONFIG,
+  DEFAULT_RESOLVED_APPEARANCE,
+  NOOP_CONFIG_STORAGE,
+} from '../fixtures/settings';
 import {
   DEFAULT_TEST_FILE_PORT,
   UNUSED_MIDI_ENCODER,
@@ -69,6 +73,7 @@ function makeEditor(project: Project, audio = makeAudio()): EditorController {
   const initial: EditorInitialState = deepFreeze({
     project,
     timelineDefaults,
+    appearance: DEFAULT_RESOLVED_APPEARANCE,
     createNewProject: createDefaultProject,
     session: createDefaultSession(project),
     view: createDefaultViewConfig(),

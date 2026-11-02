@@ -358,6 +358,7 @@ export function createEditor(
     return buildFrameScene({
       project: editor.project,
       timelineDefaults: initial.timelineDefaults,
+      appearance: initial.appearance,
       session,
       previews: Object.freeze([...gesturePreviews(gesture), ...stepPreviews]),
       hiddenNoteIds: gestureHiddenNoteIds(gesture),

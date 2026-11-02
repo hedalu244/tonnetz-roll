@@ -628,21 +628,9 @@ dialog h2 {
 }
 
 .tonnetz-node-base {
-  fill: var(--color-node-chromatic);
+  fill: var(--color-text);
   stroke: var(--color-node-border);
   stroke-width: var(--tonnetz-node-border-width);
-}
-
-.tonnetz-node--diatonic .tonnetz-node-base {
-  fill: var(--color-node-diatonic);
-}
-
-.tonnetz-node--diatonic .tonnetz-node-label {
-  fill: var(--color-node-diatonic-text);
-}
-
-.tonnetz-node--chromatic .tonnetz-node-label {
-  fill: var(--color-node-chromatic-text);
 }
 
 .tonnetz-node-label {
@@ -654,34 +642,9 @@ dialog h2 {
   dominant-baseline: central;
 }
 
-.tonnetz-node[data-glow] .tonnetz-node-base {
-  fill: var(--note-color);
-}
-
-.tonnetz-node[data-glow] .tonnetz-node-base,
-.pitch-band,
-.piano-note {
-  --note-color-bright: color-mix(
-    in oklab,
-    var(--note-color) 60%,
-    var(--color-selection-outline)
-  );
-}
-
 .tonnetz-node-preview-glow {
-  fill: var(--note-color);
-  fill-opacity: var(--preview-note-opacity);
   pointer-events: none;
   stroke: none;
-}
-
-.tonnetz-node[data-glow='selected'] .tonnetz-node-base {
-  fill: var(--note-color-bright);
-}
-
-.tonnetz-node[data-glow='active'] .tonnetz-node-label,
-.tonnetz-node[data-glow='selected'] .tonnetz-node-label {
-  fill: var(--color-background);
 }
 
 .tonnetz-node-sub-glow-outline {
@@ -694,18 +657,11 @@ dialog h2 {
 .tonnetz-node-preview-sub-glow-outline {
   fill: none;
   pointer-events: none;
-  stroke: var(--note-color);
-  stroke-opacity: var(--preview-note-opacity);
   stroke-width: var(--tonnetz-ring-width);
 }
 
 .pitch-band {
-  fill: var(--note-color);
   pointer-events: none;
-}
-
-.pitch-band[data-glow='selected'] {
-  fill: var(--note-color-bright);
 }
 
 .pitch-band--tonnetz[data-glow='preview'],
@@ -736,13 +692,9 @@ dialog h2 {
 }
 
 .keyboard-key-shape {
-  fill: var(--color-keyboard-white);
+  fill: var(--color-text);
   stroke: var(--color-keyboard-border);
   stroke-width: 0.75;
-}
-
-.keyboard-key--black .keyboard-key-shape {
-  fill: var(--color-keyboard-black);
 }
 
 .keyboard-key-center {
@@ -756,10 +708,6 @@ dialog h2 {
   font-size: 10px;
   font-weight: 700;
   dominant-baseline: central;
-}
-
-.keyboard-key--black .keyboard-key-label {
-  fill: var(--color-text);
 }
 
 .piano-row--light {
@@ -839,14 +787,17 @@ dialog h2 {
   stroke: none;
 }
 
+.piano-note-segment {
+  stroke: none;
+}
+
 .piano-note--active .piano-note-shape {
-  stroke: var(--note-color-bright);
+  stroke: var(--note-outline);
   stroke-width: 1;
 }
 
 .piano-note--selected .piano-note-shape {
-  fill: var(--note-color-bright);
-  stroke: var(--color-selection-outline);
+  stroke: var(--note-outline);
   stroke-dasharray: none;
   stroke-width: 2;
 }
@@ -859,12 +810,7 @@ dialog h2 {
   pointer-events: none;
 }
 
-.piano-preview {
-  opacity: var(--preview-note-opacity);
-}
-
 .piano-preview-shape {
-  fill: var(--note-color);
   stroke: none;
 }
 

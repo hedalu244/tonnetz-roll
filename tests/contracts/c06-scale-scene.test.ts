@@ -1,0 +1,429 @@
+import { describe, expect, test } from 'vitest';
+import type {
+  MidiNote,
+  Note,
+  NoteId,
+  Project,
+  Tick,
+  TickDuration,
+  Velocity,
+} from '../../src/core/model';
+import { pitchFromMidi } from '../../src/core/pitch';
+import {
+  hitTest,
+  buildScene,
+  type SceneInput,
+} from '../../src/application/scene';
+import {
+  createDefaultAppConfig,
+  createDefaultProject,
+  createDefaultSession,
+  createDefaultViewConfig,
+  createThemePresets,
+  DEFAULT_MIDI_REFERENCE,
+  DEFAULT_TONNETZ_HORIZONTAL,
+} from '../../src/composition/defaults';
+import {
+  expandPitchClassPreset,
+  resolveAppearance,
+} from '../../src/application/config';
+import { deepFreeze } from '../fixtures/project';
+import { timelineDefaults } from '../fixtures/timeline';
+
+const SIZE = Object.freeze({ width: 1600, height: 800 });
+const PRESETS = createThemePresets();
+const DEFAULT_APPEARANCE = resolveAppearance(
+  createDefaultAppConfig().appearance,
+  PRESETS,
+);
+const DIMMED_APPEARANCE = resolveAppearance(
+  { ...createDefaultAppConfig().appearance, dimOutOfScaleNotes: true },
+  PRESETS,
+);
+
+function pitch(project: Project, midi: number) {
+  const result = pitchFromMidi(
+    project.space,
+    midi as MidiNote,
+    DEFAULT_MIDI_REFERENCE,
+    {
+      basisId: project.space.basis.id,
+      horizontalForm: DEFAULT_TONNETZ_HORIZONTAL,
+    },
+  );
+  if (!result.ok) throw new Error(`MIDI ${midi} cannot be mapped`);
+  return result.value;
+}
+
+function note(
+  project: Project,
+  id: string,
+  midi: number,
+  start: number,
+  duration: number,
+  velocity = 96,
+): Note {
+  return {
+    id: id as NoteId,
+    trackId: project.tracks[0]!.id,
+    pitch: pitch(project, midi),
+    start: start as Tick,
+    duration: duration as TickDuration,
+    velocity: velocity as Velocity,
+  };
+}
+
+function input(
+  project = createDefaultProject(),
+  overrides: Partial<SceneInput> = {},
+): SceneInput {
+  return {
+    project,
+    timelineDefaults,
+    appearance: DEFAULT_APPEARANCE,
+    session: createDefaultSession(project),
+    previews: [],
+    hiddenNoteIds: [],
+    velocityPreview: new Map(),
+    marquee: null,
+    displayHead: 0,
+    playHead: null,
+    view: createDefaultViewConfig(),
+    midiReference: DEFAULT_MIDI_REFERENCE,
+    size: SIZE,
+    ...overrides,
+  };
+}
+
+function scene(value: SceneInput) {
+  return buildScene(deepFreeze(value));
+}
+
+function scaledProject(notes: readonly Note[] = []): Project {
+  const project = createDefaultProject();
+  return deepFreeze({
+    ...project,
+    notes,
+    scaleMap: [
+      { at: 1920 as Tick, scale: { fifths: 1, mode: 'major' as const } },
+    ],
+  });
+}
+
+function keyAt(value: ReturnType<typeof buildScene>, midi: number) {
+  const found = value.keyboard.keys.find((key) => key.midi === midi);
+  if (found === undefined) throw new Error(`MIDI ${midi} key is not visible`);
+  return found;
+}
+
+function nodeAt(value: ReturnType<typeof buildScene>, midi: number) {
+  const found = value.tonnetz.nodes.find((node) => node.midi === midi);
+  if (found === undefined) throw new Error(`MIDI ${midi} node is not visible`);
+  return found;
+}
+
+describe('C06 Scene scale-aware drawing DTOs', () => {
+  test('uses the display tick scale for matching keyboard keys and Tonnetz nodes', () => {
+    const project = scaledProject();
+    const before = scene(input(project, { displayHead: 1919 }));
+    const boundary = scene(input(project, { displayHead: 1920 }));
+
+    expect(keyAt(before, 65).inScale).toBe(true);
+    expect(nodeAt(before, 65).inScale).toBe(true);
+    expect(keyAt(before, 66).inScale).toBe(false);
+    expect(nodeAt(before, 66).inScale).toBe(false);
+    expect(keyAt(boundary, 65).inScale).toBe(false);
+    expect(nodeAt(boundary, 65).inScale).toBe(false);
+    expect(keyAt(boundary, 66).inScale).toBe(true);
+    expect(nodeAt(boundary, 66).inScale).toBe(true);
+    expect(keyAt(boundary, 65).style.fill.l).toBeCloseTo(
+      DEFAULT_APPEARANCE.pitchClassColors[5]!.l * 0.45,
+    );
+    expect(keyAt(boundary, 65).style).toEqual(nodeAt(boundary, 65).style);
+  });
+
+  test('splits notes at scale changes and dims each segment independently', () => {
+    const fProject = scaledProject([
+      note(createDefaultProject(), 'f', 65, 960, 1920),
+    ]);
+    const fsProject = scaledProject([
+      note(createDefaultProject(), 'fs', 66, 960, 1920),
+    ]);
+    const dimF = scene(input(fProject, { appearance: DIMMED_APPEARANCE }));
+    const dimFs = scene(input(fsProject, { appearance: DIMMED_APPEARANCE }));
+    const plainF = scene(input(fProject));
+    const fSegments = dimF.roll.notes[0]!.colorSegments;
+    const fsSegments = dimFs.roll.notes[0]!.colorSegments;
+
+    expect(fSegments.map(({ from, to }) => [from, to])).toEqual([
+      [960, 1920],
+      [1920, 2880],
+    ]);
+    expect(fSegments[0]!.style.fill.l).toBeGreaterThan(
+      fSegments[1]!.style.fill.l,
+    );
+    expect(fsSegments[0]!.style.fill.l).toBeLessThan(
+      fsSegments[1]!.style.fill.l,
+    );
+    expect(plainF.roll.notes[0]?.colorSegments[0]?.style).toEqual(
+      plainF.roll.notes[0]?.colorSegments[1]?.style,
+    );
+  });
+
+  test('keeps boundaries half-open and spans several changes without gaps', () => {
+    const base = createDefaultProject();
+    const project = deepFreeze({
+      ...base,
+      notes: [
+        note(base, 'starts-at-change', 65, 1920, 480),
+        note(base, 'ends-at-change', 65, 960, 960),
+        note(base, 'spans-changes', 65, 0, 3840),
+      ],
+      scaleMap: [
+        { at: 960 as Tick, scale: { fifths: 1, mode: 'major' as const } },
+        { at: 1920 as Tick, scale: { fifths: 2, mode: 'major' as const } },
+        { at: 2880 as Tick, scale: { fifths: -1, mode: 'minor' as const } },
+      ],
+    });
+    const result = scene(input(project));
+    const byId = new Map(result.roll.notes.map((item) => [item.id, item]));
+
+    expect(
+      byId
+        .get('starts-at-change' as NoteId)
+        ?.colorSegments.map(({ from, to }) => [from, to]),
+    ).toEqual([[1920, 2400]]);
+    expect(
+      byId
+        .get('ends-at-change' as NoteId)
+        ?.colorSegments.map(({ from, to }) => [from, to]),
+    ).toEqual([[960, 1920]]);
+    const spanning = byId.get('spans-changes' as NoteId)!.colorSegments;
+    expect(spanning.map(({ from, to }) => [from, to])).toEqual([
+      [0, 960],
+      [960, 1920],
+      [1920, 2880],
+      [2880, 3840],
+    ]);
+    expect(
+      spanning.every(
+        (segment, index) =>
+          index === 0 || spanning[index - 1]!.to === segment.from,
+      ),
+    ).toBe(true);
+  });
+
+  test('uses earlier scale changes for segments crossing the visible left edge', () => {
+    const base = createDefaultProject();
+    const project = deepFreeze({
+      ...base,
+      notes: [note(base, 'long', 65, 0, 5000)],
+      scaleMap: [
+        { at: 1920 as Tick, scale: { fifths: 1, mode: 'major' as const } },
+        { at: 2880 as Tick, scale: { fifths: 2, mode: 'major' as const } },
+      ],
+    });
+    const session = createDefaultSession(project);
+    const result = scene(
+      input(project, {
+        appearance: DIMMED_APPEARANCE,
+        session: {
+          ...session,
+          viewport: { ...session.viewport, scrollTick: 2400 as Tick },
+        },
+      }),
+    );
+    const segments = result.roll.notes[0]!.colorSegments;
+    expect(segments[0]).toMatchObject({ from: 1920, to: 2880 });
+    expect(segments[0]!.style.fill.l).toBeCloseTo(
+      DIMMED_APPEARANCE.theme.notePalette[0]!.l *
+        DIMMED_APPEARANCE.outsideScaleLightnessRatio,
+    );
+    expect(segments.every(({ rect }) => rect.width > 0)).toBe(true);
+  });
+
+  test('recomputes active and preview glows from the displayed scale', () => {
+    const base = createDefaultProject();
+    const project = scaledProject([note(base, 'f', 65, 960, 1920)]);
+    const preview = {
+      trackId: project.tracks[0]!.id,
+      pitch: pitch(project, 65),
+      direction: 'forward' as const,
+      start: 960 as Tick,
+      duration: 1920 as TickDuration,
+      velocity: 96 as Velocity,
+      sourcePoint: null,
+    };
+    const result = scene(
+      input(project, {
+        appearance: DIMMED_APPEARANCE,
+        displayHead: 1920,
+        previews: [preview],
+      }),
+    );
+    const node = nodeAt(result, 65);
+    const band = result.pitchBands.find((item) => item.midi === 65);
+    expect(node.glow?.style.glow.l).toBeLessThan(
+      node.glow?.style.outline.l ?? 0,
+    );
+    expect(node.previewGlow?.style.glow.l).toBeLessThan(
+      DIMMED_APPEARANCE.theme.notePalette[0]!.l,
+    );
+    expect(node.subGlow?.style).toEqual(node.glow?.style);
+    expect(band?.glow?.style).toEqual(node.glow?.style);
+  });
+
+  test('splits preview ghosts and leaves durationless previews without segments', () => {
+    const project = scaledProject();
+    const basePreview = {
+      trackId: project.tracks[0]!.id,
+      pitch: pitch(project, 65),
+      direction: 'forward' as const,
+      start: 960 as Tick,
+      velocity: 96 as Velocity,
+      sourcePoint: null,
+    };
+    const result = scene(
+      input(project, {
+        previews: [
+          { ...basePreview, duration: 1920 as TickDuration },
+          { ...basePreview, duration: null },
+        ],
+      }),
+    );
+    expect(
+      result.roll.previews[0]?.colorSegments.map(({ from, to }) => [from, to]),
+    ).toEqual([
+      [960, 1920],
+      [1920, 2880],
+    ]);
+    expect(result.roll.previews[1]?.colorSegments).toEqual([]);
+  });
+
+  test('keeps a split note as one hit target and derives stem style at its start', () => {
+    const base = createDefaultProject();
+    const target = note(base, 'one-note', 65, 960, 1920, 72);
+    const project = deepFreeze({
+      ...base,
+      notes: [target],
+      scaleMap: [
+        { at: 1920 as Tick, scale: { fifths: 1, mode: 'major' as const } },
+      ],
+    });
+    const session = createDefaultSession(project);
+    const result = scene(
+      input(project, {
+        appearance: DIMMED_APPEARANCE,
+        displayHead: 2000,
+        session: { ...session, velocityLaneVisible: true },
+      }),
+    );
+    const rendered = result.roll.notes[0]!;
+    const middle = {
+      x: rendered.rect.x + rendered.rect.width / 2,
+      y: rendered.rect.y + rendered.rect.height / 2,
+    };
+    const hit = hitTest(result, 'roll', middle);
+    const leftHit = hitTest(result, 'roll', {
+      ...middle,
+      x: rendered.rect.x + 1,
+    });
+    const rightHit = hitTest(result, 'roll', {
+      ...middle,
+      x: rendered.rect.x + rendered.rect.width - 1,
+    });
+
+    expect(result.roll.notes).toHaveLength(1);
+    expect(rendered.id).toBe(target.id);
+    expect(rendered.colorSegments).toHaveLength(2);
+    expect(hit).toMatchObject({ kind: 'note', id: target.id, zone: 'body' });
+    expect(leftHit).toMatchObject({
+      kind: 'note',
+      id: target.id,
+      zone: 'start',
+    });
+    expect(rightHit).toMatchObject({
+      kind: 'note',
+      id: target.id,
+      zone: 'end',
+    });
+    expect(result.velocity?.stems[0]?.style.fill.l).toBeGreaterThan(
+      result.roll.notes[0]!.colorSegments[1]!.style.fill.l,
+    );
+  });
+
+  test('keeps the selected outline and active outline tied to their scene segment styles', () => {
+    const base = createDefaultProject();
+    const activeNote = note(base, 'active', 65, 960, 1920);
+    const project = deepFreeze({
+      ...base,
+      notes: [activeNote],
+      scaleMap: [
+        { at: 1920 as Tick, scale: { fifths: 1, mode: 'major' as const } },
+      ],
+    });
+    const active = scene(
+      input(project, {
+        appearance: DIMMED_APPEARANCE,
+        displayHead: 1920,
+      }),
+    ).roll.notes[0]!;
+    const selected = scene(
+      input(project, {
+        appearance: DIMMED_APPEARANCE,
+        displayHead: 1920,
+        session: {
+          ...createDefaultSession(project),
+          selection: [activeNote.id],
+        },
+      }),
+    ).roll.notes[0]!;
+
+    expect(active.active).toBe(true);
+    expect(active.outline).toEqual(active.colorSegments[1]?.style.outline);
+    expect(selected.outline).toEqual(
+      DIMMED_APPEARANCE.theme.colors.selectionOutline,
+    );
+  });
+
+  test('changes note color source without changing the glow representative or geometry', () => {
+    const base = createDefaultProject();
+    const project = deepFreeze({
+      ...base,
+      notes: [note(base, 'c', 60, 0, 960)],
+    });
+    const palette = expandPitchClassPreset('fifths-hues', {
+      lightness: 0.7,
+      chroma: 0.12,
+      startHue: 25,
+    });
+    if (!palette.ok) throw new Error('test palette is invalid');
+    const pitchClassAppearance = resolveAppearance(
+      {
+        ...createDefaultAppConfig().appearance,
+        noteColorSource: 'pitch-class',
+        pitchClassColors: palette.value,
+      },
+      PRESETS,
+    );
+    const trackScene = scene(input(project));
+    const pitchClassScene = scene(
+      input(project, { appearance: pitchClassAppearance }),
+    );
+    const trackNode = nodeAt(trackScene, 60);
+    const pitchClassNode = nodeAt(pitchClassScene, 60);
+    const trackBand = trackScene.pitchBands.find(({ midi }) => midi === 60);
+    const pitchClassBand = pitchClassScene.pitchBands.find(
+      ({ midi }) => midi === 60,
+    );
+
+    expect(pitchClassNode.center).toEqual(trackNode.center);
+    expect(pitchClassNode.glow?.level).toBe(trackNode.glow?.level);
+    expect(pitchClassBand?.y).toBe(trackBand?.y);
+    expect(pitchClassBand?.height).toBe(trackBand?.height);
+    expect(pitchClassNode.glow?.style.glow).not.toEqual(
+      trackNode.glow?.style.glow,
+    );
+    expect(pitchClassNode.glow?.level).toBe('active');
+  });
+});

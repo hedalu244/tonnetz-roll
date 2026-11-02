@@ -5,29 +5,27 @@ import type {
   EditorIntent,
   GestureModifiers,
 } from '../application/interaction';
-import type { ViewConfig } from '../application/config';
+import type { OklchValue, ViewConfig } from '../application/config';
 import { hitTest, rulerMarkLabelRect } from '../application/scene';
 import type { EditorArea, EditorScene } from '../application/scene';
 import { ContextMenu } from './ContextMenu';
+import { oklchCss } from './theme';
 
 export type EditorViewProps = Readonly<{
   scene: EditorScene;
   gestureActive: boolean;
   onIntent: (intent: EditorIntent) => void;
   viewConfig: ViewConfig;
-  notePaletteLength: number;
   dragThresholdPx: number;
   selectionCount: number;
   canPaste: boolean;
 }>;
 
-function noteColorStyle(
-  colorIndex: number,
-  paletteLength: number,
-): CSSProperties {
-  const size = Math.max(1, paletteLength);
-  const index = ((colorIndex % size) + size) % size;
-  return { '--note-color': `var(--color-note-${index})` } as CSSProperties;
+function noteColorStyle(fill: OklchValue, outline?: OklchValue): CSSProperties {
+  return {
+    '--note-color': oklchCss(fill),
+    ...(outline === undefined ? {} : { '--note-outline': oklchCss(outline) }),
+  } as CSSProperties;
 }
 
 function tonnetzMetricsStyle(
@@ -46,14 +44,12 @@ type PitchBandArea = 'tonnetz' | 'keyboard' | 'roll';
 type PitchBandsProps = Readonly<{
   bands: EditorScene['pitchBands'];
   area: EditorScene['geometry']['layout'][PitchBandArea];
-  notePaletteLength: number;
   name: PitchBandArea;
 }>;
 
 const PitchBands = memo(function PitchBands({
   bands,
   area,
-  notePaletteLength,
   name,
 }: PitchBandsProps) {
   return bands.map((band) => (
@@ -68,7 +64,7 @@ const PitchBands = memo(function PitchBands({
           y={band.y}
           width={area.width}
           height={band.height}
-          style={noteColorStyle(band.glow.colorIndex, notePaletteLength)}
+          style={{ fill: oklchCss(band.glow.style.glow) }}
         />
       )}
       {band.previewGlow !== null && (
@@ -81,7 +77,7 @@ const PitchBands = memo(function PitchBands({
           y={band.y}
           width={area.width}
           height={band.height}
-          style={noteColorStyle(band.previewGlow.colorIndex, notePaletteLength)}
+          style={{ fill: oklchCss(band.previewGlow.style.glow) }}
         />
       )}
     </g>
@@ -176,19 +172,18 @@ const TonnetzEdges = memo(function TonnetzEdges({ edges }: TonnetzEdgesProps) {
 
 type TonnetzNodeShapeProps = Readonly<{
   node: EditorScene['tonnetz']['nodes'][number];
-  notePaletteLength: number;
 }>;
 
 const TonnetzNodeShape = memo(function TonnetzNodeShape({
   node,
-  notePaletteLength,
 }: TonnetzNodeShapeProps) {
   return (
     <g
       role="group"
       aria-label={`MIDI ${node.midi} のノード、座標 ${node.coord.u},${node.coord.v}`}
-      className={`tonnetz-node ${node.diatonic ? 'tonnetz-node--diatonic' : 'tonnetz-node--chromatic'}`}
+      className="tonnetz-node"
       data-midi={node.midi}
+      data-in-scale={node.inScale}
       data-coord={`${node.coord.u},${node.coord.v}`}
       data-glow={node.glow?.level}
       data-preview-glow={node.previewGlow === null ? undefined : 'true'}
@@ -201,11 +196,11 @@ const TonnetzNodeShape = memo(function TonnetzNodeShape({
         cx={node.center.x}
         cy={node.center.y}
         r={node.radius}
-        style={
-          node.glow === null
-            ? undefined
-            : noteColorStyle(node.glow.colorIndex, notePaletteLength)
-        }
+        style={{
+          fill: oklchCss(
+            node.glow === null ? node.style.fill : node.glow.style.glow,
+          ),
+        }}
       />
       {node.previewGlow !== null && (
         <circle
@@ -213,7 +208,10 @@ const TonnetzNodeShape = memo(function TonnetzNodeShape({
           cx={node.center.x}
           cy={node.center.y}
           r={node.radius}
-          style={noteColorStyle(node.previewGlow.colorIndex, notePaletteLength)}
+          style={{
+            fill: oklchCss(node.previewGlow.style.glow),
+            fillOpacity: node.previewGlow.style.opacity,
+          }}
         />
       )}
       {node.subGlow !== null && (
@@ -222,7 +220,7 @@ const TonnetzNodeShape = memo(function TonnetzNodeShape({
           cx={node.center.x}
           cy={node.center.y}
           r={node.emphasisRadii.ringRadius}
-          style={noteColorStyle(node.subGlow.colorIndex, notePaletteLength)}
+          style={{ stroke: oklchCss(node.subGlow.style.glow) }}
         />
       )}
       {node.previewSubGlow !== null && (
@@ -231,10 +229,10 @@ const TonnetzNodeShape = memo(function TonnetzNodeShape({
           cx={node.center.x}
           cy={node.center.y}
           r={node.emphasisRadii.ringRadius}
-          style={noteColorStyle(
-            node.previewSubGlow.colorIndex,
-            notePaletteLength,
-          )}
+          style={{
+            stroke: oklchCss(node.previewSubGlow.style.glow),
+            strokeOpacity: node.previewSubGlow.style.opacity,
+          }}
         />
       )}
       {node.label !== null && (
@@ -242,6 +240,11 @@ const TonnetzNodeShape = memo(function TonnetzNodeShape({
           className="tonnetz-node-label"
           x={node.center.x}
           y={node.center.y}
+          style={{
+            fill: oklchCss(
+              node.glow === null ? node.style.label : node.glow.style.label,
+            ),
+          }}
         >
           {node.label}
         </text>
@@ -262,6 +265,7 @@ const KeyboardKeys = memo(function KeyboardKeys({ keys }: KeyboardKeysProps) {
       aria-label={`MIDI ${key.midi} の鍵盤`}
       className={`keyboard-key ${key.black ? 'keyboard-key--black' : 'keyboard-key--white'}`}
       data-midi={key.midi}
+      data-in-scale={key.inScale}
     >
       <rect
         className="keyboard-key-shape"
@@ -270,6 +274,7 @@ const KeyboardKeys = memo(function KeyboardKeys({ keys }: KeyboardKeysProps) {
         y={key.rect.y}
         width={key.rect.width}
         height={key.rect.height}
+        style={{ fill: oklchCss(key.style.fill) }}
       />
       <rect
         className="keyboard-key-center"
@@ -295,6 +300,7 @@ const KeyboardLabels = memo(function KeyboardLabels({
           className="keyboard-key-label"
           x={key.rect.x}
           y={key.centerY}
+          style={{ fill: oklchCss(key.style.label) }}
         >
           {key.label}
         </text>
@@ -304,13 +310,14 @@ const KeyboardLabels = memo(function KeyboardLabels({
 
 type PianoNoteProps = Readonly<{
   note: EditorScene['roll']['notes'][number];
-  notePaletteLength: number;
 }>;
 
-const PianoNote = memo(function PianoNote({
-  note,
-  notePaletteLength,
-}: PianoNoteProps) {
+const PianoNote = memo(function PianoNote({ note }: PianoNoteProps) {
+  const firstSegment = note.colorSegments[0];
+  const style = noteColorStyle(
+    firstSegment?.style.fill ?? note.outline,
+    note.outline,
+  );
   return (
     <g
       className={`piano-note ${note.active ? 'piano-note--active' : ''} ${
@@ -321,8 +328,21 @@ const PianoNote = memo(function PianoNote({
       data-note-id={note.id}
       data-selected={note.selected}
       aria-label={note.label}
-      style={noteColorStyle(note.colorIndex, notePaletteLength)}
+      style={style}
     >
+      {note.colorSegments.length > 1 &&
+        note.colorSegments.map((segment) => (
+          <rect
+            key={`${segment.from}-${segment.to}`}
+            className="piano-note-segment"
+            data-note-id={note.id}
+            x={segment.rect.x}
+            y={segment.rect.y}
+            width={segment.rect.width}
+            height={segment.rect.height}
+            style={{ fill: oklchCss(segment.style.fill) }}
+          />
+        ))}
       <rect
         className="piano-note-shape"
         data-midi={note.midi}
@@ -331,6 +351,7 @@ const PianoNote = memo(function PianoNote({
         y={note.rect.y}
         width={note.rect.width}
         height={note.rect.height}
+        style={note.colorSegments.length > 1 ? { fill: 'none' } : undefined}
       />
     </g>
   );
@@ -341,7 +362,6 @@ type TonnetzProps = Readonly<{
   pitchRows: EditorScene['pitchRows'];
   pitchBands: EditorScene['pitchBands'];
   area: EditorScene['geometry']['layout']['tonnetz'];
-  notePaletteLength: number;
 }>;
 
 const TonnetzRegion = memo(function TonnetzRegion({
@@ -349,7 +369,6 @@ const TonnetzRegion = memo(function TonnetzRegion({
   pitchRows,
   pitchBands,
   area,
-  notePaletteLength,
 }: TonnetzProps) {
   return (
     <g
@@ -358,19 +377,10 @@ const TonnetzRegion = memo(function TonnetzRegion({
       style={tonnetzMetricsStyle(data.metrics)}
     >
       <TonnetzRows rows={pitchRows} area={area} />
-      <PitchBands
-        bands={pitchBands}
-        area={area}
-        notePaletteLength={notePaletteLength}
-        name="tonnetz"
-      />
+      <PitchBands bands={pitchBands} area={area} name="tonnetz" />
       <TonnetzEdges edges={data.edges} />
       {data.nodes.map((node) => (
-        <TonnetzNodeShape
-          key={`${node.coord.u},${node.coord.v}`}
-          node={node}
-          notePaletteLength={notePaletteLength}
-        />
+        <TonnetzNodeShape key={`${node.coord.u},${node.coord.v}`} node={node} />
       ))}
     </g>
   );
@@ -380,24 +390,17 @@ type KeyboardProps = Readonly<{
   data: EditorScene['keyboard'];
   pitchBands: EditorScene['pitchBands'];
   area: EditorScene['geometry']['layout']['keyboard'];
-  notePaletteLength: number;
 }>;
 
 const KeyboardRegion = memo(function KeyboardRegion({
   data,
   pitchBands,
   area,
-  notePaletteLength,
 }: KeyboardProps) {
   return (
     <g className="keyboard-region" data-testid="keyboard-area">
       <KeyboardKeys keys={data.keys} />
-      <PitchBands
-        bands={pitchBands}
-        area={area}
-        notePaletteLength={notePaletteLength}
-        name="keyboard"
-      />
+      <PitchBands bands={pitchBands} area={area} name="keyboard" />
       <KeyboardLabels keys={data.keys} />
     </g>
   );
@@ -408,7 +411,6 @@ type PianoRollProps = Readonly<{
   pitchRows: EditorScene['pitchRows'];
   pitchBands: EditorScene['pitchBands'];
   area: EditorScene['geometry']['layout']['roll'];
-  notePaletteLength: number;
 }>;
 
 const PianoRollRegion = memo(function PianoRollRegion({
@@ -416,24 +418,14 @@ const PianoRollRegion = memo(function PianoRollRegion({
   pitchRows,
   pitchBands,
   area,
-  notePaletteLength,
 }: PianoRollProps) {
   return (
     <g className="piano-roll-region" data-testid="piano-roll-area">
       <PianoRows rows={pitchRows} />
-      <PitchBands
-        bands={pitchBands}
-        area={area}
-        notePaletteLength={notePaletteLength}
-        name="roll"
-      />
+      <PitchBands bands={pitchBands} area={area} name="roll" />
       <RollGridLines lines={data.gridLines} area={area} />
       {data.notes.map((note) => (
-        <PianoNote
-          key={note.id}
-          note={note}
-          notePaletteLength={notePaletteLength}
-        />
+        <PianoNote key={note.id} note={note} />
       ))}
       {data.marquee !== null && (
         <rect className="marquee-rect" {...data.marquee} />
@@ -444,15 +436,31 @@ const PianoRollRegion = memo(function PianoRollRegion({
           className={`piano-preview ${preview.valid ? '' : 'piano-preview--invalid'}`}
           data-midi={preview.midi ?? undefined}
           data-track-id={preview.trackId}
-          style={noteColorStyle(preview.colorIndex, notePaletteLength)}
         >
-          <rect
-            className="piano-preview-shape"
-            x={preview.rect.x}
-            y={preview.rect.y}
-            width={preview.rect.width}
-            height={preview.rect.height}
-          />
+          {preview.colorSegments.length === 0 ? (
+            <rect
+              className="piano-preview-shape"
+              x={preview.rect.x}
+              y={preview.rect.y}
+              width={preview.rect.width}
+              height={preview.rect.height}
+            />
+          ) : (
+            preview.colorSegments.map((segment) => (
+              <rect
+                key={`${segment.from}-${segment.to}`}
+                className="piano-preview-shape piano-preview-segment"
+                x={segment.rect.x}
+                y={segment.rect.y}
+                width={segment.rect.width}
+                height={segment.rect.height}
+                style={{
+                  fill: oklchCss(segment.style.fill),
+                  fillOpacity: segment.style.opacity,
+                }}
+              />
+            ))
+          )}
           {!preview.valid && (
             <path
               className="piano-preview-invalid-mark"
@@ -468,13 +476,11 @@ const PianoRollRegion = memo(function PianoRollRegion({
 type VelocityProps = Readonly<{
   data: NonNullable<EditorScene['velocity']>;
   preview: EditorScene['velocityPreview'];
-  notePaletteLength: number;
 }>;
 
 const VelocityRegion = memo(function VelocityRegion({
   data,
   preview,
-  notePaletteLength,
 }: VelocityProps) {
   return (
     <g className="velocity-lane" data-testid="velocity-lane-area">
@@ -488,7 +494,7 @@ const VelocityRegion = memo(function VelocityRegion({
           data-selected={stem.selected}
           data-editable={stem.editable}
           data-velocity={stem.velocity}
-          style={noteColorStyle(stem.colorIndex, notePaletteLength)}
+          style={{ '--note-color': oklchCss(stem.style.fill) } as CSSProperties}
         >
           <line
             className="velocity-stem-line"
@@ -653,7 +659,6 @@ export const EditorView = memo(function EditorView({
   gestureActive,
   onIntent,
   viewConfig,
-  notePaletteLength,
   dragThresholdPx,
   selectionCount,
   canPaste,
@@ -937,7 +942,6 @@ export const EditorView = memo(function EditorView({
           pitchRows={scene.pitchRows}
           pitchBands={scene.pitchBands}
           area={layout.tonnetz}
-          notePaletteLength={notePaletteLength}
         />
       </g>
       <g clipPath="url(#keyboard-clip)">
@@ -945,7 +949,6 @@ export const EditorView = memo(function EditorView({
           data={scene.keyboard}
           pitchBands={scene.pitchBands}
           area={layout.keyboard}
-          notePaletteLength={notePaletteLength}
         />
       </g>
       <g clipPath="url(#roll-clip)">
@@ -954,7 +957,6 @@ export const EditorView = memo(function EditorView({
           pitchRows={scene.pitchRows}
           pitchBands={scene.pitchBands}
           area={layout.roll}
-          notePaletteLength={notePaletteLength}
         />
         <HeadOverlay
           editHead={scene.editHead}
@@ -967,7 +969,6 @@ export const EditorView = memo(function EditorView({
           <VelocityRegion
             data={scene.velocity}
             preview={scene.velocityPreview}
-            notePaletteLength={notePaletteLength}
           />
         </g>
       )}

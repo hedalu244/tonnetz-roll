@@ -18,7 +18,13 @@ import type {
 } from '../../core/geometry';
 import type { EditorSession, SceneSize, ScrollExtent } from '../editor';
 import type { MidiPitchReference } from '../../core/pitch';
-import type { ViewConfig } from '../config';
+import type {
+  NoteStyle,
+  OklchValue,
+  PitchClassStyle,
+  ResolvedAppearance,
+  ViewConfig,
+} from '../config';
 import type { TimelineDefaults } from '../../core/timeline';
 
 export type EditorArea = 'tonnetz' | 'keyboard' | 'roll' | 'velocity' | 'ruler';
@@ -30,12 +36,14 @@ export type NotePreview = Readonly<{
   direction: DragSpan['direction'];
   start: Tick;
   duration: TickDuration | null;
+  velocity: Velocity;
   sourcePoint: Point | null;
 }>;
 
 export type SceneInput = Readonly<{
   project: Project;
   timelineDefaults: TimelineDefaults;
+  appearance: ResolvedAppearance;
   session: EditorSession;
   previews: readonly NotePreview[];
   hiddenNoteIds: readonly NoteId[];
@@ -59,9 +67,9 @@ export type ViewGeometry = Readonly<{
 
 export type GlowLevel = 'active' | 'selected';
 
-export type SceneGlow = Readonly<{ level: GlowLevel; colorIndex: number }>;
+export type SceneGlow = Readonly<{ level: GlowLevel; style: NoteStyle }>;
 
-export type SceneTint = Readonly<{ colorIndex: number }>;
+export type SceneTint = Readonly<{ style: NoteStyle }>;
 
 export type PitchBand = Readonly<{
   midi: MidiNote;
@@ -78,7 +86,8 @@ export type TonnetzNode = Readonly<{
   radius: number;
   emphasisRadii: Readonly<{ ringRadius: number }>;
   label: string | null;
-  diatonic: boolean;
+  inScale: boolean;
+  style: PitchClassStyle;
   glow: SceneGlow | null;
   previewGlow: SceneTint | null;
   subGlow: SceneTint | null;
@@ -110,6 +119,8 @@ export type KeyboardKey = Readonly<{
   rect: Rect;
   centerRect: Rect;
   black: boolean;
+  inScale: boolean;
+  style: PitchClassStyle;
   label: string | null;
 }>;
 
@@ -129,11 +140,19 @@ export type SceneGridLine = Readonly<{
   beat: number | null;
 }>;
 
+export type SceneColorSegment = Readonly<{
+  from: Tick;
+  to: Tick;
+  rect: Rect;
+  style: NoteStyle;
+}>;
+
 export type SceneNoteRect = Readonly<{
   id: NoteId;
-  colorIndex: number;
   midi: MidiNote;
   rect: Rect;
+  colorSegments: readonly SceneColorSegment[];
+  outline: OklchValue;
   selected: boolean;
   active: boolean;
   editable: boolean;
@@ -144,7 +163,7 @@ export type VelocityStem = Readonly<{
   id: NoteId;
   x: number;
   y: number;
-  colorIndex: number;
+  style: NoteStyle;
   selected: boolean;
   editable: boolean;
   velocity: Velocity;
@@ -154,8 +173,8 @@ export type ScenePreview = Readonly<{
   trackId: Project['tracks'][number]['id'];
   pitch: LatticePitch;
   midi: MidiNote | null;
-  colorIndex: number;
   rect: Rect;
+  colorSegments: readonly SceneColorSegment[];
   valid: boolean;
 }>;
 

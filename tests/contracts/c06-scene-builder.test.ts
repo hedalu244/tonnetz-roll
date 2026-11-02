@@ -15,15 +15,29 @@ import {
 } from '../../src/application/scene';
 import type { EditorSession } from '../../src/application/editor';
 import {
+  createDefaultAppConfig,
   createDefaultProject,
   createDefaultSession,
   createDefaultViewConfig,
+  createThemePresets,
   DEFAULT_MIDI_REFERENCE,
 } from '../../src/composition/defaults';
+import {
+  expandPitchClassPreset,
+  resolveAppearance,
+} from '../../src/application/config';
 import { deepFreeze } from '../fixtures/project';
 import { timelineDefaults } from '../fixtures/timeline';
 
 const SIZE = Object.freeze({ width: 1000, height: 600 });
+const APPEARANCE = resolveAppearance(
+  createDefaultAppConfig().appearance,
+  createThemePresets(),
+);
+const DIMMED_APPEARANCE = resolveAppearance(
+  { ...createDefaultAppConfig().appearance, dimOutOfScaleNotes: true },
+  createThemePresets(),
+);
 
 function makeNote(
   project: Project,
@@ -99,6 +113,7 @@ describe('C06 scene builder', () => {
   const base = frozenInput({
     project,
     timelineDefaults,
+    appearance: APPEARANCE,
     session: {
       ...baseSession,
       trackViews: {
@@ -208,6 +223,7 @@ describe('C06 scene builder', () => {
             direction: 'forward',
             start: 240 as Tick,
             duration: 120 as TickDuration,
+            velocity: 96 as Note['velocity'],
             sourcePoint: { x: 100, y: 100 },
           },
         ],
@@ -253,6 +269,109 @@ describe('C06 scene builder', () => {
     expect(second.pitchBands).toBe(first.pitchBands);
     expect(second.tonnetz).toBe(first.tonnetz);
     expect(second.ruler).toBe(first.ruler);
+  });
+
+  test('refreshes scale and appearance colors without carrying cached styles forward', () => {
+    const builder = createSceneBuilder();
+    const sourceNote = project.notes[0]!;
+    const preview = {
+      trackId: sourceNote.trackId,
+      pitch: sourceNote.pitch,
+      direction: 'forward' as const,
+      start: sourceNote.start,
+      duration: sourceNote.duration,
+      velocity: sourceNote.velocity,
+      sourcePoint: null,
+    };
+    const visibleBase = frozenInput({
+      ...base,
+      appearance: DIMMED_APPEARANCE,
+      previews: [preview],
+      session: { ...base.session, velocityLaneVisible: true },
+    });
+    const baseline = builder(visibleBase);
+    const changedScaleProject = deepFreeze({
+      ...project,
+      scaleMap: [
+        { at: 0 as Tick, scale: { fifths: 6, mode: 'major' as const } },
+      ],
+    });
+    const changedScale = builder(
+      frozenInput({ ...visibleBase, project: changedScaleProject }),
+    );
+
+    expect(
+      changedScale.keyboard.keys.find(({ midi }) => midi === 60)?.inScale,
+    ).toBe(false);
+    expect(
+      changedScale.keyboard.keys.find(({ midi }) => midi === 60)?.style.fill,
+    ).not.toEqual(
+      baseline.keyboard.keys.find(({ midi }) => midi === 60)?.style.fill,
+    );
+    expect(
+      changedScale.tonnetz.nodes.find(({ midi }) => midi === 60)?.style.fill,
+    ).not.toEqual(
+      baseline.tonnetz.nodes.find(({ midi }) => midi === 60)?.style.fill,
+    );
+    expect(
+      changedScale.roll.notes[0]?.colorSegments[0]?.style.fill,
+    ).not.toEqual(baseline.roll.notes[0]?.colorSegments[0]?.style.fill);
+    expect(
+      changedScale.roll.previews[0]?.colorSegments[0]?.style.fill,
+    ).not.toEqual(baseline.roll.previews[0]?.colorSegments[0]?.style.fill);
+    expect(
+      changedScale.pitchBands.find(({ midi }) => midi === 60)?.glow?.style.glow,
+    ).not.toEqual(
+      baseline.pitchBands.find(({ midi }) => midi === 60)?.glow?.style.glow,
+    );
+    expect(changedScale.velocity?.stems[0]?.style.fill).not.toEqual(
+      baseline.velocity?.stems[0]?.style.fill,
+    );
+
+    const paletteResult = expandPitchClassPreset('chromatic-hues', {
+      lightness: 0.72,
+      chroma: 0.1,
+      startHue: 230,
+    });
+    if (!paletteResult.ok) throw new Error('test palette is invalid');
+    const changedAppearance = resolveAppearance(
+      {
+        ...createDefaultAppConfig().appearance,
+        noteColorSource: 'pitch-class',
+        pitchClassColors: paletteResult.value,
+      },
+      createThemePresets(),
+    );
+    const appearanceChanged = builder(
+      frozenInput({ ...visibleBase, appearance: changedAppearance }),
+    );
+    expect(
+      appearanceChanged.keyboard.keys.find(({ midi }) => midi === 60)?.style
+        .fill,
+    ).not.toEqual(
+      baseline.keyboard.keys.find(({ midi }) => midi === 60)?.style.fill,
+    );
+    expect(
+      appearanceChanged.tonnetz.nodes.find(({ midi }) => midi === 60)?.style
+        .fill,
+    ).not.toEqual(
+      baseline.tonnetz.nodes.find(({ midi }) => midi === 60)?.style.fill,
+    );
+    expect(
+      appearanceChanged.roll.notes[0]?.colorSegments[0]?.style.fill,
+    ).not.toEqual(baseline.roll.notes[0]?.colorSegments[0]?.style.fill);
+    expect(
+      appearanceChanged.roll.previews[0]?.colorSegments[0]?.style.fill,
+    ).not.toEqual(baseline.roll.previews[0]?.colorSegments[0]?.style.fill);
+    expect(
+      appearanceChanged.pitchBands.find(({ midi }) => midi === 60)?.glow?.style
+        .glow,
+    ).not.toEqual(
+      baseline.pitchBands.find(({ midi }) => midi === 60)?.glow?.style.glow,
+    );
+    expect(appearanceChanged.velocity?.stems[0]?.style.fill).not.toEqual(
+      baseline.velocity?.stems[0]?.style.fill,
+    );
   });
 
   test('updates only active note and glow objects when playback changes notes', () => {

@@ -15,11 +15,7 @@ import {
   createDefaultSpace,
   DEFAULT_TRACK_PANEL_COLLAPSED_WIDTH_PX,
 } from '../../src/composition/defaults';
-import {
-  resolveAppearance,
-  resolveConfig,
-  resolvePitchClassStyle,
-} from '../../src/application/config';
+import { resolveAppearance, resolveConfig } from '../../src/application/config';
 import { makeMidiNote, validateProject } from '../../src/core/model';
 import { pitchFromMidi } from '../../src/core/pitch';
 import { oklchCss, themeToCssVariables } from '../../src/ui';
@@ -141,20 +137,11 @@ describe('composition defaults', () => {
 
     const resolved = resolveAppearance(config.appearance, presets);
     const variables = themeToCssVariables(resolved);
-    const pitchClass = resolvePitchClassStyle(
-      deepFreeze({ pitchClass: 0, inScale: true }),
-      resolved,
-    );
-    expect(pitchClass.ok).toBe(true);
-    if (!pitchClass.ok) throw new Error('default pitch-class style is invalid');
     expect(oklchCss(presets.dark.colors.background)).toBe(
       'oklch(0.17 0.02 260 / 1)',
     );
     expect(variables['--color-background']).toBe(
       oklchCss(resolved.theme.colors.background),
-    );
-    expect(variables['--color-node-diatonic']).toBe(
-      oklchCss(pitchClass.value.fill),
     );
     expect(variables['--color-warning']).toBe(
       oklchCss(resolved.theme.colors.warning),
@@ -167,20 +154,21 @@ describe('composition defaults', () => {
     );
     expect(variables['--pitch-band-opacity-preview']).toBe('0.12');
     expect(variables['--keyboard-band-opacity-selected']).toBe('1');
-    expect(variables['--preview-note-opacity']).toBe(
-      String(resolved.theme.previewNoteOpacity),
-    );
     expect(variables).not.toHaveProperty('--preview-note-mix-ratio');
+    for (const variable of [
+      '--color-keyboard-white',
+      '--color-keyboard-black',
+      '--color-node-diatonic',
+      '--color-node-chromatic',
+      '--color-node-diatonic-text',
+      '--color-node-chromatic-text',
+      '--preview-note-opacity',
+    ])
+      expect(variables).not.toHaveProperty(variable);
     expect(variables['--color-selection-outline']).toBe(
       oklchCss(resolved.theme.colors.selectionOutline),
     );
     expect(variables).not.toHaveProperty('--color-transparent');
-    expect(variables['--color-node-diatonic-text']).toBe(
-      oklchCss(pitchClass.value.label),
-    );
-    expect(variables['--color-node-chromatic-text']).toBe(
-      oklchCss(resolved.theme.colors.labelOnDark),
-    );
     expect(Object.isFrozen(variables)).toBe(true);
     expect(Object.isFrozen(resolved.theme.notePalette)).toBe(true);
   });

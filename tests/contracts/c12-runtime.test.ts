@@ -33,7 +33,11 @@ import {
   NOOP_AUTOSAVE_PORT,
   TEST_AUTOSAVE_DELAY_MS,
 } from '../fixtures/autosave';
-import { DEFAULT_APP_CONFIG, NOOP_CONFIG_STORAGE } from '../fixtures/settings';
+import {
+  DEFAULT_APP_CONFIG,
+  DEFAULT_RESOLVED_APPEARANCE,
+  NOOP_CONFIG_STORAGE,
+} from '../fixtures/settings';
 import {
   DEFAULT_TEST_FILE_PORT,
   UNUSED_PROJECT_DECODER,
@@ -74,6 +78,7 @@ function createRuntime(
   const initial: EditorInitialState = deepFreeze({
     project,
     timelineDefaults,
+    appearance: DEFAULT_RESOLVED_APPEARANCE,
     createNewProject: createDefaultProject,
     session: overrides.session ?? createDefaultSession(project),
     view: overrides.view ?? createDefaultViewConfig(),
@@ -1273,12 +1278,16 @@ describe('C12 runtime', () => {
       tickToX(initial.scene.geometry.timeAxis, 480 as Tick),
     );
     expect(moving.editor.session.editHead).toBe(0);
-    expect(
-      moving.scene.pitchBands.find(({ midi }) => midi === 60)?.glow,
-    ).toEqual({
-      level: 'active',
-      colorIndex: 0,
-    });
+    const activeGlow = moving.scene.pitchBands.find(
+      ({ midi }) => midi === 60,
+    )?.glow;
+    const displayedActiveNote = moving.scene.roll.notes.find(
+      ({ active }) => active,
+    );
+    expect(activeGlow?.level).toBe('active');
+    expect(activeGlow?.style.glow).toEqual(
+      displayedActiveNote?.colorSegments[0]?.style.fill,
+    );
     dispatch(editor, { type: 'cancel-gesture', reason: 'escape' });
     expect(
       editor.getSnapshot().scene.pitchBands.find(({ midi }) => midi === 60)

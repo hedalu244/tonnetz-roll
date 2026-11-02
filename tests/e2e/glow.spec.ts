@@ -166,6 +166,42 @@ test('draws matching pitch bands across all regions without changing white keys'
   expect(whiteKey.height).toBeGreaterThan(rowHeight);
 });
 
+test('paints matching pitch classes from the Scene styles', async ({
+  page,
+}) => {
+  await ready(page);
+  const fill = async (selector: string) =>
+    page
+      .locator(selector)
+      .first()
+      .evaluate((shape) => getComputedStyle(shape).fill);
+  const cColors = await Promise.all([
+    fill('.keyboard-key[data-midi="60"] .keyboard-key-shape'),
+    fill('.tonnetz-node[data-midi="60"] .tonnetz-node-base'),
+  ]);
+  const csColors = await Promise.all([
+    fill('.keyboard-key[data-midi="61"] .keyboard-key-shape'),
+    fill('.tonnetz-node[data-midi="61"] .tonnetz-node-base'),
+  ]);
+  const csScaleFlags = await Promise.all([
+    page
+      .locator('.keyboard-key[data-midi="61"]')
+      .first()
+      .getAttribute('data-in-scale'),
+    page
+      .locator('.tonnetz-node[data-midi="61"]')
+      .first()
+      .getAttribute('data-in-scale'),
+  ]);
+  const lightness = (color: string | undefined) =>
+    Number(color?.match(/^oklch\(([\d.]+)/)?.[1]);
+
+  expect(cColors[0]).toBe(cColors[1]);
+  expect(csColors[0]).toBe(csColors[1]);
+  expect(csScaleFlags).toEqual(['false', 'false']);
+  expect(lightness(csColors[0])).toBeLessThan(lightness(cColors[0]));
+});
+
 test('rings every visible same-pitch node in a single-note section', async ({
   page,
 }) => {
@@ -456,7 +492,7 @@ test('shows octave sub-glow only on Tonnetz nodes and preserves their fill', asy
   await page.mouse.move(roll.x + 80, roll.y + roll.height / 2, { steps: 5 });
   await expect(page.locator('.piano-preview')).toBeVisible();
   const previewNode = page.locator(
-    '.tonnetz-node--diatonic[data-preview-glow="true"][data-midi="48"]',
+    '.tonnetz-node[data-in-scale="true"][data-preview-glow="true"][data-midi="48"]',
   );
   await expect(previewNode).toBeVisible();
   const previewNodeStyle = await previewNode.evaluate((node) => {
@@ -581,8 +617,8 @@ test('keeps preview bands and the piano ghost translucent while dragging from To
   );
   expect(previewOpacities).toEqual([0.12, 0.45, 0.12]);
   const ghostOpacity = await page
-    .locator('.piano-preview')
-    .evaluate((ghost) => Number(getComputedStyle(ghost).opacity));
+    .locator('.piano-preview-shape')
+    .evaluate((shape) => Number(getComputedStyle(shape).fillOpacity));
   expect(ghostOpacity).toBeLessThan(1);
   await expect
     .poll(() =>

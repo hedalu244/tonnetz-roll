@@ -158,6 +158,7 @@ describe('C05 gesture', () => {
       direction: 'forward',
       start: 100,
       duration: 80,
+      velocity: 96,
       sourcePoint: { x: 40, y: 50 },
     });
     expect(begun.audition).toMatchObject({
@@ -210,6 +211,7 @@ describe('C05 gesture', () => {
       direction: 'forward',
       start: 100,
       duration: 10,
+      velocity: 96,
       sourcePoint: { x: 40, y: 50 },
     });
     expect(moved.state.status).toBe('active');

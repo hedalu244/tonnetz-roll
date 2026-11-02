@@ -17,6 +17,7 @@ import { createEditor } from '../../src/runtime';
 import type { EditorInitialState } from '../../src/runtime';
 import { dispatchEditorIntent } from '../fixtures/editor-intent';
 import { deepFreeze } from '../fixtures/project';
+import { DEFAULT_RESOLVED_APPEARANCE } from '../fixtures/settings';
 import {
   NOOP_AUTOSAVE_PORT,
   TEST_AUTOSAVE_DELAY_MS,
@@ -48,6 +49,7 @@ function createRuntime(
   const initial: EditorInitialState = deepFreeze({
     project,
     timelineDefaults,
+    appearance: DEFAULT_RESOLVED_APPEARANCE,
     createNewProject: createDefaultProject,
     session: createDefaultSession(project),
     view: createDefaultViewConfig(),

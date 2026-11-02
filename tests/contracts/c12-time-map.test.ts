@@ -29,7 +29,11 @@ import {
   NOOP_AUTOSAVE_PORT,
   TEST_AUTOSAVE_DELAY_MS,
 } from '../fixtures/autosave';
-import { DEFAULT_APP_CONFIG, NOOP_CONFIG_STORAGE } from '../fixtures/settings';
+import {
+  DEFAULT_APP_CONFIG,
+  DEFAULT_RESOLVED_APPEARANCE,
+  NOOP_CONFIG_STORAGE,
+} from '../fixtures/settings';
 import {
   DEFAULT_TEST_FILE_PORT,
   UNUSED_MIDI_ENCODER,
@@ -46,6 +50,7 @@ function createRuntime(
   const initial: EditorInitialState = deepFreeze({
     project,
     timelineDefaults,
+    appearance: DEFAULT_RESOLVED_APPEARANCE,
     createNewProject: createDefaultProject,
     session: overrides.session ?? createDefaultSession(project),
     view: overrides.view ?? createDefaultViewConfig(),

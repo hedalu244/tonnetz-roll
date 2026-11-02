@@ -7,6 +7,7 @@ import {
   type Note,
   type NoteId,
   type Project,
+  type ScaleDefinition,
   type Tick,
 } from '../../core/model';
 import {
@@ -17,6 +18,8 @@ import {
   gridLinesIn,
   gridMap,
   timeGridLines,
+  scaleAt,
+  scaleSegments,
 } from '../../core/timeline';
 import {
   buildTonnetzTransform,
@@ -28,10 +31,18 @@ import {
   type Rect,
   type TonnetzTransform,
 } from '../../core/geometry';
-import { pitchToMidi, resolvePitch } from '../../core/pitch';
+import { pitchToMidi, resolvePitch, scalePitchClasses } from '../../core/pitch';
 import type { EditorSession } from '../editor';
-import type { TimelineDefaults } from '../../core/timeline';
-import type { ViewConfig } from '../config';
+import type { ScaleSegment, TimelineDefaults } from '../../core/timeline';
+import { resolveNoteStyle, resolvePitchClassStyle } from '../config';
+import type {
+  NoteStyle,
+  NoteStyleInput,
+  PitchClassStyle,
+  PitchClassStyleInput,
+  ResolvedAppearance,
+  ViewConfig,
+} from '../config';
 import {
   editorAreaLayout,
   isTrackEditable,
@@ -51,6 +62,7 @@ import type {
   SceneTint,
   SceneGridLine,
   SceneInput,
+  SceneColorSegment,
   SceneNoteRect,
   ScenePreview,
   ScenePreviewLabel,
@@ -79,7 +91,6 @@ const NOTE_NAMES = Object.freeze([
   'B',
 ]);
 const BLACK_PITCH_CLASSES = new Set([1, 3, 6, 8, 10]);
-const DIATONIC_PITCH_CLASSES = new Set([0, 2, 4, 5, 7, 9, 11]);
 const LATTICE_EDGES: readonly Readonly<{
   du: number;
   dv: number;
@@ -258,9 +269,91 @@ function noteColorIndex(project: Project, trackId: Note['trackId']): number {
   return project.tracks.find((track) => track.id === trackId)?.colorIndex ?? 0;
 }
 
+type SceneStyleResolver = Readonly<{
+  note(input: NoteStyleInput): NoteStyle;
+  pitchClass(input: PitchClassStyleInput): PitchClassStyle;
+}>;
+
+function createSceneStyleResolver(
+  appearance: ResolvedAppearance,
+): SceneStyleResolver {
+  const noteStyles = new Map<string, NoteStyle>();
+  const pitchClassStyles = new Map<string, PitchClassStyle>();
+  const fallbackNote = Object.freeze({
+    fill: appearance.theme.colors.text,
+    glow: appearance.theme.colors.text,
+    outline: appearance.theme.colors.text,
+    label: appearance.theme.colors.background,
+    opacity: 1,
+  });
+  const fallbackPreview = Object.freeze({
+    ...fallbackNote,
+    opacity: appearance.theme.previewNoteOpacity,
+  });
+  const fallbackPitchClass = Object.freeze({
+    fill: appearance.theme.colors.text,
+    label: appearance.theme.colors.background,
+  });
+
+  const note = (input: NoteStyleInput): NoteStyle => {
+    const key = [
+      input.pitchClass,
+      Number(input.inScale),
+      input.trackColorIndex,
+      input.velocity,
+      Number(input.selected),
+      input.glowLevel,
+      Number(input.preview),
+    ].join(':');
+    const cached = noteStyles.get(key);
+    if (cached !== undefined) return cached;
+    const resolved = resolveNoteStyle(input, appearance);
+    const style = resolved.ok
+      ? resolved.value
+      : input.preview
+        ? fallbackPreview
+        : fallbackNote;
+    noteStyles.set(key, style);
+    return style;
+  };
+  const pitchClass = (input: PitchClassStyleInput): PitchClassStyle => {
+    const key = `${input.pitchClass}:${Number(input.inScale)}`;
+    const cached = pitchClassStyles.get(key);
+    if (cached !== undefined) return cached;
+    const resolved = resolvePitchClassStyle(input, appearance);
+    const style = resolved.ok ? resolved.value : fallbackPitchClass;
+    pitchClassStyles.set(key, style);
+    return style;
+  };
+  return Object.freeze({ note, pitchClass });
+}
+
+function scaleClassLookup(): (scale: ScaleDefinition) => ReadonlySet<number> {
+  const byFifths = new Map<number, ReadonlySet<number>>();
+  return (scale) => {
+    const cached = byFifths.get(scale.fifths);
+    if (cached !== undefined) return cached;
+    const result = scalePitchClasses(scale);
+    const pitchClasses = new Set<number>(result.ok ? result.value : []);
+    byFifths.set(scale.fifths, pitchClasses);
+    return pitchClasses;
+  };
+}
+
+function scaleAtOrDefault(
+  project: Project,
+  tick: number,
+  defaults: TimelineDefaults,
+): ScaleDefinition {
+  const result = scaleAt(project, tick, defaults);
+  return result.ok ? result.value : defaults.scale;
+}
+
 function makeActiveSceneState(
   input: SceneInput,
   activeNotes: readonly Note[],
+  inScale: ReadonlySet<number>,
+  styles: SceneStyleResolver,
 ): Readonly<{
   glowByMidi: Map<MidiNote, SceneGlow>;
   glowByPitchClass: Map<number, SceneGlow>;
@@ -275,9 +368,20 @@ function makeActiveSceneState(
       input.midiReference,
     );
     if (value !== null) {
+      const noteInScale = inScale.has(pitchClass(value));
+      const velocity = input.velocityPreview.get(note.id) ?? note.velocity;
+      const level = selectedIds.has(note.id) ? 'selected' : 'active';
       const glow = Object.freeze({
-        level: selectedIds.has(note.id) ? 'selected' : 'active',
-        colorIndex: noteColorIndex(input.project, note.trackId),
+        level,
+        style: styles.note({
+          pitchClass: pitchClass(value),
+          inScale: noteInScale,
+          trackColorIndex: noteColorIndex(input.project, note.trackId),
+          velocity,
+          selected: false,
+          glowLevel: level,
+          preview: false,
+        }),
       }) satisfies SceneGlow;
       keepStrongerGlow(glowByMidi, value, glow);
       keepStrongerGlow(glowByPitchClass, pitchClass(value), glow);
@@ -309,7 +413,11 @@ function glowPriority(level: SceneGlow['level']): number {
   }
 }
 
-function makePreviewGlow(input: SceneInput): Readonly<{
+function makePreviewGlow(
+  input: SceneInput,
+  inScale: ReadonlySet<number>,
+  styles: SceneStyleResolver,
+): Readonly<{
   byMidi: ReadonlyMap<MidiNote, SceneTint>;
   byPitchClass: ReadonlyMap<number, SceneTint>;
 }> {
@@ -323,7 +431,15 @@ function makePreviewGlow(input: SceneInput): Readonly<{
     );
     if (midi === null) continue;
     const tint = Object.freeze({
-      colorIndex: noteColorIndex(input.project, preview.trackId),
+      style: styles.note({
+        pitchClass: pitchClass(midi),
+        inScale: inScale.has(pitchClass(midi)),
+        trackColorIndex: noteColorIndex(input.project, preview.trackId),
+        velocity: preview.velocity,
+        selected: false,
+        glowLevel: 'none',
+        preview: true,
+      }),
     });
     if (!byMidi.has(midi)) byMidi.set(midi, tint);
     const pc = pitchClass(midi);
@@ -381,6 +497,8 @@ function buildTonnetzNodes(
   glowByMidi: ReadonlyMap<MidiNote, SceneGlow>,
   glowByPitchClass: ReadonlyMap<number, SceneGlow>,
   previewGlow: ReturnType<typeof makePreviewGlow>,
+  scalePitchClasses: ReadonlySet<number>,
+  styles: SceneStyleResolver,
 ): readonly TonnetzNode[] {
   const transform = geometry.tonnetz;
   const area = geometry.layout.tonnetz;
@@ -424,6 +542,7 @@ function buildTonnetzNodes(
       );
       if (midi === null) continue;
       const pc = pitchClass(midi);
+      const inScale = scalePitchClasses.has(pc);
       const glow = glowByMidi.get(midi) ?? null;
       const subGlow = glowByPitchClass.get(pc) ?? null;
       nodes.push(
@@ -436,13 +555,12 @@ function buildTonnetzNodes(
             ringRadius,
           }),
           label: showLabel ? (NOTE_NAMES[pc] ?? 'C') : null,
-          diatonic: DIATONIC_PITCH_CLASSES.has(pc),
+          inScale,
+          style: styles.pitchClass({ pitchClass: pc, inScale }),
           glow,
           previewGlow: previewGlow.byMidi.get(midi) ?? null,
           subGlow:
-            subGlow === null
-              ? null
-              : Object.freeze({ colorIndex: subGlow.colorIndex }),
+            subGlow === null ? null : Object.freeze({ style: subGlow.style }),
           previewSubGlow: previewGlow.byPitchClass.get(pc) ?? null,
         }),
       );
@@ -525,6 +643,8 @@ function buildPitchRowsAndKeys(
   geometry: ViewGeometry,
   pitchRowHeight: number,
   midiReference: SceneInput['midiReference'],
+  scalePitchClasses: ReadonlySet<number>,
+  styles: SceneStyleResolver,
 ): Readonly<{ pitchRows: readonly PitchRow[]; keys: readonly KeyboardKey[] }> {
   const area = geometry.layout.roll;
   const keyboardArea = geometry.layout.keyboard;
@@ -582,6 +702,11 @@ function buildPitchRowsAndKeys(
       rect,
       centerRect,
       black,
+      inScale: scalePitchClasses.has(pitchClass(midiNumber)),
+      style: styles.pitchClass({
+        pitchClass: pitchClass(midiNumber),
+        inScale: scalePitchClasses.has(pitchClass(midiNumber)),
+      }),
       label: pitchClass(midiNumber) === 0 ? noteName(midiNumber) : null,
     });
     if (black) blackKeys.push(key);
@@ -726,6 +851,57 @@ function timeLabel(
   return `${position.bar}.${position.beat}.${Math.floor(position.tickInBeat)}`;
 }
 
+function buildColorSegments(
+  project: Project,
+  from: Tick,
+  to: Tick,
+  rect: Rect,
+  timeAxis: ViewGeometry['timeAxis'],
+  midi: MidiNote,
+  trackColorIndex: number,
+  velocity: Note['velocity'],
+  selected: boolean,
+  preview: boolean,
+  visibleStart: number,
+  visibleEnd: number,
+  defaults: TimelineDefaults,
+  pitchClassesForScale: (scale: ScaleDefinition) => ReadonlySet<number>,
+  styles: SceneStyleResolver,
+): readonly SceneColorSegment[] {
+  const result = scaleSegments(project, from, to, defaults);
+  const segments: readonly ScaleSegment[] = result.ok
+    ? result.value
+    : Object.freeze([Object.freeze({ from, to, scale: defaults.scale })]);
+  const pc = pitchClass(midi);
+  const output = segments.flatMap((segment) => {
+    if (segment.from >= visibleEnd || segment.to <= visibleStart) return [];
+    const inScale = pitchClassesForScale(segment.scale).has(pc);
+    const style = styles.note({
+      pitchClass: pc,
+      inScale,
+      trackColorIndex,
+      velocity,
+      selected,
+      glowLevel: 'none',
+      preview,
+    });
+    return [
+      Object.freeze({
+        from: segment.from,
+        to: segment.to,
+        rect: Object.freeze({
+          x: tickToX(timeAxis, segment.from),
+          y: rect.y,
+          width: Number(segment.to - segment.from) * timeAxis.pixelsPerTick,
+          height: rect.height,
+        }),
+        style,
+      }),
+    ];
+  });
+  return Object.freeze(output);
+}
+
 function buildSceneNotes(
   project: Project,
   selection: EditorSession['selection'],
@@ -736,6 +912,9 @@ function buildSceneNotes(
   eligibleNotes: readonly Note[],
   midiReference: SceneInput['midiReference'],
   defaults: TimelineDefaults,
+  appearance: ResolvedAppearance,
+  pitchClassesForScale: (scale: ScaleDefinition) => ReadonlySet<number>,
+  styles: SceneStyleResolver,
 ): readonly SceneNoteRect[] {
   const area = geometry.layout.roll;
   if (area.width <= 0 || area.height <= 0) return [];
@@ -749,7 +928,7 @@ function buildSceneNotes(
   for (const note of eligibleNotes) {
     const track = tracksById.get(note.trackId);
     if (track === undefined) continue;
-    const endTick = note.start + note.duration;
+    const endTick = (note.start + note.duration) as Tick;
     if (note.start >= visibleEnd || endTick <= visibleStart) continue;
     const midi = midiForPitch(project.space, note.pitch, midiReference);
     const rect = noteRect(project.space, geometry, note, pitchRowHeight);
@@ -757,12 +936,32 @@ function buildSceneNotes(
     if (!intersecting(rect, area)) continue;
     const position = barBeatAt(project, note.start, defaults);
     const label = `${noteName(midi)}、${position.bar}.${position.beat}、${readableLength(note.duration, project.ppq)}`;
+    const colorSegments = buildColorSegments(
+      project,
+      note.start,
+      endTick,
+      rect,
+      geometry.timeAxis,
+      midi,
+      track.colorIndex,
+      note.velocity,
+      selected.has(note.id),
+      false,
+      visibleStart,
+      visibleEnd,
+      defaults,
+      pitchClassesForScale,
+      styles,
+    );
+    const outline =
+      colorSegments[0]?.style.outline ?? appearance.theme.colors.text;
     notes.push(
       Object.freeze({
         id: note.id,
-        colorIndex: track.colorIndex,
         midi,
         rect,
+        colorSegments,
+        outline,
         selected: selected.has(note.id),
         active: false,
         editable: isTrackEditable({ trackViews, editTrackId }, track),
@@ -821,28 +1020,45 @@ export function editableNoteRects(
 }
 
 function buildVelocityStems(
-  projectNotes: Project['notes'],
+  project: Project,
   velocityLaneVisible: boolean,
   selection: EditorSession['selection'],
   velocityPreview: SceneInput['velocityPreview'],
   geometry: ViewGeometry,
   notes: readonly SceneNoteRect[],
+  defaults: TimelineDefaults,
+  pitchClassesForScale: (scale: ScaleDefinition) => ReadonlySet<number>,
+  styles: SceneStyleResolver,
 ): Readonly<{ stems: readonly VelocityStem[]; area: Rect }> | null {
   if (!velocityLaneVisible) return null;
   const area = geometry.layout.velocity;
   const selected = new Set(selection);
-  const byId = new Map(projectNotes.map((note) => [note.id, note]));
+  const byId = new Map(project.notes.map((note) => [note.id, note]));
+  const tracksById = new Map(project.tracks.map((track) => [track.id, track]));
   const stems = notes.flatMap((note) => {
     if (note.rect.x < area.x || note.rect.x > area.x + area.width) return [];
     const source = byId.get(note.id);
     if (source === undefined) return [];
+    const track = tracksById.get(source.trackId);
+    if (track === undefined) return [];
     const velocity = velocityPreview.get(note.id) ?? source.velocity;
+    const midiPitchClass = pitchClass(note.midi);
+    const scale = scaleAtOrDefault(project, source.start, defaults);
+    const inScale = pitchClassesForScale(scale).has(midiPitchClass);
     return [
       Object.freeze({
         id: note.id,
         x: note.rect.x,
         y: area.y + area.height * (1 - velocity / 127),
-        colorIndex: note.colorIndex,
+        style: styles.note({
+          pitchClass: midiPitchClass,
+          inScale,
+          trackColorIndex: track.colorIndex,
+          velocity,
+          selected: false,
+          glowLevel: 'none',
+          preview: false,
+        }),
         selected: selected.has(note.id),
         editable: note.editable,
         velocity,
@@ -856,6 +1072,8 @@ function buildPreview(
   input: SceneInput,
   geometry: ViewGeometry,
   preview: SceneInput['previews'][number],
+  pitchClassesForScale: (scale: ScaleDefinition) => ReadonlySet<number>,
+  styles: SceneStyleResolver,
 ): Readonly<{ preview: ScenePreview; label: ScenePreviewLabel | null }> | null {
   const midi = midiForPitch(
     input.project.space,
@@ -936,13 +1154,36 @@ function buildPreview(
       ? rect.x >= roll.x && rect.x <= roll.x + roll.width
       : intersecting(rect, roll));
   if (!visible) return null;
+  const visibleStart = Math.max(0, geometry.timeAxis.originTick);
+  const visibleEnd =
+    visibleStart + roll.width / geometry.timeAxis.pixelsPerTick;
+  const colorSegments =
+    valid && duration !== null && midi !== null
+      ? buildColorSegments(
+          input.project,
+          preview.start,
+          (preview.start + duration) as Tick,
+          rect,
+          geometry.timeAxis,
+          midi,
+          noteColorIndex(input.project, preview.trackId),
+          preview.velocity,
+          false,
+          true,
+          visibleStart,
+          visibleEnd,
+          input.timelineDefaults,
+          pitchClassesForScale,
+          styles,
+        )
+      : Object.freeze([]);
   return Object.freeze({
     preview: Object.freeze({
       trackId: preview.trackId,
       pitch: preview.pitch,
       midi,
-      colorIndex: noteColorIndex(input.project, preview.trackId),
       rect,
+      colorSegments,
       valid,
     }),
     label,
@@ -1073,14 +1314,14 @@ function sameGlow(left: SceneGlow | null, right: SceneGlow | null): boolean {
     (left !== null &&
       right !== null &&
       left.level === right.level &&
-      left.colorIndex === right.colorIndex)
+      left.style === right.style)
   );
 }
 
 function sameTint(left: SceneTint | null, right: SceneTint | null): boolean {
   return (
     left === right ||
-    (left !== null && right !== null && left.colorIndex === right.colorIndex)
+    (left !== null && right !== null && left.style === right.style)
   );
 }
 
@@ -1121,6 +1362,8 @@ function buildLoop(
 }
 
 export function createSceneBuilder(): (input: SceneInput) => EditorScene {
+  const stylesFor = memoizeLast(createSceneStyleResolver);
+  const pitchClassesForScale = scaleClassLookup();
   const geometryFor = memoizeLast(
     (
       space: Project['space'],
@@ -1159,6 +1402,8 @@ export function createSceneBuilder(): (input: SceneInput) => EditorScene {
       pitchRowHeight: number,
       view: ViewConfig,
       midiReference: SceneInput['midiReference'],
+      scalePitchClasses: ReadonlySet<number>,
+      styles: SceneStyleResolver,
     ) =>
       buildTonnetzNodes(
         space,
@@ -1169,6 +1414,8 @@ export function createSceneBuilder(): (input: SceneInput) => EditorScene {
         EMPTY_SCENE_GLOWS,
         EMPTY_PITCH_CLASS_GLOWS,
         EMPTY_PREVIEW_GLOW,
+        scalePitchClasses,
+        styles,
       ),
   );
   const metricsFor = memoizeLast(tonnetzMetrics);
@@ -1185,7 +1432,16 @@ export function createSceneBuilder(): (input: SceneInput) => EditorScene {
       geometry: ViewGeometry,
       pitchRowHeight: number,
       midiReference: SceneInput['midiReference'],
-    ) => buildPitchRowsAndKeys(geometry, pitchRowHeight, midiReference),
+      scalePitchClasses: ReadonlySet<number>,
+      styles: SceneStyleResolver,
+    ) =>
+      buildPitchRowsAndKeys(
+        geometry,
+        pitchRowHeight,
+        midiReference,
+        scalePitchClasses,
+        styles,
+      ),
   );
   const keyboardFor = memoizeLast((keys: readonly KeyboardKey[]) =>
     Object.freeze({ keys }),
@@ -1201,6 +1457,9 @@ export function createSceneBuilder(): (input: SceneInput) => EditorScene {
       eligibleNotes: readonly Note[],
       midiReference: SceneInput['midiReference'],
       timelineDefaults: TimelineDefaults,
+      appearance: ResolvedAppearance,
+      styles: SceneStyleResolver,
+      scaleLookup: typeof pitchClassesForScale,
     ) =>
       buildSceneNotes(
         project,
@@ -1212,24 +1471,33 @@ export function createSceneBuilder(): (input: SceneInput) => EditorScene {
         eligibleNotes,
         midiReference,
         timelineDefaults,
+        appearance,
+        scaleLookup,
+        styles,
       ),
   );
   const velocityFor = memoizeLast(
     (
-      notes: Project['notes'],
+      project: Project,
       velocityLaneVisible: boolean,
       selection: EditorSession['selection'],
       velocityPreview: SceneInput['velocityPreview'],
       geometry: ViewGeometry,
       sceneNotes: readonly SceneNoteRect[],
+      timelineDefaults: TimelineDefaults,
+      styles: SceneStyleResolver,
+      scaleLookup: typeof pitchClassesForScale,
     ) =>
       buildVelocityStems(
-        notes,
+        project,
         velocityLaneVisible,
         selection,
         velocityPreview,
         geometry,
         sceneNotes,
+        timelineDefaults,
+        scaleLookup,
+        styles,
       ),
   );
   const gridLinesFor = memoizeLast(
@@ -1286,6 +1554,13 @@ export function createSceneBuilder(): (input: SceneInput) => EditorScene {
 
   return (input) => {
     const { project, session } = input;
+    const styles = stylesFor(input.appearance);
+    const displayScale = scaleAtOrDefault(
+      project,
+      input.displayHead,
+      input.timelineDefaults,
+    );
+    const displayPitchClasses = pitchClassesForScale(displayScale);
     const geometry = geometryFor(
       project.space,
       session.viewport,
@@ -1306,8 +1581,13 @@ export function createSceneBuilder(): (input: SceneInput) => EditorScene {
         ? activeNotesAt({ ...project, notes: eligibleNotes }, input.displayHead)
         : activeIndexFor(eligibleNotes)(input.displayHead);
     const activeIds = new Set(activeNotes.map(({ id }) => id));
-    const active = makeActiveSceneState(input, activeNotes);
-    const previewGlow = makePreviewGlow(input);
+    const active = makeActiveSceneState(
+      input,
+      activeNotes,
+      displayPitchClasses,
+      styles,
+    );
+    const previewGlow = makePreviewGlow(input, displayPitchClasses, styles);
 
     const baseNodes = staticNodesFor(
       project.space,
@@ -1315,6 +1595,8 @@ export function createSceneBuilder(): (input: SceneInput) => EditorScene {
       session.viewport.pitchRowHeight,
       input.view,
       input.midiReference,
+      displayPitchClasses,
+      styles,
     );
     const nodesCandidate = baseNodes.map((node, index) => {
       const previous =
@@ -1325,7 +1607,7 @@ export function createSceneBuilder(): (input: SceneInput) => EditorScene {
       const subGlow =
         pitchClassGlow === undefined
           ? null
-          : Object.freeze({ colorIndex: pitchClassGlow.colorIndex });
+          : Object.freeze({ style: pitchClassGlow.style });
       const previewSubGlow =
         previewGlow.byPitchClass.get(pitchClass(node.midi)) ?? null;
       if (
@@ -1366,6 +1648,8 @@ export function createSceneBuilder(): (input: SceneInput) => EditorScene {
       geometry,
       session.viewport.pitchRowHeight,
       input.midiReference,
+      displayPitchClasses,
+      styles,
     );
     const keyboard = keyboardFor(pitch.keys);
     const pitchBandsCandidate = buildPitchBands(
@@ -1379,7 +1663,9 @@ export function createSceneBuilder(): (input: SceneInput) => EditorScene {
     previousPitchBands = pitchBands;
 
     const builtPreviews = input.previews
-      .map((preview) => buildPreview(input, geometry, preview))
+      .map((preview) =>
+        buildPreview(input, geometry, preview, pitchClassesForScale, styles),
+      )
       .filter((preview) => preview !== null);
     const previews =
       builtPreviews.length === 0
@@ -1398,14 +1684,25 @@ export function createSceneBuilder(): (input: SceneInput) => EditorScene {
       eligibleNotes,
       input.midiReference,
       input.timelineDefaults,
+      input.appearance,
+      styles,
+      pitchClassesForScale,
     );
     const notesCandidate = baseNotes.map((note, index) => {
       const previous =
         markedNotesFrom === baseNotes ? (markedNotes[index] ?? note) : note;
       const activeNote = activeIds.has(note.id);
-      return previous.active === activeNote
+      const displaySegment = note.colorSegments.find(
+        ({ from, to }) => from <= input.displayHead && input.displayHead < to,
+      );
+      const outline = activeNote
+        ? (displaySegment?.style.outline ??
+          note.colorSegments[0]?.style.outline ??
+          note.outline)
+        : (note.colorSegments[0]?.style.outline ?? note.outline);
+      return previous.active === activeNote && previous.outline === outline
         ? previous
-        : Object.freeze({ ...previous, active: activeNote });
+        : Object.freeze({ ...previous, active: activeNote, outline });
     });
     const notesChanged =
       markedNotesFrom !== baseNotes ||
@@ -1432,12 +1729,15 @@ export function createSceneBuilder(): (input: SceneInput) => EditorScene {
       marquee,
     );
     const velocity = velocityFor(
-      project.notes,
+      project,
       session.velocityLaneVisible,
       session.selection,
       input.velocityPreview,
       geometry,
       baseNotes,
+      input.timelineDefaults,
+      styles,
+      pitchClassesForScale,
     );
     const bars = rulerBarsFor(
       project,

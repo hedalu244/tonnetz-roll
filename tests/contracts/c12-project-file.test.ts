@@ -23,7 +23,11 @@ import {
   NOOP_AUTOSAVE_PORT,
   TEST_AUTOSAVE_DELAY_MS,
 } from '../fixtures/autosave';
-import { DEFAULT_APP_CONFIG, NOOP_CONFIG_STORAGE } from '../fixtures/settings';
+import {
+  DEFAULT_APP_CONFIG,
+  DEFAULT_RESOLVED_APPEARANCE,
+  NOOP_CONFIG_STORAGE,
+} from '../fixtures/settings';
 import { smfBytes, smfEvent, smfTrack } from '../fixtures/smf';
 import {
   createEditor,
@@ -83,6 +87,7 @@ function createRuntime(
   const initial: EditorInitialState = deepFreeze({
     project,
     timelineDefaults,
+    appearance: DEFAULT_RESOLVED_APPEARANCE,
     createNewProject: createDefaultProject,
     session: createDefaultSession(project),
     view: createDefaultViewConfig(),

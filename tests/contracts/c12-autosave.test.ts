@@ -26,7 +26,11 @@ import {
 } from '../../src/runtime';
 import { dispatchEditorIntent } from '../fixtures/editor-intent';
 import { deepFreeze } from '../fixtures/project';
-import { NOOP_CONFIG_STORAGE, DEFAULT_APP_CONFIG } from '../fixtures/settings';
+import {
+  NOOP_CONFIG_STORAGE,
+  DEFAULT_APP_CONFIG,
+  DEFAULT_RESOLVED_APPEARANCE,
+} from '../fixtures/settings';
 import { TEST_AUTOSAVE_DELAY_MS } from '../fixtures/autosave';
 
 const SIZE = Object.freeze({ width: 1100, height: 640 });
@@ -126,6 +130,7 @@ function runtime(options: RuntimeOptions = {}): {
   const initial: EditorInitialState = deepFreeze({
     project,
     timelineDefaults,
+    appearance: DEFAULT_RESOLVED_APPEARANCE,
     createNewProject: createDefaultProject,
     session: createDefaultSession(project),
     view: createDefaultViewConfig(),

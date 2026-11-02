@@ -773,7 +773,6 @@ export function App({
             dragThresholdPx={dragThresholdPx}
             selectionCount={snapshot.editor.session.selection.length}
             canPaste={snapshot.canPaste}
-            notePaletteLength={notePaletteLength}
           />
           {snapshot.scene.scroll !== null && (
             <>

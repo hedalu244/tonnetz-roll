@@ -97,6 +97,7 @@ export function stepInputPreviews(
         direction: 'forward',
         start: context.head,
         duration: duration.value,
+        velocity: held.velocity,
         sourcePoint: null,
       }),
     );

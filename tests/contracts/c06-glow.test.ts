@@ -10,16 +10,23 @@ import type {
   TrackId,
 } from '../../src/core/model';
 import { buildScene, type SceneInput } from '../../src/application/scene';
+import { resolveAppearance } from '../../src/application/config';
 import {
+  createDefaultAppConfig,
   createDefaultProject,
   createDefaultSession,
   createDefaultViewConfig,
+  createThemePresets,
   DEFAULT_MIDI_REFERENCE,
 } from '../../src/composition/defaults';
 import { deepFreeze } from '../fixtures/project';
 import { timelineDefaults } from '../fixtures/timeline';
 
 const SIZE = Object.freeze({ width: 1000, height: 600 });
+const APPEARANCE = resolveAppearance(
+  createDefaultAppConfig().appearance,
+  createThemePresets(),
+);
 const C4 = Object.freeze({ u: 0, v: 0 });
 const C4_EQUIVALENT = Object.freeze({ u: 4, v: -3 });
 
@@ -48,6 +55,7 @@ function makeInput(
   return {
     project,
     timelineDefaults,
+    appearance: APPEARANCE,
     session: createDefaultSession(project),
     previews: [],
     hiddenNoteIds: [],
@@ -84,6 +92,7 @@ function previewAt(
     direction: 'forward' as const,
     start: start as Tick,
     duration: duration === null ? null : (duration as TickDuration),
+    velocity: 96 as Note['velocity'],
     sourcePoint: { x: 220, y: 220 },
   };
 }
@@ -159,10 +168,11 @@ describe('C06 scene glow', () => {
     );
     const glow = glowsAt(scene, 60)[0];
 
-    expect(glow).toEqual({ level: 'selected', colorIndex: 0 });
-    expect(
-      scene.roll.notes.find(({ id }) => id === 'selected')?.colorIndex,
-    ).toBe(glow?.colorIndex);
+    expect(glow?.level).toBe('selected');
+    expect(glow?.style.glow).toEqual(
+      scene.roll.notes.find(({ id }) => id === 'selected')?.colorSegments[0]
+        ?.style.fill,
+    );
   });
 
   test('uses the edit-target note color when active notes share a pitch', () => {
@@ -185,15 +195,19 @@ describe('C06 scene glow', () => {
     const scene = makeScene(makeInput(project));
     const glow = glowsAt(scene, 60)[0];
 
-    expect(glow).toEqual({ level: 'active', colorIndex: 0 });
+    expect(glow?.level).toBe('active');
     expect(
-      scene.roll.notes.map(({ id, colorIndex }) => [id, colorIndex]),
+      scene.roll.notes.map(({ id, colorSegments }) => [
+        id,
+        colorSegments[0]?.style.fill,
+      ]),
     ).toEqual([
-      ['later', 1],
-      ['first', 0],
+      ['later', APPEARANCE.theme.notePalette[1]],
+      ['first', APPEARANCE.theme.notePalette[0]],
     ]);
-    expect(glow?.colorIndex).toBe(
-      scene.roll.notes.find(({ id }) => id === 'first')?.colorIndex,
+    expect(glow?.style.glow).toEqual(
+      scene.roll.notes.find(({ id }) => id === 'first')?.colorSegments[0]?.style
+        .fill,
     );
   });
 
@@ -226,16 +240,20 @@ describe('C06 scene glow', () => {
 
     expect(nodes.length).toBeGreaterThan(0);
     expect(nodes.every(({ glow }) => glow === null)).toBe(true);
+    expect(nodes.map(({ previewGlow }) => previewGlow?.style.glow)).toEqual(
+      nodes.map(() => APPEARANCE.theme.notePalette[1]),
+    );
     expect(
-      nodes.every(({ previewGlow }) => previewGlow?.colorIndex === 1),
-    ).toBe(true);
-    expect(
-      nodes.every(({ previewSubGlow }) => previewSubGlow?.colorIndex === 1),
-    ).toBe(true);
+      nodes.map(({ previewSubGlow }) => previewSubGlow?.style.glow),
+    ).toEqual(nodes.map(() => APPEARANCE.theme.notePalette[1]));
     expect(band).toBeDefined();
     expect(band?.glow).toBeNull();
-    expect(band?.previewGlow).toEqual({ colorIndex: 1 });
-    expect(scene.roll.previews[0]?.colorIndex).toBe(1);
+    expect(band?.previewGlow?.style.glow).toEqual(
+      APPEARANCE.theme.notePalette[1],
+    );
+    expect(scene.roll.previews[0]?.colorSegments[0]?.style.glow).toEqual(
+      APPEARANCE.theme.notePalette[1],
+    );
   });
 
   test('keeps active glow and preview tint independent on the same pitch', () => {
@@ -266,12 +284,17 @@ describe('C06 scene glow', () => {
     const band = scene.pitchBands.find(({ midi }) => midi === 60);
 
     expect(nodes.every(({ glow }) => glow?.level === 'active')).toBe(true);
-    expect(nodes.every(({ glow }) => glow?.colorIndex === 0)).toBe(true);
-    expect(
-      nodes.every(({ previewGlow }) => previewGlow?.colorIndex === 1),
-    ).toBe(true);
-    expect(band?.glow).toEqual({ level: 'active', colorIndex: 0 });
-    expect(band?.previewGlow).toEqual({ colorIndex: 1 });
+    expect(nodes.map(({ glow }) => glow?.style.glow)).toEqual(
+      nodes.map(() => APPEARANCE.theme.notePalette[0]),
+    );
+    expect(nodes.map(({ previewGlow }) => previewGlow?.style.glow)).toEqual(
+      nodes.map(() => APPEARANCE.theme.notePalette[1]),
+    );
+    expect(band?.glow?.level).toBe('active');
+    expect(band?.glow?.style.glow).toEqual(APPEARANCE.theme.notePalette[0]);
+    expect(band?.previewGlow?.style.glow).toEqual(
+      APPEARANCE.theme.notePalette[1],
+    );
   });
 
   test('uses the first preview column when several notes share a pitch', () => {
@@ -298,17 +321,26 @@ describe('C06 scene glow', () => {
       }),
     );
 
-    expect(scene.roll.previews.map(({ colorIndex }) => colorIndex)).toEqual([
-      1, 0,
-    ]);
     expect(
-      scene.tonnetz.nodes
-        .filter(({ midi }) => midi === 60)
-        .every(
-          ({ previewGlow, previewSubGlow }) =>
-            previewGlow?.colorIndex === 1 && previewSubGlow?.colorIndex === 1,
-        ),
-    ).toBe(true);
+      scene.roll.previews.map(
+        ({ colorSegments }) => colorSegments[0]?.style.fill,
+      ),
+    ).toEqual([
+      APPEARANCE.theme.notePalette[1],
+      APPEARANCE.theme.notePalette[0],
+    ]);
+    const c4Nodes = scene.tonnetz.nodes.filter(({ midi }) => midi === 60);
+    expect(
+      c4Nodes.map(({ previewGlow, previewSubGlow }) => [
+        previewGlow?.style.glow,
+        previewSubGlow?.style.glow,
+      ]),
+    ).toEqual(
+      c4Nodes.map(() => [
+        APPEARANCE.theme.notePalette[1],
+        APPEARANCE.theme.notePalette[1],
+      ]),
+    );
   });
 
   test('shows a preview with null duration when its pitch is known', () => {
@@ -322,12 +354,12 @@ describe('C06 scene glow', () => {
     const nodes = scene.tonnetz.nodes.filter(({ midi }) => midi === 60);
 
     expect(nodes.length).toBeGreaterThan(0);
+    expect(nodes.map(({ previewGlow }) => previewGlow?.style.glow)).toEqual(
+      nodes.map(() => APPEARANCE.theme.notePalette[0]),
+    );
     expect(
-      nodes.every(({ previewGlow }) => previewGlow?.colorIndex === 0),
-    ).toBe(true);
-    expect(
-      scene.pitchBands.find(({ midi }) => midi === 60)?.previewGlow,
-    ).toEqual({ colorIndex: 0 });
+      scene.pitchBands.find(({ midi }) => midi === 60)?.previewGlow?.style.glow,
+    ).toEqual(APPEARANCE.theme.notePalette[0]);
   });
 
   test('applies the same absolute-pitch glow to every equivalent node only', () => {
@@ -416,7 +448,7 @@ describe('C06 scene glow', () => {
       }),
     );
 
-    expect(glowsAt(scene, 60).every((glow) => glow?.colorIndex === 1)).toBe(
+    expect(glowsAt(scene, 60).every((glow) => glow?.level === 'active')).toBe(
       true,
     );
     expect(glowsAt(scene, 64).every((glow) => glow === null)).toBe(true);

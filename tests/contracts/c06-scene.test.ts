@@ -18,15 +18,22 @@ import {
 import { tickToX } from '../../src/core/geometry';
 import { editorAreaLayout } from '../../src/application/editor';
 import {
+  createDefaultAppConfig,
   createDefaultProject,
   createDefaultSession,
   createDefaultViewConfig,
+  createThemePresets,
   DEFAULT_MIDI_REFERENCE,
 } from '../../src/composition/defaults';
+import { resolveAppearance } from '../../src/application/config';
 import { deepFreeze } from '../fixtures/project';
 import { timelineDefaults } from '../fixtures/timeline';
 
 const SIZE = Object.freeze({ width: 1000, height: 600 });
+const APPEARANCE = resolveAppearance(
+  createDefaultAppConfig().appearance,
+  createThemePresets(),
+);
 
 function makeNote(
   project: Project,
@@ -53,6 +60,7 @@ function makeInput(
   return {
     project,
     timelineDefaults,
+    appearance: APPEARANCE,
     session: createDefaultSession(project),
     previews: [],
     hiddenNoteIds: [],
@@ -881,7 +889,9 @@ describe('C06 scene', () => {
 
     expect(scene.roll.notes.map(({ id }) => id)).toEqual(['selected-track']);
     expect(scene.roll.notes[0]?.editable).toBe(true);
-    expect(scene.roll.notes[0]?.colorIndex).toBe(1);
+    expect(scene.roll.notes[0]?.colorSegments[0]?.style.fill).toEqual(
+      APPEARANCE.theme.notePalette[1],
+    );
     expect(scene.roll.notes.every(({ id }) => id !== 'drums-note')).toBe(true);
     expect(
       scene.tonnetz.nodes
@@ -965,6 +975,7 @@ describe('C06 scene', () => {
           direction: 'forward',
           start: 0 as Tick,
           duration: null,
+          velocity: 96 as Note['velocity'],
           sourcePoint: { x: 220, y: 220 },
         },
       ],
@@ -999,6 +1010,7 @@ describe('C06 scene', () => {
             direction: 'backward',
             start: 240 as Tick,
             duration: 120 as TickDuration,
+            velocity: 96 as Note['velocity'],
             sourcePoint: { x: 220, y: 220 },
           },
         ],

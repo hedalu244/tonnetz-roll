@@ -10,16 +10,31 @@ import type {
   TrackId,
 } from '../../src/core/model';
 import { buildScene, type SceneInput } from '../../src/application/scene';
+import { resolveAppearance } from '../../src/application/config';
+import type { OklchValue } from '../../src/application/config';
 import {
+  createDefaultAppConfig,
   createDefaultProject,
   createDefaultSession,
   createDefaultViewConfig,
+  createThemePresets,
   DEFAULT_MIDI_REFERENCE,
 } from '../../src/composition/defaults';
 import { deepFreeze } from '../fixtures/project';
 import { timelineDefaults } from '../fixtures/timeline';
 
 const SIZE = Object.freeze({ width: 1000, height: 600 });
+const APPEARANCE = resolveAppearance(
+  createDefaultAppConfig().appearance,
+  createThemePresets(),
+);
+
+function expectColors(
+  colors: readonly (OklchValue | undefined)[],
+  expected: OklchValue,
+): void {
+  expect(colors).toEqual(colors.map(() => expected));
+}
 const C4 = Object.freeze({ u: 0, v: 0 });
 const C5 = Object.freeze({ u: 4, v: 0 });
 
@@ -48,6 +63,7 @@ function makeInput(
   return {
     project,
     timelineDefaults,
+    appearance: APPEARANCE,
     session: createDefaultSession(project),
     previews: [],
     hiddenNoteIds: [],
@@ -77,6 +93,7 @@ function previewAt(project: Project, coord: LatticeCoord) {
     direction: 'forward' as const,
     start: 0 as Tick,
     duration: 480 as TickDuration,
+    velocity: 96 as Note['velocity'],
     sourcePoint: { x: 220, y: 220 },
   };
 }
@@ -103,7 +120,7 @@ describe('C06 sub-glow', () => {
     expect(
       nodesAt(scene, 60).every(
         ({ glow, subGlow }) =>
-          glow?.level === 'active' && subGlow?.colorIndex === 0,
+          glow?.level === 'active' && subGlow?.style === glow.style,
       ),
     ).toBe(true);
     expect(
@@ -111,9 +128,10 @@ describe('C06 sub-glow', () => {
         ({ glow, subGlow }) => glow === null && subGlow === null,
       ),
     ).toBe(true);
-    expect(
-      nodesAt(scene, 48).every(({ subGlow }) => subGlow?.colorIndex === 0),
-    ).toBe(true);
+    expectColors(
+      nodesAt(scene, 48).map(({ subGlow }) => subGlow?.style.glow),
+      APPEARANCE.theme.notePalette[0]!,
+    );
   });
 
   test('keeps each octave lit and uses the edit-target color elsewhere', () => {
@@ -138,18 +156,23 @@ describe('C06 sub-glow', () => {
       ({ midi, glow }) => midi % 12 === 0 && glow === null,
     );
 
-    expect(nodesAt(scene, 60).every(({ glow }) => glow?.colorIndex === 0)).toBe(
-      true,
+    expectColors(
+      nodesAt(scene, 60).map(({ glow }) => glow?.style.glow),
+      APPEARANCE.theme.notePalette[0]!,
     );
-    expect(nodesAt(scene, 72).every(({ glow }) => glow?.colorIndex === 1)).toBe(
-      true,
+    expectColors(
+      nodesAt(scene, 72).map(({ glow }) => glow?.style.glow),
+      APPEARANCE.theme.notePalette[1]!,
     );
     expect(
-      nodesAt(scene, 60).every(({ subGlow }) => subGlow?.colorIndex === 0),
+      nodesAt(scene, 60).every(
+        ({ glow, subGlow }) => glow?.style === subGlow?.style,
+      ),
     ).toBe(true);
     expect(unlitOctaves.length).toBeGreaterThan(0);
-    expect(unlitOctaves.every(({ subGlow }) => subGlow?.colorIndex === 0)).toBe(
-      true,
+    expectColors(
+      unlitOctaves.map(({ subGlow }) => subGlow?.style.glow),
+      APPEARANCE.theme.notePalette[0]!,
     );
   });
 
@@ -188,7 +211,10 @@ describe('C06 sub-glow', () => {
     expect(
       scene.tonnetz.nodes
         .filter(({ midi, glow }) => midi % 12 === 0 && glow === null)
-        .every(({ subGlow }) => subGlow?.colorIndex === 0),
+        .every(
+          ({ subGlow }) =>
+            subGlow?.style === nodesAt(scene, 60)[0]?.glow?.style,
+        ),
     ).toBe(true);
   });
 
@@ -231,16 +257,18 @@ describe('C06 sub-glow', () => {
     expect(
       nodesAt(previewOnly, 60).every(
         ({ previewGlow, previewSubGlow }) =>
-          previewGlow?.colorIndex === 0 && previewSubGlow?.colorIndex === 0,
+          previewGlow?.style === previewSubGlow?.style,
       ),
     ).toBe(true);
     expect(
       nodesAt(activeWithPreview, 72).every(
         ({ glow, previewGlow, subGlow, previewSubGlow }) =>
           glow === null &&
-          previewGlow?.colorIndex === 0 &&
-          subGlow?.colorIndex === 0 &&
-          previewSubGlow?.colorIndex === 0,
+          previewGlow?.style === previewSubGlow?.style &&
+          subGlow?.style ===
+            activeWithPreview.tonnetz.nodes.find(
+              ({ midi, glow }) => midi === 60 && glow !== null,
+            )?.glow?.style,
       ),
     ).toBe(true);
     expect(

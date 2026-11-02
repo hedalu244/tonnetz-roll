@@ -84,6 +84,7 @@ async function startApplication(): Promise<void> {
     {
       project,
       timelineDefaults,
+      appearance,
       createNewProject: createDefaultProject,
       session,
       view,

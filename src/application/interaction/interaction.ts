@@ -585,6 +585,7 @@ function previewFor(context: NoteInputStart, span: DragSpan): NotePreview {
       direction: span.direction,
       start: context.anchor,
       duration: span.duration,
+      velocity: context.velocity,
       sourcePoint: context.startPoint,
     });
   }
@@ -603,6 +604,7 @@ function previewFor(context: NoteInputStart, span: DragSpan): NotePreview {
       ? ((context.anchor - clippedDuration) as Tick)
       : context.anchor,
     duration: valid ? durationResult.value : null,
+    velocity: context.velocity,
     sourcePoint: context.startPoint,
   });
 }
@@ -1021,6 +1023,7 @@ export function gesturePreviews(state: GestureState): readonly NotePreview[] {
         direction,
         start: note.start,
         duration: note.duration,
+        velocity: note.velocity,
         sourcePoint: state.context.startPoint,
       }),
     ),
