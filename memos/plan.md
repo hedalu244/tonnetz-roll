@@ -1,6 +1,6 @@
 # Tonnetz Roll 設計・実装計画
 
-作成日: 2026-10-31。更新日: 2026-11-02。状態: P1とP2は完了し、次の段階はP3A(第10節)。P3A以降の設計は未実装である。エージェントが未合意のまま採っている判断は第11節に一覧する。この計画書に何を書くかの規則は第12節にある。
+作成日: 2026-10-31。更新日: 2026-11-02。状態: P1、P2、P3Aは完了し、次の段階はP3B(第10節)。P3B以降の設計は未実装である。エージェントが未合意のまま採っている判断は第11節に一覧する。この計画書に何を書くかの規則は第12節にある。
 
 ## 1. 目的と設計の前提
 
@@ -49,7 +49,7 @@
 
 ### 3.1 画面
 
-左からトラック一覧、トネッツ図、鍵盤、ピアノロールを並べ、上部にファイル操作、再生・停止とヘッドの移動、テンポと拍子、Undo/Redo、入力後のヘッド動作、グリッド、ズームを置く。トラック一覧は畳める。
+左からトラック一覧、トネッツ図、鍵盤、ピアノロールを並べ、上部に配色の設定、ファイル操作、再生・停止とヘッドの移動、テンポ・拍子・調、Undo/Redo、入力後のヘッド動作、グリッド、ズームを置く。トラック一覧は畳める。
 
 - 3領域で音高原点・縦倍率・縦スクロールを共有し、同じ音高が同じ高さになる。
 - トネッツ図の背景にピアノロールと同じ行の縞と境界を延長する。図が傾いていても、同じ高さの鍵盤とノートを目で追えるようにするためである。
@@ -142,7 +142,7 @@ pointer captureによって、トネッツ図・鍵盤の外やピアノロー�
 
 作成中ノートは半発光で示す。半発光は、ヘッド上のノートと同じ表現(同じ音高の塗りと帯、同じピッチクラスのリング)を半分の強さで上に重ねたもので、色源は作成中ノートと揃える。ヘッドの位置によらず常に表示し、発光の段階の択一には入れない。これにより、ヘッドから離れた位置への入力でも、既に発光している音高への入力でも、入力中の音が光る。無効なプレビューでも、音高が決まっていれば半発光する。確定すると断面の規則に戻るので、ヘッドがノートの終端に来る場合は、入力中に光っていた音が離すと消える。ピアノロールでは通常ノートの半透明で描く。ノードの半発光は不透明なノードの上に重ねるので、背景は透けず、ラベルも読める。
 
-ノートと発光は同じ色源を使う。実装済みの色源はトラックの色で、P3Aではトラック色とピッチクラス色を選べるようにする。スケール外の減光、ベロシティによる明暗、参照するスケールの時刻は第8.4節に定める。発光だけに別の色源を割り当てる設定は設けない。
+ノートと発光は同じ色源を使い、トラックの色かピッチクラスの色を選べる。スケール外の減光、ベロシティによる明暗、参照するスケールの時刻は第8.4節に定める。発光だけに別の色源を割り当てる設定は設けない。
 
 試聴は専用の強調を持たず、入力中の音高は作成中ノートの半発光で示す。発光はプロジェクトとヘッドから計算し、音声エンジンの発音の状態によらない。停止中の強調も同じ計算で成立する。
 
@@ -337,7 +337,7 @@ audible(track) = !track.muted && (ソロのトラックがない || track.soloed
 - 追加: 編集対象の直後に挿入し、編集対象にする。チャンネルは打楽器のチャンネルを避けて未使用の番号から選ぶ。
 - 削除: 確認を出さず、ノートごとUndoで戻せる。最後のトラックと、打楽器でない最後のトラックは削除できない。編集対象を消すと、打楽器でない近くのトラックへ移る。
 - 打楽器トラックは改名とチャンネルの変更ができず、他のトラックを打楽器のチャンネルへ変更することもできない。
-- トラック色は `colorIndex` で決まるので、並べ替えと削除で残ったトラックの色は変わらない。新しいトラックには未使用の番号を与える。P3Aでノートをピッチクラス色に切り替えても `colorIndex` は保持し、トラック一覧の色表示には引き続きトラック色を使う。
+- トラック色は `colorIndex` で決まるので、並べ替えと削除で残ったトラックの色は変わらない。新しいトラックには未使用の番号を与える。ノートをピッチクラス色に切り替えても `colorIndex` は保持し、トラック一覧の色表示には引き続きトラック色を使う。
 
 ### 3.10 ファイル操作
 
@@ -484,7 +484,7 @@ audible(track) = !track.muted && (ソロのトラックがない || track.soloed
 
 **コンテキストメニュー:** ピアノロールの右クリックで開く。既存のコマンド(切り取り、コピー、貼り付け、複製、削除、クォンタイズ、分割、結合、編集対象トラックへの移動、すべて選択)だけを並べる。
 
-### 3.15 ピッチクラス色とスケール表示(P3A、未実装)
+### 3.15 ピッチクラス色とスケール表示
 
 「設定」の配色画面で、テーマ、12ピッチクラスの色、ノートと発光の色源、ノートと発光のスケール外減光、ベロシティによる明暗を変更する。これらは利用者ごとに保存する。曲のスケールはツールバーと時間軸で編集し、配色設定画面には置かない。
 
@@ -674,7 +674,7 @@ type TrackView = Readonly<{
 type TempoPoint = Readonly<{ at: Tick; microsecondsPerQuarter: number }>;
 type MeterPoint = Readonly<{ at: Tick; numerator: number; denominator: number }>;
 type Project = Readonly<{
-  schemaVersion: 3;
+  schemaVersion: 4;
   title: string;
   ppq: number;
   space: MusicalSpace;
@@ -682,6 +682,7 @@ type Project = Readonly<{
   notes: readonly Note[];
   tempoMap: readonly TempoPoint[];
   meterMap: readonly MeterPoint[];
+  scaleMap: readonly ScalePoint[];   // 第5.4節
   conductorEvents: readonly PassthroughEvent[];
 }>;
 ```
@@ -698,7 +699,7 @@ type Project = Readonly<{
 - 新規プロジェクトは `DEFAULT_PPQ = 960`。MIDI読込時は元のPPQを引き継ぎ、既存の開始・長さを不要に量子化しない。ファイル交換はPPQ方式のSMFで表せる正のPPQ範囲に限定し、範囲はプロトコル定数で検証する。
 - グリッドは `GridSpec`(第3.7節)で設定し、プロジェクトのPPQと拍子から線を求める。整数tickで表せない場合、新規入力だけ最も近いtickへ丸め、最大0.5 tickの誤差があることを設定表示に出す。既存ノートを一括変更しない。
 - `start >= 0`、`duration >= 1`、`start + duration` は安全な整数。ノートID・トラックIDは一意で、参照先は存在する。
-- 実装済みのv3では `tempoMap`・`meterMap` はtick 0から始まる非空の昇順で、同時刻の重複を持たない。P3Aのv4では第5.4節の明示イベントだけを保持する形式へ移行し、空配列と先頭がtick 0より後のマップも認める。テンポは正、拍子の分母は対応する2のべき乗。曲中の変化を保持・再生・表示する。
+- `tempoMap`・`meterMap`・`scaleMap` は第5.4節の明示イベントだけを持つ。テンポは正、拍子の分母は対応する2のべき乗。曲中の変化を保持・再生・表示する。
 - コマンドは全体が成功するか、状態を変えずにエラーとなる。部分編集を外部へ見せない。
 - 同音高・同時刻のノートもIDで区別し、発音もノート単位のVoice IDで管理する。
 - プロジェクトは確定した音楽データだけを持つ。選択・ヘッド・プレビュー・再生位置は含めない。
@@ -707,7 +708,7 @@ type Project = Readonly<{
 
 | 状態 | 内容 | 保存・履歴 |
 | --- | --- | --- |
-| `Project` | 座標付きノート、音律、基底と生成元の定義、トラック、テンポ・拍子。P3Aでスケールの変化を追加(第5.4節) | マスター保存、Undo/Redo対象 |
+| `Project` | 座標付きノート、音律、基底と生成元の定義、トラック、テンポ・拍子・調号(第5.4節) | マスター保存、Undo/Redo対象 |
 | `EditorSession` | 編集ヘッド、選択ID、編集対象トラック、トラックごとの `TrackView`、viewport、入力後の編集ヘッドの設定、グリッドとスナップの設定、貼り付け先の切替、追従、ループ、メトロノーム、ベロシティレーンの表示 | 通常のマスターには含めない。ただし `TrackView` はマスターに保存する。編集トランザクションに付随するヘッド・選択はUndo/Redoで復元。`TrackView` はUndo/Redoの対象にしない |
 | `AppConfig`、`ViewConfig`、`InteractionConfig`、`AudioConfig`、`ThemeConfig` | 利用者の設定とキーマップ、表示・操作の係数、音源、テーマ | アプリ設定として別保存(第7.10節)。プロジェクトの音律を上書きしない |
 | Runtime | AudioContext、発音中ノード、DOM、タイマー、購読、ジェスチャ、クリップボード、ストアの現在値ポインタ | 永続化・Undo対象外。アダプタまたはランタイムに閉じ込める |
@@ -716,9 +717,7 @@ type Project = Readonly<{
 
 境界で所有権を確保し、契約テストでは入力をdeep freezeして遷移を実行する。ミュータブルなライブラリ値・TypedArrayはアダプタでコピーし、コアへ共有しない。外部状態・現在時刻・乱数・ID生成は純粋関数内で取得せず、入力として渡す。
 
-### 5.4 調号・テンポ・拍子の時系列(P3A、未実装)
-
-第5.1節のProjectは実装済みのv3を示す。P3Aでは次の型を加え、Projectをv4へ更新する。`ProjectV4` はこの文書で移行先を区別するための名前で、実装では公開の `Project` を更新する。
+### 5.4 調号・テンポ・拍子の時系列
 
 ```ts
 type PitchClass = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11;
@@ -736,25 +735,19 @@ type TimelineDefaults = Readonly<{
   meter: Readonly<{ numerator: number; denominator: number }>;
   scale: ScaleDefinition;
 }>;
-type ProjectV4 = Readonly<Omit<Project, 'schemaVersion'> & {
-  schemaVersion: 4;
-  scaleMap: readonly ScalePoint[];
-}>;
 ```
 
 - `fifths` は安全な整数の−7〜7で、負がフラット、正がシャープ。調号の綴りを保持するため、同じピッチクラス集合になる異名同音の調号も区別して保存する。所属音集合はcore/pitchで導出する。
 - 公開DTOとマスターには標準調号の `fifths` と `mode` を保存し、任意音集合のフィールドやスケール種別は加えない。所属音集合は導出値として扱い、保存しない。
-- v4の `scaleMap`・`tempoMap`・`meterMap` は明示されたイベントだけを持つ厳密なtick昇順で、同tickの重複を認めない。空配列と先頭がtick 0より後のマップを認める。時刻 `t` には `at <= t` を満たす最後の変化点を適用し、境界tickから新しい値になる。末尾は曲末に限らず有効とする。
+- `scaleMap`・`tempoMap`・`meterMap` は明示されたイベントだけを持つ厳密なtick昇順で、同tickの重複を認めない。空配列と先頭がtick 0より後のマップを認める。時刻 `t` には `at <= t` を満たす最後の変化点を適用し、境界tickから新しい値になる。末尾は曲末に限らず有効とする。
 - 第3.15節の小節への丸めはUIの操作位置に適用する。データモデル・保存・MIDI交換では小節線上にない整数tickも扱い、読込や拍子変更だけで調号の位置を動かさない。
 - 有効な明示イベントがまだない区間では、調号はCメジャー、テンポは既定のテンポ、拍子は既定の拍子として解釈する。`TimelineDefaults` を `composition/defaults.ts` から照会・描画・再生の計算へ注入し、Project・履歴・保存・MIDI出力には含めない。これは未指定区間の導出値で、楽曲の調を推定した結果ではない。
 - 新規Projectは3つのマップを空で始める。明示的に追加したイベントは、導出される既定値と同じ値でも保存する。未指定と、Cメジャー等を明示的に指定した状態を、値が等しいことだけで同一視しない。
-- 音集合は12平均律の意味を持つ。非12平均律への適用はP4で設計し、P3Aで近いピッチクラスへ丸めない。スケールは逆写像の代表元・座標・発音周波数・音高ラベルの綴りを変更しない。
+- 音集合は12平均律の意味を持つ。非12平均律への適用はP4で設計し、近いピッチクラスへ丸めない。スケールは逆写像の代表元・座標・発音周波数・音高ラベルの綴りを変更しない。
 
-`TimelineDefaults` はcore/timelineが公開する計算用DTOで、Projectの一部ではない。compositionでは既存のテンポ・拍子の既定定義とCメジャーの調号から構築し、内部の計算へ同じ値を渡す。
+`TimelineDefaults` はcore/timelineが公開する計算用DTOで、Projectの一部ではない。compositionでテンポ・拍子の既定定義とCメジャーの調号から構築し、照会・描画・編集の位置計算・再生へ同じ値を渡す。
 
-**内部の音集合:** core/pitchでは、Cメジャーの規定の音集合を名前付きの読み取り専用データ `[0,2,4,5,7,9,11]` とし、`7 * fifths` 半音だけ移調して12で正規化した集合から所属音を求める。同じ調号の長調と自然短調は同じ集合を使い、`mode` は調の識別・表示・MIDIの値として保つ。長調の主音は `7 * fifths`、短調の主音は `9 + 7 * fifths` をそれぞれ12で正規化して求める。
-
-移調と所属判定は音集合を引数とする純粋な計算に分け、描画側にCメジャーの音を列挙した分岐を置かない。当面の公開APIは標準調号を受け、内部で導出した集合をSceneの所属判定へ渡す。一般音集合の指定はUI・保存形式・MIDI交換の対象に含めず、将来の拡張時に公開契約と形式の版を見直す。これは一般音集合を将来も実装しないという決定ではなく、実装時期は未定とする。拡張用の空の種別や未使用の公開APIは追加しない。
+所属音集合は、Cメジャーの集合を `7 * fifths` 半音移調して求める。同じ調号の長調と自然短調は同じ集合になり、`mode` は調の識別・表示・MIDIの値として保つ。描画側にCメジャーの音を列挙した分岐を置かず、Sceneは導出した集合で所属を判定する。一般音集合の指定はUI・保存形式・MIDI交換の対象に含めず、将来の拡張時に公開契約と形式の版を見直す。これは一般音集合を将来も実装しないという決定ではなく、実装時期は未定とする。
 
 ## 6. モジュール境界と依存方向
 
@@ -835,9 +828,7 @@ declare function makeDuration(input: number): Result<TickDuration, ValueError>;
 
 `NoteInput` は `Note` と同じフィールドを持つ未検証の値、`ValidationIssue` は `path/code/message`。Projectの参照整合性まで検証する。音律の数学的妥当性と、現在のUIでその音律を編集できるかは区別する。想定内の不正データで例外を送出しない。
 
-**契約テスト C01:** 負の時刻、長さ0、非有限値、安全整数超過、重複ID、存在しないトラック・基底、生成元定義の退化、無効な比・テンポを拒否する。音楽データの妥当性と表示射影の妥当性は別に検証する。正常値は検証しても意味が変わらず、入力を変更しない。
-
-P3Aでは第5.4節の調号・変化点の不変条件を検証する。3つのマップの空配列と先頭がtick 0より後の値を受理し、負・非整数のtick、逆順・同tickの重複、不正なテンポ・拍子・`fifths`・`mode` を拒否する。任意音集合を指定するフィールドや未対応のスケール種別も受け付けない。検証は未指定区間へイベントを補わず、明示された既定値と未指定の違いを保持する。
+**契約テスト C01:** 負の時刻、長さ0、非有限値、安全整数超過、重複ID、存在しないトラック・基底、生成元定義の退化、無効な比・テンポを拒否する。音楽データの妥当性と表示射影の妥当性は別に検証する。正常値は検証しても意味が変わらず、入力を変更しない。第5.4節の3つのマップの不変条件も検証し、空配列と途中から始まるマップを受理し、未指定区間へイベントを補わない。調号の余分なフィールドや未対応のスケール種別は受け付けない。
 
 ### 7.2 pitch: 音律と格子を解釈する
 
@@ -876,6 +867,7 @@ declare function pitchOffset(
   semitones: number,
   projection: RepresentativeProjection
 ): Result<LatticeCoord, PitchMappingError>;
+declare function scalePitchClasses(scale: ScaleDefinition): Result<readonly PitchClass[], ScaleError>;
 ```
 
 `MidiPitchReference` は基準ノート番号・周波数と数値計算誤差用の許容差を持つ。初期値はA4=69、440Hz。許容差は浮動小数点誤差用であり、微分音を勝手に半音へ丸めるためには使わない。
@@ -888,9 +880,9 @@ declare function pitchOffset(
 
 `pitchOffset` は音高を `semitones` だけ動かす座標の差分を返す。正の値は `representGridStep` の結果を差分として使い、負の値は正の値の差分の符号を反転する。`0` は零ベクトルを返す。ジェスチャ中はジェスチャ開始時の射影を使う。
 
-**契約テスト C02:** 周波数比の乗法的な合成、全MIDIノートの `pitchToMidi(pitchFromMidi(n)) = n`、代表元の最小性と決定性、パンと正の横倍率変更での不変性、行列式±1の基底変換での同値性、表示変更で保存済み座標・Undo履歴を書き換えないこと、退化射影と到達不能な音高の拒否、`pitchOffset` の差分の正確さと符号反転を保証する。回帰例は初期基底の `(4,-3)`、全整数ステップを覆わない基底 `(5,10)`、純正律の生成元比 `2,3`、参照実装の `(12,19)` と `(19,30)` である。
+`scalePitchClasses` は標準調号を検証し、第5.4節の規則で所属音を昇順・重複なしで返す。
 
-P3Aでは `scalePitchClasses(scale: ScaleDefinition): Result<readonly PitchClass[], ScaleError>` を加える。標準調号を検証し、第5.4節の基準音集合の移調から所属音を昇順・重複なしで返す。C/G/Fメジャー、Aマイナー、異名同音の調号を既知の集合で検証し、同じ調号の長調と自然短調で所属音が一致することも保証する。配色・スケールの変更で `pitchFromMidi` の代表座標が変わらないことも保証する。
+**契約テスト C02:** 周波数比の乗法的な合成、全MIDIノートの `pitchToMidi(pitchFromMidi(n)) = n`、代表元の最小性と決定性、パンと正の横倍率変更での不変性、行列式±1の基底変換での同値性、表示変更で保存済み座標・Undo履歴を書き換えないこと、退化射影と到達不能な音高の拒否、`pitchOffset` の差分の正確さと符号反転を保証する。回帰例は初期基底の `(4,-3)`、全整数ステップを覆わない基底 `(5,10)`、純正律の生成元比 `2,3`、参照実装の `(12,19)` と `(19,30)` である。所属音は既知の調号と異名同音の調号で検証し、長調と自然短調の一致、スケールが代表座標を変えないことも保証する。
 
 ### 7.3 geometry: 音楽と画面の座標を対応させる
 
@@ -936,6 +928,7 @@ type EditCommand =
   | Readonly<{ type: 'set-tracks'; tracks: readonly Track[]; deletedIds: readonly TrackId[] }>
   | Readonly<{ type: 'set-tempo-map'; tempoMap: readonly TempoPoint[] }>
   | Readonly<{ type: 'set-meter-map'; meterMap: readonly MeterPoint[] }>
+  | Readonly<{ type: 'set-scale-map'; scaleMap: readonly ScalePoint[] }>
   | Readonly<{ type: 'compound'; commands: readonly EditCommand[] }>;
 type EditResult = Readonly<{
   project: Project;
@@ -964,13 +957,11 @@ declare function redo(state: EditorState): EditorState;
 
 表示設定の変更はProjectの編集コマンドにしない。新規入力で選ばれる代表元には影響するが、保存済みノートは書き換えない。
 
-P3Aでは `EditCommand` に `Readonly<{ type: 'set-scale-map'; scaleMap: readonly ScalePoint[] }>` を加える。マップ全体を検証して原子的に置き換え、ノートとヘッド・選択は保つ。このコマンド自体は受け取ったtickを丸めず、UI操作の対象位置はapplication/runtimeが第3.15節の規則で決める。同じ内容への更新は履歴を増やさない。C04に追加・置換・削除、失敗時の無変更、Undo/Redoでのスケールの厳密な復元を加える。
-
-v4ではテンポ・拍子の編集も空のマップを扱えるようにする。変更の有無は明示イベントの内容で比較し、既定値への明示的な追加を、現在の導出値と同じという理由で捨てない。Undo/Redoは未指定の状態も復元する。通常の値の表示や無変更の失焦から追加要求を発生させない。
+`set-tempo-map`、`set-meter-map`、`set-scale-map` はマップ全体を検証して原子的に置き換え、ノートとヘッド・選択は保つ。受け取ったtickを丸めず、UI操作の対象位置はruntimeが第3.14節・第3.15節の規則で決める。変更の有無は明示イベントの内容で比較し、同じ内容への更新は履歴を増やさない。既定値への明示的な追加を、導出値と同じという理由で捨てない。Undo/Redoは未指定の状態も復元する。
 
 `application/editor` はこのほかに、viewportの計算(ズーム、スクロール、パン、ページ送り、曲全体への調整、領域の配置)と、トラックの状態の判定(第3.9節の `shown`、`editable`、`audible`、選択の絞り込み)を公開する。
 
-**契約テスト C04:** 作成・削除・変更の結果、失敗時の無変更、確定1回につき履歴1件、Undo/Redoによる座標・ID・選択・ヘッドの厳密な復元、Undo後の新規編集によるRedoの破棄、完全重複入力の無変更を保証する。元のスナップショットは以後も変化しない。移調は符号反転した座標差分を逆操作とし、音高を戻しても別の同音座標へすり替わらない。
+**契約テスト C04:** 作成・削除・変更の結果、失敗時の無変更、確定1回につき履歴1件、Undo/Redoによる座標・ID・選択・ヘッドの厳密な復元、Undo後の新規編集によるRedoの破棄、完全重複入力の無変更を保証する。元のスナップショットは以後も変化しない。移調は符号反転した座標差分を逆操作とし、音高を戻しても別の同音座標へすり替わらない。3つのマップの追加・置換・削除と、空のマップを含むUndo/Redoの厳密な復元も保証する。
 
 ### 7.5 interaction: 操作から編集意図を作る
 
@@ -1017,7 +1008,7 @@ declare function resolveShortcut(chord: KeyChord, context: ShortcutContext, keym
 
 ノートのコマンド(`transposeNotes`、`shiftNotes`、`resizeNoteEnds`、`duplicateNotes`、`pasteNotes`、`quantizeNotes`、`splitNotesAt`、`joinNotes`、`moveNotesToTrack`、`changeNoteVelocity`)は純粋関数で、`GestureCommit` を返す。変化がなければ `null` を返す。
 
-キーバインドはキーから直接ノートを操作せず、`delete-selection`、`undo`、`seek-next-grid` 等の `ShortcutCommand` へ変換する。第3.6節のキーをそれぞれコマンドにする。コマンドの解決は再生状態を見ない。テキスト入力・IME変換中は編集ショートカットを実行しない。
+キーバインドはキーから直接ノートを操作せず、`delete-selection`、`undo`、`seek-next-grid` 等の `ShortcutCommand` へ変換する。第3.6節のキーをそれぞれコマンドにする。コマンドの解決は再生状態を見ない。テキスト入力・IME変換中は編集ショートカットを実行しない。開いているダイアログの中に焦点があるときも実行しない。ダイアログのボタンでSpaceを押して再生が始まるようなことを防ぐためである。
 
 **契約テスト C05:** 操作列で、入力後の編集ヘッドの2つの設定と入力元の組み合わせ、座標とヘッドの固定、領域外へのドラッグ、最後のmove欠落、縦ずれ、別pointerの無視、二重end、全キャンセル経路を確認する。move回数にかかわらず確定は最大1回、キャンセルは0回とする。入力元が異なっても同じ音高・ヘッド・長さなら音高・時間の編集結果は一致し、トネッツ入力固有の座標は保持する。ノートの編集、範囲選択、時間軸のドラッグ、ベロシティの先端とカーブは第3.3節、第3.6節、第3.13節のとおりに確認する。性質テストでは、カーブの線分を途中で分割しても結果が1以内で一致すること、跨いでいない棒の値が変わらないことを確認する。
 
@@ -1025,15 +1016,23 @@ declare function resolveShortcut(chord: KeyChord, context: ShortcutContext, keym
 
 ```ts
 declare function activeNotesAt(project: Project, tick: number): readonly Note[];
-declare function tickToSeconds(project: Project, tick: number): number;
-declare function secondsToTick(project: Project, seconds: number): number;
-declare function gridMap(project: Project, grid: GridSpec): GridMap;
+declare function tickToSeconds(project: Project, tick: number, defaults: TimelineDefaults): number;
+declare function secondsToTick(project: Project, seconds: number, defaults: TimelineDefaults): number;
+declare function gridMap(project: Project, grid: GridSpec, defaults: TimelineDefaults): GridMap;
 declare function gridLineAt(map: GridMap, tick: number, rounding: 'nearest' | 'floor'): Tick;
 declare function gridCellAt(map: GridMap, tick: Tick): TickDuration;
 declare function gridSteps(map: GridMap, tick: Tick, cells: number): Tick | null;
 declare function gridSpanNear(map: GridMap, anchor: Tick, distance: number, direction: 1 | -1): number;
-declare function barLineBefore(project: Project, tick: Tick): Tick;
-declare function barLineAfter(project: Project, tick: Tick): Tick;
+declare function barLineBefore(project: Project, tick: Tick, defaults: TimelineDefaults): Tick;
+declare function barLineAfter(project: Project, tick: Tick, defaults: TimelineDefaults): Tick;
+declare function effectiveMeterMap(project: Project, defaults: TimelineDefaults): readonly MeterPoint[];
+declare function scaleAt(project: Project, tick: number, defaults: TimelineDefaults): Result<ScaleDefinition, ScaleError>;
+declare function scaleSegments(
+  project: Project,
+  from: Tick,
+  to: Tick,
+  defaults: TimelineDefaults
+): Result<readonly ScaleSegment[], ScaleError>;
 declare function buildScene(input: SceneInput): EditorScene;
 declare function createSceneBuilder(): (input: SceneInput) => EditorScene;
 declare function hitTest(scene: EditorScene, area: EditorArea, point: Point): Hit | null;
@@ -1046,15 +1045,17 @@ timelineはこのほかに、前後のグリッド線、範囲内の線の列挙
 
 `GridMap` は小節と `GridSpec` から作るグリッド線の計算用DTOで、計算量は線の本数に比例させない。線はtickへ丸めた位置で比較するので、整数で表せないグリッドでも線の上のノートはそのセルに入る。`gridSteps` はグリッド線からの位置を保ったままセルの整数個分動かした時刻を返し、0より前なら `null` を返す。等間隔のグリッドでは `tick + cells * セルの長さ` になる。`gridSpanNear` は基準時刻からセルの整数個分の長さのうち、指定の距離に最も近いものを返す。線の表示、スナップ、ヘッドの移動は同じ関数を使う。
 
-`SceneInput` はProject、セッション、プレビューの列、隠すノート、編集中のベロシティ、範囲選択の矩形、表示ヘッド、再生ヘッド、表示設定、MIDIの基準、表示領域の寸法を持つ。`EditorScene` はReactやSVGの型を含まない描画DTOである。`createSceneBuilder` は `buildScene` と同じ結果を返し、前回と同じ入力の部分を再利用する。
+位置のテンポ・拍子、小節・拍、グリッド、tickと秒の変換は `TimelineDefaults` を受け取り、最初の明示イベントまでの計算用区間を導出する。空配列でも全時刻を計算でき、曲途中から初めて指定される場合も、先頭イベントを過去へ遡って適用しない。計算用の区間をProjectへ戻さない。拍子の区間を列挙するSceneと表示範囲の計算は `effectiveMeterMap` を使う。表示・メトロノーム・ループ・シーク・音声予約は同じ導出規則を使う。時間軸の変化点の印は明示イベントだけから作る。
+
+`scaleAt` は有限・非負のtickを受け、再生ヘッドの小数tickも丸めず比較する。不正なtickと不正なマップは別のcodeで返す。`scaleSegments` は `[from, to)` をスケールが一定な半開区間へ分けて返し、`to` の変化点では長さ0の区間を作らない。
+
+`SceneInput` はProject、`TimelineDefaults`、解決済みの配色、セッション、プレビューの列、隠すノート、編集中のベロシティ、範囲選択の矩形、表示ヘッド、再生ヘッド、表示設定、MIDIの基準、表示領域の寸法を持つ。プレビューは実ノートまたは入力既定値のベロシティを持つ。`EditorScene` はReactやSVGの型を含まない描画DTOである。`createSceneBuilder` は `buildScene` と同じ結果を返し、前回と同じ入力の部分を再利用する。
 
 発光は第3.4節の断面の規則で求める。半発光は発光の段階に含めず、別の層として持ち、複数のプレビューがあれば音高ごとに持つ。表示中のトラックをノート表示と本発光へ一貫して適用し、編集対象トラックは常に表示に含める。編集対象トラックのノートを最前面に描き、発光の採用も同じ順で行う。
 
-P3Aではtimelineに `scaleAt(project: ProjectV4, tick: number, defaults: TimelineDefaults): Result<ScaleDefinition, ScaleError>` を加える。照会するtickは有限・非負とし、再生ヘッドの小数tickも丸めず比較する。不正なtickと不正なマップは別のcodeで返す。`scaleSegments(project, from, to, defaults): Result<readonly ScaleSegment[], ScaleError>` は `[from, to)` をスケールが一定な半開区間へ分けて返し、`to` の変化点では長さ0の区間を作らない。Sceneは断面の表示tickと、ノート・ゴーストの各描画区間に対して所属音を解決する。`SceneInput` に検証済みの配色設定と `timelineDefaults` を渡し、ノード・鍵・ノートの描画区間・帯・リング・プレビュー・ベロシティの棒へ、第7.10節の純粋なスタイル関数が返す描画DTOを持たせる。UIが `colorIndex` や白鍵・黒鍵から塗りを決める経路をこのDTOへ集約する。ノードのスケール内外と、鍵・行の白鍵形／黒鍵形の区別は別フィールドにする。プレビューには実ノートまたは入力既定値のベロシティを渡す。Sceneの再利用は配色設定・`scaleMap`・`timelineDefaults` の変更も考慮し、過去や未来の区間にも古い色を残さない。
+Sceneは断面の表示tickと、ノート・ゴーストの各描画区間に対して所属音を解決する(第8.4節)。ノード・鍵・ノートの描画区間・帯・リング・プレビュー・ベロシティの棒は、第7.10節の純粋なスタイル関数が返す描画DTOを持ち、UIはこのDTOで塗る。ノードと鍵はスケール内外の判定を持ち、鍵と行の白鍵形／黒鍵形の区別とは別のフィールドにする。Sceneの再利用は配色・`scaleMap`・`TimelineDefaults` の変更も考慮し、過去や未来の区間にも古い色を残さない。
 
-P3Aでは既存の `tempoAt`・`meterAt`、`tickToSeconds`・`secondsToTick`、小節・拍とグリッドを求める関数にも `TimelineDefaults` の引数を追加し、最初の明示イベントまでの計算用区間を導出する。空配列でも全時刻を計算でき、曲途中から初めて指定される場合も、先頭イベントを過去へ遡って適用しない。計算用の区間をProjectへ戻さず、時間軸の変化点の印は明示イベントだけから作る。Sceneと表示範囲の計算が拍子の区間を列挙するときは、`effectiveMeterMap(project, defaults)` の結果を使う。表示・メトロノーム・ループ・シーク・音声予約は同じ導出規則を使う。
-
-`SceneNoteRect` と時間方向の `ScenePreview` に `colorSegments` を追加する。各要素は `Readonly<{ from: Tick; to: Tick; rect: Rect; style: NoteStyle }>` とし、ノートの有効な時間範囲内の、スケールが一定な半開区間を表す。ノート全体のIDと矩形は1つのまま持ち、当たり判定・選択・ラベル・輪郭・両端のハンドルには全体の矩形を使う。色の境界をリサイズ可能な端や別のノートとして返さない。描画を可視範囲へ切り取るときも、その左端より前の変化点を参照して有効なスケールを求める。
+`SceneNoteRect` と時間方向の `ScenePreview` は `colorSegments` を持つ。各要素は `Readonly<{ from: Tick; to: Tick; rect: Rect; style: NoteStyle }>` で、ノートの時間範囲内の、スケールが一定な半開区間を表す。可視範囲と交わる区間だけを持ち、その左端より前の変化点からも有効なスケールを求める。ノート全体のIDと矩形は1つのまま持ち、当たり判定・選択・ラベル・輪郭・両端のハンドルには全体の矩形を使う。色の境界をリサイズ可能な端や別のノートとして返さない。
 
 `Hit` はトネッツのノード、鍵盤、ノート、ピアノロールの背景、時間軸、時間軸の変化点の印、ベロシティの棒を区別する。ノートには掴んだ場所 `zone: 'body' | 'start' | 'end'` と、重なった候補のIDを持たせる。当たり判定は編集できるノートだけを見て、ロック中のノートの上は背景として返す。`velocity-stem` は編集できる棒の先端にだけ返し、それ以外は `null` を返す(第3.13節)。
 
@@ -1064,11 +1065,7 @@ P3Aでは既存の `tempoAt`・`meterAt`、`tickToSeconds`・`secondsToTick`、�
 
 UIは描画と正規化した操作意図の通知を担当する。音高変換、編集確定、音源の起動、ファイル読込をコンポーネントから直接行わない。音高ラベル・長さ・選択状態を読み上げ可能にし、主要コマンドはボタンとキーボードからも操作できるようにする。
 
-**契約テスト C06:** 開始を含み終端を含まない交差、同音複数ノートの削除後も残る発光、同音全ノードの発光、オクターブサブ発光との区別、3領域のY一致、可視領域境界、ノード外のnull、重複ノートの選択順を検証する。第3.4節の発光の規則、第3.8節の図形の比例とラベルの省略、第3.13節の棒の当たり判定、グリッド線と拍子の変化をまたぐ小節線も確認する。表示対象トラックの切替はProjectを変更しない。UI統合テストでは表示されたIDに対する選択・削除を確認し、SVGの要素構造そのものを契約にしない。
-
-P3Aでは変化点の直前・境界・直後、停止中のシーク、再生・ループでのスケール追随、複数の変化点をまたぐ持続音とゴーストの色分割を検証する。CメジャーからGメジャーへの変化では、減光ONのFの区間が明→暗、F♯が暗→明となり、境界tickでは新しい所属判定を断面にも適用する。ノートやプレビューがそれ以前に始まっていても、断面の本発光・サブ発光・半発光へ開始時の判定を持ち越さない。可視範囲の左端より前から続く音、開始・終端と変化点が一致する音、減光OFF、分割境界での選択・移動・リサイズも確認する。色分割でノート数・ID・発音・履歴は変わらず、当たり判定は1つのノートとして扱う。配色を変えても発光の代表ノート・形・Y座標は変わらず、鍵盤とノードには同じ基底色と所属判定を渡す。P3Cでは非表示領域の要素と当たり判定をなくし、残った領域のY一致・横ドラッグの時間換算を保つことを加える。
-
-未指定区間はCメジャーの所属判定と既定の拍子による小節線を表示し、存在しない変化点の印を出さない。C06・C07では空のマップと途中から始まるマップについて、既定値による先頭区間、最初の変化点の境界、tickと秒の往復、再生・ループ・メトロノームを検証する。照会・描画・再生によってProjectのマップが変わらないことも確認する。
+**契約テスト C06:** 開始を含み終端を含まない交差、同音複数ノートの削除後も残る発光、同音全ノードの発光、オクターブサブ発光との区別、3領域のY一致、可視領域境界、ノード外のnull、重複ノートの選択順を検証する。第3.4節の発光の規則、第3.8節の図形の比例とラベルの省略、第3.13節の棒の当たり判定、グリッド線と拍子の変化をまたぐ小節線も確認する。表示対象トラックの切替はProjectを変更しない。UI統合テストでは表示されたIDに対する選択・削除を確認し、SVGの要素構造そのものを契約にしない。空のマップと途中から始まるマップの時間計算と印、スケール変化点の前後と境界での断面、色分割(可視範囲の左端より前から続く音、変化点と一致する端、減光OFF)、色分割したノートの当たり判定、配色が発光の代表ノートと幾何を変えないことも確認する。P3Cでは非表示領域の要素と当たり判定をなくし、残った領域のY一致・横ドラッグの時間換算を保つことを加える。
 
 ### 7.7 transport / AudioPort: 時間と発音を扱う
 
@@ -1088,7 +1085,8 @@ declare function startTransport(
   startTick: Tick,
   runId: RunId,
   audioStartedAt: AudioSeconds,
-  requestedLoop: LoopRequest
+  requestedLoop: LoopRequest,
+  defaults: TimelineDefaults
 ): PlayingState | null;
 declare function playbackTick(state: TransportState, now: AudioSeconds): number | null;
 declare function planWindow(
@@ -1100,8 +1098,10 @@ declare function retargetTransport(
   state: PlayingState,
   project: Project,
   now: AudioSeconds,
-  requestedLoop: LoopRequest
+  requestedLoop: LoopRequest,
+  defaults: TimelineDefaults
 ): PlayingState;
+declare function samePlaybackInput(left: Project, right: Project): boolean;
 declare function overlappingVoices(
   state: PlayingState,
   tracks: ReadonlySet<TrackId> | null,
@@ -1125,9 +1125,7 @@ interface AudioPort {
 }
 ```
 
-`TransportState` は停止か再生中で、再生中の `PlayingState` はRun、tickと音声時刻の対応の基準、基準の時点のループの周(`firstPass`)、計画の元にしたスナップショット、計画、終端、ループの範囲を持つ。
-
-P3Aでは再生計画とtransportの開始・更新にも `TimelineDefaults` を明示的に渡し、計画に用いた値を `PlayingState` に保持する。既定値はProjectの外に置いたまま、その再生Runのtick・秒変換、小節、メトロノーム、ループの計算で共有する。先頭イベントやマップがない場合も第7.6節の計算経路を使い、transportでイベントを追加しない。
+`TransportState` は停止か再生中で、再生中の `PlayingState` はRun、tickと音声時刻の対応の基準、基準の時点のループの周(`firstPass`)、計画の元にしたスナップショット、計画に用いた `TimelineDefaults`、計画、終端、ループの範囲を持つ。既定値はその再生Runのtick・秒変換、小節、メトロノーム、ループの計算で共有し、マップがない場合も第7.6節の計算経路を使う。transportはイベントを追加しない。
 
 **時刻:** 音声の正本クロックは `AudioContext.currentTime`。tickと秒の変換はテンポマップを用い、最後のテンポを後続時刻へ適用する。再生ヘッドと発音計画はこのクロックから求め、描画の `requestAnimationFrame` は時刻の通知だけに使う。[Web Audioの時刻定義](https://www.w3.org/TR/webaudio/#dom-baseaudiocontext-currenttime)
 
@@ -1137,7 +1135,7 @@ P3Aでは再生計画とtransportの開始・更新にも `TimelineDefaults` を
 
 先読み幅は、通常の停滞が音に表れない長さにする。先読みを待つと切替の反映が遅れるので、ミュートの解除とメトロノームの切替は現在時刻から計画済み区間の終端までへ直ちに反映する。先読みを使い切った時点の切替でも第3.9節の結果は変えず、切替より前に開始したノートは鳴らさない。
 
-**再生中の編集(第3.12節):** ランタイムはスナップショットを公開するたびに、再生の計画の元になった `Project` と現在の `Project` の参照を比べ、ループの要求も値で比べる。どちらかが異なれば `retargetTransport` で計画と終端を作り直し、`overlappingVoices` と `staleVoiceCuts` で求めた差分だけを音声側へ渡す。`Run` は変えない。編集の経路は多いが、公開は全経路が通るので、ここを1つの入口にする。各編集コマンドから再生を呼ばない。
+**再生中の編集(第3.12節):** ランタイムはスナップショットを公開するたびに、再生の計画の元になった `Project` と現在の `Project` の参照を比べ、ループの要求も値で比べる。どちらかが異なれば `retargetTransport` で計画と終端を作り直し、`overlappingVoices` と `staleVoiceCuts` で求めた差分だけを音声側へ渡す。`Run` は変えない。編集の経路は多いが、公開は全経路が通るので、ここを1つの入口にする。各編集コマンドから再生を呼ばない。ループの要求が同じで、`samePlaybackInput` が発音に関わる部分(PPQ、音律、トラック、ノート、テンポ、拍子)を同じと判定したときは、計画の元のスナップショットだけを差し替え、計画と音声の予約を作り直さない。調号だけの編集がこれに当たる。
 
 `staleVoiceCuts` の結果は次のとおりである。同じIDのvoiceは、同じノートが同じ開始tickの同じ周で鳴るものを指す。
 
@@ -1191,19 +1189,13 @@ interface AutosavePort {
 
 `ProjectLoad` はProject、`TrackView`、diagnostics、`OpenedFile` は名前と所有権を渡されたbytes、`SaveFile` は推奨名・MIME型・bytes。ファイルの選択・保存ダイアログとJSON/SMFの解釈を分離する。portはブラウザのFileやTauriのパスを公開型へ出さない。`target` の `current` は直前に開いた、または保存したファイルへの上書きで、`export` は保存先を覚えないMIDI書き出し用の保存である。上書きできない環境では `new` と同じに動く。新規作成とMIDI読み込みの後は保存先がないので、ランタイムが `new` を渡す。
 
-マスターの拡張子は `.tonnetz.json`。第5節のProjectと `TrackView` を保存し、ノートの座標、基底と生成元の定義、音律、PPQ、トラック、ベロシティ、テンポ・拍子を保持する。`TrackView` がないトラックは表示ON、ロックON、ミュートとソロOFFとして読む。周波数・ピッチクラス・描画座標・強調は再計算する。読込時に現在の表示Xからノートの代表元を取り直さず、保存された座標をそのまま復元する。形式のバージョンは必須とする。
+マスターの拡張子は `.tonnetz.json`。第5節のProjectと `TrackView` を保存し、ノートの座標、基底と生成元の定義、音律、PPQ、トラック、ベロシティ、テンポ・拍子・調号を保持する。3つのマップは空配列と途中からの初指定をそのまま保存し、未指定区間へイベントを補わない。既定値の計算をしないので、`decodeProject` は初期値を受け取らない。描画設定と `TimelineDefaults` はマスターや自動保存のProjectへ格納しない。`TrackView` がないトラックは表示ON、ロックON、ミュートとソロOFFとして読む。周波数・ピッチクラス・描画座標・強調は再計算する。読込時に現在の表示Xからノートの代表元を取り直さず、保存された座標をそのまま復元する。形式のバージョンは必須とする。
 
-デコードは構文解析、バージョン判定、対応済み旧版があれば純粋な移行、構造・参照整合性の検証を終えてからProjectを返す。未知の新バージョンは拒否する。codecが扱える有効な音律と現在のUIが編集できる音律は別であり、applicationは編集能力を確認してから状態を置き換える。途中まで読み込んだProjectを現在の編集状態へ反映しない。
+デコードは構文解析、バージョン判定、対応済み旧版があれば純粋な移行、構造・参照整合性の検証を終えてからProjectを返す。未知の新バージョンは拒否する。v3→v4の移行は、passthroughに保持された調号を第7.9節の規則で `scaleMap` へ移し、passthroughから除く。同tickでは `conductorEvents`、Projectの並び順の各 `Track.passthrough` の順に見て後の値を採り、競合を通知する。不正な調号は残して通知する。旧版には読込時に補ったイベントと利用者が明示したイベントを区別する情報がないため、既定値に等しいテンポ・拍子も削除しない。codecが扱える有効な音律と現在のUIが編集できる音律は別であり、applicationは編集能力を確認してから状態を置き換える。途中まで読み込んだProjectを現在の編集状態へ反映しない。
 
 読込成功時は新しいProjectとして置き換え、再生・ジェスチャを終了し、選択・履歴をリセットする。未保存の音楽編集があるときの置換はアプリ内で確認する。キャンセル・失敗時は現在のProjectを保持する。
 
-**契約テスト C08:** `decodeProject(encodeProject(p))` が座標・音律・IDを含めて元のProjectと意味的に一致し、`TrackView` も往復する。不正JSON、未知バージョン、参照切れをcodecが拒否し、UI非対応音律の編集開始をapplicationが拒否する。形式改訂時には旧版fixtureの移行を追加する。失敗・キャンセル時に現在の編集状態が失われないことを、ファイルportをfakeにして検証する。
-
-P3Aではマスターの `formatVersion` とProjectの `schemaVersion` を4へ上げ、標準調号の時系列として `scaleMap` を保存する。v4の3つのマップは空配列と途中からの初指定をそのまま保存し、未指定区間へのイベントの追加は行わない。既定値の計算をしないため、`decodeProject` に初期値を渡す引数は追加しない。
-
-既存のv1→v2→v3移行にv3→v4を接続する。v3に保持された調号は第7.9節の規則で `scaleMap` へ移し、解釈したイベントをpassthroughから除く。同tickでは `conductorEvents`、Projectの並び順の各 `Track.passthrough` の順に見て、保持配列の後の値を採り、競合を通知する。調号イベントがなければ `scaleMap: []` とする。既存のテンポ・拍子のマップは保持する。旧版には、読込時に補ったイベントと利用者が明示したイベントを区別する情報がないため、既定値に等しいことだけを理由に削除しない。
-
-C08・C12に、旧版fixture、転調・調号の綴りと長調／短調の往復、自動保存からの復元、未指定と既定値の明示指定の区別を加える。MIDI読込後にマスターへ保存・再読込してからMIDIを書き出しても、未指定だった3種類のメタイベントを新たに作らないことを検証する。描画設定と `TimelineDefaults` はマスターや自動保存のProjectへ格納しない。
+**契約テスト C08:** `decodeProject(encodeProject(p))` が座標・音律・IDを含めて元のProjectと意味的に一致し、`TrackView` も往復する。不正JSON、未知バージョン、参照切れをcodecが拒否し、UI非対応音律の編集開始をapplicationが拒否する。形式改訂時には旧版fixtureの移行を追加する。失敗・キャンセル時に現在の編集状態が失われないことを、ファイルportをfakeにして検証する。調号の移行、転調と長調・短調の往復、自動保存からの復元、未指定と既定値の明示指定の区別も検証する。C12とE2Eでは、未指定のMIDIを読み込み、マスターへ保存・再読込してから書き出しても、3種類のメタイベントが増えないことを確かめる。
 
 ### 7.9 smf: MIDIファイルを交換する
 
@@ -1217,10 +1209,10 @@ declare function exportMidi(project: Project, options: MidiExportOptions): Resul
 対応範囲は次のとおりである。
 
 - SMF format 0/1、PPQ方式。
-- ノート、ベロシティ、テンポ、拍子、トラック名・チャンネルを扱う。読込は標準の12平均律Projectを新規作成する。
+- ノート、ベロシティ、テンポ、拍子、調号、トラック名・チャンネルを扱う。読込は標準の12平均律Projectを新規作成する。
 - PPQとノートのtick位置を保持する。note-on velocity 0はnote-offとして扱う。同一トラック・チャンネル・音高に重なるnote-onはFIFOで対応付ける。
 - CC、Program Change、Pitch Bend、SysEx、メタイベント等はこのアプリの再生には使わないが、Projectに保持して書き出しで元の位置へ戻す。チャンネルイベントは対応する `Track.passthrough` へ、それ以外と対応するトラックがないものは `Project.conductorEvents` へ入れる。トラックのチャンネルを変えるとチャンネルイベントも追随する。ノートを動かしても保持イベントは動かない。種類と件数をdiagnosticsに出し、sustain等を再生しないため再生結果が変わる可能性も示す。書き出せない未知のイベントは無視して通知する。
-- 補正できるデータは読み込み、種類ごとの件数と最初の位置を警告のdiagnosticsに出す。長さ0のノートは1 tickにする。対応するnote-offのないノートは、そのSMFトラックの最後のイベントの時刻で閉じる(同じ時刻なら1 tick)。同じtickの異なるテンポ・拍子はファイルの後の値を採る。これは実際の再生機の振る舞いに合わせた補正である。
+- 補正できるデータは読み込み、種類ごとの件数と最初の位置を警告のdiagnosticsに出す。長さ0のノートは1 tickにする。対応するnote-offのないノートは、そのSMFトラックの最後のイベントの時刻で閉じる(同じ時刻なら1 tick)。同じtickの異なるテンポ・拍子・調号はファイルの後の値を採る。これは実際の再生機の振る舞いに合わせた補正である。
 - RIFFで包んだRMID形式は、`data` チャンクのSMFを取り出して読む。
 - 構文を解析できないデータ、format 2、SMPTE時間方式、対応範囲外のPPQは読込エラーとする。
 - 書出しはformat 1とし、テンポ・拍子用トラックとノート用トラックを分ける。同tickでは同音のnote-offを次のnote-onより先に配置する。
@@ -1229,18 +1221,16 @@ declare function exportMidi(project: Project, options: MidiExportOptions): Resul
 
 SMFトラックとチャンネルの組を編集トラックへ割り当て、チャンネルごとの役割を黙って混ぜない。全トラックを保持し、トラック一覧(第3.9節)で表示と再生をトラックごとに切り替える。表示の切替は再生対象の変更とは別に扱う。読み込んだ曲の編集対象の初期値は打楽器でない先頭のトラックとする。GM打楽器チャンネルは音高入力と意味が異なるため、トネッツの分析・編集の対象外として画面で明示し、音高を持つトラックの表示に混ぜない。打楽器のデータは保持するが、簡易音源では再生対象外とし、その制限も表示する。
 
-**契約テスト C09:** format 0/1、複数トラック、異なるPPQ、テンポ変更、velocity 0、同tickの終了・開始、重複note-on、SMPTE拒否、補正と警告、RMIDの展開をfixtureで検証する。対応範囲の `export -> import` で音高・開始・長さ・ベロシティ・テンポ・拍子が一致する。座標が失われるケースには必ずdiagnosticsがあり、非12平均律・範囲外音高を黙って丸めない。読込はC06・C07・C12と接続し、既存曲の読み込み、テンポ／拍子変化を含むシーク・再生、ヘッド上のノート集合と発光の一致も検証する。
+**契約テスト C09:** format 0/1、複数トラック、異なるPPQ、テンポ変更、velocity 0、同tickの終了・開始、重複note-on、SMPTE拒否、補正と警告、RMIDの展開をfixtureで検証する。対応範囲の `export -> import` で音高・開始・長さ・ベロシティ・テンポ・拍子・調号が一致する。座標が失われるケースには必ずdiagnosticsがあり、非12平均律・範囲外音高を黙って丸めない。読込はC06・C07・C12と接続し、既存曲の読み込み、テンポ／拍子変化を含むシーク・再生、ヘッド上のノート集合と発光の一致も検証する。全調号、転調、同tickの競合、不正な調号の保持、調号の二重出力がないこと、テンポ・拍子・調号のそれぞれの未指定・途中からの初指定・tick 0の既定値の明示の往復も検証する。
 
-**P3Aで加えるスケールの交換:** 標準調号はKey Signatureメタイベント(`FF 59 02 sf mi`)で読み書きする。`sf` は−7〜7、`mi` は長調0・短調1とし、短調は自然短音階の所属音へ解釈する。テンポ・拍子と同じく曲全体で1本の `scaleMap` にし、format 1の書き出しではconductorトラックに置く。[SMF仕様の配布元](https://midi.org/standard-midi-files)、[採用ライブラリのイベント型](https://github.com/carter-thaxton/midi-file/blob/master/index.d.ts)
+**調号とテンポ・拍子の交換:** 標準調号はKey Signatureメタイベント(`FF 59 02 sf mi`)で読み書きする。`sf` は−7〜7、`mi` は長調0・短調1とし、短調は自然短音階の所属音へ解釈する。テンポ・拍子と同じく曲全体で1本の `scaleMap` にし、format 1の書き出しではconductorトラックに置く。[SMF仕様の配布元](https://midi.org/standard-midi-files)、[採用ライブラリのイベント型](https://github.com/carter-thaxton/midi-file/blob/master/index.d.ts)
 
-SMFの読込・書出しは明示イベントだけを扱う。未指定時の値を導出する `TimelineDefaults` や、表示用のパレット・テーマをMIDI入出力へ渡さない。
+SMFの読込・書出しはテンポ・拍子・調号の明示イベントだけを扱う。未指定時の値を導出する `TimelineDefaults` や、表示用のパレット・テーマをMIDI入出力へ渡さない。
 
-- 読込は全SMFトラックから集め、同tickならSMFトラック番号、トラック内イベント順の順に見て最後の有効値を採る。異なる値が競合したら件数と位置を通知する。初期点を補わず、指定がないマップは空配列、初指定が曲途中ならそのtickを先頭にする。
-- 解釈済みの調号はpassthroughへ重複保持せず、書き出しは `scaleMap` を正本にする。不正な調号は元のイベントを保持して警告し、有効なスケールを置き換えない。
-- 一般音集合用の独自メタイベントは本段階では定義しない。Text等の未対応メタイベントは既存のpassthroughの契約で保持し、スケールとして解釈しない。
-- C09に長調／短調の全調号、曲途中の転調、同tick競合、不正な調号の保持、メタイベントの二重出力がないことを加える。調号・テンポ・拍子のそれぞれについて、全く未指定、曲途中から初指定、tick 0に既定値を明示したSMFを往復させ、元の指定の有無・値・tickを保持し、未指定区間にイベントが増えないことを確認する。
-
-**P3Aで修正するテンポ・拍子の補完:** 現状の `adapters/smf/index.ts` は、tick 0のイベントがなければテンポ500000 µs/四分音符と拍子4/4をProjectに追加する。`adapters/smf/export.ts` はマップの全点を書き出すため、元のSMFに存在しなかったメタイベントが生成される。P3Aではこの追加を取り除き、v4のマップへ元のイベントだけを格納する。未指定を不正データや読込補正として扱わず、表示・再生の既定値は第7.6節で導出する。書出しでも計算用区間を列挙せず、Projectに保存された明示イベントだけを出力する。元から存在する既定値のイベントと、利用者が明示的に追加したものは値が既定と等しくても書き出す。
+- 読込は全SMFトラックから集め、同tickならSMFトラック番号、トラック内イベント順の順に見て最後の有効値を採る。異なる値が競合したら件数と位置を通知する。tick 0にイベントがなくても補わない。指定がないマップは空配列、初指定が曲途中ならそのtickを先頭にする。未指定は不正データや読込補正ではないので通知しない。
+- 解釈済みの調号はpassthroughへ重複保持しない。不正な調号は元のイベントを保持して警告し、有効なスケールを置き換えない。
+- 書出しはProjectのマップにある明示イベントだけを出し、計算用区間を列挙しない。既定値と等しい明示イベントも書く。同じtickではテンポ、拍子、調号の順に置く。調号は `scaleMap` を正本とし、passthroughに残った有効な調号は書かない。
+- 一般音集合用の独自メタイベントは定義しない。Text等の未対応メタイベントは既存のpassthroughの契約で保持し、スケールとして解釈しない。
 
 ### 7.10 config / ConfigStoragePort: カスタマイズを境界化する
 
@@ -1254,11 +1244,16 @@ interface ConfigStoragePort {
 }
 ```
 
-`AppConfig` はバージョン、利用者の設定(`UserPreferences`)、キーマップを持つ。`ConfigResolution` は検証済み設定とdiagnostics。起動時の不正なユーザー設定は項目ごとに既定値へ戻し、無効な箇所を通知する。更新はパッチ全体を検証して原子的に適用する。単純なspreadで入れ子の既定値を消さない。保存失敗時も現在の有効な設定を使って編集できる。
+`AppConfig` はバージョン、利用者の設定(`UserPreferences`)、配色(`AppearancePreferences`、第8.4節)、キーマップを持つ。`ConfigResolution` は検証済み設定とdiagnostics。起動時の不正なユーザー設定は項目ごとに既定値へ戻し、無効な箇所を通知する。更新はパッチ全体を検証して原子的に適用する。単純なspreadで入れ子の既定値を消さない。保存失敗時も現在の有効な設定を使って編集できる。
 
-P3Aで次を加える。配色計算はapplication/config、スケールの音楽的解釈はcore/pitchとcore/timelineに置き、configからProjectを変更しない。
+配色計算はapplication/config、スケールの音楽的解釈はcore/pitchとcore/timelineに置き、configからProjectを変更しない。
 
 ```ts
+declare function resolveAppearance(preferences: AppearancePreferences, presets: ThemePresets): ResolvedAppearance;
+declare function expandPitchClassPreset(
+  preset: PitchClassPreset,
+  params: PitchClassPresetParams
+): Result<PitchClassPalette, readonly ConfigIssue[]>;
 declare function resolvePitchClassStyle(
   input: PitchClassStyleInput,
   appearance: ResolvedAppearance
@@ -1269,11 +1264,11 @@ declare function resolveNoteStyle(
 ): Result<NoteStyle, StyleError>;
 ```
 
-`PitchClassStyleInput` はピッチクラスとスケール内外、`NoteStyleInput` はそれらにトラック色・ベロシティ・選択・発光段階・プレビューを加えたDTO。`ResolvedAppearance` は検証済みのテーマ、12色パレット、色源と減光の設定である。戻り値は塗り・ラベル色・輪郭・発光色・不透明度等の描画DTOとする。`StyleError.code` で `InvalidPitchClass`、`InvalidColor`、`InvalidStyleInput` を区別する。色の計算は純粋でSVG・CSS・DOMを参照せず、不正値を例外やブラウザの補正に委ねない。詳細は第8.4節に定める。
+`PitchClassStyleInput` はピッチクラスとスケール内外、`NoteStyleInput` はそれらにトラック色・ベロシティ・選択・発光段階・プレビューを加えたDTO。`ResolvedAppearance` は検証済みのテーマ、12色パレット、色源と減光の設定である。戻り値は塗り・ラベル色・輪郭・発光色・不透明度等の描画DTOとする。`StyleError.code` で `InvalidPitchClass`、`InvalidColor`、`InvalidStyleInput` を区別する。色の計算は純粋でSVG・CSS・DOMを参照せず、不正値を例外やブラウザの補正に委ねない。`resolveAppearance` は選んだテーマのプリセットに利用者の上書きを重ねる。詳細は第8.4節に定める。
 
-設定スキーマはP3Aでv2(配色)、P3Cでv3(レイアウト)へ更新する。P3Bは既存の `keymap` を編集するため形式を変えない。v1→v2では配色だけを補い、v2→v3ではレイアウトだけを補う。既存のキーマップと利用者の設定を保ち、マスター形式の版とは独立に移行する。
+設定スキーマはv2で配色を持ち、P3Cでv3(レイアウト)へ更新する。P3Bは既存の `keymap` を編集するため形式を変えない。v1の設定は配色だけを既定値で補ってv2として読み、v2→v3ではレイアウトだけを補う。既存のキーマップと利用者の設定を保ち、マスター形式の版とは独立に移行する。
 
-**契約テスト C10:** 部分設定からの既定値補完、不明キー・未知バージョン、無効な設定値、競合キーバインド、パッチの原子性を検証する。P3Aでは設定移行、12色の過不足、非有限・範囲外のOKLCH値、プリセットの既知の色群、テーマとパレットの独立性、減光・ベロシティ明暗の単調性、色源と発光の対応を加える。配色変更はProject・座標・履歴・未保存状態を変えない。P3Bでは割当の変更・解除・既定値復帰・競合する割当の原子的な入替、P3Cでは無効な領域幅と非表示からの復元を検証する。
+**契約テスト C10:** 部分設定からの既定値補完、不明キー・未知バージョン、無効な設定値、競合キーバインド、パッチの原子性を検証する。設定の移行、12色の過不足、非有限・範囲外のOKLCH値、プリセットの既知の色群、テーマとパレットの独立性、減光・ベロシティ明暗の単調性、色源と発光の対応も検証する。P3Bでは割当の変更・解除・既定値復帰・競合する割当の原子的な入替、P3Cでは無効な領域幅と非表示からの復元を検証する。
 
 ### 7.11 MidiInputPort / step-input: 外部デバイスから入力する
 
@@ -1312,17 +1307,15 @@ interface TimerPort {
 declare function createEditor(initial: EditorInitialState, ports: EditorPorts): EditorController;
 ```
 
-`EditorPorts` は音声・タイマー・ファイル・自動保存・設定・MIDI入力のport、JSONとSMFのcodec、ID生成をまとめた注入対象。`EditorIntent` はジェスチャ、編集、シーク、再生・停止、Undo/Redo、表示・設定変更、読込・保存を区別した意味的な要求で、ポインタの要求はボタンと修飾キーも持つ。`AppSnapshot` は不変のEditorState、描画用のScene、再生・ジェスチャ・読込の状態、Undo/Redoの可否、未保存の有無、確認待ち、通知を持つ。ジェスチャ中はSceneのヘッドだけが動き、EditorStateの編集ヘッドは確定まで変わらない。クリップボードはランタイムの状態で、スナップショットには貼り付けの可否と、ロックの解除の確認待ちだけを出す。確認の結果は意図として受け取る。
+`EditorPorts` は音声・タイマー・ファイル・自動保存・設定・MIDI入力のport、JSONとSMFのcodec、ID生成をまとめた注入対象。`EditorIntent` はジェスチャ、編集、シーク、再生・停止、Undo/Redo、表示・設定変更、読込・保存を区別した意味的な要求で、ポインタの要求はボタンと修飾キーも持つ。`AppSnapshot` は不変のEditorState、描画用のScene、有効な配色、編集ヘッドの位置のテンポ・拍子・調号、再生・ジェスチャ・読込の状態、Undo/Redoの可否、未保存の有無、確認待ち、通知を持つ。ジェスチャ中はSceneのヘッドだけが動き、EditorStateの編集ヘッドは確定まで変わらない。クリップボードはランタイムの状態で、スナップショットには貼り付けの可否と、ロックの解除の確認待ちだけを出す。確認の結果は意図として受け取る。
 
 `getSnapshot` は更新がない間は同じ参照を返す。購読解除は以後の通知を止める。`dispose` はタイマー・購読・予約音・試聴をすべて解除し、冪等とする。古い読込結果や再生開始結果で新しい状態を上書きしない。
 
 ランタイムは可変の現在値を所有するが、過去のsnapshotを書き換えない。UIの再マウントやReact Strict Modeで音源・購読が二重起動しないライフサイクルにする。
 
-**契約テスト C12:** subscribe/unsubscribe、snapshot参照の安定、失敗通知、dispose後の無通知・無発音、古い非同期結果の破棄、連続する再生・停止・読込の順序をfake portで検証する。試聴、ジェスチャ中のヘッド、再生中の編集(第3.12節の表の各行)、トラックの切替(第3.9節)、クリップボード、キーボードでの編集、未保存の判定を、ランタイムの操作列で確認する。
+**契約テスト C12:** subscribe/unsubscribe、snapshot参照の安定、失敗通知、dispose後の無通知・無発音、古い非同期結果の破棄、連続する再生・停止・読込の順序をfake portで検証する。試聴、ジェスチャ中のヘッド、再生中の編集(第3.12節の表の各行)、トラックの切替(第3.9節)、クリップボード、キーボードでの編集、未保存の判定を、ランタイムの操作列で確認する。テンポ・拍子・調号の編集の対象位置と「変化点を追加」、表示値を変えない操作で変化点が生じないこと、配色の更新・保存・失敗時の継続・連続更新の保存順、配色と調号の更新で再生の予約を作り直さないことも確認する。
 
-P3Aでは配色設定の更新要求とスケール編集要求を区別し、snapshotに有効な配色設定を公開する。compositionから `TimelineDefaults` を注入し、照会・Scene・編集の位置計算・transportへ同じ値を渡す。ツールバーの表示値と実際の変化点の有無を区別し、表示・シーク・再生・無変更の失焦ではProject・履歴・未保存状態を変えない。明示的な追加要求では、表示中の既定値と同じ値でも変化点を作れるようにする。配色とスケールの更新だけでは再生Run・音声予約を作り直さない。P3B・P3Cも同じ設定の検証・保存経路へ接続し、書込失敗時の編集継続、連続更新の保存順、再起動後の復元を検証する。
-
-調号のUI操作は、拍子の編集と同じ `barLineAtOrBefore(project, editHead, timelineDefaults)` で追加・変更・削除の対象tickを求める。削除ボタンの有効性は、導出値の有無ではなく、そのtickの明示イベントの有無から決める。実在するtick 0の変化点の削除禁止は維持する。C12ではスナップOFFの小節途中からの追加・置換・削除、小節線ちょうどの操作、拍子未指定および拍子変更を含む小節、tick 0の削除禁止を検証する。未指定と既定値の明示追加のUndo/Redo、表示値を変えない操作で変化点が生じないこと、操作後も編集ヘッド・ノート・選択を保つことを確認する。
+配色の更新要求とスケールの編集要求は別の意図にする。compositionから `TimelineDefaults` を注入し、照会・Scene・編集の位置計算・transportへ同じ値を渡す。ツールバーの表示値と実際の変化点の有無を区別し、表示・シーク・再生・無変更の失焦ではProject・履歴・未保存状態を変えない。スナップショットのテンポ・拍子・調号は、対象位置に明示イベントがあるか(`hasPoint`)と、削除できるか(`isChangePoint`、tick 0では偽)を持つ。拍子と調号の対象位置は `barLineAtOrBefore(project, editHead, timelineDefaults)` で求める。配色の更新は `applyConfigPatch` を通して保存し、Projectと履歴に触れない。P3B・P3Cも同じ設定の検証・保存経路へ接続し、書込失敗時の編集継続、連続更新の保存順、再起動後の復元を検証する。
 
 ## 8. カスタマイザビリティの方針
 
@@ -1337,7 +1330,7 @@ P3Aでは配色設定の更新要求とスケール編集要求を区別し、sn
 | 時系列の既定値 | 未指定区間のテンポ・拍子・調号 | `TimelineDefaults`。compositionから純粋な計算へ渡し、Projectやファイルへ保存しない |
 | 操作設定 | キーマップ、グリッド、入力後の編集ヘッド、ドラッグ閾値 | `InteractionConfig`、`UserPreferences`。編集UIのないものは既定設定を注入する |
 | 表示設定 | 表示基底・シアー、縦横倍率の範囲、ノード径、ノートの端の当たり幅、ラベル、辺、余白、領域幅、表示有無 | `ViewConfig`。基底・シアーは新規入力の表示Xによる代表選択にも影響する。既存ノートは更新しない |
-| 配色 | 12ピッチクラスのOKLCHパレット、色源、スケール外の減光、ベロシティによる明暗、背景、輪郭、発光 | P3Aで `AppConfig.appearance` に利用者の選択を保存し、`ThemeConfig` 等の描画設定へ解決する。CSS変数とSceneは同じ設定から生成 |
+| 配色 | 12ピッチクラスのOKLCHパレット、色源、スケール外の減光、ベロシティによる明暗、背景、輪郭、発光 | `AppConfig.appearance` に利用者の選択を保存し、`ResolvedAppearance` へ解決する。CSS変数とSceneは同じ解決結果から生成 |
 | 音声 | 波形、ゲイン、エンベロープ、試聴の下限と上限の長さ、先読み幅・周期 | `AudioConfig`。音楽上のノート長と音源のリリースを混ぜない |
 | テスト用の値 | 数値計算の許容誤差、境界ケースのfixture値 | テストの名前付き定数。製品の音楽データに混ぜず、UXの数値評価とは切り離す |
 
@@ -1349,11 +1342,10 @@ P3Aでは配色設定の更新要求とスケール編集要求を区別し、sn
 
 ### 8.3 設定UIへの移行
 
-UIから変えられる設定は、入力後の編集ヘッド、スナップとグリッド、縦横の倍率、再生の追従、貼り付け先の切替、メトロノーム、ベロシティレーンの表示である。次の順に設定UIを追加する。
+UIから変えられる設定は、入力後の編集ヘッド、スナップとグリッド、縦横の倍率、再生の追従、貼り付け先の切替、メトロノーム、ベロシティレーンの表示と、配色の設定画面の項目(第8.4節)である。次の順に設定UIを追加する。
 
 | 段階 | 設定UI | 詳細 |
 | --- | --- | --- |
-| P3A | テーマ、ピッチクラス配色、ノートと発光の色源・減光・ベロシティ明暗 | 第8.4節。曲のスケール編集は設定UIから分けて同段階で提供する(第3.15節) |
 | P3B | コマンドIDに対するキーマップの編集 | 第8.5節 |
 | P3C | 境界ドラッグによる幅変更、鍵盤・トネッツ図の非表示 | 第8.6節 |
 | P4 | トネッツ図の表示基底・シアー | 第4.3〜4.5節。音楽データの基底・音律の変更とは別操作にする |
@@ -1362,11 +1354,11 @@ UIから変えられる設定は、入力後の編集ヘッド、スナップと
 
 設定は検証可能なデータと組込みの方針IDで表現し、任意のコード実行プラグインは扱わない。設定スキーマにもバージョンを付け、マスターとは別に移行する。
 
-### 8.4 色とテーマ(P3A、未実装)
+### 8.4 色とテーマ
 
-**保存と検証:** `AppConfig` v2に `appearance: AppearancePreferences` を追加する。利用者の指定と解決済みの `ThemeConfig` を分け、保存対象は指定値とする。テーマはダーク・ライトの組込みプリセットと、背景・文字・境界・グリッド・トラックパレット・選択輪郭等の色トークンの上書きを持つ。テーマを選び直すとその上書きを解除するが、12ピッチクラスの色とノートの表示方針は保つ。
+**保存と検証:** `AppConfig` v2の `appearance: AppearancePreferences` に利用者の指定を保存し、解決済みの `ThemeConfig` と分ける。テーマはダーク・ライトの組込みプリセットと、背景・文字・境界・グリッド・トラックパレット・選択輪郭等の色トークンの上書きを持つ。テーマを選び直すとその上書きを解除するが、12ピッチクラスの色とノートの表示方針は保つ。
 
-組込みテーマと係数は `composition/defaults.ts` から注入し、application/configが利用者の設定と合わせて `ResolvedAppearance` を作る。runtimeは同じ解決結果をSceneとsnapshotへ渡す。`ConfigPatch` に配色の更新を追加し、テーマの部分更新と12色の編集でも指定していない設定を保つ。起動時の不正値の補完と、UI更新時のパッチ全体の拒否を第7.10節の規則で使い分ける。
+組込みテーマと係数は `composition/defaults.ts` から注入し、application/configが利用者の設定と合わせて `ResolvedAppearance` を作る。runtimeは同じ解決結果をSceneとsnapshotへ渡す。配色のパッチはテーマの部分更新と12色の編集でも指定していない設定を保つ。起動時の不正値の補完と、UI更新時のパッチ全体の拒否を第7.10節の規則で使い分ける。起動時のパレットは12色をまとめて検証し、1色でも不正なら12色とも既定値へ戻す。色の混在を避けるためである。テーマ色の上書きはトークンごとに検証する。
 
 ```ts
 type OklchValue = Readonly<{ l: number; c: number; h: number; alpha: number }>;
@@ -1415,9 +1407,9 @@ type AppearancePreferences = Readonly<{
 
 選択と発光段階 `selected` の強調は、色をテーマの `selectionOutline` へOKLabで `selectedEmphasisRatio` だけ混ぜる。ラベル色は塗りのLが `labelLightnessThreshold` 以上なら `labelOnLight`、未満なら `labelOnDark` とする。ノートの輪郭は1つのノートに1本なので、非選択のノートには表示tickを含む描画区間のスタイルの輪郭色を使い、そのような区間がなければ先頭の区間を使う。
 
-ベロシティ明暗は `lightness` のとき、ノートとその発光のLに `r + (1-r) * (velocity-1)/126` を掛ける。`r` は `velocityMinLightnessRatio` で、色相と不透明度を変えない。低ベロシティでも輪郭と半発光を残す。既定はトラック色・ノートのスケール外減光OFF・ベロシティ明暗なしとし、鍵とノードは単色パレットと初期スケールの組合せから描く。単色はL 0.86、減光比は0.45で、スケール外の明るさは現在のクロマチックのノードの色に近い。具体的な色・係数は第8.2節の正本へ追加する。ベロシティを独立の色相源にする方式はP3Aの範囲に含めない。
+ベロシティ明暗は `lightness` のとき、ノートとその発光のLに `r + (1-r) * (velocity-1)/126` を掛ける。`r` は `velocityMinLightnessRatio` で、色相と不透明度を変えない。低ベロシティでも輪郭と半発光を残す。既定はトラック色・ノートのスケール外減光OFF・ベロシティ明暗なしとし、鍵とノードは単色パレットと初期スケールの組合せから描く。単色はL 0.86、減光比は0.45で、スケール外の明るさは以前のクロマチックのノードの色に近い。具体的な色・係数の正本は第8.2節のとおり `defaults.ts` である。ベロシティを独立の色相源にする方式は扱わない。
 
-設定画面の変更は確定のたびに反映して保存し、適用と取消の操作は持たない。数値入力は失焦かEnterで確定する。無効な値は拒否して入力前の表示へ戻す。
+**設定画面:** ツールバーの「配色」から開き、テーマ、テーマの色トークンとトラック色、ピッチクラスの12色とプリセット、ノートと発光の色源、スケール外の減光、ベロシティ明暗とその比を変える。プリセットのL・C・開始色相は画面の入力で与え、保存しない。変更は確定のたびに反映して保存し、適用と取消の操作は持たない。数値入力は失焦かEnterで確定する。無効な値は拒否して入力前の表示へ戻す。
 
 選択輪郭、発光の塗り、トネッツ図だけのサブ発光リング、プレビューの層は第3.4節の区別を保つ。色の選択肢によって発光の代表ノートや段階の優先順位を変えない。CSS変数は背景等の共通色に使い、音ごとの塗りはSceneのスタイルDTOを使う。白鍵・黒鍵やダイアトニック／クロマチックの固定色トークンによる音の塗り分けを、スケールとパレットからの解決へ置き換える。
 
@@ -1474,7 +1466,7 @@ UXと分析用途の有用性は、利用者本人が実際に触って判断す
 
 ### 10.1 実装済みの範囲
 
-P1とP2は完了した。次の範囲は実装済みで、`npm run check` と `npm run test:e2e` で検証している。
+P1、P2、P3Aは完了した。次の範囲は実装済みで、`npm run check` と `npm run test:e2e` で検証している。
 
 | 範囲 | 内容 | 契約 |
 | --- | --- | --- |
@@ -1484,14 +1476,16 @@ P1とP2は完了した。次の範囲は実装済みで、`npm run check` と `n
 | 音 | 試聴、再生・停止、再生ヘッドの強調、再生中の編集、ループ再生、メトロノーム | C07、C12 |
 | トラック | 編集対象、ロック、表示、ミュート、ソロ、トラックの管理 | C06、C07、C12 |
 | ベロシティ | レーン、棒の先端のドラッグ、カーブの描画、選択のマスク、キーボードでの増減 | C05、C06、C12 |
-| テンポと拍子 | 変化点の編集、時間軸の印 | C04、C07、C12 |
-| ファイル | マスターの保存と読込、新規作成、未保存の判定、自動保存、SMFの読み書きと補正、未対応MIDIイベントの保持、ファイルのドロップ | C08、C09、C12 |
-| 設定 | `UserPreferences` とキーマップの解決、検証、保存 | C10 |
+| テンポ・拍子・調号 | 明示イベントだけのマップと未指定区間の導出、変化点の編集と「変化点を追加」、時間軸の印、スケールの所属音 | C01、C02、C04、C06、C07、C12 |
+| 配色とスケール表示 | ピッチクラス色とプリセット、ダーク・ライトのテーマと色トークン、ノートと発光の色源、スケール外の減光、ベロシティ明暗、ノートとゴーストの色分割、表示tickの断面、配色の設定画面 | C06、C10、C12 |
+| ファイル | マスターの保存と読込(v3からの移行を含む)、新規作成、未保存の判定、自動保存、SMFの読み書きと補正、調号の交換、未対応MIDIイベントの保持、ファイルのドロップ | C08、C09、C12 |
+| 設定 | `UserPreferences`、配色、キーマップの解決、検証、保存 | C10 |
 | 外部入力 | Web MIDIのステップ入力 | C11、C12 |
 
 既知の制限は次のとおりである。
 
-- MIDI読込時にtick 0のテンポ・拍子がないと既定値をProjectへ追加し、書出しでも出力する。未指定、tick 0に既定値を明示、tick 480から初指定の3ケースで実際のSMF往復を確認した。未指定では2つのメタイベントが追加され、途中からの初指定でも先頭に2つ増える。P3Aで第7.9節のとおり修正する。
+- 配色の既定値とライトテーマの色はE2Eと手元のスクリーンショットでしか確認していない。見え方の判断は利用者が行う(U79、U81)。
+- 調と「変化点を追加」のボタンが増え、幅1280 pxの窓ではツールバーが3段に折り返す。
 - MIDI機器のステップ入力は、fakeの `MIDIAccess` でだけ確認している。実機の確認は利用者が行う。
 - 再生中の編集の音は、fakeの音声portの予約と取消で確認している。聴感の確認は利用者が行う。
 - 試聴は単音なので、ステップ入力で和音を押すと最後の音だけが鳴る。
@@ -1502,24 +1496,14 @@ P1とP2は完了した。次の範囲は実装済みで、`npm run check` と `n
 
 ### 10.2 今後の作業
 
-次の段階はP3Aで、P3A→P3B→P3C→P4の順に進める。表示スタイルとジェスチャの細かい修正は、第11節で保留中の判断も含めて随時扱う。段階の順序と設計は、利用者のフィードバックに応じて見直す。各段階の完了に、未着手の将来機能のテストを要求しない。
+次の段階はP3Bで、P3B→P3C→P4の順に進める。表示スタイルとジェスチャの細かい修正は、第11節で保留中の判断も含めて随時扱う。段階の順序と設計は、利用者のフィードバックに応じて見直す。各段階の完了に、未着手の将来機能のテストを要求しない。
 
 | 段階 | 作業と成果物 | 完了条件 |
 | --- | --- | --- |
-| P3A: 色とテーマのカスタマイズ | ダーク／ライトと色トークンの調整、OKLCHの12色とプリセット、ノート・発光の色源と明暗(`resolvePitchClassStyle`、`resolveNoteStyle`)。スケールの時系列、編集UI、マスター移行、MIDIメタイベントの読み書き、テンポ・拍子の自動補完の修正も含む(第3.15節、第5.4節、第7.8〜7.10節、第8.4節) | 未指定の調号・テンポ・拍子を曲データへ追加せず、明示指定との区別をマスター・MIDIの往復で保持する。転調によるノートの色分割と表示tickの断面、Undo/Redo、旧版読込を保証。配色変更で座標・ノート・発音・履歴が変化せず、鍵の形と3領域の対応を保つ。C01・C02・C04・C06・C08〜C10・C12と重要E2Eを通す |
 | P3B: キーマップのカスタマイズ | 割当の追加・削除・競合解消・既定値復帰、保存済みキーマップのUIへの接続(第8.5節) | 競合・IME・フォーカス文脈を検証し、設定を再起動後に復元する。C05・C10・C12と割当変更から実際の編集までのE2Eを通す |
 | P3C: 領域リサイズ | 境界ドラッグによる幅変更、鍵盤・トネッツ図の非表示と復帰、幅の保存・検証(第8.6節) | リサイズの確定・キャンセル、非表示と再表示、狭い窓と再起動後の復元を保証。音楽データ・共通Y・入力の時間換算を保ち、C06・C10・C12と重要E2Eを通す |
 | P4: 表示基底と音律の編集UI | トネッツ図の表示基底・シアーの設定、非12平均律、純正律、対数周波数の行配置、対応する鍵盤・入力方針、スケール・配色の非12平均律への適用、明示的な音律変更(`set-musical-space`)、保存座標の表示。優先度は低く、かなり先に行う(第4.5節) | 表示変更と音楽データの変更を区別し、投影能力・逆写像不能・MIDI出力方針を利用者が理解できる。座標の意味を保ったまま保存できる |
 | P5: スタンドアローン | Tauri採否の検証、ネイティブファイル・必要なMIDI port、CLI、DAWからの起動 | 対象OSで単独起動、CLIによるファイル指定、保存と再読込、REAPER等からの外部エディタ起動を実測 |
-
-P3A内の作業順は次のとおりで、各行で第9.1節の「公開型と契約→契約テスト→実装」を守る。最初に明示イベントと導出値の分離を3種類のマップへ適用し、スケールの永続化とMIDI交換へ接続する。既存の先頭tick 0の必須・空配列の拒否・読込時の既定イベント追加を期待するテストは、新しい契約の受理・往復・非変更の検証に置き換える。負のtick、不正値、重複、入力の不変性等の検証は維持する。
-
-| 順 | 作業 | 保証する契約 |
-| --- | --- | --- |
-| 1 | `ScaleDefinition`・`ScalePoint`・Project v4、3つのマップの空配列・途中からの初指定、`TimelineDefaults` と計算時の導出、所属音・時刻・小節・グリッド・transportの対応、`set-scale-map` と履歴、新規Projectの変更 | C01・C02・C04・C06・C07 |
-| 2 | マスターv4への移行、標準調号のSMF入出力、テンポ・拍子の読込時の自動追加の除去、明示イベントだけの書出し、自動保存と未指定状態の往復 | C08・C09・C12 |
-| 3 | 設定v2・OKLCH値・パレット・テーマの検証、色の純粋な解決、ノートとゴーストの描画区間・表示tickの断面への接続 | C10・C06 |
-| 4 | 配色設定と曲のスケール編集のUI、明示イベントだけの時間軸の印、再生中の表示と設定保存、未指定の表示と明示追加の区別 | C12、テーマ・配色の復元、スケール編集のUndo/Redo、転調をまたぐ色分割・断面・編集操作、未指定MIDIの読込・再生・マスター保存・再書出しのE2E |
 
 デスクトップ化の目標は外部エディタとしてのファイル指定起動と保存である。音声のホスト同期、DAW内部の埋込UI、VST/AU、プラグインブリッジは別の要件とする。
 
@@ -1557,12 +1541,13 @@ P3A内の作業順は次のとおりで、各行で第9.1節の「公開型と�
 | U68 | 実装済みの範囲では契約テストの項目の列挙を本文から外し、テストコードを正本とする。本文には番号と保証の要約だけを書く | 項目の大半は第3節と第7節の再掲で、二重に保守することになるため。列挙にしかなかった保証は要約に残した | 対抗案: 項目の列挙を残す。テストを読まずに保証の範囲を一覧できるが、本文が膨らむ。影響: 第7節の契約テストの段落 | 第12節 |
 | U69 | 既定値の一覧表を消し、`src/composition/defaults.ts` を正本とする | コードの写しで、ずれる余地があるため | 対抗案: 一覧表を残す。コードを読まずに値を確認できる。影響: 第8.2節 | 第12節 |
 | U73 | ノート・発光は共通の色源設定を持ち、ノート・棒・発光のスケール外減光も1つのスイッチにする。既定はトラック色・減光OFF | ノートと発光の対応を保ち、設定の組合せを抑えるため | 対抗案: ノート・本発光・サブ発光ごとに独立設定を持つ。影響: 設定v2、C06・C10 | 第3.4節、第8.4節 |
-| U74 | ベロシティ反映は任意の明度係数として色源と併用し、既定は無効。ベロシティ色相方式はP3Aに含めない | トラック／ピッチクラスの色の意味を保ったまま強弱を示すため | 対抗案: ベロシティを独立の色相源にする、ベロシティ表示を後回しにする | 第8.4節 |
+| U74 | ベロシティ反映は任意の明度係数として色源と併用し、既定は無効。ベロシティ色相方式は扱わない | トラック／ピッチクラスの色の意味を保ったまま強弱を示すため | 対抗案: ベロシティを独立の色相源にする、ベロシティ表示を後回しにする | 第8.4節 |
 | U75 | パレットは絶対ピッチクラスへの12色を保存する。テーマの選び直しはテーマの上書きだけを解除し、パレットと表示方針を保つ | 曲の転調・テーマ変更から音の色の意味を独立させるため | 対抗案: 主音に追随して色相を回す、テーマごとに別パレットを保存する | 第8.4節 |
 | U77 | リサイズは左側領域の希望幅を変え、ピアノロールが残りを使う。希望幅を保存し、最小幅も置けない窓では横スクロールする | 再表示・窓の拡大で元の幅へ戻し、狭い窓でも入力領域を確保するため | 対抗案: 比率で保存する、窓幅に応じて領域を自動で隠す。影響: 設定v3、レイアウト、C06・C10・C12 | 第8.6節 |
 | U78 | テンポ・拍子・調号に「変化点を追加」ボタンを置き、表示中の値のまま明示イベントを作る。値の入力は表示値と異なるときだけ変化点を作る | 失焦や表示だけで変化点を作らず、既定値と同じ明示指定も作れるようにするため | 対抗案: 入力欄のEnterを明示的な追加として扱う。ボタンは増えないが、無変更の確定と区別しにくい。影響: ツールバー、C12 | 第3.14節 |
 | U79 | 既定の鍵とノードはL 0.86の単色と減光比0.45で描く。白鍵形・黒鍵形の専用色を廃止し、スケール外の鍵は現在の黒鍵(L 0.12)より明るくなる。描画を見た利用者の判断まで保留する | 現在の黒鍵は暗くするには黒すぎるという要件の指摘に合わせ、鍵とノードを1つの規則にまとめるため | 対抗案: 減光比を下げて現在の黒鍵に近づける。影響: 既定の見た目 | 第8.4節 |
 | U80 | 配色の変更は確定のたびに反映して保存し、適用と取消の操作は持たない | 表示を見ながら調整でき、Projectと履歴に影響しないため | 対抗案: 設定画面に適用と取消を置く。影響: 設定画面 | 第8.4節 |
+| U81 | ライトテーマの色を決めた。選択の輪郭を暗い色にしたので、ライトでは選択と強い発光が暗い方向へ強調される。トラック色はダークと同じ色相でLとCをそろえた。描画を見た利用者の判断まで保留する | 明るい背景の上で選択と発光を見分けやすくするため | 対抗案: 選択の輪郭をダークと同じ白にする。影響: ライトテーマの見た目 | 第8.4節 |
 
 ## 12. 計画書の運用規則
 
