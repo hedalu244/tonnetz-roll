@@ -11,7 +11,10 @@ export type ColorFieldProps = Readonly<{
   label: string;
   color: OklchValue;
   alpha: boolean;
+  compact?: boolean;
   onChange: (color: OklchValue) => void;
+  onCommit?: (color: OklchValue) => void;
+  onCancel?: () => void;
   ranges: ColorPickerRanges;
   onPickerStateChange?: (close: (() => void) | null) => void;
 }>;

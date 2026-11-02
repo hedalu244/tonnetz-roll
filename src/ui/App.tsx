@@ -881,7 +881,7 @@ export function App({
           rows={snapshot.trackRows}
           width={viewConfig.trackPanelWidthPx}
           collapsedWidth={viewConfig.trackPanelCollapsedWidthPx}
-          trackPaletteLength={snapshot.appearance.theme.trackPalette.length}
+          colorPickerRanges={appearanceUiRanges}
           pasteToSourceTrack={snapshot.editor.session.pasteToSourceTrack}
           onIntent={onIntent}
         />

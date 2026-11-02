@@ -36,7 +36,7 @@ export function NumericField({
       setDraft(String(value));
       return;
     }
-    onCommit(parsed);
+    if (parsed !== value) onCommit(parsed);
     setDraft(String(value));
   }
 

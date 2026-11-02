@@ -1,15 +1,30 @@
-import { useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import type { PointerEvent as ReactPointerEvent } from 'react';
 import type { CSSProperties } from 'react';
 import type { TrackRow } from '../application/editor';
+import type { OklchValue } from '../application/config';
 import type { EditorIntent } from '../application/interaction';
 import { oklchCss } from './theme';
+import { ColorField } from './ColorField';
+import type { ColorPickerRanges } from './ColorField.types';
+
+function sameColor(left: OklchValue | null, right: OklchValue | null): boolean {
+  return (
+    left === right ||
+    (left !== null &&
+      right !== null &&
+      left.l === right.l &&
+      left.c === right.c &&
+      left.h === right.h &&
+      left.alpha === right.alpha)
+  );
+}
 
 export type TrackPanelProps = Readonly<{
   rows: readonly TrackRow[];
   width: number;
   collapsedWidth: number;
-  trackPaletteLength: number;
+  colorPickerRanges: ColorPickerRanges;
   pasteToSourceTrack: boolean;
   onIntent: (intent: EditorIntent) => void;
 }>;
@@ -18,7 +33,7 @@ export function TrackPanel({
   rows,
   width,
   collapsedWidth,
-  trackPaletteLength,
+  colorPickerRanges,
   pasteToSourceTrack,
   onIntent,
 }: TrackPanelProps) {
@@ -34,8 +49,29 @@ export function TrackPanel({
     pointerId: number;
     toIndex: number;
   }> | null>(null);
-  const paletteLength = Math.max(1, trackPaletteLength);
+  const [colorDraft, setColorDraft] = useState<Readonly<{
+    id: TrackRow['id'];
+    color: OklchValue;
+    colorIndex: number;
+    sourceColor: OklchValue | null;
+    sourceResolvedColor: OklchValue;
+  }> | null>(null);
   const pitchedCount = rows.filter((row) => !row.percussion).length;
+
+  useLayoutEffect(() => {
+    setColorDraft((draft) => {
+      if (draft === null) return null;
+      const row = rows.find(({ id }) => id === draft.id);
+      if (
+        row === undefined ||
+        row.colorIndex !== draft.colorIndex ||
+        !sameColor(row.color, draft.sourceColor) ||
+        !sameColor(row.resolvedColor, draft.sourceResolvedColor)
+      )
+        return null;
+      return draft;
+    });
+  }, [rows]);
 
   function beginRename(id: TrackRow['id'], value: string): void {
     editingId.current = id;
@@ -134,13 +170,10 @@ export function TrackPanel({
       </header>
       <div className="track-panel-rows" aria-label="トラック" ref={rowsElement}>
         {rows.map((row, index) => {
-          const color =
-            ((row.colorIndex % paletteLength) + paletteLength) % paletteLength;
           const colorStyle = {
-            '--note-color':
-              row.color === null
-                ? `var(--color-note-${color})`
-                : oklchCss(row.color),
+            '--note-color': oklchCss(
+              colorDraft?.id === row.id ? colorDraft.color : row.resolvedColor,
+            ),
           } as CSSProperties;
           const rowName = row.percussion
             ? `${row.name} (打楽器: 分析対象外)`
@@ -307,6 +340,56 @@ export function TrackPanel({
               )}
               {!collapsed && (
                 <div className="track-row-management">
+                  <ColorField
+                    label={row.name}
+                    color={
+                      colorDraft?.id === row.id
+                        ? colorDraft.color
+                        : row.resolvedColor
+                    }
+                    alpha
+                    compact
+                    ranges={colorPickerRanges}
+                    onChange={(color) =>
+                      setColorDraft({
+                        id: row.id,
+                        color,
+                        colorIndex: row.colorIndex,
+                        sourceColor: row.color,
+                        sourceResolvedColor: row.resolvedColor,
+                      })
+                    }
+                    onCommit={(color) => {
+                      if (
+                        row.color?.l !== color.l ||
+                        row.color?.c !== color.c ||
+                        row.color?.h !== color.h ||
+                        row.color?.alpha !== color.alpha
+                      )
+                        onIntent({
+                          type: 'set-track-color',
+                          trackId: row.id,
+                          color,
+                        });
+                      setColorDraft(null);
+                    }}
+                    onCancel={() => setColorDraft(null)}
+                  />
+                  <button
+                    type="button"
+                    aria-label={`${row.name} を自動色に戻す`}
+                    disabled={row.color === null}
+                    onClick={() => {
+                      setColorDraft(null);
+                      onIntent({
+                        type: 'set-track-color',
+                        trackId: row.id,
+                        color: null,
+                      });
+                    }}
+                  >
+                    自動色
+                  </button>
                   <select
                     aria-label={`${row.name} のチャンネル`}
                     value={row.midiChannel + 1}

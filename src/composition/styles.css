@@ -441,6 +441,10 @@ dialog h2 {
   font-size: 12px;
 }
 
+.appearance-color-editor--compact .appearance-color-name {
+  display: none;
+}
+
 .appearance-color-swatch {
   display: block;
   width: 28px;
@@ -509,6 +513,11 @@ dialog h2 {
 .appearance-number-field input {
   width: 100%;
   min-width: 0;
+  color: var(--color-text);
+  background: var(--color-background);
+  border: 1px solid var(--color-grid-line);
+  border-radius: 3px;
+  font: inherit;
   font-variant-numeric: tabular-nums;
 }
 
@@ -845,7 +854,12 @@ dialog h2 {
 .track-row-management {
   display: flex;
   grid-column: 2 / -1;
+  min-width: 0;
   gap: 4px;
+}
+
+.track-row-management .appearance-color-editor--compact {
+  flex: 0 0 28px;
 }
 
 .track-row-management select {

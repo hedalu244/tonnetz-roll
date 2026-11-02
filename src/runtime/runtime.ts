@@ -413,7 +413,11 @@ export function createEditor(
       editor,
       scene: makeScene(),
       appearance: settings.appearance,
-      trackRows: trackRows(editor.project, editor.session),
+      trackRows: trackRows(
+        editor.project,
+        editor.session,
+        settings.appearance.theme,
+      ),
       gridRounded: gridRoundsToTicks(grid),
       gestureActive: isGestureActive(),
       playing: isPlaying(),

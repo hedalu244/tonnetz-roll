@@ -7,6 +7,8 @@ import type {
   TrackView,
 } from '../../core/model';
 import { DEFAULT_TRACK_VIEW, isPercussionTrack } from '../../core/model';
+import type { ResolvedAppearance } from '../config';
+import { resolveTrackColor } from '../config';
 import type { EditorSession } from './session';
 
 export type { TrackView } from './session';
@@ -78,6 +80,7 @@ export type TrackRow = Readonly<{
   midiChannel: number;
   colorIndex: number;
   color: OklchColor | null;
+  resolvedColor: OklchColor;
   percussion: boolean;
   editTarget: boolean;
   visible: boolean;
@@ -89,16 +92,21 @@ export type TrackRow = Readonly<{
 export function trackRows(
   project: Project,
   session: EditorSession,
+  theme: ResolvedAppearance['theme'],
 ): readonly TrackRow[] {
   return Object.freeze(
     project.tracks.map((track) => {
       const view = trackViewOf(session, track.id);
+      const resolved = resolveTrackColor(track, theme);
       return Object.freeze({
         id: track.id,
         name: track.name,
         midiChannel: track.midiChannel,
         colorIndex: track.colorIndex,
         color: track.color,
+        resolvedColor: resolved.ok
+          ? resolved.value
+          : (track.color ?? theme.trackPalette[0]!),
         percussion: isPercussionTrack(track),
         editTarget: track.id === session.editTrackId,
         visible: view.visible,

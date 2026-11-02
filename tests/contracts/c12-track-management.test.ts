@@ -379,6 +379,10 @@ describe('C12 track management', () => {
     expect(
       editor.getSnapshot().trackRows.find(({ id }) => id === drums.id)?.color,
     ).toEqual({ l: 0.66, c: 0.21, h: 30, alpha: 0.8 });
+    expect(
+      editor.getSnapshot().trackRows.find(({ id }) => id === drums.id)
+        ?.resolvedColor,
+    ).toEqual({ l: 0.66, c: 0.21, h: 30, alpha: 0.8 });
     dispatch(editor, 'shortcut', { command: 'undo' });
     expect(
       editor

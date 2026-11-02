@@ -11,7 +11,10 @@ export function ColorField({
   label,
   color,
   alpha,
+  compact = false,
   onChange,
+  onCommit,
+  onCancel,
   ranges,
   onPickerStateChange,
 }: ColorFieldProps) {
@@ -21,13 +24,57 @@ export function ColorField({
   >({ top: 0, left: 0 });
   const pickerRoot = useRef<HTMLDivElement>(null);
   const swatch = useRef<HTMLButtonElement>(null);
+  const rangeStart = useRef<OklchValue | null>(null);
+  const rangeLatest = useRef<OklchValue>(color);
+  const rangeKeyActive = useRef(false);
+  const rangeKey = useRef<string | null>(null);
+  const rangePointerActive = useRef(false);
+  const rangePointerId = useRef<number | null>(null);
+  const cancelRange = useCallback((): void => {
+    const wasActive = rangeStart.current !== null;
+    rangeStart.current = null;
+    rangeKeyActive.current = false;
+    rangeKey.current = null;
+    rangePointerActive.current = false;
+    rangePointerId.current = null;
+    if (wasActive) onCancel?.();
+  }, [onCancel]);
+  const finishRange = (): void => {
+    const start = rangeStart.current;
+    const latest = rangeLatest.current;
+    rangeStart.current = null;
+    rangeKeyActive.current = false;
+    rangeKey.current = null;
+    rangePointerActive.current = false;
+    rangePointerId.current = null;
+    if (
+      onCommit !== undefined &&
+      (color.l !== latest.l ||
+        color.c !== latest.c ||
+        color.h !== latest.h ||
+        color.alpha !== latest.alpha)
+    ) {
+      onCancel?.();
+      return;
+    }
+    if (
+      onCommit !== undefined &&
+      start !== null &&
+      (start.l !== latest.l ||
+        start.c !== latest.c ||
+        start.h !== latest.h ||
+        start.alpha !== latest.alpha)
+    )
+      onCommit(latest);
+  };
   const closePicker = useCallback(
     (restoreFocus: boolean): void => {
+      cancelRange();
       setPickerOpen(false);
       onPickerStateChange?.(null);
       if (restoreFocus) swatch.current?.focus();
     },
-    [onPickerStateChange],
+    [cancelRange, onPickerStateChange],
   );
 
   useEffect(() => {
@@ -39,8 +86,14 @@ export function ColorField({
         !swatch.current?.contains(event.target)
       ) {
         const activeElement = document.activeElement;
+        const range =
+          activeElement instanceof HTMLInputElement &&
+          activeElement.type === 'range' &&
+          pickerRoot.current?.contains(activeElement);
+        if (range) cancelRange();
         if (
           activeElement instanceof HTMLInputElement &&
+          activeElement.type === 'number' &&
           pickerRoot.current?.contains(activeElement)
         )
           activeElement.blur();
@@ -49,10 +102,18 @@ export function ColorField({
     };
     document.addEventListener('pointerdown', onPointerDown);
     return () => document.removeEventListener('pointerdown', onPointerDown);
-  }, [closePicker, pickerOpen]);
+  }, [cancelRange, closePicker, pickerOpen]);
 
   const change = (key: keyof OklchValue, value: number): void => {
-    onChange(Object.freeze({ ...color, [key]: value }));
+    const next = Object.freeze({ ...color, [key]: value });
+    rangeLatest.current = next;
+    onChange(next);
+    if (
+      onCommit !== undefined &&
+      rangeStart.current === null &&
+      color[key] !== value
+    )
+      onCommit(next);
   };
   const previewStyle: CSSProperties = { background: oklchCss(color) };
   const colorRanges = [
@@ -70,7 +131,7 @@ export function ColorField({
 
   return (
     <div
-      className="appearance-color-editor"
+      className={`appearance-color-editor${compact ? ' appearance-color-editor--compact' : ''}`}
       onKeyDown={(event) => {
         if (!pickerOpen || event.key !== 'Escape') return;
         event.preventDefault();
@@ -89,6 +150,7 @@ export function ColorField({
         aria-expanded={pickerOpen}
         onClick={() => {
           const next = !pickerOpen;
+          if (!next) cancelRange();
           if (next && swatch.current !== null) {
             const bounds = swatch.current.getBoundingClientRect();
             setPickerPosition({
@@ -128,6 +190,56 @@ export function ColorField({
                 max={range.max}
                 step={range.step}
                 value={color[key]}
+                onPointerDown={(event) => {
+                  rangeStart.current = color;
+                  rangeLatest.current = color;
+                  rangePointerActive.current = true;
+                  rangePointerId.current = event.pointerId;
+                  event.currentTarget.setPointerCapture(event.pointerId);
+                }}
+                onPointerUp={(event) => {
+                  if (rangePointerId.current === event.pointerId) finishRange();
+                }}
+                onPointerCancel={(event) => {
+                  if (rangePointerId.current === event.pointerId) cancelRange();
+                }}
+                onLostPointerCapture={(event) => {
+                  if (rangePointerId.current === event.pointerId) cancelRange();
+                }}
+                onKeyDown={(event) => {
+                  if (event.key === 'Escape') {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    cancelRange();
+                    closePicker(true);
+                    return;
+                  }
+                  if (
+                    ![
+                      'ArrowLeft',
+                      'ArrowRight',
+                      'ArrowUp',
+                      'ArrowDown',
+                      'Home',
+                      'End',
+                      'PageUp',
+                      'PageDown',
+                    ].includes(event.key)
+                  )
+                    return;
+                  if (!rangeKeyActive.current) {
+                    rangeStart.current = color;
+                    rangeLatest.current = color;
+                    rangeKeyActive.current = true;
+                    rangeKey.current = event.key;
+                  }
+                }}
+                onKeyUp={(event) => {
+                  if (rangeKey.current === event.key) finishRange();
+                }}
+                onBlur={() => {
+                  if (rangeKeyActive.current) cancelRange();
+                }}
                 onChange={(event) =>
                   change(key, Number(event.currentTarget.value))
                 }
@@ -137,7 +249,11 @@ export function ColorField({
                 value={color[key]}
                 {...(key === 'l' || key === 'alpha' ? { min: 0, max: 1 } : {})}
                 {...(key === 'c' ? { min: 0 } : {})}
-                onCommit={(value) => change(key, value)}
+                onCommit={(value) => {
+                  const next = Object.freeze({ ...color, [key]: value });
+                  onChange(next);
+                  if (onCommit !== undefined) onCommit(next);
+                }}
               />
             </div>
           ))}

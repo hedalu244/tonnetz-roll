@@ -26,7 +26,8 @@ export function useShortcuts({
     const onKeyDown = (event: KeyboardEvent) => {
       if (
         event.target instanceof Element &&
-        event.target.closest('dialog[open]') !== null
+        (event.target.closest('dialog[open]') !== null ||
+          event.target.closest('.appearance-color-editor') !== null)
       )
         return;
       if (gestureActive && event.key === 'Alt') {

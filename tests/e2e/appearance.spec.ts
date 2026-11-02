@@ -1,5 +1,44 @@
 import { expect, test } from '@playwright/test';
+import type { Page } from '@playwright/test';
 import { colorHueDifference } from './color-hue';
+import { smfBytes, smfEvent, smfTrack } from '../fixtures/smf';
+
+function reviewMidi(): Uint8Array {
+  return smfBytes(
+    [
+      smfTrack(
+        smfEvent.trackName(0, 'Melody'),
+        smfEvent.noteOn(0, 0, 60, 96),
+        smfEvent.noteOff(960, 0, 60),
+      ),
+      smfTrack(
+        smfEvent.trackName(0, 'Harmony'),
+        smfEvent.noteOn(0, 1, 64, 88),
+        smfEvent.noteOff(960, 1, 64),
+      ),
+    ],
+    { format: 1, ppq: 480 },
+  );
+}
+
+async function openReviewMidi(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    Object.defineProperty(window, 'showOpenFilePicker', {
+      value: undefined,
+      configurable: true,
+    });
+  });
+  await page.getByText('ファイル', { exact: true }).click();
+  const chooserPromise = page.waitForEvent('filechooser');
+  await page.getByRole('button', { name: 'MIDI読み込み' }).click();
+  const chooser = await chooserPromise;
+  await chooser.setFiles({
+    name: 'review.mid',
+    mimeType: 'audio/midi',
+    buffer: Buffer.from(reviewMidi()),
+  });
+  await expect(page.locator('.piano-note')).toHaveCount(2);
+}
 
 async function openAppearance(page: import('@playwright/test').Page) {
   await page.getByRole('button', { name: '配色' }).click();
@@ -560,18 +599,23 @@ test('profiles apply together while preserving the selected theme', async ({
   page,
 }, testInfo) => {
   await page.goto('/');
-  const dialog = await openAppearance(page);
+  await openReviewMidi(page);
+  let dialog = await openAppearance(page);
+  await dialog.getByRole('button', { name: '閉じる' }).click();
   await page.screenshot({
-    path: testInfo.outputPath('appearance-scale-profile.png'),
+    path: testInfo.outputPath('p3a-04-review/appearance-scale-profile.png'),
     fullPage: true,
   });
+  dialog = await openAppearance(page);
   await dialog.getByLabel('テーマ').selectOption('light');
   await dialog.getByLabel('音の配色全体').selectOption('pitch-class');
   await dialog.getByRole('button', { name: '配色全体を適用' }).click();
+  await dialog.getByRole('button', { name: '閉じる' }).click();
   await page.screenshot({
-    path: testInfo.outputPath('appearance-analysis-profile.png'),
+    path: testInfo.outputPath('p3a-04-review/appearance-analysis-profile.png'),
     fullPage: true,
   });
+  dialog = await openAppearance(page);
   await expect(dialog.getByLabel('テーマ')).toHaveValue('light');
   await expect(target(dialog, '鍵盤').getByLabel('鍵盤の色源')).toHaveValue(
     'pitch-class',
@@ -589,6 +633,35 @@ test('profiles apply together while preserving the selected theme', async ({
       page.evaluate(() => localStorage.getItem('tonnetz-roll.settings')),
     )
     .toContain('"background":{"source":"pitch-class"');
+  await target(dialog, 'トネッツ')
+    .getByLabel('トネッツの色源')
+    .selectOption('solid');
+  await target(dialog, 'ノート')
+    .getByLabel('ノートの色源')
+    .selectOption('solid');
+  await target(dialog, '共通発光')
+    .getByLabel('共通発光の色源')
+    .selectOption('track');
+  await expect(target(dialog, '鍵盤').getByLabel('鍵盤の色源')).toHaveValue(
+    'pitch-class',
+  );
+  await expect(
+    target(dialog, 'トネッツ').getByLabel('トネッツの色源'),
+  ).toHaveValue('solid');
+  await expect(target(dialog, 'ノート').getByLabel('ノートの色源')).toHaveValue(
+    'solid',
+  );
+  await expect(
+    target(dialog, '共通発光').getByLabel('共通発光の色源'),
+  ).toHaveValue('track');
+  await dialog.getByRole('button', { name: '閉じる' }).click();
+  await page.screenshot({
+    path: testInfo.outputPath(
+      'p3a-04-review/appearance-independent-sources.png',
+    ),
+    fullPage: true,
+  });
+  dialog = await openAppearance(page);
   await dialog.getByLabel('音の配色全体').selectOption('track-glow');
   await dialog.getByRole('button', { name: '配色全体を適用' }).click();
   await expect(target(dialog, 'ノート').getByLabel('ノートの色源')).toHaveValue(

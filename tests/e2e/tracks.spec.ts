@@ -198,6 +198,411 @@ test('adds, renames, reorders, deletes a track, and restores it with undo', asyn
   ).toBeVisible();
 });
 
+test('edits track color through the shared picker with one undo step', async ({
+  page,
+}, testInfo) => {
+  await page.addInitScript(() => {
+    let savedText = '';
+    const handle = {
+      getFile: async () => new File([savedText], 'Untitled.tonnetz.json'),
+      createWritable: async () => ({
+        write: async (bytes: Uint8Array) => {
+          savedText = new TextDecoder().decode(bytes);
+          document.documentElement.dataset.savedProject = savedText;
+        },
+        close: async () => undefined,
+      }),
+      queryPermission: async () => 'granted',
+      requestPermission: async () => 'granted',
+    };
+    Object.defineProperty(window, 'showSaveFilePicker', {
+      configurable: true,
+      value: async () => handle,
+    });
+    Object.defineProperty(window, 'showOpenFilePicker', {
+      configurable: true,
+      value: async () => [handle],
+    });
+  });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'トラックを追加' }).click();
+  const row = page.locator('.track-row').filter({
+    has: page.getByRole('button', { name: 'Track 2 の色を選ぶ' }),
+  });
+  const swatch = row.getByRole('button', { name: 'Track 2 の色を選ぶ' });
+  const automatic = row.getByRole('button', { name: 'Track 2 を自動色に戻す' });
+  const before = await row.evaluate((element) =>
+    getComputedStyle(element).getPropertyValue('--note-color'),
+  );
+
+  await swatch.click();
+  const picker = page.getByRole('dialog', { name: 'Track 2 の色選択' });
+  const chroma = picker.getByRole('spinbutton', {
+    name: 'Track 2 の C 数値',
+  });
+  await expect(picker).toBeVisible();
+  await page.screenshot({
+    path: testInfo.outputPath('p3a-04-review/track-picker.png'),
+    fullPage: true,
+  });
+  await chroma.fill('0.55');
+  await page.screenshot({
+    path: testInfo.outputPath('p3a-04-review/track-picker-numeric.png'),
+    fullPage: true,
+  });
+  await chroma.press('Enter');
+  await expect(automatic).toBeEnabled();
+  await expect
+    .poll(() =>
+      row.evaluate((element) =>
+        getComputedStyle(element).getPropertyValue('--note-color'),
+      ),
+    )
+    .not.toBe(before);
+
+  await page.getByText('ファイル', { exact: true }).click();
+  await page.getByRole('button', { name: '保存', exact: true }).click();
+  const serialized = await page
+    .locator('html')
+    .getAttribute('data-saved-project');
+  expect(serialized).not.toBeNull();
+  const savedProject = JSON.parse(serialized ?? 'null') as {
+    project: {
+      tracks: readonly { name: string; color: { c: number } | null }[];
+    };
+  };
+  expect(
+    savedProject.project.tracks.find(({ name }) => name === 'Track 2')?.color
+      ?.c,
+  ).toBe(0.55);
+
+  await page.getByRole('button', { name: 'Undo', exact: true }).click();
+  await expect(automatic).toBeDisabled();
+  expect(
+    await row.evaluate((element) =>
+      getComputedStyle(element).getPropertyValue('--note-color'),
+    ),
+  ).toBe(before);
+  await page.getByRole('button', { name: 'Redo', exact: true }).click();
+  await expect(automatic).toBeEnabled();
+  const redoneColor = await row.evaluate((element) =>
+    getComputedStyle(element).getPropertyValue('--note-color'),
+  );
+  expect(redoneColor).not.toBe(before);
+  await swatch.click();
+  const updatedChroma = page.getByRole('spinbutton', {
+    name: 'Track 2 の C 数値',
+  });
+  await updatedChroma.fill('0.56');
+  await updatedChroma.press('Enter');
+  await expect(automatic).toBeEnabled();
+  const autosavedColor = await row.evaluate((element) =>
+    getComputedStyle(element).getPropertyValue('--note-color'),
+  );
+
+  await page.waitForFunction(
+    () =>
+      new Promise<boolean>((resolve) => {
+        const opening = indexedDB.open('tonnetz-roll');
+        opening.onerror = () => resolve(false);
+        opening.onsuccess = () => {
+          const database = opening.result;
+          if (!database.objectStoreNames.contains('autosave')) {
+            database.close();
+            resolve(false);
+            return;
+          }
+          const request = database
+            .transaction('autosave', 'readonly')
+            .objectStore('autosave')
+            .get('current');
+          request.onsuccess = () => {
+            const record = request.result as { text?: unknown } | undefined;
+            if (typeof record?.text !== 'string') {
+              database.close();
+              resolve(false);
+              return;
+            }
+            const saved = JSON.parse(record.text) as {
+              project: {
+                tracks: readonly {
+                  name: string;
+                  color: { c: number } | null;
+                }[];
+              };
+            };
+            database.close();
+            resolve(
+              saved.project.tracks.some(
+                ({ name, color }) => name === 'Track 2' && color?.c === 0.56,
+              ),
+            );
+          };
+          request.onerror = () => {
+            database.close();
+            resolve(false);
+          };
+        };
+      }),
+  );
+  expect(autosavedColor).not.toBe(redoneColor);
+  await page.getByText('ファイル', { exact: true }).click();
+  await page.getByRole('button', { name: '開く', exact: true }).click();
+  const replaceDialog = page.getByRole('dialog');
+  await expect(replaceDialog).toContainText('保存していない変更があります');
+  await page.getByRole('button', { name: '続行', exact: true }).click();
+  await expect
+    .poll(() =>
+      row.evaluate((element) =>
+        getComputedStyle(element).getPropertyValue('--note-color'),
+      ),
+    )
+    .toBe(redoneColor);
+  await page.getByRole('button', { name: 'Track 2 を自動色に戻す' }).click();
+  await expect(
+    page.getByRole('button', { name: 'Track 2 を自動色に戻す' }),
+  ).toBeDisabled();
+});
+
+test('cancels an unfinished track color range without creating history', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'トラックを追加' }).click();
+  const row = page.locator('.track-row').filter({
+    has: page.getByRole('button', { name: 'Track 2 の色を選ぶ' }),
+  });
+  const swatch = row.getByRole('button', { name: 'Track 2 の色を選ぶ' });
+  const before = await row.evaluate((element) =>
+    getComputedStyle(element).getPropertyValue('--note-color'),
+  );
+  await swatch.click();
+  const slider = page.getByRole('slider', {
+    name: 'Track 2 の L スライダー',
+  });
+  const bounds = await slider.boundingBox();
+  if (bounds === null) throw new Error('track lightness range is not visible');
+  await page.mouse.move(bounds.x + 12, bounds.y + bounds.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(
+    bounds.x + bounds.width * 0.85,
+    bounds.y + bounds.height / 2,
+  );
+  await expect
+    .poll(() =>
+      row.evaluate((element) =>
+        getComputedStyle(element).getPropertyValue('--note-color'),
+      ),
+    )
+    .not.toBe(before);
+  await page.keyboard.press('Escape');
+  await page.mouse.up();
+  await expect(
+    page.getByRole('dialog', { name: 'Track 2 の色選択' }),
+  ).toHaveCount(0);
+  await expect(swatch).toBeFocused();
+  await expect
+    .poll(() =>
+      row.evaluate((element) =>
+        getComputedStyle(element).getPropertyValue('--note-color'),
+      ),
+    )
+    .toBe(before);
+  await swatch.click();
+  const directSlider = page.getByRole('slider', {
+    name: 'Track 2 の H スライダー',
+  });
+  const directValue = Number(await directSlider.inputValue()) + 1;
+  await directSlider.evaluate((element, value) => {
+    const setter = Object.getOwnPropertyDescriptor(
+      HTMLInputElement.prototype,
+      'value',
+    )?.set;
+    if (setter === undefined) throw new Error('range value setter is missing');
+    setter.call(element, String(value));
+    element.dispatchEvent(new Event('input', { bubbles: true }));
+  }, directValue);
+  const automaticButton = page.getByRole('button', {
+    name: 'Track 2 を自動色に戻す',
+  });
+  await expect(automaticButton).toBeEnabled();
+  await page.getByRole('button', { name: 'Undo', exact: true }).click();
+  await expect(automaticButton).toBeDisabled();
+
+  await swatch.click();
+  const lightnessNumber = page.getByRole('spinbutton', {
+    name: 'Track 2 の L 数値',
+  });
+  await lightnessNumber.focus();
+  await page.locator('.track-panel-header h2').click();
+  await expect(
+    page.getByRole('button', { name: 'Track 2 を自動色に戻す' }),
+  ).toBeDisabled();
+
+  await swatch.click();
+  const keyboardSlider = page.getByRole('slider', {
+    name: 'Track 2 の L スライダー',
+  });
+  await keyboardSlider.focus();
+  await page.keyboard.down('ArrowRight');
+  await expect
+    .poll(() =>
+      row.evaluate((element) =>
+        getComputedStyle(element).getPropertyValue('--note-color'),
+      ),
+    )
+    .not.toBe(before);
+  await page.locator('.track-panel-header h2').click();
+  await page.keyboard.up('ArrowRight');
+  await expect(
+    page.getByRole('dialog', { name: 'Track 2 の色選択' }),
+  ).toHaveCount(0);
+  await expect
+    .poll(() =>
+      row.evaluate((element) =>
+        getComputedStyle(element).getPropertyValue('--note-color'),
+      ),
+    )
+    .toBe(before);
+  await swatch.click();
+  const committedSlider = page.getByRole('slider', {
+    name: 'Track 2 の L スライダー',
+  });
+  const committedBounds = await committedSlider.boundingBox();
+  if (committedBounds === null)
+    throw new Error('track lightness range is not visible');
+  await page.mouse.move(
+    committedBounds.x + 12,
+    committedBounds.y + committedBounds.height / 2,
+  );
+  await page.mouse.down();
+  await page.mouse.move(
+    committedBounds.x + committedBounds.width * 0.85,
+    committedBounds.y + committedBounds.height / 2,
+  );
+  await page.mouse.move(20, 20);
+  await page.mouse.up();
+  const automatic = page.getByRole('button', {
+    name: 'Track 2 を自動色に戻す',
+  });
+  await expect(automatic).toBeEnabled();
+  await page.getByRole('button', { name: 'Undo', exact: true }).click();
+  await expect(automatic).toBeDisabled();
+  await page.getByRole('button', { name: 'Redo', exact: true }).click();
+  await expect(automatic).toBeEnabled();
+  await page.getByRole('button', { name: 'Undo', exact: true }).click();
+  await expect(automatic).toBeDisabled();
+  await expect(
+    page.getByRole('button', { name: 'Track 2 を自動色に戻す' }),
+  ).toBeDisabled();
+  await swatch.focus();
+  await page.keyboard.press('Space');
+  await expect(
+    page.getByRole('button', { name: '再生', exact: true }),
+  ).toBeVisible();
+  await page.getByRole('button', { name: 'Undo', exact: true }).click();
+  await expect(page.locator('.track-row')).toHaveCount(1);
+});
+
+test('keeps playback scene unchanged during a range draft and follows theme only for automatic colors', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: '配色' }).click();
+  const appearance = page.getByRole('dialog', { name: '配色' });
+  await appearance.getByLabel('音の配色全体').selectOption('track-glow');
+  await appearance.getByRole('button', { name: '配色全体を適用' }).click();
+  await appearance.getByRole('button', { name: '閉じる' }).click();
+  await openMidi(page, tracksMidi(19200));
+
+  const melodyRow = page.locator('.track-row').filter({
+    has: page.getByRole('button', { name: 'Melody', exact: true }),
+  });
+  const harmonyRow = page.locator('.track-row').filter({
+    has: page.getByRole('button', { name: 'Harmony', exact: true }),
+  });
+  const harmonySwatch = harmonyRow.getByRole('button', {
+    name: 'Harmony の色を選ぶ',
+  });
+  const note = page.locator('.piano-note[data-midi="64"] .piano-note-shape');
+  const beforeNote = await note.evaluate(
+    (shape) => getComputedStyle(shape).fill,
+  );
+  const undo = page.getByRole('button', { name: 'Undo', exact: true });
+  await expect(undo).toBeDisabled();
+  const play = page.getByRole('button', { name: '再生', exact: true });
+  await play.click();
+  const stop = page.getByRole('button', { name: '停止', exact: true });
+  await expect(stop).toBeVisible();
+
+  await harmonySwatch.click();
+  const picker = page.getByRole('dialog', { name: 'Harmony の色選択' });
+  const lightness = picker.getByRole('slider', {
+    name: 'Harmony の L スライダー',
+  });
+  await lightness.focus();
+  const startValue = Number(await lightness.inputValue());
+  const titleBeforeDraft = await page.title();
+  await page.keyboard.down('ArrowRight');
+  await page.keyboard.down('ArrowRight');
+  await page.keyboard.down('ArrowRight');
+  await page.keyboard.down('ArrowRight');
+  await expect(lightness).not.toHaveValue(String(startValue));
+  await expect(undo).toBeDisabled({ timeout: 1000 });
+  const playHead = page.locator('.play-head-line');
+  const headBefore = await playHead.getAttribute('x1');
+  await expect
+    .poll(() => playHead.getAttribute('x1'), { timeout: 1500 })
+    .not.toBe(headBefore);
+  expect(await note.evaluate((shape) => getComputedStyle(shape).fill)).toBe(
+    beforeNote,
+  );
+  expect(await page.title()).toBe(titleBeforeDraft);
+  await expect(stop).toBeVisible();
+  await page.keyboard.up('ArrowRight');
+  await expect(undo).toBeEnabled();
+  await expect
+    .poll(() => note.evaluate((shape) => getComputedStyle(shape).fill))
+    .not.toBe(beforeNote);
+  await expect(stop).toBeVisible();
+
+  await undo.click();
+  await expect(undo).toBeDisabled();
+  await expect
+    .poll(() => note.evaluate((shape) => getComputedStyle(shape).fill))
+    .toBe(beforeNote);
+  await page.getByRole('button', { name: 'Redo', exact: true }).click();
+  await expect
+    .poll(() => note.evaluate((shape) => getComputedStyle(shape).fill))
+    .not.toBe(beforeNote);
+  const customColor = await harmonyRow.evaluate((row) =>
+    getComputedStyle(row).getPropertyValue('--note-color'),
+  );
+  const automaticColor = await melodyRow.evaluate((row) =>
+    getComputedStyle(row).getPropertyValue('--note-color'),
+  );
+
+  await page.getByRole('button', { name: '配色' }).click();
+  const appearanceAfterColor = page.getByRole('dialog', { name: '配色' });
+  await appearanceAfterColor.getByLabel('テーマ').selectOption('light');
+  await appearanceAfterColor.getByRole('button', { name: '閉じる' }).click();
+  await expect
+    .poll(() =>
+      harmonyRow.evaluate((row) =>
+        getComputedStyle(row).getPropertyValue('--note-color'),
+      ),
+    )
+    .toBe(customColor);
+  await expect
+    .poll(() =>
+      melodyRow.evaluate((row) =>
+        getComputedStyle(row).getPropertyValue('--note-color'),
+      ),
+    )
+    .not.toBe(automaticColor);
+  await stop.click();
+});
+
 test('manages tracks during playback while percussion controls stay disabled', async ({
   page,
 }) => {
