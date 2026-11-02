@@ -102,7 +102,7 @@ export type UserPreferences = Readonly<{
 }>;
 
 export type AppConfig = Readonly<{
-  version: 3;
+  version: 4;
   preferences: UserPreferences;
   keymap: Keymap;
   appearance: AppearancePreferences;
@@ -188,8 +188,8 @@ export type ThemeColorToken =
   | 'text'
   | 'mutedText'
   | 'gridLine'
-  | 'rowLight'
-  | 'rowDark'
+  | 'rowBackground'
+  | 'idleSurface'
   | 'keyboardBorder'
   | 'nodeBorder'
   | 'labelOnLight'
@@ -209,113 +209,154 @@ export type GlowOpacity = Readonly<{
 
 export type ThemeConfig = Readonly<{
   colors: ThemeColors;
-  notePalette: TrackPalette;
-  pitchBandOpacity: GlowOpacity;
-  keyboardBandOpacity: GlowOpacity;
-  previewNoteOpacity: number;
+  trackPalette: TrackPalette;
   selectedEmphasisRatio: number;
   labelLightnessThreshold: number;
 }>;
 
 export type ThemeOverrides = Readonly<{
   colors?: Partial<ThemeColors>;
-  notePalette?: TrackPalette;
+  trackPalette?: TrackPalette;
 }>;
 
-export type NoteColorSource = 'track' | 'pitch-class';
-export type VelocityShading = 'none' | 'lightness';
+export type SurfaceColorSource = 'solid' | 'pitch-class';
+export type NoteColorSource = SurfaceColorSource | 'track';
+export type AppearanceTarget =
+  'keyboard' | 'tonnetz' | 'background' | 'notes' | 'glow';
+export type VelocityMode = 'none' | 'lightness';
 export type ColorModulation = Readonly<{
   lightnessScale: number;
   lightnessOffset: number;
   chromaScale: number;
 }>;
-export type NoteAppearancePreset =
-  'classic' | 'pitch-lightness' | 'track-lightness';
-export type NoteAppearance = Omit<
-  AppearancePreferences,
-  'themePreset' | 'themeOverrides'
->;
-export type NoteAppearancePresets = Readonly<
-  Record<NoteAppearancePreset, NoteAppearance>
->;
+export type ScaleColorAdjustment = Readonly<{
+  enabled: boolean;
+  modulation: ColorModulation;
+}>;
+export type VelocityPreferences = Readonly<{
+  mode: VelocityMode;
+  minLightnessRatio: number;
+}>;
+export type ColorStylePreferences<Source extends NoteColorSource> = Readonly<{
+  source: Source;
+  solidColor: OklchValue | null;
+  modulation: ColorModulation;
+  outsideScale: ScaleColorAdjustment;
+  opacity: number;
+}>;
+export type NoteColorPreferences = ColorStylePreferences<NoteColorSource> &
+  Readonly<{
+    velocity: VelocityPreferences;
+    previewOpacity: number;
+  }>;
+export type GlowColorPreferences = ColorStylePreferences<NoteColorSource> &
+  Readonly<{
+    velocity: VelocityPreferences;
+    surfaceOpacity: GlowOpacity;
+    backgroundOpacity: GlowOpacity;
+  }>;
 export type AppearancePreferences = Readonly<{
   themePreset: ThemePreset;
   themeOverrides: ThemeOverrides;
   pitchClassColors: PitchClassPalette;
-  noteColorSource: NoteColorSource;
-  dimOutOfScaleNotes: boolean;
-  velocityShading: VelocityShading;
-  outsideScaleLightnessRatio: number;
-  velocityMinLightnessRatio: number;
-  dimOutOfScaleKeys: boolean;
-  outsideScaleChromaRatio: number;
-  idleModulation: ColorModulation;
-  glowModulation: ColorModulation;
-  backgroundTintOpacity: number;
+  keyboard: ColorStylePreferences<SurfaceColorSource>;
+  tonnetz: ColorStylePreferences<SurfaceColorSource>;
+  background: ColorStylePreferences<SurfaceColorSource>;
+  notes: NoteColorPreferences;
+  glow: GlowColorPreferences;
 }>;
+export type AppearanceProfile = Omit<
+  AppearancePreferences,
+  'themePreset' | 'themeOverrides'
+>;
+export type AppearanceProfileId = 'scale' | 'pitch-class' | 'track-glow';
+export type AppearanceProfiles = Readonly<
+  Record<AppearanceProfileId, AppearanceProfile>
+>;
 
+export type ColorStylePatch<Source extends NoteColorSource> = Readonly<{
+  source?: Source;
+  solidColor?: OklchValue | null;
+  modulation?: ColorModulation;
+  outsideScale?: Readonly<Partial<ScaleColorAdjustment>>;
+  opacity?: number;
+}>;
+export type NoteColorPatch = ColorStylePatch<NoteColorSource> &
+  Readonly<{
+    velocity?: Readonly<Partial<VelocityPreferences>>;
+    previewOpacity?: number;
+  }>;
+export type GlowColorPatch = ColorStylePatch<NoteColorSource> &
+  Readonly<{
+    velocity?: Readonly<Partial<VelocityPreferences>>;
+    surfaceOpacity?: Readonly<Partial<GlowOpacity>>;
+    backgroundOpacity?: Readonly<Partial<GlowOpacity>>;
+  }>;
 export type AppearancePatch = Readonly<{
   themePreset?: ThemePreset;
   themeOverrides?: ThemeOverrides;
   pitchClassColors?: PitchClassPalette;
-  noteColorSource?: NoteColorSource;
-  dimOutOfScaleNotes?: boolean;
-  velocityShading?: VelocityShading;
-  outsideScaleLightnessRatio?: number;
-  velocityMinLightnessRatio?: number;
-  dimOutOfScaleKeys?: boolean;
-  outsideScaleChromaRatio?: number;
-  idleModulation?: ColorModulation;
-  glowModulation?: ColorModulation;
-  backgroundTintOpacity?: number;
+  keyboard?: ColorStylePatch<SurfaceColorSource>;
+  tonnetz?: ColorStylePatch<SurfaceColorSource>;
+  background?: ColorStylePatch<SurfaceColorSource>;
+  notes?: NoteColorPatch;
+  glow?: GlowColorPatch;
 }>;
 
 export type ThemePresets = Readonly<Record<ThemePreset, ThemeConfig>>;
 export type ResolvedAppearance = Readonly<{
   themePreset: ThemePreset;
+  themeOverrides: ThemeOverrides;
   theme: ThemeConfig;
   pitchClassColors: PitchClassPalette;
-  noteColorSource: NoteColorSource;
-  dimOutOfScaleNotes: boolean;
-  velocityShading: VelocityShading;
-  outsideScaleLightnessRatio: number;
-  velocityMinLightnessRatio: number;
-  dimOutOfScaleKeys: boolean;
-  outsideScaleChromaRatio: number;
-  idleModulation: ColorModulation;
-  glowModulation: ColorModulation;
-  backgroundTintOpacity: number;
+  keyboard: ColorStylePreferences<SurfaceColorSource>;
+  tonnetz: ColorStylePreferences<SurfaceColorSource>;
+  background: ColorStylePreferences<SurfaceColorSource>;
+  notes: NoteColorPreferences;
+  glow: GlowColorPreferences;
+  solidColors: Readonly<Record<AppearanceTarget, OklchValue>>;
 }>;
 
-export type PitchClassStyleInput = Readonly<{
+export type SurfaceStyleInput = Readonly<{
   pitchClass: number;
   inScale: boolean;
 }>;
-export type PitchClassStyle = Readonly<{
+export type SurfaceStyle = Readonly<{
   fill: OklchValue;
   label: OklchValue;
+  opacity: number;
 }>;
 export type RowStyle = Readonly<{
   fill: OklchValue;
-  tint: OklchValue;
+  opacity: number;
 }>;
-export type GlowStyleLevel = 'none' | 'active' | 'selected';
+export type GlowStyleLevel = 'preview' | 'active' | 'selected';
 export type NoteStyleInput = Readonly<{
   pitchClass: number;
   inScale: boolean;
-  trackColorIndex: number;
   trackColor?: OklchValue | null | undefined;
   velocity: number;
   selected: boolean;
-  glowLevel: GlowStyleLevel;
   preview: boolean;
 }>;
 export type NoteStyle = Readonly<{
   fill: OklchValue;
-  glow: OklchValue;
   outline: OklchValue;
   label: OklchValue;
   opacity: number;
+}>;
+export type GlowStyleInput = Readonly<{
+  pitchClass: number;
+  inScale: boolean;
+  trackColor?: OklchValue | null | undefined;
+  velocity: number;
+  level: GlowStyleLevel;
+}>;
+export type GlowStyle = Readonly<{
+  fill: OklchValue;
+  label: OklchValue;
+  opacity: number;
+  backgroundOpacity: number;
 }>;
 export type StyleError = Readonly<{
   code: 'InvalidPitchClass' | 'InvalidColor' | 'InvalidStyleInput';

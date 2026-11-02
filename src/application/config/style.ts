@@ -2,336 +2,445 @@ import { err, makeOklchColor, ok } from '../../core/model';
 import type { Result, Track } from '../../core/model';
 import { normalizeHue, parseOklchValue } from './appearance';
 import type {
+  AppearanceTarget,
+  GlowStyle,
+  GlowStyleInput,
   NoteStyle,
   NoteStyleInput,
   OklchValue,
-  PitchClassStyle,
-  PitchClassStyleInput,
   ResolvedAppearance,
   RowStyle,
+  ScaleColorAdjustment,
   StyleError,
+  SurfaceStyle,
+  SurfaceStyleInput,
 } from './config';
 
-function styleError(code: StyleError['code'], message: string): StyleError {
+function failure(code: StyleError['code'], message: string): StyleError {
   return Object.freeze({ code, message });
 }
-
-function validPitchClass(value: number): boolean {
-  return Number.isInteger(value) && value >= 0 && value < 12;
+function validPc(pc: number): boolean {
+  return Number.isInteger(pc) && pc >= 0 && pc < 12;
 }
-
-function colorCopy(color: OklchValue): OklchValue {
+function copy(color: OklchValue): OklchValue {
   return Object.freeze({
-    l: color.l === 0 ? 0 : color.l,
-    c: color.c === 0 ? 0 : color.c,
-    h: color.h === 0 ? 0 : color.h,
-    alpha: color.alpha === 0 ? 0 : color.alpha,
+    l: color.l,
+    c: color.c,
+    h: color.h,
+    alpha: color.alpha,
   });
 }
-
+function validModulation(value: unknown): boolean {
+  if (value === null || typeof value !== 'object') return false;
+  const m = value as ResolvedAppearance['keyboard']['modulation'];
+  return (
+    Number.isFinite(m.lightnessScale) &&
+    m.lightnessScale >= 0 &&
+    m.lightnessScale <= 2 &&
+    Number.isFinite(m.lightnessOffset) &&
+    m.lightnessOffset >= -1 &&
+    m.lightnessOffset <= 1 &&
+    Number.isFinite(m.chromaScale) &&
+    m.chromaScale >= 0 &&
+    m.chromaScale <= 2
+  );
+}
+function invalidAppearance(a: ResolvedAppearance): boolean {
+  return (
+    !a ||
+    !a.theme ||
+    typeof a.theme !== 'object' ||
+    !a.theme.colors ||
+    typeof a.theme.colors !== 'object' ||
+    !a.pitchClassColors ||
+    !a.solidColors ||
+    !['dark', 'light'].includes(a.themePreset) ||
+    !Number.isFinite(a.theme.selectedEmphasisRatio) ||
+    a.theme.selectedEmphasisRatio < 0 ||
+    a.theme.selectedEmphasisRatio > 1 ||
+    !Number.isFinite(a.theme.labelLightnessThreshold) ||
+    a.theme.labelLightnessThreshold < 0 ||
+    a.theme.labelLightnessThreshold > 1
+  );
+}
+function validTarget(
+  prefs:
+    | ResolvedAppearance['keyboard']
+    | ResolvedAppearance['notes']
+    | ResolvedAppearance['glow'],
+  sourceOptions: readonly string[],
+): boolean {
+  if (!prefs || typeof prefs !== 'object') return false;
+  if (
+    !prefs.outsideScale ||
+    typeof prefs.outsideScale !== 'object' ||
+    !prefs.modulation ||
+    typeof prefs.modulation !== 'object'
+  )
+    return false;
+  if (
+    !sourceOptions.includes(prefs.source) ||
+    !Number.isFinite(prefs.opacity) ||
+    prefs.opacity < 0 ||
+    prefs.opacity > 1 ||
+    (prefs.solidColor !== null && parseOklchValue(prefs.solidColor) === null) ||
+    !validModulation(prefs.modulation) ||
+    typeof prefs.outsideScale.enabled !== 'boolean' ||
+    !validModulation(prefs.outsideScale.modulation)
+  )
+    return false;
+  if (
+    'velocity' in prefs &&
+    (!prefs.velocity ||
+      typeof prefs.velocity !== 'object' ||
+      !['none', 'lightness'].includes(prefs.velocity.mode) ||
+      !Number.isFinite(prefs.velocity.minLightnessRatio) ||
+      prefs.velocity.minLightnessRatio <= 0 ||
+      prefs.velocity.minLightnessRatio > 1)
+  )
+    return false;
+  if (sourceOptions.includes('track') && !('velocity' in prefs)) return false;
+  if (
+    'previewOpacity' in prefs &&
+    (!Number.isFinite(prefs.previewOpacity) ||
+      prefs.previewOpacity < 0 ||
+      prefs.previewOpacity > 1)
+  )
+    return false;
+  if (
+    sourceOptions.includes('track') &&
+    !('surfaceOpacity' in prefs) &&
+    !('previewOpacity' in prefs)
+  )
+    return false;
+  if ('surfaceOpacity' in prefs) {
+    if (
+      !prefs.surfaceOpacity ||
+      typeof prefs.surfaceOpacity !== 'object' ||
+      !prefs.backgroundOpacity ||
+      typeof prefs.backgroundOpacity !== 'object'
+    )
+      return false;
+    for (const level of ['preview', 'active', 'selected'] as const)
+      if (
+        !Number.isFinite(prefs.surfaceOpacity[level]) ||
+        prefs.surfaceOpacity[level] < 0 ||
+        prefs.surfaceOpacity[level] > 1 ||
+        !Number.isFinite(prefs.backgroundOpacity[level]) ||
+        prefs.backgroundOpacity[level] < 0 ||
+        prefs.backgroundOpacity[level] > 1
+      )
+        return false;
+  }
+  return true;
+}
 function modulate(
   color: OklchValue,
-  modulation: ResolvedAppearance['idleModulation'],
+  modulation: ResolvedAppearance['keyboard']['modulation'],
 ): OklchValue | null {
-  if (
-    !Number.isFinite(modulation.lightnessScale) ||
-    modulation.lightnessScale < 0 ||
-    modulation.lightnessScale > 2 ||
-    !Number.isFinite(modulation.lightnessOffset) ||
-    modulation.lightnessOffset < -1 ||
-    modulation.lightnessOffset > 1 ||
-    !Number.isFinite(modulation.chromaScale) ||
-    modulation.chromaScale < 0 ||
-    modulation.chromaScale > 2
-  )
-    return null;
-  const lightness = Math.max(
+  if (!validModulation(modulation)) return null;
+  const l = Math.max(
     0,
     Math.min(
       1,
       color.l * modulation.lightnessScale + modulation.lightnessOffset,
     ),
   );
-  const chroma = color.c * modulation.chromaScale;
-  if (!Number.isFinite(lightness) || !Number.isFinite(chroma)) return null;
-  return colorCopy({ ...color, l: lightness, c: chroma });
+  const c = color.c * modulation.chromaScale;
+  return Number.isFinite(l) && Number.isFinite(c)
+    ? copy({ ...color, l, c })
+    : null;
 }
-
-function invalidAppearance(appearance: ResolvedAppearance): boolean {
-  const validModulation = (
-    modulation: ResolvedAppearance['idleModulation'],
-  ): boolean =>
-    Number.isFinite(modulation.lightnessScale) &&
-    modulation.lightnessScale >= 0 &&
-    modulation.lightnessScale <= 2 &&
-    Number.isFinite(modulation.lightnessOffset) &&
-    modulation.lightnessOffset >= -1 &&
-    modulation.lightnessOffset <= 1 &&
-    Number.isFinite(modulation.chromaScale) &&
-    modulation.chromaScale >= 0 &&
-    modulation.chromaScale <= 2;
-  return (
-    !validModulation(appearance.idleModulation) ||
-    !validModulation(appearance.glowModulation) ||
-    typeof appearance.dimOutOfScaleKeys !== 'boolean' ||
-    typeof appearance.dimOutOfScaleNotes !== 'boolean' ||
-    !Number.isFinite(appearance.outsideScaleLightnessRatio) ||
-    appearance.outsideScaleLightnessRatio <= 0 ||
-    appearance.outsideScaleLightnessRatio >= 1 ||
-    !Number.isFinite(appearance.outsideScaleChromaRatio) ||
-    appearance.outsideScaleChromaRatio < 0 ||
-    appearance.outsideScaleChromaRatio > 1 ||
-    !Number.isFinite(appearance.velocityMinLightnessRatio) ||
-    appearance.velocityMinLightnessRatio <= 0 ||
-    appearance.velocityMinLightnessRatio > 1 ||
-    !Number.isFinite(appearance.backgroundTintOpacity) ||
-    appearance.backgroundTintOpacity < 0 ||
-    appearance.backgroundTintOpacity > 1 ||
-    !Number.isFinite(appearance.theme.selectedEmphasisRatio) ||
-    appearance.theme.selectedEmphasisRatio < 0 ||
-    appearance.theme.selectedEmphasisRatio > 1 ||
-    !Number.isFinite(appearance.theme.labelLightnessThreshold) ||
-    appearance.theme.labelLightnessThreshold < 0 ||
-    appearance.theme.labelLightnessThreshold > 1 ||
-    !Number.isFinite(appearance.theme.previewNoteOpacity) ||
-    appearance.theme.previewNoteOpacity < 0 ||
-    appearance.theme.previewNoteOpacity > 1 ||
-    (appearance.velocityShading !== 'none' &&
-      appearance.velocityShading !== 'lightness')
-  );
-}
-
-function labelForLightness(
-  lightness: number,
+function sourceColor(
+  pc: number,
+  source: 'solid' | 'pitch-class' | 'track',
+  target: AppearanceTarget,
   appearance: ResolvedAppearance,
+  trackColor?: OklchValue | null,
 ): OklchValue | null {
-  const token =
-    lightness >= appearance.theme.labelLightnessThreshold
+  if (source === 'solid') return appearance.solidColors[target] ?? null;
+  if (source === 'pitch-class') return appearance.pitchClassColors[pc] ?? null;
+  return trackColor ?? null;
+}
+function labelFor(
+  color: OklchValue,
+  appearance: ResolvedAppearance,
+): OklchValue {
+  return copy(
+    color.l >= appearance.theme.labelLightnessThreshold
       ? appearance.theme.colors.labelOnLight
-      : appearance.theme.colors.labelOnDark;
-  return parseOklchValue(token) === null ? null : colorCopy(token);
-}
-
-function pitchClassStyle(
-  input: PitchClassStyleInput,
-  appearance: ResolvedAppearance,
-): PitchClassStyle | StyleError {
-  if (!validPitchClass(input.pitchClass))
-    return styleError(
-      'InvalidPitchClass',
-      'ピッチクラスは0から11で指定してください。',
-    );
-  if (typeof input.inScale !== 'boolean')
-    return styleError('InvalidStyleInput', 'スケール判定が不正です。');
-  const source = appearance.pitchClassColors[input.pitchClass];
-  if (source === undefined || parseOklchValue(source) === null)
-    return styleError('InvalidColor', '基準色が不正です。');
-  const idle = modulate(source, appearance.idleModulation);
-  if (idle === null)
-    return styleError('InvalidColor', '変調後の基準色が不正です。');
-  const fill =
-    !input.inScale && appearance.dimOutOfScaleKeys
-      ? colorCopy({
-          ...idle,
-          l: idle.l * appearance.outsideScaleLightnessRatio,
-          c: idle.c * appearance.outsideScaleChromaRatio,
-        })
-      : idle;
-  const label = labelForLightness(fill.l, appearance);
-  if (label === null) return styleError('InvalidColor', 'ラベル色が不正です。');
-  return Object.freeze({ fill, label });
-}
-
-export function resolvePitchClassStyle(
-  input: PitchClassStyleInput,
-  appearance: ResolvedAppearance,
-): Result<PitchClassStyle, StyleError> {
-  if (invalidAppearance(appearance))
-    return err(styleError('InvalidStyleInput', '配色設定が不正です。'));
-  const style = pitchClassStyle(input, appearance);
-  return 'code' in style ? err(style) : ok(style);
-}
-
-export function resolveRowStyle(
-  input: PitchClassStyleInput,
-  appearance: ResolvedAppearance,
-): Result<RowStyle, StyleError> {
-  if (invalidAppearance(appearance))
-    return err(styleError('InvalidStyleInput', '配色設定が不正です。'));
-  if (!validPitchClass(input.pitchClass))
-    return err(
-      styleError(
-        'InvalidPitchClass',
-        'ピッチクラスは0から11で指定してください。',
-      ),
-    );
-  if (typeof input.inScale !== 'boolean')
-    return err(styleError('InvalidStyleInput', 'スケール判定が不正です。'));
-  const source = appearance.pitchClassColors[input.pitchClass];
-  if (source === undefined || parseOklchValue(source) === null)
-    return err(styleError('InvalidColor', '基準色が不正です。'));
-  const fill = input.inScale
-    ? appearance.theme.colors.rowLight
-    : appearance.theme.colors.rowDark;
-  if (parseOklchValue(fill) === null)
-    return err(styleError('InvalidColor', '背景色が不正です。'));
-  return ok(
-    Object.freeze({
-      fill: colorCopy(fill),
-      tint: colorCopy({
-        ...source,
-        alpha: source.alpha * appearance.backgroundTintOpacity,
-      }),
-    }),
+      : appearance.theme.colors.labelOnDark,
   );
 }
-
+function validLabelColors(appearance: ResolvedAppearance): boolean {
+  return (
+    parseOklchValue(appearance.theme.colors.labelOnLight) !== null &&
+    parseOklchValue(appearance.theme.colors.labelOnDark) !== null
+  );
+}
 function emphasize(
   color: OklchValue,
   outline: OklchValue,
   ratio: number,
 ): OklchValue {
-  const colorAngle = (color.h * Math.PI) / 180;
-  const outlineAngle = (outline.h * Math.PI) / 180;
-  const aColor = color.c * Math.cos(colorAngle);
-  const bColor = color.c * Math.sin(colorAngle);
-  const aOutline = outline.c * Math.cos(outlineAngle);
-  const bOutline = outline.c * Math.sin(outlineAngle);
-  const inverse = 1 - ratio;
-  const l = color.l * inverse + outline.l * ratio;
-  const a = aColor * inverse + aOutline * ratio;
-  const b = bColor * inverse + bOutline * ratio;
+  const ca = (color.h * Math.PI) / 180,
+    oa = (outline.h * Math.PI) / 180,
+    inverse = 1 - ratio;
+  const a = color.c * Math.cos(ca) * inverse + outline.c * Math.cos(oa) * ratio;
+  const b = color.c * Math.sin(ca) * inverse + outline.c * Math.sin(oa) * ratio;
   const c = Math.hypot(a, b);
   return Object.freeze({
-    l: l === 0 ? 0 : l,
-    c: c === 0 ? 0 : c,
+    l: color.l * inverse + outline.l * ratio,
+    c,
     h: c < 1e-9 ? color.h : normalizeHue((Math.atan2(b, a) * 180) / Math.PI),
     alpha: color.alpha * inverse + outline.alpha * ratio,
   });
 }
-
-function invalidNoteInput(input: NoteStyleInput): boolean {
-  return (
-    !validPitchClass(input.pitchClass) ||
-    typeof input.inScale !== 'boolean' ||
-    !Number.isSafeInteger(input.trackColorIndex) ||
-    input.trackColorIndex < 0 ||
-    !Number.isInteger(input.velocity) ||
-    input.velocity < 1 ||
-    input.velocity > 127 ||
-    typeof input.selected !== 'boolean' ||
-    (input.glowLevel !== 'none' &&
-      input.glowLevel !== 'active' &&
-      input.glowLevel !== 'selected') ||
-    typeof input.preview !== 'boolean'
+function applyOutside(
+  color: OklchValue,
+  inScale: boolean,
+  prefs: Readonly<{ outsideScale: ScaleColorAdjustment }>,
+): OklchValue | null {
+  return !inScale && prefs.outsideScale.enabled
+    ? modulate(color, prefs.outsideScale.modulation)
+    : color;
+}
+function validateSurfaceInput(input: SurfaceStyleInput): StyleError | null {
+  if (!validPc(input.pitchClass))
+    return failure(
+      'InvalidPitchClass',
+      'ピッチクラスは0から11で指定してください。',
+    );
+  if (typeof input.inScale !== 'boolean')
+    return failure('InvalidStyleInput', 'スケール判定が不正です。');
+  return null;
+}
+export function resolveSurfaceStyle(
+  input: SurfaceStyleInput,
+  target: 'keyboard' | 'tonnetz',
+  appearance: ResolvedAppearance,
+): Result<SurfaceStyle, StyleError> {
+  if (invalidAppearance(appearance))
+    return err(failure('InvalidStyleInput', '配色設定が不正です。'));
+  const invalid = validateSurfaceInput(input);
+  if (invalid) return err(invalid);
+  const prefs = appearance[target];
+  if (!validTarget(prefs, ['solid', 'pitch-class']))
+    return err(failure('InvalidStyleInput', '対象別配色設定が不正です。'));
+  if (!validLabelColors(appearance))
+    return err(failure('InvalidColor', '文字色が不正です。'));
+  const base = sourceColor(input.pitchClass, prefs.source, target, appearance);
+  if (
+    base === null ||
+    parseOklchValue(base) === null ||
+    !validModulation(prefs.modulation) ||
+    !Number.isFinite(prefs.opacity) ||
+    prefs.opacity < 0 ||
+    prefs.opacity > 1
+  )
+    return err(failure('InvalidColor', '基準色または配色設定が不正です。'));
+  const transformed = modulate(base, prefs.modulation);
+  const fill = transformed && applyOutside(transformed, input.inScale, prefs);
+  if (!fill) return err(failure('InvalidColor', '変調後の基準色が不正です。'));
+  return ok(
+    Object.freeze({
+      fill,
+      label: labelFor(fill, appearance),
+      opacity: prefs.opacity,
+    }),
   );
 }
-
+export function resolveRowStyle(
+  input: SurfaceStyleInput,
+  appearance: ResolvedAppearance,
+): Result<RowStyle, StyleError> {
+  if (invalidAppearance(appearance))
+    return err(failure('InvalidStyleInput', '配色設定が不正です。'));
+  const invalid = validateSurfaceInput(input);
+  if (invalid) return err(invalid);
+  const prefs = appearance.background;
+  if (!validTarget(prefs, ['solid', 'pitch-class']))
+    return err(failure('InvalidStyleInput', '背景配色設定が不正です。'));
+  const base = sourceColor(
+    input.pitchClass,
+    prefs.source,
+    'background',
+    appearance,
+  );
+  if (
+    !base ||
+    parseOklchValue(base) === null ||
+    !validModulation(prefs.modulation) ||
+    !Number.isFinite(prefs.opacity) ||
+    prefs.opacity < 0 ||
+    prefs.opacity > 1
+  )
+    return err(failure('InvalidColor', '背景色または配色設定が不正です。'));
+  const transformed = modulate(base, prefs.modulation);
+  const fill = transformed && applyOutside(transformed, input.inScale, prefs);
+  return fill
+    ? ok(Object.freeze({ fill, opacity: prefs.opacity }))
+    : err(failure('InvalidColor', '変調後の背景色が不正です。'));
+}
+function validateColorInput(
+  input: NoteStyleInput | GlowStyleInput,
+  kind: 'notes' | 'glow',
+): StyleError | null {
+  if (!validPc(input.pitchClass))
+    return failure(
+      'InvalidPitchClass',
+      'ピッチクラスは0から11で指定してください。',
+    );
+  if (
+    typeof input.inScale !== 'boolean' ||
+    !Number.isInteger(input.velocity) ||
+    input.velocity < 1 ||
+    input.velocity > 127
+  )
+    return failure('InvalidStyleInput', 'スタイル入力が不正です.');
+  if (
+    kind === 'notes' &&
+    (typeof (input as NoteStyleInput).selected !== 'boolean' ||
+      typeof (input as NoteStyleInput).preview !== 'boolean')
+  )
+    return failure('InvalidStyleInput', 'ノート状態が不正です。');
+  if (
+    kind === 'glow' &&
+    !['preview', 'active', 'selected'].includes((input as GlowStyleInput).level)
+  )
+    return failure('InvalidStyleInput', '発光段階が不正です。');
+  return null;
+}
+function resolveColor(
+  input: NoteStyleInput | GlowStyleInput,
+  target: 'notes' | 'glow',
+  appearance: ResolvedAppearance,
+): Result<OklchValue, StyleError> {
+  const prefs = appearance[target];
+  if (!validTarget(prefs, ['solid', 'pitch-class', 'track']))
+    return err(failure('InvalidStyleInput', '対象別配色設定が不正です。'));
+  const base = sourceColor(
+    input.pitchClass,
+    prefs.source,
+    target,
+    appearance,
+    input.trackColor,
+  );
+  if (base === null || parseOklchValue(base) === null)
+    return err(failure('InvalidColor', '基準色が不正です。'));
+  if (prefs.source === 'track' && !input.trackColor)
+    return err(failure('InvalidColor', 'トラック色が必要です。'));
+  let color = copy(base);
+  if (
+    !Number.isFinite(prefs.velocity.minLightnessRatio) ||
+    prefs.velocity.minLightnessRatio <= 0 ||
+    prefs.velocity.minLightnessRatio > 1
+  )
+    return err(failure('InvalidStyleInput', 'ベロシティ設定が不正です。'));
+  if (prefs.velocity.mode === 'lightness') {
+    const ratio =
+      prefs.velocity.minLightnessRatio +
+      ((1 - prefs.velocity.minLightnessRatio) * (input.velocity - 1)) / 126;
+    color = copy({ ...color, l: color.l * ratio });
+  } else if (
+    prefs.velocity.mode !== 'none' ||
+    !Number.isFinite(prefs.velocity.minLightnessRatio) ||
+    prefs.velocity.minLightnessRatio <= 0 ||
+    prefs.velocity.minLightnessRatio > 1
+  )
+    return err(failure('InvalidStyleInput', 'ベロシティ設定が不正です。'));
+  const transformed = modulate(color, prefs.modulation);
+  const fill = transformed && applyOutside(transformed, input.inScale, prefs);
+  return fill
+    ? ok(fill)
+    : err(failure('InvalidColor', '変調後の色が不正です。'));
+}
 export function resolveNoteStyle(
   input: NoteStyleInput,
   appearance: ResolvedAppearance,
 ): Result<NoteStyle, StyleError> {
   if (invalidAppearance(appearance))
-    return err(styleError('InvalidStyleInput', '配色設定が不正です。'));
-  if (!validPitchClass(input.pitchClass))
-    return err(
-      styleError(
-        'InvalidPitchClass',
-        'ピッチクラスは0から11で指定してください。',
-      ),
-    );
-  if (invalidNoteInput(input))
-    return err(
-      styleError('InvalidStyleInput', 'ノートのスタイル入力が不正です。'),
-    );
-
-  const trackColorResult =
-    appearance.noteColorSource === 'track'
-      ? resolveTrackColor(
-          {
-            colorIndex: input.trackColorIndex,
-            color: input.trackColor ?? null,
-          },
-          appearance.theme,
-        )
-      : null;
-  if (trackColorResult !== null && !trackColorResult.ok)
-    return err(trackColorResult.error);
-  const selectedPaletteColor =
-    trackColorResult?.value ??
-    (appearance.noteColorSource === 'pitch-class'
-      ? appearance.pitchClassColors[input.pitchClass]
-      : undefined);
-  if (
-    selectedPaletteColor === undefined ||
-    parseOklchValue(selectedPaletteColor) === null
-  )
-    return err(styleError('InvalidColor', '基準色が不正です。'));
-
-  let lightness = selectedPaletteColor.l;
-  if (appearance.velocityShading === 'lightness') {
-    const ratio =
-      appearance.velocityMinLightnessRatio +
-      ((1 - appearance.velocityMinLightnessRatio) * (input.velocity - 1)) / 126;
-    lightness *= ratio;
-  } else if (appearance.velocityShading !== 'none')
-    return err(
-      styleError('InvalidStyleInput', 'ベロシティ明暗設定が不正です。'),
-    );
-
-  const velocityColor = colorCopy({ ...selectedPaletteColor, l: lightness });
-  const glowBase = modulate(velocityColor, appearance.glowModulation);
-  if (glowBase === null)
-    return err(styleError('InvalidColor', '変調後の基準色が不正です。'));
-  const outOfScale = appearance.dimOutOfScaleNotes && !input.inScale;
-  const base = outOfScale
-    ? colorCopy({
-        ...velocityColor,
-        l: velocityColor.l * appearance.outsideScaleLightnessRatio,
-        c: velocityColor.c * appearance.outsideScaleChromaRatio,
-      })
-    : velocityColor;
-  const glowColor = outOfScale
-    ? colorCopy({
-        ...glowBase,
-        l: glowBase.l * appearance.outsideScaleLightnessRatio,
-        c: glowBase.c * appearance.outsideScaleChromaRatio,
-      })
-    : glowBase;
-
-  const selectionOutline = appearance.theme.colors.selectionOutline;
-  if (parseOklchValue(selectionOutline) === null)
-    return err(styleError('InvalidColor', '選択輪郭色が不正です。'));
+    return err(failure('InvalidStyleInput', '配色設定が不正です。'));
+  const invalid = validateColorInput(input, 'notes');
+  if (invalid) return err(invalid);
+  const color = resolveColor(input, 'notes', appearance);
+  if (!color.ok) return color;
+  if (!validLabelColors(appearance))
+    return err(failure('InvalidColor', '文字色が不正です。'));
+  if (parseOklchValue(appearance.theme.colors.selectionOutline) === null)
+    return err(failure('InvalidColor', '選択輪郭色が不正です。'));
   const emphasized = emphasize(
-    base,
-    selectionOutline,
+    color.value,
+    appearance.theme.colors.selectionOutline,
     appearance.theme.selectedEmphasisRatio,
   );
-  const fill = input.selected ? emphasized : base;
-  const glow =
-    input.glowLevel === 'selected'
-      ? emphasize(
-          glowColor,
-          selectionOutline,
-          appearance.theme.selectedEmphasisRatio,
-        )
-      : glowColor;
-  const outline = input.selected ? colorCopy(selectionOutline) : emphasized;
-  const label = labelForLightness(glow.l, appearance);
-  if (label === null)
-    return err(styleError('InvalidColor', 'ラベル色が不正です。'));
-
+  const fill = input.selected ? emphasized : color.value;
   return ok(
     Object.freeze({
       fill,
-      glow,
-      outline,
-      label,
-      opacity: input.preview ? appearance.theme.previewNoteOpacity : 1,
+      outline: input.selected
+        ? copy(appearance.theme.colors.selectionOutline)
+        : emphasized,
+      label: labelFor(fill, appearance),
+      opacity:
+        appearance.notes.opacity *
+        (input.preview ? appearance.notes.previewOpacity : 1),
     }),
   );
 }
-
+export function resolveGlowStyle(
+  input: GlowStyleInput,
+  appearance: ResolvedAppearance,
+): Result<GlowStyle, StyleError> {
+  if (invalidAppearance(appearance))
+    return err(failure('InvalidStyleInput', '配色設定が不正です。'));
+  const invalid = validateColorInput(input, 'glow');
+  if (invalid) return err(invalid);
+  const color = resolveColor(input, 'glow', appearance);
+  if (!color.ok) return color;
+  if (!validLabelColors(appearance))
+    return err(failure('InvalidColor', '文字色が不正です。'));
+  if (
+    input.level === 'selected' &&
+    parseOklchValue(appearance.theme.colors.selectionOutline) === null
+  )
+    return err(failure('InvalidColor', '選択輪郭色が不正です。'));
+  if (
+    !['preview', 'active', 'selected'].every(
+      (level) =>
+        Number.isFinite(
+          appearance.glow.surfaceOpacity[
+            level as 'preview' | 'active' | 'selected'
+          ],
+        ) &&
+        Number.isFinite(
+          appearance.glow.backgroundOpacity[
+            level as 'preview' | 'active' | 'selected'
+          ],
+        ),
+    )
+  )
+    return err(failure('InvalidStyleInput', '発光不透明度が不正です。'));
+  const emphasized =
+    input.level === 'selected'
+      ? emphasize(
+          color.value,
+          appearance.theme.colors.selectionOutline,
+          appearance.theme.selectedEmphasisRatio,
+        )
+      : color.value;
+  return ok(
+    Object.freeze({
+      fill: emphasized,
+      label: labelFor(emphasized, appearance),
+      opacity:
+        appearance.glow.opacity * appearance.glow.surfaceOpacity[input.level],
+      backgroundOpacity:
+        appearance.glow.opacity *
+        appearance.glow.backgroundOpacity[input.level],
+    }),
+  );
+}
 export function resolveTrackColor(
   track: Pick<Track, 'colorIndex' | 'color'>,
   theme: ResolvedAppearance['theme'],
@@ -339,18 +448,14 @@ export function resolveTrackColor(
   if (
     !Number.isSafeInteger(track.colorIndex) ||
     track.colorIndex < 0 ||
-    !Array.isArray(theme.notePalette)
+    !Array.isArray(theme.trackPalette)
   )
-    return err(
-      styleError('InvalidStyleInput', 'トラックの配色設定が不正です。'),
-    );
+    return err(failure('InvalidStyleInput', 'トラックの配色設定が不正です。'));
   const color =
     track.color ??
-    theme.notePalette[track.colorIndex % theme.notePalette.length];
-  if (color === undefined)
-    return err(styleError('InvalidColor', 'トラックの色が不正です。'));
-  const validated = makeOklchColor(color);
-  return validated.ok
-    ? ok(colorCopy(validated.value))
-    : err(styleError('InvalidColor', 'トラックの色が不正です。'));
+    theme.trackPalette[track.colorIndex % theme.trackPalette.length];
+  const parsed = color ? makeOklchColor(color) : null;
+  return parsed?.ok
+    ? ok(copy(parsed.value))
+    : err(failure('InvalidColor', 'トラックの色が不正です。'));
 }

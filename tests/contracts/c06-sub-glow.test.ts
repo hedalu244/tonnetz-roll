@@ -129,8 +129,8 @@ describe('C06 sub-glow', () => {
       ),
     ).toBe(true);
     expectColors(
-      nodesAt(scene, 48).map(({ subGlow }) => subGlow?.style.glow),
-      APPEARANCE.theme.notePalette[0]!,
+      nodesAt(scene, 48).map(({ subGlow }) => subGlow?.style.fill),
+      APPEARANCE.theme.trackPalette[0]!,
     );
   });
 
@@ -158,12 +158,12 @@ describe('C06 sub-glow', () => {
     );
 
     expectColors(
-      nodesAt(scene, 60).map(({ glow }) => glow?.style.glow),
-      APPEARANCE.theme.notePalette[0]!,
+      nodesAt(scene, 60).map(({ glow }) => glow?.style.fill),
+      APPEARANCE.theme.trackPalette[0]!,
     );
     expectColors(
-      nodesAt(scene, 72).map(({ glow }) => glow?.style.glow),
-      APPEARANCE.theme.notePalette[1]!,
+      nodesAt(scene, 72).map(({ glow }) => glow?.style.fill),
+      APPEARANCE.theme.trackPalette[1]!,
     );
     expect(
       nodesAt(scene, 60).every(
@@ -172,8 +172,8 @@ describe('C06 sub-glow', () => {
     ).toBe(true);
     expect(unlitOctaves.length).toBeGreaterThan(0);
     expectColors(
-      unlitOctaves.map(({ subGlow }) => subGlow?.style.glow),
-      APPEARANCE.theme.notePalette[0]!,
+      unlitOctaves.map(({ subGlow }) => subGlow?.style.fill),
+      APPEARANCE.theme.trackPalette[0]!,
     );
   });
 

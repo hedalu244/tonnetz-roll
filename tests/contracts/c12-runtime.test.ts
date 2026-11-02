@@ -1285,7 +1285,7 @@ describe('C12 runtime', () => {
       ({ active }) => active,
     );
     expect(activeGlow?.level).toBe('active');
-    expect(activeGlow?.style.glow).toEqual(
+    expect(activeGlow?.style.fill).toEqual(
       displayedActiveNote?.colorSegments[0]?.style.fill,
     );
     dispatch(editor, { type: 'cancel-gesture', reason: 'escape' });

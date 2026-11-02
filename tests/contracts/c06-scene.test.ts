@@ -923,7 +923,7 @@ describe('C06 scene', () => {
     expect(scene.roll.notes.map(({ id }) => id)).toEqual(['selected-track']);
     expect(scene.roll.notes[0]?.editable).toBe(true);
     expect(scene.roll.notes[0]?.colorSegments[0]?.style.fill).toEqual(
-      APPEARANCE.theme.notePalette[1],
+      APPEARANCE.theme.trackPalette[1],
     );
     expect(scene.roll.notes.every(({ id }) => id !== 'drums-note')).toBe(true);
     expect(

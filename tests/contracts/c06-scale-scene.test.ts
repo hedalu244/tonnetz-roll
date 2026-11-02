@@ -37,7 +37,61 @@ const DEFAULT_APPEARANCE = resolveAppearance(
   PRESETS,
 );
 const DIMMED_APPEARANCE = resolveAppearance(
-  { ...createDefaultAppConfig().appearance, dimOutOfScaleNotes: true },
+  {
+    ...createDefaultAppConfig().appearance,
+    notes: {
+      ...createDefaultAppConfig().appearance.notes,
+      outsideScale: {
+        enabled: true,
+        modulation: {
+          lightnessScale: 0.45,
+          lightnessOffset: 0,
+          chromaScale: 1,
+        },
+      },
+    },
+    glow: {
+      ...createDefaultAppConfig().appearance.glow,
+      outsideScale: {
+        enabled: true,
+        modulation: {
+          lightnessScale: 0.45,
+          lightnessOffset: 0,
+          chromaScale: 1,
+        },
+      },
+    },
+  },
+  PRESETS,
+);
+const PITCH_CLASS_APPEARANCE = resolveAppearance(
+  {
+    ...createDefaultAppConfig().appearance,
+    keyboard: {
+      ...createDefaultAppConfig().appearance.keyboard,
+      source: 'pitch-class',
+      outsideScale: {
+        enabled: true,
+        modulation: {
+          lightnessScale: 0.45,
+          lightnessOffset: 0,
+          chromaScale: 1,
+        },
+      },
+    },
+    tonnetz: {
+      ...createDefaultAppConfig().appearance.tonnetz,
+      source: 'pitch-class',
+      outsideScale: {
+        enabled: true,
+        modulation: {
+          lightnessScale: 0.45,
+          lightnessOffset: 0,
+          chromaScale: 1,
+        },
+      },
+    },
+  },
   PRESETS,
 );
 
@@ -125,8 +179,12 @@ function nodeAt(value: ReturnType<typeof buildScene>, midi: number) {
 describe('C06 Scene scale-aware drawing DTOs', () => {
   test('uses the display tick scale for matching keyboard keys and Tonnetz nodes', () => {
     const project = scaledProject();
-    const before = scene(input(project, { displayHead: 1919 }));
-    const boundary = scene(input(project, { displayHead: 1920 }));
+    const before = scene(
+      input(project, { displayHead: 1919, appearance: PITCH_CLASS_APPEARANCE }),
+    );
+    const boundary = scene(
+      input(project, { displayHead: 1920, appearance: PITCH_CLASS_APPEARANCE }),
+    );
 
     expect(keyAt(before, 65).inScale).toBe(true);
     expect(nodeAt(before, 65).inScale).toBe(true);
@@ -358,8 +416,8 @@ describe('C06 Scene scale-aware drawing DTOs', () => {
     const segments = result.roll.notes[0]!.colorSegments;
     expect(segments[0]).toMatchObject({ from: 1920, to: 2880 });
     expect(segments[0]!.style.fill.l).toBeCloseTo(
-      DIMMED_APPEARANCE.theme.notePalette[0]!.l *
-        DIMMED_APPEARANCE.outsideScaleLightnessRatio,
+      DIMMED_APPEARANCE.theme.trackPalette[0]!.l *
+        DIMMED_APPEARANCE.notes.outsideScale.modulation.lightnessScale,
     );
     expect(segments.every(({ rect }) => rect.width > 0)).toBe(true);
   });
@@ -385,11 +443,9 @@ describe('C06 Scene scale-aware drawing DTOs', () => {
     );
     const node = nodeAt(result, 65);
     const band = result.pitchBands.find((item) => item.midi === 65);
-    expect(node.glow?.style.glow.l).toBeLessThan(
-      node.glow?.style.outline.l ?? 0,
-    );
-    expect(node.previewGlow?.style.glow.l).toBeLessThan(
-      DIMMED_APPEARANCE.theme.notePalette[0]!.l,
+    expect(node.glow?.style.fill).toEqual(band?.glow?.style.fill);
+    expect(node.previewGlow?.style.fill.l).toBeLessThan(
+      DIMMED_APPEARANCE.theme.trackPalette[0]!.l,
     );
     expect(node.subGlow?.style).toEqual(node.glow?.style);
     expect(band?.glow?.style).toEqual(node.glow?.style);
@@ -508,7 +564,7 @@ describe('C06 Scene scale-aware drawing DTOs', () => {
     );
   });
 
-  test('changes note color source without changing the glow representative or geometry', () => {
+  test('changes note color source independently from glow and geometry', () => {
     const base = createDefaultProject();
     const project = deepFreeze({
       ...base,
@@ -523,7 +579,10 @@ describe('C06 Scene scale-aware drawing DTOs', () => {
     const pitchClassAppearance = resolveAppearance(
       {
         ...createDefaultAppConfig().appearance,
-        noteColorSource: 'pitch-class',
+        notes: {
+          ...createDefaultAppConfig().appearance.notes,
+          source: 'pitch-class',
+        },
         pitchClassColors: palette.value,
       },
       PRESETS,
@@ -543,9 +602,7 @@ describe('C06 Scene scale-aware drawing DTOs', () => {
     expect(pitchClassNode.glow?.level).toBe(trackNode.glow?.level);
     expect(pitchClassBand?.y).toBe(trackBand?.y);
     expect(pitchClassBand?.height).toBe(trackBand?.height);
-    expect(pitchClassNode.glow?.style.glow).not.toEqual(
-      trackNode.glow?.style.glow,
-    );
+    expect(pitchClassNode.glow?.style.fill).toEqual(trackNode.glow?.style.fill);
     expect(pitchClassNode.glow?.level).toBe('active');
   });
 });

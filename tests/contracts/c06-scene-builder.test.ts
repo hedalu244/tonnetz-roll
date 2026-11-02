@@ -35,7 +35,29 @@ const APPEARANCE = resolveAppearance(
   createThemePresets(),
 );
 const DIMMED_APPEARANCE = resolveAppearance(
-  { ...createDefaultAppConfig().appearance, dimOutOfScaleNotes: true },
+  {
+    ...createDefaultAppConfig().appearance,
+    notes: {
+      ...createDefaultAppConfig().appearance.notes,
+      outsideScale: {
+        enabled: true,
+        modulation: {
+          ...createDefaultAppConfig().appearance.notes.outsideScale.modulation,
+          lightnessScale: 0.45,
+        },
+      },
+    },
+    glow: {
+      ...createDefaultAppConfig().appearance.glow,
+      outsideScale: {
+        enabled: true,
+        modulation: {
+          ...createDefaultAppConfig().appearance.glow.outsideScale.modulation,
+          lightnessScale: 0.45,
+        },
+      },
+    },
+  },
   createThemePresets(),
 );
 
@@ -333,9 +355,9 @@ describe('C06 scene builder', () => {
       changedScale.roll.previews[0]?.colorSegments[0]?.style.fill,
     ).not.toEqual(baseline.roll.previews[0]?.colorSegments[0]?.style.fill);
     expect(
-      changedScale.pitchBands.find(({ midi }) => midi === 60)?.glow?.style.glow,
+      changedScale.pitchBands.find(({ midi }) => midi === 60)?.glow?.style.fill,
     ).not.toEqual(
-      baseline.pitchBands.find(({ midi }) => midi === 60)?.glow?.style.glow,
+      baseline.pitchBands.find(({ midi }) => midi === 60)?.glow?.style.fill,
     );
     expect(changedScale.velocity?.stems[0]?.style.fill).not.toEqual(
       baseline.velocity?.stems[0]?.style.fill,
@@ -350,7 +372,22 @@ describe('C06 scene builder', () => {
     const changedAppearance = resolveAppearance(
       {
         ...createDefaultAppConfig().appearance,
-        noteColorSource: 'pitch-class',
+        keyboard: {
+          ...createDefaultAppConfig().appearance.keyboard,
+          source: 'pitch-class',
+        },
+        tonnetz: {
+          ...createDefaultAppConfig().appearance.tonnetz,
+          source: 'pitch-class',
+        },
+        notes: {
+          ...createDefaultAppConfig().appearance.notes,
+          source: 'pitch-class',
+        },
+        glow: {
+          ...createDefaultAppConfig().appearance.glow,
+          source: 'pitch-class',
+        },
         pitchClassColors: paletteResult.value,
       },
       createThemePresets(),
@@ -378,9 +415,9 @@ describe('C06 scene builder', () => {
     ).not.toEqual(baseline.roll.previews[0]?.colorSegments[0]?.style.fill);
     expect(
       appearanceChanged.pitchBands.find(({ midi }) => midi === 60)?.glow?.style
-        .glow,
+        .fill,
     ).not.toEqual(
-      baseline.pitchBands.find(({ midi }) => midi === 60)?.glow?.style.glow,
+      baseline.pitchBands.find(({ midi }) => midi === 60)?.glow?.style.fill,
     );
     expect(appearanceChanged.velocity?.stems[0]?.style.fill).not.toEqual(
       baseline.velocity?.stems[0]?.style.fill,

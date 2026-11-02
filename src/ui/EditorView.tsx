@@ -28,6 +28,23 @@ function noteColorStyle(fill: OklchValue, outline?: OklchValue): CSSProperties {
   } as CSSProperties;
 }
 
+function visibleGlowLabel(
+  glow:
+    | Readonly<{
+        style: Readonly<{
+          label: OklchValue;
+          fill: OklchValue;
+          opacity: number;
+        }>;
+      }>
+    | null
+    | undefined,
+): OklchValue | undefined {
+  return glow && glow.style.opacity > 0 && glow.style.fill.alpha > 0
+    ? glow.style.label
+    : undefined;
+}
+
 function tonnetzMetricsStyle(
   metrics: EditorScene['tonnetz']['metrics'],
 ): CSSProperties {
@@ -64,7 +81,13 @@ const PitchBands = memo(function PitchBands({
           y={band.y}
           width={area.width}
           height={band.height}
-          style={{ fill: oklchCss(band.glow.style.glow) }}
+          style={{
+            fill: oklchCss(band.glow.style.fill),
+            opacity:
+              name === 'keyboard'
+                ? band.glow.style.opacity
+                : band.glow.style.backgroundOpacity,
+          }}
         />
       )}
       {band.previewGlow !== null && (
@@ -77,7 +100,13 @@ const PitchBands = memo(function PitchBands({
           y={band.y}
           width={area.width}
           height={band.height}
-          style={{ fill: oklchCss(band.previewGlow.style.glow) }}
+          style={{
+            fill: oklchCss(band.previewGlow.style.fill),
+            opacity:
+              name === 'keyboard'
+                ? band.previewGlow.style.opacity
+                : band.previewGlow.style.backgroundOpacity,
+          }}
         />
       )}
     </g>
@@ -112,17 +141,11 @@ const PianoRows = memo(function PianoRows({ rows }: PianoRowsProps) {
         y={segment.rect.y}
         width={segment.rect.width}
         height={segment.rect.height}
-        style={{ fill: oklchCss(segment.style.fill), stroke: 'none' }}
-      />,
-      <rect
-        key={`row-tint-${row.midi}-${segment.from}-${segment.to}`}
-        className="piano-row-tint"
-        data-midi={row.midi}
-        x={segment.rect.x}
-        y={segment.rect.y}
-        width={segment.rect.width}
-        height={segment.rect.height}
-        style={{ fill: oklchCss(segment.style.tint) }}
+        style={{
+          fill: oklchCss(segment.style.fill),
+          fillOpacity: segment.style.opacity,
+          stroke: 'none',
+        }}
       />,
     ]),
   ]);
@@ -148,17 +171,7 @@ const TonnetzRows = memo(function TonnetzRows({
       y={row.rect.y}
       width={area.width}
       height={row.height}
-      style={{ fill: oklchCss(row.style.fill) }}
-    />,
-    <rect
-      key={`row-tint-${row.midi}`}
-      className="tonnetz-row-tint"
-      data-midi={row.midi}
-      x={area.x}
-      y={row.rect.y}
-      width={area.width}
-      height={row.height}
-      style={{ fill: oklchCss(row.style.tint) }}
+      style={{ fill: oklchCss(row.style.fill), fillOpacity: row.style.opacity }}
     />,
   ]);
 });
@@ -232,11 +245,23 @@ const TonnetzNodeShape = memo(function TonnetzNodeShape({
         cy={node.center.y}
         r={node.radius}
         style={{
-          fill: oklchCss(
-            node.glow === null ? node.style.fill : node.glow.style.glow,
-          ),
+          fill: oklchCss(node.style.fill),
+          fillOpacity: node.style.opacity,
         }}
       />
+      {node.glow !== null && (
+        <circle
+          className="tonnetz-node-active-glow"
+          cx={node.center.x}
+          cy={node.center.y}
+          r={node.radius}
+          style={{
+            fill: oklchCss(node.glow.style.fill),
+            fillOpacity: node.glow.style.opacity,
+            stroke: 'none',
+          }}
+        />
+      )}
       {node.previewGlow !== null && (
         <circle
           className="tonnetz-node-preview-glow"
@@ -244,7 +269,7 @@ const TonnetzNodeShape = memo(function TonnetzNodeShape({
           cy={node.center.y}
           r={node.radius}
           style={{
-            fill: oklchCss(node.previewGlow.style.glow),
+            fill: oklchCss(node.previewGlow.style.fill),
             fillOpacity: node.previewGlow.style.opacity,
           }}
         />
@@ -255,7 +280,10 @@ const TonnetzNodeShape = memo(function TonnetzNodeShape({
           cx={node.center.x}
           cy={node.center.y}
           r={node.emphasisRadii.ringRadius}
-          style={{ stroke: oklchCss(node.subGlow.style.glow) }}
+          style={{
+            stroke: oklchCss(node.subGlow.style.fill),
+            strokeOpacity: node.subGlow.style.opacity,
+          }}
         />
       )}
       {node.previewSubGlow !== null && (
@@ -265,7 +293,7 @@ const TonnetzNodeShape = memo(function TonnetzNodeShape({
           cy={node.center.y}
           r={node.emphasisRadii.ringRadius}
           style={{
-            stroke: oklchCss(node.previewSubGlow.style.glow),
+            stroke: oklchCss(node.previewSubGlow.style.fill),
             strokeOpacity: node.previewSubGlow.style.opacity,
           }}
         />
@@ -277,8 +305,8 @@ const TonnetzNodeShape = memo(function TonnetzNodeShape({
           y={node.center.y}
           style={{
             fill: oklchCss(
-              node.glow?.style.label ??
-                node.previewGlow?.style.label ??
+              visibleGlowLabel(node.glow) ??
+                visibleGlowLabel(node.previewGlow) ??
                 node.style.label,
             ),
           }}
@@ -311,7 +339,10 @@ const KeyboardKeys = memo(function KeyboardKeys({ keys }: KeyboardKeysProps) {
         y={key.rect.y}
         width={key.rect.width}
         height={key.rect.height}
-        style={{ fill: oklchCss(key.style.fill) }}
+        style={{
+          fill: oklchCss(key.style.fill),
+          fillOpacity: key.style.opacity,
+        }}
       />
       <rect
         className="keyboard-key-center"
@@ -342,9 +373,12 @@ const KeyboardLabels = memo(function KeyboardLabels({
           y={key.centerY}
           style={{
             fill: oklchCss(
-              bands.find((band) => band.midi === key.midi)?.glow?.style.label ??
-                bands.find((band) => band.midi === key.midi)?.previewGlow?.style
-                  .label ??
+              visibleGlowLabel(
+                bands.find((band) => band.midi === key.midi)?.glow,
+              ) ??
+                visibleGlowLabel(
+                  bands.find((band) => band.midi === key.midi)?.previewGlow,
+                ) ??
                 key.style.label,
             ),
           }}
@@ -387,7 +421,10 @@ const PianoNote = memo(function PianoNote({ note }: PianoNoteProps) {
             y={segment.rect.y}
             width={segment.rect.width}
             height={segment.rect.height}
-            style={{ fill: oklchCss(segment.style.fill) }}
+            style={{
+              fill: oklchCss(segment.style.fill),
+              fillOpacity: segment.style.opacity,
+            }}
           />
         ))}
       <rect
@@ -398,7 +435,11 @@ const PianoNote = memo(function PianoNote({ note }: PianoNoteProps) {
         y={note.rect.y}
         width={note.rect.width}
         height={note.rect.height}
-        style={note.colorSegments.length > 1 ? { fill: 'none' } : undefined}
+        style={
+          note.colorSegments.length > 1
+            ? { fill: 'none' }
+            : { fillOpacity: firstSegment?.style.opacity ?? 1 }
+        }
       />
     </g>
   );
@@ -535,32 +576,44 @@ const VelocityRegion = memo(function VelocityRegion({
       {data.stems.map((stem) => (
         <g
           key={stem.id}
-          className={`velocity-stem ${stem.selected ? 'velocity-stem--selected' : ''} ${stem.editable ? '' : 'velocity-stem--locked'}`}
+          className={`velocity-stem ${stem.selected ? 'velocity-stem--selected' : ''}`}
           data-testid="velocity-stem"
           data-note-id={stem.id}
           data-selected={stem.selected}
           data-editable={stem.editable}
           data-velocity={stem.velocity}
-          style={{ '--note-color': oklchCss(stem.style.fill) } as CSSProperties}
+          style={
+            {
+              '--note-color': oklchCss(stem.style.fill),
+              opacity: stem.style.opacity,
+            } as CSSProperties
+          }
         >
-          <line
-            className="velocity-stem-line"
-            x1={stem.x}
-            x2={stem.x}
-            y1={stem.y}
-            y2={data.area.y + data.area.height}
-          />
-          <circle className="velocity-stem-cap" cx={stem.x} cy={stem.y} r={3} />
-          {preview.has(stem.id) && (
-            <text
-              className="velocity-stem-label"
-              x={stem.x + 4}
-              y={Math.max(data.area.y + 11, stem.y - 4)}
-              aria-label={`ベロシティ ${stem.velocity}`}
-            >
-              {stem.velocity}
-            </text>
-          )}
+          <g className={stem.editable ? '' : 'velocity-stem--locked'}>
+            <line
+              className="velocity-stem-line"
+              x1={stem.x}
+              x2={stem.x}
+              y1={stem.y}
+              y2={data.area.y + data.area.height}
+            />
+            <circle
+              className="velocity-stem-cap"
+              cx={stem.x}
+              cy={stem.y}
+              r={3}
+            />
+            {preview.has(stem.id) && (
+              <text
+                className="velocity-stem-label"
+                x={stem.x + 4}
+                y={Math.max(data.area.y + 11, stem.y - 4)}
+                aria-label={`ベロシティ ${stem.velocity}`}
+              >
+                {stem.velocity}
+              </text>
+            )}
+          </g>
         </g>
       ))}
     </g>

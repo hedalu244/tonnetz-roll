@@ -1,39 +1,43 @@
-import { err, ok } from '../../core/model';
+import { err, ok, makeOklchColor } from '../../core/model';
 import type { Result } from '../../core/model';
 import type {
   AppearancePreferences,
-  ConfigIssue,
+  AppearanceProfile,
+  AppearanceProfileId,
+  AppearanceProfiles,
+  AppearanceTarget,
   ColorModulation,
-  NoteAppearance,
-  NoteAppearancePreset,
-  NoteAppearancePresets,
+  ColorStylePreferences,
+  ConfigIssue,
+  GlowColorPreferences,
+  GlowOpacity,
+  NoteColorPreferences,
   OklchValue,
   PitchClassPalette,
+  ResolvedAppearance,
   ThemeColorToken,
   ThemeConfig,
   ThemeOverrides,
   ThemePresets,
   TrackPalette,
-  ResolvedAppearance,
 } from './config';
-import { makeOklchColor } from '../../core/model';
 
 export type PitchClassPreset =
-  'mono' | 'chromatic-hues' | 'fifths-hues' | 'dim7-triad' | 'aug-tetrad';
+  'chromatic-hues' | 'fifths-hues' | 'dim7-triad' | 'aug-tetrad';
 export type PitchClassPresetParams = Readonly<{
   lightness: number;
   chroma: number;
   startHue: number;
 }>;
 
-const themeTokens: readonly ThemeColorToken[] = Object.freeze([
+const THEME_TOKENS: readonly ThemeColorToken[] = Object.freeze([
   'background',
   'surface',
   'text',
   'mutedText',
   'gridLine',
-  'rowLight',
-  'rowDark',
+  'rowBackground',
+  'idleSurface',
   'keyboardBorder',
   'nodeBorder',
   'labelOnLight',
@@ -44,95 +48,349 @@ const themeTokens: readonly ThemeColorToken[] = Object.freeze([
   'warning',
   'dialogBackdrop',
 ]);
+const MODULATION_KEYS = [
+  'lightnessScale',
+  'lightnessOffset',
+  'chromaScale',
+] as const;
+const COLOR_TARGETS = [
+  'keyboard',
+  'tonnetz',
+  'background',
+  'notes',
+  'glow',
+] as const;
 
-function isRecord(value: unknown): value is Record<string, unknown> {
+function record(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
-
 function issue(path: string, code: string, message: string): ConfigIssue {
   return Object.freeze({ path, code, message });
 }
-
 function unknownKeys(
   value: Record<string, unknown>,
   allowed: readonly string[],
   path: string,
-  diagnostics: ConfigIssue[],
+  out: ConfigIssue[],
 ): void {
-  for (const key of Object.keys(value)) {
+  for (const key of Object.keys(value))
     if (!allowed.includes(key))
-      diagnostics.push(
+      out.push(
         issue(
-          path === '' ? key : `${path}.${key}`,
+          path ? `${path}.${key}` : key,
           'UnknownKey',
           '未知の設定項目を無視しました。',
         ),
       );
-  }
 }
-
+function cloneColor(color: OklchValue): OklchValue {
+  return Object.freeze({
+    l: color.l,
+    c: color.c,
+    h: color.h,
+    alpha: color.alpha,
+  });
+}
 export function normalizeHue(value: number): number {
-  const normalized = ((value % 360) + 360) % 360;
-  return normalized === 0 ? 0 : normalized;
+  const hue = ((value % 360) + 360) % 360;
+  return hue === 0 ? 0 : hue;
 }
-
-function normalizedZero(value: number): number {
-  return value === 0 ? 0 : value;
+export function parseOklchValue(value: unknown): OklchValue | null {
+  if (!record(value)) return null;
+  const result = makeOklchColor(value);
+  return result.ok ? result.value : null;
 }
-
-function parseColorModulation(value: unknown): ColorModulation | null {
-  if (!isRecord(value) || Object.keys(value).length !== 3) return null;
-  const { lightnessScale, lightnessOffset, chromaScale } = value;
+function parseModulation(value: unknown): ColorModulation | null {
+  if (!record(value) || Object.keys(value).length !== 3) return null;
+  const { lightnessScale: l, lightnessOffset: o, chromaScale: c } = value;
   if (
-    typeof lightnessScale !== 'number' ||
-    !Number.isFinite(lightnessScale) ||
-    lightnessScale < 0 ||
-    lightnessScale > 2 ||
-    typeof lightnessOffset !== 'number' ||
-    !Number.isFinite(lightnessOffset) ||
-    lightnessOffset < -1 ||
-    lightnessOffset > 1 ||
-    typeof chromaScale !== 'number' ||
-    !Number.isFinite(chromaScale) ||
-    chromaScale < 0 ||
-    chromaScale > 2
+    typeof l !== 'number' ||
+    !Number.isFinite(l) ||
+    l < 0 ||
+    l > 2 ||
+    typeof o !== 'number' ||
+    !Number.isFinite(o) ||
+    o < -1 ||
+    o > 1 ||
+    typeof c !== 'number' ||
+    !Number.isFinite(c) ||
+    c < 0 ||
+    c > 2
   )
     return null;
   return Object.freeze({
-    lightnessScale: normalizedZero(lightnessScale),
-    lightnessOffset: normalizedZero(lightnessOffset),
-    chromaScale: normalizedZero(chromaScale),
+    lightnessScale: l,
+    lightnessOffset: o,
+    chromaScale: c,
   });
 }
-
-export function parseOklchValue(
-  value: unknown,
-  path?: string,
-  diagnostics?: ConfigIssue[],
-): OklchValue | null {
-  if (!isRecord(value)) return null;
-  if (path !== undefined && diagnostics !== undefined)
-    unknownKeys(value, ['l', 'c', 'h', 'alpha'], path, diagnostics);
-  const color = makeOklchColor(value);
-  return color.ok ? color.value : null;
+function parseOpacity(value: unknown): number | null {
+  return typeof value === 'number' &&
+    Number.isFinite(value) &&
+    value >= 0 &&
+    value <= 1
+    ? value
+    : null;
+}
+function parseOpacityLevels(value: unknown): GlowOpacity | null {
+  if (!record(value) || Object.keys(value).length !== 3) return null;
+  const preview = parseOpacity(value.preview),
+    active = parseOpacity(value.active),
+    selected = parseOpacity(value.selected);
+  return preview === null || active === null || selected === null
+    ? null
+    : Object.freeze({ preview, active, selected });
+}
+function colorCopy(color: OklchValue | null): OklchValue | null {
+  return color === null ? null : cloneColor(color);
 }
 
-function parsePalette<T extends readonly OklchValue[]>(
+function parseTarget<Source extends 'solid' | 'pitch-class' | 'track'>(
+  fallback:
+    ColorStylePreferences<Source> | NoteColorPreferences | GlowColorPreferences,
   value: unknown,
-  length: number,
-  path?: string,
-  diagnostics?: ConfigIssue[],
-): T | null {
-  if (!Array.isArray(value) || value.length !== length) return null;
-  const colors = value.map((color, index) =>
-    parseOklchValue(
-      color,
-      path === undefined ? undefined : `${path}.${index}`,
-      diagnostics,
-    ),
-  );
-  if (colors.some((color) => color === null)) return null;
-  return Object.freeze(colors) as unknown as T;
+  path: string,
+  sources: readonly Source[],
+  diagnostics: ConfigIssue[],
+): ColorStylePreferences<Source> | NoteColorPreferences | GlowColorPreferences {
+  const fb = fallback as ColorStylePreferences<Source> &
+    Partial<NoteColorPreferences & GlowColorPreferences>;
+  if (value === undefined) return fallback;
+  if (!record(value)) {
+    diagnostics.push(issue(path, 'InvalidValue', '対象別配色が不正です。'));
+    return fallback;
+  }
+  const keys = [
+    'source',
+    'solidColor',
+    'modulation',
+    'outsideScale',
+    'opacity',
+  ];
+  if ('velocity' in fb) keys.push('velocity');
+  if ('previewOpacity' in fb) keys.push('previewOpacity');
+  if ('surfaceOpacity' in fb) keys.push('surfaceOpacity', 'backgroundOpacity');
+  unknownKeys(value, keys, path, diagnostics);
+  let source = fb.source;
+  if ('source' in value) {
+    if (sources.includes(value.source as Source))
+      source = value.source as Source;
+    else
+      diagnostics.push(
+        issue(`${path}.source`, 'InvalidValue', '色源が不正です。'),
+      );
+  }
+  let solidColor = fb.solidColor;
+  if ('solidColor' in value) {
+    const parsed =
+      value.solidColor === null ? null : parseOklchValue(value.solidColor);
+    if (parsed !== null || value.solidColor === null) solidColor = parsed;
+    else
+      diagnostics.push(
+        issue(`${path}.solidColor`, 'InvalidValue', '単色が不正です。'),
+      );
+  }
+  let modulation = fb.modulation;
+  if ('modulation' in value) {
+    const parsed = parseModulation(value.modulation);
+    if (parsed) modulation = parsed;
+    else
+      diagnostics.push(
+        issue(`${path}.modulation`, 'InvalidValue', '色変調が不正です。'),
+      );
+  }
+  let outsideScale = fb.outsideScale;
+  if ('outsideScale' in value) {
+    if (!record(value.outsideScale))
+      diagnostics.push(
+        issue(
+          `${path}.outsideScale`,
+          'InvalidValue',
+          'スケール外設定が不正です.',
+        ),
+      );
+    else {
+      unknownKeys(
+        value.outsideScale,
+        ['enabled', 'modulation'],
+        `${path}.outsideScale`,
+        diagnostics,
+      );
+      let enabled = fb.outsideScale.enabled,
+        outsideMod = fb.outsideScale.modulation;
+      if ('enabled' in value.outsideScale) {
+        if (typeof value.outsideScale.enabled === 'boolean')
+          enabled = value.outsideScale.enabled;
+        else
+          diagnostics.push(
+            issue(
+              `${path}.outsideScale.enabled`,
+              'InvalidValue',
+              'スケール外設定が不正です。',
+            ),
+          );
+      }
+      if ('modulation' in value.outsideScale) {
+        const parsed = parseModulation(value.outsideScale.modulation);
+        if (parsed) outsideMod = parsed;
+        else
+          diagnostics.push(
+            issue(
+              `${path}.outsideScale.modulation`,
+              'InvalidValue',
+              '色変調が不正です。',
+            ),
+          );
+      }
+      outsideScale = Object.freeze({ enabled, modulation: outsideMod });
+    }
+  }
+  let opacity = fb.opacity;
+  if ('opacity' in value) {
+    const parsed = parseOpacity(value.opacity);
+    if (parsed !== null) opacity = parsed;
+    else
+      diagnostics.push(
+        issue(`${path}.opacity`, 'InvalidValue', '不透明度が不正です。'),
+      );
+  }
+  const result: Record<string, unknown> = {
+    source,
+    solidColor: colorCopy(solidColor),
+    modulation,
+    outsideScale,
+    opacity,
+  };
+  if ('velocity' in fb) {
+    let velocity = fb.velocity;
+    if ('velocity' in value) {
+      const input = value.velocity;
+      if (record(input)) {
+        unknownKeys(
+          input,
+          ['mode', 'minLightnessRatio'],
+          `${path}.velocity`,
+          diagnostics,
+        );
+        let mode = velocity.mode,
+          minLightnessRatio = velocity.minLightnessRatio;
+        if ('mode' in input) {
+          if (input.mode === 'none' || input.mode === 'lightness')
+            mode = input.mode;
+          else
+            diagnostics.push(
+              issue(
+                `${path}.velocity.mode`,
+                'InvalidValue',
+                'ベロシティ設定が不正です。',
+              ),
+            );
+        }
+        if ('minLightnessRatio' in input) {
+          const ratio = parseOpacity(input.minLightnessRatio);
+          if (ratio !== null && ratio > 0) minLightnessRatio = ratio;
+          else
+            diagnostics.push(
+              issue(
+                `${path}.velocity.minLightnessRatio`,
+                'InvalidValue',
+                'ベロシティ設定が不正です。',
+              ),
+            );
+        }
+        velocity = Object.freeze({ mode, minLightnessRatio });
+      } else
+        diagnostics.push(
+          issue(
+            `${path}.velocity`,
+            'InvalidValue',
+            'ベロシティ設定が不正です。',
+          ),
+        );
+    }
+    result.velocity = velocity;
+  }
+  if ('previewOpacity' in fb) {
+    let previewOpacity = fb.previewOpacity;
+    if ('previewOpacity' in value) {
+      const parsed = parseOpacity(value.previewOpacity);
+      if (parsed !== null) previewOpacity = parsed;
+      else
+        diagnostics.push(
+          issue(
+            `${path}.previewOpacity`,
+            'InvalidValue',
+            '不透明度が不正です。',
+          ),
+        );
+    }
+    result.previewOpacity = previewOpacity;
+  }
+  if ('surfaceOpacity' in fb) {
+    let surfaceOpacity = fb.surfaceOpacity,
+      backgroundOpacity = fb.backgroundOpacity;
+    for (const key of ['surfaceOpacity', 'backgroundOpacity'] as const)
+      if (key in value) {
+        const parsed = parseOpacityLevels(value[key]);
+        if (parsed) {
+          if (key === 'surfaceOpacity') surfaceOpacity = parsed;
+          else backgroundOpacity = parsed;
+        } else
+          diagnostics.push(
+            issue(`${path}.${key}`, 'InvalidValue', '発光不透明度が不正です。'),
+          );
+      }
+    result.surfaceOpacity = surfaceOpacity;
+    result.backgroundOpacity = backgroundOpacity;
+  }
+  return Object.freeze(result) as unknown as
+    ColorStylePreferences<Source> | NoteColorPreferences | GlowColorPreferences;
+}
+
+function modulationOverflows(
+  color: OklchValue,
+  modulation: ColorModulation,
+): boolean {
+  return !Number.isFinite(color.c * modulation.chromaScale);
+}
+
+function targetColorOverflows(
+  target: AppearanceTarget,
+  preferences: AppearancePreferences,
+): boolean {
+  const style = preferences[target];
+  let colors: readonly OklchValue[] = [];
+  if (style.source === 'pitch-class') colors = preferences.pitchClassColors;
+  else if (style.source === 'solid') {
+    if (style.solidColor !== null) colors = [style.solidColor];
+    else {
+      const token =
+        target === 'background'
+          ? 'rowBackground'
+          : target === 'notes' || target === 'glow'
+            ? undefined
+            : 'idleSurface';
+      const color = token
+        ? preferences.themeOverrides.colors?.[token]
+        : preferences.themeOverrides.trackPalette?.[0];
+      if (color) colors = [color];
+    }
+  } else if (
+    style.source === 'track' &&
+    preferences.themeOverrides.trackPalette
+  ) {
+    colors = preferences.themeOverrides.trackPalette;
+  }
+  return colors.some((color) => {
+    if (modulationOverflows(color, style.modulation)) return true;
+    return (
+      style.outsideScale.enabled &&
+      modulationOverflows(
+        { ...color, c: color.c * style.modulation.chromaScale },
+        style.outsideScale.modulation,
+      )
+    );
+  });
 }
 
 function parseThemeOverrides(
@@ -141,69 +399,79 @@ function parseThemeOverrides(
   diagnostics: ConfigIssue[],
 ): ThemeOverrides {
   if (value === undefined) return defaults;
-  const path = 'appearance.themeOverrides';
-  if (!isRecord(value)) {
-    diagnostics.push(issue(path, 'InvalidValue', 'テーマ上書きが不正です。'));
+  if (!record(value)) {
+    diagnostics.push(
+      issue(
+        'appearance.themeOverrides',
+        'InvalidValue',
+        'テーマ上書きが不正です。',
+      ),
+    );
     return defaults;
   }
-  unknownKeys(value, ['colors', 'notePalette'], path, diagnostics);
-
-  let colors: Partial<ThemeConfig['colors']> | undefined;
+  unknownKeys(
+    value,
+    ['colors', 'trackPalette'],
+    'appearance.themeOverrides',
+    diagnostics,
+  );
+  let colors = defaults.colors;
   if ('colors' in value) {
-    if (!isRecord(value.colors)) {
-      diagnostics.push(
-        issue(`${path}.colors`, 'InvalidValue', 'テーマ色の上書きが不正です。'),
-      );
-    } else {
-      unknownKeys(value.colors, themeTokens, `${path}.colors`, diagnostics);
-      const validColors: Partial<Record<ThemeColorToken, OklchValue>> = {};
-      for (const token of themeTokens) {
-        if (!(token in value.colors)) continue;
-        const color = parseOklchValue(
-          value.colors[token],
-          `${path}.colors.${token}`,
-          diagnostics,
-        );
-        if (color === null) {
-          diagnostics.push(
-            issue(
-              `${path}.colors.${token}`,
-              'InvalidValue',
-              'OKLCH色の値が不正です。',
-            ),
-          );
-        } else validColors[token] = color;
-      }
-      colors = Object.freeze(validColors);
-    }
-  }
-
-  let notePalette: TrackPalette | undefined;
-  if ('notePalette' in value) {
-    const parsed = parsePalette<TrackPalette>(
-      value.notePalette,
-      8,
-      `${path}.notePalette`,
-      diagnostics,
-    );
-    if (parsed === null)
+    if (!record(value.colors))
       diagnostics.push(
         issue(
-          `${path}.notePalette`,
+          'appearance.themeOverrides.colors',
           'InvalidValue',
-          'トラック色は8色で指定してください。',
+          'テーマ色が不正です。',
         ),
       );
-    else notePalette = parsed;
+    else {
+      unknownKeys(
+        value.colors,
+        THEME_TOKENS,
+        'appearance.themeOverrides.colors',
+        diagnostics,
+      );
+      const next: Partial<Record<ThemeColorToken, OklchValue>> = { ...colors };
+      for (const token of THEME_TOKENS)
+        if (token in value.colors) {
+          const color = parseOklchValue(value.colors[token]);
+          if (color) next[token] = color;
+          else
+            diagnostics.push(
+              issue(
+                `appearance.themeOverrides.colors.${token}`,
+                'InvalidValue',
+                'テーマ色が不正です。',
+              ),
+            );
+        }
+      colors = Object.freeze(next);
+    }
   }
-
-  const result: {
-    colors?: Partial<ThemeConfig['colors']>;
-    notePalette?: TrackPalette;
-  } = {};
-  if (colors !== undefined) result.colors = colors;
-  if (notePalette !== undefined) result.notePalette = notePalette;
-  return Object.freeze(result);
+  let trackPalette = defaults.trackPalette;
+  if ('trackPalette' in value) {
+    if (
+      !Array.isArray(value.trackPalette) ||
+      value.trackPalette.length !== 8 ||
+      value.trackPalette.some((color) => parseOklchValue(color) === null)
+    )
+      diagnostics.push(
+        issue(
+          'appearance.themeOverrides.trackPalette',
+          'InvalidValue',
+          'トラック色は有効な8色で指定してください。',
+        ),
+      );
+    else
+      trackPalette = Object.freeze(
+        value.trackPalette.map((color) => parseOklchValue(color)!),
+      ) as unknown as TrackPalette;
+  }
+  return Object.freeze({
+    ...(colors === undefined ? {} : { colors }),
+    ...(trackPalette === undefined ? {} : { trackPalette }),
+  });
 }
 
 export function appearanceFrom(
@@ -212,543 +480,605 @@ export function appearanceFrom(
   diagnostics: ConfigIssue[],
 ): AppearancePreferences {
   if (input === undefined) return defaults;
-  if (!isRecord(input)) {
+  if (!record(input)) {
     diagnostics.push(
       issue('appearance', 'InvalidValue', '配色設定が不正です。'),
     );
     return defaults;
   }
-
-  const path = 'appearance';
   unknownKeys(
     input,
-    [
-      'themePreset',
-      'themeOverrides',
-      'pitchClassColors',
-      'noteColorSource',
-      'dimOutOfScaleNotes',
-      'velocityShading',
-      'outsideScaleLightnessRatio',
-      'velocityMinLightnessRatio',
-      'dimOutOfScaleKeys',
-      'outsideScaleChromaRatio',
-      'idleModulation',
-      'glowModulation',
-      'backgroundTintOpacity',
-    ],
-    path,
+    ['themePreset', 'themeOverrides', 'pitchClassColors', ...COLOR_TARGETS],
+    'appearance',
     diagnostics,
   );
-
-  let themePreset = defaults.themePreset;
-  if ('themePreset' in input) {
-    if (input.themePreset === 'dark' || input.themePreset === 'light')
-      themePreset = input.themePreset;
-    else
-      diagnostics.push(
-        issue(`${path}.themePreset`, 'InvalidValue', 'テーマが不正です。'),
-      );
-  }
-
-  const themeOverrides = parseThemeOverrides(
-    defaults.themeOverrides,
-    input.themeOverrides,
-    diagnostics,
-  );
-
+  const themePreset =
+    input.themePreset === undefined ||
+    input.themePreset === 'dark' ||
+    input.themePreset === 'light'
+      ? (input.themePreset ?? defaults.themePreset)
+      : (diagnostics.push(
+          issue('appearance.themePreset', 'InvalidValue', 'テーマが不正です。'),
+        ),
+        defaults.themePreset);
   let pitchClassColors = defaults.pitchClassColors;
   if ('pitchClassColors' in input) {
-    const parsed = parsePalette<PitchClassPalette>(
-      input.pitchClassColors,
-      12,
-      `${path}.pitchClassColors`,
-      diagnostics,
-    );
-    if (parsed === null)
+    if (
+      Array.isArray(input.pitchClassColors) &&
+      input.pitchClassColors.length === 12 &&
+      input.pitchClassColors.every((c) => parseOklchValue(c) !== null)
+    )
+      pitchClassColors = Object.freeze(
+        input.pitchClassColors.map((c) => parseOklchValue(c)!),
+      ) as unknown as PitchClassPalette;
+    else
       diagnostics.push(
         issue(
-          `${path}.pitchClassColors`,
+          'appearance.pitchClassColors',
           'InvalidValue',
           'ピッチクラス色は有効な12色で指定してください。',
         ),
       );
-    else pitchClassColors = parsed;
   }
-
-  let noteColorSource = defaults.noteColorSource;
-  if ('noteColorSource' in input) {
-    if (
-      input.noteColorSource === 'track' ||
-      input.noteColorSource === 'pitch-class'
-    )
-      noteColorSource = input.noteColorSource;
-    else
-      diagnostics.push(
-        issue(
-          `${path}.noteColorSource`,
-          'InvalidValue',
-          'ノートの色源が不正です。',
-        ),
-      );
-  }
-
-  let dimOutOfScaleNotes = defaults.dimOutOfScaleNotes;
-  if ('dimOutOfScaleNotes' in input) {
-    if (typeof input.dimOutOfScaleNotes === 'boolean')
-      dimOutOfScaleNotes = input.dimOutOfScaleNotes;
-    else
-      diagnostics.push(
-        issue(
-          `${path}.dimOutOfScaleNotes`,
-          'InvalidValue',
-          'スケール外の減光設定が不正です。',
-        ),
-      );
-  }
-
-  let velocityShading = defaults.velocityShading;
-  if ('velocityShading' in input) {
-    if (
-      input.velocityShading === 'none' ||
-      input.velocityShading === 'lightness'
-    )
-      velocityShading = input.velocityShading;
-    else
-      diagnostics.push(
-        issue(
-          `${path}.velocityShading`,
-          'InvalidValue',
-          'ベロシティ明暗設定が不正です。',
-        ),
-      );
-  }
-
-  const ratio = (
-    key:
-      | 'outsideScaleLightnessRatio'
-      | 'velocityMinLightnessRatio'
-      | 'outsideScaleChromaRatio'
-      | 'backgroundTintOpacity',
-    fallback: number,
-    allowOne: boolean,
-  ): number => {
-    if (!(key in input)) return fallback;
-    const value = input[key];
-    const allowZero =
-      key === 'outsideScaleChromaRatio' || key === 'backgroundTintOpacity';
-    if (
-      typeof value === 'number' &&
-      Number.isFinite(value) &&
-      (allowZero ? value >= 0 : value > 0) &&
-      (allowOne ? value <= 1 : value < 1)
-    )
-      return normalizedZero(value);
-    diagnostics.push(
-      issue(`appearance.${key}`, 'InvalidValue', '比率の値が不正です。'),
-    );
-    return fallback;
-  };
-
-  const dimOutOfScaleKeys =
-    'dimOutOfScaleKeys' in input && typeof input.dimOutOfScaleKeys === 'boolean'
-      ? input.dimOutOfScaleKeys
-      : defaults.dimOutOfScaleKeys;
-  if (
-    'dimOutOfScaleKeys' in input &&
-    typeof input.dimOutOfScaleKeys !== 'boolean'
-  )
-    diagnostics.push(
-      issue(
-        'appearance.dimOutOfScaleKeys',
-        'InvalidValue',
-        '鍵盤の減光設定が不正です。',
-      ),
-    );
-  const modulation = (
-    key: 'idleModulation' | 'glowModulation',
-    fallback: ColorModulation,
-  ): ColorModulation => {
-    if (!(key in input)) return fallback;
-    const value = input[key];
-    if (isRecord(value))
-      unknownKeys(
-        value,
-        ['lightnessScale', 'lightnessOffset', 'chromaScale'],
-        `appearance.${key}`,
-        diagnostics,
-      );
-    const parsed = parseColorModulation(value);
-    if (parsed !== null) return parsed;
-    diagnostics.push(
-      issue(`appearance.${key}`, 'InvalidValue', '色変調の値が不正です。'),
-    );
-    return fallback;
-  };
-
-  return Object.freeze({
+  const themeOverridesFallback =
+    themePreset === defaults.themePreset
+      ? defaults.themeOverrides
+      : Object.freeze({});
+  const appearance: AppearancePreferences = Object.freeze({
     themePreset,
-    themeOverrides,
+    themeOverrides: parseThemeOverrides(
+      themeOverridesFallback,
+      input.themeOverrides,
+      diagnostics,
+    ),
     pitchClassColors,
-    noteColorSource,
-    dimOutOfScaleNotes,
-    velocityShading,
-    outsideScaleLightnessRatio: ratio(
-      'outsideScaleLightnessRatio',
-      defaults.outsideScaleLightnessRatio,
-      false,
-    ),
-    velocityMinLightnessRatio: ratio(
-      'velocityMinLightnessRatio',
-      defaults.velocityMinLightnessRatio,
-      true,
-    ),
-    dimOutOfScaleKeys,
-    outsideScaleChromaRatio: ratio(
-      'outsideScaleChromaRatio',
-      defaults.outsideScaleChromaRatio,
-      true,
-    ),
-    idleModulation: modulation('idleModulation', defaults.idleModulation),
-    glowModulation: modulation('glowModulation', defaults.glowModulation),
-    backgroundTintOpacity: ratio(
-      'backgroundTintOpacity',
-      defaults.backgroundTintOpacity,
-      true,
-    ),
+    keyboard: parseTarget(
+      defaults.keyboard,
+      input.keyboard,
+      'appearance.keyboard',
+      ['solid', 'pitch-class'],
+      diagnostics,
+    ) as AppearancePreferences['keyboard'],
+    tonnetz: parseTarget(
+      defaults.tonnetz,
+      input.tonnetz,
+      'appearance.tonnetz',
+      ['solid', 'pitch-class'],
+      diagnostics,
+    ) as AppearancePreferences['tonnetz'],
+    background: parseTarget(
+      defaults.background,
+      input.background,
+      'appearance.background',
+      ['solid', 'pitch-class'],
+      diagnostics,
+    ) as AppearancePreferences['background'],
+    notes: parseTarget(
+      defaults.notes,
+      input.notes,
+      'appearance.notes',
+      ['solid', 'pitch-class', 'track'],
+      diagnostics,
+    ) as NoteColorPreferences,
+    glow: parseTarget(
+      defaults.glow,
+      input.glow,
+      'appearance.glow',
+      ['solid', 'pitch-class', 'track'],
+      diagnostics,
+    ) as GlowColorPreferences,
   });
+  const checked: Record<string, unknown> = { ...appearance };
+  for (const target of COLOR_TARGETS)
+    if (targetColorOverflows(target, appearance)) {
+      diagnostics.push(
+        issue(
+          `appearance.${target}.modulation`,
+          'InvalidValue',
+          '色変調の結果が有限値の範囲を超えます。',
+        ),
+      );
+      checked[target] = defaults[target];
+    }
+  return Object.freeze(checked) as unknown as AppearancePreferences;
 }
 
 export function appearancePatchShapeIssues(
   patch: unknown,
 ): readonly ConfigIssue[] {
-  const diagnostics: ConfigIssue[] = [];
-  if (!isRecord(patch))
+  const issues: ConfigIssue[] = [];
+  if (!record(patch))
     return Object.freeze([
-      issue('appearance', 'InvalidValue', '配色設定の更新内容が不正です。'),
+      issue('appearance', 'InvalidValue', '配色更新が不正です。'),
     ]);
   unknownKeys(
     patch,
-    [
-      'themePreset',
-      'themeOverrides',
-      'pitchClassColors',
-      'noteColorSource',
-      'dimOutOfScaleNotes',
-      'velocityShading',
-      'outsideScaleLightnessRatio',
-      'velocityMinLightnessRatio',
-      'dimOutOfScaleKeys',
-      'outsideScaleChromaRatio',
-      'idleModulation',
-      'glowModulation',
-      'backgroundTintOpacity',
-    ],
+    ['themePreset', 'themeOverrides', 'pitchClassColors', ...COLOR_TARGETS],
     'appearance',
-    diagnostics,
+    issues,
   );
-  for (const key of ['idleModulation', 'glowModulation'] as const) {
-    if (!(key in patch)) continue;
-    if (isRecord(patch[key]))
-      unknownKeys(
-        patch[key],
-        ['lightnessScale', 'lightnessOffset', 'chromaScale'],
-        `appearance.${key}`,
-        diagnostics,
-      );
-    if (parseColorModulation(patch[key]) === null)
-      diagnostics.push(
-        issue(
-          `appearance.${key}`,
-          'InvalidValue',
-          '色変調の更新内容が不正です。',
-        ),
-      );
-  }
   if ('themeOverrides' in patch) {
-    if (!isRecord(patch.themeOverrides))
-      diagnostics.push(
+    if (!record(patch.themeOverrides))
+      issues.push(
         issue(
           'appearance.themeOverrides',
           'InvalidValue',
-          'テーマ上書きの更新内容が不正です。',
+          'テーマ上書きが不正です。',
         ),
       );
     else {
       unknownKeys(
         patch.themeOverrides,
-        ['colors', 'notePalette'],
+        ['colors', 'trackPalette'],
         'appearance.themeOverrides',
-        diagnostics,
+        issues,
       );
-      if (
-        'colors' in patch.themeOverrides &&
-        !isRecord(patch.themeOverrides.colors)
-      )
-        diagnostics.push(
-          issue(
+      if ('colors' in patch.themeOverrides) {
+        if (!record(patch.themeOverrides.colors))
+          issues.push(
+            issue(
+              'appearance.themeOverrides.colors',
+              'InvalidValue',
+              'テーマ色が不正です。',
+            ),
+          );
+        else {
+          unknownKeys(
+            patch.themeOverrides.colors,
+            THEME_TOKENS,
             'appearance.themeOverrides.colors',
+            issues,
+          );
+          for (const [token, color] of Object.entries(
+            patch.themeOverrides.colors,
+          ))
+            if (
+              !THEME_TOKENS.includes(token as ThemeColorToken) ||
+              parseOklchValue(color) === null
+            )
+              issues.push(
+                issue(
+                  `appearance.themeOverrides.colors.${token}`,
+                  'InvalidValue',
+                  'テーマ色が不正です。',
+                ),
+              );
+        }
+      }
+      if (
+        'trackPalette' in patch.themeOverrides &&
+        (!Array.isArray(patch.themeOverrides.trackPalette) ||
+          patch.themeOverrides.trackPalette.length !== 8 ||
+          patch.themeOverrides.trackPalette.some(
+            (color) => parseOklchValue(color) === null,
+          ))
+      )
+        issues.push(
+          issue(
+            'appearance.themeOverrides.trackPalette',
             'InvalidValue',
-            'テーマ色の更新内容が不正です。',
+            'トラック色は有効な8色で指定してください。',
           ),
-        );
-      else if (isRecord(patch.themeOverrides.colors))
-        unknownKeys(
-          patch.themeOverrides.colors,
-          themeTokens,
-          'appearance.themeOverrides.colors',
-          diagnostics,
         );
     }
   }
-  return Object.freeze(diagnostics);
+  for (const key of COLOR_TARGETS)
+    if (key in patch) {
+      const value = patch[key];
+      if (!record(value)) {
+        issues.push(
+          issue(`appearance.${key}`, 'InvalidValue', '対象別配色が不正です。'),
+        );
+        continue;
+      }
+      const allowed = [
+        'source',
+        'solidColor',
+        'modulation',
+        'outsideScale',
+        'opacity',
+        ...(key === 'notes' ? ['velocity', 'previewOpacity'] : []),
+        ...(key === 'glow'
+          ? ['velocity', 'surfaceOpacity', 'backgroundOpacity']
+          : []),
+      ];
+      unknownKeys(value, allowed, `appearance.${key}`, issues);
+      if ('modulation' in value) {
+        if (record(value.modulation))
+          unknownKeys(
+            value.modulation,
+            MODULATION_KEYS,
+            `appearance.${key}.modulation`,
+            issues,
+          );
+        if (!parseModulation(value.modulation))
+          issues.push(
+            issue(
+              `appearance.${key}.modulation`,
+              'InvalidValue',
+              '色変調が不正です。',
+            ),
+          );
+      }
+      if ('outsideScale' in value) {
+        if (!record(value.outsideScale))
+          issues.push(
+            issue(
+              `appearance.${key}.outsideScale`,
+              'InvalidValue',
+              'スケール外設定が不正です。',
+            ),
+          );
+        else {
+          unknownKeys(
+            value.outsideScale,
+            ['enabled', 'modulation'],
+            `appearance.${key}.outsideScale`,
+            issues,
+          );
+          if ('modulation' in value.outsideScale) {
+            if (record(value.outsideScale.modulation))
+              unknownKeys(
+                value.outsideScale.modulation,
+                MODULATION_KEYS,
+                `appearance.${key}.outsideScale.modulation`,
+                issues,
+              );
+            if (!parseModulation(value.outsideScale.modulation))
+              issues.push(
+                issue(
+                  `appearance.${key}.outsideScale.modulation`,
+                  'InvalidValue',
+                  '色変調が不正です。',
+                ),
+              );
+          }
+        }
+      }
+    }
+  return Object.freeze(issues);
 }
 
 export function mergeAppearancePatch(
   current: AppearancePreferences,
   patch: unknown,
 ): unknown {
-  if (!isRecord(patch)) return current;
-  const switchingPreset =
+  if (!record(patch)) return current;
+  const switchingTheme =
     'themePreset' in patch && patch.themePreset !== current.themePreset;
-  const baseOverrides: ThemeOverrides = switchingPreset
+  const themeOverrides = switchingTheme
     ? Object.freeze({})
-    : current.themeOverrides;
-  let themeOverrides = baseOverrides;
-  if ('themeOverrides' in patch && isRecord(patch.themeOverrides)) {
-    const nextOverrides = patch.themeOverrides;
-    const currentColors = baseOverrides.colors ?? {};
-    const mergedColors =
-      'colors' in nextOverrides && isRecord(nextOverrides.colors)
-        ? Object.freeze({ ...currentColors, ...nextOverrides.colors })
-        : baseOverrides.colors;
-    const nextPalette =
-      'notePalette' in nextOverrides
-        ? nextOverrides.notePalette
-        : baseOverrides.notePalette;
-    const combined: {
-      colors?: Partial<ThemeConfig['colors']>;
-      notePalette?: TrackPalette;
-    } = {};
-    if (mergedColors !== undefined) combined.colors = mergedColors;
-    if (nextPalette !== undefined)
-      combined.notePalette = nextPalette as TrackPalette;
-    themeOverrides = Object.freeze(combined);
-  }
-
-  const merged: Record<string, unknown> = {
-    ...current,
-    themeOverrides,
-  };
-  for (const key of [
-    'themePreset',
-    'pitchClassColors',
-    'noteColorSource',
-    'dimOutOfScaleNotes',
-    'velocityShading',
-    'outsideScaleLightnessRatio',
-    'velocityMinLightnessRatio',
-    'dimOutOfScaleKeys',
-    'outsideScaleChromaRatio',
-    'idleModulation',
-    'glowModulation',
-    'backgroundTintOpacity',
-  ]) {
+    : parseThemeOverrides(current.themeOverrides, patch.themeOverrides, []);
+  const merged: Record<string, unknown> = { ...current, themeOverrides };
+  for (const key of ['themePreset', 'pitchClassColors'] as const)
     if (key in patch) merged[key] = patch[key];
+  for (const target of COLOR_TARGETS)
+    if (target in patch && record(patch[target])) {
+      const next = patch[target] as Record<string, unknown>;
+      const previous = current[target] as unknown as Record<string, unknown>;
+      merged[target] = Object.freeze({
+        ...previous,
+        ...next,
+        ...(record(next.outsideScale)
+          ? {
+              outsideScale: Object.freeze({
+                ...(previous.outsideScale as object),
+                ...next.outsideScale,
+              }),
+            }
+          : {}),
+        ...(record(next.velocity)
+          ? {
+              velocity: Object.freeze({
+                ...(previous.velocity as object),
+                ...next.velocity,
+              }),
+            }
+          : {}),
+        ...(record(next.surfaceOpacity)
+          ? {
+              surfaceOpacity: Object.freeze({
+                ...(previous.surfaceOpacity as object),
+                ...next.surfaceOpacity,
+              }),
+            }
+          : {}),
+        ...(record(next.backgroundOpacity)
+          ? {
+              backgroundOpacity: Object.freeze({
+                ...(previous.backgroundOpacity as object),
+                ...next.backgroundOpacity,
+              }),
+            }
+          : {}),
+      });
+    }
+  if ('themeOverrides' in patch && record(patch.themeOverrides)) {
+    const next = patch.themeOverrides;
+    const existing = switchingTheme ? {} : current.themeOverrides;
+    const colors = record(next.colors)
+      ? Object.freeze({ ...(existing.colors ?? {}), ...next.colors })
+      : existing.colors;
+    merged.themeOverrides = Object.freeze({
+      ...(colors ? { colors } : {}),
+      ...('trackPalette' in next
+        ? { trackPalette: next.trackPalette }
+        : existing.trackPalette
+          ? { trackPalette: existing.trackPalette }
+          : {}),
+    });
   }
   return merged;
 }
 
-function freezeColor(value: OklchValue): OklchValue {
-  return Object.freeze({
-    l: value.l,
-    c: value.c,
-    h: value.h,
-    alpha: value.alpha,
-  });
-}
-
-function freezePalette<T extends readonly OklchValue[]>(palette: T): T {
-  return Object.freeze(palette.map(freezeColor)) as unknown as T;
-}
-
 function freezeTheme(theme: ThemeConfig): ThemeConfig {
   const colors = Object.fromEntries(
-    themeTokens.map((token) => [token, freezeColor(theme.colors[token])]),
+    THEME_TOKENS.map((token) => [token, cloneColor(theme.colors[token])]),
   ) as Record<ThemeColorToken, OklchValue>;
   return Object.freeze({
     colors: Object.freeze(colors),
-    notePalette: freezePalette(theme.notePalette),
-    pitchBandOpacity: Object.freeze({ ...theme.pitchBandOpacity }),
-    keyboardBandOpacity: Object.freeze({ ...theme.keyboardBandOpacity }),
-    previewNoteOpacity: theme.previewNoteOpacity,
+    trackPalette: Object.freeze(
+      theme.trackPalette.map(cloneColor),
+    ) as unknown as TrackPalette,
     selectedEmphasisRatio: theme.selectedEmphasisRatio,
     labelLightnessThreshold: theme.labelLightnessThreshold,
   });
 }
-
+function copyTarget<
+  T extends
+    | ColorStylePreferences<'solid' | 'pitch-class' | 'track'>
+    | NoteColorPreferences
+    | GlowColorPreferences,
+>(value: T): T {
+  const copied: Record<string, unknown> = {
+    ...value,
+    solidColor: colorCopy(value.solidColor),
+    modulation: Object.freeze({ ...value.modulation }),
+    outsideScale: Object.freeze({
+      ...value.outsideScale,
+      modulation: Object.freeze({ ...value.outsideScale.modulation }),
+    }),
+  };
+  if ('velocity' in value)
+    copied.velocity = Object.freeze({ ...value.velocity });
+  if ('previewOpacity' in value) copied.previewOpacity = value.previewOpacity;
+  if ('surfaceOpacity' in value) {
+    copied.surfaceOpacity = Object.freeze({ ...value.surfaceOpacity });
+    copied.backgroundOpacity = Object.freeze({ ...value.backgroundOpacity });
+  }
+  return Object.freeze(copied) as T;
+}
 export function resolveAppearance(
   preferences: AppearancePreferences,
   presets: ThemePresets,
 ): ResolvedAppearance {
-  const preset = presets[preferences.themePreset];
+  const base = presets[preferences.themePreset];
   const theme = freezeTheme({
-    ...preset,
-    colors: {
-      ...preset.colors,
-      ...preferences.themeOverrides.colors,
-    },
-    notePalette: preferences.themeOverrides.notePalette ?? preset.notePalette,
+    ...base,
+    colors: { ...base.colors, ...preferences.themeOverrides.colors },
+    trackPalette: preferences.themeOverrides.trackPalette ?? base.trackPalette,
+  });
+  const themeOverrides: ThemeOverrides = Object.freeze({
+    ...(preferences.themeOverrides.colors === undefined
+      ? {}
+      : {
+          colors: Object.freeze(
+            Object.fromEntries(
+              Object.entries(preferences.themeOverrides.colors).map(
+                ([key, value]) => [key, cloneColor(value)],
+              ),
+            ) as Partial<ThemeConfig['colors']>,
+          ),
+        }),
+    ...(preferences.themeOverrides.trackPalette === undefined
+      ? {}
+      : {
+          trackPalette: Object.freeze(
+            preferences.themeOverrides.trackPalette.map(cloneColor),
+          ) as unknown as TrackPalette,
+        }),
+  });
+  const keyboard = copyTarget(preferences.keyboard),
+    tonnetz = copyTarget(preferences.tonnetz),
+    background = copyTarget(preferences.background),
+    notes = copyTarget(preferences.notes),
+    glow = copyTarget(preferences.glow);
+  const solidColors = Object.freeze({
+    keyboard: keyboard.solidColor ?? theme.colors.idleSurface,
+    tonnetz: tonnetz.solidColor ?? theme.colors.idleSurface,
+    background: background.solidColor ?? theme.colors.rowBackground,
+    notes: notes.solidColor ?? theme.trackPalette[0]!,
+    glow: glow.solidColor ?? theme.trackPalette[0]!,
   });
   return Object.freeze({
     themePreset: preferences.themePreset,
+    themeOverrides,
     theme,
-    pitchClassColors: freezePalette(preferences.pitchClassColors),
-    noteColorSource: preferences.noteColorSource,
-    dimOutOfScaleNotes: preferences.dimOutOfScaleNotes,
-    velocityShading: preferences.velocityShading,
-    outsideScaleLightnessRatio: preferences.outsideScaleLightnessRatio,
-    velocityMinLightnessRatio: preferences.velocityMinLightnessRatio,
-    dimOutOfScaleKeys: preferences.dimOutOfScaleKeys,
-    outsideScaleChromaRatio: preferences.outsideScaleChromaRatio,
-    idleModulation: Object.freeze({ ...preferences.idleModulation }),
-    glowModulation: Object.freeze({ ...preferences.glowModulation }),
-    backgroundTintOpacity: preferences.backgroundTintOpacity,
+    pitchClassColors: Object.freeze(
+      preferences.pitchClassColors.map(cloneColor),
+    ) as unknown as PitchClassPalette,
+    keyboard,
+    tonnetz,
+    background,
+    notes,
+    glow,
+    solidColors,
   });
 }
 
-export function resolveNoteAppearancePreset(
-  preset: NoteAppearancePreset,
-  presets: NoteAppearancePresets,
-): Result<NoteAppearance, readonly ConfigIssue[]> {
-  const diagnostics: ConfigIssue[] = [];
-  const allowed = ['classic', 'pitch-lightness', 'track-lightness'] as const;
-  if (!allowed.includes(preset as (typeof allowed)[number]))
-    diagnostics.push(
-      issue('preset', 'InvalidValue', '配色プリセットIDが不正です。'),
-    );
-  const candidate = presets[preset];
-  const keys = [
-    'pitchClassColors',
-    'noteColorSource',
-    'dimOutOfScaleNotes',
-    'velocityShading',
-    'outsideScaleLightnessRatio',
-    'velocityMinLightnessRatio',
-    'dimOutOfScaleKeys',
-    'outsideScaleChromaRatio',
-    'idleModulation',
-    'glowModulation',
-    'backgroundTintOpacity',
-  ];
-  if (!isRecord(candidate))
-    diagnostics.push(
-      issue('preset', 'InvalidValue', '配色プリセットが不正です。'),
-    );
-  else {
-    unknownKeys(candidate, keys, '', diagnostics);
-    for (const key of keys)
-      if (!(key in candidate))
-        diagnostics.push(
-          issue(key, 'InvalidValue', '配色プリセットの項目が不足しています。'),
-        );
-    const fallback = candidate as unknown as AppearancePreferences;
-    appearanceFrom(
-      { ...fallback, themePreset: 'dark', themeOverrides: Object.freeze({}) },
-      { ...candidate, themePreset: 'dark', themeOverrides: {} },
-      diagnostics,
-    );
-  }
-  if (diagnostics.length > 0)
+export function resolveAppearanceProfile(
+  id: AppearanceProfileId,
+  profiles: AppearanceProfiles,
+): Result<AppearanceProfile, readonly ConfigIssue[]> {
+  if (id !== 'scale' && id !== 'pitch-class' && id !== 'track-glow')
     return err(
-      Object.freeze(
-        diagnostics.map((entry) =>
-          Object.freeze({
-            ...entry,
-            path: entry.path.startsWith('appearance.')
-              ? entry.path.slice('appearance.'.length)
-              : entry.path,
-          }),
-        ),
-      ),
+      Object.freeze([
+        issue('profile', 'InvalidValue', '配色プリセットIDが不正です。'),
+      ]),
     );
-  const value = candidate as unknown as NoteAppearance;
-  const pitchClassColors = parsePalette<PitchClassPalette>(
-    value.pitchClassColors,
-    12,
+  const profile = profiles[id];
+  if (!record(profile))
+    return err(
+      Object.freeze([
+        issue('profile', 'InvalidValue', '配色プリセットが不正です。'),
+      ]),
+    );
+  const diagnostics: ConfigIssue[] = [];
+  const keys = ['pitchClassColors', ...COLOR_TARGETS];
+  unknownKeys(profile, keys, 'profile', diagnostics);
+  for (const key of keys)
+    if (!(key in profile))
+      diagnostics.push(
+        issue(key, 'InvalidValue', '配色プリセットの項目が不足しています。'),
+      );
+  if (
+    !Array.isArray(profile.pitchClassColors) ||
+    profile.pitchClassColors.length !== 12 ||
+    profile.pitchClassColors.some((color) => parseOklchValue(color) === null)
+  )
+    diagnostics.push(
+      issue('pitchClassColors', 'InvalidValue', 'ピッチクラス色が不正です。'),
+    );
+  const checked: Record<string, unknown> = {};
+  for (const target of COLOR_TARGETS) {
+    const source =
+      target === 'keyboard' || target === 'tonnetz' || target === 'background'
+        ? (['solid', 'pitch-class'] as const)
+        : (['solid', 'pitch-class', 'track'] as const);
+    const value = profile[target];
+    if (!record(value)) {
+      diagnostics.push(issue(target, 'InvalidValue', '対象別配色が不正です。'));
+      continue;
+    }
+    const required = [
+      'source',
+      'solidColor',
+      'modulation',
+      'outsideScale',
+      'opacity',
+      ...(target === 'notes' ? ['velocity', 'previewOpacity'] : []),
+      ...(target === 'glow'
+        ? ['velocity', 'surfaceOpacity', 'backgroundOpacity']
+        : []),
+    ];
+    const missingRequired = required.filter((key) => !(key in value));
+    for (const key of missingRequired)
+      diagnostics.push(
+        issue(
+          `${target}.${key}`,
+          'InvalidValue',
+          '配色プリセットの項目が不足しています。',
+        ),
+      );
+    if (missingRequired.length > 0) continue;
+    if (!record(value.outsideScale)) {
+      diagnostics.push(
+        issue(
+          `${target}.outsideScale`,
+          'InvalidValue',
+          'スケール外設定が不正です。',
+        ),
+      );
+      continue;
+    }
+    const missingOutside = ['enabled', 'modulation'].filter(
+      (key) => !(key in value.outsideScale!),
+    );
+    for (const key of missingOutside)
+      diagnostics.push(
+        issue(
+          `${target}.outsideScale.${key}`,
+          'InvalidValue',
+          '配色プリセットの項目が不足しています。',
+        ),
+      );
+    if (missingOutside.length > 0) continue;
+    const fallback = value as unknown as
+      | ColorStylePreferences<(typeof source)[number]>
+      | NoteColorPreferences
+      | GlowColorPreferences;
+    checked[target] = parseTarget(fallback, value, target, source, diagnostics);
+  }
+  if (
+    diagnostics.length === 0 &&
+    profile.pitchClassColors.every((color) => parseOklchValue(color) !== null)
+  ) {
+    const candidate = {
+      themePreset: 'dark' as const,
+      themeOverrides: Object.freeze({}),
+      pitchClassColors: profile.pitchClassColors,
+      keyboard: checked.keyboard,
+      tonnetz: checked.tonnetz,
+      background: checked.background,
+      notes: checked.notes,
+      glow: checked.glow,
+    } as AppearancePreferences;
+    for (const target of COLOR_TARGETS)
+      if (targetColorOverflows(target, candidate)) {
+        diagnostics.push(
+          issue(
+            `${target}.modulation`,
+            'InvalidValue',
+            '色変調の結果が有限値の範囲を超えます。',
+          ),
+        );
+      }
+  }
+  if (diagnostics.length > 0) return err(Object.freeze(diagnostics));
+  const colors = profile.pitchClassColors.map((color) =>
+    cloneColor(parseOklchValue(color)!),
+  ) as unknown as PitchClassPalette;
+  return ok(
+    Object.freeze({
+      pitchClassColors: Object.freeze(colors),
+      keyboard: checked.keyboard,
+      tonnetz: checked.tonnetz,
+      background: checked.background,
+      notes: checked.notes,
+      glow: checked.glow,
+    }) as AppearanceProfile,
   );
-  const modulationCopy = (modulation: ColorModulation): ColorModulation =>
-    Object.freeze({ ...modulation });
-  const frozen = Object.freeze({
-    ...value,
-    pitchClassColors: pitchClassColors as PitchClassPalette,
-    idleModulation: modulationCopy(value.idleModulation),
-    glowModulation: modulationCopy(value.glowModulation),
-  });
-  return ok(frozen);
 }
 
-function presetHueStep(preset: PitchClassPreset, pitchClass: number): number {
+function presetHueStep(preset: PitchClassPreset, pc: number): number {
   switch (preset) {
-    case 'mono':
-      return 0;
     case 'chromatic-hues':
-      return 30 * pitchClass;
+      return 30 * pc;
     case 'fifths-hues':
-      return 30 * ((7 * pitchClass) % 12);
+      return 30 * ((7 * pc) % 12);
     case 'dim7-triad':
-      return 120 * (pitchClass % 3);
+      return 120 * (pc % 3);
     case 'aug-tetrad':
-      return 90 * (pitchClass % 4);
+      return 90 * (pc % 4);
   }
 }
-
 export function expandPitchClassPreset(
   preset: PitchClassPreset,
   params: PitchClassPresetParams,
 ): Result<PitchClassPalette, readonly ConfigIssue[]> {
-  const diagnostics: ConfigIssue[] = [];
   if (
-    ![
-      'mono',
-      'chromatic-hues',
-      'fifths-hues',
-      'dim7-triad',
-      'aug-tetrad',
-    ].includes(preset)
-  )
-    diagnostics.push(
-      issue('preset', 'InvalidValue', '色プリセットが不正です。'),
-    );
-  if (
-    !isRecord(params) ||
+    !['chromatic-hues', 'fifths-hues', 'dim7-triad', 'aug-tetrad'].includes(
+      preset,
+    ) ||
+    !record(params) ||
     Object.keys(params).length !== 3 ||
-    !('lightness' in params) ||
-    !('chroma' in params) ||
-    !('startHue' in params)
-  )
-    diagnostics.push(
-      issue('params', 'InvalidValue', '色プリセットの値が不正です。'),
-    );
-  else {
-    const valid = parseOklchValue({
+    parseOklchValue({
       l: params.lightness,
       c: params.chroma,
       h: params.startHue,
       alpha: 1,
-    });
-    if (valid === null)
-      diagnostics.push(
-        issue('params', 'InvalidValue', '色プリセットの値が不正です。'),
-      );
-  }
-  if (diagnostics.length > 0) return err(Object.freeze(diagnostics));
-
-  const colors = Array.from({ length: 12 }, (_, pitchClass) =>
+    }) === null
+  )
+    return err(
+      Object.freeze([
+        issue('preset', 'InvalidValue', '色プリセットまたは基準色が不正です。'),
+      ]),
+    );
+  const colors = Array.from({ length: 12 }, (_, pc) =>
     parseOklchValue({
       l: params.lightness,
       c: params.chroma,
-      h: params.startHue + presetHueStep(preset, pitchClass),
+      h: params.startHue + presetHueStep(preset, pc),
       alpha: 1,
     }),
   );

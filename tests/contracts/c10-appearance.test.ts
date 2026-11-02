@@ -20,13 +20,7 @@ function expand(preset: PitchClassPreset) {
 }
 
 describe('C10 appearance resolution', () => {
-  test('expands mono and chromatic hue presets to known pitch-class colors', () => {
-    const mono = expand('mono');
-    expect(mono.every((color) => color.h === 30)).toBe(true);
-    expect(mono.every((color) => color.l === 0.75 && color.c === 0.14)).toBe(
-      true,
-    );
-
+  test('expands chromatic hue preset to known pitch-class colors', () => {
     const chromatic = expand('chromatic-hues');
     expect(chromatic[0].h).toBe(30);
     expect(chromatic[1].h).toBe(60);
@@ -84,10 +78,13 @@ describe('C10 appearance resolution', () => {
       chroma: 0.14,
       startHue: 30,
     });
-    expect(expandPitchClassPreset('mono', invalidParams)).toMatchObject({
+    expect(expandPitchClassPreset('fifths-hues', invalidParams)).toMatchObject({
       ok: false,
-      error: [{ path: 'params', code: 'InvalidValue' }],
+      error: [{ path: 'preset', code: 'InvalidValue' }],
     });
+    expect(expandPitchClassPreset('mono' as PitchClassPreset, params).ok).toBe(
+      false,
+    );
   });
 
   test('keeps palette and color source independent of theme and applies token overrides', () => {
@@ -103,7 +100,8 @@ describe('C10 appearance resolution', () => {
     const light = resolveAppearance(lightPreferences, createThemePresets());
 
     expect(light.pitchClassColors).toEqual(dark.pitchClassColors);
-    expect(light.noteColorSource).toBe(dark.noteColorSource);
+    expect(light.notes.source).toBe(dark.notes.source);
+    expect(light.glow.source).toBe(dark.glow.source);
     expect(light.theme.colors.text).toEqual({
       l: 0.3,
       c: 0.02,

@@ -1,0 +1,107 @@
+import { describe, expect, test } from 'vitest';
+import { createSceneBuilder } from '../../src/application/scene';
+import {
+  createDefaultAppConfig,
+  createDefaultProject,
+  createDefaultSession,
+  createDefaultViewConfig,
+  createThemePresets,
+  DEFAULT_MIDI_REFERENCE,
+} from '../../src/composition/defaults';
+import { resolveAppearance } from '../../src/application/config';
+import { deepFreeze } from '../fixtures/project';
+import { timelineDefaults } from '../fixtures/timeline';
+
+describe('C06 appearance-driven scene values', () => {
+  test('builder refreshes affected surface styles without changing other scene data', () => {
+    const project = createDefaultProject();
+    const config = createDefaultAppConfig();
+    const session = createDefaultSession(project);
+    const builder = createSceneBuilder();
+    const baseInput = {
+      project,
+      timelineDefaults,
+      appearance: resolveAppearance(config.appearance, createThemePresets()),
+      session,
+      previews: [],
+      hiddenNoteIds: [],
+      velocityPreview: new Map(),
+      marquee: null,
+      displayHead: 0,
+      playHead: null,
+      view: createDefaultViewConfig(),
+      midiReference: DEFAULT_MIDI_REFERENCE,
+      size: { width: 1000, height: 600 },
+    } as const;
+    const first = builder(deepFreeze(baseInput));
+    const palette = config.appearance.pitchClassColors.map((color) => ({
+      ...color,
+      l: 0.55,
+      c: 0.22,
+    })) as unknown as typeof config.appearance.pitchClassColors;
+    const changedAppearance = resolveAppearance(
+      deepFreeze({
+        ...config.appearance,
+        pitchClassColors: palette,
+        keyboard: {
+          ...config.appearance.keyboard,
+          source: 'pitch-class' as const,
+        },
+      }),
+      createThemePresets(),
+    );
+    const second = builder(
+      deepFreeze({ ...baseInput, appearance: changedAppearance }),
+    );
+    expect(second.keyboard.keys.map(({ style }) => style)).not.toEqual(
+      first.keyboard.keys.map(({ style }) => style),
+    );
+    expect(
+      second.tonnetz.nodes.map(({ center, midi }) => ({ center, midi })),
+    ).toEqual(
+      first.tonnetz.nodes.map(({ center, midi }) => ({ center, midi })),
+    );
+    expect(second.roll.notes.map(({ id, rect }) => ({ id, rect }))).toEqual(
+      first.roll.notes.map(({ id, rect }) => ({ id, rect })),
+    );
+    expect(project).toEqual(createDefaultProject());
+  });
+
+  test('changing every pitch-class color leaves scene DTOs unchanged when no target reads them', () => {
+    const project = createDefaultProject();
+    const config = createDefaultAppConfig();
+    const baseInput = {
+      project,
+      timelineDefaults,
+      appearance: resolveAppearance(config.appearance, createThemePresets()),
+      session: createDefaultSession(project),
+      previews: [],
+      hiddenNoteIds: [],
+      velocityPreview: new Map(),
+      marquee: null,
+      displayHead: 0,
+      playHead: null,
+      view: createDefaultViewConfig(),
+      midiReference: DEFAULT_MIDI_REFERENCE,
+      size: { width: 1000, height: 600 },
+    } as const;
+    const builder = createSceneBuilder();
+    const first = builder(deepFreeze(baseInput));
+    const changedPalette = config.appearance.pitchClassColors.map(
+      (color, index) => ({ ...color, h: (color.h + 137 + index) % 360 }),
+    ) as unknown as typeof config.appearance.pitchClassColors;
+    const appearance = resolveAppearance(
+      deepFreeze({ ...config.appearance, pitchClassColors: changedPalette }),
+      createThemePresets(),
+    );
+    const second = builder(deepFreeze({ ...baseInput, appearance }));
+    expect(second.keyboard.keys.map(({ style }) => style)).toEqual(
+      first.keyboard.keys.map(({ style }) => style),
+    );
+    expect(second.tonnetz.nodes.map(({ style }) => style)).toEqual(
+      first.tonnetz.nodes.map(({ style }) => style),
+    );
+    expect(second.pitchBands).toEqual(first.pitchBands);
+    expect(second.roll).toEqual(first.roll);
+  });
+});

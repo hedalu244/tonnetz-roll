@@ -115,7 +115,7 @@ describe('composition defaults', () => {
     expect(resolvedConfig.diagnostics).toEqual([]);
 
     for (const theme of Object.values(presets)) {
-      const colors = [...Object.values(theme.colors), ...theme.notePalette];
+      const colors = [...Object.values(theme.colors), ...theme.trackPalette];
       expect(
         colors.every(
           ({ l, c, h, alpha }) =>
@@ -132,7 +132,7 @@ describe('composition defaults', () => {
             alpha <= 1,
         ),
       ).toBe(true);
-      expect(Object.isFrozen(theme.notePalette)).toBe(true);
+      expect(Object.isFrozen(theme.trackPalette)).toBe(true);
     }
 
     const resolved = resolveAppearance(config.appearance, presets);
@@ -150,10 +150,12 @@ describe('composition defaults', () => {
       oklchCss(resolved.theme.colors.dialogBackdrop),
     );
     expect(variables['--color-note-0']).toBe(
-      oklchCss(resolved.theme.notePalette[0]),
+      oklchCss(resolved.theme.trackPalette[0]),
     );
-    expect(variables['--pitch-band-opacity-preview']).toBe('0.12');
-    expect(variables['--keyboard-band-opacity-selected']).toBe('1');
+    expect(resolved.glow.backgroundOpacity.preview).toBe(0.12);
+    expect(resolved.glow.surfaceOpacity.selected).toBe(1);
+    expect(variables).not.toHaveProperty('--pitch-band-opacity-preview');
+    expect(variables).not.toHaveProperty('--keyboard-band-opacity-selected');
     expect(variables).not.toHaveProperty('--preview-note-mix-ratio');
     for (const variable of [
       '--color-keyboard-white',
@@ -170,6 +172,6 @@ describe('composition defaults', () => {
     );
     expect(variables).not.toHaveProperty('--color-transparent');
     expect(Object.isFrozen(variables)).toBe(true);
-    expect(Object.isFrozen(resolved.theme.notePalette)).toBe(true);
+    expect(Object.isFrozen(resolved.theme.trackPalette)).toBe(true);
   });
 });

@@ -1,10 +1,16 @@
 import fc from 'fast-check';
 import { expect, test } from 'vitest';
 import {
+  applyConfigPatch,
   resolveAppearance,
   resolveNoteStyle,
+  resolveSurfaceStyle,
 } from '../../src/application/config';
-import type { NoteStyleInput } from '../../src/application/config';
+import type {
+  AppearancePatch,
+  NoteStyleInput,
+  SurfaceStyleInput,
+} from '../../src/application/config';
 import {
   createDefaultAppConfig,
   createThemePresets,
@@ -12,25 +18,33 @@ import {
 import { deepFreeze } from '../fixtures/project';
 
 const config = createDefaultAppConfig();
-const appearance = resolveAppearance(
-  deepFreeze({ ...config.appearance, velocityShading: 'lightness' }),
-  createThemePresets(),
-);
+const themes = createThemePresets();
+
+function appearanceWith(patch: AppearancePatch) {
+  const result = applyConfigPatch(config, deepFreeze({ appearance: patch }));
+  if (!result.ok) throw new Error('valid property configuration rejected');
+  return resolveAppearance(result.value.appearance, themes);
+}
 
 test('velocity lightness is monotone and preserves chroma, hue, and alpha', () => {
+  const appearance = appearanceWith({
+    notes: {
+      source: 'solid',
+      velocity: { mode: 'lightness', minLightnessRatio: 0.35 },
+    },
+  });
   fc.assert(
     fc.property(
       fc.integer({ min: 1, max: 127 }),
       fc.integer({ min: 1, max: 127 }),
-      (firstVelocity, secondVelocity) => {
-        const makeStyle = (velocity: number) => {
+      (first, second) => {
+        const styleFor = (velocity: number) => {
           const input: NoteStyleInput = deepFreeze({
             pitchClass: 5,
             inScale: true,
-            trackColorIndex: 3,
+            trackColor: null,
             velocity,
             selected: false,
-            glowLevel: 'none',
             preview: false,
           });
           const result = resolveNoteStyle(input, appearance);
@@ -38,52 +52,59 @@ test('velocity lightness is monotone and preserves chroma, hue, and alpha', () =
           if (!result.ok) throw new Error('valid velocity style failed');
           return result.value.fill;
         };
-
-        const lower = makeStyle(Math.min(firstVelocity, secondVelocity));
-        const higher = makeStyle(Math.max(firstVelocity, secondVelocity));
-        expect(lower.l).toBeLessThanOrEqual(higher.l);
-        expect(lower.c).toBe(higher.c);
-        expect(lower.h).toBe(higher.h);
-        expect(lower.alpha).toBe(higher.alpha);
+        const low = styleFor(Math.min(first, second));
+        const high = styleFor(Math.max(first, second));
+        expect(low.l).toBeLessThanOrEqual(high.l);
+        expect(low.c).toBe(high.c);
+        expect(low.h).toBe(high.h);
+        expect(low.alpha).toBe(high.alpha);
       },
     ),
   );
 });
 
-test('identity modulation and disabled dimming preserve the style across scale membership', () => {
-  const unchanged = resolveAppearance(
-    deepFreeze({
-      ...config.appearance,
-      dimOutOfScaleNotes: false,
-      dimOutOfScaleKeys: false,
-      idleModulation: { lightnessScale: 1, lightnessOffset: 0, chromaScale: 1 },
-      glowModulation: { lightnessScale: 1, lightnessOffset: 0, chromaScale: 1 },
-    }),
-    createThemePresets(),
-  );
+test('disabled outside-scale adjustment preserves styles across scale membership', () => {
+  const appearance = appearanceWith({
+    notes: { source: 'solid', outsideScale: { enabled: false } },
+    keyboard: { source: 'pitch-class', outsideScale: { enabled: false } },
+  });
   fc.assert(
     fc.property(
       fc.integer({ min: 0, max: 11 }),
       fc.integer({ min: 1, max: 127 }),
       (pitchClass, velocity) => {
-        const styleFor = (inScale: boolean) =>
+        const noteFor = (inScale: boolean) =>
           resolveNoteStyle(
             deepFreeze({
               pitchClass,
               inScale,
-              trackColorIndex: 2,
+              trackColor: null,
               velocity,
               selected: false,
-              glowLevel: 'none',
               preview: false,
             }),
-            unchanged,
+            appearance,
           );
-        const inScale = styleFor(true);
-        const outsideScale = styleFor(false);
+        const inScale = noteFor(true);
+        const outsideScale = noteFor(false);
         expect(inScale.ok && outsideScale.ok).toBe(true);
         if (inScale.ok && outsideScale.ok)
-          expect(outsideScale.value).toEqual(inScale.value);
+          expect(outsideScale.value.fill).toEqual(inScale.value.fill);
+
+        const surfaceFor = (inScaleValue: boolean) =>
+          resolveSurfaceStyle(
+            deepFreeze({
+              pitchClass,
+              inScale: inScaleValue,
+            }) satisfies SurfaceStyleInput,
+            'keyboard',
+            appearance,
+          );
+        const insideSurface = surfaceFor(true);
+        const outsideSurface = surfaceFor(false);
+        expect(insideSurface.ok && outsideSurface.ok).toBe(true);
+        if (insideSurface.ok && outsideSurface.ok)
+          expect(outsideSurface.value.fill).toEqual(insideSurface.value.fill);
       },
     ),
   );

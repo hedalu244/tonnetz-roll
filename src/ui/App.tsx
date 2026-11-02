@@ -11,7 +11,7 @@ import type {
   Keymap,
 } from '../application/interaction';
 import type {
-  NoteAppearancePresets,
+  AppearanceProfiles,
   PitchClassPresetParams,
   ViewConfig,
 } from '../application/config';
@@ -35,7 +35,7 @@ export type AppProps = Readonly<{
   viewConfig: ViewConfig;
   dragThresholdPx: number;
   pitchClassPresetParams: PitchClassPresetParams;
-  appearancePresets: NoteAppearancePresets;
+  appearancePresets: AppearanceProfiles;
   appearanceUiRanges: AppearanceUiRanges;
   meterDenominators: readonly number[];
 }>;
@@ -881,7 +881,7 @@ export function App({
           rows={snapshot.trackRows}
           width={viewConfig.trackPanelWidthPx}
           collapsedWidth={viewConfig.trackPanelCollapsedWidthPx}
-          notePaletteLength={snapshot.appearance.theme.notePalette.length}
+          trackPaletteLength={snapshot.appearance.theme.trackPalette.length}
           pasteToSourceTrack={snapshot.editor.session.pasteToSourceTrack}
           onIntent={onIntent}
         />

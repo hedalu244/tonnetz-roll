@@ -307,7 +307,8 @@ export function resolveConfig(
   if (
     userInput.version !== 1 &&
     userInput.version !== 2 &&
-    userInput.version !== 3
+    userInput.version !== 3 &&
+    userInput.version !== 4
   ) {
     return Object.freeze({
       config: defaults,
@@ -329,8 +330,16 @@ export function resolveConfig(
     '',
     diagnostics,
   );
+  if (userInput.version <= 3)
+    diagnostics.push(
+      issue(
+        'appearance',
+        'AppearanceReset',
+        '配色設定を新しい標準値へ戻しました。',
+      ),
+    );
   const config: AppConfig = Object.freeze({
-    version: 3,
+    version: 4,
     preferences: preferencesFrom(
       defaults.preferences,
       userInput.preferences,
@@ -338,7 +347,7 @@ export function resolveConfig(
     ),
     keymap: keymapFrom(defaults.keymap, userInput.keymap, diagnostics),
     appearance:
-      userInput.version === 1
+      userInput.version <= 3
         ? defaults.appearance
         : appearanceFrom(
             defaults.appearance,
@@ -393,7 +402,7 @@ export function applyConfigPatch(
   if (shapeIssues.length > 0) return err(shapeIssues);
 
   const resolved = resolveConfig(config, {
-    version: 3,
+    version: 4,
     preferences: { ...config.preferences, ...patch.preferences },
     keymap: { ...config.keymap, ...patch.keymap },
     appearance: mergeAppearancePatch(config.appearance, patch.appearance),

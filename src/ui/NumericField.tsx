@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 
 type NumericFieldProps = Readonly<{
   label: string;
+  displayLabel?: string;
   value: number;
   min?: number;
   max?: number;
@@ -11,6 +12,7 @@ type NumericFieldProps = Readonly<{
 
 export function NumericField({
   label,
+  displayLabel = label,
   value,
   min,
   max,
@@ -40,7 +42,7 @@ export function NumericField({
 
   return (
     <label className="appearance-number-field">
-      <span>{label}</span>
+      <span>{displayLabel}</span>
       <input
         ref={input}
         aria-label={label}

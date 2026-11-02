@@ -13,7 +13,6 @@ import type { MidiPitchReference } from '../core/pitch';
 import type { EditorSession } from '../application/editor';
 import type {
   AppConfig,
-  ColorModulation,
   AudioConfig,
   HeadAfterInsert,
   InteractionConfig,
@@ -22,8 +21,10 @@ import type {
   PitchClassPalette,
   PitchClassPresetParams,
   AppearancePreferences,
-  NoteAppearance,
-  NoteAppearancePresets,
+  AppearanceProfile,
+  AppearanceProfiles,
+  ColorModulation,
+  ScaleColorAdjustment,
   ThemeColors,
   ThemeColorToken,
   ThemePresets,
@@ -31,7 +32,6 @@ import type {
   TrackPalette,
   ViewConfig,
 } from '../application/config';
-import { expandPitchClassPreset } from '../application/config';
 import type { GridSpec } from '../core/timeline';
 
 export const DEFAULT_PPQ = 960 satisfies number;
@@ -271,62 +271,41 @@ export function createDefaultInteractionConfig(): InteractionConfig {
   });
 }
 
-export const DEFAULT_PITCH_CLASS_COLOR: OklchValue = Object.freeze({
-  l: 0.86,
-  c: 0.01,
-  h: 260,
-  alpha: 1,
-});
+function oklch(l: number, c: number, h: number, alpha = 1): OklchValue {
+  return Object.freeze({ l, c, h, alpha });
+}
 
 export const DEFAULT_PITCH_CLASS_COLORS: PitchClassPalette = Object.freeze([
-  DEFAULT_PITCH_CLASS_COLOR,
-  DEFAULT_PITCH_CLASS_COLOR,
-  DEFAULT_PITCH_CLASS_COLOR,
-  DEFAULT_PITCH_CLASS_COLOR,
-  DEFAULT_PITCH_CLASS_COLOR,
-  DEFAULT_PITCH_CLASS_COLOR,
-  DEFAULT_PITCH_CLASS_COLOR,
-  DEFAULT_PITCH_CLASS_COLOR,
-  DEFAULT_PITCH_CLASS_COLOR,
-  DEFAULT_PITCH_CLASS_COLOR,
-  DEFAULT_PITCH_CLASS_COLOR,
-  DEFAULT_PITCH_CLASS_COLOR,
+  oklch(0.74, 0.13, 25),
+  oklch(0.74, 0.13, 235),
+  oklch(0.74, 0.13, 85),
+  oklch(0.74, 0.13, 295),
+  oklch(0.74, 0.13, 145),
+  oklch(0.74, 0.13, 355),
+  oklch(0.74, 0.13, 205),
+  oklch(0.74, 0.13, 55),
+  oklch(0.74, 0.13, 265),
+  oklch(0.74, 0.13, 115),
+  oklch(0.74, 0.13, 325),
+  oklch(0.74, 0.13, 175),
 ]);
 
 export const DEFAULT_OUTSIDE_SCALE_LIGHTNESS_RATIO = 0.45 satisfies number;
 export const DEFAULT_VELOCITY_MIN_LIGHTNESS_RATIO = 0.4 satisfies number;
-export const DEFAULT_DIM_OUT_OF_SCALE_KEYS = true satisfies boolean;
 export const DEFAULT_OUTSIDE_SCALE_CHROMA_RATIO = 1 satisfies number;
-export const DEFAULT_IDLE_MODULATION: ColorModulation = Object.freeze({
-  lightnessScale: 1,
-  lightnessOffset: 0,
-  chromaScale: 1,
-});
-export const DEFAULT_GLOW_MODULATION: ColorModulation = Object.freeze({
-  lightnessScale: 1,
-  lightnessOffset: 0,
-  chromaScale: 1,
-});
-export const DEFAULT_BACKGROUND_TINT_OPACITY = 0.12 satisfies number;
-export const DEFAULT_NOTE_APPEARANCE_OUTSIDE_LIGHTNESS_RATIO =
-  0.7 satisfies number;
-export const DEFAULT_NOTE_APPEARANCE_OUTSIDE_CHROMA_RATIO =
-  0.8 satisfies number;
-export const DEFAULT_IDLE_NOTE_MODULATION: ColorModulation = Object.freeze({
+export const DEFAULT_ANALYSIS_BACKGROUND_OPACITY = 0.12 satisfies number;
+export const DEFAULT_ANALYSIS_OUTSIDE_LIGHTNESS_RATIO = 0.7 satisfies number;
+export const DEFAULT_ANALYSIS_OUTSIDE_CHROMA_RATIO = 0.8 satisfies number;
+export const DEFAULT_ANALYSIS_IDLE_MODULATION: ColorModulation = Object.freeze({
   lightnessScale: 0.65,
   lightnessOffset: 0,
   chromaScale: 0.55,
 });
-export const DEFAULT_GLOW_NOTE_MODULATION: ColorModulation = Object.freeze({
+export const DEFAULT_ANALYSIS_GLOW_MODULATION: ColorModulation = Object.freeze({
   lightnessScale: 0.25,
   lightnessOffset: 0.75,
   chromaScale: 1,
 });
-export const DEFAULT_NOTE_APPEARANCE_PALETTE_PARAMS = Object.freeze({
-  lightness: 0.74,
-  chroma: 0.13,
-  startHue: 25,
-} satisfies PitchClassPresetParams);
 export const DEFAULT_PITCH_CLASS_PRESET_PARAMS = Object.freeze({
   lightness: 0.75,
   chroma: 0.14,
@@ -340,12 +319,7 @@ export const DEFAULT_APPEARANCE_UI_RANGES = Object.freeze({
   modulationScale: Object.freeze({ min: 0, max: 2, step: 0.01 }),
   modulationOffset: Object.freeze({ min: -1, max: 1, step: 0.01 }),
   ratio: Object.freeze({ min: 0, max: 1, step: 0.01 }),
-  strictRatio: Object.freeze({ min: 0.01, max: 0.99, step: 0.01 }),
 });
-
-function oklch(l: number, c: number, h: number, alpha = 1): OklchValue {
-  return Object.freeze({ l, c, h, alpha });
-}
 
 const DEFAULT_DARK_TRACK_PALETTE: TrackPalette = Object.freeze([
   oklch(0.72, 0.17, 145),
@@ -361,11 +335,11 @@ const DEFAULT_TRACK_HUES = Object.freeze(
   DEFAULT_DARK_TRACK_PALETTE.map(({ h }) => h),
 );
 
-function createTrackPalette(light: boolean): ThemeConfig['notePalette'] {
+function createTrackPalette(light: boolean): ThemeConfig['trackPalette'] {
   if (!light) return DEFAULT_DARK_TRACK_PALETTE;
   return Object.freeze(
     DEFAULT_TRACK_HUES.map((hue) => oklch(0.58, 0.15, hue)),
-  ) as ThemeConfig['notePalette'];
+  ) as ThemeConfig['trackPalette'];
 }
 
 function createThemeColors(
@@ -381,8 +355,8 @@ export function createThemePresets(): ThemePresets {
     text: oklch(0.93, 0.015, 260),
     mutedText: oklch(0.72, 0.025, 260),
     gridLine: oklch(0.37, 0.018, 260),
-    rowLight: oklch(0.27, 0.018, 260),
-    rowDark: oklch(0.23, 0.018, 260),
+    rowBackground: oklch(0.27, 0.018, 260),
+    idleSurface: oklch(0.86, 0.01, 260),
     keyboardBorder: oklch(0.48, 0.018, 260),
     nodeBorder: oklch(0.8, 0.025, 260),
     labelOnLight: oklch(0.2, 0.02, 260),
@@ -399,8 +373,8 @@ export function createThemePresets(): ThemePresets {
     text: oklch(0.25, 0.02, 260),
     mutedText: oklch(0.45, 0.02, 260),
     gridLine: oklch(0.8, 0.01, 260),
-    rowLight: oklch(0.95, 0.006, 260),
-    rowDark: oklch(0.9, 0.008, 260),
+    rowBackground: oklch(0.95, 0.006, 260),
+    idleSurface: oklch(0.86, 0.01, 260),
     keyboardBorder: oklch(0.6, 0.015, 260),
     nodeBorder: oklch(0.45, 0.02, 260),
     labelOnLight: oklch(0.2, 0.02, 260),
@@ -412,98 +386,205 @@ export function createThemePresets(): ThemePresets {
     dialogBackdrop: oklch(0, 0, 0, 0.35),
   });
   const common = {
-    pitchBandOpacity: Object.freeze({
-      preview: 0.12,
-      active: 0.22,
-      selected: 0.34,
-    }),
-    keyboardBandOpacity: Object.freeze({
-      preview: 0.45,
-      active: 0.85,
-      selected: 1,
-    }),
-    previewNoteOpacity: 0.42,
     selectedEmphasisRatio: 0.4,
     labelLightnessThreshold: 0.6,
   } as const;
   const dark: ThemeConfig = Object.freeze({
     ...common,
     colors: darkColors,
-    notePalette: createTrackPalette(false),
+    trackPalette: createTrackPalette(false),
   });
   const light: ThemeConfig = Object.freeze({
     ...common,
     colors: lightColors,
-    notePalette: createTrackPalette(true),
+    trackPalette: createTrackPalette(true),
   });
   return Object.freeze({ dark, light });
 }
 
 export function createDefaultAppearance(): AppearancePreferences {
+  const modulation: ColorModulation = Object.freeze({
+    lightnessScale: 1,
+    lightnessOffset: 0,
+    chromaScale: 1,
+  });
+  const velocity = Object.freeze({
+    mode: 'none' as const,
+    minLightnessRatio: DEFAULT_VELOCITY_MIN_LIGHTNESS_RATIO,
+  });
+  const outside = (modulationValue: ColorModulation): ScaleColorAdjustment =>
+    Object.freeze({
+      enabled: true,
+      modulation: modulationValue,
+    });
+  const surface = <S extends 'solid' | 'pitch-class' | 'track'>(
+    source: S,
+    solidColor: OklchValue | null,
+    modulationValue: ColorModulation,
+    outsideValue: ReturnType<typeof outside>,
+  ) =>
+    Object.freeze({
+      source,
+      solidColor,
+      modulation: modulationValue,
+      outsideScale: outsideValue,
+      opacity: 1,
+    });
   return Object.freeze({
     themePreset: 'dark',
     themeOverrides: Object.freeze({}),
     pitchClassColors: DEFAULT_PITCH_CLASS_COLORS,
-    noteColorSource: 'track',
-    dimOutOfScaleNotes: false,
-    velocityShading: 'none',
-    outsideScaleLightnessRatio: DEFAULT_OUTSIDE_SCALE_LIGHTNESS_RATIO,
-    velocityMinLightnessRatio: DEFAULT_VELOCITY_MIN_LIGHTNESS_RATIO,
-    dimOutOfScaleKeys: DEFAULT_DIM_OUT_OF_SCALE_KEYS,
-    outsideScaleChromaRatio: DEFAULT_OUTSIDE_SCALE_CHROMA_RATIO,
-    idleModulation: DEFAULT_IDLE_MODULATION,
-    glowModulation: DEFAULT_GLOW_MODULATION,
-    backgroundTintOpacity: DEFAULT_BACKGROUND_TINT_OPACITY,
+    keyboard: surface(
+      'solid',
+      null,
+      modulation,
+      outside(
+        Object.freeze({
+          ...modulation,
+          lightnessScale: DEFAULT_OUTSIDE_SCALE_LIGHTNESS_RATIO,
+        }),
+      ),
+    ),
+    tonnetz: surface(
+      'solid',
+      null,
+      modulation,
+      outside(
+        Object.freeze({
+          ...modulation,
+          lightnessScale: DEFAULT_OUTSIDE_SCALE_LIGHTNESS_RATIO,
+        }),
+      ),
+    ),
+    background: surface(
+      'solid',
+      null,
+      modulation,
+      outside(Object.freeze({ ...modulation, lightnessOffset: -0.04 })),
+    ),
+    notes: Object.freeze({
+      ...surface(
+        'track',
+        null,
+        modulation,
+        Object.freeze({ enabled: false, modulation }),
+      ),
+      velocity,
+      previewOpacity: 0.42,
+    }),
+    glow: Object.freeze({
+      ...surface(
+        'track',
+        null,
+        modulation,
+        Object.freeze({ enabled: false, modulation }),
+      ),
+      velocity,
+      surfaceOpacity: Object.freeze({ preview: 0.45, active: 1, selected: 1 }),
+      backgroundOpacity: Object.freeze({
+        preview: 0.12,
+        active: 0.22,
+        selected: 0.34,
+      }),
+    }),
   });
 }
 
-export function createNoteAppearancePresets(): NoteAppearancePresets {
+export function createAppearanceProfiles(): AppearanceProfiles {
   const appearance = createDefaultAppearance();
-  const classic: NoteAppearance = Object.freeze({
-    pitchClassColors: appearance.pitchClassColors,
-    noteColorSource: appearance.noteColorSource,
-    dimOutOfScaleNotes: appearance.dimOutOfScaleNotes,
-    velocityShading: appearance.velocityShading,
-    outsideScaleLightnessRatio: appearance.outsideScaleLightnessRatio,
-    velocityMinLightnessRatio: appearance.velocityMinLightnessRatio,
-    dimOutOfScaleKeys: appearance.dimOutOfScaleKeys,
-    outsideScaleChromaRatio: appearance.outsideScaleChromaRatio,
-    idleModulation: appearance.idleModulation,
-    glowModulation: appearance.glowModulation,
-    backgroundTintOpacity: appearance.backgroundTintOpacity,
+  const modulation: ColorModulation = Object.freeze({
+    lightnessScale: 1,
+    lightnessOffset: 0,
+    chromaScale: 1,
   });
-  const paletteResult = expandPitchClassPreset(
-    'fifths-hues',
-    DEFAULT_NOTE_APPEARANCE_PALETTE_PARAMS,
-  );
-  if (!paletteResult.ok)
-    throw new Error('default note appearance palette is invalid');
-  const common: NoteAppearance = Object.freeze({
-    ...classic,
-    dimOutOfScaleNotes: true,
-    outsideScaleLightnessRatio: DEFAULT_NOTE_APPEARANCE_OUTSIDE_LIGHTNESS_RATIO,
-    outsideScaleChromaRatio: DEFAULT_NOTE_APPEARANCE_OUTSIDE_CHROMA_RATIO,
-    dimOutOfScaleKeys: true,
-    velocityShading: 'none',
-    velocityMinLightnessRatio: DEFAULT_VELOCITY_MIN_LIGHTNESS_RATIO,
-    idleModulation: DEFAULT_IDLE_NOTE_MODULATION,
-    glowModulation: DEFAULT_GLOW_NOTE_MODULATION,
-    backgroundTintOpacity: DEFAULT_BACKGROUND_TINT_OPACITY,
-    pitchClassColors: paletteResult.value,
+  const outside = (m: ColorModulation, enabled = true): ScaleColorAdjustment =>
+    Object.freeze({ enabled, modulation: m });
+  const scale: AppearanceProfile = Object.freeze({
+    pitchClassColors: appearance.pitchClassColors,
+    keyboard: appearance.keyboard,
+    tonnetz: appearance.tonnetz,
+    background: appearance.background,
+    notes: appearance.notes,
+    glow: appearance.glow,
+  });
+  const analysis: AppearanceProfile = Object.freeze({
+    ...scale,
+    pitchClassColors: scale.pitchClassColors,
+    keyboard: Object.freeze({
+      ...scale.keyboard,
+      source: 'pitch-class',
+      modulation: DEFAULT_ANALYSIS_IDLE_MODULATION,
+      outsideScale: outside(
+        Object.freeze({
+          lightnessScale: DEFAULT_ANALYSIS_OUTSIDE_LIGHTNESS_RATIO,
+          lightnessOffset: 0,
+          chromaScale: DEFAULT_ANALYSIS_OUTSIDE_CHROMA_RATIO,
+        }),
+      ),
+    }),
+    tonnetz: Object.freeze({
+      ...scale.tonnetz,
+      source: 'pitch-class',
+      modulation: DEFAULT_ANALYSIS_IDLE_MODULATION,
+      outsideScale: outside(
+        Object.freeze({
+          lightnessScale: DEFAULT_ANALYSIS_OUTSIDE_LIGHTNESS_RATIO,
+          lightnessOffset: 0,
+          chromaScale: DEFAULT_ANALYSIS_OUTSIDE_CHROMA_RATIO,
+        }),
+      ),
+    }),
+    background: Object.freeze({
+      ...scale.background,
+      source: 'pitch-class',
+      modulation,
+      outsideScale: outside(
+        Object.freeze({
+          lightnessScale: DEFAULT_ANALYSIS_OUTSIDE_LIGHTNESS_RATIO,
+          lightnessOffset: 0,
+          chromaScale: DEFAULT_ANALYSIS_OUTSIDE_CHROMA_RATIO,
+        }),
+      ),
+      opacity: DEFAULT_ANALYSIS_BACKGROUND_OPACITY,
+    }),
+    notes: Object.freeze({
+      ...scale.notes,
+      source: 'pitch-class',
+      outsideScale: outside(
+        Object.freeze({
+          lightnessScale: DEFAULT_ANALYSIS_OUTSIDE_LIGHTNESS_RATIO,
+          lightnessOffset: 0,
+          chromaScale: DEFAULT_ANALYSIS_OUTSIDE_CHROMA_RATIO,
+        }),
+      ),
+    }),
+    glow: Object.freeze({
+      ...scale.glow,
+      source: 'pitch-class',
+      modulation: DEFAULT_ANALYSIS_GLOW_MODULATION,
+      outsideScale: outside(
+        Object.freeze({
+          lightnessScale: DEFAULT_ANALYSIS_OUTSIDE_LIGHTNESS_RATIO,
+          lightnessOffset: 0,
+          chromaScale: DEFAULT_ANALYSIS_OUTSIDE_CHROMA_RATIO,
+        }),
+      ),
+    }),
   });
   return Object.freeze({
-    classic: Object.freeze({ ...classic }),
-    'pitch-lightness': Object.freeze({
-      ...common,
-      noteColorSource: 'pitch-class',
+    scale,
+    'pitch-class': analysis,
+    'track-glow': Object.freeze({
+      ...analysis,
+      notes: Object.freeze({ ...analysis.notes, source: 'track' }),
+      glow: Object.freeze({ ...analysis.glow, source: 'track' }),
     }),
-    'track-lightness': Object.freeze({ ...common, noteColorSource: 'track' }),
   });
 }
 
 export function createDefaultAppConfig(): AppConfig {
   return Object.freeze({
-    version: 3,
+    version: 4,
     preferences: Object.freeze({
       headAfterInsert: DEFAULT_HEAD_AFTER_INSERT,
       snapEnabled: DEFAULT_SNAP_ENABLED,

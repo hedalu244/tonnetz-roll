@@ -44,12 +44,10 @@ test('renders time-split roll backgrounds, display-tick Tonnetz rows, and matchi
     elements.map((element) => getComputedStyle(element).fill),
   );
   expect(fills[0]).not.toBe(fills[1]);
-  const tints = page.locator('.piano-row-tint[data-midi="71"]');
-  await expect(tints).toHaveCount(2);
-  const tintFills = await tints.evaluateAll((elements) =>
-    elements.map((element) => getComputedStyle(element).fill),
+  const backgroundOpacities = await bSegments.evaluateAll((elements) =>
+    elements.map((element) => Number(getComputedStyle(element).fillOpacity)),
   );
-  expect(tintFills.every((fill) => fill.includes('/ 0.12'))).toBe(true);
+  expect(backgroundOpacities).toEqual([1, 1]);
   await expect(page.locator('.piano-row[data-midi="71"]')).toHaveCount(1);
 
   const tonnetzB = page.locator('.tonnetz-row[data-midi="71"]');

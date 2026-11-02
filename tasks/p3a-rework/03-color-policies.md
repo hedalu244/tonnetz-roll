@@ -16,13 +16,13 @@ plan8.4の型を採る。keyboard/tonnetz/backgroundはColorStylePreferences<Sur
 
 ## スタイルとScene
 
-- resolveSurfaceStyle(input,target,appearance)を公開し、鍵とノードを別ターゲットで解決する。resolvePitchClassStyleの「全てPC」という契約は廃止。
+- resolveSurfaceStyle(input,target,appearance)を公開し、SurfaceStyleInput/SurfaceStyleで鍵とノードを別ターゲットで解決する。resolvePitchClassStyleの「全てPC」という契約は廃止。
 - resolveNoteStyleはfill/outline/label/opacityだけ。新しいresolveGlowStyleはfill/label/opacity/backgroundOpacity。NoteStyleInputはpc/inScale/解決済みtrackColor/velocity/selected/preview、GlowStyleInputはpc/inScale/trackColor/velocity/level(preview/active/selected)。trackColorIndexやNoteStyle.glowを残さない。
 - 共通順序はsource→任意velocity→target modulation→任意outsideScale modulation→選択/段階→opacity。色相/alphaは変調で変えない。各対象のmodulation・outsideScaleは他の対象に作用しない。
-- GlowStyle.opacityはglow.opacity×surfaceOpacity[level]、backgroundOpacityはglow.opacity×backgroundOpacity[level]。両者のfillは同じ。面は鍵盤・トネッツ・リング、背景はロール/トネッツの音高帯へ使う。background通常設定を発光へ流用しない。
+- GlowStyle.opacityはglow.opacity×surfaceOpacity[level]、backgroundOpacityはglow.opacity×backgroundOpacity[level]。両者のfillは同じ。面は鍵盤・トネッツ・リング、背景はロール/トネッツの音高帯へ使う。通常面は発光の下に残し、発光opacity0で通常ノードを消さない。background通常設定を発光へ流用しない。
 - 背景はRowStyle{fill,opacity}だけ。themeの画面背景の上に1色で描き、旧tint二重層を廃止。時間区間と断面のスケール判定・可視clip・ヒットの幾何・memoの参照依存は保つ。
 - トラック色の解決は明示color→theme.trackPaletteの順。source=solid/pitch-classならtrackColorを使わない。Sceneのstyle cacheには新しいtarget/track色/段階等を漏れなく含め、古い色を残さない。音・代表ノート・段階優先・オクターブサブ発光の意味は保つ。
-- PC色未参照なら、12色を任意に変更してもノート/鍵/ノード/背景/発光の全描画DTOが不変。PCによる音高のグループ分け自体は必要なので、サブ発光の意味を消さない。
+- PC色未参照なら、12色を任意に変更してもノート/鍵/ノード/背景/発光の全描画DTOが値として不変。参照の同一性を要求して余分なcacheを作る必要はない。PCによる音高のグループ分け自体は必要なので、サブ発光の意味を消さない。
 
 ## defaultsとプリセット
 
@@ -41,8 +41,12 @@ createAppearanceProfiles/resolveAppearanceProfileを用意し、AppearanceProfil
 
 単色の見本は共通ColorFieldを使い、色源がsolidのときに表示する。nullの表示はsolidColorsから得て、sourceやopacityだけの変更でnullを明示色に置換しない。「テーマの既定色に戻す」でnullへ。PCの数値はポップ外に置かず、12色は見本グリッド。単体生成の基準色も01の部品を使う。
 
+対象の基本行は色源・見本・既定への復帰を近接させ、所属調整と詳細を続ける。全体プリセットも選択と適用を同じ行へ置き、通常幅で複数対象を見渡せる密度にする。詳細の3成分や面/背景の3段階は比較しやすく並べ、短い数値欄と対象名付きのラベルを使う。窓幅に応じて折り返し、既定の白いfieldset枠や重複ラベルで視線を散らさない。
+
 ## 検証
 
 C10と性質テストは対象独立・未参照PC不変・単色のトラック非依存・任意の対象だけPCを参照・背景所属OFF・ノート/発光独立・全領域共通glow fill/異なるopacityを保証する。旧モデルの結合を期待するテストは新契約に置き換える。C06/C12でSceneの時間区間、断面、サブ/半発光、cache更新、設定変更でProject/履歴/音が変わらないことを確認する。
 
 E2Eで標準と分析profile、各色源、対象ごとの独立切替、nullのテーマ追随と明示単色固定、背景ON/OFF・opacity、共通発光、保存/reload、profile再適用を操作する。期待値は既知値か不変性とし、実装と同じ式をテストへ書かない。npm run check と npm run test:e2e を通す。
+
+設定画面の標準/分析profile、対象ごとの基本操作と折り畳んだ詳細、popup内の数値入力を親が目視できるよう一時フォルダへ撮影し、絶対パスを報告する。画像はリポジトリへ加えない。

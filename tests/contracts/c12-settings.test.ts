@@ -119,27 +119,36 @@ async function flush(): Promise<void> {
 }
 
 describe('C12 settings runtime', () => {
-  test('updates appearance, persists v2, and leaves project history state unchanged', async () => {
+  test('updates appearance, persists v4, and leaves project history state unchanged', async () => {
     const settings = new FakeSettings();
     const editor = createRuntime(settings);
     const before = editor.getSnapshot();
 
     dispatchEditorIntent(editor, {
       type: 'update-appearance',
-      patch: { dimOutOfScaleNotes: true },
+      patch: { notes: { outsideScale: { enabled: true } } },
     });
     await flush();
 
     const after = editor.getSnapshot();
-    expect(after.appearance.dimOutOfScaleNotes).toBe(true);
+    expect(after.appearance.notes.outsideScale.enabled).toBe(true);
     expect(after.editor.project).toBe(before.editor.project);
     expect(after.canUndo).toBe(before.canUndo);
     expect(after.canRedo).toBe(before.canRedo);
     expect(after.dirty).toBe(before.dirty);
     expect(settings.writes).toHaveLength(1);
     expect(settings.writes[0]).toMatchObject({
-      version: 3,
-      appearance: { dimOutOfScaleNotes: true },
+      version: 4,
+      appearance: {
+        notes: {
+          outsideScale: {
+            enabled: true,
+            modulation:
+              createDefaultAppConfig().appearance.notes.outsideScale.modulation,
+          },
+          source: 'track',
+        },
+      },
     });
     editor.dispose();
   });
@@ -160,7 +169,7 @@ describe('C12 settings runtime', () => {
           colors: { background: { l: 0.3, c: 0.02, h: 240, alpha: 1 } },
         },
         pitchClassColors,
-        noteColorSource: 'pitch-class',
+        notes: { source: 'pitch-class' },
       },
     });
     dispatchEditorIntent(editor, {
@@ -175,7 +184,7 @@ describe('C12 settings runtime', () => {
         themePreset: 'light',
         themeOverrides: {},
         pitchClassColors,
-        noteColorSource: 'pitch-class',
+        notes: { source: 'pitch-class' },
       },
     });
     editor.dispose();
@@ -199,7 +208,17 @@ describe('C12 settings runtime', () => {
     });
     dispatchEditorIntent(editor, {
       type: 'update-appearance',
-      patch: { outsideScaleLightnessRatio: 1 },
+      patch: {
+        keyboard: {
+          outsideScale: {
+            modulation: {
+              lightnessScale: 3,
+              lightnessOffset: 0,
+              chromaScale: 1,
+            },
+          },
+        },
+      },
     });
     await flush();
 
@@ -218,20 +237,24 @@ describe('C12 settings runtime', () => {
 
     dispatchEditorIntent(editor, {
       type: 'update-appearance',
-      patch: { dimOutOfScaleNotes: true },
+      patch: { notes: { outsideScale: { enabled: true } } },
     });
     dispatchEditorIntent(editor, {
       type: 'update-appearance',
-      patch: { noteColorSource: 'pitch-class' },
+      patch: { notes: { source: 'pitch-class' } },
     });
     await flush();
 
     expect(settings.writes).toHaveLength(2);
     expect(settings.writes[0]).toMatchObject({
-      appearance: { dimOutOfScaleNotes: true, noteColorSource: 'track' },
+      appearance: {
+        notes: { outsideScale: { enabled: true }, source: 'track' },
+      },
     });
     expect(settings.writes[1]).toMatchObject({
-      appearance: { dimOutOfScaleNotes: true, noteColorSource: 'pitch-class' },
+      appearance: {
+        notes: { outsideScale: { enabled: true }, source: 'pitch-class' },
+      },
     });
     editor.dispose();
   });
@@ -248,7 +271,7 @@ describe('C12 settings runtime', () => {
     const editor = createRuntime(settings);
     dispatchEditorIntent(editor, {
       type: 'update-appearance',
-      patch: { dimOutOfScaleNotes: true },
+      patch: { notes: { outsideScale: { enabled: true } } },
     });
     await flush();
 
@@ -263,7 +286,9 @@ describe('C12 settings runtime', () => {
     dispatchEditorIntent(editor, { type: 'pointer-up', pointerId: 4, point });
     await flush();
 
-    expect(editor.getSnapshot().appearance.dimOutOfScaleNotes).toBe(true);
+    expect(editor.getSnapshot().appearance.notes.outsideScale.enabled).toBe(
+      true,
+    );
     expect(editor.getSnapshot().editor.project.notes).toHaveLength(1);
     expect(editor.getSnapshot().notices).toHaveLength(1);
     editor.dispose();
@@ -279,7 +304,10 @@ describe('C12 settings runtime', () => {
       appearance: {
         ...createDefaultAppConfig().appearance,
         themePreset: 'light' as const,
-        noteColorSource: 'pitch-class' as const,
+        notes: {
+          ...createDefaultAppConfig().appearance.notes,
+          source: 'pitch-class' as const,
+        },
         pitchClassColors: Object.freeze(
           DEFAULT_RESOLVED_APPEARANCE.pitchClassColors.map((color) =>
             Object.freeze({ ...color, l: 0.65 }),
@@ -351,7 +379,7 @@ describe('C12 settings runtime', () => {
     });
 
     expect(editor.getSnapshot().appearance.themePreset).toBe('light');
-    expect(editor.getSnapshot().appearance.noteColorSource).toBe('pitch-class');
+    expect(editor.getSnapshot().appearance.notes.source).toBe('pitch-class');
     expect(editor.getSnapshot().appearance.pitchClassColors[0]?.l).toBe(0.65);
     editor.dispose();
   });

@@ -20,8 +20,9 @@ import type { EditorSession, SceneSize, ScrollExtent } from '../editor';
 import type { MidiPitchReference } from '../../core/pitch';
 import type {
   NoteStyle,
+  GlowStyle,
   OklchValue,
-  PitchClassStyle,
+  SurfaceStyle,
   RowStyle,
   ResolvedAppearance,
   ViewConfig,
@@ -68,9 +69,9 @@ export type ViewGeometry = Readonly<{
 
 export type GlowLevel = 'active' | 'selected';
 
-export type SceneGlow = Readonly<{ level: GlowLevel; style: NoteStyle }>;
+export type SceneGlow = Readonly<{ level: GlowLevel; style: GlowStyle }>;
 
-export type SceneTint = Readonly<{ style: NoteStyle }>;
+export type SceneTint = Readonly<{ style: GlowStyle }>;
 
 export type PitchBand = Readonly<{
   midi: MidiNote;
@@ -88,7 +89,7 @@ export type TonnetzNode = Readonly<{
   emphasisRadii: Readonly<{ ringRadius: number }>;
   label: string | null;
   inScale: boolean;
-  style: PitchClassStyle;
+  style: SurfaceStyle;
   glow: SceneGlow | null;
   previewGlow: SceneTint | null;
   subGlow: SceneTint | null;
@@ -121,7 +122,7 @@ export type KeyboardKey = Readonly<{
   centerRect: Rect;
   black: boolean;
   inScale: boolean;
-  style: PitchClassStyle;
+  style: SurfaceStyle;
   label: string | null;
 }>;
 

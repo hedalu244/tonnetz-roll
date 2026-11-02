@@ -138,7 +138,7 @@ test('draws matching pitch bands across all regions without changing white keys'
   expect(bandGeometry.map(({ opacity }) => opacity)).toEqual([0.34, 1, 0.34]);
   const selectedNodeFill = await page
     .locator(
-      '.tonnetz-node[data-midi="60"][data-glow="selected"] .tonnetz-node-base',
+      '.tonnetz-node[data-midi="60"][data-glow="selected"] .tonnetz-node-active-glow',
     )
     .first()
     .evaluate((shape) => getComputedStyle(shape).fill);
@@ -334,14 +334,21 @@ test('keeps same-color preview over a lit pitch as a separate layer', async ({
   ).toHaveCount(2);
   const opacities = await node.evaluate((element) => {
     const base = element.querySelector('.tonnetz-node-base');
+    const activeGlow = element.querySelector('.tonnetz-node-active-glow');
     const preview = element.querySelector('.tonnetz-node-preview-glow');
     const label = element.querySelector('.tonnetz-node-label');
-    if (base === null || preview === null || label === null)
+    if (
+      base === null ||
+      activeGlow === null ||
+      preview === null ||
+      label === null
+    )
       throw new Error('ノードの発光層またはラベルがありません。');
     return {
       node: getComputedStyle(element).opacity,
       base: getComputedStyle(base).fillOpacity,
       baseFill: getComputedStyle(base).fill,
+      activeGlowFill: getComputedStyle(activeGlow).fill,
       preview: getComputedStyle(preview).fillOpacity,
       previewFill: getComputedStyle(preview).fill,
       label: getComputedStyle(label).fill,
@@ -349,9 +356,10 @@ test('keeps same-color preview over a lit pitch as a separate layer', async ({
   });
   expect(opacities.node).toBe('1');
   expect(opacities.base).toBe('1');
-  expect(opacities.preview).toBe('0.42');
+  expect(opacities.preview).toBe('0.45');
   expect(opacities.label).not.toBe('none');
-  expect(opacities.baseFill).toBe(opacities.previewFill);
+  expect(opacities.activeGlowFill).toBe(opacities.previewFill);
+  expect(opacities.baseFill).not.toBe(opacities.previewFill);
   await expect(node.locator('.tonnetz-node-label')).toBeVisible();
   await page.screenshot({ path: 'test-results/h1-preview-same-color.png' });
   await page.mouse.up();
@@ -510,7 +518,7 @@ test('shows octave sub-glow only on Tonnetz nodes and preserves their fill', asy
   });
   expect(previewNodeStyle.opacity).toBe('1');
   expect(previewNodeStyle.baseOpacity).toBe('1');
-  expect(previewNodeStyle.previewOpacity).toBe('0.42');
+  expect(previewNodeStyle.previewOpacity).toBe('0.45');
   expect(previewNodeStyle.labelFill).not.toBe('none');
   await expect(
     page.locator('.tonnetz-node[data-midi="52"][data-sub-glow="true"]'),
@@ -641,7 +649,7 @@ test('uses matching per-track colors for node glow and notes', async ({
     [60, 64].map(async (midi) => {
       const node = page
         .locator(
-          `.tonnetz-node[data-midi="${midi}"][data-glow="active"] .tonnetz-node-base`,
+          `.tonnetz-node[data-midi="${midi}"][data-glow="active"] .tonnetz-node-active-glow`,
         )
         .first();
       const note = page.locator(
@@ -665,6 +673,6 @@ test('uses matching per-track colors for node glow and notes', async ({
         .evaluate((band) => Number(getComputedStyle(band).opacity)),
     ),
   );
-  expect(activeOpacities).toEqual([0.22, 0.85, 0.22]);
+  expect(activeOpacities).toEqual([0.22, 1, 0.22]);
   await page.screenshot({ path: 'test-results/f2-tracks.png' });
 });

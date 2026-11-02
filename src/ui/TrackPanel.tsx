@@ -9,7 +9,7 @@ export type TrackPanelProps = Readonly<{
   rows: readonly TrackRow[];
   width: number;
   collapsedWidth: number;
-  notePaletteLength: number;
+  trackPaletteLength: number;
   pasteToSourceTrack: boolean;
   onIntent: (intent: EditorIntent) => void;
 }>;
@@ -18,7 +18,7 @@ export function TrackPanel({
   rows,
   width,
   collapsedWidth,
-  notePaletteLength,
+  trackPaletteLength,
   pasteToSourceTrack,
   onIntent,
 }: TrackPanelProps) {
@@ -34,7 +34,7 @@ export function TrackPanel({
     pointerId: number;
     toIndex: number;
   }> | null>(null);
-  const paletteLength = Math.max(1, notePaletteLength);
+  const paletteLength = Math.max(1, trackPaletteLength);
   const pitchedCount = rows.filter((row) => !row.percussion).length;
 
   function beginRename(id: TrackRow['id'], value: string): void {

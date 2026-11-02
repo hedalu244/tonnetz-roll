@@ -170,7 +170,7 @@ describe('C06 scene glow', () => {
     const glow = glowsAt(scene, 60)[0];
 
     expect(glow?.level).toBe('selected');
-    expect(glow?.style.glow).toEqual(
+    expect(glow?.style.fill).toEqual(
       scene.roll.notes.find(({ id }) => id === 'selected')?.colorSegments[0]
         ?.style.fill,
     );
@@ -204,10 +204,10 @@ describe('C06 scene glow', () => {
         colorSegments[0]?.style.fill,
       ]),
     ).toEqual([
-      ['later', APPEARANCE.theme.notePalette[1]],
-      ['first', APPEARANCE.theme.notePalette[0]],
+      ['later', APPEARANCE.theme.trackPalette[1]],
+      ['first', APPEARANCE.theme.trackPalette[0]],
     ]);
-    expect(glow?.style.glow).toEqual(
+    expect(glow?.style.fill).toEqual(
       scene.roll.notes.find(({ id }) => id === 'first')?.colorSegments[0]?.style
         .fill,
     );
@@ -243,19 +243,19 @@ describe('C06 scene glow', () => {
 
     expect(nodes.length).toBeGreaterThan(0);
     expect(nodes.every(({ glow }) => glow === null)).toBe(true);
-    expect(nodes.map(({ previewGlow }) => previewGlow?.style.glow)).toEqual(
-      nodes.map(() => APPEARANCE.theme.notePalette[1]),
+    expect(nodes.map(({ previewGlow }) => previewGlow?.style.fill)).toEqual(
+      nodes.map(() => APPEARANCE.theme.trackPalette[1]),
     );
     expect(
-      nodes.map(({ previewSubGlow }) => previewSubGlow?.style.glow),
-    ).toEqual(nodes.map(() => APPEARANCE.theme.notePalette[1]));
+      nodes.map(({ previewSubGlow }) => previewSubGlow?.style.fill),
+    ).toEqual(nodes.map(() => APPEARANCE.theme.trackPalette[1]));
     expect(band).toBeDefined();
     expect(band?.glow).toBeNull();
-    expect(band?.previewGlow?.style.glow).toEqual(
-      APPEARANCE.theme.notePalette[1],
+    expect(band?.previewGlow?.style.fill).toEqual(
+      APPEARANCE.theme.trackPalette[1],
     );
-    expect(scene.roll.previews[0]?.colorSegments[0]?.style.glow).toEqual(
-      APPEARANCE.theme.notePalette[1],
+    expect(scene.roll.previews[0]?.colorSegments[0]?.style.fill).toEqual(
+      APPEARANCE.theme.trackPalette[1],
     );
   });
 
@@ -288,16 +288,16 @@ describe('C06 scene glow', () => {
     const band = scene.pitchBands.find(({ midi }) => midi === 60);
 
     expect(nodes.every(({ glow }) => glow?.level === 'active')).toBe(true);
-    expect(nodes.map(({ glow }) => glow?.style.glow)).toEqual(
-      nodes.map(() => APPEARANCE.theme.notePalette[0]),
+    expect(nodes.map(({ glow }) => glow?.style.fill)).toEqual(
+      nodes.map(() => APPEARANCE.theme.trackPalette[0]),
     );
-    expect(nodes.map(({ previewGlow }) => previewGlow?.style.glow)).toEqual(
-      nodes.map(() => APPEARANCE.theme.notePalette[1]),
+    expect(nodes.map(({ previewGlow }) => previewGlow?.style.fill)).toEqual(
+      nodes.map(() => APPEARANCE.theme.trackPalette[1]),
     );
     expect(band?.glow?.level).toBe('active');
-    expect(band?.glow?.style.glow).toEqual(APPEARANCE.theme.notePalette[0]);
-    expect(band?.previewGlow?.style.glow).toEqual(
-      APPEARANCE.theme.notePalette[1],
+    expect(band?.glow?.style.fill).toEqual(APPEARANCE.theme.trackPalette[0]);
+    expect(band?.previewGlow?.style.fill).toEqual(
+      APPEARANCE.theme.trackPalette[1],
     );
   });
 
@@ -331,19 +331,19 @@ describe('C06 scene glow', () => {
         ({ colorSegments }) => colorSegments[0]?.style.fill,
       ),
     ).toEqual([
-      APPEARANCE.theme.notePalette[1],
-      APPEARANCE.theme.notePalette[0],
+      APPEARANCE.theme.trackPalette[1],
+      APPEARANCE.theme.trackPalette[0],
     ]);
     const c4Nodes = scene.tonnetz.nodes.filter(({ midi }) => midi === 60);
     expect(
       c4Nodes.map(({ previewGlow, previewSubGlow }) => [
-        previewGlow?.style.glow,
-        previewSubGlow?.style.glow,
+        previewGlow?.style.fill,
+        previewSubGlow?.style.fill,
       ]),
     ).toEqual(
       c4Nodes.map(() => [
-        APPEARANCE.theme.notePalette[1],
-        APPEARANCE.theme.notePalette[1],
+        APPEARANCE.theme.trackPalette[1],
+        APPEARANCE.theme.trackPalette[1],
       ]),
     );
   });
@@ -359,12 +359,12 @@ describe('C06 scene glow', () => {
     const nodes = scene.tonnetz.nodes.filter(({ midi }) => midi === 60);
 
     expect(nodes.length).toBeGreaterThan(0);
-    expect(nodes.map(({ previewGlow }) => previewGlow?.style.glow)).toEqual(
-      nodes.map(() => APPEARANCE.theme.notePalette[0]),
+    expect(nodes.map(({ previewGlow }) => previewGlow?.style.fill)).toEqual(
+      nodes.map(() => APPEARANCE.theme.trackPalette[0]),
     );
     expect(
-      scene.pitchBands.find(({ midi }) => midi === 60)?.previewGlow?.style.glow,
-    ).toEqual(APPEARANCE.theme.notePalette[0]);
+      scene.pitchBands.find(({ midi }) => midi === 60)?.previewGlow?.style.fill,
+    ).toEqual(APPEARANCE.theme.trackPalette[0]);
   });
 
   test('applies the same absolute-pitch glow to every equivalent node only', () => {
