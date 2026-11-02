@@ -48,7 +48,14 @@ function track(
   midiChannel: number,
   colorIndex: number,
 ): Track {
-  return { id: id as TrackId, name, midiChannel, colorIndex, passthrough: [] };
+  return {
+    id: id as TrackId,
+    name,
+    midiChannel,
+    colorIndex,
+    color: null,
+    passthrough: [],
+  };
 }
 
 function makeAudio(waitForReady = false): AudioPort {
@@ -138,6 +145,7 @@ describe('C12 track management', () => {
       name: 'Track 2',
       midiChannel: 3,
       colorIndex: 1,
+      color: null,
       passthrough: [],
     });
     expect(snapshot.editor.session.editTrackId).toBe(added.id);
@@ -352,6 +360,108 @@ describe('C12 track management', () => {
     });
     expect(editor.getSnapshot().editor.project).toBe(project);
     dispatchEditorIntent(editor, { type: 'cancel-gesture', reason: 'escape' });
+    editor.dispose();
+  });
+
+  test('edits color metadata on percussion tracks through undo and redo', () => {
+    const base = createProject();
+    const drums = track('drums-color', 'Drums', 9, 7);
+    const project = deepFreeze({ ...base, tracks: [...base.tracks, drums] });
+    const editor = makeEditor(project);
+    const color = deepFreeze({ l: 0.66, c: 0.21, h: 390, alpha: 0.8 });
+
+    dispatch(editor, 'set-track-color', { trackId: drums.id, color });
+    expect(
+      editor
+        .getSnapshot()
+        .editor.project.tracks.find(({ id }) => id === drums.id)?.color,
+    ).toEqual({ l: 0.66, c: 0.21, h: 30, alpha: 0.8 });
+    expect(
+      editor.getSnapshot().trackRows.find(({ id }) => id === drums.id)?.color,
+    ).toEqual({ l: 0.66, c: 0.21, h: 30, alpha: 0.8 });
+    dispatch(editor, 'shortcut', { command: 'undo' });
+    expect(
+      editor
+        .getSnapshot()
+        .editor.project.tracks.find(({ id }) => id === drums.id)?.color,
+    ).toBeNull();
+    dispatch(editor, 'shortcut', { command: 'redo' });
+    expect(
+      editor
+        .getSnapshot()
+        .editor.project.tracks.find(({ id }) => id === drums.id)?.color,
+    ).toEqual({ l: 0.66, c: 0.21, h: 30, alpha: 0.8 });
+    editor.dispose();
+  });
+
+  test('recolors a playing track without changing scheduled audio', async () => {
+    const project = deepFreeze(createProject());
+    const audioCalls = {
+      schedule: 0,
+      cancelRun: 0,
+      cancelVoices: 0,
+      stopAll: 0,
+    };
+    const audio: AudioPort = {
+      ...makeAudio(),
+      schedule: () => {
+        audioCalls.schedule += 1;
+        return ok(undefined);
+      },
+      cancelRun: () => {
+        audioCalls.cancelRun += 1;
+      },
+      cancelVoices: () => {
+        audioCalls.cancelVoices += 1;
+      },
+      stopAll: () => {
+        audioCalls.stopAll += 1;
+      },
+    };
+    const editor = makeEditor(project, audio);
+    dispatch(editor, 'shortcut', { command: 'toggle-playback' });
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(editor.getSnapshot().playing).toBe(true);
+    const scheduledBefore = { ...audioCalls };
+    const fillBefore =
+      editor.getSnapshot().scene.roll.notes[0]?.colorSegments[0]?.style.fill;
+    const trackId = project.tracks[0]!.id;
+
+    dispatch(editor, 'set-track-color', {
+      trackId,
+      color: deepFreeze({ l: 0.64, c: 0.2, h: 165, alpha: 1 }),
+    });
+    const afterColor = editor.getSnapshot();
+    const fillAfter =
+      afterColor.scene.roll.notes[0]?.colorSegments[0]?.style.fill;
+    expect(fillAfter).not.toEqual(fillBefore);
+    expect(afterColor.dirty).toBe(true);
+    expect(audioCalls).toEqual(scheduledBefore);
+
+    const changedProject = afterColor.editor.project;
+    const changedHistory = afterColor.editor.history;
+    dispatch(editor, 'set-track-color', {
+      trackId,
+      color: deepFreeze({ l: 0.64, c: 0.2, h: 525, alpha: 1 }),
+    });
+    dispatch(editor, 'set-track-color', {
+      trackId: 'unknown-track' as TrackId,
+      color: null,
+    });
+    expect(editor.getSnapshot().editor.project).toBe(changedProject);
+    expect(editor.getSnapshot().editor.history).toBe(changedHistory);
+    const canUndoBeforeInvalid = editor.getSnapshot().canUndo;
+    dispatch(editor, 'set-track-color', {
+      trackId,
+      color: { l: 2, c: -1, h: 165, alpha: 1 } as Track['color'],
+    });
+    const afterInvalid = editor.getSnapshot();
+    expect(afterInvalid.editor.project).toBe(changedProject);
+    expect(afterInvalid.editor.history).toBe(changedHistory);
+    expect(afterInvalid.canUndo).toBe(canUndoBeforeInvalid);
+    expect(afterInvalid.notices.at(-1)?.message).toContain('色が不正');
+    expect(audioCalls).toEqual(scheduledBefore);
     editor.dispose();
   });
 });

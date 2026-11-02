@@ -600,7 +600,7 @@ export function createDefaultSpace(): MusicalSpace {
 
 export function createDefaultProject(): Project {
   const project: Project = {
-    schemaVersion: 4,
+    schemaVersion: 5,
     title: 'Untitled',
     ppq: DEFAULT_PPQ,
     space: createDefaultSpace(),
@@ -610,6 +610,7 @@ export function createDefaultProject(): Project {
         name: 'Track 1',
         midiChannel: 0,
         colorIndex: 0,
+        color: null,
         passthrough: [],
       },
     ],

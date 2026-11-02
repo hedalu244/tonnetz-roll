@@ -79,6 +79,7 @@ describe('C09 SMF import', () => {
         name: 'Piano',
         midiChannel: 0,
         colorIndex: 0,
+        color: null,
         passthrough: [],
       },
     ]);
@@ -926,6 +927,7 @@ describe('C09 SMF import', () => {
         name: 'Track 1',
         midiChannel: 0,
         colorIndex: 0,
+        color: null,
         passthrough: [],
       },
     ]);
@@ -944,6 +946,7 @@ describe('C09 SMF import', () => {
         name: 'Track 1',
         midiChannel: 0,
         colorIndex: 0,
+        color: null,
         passthrough: [],
       },
     ]);

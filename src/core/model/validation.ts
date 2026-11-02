@@ -6,6 +6,7 @@ import {
   err,
   ok,
 } from './values';
+import { makeOklchColor } from './color';
 import type {
   BasisDefinition,
   BasisId,
@@ -555,6 +556,21 @@ function readTracks(
         'colorIndex は 0 以上の安全な整数である必要があります。',
       );
     }
+    const rawColor = record.color;
+    let color = null;
+    if (rawColor !== null) {
+      const parsedColor = makeOklchColor(rawColor);
+      if (!parsedColor.ok) {
+        addIssue(
+          issues,
+          `${path}.color`,
+          'invalid-track-color',
+          parsedColor.error.message,
+        );
+      } else {
+        color = parsedColor.value;
+      }
+    }
 
     const passthrough = readPassthroughEvents(
       record.passthrough,
@@ -573,6 +589,7 @@ function readTracks(
         typeof colorIndex === 'number' && Number.isSafeInteger(colorIndex)
           ? colorIndex
           : 0,
+      color,
       passthrough,
     });
   });
@@ -1171,12 +1188,12 @@ export function validateProject(
     return issueResult(issues);
   }
 
-  if (input.schemaVersion !== 4) {
+  if (input.schemaVersion !== 5) {
     addIssue(
       issues,
       'schemaVersion',
       'unsupported-schema-version',
-      'schemaVersion は 4 である必要があります。',
+      'schemaVersion は 5 である必要があります。',
     );
   }
   const title = input.title;
@@ -1232,7 +1249,7 @@ export function validateProject(
   }
 
   return ok({
-    schemaVersion: 4,
+    schemaVersion: 5,
     title: title as string,
     ppq: ppq as number,
     space,

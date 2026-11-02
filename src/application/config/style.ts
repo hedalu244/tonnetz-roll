@@ -1,5 +1,5 @@
-import { err, ok } from '../../core/model';
-import type { Result } from '../../core/model';
+import { err, makeOklchColor, ok } from '../../core/model';
+import type { Result, Track } from '../../core/model';
 import { normalizeHue, parseOklchValue } from './appearance';
 import type {
   NoteStyle,
@@ -245,14 +245,23 @@ export function resolveNoteStyle(
       styleError('InvalidStyleInput', 'ノートのスタイル入力が不正です。'),
     );
 
-  const selectedPaletteColor =
+  const trackColorResult =
     appearance.noteColorSource === 'track'
-      ? appearance.theme.notePalette[
-          input.trackColorIndex % appearance.theme.notePalette.length
-        ]
-      : appearance.noteColorSource === 'pitch-class'
-        ? appearance.pitchClassColors[input.pitchClass]
-        : undefined;
+      ? resolveTrackColor(
+          {
+            colorIndex: input.trackColorIndex,
+            color: input.trackColor ?? null,
+          },
+          appearance.theme,
+        )
+      : null;
+  if (trackColorResult !== null && !trackColorResult.ok)
+    return err(trackColorResult.error);
+  const selectedPaletteColor =
+    trackColorResult?.value ??
+    (appearance.noteColorSource === 'pitch-class'
+      ? appearance.pitchClassColors[input.pitchClass]
+      : undefined);
   if (
     selectedPaletteColor === undefined ||
     parseOklchValue(selectedPaletteColor) === null
@@ -321,4 +330,27 @@ export function resolveNoteStyle(
       opacity: input.preview ? appearance.theme.previewNoteOpacity : 1,
     }),
   );
+}
+
+export function resolveTrackColor(
+  track: Pick<Track, 'colorIndex' | 'color'>,
+  theme: ResolvedAppearance['theme'],
+): Result<OklchValue, StyleError> {
+  if (
+    !Number.isSafeInteger(track.colorIndex) ||
+    track.colorIndex < 0 ||
+    !Array.isArray(theme.notePalette)
+  )
+    return err(
+      styleError('InvalidStyleInput', 'トラックの配色設定が不正です。'),
+    );
+  const color =
+    track.color ??
+    theme.notePalette[track.colorIndex % theme.notePalette.length];
+  if (color === undefined)
+    return err(styleError('InvalidColor', 'トラックの色が不正です。'));
+  const validated = makeOklchColor(color);
+  return validated.ok
+    ? ok(colorCopy(validated.value))
+    : err(styleError('InvalidColor', 'トラックの色が不正です。'));
 }

@@ -47,6 +47,7 @@ export {
 } from './appearance';
 export {
   resolveNoteStyle,
+  resolveTrackColor,
   resolvePitchClassStyle,
   resolveRowStyle,
 } from './style';

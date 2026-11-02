@@ -739,6 +739,7 @@ export function importMidi(
       name,
       midiChannel: group.channel,
       colorIndex,
+      color: null,
       passthrough: [] as PassthroughEvent[],
     };
   });
@@ -748,6 +749,7 @@ export function importMidi(
       name: 'Track 1',
       midiChannel: 0,
       colorIndex: 0,
+      color: null,
       passthrough: [],
     });
   }
@@ -894,7 +896,7 @@ export function importMidi(
     .sort((a, b) => a.note.start - b.note.start || a.order - b.order)
     .map(({ id, note }) => ({ id, ...note }));
   const projectResult = validateProject({
-    schemaVersion: 4,
+    schemaVersion: 5,
     title: options.title,
     ppq,
     space: options.space,

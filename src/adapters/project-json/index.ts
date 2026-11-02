@@ -86,7 +86,18 @@ function migrateProjectV3ToV4(input: unknown): ProjectMigration {
   ) {
     return { project: input, diagnostics: [] };
   }
-  if (!validateProject({ ...input, schemaVersion: 4, scaleMap: [] }).ok) {
+  const validationTracks = tracks.map((track) => ({
+    ...(track as Record<string, unknown>),
+    color: null,
+  }));
+  if (
+    !validateProject({
+      ...input,
+      schemaVersion: 5,
+      tracks: validationTracks,
+      scaleMap: [],
+    }).ok
+  ) {
     return { project: input, diagnostics: [] };
   }
 
@@ -173,6 +184,17 @@ function migrateProjectV3ToV4(input: unknown): ProjectMigration {
   };
 }
 
+function migrateProjectV4ToV5(input: unknown): unknown {
+  if (!isRecord(input)) return input;
+  const tracks = Array.isArray(input.tracks)
+    ? input.tracks.map((track) => {
+        if (!isRecord(track)) return track;
+        return { ...track, color: null };
+      })
+    : input.tracks;
+  return { ...input, schemaVersion: 5, tracks };
+}
+
 function loadError(
   code: ProjectLoadError['code'],
   message: string,
@@ -202,7 +224,8 @@ export const decodeProject: ProjectDecoder = (text) => {
     envelope.data.formatVersion !== 1 &&
     envelope.data.formatVersion !== 2 &&
     envelope.data.formatVersion !== 3 &&
-    envelope.data.formatVersion !== 4
+    envelope.data.formatVersion !== 4 &&
+    envelope.data.formatVersion !== 5
   ) {
     return loadError('UnknownVersion', '対応していないプロジェクト形式です。');
   }
@@ -218,6 +241,9 @@ export const decodeProject: ProjectDecoder = (text) => {
     const migration = migrateProjectV3ToV4(projectInput);
     projectInput = migration.project;
     diagnostics.push(...migration.diagnostics);
+  }
+  if (envelope.data.formatVersion <= 4) {
+    projectInput = migrateProjectV4ToV5(projectInput);
   }
   const projectResult = validateProject(projectInput);
   if (!projectResult.ok) {
@@ -275,10 +301,18 @@ export const encodeProject: ProjectEncoder = (
   project: Project,
   trackViews: Readonly<Record<TrackId, TrackView>>,
 ): Result<string, ProjectSaveError> => {
+  if (!validateProject(project).ok)
+    return Object.freeze({
+      ok: false,
+      error: Object.freeze({
+        code: 'EncodeFailed',
+        message: 'Project またはトラック色が正しくありません。',
+      }),
+    });
   try {
     return Object.freeze({
       ok: true,
-      value: JSON.stringify({ formatVersion: 4, project, trackViews }, null, 2),
+      value: JSON.stringify({ formatVersion: 5, project, trackViews }, null, 2),
     });
   } catch {
     return Object.freeze({

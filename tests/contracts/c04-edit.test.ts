@@ -509,6 +509,7 @@ describe('C04 edit and editor', () => {
       name: 'Replacement',
       midiChannel: 1,
       colorIndex: 1,
+      color: null,
       passthrough: [],
     };
     const invalidTracks: readonly (readonly Track[])[] = [
@@ -562,6 +563,7 @@ describe('C04 edit and editor', () => {
           name: 'Replacement',
           midiChannel: 1,
           colorIndex: 1,
+          color: null,
           passthrough: [],
         },
       ],
@@ -589,6 +591,7 @@ describe('C04 edit and editor', () => {
       name: 'Second',
       midiChannel: 1,
       colorIndex: 1,
+      color: null,
       passthrough: [
         {
           tick: brandedTick(120),
@@ -633,6 +636,54 @@ describe('C04 edit and editor', () => {
       ok: true,
       value: { project, changed: false, affectedIds: [] },
     });
+  });
+
+  test('set-tracks owns a normalized color and treats equivalent hues as unchanged', () => {
+    const project = deepFreeze(
+      createProject({
+        tracks: [
+          {
+            ...createProject().tracks[0]!,
+            color: { l: 0.5, c: 0.2, h: 0, alpha: 1 },
+          },
+        ],
+      }),
+    );
+    const equivalent = deepFreeze({
+      ...project.tracks[0]!,
+      color: { l: 0.5, c: 0.2, h: 360, alpha: 1 },
+    });
+    const unchanged = applyEdit(
+      project,
+      deepFreeze({
+        type: 'set-tracks',
+        tracks: [equivalent],
+        deletedIds: [],
+      }),
+    );
+    expect(unchanged).toMatchObject({
+      ok: true,
+      value: { project, changed: false },
+    });
+
+    const replacement = deepFreeze({
+      ...project.tracks[0]!,
+      color: { l: 0.7, c: 0.25, h: -30, alpha: 0.8 },
+    });
+    const changed = applyEdit(
+      project,
+      deepFreeze({
+        type: 'set-tracks',
+        tracks: [replacement],
+        deletedIds: [],
+      }),
+    );
+    expect(changed.ok).toBe(true);
+    if (!changed.ok) return;
+    const ownedColor = changed.value.project.tracks[0]?.color;
+    expect(ownedColor).toEqual({ l: 0.7, c: 0.25, h: 330, alpha: 0.8 });
+    expect(ownedColor).not.toBe(replacement.color);
+    expect(Object.isFrozen(ownedColor)).toBe(true);
   });
 
   test('set-tracks detects passthrough changes and keeps the supplied array', () => {

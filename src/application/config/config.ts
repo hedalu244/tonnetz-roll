@@ -1,4 +1,5 @@
 import type { GridSpec } from '../../core/timeline';
+import type { OklchColor } from '../../core/model';
 
 export type HeadAfterInsert = 'drag-start' | 'drag-end';
 
@@ -152,12 +153,7 @@ export type AudioConfig = Readonly<{
   metronomeVelocity: number;
 }>;
 
-export type OklchValue = Readonly<{
-  l: number;
-  c: number;
-  h: number;
-  alpha: number;
-}>;
+export type OklchValue = OklchColor;
 
 export type PitchClassPalette = readonly [
   OklchValue,
@@ -308,6 +304,7 @@ export type NoteStyleInput = Readonly<{
   pitchClass: number;
   inScale: boolean;
   trackColorIndex: number;
+  trackColor?: OklchValue | null | undefined;
   velocity: number;
   selected: boolean;
   glowLevel: GlowStyleLevel;

@@ -16,6 +16,7 @@ import type {
   TrackPalette,
   ResolvedAppearance,
 } from './config';
+import { makeOklchColor } from '../../core/model';
 
 export type PitchClassPreset =
   'mono' | 'chromatic-hues' | 'fifths-hues' | 'dim7-triad' | 'aug-tetrad';
@@ -112,37 +113,8 @@ export function parseOklchValue(
   if (!isRecord(value)) return null;
   if (path !== undefined && diagnostics !== undefined)
     unknownKeys(value, ['l', 'c', 'h', 'alpha'], path, diagnostics);
-  if (
-    Object.keys(value).length !== 4 ||
-    !('l' in value) ||
-    !('c' in value) ||
-    !('h' in value) ||
-    !('alpha' in value)
-  )
-    return null;
-  const { l, c, h, alpha } = value;
-  if (
-    typeof l !== 'number' ||
-    !Number.isFinite(l) ||
-    l < 0 ||
-    l > 1 ||
-    typeof c !== 'number' ||
-    !Number.isFinite(c) ||
-    c < 0 ||
-    typeof h !== 'number' ||
-    !Number.isFinite(h) ||
-    typeof alpha !== 'number' ||
-    !Number.isFinite(alpha) ||
-    alpha < 0 ||
-    alpha > 1
-  )
-    return null;
-  return Object.freeze({
-    l: normalizedZero(l),
-    c: normalizedZero(c),
-    h: normalizeHue(h),
-    alpha: normalizedZero(alpha),
-  });
+  const color = makeOklchColor(value);
+  return color.ok ? color.value : null;
 }
 
 function parsePalette<T extends readonly OklchValue[]>(

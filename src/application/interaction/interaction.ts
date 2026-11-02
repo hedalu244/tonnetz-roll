@@ -21,6 +21,7 @@ import type {
   LatticePitch,
   Note,
   NoteId,
+  OklchColor,
   ScaleDefinition,
   MusicalSpace,
   Tick,
@@ -336,6 +337,11 @@ export type EditorIntent =
       type: 'set-track-channel';
       trackId: TrackId;
       channel: number;
+    }>
+  | Readonly<{
+      type: 'set-track-color';
+      trackId: TrackId;
+      color: OklchColor | null;
     }>
   | Readonly<{
       type: 'set-track-view';

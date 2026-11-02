@@ -330,6 +330,10 @@ function noteColorIndex(project: Project, trackId: Note['trackId']): number {
   return project.tracks.find((track) => track.id === trackId)?.colorIndex ?? 0;
 }
 
+function noteColor(project: Project, trackId: Note['trackId']) {
+  return project.tracks.find((track) => track.id === trackId)?.color ?? null;
+}
+
 type SceneStyleResolver = Readonly<{
   note(input: NoteStyleInput): NoteStyle;
   pitchClass(input: PitchClassStyleInput): PitchClassStyle;
@@ -363,6 +367,9 @@ function createSceneStyleResolver(
       input.pitchClass,
       Number(input.inScale),
       input.trackColorIndex,
+      input.trackColor === null || input.trackColor === undefined
+        ? ''
+        : `${input.trackColor.l},${input.trackColor.c},${input.trackColor.h},${input.trackColor.alpha}`,
       input.velocity,
       Number(input.selected),
       input.glowLevel,
@@ -454,6 +461,7 @@ function makeActiveSceneState(
           pitchClass: pitchClass(value),
           inScale: noteInScale,
           trackColorIndex: noteColorIndex(input.project, note.trackId),
+          trackColor: noteColor(input.project, note.trackId),
           velocity,
           selected: false,
           glowLevel: level,
@@ -512,6 +520,7 @@ function makePreviewGlow(
         pitchClass: pitchClass(midi),
         inScale: inScale.has(pitchClass(midi)),
         trackColorIndex: noteColorIndex(input.project, preview.trackId),
+        trackColor: noteColor(input.project, preview.trackId),
         velocity: preview.velocity,
         selected: false,
         glowLevel: 'none',
@@ -993,6 +1002,7 @@ function buildColorSegments(
   timeAxis: ViewGeometry['timeAxis'],
   midi: MidiNote,
   trackColorIndex: number,
+  trackColor: NoteStyleInput['trackColor'],
   velocity: Note['velocity'],
   selected: boolean,
   preview: boolean,
@@ -1014,6 +1024,7 @@ function buildColorSegments(
       pitchClass: pc,
       inScale,
       trackColorIndex,
+      trackColor,
       velocity,
       selected,
       glowLevel: 'none',
@@ -1078,6 +1089,7 @@ function buildSceneNotes(
       geometry.timeAxis,
       midi,
       track.colorIndex,
+      track.color,
       note.velocity,
       selected.has(note.id),
       false,
@@ -1188,6 +1200,7 @@ function buildVelocityStems(
           pitchClass: midiPitchClass,
           inScale,
           trackColorIndex: track.colorIndex,
+          trackColor: track.color,
           velocity,
           selected: false,
           glowLevel: 'none',
@@ -1301,6 +1314,7 @@ function buildPreview(
           geometry.timeAxis,
           midi,
           noteColorIndex(input.project, preview.trackId),
+          noteColor(input.project, preview.trackId),
           preview.velocity,
           false,
           true,

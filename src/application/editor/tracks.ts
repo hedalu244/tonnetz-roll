@@ -1,5 +1,6 @@
 import type {
   NoteId,
+  OklchColor,
   Project,
   Track,
   TrackId,
@@ -76,6 +77,7 @@ export type TrackRow = Readonly<{
   name: string;
   midiChannel: number;
   colorIndex: number;
+  color: OklchColor | null;
   percussion: boolean;
   editTarget: boolean;
   visible: boolean;
@@ -96,6 +98,7 @@ export function trackRows(
         name: track.name,
         midiChannel: track.midiChannel,
         colorIndex: track.colorIndex,
+        color: track.color,
         percussion: isPercussionTrack(track),
         editTarget: track.id === session.editTrackId,
         visible: view.visible,

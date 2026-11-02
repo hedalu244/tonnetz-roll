@@ -5,6 +5,7 @@ import {
   resolveNoteStyle,
   resolvePitchClassStyle,
   resolveRowStyle,
+  resolveTrackColor,
   resolveNoteAppearancePreset,
 } from '../../src/application/config';
 import type {
@@ -42,6 +43,31 @@ function appearanceWith(
 }
 
 describe('C10 pure style resolution', () => {
+  test('resolves explicit track color before the automatic palette', () => {
+    const explicit = deepFreeze({
+      l: 0.61,
+      c: 0.17,
+      h: 390,
+      alpha: 0.75,
+    });
+    const resolved = resolveTrackColor(
+      deepFreeze({ colorIndex: 3, color: explicit }),
+      appearance.theme,
+    );
+    expect(resolved).toEqual({
+      ok: true,
+      value: { l: 0.61, c: 0.17, h: 30, alpha: 0.75 },
+    });
+    const automatic = resolveTrackColor(
+      deepFreeze({ colorIndex: 3, color: null }),
+      appearance.theme,
+    );
+    expect(automatic).toEqual({
+      ok: true,
+      value: appearance.theme.notePalette[3],
+    });
+  });
+
   test('resolves row fill by scale membership and tints with source alpha times opacity', () => {
     const source = Object.freeze({ l: 0.42, c: 0.12, h: 218, alpha: 0.5 });
     const input = deepFreeze({ pitchClass: 3, inScale: false });
@@ -103,9 +129,28 @@ describe('C10 pure style resolution', () => {
     if (trackStyle.ok)
       expect(trackStyle.value.fill).toEqual(appearance.theme.notePalette[1]);
 
+    const explicitTrackStyle = resolveNoteStyle(
+      noteInput({
+        trackColorIndex: 9,
+        trackColor: { l: 0.68, c: 0.12, h: 124, alpha: 0.9 },
+      }),
+      appearance,
+    );
+    expect(explicitTrackStyle.ok).toBe(true);
+    if (explicitTrackStyle.ok)
+      expect(explicitTrackStyle.value.fill).toEqual({
+        l: 0.68,
+        c: 0.12,
+        h: 124,
+        alpha: 0.9,
+      });
+
     const pitchAppearance = appearanceWith({ noteColorSource: 'pitch-class' });
     const pitchStyle = resolveNoteStyle(
-      noteInput({ pitchClass: 4 }),
+      noteInput({
+        pitchClass: 4,
+        trackColor: { l: 0.98, c: 0.3, h: 170, alpha: 0.5 },
+      }),
       pitchAppearance,
     );
     expect(pitchStyle.ok).toBe(true);

@@ -148,6 +148,7 @@ describe('C06 scene glow', () => {
       name: 'Track 2',
       midiChannel: 1,
       colorIndex: 1,
+      color: null,
       passthrough: [],
     };
     const project: Project = {
@@ -182,6 +183,7 @@ describe('C06 scene glow', () => {
       name: 'Track 2',
       midiChannel: 1,
       colorIndex: 1,
+      color: null,
       passthrough: [],
     };
     const project: Project = {
@@ -218,6 +220,7 @@ describe('C06 scene glow', () => {
       name: 'Track 2',
       midiChannel: 1,
       colorIndex: 1,
+      color: null,
       passthrough: [],
     };
     const project = {
@@ -263,6 +266,7 @@ describe('C06 scene glow', () => {
       name: 'Track 2',
       midiChannel: 1,
       colorIndex: 1,
+      color: null,
       passthrough: [],
     };
     const project = {
@@ -304,6 +308,7 @@ describe('C06 scene glow', () => {
       name: 'Track 2',
       midiChannel: 1,
       colorIndex: 1,
+      color: null,
       passthrough: [],
     };
     const project = {
@@ -413,6 +418,7 @@ describe('C06 scene glow', () => {
       name: 'Track 2',
       midiChannel: 1,
       colorIndex: 1,
+      color: null,
       passthrough: [],
     };
     const drums: Track = {
@@ -420,6 +426,7 @@ describe('C06 scene glow', () => {
       name: 'Drums',
       midiChannel: 9,
       colorIndex: 2,
+      color: null,
       passthrough: [],
     };
     const project: Project = {

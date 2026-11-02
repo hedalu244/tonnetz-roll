@@ -6,6 +6,7 @@ import {
   makeMidiNote,
   makeNote,
   makeNoteId,
+  makeOklchColor,
   makeRatio,
   makeTick,
   makeTrackId,
@@ -57,6 +58,7 @@ type RawProject = {
     name: string;
     midiChannel: number;
     colorIndex: number;
+    color: unknown;
     passthrough: { tick: number; event: unknown }[];
   }[];
   conductorEvents: { tick: number; event: unknown }[];
@@ -552,6 +554,39 @@ const rejectedProjects: ReadonlyArray<{
 ];
 
 describe('core/model C01', () => {
+  test('normalizes and owns immutable OKLCH colors', () => {
+    const input = deepFreeze({ l: -0, c: 0.25, h: -30, alpha: 1 });
+    const result = makeOklchColor(input);
+
+    expect(result).toEqual({
+      ok: true,
+      value: { l: 0, c: 0.25, h: 330, alpha: 1 },
+    });
+    expect(input).toEqual({ l: -0, c: 0.25, h: -30, alpha: 1 });
+    if (result.ok) {
+      expect(Object.isFrozen(result.value)).toBe(true);
+      expect(Object.is(result.value.l, -0)).toBe(false);
+    }
+  });
+
+  test.each([
+    [null, 'invalid-color'],
+    [{ l: 0.5, c: 0.2, h: 20 }, 'invalid-color-components'],
+    [{ l: 1.1, c: 0.2, h: 20, alpha: 1 }, 'invalid-color-lightness'],
+    [{ l: 0.5, c: -0.2, h: 20, alpha: 1 }, 'invalid-color-chroma'],
+    [{ l: 0.5, c: 0.2, h: Number.NaN, alpha: 1 }, 'invalid-color-hue'],
+    [{ l: 0.5, c: 0.2, h: 20, alpha: 2 }, 'invalid-color-alpha'],
+    [
+      { l: 0.5, c: 0.2, h: 20, alpha: 1, extra: true },
+      'invalid-color-components',
+    ],
+  ] as const)('rejects invalid OKLCH input %j', (input, code) => {
+    expect(makeOklchColor(deepFreeze(input))).toMatchObject({
+      ok: false,
+      error: { code },
+    });
+  });
+
   test('constructors enforce primitive value ranges and reduce ratios', () => {
     expect(makeTick(0)).toMatchObject({ ok: true, value: 0 });
     expect(makeTick(-1)).toMatchObject({
@@ -969,5 +1004,36 @@ describe('core/model C01', () => {
     expect(VELOCITY_MIN).toBe(1);
     expect(VELOCITY_MAX).toBe(127);
     expect(SMF_MAX_PPQ).toBe(32767);
+  });
+
+  test('validates, normalizes, and owns track colors', () => {
+    const project = mutableProject();
+    const inputColor = { l: 0.5, c: 0.2, h: 390, alpha: 1 };
+    project.tracks[0]!.color = inputColor;
+    const result = validateProject(deepFreeze(project));
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.tracks[0]?.color).toEqual({
+      l: 0.5,
+      c: 0.2,
+      h: 30,
+      alpha: 1,
+    });
+    expect(result.value.tracks[0]?.color).not.toBe(inputColor);
+    expect(Object.isFrozen(result.value.tracks[0]?.color)).toBe(true);
+
+    const missing = mutableProject();
+    delete (missing.tracks[0] as Partial<(typeof missing.tracks)[number]>)
+      .color;
+    expect(validateProject(deepFreeze(missing))).toMatchObject({
+      ok: false,
+      error: expect.arrayContaining([
+        expect.objectContaining({
+          path: 'tracks[0].color',
+          code: 'invalid-track-color',
+        }),
+      ]),
+    });
   });
 });

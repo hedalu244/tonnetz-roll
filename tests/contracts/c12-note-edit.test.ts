@@ -202,6 +202,7 @@ function noteProject() {
     name: 'Track 2',
     midiChannel: 1,
     colorIndex: 1,
+    color: null,
     passthrough: [],
   };
   const project: Project = {

@@ -54,7 +54,14 @@ function noteId(value: string): NoteId {
 }
 
 function track(id: TrackId, midiChannel = 0): Track {
-  return { id, name: String(id), midiChannel, colorIndex: 0, passthrough: [] };
+  return {
+    id,
+    name: String(id),
+    midiChannel,
+    colorIndex: 0,
+    color: null,
+    passthrough: [],
+  };
 }
 
 function projectWithTracks(): Project {

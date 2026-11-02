@@ -877,6 +877,7 @@ export function createEditor(
         case 'rename-track':
         case 'move-track':
         case 'set-track-channel':
+        case 'set-track-color':
         case 'set-track-view':
         case 'set-track-solo-exclusive': {
           tracks.handleIntent(intent);

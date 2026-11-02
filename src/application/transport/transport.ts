@@ -49,10 +49,22 @@ type PlaybackSegment = Readonly<{
 type LoopSeconds = NonNullable<PlayingState['loop']>;
 
 export function samePlaybackInput(left: Project, right: Project): boolean {
+  const sameTracks =
+    left.tracks === right.tracks ||
+    (left.tracks.length === right.tracks.length &&
+      left.tracks.every((track, index) => {
+        const candidate = right.tracks[index];
+        return (
+          candidate !== undefined &&
+          track.id === candidate.id &&
+          track.midiChannel === candidate.midiChannel &&
+          track.passthrough === candidate.passthrough
+        );
+      }));
   return (
     left.ppq === right.ppq &&
     left.space === right.space &&
-    left.tracks === right.tracks &&
+    sameTracks &&
     left.notes === right.notes &&
     left.tempoMap === right.tempoMap &&
     left.meterMap === right.meterMap

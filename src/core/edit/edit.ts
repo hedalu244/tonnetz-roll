@@ -1,4 +1,4 @@
-import { makeNote, ok, err, validateProject } from '../model';
+import { makeNote, makeOklchColor, ok, err, validateProject } from '../model';
 import type {
   Note,
   NoteId,
@@ -208,6 +208,13 @@ function sameTrack(left: Track, right: Track): boolean {
     left.name === right.name &&
     left.midiChannel === right.midiChannel &&
     left.colorIndex === right.colorIndex &&
+    ((left.color === null && right.color === null) ||
+      (left.color !== null &&
+        right.color !== null &&
+        left.color.l === right.color.l &&
+        left.color.c === right.color.c &&
+        left.color.h === right.color.h &&
+        left.color.alpha === right.color.alpha)) &&
     left.passthrough === right.passthrough
   );
 }
@@ -223,6 +230,7 @@ function applyTracks(
   const originalIds = new Set(project.tracks.map(({ id }) => id));
   const nextIds = new Set<TrackId>();
   const deleted = new Set<TrackId>();
+  const normalizedTracks: Track[] = [];
   for (const id of deletedIds) {
     if (!originalIds.has(id))
       return err(trackError('削除対象のトラックがありません。'));
@@ -247,6 +255,13 @@ function applyTracks(
     ) {
       return err(trackError('トラックの内容が不正です。'));
     }
+    const color = track.color === null ? null : makeOklchColor(track.color);
+    if (color !== null && !color.ok)
+      return err(trackError('トラックの色が不正です。'));
+    normalizedTracks.push({
+      ...track,
+      color: color === null ? null : color.value,
+    });
     if (deleted.has(track.id))
       return err(trackError('削除対象のトラックが変更後にも存在します。'));
   }
@@ -257,7 +272,7 @@ function applyTracks(
 
   const changed =
     tracks.length !== project.tracks.length ||
-    tracks.some((track, index) => {
+    normalizedTracks.some((track, index) => {
       const previous = project.tracks[index];
       return previous === undefined || !sameTrack(previous, track);
     });
@@ -266,15 +281,23 @@ function applyTracks(
 
   const removed = new Set(deletedIds);
   const ownedTracks = Object.freeze(
-    tracks.map((track) => Object.freeze({ ...track })),
+    normalizedTracks.map((track) =>
+      Object.freeze({
+        ...track,
+        color: track.color === null ? null : Object.freeze({ ...track.color }),
+      }),
+    ),
   );
   return ok({
     project: {
       ...project,
       tracks: ownedTracks,
-      notes: Object.freeze(
-        project.notes.filter((note) => !removed.has(note.trackId)),
-      ),
+      notes:
+        removed.size === 0
+          ? project.notes
+          : Object.freeze(
+              project.notes.filter((note) => !removed.has(note.trackId)),
+            ),
     },
     changed: true,
     affectedIds: Object.freeze([]),

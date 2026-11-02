@@ -7,11 +7,12 @@ import type { TrackView } from '../application/editor';
 import type { EditorIntent } from '../application/interaction';
 import {
   makeTrackId,
+  makeOklchColor,
   GM_PERCUSSION_CHANNEL,
   MIDI_CHANNEL_MAX,
   isPercussionTrack,
 } from '../core/model';
-import type { Track, TrackId } from '../core/model';
+import type { OklchColor, Track, TrackId } from '../core/model';
 import type { EditorContext } from './context';
 
 type PlaybackTrackActions = Readonly<{
@@ -137,6 +138,7 @@ export function createTracks(
       name: `Track ${nameIndex}`,
       midiChannel: channel,
       colorIndex,
+      color: null,
       passthrough: [],
     });
     const targetIndex = context.editor.project.tracks.findIndex(
@@ -234,6 +236,35 @@ export function createTracks(
         item.id === trackId
           ? Object.freeze({ ...item, midiChannel: channel })
           : item,
+      ),
+    );
+  }
+
+  function setTrackColor(trackId: TrackId, color: OklchColor | null): void {
+    if (context.isGestureActive()) return;
+    const track = trackOf(trackId);
+    if (track === undefined) return;
+    if (color !== null) {
+      const validated = makeOklchColor(color);
+      if (!validated.ok) {
+        context.addNotice('トラックの色が不正です。');
+        return;
+      }
+      if (
+        track.color !== null &&
+        track.color.l === validated.value.l &&
+        track.color.c === validated.value.c &&
+        track.color.h === validated.value.h &&
+        track.color.alpha === validated.value.alpha
+      )
+        return;
+      color = validated.value;
+    } else if (track.color === null) {
+      return;
+    }
+    commitTracks(
+      context.editor.project.tracks.map((item) =>
+        item.id === trackId ? Object.freeze({ ...item, color }) : item,
       ),
     );
   }
@@ -341,6 +372,9 @@ export function createTracks(
         return true;
       case 'set-track-channel':
         setTrackChannel(intent.trackId, intent.channel);
+        return true;
+      case 'set-track-color':
+        setTrackColor(intent.trackId, intent.color);
         return true;
       case 'set-track-view':
         updateTrackView(intent.trackId, intent.changes);

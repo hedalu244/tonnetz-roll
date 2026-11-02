@@ -3,6 +3,7 @@ import type { PointerEvent as ReactPointerEvent } from 'react';
 import type { CSSProperties } from 'react';
 import type { TrackRow } from '../application/editor';
 import type { EditorIntent } from '../application/interaction';
+import { oklchCss } from './theme';
 
 export type TrackPanelProps = Readonly<{
   rows: readonly TrackRow[];
@@ -136,7 +137,10 @@ export function TrackPanel({
           const color =
             ((row.colorIndex % paletteLength) + paletteLength) % paletteLength;
           const colorStyle = {
-            '--note-color': `var(--color-note-${color})`,
+            '--note-color':
+              row.color === null
+                ? `var(--color-note-${color})`
+                : oklchCss(row.color),
           } as CSSProperties;
           const rowName = row.percussion
             ? `${row.name} (打楽器: 分析対象外)`

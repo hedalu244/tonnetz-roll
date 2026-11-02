@@ -40,6 +40,7 @@ describe('C08 project JSON', () => {
             name: 'Second',
             midiChannel: 2,
             colorIndex: 1,
+            color: { l: 0.72, c: 0.18, h: 315, alpha: 0.9 },
             passthrough: [],
           },
         ],
@@ -90,7 +91,7 @@ describe('C08 project JSON', () => {
 
     const result = decodeProject(encoded(project, trackViews));
 
-    expect(encoded(project, trackViews)).toContain('"formatVersion": 4');
+    expect(encoded(project, trackViews)).toContain('"formatVersion": 5');
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     expect(result.value.project).toEqual(project);
@@ -136,7 +137,7 @@ describe('C08 project JSON', () => {
 
     expect(result.ok).toBe(true);
     if (result.ok) {
-      expect(result.value.project.schemaVersion).toBe(4);
+      expect(result.value.project.schemaVersion).toBe(5);
       expect(result.value.project.scaleMap).toEqual([]);
       expect(
         result.value.project.tracks.map(({ colorIndex }) => colorIndex),
@@ -165,7 +166,7 @@ describe('C08 project JSON', () => {
 
     expect(result.ok).toBe(true);
     if (result.ok) {
-      expect(result.value.project.schemaVersion).toBe(4);
+      expect(result.value.project.schemaVersion).toBe(5);
       expect(result.value.project.scaleMap).toEqual([]);
       expect(result.value.project.tracks[0]?.passthrough).toEqual([]);
       expect(result.value.project.conductorEvents).toEqual([]);
@@ -179,6 +180,7 @@ describe('C08 project JSON', () => {
       name: 'Second',
       midiChannel: 1,
       colorIndex: 1,
+      color: null,
       passthrough: [
         {
           tick: 120 as Tick,
@@ -342,7 +344,7 @@ describe('C08 project JSON', () => {
         { at: 960 as Tick, scale: { fifths: -4, mode: 'minor' as const } },
       ],
     },
-  ])('round trips v4 scaleMap: $label', ({ scaleMap }) => {
+  ])('round trips v5 scaleMap: $label', ({ scaleMap }) => {
     const project = deepFreeze(createProject({ scaleMap }));
     const result = decodeProject(encoded(project));
 
@@ -350,7 +352,7 @@ describe('C08 project JSON', () => {
     if (!result.ok) return;
     expect(result.value.project.scaleMap).toEqual(scaleMap);
     expect(JSON.parse(encoded(project))).toMatchObject({
-      formatVersion: 4,
+      formatVersion: 5,
       project: { scaleMap },
     });
   });
@@ -407,6 +409,7 @@ describe('C08 project JSON', () => {
           name: 'Second',
           midiChannel: 1,
           colorIndex: 1,
+          color: null,
           passthrough: [],
         },
       ],
@@ -443,7 +446,7 @@ describe('C08 project JSON', () => {
 
   test('loads files without trackViews using default views', () => {
     const project = createProject();
-    const result = decodeProject(JSON.stringify({ formatVersion: 4, project }));
+    const result = decodeProject(JSON.stringify({ formatVersion: 5, project }));
 
     expect(result.ok).toBe(true);
     if (!result.ok) return;
@@ -451,6 +454,44 @@ describe('C08 project JSON', () => {
       DEFAULT_TRACK_VIEW,
     );
     expect(result.value.diagnostics).toEqual([]);
+  });
+
+  test('migrates format v4 tracks to automatic colors and rejects invalid colors on save', () => {
+    const current = createProject();
+    const legacy = structuredClone(current) as unknown as Record<
+      string,
+      unknown
+    >;
+    legacy.schemaVersion = 4;
+    const tracks = legacy.tracks as Array<Record<string, unknown>>;
+    tracks.forEach((track) => delete track.color);
+
+    const migrated = decodeProject(
+      JSON.stringify({ formatVersion: 4, project: legacy }),
+    );
+    expect(migrated.ok).toBe(true);
+    if (migrated.ok) {
+      expect(migrated.value.project.schemaVersion).toBe(5);
+      expect(migrated.value.project.tracks.map(({ color }) => color)).toEqual([
+        null,
+      ]);
+      expect(migrated.value.project.notes).toEqual(current.notes);
+      expect(migrated.value.project).toEqual(current);
+    }
+
+    const invalid = deepFreeze({
+      ...current,
+      tracks: [
+        {
+          ...current.tracks[0]!,
+          color: { l: 0.5, c: -1, h: 30, alpha: 1 },
+        },
+      ],
+    });
+    expect(encodeProject(invalid, {})).toMatchObject({
+      ok: false,
+      error: { code: 'EncodeFailed' },
+    });
   });
 
   test('reports syntax, envelope, version, and invalid project errors', () => {
@@ -476,13 +517,15 @@ describe('C08 project JSON', () => {
       expect(invalidFormat.error.code).toBe('InvalidFormat');
 
     const unknownVersion = decodeProject(
-      JSON.stringify({ formatVersion: 5, project: {}, trackViews: {} }),
+      JSON.stringify({ formatVersion: 6, project: {}, trackViews: {} }),
     );
     expect(unknownVersion.ok).toBe(false);
     if (!unknownVersion.ok)
       expect(unknownVersion.error.code).toBe('UnknownVersion');
 
-    const rejectedProject = decodeProject(encoded(invalidProject));
+    const rejectedProject = decodeProject(
+      JSON.stringify({ formatVersion: 5, project: invalidProject }),
+    );
     expect(rejectedProject.ok).toBe(false);
     if (!rejectedProject.ok)
       expect(rejectedProject.error.code).toBe('InvalidProject');

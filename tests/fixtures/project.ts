@@ -10,7 +10,7 @@ import type {
 
 export function createProject(overrides: Partial<Project> = {}): Project {
   const project: Project = {
-    schemaVersion: 4,
+    schemaVersion: 5,
     title: 'Fixture project',
     ppq: 960,
     space: {
@@ -35,6 +35,7 @@ export function createProject(overrides: Partial<Project> = {}): Project {
         name: 'Track 1',
         midiChannel: 0,
         colorIndex: 0,
+        color: null,
         passthrough: [],
       },
     ],

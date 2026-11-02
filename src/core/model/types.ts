@@ -2,6 +2,13 @@ export type Brand<T, Name extends string> = T & {
   readonly __brand: Name;
 };
 
+export type OklchColor = Readonly<{
+  l: number;
+  c: number;
+  h: number;
+  alpha: number;
+}>;
+
 export type Tick = Brand<number, 'Tick'>;
 export type TickDuration = Brand<number, 'TickDuration'>;
 export type NoteId = Brand<string, 'NoteId'>;
@@ -83,6 +90,7 @@ export type Track = Readonly<{
   name: string;
   midiChannel: number;
   colorIndex: number;
+  color: OklchColor | null;
   passthrough: readonly PassthroughEvent[];
 }>;
 export type TrackView = Readonly<{
@@ -101,7 +109,7 @@ export type MeterPoint = Readonly<{
   denominator: number;
 }>;
 export type Project = Readonly<{
-  schemaVersion: 4;
+  schemaVersion: 5;
   title: string;
   ppq: number;
   space: MusicalSpace;
@@ -184,6 +192,7 @@ export type ValidationIssueCode =
   | 'duplicate-track-id'
   | 'invalid-track-name'
   | 'invalid-midi-channel'
+  | 'invalid-track-color'
   | 'invalid-passthrough-events'
   | 'invalid-passthrough-event'
   | 'invalid-passthrough-tick'

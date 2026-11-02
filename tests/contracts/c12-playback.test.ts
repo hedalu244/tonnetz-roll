@@ -286,6 +286,7 @@ function projectWithSwitchNotes(
     name: 'Melody',
     midiChannel: 0,
     colorIndex: 0,
+    color: null,
     passthrough: [],
   };
   const harmony: Track = {
@@ -293,6 +294,7 @@ function projectWithSwitchNotes(
     name: 'Harmony',
     midiChannel: 1,
     colorIndex: 1,
+    color: null,
     passthrough: [],
   };
   const mappedNotes = notes.map(({ id, trackId, start, duration }) => {

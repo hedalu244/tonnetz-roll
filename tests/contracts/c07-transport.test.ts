@@ -82,6 +82,7 @@ function makeTrack(id: string, midiChannel = 0): Track {
     name: id,
     midiChannel,
     colorIndex: 0,
+    color: null,
     passthrough: [],
   };
 }
@@ -170,12 +171,41 @@ describe('C07 transport', () => {
         }),
       ),
     ).toBe(true);
+    const originalTrack = project.tracks[0]!;
+    for (const metadataChange of [
+      { ...project, tracks: [...project.tracks] },
+      {
+        ...project,
+        tracks: [{ ...originalTrack, name: 'Renamed' }],
+      },
+      {
+        ...project,
+        tracks: [
+          { ...originalTrack, colorIndex: originalTrack.colorIndex + 1 },
+        ],
+      },
+      {
+        ...project,
+        tracks: [
+          {
+            ...originalTrack,
+            color: { l: 0.5, c: 0.2, h: 120, alpha: 1 },
+          },
+        ],
+      },
+    ])
+      expect(samePlaybackInput(project, deepFreeze(metadataChange))).toBe(true);
 
     const playbackChanges = [
       { ...project, notes: [...project.notes] },
       { ...project, tempoMap: [...project.tempoMap] },
       { ...project, meterMap: [...project.meterMap] },
-      { ...project, tracks: [...project.tracks] },
+      {
+        ...project,
+        tracks: [
+          { ...originalTrack, midiChannel: originalTrack.midiChannel + 1 },
+        ],
+      },
       { ...project, ppq: project.ppq + 1 },
       { ...project, space: { ...project.space } },
     ];

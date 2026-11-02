@@ -13,6 +13,7 @@ export type {
   NoteErrorCode,
   NoteId,
   NoteInput,
+  OklchColor,
   PassthroughEvent,
   Project,
   PythagoreanMonzo,
@@ -38,6 +39,8 @@ export type {
   Velocity,
   VoiceId,
 } from './types';
+export { makeOklchColor } from './color';
+export type { ColorError } from './color';
 export {
   err,
   makeAudioSeconds,

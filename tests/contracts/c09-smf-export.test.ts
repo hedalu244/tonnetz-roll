@@ -348,6 +348,7 @@ describe('C09 SMF export', () => {
               name: 'Bass',
               midiChannel: 1,
               colorIndex: 1,
+              color: null,
               passthrough: [],
             },
           ],
@@ -620,6 +621,7 @@ describe('C09 SMF export', () => {
             name: 'Empty',
             midiChannel: 1,
             colorIndex: 1,
+            color: null,
             passthrough: [],
           },
           {
@@ -627,6 +629,7 @@ describe('C09 SMF export', () => {
             name: 'Drums',
             midiChannel: 9,
             colorIndex: 2,
+            color: null,
             passthrough: [],
           },
         ],
@@ -668,6 +671,7 @@ describe('C09 SMF export', () => {
             name: 'Other',
             midiChannel: 0,
             colorIndex: 1,
+            color: null,
             passthrough: [],
           },
         ],
@@ -803,5 +807,19 @@ describe('C09 SMF export', () => {
       ok: false,
       error: { code: 'UnsupportedPpq' },
     });
+  });
+
+  test('does not include track colors in MIDI bytes', () => {
+    const project = createProject();
+    const recolored = deepFreeze({
+      ...project,
+      tracks: [
+        {
+          ...project.tracks[0]!,
+          color: { l: 0.73, c: 0.19, h: 275, alpha: 0.7 },
+        },
+      ],
+    });
+    expect(mustExport(recolored).bytes).toEqual(mustExport(project).bytes);
   });
 });

@@ -342,6 +342,7 @@ describe('C06 scene', () => {
       name: 'Locked Track',
       midiChannel: 1,
       colorIndex: 1,
+      color: null,
       passthrough: [],
     };
     const lockedProject = {
@@ -866,6 +867,7 @@ describe('C06 scene', () => {
       name: 'Other',
       midiChannel: 1,
       colorIndex: 1,
+      color: null,
       passthrough: [],
     };
     const drums = {
@@ -873,6 +875,7 @@ describe('C06 scene', () => {
       name: 'Drums',
       midiChannel: 9,
       colorIndex: 1,
+      color: null,
       passthrough: [],
     };
     const tracks: readonly Track[] = [...base.tracks, selectedTrack, drums];
@@ -943,6 +946,7 @@ describe('C06 scene', () => {
       name: 'Other',
       midiChannel: 1,
       colorIndex: 1,
+      color: null,
       passthrough: [],
     };
     const note = makeNote(
