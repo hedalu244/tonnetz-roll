@@ -525,7 +525,7 @@ export function AppearanceDialog({
                       )}
                     </div>
                     <div className="appearance-target-adjustments">
-                      <div className="appearance-adjustment-toggle">
+                      <div className="appearance-adjustment-toggle appearance-adjustment-pair">
                         <label className="appearance-checkbox-field">
                           <input
                             type="checkbox"

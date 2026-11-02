@@ -69,3 +69,80 @@ test('custom sound colors keep source, swatch, and reset on one row', async ({
     }
   }
 });
+
+test('sound color adjustment toggle and disclosure share a row', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 720 });
+  await page.goto('/');
+  await page.getByRole('button', { name: '配色' }).click();
+  const dialog = page.getByRole('dialog', { name: '配色', exact: true });
+  await dialog.getByLabel('音の配色').selectOption('custom');
+  const targetNames = ['鍵盤', 'トネッツ', '背景', 'ノート', '共通発光'];
+
+  for (const targetName of targetNames) {
+    const card = dialog.getByRole('group', { name: targetName, exact: true });
+    const checkbox = card.getByRole('checkbox', {
+      name: `${targetName}の色を調整`,
+    });
+    const details = card.locator('.appearance-adjustment-pair details');
+    const summary = details.getByText('色の調整', { exact: true });
+    const before = await summary.boundingBox();
+    const wasChecked = await checkbox.isChecked();
+    expect(before).not.toBeNull();
+    const summaryCenter = before!.y + before!.height / 2;
+    const checkboxBounds = await checkbox.boundingBox();
+    expect(checkboxBounds).not.toBeNull();
+    const checkboxCenter = checkboxBounds!.y + checkboxBounds!.height / 2;
+    expect(Math.abs(summaryCenter - checkboxCenter)).toBeLessThanOrEqual(1);
+
+    await checkbox.click();
+    await expect(details).not.toHaveAttribute('open', '');
+    await expect(checkbox).toHaveJSProperty('checked', !wasChecked);
+    await summary.click();
+    await expect(details).toHaveAttribute('open', '');
+    const contentBounds = await details
+      .locator('.appearance-adjustment-content')
+      .boundingBox();
+    const rangeBounds = await details
+      .locator('.appearance-range-control')
+      .evaluateAll((elements) =>
+        elements.map((element) => {
+          const bounds = element.getBoundingClientRect();
+          return { left: bounds.left, right: bounds.right };
+        }),
+      );
+    const dialogBounds = await dialog.boundingBox();
+    const dialogDimensions = await dialog.evaluate((element) => ({
+      width: element.clientWidth,
+      scrollWidth: element.scrollWidth,
+    }));
+    expect(contentBounds).not.toBeNull();
+    expect(dialogBounds).not.toBeNull();
+    const expandedSummaryBounds = await summary.boundingBox();
+    const expandedCheckboxBounds = await checkbox.boundingBox();
+    expect(expandedSummaryBounds).not.toBeNull();
+    expect(expandedCheckboxBounds).not.toBeNull();
+    expect(
+      Math.abs(
+        expandedSummaryBounds!.y +
+          expandedSummaryBounds!.height / 2 -
+          (expandedCheckboxBounds!.y + expandedCheckboxBounds!.height / 2),
+      ),
+    ).toBeLessThanOrEqual(1);
+    expect(contentBounds!.x + contentBounds!.width).toBeLessThanOrEqual(
+      dialogBounds!.x + dialogBounds!.width + 1,
+    );
+    for (const bounds of rangeBounds) {
+      expect(bounds.left).toBeGreaterThanOrEqual(dialogBounds!.x - 1);
+      expect(bounds.right).toBeLessThanOrEqual(
+        dialogBounds!.x + dialogBounds!.width + 1,
+      );
+    }
+    expect(dialogDimensions.scrollWidth).toBeLessThanOrEqual(
+      dialogDimensions.width,
+    );
+    await summary.click();
+    await expect(details).not.toHaveAttribute('open', '');
+  }
+});

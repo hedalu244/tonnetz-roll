@@ -403,6 +403,27 @@ dialog h2 {
   gap: var(--appearance-space-row);
 }
 
+.appearance-adjustment-pair {
+  position: relative;
+  display: block;
+  min-width: 0;
+  padding-top: 2px;
+}
+
+.appearance-adjustment-pair > .appearance-adjustments {
+  min-width: 0;
+}
+
+.appearance-adjustment-pair > .appearance-adjustments > summary {
+  padding-left: 8em;
+}
+
+.appearance-adjustment-pair > .appearance-checkbox-field {
+  position: absolute;
+  top: 2px;
+  left: 0;
+}
+
 .appearance-target-color {
   display: flex;
   width: fit-content;
