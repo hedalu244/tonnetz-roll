@@ -29,7 +29,7 @@ import { deepFreeze } from '../fixtures/project';
 import {
   NOOP_CONFIG_STORAGE,
   DEFAULT_APP_CONFIG,
-  DEFAULT_RESOLVED_APPEARANCE,
+  DEFAULT_THEME_PRESETS,
 } from '../fixtures/settings';
 import { TEST_AUTOSAVE_DELAY_MS } from '../fixtures/autosave';
 
@@ -130,7 +130,7 @@ function runtime(options: RuntimeOptions = {}): {
   const initial: EditorInitialState = deepFreeze({
     project,
     timelineDefaults,
-    appearance: DEFAULT_RESOLVED_APPEARANCE,
+    themePresets: DEFAULT_THEME_PRESETS,
     createNewProject: createDefaultProject,
     session: createDefaultSession(project),
     view: createDefaultViewConfig(),

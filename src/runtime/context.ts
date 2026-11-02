@@ -11,7 +11,7 @@ import type {
   AppConfig,
   AudioConfig,
   InteractionConfig,
-  ResolvedAppearance,
+  ThemePresets,
   ViewConfig,
 } from '../application/config';
 import type { SceneSize } from '../application/scene';
@@ -51,7 +51,7 @@ export type EditorPorts = Readonly<{
 export type EditorInitialState = Readonly<{
   project: Project;
   timelineDefaults: TimelineDefaults;
-  appearance: ResolvedAppearance;
+  themePresets: ThemePresets;
   createNewProject: () => Project;
   session: EditorSession;
   view: ViewConfig;

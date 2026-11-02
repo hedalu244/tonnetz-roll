@@ -7,6 +7,7 @@ import {
   createDefaultInteractionConfig,
   createDefaultProject,
   createDefaultSession,
+  createThemePresets,
   createDefaultViewConfig,
   DEFAULT_MIDI_REFERENCE,
 } from '../../src/composition/defaults';
@@ -49,7 +50,7 @@ function createRuntime(
   const initial: EditorInitialState = deepFreeze({
     project,
     timelineDefaults,
-    appearance: DEFAULT_RESOLVED_APPEARANCE,
+    themePresets: createThemePresets(),
     createNewProject: createDefaultProject,
     session: createDefaultSession(project),
     view: createDefaultViewConfig(),
@@ -118,6 +119,243 @@ async function flush(): Promise<void> {
 }
 
 describe('C12 settings runtime', () => {
+  test('updates appearance, persists v2, and leaves project history state unchanged', async () => {
+    const settings = new FakeSettings();
+    const editor = createRuntime(settings);
+    const before = editor.getSnapshot();
+
+    dispatchEditorIntent(editor, {
+      type: 'update-appearance',
+      patch: { dimOutOfScaleNotes: true },
+    });
+    await flush();
+
+    const after = editor.getSnapshot();
+    expect(after.appearance.dimOutOfScaleNotes).toBe(true);
+    expect(after.editor.project).toBe(before.editor.project);
+    expect(after.canUndo).toBe(before.canUndo);
+    expect(after.canRedo).toBe(before.canRedo);
+    expect(after.dirty).toBe(before.dirty);
+    expect(settings.writes).toHaveLength(1);
+    expect(settings.writes[0]).toMatchObject({
+      version: 2,
+      appearance: { dimOutOfScaleNotes: true },
+    });
+    editor.dispose();
+  });
+
+  test('changing theme clears theme overrides and preserves pitch colors and source', async () => {
+    const settings = new FakeSettings();
+    const editor = createRuntime(settings);
+    const customColors = DEFAULT_RESOLVED_APPEARANCE.pitchClassColors.map(
+      (color, index) => Object.freeze({ ...color, h: index * 12 }),
+    );
+    const pitchClassColors = Object.freeze(
+      customColors,
+    ) as typeof DEFAULT_RESOLVED_APPEARANCE.pitchClassColors;
+    dispatchEditorIntent(editor, {
+      type: 'update-appearance',
+      patch: {
+        themeOverrides: {
+          colors: { background: { l: 0.3, c: 0.02, h: 240, alpha: 1 } },
+        },
+        pitchClassColors,
+        noteColorSource: 'pitch-class',
+      },
+    });
+    dispatchEditorIntent(editor, {
+      type: 'update-appearance',
+      patch: { themePreset: 'light' },
+    });
+    await flush();
+
+    expect(editor.getSnapshot().appearance.themePreset).toBe('light');
+    expect(settings.writes.at(-1)).toMatchObject({
+      appearance: {
+        themePreset: 'light',
+        themeOverrides: {},
+        pitchClassColors,
+        noteColorSource: 'pitch-class',
+      },
+    });
+    editor.dispose();
+  });
+
+  test('rejects invalid appearance patches without changing or saving', async () => {
+    const settings = new FakeSettings();
+    const editor = createRuntime(settings);
+    const before = editor.getSnapshot().appearance;
+    const shortPalette = DEFAULT_RESOLVED_APPEARANCE.pitchClassColors.slice(
+      0,
+      11,
+    );
+
+    dispatchEditorIntent(editor, {
+      type: 'update-appearance',
+      patch: {
+        pitchClassColors:
+          shortPalette as unknown as typeof DEFAULT_RESOLVED_APPEARANCE.pitchClassColors,
+      },
+    });
+    dispatchEditorIntent(editor, {
+      type: 'update-appearance',
+      patch: { outsideScaleLightnessRatio: 1 },
+    });
+    await flush();
+
+    expect(editor.getSnapshot().appearance).toBe(before);
+    expect(editor.getSnapshot().notices.map(({ message }) => message)).toEqual([
+      '配色の設定が無効です。',
+      '配色の設定が無効です。',
+    ]);
+    expect(settings.writes).toHaveLength(0);
+    editor.dispose();
+  });
+
+  test('persists consecutive appearance updates in order', async () => {
+    const settings = new FakeSettings();
+    const editor = createRuntime(settings);
+
+    dispatchEditorIntent(editor, {
+      type: 'update-appearance',
+      patch: { dimOutOfScaleNotes: true },
+    });
+    dispatchEditorIntent(editor, {
+      type: 'update-appearance',
+      patch: { noteColorSource: 'pitch-class' },
+    });
+    await flush();
+
+    expect(settings.writes).toHaveLength(2);
+    expect(settings.writes[0]).toMatchObject({
+      appearance: { dimOutOfScaleNotes: true, noteColorSource: 'track' },
+    });
+    expect(settings.writes[1]).toMatchObject({
+      appearance: { dimOutOfScaleNotes: true, noteColorSource: 'pitch-class' },
+    });
+    editor.dispose();
+  });
+
+  test('continues note editing after an appearance save failure', async () => {
+    const settings = new FakeSettings();
+    settings.result = {
+      ok: false,
+      error: {
+        code: 'WriteFailed',
+        message: '設定を保存できませんでした。',
+      } satisfies ConfigStorageError,
+    };
+    const editor = createRuntime(settings);
+    dispatchEditorIntent(editor, {
+      type: 'update-appearance',
+      patch: { dimOutOfScaleNotes: true },
+    });
+    await flush();
+
+    const roll = editor.getSnapshot().scene.geometry.layout.roll;
+    const point = { x: roll.x + 40, y: roll.y + roll.height / 2 };
+    dispatchEditorIntent(editor, {
+      type: 'pointer-down',
+      area: 'roll',
+      point,
+      pointerId: 4,
+    });
+    dispatchEditorIntent(editor, { type: 'pointer-up', pointerId: 4, point });
+    await flush();
+
+    expect(editor.getSnapshot().appearance.dimOutOfScaleNotes).toBe(true);
+    expect(editor.getSnapshot().editor.project.notes).toHaveLength(1);
+    expect(editor.getSnapshot().notices).toHaveLength(1);
+    editor.dispose();
+  });
+
+  test('resolves persisted v2 appearance in the initial snapshot', () => {
+    const settings = new FakeSettings();
+    const project = createDefaultProject();
+    const audioTime = makeAudioSeconds(0);
+    if (!audioTime.ok) throw new Error('zero is a valid audio time');
+    const config = {
+      ...createDefaultAppConfig(),
+      appearance: {
+        ...createDefaultAppConfig().appearance,
+        themePreset: 'light' as const,
+        noteColorSource: 'pitch-class' as const,
+        pitchClassColors: Object.freeze(
+          DEFAULT_RESOLVED_APPEARANCE.pitchClassColors.map((color) =>
+            Object.freeze({ ...color, l: 0.65 }),
+          ),
+        ) as typeof DEFAULT_RESOLVED_APPEARANCE.pitchClassColors,
+      },
+    };
+    const initial: EditorInitialState = deepFreeze({
+      project,
+      timelineDefaults,
+      themePresets: createThemePresets(),
+      createNewProject: createDefaultProject,
+      session: createDefaultSession(project),
+      view: createDefaultViewConfig(),
+      interaction: createDefaultInteractionConfig(),
+      audio: createDefaultAudioConfig(),
+      midiReference: DEFAULT_MIDI_REFERENCE,
+      size: SIZE,
+      config,
+      initialNotices: [],
+      autosaveDelayMs: TEST_AUTOSAVE_DELAY_MS,
+      recovered: null,
+    });
+    const editor = createEditor(initial, {
+      nextNoteId: () => 'initial-note',
+      nextTrackId: () => 'initial-track',
+      nextRunId: () => 'initial-run',
+      audio: {
+        ensureReady: async () => ok(undefined),
+        now: () => audioTime.value,
+        schedule: () => ok(undefined),
+        cancelRun: () => undefined,
+        cancelVoices: () => undefined,
+        stopAll: () => undefined,
+        dispose: () => undefined,
+      },
+      timers: {
+        every: () => () => undefined,
+        after: () => () => undefined,
+        onFrame: () => () => undefined,
+      },
+      autosave: NOOP_AUTOSAVE_PORT,
+      files: {
+        open: async () => ok(null),
+        save: async () => ok('cancelled'),
+      },
+      decodeMidi: () => ({
+        ok: false,
+        error: { code: 'InvalidFile', message: 'unused decoder' },
+      }),
+      decodeProject: () => ({
+        ok: false,
+        error: { code: 'InvalidJson', message: 'unused decoder' },
+      }),
+      encodeProject: () => ({
+        ok: false,
+        error: { code: 'EncodeFailed', message: 'unused encoder' },
+      }),
+      encodeMidi: () => ({
+        ok: false,
+        error: {
+          code: 'UnsupportedPitch',
+          message: 'unused encoder',
+          noteIds: [],
+        },
+      }),
+      config: settings,
+      midiInput: NOOP_MIDI_INPUT_PORT,
+    });
+
+    expect(editor.getSnapshot().appearance.themePreset).toBe('light');
+    expect(editor.getSnapshot().appearance.noteColorSource).toBe('pitch-class');
+    expect(editor.getSnapshot().appearance.pitchClassColors[0]?.l).toBe(0.65);
+    editor.dispose();
+  });
+
   test('writes changed preferences once and ignores viewport changes', async () => {
     const settings = new FakeSettings();
     const editor = createRuntime(settings);

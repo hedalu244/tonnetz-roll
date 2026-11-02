@@ -1,10 +1,16 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
 import type {
   EditorController,
   EditorIntent,
   Keymap,
 } from '../application/interaction';
-import type { ViewConfig } from '../application/config';
+import type { PitchClassPresetParams, ViewConfig } from '../application/config';
 import { formatBpm, SCALE_OPTIONS, scaleName } from '../application/scene';
 import type { ScaleDefinition } from '../core/model';
 import { EditorView } from './EditorView';
@@ -12,6 +18,8 @@ import { TrackPanel } from './TrackPanel';
 import { ScrollBar } from './ScrollBar';
 import { useElementSize } from './useElementSize';
 import { useShortcuts } from './useShortcuts';
+import { AppearanceDialog } from './AppearanceDialog';
+import { themeToCssVariables } from './theme';
 
 const majorScales = SCALE_OPTIONS.filter(({ mode }) => mode === 'major');
 const minorScales = SCALE_OPTIONS.filter(({ mode }) => mode === 'minor');
@@ -21,7 +29,7 @@ export type AppProps = Readonly<{
   keymap: Keymap;
   viewConfig: ViewConfig;
   dragThresholdPx: number;
-  notePaletteLength: number;
+  pitchClassPresetParams: PitchClassPresetParams;
   meterDenominators: readonly number[];
 }>;
 
@@ -30,7 +38,7 @@ export function App({
   keymap,
   viewConfig,
   dragThresholdPx,
-  notePaletteLength,
+  pitchClassPresetParams,
   meterDenominators,
 }: AppProps) {
   const snapshot = useSyncExternalStore(
@@ -48,6 +56,7 @@ export function App({
   const fileDragDepth = useRef(0);
   const [fileDragActive, setFileDragActive] = useState(false);
   const [showMidiDevices, setShowMidiDevices] = useState(false);
+  const [appearanceDialogOpen, setAppearanceDialogOpen] = useState(false);
   const [tempoDraft, setTempoDraft] = useState(() =>
     formatBpm(snapshot.headTempo.bpm),
   );
@@ -55,6 +64,14 @@ export function App({
     String(snapshot.headMeter.numerator),
   );
   const onIntent = controller.dispatch;
+
+  useLayoutEffect(() => {
+    for (const [name, value] of Object.entries(
+      themeToCssVariables(snapshot.appearance),
+    )) {
+      document.documentElement.style.setProperty(name, value);
+    }
+  }, [snapshot.appearance]);
 
   useEffect(() => {
     onIntent({ type: 'resize', size });
@@ -181,6 +198,9 @@ export function App({
       <header className="toolbar">
         <h1>Tonnetz Roll</h1>
         <div className="toolbar-controls">
+          <button type="button" onClick={() => setAppearanceDialogOpen(true)}>
+            配色
+          </button>
           <details className="file-menu" ref={fileMenu}>
             <summary>ファイル</summary>
             <div className="file-menu-items">
@@ -838,12 +858,19 @@ export function App({
           </button>
         </div>
       </dialog>
+      <AppearanceDialog
+        open={appearanceDialogOpen}
+        appearance={snapshot.appearance}
+        pitchClassPresetParams={pitchClassPresetParams}
+        onIntent={onIntent}
+        onClose={() => setAppearanceDialogOpen(false)}
+      />
       <div className="editor-workspace">
         <TrackPanel
           rows={snapshot.trackRows}
           width={viewConfig.trackPanelWidthPx}
           collapsedWidth={viewConfig.trackPanelCollapsedWidthPx}
-          notePaletteLength={notePaletteLength}
+          notePaletteLength={snapshot.appearance.theme.notePalette.length}
           pasteToSourceTrack={snapshot.editor.session.pasteToSourceTrack}
           onIntent={onIntent}
         />

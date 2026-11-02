@@ -24,15 +24,13 @@ export function useShortcuts({
 }: ShortcutOptions): void {
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (gestureActive && event.key === 'Alt') {
-        event.preventDefault();
-        return;
-      }
       if (
-        event.key === 'Escape' &&
         event.target instanceof Element &&
         event.target.closest('dialog[open]') !== null
-      ) {
+      )
+        return;
+      if (gestureActive && event.key === 'Alt') {
+        event.preventDefault();
         return;
       }
       const chord = Object.freeze({

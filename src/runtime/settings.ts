@@ -1,10 +1,14 @@
 import type { EditorSession } from '../application/editor';
-import { applyConfigPatch } from '../application/config';
-import type { UserPreferences } from '../application/config';
+import { applyConfigPatch, resolveAppearance } from '../application/config';
+import type { AppearancePatch, UserPreferences } from '../application/config';
 import type { EditorContext } from './context';
 
 export function createSettings(context: EditorContext) {
   let config = context.initial.config;
+  let appearance = resolveAppearance(
+    config.appearance,
+    context.initial.themePresets,
+  );
   let writeFailedNotified = false;
   let writeQueue = Promise.resolve();
 
@@ -76,5 +80,25 @@ export function createSettings(context: EditorContext) {
     persistConfig(config);
   }
 
-  return { updatePreferences };
+  function updateAppearance(patch: AppearancePatch): void {
+    const updatedConfig = applyConfigPatch(config, { appearance: patch });
+    if (!updatedConfig.ok) {
+      context.addNotice('配色の設定が無効です。');
+      return;
+    }
+    config = updatedConfig.value;
+    appearance = resolveAppearance(
+      config.appearance,
+      context.initial.themePresets,
+    );
+    persistConfig(config);
+  }
+
+  return {
+    updatePreferences,
+    updateAppearance,
+    get appearance() {
+      return appearance;
+    },
+  };
 }

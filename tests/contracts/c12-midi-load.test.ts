@@ -34,7 +34,7 @@ import {
 } from '../fixtures/autosave';
 import {
   DEFAULT_APP_CONFIG,
-  DEFAULT_RESOLVED_APPEARANCE,
+  DEFAULT_THEME_PRESETS,
   NOOP_CONFIG_STORAGE,
 } from '../fixtures/settings';
 import { smfBytes, smfEvent, smfTrack } from '../fixtures/smf';
@@ -175,7 +175,7 @@ function createRuntime(
   const initial: EditorInitialState = deepFreeze({
     project,
     timelineDefaults,
-    appearance: DEFAULT_RESOLVED_APPEARANCE,
+    themePresets: DEFAULT_THEME_PRESETS,
     createNewProject: createDefaultProject,
     session: options.initial?.session ?? createDefaultSession(project),
     view: options.initial?.view ?? createDefaultViewConfig(),

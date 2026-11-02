@@ -359,7 +359,7 @@ export function createEditor(
     return buildFrameScene({
       project: editor.project,
       timelineDefaults: initial.timelineDefaults,
-      appearance: initial.appearance,
+      appearance: settings.appearance,
       session,
       previews: Object.freeze([...gesturePreviews(gesture), ...stepPreviews]),
       hiddenNoteIds: gestureHiddenNoteIds(gesture),
@@ -412,6 +412,7 @@ export function createEditor(
     return Object.freeze({
       editor,
       scene: makeScene(),
+      appearance: settings.appearance,
       trackRows: trackRows(editor.project, editor.session),
       gridRounded: gridRoundsToTicks(grid),
       gestureActive: isGestureActive(),
@@ -461,6 +462,7 @@ export function createEditor(
 
   function publishIfChanged(
     previousEditor: EditorState,
+    previousAppearance: AppSnapshot['appearance'],
     previousGesture: GestureState,
     previousHeadScrub: HeadScrubState,
     previousSize: SceneSize,
@@ -477,6 +479,7 @@ export function createEditor(
     const currentProjectFile = projectFile.comparisonState();
     if (
       previousEditor === editor &&
+      previousAppearance === settings.appearance &&
       previousGesture === gesture &&
       previousHeadScrub === headScrub &&
       sameSize(previousSize, size) &&
@@ -763,6 +766,7 @@ export function createEditor(
     dispatch(intent: EditorIntent): void {
       if (disposed) return;
       const previousEditor = editor;
+      const previousAppearance = settings.appearance;
       const previousGesture = gesture;
       const previousHeadScrub = headScrub;
       const previousSize = size;
@@ -775,6 +779,9 @@ export function createEditor(
       const previousMidiDevices = midiDevices;
 
       switch (intent.type) {
+        case 'update-appearance':
+          settings.updateAppearance(intent.patch);
+          break;
         case 'set-tempo-at-head':
         case 'delete-tempo-at-head':
         case 'set-meter-at-head':
@@ -980,6 +987,7 @@ export function createEditor(
       }
       publishIfChanged(
         previousEditor,
+        previousAppearance,
         previousGesture,
         previousHeadScrub,
         previousSize,

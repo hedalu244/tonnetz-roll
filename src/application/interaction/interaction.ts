@@ -8,7 +8,13 @@ import type {
   SnapPolicy,
   TimeAxis,
 } from '../../core/geometry';
-import type { KeyChord, Keymap, ShortcutCommand } from '../config';
+import type {
+  AppearancePatch,
+  KeyChord,
+  Keymap,
+  ResolvedAppearance,
+  ShortcutCommand,
+} from '../config';
 import { sameNote } from '../../core/edit';
 import type { EditCommand } from '../../core/edit';
 import type {
@@ -269,6 +275,7 @@ export type ShortcutContext = Readonly<{
 }>;
 
 export type EditorIntent =
+  | Readonly<{ type: 'update-appearance'; patch: AppearancePatch }>
   | Readonly<{ type: 'set-tempo-at-head'; bpm: number }>
   | Readonly<{ type: 'delete-tempo-at-head' }>
   | Readonly<{ type: 'add-tempo-point-at-head' }>
@@ -372,6 +379,7 @@ export type MidiInputSnapshot = Readonly<{
 export type AppSnapshot = Readonly<{
   editor: EditorState;
   scene: EditorScene;
+  appearance: ResolvedAppearance;
   gridRounded: boolean;
   gestureActive: boolean;
   playing: boolean;

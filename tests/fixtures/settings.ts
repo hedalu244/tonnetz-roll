@@ -7,9 +7,10 @@ import { ok } from '../../src/core/model';
 import type { ConfigStoragePort } from '../../src/ports';
 
 export const DEFAULT_APP_CONFIG = createDefaultAppConfig();
+export const DEFAULT_THEME_PRESETS = createThemePresets();
 export const DEFAULT_RESOLVED_APPEARANCE = resolveAppearance(
   DEFAULT_APP_CONFIG.appearance,
-  createThemePresets(),
+  DEFAULT_THEME_PRESETS,
 );
 
 export const NOOP_CONFIG_STORAGE: ConfigStoragePort = Object.freeze({

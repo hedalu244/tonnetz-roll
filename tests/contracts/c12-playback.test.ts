@@ -6,6 +6,7 @@ import {
   createDefaultInteractionConfig,
   createDefaultProject,
   createDefaultSession,
+  createThemePresets,
   createDefaultViewConfig,
   DEFAULT_MIDI_REFERENCE,
 } from '../../src/composition/defaults';
@@ -42,11 +43,7 @@ import {
   NOOP_AUTOSAVE_PORT,
   TEST_AUTOSAVE_DELAY_MS,
 } from '../fixtures/autosave';
-import {
-  DEFAULT_APP_CONFIG,
-  DEFAULT_RESOLVED_APPEARANCE,
-  NOOP_CONFIG_STORAGE,
-} from '../fixtures/settings';
+import { DEFAULT_APP_CONFIG, NOOP_CONFIG_STORAGE } from '../fixtures/settings';
 import {
   DEFAULT_TEST_FILE_PORT,
   UNUSED_PROJECT_DECODER,
@@ -183,7 +180,7 @@ function createRuntime(
   const initial: EditorInitialState = deepFreeze({
     project,
     timelineDefaults,
-    appearance: DEFAULT_RESOLVED_APPEARANCE,
+    themePresets: createThemePresets(),
     createNewProject: createDefaultProject,
     session: options.session ?? createDefaultSession(project),
     view: createDefaultViewConfig(),
@@ -425,6 +422,30 @@ async function flushMicrotasks(): Promise<void> {
 }
 
 describe('C12 playback runtime', () => {
+  test('updates appearance during playback without scheduling or cancelling voices', async () => {
+    const audio = new ManualAudioPort();
+    const timers = new ManualTimerPort();
+    const project = deepFreeze({ ...projectWithDuration(3840), ppq: 480 });
+    const editor = await startPlaying(audio, timers, project);
+    const run = playbackRun(audio);
+    const playHead = editor.getSnapshot().scene.playHeadX;
+    const scheduleCount = audio.scheduleCalls.length;
+    const cancelVoiceCount = audio.cancelVoiceCalls.length;
+
+    dispatch(editor, {
+      type: 'update-appearance',
+      patch: { noteColorSource: 'pitch-class' },
+    });
+
+    expect(editor.getSnapshot().playing).toBe(true);
+    expect(editor.getSnapshot().scene.playHeadX).toBe(playHead);
+    expect(editor.getSnapshot().appearance.noteColorSource).toBe('pitch-class');
+    expect(audio.scheduleCalls).toHaveLength(scheduleCount);
+    expect(audio.cancelVoiceCalls).toHaveLength(cancelVoiceCount);
+    expect(playbackRun(audio)).toBe(run);
+    editor.dispose();
+  });
+
   test('loops beyond the natural end when enabled without a stored range', async () => {
     const audio = new ManualAudioPort();
     const timers = new ManualTimerPort();

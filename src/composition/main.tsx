@@ -1,6 +1,6 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { App, themeToCssVariables } from '../ui/index';
+import { App } from '../ui/index';
 import { createEditor } from '../runtime';
 import { createBrowserTimerPort } from '../adapters/browser-timers';
 import { createBrowserFilePort } from '../adapters/browser-files';
@@ -10,7 +10,7 @@ import { createWebAudioPort } from '../adapters/web-audio';
 import { createWebMidiInputPort } from '../adapters/web-midi';
 import { createBrowserSettingsPort } from '../adapters/browser-settings';
 import { createBrowserAutosavePort } from '../adapters/browser-autosave';
-import { resolveAppearance, resolveConfig } from '../application/config';
+import { resolveConfig } from '../application/config';
 import type { AutosaveRecord } from '../ports';
 import {
   createDefaultAudioConfig,
@@ -23,6 +23,7 @@ import {
   createDefaultViewConfig,
   DEFAULT_MIDI_REFERENCE,
   DEFAULT_METER_DENOMINATORS,
+  DEFAULT_PITCH_CLASS_PRESET_PARAMS,
   DEFAULT_AUTOSAVE_DELAY_MS,
 } from './defaults';
 import './styles.css';
@@ -57,11 +58,7 @@ async function startApplication(): Promise<void> {
   }
   const resolution = resolveConfig(defaultConfig, storedConfig);
   const config = resolution.config;
-  const appearance = resolveAppearance(config.appearance, createThemePresets());
-  const themeVariables = themeToCssVariables(appearance);
-  for (const [name, value] of Object.entries(themeVariables)) {
-    document.documentElement.style.setProperty(name, value);
-  }
+  const themePresets = createThemePresets();
   initialNotices.push(
     ...resolution.diagnostics.map(({ path, message }) =>
       path.length === 0 ? message : `${path}: ${message}`,
@@ -84,7 +81,7 @@ async function startApplication(): Promise<void> {
     {
       project,
       timelineDefaults,
-      appearance,
+      themePresets,
       createNewProject: createDefaultProject,
       session,
       view,
@@ -121,7 +118,7 @@ async function startApplication(): Promise<void> {
         keymap={config.keymap}
         viewConfig={view}
         dragThresholdPx={interaction.dragThresholdPx}
-        notePaletteLength={appearance.theme.notePalette.length}
+        pitchClassPresetParams={DEFAULT_PITCH_CLASS_PRESET_PARAMS}
         meterDenominators={DEFAULT_METER_DENOMINATORS}
       />
     </StrictMode>,
