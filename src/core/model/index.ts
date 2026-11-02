@@ -20,6 +20,10 @@ export type {
   RepresentativeProjection,
   Result,
   RunId,
+  PitchClass,
+  ScaleDefinition,
+  ScaleError,
+  ScalePoint,
   Tick,
   TickDuration,
   TempoPoint,
@@ -54,7 +58,13 @@ export {
   VELOCITY_MAX,
   VELOCITY_MIN,
 } from './values';
-export { makeNote, validateProject } from './validation';
+export {
+  isValidScale,
+  makeNote,
+  SCALE_FIFTHS_MAX,
+  SCALE_FIFTHS_MIN,
+  validateProject,
+} from './validation';
 export {
   DEFAULT_TRACK_VIEW,
   GM_PERCUSSION_CHANNEL,

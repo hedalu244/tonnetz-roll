@@ -1,3 +1,11 @@
+import type { ScaleDefinition } from '../model';
+
+export type TimelineDefaults = Readonly<{
+  tempo: Readonly<{ microsecondsPerQuarter: number }>;
+  meter: Readonly<{ numerator: number; denominator: number }>;
+  scale: ScaleDefinition;
+}>;
+
 export type BarBeat = Readonly<{
   bar: number;
   beat: number;

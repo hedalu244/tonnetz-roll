@@ -20,7 +20,7 @@ import {
   type TonnetzLayout,
 } from '../../src/core/geometry';
 import { resolvePitch } from '../../src/core/pitch';
-import { gridMap } from '../../src/core/timeline';
+import { gridMapWithDefaults as gridMap } from '../fixtures/timeline';
 import { createDefaultProject } from '../../src/composition/defaults';
 import { deepFreeze } from '../fixtures/project';
 

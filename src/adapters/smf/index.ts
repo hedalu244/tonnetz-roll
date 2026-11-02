@@ -869,7 +869,7 @@ export function importMidi(
     .sort((a, b) => a.note.start - b.note.start || a.order - b.order)
     .map(({ id, note }) => ({ id, ...note }));
   const projectResult = validateProject({
-    schemaVersion: 3,
+    schemaVersion: 4,
     title: options.title,
     ppq,
     space: options.space,
@@ -881,6 +881,7 @@ export function importMidi(
       microsecondsPerQuarter: value,
     })),
     meterMap: meters.map(({ tick, value }) => ({ at: tick, ...value })),
+    scaleMap: [],
   });
   if (!projectResult.ok) {
     const issue = projectResult.error[0];

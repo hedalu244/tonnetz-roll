@@ -15,7 +15,7 @@ import {
   createDefaultSession,
   DEFAULT_MIDI_REFERENCE,
 } from '../../src/composition/defaults';
-import { gridMap } from '../../src/core/timeline';
+import { gridMapWithDefaults as gridMap } from '../fixtures/timeline';
 import { deepFreeze } from '../fixtures/project';
 
 const projection = Object.freeze({

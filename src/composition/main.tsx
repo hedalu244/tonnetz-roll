@@ -19,6 +19,7 @@ import {
   createDefaultInteractionConfig,
   createDefaultSession,
   createDefaultTheme,
+  createDefaultTimelineDefaults,
   createDefaultViewConfig,
   DEFAULT_MIDI_REFERENCE,
   DEFAULT_METER_DENOMINATORS,
@@ -69,6 +70,7 @@ async function startApplication(): Promise<void> {
   );
 
   const project = createDefaultProject();
+  const timelineDefaults = createDefaultTimelineDefaults();
   const session = Object.freeze({
     ...createDefaultSession(project),
     ...config.preferences,
@@ -82,6 +84,7 @@ async function startApplication(): Promise<void> {
   const controller = createEditor(
     {
       project,
+      timelineDefaults,
       createNewProject: createDefaultProject,
       session,
       view,

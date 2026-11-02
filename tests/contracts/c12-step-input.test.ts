@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'vitest';
+import { timelineDefaults } from '../fixtures/timeline';
 import {
   createDefaultProject,
   createDefaultSession,
@@ -155,6 +156,7 @@ function createRuntime(
   });
   const initial: EditorInitialState = deepFreeze({
     project,
+    timelineDefaults,
     createNewProject: createDefaultProject,
     session,
     view: createDefaultViewConfig(),

@@ -43,7 +43,11 @@ export function createHead(
   function snapPolicy(rounding: SnapPolicy['rounding']): SnapPolicy {
     return {
       enabled: context.editor.session.snapEnabled,
-      grid: gridMap(context.editor.project, context.editor.session.grid),
+      grid: gridMap(
+        context.editor.project,
+        context.editor.session.grid,
+        context.initial.timelineDefaults,
+      ),
       rounding,
     };
   }
@@ -138,7 +142,11 @@ export function createHead(
 
   function seek(direction: -1 | 1): void {
     const current = context.editor.session.editHead;
-    const grid = gridMap(context.editor.project, context.editor.session.grid);
+    const grid = gridMap(
+      context.editor.project,
+      context.editor.session.grid,
+      context.initial.timelineDefaults,
+    );
     const next = makeTick(
       direction < 0
         ? gridLineBefore(grid, current)
@@ -203,10 +211,12 @@ export function createHead(
           ? barLineBefore(
               context.editor.project,
               context.editor.session.editHead,
+              context.initial.timelineDefaults,
             )
           : barLineAfter(
               context.editor.project,
               context.editor.session.editHead,
+              context.initial.timelineDefaults,
             ),
       );
       if (next.ok) moveHead(next.value);

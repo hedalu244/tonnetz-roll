@@ -10,19 +10,51 @@ import {
   type TrackId,
 } from '../../src/core/model';
 import {
-  barLineAtOrBefore,
+  barLineAtOrBefore as barLineAtOrBeforeApi,
   lastNoteEnd,
-  tickToSeconds,
+  tickToSeconds as tickToSecondsApi,
 } from '../../src/core/timeline';
 import {
   playbackTick,
   planWindow,
-  retargetTransport,
-  startTransport,
+  retargetTransport as retargetTransportApi,
+  startTransport as startTransportApi,
   sustainedVoiceIds,
   type LoopRequest,
+  type PlayingState,
 } from '../../src/application/transport';
 import { createProject, deepFreeze } from '../fixtures/project';
+import { timelineDefaults } from '../fixtures/timeline';
+
+const barLineAtOrBefore = (
+  project: Parameters<typeof barLineAtOrBeforeApi>[0],
+  tick: Tick,
+) => barLineAtOrBeforeApi(project, tick, timelineDefaults);
+const tickToSeconds = (
+  project: Parameters<typeof tickToSecondsApi>[0],
+  tick: number,
+) => tickToSecondsApi(project, tick, timelineDefaults);
+const startTransport = (
+  project: Parameters<typeof startTransportApi>[0],
+  startTick: Parameters<typeof startTransportApi>[1],
+  runId: Parameters<typeof startTransportApi>[2],
+  audioStartedAt: Parameters<typeof startTransportApi>[3],
+  requestedLoop: Parameters<typeof startTransportApi>[4],
+): ReturnType<typeof startTransportApi> =>
+  startTransportApi(
+    project,
+    startTick,
+    runId,
+    audioStartedAt,
+    requestedLoop,
+    timelineDefaults,
+  );
+const retargetTransport = (
+  state: PlayingState,
+  project: Parameters<typeof retargetTransportApi>[1],
+  now: Parameters<typeof retargetTransportApi>[2],
+  requestedLoop: LoopRequest,
+) => retargetTransportApi(state, project, now, requestedLoop, timelineDefaults);
 
 function audioSeconds(value: number) {
   const result = makeAudioSeconds(value);

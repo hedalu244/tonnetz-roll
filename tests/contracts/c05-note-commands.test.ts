@@ -22,7 +22,7 @@ import {
 } from '../../src/core/model';
 import type { Note, Project, Tick, TrackId } from '../../src/core/model';
 import { pitchFromMidi } from '../../src/core/pitch';
-import { gridMap } from '../../src/core/timeline';
+import { gridMapWithDefaults as gridMap } from '../fixtures/timeline';
 import {
   createDefaultProject,
   DEFAULT_MIDI_REFERENCE,

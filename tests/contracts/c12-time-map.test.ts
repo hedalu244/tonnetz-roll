@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'vitest';
+import { timelineDefaults } from '../fixtures/timeline';
 import { NOOP_MIDI_INPUT_PORT } from '../fixtures/midi-input';
 import type { AudioPort, TimerPort } from '../../src/ports';
 import type { EditorController } from '../../src/application/interaction';
@@ -44,6 +45,7 @@ function createRuntime(
   const project = overrides.project ?? createDefaultProject();
   const initial: EditorInitialState = deepFreeze({
     project,
+    timelineDefaults,
     createNewProject: createDefaultProject,
     session: overrides.session ?? createDefaultSession(project),
     view: overrides.view ?? createDefaultViewConfig(),
@@ -105,6 +107,13 @@ describe('C12 time-map editing', () => {
         editHead: 5000 as Tick,
       },
     });
+    const before = editor.getSnapshot();
+    expect(before.headTempo).toEqual({ bpm: 120, isChangePoint: false });
+    expect(before.headMeter).toEqual({
+      numerator: 4,
+      denominator: 4,
+      isChangePoint: false,
+    });
 
     dispatch(editor, { type: 'set-tempo-at-head', bpm: 120 });
     dispatch(editor, {
@@ -116,6 +125,8 @@ describe('C12 time-map editing', () => {
     expect(editor.getSnapshot().editor.project.tempoMap).toEqual(
       project.tempoMap,
     );
+    expect(editor.getSnapshot().editor.project).toBe(before.editor.project);
+    expect(editor.getSnapshot().editor.history).toBe(before.editor.history);
     expect(editor.getSnapshot().editor.project.meterMap).toEqual(
       project.meterMap,
     );
@@ -124,11 +135,11 @@ describe('C12 time-map editing', () => {
     editor.dispose();
   });
 
-  test('adds and replaces tempo points at the head, tracks dirty state and undoes once per edit', () => {
+  test('adds and replaces tempo events at the head, then undo returns to unspecified', () => {
     const editor = createRuntime({
       session: {
         ...createDefaultSession(createDefaultProject()),
-        editHead: 305 as Tick,
+        editHead: 480 as Tick,
       },
     });
 
@@ -137,9 +148,9 @@ describe('C12 time-map editing', () => {
       isChangePoint: false,
     });
     dispatch(editor, { type: 'set-tempo-at-head', bpm: 90 });
-    expect(editor.getSnapshot().editor.project.tempoMap).toHaveLength(2);
-    expect(editor.getSnapshot().editor.project.tempoMap[1]).toEqual({
-      at: 305,
+    expect(editor.getSnapshot().editor.project.tempoMap).toHaveLength(1);
+    expect(editor.getSnapshot().editor.project.tempoMap[0]).toEqual({
+      at: 480,
       microsecondsPerQuarter: 60_000_000 / 90,
     });
     expect(editor.getSnapshot().headTempo).toEqual({
@@ -150,15 +161,13 @@ describe('C12 time-map editing', () => {
     expect(editor.getSnapshot().dirty).toBe(true);
 
     dispatch(editor, { type: 'set-tempo-at-head', bpm: 100 });
-    expect(editor.getSnapshot().editor.project.tempoMap).toHaveLength(2);
+    expect(editor.getSnapshot().editor.project.tempoMap).toHaveLength(1);
     expect(editor.getSnapshot().headTempo.bpm).toBe(100);
     expect(editor.getSnapshot().editor.history.past).toHaveLength(2);
     dispatch(editor, { type: 'shortcut', command: 'undo' });
     expect(editor.getSnapshot().headTempo.bpm).toBe(90);
     dispatch(editor, { type: 'shortcut', command: 'undo' });
-    expect(editor.getSnapshot().editor.project.tempoMap).toEqual([
-      { at: 0, microsecondsPerQuarter: 500_000 },
-    ]);
+    expect(editor.getSnapshot().editor.project.tempoMap).toEqual([]);
     expect(editor.getSnapshot().dirty).toBe(false);
 
     dispatch(editor, { type: 'set-tempo-at-head', bpm: 90 });
@@ -166,7 +175,7 @@ describe('C12 time-map editing', () => {
     const mark = editor
       .getSnapshot()
       .scene.ruler.marks.find(
-        ({ kind, tick }) => kind === 'tempo' && tick === 305,
+        ({ kind, tick }) => kind === 'tempo' && tick === 480,
       );
     if (mark === undefined) throw new Error('tempo mark is not visible');
     const ruler = editor.getSnapshot().scene.geometry.layout.ruler;
@@ -176,12 +185,10 @@ describe('C12 time-map editing', () => {
       point: { x: mark.x + 20, y: ruler.y + 5 },
       pointerId: 1,
     });
-    expect(editor.getSnapshot().editor.session.editHead).toBe(305);
+    expect(editor.getSnapshot().editor.session.editHead).toBe(480);
     expect(editor.getSnapshot().headTempo.bpm).toBe(90);
     dispatch(editor, { type: 'delete-tempo-at-head' });
-    expect(editor.getSnapshot().editor.project.tempoMap).toEqual([
-      { at: 0, microsecondsPerQuarter: 500_000 },
-    ]);
+    expect(editor.getSnapshot().editor.project.tempoMap).toEqual([]);
     expect(editor.getSnapshot().headTempo).toEqual({
       bpm: 120,
       isChangePoint: false,
@@ -189,7 +196,7 @@ describe('C12 time-map editing', () => {
     editor.dispose();
   });
 
-  test('places meter points on the preceding bar line and preserves the base point', () => {
+  test('places meter events on the preceding default bar line', () => {
     const project = createDefaultProject();
     const editor = createRuntime({
       session: {
@@ -203,7 +210,7 @@ describe('C12 time-map editing', () => {
       numerator: 3,
       denominator: 4,
     });
-    expect(editor.getSnapshot().editor.project.meterMap[1]).toEqual({
+    expect(editor.getSnapshot().editor.project.meterMap[0]).toEqual({
       at: 3840,
       numerator: 3,
       denominator: 4,
@@ -235,13 +242,13 @@ describe('C12 time-map editing', () => {
       numerator: 5,
       denominator: 8,
     });
-    expect(editor.getSnapshot().editor.project.meterMap).toHaveLength(2);
-    expect(editor.getSnapshot().editor.project.meterMap[1]).toMatchObject({
+    expect(editor.getSnapshot().editor.project.meterMap).toHaveLength(1);
+    expect(editor.getSnapshot().editor.project.meterMap[0]).toMatchObject({
       numerator: 5,
       denominator: 8,
     });
     dispatch(editor, { type: 'delete-meter-at-head' });
-    expect(editor.getSnapshot().editor.project.meterMap).toHaveLength(1);
+    expect(editor.getSnapshot().editor.project.meterMap).toHaveLength(0);
     expect(editor.getSnapshot().headMeter).toMatchObject({
       numerator: 4,
       denominator: 4,

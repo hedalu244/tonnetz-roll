@@ -9,7 +9,7 @@ import {
 } from '../../src/core/model';
 import type { Note, Tick } from '../../src/core/model';
 import { pitchFromMidi } from '../../src/core/pitch';
-import { gridMap } from '../../src/core/timeline';
+import { gridMapWithDefaults as gridMap } from '../fixtures/timeline';
 import {
   gestureHead,
   gestureHiddenNoteIds,

@@ -13,6 +13,17 @@ export type AudioSeconds = Brand<number, 'AudioSeconds'>;
 export type Velocity = Brand<number, 'Velocity'>;
 export type MidiNote = Brand<number, 'MidiNote'>;
 
+export type PitchClass = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11;
+export type ScaleDefinition = Readonly<{
+  fifths: number;
+  mode: 'major' | 'minor';
+}>;
+export type ScalePoint = Readonly<{ at: Tick; scale: ScaleDefinition }>;
+export type ScaleError = Readonly<{
+  code: 'InvalidScale' | 'InvalidScaleMap' | 'InvalidTick';
+  message: string;
+}>;
+
 export type Result<T, E> =
   Readonly<{ ok: true; value: T }> | Readonly<{ ok: false; error: E }>;
 
@@ -90,7 +101,7 @@ export type MeterPoint = Readonly<{
   denominator: number;
 }>;
 export type Project = Readonly<{
-  schemaVersion: 3;
+  schemaVersion: 4;
   title: string;
   ppq: number;
   space: MusicalSpace;
@@ -99,6 +110,7 @@ export type Project = Readonly<{
   notes: readonly Note[];
   tempoMap: readonly TempoPoint[];
   meterMap: readonly MeterPoint[];
+  scaleMap: readonly ScalePoint[];
 }>;
 
 export type ValueErrorCode =
@@ -196,9 +208,12 @@ export type ValidationIssueCode =
   | 'invalid-meter-map'
   | 'invalid-map-point'
   | 'invalid-map-tick'
-  | 'map-must-start-at-zero'
   | 'duplicate-map-tick'
   | 'map-not-increasing'
+  | 'invalid-scale-map'
+  | 'invalid-scale'
+  | 'invalid-scale-fifths'
+  | 'invalid-scale-mode'
   | 'invalid-tempo'
   | 'invalid-meter-numerator'
   | 'invalid-meter-denominator';

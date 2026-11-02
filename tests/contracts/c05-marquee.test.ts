@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { makeNoteId, makeTick } from '../../src/core/model';
-import { gridMap } from '../../src/core/timeline';
+import { gridMapWithDefaults as gridMap } from '../fixtures/timeline';
 import type { NoteId, Tick } from '../../src/core/model';
 import type { Rect } from '../../src/core/geometry';
 import {

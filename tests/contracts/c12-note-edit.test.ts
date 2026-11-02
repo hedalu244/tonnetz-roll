@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'vitest';
+import { timelineDefaults } from '../fixtures/timeline';
 import { NOOP_MIDI_INPUT_PORT } from '../fixtures/midi-input';
 import type { EditorController } from '../../src/application/interaction';
 import { createEditor, type EditorInitialState } from '../../src/runtime';
@@ -121,6 +122,7 @@ function runtime(
   const session = createDefaultSession(project);
   const initial: EditorInitialState = deepFreeze({
     project,
+    timelineDefaults,
     createNewProject: createDefaultProject,
     session: {
       ...session,

@@ -122,7 +122,11 @@ export function createNoteCommands(
       return null;
     }
     return Object.freeze({
-      grid: gridMap(context.editor.project, context.editor.session.grid),
+      grid: gridMap(
+        context.editor.project,
+        context.editor.session.grid,
+        context.initial.timelineDefaults,
+      ),
       minDuration: minDuration.value,
       headAfterInsert: context.editor.session.headAfterInsert,
     });

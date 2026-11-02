@@ -90,7 +90,7 @@ describe('C08 project JSON', () => {
 
     const result = decodeProject(encoded(project, trackViews));
 
-    expect(encoded(project, trackViews)).toContain('"formatVersion": 3');
+    expect(encoded(project, trackViews)).toContain('"formatVersion": 4');
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     expect(result.value.project).toEqual(project);
@@ -136,7 +136,8 @@ describe('C08 project JSON', () => {
 
     expect(result.ok).toBe(true);
     if (result.ok) {
-      expect(result.value.project.schemaVersion).toBe(3);
+      expect(result.value.project.schemaVersion).toBe(4);
+      expect(result.value.project.scaleMap).toEqual([]);
       expect(
         result.value.project.tracks.map(({ colorIndex }) => colorIndex),
       ).toEqual([0, 1]);
@@ -164,7 +165,8 @@ describe('C08 project JSON', () => {
 
     expect(result.ok).toBe(true);
     if (result.ok) {
-      expect(result.value.project.schemaVersion).toBe(3);
+      expect(result.value.project.schemaVersion).toBe(4);
+      expect(result.value.project.scaleMap).toEqual([]);
       expect(result.value.project.tracks[0]?.passthrough).toEqual([]);
       expect(result.value.project.conductorEvents).toEqual([]);
     }
@@ -184,9 +186,14 @@ describe('C08 project JSON', () => {
         },
       ],
     });
+    const projectV3 = {
+      ...project,
+      schemaVersion: 3,
+    } as Record<string, unknown>;
+    delete projectV3.scaleMap;
     const text = JSON.stringify({
       formatVersion: 3,
-      project,
+      project: projectV3,
       trackViews: {
         'track-1': { visible: false },
         'removed-track': { visible: true },
@@ -211,7 +218,7 @@ describe('C08 project JSON', () => {
 
   test('loads files without trackViews using default views', () => {
     const project = createProject();
-    const result = decodeProject(JSON.stringify({ formatVersion: 3, project }));
+    const result = decodeProject(JSON.stringify({ formatVersion: 4, project }));
 
     expect(result.ok).toBe(true);
     if (!result.ok) return;
@@ -244,7 +251,7 @@ describe('C08 project JSON', () => {
       expect(invalidFormat.error.code).toBe('InvalidFormat');
 
     const unknownVersion = decodeProject(
-      JSON.stringify({ formatVersion: 4, project: {}, trackViews: {} }),
+      JSON.stringify({ formatVersion: 5, project: {}, trackViews: {} }),
     );
     expect(unknownVersion.ok).toBe(false);
     if (!unknownVersion.ok)

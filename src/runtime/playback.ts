@@ -284,6 +284,7 @@ export function createPlayback(
         runId,
         startTime.value,
         loop,
+        context.initial.timelineDefaults,
       );
       if (state === null) {
         context.publishSnapshot();
@@ -371,12 +372,22 @@ export function createPlayback(
     if (transport.status !== 'playing') return;
     const project = context.editor.project;
     const loop = activeLoop();
-    if (transport.project === project && sameLoopRequest(requestedLoop, loop))
+    if (
+      transport.project === project &&
+      transport.timelineDefaults === context.initial.timelineDefaults &&
+      sameLoopRequest(requestedLoop, loop)
+    )
       return;
     const previous = transport;
     const now = context.ports.audio.now();
     requestedLoop = loop;
-    const next = retargetTransport(previous, project, now, loop);
+    const next = retargetTransport(
+      previous,
+      project,
+      now,
+      loop,
+      context.initial.timelineDefaults,
+    );
     transport = next;
     const horizon =
       plannedUntil > now

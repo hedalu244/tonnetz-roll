@@ -76,7 +76,11 @@ export function createStepInput(
       head: context.editor.session.editHead,
       headAfterInsert: context.editor.session.headAfterInsert,
       trackId: context.editor.session.editTrackId,
-      grid: gridMap(context.editor.project, context.editor.session.grid),
+      grid: gridMap(
+        context.editor.project,
+        context.editor.session.grid,
+        context.initial.timelineDefaults,
+      ),
       space: context.editor.project.space,
       projection: representativeProjection(transform),
       midiReference: context.initial.midiReference,
@@ -165,7 +169,11 @@ export function createStepInput(
     return stepInputPreviews(state, {
       head: context.editor.session.editHead,
       trackId: context.editor.session.editTrackId,
-      grid: gridMap(context.editor.project, context.editor.session.grid),
+      grid: gridMap(
+        context.editor.project,
+        context.editor.session.grid,
+        context.initial.timelineDefaults,
+      ),
       space: context.editor.project.space,
       projection: representativeProjection(transform),
       midiReference: context.initial.midiReference,

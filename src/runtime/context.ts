@@ -14,6 +14,7 @@ import type {
   ViewConfig,
 } from '../application/config';
 import type { SceneSize } from '../application/scene';
+import type { TimelineDefaults } from '../core/timeline';
 import type { MidiPitchReference } from '../core/pitch';
 import type {
   AudioPort,
@@ -48,6 +49,7 @@ export type EditorPorts = Readonly<{
 
 export type EditorInitialState = Readonly<{
   project: Project;
+  timelineDefaults: TimelineDefaults;
   createNewProject: () => Project;
   session: EditorSession;
   view: ViewConfig;

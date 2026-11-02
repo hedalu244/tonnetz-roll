@@ -23,6 +23,8 @@ import type {
   PythagoreanMonzo,
   Ratio,
   Result,
+  ScaleDefinition,
+  ScalePoint,
   TempoPoint,
   Tick,
   TickDuration,
@@ -35,6 +37,9 @@ import type {
 } from './types';
 
 type ObjectRecord = Record<string, unknown>;
+
+export const SCALE_FIFTHS_MIN = -7;
+export const SCALE_FIFTHS_MAX = 7;
 
 function isRecord(value: unknown): value is ObjectRecord {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -884,14 +889,6 @@ function readMapTick(
     return 0 as Tick;
   }
 
-  if (index === 0 && value !== 0) {
-    addIssue(
-      issues,
-      path,
-      'map-must-start-at-zero',
-      'map の先頭 tick は 0 である必要があります。',
-    );
-  }
   if (previous !== undefined && value <= previous) {
     addIssue(
       issues,
@@ -915,14 +912,6 @@ function readTempoMap(
     'tempoMap は配列である必要があります。',
     issues,
   );
-  if (points.length === 0) {
-    addIssue(
-      issues,
-      'tempoMap',
-      'invalid-tempo-map',
-      'tempoMap は空にできません。',
-    );
-  }
   let previous: number | undefined;
 
   return Array.from(points, (rawPoint, index) => {
@@ -981,14 +970,6 @@ function readMeterMap(
     'meterMap は配列である必要があります。',
     issues,
   );
-  if (points.length === 0) {
-    addIssue(
-      issues,
-      'meterMap',
-      'invalid-meter-map',
-      'meterMap は空にできません。',
-    );
-  }
   let previous: number | undefined;
 
   return Array.from(points, (rawPoint, index) => {
@@ -1047,6 +1028,115 @@ function readMeterMap(
   });
 }
 
+function readScale(
+  value: unknown,
+  path: string,
+  issues: ValidationIssue[],
+): ScaleDefinition {
+  if (!isRecord(value)) {
+    addIssue(
+      issues,
+      path,
+      'invalid-scale',
+      'scale はオブジェクトである必要があります。',
+    );
+    return { fifths: 0, mode: 'major' };
+  }
+  const keys = Reflect.ownKeys(value);
+  if (keys.length !== 2 || !keys.includes('fifths') || !keys.includes('mode')) {
+    addIssue(
+      issues,
+      path,
+      'invalid-scale',
+      'scale は fifths と mode だけを持つ必要があります。',
+    );
+    return { fifths: 0, mode: 'major' };
+  }
+
+  const fifths = value.fifths;
+  if (
+    typeof fifths !== 'number' ||
+    !Number.isSafeInteger(fifths) ||
+    fifths < SCALE_FIFTHS_MIN ||
+    fifths > SCALE_FIFTHS_MAX
+  ) {
+    addIssue(
+      issues,
+      `${path}.fifths`,
+      'invalid-scale-fifths',
+      `fifths は ${SCALE_FIFTHS_MIN}..${SCALE_FIFTHS_MAX} の整数である必要があります。`,
+    );
+  }
+  const mode = value.mode;
+  if (mode !== 'major' && mode !== 'minor') {
+    addIssue(
+      issues,
+      `${path}.mode`,
+      'invalid-scale-mode',
+      "mode は 'major' または 'minor' である必要があります。",
+    );
+  }
+  return {
+    fifths:
+      typeof fifths === 'number' &&
+      Number.isSafeInteger(fifths) &&
+      fifths >= SCALE_FIFTHS_MIN &&
+      fifths <= SCALE_FIFTHS_MAX
+        ? fifths
+        : 0,
+    mode: mode === 'minor' ? 'minor' : 'major',
+  };
+}
+
+export function isValidScale(value: unknown): value is ScaleDefinition {
+  const issues: ValidationIssue[] = [];
+  readScale(value, 'scale', issues);
+  return issues.length === 0;
+}
+
+function readScaleMap(
+  value: unknown,
+  issues: ValidationIssue[],
+): readonly ScalePoint[] {
+  const points = readArray(
+    value,
+    'scaleMap',
+    'invalid-scale-map',
+    'scaleMap は配列である必要があります。',
+    issues,
+  );
+  let previous: number | undefined;
+  return Array.from(points, (rawPoint, index) => {
+    const path = `scaleMap[${index}]`;
+    const record = readRecord(
+      rawPoint,
+      path,
+      'invalid-scale',
+      'scale point は at と scale だけを持つオブジェクトである必要があります。',
+      issues,
+    );
+    const keys = Reflect.ownKeys(record);
+    if (keys.length !== 2 || !keys.includes('at') || !keys.includes('scale')) {
+      addIssue(
+        issues,
+        path,
+        'invalid-scale',
+        'scale point は at と scale だけを持つ必要があります。',
+      );
+    }
+    const at = readMapTick(record.at, `${path}.at`, previous, index, issues);
+    if (
+      typeof record.at === 'number' &&
+      Number.isSafeInteger(record.at) &&
+      record.at >= 0
+    ) {
+      previous = record.at;
+    }
+    const scale = readScale(record.scale, `${path}.scale`, issues);
+    return { at, scale };
+  });
+}
+
 export function validateProject(
   input: unknown,
 ): Result<Project, readonly ValidationIssue[]> {
@@ -1061,12 +1151,12 @@ export function validateProject(
     return issueResult(issues);
   }
 
-  if (input.schemaVersion !== 3) {
+  if (input.schemaVersion !== 4) {
     addIssue(
       issues,
       'schemaVersion',
       'unsupported-schema-version',
-      'schemaVersion は 3 である必要があります。',
+      'schemaVersion は 4 である必要があります。',
     );
   }
   const title = input.title;
@@ -1115,13 +1205,14 @@ export function validateProject(
   );
   const tempoMap = readTempoMap(input.tempoMap, issues);
   const meterMap = readMeterMap(input.meterMap, issues);
+  const scaleMap = readScaleMap(input.scaleMap, issues);
 
   if (issues.length > 0) {
     return issueResult(issues);
   }
 
   return ok({
-    schemaVersion: 3,
+    schemaVersion: 4,
     title: title as string,
     ppq: ppq as number,
     space,
@@ -1130,6 +1221,7 @@ export function validateProject(
     notes,
     tempoMap,
     meterMap,
+    scaleMap,
   });
 }
 

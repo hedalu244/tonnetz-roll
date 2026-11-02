@@ -6,7 +6,8 @@ import {
   gridLineAt,
   gridLineBefore,
   gridLinesIn,
-  gridMap,
+  gridMap as gridMapApi,
+  type GridMap,
   gridRoundsToTicks,
   gridSpanNear,
   gridShiftNear,
@@ -17,6 +18,10 @@ import {
 } from '../../src/core/timeline';
 import { createDefaultProject } from '../../src/composition/defaults';
 import { deepFreeze } from '../fixtures/project';
+import { timelineDefaults } from '../fixtures/timeline';
+
+const gridMap = (project: Project, grid: GridSpec): GridMap =>
+  gridMapApi(project, grid, timelineDefaults);
 
 function projectWith(
   ppq: number,
@@ -85,6 +90,18 @@ describe('timeline grid', () => {
       0, 240, 480, 720, 960, 1200, 1440, 1680, 1920, 2160, 2400, 2640, 2880,
       3120, 3360, 3600, 3840, 4080, 4320,
     ]);
+  });
+
+  test('uses default meter segments for an empty and delayed meter map', () => {
+    const empty = projectWith(960, []);
+    const delayed = projectWith(960, [
+      { at: 3840, numerator: 3, denominator: 4 },
+    ]);
+    const bars = (project: Project) =>
+      gridLinesIn(gridMap(project, spec(4)), 0, 7681);
+
+    expect(bars(empty)).toEqual([0, 3840, 7680]);
+    expect(bars(delayed)).toEqual([0, 3840, 6720]);
   });
 
   test('keeps a delayed swing line inside its measure', () => {

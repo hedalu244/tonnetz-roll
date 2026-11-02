@@ -6,8 +6,8 @@ import {
   gridLineAfter,
   gridLineBefore,
   gridLinesIn,
-  gridMap,
 } from '../../src/core/timeline';
+import { gridMapWithDefaults as gridMap } from '../fixtures/timeline';
 import { createDefaultProject } from '../../src/composition/defaults';
 import { deepFreeze } from '../fixtures/project';
 

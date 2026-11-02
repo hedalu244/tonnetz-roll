@@ -11,7 +11,7 @@ import {
   type Tick,
 } from '../../src/core/model';
 import { pitchOffset } from '../../src/core/pitch';
-import { gridMap } from '../../src/core/timeline';
+import { gridMapWithDefaults as gridMap } from '../fixtures/timeline';
 import { DEFAULT_TONNETZ_HORIZONTAL } from '../../src/composition/defaults';
 import {
   canUndo,

@@ -1,5 +1,6 @@
 import type { Project, Tick, TickDuration } from '../model';
-import type { GridMap, GridSegment, GridSpec } from './types';
+import { effectiveMeterMap } from './timeline';
+import type { GridMap, GridSegment, GridSpec, TimelineDefaults } from './types';
 
 type GridLineRef = Readonly<{
   tick: number;
@@ -188,12 +189,17 @@ function mapRoundsToTicks(
   return false;
 }
 
-export function gridMap(project: Project, grid: GridSpec): GridMap {
+export function gridMap(
+  project: Project,
+  grid: GridSpec,
+  defaults: TimelineDefaults,
+): GridMap {
   const kind = grid.kind;
   const factor = kind === 'triplet' ? 2 / 3 : kind === 'dotted' ? 3 / 2 : 1;
   const cell = project.ppq * grid.noteQuarters * factor;
   let firstLine = 0;
-  const segments = project.meterMap.map((point, index, points) => {
+  const meterMap = effectiveMeterMap(project, defaults);
+  const segments = meterMap.map((point, index, points) => {
     const next = points[index + 1];
     const end = next?.at ?? Number.POSITIVE_INFINITY;
     const barLength = (project.ppq * 4 * point.numerator) / point.denominator;

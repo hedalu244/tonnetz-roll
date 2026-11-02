@@ -4,8 +4,10 @@ import type {
   MeterPoint,
   MusicalSpace,
   Project,
+  ScaleDefinition,
   TrackId,
 } from '../core/model';
+import type { TimelineDefaults } from '../core/timeline';
 import { MIDI_NOTE_MAX, validateProject } from '../core/model';
 import type { MidiPitchReference } from '../core/pitch';
 import type { EditorSession } from '../application/editor';
@@ -32,6 +34,20 @@ export const DEFAULT_METER = Object.freeze({
   numerator: 4,
   denominator: 4,
 } as const satisfies Omit<MeterPoint, 'at'>);
+export const DEFAULT_SCALE: ScaleDefinition = Object.freeze({
+  fifths: 0,
+  mode: 'major',
+});
+
+export function createDefaultTimelineDefaults(): TimelineDefaults {
+  return Object.freeze({
+    tempo: Object.freeze({
+      microsecondsPerQuarter: 60_000_000 / DEFAULT_TEMPO_BPM,
+    }),
+    meter: Object.freeze({ ...DEFAULT_METER }),
+    scale: DEFAULT_SCALE,
+  });
+}
 export const DEFAULT_ORIGIN_MIDI_NOTE = 60 satisfies number;
 export const DEFAULT_GENERATOR_STEPS = Object.freeze([
   3, 4,
@@ -388,7 +404,7 @@ export function createDefaultSpace(): MusicalSpace {
 
 export function createDefaultProject(): Project {
   const project: Project = {
-    schemaVersion: 3,
+    schemaVersion: 4,
     title: 'Untitled',
     ppq: DEFAULT_PPQ,
     space: createDefaultSpace(),
@@ -403,13 +419,9 @@ export function createDefaultProject(): Project {
     ],
     conductorEvents: [],
     notes: [],
-    tempoMap: [
-      {
-        at: 0 as Project['tempoMap'][number]['at'],
-        microsecondsPerQuarter: 60_000_000 / DEFAULT_TEMPO_BPM,
-      },
-    ],
-    meterMap: [{ at: 0 as MeterPoint['at'], ...DEFAULT_METER }],
+    tempoMap: [],
+    meterMap: [],
+    scaleMap: [],
   };
   const validation = validateProject(project);
   if (!validation.ok) throw new Error('既定 Project の設定が不正です。');

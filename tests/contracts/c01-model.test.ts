@@ -14,6 +14,7 @@ import {
   MIDI_NOTE_MAX,
   ok,
   SMF_MAX_PPQ,
+  isValidScale,
   validateProject,
   VELOCITY_MAX,
   VELOCITY_MIN,
@@ -68,6 +69,7 @@ type RawProject = {
   }[];
   tempoMap: { at: number; microsecondsPerQuarter: number }[];
   meterMap: { at: number; numerator: number; denominator: number }[];
+  scaleMap: { at: number; scale: { fifths: number; mode: string } }[];
 };
 
 function mutableProject(): RawProject {
@@ -103,7 +105,7 @@ const rejectedProjects: ReadonlyArray<{
   code: ValidationIssueCode;
 }> = [
   {
-    name: 'rejects schema versions other than 3',
+    name: 'rejects schema versions other than 4',
     change: (project) => {
       project.schemaVersion = 1;
     },
@@ -409,22 +411,6 @@ const rejectedProjects: ReadonlyArray<{
     code: 'ratio-not-reduced',
   },
   {
-    name: 'rejects empty tempo maps',
-    change: (project) => {
-      project.tempoMap = [];
-    },
-    path: 'tempoMap',
-    code: 'invalid-tempo-map',
-  },
-  {
-    name: 'requires the tempo map to start at tick zero',
-    change: (project) => {
-      project.tempoMap[0]!.at = 1;
-    },
-    path: 'tempoMap[0].at',
-    code: 'map-must-start-at-zero',
-  },
-  {
     name: 'rejects non-integer tempo ticks',
     change: (project) => {
       project.tempoMap[0]!.at = 0.5;
@@ -458,22 +444,6 @@ const rejectedProjects: ReadonlyArray<{
     code: 'invalid-tempo',
   },
   {
-    name: 'rejects empty meter maps',
-    change: (project) => {
-      project.meterMap = [];
-    },
-    path: 'meterMap',
-    code: 'invalid-meter-map',
-  },
-  {
-    name: 'requires the meter map to start at tick zero',
-    change: (project) => {
-      project.meterMap[0]!.at = 1;
-    },
-    path: 'meterMap[0].at',
-    code: 'map-must-start-at-zero',
-  },
-  {
     name: 'rejects duplicate meter ticks',
     change: (project) => {
       project.meterMap.push({ at: 0, numerator: 3, denominator: 4 });
@@ -505,6 +475,78 @@ const rejectedProjects: ReadonlyArray<{
     },
     path: 'meterMap[0].denominator',
     code: 'invalid-meter-denominator',
+  },
+  {
+    name: 'rejects negative tempo ticks',
+    change: (project) => {
+      project.tempoMap[0]!.at = -1;
+    },
+    path: 'tempoMap[0].at',
+    code: 'invalid-map-tick',
+  },
+  {
+    name: 'rejects negative meter ticks',
+    change: (project) => {
+      project.meterMap[0]!.at = -1;
+    },
+    path: 'meterMap[0].at',
+    code: 'invalid-map-tick',
+  },
+  {
+    name: 'rejects fractional meter ticks',
+    change: (project) => {
+      project.meterMap[0]!.at = 0.5;
+    },
+    path: 'meterMap[0].at',
+    code: 'invalid-map-tick',
+  },
+  {
+    name: 'rejects negative scale ticks',
+    change: (project) => {
+      project.scaleMap = [
+        {
+          at: -1,
+          scale: { fifths: 0, mode: 'major' },
+        },
+      ];
+    },
+    path: 'scaleMap[0].at',
+    code: 'invalid-map-tick',
+  },
+  {
+    name: 'rejects fractional scale ticks',
+    change: (project) => {
+      project.scaleMap = [
+        {
+          at: 0.5,
+          scale: { fifths: 0, mode: 'major' },
+        },
+      ];
+    },
+    path: 'scaleMap[0].at',
+    code: 'invalid-map-tick',
+  },
+  {
+    name: 'rejects duplicate scale ticks',
+    change: (project) => {
+      project.scaleMap = [
+        { at: 0, scale: { fifths: 0, mode: 'major' } },
+        { at: 0, scale: { fifths: 1, mode: 'major' } },
+      ];
+    },
+    path: 'scaleMap[1].at',
+    code: 'duplicate-map-tick',
+  },
+  {
+    name: 'rejects scale ticks that are not increasing',
+    change: (project) => {
+      project.scaleMap = [
+        { at: 10, scale: { fifths: 0, mode: 'major' } },
+        { at: 5, scale: { fifths: 1, mode: 'major' } },
+      ];
+    },
+    path: 'scaleMap[1].at',
+    code: 'map-not-increasing',
   },
 ];
 
@@ -567,6 +609,99 @@ describe('core/model C01', () => {
     expectIssue(frozenInput(change), path, code);
   });
 
+  test('accepts empty maps and delayed first events without filling points', () => {
+    const empty = mutableProject();
+    empty.tempoMap = [];
+    empty.meterMap = [];
+    empty.scaleMap = [];
+    const emptyInput = deepFreeze(empty);
+    const emptyResult = validateProject(emptyInput);
+    expect(emptyResult.ok).toBe(true);
+    if (emptyResult.ok) {
+      expect(emptyResult.value.tempoMap).toEqual([]);
+      expect(emptyResult.value.meterMap).toEqual([]);
+      expect(emptyResult.value.scaleMap).toEqual([]);
+    }
+
+    const delayed = mutableProject();
+    delayed.tempoMap = [{ at: 480, microsecondsPerQuarter: 1_000_000 }];
+    delayed.meterMap = [{ at: 480, numerator: 3, denominator: 4 }];
+    delayed.scaleMap = [{ at: 480, scale: { fifths: 2, mode: 'minor' } }];
+    const delayedInput = deepFreeze(delayed);
+    const delayedResult = validateProject(delayedInput);
+    expect(delayedResult.ok).toBe(true);
+    if (delayedResult.ok) {
+      expect(delayedResult.value.tempoMap).toEqual(delayedInput.tempoMap);
+      expect(delayedResult.value.meterMap).toEqual(delayedInput.meterMap);
+      expect(delayedResult.value.scaleMap).toEqual(delayedInput.scaleMap);
+    }
+  });
+
+  test('rejects missing and non-array scale maps', () => {
+    const missing = mutableProject();
+    delete (missing as unknown as Record<string, unknown>).scaleMap;
+    expectIssue(deepFreeze(missing), 'scaleMap', 'invalid-scale-map');
+
+    const invalid = mutableProject();
+    (invalid as unknown as Record<string, unknown>).scaleMap = {};
+    expectIssue(deepFreeze(invalid), 'scaleMap', 'invalid-scale-map');
+  });
+
+  test.each([
+    [-8, 'invalid-scale-fifths'],
+    [8, 'invalid-scale-fifths'],
+    [0.5, 'invalid-scale-fifths'],
+    ['0', 'invalid-scale-fifths'],
+  ] as const)('rejects scale fifths %s', (fifths, code) => {
+    const input = mutableProject();
+    input.scaleMap = [
+      { at: 0, scale: { fifths: fifths as number, mode: 'major' } },
+    ];
+    expectIssue(deepFreeze(input), 'scaleMap[0].scale.fifths', code);
+  });
+
+  test('rejects unsupported scale modes and extra scale keys', () => {
+    const mode = mutableProject();
+    mode.scaleMap = [{ at: 0, scale: { fifths: 0, mode: 'dorian' } }];
+    expectIssue(
+      deepFreeze(mode),
+      'scaleMap[0].scale.mode',
+      'invalid-scale-mode',
+    );
+
+    const scaleKey = mutableProject();
+    scaleKey.scaleMap = [
+      {
+        at: 0,
+        scale: { fifths: 0, mode: 'major' },
+      },
+    ];
+    (scaleKey.scaleMap[0] as unknown as Record<string, unknown>).scale = {
+      fifths: 0,
+      mode: 'major',
+      pitchClasses: [0, 2, 4],
+    };
+    expectIssue(deepFreeze(scaleKey), 'scaleMap[0].scale', 'invalid-scale');
+
+    const pointKey = mutableProject();
+    (pointKey as unknown as Record<string, unknown>).scaleMap = [
+      { at: 0, scale: { fifths: 0, mode: 'major' }, kind: 'major' },
+    ];
+    expectIssue(deepFreeze(pointKey), 'scaleMap[0]', 'invalid-scale');
+  });
+
+  test('accepts fifths bounds and both supported modes', () => {
+    expect(isValidScale({ fifths: -7, mode: 'major' })).toBe(true);
+    expect(isValidScale({ fifths: 7, mode: 'minor' })).toBe(true);
+    for (const fifths of [-7, 7]) {
+      for (const mode of ['major', 'minor'] as const) {
+        const input = mutableProject();
+        input.scaleMap = [{ at: 0, scale: { fifths, mode } }];
+        expect(validateProject(deepFreeze(input)).ok).toBe(true);
+      }
+    }
+  });
+
   test('accepts valid projects without sharing input objects', () => {
     const input = deepFreeze(createProject());
     const result = validateProject(input);
@@ -586,6 +721,7 @@ describe('core/model C01', () => {
       expect(result.value.notes[0]?.pitch).not.toBe(input.notes[0]?.pitch);
       expect(result.value.tempoMap).not.toBe(input.tempoMap);
       expect(result.value.meterMap).not.toBe(input.meterMap);
+      expect(result.value.scaleMap).not.toBe(input.scaleMap);
     }
   });
 

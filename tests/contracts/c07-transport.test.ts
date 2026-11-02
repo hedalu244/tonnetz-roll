@@ -23,17 +23,45 @@ import {
   planWindow,
   metronomeVoices,
   overlappingVoices,
-  retargetTransport,
-  startTransport,
+  retargetTransport as retargetTransportApi,
+  startTransport as startTransportApi,
   staleVoiceCuts,
   sustainedVoiceIds,
   transportEndsAt,
   type LoopRequest,
+  type PlayingState,
 } from '../../src/application/transport';
 import type { VoicePlan } from '../../src/ports';
 import { audibleTrackIds } from '../../src/application/editor';
 import { createProject, deepFreeze } from '../fixtures/project';
 import { createDefaultSession } from '../../src/composition/defaults';
+import { timelineDefaults } from '../fixtures/timeline';
+
+function startTransport(
+  project: Project,
+  startTick: Tick,
+  run: RunId,
+  startedAt: AudioSeconds,
+  loop: LoopRequest,
+) {
+  return startTransportApi(
+    project,
+    startTick,
+    run,
+    startedAt,
+    loop,
+    timelineDefaults,
+  );
+}
+
+function retargetTransport(
+  state: PlayingState,
+  project: Project,
+  now: AudioSeconds,
+  loop: LoopRequest,
+) {
+  return retargetTransportApi(state, project, now, loop, timelineDefaults);
+}
 
 function audioSeconds(value: number): AudioSeconds {
   const result = makeAudioSeconds(value);
@@ -125,6 +153,77 @@ function window(from: number, to: number, initial = false) {
 }
 
 describe('C07 transport', () => {
+  test('plays empty timeline maps using defaults and keeps them in the state', () => {
+    const note = makeNote('default-timeline-note', 960, 960);
+    const project = deepFreeze(
+      createProject({
+        notes: [note],
+        tempoMap: [],
+        meterMap: [],
+        scaleMap: [],
+      }),
+    );
+    const state = startTransportApi(
+      project,
+      0 as Tick,
+      runId('default-timeline-run'),
+      audioSeconds(0),
+      null,
+      timelineDefaults,
+    );
+    expect(state).not.toBeNull();
+    if (state === null) return;
+    expect(state.timelineDefaults).toBe(timelineDefaults);
+    expect(
+      planWindow(state, window(0, 1), options(state, false)).map(
+        ({ startsAt }) => startsAt,
+      ),
+    ).toEqual([audioSeconds(0.5)]);
+
+    const delayed = deepFreeze(
+      createProject({
+        notes: [makeNote('delayed-tempo-note', 960, 240)],
+        tempoMap: [{ at: 480 as Tick, microsecondsPerQuarter: 1_000_000 }],
+        meterMap: [],
+        scaleMap: [],
+      }),
+    );
+    const delayedState = makePlaying(delayed);
+    expect(
+      planWindow(delayedState, window(0, 1), options(delayedState, false)).map(
+        ({ startsAt }) => startsAt,
+      ),
+    ).toEqual([audioSeconds(0.75)]);
+  });
+
+  test('uses default meter for metronome beats and whole-song loop bounds', () => {
+    const project = deepFreeze(
+      createProject({
+        notes: [makeNote('default-loop-note', 0, 1000)],
+        tempoMap: [],
+        meterMap: [],
+        scaleMap: [],
+      }),
+    );
+    const state = makePlaying(project, 0, 0, 'default-meter-run', 'whole-song');
+    expect(state.loop?.endTick).toBe(3840);
+    const velocity = makeVelocity(100);
+    expect(velocity.ok).toBe(true);
+    if (!velocity.ok) return;
+    expect(
+      metronomeVoices(state, window(0, 1.1), {
+        barHz: 1760,
+        beatHz: 880,
+        seconds: 0.03,
+        velocity: velocity.value,
+      }).map(({ startsAt, frequencyHz }) => [startsAt, frequencyHz]),
+    ).toEqual([
+      [audioSeconds(0), 1760],
+      [audioSeconds(0.5), 880],
+      [audioSeconds(1), 880],
+    ]);
+  });
+
   test('resolves mute and solo combinations with mute taking precedence', () => {
     const melody = makeTrack('track-1');
     const harmony = makeTrack('harmony', 1);

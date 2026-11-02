@@ -8,6 +8,7 @@ import {
   DEFAULT_TONNETZ_HORIZONTAL,
   DEFAULT_PASTE_TO_SOURCE_TRACK,
   createDefaultProject,
+  createDefaultTimelineDefaults,
   createDefaultSession,
   createDefaultViewConfig,
   createDefaultSpace,
@@ -42,6 +43,9 @@ describe('composition defaults', () => {
     expect(validateProject(project).ok).toBe(true);
     expect(project.title).toBe('Untitled');
     expect(project.notes).toEqual([]);
+    expect(project.tempoMap).toEqual([]);
+    expect(project.meterMap).toEqual([]);
+    expect(project.scaleMap).toEqual([]);
 
     const session = createDefaultSession(project);
     expect(session.editHead).toBe(0);
@@ -60,6 +64,19 @@ describe('composition defaults', () => {
     });
     expect(session.viewport.pixelsPerTick).toBe(120 / project.ppq);
     expect(session.viewport.scrollY).toBe((127 - 72) * 16);
+  });
+
+  test('provides frozen default tempo, meter, and C major scale values', () => {
+    const defaults = createDefaultTimelineDefaults();
+    expect(defaults).toEqual({
+      tempo: { microsecondsPerQuarter: 500_000 },
+      meter: { numerator: 4, denominator: 4 },
+      scale: { fifths: 0, mode: 'major' },
+    });
+    expect(Object.isFrozen(defaults)).toBe(true);
+    expect(Object.isFrozen(defaults.tempo)).toBe(true);
+    expect(Object.isFrozen(defaults.meter)).toBe(true);
+    expect(Object.isFrozen(defaults.scale)).toBe(true);
   });
 
   test('derives C4 from A4 and maps every MIDI note in the default space', () => {

@@ -1,7 +1,8 @@
 import { err, makeTick, ok, MIDI_NOTE_MAX } from '../../core/model';
 import type { Project, Result, Tick } from '../../core/model';
 import type { Rect } from '../../core/geometry';
-import { lastNoteEnd } from '../../core/timeline';
+import { lastNoteEnd, meterAt } from '../../core/timeline';
+import type { TimelineDefaults } from '../../core/timeline';
 import type { ViewConfig } from '../config';
 import type { EditorViewport, SceneSize } from './editor';
 
@@ -102,6 +103,7 @@ export function editorAreaLayout(
 
 export type ViewportContext = Readonly<{
   project: Project;
+  timelineDefaults: TimelineDefaults;
   editHead: Tick;
   view: ViewConfig;
   size: SceneSize;
@@ -188,10 +190,7 @@ function makeMetrics(
     maxPixelsPerTick,
   );
   const songEnd = lastNoteEnd(project);
-  const firstMeter = project.meterMap[0];
-  if (firstMeter === undefined) {
-    return err(viewportError('拍子設定を読み取れません。'));
-  }
+  const firstMeter = meterAt(project, 0, context.timelineDefaults);
   const barTicks =
     (project.ppq * 4 * firstMeter.numerator) / firstMeter.denominator;
   const minimumScroll = barTicks * 8;
@@ -333,9 +332,7 @@ export function fitViewportToSong(
   const metrics = makeMetrics(viewport, context);
   if (!metrics.ok) return metrics;
   const { project, view } = context;
-  const firstMeter = project.meterMap[0];
-  if (firstMeter === undefined)
-    return err(viewportError('拍子設定を読み取れません。'));
+  const firstMeter = meterAt(project, 0, context.timelineDefaults);
   const barTicks =
     (project.ppq * 4 * firstMeter.numerator) / firstMeter.denominator;
   const duration = lastNoteEnd(project) || barTicks * 8;

@@ -13,6 +13,7 @@ import {
   activeNotesAt,
   barBeatAt,
   createActiveNoteIndex,
+  effectiveMeterMap,
   gridLinesIn,
   gridMap,
   timeGridLines,
@@ -29,6 +30,7 @@ import {
 } from '../../core/geometry';
 import { pitchToMidi, resolvePitch } from '../../core/pitch';
 import type { EditorSession } from '../editor';
+import type { TimelineDefaults } from '../../core/timeline';
 import type { ViewConfig } from '../config';
 import {
   editorAreaLayout,
@@ -620,12 +622,14 @@ function minimumVisibleSpacing(
   fromTick: number,
   toTick: number,
   type: 'bar' | 'beat',
+  defaults: TimelineDefaults,
 ): number {
   let minimum = Number.POSITIVE_INFINITY;
-  for (let index = 0; index < project.meterMap.length; index += 1) {
-    const meter = project.meterMap[index];
+  const meterMap = effectiveMeterMap(project, defaults);
+  for (let index = 0; index < meterMap.length; index += 1) {
+    const meter = meterMap[index];
     if (meter === undefined) continue;
-    const next = project.meterMap[index + 1];
+    const next = meterMap[index + 1];
     const segmentEnd = next?.at ?? Number.POSITIVE_INFINITY;
     if (segmentEnd <= fromTick || meter.at >= toTick) continue;
     const beatTicks = (project.ppq * 4) / meter.denominator;
@@ -640,6 +644,7 @@ function buildGridLines(
   gridSpec: EditorSession['grid'],
   view: ViewConfig,
   geometry: ViewGeometry,
+  defaults: TimelineDefaults,
 ): readonly SceneGridLine[] {
   const area = geometry.layout.roll;
   if (area.width <= 0) return [];
@@ -648,12 +653,12 @@ function buildGridLines(
   const toTick = fromTick + area.width / timeAxis.pixelsPerTick;
   const minSpacing = finiteNonNegative(view.minGridLineSpacingPx);
   const barSpacing =
-    minimumVisibleSpacing(project, fromTick, toTick, 'bar') *
+    minimumVisibleSpacing(project, fromTick, toTick, 'bar', defaults) *
     timeAxis.pixelsPerTick;
   const beatSpacing =
-    minimumVisibleSpacing(project, fromTick, toTick, 'beat') *
+    minimumVisibleSpacing(project, fromTick, toTick, 'beat', defaults) *
     timeAxis.pixelsPerTick;
-  const meterLength = project.meterMap.reduce(
+  const meterLength = effectiveMeterMap(project, defaults).reduce(
     (largest, meter) =>
       Math.max(
         largest,
@@ -662,7 +667,7 @@ function buildGridLines(
     0,
   );
   const gridStart = Math.max(0, fromTick - meterLength);
-  const candidates = timeGridLines(project, gridStart, toTick).filter(
+  const candidates = timeGridLines(project, gridStart, toTick, defaults).filter(
     ({ tick }) => {
       const x = tickToX(timeAxis, tick as Tick);
       return x >= area.x && x < area.x + area.width;
@@ -683,7 +688,7 @@ function buildGridLines(
     );
   }
 
-  const grid = gridMap(project, gridSpec);
+  const grid = gridMap(project, gridSpec, defaults);
   if (grid.cell * timeAxis.pixelsPerTick >= minSpacing) {
     for (const tick of gridLinesIn(grid, fromTick, toTick)) {
       const x = tickToX(timeAxis, tick);
@@ -712,8 +717,12 @@ function readableLength(duration: number, ppq: number): string {
   return `${Number(beats.toFixed(3))}拍`;
 }
 
-function timeLabel(project: Project, tick: number): string {
-  const position = barBeatAt(project, tick);
+function timeLabel(
+  project: Project,
+  tick: number,
+  defaults: TimelineDefaults,
+): string {
+  const position = barBeatAt(project, tick, defaults);
   return `${position.bar}.${position.beat}.${Math.floor(position.tickInBeat)}`;
 }
 
@@ -726,6 +735,7 @@ function buildSceneNotes(
   pitchRowHeight: number,
   eligibleNotes: readonly Note[],
   midiReference: SceneInput['midiReference'],
+  defaults: TimelineDefaults,
 ): readonly SceneNoteRect[] {
   const area = geometry.layout.roll;
   if (area.width <= 0 || area.height <= 0) return [];
@@ -745,7 +755,7 @@ function buildSceneNotes(
     const rect = noteRect(project.space, geometry, note, pitchRowHeight);
     if (midi === null || rect === null) continue;
     if (!intersecting(rect, area)) continue;
-    const position = barBeatAt(project, note.start);
+    const position = barBeatAt(project, note.start, defaults);
     const label = `${noteName(midi)}、${position.bar}.${position.beat}、${readableLength(note.duration, project.ppq)}`;
     notes.push(
       Object.freeze({
@@ -869,7 +879,7 @@ function buildPreview(
       ? readableLength(duration, input.project.ppq)
       : '作成できません';
   const endLabel = valid
-    ? `${preview.direction === 'forward' ? '終端' : '開始'} ${timeLabel(input.project, endpointTick)}`
+    ? `${preview.direction === 'forward' ? '終端' : '開始'} ${timeLabel(input.project, endpointTick, input.timelineDefaults)}`
     : '作成できません';
   const sourcePoint = preview.sourcePoint;
   const label =
@@ -943,12 +953,13 @@ function buildRulerBars(
   project: Project,
   view: ViewConfig,
   geometry: ViewGeometry,
+  defaults: TimelineDefaults,
 ): readonly RulerBar[] {
   const area = geometry.layout.ruler;
   if (area.width <= 0) return [];
   const fromTick = Math.max(0, geometry.timeAxis.originTick);
   const toTick = fromTick + area.width / geometry.timeAxis.pixelsPerTick;
-  const largestBar = project.meterMap.reduce(
+  const largestBar = effectiveMeterMap(project, defaults).reduce(
     (largest, meter) =>
       Math.max(
         largest,
@@ -960,6 +971,7 @@ function buildRulerBars(
     project,
     Math.max(0, fromTick - largestBar),
     toTick,
+    defaults,
   ).filter(({ kind, tick }) => {
     const x = tickToX(geometry.timeAxis, tick as Tick);
     return kind === 'bar' && x >= area.x && x < area.x + area.width;
@@ -1188,6 +1200,7 @@ export function createSceneBuilder(): (input: SceneInput) => EditorScene {
       pitchRowHeight: number,
       eligibleNotes: readonly Note[],
       midiReference: SceneInput['midiReference'],
+      timelineDefaults: TimelineDefaults,
     ) =>
       buildSceneNotes(
         project,
@@ -1198,6 +1211,7 @@ export function createSceneBuilder(): (input: SceneInput) => EditorScene {
         pitchRowHeight,
         eligibleNotes,
         midiReference,
+        timelineDefaults,
       ),
   );
   const velocityFor = memoizeLast(
@@ -1224,11 +1238,16 @@ export function createSceneBuilder(): (input: SceneInput) => EditorScene {
       grid: EditorSession['grid'],
       view: ViewConfig,
       geometry: ViewGeometry,
-    ) => buildGridLines(project, grid, view, geometry),
+      timelineDefaults: TimelineDefaults,
+    ) => buildGridLines(project, grid, view, geometry, timelineDefaults),
   );
   const rulerBarsFor = memoizeLast(
-    (project: Project, view: ViewConfig, geometry: ViewGeometry) =>
-      buildRulerBars(project, view, geometry),
+    (
+      project: Project,
+      view: ViewConfig,
+      geometry: ViewGeometry,
+      timelineDefaults: TimelineDefaults,
+    ) => buildRulerBars(project, view, geometry, timelineDefaults),
   );
   const rulerMarksFor = memoizeLast(
     (project: Project, geometry: ViewGeometry) =>
@@ -1378,6 +1397,7 @@ export function createSceneBuilder(): (input: SceneInput) => EditorScene {
       session.viewport.pitchRowHeight,
       eligibleNotes,
       input.midiReference,
+      input.timelineDefaults,
     );
     const notesCandidate = baseNotes.map((note, index) => {
       const previous =
@@ -1399,7 +1419,13 @@ export function createSceneBuilder(): (input: SceneInput) => EditorScene {
         ? null
         : intersectRect(input.marquee, geometry.layout.roll);
     const roll = rollFor(
-      gridLinesFor(project, session.grid, input.view, geometry),
+      gridLinesFor(
+        project,
+        session.grid,
+        input.view,
+        geometry,
+        input.timelineDefaults,
+      ),
       notes,
       previews,
       previewLabel,
@@ -1413,11 +1439,20 @@ export function createSceneBuilder(): (input: SceneInput) => EditorScene {
       geometry,
       baseNotes,
     );
-    const bars = rulerBarsFor(project, input.view, geometry);
+    const bars = rulerBarsFor(
+      project,
+      input.view,
+      geometry,
+      input.timelineDefaults,
+    );
     const marks = rulerMarksFor(project, geometry);
     const loop = loopFor(session.loop, session.loopEnabled, geometry);
     const ruler = rulerFor(bars, marks, loop);
-    const editPosition = barBeatAt(project, session.editHead);
+    const editPosition = barBeatAt(
+      project,
+      session.editHead,
+      input.timelineDefaults,
+    );
     const areaLayout = editorAreaLayout(
       input.view,
       input.size,
@@ -1425,6 +1460,7 @@ export function createSceneBuilder(): (input: SceneInput) => EditorScene {
     );
     const viewportContext = {
       project,
+      timelineDefaults: input.timelineDefaults,
       editHead: session.editHead,
       view: input.view,
       size: input.size,

@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'vitest';
+import { timelineDefaults } from '../fixtures/timeline';
 import { NOOP_MIDI_INPUT_PORT } from '../fixtures/midi-input';
 import type {
   AudioPort,
@@ -169,6 +170,7 @@ function createRuntime(
   const project = options.initial?.project ?? createDefaultProject();
   const initial: EditorInitialState = deepFreeze({
     project,
+    timelineDefaults,
     createNewProject: createDefaultProject,
     session: options.initial?.session ?? createDefaultSession(project),
     view: options.initial?.view ?? createDefaultViewConfig(),

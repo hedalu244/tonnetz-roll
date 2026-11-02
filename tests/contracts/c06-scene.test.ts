@@ -24,6 +24,7 @@ import {
   DEFAULT_MIDI_REFERENCE,
 } from '../../src/composition/defaults';
 import { deepFreeze } from '../fixtures/project';
+import { timelineDefaults } from '../fixtures/timeline';
 
 const SIZE = Object.freeze({ width: 1000, height: 600 });
 
@@ -51,6 +52,7 @@ function makeInput(
 ): SceneInput {
   return {
     project,
+    timelineDefaults,
     session: createDefaultSession(project),
     previews: [],
     hiddenNoteIds: [],
@@ -76,6 +78,37 @@ function keyFor(scene: ReturnType<typeof buildScene>, midi: number) {
 }
 
 describe('C06 scene', () => {
+  test('shows default meter bars without implicit ruler marks', () => {
+    const project = deepFreeze(createDefaultProject());
+    const input = makeInput(project);
+    const scene = sceneWith(input);
+    expect(scene.ruler.bars[0]).toMatchObject({ tick: 0, bar: 1, label: '1' });
+    expect(
+      scene.roll.gridLines.some(
+        ({ tick, kind }) => tick === 0 && kind === 'bar',
+      ),
+    ).toBe(true);
+    expect(scene.ruler.marks).toEqual([]);
+
+    const changed = deepFreeze({
+      ...project,
+      meterMap: [{ at: 3840 as Tick, numerator: 3, denominator: 4 }],
+    });
+    const changedSession = {
+      ...createDefaultSession(changed),
+      viewport: {
+        ...createDefaultSession(changed).viewport,
+        pixelsPerTick: 0.05,
+      },
+    };
+    const changedScene = sceneWith(
+      makeInput(changed, { session: changedSession }),
+    );
+    expect(
+      changedScene.ruler.marks.map(({ tick, kind }) => ({ tick, kind })),
+    ).toEqual([{ tick: 3840, kind: 'meter' }]);
+  });
+
   test('keeps scrollbar rectangles separate from the four editor areas', () => {
     const input = deepFreeze(makeInput());
     const scene = buildScene(input);
@@ -1025,13 +1058,13 @@ describe('C06 scene', () => {
     const project = deepFreeze({
       ...base,
       tempoMap: [
-        base.tempoMap[0]!,
+        { at: 0 as Tick, microsecondsPerQuarter: 500_000 },
         { at: 960 as Tick, microsecondsPerQuarter: 400_000 },
         { at: 1920 as Tick, microsecondsPerQuarter: 487_000 },
         { at: 40_000 as Tick, microsecondsPerQuarter: 300_000 },
       ],
       meterMap: [
-        base.meterMap[0]!,
+        { at: 0 as Tick, numerator: 4, denominator: 4 },
         { at: 1920 as Tick, numerator: 3, denominator: 4 },
         { at: 40_000 as Tick, numerator: 5, denominator: 8 },
       ],

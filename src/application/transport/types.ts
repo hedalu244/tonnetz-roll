@@ -7,6 +7,7 @@ import type {
   TrackId,
 } from '../../core/model';
 import type { LoopRange } from '../editor';
+import type { TimelineDefaults } from '../../core/timeline';
 
 export type PlaybackPlanEntry = Readonly<{
   note: Note;
@@ -26,6 +27,7 @@ export type TransportState =
       firstPass: number;
       startSeconds: number;
       project: Project;
+      timelineDefaults: TimelineDefaults;
       plan: readonly PlaybackPlanEntry[];
       transportEnd: AudioSeconds;
       loop: Readonly<{

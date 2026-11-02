@@ -357,6 +357,7 @@ export function createEditor(
       stepInputActions?.previews(stepInput, geometry.tonnetz) ?? [];
     return buildFrameScene({
       project: editor.project,
+      timelineDefaults: initial.timelineDefaults,
       session,
       previews: Object.freeze([...gesturePreviews(gesture), ...stepPreviews]),
       hiddenNoteIds: gestureHiddenNoteIds(gesture),
@@ -372,13 +373,26 @@ export function createEditor(
   }
 
   function makeSnapshot(): AppSnapshot {
-    const grid = gridMap(editor.project, editor.session.grid);
-    const headTempo = tempoAt(editor.project, editor.session.editHead);
+    const grid = gridMap(
+      editor.project,
+      editor.session.grid,
+      initial.timelineDefaults,
+    );
+    const headTempo = tempoAt(
+      editor.project,
+      editor.session.editHead,
+      initial.timelineDefaults,
+    );
     const headMeterTick = barLineAtOrBefore(
       editor.project,
       editor.session.editHead,
+      initial.timelineDefaults,
     );
-    const headMeter = meterAt(editor.project, headMeterTick);
+    const headMeter = meterAt(
+      editor.project,
+      headMeterTick,
+      initial.timelineDefaults,
+    );
     return Object.freeze({
       editor,
       scene: makeScene(),
@@ -544,6 +558,7 @@ export function createEditor(
   function viewportContext() {
     return {
       project: editor.project,
+      timelineDefaults: initial.timelineDefaults,
       editHead: editor.session.editHead,
       view: initial.view,
       size,

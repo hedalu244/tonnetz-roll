@@ -121,6 +121,7 @@ export function createProjectFile(
     };
     const viewport = clampViewport(session.viewport, {
       project,
+      timelineDefaults: context.initial.timelineDefaults,
       editHead,
       view: context.initial.view,
       size: context.size,

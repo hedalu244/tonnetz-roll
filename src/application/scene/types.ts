@@ -19,6 +19,7 @@ import type {
 import type { EditorSession, SceneSize, ScrollExtent } from '../editor';
 import type { MidiPitchReference } from '../../core/pitch';
 import type { ViewConfig } from '../config';
+import type { TimelineDefaults } from '../../core/timeline';
 
 export type EditorArea = 'tonnetz' | 'keyboard' | 'roll' | 'velocity' | 'ruler';
 export type { SceneSize } from '../editor';
@@ -34,6 +35,7 @@ export type NotePreview = Readonly<{
 
 export type SceneInput = Readonly<{
   project: Project;
+  timelineDefaults: TimelineDefaults;
   session: EditorSession;
   previews: readonly NotePreview[];
   hiddenNoteIds: readonly NoteId[];

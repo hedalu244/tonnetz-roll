@@ -8,6 +8,7 @@ import {
 } from '../../src/composition/defaults';
 import type { Tick } from '../../src/core/model';
 import { deepFreeze } from '../fixtures/project';
+import { timelineDefaults } from '../fixtures/timeline';
 
 describe('C12 viewport properties', () => {
   test('pitch zoom always returns a valid scale and scroll position', () => {
@@ -17,6 +18,7 @@ describe('C12 viewport properties', () => {
     const session = createDefaultSession(project);
     const context = deepFreeze({
       project,
+      timelineDefaults,
       editHead: 0 as Tick,
       view,
       size,

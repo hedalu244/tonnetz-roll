@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'vitest';
+import { timelineDefaults } from '../fixtures/timeline';
 import { NOOP_MIDI_INPUT_PORT } from '../fixtures/midi-input';
 import type { AudioPort, TimerPort } from '../../src/ports';
 import {
@@ -57,6 +58,7 @@ const SIZE = Object.freeze({ width: 1100, height: 640 });
 function context(project = createDefaultProject()) {
   return deepFreeze({
     project,
+    timelineDefaults,
     editHead: 0 as Tick,
     view: createDefaultViewConfig(),
     size: SIZE,
@@ -133,6 +135,7 @@ function createRuntime(
   const project = overrides.project ?? createDefaultProject();
   const initial: EditorInitialState = deepFreeze({
     project,
+    timelineDefaults,
     createNewProject: createDefaultProject,
     session: overrides.session ?? createDefaultSession(project),
     view: overrides.view ?? createDefaultViewConfig(),
@@ -203,6 +206,15 @@ async function flushMicrotasks(): Promise<void> {
 }
 
 describe('C12 viewport', () => {
+  test('clamps and fits a viewport when the meter map is empty', () => {
+    const project = deepFreeze(createDefaultProject());
+    expect(project.meterMap).toEqual([]);
+    const input = context(project);
+    const viewport = createDefaultSession(project).viewport;
+    expect(clampViewport(viewport, input).ok).toBe(true);
+    expect(fitViewportToSong(viewport, input, null).ok).toBe(true);
+  });
+
   test('clamps pitch scrolling when the velocity lane is hidden or shown', () => {
     const project = createDefaultProject();
     const view = createDefaultViewConfig();

@@ -17,6 +17,7 @@ import {
   DEFAULT_MIDI_REFERENCE,
 } from '../../src/composition/defaults';
 import { deepFreeze } from '../fixtures/project';
+import { timelineDefaults } from '../fixtures/timeline';
 
 const SIZE = Object.freeze({ width: 1000, height: 600 });
 const C4 = Object.freeze({ u: 0, v: 0 });
@@ -46,6 +47,7 @@ function makeInput(
 ): SceneInput {
   return {
     project,
+    timelineDefaults,
     session: createDefaultSession(project),
     previews: [],
     hiddenNoteIds: [],

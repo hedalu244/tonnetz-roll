@@ -4,6 +4,7 @@ export type {
   GridMap,
   GridSpec,
   TimeGridLine,
+  TimelineDefaults,
 } from './types';
 export {
   gridCellAt,
@@ -22,6 +23,7 @@ export {
 export {
   createActiveNoteIndex,
   activeNotesAt,
+  effectiveMeterMap,
   barLineAfter,
   barLineAtOrBefore,
   barLineBefore,

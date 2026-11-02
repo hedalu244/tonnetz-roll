@@ -1,5 +1,5 @@
 import type { MeterPoint, Note, Project, TempoPoint, Tick } from '../model';
-import type { BarBeat, TimeGridLine } from './types';
+import type { BarBeat, TimeGridLine, TimelineDefaults } from './types';
 
 type MeterSegment = Readonly<{
   point: MeterPoint;
@@ -13,20 +13,54 @@ function nonNegative(value: number): number {
   return Number.isNaN(value) ? 0 : Math.max(0, value);
 }
 
-export function tempoAt(project: Project, tick: number): TempoPoint {
+function effectiveTempoMap(
+  project: Project,
+  defaults: TimelineDefaults,
+): readonly TempoPoint[] {
+  const first = project.tempoMap[0];
+  if (first !== undefined && first.at === 0) return project.tempoMap;
+  return Object.freeze([
+    Object.freeze({ at: 0 as Tick, ...defaults.tempo }),
+    ...project.tempoMap,
+  ]);
+}
+
+export function effectiveMeterMap(
+  project: Project,
+  defaults: TimelineDefaults,
+): readonly MeterPoint[] {
+  const first = project.meterMap[0];
+  if (first !== undefined && first.at === 0) return project.meterMap;
+  return Object.freeze([
+    Object.freeze({ at: 0 as Tick, ...defaults.meter }),
+    ...project.meterMap,
+  ]);
+}
+
+export function tempoAt(
+  project: Project,
+  tick: number,
+  defaults: TimelineDefaults,
+): TempoPoint {
   const target = nonNegative(tick);
-  let selected = project.tempoMap[0]!;
-  for (const point of project.tempoMap) {
+  const tempoMap = effectiveTempoMap(project, defaults);
+  let selected = tempoMap[0]!;
+  for (const point of tempoMap) {
     if (point.at > target) break;
     selected = point;
   }
   return selected;
 }
 
-export function meterAt(project: Project, tick: number): MeterPoint {
+export function meterAt(
+  project: Project,
+  tick: number,
+  defaults: TimelineDefaults,
+): MeterPoint {
   const target = nonNegative(tick);
-  let selected = project.meterMap[0]!;
-  for (const point of project.meterMap) {
+  const meterMap = effectiveMeterMap(project, defaults);
+  let selected = meterMap[0]!;
+  for (const point of meterMap) {
     if (point.at > target) break;
     selected = point;
   }
@@ -137,14 +171,19 @@ export function createActiveNoteIndex(notes: readonly Note[]): ActiveNoteIndex {
   };
 }
 
-export function tickToSeconds(project: Project, tick: number): number {
+export function tickToSeconds(
+  project: Project,
+  tick: number,
+  defaults: TimelineDefaults,
+): number {
   const target = nonNegative(tick);
   let elapsed = 0;
+  const tempoMap = effectiveTempoMap(project, defaults);
 
-  for (let index = 0; index < project.tempoMap.length; index += 1) {
-    const point = project.tempoMap[index];
+  for (let index = 0; index < tempoMap.length; index += 1) {
+    const point = tempoMap[index];
     if (point === undefined) continue;
-    const next = project.tempoMap[index + 1];
+    const next = tempoMap[index + 1];
     const segmentEnd = next === undefined ? target : Math.min(target, next.at);
     const segmentTicks = Math.max(0, segmentEnd - point.at);
     elapsed +=
@@ -155,14 +194,19 @@ export function tickToSeconds(project: Project, tick: number): number {
   return elapsed;
 }
 
-export function secondsToTick(project: Project, seconds: number): number {
+export function secondsToTick(
+  project: Project,
+  seconds: number,
+  defaults: TimelineDefaults,
+): number {
   const target = nonNegative(seconds);
   let elapsed = 0;
+  const tempoMap = effectiveTempoMap(project, defaults);
 
-  for (let index = 0; index < project.tempoMap.length; index += 1) {
-    const point = project.tempoMap[index];
+  for (let index = 0; index < tempoMap.length; index += 1) {
+    const point = tempoMap[index];
     if (point === undefined) continue;
-    const next = project.tempoMap[index + 1];
+    const next = tempoMap[index + 1];
     const secondsPerTick =
       point.microsecondsPerQuarter / (project.ppq * 1_000_000);
     if (next === undefined)
@@ -192,10 +236,14 @@ export function lastNoteEnd(project: Project): number {
   return result;
 }
 
-function meterSegments(project: Project): readonly MeterSegment[] {
+function meterSegments(
+  project: Project,
+  defaults: TimelineDefaults,
+): readonly MeterSegment[] {
   let firstBar = 1;
+  const meterMap = effectiveMeterMap(project, defaults);
 
-  return project.meterMap.map((point, index, points) => {
+  return meterMap.map((point, index, points) => {
     const next = points[index + 1];
     const beatLength = (project.ppq * 4) / point.denominator;
     const barLength = beatLength * point.numerator;
@@ -228,10 +276,15 @@ function meterSegmentAt(
   return selected!;
 }
 
-function barLine(project: Project, tick: Tick, inclusive: boolean): Tick {
+function barLine(
+  project: Project,
+  tick: Tick,
+  inclusive: boolean,
+  defaults: TimelineDefaults,
+): Tick {
   const target = nonNegative(tick);
   if (target === 0) return 0 as Tick;
-  const segments = meterSegments(project);
+  const segments = meterSegments(project, defaults);
   let segment = segments[0];
   for (const candidate of segments) {
     if (inclusive ? candidate.point.at > target : candidate.point.at >= target)
@@ -253,17 +306,29 @@ function barLine(project: Project, tick: Tick, inclusive: boolean): Tick {
   return Math.max(0, Math.round(previous)) as Tick;
 }
 
-export function barLineAtOrBefore(project: Project, tick: Tick): Tick {
-  return barLine(project, tick, true);
+export function barLineAtOrBefore(
+  project: Project,
+  tick: Tick,
+  defaults: TimelineDefaults,
+): Tick {
+  return barLine(project, tick, true, defaults);
 }
 
-export function barLineBefore(project: Project, tick: Tick): Tick {
-  return barLine(project, tick, false);
+export function barLineBefore(
+  project: Project,
+  tick: Tick,
+  defaults: TimelineDefaults,
+): Tick {
+  return barLine(project, tick, false, defaults);
 }
 
-export function barLineAfter(project: Project, tick: Tick): Tick {
+export function barLineAfter(
+  project: Project,
+  tick: Tick,
+  defaults: TimelineDefaults,
+): Tick {
   const target = nonNegative(tick);
-  const segment = meterSegmentAt(meterSegments(project), target);
+  const segment = meterSegmentAt(meterSegments(project, defaults), target);
   const elapsed = target - segment.point.at;
   const bars = Math.floor(elapsed / segment.barLength) + 1;
   return Math.min(
@@ -284,10 +349,14 @@ function barBeatAtSegment(segment: MeterSegment, tick: number): BarBeat {
   };
 }
 
-export function barBeatAt(project: Project, tick: number): BarBeat {
+export function barBeatAt(
+  project: Project,
+  tick: number,
+  defaults: TimelineDefaults,
+): BarBeat {
   const target = nonNegative(tick);
   return barBeatAtSegment(
-    meterSegmentAt(meterSegments(project), target),
+    meterSegmentAt(meterSegments(project, defaults), target),
     target,
   );
 }
@@ -296,13 +365,14 @@ export function timeGridLines(
   project: Project,
   fromTick: number,
   toTick: number,
+  defaults: TimelineDefaults,
 ): readonly TimeGridLine[] {
   const from = nonNegative(fromTick);
   const to = nonNegative(toTick);
   if (to <= from) return [];
 
   const lines: TimeGridLine[] = [];
-  for (const segment of meterSegments(project)) {
+  for (const segment of meterSegments(project, defaults)) {
     if (segment.end <= from || segment.point.at >= to) continue;
 
     const firstBeat = Math.max(

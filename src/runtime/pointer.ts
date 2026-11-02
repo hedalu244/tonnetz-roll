@@ -346,7 +346,11 @@ export function createPointer(
   ): SnapPolicy {
     return {
       enabled: context.editor.session.snapEnabled && !alt,
-      grid: gridMap(context.editor.project, context.editor.session.grid),
+      grid: gridMap(
+        context.editor.project,
+        context.editor.session.grid,
+        context.initial.timelineDefaults,
+      ),
       rounding,
     };
   }
@@ -494,7 +498,11 @@ export function createPointer(
       clickSelection,
       pixelsPerTick: scene.geometry.timeAxis.pixelsPerTick,
       rowHeight: scene.geometry.pitchAxis.pixelsPerOctave / 12,
-      grid: gridMap(context.editor.project, context.editor.session.grid),
+      grid: gridMap(
+        context.editor.project,
+        context.editor.session.grid,
+        context.initial.timelineDefaults,
+      ),
       snapEnabled: context.editor.session.snapEnabled,
       minDuration: minDuration.value,
       dragThresholdPx: context.initial.interaction.dragThresholdPx,

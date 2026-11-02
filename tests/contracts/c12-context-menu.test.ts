@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'vitest';
+import { timelineDefaults } from '../fixtures/timeline';
 import { NOOP_MIDI_INPUT_PORT } from '../fixtures/midi-input';
 import type { EditorController } from '../../src/application/interaction';
 import type { AudioPort, TimerPort } from '../../src/ports';
@@ -59,6 +60,7 @@ function runtime(selection: readonly string[] = []): EditorController {
   if (!time.ok) throw new Error('zero is a valid audio time');
   const initial: EditorInitialState = deepFreeze({
     project,
+    timelineDefaults,
     createNewProject: createDefaultProject,
     session: {
       ...createDefaultSession(project),

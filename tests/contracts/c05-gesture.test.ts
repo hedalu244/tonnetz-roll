@@ -7,7 +7,7 @@ import {
   type Tick,
 } from '../../src/core/model';
 import { type DurationPolicy } from '../../src/core/geometry';
-import { gridMap } from '../../src/core/timeline';
+import { gridMapWithDefaults as gridMap } from '../fixtures/timeline';
 import {
   gestureHead,
   gesturePreviews,

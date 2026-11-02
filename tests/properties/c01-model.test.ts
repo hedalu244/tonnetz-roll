@@ -62,7 +62,7 @@ const projectArbitrary = fc
     ),
   })
   .map(({ title, ppq, tuning, noteValues }) => ({
-    schemaVersion: 3,
+    schemaVersion: 4,
     title,
     ppq,
     space: {
@@ -98,6 +98,7 @@ const projectArbitrary = fc
     })),
     tempoMap: [{ at: 0, microsecondsPerQuarter: 500000 }],
     meterMap: [{ at: 0, numerator: 4, denominator: 4 }],
+    scaleMap: [],
   }));
 
 test('any generated valid project validates to an equal independent value', () => {

@@ -15,7 +15,7 @@ import {
 } from '../../src/composition/defaults';
 import { makeNoteId } from '../../src/core/model';
 import type { Tick } from '../../src/core/model';
-import { gridMap } from '../../src/core/timeline';
+import { gridMapWithDefaults as gridMap } from '../fixtures/timeline';
 import type { MidiInputEvent } from '../../src/ports';
 import { deepFreeze } from '../fixtures/project';
 

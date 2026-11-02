@@ -1,8 +1,21 @@
 import { describe, expect, test } from 'vitest';
 import fc from 'fast-check';
 import type { Tick } from '../../src/core/model';
-import { secondsToTick, tickToSeconds } from '../../src/core/timeline';
+import {
+  secondsToTick as secondsToTickApi,
+  tickToSeconds as tickToSecondsApi,
+} from '../../src/core/timeline';
 import { createProject, deepFreeze } from '../fixtures/project';
+import { timelineDefaults } from '../fixtures/timeline';
+
+const tickToSeconds = (
+  project: Parameters<typeof tickToSecondsApi>[0],
+  tick: number,
+) => tickToSecondsApi(project, tick, timelineDefaults);
+const secondsToTick = (
+  project: Parameters<typeof secondsToTickApi>[0],
+  seconds: number,
+) => secondsToTickApi(project, seconds, timelineDefaults);
 
 describe('C07 tempo properties', () => {
   test('round-trips ticks and increases elapsed seconds for increasing ticks', () => {

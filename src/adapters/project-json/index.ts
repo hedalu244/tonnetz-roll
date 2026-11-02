@@ -60,6 +60,13 @@ function migrateProjectV2ToV3(input: unknown): unknown {
   return { ...project, schemaVersion: 3, tracks, conductorEvents: [] };
 }
 
+function migrateProjectV3ToV4(input: unknown): unknown {
+  if (typeof input !== 'object' || input === null || Array.isArray(input))
+    return input;
+  const project = input as Record<string, unknown>;
+  return { ...project, schemaVersion: 4, scaleMap: [] };
+}
+
 function loadError(
   code: ProjectLoadError['code'],
   message: string,
@@ -88,7 +95,8 @@ export const decodeProject: ProjectDecoder = (text) => {
   if (
     envelope.data.formatVersion !== 1 &&
     envelope.data.formatVersion !== 2 &&
-    envelope.data.formatVersion !== 3
+    envelope.data.formatVersion !== 3 &&
+    envelope.data.formatVersion !== 4
   ) {
     return loadError('UnknownVersion', '対応していないプロジェクト形式です。');
   }
@@ -99,6 +107,8 @@ export const decodeProject: ProjectDecoder = (text) => {
       projectInput = migrateProjectV1ToV2(projectInput);
     projectInput = migrateProjectV2ToV3(projectInput);
   }
+  if (envelope.data.formatVersion <= 3)
+    projectInput = migrateProjectV3ToV4(projectInput);
   const projectResult = validateProject(projectInput);
   if (!projectResult.ok) {
     return loadError(
@@ -159,7 +169,7 @@ export const encodeProject: ProjectEncoder = (
   try {
     return Object.freeze({
       ok: true,
-      value: JSON.stringify({ formatVersion: 3, project, trackViews }, null, 2),
+      value: JSON.stringify({ formatVersion: 4, project, trackViews }, null, 2),
     });
   } catch {
     return Object.freeze({

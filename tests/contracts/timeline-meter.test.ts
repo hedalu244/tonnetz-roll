@@ -2,19 +2,47 @@ import { describe, expect, test } from 'vitest';
 import type { MeterPoint, TempoPoint, Tick } from '../../src/core/model';
 import { makeTick } from '../../src/core/model';
 import {
-  barBeatAt,
-  barLineAfter,
-  barLineAtOrBefore,
-  barLineBefore,
-  timeGridLines,
-  meterAt,
-  tempoAt,
+  barBeatAt as barBeatAtApi,
+  barLineAfter as barLineAfterApi,
+  barLineAtOrBefore as barLineAtOrBeforeApi,
+  barLineBefore as barLineBeforeApi,
+  timeGridLines as timeGridLinesApi,
+  gridLinesIn,
+  meterAt as meterAtApi,
+  tempoAt as tempoAtApi,
+  effectiveMeterMap,
   withMeterPoint,
   withTempoPoint,
   withoutMeterPoint,
   withoutTempoPoint,
 } from '../../src/core/timeline';
 import { createProject, deepFreeze } from '../fixtures/project';
+import { timelineDefaults } from '../fixtures/timeline';
+import { gridMapWithDefaults } from '../fixtures/timeline';
+
+const tempoAt = (project: Parameters<typeof tempoAtApi>[0], tick: number) =>
+  tempoAtApi(project, tick, timelineDefaults);
+const meterAt = (project: Parameters<typeof meterAtApi>[0], tick: number) =>
+  meterAtApi(project, tick, timelineDefaults);
+const barBeatAt = (project: Parameters<typeof barBeatAtApi>[0], tick: number) =>
+  barBeatAtApi(project, tick, timelineDefaults);
+const barLineAtOrBefore = (
+  project: Parameters<typeof barLineAtOrBeforeApi>[0],
+  tick: Tick,
+) => barLineAtOrBeforeApi(project, tick, timelineDefaults);
+const barLineBefore = (
+  project: Parameters<typeof barLineBeforeApi>[0],
+  tick: Tick,
+) => barLineBeforeApi(project, tick, timelineDefaults);
+const barLineAfter = (
+  project: Parameters<typeof barLineAfterApi>[0],
+  tick: Tick,
+) => barLineAfterApi(project, tick, timelineDefaults);
+const timeGridLines = (
+  project: Parameters<typeof timeGridLinesApi>[0],
+  from: number,
+  to: number,
+) => timeGridLinesApi(project, from, to, timelineDefaults);
 
 function projectWithMeter(
   ppq: number,
@@ -118,6 +146,22 @@ describe('timeline meter positions', () => {
     expect(Object.isFrozen(tempoReplaced)).toBe(true);
     expect(Object.isFrozen(tempoReplaced[0])).toBe(true);
     expect(Object.isFrozen(meterReplaced)).toBe(true);
+  });
+
+  test('adds and removes points from empty maps', () => {
+    const tempoAdded = withTempoPoint([], {
+      at: tick(480),
+      microsecondsPerQuarter: 400_000,
+    });
+    const meterAdded = withMeterPoint([], {
+      at: tick(480),
+      numerator: 3,
+      denominator: 4,
+    });
+    expect(tempoAdded).toEqual([{ at: 480, microsecondsPerQuarter: 400_000 }]);
+    expect(meterAdded).toEqual([{ at: 480, numerator: 3, denominator: 4 }]);
+    expect(withoutTempoPoint(tempoAdded, tick(480))).toEqual([]);
+    expect(withoutMeterPoint(meterAdded, tick(480))).toEqual([]);
   });
 
   test('finds the strict previous and next bar lines across meter changes', () => {
@@ -255,5 +299,63 @@ describe('timeline meter positions', () => {
       { tick: 1920, kind: 'beat', bar: 1, beat: 3 },
       { tick: 2880, kind: 'beat', bar: 1, beat: 4 },
     ]);
+  });
+
+  test('derives default and delayed meter segments without changing the project', () => {
+    const empty = deepFreeze(createProject({ meterMap: [] }));
+    const derived = effectiveMeterMap(empty, timelineDefaults);
+    expect(derived).toEqual([{ at: 0, numerator: 4, denominator: 4 }]);
+    expect(barLineAtOrBefore(empty, tick(3839))).toBe(0);
+    expect(barLineAtOrBefore(empty, tick(3840))).toBe(3840);
+    expect(
+      timeGridLines(empty, 0, 3841).map(({ tick: at, kind }) => [at, kind]),
+    ).toEqual([
+      [0, 'bar'],
+      [960, 'beat'],
+      [1920, 'beat'],
+      [2880, 'beat'],
+      [3840, 'bar'],
+    ]);
+
+    const delayed = projectWithMeter(960, [
+      { at: 3840, numerator: 3, denominator: 4 },
+    ]);
+    expect(barBeatAt(delayed, 3839)).toEqual({
+      bar: 1,
+      beat: 4,
+      tickInBeat: 959,
+    });
+    expect(barBeatAt(delayed, 3840)).toEqual({
+      bar: 2,
+      beat: 1,
+      tickInBeat: 0,
+    });
+    expect(barBeatAt(delayed, 6720)).toEqual({
+      bar: 3,
+      beat: 1,
+      tickInBeat: 0,
+    });
+    const timeBars = timeGridLines(delayed, 0, 6721)
+      .filter(({ kind }) => kind === 'bar')
+      .map(({ tick: at }) => at);
+    const gridBars = gridLinesIn(
+      gridMapWithDefaults(delayed, {
+        noteQuarters: 4,
+        kind: 'straight',
+        swing: 0,
+      }),
+      0,
+      6721,
+    );
+    expect(timeBars).toEqual([0, 3840, 6720]);
+    expect(gridBars).toEqual(timeBars);
+    expect(empty.meterMap).toEqual([]);
+  });
+
+  test('reuses a meter map that already starts at zero', () => {
+    const project = projectWithMeter(960, [
+      { at: 0, numerator: 4, denominator: 4 },
+    ]);
+    expect(effectiveMeterMap(project, timelineDefaults)).toBe(project.meterMap);
   });
 });

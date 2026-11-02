@@ -21,6 +21,7 @@ import {
   DEFAULT_MIDI_REFERENCE,
 } from '../../src/composition/defaults';
 import { deepFreeze } from '../fixtures/project';
+import { timelineDefaults } from '../fixtures/timeline';
 
 const SIZE = Object.freeze({ width: 1000, height: 600 });
 
@@ -97,6 +98,7 @@ describe('C06 scene builder', () => {
   const baseSession = createDefaultSession(project);
   const base = frozenInput({
     project,
+    timelineDefaults,
     session: {
       ...baseSession,
       trackViews: {

@@ -10,7 +10,7 @@ import type {
 
 export function createProject(overrides: Partial<Project> = {}): Project {
   const project: Project = {
-    schemaVersion: 3,
+    schemaVersion: 4,
     title: 'Fixture project',
     ppq: 960,
     space: {
@@ -54,6 +54,7 @@ export function createProject(overrides: Partial<Project> = {}): Project {
     ],
     tempoMap: [{ at: 0 as Tick, microsecondsPerQuarter: 500000 }],
     meterMap: [{ at: 0 as Tick, numerator: 4, denominator: 4 }],
+    scaleMap: [],
   };
 
   return { ...project, ...overrides };

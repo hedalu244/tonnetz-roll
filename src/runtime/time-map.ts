@@ -38,8 +38,11 @@ export function createTimeMap(
     }
     const currentBpm =
       60_000_000 /
-      tempoAt(context.editor.project, context.editor.session.editHead)
-        .microsecondsPerQuarter;
+      tempoAt(
+        context.editor.project,
+        context.editor.session.editHead,
+        context.initial.timelineDefaults,
+      ).microsecondsPerQuarter;
     if (currentBpm === bpm) return;
     const point: TempoPoint = Object.freeze({
       at: context.editor.session.editHead,
@@ -79,8 +82,13 @@ export function createTimeMap(
     const at = barLineAtOrBefore(
       context.editor.project,
       context.editor.session.editHead,
+      context.initial.timelineDefaults,
     );
-    const current = meterAt(context.editor.project, at);
+    const current = meterAt(
+      context.editor.project,
+      at,
+      context.initial.timelineDefaults,
+    );
     if (current.numerator === numerator && current.denominator === denominator)
       return;
     const point: MeterPoint = Object.freeze({ at, numerator, denominator });
@@ -95,6 +103,7 @@ export function createTimeMap(
     const at = barLineAtOrBefore(
       context.editor.project,
       context.editor.session.editHead,
+      context.initial.timelineDefaults,
     );
     if (
       at === 0 ||
