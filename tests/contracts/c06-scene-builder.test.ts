@@ -271,6 +271,19 @@ describe('C06 scene builder', () => {
     expect(second.ruler).toBe(first.ruler);
   });
 
+  test('keeps pitch rows when only notes change', () => {
+    const builder = createSceneBuilder();
+    const first = builder(base);
+    const changedProject = deepFreeze({
+      ...project,
+      notes: project.notes.map((note, index) =>
+        index === 0 ? { ...note, velocity: 95 as Note['velocity'] } : note,
+      ),
+    });
+    const second = builder(frozenInput({ ...base, project: changedProject }));
+    expect(second.pitchRows).toBe(first.pitchRows);
+  });
+
   test('refreshes scale and appearance colors without carrying cached styles forward', () => {
     const builder = createSceneBuilder();
     const sourceNote = project.notes[0]!;

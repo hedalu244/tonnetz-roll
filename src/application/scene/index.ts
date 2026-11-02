@@ -17,6 +17,7 @@ export type {
   SceneColorSegment,
   ScenePreview,
   ScenePreviewLabel,
+  SceneRowSegment,
   SceneTint,
   SceneSize,
   TonnetzEdge,

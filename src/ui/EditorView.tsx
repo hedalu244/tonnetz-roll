@@ -89,19 +89,43 @@ type PianoRowsProps = Readonly<{
 }>;
 
 const PianoRows = memo(function PianoRows({ rows }: PianoRowsProps) {
-  return rows.map((row) => (
+  return rows.flatMap((row) => [
     <rect
       key={`row-${row.midi}`}
-      className={`piano-row ${
-        row.black ? 'piano-row--dark' : 'piano-row--light'
-      }`}
+      className="piano-row"
       data-midi={row.midi}
       x={row.rect.x}
       y={row.rect.y}
       width={row.rect.width}
       height={row.rect.height}
-    />
-  ));
+      style={{ fill: 'none' }}
+    />,
+    ...row.colorSegments.flatMap((segment) => [
+      <rect
+        key={`row-fill-${row.midi}-${segment.from}-${segment.to}`}
+        className={`piano-row-segment ${
+          segment.inScale ? 'piano-row--light' : 'piano-row--dark'
+        }`}
+        data-midi={row.midi}
+        data-in-scale={segment.inScale}
+        x={segment.rect.x}
+        y={segment.rect.y}
+        width={segment.rect.width}
+        height={segment.rect.height}
+        style={{ fill: oklchCss(segment.style.fill), stroke: 'none' }}
+      />,
+      <rect
+        key={`row-tint-${row.midi}-${segment.from}-${segment.to}`}
+        className="piano-row-tint"
+        data-midi={row.midi}
+        x={segment.rect.x}
+        y={segment.rect.y}
+        width={segment.rect.width}
+        height={segment.rect.height}
+        style={{ fill: oklchCss(segment.style.tint) }}
+      />,
+    ]),
+  ]);
 });
 
 type TonnetzRowsProps = Readonly<{
@@ -113,19 +137,30 @@ const TonnetzRows = memo(function TonnetzRows({
   rows,
   area,
 }: TonnetzRowsProps) {
-  return rows.map((row) => (
+  return rows.flatMap((row) => [
     <rect
       key={`row-${row.midi}`}
       className={`tonnetz-row ${
-        row.black ? 'piano-row--dark' : 'piano-row--light'
+        row.inScale ? 'piano-row--light' : 'piano-row--dark'
       }`}
       data-midi={row.midi}
       x={area.x}
       y={row.rect.y}
       width={area.width}
       height={row.height}
-    />
-  ));
+      style={{ fill: oklchCss(row.style.fill) }}
+    />,
+    <rect
+      key={`row-tint-${row.midi}`}
+      className="tonnetz-row-tint"
+      data-midi={row.midi}
+      x={area.x}
+      y={row.rect.y}
+      width={area.width}
+      height={row.height}
+      style={{ fill: oklchCss(row.style.tint) }}
+    />,
+  ]);
 });
 
 type RollGridLinesProps = Readonly<{
@@ -242,7 +277,9 @@ const TonnetzNodeShape = memo(function TonnetzNodeShape({
           y={node.center.y}
           style={{
             fill: oklchCss(
-              node.glow === null ? node.style.label : node.glow.style.label,
+              node.glow?.style.label ??
+                node.previewGlow?.style.label ??
+                node.style.label,
             ),
           }}
         >
@@ -287,10 +324,12 @@ const KeyboardKeys = memo(function KeyboardKeys({ keys }: KeyboardKeysProps) {
 
 type KeyboardLabelsProps = Readonly<{
   keys: EditorScene['keyboard']['keys'];
+  bands: EditorScene['pitchBands'];
 }>;
 
 const KeyboardLabels = memo(function KeyboardLabels({
   keys,
+  bands,
 }: KeyboardLabelsProps) {
   return keys.map(
     (key) =>
@@ -298,9 +337,17 @@ const KeyboardLabels = memo(function KeyboardLabels({
         <text
           key={`label-${key.midi}`}
           className="keyboard-key-label"
+          data-midi={key.midi}
           x={key.rect.x}
           y={key.centerY}
-          style={{ fill: oklchCss(key.style.label) }}
+          style={{
+            fill: oklchCss(
+              bands.find((band) => band.midi === key.midi)?.glow?.style.label ??
+                bands.find((band) => band.midi === key.midi)?.previewGlow?.style
+                  .label ??
+                key.style.label,
+            ),
+          }}
         >
           {key.label}
         </text>
@@ -401,7 +448,7 @@ const KeyboardRegion = memo(function KeyboardRegion({
     <g className="keyboard-region" data-testid="keyboard-area">
       <KeyboardKeys keys={data.keys} />
       <PitchBands bands={pitchBands} area={area} name="keyboard" />
-      <KeyboardLabels keys={data.keys} />
+      <KeyboardLabels keys={data.keys} bands={pitchBands} />
     </g>
   );
 });

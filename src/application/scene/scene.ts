@@ -36,13 +36,18 @@ import {
 import { pitchToMidi, resolvePitch, scalePitchClasses } from '../../core/pitch';
 import type { EditorSession } from '../editor';
 import type { ScaleSegment, TimelineDefaults } from '../../core/timeline';
-import { resolveNoteStyle, resolvePitchClassStyle } from '../config';
+import {
+  resolveNoteStyle,
+  resolvePitchClassStyle,
+  resolveRowStyle,
+} from '../config';
 import type {
   NoteStyle,
   NoteStyleInput,
   PitchClassStyle,
   PitchClassStyleInput,
   ResolvedAppearance,
+  RowStyle,
   ViewConfig,
 } from '../config';
 import {
@@ -68,6 +73,7 @@ import type {
   SceneNoteRect,
   ScenePreview,
   ScenePreviewLabel,
+  SceneRowSegment,
   TonnetzEdge,
   TonnetzEdgeKind,
   TonnetzMetrics,
@@ -327,6 +333,7 @@ function noteColorIndex(project: Project, trackId: Note['trackId']): number {
 type SceneStyleResolver = Readonly<{
   note(input: NoteStyleInput): NoteStyle;
   pitchClass(input: PitchClassStyleInput): PitchClassStyle;
+  row(input: PitchClassStyleInput): RowStyle;
 }>;
 
 function createSceneStyleResolver(
@@ -334,6 +341,7 @@ function createSceneStyleResolver(
 ): SceneStyleResolver {
   const noteStyles = new Map<string, NoteStyle>();
   const pitchClassStyles = new Map<string, PitchClassStyle>();
+  const rowStyles = new Map<string, RowStyle>();
   const fallbackNote = Object.freeze({
     fill: appearance.theme.colors.text,
     glow: appearance.theme.colors.text,
@@ -380,7 +388,21 @@ function createSceneStyleResolver(
     pitchClassStyles.set(key, style);
     return style;
   };
-  return Object.freeze({ note, pitchClass });
+  const row = (input: PitchClassStyleInput): RowStyle => {
+    const key = `${input.pitchClass}:${Number(input.inScale)}`;
+    const cached = rowStyles.get(key);
+    if (cached !== undefined) return cached;
+    const resolved = resolveRowStyle(input, appearance);
+    const style = resolved.ok
+      ? resolved.value
+      : Object.freeze({
+          fill: appearance.theme.colors.rowDark,
+          tint: appearance.theme.colors.rowDark,
+        });
+    rowStyles.set(key, style);
+    return style;
+  };
+  return Object.freeze({ note, pitchClass, row });
 }
 
 function scaleClassLookup(): (scale: ScaleDefinition) => ReadonlySet<number> {
@@ -699,6 +721,9 @@ function buildPitchRowsAndKeys(
   pitchRowHeight: number,
   midiReference: SceneInput['midiReference'],
   scalePitchClasses: ReadonlySet<number>,
+  scaleMap: Project['scaleMap'],
+  timelineDefaults: TimelineDefaults,
+  pitchClassesForScale: (scale: ScaleDefinition) => ReadonlySet<number>,
   styles: SceneStyleResolver,
 ): Readonly<{ pitchRows: readonly PitchRow[]; keys: readonly KeyboardKey[] }> {
   const area = geometry.layout.roll;
@@ -707,6 +732,24 @@ function buildPitchRowsAndKeys(
   const whiteKeys: KeyboardKey[] = [];
   const blackKeys: KeyboardKey[] = [];
   const pitchRows: PitchRow[] = [];
+  const visibleStart = Math.max(0, geometry.timeAxis.originTick);
+  const visibleEnd =
+    visibleStart + area.width / geometry.timeAxis.pixelsPerTick;
+  const scaleResult = scaleSegments(
+    { scaleMap },
+    visibleStart as Tick,
+    visibleEnd as Tick,
+    timelineDefaults,
+  );
+  const timelineScales: readonly ScaleSegment[] = scaleResult.ok
+    ? scaleResult.value
+    : Object.freeze([
+        Object.freeze({
+          from: visibleStart as Tick,
+          to: visibleEnd as Tick,
+          scale: timelineDefaults.scale,
+        }),
+      ]);
 
   for (let midiNumber = MIDI_NOTE_MAX; midiNumber >= 0; midiNumber -= 1) {
     const midi = midiNumber as MidiNote;
@@ -721,14 +764,50 @@ function buildPitchRowsAndKeys(
       width: area.width,
       height,
     });
-    const row = Object.freeze({
-      midi,
-      y: centerY,
-      height,
-      black,
-      rect: rowRect,
-    });
-    if (intersecting(rowRect, area)) pitchRows.push(row);
+    const inScale = scalePitchClasses.has(pitchClass(midiNumber));
+    if (intersecting(rowRect, area)) {
+      const colorSegments: SceneRowSegment[] = timelineScales.flatMap(
+        (segment) => {
+          const from = Math.max(visibleStart, segment.from);
+          const to = Math.min(visibleEnd, segment.to);
+          if (to <= from) return [];
+          const segmentInScale = pitchClassesForScale(segment.scale).has(
+            pitchClass(midiNumber),
+          );
+          const clippedFrom = from as Tick;
+          const clippedTo = to as Tick;
+          return [
+            Object.freeze({
+              from: clippedFrom,
+              to: clippedTo,
+              rect: Object.freeze({
+                x: tickToX(geometry.timeAxis, clippedFrom),
+                y: rowRect.y,
+                width: (to - from) * geometry.timeAxis.pixelsPerTick,
+                height: rowRect.height,
+              }),
+              inScale: segmentInScale,
+              style: styles.row({
+                pitchClass: pitchClass(midiNumber),
+                inScale: segmentInScale,
+              }),
+            }),
+          ];
+        },
+      );
+      pitchRows.push(
+        Object.freeze({
+          midi,
+          y: centerY,
+          height,
+          black,
+          rect: rowRect,
+          inScale,
+          style: styles.row({ pitchClass: pitchClass(midiNumber), inScale }),
+          colorSegments: Object.freeze(colorSegments),
+        }),
+      );
+    }
 
     const top =
       midiNumber < MIDI_NOTE_MAX && isBlackKey(midiNumber + 1)
@@ -1522,6 +1601,9 @@ export function createSceneBuilder(): (input: SceneInput) => EditorScene {
       pitchRowHeight: number,
       midiReference: SceneInput['midiReference'],
       scalePitchClasses: ReadonlySet<number>,
+      scaleMap: Project['scaleMap'],
+      timelineDefaults: TimelineDefaults,
+      scaleLookup: typeof pitchClassesForScale,
       styles: SceneStyleResolver,
     ) =>
       buildPitchRowsAndKeys(
@@ -1529,6 +1611,9 @@ export function createSceneBuilder(): (input: SceneInput) => EditorScene {
         pitchRowHeight,
         midiReference,
         scalePitchClasses,
+        scaleMap,
+        timelineDefaults,
+        scaleLookup,
         styles,
       ),
   );
@@ -1738,6 +1823,9 @@ export function createSceneBuilder(): (input: SceneInput) => EditorScene {
       session.viewport.pitchRowHeight,
       input.midiReference,
       displayPitchClasses,
+      project.scaleMap,
+      input.timelineDefaults,
+      pitchClassesForScale,
       styles,
     );
     const keyboard = keyboardFor(pitch.keys);

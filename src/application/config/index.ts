@@ -24,6 +24,7 @@ export type {
   PitchClassStyle,
   PitchClassStyleInput,
   ResolvedAppearance,
+  RowStyle,
   ShortcutCommand,
   StyleError,
   ThemeColorToken,
@@ -44,4 +45,8 @@ export {
   resolveAppearance,
   resolveNoteAppearancePreset,
 } from './appearance';
-export { resolveNoteStyle, resolvePitchClassStyle } from './style';
+export {
+  resolveNoteStyle,
+  resolvePitchClassStyle,
+  resolveRowStyle,
+} from './style';

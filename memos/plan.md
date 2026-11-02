@@ -1026,9 +1026,9 @@ declare function gridSpanNear(map: GridMap, anchor: Tick, distance: number, dire
 declare function barLineBefore(project: Project, tick: Tick, defaults: TimelineDefaults): Tick;
 declare function barLineAfter(project: Project, tick: Tick, defaults: TimelineDefaults): Tick;
 declare function effectiveMeterMap(project: Project, defaults: TimelineDefaults): readonly MeterPoint[];
-declare function scaleAt(project: Project, tick: number, defaults: TimelineDefaults): Result<ScaleDefinition, ScaleError>;
+declare function scaleAt(project: Pick<Project, 'scaleMap'>, tick: number, defaults: TimelineDefaults): Result<ScaleDefinition, ScaleError>;
 declare function scaleSegments(
-  project: Project,
+  project: Pick<Project, 'scaleMap'>,
   from: Tick,
   to: Tick,
   defaults: TimelineDefaults
@@ -1048,6 +1048,8 @@ timelineはこのほかに、前後のグリッド線、範囲内の線の列挙
 位置のテンポ・拍子、小節・拍、グリッド、tickと秒の変換は `TimelineDefaults` を受け取り、最初の明示イベントまでの計算用区間を導出する。空配列でも全時刻を計算でき、曲途中から初めて指定される場合も、先頭イベントを過去へ遡って適用しない。計算用の区間をProjectへ戻さない。拍子の区間を列挙するSceneと表示範囲の計算は `effectiveMeterMap` を使う。表示・メトロノーム・ループ・シーク・音声予約は同じ導出規則を使う。時間軸の変化点の印は明示イベントだけから作る。
 
 `scaleAt` は有限・非負のtickを受け、再生ヘッドの小数tickも丸めず比較する。不正なtickと不正なマップは別のcodeで返す。`scaleSegments` は `[from, to)` をスケールが一定な半開区間へ分けて返し、`to` の変化点では長さ0の区間を作らない。
+
+スケール照会に必要な曲情報は `scaleMap` だけとし、Project全体もそのまま渡せる。背景の再利用はスケールマップと表示範囲・配色・既定値に依存し、ノートだけの編集で背景の区間を作り直さない。
 
 `SceneInput` はProject、`TimelineDefaults`、解決済みの配色、セッション、プレビューの列、隠すノート、編集中のベロシティ、範囲選択の矩形、表示ヘッド、再生ヘッド、表示設定、MIDIの基準、表示領域の寸法を持つ。プレビューは実ノートまたは入力既定値のベロシティを持つ。`EditorScene` はReactやSVGの型を含まない描画DTOである。`createSceneBuilder` は `buildScene` と同じ結果を返し、前回と同じ入力の部分を再利用する。
 
@@ -1385,6 +1387,8 @@ type ColorModulation = Readonly<{
   lightnessOffset: number;
   chromaScale: number;
 }>;
+
+type RowStyle = Readonly<{ fill: OklchValue; tint: OklchValue }>;
 type AppearancePreferences = Readonly<{
   themePreset: 'dark' | 'light';
   themeOverrides: ThemeOverrides;
@@ -1400,6 +1404,10 @@ type AppearancePreferences = Readonly<{
   glowModulation: ColorModulation;
   backgroundTintOpacity: number;
 }>;
+
+type NoteAppearance = Omit<AppearancePreferences, 'themePreset' | 'themeOverrides'>;
+type NoteAppearancePreset = 'classic' | 'pitch-lightness' | 'track-lightness';
+type NoteAppearancePresets = Readonly<Record<NoteAppearancePreset, NoteAppearance>>;
 ```
 
 `ThemeOverrides` は上記のテーマ色トークンを任意に指定するdeep readonlyな部分設定で、寸法や音楽データを含めない。パレットはCからBまでの添字で固定する。テーマ・パレットの編集はOKLCHのピッカー・数値入力とプレビューで行い、CSS文字列を設定の正本にしない。`l` と `alpha` は0〜1、`c` は0以上、`h` は角度として有限値を受け取り0以上360未満へ正規化する。減光比は0より大きく1未満、スケール外の彩度比と背景着色の不透明度は0〜1、ベロシティの最小明度比は0より大きく1以下とする。変調のL/C係数は0〜2、Lオフセットは−1〜1とし、変調後のLだけを0〜1にクランプする。NaN・Infinity・配列の過不足を拒否し、色域への変換は描画側に任せる。OKLCHの成分の意味は [CSS Color仕様](https://www.w3.org/TR/css-color-4/#specifying-oklab-oklch) に従う。

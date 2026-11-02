@@ -142,6 +142,128 @@ describe('C06 Scene scale-aware drawing DTOs', () => {
     expect(keyAt(boundary, 65).style).toEqual(nodeAt(boundary, 65).style);
   });
 
+  test('splits visible row backgrounds at scale changes and clips their rectangles', () => {
+    const project = deepFreeze({
+      ...createDefaultProject(),
+      scaleMap: [
+        { at: 1920 as Tick, scale: { fifths: -1, mode: 'major' as const } },
+      ],
+    });
+    const first = scene(input(project));
+    const b = first.pitchRows.find((row) => row.midi === 71);
+    const bb = first.pitchRows.find((row) => row.midi === 70);
+    if (b === undefined || bb === undefined)
+      throw new Error('visible B rows are missing');
+    const visibleEnd =
+      first.geometry.timeAxis.originTick +
+      first.geometry.layout.roll.width / first.geometry.timeAxis.pixelsPerTick;
+
+    expect(b.inScale).toBe(true);
+    expect(
+      b.colorSegments.map(({ from, to, inScale }) => [from, to, inScale]),
+    ).toEqual([
+      [0, 1920, true],
+      [1920, visibleEnd, false],
+    ]);
+    expect(bb.colorSegments.map(({ inScale }) => inScale)).toEqual([
+      false,
+      true,
+    ]);
+    for (const row of [b, bb]) {
+      for (const segment of row.colorSegments) {
+        expect(segment.to).toBeGreaterThan(segment.from);
+        expect(segment.rect.width).toBeGreaterThan(0);
+        expect(segment.rect.x).toBeGreaterThanOrEqual(
+          first.geometry.layout.roll.x,
+        );
+        expect(segment.rect.x + segment.rect.width).toBeLessThanOrEqual(
+          first.geometry.layout.roll.x +
+            first.geometry.layout.roll.width +
+            1e-8,
+        );
+      }
+    }
+  });
+
+  test('uses preceding scales at a scrolled left edge, handles exact boundaries, and supports empty maps', () => {
+    const base = createDefaultProject();
+    const project = deepFreeze({
+      ...base,
+      scaleMap: [
+        { at: 1920 as Tick, scale: { fifths: -1, mode: 'major' as const } },
+        { at: 4000 as Tick, scale: { fifths: 0, mode: 'major' as const } },
+      ],
+    });
+    const session = createDefaultSession(project);
+    const scrolled = scene(
+      input(project, {
+        session: {
+          ...session,
+          viewport: { ...session.viewport, scrollTick: 2400 as Tick },
+        },
+      }),
+    );
+    const b = scrolled.pitchRows.find((row) => row.midi === 71);
+    if (b === undefined) throw new Error('visible B row is missing');
+    expect(
+      b.colorSegments.map(({ from, to, inScale }) => [from, to, inScale]),
+    ).toEqual([
+      [2400, 4000, false],
+      [
+        4000,
+        2400 +
+          scrolled.geometry.layout.roll.width /
+            scrolled.geometry.timeAxis.pixelsPerTick,
+        true,
+      ],
+    ]);
+
+    const zoomed = scene(
+      input(project, {
+        session: {
+          ...session,
+          viewport: {
+            ...session.viewport,
+            scrollTick: 2400 as Tick,
+            pixelsPerTick: session.viewport.pixelsPerTick * 2,
+          },
+        },
+      }),
+    );
+    const zoomedB = zoomed.pitchRows.find((row) => row.midi === 71);
+    if (zoomedB === undefined) throw new Error('visible B row is missing');
+    expect(zoomedB.colorSegments.map(({ inScale }) => inScale)).toEqual([
+      false,
+      true,
+    ]);
+    expect(
+      zoomedB.colorSegments.at(-1)!.rect.x +
+        zoomedB.colorSegments.at(-1)!.rect.width,
+    ).toBeLessThanOrEqual(
+      zoomed.geometry.layout.roll.x + zoomed.geometry.layout.roll.width + 1e-8,
+    );
+
+    const exactBoundary = scene(
+      input(project, {
+        session: {
+          ...session,
+          viewport: { ...session.viewport, scrollTick: 4000 as Tick },
+        },
+      }),
+    );
+    const exactB = exactBoundary.pitchRows.find((row) => row.midi === 71);
+    if (exactB === undefined) throw new Error('visible B row is missing');
+    expect(exactB.colorSegments[0]?.from).toBe(4000);
+    expect(exactB.colorSegments[0]?.inScale).toBe(true);
+    expect(exactB.colorSegments.every(({ to, from }) => to > from)).toBe(true);
+
+    const empty = scene(input(base));
+    const defaultB = empty.pitchRows.find((row) => row.midi === 71);
+    if (defaultB === undefined) throw new Error('visible B row is missing');
+    expect(defaultB.colorSegments).toHaveLength(1);
+    expect(defaultB.colorSegments[0]?.inScale).toBe(true);
+  });
+
   test('splits notes at scale changes and dims each segment independently', () => {
     const fProject = scaledProject([
       note(createDefaultProject(), 'f', 65, 960, 1920),

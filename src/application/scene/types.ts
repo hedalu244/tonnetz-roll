@@ -22,6 +22,7 @@ import type {
   NoteStyle,
   OklchValue,
   PitchClassStyle,
+  RowStyle,
   ResolvedAppearance,
   ViewConfig,
 } from '../config';
@@ -130,6 +131,9 @@ export type PitchRow = Readonly<{
   height: number;
   black: boolean;
   rect: Rect;
+  inScale: boolean;
+  style: RowStyle;
+  colorSegments: readonly SceneRowSegment[];
 }>;
 
 export type SceneGridLine = Readonly<{
@@ -145,6 +149,14 @@ export type SceneColorSegment = Readonly<{
   to: Tick;
   rect: Rect;
   style: NoteStyle;
+}>;
+
+export type SceneRowSegment = Readonly<{
+  from: Tick;
+  to: Tick;
+  rect: Rect;
+  inScale: boolean;
+  style: RowStyle;
 }>;
 
 export type SceneNoteRect = Readonly<{

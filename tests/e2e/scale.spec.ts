@@ -28,6 +28,69 @@ test('edits the key signature from the toolbar and supports undo and redo', asyn
   );
 });
 
+test('renders time-split roll backgrounds, display-tick Tonnetz rows, and matching preview labels', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1600, height: 720 });
+  await page.goto('/');
+  await page.getByRole('button', { name: '次の小節へ' }).click();
+  await page.getByLabel('調', { exact: true }).selectOption('-1:major');
+
+  const bSegments = page.locator('.piano-row-segment[data-midi="71"]');
+  await expect(bSegments).toHaveCount(2);
+  await expect(bSegments.nth(0)).toHaveAttribute('data-in-scale', 'true');
+  await expect(bSegments.nth(1)).toHaveAttribute('data-in-scale', 'false');
+  const fills = await bSegments.evaluateAll((elements) =>
+    elements.map((element) => getComputedStyle(element).fill),
+  );
+  expect(fills[0]).not.toBe(fills[1]);
+  const tints = page.locator('.piano-row-tint[data-midi="71"]');
+  await expect(tints).toHaveCount(2);
+  const tintFills = await tints.evaluateAll((elements) =>
+    elements.map((element) => getComputedStyle(element).fill),
+  );
+  expect(tintFills.every((fill) => fill.includes('/ 0.12'))).toBe(true);
+  await expect(page.locator('.piano-row[data-midi="71"]')).toHaveCount(1);
+
+  const tonnetzB = page.locator('.tonnetz-row[data-midi="71"]');
+  await expect(tonnetzB).toHaveClass(/piano-row--dark/);
+  await page.getByRole('button', { name: '曲の先頭へ' }).click();
+  await expect(tonnetzB).toHaveClass(/piano-row--light/);
+
+  const cKey = page.locator(
+    '.keyboard-key--white[data-midi="60"] .keyboard-key-center',
+  );
+  const keyBounds = await cKey.boundingBox();
+  if (keyBounds === null) throw new Error('鍵盤の位置を取得できません。');
+  await page.mouse.move(
+    keyBounds.x + keyBounds.width / 2,
+    keyBounds.y + keyBounds.height / 2,
+  );
+  await page.mouse.down();
+  await page.mouse.move(
+    keyBounds.x + keyBounds.width / 2 + 40,
+    keyBounds.y + keyBounds.height / 2,
+    { steps: 3 },
+  );
+  await expect(page.locator('.piano-preview')).toBeVisible();
+  await expect(
+    page.locator(
+      '.pitch-band--keyboard[data-band-midi="60"][data-glow="preview"]',
+    ),
+  ).toBeVisible();
+  const keyboardLabel = page.locator('.keyboard-key-label[data-midi="60"]');
+  const tonnetzLabel = page
+    .locator('.tonnetz-node[data-midi="60"] .tonnetz-node-label')
+    .first();
+  await expect(keyboardLabel).toBeVisible();
+  await expect(tonnetzLabel).toBeVisible();
+  await expect(keyboardLabel).toHaveCSS(
+    'fill',
+    await tonnetzLabel.evaluate((element) => getComputedStyle(element).fill),
+  );
+  await page.mouse.up();
+});
+
 test('deletes a tick-zero key point and undo restores it', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.goto('/');

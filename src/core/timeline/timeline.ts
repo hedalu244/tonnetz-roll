@@ -35,7 +35,7 @@ function scaleError(code: ScaleError['code'], message: string): ScaleError {
 
 const validScaleMaps = new WeakMap<readonly ScalePoint[], boolean>();
 
-function validScaleMap(project: Project): boolean {
+function validScaleMap(project: Pick<Project, 'scaleMap'>): boolean {
   const scaleMap = project.scaleMap;
   if (!Array.isArray(scaleMap)) return false;
   const cached = validScaleMaps.get(scaleMap);
@@ -71,7 +71,7 @@ function validateScaleTick(tick: number): ScaleError | null {
 }
 
 export function scaleAt(
-  project: Project,
+  project: Pick<Project, 'scaleMap'>,
   tick: number,
   defaults: TimelineDefaults,
 ): Result<ScaleDefinition, ScaleError> {
@@ -89,7 +89,7 @@ export function scaleAt(
 }
 
 export function scaleSegments(
-  project: Project,
+  project: Pick<Project, 'scaleMap'>,
   from: Tick,
   to: Tick,
   defaults: TimelineDefaults,

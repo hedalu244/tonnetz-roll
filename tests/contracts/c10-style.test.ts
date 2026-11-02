@@ -4,6 +4,7 @@ import {
   resolveAppearance,
   resolveNoteStyle,
   resolvePitchClassStyle,
+  resolveRowStyle,
   resolveNoteAppearancePreset,
 } from '../../src/application/config';
 import type {
@@ -41,6 +42,58 @@ function appearanceWith(
 }
 
 describe('C10 pure style resolution', () => {
+  test('resolves row fill by scale membership and tints with source alpha times opacity', () => {
+    const source = Object.freeze({ l: 0.42, c: 0.12, h: 218, alpha: 0.5 });
+    const input = deepFreeze({ pitchClass: 3, inScale: false });
+    const tintedAppearance = appearanceWith({
+      pitchClassColors: deepFreeze(
+        Array.from({ length: 12 }, () => source),
+      ) as unknown as ResolvedAppearance['pitchClassColors'],
+      backgroundTintOpacity: 0.4,
+      dimOutOfScaleKeys: false,
+      idleModulation: deepFreeze({
+        lightnessScale: 0.3,
+        lightnessOffset: 0.2,
+        chromaScale: 0.5,
+      }),
+    });
+    const outside = resolveRowStyle(input, tintedAppearance);
+    const inside = resolveRowStyle(
+      deepFreeze({ pitchClass: 3, inScale: true }),
+      tintedAppearance,
+    );
+
+    expect(outside.ok).toBe(true);
+    expect(inside.ok).toBe(true);
+    if (!outside.ok || !inside.ok) throw new Error('row style failed');
+    expect(outside.value.fill).toEqual(appearance.theme.colors.rowDark);
+    expect(inside.value.fill).toEqual(appearance.theme.colors.rowLight);
+    expect(outside.value.tint).toEqual({ ...source, alpha: 0.2 });
+    expect(Object.isFrozen(outside.value)).toBe(true);
+    expect(Object.isFrozen(outside.value.fill)).toBe(true);
+    expect(input).toEqual({ pitchClass: 3, inScale: false });
+  });
+
+  test('rejects an invalid theme row color', () => {
+    const invalid = appearanceWith({
+      theme: deepFreeze({
+        ...appearance.theme,
+        colors: {
+          ...appearance.theme.colors,
+          rowDark: { ...appearance.theme.colors.rowDark, l: Number.NaN },
+        },
+      }),
+    });
+    const result = resolveRowStyle(
+      deepFreeze({ pitchClass: 0, inScale: false }),
+      invalid,
+    );
+    expect(result).toEqual({
+      ok: false,
+      error: expect.objectContaining({ code: 'InvalidColor' }),
+    });
+  });
+
   test('uses track palette modulo eight and pitch-class palette by pitch class', () => {
     const trackStyle = resolveNoteStyle(
       noteInput({ trackColorIndex: 9 }),

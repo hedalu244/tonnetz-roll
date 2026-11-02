@@ -8,6 +8,7 @@ import type {
   PitchClassStyle,
   PitchClassStyleInput,
   ResolvedAppearance,
+  RowStyle,
   StyleError,
 } from './config';
 
@@ -149,6 +150,40 @@ export function resolvePitchClassStyle(
     return err(styleError('InvalidStyleInput', '配色設定が不正です。'));
   const style = pitchClassStyle(input, appearance);
   return 'code' in style ? err(style) : ok(style);
+}
+
+export function resolveRowStyle(
+  input: PitchClassStyleInput,
+  appearance: ResolvedAppearance,
+): Result<RowStyle, StyleError> {
+  if (invalidAppearance(appearance))
+    return err(styleError('InvalidStyleInput', '配色設定が不正です。'));
+  if (!validPitchClass(input.pitchClass))
+    return err(
+      styleError(
+        'InvalidPitchClass',
+        'ピッチクラスは0から11で指定してください。',
+      ),
+    );
+  if (typeof input.inScale !== 'boolean')
+    return err(styleError('InvalidStyleInput', 'スケール判定が不正です。'));
+  const source = appearance.pitchClassColors[input.pitchClass];
+  if (source === undefined || parseOklchValue(source) === null)
+    return err(styleError('InvalidColor', '基準色が不正です。'));
+  const fill = input.inScale
+    ? appearance.theme.colors.rowLight
+    : appearance.theme.colors.rowDark;
+  if (parseOklchValue(fill) === null)
+    return err(styleError('InvalidColor', '背景色が不正です。'));
+  return ok(
+    Object.freeze({
+      fill: colorCopy(fill),
+      tint: colorCopy({
+        ...source,
+        alpha: source.alpha * appearance.backgroundTintOpacity,
+      }),
+    }),
+  );
 }
 
 function emphasize(

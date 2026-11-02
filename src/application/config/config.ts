@@ -299,6 +299,10 @@ export type PitchClassStyle = Readonly<{
   fill: OklchValue;
   label: OklchValue;
 }>;
+export type RowStyle = Readonly<{
+  fill: OklchValue;
+  tint: OklchValue;
+}>;
 export type GlowStyleLevel = 'none' | 'active' | 'selected';
 export type NoteStyleInput = Readonly<{
   pitchClass: number;
