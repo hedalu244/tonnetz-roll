@@ -15,6 +15,7 @@ import {
   ok,
   SMF_MAX_PPQ,
   isValidScale,
+  scaleFromKeySignature,
   validateProject,
   VELOCITY_MAX,
   VELOCITY_MIN,
@@ -700,6 +701,34 @@ describe('core/model C01', () => {
         expect(validateProject(deepFreeze(input)).ok).toBe(true);
       }
     }
+  });
+
+  test('converts valid key signatures to frozen scale definitions', () => {
+    for (const key of [-7, -1, 0, 1, 7]) {
+      for (const scale of [0, 1]) {
+        const result = scaleFromKeySignature(key, scale);
+        expect(result).toEqual({
+          fifths: key,
+          mode: scale === 1 ? 'minor' : 'major',
+        });
+        expect(result).not.toBeNull();
+        expect(Object.isFrozen(result)).toBe(true);
+        expect(isValidScale(result)).toBe(true);
+      }
+    }
+  });
+
+  test.each([
+    [-8, 0],
+    [8, 1],
+    [0.5, 0],
+    [0, -1],
+    [0, 2],
+    [0, '0'],
+    ['0', 0],
+    [null, null],
+  ])('rejects invalid key signature values %s / %s', (key, scale) => {
+    expect(scaleFromKeySignature(key, scale)).toBeNull();
   });
 
   test('accepts valid projects without sharing input objects', () => {

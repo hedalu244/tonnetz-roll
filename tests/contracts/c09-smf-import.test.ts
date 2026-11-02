@@ -194,7 +194,7 @@ describe('C09 SMF import', () => {
     ]);
   });
 
-  test('keeps tempo and meter changes and reports inserted defaults', () => {
+  test('keeps tempo and meter changes without adding unspecified defaults', () => {
     const result = mustImport(
       importTracks([
         smfTrack(
@@ -222,12 +222,180 @@ describe('C09 SMF import', () => {
         smfTrack(smfEvent.noteOn(0, 0, 60, 90), smfEvent.noteOff(10, 0, 60)),
       ]),
     );
-    expect(defaults.diagnostics).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({ code: 'default-tempo', severity: 'info' }),
-        expect.objectContaining({ code: 'default-meter', severity: 'info' }),
+    expect(defaults.project.tempoMap).toEqual([]);
+    expect(defaults.project.meterMap).toEqual([]);
+    expect(defaults.project.scaleMap).toEqual([]);
+    expect(defaults.diagnostics).toEqual([]);
+  });
+
+  test('imports every major and minor key signature', () => {
+    const events = Array.from({ length: 30 }, (_, index) =>
+      smfEvent.keySignature(
+        index === 0 ? 0 : 1,
+        Math.floor(index / 2) - 7,
+        index % 2,
+      ),
+    );
+    const result = mustImport(importTracks([smfTrack(...events)]));
+
+    expect(result.project.scaleMap).toEqual(
+      Array.from({ length: 30 }, (_, index) => ({
+        at: index,
+        scale: {
+          fifths: Math.floor(index / 2) - 7,
+          mode: index % 2 === 1 ? 'minor' : 'major',
+        },
+      })),
+    );
+  });
+
+  test('imports scale changes at their original ticks', () => {
+    const result = mustImport(
+      importTracks([
+        smfTrack(
+          smfEvent.keySignature(0, 0, 0),
+          smfEvent.keySignature(1920, -3, 1),
+        ),
       ]),
     );
+
+    expect(result.project.scaleMap).toEqual([
+      { at: 0, scale: { fifths: 0, mode: 'major' } },
+      { at: 1920, scale: { fifths: -3, mode: 'minor' } },
+    ]);
+  });
+
+  test('uses the last key signature at a tick in track and event order', () => {
+    const result = mustImport(
+      importTracks(
+        [
+          smfTrack(
+            smfEvent.trackName(0, 'Key A'),
+            smfEvent.keySignature(0, 1, 0),
+            smfEvent.keySignature(0, -1, 0),
+          ),
+          smfTrack(
+            smfEvent.trackName(0, 'Key B'),
+            smfEvent.keySignature(0, 2, 1),
+          ),
+        ],
+        { format: 1 },
+      ),
+    );
+
+    expect(result.project.scaleMap).toEqual([
+      { at: 0, scale: { fifths: 2, mode: 'minor' } },
+    ]);
+    expect(result.diagnostics).toContainEqual(
+      expect.objectContaining({
+        code: 'conflicting-key-signature-repaired',
+        severity: 'warning',
+        message: expect.stringContaining('2 件'),
+      }),
+    );
+    expect(
+      result.diagnostics.find(
+        ({ code }) => code === 'conflicting-key-signature-repaired',
+      )?.message,
+    ).toContain('Key A');
+    expect(
+      result.project.conductorEvents.some(
+        ({ event }) => event.type === 'keySignature',
+      ),
+    ).toBe(false);
+  });
+
+  test('preserves invalid key signatures without replacing valid scales', () => {
+    const result = mustImport(
+      importTracks([
+        smfTrack(
+          smfEvent.keySignature(0, 3, 1),
+          smfEvent.keySignature(0, 8, 0),
+          smfEvent.keySignature(0, 4, 2),
+        ),
+      ]),
+    );
+
+    expect(result.project.scaleMap).toEqual([
+      { at: 0, scale: { fifths: 3, mode: 'minor' } },
+    ]);
+    expect(result.project.conductorEvents).toEqual([
+      {
+        tick: 0,
+        event: { type: 'keySignature', meta: true, key: 8, scale: 0 },
+      },
+      {
+        tick: 0,
+        event: { type: 'keySignature', meta: true, key: 4, scale: 2 },
+      },
+    ]);
+    expect(result.diagnostics).toContainEqual(
+      expect.objectContaining({
+        code: 'invalid-key-signature-preserved',
+        severity: 'warning',
+        message: expect.stringContaining('2 件'),
+      }),
+    );
+    expect(
+      result.diagnostics.some(
+        ({ code }) => code === 'unsupported-keySignature',
+      ),
+    ).toBe(false);
+  });
+
+  test.each([
+    {
+      label: 'no explicit events',
+      events: [],
+      expected: [],
+    },
+    {
+      label: 'first event at tick 480',
+      events: [smfEvent.keySignature(480, -2, 0)],
+      expected: [{ at: 480, scale: { fifths: -2, mode: 'major' } }],
+    },
+    {
+      label: 'explicit C major at tick 0',
+      events: [smfEvent.keySignature(0, 0, 0)],
+      expected: [{ at: 0, scale: { fifths: 0, mode: 'major' } }],
+    },
+  ])('keeps explicit scale-map points: $label', ({ events, expected }) => {
+    const result = mustImport(importTracks([smfTrack(...events)]));
+    expect(result.project.scaleMap).toEqual(expected);
+  });
+
+  test.each([
+    { label: 'no tempo', events: [], expected: [] },
+    {
+      label: 'tempo from tick 480',
+      events: [smfEvent.tempo(480, 600000)],
+      expected: [{ at: 480, microsecondsPerQuarter: 600000 }],
+    },
+    {
+      label: 'explicit default tempo at tick 0',
+      events: [smfEvent.tempo(0, 500000)],
+      expected: [{ at: 0, microsecondsPerQuarter: 500000 }],
+    },
+  ])('keeps explicit tempo points: $label', ({ events, expected }) => {
+    const result = mustImport(importTracks([smfTrack(...events)]));
+    expect(result.project.tempoMap).toEqual(expected);
+  });
+
+  test.each([
+    { label: 'no meter', events: [], expected: [] },
+    {
+      label: 'meter from tick 480',
+      events: [smfEvent.meter(480, 3, 4)],
+      expected: [{ at: 480, numerator: 3, denominator: 4 }],
+    },
+    {
+      label: 'explicit default meter at tick 0',
+      events: [smfEvent.meter(0, 4, 4)],
+      expected: [{ at: 0, numerator: 4, denominator: 4 }],
+    },
+  ])('keeps explicit meter points: $label', ({ events, expected }) => {
+    const result = mustImport(importTracks([smfTrack(...events)]));
+    expect(result.project.meterMap).toEqual(expected);
   });
 
   test('coalesces identical tempo and meter events across tracks', () => {
@@ -536,7 +704,7 @@ describe('C09 SMF import', () => {
         amount: 5,
       },
       { deltaTime: 0, type: 'sysEx', data: [] },
-      { deltaTime: 0, type: 'keySignature', key: 0, scale: 0 },
+      { deltaTime: 0, type: 'marker', text: 'metadata marker' },
       { deltaTime: 0, type: 'text', text: 'ignored metadata' },
       smfEvent.noteOn(0, 0, 60, 90),
       smfEvent.noteOff(10, 0, 60),
@@ -570,10 +738,6 @@ describe('C09 SMF import', () => {
         expect.objectContaining({
           code: 'unsupported-sysEx',
           message: '再生に使わないSysEx イベントを 1 件保持しました。',
-        }),
-        expect.objectContaining({
-          code: 'unsupported-keySignature',
-          message: '再生に使わない調号イベントを 1 件保持しました。',
         }),
         expect.objectContaining({
           code: 'unsupported-text',
@@ -620,7 +784,7 @@ describe('C09 SMF import', () => {
     ]);
     expect(
       result.project.conductorEvents.map(({ event }) => event.type),
-    ).toEqual(['sysEx', 'keySignature', 'text']);
+    ).toEqual(['sysEx', 'marker', 'text']);
     expect(
       result.diagnostics.some(({ code }) => code === 'unsupported-trackName'),
     ).toBe(false);
@@ -656,7 +820,7 @@ describe('C09 SMF import', () => {
           { deltaTime: 0, type: 'lyrics', text: 'lyrics' },
           { deltaTime: 0, type: 'marker', text: 'marker' },
           { deltaTime: 0, type: 'cuePoint', text: 'cue' },
-          { deltaTime: 0, type: 'keySignature', key: 2, scale: 0 },
+          { deltaTime: 0, type: 'marker', text: 'Key metadata' },
           {
             deltaTime: 0,
             type: 'smpteOffset',
@@ -695,7 +859,7 @@ describe('C09 SMF import', () => {
       'lyrics',
       'marker',
       'cuePoint',
-      'keySignature',
+      'marker',
       'smpteOffset',
       'sequencerSpecific',
       'channelPrefix',

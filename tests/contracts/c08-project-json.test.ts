@@ -172,6 +172,231 @@ describe('C08 project JSON', () => {
     }
   });
 
+  test('moves valid v3 key signatures to scaleMap in stored order', () => {
+    const first = createProject().tracks[0]!;
+    const second = {
+      id: 'track-2' as TrackId,
+      name: 'Second',
+      midiChannel: 1,
+      colorIndex: 1,
+      passthrough: [
+        {
+          tick: 120 as Tick,
+          event: { type: 'keySignature', key: 2, scale: 1 },
+        },
+        {
+          tick: 80 as Tick,
+          event: { type: 'keySignature', key: -2, scale: 0 },
+        },
+        { tick: 130 as Tick, event: { type: 'marker', text: 'keep' } },
+      ],
+    };
+    const projectV3 = structuredClone(
+      createProject({
+        tracks: [
+          {
+            ...first,
+            passthrough: [
+              {
+                tick: 120 as Tick,
+                event: { type: 'keySignature', key: 2, scale: 0 },
+              },
+              { tick: 125 as Tick, event: { type: 'text', text: 'keep too' } },
+            ],
+          },
+          second,
+        ],
+        conductorEvents: [
+          {
+            tick: 120 as Tick,
+            event: { type: 'keySignature', key: 1, scale: 0 },
+          },
+          { tick: 100 as Tick, event: { type: 'marker', text: 'intro' } },
+        ],
+      }),
+    ) as unknown as Record<string, unknown>;
+    projectV3.schemaVersion = 3;
+    delete projectV3.scaleMap;
+    const original = structuredClone(projectV3);
+
+    const result = decodeProject(
+      JSON.stringify({ formatVersion: 3, project: projectV3 }),
+    );
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.project.scaleMap).toEqual([
+      { at: 80, scale: { fifths: -2, mode: 'major' } },
+      { at: 120, scale: { fifths: 2, mode: 'minor' } },
+    ]);
+    expect(result.value.project.conductorEvents).toEqual([
+      { tick: 100, event: { type: 'marker', text: 'intro' } },
+    ]);
+    expect(
+      result.value.project.tracks.map(({ passthrough }) => passthrough),
+    ).toEqual([
+      [{ tick: 125, event: { type: 'text', text: 'keep too' } }],
+      [{ tick: 130, event: { type: 'marker', text: 'keep' } }],
+    ]);
+    expect(result.value.diagnostics).toContainEqual(
+      expect.objectContaining({
+        code: 'conflicting-key-signature-repaired',
+        severity: 'warning',
+        message: expect.stringContaining('2 件'),
+      }),
+    );
+    expect(
+      result.value.diagnostics.find(
+        ({ code }) => code === 'conflicting-key-signature-repaired',
+      )?.message,
+    ).toContain('tick 120');
+    expect(projectV3).toEqual(original);
+  });
+
+  test('keeps invalid v3 key signatures and reports their locations', () => {
+    const base = createProject();
+    const projectV3 = structuredClone(
+      createProject({
+        tracks: [
+          {
+            ...base.tracks[0]!,
+            passthrough: [
+              {
+                tick: 60 as Tick,
+                event: { type: 'keySignature', key: 0, scale: 2 },
+              },
+            ],
+          },
+        ],
+      }),
+    ) as unknown as Record<string, unknown>;
+    projectV3.schemaVersion = 3;
+    delete projectV3.scaleMap;
+    projectV3.conductorEvents = [
+      { tick: 50, event: { type: 'keySignature', key: 8, scale: 0 } },
+    ];
+
+    const result = decodeProject(
+      JSON.stringify({ formatVersion: 3, project: projectV3 }),
+    );
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.project.scaleMap).toEqual([]);
+    expect(result.value.project.conductorEvents).toEqual([
+      { tick: 50, event: { type: 'keySignature', key: 8, scale: 0 } },
+    ]);
+    expect(result.value.project.tracks[0]?.passthrough).toEqual([
+      { tick: 60, event: { type: 'keySignature', key: 0, scale: 2 } },
+    ]);
+    expect(result.value.diagnostics).toContainEqual(
+      expect.objectContaining({
+        code: 'invalid-key-signature-preserved',
+        severity: 'warning',
+        message: expect.stringContaining('2 件'),
+      }),
+    );
+  });
+
+  test('keeps v3 default tempo and meter points while adding an empty scaleMap', () => {
+    const projectV3 = structuredClone(createProject()) as unknown as Record<
+      string,
+      unknown
+    >;
+    projectV3.schemaVersion = 3;
+    delete projectV3.scaleMap;
+
+    const result = decodeProject(
+      JSON.stringify({ formatVersion: 3, project: projectV3 }),
+    );
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.project.tempoMap).toEqual([
+      { at: 0, microsecondsPerQuarter: 500000 },
+    ]);
+    expect(result.value.project.meterMap).toEqual([
+      { at: 0, numerator: 4, denominator: 4 },
+    ]);
+    expect(result.value.project.scaleMap).toEqual([]);
+  });
+
+  test.each([
+    { label: 'empty', scaleMap: [] },
+    {
+      label: 'first point after zero',
+      scaleMap: [
+        { at: 480 as Tick, scale: { fifths: -2, mode: 'major' as const } },
+      ],
+    },
+    {
+      label: 'explicit C major',
+      scaleMap: [
+        { at: 0 as Tick, scale: { fifths: 0, mode: 'major' as const } },
+      ],
+    },
+    {
+      label: 'modulation and minor mode',
+      scaleMap: [
+        { at: 0 as Tick, scale: { fifths: 3, mode: 'major' as const } },
+        { at: 960 as Tick, scale: { fifths: -4, mode: 'minor' as const } },
+      ],
+    },
+  ])('round trips v4 scaleMap: $label', ({ scaleMap }) => {
+    const project = deepFreeze(createProject({ scaleMap }));
+    const result = decodeProject(encoded(project));
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.project.scaleMap).toEqual(scaleMap);
+    expect(JSON.parse(encoded(project))).toMatchObject({
+      formatVersion: 4,
+      project: { scaleMap },
+    });
+  });
+
+  test('writes empty maps without inserting TimelineDefaults', () => {
+    const project = deepFreeze(
+      createProject({ tempoMap: [], meterMap: [], scaleMap: [] }),
+    );
+    const text = encoded(project);
+    const result = decodeProject(text);
+
+    expect(JSON.parse(text).project).toMatchObject({
+      tempoMap: [],
+      meterMap: [],
+      scaleMap: [],
+    });
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.value.project.tempoMap).toEqual([]);
+      expect(result.value.project.meterMap).toEqual([]);
+      expect(result.value.project.scaleMap).toEqual([]);
+    }
+  });
+
+  test('reads v4 passthrough key signatures without migrating them', () => {
+    const project = deepFreeze(
+      createProject({
+        conductorEvents: [
+          {
+            tick: 120 as Tick,
+            event: { type: 'keySignature', key: 2, scale: 0 },
+          },
+        ],
+      }),
+    );
+    const result = decodeProject(encoded(project));
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.project.scaleMap).toEqual([]);
+    expect(result.value.project.conductorEvents).toEqual(
+      project.conductorEvents,
+    );
+    expect(result.value.diagnostics).toEqual([]);
+  });
+
   test('fills missing view fields and missing tracks, and discards unknown track views with a diagnostic', () => {
     const base = createProject();
     const project = createProject({

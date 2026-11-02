@@ -61,6 +61,7 @@ export {
 export {
   isValidScale,
   makeNote,
+  scaleFromKeySignature,
   SCALE_FIFTHS_MAX,
   SCALE_FIFTHS_MIN,
   validateProject,

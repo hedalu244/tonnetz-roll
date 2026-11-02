@@ -1,7 +1,9 @@
 import { describe, expect, test } from 'vitest';
+import { parseMidi } from 'midi-file';
 import { timelineDefaults } from '../fixtures/timeline';
 import { NOOP_MIDI_INPUT_PORT } from '../fixtures/midi-input';
 import { decodeProject, encodeProject } from '../../src/adapters/project-json';
+import { exportMidi, importMidi } from '../../src/adapters/smf';
 import {
   createDefaultAudioConfig,
   createDefaultInteractionConfig,
@@ -22,6 +24,7 @@ import {
   TEST_AUTOSAVE_DELAY_MS,
 } from '../fixtures/autosave';
 import { DEFAULT_APP_CONFIG, NOOP_CONFIG_STORAGE } from '../fixtures/settings';
+import { smfBytes, smfEvent, smfTrack } from '../fixtures/smf';
 import {
   createEditor,
   type EditorInitialState,
@@ -252,6 +255,63 @@ describe('C12 project file runtime', () => {
     await flush();
 
     expect(files.saves[0]?.file.name).toBe('Master Session.mid');
+    editor.dispose();
+  });
+
+  test('saves an imported MIDI without timeline metadata and exports none after reopening the master', async () => {
+    const files = new DeferredFilePort();
+    const editor = createRuntime(files, createDefaultProject(), exportMidi, {
+      decodeMidi: importMidi,
+    });
+    const sourceBytes = smfBytes([
+      smfTrack(
+        smfEvent.trackName(0, 'No metadata'),
+        smfEvent.noteOn(0, 0, 60, 90),
+        smfEvent.noteOff(480, 0, 60),
+      ),
+    ]);
+    const originalBytes = sourceBytes.slice();
+
+    dispatchEditorIntent(editor, { type: 'open-midi' });
+    expect(files.opens[0]?.kind).toBe('midi');
+    files.resolveOpen(0, ok({ name: 'No-meta.mid', bytes: sourceBytes }));
+    await flush();
+
+    expect(editor.getSnapshot().editor.project.tempoMap).toEqual([]);
+    expect(editor.getSnapshot().editor.project.meterMap).toEqual([]);
+    expect(editor.getSnapshot().editor.project.scaleMap).toEqual([]);
+    expect(editor.getSnapshot().notices).toEqual([]);
+    expect(sourceBytes).toEqual(originalBytes);
+
+    dispatchEditorIntent(editor, { type: 'save-project' });
+    await flush();
+    const master = files.saves[0]?.file;
+    expect(master?.name).toBe('No-meta.tonnetz.json');
+    if (master === undefined) throw new Error('master project was not saved');
+
+    dispatchEditorIntent(editor, { type: 'open-project' });
+    files.resolveOpen(1, ok({ name: master.name, bytes: master.bytes }));
+    await flush();
+    expect(editor.getSnapshot().editor.project.tempoMap).toEqual([]);
+    expect(editor.getSnapshot().editor.project.meterMap).toEqual([]);
+    expect(editor.getSnapshot().editor.project.scaleMap).toEqual([]);
+
+    dispatchEditorIntent(editor, { type: 'export-midi' });
+    await flush();
+    const exported = files.saves[1]?.file;
+    expect(exported?.mimeType).toBe('audio/midi');
+    if (exported === undefined) throw new Error('MIDI was not exported');
+    const conductor = parseMidi(exported.bytes).tracks[0] ?? [];
+    expect(
+      conductor
+        .filter(
+          ({ type }) =>
+            type === 'setTempo' ||
+            type === 'timeSignature' ||
+            type === 'keySignature',
+        )
+        .map(({ type }) => type),
+    ).toEqual([]);
     editor.dispose();
   });
 

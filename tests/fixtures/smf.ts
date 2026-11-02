@@ -93,4 +93,7 @@ export const smfEvent = {
       thirtyseconds: 8,
     };
   },
+  keySignature(deltaTime: number, key: number, scale: number): MidiEvent {
+    return { deltaTime, type: 'keySignature', key, scale };
+  },
 };

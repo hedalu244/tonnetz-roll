@@ -1,6 +1,6 @@
 import { writeMidi } from 'midi-file';
 import type { MidiData, MidiEvent } from 'midi-file';
-import { err, ok, SMF_MAX_PPQ } from '../../core/model';
+import { err, ok, scaleFromKeySignature, SMF_MAX_PPQ } from '../../core/model';
 import type {
   Diagnostic,
   Note,
@@ -186,6 +186,18 @@ function tempoEvents(
       },
     });
   }
+  for (const point of project.scaleMap) {
+    events.push({
+      tick: point.at,
+      order: order++,
+      event: {
+        deltaTime: 0,
+        type: 'keySignature',
+        key: point.scale.fifths,
+        scale: point.scale.mode === 'minor' ? 1 : 0,
+      },
+    });
+  }
   return ok(events);
 }
 
@@ -201,13 +213,19 @@ function conductorTrack(
     },
   ];
   events.push(...tempoEventsResult);
-  project.conductorEvents.forEach(({ tick, event }, order) => {
-    events.push({
-      tick,
-      order,
-      event: { ...event } as unknown as MidiEvent,
+  project.conductorEvents
+    .filter(
+      ({ event }) =>
+        event.type !== 'keySignature' ||
+        scaleFromKeySignature(event.key, event.scale) === null,
+    )
+    .forEach(({ tick, event }, order) => {
+      events.push({
+        tick,
+        order: tempoEventsResult.length + order,
+        event: { ...event } as unknown as MidiEvent,
+      });
     });
-  });
   const endTick = events.reduce(
     (latest, { tick }) => Math.max(latest, tick),
     0,
@@ -235,17 +253,23 @@ function noteTrack(
   ];
   let order = 0;
   let endTick = 0;
-  passthrough.forEach(({ tick, event }, eventOrder) => {
-    events.push({
-      tick,
-      order: eventOrder - passthrough.length,
-      event: {
-        ...event,
-        ...('channel' in event ? { channel: midiChannel } : {}),
-      } as unknown as MidiEvent,
+  passthrough
+    .filter(
+      ({ event }) =>
+        event.type !== 'keySignature' ||
+        scaleFromKeySignature(event.key, event.scale) === null,
+    )
+    .forEach(({ tick, event }, eventOrder) => {
+      events.push({
+        tick,
+        order: eventOrder - passthrough.length,
+        event: {
+          ...event,
+          ...('channel' in event ? { channel: midiChannel } : {}),
+        } as unknown as MidiEvent,
+      });
+      endTick = Math.max(endTick, tick);
     });
-    endTick = Math.max(endTick, tick);
-  });
   for (const { channel, end, midi, note } of notes) {
     events.push({
       tick: note.start,

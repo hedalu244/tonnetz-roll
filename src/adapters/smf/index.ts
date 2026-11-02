@@ -4,6 +4,7 @@ import {
   err,
   makeMidiNote,
   ok,
+  scaleFromKeySignature,
   SMF_MAX_PPQ,
   validateProject,
 } from '../../core/model';
@@ -12,6 +13,7 @@ import type {
   LatticePitch,
   PassthroughEvent,
   Result,
+  ScaleDefinition,
 } from '../../core/model';
 import { pitchFromMidi } from '../../core/pitch';
 import type { PitchMappingError } from '../../core/pitch';
@@ -452,6 +454,7 @@ export function importMidi(
     number,
     MapEntry<Readonly<{ numerator: number; denominator: number }>>
   >();
+  const scaleByTick = new Map<number, MapEntry<ScaleDefinition>>();
   const unsupportedCounts = new Map<string, number>();
   const ignoredCounts = new Map<string, number>();
   const retainedEvents: Array<
@@ -474,6 +477,12 @@ export function importMidi(
     Readonly<{ track: ParsedTrack; tick: number }> | undefined;
   let conflictingMeterCount = 0;
   let firstConflictingMeter:
+    Readonly<{ track: ParsedTrack; tick: number }> | undefined;
+  let conflictingKeySignatureCount = 0;
+  let firstConflictingKeySignature:
+    Readonly<{ track: ParsedTrack; tick: number }> | undefined;
+  let invalidKeySignatureCount = 0;
+  let firstInvalidKeySignature:
     Readonly<{ track: ParsedTrack; tick: number }> | undefined;
 
   for (const track of tracks) {
@@ -529,9 +538,28 @@ export function importMidi(
           firstConflictingMeter ??= { track, tick };
         }
         meterByTick.set(tick, { tick, value: meter });
+      } else if (event.type === 'keySignature') {
+        const scale = scaleFromKeySignature(event.key, event.scale);
+        if (scale === null) {
+          invalidKeySignatureCount += 1;
+          firstInvalidKeySignature ??= { track, tick };
+          retainedEvents.push({ event, tick, trackIndex: track.index });
+        } else {
+          const previous = scaleByTick.get(tick);
+          if (
+            previous !== undefined &&
+            (previous.value.fifths !== scale.fifths ||
+              previous.value.mode !== scale.mode)
+          ) {
+            conflictingKeySignatureCount += 1;
+            firstConflictingKeySignature ??= { track, tick };
+          }
+          scaleByTick.set(tick, { tick, value: scale });
+        }
       }
 
-      const kind = unsupportedKind(event);
+      const kind =
+        event.type === 'keySignature' ? null : unsupportedKind(event);
       if (kind !== null) {
         unsupportedCounts.set(kind, (unsupportedCounts.get(kind) ?? 0) + 1);
         if (isRetainedEvent(event)) {
@@ -788,6 +816,25 @@ export function importMidi(
       noteIds: [],
     });
   }
+  if (
+    conflictingKeySignatureCount > 0 &&
+    firstConflictingKeySignature !== undefined
+  ) {
+    diagnostics.push({
+      code: 'conflicting-key-signature-repaired',
+      severity: 'warning',
+      message: `同じ tick の競合調号を ${conflictingKeySignatureCount} 件、ファイル順の後の値に補正しました。最初: ${context(firstConflictingKeySignature.track, firstConflictingKeySignature.tick)}。`,
+      noteIds: [],
+    });
+  }
+  if (invalidKeySignatureCount > 0 && firstInvalidKeySignature !== undefined) {
+    diagnostics.push({
+      code: 'invalid-key-signature-preserved',
+      severity: 'warning',
+      message: `不正な調号を ${invalidKeySignatureCount} 件、元の位置に保持しました。最初: ${context(firstInvalidKeySignature.track, firstInvalidKeySignature.tick)}。`,
+      noteIds: [],
+    });
+  }
   if (isRmid) {
     diagnostics.push({
       code: 'rmid-container-read',
@@ -796,28 +843,6 @@ export function importMidi(
       noteIds: [],
     });
   }
-  if (tempoByTick.has(0) === false) {
-    tempos.unshift({ tick: 0, value: 500000 });
-    diagnostics.push({
-      code: 'default-tempo',
-      severity: 'info',
-      message: 'tick 0 にテンポがないため、500000 µs/四分音符を補いました。',
-      noteIds: [],
-    });
-  }
-  if (!meterByTick.has(0)) {
-    meters.unshift({
-      tick: 0,
-      value: { numerator: 4, denominator: 4 },
-    });
-    diagnostics.push({
-      code: 'default-meter',
-      severity: 'info',
-      message: 'tick 0 に拍子がないため、4/4 を補いました。',
-      noteIds: [],
-    });
-  }
-
   for (const [kind, count] of [...unsupportedCounts.entries()].sort(
     ([a], [b]) => a.localeCompare(b),
   )) {
@@ -881,7 +906,9 @@ export function importMidi(
       microsecondsPerQuarter: value,
     })),
     meterMap: meters.map(({ tick, value }) => ({ at: tick, ...value })),
-    scaleMap: [],
+    scaleMap: [...scaleByTick.values()]
+      .sort((left, right) => left.tick - right.tick)
+      .map(({ tick, value }) => ({ at: tick, scale: value })),
   });
   if (!projectResult.ok) {
     const issue = projectResult.error[0];

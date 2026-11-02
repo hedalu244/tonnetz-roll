@@ -1094,6 +1094,26 @@ export function isValidScale(value: unknown): value is ScaleDefinition {
   return issues.length === 0;
 }
 
+export function scaleFromKeySignature(
+  key: unknown,
+  scale: unknown,
+): ScaleDefinition | null {
+  if (
+    typeof key !== 'number' ||
+    !Number.isSafeInteger(key) ||
+    key < SCALE_FIFTHS_MIN ||
+    key > SCALE_FIFTHS_MAX ||
+    (scale !== 0 && scale !== 1)
+  ) {
+    return null;
+  }
+  const definition = Object.freeze({
+    fifths: key,
+    mode: scale === 1 ? 'minor' : 'major',
+  });
+  return isValidScale(definition) ? definition : null;
+}
+
 function readScaleMap(
   value: unknown,
   issues: ValidationIssue[],

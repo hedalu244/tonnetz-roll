@@ -9,6 +9,7 @@ import type { MidiPitchReference } from '../../src/core/pitch';
 import { withMeterPoint, withTempoPoint } from '../../src/core/timeline';
 import type { MidiExportOptions, MidiImportOptions } from '../../src/ports';
 import { createProject, deepFreeze } from '../fixtures/project';
+import { smfBytes, smfEvent, smfTrack } from '../fixtures/smf';
 
 const midiReference: MidiPitchReference = {
   note: 60,
@@ -89,6 +90,202 @@ function midiNotes(project: Project) {
 }
 
 describe('C09 SMF export', () => {
+  test('exports only explicit tempo, meter, and scale points', () => {
+    const project = deepFreeze(
+      createProject({ tempoMap: [], meterMap: [], scaleMap: [] }),
+    );
+    const emptyTrack = atTicks(parseMidi(mustExport(project).bytes).tracks[0]!);
+    expect(
+      emptyTrack
+        .filter(({ event }) =>
+          ['setTempo', 'timeSignature', 'keySignature'].includes(event.type),
+        )
+        .map(({ event }) => event.type),
+    ).toEqual([]);
+
+    const explicitDefaults = deepFreeze(
+      createProject({
+        tempoMap: [{ at: 0 as Tick, microsecondsPerQuarter: 500000 }],
+        meterMap: [{ at: 0 as Tick, numerator: 4, denominator: 4 }],
+        scaleMap: [{ at: 0 as Tick, scale: { fifths: 0, mode: 'major' } }],
+      }),
+    );
+    const explicitTrack = atTicks(
+      parseMidi(mustExport(explicitDefaults).bytes).tracks[0]!,
+    );
+    expect(
+      explicitTrack
+        .filter(({ event }) =>
+          ['setTempo', 'timeSignature', 'keySignature'].includes(event.type),
+        )
+        .map(({ event, tick }) => [event.type, tick]),
+    ).toEqual([
+      ['setTempo', 0],
+      ['timeSignature', 0],
+      ['keySignature', 0],
+    ]);
+  });
+
+  test('writes all 30 key signatures and imports them unchanged', () => {
+    const base = createProject();
+    const project = deepFreeze(
+      createProject({
+        scaleMap: Array.from({ length: 30 }, (_, index) => ({
+          at: index as Tick,
+          scale: {
+            fifths: Math.floor(index / 2) - 7,
+            mode: index % 2 === 1 ? ('minor' as const) : ('major' as const),
+          },
+        })),
+      }),
+    );
+    const events = atTicks(parseMidi(mustExport(project).bytes).tracks[0]!);
+    const signatures = events.flatMap(({ event, tick }) =>
+      event.type === 'keySignature'
+        ? [{ tick, key: event.key, scale: event.scale }]
+        : [],
+    );
+
+    expect(signatures).toEqual(
+      Array.from({ length: 30 }, (_, index) => ({
+        tick: index,
+        key: Math.floor(index / 2) - 7,
+        scale: index % 2,
+      })),
+    );
+
+    const imported = importMidi(mustExport(project).bytes, importOptions(base));
+    expect(imported.ok).toBe(true);
+    if (!imported.ok) throw new Error(imported.error.message);
+    expect(imported.value.project.scaleMap).toEqual(project.scaleMap);
+  });
+
+  test.each([
+    {
+      label: 'no explicit events',
+      events: [],
+      expected: [],
+    },
+    {
+      label: 'first event at tick 480',
+      events: [
+        smfEvent.tempo(480, 600000),
+        smfEvent.meter(0, 3, 4),
+        smfEvent.keySignature(0, -2, 1),
+      ],
+      expected: [
+        ['setTempo', 480, 600000],
+        ['timeSignature', 480, 3],
+        ['keySignature', 480, -2],
+      ],
+    },
+    {
+      label: 'explicit defaults at tick 0',
+      events: [
+        smfEvent.tempo(0, 500000),
+        smfEvent.meter(0, 4, 4),
+        smfEvent.keySignature(0, 0, 0),
+      ],
+      expected: [
+        ['setTempo', 0, 500000],
+        ['timeSignature', 0, 4],
+        ['keySignature', 0, 0],
+      ],
+    },
+  ])('round trips explicit timeline events: $label', ({ events, expected }) => {
+    const bytes = smfBytes([smfTrack(...events)]);
+    const imported = importMidi(bytes, importOptions(createProject()));
+    expect(imported.ok).toBe(true);
+    if (!imported.ok) throw new Error(imported.error.message);
+    const exported = mustExport(imported.value.project).bytes;
+    const conductor = atTicks(parseMidi(exported).tracks[0]!);
+    const timeline = conductor.flatMap(({ event, tick }) => {
+      if (event.type === 'setTempo')
+        return [['setTempo', tick, event.microsecondsPerBeat]];
+      if (event.type === 'timeSignature')
+        return [['timeSignature', tick, event.numerator]];
+      if (event.type === 'keySignature')
+        return [['keySignature', tick, event.key]];
+      return [];
+    });
+    expect(timeline).toEqual(expected);
+  });
+
+  test('writes scaleMap and preserves only invalid passthrough signatures', () => {
+    const base = createProject();
+    const project = deepFreeze(
+      createProject({
+        scaleMap: [{ at: 0 as Tick, scale: { fifths: -1, mode: 'minor' } }],
+        tracks: [
+          {
+            ...base.tracks[0]!,
+            passthrough: [
+              {
+                tick: 30 as Tick,
+                event: { type: 'keySignature', key: 2, scale: 0 },
+              },
+              {
+                tick: 40 as Tick,
+                event: { type: 'keySignature', key: 9, scale: 1 },
+              },
+            ],
+          },
+        ],
+        conductorEvents: [
+          {
+            tick: 10 as Tick,
+            event: { type: 'keySignature', key: 4, scale: 1 },
+          },
+          {
+            tick: 20 as Tick,
+            event: { type: 'keySignature', key: 0, scale: 2 },
+          },
+        ],
+      }),
+    );
+    const signatures = atTicks(
+      parseMidi(mustExport(project).bytes).tracks[0]!,
+    ).flatMap(({ tick, event }) =>
+      event.type === 'keySignature' ? [[tick, event.key, event.scale]] : [],
+    );
+
+    expect(signatures).toEqual([
+      [0, -1, 1],
+      [20, 0, 2],
+    ]);
+    const trackSignatures = atTicks(
+      parseMidi(mustExport(project).bytes).tracks[1]!,
+    ).filter(({ event }) => event.type === 'keySignature');
+    expect(trackSignatures).toEqual([
+      expect.objectContaining({
+        tick: 40,
+        event: expect.objectContaining({ key: 9, scale: 1 }),
+      }),
+    ]);
+  });
+
+  test('orders tempo, meter, and key signature at a shared tick', () => {
+    const project = deepFreeze(
+      createProject({
+        tempoMap: [{ at: 0 as Tick, microsecondsPerQuarter: 600000 }],
+        meterMap: [{ at: 0 as Tick, numerator: 3, denominator: 4 }],
+        scaleMap: [{ at: 0 as Tick, scale: { fifths: 2, mode: 'major' } }],
+      }),
+    );
+    const events = atTicks(parseMidi(mustExport(project).bytes).tracks[0]!);
+
+    expect(
+      events
+        .filter(
+          ({ event }) =>
+            event.type === 'setTempo' ||
+            event.type === 'timeSignature' ||
+            event.type === 'keySignature',
+        )
+        .map(({ event }) => event.type),
+    ).toEqual(['setTempo', 'timeSignature', 'keySignature']);
+  });
+
   test('exports tempo and meter map edits at their change points', () => {
     const base = deepFreeze(createProject());
     const project = deepFreeze(
@@ -298,10 +495,7 @@ describe('C09 SMF export', () => {
         conductorEvents: [
           { tick: 0 as Tick, event: { type: 'sysEx', data: [1, 2, 3] } },
           { tick: 0 as Tick, event: { type: 'marker', text: 'Verse' } },
-          {
-            tick: 0 as Tick,
-            event: { type: 'keySignature', key: 2, scale: 0 },
-          },
+          { tick: 0 as Tick, event: { type: 'text', text: 'Context' } },
         ],
       }),
     );
@@ -348,7 +542,7 @@ describe('C09 SMF export', () => {
             event.type !== 'endOfTrack',
         )
         .map(({ event }) => event.type),
-    ).toEqual(['sysEx', 'marker', 'keySignature']);
+    ).toEqual(['sysEx', 'marker', 'text']);
 
     const imported = importMidi(bytes, importOptions(project));
     expect(imported.ok).toBe(true);
@@ -372,7 +566,7 @@ describe('C09 SMF export', () => {
     ).toEqual([
       [0, 'sysEx'],
       [0, 'marker'],
-      [0, 'keySignature'],
+      [0, 'text'],
     ]);
   });
 
