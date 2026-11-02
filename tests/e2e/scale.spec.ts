@@ -1,0 +1,167 @@
+import { expect, test } from '@playwright/test';
+
+function keyboardKey(page: import('@playwright/test').Page, midi: number) {
+  return page.locator(`.keyboard-key[data-midi="${midi}"]`).first();
+}
+
+test('edits the key signature from the toolbar and supports undo and redo', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto('/');
+
+  await page.getByLabel('調', { exact: true }).selectOption('1:major');
+  await expect(keyboardKey(page, 65)).toHaveAttribute('data-in-scale', 'false');
+  await expect(keyboardKey(page, 66)).toHaveAttribute('data-in-scale', 'true');
+  await expect(page.locator('[data-kind="scale"][data-tick="0"]')).toHaveText(
+    'G',
+  );
+
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect(keyboardKey(page, 65)).toHaveAttribute('data-in-scale', 'true');
+  await expect(keyboardKey(page, 66)).toHaveAttribute('data-in-scale', 'false');
+  await expect(page.locator('[data-kind="scale"]')).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Redo' }).click();
+  await expect(page.locator('[data-kind="scale"][data-tick="0"]')).toHaveText(
+    'G',
+  );
+});
+
+test('adds an explicit default key point and places a mid-bar edit at the bar line', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto('/');
+  await page.getByRole('button', { name: '次の小節へ' }).click();
+  await expect(page.locator('.head-status output')).toHaveText('2.1.0');
+
+  await page.getByRole('button', { name: '調の変化点を追加' }).click();
+  const point = page.locator('[data-kind="scale"][data-tick="3840"]');
+  await expect(point).toHaveText('C');
+  await expect(
+    page.getByRole('button', { name: '調の変化点を追加' }),
+  ).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Undo' })).toBeEnabled();
+  await expect.poll(() => page.title()).toContain('*');
+
+  await page.getByRole('button', { name: '曲の先頭へ' }).click();
+  const bars = await page
+    .locator('.time-axis-bar')
+    .evaluateAll((elements) =>
+      elements
+        .map((element) => Number(element.getAttribute('x1')))
+        .sort((left, right) => left - right),
+    );
+  const first = bars[0];
+  const second = bars[1];
+  if (first === undefined || second === undefined)
+    throw new Error('小節線の位置を取得できません。');
+  const ruler = await page.getByTestId('time-axis-area').boundingBox();
+  if (ruler === null) throw new Error('時間軸の位置を取得できません。');
+  await page.mouse.click(
+    first + (second - first) * 0.65,
+    ruler.y + ruler.height / 2,
+  );
+  await expect(page.locator('.head-status output')).not.toHaveText('1.1.0');
+  await page.getByLabel('調', { exact: true }).selectOption('2:major');
+  await expect(page.locator('[data-kind="scale"][data-tick="0"]')).toHaveText(
+    'D',
+  );
+  await expect(
+    page.locator('[data-kind="scale"][data-tick="3840"]'),
+  ).toHaveText('C');
+});
+
+test('blurring an unchanged meter value does not create an edit', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto('/');
+  const undo = page.getByRole('button', { name: 'Undo' });
+  const numerator = page.getByRole('spinbutton', { name: '拍子の分子' });
+  await numerator.fill('4');
+  await page.getByRole('heading', { name: 'Tonnetz Roll' }).click();
+  await expect(undo).toBeDisabled();
+  await expect.poll(() => page.title()).not.toContain('*');
+});
+
+test('keeps a note whole while drawing and editing its scale-split segments', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1600, height: 720 });
+  await page.goto('/');
+  await page.getByRole('button', { name: '次の小節へ' }).click();
+  await page.getByLabel('調', { exact: true }).selectOption('1:major');
+  await page.getByRole('button', { name: '曲の先頭へ' }).click();
+
+  const mark = page.locator('[data-kind="scale"][data-tick="3840"]');
+  const markBounds = await mark.boundingBox();
+  const row = await page.locator('.piano-row[data-midi="65"]').boundingBox();
+  if (markBounds === null || row === null)
+    throw new Error('調号または音高の位置を取得できません。');
+  const startX = markBounds.x - 80;
+  const endX = markBounds.x + 100;
+  const y = row.y + row.height / 2;
+  await page.mouse.move(startX, y);
+  await page.keyboard.down('Alt');
+  await page.mouse.down();
+  await page.mouse.move(endX, y, { steps: 5 });
+  await page.mouse.up();
+  await page.keyboard.up('Alt');
+
+  const note = page.locator('.piano-note');
+  await expect(note).toHaveCount(1);
+  await expect(note.locator('.piano-note-segment')).toHaveCount(2);
+  const noteId = await note.getAttribute('data-note-id');
+  if (noteId === null) throw new Error('ノートIDを取得できません。');
+  await page.getByRole('button', { name: '曲の先頭へ' }).click();
+  await expect(keyboardKey(page, 65)).toHaveAttribute('data-in-scale', 'true');
+  await expect(keyboardKey(page, 66)).toHaveAttribute('data-in-scale', 'false');
+  const fNode = page.locator('.tonnetz-node[data-midi="65"]').first();
+  await expect(fNode).toHaveAttribute('data-in-scale', 'true');
+
+  const shape = note.locator('.piano-note-shape');
+  const initial = await shape.boundingBox();
+  if (initial === null) throw new Error('ノートの位置を取得できません。');
+  await page.mouse.move(
+    initial.x + initial.width / 2,
+    initial.y + initial.height / 2,
+  );
+  await page.mouse.down();
+  await page.mouse.move(
+    initial.x + initial.width / 2 + 40,
+    initial.y + initial.height / 2,
+    { steps: 3 },
+  );
+  await page.mouse.up();
+  await expect(page.locator('.piano-note')).toHaveCount(1);
+  await expect(note).toHaveAttribute('data-selected', 'true');
+
+  const moved = await shape.boundingBox();
+  if (moved === null) throw new Error('移動後のノートがありません。');
+  expect(moved.x).toBeGreaterThan(initial.x);
+  await page.mouse.move(moved.x + moved.width - 3, moved.y + moved.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(
+    moved.x + moved.width + 120,
+    moved.y + moved.height / 2,
+    { steps: 3 },
+  );
+  await page.mouse.up();
+  await expect(page.locator('.piano-note')).toHaveCount(1);
+  const resized = await shape.boundingBox();
+  if (resized === null) throw new Error('リサイズ後のノートがありません。');
+  expect(resized.width).toBeGreaterThan(moved.width);
+  await expect(page.locator('.piano-note')).toHaveAttribute(
+    'data-note-id',
+    noteId,
+  );
+
+  await page.getByRole('button', { name: '曲の先頭へ' }).click();
+  await page.getByRole('button', { name: '次の小節へ' }).click();
+  await expect(keyboardKey(page, 65)).toHaveAttribute('data-in-scale', 'false');
+  await expect(keyboardKey(page, 66)).toHaveAttribute('data-in-scale', 'true');
+  await expect(fNode).toHaveAttribute('data-in-scale', 'false');
+  await expect(page.locator('.piano-note')).toHaveCount(1);
+});

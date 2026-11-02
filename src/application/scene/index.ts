@@ -35,4 +35,7 @@ export {
   GM_PERCUSSION_CHANNEL,
   hitTest,
   rulerMarkLabelRect,
+  SCALE_OPTIONS,
+  scaleName,
+  scaleShortName,
 } from './scene';

@@ -8,6 +8,8 @@ import {
   type NoteId,
   type Project,
   type ScaleDefinition,
+  SCALE_FIFTHS_MAX,
+  SCALE_FIFTHS_MIN,
   type Tick,
 } from '../../core/model';
 import {
@@ -90,6 +92,59 @@ const NOTE_NAMES = Object.freeze([
   'A#',
   'B',
 ]);
+
+const MAJOR_SCALE_TONICS = Object.freeze([
+  'C♭',
+  'G♭',
+  'D♭',
+  'A♭',
+  'E♭',
+  'B♭',
+  'F',
+  'C',
+  'G',
+  'D',
+  'A',
+  'E',
+  'B',
+  'F♯',
+  'C♯',
+]);
+
+const MINOR_SCALE_TONICS = Object.freeze([
+  'A♭',
+  'E♭',
+  'B♭',
+  'F',
+  'C',
+  'G',
+  'D',
+  'A',
+  'E',
+  'B',
+  'F♯',
+  'C♯',
+  'G♯',
+  'D♯',
+  'A♯',
+]);
+
+function scaleOptionsFor(
+  mode: ScaleDefinition['mode'],
+): readonly ScaleDefinition[] {
+  return Object.freeze(
+    Array.from(
+      { length: SCALE_FIFTHS_MAX - SCALE_FIFTHS_MIN + 1 },
+      (_, index) => Object.freeze({ fifths: SCALE_FIFTHS_MIN + index, mode }),
+    ),
+  );
+}
+
+export const SCALE_OPTIONS: readonly ScaleDefinition[] = Object.freeze([
+  ...scaleOptionsFor('major'),
+  ...scaleOptionsFor('minor'),
+]);
+
 const BLACK_PITCH_CLASSES = new Set([1, 3, 6, 8, 10]);
 const LATTICE_EDGES: readonly Readonly<{
   du: number;
@@ -1233,6 +1288,20 @@ export function formatBpm(bpm: number): string {
   return Number(bpm.toFixed(2)).toString();
 }
 
+function scaleTonic(scale: ScaleDefinition): string {
+  const tonics =
+    scale.mode === 'major' ? MAJOR_SCALE_TONICS : MINOR_SCALE_TONICS;
+  return tonics[scale.fifths - SCALE_FIFTHS_MIN] ?? '';
+}
+
+export function scaleName(scale: ScaleDefinition): string {
+  return `${scaleTonic(scale)}${scale.mode === 'major' ? 'メジャー' : 'マイナー'}`;
+}
+
+export function scaleShortName(scale: ScaleDefinition): string {
+  return `${scaleTonic(scale)}${scale.mode === 'minor' ? 'm' : ''}`;
+}
+
 function buildRulerMarks(
   project: Project,
   geometry: ViewGeometry,
@@ -1274,8 +1343,28 @@ function buildRulerMarks(
       }),
     );
   }
+  for (const point of project.scaleMap) {
+    const x = tickToX(geometry.timeAxis, point.at);
+    if (
+      point.at < fromTick ||
+      point.at >= toTick ||
+      x < area.x ||
+      x >= area.x + area.width
+    )
+      continue;
+    marks.push(
+      Object.freeze({
+        tick: point.at,
+        x,
+        kind: 'scale',
+        label: scaleShortName(point.scale),
+      }),
+    );
+  }
+  const markOrder = Object.freeze({ tempo: 0, meter: 1, scale: 2 });
   marks.sort(
-    (left, right) => left.tick - right.tick || (left.kind === 'tempo' ? -1 : 1),
+    (left, right) =>
+      left.tick - right.tick || markOrder[left.kind] - markOrder[right.kind],
   );
   return Object.freeze(marks);
 }

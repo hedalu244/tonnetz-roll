@@ -1,13 +1,17 @@
 import { commitEdit } from '../application/editor';
 import type { EditorIntent } from '../application/interaction';
-import type { MeterPoint, TempoPoint } from '../core/model';
+import { isValidScale } from '../core/model';
+import type { MeterPoint, ScalePoint, TempoPoint, Tick } from '../core/model';
 import {
   barLineAtOrBefore,
   meterAt,
+  scaleAt,
   tempoAt,
   withMeterPoint,
+  withScalePoint,
   withTempoPoint,
   withoutMeterPoint,
+  withoutScalePoint,
   withoutTempoPoint,
 } from '../core/timeline';
 import type { EditorContext } from './context';
@@ -15,6 +19,14 @@ import type { EditorContext } from './context';
 export function createTimeMap(
   context: EditorContext,
 ): Readonly<{ handleIntent(intent: EditorIntent): boolean }> {
+  function barLineAtHead(): Tick {
+    return barLineAtOrBefore(
+      context.editor.project,
+      context.editor.session.editHead,
+      context.initial.timelineDefaults,
+    );
+  }
+
   function commitTimeMap(command: Parameters<typeof commitEdit>[1]): void {
     const result = commitEdit(context.editor, command, {});
     if (!result.ok) {
@@ -79,11 +91,7 @@ export function createTimeMap(
       context.addNotice('拍子の値が範囲外です。');
       return;
     }
-    const at = barLineAtOrBefore(
-      context.editor.project,
-      context.editor.session.editHead,
-      context.initial.timelineDefaults,
-    );
+    const at = barLineAtHead();
     const current = meterAt(
       context.editor.project,
       at,
@@ -100,11 +108,7 @@ export function createTimeMap(
 
   function deleteMeterAtHead(): void {
     if (context.isGestureActive()) return;
-    const at = barLineAtOrBefore(
-      context.editor.project,
-      context.editor.session.editHead,
-      context.initial.timelineDefaults,
-    );
+    const at = barLineAtHead();
     if (
       at === 0 ||
       !context.editor.project.meterMap.some((point) => point.at === at)
@@ -116,6 +120,119 @@ export function createTimeMap(
     });
   }
 
+  function addTempoPointAtHead(): void {
+    if (context.isGestureActive()) return;
+    const at = context.editor.session.editHead;
+    if (context.editor.project.tempoMap.some((point) => point.at === at))
+      return;
+    const current = tempoAt(
+      context.editor.project,
+      at,
+      context.initial.timelineDefaults,
+    );
+    const point: TempoPoint = Object.freeze({
+      at,
+      microsecondsPerQuarter: current.microsecondsPerQuarter,
+    });
+    commitTimeMap({
+      type: 'set-tempo-map',
+      tempoMap: withTempoPoint(context.editor.project.tempoMap, point),
+    });
+  }
+
+  function addMeterPointAtHead(): void {
+    if (context.isGestureActive()) return;
+    const at = barLineAtHead();
+    if (context.editor.project.meterMap.some((point) => point.at === at))
+      return;
+    const current = meterAt(
+      context.editor.project,
+      at,
+      context.initial.timelineDefaults,
+    );
+    const point: MeterPoint = Object.freeze({
+      at,
+      numerator: current.numerator,
+      denominator: current.denominator,
+    });
+    commitTimeMap({
+      type: 'set-meter-map',
+      meterMap: withMeterPoint(context.editor.project.meterMap, point),
+    });
+  }
+
+  function setScaleAtHead(scale: unknown): void {
+    if (context.isGestureActive()) return;
+    if (!isValidScale(scale)) {
+      context.addNotice('調号の値が不正です。');
+      return;
+    }
+    const at = barLineAtHead();
+    const current = scaleAt(
+      context.editor.project,
+      at,
+      context.initial.timelineDefaults,
+    );
+    if (!current.ok) {
+      context.addNotice(current.error.message);
+      return;
+    }
+    if (
+      current.value.fifths === scale.fifths &&
+      current.value.mode === scale.mode
+    )
+      return;
+    const point: ScalePoint = Object.freeze({
+      at,
+      scale: Object.freeze({ fifths: scale.fifths, mode: scale.mode }),
+    });
+    commitTimeMap({
+      type: 'set-scale-map',
+      scaleMap: withScalePoint(context.editor.project.scaleMap, point),
+    });
+  }
+
+  function deleteScaleAtHead(): void {
+    if (context.isGestureActive()) return;
+    const at = barLineAtHead();
+    if (
+      at === 0 ||
+      !context.editor.project.scaleMap.some((point) => point.at === at)
+    )
+      return;
+    commitTimeMap({
+      type: 'set-scale-map',
+      scaleMap: withoutScalePoint(context.editor.project.scaleMap, at),
+    });
+  }
+
+  function addScalePointAtHead(): void {
+    if (context.isGestureActive()) return;
+    const at = barLineAtHead();
+    if (context.editor.project.scaleMap.some((point) => point.at === at))
+      return;
+    const current = scaleAt(
+      context.editor.project,
+      at,
+      context.initial.timelineDefaults,
+    );
+    if (!current.ok) {
+      context.addNotice(current.error.message);
+      return;
+    }
+    const point: ScalePoint = Object.freeze({
+      at,
+      scale: Object.freeze({
+        fifths: current.value.fifths,
+        mode: current.value.mode,
+      }),
+    });
+    commitTimeMap({
+      type: 'set-scale-map',
+      scaleMap: withScalePoint(context.editor.project.scaleMap, point),
+    });
+  }
+
   function handleIntent(intent: EditorIntent): boolean {
     switch (intent.type) {
       case 'set-tempo-at-head':
@@ -124,11 +241,26 @@ export function createTimeMap(
       case 'delete-tempo-at-head':
         deleteTempoAtHead();
         return true;
+      case 'add-tempo-point-at-head':
+        addTempoPointAtHead();
+        return true;
       case 'set-meter-at-head':
         setMeterAtHead(intent.numerator, intent.denominator);
         return true;
       case 'delete-meter-at-head':
         deleteMeterAtHead();
+        return true;
+      case 'add-meter-point-at-head':
+        addMeterPointAtHead();
+        return true;
+      case 'set-scale-at-head':
+        setScaleAtHead(intent.scale);
+        return true;
+      case 'delete-scale-at-head':
+        deleteScaleAtHead();
+        return true;
+      case 'add-scale-point-at-head':
+        addScalePointAtHead();
         return true;
       default:
         return false;

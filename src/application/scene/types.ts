@@ -195,7 +195,7 @@ export type RulerBar = Readonly<{
 export type RulerMark = Readonly<{
   tick: number;
   x: number;
-  kind: 'tempo' | 'meter';
+  kind: 'tempo' | 'meter' | 'scale';
   label: string;
 }>;
 

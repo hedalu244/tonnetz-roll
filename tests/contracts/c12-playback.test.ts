@@ -2992,6 +2992,50 @@ describe('C12 editing during playback', () => {
     editor.dispose();
   });
 
+  test('scale edits during playback update scene membership without replanning audio', async () => {
+    const project = projectWithNotes([
+      { id: 'scale-playback', start: 0, duration: 1920 },
+    ]);
+    const audio = new ManualAudioPort();
+    const editor = await startPlaying(audio, new ManualTimerPort(), project);
+    const run = playbackRun(audio);
+    const beforeSnapshot = editor.getSnapshot();
+    const scheduleCount = audio.scheduleCalls.length;
+    const cancelVoiceCount = audio.cancelVoiceCalls.length;
+    const f = beforeSnapshot.scene.keyboard.keys.find(
+      ({ midi }) => midi === 65,
+    );
+    const fs = beforeSnapshot.scene.keyboard.keys.find(
+      ({ midi }) => midi === 66,
+    );
+    if (f === undefined || fs === undefined)
+      throw new Error('F keys are not visible');
+    expect(f.inScale).toBe(true);
+    expect(fs.inScale).toBe(false);
+
+    dispatch(editor, {
+      type: 'set-scale-at-head',
+      scale: { fifths: 1, mode: 'major' },
+    });
+
+    const afterSnapshot = editor.getSnapshot();
+    const afterF = afterSnapshot.scene.keyboard.keys.find(
+      ({ midi }) => midi === 65,
+    );
+    const afterFs = afterSnapshot.scene.keyboard.keys.find(
+      ({ midi }) => midi === 66,
+    );
+    expect(afterF?.inScale).toBe(false);
+    expect(afterFs?.inScale).toBe(true);
+    expect(audio.scheduleCalls).toHaveLength(scheduleCount);
+    expect(audio.cancelVoiceCalls).toHaveLength(cancelVoiceCount);
+    expect(audio.cancelCalls).toEqual([]);
+    expect(audio.scheduleCalls.every((call) => call.run === run)).toBe(true);
+    expect(afterSnapshot.playing).toBe(true);
+    expect(afterSnapshot.scene.playHeadX).toBe(beforeSnapshot.scene.playHeadX);
+    editor.dispose();
+  });
+
   test('metronome and meter changes replace planned clicks', async () => {
     const project = projectWithNotes([
       { id: 'meter-long', start: 0, duration: 6000 },

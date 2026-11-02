@@ -15,6 +15,7 @@ import type {
   LatticePitch,
   Note,
   NoteId,
+  ScaleDefinition,
   MusicalSpace,
   Tick,
   TickDuration,
@@ -270,12 +271,17 @@ export type ShortcutContext = Readonly<{
 export type EditorIntent =
   | Readonly<{ type: 'set-tempo-at-head'; bpm: number }>
   | Readonly<{ type: 'delete-tempo-at-head' }>
+  | Readonly<{ type: 'add-tempo-point-at-head' }>
   | Readonly<{
       type: 'set-meter-at-head';
       numerator: number;
       denominator: number;
     }>
   | Readonly<{ type: 'delete-meter-at-head' }>
+  | Readonly<{ type: 'add-meter-point-at-head' }>
+  | Readonly<{ type: 'set-scale-at-head'; scale: ScaleDefinition }>
+  | Readonly<{ type: 'delete-scale-at-head' }>
+  | Readonly<{ type: 'add-scale-point-at-head' }>
   | Readonly<{
       type: 'pointer-down';
       area: EditorArea;
@@ -381,10 +387,20 @@ export type AppSnapshot = Readonly<{
   notices: readonly Notice[];
   midiInput: MidiInputSnapshot;
   trackRows: readonly TrackRow[];
-  headTempo: Readonly<{ bpm: number; isChangePoint: boolean }>;
+  headTempo: Readonly<{
+    bpm: number;
+    hasPoint: boolean;
+    isChangePoint: boolean;
+  }>;
   headMeter: Readonly<{
     numerator: number;
     denominator: number;
+    hasPoint: boolean;
+    isChangePoint: boolean;
+  }>;
+  headScale: Readonly<{
+    scale: ScaleDefinition;
+    hasPoint: boolean;
     isChangePoint: boolean;
   }>;
 }>;

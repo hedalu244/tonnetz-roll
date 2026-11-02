@@ -20,6 +20,7 @@ import { makeAudioSeconds, ok } from '../../src/core/model';
 import type {
   Note,
   NoteId,
+  ScaleDefinition,
   Tick,
   TickDuration,
   Velocity,
@@ -113,10 +114,20 @@ describe('C12 time-map editing', () => {
       },
     });
     const before = editor.getSnapshot();
-    expect(before.headTempo).toEqual({ bpm: 120, isChangePoint: false });
+    expect(before.headTempo).toEqual({
+      bpm: 120,
+      hasPoint: false,
+      isChangePoint: false,
+    });
     expect(before.headMeter).toEqual({
       numerator: 4,
       denominator: 4,
+      hasPoint: false,
+      isChangePoint: false,
+    });
+    expect(before.headScale).toEqual({
+      scale: { fifths: 0, mode: 'major' },
+      hasPoint: false,
       isChangePoint: false,
     });
 
@@ -150,6 +161,7 @@ describe('C12 time-map editing', () => {
 
     expect(editor.getSnapshot().headTempo).toEqual({
       bpm: 120,
+      hasPoint: false,
       isChangePoint: false,
     });
     dispatch(editor, { type: 'set-tempo-at-head', bpm: 90 });
@@ -160,6 +172,7 @@ describe('C12 time-map editing', () => {
     });
     expect(editor.getSnapshot().headTempo).toEqual({
       bpm: 90,
+      hasPoint: true,
       isChangePoint: true,
     });
     expect(editor.getSnapshot().editor.history.past).toHaveLength(1);
@@ -196,6 +209,7 @@ describe('C12 time-map editing', () => {
     expect(editor.getSnapshot().editor.project.tempoMap).toEqual([]);
     expect(editor.getSnapshot().headTempo).toEqual({
       bpm: 120,
+      hasPoint: false,
       isChangePoint: false,
     });
     editor.dispose();
@@ -223,6 +237,7 @@ describe('C12 time-map editing', () => {
     expect(editor.getSnapshot().headMeter).toEqual({
       numerator: 3,
       denominator: 4,
+      hasPoint: true,
       isChangePoint: true,
     });
     dispatch(editor, { type: 'shortcut', command: 'head-start' });
@@ -274,6 +289,318 @@ describe('C12 time-map editing', () => {
       denominator: 4,
     });
     expect(editor.getSnapshot().editor.history.past).toHaveLength(4);
+    editor.dispose();
+  });
+
+  test('edits scale points at the preceding bar line and removes them', () => {
+    const editor = createRuntime({
+      session: {
+        ...createDefaultSession(createDefaultProject()),
+        editHead: 5000 as Tick,
+        snapEnabled: false,
+      },
+    });
+    const gMajor: ScaleDefinition = { fifths: 1, mode: 'major' };
+    const dMajor: ScaleDefinition = { fifths: 2, mode: 'major' };
+
+    dispatch(editor, { type: 'set-scale-at-head', scale: gMajor });
+    expect(editor.getSnapshot().editor.project.scaleMap).toEqual([
+      { at: 3840, scale: gMajor },
+    ]);
+    expect(editor.getSnapshot().headScale).toEqual({
+      scale: gMajor,
+      hasPoint: true,
+      isChangePoint: true,
+    });
+
+    const changed = deepFreeze({
+      ...createDefaultProject(),
+      scaleMap: [{ at: 3840 as Tick, scale: gMajor }],
+    });
+    const replacement = createRuntime({
+      project: changed,
+      session: {
+        ...createDefaultSession(changed),
+        editHead: 7000 as Tick,
+        snapEnabled: false,
+      },
+    });
+    dispatch(replacement, { type: 'set-scale-at-head', scale: dMajor });
+    expect(replacement.getSnapshot().editor.project.scaleMap).toEqual([
+      { at: 3840, scale: dMajor },
+    ]);
+    dispatch(replacement, { type: 'delete-scale-at-head' });
+    expect(replacement.getSnapshot().editor.project.scaleMap).toEqual([]);
+    expect(replacement.getSnapshot().headScale).toEqual({
+      scale: { fifths: 0, mode: 'major' },
+      hasPoint: false,
+      isChangePoint: false,
+    });
+    editor.dispose();
+    replacement.dispose();
+  });
+
+  test('places scale points at bar lines under the active and default meter', () => {
+    const base = createDefaultProject();
+    const changedMeter = deepFreeze({
+      ...base,
+      meterMap: [{ at: 3840 as Tick, numerator: 3, denominator: 4 }],
+    });
+    const changedEditor = createRuntime({
+      project: changedMeter,
+      session: {
+        ...createDefaultSession(changedMeter),
+        editHead: 7000 as Tick,
+        snapEnabled: false,
+      },
+    });
+    dispatch(changedEditor, {
+      type: 'set-scale-at-head',
+      scale: { fifths: 1, mode: 'major' },
+    });
+    expect(changedEditor.getSnapshot().editor.project.scaleMap[0]?.at).toBe(
+      6720,
+    );
+    changedEditor.dispose();
+
+    const defaultEditor = createRuntime({
+      session: {
+        ...createDefaultSession(base),
+        editHead: 7000 as Tick,
+        snapEnabled: false,
+      },
+    });
+    dispatch(defaultEditor, {
+      type: 'set-scale-at-head',
+      scale: { fifths: 1, mode: 'major' },
+    });
+    expect(defaultEditor.getSnapshot().editor.project.scaleMap[0]?.at).toBe(
+      3840,
+    );
+    defaultEditor.dispose();
+
+    const onBarLine = createRuntime({
+      session: {
+        ...createDefaultSession(base),
+        editHead: 7680 as Tick,
+      },
+    });
+    dispatch(onBarLine, {
+      type: 'set-scale-at-head',
+      scale: { fifths: 1, mode: 'major' },
+    });
+    expect(onBarLine.getSnapshot().editor.project.scaleMap[0]?.at).toBe(7680);
+    onBarLine.dispose();
+  });
+
+  test('allows replacing a tick-zero scale point but does not delete it', () => {
+    const base = createDefaultProject();
+    const initialScale: ScaleDefinition = { fifths: 1, mode: 'major' };
+    const project = deepFreeze({
+      ...base,
+      scaleMap: [{ at: 0 as Tick, scale: initialScale }],
+    });
+    const editor = createRuntime({ project });
+    const before = editor.getSnapshot();
+    expect(before.headScale).toEqual({
+      scale: { fifths: 1, mode: 'major' },
+      hasPoint: true,
+      isChangePoint: false,
+    });
+
+    dispatch(editor, {
+      type: 'set-scale-at-head',
+      scale: { fifths: 2, mode: 'major' },
+    });
+    expect(editor.getSnapshot().editor.project.scaleMap).toEqual([
+      { at: 0, scale: { fifths: 2, mode: 'major' } },
+    ]);
+    const replaced = editor.getSnapshot();
+    dispatch(editor, { type: 'delete-scale-at-head' });
+    expect(editor.getSnapshot().editor.project).toBe(replaced.editor.project);
+    expect(editor.getSnapshot().editor.history).toBe(replaced.editor.history);
+    expect(editor.getSnapshot().headScale.isChangePoint).toBe(false);
+    editor.dispose();
+  });
+
+  test('reports explicit tick-zero tempo, meter, and scale points without making them deletable', () => {
+    const base = createDefaultProject();
+    const defaultScale: ScaleDefinition = { fifths: 0, mode: 'major' };
+    const project = deepFreeze({
+      ...base,
+      tempoMap: [{ at: 0 as Tick, microsecondsPerQuarter: 500_000 }],
+      meterMap: [{ at: 0 as Tick, numerator: 4, denominator: 4 }],
+      scaleMap: [{ at: 0 as Tick, scale: defaultScale }],
+    });
+    const editor = createRuntime({ project });
+    const before = editor.getSnapshot();
+    expect(before.headTempo).toEqual({
+      bpm: 120,
+      hasPoint: true,
+      isChangePoint: false,
+    });
+    expect(before.headMeter).toEqual({
+      numerator: 4,
+      denominator: 4,
+      hasPoint: true,
+      isChangePoint: false,
+    });
+    expect(before.headScale).toEqual({
+      scale: { fifths: 0, mode: 'major' },
+      hasPoint: true,
+      isChangePoint: false,
+    });
+
+    dispatch(editor, { type: 'delete-tempo-at-head' });
+    dispatch(editor, { type: 'delete-meter-at-head' });
+    dispatch(editor, { type: 'delete-scale-at-head' });
+
+    expect(editor.getSnapshot().editor.project).toBe(before.editor.project);
+    expect(editor.getSnapshot().editor.history).toBe(before.editor.history);
+    editor.dispose();
+  });
+
+  test('does not record an unchanged scale and adds an explicit default point with undo and redo', () => {
+    const editor = createRuntime({
+      session: {
+        ...createDefaultSession(createDefaultProject()),
+        editHead: 5000 as Tick,
+      },
+    });
+    const before = editor.getSnapshot();
+    dispatch(editor, {
+      type: 'set-scale-at-head',
+      scale: { fifths: 0, mode: 'major' },
+    });
+    expect(editor.getSnapshot().editor.project).toBe(before.editor.project);
+    expect(editor.getSnapshot().editor.history).toBe(before.editor.history);
+    expect(editor.getSnapshot().dirty).toBe(false);
+
+    dispatch(editor, { type: 'add-scale-point-at-head' });
+    expect(editor.getSnapshot().editor.project.scaleMap).toEqual([
+      { at: 3840, scale: { fifths: 0, mode: 'major' } },
+    ]);
+    expect(editor.getSnapshot().headScale.hasPoint).toBe(true);
+    expect(editor.getSnapshot().dirty).toBe(true);
+    const added = editor.getSnapshot();
+    dispatch(editor, { type: 'add-scale-point-at-head' });
+    expect(editor.getSnapshot().editor.project).toBe(added.editor.project);
+    expect(editor.getSnapshot().editor.history).toBe(added.editor.history);
+    expect(editor.getSnapshot().dirty).toBe(true);
+    expect(editor.getSnapshot().editor.history.past).toHaveLength(1);
+
+    dispatch(editor, { type: 'shortcut', command: 'undo' });
+    expect(editor.getSnapshot().editor.project.scaleMap).toEqual([]);
+    expect(editor.getSnapshot().dirty).toBe(false);
+    dispatch(editor, { type: 'shortcut', command: 'redo' });
+    expect(editor.getSnapshot().editor.project.scaleMap).toEqual([
+      { at: 3840, scale: { fifths: 0, mode: 'major' } },
+    ]);
+    expect(editor.getSnapshot().dirty).toBe(true);
+    editor.dispose();
+  });
+
+  test('adds explicit tempo and meter points using their displayed values', () => {
+    const editor = createRuntime({
+      session: {
+        ...createDefaultSession(createDefaultProject()),
+        editHead: 5000 as Tick,
+      },
+    });
+    dispatch(editor, { type: 'add-tempo-point-at-head' });
+    dispatch(editor, { type: 'add-meter-point-at-head' });
+    expect(editor.getSnapshot().editor.project.tempoMap).toEqual([
+      {
+        at: 5000,
+        microsecondsPerQuarter: timelineDefaults.tempo.microsecondsPerQuarter,
+      },
+    ]);
+    expect(editor.getSnapshot().editor.project.meterMap).toEqual([
+      {
+        at: 3840,
+        numerator: timelineDefaults.meter.numerator,
+        denominator: timelineDefaults.meter.denominator,
+      },
+    ]);
+    const afterAdd = editor.getSnapshot();
+    dispatch(editor, { type: 'add-tempo-point-at-head' });
+    dispatch(editor, { type: 'add-meter-point-at-head' });
+    expect(editor.getSnapshot().editor.project).toBe(afterAdd.editor.project);
+    expect(editor.getSnapshot().editor.history).toBe(afterAdd.editor.history);
+    editor.dispose();
+  });
+
+  test('notifies for an invalid scale and preserves head, notes, and selection', () => {
+    const base = createDefaultProject();
+    const note = {
+      id: 'scale-unchanged-note' as NoteId,
+      trackId: base.tracks[0]!.id,
+      pitch: { basisId: base.space.basis.id, coord: { u: 0, v: 0 } },
+      start: 0 as Tick,
+      duration: 480 as TickDuration,
+      velocity: 96 as Velocity,
+    } satisfies Note;
+    const project = deepFreeze({ ...base, notes: [note] });
+    const editor = createRuntime({
+      project,
+      session: {
+        ...createDefaultSession(project),
+        editHead: 5000 as Tick,
+        selection: [note.id],
+      },
+    });
+    const before = editor.getSnapshot();
+    dispatch(editor, {
+      type: 'set-scale-at-head',
+      scale: { fifths: 8, mode: 'major' },
+    });
+    expect(editor.getSnapshot().notices).toHaveLength(1);
+    expect(editor.getSnapshot().editor.project).toBe(before.editor.project);
+
+    dispatch(editor, {
+      type: 'set-scale-at-head',
+      scale: { fifths: 1, mode: 'major' },
+    });
+    expect(editor.getSnapshot().editor.session.editHead).toBe(5000);
+    expect(editor.getSnapshot().editor.session.selection).toEqual([note.id]);
+    expect(editor.getSnapshot().editor.project.notes).toEqual([note]);
+
+    dispatch(editor, { type: 'delete-scale-at-head' });
+    expect(editor.getSnapshot().editor.session.editHead).toBe(5000);
+    expect(editor.getSnapshot().editor.session.selection).toEqual([note.id]);
+    expect(editor.getSnapshot().editor.project.notes).toEqual([note]);
+    dispatch(editor, { type: 'add-scale-point-at-head' });
+    expect(editor.getSnapshot().editor.session.editHead).toBe(5000);
+    expect(editor.getSnapshot().editor.session.selection).toEqual([note.id]);
+    expect(editor.getSnapshot().editor.project.notes).toEqual([note]);
+    editor.dispose();
+  });
+
+  test('creates ruler marks for explicit scale points in tempo, meter, scale order', () => {
+    const base = createDefaultProject();
+    const editor = createRuntime({
+      project: deepFreeze({
+        ...base,
+        tempoMap: [{ at: 3840 as Tick, microsecondsPerQuarter: 600_000 }],
+        meterMap: [{ at: 3840 as Tick, numerator: 3, denominator: 4 }],
+        scaleMap: [{ at: 3840 as Tick, scale: { fifths: 1, mode: 'major' } }],
+      }),
+    });
+    expect(
+      editor
+        .getSnapshot()
+        .scene.ruler.marks.filter(({ tick }) => tick === 3840)
+        .map(({ kind, label }) => ({ kind, label })),
+    ).toEqual([
+      { kind: 'tempo', label: '♩100' },
+      { kind: 'meter', label: '3/4' },
+      { kind: 'scale', label: 'G' },
+    ]);
+    expect(
+      editor
+        .getSnapshot()
+        .scene.ruler.marks.some(({ kind }) => kind === 'scale'),
+    ).toBe(true);
     editor.dispose();
   });
 
@@ -332,6 +659,13 @@ describe('C12 time-map editing', () => {
       numerator: 3,
       denominator: 4,
     });
+    dispatch(editor, {
+      type: 'set-scale-at-head',
+      scale: { fifths: 1, mode: 'major' },
+    });
+    dispatch(editor, { type: 'add-tempo-point-at-head' });
+    dispatch(editor, { type: 'add-meter-point-at-head' });
+    dispatch(editor, { type: 'add-scale-point-at-head' });
     expect(editor.getSnapshot().editor.project).toBe(gestureProject);
     dispatch(editor, { type: 'cancel-gesture', reason: 'escape' });
 

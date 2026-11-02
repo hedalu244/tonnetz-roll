@@ -5,12 +5,16 @@ import type {
   Keymap,
 } from '../application/interaction';
 import type { ViewConfig } from '../application/config';
-import { formatBpm } from '../application/scene';
+import { formatBpm, SCALE_OPTIONS, scaleName } from '../application/scene';
+import type { ScaleDefinition } from '../core/model';
 import { EditorView } from './EditorView';
 import { TrackPanel } from './TrackPanel';
 import { ScrollBar } from './ScrollBar';
 import { useElementSize } from './useElementSize';
 import { useShortcuts } from './useShortcuts';
+
+const majorScales = SCALE_OPTIONS.filter(({ mode }) => mode === 'major');
+const minorScales = SCALE_OPTIONS.filter(({ mode }) => mode === 'minor');
 
 export type AppProps = Readonly<{
   controller: EditorController;
@@ -404,6 +408,14 @@ export function App({
             />
             <button
               type="button"
+              aria-label="テンポの変化点を追加"
+              disabled={snapshot.headTempo.hasPoint}
+              onClick={() => dispatch({ type: 'add-tempo-point-at-head' })}
+            >
+              変化点を追加
+            </button>
+            <button
+              type="button"
               aria-label="テンポの変化点を削除"
               disabled={!snapshot.headTempo.isChangePoint}
               onClick={() => dispatch({ type: 'delete-tempo-at-head' })}
@@ -423,11 +435,14 @@ export function App({
                 setMeterNumeratorDraft(event.currentTarget.value)
               }
               onBlur={(event) => {
-                dispatch({
-                  type: 'set-meter-at-head',
-                  numerator: Number(event.currentTarget.value),
-                  denominator: snapshot.headMeter.denominator,
-                });
+                const value = Number(event.currentTarget.value);
+                if (value !== snapshot.headMeter.numerator) {
+                  dispatch({
+                    type: 'set-meter-at-head',
+                    numerator: value,
+                    denominator: snapshot.headMeter.denominator,
+                  });
+                }
                 setMeterNumeratorDraft(String(snapshot.headMeter.numerator));
               }}
               onKeyDown={(event) => {
@@ -457,9 +472,77 @@ export function App({
             </select>
             <button
               type="button"
+              aria-label="拍子の変化点を追加"
+              disabled={snapshot.headMeter.hasPoint}
+              onClick={() => dispatch({ type: 'add-meter-point-at-head' })}
+            >
+              変化点を追加
+            </button>
+            <button
+              type="button"
               aria-label="拍子の変化点を削除"
               disabled={!snapshot.headMeter.isChangePoint}
               onClick={() => dispatch({ type: 'delete-meter-at-head' })}
+            >
+              変化点を削除
+            </button>
+          </div>
+          <div className="time-map-control">
+            <label>
+              調
+              <select
+                aria-label="調"
+                value={`${snapshot.headScale.scale.fifths}:${snapshot.headScale.scale.mode}`}
+                onChange={(event) => {
+                  const [fifths, mode] = event.currentTarget.value.split(':');
+                  const scale: ScaleDefinition = {
+                    fifths: Number(fifths),
+                    mode: mode === 'minor' ? 'minor' : 'major',
+                  };
+                  const select = event.currentTarget;
+                  dispatch({ type: 'set-scale-at-head', scale });
+                  select.blur();
+                }}
+              >
+                <optgroup label="長調">
+                  {majorScales.map((scale) => {
+                    return (
+                      <option
+                        key={scale.fifths}
+                        value={`${scale.fifths}:${scale.mode}`}
+                      >
+                        {scaleName(scale)}
+                      </option>
+                    );
+                  })}
+                </optgroup>
+                <optgroup label="短調">
+                  {minorScales.map((scale) => {
+                    return (
+                      <option
+                        key={scale.fifths}
+                        value={`${scale.fifths}:${scale.mode}`}
+                      >
+                        {scaleName(scale)}
+                      </option>
+                    );
+                  })}
+                </optgroup>
+              </select>
+            </label>
+            <button
+              type="button"
+              aria-label="調の変化点を追加"
+              disabled={snapshot.headScale.hasPoint}
+              onClick={() => dispatch({ type: 'add-scale-point-at-head' })}
+            >
+              変化点を追加
+            </button>
+            <button
+              type="button"
+              aria-label="調の変化点を削除"
+              disabled={!snapshot.headScale.isChangePoint}
+              onClick={() => dispatch({ type: 'delete-scale-at-head' })}
             >
               変化点を削除
             </button>

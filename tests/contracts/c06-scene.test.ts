@@ -13,6 +13,9 @@ import {
   buildScene,
   buildViewGeometry,
   hitTest,
+  SCALE_OPTIONS,
+  scaleName,
+  scaleShortName,
   type SceneInput,
 } from '../../src/application/scene';
 import { tickToX } from '../../src/core/geometry';
@@ -86,6 +89,33 @@ function keyFor(scene: ReturnType<typeof buildScene>, midi: number) {
 }
 
 describe('C06 scene', () => {
+  test('publishes frozen scale options in standard key-signature order', () => {
+    const fifths = [-7, -6, -5, -4, -3, -2, -1, 0, 1, 2, 3, 4, 5, 6, 7];
+    expect(SCALE_OPTIONS).toEqual([
+      ...fifths.map((value) => ({ fifths: value, mode: 'major' })),
+      ...fifths.map((value) => ({ fifths: value, mode: 'minor' })),
+    ]);
+    expect(Object.isFrozen(SCALE_OPTIONS)).toBe(true);
+    expect(SCALE_OPTIONS.every((scale) => Object.isFrozen(scale))).toBe(true);
+  });
+
+  test('names standard major and minor keys from their key signatures', () => {
+    expect(scaleName({ fifths: -7, mode: 'major' })).toBe('C♭メジャー');
+    expect(scaleShortName({ fifths: -7, mode: 'major' })).toBe('C♭');
+    expect(scaleName({ fifths: 7, mode: 'major' })).toBe('C♯メジャー');
+    expect(scaleShortName({ fifths: 7, mode: 'major' })).toBe('C♯');
+    expect(scaleName({ fifths: 0, mode: 'major' })).toBe('Cメジャー');
+    expect(scaleShortName({ fifths: 0, mode: 'major' })).toBe('C');
+    expect(scaleName({ fifths: 0, mode: 'minor' })).toBe('Aマイナー');
+    expect(scaleShortName({ fifths: 0, mode: 'minor' })).toBe('Am');
+    expect(scaleName({ fifths: 6, mode: 'major' })).toBe('F♯メジャー');
+    expect(scaleShortName({ fifths: 6, mode: 'major' })).toBe('F♯');
+    expect(scaleName({ fifths: 6, mode: 'minor' })).toBe('D♯マイナー');
+    expect(scaleShortName({ fifths: 6, mode: 'minor' })).toBe('D♯m');
+    expect(scaleName({ fifths: -7, mode: 'minor' })).toBe('A♭マイナー');
+    expect(scaleName({ fifths: 7, mode: 'minor' })).toBe('A♯マイナー');
+  });
+
   test('shows default meter bars without implicit ruler marks', () => {
     const project = deepFreeze(createDefaultProject());
     const input = makeInput(project);

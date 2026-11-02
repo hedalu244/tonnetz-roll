@@ -55,6 +55,7 @@ import {
   isValidGridSpec,
   barLineAtOrBefore,
   meterAt,
+  scaleAt,
   tempoAt,
 } from '../core/timeline';
 import { pitchToMidi } from '../core/pitch';
@@ -394,6 +395,20 @@ export function createEditor(
       headMeterTick,
       initial.timelineDefaults,
     );
+    const headScaleResult = scaleAt(
+      editor.project,
+      headMeterTick,
+      initial.timelineDefaults,
+    );
+    const hasTempoPoint = editor.project.tempoMap.some(
+      (point) => point.at === editor.session.editHead,
+    );
+    const hasMeterPoint = editor.project.meterMap.some(
+      (point) => point.at === headMeterTick,
+    );
+    const hasScalePoint = editor.project.scaleMap.some(
+      (point) => point.at === headMeterTick,
+    );
     return Object.freeze({
       editor,
       scene: makeScene(),
@@ -423,13 +438,21 @@ export function createEditor(
       midiInput: midiInputSnapshot(),
       headTempo: Object.freeze({
         bpm: 60_000_000 / headTempo.microsecondsPerQuarter,
-        isChangePoint:
-          headTempo.at !== 0 && headTempo.at === editor.session.editHead,
+        hasPoint: hasTempoPoint,
+        isChangePoint: hasTempoPoint && editor.session.editHead > 0,
       }),
       headMeter: Object.freeze({
         numerator: headMeter.numerator,
         denominator: headMeter.denominator,
-        isChangePoint: headMeter.at !== 0 && headMeter.at === headMeterTick,
+        hasPoint: hasMeterPoint,
+        isChangePoint: hasMeterPoint && headMeterTick > 0,
+      }),
+      headScale: Object.freeze({
+        scale: headScaleResult.ok
+          ? headScaleResult.value
+          : initial.timelineDefaults.scale,
+        hasPoint: hasScalePoint,
+        isChangePoint: hasScalePoint && headMeterTick > 0,
       }),
     });
   }
@@ -756,6 +779,11 @@ export function createEditor(
         case 'delete-tempo-at-head':
         case 'set-meter-at-head':
         case 'delete-meter-at-head':
+        case 'add-tempo-point-at-head':
+        case 'add-meter-point-at-head':
+        case 'set-scale-at-head':
+        case 'delete-scale-at-head':
+        case 'add-scale-point-at-head':
           timeMap.handleIntent(intent);
           break;
         case 'pointer-down':
