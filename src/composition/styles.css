@@ -355,7 +355,7 @@ dialog h2 {
 .appearance-color-editor {
   position: relative;
   display: grid;
-  grid-template-columns: minmax(130px, 1fr) 32px minmax(0, 5fr);
+  grid-template-columns: minmax(0, 1fr) 28px;
   align-items: center;
   gap: 8px;
 }
@@ -397,10 +397,14 @@ dialog h2 {
 
 .appearance-range-field {
   display: grid;
-  grid-template-columns: 22px minmax(0, 1fr) 48px;
+  grid-template-columns: 22px minmax(0, 1fr) minmax(96px, 1fr);
   align-items: center;
   gap: 8px;
   font-size: 12px;
+}
+
+.appearance-range-field .appearance-number-field > span {
+  display: none;
 }
 
 .appearance-range-field input[type='range'],
@@ -415,12 +419,6 @@ dialog h2 {
   grid-template-columns: minmax(140px, 1fr) minmax(120px, 2fr);
   align-items: end;
   gap: 12px;
-}
-
-.appearance-color-values {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(72px, 1fr));
-  gap: 6px;
 }
 
 .appearance-number-field {
@@ -439,14 +437,19 @@ dialog h2 {
 
 .appearance-preset-controls {
   display: grid;
-  grid-template-columns: minmax(150px, 1.5fr) repeat(3, minmax(90px, 1fr)) auto;
+  grid-template-columns: minmax(150px, 1.5fr) minmax(130px, 1fr) auto;
   align-items: end;
   gap: 8px;
 }
 
 .appearance-pitch-classes {
   display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: 8px;
+}
+
+.appearance-pitch-classes .appearance-color-editor {
+  gap: 4px;
 }
 
 .appearance-warning {
@@ -457,12 +460,12 @@ dialog h2 {
 
 @media (max-width: 700px) {
   .appearance-color-editor {
-    grid-template-columns: minmax(70px, 1fr) 28px minmax(0, 3fr);
+    grid-template-columns: minmax(0, 1fr) 28px;
     gap: 5px;
   }
 
-  .appearance-color-values {
-    grid-template-columns: repeat(2, minmax(64px, 1fr));
+  .appearance-pitch-classes {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 
   .appearance-preset-controls {

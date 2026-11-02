@@ -1,0 +1,62 @@
+import { useEffect, useRef, useState } from 'react';
+
+type NumericFieldProps = Readonly<{
+  label: string;
+  value: number;
+  min?: number;
+  max?: number;
+  maxExclusive?: boolean;
+  onCommit: (value: number) => void;
+}>;
+
+export function NumericField({
+  label,
+  value,
+  min,
+  max,
+  maxExclusive = false,
+  onCommit,
+}: NumericFieldProps) {
+  const input = useRef<HTMLInputElement>(null);
+  const [draft, setDraft] = useState(() => String(value));
+
+  useEffect(() => {
+    setDraft(String(value));
+  }, [value]);
+
+  function commit(): void {
+    const parsed = draft.trim().length === 0 ? Number.NaN : Number(draft);
+    if (
+      !Number.isFinite(parsed) ||
+      (min !== undefined && parsed < min) ||
+      (max !== undefined && (maxExclusive ? parsed >= max : parsed > max))
+    ) {
+      setDraft(String(value));
+      return;
+    }
+    onCommit(parsed);
+    setDraft(String(value));
+  }
+
+  return (
+    <label className="appearance-number-field">
+      <span>{label}</span>
+      <input
+        ref={input}
+        aria-label={label}
+        type="number"
+        step="any"
+        min={min}
+        max={max}
+        value={draft}
+        onChange={(event) => setDraft(event.currentTarget.value)}
+        onBlur={commit}
+        onKeyDown={(event) => {
+          if (event.key !== 'Enter') return;
+          event.preventDefault();
+          event.currentTarget.blur();
+        }}
+      />
+    </label>
+  );
+}

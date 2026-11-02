@@ -1,6 +1,8 @@
 export { App } from './App';
 export type { AppProps } from './App';
 export type { AppearanceUiRanges } from './AppearanceDialog';
+export type { ColorFieldProps, ColorPickerRanges } from './ColorField.types';
+export { ColorField } from './ColorField';
 export { EditorView } from './EditorView';
 export type { EditorViewProps } from './EditorView';
 export { oklchCss, themeToCssVariables } from './theme';

@@ -1,5 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import type { CSSProperties } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   expandPitchClassPreset,
   resolveNoteAppearancePreset,
@@ -20,7 +19,9 @@ import type {
   VelocityShading,
 } from '../application/config';
 import type { EditorIntent } from '../application/interaction';
-import { oklchCss } from './theme';
+import type { ColorPickerRanges } from './ColorField.types';
+import { ColorField } from './ColorField';
+import { NumericField } from './NumericField';
 
 const PITCH_CLASS_NAMES = Object.freeze([
   'C',
@@ -75,16 +76,14 @@ type AppearanceRange = Readonly<{
   max: number;
   step: number;
 }>;
-export type AppearanceUiRanges = Readonly<{
-  lightness: AppearanceRange;
-  chroma: AppearanceRange;
-  hue: AppearanceRange;
-  alpha: AppearanceRange;
-  modulationScale: AppearanceRange;
-  modulationOffset: AppearanceRange;
-  ratio: AppearanceRange;
-  strictRatio: AppearanceRange;
-}>;
+
+export type AppearanceUiRanges = ColorPickerRanges &
+  Readonly<{
+    modulationScale: AppearanceRange;
+    modulationOffset: AppearanceRange;
+    ratio: AppearanceRange;
+    strictRatio: AppearanceRange;
+  }>;
 
 type AppearanceDialogProps = Readonly<{
   open: boolean;
@@ -95,67 +94,6 @@ type AppearanceDialogProps = Readonly<{
   onIntent: (intent: EditorIntent) => void;
   onClose: () => void;
 }>;
-
-type NumericFieldProps = Readonly<{
-  label: string;
-  value: number;
-  min?: number;
-  max?: number;
-  maxExclusive?: boolean;
-  onCommit: (value: number) => void;
-}>;
-
-function NumericField({
-  label,
-  value,
-  min,
-  max,
-  maxExclusive = false,
-  onCommit,
-}: NumericFieldProps) {
-  const input = useRef<HTMLInputElement>(null);
-  const [draft, setDraft] = useState(() => String(value));
-
-  useEffect(() => {
-    if (document.activeElement !== input.current) setDraft(String(value));
-  }, [value]);
-
-  function commit(): void {
-    const parsed = draft.trim().length === 0 ? Number.NaN : Number(draft);
-    if (
-      !Number.isFinite(parsed) ||
-      (min !== undefined && parsed < min) ||
-      (max !== undefined && (maxExclusive ? parsed >= max : parsed > max))
-    ) {
-      setDraft(String(value));
-      return;
-    }
-    onCommit(parsed);
-    setDraft(String(value));
-  }
-
-  return (
-    <label className="appearance-number-field">
-      <span>{label}</span>
-      <input
-        ref={input}
-        aria-label={label}
-        type="number"
-        step="any"
-        min={min}
-        max={max}
-        value={draft}
-        onChange={(event) => setDraft(event.currentTarget.value)}
-        onBlur={commit}
-        onKeyDown={(event) => {
-          if (event.key !== 'Enter') return;
-          event.preventDefault();
-          event.currentTarget.blur();
-        }}
-      />
-    </label>
-  );
-}
 
 function NumericRangeField({
   label,
@@ -193,161 +131,6 @@ function NumericRangeField({
         value={value}
         onChange={(event) => onChange(Number(event.currentTarget.value))}
       />
-    </div>
-  );
-}
-
-type ColorEditorProps = Readonly<{
-  label: string;
-  color: OklchValue;
-  alpha: boolean;
-  onChange: (color: OklchValue) => void;
-  ranges: AppearanceUiRanges;
-  onPickerStateChange: (close: (() => void) | null) => void;
-}>;
-
-function ColorEditor({
-  label,
-  color,
-  alpha,
-  onChange,
-  ranges,
-  onPickerStateChange,
-}: ColorEditorProps) {
-  const [pickerOpen, setPickerOpen] = useState(false);
-  const [pickerPosition, setPickerPosition] = useState<
-    Readonly<{ top: number; left: number }>
-  >({ top: 0, left: 0 });
-  const pickerRoot = useRef<HTMLDivElement>(null);
-  const swatch = useRef<HTMLButtonElement>(null);
-  const closePicker = useCallback(
-    (restoreFocus: boolean): void => {
-      setPickerOpen(false);
-      onPickerStateChange(null);
-      if (restoreFocus) swatch.current?.focus();
-    },
-    [onPickerStateChange],
-  );
-  useEffect(() => {
-    if (!pickerOpen) return;
-    const onPointerDown = (event: PointerEvent) => {
-      if (
-        event.target instanceof Node &&
-        !pickerRoot.current?.contains(event.target) &&
-        !swatch.current?.contains(event.target)
-      )
-        closePicker(false);
-    };
-    document.addEventListener('pointerdown', onPointerDown);
-    return () => document.removeEventListener('pointerdown', onPointerDown);
-  }, [closePicker, pickerOpen]);
-  const change = (key: keyof OklchValue, value: number): void => {
-    onChange(Object.freeze({ ...color, [key]: value }));
-  };
-  const previewStyle: CSSProperties = { background: oklchCss(color) };
-  const colorRanges = [
-    { key: 'l' as const, label: 'L', range: ranges.lightness },
-    {
-      key: 'c' as const,
-      label: 'C',
-      range: { ...ranges.chroma, max: Math.max(ranges.chroma.max, color.c) },
-    },
-    { key: 'h' as const, label: 'H', range: ranges.hue },
-    ...(alpha
-      ? [{ key: 'alpha' as const, label: 'α', range: ranges.alpha }]
-      : []),
-  ];
-
-  return (
-    <div className="appearance-color-editor">
-      <span className="appearance-color-name">{label}</span>
-      <button
-        ref={swatch}
-        type="button"
-        className="appearance-color-swatch"
-        style={previewStyle}
-        aria-label={`${label} の色を選ぶ`}
-        aria-haspopup="dialog"
-        aria-expanded={pickerOpen}
-        onClick={() => {
-          const next = !pickerOpen;
-          if (next && swatch.current !== null) {
-            const bounds = swatch.current.getBoundingClientRect();
-            setPickerPosition({
-              top: Math.max(
-                8,
-                Math.min(bounds.bottom + 4, window.innerHeight - 220),
-              ),
-              left: Math.max(8, Math.min(bounds.left, window.innerWidth - 336)),
-            });
-          }
-          setPickerOpen(next);
-          onPickerStateChange(next ? () => closePicker(true) : null);
-        }}
-      />
-      {pickerOpen && (
-        <div
-          ref={pickerRoot}
-          className="appearance-color-picker"
-          style={{ top: pickerPosition.top, left: pickerPosition.left }}
-          role="dialog"
-          aria-label={`${label} の色選択`}
-          onKeyDown={(event) => {
-            if (event.key !== 'Escape') return;
-            event.preventDefault();
-            event.stopPropagation();
-            closePicker(true);
-          }}
-        >
-          <div className="appearance-picker-preview" style={previewStyle} />
-          {colorRanges.map(({ key, label: axis, range }) => (
-            <label className="appearance-range-field" key={key}>
-              <span>{axis}</span>
-              <input
-                aria-label={`${label} の ${axis} スライダー`}
-                type="range"
-                min={range.min}
-                max={range.max}
-                step={range.step}
-                value={color[key]}
-                onChange={(event) =>
-                  change(key, Number(event.currentTarget.value))
-                }
-              />
-              <output>{color[key]}</output>
-            </label>
-          ))}
-        </div>
-      )}
-      <div className="appearance-color-values">
-        <NumericField
-          label={`${label} の L`}
-          value={color.l}
-          min={0}
-          max={1}
-          onCommit={(value) => change('l', value)}
-        />
-        <NumericField
-          label={`${label} の C`}
-          value={color.c}
-          min={0}
-          onCommit={(value) => change('c', value)}
-        />
-        <NumericField
-          label={`${label} の H`}
-          value={color.h}
-          onCommit={(value) => change('h', value)}
-        />
-        {alpha && (
-          <NumericField
-            label={`${label} の α`}
-            value={color.alpha}
-            min={0}
-            max={1}
-            onCommit={(value) => change('alpha', value)}
-          />
-        )}
-      </div>
     </div>
   );
 }
@@ -435,13 +218,6 @@ export function AppearanceDialog({
     update({ pitchClassColors });
   }
 
-  const changePresetParam = (
-    key: keyof PitchClassPresetParams,
-    value: number,
-  ): void => {
-    setPresetParams(Object.freeze({ ...presetParams, [key]: value }));
-  };
-
   const changeSource = (value: NoteColorSource): void =>
     update({ noteColorSource: value });
   const changeVelocityShading = (value: VelocityShading): void =>
@@ -502,7 +278,7 @@ export function AppearanceDialog({
         <div className="appearance-section">
           <h3>テーマの色</h3>
           {THEME_COLOR_TOKENS.map(({ token, label }) => (
-            <ColorEditor
+            <ColorField
               key={token}
               label={label}
               color={appearance.theme.colors[token]}
@@ -515,7 +291,7 @@ export function AppearanceDialog({
             />
           ))}
           {appearance.theme.notePalette.map((color, index) => (
-            <ColorEditor
+            <ColorField
               key={`track-${index}`}
               label={`トラック色 ${index + 1}`}
               color={color}
@@ -576,23 +352,28 @@ export function AppearanceDialog({
               ))}
             </select>
           </label>
-          <NumericField
-            label="プリセットの L"
-            value={presetParams.lightness}
-            min={0}
-            max={1}
-            onCommit={(value) => changePresetParam('lightness', value)}
-          />
-          <NumericField
-            label="プリセットの C"
-            value={presetParams.chroma}
-            min={0}
-            onCommit={(value) => changePresetParam('chroma', value)}
-          />
-          <NumericField
-            label="プリセットの開始色相"
-            value={presetParams.startHue}
-            onCommit={(value) => changePresetParam('startHue', value)}
+          <ColorField
+            label="プリセットの基準色"
+            color={Object.freeze({
+              l: presetParams.lightness,
+              c: presetParams.chroma,
+              h: presetParams.startHue,
+              alpha: 1,
+            })}
+            alpha={false}
+            ranges={appearanceUiRanges}
+            onPickerStateChange={(close) => {
+              pickerClose.current = close;
+            }}
+            onChange={(color) => {
+              setPresetParams(
+                Object.freeze({
+                  lightness: color.l,
+                  chroma: color.c,
+                  startHue: color.h,
+                }),
+              );
+            }}
           />
           <button type="button" onClick={applyPreset}>
             適用
@@ -608,7 +389,7 @@ export function AppearanceDialog({
             const color = appearance.pitchClassColors[index];
             if (color === undefined) return null;
             return (
-              <ColorEditor
+              <ColorField
                 key={name}
                 label={name}
                 color={color}

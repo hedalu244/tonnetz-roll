@@ -92,7 +92,13 @@ test('edits C lightness and restores an out of range value', async ({
   );
 
   const dialog = await openAppearance(page);
-  const lightness = dialog.getByRole('spinbutton', { name: 'C の L' });
+  const swatch = dialog.getByRole('button', { name: 'C の色を選ぶ' });
+  await expect(
+    dialog.getByRole('spinbutton', { name: 'C の L 数値' }),
+  ).toHaveCount(0);
+  await swatch.click();
+  const picker = dialog.getByRole('dialog', { name: 'C の色選択' });
+  const lightness = picker.getByRole('spinbutton', { name: 'C の L 数値' });
   await lightness.fill('0.55');
   await lightness.press('Enter');
   await expect
@@ -172,12 +178,15 @@ test('opens the OKLCH picker, keeps numeric chroma above the slider default, and
 }) => {
   await page.goto('/');
   const dialog = await openAppearance(page);
-  const chroma = dialog.getByRole('spinbutton', { name: 'C の C' });
-  await chroma.fill('0.55');
-  await chroma.press('Enter');
   const swatch = dialog.getByRole('button', { name: 'C の色を選ぶ' });
+  await expect(
+    dialog.getByRole('spinbutton', { name: 'C の C 数値' }),
+  ).toHaveCount(0);
   await swatch.click();
   const picker = dialog.getByRole('dialog', { name: 'C の色選択' });
+  const chroma = picker.getByRole('spinbutton', { name: 'C の C 数値' });
+  await chroma.fill('0.55');
+  await chroma.press('Enter');
   const slider = picker.getByRole('slider', { name: 'C の C スライダー' });
   await expect(slider).toHaveAttribute('max', '0.55');
   await expect(slider).toHaveValue('0.55');
@@ -192,12 +201,8 @@ test('opens the OKLCH picker, keeps numeric chroma above the slider default, and
   await page.keyboard.press('Escape');
   await expect(picker).toHaveCount(0);
   await expect(swatch).toBeFocused();
-  await expect(chroma).toHaveValue('0.545');
   await page.reload();
   const restoredDialog = await openAppearance(page);
-  await expect(
-    restoredDialog.getByRole('spinbutton', { name: 'C の C' }),
-  ).toHaveValue('0.545');
   const restoredSwatch = restoredDialog.getByRole('button', {
     name: 'C の色を選ぶ',
   });
@@ -206,8 +211,13 @@ test('opens the OKLCH picker, keeps numeric chroma above the slider default, and
   });
   await restoredSwatch.click();
   await expect(restoredPicker).toBeVisible();
-  await restoredSwatch.click();
-  await expect(restoredPicker).toHaveCount(0);
+  await expect(
+    restoredPicker.getByRole('spinbutton', { name: 'C の C 数値' }),
+  ).toHaveValue('0.545');
+  const restoredChroma = restoredPicker.getByRole('spinbutton', {
+    name: 'C の C 数値',
+  });
+  await restoredChroma.fill('0.6');
 
   const finalPitchSwatch = restoredDialog.getByRole('button', {
     name: 'B の色を選ぶ',
@@ -216,6 +226,16 @@ test('opens the OKLCH picker, keeps numeric chroma above the slider default, and
   const finalPicker = restoredDialog.getByRole('dialog', {
     name: 'B の色選択',
   });
+  await expect(restoredPicker).toHaveCount(0);
+  await expect
+    .poll(() =>
+      page.evaluate(() => localStorage.getItem('tonnetz-roll.settings')),
+    )
+    .toContain('"c":0.6');
+  await page.keyboard.press('Escape');
+  await expect(finalPicker).toHaveCount(0);
+  await expect(restoredDialog).toBeVisible();
+  await finalPitchSwatch.click();
   const pickerBounds = await finalPicker.boundingBox();
   const viewport = page.viewportSize();
   if (pickerBounds === null || viewport === null)
@@ -228,6 +248,84 @@ test('opens the OKLCH picker, keeps numeric chroma above the slider default, and
   expect(pickerBounds.y + pickerBounds.height).toBeLessThanOrEqual(
     viewport.height,
   );
+  await finalPitchSwatch.click();
+  await expect(finalPicker).toHaveCount(0);
+});
+
+test('Escape closes the picker when focus remains on its swatch', async ({
+  page,
+}) => {
+  await page.goto('/');
+  const dialog = await openAppearance(page);
+  const swatch = dialog.getByRole('button', { name: 'C の色を選ぶ' });
+  await swatch.click();
+  const picker = dialog.getByRole('dialog', { name: 'C の色選択' });
+  await expect(swatch).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(picker).toHaveCount(0);
+  await expect(swatch).toBeFocused();
+  await expect(dialog).toBeVisible();
+});
+
+test('builds a pitch class preset from one base color field', async ({
+  page,
+}) => {
+  await page.goto('/');
+  const dialog = await openAppearance(page);
+  const baseSwatch = dialog.getByRole('button', {
+    name: 'プリセットの基準色 の色を選ぶ',
+  });
+  await expect(
+    dialog.getByRole('spinbutton', { name: 'プリセットの L' }),
+  ).toHaveCount(0);
+  await expect(
+    dialog.getByRole('spinbutton', { name: 'プリセットの C' }),
+  ).toHaveCount(0);
+  await expect(
+    dialog.getByRole('spinbutton', { name: 'プリセットの開始色相' }),
+  ).toHaveCount(0);
+  await baseSwatch.click();
+  const picker = dialog.getByRole('dialog', {
+    name: 'プリセットの基準色 の色選択',
+  });
+  await picker
+    .getByRole('spinbutton', { name: 'プリセットの基準色 の L 数値' })
+    .fill('0.52');
+  await picker
+    .getByRole('spinbutton', { name: 'プリセットの基準色 の C 数値' })
+    .fill('0.45');
+  await picker
+    .getByRole('spinbutton', { name: 'プリセットの基準色 の H 数値' })
+    .fill('35');
+  await dialog.getByRole('button', { name: '適用', exact: true }).click();
+  await expect
+    .poll(() =>
+      page.evaluate(() => localStorage.getItem('tonnetz-roll.settings')),
+    )
+    .toContain('"l":0.52,"c":0.45,"h":35,"alpha":1');
+});
+
+test('edits alpha from the shared color picker', async ({ page }) => {
+  await page.goto('/');
+  const dialog = await openAppearance(page);
+  await dialog.getByText('テーマの色', { exact: true }).first().click();
+  const swatch = dialog.getByRole('button', {
+    name: '背景 の色を選ぶ',
+    exact: true,
+  });
+  await swatch.click();
+  const picker = dialog.getByRole('dialog', { name: '背景 の色選択' });
+  const alpha = picker.getByRole('spinbutton', { name: '背景 の α 数値' });
+  await alpha.fill('0.7');
+  await alpha.press('Enter');
+  await expect(
+    picker.getByRole('slider', { name: '背景 の α スライダー' }),
+  ).toHaveValue('0.7');
+  await expect
+    .poll(() =>
+      page.evaluate(() => localStorage.getItem('tonnetz-roll.settings')),
+    )
+    .toContain('"alpha":0.7');
 });
 
 test('applies an overall note appearance preset while preserving the selected theme', async ({
@@ -382,7 +480,10 @@ test('connects appearance switches, modulation, background tint, and preset reap
   expect(originalGlowLightness).toBeGreaterThan(originalKeyLightness);
 
   const presetDialog = await openAppearance(page);
-  const cLightness = presetDialog.getByRole('spinbutton', { name: 'C の L' });
+  const cSwatch = presetDialog.getByRole('button', { name: 'C の色を選ぶ' });
+  await cSwatch.click();
+  const cPicker = presetDialog.getByRole('dialog', { name: 'C の色選択' });
+  const cLightness = cPicker.getByRole('spinbutton', { name: 'C の L 数値' });
   await cLightness.fill('0.5');
   await cLightness.press('Enter');
   await expect
