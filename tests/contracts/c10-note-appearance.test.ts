@@ -14,7 +14,16 @@ import {
 import { deepFreeze } from '../fixtures/project';
 
 describe('C10 note appearance presets', () => {
-  test('provides complete scale, analysis, and track-glow profiles', () => {
+  const defaultConfig = createDefaultAppConfig();
+
+  function resolveProfile(
+    id: 'scale' | 'pitch-class' | 'track-glow',
+    profiles: AppearanceProfiles,
+  ) {
+    return resolveAppearanceProfile(id, profiles, defaultConfig.appearance);
+  }
+
+  test('provides five-target scale, analysis, and track-glow profiles', () => {
     const presets = createAppearanceProfiles();
     expect(presets.scale).toMatchObject({
       keyboard: { source: 'solid', outsideScale: { enabled: true } },
@@ -28,19 +37,12 @@ describe('C10 note appearance presets', () => {
     expect(presets['pitch-class'].notes.source).toBe('pitch-class');
     expect(presets['track-glow'].notes.source).toBe('track');
     expect(presets['track-glow'].glow.source).toBe('track');
-    expect(presets['pitch-class'].pitchClassColors).toHaveLength(12);
-    expect(presets['pitch-class'].pitchClassColors[0]).toEqual({
-      l: 0.74,
-      c: 0.13,
-      h: 25,
-      alpha: 1,
-    });
-    expect(presets['pitch-class'].pitchClassColors[1]?.h).toBe(235);
+    expect(presets['pitch-class']).not.toHaveProperty('pitchClassColors');
   });
 
   test('analysis profile applies its lightness and chroma adjustments to known pitch colors', () => {
     const profiles = createAppearanceProfiles();
-    const analyzed = resolveAppearanceProfile('pitch-class', profiles);
+    const analyzed = resolveProfile('pitch-class', profiles);
     expect(analyzed.ok).toBe(true);
     if (!analyzed.ok) return;
     const applied = applyConfigPatch(
@@ -76,11 +78,11 @@ describe('C10 note appearance presets', () => {
 
   test('resolves an injected preset deeply frozen and applicable as one appearance patch', () => {
     const presets = createAppearanceProfiles();
-    const resolved = resolveAppearanceProfile('pitch-class', presets);
+    const resolved = resolveProfile('pitch-class', presets);
     expect(resolved.ok).toBe(true);
     if (!resolved.ok) return;
     expect(Object.isFrozen(resolved.value)).toBe(true);
-    expect(Object.isFrozen(resolved.value.pitchClassColors)).toBe(true);
+    expect(resolved.value).not.toHaveProperty('pitchClassColors');
     const applied = applyConfigPatch(
       createDefaultAppConfig(),
       deepFreeze({
@@ -119,10 +121,7 @@ describe('C10 note appearance presets', () => {
     );
     expect(edited.ok).toBe(true);
     if (!edited.ok) return;
-    const preset = resolveAppearanceProfile(
-      'track-glow',
-      createAppearanceProfiles(),
-    );
+    const preset = resolveProfile('track-glow', createAppearanceProfiles());
     expect(preset.ok).toBe(true);
     if (!preset.ok) return;
     const reapplied = applyConfigPatch(
@@ -147,9 +146,13 @@ describe('C10 note appearance presets', () => {
 
   test('rejects unknown identifiers and invalid preset values', () => {
     const presets = createAppearanceProfiles();
-    expect(resolveAppearanceProfile('unknown' as 'scale', presets).ok).toBe(
-      false,
-    );
+    expect(
+      resolveAppearanceProfile(
+        'unknown' as 'scale',
+        presets,
+        defaultConfig.appearance,
+      ).ok,
+    ).toBe(false);
     const malformed = deepFreeze({
       ...presets,
       scale: {
@@ -157,7 +160,7 @@ describe('C10 note appearance presets', () => {
         notes: { ...presets.scale.notes, opacity: 2 },
       },
     }) as unknown as AppearanceProfiles;
-    expect(resolveAppearanceProfile('scale', malformed)).toMatchObject({
+    expect(resolveProfile('scale', malformed)).toMatchObject({
       ok: false,
       error: expect.arrayContaining([
         expect.objectContaining({
@@ -178,8 +181,8 @@ describe('C10 note appearance presets', () => {
         },
       },
     }) as unknown as AppearanceProfiles;
-    expect(() => resolveAppearanceProfile('scale', missing)).not.toThrow();
-    expect(resolveAppearanceProfile('scale', missing).ok).toBe(false);
+    expect(() => resolveProfile('scale', missing)).not.toThrow();
+    expect(resolveProfile('scale', missing).ok).toBe(false);
     const overflow = deepFreeze({
       ...presets,
       scale: {
@@ -191,7 +194,7 @@ describe('C10 note appearance presets', () => {
         },
       },
     }) as unknown as AppearanceProfiles;
-    expect(resolveAppearanceProfile('scale', overflow)).toMatchObject({
+    expect(resolveProfile('scale', overflow)).toMatchObject({
       ok: false,
       error: expect.arrayContaining([
         expect.objectContaining({
@@ -200,5 +203,80 @@ describe('C10 note appearance presets', () => {
         }),
       ]),
     });
+  });
+
+  test('resolves and applies only five-target policies while preserving active pitch colors', () => {
+    const config = createDefaultAppConfig();
+    const colors = Object.freeze(
+      config.appearance.pitchClassColors.map((color, index) =>
+        Object.freeze({ ...color, h: (color.h + index * 7) % 360 }),
+      ),
+    ) as typeof config.appearance.pitchClassColors;
+    const changedColors = applyConfigPatch(
+      config,
+      deepFreeze({ appearance: { pitchClassColors: colors } }),
+    );
+    expect(changedColors.ok).toBe(true);
+    if (!changedColors.ok) return;
+
+    const profile = resolveAppearanceProfile(
+      'pitch-class',
+      deepFreeze(createAppearanceProfiles()),
+      deepFreeze(changedColors.value.appearance),
+    );
+    expect(profile.ok).toBe(true);
+    if (!profile.ok) return;
+    expect(Object.keys(profile.value).sort()).toEqual(
+      ['background', 'glow', 'keyboard', 'notes', 'tonnetz'].sort(),
+    );
+    const applied = applyConfigPatch(
+      changedColors.value,
+      deepFreeze({ appearance: profile.value }),
+    );
+    expect(applied.ok).toBe(true);
+    if (applied.ok)
+      expect(applied.value.appearance.pitchClassColors).toEqual(colors);
+  });
+
+  test('validates profile overflow against frozen current colors without changing inputs', () => {
+    const config = createDefaultAppConfig();
+    const invalidColors = deepFreeze(
+      config.appearance.pitchClassColors.map((color, index) =>
+        index === 0 ? { ...color, c: Number.MAX_VALUE } : color,
+      ),
+    ) as unknown as typeof config.appearance.pitchClassColors;
+    const current = deepFreeze({
+      ...config.appearance,
+      pitchClassColors: invalidColors,
+    });
+    const baseProfiles = createAppearanceProfiles();
+    const profiles = deepFreeze({
+      ...baseProfiles,
+      scale: {
+        ...baseProfiles.scale,
+        keyboard: {
+          ...baseProfiles.scale.keyboard,
+          source: 'pitch-class',
+          modulation: {
+            ...baseProfiles.scale.keyboard.modulation,
+            chromaScale: 2,
+          },
+        },
+      },
+    }) as unknown as AppearanceProfiles;
+    const currentBefore = structuredClone(current);
+    const profilesBefore = structuredClone(profiles);
+    const result = resolveAppearanceProfile('scale', profiles, current);
+    expect(result).toMatchObject({
+      ok: false,
+      error: expect.arrayContaining([
+        expect.objectContaining({
+          path: 'keyboard.modulation',
+          code: 'InvalidValue',
+        }),
+      ]),
+    });
+    expect(current).toEqual(currentBefore);
+    expect(profiles).toEqual(profilesBefore);
   });
 });

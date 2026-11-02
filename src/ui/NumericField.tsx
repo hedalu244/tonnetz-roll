@@ -7,6 +7,7 @@ type NumericFieldProps = Readonly<{
   min?: number;
   max?: number;
   maxExclusive?: boolean;
+  disabled?: boolean;
   onCommit: (value: number) => void;
 }>;
 
@@ -17,6 +18,7 @@ export function NumericField({
   min,
   max,
   maxExclusive = false,
+  disabled = false,
   onCommit,
 }: NumericFieldProps) {
   const input = useRef<HTMLInputElement>(null);
@@ -47,6 +49,7 @@ export function NumericField({
         ref={input}
         aria-label={label}
         type="number"
+        disabled={disabled}
         step="any"
         min={min}
         max={max}

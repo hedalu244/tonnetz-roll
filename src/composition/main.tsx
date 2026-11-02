@@ -23,6 +23,7 @@ import {
   createDefaultViewConfig,
   DEFAULT_MIDI_REFERENCE,
   DEFAULT_METER_DENOMINATORS,
+  DEFAULT_PITCH_CLASS_PRESET,
   DEFAULT_PITCH_CLASS_PRESET_PARAMS,
   DEFAULT_APPEARANCE_UI_RANGES,
   createAppearanceProfiles,
@@ -121,7 +122,9 @@ async function startApplication(): Promise<void> {
         viewConfig={view}
         dragThresholdPx={interaction.dragThresholdPx}
         pitchClassPresetParams={DEFAULT_PITCH_CLASS_PRESET_PARAMS}
+        defaultPitchClassPreset={DEFAULT_PITCH_CLASS_PRESET}
         appearancePresets={createAppearanceProfiles()}
+        themePresets={themePresets}
         appearanceUiRanges={DEFAULT_APPEARANCE_UI_RANGES}
         meterDenominators={DEFAULT_METER_DENOMINATORS}
       />

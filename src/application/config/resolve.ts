@@ -308,7 +308,8 @@ export function resolveConfig(
     userInput.version !== 1 &&
     userInput.version !== 2 &&
     userInput.version !== 3 &&
-    userInput.version !== 4
+    userInput.version !== 4 &&
+    userInput.version !== 5
   ) {
     return Object.freeze({
       config: defaults,
@@ -338,8 +339,34 @@ export function resolveConfig(
         '配色設定を新しい標準値へ戻しました。',
       ),
     );
+  const appearanceDefaults =
+    userInput.version === 4
+      ? Object.freeze({
+          ...defaults.appearance,
+          keyboard: Object.freeze({
+            ...defaults.appearance.keyboard,
+            modulationEnabled: true,
+          }),
+          tonnetz: Object.freeze({
+            ...defaults.appearance.tonnetz,
+            modulationEnabled: true,
+          }),
+          background: Object.freeze({
+            ...defaults.appearance.background,
+            modulationEnabled: true,
+          }),
+          notes: Object.freeze({
+            ...defaults.appearance.notes,
+            modulationEnabled: true,
+          }),
+          glow: Object.freeze({
+            ...defaults.appearance.glow,
+            modulationEnabled: true,
+          }),
+        })
+      : defaults.appearance;
   const config: AppConfig = Object.freeze({
-    version: 4,
+    version: 5,
     preferences: preferencesFrom(
       defaults.preferences,
       userInput.preferences,
@@ -349,11 +376,7 @@ export function resolveConfig(
     appearance:
       userInput.version <= 3
         ? defaults.appearance
-        : appearanceFrom(
-            defaults.appearance,
-            userInput.appearance,
-            diagnostics,
-          ),
+        : appearanceFrom(appearanceDefaults, userInput.appearance, diagnostics),
   });
   return Object.freeze({ config, diagnostics: Object.freeze(diagnostics) });
 }
@@ -402,7 +425,7 @@ export function applyConfigPatch(
   if (shapeIssues.length > 0) return err(shapeIssues);
 
   const resolved = resolveConfig(config, {
-    version: 4,
+    version: 5,
     preferences: { ...config.preferences, ...patch.preferences },
     keymap: { ...config.keymap, ...patch.keymap },
     appearance: mergeAppearancePatch(config.appearance, patch.appearance),

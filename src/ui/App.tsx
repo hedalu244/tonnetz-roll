@@ -12,7 +12,9 @@ import type {
 } from '../application/interaction';
 import type {
   AppearanceProfiles,
+  PitchClassPreset,
   PitchClassPresetParams,
+  ThemePresets,
   ViewConfig,
 } from '../application/config';
 import { formatBpm, SCALE_OPTIONS, scaleName } from '../application/scene';
@@ -34,8 +36,10 @@ export type AppProps = Readonly<{
   keymap: Keymap;
   viewConfig: ViewConfig;
   dragThresholdPx: number;
+  defaultPitchClassPreset: PitchClassPreset;
   pitchClassPresetParams: PitchClassPresetParams;
   appearancePresets: AppearanceProfiles;
+  themePresets: ThemePresets;
   appearanceUiRanges: AppearanceUiRanges;
   meterDenominators: readonly number[];
 }>;
@@ -45,8 +49,10 @@ export function App({
   keymap,
   viewConfig,
   dragThresholdPx,
+  defaultPitchClassPreset,
   pitchClassPresetParams,
   appearancePresets,
+  themePresets,
   appearanceUiRanges,
   meterDenominators,
 }: AppProps) {
@@ -871,7 +877,9 @@ export function App({
         open={appearanceDialogOpen}
         appearance={snapshot.appearance}
         pitchClassPresetParams={pitchClassPresetParams}
+        defaultPitchClassPreset={defaultPitchClassPreset}
         appearancePresets={appearancePresets}
+        themePresets={themePresets}
         appearanceUiRanges={appearanceUiRanges}
         onIntent={onIntent}
         onClose={() => setAppearanceDialogOpen(false)}

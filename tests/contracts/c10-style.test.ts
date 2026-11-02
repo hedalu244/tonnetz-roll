@@ -244,6 +244,109 @@ describe('C10 target-specific pure style resolution', () => {
     }
   });
 
+  test('bypasses disabled normal modulation and applies outside-scale adjustment independently', () => {
+    const color = deepFreeze({ l: 0.6, c: 0.12, h: 218, alpha: 0.7 });
+    const modulation = deepFreeze({
+      lightnessScale: 0.1,
+      lightnessOffset: -0.5,
+      chromaScale: 0.1,
+    });
+    const outside = deepFreeze({
+      lightnessScale: 0.5,
+      lightnessOffset: -0.05,
+      chromaScale: 0.5,
+    });
+    const appearance = configured({
+      keyboard: {
+        source: 'solid',
+        solidColor: color,
+        modulationEnabled: false,
+        modulation,
+        outsideScale: { enabled: true, modulation: outside },
+      },
+      tonnetz: {
+        source: 'solid',
+        solidColor: color,
+        modulationEnabled: false,
+        modulation,
+        outsideScale: { enabled: true, modulation: outside },
+      },
+      background: {
+        source: 'solid',
+        solidColor: color,
+        modulationEnabled: false,
+        modulation,
+        outsideScale: { enabled: true, modulation: outside },
+      },
+      notes: {
+        source: 'solid',
+        solidColor: color,
+        modulationEnabled: false,
+        modulation,
+        outsideScale: { enabled: true, modulation: outside },
+      },
+      glow: {
+        source: 'solid',
+        solidColor: color,
+        modulationEnabled: false,
+        modulation,
+        outsideScale: { enabled: true, modulation: outside },
+      },
+    });
+
+    const keyboard = resolveSurfaceStyle(
+      deepFreeze({ pitchClass: 0, inScale: true }),
+      'keyboard',
+      appearance,
+    );
+    const outsideKeyboard = resolveSurfaceStyle(
+      deepFreeze({ pitchClass: 0, inScale: false }),
+      'keyboard',
+      appearance,
+    );
+    const tonnetz = resolveSurfaceStyle(
+      deepFreeze({ pitchClass: 0, inScale: true }),
+      'tonnetz',
+      appearance,
+    );
+    const background = resolveRowStyle(
+      deepFreeze({ pitchClass: 0, inScale: true }),
+      appearance,
+    );
+    const noteStyle = resolveNoteStyle(
+      note({ inScale: true, trackColor: color }),
+      appearance,
+    );
+    const outsideNoteStyle = resolveNoteStyle(
+      note({ inScale: false, trackColor: color }),
+      appearance,
+    );
+    const glowStyle = resolveGlowStyle(
+      deepFreeze({
+        pitchClass: 0,
+        inScale: true,
+        velocity: 90,
+        level: 'active',
+        trackColor: color,
+      }),
+      appearance,
+    );
+
+    for (const result of [keyboard, tonnetz, background, noteStyle, glowStyle])
+      expect(result.ok).toBe(true);
+    expect(outsideKeyboard.ok).toBe(true);
+    expect(outsideNoteStyle.ok).toBe(true);
+    if (keyboard.ok) expect(keyboard.value.fill).toEqual(color);
+    if (tonnetz.ok) expect(tonnetz.value.fill).toEqual(color);
+    if (background.ok) expect(background.value.fill).toEqual(color);
+    if (noteStyle.ok) expect(noteStyle.value.fill).toEqual(color);
+    if (glowStyle.ok) expect(glowStyle.value.fill).toEqual(color);
+    if (outsideKeyboard.ok)
+      expect(outsideKeyboard.value.fill).toMatchObject({ l: 0.25, c: 0.06 });
+    if (outsideNoteStyle.ok)
+      expect(outsideNoteStyle.value.fill).toMatchObject({ l: 0.25, c: 0.06 });
+  });
+
   test('clamps transformed lightness to the OKLCH range', () => {
     const appearance = configured({
       keyboard: {
@@ -322,7 +425,11 @@ describe('C10 target-specific pure style resolution', () => {
 
   test('analysis profile separates glow lightness from the idle node across themes and scale membership', () => {
     const profiles = createAppearanceProfiles();
-    const profile = resolveAppearanceProfile('pitch-class', profiles);
+    const profile = resolveAppearanceProfile(
+      'pitch-class',
+      profiles,
+      defaults.appearance,
+    );
     expect(profile.ok).toBe(true);
     if (!profile.ok) return;
     for (const themePreset of ['dark', 'light'] as const) {
@@ -369,7 +476,11 @@ describe('C10 target-specific pure style resolution', () => {
 
   test('standard profile keeps the idle node restrained and track glow chromatic in both themes', () => {
     const profiles = createAppearanceProfiles();
-    const profile = resolveAppearanceProfile('scale', profiles);
+    const profile = resolveAppearanceProfile(
+      'scale',
+      profiles,
+      defaults.appearance,
+    );
     expect(profile.ok).toBe(true);
     if (!profile.ok) return;
     for (const themePreset of ['dark', 'light'] as const) {

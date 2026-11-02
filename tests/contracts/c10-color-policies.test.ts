@@ -38,8 +38,8 @@ describe('C10対象別の配色契約', () => {
     const profiles = createAppearanceProfiles();
     const palette = defaults.appearance.pitchClassColors;
     expect(palette).toEqual(DEFAULT_PITCH_CLASS_COLORS);
-    expect(profiles.scale.pitchClassColors).toEqual(palette);
-    expect(profiles['pitch-class'].pitchClassColors).toEqual(palette);
+    expect(profiles.scale).not.toHaveProperty('pitchClassColors');
+    expect(profiles['pitch-class']).not.toHaveProperty('pitchClassColors');
     expect(palette).toHaveLength(12);
     expect(palette[0]).toEqual({ l: 0.74, c: 0.13, h: 25, alpha: 1 });
     expect(palette[7]?.h).toBe(55);

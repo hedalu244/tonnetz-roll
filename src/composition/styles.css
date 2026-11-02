@@ -1,4 +1,12 @@
 :root {
+  --space-control-tight: 6px;
+  --space-control: 8px;
+  --space-control-group: 12px;
+  --type-control-label: 13px;
+  --type-control-value: 14px;
+  --appearance-color-label-width: 140px;
+  --appearance-color-gap: 6px;
+  --appearance-color-swatch-size: 28px;
   font-family: Inter, 'Yu Gothic UI', 'Meiryo UI', sans-serif;
   color: var(--color-text);
   background: var(--color-background);
@@ -266,6 +274,13 @@ dialog h2 {
 }
 
 .appearance-dialog {
+  --appearance-space-item: var(--space-control-tight);
+  --appearance-space-row: var(--space-control);
+  --appearance-space-group: var(--space-control-group);
+  --appearance-space-section: 24px;
+  --appearance-space-major: 32px;
+  --appearance-indent: 12px;
+  --appearance-heading-size: 16px;
   width: min(900px, calc(100vw - 32px));
   max-width: min(900px, calc(100vw - 32px));
   max-height: min(90dvh, 900px);
@@ -288,6 +303,13 @@ dialog h2 {
 
 .appearance-dialog-header h2 {
   margin: 0;
+}
+
+.appearance-overview {
+  max-width: 72ch;
+  margin: 0 0 var(--appearance-space-row);
+  color: var(--color-muted-text);
+  line-height: 1.5;
 }
 
 .appearance-dialog button,
@@ -313,46 +335,46 @@ dialog h2 {
 
 .appearance-section {
   display: grid;
-  gap: 10px;
-  padding: 12px 0;
-  border-bottom: 1px solid var(--color-grid-line);
+  gap: var(--appearance-space-group);
+  padding: var(--appearance-space-section) 0;
 }
 
 .appearance-section h3 {
   margin: 0;
-  font-size: 14px;
+  font-size: var(--appearance-heading-size);
 }
 
 .appearance-profile-section {
   grid-template-columns: minmax(0, 1fr);
 }
 
+.appearance-audio-custom-content {
+  display: grid;
+  gap: var(--appearance-space-section);
+  padding-left: var(--appearance-indent);
+}
+
 .appearance-profile-controls {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
-}
-
-.appearance-profile-controls button {
-  width: fit-content;
+  gap: var(--appearance-space-row);
 }
 
 .appearance-target-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr));
   align-items: start;
-  gap: 10px;
+  gap: var(--appearance-space-major);
 }
 
 .appearance-target-card {
   display: grid;
   min-width: 0;
-  gap: 8px;
+  gap: var(--appearance-space-group);
   margin: 0;
-  padding: 8px 10px 10px;
-  border: 1px solid var(--color-grid-line);
-  border-radius: 4px;
+  padding: 4px 0 8px;
+  border: 0;
 }
 
 .appearance-target-card legend {
@@ -361,49 +383,77 @@ dialog h2 {
 }
 
 .appearance-target-main-row,
-.appearance-target-secondary-row {
+.appearance-target-adjustments {
   display: flex;
   min-width: 0;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 12px;
+  flex-direction: column;
+  gap: var(--appearance-space-group);
+}
+
+.appearance-adjustment-toggle {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--appearance-space-row);
 }
 
 .appearance-target-color {
-  width: min(160px, 100%);
+  display: flex;
+  width: fit-content;
+  max-width: 100%;
+  align-items: center;
+  gap: var(--appearance-space-item);
 }
 
 .appearance-target-color .appearance-color-editor {
-  grid-template-columns: minmax(0, 1fr) 28px;
+  grid-template-columns: minmax(0, var(--appearance-color-label-width)) var(
+      --appearance-color-swatch-size
+    );
+  gap: var(--appearance-color-gap);
 }
 
-.appearance-target-reset {
-  min-height: 28px !important;
-}
-
-.appearance-target-secondary-row .appearance-adjustments {
-  min-width: 0;
-}
-
-.appearance-target-secondary-row .appearance-adjustments[open] {
-  width: 100%;
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  align-items: start;
-  gap: 8px;
-}
-
-.appearance-adjustments[open] > summary,
-.appearance-adjustments[open] > .appearance-adjustment-field,
-.appearance-adjustments[open] > .appearance-modulation-group,
-.appearance-adjustments[open] > .appearance-special-controls {
-  grid-column: 1 / -1;
-}
-
-.appearance-help {
-  margin: -4px 0 0;
+.appearance-dialog .appearance-target-reset {
+  width: 28px;
+  min-height: 28px;
+  padding: 5px;
   color: var(--color-muted-text);
-  font-size: 12px;
+  border: 0;
+  background: transparent;
+}
+
+.appearance-dialog .appearance-target-reset:hover {
+  color: var(--color-text);
+  border: 0;
+  background: transparent;
+}
+
+.appearance-dialog .appearance-target-reset:focus-visible {
+  outline: 2px solid var(--color-selection-outline);
+  outline-offset: 1px;
+}
+
+.appearance-target-reset svg {
+  display: block;
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.5;
+}
+
+.appearance-adjustments > summary {
+  cursor: pointer;
+  font-size: var(--type-control-value);
+  padding: 2px 0;
+}
+
+.appearance-adjustment-content {
+  /* 開閉位置を保つため、展開内容だけをsummaryの下で字下げする。 */
+  display: grid;
+  min-width: 0;
+  gap: var(--appearance-space-row);
+  margin: var(--appearance-space-row) 0 0 var(--appearance-indent);
 }
 
 .appearance-select-field,
@@ -411,7 +461,7 @@ dialog h2 {
   display: flex;
   width: fit-content;
   align-items: center;
-  gap: 8px;
+  gap: var(--appearance-space-row);
 }
 
 .appearance-checkbox-field input {
@@ -419,35 +469,65 @@ dialog h2 {
 }
 
 .appearance-theme-colors {
-  padding: 12px 0;
-  border-bottom: 1px solid var(--color-grid-line);
+  display: grid;
+  gap: var(--appearance-space-group);
+  padding-top: var(--appearance-space-section);
+  padding-left: var(--appearance-indent);
 }
 
-.appearance-theme-colors > summary {
-  cursor: pointer;
-  font-size: 14px;
-  font-weight: 600;
+.appearance-theme-colors h4,
+.appearance-theme-colors h5 {
+  margin: 0;
+  font-size: var(--appearance-heading-size);
+}
+
+.appearance-theme-color-group {
+  display: grid;
+  gap: var(--appearance-space-group);
+}
+
+.appearance-theme-color-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+  gap: var(--appearance-space-row) var(--appearance-space-group);
+}
+
+/* 色名の長さで見本の列がずれないよう、グリッド内のラベル幅を共有する。 */
+.appearance-theme-color-grid .appearance-color-editor {
+  width: 100%;
+  grid-template-columns: minmax(0, var(--appearance-color-label-width)) var(
+      --appearance-color-swatch-size
+    );
+  gap: var(--appearance-color-gap);
 }
 
 .appearance-color-editor {
   position: relative;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 28px;
+  grid-template-columns: minmax(0, var(--appearance-color-label-width)) var(
+      --appearance-color-swatch-size
+    );
   align-items: center;
-  gap: 8px;
+  gap: var(--appearance-color-gap);
 }
 
 .appearance-color-name {
-  font-size: 12px;
+  min-width: 0;
+  text-align: right;
+  font-size: var(--type-control-label);
 }
 
 .appearance-color-editor--compact .appearance-color-name {
   display: none;
 }
 
+.appearance-color-editor--compact {
+  grid-template-columns: var(--appearance-color-swatch-size);
+}
+
 .appearance-color-swatch {
   display: block;
-  width: 28px;
+  width: var(--appearance-color-swatch-size);
   height: 20px;
   min-height: 20px;
   border: 1px solid var(--color-grid-line);
@@ -455,14 +535,18 @@ dialog h2 {
 }
 
 .appearance-color-picker {
+  /* ダイアログのスクロール領域で切れないようtop-layerへ出す。 */
   position: fixed;
+  inset: auto;
   z-index: 5;
+  box-sizing: border-box;
   display: grid;
   width: min(320px, calc(100vw - 56px));
   max-height: calc(100dvh - 16px);
+  margin: 0;
   overflow-y: auto;
-  gap: 8px;
-  padding: 12px;
+  gap: var(--space-control);
+  padding: var(--space-control-group);
   color: var(--color-text);
   background: var(--color-surface);
   border: 1px solid var(--color-grid-line);
@@ -480,7 +564,7 @@ dialog h2 {
   display: grid;
   grid-template-columns: 22px minmax(0, 1fr) minmax(96px, 1fr);
   align-items: center;
-  gap: 8px;
+  gap: var(--space-control);
   font-size: 12px;
 }
 
@@ -489,17 +573,10 @@ dialog h2 {
 }
 
 .appearance-range-field input[type='range'],
-.appearance-adjustment-field input[type='range'] {
+.appearance-range-control input[type='range'] {
   width: 100%;
   min-height: 24px;
   accent-color: var(--color-selection-outline);
-}
-
-.appearance-adjustment-field {
-  display: grid;
-  grid-template-columns: minmax(140px, 1fr) minmax(120px, 2fr);
-  align-items: end;
-  gap: 12px;
 }
 
 .appearance-number-field {
@@ -507,7 +584,7 @@ dialog h2 {
   min-width: 0;
   gap: 3px;
   color: var(--color-muted-text);
-  font-size: 11px;
+  font-size: var(--type-control-label);
 }
 
 .appearance-number-field input {
@@ -518,34 +595,54 @@ dialog h2 {
   border: 1px solid var(--color-grid-line);
   border-radius: 3px;
   font: inherit;
+  font-size: var(--type-control-value);
   font-variant-numeric: tabular-nums;
 }
 
-.appearance-adjustment-field .appearance-number-field > span {
-  display: none;
+.appearance-number-field input:disabled {
+  color: var(--color-muted-text);
+  background: var(--color-surface);
+  opacity: 0.62;
+  cursor: not-allowed;
 }
 
-.appearance-adjustments > .appearance-modulation-group {
+.appearance-range-control {
   display: grid;
   min-width: 0;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 6px;
-  margin: 0;
-  padding: 6px 8px 8px;
-  border: 1px solid var(--color-grid-line);
-  border-radius: 4px;
+  grid-template-columns: minmax(85px, 1fr) minmax(60px, 3fr) 38px;
+  align-items: center;
+  gap: var(--appearance-space-item);
+  font-size: var(--type-control-label);
 }
 
-.appearance-modulation-group legend {
-  padding: 0 4px;
+.appearance-range-control > span {
+  color: var(--color-text);
+}
+
+.appearance-range-control output {
+  color: var(--color-muted-text);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.appearance-range-control:has(input:disabled) {
+  color: var(--color-muted-text);
+  opacity: 0.58;
+}
+
+.appearance-modulation-group {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--appearance-space-row);
 }
 
 .appearance-special-controls {
   display: grid;
   min-width: 0;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1fr);
   align-items: end;
-  gap: 8px;
+  gap: var(--appearance-space-row);
 }
 
 .appearance-special-controls > label {
@@ -558,45 +655,147 @@ dialog h2 {
   min-width: 0;
 }
 
+.appearance-detail-content {
+  gap: var(--appearance-space-group);
+}
+
+.appearance-detail-content > .appearance-range-control {
+  grid-template-columns: minmax(130px, 1fr) minmax(90px, 3fr) 42px;
+}
+
 .appearance-opacity-group h4 {
-  margin: 0 0 4px;
-  font-size: 12px;
+  margin: 0 0 var(--appearance-space-item);
+  font-size: var(--appearance-heading-size);
 }
 
 .appearance-opacity-levels {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 6px;
-}
-
-.appearance-opacity-levels .appearance-number-field {
-  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--appearance-space-row);
 }
 
 .appearance-glow-controls {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1fr);
   grid-column: 1 / -1;
 }
 
-.appearance-glow-controls > .appearance-opacity-group {
-  grid-column: 1 / -1;
-}
-
-.appearance-preset-controls {
+.appearance-glow-opacity-settings,
+.appearance-glow-velocity-settings {
   display: grid;
-  grid-template-columns: minmax(150px, 1.5fr) minmax(130px, 1fr) auto;
-  align-items: end;
-  gap: 8px;
+  min-width: 0;
+  gap: var(--appearance-space-group);
+}
+
+.appearance-glow-velocity-settings {
+  margin-top: var(--appearance-space-section);
+  padding-top: var(--appearance-space-group);
+  border-top: 1px solid var(--color-grid-line);
+}
+
+.appearance-pitch-preset-opener {
+  justify-self: start;
+}
+
+.appearance-pitch-preset-dialog {
+  --appearance-preset-label-width: 96px;
+  width: min(480px, calc(100vw - 24px));
+  max-width: min(480px, calc(100vw - 24px));
+  max-height: min(90dvh, 680px);
+  overflow-y: auto;
+  padding: 16px;
+  color: var(--color-text);
+  background: var(--color-surface);
+  border: 1px solid var(--color-grid-line);
+  border-radius: 8px;
+  box-shadow: 0 12px 36px rgb(0 0 0 / 40%);
+}
+
+.appearance-pitch-preset-dialog::backdrop {
+  background: var(--color-dialog-backdrop);
+}
+
+.appearance-pitch-preset-header {
+  position: sticky;
+  z-index: 1;
+  top: -16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: -16px -16px 0;
+  padding: 12px 16px;
+  background: var(--color-surface);
+  border-bottom: 1px solid var(--color-grid-line);
+}
+
+.appearance-pitch-preset-header h2 {
+  margin: 0;
+  font-size: 16px;
+}
+
+.appearance-pitch-preset-help {
+  margin: var(--appearance-space-group) 0;
+  color: var(--color-muted-text);
+  line-height: 1.5;
+}
+
+.appearance-pitch-preset-fields {
+  display: grid;
+  gap: var(--appearance-space-section);
+  padding: var(--appearance-space-group) 0 var(--appearance-space-section);
+}
+
+.appearance-pitch-preset-fields > .appearance-select-field,
+.appearance-pitch-preset-fields > .appearance-color-editor {
+  display: grid;
+  width: 100%;
+  grid-template-columns: var(--appearance-preset-label-width) minmax(0, 1fr);
+  align-items: center;
+  gap: var(--appearance-space-row);
+}
+
+.appearance-pitch-preset-fields > .appearance-color-editor {
+  grid-template-columns: var(--appearance-preset-label-width) 28px;
+}
+
+.appearance-pitch-preset-fields .appearance-color-name,
+.appearance-pitch-preset-fields > .appearance-select-field {
+  text-align: right;
+}
+
+.appearance-pitch-preset-fields select {
+  width: 100%;
+}
+
+.appearance-pitch-preset-actions {
+  position: sticky;
+  z-index: 1;
+  bottom: -16px;
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--appearance-space-row);
+  margin: 0 -16px -16px;
+  padding: var(--appearance-space-group) 16px 16px;
+  background: var(--color-surface);
+  border-top: 1px solid var(--color-grid-line);
 }
 
 .appearance-pitch-classes {
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: 8px;
+  /* 色名と見本をペアとして読み取れるよう、6音ずつ並べる。 */
+  grid-template-columns: repeat(6, max-content);
+  justify-content: start;
+  gap: 10px 20px;
 }
 
 .appearance-pitch-classes .appearance-color-editor {
-  gap: 4px;
+  width: 100%;
+  grid-template-columns: minmax(0, 1fr) var(--appearance-color-swatch-size);
+  gap: var(--appearance-color-gap);
+}
+
+.appearance-pitch-classes .appearance-color-name {
+  text-align: right;
+  font-size: var(--type-control-label);
 }
 
 .appearance-warning {
@@ -611,16 +810,25 @@ dialog h2 {
   }
 
   .appearance-color-editor {
-    grid-template-columns: minmax(0, 1fr) 28px;
-    gap: 5px;
+    grid-template-columns: minmax(0, var(--appearance-color-label-width)) var(
+        --appearance-color-swatch-size
+      );
+    gap: var(--appearance-color-gap);
   }
 
   .appearance-pitch-classes {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(4, max-content);
   }
 
-  .appearance-preset-controls {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+  .appearance-detail-content > .appearance-range-control {
+    grid-template-columns: minmax(85px, 1fr) minmax(60px, 3fr) 38px;
+  }
+}
+
+@media (max-width: 360px) {
+  .appearance-pitch-classes {
+    grid-template-columns: repeat(3, max-content);
+    column-gap: 14px;
   }
 }
 

@@ -102,7 +102,7 @@ export type UserPreferences = Readonly<{
 }>;
 
 export type AppConfig = Readonly<{
-  version: 4;
+  version: 5;
   preferences: UserPreferences;
   keymap: Keymap;
   appearance: AppearancePreferences;
@@ -240,6 +240,7 @@ export type VelocityPreferences = Readonly<{
 export type ColorStylePreferences<Source extends NoteColorSource> = Readonly<{
   source: Source;
   solidColor: OklchValue | null;
+  modulationEnabled: boolean;
   modulation: ColorModulation;
   outsideScale: ScaleColorAdjustment;
   opacity: number;
@@ -267,7 +268,7 @@ export type AppearancePreferences = Readonly<{
 }>;
 export type AppearanceProfile = Omit<
   AppearancePreferences,
-  'themePreset' | 'themeOverrides'
+  'themePreset' | 'themeOverrides' | 'pitchClassColors'
 >;
 export type AppearanceProfileId = 'scale' | 'pitch-class' | 'track-glow';
 export type AppearanceProfiles = Readonly<
@@ -277,6 +278,7 @@ export type AppearanceProfiles = Readonly<
 export type ColorStylePatch<Source extends NoteColorSource> = Readonly<{
   source?: Source;
   solidColor?: OklchValue | null;
+  modulationEnabled?: boolean;
   modulation?: ColorModulation;
   outsideScale?: Readonly<Partial<ScaleColorAdjustment>>;
   opacity?: number;

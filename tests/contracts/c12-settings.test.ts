@@ -119,7 +119,7 @@ async function flush(): Promise<void> {
 }
 
 describe('C12 settings runtime', () => {
-  test('updates appearance, persists v4, and leaves project history state unchanged', async () => {
+  test('updates appearance, persists v5, and leaves project history state unchanged', async () => {
     const settings = new FakeSettings();
     const editor = createRuntime(settings);
     const before = editor.getSnapshot();
@@ -138,7 +138,7 @@ describe('C12 settings runtime', () => {
     expect(after.dirty).toBe(before.dirty);
     expect(settings.writes).toHaveLength(1);
     expect(settings.writes[0]).toMatchObject({
-      version: 4,
+      version: 5,
       appearance: {
         notes: {
           outsideScale: {
@@ -150,6 +150,49 @@ describe('C12 settings runtime', () => {
         },
       },
     });
+    editor.dispose();
+  });
+
+  test('persists normal modulation enablement and keeps its coefficients independent', async () => {
+    const settings = new FakeSettings();
+    const editor = createRuntime(settings);
+    const before = editor.getSnapshot();
+    const coefficients = before.appearance.keyboard.modulation;
+    const palette = before.appearance.pitchClassColors;
+
+    dispatchEditorIntent(editor, {
+      type: 'update-appearance',
+      patch: { keyboard: { modulationEnabled: false } },
+    });
+    await flush();
+    expect(editor.getSnapshot().appearance.keyboard.modulationEnabled).toBe(
+      false,
+    );
+    expect(editor.getSnapshot().appearance.keyboard.modulation).toEqual(
+      coefficients,
+    );
+    expect(settings.writes.at(-1)).toMatchObject({
+      version: 5,
+      appearance: {
+        keyboard: { modulationEnabled: false, modulation: coefficients },
+        pitchClassColors: palette,
+      },
+    });
+
+    dispatchEditorIntent(editor, {
+      type: 'update-appearance',
+      patch: { keyboard: { modulationEnabled: true } },
+    });
+    await flush();
+    expect(editor.getSnapshot().appearance.keyboard.modulationEnabled).toBe(
+      true,
+    );
+    expect(editor.getSnapshot().appearance.keyboard.modulation).toEqual(
+      coefficients,
+    );
+    expect(editor.getSnapshot().editor.project).toBe(before.editor.project);
+    expect(editor.getSnapshot().canUndo).toBe(before.canUndo);
+    expect(editor.getSnapshot().dirty).toBe(before.dirty);
     editor.dispose();
   });
 

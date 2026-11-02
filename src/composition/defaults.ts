@@ -19,6 +19,7 @@ import type {
   Keymap,
   OklchValue,
   PitchClassPalette,
+  PitchClassPreset,
   PitchClassPresetParams,
   AppearancePreferences,
   AppearanceProfile,
@@ -311,6 +312,7 @@ export const DEFAULT_PITCH_CLASS_PRESET_PARAMS = Object.freeze({
   chroma: 0.14,
   startHue: 30,
 } satisfies PitchClassPresetParams);
+export const DEFAULT_PITCH_CLASS_PRESET: PitchClassPreset = 'fifths-hues';
 export const DEFAULT_APPEARANCE_UI_RANGES = Object.freeze({
   lightness: Object.freeze({ min: 0, max: 1, step: 0.01 }),
   chroma: Object.freeze({ min: 0, max: 0.4, step: 0.005 }),
@@ -318,7 +320,8 @@ export const DEFAULT_APPEARANCE_UI_RANGES = Object.freeze({
   alpha: Object.freeze({ min: 0, max: 1, step: 0.01 }),
   modulationScale: Object.freeze({ min: 0, max: 2, step: 0.01 }),
   modulationOffset: Object.freeze({ min: -1, max: 1, step: 0.01 }),
-  ratio: Object.freeze({ min: 0, max: 1, step: 0.01 }),
+  opacity: Object.freeze({ min: 0, max: 1, step: 0.01 }),
+  ratio: Object.freeze({ min: 0.01, max: 1, step: 0.01 }),
 });
 
 const DEFAULT_DARK_TRACK_PALETTE: TrackPalette = Object.freeze([
@@ -426,6 +429,7 @@ export function createDefaultAppearance(): AppearancePreferences {
     Object.freeze({
       source,
       solidColor,
+      modulationEnabled: true,
       modulation: modulationValue,
       outsideScale: outsideValue,
       opacity: 1,
@@ -500,7 +504,6 @@ export function createAppearanceProfiles(): AppearanceProfiles {
   const outside = (m: ColorModulation, enabled = true): ScaleColorAdjustment =>
     Object.freeze({ enabled, modulation: m });
   const scale: AppearanceProfile = Object.freeze({
-    pitchClassColors: appearance.pitchClassColors,
     keyboard: appearance.keyboard,
     tonnetz: appearance.tonnetz,
     background: appearance.background,
@@ -509,7 +512,6 @@ export function createAppearanceProfiles(): AppearanceProfiles {
   });
   const analysis: AppearanceProfile = Object.freeze({
     ...scale,
-    pitchClassColors: scale.pitchClassColors,
     keyboard: Object.freeze({
       ...scale.keyboard,
       source: 'pitch-class',
@@ -584,7 +586,7 @@ export function createAppearanceProfiles(): AppearanceProfiles {
 
 export function createDefaultAppConfig(): AppConfig {
   return Object.freeze({
-    version: 4,
+    version: 5,
     preferences: Object.freeze({
       headAfterInsert: DEFAULT_HEAD_AFTER_INSERT,
       snapEnabled: DEFAULT_SNAP_ENABLED,

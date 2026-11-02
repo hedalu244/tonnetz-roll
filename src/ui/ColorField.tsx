@@ -1,4 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 import type { CSSProperties } from 'react';
 import type { OklchValue } from '../application/config';
 import { NumericField } from './NumericField';
@@ -12,6 +18,7 @@ export function ColorField({
   color,
   alpha,
   compact = false,
+  pickerPlacement = 'below',
   onChange,
   onCommit,
   onCancel,
@@ -70,15 +77,52 @@ export function ColorField({
   const closePicker = useCallback(
     (restoreFocus: boolean): void => {
       cancelRange();
+      if (pickerRoot.current?.matches(':popover-open'))
+        pickerRoot.current.hidePopover();
       setPickerOpen(false);
       onPickerStateChange?.(null);
       if (restoreFocus) swatch.current?.focus();
     },
     [cancelRange, onPickerStateChange],
   );
+  const repositionPicker = useCallback((): void => {
+    const panel = pickerRoot.current;
+    const trigger = swatch.current;
+    if (panel === null || trigger === null) return;
+    const triggerBounds = trigger.getBoundingClientRect();
+    const panelBounds = panel.getBoundingClientRect();
+    const preferredTop =
+      pickerPlacement === 'above'
+        ? triggerBounds.top - panelBounds.height - 4
+        : triggerBounds.bottom + 4;
+    setPickerPosition({
+      top: Math.max(
+        8,
+        Math.min(preferredTop, window.innerHeight - panelBounds.height - 8),
+      ),
+      left: Math.max(
+        8,
+        Math.min(triggerBounds.left, window.innerWidth - panelBounds.width - 8),
+      ),
+    });
+  }, [pickerPlacement]);
+
+  useLayoutEffect(() => {
+    if (pickerOpen && pickerRoot.current !== null) {
+      const picker = pickerRoot.current;
+      if (!picker.matches(':popover-open')) picker.showPopover();
+      repositionPicker();
+    }
+  }, [pickerOpen, repositionPicker]);
 
   useEffect(() => {
     if (!pickerOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      closePicker(true);
+    };
     const onPointerDown = (event: PointerEvent) => {
       if (
         event.target instanceof Node &&
@@ -101,7 +145,11 @@ export function ColorField({
       }
     };
     document.addEventListener('pointerdown', onPointerDown);
-    return () => document.removeEventListener('pointerdown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown, true);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown, true);
+    };
   }, [cancelRange, closePicker, pickerOpen]);
 
   const change = (key: keyof OklchValue, value: number): void => {
@@ -129,6 +177,16 @@ export function ColorField({
       : []),
   ];
 
+  useEffect(() => {
+    if (!pickerOpen) return;
+    window.addEventListener('resize', repositionPicker);
+    window.addEventListener('scroll', repositionPicker, true);
+    return () => {
+      window.removeEventListener('resize', repositionPicker);
+      window.removeEventListener('scroll', repositionPicker, true);
+    };
+  }, [pickerOpen, repositionPicker]);
+
   return (
     <div
       className={`appearance-color-editor${compact ? ' appearance-color-editor--compact' : ''}`}
@@ -151,16 +209,6 @@ export function ColorField({
         onClick={() => {
           const next = !pickerOpen;
           if (!next) cancelRange();
-          if (next && swatch.current !== null) {
-            const bounds = swatch.current.getBoundingClientRect();
-            setPickerPosition({
-              top: Math.max(
-                8,
-                Math.min(bounds.bottom + 4, window.innerHeight - 220),
-              ),
-              left: Math.max(8, Math.min(bounds.left, window.innerWidth - 336)),
-            });
-          }
           setPickerOpen(next);
           onPickerStateChange?.(next ? () => closePicker(true) : null);
         }}
@@ -169,9 +217,15 @@ export function ColorField({
         <div
           ref={pickerRoot}
           className="appearance-color-picker"
+          popover="manual"
           style={{ top: pickerPosition.top, left: pickerPosition.left }}
           role="dialog"
           aria-label={`${label} の色選択`}
+          onToggle={(event) => {
+            if (event.currentTarget.matches(':popover-open')) return;
+            setPickerOpen(false);
+            onPickerStateChange?.(null);
+          }}
           onKeyDown={(event) => {
             if (event.key !== 'Escape') return;
             event.preventDefault();

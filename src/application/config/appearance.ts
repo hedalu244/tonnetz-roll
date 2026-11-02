@@ -163,6 +163,7 @@ function parseTarget<Source extends 'solid' | 'pitch-class' | 'track'>(
   const keys = [
     'source',
     'solidColor',
+    'modulationEnabled',
     'modulation',
     'outsideScale',
     'opacity',
@@ -188,6 +189,19 @@ function parseTarget<Source extends 'solid' | 'pitch-class' | 'track'>(
     else
       diagnostics.push(
         issue(`${path}.solidColor`, 'InvalidValue', '単色が不正です。'),
+      );
+  }
+  let modulationEnabled = fb.modulationEnabled;
+  if ('modulationEnabled' in value) {
+    if (typeof value.modulationEnabled === 'boolean')
+      modulationEnabled = value.modulationEnabled;
+    else
+      diagnostics.push(
+        issue(
+          `${path}.modulationEnabled`,
+          'InvalidValue',
+          '色調整の有効状態が不正です。',
+        ),
       );
   }
   let modulation = fb.modulation;
@@ -257,6 +271,7 @@ function parseTarget<Source extends 'solid' | 'pitch-class' | 'track'>(
   const result: Record<string, unknown> = {
     source,
     solidColor: colorCopy(solidColor),
+    modulationEnabled,
     modulation,
     outsideScale,
     opacity,
@@ -382,13 +397,14 @@ function targetColorOverflows(
     colors = preferences.themeOverrides.trackPalette;
   }
   return colors.some((color) => {
-    if (modulationOverflows(color, style.modulation)) return true;
+    const baseColor = style.modulationEnabled
+      ? { ...color, c: color.c * style.modulation.chromaScale }
+      : color;
+    if (style.modulationEnabled && modulationOverflows(color, style.modulation))
+      return true;
     return (
       style.outsideScale.enabled &&
-      modulationOverflows(
-        { ...color, c: color.c * style.modulation.chromaScale },
-        style.outsideScale.modulation,
-      )
+      modulationOverflows(baseColor, style.outsideScale.modulation)
     );
   });
 }
@@ -674,6 +690,7 @@ export function appearancePatchShapeIssues(
       const allowed = [
         'source',
         'solidColor',
+        'modulationEnabled',
         'modulation',
         'outsideScale',
         'opacity',
@@ -683,6 +700,17 @@ export function appearancePatchShapeIssues(
           : []),
       ];
       unknownKeys(value, allowed, `appearance.${key}`, issues);
+      if (
+        'modulationEnabled' in value &&
+        typeof value.modulationEnabled !== 'boolean'
+      )
+        issues.push(
+          issue(
+            `appearance.${key}.modulationEnabled`,
+            'InvalidValue',
+            '色調整の有効状態が不正です。',
+          ),
+        );
       if ('modulation' in value) {
         if (record(value.modulation))
           unknownKeys(
@@ -909,6 +937,10 @@ export function resolveAppearance(
 export function resolveAppearanceProfile(
   id: AppearanceProfileId,
   profiles: AppearanceProfiles,
+  current: Pick<
+    AppearancePreferences,
+    'themePreset' | 'themeOverrides' | 'pitchClassColors'
+  >,
 ): Result<AppearanceProfile, readonly ConfigIssue[]> {
   if (id !== 'scale' && id !== 'pitch-class' && id !== 'track-glow')
     return err(
@@ -924,21 +956,21 @@ export function resolveAppearanceProfile(
       ]),
     );
   const diagnostics: ConfigIssue[] = [];
-  const keys = ['pitchClassColors', ...COLOR_TARGETS];
+  if (
+    !Array.isArray(current.pitchClassColors) ||
+    current.pitchClassColors.length !== 12 ||
+    current.pitchClassColors.some((color) => parseOklchValue(color) === null)
+  )
+    diagnostics.push(
+      issue('pitchClassColors', 'InvalidValue', 'ピッチクラス色が不正です。'),
+    );
+  const keys = [...COLOR_TARGETS];
   unknownKeys(profile, keys, 'profile', diagnostics);
   for (const key of keys)
     if (!(key in profile))
       diagnostics.push(
         issue(key, 'InvalidValue', '配色プリセットの項目が不足しています。'),
       );
-  if (
-    !Array.isArray(profile.pitchClassColors) ||
-    profile.pitchClassColors.length !== 12 ||
-    profile.pitchClassColors.some((color) => parseOklchValue(color) === null)
-  )
-    diagnostics.push(
-      issue('pitchClassColors', 'InvalidValue', 'ピッチクラス色が不正です。'),
-    );
   const checked: Record<string, unknown> = {};
   for (const target of COLOR_TARGETS) {
     const source =
@@ -953,6 +985,7 @@ export function resolveAppearanceProfile(
     const required = [
       'source',
       'solidColor',
+      'modulationEnabled',
       'modulation',
       'outsideScale',
       'opacity',
@@ -999,14 +1032,9 @@ export function resolveAppearanceProfile(
       | GlowColorPreferences;
     checked[target] = parseTarget(fallback, value, target, source, diagnostics);
   }
-  if (
-    diagnostics.length === 0 &&
-    profile.pitchClassColors.every((color) => parseOklchValue(color) !== null)
-  ) {
+  if (diagnostics.length === 0) {
     const candidate = {
-      themePreset: 'dark' as const,
-      themeOverrides: Object.freeze({}),
-      pitchClassColors: profile.pitchClassColors,
+      ...current,
       keyboard: checked.keyboard,
       tonnetz: checked.tonnetz,
       background: checked.background,
@@ -1025,12 +1053,8 @@ export function resolveAppearanceProfile(
       }
   }
   if (diagnostics.length > 0) return err(Object.freeze(diagnostics));
-  const colors = profile.pitchClassColors.map((color) =>
-    cloneColor(parseOklchValue(color)!),
-  ) as unknown as PitchClassPalette;
   return ok(
     Object.freeze({
-      pitchClassColors: Object.freeze(colors),
       keyboard: checked.keyboard,
       tonnetz: checked.tonnetz,
       background: checked.background,

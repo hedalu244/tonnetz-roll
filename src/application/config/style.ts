@@ -84,6 +84,7 @@ function validTarget(
     prefs.opacity < 0 ||
     prefs.opacity > 1 ||
     (prefs.solidColor !== null && parseOklchValue(prefs.solidColor) === null) ||
+    typeof prefs.modulationEnabled !== 'boolean' ||
     !validModulation(prefs.modulation) ||
     typeof prefs.outsideScale.enabled !== 'boolean' ||
     !validModulation(prefs.outsideScale.modulation)
@@ -239,7 +240,9 @@ export function resolveSurfaceStyle(
     prefs.opacity > 1
   )
     return err(failure('InvalidColor', '基準色または配色設定が不正です。'));
-  const transformed = modulate(base, prefs.modulation);
+  const transformed = prefs.modulationEnabled
+    ? modulate(base, prefs.modulation)
+    : base;
   const fill = transformed && applyOutside(transformed, input.inScale, prefs);
   if (!fill) return err(failure('InvalidColor', '変調後の基準色が不正です。'));
   return ok(
@@ -276,7 +279,9 @@ export function resolveRowStyle(
     prefs.opacity > 1
   )
     return err(failure('InvalidColor', '背景色または配色設定が不正です。'));
-  const transformed = modulate(base, prefs.modulation);
+  const transformed = prefs.modulationEnabled
+    ? modulate(base, prefs.modulation)
+    : base;
   const fill = transformed && applyOutside(transformed, input.inScale, prefs);
   return fill
     ? ok(Object.freeze({ fill, opacity: prefs.opacity }))
@@ -349,7 +354,9 @@ function resolveColor(
     prefs.velocity.minLightnessRatio > 1
   )
     return err(failure('InvalidStyleInput', 'ベロシティ設定が不正です。'));
-  const transformed = modulate(color, prefs.modulation);
+  const transformed = prefs.modulationEnabled
+    ? modulate(color, prefs.modulation)
+    : color;
   const fill = transformed && applyOutside(transformed, input.inScale, prefs);
   return fill
     ? ok(fill)

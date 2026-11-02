@@ -510,8 +510,17 @@ test('keeps playback scene unchanged during a range draft and follows theme only
   await page.goto('/');
   await page.getByRole('button', { name: '配色' }).click();
   const appearance = page.getByRole('dialog', { name: '配色' });
-  await appearance.getByLabel('音の配色全体').selectOption('track-glow');
-  await appearance.getByRole('button', { name: '配色全体を適用' }).click();
+  await appearance.getByLabel('音の配色').selectOption('track-glow');
+  await expect
+    .poll(() =>
+      page.evaluate(() => localStorage.getItem('tonnetz-roll.settings')),
+    )
+    .toContain('"notes":{"source":"track"');
+  await expect
+    .poll(() =>
+      page.evaluate(() => localStorage.getItem('tonnetz-roll.settings')),
+    )
+    .toContain('"glow":{"source":"track"');
   await appearance.getByRole('button', { name: '閉じる' }).click();
   await openMidi(page, tracksMidi(19200));
 
