@@ -10,7 +10,11 @@ import type {
   EditorIntent,
   Keymap,
 } from '../application/interaction';
-import type { PitchClassPresetParams, ViewConfig } from '../application/config';
+import type {
+  NoteAppearancePresets,
+  PitchClassPresetParams,
+  ViewConfig,
+} from '../application/config';
 import { formatBpm, SCALE_OPTIONS, scaleName } from '../application/scene';
 import type { ScaleDefinition } from '../core/model';
 import { EditorView } from './EditorView';
@@ -19,6 +23,7 @@ import { ScrollBar } from './ScrollBar';
 import { useElementSize } from './useElementSize';
 import { useShortcuts } from './useShortcuts';
 import { AppearanceDialog } from './AppearanceDialog';
+import type { AppearanceUiRanges } from './AppearanceDialog';
 import { themeToCssVariables } from './theme';
 
 const majorScales = SCALE_OPTIONS.filter(({ mode }) => mode === 'major');
@@ -30,6 +35,8 @@ export type AppProps = Readonly<{
   viewConfig: ViewConfig;
   dragThresholdPx: number;
   pitchClassPresetParams: PitchClassPresetParams;
+  appearancePresets: NoteAppearancePresets;
+  appearanceUiRanges: AppearanceUiRanges;
   meterDenominators: readonly number[];
 }>;
 
@@ -39,6 +46,8 @@ export function App({
   viewConfig,
   dragThresholdPx,
   pitchClassPresetParams,
+  appearancePresets,
+  appearanceUiRanges,
   meterDenominators,
 }: AppProps) {
   const snapshot = useSyncExternalStore(
@@ -862,6 +871,8 @@ export function App({
         open={appearanceDialogOpen}
         appearance={snapshot.appearance}
         pitchClassPresetParams={pitchClassPresetParams}
+        appearancePresets={appearancePresets}
+        appearanceUiRanges={appearanceUiRanges}
         onIntent={onIntent}
         onClose={() => setAppearanceDialogOpen(false)}
       />

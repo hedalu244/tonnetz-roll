@@ -332,6 +332,16 @@ export const DEFAULT_PITCH_CLASS_PRESET_PARAMS = Object.freeze({
   chroma: 0.14,
   startHue: 30,
 } satisfies PitchClassPresetParams);
+export const DEFAULT_APPEARANCE_UI_RANGES = Object.freeze({
+  lightness: Object.freeze({ min: 0, max: 1, step: 0.01 }),
+  chroma: Object.freeze({ min: 0, max: 0.4, step: 0.005 }),
+  hue: Object.freeze({ min: 0, max: 360, step: 1 }),
+  alpha: Object.freeze({ min: 0, max: 1, step: 0.01 }),
+  modulationScale: Object.freeze({ min: 0, max: 2, step: 0.01 }),
+  modulationOffset: Object.freeze({ min: -1, max: 1, step: 0.01 }),
+  ratio: Object.freeze({ min: 0, max: 1, step: 0.01 }),
+  strictRatio: Object.freeze({ min: 0.01, max: 0.99, step: 0.01 }),
+});
 
 function oklch(l: number, c: number, h: number, alpha = 1): OklchValue {
   return Object.freeze({ l, c, h, alpha });

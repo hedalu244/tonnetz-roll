@@ -24,6 +24,8 @@ import {
   DEFAULT_MIDI_REFERENCE,
   DEFAULT_METER_DENOMINATORS,
   DEFAULT_PITCH_CLASS_PRESET_PARAMS,
+  DEFAULT_APPEARANCE_UI_RANGES,
+  createNoteAppearancePresets,
   DEFAULT_AUTOSAVE_DELAY_MS,
 } from './defaults';
 import './styles.css';
@@ -119,6 +121,8 @@ async function startApplication(): Promise<void> {
         viewConfig={view}
         dragThresholdPx={interaction.dragThresholdPx}
         pitchClassPresetParams={DEFAULT_PITCH_CLASS_PRESET_PARAMS}
+        appearancePresets={createNoteAppearancePresets()}
+        appearanceUiRanges={DEFAULT_APPEARANCE_UI_RANGES}
         meterDenominators={DEFAULT_METER_DENOMINATORS}
       />
     </StrictMode>,

@@ -353,6 +353,7 @@ dialog h2 {
 }
 
 .appearance-color-editor {
+  position: relative;
   display: grid;
   grid-template-columns: minmax(130px, 1fr) 32px minmax(0, 5fr);
   align-items: center;
@@ -364,10 +365,56 @@ dialog h2 {
 }
 
 .appearance-color-swatch {
+  display: block;
   width: 28px;
   height: 20px;
+  min-height: 20px;
   border: 1px solid var(--color-grid-line);
   border-radius: 3px;
+}
+
+.appearance-color-picker {
+  position: fixed;
+  z-index: 5;
+  display: grid;
+  width: min(320px, calc(100vw - 56px));
+  max-height: calc(100dvh - 16px);
+  overflow-y: auto;
+  gap: 8px;
+  padding: 12px;
+  color: var(--color-text);
+  background: var(--color-surface);
+  border: 1px solid var(--color-grid-line);
+  border-radius: 6px;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 35%);
+}
+
+.appearance-picker-preview {
+  height: 36px;
+  border: 1px solid var(--color-grid-line);
+  border-radius: 4px;
+}
+
+.appearance-range-field {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr) 48px;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.appearance-range-field input[type='range'],
+.appearance-adjustment-field input[type='range'] {
+  width: 100%;
+  min-height: 24px;
+  accent-color: var(--color-selection-outline);
+}
+
+.appearance-adjustment-field {
+  display: grid;
+  grid-template-columns: minmax(140px, 1fr) minmax(120px, 2fr);
+  align-items: end;
+  gap: 12px;
 }
 
 .appearance-color-values {
