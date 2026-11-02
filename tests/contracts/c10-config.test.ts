@@ -52,7 +52,7 @@ describe('C10 config resolution', () => {
       code: 'InvalidConfig',
     });
     expect(
-      resolveConfig(defaults, deepFreeze({ version: 3 })).diagnostics[0],
+      resolveConfig(defaults, deepFreeze({ version: 4 })).diagnostics[0],
     ).toMatchObject({
       path: 'version',
       code: 'UnknownVersion',
@@ -67,26 +67,130 @@ describe('C10 config resolution', () => {
         undo: [{ key: 'q', ctrl: true, shift: false, alt: false, meta: false }],
       },
     });
+    const before = structuredClone(input);
     const result = resolveConfig(defaults, input);
-    expect(result.config.version).toBe(2);
+    expect(result.config.version).toBe(3);
     expect(result.config.appearance).toEqual(defaults.appearance);
     expect(result.config.preferences.snapEnabled).toBe(false);
     expect(result.config.keymap.undo).toEqual(input.keymap.undo);
     expect(result.diagnostics).toEqual([]);
-    expect(input).toEqual({
-      version: 1,
-      preferences: { snapEnabled: false },
-      keymap: {
-        undo: [{ key: 'q', ctrl: true, shift: false, alt: false, meta: false }],
-      },
-    });
+    expect(input).toEqual(before);
   });
 
-  test('resolves a complete v2 configuration without changes', () => {
+  test('resolves a complete v3 configuration without changes', () => {
     const input = deepFreeze(structuredClone(defaults));
     const result = resolveConfig(defaults, input);
     expect(result.config).toEqual(defaults);
     expect(result.diagnostics).toEqual([]);
+  });
+
+  test.each([1, 2])(
+    'migrates v%s by preserving old appearance values and adding new defaults',
+    (version) => {
+      const input = deepFreeze({
+        version,
+        appearance:
+          version === 1
+            ? undefined
+            : { dimOutOfScaleNotes: true, outsideScaleLightnessRatio: 0.4 },
+      });
+      const result = resolveConfig(defaults, input);
+      expect(result.config.version).toBe(3);
+      expect(result.config.appearance.dimOutOfScaleNotes).toBe(
+        version === 1 ? defaults.appearance.dimOutOfScaleNotes : true,
+      );
+      expect(result.config.appearance.outsideScaleLightnessRatio).toBe(
+        version === 1 ? defaults.appearance.outsideScaleLightnessRatio : 0.4,
+      );
+      expect(result.config.appearance.idleModulation).toEqual({
+        lightnessScale: 1,
+        lightnessOffset: 0,
+        chromaScale: 1,
+      });
+      expect(result.config.appearance.glowModulation).toEqual({
+        lightnessScale: 1,
+        lightnessOffset: 0,
+        chromaScale: 1,
+      });
+    },
+  );
+
+  test('validates modulation as a complete replacement and falls back on invalid startup values', () => {
+    const valid = resolveConfig(
+      defaults,
+      deepFreeze({
+        version: 3,
+        appearance: {
+          idleModulation: {
+            lightnessScale: 0,
+            lightnessOffset: -1,
+            chromaScale: 2,
+          },
+        },
+      }),
+    );
+    expect(valid.config.appearance.idleModulation).toEqual({
+      lightnessScale: 0,
+      lightnessOffset: -1,
+      chromaScale: 2,
+    });
+    expect(valid.diagnostics).toEqual([]);
+    const invalid = resolveConfig(
+      defaults,
+      deepFreeze({
+        version: 3,
+        appearance: {
+          idleModulation: { lightnessScale: 1, lightnessOffset: 0 },
+        },
+      }),
+    );
+    expect(invalid.config.appearance.idleModulation).toEqual(
+      defaults.appearance.idleModulation,
+    );
+    expect(invalid.diagnostics).toContainEqual(
+      expect.objectContaining({
+        path: 'appearance.idleModulation',
+        code: 'InvalidValue',
+      }),
+    );
+  });
+
+  test('preserves v2 palette, theme overrides, preferences, and keymap while adding v3 defaults', () => {
+    const colors = palette();
+    const input = deepFreeze({
+      version: 2,
+      preferences: { snapEnabled: false },
+      keymap: {
+        undo: [{ key: 'q', ctrl: true, shift: false, alt: false, meta: false }],
+      },
+      appearance: {
+        pitchClassColors: colors,
+        noteColorSource: 'pitch-class',
+        dimOutOfScaleNotes: true,
+        velocityShading: 'lightness',
+        outsideScaleLightnessRatio: 0.45,
+        velocityMinLightnessRatio: 0.4,
+        themePreset: 'light',
+        themeOverrides: {
+          colors: { text: { l: 0.3, c: 0.02, h: 260, alpha: 1 } },
+        },
+      },
+    });
+    const before = structuredClone(input);
+    const result = resolveConfig(defaults, input);
+    expect(result.config.version).toBe(3);
+    expect(result.config.preferences.snapEnabled).toBe(false);
+    expect(result.config.keymap.undo).toEqual(input.keymap.undo);
+    expect(result.config.appearance.pitchClassColors).toEqual(colors);
+    expect(result.config.appearance.themePreset).toBe('light');
+    expect(result.config.appearance.themeOverrides).toEqual(
+      input.appearance.themeOverrides,
+    );
+    expect(result.config.appearance.idleModulation).toEqual(
+      defaults.appearance.idleModulation,
+    );
+    expect(result.diagnostics).toEqual([]);
+    expect(input).toEqual(before);
   });
 
   test('ignores unknown keys and reports their paths', () => {
@@ -499,6 +603,40 @@ describe('C10 config patches', () => {
         ]),
       );
     expect(defaults).toBe(before);
+  });
+
+  test('rejects invalid modulation and unknown nested keys atomically', () => {
+    const patch = deepFreeze({
+      preferences: { snapEnabled: false },
+      appearance: {
+        idleModulation: {
+          lightnessScale: 1,
+          lightnessOffset: 0,
+          chromaScale: -1,
+        },
+        glowModulation: {
+          lightnessScale: 1,
+          lightnessOffset: 0,
+          chromaScale: 1,
+          future: true,
+        },
+      },
+    });
+    const result = applyConfigPatch(defaults, patch);
+    expect(result).toMatchObject({
+      ok: false,
+      error: expect.arrayContaining([
+        expect.objectContaining({
+          path: 'appearance.idleModulation',
+          code: 'InvalidValue',
+        }),
+        expect.objectContaining({
+          path: 'appearance.glowModulation.future',
+          code: 'UnknownKey',
+        }),
+      ]),
+    });
+    expect(defaults.preferences.snapEnabled).toBe(true);
   });
 
   test('rejects conflicting keymap changes atomically', () => {

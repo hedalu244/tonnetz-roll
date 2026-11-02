@@ -2,6 +2,7 @@ export type {
   AppConfig,
   AppearancePatch,
   AppearancePreferences,
+  ColorModulation,
   ConfigIssue,
   ConfigPatch,
   ConfigResolution,
@@ -13,6 +14,9 @@ export type {
   KeyChord,
   Keymap,
   NoteColorSource,
+  NoteAppearance,
+  NoteAppearancePreset,
+  NoteAppearancePresets,
   NoteStyle,
   NoteStyleInput,
   OklchValue,
@@ -35,5 +39,9 @@ export type {
 } from './config';
 export type { PitchClassPreset, PitchClassPresetParams } from './appearance';
 export { applyConfigPatch, resolveConfig } from './resolve';
-export { expandPitchClassPreset, resolveAppearance } from './appearance';
+export {
+  expandPitchClassPreset,
+  resolveAppearance,
+  resolveNoteAppearancePreset,
+} from './appearance';
 export { resolveNoteStyle, resolvePitchClassStyle } from './style';

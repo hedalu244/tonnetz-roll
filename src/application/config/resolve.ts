@@ -304,7 +304,11 @@ export function resolveConfig(
     });
   }
 
-  if (userInput.version !== 1 && userInput.version !== 2) {
+  if (
+    userInput.version !== 1 &&
+    userInput.version !== 2 &&
+    userInput.version !== 3
+  ) {
     return Object.freeze({
       config: defaults,
       diagnostics: Object.freeze([
@@ -326,7 +330,7 @@ export function resolveConfig(
     diagnostics,
   );
   const config: AppConfig = Object.freeze({
-    version: 2,
+    version: 3,
     preferences: preferencesFrom(
       defaults.preferences,
       userInput.preferences,
@@ -389,7 +393,7 @@ export function applyConfigPatch(
   if (shapeIssues.length > 0) return err(shapeIssues);
 
   const resolved = resolveConfig(config, {
-    version: 2,
+    version: 3,
     preferences: { ...config.preferences, ...patch.preferences },
     keymap: { ...config.keymap, ...patch.keymap },
     appearance: mergeAppearancePatch(config.appearance, patch.appearance),

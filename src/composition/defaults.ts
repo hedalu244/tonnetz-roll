@@ -13,6 +13,7 @@ import type { MidiPitchReference } from '../core/pitch';
 import type { EditorSession } from '../application/editor';
 import type {
   AppConfig,
+  ColorModulation,
   AudioConfig,
   HeadAfterInsert,
   InteractionConfig,
@@ -21,6 +22,8 @@ import type {
   PitchClassPalette,
   PitchClassPresetParams,
   AppearancePreferences,
+  NoteAppearance,
+  NoteAppearancePresets,
   ThemeColors,
   ThemeColorToken,
   ThemePresets,
@@ -28,6 +31,7 @@ import type {
   TrackPalette,
   ViewConfig,
 } from '../application/config';
+import { expandPitchClassPreset } from '../application/config';
 import type { GridSpec } from '../core/timeline';
 
 export const DEFAULT_PPQ = 960 satisfies number;
@@ -291,6 +295,38 @@ export const DEFAULT_PITCH_CLASS_COLORS: PitchClassPalette = Object.freeze([
 
 export const DEFAULT_OUTSIDE_SCALE_LIGHTNESS_RATIO = 0.45 satisfies number;
 export const DEFAULT_VELOCITY_MIN_LIGHTNESS_RATIO = 0.4 satisfies number;
+export const DEFAULT_DIM_OUT_OF_SCALE_KEYS = true satisfies boolean;
+export const DEFAULT_OUTSIDE_SCALE_CHROMA_RATIO = 1 satisfies number;
+export const DEFAULT_IDLE_MODULATION: ColorModulation = Object.freeze({
+  lightnessScale: 1,
+  lightnessOffset: 0,
+  chromaScale: 1,
+});
+export const DEFAULT_GLOW_MODULATION: ColorModulation = Object.freeze({
+  lightnessScale: 1,
+  lightnessOffset: 0,
+  chromaScale: 1,
+});
+export const DEFAULT_BACKGROUND_TINT_OPACITY = 0.12 satisfies number;
+export const DEFAULT_NOTE_APPEARANCE_OUTSIDE_LIGHTNESS_RATIO =
+  0.7 satisfies number;
+export const DEFAULT_NOTE_APPEARANCE_OUTSIDE_CHROMA_RATIO =
+  0.8 satisfies number;
+export const DEFAULT_IDLE_NOTE_MODULATION: ColorModulation = Object.freeze({
+  lightnessScale: 0.65,
+  lightnessOffset: 0,
+  chromaScale: 0.55,
+});
+export const DEFAULT_GLOW_NOTE_MODULATION: ColorModulation = Object.freeze({
+  lightnessScale: 0.25,
+  lightnessOffset: 0.75,
+  chromaScale: 1,
+});
+export const DEFAULT_NOTE_APPEARANCE_PALETTE_PARAMS = Object.freeze({
+  lightness: 0.74,
+  chroma: 0.13,
+  startHue: 25,
+} satisfies PitchClassPresetParams);
 export const DEFAULT_PITCH_CLASS_PRESET_PARAMS = Object.freeze({
   lightness: 0.75,
   chroma: 0.14,
@@ -403,12 +439,61 @@ export function createDefaultAppearance(): AppearancePreferences {
     velocityShading: 'none',
     outsideScaleLightnessRatio: DEFAULT_OUTSIDE_SCALE_LIGHTNESS_RATIO,
     velocityMinLightnessRatio: DEFAULT_VELOCITY_MIN_LIGHTNESS_RATIO,
+    dimOutOfScaleKeys: DEFAULT_DIM_OUT_OF_SCALE_KEYS,
+    outsideScaleChromaRatio: DEFAULT_OUTSIDE_SCALE_CHROMA_RATIO,
+    idleModulation: DEFAULT_IDLE_MODULATION,
+    glowModulation: DEFAULT_GLOW_MODULATION,
+    backgroundTintOpacity: DEFAULT_BACKGROUND_TINT_OPACITY,
+  });
+}
+
+export function createNoteAppearancePresets(): NoteAppearancePresets {
+  const appearance = createDefaultAppearance();
+  const classic: NoteAppearance = Object.freeze({
+    pitchClassColors: appearance.pitchClassColors,
+    noteColorSource: appearance.noteColorSource,
+    dimOutOfScaleNotes: appearance.dimOutOfScaleNotes,
+    velocityShading: appearance.velocityShading,
+    outsideScaleLightnessRatio: appearance.outsideScaleLightnessRatio,
+    velocityMinLightnessRatio: appearance.velocityMinLightnessRatio,
+    dimOutOfScaleKeys: appearance.dimOutOfScaleKeys,
+    outsideScaleChromaRatio: appearance.outsideScaleChromaRatio,
+    idleModulation: appearance.idleModulation,
+    glowModulation: appearance.glowModulation,
+    backgroundTintOpacity: appearance.backgroundTintOpacity,
+  });
+  const paletteResult = expandPitchClassPreset(
+    'fifths-hues',
+    DEFAULT_NOTE_APPEARANCE_PALETTE_PARAMS,
+  );
+  if (!paletteResult.ok)
+    throw new Error('default note appearance palette is invalid');
+  const common: NoteAppearance = Object.freeze({
+    ...classic,
+    dimOutOfScaleNotes: true,
+    outsideScaleLightnessRatio: DEFAULT_NOTE_APPEARANCE_OUTSIDE_LIGHTNESS_RATIO,
+    outsideScaleChromaRatio: DEFAULT_NOTE_APPEARANCE_OUTSIDE_CHROMA_RATIO,
+    dimOutOfScaleKeys: true,
+    velocityShading: 'none',
+    velocityMinLightnessRatio: DEFAULT_VELOCITY_MIN_LIGHTNESS_RATIO,
+    idleModulation: DEFAULT_IDLE_NOTE_MODULATION,
+    glowModulation: DEFAULT_GLOW_NOTE_MODULATION,
+    backgroundTintOpacity: DEFAULT_BACKGROUND_TINT_OPACITY,
+    pitchClassColors: paletteResult.value,
+  });
+  return Object.freeze({
+    classic: Object.freeze({ ...classic }),
+    'pitch-lightness': Object.freeze({
+      ...common,
+      noteColorSource: 'pitch-class',
+    }),
+    'track-lightness': Object.freeze({ ...common, noteColorSource: 'track' }),
   });
 }
 
 export function createDefaultAppConfig(): AppConfig {
   return Object.freeze({
-    version: 2,
+    version: 3,
     preferences: Object.freeze({
       headAfterInsert: DEFAULT_HEAD_AFTER_INSERT,
       snapEnabled: DEFAULT_SNAP_ENABLED,

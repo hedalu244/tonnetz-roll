@@ -49,3 +49,42 @@ test('velocity lightness is monotone and preserves chroma, hue, and alpha', () =
     ),
   );
 });
+
+test('identity modulation and disabled dimming preserve the style across scale membership', () => {
+  const unchanged = resolveAppearance(
+    deepFreeze({
+      ...config.appearance,
+      dimOutOfScaleNotes: false,
+      dimOutOfScaleKeys: false,
+      idleModulation: { lightnessScale: 1, lightnessOffset: 0, chromaScale: 1 },
+      glowModulation: { lightnessScale: 1, lightnessOffset: 0, chromaScale: 1 },
+    }),
+    createThemePresets(),
+  );
+  fc.assert(
+    fc.property(
+      fc.integer({ min: 0, max: 11 }),
+      fc.integer({ min: 1, max: 127 }),
+      (pitchClass, velocity) => {
+        const styleFor = (inScale: boolean) =>
+          resolveNoteStyle(
+            deepFreeze({
+              pitchClass,
+              inScale,
+              trackColorIndex: 2,
+              velocity,
+              selected: false,
+              glowLevel: 'none',
+              preview: false,
+            }),
+            unchanged,
+          );
+        const inScale = styleFor(true);
+        const outsideScale = styleFor(false);
+        expect(inScale.ok && outsideScale.ok).toBe(true);
+        if (inScale.ok && outsideScale.ok)
+          expect(outsideScale.value).toEqual(inScale.value);
+      },
+    ),
+  );
+});

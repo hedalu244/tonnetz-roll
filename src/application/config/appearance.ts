@@ -3,6 +3,10 @@ import type { Result } from '../../core/model';
 import type {
   AppearancePreferences,
   ConfigIssue,
+  ColorModulation,
+  NoteAppearance,
+  NoteAppearancePreset,
+  NoteAppearancePresets,
   OklchValue,
   PitchClassPalette,
   ThemeColorToken,
@@ -57,7 +61,11 @@ function unknownKeys(
   for (const key of Object.keys(value)) {
     if (!allowed.includes(key))
       diagnostics.push(
-        issue(`${path}.${key}`, 'UnknownKey', '未知の設定項目を無視しました。'),
+        issue(
+          path === '' ? key : `${path}.${key}`,
+          'UnknownKey',
+          '未知の設定項目を無視しました。',
+        ),
       );
   }
 }
@@ -69,6 +77,31 @@ export function normalizeHue(value: number): number {
 
 function normalizedZero(value: number): number {
   return value === 0 ? 0 : value;
+}
+
+function parseColorModulation(value: unknown): ColorModulation | null {
+  if (!isRecord(value) || Object.keys(value).length !== 3) return null;
+  const { lightnessScale, lightnessOffset, chromaScale } = value;
+  if (
+    typeof lightnessScale !== 'number' ||
+    !Number.isFinite(lightnessScale) ||
+    lightnessScale < 0 ||
+    lightnessScale > 2 ||
+    typeof lightnessOffset !== 'number' ||
+    !Number.isFinite(lightnessOffset) ||
+    lightnessOffset < -1 ||
+    lightnessOffset > 1 ||
+    typeof chromaScale !== 'number' ||
+    !Number.isFinite(chromaScale) ||
+    chromaScale < 0 ||
+    chromaScale > 2
+  )
+    return null;
+  return Object.freeze({
+    lightnessScale: normalizedZero(lightnessScale),
+    lightnessOffset: normalizedZero(lightnessOffset),
+    chromaScale: normalizedZero(chromaScale),
+  });
 }
 
 export function parseOklchValue(
@@ -226,6 +259,11 @@ export function appearanceFrom(
       'velocityShading',
       'outsideScaleLightnessRatio',
       'velocityMinLightnessRatio',
+      'dimOutOfScaleKeys',
+      'outsideScaleChromaRatio',
+      'idleModulation',
+      'glowModulation',
+      'backgroundTintOpacity',
     ],
     path,
     diagnostics,
@@ -315,21 +353,63 @@ export function appearanceFrom(
   }
 
   const ratio = (
-    key: 'outsideScaleLightnessRatio' | 'velocityMinLightnessRatio',
+    key:
+      | 'outsideScaleLightnessRatio'
+      | 'velocityMinLightnessRatio'
+      | 'outsideScaleChromaRatio'
+      | 'backgroundTintOpacity',
     fallback: number,
     allowOne: boolean,
   ): number => {
     if (!(key in input)) return fallback;
     const value = input[key];
+    const allowZero =
+      key === 'outsideScaleChromaRatio' || key === 'backgroundTintOpacity';
     if (
       typeof value === 'number' &&
       Number.isFinite(value) &&
-      value > 0 &&
+      (allowZero ? value >= 0 : value > 0) &&
       (allowOne ? value <= 1 : value < 1)
     )
       return normalizedZero(value);
     diagnostics.push(
       issue(`appearance.${key}`, 'InvalidValue', '比率の値が不正です。'),
+    );
+    return fallback;
+  };
+
+  const dimOutOfScaleKeys =
+    'dimOutOfScaleKeys' in input && typeof input.dimOutOfScaleKeys === 'boolean'
+      ? input.dimOutOfScaleKeys
+      : defaults.dimOutOfScaleKeys;
+  if (
+    'dimOutOfScaleKeys' in input &&
+    typeof input.dimOutOfScaleKeys !== 'boolean'
+  )
+    diagnostics.push(
+      issue(
+        'appearance.dimOutOfScaleKeys',
+        'InvalidValue',
+        '鍵盤の減光設定が不正です。',
+      ),
+    );
+  const modulation = (
+    key: 'idleModulation' | 'glowModulation',
+    fallback: ColorModulation,
+  ): ColorModulation => {
+    if (!(key in input)) return fallback;
+    const value = input[key];
+    if (isRecord(value))
+      unknownKeys(
+        value,
+        ['lightnessScale', 'lightnessOffset', 'chromaScale'],
+        `appearance.${key}`,
+        diagnostics,
+      );
+    const parsed = parseColorModulation(value);
+    if (parsed !== null) return parsed;
+    diagnostics.push(
+      issue(`appearance.${key}`, 'InvalidValue', '色変調の値が不正です。'),
     );
     return fallback;
   };
@@ -349,6 +429,19 @@ export function appearanceFrom(
     velocityMinLightnessRatio: ratio(
       'velocityMinLightnessRatio',
       defaults.velocityMinLightnessRatio,
+      true,
+    ),
+    dimOutOfScaleKeys,
+    outsideScaleChromaRatio: ratio(
+      'outsideScaleChromaRatio',
+      defaults.outsideScaleChromaRatio,
+      true,
+    ),
+    idleModulation: modulation('idleModulation', defaults.idleModulation),
+    glowModulation: modulation('glowModulation', defaults.glowModulation),
+    backgroundTintOpacity: ratio(
+      'backgroundTintOpacity',
+      defaults.backgroundTintOpacity,
       true,
     ),
   });
@@ -373,10 +466,33 @@ export function appearancePatchShapeIssues(
       'velocityShading',
       'outsideScaleLightnessRatio',
       'velocityMinLightnessRatio',
+      'dimOutOfScaleKeys',
+      'outsideScaleChromaRatio',
+      'idleModulation',
+      'glowModulation',
+      'backgroundTintOpacity',
     ],
     'appearance',
     diagnostics,
   );
+  for (const key of ['idleModulation', 'glowModulation'] as const) {
+    if (!(key in patch)) continue;
+    if (isRecord(patch[key]))
+      unknownKeys(
+        patch[key],
+        ['lightnessScale', 'lightnessOffset', 'chromaScale'],
+        `appearance.${key}`,
+        diagnostics,
+      );
+    if (parseColorModulation(patch[key]) === null)
+      diagnostics.push(
+        issue(
+          `appearance.${key}`,
+          'InvalidValue',
+          '色変調の更新内容が不正です。',
+        ),
+      );
+  }
   if ('themeOverrides' in patch) {
     if (!isRecord(patch.themeOverrides))
       diagnostics.push(
@@ -460,6 +576,11 @@ export function mergeAppearancePatch(
     'velocityShading',
     'outsideScaleLightnessRatio',
     'velocityMinLightnessRatio',
+    'dimOutOfScaleKeys',
+    'outsideScaleChromaRatio',
+    'idleModulation',
+    'glowModulation',
+    'backgroundTintOpacity',
   ]) {
     if (key in patch) merged[key] = patch[key];
   }
@@ -516,7 +637,83 @@ export function resolveAppearance(
     velocityShading: preferences.velocityShading,
     outsideScaleLightnessRatio: preferences.outsideScaleLightnessRatio,
     velocityMinLightnessRatio: preferences.velocityMinLightnessRatio,
+    dimOutOfScaleKeys: preferences.dimOutOfScaleKeys,
+    outsideScaleChromaRatio: preferences.outsideScaleChromaRatio,
+    idleModulation: Object.freeze({ ...preferences.idleModulation }),
+    glowModulation: Object.freeze({ ...preferences.glowModulation }),
+    backgroundTintOpacity: preferences.backgroundTintOpacity,
   });
+}
+
+export function resolveNoteAppearancePreset(
+  preset: NoteAppearancePreset,
+  presets: NoteAppearancePresets,
+): Result<NoteAppearance, readonly ConfigIssue[]> {
+  const diagnostics: ConfigIssue[] = [];
+  const allowed = ['classic', 'pitch-lightness', 'track-lightness'] as const;
+  if (!allowed.includes(preset as (typeof allowed)[number]))
+    diagnostics.push(
+      issue('preset', 'InvalidValue', '配色プリセットIDが不正です。'),
+    );
+  const candidate = presets[preset];
+  const keys = [
+    'pitchClassColors',
+    'noteColorSource',
+    'dimOutOfScaleNotes',
+    'velocityShading',
+    'outsideScaleLightnessRatio',
+    'velocityMinLightnessRatio',
+    'dimOutOfScaleKeys',
+    'outsideScaleChromaRatio',
+    'idleModulation',
+    'glowModulation',
+    'backgroundTintOpacity',
+  ];
+  if (!isRecord(candidate))
+    diagnostics.push(
+      issue('preset', 'InvalidValue', '配色プリセットが不正です。'),
+    );
+  else {
+    unknownKeys(candidate, keys, '', diagnostics);
+    for (const key of keys)
+      if (!(key in candidate))
+        diagnostics.push(
+          issue(key, 'InvalidValue', '配色プリセットの項目が不足しています。'),
+        );
+    const fallback = candidate as unknown as AppearancePreferences;
+    appearanceFrom(
+      { ...fallback, themePreset: 'dark', themeOverrides: Object.freeze({}) },
+      { ...candidate, themePreset: 'dark', themeOverrides: {} },
+      diagnostics,
+    );
+  }
+  if (diagnostics.length > 0)
+    return err(
+      Object.freeze(
+        diagnostics.map((entry) =>
+          Object.freeze({
+            ...entry,
+            path: entry.path.startsWith('appearance.')
+              ? entry.path.slice('appearance.'.length)
+              : entry.path,
+          }),
+        ),
+      ),
+    );
+  const value = candidate as unknown as NoteAppearance;
+  const pitchClassColors = parsePalette<PitchClassPalette>(
+    value.pitchClassColors,
+    12,
+  );
+  const modulationCopy = (modulation: ColorModulation): ColorModulation =>
+    Object.freeze({ ...modulation });
+  const frozen = Object.freeze({
+    ...value,
+    pitchClassColors: pitchClassColors as PitchClassPalette,
+    idleModulation: modulationCopy(value.idleModulation),
+    glowModulation: modulationCopy(value.glowModulation),
+  });
+  return ok(frozen);
 }
 
 function presetHueStep(preset: PitchClassPreset, pitchClass: number): number {

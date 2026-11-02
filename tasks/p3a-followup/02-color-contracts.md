@@ -19,6 +19,7 @@ plan.md 第7.10・8.4節。今回はconfig・純粋style・defaults・それら�
 - 変調はLの線形変換＋0〜1 clamp、Cの乗算、H/alpha保持。`resolvePitchClassStyle`: palette→idle→鍵減光がONで外ならL/C減光→label。
 - `resolveNoteStyle.fill`: source→velocity→ノート減光→選択強調。`.glow`: source→velocity→glow変調→ノート減光→発光段階強調。fillとglowを独立に算出する。labelは実際に発光へ使う色に従う。既存の選択・opacity・代表音規則を保つ。
 - 不正な変調・比率の公開style入力はInvalidStyleInput等の既存codeで拒否する。DOM/CSS依存を加えない。
+- 有限の入力Cでも変調乗算がInfinityになる場合はInvalidColor等で拒否し、非有限色を返さない。
 - 起動は不正項目を補完しdiagnostics、patchは全体拒否。入れ子の未知キーも診断。現在の値・入力を変更しない。
 
 ## 検証

@@ -101,7 +101,7 @@ export type UserPreferences = Readonly<{
 }>;
 
 export type AppConfig = Readonly<{
-  version: 2;
+  version: 3;
   preferences: UserPreferences;
   keymap: Keymap;
   appearance: AppearancePreferences;
@@ -228,6 +228,20 @@ export type ThemeOverrides = Readonly<{
 
 export type NoteColorSource = 'track' | 'pitch-class';
 export type VelocityShading = 'none' | 'lightness';
+export type ColorModulation = Readonly<{
+  lightnessScale: number;
+  lightnessOffset: number;
+  chromaScale: number;
+}>;
+export type NoteAppearancePreset =
+  'classic' | 'pitch-lightness' | 'track-lightness';
+export type NoteAppearance = Omit<
+  AppearancePreferences,
+  'themePreset' | 'themeOverrides'
+>;
+export type NoteAppearancePresets = Readonly<
+  Record<NoteAppearancePreset, NoteAppearance>
+>;
 export type AppearancePreferences = Readonly<{
   themePreset: ThemePreset;
   themeOverrides: ThemeOverrides;
@@ -237,6 +251,11 @@ export type AppearancePreferences = Readonly<{
   velocityShading: VelocityShading;
   outsideScaleLightnessRatio: number;
   velocityMinLightnessRatio: number;
+  dimOutOfScaleKeys: boolean;
+  outsideScaleChromaRatio: number;
+  idleModulation: ColorModulation;
+  glowModulation: ColorModulation;
+  backgroundTintOpacity: number;
 }>;
 
 export type AppearancePatch = Readonly<{
@@ -248,6 +267,11 @@ export type AppearancePatch = Readonly<{
   velocityShading?: VelocityShading;
   outsideScaleLightnessRatio?: number;
   velocityMinLightnessRatio?: number;
+  dimOutOfScaleKeys?: boolean;
+  outsideScaleChromaRatio?: number;
+  idleModulation?: ColorModulation;
+  glowModulation?: ColorModulation;
+  backgroundTintOpacity?: number;
 }>;
 
 export type ThemePresets = Readonly<Record<ThemePreset, ThemeConfig>>;
@@ -260,6 +284,11 @@ export type ResolvedAppearance = Readonly<{
   velocityShading: VelocityShading;
   outsideScaleLightnessRatio: number;
   velocityMinLightnessRatio: number;
+  dimOutOfScaleKeys: boolean;
+  outsideScaleChromaRatio: number;
+  idleModulation: ColorModulation;
+  glowModulation: ColorModulation;
+  backgroundTintOpacity: number;
 }>;
 
 export type PitchClassStyleInput = Readonly<{

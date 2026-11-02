@@ -28,6 +28,78 @@ function colorCopy(color: OklchValue): OklchValue {
   });
 }
 
+function modulate(
+  color: OklchValue,
+  modulation: ResolvedAppearance['idleModulation'],
+): OklchValue | null {
+  if (
+    !Number.isFinite(modulation.lightnessScale) ||
+    modulation.lightnessScale < 0 ||
+    modulation.lightnessScale > 2 ||
+    !Number.isFinite(modulation.lightnessOffset) ||
+    modulation.lightnessOffset < -1 ||
+    modulation.lightnessOffset > 1 ||
+    !Number.isFinite(modulation.chromaScale) ||
+    modulation.chromaScale < 0 ||
+    modulation.chromaScale > 2
+  )
+    return null;
+  const lightness = Math.max(
+    0,
+    Math.min(
+      1,
+      color.l * modulation.lightnessScale + modulation.lightnessOffset,
+    ),
+  );
+  const chroma = color.c * modulation.chromaScale;
+  if (!Number.isFinite(lightness) || !Number.isFinite(chroma)) return null;
+  return colorCopy({ ...color, l: lightness, c: chroma });
+}
+
+function invalidAppearance(appearance: ResolvedAppearance): boolean {
+  const validModulation = (
+    modulation: ResolvedAppearance['idleModulation'],
+  ): boolean =>
+    Number.isFinite(modulation.lightnessScale) &&
+    modulation.lightnessScale >= 0 &&
+    modulation.lightnessScale <= 2 &&
+    Number.isFinite(modulation.lightnessOffset) &&
+    modulation.lightnessOffset >= -1 &&
+    modulation.lightnessOffset <= 1 &&
+    Number.isFinite(modulation.chromaScale) &&
+    modulation.chromaScale >= 0 &&
+    modulation.chromaScale <= 2;
+  return (
+    !validModulation(appearance.idleModulation) ||
+    !validModulation(appearance.glowModulation) ||
+    typeof appearance.dimOutOfScaleKeys !== 'boolean' ||
+    typeof appearance.dimOutOfScaleNotes !== 'boolean' ||
+    !Number.isFinite(appearance.outsideScaleLightnessRatio) ||
+    appearance.outsideScaleLightnessRatio <= 0 ||
+    appearance.outsideScaleLightnessRatio >= 1 ||
+    !Number.isFinite(appearance.outsideScaleChromaRatio) ||
+    appearance.outsideScaleChromaRatio < 0 ||
+    appearance.outsideScaleChromaRatio > 1 ||
+    !Number.isFinite(appearance.velocityMinLightnessRatio) ||
+    appearance.velocityMinLightnessRatio <= 0 ||
+    appearance.velocityMinLightnessRatio > 1 ||
+    !Number.isFinite(appearance.backgroundTintOpacity) ||
+    appearance.backgroundTintOpacity < 0 ||
+    appearance.backgroundTintOpacity > 1 ||
+    !Number.isFinite(appearance.theme.selectedEmphasisRatio) ||
+    appearance.theme.selectedEmphasisRatio < 0 ||
+    appearance.theme.selectedEmphasisRatio > 1 ||
+    !Number.isFinite(appearance.theme.labelLightnessThreshold) ||
+    appearance.theme.labelLightnessThreshold < 0 ||
+    appearance.theme.labelLightnessThreshold > 1 ||
+    !Number.isFinite(appearance.theme.previewNoteOpacity) ||
+    appearance.theme.previewNoteOpacity < 0 ||
+    appearance.theme.previewNoteOpacity > 1 ||
+    (appearance.velocityShading !== 'none' &&
+      appearance.velocityShading !== 'lightness')
+  );
+}
+
 function labelForLightness(
   lightness: number,
   appearance: ResolvedAppearance,
@@ -53,12 +125,17 @@ function pitchClassStyle(
   const source = appearance.pitchClassColors[input.pitchClass];
   if (source === undefined || parseOklchValue(source) === null)
     return styleError('InvalidColor', '基準色が不正です。');
-  const fill = colorCopy({
-    ...source,
-    l: input.inScale
-      ? source.l
-      : source.l * appearance.outsideScaleLightnessRatio,
-  });
+  const idle = modulate(source, appearance.idleModulation);
+  if (idle === null)
+    return styleError('InvalidColor', '変調後の基準色が不正です。');
+  const fill =
+    !input.inScale && appearance.dimOutOfScaleKeys
+      ? colorCopy({
+          ...idle,
+          l: idle.l * appearance.outsideScaleLightnessRatio,
+          c: idle.c * appearance.outsideScaleChromaRatio,
+        })
+      : idle;
   const label = labelForLightness(fill.l, appearance);
   if (label === null) return styleError('InvalidColor', 'ラベル色が不正です。');
   return Object.freeze({ fill, label });
@@ -68,6 +145,8 @@ export function resolvePitchClassStyle(
   input: PitchClassStyleInput,
   appearance: ResolvedAppearance,
 ): Result<PitchClassStyle, StyleError> {
+  if (invalidAppearance(appearance))
+    return err(styleError('InvalidStyleInput', '配色設定が不正です。'));
   const style = pitchClassStyle(input, appearance);
   return 'code' in style ? err(style) : ok(style);
 }
@@ -117,6 +196,8 @@ export function resolveNoteStyle(
   input: NoteStyleInput,
   appearance: ResolvedAppearance,
 ): Result<NoteStyle, StyleError> {
+  if (invalidAppearance(appearance))
+    return err(styleError('InvalidStyleInput', '配色設定が不正です。'));
   if (!validPitchClass(input.pitchClass))
     return err(
       styleError(
@@ -154,9 +235,25 @@ export function resolveNoteStyle(
       styleError('InvalidStyleInput', 'ベロシティ明暗設定が不正です。'),
     );
 
-  if (appearance.dimOutOfScaleNotes && !input.inScale)
-    lightness *= appearance.outsideScaleLightnessRatio;
-  const base = colorCopy({ ...selectedPaletteColor, l: lightness });
+  const velocityColor = colorCopy({ ...selectedPaletteColor, l: lightness });
+  const glowBase = modulate(velocityColor, appearance.glowModulation);
+  if (glowBase === null)
+    return err(styleError('InvalidColor', '変調後の基準色が不正です。'));
+  const outOfScale = appearance.dimOutOfScaleNotes && !input.inScale;
+  const base = outOfScale
+    ? colorCopy({
+        ...velocityColor,
+        l: velocityColor.l * appearance.outsideScaleLightnessRatio,
+        c: velocityColor.c * appearance.outsideScaleChromaRatio,
+      })
+    : velocityColor;
+  const glowColor = outOfScale
+    ? colorCopy({
+        ...glowBase,
+        l: glowBase.l * appearance.outsideScaleLightnessRatio,
+        c: glowBase.c * appearance.outsideScaleChromaRatio,
+      })
+    : glowBase;
 
   const selectionOutline = appearance.theme.colors.selectionOutline;
   if (parseOklchValue(selectionOutline) === null)
@@ -167,7 +264,14 @@ export function resolveNoteStyle(
     appearance.theme.selectedEmphasisRatio,
   );
   const fill = input.selected ? emphasized : base;
-  const glow = input.glowLevel === 'selected' ? emphasized : base;
+  const glow =
+    input.glowLevel === 'selected'
+      ? emphasize(
+          glowColor,
+          selectionOutline,
+          appearance.theme.selectedEmphasisRatio,
+        )
+      : glowColor;
   const outline = input.selected ? colorCopy(selectionOutline) : emphasized;
   const label = labelForLightness(glow.l, appearance);
   if (label === null)

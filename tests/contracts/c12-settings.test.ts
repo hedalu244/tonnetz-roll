@@ -138,7 +138,7 @@ describe('C12 settings runtime', () => {
     expect(after.dirty).toBe(before.dirty);
     expect(settings.writes).toHaveLength(1);
     expect(settings.writes[0]).toMatchObject({
-      version: 2,
+      version: 3,
       appearance: { dimOutOfScaleNotes: true },
     });
     editor.dispose();

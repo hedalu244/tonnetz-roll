@@ -1,8 +1,10 @@
 import { describe, expect, test } from 'vitest';
 import {
+  applyConfigPatch,
   resolveAppearance,
   resolveNoteStyle,
   resolvePitchClassStyle,
+  resolveNoteAppearancePreset,
 } from '../../src/application/config';
 import type {
   NoteStyleInput,
@@ -10,6 +12,7 @@ import type {
 } from '../../src/application/config';
 import {
   createDefaultAppConfig,
+  createNoteAppearancePresets,
   createThemePresets,
 } from '../../src/composition/defaults';
 import { deepFreeze } from '../fixtures/project';
@@ -85,7 +88,164 @@ describe('C10 pure style resolution', () => {
     expect(input).toEqual(before);
   });
 
-  test('dims out-of-scale notes only when enabled and always dims pitch-class styles', () => {
+  test('applies idle and glow modulation independently, clamps lightness, and preserves hue and alpha', () => {
+    const base = appearance.theme.notePalette[0];
+    const transformed = resolveNoteStyle(
+      noteInput({ glowLevel: 'active' }),
+      appearanceWith({
+        idleModulation: {
+          lightnessScale: 0.5,
+          lightnessOffset: -0.1,
+          chromaScale: 2,
+        },
+        glowModulation: {
+          lightnessScale: 2,
+          lightnessOffset: 0.5,
+          chromaScale: 0.5,
+        },
+      }),
+    );
+    expect(transformed.ok).toBe(true);
+    if (transformed.ok) {
+      expect(transformed.value.fill).toEqual(base);
+      expect(transformed.value.glow).toEqual({
+        l: 1,
+        c: base.c * 0.5,
+        h: base.h,
+        alpha: base.alpha,
+      });
+      expect(transformed.value.label).toEqual(
+        appearance.theme.colors.labelOnLight,
+      );
+    }
+    const key = resolvePitchClassStyle(
+      deepFreeze({ pitchClass: 0, inScale: true }),
+      appearanceWith({
+        idleModulation: {
+          lightnessScale: 0.5,
+          lightnessOffset: -0.1,
+          chromaScale: 2,
+        },
+      }),
+    );
+    expect(key.ok).toBe(true);
+    if (key.ok) expect(key.value.fill.l).toBeCloseTo(0.33, 14);
+    if (key.ok)
+      expect(key.value.fill).toMatchObject({ c: 0.02, h: 260, alpha: 1 });
+    const idleGlow = resolveNoteStyle(
+      noteInput(),
+      appearanceWith({
+        idleModulation: {
+          lightnessScale: 0,
+          lightnessOffset: 0,
+          chromaScale: 0,
+        },
+        glowModulation: {
+          lightnessScale: 0.25,
+          lightnessOffset: 0.75,
+          chromaScale: 1,
+        },
+      }),
+    );
+    expect(idleGlow.ok).toBe(true);
+    if (idleGlow.ok) {
+      expect(idleGlow.value.fill).toEqual(base);
+      expect(idleGlow.value.glow.l).toBeCloseTo(0.93, 14);
+    }
+  });
+
+  test('rejects finite inputs whose chroma modulation overflows', () => {
+    const huge = appearanceWith({
+      noteColorSource: 'pitch-class',
+      pitchClassColors: deepFreeze([
+        { l: 0.5, c: Number.MAX_VALUE, h: 10, alpha: 1 },
+        ...appearance.pitchClassColors.slice(1),
+      ]) as unknown as ResolvedAppearance['pitchClassColors'],
+      glowModulation: { lightnessScale: 1, lightnessOffset: 0, chromaScale: 2 },
+    });
+    expect(resolveNoteStyle(noteInput(), huge)).toMatchObject({
+      ok: false,
+      error: { code: 'InvalidColor' },
+    });
+  });
+
+  test('pitch-lightness keeps a clear glow gap across themes, scale membership, and velocity endpoints', () => {
+    const selected = resolveNoteAppearancePreset(
+      'pitch-lightness',
+      createNoteAppearancePresets(),
+    );
+    expect(selected.ok).toBe(true);
+    if (!selected.ok) return;
+    const base = createDefaultAppConfig();
+    const configured = applyConfigPatch(
+      base,
+      deepFreeze({
+        appearance: { ...selected.value, velocityShading: 'lightness' },
+      }),
+    );
+    expect(configured.ok).toBe(true);
+    if (!configured.ok) return;
+    for (const themePreset of ['dark', 'light'] as const) {
+      const themed = applyConfigPatch(
+        configured.value,
+        deepFreeze({
+          appearance: { themePreset },
+        }),
+      );
+      expect(themed.ok).toBe(true);
+      if (!themed.ok) continue;
+      const resolved = resolveAppearance(themed.value.appearance, presets);
+      for (const inScale of [true, false]) {
+        for (const velocity of [1, 127]) {
+          const style = resolveNoteStyle(
+            noteInput({ inScale, velocity, glowLevel: 'active' }),
+            resolved,
+          );
+          const node = resolvePitchClassStyle(
+            deepFreeze({ pitchClass: 0, inScale }),
+            resolved,
+          );
+          expect(style.ok && node.ok).toBe(true);
+          if (style.ok && node.ok) {
+            expect(style.value.glow.l - node.value.fill.l).toBeGreaterThan(0.1);
+            expect(style.value.glow.l - style.value.fill.l).toBeGreaterThan(
+              0.1,
+            );
+          }
+        }
+      }
+    }
+  });
+
+  test('classic keeps the monochrome pitch node and chromatic track glow', () => {
+    const classic = resolveNoteAppearancePreset(
+      'classic',
+      createNoteAppearancePresets(),
+    );
+    expect(classic.ok).toBe(true);
+    if (!classic.ok) return;
+    const config = applyConfigPatch(
+      createDefaultAppConfig(),
+      deepFreeze({
+        appearance: classic.value,
+      }),
+    );
+    expect(config.ok).toBe(true);
+    if (!config.ok) return;
+    const resolved = resolveAppearance(config.value.appearance, presets);
+    const node = resolvePitchClassStyle(
+      deepFreeze({ pitchClass: 0, inScale: true }),
+      resolved,
+    );
+    const note = resolveNoteStyle(noteInput({ glowLevel: 'active' }), resolved);
+    expect(node.ok && note.ok).toBe(true);
+    if (node.ok && note.ok) {
+      expect(node.value.fill.c).toBe(0.01);
+      expect(note.value.glow.c).toBeGreaterThan(node.value.fill.c);
+    }
+  });
+
+  test('dims out-of-scale notes and pitch-class styles only when their switches are enabled', () => {
     const trackColor = appearance.theme.notePalette[0];
     const dimmed = resolveNoteStyle(
       noteInput({ inScale: false }),
@@ -117,6 +277,43 @@ describe('C10 pure style resolution', () => {
     );
     expect(pitchClass.ok).toBe(true);
     if (pitchClass.ok) expect(pitchClass.value.fill.l).toBe(0.86 * 0.45);
+  });
+
+  test('keeps key and note dimming switches independent', () => {
+    const keyOnly = appearanceWith({
+      noteColorSource: 'pitch-class',
+      dimOutOfScaleKeys: true,
+      dimOutOfScaleNotes: false,
+    });
+    const key = resolvePitchClassStyle(
+      deepFreeze({ pitchClass: 0, inScale: false }),
+      keyOnly,
+    );
+    const note = resolveNoteStyle(noteInput({ inScale: false }), keyOnly);
+    const inScaleNote = resolveNoteStyle(noteInput({ inScale: true }), keyOnly);
+    expect(key.ok && note.ok).toBe(true);
+    if (key.ok && note.ok && inScaleNote.ok) {
+      expect(key.value.fill.l).toBe(0.86 * 0.45);
+      expect(note.value.fill).toEqual(inScaleNote.value.fill);
+    }
+    const noteOnly = appearanceWith({
+      noteColorSource: 'pitch-class',
+      dimOutOfScaleKeys: false,
+      dimOutOfScaleNotes: true,
+    });
+    const undimmedKey = resolvePitchClassStyle(
+      deepFreeze({ pitchClass: 0, inScale: false }),
+      noteOnly,
+    );
+    const dimmedNote = resolveNoteStyle(
+      noteInput({ inScale: false }),
+      noteOnly,
+    );
+    expect(undimmedKey.ok && dimmedNote.ok).toBe(true);
+    if (undimmedKey.ok && dimmedNote.ok) {
+      expect(undimmedKey.value.fill.l).toBe(0.86);
+      expect(dimmedNote.value.fill.l).toBe(0.86 * 0.45);
+    }
   });
 
   test('applies velocity lightness monotonically while preserving other channels', () => {
@@ -252,5 +449,26 @@ describe('C10 pure style resolution', () => {
       ok: false,
       error: { code: 'InvalidColor' },
     });
+  });
+
+  test('rejects invalid modulation coefficients and non-finite scale ratios', () => {
+    expect(
+      resolveNoteStyle(
+        noteInput(),
+        appearanceWith({
+          glowModulation: {
+            lightnessScale: 3,
+            lightnessOffset: 0,
+            chromaScale: 1,
+          },
+        }),
+      ),
+    ).toMatchObject({ ok: false, error: { code: 'InvalidStyleInput' } });
+    expect(
+      resolvePitchClassStyle(
+        deepFreeze({ pitchClass: 0, inScale: false }),
+        appearanceWith({ outsideScaleChromaRatio: Number.NaN }),
+      ),
+    ).toMatchObject({ ok: false, error: { code: 'InvalidStyleInput' } });
   });
 });
