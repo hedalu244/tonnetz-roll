@@ -450,7 +450,7 @@ test('adjustment sliders remain accessible, immediate, and disabled without losi
   await page.goto('/');
   const dialog = await openAppearance(page);
   const keyboard = target(dialog, '鍵盤');
-  await keyboard.getByText('色の調整', { exact: true }).click();
+  await keyboard.getByText('色を調整', { exact: true }).click();
   const enabled = keyboard.getByLabel('鍵盤の色を調整');
   const lightness = keyboard.getByRole('slider', {
     name: '鍵盤 色の調整 明度倍率',
@@ -487,7 +487,7 @@ test('adjustment sliders remain accessible, immediate, and disabled without losi
   await page.reload();
   const restored = await openAppearance(page);
   const restoredKeyboard = target(restored, '鍵盤');
-  await restoredKeyboard.getByText('色の調整', { exact: true }).click();
+  await restoredKeyboard.getByText('色を調整', { exact: true }).click();
   const restoredSlider = restoredKeyboard.getByRole('slider', {
     name: '鍵盤 色の調整 明度倍率',
   });
@@ -541,7 +541,7 @@ test('color swatches align within the pitch grid and the dialog fits a 320px vie
   }
   const keyboard = target(dialog, '鍵盤');
   for (const summaryName of [
-    '色の調整',
+    '色を調整',
     'スケール外の色の調整',
     '鍵盤の詳細設定',
   ]) {
@@ -961,7 +961,7 @@ test('partial color adjustments persist and retain sibling modulation values', a
   const dialog = await openAppearance(page);
   const keyboard = target(dialog, '鍵盤');
   await keyboard.getByText('鍵盤の詳細設定', { exact: true }).click();
-  await keyboard.getByText('色の調整', { exact: true }).click();
+  await keyboard.getByText('色を調整', { exact: true }).click();
   const lightness = keyboard.getByRole('slider', {
     name: '鍵盤 色の調整 明度倍率',
   });
@@ -991,7 +991,7 @@ test('partial color adjustments persist and retain sibling modulation values', a
   await target(restored, '鍵盤')
     .getByText('鍵盤の詳細設定', { exact: true })
     .click();
-  await target(restored, '鍵盤').getByText('色の調整', { exact: true }).click();
+  await target(restored, '鍵盤').getByText('色を調整', { exact: true }).click();
   await expect(
     target(restored, '鍵盤').getByRole('slider', {
       name: '鍵盤 色の調整 明度倍率',

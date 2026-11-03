@@ -537,10 +537,9 @@ export function AppearanceDialog({
                               })
                             }
                           />
-                          色を調整
                         </label>
                         <details className="appearance-adjustments">
-                          <summary>色の調整</summary>
+                          <summary>色を調整</summary>
                           <div className="appearance-adjustment-content">
                             <div
                               className="appearance-modulation-group"

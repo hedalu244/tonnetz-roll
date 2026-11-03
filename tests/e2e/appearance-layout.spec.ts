@@ -86,7 +86,11 @@ test('sound color adjustment toggle and disclosure share a row', async ({
       name: `${targetName}の色を調整`,
     });
     const details = card.locator('.appearance-adjustment-pair details');
-    const summary = details.getByText('色の調整', { exact: true });
+    const summary = details.getByText('色を調整', { exact: true });
+    await expect(
+      card.locator('.appearance-adjustment-pair > .appearance-checkbox-field'),
+    ).toHaveText('');
+    await expect(details).not.toHaveAttribute('open', '');
     const before = await summary.boundingBox();
     const wasChecked = await checkbox.isChecked();
     expect(before).not.toBeNull();

@@ -415,12 +415,12 @@ dialog h2 {
 }
 
 .appearance-adjustment-pair > .appearance-adjustments > summary {
-  padding-left: 8em;
+  padding-left: 2.5em;
 }
 
 .appearance-adjustment-pair > .appearance-checkbox-field {
   position: absolute;
-  top: 2px;
+  top: 3px;
   left: 0;
 }
 
