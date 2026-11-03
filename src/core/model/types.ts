@@ -109,7 +109,7 @@ export type MeterPoint = Readonly<{
   denominator: number;
 }>;
 export type Project = Readonly<{
-  schemaVersion: 5;
+  schemaVersion: 0;
   title: string;
   ppq: number;
   space: MusicalSpace;

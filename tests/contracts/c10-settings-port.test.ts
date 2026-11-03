@@ -23,7 +23,7 @@ describe('C10 browser settings port', () => {
     const settings = createBrowserSettingsPort(storage);
     expect(await settings.read()).toEqual({ ok: true, value: undefined });
 
-    const config = { version: 1, preferences: { snapEnabled: false } };
+    const config = { version: 0, preferences: { snapEnabled: false } };
     expect(await settings.write(config)).toEqual({
       ok: true,
       value: undefined,
@@ -54,7 +54,7 @@ describe('C10 browser settings port', () => {
     });
     storage.failRead = false;
     storage.failWrite = true;
-    expect(await settings.write({ version: 1 })).toMatchObject({
+    expect(await settings.write({ version: 0 })).toMatchObject({
       ok: false,
       error: { code: 'WriteFailed' },
     });

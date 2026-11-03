@@ -30,7 +30,7 @@ function fileHandle(
 const SAVE_FILE: SaveFile = Object.freeze({
   name: 'Song.tonnetz.json',
   mimeType: 'application/json',
-  bytes: new TextEncoder().encode('{"formatVersion":1}'),
+  bytes: new TextEncoder().encode('{"formatVersion":0}'),
 });
 
 afterEach(() => {

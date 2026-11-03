@@ -48,49 +48,34 @@ describe('C10 config resolution', () => {
     expect(resolveConfig(defaults, 'settings').diagnostics[0]).toMatchObject({
       code: 'InvalidConfig',
     });
-    expect(
-      resolveConfig(defaults, deepFreeze({ version: 7 })).diagnostics[0],
-    ).toMatchObject({
-      path: 'version',
-      code: 'UnknownVersion',
-    });
+    for (const version of [undefined, 1, 2, 3, 4, 5, 6, 7]) {
+      const input = deepFreeze({
+        ...(version === undefined ? {} : { version }),
+      });
+      const result = resolveConfig(defaults, input);
+      expect(result.config).toBe(defaults);
+      expect(result.diagnostics).toEqual([
+        expect.objectContaining({ path: 'version', code: 'UnknownVersion' }),
+      ]);
+      expect(input).toEqual(version === undefined ? {} : { version });
+    }
   });
 
-  test('migrates v1 while preserving preferences and keymap and resetting appearance', () => {
-    const input = deepFreeze({
-      version: 1,
-      preferences: { snapEnabled: false },
-      keymap: {
-        undo: [{ key: 'q', ctrl: true, shift: false, alt: false, meta: false }],
-      },
-    });
-    const before = structuredClone(input);
-    const result = resolveConfig(defaults, input);
-    expect(result.config.version).toBe(6);
-    expect(result.config.appearance).toEqual(defaults.appearance);
-    expect(result.config.preferences.snapEnabled).toBe(false);
-    expect(result.config.keymap.undo).toEqual(input.keymap.undo);
-    expect(result.diagnostics).toContainEqual(
-      expect.objectContaining({ code: 'AppearanceReset' }),
-    );
-    expect(input).toEqual(before);
-  });
-
-  test('resolves a complete v6 configuration without changes', () => {
+  test('resolves a complete v0 configuration without changes', () => {
     const input = deepFreeze(structuredClone(defaults));
     const result = resolveConfig(defaults, input);
     expect(result.config).toEqual(defaults);
     expect(result.diagnostics).toEqual([]);
   });
 
-  test('fills missing current fields while preserving other v6 settings', () => {
+  test('fills missing current fields while preserving other v0 settings', () => {
     const partialNotes: Record<string, unknown> = {
       ...defaults.appearance.notes,
     };
     delete partialNotes['selectionMixRatio'];
     const input = deepFreeze({
       ...defaults,
-      version: 6,
+      version: 0,
       preferences: { ...defaults.preferences, snapEnabled: false },
       appearance: {
         ...defaults.appearance,
@@ -103,6 +88,49 @@ describe('C10 config resolution', () => {
     expect(result.config.preferences.snapEnabled).toBe(false);
     expect(result.diagnostics).toEqual([]);
     expect(input.appearance.notes).not.toHaveProperty('selectionMixRatio');
+  });
+
+  test('falls back from non-finite startup values without changing the input', () => {
+    const input = deepFreeze({
+      version: 0,
+      preferences: { snapEnabled: false },
+      appearance: {
+        keyboard: { intensity: Number.NaN },
+        tonnetz: { intensity: Number.POSITIVE_INFINITY },
+        background: { intensity: Number.NEGATIVE_INFINITY },
+        notes: { intensity: 0.63 },
+      },
+    });
+    const before = structuredClone(input);
+    const result = resolveConfig(defaults, input);
+    expect(result.config.appearance.keyboard.intensity).toBe(
+      defaults.appearance.keyboard.intensity,
+    );
+    expect(result.config.appearance.tonnetz.intensity).toBe(
+      defaults.appearance.tonnetz.intensity,
+    );
+    expect(result.config.appearance.background.intensity).toBe(
+      defaults.appearance.background.intensity,
+    );
+    expect(result.config.appearance.notes.intensity).toBe(0.63);
+    expect(result.config.preferences.snapEnabled).toBe(false);
+    expect(result.diagnostics).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          path: 'appearance.keyboard.intensity',
+          code: 'InvalidValue',
+        }),
+        expect.objectContaining({
+          path: 'appearance.tonnetz.intensity',
+          code: 'InvalidValue',
+        }),
+        expect.objectContaining({
+          path: 'appearance.background.intensity',
+          code: 'InvalidValue',
+        }),
+      ]),
+    );
+    expect(input).toEqual(before);
   });
 
   test('validates selection mix ratio atomically as a note-only preference', () => {
@@ -139,11 +167,11 @@ describe('C10 config resolution', () => {
     });
   });
 
-  test('treats legacy normal adjustment fields as unknown in v6 input', () => {
+  test('treats legacy fields as unknown in v0 input', () => {
     const result = resolveConfig(
       defaults,
       deepFreeze({
-        version: 6,
+        version: 0,
         appearance: {
           keyboard: {
             intensity: 0.4,
@@ -172,190 +200,10 @@ describe('C10 config resolution', () => {
     );
   });
 
-  test('migrates v5 normal adjustment to intensity and preserves other appearance settings', () => {
-    const legacyTarget = (
-      target: object,
-      enabled: boolean,
-      lightnessScale = 0.72,
-    ) => {
-      const rest = Object.fromEntries(
-        Object.entries(target).filter(([key]) => key !== 'intensity'),
-      );
-      return {
-        ...rest,
-        modulationEnabled: enabled,
-        modulation: { lightnessScale, lightnessOffset: 0.1, chromaScale: 0.7 },
-      };
-    };
-    const input = deepFreeze({
-      version: 5,
-      preferences: { snapEnabled: false, metronomeEnabled: true },
-      keymap: {
-        undo: [{ key: 'q', ctrl: true, shift: false, alt: false, meta: false }],
-      },
-      appearance: {
-        ...defaults.appearance,
-        themePreset: 'light',
-        pitchClassColors: validPalette(),
-        keyboard: legacyTarget(defaults.appearance.keyboard, true, 0.55),
-        tonnetz: legacyTarget(defaults.appearance.tonnetz, false),
-        background: legacyTarget(defaults.appearance.background, false),
-        notes: legacyTarget(defaults.appearance.notes, true),
-        glow: legacyTarget(defaults.appearance.glow, true),
-      },
-    });
-    const before = structuredClone(input);
-    const migrationDefaults = {
-      ...defaults,
-      appearance: {
-        ...defaults.appearance,
-        keyboard: {
-          ...defaults.appearance.keyboard,
-          modulationEnabled: false,
-        },
-      },
-    };
-    const result = resolveConfig(migrationDefaults, input);
-    expect(result.config.version).toBe(6);
-    expect(result.config.preferences.snapEnabled).toBe(false);
-    expect(result.config.preferences.metronomeEnabled).toBe(true);
-    expect(result.config.keymap.undo).toEqual(input.keymap.undo);
-    expect(result.config.appearance.themePreset).toBe('light');
-    expect(result.config.appearance.pitchClassColors).toEqual(validPalette());
-    expect(result.config.appearance.keyboard.intensity).toBe(0.55);
-    expect(result.config.appearance.tonnetz.intensity).toBe(1);
-    expect(result.config.appearance.background.intensity).toBe(1);
-    expect(result.config.appearance.notes.intensity).toBe(0.72);
-    expect(result.config.appearance.glow.intensity).toBe(0.72);
-    expect(result.diagnostics).toEqual([
-      expect.objectContaining({ code: 'AppearanceMigrated' }),
-    ]);
-    expect(input).toEqual(before);
-  });
-
-  test('migrates v4 missing enabled flag as enabled and clamps its lightness scale', () => {
-    const oldTarget = (target: object, lightnessScale: number) => {
-      const rest = Object.fromEntries(
-        Object.entries(target).filter(([key]) => key !== 'intensity'),
-      );
-      return {
-        ...rest,
-        modulation: { lightnessScale, lightnessOffset: 0.2, chromaScale: 1.8 },
-      };
-    };
-    const input = deepFreeze({
-      version: 4,
-      appearance: {
-        ...defaults.appearance,
-        keyboard: oldTarget(defaults.appearance.keyboard, 1.7),
-        tonnetz: oldTarget(defaults.appearance.tonnetz, 0.7),
-        background: oldTarget(defaults.appearance.background, 0.7),
-        notes: oldTarget(defaults.appearance.notes, 0.7),
-        glow: oldTarget(defaults.appearance.glow, 0.7),
-      },
-    });
-    const result = resolveConfig(defaults, input);
-    expect(result.config.version).toBe(6);
-    expect(result.config.appearance.keyboard.intensity).toBe(1);
-    expect(result.diagnostics).toContainEqual(
-      expect.objectContaining({ code: 'AppearanceMigrated' }),
-    );
-    expect(result.config.appearance.keyboard).not.toHaveProperty('modulation');
-    expect(result.config.appearance.keyboard).not.toHaveProperty(
-      'modulationEnabled',
-    );
-    const malformed = resolveConfig(
-      defaults,
-      deepFreeze({
-        ...input,
-        appearance: {
-          ...input.appearance,
-          keyboard: {
-            ...input.appearance.keyboard,
-            modulationEnabled: 'false',
-            modulation: {
-              lightnessScale: 0.2,
-              lightnessOffset: 0,
-              chromaScale: 1,
-            },
-          },
-        },
-      }),
-    );
-    expect(malformed.config.appearance.keyboard.intensity).toBe(
-      defaults.appearance.keyboard.intensity,
-    );
-    expect(malformed.diagnostics).toContainEqual(
-      expect.objectContaining({
-        path: 'appearance.keyboard.modulationEnabled',
-        code: 'InvalidValue',
-      }),
-    );
-  });
-
-  test.each([2, 3])(
-    'migrates v%s by resetting appearance and retaining other settings',
-    (version) => {
-      const input = deepFreeze({
-        version,
-        appearance:
-          version === 1
-            ? undefined
-            : { dimOutOfScaleNotes: true, outsideScaleLightnessRatio: 0.4 },
-      });
-      const result = resolveConfig(defaults, input);
-      expect(result.config.version).toBe(6);
-      expect(result.config.appearance).toEqual(defaults.appearance);
-      expect(result.diagnostics).toContainEqual(
-        expect.objectContaining({ code: 'AppearanceReset' }),
-      );
-    },
-  );
-
-  test('validates modulation as a complete replacement and falls back on invalid startup values', () => {
-    const valid = resolveConfig(
-      defaults,
-      deepFreeze({
-        version: 4,
-        appearance: {
-          keyboard: {
-            modulation: {
-              lightnessScale: 0,
-              lightnessOffset: -1,
-              chromaScale: 2,
-            },
-          },
-        },
-      }),
-    );
-    expect(valid.config.appearance.keyboard.intensity).toBe(0);
-    expect(valid.diagnostics).toContainEqual(
-      expect.objectContaining({ code: 'AppearanceMigrated' }),
-    );
-    const invalid = resolveConfig(
-      defaults,
-      deepFreeze({
-        version: 4,
-        appearance: {
-          keyboard: { modulation: { lightnessScale: 1, lightnessOffset: 0 } },
-        },
-      }),
-    );
-    expect(invalid.config.appearance.keyboard.intensity).toBe(
-      defaults.appearance.keyboard.intensity,
-    );
-    expect(invalid.diagnostics).toContainEqual(
-      expect.objectContaining({
-        path: 'appearance.keyboard.modulation',
-        code: 'InvalidValue',
-      }),
-    );
-  });
-
-  test('resolves v6 palette, theme overrides, preferences, and keymap', () => {
+  test('resolves v0 palette, theme overrides, preferences, and keymap', () => {
     const colors = palette();
     const input = deepFreeze({
-      version: 6,
+      version: 0,
       preferences: { snapEnabled: false },
       keymap: {
         undo: [{ key: 'q', ctrl: true, shift: false, alt: false, meta: false }],
@@ -382,7 +230,7 @@ describe('C10 config resolution', () => {
     });
     const before = structuredClone(input);
     const result = resolveConfig(defaults, input);
-    expect(result.config.version).toBe(6);
+    expect(result.config.version).toBe(0);
     expect(result.config.preferences.snapEnabled).toBe(false);
     expect(result.config.keymap.undo).toEqual(input.keymap.undo);
     expect(result.config.appearance.pitchClassColors).toEqual(colors);
@@ -395,11 +243,11 @@ describe('C10 config resolution', () => {
     expect(input).toEqual(before);
   });
 
-  test('restores and saves independent black-key adjustments in v6 settings', () => {
+  test('restores and saves independent black-key adjustments in v0 settings', () => {
     const older = resolveConfig(
       defaults,
       deepFreeze({
-        version: 6,
+        version: 0,
         preferences: { snapEnabled: false },
         keymap: defaults.keymap,
         appearance: {
@@ -633,7 +481,7 @@ describe('C10 config resolution', () => {
     const result = resolveConfig(
       defaults,
       deepFreeze({
-        version: 6,
+        version: 0,
         extra: true,
         preferences: { extra: true },
         keymap: { 'unknown-command': [] },
@@ -653,7 +501,7 @@ describe('C10 config resolution', () => {
     const result = resolveConfig(
       defaults,
       deepFreeze({
-        version: 6,
+        version: 0,
         preferences: {
           headAfterInsert: 'drag-end',
           snapEnabled: 'yes',
@@ -676,7 +524,7 @@ describe('C10 config resolution', () => {
     const partial = resolveConfig(
       defaults,
       deepFreeze({
-        version: 6,
+        version: 0,
         preferences: { grid: { kind: 'swing', swing: 0.5 } },
       }),
     );
@@ -693,7 +541,7 @@ describe('C10 config resolution', () => {
 
     const invalid = resolveConfig(
       defaults,
-      deepFreeze({ version: 6, preferences: { grid: { noteQuarters: 0 } } }),
+      deepFreeze({ version: 0, preferences: { grid: { noteQuarters: 0 } } }),
     );
     expect(invalid.config.preferences.grid).toEqual(defaults.preferences.grid);
     expect(invalid.diagnostics).toMatchObject([
@@ -727,7 +575,7 @@ describe('C10 config resolution', () => {
 
     for (const pitchClassColors of invalidPalettes) {
       const input = deepFreeze({
-        version: 6,
+        version: 0,
         appearance: { pitchClassColors },
       });
       const result = resolveConfig(defaults, input);
@@ -744,7 +592,7 @@ describe('C10 config resolution', () => {
     }
 
     const hueInput = deepFreeze({
-      version: 6,
+      version: 0,
       appearance: {
         pitchClassColors: palette().map((color, index) =>
           index === 0
@@ -765,7 +613,7 @@ describe('C10 config resolution', () => {
     const result = resolveConfig(
       defaults,
       deepFreeze({
-        version: 6,
+        version: 0,
         appearance: {
           themeOverrides: {
             colors: {
@@ -794,7 +642,7 @@ describe('C10 config resolution', () => {
     const valid = resolveConfig(
       defaults,
       deepFreeze({
-        version: 6,
+        version: 0,
         appearance: {
           themeOverrides: { trackPalette: palette(8) },
         },
@@ -809,7 +657,7 @@ describe('C10 config resolution', () => {
     const invalid = resolveConfig(
       defaults,
       deepFreeze({
-        version: 6,
+        version: 0,
         appearance: {
           themeOverrides: { trackPalette: palette(7) },
         },
@@ -826,7 +674,7 @@ describe('C10 config resolution', () => {
 
   test('validates appearance enums, booleans, and ratio boundaries', () => {
     const input = deepFreeze({
-      version: 6,
+      version: 0,
       appearance: {
         notes: {
           source: 'invalid',
@@ -851,7 +699,7 @@ describe('C10 config resolution', () => {
     const valid = resolveConfig(
       defaults,
       deepFreeze({
-        version: 6,
+        version: 0,
         appearance: {
           keyboard: {
             outsideScale: {
@@ -875,7 +723,7 @@ describe('C10 config resolution', () => {
     const partialVelocity = resolveConfig(
       defaults,
       deepFreeze({
-        version: 6,
+        version: 0,
         appearance: { notes: { velocity: { mode: 'lightness' } } },
       }),
     );
@@ -888,7 +736,7 @@ describe('C10 config resolution', () => {
     const outsideScaleBoundary = resolveConfig(
       defaults,
       deepFreeze({
-        version: 6,
+        version: 0,
         appearance: {
           keyboard: {
             outsideScale: {
@@ -925,7 +773,7 @@ describe('C10 config resolution', () => {
     const loaded = resolveConfig(
       defaults,
       deepFreeze({
-        version: 6,
+        version: 0,
         preferences: {
           metronomeEnabled: true,
           loop: { start: 0, end: 960 },
@@ -944,7 +792,7 @@ describe('C10 config resolution', () => {
     const result = resolveConfig(
       defaults,
       deepFreeze({
-        version: 6,
+        version: 0,
         keymap: { undo: [{ key: 'z', ctrl: true, shift: 'yes' }] },
       }),
     );
@@ -958,7 +806,7 @@ describe('C10 config resolution', () => {
     const result = resolveConfig(
       defaults,
       deepFreeze({
-        version: 6,
+        version: 0,
         keymap: {
           'save-project': [
             { key: 'q', ctrl: true, shift: false, alt: false, meta: false },
@@ -980,7 +828,7 @@ describe('C10 config resolution', () => {
     const result = resolveConfig(
       defaults,
       deepFreeze({
-        version: 6,
+        version: 0,
         keymap: {
           'save-project': [
             {
@@ -1007,7 +855,7 @@ describe('C10 config resolution', () => {
 
   test('does not mutate deeply frozen input', () => {
     const input = deepFreeze({
-      version: 6,
+      version: 0,
       appearance: { pitchClassColors: palette() },
       preferences: { grid: { noteQuarters: 0.5 } },
       keymap: {
@@ -1064,7 +912,7 @@ describe('C10 config patches', () => {
     expect(defaults).toBe(before);
   });
 
-  test('persists intensity and rejects legacy normal adjustment keys in v6 patches', () => {
+  test('persists intensity and rejects legacy normal adjustment keys in patches', () => {
     const changed = applyConfigPatch(
       defaults,
       deepFreeze({ appearance: { keyboard: { intensity: 0.35 } } }),

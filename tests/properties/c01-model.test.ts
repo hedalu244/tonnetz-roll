@@ -62,7 +62,7 @@ const projectArbitrary = fc
     ),
   })
   .map(({ title, ppq, tuning, noteValues }) => ({
-    schemaVersion: 5,
+    schemaVersion: 0,
     title,
     ppq,
     space: {

@@ -50,6 +50,8 @@ describe('composition defaults', () => {
   test('creates a valid empty project and a session at its initial view', () => {
     const project = deepFreeze(createDefaultProject());
     expect(validateProject(project).ok).toBe(true);
+    expect(project.schemaVersion).toBe(0);
+    expect(createDefaultAppConfig().version).toBe(0);
     expect(project.title).toBe('Untitled');
     expect(project.notes).toEqual([]);
     expect(project.tempoMap).toEqual([]);

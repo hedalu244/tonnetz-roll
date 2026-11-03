@@ -108,7 +108,7 @@ const rejectedProjects: ReadonlyArray<{
   code: ValidationIssueCode;
 }> = [
   {
-    name: 'rejects schema versions other than 4',
+    name: 'rejects schema versions other than 0',
     change: (project) => {
       project.schemaVersion = 1;
     },
@@ -848,7 +848,7 @@ describe('core/model C01', () => {
 
   test('collects multiple issues in one pass', () => {
     const input = frozenInput((project) => {
-      project.schemaVersion = 2;
+      project.schemaVersion = 1;
       project.ppq = 0;
       project.notes[0]!.velocity = 0;
     });

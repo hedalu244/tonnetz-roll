@@ -13,6 +13,10 @@ test('restores the editing head preference and grid after reload', async ({
       page.evaluate(() => localStorage.getItem('tonnetz-roll.settings')),
     )
     .toContain('drag-end');
+  const storedSettings = await page.evaluate(() =>
+    localStorage.getItem('tonnetz-roll.settings'),
+  );
+  expect(JSON.parse(storedSettings ?? 'null')).toMatchObject({ version: 0 });
   await page.reload();
 
   await expect(headControl).toContainText('終点に移動');

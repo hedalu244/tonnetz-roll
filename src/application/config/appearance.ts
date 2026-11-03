@@ -421,63 +421,6 @@ function parseTarget<Source extends 'solid' | 'pitch-class' | 'track'>(
     ColorStylePreferences<Source> | NoteColorPreferences | GlowColorPreferences;
 }
 
-export function migrateLegacyAppearance(
-  input: unknown,
-  version: 4 | 5,
-  defaults: AppearancePreferences,
-  diagnostics: ConfigIssue[],
-): unknown {
-  if (!record(input)) return input;
-  const migrated: Record<string, unknown> = { ...input };
-  for (const target of COLOR_TARGETS) {
-    const value = input[target];
-    if (!record(value)) continue;
-    const enabled =
-      typeof value.modulationEnabled === 'boolean'
-        ? value.modulationEnabled
-        : version === 4 && !('modulationEnabled' in value)
-          ? true
-          : null;
-    if (enabled === null)
-      diagnostics.push(
-        issue(
-          `appearance.${target}.modulationEnabled`,
-          'InvalidValue',
-          '旧色調整の有効状態が不正です。',
-        ),
-      );
-    const modulation = parseModulation(value.modulation);
-    if (modulation === null)
-      diagnostics.push(
-        issue(
-          `appearance.${target}.modulation`,
-          'InvalidValue',
-          '旧色調整が不正です。',
-        ),
-      );
-    const intensity =
-      enabled === null || modulation === null
-        ? defaults[target].intensity
-        : enabled
-          ? Math.max(0, Math.min(1, modulation.lightnessScale))
-          : 1;
-    const rest = Object.fromEntries(
-      Object.entries(value).filter(
-        ([key]) => key !== 'modulationEnabled' && key !== 'modulation',
-      ),
-    );
-    migrated[target] = { ...rest, intensity };
-  }
-  diagnostics.push(
-    issue(
-      'appearance',
-      'AppearanceMigrated',
-      '通常色の設定を強度へ移行しました。',
-    ),
-  );
-  return migrated;
-}
-
 function targetColorOverflowPath(
   target: AppearanceTarget,
   preferences: AppearancePreferences,

@@ -6,7 +6,6 @@ import {
   appearanceFrom,
   appearancePatchShapeIssues,
   mergeAppearancePatch,
-  migrateLegacyAppearance,
 } from './appearance';
 import type {
   AppConfig,
@@ -305,14 +304,7 @@ export function resolveConfig(
     });
   }
 
-  if (
-    userInput.version !== 1 &&
-    userInput.version !== 2 &&
-    userInput.version !== 3 &&
-    userInput.version !== 4 &&
-    userInput.version !== 5 &&
-    userInput.version !== 6
-  ) {
+  if (userInput.version !== 0) {
     return Object.freeze({
       config: defaults,
       diagnostics: Object.freeze([
@@ -327,41 +319,23 @@ export function resolveConfig(
 
   unknownKeys(
     userInput,
-    userInput.version === 1
-      ? ['version', 'preferences', 'keymap']
-      : ['version', 'preferences', 'keymap', 'appearance'],
+    ['version', 'preferences', 'keymap', 'appearance'],
     '',
     diagnostics,
   );
-  if (userInput.version <= 3)
-    diagnostics.push(
-      issue(
-        'appearance',
-        'AppearanceReset',
-        '配色設定を新しい標準値へ戻しました。',
-      ),
-    );
-  const appearanceInput =
-    userInput.version === 4 || userInput.version === 5
-      ? migrateLegacyAppearance(
-          userInput.appearance,
-          userInput.version,
-          defaults.appearance,
-          diagnostics,
-        )
-      : userInput.appearance;
   const config: AppConfig = Object.freeze({
-    version: 6,
+    version: 0,
     preferences: preferencesFrom(
       defaults.preferences,
       userInput.preferences,
       diagnostics,
     ),
     keymap: keymapFrom(defaults.keymap, userInput.keymap, diagnostics),
-    appearance:
-      userInput.version <= 3
-        ? defaults.appearance
-        : appearanceFrom(defaults.appearance, appearanceInput, diagnostics),
+    appearance: appearanceFrom(
+      defaults.appearance,
+      userInput.appearance,
+      diagnostics,
+    ),
   });
   return Object.freeze({ config, diagnostics: Object.freeze(diagnostics) });
 }
@@ -410,7 +384,7 @@ export function applyConfigPatch(
   if (shapeIssues.length > 0) return err(shapeIssues);
 
   const resolved = resolveConfig(config, {
-    version: 6,
+    version: 0,
     preferences: { ...config.preferences, ...patch.preferences },
     keymap: { ...config.keymap, ...patch.keymap },
     appearance: mergeAppearancePatch(config.appearance, patch.appearance),

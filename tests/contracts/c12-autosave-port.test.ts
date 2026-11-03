@@ -142,7 +142,7 @@ describe('C12 browser autosave port', () => {
     const port = createBrowserAutosavePort(fake.factory());
     const record: AutosaveRecord = Object.freeze({
       fileName: 'Song.tonnetz.json',
-      text: '{"formatVersion":2}',
+      text: '{"formatVersion":0}',
     });
 
     expect(await port.read()).toEqual({ ok: true, value: null });

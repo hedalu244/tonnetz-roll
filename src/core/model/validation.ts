@@ -1188,12 +1188,12 @@ export function validateProject(
     return issueResult(issues);
   }
 
-  if (input.schemaVersion !== 5) {
+  if (input.schemaVersion !== 0) {
     addIssue(
       issues,
       'schemaVersion',
       'unsupported-schema-version',
-      'schemaVersion は 5 である必要があります。',
+      'schemaVersion は 0 である必要があります。',
     );
   }
   const title = input.title;
@@ -1249,7 +1249,7 @@ export function validateProject(
   }
 
   return ok({
-    schemaVersion: 5,
+    schemaVersion: 0,
     title: title as string,
     ppq: ppq as number,
     space,

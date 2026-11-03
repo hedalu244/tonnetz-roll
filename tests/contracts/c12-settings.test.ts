@@ -119,7 +119,7 @@ async function flush(): Promise<void> {
 }
 
 describe('C12 settings runtime', () => {
-  test('updates appearance, persists v5, and leaves project history state unchanged', async () => {
+  test('updates appearance, persists v0, and leaves project history state unchanged', async () => {
     const settings = new FakeSettings();
     const editor = createRuntime(settings);
     const before = editor.getSnapshot();
@@ -138,7 +138,7 @@ describe('C12 settings runtime', () => {
     expect(after.dirty).toBe(before.dirty);
     expect(settings.writes).toHaveLength(1);
     expect(settings.writes[0]).toMatchObject({
-      version: 6,
+      version: 0,
       appearance: {
         notes: {
           outsideScale: {
@@ -167,7 +167,7 @@ describe('C12 settings runtime', () => {
     await flush();
     expect(editor.getSnapshot().appearance.keyboard.intensity).toBe(0.4);
     expect(settings.writes.at(-1)).toMatchObject({
-      version: 6,
+      version: 0,
       appearance: {
         keyboard: { intensity: 0.4 },
         pitchClassColors: palette,
@@ -328,7 +328,7 @@ describe('C12 settings runtime', () => {
     editor.dispose();
   });
 
-  test('resolves persisted v2 appearance in the initial snapshot', () => {
+  test('resolves persisted v0 appearance in the initial snapshot', () => {
     const settings = new FakeSettings();
     const project = createDefaultProject();
     const audioTime = makeAudioSeconds(0);

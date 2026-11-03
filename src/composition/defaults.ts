@@ -583,7 +583,7 @@ export function createAppearanceProfiles(): AppearanceProfiles {
 
 export function createDefaultAppConfig(): AppConfig {
   return Object.freeze({
-    version: 6,
+    version: 0,
     preferences: Object.freeze({
       headAfterInsert: DEFAULT_HEAD_AFTER_INSERT,
       snapEnabled: DEFAULT_SNAP_ENABLED,
@@ -680,7 +680,7 @@ export function createDefaultSpace(): MusicalSpace {
 
 export function createDefaultProject(): Project {
   const project: Project = {
-    schemaVersion: 5,
+    schemaVersion: 0,
     title: 'Untitled',
     ppq: DEFAULT_PPQ,
     space: createDefaultSpace(),

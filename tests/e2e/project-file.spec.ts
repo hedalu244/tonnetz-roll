@@ -69,7 +69,7 @@ test('saves, opens, and confirms replacing unsaved project edits', async ({
     .locator('html')
     .getAttribute('data-saved-project');
   expect(serialized).not.toBeNull();
-  expect(JSON.parse(serialized ?? 'null')).toMatchObject({ formatVersion: 5 });
+  expect(JSON.parse(serialized ?? 'null')).toMatchObject({ formatVersion: 0 });
 
   const roll = await page.getByTestId('piano-roll-area').boundingBox();
   const row = await page.locator('.piano-row[data-midi="60"]').boundingBox();
@@ -87,6 +87,80 @@ test('saves, opens, and confirms replacing unsaved project edits', async ({
 
   await expect(page.locator('.piano-note')).toHaveCount(0);
   await expect(page).toHaveTitle('Untitled - Tonnetz Roll');
+});
+
+test('keeps unsaved edits when opening a project with an unsupported version', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    let savedName = '';
+    let savedText = '';
+    const handle = {
+      getFile: async () => {
+        const projectFile = JSON.parse(savedText) as Record<string, unknown>;
+        return new File(
+          [JSON.stringify({ ...projectFile, formatVersion: 1 })],
+          savedName,
+        );
+      },
+      createWritable: async () => ({
+        write: async (bytes: Uint8Array) => {
+          savedText = new TextDecoder().decode(bytes);
+          document.documentElement.dataset.savedProject = savedText;
+        },
+        close: async () => undefined,
+      }),
+      queryPermission: async () => 'granted',
+      requestPermission: async () => 'granted',
+    };
+    Object.defineProperty(window, 'showSaveFilePicker', {
+      configurable: true,
+      value: async (options: { suggestedName?: string }) => {
+        savedName = options.suggestedName ?? 'Project.tonnetz.json';
+        return handle;
+      },
+    });
+    Object.defineProperty(window, 'showOpenFilePicker', {
+      configurable: true,
+      value: async () => [handle],
+    });
+  });
+
+  await page.goto('/');
+  await chooseFileMenuItem(page, '保存');
+  await expect(page.locator('html')).toHaveAttribute(
+    'data-saved-project',
+    /formatVersion/,
+  );
+  const serialized = await page
+    .locator('html')
+    .getAttribute('data-saved-project');
+  expect(serialized).not.toBeNull();
+  expect(JSON.parse(serialized ?? 'null')).toMatchObject({
+    formatVersion: 0,
+    project: { schemaVersion: 0 },
+  });
+
+  const roll = await page.getByTestId('piano-roll-area').boundingBox();
+  const row = await page.locator('.piano-row[data-midi="60"]').boundingBox();
+  if (roll === null || row === null)
+    throw new Error('編集入力の座標を取得できません。');
+  await page.mouse.click(roll.x + 16, row.y + row.height / 2);
+  await expect(page.locator('.piano-note')).toHaveCount(1);
+  await expect(page).toHaveTitle('Untitled * - Tonnetz Roll');
+
+  await chooseFileMenuItem(page, '開く');
+  const replaceDialog = page.getByRole('dialog');
+  await expect(replaceDialog).toContainText('保存していない変更があります');
+  await page.getByRole('button', { name: '続行' }).click();
+
+  await expect(
+    page
+      .locator('.notice')
+      .filter({ hasText: '対応していないプロジェクト形式です。' }),
+  ).toBeVisible();
+  await expect(page.locator('.piano-note')).toHaveCount(1);
+  await expect(page).toHaveTitle('Untitled * - Tonnetz Roll');
 });
 
 test('recovers an autosaved note after reload', async ({ page }) => {

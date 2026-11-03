@@ -10,7 +10,7 @@ import type {
 
 export function createProject(overrides: Partial<Project> = {}): Project {
   const project: Project = {
-    schemaVersion: 5,
+    schemaVersion: 0,
     title: 'Fixture project',
     ppq: 960,
     space: {

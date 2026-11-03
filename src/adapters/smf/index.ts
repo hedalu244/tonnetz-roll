@@ -896,7 +896,7 @@ export function importMidi(
     .sort((a, b) => a.note.start - b.note.start || a.order - b.order)
     .map(({ id, note }) => ({ id, ...note }));
   const projectResult = validateProject({
-    schemaVersion: 5,
+    schemaVersion: 0,
     title: options.title,
     ppq,
     space: options.space,

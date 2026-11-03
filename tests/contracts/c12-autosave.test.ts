@@ -366,30 +366,27 @@ describe('C12 autosave runtime', () => {
     editor.dispose();
   });
 
-  test('moves key signatures from a v3 autosave into scaleMap on recovery', async () => {
-    const legacy = structuredClone(createDefaultProject()) as unknown as Record<
-      string,
-      unknown
-    >;
-    legacy.schemaVersion = 3;
-    delete legacy.scaleMap;
-    legacy.conductorEvents = [
-      { tick: 480, event: { type: 'keySignature', key: -3, scale: 1 } },
-    ];
+  test('rejects an unsupported autosave version and preserves current project', async () => {
+    const legacy = {
+      ...createDefaultProject(),
+      title: 'Unsupported old save',
+      schemaVersion: 3,
+    };
     const recovered = Object.freeze({
       fileName: 'Legacy.tonnetz.json',
       text: JSON.stringify({ formatVersion: 3, project: legacy }),
     });
-    const { editor } = runtime({ recovered });
+    const { editor, autosave } = runtime({ recovered });
+    const currentProject = editor.getSnapshot().editor.project;
 
     dispatchEditorIntent(editor, { type: 'restore-autosave' });
     await flush();
 
-    expect(editor.getSnapshot().editor.project.scaleMap).toEqual([
-      { at: 480, scale: { fifths: -3, mode: 'minor' } },
-    ]);
-    expect(editor.getSnapshot().editor.project.conductorEvents).toEqual([]);
+    expect(editor.getSnapshot().editor.project).toBe(currentProject);
+    expect(editor.getSnapshot().editor.project.title).toBe('Untitled');
     expect(editor.getSnapshot().pendingRecovery).toBeNull();
+    expect(editor.getSnapshot().notices.length).toBeGreaterThan(0);
+    expect(autosave.actions).toEqual(['clear']);
     editor.dispose();
   });
 

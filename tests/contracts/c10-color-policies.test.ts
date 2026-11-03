@@ -543,18 +543,21 @@ describe('C10対象別の配色契約', () => {
     expect(applyConfigPatch(defaults, deepFreeze(invalid)).ok).toBe(false);
   });
 
-  test('v1〜v3は操作設定を保ち配色を標準へ戻す', () => {
-    const old = deepFreeze({
+  test('未知の旧形式配色キーを通常の未知キーとして扱う', () => {
+    const input = deepFreeze({
       ...defaults,
-      version: 3,
+      version: 0,
       preferences: { ...defaults.preferences, snapEnabled: false },
       appearance: { noteColorSource: 'pitch-class' },
     });
-    const result = resolveConfig(defaults, old);
+    const result = resolveConfig(defaults, input);
     expect(result.config.preferences.snapEnabled).toBe(false);
     expect(result.config.appearance).toEqual(defaults.appearance);
-    expect(
-      result.diagnostics.filter(({ code }) => code === 'AppearanceReset'),
-    ).toHaveLength(1);
+    expect(result.diagnostics).toEqual([
+      expect.objectContaining({
+        path: 'appearance.noteColorSource',
+        code: 'UnknownKey',
+      }),
+    ]);
   });
 });

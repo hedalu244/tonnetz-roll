@@ -102,7 +102,7 @@ export type UserPreferences = Readonly<{
 }>;
 
 export type AppConfig = Readonly<{
-  version: 6;
+  version: 0;
   preferences: UserPreferences;
   keymap: Keymap;
   appearance: AppearancePreferences;
