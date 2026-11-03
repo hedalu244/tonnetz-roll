@@ -247,7 +247,7 @@ test('note modulation dims out-of-scale segments and stays independent from the 
   const dialog = await openAppearance(page);
   const notes = target(dialog, 'ノート');
   await notes.getByLabel('ノートのスケール外の色を調整').check();
-  await notes.getByText('スケール外の色の調整', { exact: true }).click();
+  await notes.getByText('スケール外の色を調整', { exact: true }).click();
   await setSliderValue(
     notes.getByRole('slider', {
       name: 'ノート スケール外の調整 明度倍率',
@@ -542,7 +542,7 @@ test('color swatches align within the pitch grid and the dialog fits a 320px vie
   const keyboard = target(dialog, '鍵盤');
   for (const summaryName of [
     '色を調整',
-    'スケール外の色の調整',
+    'スケール外の色を調整',
     '鍵盤の詳細設定',
   ]) {
     const summary = keyboard.getByText(summaryName, { exact: true });

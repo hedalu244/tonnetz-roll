@@ -595,7 +595,7 @@ export function AppearanceDialog({
                           </div>
                         </details>
                       </div>
-                      <div className="appearance-adjustment-toggle">
+                      <div className="appearance-adjustment-toggle appearance-adjustment-pair">
                         <label className="appearance-checkbox-field">
                           <input
                             type="checkbox"
@@ -609,10 +609,9 @@ export function AppearanceDialog({
                               })
                             }
                           />
-                          スケール外の色を調整
                         </label>
                         <details className="appearance-adjustments">
-                          <summary>スケール外の色の調整</summary>
+                          <summary>スケール外の色を調整</summary>
                           <div className="appearance-adjustment-content">
                             <div
                               className="appearance-modulation-group appearance-modulation-group--outside"
