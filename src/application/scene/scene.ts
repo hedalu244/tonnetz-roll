@@ -840,20 +840,32 @@ function buildPitchRowsAndKeys(
       );
     }
 
-    const top =
-      midiNumber < MIDI_NOTE_MAX && isBlackKey(midiNumber + 1)
-        ? centerY - height
-        : centerY - height / 2;
-    const bottom =
-      midiNumber > 0 && isBlackKey(midiNumber - 1)
-        ? centerY + height
-        : centerY + height / 2;
-    const rect = Object.freeze({
-      x: keyboardArea.x,
-      y: black ? centerY - height / 2 : top,
-      width: black ? keyboardArea.width * 0.62 : keyboardArea.width,
-      height: black ? height : Math.max(0, bottom - top),
-    });
+    let rect: Rect;
+    if (black) {
+      rect = Object.freeze({
+        x: keyboardArea.x,
+        y: centerY - height / 2,
+        width: keyboardArea.width * 0.62,
+        height,
+      });
+    } else {
+      const pc = pitchClass(midiNumber);
+      const cde = pc === 0 || pc === 2 || pc === 4;
+      const anchorMidi = cde ? midiNumber - pc : midiNumber - (pc - 5);
+      const anchorY = log2HzToY(
+        geometry.pitchAxis,
+        midiLog2(midiReference, anchorMidi),
+      );
+      const index = cde ? pc / 2 : (pc - 5) / 2;
+      const keyHeight = height * (cde ? 5 / 3 : 7 / 4);
+      const lowerBoundary = anchorY + height / 2;
+      rect = Object.freeze({
+        x: keyboardArea.x,
+        y: lowerBoundary - (index + 1) * keyHeight,
+        width: keyboardArea.width,
+        height: keyHeight,
+      });
+    }
     const centerRect = Object.freeze({
       x: rect.x,
       y: centerY - height / 2,

@@ -89,8 +89,8 @@ describe('C10 note appearance presets', () => {
     expect(keyboard.ok && standardKeyboard.ok && tonnetz.ok).toBe(true);
     if (keyboard.ok && standardKeyboard.ok && tonnetz.ok) {
       expect(keyboard.value).toEqual(standardKeyboard.value);
-      expect(tonnetz.value.fill.l).toBeCloseTo(0.341, 14);
-      expect(tonnetz.value.fill.c).toBeCloseTo(0.039, 14);
+      expect(tonnetz.value.fill.l).toBeCloseTo(0.2726, 14);
+      expect(tonnetz.value.fill.c).toBeCloseTo(0.0324, 14);
       expect(tonnetz.value.fill).toMatchObject({ h: 25, alpha: 1 });
     }
   });

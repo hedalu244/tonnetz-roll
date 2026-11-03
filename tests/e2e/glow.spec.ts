@@ -16,6 +16,20 @@ async function clickCenter(page: Page, locator: Locator): Promise<void> {
   await page.mouse.click(point.x, point.y);
 }
 
+async function setSliderValue(locator: Locator, value: number): Promise<void> {
+  await locator.evaluate((element, nextValue) => {
+    const setter = Object.getOwnPropertyDescriptor(
+      HTMLInputElement.prototype,
+      'value',
+    )?.set;
+    if (!setter) throw new Error('range入力を更新できません。');
+    setter.call(element, String(nextValue));
+    element.dispatchEvent(new Event('input', { bubbles: true }));
+    element.dispatchEvent(new Event('change', { bubbles: true }));
+  }, value);
+  await expect(locator).toHaveValue(String(value));
+}
+
 async function ready(page: Page): Promise<void> {
   await page.goto('/');
   await expect(page.locator('.tonnetz-node').first()).toBeVisible();
@@ -589,6 +603,71 @@ test('keeps selected piano notes selected away from the head and clears scene gl
   await expect(
     page.locator('.tonnetz-node[data-midi="60"][data-glow="active"]').first(),
   ).toBeVisible();
+});
+
+test('selecting an active note changes only its piano body and keeps every shared glow color', async ({
+  page,
+}) => {
+  await ready(page);
+  await openMidi(page, multiTrackMidi());
+
+  await page.getByRole('button', { name: '配色' }).click();
+  const appearance = page.getByRole('dialog', { name: '配色', exact: true });
+  await appearance.getByLabel('音の配色').selectOption('custom');
+  const glow = appearance.locator('fieldset').filter({ hasText: '共通発光' });
+  await glow.getByText('共通発光の詳細設定', { exact: true }).click();
+  for (const kind of ['面', '背景']) {
+    await setSliderValue(
+      glow.getByRole('slider', {
+        name: `共通発光 ${kind} 発光中の不透明度`,
+      }),
+      0.42,
+    );
+    await setSliderValue(
+      glow.getByRole('slider', {
+        name: `共通発光 ${kind} 選択中の不透明度`,
+      }),
+      0.42,
+    );
+  }
+  await appearance.getByRole('button', { name: '閉じる' }).click();
+
+  const note = page.locator('.piano-note[data-midi="60"]');
+  const noteShape = note.locator('.piano-note-shape');
+  const noteBounds = await noteShape.boundingBox();
+  if (noteBounds === null) throw new Error('ノートの位置がありません。');
+  const glowLayers = async () =>
+    page.evaluate(() => {
+      const elements = [
+        ...document.querySelectorAll(
+          '.tonnetz-node[data-midi="60"][data-glow] .tonnetz-node-active-glow, [data-band-area="keyboard"][data-band-midi="60"], [data-band-area="roll"][data-band-midi="60"]',
+        ),
+      ];
+      const rings = [
+        ...document.querySelectorAll(
+          '.tonnetz-node[data-sub-glow="true"] .tonnetz-node-sub-glow-outline',
+        ),
+      ];
+      return {
+        fills: elements.map((element) => getComputedStyle(element).fill),
+        opacities: elements.map((element) => getComputedStyle(element).opacity),
+        rings: rings.map((element) => getComputedStyle(element).stroke).sort(),
+      };
+    });
+
+  const activeColors = await glowLayers();
+  expect(activeColors.fills.length).toBeGreaterThan(2);
+  expect(activeColors.rings.length).toBeGreaterThan(0);
+  await page.mouse.click(
+    noteBounds.x + noteBounds.width / 2,
+    noteBounds.y + noteBounds.height / 2,
+  );
+  await expect(note).toHaveAttribute('data-selected', 'true');
+  const selectedColors = await glowLayers();
+  expect(selectedColors).toEqual(activeColors);
+  await page.keyboard.press('Escape');
+  await expect(note).toHaveAttribute('data-selected', 'false');
+  await expect.poll(glowLayers).toEqual(activeColors);
 });
 
 test('keeps preview bands and the piano ghost translucent while dragging from Tonnetz', async ({

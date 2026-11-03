@@ -2,6 +2,7 @@ import { describe, expect, test } from 'vitest';
 import {
   createDefaultAudioConfig,
   createDefaultAppConfig,
+  createAppearanceProfiles,
   createThemePresets,
   DEFAULT_MIDI_REFERENCE,
   DEFAULT_AUDITION_MAX_SECONDS,
@@ -14,8 +15,14 @@ import {
   createDefaultViewConfig,
   createDefaultSpace,
   DEFAULT_TRACK_PANEL_COLLAPSED_WIDTH_PX,
+  DEFAULT_PITCH_CLASS_COLORS,
+  DEFAULT_PITCH_CLASS_PRESET_PARAMS,
 } from '../../src/composition/defaults';
-import { resolveAppearance, resolveConfig } from '../../src/application/config';
+import {
+  resolveAppearance,
+  resolveConfig,
+  resolveTrackColor,
+} from '../../src/application/config';
 import { makeMidiNote, validateProject } from '../../src/core/model';
 import { pitchFromMidi } from '../../src/core/pitch';
 import { oklchCss, themeToCssVariables } from '../../src/ui';
@@ -173,5 +180,48 @@ describe('composition defaults', () => {
     expect(variables).not.toHaveProperty('--color-transparent');
     expect(Object.isFrozen(variables)).toBe(true);
     expect(Object.isFrozen(resolved.theme.trackPalette)).toBe(true);
+  });
+
+  test('uses the updated PC palette and analysis defaults while preserving track colors', () => {
+    const config = createDefaultAppConfig();
+    expect(DEFAULT_PITCH_CLASS_COLORS.map(({ c }) => c)).toEqual(
+      Array(12).fill(0.18),
+    );
+    expect(DEFAULT_PITCH_CLASS_PRESET_PARAMS.chroma).toBe(0.18);
+    const presets = createThemePresets();
+    expect(presets.dark.trackPalette[0]).toEqual({
+      l: 0.72,
+      c: 0.17,
+      h: 145,
+      alpha: 1,
+    });
+    expect(presets.light.trackPalette[0]).toEqual({
+      l: 0.63,
+      c: 0.19,
+      h: 145,
+      alpha: 1,
+    });
+    const track = deepFreeze({
+      colorIndex: 0,
+      color: { l: 0.4, c: 0.08, h: 30, alpha: 0.7 },
+    });
+    const originalTrack = structuredClone(track);
+    for (const themePreset of ['dark', 'light'] as const) {
+      const resolved = resolveAppearance(
+        deepFreeze({ ...config.appearance, themePreset }),
+        presets,
+      );
+      expect(resolveTrackColor(track, resolved.theme)).toEqual({
+        ok: true,
+        value: { l: 0.4, c: 0.08, h: 30, alpha: 0.7 },
+      });
+    }
+    expect(track).toEqual(originalTrack);
+    expect(Object.isFrozen(track)).toBe(true);
+    expect(Object.isFrozen(track.color)).toBe(true);
+    expect(config.appearance.notes.selectionMixRatio).toBe(0.4);
+    expect(createAppearanceProfiles()['pitch-class'].tonnetz.intensity).toBe(
+      0.18,
+    );
   });
 });

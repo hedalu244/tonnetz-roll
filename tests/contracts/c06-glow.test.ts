@@ -168,12 +168,13 @@ describe('C06 scene glow', () => {
       }),
     );
     const glow = glowsAt(scene, 60)[0];
+    const selectedNoteFill = scene.roll.notes.find(
+      ({ id }) => id === 'selected',
+    )?.colorSegments[0]?.style.fill;
 
     expect(glow?.level).toBe('selected');
-    expect(glow?.style.fill).toEqual(
-      scene.roll.notes.find(({ id }) => id === 'selected')?.colorSegments[0]
-        ?.style.fill,
-    );
+    expect(glow?.style.fill).toEqual(APPEARANCE.theme.trackPalette[0]);
+    expect(glow?.style.fill).not.toEqual(selectedNoteFill);
   });
 
   test('uses the edit-target note color when active notes share a pitch', () => {

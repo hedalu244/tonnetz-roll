@@ -466,6 +466,145 @@ describe('C10 target-specific pure style resolution', () => {
     }
   });
 
+  test('mixes only selected note fills by notes.selectionMixRatio', () => {
+    const appearance = configured({
+      notes: {
+        source: 'solid',
+        solidColor: { l: 0.5, c: 0.1, h: 200, alpha: 1 },
+        selectionMixRatio: 0.25,
+      },
+    });
+    const normal = resolveNoteStyle(note(), appearance);
+    const selected = resolveNoteStyle(note({ selected: true }), appearance);
+    const preview = resolveNoteStyle(note({ preview: true }), appearance);
+    expect(normal.ok && selected.ok && preview.ok).toBe(true);
+    if (normal.ok && selected.ok && preview.ok) {
+      expect(normal.value.fill).toEqual({ l: 0.5, c: 0.1, h: 200, alpha: 1 });
+      expect(selected.value.fill.l).toBe(0.625);
+      expect(selected.value.fill.c).toBeCloseTo(0.075, 12);
+      expect(selected.value.fill.h).toBeCloseTo(200, 12);
+      expect(selected.value.outline).toEqual(
+        appearance.theme.colors.selectionOutline,
+      );
+      expect(preview.value.fill).toEqual(normal.value.fill);
+    }
+  });
+
+  test('selection mix endpoints and unrelated glow colors are independent', () => {
+    const source = { l: 0.48, c: 0.08, h: 165, alpha: 0.6 };
+    const noMix = configured({
+      notes: { source: 'solid', solidColor: source, selectionMixRatio: 0 },
+      glow: { source: 'solid', solidColor: source },
+    });
+    const fullMix = configured({
+      notes: { source: 'solid', solidColor: source, selectionMixRatio: 1 },
+      glow: { source: 'solid', solidColor: source },
+    });
+    const ordinary = resolveNoteStyle(note(), noMix);
+    const unselectedAtFull = resolveNoteStyle(note(), fullMix);
+    const zeroSelected = resolveNoteStyle(note({ selected: true }), noMix);
+    const fullSelected = resolveNoteStyle(note({ selected: true }), fullMix);
+    const noMixOutline = resolveNoteStyle(note(), noMix);
+    const fullMixOutline = resolveNoteStyle(note(), fullMix);
+    const noMixGlow = resolveGlowStyle(glow({ level: 'selected' }), noMix);
+    const fullMixGlow = resolveGlowStyle(glow({ level: 'selected' }), fullMix);
+    expect(
+      [
+        ordinary,
+        unselectedAtFull,
+        zeroSelected,
+        fullSelected,
+        noMixOutline,
+        fullMixOutline,
+        noMixGlow,
+        fullMixGlow,
+      ].every((result) => result.ok),
+    ).toBe(true);
+    if (
+      ordinary.ok &&
+      unselectedAtFull.ok &&
+      zeroSelected.ok &&
+      fullSelected.ok &&
+      noMixOutline.ok &&
+      fullMixOutline.ok &&
+      noMixGlow.ok &&
+      fullMixGlow.ok
+    ) {
+      expect(unselectedAtFull.value.fill).toEqual(ordinary.value.fill);
+      expect(zeroSelected.value.fill).toEqual(ordinary.value.fill);
+      expect(fullSelected.value.fill).toEqual(
+        noMix.theme.colors.selectionOutline,
+      );
+      expect(fullMixOutline.value.outline).toEqual(noMixOutline.value.outline);
+      expect(fullMixGlow.value.fill).toEqual(noMixGlow.value.fill);
+    }
+  });
+
+  test('keeps glow fill and label equal across levels and themes', () => {
+    const trackColor = deepFreeze({ l: 0.52, c: 0.11, h: 210, alpha: 0.8 });
+    for (const themePreset of ['dark', 'light'] as const) {
+      for (const source of ['track', 'pitch-class', 'solid'] as const) {
+        const appearance = configured({
+          themePreset,
+          glow: {
+            source,
+            solidColor: { l: 0.57, c: 0.12, h: 175, alpha: 0.7 },
+            intensity: 0.65,
+            outsideScale: { enabled: true },
+            surfaceOpacity: { preview: 0.2, active: 0.6, selected: 0.9 },
+            backgroundOpacity: { preview: 0.1, active: 0.3, selected: 0.5 },
+          },
+        });
+        const styles = (['preview', 'active', 'selected'] as const).map(
+          (level) =>
+            resolveGlowStyle(
+              glow({ level, trackColor, inScale: false }),
+              appearance,
+            ),
+        );
+        expect(styles.every((style) => style.ok)).toBe(true);
+        if (styles.every((style) => style.ok)) {
+          const [preview, active, selected] = styles;
+          if (preview?.ok && active?.ok && selected?.ok) {
+            expect(preview.value.fill).toEqual(active.value.fill);
+            expect(active.value.fill).toEqual(selected.value.fill);
+            expect(preview.value.label).toEqual(active.value.label);
+            expect(active.value.label).toEqual(selected.value.label);
+            expect([
+              preview.value.opacity,
+              active.value.opacity,
+              selected.value.opacity,
+            ]).toEqual([0.2, 0.6, 0.9]);
+            expect([
+              preview.value.backgroundOpacity,
+              active.value.backgroundOpacity,
+              selected.value.backgroundOpacity,
+            ]).toEqual([0.1, 0.3, 0.5]);
+          }
+        }
+      }
+    }
+    const invalidOutline = deepFreeze({
+      ...configured(),
+      theme: {
+        ...configured().theme,
+        colors: {
+          ...configured().theme.colors,
+          selectionOutline: { l: Number.NaN, c: 0, h: 0, alpha: 1 },
+        },
+      },
+    }) as unknown as ResolvedAppearance;
+    expect(
+      resolveGlowStyle(
+        glow({
+          level: 'selected',
+          trackColor: { l: 0.5, c: 0.1, h: 90, alpha: 1 },
+        }),
+        invalidOutline,
+      ).ok,
+    ).toBe(true);
+  });
+
   test('selection emphasis follows the outline direction in both themes', () => {
     const sample = { l: 0.5, c: 0.1, h: 200, alpha: 1 };
     const dark = configured({ notes: { source: 'solid', solidColor: sample } });
@@ -577,7 +716,7 @@ describe('C10 target-specific pure style resolution', () => {
           ) {
             expect(keyboard.value).toEqual(standardKeyboard.value);
             expect(tonnetz.value.fill.l).toBeCloseTo(
-              themePreset === 'dark' ? 0.341 : 0.901,
+              themePreset === 'dark' ? 0.2726 : 0.9286,
               14,
             );
             expect(glowing.value.fill).toEqual(noteStyle.value.fill);
@@ -732,7 +871,7 @@ describe('C10 target-specific pure style resolution', () => {
     ).toMatchObject({ ok: false, error: { code: 'InvalidStyleInput' } });
   });
 
-  test('rejects malformed target preferences, invalid selected colors, and finite overflow', () => {
+  test('rejects malformed target preferences and finite overflow', () => {
     const badPrefs = deepFreeze({
       ...configured(),
       notes: {
@@ -832,6 +971,34 @@ describe('C10 target-specific pure style resolution', () => {
       ok: false,
       error: { code: 'InvalidStyleInput' },
     });
+    const invalidSelectionRatio = deepFreeze({
+      ...configured(),
+      notes: { ...configured().notes, selectionMixRatio: Number.NaN },
+    }) as unknown as ResolvedAppearance;
+    expect(
+      resolveNoteStyle(note({ selected: true }), invalidSelectionRatio),
+    ).toMatchObject({
+      ok: false,
+      error: { code: 'InvalidStyleInput' },
+    });
+    const base = configured();
+    const missingRatioNotes: Record<string, unknown> = { ...base.notes };
+    delete missingRatioNotes['selectionMixRatio'];
+    const malformedRatioAppearances = [
+      { ...base, notes: missingRatioNotes },
+      { ...base, notes: { ...base.notes, selectionMixRatio: undefined } },
+      { ...base, notes: { ...base.notes, selectionMixRatio: -0.01 } },
+      { ...base, notes: { ...base.notes, selectionMixRatio: 1.01 } },
+    ];
+    for (const appearance of malformedRatioAppearances) {
+      const invalid = deepFreeze(appearance) as unknown as ResolvedAppearance;
+      expect(resolveNoteStyle(note({ selected: true }), invalid)).toMatchObject(
+        {
+          ok: false,
+          error: { code: 'InvalidStyleInput' },
+        },
+      );
+    }
   });
 
   test('returns frozen DTOs and keeps caller-owned input unchanged', () => {

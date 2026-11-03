@@ -171,6 +171,7 @@ function parseTarget<Source extends 'solid' | 'pitch-class' | 'track'>(
   if (hasBlackKey) keys.push('blackKey');
   if ('velocity' in fb) keys.push('velocity');
   if ('previewOpacity' in fb) keys.push('previewOpacity');
+  if ('selectionMixRatio' in fb) keys.push('selectionMixRatio');
   if ('surfaceOpacity' in fb) keys.push('surfaceOpacity', 'backgroundOpacity');
   unknownKeys(value, keys, path, diagnostics);
   let source = fb.source;
@@ -382,6 +383,22 @@ function parseTarget<Source extends 'solid' | 'pitch-class' | 'track'>(
         );
     }
     result.previewOpacity = previewOpacity;
+  }
+  if ('selectionMixRatio' in fb) {
+    let selectionMixRatio = fb.selectionMixRatio;
+    if ('selectionMixRatio' in value) {
+      const parsed = parseOpacity(value.selectionMixRatio);
+      if (parsed !== null) selectionMixRatio = parsed;
+      else
+        diagnostics.push(
+          issue(
+            `${path}.selectionMixRatio`,
+            'InvalidValue',
+            '選択混色率が不正です。',
+          ),
+        );
+    }
+    result.selectionMixRatio = selectionMixRatio;
   }
   if ('surfaceOpacity' in fb) {
     let surfaceOpacity = fb.surfaceOpacity,
@@ -804,7 +821,9 @@ export function appearancePatchShapeIssues(
         'intensity',
         'outsideScale',
         'opacity',
-        ...(key === 'notes' ? ['velocity', 'previewOpacity'] : []),
+        ...(key === 'notes'
+          ? ['velocity', 'previewOpacity', 'selectionMixRatio']
+          : []),
         ...(key === 'glow'
           ? ['velocity', 'surfaceOpacity', 'backgroundOpacity']
           : []),
@@ -1028,6 +1047,8 @@ function copyTarget<
   if ('velocity' in value)
     copied.velocity = Object.freeze({ ...value.velocity });
   if ('previewOpacity' in value) copied.previewOpacity = value.previewOpacity;
+  if ('selectionMixRatio' in value)
+    copied.selectionMixRatio = value.selectionMixRatio;
   if ('surfaceOpacity' in value) {
     copied.surfaceOpacity = Object.freeze({ ...value.surfaceOpacity });
     copied.backgroundOpacity = Object.freeze({ ...value.backgroundOpacity });
@@ -1146,7 +1167,9 @@ export function resolveAppearanceProfile(
       'intensity',
       'outsideScale',
       'opacity',
-      ...(target === 'notes' ? ['velocity', 'previewOpacity'] : []),
+      ...(target === 'notes'
+        ? ['velocity', 'previewOpacity', 'selectionMixRatio']
+        : []),
       ...(target === 'glow'
         ? ['velocity', 'surfaceOpacity', 'backgroundOpacity']
         : []),

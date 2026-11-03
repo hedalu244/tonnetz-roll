@@ -733,6 +733,19 @@ export function AppearanceDialog({
                             />
                           )}
                           {notePrefs && (
+                            <RangeControl
+                              label="ノート 選択色の混色率"
+                              displayLabel="選択色の混色率"
+                              value={notePrefs.selectionMixRatio}
+                              range={appearanceUiRanges.opacity}
+                              onChange={(value) =>
+                                updateTarget('notes', {
+                                  selectionMixRatio: value,
+                                })
+                              }
+                            />
+                          )}
+                          {notePrefs && (
                             <div className="appearance-special-controls">
                               <label>
                                 ベロシティ

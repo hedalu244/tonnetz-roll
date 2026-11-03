@@ -277,31 +277,32 @@ function oklch(l: number, c: number, h: number, alpha = 1): OklchValue {
 }
 
 export const DEFAULT_PITCH_CLASS_COLORS: PitchClassPalette = Object.freeze([
-  oklch(0.74, 0.13, 25),
-  oklch(0.74, 0.13, 235),
-  oklch(0.74, 0.13, 85),
-  oklch(0.74, 0.13, 295),
-  oklch(0.74, 0.13, 145),
-  oklch(0.74, 0.13, 355),
-  oklch(0.74, 0.13, 205),
-  oklch(0.74, 0.13, 55),
-  oklch(0.74, 0.13, 265),
-  oklch(0.74, 0.13, 115),
-  oklch(0.74, 0.13, 325),
-  oklch(0.74, 0.13, 175),
+  oklch(0.74, 0.18, 25),
+  oklch(0.74, 0.18, 235),
+  oklch(0.74, 0.18, 85),
+  oklch(0.74, 0.18, 295),
+  oklch(0.74, 0.18, 145),
+  oklch(0.74, 0.18, 355),
+  oklch(0.74, 0.18, 205),
+  oklch(0.74, 0.18, 55),
+  oklch(0.74, 0.18, 265),
+  oklch(0.74, 0.18, 115),
+  oklch(0.74, 0.18, 325),
+  oklch(0.74, 0.18, 175),
 ]);
 
 export const DEFAULT_SCALE_OUTSIDE_LIGHTNESS_RATIO = 0.8 satisfies number;
 export const DEFAULT_BLACK_KEY_LIGHTNESS_RATIO = 0.45 satisfies number;
 export const DEFAULT_BACKGROUND_OUTSIDE_LIGHTNESS_RATIO = 0.9 satisfies number;
 export const DEFAULT_VELOCITY_MIN_LIGHTNESS_RATIO = 0.4 satisfies number;
+export const DEFAULT_NOTE_SELECTION_MIX_RATIO = 0.4 satisfies number;
 export const DEFAULT_OUTSIDE_SCALE_CHROMA_RATIO = 1 satisfies number;
 export const DEFAULT_ANALYSIS_BACKGROUND_OPACITY = 0.12 satisfies number;
 export const DEFAULT_ANALYSIS_OUTSIDE_LIGHTNESS_RATIO = 0.7 satisfies number;
 export const DEFAULT_ANALYSIS_OUTSIDE_CHROMA_RATIO = 0.8 satisfies number;
 export const DEFAULT_PITCH_CLASS_PRESET_PARAMS = Object.freeze({
   lightness: 0.75,
-  chroma: 0.14,
+  chroma: 0.18,
   startHue: 30,
 } satisfies PitchClassPresetParams);
 export const DEFAULT_PITCH_CLASS_PRESET: PitchClassPreset = 'fifths-hues';
@@ -333,7 +334,7 @@ const DEFAULT_TRACK_HUES = Object.freeze(
 function createTrackPalette(light: boolean): ThemeConfig['trackPalette'] {
   if (!light) return DEFAULT_DARK_TRACK_PALETTE;
   return Object.freeze(
-    DEFAULT_TRACK_HUES.map((hue) => oklch(0.58, 0.15, hue)),
+    DEFAULT_TRACK_HUES.map((hue) => oklch(0.63, 0.19, hue)),
   ) as ThemeConfig['trackPalette'];
 }
 
@@ -484,6 +485,7 @@ export function createDefaultAppearance(): AppearancePreferences {
       ...surface('track', null, Object.freeze({ enabled: false, modulation })),
       velocity,
       previewOpacity: 0.42,
+      selectionMixRatio: DEFAULT_NOTE_SELECTION_MIX_RATIO,
     }),
     glow: Object.freeze({
       ...surface('track', null, Object.freeze({ enabled: false, modulation })),
@@ -522,7 +524,7 @@ export function createAppearanceProfiles(): AppearanceProfiles {
     tonnetz: Object.freeze({
       ...scale.tonnetz,
       source: 'pitch-class',
-      intensity: 0.3,
+      intensity: 0.18,
       outsideScale: outside(
         Object.freeze({
           lightnessScale: DEFAULT_ANALYSIS_OUTSIDE_LIGHTNESS_RATIO,

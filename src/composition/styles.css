@@ -1220,6 +1220,12 @@ dialog h2 {
   stroke-width: var(--tonnetz-node-border-width);
 }
 
+.tonnetz-node-active-glow,
+.tonnetz-node-preview-glow {
+  stroke: var(--color-node-border);
+  stroke-width: var(--tonnetz-node-border-width);
+}
+
 .tonnetz-node-label {
   fill: var(--color-text);
   font-size: var(--tonnetz-label-font-size);
@@ -1231,7 +1237,6 @@ dialog h2 {
 
 .tonnetz-node-preview-glow {
   pointer-events: none;
-  stroke: none;
 }
 
 .tonnetz-node-sub-glow-outline {
@@ -1251,16 +1256,19 @@ dialog h2 {
   pointer-events: none;
 }
 
+.keyboard-key-shape,
+.pitch-band--keyboard-black {
+  stroke: var(--color-keyboard-border);
+  stroke-width: 0.75px;
+}
+
 .keyboard-key-shape {
   fill: var(--color-text);
-  stroke: var(--color-keyboard-border);
-  stroke-width: 0.75;
 }
 
 .keyboard-key-center {
   fill: none;
-  stroke: var(--color-grid-line);
-  stroke-width: 0.35;
+  stroke: none;
 }
 
 .keyboard-key-label {

@@ -824,7 +824,7 @@ test('pitch preset drafts cancel without changing colors and reset on each open'
   ).toHaveValue('0.75');
   await expect(
     reopenedPicker.getByRole('spinbutton', { name: '基準色 の C 数値' }),
-  ).toHaveValue('0.14');
+  ).toHaveValue('0.18');
   await expect(
     reopenedPicker.getByRole('spinbutton', { name: '基準色 の H 数値' }),
   ).toHaveValue('30');
@@ -1057,6 +1057,90 @@ test('glow surface and background opacity render separately without changing the
   await expect(nodeGlow).toHaveCSS('fill-opacity', '0');
   await expect(baseNode).toHaveCSS('fill', baseFill);
   await expect(label).toHaveCSS('fill', normalLabel);
+});
+
+test('note selection mix ratio changes selected note bodies without changing glow or other notes', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await openReviewMidi(page);
+  const selectedNote = page.locator('.piano-note[data-midi="60"]');
+  const selectedShape = selectedNote.locator('.piano-note-shape');
+  const selectedBounds = await selectedShape.boundingBox();
+  if (selectedBounds === null)
+    throw new Error('選択ノートの位置がありません。');
+  await page.mouse.click(
+    selectedBounds.x + selectedBounds.width / 2,
+    selectedBounds.y + selectedBounds.height / 2,
+  );
+  await expect(selectedNote).toHaveAttribute('data-selected', 'true');
+
+  const ordinaryShape = page.locator(
+    '.piano-note[data-midi="64"] .piano-note-shape',
+  );
+  const ordinaryFill = await ordinaryShape.evaluate(
+    (shape) => getComputedStyle(shape).fill,
+  );
+  const sharedGlow = page
+    .locator(
+      '.tonnetz-node[data-midi="60"][data-glow] .tonnetz-node-active-glow',
+    )
+    .first();
+  const glowFill = await sharedGlow.evaluate(
+    (shape) => getComputedStyle(shape).fill,
+  );
+  const dialog = await openAppearance(page);
+  const notes = target(dialog, 'ノート');
+  await notes.getByText('ノートの詳細設定', { exact: true }).click();
+  const ratio = notes.getByRole('slider', {
+    name: 'ノート 選択色の混色率',
+  });
+  await expect(ratio).toHaveAttribute('min', '0');
+  await expect(ratio).toHaveAttribute('max', '1');
+  await expect(
+    target(dialog, '共通発光').getByRole('slider', {
+      name: 'ノート 選択色の混色率',
+    }),
+  ).toHaveCount(0);
+
+  const fills: string[] = [];
+  for (const value of [0, 0.4, 1]) {
+    await setSliderValue(ratio, value);
+    fills.push(
+      await selectedShape.evaluate((shape) => getComputedStyle(shape).fill),
+    );
+    await expect(ordinaryShape).toHaveCSS('fill', ordinaryFill);
+    await expect(sharedGlow).toHaveCSS('fill', glowFill);
+    await expect(selectedShape).toHaveCSS('stroke-dasharray', 'none');
+  }
+  expect(new Set(fills).size).toBe(3);
+  await expect
+    .poll(() =>
+      page.evaluate(() => localStorage.getItem('tonnetz-roll.settings')),
+    )
+    .toContain('"selectionMixRatio":1');
+  await expect(
+    page.getByRole('button', { name: 'Undo', exact: true }),
+  ).toBeDisabled();
+  await dialog.getByRole('button', { name: '閉じる' }).click();
+
+  const theme = await openRawAppearance(page);
+  await theme.getByLabel('テーマ', { exact: true }).selectOption('light');
+  await expect(page).toHaveTitle(/Tonnetz Roll$/);
+  await theme.getByRole('button', { name: '閉じる' }).click();
+  await page.reload();
+  const restored = await openAppearance(page);
+  const restoredNotes = target(restored, 'ノート');
+  await restoredNotes.getByText('ノートの詳細設定', { exact: true }).click();
+  await expect(
+    restoredNotes.getByRole('slider', { name: 'ノート 選択色の混色率' }),
+  ).toHaveValue('1');
+  await expect(restored.getByLabel('テーマ', { exact: true })).toHaveValue(
+    'light',
+  );
+  await expect(
+    page.getByRole('button', { name: 'Undo', exact: true }),
+  ).toBeDisabled();
 });
 
 test('intensity is retained when changing the selected color source', async ({

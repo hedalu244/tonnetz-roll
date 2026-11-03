@@ -46,7 +46,7 @@ describe('C10対象別の配色契約', () => {
     expect(profiles.scale).not.toHaveProperty('pitchClassColors');
     expect(profiles['pitch-class']).not.toHaveProperty('pitchClassColors');
     expect(palette).toHaveLength(12);
-    expect(palette[0]).toEqual({ l: 0.74, c: 0.13, h: 25, alpha: 1 });
+    expect(palette[0]).toEqual({ l: 0.74, c: 0.18, h: 25, alpha: 1 });
     expect(palette[7]?.h).toBe(55);
     expect(palette[2]?.h).toBe(85);
     expect(palette.every((color) => color.c > 0)).toBe(true);
@@ -103,7 +103,7 @@ describe('C10対象別の配色契約', () => {
         'tonnetz',
         analysis,
       );
-      expect(tonnetz.ok && tonnetz.value.fill.l).toBeCloseTo(0.341);
+      expect(tonnetz.ok && tonnetz.value.fill.l).toBeCloseTo(0.2726);
       const note = resolveNoteStyle(noteInput({ pitchClass: 0 }), analysis);
       const glow = resolveGlowStyle(
         deepFreeze({ ...noteInput({ pitchClass: 0 }), level: 'active' }),

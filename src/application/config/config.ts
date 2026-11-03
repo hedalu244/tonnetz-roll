@@ -256,6 +256,7 @@ export type NoteColorPreferences = ColorStylePreferences<NoteColorSource> &
   Readonly<{
     velocity: VelocityPreferences;
     previewOpacity: number;
+    selectionMixRatio: number;
   }>;
 export type GlowColorPreferences = ColorStylePreferences<NoteColorSource> &
   Readonly<{
@@ -293,6 +294,7 @@ export type NoteColorPatch = ColorStylePatch<NoteColorSource> &
   Readonly<{
     velocity?: Readonly<Partial<VelocityPreferences>>;
     previewOpacity?: number;
+    selectionMixRatio?: number;
   }>;
 export type GlowColorPatch = ColorStylePatch<NoteColorSource> &
   Readonly<{

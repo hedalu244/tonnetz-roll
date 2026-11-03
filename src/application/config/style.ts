@@ -115,6 +115,14 @@ function validTarget(
   )
     return false;
   if (
+    'previewOpacity' in prefs &&
+    (!('selectionMixRatio' in prefs) ||
+      !Number.isFinite(prefs.selectionMixRatio) ||
+      prefs.selectionMixRatio < 0 ||
+      prefs.selectionMixRatio > 1)
+  )
+    return false;
+  if (
     sourceOptions.includes('track') &&
     !('surfaceOpacity' in prefs) &&
     !('previewOpacity' in prefs)
@@ -210,6 +218,8 @@ function emphasize(
   outline: OklchValue,
   ratio: number,
 ): OklchValue {
+  if (ratio === 0) return color;
+  if (ratio === 1) return copy(outline);
   const ca = (color.h * Math.PI) / 180,
     oa = (outline.h * Math.PI) / 180,
     inverse = 1 - ratio;
@@ -424,18 +434,24 @@ export function resolveNoteStyle(
     return err(failure('InvalidColor', '文字色が不正です。'));
   if (parseOklchValue(appearance.theme.colors.selectionOutline) === null)
     return err(failure('InvalidColor', '選択輪郭色が不正です。'));
-  const emphasized = emphasize(
+  const fill = input.selected
+    ? emphasize(
+        color.value,
+        appearance.theme.colors.selectionOutline,
+        appearance.notes.selectionMixRatio,
+      )
+    : color.value;
+  const activeOutline = emphasize(
     color.value,
     appearance.theme.colors.selectionOutline,
     appearance.theme.selectedEmphasisRatio,
   );
-  const fill = input.selected ? emphasized : color.value;
   return ok(
     Object.freeze({
       fill,
       outline: input.selected
         ? copy(appearance.theme.colors.selectionOutline)
-        : emphasized,
+        : activeOutline,
       label: labelFor(fill, appearance),
       opacity:
         appearance.notes.opacity *
@@ -456,11 +472,6 @@ export function resolveGlowStyle(
   if (!validLabelColors(appearance))
     return err(failure('InvalidColor', '文字色が不正です。'));
   if (
-    input.level === 'selected' &&
-    parseOklchValue(appearance.theme.colors.selectionOutline) === null
-  )
-    return err(failure('InvalidColor', '選択輪郭色が不正です。'));
-  if (
     !['preview', 'active', 'selected'].every(
       (level) =>
         Number.isFinite(
@@ -476,18 +487,10 @@ export function resolveGlowStyle(
     )
   )
     return err(failure('InvalidStyleInput', '発光不透明度が不正です。'));
-  const emphasized =
-    input.level === 'selected'
-      ? emphasize(
-          color.value,
-          appearance.theme.colors.selectionOutline,
-          appearance.theme.selectedEmphasisRatio,
-        )
-      : color.value;
   return ok(
     Object.freeze({
-      fill: emphasized,
-      label: labelFor(emphasized, appearance),
+      fill: color.value,
+      label: labelFor(color.value, appearance),
       opacity:
         appearance.glow.opacity * appearance.glow.surfaceOpacity[input.level],
       backgroundOpacity:

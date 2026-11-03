@@ -83,6 +83,62 @@ describe('C10 config resolution', () => {
     expect(result.diagnostics).toEqual([]);
   });
 
+  test('fills missing current fields while preserving other v6 settings', () => {
+    const partialNotes: Record<string, unknown> = {
+      ...defaults.appearance.notes,
+    };
+    delete partialNotes['selectionMixRatio'];
+    const input = deepFreeze({
+      ...defaults,
+      version: 6,
+      preferences: { ...defaults.preferences, snapEnabled: false },
+      appearance: {
+        ...defaults.appearance,
+        notes: { ...partialNotes, intensity: 0.63 },
+      },
+    });
+    const result = resolveConfig(defaults, input);
+    expect(result.config.appearance.notes.selectionMixRatio).toBe(0.4);
+    expect(result.config.appearance.notes.intensity).toBe(0.63);
+    expect(result.config.preferences.snapEnabled).toBe(false);
+    expect(result.diagnostics).toEqual([]);
+    expect(input.appearance.notes).not.toHaveProperty('selectionMixRatio');
+  });
+
+  test('validates selection mix ratio atomically as a note-only preference', () => {
+    for (const selectionMixRatio of [-0.01, 1.01, Number.NaN]) {
+      const result = applyConfigPatch(
+        defaults,
+        deepFreeze({ appearance: { notes: { selectionMixRatio } } }),
+      );
+      expect(result).toMatchObject({
+        ok: false,
+        error: expect.arrayContaining([
+          expect.objectContaining({
+            path: 'appearance.notes.selectionMixRatio',
+            code: 'InvalidValue',
+          }),
+        ]),
+      });
+    }
+    expect(
+      applyConfigPatch(
+        defaults,
+        deepFreeze({
+          appearance: { glow: { selectionMixRatio: 0.2 } },
+        }) as unknown as ConfigPatch,
+      ),
+    ).toMatchObject({
+      ok: false,
+      error: expect.arrayContaining([
+        expect.objectContaining({
+          path: 'appearance.glow.selectionMixRatio',
+          code: 'UnknownKey',
+        }),
+      ]),
+    });
+  });
+
   test('treats legacy normal adjustment fields as unknown in v6 input', () => {
     const result = resolveConfig(
       defaults,

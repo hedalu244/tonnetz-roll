@@ -476,6 +476,111 @@ describe('C06 scene', () => {
     expect(row!.y - c5!.y).toBeCloseTo(192, 10);
   });
 
+  test('divides white key heights evenly within the CDE and FGAB groups', () => {
+    const scene = sceneWith(makeInput());
+    const semitoneHeight = keyFor(scene, 60).centerRect.height;
+
+    for (const midi of [60, 62, 64]) {
+      expect(keyFor(scene, midi).rect.height).toBeCloseTo(
+        (5 / 3) * semitoneHeight,
+        10,
+      );
+    }
+    for (const midi of [65, 67, 69, 71]) {
+      expect(keyFor(scene, midi).rect.height).toBeCloseTo(
+        (7 / 4) * semitoneHeight,
+        10,
+      );
+    }
+
+    const c = keyFor(scene, 60);
+    const d = keyFor(scene, 62);
+    const e = keyFor(scene, 64);
+    const f = keyFor(scene, 65);
+    const g = keyFor(scene, 67);
+    const a = keyFor(scene, 69);
+    const b = keyFor(scene, 71);
+    const nextC = keyFor(scene, 72);
+    expect(c.rect.y).toBeCloseTo(d.rect.y + d.rect.height, 10);
+    expect(d.rect.y).toBeCloseTo(e.rect.y + e.rect.height, 10);
+    expect(e.rect.y).toBeCloseTo(f.rect.y + f.rect.height, 10);
+    expect(f.rect.y).toBeCloseTo(g.rect.y + g.rect.height, 10);
+    expect(g.rect.y).toBeCloseTo(a.rect.y + a.rect.height, 10);
+    expect(a.rect.y).toBeCloseTo(b.rect.y + b.rect.height, 10);
+    expect(b.rect.y).toBeCloseTo(nextC.rect.y + nextC.rect.height, 10);
+
+    const whitePoint = {
+      x: c.rect.x + c.rect.width * 0.9,
+      y: c.rect.y + c.rect.height / 2,
+    };
+    expect(hitTest(scene, 'keyboard', whitePoint)).toEqual({
+      kind: 'key',
+      midi: 60,
+    });
+    expect(
+      hitTest(scene, 'keyboard', {
+        x: c.rect.x + c.rect.width * 0.9,
+        y: c.centerY - semitoneHeight * 1.1,
+      }),
+    ).toEqual({ kind: 'key', midi: 60 });
+    expect(
+      hitTest(scene, 'keyboard', {
+        x: c.rect.x + c.rect.width * 0.9,
+        y: c.centerY - semitoneHeight * 1.2,
+      }),
+    ).toEqual({ kind: 'key', midi: 62 });
+
+    const black = keyFor(scene, 61);
+    expect(black.rect.height).toBe(black.centerRect.height);
+    expect(
+      hitTest(scene, 'keyboard', {
+        x: black.rect.x + black.rect.width * 0.9,
+        y: black.centerY,
+      }),
+    ).toEqual({ kind: 'key', midi: 61 });
+  });
+
+  test('keeps the endpoint white keys valid when scrolled into view', () => {
+    const project = createDefaultProject();
+    const session = createDefaultSession(project);
+    const referenceScene = sceneWith(makeInput(project));
+    const referenceKey = keyFor(referenceScene, 69);
+    const rowHeight = referenceKey.centerRect.height;
+    const targetY =
+      referenceScene.geometry.layout.keyboard.y +
+      referenceScene.geometry.layout.keyboard.height / 2;
+
+    for (const midi of [0, 127]) {
+      const scrollY =
+        session.viewport.scrollY +
+        referenceKey.centerY +
+        (69 - midi) * rowHeight -
+        targetY;
+      const scene = sceneWith(
+        makeInput(project, {
+          session: {
+            ...session,
+            viewport: { ...session.viewport, scrollY },
+          },
+        }),
+      );
+      const key = keyFor(scene, midi);
+
+      expect(Number.isFinite(key.rect.y)).toBe(true);
+      expect(Number.isFinite(key.rect.height)).toBe(true);
+      expect(key.rect.height).toBeGreaterThan(0);
+      expect(key.centerRect.y).toBeGreaterThanOrEqual(key.rect.y);
+      expect(key.centerRect.y + key.centerRect.height).toBeLessThanOrEqual(
+        key.rect.y + key.rect.height,
+      );
+      expect(
+        scene.keyboard.keys.every(
+          ({ midi: value }) => value >= 0 && value <= 127,
+        ),
+      ).toBe(true);
+    }
+  });
+
   test('scales Tonnetz node radius and spacing with pitch rows', () => {
     const project = createDefaultProject();
     const session = createDefaultSession(project);

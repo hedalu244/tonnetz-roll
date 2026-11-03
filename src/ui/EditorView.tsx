@@ -62,55 +62,75 @@ type PitchBandsProps = Readonly<{
   bands: EditorScene['pitchBands'];
   area: EditorScene['geometry']['layout'][PitchBandArea];
   name: PitchBandArea;
+  keyboardKeys?: EditorScene['keyboard']['keys'];
 }>;
 
 const PitchBands = memo(function PitchBands({
   bands,
   area,
   name,
+  keyboardKeys,
 }: PitchBandsProps) {
-  return bands.map((band) => (
-    <g key={`band-${band.midi}`}>
-      {band.glow !== null && (
-        <rect
-          className={`pitch-band pitch-band--${name}`}
-          data-band-midi={band.midi}
-          data-band-area={name}
-          data-glow={band.glow.level}
-          x={area.x}
-          y={band.y}
-          width={area.width}
-          height={band.height}
-          style={{
-            fill: oklchCss(band.glow.style.fill),
-            opacity:
-              name === 'keyboard'
-                ? band.glow.style.opacity
-                : band.glow.style.backgroundOpacity,
-          }}
-        />
-      )}
-      {band.previewGlow !== null && (
-        <rect
-          className={`pitch-band pitch-band--${name}`}
-          data-band-midi={band.midi}
-          data-band-area={name}
-          data-glow="preview"
-          x={area.x}
-          y={band.y}
-          width={area.width}
-          height={band.height}
-          style={{
-            fill: oklchCss(band.previewGlow.style.fill),
-            opacity:
-              name === 'keyboard'
-                ? band.previewGlow.style.opacity
-                : band.previewGlow.style.backgroundOpacity,
-          }}
-        />
-      )}
-    </g>
-  ));
+  const orderedBands =
+    name === 'keyboard' && keyboardKeys !== undefined
+      ? [...bands].sort((left, right) => {
+          const leftBlack =
+            keyboardKeys.find((key) => key.midi === left.midi)?.black ?? false;
+          const rightBlack =
+            keyboardKeys.find((key) => key.midi === right.midi)?.black ?? false;
+          return Number(leftBlack) - Number(rightBlack);
+        })
+      : bands;
+  return orderedBands.map((band) => {
+    const keyboardKey =
+      name === 'keyboard'
+        ? keyboardKeys?.find((key) => key.midi === band.midi)
+        : undefined;
+    const bandX = keyboardKey?.black ? keyboardKey.rect.x : area.x;
+    const bandWidth = keyboardKey?.black ? keyboardKey.rect.width : area.width;
+    return (
+      <g key={`band-${band.midi}`}>
+        {band.glow !== null && (
+          <rect
+            className={`pitch-band pitch-band--${name}${keyboardKey?.black ? ' pitch-band--keyboard-black' : ''}`}
+            data-band-midi={band.midi}
+            data-band-area={name}
+            data-glow={band.glow.level}
+            x={bandX}
+            y={band.y}
+            width={bandWidth}
+            height={band.height}
+            style={{
+              fill: oklchCss(band.glow.style.fill),
+              opacity:
+                name === 'keyboard'
+                  ? band.glow.style.opacity
+                  : band.glow.style.backgroundOpacity,
+            }}
+          />
+        )}
+        {band.previewGlow !== null && (
+          <rect
+            className={`pitch-band pitch-band--${name}${keyboardKey?.black ? ' pitch-band--keyboard-black' : ''}`}
+            data-band-midi={band.midi}
+            data-band-area={name}
+            data-glow="preview"
+            x={bandX}
+            y={band.y}
+            width={bandWidth}
+            height={band.height}
+            style={{
+              fill: oklchCss(band.previewGlow.style.fill),
+              opacity:
+                name === 'keyboard'
+                  ? band.previewGlow.style.opacity
+                  : band.previewGlow.style.backgroundOpacity,
+            }}
+          />
+        )}
+      </g>
+    );
+  });
 });
 
 type PianoRowsProps = Readonly<{
@@ -258,7 +278,6 @@ const TonnetzNodeShape = memo(function TonnetzNodeShape({
           style={{
             fill: oklchCss(node.glow.style.fill),
             fillOpacity: node.glow.style.opacity,
-            stroke: 'none',
           }}
         />
       )}
@@ -488,7 +507,12 @@ const KeyboardRegion = memo(function KeyboardRegion({
   return (
     <g className="keyboard-region" data-testid="keyboard-area">
       <KeyboardKeys keys={data.keys} />
-      <PitchBands bands={pitchBands} area={area} name="keyboard" />
+      <PitchBands
+        bands={pitchBands}
+        area={area}
+        name="keyboard"
+        keyboardKeys={data.keys}
+      />
       <KeyboardLabels keys={data.keys} bands={pitchBands} />
     </g>
   );

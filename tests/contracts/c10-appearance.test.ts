@@ -10,7 +10,7 @@ import {
 } from '../../src/composition/defaults';
 import { deepFreeze } from '../fixtures/project';
 
-const params = deepFreeze({ lightness: 0.75, chroma: 0.14, startHue: 30 });
+const params = deepFreeze({ lightness: 0.75, chroma: 0.18, startHue: 30 });
 
 function expand(preset: PitchClassPreset) {
   const result = expandPitchClassPreset(preset, params);
@@ -75,7 +75,7 @@ describe('C10 appearance resolution', () => {
   test('rejects invalid preset parameters', () => {
     const invalidParams = deepFreeze({
       lightness: 1.1,
-      chroma: 0.14,
+      chroma: 0.18,
       startHue: 30,
     });
     expect(expandPitchClassPreset('fifths-hues', invalidParams)).toMatchObject({
