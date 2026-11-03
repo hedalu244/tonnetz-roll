@@ -53,7 +53,6 @@ import {
   gridMap,
   gridRoundsToTicks,
   isValidGridSpec,
-  barLineAtOrBefore,
   meterAt,
   scaleAt,
   tempoAt,
@@ -385,29 +384,33 @@ export function createEditor(
       editor.session.editHead,
       initial.timelineDefaults,
     );
-    const headMeterTick = barLineAtOrBefore(
+    const headMeter = meterAt(
       editor.project,
       editor.session.editHead,
       initial.timelineDefaults,
     );
-    const headMeter = meterAt(
-      editor.project,
-      headMeterTick,
-      initial.timelineDefaults,
-    );
     const headScaleResult = scaleAt(
       editor.project,
-      headMeterTick,
+      editor.session.editHead,
       initial.timelineDefaults,
     );
-    const hasTempoPoint = editor.project.tempoMap.some(
+    const headTempoPoint = editor.project.tempoMap.some(
       (point) => point.at === editor.session.editHead,
     );
-    const hasMeterPoint = editor.project.meterMap.some(
-      (point) => point.at === headMeterTick,
+    const headMeterPoint = editor.project.meterMap.some(
+      (point) => point.at === editor.session.editHead,
     );
-    const hasScalePoint = editor.project.scaleMap.some(
-      (point) => point.at === headMeterTick,
+    const headScalePoint = editor.project.scaleMap.some(
+      (point) => point.at === editor.session.editHead,
+    );
+    const hasTempoChange = editor.project.tempoMap.some(
+      (point) => point.at <= editor.session.editHead,
+    );
+    const hasMeterChange = editor.project.meterMap.some(
+      (point) => point.at <= editor.session.editHead,
+    );
+    const hasScaleChange = editor.project.scaleMap.some(
+      (point) => point.at <= editor.session.editHead,
     );
     return Object.freeze({
       editor,
@@ -443,21 +446,21 @@ export function createEditor(
       midiInput: midiInputSnapshot(),
       headTempo: Object.freeze({
         bpm: 60_000_000 / headTempo.microsecondsPerQuarter,
-        hasPoint: hasTempoPoint,
-        isChangePoint: hasTempoPoint,
+        hasPoint: headTempoPoint,
+        isChangePoint: hasTempoChange,
       }),
       headMeter: Object.freeze({
         numerator: headMeter.numerator,
         denominator: headMeter.denominator,
-        hasPoint: hasMeterPoint,
-        isChangePoint: hasMeterPoint,
+        hasPoint: headMeterPoint,
+        isChangePoint: hasMeterChange,
       }),
       headScale: Object.freeze({
         scale: headScaleResult.ok
           ? headScaleResult.value
           : initial.timelineDefaults.scale,
-        hasPoint: hasScalePoint,
-        isChangePoint: hasScalePoint,
+        hasPoint: headScalePoint,
+        isChangePoint: hasScaleChange,
       }),
     });
   }

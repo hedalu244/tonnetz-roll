@@ -34,6 +34,7 @@ test('renders time-split roll backgrounds, display-tick Tonnetz rows, and matchi
   await page.setViewportSize({ width: 1600, height: 720 });
   await page.goto('/');
   await page.getByRole('button', { name: '次の小節へ' }).click();
+  await page.getByRole('button', { name: '調の変化点を追加' }).click();
   await page.getByLabel('調', { exact: true }).selectOption('-1:major');
 
   const bSegments = page.locator('.piano-row-segment[data-midi="71"]');
@@ -113,7 +114,7 @@ test('deletes a tick-zero key point and undo restores it', async ({ page }) => {
   await expect(deletePoint).toBeEnabled();
 });
 
-test('adds an explicit default key point and places a mid-bar edit at the bar line', async ({
+test('adds a key point at the head and edits that event without moving it', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 720 });
@@ -149,13 +150,11 @@ test('adds an explicit default key point and places a mid-bar edit at the bar li
     ruler.y + ruler.height / 2,
   );
   await expect(page.locator('.head-status output')).not.toHaveText('1.1.0');
+  await page.getByRole('button', { name: '次の小節へ' }).click();
   await page.getByLabel('調', { exact: true }).selectOption('2:major');
-  await expect(page.locator('[data-kind="scale"][data-tick="0"]')).toHaveText(
-    'D',
-  );
   await expect(
     page.locator('[data-kind="scale"][data-tick="3840"]'),
-  ).toHaveText('C');
+  ).toHaveText('D');
 });
 
 test('blurring an unchanged meter value does not create an edit', async ({
@@ -171,12 +170,71 @@ test('blurring an unchanged meter value does not create an edit', async ({
   await expect.poll(() => page.title()).not.toContain('*');
 });
 
+test('edits the prior tempo and key from a mid-song head, deletes them, and adds at the exact head tick', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto('/');
+  await page.getByRole('button', { name: '次の小節へ' }).click();
+
+  const tempo = page.getByRole('spinbutton', { name: 'テンポ' });
+  await tempo.fill('90');
+  await page.getByRole('heading', { name: 'Tonnetz Roll' }).click();
+  await expect(page.locator('[data-kind="tempo"][data-tick="0"]')).toHaveText(
+    '♩90',
+  );
+  await page.getByRole('button', { name: 'テンポの変化点を削除' }).click();
+  await expect(page.locator('[data-kind="tempo"]')).toHaveCount(0);
+  await expect(tempo).toHaveValue('120');
+
+  await page.getByLabel('調', { exact: true }).selectOption('1:major');
+  await expect(page.locator('[data-kind="scale"][data-tick="0"]')).toHaveText(
+    'G',
+  );
+  await page.getByRole('button', { name: '調の変化点を削除' }).click();
+  await expect(page.locator('[data-kind="scale"]')).toHaveCount(0);
+  await expect(page.getByLabel('調', { exact: true })).toHaveValue('0:major');
+
+  await page.getByRole('button', { name: '曲の先頭へ' }).click();
+  const bars = await page
+    .locator('.time-axis-bar')
+    .evaluateAll((elements) =>
+      elements
+        .map((element) => Number(element.getAttribute('x1')))
+        .sort((left, right) => left - right),
+    );
+  const first = bars[0];
+  const second = bars[1];
+  const ruler = await page.getByTestId('time-axis-area').boundingBox();
+  if (first === undefined || second === undefined || ruler === null)
+    throw new Error('時間軸の位置を取得できません。');
+  await page.mouse.click(
+    first + (second - first) * 0.65,
+    ruler.y + ruler.height / 2,
+  );
+  const headLabel = page.locator('.head-status output');
+  await expect(headLabel).not.toHaveText('1.1.0');
+  const [bar, beat, subTick] = (await headLabel.innerText())
+    .split('.')
+    .map(Number);
+  if (bar === undefined || beat === undefined || subTick === undefined)
+    throw new Error('編集ヘッドの位置を取得できません。');
+  const tick = (bar - 1) * 3840 + (beat - 1) * 960 + subTick;
+  await page.getByRole('button', { name: 'テンポの変化点を追加' }).click();
+  await page.getByRole('button', { name: '調の変化点を追加' }).click();
+  const tempoPoint = page.locator(`[data-kind="tempo"][data-tick="${tick}"]`);
+  const scalePoint = page.locator(`[data-kind="scale"][data-tick="${tick}"]`);
+  await expect(tempoPoint).toHaveText('♩120');
+  await expect(scalePoint).toHaveText('C');
+});
+
 test('keeps a note whole while drawing and editing its scale-split segments', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1600, height: 720 });
   await page.goto('/');
   await page.getByRole('button', { name: '次の小節へ' }).click();
+  await page.getByRole('button', { name: '調の変化点を追加' }).click();
   await page.getByLabel('調', { exact: true }).selectOption('1:major');
   await page.getByRole('button', { name: '曲の先頭へ' }).click();
 

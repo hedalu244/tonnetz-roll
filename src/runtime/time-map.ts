@@ -3,7 +3,6 @@ import type { EditorIntent } from '../application/interaction';
 import { isValidScale } from '../core/model';
 import type { MeterPoint, ScalePoint, TempoPoint, Tick } from '../core/model';
 import {
-  barLineAtOrBefore,
   meterAt,
   scaleAt,
   tempoAt,
@@ -19,11 +18,13 @@ import type { EditorContext } from './context';
 export function createTimeMap(
   context: EditorContext,
 ): Readonly<{ handleIntent(intent: EditorIntent): boolean }> {
-  function barLineAtHead(): Tick {
-    return barLineAtOrBefore(
-      context.editor.project,
-      context.editor.session.editHead,
-      context.initial.timelineDefaults,
+  function precedingPoint<T extends Readonly<{ at: Tick }>>(
+    points: readonly T[],
+  ): T | undefined {
+    const head = context.editor.session.editHead;
+    return points.reduce<T | undefined>(
+      (found, point) => (point.at <= head ? point : found),
+      undefined,
     );
   }
 
@@ -56,8 +57,9 @@ export function createTimeMap(
         context.initial.timelineDefaults,
       ).microsecondsPerQuarter;
     if (currentBpm === bpm) return;
+    const previous = precedingPoint(context.editor.project.tempoMap);
     const point: TempoPoint = Object.freeze({
-      at: context.editor.session.editHead,
+      at: previous?.at ?? (0 as Tick),
       microsecondsPerQuarter: 60_000_000 / bpm,
     });
     commitTimeMap({
@@ -68,12 +70,11 @@ export function createTimeMap(
 
   function deleteTempoAtHead(): void {
     if (context.isGestureActive()) return;
-    const at = context.editor.session.editHead;
-    if (!context.editor.project.tempoMap.some((point) => point.at === at))
-      return;
+    const point = precedingPoint(context.editor.project.tempoMap);
+    if (point === undefined) return;
     commitTimeMap({
       type: 'set-tempo-map',
-      tempoMap: withoutTempoPoint(context.editor.project.tempoMap, at),
+      tempoMap: withoutTempoPoint(context.editor.project.tempoMap, point.at),
     });
   }
 
@@ -88,7 +89,8 @@ export function createTimeMap(
       context.addNotice('拍子の値が範囲外です。');
       return;
     }
-    const at = barLineAtHead();
+    const at =
+      precedingPoint(context.editor.project.meterMap)?.at ?? (0 as Tick);
     const current = meterAt(
       context.editor.project,
       at,
@@ -105,12 +107,11 @@ export function createTimeMap(
 
   function deleteMeterAtHead(): void {
     if (context.isGestureActive()) return;
-    const at = barLineAtHead();
-    if (!context.editor.project.meterMap.some((point) => point.at === at))
-      return;
+    const point = precedingPoint(context.editor.project.meterMap);
+    if (point === undefined) return;
     commitTimeMap({
       type: 'set-meter-map',
-      meterMap: withoutMeterPoint(context.editor.project.meterMap, at),
+      meterMap: withoutMeterPoint(context.editor.project.meterMap, point.at),
     });
   }
 
@@ -136,7 +137,7 @@ export function createTimeMap(
 
   function addMeterPointAtHead(): void {
     if (context.isGestureActive()) return;
-    const at = barLineAtHead();
+    const at = context.editor.session.editHead;
     if (context.editor.project.meterMap.some((point) => point.at === at))
       return;
     const current = meterAt(
@@ -161,7 +162,8 @@ export function createTimeMap(
       context.addNotice('調号の値が不正です。');
       return;
     }
-    const at = barLineAtHead();
+    const at =
+      precedingPoint(context.editor.project.scaleMap)?.at ?? (0 as Tick);
     const current = scaleAt(
       context.editor.project,
       at,
@@ -188,18 +190,17 @@ export function createTimeMap(
 
   function deleteScaleAtHead(): void {
     if (context.isGestureActive()) return;
-    const at = barLineAtHead();
-    if (!context.editor.project.scaleMap.some((point) => point.at === at))
-      return;
+    const point = precedingPoint(context.editor.project.scaleMap);
+    if (point === undefined) return;
     commitTimeMap({
       type: 'set-scale-map',
-      scaleMap: withoutScalePoint(context.editor.project.scaleMap, at),
+      scaleMap: withoutScalePoint(context.editor.project.scaleMap, point.at),
     });
   }
 
   function addScalePointAtHead(): void {
     if (context.isGestureActive()) return;
-    const at = barLineAtHead();
+    const at = context.editor.session.editHead;
     if (context.editor.project.scaleMap.some((point) => point.at === at))
       return;
     const current = scaleAt(
