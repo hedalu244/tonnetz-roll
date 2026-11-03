@@ -12,9 +12,12 @@ import type {
   GlowColorPreferences,
   GlowOpacity,
   NoteColorPreferences,
+  BlackKeyColorAdjustment,
   OklchValue,
   PitchClassPalette,
   ResolvedAppearance,
+  SurfaceColorPreferences,
+  SurfaceColorSource,
   ThemeColorToken,
   ThemeConfig,
   ThemeOverrides,
@@ -32,6 +35,7 @@ export type PitchClassPresetParams = Readonly<{
 
 const THEME_TOKENS: readonly ThemeColorToken[] = Object.freeze([
   'background',
+  'intensityBase',
   'surface',
   'text',
   'mutedText',
@@ -154,20 +158,17 @@ function parseTarget<Source extends 'solid' | 'pitch-class' | 'track'>(
   diagnostics: ConfigIssue[],
 ): ColorStylePreferences<Source> | NoteColorPreferences | GlowColorPreferences {
   const fb = fallback as ColorStylePreferences<Source> &
-    Partial<NoteColorPreferences & GlowColorPreferences>;
+    Partial<NoteColorPreferences & GlowColorPreferences> & {
+      blackKey?: BlackKeyColorAdjustment;
+    };
   if (value === undefined) return fallback;
   if (!record(value)) {
     diagnostics.push(issue(path, 'InvalidValue', '対象別配色が不正です。'));
     return fallback;
   }
-  const keys = [
-    'source',
-    'solidColor',
-    'modulationEnabled',
-    'modulation',
-    'outsideScale',
-    'opacity',
-  ];
+  const keys = ['source', 'solidColor', 'intensity', 'outsideScale', 'opacity'];
+  const hasBlackKey = 'blackKey' in fb;
+  if (hasBlackKey) keys.push('blackKey');
   if ('velocity' in fb) keys.push('velocity');
   if ('previewOpacity' in fb) keys.push('previewOpacity');
   if ('surfaceOpacity' in fb) keys.push('surfaceOpacity', 'backgroundOpacity');
@@ -191,26 +192,18 @@ function parseTarget<Source extends 'solid' | 'pitch-class' | 'track'>(
         issue(`${path}.solidColor`, 'InvalidValue', '単色が不正です。'),
       );
   }
-  let modulationEnabled = fb.modulationEnabled;
-  if ('modulationEnabled' in value) {
-    if (typeof value.modulationEnabled === 'boolean')
-      modulationEnabled = value.modulationEnabled;
+  let intensity = fb.intensity;
+  if ('intensity' in value) {
+    if (
+      typeof value.intensity === 'number' &&
+      Number.isFinite(value.intensity) &&
+      value.intensity >= 0 &&
+      value.intensity <= 1
+    )
+      intensity = value.intensity;
     else
       diagnostics.push(
-        issue(
-          `${path}.modulationEnabled`,
-          'InvalidValue',
-          '色調整の有効状態が不正です。',
-        ),
-      );
-  }
-  let modulation = fb.modulation;
-  if ('modulation' in value) {
-    const parsed = parseModulation(value.modulation);
-    if (parsed) modulation = parsed;
-    else
-      diagnostics.push(
-        issue(`${path}.modulation`, 'InvalidValue', '色変調が不正です。'),
+        issue(`${path}.intensity`, 'InvalidValue', '強度が不正です。'),
       );
   }
   let outsideScale = fb.outsideScale;
@@ -259,6 +252,55 @@ function parseTarget<Source extends 'solid' | 'pitch-class' | 'track'>(
       outsideScale = Object.freeze({ enabled, modulation: outsideMod });
     }
   }
+  let blackKey = 'blackKey' in fb ? fb.blackKey : undefined;
+  if (hasBlackKey && 'blackKey' in value) {
+    if (!record(value.blackKey))
+      diagnostics.push(
+        issue(`${path}.blackKey`, 'InvalidValue', '黒鍵設定が不正です。'),
+      );
+    else {
+      unknownKeys(
+        value.blackKey,
+        ['enabled', 'modulation'],
+        `${path}.blackKey`,
+        diagnostics,
+      );
+      const fallbackBlackKey = fb.blackKey;
+      if (!fallbackBlackKey) {
+        diagnostics.push(
+          issue(`${path}.blackKey`, 'InvalidValue', '黒鍵設定が不正です。'),
+        );
+      } else {
+        let enabled = fallbackBlackKey.enabled,
+          blackKeyMod = fallbackBlackKey.modulation;
+        if ('enabled' in value.blackKey) {
+          if (typeof value.blackKey.enabled === 'boolean')
+            enabled = value.blackKey.enabled;
+          else
+            diagnostics.push(
+              issue(
+                `${path}.blackKey.enabled`,
+                'InvalidValue',
+                '黒鍵設定が不正です。',
+              ),
+            );
+        }
+        if ('modulation' in value.blackKey) {
+          const parsed = parseModulation(value.blackKey.modulation);
+          if (parsed) blackKeyMod = parsed;
+          else
+            diagnostics.push(
+              issue(
+                `${path}.blackKey.modulation`,
+                'InvalidValue',
+                '黒鍵設定が不正です。',
+              ),
+            );
+        }
+        blackKey = Object.freeze({ enabled, modulation: blackKeyMod });
+      }
+    }
+  }
   let opacity = fb.opacity;
   if ('opacity' in value) {
     const parsed = parseOpacity(value.opacity);
@@ -271,11 +313,11 @@ function parseTarget<Source extends 'solid' | 'pitch-class' | 'track'>(
   const result: Record<string, unknown> = {
     source,
     solidColor: colorCopy(solidColor),
-    modulationEnabled,
-    modulation,
+    intensity,
     outsideScale,
     opacity,
   };
+  if (blackKey) result.blackKey = blackKey;
   if ('velocity' in fb) {
     let velocity = fb.velocity;
     if ('velocity' in value) {
@@ -362,17 +404,67 @@ function parseTarget<Source extends 'solid' | 'pitch-class' | 'track'>(
     ColorStylePreferences<Source> | NoteColorPreferences | GlowColorPreferences;
 }
 
-function modulationOverflows(
-  color: OklchValue,
-  modulation: ColorModulation,
-): boolean {
-  return !Number.isFinite(color.c * modulation.chromaScale);
+export function migrateLegacyAppearance(
+  input: unknown,
+  version: 4 | 5,
+  defaults: AppearancePreferences,
+  diagnostics: ConfigIssue[],
+): unknown {
+  if (!record(input)) return input;
+  const migrated: Record<string, unknown> = { ...input };
+  for (const target of COLOR_TARGETS) {
+    const value = input[target];
+    if (!record(value)) continue;
+    const enabled =
+      typeof value.modulationEnabled === 'boolean'
+        ? value.modulationEnabled
+        : version === 4 && !('modulationEnabled' in value)
+          ? true
+          : null;
+    if (enabled === null)
+      diagnostics.push(
+        issue(
+          `appearance.${target}.modulationEnabled`,
+          'InvalidValue',
+          '旧色調整の有効状態が不正です。',
+        ),
+      );
+    const modulation = parseModulation(value.modulation);
+    if (modulation === null)
+      diagnostics.push(
+        issue(
+          `appearance.${target}.modulation`,
+          'InvalidValue',
+          '旧色調整が不正です。',
+        ),
+      );
+    const intensity =
+      enabled === null || modulation === null
+        ? defaults[target].intensity
+        : enabled
+          ? Math.max(0, Math.min(1, modulation.lightnessScale))
+          : 1;
+    const rest = Object.fromEntries(
+      Object.entries(value).filter(
+        ([key]) => key !== 'modulationEnabled' && key !== 'modulation',
+      ),
+    );
+    migrated[target] = { ...rest, intensity };
+  }
+  diagnostics.push(
+    issue(
+      'appearance',
+      'AppearanceMigrated',
+      '通常色の設定を強度へ移行しました。',
+    ),
+  );
+  return migrated;
 }
 
-function targetColorOverflows(
+function targetColorOverflowPath(
   target: AppearanceTarget,
   preferences: AppearancePreferences,
-): boolean {
+): string | null {
   const style = preferences[target];
   let colors: readonly OklchValue[] = [];
   if (style.source === 'pitch-class') colors = preferences.pitchClassColors;
@@ -396,17 +488,34 @@ function targetColorOverflows(
   ) {
     colors = preferences.themeOverrides.trackPalette;
   }
-  return colors.some((color) => {
-    const baseColor = style.modulationEnabled
-      ? { ...color, c: color.c * style.modulation.chromaScale }
-      : color;
-    if (style.modulationEnabled && modulationOverflows(color, style.modulation))
-      return true;
-    return (
-      style.outsideScale.enabled &&
-      modulationOverflows(baseColor, style.outsideScale.modulation)
-    );
-  });
+  if (colors.length === 0)
+    colors = [Object.freeze({ l: 0, c: 0, h: 0, alpha: 1 })];
+  const baseChroma = preferences.themeOverrides.colors?.intensityBase?.c ?? 0;
+  for (const color of colors) {
+    const chroma =
+      style.intensity === 0
+        ? baseChroma
+        : style.intensity === 1
+          ? color.c
+          : baseChroma + (color.c - baseChroma) * style.intensity;
+    if (!Number.isFinite(chroma)) return `${target}.intensity`;
+    const outsideChroma = style.outsideScale.enabled
+      ? chroma * style.outsideScale.modulation.chromaScale
+      : chroma;
+    if (!Number.isFinite(outsideChroma))
+      return `${target}.outsideScale.modulation`;
+    if (!('blackKey' in style) || !style.blackKey.enabled) continue;
+    const blackKeyChroma = chroma * style.blackKey.modulation.chromaScale;
+    if (!Number.isFinite(blackKeyChroma))
+      return `${target}.blackKey.modulation`;
+    if (style.outsideScale.enabled) {
+      const outsideBlackKeyChroma =
+        outsideChroma * style.blackKey.modulation.chromaScale;
+      if (!Number.isFinite(outsideBlackKeyChroma))
+        return `${target}.blackKey.modulation`;
+    }
+  }
+  return null;
 }
 
 function parseThemeOverrides(
@@ -585,17 +694,19 @@ export function appearanceFrom(
     ) as GlowColorPreferences,
   });
   const checked: Record<string, unknown> = { ...appearance };
-  for (const target of COLOR_TARGETS)
-    if (targetColorOverflows(target, appearance)) {
+  for (const target of COLOR_TARGETS) {
+    const overflowPath = targetColorOverflowPath(target, appearance);
+    if (overflowPath) {
       diagnostics.push(
         issue(
-          `appearance.${target}.modulation`,
+          `appearance.${overflowPath}`,
           'InvalidValue',
           '色変調の結果が有限値の範囲を超えます。',
         ),
       );
       checked[target] = defaults[target];
     }
+  }
   return Object.freeze(checked) as unknown as AppearancePreferences;
 }
 
@@ -690,8 +801,7 @@ export function appearancePatchShapeIssues(
       const allowed = [
         'source',
         'solidColor',
-        'modulationEnabled',
-        'modulation',
+        'intensity',
         'outsideScale',
         'opacity',
         ...(key === 'notes' ? ['velocity', 'previewOpacity'] : []),
@@ -699,35 +809,22 @@ export function appearancePatchShapeIssues(
           ? ['velocity', 'surfaceOpacity', 'backgroundOpacity']
           : []),
       ];
+      if (key === 'keyboard' || key === 'tonnetz') allowed.push('blackKey');
       unknownKeys(value, allowed, `appearance.${key}`, issues);
       if (
-        'modulationEnabled' in value &&
-        typeof value.modulationEnabled !== 'boolean'
+        'intensity' in value &&
+        (typeof value.intensity !== 'number' ||
+          !Number.isFinite(value.intensity) ||
+          value.intensity < 0 ||
+          value.intensity > 1)
       )
         issues.push(
           issue(
-            `appearance.${key}.modulationEnabled`,
+            `appearance.${key}.intensity`,
             'InvalidValue',
-            '色調整の有効状態が不正です。',
+            '強度が不正です。',
           ),
         );
-      if ('modulation' in value) {
-        if (record(value.modulation))
-          unknownKeys(
-            value.modulation,
-            MODULATION_KEYS,
-            `appearance.${key}.modulation`,
-            issues,
-          );
-        if (!parseModulation(value.modulation))
-          issues.push(
-            issue(
-              `appearance.${key}.modulation`,
-              'InvalidValue',
-              '色変調が不正です。',
-            ),
-          );
-      }
       if ('outsideScale' in value) {
         if (!record(value.outsideScale))
           issues.push(
@@ -763,6 +860,52 @@ export function appearancePatchShapeIssues(
           }
         }
       }
+      if ((key === 'keyboard' || key === 'tonnetz') && 'blackKey' in value) {
+        if (!record(value.blackKey))
+          issues.push(
+            issue(
+              `appearance.${key}.blackKey`,
+              'InvalidValue',
+              '黒鍵設定が不正です。',
+            ),
+          );
+        else {
+          unknownKeys(
+            value.blackKey,
+            ['enabled', 'modulation'],
+            `appearance.${key}.blackKey`,
+            issues,
+          );
+          if ('modulation' in value.blackKey) {
+            if (record(value.blackKey.modulation))
+              unknownKeys(
+                value.blackKey.modulation,
+                MODULATION_KEYS,
+                `appearance.${key}.blackKey.modulation`,
+                issues,
+              );
+            if (!parseModulation(value.blackKey.modulation))
+              issues.push(
+                issue(
+                  `appearance.${key}.blackKey.modulation`,
+                  'InvalidValue',
+                  '黒鍵設定が不正です。',
+                ),
+              );
+          }
+          if (
+            'enabled' in value.blackKey &&
+            typeof value.blackKey.enabled !== 'boolean'
+          )
+            issues.push(
+              issue(
+                `appearance.${key}.blackKey.enabled`,
+                'InvalidValue',
+                '黒鍵設定が不正です。',
+              ),
+            );
+        }
+      }
     }
   return Object.freeze(issues);
 }
@@ -792,6 +935,14 @@ export function mergeAppearancePatch(
               outsideScale: Object.freeze({
                 ...(previous.outsideScale as object),
                 ...next.outsideScale,
+              }),
+            }
+          : {}),
+        ...(record(next.blackKey)
+          ? {
+              blackKey: Object.freeze({
+                ...(previous.blackKey as object),
+                ...next.blackKey,
               }),
             }
           : {}),
@@ -861,12 +1012,19 @@ function copyTarget<
   const copied: Record<string, unknown> = {
     ...value,
     solidColor: colorCopy(value.solidColor),
-    modulation: Object.freeze({ ...value.modulation }),
     outsideScale: Object.freeze({
       ...value.outsideScale,
       modulation: Object.freeze({ ...value.outsideScale.modulation }),
     }),
   };
+  const blackKey = (value as { blackKey?: unknown }).blackKey;
+  if (record(blackKey))
+    copied.blackKey = Object.freeze({
+      ...blackKey,
+      modulation: Object.freeze({
+        ...(blackKey.modulation as ColorModulation),
+      }),
+    });
   if ('velocity' in value)
     copied.velocity = Object.freeze({ ...value.velocity });
   if ('previewOpacity' in value) copied.previewOpacity = value.previewOpacity;
@@ -985,8 +1143,7 @@ export function resolveAppearanceProfile(
     const required = [
       'source',
       'solidColor',
-      'modulationEnabled',
-      'modulation',
+      'intensity',
       'outsideScale',
       'opacity',
       ...(target === 'notes' ? ['velocity', 'previewOpacity'] : []),
@@ -994,6 +1151,8 @@ export function resolveAppearanceProfile(
         ? ['velocity', 'surfaceOpacity', 'backgroundOpacity']
         : []),
     ];
+    if (target === 'keyboard' || target === 'tonnetz')
+      required.push('blackKey');
     const missingRequired = required.filter((key) => !(key in value));
     for (const key of missingRequired)
       diagnostics.push(
@@ -1014,6 +1173,62 @@ export function resolveAppearanceProfile(
       );
       continue;
     }
+    if (
+      (target === 'keyboard' || target === 'tonnetz') &&
+      !record((value as unknown as Record<string, unknown>).blackKey)
+    ) {
+      diagnostics.push(
+        issue(`${target}.blackKey`, 'InvalidValue', '黒鍵設定が不正です。'),
+      );
+      continue;
+    }
+    if (target === 'keyboard' || target === 'tonnetz') {
+      const blackKey = (value as unknown as Record<string, unknown>)
+        .blackKey as Record<string, unknown>;
+      unknownKeys(
+        blackKey,
+        ['enabled', 'modulation'],
+        `${target}.blackKey`,
+        diagnostics,
+      );
+      const missingBlackKey = ['enabled', 'modulation'].filter(
+        (key) => !(key in blackKey),
+      );
+      for (const key of missingBlackKey)
+        diagnostics.push(
+          issue(
+            `${target}.blackKey.${key}`,
+            'InvalidValue',
+            '配色プリセットの項目が不足しています。',
+          ),
+        );
+      if ('enabled' in blackKey && typeof blackKey.enabled !== 'boolean')
+        diagnostics.push(
+          issue(
+            `${target}.blackKey.enabled`,
+            'InvalidValue',
+            '黒鍵設定が不正です。',
+          ),
+        );
+      if ('modulation' in blackKey) {
+        if (record(blackKey.modulation))
+          unknownKeys(
+            blackKey.modulation,
+            MODULATION_KEYS,
+            `${target}.blackKey.modulation`,
+            diagnostics,
+          );
+        if (!parseModulation(blackKey.modulation))
+          diagnostics.push(
+            issue(
+              `${target}.blackKey.modulation`,
+              'InvalidValue',
+              '黒鍵設定が不正です。',
+            ),
+          );
+      }
+      if (missingBlackKey.length > 0 || diagnostics.length > 0) continue;
+    }
     const missingOutside = ['enabled', 'modulation'].filter(
       (key) => !(key in value.outsideScale!),
     );
@@ -1026,10 +1241,13 @@ export function resolveAppearanceProfile(
         ),
       );
     if (missingOutside.length > 0) continue;
-    const fallback = value as unknown as
-      | ColorStylePreferences<(typeof source)[number]>
-      | NoteColorPreferences
-      | GlowColorPreferences;
+    const fallback =
+      target === 'keyboard' || target === 'tonnetz'
+        ? (value as unknown as SurfaceColorPreferences<SurfaceColorSource>)
+        : (value as unknown as
+            | ColorStylePreferences<(typeof source)[number]>
+            | NoteColorPreferences
+            | GlowColorPreferences);
     checked[target] = parseTarget(fallback, value, target, source, diagnostics);
   }
   if (diagnostics.length === 0) {
@@ -1041,16 +1259,18 @@ export function resolveAppearanceProfile(
       notes: checked.notes,
       glow: checked.glow,
     } as AppearancePreferences;
-    for (const target of COLOR_TARGETS)
-      if (targetColorOverflows(target, candidate)) {
+    for (const target of COLOR_TARGETS) {
+      const overflowPath = targetColorOverflowPath(target, candidate);
+      if (overflowPath) {
         diagnostics.push(
           issue(
-            `${target}.modulation`,
+            overflowPath,
             'InvalidValue',
             '色変調の結果が有限値の範囲を超えます。',
           ),
         );
       }
+    }
   }
   if (diagnostics.length > 0) return err(Object.freeze(diagnostics));
   return ok(

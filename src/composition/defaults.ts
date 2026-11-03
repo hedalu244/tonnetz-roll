@@ -291,22 +291,14 @@ export const DEFAULT_PITCH_CLASS_COLORS: PitchClassPalette = Object.freeze([
   oklch(0.74, 0.13, 175),
 ]);
 
-export const DEFAULT_OUTSIDE_SCALE_LIGHTNESS_RATIO = 0.45 satisfies number;
+export const DEFAULT_SCALE_OUTSIDE_LIGHTNESS_RATIO = 0.8 satisfies number;
+export const DEFAULT_BLACK_KEY_LIGHTNESS_RATIO = 0.45 satisfies number;
+export const DEFAULT_BACKGROUND_OUTSIDE_LIGHTNESS_RATIO = 0.9 satisfies number;
 export const DEFAULT_VELOCITY_MIN_LIGHTNESS_RATIO = 0.4 satisfies number;
 export const DEFAULT_OUTSIDE_SCALE_CHROMA_RATIO = 1 satisfies number;
 export const DEFAULT_ANALYSIS_BACKGROUND_OPACITY = 0.12 satisfies number;
 export const DEFAULT_ANALYSIS_OUTSIDE_LIGHTNESS_RATIO = 0.7 satisfies number;
 export const DEFAULT_ANALYSIS_OUTSIDE_CHROMA_RATIO = 0.8 satisfies number;
-export const DEFAULT_ANALYSIS_IDLE_MODULATION: ColorModulation = Object.freeze({
-  lightnessScale: 0.65,
-  lightnessOffset: 0,
-  chromaScale: 0.55,
-});
-export const DEFAULT_ANALYSIS_GLOW_MODULATION: ColorModulation = Object.freeze({
-  lightnessScale: 0.25,
-  lightnessOffset: 0.75,
-  chromaScale: 1,
-});
 export const DEFAULT_PITCH_CLASS_PRESET_PARAMS = Object.freeze({
   lightness: 0.75,
   chroma: 0.14,
@@ -354,6 +346,7 @@ function createThemeColors(
 export function createThemePresets(): ThemePresets {
   const darkColors = createThemeColors({
     background: oklch(0.17, 0.02, 260),
+    intensityBase: oklch(0.17, 0, 0),
     surface: oklch(0.22, 0.02, 260),
     text: oklch(0.93, 0.015, 260),
     mutedText: oklch(0.72, 0.025, 260),
@@ -372,6 +365,7 @@ export function createThemePresets(): ThemePresets {
   });
   const lightColors = createThemeColors({
     background: oklch(0.97, 0.005, 260),
+    intensityBase: oklch(0.97, 0, 0),
     surface: oklch(0.93, 0.008, 260),
     text: oklch(0.25, 0.02, 260),
     mutedText: oklch(0.45, 0.02, 260),
@@ -420,17 +414,17 @@ export function createDefaultAppearance(): AppearancePreferences {
       enabled: true,
       modulation: modulationValue,
     });
+  const blackKey = (modulationValue: ColorModulation, enabled = false) =>
+    Object.freeze({ enabled, modulation: modulationValue });
   const surface = <S extends 'solid' | 'pitch-class' | 'track'>(
     source: S,
     solidColor: OklchValue | null,
-    modulationValue: ColorModulation,
     outsideValue: ReturnType<typeof outside>,
   ) =>
     Object.freeze({
       source,
       solidColor,
-      modulationEnabled: true,
-      modulation: modulationValue,
+      intensity: 1,
       outsideScale: outsideValue,
       opacity: 1,
     });
@@ -438,51 +432,61 @@ export function createDefaultAppearance(): AppearancePreferences {
     themePreset: 'dark',
     themeOverrides: Object.freeze({}),
     pitchClassColors: DEFAULT_PITCH_CLASS_COLORS,
-    keyboard: surface(
-      'solid',
-      null,
-      modulation,
-      outside(
+    keyboard: Object.freeze({
+      ...surface(
+        'solid',
+        null,
+        outside(
+          Object.freeze({
+            ...modulation,
+            lightnessScale: DEFAULT_SCALE_OUTSIDE_LIGHTNESS_RATIO,
+          }),
+        ),
+      ),
+      blackKey: blackKey(
         Object.freeze({
           ...modulation,
-          lightnessScale: DEFAULT_OUTSIDE_SCALE_LIGHTNESS_RATIO,
+          lightnessScale: DEFAULT_BLACK_KEY_LIGHTNESS_RATIO,
         }),
+        true,
       ),
-    ),
-    tonnetz: surface(
-      'solid',
-      null,
-      modulation,
-      outside(
+    }),
+    tonnetz: Object.freeze({
+      ...surface(
+        'solid',
+        null,
+        outside(
+          Object.freeze({
+            ...modulation,
+            lightnessScale: DEFAULT_SCALE_OUTSIDE_LIGHTNESS_RATIO,
+          }),
+        ),
+      ),
+      blackKey: blackKey(
         Object.freeze({
           ...modulation,
-          lightnessScale: DEFAULT_OUTSIDE_SCALE_LIGHTNESS_RATIO,
+          lightnessScale: DEFAULT_BLACK_KEY_LIGHTNESS_RATIO,
         }),
+        true,
       ),
-    ),
+    }),
     background: surface(
       'solid',
       null,
-      modulation,
-      outside(Object.freeze({ ...modulation, lightnessOffset: -0.04 })),
+      outside(
+        Object.freeze({
+          ...modulation,
+          lightnessScale: DEFAULT_BACKGROUND_OUTSIDE_LIGHTNESS_RATIO,
+        }),
+      ),
     ),
     notes: Object.freeze({
-      ...surface(
-        'track',
-        null,
-        modulation,
-        Object.freeze({ enabled: false, modulation }),
-      ),
+      ...surface('track', null, Object.freeze({ enabled: false, modulation })),
       velocity,
       previewOpacity: 0.42,
     }),
     glow: Object.freeze({
-      ...surface(
-        'track',
-        null,
-        modulation,
-        Object.freeze({ enabled: false, modulation }),
-      ),
+      ...surface('track', null, Object.freeze({ enabled: false, modulation })),
       velocity,
       surfaceOpacity: Object.freeze({ preview: 0.45, active: 1, selected: 1 }),
       backgroundOpacity: Object.freeze({
@@ -503,6 +507,8 @@ export function createAppearanceProfiles(): AppearanceProfiles {
   });
   const outside = (m: ColorModulation, enabled = true): ScaleColorAdjustment =>
     Object.freeze({ enabled, modulation: m });
+  const blackKey = (m: ColorModulation, enabled: boolean) =>
+    Object.freeze({ enabled, modulation: m });
   const scale: AppearanceProfile = Object.freeze({
     keyboard: appearance.keyboard,
     tonnetz: appearance.tonnetz,
@@ -512,23 +518,11 @@ export function createAppearanceProfiles(): AppearanceProfiles {
   });
   const analysis: AppearanceProfile = Object.freeze({
     ...scale,
-    keyboard: Object.freeze({
-      ...scale.keyboard,
-      source: 'pitch-class',
-      modulation: DEFAULT_ANALYSIS_IDLE_MODULATION,
-      outsideScale: outside(
-        Object.freeze({
-          lightnessScale: DEFAULT_ANALYSIS_OUTSIDE_LIGHTNESS_RATIO,
-          lightnessOffset: 0,
-          chromaScale: DEFAULT_ANALYSIS_OUTSIDE_CHROMA_RATIO,
-        }),
-        false,
-      ),
-    }),
+    keyboard: scale.keyboard,
     tonnetz: Object.freeze({
       ...scale.tonnetz,
       source: 'pitch-class',
-      modulation: DEFAULT_ANALYSIS_IDLE_MODULATION,
+      intensity: 0.3,
       outsideScale: outside(
         Object.freeze({
           lightnessScale: DEFAULT_ANALYSIS_OUTSIDE_LIGHTNESS_RATIO,
@@ -537,11 +531,12 @@ export function createAppearanceProfiles(): AppearanceProfiles {
         }),
         false,
       ),
+      blackKey: blackKey(modulation, false),
     }),
     background: Object.freeze({
       ...scale.background,
       source: 'pitch-class',
-      modulation,
+      intensity: 1,
       outsideScale: outside(
         Object.freeze({
           lightnessScale: DEFAULT_ANALYSIS_OUTSIDE_LIGHTNESS_RATIO,
@@ -567,7 +562,7 @@ export function createAppearanceProfiles(): AppearanceProfiles {
     glow: Object.freeze({
       ...scale.glow,
       source: 'pitch-class',
-      modulation: DEFAULT_ANALYSIS_GLOW_MODULATION,
+      intensity: 1,
       outsideScale: outside(
         Object.freeze({
           lightnessScale: DEFAULT_ANALYSIS_OUTSIDE_LIGHTNESS_RATIO,
@@ -586,7 +581,7 @@ export function createAppearanceProfiles(): AppearanceProfiles {
 
 export function createDefaultAppConfig(): AppConfig {
   return Object.freeze({
-    version: 5,
+    version: 6,
     preferences: Object.freeze({
       headAfterInsert: DEFAULT_HEAD_AFTER_INSERT,
       snapEnabled: DEFAULT_SNAP_ENABLED,

@@ -117,6 +117,97 @@ describe('C10 target-specific pure style resolution', () => {
       expect(unchanged.value.fill).toEqual(result.value.fill);
   });
 
+  test('mixes L and C in OKLCH with hue from an achromatic endpoint and source alpha', () => {
+    const source = deepFreeze({ l: 0.8, c: 0.1, h: 350, alpha: 0.6 });
+    const appearance = configured({
+      themeOverrides: {
+        colors: { intensityBase: { l: 0.2, c: 0, h: 90, alpha: 1 } },
+      },
+      keyboard: { source: 'solid', solidColor: source, intensity: 0.5 },
+    });
+    const result = resolveSurfaceStyle(
+      deepFreeze({ pitchClass: 0, inScale: true }),
+      'keyboard',
+      appearance,
+    );
+    expect(result).toMatchObject({
+      ok: true,
+      value: { fill: { l: 0.5, c: 0.05, h: 350, alpha: 0.6 } },
+    });
+  });
+
+  test('uses neutral theme-specific intensity bases near each canvas background', () => {
+    const dark = configured();
+    const light = configured({ themePreset: 'light' });
+    expect(dark.theme.colors.intensityBase).toEqual({
+      l: 0.17,
+      c: 0,
+      h: 0,
+      alpha: 1,
+    });
+    expect(light.theme.colors.intensityBase).toEqual({
+      l: 0.97,
+      c: 0,
+      h: 0,
+      alpha: 1,
+    });
+  });
+
+  test('uses the shorter hue arc across zero and the source hue when both colors are achromatic', () => {
+    const wrapping = configured({
+      themeOverrides: {
+        colors: { intensityBase: { l: 0.2, c: 0.1, h: 350, alpha: 1 } },
+      },
+      keyboard: {
+        source: 'solid',
+        solidColor: { l: 0.8, c: 0.1, h: 10, alpha: 0.7 },
+        intensity: 0.5,
+      },
+    });
+    const achromatic = configured({
+      themeOverrides: {
+        colors: { intensityBase: { l: 0.2, c: 0, h: 90, alpha: 1 } },
+      },
+      keyboard: {
+        source: 'solid',
+        solidColor: { l: 0.8, c: 0, h: 257, alpha: 0.4 },
+        intensity: 0.5,
+      },
+    });
+    const wrapResult = resolveSurfaceStyle(
+      deepFreeze({ pitchClass: 0, inScale: true }),
+      'keyboard',
+      wrapping,
+    );
+    const achromaticResult = resolveSurfaceStyle(
+      deepFreeze({ pitchClass: 0, inScale: true }),
+      'keyboard',
+      achromatic,
+    );
+    expect(wrapResult.ok && wrapResult.value.fill.h).toBe(0);
+    expect(achromaticResult.ok && achromaticResult.value.fill.h).toBe(257);
+  });
+
+  test('intensity endpoints preserve the source and use the theme base exactly', () => {
+    const source = deepFreeze({ l: 0.81, c: 0.13, h: 33, alpha: 0.4 });
+    const base = deepFreeze({ l: 0.19, c: 0, h: 100, alpha: 0.9 });
+    for (const [intensity, expected] of [
+      [0, { ...base, alpha: source.alpha }],
+      [1, source],
+    ] as const) {
+      const appearance = configured({
+        themeOverrides: { colors: { intensityBase: base } },
+        keyboard: { source: 'solid', solidColor: source, intensity },
+      });
+      const result = resolveSurfaceStyle(
+        deepFreeze({ pitchClass: 0, inScale: true }),
+        'keyboard',
+        appearance,
+      );
+      expect(result.ok && result.value.fill).toEqual(expected);
+    }
+  });
+
   test('resolves row background independently and applies scale adjustment once', () => {
     const source = deepFreeze({ l: 0.42, c: 0.12, h: 218, alpha: 0.5 });
     const appearance = configured({
@@ -211,17 +302,13 @@ describe('C10 target-specific pure style resolution', () => {
     }
   });
 
-  test('applies modulation and outside-scale adjustment in sequence without changing hue or alpha', () => {
+  test('mixes source with theme intensity base before outside-scale adjustment', () => {
     const color = deepFreeze({ l: 0.6, c: 0.12, h: 218, alpha: 0.7 });
     const appearance = configured({
       keyboard: {
         source: 'solid',
         solidColor: color,
-        modulation: {
-          lightnessScale: 0.5,
-          lightnessOffset: 0.1,
-          chromaScale: 0.5,
-        },
+        intensity: 0.5,
         outsideScale: {
           enabled: true,
           modulation: {
@@ -239,18 +326,13 @@ describe('C10 target-specific pure style resolution', () => {
     );
     expect(result.ok).toBe(true);
     if (result.ok) {
-      expect(result.value.fill.l).toBeCloseTo(0.15, 14);
+      expect(result.value.fill.l).toBeCloseTo(0.1425, 14);
       expect(result.value.fill).toMatchObject({ c: 0.03, h: 218, alpha: 0.7 });
     }
   });
 
-  test('bypasses disabled normal modulation and applies outside-scale adjustment independently', () => {
+  test('intensity one preserves source and applies outside-scale adjustment independently', () => {
     const color = deepFreeze({ l: 0.6, c: 0.12, h: 218, alpha: 0.7 });
-    const modulation = deepFreeze({
-      lightnessScale: 0.1,
-      lightnessOffset: -0.5,
-      chromaScale: 0.1,
-    });
     const outside = deepFreeze({
       lightnessScale: 0.5,
       lightnessOffset: -0.05,
@@ -260,36 +342,31 @@ describe('C10 target-specific pure style resolution', () => {
       keyboard: {
         source: 'solid',
         solidColor: color,
-        modulationEnabled: false,
-        modulation,
+        intensity: 1,
         outsideScale: { enabled: true, modulation: outside },
       },
       tonnetz: {
         source: 'solid',
         solidColor: color,
-        modulationEnabled: false,
-        modulation,
+        intensity: 1,
         outsideScale: { enabled: true, modulation: outside },
       },
       background: {
         source: 'solid',
         solidColor: color,
-        modulationEnabled: false,
-        modulation,
+        intensity: 1,
         outsideScale: { enabled: true, modulation: outside },
       },
       notes: {
         source: 'solid',
         solidColor: color,
-        modulationEnabled: false,
-        modulation,
+        intensity: 1,
         outsideScale: { enabled: true, modulation: outside },
       },
       glow: {
         source: 'solid',
         solidColor: color,
-        modulationEnabled: false,
-        modulation,
+        intensity: 1,
         outsideScale: { enabled: true, modulation: outside },
       },
     });
@@ -347,12 +424,12 @@ describe('C10 target-specific pure style resolution', () => {
       expect(outsideNoteStyle.value.fill).toMatchObject({ l: 0.25, c: 0.06 });
   });
 
-  test('clamps transformed lightness to the OKLCH range', () => {
+  test('keeps exact source color at intensity one', () => {
     const appearance = configured({
       keyboard: {
         source: 'solid',
         solidColor: { l: 0.9, c: 0.02, h: 260, alpha: 1 },
-        modulation: { lightnessScale: 2, lightnessOffset: 1, chromaScale: 1 },
+        intensity: 1,
       },
     });
     const result = resolveSurfaceStyle(
@@ -361,7 +438,8 @@ describe('C10 target-specific pure style resolution', () => {
       appearance,
     );
     expect(result.ok).toBe(true);
-    if (result.ok) expect(result.value.fill.l).toBe(1);
+    if (result.ok)
+      expect(result.value.fill).toEqual({ l: 0.9, c: 0.02, h: 260, alpha: 1 });
   });
 
   test('uses contrast labels and selection emphasis while exposing note opacity', () => {
@@ -423,28 +501,51 @@ describe('C10 target-specific pure style resolution', () => {
     }
   });
 
-  test('analysis profile separates glow lightness from the idle node across themes and scale membership', () => {
+  test('analysis profile keeps glow with notes, contrasts the tonnetz, and preserves the standard keyboard', () => {
     const profiles = createAppearanceProfiles();
     const profile = resolveAppearanceProfile(
       'pitch-class',
       profiles,
       defaults.appearance,
     );
-    expect(profile.ok).toBe(true);
-    if (!profile.ok) return;
+    const standardProfile = resolveAppearanceProfile(
+      'scale',
+      profiles,
+      defaults.appearance,
+    );
+    expect(profile.ok && standardProfile.ok).toBe(true);
+    if (!profile.ok || !standardProfile.ok) return;
     for (const themePreset of ['dark', 'light'] as const) {
       const applied = applyConfigPatch(
         defaults,
         deepFreeze({ appearance: { ...profile.value, themePreset } }),
       );
-      expect(applied.ok).toBe(true);
-      if (!applied.ok) continue;
+      const standardApplied = applyConfigPatch(
+        defaults,
+        deepFreeze({ appearance: { ...standardProfile.value, themePreset } }),
+      );
+      expect(applied.ok && standardApplied.ok).toBe(true);
+      if (!applied.ok || !standardApplied.ok) continue;
       const appearance = resolveAppearance(applied.value.appearance, themes);
+      const standardAppearance = resolveAppearance(
+        standardApplied.value.appearance,
+        themes,
+      );
       for (const inScale of [true, false]) {
         for (const velocity of [1, 127]) {
-          const surface = resolveSurfaceStyle(
+          const keyboard = resolveSurfaceStyle(
             deepFreeze({ pitchClass: 0, inScale }),
             'keyboard',
+            appearance,
+          );
+          const standardKeyboard = resolveSurfaceStyle(
+            deepFreeze({ pitchClass: 0, inScale }),
+            'keyboard',
+            standardAppearance,
+          );
+          const tonnetz = resolveSurfaceStyle(
+            deepFreeze({ pitchClass: 0, inScale }),
+            'tonnetz',
             appearance,
           );
           const glowing = resolveGlowStyle(
@@ -460,13 +561,28 @@ describe('C10 target-specific pure style resolution', () => {
             }),
             appearance,
           );
-          expect(surface.ok && glowing.ok && noteStyle.ok).toBe(true);
-          if (surface.ok && glowing.ok && noteStyle.ok) {
-            expect(glowing.value.fill.l - surface.value.fill.l).toBeGreaterThan(
-              0.1,
+          expect(
+            keyboard.ok &&
+              standardKeyboard.ok &&
+              tonnetz.ok &&
+              glowing.ok &&
+              noteStyle.ok,
+          ).toBe(true);
+          if (
+            keyboard.ok &&
+            standardKeyboard.ok &&
+            tonnetz.ok &&
+            glowing.ok &&
+            noteStyle.ok
+          ) {
+            expect(keyboard.value).toEqual(standardKeyboard.value);
+            expect(tonnetz.value.fill.l).toBeCloseTo(
+              themePreset === 'dark' ? 0.341 : 0.901,
+              14,
             );
+            expect(glowing.value.fill).toEqual(noteStyle.value.fill);
             expect(
-              glowing.value.fill.l - noteStyle.value.fill.l,
+              Math.abs(glowing.value.fill.l - tonnetz.value.fill.l),
             ).toBeGreaterThan(0.1);
           }
         }
@@ -695,51 +811,27 @@ describe('C10 target-specific pure style resolution', () => {
       error: { code: 'InvalidColor' },
     });
 
-    const overflow = deepFreeze({
-      l: 0.5,
-      c: Number.MAX_VALUE,
-      h: 10,
-      alpha: 1,
-    });
-    const accepted = applyConfigPatch(
+    const invalidPatch = applyConfigPatch(
       defaults,
-      deepFreeze({
-        appearance: {
-          notes: {
-            source: 'solid',
-            solidColor: overflow,
-            modulation: {
-              lightnessScale: 1,
-              lightnessOffset: 0,
-              chromaScale: 2,
-            },
-          },
-        },
-      }),
+      deepFreeze({ appearance: { notes: { intensity: Number.NaN } } }),
     );
-    expect(accepted).toMatchObject({
+    expect(invalidPatch).toMatchObject({
       ok: false,
       error: expect.arrayContaining([
         expect.objectContaining({
-          path: 'appearance.notes.modulation',
+          path: 'appearance.notes.intensity',
           code: 'InvalidValue',
         }),
       ]),
     });
-    const projectTrack = deepFreeze({
-      ...configured({
-        notes: {
-          modulation: { lightnessScale: 1, lightnessOffset: 0, chromaScale: 2 },
-        },
-      }),
-      notes: {
-        ...configured().notes,
-        modulation: { lightnessScale: 1, lightnessOffset: 0, chromaScale: 2 },
-      },
+    const invalidAppearance = deepFreeze({
+      ...configured(),
+      notes: { ...configured().notes, intensity: Number.POSITIVE_INFINITY },
     }) as unknown as ResolvedAppearance;
-    expect(
-      resolveNoteStyle(note({ trackColor: overflow }), projectTrack),
-    ).toMatchObject({ ok: false, error: { code: 'InvalidColor' } });
+    expect(resolveNoteStyle(note(), invalidAppearance)).toMatchObject({
+      ok: false,
+      error: { code: 'InvalidStyleInput' },
+    });
   });
 
   test('returns frozen DTOs and keeps caller-owned input unchanged', () => {
@@ -760,5 +852,26 @@ describe('C10 target-specific pure style resolution', () => {
       expect(Object.isFrozen(result.value.fill)).toBe(true);
       expect(Object.isFrozen(result.value.outline)).toBe(true);
     }
+  });
+
+  test('returns a Result error for a missing or malformed intensity base', () => {
+    const valid = configured();
+    const invalid = deepFreeze({
+      ...valid,
+      theme: {
+        ...valid.theme,
+        colors: {
+          ...valid.theme.colors,
+          intensityBase: { l: Number.NaN, c: 0, h: 0, alpha: 1 },
+        },
+      },
+    }) as unknown as ResolvedAppearance;
+    expect(
+      resolveSurfaceStyle(
+        deepFreeze({ pitchClass: 0, inScale: true }),
+        'keyboard',
+        invalid,
+      ),
+    ).toMatchObject({ ok: false, error: { code: 'InvalidStyleInput' } });
   });
 });

@@ -3,6 +3,7 @@ import type { Result, Track } from '../../core/model';
 import { normalizeHue, parseOklchValue } from './appearance';
 import type {
   AppearanceTarget,
+  ColorModulation,
   GlowStyle,
   GlowStyleInput,
   NoteStyle,
@@ -32,7 +33,7 @@ function copy(color: OklchValue): OklchValue {
 }
 function validModulation(value: unknown): boolean {
   if (value === null || typeof value !== 'object') return false;
-  const m = value as ResolvedAppearance['keyboard']['modulation'];
+  const m = value as ColorModulation;
   return (
     Number.isFinite(m.lightnessScale) &&
     m.lightnessScale >= 0 &&
@@ -52,6 +53,7 @@ function invalidAppearance(a: ResolvedAppearance): boolean {
     typeof a.theme !== 'object' ||
     !a.theme.colors ||
     typeof a.theme.colors !== 'object' ||
+    parseOklchValue(a.theme.colors.intensityBase) === null ||
     !a.pitchClassColors ||
     !a.solidColors ||
     !['dark', 'light'].includes(a.themePreset) ||
@@ -66,17 +68,13 @@ function invalidAppearance(a: ResolvedAppearance): boolean {
 function validTarget(
   prefs:
     | ResolvedAppearance['keyboard']
+    | ResolvedAppearance['background']
     | ResolvedAppearance['notes']
     | ResolvedAppearance['glow'],
   sourceOptions: readonly string[],
 ): boolean {
   if (!prefs || typeof prefs !== 'object') return false;
-  if (
-    !prefs.outsideScale ||
-    typeof prefs.outsideScale !== 'object' ||
-    !prefs.modulation ||
-    typeof prefs.modulation !== 'object'
-  )
+  if (!prefs.outsideScale || typeof prefs.outsideScale !== 'object')
     return false;
   if (
     !sourceOptions.includes(prefs.source) ||
@@ -84,10 +82,18 @@ function validTarget(
     prefs.opacity < 0 ||
     prefs.opacity > 1 ||
     (prefs.solidColor !== null && parseOklchValue(prefs.solidColor) === null) ||
-    typeof prefs.modulationEnabled !== 'boolean' ||
-    !validModulation(prefs.modulation) ||
+    !Number.isFinite(prefs.intensity) ||
+    prefs.intensity < 0 ||
+    prefs.intensity > 1 ||
     typeof prefs.outsideScale.enabled !== 'boolean' ||
     !validModulation(prefs.outsideScale.modulation)
+  )
+    return false;
+  if (
+    'blackKey' in prefs &&
+    (!prefs.blackKey ||
+      typeof prefs.blackKey.enabled !== 'boolean' ||
+      !validModulation(prefs.blackKey.modulation))
   )
     return false;
   if (
@@ -137,7 +143,7 @@ function validTarget(
 }
 function modulate(
   color: OklchValue,
-  modulation: ResolvedAppearance['keyboard']['modulation'],
+  modulation: ColorModulation,
 ): OklchValue | null {
   if (!validModulation(modulation)) return null;
   const l = Math.max(
@@ -151,6 +157,26 @@ function modulate(
   return Number.isFinite(l) && Number.isFinite(c)
     ? copy({ ...color, l, c })
     : null;
+}
+function mixIntensity(
+  source: OklchValue,
+  base: OklchValue,
+  intensity: number,
+): OklchValue {
+  if (intensity === 1) return source;
+  if (intensity === 0) return copy({ ...base, alpha: source.alpha });
+  const bothAchromatic = source.c === 0 && base.c === 0;
+  const sourceHue = source.c === 0 ? base.h : source.h;
+  const baseHue = base.c === 0 ? source.h : base.h;
+  const delta = ((sourceHue - baseHue + 540) % 360) - 180;
+  return copy({
+    l: base.l + (source.l - base.l) * intensity,
+    c: base.c + (source.c - base.c) * intensity,
+    h: bothAchromatic
+      ? normalizeHue(source.h)
+      : normalizeHue(baseHue + delta * intensity),
+    alpha: source.alpha,
+  });
 }
 function sourceColor(
   pc: number,
@@ -228,22 +254,38 @@ export function resolveSurfaceStyle(
   const prefs = appearance[target];
   if (!validTarget(prefs, ['solid', 'pitch-class']))
     return err(failure('InvalidStyleInput', '対象別配色設定が不正です。'));
+  if (
+    !prefs.blackKey ||
+    typeof prefs.blackKey.enabled !== 'boolean' ||
+    !validModulation(prefs.blackKey.modulation)
+  )
+    return err(failure('InvalidStyleInput', '対象別配色設定が不正です。'));
   if (!validLabelColors(appearance))
     return err(failure('InvalidColor', '文字色が不正です。'));
   const base = sourceColor(input.pitchClass, prefs.source, target, appearance);
   if (
     base === null ||
     parseOklchValue(base) === null ||
-    !validModulation(prefs.modulation) ||
+    !Number.isFinite(prefs.intensity) ||
+    prefs.intensity < 0 ||
+    prefs.intensity > 1 ||
     !Number.isFinite(prefs.opacity) ||
     prefs.opacity < 0 ||
     prefs.opacity > 1
   )
     return err(failure('InvalidColor', '基準色または配色設定が不正です。'));
-  const transformed = prefs.modulationEnabled
-    ? modulate(base, prefs.modulation)
-    : base;
-  const fill = transformed && applyOutside(transformed, input.inScale, prefs);
+  const transformed = mixIntensity(
+    base,
+    appearance.theme.colors.intensityBase,
+    prefs.intensity,
+  );
+  const outside =
+    transformed && applyOutside(transformed, input.inScale, prefs);
+  const fill = outside
+    ? prefs.blackKey.enabled && [1, 3, 6, 8, 10].includes(input.pitchClass)
+      ? modulate(outside, prefs.blackKey.modulation)
+      : outside
+    : null;
   if (!fill) return err(failure('InvalidColor', '変調後の基準色が不正です。'));
   return ok(
     Object.freeze({
@@ -273,15 +315,19 @@ export function resolveRowStyle(
   if (
     !base ||
     parseOklchValue(base) === null ||
-    !validModulation(prefs.modulation) ||
+    !Number.isFinite(prefs.intensity) ||
+    prefs.intensity < 0 ||
+    prefs.intensity > 1 ||
     !Number.isFinite(prefs.opacity) ||
     prefs.opacity < 0 ||
     prefs.opacity > 1
   )
     return err(failure('InvalidColor', '背景色または配色設定が不正です。'));
-  const transformed = prefs.modulationEnabled
-    ? modulate(base, prefs.modulation)
-    : base;
+  const transformed = mixIntensity(
+    base,
+    appearance.theme.colors.intensityBase,
+    prefs.intensity,
+  );
   const fill = transformed && applyOutside(transformed, input.inScale, prefs);
   return fill
     ? ok(Object.freeze({ fill, opacity: prefs.opacity }))
@@ -354,9 +400,11 @@ function resolveColor(
     prefs.velocity.minLightnessRatio > 1
   )
     return err(failure('InvalidStyleInput', 'ベロシティ設定が不正です。'));
-  const transformed = prefs.modulationEnabled
-    ? modulate(color, prefs.modulation)
-    : color;
+  const transformed = mixIntensity(
+    color,
+    appearance.theme.colors.intensityBase,
+    prefs.intensity,
+  );
   const fill = transformed && applyOutside(transformed, input.inScale, prefs);
   return fill
     ? ok(fill)

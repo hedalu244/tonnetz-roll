@@ -2,13 +2,18 @@ import { describe, expect, test } from 'vitest';
 import {
   applyConfigPatch,
   resolveAppearance,
+  resolveAppearanceProfile,
   resolveConfig,
   resolveGlowStyle,
   resolveNoteStyle,
   resolveRowStyle,
   resolveSurfaceStyle,
 } from '../../src/application/config';
-import type { ConfigPatch, NoteStyleInput } from '../../src/application/config';
+import type {
+  AppearanceProfiles,
+  ConfigPatch,
+  NoteStyleInput,
+} from '../../src/application/config';
 import {
   createDefaultAppConfig,
   createAppearanceProfiles,
@@ -57,6 +62,56 @@ describe('C10対象別の配色契約', () => {
     expect(appearance.solidColors.keyboard).toEqual(
       themes.dark.colors.idleSurface,
     );
+    const scaleProfile = resolveAppearanceProfile(
+      'scale',
+      profiles,
+      defaults.appearance,
+    );
+    const analysisProfile = resolveAppearanceProfile(
+      'pitch-class',
+      profiles,
+      defaults.appearance,
+    );
+    expect(scaleProfile.ok && analysisProfile.ok).toBe(true);
+    if (scaleProfile.ok && analysisProfile.ok) {
+      expect(analysisProfile.value.keyboard).toEqual(
+        scaleProfile.value.keyboard,
+      );
+      expect(analysisProfile.value.tonnetz.blackKey.enabled).toBe(false);
+      expect(analysisProfile.value.tonnetz.outsideScale.enabled).toBe(false);
+      expect(analysisProfile.value.glow.intensity).toBe(1);
+      for (const profile of [scaleProfile.value, analysisProfile.value])
+        for (const target of [
+          'keyboard',
+          'tonnetz',
+          'background',
+          'notes',
+          'glow',
+        ] as const) {
+          expect(profile[target].outsideScale.modulation.lightnessOffset).toBe(
+            0,
+          );
+          if (target === 'keyboard' || target === 'tonnetz')
+            expect(profile[target].blackKey.modulation.lightnessOffset).toBe(0);
+        }
+      const analysis = resolveAppearance(
+        deepFreeze({ ...defaults.appearance, ...analysisProfile.value }),
+        themes,
+      );
+      const tonnetz = resolveSurfaceStyle(
+        deepFreeze({ pitchClass: 0, inScale: true }),
+        'tonnetz',
+        analysis,
+      );
+      expect(tonnetz.ok && tonnetz.value.fill.l).toBeCloseTo(0.341);
+      const note = resolveNoteStyle(noteInput({ pitchClass: 0 }), analysis);
+      const glow = resolveGlowStyle(
+        deepFreeze({ ...noteInput({ pitchClass: 0 }), level: 'active' }),
+        analysis,
+      );
+      expect(note.ok && glow.ok).toBe(true);
+      if (note.ok && glow.ok) expect(glow.value.fill).toEqual(note.value.fill);
+    }
   });
 
   test('one target opts into the default pitch palette without changing other targets', () => {
@@ -121,6 +176,131 @@ describe('C10対象別の配色契約', () => {
     expect(resolveSurfaceStyle(input, 'keyboard', changed)).toEqual(
       resolveSurfaceStyle(input, 'keyboard', base),
     );
+  });
+
+  test('鍵盤とトネッツの黒鍵調整は固定PCだけに適用し、スケール外調整と重なる', () => {
+    const base = deepFreeze({
+      ...defaults.appearance,
+      keyboard: {
+        ...defaults.appearance.keyboard,
+        solidColor: { l: 0.8, c: 0.1, h: 30, alpha: 1 },
+        outsideScale: {
+          enabled: true,
+          modulation: {
+            lightnessScale: 0.8,
+            lightnessOffset: 0,
+            chromaScale: 1,
+          },
+        },
+        blackKey: {
+          enabled: true,
+          modulation: {
+            lightnessScale: 0.5,
+            lightnessOffset: 0,
+            chromaScale: 1,
+          },
+        },
+      },
+      tonnetz: {
+        ...defaults.appearance.tonnetz,
+        solidColor: { l: 0.8, c: 0.1, h: 30, alpha: 1 },
+        outsideScale: {
+          enabled: true,
+          modulation: {
+            lightnessScale: 0.8,
+            lightnessOffset: 0,
+            chromaScale: 1,
+          },
+        },
+        blackKey: {
+          enabled: true,
+          modulation: {
+            lightnessScale: 0.5,
+            lightnessOffset: 0,
+            chromaScale: 1,
+          },
+        },
+      },
+    });
+    const appearance = resolveAppearance(base, themes);
+    for (const target of ['keyboard', 'tonnetz'] as const) {
+      const blackInScale = resolveSurfaceStyle(
+        deepFreeze({ pitchClass: 1, inScale: true }),
+        target,
+        appearance,
+      );
+      const blackOutOfScale = resolveSurfaceStyle(
+        deepFreeze({ pitchClass: 1, inScale: false }),
+        target,
+        appearance,
+      );
+      const white = resolveSurfaceStyle(
+        deepFreeze({ pitchClass: 0, inScale: false }),
+        target,
+        appearance,
+      );
+      expect(blackInScale.ok && blackOutOfScale.ok && white.ok).toBe(true);
+      if (!blackInScale.ok || !blackOutOfScale.ok || !white.ok) continue;
+      expect(blackInScale.value.fill.l).toBeCloseTo(0.4);
+      expect(blackOutOfScale.value.fill.l).toBeCloseTo(0.32);
+      expect(white.value.fill.l).toBeCloseTo(0.64);
+      for (const pitchClass of [1, 3, 6, 8, 10]) {
+        const style = resolveSurfaceStyle(
+          deepFreeze({ pitchClass, inScale: true }),
+          target,
+          appearance,
+        );
+        expect(style.ok && style.value.fill.l).toBeCloseTo(0.4);
+      }
+      const withoutScaleAdjustment = resolveAppearance(
+        deepFreeze({
+          ...base,
+          [target]: {
+            ...base[target],
+            outsideScale: { ...base[target].outsideScale, enabled: false },
+          },
+        }),
+        themes,
+      );
+      const blackIn = resolveSurfaceStyle(
+        deepFreeze({ pitchClass: 1, inScale: true }),
+        target,
+        withoutScaleAdjustment,
+      );
+      const blackOut = resolveSurfaceStyle(
+        deepFreeze({ pitchClass: 1, inScale: false }),
+        target,
+        withoutScaleAdjustment,
+      );
+      expect(blackIn).toEqual(blackOut);
+    }
+  });
+
+  test('黒鍵設定が欠けた配色プリセットを拒否する', () => {
+    const profiles = createAppearanceProfiles();
+    for (const blackKey of [{}, { enabled: true }]) {
+      const broken = deepFreeze({
+        ...profiles,
+        scale: {
+          ...profiles.scale,
+          keyboard: { ...profiles.scale.keyboard, blackKey },
+        },
+      }) as unknown as AppearanceProfiles;
+      const result = resolveAppearanceProfile(
+        'scale',
+        broken,
+        defaults.appearance,
+      );
+      expect(result.ok).toBe(false);
+      if (result.ok) continue;
+      expect(result.error.map(({ path }) => path)).toContain(
+        'keyboard.blackKey.modulation',
+      );
+      if (!('enabled' in blackKey))
+        expect(result.error.map(({ path }) => path)).toContain(
+          'keyboard.blackKey.enabled',
+        );
+    }
   });
 
   test('未参照PC色を変えても単色とトラック色の描画値は変わらない', () => {

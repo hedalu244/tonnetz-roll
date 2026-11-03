@@ -102,7 +102,7 @@ export type UserPreferences = Readonly<{
 }>;
 
 export type AppConfig = Readonly<{
-  version: 5;
+  version: 6;
   preferences: UserPreferences;
   keymap: Keymap;
   appearance: AppearancePreferences;
@@ -184,6 +184,7 @@ export type TrackPalette = readonly [
 export type ThemePreset = 'dark' | 'light';
 export type ThemeColorToken =
   | 'background'
+  | 'intensityBase'
   | 'surface'
   | 'text'
   | 'mutedText'
@@ -233,6 +234,10 @@ export type ScaleColorAdjustment = Readonly<{
   enabled: boolean;
   modulation: ColorModulation;
 }>;
+export type BlackKeyColorAdjustment = Readonly<{
+  enabled: boolean;
+  modulation: ColorModulation;
+}>;
 export type VelocityPreferences = Readonly<{
   mode: VelocityMode;
   minLightnessRatio: number;
@@ -240,11 +245,13 @@ export type VelocityPreferences = Readonly<{
 export type ColorStylePreferences<Source extends NoteColorSource> = Readonly<{
   source: Source;
   solidColor: OklchValue | null;
-  modulationEnabled: boolean;
-  modulation: ColorModulation;
+  intensity: number;
   outsideScale: ScaleColorAdjustment;
   opacity: number;
 }>;
+export type SurfaceColorPreferences<Source extends SurfaceColorSource> =
+  ColorStylePreferences<Source> &
+    Readonly<{ blackKey: BlackKeyColorAdjustment }>;
 export type NoteColorPreferences = ColorStylePreferences<NoteColorSource> &
   Readonly<{
     velocity: VelocityPreferences;
@@ -260,8 +267,8 @@ export type AppearancePreferences = Readonly<{
   themePreset: ThemePreset;
   themeOverrides: ThemeOverrides;
   pitchClassColors: PitchClassPalette;
-  keyboard: ColorStylePreferences<SurfaceColorSource>;
-  tonnetz: ColorStylePreferences<SurfaceColorSource>;
+  keyboard: SurfaceColorPreferences<SurfaceColorSource>;
+  tonnetz: SurfaceColorPreferences<SurfaceColorSource>;
   background: ColorStylePreferences<SurfaceColorSource>;
   notes: NoteColorPreferences;
   glow: GlowColorPreferences;
@@ -278,8 +285,7 @@ export type AppearanceProfiles = Readonly<
 export type ColorStylePatch<Source extends NoteColorSource> = Readonly<{
   source?: Source;
   solidColor?: OklchValue | null;
-  modulationEnabled?: boolean;
-  modulation?: ColorModulation;
+  intensity?: number;
   outsideScale?: Readonly<Partial<ScaleColorAdjustment>>;
   opacity?: number;
 }>;
@@ -298,12 +304,17 @@ export type AppearancePatch = Readonly<{
   themePreset?: ThemePreset;
   themeOverrides?: ThemeOverrides;
   pitchClassColors?: PitchClassPalette;
-  keyboard?: ColorStylePatch<SurfaceColorSource>;
-  tonnetz?: ColorStylePatch<SurfaceColorSource>;
+  keyboard?: SurfaceColorPatch<SurfaceColorSource>;
+  tonnetz?: SurfaceColorPatch<SurfaceColorSource>;
   background?: ColorStylePatch<SurfaceColorSource>;
   notes?: NoteColorPatch;
   glow?: GlowColorPatch;
 }>;
+export type SurfaceColorPatch<Source extends SurfaceColorSource> =
+  ColorStylePatch<Source> &
+    Readonly<{
+      blackKey?: Readonly<Partial<BlackKeyColorAdjustment>>;
+    }>;
 
 export type ThemePresets = Readonly<Record<ThemePreset, ThemeConfig>>;
 export type ResolvedAppearance = Readonly<{
@@ -311,8 +322,8 @@ export type ResolvedAppearance = Readonly<{
   themeOverrides: ThemeOverrides;
   theme: ThemeConfig;
   pitchClassColors: PitchClassPalette;
-  keyboard: ColorStylePreferences<SurfaceColorSource>;
-  tonnetz: ColorStylePreferences<SurfaceColorSource>;
+  keyboard: SurfaceColorPreferences<SurfaceColorSource>;
+  tonnetz: SurfaceColorPreferences<SurfaceColorSource>;
   background: ColorStylePreferences<SurfaceColorSource>;
   notes: NoteColorPreferences;
   glow: GlowColorPreferences;

@@ -70,7 +70,7 @@ test('custom sound colors keep source, swatch, and reset on one row', async ({
   }
 });
 
-test('sound color adjustment toggle and disclosure share a row', async ({
+test('sound intensity and outside-scale disclosure fit their rows', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 320, height: 720 });
@@ -82,89 +82,88 @@ test('sound color adjustment toggle and disclosure share a row', async ({
 
   for (const targetName of targetNames) {
     const card = dialog.getByRole('group', { name: targetName, exact: true });
-    for (const [index, adjustment] of [
-      { checkboxName: `${targetName}の色を調整`, summaryName: '色を調整' },
-      {
-        checkboxName: `${targetName}のスケール外の色を調整`,
-        summaryName: 'スケール外の色を調整',
-      },
-    ].entries()) {
-      const pair = card.locator('.appearance-adjustment-pair').nth(index);
-      const checkbox = pair.getByRole('checkbox', {
-        name: adjustment.checkboxName,
-      });
-      const details = pair.locator('details');
-      const summary = details.locator('summary');
-      await expect(summary).toHaveText(adjustment.summaryName);
-      await expect(pair.locator('> .appearance-checkbox-field')).toHaveText('');
-      await expect(details).not.toHaveAttribute('open', '');
-      const before = await summary.boundingBox();
-      const wasChecked = await checkbox.isChecked();
-      expect(before).not.toBeNull();
-      const cardTopBefore = await card.evaluate(
-        (element) => element.getBoundingClientRect().top,
-      );
-      const summaryOffsetBefore = before!.y - cardTopBefore;
-      const summaryCenter = before!.y + before!.height / 2;
-      const checkboxBounds = await checkbox.boundingBox();
-      expect(checkboxBounds).not.toBeNull();
-      const checkboxCenter = checkboxBounds!.y + checkboxBounds!.height / 2;
-      expect(Math.abs(summaryCenter - checkboxCenter)).toBeLessThanOrEqual(1);
+    const intensity = card.getByRole('slider', {
+      name: `${targetName}の強度`,
+    });
+    await expect(intensity).toHaveAttribute('min', '0');
+    await expect(intensity).toHaveAttribute('max', '1');
+    await expect(intensity).toBeVisible();
 
-      await checkbox.click();
-      await expect(details).not.toHaveAttribute('open', '');
-      await expect(checkbox).toHaveJSProperty('checked', !wasChecked);
-      await summary.click();
-      await expect(details).toHaveAttribute('open', '');
-      const contentBounds = await details
-        .locator('.appearance-adjustment-content')
-        .boundingBox();
-      const rangeBounds = await details
-        .locator('.appearance-range-control')
-        .evaluateAll((elements) =>
-          elements.map((element) => {
-            const bounds = element.getBoundingClientRect();
-            return { left: bounds.left, right: bounds.right };
-          }),
-        );
-      const dialogBounds = await dialog.boundingBox();
-      const dialogDimensions = await dialog.evaluate((element) => ({
-        width: element.clientWidth,
-        scrollWidth: element.scrollWidth,
-      }));
-      expect(contentBounds).not.toBeNull();
-      expect(dialogBounds).not.toBeNull();
-      const expandedSummaryBounds = await summary.boundingBox();
-      const cardTopAfter = await card.evaluate(
-        (element) => element.getBoundingClientRect().top,
+    const pair = card.locator('.appearance-adjustment-pair').first();
+    const checkbox = pair.getByRole('checkbox', {
+      name: `${targetName}のスケール外の色を調整`,
+    });
+    const details = pair.locator('details');
+    const summary = details.locator('summary');
+    await expect(summary).toHaveText('スケール外の色を調整');
+    await expect(pair.locator('> .appearance-checkbox-field')).toHaveText('');
+    await expect(details).not.toHaveAttribute('open', '');
+    const before = await summary.boundingBox();
+    const wasChecked = await checkbox.isChecked();
+    expect(before).not.toBeNull();
+    const cardTopBefore = await card.evaluate(
+      (element) => element.getBoundingClientRect().top,
+    );
+    const summaryOffsetBefore = before!.y - cardTopBefore;
+    const summaryCenter = before!.y + before!.height / 2;
+    const checkboxBounds = await checkbox.boundingBox();
+    expect(checkboxBounds).not.toBeNull();
+    const checkboxCenter = checkboxBounds!.y + checkboxBounds!.height / 2;
+    expect(Math.abs(summaryCenter - checkboxCenter)).toBeLessThanOrEqual(1);
+
+    await checkbox.click();
+    await expect(details).not.toHaveAttribute('open', '');
+    await expect(checkbox).toHaveJSProperty('checked', !wasChecked);
+    await summary.click();
+    await expect(details).toHaveAttribute('open', '');
+    const contentBounds = await details
+      .locator('.appearance-adjustment-content')
+      .boundingBox();
+    const rangeBounds = await details
+      .locator('.appearance-range-control')
+      .evaluateAll((elements) =>
+        elements.map((element) => {
+          const bounds = element.getBoundingClientRect();
+          return { left: bounds.left, right: bounds.right };
+        }),
       );
-      const expandedCheckboxBounds = await checkbox.boundingBox();
-      expect(expandedSummaryBounds).not.toBeNull();
-      expect(
-        Math.abs(expandedSummaryBounds!.y - cardTopAfter - summaryOffsetBefore),
-      ).toBeLessThanOrEqual(1);
-      expect(expandedCheckboxBounds).not.toBeNull();
-      expect(
-        Math.abs(
-          expandedSummaryBounds!.y +
-            expandedSummaryBounds!.height / 2 -
-            (expandedCheckboxBounds!.y + expandedCheckboxBounds!.height / 2),
-        ),
-      ).toBeLessThanOrEqual(1);
-      expect(contentBounds!.x + contentBounds!.width).toBeLessThanOrEqual(
+    const dialogBounds = await dialog.boundingBox();
+    const dialogDimensions = await dialog.evaluate((element) => ({
+      width: element.clientWidth,
+      scrollWidth: element.scrollWidth,
+    }));
+    expect(contentBounds).not.toBeNull();
+    expect(dialogBounds).not.toBeNull();
+    const expandedSummaryBounds = await summary.boundingBox();
+    const cardTopAfter = await card.evaluate(
+      (element) => element.getBoundingClientRect().top,
+    );
+    const expandedCheckboxBounds = await checkbox.boundingBox();
+    expect(expandedSummaryBounds).not.toBeNull();
+    expect(
+      Math.abs(expandedSummaryBounds!.y - cardTopAfter - summaryOffsetBefore),
+    ).toBeLessThanOrEqual(1);
+    expect(expandedCheckboxBounds).not.toBeNull();
+    expect(
+      Math.abs(
+        expandedSummaryBounds!.y +
+          expandedSummaryBounds!.height / 2 -
+          (expandedCheckboxBounds!.y + expandedCheckboxBounds!.height / 2),
+      ),
+    ).toBeLessThanOrEqual(1);
+    expect(contentBounds!.x + contentBounds!.width).toBeLessThanOrEqual(
+      dialogBounds!.x + dialogBounds!.width + 1,
+    );
+    for (const bounds of rangeBounds) {
+      expect(bounds.left).toBeGreaterThanOrEqual(dialogBounds!.x - 1);
+      expect(bounds.right).toBeLessThanOrEqual(
         dialogBounds!.x + dialogBounds!.width + 1,
       );
-      for (const bounds of rangeBounds) {
-        expect(bounds.left).toBeGreaterThanOrEqual(dialogBounds!.x - 1);
-        expect(bounds.right).toBeLessThanOrEqual(
-          dialogBounds!.x + dialogBounds!.width + 1,
-        );
-      }
-      expect(dialogDimensions.scrollWidth).toBeLessThanOrEqual(
-        dialogDimensions.width,
-      );
-      await summary.click();
-      await expect(details).not.toHaveAttribute('open', '');
     }
+    expect(dialogDimensions.scrollWidth).toBeLessThanOrEqual(
+      dialogDimensions.width,
+    );
+    await summary.click();
+    await expect(details).not.toHaveAttribute('open', '');
   }
 });

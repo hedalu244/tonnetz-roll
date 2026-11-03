@@ -40,6 +40,7 @@ const PCS = Object.freeze([
 const TOKENS: readonly Readonly<{ token: ThemeColorToken; label: string }>[] =
   Object.freeze([
     { token: 'background', label: '背景' },
+    { token: 'intensityBase', label: '強度0の基本色' },
     { token: 'surface', label: '面' },
     { token: 'text', label: '文字' },
     { token: 'mutedText', label: '補助の文字' },
@@ -363,7 +364,7 @@ export function AppearanceDialog({
         </button>
       </header>
       <p className="appearance-overview">
-        テーマは画面の色と既定トラック色、音の配色は5対象の色源と調整方針、分析用ピッチクラスは独立した12色です。
+        テーマは画面の色と既定トラック色、音の配色は5対象の色源と強度、分析用ピッチクラスは独立した12色です。
       </p>
       <section className="appearance-section">
         <h3>テーマ</h3>
@@ -406,7 +407,7 @@ export function AppearanceDialog({
                     key={token}
                     label={label}
                     color={appearance.theme.colors[token]}
-                    alpha
+                    alpha={token !== 'intensityBase'}
                     ranges={appearanceUiRanges}
                     onPickerStateChange={pickerState}
                     onChange={(color) => updateThemeColor(token, color)}
@@ -461,6 +462,12 @@ export function AppearanceDialog({
             <div className="appearance-target-grid">
               {TARGETS.map(({ id, label }) => {
                 const prefs = appearance[id];
+                const blackKeyPrefs =
+                  id === 'keyboard'
+                    ? appearance.keyboard.blackKey
+                    : id === 'tonnetz'
+                      ? appearance.tonnetz.blackKey
+                      : null;
                 const notePrefs = id === 'notes' ? appearance.notes : null;
                 const glowPrefs = id === 'glow' ? appearance.glow : null;
                 const sources: readonly string[] =
@@ -525,76 +532,15 @@ export function AppearanceDialog({
                       )}
                     </div>
                     <div className="appearance-target-adjustments">
-                      <div className="appearance-adjustment-toggle appearance-adjustment-pair">
-                        <label className="appearance-checkbox-field">
-                          <input
-                            type="checkbox"
-                            aria-label={`${label}の色を調整`}
-                            checked={prefs.modulationEnabled}
-                            onChange={(event) =>
-                              updateTarget(id, {
-                                modulationEnabled: event.currentTarget.checked,
-                              })
-                            }
-                          />
-                        </label>
-                        <details className="appearance-adjustments">
-                          <summary>色を調整</summary>
-                          <div className="appearance-adjustment-content">
-                            <div
-                              className="appearance-modulation-group"
-                              role="group"
-                              aria-label={`${label} 色の調整`}
-                            >
-                              <RangeControl
-                                label={`${label} 色の調整 明度倍率`}
-                                displayLabel="L倍率"
-                                value={prefs.modulation.lightnessScale}
-                                range={appearanceUiRanges.modulationScale}
-                                disabled={!prefs.modulationEnabled}
-                                onChange={(value) =>
-                                  updateTarget(id, {
-                                    modulation: {
-                                      ...prefs.modulation,
-                                      lightnessScale: value,
-                                    },
-                                  })
-                                }
-                              />
-                              <RangeControl
-                                label={`${label} 色の調整 明度加算`}
-                                displayLabel="L加算"
-                                value={prefs.modulation.lightnessOffset}
-                                range={appearanceUiRanges.modulationOffset}
-                                disabled={!prefs.modulationEnabled}
-                                onChange={(value) =>
-                                  updateTarget(id, {
-                                    modulation: {
-                                      ...prefs.modulation,
-                                      lightnessOffset: value,
-                                    },
-                                  })
-                                }
-                              />
-                              <RangeControl
-                                label={`${label} 色の調整 彩度倍率`}
-                                displayLabel="C倍率"
-                                value={prefs.modulation.chromaScale}
-                                range={appearanceUiRanges.modulationScale}
-                                disabled={!prefs.modulationEnabled}
-                                onChange={(value) =>
-                                  updateTarget(id, {
-                                    modulation: {
-                                      ...prefs.modulation,
-                                      chromaScale: value,
-                                    },
-                                  })
-                                }
-                              />
-                            </div>
-                          </div>
-                        </details>
-                      </div>
+                      <RangeControl
+                        label={`${label}の強度`}
+                        displayLabel="強度"
+                        value={prefs.intensity}
+                        range={appearanceUiRanges.opacity}
+                        onChange={(value) =>
+                          updateTarget(id, { intensity: value })
+                        }
+                      />
                       <div className="appearance-adjustment-toggle appearance-adjustment-pair">
                         <label className="appearance-checkbox-field">
                           <input
@@ -679,6 +625,90 @@ export function AppearanceDialog({
                           </div>
                         </details>
                       </div>
+                      {blackKeyPrefs && (
+                        <div className="appearance-adjustment-toggle appearance-adjustment-pair">
+                          <label className="appearance-checkbox-field">
+                            <input
+                              type="checkbox"
+                              aria-label={`${label}の黒鍵を調整`}
+                              checked={blackKeyPrefs.enabled}
+                              onChange={(event) =>
+                                updateTarget(id, {
+                                  blackKey: {
+                                    enabled: event.currentTarget.checked,
+                                  },
+                                })
+                              }
+                            />
+                          </label>
+                          <details className="appearance-adjustments">
+                            <summary>黒鍵を調整</summary>
+                            <div className="appearance-adjustment-content">
+                              <div
+                                className="appearance-modulation-group appearance-modulation-group--outside"
+                                role="group"
+                                aria-label={`${label} 黒鍵の調整`}
+                              >
+                                <RangeControl
+                                  label={`${label} 黒鍵の調整 明度倍率`}
+                                  displayLabel="L倍率"
+                                  value={
+                                    blackKeyPrefs.modulation.lightnessScale
+                                  }
+                                  range={appearanceUiRanges.modulationScale}
+                                  disabled={!blackKeyPrefs.enabled}
+                                  onChange={(value) =>
+                                    updateTarget(id, {
+                                      blackKey: {
+                                        modulation: {
+                                          ...blackKeyPrefs.modulation,
+                                          lightnessScale: value,
+                                        },
+                                      },
+                                    })
+                                  }
+                                />
+                                <RangeControl
+                                  label={`${label} 黒鍵の調整 明度加算`}
+                                  displayLabel="L加算"
+                                  value={
+                                    blackKeyPrefs.modulation.lightnessOffset
+                                  }
+                                  range={appearanceUiRanges.modulationOffset}
+                                  disabled={!blackKeyPrefs.enabled}
+                                  onChange={(value) =>
+                                    updateTarget(id, {
+                                      blackKey: {
+                                        modulation: {
+                                          ...blackKeyPrefs.modulation,
+                                          lightnessOffset: value,
+                                        },
+                                      },
+                                    })
+                                  }
+                                />
+                                <RangeControl
+                                  label={`${label} 黒鍵の調整 彩度倍率`}
+                                  displayLabel="C倍率"
+                                  value={blackKeyPrefs.modulation.chromaScale}
+                                  range={appearanceUiRanges.modulationScale}
+                                  disabled={!blackKeyPrefs.enabled}
+                                  onChange={(value) =>
+                                    updateTarget(id, {
+                                      blackKey: {
+                                        modulation: {
+                                          ...blackKeyPrefs.modulation,
+                                          chromaScale: value,
+                                        },
+                                      },
+                                    })
+                                  }
+                                />
+                              </div>
+                            </div>
+                          </details>
+                        </div>
+                      )}
                       <details className="appearance-adjustments appearance-detail-settings">
                         <summary>{label}の詳細設定</summary>
                         <div className="appearance-adjustment-content appearance-detail-content">

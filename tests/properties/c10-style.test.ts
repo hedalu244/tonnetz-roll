@@ -109,3 +109,42 @@ test('disabled outside-scale adjustment preserves styles across scale membership
     ),
   );
 });
+
+test('intensity mixes lightness and chroma linearly and preserves source alpha', () => {
+  fc.assert(
+    fc.property(
+      fc.double({ min: 0, max: 1, noNaN: true }),
+      fc.double({ min: 0, max: 1, noNaN: true }),
+      fc.double({ min: 0, max: 0.4, noNaN: true }),
+      fc.double({ min: 0, max: 0.4, noNaN: true }),
+      fc.double({ min: 0, max: 1, noNaN: true }),
+      (baseL, sourceL, baseC, sourceC, intensity) => {
+        const source = { l: sourceL, c: sourceC, h: 217, alpha: 0.37 };
+        const appearance = appearanceWith({
+          themeOverrides: {
+            colors: {
+              intensityBase: { l: baseL, c: baseC, h: 71, alpha: 0.9 },
+            },
+          },
+          keyboard: { source: 'solid', solidColor: source, intensity },
+        });
+        const result = resolveSurfaceStyle(
+          deepFreeze({ pitchClass: 0, inScale: true }),
+          'keyboard',
+          appearance,
+        );
+        expect(result.ok).toBe(true);
+        if (!result.ok) return;
+        expect(result.value.fill.l).toBeCloseTo(
+          baseL + (sourceL - baseL) * intensity,
+          12,
+        );
+        expect(result.value.fill.c).toBeCloseTo(
+          baseC + (sourceC - baseC) * intensity,
+          12,
+        );
+        expect(result.value.fill.alpha).toBe(0.37);
+      },
+    ),
+  );
+});
