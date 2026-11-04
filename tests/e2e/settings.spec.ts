@@ -501,10 +501,186 @@ test('restores one command and the whole keymap without overwriting unrelated bi
   await expect(
     dialog.locator('[data-command="toggle-snap"] kbd'),
   ).toContainText('n');
+  const settingsBeforeRestore = await page.evaluate(() =>
+    localStorage.getItem('tonnetz-roll.settings'),
+  );
+  const unrelatedSettingsBeforeRestore = await page.evaluate(() => {
+    const settings = JSON.parse(
+      localStorage.getItem('tonnetz-roll.settings') ?? '{}',
+    ) as Record<string, unknown>;
+    delete settings.keymap;
+    return JSON.stringify(settings);
+  });
   await dialog.getByRole('button', { name: 'すべて既定に戻す' }).click();
+  const confirmation = page.getByRole('dialog', {
+    name: 'すべてのキー割り当てを既定に戻しますか？',
+  });
+  await expect(confirmation).toBeVisible();
+  await expect(confirmation.getByRole('button')).toHaveCount(2);
+  await expect(
+    confirmation.getByRole('button', { name: 'キャンセル' }),
+  ).toBeFocused();
   await expect(
     dialog.locator('[data-command="toggle-loop"] kbd').first(),
-  ).toContainText('l');
+  ).toHaveText('z');
+  await expect(confirmation).toContainText('カスタム割り当ては失われます');
+  await expect
+    .poll(() =>
+      page.evaluate(() => localStorage.getItem('tonnetz-roll.settings')),
+    )
+    .toBe(settingsBeforeRestore);
+  const dialogBounds = await dialog.boundingBox();
+  if (!dialogBounds) throw new Error('キーマップ一覧が表示されていません');
+  await page.mouse.click(dialogBounds.x + 12, dialogBounds.y + 12);
+  await expect(confirmation).toBeVisible();
+  await expect
+    .poll(() =>
+      page.evaluate(() => localStorage.getItem('tonnetz-roll.settings')),
+    )
+    .toBe(settingsBeforeRestore);
+  await page.keyboard.press('Escape');
+  await expect(confirmation).not.toBeVisible();
+  await expect(
+    dialog.locator('[data-command="toggle-loop"] kbd').first(),
+  ).toHaveText('z');
+  await expect(
+    dialog.getByRole('button', { name: 'すべて既定に戻す' }),
+  ).toBeFocused();
+  await expect
+    .poll(() =>
+      page.evaluate(() => localStorage.getItem('tonnetz-roll.settings')),
+    )
+    .toBe(settingsBeforeRestore);
+  await dialog.getByRole('button', { name: 'すべて既定に戻す' }).click();
+  await page
+    .getByRole('dialog', {
+      name: 'すべてのキー割り当てを既定に戻しますか？',
+    })
+    .getByRole('button', { name: 'キャンセル' })
+    .click();
+  const unrelatedSettingsAfterRestore = await page.evaluate(() => {
+    const settings = JSON.parse(
+      localStorage.getItem('tonnetz-roll.settings') ?? '{}',
+    ) as Record<string, unknown>;
+    delete settings.keymap;
+    return JSON.stringify(settings);
+  });
+  expect(unrelatedSettingsAfterRestore).toBe(unrelatedSettingsBeforeRestore);
+  await expect(
+    dialog.locator('[data-command="toggle-loop"] kbd').first(),
+  ).toHaveText('z');
+  await dialog.getByRole('button', { name: 'すべて既定に戻す' }).click();
+  await page
+    .getByRole('dialog', {
+      name: 'すべてのキー割り当てを既定に戻しますか？',
+    })
+    .getByRole('button', { name: 'すべて既定に戻す' })
+    .click();
+  await expect(
+    dialog.locator('[data-command="toggle-loop"] kbd').first(),
+  ).toHaveText('l');
+});
+
+test('keymap bindings stay distinct, readable, and operable at desktop and narrow widths', async ({
+  page,
+}) => {
+  await setKeymap(page, {
+    'toggle-snap': [
+      { key: 'x', ctrl: false, shift: false, alt: false, meta: false },
+      { key: 'Escape', ctrl: true, shift: true, alt: true, meta: true },
+    ],
+  });
+  for (const width of [1280, 720]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto('/');
+    await page.getByTestId('keymap-open').click();
+    const dialog = page.getByRole('dialog', { name: 'キーマップ設定' });
+    const bindings = dialog.locator(
+      '[data-command="toggle-snap"] .keymap-binding',
+    );
+    await expect(bindings).toHaveCount(2);
+    await dialog
+      .locator('[data-command="toggle-snap"]')
+      .evaluate((element) => element.scrollIntoView({ block: 'start' }));
+    const layout = await bindings.evaluateAll((elements) =>
+      elements.map((element) => {
+        const rect = element.getBoundingClientRect();
+        const key = element.querySelector('kbd');
+        const bodyFontSize = getComputedStyle(
+          document.querySelector('.keymap-dialog')!,
+        ).fontSize;
+        return {
+          y: rect.y,
+          bottom: rect.bottom,
+          fontSize: key ? getComputedStyle(key).fontSize : '',
+          bodyFontSize,
+          background: getComputedStyle(element).backgroundColor,
+          radius: getComputedStyle(element).borderRadius,
+        };
+      }),
+    );
+    expect(layout[1]?.y).toBeGreaterThanOrEqual(layout[0]?.bottom ?? 0);
+    expect(
+      Number.parseFloat(layout[0]?.fontSize ?? '0'),
+    ).toBeGreaterThanOrEqual(Number.parseFloat(layout[0]?.bodyFontSize ?? '0'));
+    expect(layout[0]?.background).toBe('rgba(0, 0, 0, 0)');
+    expect(layout[0]?.radius).toBe('0px');
+    await expect(bindings.nth(1)).toContainText('Ctrl+Alt+Shift+Meta+Escape');
+    await expect(
+      bindings.nth(1).getByRole('button', { name: /置換/ }),
+    ).toBeEnabled();
+    await expect(
+      bindings.nth(1).getByRole('button', { name: /削除/ }),
+    ).toBeEnabled();
+    await page.screenshot({
+      path: `test-results/keymap-6b-${width}.png`,
+      fullPage: false,
+    });
+    await dialog
+      .locator('[data-command="toggle-snap"]')
+      .getByRole('button', { name: '追加' })
+      .click();
+    const input = page.getByRole('dialog', { name: 'キー入力' });
+    await page.keyboard.press('Control+s');
+    await expect(input.getByText(/次の割り当てと競合します/)).toBeVisible();
+    await expect(input.getByRole('button', { name: '確定' })).toBeEnabled();
+    const inputMetrics = await input.evaluate((element) => {
+      const rect = element.getBoundingClientRect();
+      const bodyFont = Number.parseFloat(
+        getComputedStyle(element.querySelector('p')!).fontSize,
+      );
+      const keyFont = Number.parseFloat(
+        getComputedStyle(element.querySelector('kbd')!).fontSize,
+      );
+      return {
+        centerX: rect.left + rect.width / 2,
+        centerY: rect.top + rect.height / 2,
+        bodyFont,
+        keyFont,
+      };
+    });
+    expect(inputMetrics.centerX).toBeCloseTo(width / 2, 0);
+    expect(inputMetrics.centerY).toBeCloseTo(450, 0);
+    expect(inputMetrics.keyFont).toBeGreaterThanOrEqual(inputMetrics.bodyFont);
+    await page.screenshot({
+      path: `test-results/keymap-6b-${width}-input.png`,
+      fullPage: false,
+    });
+    await input.getByRole('button', { name: 'キャンセル' }).click();
+    await dialog.getByRole('button', { name: 'すべて既定に戻す' }).click();
+    const confirmation = page.getByRole('dialog', {
+      name: 'すべてのキー割り当てを既定に戻しますか？',
+    });
+    await expect(
+      confirmation.getByRole('button', { name: 'キャンセル' }),
+    ).toBeFocused();
+    await page.screenshot({
+      path: `test-results/keymap-6b-${width}-restore.png`,
+      fullPage: false,
+    });
+    await confirmation.getByRole('button', { name: 'キャンセル' }).click();
+    await dialog.getByRole('button', { name: '閉じる' }).last().click();
+  }
 });
 
 test('restoring a command reports every conflict and can be cancelled or resolved', async ({
@@ -571,6 +747,33 @@ test('input modal immediately captures and updates the candidate', async ({
   const input = page.getByRole('dialog', { name: 'キー入力' });
   await expect(input).toBeVisible();
   await expect(input.getByRole('status', { name: /入力候補/ })).toBeFocused();
+  const confirm = input.getByRole('button', { name: '確定' });
+  await expect(confirm).toBeDisabled();
+  await expect(confirm).toHaveCSS('opacity', '0.65');
+  const disabledThemeStyle = await confirm.evaluate((button) => {
+    const style = getComputedStyle(button);
+    const probe = document.createElement('span');
+    probe.style.color = 'var(--color-muted-text)';
+    probe.style.backgroundColor = 'var(--color-surface)';
+    document.body.append(probe);
+    const theme = getComputedStyle(probe);
+    const muted = theme.color;
+    const surface = theme.backgroundColor;
+    probe.remove();
+    return {
+      color: style.color,
+      muted,
+      background: style.backgroundColor,
+      surface,
+    };
+  });
+  expect(disabledThemeStyle.color).toBe(disabledThemeStyle.muted);
+  expect(disabledThemeStyle.background).toBe(disabledThemeStyle.surface);
+  await expect(
+    dialog
+      .locator('[data-command="toggle-snap"] .keymap-actions button')
+      .first(),
+  ).toBeDisabled();
   await page.keyboard.press('x');
   await expect(input.locator('kbd')).toHaveText('x');
   await page.keyboard.press('Escape');
@@ -825,8 +1028,18 @@ test('input cancellation preserves keymap list scroll position', async ({
   await list.evaluate((element) => {
     element.scrollTop = element.scrollHeight;
   });
+  const opener = row.getByRole('button', { name: '追加' });
+  await opener.scrollIntoViewIfNeeded();
   const before = await list.evaluate((element) => element.scrollTop);
-  await row.getByRole('button', { name: '追加' }).click();
+  const openerIsVisible = await opener.evaluate((button) => {
+    const buttonRect = button.getBoundingClientRect();
+    const listRect = button.closest('.keymap-list')!.getBoundingClientRect();
+    return (
+      buttonRect.top >= listRect.top && buttonRect.bottom <= listRect.bottom
+    );
+  });
+  expect(openerIsVisible).toBe(true);
+  await opener.click();
   await page
     .getByRole('dialog', { name: 'キー入力' })
     .getByRole('button', { name: 'キャンセル' })

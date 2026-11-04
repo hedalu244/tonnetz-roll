@@ -288,27 +288,35 @@ dialog h2 {
   margin: 14px 0;
 }
 .keymap-row {
-  justify-content: space-between;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: minmax(150px, 1fr) minmax(220px, 2fr) auto;
+  align-items: center;
+  gap: 8px 14px;
   padding: 10px 4px;
   border-bottom: 1px solid var(--color-grid-line);
 }
 .keymap-row > strong {
-  flex: 1 1 220px;
+  min-width: 0;
 }
 .keymap-bindings {
-  display: flex;
-  flex: 2 1 260px;
-  flex-wrap: wrap;
+  display: grid;
+  min-width: 0;
   gap: 6px;
 }
 .keymap-binding {
-  padding: 3px 6px;
-  border-radius: 5px;
-  background: var(--color-background);
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  min-width: 0;
+  gap: 6px;
+}
+.keymap-binding kbd {
+  font: inherit;
+  overflow-wrap: anywhere;
 }
 .keymap-actions {
-  flex: 0 0 auto;
+  flex-wrap: wrap;
+  justify-content: flex-end;
 }
 .keymap-dialog button {
   min-height: 28px;
@@ -326,6 +334,18 @@ dialog h2 {
   outline: 2px solid var(--color-head);
   outline-offset: 1px;
 }
+.keymap-dialog button:disabled {
+  color: var(--color-muted-text);
+  background: var(--color-surface);
+  border-color: var(--color-grid-line);
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+.keymap-dialog button:disabled:hover,
+.keymap-dialog button:disabled:focus-visible {
+  outline: none;
+  border-color: var(--color-grid-line);
+}
 .keymap-capture,
 .keymap-conflict {
   padding: 12px;
@@ -338,12 +358,33 @@ dialog h2 {
   max-height: 85vh;
   overflow: auto;
   background: var(--color-background);
+  margin: auto;
+}
+.keymap-child-dialog kbd {
+  font: inherit;
+}
+.keymap-child-dialog p,
+.keymap-child-dialog h2 {
+  overflow-wrap: anywhere;
 }
 .keymap-child-actions {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
   gap: 8px;
   padding-top: 12px;
+}
+.keymap-restore-all h2 {
+  font-size: 1.1rem;
+}
+
+@media (max-width: 760px) {
+  .keymap-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .keymap-actions {
+    justify-content: flex-start;
+  }
 }
 .keymap-footer {
   padding-top: 10px;
