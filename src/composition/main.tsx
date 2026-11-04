@@ -28,6 +28,7 @@ import {
   DEFAULT_APPEARANCE_UI_RANGES,
   createAppearanceProfiles,
   DEFAULT_AUTOSAVE_DELAY_MS,
+  createDefaultKeymap,
 } from './defaults';
 import './styles.css';
 
@@ -123,6 +124,7 @@ async function startApplication(): Promise<void> {
         themePresets={themePresets}
         appearanceUiRanges={DEFAULT_APPEARANCE_UI_RANGES}
         meterDenominators={DEFAULT_METER_DENOMINATORS}
+        defaultKeymap={createDefaultKeymap()}
       />
     </StrictMode>,
   );

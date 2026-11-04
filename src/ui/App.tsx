@@ -26,6 +26,8 @@ import { useShortcuts } from './useShortcuts';
 import { AppearanceDialog } from './AppearanceDialog';
 import type { AppearanceUiRanges } from './AppearanceDialog';
 import { themeToCssVariables } from './theme';
+import { KeymapDialog } from './KeymapDialog';
+import type { Keymap } from '../application/config';
 
 const majorScales = SCALE_OPTIONS.filter(({ mode }) => mode === 'major');
 const minorScales = SCALE_OPTIONS.filter(({ mode }) => mode === 'minor');
@@ -40,6 +42,7 @@ export type AppProps = Readonly<{
   themePresets: ThemePresets;
   appearanceUiRanges: AppearanceUiRanges;
   meterDenominators: readonly number[];
+  defaultKeymap: Keymap;
 }>;
 
 export function App({
@@ -52,6 +55,7 @@ export function App({
   themePresets,
   appearanceUiRanges,
   meterDenominators,
+  defaultKeymap,
 }: AppProps) {
   const snapshot = useSyncExternalStore(
     controller.subscribe,
@@ -69,6 +73,7 @@ export function App({
   const [fileDragActive, setFileDragActive] = useState(false);
   const [showMidiDevices, setShowMidiDevices] = useState(false);
   const [appearanceDialogOpen, setAppearanceDialogOpen] = useState(false);
+  const [keymapDialogOpen, setKeymapDialogOpen] = useState(false);
   const [tempoDraft, setTempoDraft] = useState(() =>
     formatBpm(snapshot.headTempo.bpm),
   );
@@ -212,6 +217,15 @@ export function App({
         <div className="toolbar-controls">
           <button type="button" onClick={() => setAppearanceDialogOpen(true)}>
             配色
+          </button>
+          <button
+            type="button"
+            data-testid="keymap-open"
+            onClick={() => {
+              if (!snapshot.gestureActive) setKeymapDialogOpen(true);
+            }}
+          >
+            キーマップ
           </button>
           <details className="file-menu" ref={fileMenu}>
             <summary>ファイル</summary>
@@ -880,6 +894,14 @@ export function App({
         appearanceUiRanges={appearanceUiRanges}
         onIntent={onIntent}
         onClose={() => setAppearanceDialogOpen(false)}
+      />
+      <KeymapDialog
+        open={keymapDialogOpen}
+        keymap={snapshot.keymap}
+        defaultKeymap={defaultKeymap}
+        gestureActive={snapshot.gestureActive}
+        onIntent={onIntent}
+        onClose={() => setKeymapDialogOpen(false)}
       />
       <div className="editor-workspace">
         <TrackPanel

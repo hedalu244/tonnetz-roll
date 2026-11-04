@@ -256,6 +256,87 @@ dialog h2 {
   font-size: 18px;
 }
 
+.keymap-dialog {
+  width: min(900px, calc(100vw - 32px));
+  max-width: min(900px, calc(100vw - 32px));
+  max-height: min(86vh, 900px);
+  padding: 20px;
+  color: var(--color-text);
+  background: var(--color-surface);
+  border: 1px solid var(--color-grid-line);
+  border-radius: 10px;
+}
+.keymap-header,
+.keymap-footer,
+.keymap-row,
+.keymap-actions,
+.keymap-binding {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.keymap-header,
+.keymap-footer {
+  justify-content: space-between;
+}
+.keymap-header h2 {
+  margin: 0;
+}
+.keymap-list {
+  max-height: 62vh;
+  overflow: auto;
+  margin: 14px 0;
+}
+.keymap-row {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  padding: 10px 4px;
+  border-bottom: 1px solid var(--color-grid-line);
+}
+.keymap-row > strong {
+  flex: 1 1 220px;
+}
+.keymap-bindings {
+  display: flex;
+  flex: 2 1 260px;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.keymap-binding {
+  padding: 3px 6px;
+  border-radius: 5px;
+  background: var(--color-background);
+}
+.keymap-actions {
+  flex: 0 0 auto;
+}
+.keymap-dialog button {
+  min-height: 28px;
+  padding: 4px 8px;
+  color: var(--color-text);
+  background: var(--color-background);
+  border: 1px solid var(--color-grid-line);
+  border-radius: 4px;
+  font: inherit;
+  cursor: pointer;
+}
+.keymap-dialog button:hover,
+.keymap-dialog button:focus-visible {
+  border-color: var(--color-head);
+  outline: 2px solid var(--color-head);
+  outline-offset: 1px;
+}
+.keymap-capture,
+.keymap-conflict {
+  padding: 12px;
+  margin: 8px 0;
+  border: 1px solid var(--color-head);
+  border-radius: 8px;
+}
+.keymap-footer {
+  padding-top: 10px;
+}
+
 .dialog-actions {
   display: flex;
   justify-content: flex-end;
