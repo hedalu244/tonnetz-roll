@@ -184,13 +184,10 @@ export type TrackPalette = readonly [
 export type ThemePreset = 'dark' | 'light';
 export type ThemeColorToken =
   | 'background'
-  | 'intensityBase'
   | 'surface'
   | 'text'
   | 'mutedText'
   | 'gridLine'
-  | 'rowBackground'
-  | 'idleSurface'
   | 'keyboardBorder'
   | 'nodeBorder'
   | 'labelOnLight'
@@ -210,6 +207,7 @@ export type GlowOpacity = Readonly<{
 
 export type ThemeConfig = Readonly<{
   colors: ThemeColors;
+  partColors: Readonly<Record<AppearanceTarget, OklchValue>>;
   trackPalette: TrackPalette;
   selectedEmphasisRatio: number;
   labelLightnessThreshold: number;
@@ -217,17 +215,17 @@ export type ThemeConfig = Readonly<{
 
 export type ThemeOverrides = Readonly<{
   colors?: Partial<ThemeColors>;
+  partColors?: Partial<Readonly<Record<AppearanceTarget, OklchValue>>>;
   trackPalette?: TrackPalette;
 }>;
 
-export type SurfaceColorSource = 'solid' | 'pitch-class';
-export type NoteColorSource = SurfaceColorSource | 'track';
+export type BaseColorSource = 'theme' | 'custom';
+export type SurfaceSoundColorSource = 'none' | 'pitch-class';
+export type NoteSoundColorSource = SurfaceSoundColorSource | 'track';
 export type AppearanceTarget =
   'keyboard' | 'tonnetz' | 'background' | 'notes' | 'glow';
-export type VelocityMode = 'none' | 'lightness';
 export type ColorModulation = Readonly<{
   lightnessScale: number;
-  lightnessOffset: number;
   chromaScale: number;
 }>;
 export type ScaleColorAdjustment = Readonly<{
@@ -238,27 +236,27 @@ export type BlackKeyColorAdjustment = Readonly<{
   enabled: boolean;
   modulation: ColorModulation;
 }>;
-export type VelocityPreferences = Readonly<{
-  mode: VelocityMode;
-  minLightnessRatio: number;
-}>;
-export type ColorStylePreferences<Source extends NoteColorSource> = Readonly<{
-  source: Source;
-  solidColor: OklchValue | null;
-  intensity: number;
-  outsideScale: ScaleColorAdjustment;
-  opacity: number;
-}>;
-export type SurfaceColorPreferences<Source extends SurfaceColorSource> =
+export type VelocityPreferences = Readonly<{ base: boolean; sound: boolean }>;
+export type ColorStylePreferences<Source extends NoteSoundColorSource> =
+  Readonly<{
+    baseSource: BaseColorSource;
+    customBaseColor: OklchValue;
+    baseIntensity: number;
+    soundSource: Source;
+    soundIntensity: number;
+    outsideScale: ScaleColorAdjustment;
+    opacity: number;
+  }>;
+export type SurfaceColorPreferences<Source extends SurfaceSoundColorSource> =
   ColorStylePreferences<Source> &
     Readonly<{ blackKey: BlackKeyColorAdjustment }>;
-export type NoteColorPreferences = ColorStylePreferences<NoteColorSource> &
+export type NoteColorPreferences = ColorStylePreferences<NoteSoundColorSource> &
   Readonly<{
     velocity: VelocityPreferences;
     previewOpacity: number;
     selectionMixRatio: number;
   }>;
-export type GlowColorPreferences = ColorStylePreferences<NoteColorSource> &
+export type GlowColorPreferences = ColorStylePreferences<NoteSoundColorSource> &
   Readonly<{
     velocity: VelocityPreferences;
     surfaceOpacity: GlowOpacity;
@@ -268,9 +266,9 @@ export type AppearancePreferences = Readonly<{
   themePreset: ThemePreset;
   themeOverrides: ThemeOverrides;
   pitchClassColors: PitchClassPalette;
-  keyboard: SurfaceColorPreferences<SurfaceColorSource>;
-  tonnetz: SurfaceColorPreferences<SurfaceColorSource>;
-  background: ColorStylePreferences<SurfaceColorSource>;
+  keyboard: SurfaceColorPreferences<SurfaceSoundColorSource>;
+  tonnetz: SurfaceColorPreferences<SurfaceSoundColorSource>;
+  background: ColorStylePreferences<SurfaceSoundColorSource>;
   notes: NoteColorPreferences;
   glow: GlowColorPreferences;
 }>;
@@ -283,20 +281,22 @@ export type AppearanceProfiles = Readonly<
   Record<AppearanceProfileId, AppearanceProfile>
 >;
 
-export type ColorStylePatch<Source extends NoteColorSource> = Readonly<{
-  source?: Source;
-  solidColor?: OklchValue | null;
-  intensity?: number;
+export type ColorStylePatch<Source extends NoteSoundColorSource> = Readonly<{
+  baseSource?: BaseColorSource;
+  customBaseColor?: OklchValue;
+  baseIntensity?: number;
+  soundSource?: Source;
+  soundIntensity?: number;
   outsideScale?: Readonly<Partial<ScaleColorAdjustment>>;
   opacity?: number;
 }>;
-export type NoteColorPatch = ColorStylePatch<NoteColorSource> &
+export type NoteColorPatch = ColorStylePatch<NoteSoundColorSource> &
   Readonly<{
     velocity?: Readonly<Partial<VelocityPreferences>>;
     previewOpacity?: number;
     selectionMixRatio?: number;
   }>;
-export type GlowColorPatch = ColorStylePatch<NoteColorSource> &
+export type GlowColorPatch = ColorStylePatch<NoteSoundColorSource> &
   Readonly<{
     velocity?: Readonly<Partial<VelocityPreferences>>;
     surfaceOpacity?: Readonly<Partial<GlowOpacity>>;
@@ -306,13 +306,13 @@ export type AppearancePatch = Readonly<{
   themePreset?: ThemePreset;
   themeOverrides?: ThemeOverrides;
   pitchClassColors?: PitchClassPalette;
-  keyboard?: SurfaceColorPatch<SurfaceColorSource>;
-  tonnetz?: SurfaceColorPatch<SurfaceColorSource>;
-  background?: ColorStylePatch<SurfaceColorSource>;
+  keyboard?: SurfaceColorPatch<SurfaceSoundColorSource>;
+  tonnetz?: SurfaceColorPatch<SurfaceSoundColorSource>;
+  background?: ColorStylePatch<SurfaceSoundColorSource>;
   notes?: NoteColorPatch;
   glow?: GlowColorPatch;
 }>;
-export type SurfaceColorPatch<Source extends SurfaceColorSource> =
+export type SurfaceColorPatch<Source extends SurfaceSoundColorSource> =
   ColorStylePatch<Source> &
     Readonly<{
       blackKey?: Readonly<Partial<BlackKeyColorAdjustment>>;
@@ -324,12 +324,12 @@ export type ResolvedAppearance = Readonly<{
   themeOverrides: ThemeOverrides;
   theme: ThemeConfig;
   pitchClassColors: PitchClassPalette;
-  keyboard: SurfaceColorPreferences<SurfaceColorSource>;
-  tonnetz: SurfaceColorPreferences<SurfaceColorSource>;
-  background: ColorStylePreferences<SurfaceColorSource>;
+  keyboard: SurfaceColorPreferences<SurfaceSoundColorSource>;
+  tonnetz: SurfaceColorPreferences<SurfaceSoundColorSource>;
+  background: ColorStylePreferences<SurfaceSoundColorSource>;
   notes: NoteColorPreferences;
   glow: GlowColorPreferences;
-  solidColors: Readonly<Record<AppearanceTarget, OklchValue>>;
+  baseColors: Readonly<Record<AppearanceTarget, OklchValue>>;
 }>;
 
 export type SurfaceStyleInput = Readonly<{

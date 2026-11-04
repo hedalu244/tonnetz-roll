@@ -58,6 +58,25 @@ async function openPitchPresetDialog(
   return dialog.getByRole('dialog', { name: 'プリセットから配色' });
 }
 
+async function readSoundSource(
+  page: Page,
+  targetName: 'keyboard' | 'tonnetz' | 'background' | 'notes' | 'glow',
+): Promise<string> {
+  return page.evaluate((target) => {
+    const settings = JSON.parse(
+      localStorage.getItem('tonnetz-roll.settings') ?? '{}',
+    ) as Readonly<{
+      appearance: Readonly<
+        Record<
+          'keyboard' | 'tonnetz' | 'background' | 'notes' | 'glow',
+          Readonly<{ soundSource: string }>
+        >
+      >;
+    }>;
+    return settings.appearance[target].soundSource;
+  }, targetName);
+}
+
 function target(dialog: import('@playwright/test').Locator, name: string) {
   return dialog.locator('fieldset').filter({ hasText: name });
 }
@@ -127,7 +146,7 @@ test('explains theme, sound, and analysis color scopes at the top level', async 
   const dialog = await openRawAppearance(page);
   const heading = dialog.getByRole('heading', { name: '配色', level: 2 });
   const overview = dialog.getByText(
-    'テーマは画面の色と既定トラック色、音の配色は5対象の色源と強度、分析用ピッチクラスは独立した12色です。',
+    'テーマは画面・パーツの固有色と既定トラック色、音の配色は基調色と音の色の混ぜ方、分析用12色は共通パレットです。',
     { exact: true },
   );
   await expect(heading).toBeVisible();
@@ -175,7 +194,7 @@ test('applies fifths pitch-class colors to the keyboard and restores them', asyn
   await page.goto('/');
   const dialog = await openAppearance(page);
   await target(dialog, '鍵盤')
-    .getByLabel('鍵盤の色源')
+    .getByLabel('鍵盤の音の色', { exact: true })
     .selectOption('pitch-class');
   const presetDialog = await openPitchPresetDialog(dialog);
   await presetDialog.getByLabel('色の生成方式').selectOption('fifths-hues');
@@ -223,8 +242,13 @@ test('a pitch-class source change affects only the selected surface', async ({
   const presetDialog = await openPitchPresetDialog(dialog);
   await presetDialog.getByLabel('色の生成方式').selectOption('fifths-hues');
   await presetDialog.getByRole('button', { name: '適用', exact: true }).click();
-  await target(dialog, 'トネッツ')
-    .getByLabel('トネッツの色源')
+  const tonnetz = target(dialog, 'トネッツ');
+  await setSliderValue(
+    tonnetz.getByRole('slider', { name: 'トネッツの音の色の強度' }),
+    1,
+  );
+  await tonnetz
+    .getByLabel('トネッツの音の色', { exact: true })
     .selectOption('pitch-class');
   await expect
     .poll(() => node.evaluate((element) => getComputedStyle(element).fill))
@@ -232,11 +256,7 @@ test('a pitch-class source change affects only the selected surface', async ({
   expect(
     await keyboard.evaluate((element) => getComputedStyle(element).fill),
   ).toBe(keyboardBefore);
-  await expect
-    .poll(() =>
-      page.evaluate(() => localStorage.getItem('tonnetz-roll.settings')),
-    )
-    .toContain('"tonnetz":{"source":"pitch-class"');
+  await expect.poll(() => readSoundSource(page, 'tonnetz')).toBe('pitch-class');
 });
 
 test('note modulation dims out-of-scale segments and stays independent from the keyboard', async ({
@@ -415,7 +435,7 @@ test('the shared color picker edits a pitch-class color and restores invalid inp
   );
   const dialog = await openAppearance(page);
   await target(dialog, '鍵盤')
-    .getByLabel('鍵盤の色源')
+    .getByLabel('鍵盤の音の色', { exact: true })
     .selectOption('pitch-class');
   const swatch = dialog.getByRole('button', { name: 'C の色を選ぶ' });
   await swatch.click();
@@ -485,13 +505,15 @@ test('audio profiles preserve independent pitch colors across edits and reload',
   expect(persistedPalette[11].l).toBe(0.61);
 });
 
-test('intensity sliders are immediate, independent, persistent, and allow zero', async ({
+test('base and sound intensity sliders are immediate, independent, persistent, and allow zero', async ({
   page,
 }) => {
   await page.goto('/');
   const dialog = await openAppearance(page);
   const keyboard = target(dialog, '鍵盤');
-  const intensity = keyboard.getByRole('slider', { name: '鍵盤の強度' });
+  const intensity = keyboard.getByRole('slider', {
+    name: '鍵盤の基調色の強度',
+  });
   await expect(intensity).toHaveAttribute('min', '0');
   await expect(intensity).toHaveAttribute('max', '1');
   await setSliderValue(intensity, 0.73);
@@ -499,14 +521,14 @@ test('intensity sliders are immediate, independent, persistent, and allow zero',
     .poll(() =>
       page.evaluate(() => localStorage.getItem('tonnetz-roll.settings')),
     )
-    .toContain('"intensity":0.73');
+    .toContain('"baseIntensity":0.73');
   await expect(
     page.getByRole('button', { name: 'Undo', exact: true }),
   ).toBeDisabled();
 
   const notes = target(dialog, 'ノート');
   await setSliderValue(
-    notes.getByRole('slider', { name: 'ノートの強度' }),
+    notes.getByRole('slider', { name: 'ノートの基調色の強度' }),
     0.41,
   );
   await expect(intensity).toHaveValue('0.73');
@@ -514,7 +536,7 @@ test('intensity sliders are immediate, independent, persistent, and allow zero',
     .poll(() =>
       page.evaluate(() => localStorage.getItem('tonnetz-roll.settings')),
     )
-    .toContain('"intensity":0.41');
+    .toContain('"baseIntensity":0.41');
   await setSliderValue(intensity, 0);
   await expect(intensity).toHaveValue('0');
   await dialog.getByRole('button', { name: '閉じる' }).click();
@@ -522,11 +544,13 @@ test('intensity sliders are immediate, independent, persistent, and allow zero',
   const restored = await openAppearance(page);
   const restoredKeyboard = target(restored, '鍵盤');
   const restoredSlider = restoredKeyboard.getByRole('slider', {
-    name: '鍵盤の強度',
+    name: '鍵盤の基調色の強度',
   });
   await expect(restoredSlider).toHaveValue('0');
   await expect(
-    target(restored, 'ノート').getByRole('slider', { name: 'ノートの強度' }),
+    target(restored, 'ノート').getByRole('slider', {
+      name: 'ノートの基調色の強度',
+    }),
   ).toHaveValue('0.41');
 });
 
@@ -536,8 +560,17 @@ test('reducing intensity approaches each theme background and theme changes reta
   await page.goto('/');
   const dialog = await openAppearance(page);
   const keyboard = target(dialog, '鍵盤');
-  await keyboard.getByLabel('鍵盤の色源').selectOption('pitch-class');
-  const intensity = keyboard.getByRole('slider', { name: '鍵盤の強度' });
+  await keyboard
+    .getByLabel('鍵盤の音の色', { exact: true })
+    .selectOption('pitch-class');
+  const soundIntensity = keyboard.getByRole('slider', {
+    name: '鍵盤の音の色の強度',
+  });
+  await setSliderValue(soundIntensity, 0);
+  await expect(soundIntensity).toHaveValue('0');
+  const intensity = keyboard.getByRole('slider', {
+    name: '鍵盤の基調色の強度',
+  });
   const key = page.locator('.keyboard-key-shape[data-midi="60"]');
   const distanceAt = async (
     slider: import('@playwright/test').Locator,
@@ -580,7 +613,7 @@ test('reducing intensity approaches each theme background and theme changes reta
   const darkDialog = await openAppearance(page);
   await darkDialog.getByLabel('テーマ', { exact: true }).selectOption('dark');
   const darkIntensity = target(darkDialog, '鍵盤').getByRole('slider', {
-    name: '鍵盤の強度',
+    name: '鍵盤の基調色の強度',
   });
   await expect(darkIntensity).toHaveValue('0');
   const darkFullDistance = await distanceAt(darkIntensity, 1);
@@ -927,7 +960,7 @@ test('applying a preset commits a numeric draft on blur and changes only analysi
   await expect(dialog.getByLabel('音の配色')).toHaveValue('custom');
 });
 
-test('the shared color picker edits alpha on theme background and intensity base', async ({
+test('the shared color picker edits alpha on theme background and target base colors', async ({
   page,
 }, testInfo) => {
   await page.goto('/');
@@ -956,25 +989,27 @@ test('the shared color picker edits alpha on theme background and intensity base
     )
     .toContain('"alpha":0.7');
   await page.keyboard.press('Escape');
-  await dialog.getByLabel('テーマ', { exact: true }).selectOption('custom');
+  await dialog.getByLabel('音の配色').selectOption('custom');
+  await target(dialog, '鍵盤')
+    .getByLabel('鍵盤の基調色', { exact: true })
+    .selectOption('custom');
   await dialog
-    .getByRole('button', {
-      name: '強度0の基本色 の色を選ぶ',
-      exact: true,
-    })
+    .getByRole('button', { name: '鍵盤のカスタム基調色 の色を選ぶ' })
     .click();
   const basePicker = dialog.getByRole('dialog', {
-    name: '強度0の基本色 の色選択',
+    name: '鍵盤のカスタム基調色 の色選択',
   });
   await fillAndCommit(
-    basePicker.getByRole('spinbutton', { name: '強度0の基本色 の L 数値' }),
+    basePicker.getByRole('spinbutton', {
+      name: '鍵盤のカスタム基調色 の L 数値',
+    }),
     '0.22',
   );
   await expect
     .poll(() =>
       page.evaluate(() => localStorage.getItem('tonnetz-roll.settings')),
     )
-    .toContain('"intensityBase"');
+    .toContain('"customBaseColor"');
 });
 
 test('glow surface and background opacity render separately without changing the shared fill', async ({
@@ -1037,13 +1072,19 @@ test('glow surface and background opacity render separately without changing the
   const normalLabel = await label.evaluate(
     (shape) => getComputedStyle(shape).fill,
   );
-  await glow.getByLabel('共通発光の色源').selectOption('solid');
-  await glow.getByRole('button', { name: '共通発光の単色 の色を選ぶ' }).click();
+  await glow
+    .getByLabel('共通発光の基調色', { exact: true })
+    .selectOption('custom');
+  await glow
+    .getByRole('button', { name: '共通発光のカスタム基調色 の色を選ぶ' })
+    .click();
   const picker = dialog.getByRole('dialog', {
-    name: '共通発光の単色 の色選択',
+    name: '共通発光のカスタム基調色 の色選択',
   });
   await fillAndCommit(
-    picker.getByRole('spinbutton', { name: '共通発光の単色 の L 数値' }),
+    picker.getByRole('spinbutton', {
+      name: '共通発光のカスタム基調色 の L 数値',
+    }),
     '0.1',
   );
   await page.keyboard.press('Escape');
@@ -1148,18 +1189,26 @@ test('note selection mix ratio changes selected note bodies without changing glo
   ).toBeDisabled();
 });
 
-test('intensity is retained when changing the selected color source', async ({
+test('both intensities are retained when changing the sound color source', async ({
   page,
 }, testInfo) => {
   await page.goto('/');
   const dialog = await openAppearance(page);
   const keyboard = target(dialog, '鍵盤');
-  await keyboard.getByLabel('鍵盤の色源').selectOption('pitch-class');
-  const intensity = keyboard.getByRole('slider', { name: '鍵盤の強度' });
+  await keyboard
+    .getByLabel('鍵盤の音の色', { exact: true })
+    .selectOption('pitch-class');
+  const intensity = keyboard.getByRole('slider', {
+    name: '鍵盤の基調色の強度',
+  });
+  const soundIntensity = keyboard.getByRole('slider', {
+    name: '鍵盤の音の色の強度',
+  });
   const before = await page
     .locator('.keyboard-key-shape[data-midi="60"]')
     .evaluate((element) => getComputedStyle(element).fill);
   await setSliderValue(intensity, 0.8);
+  await setSliderValue(soundIntensity, 0.35);
   await expect(intensity).toHaveValue('0.8');
   const after = await page
     .locator('.keyboard-key-shape[data-midi="60"]')
@@ -1173,17 +1222,26 @@ test('intensity is retained when changing the selected color source', async ({
     .poll(() =>
       page.evaluate(() => localStorage.getItem('tonnetz-roll.settings')),
     )
-    .toContain('"intensity":0.8');
+    .toContain('"baseIntensity":0.8');
   await page.reload();
   const restored = await openAppearance(page);
-  await target(restored, '鍵盤')
-    .getByLabel('鍵盤の色源')
+  const restoredKeyboard = target(restored, '鍵盤');
+  await restoredKeyboard
+    .getByLabel('鍵盤の音の色', { exact: true })
+    .selectOption('none');
+  await restoredKeyboard
+    .getByLabel('鍵盤の音の色', { exact: true })
     .selectOption('pitch-class');
   await expect(
-    target(restored, '鍵盤').getByRole('slider', {
-      name: '鍵盤の強度',
+    restoredKeyboard.getByRole('slider', {
+      name: '鍵盤の基調色の強度',
     }),
   ).toHaveValue('0.8');
+  await expect(
+    restoredKeyboard.getByRole('slider', {
+      name: '鍵盤の音の色の強度',
+    }),
+  ).toHaveValue('0.35');
 });
 
 test('glow keeps one fill with separate surface and background opacity values', async ({
@@ -1237,24 +1295,17 @@ test('glow settings keep opacity groups together before velocity controls', asyn
     '共通発光 背景 プレビューの不透明度',
     '共通発光 背景 発光中の不透明度',
     '共通発光 背景 選択中の不透明度',
-    '発光の最低明度比',
   ]);
-  const controls = await glow
-    .locator('.appearance-detail-content')
-    .evaluate((content) =>
-      Array.from(content.querySelectorAll('select, input[type="range"]')).map(
-        (element) =>
-          element instanceof HTMLInputElement
-            ? element.getAttribute('aria-label')
-            : element.getAttribute('aria-label'),
-      ),
-    );
-  expect(controls.indexOf('発光のベロシティ')).toBeGreaterThan(
-    controls.indexOf('共通発光 背景 選択中の不透明度'),
-  );
-  expect(controls.indexOf('発光の最低明度比')).toBeGreaterThan(
-    controls.indexOf('発光のベロシティ'),
-  );
+  await expect(
+    glow.getByRole('checkbox', {
+      name: '共通発光の基調色をベロシティで弱める',
+    }),
+  ).toBeVisible();
+  await expect(
+    glow.getByRole('checkbox', {
+      name: '共通発光の音の色をベロシティで弱める',
+    }),
+  ).toBeVisible();
 });
 
 test('profiles apply together while preserving the selected theme', async ({
@@ -1280,43 +1331,41 @@ test('profiles apply together while preserving the selected theme', async ({
   await expect(dialog.getByLabel('テーマ', { exact: true })).toHaveValue(
     'light',
   );
-  await expect(target(dialog, '鍵盤').getByLabel('鍵盤の色源')).toHaveValue(
-    'solid',
-  );
-  await expect(target(dialog, 'ノート').getByLabel('ノートの色源')).toHaveValue(
-    'pitch-class',
-  );
+  await expect(
+    target(dialog, '鍵盤').getByLabel('鍵盤の音の色', { exact: true }),
+  ).toHaveValue('none');
+  await expect(
+    target(dialog, 'ノート').getByLabel('ノートの音の色', { exact: true }),
+  ).toHaveValue('pitch-class');
   await expect
     .poll(() =>
       page.evaluate(() => localStorage.getItem('tonnetz-roll.settings')),
     )
     .toContain('"themePreset":"light"');
   await expect
-    .poll(() =>
-      page.evaluate(() => localStorage.getItem('tonnetz-roll.settings')),
-    )
-    .toContain('"background":{"source":"pitch-class"');
+    .poll(() => readSoundSource(page, 'background'))
+    .toBe('pitch-class');
   await dialog.getByLabel('音の配色').selectOption('custom');
   await target(dialog, 'トネッツ')
-    .getByLabel('トネッツの色源')
-    .selectOption('solid');
+    .getByLabel('トネッツの音の色', { exact: true })
+    .selectOption('none');
   await target(dialog, 'ノート')
-    .getByLabel('ノートの色源')
-    .selectOption('solid');
+    .getByLabel('ノートの音の色', { exact: true })
+    .selectOption('none');
   await target(dialog, '共通発光')
-    .getByLabel('共通発光の色源')
+    .getByLabel('共通発光の音の色', { exact: true })
     .selectOption('track');
-  await expect(target(dialog, '鍵盤').getByLabel('鍵盤の色源')).toHaveValue(
-    'solid',
-  );
   await expect(
-    target(dialog, 'トネッツ').getByLabel('トネッツの色源'),
-  ).toHaveValue('solid');
-  await expect(target(dialog, 'ノート').getByLabel('ノートの色源')).toHaveValue(
-    'solid',
-  );
+    target(dialog, '鍵盤').getByLabel('鍵盤の音の色', { exact: true }),
+  ).toHaveValue('none');
   await expect(
-    target(dialog, '共通発光').getByLabel('共通発光の色源'),
+    target(dialog, 'トネッツ').getByLabel('トネッツの音の色', { exact: true }),
+  ).toHaveValue('none');
+  await expect(
+    target(dialog, 'ノート').getByLabel('ノートの音の色', { exact: true }),
+  ).toHaveValue('none');
+  await expect(
+    target(dialog, '共通発光').getByLabel('共通発光の音の色', { exact: true }),
   ).toHaveValue('track');
   await dialog.getByRole('button', { name: '閉じる' }).click();
   await page.screenshot({
@@ -1342,11 +1391,7 @@ test('appearance profile selection applies immediately and custom mode exposes i
   await profile.selectOption('pitch-class');
   await expect(profile).toHaveValue('pitch-class');
   await expect(target(dialog, '鍵盤')).toHaveCount(0);
-  await expect
-    .poll(() =>
-      page.evaluate(() => localStorage.getItem('tonnetz-roll.settings')),
-    )
-    .toContain('"keyboard":{"source":"solid"');
+  await expect.poll(() => readSoundSource(page, 'keyboard')).toBe('none');
   await dialog.getByRole('button', { name: '閉じる' }).click();
   const resumed = await openRawAppearance(page);
   await expect(resumed.getByLabel('音の配色')).toHaveValue('pitch-class');
@@ -1361,10 +1406,10 @@ test('appearance profile selection applies immediately and custom mode exposes i
   await restoredPreset.getByLabel('音の配色').selectOption('custom');
   await expect(target(restoredPreset, '鍵盤')).toBeVisible();
   await expect(
-    target(restoredPreset, '鍵盤').getByLabel('鍵盤の色源'),
-  ).toHaveValue('solid');
+    target(restoredPreset, '鍵盤').getByLabel('鍵盤の音の色', { exact: true }),
+  ).toHaveValue('none');
   await target(restoredPreset, '鍵盤')
-    .getByLabel('鍵盤の色源')
+    .getByLabel('鍵盤の音の色', { exact: true })
     .selectOption('pitch-class');
   await expect(restoredPreset.getByLabel('音の配色')).toHaveValue('custom');
   await restoredPreset.getByRole('button', { name: '閉じる' }).click();
@@ -1383,7 +1428,7 @@ test('theme custom mode opens theme colors without changing the sound profile', 
   await expect(profile).toHaveValue('scale');
   await theme.selectOption('custom');
   await expect(
-    dialog.getByRole('heading', { name: 'テーマの色とトラックパレット' }),
+    dialog.getByRole('heading', { name: 'テーマの設定' }),
   ).toBeVisible();
   const color = dialog.getByRole('button', {
     name: '背景 の色を選ぶ',
@@ -1405,7 +1450,7 @@ test('theme custom mode opens theme colors without changing the sound profile', 
   );
   await expect(
     restored.getByRole('heading', {
-      name: 'テーマの色とトラックパレット',
+      name: 'テーマの設定',
     }),
   ).toBeVisible();
   await restored.getByLabel('テーマ', { exact: true }).selectOption('dark');
@@ -1414,7 +1459,7 @@ test('theme custom mode opens theme colors without changing the sound profile', 
   );
   await expect(
     restored.getByRole('heading', {
-      name: 'テーマの色とトラックパレット',
+      name: 'テーマの設定',
     }),
   ).toHaveCount(0);
   await expect(restored.getByLabel('音の配色')).toHaveValue('scale');

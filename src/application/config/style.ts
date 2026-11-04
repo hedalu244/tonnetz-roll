@@ -7,6 +7,7 @@ import {
 } from '../../core/model';
 import type { Result, Track } from '../../core/model';
 import { cloneColor, normalizeHue, parseOklchValue } from './color-values';
+import { mixOklabPremultiplied } from './color-mix';
 import type {
   AppearanceTarget,
   ColorModulation,
@@ -36,9 +37,6 @@ function validModulation(value: unknown): boolean {
     Number.isFinite(m.lightnessScale) &&
     m.lightnessScale >= 0 &&
     m.lightnessScale <= 2 &&
-    Number.isFinite(m.lightnessOffset) &&
-    m.lightnessOffset >= -1 &&
-    m.lightnessOffset <= 1 &&
     Number.isFinite(m.chromaScale) &&
     m.chromaScale >= 0 &&
     m.chromaScale <= 2
@@ -51,9 +49,19 @@ function invalidAppearance(a: ResolvedAppearance): boolean {
     typeof a.theme !== 'object' ||
     !a.theme.colors ||
     typeof a.theme.colors !== 'object' ||
-    parseOklchValue(a.theme.colors.intensityBase) === null ||
+    parseOklchValue(a.theme.colors.background) === null ||
+    !a.theme.partColors ||
+    !['keyboard', 'tonnetz', 'background', 'notes', 'glow'].every(
+      (target) =>
+        parseOklchValue(a.theme.partColors[target as AppearanceTarget]) !==
+        null,
+    ) ||
     !a.pitchClassColors ||
-    !a.solidColors ||
+    !a.baseColors ||
+    !['keyboard', 'tonnetz', 'background', 'notes', 'glow'].every(
+      (target) =>
+        parseOklchValue(a.baseColors[target as AppearanceTarget]) !== null,
+    ) ||
     !['dark', 'light'].includes(a.themePreset) ||
     !Number.isFinite(a.theme.selectedEmphasisRatio) ||
     a.theme.selectedEmphasisRatio < 0 ||
@@ -75,14 +83,18 @@ function validTarget(
   if (!prefs.outsideScale || typeof prefs.outsideScale !== 'object')
     return false;
   if (
-    !sourceOptions.includes(prefs.source) ||
+    !sourceOptions.includes(prefs.soundSource) ||
     !Number.isFinite(prefs.opacity) ||
     prefs.opacity < 0 ||
     prefs.opacity > 1 ||
-    (prefs.solidColor !== null && parseOklchValue(prefs.solidColor) === null) ||
-    !Number.isFinite(prefs.intensity) ||
-    prefs.intensity < 0 ||
-    prefs.intensity > 1 ||
+    !['theme', 'custom'].includes(prefs.baseSource) ||
+    parseOklchValue(prefs.customBaseColor) === null ||
+    !Number.isFinite(prefs.baseIntensity) ||
+    prefs.baseIntensity < 0 ||
+    prefs.baseIntensity > 1 ||
+    !Number.isFinite(prefs.soundIntensity) ||
+    prefs.soundIntensity < 0 ||
+    prefs.soundIntensity > 1 ||
     typeof prefs.outsideScale.enabled !== 'boolean' ||
     !validModulation(prefs.outsideScale.modulation)
   )
@@ -98,10 +110,8 @@ function validTarget(
     'velocity' in prefs &&
     (!prefs.velocity ||
       typeof prefs.velocity !== 'object' ||
-      !['none', 'lightness'].includes(prefs.velocity.mode) ||
-      !Number.isFinite(prefs.velocity.minLightnessRatio) ||
-      prefs.velocity.minLightnessRatio <= 0 ||
-      prefs.velocity.minLightnessRatio > 1)
+      typeof prefs.velocity.base !== 'boolean' ||
+      typeof prefs.velocity.sound !== 'boolean')
   )
     return false;
   if (sourceOptions.includes('track') && !('velocity' in prefs)) return false;
@@ -152,48 +162,61 @@ function modulate(
   modulation: ColorModulation,
 ): OklchValue | null {
   if (!validModulation(modulation)) return null;
-  const l = Math.max(
-    0,
-    Math.min(
-      1,
-      color.l * modulation.lightnessScale + modulation.lightnessOffset,
-    ),
-  );
+  const l = Math.max(0, Math.min(1, color.l * modulation.lightnessScale));
   const c = color.c * modulation.chromaScale;
   return Number.isFinite(l) && Number.isFinite(c)
     ? cloneColor({ ...color, l, c })
     : null;
 }
-function mixIntensity(
-  source: OklchValue,
-  base: OklchValue,
-  intensity: number,
-): OklchValue {
-  if (intensity === 1) return source;
-  if (intensity === 0) return cloneColor({ ...base, alpha: source.alpha });
-  const bothAchromatic = source.c === 0 && base.c === 0;
-  const sourceHue = source.c === 0 ? base.h : source.h;
-  const baseHue = base.c === 0 ? source.h : base.h;
-  const delta = ((sourceHue - baseHue + 540) % 360) - 180;
-  return cloneColor({
-    l: base.l + (source.l - base.l) * intensity,
-    c: base.c + (source.c - base.c) * intensity,
-    h: bothAchromatic
-      ? normalizeHue(source.h)
-      : normalizeHue(baseHue + delta * intensity),
-    alpha: source.alpha,
-  });
-}
 function sourceColor(
   pc: number,
-  source: 'solid' | 'pitch-class' | 'track',
-  target: AppearanceTarget,
+  source: 'none' | 'pitch-class' | 'track',
   appearance: ResolvedAppearance,
   trackColor?: OklchValue | null,
 ): OklchValue | null {
-  if (source === 'solid') return appearance.solidColors[target] ?? null;
+  if (source === 'none') return null;
   if (source === 'pitch-class') return appearance.pitchClassColors[pc] ?? null;
   return trackColor ?? null;
+}
+function mixedTargetColor(
+  target: AppearanceTarget,
+  pitchClass: number,
+  trackColor: OklchValue | null | undefined,
+  velocity: number | undefined,
+  appearance: ResolvedAppearance,
+): OklchValue | null {
+  const preferences = appearance[target];
+  const ratio = velocity === undefined ? 1 : velocity / VELOCITY_MAX;
+  const baseWeight =
+    preferences.baseIntensity *
+    (velocity !== undefined &&
+    'velocity' in preferences &&
+    preferences.velocity.base
+      ? ratio
+      : 1);
+  const baseColor = appearance.baseColors[target];
+  if (parseOklchValue(baseColor) === null) return null;
+  const base = mixOklabPremultiplied(
+    appearance.theme.colors.background,
+    baseColor,
+    baseWeight,
+  );
+  if (base === null || preferences.soundSource === 'none') return base;
+  const sound = sourceColor(
+    pitchClass,
+    preferences.soundSource,
+    appearance,
+    trackColor,
+  );
+  if (sound === null) return null;
+  const soundWeight =
+    preferences.soundIntensity *
+    (velocity !== undefined &&
+    'velocity' in preferences &&
+    preferences.velocity.sound
+      ? ratio
+      : 1);
+  return mixOklabPremultiplied(base, sound, soundWeight);
 }
 function labelFor(
   color: OklchValue,
@@ -260,7 +283,7 @@ export function resolveSurfaceStyle(
   const invalid = validateSurfaceInput(input);
   if (invalid) return err(invalid);
   const prefs = appearance[target];
-  if (!validTarget(prefs, ['solid', 'pitch-class']))
+  if (!validTarget(prefs, ['none', 'pitch-class']))
     return err(failure('InvalidStyleInput', '対象別配色設定が不正です。'));
   if (
     !prefs.blackKey ||
@@ -270,25 +293,22 @@ export function resolveSurfaceStyle(
     return err(failure('InvalidStyleInput', '対象別配色設定が不正です。'));
   if (!validLabelColors(appearance))
     return err(failure('InvalidColor', '文字色が不正です。'));
-  const base = sourceColor(input.pitchClass, prefs.source, target, appearance);
+  const base = mixedTargetColor(
+    target,
+    input.pitchClass,
+    undefined,
+    undefined,
+    appearance,
+  );
   if (
     base === null ||
     parseOklchValue(base) === null ||
-    !Number.isFinite(prefs.intensity) ||
-    prefs.intensity < 0 ||
-    prefs.intensity > 1 ||
     !Number.isFinite(prefs.opacity) ||
     prefs.opacity < 0 ||
     prefs.opacity > 1
   )
     return err(failure('InvalidColor', '基準色または配色設定が不正です。'));
-  const transformed = mixIntensity(
-    base,
-    appearance.theme.colors.intensityBase,
-    prefs.intensity,
-  );
-  const outside =
-    transformed && applyOutside(transformed, input.inScale, prefs);
+  const outside = applyOutside(base, input.inScale, prefs);
   const fill = outside
     ? prefs.blackKey.enabled && [1, 3, 6, 8, 10].includes(input.pitchClass)
       ? modulate(outside, prefs.blackKey.modulation)
@@ -312,31 +332,24 @@ export function resolveRowStyle(
   const invalid = validateSurfaceInput(input);
   if (invalid) return err(invalid);
   const prefs = appearance.background;
-  if (!validTarget(prefs, ['solid', 'pitch-class']))
+  if (!validTarget(prefs, ['none', 'pitch-class']))
     return err(failure('InvalidStyleInput', '背景配色設定が不正です。'));
-  const base = sourceColor(
-    input.pitchClass,
-    prefs.source,
+  const base = mixedTargetColor(
     'background',
+    input.pitchClass,
+    undefined,
+    undefined,
     appearance,
   );
   if (
     !base ||
     parseOklchValue(base) === null ||
-    !Number.isFinite(prefs.intensity) ||
-    prefs.intensity < 0 ||
-    prefs.intensity > 1 ||
     !Number.isFinite(prefs.opacity) ||
     prefs.opacity < 0 ||
     prefs.opacity > 1
   )
     return err(failure('InvalidColor', '背景色または配色設定が不正です。'));
-  const transformed = mixIntensity(
-    base,
-    appearance.theme.colors.intensityBase,
-    prefs.intensity,
-  );
-  const fill = transformed && applyOutside(transformed, input.inScale, prefs);
+  const fill = applyOutside(base, input.inScale, prefs);
   return fill
     ? ok(Object.freeze({ fill, opacity: prefs.opacity }))
     : err(failure('InvalidColor', '変調後の背景色が不正です。'));
@@ -376,46 +389,20 @@ function resolveColor(
   appearance: ResolvedAppearance,
 ): Result<OklchValue, StyleError> {
   const prefs = appearance[target];
-  if (!validTarget(prefs, ['solid', 'pitch-class', 'track']))
+  if (!validTarget(prefs, ['none', 'pitch-class', 'track']))
     return err(failure('InvalidStyleInput', '対象別配色設定が不正です。'));
-  const base = sourceColor(
-    input.pitchClass,
-    prefs.source,
+  const base = mixedTargetColor(
     target,
-    appearance,
+    input.pitchClass,
     input.trackColor,
+    input.velocity,
+    appearance,
   );
   if (base === null || parseOklchValue(base) === null)
     return err(failure('InvalidColor', '基準色が不正です。'));
-  if (prefs.source === 'track' && !input.trackColor)
+  if (prefs.soundSource === 'track' && !input.trackColor)
     return err(failure('InvalidColor', 'トラック色が必要です。'));
-  let color = cloneColor(base);
-  if (
-    !Number.isFinite(prefs.velocity.minLightnessRatio) ||
-    prefs.velocity.minLightnessRatio <= 0 ||
-    prefs.velocity.minLightnessRatio > 1
-  )
-    return err(failure('InvalidStyleInput', 'ベロシティ設定が不正です。'));
-  if (prefs.velocity.mode === 'lightness') {
-    const ratio =
-      prefs.velocity.minLightnessRatio +
-      ((1 - prefs.velocity.minLightnessRatio) *
-        (input.velocity - VELOCITY_MIN)) /
-        (VELOCITY_MAX - VELOCITY_MIN);
-    color = cloneColor({ ...color, l: color.l * ratio });
-  } else if (
-    prefs.velocity.mode !== 'none' ||
-    !Number.isFinite(prefs.velocity.minLightnessRatio) ||
-    prefs.velocity.minLightnessRatio <= 0 ||
-    prefs.velocity.minLightnessRatio > 1
-  )
-    return err(failure('InvalidStyleInput', 'ベロシティ設定が不正です。'));
-  const transformed = mixIntensity(
-    color,
-    appearance.theme.colors.intensityBase,
-    prefs.intensity,
-  );
-  const fill = transformed && applyOutside(transformed, input.inScale, prefs);
+  const fill = applyOutside(base, input.inScale, prefs);
   return fill
     ? ok(fill)
     : err(failure('InvalidColor', '変調後の色が不正です。'));
@@ -446,6 +433,8 @@ export function resolveNoteStyle(
     appearance.theme.colors.selectionOutline,
     appearance.theme.selectedEmphasisRatio,
   );
+  if (parseOklchValue(fill) === null || parseOklchValue(activeOutline) === null)
+    return err(failure('InvalidColor', '強調後の色が不正です。'));
   return ok(
     Object.freeze({
       fill,
@@ -469,6 +458,8 @@ export function resolveGlowStyle(
   if (invalid) return err(invalid);
   const color = resolveColor(input, 'glow', appearance);
   if (!color.ok) return color;
+  if (parseOklchValue(color.value) === null)
+    return err(failure('InvalidColor', '発光色が不正です。'));
   if (!validLabelColors(appearance))
     return err(failure('InvalidColor', '文字色が不正です。'));
   if (

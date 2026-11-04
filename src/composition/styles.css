@@ -397,6 +397,35 @@ dialog h2 {
   gap: var(--appearance-space-group);
 }
 
+.appearance-mix-strength {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--appearance-space-row);
+}
+
+.appearance-inline-checkbox {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--appearance-space-item);
+  color: var(--color-muted-text);
+  font-size: var(--type-control-label);
+  white-space: nowrap;
+}
+
+.appearance-mix-strength .appearance-range-control {
+  grid-template-columns: minmax(60px, 1fr) minmax(36px, 2fr) 34px;
+}
+
+.appearance-inline-checkbox input {
+  width: 16px;
+  min-height: 16px;
+  margin: 0;
+  accent-color: var(--color-selection-outline);
+}
+
 .appearance-adjustment-toggle {
   display: grid;
   grid-template-columns: minmax(0, 1fr);

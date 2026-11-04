@@ -34,16 +34,6 @@ export function ModulationControls({
         onChange={(value) => onChange({ ...modulation, lightnessScale: value })}
       />
       <RangeControl
-        label={`${label} 明度加算`}
-        displayLabel="L加算"
-        value={modulation.lightnessOffset}
-        range={ranges.modulationOffset}
-        disabled={disabled}
-        onChange={(value) =>
-          onChange({ ...modulation, lightnessOffset: value })
-        }
-      />
-      <RangeControl
         label={`${label} 彩度倍率`}
         displayLabel="C倍率"
         value={modulation.chromaScale}

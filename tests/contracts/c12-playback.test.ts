@@ -436,12 +436,14 @@ describe('C12 playback runtime', () => {
 
     dispatch(editor, {
       type: 'update-appearance',
-      patch: { notes: { source: 'pitch-class' } },
+      patch: { notes: { soundSource: 'pitch-class' } },
     });
 
     expect(editor.getSnapshot().playing).toBe(true);
     expect(editor.getSnapshot().scene.playHeadX).toBe(playHead);
-    expect(editor.getSnapshot().appearance.notes.source).toBe('pitch-class');
+    expect(editor.getSnapshot().appearance.notes.soundSource).toBe(
+      'pitch-class',
+    );
     expect(audio.scheduleCalls).toHaveLength(scheduleCount);
     expect(audio.cancelVoiceCalls).toHaveLength(cancelVoiceCount);
     expect(playbackRun(audio)).toBe(run);

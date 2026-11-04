@@ -22,12 +22,12 @@
 | `npm run test:io`          | C08、C09           |
 | `npm run test:runtime`     | C12                |
 
-| E2E コマンド                  | 対象ファイル                                                            |
-| ----------------------------- | ----------------------------------------------------------------------- |
-| `npm run test:e2e:appearance` | appearance, appearance-layout, keyboard-appearance, glow                |
-| `npm run test:e2e:editing`    | indirect-input, note-edit, selection, navigation, scale, tracks, layout |
-| `npm run test:e2e:playback`   | playback, step-input                                                    |
-| `npm run test:e2e:files`      | project-file, midi-analysis, settings, smoke                            |
+| E2E コマンド                  | 対象ファイル                                                                |
+| ----------------------------- | --------------------------------------------------------------------------- |
+| `npm run test:e2e:appearance` | appearance, appearance-layout, appearance-mixing, keyboard-appearance, glow |
+| `npm run test:e2e:editing`    | indirect-input, note-edit, selection, navigation, scale, tracks, layout     |
+| `npm run test:e2e:playback`   | playback, step-input                                                        |
+| `npm run test:e2e:files`      | project-file, midi-analysis, settings, smoke                                |
 
 ## master へ送る前
 

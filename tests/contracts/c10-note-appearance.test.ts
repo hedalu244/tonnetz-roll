@@ -29,16 +29,16 @@ describe('C10 note appearance presets', () => {
   test('provides five-target scale and pitch-class profiles', () => {
     const presets = createAppearanceProfiles();
     expect(presets.scale).toMatchObject({
-      keyboard: { source: 'solid', outsideScale: { enabled: true } },
+      keyboard: { baseSource: 'theme', outsideScale: { enabled: true } },
       notes: {
-        source: 'track',
+        soundSource: 'track',
         outsideScale: { enabled: false },
-        velocity: { mode: 'none' },
+        velocity: { base: false, sound: false },
       },
     });
-    expect(presets['pitch-class'].keyboard.source).toBe('solid');
+    expect(presets['pitch-class'].keyboard.baseSource).toBe('theme');
     expect(presets['pitch-class'].keyboard).toEqual(presets.scale.keyboard);
-    expect(presets['pitch-class'].notes.source).toBe('pitch-class');
+    expect(presets['pitch-class'].notes.soundSource).toBe('pitch-class');
     for (const target of ['tonnetz', 'background', 'notes', 'glow'] as const)
       expect(presets['pitch-class'][target].outsideScale.enabled).toBe(false);
     expect(presets['pitch-class'].keyboard.outsideScale.enabled).toBe(true);
@@ -46,7 +46,7 @@ describe('C10 note appearance presets', () => {
     expect(presets['pitch-class']).not.toHaveProperty('pitchClassColors');
   });
 
-  test('analysis profile applies its lightness and chroma adjustments to known pitch colors', () => {
+  test('pitch-class profile enables the configured pitch sound while leaving keyboard colors unchanged', () => {
     const profiles = createAppearanceProfiles();
     const analyzed = resolveProfile('pitch-class', profiles);
     const standard = resolveProfile('scale', profiles);
@@ -89,9 +89,10 @@ describe('C10 note appearance presets', () => {
     expect(keyboard.ok && standardKeyboard.ok && tonnetz.ok).toBe(true);
     if (keyboard.ok && standardKeyboard.ok && tonnetz.ok) {
       expect(keyboard.value).toEqual(standardKeyboard.value);
-      expect(tonnetz.value.fill.l).toBeCloseTo(0.2726, 14);
-      expect(tonnetz.value.fill.c).toBeCloseTo(0.0324, 14);
-      expect(tonnetz.value.fill).toMatchObject({ h: 25, alpha: 1 });
+      expect(tonnetz.value.fill.l).toBeCloseTo(0.2726, 12);
+      expect(tonnetz.value.fill.c).toBeCloseTo(0.026630224361822715, 12);
+      expect(tonnetz.value.fill.h).toBeCloseTo(354.7039628374694, 12);
+      expect(tonnetz.value.fill.alpha).toBe(1);
     }
   });
 
@@ -133,7 +134,7 @@ describe('C10 note appearance presets', () => {
       configured.value,
       deepFreeze({
         appearance: {
-          notes: { source: 'pitch-class' },
+          notes: { soundSource: 'pitch-class' },
           background: { opacity: 0.4 },
         },
       }),
@@ -158,7 +159,7 @@ describe('C10 note appearance presets', () => {
       expect(reapplied.value.appearance.themeOverrides.trackPalette).toEqual(
         edited.value.appearance.themeOverrides.trackPalette,
       );
-      expect(reapplied.value.appearance.notes.source).toBe('track');
+      expect(reapplied.value.appearance.notes.soundSource).toBe('track');
       expect(reapplied.value.appearance.background.opacity).toBe(
         base.appearance.background.opacity,
       );
@@ -202,22 +203,59 @@ describe('C10 note appearance presets', () => {
       scale: {
         ...presets.scale,
         keyboard: {
-          source: 'solid',
-          intensity: presets.scale.keyboard.intensity,
+          ...presets.scale.keyboard,
           outsideScale: {},
-          opacity: 1,
         },
       },
     }) as unknown as AppearanceProfiles;
     expect(() => resolveProfile('scale', missing)).not.toThrow();
     expect(resolveProfile('scale', missing).ok).toBe(false);
+    const missingVelocityFlag = deepFreeze({
+      ...presets,
+      scale: {
+        ...presets.scale,
+        notes: {
+          ...presets.scale.notes,
+          velocity: { base: true },
+        },
+      },
+    }) as unknown as AppearanceProfiles;
+    expect(resolveProfile('scale', missingVelocityFlag)).toMatchObject({
+      ok: false,
+      error: expect.arrayContaining([
+        expect.objectContaining({
+          path: 'notes.velocity.sound',
+          code: 'InvalidValue',
+        }),
+      ]),
+    });
+    for (const customBaseColor of [null, undefined]) {
+      const malformedBaseColor = deepFreeze({
+        ...presets,
+        scale: {
+          ...presets.scale,
+          keyboard: { ...presets.scale.keyboard, customBaseColor },
+        },
+      }) as unknown as AppearanceProfiles;
+      expect(() => resolveProfile('scale', malformedBaseColor)).not.toThrow();
+      expect(resolveProfile('scale', malformedBaseColor)).toMatchObject({
+        ok: false,
+        error: expect.arrayContaining([
+          expect.objectContaining({
+            path: 'keyboard.customBaseColor',
+            code: 'InvalidValue',
+          }),
+        ]),
+      });
+    }
     const overflow = deepFreeze({
       ...presets,
       scale: {
         ...presets.scale,
         keyboard: {
           ...presets.scale.keyboard,
-          solidColor: { l: 0.5, c: Number.MAX_VALUE, h: 10, alpha: 1 },
+          baseSource: 'custom',
+          customBaseColor: { l: 0.5, c: Number.MAX_VALUE, h: 10, alpha: 1 },
           outsideScale: {
             enabled: true,
             modulation: {
@@ -290,7 +328,9 @@ describe('C10 note appearance presets', () => {
         ...baseProfiles.scale,
         keyboard: {
           ...baseProfiles.scale.keyboard,
-          source: 'pitch-class',
+          soundSource: 'pitch-class',
+          baseIntensity: 0,
+          soundIntensity: 1,
           outsideScale: {
             enabled: true,
             modulation: {

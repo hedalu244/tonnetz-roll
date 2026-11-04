@@ -222,8 +222,11 @@ describe('composition defaults', () => {
     expect(Object.isFrozen(track)).toBe(true);
     expect(Object.isFrozen(track.color)).toBe(true);
     expect(config.appearance.notes.selectionMixRatio).toBe(0.4);
-    expect(createAppearanceProfiles()['pitch-class'].tonnetz.intensity).toBe(
-      0.18,
-    );
+    expect(
+      createAppearanceProfiles()['pitch-class'].tonnetz.baseIntensity,
+    ).toBe(0);
+    expect(
+      createAppearanceProfiles()['pitch-class'].tonnetz.soundIntensity,
+    ).toBe(0.18);
   });
 });

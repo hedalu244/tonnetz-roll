@@ -105,7 +105,7 @@ export function createSceneStyleResolver(
     const style = resolved.ok
       ? resolved.value
       : Object.freeze({
-          fill: appearance.theme.colors.rowBackground,
+          fill: appearance.theme.partColors.background,
           opacity: 1,
         });
     rowStyles.set(key, style);

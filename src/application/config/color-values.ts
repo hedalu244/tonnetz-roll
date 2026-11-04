@@ -21,7 +21,3 @@ export function cloneColor(color: OklchValue): OklchValue {
     alpha: color.alpha,
   });
 }
-
-export function colorCopy(color: OklchValue | null): OklchValue | null {
-  return color === null ? null : cloneColor(color);
-}

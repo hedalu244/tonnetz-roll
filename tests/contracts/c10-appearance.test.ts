@@ -87,7 +87,7 @@ describe('C10 appearance resolution', () => {
     );
   });
 
-  test('keeps palette and color source independent of theme and applies token overrides', () => {
+  test('keeps palette and source choices independent of theme and applies token overrides', () => {
     const config = createDefaultAppConfig();
     const dark = resolveAppearance(config.appearance, createThemePresets());
     const lightPreferences = deepFreeze({
@@ -100,8 +100,11 @@ describe('C10 appearance resolution', () => {
     const light = resolveAppearance(lightPreferences, createThemePresets());
 
     expect(light.pitchClassColors).toEqual(dark.pitchClassColors);
-    expect(light.notes.source).toBe(dark.notes.source);
-    expect(light.glow.source).toBe(dark.glow.source);
+    expect(light.notes.baseSource).toBe(dark.notes.baseSource);
+    expect(light.notes.soundSource).toBe(dark.notes.soundSource);
+    expect(light.glow.baseSource).toBe(dark.glow.baseSource);
+    expect(light.glow.soundSource).toBe(dark.glow.soundSource);
+    expect(light.baseColors.notes).toEqual(light.theme.partColors.notes);
     expect(light.theme.colors.text).toEqual({
       l: 0.3,
       c: 0.02,

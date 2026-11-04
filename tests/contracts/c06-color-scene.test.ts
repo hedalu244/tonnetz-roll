@@ -45,7 +45,7 @@ describe('C06 appearance-driven scene values', () => {
         pitchClassColors: palette,
         keyboard: {
           ...config.appearance.keyboard,
-          source: 'pitch-class' as const,
+          soundSource: 'pitch-class' as const,
         },
       }),
       createThemePresets(),

@@ -146,40 +146,40 @@ describe('C12 settings runtime', () => {
             modulation:
               createDefaultAppConfig().appearance.notes.outsideScale.modulation,
           },
-          source: 'track',
+          soundSource: 'track',
         },
       },
     });
     editor.dispose();
   });
 
-  test('persists intensity independently while retaining pitch colors', async () => {
+  test('persists base intensity independently while retaining pitch colors', async () => {
     const settings = new FakeSettings();
     const editor = createRuntime(settings);
     const before = editor.getSnapshot();
-    const base = before.appearance.keyboard.intensity;
+    const base = before.appearance.keyboard.baseIntensity;
     const palette = before.appearance.pitchClassColors;
 
     dispatchEditorIntent(editor, {
       type: 'update-appearance',
-      patch: { keyboard: { intensity: 0.4 } },
+      patch: { keyboard: { baseIntensity: 0.4 } },
     });
     await flush();
-    expect(editor.getSnapshot().appearance.keyboard.intensity).toBe(0.4);
+    expect(editor.getSnapshot().appearance.keyboard.baseIntensity).toBe(0.4);
     expect(settings.writes.at(-1)).toMatchObject({
       version: 0,
       appearance: {
-        keyboard: { intensity: 0.4 },
+        keyboard: { baseIntensity: 0.4 },
         pitchClassColors: palette,
       },
     });
 
     dispatchEditorIntent(editor, {
       type: 'update-appearance',
-      patch: { keyboard: { intensity: 0.8 } },
+      patch: { keyboard: { baseIntensity: 0.8 } },
     });
     await flush();
-    expect(editor.getSnapshot().appearance.keyboard.intensity).toBe(0.8);
+    expect(editor.getSnapshot().appearance.keyboard.baseIntensity).toBe(0.8);
     expect(editor.getSnapshot().editor.project).toBe(before.editor.project);
     expect(editor.getSnapshot().canUndo).toBe(before.canUndo);
     expect(editor.getSnapshot().dirty).toBe(before.dirty);
@@ -187,7 +187,7 @@ describe('C12 settings runtime', () => {
     editor.dispose();
   });
 
-  test('changing theme clears theme overrides and preserves pitch colors and source', async () => {
+  test('changing theme preserves appearance preferences and pitch colors', async () => {
     const settings = new FakeSettings();
     const editor = createRuntime(settings);
     const customColors = DEFAULT_RESOLVED_APPEARANCE.pitchClassColors.map(
@@ -203,7 +203,19 @@ describe('C12 settings runtime', () => {
           colors: { background: { l: 0.3, c: 0.02, h: 240, alpha: 1 } },
         },
         pitchClassColors,
-        notes: { source: 'pitch-class' },
+        notes: {
+          baseSource: 'custom',
+          customBaseColor: { l: 0.48, c: 0.06, h: 195, alpha: 0.8 },
+          baseIntensity: 0.72,
+          soundSource: 'pitch-class',
+          soundIntensity: 0.24,
+          velocity: { base: true, sound: false },
+          outsideScale: {
+            enabled: true,
+            modulation: { lightnessScale: 0.7, chromaScale: 1.2 },
+          },
+          opacity: 0.55,
+        },
       },
     });
     dispatchEditorIntent(editor, {
@@ -218,7 +230,19 @@ describe('C12 settings runtime', () => {
         themePreset: 'light',
         themeOverrides: {},
         pitchClassColors,
-        notes: { source: 'pitch-class' },
+        notes: {
+          baseSource: 'custom',
+          customBaseColor: { l: 0.48, c: 0.06, h: 195, alpha: 0.8 },
+          baseIntensity: 0.72,
+          soundSource: 'pitch-class',
+          soundIntensity: 0.24,
+          velocity: { base: true, sound: false },
+          outsideScale: {
+            enabled: true,
+            modulation: { lightnessScale: 0.7, chromaScale: 1.2 },
+          },
+          opacity: 0.55,
+        },
       },
     });
     editor.dispose();
@@ -247,7 +271,6 @@ describe('C12 settings runtime', () => {
           outsideScale: {
             modulation: {
               lightnessScale: 3,
-              lightnessOffset: 0,
               chromaScale: 1,
             },
           },
@@ -275,19 +298,22 @@ describe('C12 settings runtime', () => {
     });
     dispatchEditorIntent(editor, {
       type: 'update-appearance',
-      patch: { notes: { source: 'pitch-class' } },
+      patch: { notes: { soundSource: 'pitch-class' } },
     });
     await flush();
 
     expect(settings.writes).toHaveLength(2);
     expect(settings.writes[0]).toMatchObject({
       appearance: {
-        notes: { outsideScale: { enabled: true }, source: 'track' },
+        notes: { outsideScale: { enabled: true }, soundSource: 'track' },
       },
     });
     expect(settings.writes[1]).toMatchObject({
       appearance: {
-        notes: { outsideScale: { enabled: true }, source: 'pitch-class' },
+        notes: {
+          outsideScale: { enabled: true },
+          soundSource: 'pitch-class',
+        },
       },
     });
     editor.dispose();
@@ -340,7 +366,7 @@ describe('C12 settings runtime', () => {
         themePreset: 'light' as const,
         notes: {
           ...createDefaultAppConfig().appearance.notes,
-          source: 'pitch-class' as const,
+          soundSource: 'pitch-class' as const,
         },
         pitchClassColors: Object.freeze(
           DEFAULT_RESOLVED_APPEARANCE.pitchClassColors.map((color) =>
@@ -413,7 +439,9 @@ describe('C12 settings runtime', () => {
     });
 
     expect(editor.getSnapshot().appearance.themePreset).toBe('light');
-    expect(editor.getSnapshot().appearance.notes.source).toBe('pitch-class');
+    expect(editor.getSnapshot().appearance.notes.soundSource).toBe(
+      'pitch-class',
+    );
     expect(editor.getSnapshot().appearance.pitchClassColors[0]?.l).toBe(0.65);
     editor.dispose();
   });

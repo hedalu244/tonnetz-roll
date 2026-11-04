@@ -52,15 +52,18 @@ describe('C10対象別の配色契約', () => {
     expect(palette.every((color) => color.c > 0)).toBe(true);
     expect(new Set(palette.map(({ h }) => h)).size).toBe(12);
     expect([
-      defaults.appearance.keyboard.source,
-      defaults.appearance.tonnetz.source,
-      defaults.appearance.background.source,
-      defaults.appearance.notes.source,
-      defaults.appearance.glow.source,
-    ]).toEqual(['solid', 'solid', 'solid', 'track', 'track']);
+      defaults.appearance.keyboard.baseSource,
+      defaults.appearance.tonnetz.baseSource,
+      defaults.appearance.background.baseSource,
+      defaults.appearance.notes.baseSource,
+      defaults.appearance.glow.baseSource,
+    ]).toEqual(['theme', 'theme', 'theme', 'theme', 'theme']);
+    expect(defaults.appearance.background.soundSource).toBe('none');
+    expect(defaults.appearance.notes.soundSource).toBe('track');
+    expect(defaults.appearance.glow.soundSource).toBe('track');
     const appearance = resolveAppearance(defaults.appearance, themes);
-    expect(appearance.solidColors.keyboard).toEqual(
-      themes.dark.colors.idleSurface,
+    expect(appearance.baseColors.keyboard).toEqual(
+      themes.dark.partColors.keyboard,
     );
     const scaleProfile = resolveAppearanceProfile(
       'scale',
@@ -79,7 +82,6 @@ describe('C10対象別の配色契約', () => {
       );
       expect(analysisProfile.value.tonnetz.blackKey.enabled).toBe(false);
       expect(analysisProfile.value.tonnetz.outsideScale.enabled).toBe(false);
-      expect(analysisProfile.value.glow.intensity).toBe(1);
       for (const profile of [scaleProfile.value, analysisProfile.value])
         for (const target of [
           'keyboard',
@@ -88,11 +90,9 @@ describe('C10対象別の配色契約', () => {
           'notes',
           'glow',
         ] as const) {
-          expect(profile[target].outsideScale.modulation.lightnessOffset).toBe(
-            0,
-          );
-          if (target === 'keyboard' || target === 'tonnetz')
-            expect(profile[target].blackKey.modulation.lightnessOffset).toBe(0);
+          expect(
+            Object.keys(profile[target].outsideScale.modulation).sort(),
+          ).toEqual(['chromaScale', 'lightnessScale']);
         }
       const analysis = resolveAppearance(
         deepFreeze({ ...defaults.appearance, ...analysisProfile.value }),
@@ -103,7 +103,13 @@ describe('C10対象別の配色契約', () => {
         'tonnetz',
         analysis,
       );
-      expect(tonnetz.ok && tonnetz.value.fill.l).toBeCloseTo(0.2726);
+      expect(tonnetz.ok).toBe(true);
+      if (tonnetz.ok) {
+        expect(tonnetz.value.fill.l).toBeCloseTo(0.2726, 12);
+        expect(tonnetz.value.fill.c).toBeCloseTo(0.026630224361822715, 12);
+        expect(tonnetz.value.fill.h).toBeCloseTo(354.7039628374694, 12);
+        expect(tonnetz.value.fill.alpha).toBe(1);
+      }
       const note = resolveNoteStyle(noteInput({ pitchClass: 0 }), analysis);
       const glow = resolveGlowStyle(
         deepFreeze({ ...noteInput({ pitchClass: 0 }), level: 'active' }),
@@ -118,7 +124,9 @@ describe('C10対象別の配色契約', () => {
     const unchanged = resolveAppearance(defaults.appearance, themes);
     const update = applyConfigPatch(
       defaults,
-      deepFreeze({ appearance: { keyboard: { source: 'pitch-class' } } }),
+      deepFreeze({
+        appearance: { keyboard: { soundSource: 'pitch-class' } },
+      }),
     );
     expect(update.ok).toBe(true);
     if (!update.ok) return;
@@ -160,16 +168,20 @@ describe('C10対象別の配色契約', () => {
         ...defaults.appearance,
         tonnetz: {
           ...defaults.appearance.tonnetz,
-          source: 'pitch-class' as const,
+          soundSource: 'pitch-class' as const,
           opacity: 0.3,
         },
         background: { ...defaults.appearance.background, opacity: 0.12 },
         notes: {
           ...defaults.appearance.notes,
-          source: 'solid' as const,
-          solidColor: { l: 0.5, c: 0.2, h: 90, alpha: 1 },
+          baseSource: 'custom' as const,
+          customBaseColor: { l: 0.5, c: 0.2, h: 90, alpha: 1 },
+          soundSource: 'none' as const,
         },
-        glow: { ...defaults.appearance.glow, source: 'pitch-class' as const },
+        glow: {
+          ...defaults.appearance.glow,
+          soundSource: 'pitch-class' as const,
+        },
       }),
       themes,
     );
@@ -183,12 +195,12 @@ describe('C10対象別の配色契約', () => {
       ...defaults.appearance,
       keyboard: {
         ...defaults.appearance.keyboard,
-        solidColor: { l: 0.8, c: 0.1, h: 30, alpha: 1 },
+        baseSource: 'custom' as const,
+        customBaseColor: { l: 0.8, c: 0.1, h: 30, alpha: 1 },
         outsideScale: {
           enabled: true,
           modulation: {
             lightnessScale: 0.8,
-            lightnessOffset: 0,
             chromaScale: 1,
           },
         },
@@ -196,19 +208,18 @@ describe('C10対象別の配色契約', () => {
           enabled: true,
           modulation: {
             lightnessScale: 0.5,
-            lightnessOffset: 0,
             chromaScale: 1,
           },
         },
       },
       tonnetz: {
         ...defaults.appearance.tonnetz,
-        solidColor: { l: 0.8, c: 0.1, h: 30, alpha: 1 },
+        baseSource: 'custom' as const,
+        customBaseColor: { l: 0.8, c: 0.1, h: 30, alpha: 1 },
         outsideScale: {
           enabled: true,
           modulation: {
             lightnessScale: 0.8,
-            lightnessOffset: 0,
             chromaScale: 1,
           },
         },
@@ -216,7 +227,6 @@ describe('C10対象別の配色契約', () => {
           enabled: true,
           modulation: {
             lightnessScale: 0.5,
-            lightnessOffset: 0,
             chromaScale: 1,
           },
         },
@@ -332,30 +342,79 @@ describe('C10対象別の配色契約', () => {
     );
   });
 
+  test('theme part colors and unreferenced colors do not follow palette or explicit track edits', () => {
+    const preferences = deepFreeze({
+      ...defaults.appearance,
+      notes: {
+        ...defaults.appearance.notes,
+        baseSource: 'theme' as const,
+        soundSource: 'none' as const,
+      },
+    });
+    const base = resolveAppearance(preferences, themes);
+    const changedPalette = preferences.pitchClassColors.map((color, index) =>
+      index === 0 ? { ...color, l: 0.2, c: 0, h: 0 } : color,
+    ) as unknown as typeof preferences.pitchClassColors;
+    const changedTracks = themes.dark.trackPalette.map((color, index) =>
+      index === 0 ? { l: 0.12, c: 0.02, h: 10, alpha: 1 } : color,
+    ) as unknown as typeof themes.dark.trackPalette;
+    const changed = resolveAppearance(
+      deepFreeze({
+        ...preferences,
+        pitchClassColors: changedPalette,
+        notes: {
+          ...preferences.notes,
+          customBaseColor: { l: 0.92, c: 0, h: 0, alpha: 0.2 },
+        },
+        themeOverrides: { trackPalette: changedTracks },
+      }),
+      themes,
+    );
+    expect(changed.theme.trackPalette[0]).toEqual(changedTracks[0]);
+    expect(changed.theme.partColors.notes).toEqual(base.theme.partColors.notes);
+    expect(changed.baseColors.notes).toEqual(base.baseColors.notes);
+    expect(
+      resolveNoteStyle(
+        noteInput({ trackColor: { l: 0.1, c: 0.01, h: 20, alpha: 1 } }),
+        changed,
+      ),
+    ).toEqual(
+      resolveNoteStyle(
+        noteInput({ trackColor: { l: 0.9, c: 0.2, h: 300, alpha: 0.4 } }),
+        base,
+      ),
+    );
+  });
+
   test('全対象の単色描画はトラック色にも全PC色にも依存しない', () => {
     const basePreferences = {
       ...defaults.appearance,
       keyboard: {
         ...defaults.appearance.keyboard,
-        solidColor: { l: 0.37, c: 0.08, h: 30, alpha: 0.9 },
+        baseSource: 'custom' as const,
+        customBaseColor: { l: 0.37, c: 0.08, h: 30, alpha: 0.9 },
       },
       tonnetz: {
         ...defaults.appearance.tonnetz,
-        solidColor: { l: 0.41, c: 0.08, h: 60, alpha: 0.9 },
+        baseSource: 'custom' as const,
+        customBaseColor: { l: 0.41, c: 0.08, h: 60, alpha: 0.9 },
       },
       background: {
         ...defaults.appearance.background,
-        solidColor: { l: 0.45, c: 0.08, h: 90, alpha: 0.9 },
+        baseSource: 'custom' as const,
+        customBaseColor: { l: 0.45, c: 0.08, h: 90, alpha: 0.9 },
       },
       notes: {
         ...defaults.appearance.notes,
-        source: 'solid' as const,
-        solidColor: { l: 0.49, c: 0.08, h: 120, alpha: 0.9 },
+        baseSource: 'custom' as const,
+        customBaseColor: { l: 0.49, c: 0.08, h: 120, alpha: 0.9 },
+        soundSource: 'none' as const,
       },
       glow: {
         ...defaults.appearance.glow,
-        source: 'solid' as const,
-        solidColor: { l: 0.53, c: 0.08, h: 150, alpha: 0.9 },
+        baseSource: 'custom' as const,
+        customBaseColor: { l: 0.53, c: 0.08, h: 150, alpha: 0.9 },
+        soundSource: 'none' as const,
       },
     };
     const appearance = resolveAppearance(deepFreeze(basePreferences), themes);
@@ -387,28 +446,27 @@ describe('C10対象別の配色契約', () => {
   test('outside-scale adjustments stay independent for all five targets', () => {
     const modulation = {
       lightnessScale: 0.5,
-      lightnessOffset: 0.1,
       chromaScale: 0.6,
     };
     const sourcePrefs = {
       keyboard: {
-        source: 'pitch-class' as const,
+        soundSource: 'pitch-class' as const,
         outsideScale: { enabled: true, modulation },
       },
       tonnetz: {
-        source: 'pitch-class' as const,
+        soundSource: 'pitch-class' as const,
         outsideScale: { enabled: true, modulation },
       },
       background: {
-        source: 'pitch-class' as const,
+        soundSource: 'pitch-class' as const,
         outsideScale: { enabled: true, modulation },
       },
       notes: {
-        source: 'pitch-class' as const,
+        soundSource: 'pitch-class' as const,
         outsideScale: { enabled: true, modulation },
       },
       glow: {
-        source: 'pitch-class' as const,
+        soundSource: 'pitch-class' as const,
         outsideScale: { enabled: true, modulation },
       },
     };
@@ -471,28 +529,47 @@ describe('C10対象別の配色契約', () => {
     }
   });
 
-  test('null単色はテーマ背景へ追随し、他項目の更新ではnullを保つ', () => {
+  test('theme base follows its target color while custom base remains a non-null stored value', () => {
     const dark = resolveAppearance(defaults.appearance, themes);
-    const lightPreferences = deepFreeze({
-      ...defaults.appearance,
-      themePreset: 'light' as const,
-    });
-    const light = resolveAppearance(lightPreferences, themes);
-    expect(dark.solidColors.background).toEqual(
-      themes.dark.colors.rowBackground,
+    const lightResult = applyConfigPatch(
+      defaults,
+      deepFreeze({
+        appearance: {
+          themePreset: 'light',
+          themeOverrides: {
+            partColors: {
+              background: { l: 0.88, c: 0.02, h: 230, alpha: 1 },
+            },
+          },
+        },
+      }),
     );
-    expect(light.solidColors.background).toEqual(
-      themes.light.colors.rowBackground,
+    expect(lightResult.ok).toBe(true);
+    if (!lightResult.ok) return;
+    const light = resolveAppearance(lightResult.value.appearance, themes);
+    expect(dark.baseColors.background).toEqual(
+      dark.theme.partColors.background,
     );
-    expect(light.solidColors.background).not.toEqual(
-      dark.solidColors.background,
+    expect(light.baseColors.background).toEqual(
+      light.theme.partColors.background,
     );
-    const patched = applyConfigPatch(defaults, {
-      appearance: { background: { source: 'pitch-class', opacity: 0.5 } },
-    });
+    expect(light.baseColors.background).not.toEqual(dark.baseColors.background);
+    const patched = applyConfigPatch(
+      defaults,
+      deepFreeze({
+        appearance: {
+          background: {
+            soundSource: 'pitch-class',
+            opacity: 0.5,
+          },
+        },
+      }),
+    );
     expect(patched.ok).toBe(true);
     if (patched.ok)
-      expect(patched.value.appearance.background.solidColor).toBeNull();
+      expect(patched.value.appearance.background.customBaseColor).toEqual(
+        defaults.appearance.background.customBaseColor,
+      );
   });
 
   test('glowは一つのfillを面と背景で共有し、不透明度だけを分ける', () => {
@@ -519,9 +596,12 @@ describe('C10対象別の配色契約', () => {
   });
 
   test('nested patchは兄弟設定を保ち、不正な未知キーを全体拒否する', () => {
-    const patched = applyConfigPatch(defaults, {
-      appearance: { keyboard: { outsideScale: { enabled: false } } },
-    });
+    const patched = applyConfigPatch(
+      defaults,
+      deepFreeze({
+        appearance: { keyboard: { outsideScale: { enabled: false } } },
+      }),
+    );
     expect(patched.ok).toBe(true);
     if (patched.ok) {
       expect(patched.value.appearance.keyboard.outsideScale.enabled).toBe(

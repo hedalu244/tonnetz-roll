@@ -45,6 +45,25 @@ async function openMidi(
   });
 }
 
+async function readSoundSource(
+  page: import('@playwright/test').Page,
+  targetName: 'keyboard' | 'tonnetz' | 'background' | 'notes' | 'glow',
+): Promise<string> {
+  return page.evaluate((target) => {
+    const settings = JSON.parse(
+      localStorage.getItem('tonnetz-roll.settings') ?? '{}',
+    ) as Readonly<{
+      appearance: Readonly<
+        Record<
+          'keyboard' | 'tonnetz' | 'background' | 'notes' | 'glow',
+          Readonly<{ soundSource: string }>
+        >
+      >;
+    }>;
+    return settings.appearance[target].soundSource;
+  }, targetName);
+}
+
 test('switches track, unlocks notes, toggles visibility, and collapses the list', async ({
   page,
 }) => {
@@ -688,23 +707,15 @@ test('keeps playback scene unchanged during a range draft and follows theme only
   await appearance
     .locator('fieldset')
     .filter({ hasText: 'ノート' })
-    .getByLabel('ノートの色源')
+    .getByLabel('ノートの音の色', { exact: true })
     .selectOption('track');
   await appearance
     .locator('fieldset')
     .filter({ hasText: '共通発光' })
-    .getByLabel('共通発光の色源')
+    .getByLabel('共通発光の音の色', { exact: true })
     .selectOption('track');
-  await expect
-    .poll(() =>
-      page.evaluate(() => localStorage.getItem('tonnetz-roll.settings')),
-    )
-    .toContain('"notes":{"source":"track"');
-  await expect
-    .poll(() =>
-      page.evaluate(() => localStorage.getItem('tonnetz-roll.settings')),
-    )
-    .toContain('"glow":{"source":"track"');
+  await expect.poll(() => readSoundSource(page, 'notes')).toBe('track');
+  await expect.poll(() => readSoundSource(page, 'glow')).toBe('track');
   await appearance.getByRole('button', { name: '閉じる' }).click();
   await openMidi(page, tracksMidi(19200));
 

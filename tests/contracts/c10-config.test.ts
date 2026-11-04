@@ -79,12 +79,12 @@ describe('C10 config resolution', () => {
       preferences: { ...defaults.preferences, snapEnabled: false },
       appearance: {
         ...defaults.appearance,
-        notes: { ...partialNotes, intensity: 0.63 },
+        notes: { ...partialNotes, baseIntensity: 0.63 },
       },
     });
     const result = resolveConfig(defaults, input);
     expect(result.config.appearance.notes.selectionMixRatio).toBe(0.4);
-    expect(result.config.appearance.notes.intensity).toBe(0.63);
+    expect(result.config.appearance.notes.baseIntensity).toBe(0.63);
     expect(result.config.preferences.snapEnabled).toBe(false);
     expect(result.diagnostics).toEqual([]);
     expect(input.appearance.notes).not.toHaveProperty('selectionMixRatio');
@@ -95,37 +95,37 @@ describe('C10 config resolution', () => {
       version: 0,
       preferences: { snapEnabled: false },
       appearance: {
-        keyboard: { intensity: Number.NaN },
-        tonnetz: { intensity: Number.POSITIVE_INFINITY },
-        background: { intensity: Number.NEGATIVE_INFINITY },
-        notes: { intensity: 0.63 },
+        keyboard: { baseIntensity: Number.NaN },
+        tonnetz: { soundIntensity: Number.POSITIVE_INFINITY },
+        background: { baseIntensity: Number.NEGATIVE_INFINITY },
+        notes: { baseIntensity: 0.63 },
       },
     });
     const before = structuredClone(input);
     const result = resolveConfig(defaults, input);
-    expect(result.config.appearance.keyboard.intensity).toBe(
-      defaults.appearance.keyboard.intensity,
+    expect(result.config.appearance.keyboard.baseIntensity).toBe(
+      defaults.appearance.keyboard.baseIntensity,
     );
-    expect(result.config.appearance.tonnetz.intensity).toBe(
-      defaults.appearance.tonnetz.intensity,
+    expect(result.config.appearance.tonnetz.soundIntensity).toBe(
+      defaults.appearance.tonnetz.soundIntensity,
     );
-    expect(result.config.appearance.background.intensity).toBe(
-      defaults.appearance.background.intensity,
+    expect(result.config.appearance.background.baseIntensity).toBe(
+      defaults.appearance.background.baseIntensity,
     );
-    expect(result.config.appearance.notes.intensity).toBe(0.63);
+    expect(result.config.appearance.notes.baseIntensity).toBe(0.63);
     expect(result.config.preferences.snapEnabled).toBe(false);
     expect(result.diagnostics).toEqual(
       expect.arrayContaining([
         expect.objectContaining({
-          path: 'appearance.keyboard.intensity',
+          path: 'appearance.keyboard.baseIntensity',
           code: 'InvalidValue',
         }),
         expect.objectContaining({
-          path: 'appearance.tonnetz.intensity',
+          path: 'appearance.tonnetz.soundIntensity',
           code: 'InvalidValue',
         }),
         expect.objectContaining({
-          path: 'appearance.background.intensity',
+          path: 'appearance.background.baseIntensity',
           code: 'InvalidValue',
         }),
       ]),
@@ -167,36 +167,32 @@ describe('C10 config resolution', () => {
     });
   });
 
-  test('treats legacy fields as unknown in v0 input', () => {
+  test('reports unknown nested appearance keys while retaining valid values', () => {
     const result = resolveConfig(
       defaults,
       deepFreeze({
         version: 0,
         appearance: {
           keyboard: {
-            intensity: 0.4,
-            modulationEnabled: false,
-            modulation: {
-              lightnessScale: 0.2,
-              lightnessOffset: 0,
-              chromaScale: 1,
+            baseIntensity: 0.4,
+            outsideScale: {
+              enabled: true,
+              future: true,
+              modulation: {
+                lightnessScale: 0.2,
+                chromaScale: 1,
+              },
             },
           },
         },
       }),
     );
-    expect(result.config.appearance.keyboard.intensity).toBe(0.4);
-    expect(result.diagnostics).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({
-          path: 'appearance.keyboard.modulationEnabled',
-          code: 'UnknownKey',
-        }),
-        expect.objectContaining({
-          path: 'appearance.keyboard.modulation',
-          code: 'UnknownKey',
-        }),
-      ]),
+    expect(result.config.appearance.keyboard.baseIntensity).toBe(0.4);
+    expect(result.diagnostics).toContainEqual(
+      expect.objectContaining({
+        path: 'appearance.keyboard.outsideScale.future',
+        code: 'UnknownKey',
+      }),
     );
   });
 
@@ -211,16 +207,15 @@ describe('C10 config resolution', () => {
       appearance: {
         pitchClassColors: colors,
         notes: {
-          source: 'pitch-class',
+          soundSource: 'pitch-class',
           outsideScale: {
             enabled: true,
             modulation: {
               lightnessScale: 0.45,
-              lightnessOffset: 0,
               chromaScale: 1,
             },
           },
-          velocity: { mode: 'lightness', minLightnessRatio: 0.4 },
+          velocity: { base: true, sound: false },
         },
         themePreset: 'light',
         themeOverrides: {
@@ -238,7 +233,7 @@ describe('C10 config resolution', () => {
     expect(result.config.appearance.themeOverrides).toEqual(
       input.appearance.themeOverrides,
     );
-    expect(result.config.appearance.notes.source).toBe('pitch-class');
+    expect(result.config.appearance.notes.soundSource).toBe('pitch-class');
     expect(result.diagnostics).toEqual([]);
     expect(input).toEqual(before);
   });
@@ -251,7 +246,7 @@ describe('C10 config resolution', () => {
         preferences: { snapEnabled: false },
         keymap: defaults.keymap,
         appearance: {
-          keyboard: { source: 'solid' },
+          keyboard: { baseSource: 'custom' },
           tonnetz: { opacity: 0.7 },
         },
       }),
@@ -272,7 +267,6 @@ describe('C10 config resolution', () => {
               enabled: true,
               modulation: {
                 lightnessScale: 0.45,
-                lightnessOffset: 0,
                 chromaScale: 1,
               },
             },
@@ -298,12 +292,12 @@ describe('C10 config resolution', () => {
       deepFreeze({
         appearance: {
           keyboard: {
-            solidColor: { l: 0.5, c: 8e307, h: 30, alpha: 1 },
+            baseSource: 'custom',
+            customBaseColor: { l: 0.5, c: 8e307, h: 30, alpha: 1 },
             outsideScale: {
               enabled: true,
               modulation: {
                 lightnessScale: 1,
-                lightnessOffset: 0,
                 chromaScale: 1.5,
               },
             },
@@ -311,7 +305,6 @@ describe('C10 config resolution', () => {
               enabled: true,
               modulation: {
                 lightnessScale: 1,
-                lightnessOffset: 0,
                 chromaScale: 1.5,
               },
             },
@@ -321,31 +314,30 @@ describe('C10 config resolution', () => {
     );
     expect(result.ok).toBe(false);
     if (result.ok) return;
-    expect(result.error.map(({ path }) => path)).toContain(
-      'appearance.keyboard.blackKey.modulation',
+    expect(result.error).toContainEqual(
+      expect.objectContaining({ code: 'InvalidValue' }),
     );
   });
 
-  test('checks black-key chroma both before and after the optional scale adjustment', () => {
+  test('rejects chroma modulation beyond the documented bound', () => {
     const result = applyConfigPatch(
       defaults,
       deepFreeze({
         appearance: {
           keyboard: {
-            solidColor: { l: 0.5, c: 1e308, h: 30, alpha: 1 },
+            baseSource: 'custom',
+            customBaseColor: { l: 0.5, c: 0.1, h: 30, alpha: 1 },
             outsideScale: {
               enabled: true,
               modulation: {
                 lightnessScale: 1,
-                lightnessOffset: 0,
-                chromaScale: 0.5,
+                chromaScale: 2.1,
               },
             },
             blackKey: {
               enabled: true,
               modulation: {
                 lightnessScale: 1,
-                lightnessOffset: 0,
                 chromaScale: 2,
               },
             },
@@ -356,27 +348,23 @@ describe('C10 config resolution', () => {
     expect(result.ok).toBe(false);
     if (result.ok) return;
     expect(result.error.map(({ path }) => path)).toContain(
-      'appearance.keyboard.blackKey.modulation',
+      'appearance.keyboard.outsideScale.modulation',
     );
   });
 
-  test('checks overflow after intensity mixing and preserves unused source chroma at intensity zero', () => {
+  test('rejects output overflow and preserves unreferenced custom colors', () => {
     const overflow = applyConfigPatch(
       defaults,
       deepFreeze({
         appearance: {
-          themeOverrides: {
-            colors: { intensityBase: { l: 0.5, c: 1e308, h: 30, alpha: 1 } },
-          },
           keyboard: {
-            source: 'solid',
-            solidColor: { l: 0.5, c: 0, h: 30, alpha: 1 },
-            intensity: 0.25,
+            baseSource: 'custom',
+            customBaseColor: { l: 0.5, c: 1e308, h: 30, alpha: 1 },
+            baseIntensity: 1,
             outsideScale: {
               enabled: true,
               modulation: {
                 lightnessScale: 1,
-                lightnessOffset: 0,
                 chromaScale: 1.5,
               },
             },
@@ -384,7 +372,6 @@ describe('C10 config resolution', () => {
               enabled: true,
               modulation: {
                 lightnessScale: 1,
-                lightnessOffset: 0,
                 chromaScale: 2,
               },
             },
@@ -406,18 +393,14 @@ describe('C10 config resolution', () => {
       defaults,
       deepFreeze({
         appearance: {
-          themeOverrides: {
-            colors: { intensityBase: { l: 0.5, c: 0, h: 30, alpha: 1 } },
-          },
           keyboard: {
-            source: 'solid',
-            solidColor: { l: 0.5, c: Number.MAX_VALUE, h: 30, alpha: 1 },
-            intensity: 0,
+            baseSource: 'custom',
+            customBaseColor: { l: 0.5, c: Number.MAX_VALUE, h: 30, alpha: 1 },
+            baseIntensity: 0,
             outsideScale: {
               enabled: true,
               modulation: {
                 lightnessScale: 1,
-                lightnessOffset: 0,
                 chromaScale: 2,
               },
             },
@@ -425,7 +408,6 @@ describe('C10 config resolution', () => {
               enabled: true,
               modulation: {
                 lightnessScale: 1,
-                lightnessOffset: 0,
                 chromaScale: 2,
               },
             },
@@ -435,22 +417,18 @@ describe('C10 config resolution', () => {
     );
     expect(unusedSource.ok).toBe(true);
 
-    const baseOnlyOverflow = applyConfigPatch(
+    const baseColorOverflow = applyConfigPatch(
       defaults,
       deepFreeze({
         appearance: {
-          themeOverrides: {
-            colors: { intensityBase: { l: 0.5, c: 1e308, h: 30, alpha: 1 } },
-          },
           keyboard: {
-            source: 'solid',
-            solidColor: null,
-            intensity: 0.25,
+            baseSource: 'custom',
+            customBaseColor: { l: 0.5, c: 1e308, h: 30, alpha: 1 },
+            baseIntensity: 1,
             outsideScale: {
               enabled: true,
               modulation: {
                 lightnessScale: 1,
-                lightnessOffset: 0,
                 chromaScale: 1.5,
               },
             },
@@ -458,7 +436,6 @@ describe('C10 config resolution', () => {
               enabled: true,
               modulation: {
                 lightnessScale: 1,
-                lightnessOffset: 0,
                 chromaScale: 2,
               },
             },
@@ -466,7 +443,7 @@ describe('C10 config resolution', () => {
         },
       }),
     );
-    expect(baseOnlyOverflow).toMatchObject({
+    expect(baseColorOverflow).toMatchObject({
       ok: false,
       error: expect.arrayContaining([
         expect.objectContaining({
@@ -672,13 +649,13 @@ describe('C10 config resolution', () => {
     );
   });
 
-  test('validates appearance enums, booleans, and ratio boundaries', () => {
+  test('validates source enums, boolean flags, and modulation boundaries', () => {
     const input = deepFreeze({
       version: 0,
       appearance: {
         notes: {
-          source: 'invalid',
-          velocity: { mode: 'invalid', minLightnessRatio: 0 },
+          soundSource: 'invalid',
+          velocity: { base: 'invalid', sound: false },
           outsideScale: { enabled: 'invalid' },
         },
       },
@@ -686,9 +663,8 @@ describe('C10 config resolution', () => {
     const invalid = resolveConfig(defaults, input);
     expect(invalid.diagnostics.map(({ path }) => path).sort()).toEqual(
       [
-        'appearance.notes.source',
-        'appearance.notes.velocity.mode',
-        'appearance.notes.velocity.minLightnessRatio',
+        'appearance.notes.soundSource',
+        'appearance.notes.velocity.base',
         'appearance.notes.outsideScale.enabled',
       ].sort(),
     );
@@ -705,31 +681,33 @@ describe('C10 config resolution', () => {
             outsideScale: {
               modulation: {
                 lightnessScale: 0.5,
-                lightnessOffset: 0,
                 chromaScale: 1,
               },
             },
           },
-          notes: { velocity: { minLightnessRatio: 1 } },
+          notes: { velocity: { sound: true } },
         },
       }),
     );
     expect(
       valid.config.appearance.keyboard.outsideScale.modulation.lightnessScale,
     ).toBe(0.5);
-    expect(valid.config.appearance.notes.velocity.minLightnessRatio).toBe(1);
+    expect(valid.config.appearance.notes.velocity).toEqual({
+      base: false,
+      sound: true,
+    });
     expect(valid.diagnostics).toEqual([]);
 
     const partialVelocity = resolveConfig(
       defaults,
       deepFreeze({
         version: 0,
-        appearance: { notes: { velocity: { mode: 'lightness' } } },
+        appearance: { notes: { velocity: { base: true } } },
       }),
     );
     expect(partialVelocity.config.appearance.notes.velocity).toEqual({
-      mode: 'lightness',
-      minLightnessRatio: defaults.appearance.notes.velocity.minLightnessRatio,
+      base: true,
+      sound: defaults.appearance.notes.velocity.sound,
     });
     expect(partialVelocity.diagnostics).toEqual([]);
 
@@ -741,8 +719,7 @@ describe('C10 config resolution', () => {
           keyboard: {
             outsideScale: {
               modulation: {
-                lightnessScale: 3,
-                lightnessOffset: 0,
+                lightnessScale: 2.1,
                 chromaScale: 1,
               },
             },
@@ -912,36 +889,36 @@ describe('C10 config patches', () => {
     expect(defaults).toBe(before);
   });
 
-  test('persists intensity and rejects legacy normal adjustment keys in patches', () => {
+  test('persists base intensity and rejects invalid values in patches', () => {
     const changed = applyConfigPatch(
       defaults,
-      deepFreeze({ appearance: { keyboard: { intensity: 0.35 } } }),
+      deepFreeze({ appearance: { keyboard: { baseIntensity: 0.35 } } }),
     );
     expect(changed.ok).toBe(true);
     if (!changed.ok) return;
-    expect(changed.value.appearance.keyboard.intensity).toBe(0.35);
-    expect(changed.value.appearance.tonnetz.intensity).toBe(
-      defaults.appearance.tonnetz.intensity,
+    expect(changed.value.appearance.keyboard.baseIntensity).toBe(0.35);
+    expect(changed.value.appearance.tonnetz.baseIntensity).toBe(
+      defaults.appearance.tonnetz.baseIntensity,
     );
-    expect(defaults.appearance.keyboard.intensity).toBe(1);
+    expect(defaults.appearance.keyboard.baseIntensity).toBe(1);
     const enabled = applyConfigPatch(
       changed.value,
-      deepFreeze({ appearance: { keyboard: { intensity: 0.8 } } }),
+      deepFreeze({ appearance: { keyboard: { baseIntensity: 0.8 } } }),
     );
     expect(enabled.ok).toBe(true);
     if (enabled.ok)
-      expect(enabled.value.appearance.keyboard.intensity).toBe(0.8);
+      expect(enabled.value.appearance.keyboard.baseIntensity).toBe(0.8);
     const invalid = applyConfigPatch(
       defaults,
       deepFreeze({
-        appearance: { keyboard: { intensity: 1.1 } },
+        appearance: { keyboard: { baseIntensity: 1.1 } },
       }) as unknown as ConfigPatch,
     );
     expect(invalid.ok).toBe(false);
     if (!invalid.ok)
       expect(invalid.error).toContainEqual(
         expect.objectContaining({
-          path: 'appearance.keyboard.intensity',
+          path: 'appearance.keyboard.baseIntensity',
           code: 'InvalidValue',
         }),
       );
@@ -952,24 +929,24 @@ describe('C10 config patches', () => {
       preferences: { snapEnabled: false },
       appearance: {
         keyboard: {
-          intensity: 1.2,
+          baseIntensity: 1.2,
         },
         glow: {
-          intensity: 0.5,
-          modulation: { future: true },
+          soundIntensity: 0.5,
+          outsideScale: { future: true },
         },
       },
-    });
+    }) as unknown as ConfigPatch;
     const result = applyConfigPatch(defaults, patch);
     expect(result).toMatchObject({
       ok: false,
       error: expect.arrayContaining([
         expect.objectContaining({
-          path: 'appearance.keyboard.intensity',
+          path: 'appearance.keyboard.baseIntensity',
           code: 'InvalidValue',
         }),
         expect.objectContaining({
-          path: 'appearance.glow.modulation',
+          path: 'appearance.glow.outsideScale.future',
           code: 'UnknownKey',
         }),
       ]),
@@ -1000,7 +977,7 @@ describe('C10 config patches', () => {
             colors: { text: { l: 0.3, c: 0.02, h: 260, alpha: 1 } },
           },
           pitchClassColors: validPalette(),
-          notes: { source: 'pitch-class' },
+          notes: { soundSource: 'pitch-class' },
         },
       }),
     );
@@ -1022,7 +999,7 @@ describe('C10 config patches', () => {
       background: { l: 0.2, c: 0.03, h: 250, alpha: 1 },
     });
     expect(changed.value.appearance.pitchClassColors).toEqual(validPalette());
-    expect(changed.value.appearance.notes.source).toBe('pitch-class');
+    expect(changed.value.appearance.notes.soundSource).toBe('pitch-class');
   });
 
   test('changing presets clears overrides but retains palette and color source', () => {
@@ -1034,7 +1011,7 @@ describe('C10 config patches', () => {
             colors: { text: { l: 0.3, c: 0.02, h: 260, alpha: 1 } },
           },
           pitchClassColors: validPalette(),
-          notes: { source: 'pitch-class' },
+          notes: { soundSource: 'pitch-class' },
         },
       }),
     );
@@ -1048,7 +1025,7 @@ describe('C10 config patches', () => {
     if (!changed.ok) throw new Error('preset patch is invalid');
     expect(changed.value.appearance.themeOverrides).toEqual({});
     expect(changed.value.appearance.pitchClassColors).toEqual(validPalette());
-    expect(changed.value.appearance.notes.source).toBe('pitch-class');
+    expect(changed.value.appearance.notes.soundSource).toBe('pitch-class');
   });
 
   test('setting the current preset leaves overrides intact', () => {

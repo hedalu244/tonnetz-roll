@@ -374,19 +374,19 @@ describe('C06 scene builder', () => {
         ...createDefaultAppConfig().appearance,
         keyboard: {
           ...createDefaultAppConfig().appearance.keyboard,
-          source: 'pitch-class',
+          soundSource: 'pitch-class',
         },
         tonnetz: {
           ...createDefaultAppConfig().appearance.tonnetz,
-          source: 'pitch-class',
+          soundSource: 'pitch-class',
         },
         notes: {
           ...createDefaultAppConfig().appearance.notes,
-          source: 'pitch-class',
+          soundSource: 'pitch-class',
         },
         glow: {
           ...createDefaultAppConfig().appearance.glow,
-          source: 'pitch-class',
+          soundSource: 'pitch-class',
         },
         pitchClassColors: paletteResult.value,
       },

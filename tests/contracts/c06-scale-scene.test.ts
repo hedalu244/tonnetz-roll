@@ -45,7 +45,6 @@ const DIMMED_APPEARANCE = resolveAppearance(
         enabled: true,
         modulation: {
           lightnessScale: 0.45,
-          lightnessOffset: 0,
           chromaScale: 1,
         },
       },
@@ -56,7 +55,6 @@ const DIMMED_APPEARANCE = resolveAppearance(
         enabled: true,
         modulation: {
           lightnessScale: 0.45,
-          lightnessOffset: 0,
           chromaScale: 1,
         },
       },
@@ -69,24 +67,22 @@ const PITCH_CLASS_APPEARANCE = resolveAppearance(
     ...createDefaultAppConfig().appearance,
     keyboard: {
       ...createDefaultAppConfig().appearance.keyboard,
-      source: 'pitch-class',
+      soundSource: 'pitch-class',
       outsideScale: {
         enabled: true,
         modulation: {
           lightnessScale: 0.45,
-          lightnessOffset: 0,
           chromaScale: 1,
         },
       },
     },
     tonnetz: {
       ...createDefaultAppConfig().appearance.tonnetz,
-      source: 'pitch-class',
+      soundSource: 'pitch-class',
       outsideScale: {
         enabled: true,
         modulation: {
           lightnessScale: 0.45,
-          lightnessOffset: 0,
           chromaScale: 1,
         },
       },
@@ -581,7 +577,7 @@ describe('C06 Scene scale-aware drawing DTOs', () => {
         ...createDefaultAppConfig().appearance,
         notes: {
           ...createDefaultAppConfig().appearance.notes,
-          source: 'pitch-class',
+          soundSource: 'pitch-class',
         },
         pitchClassColors: palette.value,
       },

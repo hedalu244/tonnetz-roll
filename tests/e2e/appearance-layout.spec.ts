@@ -1,8 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-test('custom sound colors keep source, swatch, and reset on one row', async ({
-  page,
-}) => {
+test('base color source and its swatch stay on one row', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 720 });
   await page.goto('/');
   await page.getByRole('button', { name: '配色' }).click();
@@ -12,12 +10,10 @@ test('custom sound colors keep source, swatch, and reset on one row', async ({
   const targetNames = ['鍵盤', 'トネッツ', '背景', 'ノート', '共通発光'];
   for (const targetName of targetNames) {
     const card = dialog.getByRole('group', { name: targetName, exact: true });
-    await card.getByLabel(`${targetName}の色源`).selectOption('solid');
     const swatch = card.getByRole('button', {
-      name: `${targetName}の単色 の色を選ぶ`,
+      name: `${targetName}のテーマ固有色 の色を選ぶ`,
     });
     await expect(swatch).toBeVisible();
-    await card.getByRole('button', { name: 'テーマの既定色に戻す' }).click();
   }
 
   for (const width of [320, 480, 768, 1280]) {
@@ -70,7 +66,7 @@ test('custom sound colors keep source, swatch, and reset on one row', async ({
   }
 });
 
-test('sound intensity and outside-scale disclosure fit their rows', async ({
+test('both intensity sliders and outside-scale disclosure fit their rows', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 320, height: 720 });
@@ -82,12 +78,14 @@ test('sound intensity and outside-scale disclosure fit their rows', async ({
 
   for (const targetName of targetNames) {
     const card = dialog.getByRole('group', { name: targetName, exact: true });
-    const intensity = card.getByRole('slider', {
-      name: `${targetName}の強度`,
-    });
-    await expect(intensity).toHaveAttribute('min', '0');
-    await expect(intensity).toHaveAttribute('max', '1');
-    await expect(intensity).toBeVisible();
+    for (const kind of ['基調色', '音の色']) {
+      const intensity = card.getByRole('slider', {
+        name: `${targetName}の${kind}の強度`,
+      });
+      await expect(intensity).toHaveAttribute('min', '0');
+      await expect(intensity).toHaveAttribute('max', '1');
+      await expect(intensity).toBeVisible();
+    }
 
     const pair = card.locator('.appearance-adjustment-pair').first();
     const checkbox = pair.getByRole('checkbox', {

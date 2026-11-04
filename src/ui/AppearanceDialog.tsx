@@ -40,13 +40,10 @@ const PCS = Object.freeze([
 const TOKENS: readonly Readonly<{ token: ThemeColorToken; label: string }>[] =
   Object.freeze([
     { token: 'background', label: '背景' },
-    { token: 'intensityBase', label: '強度0の基本色' },
     { token: 'surface', label: '面' },
     { token: 'text', label: '文字' },
     { token: 'mutedText', label: '補助の文字' },
     { token: 'gridLine', label: 'グリッド線' },
-    { token: 'rowBackground', label: '行の背景' },
-    { token: 'idleSurface', label: '鍵とノードの既定色' },
     { token: 'keyboardBorder', label: '鍵の境界' },
     { token: 'nodeBorder', label: 'ノードの境界' },
     { token: 'labelOnLight', label: '明るい塗りの文字' },
@@ -57,6 +54,16 @@ const TOKENS: readonly Readonly<{ token: ThemeColorToken; label: string }>[] =
     { token: 'warning', label: '警告' },
     { token: 'dialogBackdrop', label: 'ダイアログ背景' },
   ]);
+const PART_COLORS: readonly Readonly<{
+  target: AppearanceTarget;
+  label: string;
+}>[] = Object.freeze([
+  { target: 'keyboard', label: '鍵盤のテーマ色' },
+  { target: 'tonnetz', label: 'トネッツのテーマ色' },
+  { target: 'background', label: '背景のテーマ色' },
+  { target: 'notes', label: 'ノートのテーマ色' },
+  { target: 'glow', label: '共通発光のテーマ色' },
+]);
 const TARGETS: readonly Readonly<{ id: AppearanceTarget; label: string }>[] =
   Object.freeze([
     { id: 'keyboard', label: '鍵盤' },
@@ -249,6 +256,13 @@ export function AppearanceDialog({
       },
     });
   }
+  function updatePartColor(target: AppearanceTarget, color: OklchValue) {
+    setCustomThemeMode(true);
+    onIntent({
+      type: 'update-appearance',
+      patch: { themeOverrides: { partColors: { [target]: color } } },
+    });
+  }
   function updatePc(index: number, color: OklchValue) {
     onIntent({
       type: 'update-appearance',
@@ -318,7 +332,7 @@ export function AppearanceDialog({
         </button>
       </header>
       <p className="appearance-overview">
-        テーマは画面の色と既定トラック色、音の配色は5対象の色源と強度、分析用ピッチクラスは独立した12色です。
+        テーマは画面・パーツの固有色と既定トラック色、音の配色は基調色と音の色の混ぜ方、分析用12色は共通パレットです。
       </p>
       <section className="appearance-section">
         <h3>テーマ</h3>
@@ -338,6 +352,7 @@ export function AppearanceDialog({
                     themePreset: value,
                     themeOverrides: {
                       colors: preset.colors,
+                      partColors: preset.partColors,
                       trackPalette: preset.trackPalette,
                     },
                   },
@@ -352,7 +367,23 @@ export function AppearanceDialog({
         </label>
         {themeMode === 'custom' && (
           <div className="appearance-theme-colors">
-            <h4>テーマの色とトラックパレット</h4>
+            <h4>テーマの設定</h4>
+            <div className="appearance-theme-color-group">
+              <h5>対象ごとのテーマ固有色</h5>
+              <div className="appearance-theme-color-grid">
+                {PART_COLORS.map(({ target, label }) => (
+                  <ColorField
+                    key={target}
+                    label={label}
+                    color={appearance.theme.partColors[target]}
+                    alpha
+                    ranges={appearanceUiRanges}
+                    onPickerStateChange={pickerState}
+                    onChange={(color) => updatePartColor(target, color)}
+                  />
+                ))}
+              </div>
+            </div>
             <div className="appearance-theme-color-group">
               <h5>テーマの色</h5>
               <div className="appearance-theme-color-grid">
@@ -361,7 +392,7 @@ export function AppearanceDialog({
                     key={token}
                     label={label}
                     color={appearance.theme.colors[token]}
-                    alpha={token !== 'intensityBase'}
+                    alpha
                     ranges={appearanceUiRanges}
                     onPickerStateChange={pickerState}
                     onChange={(color) => updateThemeColor(token, color)}

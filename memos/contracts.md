@@ -440,8 +440,6 @@ SMFの読込・書出しはテンポ・拍子・調号の明示イベントだ�
 <a id="section-7-10"></a>
 ### 7.10 config / ConfigStoragePort: カスタマイズを境界化する
 
-混色再設計の部分は未実装。現在の実装状況は [plan.md第10.1節](plan.md#section-10-1) を参照。
-
 ```ts
 declare function resolveConfig(defaults: AppConfig, userInput: unknown): ConfigResolution;
 declare function applyConfigPatch(config: AppConfig, patch: ConfigPatch): Result<AppConfig, readonly ConfigIssue[]>;
@@ -456,14 +454,18 @@ declare function resolveNoteStyle(input: NoteStyleInput, appearance: ResolvedApp
 declare function resolveGlowStyle(input: GlowStyleInput, appearance: ResolvedAppearance): Result<GlowStyle, StyleError>;
 declare function resolveRowStyle(input: SurfaceStyleInput, appearance: ResolvedAppearance): Result<RowStyle, StyleError>;
 declare function resolveTrackColor(track: Pick<Track, 'colorIndex' | 'color'>, theme: ThemeConfig): Result<OklchValue, StyleError>;
-declare function resolveAppearanceProfile(id: AppearanceProfileId, profiles: AppearanceProfiles): Result<AppearanceProfile, readonly ConfigIssue[]>;
+declare function resolveAppearanceProfile(
+  id: AppearanceProfileId,
+  profiles: AppearanceProfiles,
+  current: Pick<AppearancePreferences, 'themePreset' | 'themeOverrides' | 'pitchClassColors'>,
+): Result<AppearanceProfile, readonly ConfigIssue[]>;
 ```
 
 AppConfigは版、UserPreferences、AppearancePreferences、キーマップを持つ。起動は不正項目を既定へ補完して通知し、更新はパッチ全体を原子的に検証する。保存失敗でも現在の有効な設定で編集できる。配色はapplication/config、スケールの意味はcore/pitch・timelineに置き、配色の設定からProjectを変えない。
 
 対象別の設定と計算順は[第8.4節](design.md#section-8-4)。`SurfaceStyleInput` はピッチクラスと所属、NoteStyleInputはそれらに解決済みtrackColor・velocity・selected・previewを加える。GlowStyleInputはピッチクラス・所属・解決済みtrackColor・velocity・level(preview/active/selected)を持つ。velocityは1〜127の入力とし、鍵盤・トネッツ・通常背景には渡さない。NoteStyleはfill/outline/label/opacity、GlowStyleはfill/label/opacity/backgroundOpacity、SurfaceStyleはfill/label/opacity、RowStyleはfill/opacityを持つ。塗りのalphaはfillに含め、opacity DTOへ重ねて計上しない。描画時にfill.alphaと対象opacity、さらにpreview/発光段階opacityを各1回適用する。StyleError.codeはInvalidPitchClass/InvalidColor/InvalidStyleInputを区別する。色計算は純粋でDOM・SVG・CSSに依存しない。D/Fは計算上の中間色で、DOM/SVG層は追加しない。
 
-設定の保存版は `0` とし、版の運用は[第1.1節](spec.md#section-1-1)に従う。今回の再設計でも版を上げず、旧版からのmigrationは追加しない。`version: 0` の現在のフィールドだけを読み、欠損項目は既定値で補う。不正項目は該当する検証単位を既定値へ戻し、未知キーは無視してdiagnosticsへ記録する。版が欠けている場合や `0` 以外の場合は設定全体を既定値へ戻し、UnknownVersionを通知する。更新パッチは現在の型で検証し、不正値や未知キーがあれば全体を拒否する。ThemeOverrides.partColorsなどの部分パッチは指定した葉だけを更新して兄弟を保ち、VelocityPreferencesのbaseまたはsound片方だけの更新も他方を保つ。P3B・P3Cの追加も同じ版の運用と検証経路を使う。
+設定の保存版は `0` とし、版の運用は[第1.1節](spec.md#section-1-1)に従う。`version: 0` の現在のフィールドだけを読み、欠損項目は既定値で補う。不正項目は該当する検証単位を既定値へ戻し、未知キーは無視してdiagnosticsへ記録する。版が欠けている場合や `0` 以外の場合は設定全体を既定値へ戻し、UnknownVersionを通知する。更新パッチは現在の型で検証し、不正値や未知キーがあれば全体を拒否する。ThemeOverrides.partColorsなどの部分パッチは指定した葉だけを更新して兄弟を保ち、VelocityPreferencesのbaseまたはsound片方だけの更新も他方を保つ。P3B・P3Cも同じ版の運用と検証経路を使う。
 
 **契約テスト C10:** 対象別の独立性、未参照12色の描画不変、基調色・カスタム単色・none/track/PCの色源、4通りのvelocity checkbox状態、各強度の端点と2段混色・両テーマへの追随、none選択時の音強度とcheckbox保持、対象別の所属変調、alpha混色と透明色の非漏出・透明端点、共通発光の色と面/背景の不透明度、欠損項目の補完、非有限値・不正な形・未知キー・パッチ原子性と兄弟保持、対応しない版の既定値復帰、全体/単体プリセットの範囲、再起動後の復元、深くfreezeした入力の不変を保証する。独立した数学的期待値で検証し、2段の合成済み色を背景フェードへ変換しないことも確認する。既存のキーマップ・一般設定の契約を保つ。
 
