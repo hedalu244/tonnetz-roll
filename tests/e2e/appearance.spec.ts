@@ -699,6 +699,11 @@ test('the shared picker keeps a numeric chroma above the slider range', async ({
   const picker = dialog.getByRole('dialog', { name: 'C の色選択' });
   const chroma = picker.getByRole('spinbutton', { name: 'C の C 数値' });
   await fillAndCommit(chroma, '0.55');
+  const hue = picker.getByRole('spinbutton', { name: 'C の H 数値' });
+  await hue.fill('-30');
+  await hue.press('Enter');
+  await expect(picker).toBeVisible();
+  await expect(hue).toHaveValue('330');
   const slider = picker.getByRole('slider', { name: 'C の C スライダー' });
   await expect(slider).toHaveAttribute('max', '0.55');
   await expect(slider).toHaveValue('0.55');

@@ -1,6 +1,6 @@
 # Tonnetz Roll 設計・実装計画
 
-作成日: 2026-10-31。更新日: 2026-11-03。状態: P1、P2、P3Aと、対象別配色・共通ピッカー・トラック色・変化点編集の追加UX要件は完了した(第10.1節)。P3B以降の設計は未実装である。エージェントが未合意のまま採っている判断は第11節に一覧する。この計画書に何を書くかの規則は第12節にある。
+作成日: 2026-10-31。更新日: 2026-11-04。状態: P1、P2、P3Aと、対象別配色・共通ピッカー・トラック色・変化点編集の追加UX要件は完了した(第10.1節)。混色再設計とP3B以降の設計は未実装である。エージェントが未合意のまま採っている判断は第11節に一覧する。この計画書に何を書くかの規則は第12節にある。
 
 ## 1. 目的と設計の前提
 
@@ -146,11 +146,11 @@ pointer captureによって、トネッツ図・鍵盤の外やピアノロー�
 
 本発光はヘッドで有効な**同一の絶対音高**に対応するノードへ適用し、その音高の行全体を帯として3領域を横に貫いて光らせる。鍵盤の発光は鍵の形に沿わせず、ピアノロールの行と同じ長方形の帯にする。光っていないときの鍵の形は変えない。12平均律で同じ音高になる複数座標はすべて発光する。オクターブ違いを本発光に混ぜない。どの座標がノートの保存座標かは画面に示さない。表示方法はP4で決める。
 
-発光の段階は、ヘッド上のノートの発光と、ヘッド上の選択ノートの強い発光の2つとし、明度で分ける。ピアノロールでは、選択ノートを明るい塗りと実線の選択輪郭で描く。輪郭の色はテーマで定める。同じ音高に段階が重なるときは、トラックによらず強い方を採り、同じ段階ならピアノロールで手前に描かれるノートを採る。代表ノートの選択にはヴェロシティを使わない。
+発光の段階は、ヘッド上のノートの発光と、ヘッド上の選択ノートの強い発光の2つとし、共通発光の段階不透明度で分ける。ピアノロールでは選択ノートを選択強調と実線の輪郭で描き、選択強調と輪郭色はテーマに従う。同じ音高に段階が重なるときは、トラックによらず強い方を採り、同じ段階ならピアノロールで手前に描かれるノートを採る。代表ノートの選択にはヴェロシティを使わない。
 
 作成中ノートは半発光で示す。半発光は、ヘッド上のノートと同じ表現(同じ音高の塗りと帯、同じピッチクラスのリング)を共通発光のpreview段階で上に重ねるもので、強さは配色設定で調整できる。ヘッドの位置によらず常に表示し、発光の段階の択一には入れない。これにより、ヘッドから離れた位置への入力でも、既に発光している音高への入力でも、入力中の音が光る。無効なプレビューでも、音高が決まっていれば半発光する。確定すると断面の規則に戻るので、ヘッドがノートの終端に来る場合は、入力中に光っていた音が離すと消える。ピアノロールでは通常ノートの半透明で描く。ノードの半発光は通常の塗りの上に重ね、ラベルは解決済みの文字色で描く。
 
-ノート本体と発光は独立に、トラック色・ピッチクラス色・単色から色源を選ぶ。鍵盤・トネッツ・背景の通常色も独立した方針を持つ。トネッツの発光・サブ発光・鍵盤の発光・背景の帯は共通発光の色を使い、背景では不透明度で強さを分ける。詳細は第8.4節。
+5対象すべてにテーマ固有色または明示した単色を基調色源として設定する。ノート本体と共通発光は独立に、トラック色・ピッチクラス色・なしから音の色源を選ぶ。各対象の基調色と音の色は別の強度で混ぜ、ノートと共通発光ではそれぞれ独立したベロシティ連動チェックを持つ。トネッツの発光・サブ発光・鍵盤の発光・背景の帯は共通発光の色を使い、背景では不透明度で強さを分ける。詳細は第8.4節。
 
 試聴は専用の強調を持たず、入力中の音高は作成中ノートの半発光で示す。発光はプロジェクトとヘッドから計算し、音声エンジンの発音の状態によらない。停止中の強調も同じ計算で成立する。
 
@@ -498,7 +498,7 @@ audible(track) = !track.muted && (ソロのトラックがない || track.soloed
 
 ### 3.15 ピッチクラス色とスケール表示
 
-「設定」の配色画面で、テーマ、分析用12ピッチクラス色、対象別の色源・単色・強度・スケール外変調・不透明度、鍵盤とトネッツの黒鍵変調、ノートと共通発光のベロシティ明暗を変更する。強度はテーマの基本色とのOKLCH混色で表し、弱い通常色をダークでは暗く、ライトでは明るく淡くして背景へ馴染ませる。これらは利用者ごとに保存する。曲のスケールはツールバーと時間軸で編集し、配色設定画面には置かない。
+「設定」の配色画面で編集する項目と保存範囲は第8.4節に定める。曲のスケールはツールバーと時間軸で編集し、配色設定画面には置かない。
 
 - 鍵盤とトネッツ図は同じ表示時刻のスケールを使い、通常色の色源とスケール外の変調を独立に設定できる。ピッチクラス色を参照する対象は共通の12色パレットを使う。スケール内外は発光・選択とは独立している。
 - 鍵盤の白鍵・黒鍵の**形**と音高の行は固定する。塗りは各対象の方針から求め、スケール外表示が有効なら白鍵形でも外の音を変調し、黒鍵形でも内の音を変調しない。境界とラベルを塗りから分離し、単色設定でも鍵の形を読めるようにする。
@@ -1273,11 +1273,11 @@ declare function resolveAppearanceProfile(id: AppearanceProfileId, profiles: App
 
 AppConfigは版、UserPreferences、AppearancePreferences、キーマップを持つ。起動は不正項目を既定へ補完して通知し、更新はパッチ全体を原子的に検証する。保存失敗でも現在の有効な設定で編集できる。配色はapplication/config、スケールの意味はcore/pitch・timelineに置き、配色の設定からProjectを変えない。
 
-対象別の設定と計算順は第8.4節。`SurfaceStyleInput` はピッチクラスと所属、NoteStyleInputはそれらに解決済みtrackColor・velocity・selected・previewを加える。GlowStyleInputはピッチクラス・所属・解決済みtrackColor・velocity・level(preview/active/selected)を持つ。NoteStyleはfill/outline/label/opacity、GlowStyleはfill/label/opacity/backgroundOpacity、SurfaceStyleはfill/label/opacity、RowStyleはfill/opacityを持つ。StyleError.codeはInvalidPitchClass/InvalidColor/InvalidStyleInputを区別する。色計算は純粋でDOM・SVG・CSSに依存しない。
+対象別の設定と計算順は第8.4節。`SurfaceStyleInput` はピッチクラスと所属、NoteStyleInputはそれらに解決済みtrackColor・velocity・selected・previewを加える。GlowStyleInputはピッチクラス・所属・解決済みtrackColor・velocity・level(preview/active/selected)を持つ。velocityは1〜127の入力とし、鍵盤・トネッツ・通常背景には渡さない。NoteStyleはfill/outline/label/opacity、GlowStyleはfill/label/opacity/backgroundOpacity、SurfaceStyleはfill/label/opacity、RowStyleはfill/opacityを持つ。塗りのalphaはfillに含め、opacity DTOへ重ねて計上しない。描画時にfill.alphaと対象opacity、さらにpreview/発光段階opacityを各1回適用する。StyleError.codeはInvalidPitchClass/InvalidColor/InvalidStyleInputを区別する。色計算は純粋でDOM・SVG・CSSに依存しない。D/Fは計算上の中間色で、DOM/SVG層は追加しない。
 
-設定の保存版は `0` とし、版の運用は第1.1節に従う。`version: 0` の現在のフィールドだけを読み、欠損項目は既定値で補う。不正項目は該当する検証単位を既定値へ戻し、未知キーは無視してdiagnosticsへ記録する。版が欠けている場合や `0` 以外の場合は設定全体を既定値へ戻し、UnknownVersionを通知する。更新パッチは現在の型で検証し、不正値や未知キーがあれば全体を拒否する。P3B・P3Cの追加も同じ版の運用と検証経路を使う。
+設定の保存版は `0` とし、版の運用は第1.1節に従う。今回の再設計でも版を上げず、旧版からのmigrationは追加しない。`version: 0` の現在のフィールドだけを読み、欠損項目は既定値で補う。不正項目は該当する検証単位を既定値へ戻し、未知キーは無視してdiagnosticsへ記録する。版が欠けている場合や `0` 以外の場合は設定全体を既定値へ戻し、UnknownVersionを通知する。更新パッチは現在の型で検証し、不正値や未知キーがあれば全体を拒否する。ThemeOverrides.partColorsなどの部分パッチは指定した葉だけを更新して兄弟を保ち、VelocityPreferencesのbaseまたはsound片方だけの更新も他方を保つ。P3B・P3Cの追加も同じ版の運用と検証経路を使う。
 
-**契約テスト C10:** 対象別の独立性、未参照12色の描画不変、単色/トラック/PCの色源、強度の端点・混色・両テーマへの追随、対象別の所属変調、共通発光の色と面/背景の不透明度、欠損項目の補完、非有限値・不正な形・未知キー・パッチ原子性、対応しない版の既定値復帰、全体/単体プリセットの範囲、再起動後の復元を保証する。既存のキーマップ・一般設定の契約を保つ。
+**契約テスト C10:** 対象別の独立性、未参照12色の描画不変、基調色・カスタム単色・none/track/PCの色源、4通りのvelocity checkbox状態、各強度の端点と2段混色・両テーマへの追随、none選択時の音強度とcheckbox保持、対象別の所属変調、alpha混色と透明色の非漏出・透明端点、共通発光の色と面/背景の不透明度、欠損項目の補完、非有限値・不正な形・未知キー・パッチ原子性と兄弟保持、対応しない版の既定値復帰、全体/単体プリセットの範囲、再起動後の復元、深くfreezeした入力の不変を保証する。独立した数学的期待値で検証し、2段の合成済み色を背景フェードへ変換しないことも確認する。既存のキーマップ・一般設定の契約を保つ。
 
 ### 7.11 MidiInputPort / step-input: 外部デバイスから入力する
 
@@ -1339,7 +1339,7 @@ declare function createEditor(initial: EditorInitialState, ports: EditorPorts): 
 | 時系列の既定値 | 未指定区間のテンポ・拍子・調号 | `TimelineDefaults`。compositionから純粋な計算へ渡し、Projectやファイルへ保存しない |
 | 操作設定 | キーマップ、グリッド、入力後の編集ヘッド、ドラッグ閾値 | `InteractionConfig`、`UserPreferences`。編集UIのないものは既定設定を注入する |
 | 表示設定 | 表示基底・シアー、縦横倍率の範囲、ノード径、ノートの端の当たり幅、ラベル、辺、余白、領域幅、表示有無 | `ViewConfig`。基底・シアーは新規入力の表示Xによる代表選択にも影響する。既存ノートは更新しない |
-| 配色 | 12ピッチクラスのOKLCHパレット、色源、テーマ基本色と混ぜる強度、スケール外/黒鍵の変調、ベロシティによる明暗、背景、輪郭、発光 | `AppConfig.appearance` に利用者の選択を保存し、`ResolvedAppearance` へ解決する。CSS変数とSceneは同じ解決結果から生成 |
+| 配色 | 12ピッチクラスのOKLCHパレット、テーマ固有色/カスタム基調色と音の色源、2つの混色強度、ノート/共通発光ごとのベロシティ連動、スケール外/黒鍵の変調、背景、輪郭、発光 | `AppConfig.appearance` に利用者の選択を保存し、`ResolvedAppearance` へ解決する。CSS変数とSceneは同じ解決結果から生成 |
 | 音声 | 波形、ゲイン、エンベロープ、試聴の下限と上限の長さ、先読み幅・周期 | `AudioConfig`。音楽上のノート長と音源のリリースを混ぜない |
 | テスト用の値 | 数値計算の許容誤差、境界ケースのfixture値 | テストの名前付き定数。製品の音楽データに混ぜず、UXの数値評価とは切り離す |
 
@@ -1351,7 +1351,7 @@ declare function createEditor(initial: EditorInitialState, ports: EditorPorts): 
 
 ### 8.3 設定UIへの移行
 
-UIから変えられる設定は、入力後の編集ヘッド、スナップとグリッド、縦横の倍率、再生の追従、貼り付け先の切替、メトロノーム、ベロシティレーンの表示と、配色の設定画面の項目(第8.4節)である。次の順に設定UIを追加する。
+UIから変えられる設定は、入力後の編集ヘッド、スナップとグリッド、縦横の倍率、再生の追従、貼り付け先の切替、メトロノーム、ベロシティレーンの表示と、配色設定画面の項目(第8.4節)である。配色UIには5対象の基調色源/単色/強度と音色源/強度、notes/glowだけの独立した2つのvelocity checkboxを含める。次の順に設定UIを追加する。
 
 | 段階 | 設定UI | 詳細 |
 | --- | --- | --- |
@@ -1365,83 +1365,76 @@ UIから変えられる設定は、入力後の編集ヘッド、スナップと
 
 ### 8.4 色とテーマ
 
-**責務:** ピッチクラスの12色は分析用の共通パレットとし、参照する表示対象だけに作用する。鍵盤、トネッツ、背景、ノート、共通発光は独立した配色方針を持つ。トネッツの塗り・サブ発光リング、鍵盤の発光、背景の音高帯は共通発光から同じ色を得る。曲のスケールとトラック色はProjectの属性、配色方針と12色パレットはAppConfigの属性である。
+**責務:** ピッチクラスの12色は分析用の共通パレットとし、参照する表示対象だけに作用する。鍵盤、トネッツ、背景、ノート、共通発光は独立した色設定を持つ。トネッツの塗り・サブ発光リング、鍵盤の発光、背景の音高帯は共通発光から同じ色を得る。曲のスケールとトラック色はProjectの属性、配色設定と12色パレットはAppConfigの属性である。
 
 **公開データ:** AppConfigの現在の形式に保存する。OKLCHの値型はcore/modelの `OklchColor` を正本とし、application/configの `OklchValue` はその型を公開する。
 
 ```ts
-type SurfaceColorSource = 'solid' | 'pitch-class';
-type NoteColorSource = SurfaceColorSource | 'track';
+type BaseColorSource = 'theme' | 'custom';
+type SurfaceSoundColorSource = 'none' | 'pitch-class';
+type NoteSoundColorSource = SurfaceSoundColorSource | 'track';
 type AppearanceTarget = 'keyboard' | 'tonnetz' | 'background' | 'notes' | 'glow';
-type ColorModulation = Readonly<{
-  lightnessScale: number; lightnessOffset: number; chromaScale: number;
-}>;
-type ScaleColorAdjustment = Readonly<{
-  enabled: boolean; modulation: ColorModulation;
-}>;
-type BlackKeyColorAdjustment = Readonly<{
-  enabled: boolean; modulation: ColorModulation;
-}>;
-type ColorStylePreferences<Source extends NoteColorSource> = Readonly<{
-  source: Source;
-  solidColor: OklchValue | null;
-  intensity: number;
+type ColorModulation = Readonly<{ lightnessScale: number; chromaScale: number }>;
+type ScaleColorAdjustment = Readonly<{ enabled: boolean; modulation: ColorModulation }>;
+type BlackKeyColorAdjustment = Readonly<{ enabled: boolean; modulation: ColorModulation }>;
+type ColorStylePreferences<Source extends NoteSoundColorSource> = Readonly<{
+  baseSource: BaseColorSource;
+  customBaseColor: OklchValue;
+  baseIntensity: number;
+  soundSource: Source;
+  soundIntensity: number;
   outsideScale: ScaleColorAdjustment;
   opacity: number;
 }>;
-type SurfaceColorPreferences<Source extends SurfaceColorSource> =
+type SurfaceColorPreferences<Source extends SurfaceSoundColorSource> =
   ColorStylePreferences<Source> & Readonly<{ blackKey: BlackKeyColorAdjustment }>;
-type VelocityPreferences = Readonly<{
-  mode: 'none' | 'lightness'; minLightnessRatio: number;
+type VelocityPreferences = Readonly<{ base: boolean; sound: boolean }>;
+type NoteColorPreferences = ColorStylePreferences<NoteSoundColorSource> & Readonly<{
+  velocity: VelocityPreferences; previewOpacity: number; selectionMixRatio: number;
 }>;
-type NoteColorPreferences = ColorStylePreferences<NoteColorSource> & Readonly<{
-  velocity: VelocityPreferences; previewOpacity: number;
-}>;
-type GlowColorPreferences = ColorStylePreferences<NoteColorSource> & Readonly<{
-  velocity: VelocityPreferences;
-  surfaceOpacity: GlowOpacity;
-  backgroundOpacity: GlowOpacity;
+type GlowColorPreferences = ColorStylePreferences<NoteSoundColorSource> & Readonly<{
+  velocity: VelocityPreferences; surfaceOpacity: GlowOpacity; backgroundOpacity: GlowOpacity;
 }>;
 type AppearancePreferences = Readonly<{
-  themePreset: 'dark' | 'light';
-  themeOverrides: ThemeOverrides;
+  themePreset: 'dark' | 'light'; themeOverrides: ThemeOverrides;
   pitchClassColors: PitchClassPalette;
-  keyboard: SurfaceColorPreferences<SurfaceColorSource>;
-  tonnetz: SurfaceColorPreferences<SurfaceColorSource>;
-  background: ColorStylePreferences<SurfaceColorSource>;
-  notes: NoteColorPreferences;
-  glow: GlowColorPreferences;
+  keyboard: SurfaceColorPreferences<SurfaceSoundColorSource>;
+  tonnetz: SurfaceColorPreferences<SurfaceSoundColorSource>;
+  background: ColorStylePreferences<SurfaceSoundColorSource>;
+  notes: NoteColorPreferences; glow: GlowColorPreferences;
 }>;
 type AppearanceProfile = Omit<AppearancePreferences, 'themePreset' | 'themeOverrides' | 'pitchClassColors'>;
 type AppearanceProfileId = 'scale' | 'pitch-class';
 type AppearanceProfiles = Readonly<Record<AppearanceProfileId, AppearanceProfile>>;
 ```
 
-同じフィールド名で対象ごとの設定を扱う。色源を切り替えても、単色・強度・所属表示の値は保つ。`solidColor: null` はテーマの既定単色を使う指定である。鍵盤・トネッツはテーマの `idleSurface`、背景は `rowBackground`、ノート・発光はテーマのトラックパレット先頭の色を使う。ノート・発光の単色はトラックに依存しない。明示色を選ぶとその値を使い、「テーマの既定色に戻す」でnullへ戻せる。
+`ColorStylePreferences`は常に基調色源・保存用カスタム基調色・基調色強度、音の色源・音の色強度、所属変調、不透明度を持つ。未参照のカスタム色と強度も保存し、音の色源が`none`でも音の色強度と該当するvelocity checkboxを保持する。`VelocityPreferences`はnotes/glowだけに置き、base/soundはそれぞれ横にある独立したチェックボックスである。音の色源を切り替えても、他の設定値を変更しない。Surface/Backgroundはsound sourceとしてnone/PCを、Notes/Glowはnone/PC/trackを選ぶ。
 
-`ResolvedAppearance` は検証済みAppearancePreferencesに、解決済みthemeと `solidColors: Readonly<Record<AppearanceTarget, OklchValue>>` を加えたdeep readonly DTOとする。UIはsolidColorsの色見本を表示し、未編集のnullを色源の変更だけで明示色へ置き換えない。
+`ThemeConfig`は`partColors: Readonly<Record<AppearanceTarget, OklchValue>>`と`trackPalette`を持つ。partColorsは5対象すべてのテーマ固有色の正本で、テーマUIから各色を編集する。既存theme colorsと8色trackPaletteの編集・上書きも保つ。旧`idleSurface`と`rowBackground`の対象別固有色はpartColorsへ整理し、colorsに重複した正本を作らない。notes/glowのテーマ固有色はtrackPalette[0]に追随させない。`ThemeOverrides`は既存colors・trackPaletteに加えてpartColorsを部分上書きできる。partColorsと`customBaseColor`は色単位のL/C/H/alpha一式で検証・置換する。`ResolvedAppearance`は検証済み設定に解決済みthemeと`baseColors: Readonly<Record<AppearanceTarget, OklchValue>>`を加えたdeep readonly DTOとする。baseColorsはbaseSourceを解決した結果であり、非参照のcustomBaseColorは変更しない。
 
-**テーマ:** ダーク・ライトと上書きの契約を保つ。既定トラック色の8色は `trackPalette` と呼ぶ。行の基本色は `rowBackground`、鍵とノードの既定単色は `idleSurface`、強度0の混色先は `intensityBase` とする。既定のintensityBaseは各テーマの画面背景に近い無彩色とし、弱い色の明度・彩度が背景へ近づくようにする。テーマ色の上書きと共通ピッカーにも含める。スケール外専用の固定行色は持たない。発光の不透明度とノートプレビューの不透明度は各配色方針へ置く。テーマを変更しても対象別の色源・明示単色・12色・強度・所属変調・不透明度を保ち、強度の混色先とnullの単色が新しいテーマへ追随する。
+テーマを切り替えても、baseSource/customBaseColor、両強度、soundSource、両velocity checkbox、12色、所属変調、不透明度の選択を保持する。BとbaseSource=themeで選ばれたKは新しいテーマに追随する。soundSource=trackのAは従来どおりProjectの明示トラック色を優先し、明示色がない場合は新しいtheme.trackPaletteから解決する。customBaseColorと参照されない設定値は変更しない。
 
-**検証とパッチ:** L/alpha/opacity/intensityは0〜1、Cは0以上、Hは有限角度を0以上360未満へ正規化する。スケール外と黒鍵に使うL/C係数は0〜2、L加算は−1〜1で、係数1・加算0を認める。ベロシティ最小比は0より大きく1以下。非有限値と混色・変調結果のoverflowを拒否する。起動時は不正項目を既定へ補完してdiagnosticsを出し、12色は一組で検証する。パッチは対象ごとのintensityなどの部分更新とoutsideScale.enabled/blackKey.enabledだけの更新を許すが、所属変調のmodulationは3成分一組で置換する。未知の入れ子キーも含め、無効なパッチは全体を拒否する。指定していない対象と兄弟項目を保つ。
+**テーマと保存:** ダーク・ライト、テーマ上書き、共通OKLCHピッカーを保つ。全フィールド、ネストしたDTO、ThemeConfig/Overrides、ColorStylePreferences、VelocityPreferences、プリセット、パッチはdeep readonlyとする。L/alpha/opacity/両intensityは0〜1、Cは0以上、Hは有限角度を0以上360未満へ正規化する。所属変調はL/C倍率のみで0〜2とし、L加算は持たない。非有限値と計算結果のoverflowを拒否する。起動時は欠損を既定値で補い、不正項目を該当する検証単位ごとに既定値へ戻してdiagnosticsを出す。未知キーは無視してdiagnosticsへ記録する。12色は一組で検証する。更新patchは未知キーを含む不正値があれば全体を拒否し、指定した葉だけを更新して対象や兄弟を保つ。ThemeOverridesのpartColorsは対象を1つだけ更新する部分patchを受け付け、他の対象色を保つ。ColorStylePreferencesは葉ごとに更新できるが、outsideScale/blackKeyのmodulationはlightnessScaleとchromaScaleの2成分一組で置換する。VelocityPreferencesのbase/sound片方だけを更新するpatchも兄弟を保つ。保存形式はversion 0のままとし、第1.1節に従い旧形式migrationを追加しない。
 
-**計算順:** 色源 → ノート/発光だけの任意ベロシティ明暗 → テーマ基本色と対象の強度でOKLCH混色 → 有効な場合のスケール外modulation → 鍵盤/トネッツだけの有効な黒鍵modulation → 選択・発光段階の強調 → 対象とプレビュー/発光段階の不透明度。黒鍵は調によらず絶対PCのC♯・D♯・F♯・G♯・A♯に適用し、スケール外とは独立に重ね掛けする。所属変調は `L' = clamp(L * lightnessScale + lightnessOffset, 0, 1)`、`C' = C * chromaScale` としH/alphaを保つ。選択は従来のOKLab混合と輪郭を保つ。ノートと発光は別の関数・DTOで解決し、一方の設定変更を他方へ流用しない。鍵盤とトネッツも同様である。
+**設定画面:** 全5対象に基調色源（テーマ固有色/カスタム単色）・基調色強度と音の色源・音の色強度を置く。Surface/Backgroundは音の色源「なし/PC」、Notes/Glowは「なし/PC/トラック」とする。ノート本体と共通発光のそれぞれに「ベロシティで弱める」チェックを基調色強度と音の色強度の横に独立して置く。チェック2つの4通りすべてを設定・保存できる。velocity入力のない鍵盤・トネッツ・通常背景にはvelocity checkを出さない。不透明度や所属変調は対象名付きの詳細に置き、発光設定を各領域へ重複配置しない。曲のスケール編集は配色画面に置かない。テーマ、配色全体、対象別方針、分析用12色を区分し、テーマ固有色・カスタム色・12色・トラック色には共通ピッカーを使う。
 
-**強度の混色:** 強度s=0でintensityBaseのL/C/H、s=1で色源のL/C/Hとなる。L/Cは基本色から色源へ線形補間し、Hは短い円弧で補間する。C=0の端点のHは他方から借り、両方無彩色なら色源のHを保つ。端点は不要な演算を避けて正確に返す。色源のalphaは混色で変えず、強度と不透明度を独立にする。同じ強度値でテーマ変更に追随し、テーマ別の通常変調や強度のON/OFFを持たない。
+**計算順:** `B=theme.colors.background`のOKLCH値を基調色混合の基点とする。これは画面の下層pixel値ではない。KはbaseSourceがthemeなら`theme.partColors[target]`、customならcustomBaseColorとして解決する基調色である。音の色AはsoundSourceがnoneなら使わず、PCなら共通12色、trackなら解決済みトラック色とする。ベロシティ入力があるノート・共通発光だけで`r=velocity/127`(velocityは1〜127)を求める。base checkboxがONなら`t'=baseIntensity*r`、OFFなら`t'=baseIntensity`。sound checkboxがONなら`s'=soundIntensity*r`、OFFなら`s'=soundIntensity`。基調色段は`D=mix(B,K,t')`、音色段は`F=mix(D,A,s')`とし、soundSourceがnoneなら`F=D`。ノートと共通発光は別々に解決する。両checkboxがONでもFを背景へのフェードに変換しない。両方OFFならvelocity変更で色は変わらない。
 
-**共通発光:** `GlowStyle` はfill/label/opacity/backgroundOpacityを持つ。surfaceOpacityのpreview/active/selectedをトネッツと鍵盤へ共通に適用する。発光は通常の面へ重ね、不透明度0でも通常の鍵やノードを残す。backgroundOpacityはトネッツ背景とロール背景の帯に使う。背景の発光を別の色源やL変調で暗くせず、同じfillを不透明度で重ねる。サブ発光と半発光の意味、代表ノート、優先順位は第3.4節を保つ。
+各段の`mix(X,Y,w)`は同一のpremultiplied OKLab混色とし、`L*alpha`、`a*alpha`、`b*alpha`とalphaを補間し、結果alpha>0ならL/a/bをalphaで割る。alpha=0の両入力を中間強度で混ぜた結果は除算せず`OklchValue { l: 0, c: 0, h: 0, alpha: 0 }`とする。w=0または1はalpha=0を含め入力端点を不要な演算なしでそのまま返す。Bのalphaも含めて計算し、透明入力の色成分を他方へ漏らさない。強度端点の保証は所属・黒鍵・選択変調の前である。所属/黒鍵/選択処理後の最終fill.alpha、対象opacity、preview/発光段階opacityは各描画先で各1回掛ける。fill.alphaをopacity DTOへ二重計上せず、背景帯を含む各描画先で同じ積を用いる。下層ピクセルへの透過は既存opacityで扱い、中間色D/FのためのDOM/SVG層を追加しない。
 
-**背景と時刻:** 背景も単色/ピッチクラス、強度、スケール外表示、不透明度を持つ。同じ背景方針をロールの各時間区間とトネッツの断面へ使う。ロールは各tick、トネッツ・鍵盤・発光は表示tick、ノートとゴーストは各区間、ベロシティ棒はノート始点で所属を判定する。区間は半開で、左端より前の変化点を継承し、ゼロ幅を作らない。背景の所属表示OFFで、同じピッチクラスの区間はスケール由来の色差がなくなる。背景はテーマの画面背景の上に1つのfillをopacityで描き、PC色を暗黙に重ねる別層は持たない。`RowStyle` はfill/opacityだけとし、ノートや入力の幾何は分割しない。
+色合成の後、有効ならスケール外変調、次に鍵盤/トネッツだけの黒鍵変調を適用する。絶対PCのC♯・D♯・F♯・G♯・A♯が黒鍵で、スケール外とは独立して両変調を重ね掛けする。所属変調は`L'=clamp(L*lightnessScale,0,1)`、`C'=C*chromaScale`とし、a/bの色相方向とalphaを保つ。次に選択強調・発光段階を解決し、最後に描画時のopacityを適用する。選択は既存の選択mix比とテーマ輪郭色を保つ。ノートと発光、鍵盤とトネッツはそれぞれ独立した設定・関数・DTOを持つ。
 
-**標準と全体プリセット:** 標準は「スケールを表示」。鍵盤・トネッツ・背景はテーマ既定の単色を使い、鍵盤とトネッツではスケール外と黒鍵を独立に変調する。ノート・共通発光はトラック色とする。12色は五度圏順の色分けを保持するが、全対象が未参照なので12色だけを変えても描画は変わらない。ノート・発光のスケール外表示はOFF。具体値はdefaults.tsを正本とする。
+**共通発光と背景:** `GlowStyle`はfill/label/opacity/backgroundOpacityを持つ。preview/active/selectedのsurfaceOpacityをトネッツと鍵盤へ共通に適用し、背景帯ではbackgroundOpacityを使う。発光は既存の通常面の上に重ね、opacityが0でも通常の鍵・ノードを残す。トネッツ/鍵盤の面と背景帯で発光の色源や変調を分けず、同じ解決済みfillを使う。背景はテーマの画面背景上に単一fillを描き、PC色の暗黙の重ね層を持たない。`RowStyle`はfill/opacityのみでノートや入力の幾何を分割しない。
 
-「ピッチクラスを表示」はトネッツ・ノート・背景・発光で12色を参照する。鍵盤は「スケールを表示」と同じ方針を使い、ピアノの白黒を保つ。トネッツではスケール外と黒鍵の変調をOFFにし、通常色の強度を下げて背景へ馴染ませる。ノートと共通発光は強度1の同じ色とし、発光色を白くして差を付けない。全体プリセットは全5対象の方針を一度のパッチで上書きし、12色・テーマ・既定トラックパレット・Projectのトラック色は保つ。保存するのは展開済み設定だけで、IDを現在の配色と見なさない。
+**時刻と所属:** 同一の背景方針をロールの各時間区間とトネッツの断面へ使う。ロール背景は各tick、トネッツ・鍵盤・発光は表示tick、ノートとゴーストは各区間、ベロシティ棒はノート始点で所属を判定する。区間は半開で、左端より前の変化点を継承し、ゼロ幅を作らない。背景の所属表示OFFで同一ピッチクラスの区間にスケール由来の色差をつけない。
 
-**ピッチクラスの単体プリセット:** 半音階順12色相、五度圏順12色相、dim7の3色、augの4色を用意し、単色の選択肢は持たない。12色パレットは絶対ピッチクラスC〜Bで固定し、曲の主音やテーマで回さない。生成のL/C/開始Hは一時的な基準色として共通ピッカーで指定する。単体プリセットは12色だけを変え、参照先や方針を変えない。各色の編集も他の11色を保つ。
+**標準とプリセット:** 「スケールを表示」標準では全5対象のbaseSourceをtheme、baseIntensityを1とする。keyboard/tonnetz/backgroundのsoundSourceはnoneとし、未参照のcustomBaseColor/soundIntensityも保存する。notes/glowはsoundSource=track、soundIntensity=1、velocity.base/soundは両方falseとする。keyboard/tonnetzのoutsideScaleとblackKeyは有効、notes/glowのoutsideScaleは無効とする。未参照値を含む数値色・強度・不透明度の具体既定値の正本はdefaults.tsである。分析12色は五度圏順を保持する。全体プリセットは5対象の方針を一度のpatchで上書きし、12色・theme・既定trackPalette・Projectのtrack色を保つ。保存するのは展開済み設定だけで、プリセットIDを現在の配色とは見なさない。今回の設計更新では未実装の見た目調整を完了扱いしない。
 
-**設定画面:** テーマ、音の配色全体、対象ごとの方針、分析用12色を区分する。全5対象に「色源」「単色の見本」「強度」を置く。強度は0〜1の1つのスライダーと値表示で操作し、「色を調整」のON/OFFや通常色のL/C調整は置かない。スケール外と黒鍵の調整は独立した従来の操作を保つ。不透明度・ベロシティ等は対象名付きの「詳細」にまとめ、簡単な切替を埋もれさせない。発光は1節にまとめ、面/背景のpreview/active/selected不透明度を置く。各領域の設定内へ発光の色を重複配置しない。
+「ピッチクラスを表示」プリセットでは、tonnetz/background/notes/glowのsoundSourceをPCにする。tonnetzはbaseIntensityを0にしてsoundIntensityを下げ、所属/黒鍵変調をOFFにする。backgroundはbaseIntensity=0、soundIntensity=1とし既存opacityを保つ。notes/glowはPC、soundIntensity=1とする。keyboardは標準設定を維持する。notes/glowではPC色を共通発光とノートで共有する。presetは全5対象の方針を一度のpatchで更新し、12色・テーマ・trackPalette・Projectのトラック色は変更しない。単体プリセットはパレットだけを更新する。
 
-**共通ピッカー:** 色見本を押すとポップアップ内でL/C/H/必要なalphaをスライダーとその横の数値入力で操作する。色の数値入力は外側へ置かず、見本と対象名だけを並べる。単体パレット生成の基準色も同じピッカーを使う。変調係数等の数値は色そのものではないため詳細内に残せる。数値は失焦/Enter、スライダーは見本を即時更新し、配色設定はそのまま保存する。曲のトラック色は第3.9節の確定単位を使い、キーリピートも終了時に1編集へまとめる。Escape・外側クリック・pointercancelは未確定のトラックrangeを取り消し、外側クリックによる数値の失焦は変更値を確定する。未編集の数値欄は曲を変更しない。Cが0.4を超える値や任意精度の値を開閉だけで丸めない。Escapeはピッカーだけを閉じて見本へ戻り、外側クリックはクリック先を妨げない。確定済み変更は閉じても戻さない。テーマ色・全対象の単色・12色・トラック色で同じコンポーネントを使う。
+**ピッチクラスの単体プリセット:** 半音階順12色相、五度圏順12色相、dim7の3色、augの4色を用意する。12色は絶対ピッチクラスC〜Bで固定し、曲の主音やテーマで回さない。生成基準色は共通ピッカーで指定し、単体プリセットは参照先や各対象方針を変えない。各色の編集は他の11色を保つ。
+
+**共通ピッカー:** 色見本を押すとポップアップ内でL/C/H/alphaをスライダーとその横の数値入力で操作する。色の数値入力をポップアップ外へ置かず、見本と対象名だけを並べる。単体パレット生成の基準色も同じピッカーを使う。数値は失焦/Enter、スライダーは見本を即時更新し、配色設定はそのまま保存する。曲のトラック色は第3.9節の確定単位を使い、キーリピートも終了時に1編集へまとめる。Escape・外側クリック・pointercancelは未確定のトラックrangeを取り消し、外側クリックによる数値の失焦は変更値を確定する。未編集の数値欄は曲を変更しない。Cが0.4を超える値や任意精度の値を開閉だけで丸めない。Escapeはピッカーだけを閉じて見本へフォーカスを戻し、外側クリックはクリック先を妨げない。確定済み変更は閉じても戻さない。テーマ色・カスタム単色・12色・トラック色で同じコンポーネントを使う。
 
 ### 8.5 キーマップ(P3B、未実装)
 
@@ -1496,7 +1489,7 @@ UXと分析用途の有用性は、利用者本人が実際に触って判断す
 
 ### 10.1 実装済みの範囲
 
-P1、P2、P3Aは完了した。次の範囲は実装済みで、`npm run check` と `npm run test:e2e` で検証している。
+P1、P2、P3Aは完了した。次の範囲は実装済みで、`npm run check` と `npm run test:e2e` で検証している。配色の行は旧設計(第8.4節の今回更新前)に基づく完了事実を記し、更新した2段混色・checkbox・alpha設計は未実装である。
 
 | 範囲 | 内容 | 契約 |
 | --- | --- | --- |
@@ -1507,14 +1500,14 @@ P1、P2、P3Aは完了した。次の範囲は実装済みで、`npm run check` 
 | トラック | 編集対象、ロック、表示、ミュート、ソロ、トラックの管理、共通ピッカーで編集する表示色と自動色復帰、JSON・自動保存・Undo/Redo、色変更時の音声予約の維持 | C01、C06〜C09、C12 |
 | ベロシティ | レーン、棒の先端のドラッグ、カーブの描画、選択のマスク、キーボードでの増減 | C05、C06、C12 |
 | テンポ・拍子・調号 | 明示イベントだけのマップと未指定区間の導出、ヘッド以前の最後の変化点の編集・削除、未指定区間の通常編集はtick 0へ追加、「変化点を追加」は丸めずヘッドのtickへ挿入、時間軸の印、スケールの所属音 | C01、C02、C04、C06、C07、C12 |
-| 配色とスケール表示 | 分析用12色と単体・全体プリセット、テーマと色トークン、5対象の独立した色源・単色・所属変調・不透明度、共通発光と面/背景の強さ、ベロシティ明暗、ノート・ゴースト・背景の色分割、表示tickの断面、数値とスライダーをポップ内に持つ共通OKLCHピッカー | C06、C10、C12 |
+| 配色とスケール表示 | (旧設計として実装済み) 分析用12色と単体・全体プリセット、テーマと色トークン、5対象の独立した色源・単色・所属変調・不透明度、共通発光と面/背景の強さ、ベロシティ明暗、ノート・ゴースト・背景の色分割、表示tickの断面、数値とスライダーをポップ内に持つ共通OKLCHピッカー | C06、C10、C12 |
 | ファイル | 版0のマスターの保存と読込、新規作成、未保存の判定、自動保存、SMFの読み書きと補正、調号の交換、未対応MIDIイベントの保持、ファイルのドロップ | C08、C09、C12 |
-| 設定 | 版0の設定の解決・検証・保存、`UserPreferences`、強度を含む対象別配色、キーマップ(第7.10節) | C10 |
+| 設定 | 版0の設定の解決・検証・保存、`UserPreferences`、(旧設計として実装済み)強度を含む対象別配色、キーマップ(第7.10節) | C10 |
 | 外部入力 | Web MIDIのステップ入力 | C11、C12 |
 
 既知の制限は次のとおりである。
 
-- 組込み配色はテーマ基本色との強度混色で通常色を抑え、両テーマで発光と通常面を分離する。配色の好みと分析用途での見え方は利用者が判断する(U81、U88)。
+- 組込み配色のライトテーマでの見え方は、配色の好みと分析用途で利用者が判断する(U81)。
 - 調と「変化点を追加」のボタンが増え、幅1280 pxの窓ではツールバーが3段に折り返す。
 - MIDI機器のステップ入力は、fakeの `MIDIAccess` でだけ確認している。実機の確認は利用者が行う。
 - 再生中の編集の音は、fakeの音声portの予約と取消で確認している。聴感の確認は利用者が行う。
@@ -1526,10 +1519,14 @@ P1、P2、P3Aは完了した。次の範囲は実装済みで、`npm run check` 
 
 ### 10.2 今後の作業
 
-P3B→P3C→P4の順に進める。表示スタイルとジェスチャの細かい修正は、第11節で保留中の判断も含めて随時扱う。段階の順序と設計は、利用者のフィードバックに応じて見直す。各段階の完了に、未着手の将来機能のテストを要求しない。
+混色再設計を次に行い、その後P3B→P3C→P4の順に進める。表示スタイルとジェスチャの細かい修正は、第11節で保留中の判断も含めて随時扱う。段階の順序と設計は、利用者のフィードバックに応じて見直す。各段階の完了に、未着手の将来機能のテストを要求しない。
 
 | 段階 | 作業と成果物 | 完了条件 |
 | --- | --- | --- |
+| 混色再設計 1 | 公開型、設定/描画契約、検証単位、patch形を確定する(第7.10・8.4節) | ColorStyle/Velocity/Theme/ResolvedAppearance DTOと完全なreadonly契約を定める。設計更新済み、実装未着手 |
+| 混色再設計 2 | C10と独立した数学的性質テストを追加する | 4 checkbox状態、alpha端点/中間値、両テーマ、非参照色、patch兄弟保持、保存復元、入力deep freezeを確認する。未着手 |
+| 混色再設計 3 | 検証・保存・defaults・2段混色を実装する | 部分既定補完、未知キーdiagnostics、patch全体拒否、alpha合成、所属変調、4状態の色決定を確認する。前段階のテストが依存関係 |
+| 混色再設計 4 | 5対象のテーマ/色設定UI、2強度slider、2 checkboxとSceneを接続しC12/E2Eを追加する | 4状態の設定・保存・復元、両テーマの表示、キーボード/トネッツ/背景にvelocity UIがないことを確認する。今回は設計更新のみで後続3段階は未着手 |
 | P3B: キーマップのカスタマイズ | 割当の追加・削除・競合解消・既定値復帰、保存済みキーマップのUIへの接続(第8.5節) | 競合・IME・フォーカス文脈を検証し、設定を再起動後に復元する。C05・C10・C12と割当変更から実際の編集までのE2Eを通す |
 | P3C: 領域リサイズ | 境界ドラッグによる幅変更、鍵盤・トネッツ図の非表示と復帰、幅の保存・検証(第8.6節) | リサイズの確定・キャンセル、非表示と再表示、狭い窓と再起動後の復元を保証。音楽データ・共通Y・入力の時間換算を保ち、C06・C10・C12と重要E2Eを通す |
 | P4: 表示基底と音律の編集UI | トネッツ図の表示基底・シアーの設定、非12平均律、純正律、対数周波数の行配置、対応する鍵盤・入力方針、スケール・配色の非12平均律への適用、明示的な音律変更(`set-musical-space`)、保存座標の表示。優先度は低く、かなり先に行う(第4.5節) | 表示変更と音楽データの変更を区別し、投影能力・逆写像不能・MIDI出力方針を利用者が理解できる。座標の意味を保ったまま保存できる |
@@ -1566,11 +1563,10 @@ P3B→P3C→P4の順に進める。表示スタイルとジェスチャの細か
 | U42 | 未対応のチャンネルイベントは対応するトラックに持たせ、ノートを動かしても動かさない。チャンネルのないイベントはトラックに結び付けず `conductorEvents` に持つ | ノートとCCの対応を自動で推測しないため | 対抗案: ノートの移動にCCも追随させる。メタイベントを元のSMFトラックごとに持つ | 第7.9節 |
 | U52 | 再生の追従がONの間は、編集ヘッドの移動で表示を送らない。ジェスチャの間は追従を止め、終わった次のフレームで追いつく | 2つのヘッドの間で表示が往復せず、ドラッグの途中で座標の基準が動かないようにするため | 対抗案: 編集を始めたら追従を自動で切る。別の場所を続けて編集しやすいが、切れたことに気付きにくい。影響: 第3.8節、C12 | 第3.12節 |
 | U53 | 自然終端は再生中の編集に追従する。再生ヘッドより後のノートがなくなれば止まり、後ろへノートを足せば延びる。ループ中は全ノートを消しても回り続ける | 自然終端を最後のノートの終端とする規則をそのまま適用するため。ループは空でも回せると入力に使えるため | 対抗案: 再生開始時の終端を保つ。後ろへ足したノートが鳴る前に止まる。影響: 第7.7節、C07 | 第3.12節 |
-| U74 | ベロシティ反映は任意の明度係数として色源と併用し、既定は無効。ベロシティ色相方式は扱わない | トラック／ピッチクラスの色の意味を保ったまま強弱を示すため | 対抗案: ベロシティを独立の色相源にする、ベロシティ表示を後回しにする | 第8.4節 |
 | U77 | リサイズは左側領域の希望幅を変え、ピアノロールが残りを使う。希望幅を保存し、最小幅も置けない窓では横スクロールする | 再表示・窓の拡大で元の幅へ戻し、狭い窓でも入力領域を確保するため | 対抗案: 比率で保存する、窓幅に応じて領域を自動で隠す。影響: 保存設定、レイアウト、C06・C10・C12 | 第8.6節 |
 | U81 | ライトテーマの色を決めた。選択の輪郭を暗い色にしたので、ライトでは選択と強い発光が暗い方向へ強調される。トラック色はダークと同じ色相でLとCをそろえた。描画を見た利用者の判断まで保留する | 明るい背景の上で選択と発光を見分けやすくするため | 対抗案: 選択の輪郭をダークと同じ白にする。影響: ライトテーマの見た目 | 第8.4節 |
-| U86 | トラック色はスライダー操作終了か数値確定で履歴1件とし、途中のプレビューは見本だけに出す | 色調整でUndoを大量に増やさず、全画面の色プレビュー用の状態機械を持たないため | 対抗案: Project外の全画面プレビューを持つ。影響: トラック色のピッカー、C12 | 第3.9節 |
-| U88 | 強度0の混色先をテーマ色intensityBaseとして追加し、既定は画面背景に近い無彩色とする。OKLCHのHは短い円弧を使い、無彩色端点では他方のHを借りる。alphaは色源の値を保つ | 弱い色を背景へ馴染ませつつPCの色相と不透明度の意味を保つため | 対抗案: 既存の背景色を直接使う、OKLabで混ぜる、alphaも混ぜる。影響: テーマ色、C10、既定の見た目 | 第8.4節 |
+| U89 | 2段の混色をpremultiplied OKLabで行い、`L*alpha`、`a*alpha`、`b*alpha`とalphaを補間する。両alphaが0の中間結果は`OklchValue { l: 0, c: 0, h: 0, alpha: 0 }`とし、強度端点は入力をそのまま返す | 透明色の隠れた色成分が混色へ漏れるのを防ぎ、両入力の不透明度も混色結果へ反映するため | 対抗案: 色成分だけを混ぜる、alphaを入力側から保つ。影響: alpha付き色、C10 | 第8.4節 |
+| U90 | velocity連動の割合を`r=velocity/127`とし、入力範囲1〜127を1/127〜1へ対応させる | velocity値を最大値で正規化し、強度係数として使うため | 対抗案: `(velocity-1)/126`として最弱音を0にする。影響: ノート/発光の色変化、C10 | 第8.4節 |
 
 ## 12. 計画書の運用規則
 

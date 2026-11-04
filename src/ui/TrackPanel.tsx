@@ -15,7 +15,7 @@ function sameColor(left: OklchValue | null, right: OklchValue | null): boolean {
       right !== null &&
       left.l === right.l &&
       left.c === right.c &&
-      left.h === right.h &&
+      (left.h - right.h) % 360 === 0 &&
       left.alpha === right.alpha)
   );
 }
@@ -360,12 +360,7 @@ export function TrackPanel({
                       })
                     }
                     onCommit={(color) => {
-                      if (
-                        row.color?.l !== color.l ||
-                        row.color?.c !== color.c ||
-                        row.color?.h !== color.h ||
-                        row.color?.alpha !== color.alpha
-                      )
+                      if (!sameColor(row.resolvedColor, color))
                         onIntent({
                           type: 'set-track-color',
                           trackId: row.id,
@@ -373,7 +368,6 @@ export function TrackPanel({
                         });
                       setColorDraft(null);
                     }}
-                    onCancel={() => setColorDraft(null)}
                   />
                   <button
                     type="button"
