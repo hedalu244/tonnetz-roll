@@ -140,6 +140,7 @@ export function useEditorPointerInput({
   const svgHandlers: EditorSvgHandlers = {
     onPointerDown: (event) => {
       if (!event.isPrimary) return;
+      event.currentTarget.focus({ preventScroll: true });
       const point = pointFromEvent(event);
       const area = areaAtPoint(scene, point);
       if (area === null) return;

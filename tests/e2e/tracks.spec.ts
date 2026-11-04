@@ -905,6 +905,7 @@ test('manages tracks during playback while percussion controls stay disabled', a
   const melodyMute = page.getByRole('button', { name: 'Melody をミュート' });
   await melodyMute.click();
   await expect(melodyMute).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('img', { name: 'Tonnetz Roll エディタ' }).focus();
   await page.keyboard.press('Space');
   await expect(
     page.getByRole('button', { name: '再生', exact: true }),

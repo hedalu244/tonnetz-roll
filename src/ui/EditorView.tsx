@@ -777,6 +777,7 @@ export const EditorView = memo(function EditorView({
       className="editor-svg"
       role="img"
       aria-label="Tonnetz Roll エディタ"
+      tabIndex={0}
       style={{ touchAction: 'none', userSelect: 'none' }}
       {...svgHandlers}
     >

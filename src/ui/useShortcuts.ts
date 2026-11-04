@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { resolveShortcut } from '../application/interaction';
 import type { EditorIntent, Keymap } from '../application/interaction';
+import { SHORTCUT_COMMANDS } from './shortcutCommands';
 
 type ShortcutOptions = Readonly<{
   keymap: Keymap;
@@ -17,6 +18,15 @@ function textInputFocused(target: EventTarget | null): boolean {
   );
 }
 
+function nativeKeyboardTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof Element)) return false;
+  return (
+    target.closest(
+      'button, a[href], summary, [role="button"], [role="link"], .context-menu',
+    ) !== null
+  );
+}
+
 export function useShortcuts({
   keymap,
   onIntent,
@@ -25,9 +35,16 @@ export function useShortcuts({
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (
+        event.defaultPrevented ||
+        event.isComposing ||
+        event.getModifierState('AltGraph')
+      )
+        return;
+      if (
         event.target instanceof Element &&
         (event.target.closest('dialog[open]') !== null ||
-          event.target.closest('.appearance-color-editor') !== null)
+          event.target.closest('.appearance-color-editor, .context-menu') !==
+            null)
       )
         return;
       if (gestureActive && event.key === 'Alt') {
@@ -35,7 +52,7 @@ export function useShortcuts({
         return;
       }
       const chord = Object.freeze({
-        key: event.key === ' ' ? 'Space' : event.key,
+        key: event.key,
         ctrl: event.ctrlKey,
         shift: event.shiftKey,
         alt: event.altKey,
@@ -51,7 +68,20 @@ export function useShortcuts({
         keymap,
       );
       if (command === null) return;
-      if (event.repeat && command === 'toggle-playback') return;
+      const editorFocused =
+        event.target instanceof Element &&
+        event.target.closest('.editor-svg') !== null;
+      if (
+        !editorFocused &&
+        (event.key === 'Tab' ||
+          ((event.key === 'Enter' || event.key === ' ') &&
+            nativeKeyboardTarget(event.target)))
+      )
+        return;
+      if (event.repeat && !SHORTCUT_COMMANDS[command].repeat) {
+        event.preventDefault();
+        return;
+      }
       event.preventDefault();
       onIntent({ type: 'shortcut', command });
     };
