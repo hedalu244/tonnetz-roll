@@ -53,13 +53,14 @@ export type {
   ViewConfig,
   UserPreferences,
 } from './config';
-export type { PitchClassPreset, PitchClassPresetParams } from './appearance';
+export type {
+  PitchClassPreset,
+  PitchClassPresetParams,
+} from './appearance-presets';
 export { applyConfigPatch, resolveConfig } from './resolve';
-export {
-  expandPitchClassPreset,
-  resolveAppearance,
-  resolveAppearanceProfile,
-} from './appearance';
+export { resolveAppearanceProfile } from './appearance';
+export { resolveAppearance } from './appearance-resolve';
+export { expandPitchClassPreset } from './appearance-presets';
 export {
   resolveSurfaceStyle,
   resolveGlowStyle,

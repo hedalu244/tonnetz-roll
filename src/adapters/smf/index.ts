@@ -3,9 +3,12 @@ import type { MidiEvent } from 'midi-file';
 import {
   err,
   makeMidiNote,
+  MIDI_CHANNEL_MAX,
+  MIDI_NOTE_MAX,
   ok,
   scaleFromKeySignature,
   SMF_MAX_PPQ,
+  VELOCITY_MAX,
   validateProject,
 } from '../../core/model';
 import type {
@@ -580,13 +583,13 @@ export function importMidi(
       if (
         !Number.isInteger(event.channel) ||
         event.channel < 0 ||
-        event.channel > 15 ||
+        event.channel > MIDI_CHANNEL_MAX ||
         !Number.isInteger(event.noteNumber) ||
         event.noteNumber < 0 ||
-        event.noteNumber > 127 ||
+        event.noteNumber > MIDI_NOTE_MAX ||
         !Number.isInteger(event.velocity) ||
         event.velocity < 0 ||
-        event.velocity > 127
+        event.velocity > VELOCITY_MAX
       ) {
         return err(
           importError(

@@ -2,6 +2,7 @@ import {
   err,
   isValidScale,
   makeMidiNote,
+  MIDI_NOTE_MAX,
   ok,
   type LatticeCoord,
   type LatticePitch,
@@ -530,7 +531,7 @@ function originMidiNote(
   if (
     !Number.isInteger(reference.note) ||
     reference.note < 0 ||
-    reference.note > 127 ||
+    reference.note > MIDI_NOTE_MAX ||
     !isValidOrigin(reference.hz) ||
     !Number.isFinite(reference.toleranceSemitones) ||
     reference.toleranceSemitones < 0
@@ -570,7 +571,7 @@ export function pitchFromMidi(
   reference: MidiPitchReference,
   projection: RepresentativeProjection,
 ): Result<LatticePitch, PitchMappingError> {
-  if (!Number.isInteger(note) || note < 0 || note > 127) {
+  if (!Number.isInteger(note) || note < 0 || note > MIDI_NOTE_MAX) {
     return err(
       mappingError('OutOfMidiRange', 'MIDI ノートが 0..127 の範囲外です。'),
     );

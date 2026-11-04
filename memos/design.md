@@ -1,0 +1,315 @@
+# Tonnetz Roll 基本設計
+
+この文書は技術選定、モジュール境界、設定方針を定める。全体の案内は [plan.md](plan.md)、仕様は [spec.md](spec.md)、公開型と契約は [contracts.md](contracts.md) を参照する。
+
+<a id="section-2"></a>
+## 2. 技術選定
+
+| 領域 | 採用 | 理由と適用範囲 |
+| --- | --- | --- |
+| 実行環境 | デスクトップブラウザを先行。基準環境はWindows上のChromium系ブラウザ | 配布・試行の手間を減らす。バックエンド、ログイン、クラウド同期は対象外 |
+| 言語 | TypeScript、`strict`、`noUncheckedIndexedAccess`、`exactOptionalPropertyTypes` | 単位と境界を型で分ける。[公式設定資料](https://www.typescriptlang.org/tsconfig/) |
+| UI | React + Vite。通常のHTML/CSSとSVG | 設定・ツールバーはHTML、3つの編集領域はSVG。ピュアな描画と副作用を分離しやすい。[Reactの純粋性](https://react.dev/learn/keeping-components-pure)、[Vite](https://vite.dev/guide/) |
+| 状態管理 | React外の小さなストア + 純粋な状態遷移。Reactとは `useSyncExternalStore` で接続 | ドメインをフックやグローバル変数に閉じ込めない |
+| 描画 | SVG。表示範囲だけを描画 | 座標・ノード・プレビューの対応を調整しやすい。描画エンジンはドメインに露出させない |
+| 入力 | Pointer Events + pointer capture、意味ベースのキーボードコマンド | 領域をまたぐドラッグとキャンセルを統一する。[Pointer Events仕様](https://www.w3.org/TR/pointerevents3/) |
+| 音声 | Web Audio APIの簡単な多声音源 | 音高・和音・長さが確認できればよい。音源ライブラリ、サンプル配信、AudioWorkletは必要になってから採用。[仕様](https://www.w3.org/TR/webaudio/) |
+| マスターファイル | バージョン付きJSON、Zodによる境界検証 | 座標・音律・プロジェクト情報を保存し、MIDIを正本にしない。ZodはI/O・設定境界に限定。[公式資料](https://zod.dev/) |
+| MIDIファイル | `midi-file` をアダプタ内で使用 | SMFのパース・バイト列生成を任せ、音楽的解釈・対応範囲・損失の扱いは自分たちの契約とする。[公開API](https://github.com/carter-thaxton/midi-file) |
+| MIDIデバイス | Web MIDI API | ファイル入出力とは独立。利用可否・接続許可を実行時に確認する。[仕様](https://www.w3.org/TR/webmidi/) |
+| テスト | Vitest + fast-check、重要な操作経路のみPlaywright | 純粋な契約・数学的性質・ブラウザ操作を分担。[Vitest](https://vitest.dev/guide/)、[fast-check](https://fast-check.dev/docs/introduction/)、[Playwright](https://playwright.dev/docs/intro) |
+| 品質・依存管理 | ESLint、Prettier、dependency-cruiser、npm、lockfile | 単一パッケージ。公開境界をlintで制約。Node.jsと依存の版は、Node指定・`packageManager`・lockfileで固定している |
+| デスクトップ | 候補をTauri 2とする | WebのUIとコアを共有し、ファイル・CLI・必要ならMIDIをネイティブ側へ置き換える。採用確定は対象OSでの音声・MIDI・DAW連携の検証後。[公式資料](https://v2.tauri.app/start/) |
+
+<a id="section-4"></a>
+## 4. 音律・座標・投影
+
+<a id="section-4-1"></a>
+### 4.1 harmonic-matrixから引き継ぐモデル
+
+整数座標 `(m, n)` の周波数を `baseFreq * P^m * Q^n` とする乗法モデルと、座標の平面表示を別の線形変換で扱う分離を出発点とする。共通のステップ比 `S` があり `P = S^p`、`Q = S^q` と表現できる場合だけ、ステップは `pm + qn` になる。純正律ではステップがなく、周波数は引き続き計算できる。
+
+本プロジェクトでは次の3つを混同しない。
+
+1. **音楽上の整数座標** `LatticeCoord` と、それがどの基底に属するか。
+2. **現在の音律**による座標から周波数・ステップへの写像。
+3. **表示**による座標から画面への写像。外部音高からの代表元選択にも、その時点の表示の横方向を明示的に渡す。
+
+基準となる純正律の生成元は2・3に固定する。短3度・長3度等の座標を使う場合は、それぞれの生成元が2・3の指数で何を表すかを基底の定義に保持する。12平均律で同音になったという理由で座標を同一視しない。ただし、この純正律上の意味を代表元の優先順位には使用しない。
+
+<a id="section-4-2"></a>
+### 4.2 初期の12平均律と画面座標
+
+初期基底は短3度方向 `u` と長3度方向 `v`。原点はC4、MIDIノート60とし、音高ステップは次のとおり。
+
+```text
+n = n0 + 3u + 4v
+X = 4u - 3v
+screenX = tonnetzOriginX + pitchRowHeight * X
+screenY = pitchOriginY - pitchRowHeight * (n - pitchOriginNote)
+```
+
+初期状態では基底の画面ベクトルは `(4h, -3h)` と `(-3h, -4h)`。内積は0であり、短3度・長3度方向を直交化しつつ、画面の縦位置を鍵盤・ピアノロールの音高に一致させられる。`3`、`4`、原点、倍率はプリセットのデータとし、描画関数に埋め込まない。
+
+この節の `X` は初期表示での横座標であり、第4.4節の代表元選択にも用いる。表示のシアー・基底変更によって、新しく選ばれる代表元は変わり得る。縦方向が音楽的に同調性のある方向として見やすいかは、表示プリセット・表示基底を選ぶ側の責務とする。
+
+トネッツの辺は初期プリセットで `±(1,0)`、`±(0,1)`、`±(1,1)` とする。最後の辺は完全5度であり、三角形の頂点が短三和音・長三和音に対応する。
+
+3×4の反復はピッチクラス表示の性質である。`(u+4,v)` や `(u,v+3)` は1オクターブ上がるため、絶対音高を扱うデータを12ノードに丸めない。無限の整数格子をモデルとし、画面に必要な有限範囲だけを列挙する。
+
+<a id="section-4-3"></a>
+### 4.3 半音階へ投影できる条件
+
+整数ステップ基底 `(a,b)` では `step = au + bv`。すべての整数音高に届く条件は `gcd(|a|, |b|) = 1`。ピッチクラスだけを覆う条件 `gcd(a,b,12) = 1` では、オクターブを含むすべての音高への到達を保証できない。
+
+幾何については、平面基底行列 `B` が正則なら、`w^T B = (a,b)` を満たす投影 `w` を求められる。ただし、それだけで整数格子が全半音を含むとは限らない。設定検証では「平面変換の非退化」と「音高への到達可能性」を別々に検証する。
+
+本アプリの編集画面では、最終的な縦位置は音高で拘束し、音高方向を揃える変換を通す。自由回転の分析表示を追加するなら編集表示とは別モードとする。
+
+<a id="section-4-4"></a>
+### 4.4 鍵盤・ピアノロール・MIDIからの逆写像
+
+**入力時の表示上で、原点とのX座標の差が最小になる候補を選ぶ**。
+
+比較するのは `abs(screenX(node)-screenX(origin))` であり、画面の左端やviewportの中心までの距離ではない。原点はプロジェクトの格子原点とする。このため、単なるパンと正の一様な横倍率変更では代表元は変わらず、図の傾き・シアー・表示基底を変えると変わり得る。
+
+同一音高の候補に対して、原点との差を表す表示の線形形式を `X(z)` とする。同音の最小格子周期を `c` とすれば、候補 `z0+k c` の横座標は `X(z0)+k X(c)`。有効な表示では `X(c) != 0` なので、最小距離の候補を選べる。同距離なら表示上で左側、すなわち小さいXの候補を選ぶ。数値的に判別不能な退化表示はエラーとする。
+
+初期の12平均律・表示プリセットなら、次の候補から `abs(X)` が最小のものを選ぶ。
+
+```text
+d = n - n0
+u = -d + 4k
+v =  d - 3k              (k は整数)
+X = 4u - 3v = -7d + 25k
+```
+
+入力・読込の開始時に、読込先の基底と現在の表示設定から代表選択用の不変な射影DTOを作る。MIDIファイルの全ノートには同じスナップショットを使用し、非同期読込中の表示変更によってファイルの途中から別の規則を使わない。鍵盤・ピアノロールからの作成もジェスチャ開始時の射影を使う。トネッツ図を非表示にしていても、その時点の有効な表示設定から射影を作る。
+
+表示設定を変えてから同じMIDIを読み直すと、保存される座標が異なることは仕様として許容する。一方、表示変更だけで既存ノートを選び直さない。トネッツ図で直接押した座標、既存ノートの時間変更、音律変更でも保存済み座標を維持する。後続の音高移動は既存座標の差分を扱い、逆操作で元の座標へ戻ることを契約にする。
+
+縦方向が同調性のある方向に見える配置、白鍵帯・黒鍵帯の並びの見やすさは、表示プリセット・表示基底の設計と利用者のフィードバックで扱う。代表選択の正しさと、表示の音楽的な読みやすさを別々に扱う。
+
+<a id="section-4-5"></a>
+### 4.5 非12平均律への拡張境界
+
+UI・編集・MIDI経路は12平均律に限定している。コアの音高解決は等分律と2生成元比のモデルを扱い、19平均律・`P=2,Q=3` の回帰例も持つ。以下の非12平均律の鍵盤、近似入力、調律変更UIは未実装で、P4で扱う。
+
+一般の2生成元では、音高を対数周波数として計算する。
+
+```text
+log2(f / f0) = u * log2(P) + v * log2(Q)
+```
+
+等分律では `P = periodRatio^(a/N)`、`Q = periodRatio^(b/N)` としてステップを厳密な整数で扱える。純正律は生成元を有理比で保存し、周波数計算時だけ浮動小数点に変換する。
+
+- ステップが存在しなくても、対数周波数という連続量への線形投影はできる。
+- 純正律の整数格子が等間隔の半音階になる保証はない。一般の周波数やMIDI音高から格子点への厳密な逆写像も保証しない。
+- したがって「音高に応じた高さに表示できること」と「通常の鍵盤の離散行へ厳密に入力できること」を別の能力として返す。
+- MIDI非対応の音高は、既定で近いノートへ丸めて書き出さない。将来のPitch Bend/MPE等は別の出力方針として追加する。
+
+平均律の鍵盤は、オクターブに白鍵7つ(ダイアトニック)を置いて黒鍵を挿入する形を基本に考える。全音の間の5か所に黒鍵を2つずつ入れると17平均律、さらに半音の間のシ-ドとミ-ファにも1つずつ入れると19平均律、19平均律の黒鍵を2倍にすると31平均律になる。純正律ではピアノロールのY座標を整数の行で表せないので難しい。この拡張はかなり先で優先度も低く、作曲しても演奏できる環境が少ないので、具体的な設計は着手するときに考える。
+
+表示基底・シアーを変更するUIもP4で扱い、第4.3節の非退化・到達可能性と第4.4節の代表選択を検証する。表示の基底変更はノートに影響しない。一方、同じ座標を別の生成元・音律で解釈する操作は音楽データの変更であり、専用コマンド・Undoの対象とする。このコマンドは `EditCommand` に `set-musical-space` として追加し、必要な基底IDの付け替えを一括検証する。「周波数を保って座標を変換する」操作を追加する場合も別コマンドにし、整数格子の基底変換が厳密に可逆である条件と、変換不能なノートの扱いを明示する。
+
+平均律を変えても保存済みの整数座標と基底の意味を保ち、代表元へ自動で移し直さない。生成元2・3の写像を変えたとき、採用中の格子が新しい音律の全ステップに到達するかは別に検証する。代表を表示Xで選べること自体は、目的音高への到達可能性を保証しない。
+
+<a id="section-6"></a>
+## 6. モジュール境界と依存方向
+
+```mermaid
+flowchart TD
+  Bootstrap[composition: 構築・注入] --> UI[ui: React / SVG / 入力正規化]
+  Bootstrap --> Runtime[runtime: ストア・副作用の実行]
+  Bootstrap --> Adapters[adapters: 音声・ファイル・MIDI・設定保存]
+  UI --> App[application: ジェスチャ・履歴・Scene・再生計画]
+  UI -. 型だけ .-> Core
+  Runtime --> App
+  Runtime --> Ports[ports: 外部I/Oの契約]
+  Runtime --> Core
+  Adapters --> Ports
+  Adapters --> Core[core: 音楽モデル・音律・幾何・編集・時間]
+  App --> Core
+  App --> Ports
+  Ports --> Core
+```
+
+矢印はソースコードの依存方向で、`npm run lint` が検査する。compositionはすべてに依存できる。coreはcoreだけに依存し、React、DOM、Web Audio、タイマー、現在時刻、乱数に触れない。外部I/Oはランタイムから注入したportで実行する。
+
+```text
+src/
+  core/
+    model/             型・値の構築・不変条件
+    pitch/             音律、音高解決、格子の逆写像
+    geometry/          平面変換、音高・時間の画面座標
+    edit/              確定した編集コマンド
+    timeline/          ヘッドとの交差、tick・秒変換、グリッド、小節線
+  application/
+    interaction/       ジェスチャ、ショートカット解釈、ノートのコマンド、ステップ入力
+    editor/            セッション、履歴、トランザクション、viewport、トラックの状態
+    scene/             3領域共通のViewModelと当たり判定
+    transport/         再生状態と発音計画
+    config/            設定の解決・検証
+  ports/               Audio、Timer、File、Autosave、MIDI入力、設定保存のinterface
+  adapters/
+    web-audio/
+    browser-timers/
+    smf/
+    browser-files/
+    browser-autosave/
+    project-json/
+    browser-settings/
+    web-midi/
+  ui/                  Reactコンポーネント、SVG、DOMイベント変換
+  runtime/             ストア、effect実行、タイマー・購読の管理
+  composition/         エントリポイント、既定設定、portの組み立て
+tests/
+  contracts/           公開API単位の振る舞い
+  properties/          数学・不変性・往復変換の性質
+  e2e/                 ブラウザでの重要な操作経路
+  fixtures/            プロジェクト・MIDI・回帰操作列
+memos/
+  concept.md
+  image.png
+  plan.md
+  tonality.md
+```
+
+これは責務の置き場所である。モジュールの外からは公開エントリだけをimportする。依存方向、循環依存、coreからのDOM・React・I/O参照をlintで検査する。
+
+<a id="section-8"></a>
+## 8. カスタマイザビリティの方針
+
+<a id="section-8-1"></a>
+### 8.1 値の置き場所
+
+値を「不変の定義」「アプリ設定」「プロジェクトの音楽的意味」に分ける。設定は使うモジュールへ明示的に渡す。
+
+| 分類 | 内容 | 扱い |
+| --- | --- | --- |
+| プロトコル・数学上の定義 | MIDIのノート・チャンネル範囲、対数・単位の変換 | 名前付き定数。ユーザー設定にはしない |
+| 音楽データ | 音律、基底と2・3生成元への対応、基準周波数、PPQ、明示されたテンポ・拍子・調号の時系列 | Projectの値。表示テーマや図のシアーで更新しない。未指定区間の導出値は含めない |
+| 時系列の既定値 | 未指定区間のテンポ・拍子・調号 | `TimelineDefaults`。compositionから純粋な計算へ渡し、Projectやファイルへ保存しない |
+| 操作設定 | キーマップ、グリッド、入力後の編集ヘッド、ドラッグ閾値 | `InteractionConfig`、`UserPreferences`。編集UIのないものは既定設定を注入する |
+| 表示設定 | 表示基底・シアー、縦横倍率の範囲、ノード径、ノートの端の当たり幅、ラベル、辺、余白、領域幅、表示有無 | `ViewConfig`。基底・シアーは新規入力の表示Xによる代表選択にも影響する。既存ノートは更新しない |
+| 配色 | 12ピッチクラスのOKLCHパレット、テーマ固有色/カスタム基調色と音の色源、2つの混色強度、ノート/共通発光ごとのベロシティ連動、スケール外/黒鍵の変調、背景、輪郭、発光 | `AppConfig.appearance` に利用者の選択を保存し、`ResolvedAppearance` へ解決する。CSS変数とSceneは同じ解決結果から生成 |
+| 音声 | 波形、ゲイン、エンベロープ、試聴の下限と上限の長さ、先読み幅・周期 | `AudioConfig`。音楽上のノート長と音源のリリースを混ぜない |
+| テスト用の値 | 数値計算の許容誤差、境界ケースのfixture値 | テストの名前付き定数。製品の音楽データに混ぜず、UXの数値評価とは切り離す |
+
+既定値は `composition/defaults` に集約し、`as const satisfies ...` 等で型検査する。CSS、テスト、変換関数に同じ値を重ねて直書きしない。ロジックの意味を持つ数値には名前・単位・根拠を付ける。式の0/1や添字まで無意味に定数化する必要はない。
+
+<a id="section-8-2"></a>
+### 8.2 初期値
+
+既定値の正本は `src/composition/defaults.ts` で、`tests/contracts/defaults.test.ts` が検査する。値を変更するときは、既定値と該当契約テストを更新する。値の調整だけで解決しない場合は、操作や表示の設計自体も見直す。
+
+<a id="section-8-3"></a>
+### 8.3 設定UIへの移行
+
+UIから変えられる設定は、入力後の編集ヘッド、スナップとグリッド、縦横の倍率、再生の追従、貼り付け先の切替、メトロノーム、ベロシティレーンの表示と、配色設定画面の項目(第8.4節)である。配色UIには5対象の基調色源/単色/強度と音色源/強度、notes/glowだけの独立した2つのvelocity checkboxを含める。次の順に設定UIを追加する。
+
+| 段階 | 設定UI | 詳細 |
+| --- | --- | --- |
+| P3B | コマンドIDに対するキーマップの編集 | 第8.5節 |
+| P3C | 境界ドラッグによる幅変更、鍵盤・トネッツ図の非表示 | 第8.6節 |
+| P4 | トネッツ図の表示基底・シアー | 第4.3〜4.5節。音楽データの基底・音律の変更とは別操作にする |
+
+編集中の試聴は常に有効とし、ON/OFFの設定を追加しない。ノード形や辺等の既定設定は第8.1節の注入を続け、追加の編集UIは必要になった段階で範囲を定める。図の左右の向きはP4で表示プリセットを選ぶときに判断する。現在の `[4,-3]` では長3度が左上へ伸び、モック画像と左右が反転している。`DEFAULT_TONNETZ_HORIZONTAL` を `[-4,3]` にすれば揃う。
+
+設定は検証可能なデータと組込みの方針IDで表現し、任意のコード実行プラグインは扱わない。設定スキーマの版は[第1.1節](spec.md#section-1-1)の方針でマスターとは別に管理する。
+
+<a id="section-8-4"></a>
+### 8.4 色とテーマ
+
+混色再設計の部分は未実装。現在の実装状況は [plan.md第10.1節](plan.md#section-10-1) を参照。
+
+**責務:** ピッチクラスの12色は分析用の共通パレットとし、参照する表示対象だけに作用する。鍵盤、トネッツ、背景、ノート、共通発光は独立した色設定を持つ。トネッツの塗り・サブ発光リング、鍵盤の発光、背景の音高帯は共通発光から同じ色を得る。曲のスケールとトラック色はProjectの属性、配色設定と12色パレットはAppConfigの属性である。
+
+**公開データ:** AppConfigの現在の形式に保存する。OKLCHの値型はcore/modelの `OklchColor` を正本とし、application/configの `OklchValue` はその型を公開する。
+
+```ts
+type BaseColorSource = 'theme' | 'custom';
+type SurfaceSoundColorSource = 'none' | 'pitch-class';
+type NoteSoundColorSource = SurfaceSoundColorSource | 'track';
+type AppearanceTarget = 'keyboard' | 'tonnetz' | 'background' | 'notes' | 'glow';
+type ColorModulation = Readonly<{ lightnessScale: number; chromaScale: number }>;
+type ScaleColorAdjustment = Readonly<{ enabled: boolean; modulation: ColorModulation }>;
+type BlackKeyColorAdjustment = Readonly<{ enabled: boolean; modulation: ColorModulation }>;
+type ColorStylePreferences<Source extends NoteSoundColorSource> = Readonly<{
+  baseSource: BaseColorSource;
+  customBaseColor: OklchValue;
+  baseIntensity: number;
+  soundSource: Source;
+  soundIntensity: number;
+  outsideScale: ScaleColorAdjustment;
+  opacity: number;
+}>;
+type SurfaceColorPreferences<Source extends SurfaceSoundColorSource> =
+  ColorStylePreferences<Source> & Readonly<{ blackKey: BlackKeyColorAdjustment }>;
+type VelocityPreferences = Readonly<{ base: boolean; sound: boolean }>;
+type NoteColorPreferences = ColorStylePreferences<NoteSoundColorSource> & Readonly<{
+  velocity: VelocityPreferences; previewOpacity: number; selectionMixRatio: number;
+}>;
+type GlowColorPreferences = ColorStylePreferences<NoteSoundColorSource> & Readonly<{
+  velocity: VelocityPreferences; surfaceOpacity: GlowOpacity; backgroundOpacity: GlowOpacity;
+}>;
+type AppearancePreferences = Readonly<{
+  themePreset: 'dark' | 'light'; themeOverrides: ThemeOverrides;
+  pitchClassColors: PitchClassPalette;
+  keyboard: SurfaceColorPreferences<SurfaceSoundColorSource>;
+  tonnetz: SurfaceColorPreferences<SurfaceSoundColorSource>;
+  background: ColorStylePreferences<SurfaceSoundColorSource>;
+  notes: NoteColorPreferences; glow: GlowColorPreferences;
+}>;
+type AppearanceProfile = Omit<AppearancePreferences, 'themePreset' | 'themeOverrides' | 'pitchClassColors'>;
+type AppearanceProfileId = 'scale' | 'pitch-class';
+type AppearanceProfiles = Readonly<Record<AppearanceProfileId, AppearanceProfile>>;
+```
+
+`ColorStylePreferences`は常に基調色源・保存用カスタム基調色・基調色強度、音の色源・音の色強度、所属変調、不透明度を持つ。未参照のカスタム色と強度も保存し、音の色源が`none`でも音の色強度と該当するvelocity checkboxを保持する。`VelocityPreferences`はnotes/glowだけに置き、base/soundはそれぞれ横にある独立したチェックボックスである。音の色源を切り替えても、他の設定値を変更しない。Surface/Backgroundはsound sourceとしてnone/PCを、Notes/Glowはnone/PC/trackを選ぶ。
+
+`ThemeConfig`は`partColors: Readonly<Record<AppearanceTarget, OklchValue>>`と`trackPalette`を持つ。partColorsは5対象すべてのテーマ固有色の正本で、テーマUIから各色を編集する。既存theme colorsと8色trackPaletteの編集・上書きも保つ。旧`idleSurface`と`rowBackground`の対象別固有色はpartColorsへ整理し、colorsに重複した正本を作らない。notes/glowのテーマ固有色はtrackPalette[0]に追随させない。`ThemeOverrides`は既存colors・trackPaletteに加えてpartColorsを部分上書きできる。partColorsと`customBaseColor`は色単位のL/C/H/alpha一式で検証・置換する。`ResolvedAppearance`は検証済み設定に解決済みthemeと`baseColors: Readonly<Record<AppearanceTarget, OklchValue>>`を加えたdeep readonly DTOとする。baseColorsはbaseSourceを解決した結果であり、非参照のcustomBaseColorは変更しない。
+
+テーマを切り替えても、baseSource/customBaseColor、両強度、soundSource、両velocity checkbox、12色、所属変調、不透明度の選択を保持する。BとbaseSource=themeで選ばれたKは新しいテーマに追随する。soundSource=trackのAは従来どおりProjectの明示トラック色を優先し、明示色がない場合は新しいtheme.trackPaletteから解決する。customBaseColorと参照されない設定値は変更しない。
+
+**テーマと保存:** ダーク・ライト、テーマ上書き、共通OKLCHピッカーを保つ。全フィールド、ネストしたDTO、ThemeConfig/Overrides、ColorStylePreferences、VelocityPreferences、プリセット、パッチはdeep readonlyとする。L/alpha/opacity/両intensityは0〜1、Cは0以上、Hは有限角度を0以上360未満へ正規化する。所属変調はL/C倍率のみで0〜2とし、L加算は持たない。非有限値と計算結果のoverflowを拒否する。起動時は欠損を既定値で補い、不正項目を該当する検証単位ごとに既定値へ戻してdiagnosticsを出す。未知キーは無視してdiagnosticsへ記録する。12色は一組で検証する。更新patchは未知キーを含む不正値があれば全体を拒否し、指定した葉だけを更新して対象や兄弟を保つ。ThemeOverridesのpartColorsは対象を1つだけ更新する部分patchを受け付け、他の対象色を保つ。ColorStylePreferencesは葉ごとに更新できるが、outsideScale/blackKeyのmodulationはlightnessScaleとchromaScaleの2成分一組で置換する。VelocityPreferencesのbase/sound片方だけを更新するpatchも兄弟を保つ。保存形式はversion 0のままとし、[第1.1節](spec.md#section-1-1)に従い旧形式migrationを追加しない。
+
+**設定画面:** 全5対象に基調色源（テーマ固有色/カスタム単色）・基調色強度と音の色源・音の色強度を置く。Surface/Backgroundは音の色源「なし/PC」、Notes/Glowは「なし/PC/トラック」とする。ノート本体と共通発光のそれぞれに「ベロシティで弱める」チェックを基調色強度と音の色強度の横に独立して置く。チェック2つの4通りすべてを設定・保存できる。velocity入力のない鍵盤・トネッツ・通常背景にはvelocity checkを出さない。不透明度や所属変調は対象名付きの詳細に置き、発光設定を各領域へ重複配置しない。曲のスケール編集は配色画面に置かない。テーマ、配色全体、対象別方針、分析用12色を区分し、テーマ固有色・カスタム色・12色・トラック色には共通ピッカーを使う。
+
+**計算順:** `B=theme.colors.background`のOKLCH値を基調色混合の基点とする。これは画面の下層pixel値ではない。KはbaseSourceがthemeなら`theme.partColors[target]`、customならcustomBaseColorとして解決する基調色である。音の色AはsoundSourceがnoneなら使わず、PCなら共通12色、trackなら解決済みトラック色とする。ベロシティ入力があるノート・共通発光だけで`r=velocity/127`(velocityは1〜127)を求める。base checkboxがONなら`t'=baseIntensity*r`、OFFなら`t'=baseIntensity`。sound checkboxがONなら`s'=soundIntensity*r`、OFFなら`s'=soundIntensity`。基調色段は`D=mix(B,K,t')`、音色段は`F=mix(D,A,s')`とし、soundSourceがnoneなら`F=D`。ノートと共通発光は別々に解決する。両checkboxがONでもFを背景へのフェードに変換しない。両方OFFならvelocity変更で色は変わらない。
+
+各段の`mix(X,Y,w)`は同一のpremultiplied OKLab混色とし、`L*alpha`、`a*alpha`、`b*alpha`とalphaを補間し、結果alpha>0ならL/a/bをalphaで割る。alpha=0の両入力を中間強度で混ぜた結果は除算せず`OklchValue { l: 0, c: 0, h: 0, alpha: 0 }`とする。w=0または1はalpha=0を含め入力端点を不要な演算なしでそのまま返す。Bのalphaも含めて計算し、透明入力の色成分を他方へ漏らさない。強度端点の保証は所属・黒鍵・選択変調の前である。所属/黒鍵/選択処理後の最終fill.alpha、対象opacity、preview/発光段階opacityは各描画先で各1回掛ける。fill.alphaをopacity DTOへ二重計上せず、背景帯を含む各描画先で同じ積を用いる。下層ピクセルへの透過は既存opacityで扱い、中間色D/FのためのDOM/SVG層を追加しない。
+
+色合成の後、有効ならスケール外変調、次に鍵盤/トネッツだけの黒鍵変調を適用する。絶対PCのC♯・D♯・F♯・G♯・A♯が黒鍵で、スケール外とは独立して両変調を重ね掛けする。所属変調は`L'=clamp(L*lightnessScale,0,1)`、`C'=C*chromaScale`とし、a/bの色相方向とalphaを保つ。次に選択強調・発光段階を解決し、最後に描画時のopacityを適用する。選択は既存の選択mix比とテーマ輪郭色を保つ。ノートと発光、鍵盤とトネッツはそれぞれ独立した設定・関数・DTOを持つ。
+
+**共通発光と背景:** `GlowStyle`はfill/label/opacity/backgroundOpacityを持つ。preview/active/selectedのsurfaceOpacityをトネッツと鍵盤へ共通に適用し、背景帯ではbackgroundOpacityを使う。発光は既存の通常面の上に重ね、opacityが0でも通常の鍵・ノードを残す。トネッツ/鍵盤の面と背景帯で発光の色源や変調を分けず、同じ解決済みfillを使う。背景はテーマの画面背景上に単一fillを描き、PC色の暗黙の重ね層を持たない。`RowStyle`はfill/opacityのみでノートや入力の幾何を分割しない。
+
+**時刻と所属:** 同一の背景方針をロールの各時間区間とトネッツの断面へ使う。ロール背景は各tick、トネッツ・鍵盤・発光は表示tick、ノートとゴーストは各区間、ベロシティ棒はノート始点で所属を判定する。区間は半開で、左端より前の変化点を継承し、ゼロ幅を作らない。背景の所属表示OFFで同一ピッチクラスの区間にスケール由来の色差をつけない。
+
+**標準とプリセット:** 「スケールを表示」標準では全5対象のbaseSourceをtheme、baseIntensityを1とする。keyboard/tonnetz/backgroundのsoundSourceはnoneとし、未参照のcustomBaseColor/soundIntensityも保存する。notes/glowはsoundSource=track、soundIntensity=1、velocity.base/soundは両方falseとする。keyboard/tonnetzのoutsideScaleとblackKeyは有効、notes/glowのoutsideScaleは無効とする。未参照値を含む数値色・強度・不透明度の具体既定値の正本はdefaults.tsである。分析12色は五度圏順を保持する。全体プリセットは5対象の方針を一度のpatchで上書きし、12色・theme・既定trackPalette・Projectのtrack色を保つ。保存するのは展開済み設定だけで、プリセットIDを現在の配色とは見なさない。今回の設計更新では未実装の見た目調整を完了扱いしない。
+
+「ピッチクラスを表示」プリセットでは、tonnetz/background/notes/glowのsoundSourceをPCにする。tonnetzはbaseIntensityを0にしてsoundIntensityを下げ、所属/黒鍵変調をOFFにする。backgroundはbaseIntensity=0、soundIntensity=1とし既存opacityを保つ。notes/glowはPC、soundIntensity=1とする。keyboardは標準設定を維持する。notes/glowではPC色を共通発光とノートで共有する。presetは全5対象の方針を一度のpatchで更新し、12色・テーマ・trackPalette・Projectのトラック色は変更しない。単体プリセットはパレットだけを更新する。
+
+**ピッチクラスの単体プリセット:** 半音階順12色相、五度圏順12色相、dim7の3色、augの4色を用意する。12色は絶対ピッチクラスC〜Bで固定し、曲の主音やテーマで回さない。生成基準色は共通ピッカーで指定し、単体プリセットは参照先や各対象方針を変えない。各色の編集は他の11色を保つ。
+
+**共通ピッカー:** 色見本を押すとポップアップ内でL/C/H/alphaをスライダーとその横の数値入力で操作する。色の数値入力をポップアップ外へ置かず、見本と対象名だけを並べる。単体パレット生成の基準色も同じピッカーを使う。数値は失焦/Enter、スライダーは見本を即時更新し、配色設定はそのまま保存する。曲のトラック色は[第3.9節](spec.md#section-3-9)の確定単位を使い、キーリピートも終了時に1編集へまとめる。Escape・外側クリック・pointercancelは未確定のトラックrangeを取り消し、外側クリックによる数値の失焦は変更値を確定する。未編集の数値欄は曲を変更しない。Cが0.4を超える値や任意精度の値を開閉だけで丸めない。Escapeはピッカーだけを閉じて見本へフォーカスを戻し、外側クリックはクリック先を妨げない。確定済み変更は閉じても戻さない。テーマ色・カスタム単色・12色・トラック色で同じコンポーネントを使う。
+
+<a id="section-8-5"></a>
+### 8.5 キーマップ(P3B、未実装)
+
+設定画面に既存の `ShortcutCommand` を日本語名で並べ、各コマンドの複数の割当の追加・削除・コマンド単位または全体の既定値復帰を行えるようにする。空配列は割当なしを表す。対象はキーボードコマンドとし、マウスジェスチャの修飾キーは含めない。
+
+入力は既存の `KeyChord` に正規化し、キー収集中は編集コマンドを発火させない。IME変換中と修飾キーだけの入力は登録しない。収集中のEscapeは登録を取り消す。競合を表示し、競合するコマンドの解除と新しい割当を1つのパッチにして解消してから保存する。無効な変更で有効なキーマップを壊さない。テキスト入力・IME中の抑止など、[第7.5節](contracts.md#section-7-5)のフォーカス文脈を保つ。
+
+既定値復帰も `applyConfigPatch` を通す。設定の保存と再起動後の復元は既存の `ConfigStoragePort` を使い、ノートの履歴には入れない。ブラウザやOSが横取りするキーの動作は保証しない。
+
+<a id="section-8-6"></a>
+### 8.6 領域リサイズ(P3C、未実装)
+
+レイアウトは `AppConfig` の保存対象へ追加し、版の運用は[第1.1節](spec.md#section-1-1)に従う。トラック一覧・トネッツ図・鍵盤の希望幅をCSSピクセルで保持し、ピアノロールには残りの幅を割り当てる。トネッツ図・鍵盤には表示フラグを持ち、トラック一覧は既存の開閉を使う。トネッツ図と鍵盤は同時に隠せる。ベロシティレーンの高さのドラッグ変更はこの段階に含めない。
+
+境界ドラッグはその左側領域の希望幅を変え、右側全体を再配置する。非表示の領域とその境界は幅を占めず、再表示では直前の希望幅に戻す。設定画面から表示と幅を復帰できるようにし、非表示中の要素は描画・当たり判定から外す。非表示でも第4.4節の代表選択用射影を保つ。
+
+希望幅は有限・正で検証する。領域ごとの最小幅とピアノロールの最小幅は `ViewConfig` の制約として `composition/defaults.ts` から注入する。窓が狭いときは希望幅を保存したまま一時的な表示幅を縮め、最小幅の合計も置けない場合は全体を横スクロールできるようにする。窓を広げると希望幅へ戻す。リサイズで縦倍率・音高原点・時間倍率・左端のtickを変更しない。
+
+境界はpointer captureを使い、Escape・pointercancel・失焦で開始時の幅へ戻す。ノート等のジェスチャと同時には開始せず、リサイズ中もノート入力を開始しない。途中の幅は表示用状態に置き、終了時に検証済み設定を1回保存する。キーボードでフォーカスできる境界にも幅の変更操作を用意する。Project・履歴・発音を変えず、描画と当たり判定で同じ領域配置を使う。

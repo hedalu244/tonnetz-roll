@@ -1,5 +1,8 @@
-import { err, ok, makeOklchColor } from '../../core/model';
+import { err, ok } from '../../core/model';
 import type { Result } from '../../core/model';
+import { colorCopy, parseOklchValue } from './color-values';
+import { isRecord as record, issue, unknownKeys } from './config-diagnostics';
+import { THEME_TOKENS } from './appearance-tokens';
 import type {
   AppearancePreferences,
   AppearanceProfile,
@@ -15,43 +18,13 @@ import type {
   BlackKeyColorAdjustment,
   OklchValue,
   PitchClassPalette,
-  ResolvedAppearance,
   SurfaceColorPreferences,
   SurfaceColorSource,
   ThemeColorToken,
-  ThemeConfig,
   ThemeOverrides,
-  ThemePresets,
   TrackPalette,
 } from './config';
 
-export type PitchClassPreset =
-  'chromatic-hues' | 'fifths-hues' | 'dim7-triad' | 'aug-tetrad';
-export type PitchClassPresetParams = Readonly<{
-  lightness: number;
-  chroma: number;
-  startHue: number;
-}>;
-
-const THEME_TOKENS: readonly ThemeColorToken[] = Object.freeze([
-  'background',
-  'intensityBase',
-  'surface',
-  'text',
-  'mutedText',
-  'gridLine',
-  'rowBackground',
-  'idleSurface',
-  'keyboardBorder',
-  'nodeBorder',
-  'labelOnLight',
-  'labelOnDark',
-  'selectionOutline',
-  'head',
-  'playHead',
-  'warning',
-  'dialogBackdrop',
-]);
 const MODULATION_KEYS = [
   'lightnessScale',
   'lightnessOffset',
@@ -65,45 +38,6 @@ const COLOR_TARGETS = [
   'glow',
 ] as const;
 
-function record(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-function issue(path: string, code: string, message: string): ConfigIssue {
-  return Object.freeze({ path, code, message });
-}
-function unknownKeys(
-  value: Record<string, unknown>,
-  allowed: readonly string[],
-  path: string,
-  out: ConfigIssue[],
-): void {
-  for (const key of Object.keys(value))
-    if (!allowed.includes(key))
-      out.push(
-        issue(
-          path ? `${path}.${key}` : key,
-          'UnknownKey',
-          '未知の設定項目を無視しました。',
-        ),
-      );
-}
-function cloneColor(color: OklchValue): OklchValue {
-  return Object.freeze({
-    l: color.l,
-    c: color.c,
-    h: color.h,
-    alpha: color.alpha,
-  });
-}
-export function normalizeHue(value: number): number {
-  const hue = ((value % 360) + 360) % 360;
-  return hue === 0 ? 0 : hue;
-}
-export function parseOklchValue(value: unknown): OklchValue | null {
-  if (!record(value)) return null;
-  const result = makeOklchColor(value);
-  return result.ok ? result.value : null;
-}
 function parseModulation(value: unknown): ColorModulation | null {
   if (!record(value) || Object.keys(value).length !== 3) return null;
   const { lightnessScale: l, lightnessOffset: o, chromaScale: c } = value;
@@ -144,9 +78,6 @@ function parseOpacityLevels(value: unknown): GlowOpacity | null {
   return preview === null || active === null || selected === null
     ? null
     : Object.freeze({ preview, active, selected });
-}
-function colorCopy(color: OklchValue | null): OklchValue | null {
-  return color === null ? null : cloneColor(color);
 }
 
 function parseTarget<Source extends 'solid' | 'pitch-class' | 'track'>(
@@ -952,110 +883,6 @@ export function mergeAppearancePatch(
   return merged;
 }
 
-function freezeTheme(theme: ThemeConfig): ThemeConfig {
-  const colors = Object.fromEntries(
-    THEME_TOKENS.map((token) => [token, cloneColor(theme.colors[token])]),
-  ) as Record<ThemeColorToken, OklchValue>;
-  return Object.freeze({
-    colors: Object.freeze(colors),
-    trackPalette: Object.freeze(
-      theme.trackPalette.map(cloneColor),
-    ) as unknown as TrackPalette,
-    selectedEmphasisRatio: theme.selectedEmphasisRatio,
-    labelLightnessThreshold: theme.labelLightnessThreshold,
-  });
-}
-function copyTarget<
-  T extends
-    | ColorStylePreferences<'solid' | 'pitch-class' | 'track'>
-    | NoteColorPreferences
-    | GlowColorPreferences,
->(value: T): T {
-  const copied: Record<string, unknown> = {
-    ...value,
-    solidColor: colorCopy(value.solidColor),
-    outsideScale: Object.freeze({
-      ...value.outsideScale,
-      modulation: Object.freeze({ ...value.outsideScale.modulation }),
-    }),
-  };
-  const blackKey = (value as { blackKey?: unknown }).blackKey;
-  if (record(blackKey))
-    copied.blackKey = Object.freeze({
-      ...blackKey,
-      modulation: Object.freeze({
-        ...(blackKey.modulation as ColorModulation),
-      }),
-    });
-  if ('velocity' in value)
-    copied.velocity = Object.freeze({ ...value.velocity });
-  if ('previewOpacity' in value) copied.previewOpacity = value.previewOpacity;
-  if ('selectionMixRatio' in value)
-    copied.selectionMixRatio = value.selectionMixRatio;
-  if ('surfaceOpacity' in value) {
-    copied.surfaceOpacity = Object.freeze({ ...value.surfaceOpacity });
-    copied.backgroundOpacity = Object.freeze({ ...value.backgroundOpacity });
-  }
-  return Object.freeze(copied) as T;
-}
-export function resolveAppearance(
-  preferences: AppearancePreferences,
-  presets: ThemePresets,
-): ResolvedAppearance {
-  const base = presets[preferences.themePreset];
-  const theme = freezeTheme({
-    ...base,
-    colors: { ...base.colors, ...preferences.themeOverrides.colors },
-    trackPalette: preferences.themeOverrides.trackPalette ?? base.trackPalette,
-  });
-  const themeOverrides: ThemeOverrides = Object.freeze({
-    ...(preferences.themeOverrides.colors === undefined
-      ? {}
-      : {
-          colors: Object.freeze(
-            Object.fromEntries(
-              Object.entries(preferences.themeOverrides.colors).map(
-                ([key, value]) => [key, cloneColor(value)],
-              ),
-            ) as Partial<ThemeConfig['colors']>,
-          ),
-        }),
-    ...(preferences.themeOverrides.trackPalette === undefined
-      ? {}
-      : {
-          trackPalette: Object.freeze(
-            preferences.themeOverrides.trackPalette.map(cloneColor),
-          ) as unknown as TrackPalette,
-        }),
-  });
-  const keyboard = copyTarget(preferences.keyboard),
-    tonnetz = copyTarget(preferences.tonnetz),
-    background = copyTarget(preferences.background),
-    notes = copyTarget(preferences.notes),
-    glow = copyTarget(preferences.glow);
-  const solidColors = Object.freeze({
-    keyboard: keyboard.solidColor ?? theme.colors.idleSurface,
-    tonnetz: tonnetz.solidColor ?? theme.colors.idleSurface,
-    background: background.solidColor ?? theme.colors.rowBackground,
-    notes: notes.solidColor ?? theme.trackPalette[0]!,
-    glow: glow.solidColor ?? theme.trackPalette[0]!,
-  });
-  return Object.freeze({
-    themePreset: preferences.themePreset,
-    themeOverrides,
-    theme,
-    pitchClassColors: Object.freeze(
-      preferences.pitchClassColors.map(cloneColor),
-    ) as unknown as PitchClassPalette,
-    keyboard,
-    tonnetz,
-    background,
-    notes,
-    glow,
-    solidColors,
-  });
-}
-
 export function resolveAppearanceProfile(
   id: AppearanceProfileId,
   profiles: AppearanceProfiles,
@@ -1248,55 +1075,4 @@ export function resolveAppearanceProfile(
       glow: checked.glow,
     }) as AppearanceProfile,
   );
-}
-
-function presetHueStep(preset: PitchClassPreset, pc: number): number {
-  switch (preset) {
-    case 'chromatic-hues':
-      return 30 * pc;
-    case 'fifths-hues':
-      return 30 * ((7 * pc) % 12);
-    case 'dim7-triad':
-      return 120 * (pc % 3);
-    case 'aug-tetrad':
-      return 90 * (pc % 4);
-  }
-}
-export function expandPitchClassPreset(
-  preset: PitchClassPreset,
-  params: PitchClassPresetParams,
-): Result<PitchClassPalette, readonly ConfigIssue[]> {
-  if (
-    !['chromatic-hues', 'fifths-hues', 'dim7-triad', 'aug-tetrad'].includes(
-      preset,
-    ) ||
-    !record(params) ||
-    Object.keys(params).length !== 3 ||
-    parseOklchValue({
-      l: params.lightness,
-      c: params.chroma,
-      h: params.startHue,
-      alpha: 1,
-    }) === null
-  )
-    return err(
-      Object.freeze([
-        issue('preset', 'InvalidValue', '色プリセットまたは基準色が不正です。'),
-      ]),
-    );
-  const colors = Array.from({ length: 12 }, (_, pc) =>
-    parseOklchValue({
-      l: params.lightness,
-      c: params.chroma,
-      h: params.startHue + presetHueStep(preset, pc),
-      alpha: 1,
-    }),
-  );
-  if (colors.some((color) => color === null))
-    return err(
-      Object.freeze([
-        issue('params', 'InvalidValue', '色プリセットの値が不正です。'),
-      ]),
-    );
-  return ok(Object.freeze(colors) as unknown as PitchClassPalette);
 }

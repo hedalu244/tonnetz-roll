@@ -1,4 +1,11 @@
-import { makeNote, makeOklchColor, ok, err, validateProject } from '../model';
+import {
+  err,
+  makeNote,
+  makeOklchColor,
+  MIDI_CHANNEL_MAX,
+  ok,
+  validateProject,
+} from '../model';
 import type {
   Note,
   NoteId,
@@ -249,7 +256,7 @@ function applyTracks(
       track.name.trim().length === 0 ||
       !Number.isInteger(track.midiChannel) ||
       track.midiChannel < 0 ||
-      track.midiChannel > 15 ||
+      track.midiChannel > MIDI_CHANNEL_MAX ||
       !Number.isSafeInteger(track.colorIndex) ||
       track.colorIndex < 0
     ) {

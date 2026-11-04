@@ -15,8 +15,20 @@
     "format": "prettier --write .",
     "test:contracts": "vitest run --passWithNoTests tests/contracts",
     "test:properties": "vitest run --passWithNoTests tests/properties",
+    "test:core": "vitest run c01- c02- c03- c04- timeline-",
+    "test:interaction": "vitest run c05- c11-",
+    "test:appearance": "vitest run c06- c10- defaults.test",
+    "test:transport": "vitest run c07-",
+    "test:io": "vitest run c08- c09-",
+    "test:runtime": "vitest run c12-",
+    "test:related": "vitest related --run --passWithNoTests",
     "test:e2e": "playwright test",
-    "check": "npm run typecheck && npm run lint && npm run test:contracts && npm run test:properties && npm run build"
+    "test:e2e:appearance": "playwright test tests/e2e/appearance.spec.ts tests/e2e/appearance-layout.spec.ts tests/e2e/keyboard-appearance.spec.ts tests/e2e/glow.spec.ts",
+    "test:e2e:editing": "playwright test tests/e2e/indirect-input.spec.ts tests/e2e/note-edit.spec.ts tests/e2e/selection.spec.ts tests/e2e/navigation.spec.ts tests/e2e/scale.spec.ts tests/e2e/tracks.spec.ts tests/e2e/layout.spec.ts",
+    "test:e2e:playback": "playwright test tests/e2e/playback.spec.ts tests/e2e/step-input.spec.ts",
+    "test:e2e:files": "playwright test tests/e2e/project-file.spec.ts tests/e2e/midi-analysis.spec.ts tests/e2e/settings.spec.ts tests/e2e/smoke.spec.ts",
+    "check": "npm run typecheck && npm run lint && npm run test:contracts && npm run test:properties && npm run build",
+    "check:full": "npm run check && npm run test:e2e"
   },
   "dependencies": {
     "midi-file": "1.2.4",

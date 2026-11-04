@@ -30,7 +30,12 @@ import type {
   RepresentativeProjection,
   Velocity,
 } from '../../core/model';
-import { makeDuration, makeTick, VELOCITY_MAX } from '../../core/model';
+import {
+  makeDuration,
+  makeTick,
+  MIDI_NOTE_MAX,
+  VELOCITY_MAX,
+} from '../../core/model';
 import {
   gridLineAfter,
   gridLineAt,
@@ -740,7 +745,7 @@ function noteEditResults(
     const requestedSemitones = -Math.round(moveY / context.rowHeight);
     const semitones = Math.max(
       -lowestMidi,
-      Math.min(127 - highestMidi, requestedSemitones),
+      Math.min(MIDI_NOTE_MAX - highestMidi, requestedSemitones),
     );
     const offset = pitchOffset(context.space, semitones, context.projection);
     if (!offset.ok) {

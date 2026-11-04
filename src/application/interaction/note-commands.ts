@@ -12,6 +12,7 @@ import {
   makeDuration,
   makeTick,
   makeVelocity,
+  MIDI_NOTE_MAX,
   VELOCITY_MAX,
   VELOCITY_MIN,
 } from '../../core/model';
@@ -140,7 +141,9 @@ export function transposeNotes(
   if (
     targets.length === 0 ||
     !Number.isSafeInteger(semitones) ||
-    targets.some(({ midi }) => midi + semitones < 0 || midi + semitones > 127)
+    targets.some(
+      ({ midi }) => midi + semitones < 0 || midi + semitones > MIDI_NOTE_MAX,
+    )
   ) {
     return null;
   }

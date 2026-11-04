@@ -2,6 +2,7 @@ import { err, ok } from '../../core/model';
 import type { Result } from '../../core/model';
 import { isValidGridSpec } from '../../core/timeline';
 import type { GridSpec } from '../../core/timeline';
+import { isRecord, issue, unknownKeys } from './config-diagnostics';
 import {
   appearanceFrom,
   appearancePatchShapeIssues,
@@ -17,33 +18,6 @@ import type {
   ShortcutCommand,
   UserPreferences,
 } from './config';
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-function issue(path: string, code: string, message: string): ConfigIssue {
-  return Object.freeze({ path, code, message });
-}
-
-function unknownKeys(
-  value: Record<string, unknown>,
-  allowed: readonly string[],
-  path: string,
-  diagnostics: ConfigIssue[],
-): void {
-  for (const key of Object.keys(value)) {
-    if (!allowed.includes(key)) {
-      diagnostics.push(
-        issue(
-          path === '' ? key : `${path}.${key}`,
-          'UnknownKey',
-          '未知の設定項目を無視しました。',
-        ),
-      );
-    }
-  }
-}
 
 function preferencesFrom(
   defaults: UserPreferences,

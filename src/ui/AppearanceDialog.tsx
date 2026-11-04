@@ -17,11 +17,11 @@ import type {
   ThemeColorToken,
   ThemePreset,
   TrackPalette,
-  VelocityMode,
 } from '../application/config';
 import type { EditorIntent } from '../application/interaction';
-import type { ColorPickerRanges } from './ColorField.types';
 import { ColorField } from './ColorField';
+import { AppearanceTargetCard } from './appearance/AppearanceTargetCard';
+import type { AppearanceUiRanges } from './appearance/types';
 
 const PCS = Object.freeze([
   'C',
@@ -82,14 +82,7 @@ const PITCH_PRESETS: readonly Readonly<{
   { id: 'aug-tetrad', label: 'augの4色' },
 ]);
 
-type Range = ColorPickerRanges &
-  Readonly<{
-    modulationScale: Readonly<{ min: number; max: number; step: number }>;
-    modulationOffset: Readonly<{ min: number; max: number; step: number }>;
-    ratio: Readonly<{ min: number; max: number; step: number }>;
-    opacity: Readonly<{ min: number; max: number; step: number }>;
-  }>;
-export type AppearanceUiRanges = Range;
+export type { AppearanceUiRanges } from './appearance/types';
 type Props = Readonly<{
   open: boolean;
   appearance: ResolvedAppearance;
@@ -97,45 +90,10 @@ type Props = Readonly<{
   pitchClassPresetParams: PitchClassPresetParams;
   appearancePresets: AppearanceProfiles;
   themePresets: ThemePresets;
-  appearanceUiRanges: Range;
+  appearanceUiRanges: AppearanceUiRanges;
   onIntent: (intent: EditorIntent) => void;
   onClose: () => void;
 }>;
-
-type RangeControlProps = Readonly<{
-  label: string;
-  displayLabel: string;
-  value: number;
-  range: Readonly<{ min: number; max: number; step: number }>;
-  disabled?: boolean;
-  onChange: (value: number) => void;
-}>;
-
-function RangeControl({
-  label,
-  displayLabel,
-  value,
-  range,
-  disabled = false,
-  onChange,
-}: RangeControlProps) {
-  return (
-    <label className="appearance-range-control">
-      <span>{displayLabel}</span>
-      <input
-        type="range"
-        aria-label={label}
-        min={range.min}
-        max={range.max}
-        step={range.step}
-        value={value}
-        disabled={disabled}
-        onChange={(event) => onChange(Number(event.currentTarget.value))}
-      />
-      <output>{value.toFixed(2)}</output>
-    </label>
-  );
-}
 
 function replaceColor<T extends readonly OklchValue[]>(
   palette: T,
@@ -232,10 +190,6 @@ export function AppearanceDialog({
     setCustomMode(true);
     onIntent({ type: 'update-appearance', patch });
   };
-  const updateTarget = (
-    target: AppearanceTarget,
-    value: Record<string, unknown>,
-  ) => update({ [target]: value } as AppearancePatch);
   const currentProfileValues = {
     keyboard: appearance.keyboard,
     tonnetz: appearance.tonnetz,
@@ -460,419 +414,17 @@ export function AppearanceDialog({
         {currentProfile === 'custom' && (
           <div className="appearance-audio-custom-content">
             <div className="appearance-target-grid">
-              {TARGETS.map(({ id, label }) => {
-                const prefs = appearance[id];
-                const blackKeyPrefs =
-                  id === 'keyboard'
-                    ? appearance.keyboard.blackKey
-                    : id === 'tonnetz'
-                      ? appearance.tonnetz.blackKey
-                      : null;
-                const notePrefs = id === 'notes' ? appearance.notes : null;
-                const glowPrefs = id === 'glow' ? appearance.glow : null;
-                const sources: readonly string[] =
-                  id === 'keyboard' || id === 'tonnetz' || id === 'background'
-                    ? ['solid', 'pitch-class']
-                    : ['solid', 'pitch-class', 'track'];
-                return (
-                  <fieldset key={id} className="appearance-target-card">
-                    <legend>{label}</legend>
-                    <div className="appearance-target-main-row">
-                      <label className="appearance-select-field">
-                        色源
-                        <select
-                          aria-label={`${label}の色源`}
-                          value={prefs.source}
-                          onChange={(event) =>
-                            updateTarget(id, {
-                              source: event.currentTarget.value,
-                            })
-                          }
-                        >
-                          {sources.map((source) => (
-                            <option key={source} value={source}>
-                              {source === 'solid'
-                                ? '単色'
-                                : source === 'pitch-class'
-                                  ? 'ピッチクラス'
-                                  : 'トラック色'}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
-                      {prefs.source === 'solid' && (
-                        <>
-                          <div className="appearance-target-color">
-                            <ColorField
-                              label={`${label}の単色`}
-                              compact
-                              color={appearance.solidColors[id]}
-                              alpha
-                              ranges={appearanceUiRanges}
-                              onPickerStateChange={pickerState}
-                              onChange={(color) =>
-                                updateTarget(id, { solidColor: color })
-                              }
-                            />
-                            <button
-                              type="button"
-                              className="appearance-target-reset"
-                              title="テーマの既定色に戻す"
-                              aria-label="テーマの既定色に戻す"
-                              onClick={() =>
-                                updateTarget(id, { solidColor: null })
-                              }
-                            >
-                              <svg viewBox="0 0 16 16" aria-hidden="true">
-                                <path d="M3 7a5 5 0 1 1 1.2 4.2M3 3v4h4" />
-                              </svg>
-                            </button>
-                          </div>
-                        </>
-                      )}
-                    </div>
-                    <div className="appearance-target-adjustments">
-                      <RangeControl
-                        label={`${label}の強度`}
-                        displayLabel="強度"
-                        value={prefs.intensity}
-                        range={appearanceUiRanges.opacity}
-                        onChange={(value) =>
-                          updateTarget(id, { intensity: value })
-                        }
-                      />
-                      <div className="appearance-adjustment-toggle appearance-adjustment-pair">
-                        <label className="appearance-checkbox-field">
-                          <input
-                            type="checkbox"
-                            aria-label={`${label}のスケール外の色を調整`}
-                            checked={prefs.outsideScale.enabled}
-                            onChange={(event) =>
-                              updateTarget(id, {
-                                outsideScale: {
-                                  enabled: event.currentTarget.checked,
-                                },
-                              })
-                            }
-                          />
-                        </label>
-                        <details className="appearance-adjustments">
-                          <summary>スケール外の色を調整</summary>
-                          <div className="appearance-adjustment-content">
-                            <div
-                              className="appearance-modulation-group appearance-modulation-group--outside"
-                              role="group"
-                              aria-label={`${label} スケール外の調整`}
-                            >
-                              <RangeControl
-                                label={`${label} スケール外の調整 明度倍率`}
-                                displayLabel="L倍率"
-                                value={
-                                  prefs.outsideScale.modulation.lightnessScale
-                                }
-                                range={appearanceUiRanges.modulationScale}
-                                disabled={!prefs.outsideScale.enabled}
-                                onChange={(value) =>
-                                  updateTarget(id, {
-                                    outsideScale: {
-                                      modulation: {
-                                        ...prefs.outsideScale.modulation,
-                                        lightnessScale: value,
-                                      },
-                                    },
-                                  })
-                                }
-                              />
-                              <RangeControl
-                                label={`${label} スケール外の調整 明度加算`}
-                                displayLabel="L加算"
-                                value={
-                                  prefs.outsideScale.modulation.lightnessOffset
-                                }
-                                range={appearanceUiRanges.modulationOffset}
-                                disabled={!prefs.outsideScale.enabled}
-                                onChange={(value) =>
-                                  updateTarget(id, {
-                                    outsideScale: {
-                                      modulation: {
-                                        ...prefs.outsideScale.modulation,
-                                        lightnessOffset: value,
-                                      },
-                                    },
-                                  })
-                                }
-                              />
-                              <RangeControl
-                                label={`${label} スケール外の調整 彩度倍率`}
-                                displayLabel="C倍率"
-                                value={
-                                  prefs.outsideScale.modulation.chromaScale
-                                }
-                                range={appearanceUiRanges.modulationScale}
-                                disabled={!prefs.outsideScale.enabled}
-                                onChange={(value) =>
-                                  updateTarget(id, {
-                                    outsideScale: {
-                                      modulation: {
-                                        ...prefs.outsideScale.modulation,
-                                        chromaScale: value,
-                                      },
-                                    },
-                                  })
-                                }
-                              />
-                            </div>
-                          </div>
-                        </details>
-                      </div>
-                      {blackKeyPrefs && (
-                        <div className="appearance-adjustment-toggle appearance-adjustment-pair">
-                          <label className="appearance-checkbox-field">
-                            <input
-                              type="checkbox"
-                              aria-label={`${label}の黒鍵を調整`}
-                              checked={blackKeyPrefs.enabled}
-                              onChange={(event) =>
-                                updateTarget(id, {
-                                  blackKey: {
-                                    enabled: event.currentTarget.checked,
-                                  },
-                                })
-                              }
-                            />
-                          </label>
-                          <details className="appearance-adjustments">
-                            <summary>黒鍵を調整</summary>
-                            <div className="appearance-adjustment-content">
-                              <div
-                                className="appearance-modulation-group appearance-modulation-group--outside"
-                                role="group"
-                                aria-label={`${label} 黒鍵の調整`}
-                              >
-                                <RangeControl
-                                  label={`${label} 黒鍵の調整 明度倍率`}
-                                  displayLabel="L倍率"
-                                  value={
-                                    blackKeyPrefs.modulation.lightnessScale
-                                  }
-                                  range={appearanceUiRanges.modulationScale}
-                                  disabled={!blackKeyPrefs.enabled}
-                                  onChange={(value) =>
-                                    updateTarget(id, {
-                                      blackKey: {
-                                        modulation: {
-                                          ...blackKeyPrefs.modulation,
-                                          lightnessScale: value,
-                                        },
-                                      },
-                                    })
-                                  }
-                                />
-                                <RangeControl
-                                  label={`${label} 黒鍵の調整 明度加算`}
-                                  displayLabel="L加算"
-                                  value={
-                                    blackKeyPrefs.modulation.lightnessOffset
-                                  }
-                                  range={appearanceUiRanges.modulationOffset}
-                                  disabled={!blackKeyPrefs.enabled}
-                                  onChange={(value) =>
-                                    updateTarget(id, {
-                                      blackKey: {
-                                        modulation: {
-                                          ...blackKeyPrefs.modulation,
-                                          lightnessOffset: value,
-                                        },
-                                      },
-                                    })
-                                  }
-                                />
-                                <RangeControl
-                                  label={`${label} 黒鍵の調整 彩度倍率`}
-                                  displayLabel="C倍率"
-                                  value={blackKeyPrefs.modulation.chromaScale}
-                                  range={appearanceUiRanges.modulationScale}
-                                  disabled={!blackKeyPrefs.enabled}
-                                  onChange={(value) =>
-                                    updateTarget(id, {
-                                      blackKey: {
-                                        modulation: {
-                                          ...blackKeyPrefs.modulation,
-                                          chromaScale: value,
-                                        },
-                                      },
-                                    })
-                                  }
-                                />
-                              </div>
-                            </div>
-                          </details>
-                        </div>
-                      )}
-                      <details className="appearance-adjustments appearance-detail-settings">
-                        <summary>{label}の詳細設定</summary>
-                        <div className="appearance-adjustment-content appearance-detail-content">
-                          <RangeControl
-                            label={`${label}の不透明度`}
-                            displayLabel="不透明度"
-                            value={prefs.opacity}
-                            range={appearanceUiRanges.opacity}
-                            onChange={(value) =>
-                              updateTarget(id, { opacity: value })
-                            }
-                          />
-                          {notePrefs && (
-                            <RangeControl
-                              label="プレビューの不透明度"
-                              displayLabel="プレビューの不透明度"
-                              value={notePrefs.previewOpacity}
-                              range={appearanceUiRanges.opacity}
-                              onChange={(value) =>
-                                updateTarget(id, { previewOpacity: value })
-                              }
-                            />
-                          )}
-                          {notePrefs && (
-                            <RangeControl
-                              label="ノート 選択色の混色率"
-                              displayLabel="選択色の混色率"
-                              value={notePrefs.selectionMixRatio}
-                              range={appearanceUiRanges.opacity}
-                              onChange={(value) =>
-                                updateTarget('notes', {
-                                  selectionMixRatio: value,
-                                })
-                              }
-                            />
-                          )}
-                          {notePrefs && (
-                            <div className="appearance-special-controls">
-                              <label>
-                                ベロシティ
-                                <select
-                                  aria-label="ノートのベロシティ"
-                                  value={notePrefs.velocity.mode}
-                                  onChange={(event) =>
-                                    updateTarget(id, {
-                                      velocity: {
-                                        mode: event.currentTarget
-                                          .value as VelocityMode,
-                                      },
-                                    })
-                                  }
-                                >
-                                  <option value="none">反映しない</option>
-                                  <option value="lightness">明るさ</option>
-                                </select>
-                              </label>
-                              <RangeControl
-                                label="ノートの最低明度比"
-                                displayLabel="最低明度比"
-                                value={notePrefs.velocity.minLightnessRatio}
-                                range={appearanceUiRanges.ratio}
-                                onChange={(value) =>
-                                  updateTarget(id, {
-                                    velocity: {
-                                      ...notePrefs.velocity,
-                                      minLightnessRatio: value,
-                                    },
-                                  })
-                                }
-                              />
-                            </div>
-                          )}
-                          {glowPrefs && (
-                            <div className="appearance-special-controls appearance-glow-controls">
-                              <div className="appearance-glow-opacity-settings">
-                                {(
-                                  [
-                                    'surfaceOpacity',
-                                    'backgroundOpacity',
-                                  ] as const
-                                ).map((kind) => (
-                                  <div
-                                    className="appearance-opacity-group"
-                                    key={kind}
-                                  >
-                                    <h4>
-                                      {kind === 'surfaceOpacity'
-                                        ? '面'
-                                        : '背景'}
-                                      の発光
-                                    </h4>
-                                    <div className="appearance-opacity-levels">
-                                      {(
-                                        [
-                                          'preview',
-                                          'active',
-                                          'selected',
-                                        ] as const
-                                      ).map((level) => (
-                                        <RangeControl
-                                          key={level}
-                                          label={`${label} ${kind === 'surfaceOpacity' ? '面' : '背景'} ${level === 'preview' ? 'プレビュー' : level === 'active' ? '発光中' : '選択中'}の不透明度`}
-                                          displayLabel={
-                                            level === 'preview'
-                                              ? 'プレビュー'
-                                              : level === 'active'
-                                                ? '発光中'
-                                                : '選択中'
-                                          }
-                                          value={glowPrefs[kind][level]}
-                                          range={appearanceUiRanges.opacity}
-                                          onChange={(value) =>
-                                            updateTarget(id, {
-                                              [kind]: { [level]: value },
-                                            })
-                                          }
-                                        />
-                                      ))}
-                                    </div>
-                                  </div>
-                                ))}
-                              </div>
-                              <div className="appearance-glow-velocity-settings">
-                                <label>
-                                  発光のベロシティ
-                                  <select
-                                    aria-label="発光のベロシティ"
-                                    value={glowPrefs.velocity.mode}
-                                    onChange={(event) =>
-                                      updateTarget(id, {
-                                        velocity: {
-                                          mode: event.currentTarget
-                                            .value as VelocityMode,
-                                        },
-                                      })
-                                    }
-                                  >
-                                    <option value="none">反映しない</option>
-                                    <option value="lightness">明るさ</option>
-                                  </select>
-                                </label>
-                                <RangeControl
-                                  label="発光の最低明度比"
-                                  displayLabel="最低明度比"
-                                  value={glowPrefs.velocity.minLightnessRatio}
-                                  range={appearanceUiRanges.ratio}
-                                  onChange={(value) =>
-                                    updateTarget(id, {
-                                      velocity: {
-                                        ...glowPrefs.velocity,
-                                        minLightnessRatio: value,
-                                      },
-                                    })
-                                  }
-                                />
-                              </div>
-                            </div>
-                          )}
-                        </div>
-                      </details>
-                    </div>
-                  </fieldset>
-                );
-              })}
+              {TARGETS.map(({ id, label }) => (
+                <AppearanceTargetCard
+                  key={id}
+                  id={id}
+                  label={label}
+                  appearance={appearance}
+                  appearanceUiRanges={appearanceUiRanges}
+                  onPatch={update}
+                  onPickerStateChange={pickerState}
+                />
+              ))}
             </div>
           </div>
         )}

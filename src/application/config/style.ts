@@ -1,6 +1,12 @@
-import { err, makeOklchColor, ok } from '../../core/model';
+import {
+  err,
+  makeOklchColor,
+  ok,
+  VELOCITY_MAX,
+  VELOCITY_MIN,
+} from '../../core/model';
 import type { Result, Track } from '../../core/model';
-import { normalizeHue, parseOklchValue } from './appearance';
+import { cloneColor, normalizeHue, parseOklchValue } from './color-values';
 import type {
   AppearanceTarget,
   ColorModulation,
@@ -22,14 +28,6 @@ function failure(code: StyleError['code'], message: string): StyleError {
 }
 function validPc(pc: number): boolean {
   return Number.isInteger(pc) && pc >= 0 && pc < 12;
-}
-function copy(color: OklchValue): OklchValue {
-  return Object.freeze({
-    l: color.l,
-    c: color.c,
-    h: color.h,
-    alpha: color.alpha,
-  });
 }
 function validModulation(value: unknown): boolean {
   if (value === null || typeof value !== 'object') return false;
@@ -163,7 +161,7 @@ function modulate(
   );
   const c = color.c * modulation.chromaScale;
   return Number.isFinite(l) && Number.isFinite(c)
-    ? copy({ ...color, l, c })
+    ? cloneColor({ ...color, l, c })
     : null;
 }
 function mixIntensity(
@@ -172,12 +170,12 @@ function mixIntensity(
   intensity: number,
 ): OklchValue {
   if (intensity === 1) return source;
-  if (intensity === 0) return copy({ ...base, alpha: source.alpha });
+  if (intensity === 0) return cloneColor({ ...base, alpha: source.alpha });
   const bothAchromatic = source.c === 0 && base.c === 0;
   const sourceHue = source.c === 0 ? base.h : source.h;
   const baseHue = base.c === 0 ? source.h : base.h;
   const delta = ((sourceHue - baseHue + 540) % 360) - 180;
-  return copy({
+  return cloneColor({
     l: base.l + (source.l - base.l) * intensity,
     c: base.c + (source.c - base.c) * intensity,
     h: bothAchromatic
@@ -201,7 +199,7 @@ function labelFor(
   color: OklchValue,
   appearance: ResolvedAppearance,
 ): OklchValue {
-  return copy(
+  return cloneColor(
     color.l >= appearance.theme.labelLightnessThreshold
       ? appearance.theme.colors.labelOnLight
       : appearance.theme.colors.labelOnDark,
@@ -219,7 +217,7 @@ function emphasize(
   ratio: number,
 ): OklchValue {
   if (ratio === 0) return color;
-  if (ratio === 1) return copy(outline);
+  if (ratio === 1) return cloneColor(outline);
   const ca = (color.h * Math.PI) / 180,
     oa = (outline.h * Math.PI) / 180,
     inverse = 1 - ratio;
@@ -355,8 +353,8 @@ function validateColorInput(
   if (
     typeof input.inScale !== 'boolean' ||
     !Number.isInteger(input.velocity) ||
-    input.velocity < 1 ||
-    input.velocity > 127
+    input.velocity < VELOCITY_MIN ||
+    input.velocity > VELOCITY_MAX
   )
     return failure('InvalidStyleInput', 'スタイル入力が不正です.');
   if (
@@ -391,7 +389,7 @@ function resolveColor(
     return err(failure('InvalidColor', '基準色が不正です。'));
   if (prefs.source === 'track' && !input.trackColor)
     return err(failure('InvalidColor', 'トラック色が必要です。'));
-  let color = copy(base);
+  let color = cloneColor(base);
   if (
     !Number.isFinite(prefs.velocity.minLightnessRatio) ||
     prefs.velocity.minLightnessRatio <= 0 ||
@@ -401,8 +399,10 @@ function resolveColor(
   if (prefs.velocity.mode === 'lightness') {
     const ratio =
       prefs.velocity.minLightnessRatio +
-      ((1 - prefs.velocity.minLightnessRatio) * (input.velocity - 1)) / 126;
-    color = copy({ ...color, l: color.l * ratio });
+      ((1 - prefs.velocity.minLightnessRatio) *
+        (input.velocity - VELOCITY_MIN)) /
+        (VELOCITY_MAX - VELOCITY_MIN);
+    color = cloneColor({ ...color, l: color.l * ratio });
   } else if (
     prefs.velocity.mode !== 'none' ||
     !Number.isFinite(prefs.velocity.minLightnessRatio) ||
@@ -450,7 +450,7 @@ export function resolveNoteStyle(
     Object.freeze({
       fill,
       outline: input.selected
-        ? copy(appearance.theme.colors.selectionOutline)
+        ? cloneColor(appearance.theme.colors.selectionOutline)
         : activeOutline,
       label: labelFor(fill, appearance),
       opacity:
@@ -514,6 +514,6 @@ export function resolveTrackColor(
     theme.trackPalette[track.colorIndex % theme.trackPalette.length];
   const parsed = color ? makeOklchColor(color) : null;
   return parsed?.ok
-    ? ok(copy(parsed.value))
+    ? ok(cloneColor(parsed.value))
     : err(failure('InvalidColor', 'トラックの色が不正です。'));
 }

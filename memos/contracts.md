@@ -1,0 +1,517 @@
+# Tonnetz Roll 公開型と契約
+
+この文書は公開APIの型、成功・失敗時の振る舞い、契約テストの保証を定める。全体の案内は [plan.md](plan.md)、仕様は [spec.md](spec.md)、基本設計は [design.md](design.md) を参照する。
+
+<a id="section-7"></a>
+## 7. 公開契約と契約テスト
+
+型とシグネチャの正本は各モジュールの `index.ts` である。ここには設計の材料になる主要なものと、型だけでは分からない保証を書く。実装済みの範囲では、契約テストの項目もテストコードを正本とし([第12節](plan.md#section-12))、番号と保証の要約だけを書く。テストは `tests/contracts/` と `tests/properties/` に契約番号から始まる名前で置く。
+
+シグネチャに登場する入出力は、portのハンドルを除きdeep readonlyなDTOとする。`Point`、`Rect` はCSSピクセルの点・矩形を表す。エラーは機械判定可能な `code` と対象・理由を持ち、表示文言から分岐しない。
+
+<a id="section-7-1"></a>
+### 7.1 model: 正しい値を構築する
+
+```ts
+declare function validateProject(input: unknown): Result<Project, readonly ValidationIssue[]>;
+declare function makeNote(input: NoteInput, project: Project): Result<Note, NoteError>;
+declare function makeTick(input: number): Result<Tick, ValueError>;
+declare function makeDuration(input: number): Result<TickDuration, ValueError>;
+```
+
+`NoteInput` は `Note` と同じフィールドを持つ未検証の値、`ValidationIssue` は `path/code/message`。Projectの参照整合性まで検証する。音律の数学的妥当性と、現在のUIでその音律を編集できるかは区別する。想定内の不正データで例外を送出しない。
+
+**契約テスト C01:** 負の時刻、長さ0、非有限値、安全整数超過、重複ID、存在しないトラック・基底、生成元定義の退化、無効な比・テンポを拒否する。音楽データの妥当性と表示射影の妥当性は別に検証する。正常値は検証しても意味が変わらず、入力を変更しない。[第5.4節](spec.md#section-5-4)の3つのマップの不変条件も検証し、空配列と途中から始まるマップを受理し、未指定区間へイベントを補わない。調号の余分なフィールドや未対応のスケール種別は受け付けない。
+
+<a id="section-7-2"></a>
+### 7.2 pitch: 音律と格子を解釈する
+
+```ts
+type ResolvedPitch = Readonly<{
+  frequencyHz: number;
+  log2Hz: number;
+  stepFromOrigin: number | null;
+}>;
+type PitchCapabilities = Readonly<{
+  hasDiscreteSteps: boolean;
+  coversAllIntegerSteps: boolean;
+  supportsStandardKeyboard: boolean;
+}>;
+
+declare function resolvePitch(space: MusicalSpace, pitch: LatticePitch): Result<ResolvedPitch, PitchError>;
+declare function inspectPitchSpace(space: MusicalSpace): Result<PitchCapabilities, PitchError>;
+declare function representGridStep(
+  space: MusicalSpace,
+  stepFromOrigin: number,
+  projection: RepresentativeProjection
+): Result<LatticePitch, PitchMappingError>;
+declare function pitchFromMidi(
+  space: MusicalSpace,
+  note: MidiNote,
+  reference: MidiPitchReference,
+  projection: RepresentativeProjection
+): Result<LatticePitch, PitchMappingError>;
+declare function pitchToMidi(
+  space: MusicalSpace,
+  pitch: LatticePitch,
+  reference: MidiPitchReference
+): Result<MidiNote, PitchMappingError>;
+declare function pitchOffset(
+  space: MusicalSpace,
+  semitones: number,
+  projection: RepresentativeProjection
+): Result<LatticeCoord, PitchMappingError>;
+declare function scalePitchClasses(scale: ScaleDefinition): Result<readonly PitchClass[], ScaleError>;
+```
+
+`MidiPitchReference` は基準ノート番号・周波数と数値計算誤差用の許容差を持つ。初期値はA4=69、440Hz。許容差は浮動小数点誤差用であり、微分音を勝手に半音へ丸めるためには使わない。
+
+`resolvePitch` はharmonic-matrixと同じ乗法モデルを対数領域で解釈する。等分律のステップは整数演算で求める。純正律では `stepFromOrigin = null`。基底不一致、計算範囲外、逆写像不能、標準鍵盤非対応はそれぞれ区別する。
+
+`representGridStep` は整数の目標ステップを保ちながら、与えられた表示射影で原点とのX差が最小の座標を返す。同距離では小さい表示Xを選ぶ。射影の基底IDの不一致、同音周期のX差が0または数値的に判別不能になる射影、到達不能な音高は型付きエラーとする。浮動小数点の境界判定には、横倍率で規則が変わらないよう正規化した名前付きの数値許容差を使う。
+
+`pitchFromMidi` の対応は12平均律かつ全半音へ到達可能な基底に限定する。MIDI音高を目標ステップへ変換した後、表示射影を明示的に渡して `representGridStep` を使用する。未対応音律、到達不能、無効な表示射影を区別する。`pitchToMidi` は任意の保存済み座標を音高へ変換し、表示上の代表へ書き換えない。
+
+`pitchOffset` は音高を `semitones` だけ動かす座標の差分を返す。正の値は `representGridStep` の結果を差分として使い、負の値は正の値の差分の符号を反転する。`0` は零ベクトルを返す。ジェスチャ中はジェスチャ開始時の射影を使う。
+
+`scalePitchClasses` は標準調号を検証し、[第5.4節](spec.md#section-5-4)の規則で所属音を昇順・重複なしで返す。
+
+**契約テスト C02:** 周波数比の乗法的な合成、全MIDIノートの `pitchToMidi(pitchFromMidi(n)) = n`、代表元の最小性と決定性、パンと正の横倍率変更での不変性、行列式±1の基底変換での同値性、表示変更で保存済み座標・Undo履歴を書き換えないこと、退化射影と到達不能な音高の拒否、`pitchOffset` の差分の正確さと符号反転を保証する。回帰例は初期基底の `(4,-3)`、全整数ステップを覆わない基底 `(5,10)`、純正律の生成元比 `2,3`、参照実装の `(12,19)` と `(19,30)` である。所属音は既知の調号と異名同音の調号で検証し、長調と自然短調の一致、スケールが代表座標を変えないことも保証する。
+
+<a id="section-7-3"></a>
+### 7.3 geometry: 音楽と画面の座標を対応させる
+
+```ts
+type PitchAxis = Readonly<{ referenceHz: number; referenceY: number; pixelsPerOctave: number }>;
+type TimeAxis = Readonly<{ originTick: Tick; originX: number; pixelsPerTick: number }>;
+
+declare function buildTonnetzTransform(
+  space: MusicalSpace,
+  layout: TonnetzLayout,
+  axis: PitchAxis
+): Result<TonnetzTransform, GeometryError>;
+declare function coordToPoint(transform: TonnetzTransform, coord: LatticeCoord): Point;
+declare function representativeProjection(transform: TonnetzTransform): RepresentativeProjection;
+declare function pointToLattice(transform: TonnetzTransform, point: Point): Readonly<{ u: number; v: number }>;
+declare function tickToX(axis: TimeAxis, tick: Tick): number;
+declare function xToTick(axis: TimeAxis, x: number, snap: SnapPolicy): Tick;
+declare function spanFromDrag(
+  dx: number,
+  scale: number,
+  anchor: Tick,
+  policy: DurationPolicy,
+  alreadyDragged: boolean,
+  anchorOffsetPx?: number
+): DragSpan;
+```
+
+`TonnetzLayout` は表示用横方向と原点、`TonnetzTransform` は検証済み可逆変換。縦方向は `referenceY - pixelsPerOctave * log2(f/referenceHz)` で拘束する。`pointToLattice` は実数の逆座標を返し、近傍の整数座標へ入力するかどうかは当たり判定の責務とする。
+
+`representativeProjection` は現在の表示の横方向を取り出し、格子原点からのX差を求める不変DTOを返す。画面内の平行移動成分を含めず、表示の傾き・シアーは含める。applicationが入力開始時に取得してpitchへ渡す。
+
+`SnapPolicy` の丸め方は `nearest`(中点は未来側)と `floor` で、時間軸のシークは `nearest`、ピアノロールの入力の基準時刻は `floor` を使う。`spanFromDrag` は[第3.2節](spec.md#section-3-2)の規則で長さと向きを求める。`alreadyDragged` がtrueなら閾値以内の `dx` もドラッグとして扱い、`reach = dx + anchorOffsetPx` とする。`anchorOffsetPx` は押した点のXから基準時刻のXを引いた値で、ピアノロールの入力だけが渡す。クリックの長さはランタイムが基準時刻のセルから求めて渡す。時刻の0による打ち切りは押した時刻を知る `reduceGesture` の責務とする。数値的に不安定な行列は、名前付きの最小正則性基準で拒否する。
+
+**契約テスト C03:** 変換と逆変換が許容誤差内で往復する。3領域の同一音高が同じYになる。スナップOFFかつ整数で表せる長さでは、時間ズームを2倍にすると同じ `dx` の入力長は半分になる。図の横倍率だけを変えても長さは変わらない。退化行列、負の倍率を拒否する。左右の向きと長さの対称性、クリック閾値、スナップ中点、1 tick境界、`spanFromDrag` の[第3.2節](spec.md#section-3-2)の規則を確認する。
+
+<a id="section-7-4"></a>
+### 7.4 edit / editor: 確定した変更と履歴を扱う
+
+```ts
+type EditCommand =
+  | Readonly<{ type: 'insert-notes'; notes: readonly Note[] }>
+  | Readonly<{ type: 'delete-notes'; ids: readonly NoteId[] }>
+  | Readonly<{ type: 'replace-notes'; notes: readonly Note[] }>
+  | Readonly<{ type: 'set-tracks'; tracks: readonly Track[]; deletedIds: readonly TrackId[] }>
+  | Readonly<{ type: 'set-tempo-map'; tempoMap: readonly TempoPoint[] }>
+  | Readonly<{ type: 'set-meter-map'; meterMap: readonly MeterPoint[] }>
+  | Readonly<{ type: 'set-scale-map'; scaleMap: readonly ScalePoint[] }>
+  | Readonly<{ type: 'compound'; commands: readonly EditCommand[] }>;
+type EditResult = Readonly<{
+  project: Project;
+  changed: boolean;
+  affectedIds: readonly NoteId[];
+}>;
+type EditorState = Readonly<{
+  project: Project;
+  session: EditorSession;
+  history: EditHistory;
+}>;
+
+declare function applyEdit(project: Project, command: EditCommand): Result<EditResult, EditError>;
+declare function commitEdit(
+  state: EditorState,
+  command: EditCommand,
+  after: EditSessionPatch
+): Result<EditorState, EditError>;
+declare function undo(state: EditorState): EditorState;
+declare function redo(state: EditorState): EditorState;
+```
+
+`EditSessionPatch` は編集に付随する選択、編集ヘッド、編集対象トラックの更新だけを表す。`commitEdit` はProject、選択、ヘッド、履歴を原子的に更新する。coreの編集関数は再生状態・DOM・キーボードを知らない。
+
+削除対象・置換対象IDの不在は `UnknownNote` エラーとして全体を拒否する。`replace-notes` は既存IDを保持し、新規作成とは区別する。移動、リサイズ、ベロシティ、クォンタイズ、キーボードでの編集はすべて `replace-notes` で表す。貼り付けと複製は `insert-notes` で表す。`compound` は分割や結合のように複数のコマンドを1件の履歴にまとめ、途中で失敗したら全体を拒否する。入れ子にはできない。`set-tracks` で消すトラックのノートも一緒に消す。
+
+表示設定の変更はProjectの編集コマンドにしない。新規入力で選ばれる代表元には影響するが、保存済みノートは書き換えない。
+
+`set-tempo-map`、`set-meter-map`、`set-scale-map` はマップ全体を検証して原子的に置き換え、ノートとヘッド・選択は保つ。受け取ったtickを丸めず、UI操作の対象位置はruntimeが[第3.14節](spec.md#section-3-14)・[第3.15節](spec.md#section-3-15)の規則で決める。変更の有無は明示イベントの内容で比較し、同じ内容への更新は履歴を増やさない。既定値への明示的な追加を、導出値と同じという理由で捨てない。Undo/Redoは未指定の状態も復元する。
+
+`application/editor` はこのほかに、viewportの計算(ズーム、スクロール、パン、ページ送り、曲全体への調整、領域の配置)と、トラックの状態の判定([第3.9節](spec.md#section-3-9)の `shown`、`editable`、`audible`、選択の絞り込み)を公開する。
+
+**契約テスト C04:** 作成・削除・変更の結果、失敗時の無変更、確定1回につき履歴1件、Undo/Redoによる座標・ID・選択・ヘッドの厳密な復元、Undo後の新規編集によるRedoの破棄、完全重複入力の無変更を保証する。元のスナップショットは以後も変化しない。移調は符号反転した座標差分を逆操作とし、音高を戻しても別の同音座標へすり替わらない。3つのマップの追加・置換・削除と、空のマップを含むUndo/Redoの厳密な復元も保証する。
+
+<a id="section-7-5"></a>
+### 7.5 interaction: 操作から編集意図を作る
+
+```ts
+type GestureModifiers = Readonly<{ ctrl: boolean; shift: boolean; alt: boolean }>;
+type GestureStart =
+  | NoteInputStart                                    // kind: 'input'
+  | NoteEditStart                                     // kind: 'move' | 'resize-start' | 'resize-end'
+  | VelocityEditStart                                 // kind: 'velocity'
+  | VelocityCurveStart                                // kind: 'velocity-curve'
+  | MarqueeStart                                      // kind: 'marquee'
+  | TimeRangeStart                                    // kind: 'time-range'
+  | LoopRangeStart;                                   // kind: 'loop-range'
+type GestureInput =
+  | Readonly<{ type: 'begin'; context: GestureStart }>
+  | Readonly<{ type: 'move'; pointerId: number; point: Point; modifiers: GestureModifiers }>
+  | Readonly<{ type: 'end'; pointerId: number; point: Point; modifiers: GestureModifiers }>
+  | Readonly<{ type: 'cancel'; reason: CancelReason }>;
+type GestureTransition = Readonly<{
+  state: GestureState;
+  commit: GestureCommit | null;
+  audition: AuditionRequest | null;
+}>;
+
+declare function reduceGesture(state: GestureState, input: GestureInput): GestureTransition;
+declare function reduceHeadScrub(state: HeadScrubState, input: HeadScrubInput): HeadScrubTransition;
+declare function gestureHead(state: GestureState): Tick | null;
+declare function gesturePreviews(state: GestureState): readonly NotePreview[];
+declare function gestureHiddenNoteIds(state: GestureState): readonly NoteId[];
+declare function gestureMarquee(state: GestureState): Rect | null;
+declare function gestureLoopRange(state: GestureState): LoopRange | null;
+declare function gestureSelection(state: GestureState): readonly NoteId[] | null;
+declare function gestureVelocities(state: GestureState): ReadonlyMap<NoteId, Velocity>;
+declare function resolveShortcut(chord: KeyChord, context: ShortcutContext, keymap: Keymap): ShortcutCommand | null;
+```
+
+`GestureStart` はpointer ID、開始点と、押した時点で固定する倍率・設定・対象を持つ。ジェスチャの途中で設定や表示が変わっても結果は変わらない。ノートIDは外から供給する。`VelocityCurveStart` の棒の列は押した時点の選択とロックで決めるので、ジェスチャはマスクを知らない。
+
+ジェスチャ中に表示する編集ヘッドは `gestureHead` が `GestureState` から純粋に求め、ジェスチャ中でなければ `null` を返す。ランタイムはこの値をSceneにだけ渡す。確定までセッションの編集ヘッドは変えないので、キャンセルでは元の位置に戻り、Undoでも押す前の位置へ戻る。範囲選択の `gestureHead` は常に `null` である。`NotePreview` は確定前のトラック・音高・向き・開始・長さ・押した点で、無効なプレビューでは長さが `null` になる。`gesturePreviews` の先頭がラベルの対象で、`gestureHiddenNoteIds` は確定するまで隠す元のノート、`gestureSelection` は範囲選択の途中の結果である。`GestureCommit` は編集コマンドとセッションの更新で、範囲選択では編集コマンドが `null` になり、ループの範囲のドラッグでは範囲を持つ。`AuditionRequest` は開始・終了を識別する試聴要求である。
+
+生のDOMイベントはUIでDTOへ正規化する。実際のcapture取得・解放と試聴は外側で行う。`end` の座標で最終長を計算し、最後の `move` が届かない場合も正しく確定する。同じ `end` の再送は2回目の編集を発生させない。
+
+時間軸のドラッグはノートのジェスチャとは別の小さな遷移(`reduceHeadScrub`)とする。押した時点のヘッドを保持し、キャンセルで元の位置へ戻す。ドラッグ中はノートのジェスチャと同じく、ズーム・スクロール・別ポインタの編集を開始しない。
+
+ノートのコマンド(`transposeNotes`、`shiftNotes`、`resizeNoteEnds`、`duplicateNotes`、`pasteNotes`、`quantizeNotes`、`splitNotesAt`、`joinNotes`、`moveNotesToTrack`、`changeNoteVelocity`)は純粋関数で、`GestureCommit` を返す。変化がなければ `null` を返す。
+
+キーバインドはキーから直接ノートを操作せず、`delete-selection`、`undo`、`seek-next-grid` 等の `ShortcutCommand` へ変換する。[第3.6節](spec.md#section-3-6)のキーをそれぞれコマンドにする。コマンドの解決は再生状態を見ない。テキスト入力・IME変換中は編集ショートカットを実行しない。開いているダイアログの中に焦点があるときも実行しない。ダイアログのボタンでSpaceを押して再生が始まるようなことを防ぐためである。
+
+**契約テスト C05:** 操作列で、入力後の編集ヘッドの2つの設定と入力元の組み合わせ、座標とヘッドの固定、領域外へのドラッグ、最後のmove欠落、縦ずれ、別pointerの無視、二重end、全キャンセル経路を確認する。move回数にかかわらず確定は最大1回、キャンセルは0回とする。入力元が異なっても同じ音高・ヘッド・長さなら音高・時間の編集結果は一致し、トネッツ入力固有の座標は保持する。ノートの編集、範囲選択、時間軸のドラッグ、ベロシティの先端とカーブは[第3.3節](spec.md#section-3-3)、[第3.6節](spec.md#section-3-6)、[第3.13節](spec.md#section-3-13)のとおりに確認する。性質テストでは、カーブの線分を途中で分割しても結果が1以内で一致すること、跨いでいない棒の値が変わらないことを確認する。
+
+<a id="section-7-6"></a>
+### 7.6 timeline / scene / ui: 派生状態を表示する
+
+```ts
+declare function activeNotesAt(project: Project, tick: number): readonly Note[];
+declare function tickToSeconds(project: Project, tick: number, defaults: TimelineDefaults): number;
+declare function secondsToTick(project: Project, seconds: number, defaults: TimelineDefaults): number;
+declare function gridMap(project: Project, grid: GridSpec, defaults: TimelineDefaults): GridMap;
+declare function gridLineAt(map: GridMap, tick: number, rounding: 'nearest' | 'floor'): Tick;
+declare function gridCellAt(map: GridMap, tick: Tick): TickDuration;
+declare function gridSteps(map: GridMap, tick: Tick, cells: number): Tick | null;
+declare function gridSpanNear(map: GridMap, anchor: Tick, distance: number, direction: 1 | -1): number;
+declare function barLineBefore(project: Project, tick: Tick, defaults: TimelineDefaults): Tick;
+declare function barLineAfter(project: Project, tick: Tick, defaults: TimelineDefaults): Tick;
+declare function effectiveMeterMap(project: Project, defaults: TimelineDefaults): readonly MeterPoint[];
+declare function scaleAt(project: Pick<Project, 'scaleMap'>, tick: number, defaults: TimelineDefaults): Result<ScaleDefinition, ScaleError>;
+declare function scaleSegments(
+  project: Pick<Project, 'scaleMap'>,
+  from: Tick,
+  to: Tick,
+  defaults: TimelineDefaults
+): Result<readonly ScaleSegment[], ScaleError>;
+declare function buildScene(input: SceneInput): EditorScene;
+declare function createSceneBuilder(): (input: SceneInput) => EditorScene;
+declare function hitTest(scene: EditorScene, area: EditorArea, point: Point): Hit | null;
+
+// UIモジュールの外向き契約
+declare function EditorView(props: EditorViewProps): React.ReactElement;
+```
+
+timelineはこのほかに、前後のグリッド線、範囲内の線の列挙、移動量の丸め、位置のテンポと拍子、小節・拍の表記、最後のノートの終端、変化点の追加と削除、ヘッドとの交差の索引を公開する。
+
+`GridMap` は小節と `GridSpec` から作るグリッド線の計算用DTOで、計算量は線の本数に比例させない。線はtickへ丸めた位置で比較するので、整数で表せないグリッドでも線の上のノートはそのセルに入る。`gridSteps` はグリッド線からの位置を保ったままセルの整数個分動かした時刻を返し、0より前なら `null` を返す。等間隔のグリッドでは `tick + cells * セルの長さ` になる。`gridSpanNear` は基準時刻からセルの整数個分の長さのうち、指定の距離に最も近いものを返す。線の表示、スナップ、ヘッドの移動は同じ関数を使う。
+
+位置のテンポ・拍子、小節・拍、グリッド、tickと秒の変換は `TimelineDefaults` を受け取り、最初の明示イベントまでの計算用区間を導出する。空配列でも全時刻を計算でき、曲途中から初めて指定される場合も、先頭イベントを過去へ遡って適用しない。計算用の区間をProjectへ戻さない。拍子の区間を列挙するSceneと表示範囲の計算は `effectiveMeterMap` を使う。表示・メトロノーム・ループ・シーク・音声予約は同じ導出規則を使う。時間軸の変化点の印は明示イベントだけから作る。
+
+`scaleAt` は有限・非負のtickを受け、再生ヘッドの小数tickも丸めず比較する。不正なtickと不正なマップは別のcodeで返す。`scaleSegments` は `[from, to)` をスケールが一定な半開区間へ分けて返し、`to` の変化点では長さ0の区間を作らない。
+
+スケール照会に必要な曲情報は `scaleMap` だけとし、Project全体もそのまま渡せる。背景の再利用はスケールマップと表示範囲・配色・既定値に依存し、ノートだけの編集で背景の区間を作り直さない。
+
+`SceneInput` はProject、`TimelineDefaults`、解決済みの配色、セッション、プレビューの列、隠すノート、編集中のベロシティ、範囲選択の矩形、表示ヘッド、再生ヘッド、表示設定、MIDIの基準、表示領域の寸法を持つ。プレビューは実ノートまたは入力既定値のベロシティを持つ。`EditorScene` はReactやSVGの型を含まない描画DTOである。`createSceneBuilder` は `buildScene` と同じ結果を返し、前回と同じ入力の部分を再利用する。
+
+発光は[第3.4節](spec.md#section-3-4)の断面の規則で求める。半発光は発光の段階に含めず、別の層として持ち、複数のプレビューがあれば音高ごとに持つ。表示中のトラックをノート表示と本発光へ一貫して適用し、編集対象トラックは常に表示に含める。編集対象トラックのノートを最前面に描き、発光の採用も同じ順で行う。
+
+Sceneは断面の表示tickと、ノート・ゴースト・背景の各描画区間に対して所属音を解決し、鍵盤とトネッツの別々の方針、独立したノート本体、全領域共通の発光をそれぞれ解決する([第8.4節](design.md#section-8-4))。ノード・鍵・ノートの描画区間・帯・リング・プレビュー・ベロシティの棒は、第7.10節の純粋なスタイル関数が返す描画DTOを持ち、UIはこのDTOで塗る。ノードと鍵はスケール内外の判定を持ち、鍵と行の白鍵形／黒鍵形の区別とは別のフィールドにする。Sceneの再利用は配色・`scaleMap`・`TimelineDefaults` の変更も考慮し、過去や未来の区間にも古い色を残さない。
+
+`SceneNoteRect` と時間方向の `ScenePreview` は `colorSegments` を持つ。各要素は `Readonly<{ from: Tick; to: Tick; rect: Rect; style: NoteStyle }>` で、ノートの時間範囲内の、スケールが一定な半開区間を表す。可視範囲と交わる区間だけを持ち、その左端より前の変化点からも有効なスケールを求める。ノート全体のIDと矩形は1つのまま持ち、当たり判定・選択・ラベル・輪郭・両端のハンドルには全体の矩形を使う。色の境界をリサイズ可能な端や別のノートとして返さない。
+
+`PitchRow` は表示tickの `inScale` と `style: RowStyle`、可視時間方向の `colorSegments: readonly SceneRowSegment[]` を持つ。`SceneRowSegment` は `Readonly<{ from: Tick; to: Tick; rect: Rect; inScale: boolean; style: RowStyle }>` とし、可視範囲内の半開区間を表す。トネッツ背景には断面のスタイル、ロール背景には各区間のスタイルを使う。背景の分割は幾何と当たり判定を増やさない。
+
+`Hit` はトネッツのノード、鍵盤、ノート、ピアノロールの背景、時間軸、時間軸の変化点の印、ベロシティの棒を区別する。ノートには掴んだ場所 `zone: 'body' | 'start' | 'end'` と、重なった候補のIDを持たせる。当たり判定は編集できるノートだけを見て、ロック中のノートの上は背景として返す。`velocity-stem` は編集できる棒の先端にだけ返し、それ以外は `null` を返す([第3.13節](spec.md#section-3-13))。
+
+可視ノードは格子から列挙する。ラベルの綴り、色、ピッチクラスは座標・音律から派生させる。同じ音高を持つ座標の表示を途中で重複排除しない。
+
+当たり判定は見えている形と同じ幾何・設定を使い、有限の当たり領域外ではnullを返す。重なったノートは描画の前後順と同じ順で選択する。`Hit` の候補IDは、巡回選択を追加するときの材料である。
+
+UIは描画と正規化した操作意図の通知を担当する。音高変換、編集確定、音源の起動、ファイル読込をコンポーネントから直接行わない。音高ラベル・長さ・選択状態を読み上げ可能にし、主要コマンドはボタンとキーボードからも操作できるようにする。
+
+**契約テスト C06:** 開始を含み終端を含まない交差、同音複数ノートの削除後も残る発光、同音全ノードの発光、オクターブサブ発光との区別、3領域のY一致、可視領域境界、ノード外のnull、重複ノートの選択順を検証する。[第3.4節](spec.md#section-3-4)の発光の規則、[第3.8節](spec.md#section-3-8)の図形の比例とラベルの省略、[第3.13節](spec.md#section-3-13)の棒の当たり判定、グリッド線と拍子の変化をまたぐ小節線も確認する。表示対象トラックの切替はProjectを変更しない。UI統合テストでは表示されたIDに対する選択・削除を確認し、SVGの要素構造そのものを契約にしない。空のマップと途中から始まるマップの時間計算と印、スケール変化点の前後と境界での断面、色分割(可視範囲の左端より前から続く音、変化点と一致する端、減光OFF)、色分割したノートの当たり判定、配色が発光の代表ノートと幾何を変えないことも確認する。P3Cでは非表示領域の要素と当たり判定をなくし、残った領域のY一致・横ドラッグの時間換算を保つことを加える。
+
+<a id="section-7-7"></a>
+### 7.7 transport / AudioPort: 時間と発音を扱う
+
+```ts
+type VoicePlan = Readonly<{
+  voiceId: VoiceId;
+  frequencyHz: number;
+  velocity: Velocity;
+  startsAt: AudioSeconds;
+  endsAt: AudioSeconds;
+}>;
+type VoiceCut = Readonly<{ voiceId: VoiceId; at: AudioSeconds }>;
+type LoopRequest = LoopRange | 'whole-song' | null;  // 範囲、曲全体、OFF
+
+declare function startTransport(
+  project: Project,
+  startTick: Tick,
+  runId: RunId,
+  audioStartedAt: AudioSeconds,
+  requestedLoop: LoopRequest,
+  defaults: TimelineDefaults
+): PlayingState | null;
+declare function playbackTick(state: TransportState, now: AudioSeconds): number | null;
+declare function planWindow(
+  state: PlayingState,
+  range: AudioTimeRange,
+  options: PlaybackOptions
+): readonly VoicePlan[];
+declare function retargetTransport(
+  state: PlayingState,
+  project: Project,
+  now: AudioSeconds,
+  requestedLoop: LoopRequest,
+  defaults: TimelineDefaults
+): PlayingState;
+declare function samePlaybackInput(left: Project, right: Project): boolean;
+declare function overlappingVoices(
+  state: PlayingState,
+  tracks: ReadonlySet<TrackId> | null,
+  from: AudioSeconds,
+  to: AudioSeconds
+): readonly VoicePlan[];
+declare function staleVoiceCuts(
+  before: readonly VoicePlan[],
+  after: readonly VoicePlan[],
+  now: AudioSeconds
+): readonly VoiceCut[];
+
+interface AudioPort {
+  ensureReady(): Promise<Result<void, AudioError>>;
+  now(): AudioSeconds;
+  schedule(run: RunId, voices: readonly VoicePlan[]): Result<void, AudioError>;
+  cancelRun(run: RunId, at: AudioSeconds): void;
+  cancelVoices(run: RunId, voices: readonly VoiceId[], at: AudioSeconds): void;
+  stopAll(at: AudioSeconds): void;
+  dispose(): void;
+}
+```
+
+`TransportState` は停止か再生中で、再生中の `PlayingState` はRun、tickと音声時刻の対応の基準、基準の時点のループの周(`firstPass`)、計画の元にしたスナップショット、計画に用いた `TimelineDefaults`、計画、終端、ループの範囲を持つ。既定値はその再生Runのtick・秒変換、小節、メトロノーム、ループの計算で共有し、マップがない場合も第7.6節の計算経路を使う。transportはイベントを追加しない。
+
+**時刻:** 音声の正本クロックは `AudioContext.currentTime`。tickと秒の変換はテンポマップを用い、最後のテンポを後続時刻へ適用する。再生ヘッドと発音計画はこのクロックから求め、描画の `requestAnimationFrame` は時刻の通知だけに使う。[Web Audioの時刻定義](https://www.w3.org/TR/webaudio/#dom-baseaudiocontext-currenttime)
+
+**計画:** `AudioTimeRange` は半開区間 `[from,to)` と、再生開始直後の区間かどうかを持つ。`PlaybackOptions` は再生開始時の持続音を発音する方針、鳴らすトラックの集合、メトロノームの有無を持つ。鳴らすトラックは先読みのたびに[第3.9節](spec.md#section-3-9)の条件から求めて渡すので、再生の途中で変えられる。計画は開始時刻が区間に入るノートだけを拾うので、開始済みのノートは鳴らない。再生の長さはミュートによらず全トラックから求める。Voice IDはRun ID、Note ID、ノートの開始tick、ループの周から衝突なく決める。開始tickを含めるのは、発音中のノートを再生ヘッドの先へ動かしたときに、消えていく元のvoiceと移動先のvoiceを別のものとして予約するためである。同じ周波数の重複音も別voiceとする。
+
+**先読み:** タイマーは先読みを起動する手段で、1回のcallbackを1拍と数えない。各voiceの開始・終了は音声側に予約する。初回区間では、開始ヘッドに重なっているノートを残りの時間だけ予約する。描画やGCでメインスレッドが止まっても、音声クロックと予約済みのvoiceは進み続ける。先読みを使い切った状態は異常ではなく、通知も停止もしない。停滞の間に開始時刻を過ぎたノートのうち、まだ終わっていないものは現在時刻から残りを鳴らし、終わったものは鳴らさない。
+
+先読み幅は、通常の停滞が音に表れない長さにする。先読みを待つと切替の反映が遅れるので、ミュートの解除とメトロノームの切替は現在時刻から計画済み区間の終端までへ直ちに反映する。先読みを使い切った時点の切替でも[第3.9節](spec.md#section-3-9)の結果は変えず、切替より前に開始したノートは鳴らさない。
+
+**再生中の編集([第3.12節](spec.md#section-3-12)):** ランタイムはスナップショットを公開するたびに、再生の計画の元になった `Project` と現在の `Project` の参照を比べ、ループの要求も値で比べる。どちらかが異なれば `retargetTransport` で計画と終端を作り直し、`overlappingVoices` と `staleVoiceCuts` で求めた差分だけを音声側へ渡す。`Run` は変えない。編集の経路は多いが、公開は全経路が通るので、ここを1つの入口にする。各編集コマンドから再生を呼ばない。ループの要求が同じで、`samePlaybackInput` が発音に関わる部分(PPQ、音律、トラック、ノート、テンポ、拍子)を同じと判定したときは、計画の元のスナップショットだけを差し替え、計画と音声の予約を作り直さない。調号だけの編集がこれに当たる。
+
+`staleVoiceCuts` の結果は次のとおりである。同じIDのvoiceは、同じノートが同じ開始tickの同じ周で鳴るものを指す。
+
+| `before` のvoice | `after` の同じIDのvoice | 結果 |
+| --- | --- | --- |
+| 開始前 | ない、または周波数・ベロシティ・開始・終了のいずれかが異なる | 現在時刻で切る。変更後のvoiceは予約し直す |
+| 開始前 | すべて同じ | 何もしない |
+| 開始済み | ない、または周波数が異なる | 現在時刻で切る |
+| 開始済み | 終了が早まる | 新しい終了時刻で切る |
+| 開始済み | その他 | 何もしない。延長とベロシティは次に鳴るときから効く |
+
+`retargetTransport` の保証は次のとおりである。
+
+- `tempoMap` の参照もループも変わらなければ基準を保つので、変わらないノートの予約時刻は完全に一致する。
+- `tempoMap` が変わったときは、現在の再生位置のtickを保ったまま基準を現在時刻へ置き直す。再生ヘッドは飛ばない。開始前のリード時間の間は基準の音声時刻を保つ。
+- ループの周は基準を置き直しても続けて数える(`firstPass`)。数え直すと、発音の残っている周とVoice IDが衝突するためである。
+- `requestedLoop` が現在のループと同じなら、再生位置によらずループを保つ。異なるときの入り方は `startTransport` と同じで、[第3.12節](spec.md#section-3-12)のとおりである。通り過ぎた後に同じ要求で作り直しても、再びループへは入らない。
+- `'whole-song'` は渡された `Project` からその都度範囲を求める。求めた範囲が現在と同じなら基準を保つ。範囲が変わり、再生位置が新しい終端以降なら、位置を始端へ移し、周を1つ進める。`startTransport` も開始位置が終端以降なら始端から始める。編集ヘッドは動かさない。
+- 始端より前のノートを除くのは、折り返した後の周だけである。基準から最初の区間は、`firstPass` が0でなくても、再生位置から新しい始端までのノートも鳴らす。
+
+**開始と停止:** 再生の開始と停止はジェスチャ、ステップ入力、試聴に触れない。再生の停止とプロジェクトの切替はRunを無効化し、予約済みの未来音も含めて解除する。古い非同期完了やタイマーはRun IDで無視する。再生開始直前の `ensureReady` 成功後にクロックを取得し、失敗時は停止のままとする。自然終端は最後のノート終端とし、空のProjectは停止状態を保つ。非表示タブ・失焦でジェスチャと再生を停止し、AudioContextのsuspendを検出しても停止する。
+
+**AudioPort:** `schedule` は同じRun/Voice IDの再送で多重発音しない。`cancelVoices` で開始前に切ったvoiceは、同じIDで予約し直せる。`cancelRun`、`stopAll`、`dispose` は冪等とする。`cancelRun` に未来の時刻を渡した後でも、より早い時刻で切り直せる。
+
+**試聴:** 独立Runのvoiceとして予約し、押している間鳴らす。長い上限の長さで予約し、離したときに止める。離した時点で下限の長さに達していなければ、達するまで鳴らす(`AuditionRequest` の `stop.mode = 'finish'`)。素早いクリックでも音高を確認できるようにするためである。キャンセルでは直ちに切る(`'cut'`)。下限まで鳴らしている音も、次の試聴・解放で切る。
+
+**契約テスト C07:** fake clockで、テンポの相互変換、持続音、区間境界、同時和音・同音重複、予約の重複防止、停止後の未来音の不発、再生初期化失敗、古いRunの無視、ミュートとソロ、先読みの停滞、ループ、`retargetTransport` の保証、`staleVoiceCuts` の全行を検証する。実ブラウザでは開始・終了・停止を短い音で確認し、メインスレッドを先読み幅より長く止めても再生が続くことを確認する。
+
+<a id="section-7-8"></a>
+### 7.8 project-json / FilePort: 情報を失わず保存する
+
+```ts
+declare function decodeProject(text: string): Result<ProjectLoad, ProjectLoadError>;
+declare function encodeProject(
+  project: Project,
+  trackViews: Readonly<Record<TrackId, TrackView>>
+): Result<string, ProjectSaveError>;
+
+interface FilePort {
+  open(kind: 'project' | 'midi'): Promise<Result<OpenedFile | null, FileError>>;
+  save(
+    file: SaveFile,
+    target: 'current' | 'new' | 'export'
+  ): Promise<Result<'saved' | 'cancelled', FileError>>;
+}
+interface AutosavePort {
+  read(): Promise<Result<AutosaveRecord | null, AutosaveError>>;
+  write(record: AutosaveRecord): Promise<Result<void, AutosaveError>>;
+  clear(): Promise<Result<void, AutosaveError>>;
+}
+```
+
+`ProjectLoad` はProject、`TrackView`、diagnostics、`OpenedFile` は名前と所有権を渡されたbytes、`SaveFile` は推奨名・MIME型・bytes。ファイルの選択・保存ダイアログとJSON/SMFの解釈を分離する。portはブラウザのFileやTauriのパスを公開型へ出さない。`target` の `current` は直前に開いた、または保存したファイルへの上書きで、`export` は保存先を覚えないMIDI書き出し用の保存である。上書きできない環境では `new` と同じに動く。新規作成とMIDI読み込みの後は保存先がないので、ランタイムが `new` を渡す。
+
+マスターの拡張子は `.tonnetz.json`。[第5節](spec.md#section-5)のProjectと `TrackView` を保存し、ノートの座標、基底と生成元の定義、音律、PPQ、トラック、ベロシティ、テンポ・拍子・調号を保持する。3つのマップは空配列と途中からの初指定をそのまま保存し、未指定区間へイベントを補わない。既定値の計算をしないので、`decodeProject` は初期値を受け取らない。描画設定と `TimelineDefaults` はマスターや自動保存のProjectへ格納しない。`TrackView` がないトラックは表示ON、ロックON、ミュートとソロOFFとして読む。周波数・ピッチクラス・描画座標・強調は再計算する。読込時に現在の表示Xからノートの代表元を取り直さず、保存された座標をそのまま復元する。形式のバージョンは必須とする。
+
+デコードは構文解析、バージョン判定、構造・参照整合性の検証を終えてからProjectを返す。現在のマスターは `formatVersion` と `schemaVersion` がともに `0` の形式だけを扱う([第1.1節](spec.md#section-1-1))。異なる `formatVersion` はUnknownVersion、現在の形式に合わないProjectはInvalidProjectとして拒否する。トラック色の有限値・範囲・読み取り専用の所有権も検証する。codecが扱える有効な音律と現在のUIが編集できる音律は別であり、applicationは編集能力を確認してから状態を置き換える。途中まで読み込んだProjectを現在の編集状態へ反映しない。
+
+読込成功時は新しいProjectとして置き換え、再生・ジェスチャを終了し、選択・履歴をリセットする。未保存の音楽編集があるときの置換はアプリ内で確認する。キャンセル・失敗時は現在のProjectを保持する。
+
+**契約テスト C08:** `decodeProject(encodeProject(p))` が座標・音律・IDを含めて元のProjectと意味的に一致し、`TrackView` も往復する。不正JSON、対応しないバージョン、参照切れ、必須データの欠損をcodecが拒否し、UI非対応音律の編集開始をapplicationが拒否する。失敗・キャンセル時に現在の編集状態が失われないことを、ファイルportをfakeにして検証する。転調と長調・短調の往復、自動保存からの復元、未指定と既定値の明示指定の区別も検証する。C12とE2Eでは、未指定のMIDIを読み込み、マスターへ保存・再読込してから書き出しても、3種類のメタイベントが増えないことを確かめる。
+
+<a id="section-7-9"></a>
+### 7.9 smf: MIDIファイルを交換する
+
+```ts
+declare function importMidi(bytes: Uint8Array, options: MidiImportOptions): Result<MidiImport, MidiImportError>;
+declare function exportMidi(project: Project, options: MidiExportOptions): Result<MidiExport, MidiExportError>;
+```
+
+`MidiImport` は新しいProjectとdiagnostics、`MidiExport` はbytesとdiagnostics。`MidiImportOptions` には採用する音楽空間、読込開始時にその基底と現在の表示設定から作った `RepresentativeProjection`、MIDIの基準、ID生成用の決定的なprefix、題名を明示的に渡す。音高の逆写像はpitchモジュールへ委譲する。同じbytes・optionsからは同じProjectを返すが、表示射影が変われば座標の異なる結果になり得る。`exportMidi` は非対応音高をエラーとする。`MidiExportOptions` は同音の重なりの方針 `overlap: 'reject' | 'truncate'` を持つ。ファイルメニューの書き出しは `truncate` を渡す。
+
+対応範囲は次のとおりである。
+
+- SMF format 0/1、PPQ方式。
+- ノート、ベロシティ、テンポ、拍子、調号、トラック名・チャンネルを扱う。読込は標準の12平均律Projectを新規作成する。
+- PPQとノートのtick位置を保持する。note-on velocity 0はnote-offとして扱う。同一トラック・チャンネル・音高に重なるnote-onはFIFOで対応付ける。
+- CC、Program Change、Pitch Bend、SysEx、メタイベント等はこのアプリの再生には使わないが、Projectに保持して書き出しで元の位置へ戻す。チャンネルイベントは対応する `Track.passthrough` へ、それ以外と対応するトラックがないものは `Project.conductorEvents` へ入れる。トラックのチャンネルを変えるとチャンネルイベントも追随する。ノートを動かしても保持イベントは動かない。種類と件数をdiagnosticsに出し、sustain等を再生しないため再生結果が変わる可能性も示す。書き出せない未知のイベントは無視して通知する。
+- 補正できるデータは読み込み、種類ごとの件数と最初の位置を警告のdiagnosticsに出す。長さ0のノートは1 tickにする。対応するnote-offのないノートは、そのSMFトラックの最後のイベントの時刻で閉じる(同じ時刻なら1 tick)。同じtickの異なるテンポ・拍子・調号はファイルの後の値を採る。これは実際の再生機の振る舞いに合わせた補正である。
+- RIFFで包んだRMID形式は、`data` チャンクのSMFを取り出して読む。
+- 構文を解析できないデータ、format 2、SMPTE時間方式、対応範囲外のPPQは読込エラーとする。
+- 書出しはformat 1とし、テンポ・拍子用トラックとノート用トラックを分ける。同tickでは同音のnote-offを次のnote-onより先に配置する。
+- MIDIには格子座標・基底・表示設定を格納しない。MIDI再読込で座標の完全一致は保証せず、[第4.4節](design.md#section-4-4)の代表座標を再構成する。
+- 同一チャンネル・同一音高の時間的な重複は、SMFでvoiceの対応を一意に表現できないため、`overlap: 'reject'` では拒否する。`truncate` では先のノートを次のノートの開始で切り詰めて書き出し、件数と最初の位置をdiagnosticsに出す。編集画面では重なりを許しているので、書き出しのたびに失敗しないようUIは `truncate` を使う。結合・別チャンネルへの展開は将来の明示的な変換方針とする。
+
+SMFトラックとチャンネルの組を編集トラックへ割り当て、チャンネルごとの役割を黙って混ぜない。全トラックを保持し、トラック一覧([第3.9節](spec.md#section-3-9))で表示と再生をトラックごとに切り替える。表示の切替は再生対象の変更とは別に扱う。読み込んだ曲の編集対象の初期値は打楽器でない先頭のトラックとする。GM打楽器チャンネルは音高入力と意味が異なるため、トネッツの分析・編集の対象外として画面で明示し、音高を持つトラックの表示に混ぜない。打楽器のデータは保持するが、簡易音源では再生対象外とし、その制限も表示する。
+
+**契約テスト C09:** format 0/1、複数トラック、異なるPPQ、テンポ変更、velocity 0、同tickの終了・開始、重複note-on、SMPTE拒否、補正と警告、RMIDの展開をfixtureで検証する。対応範囲の `export -> import` で音高・開始・長さ・ベロシティ・テンポ・拍子・調号が一致する。座標が失われるケースには必ずdiagnosticsがあり、非12平均律・範囲外音高を黙って丸めない。読込はC06・C07・C12と接続し、既存曲の読み込み、テンポ／拍子変化を含むシーク・再生、ヘッド上のノート集合と発光の一致も検証する。全調号、転調、同tickの競合、不正な調号の保持、調号の二重出力がないこと、テンポ・拍子・調号のそれぞれの未指定・途中からの初指定・tick 0の既定値の明示の往復も検証する。
+
+**調号とテンポ・拍子の交換:** 標準調号はKey Signatureメタイベント(`FF 59 02 sf mi`)で読み書きする。`sf` は−7〜7、`mi` は長調0・短調1とし、短調は自然短音階の所属音へ解釈する。テンポ・拍子と同じく曲全体で1本の `scaleMap` にし、format 1の書き出しではconductorトラックに置く。[SMF仕様の配布元](https://midi.org/standard-midi-files)、[採用ライブラリのイベント型](https://github.com/carter-thaxton/midi-file/blob/master/index.d.ts)
+
+SMFの読込・書出しはテンポ・拍子・調号の明示イベントだけを扱う。未指定時の値を導出する `TimelineDefaults` や、表示用のパレット・テーマをMIDI入出力へ渡さない。
+
+- 読込は全SMFトラックから集め、同tickならSMFトラック番号、トラック内イベント順の順に見て最後の有効値を採る。異なる値が競合したら件数と位置を通知する。tick 0にイベントがなくても補わない。指定がないマップは空配列、初指定が曲途中ならそのtickを先頭にする。未指定は不正データや読込補正ではないので通知しない。
+- 解釈済みの調号はpassthroughへ重複保持しない。不正な調号は元のイベントを保持して警告し、有効なスケールを置き換えない。
+- 書出しはProjectのマップにある明示イベントだけを出し、計算用区間を列挙しない。既定値と等しい明示イベントも書く。同じtickではテンポ、拍子、調号の順に置く。調号は `scaleMap` を正本とし、passthroughに残った有効な調号は書かない。
+- 一般音集合用の独自メタイベントは定義しない。Text等の未対応メタイベントは既存のpassthroughの契約で保持し、スケールとして解釈しない。
+
+<a id="section-7-10"></a>
+### 7.10 config / ConfigStoragePort: カスタマイズを境界化する
+
+混色再設計の部分は未実装。現在の実装状況は [plan.md第10.1節](plan.md#section-10-1) を参照。
+
+```ts
+declare function resolveConfig(defaults: AppConfig, userInput: unknown): ConfigResolution;
+declare function applyConfigPatch(config: AppConfig, patch: ConfigPatch): Result<AppConfig, readonly ConfigIssue[]>;
+interface ConfigStoragePort {
+  read(): Promise<Result<unknown, ConfigStorageError>>;
+  write(config: unknown): Promise<Result<void, ConfigStorageError>>;
+}
+declare function resolveAppearance(preferences: AppearancePreferences, presets: ThemePresets): ResolvedAppearance;
+declare function expandPitchClassPreset(preset: PitchClassPreset, params: PitchClassPresetParams): Result<PitchClassPalette, readonly ConfigIssue[]>;
+declare function resolveSurfaceStyle(input: SurfaceStyleInput, target: 'keyboard' | 'tonnetz', appearance: ResolvedAppearance): Result<SurfaceStyle, StyleError>;
+declare function resolveNoteStyle(input: NoteStyleInput, appearance: ResolvedAppearance): Result<NoteStyle, StyleError>;
+declare function resolveGlowStyle(input: GlowStyleInput, appearance: ResolvedAppearance): Result<GlowStyle, StyleError>;
+declare function resolveRowStyle(input: SurfaceStyleInput, appearance: ResolvedAppearance): Result<RowStyle, StyleError>;
+declare function resolveTrackColor(track: Pick<Track, 'colorIndex' | 'color'>, theme: ThemeConfig): Result<OklchValue, StyleError>;
+declare function resolveAppearanceProfile(id: AppearanceProfileId, profiles: AppearanceProfiles): Result<AppearanceProfile, readonly ConfigIssue[]>;
+```
+
+AppConfigは版、UserPreferences、AppearancePreferences、キーマップを持つ。起動は不正項目を既定へ補完して通知し、更新はパッチ全体を原子的に検証する。保存失敗でも現在の有効な設定で編集できる。配色はapplication/config、スケールの意味はcore/pitch・timelineに置き、配色の設定からProjectを変えない。
+
+対象別の設定と計算順は[第8.4節](design.md#section-8-4)。`SurfaceStyleInput` はピッチクラスと所属、NoteStyleInputはそれらに解決済みtrackColor・velocity・selected・previewを加える。GlowStyleInputはピッチクラス・所属・解決済みtrackColor・velocity・level(preview/active/selected)を持つ。velocityは1〜127の入力とし、鍵盤・トネッツ・通常背景には渡さない。NoteStyleはfill/outline/label/opacity、GlowStyleはfill/label/opacity/backgroundOpacity、SurfaceStyleはfill/label/opacity、RowStyleはfill/opacityを持つ。塗りのalphaはfillに含め、opacity DTOへ重ねて計上しない。描画時にfill.alphaと対象opacity、さらにpreview/発光段階opacityを各1回適用する。StyleError.codeはInvalidPitchClass/InvalidColor/InvalidStyleInputを区別する。色計算は純粋でDOM・SVG・CSSに依存しない。D/Fは計算上の中間色で、DOM/SVG層は追加しない。
+
+設定の保存版は `0` とし、版の運用は[第1.1節](spec.md#section-1-1)に従う。今回の再設計でも版を上げず、旧版からのmigrationは追加しない。`version: 0` の現在のフィールドだけを読み、欠損項目は既定値で補う。不正項目は該当する検証単位を既定値へ戻し、未知キーは無視してdiagnosticsへ記録する。版が欠けている場合や `0` 以外の場合は設定全体を既定値へ戻し、UnknownVersionを通知する。更新パッチは現在の型で検証し、不正値や未知キーがあれば全体を拒否する。ThemeOverrides.partColorsなどの部分パッチは指定した葉だけを更新して兄弟を保ち、VelocityPreferencesのbaseまたはsound片方だけの更新も他方を保つ。P3B・P3Cの追加も同じ版の運用と検証経路を使う。
+
+**契約テスト C10:** 対象別の独立性、未参照12色の描画不変、基調色・カスタム単色・none/track/PCの色源、4通りのvelocity checkbox状態、各強度の端点と2段混色・両テーマへの追随、none選択時の音強度とcheckbox保持、対象別の所属変調、alpha混色と透明色の非漏出・透明端点、共通発光の色と面/背景の不透明度、欠損項目の補完、非有限値・不正な形・未知キー・パッチ原子性と兄弟保持、対応しない版の既定値復帰、全体/単体プリセットの範囲、再起動後の復元、深くfreezeした入力の不変を保証する。独立した数学的期待値で検証し、2段の合成済み色を背景フェードへ変換しないことも確認する。既存のキーマップ・一般設定の契約を保つ。
+
+<a id="section-7-11"></a>
+### 7.11 MidiInputPort / step-input: 外部デバイスから入力する
+
+```ts
+interface MidiInputPort {
+  listDevices(): Promise<Result<readonly MidiDeviceInfo[], MidiDeviceError>>;
+  connect(deviceId: string): Promise<Result<void, MidiDeviceError>>;
+  subscribe(listener: (event: MidiInputEvent) => void): () => void;
+  disconnect(): void;
+}
+declare function reduceStepInput(state: StepInputState, event: MidiInputEvent, context: StepInputContext): StepInputTransition;
+```
+
+非対応と許可の拒否は `MidiDeviceError` の `code` で区別する。Web MIDIの非対応や拒否はファイル編集を妨げない。アプリ起動だけで接続許可を要求せず、デバイス入力の有効化から開始する。
+
+`MidiInputEvent` はデバイスID・チャンネル・ノート・ベロシティ・受信時刻を持つ正規化したnote-on/off、接続喪失。デバイスからの入力はステップ入力である。入力後の編集ヘッドが「始点に残す」のときは同じヘッドにグリッド1セルの長さで入力し、「終点に移動」のときは最初のnote-onから全鍵を離すまでを1和音として、最後のnote-offで一度だけヘッドを進める。どちらの設定でも、全鍵を離した時点で和音を1回の編集として確定する。押している間は半発光で示す。
+
+`StepInputContext` に対象トラック・編集ヘッド・音律・設定・ID供給値を渡す。受信時刻を楽曲のtickへ暗黙に変換しない。接続喪失・切断・入力後の編集ヘッドの設定変更では保持状態と試聴を解除する。再生の開始と停止では解除しない。生MIDIバイトをapplicationへ漏らさない。
+
+**契約テスト C11:** velocity 0、和音、同音再打鍵、チャンネル分離、接続喪失、全鍵解放時の一度だけの前進、許可拒否・未対応をfake入力で検証する。実機接続は別途手動チェックとして残す。
+
+<a id="section-7-12"></a>
+### 7.12 runtime: 組み立てとライフサイクル
+
+```ts
+interface EditorController {
+  getSnapshot(): AppSnapshot;
+  subscribe(listener: () => void): () => void;
+  dispatch(intent: EditorIntent): void;
+  dispose(): void;
+}
+interface TimerPort {
+  every(intervalMs: number, callback: () => void): () => void;
+  after(delayMs: number, callback: () => void): () => void;
+  onFrame(callback: () => void): () => void;
+}
+declare function createEditor(initial: EditorInitialState, ports: EditorPorts): EditorController;
+```
+
+`EditorPorts` は音声・タイマー・ファイル・自動保存・設定・MIDI入力のport、JSONとSMFのcodec、ID生成をまとめた注入対象。`EditorIntent` はジェスチャ、編集、シーク、再生・停止、Undo/Redo、表示・設定変更、読込・保存を区別した意味的な要求で、ポインタの要求はボタンと修飾キーも持つ。`AppSnapshot` は不変のEditorState、描画用のScene、有効な配色、編集ヘッドの位置のテンポ・拍子・調号、再生・ジェスチャ・読込の状態、Undo/Redoの可否、未保存の有無、確認待ち、通知を持つ。ジェスチャ中はSceneのヘッドだけが動き、EditorStateの編集ヘッドは確定まで変わらない。クリップボードはランタイムの状態で、スナップショットには貼り付けの可否と、ロックの解除の確認待ちだけを出す。確認の結果は意図として受け取る。
+
+`getSnapshot` は更新がない間は同じ参照を返す。購読解除は以後の通知を止める。`dispose` はタイマー・購読・予約音・試聴をすべて解除し、冪等とする。古い読込結果や再生開始結果で新しい状態を上書きしない。
+
+ランタイムは可変の現在値を所有するが、過去のsnapshotを書き換えない。UIの再マウントやReact Strict Modeで音源・購読が二重起動しないライフサイクルにする。
+
+**契約テスト C12:** subscribe/unsubscribe、snapshot参照の安定、失敗通知、dispose後の無通知・無発音、古い非同期結果の破棄、連続する再生・停止・読込の順序をfake portで検証する。試聴、ジェスチャ中のヘッド、再生中の編集([第3.12節](spec.md#section-3-12)の表の各行)、トラックの切替([第3.9節](spec.md#section-3-9))、クリップボード、キーボードでの編集、未保存の判定を、ランタイムの操作列で確認する。テンポ・拍子・調号について、[第3.14節](spec.md#section-3-14)の通常編集・削除・明示追加と表示値・ボタン状態の一致、表示値を変えない操作の無変更、入力・過去snapshotの不変性とUndo/Redoを保証する。配色の更新・保存・失敗時の継続・連続更新の保存順、配色と調号の更新で再生の予約を作り直さないことも確認する。
+
+配色の更新要求とスケールの編集要求は別の意図にする。compositionから `TimelineDefaults` を注入し、照会・Scene・編集・transportへ同じ値を渡す。ツールバーの表示値と実際の変化点の有無を区別し、表示・シーク・再生・無変更の失焦ではProject・履歴・未保存状態を変えない。スナップショットのテンポ・拍子・調号は、ヘッドと厳密に同じtickに明示イベントがあるか(`hasPoint`)と、ヘッド以前に明示イベントがあり削除できるか(`isChangePoint`)を持つ。直前のイベントより後では `hasPoint: false` と `isChangePoint: true` が両立し、追加と削除の両方を使える。未来のイベントしかなければ両者ともfalseとする。値の照会は3種類とも編集ヘッドのtickを使い、小節線へ丸めない。既存の `set-*-at-head` は通常編集、`add-*-point-at-head` は明示追加、`delete-*-at-head` は直前の削除として扱い、公開意図とDTOの形は保つ。配色の更新は `applyConfigPatch` を通して保存し、Projectと履歴に触れない。P3B・P3Cも同じ設定の検証・保存経路へ接続し、書込失敗時の編集継続、連続更新の保存順、再起動後の復元を検証する。

@@ -1,4 +1,4 @@
-import { err, makeAudioSeconds, ok } from '../../core/model';
+import { err, makeAudioSeconds, ok, VELOCITY_MAX } from '../../core/model';
 import type { AudioSeconds, RunId, VoiceId } from '../../core/model';
 import type { AudioError, AudioPort, VoicePlan } from '../../ports';
 
@@ -128,7 +128,7 @@ export function createWebAudioPort(
       startsAt: startAt,
       cancelAt: null,
     };
-    const peak = plan.velocity / 127;
+    const peak = plan.velocity / VELOCITY_MAX;
     const attackEnd = Math.min(
       startAt + Math.max(config.attackSeconds, 0),
       plan.endsAt,
