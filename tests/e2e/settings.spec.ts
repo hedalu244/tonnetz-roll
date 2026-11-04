@@ -44,6 +44,56 @@ test('restores the editing head preference and grid after reload', async ({
   await expect(page.getByLabel('スナップ間隔')).toHaveValue('0.5');
 });
 
+test('restores keymap, palette, and general preferences after reload', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await page.getByTestId('keymap-open').click();
+  const keymap = page.getByRole('dialog', { name: 'キーマップ設定' });
+  await keymap
+    .locator('[data-command="toggle-snap"]')
+    .getByRole('button', { name: '追加' })
+    .click();
+  await keymap.getByRole('button', { name: '取得開始' }).click();
+  await page.keyboard.press('z');
+  await keymap.getByRole('button', { name: '確定' }).click();
+  await keymap.getByRole('button', { name: '閉じる' }).last().click();
+
+  await page.getByRole('button', { name: '配色' }).click();
+  const appearance = page.getByRole('dialog', { name: '配色', exact: true });
+  await appearance.getByLabel('音の配色').selectOption('pitch-class');
+  await appearance.getByRole('button', { name: '閉じる' }).click();
+
+  await page.getByTitle('ノートを入力した後の編集ヘッドの位置').click();
+  await page.getByLabel('スナップ間隔').selectOption('0.5');
+  await expect
+    .poll(async () =>
+      page.evaluate(() => localStorage.getItem('tonnetz-roll.settings')),
+    )
+    .toContain('z');
+  await page.reload();
+
+  await page.getByTestId('keymap-open').click();
+  await expect(
+    page.locator('[data-command="toggle-snap"] kbd').last(),
+  ).toHaveText('z');
+  await page
+    .getByRole('dialog', { name: 'キーマップ設定' })
+    .getByRole('button', { name: '閉じる' })
+    .last()
+    .click();
+  await expect(
+    page.getByTitle('ノートを入力した後の編集ヘッドの位置'),
+  ).toContainText('終点に移動');
+  await expect(page.getByLabel('スナップ間隔')).toHaveValue('0.5');
+  await page.getByRole('button', { name: '配色' }).click();
+  await expect(
+    page
+      .getByRole('dialog', { name: '配色', exact: true })
+      .getByLabel('音の配色'),
+  ).toHaveValue('pitch-class');
+});
+
 test('opens keymap settings and assigns Escape after explicit capture', async ({
   page,
 }) => {
@@ -85,10 +135,16 @@ test('adds, replaces, and removes a keymap binding', async ({ page }) => {
   await expect(row.locator('kbd').last()).toHaveText('z');
   const snap = page.getByRole('button', { name: /^スナップ:/ });
   const wasOn = (await snap.getAttribute('aria-pressed')) === 'true';
-  await page.getByRole('img', { name: 'Tonnetz Roll エディタ' }).focus();
+  const editor = page.getByRole('img', { name: 'Tonnetz Roll エディタ' });
+  await editor.focus();
+  await page.keyboard.press('z');
+  await expect(snap).toHaveAttribute('aria-pressed', String(wasOn));
+  await dialog.getByRole('button', { name: '閉じる' }).last().click();
+  await editor.focus();
   await page.keyboard.press('z');
   await expect(snap).toHaveAttribute('aria-pressed', String(!wasOn));
 
+  await page.getByTestId('keymap-open').click();
   await row.getByRole('button', { name: 'zを置換' }).click();
   await dialog.getByRole('button', { name: '取得開始' }).click();
   await page.keyboard.press('x');
@@ -98,6 +154,71 @@ test('adds, replaces, and removes a keymap binding', async ({ page }) => {
 
   await row.getByRole('button', { name: 'スナップ切替のxを削除' }).click();
   await expect(row.locator('kbd')).toHaveCount(1);
+});
+
+test('captures and runs a shifted symbol binding', async ({ page }) => {
+  await setKeymap(page, { 'toggle-snap': [] });
+  await page.goto('/');
+  await page.getByTestId('keymap-open').click();
+  const dialog = page.getByRole('dialog', { name: 'キーマップ設定' });
+  const row = dialog.locator('[data-command="toggle-snap"]');
+  await row.getByRole('button', { name: '追加' }).click();
+  await dialog.getByRole('button', { name: '取得開始' }).click();
+  await page.evaluate(() => {
+    document.activeElement?.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: '!',
+        code: 'Digit1',
+        shiftKey: true,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+  });
+  await expect(dialog.locator('.keymap-capture kbd')).toHaveText('Shift+!');
+  await dialog.getByRole('button', { name: '確定' }).click();
+  await expect(row.locator('kbd').last()).toHaveText('Shift+!');
+  await dialog.getByRole('button', { name: '閉じる' }).last().click();
+
+  const editor = page.getByRole('img', { name: 'Tonnetz Roll エディタ' });
+  const snap = page.getByRole('button', { name: /^スナップ:/ });
+  const before = await snap.getAttribute('aria-pressed');
+  await editor.focus();
+  await page.evaluate(() => {
+    document.activeElement?.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: '!',
+        code: 'Digit1',
+        shiftKey: true,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+  });
+  await expect(snap).toHaveAttribute('aria-pressed', String(before !== 'true'));
+});
+
+test('Escape closes local dialogs after the cancel shortcut is unassigned', async ({
+  page,
+}) => {
+  await setKeymap(page, { cancel: [] });
+  await page.goto('/');
+  await page.getByTestId('keymap-open').click();
+  const keymap = page.getByRole('dialog', { name: 'キーマップ設定' });
+  await page.keyboard.press('Escape');
+  await expect(keymap).not.toBeVisible();
+
+  await page.getByRole('button', { name: '配色' }).click();
+  const appearance = page.getByRole('dialog', { name: '配色', exact: true });
+  await appearance.getByLabel('テーマ', { exact: true }).selectOption('custom');
+  await appearance
+    .getByRole('button', { name: '背景 の色を選ぶ', exact: true })
+    .click();
+  const picker = appearance.getByRole('dialog', { name: '背景 の色選択' });
+  await expect(picker).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(picker).not.toBeVisible();
+  await expect(appearance).toBeVisible();
 });
 
 test('replaces only the selected binding among multiple bindings', async ({
@@ -285,6 +406,23 @@ test('restores one command and the whole keymap without overwriting unrelated bi
   await expect(
     dialog.locator('[data-command="move-selection-to-edit-track"]'),
   ).toContainText('割り当てなし');
+  const moveSelection = dialog.locator(
+    '[data-command="move-selection-to-edit-track"]',
+  );
+  await moveSelection.getByRole('button', { name: '追加' }).click();
+  await dialog.getByRole('button', { name: '取得開始' }).click();
+  await page.evaluate(() => {
+    document.activeElement?.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: 'F12',
+        code: 'F12',
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+  });
+  await dialog.getByRole('button', { name: '確定' }).click();
+  await expect(moveSelection.locator('kbd')).toHaveText('F12');
   await dialog
     .locator('[data-command="toggle-snap"]')
     .getByRole('button', { name: '既定に戻す' })
@@ -397,6 +535,54 @@ test('capture supports Tab and Space and ignores keyboard cancellation', async (
   await expect(dialog).toBeVisible();
 });
 
+test('capture ignores composing, AltGraph, modifier-only, and dead keys', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await page.getByTestId('keymap-open').click();
+  const dialog = page.getByRole('dialog', { name: 'キーマップ設定' });
+  const row = dialog.locator('[data-command="move-selection-to-edit-track"]');
+  await expect(row.locator('kbd')).toHaveCount(0);
+  await row.getByRole('button', { name: '追加' }).click();
+  await dialog.getByRole('button', { name: '取得開始' }).click();
+  const candidate = dialog.locator('.keymap-capture kbd');
+  const dispatchIgnoredKey = async (
+    key: string,
+    options: { isComposing?: boolean; altGraph?: boolean; shiftKey?: boolean },
+  ) =>
+    page.evaluate(
+      ({ eventKey, eventOptions }) => {
+        const event = new KeyboardEvent('keydown', {
+          key: eventKey,
+          bubbles: true,
+          cancelable: true,
+          isComposing: eventOptions.isComposing ?? false,
+          shiftKey: eventOptions.shiftKey ?? false,
+        });
+        Object.defineProperty(event, 'getModifierState', {
+          value: (modifier: string) =>
+            modifier === 'AltGraph' && eventOptions.altGraph === true,
+        });
+        document.activeElement?.dispatchEvent(event);
+      },
+      { eventKey: key, eventOptions: options },
+    );
+
+  await dispatchIgnoredKey('x', { isComposing: true });
+  await expect(candidate).toHaveCount(0);
+  await dispatchIgnoredKey('x', { altGraph: true });
+  await expect(candidate).toHaveCount(0);
+  await dispatchIgnoredKey('Shift', { shiftKey: true });
+  await expect(candidate).toHaveCount(0);
+  await dispatchIgnoredKey('Dead', {});
+  await expect(candidate).toHaveCount(0);
+
+  await page.keyboard.press('z');
+  await expect(candidate).toHaveText('z');
+  await dialog.getByRole('button', { name: '確定' }).click();
+  await expect(row.locator('kbd')).toHaveText('z');
+});
+
 test('capture cancellation requires a mouse click and focus loss resumes capture', async ({
   page,
 }) => {
@@ -413,11 +599,59 @@ test('capture cancellation requires a mouse click and focus loss resumes capture
   await expect(dialog.getByText('キーを押してください')).toBeVisible();
   await dialog.getByRole('button', { name: 'キー取得中' }).focus();
   await page.evaluate(() => window.dispatchEvent(new Event('blur')));
-  await expect(dialog.getByText('キー取得を再開しています')).toBeVisible();
+  await expect(dialog.getByText('キー取得を一時停止しています')).toBeVisible();
   await page.evaluate(() => window.dispatchEvent(new Event('focus')));
   await expect(dialog.getByText('キーを押してください')).toBeVisible();
   await dialog.getByRole('button', { name: 'キャンセル', exact: true }).click();
   await expect(dialog.getByText('キー取得を開始してください')).toHaveCount(0);
+});
+
+test('a fresh key press after focus loss is not consumed as a held key', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await page.getByTestId('keymap-open').click();
+  const dialog = page.getByRole('dialog', { name: 'キーマップ設定' });
+  await dialog
+    .locator('[data-command="toggle-snap"]')
+    .getByRole('button', { name: '追加' })
+    .click();
+  await dialog.getByRole('button', { name: '取得開始' }).click();
+  await expect(dialog.getByText('キーを押してください')).toBeVisible();
+  await page.evaluate(() => {
+    document.activeElement?.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: 'x',
+        code: 'KeyX',
+        bubbles: true,
+        cancelable: true,
+        repeat: true,
+      }),
+    );
+  });
+  await page.evaluate(() => window.dispatchEvent(new Event('blur')));
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await expect(dialog.getByText('キーを押してください')).toBeVisible();
+  await page.evaluate(() => {
+    const event = new KeyboardEvent('keydown', {
+      key: 'x',
+      code: 'KeyX',
+      bubbles: true,
+      cancelable: true,
+    });
+    document.activeElement?.dispatchEvent(event);
+    document.activeElement?.dispatchEvent(
+      new KeyboardEvent('keyup', {
+        key: 'x',
+        code: 'KeyX',
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+  });
+  await expect(dialog.getByText('キー取得を開始してください')).toHaveCount(0);
+  await expect(dialog.getByText('候補を確認してください')).toBeVisible();
+  await expect(dialog.locator('.keymap-capture kbd')).toHaveText('x');
 });
 
 test('consumes a held candidate key through confirmation and dialog close', async ({

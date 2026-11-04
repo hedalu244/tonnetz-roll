@@ -205,9 +205,9 @@ declare function resolveShortcut(chord: KeyChord, context: ShortcutContext, keym
 
 ノートのコマンド(`transposeNotes`、`shiftNotes`、`resizeNoteEnds`、`duplicateNotes`、`pasteNotes`、`quantizeNotes`、`splitNotesAt`、`joinNotes`、`moveNotesToTrack`、`changeNoteVelocity`)は純粋関数で、`GestureCommit` を返す。変化がなければ `null` を返す。
 
-キーバインドはキーから直接ノートを操作せず、`delete-selection`、`undo`、`seek-next-grid` 等の `ShortcutCommand` へ変換する。[第3.6節](spec.md#section-3-6)のキーをそれぞれコマンドにする。コマンドの解決は再生状態を見ない。テキスト入力・IME変換中は編集ショートカットを実行しない。開いているダイアログの中に焦点があるときも実行しない。ダイアログのボタンでSpaceを押して再生が始まるようなことを防ぐためである。
+キーバインドはキーから直接ノートを操作せず、`delete-selection`、`undo`、`seek-next-grid` 等の `ShortcutCommand` へ変換する。[第3.6節](spec.md#section-3-6)のキーをそれぞれコマンドにする。コマンドの解決は再生状態を見ない。テキスト入力・IME変換中は編集ショートカットを実行しない。ダイアログが開いている間も実行せず、操作後に焦点がbodyへ戻った場合も同じように抑止する。ダイアログのボタンでSpaceを押したり、キーの候補を確定したりした後に背後の編集や再生が動くことを防ぐためである。
 
-P3Bでの補足(未実装): `KeyChord` の意味と同値判定、キー収集、ローカルなUI操作の優先、コマンド単位のキーリピート方針は[第8.5節](design.md#section-8-5)に従う。設定と解決で同じ正規化を使い、割当を変えても `ShortcutContext` による抑止を迂回しない。ジェスチャ中に許すコマンドは既存どおり `cancel` と `toggle-playback` だけで、ヘッドのスクラブ中はランタイムの既存制約も保つ。
+P3Bでの補足: `KeyChord` の意味と同値判定、キー収集、ローカルなUI操作の優先、コマンド単位のキーリピート方針は[第8.5節](design.md#section-8-5)に従う。設定と解決で同じ正規化を使い、割当を変えても `ShortcutContext` による抑止を迂回しない。ジェスチャ中に許すコマンドは既存どおり `cancel` と `toggle-playback` だけで、ヘッドのスクラブ中はランタイムの既存制約も保つ。
 
 **契約テスト C05:** 操作列で、入力後の編集ヘッドの2つの設定と入力元の組み合わせ、座標とヘッドの固定、領域外へのドラッグ、最後のmove欠落、縦ずれ、別pointerの無視、二重end、全キャンセル経路を確認する。move回数にかかわらず確定は最大1回、キャンセルは0回とする。入力元が異なっても同じ音高・ヘッド・長さなら音高・時間の編集結果は一致し、トネッツ入力固有の座標は保持する。ノートの編集、範囲選択、時間軸のドラッグ、ベロシティの先端とカーブは[第3.3節](spec.md#section-3-3)、[第3.6節](spec.md#section-3-6)、[第3.13節](spec.md#section-3-13)のとおりに確認する。性質テストでは、カーブの線分を途中で分割しても結果が1以内で一致すること、跨いでいない棒の値が変わらないことを確認する。
 
@@ -473,11 +473,11 @@ AppConfigは版、UserPreferences、AppearancePreferences、キーマップを�
 
 設定の保存版は `0` とし、版の運用は[第1.1節](spec.md#section-1-1)に従う。`version: 0` の現在のフィールドだけを読み、欠損項目は既定値で補う。不正項目は該当する検証単位を既定値へ戻し、未知キーは無視してdiagnosticsへ記録する。版が欠けている場合や `0` 以外の場合は設定全体を既定値へ戻し、UnknownVersionを通知する。更新パッチは現在の型で検証し、不正値や未知キーがあれば全体を拒否する。ThemeOverrides.partColorsなどの部分パッチは指定した葉だけを更新して兄弟を保ち、VelocityPreferencesのbaseまたはsound片方だけの更新も他方を保つ。P3B・P3Cも同じ版の運用と検証経路を使う。
 
-P3Bのキーマップ契約(未実装): `Keymap` は `Readonly<Record<ShortcutCommand, readonly KeyChord[]>>` を保ち、`ConfigPatch.keymap` は指定したコマンドの配列だけを置き換える。空配列を欠損として補完しない。同一コマンド内の同値なキーは重複を除き、異なるコマンド間の同値なキーは `ConflictingKey`、登録できないキーや不正な形は `InvalidValue` とする。未知項目は既存の `UnknownKey` で扱う。読込時は不正なコマンドの割当を組込み既定へ補完し、補完で生じた競合も解消して通知する。更新時は競合の解除・再割当・既定値復帰をパッチ全体の最終形で検証し、失敗なら有効値を保つ。競合先の表示には同じ同値判定で得たキーとすべての競合コマンドを使う。
+P3Bのキーマップ契約: `Keymap` は `Readonly<Record<ShortcutCommand, readonly KeyChord[]>>` を保ち、`ConfigPatch.keymap` は指定したコマンドの配列だけを置き換える。空配列を欠損として補完しない。同一コマンド内の同値なキーは重複を除き、異なるコマンド間の同値なキーは `ConflictingKey`、登録できないキーや不正な形は `InvalidValue` とする。未知項目は既存の `UnknownKey` で扱う。読込時は不正なコマンドの割当を組込み既定へ補完し、補完で生じた競合も解消して通知する。更新時は競合の解除・再割当・既定値復帰をパッチ全体の最終形で検証し、失敗なら有効値を保つ。競合先の表示には同じ同値判定で得たキーとすべての競合コマンドを使う。
 
 **契約テスト C10:** 対象別の独立性、未参照12色の描画不変、基調色・カスタム単色・none/track/PCの色源、4通りのvelocity checkbox状態、各強度の端点と2段混色・両テーマへの追随、none選択時の音強度とcheckbox保持、対象別の所属変調、alpha混色と透明色の非漏出・透明端点、共通発光の色と面/背景の不透明度、欠損項目の補完、非有限値・不正な形・未知キー・パッチ原子性と兄弟保持、対応しない版の既定値復帰、全体/単体プリセットの範囲、再起動後の復元、深くfreezeした入力の不変を保証する。独立した数学的期待値で検証し、2段の合成済み色を背景フェードへ変換しないことも確認する。既存のキーマップ・一般設定の契約を保つ。
 
-P3Bではキーの正規化と不正値、重複の除去、欠損と割当解除の区別、競合パッチの拒否、原子的な割当交換と競合キーだけの解除、コマンド単位/全体の既定値復帰、配色・一般設定の保持をC10へ追加する。
+P3BのC10では、キーの正規化と不正値、重複の除去、欠損と割当解除の区別、競合パッチの拒否、原子的な割当交換と競合キーだけの解除、コマンド単位/全体の既定値復帰、配色・一般設定の保持を保証する。
 
 <a id="section-7-11"></a>
 ### 7.11 MidiInputPort / step-input: 外部デバイスから入力する
@@ -520,7 +520,7 @@ declare function createEditor(initial: EditorInitialState, ports: EditorPorts): 
 
 `EditorPorts` は音声・タイマー・ファイル・自動保存・設定・MIDI入力のport、JSONとSMFのcodec、ID生成をまとめた注入対象。`EditorIntent` はジェスチャ、編集、シーク、再生・停止、Undo/Redo、表示・設定変更、読込・保存を区別した意味的な要求で、ポインタの要求はボタンと修飾キーも持つ。`AppSnapshot` は不変のEditorState、描画用のScene、有効な配色、編集ヘッドの位置のテンポ・拍子・調号、再生・ジェスチャ・読込の状態、Undo/Redoの可否、未保存の有無、確認待ち、通知を持つ。ジェスチャ中はSceneのヘッドだけが動き、EditorStateの編集ヘッドは確定まで変わらない。クリップボードはランタイムの状態で、スナップショットには貼り付けの可否と、ロックの解除の確認待ちだけを出す。確認の結果は意図として受け取る。
 
-P3Bで変更する公開DTO(未実装): `EditorIntent` に `Readonly<{ type: 'update-keymap'; patch: Partial<Keymap> }>`、`AppSnapshot` に `keymap: Keymap` を追加し、重複した `InteractionConfig.keymap` は削除する。ランタイムが設定を検証・反映し、UIはsnapshotの現在値で表示とショートカット解決を行う。`resolveShortcut` と設定保存portのシグネチャは変更しない。組込み既定値はcompositionから復帰操作用に注入する。
+P3Bで追加した公開DTO: `EditorIntent` は `Readonly<{ type: 'update-keymap'; patch: Partial<Keymap> }>` を受け取り、`AppSnapshot` は `keymap: Keymap` を公開する。重複した `InteractionConfig.keymap` はなく、ランタイムが設定を検証・反映し、UIはsnapshotの現在値で表示とショートカット解決を行う。`resolveShortcut` と設定保存portのシグネチャは変更しない。組込み既定値はcompositionから復帰操作用に注入する。
 
 `getSnapshot` は更新がない間は同じ参照を返す。購読解除は以後の通知を止める。`dispose` はタイマー・購読・予約音・試聴をすべて解除し、冪等とする。古い読込結果や再生開始結果で新しい状態を上書きしない。
 

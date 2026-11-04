@@ -74,8 +74,13 @@ export function KeymapDialog({
   useEffect(() => {
     const down = (event: KeyboardEvent) => {
       if (event.code && consumed.current.has(event.code)) {
-        event.preventDefault();
-        event.stopPropagation();
+        if (!event.repeat) {
+          consumed.current.delete(event.code);
+        } else {
+          event.preventDefault();
+          event.stopPropagation();
+          return;
+        }
       }
     };
     const up = (event: KeyboardEvent) => {
@@ -132,9 +137,13 @@ export function KeymapDialog({
   useEffect(() => {
     const down = (event: KeyboardEvent) => {
       if (event.code && consumed.current.has(event.code)) {
-        event.preventDefault();
-        event.stopPropagation();
-        return;
+        if (!event.repeat) {
+          consumed.current.delete(event.code);
+        } else {
+          event.preventDefault();
+          event.stopPropagation();
+          return;
+        }
       }
       if (!open || !dialog.current?.open || target === null || phase === 'idle')
         return;
@@ -391,7 +400,7 @@ export function KeymapDialog({
             {phase === 'collect'
               ? 'キーを押してください'
               : phase === 'paused'
-                ? 'キー取得を再開しています'
+                ? 'キー取得を一時停止しています'
                 : phase === 'candidate'
                   ? '候補を確認してください'
                   : 'キー取得を開始してください'}

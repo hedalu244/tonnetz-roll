@@ -47,6 +47,7 @@ export function useShortcuts({
             null)
       )
         return;
+      if (document.querySelector('dialog[open]') !== null) return;
       if (gestureActive && event.key === 'Alt') {
         event.preventDefault();
         return;
