@@ -20,7 +20,7 @@
 
 ## 2. ランタイムの現在値と即時反映
 
-状態: 依頼準備済み。
+状態: 完了。主担当が現在値の所有・参照保持・保存キュー・再生予約の不変をレビュー済み。
 
 依頼: `EditorIntent` に `update-keymap` と `patch: Partial<Keymap>`、`AppSnapshot` に `keymap: Keymap` を追加し、既存の設定検証と保存キューへ接続してください。まだ設定画面は作りません。
 
@@ -32,7 +32,7 @@
 
 ## 3. 通常ショートカットのフォーカスとリピート
 
-状態: タスク2待ち。
+状態: 依頼準備済み。
 
 依頼: `useShortcuts` と編集面のフォーカスを設計第8.5節に揃え、保存済みカスタム割当を使うE2Eで実際の動作を確認してください。設定画面はまだ作りません。
 
@@ -75,3 +75,5 @@
 - 設計文書: `0469d0c`。`git diff --check` と相対リンク94件を確認済み。既存のC05-shortcut/C10-config/C12-settingsは3ファイル50件通過。
 - 詳細設計とこの依頼文: 主担当が準備。各タスクの実装開始前に現在のコードと依頼文を照合し、必要なら依頼を補足する。
 - タスク1: Lunaの実装をレビューし、大小文字の照合範囲とUnicode空白の扱い、競合・空配列のテスト、入力のfreezeを修正。`npm run typecheck`、`npm run lint`、`npm run test:interaction` 113件、`npm run test:appearance` 192件が通過。主担当のC05-shortcut/C10-config再検査46件と `git diff --check` も通過。
+- タスク1コミット: `08fd044`。
+- タスク2: Lunaの実装をレビューし、同値更新でsnapshot全体の参照と購読通知を保つテストを補強。`npm run typecheck`、`npm run lint`、`npm run test:runtime` 272件、補強後のC12-settings 14件が通過。主担当のdefaults 7件、settings/smokeのE2E 2件、`git diff --check` も通過。

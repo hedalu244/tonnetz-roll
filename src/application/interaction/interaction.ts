@@ -283,6 +283,7 @@ export type ShortcutContext = Readonly<{
 
 export type EditorIntent =
   | Readonly<{ type: 'update-appearance'; patch: AppearancePatch }>
+  | Readonly<{ type: 'update-keymap'; patch: Partial<Keymap> }>
   | Readonly<{ type: 'set-tempo-at-head'; bpm: number }>
   | Readonly<{ type: 'delete-tempo-at-head' }>
   | Readonly<{ type: 'add-tempo-point-at-head' }>
@@ -392,6 +393,7 @@ export type AppSnapshot = Readonly<{
   editor: EditorState;
   scene: EditorScene;
   appearance: ResolvedAppearance;
+  keymap: Keymap;
   gridRounded: boolean;
   gestureActive: boolean;
   playing: boolean;

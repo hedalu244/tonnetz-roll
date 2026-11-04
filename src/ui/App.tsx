@@ -8,7 +8,6 @@ import {
 import type {
   EditorController,
   EditorIntent,
-  Keymap,
 } from '../application/interaction';
 import type {
   AppearanceProfiles,
@@ -33,7 +32,6 @@ const minorScales = SCALE_OPTIONS.filter(({ mode }) => mode === 'minor');
 
 export type AppProps = Readonly<{
   controller: EditorController;
-  keymap: Keymap;
   viewConfig: ViewConfig;
   dragThresholdPx: number;
   defaultPitchClassPreset: PitchClassPreset;
@@ -46,7 +44,6 @@ export type AppProps = Readonly<{
 
 export function App({
   controller,
-  keymap,
   viewConfig,
   dragThresholdPx,
   defaultPitchClassPreset,
@@ -107,7 +104,7 @@ export function App({
   ]);
 
   useShortcuts({
-    keymap,
+    keymap: snapshot.keymap,
     onIntent,
     gestureActive: snapshot.gestureActive,
   });

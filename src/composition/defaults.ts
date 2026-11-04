@@ -268,7 +268,6 @@ export function createDefaultInteractionConfig(): InteractionConfig {
     maxTempoBpm: DEFAULT_MAX_TEMPO_BPM,
     maxMeterNumerator: DEFAULT_MAX_METER_NUMERATOR,
     meterDenominators: DEFAULT_METER_DENOMINATORS,
-    keymap: createDefaultKeymap(),
   });
 }
 

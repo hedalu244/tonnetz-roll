@@ -450,6 +450,49 @@ describe('C12 playback runtime', () => {
     editor.dispose();
   });
 
+  test('updates keymap during playback without changing project, history, or audio reservations', async () => {
+    const audio = new ManualAudioPort();
+    const timers = new ManualTimerPort();
+    const project = deepFreeze({ ...projectWithDuration(3840), ppq: 480 });
+    const editor = await startPlaying(audio, timers, project);
+    const before = editor.getSnapshot();
+    const run = playbackRun(audio);
+    const playHead = before.scene.playHeadX;
+    const scheduleCount = audio.scheduleCalls.length;
+    const cancelRunCount = audio.cancelCalls.length;
+    const cancelVoiceCount = audio.cancelVoiceCalls.length;
+    const stopAllCount = audio.stopAllCalls;
+
+    dispatch(editor, {
+      type: 'update-keymap',
+      patch: deepFreeze({
+        cancel: [
+          { key: 'Escape', ctrl: false, shift: true, alt: false, meta: false },
+        ],
+      }),
+    });
+
+    const after = editor.getSnapshot();
+    expect(after.keymap.cancel).toEqual([
+      { key: 'Escape', ctrl: false, shift: true, alt: false, meta: false },
+    ]);
+    expect(after.editor.project).toBe(before.editor.project);
+    expect(after.canUndo).toBe(before.canUndo);
+    expect(after.canRedo).toBe(before.canRedo);
+    expect(after.dirty).toBe(before.dirty);
+    expect(before.keymap.cancel).toEqual([
+      { key: 'Escape', ctrl: false, shift: false, alt: false, meta: false },
+    ]);
+    expect(after.playing).toBe(true);
+    expect(after.scene.playHeadX).toBe(playHead);
+    expect(audio.scheduleCalls).toHaveLength(scheduleCount);
+    expect(audio.cancelCalls).toHaveLength(cancelRunCount);
+    expect(audio.cancelVoiceCalls).toHaveLength(cancelVoiceCount);
+    expect(audio.stopAllCalls).toBe(stopAllCount);
+    expect(playbackRun(audio)).toBe(run);
+    editor.dispose();
+  });
+
   test('loops beyond the natural end when enabled without a stored range', async () => {
     const audio = new ManualAudioPort();
     const timers = new ManualTimerPort();

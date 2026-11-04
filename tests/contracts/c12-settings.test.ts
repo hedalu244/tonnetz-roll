@@ -119,6 +119,137 @@ async function flush(): Promise<void> {
 }
 
 describe('C12 settings runtime', () => {
+  test('updates keymap immediately and saves it with adjacent config patches', async () => {
+    const settings = new FakeSettings();
+    const editor = createRuntime(settings);
+    const before = editor.getSnapshot();
+    const keymapPatch = deepFreeze({
+      'save-project': [
+        { key: 's', ctrl: false, shift: true, alt: false, meta: false },
+      ],
+    });
+
+    dispatchEditorIntent(editor, { type: 'update-keymap', patch: keymapPatch });
+    expect(editor.getSnapshot().keymap['save-project']).toEqual(
+      keymapPatch['save-project'],
+    );
+    const updatedKeymap = editor.getSnapshot().keymap;
+    expect(editor.getSnapshot().editor.project).toBe(before.editor.project);
+    expect(editor.getSnapshot().dirty).toBe(before.dirty);
+    dispatchEditorIntent(editor, {
+      type: 'update-appearance',
+      patch: { notes: { outsideScale: { enabled: true } } },
+    });
+    const activeKeymap = editor.getSnapshot().keymap;
+    expect(activeKeymap).toBe(updatedKeymap);
+    dispatchEditorIntent(editor, {
+      type: 'update-keymap',
+      patch: {
+        'save-project': [
+          { key: 'S', ctrl: false, shift: true, alt: false, meta: false },
+        ],
+      },
+    });
+    await flush();
+
+    expect(settings.writes).toHaveLength(2);
+    expect(settings.writes[0]).toMatchObject({
+      keymap: { 'save-project': keymapPatch['save-project'] },
+    });
+    expect(settings.writes[1]).toMatchObject({
+      keymap: { 'save-project': keymapPatch['save-project'] },
+      appearance: { notes: { outsideScale: { enabled: true } } },
+    });
+    expect(editor.getSnapshot().keymap).toBe(activeKeymap);
+    editor.dispose();
+  });
+
+  test('publishes the initial keymap and notifies subscribers on keymap changes', () => {
+    const editor = createRuntime(new FakeSettings());
+    expect(editor.getSnapshot().keymap['save-project']).toEqual(
+      createDefaultAppConfig().keymap['save-project'],
+    );
+    let notifications = 0;
+    const unsubscribe = editor.subscribe(() => {
+      notifications += 1;
+    });
+
+    dispatchEditorIntent(editor, {
+      type: 'update-keymap',
+      patch: deepFreeze({
+        cancel: [
+          { key: 'Escape', ctrl: false, shift: true, alt: false, meta: false },
+        ],
+      }),
+    });
+
+    expect(notifications).toBe(1);
+    unsubscribe();
+    editor.dispose();
+  });
+
+  test('ignores invalid and semantically equivalent keymap updates', async () => {
+    const settings = new FakeSettings();
+    const editor = createRuntime(settings);
+    const before = editor.getSnapshot().keymap;
+
+    dispatchEditorIntent(editor, {
+      type: 'update-keymap',
+      patch: {
+        'save-project': [
+          { key: '', ctrl: false, shift: false, alt: false, meta: false },
+        ],
+      },
+    });
+    const unchangedSnapshot = editor.getSnapshot();
+    let notifications = 0;
+    const unsubscribe = editor.subscribe(() => {
+      notifications += 1;
+    });
+    dispatchEditorIntent(editor, {
+      type: 'update-keymap',
+      patch: deepFreeze({
+        'save-project': [
+          { key: 'S', ctrl: true, shift: false, alt: false, meta: false },
+          { key: 'S', ctrl: false, shift: false, alt: false, meta: true },
+        ],
+      }),
+    });
+    await flush();
+
+    expect(editor.getSnapshot().keymap).toBe(before);
+    expect(editor.getSnapshot()).toBe(unchangedSnapshot);
+    expect(notifications).toBe(0);
+    expect(settings.writes).toHaveLength(0);
+    expect(editor.getSnapshot().notices).toHaveLength(1);
+    unsubscribe();
+    editor.dispose();
+  });
+
+  test('continues using updated keymap after settings write failure', async () => {
+    const settings = new FakeSettings();
+    settings.result = {
+      ok: false,
+      error: {
+        code: 'WriteFailed',
+        message: '設定を保存できませんでした。',
+      } satisfies ConfigStorageError,
+    };
+    const editor = createRuntime(settings);
+    const keymapPatch = deepFreeze({
+      cancel: [
+        { key: 'Escape', ctrl: false, shift: true, alt: false, meta: false },
+      ],
+    });
+    dispatchEditorIntent(editor, { type: 'update-keymap', patch: keymapPatch });
+    await flush();
+
+    expect(editor.getSnapshot().keymap.cancel).toEqual(keymapPatch.cancel);
+    expect(editor.getSnapshot().notices).toHaveLength(1);
+    expect(settings.writes).toHaveLength(1);
+    editor.dispose();
+  });
+
   test('updates appearance, persists v0, and leaves project history state unchanged', async () => {
     const settings = new FakeSettings();
     const editor = createRuntime(settings);

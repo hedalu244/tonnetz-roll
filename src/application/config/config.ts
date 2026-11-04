@@ -134,7 +134,6 @@ export type InteractionConfig = Readonly<{
   maxTempoBpm: number;
   maxMeterNumerator: number;
   meterDenominators: readonly number[];
-  keymap: Keymap;
 }>;
 
 export type AudioConfig = Readonly<{

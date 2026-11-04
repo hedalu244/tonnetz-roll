@@ -1,6 +1,11 @@
 import type { EditorSession } from '../application/editor';
 import { applyConfigPatch, resolveAppearance } from '../application/config';
-import type { AppearancePatch, UserPreferences } from '../application/config';
+import type {
+  AppearancePatch,
+  Keymap,
+  UserPreferences,
+} from '../application/config';
+import { sameKeyChord } from '../application/config';
 import type { EditorContext } from './context';
 
 export function createSettings(context: EditorContext) {
@@ -11,6 +16,26 @@ export function createSettings(context: EditorContext) {
   );
   let writeFailedNotified = false;
   let writeQueue = Promise.resolve();
+
+  function sameKeymap(left: Keymap, right: Keymap): boolean {
+    const commands = Object.keys(left) as (keyof Keymap)[];
+    return commands.every((command) => {
+      const leftChords = left[command];
+      const rightChords = right[command];
+      return (
+        leftChords.length === rightChords.length &&
+        leftChords.every((chord, index) => {
+          const candidate = rightChords[index];
+          return candidate !== undefined && sameKeyChord(chord, candidate);
+        })
+      );
+    });
+  }
+
+  function retainKeymapReference(nextConfig: typeof config): typeof config {
+    if (!sameKeymap(config.keymap, nextConfig.keymap)) return nextConfig;
+    return Object.freeze({ ...nextConfig, keymap: config.keymap });
+  }
 
   function sameGrid(
     left: EditorSession['grid'],
@@ -76,7 +101,7 @@ export function createSettings(context: EditorContext) {
       context.addNotice('設定を保存できませんでした。');
       return;
     }
-    config = updatedConfig.value;
+    config = retainKeymapReference(updatedConfig.value);
     persistConfig(config);
   }
 
@@ -86,7 +111,7 @@ export function createSettings(context: EditorContext) {
       context.addNotice('配色の設定が無効です。');
       return;
     }
-    config = updatedConfig.value;
+    config = retainKeymapReference(updatedConfig.value);
     appearance = resolveAppearance(
       config.appearance,
       context.initial.themePresets,
@@ -94,11 +119,26 @@ export function createSettings(context: EditorContext) {
     persistConfig(config);
   }
 
+  function updateKeymap(patch: Partial<Keymap>): void {
+    const updatedConfig = applyConfigPatch(config, { keymap: patch });
+    if (!updatedConfig.ok) {
+      context.addNotice('キーマップの設定が無効です。');
+      return;
+    }
+    if (sameKeymap(config.keymap, updatedConfig.value.keymap)) return;
+    config = updatedConfig.value;
+    persistConfig(config);
+  }
+
   return {
     updatePreferences,
     updateAppearance,
+    updateKeymap,
     get appearance() {
       return appearance;
+    },
+    get keymap() {
+      return config.keymap;
     },
   };
 }

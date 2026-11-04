@@ -75,10 +75,7 @@ async function startApplication(): Promise<void> {
     ...config.preferences,
   });
   const view = createDefaultViewConfig();
-  const interaction = Object.freeze({
-    ...createDefaultInteractionConfig(),
-    keymap: config.keymap,
-  });
+  const interaction = createDefaultInteractionConfig();
   const audio = createDefaultAudioConfig();
   const controller = createEditor(
     {
@@ -118,7 +115,6 @@ async function startApplication(): Promise<void> {
     <StrictMode>
       <App
         controller={controller}
-        keymap={config.keymap}
         viewConfig={view}
         dragThresholdPx={interaction.dragThresholdPx}
         pitchClassPresetParams={DEFAULT_PITCH_CLASS_PRESET_PARAMS}
