@@ -8,7 +8,7 @@
 
 ## 1. キーの正規化と設定検証
 
-状態: 依頼準備済み。
+状態: 完了。主担当が共有処理・競合の最終形・入力不変性をレビュー済み。
 
 依頼: `application/config` にキー正規化・同値判定をまとめ、設定の読込・パッチ検証・`resolveShortcut` が共有するように実装してください。UI・runtimeは変更しません。
 
@@ -20,7 +20,7 @@
 
 ## 2. ランタイムの現在値と即時反映
 
-状態: タスク1待ち。
+状態: 依頼準備済み。
 
 依頼: `EditorIntent` に `update-keymap` と `patch: Partial<Keymap>`、`AppSnapshot` に `keymap: Keymap` を追加し、既存の設定検証と保存キューへ接続してください。まだ設定画面は作りません。
 
@@ -74,3 +74,4 @@
 
 - 設計文書: `0469d0c`。`git diff --check` と相対リンク94件を確認済み。既存のC05-shortcut/C10-config/C12-settingsは3ファイル50件通過。
 - 詳細設計とこの依頼文: 主担当が準備。各タスクの実装開始前に現在のコードと依頼文を照合し、必要なら依頼を補足する。
+- タスク1: Lunaの実装をレビューし、大小文字の照合範囲とUnicode空白の扱い、競合・空配列のテスト、入力のfreezeを修正。`npm run typecheck`、`npm run lint`、`npm run test:interaction` 113件、`npm run test:appearance` 192件が通過。主担当のC05-shortcut/C10-config再検査46件と `git diff --check` も通過。

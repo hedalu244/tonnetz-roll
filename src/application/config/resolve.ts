@@ -18,6 +18,7 @@ import type {
   ShortcutCommand,
   UserPreferences,
 } from './config';
+import { normalizeKeyChord, sameKeyChord } from './key-chord';
 
 function preferencesFrom(
   defaults: UserPreferences,
@@ -141,23 +142,14 @@ function chordFrom(value: unknown): KeyChord | null {
     typeof value.meta !== 'boolean'
   )
     return null;
-  return Object.freeze({
+  const normalized = normalizeKeyChord({
     key: value.key,
     ctrl: value.ctrl,
     shift: value.shift,
     alt: value.alt,
     meta: value.meta,
   });
-}
-
-function sameChord(left: KeyChord, right: KeyChord): boolean {
-  return (
-    left.key.toLowerCase() === right.key.toLowerCase() &&
-    left.ctrl === right.ctrl &&
-    left.shift === right.shift &&
-    left.alt === right.alt &&
-    left.meta === right.meta
-  );
+  return normalized.ok ? normalized.value : null;
 }
 
 function keymapFrom(
@@ -211,7 +203,11 @@ function keymapFrom(
         );
     }
 
-    const frozenChords = Object.freeze(validChords);
+    const uniqueChords: KeyChord[] = [];
+    for (const chord of validChords)
+      if (!uniqueChords.some((existing) => sameKeyChord(chord, existing)))
+        uniqueChords.push(chord);
+    const frozenChords = Object.freeze(uniqueChords);
     resolved[command] = frozenChords;
     customCommands.add(command);
   }
@@ -230,7 +226,7 @@ function keymapFrom(
         const earlierChords = resolved[earlier] ?? defaults[earlier];
         if (
           laterChords.some((chord) =>
-            earlierChords.some((used) => sameChord(chord, used)),
+            earlierChords.some((used) => sameKeyChord(chord, used)),
           )
         ) {
           conflict = Object.freeze({ earlier, later });

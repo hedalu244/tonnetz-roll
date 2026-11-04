@@ -15,6 +15,7 @@ import type {
   ResolvedAppearance,
   ShortcutCommand,
 } from '../config';
+import { normalizeKeyChord, sameKeyChord } from '../config';
 import { sameNote } from '../../core/edit';
 import type { EditCommand } from '../../core/edit';
 import type {
@@ -1572,16 +1573,6 @@ export function reduceGesture(
   );
 }
 
-function sameChord(left: KeyChord, right: KeyChord): boolean {
-  return (
-    left.key.toLowerCase() === right.key.toLowerCase() &&
-    left.ctrl === right.ctrl &&
-    left.shift === right.shift &&
-    left.alt === right.alt &&
-    left.meta === right.meta
-  );
-}
-
 const SHORTCUT_COMMANDS: readonly ShortcutCommand[] = Object.freeze([
   'save-project',
   'save-project-as',
@@ -1634,9 +1625,15 @@ export function resolveShortcut(
   keymap: Keymap,
 ): ShortcutCommand | null {
   if (context.textInputFocused || context.imeComposing) return null;
+  const normalizedChord = normalizeKeyChord(chord);
+  if (!normalizedChord.ok) return null;
 
   for (const command of SHORTCUT_COMMANDS) {
-    if (!keymap[command].some((candidate) => sameChord(chord, candidate)))
+    if (
+      !keymap[command].some((candidate) =>
+        sameKeyChord(normalizedChord.value, candidate),
+      )
+    )
       continue;
     if (context.gestureActive)
       return command === 'cancel' || command === 'toggle-playback'

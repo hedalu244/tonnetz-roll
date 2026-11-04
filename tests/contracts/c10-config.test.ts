@@ -1,5 +1,10 @@
 import { describe, expect, test } from 'vitest';
-import { applyConfigPatch, resolveConfig } from '../../src/application/config';
+import {
+  applyConfigPatch,
+  normalizeKeyChord,
+  resolveConfig,
+  sameKeyChord,
+} from '../../src/application/config';
 import type {
   ConfigPatch,
   PitchClassPalette,
@@ -846,6 +851,161 @@ describe('C10 config resolution', () => {
 });
 
 describe('C10 config patches', () => {
+  test('normalizes logical keys and rejects keys that cannot be assigned', () => {
+    const spaceInput = deepFreeze({
+      key: ' ',
+      ctrl: false,
+      shift: false,
+      alt: false,
+      meta: false,
+    });
+    const spaceBefore = structuredClone(spaceInput);
+    const space = normalizeKeyChord(spaceInput);
+    expect(spaceInput).toEqual(spaceBefore);
+    expect(space).toMatchObject({ ok: true, value: { key: 'Space' } });
+    const letterInput = deepFreeze({
+      key: 'Q',
+      ctrl: true,
+      shift: false,
+      alt: false,
+      meta: false,
+    });
+    const letterBefore = structuredClone(letterInput);
+    const letter = normalizeKeyChord(letterInput);
+    expect(letterInput).toEqual(letterBefore);
+    expect(letter).toMatchObject({ ok: true, value: { key: 'Q' } });
+    for (const key of [
+      '',
+      'Control',
+      'sHiFt',
+      'ALT',
+      'Meta',
+      'Dead',
+      'Process',
+      'Unidentified',
+    ]) {
+      expect(
+        normalizeKeyChord(
+          deepFreeze({
+            key,
+            ctrl: false,
+            shift: false,
+            alt: false,
+            meta: false,
+          }),
+        ),
+      ).toMatchObject({ ok: false, error: { code: 'InvalidValue' } });
+    }
+  });
+
+  test('compares normalized chords and removes duplicates within a command', () => {
+    const spaceLeft = deepFreeze({
+      key: ' ',
+      ctrl: false,
+      shift: false,
+      alt: false,
+      meta: false,
+    });
+    const spaceRight = deepFreeze({
+      key: 'Space',
+      ctrl: false,
+      shift: false,
+      alt: false,
+      meta: false,
+    });
+    const spaceLeftBefore = structuredClone(spaceLeft);
+    const spaceRightBefore = structuredClone(spaceRight);
+    expect(sameKeyChord(spaceLeft, spaceRight)).toBe(true);
+    expect(spaceLeft).toEqual(spaceLeftBefore);
+    expect(spaceRight).toEqual(spaceRightBefore);
+    expect(
+      sameKeyChord(
+        deepFreeze({
+          key: 'Q',
+          ctrl: true,
+          shift: false,
+          alt: false,
+          meta: false,
+        }),
+        deepFreeze({
+          key: 'q',
+          ctrl: true,
+          shift: false,
+          alt: false,
+          meta: false,
+        }),
+      ),
+    ).toBe(true);
+    expect(
+      sameKeyChord(
+        deepFreeze({
+          key: '!',
+          ctrl: false,
+          shift: true,
+          alt: false,
+          meta: false,
+        }),
+        deepFreeze({
+          key: '!',
+          ctrl: false,
+          shift: false,
+          alt: false,
+          meta: false,
+        }),
+      ),
+    ).toBe(false);
+    expect(
+      sameKeyChord(
+        deepFreeze({
+          key: '!',
+          ctrl: true,
+          shift: true,
+          alt: true,
+          meta: false,
+        }),
+        deepFreeze({
+          key: '!',
+          ctrl: true,
+          shift: true,
+          alt: true,
+          meta: true,
+        }),
+      ),
+    ).toBe(false);
+    const loaded = resolveConfig(
+      defaults,
+      deepFreeze({
+        version: 0,
+        keymap: {
+          undo: [
+            { key: 'Z', ctrl: true, shift: false, alt: false, meta: false },
+            { key: 'z', ctrl: true, shift: false, alt: false, meta: false },
+          ],
+        },
+      }),
+    );
+    expect(loaded.config.keymap.undo).toEqual([
+      { key: 'Z', ctrl: true, shift: false, alt: false, meta: false },
+    ]);
+  });
+
+  test('rejects invalid chord patches atomically', () => {
+    const patch: ConfigPatch = deepFreeze({
+      preferences: { snapEnabled: false },
+      keymap: {
+        undo: [
+          { key: 'Dead', ctrl: false, shift: false, alt: false, meta: false },
+        ],
+      },
+    });
+    const result = applyConfigPatch(defaults, patch);
+    expect(result).toMatchObject({
+      ok: false,
+      error: [{ path: 'keymap.undo', code: 'InvalidValue' }],
+    });
+    expect(defaults.preferences.snapEnabled).toBe(true);
+  });
+
   test('applies valid changes as one frozen configuration', () => {
     const patch: ConfigPatch = deepFreeze({
       preferences: { snapEnabled: false },
@@ -966,6 +1126,66 @@ describe('C10 config patches', () => {
       expect(result.error).toMatchObject([
         { path: 'keymap.undo', code: 'ConflictingKey' },
       ]);
+  });
+
+  test('uses normalized Space conflicts and accepts a patch that clears the other assignment', () => {
+    const conflicting = applyConfigPatch(
+      defaults,
+      deepFreeze({
+        keymap: {
+          undo: [
+            { key: ' ', ctrl: false, shift: false, alt: false, meta: false },
+          ],
+        },
+      }),
+    );
+    expect(conflicting.ok).toBe(false);
+    if (!conflicting.ok)
+      expect(conflicting.error).toContainEqual(
+        expect.objectContaining({
+          path: 'keymap.undo',
+          code: 'ConflictingKey',
+        }),
+      );
+
+    const exchanged = applyConfigPatch(
+      defaults,
+      deepFreeze({
+        keymap: {
+          undo: [
+            { key: ' ', ctrl: false, shift: false, alt: false, meta: false },
+          ],
+          'toggle-playback': [],
+        },
+      }),
+    );
+    expect(exchanged.ok).toBe(true);
+    if (exchanged.ok) {
+      expect(exchanged.value.keymap.undo).toEqual([
+        { key: 'Space', ctrl: false, shift: false, alt: false, meta: false },
+      ]);
+      expect(exchanged.value.keymap['toggle-playback']).toEqual([]);
+      expect(exchanged.value.keymap['toggle-snap']).toEqual(
+        defaults.keymap['toggle-snap'],
+      );
+    }
+  });
+
+  test('preserves explicit empty key assignments during load and patch', () => {
+    const loaded = resolveConfig(
+      defaults,
+      deepFreeze({
+        version: 0,
+        keymap: { undo: [] },
+      }),
+    );
+    expect(loaded.config.keymap.undo).toEqual([]);
+    const patched = applyConfigPatch(
+      defaults,
+      deepFreeze({ keymap: { undo: [] } }),
+    );
+    expect(patched.ok).toBe(true);
+    if (patched.ok) expect(patched.value.keymap.undo).toEqual([]);
   });
 
   test('merges one theme token while preserving other overrides and appearance choices', () => {

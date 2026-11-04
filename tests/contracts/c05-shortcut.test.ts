@@ -5,6 +5,7 @@ import {
   type ShortcutContext,
 } from '../../src/application/interaction';
 import { createDefaultKeymap } from '../../src/composition/defaults';
+import { deepFreeze } from '../fixtures/project';
 
 const keymap = createDefaultKeymap();
 const idle: ShortcutContext = {
@@ -193,6 +194,29 @@ describe('C05 shortcuts', () => {
       );
     }
     expect(resolveShortcut(chord('Escape'), idle, keymap)).toBe('cancel');
+  });
+
+  test('resolves logical Space and letters case insensitively with exact modifiers', () => {
+    const custom = deepFreeze({
+      ...keymap,
+      undo: [chord(' ', { ctrl: true })],
+      'toggle-playback': [],
+    });
+    const context = deepFreeze({ ...idle });
+    const logicalSpace = deepFreeze(chord('Space', { ctrl: true }));
+    expect(resolveShortcut(logicalSpace, context, custom)).toBe('undo');
+    expect(
+      resolveShortcut(deepFreeze(chord(' ', { ctrl: true })), context, custom),
+    ).toBe('undo');
+    expect(
+      resolveShortcut(deepFreeze(chord('Space')), context, custom),
+    ).toBeNull();
+    expect(
+      resolveShortcut(deepFreeze(chord('Control')), context, custom),
+    ).toBeNull();
+    expect(
+      resolveShortcut(deepFreeze(chord('Dead')), context, custom),
+    ).toBeNull();
   });
 
   test('selects all with Ctrl+A and Meta+A', () => {

@@ -58,6 +58,7 @@ export type {
   PitchClassPresetParams,
 } from './appearance-presets';
 export { applyConfigPatch, resolveConfig } from './resolve';
+export { normalizeKeyChord, sameKeyChord } from './key-chord';
 export { resolveAppearanceProfile } from './appearance';
 export { resolveAppearance } from './appearance-resolve';
 export { expandPitchClassPreset } from './appearance-presets';

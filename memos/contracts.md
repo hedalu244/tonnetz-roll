@@ -447,6 +447,8 @@ SMFの読込・書出しはテンポ・拍子・調号の明示イベントだ�
 ```ts
 declare function resolveConfig(defaults: AppConfig, userInput: unknown): ConfigResolution;
 declare function applyConfigPatch(config: AppConfig, patch: ConfigPatch): Result<AppConfig, readonly ConfigIssue[]>;
+declare function normalizeKeyChord(chord: KeyChord): Result<KeyChord, ConfigIssue>;
+declare function sameKeyChord(left: KeyChord, right: KeyChord): boolean;
 interface ConfigStoragePort {
   read(): Promise<Result<unknown, ConfigStorageError>>;
   write(config: unknown): Promise<Result<void, ConfigStorageError>>;
