@@ -125,12 +125,10 @@ export function KeymapDialog({
         const row = dialog.current?.querySelector<HTMLElement>(
           `[data-command="${origin.command}"]`,
         );
-        const binding =
-          origin.index === null
-            ? null
-            : row?.querySelectorAll<HTMLButtonElement>(
-                '.keymap-binding button:first-of-type',
-              )[origin.index];
+        const bindings = row?.querySelectorAll<HTMLButtonElement>(
+          '.keymap-binding button:first-of-type',
+        );
+        const binding = origin.index === null ? null : bindings?.[origin.index];
         (
           binding ??
           row?.querySelector<HTMLButtonElement>('.keymap-actions button')
@@ -375,6 +373,19 @@ export function KeymapDialog({
     if (candidate.mode === 'replace' && candidate.index !== null)
       current.splice(candidate.index, 1, candidate.chord);
     else current.push(candidate.chord);
+    if (candidate.mode === 'replace') {
+      const unique: KeyChord[] = [];
+      for (const chord of current)
+        if (!unique.some((existing) => sameKeyChord(existing, chord)))
+          unique.push(chord);
+      const returnIndex = unique.findIndex((chord) =>
+        sameKeyChord(chord, candidate.chord),
+      );
+      inputReturn.current = {
+        command: candidate.command,
+        index: returnIndex,
+      };
+    }
     const patch: Patch = { [candidate.command]: current };
     const owners = ownersOf([candidate.chord], candidate.command);
     if (owners.length) {

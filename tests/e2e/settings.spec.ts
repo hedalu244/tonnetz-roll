@@ -149,6 +149,51 @@ test('replacement input starts with its selected chord and restores focus after 
   await expect(row.locator('kbd')).toHaveText(['x', 'z']);
 });
 
+test('replacement focus follows its chord when duplicate removal shifts the row', async ({
+  page,
+}) => {
+  await setKeymap(page, {
+    'toggle-snap': ['x', 'y', 'z'].map((key) => ({
+      key,
+      ctrl: false,
+      shift: false,
+      alt: false,
+      meta: false,
+    })),
+  });
+  await page.goto('/');
+  await page.getByTestId('keymap-open').click();
+  const row = page
+    .getByRole('dialog', { name: 'キーマップ設定' })
+    .locator('[data-command="toggle-snap"]');
+  await row.getByRole('button', { name: 'スナップ切替のyを置換' }).click();
+  const input = page.getByRole('dialog', { name: 'キー入力' });
+  await page.keyboard.press('x');
+  await input.getByRole('button', { name: '確定' }).click();
+
+  await expect(row.locator('kbd')).toHaveText(['x', 'z']);
+  await expect(
+    row.getByRole('button', { name: 'スナップ切替のxを置換' }),
+  ).toBeFocused();
+
+  await row.getByRole('button', { name: 'スナップ切替のzを置換' }).click();
+  await page.evaluate(() => {
+    document.activeElement?.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: 'X',
+        code: 'KeyX',
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+  });
+  await input.getByRole('button', { name: '確定' }).click();
+  await expect(row.locator('kbd')).toHaveText('x');
+  await expect(
+    row.getByRole('button', { name: 'スナップ切替のxを置換' }),
+  ).toBeFocused();
+});
+
 test('addition starts unassigned and keeps one confirm and cancel control', async ({
   page,
 }) => {
@@ -193,6 +238,135 @@ test('duplicate addition is announced and confirmation leaves the binding unchan
   await expect(input.getByRole('button', { name: '確定' })).toBeEnabled();
   await input.getByRole('button', { name: '確定' }).click();
   await expect(row.locator('kbd')).toHaveText('x');
+});
+
+test('invalid input preserves a candidate and cancellation does not save it', async ({
+  page,
+}) => {
+  await setKeymap(page, { 'toggle-snap': [] });
+  await page.goto('/');
+  await page.getByTestId('keymap-open').click();
+  const dialog = page.getByRole('dialog', { name: 'キーマップ設定' });
+  const row = dialog.locator('[data-command="toggle-snap"]');
+  await row.getByRole('button', { name: '追加' }).click();
+  const input = page.getByRole('dialog', { name: 'キー入力' });
+  const savedBefore = await page.evaluate(() =>
+    localStorage.getItem('tonnetz-roll.settings'),
+  );
+  await page.keyboard.press('x');
+  await expect
+    .poll(() =>
+      page.evaluate(() => localStorage.getItem('tonnetz-roll.settings')),
+    )
+    .toBe(savedBefore);
+  await page.evaluate(() => {
+    const dispatch = (
+      key: string,
+      options: { isComposing?: boolean; altGraph?: boolean; repeat?: boolean },
+    ) => {
+      const event = new KeyboardEvent('keydown', {
+        key,
+        bubbles: true,
+        cancelable: true,
+        isComposing: options.isComposing ?? false,
+        repeat: options.repeat ?? false,
+      });
+      Object.defineProperty(event, 'getModifierState', {
+        value: (modifier: string) =>
+          modifier === 'AltGraph' && options.altGraph === true,
+      });
+      document.activeElement?.dispatchEvent(event);
+    };
+    dispatch('z', { isComposing: true });
+    dispatch('z', { altGraph: true });
+    dispatch('Shift', {});
+    dispatch('Dead', {});
+    dispatch('z', { repeat: true });
+  });
+  await expect(input.locator('kbd')).toHaveText('x');
+  await expect(input).toBeVisible();
+  await expect
+    .poll(() =>
+      page.evaluate(() => localStorage.getItem('tonnetz-roll.settings')),
+    )
+    .toBe(savedBefore);
+  await input.getByRole('button', { name: 'キャンセル' }).click();
+  await expect(row.locator('kbd')).toHaveCount(0);
+  await expect
+    .poll(() =>
+      page.evaluate(() => localStorage.getItem('tonnetz-roll.settings')),
+    )
+    .toBe(savedBefore);
+});
+
+test('input modal blocks background pointer actions and returns focus to the toolbar', async ({
+  page,
+}) => {
+  await page.goto('/');
+  const toolbarButton = page.getByTestId('keymap-open');
+  await toolbarButton.click();
+  const dialog = page.getByRole('dialog', { name: 'キーマップ設定' });
+  const parentClose = dialog.getByRole('button', { name: '閉じる' }).last();
+  await dialog
+    .locator('[data-command="toggle-snap"]')
+    .getByRole('button', { name: '追加' })
+    .click();
+  const input = page.getByRole('dialog', { name: 'キー入力' });
+  expect(await input.evaluate((element) => element.matches(':modal'))).toBe(
+    true,
+  );
+  const background = await parentClose.boundingBox();
+  if (!background) throw new Error('一覧の閉じるボタンが表示されていません');
+  await page.mouse.click(
+    background.x + background.width / 2,
+    background.y + background.height / 2,
+  );
+  await expect(input).toBeVisible();
+  await expect(dialog).toBeVisible();
+  await input.getByRole('button', { name: 'キャンセル' }).click();
+  await dialog.getByRole('button', { name: '閉じる' }).last().click();
+  await expect(toolbarButton).toBeFocused();
+});
+
+test('input cancellation leaves active playback running', async ({ page }) => {
+  await page.goto('/');
+  const key = page.locator(
+    '[data-testid="keyboard-area"] .keyboard-key-center[data-midi="60"]',
+  );
+  const bounds = await key.boundingBox();
+  if (!bounds) throw new Error('鍵盤の座標を取得できません');
+  await page.mouse.move(
+    bounds.x + bounds.width / 2,
+    bounds.y + bounds.height / 2,
+  );
+  await page.mouse.down();
+  await page.mouse.move(
+    bounds.x + bounds.width / 2 + 300,
+    bounds.y + bounds.height / 2,
+    { steps: 8 },
+  );
+  await page.mouse.up();
+  await expect(page.locator('.piano-note[data-midi="60"]')).toHaveCount(1);
+  const loop = page.getByRole('button', { name: 'ループ', exact: true });
+  await loop.click();
+  await expect(loop).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('button', { name: '再生', exact: true }).click();
+  const stop = page.getByRole('button', { name: '停止', exact: true });
+  await expect(stop).toBeVisible();
+  await page.getByTestId('keymap-open').click();
+  const dialog = page.getByRole('dialog', { name: 'キーマップ設定' });
+  await dialog
+    .locator('[data-command="toggle-snap"]')
+    .getByRole('button', { name: '追加' })
+    .click();
+  const input = page.getByRole('dialog', { name: 'キー入力' });
+  await page.keyboard.press('Space');
+  await expect(input.locator('kbd')).toHaveText('Space');
+  await expect(stop).toBeVisible();
+  await input.getByRole('button', { name: 'キャンセル' }).click();
+  await expect(stop).toBeVisible();
+  await dialog.getByRole('button', { name: '閉じる' }).last().click();
+  await stop.click();
 });
 
 test('adds, replaces, and removes a keymap binding', async ({ page }) => {
@@ -472,6 +646,32 @@ test('restores one command and the whole keymap without overwriting unrelated bi
     cancel: [],
   });
   await page.goto('/');
+  await page.getByRole('button', { name: '配色' }).click();
+  const appearance = page.getByRole('dialog', { name: '配色', exact: true });
+  await appearance.getByLabel('音の配色').selectOption('pitch-class');
+  await appearance.getByRole('button', { name: '閉じる' }).click();
+  await page.getByTitle('ノートを入力した後の編集ヘッドの位置').click();
+  await page.getByLabel('スナップ間隔').selectOption('0.5');
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        const settings = JSON.parse(
+          localStorage.getItem('tonnetz-roll.settings') ?? 'null',
+        ) as {
+          preferences: {
+            headAfterInsert: string;
+            grid: { noteQuarters: number };
+          };
+          appearance: { notes: { soundSource: string } };
+        };
+        return [
+          settings.preferences.headAfterInsert,
+          settings.preferences.grid.noteQuarters,
+          settings.appearance.notes.soundSource,
+        ];
+      }),
+    )
+    .toEqual(['drag-end', 0.5, 'pitch-class']);
   await page.getByTestId('keymap-open').click();
   const dialog = page.getByRole('dialog', { name: 'キーマップ設定' });
   await expect(dialog.locator('[data-command]')).toHaveCount(43);
@@ -570,15 +770,51 @@ test('restores one command and the whole keymap without overwriting unrelated bi
     dialog.locator('[data-command="toggle-loop"] kbd').first(),
   ).toHaveText('z');
   await dialog.getByRole('button', { name: 'すべて既定に戻す' }).click();
-  await page
-    .getByRole('dialog', {
-      name: 'すべてのキー割り当てを既定に戻しますか？',
-    })
-    .getByRole('button', { name: 'すべて既定に戻す' })
-    .click();
+  const finalConfirmation = page.getByRole('dialog', {
+    name: 'すべてのキー割り当てを既定に戻しますか？',
+  });
+  await expect(
+    finalConfirmation.getByRole('button', { name: 'キャンセル' }),
+  ).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await expect(
+    finalConfirmation.getByRole('button', { name: 'すべて既定に戻す' }),
+  ).toBeFocused();
+  await page.keyboard.press('Space');
   await expect(
     dialog.locator('[data-command="toggle-loop"] kbd').first(),
   ).toHaveText('l');
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        const settings = JSON.parse(
+          localStorage.getItem('tonnetz-roll.settings') ?? 'null',
+        ) as {
+          keymap: Record<
+            string,
+            readonly Readonly<{
+              key: string;
+              ctrl: boolean;
+              shift: boolean;
+              alt: boolean;
+              meta: boolean;
+            }>[]
+          >;
+        };
+        return settings.keymap['toggle-loop'];
+      }),
+    )
+    .toEqual([
+      { key: 'l', ctrl: false, shift: false, alt: false, meta: false },
+    ]);
+  const unrelatedSettingsAfterApproval = await page.evaluate(() => {
+    const settings = JSON.parse(
+      localStorage.getItem('tonnetz-roll.settings') ?? '{}',
+    ) as Record<string, unknown>;
+    delete settings.keymap;
+    return JSON.stringify(settings);
+  });
+  expect(unrelatedSettingsAfterApproval).toBe(unrelatedSettingsBeforeRestore);
 });
 
 test('keymap bindings stay distinct, readable, and operable at desktop and narrow widths', async ({
@@ -1152,5 +1388,72 @@ test('consumes a held candidate key through confirmation and dialog close', asyn
     );
   });
   await page.keyboard.press('x');
+  await expect(head).not.toHaveText(beforeRepeat ?? '');
+});
+
+test('consumes a held candidate key through cancellation and dialog close', async ({
+  page,
+}) => {
+  await setKeymap(page, {
+    'seek-next-grid': [
+      { key: 'x', ctrl: false, shift: false, alt: false, meta: false },
+    ],
+  });
+  await page.goto('/');
+  await page.getByTestId('keymap-open').click();
+  const dialog = page.getByRole('dialog', { name: 'キーマップ設定' });
+  await dialog
+    .locator('[data-command="seek-next-grid"]')
+    .getByRole('button', { name: '追加' })
+    .click();
+  const input = page.getByRole('dialog', { name: 'キー入力' });
+  await page.evaluate(() => {
+    document.activeElement?.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: 'x',
+        code: 'KeyX',
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+  });
+  await expect(input.locator('kbd')).toHaveText('x');
+  await input.getByRole('button', { name: 'キャンセル' }).click();
+  await dialog.getByRole('button', { name: '閉じる' }).last().click();
+
+  const editor = page.getByRole('img', { name: 'Tonnetz Roll エディタ' });
+  await editor.focus();
+  const head = page.locator('.head-status output');
+  const beforeRepeat = await head.textContent();
+  await page.evaluate(() => {
+    document.activeElement?.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: 'x',
+        code: 'KeyX',
+        bubbles: true,
+        cancelable: true,
+        repeat: true,
+      }),
+    );
+  });
+  await expect(head).toHaveText(beforeRepeat ?? '');
+  await page.evaluate(() => {
+    document.activeElement?.dispatchEvent(
+      new KeyboardEvent('keyup', {
+        key: 'x',
+        code: 'KeyX',
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+    document.activeElement?.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: 'x',
+        code: 'KeyX',
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+  });
   await expect(head).not.toHaveText(beforeRepeat ?? '');
 });
