@@ -353,6 +353,21 @@ dialog h2 {
   border: 1px solid var(--color-head);
   border-radius: 8px;
 }
+.keymap-capture h2 {
+  margin: 0 0 12px;
+  font-size: 1rem;
+}
+.keymap-original {
+  margin-bottom: 6px;
+}
+.keymap-candidate-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.keymap-candidate-row [role='status'] {
+  min-width: 0;
+}
 .keymap-child-dialog {
   width: min(520px, calc(100vw - 32px));
   max-height: 85vh;

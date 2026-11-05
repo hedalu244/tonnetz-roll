@@ -55,7 +55,10 @@ test('restores keymap, palette, and general preferences after reload', async ({
     .getByRole('button', { name: '追加' })
     .click();
   await page.keyboard.press('z');
-  await keymap.getByRole('button', { name: '確定' }).click();
+  await keymap
+    .getByRole('dialog', { name: 'キー入力' })
+    .getByRole('button', { name: '追加' })
+    .click();
   await keymap.getByRole('button', { name: '閉じる' }).last().click();
 
   await page.getByRole('button', { name: '配色' }).click();
@@ -104,9 +107,9 @@ test('opens keymap settings and assigns Escape from immediate capture', async ({
   await row.getByRole('button', { name: '追加' }).click();
   await page.keyboard.press('Escape');
   const input = page.getByRole('dialog', { name: 'キー入力' });
-  await expect(input.locator('kbd')).toHaveText('Escape');
+  await expect(input.getByRole('status').locator('kbd')).toHaveText('Escape');
   await expect(row.getByText('割り当てなし')).toHaveCount(0);
-  await input.getByRole('button', { name: '確定' }).click();
+  await input.getByRole('button', { name: '追加' }).click();
   await expect(row.locator('kbd').last()).toHaveText('Escape');
   await dialog.getByRole('button', { name: '閉じる' }).click();
   await page.reload();
@@ -116,7 +119,7 @@ test('opens keymap settings and assigns Escape from immediate capture', async ({
   ).toContainText('Escape');
 });
 
-test('replacement input starts with its selected chord and restores focus after relabeling', async ({
+test('replacement input starts empty, preserves the original chord, and restores focus after relabeling', async ({
   page,
 }) => {
   await setKeymap(page, {
@@ -133,18 +136,29 @@ test('replacement input starts with its selected chord and restores focus after 
   const replace = row.getByRole('button', { name: 'スナップ切替のyを置換' });
   await replace.click();
   const input = page.getByRole('dialog', { name: 'キー入力' });
-  await expect(input).toContainText('置換');
-  await expect(input.locator('kbd')).toHaveText('y');
-  await expect(input.getByRole('button', { name: '確定' })).toBeEnabled();
+  await expect(
+    input.getByRole('heading', { name: 'スナップ切替', exact: true }),
+  ).toBeVisible();
+  await expect(
+    input.getByRole('status', {
+      name: '入力候補: キーを入力してください',
+    }),
+  ).toBeVisible();
+  await expect(input.locator('.keymap-original kbd')).toHaveText('y');
+  await expect(input.getByRole('button', { name: '置換' })).toBeDisabled();
   await page.keyboard.press('z');
-  await expect(input.locator('kbd')).toHaveText('z');
-  await input.getByRole('button', { name: '確定' }).click();
+  await expect(input.getByRole('status').locator('kbd')).toHaveText('z');
+  await expect(input.locator('.keymap-original kbd')).toHaveText('y');
+  await input.getByRole('button', { name: '置換' }).click();
   const replaced = row.getByRole('button', { name: 'スナップ切替のzを置換' });
   await expect(replaced).toBeFocused();
   await expect(row.locator('kbd')).toHaveText(['x', 'z']);
   await replaced.click();
-  await expect(input.locator('kbd')).toHaveText('z');
-  await input.getByRole('button', { name: '確定' }).click();
+  await expect(input.locator('.keymap-original kbd')).toHaveText('z');
+  await expect(input.getByRole('button', { name: '置換' })).toBeDisabled();
+  await page.keyboard.press('z');
+  await expect(input.getByRole('status').locator('kbd')).toHaveText('z');
+  await input.getByRole('button', { name: '置換' }).click();
   await expect(replaced).toBeFocused();
   await expect(row.locator('kbd')).toHaveText(['x', 'z']);
 });
@@ -169,7 +183,7 @@ test('replacement focus follows its chord when duplicate removal shifts the row'
   await row.getByRole('button', { name: 'スナップ切替のyを置換' }).click();
   const input = page.getByRole('dialog', { name: 'キー入力' });
   await page.keyboard.press('x');
-  await input.getByRole('button', { name: '確定' }).click();
+  await input.getByRole('button', { name: '置換' }).click();
 
   await expect(row.locator('kbd')).toHaveText(['x', 'z']);
   await expect(
@@ -187,7 +201,7 @@ test('replacement focus follows its chord when duplicate removal shifts the row'
       }),
     );
   });
-  await input.getByRole('button', { name: '確定' }).click();
+  await input.getByRole('button', { name: '置換' }).click();
   await expect(row.locator('kbd')).toHaveText('x');
   await expect(
     row.getByRole('button', { name: 'スナップ切替のxを置換' }),
@@ -205,15 +219,24 @@ test('addition starts unassigned and keeps one confirm and cancel control', asyn
     .locator('[data-command="move-selection-to-edit-track"]');
   await row.getByRole('button', { name: '追加' }).click();
   const input = page.getByRole('dialog', { name: 'キー入力' });
-  await expect(input).toContainText('未入力');
-  await expect(input).toContainText('追加');
-  await expect(input.getByRole('button', { name: '確定' })).toBeDisabled();
-  await expect(input.getByRole('button', { name: '確定' })).toHaveCount(1);
+  await expect(
+    input.getByRole('heading', {
+      name: '編集対象トラックへ移動',
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(
+    input.getByRole('status', {
+      name: '入力候補: キーを入力してください',
+    }),
+  ).toBeVisible();
+  await expect(input.getByRole('button', { name: '追加' })).toBeDisabled();
+  await expect(input.getByRole('button', { name: '追加' })).toHaveCount(1);
   await expect(input.getByRole('button', { name: 'キャンセル' })).toHaveCount(
     1,
   );
-  await expect(input).toContainText('Enter');
-  await expect(input).toContainText('マウス');
+  await expect(input.locator('h2')).toHaveText('編集対象トラックへ移動');
+  await expect(input.locator('p')).toHaveCount(0);
 });
 
 test('duplicate addition is announced and confirmation leaves the binding unchanged', async ({
@@ -235,8 +258,8 @@ test('duplicate addition is announced and confirmation leaves the binding unchan
   await expect(
     input.getByText('このキーはすでに割り当てられています。'),
   ).toBeVisible();
-  await expect(input.getByRole('button', { name: '確定' })).toBeEnabled();
-  await input.getByRole('button', { name: '確定' }).click();
+  await expect(input.getByRole('button', { name: '追加' })).toBeEnabled();
+  await input.getByRole('button', { name: '追加' }).click();
   await expect(row.locator('kbd')).toHaveText('x');
 });
 
@@ -283,7 +306,7 @@ test('invalid input preserves a candidate and cancellation does not save it', as
     dispatch('Dead', {});
     dispatch('z', { repeat: true });
   });
-  await expect(input.locator('kbd')).toHaveText('x');
+  await expect(input.getByRole('status').locator('kbd')).toHaveText('x');
   await expect(input).toBeVisible();
   await expect
     .poll(() =>
@@ -361,7 +384,7 @@ test('input cancellation leaves active playback running', async ({ page }) => {
     .click();
   const input = page.getByRole('dialog', { name: 'キー入力' });
   await page.keyboard.press('Space');
-  await expect(input.locator('kbd')).toHaveText('Space');
+  await expect(input.getByRole('status').locator('kbd')).toHaveText('Space');
   await expect(stop).toBeVisible();
   await input.getByRole('button', { name: 'キャンセル' }).click();
   await expect(stop).toBeVisible();
@@ -376,7 +399,10 @@ test('adds, replaces, and removes a keymap binding', async ({ page }) => {
   const row = dialog.locator('[data-command="toggle-snap"]');
   await row.getByRole('button', { name: '追加' }).click();
   await page.keyboard.press('z');
-  await dialog.getByRole('button', { name: '確定' }).click();
+  await page
+    .getByRole('dialog', { name: 'キー入力' })
+    .getByRole('button', { name: '追加' })
+    .click();
   await expect(row.locator('kbd').last()).toHaveText('z');
   const snap = page.getByRole('button', { name: /^スナップ:/ });
   const wasOn = (await snap.getAttribute('aria-pressed')) === 'true';
@@ -392,7 +418,10 @@ test('adds, replaces, and removes a keymap binding', async ({ page }) => {
   await page.getByTestId('keymap-open').click();
   await row.getByRole('button', { name: 'zを置換' }).click();
   await page.keyboard.press('x');
-  await dialog.getByRole('button', { name: '確定' }).click();
+  await page
+    .getByRole('dialog', { name: 'キー入力' })
+    .getByRole('button', { name: '置換' })
+    .click();
   await expect(row.locator('kbd').last()).toHaveText('x');
   await expect(row.locator('kbd')).toHaveCount(2);
 
@@ -419,8 +448,11 @@ test('captures and runs a shifted symbol binding', async ({ page }) => {
       }),
     );
   });
-  await expect(input.locator('kbd')).toHaveText('Shift+!');
-  await dialog.getByRole('button', { name: '確定' }).click();
+  await expect(input.getByRole('status').locator('kbd')).toHaveText('Shift+!');
+  await page
+    .getByRole('dialog', { name: 'キー入力' })
+    .getByRole('button', { name: '追加' })
+    .click();
   await expect(row.locator('kbd').last()).toHaveText('Shift+!');
   await dialog.getByRole('button', { name: '閉じる' }).last().click();
 
@@ -483,7 +515,7 @@ test('replaces only the selected binding among multiple bindings', async ({
   await expect(input).toBeVisible();
   await expect(input.getByRole('status', { name: /入力候補/ })).toBeFocused();
   await page.keyboard.press('z');
-  await input.getByRole('button', { name: '確定' }).click();
+  await input.getByRole('button', { name: '置換' }).click();
   await expect(row.locator('kbd')).toHaveText(['x', 'z']);
 });
 
@@ -692,7 +724,10 @@ test('restores one command and the whole keymap without overwriting unrelated bi
       }),
     );
   });
-  await dialog.getByRole('button', { name: '確定' }).click();
+  await page
+    .getByRole('dialog', { name: 'キー入力' })
+    .getByRole('button', { name: '追加' })
+    .click();
   await expect(moveSelection.locator('kbd')).toHaveText('F12');
   await dialog
     .locator('[data-command="toggle-snap"]')
@@ -827,7 +862,7 @@ test('keymap bindings stay distinct, readable, and operable at desktop and narro
     ],
   });
   for (const width of [1280, 720]) {
-    await page.setViewportSize({ width, height: 900 });
+    await page.setViewportSize({ width, height: 720 });
     await page.goto('/');
     await page.getByTestId('keymap-open').click();
     const dialog = page.getByRole('dialog', { name: 'キーマップ設定' });
@@ -877,9 +912,13 @@ test('keymap bindings stay distinct, readable, and operable at desktop and narro
       .getByRole('button', { name: '追加' })
       .click();
     const input = page.getByRole('dialog', { name: 'キー入力' });
+    await page.screenshot({
+      path: `test-results/keymap-6d-add-empty-${width}x720.png`,
+      fullPage: false,
+    });
     await page.keyboard.press('Control+s');
     await expect(input.getByText(/次の割り当てと競合します/)).toBeVisible();
-    await expect(input.getByRole('button', { name: '確定' })).toBeEnabled();
+    await expect(input.getByRole('button', { name: '追加' })).toBeEnabled();
     const inputMetrics = await input.evaluate((element) => {
       const rect = element.getBoundingClientRect();
       const bodyFont = Number.parseFloat(
@@ -896,13 +935,33 @@ test('keymap bindings stay distinct, readable, and operable at desktop and narro
       };
     });
     expect(inputMetrics.centerX).toBeCloseTo(width / 2, 0);
-    expect(inputMetrics.centerY).toBeCloseTo(450, 0);
+    expect(inputMetrics.centerY).toBeCloseTo(360, 0);
     expect(inputMetrics.keyFont).toBeGreaterThanOrEqual(inputMetrics.bodyFont);
     await page.screenshot({
-      path: `test-results/keymap-6b-${width}-input.png`,
+      path: `test-results/keymap-6d-add-candidate-${width}x720.png`,
       fullPage: false,
     });
     await input.getByRole('button', { name: 'キャンセル' }).click();
+    const replace = bindings.nth(0).getByRole('button', { name: /置換/ });
+    await replace.click();
+    const replacement = page.getByRole('dialog', { name: 'キー入力' });
+    await expect(
+      replacement.getByRole('button', { name: '置換' }),
+    ).toBeDisabled();
+    await page.screenshot({
+      path: `test-results/keymap-6d-replace-empty-${width}x720.png`,
+      fullPage: false,
+    });
+    await page.keyboard.press('q');
+    await expect(
+      replacement.getByRole('status', { name: /入力候補/ }).locator('kbd'),
+    ).toHaveText('q');
+    await expect(replacement.locator('.keymap-original kbd')).toHaveCount(1);
+    await page.screenshot({
+      path: `test-results/keymap-6d-replace-candidate-${width}x720.png`,
+      fullPage: false,
+    });
+    await replacement.getByRole('button', { name: 'キャンセル' }).click();
     await dialog.getByRole('button', { name: 'すべて既定に戻す' }).click();
     const confirmation = page.getByRole('dialog', {
       name: 'すべてのキー割り当てを既定に戻しますか？',
@@ -983,7 +1042,7 @@ test('input modal immediately captures and updates the candidate', async ({
   const input = page.getByRole('dialog', { name: 'キー入力' });
   await expect(input).toBeVisible();
   await expect(input.getByRole('status', { name: /入力候補/ })).toBeFocused();
-  const confirm = input.getByRole('button', { name: '確定' });
+  const confirm = input.getByRole('button', { name: '追加' });
   await expect(confirm).toBeDisabled();
   await expect(confirm).toHaveCSS('opacity', '0.65');
   const disabledThemeStyle = await confirm.evaluate((button) => {
@@ -1011,13 +1070,15 @@ test('input modal immediately captures and updates the candidate', async ({
       .first(),
   ).toBeDisabled();
   await page.keyboard.press('x');
-  await expect(input.locator('kbd')).toHaveText('x');
+  await expect(input.getByRole('status').locator('kbd')).toHaveText('x');
   await page.keyboard.press('Escape');
   await expect(input.getByText(/次の割り当てと競合します/)).toBeVisible();
   await page.keyboard.press('Shift+Escape');
-  await expect(input.locator('kbd')).toHaveText('Shift+Escape');
+  await expect(input.getByRole('status').locator('kbd')).toHaveText(
+    'Shift+Escape',
+  );
   await expect(input.getByText(/次の割り当てと競合します/)).toHaveCount(0);
-  await input.getByRole('button', { name: '確定' }).click();
+  await input.getByRole('button', { name: '追加' }).click();
   await expect(row.locator('kbd').last()).toHaveText('Shift+Escape');
 });
 
@@ -1035,13 +1096,13 @@ test('keyboard activation opens input without capturing Enter or Space', async (
   await add.focus();
   await page.keyboard.press('Enter');
   await expect(input).toBeVisible();
-  await expect(input.locator('kbd')).toHaveCount(0);
+  await expect(input.getByRole('status').locator('kbd')).toHaveCount(0);
   await input.getByRole('button', { name: 'キャンセル' }).click();
 
   await add.focus();
   await page.keyboard.press('Space');
   await expect(input).toBeVisible();
-  await expect(input.locator('kbd')).toHaveCount(0);
+  await expect(input.getByRole('status').locator('kbd')).toHaveCount(0);
 });
 
 test('keyboard start waits for activation keyup before collecting', async ({
@@ -1060,10 +1121,10 @@ test('keyboard start waits for activation keyup before collecting', async ({
   await expect(input.getByText('開始キーを離してください')).toBeVisible();
   await page.keyboard.down('x');
   await page.keyboard.up('x');
-  await expect(input.locator('kbd')).toHaveCount(0);
+  await expect(input.getByRole('status').locator('kbd')).toHaveCount(0);
   await page.keyboard.up('Enter');
   await page.keyboard.press('z');
-  await expect(input.locator('kbd')).toHaveText('z');
+  await expect(input.getByRole('status').locator('kbd')).toHaveText('z');
   await input.getByRole('button', { name: 'キャンセル' }).click();
 
   await add.focus();
@@ -1071,10 +1132,10 @@ test('keyboard start waits for activation keyup before collecting', async ({
   await expect(input.getByText('開始キーを離してください')).toBeVisible();
   await page.keyboard.down('x');
   await page.keyboard.up('x');
-  await expect(input.locator('kbd')).toHaveCount(0);
+  await expect(input.getByRole('status').locator('kbd')).toHaveCount(0);
   await page.keyboard.up('Space');
   await page.keyboard.press('y');
-  await expect(input.locator('kbd')).toHaveText('y');
+  await expect(input.getByRole('status').locator('kbd')).toHaveText('y');
 });
 
 test('waits for keyboard activation release and resumes after a lost keyup', async ({
@@ -1093,11 +1154,11 @@ test('waits for keyboard activation release and resumes after a lost keyup', asy
   await expect(input.getByText('開始キーを離してください')).toBeVisible();
   await page.keyboard.down('x');
   await page.keyboard.up('x');
-  await expect(input.locator('kbd')).toHaveCount(0);
+  await expect(input.getByRole('status').locator('kbd')).toHaveCount(0);
   await page.evaluate(() => window.dispatchEvent(new Event('blur')));
   await page.evaluate(() => window.dispatchEvent(new Event('focus')));
   await page.keyboard.press('z');
-  await expect(input.locator('kbd')).toHaveText('z');
+  await expect(input.getByRole('status').locator('kbd')).toHaveText('z');
 });
 
 test('capture supports Tab and Space and ignores keyboard cancellation', async ({
@@ -1130,7 +1191,7 @@ test('capture ignores composing, AltGraph, modifier-only, and dead keys', async 
   await expect(row.locator('kbd')).toHaveCount(0);
   await row.getByRole('button', { name: '追加' }).click();
   const input = page.getByRole('dialog', { name: 'キー入力' });
-  const candidate = input.locator('kbd');
+  const candidate = input.getByRole('status').locator('kbd');
   const dispatchIgnoredKey = async (
     key: string,
     options: { isComposing?: boolean; altGraph?: boolean; shiftKey?: boolean },
@@ -1164,7 +1225,7 @@ test('capture ignores composing, AltGraph, modifier-only, and dead keys', async 
 
   await page.keyboard.press('z');
   await expect(candidate).toHaveText('z');
-  await dialog.getByRole('button', { name: '確定' }).click();
+  await input.getByRole('button', { name: '追加' }).click();
   await expect(row.locator('kbd')).toHaveText('z');
 });
 
@@ -1182,14 +1243,14 @@ test('all buttons keep capturing keys and mouse cancellation restores focus', as
   const cancel = input.getByRole('button', { name: 'キャンセル' });
   await cancel.focus();
   await page.keyboard.press('Enter');
-  await expect(input.locator('kbd')).toHaveText('Enter');
+  await expect(input.getByRole('status').locator('kbd')).toHaveText('Enter');
   await cancel.focus();
   await page.keyboard.press('Space');
-  await expect(input.locator('kbd')).toHaveText('Space');
-  const confirm = input.getByRole('button', { name: '確定' });
+  await expect(input.getByRole('status').locator('kbd')).toHaveText('Space');
+  const confirm = input.getByRole('button', { name: '追加' });
   await confirm.focus();
   await page.keyboard.press('Enter');
-  await expect(input.locator('kbd')).toHaveText('Enter');
+  await expect(input.getByRole('status').locator('kbd')).toHaveText('Enter');
   await page.evaluate(() => window.dispatchEvent(new Event('blur')));
   await expect(input.getByText('キー入力を一時停止しています')).toBeVisible();
   await page.evaluate(() => window.dispatchEvent(new Event('focus')));
@@ -1214,7 +1275,7 @@ test('composing and AltGraph activation keys cannot confirm or cancel input', as
   await row.getByRole('button', { name: '追加' }).click();
   const input = page.getByRole('dialog', { name: 'キー入力' });
   await page.keyboard.press('x');
-  await expect(input.locator('kbd')).toHaveText('x');
+  await expect(input.getByRole('status').locator('kbd')).toHaveText('x');
   const dispatchBlockedActivation = async (
     key: string,
     options: { composing?: boolean; altGraph?: boolean },
@@ -1238,15 +1299,15 @@ test('composing and AltGraph activation keys cannot confirm or cancel input', as
       { eventKey: key, eventOptions: options },
     );
 
-  await input.getByRole('button', { name: '確定' }).focus();
+  await input.getByRole('button', { name: '追加' }).focus();
   expect(await dispatchBlockedActivation('Enter', { composing: true })).toBe(
     true,
   );
-  await expect(input.locator('kbd')).toHaveText('x');
+  await expect(input.getByRole('status').locator('kbd')).toHaveText('x');
   await expect(input).toBeVisible();
   await input.getByRole('button', { name: 'キャンセル' }).focus();
   expect(await dispatchBlockedActivation(' ', { altGraph: true })).toBe(true);
-  await expect(input.locator('kbd')).toHaveText('x');
+  await expect(input.getByRole('status').locator('kbd')).toHaveText('x');
   await expect(input).toBeVisible();
   await input.getByRole('button', { name: 'キャンセル' }).click();
   await expect(row.locator('kbd')).toHaveCount(0);
@@ -1326,7 +1387,7 @@ test('a fresh key press after focus loss is not consumed as a held key', async (
       }),
     );
   });
-  await expect(input.locator('kbd')).toHaveText('x');
+  await expect(input.getByRole('status').locator('kbd')).toHaveText('x');
 });
 
 test('consumes a held candidate key through confirmation and dialog close', async ({
@@ -1353,7 +1414,7 @@ test('consumes a held candidate key through confirmation and dialog close', asyn
   ).toHaveText('x');
   await page
     .getByRole('dialog', { name: 'キー入力' })
-    .getByRole('button', { name: '確定' })
+    .getByRole('button', { name: '追加' })
     .click();
   await dialog
     .getByRole('button', { name: '閉じる', exact: true })
@@ -1417,7 +1478,7 @@ test('consumes a held candidate key through cancellation and dialog close', asyn
       }),
     );
   });
-  await expect(input.locator('kbd')).toHaveText('x');
+  await expect(input.getByRole('status').locator('kbd')).toHaveText('x');
   await input.getByRole('button', { name: 'キャンセル' }).click();
   await dialog.getByRole('button', { name: '閉じる' }).last().click();
 

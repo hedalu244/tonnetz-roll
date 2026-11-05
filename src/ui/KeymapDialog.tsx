@@ -19,6 +19,7 @@ type Assignment = Readonly<{
   chord: KeyChord | null;
   mode: 'add' | 'replace';
   index: number | null;
+  original: KeyChord | null;
 }>;
 type Patch = { -readonly [K in keyof Keymap]?: Keymap[K] };
 type Pending = Readonly<{
@@ -180,11 +181,12 @@ export function KeymapDialog({
         },
         mode,
         index: replaceIndex,
+        original: operation?.type === 'assignment' ? operation.original : null,
       });
     };
     element.addEventListener('keydown', down, true);
     return () => element.removeEventListener('keydown', down, true);
-  }, [target, mode, replaceIndex, phase]);
+  }, [target, mode, replaceIndex, phase, operation]);
   useEffect(() => {
     const element = restoreDialog.current;
     if (!element) return;
@@ -276,9 +278,10 @@ export function KeymapDialog({
     setOperation({
       type: 'assignment',
       command,
-      chord: initial ?? null,
+      chord: null,
       mode: nextMode,
       index,
+      original: initial ?? null,
     });
     startCode.current = activationCode;
     if (activationCode) consumed.current.add(activationCode);
@@ -543,18 +546,33 @@ export function KeymapDialog({
       >
         {target && (
           <>
-            <p>
-              {SHORTCUT_COMMANDS[target].label}の
-              {mode === 'add' ? '追加' : '置換'}。キーを入力してください：
-            </p>
+            <h2>{SHORTCUT_COMMANDS[target].label}</h2>
+            {mode === 'replace' && operation?.type === 'assignment' && (
+              <div className="keymap-original">
+                <kbd>
+                  {operation.original ? keyLabel(operation.original) : ''}
+                </kbd>
+              </div>
+            )}
             <div
-              ref={capture}
-              role="status"
-              aria-label={`入力候補: ${candidate ? keyLabel(candidate.chord) : '未入力'}`}
-              aria-live="polite"
-              tabIndex={0}
+              className={
+                mode === 'replace' ? 'keymap-candidate-row' : undefined
+              }
             >
-              {candidate ? <kbd>{keyLabel(candidate.chord)}</kbd> : '未入力'}
+              {mode === 'replace' && <span aria-hidden="true">→</span>}
+              <div
+                ref={capture}
+                role="status"
+                aria-label={`入力候補: ${candidate ? keyLabel(candidate.chord) : 'キーを入力してください'}`}
+                aria-live="polite"
+                tabIndex={0}
+              >
+                {candidate ? (
+                  <kbd>{keyLabel(candidate.chord)}</kbd>
+                ) : (
+                  'キーを入力してください'
+                )}
+              </div>
             </div>
             {phase === 'paused' && (
               <p role="status">キー入力を一時停止しています</p>
@@ -562,9 +580,6 @@ export function KeymapDialog({
             {phase === 'wait-start' && (
               <p role="status">開始キーを離してください</p>
             )}
-            <p>
-              Enter、Tab、Space、Escapeも割り当てできます。確定とキャンセルはマウスで操作してください。
-            </p>
             {candidate && duplicateCandidate && (
               <p role="status">このキーはすでに割り当てられています。</p>
             )}
@@ -578,7 +593,8 @@ export function KeymapDialog({
                         `${keyLabel(candidate.chord)}（${SHORTCUT_COMMANDS[command].label}）`,
                     )
                     .join('、')}
-                  。確定すると競合キーだけを解除して割り当てます。
+                  。{mode === 'add' ? '追加' : '置換'}
+                  すると競合キーだけを解除して割り当てます。
                 </p>
               )}
             <footer className="keymap-child-actions">
@@ -587,7 +603,7 @@ export function KeymapDialog({
                 disabled={!candidate}
                 onClick={applyCandidate}
               >
-                確定
+                {mode === 'add' ? '追加' : '置換'}
               </button>
               <button type="button" onClick={clearCapture}>
                 キャンセル
