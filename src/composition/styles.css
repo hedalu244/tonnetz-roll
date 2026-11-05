@@ -289,7 +289,9 @@ dialog h2 {
 }
 .keymap-row {
   display: grid;
-  grid-template-columns: minmax(150px, 1fr) minmax(220px, 2fr) auto;
+  grid-template-columns:
+    minmax(145px, 0.8fr) minmax(0, 300px) minmax(24px, 1fr)
+    auto;
   align-items: center;
   gap: 8px 14px;
   padding: 10px 4px;
@@ -304,17 +306,20 @@ dialog h2 {
   gap: 6px;
 }
 .keymap-binding {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
   align-items: center;
-  flex-wrap: wrap;
   min-width: 0;
   gap: 6px;
 }
 .keymap-binding kbd {
+  min-width: 0;
   font: inherit;
   overflow-wrap: anywhere;
 }
 .keymap-actions {
+  grid-column: 4;
+  align-self: center;
   flex-wrap: wrap;
   justify-content: flex-end;
 }
@@ -396,8 +401,14 @@ dialog h2 {
 @media (max-width: 760px) {
   .keymap-row {
     grid-template-columns: minmax(0, 1fr);
+    row-gap: 10px;
+  }
+  .keymap-bindings {
+    width: min(100%, 300px);
   }
   .keymap-actions {
+    margin-top: 4px;
+    grid-column: auto;
     justify-content: flex-start;
   }
 }
