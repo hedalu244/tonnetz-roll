@@ -229,7 +229,7 @@ declare function resolveGestureOptions(
 declare function planNoteOverlap(input: NoteOverlapInput): Result<NoteOverlapPlan, NoteOverlapError>;
 ```
 
-`PointerBindingInput` は開始文脈・トリガー・4つの生の修飾キー、wheelの場合は正規化済みの両deltaを持つ。`ResolvedPointerBinding` は操作と消費した開始修飾キーを持ち、未割当はnullとなる。`GestureOptionInput` はscope・生の修飾キー・消費済み集合・開始時の編集設定を持つ。`GestureOptions` は複製の有無、軸の方針、有効なスナップのON/OFF、選択演算を表す。未対応の入力は `InvalidPointerInput`、解決不能な競合は `ConflictingPointerBinding` とし、配列の順で選ばない。
+`PointerBindingInput` は開始文脈・トリガー・4つの生の修飾キー、wheelの場合は正規化済みの両deltaを持つ。`ResolvedPointerBinding` は操作、実際に採用したトリガー、消費した開始修飾キーを持ち、未割当はnullとなる。wheelの実行は採用したトリガーのsourceから入力成分を決め、Shift等のキー名から推測しない。`GestureOptionInput` はscope・生の修飾キー・消費済み集合・開始時の編集設定を持つ。`GestureOptions` は複製の有無、軸の方針、有効なスナップのON/OFF、選択演算を表す。未対応の入力は `InvalidPointerInput`、解決不能な競合は `ConflictingPointerBinding` とし、配列の順で選ばない。
 
 既存の `GestureInput` の生の `modifiers` は意味的な `options` へ置き換え、beginにも同じ初期値を渡す。`GestureStart` には入力設定、選択判定・選択後処理、単ノート反転・複数リサイズの方針、必要な音高軸と射影を加える。生の修飾キーの型は4つのフラグを持つ `PointerModifiers` とし、設定DTOと同じ定義を使う。変更後も入力の所有権、最後のmove欠落、二重end、最大1確定、取消時の無変更を保つ。既存の上の型例は現在の実装を表し、この段落の置換は追加実装時に行う。
 

@@ -67,3 +67,13 @@ export {
 } from './step-input';
 export type { NoteCommandContext } from './note-commands';
 export type { KeyChord, Keymap, ShortcutCommand } from '../config';
+export { resolvePointerBinding, resolveGestureOptions } from '../config';
+export type {
+  PointerBindingInput,
+  PointerInputTrigger,
+  PointerBindingError,
+  ResolvedPointerBinding,
+  PointerModifiers,
+  GestureOptionInput,
+  GestureOptions,
+} from '../config';

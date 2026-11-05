@@ -1,5 +1,17 @@
 export type {
   AppConfig,
+  MousePreferences,
+  PointerBinding,
+  PointerContext,
+  PointerTrigger,
+  PointerAction,
+  PointerEditingPreferences,
+  PointerNavigationPreferences,
+  GestureModifierBinding,
+  GestureModifierEffect,
+  GestureModifierScope,
+  ModifierKey,
+  PointerButton,
   AppearanceProfile,
   AppearanceProfileId,
   AppearanceProfiles,
@@ -59,6 +71,19 @@ export type {
 } from './appearance-presets';
 export { applyConfigPatch, resolveConfig } from './resolve';
 export { normalizeKeyChord, sameKeyChord } from './key-chord';
+export {
+  resolvePointerBinding,
+  resolveGestureOptions,
+} from './mouse-resolution';
+export type {
+  PointerBindingInput,
+  PointerInputTrigger,
+  PointerBindingError,
+  ResolvedPointerBinding,
+  PointerModifiers,
+  GestureOptionInput,
+  GestureOptions,
+} from './mouse-resolution';
 export { resolveAppearanceProfile } from './appearance';
 export { resolveAppearance } from './appearance-resolve';
 export { expandPitchClassPreset } from './appearance-presets';

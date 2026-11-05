@@ -101,11 +101,155 @@ export type UserPreferences = Readonly<{
   velocityLaneVisible: boolean;
 }>;
 
+export type ModifierKey = 'ctrl' | 'shift' | 'alt' | 'meta';
+export type PointerButton = 'left' | 'middle' | 'right';
+export type PointerContext =
+  | 'roll-empty'
+  | 'note-body'
+  | 'note-left-edge'
+  | 'note-right-edge'
+  | 'velocity-tip'
+  | 'velocity-background'
+  | 'time-axis'
+  | 'time-marker'
+  | 'keyboard'
+  | 'tonnetz-node'
+  | 'track-row'
+  | 'track-visibility'
+  | 'track-solo'
+  | 'active-gesture';
+export type PointerTrigger =
+  | Readonly<{
+      kind: 'click' | 'double-click' | 'drag' | 'press';
+      button: PointerButton;
+    }>
+  | Readonly<{ kind: 'wheel'; source: 'x' | 'y' | 'y-or-x' | 'xy' }>;
+export type PointerAction =
+  | Readonly<{
+      kind:
+        | 'none'
+        | 'input-note'
+        | 'clear-selection'
+        | 'marquee'
+        | 'move-note'
+        | 'resize-left'
+        | 'resize-right'
+        | 'delete-note'
+        | 'velocity-drag'
+        | 'velocity-curve'
+        | 'head-scrub'
+        | 'time-range'
+        | 'loop-range'
+        | 'loop-clear'
+        | 'menu'
+        | 'cancel'
+        | 'select-track'
+        | 'rename-track'
+        | 'reorder-track'
+        | 'toggle-track-visibility'
+        | 'toggle-track-solo'
+        | 'solo-track'
+        | 'show-only-track';
+    }>
+  | Readonly<{
+      kind: 'select';
+      operation: 'replace' | 'add' | 'remove' | 'toggle';
+    }>
+  | Readonly<{ kind: 'pan'; axis: 'time' | 'pitch' | 'both' | 'tonnetz-x' }>
+  | Readonly<{ kind: 'zoom'; axis: 'time' | 'pitch'; inputAxis?: 'x' | 'y' }>
+  | Readonly<{ kind: 'velocity-wheel'; fine: boolean }>
+  | Readonly<{ kind: 'command'; command: ShortcutCommand }>;
+export type PointerBinding = Readonly<{
+  context: PointerContext;
+  trigger: PointerTrigger;
+  modifiers: readonly ModifierKey[];
+  action: PointerAction;
+}>;
+export type GestureModifierScope =
+  'input' | 'move' | 'resize' | 'marquee' | 'time-range';
+export type GestureModifierEffect =
+  | Readonly<{ kind: 'duplicate' }>
+  | Readonly<{
+      kind: 'axis';
+      value: 'free' | 'time' | 'pitch' | 'dominant' | 'initial';
+    }>
+  | Readonly<{ kind: 'snap'; value: 'on' | 'off' | 'toggle' }>
+  | Readonly<{
+      kind: 'selection';
+      operation: 'replace' | 'add' | 'remove' | 'toggle';
+    }>;
+export type GestureModifierBinding = Readonly<{
+  scope: GestureModifierScope;
+  modifiers: readonly ModifierKey[];
+  effect: GestureModifierEffect;
+}>;
+export type PointerEditingPreferences = Readonly<{
+  inputPitch: 'start' | 'end';
+  inputStartSnap: 'floor' | 'nearest';
+  clickLength: 'grid' | 'fixed' | 'remember';
+  fixedLength: Readonly<{
+    noteQuarters: number;
+    kind: 'straight' | 'triplet' | 'dotted';
+  }>;
+  rememberLengthFrom: 'input' | 'resize' | 'selection';
+  inputDirection: 'forward' | 'both';
+  inputVelocityMode: 'fixed' | 'remember';
+  inputVelocity: number;
+  moveSnap: 'relative' | 'absolute';
+  resizeSnap: 'relative' | 'absolute';
+  singleNoteResizeCrossing: 'stop' | 'reverse';
+  resizeLeftEnabled: boolean;
+  noteEdgeHandlePx: number;
+  moveAxis: 'free' | 'dominant' | 'initial' | 'time' | 'pitch';
+  selectionHit: 'intersect' | 'contain' | 'onset';
+  selectedNoteClick: 'collapse' | 'preserve';
+  afterInputSelection: 'replace' | 'add' | 'preserve';
+  resizeMinimum: 'individual' | 'group';
+  overlap: 'preserve' | 'truncate-earlier' | 'replace-existing';
+}>;
+export type PointerAxisResponse = Readonly<{ gain: number; reverse: boolean }>;
+export type PointerNavigationPreferences = Readonly<{
+  scroll: Readonly<{
+    time: PointerAxisResponse;
+    pitch: PointerAxisResponse;
+    tonnetz: PointerAxisResponse;
+  }>;
+  pan: Readonly<{
+    time: PointerAxisResponse;
+    pitch: PointerAxisResponse;
+    tonnetz: PointerAxisResponse;
+  }>;
+  wheelZoom: Readonly<{
+    time: PointerAxisResponse;
+    pitch: PointerAxisResponse;
+  }>;
+  dragZoom: Readonly<{ time: PointerAxisResponse; pitch: PointerAxisResponse }>;
+  timeZoomAnchor: 'pointer' | 'edit-head' | 'center';
+  pitchZoomAnchor: 'pointer' | 'center';
+  autoScroll: Readonly<{
+    input: boolean;
+    move: boolean;
+    resize: boolean;
+    marquee: boolean;
+    timeRange: boolean;
+    marginPx: number;
+    maxSpeedPxPerFrame: number;
+  }>;
+  followResume: 'operation' | 'stop' | 'manual';
+}>;
+export type MousePreferences = Readonly<{
+  bindings: readonly PointerBinding[];
+  gestureModifiers: readonly GestureModifierBinding[];
+  editing: PointerEditingPreferences;
+  navigation: PointerNavigationPreferences;
+}>;
+
 export type AppConfig = Readonly<{
   version: 0;
   preferences: UserPreferences;
   keymap: Keymap;
   appearance: AppearancePreferences;
+  mouse: MousePreferences;
 }>;
 
 export type ConfigIssue = Readonly<{
@@ -123,6 +267,39 @@ export type ConfigPatch = Readonly<{
   preferences?: Partial<UserPreferences>;
   keymap?: Partial<Keymap>;
   appearance?: AppearancePatch;
+  mouse?: Readonly<{
+    bindings?: readonly PointerBinding[];
+    gestureModifiers?: readonly GestureModifierBinding[];
+    editing?: Readonly<
+      Omit<Partial<PointerEditingPreferences>, 'fixedLength'> & {
+        fixedLength?: Partial<PointerEditingPreferences['fixedLength']>;
+      }
+    >;
+    navigation?: Readonly<{
+      scroll?: Readonly<{
+        time?: Partial<PointerAxisResponse>;
+        pitch?: Partial<PointerAxisResponse>;
+        tonnetz?: Partial<PointerAxisResponse>;
+      }>;
+      pan?: Readonly<{
+        time?: Partial<PointerAxisResponse>;
+        pitch?: Partial<PointerAxisResponse>;
+        tonnetz?: Partial<PointerAxisResponse>;
+      }>;
+      wheelZoom?: Readonly<{
+        time?: Partial<PointerAxisResponse>;
+        pitch?: Partial<PointerAxisResponse>;
+      }>;
+      dragZoom?: Readonly<{
+        time?: Partial<PointerAxisResponse>;
+        pitch?: Partial<PointerAxisResponse>;
+      }>;
+      timeZoomAnchor?: PointerNavigationPreferences['timeZoomAnchor'];
+      pitchZoomAnchor?: PointerNavigationPreferences['pitchZoomAnchor'];
+      autoScroll?: Partial<PointerNavigationPreferences['autoScroll']>;
+      followResume?: PointerNavigationPreferences['followResume'];
+    }>;
+  }>;
 }>;
 
 export type InteractionConfig = Readonly<{

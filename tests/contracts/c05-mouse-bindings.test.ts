@@ -1,0 +1,261 @@
+import { describe, expect, test } from 'vitest';
+import { createDefaultMousePreferences } from '../../src/composition/defaults';
+import {
+  resolveGestureOptions,
+  resolvePointerBinding,
+} from '../../src/application/config';
+import type { PointerBinding } from '../../src/application/config';
+import { deepFreeze } from '../fixtures/project';
+
+const bindings = createDefaultMousePreferences().bindings;
+const resolve = (
+  context: Parameters<typeof resolvePointerBinding>[1]['context'],
+  trigger: Parameters<typeof resolvePointerBinding>[1]['trigger'],
+  modifiers: Partial<
+    Parameters<typeof resolvePointerBinding>[1]['modifiers']
+  > = {},
+  deltaX = 0,
+  deltaY = 0,
+) =>
+  resolvePointerBinding(
+    bindings,
+    deepFreeze({
+      context,
+      trigger,
+      modifiers: {
+        ctrl: false,
+        shift: false,
+        alt: false,
+        meta: false,
+        ...modifiers,
+      },
+      deltaX,
+      deltaY,
+    }),
+  );
+
+describe('C05 mouse binding resolution', () => {
+  test('selects a stable wheel source for equal zoom actions regardless of row order', () => {
+    const x: PointerBinding = {
+      context: 'roll-empty',
+      trigger: { kind: 'wheel', source: 'x' },
+      modifiers: [],
+      action: { kind: 'zoom', axis: 'time' },
+    };
+    const y: PointerBinding = {
+      context: 'roll-empty',
+      trigger: { kind: 'wheel', source: 'y' },
+      modifiers: [],
+      action: { kind: 'zoom', axis: 'time' },
+    };
+    const input = deepFreeze({
+      context: 'roll-empty' as const,
+      trigger: { kind: 'wheel' as const },
+      modifiers: { ctrl: false, shift: false, alt: false, meta: false },
+      deltaX: 2,
+      deltaY: 5,
+    });
+    expect(resolvePointerBinding([x, y], input)).toMatchObject({
+      ok: true,
+      value: {
+        action: { kind: 'zoom', axis: 'time' },
+        trigger: { source: 'x' },
+      },
+    });
+    expect(resolvePointerBinding([y, x], input)).toMatchObject({
+      ok: true,
+      value: {
+        action: { kind: 'zoom', axis: 'time' },
+        trigger: { source: 'x' },
+      },
+    });
+  });
+
+  test.each([
+    ['roll-empty', { kind: 'drag', button: 'left' }, {}, 'input-note'],
+    ['roll-empty', { kind: 'drag', button: 'left' }, { ctrl: true }, 'marquee'],
+    ['roll-empty', { kind: 'drag', button: 'right' }, {}, 'marquee'],
+    ['roll-empty', { kind: 'click', button: 'right' }, {}, 'menu'],
+    ['note-left-edge', { kind: 'drag', button: 'left' }, {}, 'resize-left'],
+    ['note-right-edge', { kind: 'drag', button: 'left' }, {}, 'resize-right'],
+  ] as const)(
+    'resolves %s pointer bindings',
+    (context, trigger, modifiers, kind) => {
+      const result = resolve(context, trigger, modifiers);
+      expect(result.ok).toBe(true);
+      if (result.ok) expect(result.value?.action.kind).toBe(kind);
+    },
+  );
+
+  test.each([
+    ['roll-empty', {}, 0, 1, 'pan', 'pitch', 'y'],
+    ['roll-empty', {}, 1, 0, 'pan', 'time', 'x'],
+    ['roll-empty', { shift: true }, 1, 1, 'pan', 'time', 'y-or-x'],
+    ['roll-empty', { ctrl: true }, 0, 1, 'zoom', 'time', 'y'],
+    ['roll-empty', { ctrl: true }, 1, 0, 'none', undefined, 'x'],
+    [
+      'roll-empty',
+      { ctrl: true, shift: true },
+      1,
+      1,
+      'zoom',
+      'pitch',
+      'y-or-x',
+    ],
+    ['keyboard', {}, 0, 1, 'pan', 'pitch', 'y'],
+    ['keyboard', {}, 1, 0, 'none', undefined, 'x'],
+    ['keyboard', { shift: true }, 1, 1, 'none', undefined, 'y-or-x'],
+    ['keyboard', { ctrl: true }, 1, 1, 'zoom', 'pitch', 'y-or-x'],
+    ['keyboard', { ctrl: true, shift: true }, 1, 1, 'zoom', 'pitch', 'y-or-x'],
+    ['tonnetz-node', {}, 0, 1, 'pan', 'pitch', 'y'],
+    ['tonnetz-node', {}, 1, 0, 'pan', 'tonnetz-x', 'x'],
+    ['tonnetz-node', { shift: true }, 1, 1, 'pan', 'tonnetz-x', 'y-or-x'],
+    ['tonnetz-node', { ctrl: true }, 1, 1, 'zoom', 'pitch', 'y-or-x'],
+  ] as const)(
+    'resolves %s wheel source and action',
+    (context, modifiers, deltaX, deltaY, kind, axis, source) => {
+      const result = resolve(
+        context,
+        { kind: 'wheel' },
+        modifiers,
+        deltaX,
+        deltaY,
+      );
+      expect(result.ok).toBe(true);
+      if (!result.ok) return;
+      expect(result.value?.action.kind).toBe(kind);
+      expect(result.value?.trigger).toEqual({ kind: 'wheel', source });
+      if (
+        axis &&
+        (result.value?.action.kind === 'pan' ||
+          result.value?.action.kind === 'zoom')
+      )
+        expect(result.value.action.axis).toBe(axis);
+    },
+  );
+
+  test('preserves start-time selection, time range, and solo defaults', () => {
+    expect(
+      resolve('roll-empty', { kind: 'click', button: 'left' }, { ctrl: true }),
+    ).toMatchObject({ ok: true, value: { action: { kind: 'none' } } });
+    expect(
+      resolve(
+        'note-body',
+        { kind: 'click', button: 'left' },
+        { ctrl: true, shift: true },
+      ),
+    ).toMatchObject({
+      ok: true,
+      value: { action: { kind: 'select', operation: 'toggle' } },
+    });
+    expect(
+      resolve(
+        'note-left-edge',
+        { kind: 'click', button: 'left' },
+        { shift: true },
+      ),
+    ).toMatchObject({
+      ok: true,
+      value: { action: { kind: 'select', operation: 'toggle' } },
+    });
+    expect(
+      resolve(
+        'note-right-edge',
+        { kind: 'drag', button: 'left' },
+        { shift: true },
+      ),
+    ).toMatchObject({ ok: true, value: { action: { kind: 'none' } } });
+    expect(
+      resolve('keyboard', { kind: 'click', button: 'left' }, { ctrl: true }),
+    ).toMatchObject({
+      ok: true,
+      value: { action: { kind: 'select', operation: 'replace' } },
+    });
+    expect(
+      resolve(
+        'keyboard',
+        { kind: 'click', button: 'left' },
+        { ctrl: true, shift: true },
+      ),
+    ).toMatchObject({
+      ok: true,
+      value: { action: { kind: 'select', operation: 'add' } },
+    });
+    expect(
+      resolve('keyboard', { kind: 'drag', button: 'left' }, { meta: true }),
+    ).toMatchObject({ ok: true, value: { action: { kind: 'none' } } });
+    expect(
+      resolve('time-axis', { kind: 'drag', button: 'left' }, { ctrl: true }),
+    ).toMatchObject({ ok: true, value: { action: { kind: 'time-range' } } });
+    expect(
+      resolve('track-solo', { kind: 'click', button: 'left' }, { alt: true }),
+    ).toMatchObject({ ok: true, value: { action: { kind: 'solo-track' } } });
+  });
+
+  test('resolves gesture modifiers by specificity and preserves base options', () => {
+    const modifiers = createDefaultMousePreferences().gestureModifiers;
+    const resolved = resolveGestureOptions(
+      modifiers,
+      deepFreeze({
+        scope: 'move',
+        modifiers: { ctrl: true, shift: true, alt: false, meta: false },
+        consumedModifiers: [],
+        snapEnabled: true,
+        baseAxis: 'time',
+        baseSelectionOperation: 'replace',
+      }),
+    );
+    expect(resolved).toEqual({
+      ok: true,
+      value: {
+        duplicate: true,
+        axis: 'dominant',
+        snap: true,
+        selectionOperation: 'replace',
+      },
+    });
+    expect(
+      resolve('time-marker', { kind: 'drag', button: 'right' }, {}),
+    ).toMatchObject({ ok: true, value: { action: { kind: 'loop-range' } } });
+    const consumed = resolveGestureOptions(
+      modifiers,
+      deepFreeze({
+        scope: 'move',
+        modifiers: { ctrl: true, shift: false, alt: false, meta: false },
+        consumedModifiers: ['ctrl'],
+        snapEnabled: true,
+        baseAxis: 'pitch',
+        baseSelectionOperation: 'add',
+      }),
+    );
+    expect(consumed).toEqual({
+      ok: true,
+      value: {
+        duplicate: false,
+        axis: 'pitch',
+        snap: true,
+        selectionOperation: 'add',
+      },
+    });
+    const selection = resolveGestureOptions(
+      modifiers,
+      deepFreeze({
+        scope: 'marquee',
+        modifiers: { ctrl: true, shift: true, alt: false, meta: false },
+        consumedModifiers: [],
+        snapEnabled: true,
+        baseAxis: 'free',
+        baseSelectionOperation: 'replace',
+      }),
+    );
+    expect(selection).toEqual({
+      ok: true,
+      value: {
+        duplicate: false,
+        axis: 'free',
+        snap: true,
+        selectionOperation: 'add',
+      },
+    });
+  });
+});
