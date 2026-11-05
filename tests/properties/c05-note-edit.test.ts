@@ -21,6 +21,7 @@ import {
   DEFAULT_MIDI_REFERENCE,
 } from '../../src/composition/defaults';
 import { deepFreeze } from '../fixtures/project';
+import { gestureOptions } from '../fixtures/gesture';
 
 const project = deepFreeze(createDefaultProject());
 const trackId = project.tracks[0]!.id;
@@ -115,6 +116,7 @@ describe('C05 note edit properties', () => {
             space,
             projection,
             velocity: notes[0]!.velocity,
+            options: gestureOptions({ snap: false }),
           });
           const transition = reduceGesture(
             Object.freeze({ status: 'idle' }),
@@ -126,7 +128,7 @@ describe('C05 note edit properties', () => {
               type: 'move',
               pointerId: 1,
               point: { x: dx, y: dy },
-              modifiers: { ctrl: false, shift: false, alt: false },
+              options: gestureOptions({ snap: false }),
             }),
           );
           if (

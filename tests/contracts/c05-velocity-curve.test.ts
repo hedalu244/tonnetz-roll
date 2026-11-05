@@ -25,10 +25,10 @@ import {
   DEFAULT_MIDI_REFERENCE,
 } from '../../src/composition/defaults';
 import { deepFreeze } from '../fixtures/project';
+import { gestureOptions } from '../fixtures/gesture';
 
 const project = createDefaultProject();
 const area = deepFreeze({ x: 0, y: 10, width: 100, height: 127 });
-const NO_MODIFIERS = deepFreeze({ ctrl: false, shift: false, alt: false });
 
 function required<T>(result: { ok: true; value: T } | { ok: false }): T {
   if (!result.ok) throw new Error('velocity curve fixture is invalid');
@@ -93,7 +93,12 @@ function point(
 ) {
   return reduceGesture(
     state,
-    deepFreeze({ type, pointerId, point: nextPoint, modifiers: NO_MODIFIERS }),
+    deepFreeze({
+      type,
+      pointerId,
+      point: nextPoint,
+      options: gestureOptions(),
+    }),
   );
 }
 

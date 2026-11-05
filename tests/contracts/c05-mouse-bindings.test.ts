@@ -258,4 +258,41 @@ describe('C05 mouse binding resolution', () => {
       },
     });
   });
+
+  test('keeps Ctrl and Meta independent while composing different gesture effects', () => {
+    const preferences = createDefaultMousePreferences();
+    const bindings = [
+      { scope: 'move', modifiers: ['ctrl'], effect: { kind: 'duplicate' } },
+      {
+        scope: 'move',
+        modifiers: ['meta'],
+        effect: { kind: 'snap', value: 'off' },
+      },
+    ] as const;
+    const resolveMove = (ctrl: boolean, meta: boolean) =>
+      resolveGestureOptions(
+        bindings,
+        deepFreeze({
+          scope: 'move',
+          modifiers: { ctrl, meta, shift: false, alt: false },
+          consumedModifiers: [],
+          snapEnabled: true,
+          baseAxis: preferences.editing.moveAxis,
+          baseSelectionOperation: 'replace',
+        }),
+      );
+
+    expect(resolveMove(true, false)).toMatchObject({
+      ok: true,
+      value: { duplicate: true, snap: true },
+    });
+    expect(resolveMove(false, true)).toMatchObject({
+      ok: true,
+      value: { duplicate: false, snap: false },
+    });
+    expect(resolveMove(true, true)).toMatchObject({
+      ok: true,
+      value: { duplicate: true, snap: false },
+    });
+  });
 });

@@ -10,13 +10,14 @@ import {
   gestureSelection,
   reduceGesture,
   type GestureStart,
-  type GestureModifiers,
   type GestureState,
   type MarqueeStart,
   type TimeRangeStart,
   type LoopRangeStart,
 } from '../../src/application/interaction';
 import { createProject, deepFreeze } from '../fixtures/project';
+import { gestureOptions } from '../fixtures/gesture';
+import type { GestureOptions } from '../../src/application/config';
 
 function required<T>(result: { ok: true; value: T } | { ok: false }): T {
   if (!result.ok) throw new Error('marquee fixture value is invalid');
@@ -32,12 +33,6 @@ const ids = Object.freeze({
   second: required(makeNoteId('marquee-second')),
   edge: required(makeNoteId('marquee-edge')),
   outside: required(makeNoteId('marquee-outside')),
-});
-
-const noModifiers: GestureModifiers = Object.freeze({
-  ctrl: false,
-  shift: false,
-  alt: false,
 });
 
 const rects: Readonly<Record<keyof typeof ids, Rect>> = Object.freeze({
@@ -62,6 +57,7 @@ function context(overrides: Partial<MarqueeStart> = {}): MarqueeStart {
     ],
     bounds: { x: 0, y: 0, width: 100, height: 100 },
     dragThresholdPx: 4,
+    options: gestureOptions(),
     ...overrides,
   };
 }
@@ -75,28 +71,60 @@ function begin(start: GestureStart = context()) {
 function move(
   state: GestureState,
   point: Readonly<{ x: number; y: number }>,
-  modifiers: GestureModifiers = noModifiers,
+  options: GestureOptions = gestureOptions(),
   pointerId = 9,
 ) {
   return reduceGesture(
     state,
-    deepFreeze({ type: 'move', pointerId, point, modifiers }),
+    deepFreeze({ type: 'move', pointerId, point, options }),
   );
 }
 
 function end(
   state: GestureState,
   point: Readonly<{ x: number; y: number }>,
-  modifiers: GestureModifiers = noModifiers,
+  options: GestureOptions = gestureOptions(),
   pointerId = 9,
 ) {
   return reduceGesture(
     state,
-    deepFreeze({ type: 'end', pointerId, point, modifiers }),
+    deepFreeze({ type: 'end', pointerId, point, options }),
   );
 }
 
 describe('C05 marquee gesture', () => {
+  test('copies and freezes options for marquee and time-range starts', () => {
+    const marqueeStart = deepFreeze(context());
+    const marquee = begin(marqueeStart);
+    if (marquee.state.status !== 'active' || marquee.state.kind !== 'marquee')
+      throw new Error('marquee gesture was not active');
+    expect(marquee.state.context.options).toEqual(marqueeStart.options);
+    expect(marquee.state.context.options).not.toBe(marqueeStart.options);
+    expect(Object.isFrozen(marquee.state.context.options)).toBe(true);
+
+    const timeRangeStart: TimeRangeStart = deepFreeze({
+      kind: 'time-range',
+      pointerId: 9,
+      startPoint: { x: 20, y: 20 },
+      baseSelection: [],
+      candidates: [],
+      bounds: { x: 0, y: 10, width: 100, height: 20 },
+      originTick: 0,
+      pixelsPerTick: 1,
+      dragThresholdPx: 4,
+      options: gestureOptions({ selectionOperation: 'add' }),
+    });
+    const timeRange = begin(timeRangeStart);
+    if (
+      timeRange.state.status !== 'active' ||
+      timeRange.state.kind !== 'time-range'
+    )
+      throw new Error('time-range gesture was not active');
+    expect(timeRange.state.context.options).toEqual(timeRangeStart.options);
+    expect(timeRange.state.context.options).not.toBe(timeRangeStart.options);
+    expect(Object.isFrozen(timeRange.state.context.options)).toBe(true);
+  });
+
   test('time-range selects overlapping time intervals, previews selection, and leaves the head alone', () => {
     const timeRange: TimeRangeStart = {
       kind: 'time-range',
@@ -112,6 +140,7 @@ describe('C05 marquee gesture', () => {
       originTick: 90,
       pixelsPerTick: 0.5,
       dragThresholdPx: 4,
+      options: gestureOptions(),
     };
     const begun = begin(timeRange);
     const moved = move(begun.state, { x: 90, y: 80 });
@@ -224,24 +253,21 @@ describe('C05 marquee gesture', () => {
     const add = move(
       begin(start).state,
       { x: 30, y: 30 },
-      { ...noModifiers, shift: true },
+      gestureOptions({ selectionOperation: 'add' }),
     );
     expect(gestureSelection(add.state)).toEqual([ids.first, ids.second]);
 
     const toggleRight = move(
       begin(start).state,
       { x: 30, y: 30 },
-      { ...noModifiers, ctrl: true },
+      gestureOptions({ selectionOperation: 'toggle' }),
     );
-    expect(gestureSelection(toggleRight.state)).toEqual([
-      ids.second,
-      ids.first,
-    ]);
+    expect(gestureSelection(toggleRight.state)).toEqual([ids.second]);
 
     const toggleLeft = move(
       begin({ ...start, button: 'left' }).state,
       { x: 30, y: 30 },
-      { ...noModifiers, ctrl: true },
+      gestureOptions({ selectionOperation: 'replace' }),
     );
     expect(gestureSelection(toggleLeft.state)).toEqual([ids.first]);
   });
@@ -258,7 +284,7 @@ describe('C05 marquee gesture', () => {
     const shifted = move(
       begun.state,
       { x: 60, y: 60 },
-      { ...noModifiers, shift: true },
+      gestureOptions({ selectionOperation: 'add' }),
     );
     expect(gestureSelection(shifted.state)).toEqual([ids.first, ids.second]);
 
@@ -277,10 +303,33 @@ describe('C05 marquee gesture', () => {
     const ended = end(
       backInsideThreshold.state,
       { x: 60, y: 60 },
-      { ...noModifiers, shift: true },
+      gestureOptions({ selectionOperation: 'add' }),
     );
     expect(ended.commit?.command).toBeNull();
     expect(ended.commit?.after.selection).toEqual([ids.first, ids.second]);
+  });
+
+  test('applies remove and toggle against the start selection on every update', () => {
+    const start = context({ baseSelection: [ids.first, ids.second] });
+    const begun = begin(start);
+    const removed = move(
+      begun.state,
+      { x: 30, y: 30 },
+      gestureOptions({ selectionOperation: 'remove' }),
+    );
+    expect(gestureSelection(removed.state)).toEqual([ids.second]);
+    const toggled = move(
+      removed.state,
+      { x: 30, y: 30 },
+      gestureOptions({ selectionOperation: 'toggle' }),
+    );
+    expect(gestureSelection(toggled.state)).toEqual([ids.second]);
+    const toggledAgain = move(
+      toggled.state,
+      { x: 30, y: 30 },
+      gestureOptions({ selectionOperation: 'toggle' }),
+    );
+    expect(gestureSelection(toggledAgain.state)).toEqual([ids.second]);
   });
 
   test('bounds rectangles when the pointer leaves the roll and uses end coordinates', () => {
@@ -306,7 +355,7 @@ describe('C05 marquee gesture', () => {
   test('ignores other pointers, commits only once, and cancellation restores idle', () => {
     const begun = begin();
     const moved = move(begun.state, { x: 35, y: 35 });
-    const ignored = end(moved.state, { x: 90, y: 90 }, noModifiers, 10);
+    const ignored = end(moved.state, { x: 90, y: 90 }, gestureOptions(), 10);
     expect(ignored.state).toBe(moved.state);
     expect(ignored.commit).toBeNull();
 

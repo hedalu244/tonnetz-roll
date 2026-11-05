@@ -13,11 +13,11 @@ import {
   gesturePreviews,
   reduceGesture as reduceGestureCore,
   type GestureInput,
-  type GestureModifiers,
   type NoteInputStart,
   type GestureState,
 } from '../../src/application/interaction';
 import { createProject, deepFreeze } from '../fixtures/project';
+import { gestureOptions } from '../fixtures/gesture';
 
 function gesturePreview(state: GestureState) {
   return gesturePreviews(state)[0] ?? null;
@@ -62,16 +62,34 @@ const context: NoteInputStart = {
   pixelsPerTick: 1,
   durationPolicy,
   headAfterInsert: 'drag-start',
+  options: gestureOptions({ snap: durationPolicy.snap.enabled }),
 };
 
 type TestGestureInput =
   | Extract<GestureInput, { type: 'begin' | 'cancel' }>
-  | (Omit<Extract<GestureInput, { type: 'move' }>, 'modifiers'> & {
-      modifiers?: GestureModifiers;
+  | (Omit<Extract<GestureInput, { type: 'move' }>, 'options'> & {
+      options?: Extract<GestureInput, { type: 'move' }>['options'];
     })
-  | (Omit<Extract<GestureInput, { type: 'end' }>, 'modifiers'> & {
-      modifiers?: GestureModifiers;
+  | (Omit<Extract<GestureInput, { type: 'end' }>, 'options'> & {
+      options?: Extract<GestureInput, { type: 'end' }>['options'];
     });
+
+function activeOptions(state: GestureState) {
+  if (state.status !== 'active') return gestureOptions();
+  if (state.kind === 'input')
+    return gestureOptions({
+      ...state.context.options,
+      snap: state.context.durationPolicy.snap.enabled,
+    });
+  if (state.kind === 'note-edit')
+    return gestureOptions({
+      ...state.context.options,
+      snap: state.context.snapEnabled,
+    });
+  if (state.kind === 'marquee' || state.kind === 'time-range')
+    return state.context.options;
+  return gestureOptions();
+}
 
 function reduceGesture(
   state: GestureState,
@@ -81,12 +99,7 @@ function reduceGesture(
     input.type === 'move' || input.type === 'end'
       ? {
           ...input,
-          modifiers: {
-            ctrl: false,
-            shift: false,
-            alt: false,
-            ...input.modifiers,
-          },
+          options: input.options ?? activeOptions(state),
         }
       : input;
   return reduceGestureCore(state, deepFreeze(normalized));
@@ -99,7 +112,7 @@ const pointerEvent = fc.oneof(
       type: 'move',
       pointerId: 1,
       point,
-      modifiers: { ctrl: false, shift: false, alt: false },
+      options: gestureOptions({ snap: durationPolicy.snap.enabled }),
     })),
   fc
     .record({ x: fc.integer({ min: -100, max: 100 }), y: fc.integer() })
@@ -107,7 +120,7 @@ const pointerEvent = fc.oneof(
       type: 'end',
       pointerId: 1,
       point,
-      modifiers: { ctrl: false, shift: false, alt: false },
+      options: gestureOptions({ snap: durationPolicy.snap.enabled }),
     })),
   fc.constant<GestureInput>({ type: 'cancel', reason: 'escape' }),
 );

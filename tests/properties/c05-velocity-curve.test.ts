@@ -25,10 +25,11 @@ import {
   DEFAULT_MIDI_REFERENCE,
 } from '../../src/composition/defaults';
 import { deepFreeze } from '../fixtures/project';
+import { gestureOptions } from '../fixtures/gesture';
 
 const project = createDefaultProject();
 const area = deepFreeze({ x: 0, y: 10, width: 100, height: 127 });
-const modifiers = deepFreeze({ ctrl: false, shift: false, alt: false });
+const options = gestureOptions();
 
 function required<T>(result: { ok: true; value: T } | { ok: false }): T {
   if (!result.ok) throw new Error('velocity curve property fixture is invalid');
@@ -93,7 +94,7 @@ function move(
       type: 'move',
       pointerId: 9,
       point,
-      modifiers,
+      options,
     }),
   ).state;
 }
@@ -142,7 +143,7 @@ describe('C05 velocity curve properties', () => {
               type: 'end',
               pointerId: 9,
               point: points.at(-1)!,
-              modifiers,
+              options,
             }),
           );
           const committed =

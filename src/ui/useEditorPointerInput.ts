@@ -73,9 +73,10 @@ export function useEditorPointerInput({
       'ctrlKey' | 'metaKey' | 'shiftKey' | 'altKey'
     >,
   ): GestureModifiers => ({
-    ctrl: event.ctrlKey || event.metaKey,
+    ctrl: event.ctrlKey,
     shift: event.shiftKey,
     alt: event.altKey,
+    meta: event.metaKey,
   });
 
   useEffect(() => {

@@ -303,6 +303,7 @@ export function createEditor(
     makeScene,
     handleAudition,
     viewportContext,
+    mouse: () => settings.mouse,
   });
   stepInputActions = createStepInput(context, {
     getSnapshot: () => snapshot,
@@ -626,7 +627,7 @@ export function createEditor(
   }
 
   function applyGestureInput(
-    input: Exclude<GestureInput, { type: 'begin' }>,
+    input: Extract<GestureInput, { type: 'cancel' }>,
   ): void {
     pointerActions.applyGestureInput(input);
   }

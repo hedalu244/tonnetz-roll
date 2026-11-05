@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { timelineDefaults } from '../fixtures/timeline';
+import { gridMapWithDefaults, timelineDefaults } from '../fixtures/timeline';
 import { NOOP_MIDI_INPUT_PORT } from '../fixtures/midi-input';
 import type { EditorController } from '../../src/application/interaction';
 import { createEditor, type EditorInitialState } from '../../src/runtime';
@@ -21,6 +21,7 @@ import type {
   TrackId,
 } from '../../src/core/model';
 import { pitchFromMidi } from '../../src/core/pitch';
+import { tickToX, xToTick } from '../../src/core/geometry';
 import type { AudioPort, TimerPort } from '../../src/ports';
 import {
   createDefaultAudioConfig,
@@ -1378,5 +1379,112 @@ describe('C12 note edit runtime', () => {
     expect(editor.getSnapshot().editor.session.selection).toEqual(selection);
     expect(editor.getSnapshot().editor.project.notes).toEqual(project.notes);
     editor.dispose();
+  });
+
+  test('pins mouse gesture modifiers until end and applies updates to the next gesture', () => {
+    const project = noteProject();
+    const editor = runtime(project);
+    const point = center(rectangle(editor, 'move-me'));
+    dispatchEditorIntent(editor, {
+      type: 'pointer-down',
+      area: 'roll',
+      point,
+      pointerId: 21,
+    });
+    dispatchEditorIntent(editor, {
+      type: 'update-mouse',
+      patch: { gestureModifiers: [] },
+    });
+    dispatchEditorIntent(editor, {
+      type: 'pointer-up',
+      point: { x: point.x + 30, y: point.y },
+      pointerId: 21,
+      modifiers: { ctrl: true },
+    });
+    expect(editor.getSnapshot().editor.project.notes).toHaveLength(3);
+
+    const nextPoint = center(rectangle(editor, 'move-me'));
+    dispatchEditorIntent(editor, {
+      type: 'pointer-down',
+      area: 'roll',
+      point: nextPoint,
+      pointerId: 22,
+    });
+    dispatchEditorIntent(editor, {
+      type: 'pointer-up',
+      point: { x: nextPoint.x + 30, y: nextPoint.y },
+      pointerId: 22,
+      modifiers: { ctrl: true },
+    });
+    expect(editor.getSnapshot().editor.project.notes).toHaveLength(3);
+    editor.dispose();
+  });
+
+  test('restores the session snap mode after a Shift snap override without moving the input anchor', () => {
+    const runInput = (snapEnabled: boolean) => {
+      const project = createDefaultProject();
+      const session = {
+        ...createDefaultSession(project),
+        snapEnabled,
+      };
+      const mouse = {
+        ...DEFAULT_APP_CONFIG.mouse,
+        gestureModifiers: [
+          {
+            scope: 'input' as const,
+            modifiers: ['shift'] as const,
+            effect: {
+              kind: 'snap' as const,
+              value: snapEnabled ? ('off' as const) : ('on' as const),
+            },
+          },
+        ],
+      };
+      const editor = runtime(project, [], {
+        session,
+        config: { ...DEFAULT_APP_CONFIG, mouse },
+      });
+      const scene = editor.getSnapshot().scene;
+      const axis = scene.geometry.timeAxis;
+      const grid = gridMapWithDefaults(project, session.grid);
+      const startX = tickToX(axis, required(makeTick(243)));
+      const endX = tickToX(axis, required(makeTick(338)));
+      const rawAnchor = xToTick(axis, startX, {
+        enabled: false,
+        grid,
+        rounding: 'floor',
+      });
+      const snappedAnchor = xToTick(axis, startX, {
+        enabled: true,
+        grid,
+        rounding: 'floor',
+      });
+      const y = scene.geometry.layout.roll.y + 20;
+      dispatchEditorIntent(editor, {
+        type: 'pointer-down',
+        area: 'roll',
+        point: { x: startX, y },
+        pointerId: 61,
+        modifiers: { shift: true },
+      });
+      dispatchEditorIntent(editor, {
+        type: 'pointer-up',
+        point: { x: endX, y },
+        pointerId: 61,
+      });
+      const note = editor.getSnapshot().editor.project.notes[0];
+      editor.dispose();
+      return { note, rawAnchor, snappedAnchor };
+    };
+
+    const restoredOn = runInput(true);
+    expect(restoredOn.rawAnchor).toBe(243);
+    expect(restoredOn.snappedAnchor).toBe(240);
+    expect(restoredOn.note).toMatchObject({ start: 243, duration: 240 });
+
+    const restoredOff = runInput(false);
+    expect(restoredOff.rawAnchor).toBe(243);
+    expect(restoredOff.snappedAnchor).toBe(240);
+    expect(restoredOff.note).toMatchObject({ start: 240, duration: 98 });
   });
 });

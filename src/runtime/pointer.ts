@@ -19,6 +19,17 @@ import type {
   VelocityCurveStart,
   VelocityEditStart,
 } from '../application/interaction';
+import {
+  resolveGestureOptions,
+  resolvePointerBinding,
+} from '../application/config';
+import type {
+  GestureOptions,
+  ModifierKey,
+  MousePreferences,
+  PointerModifiers,
+  PointerContext,
+} from '../application/config';
 import { gestureMarquee, reduceGesture } from '../application/interaction';
 import type { EditorScene, Hit } from '../application/scene';
 import { editableNoteRects, hitTest } from '../application/scene';
@@ -48,7 +59,20 @@ type AutoScrollState = {
   cleanup: (() => void) | null;
 };
 
-type GestureActionInput = Exclude<GestureInput, { type: 'begin' }>;
+type GestureActionInput =
+  | Readonly<{
+      type: 'move';
+      pointerId: number;
+      point: Point;
+      modifiers: GestureModifiers;
+    }>
+  | Readonly<{
+      type: 'end';
+      pointerId: number;
+      point: Point;
+      modifiers: GestureModifiers;
+    }>
+  | Extract<GestureInput, { type: 'cancel' }>;
 
 type PointerDependencies = Readonly<{
   head: Pick<ReturnType<typeof createHead>, 'beginScrub' | 'moveHead'>;
@@ -61,7 +85,33 @@ type PointerDependencies = Readonly<{
   makeScene(): EditorScene;
   handleAudition(request: AuditionRequest | null): void;
   viewportContext(): Parameters<typeof scrollExtents>[1];
+  mouse(): MousePreferences;
 }>;
+
+function gestureOptions(
+  mouse: MousePreferences,
+  scope: 'input' | 'move' | 'resize' | 'marquee' | 'time-range',
+  modifiers: PointerModifiers,
+  snapEnabled: boolean,
+  consumedModifiers: readonly ('ctrl' | 'shift' | 'alt' | 'meta')[] = [],
+): GestureOptions {
+  const result = resolveGestureOptions(mouse.gestureModifiers, {
+    scope,
+    modifiers,
+    consumedModifiers,
+    snapEnabled,
+    baseAxis: mouse.editing.moveAxis,
+    baseSelectionOperation: 'replace',
+  });
+  return result.ok
+    ? result.value
+    : Object.freeze({
+        duplicate: false,
+        axis: mouse.editing.moveAxis,
+        snap: snapEnabled,
+        selectionOperation: 'replace',
+      });
+}
 
 function samePoint(left: Point, right: Point): boolean {
   return left.x === right.x && left.y === right.y;
@@ -84,6 +134,10 @@ function sameSelection(
     left.length === right.length &&
     left.every((id, index) => id === right[index])
   );
+}
+
+function controlEquivalent(modifiers: PointerModifiers): boolean {
+  return modifiers.ctrl || modifiers.meta;
 }
 
 function sameGesturePreview(left: GestureState, right: GestureState): boolean {
@@ -119,6 +173,7 @@ function sameGesturePreview(left: GestureState, right: GestureState): boolean {
     return (
       left.dragged === right.dragged &&
       left.copy === right.copy &&
+      left.initialAxis === right.initialAxis &&
       left.semitones === right.semitones &&
       left.results.length === right.results.length &&
       left.results.every((note, index) => {
@@ -165,6 +220,24 @@ export function createPointer(
   handleIntent(intent: EditorIntent): boolean;
 }> {
   let autoScroll: AutoScrollState | null = null;
+  let gestureMouse: MousePreferences | null = null;
+  let consumedModifiers: readonly ModifierKey[] = Object.freeze([]);
+  let gestureSnapEnabled = false;
+
+  function consumedFor(
+    target: PointerContext,
+    button: 'left' | 'right',
+    modifiers: PointerModifiers,
+  ): readonly ModifierKey[] {
+    const resolved = resolvePointerBinding(dependencies.mouse().bindings, {
+      context: target,
+      trigger: { kind: 'drag', button },
+      modifiers,
+    });
+    return resolved.ok && resolved.value !== null
+      ? resolved.value.consumedModifiers
+      : Object.freeze([]);
+  }
 
   function marquee(): Rect | null {
     const rect = gestureMarquee(context.state.gesture);
@@ -197,30 +270,89 @@ export function createPointer(
   }
 
   function applyGestureInput(input: GestureActionInput): void {
-    let gestureInput = input;
+    let adjustedPoint: Point | null = null;
     const auto = autoScroll;
     if (input.type === 'cancel') {
       stopAutoScroll();
     } else if (auto !== null && input.pointerId === auto.pointerId) {
       auto.point = input.point;
       auto.modifiers = input.modifiers;
-      gestureInput = {
-        ...input,
-        point: Object.freeze({
-          x: input.point.x + auto.offsetX,
-          y: input.point.y + auto.offsetY,
-        }),
-      };
+      adjustedPoint = Object.freeze({
+        x: input.point.x + auto.offsetX,
+        y: input.point.y + auto.offsetY,
+      });
       if (input.type === 'end') stopAutoScroll();
     }
     const previous = context.state.gesture;
-    const transition = reduceGesture(previous, gestureInput);
+    let transition;
+    if (input.type === 'cancel') {
+      transition = reduceGesture(previous, input);
+    } else if (previous.status !== 'active') {
+      transition = reduceGesture(previous, {
+        type: input.type,
+        pointerId: input.pointerId,
+        point: input.point,
+        options: Object.freeze({
+          duplicate: false,
+          axis: 'free',
+          snap: false,
+          selectionOperation: 'replace',
+        }),
+      });
+    } else {
+      const active = previous;
+      let scope: 'input' | 'move' | 'resize' | 'marquee' | 'time-range' | null =
+        null;
+      let snap = false;
+      if (active.kind === 'input') {
+        scope = 'input';
+        snap = gestureSnapEnabled;
+      } else if (active.kind === 'note-edit') {
+        scope = active.context.kind === 'move' ? 'move' : 'resize';
+        snap = gestureSnapEnabled;
+      } else if (active.kind === 'marquee' || active.kind === 'time-range') {
+        scope = active.kind;
+        snap = gestureSnapEnabled;
+      }
+      if (scope === null || gestureMouse === null) {
+        transition = reduceGesture(previous, {
+          type: input.type,
+          pointerId: input.pointerId,
+          point: input.point,
+          options: Object.freeze({
+            duplicate: false,
+            axis: 'free',
+            snap: false,
+            selectionOperation: 'replace',
+          }),
+        });
+      } else {
+        const options = gestureOptions(
+          gestureMouse,
+          scope,
+          input.modifiers,
+          snap,
+          consumedModifiers,
+        );
+        transition = reduceGesture(previous, {
+          type: input.type,
+          pointerId: input.pointerId,
+          point: adjustedPoint ?? input.point,
+          options,
+        });
+      }
+    }
     const nextGesture =
       input.type === 'move' && sameGesturePreview(previous, transition.state)
         ? previous
         : transition.state;
     context.state.gesture = nextGesture;
-    if (nextGesture.status !== 'active') stopAutoScroll();
+    if (nextGesture.status !== 'active') {
+      stopAutoScroll();
+      gestureMouse = null;
+      consumedModifiers = Object.freeze([]);
+      gestureSnapEnabled = false;
+    }
     dependencies.handleAudition(transition.audition);
 
     if (transition.commit !== null) {
@@ -340,12 +472,9 @@ export function createPointer(
     }
   }
 
-  function snapPolicy(
-    rounding: SnapPolicy['rounding'],
-    alt = false,
-  ): SnapPolicy {
+  function snapPolicy(rounding: SnapPolicy['rounding']): SnapPolicy {
     return {
-      enabled: context.editor.session.snapEnabled && !alt,
+      enabled: context.editor.session.snapEnabled,
       grid: gridMap(
         context.editor.project,
         context.editor.session.grid,
@@ -363,9 +492,10 @@ export function createPointer(
     trackId: TrackId,
     scene: EditorScene,
     anchorOffsetPx: number,
-    alt = false,
+    mousePreferences: MousePreferences,
+    options: GestureOptions,
   ): void {
-    const snap = snapPolicy('nearest', alt);
+    const snap = snapPolicy('nearest');
     const clickDuration = gridCellAt(snap.grid, anchor);
     const minDuration = makeDuration(
       context.initial.interaction.minDurationTicks,
@@ -385,6 +515,9 @@ export function createPointer(
       return;
     }
 
+    gestureMouse = mousePreferences;
+    consumedModifiers = Object.freeze([]);
+    gestureSnapEnabled = context.editor.session.snapEnabled;
     const transition = reduceGesture(context.state.gesture, {
       type: 'begin',
       context: {
@@ -405,6 +538,7 @@ export function createPointer(
           snap,
         },
         headAfterInsert: context.editor.session.headAfterInsert,
+        options,
       },
     });
     context.state.gesture = transition.state;
@@ -449,7 +583,7 @@ export function createPointer(
       context.updateSession({ selection: toggle(currentSelection) });
       return;
     }
-    if (intent.modifiers.ctrl) {
+    if (controlEquivalent(intent.modifiers)) {
       clickSelection = toggle(currentSelection);
     } else if (!selected) {
       context.updateSession({ selection: [hit.id] });
@@ -462,7 +596,7 @@ export function createPointer(
       return;
     }
     const targetIds =
-      intent.modifiers.ctrl && !selected
+      controlEquivalent(intent.modifiers) && !selected
         ? [hit.id]
         : selected
           ? currentSelection
@@ -488,6 +622,10 @@ export function createPointer(
     const copyIds =
       kind === 'move' ? dependencies.notes.makeNoteIds(targets.length) : [];
     if (copyIds === null) return;
+    const mousePreferences = dependencies.mouse();
+    gestureMouse = mousePreferences;
+    consumedModifiers = Object.freeze([]);
+    gestureSnapEnabled = context.editor.session.snapEnabled;
     const gestureContext: NoteEditStart = Object.freeze({
       kind,
       pointerId: intent.pointerId,
@@ -510,6 +648,12 @@ export function createPointer(
       space: context.editor.project.space,
       projection: representativeProjection(transform),
       velocity: grabbed.note.velocity,
+      options: gestureOptions(
+        mousePreferences,
+        kind === 'move' ? 'move' : 'resize',
+        intent.modifiers,
+        context.editor.session.snapEnabled,
+      ),
     });
     const transition = reduceGesture(context.state.gesture, {
       type: 'begin',
@@ -608,8 +752,8 @@ export function createPointer(
         );
       return;
     }
-    if (intent.area === 'ruler' && intent.modifiers.ctrl) {
-      beginTimeRange(intent.point, intent.pointerId, scene);
+    if (intent.area === 'ruler' && controlEquivalent(intent.modifiers)) {
+      beginTimeRange(intent.point, intent.pointerId, scene, intent.modifiers);
       return;
     }
     const hit = hitTest(scene, intent.area, intent.point);
@@ -633,7 +777,7 @@ export function createPointer(
     if (
       intent.area === 'roll' &&
       inRoll &&
-      intent.modifiers.ctrl &&
+      controlEquivalent(intent.modifiers) &&
       (hit === null || hit.kind === 'roll-background')
     ) {
       beginMarquee(
@@ -650,7 +794,7 @@ export function createPointer(
     if (
       intent.area === 'keyboard' &&
       hit.kind === 'key' &&
-      intent.modifiers.ctrl
+      controlEquivalent(intent.modifiers)
     ) {
       const matching = context.editor.project.notes.flatMap((note) => {
         const track = dependencies.tracks.trackOf(note.trackId);
@@ -691,6 +835,13 @@ export function createPointer(
     let pitch: LatticePitch | null;
     let anchor = context.editor.session.editHead;
     let anchorOffsetPx = 0;
+    const mousePreferences = dependencies.mouse();
+    const inputOptions = gestureOptions(
+      mousePreferences,
+      'input',
+      intent.modifiers,
+      context.editor.session.snapEnabled,
+    );
     if (hit.kind === 'tonnetz-node') {
       pitch = {
         basisId: context.editor.project.space.basis.id,
@@ -700,11 +851,10 @@ export function createPointer(
       pitch = pitchForMidi(scene, hit.midi);
     } else {
       pitch = pitchForMidi(scene, hit.midi);
-      anchor = xToTick(
-        scene.geometry.timeAxis,
-        hit.x,
-        snapPolicy('floor', intent.modifiers.alt),
-      );
+      anchor = xToTick(scene.geometry.timeAxis, hit.x, {
+        ...snapPolicy('floor'),
+        enabled: inputOptions.snap,
+      });
       // ポインタとグリッド線の位置関係が見えているので、基準時刻から測る。
       anchorOffsetPx = hit.x - tickToX(scene.geometry.timeAxis, anchor);
     }
@@ -717,7 +867,8 @@ export function createPointer(
       context.editor.session.editTrackId,
       scene,
       anchorOffsetPx,
-      intent.modifiers.alt,
+      mousePreferences,
+      inputOptions,
     );
   }
 
@@ -728,6 +879,10 @@ export function createPointer(
     scene: EditorScene,
     modifiers: GestureModifiers,
   ): void {
+    const mousePreferences = dependencies.mouse();
+    gestureMouse = mousePreferences;
+    consumedModifiers = consumedFor('roll-empty', button, modifiers);
+    gestureSnapEnabled = context.editor.session.snapEnabled;
     const extent = scrollExtents(
       context.editor.session.viewport,
       dependencies.viewportContext(),
@@ -761,6 +916,13 @@ export function createPointer(
         }),
         bounds,
         dragThresholdPx: context.initial.interaction.dragThresholdPx,
+        options: gestureOptions(
+          mousePreferences,
+          'marquee',
+          modifiers,
+          context.editor.session.snapEnabled,
+          consumedModifiers,
+        ),
       },
     }).state;
     startAutoScroll(pointerId, point, modifiers);
@@ -770,7 +932,12 @@ export function createPointer(
     point: Point,
     pointerId: number,
     scene: EditorScene,
+    modifiers: GestureModifiers,
   ): void {
+    const mousePreferences = dependencies.mouse();
+    gestureMouse = mousePreferences;
+    consumedModifiers = consumedFor('time-axis', 'left', modifiers);
+    gestureSnapEnabled = context.editor.session.snapEnabled;
     const bounds = scene.geometry.layout.roll;
     const gestureContext: TimeRangeStart = Object.freeze({
       kind: 'time-range',
@@ -796,6 +963,13 @@ export function createPointer(
       originTick: scene.geometry.timeAxis.originTick,
       pixelsPerTick: scene.geometry.timeAxis.pixelsPerTick,
       dragThresholdPx: context.initial.interaction.dragThresholdPx,
+      options: gestureOptions(
+        mousePreferences,
+        'time-range',
+        modifiers,
+        context.editor.session.snapEnabled,
+        consumedModifiers,
+      ),
     });
     context.state.gesture = reduceGesture(context.state.gesture, {
       type: 'begin',

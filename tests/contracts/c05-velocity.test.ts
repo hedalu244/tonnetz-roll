@@ -25,10 +25,11 @@ import {
   DEFAULT_MIDI_REFERENCE,
 } from '../../src/composition/defaults';
 import { deepFreeze } from '../fixtures/project';
+import { gestureOptions } from '../fixtures/gesture';
 
 const project = createDefaultProject();
 const area = deepFreeze({ x: 0, y: 10, width: 100, height: 127 });
-const NO_MODIFIERS = Object.freeze({ ctrl: false, shift: false, alt: false });
+const OPTIONS = gestureOptions();
 
 function required<T>(result: { ok: true; value: T } | { ok: false }): T {
   if (!result.ok) throw new Error('velocity gesture fixture is invalid');
@@ -92,7 +93,7 @@ function move(
     type,
     pointerId,
     point: { x: 5, y },
-    modifiers: NO_MODIFIERS,
+    options: OPTIONS,
   });
 }
 

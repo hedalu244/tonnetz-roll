@@ -1,9 +1,9 @@
 import type {
   EditorController,
   EditorIntent,
-  GestureModifiers,
   PointerButton,
 } from '../../src/application/interaction';
+import type { PointerModifiers } from '../../src/application/config';
 import { deepFreeze } from './project';
 
 type PointerDownIntent = Extract<EditorIntent, { type: 'pointer-down' }>;
@@ -17,20 +17,27 @@ export type EditorIntentInput =
     >
   | (Omit<PointerDownIntent, 'button' | 'modifiers'> & {
       button?: PointerButton;
-      modifiers?: GestureModifiers;
+      modifiers?: Partial<PointerModifiers>;
     })
   | (Omit<PointerMoveIntent, 'modifiers'> & {
-      modifiers?: GestureModifiers;
+      modifiers?: Partial<PointerModifiers>;
     })
   | (Omit<PointerUpIntent, 'modifiers'> & {
-      modifiers?: GestureModifiers;
+      modifiers?: Partial<PointerModifiers>;
     });
 
-const NO_MODIFIERS: GestureModifiers = Object.freeze({
+const NO_MODIFIERS: PointerModifiers = Object.freeze({
   ctrl: false,
   shift: false,
   alt: false,
+  meta: false,
 });
+
+function modifiers(
+  input: Partial<PointerModifiers> | undefined,
+): PointerModifiers {
+  return Object.freeze({ ...NO_MODIFIERS, ...input });
+}
 
 export function dispatchEditorIntent(
   editor: EditorController,
@@ -41,14 +48,14 @@ export function dispatchEditorIntent(
       deepFreeze({
         ...intent,
         button: intent.button ?? 'left',
-        modifiers: intent.modifiers ?? NO_MODIFIERS,
+        modifiers: modifiers(intent.modifiers),
       }),
     );
     return;
   }
   if (intent.type === 'pointer-move' || intent.type === 'pointer-up') {
     editor.dispatch(
-      deepFreeze({ ...intent, modifiers: intent.modifiers ?? NO_MODIFIERS }),
+      deepFreeze({ ...intent, modifiers: modifiers(intent.modifiers) }),
     );
     return;
   }

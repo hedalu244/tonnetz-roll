@@ -163,7 +163,14 @@ declare function redo(state: EditorState): EditorState;
 ### 7.5 interaction: 操作から編集意図を作る
 
 ```ts
-type GestureModifiers = Readonly<{ ctrl: boolean; shift: boolean; alt: boolean }>;
+type PointerModifiers = Readonly<{ ctrl: boolean; shift: boolean; alt: boolean; meta: boolean }>;
+type GestureModifiers = PointerModifiers;
+type GestureOptions = Readonly<{
+  duplicate: boolean;
+  axis: 'free' | 'dominant' | 'initial' | 'time' | 'pitch';
+  snap: boolean;
+  selectionOperation: 'replace' | 'add' | 'remove' | 'toggle';
+}>;
 type GestureStart =
   | NoteInputStart                                    // kind: 'input'
   | NoteEditStart                                     // kind: 'move' | 'resize-start' | 'resize-end'
@@ -174,8 +181,8 @@ type GestureStart =
   | LoopRangeStart;                                   // kind: 'loop-range'
 type GestureInput =
   | Readonly<{ type: 'begin'; context: GestureStart }>
-  | Readonly<{ type: 'move'; pointerId: number; point: Point; modifiers: GestureModifiers }>
-  | Readonly<{ type: 'end'; pointerId: number; point: Point; modifiers: GestureModifiers }>
+  | Readonly<{ type: 'move'; pointerId: number; point: Point; options: GestureOptions }>
+  | Readonly<{ type: 'end'; pointerId: number; point: Point; options: GestureOptions }>
   | Readonly<{ type: 'cancel'; reason: CancelReason }>;
 type GestureTransition = Readonly<{
   state: GestureState;
@@ -195,7 +202,7 @@ declare function gestureVelocities(state: GestureState): ReadonlyMap<NoteId, Vel
 declare function resolveShortcut(chord: KeyChord, context: ShortcutContext, keymap: Keymap): ShortcutCommand | null;
 ```
 
-`GestureStart` はpointer ID、開始点と、押した時点で固定する倍率・設定・対象を持つ。ジェスチャの途中で設定や表示が変わっても結果は変わらない。ノートIDは外から供給する。`VelocityCurveStart` の棒の列は押した時点の選択とロックで決めるので、ジェスチャはマスクを知らない。
+`GestureStart` はpointer ID、開始点と、押した時点で固定する倍率・設定・対象を持つ。入力、ノート編集、矩形・時間範囲の開始DTOは初期 `options` も持つ。開始DTOはoptionsを含め入力から独立して保持する。途中で設定や表示が変わっても対象と座標変換は変えず、補助操作だけを最新の意味的optionsから反映する。mouse全体・通常のsnap基準・消費した開始修飾はruntimeに保持する。ノートIDは外から供給する。`VelocityCurveStart` の棒の列は押した時点の選択とロックで決めるので、ジェスチャはマスクを知らない。
 
 ジェスチャ中に表示する編集ヘッドは `gestureHead` が `GestureState` から純粋に求め、ジェスチャ中でなければ `null` を返す。ランタイムはこの値をSceneにだけ渡す。確定までセッションの編集ヘッドは変えないので、キャンセルでは元の位置に戻り、Undoでも押す前の位置へ戻る。範囲選択の `gestureHead` は常に `null` である。`NotePreview` は確定前のトラック・音高・向き・開始・長さ・押した点で、無効なプレビューでは長さが `null` になる。`gesturePreviews` の先頭がラベルの対象で、`gestureHiddenNoteIds` は確定するまで隠す元のノート、`gestureSelection` は範囲選択の途中の結果である。`GestureCommit` は編集コマンドとセッションの更新で、範囲選択では編集コマンドが `null` になり、ループの範囲のドラッグでは範囲を持つ。`AuditionRequest` は開始・終了を識別する試聴要求である。
 
@@ -213,7 +220,7 @@ P3Bでの補足: `KeyChord` の意味と同値判定、キー収集、ローカ�
 
 P3Bではカスタム割当・空配列・複数割当、英字大小・Space・Shift付き記号と4修飾キーの照合、フォーカス・IME・ジェスチャによる抑止もC05で保証する。DOM固有の収集・AltGraph・キーリピート・ローカル操作の優先はE2Eで確認する。UX改修では、追加／置換からの即時収集、開始キーの解放待ち、候補取得後も続く入力と競合表示の更新、確定前の無変更をE2Eで保証する。候補の有無によらずEnter・Tab・Space・Escapeと修飾キー付きEscapeを収集し、ボタン操作・フォーカス移動・閉鎖を起こさないこと、確定・取消はマウス操作だけであること、外側クリック・失焦で取り消さず復帰で収集を再開することも確認する。実装・統合検証の記録は [P3Bタスク6](p3b-tasks.md#keymap-ux) を参照する。
 
-**P3B追加の公開API計画、未実装:** [第8.7節](design.md#section-8-7)の型を使い、次の純粋関数をinteractionの公開エントリへ追加する。
+**P3B追加のマウスAPI:** [第8.7節](design.md#section-8-7)の型を使う。解決関数2つはM01で実装済み、`planNoteOverlap` はM09の未実装計画である。
 
 ```ts
 declare function resolvePointerBinding(
@@ -231,7 +238,7 @@ declare function planNoteOverlap(input: NoteOverlapInput): Result<NoteOverlapPla
 
 `PointerBindingInput` は開始文脈・トリガー・4つの生の修飾キー、wheelの場合は正規化済みの両deltaを持つ。`ResolvedPointerBinding` は操作、実際に採用したトリガー、消費した開始修飾キーを持ち、未割当はnullとなる。wheelの実行は採用したトリガーのsourceから入力成分を決め、Shift等のキー名から推測しない。`GestureOptionInput` はscope・生の修飾キー・消費済み集合・開始時の編集設定を持つ。`GestureOptions` は複製の有無、軸の方針、有効なスナップのON/OFF、選択演算を表す。未対応の入力は `InvalidPointerInput`、解決不能な競合は `ConflictingPointerBinding` とし、配列の順で選ばない。
 
-既存の `GestureInput` の生の `modifiers` は意味的な `options` へ置き換え、beginにも同じ初期値を渡す。`GestureStart` には入力設定、選択判定・選択後処理、単ノート反転・複数リサイズの方針、必要な音高軸と射影を加える。生の修飾キーの型は4つのフラグを持つ `PointerModifiers` とし、設定DTOと同じ定義を使う。変更後も入力の所有権、最後のmove欠落、二重end、最大1確定、取消時の無変更を保つ。既存の上の型例は現在の実装を表し、この段落の置換は追加実装時に行う。
+M03で `GestureInput` の生の `modifiers` を意味的な `options` へ置き換えた。4つの生フラグは設定DTOと同じ `PointerModifiers` を正本とし、runtimeで開始時の割当から補助を解決する。通常OFFでも一時snap ONが働き、押して開始した補助を解放すれば通常のsnapへ戻る。開始anchorは取り直さない。初回の軸は最初に閾値を超えた時点で保持し、後から初回固定を選んでも軸を取り直さない。入力の所有権、最後のmove欠落、二重end、最大1確定、取消時の無変更を保つ。入力方針、選択判定・選択後処理、単ノート反転・複数リサイズの方針、追加の音高軸と射影はM06以降の未実装計画である。開始操作の全面的な割当とDOMのmodifier keydown/up接続はM04A/Bで行う。
 
 `NoteOverlapInput` は変更前と主編集検証後のProject、補正を起こす変更済みID、主編集の全対象ID、補正方針を持つ。全対象IDによる保護は置換だけに使い、短縮では編集対象自身もNoteOnの時刻順で補正する。`NoteOverlapPlan` は短縮するノートと削除する既存IDを返し、ID・時刻を内部で生成しない。短縮は候補Projectの全NoteOnとIDを維持し、削除・分割を行わない。同時刻のNoteOnは両方を残す。Projectの音楽空間の相違や主対象の不在は `InvalidOverlapInput`、対象外音律は `UnsupportedPitchSpace` として拒否する。runtimeは主編集→補正の平らなcompoundを作り、`applyEdit` と `commitEdit` のシグネチャは変更せず、補正を含めて1回の原子的な確定にする。
 

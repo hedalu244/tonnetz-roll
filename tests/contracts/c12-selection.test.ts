@@ -50,6 +50,7 @@ const NO_MODIFIERS: GestureModifiers = Object.freeze({
   ctrl: false,
   shift: false,
   alt: false,
+  meta: false,
 });
 
 const TIMER_PORT: TimerPort = Object.freeze({

@@ -13,11 +13,12 @@ import {
   gesturePreviews,
   reduceGesture as reduceGestureCore,
   type GestureInput,
-  type GestureModifiers,
   type NoteInputStart,
   type GestureState,
 } from '../../src/application/interaction';
 import { createProject, deepFreeze } from '../fixtures/project';
+import { gestureOptions } from '../fixtures/gesture';
+import type { GestureOptions } from '../../src/application/config';
 
 const gestureProject = deepFreeze(createProject());
 
@@ -49,8 +50,8 @@ const pianoRollPolicy: DurationPolicy = deepFreeze({
 
 function start(overrides: Partial<NoteInputStart> = {}): NoteInputStart {
   const project = createProject();
-  return {
-    kind: 'input',
+  const context = {
+    kind: 'input' as const,
     pointerId: 7,
     startPoint: { x: 40, y: 50 },
     pitch: {
@@ -64,9 +65,13 @@ function start(overrides: Partial<NoteInputStart> = {}): NoteInputStart {
     noteId: required(makeNoteId('gesture-note')),
     pixelsPerTick: 2,
     durationPolicy: policy,
-    headAfterInsert: 'drag-start',
+    headAfterInsert: 'drag-start' as const,
+    options: gestureOptions({
+      snap: overrides.durationPolicy?.snap.enabled ?? policy.snap.enabled,
+    }),
     ...overrides,
   };
+  return { ...context, options: overrides.options ?? context.options };
 }
 
 function pianoRollStart(
@@ -86,23 +91,44 @@ function pianoRollStart(
   );
 }
 
-function moveAt(state: GestureState, x: number, alt = false) {
+function moveAt(
+  state: GestureState,
+  x: number,
+  options: GestureOptions = activeOptions(state),
+) {
   return reduceGesture(state, {
     type: 'move',
     pointerId: 7,
     point: { x, y: 50 },
-    modifiers: { ctrl: false, shift: false, alt },
+    options,
   });
 }
 
 type TestGestureInput =
   | Extract<GestureInput, { type: 'begin' | 'cancel' }>
-  | (Omit<Extract<GestureInput, { type: 'move' }>, 'modifiers'> & {
-      modifiers?: GestureModifiers;
+  | (Omit<Extract<GestureInput, { type: 'move' }>, 'options'> & {
+      options?: Extract<GestureInput, { type: 'move' }>['options'];
     })
-  | (Omit<Extract<GestureInput, { type: 'end' }>, 'modifiers'> & {
-      modifiers?: GestureModifiers;
+  | (Omit<Extract<GestureInput, { type: 'end' }>, 'options'> & {
+      options?: Extract<GestureInput, { type: 'end' }>['options'];
     });
+
+function activeOptions(state: GestureState) {
+  if (state.status !== 'active') return gestureOptions();
+  if (state.kind === 'input')
+    return gestureOptions({
+      ...state.context.options,
+      snap: state.context.durationPolicy.snap.enabled,
+    });
+  if (state.kind === 'note-edit')
+    return gestureOptions({
+      ...state.context.options,
+      snap: state.context.snapEnabled,
+    });
+  if (state.kind === 'marquee' || state.kind === 'time-range')
+    return state.context.options;
+  return gestureOptions();
+}
 
 function reduceGesture(
   state: GestureState,
@@ -112,12 +138,7 @@ function reduceGesture(
     input.type === 'move' || input.type === 'end'
       ? {
           ...input,
-          modifiers: {
-            ctrl: false,
-            shift: false,
-            alt: false,
-            ...input.modifiers,
-          },
+          options: input.options ?? activeOptions(state),
         }
       : input;
   return reduceGestureCore(state, deepFreeze(normalized));
@@ -134,10 +155,27 @@ function begin(context = start()) {
 }
 
 function endAt(state: GestureState, x: number, y = 50, pointerId = 7) {
-  return reduceGesture(state, { type: 'end', pointerId, point: { x, y } });
+  return reduceGesture(state, {
+    type: 'end',
+    pointerId,
+    point: { x, y },
+    options: activeOptions(state),
+  });
 }
 
 describe('C05 gesture', () => {
+  test('copies and freezes options when snapshotting a frozen input context', () => {
+    const source = deepFreeze(
+      start({ options: gestureOptions({ snap: true }) }),
+    );
+    const begun = reduceGestureCore(idle, { type: 'begin', context: source });
+    if (begun.state.status !== 'active' || begun.state.kind !== 'input')
+      throw new Error('input gesture should be active');
+    expect(begun.state.context.options).toEqual(source.options);
+    expect(begun.state.context.options).not.toBe(source.options);
+    expect(Object.isFrozen(begun.state.context.options)).toBe(true);
+  });
+
   test('captures begin values and starts audition with a default length preview', () => {
     const firstPoint = { x: 40, y: 50 };
     const context = { ...start(), startPoint: firstPoint };
@@ -235,16 +273,44 @@ describe('C05 gesture', () => {
       type: 'move',
       pointerId: 7,
       point: { x: 70, y: 50 },
-      modifiers: { ctrl: false, shift: false, alt: false },
+      options: gestureOptions({ snap: true }),
     });
     const unsnapped = reduceGesture(begun.state, {
       type: 'move',
       pointerId: 7,
       point: { x: 70, y: 50 },
-      modifiers: { ctrl: false, shift: false, alt: true },
+      options: gestureOptions({ snap: false }),
     });
     expect(gesturePreview(snapped.state)?.duration).toBe(20);
     expect(gesturePreview(unsnapped.state)?.duration).toBe(15);
+  });
+
+  test('semantic snap options force snapping on and off against the captured base', () => {
+    const begun = begin(start({ durationPolicy: policy }));
+    const forcedOn = reduceGesture(begun.state, {
+      type: 'move',
+      pointerId: 7,
+      point: { x: 77, y: 50 },
+      options: gestureOptions({ snap: true }),
+    });
+    expect(gesturePreview(forcedOn.state)?.duration).toBe(20);
+    const forcedOff = reduceGesture(forcedOn.state, {
+      type: 'move',
+      pointerId: 7,
+      point: { x: 77, y: 50 },
+      options: gestureOptions({ snap: false }),
+    });
+    expect(gesturePreview(forcedOff.state)?.duration).toBe(19);
+    const restored = reduceGesture(forcedOff.state, {
+      type: 'end',
+      pointerId: 7,
+      point: { x: 77, y: 50 },
+      options: gestureOptions({ snap: true }),
+    });
+    expect(restored.commit?.command).toMatchObject({
+      type: 'insert-notes',
+      notes: [{ duration: 20 }],
+    });
   });
 
   test('uses the end coordinate when the final move was not delivered', () => {
@@ -428,13 +494,13 @@ describe('C05 gesture', () => {
         type: 'move',
         pointerId: 8,
         point: { x: 100, y: 100 },
-        modifiers: { ctrl: false, shift: false, alt: false },
+        options: gestureOptions({ snap: false }),
       },
       {
         type: 'end',
         pointerId: 8,
         point: { x: 100, y: 100 },
-        modifiers: { ctrl: false, shift: false, alt: false },
+        options: gestureOptions({ snap: false }),
       },
       { type: 'begin', context: start({ pointerId: 8 }) },
     ];
@@ -839,13 +905,17 @@ describe('C05 gesture', () => {
     });
 
     const alt = begin(pianoRollStart(350));
-    const altForward = moveAt(alt.state, 300, true);
+    const altForward = moveAt(alt.state, 300, gestureOptions({ snap: false }));
     expect(gesturePreview(altForward.state)).toMatchObject({
       direction: 'forward',
       start: 240,
       duration: 60,
     });
-    const altBackward = moveAt(altForward.state, 230, true);
+    const altBackward = moveAt(
+      altForward.state,
+      230,
+      gestureOptions({ snap: false }),
+    );
     expect(gesturePreview(altBackward.state)).toMatchObject({
       direction: 'backward',
       start: 230,

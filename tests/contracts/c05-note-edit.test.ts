@@ -18,12 +18,14 @@ import {
   type GestureState,
   type NoteEditStart,
 } from '../../src/application/interaction';
+import type { GestureOptions } from '../../src/application/config';
 import {
   createDefaultProject,
   DEFAULT_MIDI_REFERENCE,
   DEFAULT_TONNETZ_HORIZONTAL,
 } from '../../src/composition/defaults';
 import { deepFreeze } from '../fixtures/project';
+import { gestureOptions } from '../fixtures/gesture';
 
 const project = deepFreeze(createDefaultProject());
 const trackId = project.tracks[0]!.id;
@@ -81,6 +83,7 @@ function start(overrides: Partial<NoteEditStart> = {}): NoteEditStart {
     space: project.space,
     projection,
     velocity: target.velocity,
+    options: gestureOptions({ snap: true }),
     ...overrides,
   });
 }
@@ -96,7 +99,7 @@ function move(
   state: GestureState,
   x: number,
   y: number,
-  modifiers: { ctrl?: boolean; shift?: boolean; alt?: boolean } = {},
+  options: GestureOptions = gestureOptions({ snap: true }),
 ) {
   return reduceGesture(
     state,
@@ -104,7 +107,7 @@ function move(
       type: 'move',
       pointerId: 7,
       point: { x, y },
-      modifiers: { ctrl: false, shift: false, alt: false, ...modifiers },
+      options,
     }),
   );
 }
@@ -113,7 +116,7 @@ function end(
   state: GestureState,
   x: number,
   y: number,
-  modifiers: { ctrl?: boolean; shift?: boolean; alt?: boolean } = {},
+  options: GestureOptions = gestureOptions({ snap: true }),
 ) {
   return reduceGesture(
     state,
@@ -121,7 +124,7 @@ function end(
       type: 'end',
       pointerId: 7,
       point: { x, y },
-      modifiers: { ctrl: false, shift: false, alt: false, ...modifiers },
+      options,
     }),
   );
 }
@@ -133,6 +136,90 @@ function active(state: GestureState) {
 }
 
 describe('C05 note edit', () => {
+  test('copies and freezes options from a frozen note-edit start context', () => {
+    const source = deepFreeze(start());
+    const begun = begin(source);
+    if (begun.state.status !== 'active' || begun.state.kind !== 'note-edit')
+      throw new Error('note edit gesture was not active');
+    expect(begun.state.context.options).toEqual(source.options);
+    expect(begun.state.context.options).not.toBe(source.options);
+    expect(Object.isFrozen(begun.state.context.options)).toBe(true);
+  });
+
+  test('uses semantic duplicate and axis options dynamically while retaining the initial axis', () => {
+    const begun = begin();
+    const copied = reduceGesture(
+      begun.state,
+      deepFreeze({
+        type: 'move',
+        pointerId: 7,
+        point: { x: 20, y: 20 },
+        options: gestureOptions({ duplicate: true }),
+      }),
+    );
+    expect(active(copied.state).copy).toBe(true);
+    const originals = reduceGesture(
+      copied.state,
+      deepFreeze({
+        type: 'move',
+        pointerId: 7,
+        point: { x: 20, y: 20 },
+        options: gestureOptions(),
+      }),
+    );
+    expect(active(originals.state).copy).toBe(false);
+    const copiedAgain = reduceGesture(
+      originals.state,
+      deepFreeze({
+        type: 'move',
+        pointerId: 7,
+        point: { x: 20, y: 20 },
+        options: gestureOptions({ duplicate: true }),
+      }),
+    );
+    expect(
+      reduceGesture(
+        copiedAgain.state,
+        deepFreeze({
+          type: 'end',
+          pointerId: 7,
+          point: { x: 20, y: 20 },
+          options: gestureOptions({ duplicate: true }),
+        }),
+      ).commit?.command,
+    ).toMatchObject({
+      type: 'insert-notes',
+      notes: [{ id: 'copy', start: 130 }],
+    });
+
+    const axisBegin = begin(start({ startPoint: { x: 0, y: 0 } }));
+    const firstThreshold = reduceGesture(
+      axisBegin.state,
+      deepFreeze({
+        type: 'move',
+        pointerId: 7,
+        point: { x: 10, y: 20 },
+        options: gestureOptions({ axis: 'free', snap: true }),
+      }),
+    );
+    if (
+      firstThreshold.state.status !== 'active' ||
+      firstThreshold.state.kind !== 'note-edit'
+    )
+      throw new Error('note edit state was not active');
+    expect(firstThreshold.state.initialAxis).toBe('pitch');
+    const initialAxis = reduceGesture(
+      firstThreshold.state,
+      deepFreeze({
+        type: 'move',
+        pointerId: 7,
+        point: { x: 30, y: 25 },
+        options: gestureOptions({ axis: 'initial', snap: true }),
+      }),
+    );
+    expect(active(initialAxis.state).results[0]?.start).toBe(120);
+  });
+
   test('keeps clicks free of edits and applies only an explicit click selection', () => {
     const first = begin();
     const plainClick = end(first.state, 10, 20);
@@ -151,7 +238,12 @@ describe('C05 note edit', () => {
   test('waits past the threshold, keeps the drag active, and locks the larger axis', () => {
     const begun = begin();
     expect(active(move(begun.state, 14, 20).state).dragged).toBe(false);
-    const crossed = move(begun.state, 15, 40, { shift: true });
+    const crossed = move(
+      begun.state,
+      15,
+      40,
+      gestureOptions({ axis: 'dominant', snap: true }),
+    );
     expect(active(crossed.state).dragged).toBe(true);
     expect(active(crossed.state).semitones).toBe(-2);
     expect(active(move(crossed.state, 10, 20).state).dragged).toBe(true);
@@ -173,30 +265,32 @@ describe('C05 note edit', () => {
   test('uses Alt to bypass the grid and Ctrl only copies while it is held', () => {
     const begun = begin();
     expect(active(move(begun.state, 25, 20).state).results[0]?.start).toBe(140);
-    const unsnapped = active(move(begun.state, 25, 20, { alt: true }).state);
+    const unsnapped = active(
+      move(begun.state, 25, 20, gestureOptions({ snap: false })).state,
+    );
     expect(unsnapped.results[0]?.start).toBe(135);
 
     const copied = end(
-      move(begun.state, 30, 20, { ctrl: true }).state,
+      move(begun.state, 30, 20, gestureOptions({ duplicate: true })).state,
       30,
       20,
-      {
-        ctrl: true,
-      },
+      gestureOptions({ duplicate: true }),
     );
     expect(copied.commit?.command).toMatchObject({
       type: 'insert-notes',
       notes: [{ id: 'copy', start: 140 }],
     });
     expect(
-      gestureHiddenNoteIds(move(begun.state, 30, 20, { ctrl: true }).state),
+      gestureHiddenNoteIds(
+        move(begun.state, 30, 20, gestureOptions({ duplicate: true })).state,
+      ),
     ).toEqual([]);
 
     const movedAgain = end(
-      move(begun.state, 30, 20, { ctrl: true }).state,
+      move(begun.state, 30, 20, gestureOptions({ duplicate: true })).state,
       30,
       20,
-      { ctrl: false },
+      gestureOptions(),
     );
     expect(movedAgain.commit?.command).toMatchObject({ type: 'replace-notes' });
   });
