@@ -1,5 +1,8 @@
 import { expect, test } from '@playwright/test';
+import { createDefaultAppConfig } from '../../src/composition/defaults';
+import type { PointerBinding } from '../../src/application/config';
 import { smfBytes, smfEvent, smfTrack } from '../fixtures/smf';
+import { installSavedMousePreferences } from './mouse-preferences';
 
 function tracksMidi(duration = 960): Uint8Array {
   return smfBytes(
@@ -180,18 +183,18 @@ test('adds, renames, reorders, deletes a track, and restores it with undo', asyn
     page.getByRole('button', { name: 'Lead', exact: true }),
   ).toBeVisible();
 
-  const firstHandle = page
+  const firstName = page
     .locator('.track-row')
     .nth(0)
-    .locator('.track-row-color');
-  const thirdHandle = page
+    .locator('.track-row-name');
+  const thirdName = page
     .locator('.track-row')
     .nth(2)
-    .locator('.track-row-color');
-  const firstBox = await firstHandle.boundingBox();
-  const thirdBox = await thirdHandle.boundingBox();
+    .locator('.track-row-name');
+  const firstBox = await firstName.boundingBox();
+  const thirdBox = await thirdName.boundingBox();
   if (firstBox === null || thirdBox === null)
-    throw new Error('track color handle is not visible');
+    throw new Error('track name button is not visible');
   await page.mouse.move(
     firstBox.x + firstBox.width / 2,
     firstBox.y + firstBox.height / 2,
@@ -215,6 +218,182 @@ test('adds, renames, reorders, deletes a track, and restores it with undo', asyn
   await expect(
     page.getByRole('button', { name: 'Lead', exact: true }),
   ).toBeVisible();
+});
+
+test('uses the color handle to select a track and keeps Enter button behavior', async ({
+  page,
+}) => {
+  await page.goto('/');
+  const addTrack = page.getByRole('button', { name: 'トラックを追加' });
+  await addTrack.click();
+  await addTrack.click();
+
+  const firstRow = page.locator('.track-row').nth(0);
+  const secondRow = page.locator('.track-row').nth(1);
+  await secondRow.getByRole('button', { name: 'Track 2 の並べ替え' }).click();
+  await expect(secondRow).toHaveAttribute('data-edit-target', 'true');
+
+  const firstName = firstRow.getByRole('button', {
+    name: 'Track 1',
+    exact: true,
+  });
+  await firstName.focus();
+  await page.keyboard.press('Enter');
+  await expect(firstRow).toHaveAttribute('data-edit-target', 'true');
+
+  const secondVisibility = page.getByRole('button', {
+    name: 'Track 2 を表示',
+  });
+  await secondVisibility.focus();
+  await page.keyboard.press('Enter');
+  await expect(secondVisibility).toHaveAttribute('aria-pressed', 'false');
+
+  const secondSolo = page.getByRole('button', { name: 'Track 2 をソロ' });
+  await secondSolo.focus();
+  await page.keyboard.press('Enter');
+  await expect(secondSolo).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('cancels a track reorder with Escape or an added right button', async ({
+  page,
+}) => {
+  await page.goto('/');
+  const addTrack = page.getByRole('button', { name: 'トラックを追加' });
+  await addTrack.click();
+  await addTrack.click();
+  const originalOrder = await page
+    .locator('.track-row')
+    .evaluateAll((rows) =>
+      rows.map((row) => row.getAttribute('data-track-id')),
+    );
+  const firstName = page
+    .locator('.track-row')
+    .nth(0)
+    .locator('.track-row-name');
+  const thirdName = page
+    .locator('.track-row')
+    .nth(2)
+    .locator('.track-row-name');
+  const firstBox = await firstName.boundingBox();
+  const thirdBox = await thirdName.boundingBox();
+  if (firstBox === null || thirdBox === null)
+    throw new Error('track name button is not visible');
+  const firstPoint = {
+    x: firstBox.x + firstBox.width / 2,
+    y: firstBox.y + firstBox.height / 2,
+  };
+  const thirdPoint = {
+    x: thirdBox.x + thirdBox.width / 2,
+    y: thirdBox.y + thirdBox.height / 2,
+  };
+
+  await page.mouse.move(firstPoint.x, firstPoint.y);
+  await page.mouse.down();
+  await page.mouse.move(thirdPoint.x, thirdPoint.y, { steps: 4 });
+  await page.keyboard.press('Escape');
+  await page.mouse.up();
+  await expect
+    .poll(() =>
+      page
+        .locator('.track-row')
+        .evaluateAll((rows) =>
+          rows.map((row) => row.getAttribute('data-track-id')),
+        ),
+    )
+    .toEqual(originalOrder);
+
+  await page.mouse.move(firstPoint.x, firstPoint.y);
+  await page.mouse.down();
+  await page.mouse.move(thirdPoint.x, thirdPoint.y, { steps: 4 });
+  await page.mouse.down({ button: 'right' });
+  await page.mouse.move(thirdPoint.x + 2, thirdPoint.y + 2);
+  await page.mouse.up();
+  await page.mouse.up({ button: 'right' });
+  await expect
+    .poll(() =>
+      page
+        .locator('.track-row')
+        .evaluateAll((rows) =>
+          rows.map((row) => row.getAttribute('data-track-id')),
+        ),
+    )
+    .toEqual(originalOrder);
+});
+
+test('loads changed track bindings from saved settings', async ({ page }) => {
+  const defaults = createDefaultAppConfig();
+  const bindings = defaults.mouse.bindings.filter(
+    (binding) =>
+      !(
+        binding.context === 'track-solo' &&
+        binding.trigger.kind === 'click' &&
+        binding.modifiers.length === 1 &&
+        binding.modifiers[0] === 'alt'
+      ),
+  );
+  const changedBindings: PointerBinding[] = [
+    ...bindings,
+    {
+      context: 'track-solo',
+      trigger: { kind: 'click', button: 'left' },
+      modifiers: ['ctrl'],
+      action: { kind: 'solo-track' },
+    },
+    {
+      context: 'track-row',
+      trigger: { kind: 'drag', button: 'middle' },
+      modifiers: [],
+      action: { kind: 'reorder-track' },
+    },
+  ];
+  await installSavedMousePreferences(page, defaults.preferences, {
+    ...defaults.mouse,
+    bindings: changedBindings,
+  });
+  await page.goto('/');
+  const addTrack = page.getByRole('button', { name: 'トラックを追加' });
+  await addTrack.click();
+  await addTrack.click();
+
+  const firstSolo = page.getByRole('button', { name: 'Track 1 をソロ' });
+  const secondSolo = page.getByRole('button', { name: 'Track 2 をソロ' });
+  const thirdSolo = page.getByRole('button', { name: 'Track 3 をソロ' });
+  await firstSolo.click();
+  await expect(firstSolo).toHaveAttribute('aria-pressed', 'true');
+  await secondSolo.click({ modifiers: ['Control'] });
+  await expect(secondSolo).toHaveAttribute('aria-pressed', 'true');
+  await expect(firstSolo).toHaveAttribute('aria-pressed', 'false');
+  await thirdSolo.click({ modifiers: ['Alt'] });
+  await expect(secondSolo).toHaveAttribute('aria-pressed', 'true');
+  await expect(thirdSolo).toHaveAttribute('aria-pressed', 'true');
+
+  const firstName = page
+    .locator('.track-row')
+    .nth(0)
+    .locator('.track-row-name');
+  const thirdName = page
+    .locator('.track-row')
+    .nth(2)
+    .locator('.track-row-name');
+  const firstBox = await firstName.boundingBox();
+  const thirdBox = await thirdName.boundingBox();
+  if (firstBox === null || thirdBox === null)
+    throw new Error('track name button is not visible');
+  await page.mouse.move(
+    firstBox.x + firstBox.width / 2,
+    firstBox.y + firstBox.height / 2,
+  );
+  await page.mouse.down({ button: 'middle' });
+  await page.mouse.move(
+    thirdBox.x + thirdBox.width / 2,
+    thirdBox.y + thirdBox.height / 2,
+    { steps: 4 },
+  );
+  await page.mouse.up({ button: 'middle' });
+  await expect(page.locator('.track-row').nth(2)).toHaveAttribute(
+    'data-track-id',
+    'track-1',
+  );
 });
 
 test('edits track color through the shared picker with one undo step', async ({

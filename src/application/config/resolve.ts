@@ -202,24 +202,17 @@ function mouseFrom(
         'toggle-track-visibility',
         'toggle-track-solo',
         'solo-track',
-        'menu',
+        'show-only-track',
         'none',
         'command',
       ],
       'track-visibility': [
         'toggle-track-visibility',
         'show-only-track',
-        'menu',
         'none',
         'command',
       ],
-      'track-solo': [
-        'toggle-track-solo',
-        'solo-track',
-        'menu',
-        'none',
-        'command',
-      ],
+      'track-solo': ['toggle-track-solo', 'solo-track', 'none', 'command'],
       'active-gesture': ['cancel', 'none'],
     };
     const triggerCompatible = candidateBindings.every(

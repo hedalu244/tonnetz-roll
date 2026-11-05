@@ -585,7 +585,9 @@ UX改修は `update-keymap` と `AppSnapshot.keymap` をそのまま使い、新
 
 通常up後のlostcaptureはクリック履歴とmenuを保つ。所有外のpointercancel/lostcaptureは所有中の操作へ触れない。外部取消・失焦・非表示・Project置き換えでは操作とクリック履歴を消し、menuを閉じる。前の解放を受け取れなくても次の新規pointerdownで復旧する。Chromeでは左・中・右のnative double-click、chord、実lostcapture、領域外の解放を確認した。保存設定からのCtrl/Meta別のパン・ズーム、本体のリサイズ・ベロシティ、停止中ポインタでの補助更新と入力欄の抑止、wheelのline/page換算も `mouse-input.spec.ts` で保証する。
 
-**M05以降のC06・C12・E2E計画、未実装:** snapshotには指定値を変えずに追従中／一時停止／OFFを区別する表示値を加える。記憶値はruntime内に保持する。
+**M05で実装済みのトラック操作:** `EditorIntent` は `track-pointer-down`(`trackId / context / point / pointerId / button / buttons / modifiers`)、`track-pointer-move`・`track-pointer-up`(`pointerId / point / buttons / modifiers / toIndex`)、`track-pointer-cancel`(`pointerId`)、`track-click-count`(`trackId / context / pointerId / button / detail`)、`cancel-track-rename` を受ける。contextは `TrackPointerContext`(`track-row / track-visibility / track-solo`)、pointはクライアント座標で閾値だけに使う。`AppSnapshot` は `trackDrag: { trackId; toIndex } | null` と `renamingTrackId` を公開する。C12で既定・変更割当、閾値、取消、最初の押下の設定による回数通知、無効な対象、改名状態の消去、履歴と過去snapshotの不変を確認する。
+
+**M06以降のC06・C12・E2E計画、未実装:** snapshotには指定値を変えずに追従中／一時停止／OFFを区別する表示値を加える。記憶値はruntime内に保持する。
 
 C06では端の幅・左端無効の描画と当たり判定の一致、編集対象自身も含む短縮後のプレビュー、共有Yを確認する。C12では記憶の更新・取消・無変更・Project置き換え、保存版0の既存データの補完と復元、兄弟設定の連続保存、保存失敗後の編集継続、再生追従の再開条件、固定座標と累積スクロール、主編集と補正の失敗時の原子性・Undo/Redoを確認する。編集対象を短縮しても発行済みIDと主編集のヘッドを保ち、記憶には補正後の長さを使うことも保証する。設定変更は音声予約を変更せず、再生中の主編集と補正は1回の更新として扱う。
 

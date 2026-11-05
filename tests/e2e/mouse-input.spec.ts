@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { createDefaultAppConfig } from '../../src/composition/defaults';
 import type { PointerBinding } from '../../src/application/config';
+import { installSavedMousePreferences } from './mouse-preferences';
 
 const mouse = createDefaultAppConfig().mouse;
 const nonNoteBindings = mouse.bindings.filter(
@@ -80,25 +81,13 @@ async function installMousePreferences(
       modifiers: [],
       action: { kind: 'none' },
     } as (typeof mouse.bindings)[number]);
-  await page.addInitScript(
-    ({ appPreferences, preferences, bindings }) => {
-      localStorage.setItem(
-        'tonnetz-roll.settings',
-        JSON.stringify({
-          version: 0,
-          preferences: appPreferences,
-          mouse: { ...preferences, bindings },
-        }),
-      );
-    },
+  await installSavedMousePreferences(
+    page,
     {
-      preferences: mouse,
-      appPreferences: {
-        ...createDefaultAppConfig().preferences,
-        velocityLaneVisible: showVelocityLane,
-      },
-      bindings,
+      ...createDefaultAppConfig().preferences,
+      velocityLaneVisible: showVelocityLane,
     },
+    { ...mouse, bindings },
   );
 }
 

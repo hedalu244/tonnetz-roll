@@ -18,6 +18,8 @@ import type {
   ResolvedAppearance,
   ShortcutCommand,
   PointerButton,
+  PointerContext,
+  PointerModifiers,
 } from '../config';
 import { normalizeKeyChord, sameKeyChord } from '../config';
 import { sameNote } from '../../core/edit';
@@ -68,6 +70,10 @@ export type CancelReason =
 
 export type GestureModifiers = import('../config').PointerModifiers;
 export type { PointerButton } from '../config';
+export type TrackPointerContext = Extract<
+  PointerContext,
+  'track-row' | 'track-visibility' | 'track-solo'
+>;
 
 export type NoteInputStart = Readonly<{
   kind: 'input';
@@ -346,6 +352,42 @@ export type EditorIntent =
       detail: number;
       modifiers: GestureModifiers;
     }>
+  | Readonly<{
+      type: 'track-pointer-down';
+      trackId: TrackId;
+      context: TrackPointerContext;
+      point: Point;
+      pointerId: number;
+      button: PointerButton;
+      buttons: number;
+      modifiers: PointerModifiers;
+    }>
+  | Readonly<{
+      type: 'track-pointer-move';
+      pointerId: number;
+      point: Point;
+      buttons: number;
+      modifiers: PointerModifiers;
+      toIndex: number;
+    }>
+  | Readonly<{
+      type: 'track-pointer-up';
+      pointerId: number;
+      point: Point;
+      buttons: number;
+      modifiers: PointerModifiers;
+      toIndex: number;
+    }>
+  | Readonly<{ type: 'track-pointer-cancel'; pointerId: number }>
+  | Readonly<{
+      type: 'track-click-count';
+      trackId: TrackId;
+      context: TrackPointerContext;
+      pointerId: number;
+      button: PointerButton;
+      detail: number;
+    }>
+  | Readonly<{ type: 'cancel-track-rename' }>
   | Readonly<{ type: 'close-context-menu' }>
   | Readonly<{ type: 'cancel-gesture'; reason: CancelReason }>
   | Readonly<{ type: 'app-hidden' }>
@@ -426,6 +468,8 @@ export type AppSnapshot = Readonly<{
   contextMenu: Readonly<{ point: Point; targetId: NoteId | null }> | null;
   gridRounded: boolean;
   gestureActive: boolean;
+  trackDrag: Readonly<{ trackId: TrackId; toIndex: number }> | null;
+  renamingTrackId: TrackId | null;
   playing: boolean;
   canUndo: boolean;
   canRedo: boolean;

@@ -906,6 +906,8 @@ export function App({
       <div className="editor-workspace">
         <TrackPanel
           rows={snapshot.trackRows}
+          trackDrag={snapshot.trackDrag}
+          renamingTrackId={snapshot.renamingTrackId}
           width={viewConfig.trackPanelWidthPx}
           collapsedWidth={viewConfig.trackPanelCollapsedWidthPx}
           colorPickerRanges={appearanceUiRanges}

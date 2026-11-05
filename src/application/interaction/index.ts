@@ -1,6 +1,7 @@
 export type {
   AppSnapshot,
   MidiInputSnapshot,
+  TrackPointerContext,
   AuditionRequest,
   CancelReason,
   EditorController,

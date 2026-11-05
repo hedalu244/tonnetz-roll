@@ -358,6 +358,51 @@ describe('C10 mouse configuration', () => {
     ).toBe(false);
   });
 
+  test('rejects menus for track contexts and accepts show-only on a track row', () => {
+    const defaults = deepFreeze(createDefaultAppConfig());
+    for (const context of [
+      'track-row',
+      'track-visibility',
+      'track-solo',
+    ] as const) {
+      expect(
+        applyConfigPatch(
+          defaults,
+          deepFreeze({
+            mouse: {
+              bindings: [
+                {
+                  context,
+                  trigger: { kind: 'click', button: 'right' },
+                  modifiers: [],
+                  action: { kind: 'menu' },
+                },
+              ],
+            },
+          }),
+        ).ok,
+      ).toBe(false);
+    }
+
+    expect(
+      applyConfigPatch(
+        defaults,
+        deepFreeze({
+          mouse: {
+            bindings: [
+              {
+                context: 'track-row',
+                trigger: { kind: 'click', button: 'left' },
+                modifiers: [],
+                action: { kind: 'show-only-track' },
+              },
+            ],
+          },
+        }),
+      ).ok,
+    ).toBe(true);
+  });
+
   test('accepts explicit empty assignments and rejects invalid patches atomically', () => {
     const defaults = deepFreeze(createDefaultAppConfig());
     const empty = applyConfigPatch(

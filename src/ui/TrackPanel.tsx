@@ -1,12 +1,39 @@
-import { useLayoutEffect, useRef, useState } from 'react';
-import type { PointerEvent as ReactPointerEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import type {
+  ButtonHTMLAttributes,
+  MouseEvent as ReactMouseEvent,
+  PointerEvent as ReactPointerEvent,
+} from 'react';
 import type { CSSProperties } from 'react';
 import type { TrackRow } from '../application/editor';
-import type { OklchValue } from '../application/config';
-import type { EditorIntent } from '../application/interaction';
+import type {
+  OklchValue,
+  PointerButton,
+  PointerModifiers,
+} from '../application/config';
+import type {
+  EditorIntent,
+  TrackPointerContext,
+} from '../application/interaction';
 import { oklchCss } from './theme';
 import { ColorField } from './ColorField';
 import type { ColorPickerRanges } from './ColorField.types';
+
+const BUTTON_MASK: Readonly<Record<PointerButton, number>> = Object.freeze({
+  left: 1,
+  right: 2,
+  middle: 4,
+});
+
+function pointerButton(button: number): PointerButton | null {
+  return button === 0
+    ? 'left'
+    : button === 1
+      ? 'middle'
+      : button === 2
+        ? 'right'
+        : null;
+}
 
 function sameColor(left: OklchValue | null, right: OklchValue | null): boolean {
   return (
@@ -22,6 +49,8 @@ function sameColor(left: OklchValue | null, right: OklchValue | null): boolean {
 
 export type TrackPanelProps = Readonly<{
   rows: readonly TrackRow[];
+  trackDrag: Readonly<{ trackId: TrackRow['id']; toIndex: number }> | null;
+  renamingTrackId: TrackRow['id'] | null;
   width: number;
   collapsedWidth: number;
   colorPickerRanges: ColorPickerRanges;
@@ -31,6 +60,8 @@ export type TrackPanelProps = Readonly<{
 
 export function TrackPanel({
   rows,
+  trackDrag,
+  renamingTrackId,
   width,
   collapsedWidth,
   colorPickerRanges,
@@ -44,10 +75,19 @@ export function TrackPanel({
   }> | null>(null);
   const editingId = useRef<TrackRow['id'] | null>(null);
   const rowsElement = useRef<HTMLDivElement | null>(null);
-  const [drag, setDrag] = useState<Readonly<{
-    id: TrackRow['id'];
+  const ownerPointer = useRef<Readonly<{
     pointerId: number;
-    toIndex: number;
+    trackId: TrackRow['id'];
+    context: TrackPointerContext;
+    button: PointerButton;
+    element: HTMLButtonElement;
+  }> | null>(null);
+  const releasedPointer = useRef<Readonly<{
+    pointerId: number;
+    trackId: TrackRow['id'];
+    context: TrackPointerContext;
+    button: PointerButton;
+    element: HTMLButtonElement;
   }> | null>(null);
   const [colorDraft, setColorDraft] = useState<Readonly<{
     id: TrackRow['id'];
@@ -57,6 +97,22 @@ export function TrackPanel({
     sourceResolvedColor: OklchValue;
   }> | null>(null);
   const pitchedCount = rows.filter((row) => !row.percussion).length;
+
+  useEffect(() => {
+    const clearPointers = () => {
+      ownerPointer.current = null;
+      releasedPointer.current = null;
+    };
+    const clearWhenHidden = () => {
+      if (document.visibilityState === 'hidden') clearPointers();
+    };
+    window.addEventListener('blur', clearPointers);
+    document.addEventListener('visibilitychange', clearWhenHidden);
+    return () => {
+      window.removeEventListener('blur', clearPointers);
+      document.removeEventListener('visibilitychange', clearWhenHidden);
+    };
+  }, []);
 
   useLayoutEffect(() => {
     setColorDraft((draft) => {
@@ -73,10 +129,28 @@ export function TrackPanel({
     });
   }, [rows]);
 
-  function beginRename(id: TrackRow['id'], value: string): void {
-    editingId.current = id;
-    setEditing({ id, value });
-  }
+  useEffect(() => {
+    if (renamingTrackId === null) {
+      editingId.current = null;
+      setEditing(null);
+      return;
+    }
+    const row = rows.find(({ id }) => id === renamingTrackId);
+    if (row === undefined) return;
+    editingId.current = renamingTrackId;
+    setEditing((current) =>
+      current?.id === renamingTrackId
+        ? current
+        : { id: renamingTrackId, value: row.name },
+    );
+  }, [renamingTrackId, rows]);
+
+  useEffect(() => {
+    if (!collapsed || renamingTrackId === null) return;
+    editingId.current = null;
+    setEditing(null);
+    onIntent({ type: 'cancel-track-rename' });
+  }, [collapsed, onIntent, renamingTrackId]);
 
   function finishRename(id: TrackRow['id'], value: string): void {
     if (editingId.current !== id) return;
@@ -89,27 +163,172 @@ export function TrackPanel({
     if (editingId.current !== id) return;
     editingId.current = null;
     setEditing(null);
+    onIntent({ type: 'cancel-track-rename' });
   }
 
-  function updateDropIndex(
-    event: ReactPointerEvent<HTMLButtonElement>,
-    id: TrackRow['id'],
-  ): void {
-    if (drag === null || drag.id !== id || drag.pointerId !== event.pointerId)
-      return;
+  function toIndex(event: ReactPointerEvent<HTMLButtonElement>): number {
     const row = event.currentTarget.closest('.track-row');
     const container = rowsElement.current;
-    if (row === null || container === null) return;
+    if (row === null || container === null) return 0;
     const rowHeight = row.getBoundingClientRect().height;
-    if (rowHeight <= 0) return;
+    if (rowHeight <= 0) return 0;
     const top = container.getBoundingClientRect().top;
     const index = Math.floor(
       (event.clientY - top + container.scrollTop) / rowHeight,
     );
-    setDrag({
-      ...drag,
-      toIndex: Math.max(0, Math.min(rows.length - 1, index)),
-    });
+    return Math.max(0, Math.min(rows.length - 1, index));
+  }
+
+  function pointerHandlers(
+    row: TrackRow,
+    context: TrackPointerContext,
+  ): Pick<
+    ButtonHTMLAttributes<HTMLButtonElement>,
+    | 'onPointerDown'
+    | 'onPointerMove'
+    | 'onPointerUp'
+    | 'onPointerCancel'
+    | 'onLostPointerCapture'
+    | 'onClick'
+    | 'onAuxClick'
+    | 'onContextMenu'
+  > {
+    function modifiersFromEvent(
+      event:
+        | ReactPointerEvent<HTMLButtonElement>
+        | ReactMouseEvent<HTMLButtonElement>,
+    ): PointerModifiers {
+      return Object.freeze({
+        ctrl: event.ctrlKey,
+        shift: event.shiftKey,
+        alt: event.altKey,
+        meta: event.metaKey,
+      });
+    }
+
+    function reportClickCount(event: ReactMouseEvent<HTMLButtonElement>): void {
+      const released = releasedPointer.current;
+      const button = pointerButton(event.button);
+      if (
+        event.detail < 1 ||
+        released === null ||
+        released.element !== event.currentTarget ||
+        released.trackId !== row.id ||
+        released.context !== context ||
+        released.button !== button
+      )
+        return;
+      releasedPointer.current = null;
+      onIntent({
+        type: 'track-click-count',
+        trackId: released.trackId,
+        context: released.context,
+        pointerId: released.pointerId,
+        button: released.button,
+        detail: event.detail,
+      });
+    }
+
+    function keyboardClick(): void {
+      if (context === 'track-row')
+        onIntent({ type: 'set-edit-track', trackId: row.id });
+      if (context === 'track-visibility')
+        onIntent({
+          type: 'set-track-view',
+          trackId: row.id,
+          changes: { visible: !row.visible },
+        });
+      if (context === 'track-solo')
+        onIntent({
+          type: 'set-track-view',
+          trackId: row.id,
+          changes: { soloed: !row.soloed },
+        });
+    }
+
+    return {
+      onPointerDown: (event) => {
+        const button = pointerButton(event.button);
+        if (button === null) return;
+        const currentOwner = ownerPointer.current;
+        if (currentOwner !== null && currentOwner.pointerId !== event.pointerId)
+          return;
+        event.preventDefault();
+        if (event.currentTarget.disabled) return;
+        const freshDown = event.buttons === BUTTON_MASK[button];
+        if (currentOwner === null || freshDown) {
+          ownerPointer.current = {
+            pointerId: event.pointerId,
+            trackId: row.id,
+            context,
+            button,
+            element: event.currentTarget,
+          };
+          releasedPointer.current = null;
+        }
+        event.currentTarget.setPointerCapture(event.pointerId);
+        onIntent({
+          type: 'track-pointer-down',
+          trackId: row.id,
+          context,
+          point: { x: event.clientX, y: event.clientY },
+          pointerId: event.pointerId,
+          button,
+          buttons: event.buttons,
+          modifiers: modifiersFromEvent(event),
+        });
+      },
+      onPointerMove: (event) => {
+        if (ownerPointer.current?.pointerId !== event.pointerId) return;
+        onIntent({
+          type: 'track-pointer-move',
+          pointerId: event.pointerId,
+          point: { x: event.clientX, y: event.clientY },
+          buttons: event.buttons,
+          modifiers: modifiersFromEvent(event),
+          toIndex: toIndex(event),
+        });
+      },
+      onPointerUp: (event) => {
+        const owner = ownerPointer.current;
+        if (owner?.pointerId !== event.pointerId) return;
+        const button = pointerButton(event.button);
+        const point = { x: event.clientX, y: event.clientY };
+        onIntent({
+          type: 'track-pointer-up',
+          pointerId: event.pointerId,
+          point,
+          buttons: event.buttons,
+          modifiers: modifiersFromEvent(event),
+          toIndex: toIndex(event),
+        });
+        if (button === owner.button && event.buttons === 0)
+          releasedPointer.current = owner;
+        if (event.buttons === 0) ownerPointer.current = null;
+      },
+      onPointerCancel: (event) => {
+        if (ownerPointer.current?.pointerId !== event.pointerId) return;
+        ownerPointer.current = null;
+        if (releasedPointer.current?.pointerId === event.pointerId)
+          releasedPointer.current = null;
+        onIntent({ type: 'track-pointer-cancel', pointerId: event.pointerId });
+      },
+      onLostPointerCapture: (event) => {
+        if (ownerPointer.current?.pointerId !== event.pointerId) return;
+        ownerPointer.current = null;
+        onIntent({ type: 'track-pointer-cancel', pointerId: event.pointerId });
+      },
+      onClick: (event) => {
+        if (event.currentTarget.disabled) return;
+        if (event.detail === 0) keyboardClick();
+        else reportClickCount(event);
+      },
+      onAuxClick: (event) => {
+        event.preventDefault();
+        if (!event.currentTarget.disabled) reportClickCount(event);
+      },
+      onContextMenu: (event) => event.preventDefault(),
+    };
   }
 
   return (
@@ -136,7 +355,14 @@ export function TrackPanel({
               collapsed ? 'トラック一覧を広げる' : 'トラック一覧を畳む'
             }
             title={collapsed ? 'トラック一覧を広げる' : 'トラック一覧を畳む'}
-            onClick={() => setCollapsed(!collapsed)}
+            onClick={() => {
+              if (!collapsed && renamingTrackId !== null) {
+                editingId.current = null;
+                setEditing(null);
+                onIntent({ type: 'cancel-track-rename' });
+              }
+              setCollapsed(!collapsed);
+            }}
           >
             {collapsed ? '›' : '‹'}
           </button>
@@ -186,41 +412,21 @@ export function TrackPanel({
               key={row.id}
               data-track-id={row.id}
               data-edit-target={row.editTarget}
+              data-drop-before={trackDrag?.toIndex === index}
               style={colorStyle}
             >
               <button
                 className="track-row-color"
                 type="button"
                 aria-label={`${row.name} の並べ替え`}
-                data-drop-before={drag?.toIndex === index}
-                onPointerDown={(event) => {
-                  event.currentTarget.setPointerCapture(event.pointerId);
-                  setDrag({
-                    id: row.id,
-                    pointerId: event.pointerId,
-                    toIndex: index,
-                  });
-                }}
-                onPointerMove={(event) => updateDropIndex(event, row.id)}
-                onPointerUp={(event) => {
-                  if (drag?.id !== row.id || drag.pointerId !== event.pointerId)
-                    return;
-                  onIntent({
-                    type: 'move-track',
-                    trackId: row.id,
-                    toIndex: drag.toIndex,
-                  });
-                  setDrag(null);
-                }}
-                onPointerCancel={() => setDrag(null)}
-                onLostPointerCapture={() => setDrag(null)}
+                {...pointerHandlers(row, 'track-row')}
               />
               {!collapsed &&
-                (editing?.id === row.id ? (
+                (renamingTrackId === row.id ? (
                   <input
                     className="track-row-name-input"
                     aria-label={`${row.name} の名前`}
-                    value={editing.value}
+                    value={editing?.id === row.id ? editing.value : row.name}
                     autoFocus
                     onChange={(event) =>
                       setEditing({
@@ -233,7 +439,11 @@ export function TrackPanel({
                     }
                     onKeyDown={(event) => {
                       if (event.key === 'Enter') event.currentTarget.blur();
-                      if (event.key === 'Escape') cancelRename(row.id);
+                      if (event.key === 'Escape') {
+                        event.preventDefault();
+                        event.stopPropagation();
+                        cancelRename(row.id);
+                      }
                     }}
                   />
                 ) : (
@@ -242,10 +452,7 @@ export function TrackPanel({
                     type="button"
                     aria-pressed={row.editTarget}
                     disabled={row.percussion}
-                    onClick={() =>
-                      onIntent({ type: 'set-edit-track', trackId: row.id })
-                    }
-                    onDoubleClick={() => beginRename(row.id, row.name)}
+                    {...pointerHandlers(row, 'track-row')}
                     title={rowName}
                   >
                     {rowName}
@@ -283,17 +490,7 @@ export function TrackPanel({
                         : `${row.name} を表示`
                     }
                     disabled={row.percussion || row.editTarget}
-                    onClick={(event) =>
-                      onIntent(
-                        event.shiftKey
-                          ? { type: 'show-only-track', trackId: row.id }
-                          : {
-                              type: 'set-track-view',
-                              trackId: row.id,
-                              changes: { visible: !row.visible },
-                            },
-                      )
-                    }
+                    {...pointerHandlers(row, 'track-visibility')}
                   >
                     {row.editTarget || row.visible ? '◉' : '○'}
                   </button>
@@ -319,20 +516,7 @@ export function TrackPanel({
                     aria-label={`${row.name} をソロ`}
                     title={`${row.name} をソロ`}
                     disabled={row.percussion}
-                    onClick={(event) =>
-                      onIntent(
-                        event.altKey
-                          ? {
-                              type: 'set-track-solo-exclusive',
-                              trackId: row.id,
-                            }
-                          : {
-                              type: 'set-track-view',
-                              trackId: row.id,
-                              changes: { soloed: !row.soloed },
-                            },
-                      )
-                    }
+                    {...pointerHandlers(row, 'track-solo')}
                   >
                     S
                   </button>

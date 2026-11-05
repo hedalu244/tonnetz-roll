@@ -72,6 +72,7 @@ import { createHead } from './head';
 import { createStepInput } from './step-input';
 import { createNoteCommands } from './note-commands';
 import { createPointer } from './pointer';
+import { createTrackPointer } from './track-pointer';
 
 const IDLE_GESTURE: GestureState = Object.freeze({ status: 'idle' });
 const IDLE_HEAD_SCRUB: HeadScrubState = Object.freeze({ status: 'idle' });
@@ -128,6 +129,7 @@ export function createEditor(
   const buildFrameScene = createSceneBuilder();
   let playbackIsPlaying = () => false;
   let stepInputActions: ReturnType<typeof createStepInput> | null = null;
+  let trackPointerActions: ReturnType<typeof createTrackPointer> | null = null;
   const state = {
     get gesture() {
       return gesture;
@@ -304,6 +306,14 @@ export function createEditor(
       shortcut({ type: 'shortcut', command });
     },
   });
+  trackPointerActions = createTrackPointer({
+    context,
+    tracks,
+    mouse: () => settings.mouse,
+    runShortcut(command): void {
+      shortcut({ type: 'shortcut', command });
+    },
+  });
   stepInputActions = createStepInput(context, {
     getSnapshot: () => snapshot,
     makeNoteIds: noteCommands.makeNoteIds,
@@ -331,7 +341,8 @@ export function createEditor(
     return (
       gesture.status === 'active' ||
       headScrub.status === 'active' ||
-      pointerActions.isNavigationActive()
+      pointerActions.isNavigationActive() ||
+      (trackPointerActions !== null && trackPointerActions.trackDrag() !== null)
     );
   }
 
@@ -430,6 +441,8 @@ export function createEditor(
       ),
       gridRounded: gridRoundsToTicks(grid),
       gestureActive: isGestureActive(),
+      trackDrag: trackPointerActions?.trackDrag() ?? null,
+      renamingTrackId: trackPointerActions?.renamingTrackId() ?? null,
       playing: isPlaying(),
       canUndo: canUndo(editor),
       canRedo: canRedo(editor),
@@ -483,6 +496,8 @@ export function createEditor(
     previousGesture: GestureState,
     previousHeadScrub: HeadScrubState,
     previousNavigationActive: boolean,
+    previousTrackDrag: AppSnapshot['trackDrag'],
+    previousRenamingTrackId: AppSnapshot['renamingTrackId'],
     previousSize: SceneSize,
     previousNotices: readonly Notice[],
     previousPlayback: ReturnType<typeof playback.comparisonState>,
@@ -504,6 +519,11 @@ export function createEditor(
       previousGesture === gesture &&
       previousHeadScrub === headScrub &&
       previousNavigationActive === pointerActions.isNavigationActive() &&
+      previousTrackDrag?.trackId ===
+        trackPointerActions?.trackDrag()?.trackId &&
+      previousTrackDrag?.toIndex ===
+        trackPointerActions?.trackDrag()?.toIndex &&
+      previousRenamingTrackId === trackPointerActions?.renamingTrackId() &&
       sameSize(previousSize, size) &&
       previousNotices === notices &&
       previousPlayback.transport === currentPlayback.transport &&
@@ -692,6 +712,7 @@ export function createEditor(
     if (gesture.status === 'active')
       applyGestureInput({ type: 'cancel', reason: 'window-blur' });
     pointerActions.clearPress();
+    trackPointerActions?.stopForReplacement();
     contextMenu = null;
     cancelHeadScrub();
     stopAudition();
@@ -726,6 +747,7 @@ export function createEditor(
 
   function shortcut(intent: Extract<EditorIntent, { type: 'shortcut' }>): void {
     const command = intent.command;
+    if (command === 'cancel') trackPointerActions?.clear();
     if (headActions.isScrubbing() && command !== 'cancel') return;
     if (headActions.handleShortcut(command)) {
       if (command === 'cancel') pointerActions.clearPress();
@@ -804,6 +826,9 @@ export function createEditor(
       const previousGesture = gesture;
       const previousHeadScrub = headScrub;
       const previousNavigationActive = pointerActions.isNavigationActive();
+      const previousTrackDrag = trackPointerActions?.trackDrag() ?? null;
+      const previousRenamingTrackId =
+        trackPointerActions?.renamingTrackId() ?? null;
       const previousSize = size;
       const previousNotices = notices;
       const previousPlayback = playback.comparisonState();
@@ -843,6 +868,13 @@ export function createEditor(
         case 'pointer-click-count':
           pointerActions.handleIntent(intent);
           break;
+        case 'track-pointer-down':
+        case 'track-pointer-move':
+        case 'track-pointer-up':
+        case 'track-pointer-cancel':
+        case 'track-click-count':
+          trackPointerActions?.handleIntent(intent);
+          break;
         case 'close-context-menu':
           contextMenu = null;
           break;
@@ -862,11 +894,13 @@ export function createEditor(
           break;
         case 'cancel-gesture':
           pointerActions.handleIntent(intent);
+          trackPointerActions?.clear();
           headActions.handleIntent(intent);
           contextMenu = null;
           break;
         case 'app-hidden':
           pointerActions.handleIntent(intent);
+          trackPointerActions?.clear();
           headActions.handleIntent(intent);
           contextMenu = null;
           clearStepInput();
@@ -917,7 +951,6 @@ export function createEditor(
         case 'set-edit-track':
         case 'add-track':
         case 'delete-track':
-        case 'rename-track':
         case 'move-track':
         case 'set-track-channel':
         case 'set-track-color':
@@ -926,6 +959,13 @@ export function createEditor(
           tracks.handleIntent(intent);
           break;
         }
+        case 'rename-track':
+          trackPointerActions?.cancelRename(intent.trackId);
+          tracks.handleIntent(intent);
+          break;
+        case 'cancel-track-rename':
+          trackPointerActions?.handleIntent(intent);
+          break;
         case 'show-only-track':
         case 'show-all-tracks':
           tracks.handleIntent(intent);
@@ -1038,6 +1078,8 @@ export function createEditor(
         previousGesture,
         previousHeadScrub,
         previousNavigationActive,
+        previousTrackDrag,
+        previousRenamingTrackId,
         previousSize,
         previousNotices,
         previousPlayback,
