@@ -368,6 +368,7 @@ export function createEditor(
       editor.project,
       session,
       initial.view,
+      settings.mouse.editing,
       size,
       initial.midiReference,
     );
@@ -386,6 +387,7 @@ export function createEditor(
         playback.getPlayHead() ?? movingHead ?? editor.session.editHead,
       playHead: playback.getPlayHead(),
       view: initial.view,
+      noteEditing: settings.mouse.editing,
       midiReference: initial.midiReference,
       size,
     });

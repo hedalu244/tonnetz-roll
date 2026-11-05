@@ -30,6 +30,7 @@ describe('C06 appearance-driven scene values', () => {
       displayHead: 0,
       playHead: null,
       view: createDefaultViewConfig(),
+      noteEditing: config.mouse.editing,
       midiReference: DEFAULT_MIDI_REFERENCE,
       size: { width: 1000, height: 600 },
     } as const;
@@ -82,6 +83,7 @@ describe('C06 appearance-driven scene values', () => {
       displayHead: 0,
       playHead: null,
       view: createDefaultViewConfig(),
+      noteEditing: config.mouse.editing,
       midiReference: DEFAULT_MIDI_REFERENCE,
       size: { width: 1000, height: 600 },
     } as const;

@@ -13,6 +13,7 @@ import type {
 import { makeAudioSeconds, ok } from '../../src/core/model';
 import { representativeProjection, tickToX } from '../../src/core/geometry';
 import { pitchFromMidi } from '../../src/core/pitch';
+import { hitTest } from '../../src/application/scene';
 import type { EditorController } from '../../src/application/interaction';
 import {
   dispatchEditorIntent,
@@ -3156,6 +3157,105 @@ describe('C12 runtime', () => {
       first.id,
       second.id,
     ]);
+    editor.dispose();
+  });
+
+  test('updates scene edge settings while keeping an active edit on its press settings', () => {
+    const project = createDefaultProject();
+    const source = noteFor(
+      project,
+      'mouse-settings-note',
+      { u: 0, v: 0 },
+      {
+        start: 30 as Tick,
+        duration: 120 as TickDuration,
+      },
+    );
+    const editor = createRuntime({ project: { ...project, notes: [source] } });
+    const before = editor
+      .getSnapshot()
+      .scene.roll.notes.find(({ id }) => id === source.id);
+    if (before === undefined) throw new Error('Mouse settings note is missing');
+    const bodyPoint = {
+      x: before.rect.x + before.rect.width / 2,
+      y: before.rect.y + before.rect.height / 2,
+    };
+    dispatch(editor, {
+      type: 'pointer-down',
+      area: 'roll',
+      point: bodyPoint,
+      pointerId: 136,
+      button: 'left',
+      buttons: 1,
+    });
+    dispatch(editor, {
+      type: 'update-mouse',
+      patch: {
+        editing: {
+          moveSnap: 'absolute',
+          noteEdgeHandlePx: 24,
+          resizeLeftEnabled: false,
+        },
+      },
+    });
+    const updatedScene = editor.getSnapshot().scene;
+    expect(updatedScene.geometry.noteEdgeHandlePx).toBe(24);
+    expect(updatedScene.geometry.resizeLeftEnabled).toBe(false);
+    const updatedRect = updatedScene.roll.notes[0]!.rect;
+    expect(
+      hitTest(updatedScene, 'roll', {
+        x: updatedRect.x + 2,
+        y: updatedRect.y + updatedRect.height / 2,
+      }),
+    ).toMatchObject({ zone: 'body' });
+    dispatch(editor, {
+      type: 'pointer-move',
+      point: { x: bodyPoint.x + 30, y: bodyPoint.y },
+      pointerId: 136,
+      buttons: 1,
+    });
+    dispatch(editor, {
+      type: 'pointer-up',
+      point: { x: bodyPoint.x + 30, y: bodyPoint.y },
+      pointerId: 136,
+      buttons: 0,
+    });
+    const movedWithPressSettings =
+      editor.getSnapshot().editor.project.notes[0]!;
+    expect(movedWithPressSettings.start).toBe(270);
+
+    const movedRect = editor
+      .getSnapshot()
+      .scene.roll.notes.find(({ id }) => id === source.id)!.rect;
+    const disabledLeftPoint = {
+      x: movedRect.x + 4,
+      y: movedRect.y + movedRect.height / 2,
+    };
+    dispatch(editor, {
+      type: 'pointer-down',
+      area: 'roll',
+      point: disabledLeftPoint,
+      pointerId: 137,
+      button: 'left',
+      buttons: 1,
+    });
+    dispatch(editor, {
+      type: 'pointer-move',
+      point: { x: disabledLeftPoint.x + 30, y: disabledLeftPoint.y },
+      pointerId: 137,
+      buttons: 1,
+    });
+    dispatch(editor, {
+      type: 'pointer-up',
+      point: { x: disabledLeftPoint.x + 30, y: disabledLeftPoint.y },
+      pointerId: 137,
+      buttons: 0,
+    });
+    const movedFromDisabledEdge = editor.getSnapshot().editor.project.notes[0]!;
+    expect(movedFromDisabledEdge.start).toBeGreaterThan(
+      movedWithPressSettings.start,
+    );
+    expect(movedFromDisabledEdge.duration).toBe(source.duration);
     editor.dispose();
   });
 

@@ -72,6 +72,7 @@ function makeInput(
     displayHead: 0,
     playHead: null,
     view: createDefaultViewConfig(),
+    noteEditing: createDefaultAppConfig().mouse.editing,
     midiReference: DEFAULT_MIDI_REFERENCE,
     size: SIZE,
     ...overrides,
@@ -405,6 +406,7 @@ describe('C06 scene', () => {
       input.project,
       input.session,
       input.view,
+      input.noteEditing,
       input.size,
       input.midiReference,
     ).layout.roll;
@@ -801,6 +803,7 @@ describe('C06 scene', () => {
       input.project,
       input.session,
       input.view,
+      input.noteEditing,
       input.size,
       input.midiReference,
     );
@@ -945,6 +948,76 @@ describe('C06 scene', () => {
     expect(at(rect.x + rect.width * 0.1)).toMatchObject({ zone: 'start' });
     expect(at(rect.x + rect.width / 2)).toMatchObject({ zone: 'body' });
     expect(at(rect.x + rect.width * 0.9)).toMatchObject({ zone: 'end' });
+  });
+
+  test('uses the configured edge width with a one-third cap and can disable the left edge', () => {
+    const project = createDefaultProject();
+    const longNote = makeNote(project, 'wide-handle', { u: 0, v: 0 }, 0, 960);
+    const narrowHandleScene = sceneWith(
+      makeInput(
+        { ...project, notes: [longNote] },
+        {
+          noteEditing: {
+            ...createDefaultAppConfig().mouse.editing,
+            noteEdgeHandlePx: 24,
+          },
+        },
+      ),
+    );
+    const rect = narrowHandleScene.roll.notes[0]!.rect;
+    const at = (scene: ReturnType<typeof buildScene>, x: number) =>
+      hitTest(scene, 'roll', { x, y: rect.y + rect.height / 2 });
+    expect(narrowHandleScene.geometry.noteEdgeHandlePx).toBe(24);
+    expect(at(narrowHandleScene, rect.x + 12)).toMatchObject({ zone: 'start' });
+
+    const cappedScene = sceneWith(
+      makeInput(
+        {
+          ...project,
+          notes: [makeNote(project, 'short-handle', { u: 0, v: 0 }, 0, 16)],
+        },
+        {
+          noteEditing: {
+            ...createDefaultAppConfig().mouse.editing,
+            noteEdgeHandlePx: 100,
+          },
+        },
+      ),
+    );
+    const shortRect = cappedScene.roll.notes[0]!.rect;
+    const shortAt = (ratio: number) =>
+      hitTest(cappedScene, 'roll', {
+        x: shortRect.x + shortRect.width * ratio,
+        y: shortRect.y + shortRect.height / 2,
+      });
+    expect(shortAt(0.2)).toMatchObject({ zone: 'start' });
+    expect(shortAt(0.4)).toMatchObject({ zone: 'body' });
+
+    const leftDisabledScene = sceneWith(
+      makeInput(
+        { ...project, notes: [longNote] },
+        {
+          noteEditing: {
+            ...createDefaultAppConfig().mouse.editing,
+            noteEdgeHandlePx: 24,
+            resizeLeftEnabled: false,
+          },
+        },
+      ),
+    );
+    const disabledRect = leftDisabledScene.roll.notes[0]!.rect;
+    expect(
+      hitTest(leftDisabledScene, 'roll', {
+        x: disabledRect.x + 12,
+        y: disabledRect.y + disabledRect.height / 2,
+      }),
+    ).toMatchObject({ zone: 'body' });
+    expect(
+      hitTest(leftDisabledScene, 'roll', {
+        x: disabledRect.x + disabledRect.width - 12,
+        y: disabledRect.y + disabledRect.height / 2,
+      }),
+    ).toMatchObject({ zone: 'end' });
   });
 
   test('hides moved source notes before calculating active cross-section glow', () => {
@@ -1192,6 +1265,7 @@ describe('C06 scene', () => {
       input.project,
       input.session,
       input.view,
+      input.noteEditing,
       input.size,
       input.midiReference,
     );

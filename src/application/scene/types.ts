@@ -26,11 +26,16 @@ import type {
   RowStyle,
   ResolvedAppearance,
   ViewConfig,
+  PointerEditingPreferences,
 } from '../config';
 import type { TimelineDefaults } from '../../core/timeline';
 
 export type EditorArea = 'tonnetz' | 'keyboard' | 'roll' | 'velocity' | 'ruler';
 export type { SceneSize } from '../editor';
+export type SceneNoteEditing = Pick<
+  PointerEditingPreferences,
+  'noteEdgeHandlePx' | 'resizeLeftEnabled'
+>;
 
 export type NotePreview = Readonly<{
   trackId: Project['tracks'][number]['id'];
@@ -54,6 +59,7 @@ export type SceneInput = Readonly<{
   displayHead: number;
   playHead: number | null;
   view: ViewConfig;
+  noteEditing: SceneNoteEditing;
   midiReference: MidiPitchReference;
   size: SceneSize;
 }>;
@@ -64,6 +70,7 @@ export type ViewGeometry = Readonly<{
   timeAxis: TimeAxis;
   tonnetz: TonnetzTransform | null;
   noteEdgeHandlePx: number;
+  resizeLeftEnabled: boolean;
   velocityTipHandlePx: number;
 }>;
 

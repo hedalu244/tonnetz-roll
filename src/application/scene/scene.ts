@@ -59,6 +59,7 @@ import type {
   SceneTint,
   SceneGridLine,
   SceneInput,
+  SceneNoteEditing,
   SceneColorSegment,
   SceneNoteRect,
   ScenePreview,
@@ -216,6 +217,7 @@ function makeViewGeometry(
   viewport: EditorSession['viewport'],
   velocityLaneVisible: boolean,
   view: ViewConfig,
+  noteEditing: SceneNoteEditing,
   size: Readonly<{ width: number; height: number }>,
   midiReference: Readonly<{ note: number; hz: number }>,
 ): ViewGeometry {
@@ -266,7 +268,8 @@ function makeViewGeometry(
     pitchAxis,
     timeAxis,
     tonnetz: transformResult.ok ? transformResult.value : null,
-    noteEdgeHandlePx: finiteNonNegative(view.noteEdgeHandlePx),
+    noteEdgeHandlePx: finiteNonNegative(noteEditing.noteEdgeHandlePx),
+    resizeLeftEnabled: noteEditing.resizeLeftEnabled,
     velocityTipHandlePx: finiteNonNegative(view.velocityTipHandlePx),
   });
 }
@@ -275,6 +278,7 @@ export function buildViewGeometry(
   project: Project,
   session: EditorSession,
   view: ViewConfig,
+  noteEditing: SceneNoteEditing,
   size: Readonly<{ width: number; height: number }>,
   midiReference: SceneInput['midiReference'],
 ): ViewGeometry {
@@ -283,6 +287,7 @@ export function buildViewGeometry(
     session.viewport,
     session.velocityLaneVisible,
     view,
+    noteEditing,
     size,
     midiReference,
   );
@@ -1056,13 +1061,14 @@ function noteRect(
 export function editableNoteRects(
   input: Pick<
     SceneInput,
-    'project' | 'session' | 'view' | 'midiReference' | 'size'
+    'project' | 'session' | 'view' | 'noteEditing' | 'midiReference' | 'size'
   >,
 ): readonly Readonly<{ id: NoteId; rect: Rect }>[] {
   const geometry = buildViewGeometry(
     input.project,
     input.session,
     input.view,
+    input.noteEditing,
     input.size,
     input.midiReference,
   );
@@ -1467,6 +1473,7 @@ export function createSceneBuilder(): (input: SceneInput) => EditorScene {
       viewport: EditorSession['viewport'],
       velocityLaneVisible: boolean,
       view: ViewConfig,
+      noteEditing: SceneNoteEditing,
       size: SceneInput['size'],
       midiReference: SceneInput['midiReference'],
     ) =>
@@ -1475,6 +1482,7 @@ export function createSceneBuilder(): (input: SceneInput) => EditorScene {
         viewport,
         velocityLaneVisible,
         view,
+        noteEditing,
         size,
         midiReference,
       ),
@@ -1671,6 +1679,7 @@ export function createSceneBuilder(): (input: SceneInput) => EditorScene {
       session.viewport,
       session.velocityLaneVisible,
       input.view,
+      input.noteEditing,
       input.size,
       input.midiReference,
     );
@@ -2035,7 +2044,9 @@ export function hitTest(
         point.x <
         front.rect.x +
           Math.min(scene.geometry.noteEdgeHandlePx, front.rect.width / 3)
-          ? 'start'
+          ? scene.geometry.resizeLeftEnabled
+            ? 'start'
+            : 'body'
           : point.x >=
               front.rect.x +
                 front.rect.width -

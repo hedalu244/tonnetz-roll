@@ -72,6 +72,7 @@ function makeInput(
     displayHead: 0,
     playHead: null,
     view: createDefaultViewConfig(),
+    noteEditing: createDefaultAppConfig().mouse.editing,
     midiReference: DEFAULT_MIDI_REFERENCE,
     size: SIZE,
     ...overrides,

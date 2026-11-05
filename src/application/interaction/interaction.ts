@@ -160,6 +160,10 @@ export type NoteEditStart = Readonly<{
   rowHeight: number;
   grid: GridMap;
   snapEnabled: boolean;
+  moveSnap: 'relative' | 'absolute';
+  resizeSnap: 'relative' | 'absolute';
+  resizeCrossing: 'stop' | 'reverse';
+  resizeMinimum: 'individual' | 'group';
   minDuration: TickDuration;
   dragThresholdPx: number;
   headAfterInsert: HeadAfterInsert;
@@ -214,6 +218,8 @@ export type GestureState =
       copy: boolean;
       initialAxis: 'time' | 'pitch' | null;
       semitones: number;
+      resizeSide: 'left' | 'right' | null;
+      resizeNext: Tick | null;
       results: readonly Note[];
     }>
   | Readonly<{
@@ -860,11 +866,19 @@ function noteEditResults(
   dy: number,
   options: GestureOptions,
   initialAxis: 'time' | 'pitch' | null,
-): Readonly<{ results: readonly Note[]; semitones: number }> {
+  previousResizeSide: 'left' | 'right' | null,
+): Readonly<{
+  results: readonly Note[];
+  semitones: number;
+  resizeSide: 'left' | 'right' | null;
+  resizeNext: Tick | null;
+}> {
   if (!Number.isFinite(dx) || !Number.isFinite(dy)) {
     return Object.freeze({
       results: Object.freeze(context.targets.map(({ note }) => note)),
       semitones: 0,
+      resizeSide: previousResizeSide,
+      resizeNext: null,
     });
   }
 
@@ -908,70 +922,144 @@ function noteEditResults(
       return Object.freeze({
         results: Object.freeze(context.targets.map(({ note }) => note)),
         semitones: 0,
+        resizeSide: null,
+        resizeNext: null,
       });
     }
 
     const minDelta = -minimumStart;
     const snap = options.snap;
     const requestedDelta = moveX / context.pixelsPerTick;
+    const grabbed = context.targets.find(
+      ({ note }) => note.id === context.grabbedId,
+    );
+    if (grabbed === undefined)
+      return Object.freeze({
+        results: Object.freeze(context.targets.map(({ note }) => note)),
+        semitones: 0,
+        resizeSide: null,
+        resizeNext: null,
+      });
     const rawDelta = snap
-      ? gridShiftNear(
-          context.grid,
-          context.targets[0]!.note.start,
-          requestedDelta,
-          minDelta,
-        )
-      : Math.max(minDelta, Math.floor(requestedDelta + 0.5));
-    const delta = Math.min(maxDelta, rawDelta);
+      ? context.moveSnap === 'relative'
+        ? gridShiftNear(
+            context.grid,
+            grabbed.note.start,
+            requestedDelta,
+            minDelta,
+          )
+        : gridLineAt(
+            context.grid,
+            grabbed.note.start + requestedDelta,
+            'nearest',
+          ) - grabbed.note.start
+      : Math.floor(requestedDelta + 0.5);
+    const delta = Math.max(minDelta, Math.min(maxDelta, rawDelta));
     const results = context.targets.map(
       ({ note }) => addNoteOffset(note, offset.value, delta) ?? note,
     );
     return Object.freeze({
       results: Object.freeze(results),
       semitones,
+      resizeSide: null,
+      resizeNext: null,
     });
   }
 
   const snap = options.snap;
-  const grabbed = context.targets[0]!.note;
-  const grabbedEnd = grabbed.start + grabbed.duration;
-  if (context.kind === 'resize-end') {
-    const edge = grabbedEnd;
-    const raw = edge + dx / context.pixelsPerTick;
-    let next = snap
-      ? gridLineAt(context.grid, raw, 'nearest')
-      : Math.floor(raw + 0.5);
-    if (next <= grabbed.start) {
-      next = snap
-        ? gridLineAfter(context.grid, grabbed.start)
-        : grabbed.start + context.minDuration;
-    }
-    const delta = next - edge;
+  const grabbed = context.targets.find(
+    ({ note }) => note.id === context.grabbedId,
+  )?.note;
+  if (grabbed === undefined)
     return Object.freeze({
+      results: Object.freeze(context.targets.map(({ note }) => note)),
       semitones: 0,
-      results: Object.freeze(
-        context.targets.map(({ note }) => {
-          const end = note.start + note.duration;
-          const nextEnd = Math.max(
-            note.start + context.minDuration,
-            Math.min(Number.MAX_SAFE_INTEGER, end + delta),
-          );
-          const duration = makeDuration(nextEnd - note.start);
-          return duration.ok
-            ? Object.freeze({ ...note, duration: duration.value })
-            : note;
-        }),
-      ),
+      resizeSide: previousResizeSide,
+      resizeNext: null,
+    });
+  const grabbedEnd = grabbed.start + grabbed.duration;
+  const resizingEnd = context.kind === 'resize-end';
+  const edge = resizingEnd ? grabbedEnd : grabbed.start;
+  const raw = edge + dx / context.pixelsPerTick;
+  let next = snap
+    ? context.resizeSnap === 'absolute'
+      ? gridLineAt(context.grid, raw, 'nearest')
+      : edge +
+        gridShiftNear(
+          context.grid,
+          edge as Tick,
+          dx / context.pixelsPerTick,
+          resizingEnd ? -Number.MAX_SAFE_INTEGER : -edge,
+        )
+    : Math.floor(raw + 0.5);
+  const requestedNext = Math.min(Number.MAX_SAFE_INTEGER, next);
+  next = resizingEnd ? requestedNext : Math.max(0, requestedNext);
+
+  const canReverse =
+    context.resizeCrossing === 'reverse' && context.targets.length === 1;
+  const pivot = resizingEnd ? grabbed.start : grabbedEnd;
+  if (canReverse) {
+    next = Math.max(0, Math.min(Number.MAX_SAFE_INTEGER, next));
+    let resizeSide =
+      next > pivot
+        ? 'right'
+        : next < pivot
+          ? 'left'
+          : (previousResizeSide ?? (resizingEnd ? 'right' : 'left'));
+    let start: number;
+    let end: number;
+    if (next !== pivot) {
+      start = Math.min(next, pivot);
+      end = Math.max(next, pivot);
+    } else {
+      const sideLength = (side: 'left' | 'right') => {
+        if (!snap) return context.minDuration;
+        return side === 'right'
+          ? gridLineAfter(context.grid, pivot as Tick) - pivot
+          : pivot - gridLineBefore(context.grid, pivot as Tick);
+      };
+      const length = sideLength(resizeSide);
+      start = resizeSide === 'right' ? pivot : pivot - length;
+      end = resizeSide === 'right' ? pivot + length : pivot;
+      if (start < 0 || end > Number.MAX_SAFE_INTEGER) {
+        const otherSide = resizeSide === 'right' ? 'left' : 'right';
+        const otherLength = sideLength(otherSide);
+        const otherStart = otherSide === 'right' ? pivot : pivot - otherLength;
+        const otherEnd = otherSide === 'right' ? pivot + otherLength : pivot;
+        if (otherStart >= 0 && otherEnd <= Number.MAX_SAFE_INTEGER) {
+          resizeSide = otherSide;
+          start = otherStart;
+          end = otherEnd;
+        }
+      }
+    }
+    const startTick = makeTick(start);
+    const duration = makeDuration(end - start);
+    const results =
+      startTick.ok && duration.ok
+        ? Object.freeze([
+            Object.freeze({
+              ...grabbed,
+              start: startTick.value,
+              duration: duration.value,
+            }),
+          ])
+        : Object.freeze([grabbed]);
+    return Object.freeze({
+      results,
+      semitones: 0,
+      resizeSide,
+      resizeNext: next as Tick,
     });
   }
 
-  const edge = grabbed.start;
-  const raw = edge + dx / context.pixelsPerTick;
-  let next = Math.max(
-    0,
-    snap ? gridLineAt(context.grid, raw, 'nearest') : Math.floor(raw + 0.5),
-  );
-  if (next >= grabbedEnd) {
+  const groupMinimum =
+    context.resizeMinimum === 'group' && context.targets.length > 1;
+  if (!groupMinimum && resizingEnd && next <= grabbed.start) {
+    next = snap
+      ? gridLineAfter(context.grid, grabbed.start)
+      : grabbed.start + context.minDuration;
+  } else if (!groupMinimum && !resizingEnd && next >= grabbedEnd) {
     next = Math.max(
       0,
       snap
@@ -979,27 +1067,64 @@ function noteEditResults(
         : grabbedEnd - context.minDuration,
     );
   }
-  const delta = next - edge;
+  const requestedDelta = requestedNext - edge;
+  const grabbedDelta = next - edge;
+  let resizeDelta = requestedDelta;
+  if (groupMinimum && resizingEnd) {
+    const minimumDelta = Math.max(
+      ...context.targets.map(({ note }) => context.minDuration - note.duration),
+    );
+    const maximumDelta = Math.min(
+      ...context.targets.map(
+        ({ note }) => Number.MAX_SAFE_INTEGER - note.start - note.duration,
+      ),
+    );
+    resizeDelta = Math.max(
+      minimumDelta,
+      Math.min(maximumDelta, requestedDelta),
+    );
+  } else if (groupMinimum) {
+    const minimumDelta = Math.max(
+      ...context.targets.map(({ note }) => -note.start),
+    );
+    const maximumDelta = Math.min(
+      ...context.targets.map(({ note }) => note.duration - context.minDuration),
+    );
+    resizeDelta = Math.max(
+      minimumDelta,
+      Math.min(maximumDelta, requestedDelta),
+    );
+  }
+
+  const results = context.targets.map(({ note }) => {
+    const end = note.start + note.duration;
+    const delta = groupMinimum ? resizeDelta : grabbedDelta;
+    if (resizingEnd) {
+      const nextEnd = groupMinimum
+        ? end + delta
+        : Math.max(
+            note.start + context.minDuration,
+            Math.min(Number.MAX_SAFE_INTEGER, end + delta),
+          );
+      const duration = makeDuration(nextEnd - note.start);
+      return duration.ok
+        ? Object.freeze({ ...note, duration: duration.value })
+        : note;
+    }
+    const start = groupMinimum
+      ? note.start + delta
+      : Math.max(0, Math.min(end - context.minDuration, note.start + delta));
+    const tick = makeTick(start);
+    const duration = makeDuration(end - start);
+    return tick.ok && duration.ok
+      ? Object.freeze({ ...note, start: tick.value, duration: duration.value })
+      : note;
+  });
   return Object.freeze({
     semitones: 0,
-    results: Object.freeze(
-      context.targets.map(({ note }) => {
-        const end = note.start + note.duration;
-        const start = Math.max(
-          0,
-          Math.min(end - context.minDuration, note.start + delta),
-        );
-        const tick = makeTick(start);
-        const duration = makeDuration(end - start);
-        return tick.ok && duration.ok
-          ? Object.freeze({
-              ...note,
-              start: tick.value,
-              duration: duration.value,
-            })
-          : note;
-      }),
-    ),
+    results: Object.freeze(results),
+    resizeSide: previousResizeSide,
+    resizeNext: next as Tick,
   });
 }
 
@@ -1107,12 +1232,33 @@ function noteEditHead(
   );
   const grabbed = state.results[grabbedIndex];
   if (grabbed === undefined) return null;
+  const original = state.context.targets[grabbedIndex]?.note;
+  if (state.context.kind === 'resize-end') {
+    if (
+      state.context.resizeCrossing === 'reverse' &&
+      state.context.targets.length === 1
+    )
+      return state.context.headAfterInsert === 'drag-start'
+        ? (original?.start ?? null)
+        : state.resizeNext;
+  }
   if (state.context.kind === 'resize-end')
     return (
       state.context.headAfterInsert === 'drag-start'
         ? grabbed.start
         : grabbed.start + grabbed.duration
     ) as Tick;
+  if (state.context.kind === 'resize-start') {
+    if (
+      state.context.resizeCrossing === 'reverse' &&
+      state.context.targets.length === 1
+    )
+      return state.context.headAfterInsert === 'drag-start'
+        ? original === undefined
+          ? null
+          : ((original.start + original.duration) as Tick)
+        : state.resizeNext;
+  }
   if (state.context.kind === 'resize-start')
     return (
       state.context.headAfterInsert === 'drag-start'
@@ -1490,6 +1636,13 @@ export function reduceGesture(
         copy: context.options.duplicate,
         initialAxis: null,
         semitones: 0,
+        resizeSide:
+          context.kind === 'resize-end'
+            ? 'right'
+            : context.kind === 'resize-start'
+              ? 'left'
+              : null,
+        resizeNext: null,
         results: Object.freeze(context.targets.map(({ note }) => note)),
       });
       const grabbed = context.targets.find(
@@ -1634,10 +1787,19 @@ export function reduceGesture(
           : 'pitch'
         : null);
     const updated = dragged
-      ? noteEditResults(context, dx, dy, input.options, initialAxis)
+      ? noteEditResults(
+          context,
+          dx,
+          dy,
+          input.options,
+          initialAxis,
+          state.resizeSide,
+        )
       : Object.freeze({
           results: Object.freeze(context.targets.map(({ note }) => note)),
           semitones: 0,
+          resizeSide: state.resizeSide,
+          resizeNext: state.resizeNext,
         });
     const copy = context.kind === 'move' && input.options.duplicate;
     const nextState: GestureState = Object.freeze({
@@ -1648,6 +1810,8 @@ export function reduceGesture(
       copy,
       initialAxis,
       semitones: updated.semitones,
+      resizeSide: updated.resizeSide,
+      resizeNext: updated.resizeNext,
       results: updated.results,
     });
     if (input.type === 'move') {

@@ -414,7 +414,7 @@ type MousePreferences = Readonly<{
 
 `AppConfig.mouse` と `ConfigPatch.mouse` を追加する。パッチは割当配列・補助割当配列をそれぞれ全置換し、editingとnavigationは指定した葉だけを更新する。空配列は明示的な割当解除であり、既定へ戻さない。キー・配色・一般設定の兄弟を保持し、同値な更新ではmouseの参照と保存回数を保つ。設定版は0のままとし、既存設定のmouse欠損は組込み既定で補完する。読込時の割当と補助割当は競合を相互に検証する1単位とし、不正ならこの2配列を既定へ戻して通知する。編集・視点の不正な葉はその葉だけを補完する。更新パッチは最終形を一括検証し、失敗なら有効値を変更しない。
 
-編集面へ渡す端の幅は `AppConfig.mouse.editing` を正本にし、Scene構築時の `ViewConfig.noteEdgeHandlePx` へ投影する。ベロシティの既定値も同様に、ポインタ入力時にmouseの指定値または記憶から決める。旧 `InteractionConfig.defaultVelocity` は外部入力等の既存用途を調べて残し、ポインタ用の利用者設定と二重に管理しない。閾値・ベロシティ先端の幅は現行の注入を続ける。
+編集面へ渡す端の幅と左端の有効・無効は `AppConfig.mouse.editing` を正本にし、Scene構築時に `SceneInput.noteEditing` として渡す。`ViewConfig` には端の幅を持たない。ベロシティの既定値も同様に、ポインタ入力時にmouseの指定値または記憶から決める。旧 `InteractionConfig.defaultVelocity` は外部入力等の既存用途を調べて残し、ポインタ用の利用者設定と二重に管理しない。閾値・ベロシティ先端の幅は現行の注入を続ける。
 
 #### 入力の解決と競合
 

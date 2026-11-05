@@ -234,6 +234,7 @@ describe('C12 auto-scroll', () => {
       project: editor.getSnapshot().editor.project,
       session: editor.getSnapshot().editor.session,
       view: createDefaultViewConfig(),
+      noteEditing: DEFAULT_APP_CONFIG.mouse.editing,
       midiReference: DEFAULT_MIDI_REFERENCE,
       size: SIZE,
     }).find(({ id }) => id === 'auto-note-0');

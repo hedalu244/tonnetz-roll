@@ -1,5 +1,10 @@
 import { expect, test } from '@playwright/test';
 import { smfBytes, smfEvent, smfTrack } from '../fixtures/smf';
+import {
+  createDefaultAppConfig,
+  createDefaultMousePreferences,
+} from '../../src/composition/defaults';
+import { installSavedMousePreferences } from './mouse-preferences';
 
 function noteEditMidi(): Uint8Array {
   return smfBytes(
@@ -155,6 +160,65 @@ test('moves, resizes, copies, and deletes piano-roll notes', async ({
     duplicateBounds.y + duplicateBounds.height / 2,
   );
   await expect(page.locator('.piano-note')).toHaveCount(1);
+});
+
+test('moves a note when dragging its left edge with left resizing disabled', async ({
+  page,
+}) => {
+  const appConfig = createDefaultAppConfig();
+  const mouse = createDefaultMousePreferences();
+  await installSavedMousePreferences(page, appConfig.preferences, {
+    ...mouse,
+    editing: { ...mouse.editing, resizeLeftEnabled: false },
+  });
+  await page.goto('/');
+  const roll = await page.getByTestId('piano-roll-area').boundingBox();
+  const row = await page.locator('.piano-row[data-midi="48"]').boundingBox();
+  if (roll === null || row === null)
+    throw new Error('ピアノロールの座標を取得できません。');
+  await page.mouse.click(roll.x + 60, row.y + row.height / 2);
+  const note = page.locator('.piano-note-shape').first();
+  const initial = await note.boundingBox();
+  if (initial === null) throw new Error('入力したノートがありません。');
+  const point = { x: initial.x + 2, y: initial.y + initial.height / 2 };
+  await page.mouse.move(point.x, point.y);
+  await page.mouse.down();
+  await page.mouse.move(point.x + 30, point.y, { steps: 4 });
+  await page.mouse.up();
+  const moved = await note.boundingBox();
+  if (moved === null) throw new Error('移動後のノートがありません。');
+  expect(moved.x - initial.x).toBeCloseTo(30, 0);
+  expect(moved.width).toBeCloseTo(initial.width, 0);
+});
+
+test('commits a single-note resize after the dragged right edge crosses the left edge', async ({
+  page,
+}) => {
+  const appConfig = createDefaultAppConfig();
+  const mouse = createDefaultMousePreferences();
+  await installSavedMousePreferences(page, appConfig.preferences, {
+    ...mouse,
+    editing: { ...mouse.editing, singleNoteResizeCrossing: 'reverse' },
+  });
+  await page.goto('/');
+  const roll = await page.getByTestId('piano-roll-area').boundingBox();
+  const row = await page.locator('.piano-row[data-midi="48"]').boundingBox();
+  if (roll === null || row === null)
+    throw new Error('ピアノロールの座標を取得できません。');
+  await page.mouse.click(roll.x + 60, row.y + row.height / 2);
+  const note = page.locator('.piano-note-shape').first();
+  const initial = await note.boundingBox();
+  if (initial === null) throw new Error('入力したノートがありません。');
+  const rightEdge = initial.x + initial.width - 2;
+  const y = initial.y + initial.height / 2;
+  await page.mouse.move(rightEdge, y);
+  await page.mouse.down();
+  await page.mouse.move(initial.x - 30, y, { steps: 5 });
+  await page.mouse.up();
+  await expect(page.locator('.piano-note')).toHaveCount(1);
+  const reversed = await note.boundingBox();
+  if (reversed === null) throw new Error('反転後のノートがありません。');
+  expect(reversed.x).toBeLessThan(initial.x);
 });
 
 test('duplicates a note from the right-click menu', async ({ page }) => {

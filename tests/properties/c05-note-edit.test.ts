@@ -77,9 +77,11 @@ describe('C05 note edit properties', () => {
           }),
           { minLength: 1, maxLength: 5 },
         ),
+        fc.constantFrom('relative' as const, 'absolute' as const),
+        fc.boolean(),
         fc.integer({ min: -20_000, max: 20_000 }),
         fc.integer({ min: -2_000, max: 2_000 }),
-        (values, dx, dy) => {
+        (values, moveSnap, snap, dx, dy) => {
           const notes = values.map((value, index) =>
             makeTestNote(
               `property-${index}`,
@@ -109,14 +111,18 @@ describe('C05 note edit properties', () => {
               kind: 'straight',
               swing: 0,
             }),
-            snapEnabled: false,
+            snapEnabled: snap,
+            moveSnap,
+            resizeSnap: 'absolute',
+            resizeCrossing: 'stop',
+            resizeMinimum: 'individual',
             minDuration: required(makeDuration(1)),
             dragThresholdPx: 0,
             headAfterInsert: 'drag-start',
             space,
             projection,
             velocity: notes[0]!.velocity,
-            options: gestureOptions({ snap: false }),
+            options: gestureOptions({ snap }),
           });
           const transition = reduceGesture(
             Object.freeze({ status: 'idle' }),
@@ -128,7 +134,7 @@ describe('C05 note edit properties', () => {
               type: 'move',
               pointerId: 1,
               point: { x: dx, y: dy },
-              options: gestureOptions({ snap: false }),
+              options: gestureOptions({ snap }),
             }),
           );
           if (
@@ -166,6 +172,93 @@ describe('C05 note edit properties', () => {
               expect(midi.value - firstMidi.value).toBe(
                 values[index]!.midi - values[0]!.midi,
               );
+          }
+        },
+      ),
+    );
+  });
+
+  test('keeps group resize differences and valid tick ranges', () => {
+    fc.assert(
+      fc.property(
+        fc.array(
+          fc.record({
+            midi: fc.integer({ min: 0, max: 127 }),
+            start: fc.integer({ min: 0, max: 20_000 }),
+            duration: fc.integer({ min: 1, max: 960 }),
+          }),
+          { minLength: 2, maxLength: 5 },
+        ),
+        fc.constantFrom('resize-start' as const, 'resize-end' as const),
+        fc.integer({ min: -20_000, max: 20_000 }),
+        (values, kind, dx) => {
+          const notes = values.map((value, index) =>
+            makeTestNote(
+              `group-resize-${index}`,
+              value.midi,
+              value.start,
+              value.duration,
+            ),
+          );
+          const context: NoteEditStart = deepFreeze({
+            kind,
+            pointerId: 1,
+            startPoint: { x: 0, y: 0 },
+            grabbedId: notes[0]!.id,
+            targets: notes.map((note, index) => ({
+              note,
+              midi: required(makeMidiNote(values[index]!.midi)),
+            })),
+            copyIds: [],
+            clickSelection: null,
+            pixelsPerTick: 1,
+            rowHeight: 1,
+            grid: gridMap(project, {
+              noteQuarters: 0.25,
+              kind: 'straight',
+              swing: 0,
+            }),
+            snapEnabled: false,
+            moveSnap: 'relative',
+            resizeSnap: 'absolute',
+            resizeCrossing: 'reverse',
+            resizeMinimum: 'group',
+            minDuration: required(makeDuration(1)),
+            dragThresholdPx: 0,
+            headAfterInsert: 'drag-start',
+            space,
+            projection,
+            velocity: notes[0]!.velocity,
+            options: gestureOptions({ snap: false }),
+          });
+          const begun = reduceGesture(
+            Object.freeze({ status: 'idle' }),
+            deepFreeze({ type: 'begin', context }),
+          );
+          const resized = reduceGesture(
+            begun.state,
+            deepFreeze({
+              type: 'move',
+              pointerId: 1,
+              point: { x: dx, y: 0 },
+              options: gestureOptions({ snap: false }),
+            }),
+          );
+          if (
+            resized.state.status !== 'active' ||
+            resized.state.kind !== 'note-edit'
+          )
+            throw new Error('group resize gesture was not active');
+          const results = resized.state.results;
+          for (let index = 0; index < notes.length; index += 1) {
+            expect(results[index]!.start).toBeGreaterThanOrEqual(0);
+            expect(results[index]!.duration).toBeGreaterThanOrEqual(1);
+            expect(
+              results[index]!.start + results[index]!.duration,
+            ).toBeLessThanOrEqual(Number.MAX_SAFE_INTEGER);
+            expect(results[index]!.duration - results[0]!.duration).toBe(
+              notes[index]!.duration - notes[0]!.duration,
+            );
           }
         },
       ),

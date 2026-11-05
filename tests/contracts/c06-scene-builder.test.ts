@@ -154,6 +154,7 @@ describe('C06 scene builder', () => {
     displayHead: 10,
     playHead: 10,
     view: createDefaultViewConfig(),
+    noteEditing: createDefaultAppConfig().mouse.editing,
     midiReference: DEFAULT_MIDI_REFERENCE,
     size: SIZE,
   });

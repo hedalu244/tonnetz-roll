@@ -14,6 +14,7 @@ export type {
   SceneHead,
   SceneInput,
   SceneNoteRect,
+  SceneNoteEditing,
   SceneColorSegment,
   ScenePreview,
   ScenePreviewLabel,

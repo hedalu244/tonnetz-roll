@@ -1078,7 +1078,6 @@ export function createDefaultViewConfig(): ViewConfig {
     tonnetzEdgeWidthRatio: DEFAULT_TONNETZ_EDGE_WIDTH_RATIO,
     tonnetzLabelFontRatio: DEFAULT_TONNETZ_LABEL_FONT_RATIO,
     tonnetzLabelMinFontPx: DEFAULT_TONNETZ_LABEL_MIN_FONT_PX,
-    noteEdgeHandlePx: DEFAULT_NOTE_EDGE_HANDLE_PX,
     velocityTipHandlePx: DEFAULT_VELOCITY_TIP_HANDLE_PX,
     tonnetzAreaWidthPx: DEFAULT_TONNETZ_AREA_WIDTH_PX,
     keyboardAreaWidthPx: DEFAULT_KEYBOARD_AREA_WIDTH_PX,

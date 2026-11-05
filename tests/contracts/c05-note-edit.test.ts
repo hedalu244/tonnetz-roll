@@ -37,6 +37,14 @@ const grid = gridMap(
   project,
   deepFreeze({ noteQuarters: 10 / project.ppq, kind: 'straight', swing: 0 }),
 );
+const grid120 = gridMap(
+  project,
+  deepFreeze({
+    noteQuarters: 120 / project.ppq,
+    kind: 'straight',
+    swing: 0,
+  }),
+);
 
 function required<T>(result: { ok: true; value: T } | { ok: false }): T {
   if (!result.ok) throw new Error('note edit fixture is invalid');
@@ -77,6 +85,10 @@ function start(overrides: Partial<NoteEditStart> = {}): NoteEditStart {
     rowHeight: 10,
     grid,
     snapEnabled: true,
+    moveSnap: 'relative',
+    resizeSnap: 'absolute',
+    resizeCrossing: 'stop',
+    resizeMinimum: 'individual',
     minDuration: required(makeDuration(1)),
     dragThresholdPx: 4,
     headAfterInsert: 'drag-start',
@@ -136,11 +148,17 @@ function active(state: GestureState) {
 }
 
 describe('C05 note edit', () => {
-  test('copies and freezes options from a frozen note-edit start context', () => {
+  test('copies and freezes settings and options from a note-edit start context', () => {
     const source = deepFreeze(start());
     const begun = begin(source);
     if (begun.state.status !== 'active' || begun.state.kind !== 'note-edit')
       throw new Error('note edit gesture was not active');
+    expect(begun.state.context).not.toBe(source);
+    expect(Object.isFrozen(begun.state.context)).toBe(true);
+    expect(begun.state.context.moveSnap).toBe(source.moveSnap);
+    expect(begun.state.context.resizeSnap).toBe(source.resizeSnap);
+    expect(begun.state.context.resizeCrossing).toBe(source.resizeCrossing);
+    expect(begun.state.context.resizeMinimum).toBe(source.resizeMinimum);
     expect(begun.state.context.options).toEqual(source.options);
     expect(begun.state.context.options).not.toBe(source.options);
     expect(Object.isFrozen(begun.state.context.options)).toBe(true);
@@ -336,6 +354,320 @@ describe('C05 note edit', () => {
       240,
     );
     expect(gestureHiddenNoteIds(startState)).toEqual(['source']);
+  });
+
+  test('uses relative or absolute snapping for a common move delta', () => {
+    const grabbed = note('grabbed', 60, 30, 40);
+    const other = note('other', 64, 170, 70);
+    const targets = [
+      { note: other, midi: required(makeMidiNote(64)) },
+      { note: grabbed, midi: required(makeMidiNote(60)) },
+    ];
+    const run = (moveSnap: NoteEditStart['moveSnap']) =>
+      active(
+        move(
+          begin(
+            start({
+              kind: 'move',
+              targets,
+              grabbedId: grabbed.id,
+              startPoint: { x: 0, y: 0 },
+              grid: grid120,
+              moveSnap,
+            }),
+          ).state,
+          120,
+          0,
+        ).state,
+      );
+
+    expect(run('relative').results.map(({ start }) => start)).toEqual([
+      290, 150,
+    ]);
+    expect(run('absolute').results.map(({ start }) => start)).toEqual([
+      260, 120,
+    ]);
+
+    const boundaryGrabbed = note('boundary-grabbed', 60, 170, 30);
+    const boundaryOther = note('boundary-other', 64, 30, 40);
+    const boundary = active(
+      move(
+        begin(
+          start({
+            kind: 'move',
+            targets: [
+              { note: boundaryOther, midi: required(makeMidiNote(64)) },
+              { note: boundaryGrabbed, midi: required(makeMidiNote(60)) },
+            ],
+            grabbedId: boundaryGrabbed.id,
+            startPoint: { x: 0, y: 0 },
+            grid: grid120,
+            moveSnap: 'absolute',
+          }),
+        ).state,
+        -200,
+        0,
+      ).state,
+    );
+    expect(boundary.results.map(({ start }) => start)).toEqual([0, 140]);
+    expect(boundary.results[1]!.start - boundary.results[0]!.start).toBe(140);
+    expect(boundary.results.map(({ duration }) => duration)).toEqual([40, 30]);
+  });
+
+  test('uses the configured snap mode for right-edge resizing across targets', () => {
+    const grabbed = note('resize-grabbed', 60, 30, 120);
+    const other = note('resize-other', 64, 200, 300);
+    const targets = [
+      { note: other, midi: required(makeMidiNote(64)) },
+      { note: grabbed, midi: required(makeMidiNote(60)) },
+    ];
+    const run = (resizeSnap: NoteEditStart['resizeSnap']) =>
+      active(
+        move(
+          begin(
+            start({
+              kind: 'resize-end',
+              targets,
+              grabbedId: grabbed.id,
+              startPoint: { x: 0, y: 0 },
+              grid: grid120,
+              resizeSnap,
+            }),
+          ).state,
+          100,
+          0,
+        ).state,
+      );
+
+    expect(
+      run('absolute').results.map(({ start, duration }) => [start, duration]),
+    ).toEqual([
+      [200, 390],
+      [30, 210],
+    ]);
+    expect(
+      run('relative').results.map(({ start, duration }) => [start, duration]),
+    ).toEqual([
+      [200, 420],
+      [30, 240],
+    ]);
+  });
+
+  test('reverses one-note resizing and keeps its moving edge and side state', () => {
+    const target = note('reverse', 60, 240, 240);
+    const context = (headAfterInsert: NoteEditStart['headAfterInsert']) =>
+      start({
+        kind: 'resize-end',
+        targets: [{ note: target, midi: required(makeMidiNote(60)) }],
+        grabbedId: target.id,
+        startPoint: { x: 0, y: 0 },
+        grid: grid120,
+        resizeCrossing: 'reverse',
+        headAfterInsert,
+      });
+    const dragStart = active(
+      move(begin(context('drag-start')).state, -360, 0).state,
+    );
+    expect(dragStart.results[0]).toMatchObject({ start: 120, duration: 120 });
+    expect(dragStart.resizeSide).toBe('left');
+    expect(gestureHead(dragStart)).toBe(240);
+
+    const dragEndInitial = active(
+      move(begin(context('drag-end')).state, -360, 0).state,
+    );
+    expect(gestureHead(dragEndInitial)).toBe(120);
+    const atPivot = active(move(dragEndInitial, -240, 0).state);
+    expect(atPivot.results[0]).toMatchObject({ start: 120, duration: 120 });
+    expect(gestureHead(atPivot)).toBe(240);
+    const toRight = active(move(atPivot, -120, 0).state);
+    expect(toRight.results[0]).toMatchObject({ start: 240, duration: 120 });
+    expect(gestureHead(toRight)).toBe(360);
+    expect(end(toRight, -120, 0).commit?.after.editHead).toBe(360);
+
+    const atZero = note('reverse-zero', 60, 60, 120);
+    const zeroResult = active(
+      move(
+        begin(
+          start({
+            kind: 'resize-end',
+            targets: [{ note: atZero, midi: required(makeMidiNote(60)) }],
+            grabbedId: atZero.id,
+            startPoint: { x: 0, y: 0 },
+            grid: grid120,
+            resizeCrossing: 'reverse',
+          }),
+        ).state,
+        -300,
+        0,
+      ).state,
+    );
+    expect(zeroResult.results[0]).toMatchObject({ start: 0, duration: 60 });
+
+    const unsnapped = active(
+      move(
+        begin(
+          start({
+            kind: 'resize-end',
+            targets: [{ note: target, midi: required(makeMidiNote(60)) }],
+            grabbedId: target.id,
+            startPoint: { x: 0, y: 0 },
+            grid: grid120,
+            resizeCrossing: 'reverse',
+          }),
+        ).state,
+        -240,
+        0,
+        gestureOptions({ snap: false }),
+      ).state,
+    );
+    expect(unsnapped.results[0]).toMatchObject({ start: 240, duration: 1 });
+  });
+
+  test('reverses the left edge and keeps stop and multi-note resizing non-reversing', () => {
+    const target = note('reverse-left', 60, 240, 240);
+    const left = active(
+      move(
+        begin(
+          start({
+            kind: 'resize-start',
+            targets: [{ note: target, midi: required(makeMidiNote(60)) }],
+            grabbedId: target.id,
+            startPoint: { x: 0, y: 0 },
+            grid: grid120,
+            resizeCrossing: 'reverse',
+          }),
+        ).state,
+        360,
+        0,
+      ).state,
+    );
+    expect(left.results[0]).toMatchObject({ start: 480, duration: 120 });
+
+    const stopped = active(
+      move(
+        begin(
+          start({
+            kind: 'resize-end',
+            targets: [{ note: target, midi: required(makeMidiNote(60)) }],
+            grabbedId: target.id,
+            startPoint: { x: 0, y: 0 },
+            grid: grid120,
+            resizeCrossing: 'stop',
+          }),
+        ).state,
+        -360,
+        0,
+      ).state,
+    );
+    expect(stopped.results[0]).toMatchObject({ start: 240, duration: 120 });
+
+    const other = note('other-reverse', 64, 600, 240);
+    const multiple = active(
+      move(
+        begin(
+          start({
+            kind: 'resize-end',
+            targets: [
+              { note: target, midi: required(makeMidiNote(60)) },
+              { note: other, midi: required(makeMidiNote(64)) },
+            ],
+            grabbedId: target.id,
+            startPoint: { x: 0, y: 0 },
+            grid: grid120,
+            resizeCrossing: 'reverse',
+          }),
+        ).state,
+        -360,
+        0,
+      ).state,
+    );
+    expect(multiple.results[0]).toMatchObject({ start: 240, duration: 120 });
+    expect(multiple.results[1]).toMatchObject({ start: 600, duration: 120 });
+  });
+
+  test('uses individual and shared minimum durations when resizing multiple notes', () => {
+    const first = note('minimum-first', 60, 0, 100);
+    const second = note('minimum-second', 64, 200, 300);
+    const targets = [
+      { note: first, midi: required(makeMidiNote(60)) },
+      { note: second, midi: required(makeMidiNote(64)) },
+    ];
+    const resizeEnd = (
+      grabbedId: NoteEditStart['grabbedId'],
+      resizeMinimum: NoteEditStart['resizeMinimum'],
+      moveX: number,
+    ) =>
+      active(
+        move(
+          begin(
+            start({
+              kind: 'resize-end',
+              targets,
+              grabbedId,
+              startPoint: { x: 0, y: 0 },
+              grid: grid120,
+              resizeMinimum,
+            }),
+          ).state,
+          moveX,
+          0,
+          gestureOptions({ snap: false }),
+        ).state,
+      );
+    expect(
+      resizeEnd(second.id, 'individual', -250).results.map(
+        ({ start, duration }) => [start, duration],
+      ),
+    ).toEqual([
+      [0, 1],
+      [200, 50],
+    ]);
+    expect(
+      resizeEnd(second.id, 'group', -250).results.map(({ start, duration }) => [
+        start,
+        duration,
+      ]),
+    ).toEqual([
+      [0, 1],
+      [200, 201],
+    ]);
+    expect(
+      resizeEnd(first.id, 'individual', -250).results.map(
+        ({ start, duration }) => [start, duration],
+      ),
+    ).toEqual([
+      [0, 1],
+      [200, 201],
+    ]);
+
+    const leftFirst = note('left-first', 60, 50, 50);
+    const leftSecond = note('left-second', 64, 200, 100);
+    const leftResult = active(
+      move(
+        begin(
+          start({
+            kind: 'resize-start',
+            targets: [
+              { note: leftFirst, midi: required(makeMidiNote(60)) },
+              { note: leftSecond, midi: required(makeMidiNote(64)) },
+            ],
+            grabbedId: leftFirst.id,
+            startPoint: { x: 0, y: 0 },
+            grid: grid120,
+            resizeMinimum: 'group',
+          }),
+        ).state,
+        -100,
+        0,
+        gestureOptions({ snap: false }),
+      ).state,
+    );
+    expect(
+      leftResult.results.map(({ start, duration }) => [start, duration]),
+    ).toEqual([
+      [0, 100],
+      [150, 150],
+    ]);
   });
 
   test('uses the configured head endpoint for moves and both resize directions', () => {
