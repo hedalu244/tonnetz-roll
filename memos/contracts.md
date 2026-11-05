@@ -238,7 +238,7 @@ declare function planNoteOverlap(input: NoteOverlapInput): Result<NoteOverlapPla
 
 `PointerBindingInput` は開始文脈・トリガー・4つの生の修飾キー、wheelの場合は正規化済みの両deltaを持つ。`ResolvedPointerBinding` は操作、実際に採用したトリガー、消費した開始修飾キーを持ち、未割当はnullとなる。wheelの実行は採用したトリガーのsourceから入力成分を決め、Shift等のキー名から推測しない。`GestureOptionInput` はscope・生の修飾キー・消費済み集合・開始時の編集設定を持つ。`GestureOptions` は複製の有無、軸の方針、有効なスナップのON/OFF、選択演算を表す。未対応の入力は `InvalidPointerInput`、解決不能な競合は `ConflictingPointerBinding` とし、配列の順で選ばない。
 
-M03で `GestureInput` の生の `modifiers` を意味的な `options` へ置き換えた。4つの生フラグは設定DTOと同じ `PointerModifiers` を正本とし、runtimeで開始時の割当から補助を解決する。通常OFFでも一時snap ONが働き、押して開始した補助を解放すれば通常のsnapへ戻る。開始anchorは取り直さない。初回の軸は最初に閾値を超えた時点で保持し、後から初回固定を選んでも軸を取り直さない。入力の所有権、最後のmove欠落、二重end、最大1確定、取消時の無変更を保つ。入力方針、選択判定・選択後処理、単ノート反転・複数リサイズの方針、追加の音高軸と射影はM06以降の未実装計画である。編集面の開始割当はM04Aで接続済み。DOMのmodifier keydown/up接続はM04Bで行う。
+M03で `GestureInput` の生の `modifiers` を意味的な `options` へ置き換えた。4つの生フラグは設定DTOと同じ `PointerModifiers` を正本とし、runtimeで開始時の割当から補助を解決する。通常OFFでも一時snap ONが働き、押して開始した補助を解放すれば通常のsnapへ戻る。開始anchorは取り直さない。初回の軸は最初に閾値を超えた時点で保持し、後から初回固定を選んでも軸を取り直さない。入力の所有権、最後のmove欠落、二重end、最大1確定、取消時の無変更を保つ。入力方針、選択判定・選択後処理、単ノート反転・複数リサイズの方針、追加の音高軸と射影はM06以降の未実装計画である。編集面の開始割当とDOMのmodifier keydown/upはM04A/Bで接続済み。
 
 `NoteOverlapInput` は変更前と主編集検証後のProject、補正を起こす変更済みID、主編集の全対象ID、補正方針を持つ。全対象IDによる保護は置換だけに使い、短縮では編集対象自身もNoteOnの時刻順で補正する。`NoteOverlapPlan` は短縮するノートと削除する既存IDを返し、ID・時刻を内部で生成しない。短縮は候補Projectの全NoteOnとIDを維持し、削除・分割を行わない。同時刻のNoteOnは両方を残す。Projectの音楽空間の相違や主対象の不在は `InvalidOverlapInput`、対象外音律は `UnsupportedPitchSpace` として拒否する。runtimeは主編集→補正の平らなcompoundを作り、`applyEdit` と `commitEdit` のシグネチャは変更せず、補正を含めて1回の原子的な確定にする。
 
@@ -579,10 +579,14 @@ UX改修は `update-keymap` と `AppSnapshot.keymap` をそのまま使い、新
 
 `AppSnapshot.contextMenu` は `Readonly<{ point: Point; targetId: NoteId | null }> | null`。pointは編集面の座標で、UIが表示位置へ換算する。`close-context-menu` で閉じ、設定やProjectへ保存しない。snapshotの点は入力から複製して保持する。パン・ズームも `gestureActive` に含め、開始・終了を購読へ通知する。単発commandは既存のショートカット処理へ一度だけ渡す。
 
-クリックとドラッグの候補、mouse、消費修飾、選択、Sceneの文脈は押下時に保持する。閾値で別の候補へ切り替えるときは暫定inputを取消し、元の点からドラッグを始める。同じinputの継続ではIDとanchorを保つ。最後の移動が解放時だけ届く場合と、buttonsから開始ボタンの解放を検出した場合も同じ確定経路を使う。追加ボタンの取消はmoveからも解決し、残るボタンの解放を新しいクリックにしない。回数通知は両方のクリックが有効な場合だけ最初の押下の対象・設定でdouble-clickを解決し、重複通知から再実行しない。編集中のwheelは視点を変えない。DOMのmodifier keydown/upとブラウザ固有の回数・captureの最終検証はM04Bに残る。
+クリックとドラッグの候補、mouse、消費修飾、選択、Sceneの文脈は押下時に保持する。閾値で別の候補へ切り替えるときは暫定inputを取消し、元の点からドラッグを始める。同じinputの継続ではIDとanchorを保つ。最後の移動が解放時だけ届く場合と、buttonsから開始ボタンの解放を検出した場合も同じ確定経路を使う。追加ボタンの取消はmoveからも解決し、残るボタンの解放を新しいクリックにしない。回数通知は両方のクリックが有効な場合だけ最初の押下の対象・設定でdouble-clickを解決し、重複通知から再実行しない。編集中のwheelは視点を変えない。
+
+**M04Bで実装済みのDOM接続:** `EditorIntent` は `Readonly<{ type: 'pointer-modifiers'; modifiers: PointerModifiers }>` を受ける。runtimeが所有中の最後の点を使って補助を再評価し、自動スクロールの補正を保つ。開始時のmodifiersと割当は書き換えず、主操作を再開始しない。keydown/upは共通の局所UI判定を通し、入力欄・ダイアログ・キー収集・色ピッカー・メニュー・IME・AltGraphを優先する。Altによるブラウザメニューを抑止する前にも必要な補助更新を届ける。
+
+通常up後のlostcaptureはクリック履歴とmenuを保つ。所有外のpointercancel/lostcaptureは所有中の操作へ触れない。外部取消・失焦・非表示・Project置き換えでは操作とクリック履歴を消し、menuを閉じる。前の解放を受け取れなくても次の新規pointerdownで復旧する。Chromeでは左・中・右のnative double-click、chord、実lostcapture、領域外の解放を確認した。保存設定からのCtrl/Meta別のパン・ズーム、本体のリサイズ・ベロシティ、停止中ポインタでの補助更新と入力欄の抑止、wheelのline/page換算も `mouse-input.spec.ts` で保証する。
 
 **M05以降のC06・C12・E2E計画、未実装:** snapshotには指定値を変えずに追従中／一時停止／OFFを区別する表示値を加える。記憶値はruntime内に保持する。
 
 C06では端の幅・左端無効の描画と当たり判定の一致、編集対象自身も含む短縮後のプレビュー、共有Yを確認する。C12では記憶の更新・取消・無変更・Project置き換え、保存版0の既存データの補完と復元、兄弟設定の連続保存、保存失敗後の編集継続、再生追従の再開条件、固定座標と累積スクロール、主編集と補正の失敗時の原子性・Undo/Redoを確認する。編集対象を短縮しても発行済みIDと主編集のヘッドを保ち、記憶には補正後の長さを使うことも保証する。設定変更は音声予約を変更せず、再生中の主編集と補正は1回の更新として扱う。
 
-E2Eは既定の操作の回帰に加え、右ボタンの削除への変更と取消・メニューの競合、修飾キー付き左ドラッグのパンとズーム、ノート本体からのリサイズ・ベロシティ、入力と選択設定、前後どちらから重ねても前側が短縮されるプレビュー・確定・取消・Undo/Redo、置換、入力の自動スクロール、追従の停止と手動再開、マウス設定の確定・取消・競合解消・単体/全体復帰・再起動を確認する。ブラウザのダブルクリックとcapture、複数ボタンの押下と解放、斜めwheel、deltaMode、イベントがブラウザに奪われる場合は実際のDOM経路で検証する。各分割作業では `tests/README.md` の関連検査を使い、全体検査は実装の統合時に行う。
+後続のE2Eでは、入力と選択の方針設定、前後どちらから重ねても前側が短縮されるプレビュー・確定・取消・Undo/Redo、置換、入力の自動スクロール、追従の停止と手動再開、マウス設定の確定・取消・競合解消・単体/全体復帰・再起動を確認する。割当・DOM接続についてはM04A/Bの検証を回帰として維持する。各分割作業では `tests/README.md` の関連検査を使い、全体検査は実装の統合時に行う。

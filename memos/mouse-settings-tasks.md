@@ -17,8 +17,8 @@
 | M01 | 設定DTO・既定値・割当解決・境界検証 | 完了 | `3e42c13`。Luna `/root/m01_mouse_config`。指摘修正後のtypecheck/lint・appearance 206件・interaction 137件、主担当の最終追加契約38件が通過。修正前の全体checkは契約907件・性質38件・build通過 |
 | M02 | runtimeの設定更新・公開・保存 | 完了 | `43dd3e9`。Luna `/root/m02_mouse_runtime`。typecheck/lint・runtime 276件、主担当の設定契約18件が通過 |
 | M03 | ジェスチャへの意味的な補助操作の接続 | 完了 | `9e6e6b0`。Luna `/root/m03_gesture_options`。typecheck/lint・interaction 144件・runtime 278件・指定E2E 25件。最終修正後の関連契約/性質80件を主担当も確認。Ctrl右矩形の反転選択の既存不具合も修正 |
-| M04A | 編集面の割当を実行するruntimeと基本DOM接続 | 完了 | 本コミット。Luna `/root/m04a_pointer_runtime` → `/root/m04a_finish`。レビュー修正後、typecheck/lint・appearance 207件・interaction 144件・runtime 301件・編集E2E 55件通過。主担当のcheckも契約949件・性質38件・buildまで通過 |
-| M04B | 修飾キー更新・DOM入力の仕上げとブラウザ検証 | 未着手 | |
+| M04A | 編集面の割当を実行するruntimeと基本DOM接続 | 完了 | `06663ad`。Luna `/root/m04a_pointer_runtime` → `/root/m04a_finish`。レビュー修正後、typecheck/lint・appearance 207件・interaction 144件・runtime 301件・編集E2E 55件通過。主担当のcheckも契約949件・性質38件・buildまで通過 |
+| M04B | 修飾キー更新・DOM入力の仕上げとブラウザ検証 | 完了 | 本コミット。新しいLuna `/root/m04b_dom_input`。typecheck/lint・runtime 303件・interaction 144件・追加Chrome E2E 14件通過。主担当のcheckは契約951件・性質38件・build通過。全E2Eで見つかった既存MIDI試験の描画待ち不足を修正し、関連7件と最終全176件通過。Space再生確認の既知の不安定さと再検査結果はplan第10.1節に記録 |
 | M05 | トラック操作の割当 | 未着手 | |
 | M06 | 入力方針と長さ・ベロシティの記憶 | 未着手 | |
 | M07 | 移動・リサイズ方針と端の当たり判定 | 未着手 | |
@@ -30,6 +30,8 @@
 | M13 | 設定ダイアログの編集・視点ページ | 未着手 | |
 | M14 | 割当フォーム・競合・復帰とUI統合 | 未着手 | |
 | M15 | 統合の回帰・境界確認と完了文書 | 未着手 | |
+
+2026-11-06: M04Bまでのレビュー・検査と文書更新を終え、このコミットを停止地点とする。M05以降は未着手。製品コード・テストはLunaが担当し、主担当は詳細設計、レビュー、検査、文書とコミットを担当した。
 
 ## 共通の依頼とレビュー条件
 

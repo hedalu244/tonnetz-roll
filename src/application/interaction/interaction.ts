@@ -326,6 +326,10 @@ export type EditorIntent =
       modifiers: GestureModifiers;
     }>
   | Readonly<{
+      type: 'pointer-modifiers';
+      modifiers: GestureModifiers;
+    }>
+  | Readonly<{
       type: 'pointer-wheel';
       area: EditorArea;
       point: Point;

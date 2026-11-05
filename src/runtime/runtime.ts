@@ -692,6 +692,7 @@ export function createEditor(
     if (gesture.status === 'active')
       applyGestureInput({ type: 'cancel', reason: 'window-blur' });
     pointerActions.clearPress();
+    contextMenu = null;
     cancelHeadScrub();
     stopAudition();
     playback.stopForReplacement();
@@ -856,13 +857,18 @@ export function createEditor(
           headActions.handleIntent(intent);
           pointerActions.handleIntent(intent);
           break;
+        case 'pointer-modifiers':
+          pointerActions.handleIntent(intent);
+          break;
         case 'cancel-gesture':
           pointerActions.handleIntent(intent);
           headActions.handleIntent(intent);
+          contextMenu = null;
           break;
         case 'app-hidden':
           pointerActions.handleIntent(intent);
           headActions.handleIntent(intent);
+          contextMenu = null;
           clearStepInput();
           stopAudition();
           playback.stopPlayback(false);

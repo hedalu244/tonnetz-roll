@@ -148,6 +148,126 @@ function dispatch(editor: EditorController, intent: EditorIntentInput): void {
 }
 
 describe('C12 runtime', () => {
+  test('re-evaluates an active note preview when modifiers change without pointer motion', () => {
+    const project = createDefaultProject();
+    const session = createDefaultSession(project);
+    const editor = createRuntime({
+      project,
+      session: {
+        ...session,
+        viewport: { ...session.viewport, pixelsPerTick: 1 },
+      },
+    });
+    const scene = editor.getSnapshot().scene;
+    const row = scene.pitchRows.find(({ midi }) => midi === 60)!;
+    const point = {
+      x: tickToX(scene.geometry.timeAxis, 243 as Tick),
+      y: row.y,
+    };
+    dispatch(editor, {
+      type: 'pointer-down',
+      area: 'roll',
+      point,
+      pointerId: 231,
+      button: 'left',
+      buttons: 1,
+    });
+    expect(editor.getSnapshot().gestureActive).toBe(true);
+    const lastPoint = {
+      x: tickToX(scene.geometry.timeAxis, 486 as Tick),
+      y: point.y,
+    };
+    dispatch(editor, {
+      type: 'pointer-move',
+      point: lastPoint,
+      pointerId: 231,
+      buttons: 1,
+    });
+    const snappedWidth =
+      editor.getSnapshot().scene.roll.previews[0]?.rect.width;
+    expect(snappedWidth).toBe(240);
+
+    dispatch(editor, {
+      type: 'pointer-modifiers',
+      modifiers: { ctrl: false, shift: false, alt: true, meta: false },
+    });
+    const unsnappedWidth =
+      editor.getSnapshot().scene.roll.previews[0]?.rect.width;
+    expect(unsnappedWidth).toBe(246);
+    expect(unsnappedWidth).not.toBe(snappedWidth);
+    dispatch(editor, {
+      type: 'pointer-modifiers',
+      modifiers: { ctrl: false, shift: false, alt: false, meta: false },
+    });
+    expect(editor.getSnapshot().scene.roll.previews[0]?.rect.width).toBe(
+      snappedWidth,
+    );
+    dispatch(editor, {
+      type: 'pointer-up',
+      point: lastPoint,
+      pointerId: 231,
+      buttons: 0,
+    });
+    expect(editor.getSnapshot().editor.project.notes[0]).toMatchObject({
+      start: 240,
+      duration: 240,
+    });
+    expect(editor.getSnapshot().gestureActive).toBe(false);
+    expect(editor.getSnapshot().editor.history.past).toHaveLength(1);
+    editor.dispose();
+  });
+
+  test('a fresh same-pointer down discards a missed old release before the next gesture', () => {
+    const project = createDefaultProject();
+    const session = createDefaultSession(project);
+    const editor = createRuntime({
+      project,
+      session: {
+        ...session,
+        viewport: { ...session.viewport, pixelsPerTick: 1 },
+      },
+    });
+    const scene = editor.getSnapshot().scene;
+    const row = scene.pitchRows.find(({ midi }) => midi === 60)!;
+    const firstPoint = {
+      x: tickToX(scene.geometry.timeAxis, 243 as Tick),
+      y: row.y,
+    };
+    const secondPoint = {
+      x: tickToX(scene.geometry.timeAxis, 483 as Tick),
+      y: row.y,
+    };
+    dispatch(editor, {
+      type: 'pointer-down',
+      area: 'roll',
+      point: firstPoint,
+      pointerId: 232,
+      button: 'left',
+      buttons: 1,
+    });
+    expect(editor.getSnapshot().gestureActive).toBe(true);
+
+    dispatch(editor, {
+      type: 'pointer-down',
+      area: 'roll',
+      point: secondPoint,
+      pointerId: 232,
+      button: 'left',
+      buttons: 1,
+    });
+    expect(editor.getSnapshot().gestureActive).toBe(true);
+    dispatch(editor, {
+      type: 'pointer-up',
+      point: secondPoint,
+      pointerId: 232,
+      buttons: 0,
+    });
+    expect(editor.getSnapshot().editor.project.notes).toHaveLength(1);
+    expect(editor.getSnapshot().editor.project.notes[0]?.start).toBe(480);
+    expect(editor.getSnapshot().editor.history.past).toHaveLength(1);
+    editor.dispose();
+  });
+
   test('starts a configured time-marker drag scrub at threshold and restores its origin on cancel', () => {
     const base = createDefaultProject();
     const project = {

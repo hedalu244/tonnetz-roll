@@ -27,6 +27,39 @@ function nativeKeyboardTarget(target: EventTarget | null): boolean {
   );
 }
 
+function locallyOwnedKeyboardEvent(event: KeyboardEvent): boolean {
+  if (
+    event.defaultPrevented ||
+    event.isComposing ||
+    event.getModifierState('AltGraph') ||
+    document.querySelector('dialog[open]') !== null
+  )
+    return true;
+  return (
+    event.target instanceof Element &&
+    (event.target.closest('dialog[open]') !== null ||
+      event.target.closest('.appearance-color-editor, .context-menu') !== null)
+  );
+}
+
+function isModifierKey(key: string): boolean {
+  return (
+    key === 'Control' || key === 'Shift' || key === 'Alt' || key === 'Meta'
+  );
+}
+
+function modifierIntent(event: KeyboardEvent): EditorIntent {
+  return {
+    type: 'pointer-modifiers',
+    modifiers: {
+      ctrl: event.ctrlKey,
+      shift: event.shiftKey,
+      alt: event.altKey,
+      meta: event.metaKey,
+    },
+  };
+}
+
 export function useShortcuts({
   keymap,
   onIntent,
@@ -34,21 +67,18 @@ export function useShortcuts({
 }: ShortcutOptions): void {
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
+      if (locallyOwnedKeyboardEvent(event)) return;
       if (
-        event.defaultPrevented ||
-        event.isComposing ||
-        event.getModifierState('AltGraph')
+        gestureActive &&
+        isModifierKey(event.key) &&
+        !textInputFocused(event.target)
       )
-        return;
+        onIntent(modifierIntent(event));
       if (
-        event.target instanceof Element &&
-        (event.target.closest('dialog[open]') !== null ||
-          event.target.closest('.appearance-color-editor, .context-menu') !==
-            null)
-      )
-        return;
-      if (document.querySelector('dialog[open]') !== null) return;
-      if (gestureActive && event.key === 'Alt') {
+        gestureActive &&
+        event.key === 'Alt' &&
+        !textInputFocused(event.target)
+      ) {
         event.preventDefault();
         return;
       }
@@ -87,6 +117,10 @@ export function useShortcuts({
       onIntent({ type: 'shortcut', command });
     };
     const onKeyUp = (event: KeyboardEvent) => {
+      if (locallyOwnedKeyboardEvent(event) || textInputFocused(event.target))
+        return;
+      if (gestureActive && isModifierKey(event.key))
+        onIntent(modifierIntent(event));
       if (gestureActive && event.key === 'Alt') event.preventDefault();
     };
 

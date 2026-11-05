@@ -1177,6 +1177,16 @@ export function createPointer(
   function pointerDown(
     intent: Extract<EditorIntent, { type: 'pointer-down' }>,
   ): void {
+    if (
+      pointerPress !== null &&
+      !pointerPress.cancelled &&
+      pointerPress.pointerId === intent.pointerId &&
+      intent.buttons === { left: 1, right: 2, middle: 4 }[intent.button]
+    ) {
+      cancelGesture('pointer-cancel');
+      dependencies.head.cancelHeadScrub();
+      pointerPress = null;
+    }
     if (pointerPress?.cancelled) {
       if (intent.buttons !== { left: 1, right: 2, middle: 4 }[intent.button])
         return;
@@ -1647,6 +1657,17 @@ export function createPointer(
   }
 
   function handleIntent(intent: EditorIntent): boolean {
+    if (intent.type === 'pointer-modifiers') {
+      const press = pointerPress;
+      if (press === null || press.cancelled) return true;
+      applyGestureInput({
+        type: 'move',
+        pointerId: press.pointerId,
+        point: press.lastPoint,
+        modifiers: intent.modifiers,
+      });
+      return true;
+    }
     if (intent.type === 'pointer-click-count') {
       handleClickCount(intent);
       return true;
@@ -1946,7 +1967,7 @@ export function createPointer(
     }
     if (intent.type === 'cancel-gesture') {
       cancelGesture(intent.reason);
-      pointerPress = null;
+      clearPress();
       return true;
     }
     if (intent.type === 'app-hidden') {

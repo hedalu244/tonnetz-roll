@@ -273,6 +273,7 @@ test('asks before replacing edits and Escape cancels the replacement', async ({
 }) => {
   await page.goto('/');
   await openMidi(page, 'analysis.mid', analysisMidi());
+  await expect(page.locator('.piano-note')).toHaveCount(2);
   const initialNotes = await page.locator('.piano-note').count();
   const roll = await page.getByTestId('piano-roll-area').boundingBox();
   const row = await page.locator('.piano-row[data-midi="62"]').boundingBox();

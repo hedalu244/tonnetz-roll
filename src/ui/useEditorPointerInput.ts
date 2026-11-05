@@ -14,6 +14,7 @@ type PointerRecord = Readonly<{
   point: Point;
   buttons: number;
   area: EditorArea;
+  ownerButton: PointerButton;
 }>;
 type ReleasedPointer = Readonly<{
   pointerId: number;
@@ -52,6 +53,7 @@ export function useEditorPointerInput({
 }: UseEditorPointerInputProps) {
   const svgRef = useRef<SVGSVGElement>(null);
   const activePointers = useRef(new Map<number, PointerRecord>());
+  const ownerPointerId = useRef<number | null>(null);
   const releasedPointer = useRef<ReleasedPointer | null>(null);
   const closeContextMenu = useCallback(() => {
     onIntent({ type: 'close-context-menu' });
@@ -127,6 +129,7 @@ export function useEditorPointerInput({
     };
     const clearPointers = () => {
       activePointers.current.clear();
+      ownerPointerId.current = null;
       releasedPointer.current = null;
     };
     const clearWhenHidden = () => {
@@ -173,20 +176,37 @@ export function useEditorPointerInput({
 
   const svgHandlers: EditorSvgHandlers = {
     onPointerDown: (event) => {
+      if (
+        ownerPointerId.current !== null &&
+        ownerPointerId.current !== event.pointerId
+      )
+        return;
       const button = pointerButton(event.button);
       if (button === null) return;
+      const buttonMask = { left: 1, middle: 4, right: 2 }[button];
+      const isFreshDown = event.buttons === buttonMask;
       const point = pointFromEvent(event);
       const area = areaAtPoint(scene, point);
       if (area === null) return;
       event.currentTarget.focus({ preventScroll: true });
       event.preventDefault();
       const active = activePointers.current.get(event.pointerId);
-      activePointers.current.set(
-        event.pointerId,
-        active === undefined
-          ? { point, buttons: event.buttons, area }
-          : { ...active, point, buttons: event.buttons },
-      );
+      if (ownerPointerId.current === null || isFreshDown) {
+        ownerPointerId.current = event.pointerId;
+        activePointers.current.set(event.pointerId, {
+          point,
+          buttons: event.buttons,
+          area,
+          ownerButton: button,
+        });
+        releasedPointer.current = null;
+      } else if (active !== undefined) {
+        activePointers.current.set(event.pointerId, {
+          ...active,
+          point,
+          buttons: event.buttons,
+        });
+      }
       event.currentTarget.setPointerCapture(event.pointerId);
       onIntent({
         type: 'pointer-down',
@@ -231,6 +251,7 @@ export function useEditorPointerInput({
       });
     },
     onPointerUp: (event) => {
+      if (ownerPointerId.current !== event.pointerId) return;
       const point = pointFromEvent(event);
       const button = pointerButton(event.button);
       const active = activePointers.current.get(event.pointerId);
@@ -242,7 +263,12 @@ export function useEditorPointerInput({
         buttons: event.buttons,
         modifiers,
       });
-      if (button !== null && active !== undefined && event.buttons === 0)
+      if (
+        button !== null &&
+        active !== undefined &&
+        active.ownerButton === button &&
+        event.buttons === 0
+      )
         releasedPointer.current = {
           pointerId: event.pointerId,
           button,
@@ -250,8 +276,10 @@ export function useEditorPointerInput({
           point,
           modifiers,
         };
-      if (event.buttons === 0) activePointers.current.delete(event.pointerId);
-      else if (active !== undefined)
+      if (event.buttons === 0) {
+        activePointers.current.delete(event.pointerId);
+        ownerPointerId.current = null;
+      } else if (active !== undefined)
         activePointers.current.set(event.pointerId, {
           ...active,
           point,
@@ -265,13 +293,17 @@ export function useEditorPointerInput({
     },
     onContextMenu: (event) => event.preventDefault(),
     onPointerCancel: (event) => {
-      activePointers.current.delete(event.pointerId);
+      if (ownerPointerId.current !== event.pointerId) return;
+      if (!activePointers.current.delete(event.pointerId)) return;
+      ownerPointerId.current = null;
       if (releasedPointer.current?.pointerId === event.pointerId)
         releasedPointer.current = null;
       onIntent({ type: 'cancel-gesture', reason: 'pointer-cancel' });
     },
     onLostPointerCapture: (event) => {
+      if (ownerPointerId.current !== event.pointerId) return;
       if (!activePointers.current.delete(event.pointerId)) return;
+      ownerPointerId.current = null;
       onIntent({ type: 'cancel-gesture', reason: 'capture-lost' });
     },
   };
