@@ -534,6 +534,27 @@ test('keeps context-menu focus on the second item during playback', async ({
   await page.keyboard.press('Tab');
   await page.waitForTimeout(250);
   await expect(secondItem).toBeFocused();
+  const focusedMenuItem = await secondItem.evaluate((button) => {
+    const style = getComputedStyle(button);
+    return {
+      focusVisible: button.matches(':focus-visible'),
+      background: style.backgroundColor,
+      outline: style.outlineStyle,
+      borderWidth: style.borderTopWidth,
+    };
+  });
+  const menuFocusBackground = await page.evaluate(() => {
+    const probe = document.createElement('span');
+    probe.style.backgroundColor = 'var(--color-background)';
+    document.body.append(probe);
+    const background = getComputedStyle(probe).backgroundColor;
+    probe.remove();
+    return background;
+  });
+  expect(focusedMenuItem.focusVisible).toBe(true);
+  expect(focusedMenuItem.background).toBe(menuFocusBackground);
+  expect(focusedMenuItem.outline).toBe('none');
+  expect(focusedMenuItem.borderWidth).toBe('0px');
   await expect(
     page.getByRole('button', { name: '停止', exact: true }),
   ).toBeVisible();

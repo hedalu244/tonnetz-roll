@@ -18,6 +18,35 @@
   box-sizing: border-box;
 }
 
+button {
+  color: var(--color-text);
+  background: var(--color-background);
+  border: 1px solid var(--color-grid-line);
+  border-radius: 4px;
+  font: inherit;
+  cursor: pointer;
+}
+
+button:hover:not(:disabled) {
+  background: var(--color-surface);
+}
+
+button:focus-visible:not(:disabled) {
+  outline: 2px solid var(--color-selection-outline);
+  outline-offset: 1px;
+}
+
+button:disabled {
+  color: var(--color-muted-text);
+  background: var(--color-surface);
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+button[aria-pressed='true'] {
+  border-color: var(--color-head);
+}
+
 html,
 body,
 #root {
@@ -122,23 +151,7 @@ body {
 .toolbar button {
   min-height: 30px;
   padding: 0 10px;
-  color: var(--color-text);
-  background: var(--color-background);
-  border: 1px solid var(--color-grid-line);
-  border-radius: 4px;
-  font: inherit;
   font-size: 12px;
-  cursor: pointer;
-}
-
-.toolbar button:disabled {
-  color: var(--color-muted-text);
-  cursor: default;
-  opacity: 0.55;
-}
-
-.toolbar button[aria-pressed='true'] {
-  border-color: var(--color-head);
 }
 
 .toolbar select {
@@ -199,13 +212,8 @@ body {
 }
 
 .notice-list-actions button {
-  color: var(--color-text);
   background: transparent;
-  border: 1px solid var(--color-grid-line);
-  border-radius: 4px;
-  font: inherit;
   font-size: 12px;
-  cursor: pointer;
 }
 
 .notice-list {
@@ -230,9 +238,6 @@ body {
   color: inherit;
   background: transparent;
   border: 1px solid currentColor;
-  border-radius: 4px;
-  font: inherit;
-  cursor: pointer;
 }
 
 .notice--warning {
@@ -326,30 +331,6 @@ dialog h2 {
 .keymap-dialog button {
   min-height: 28px;
   padding: 4px 8px;
-  color: var(--color-text);
-  background: var(--color-background);
-  border: 1px solid var(--color-grid-line);
-  border-radius: 4px;
-  font: inherit;
-  cursor: pointer;
-}
-.keymap-dialog button:hover,
-.keymap-dialog button:focus-visible {
-  border-color: var(--color-head);
-  outline: 2px solid var(--color-head);
-  outline-offset: 1px;
-}
-.keymap-dialog button:disabled {
-  color: var(--color-muted-text);
-  background: var(--color-surface);
-  border-color: var(--color-grid-line);
-  opacity: 0.65;
-  cursor: not-allowed;
-}
-.keymap-dialog button:disabled:hover,
-.keymap-dialog button:disabled:focus-visible {
-  outline: none;
-  border-color: var(--color-grid-line);
 }
 .keymap-capture,
 .keymap-conflict {
@@ -426,11 +407,6 @@ dialog h2 {
 .dialog-actions button {
   min-height: 32px;
   padding: 0 12px;
-  color: var(--color-text);
-  background: var(--color-background);
-  border: 1px solid var(--color-grid-line);
-  border-radius: 4px;
-  font: inherit;
 }
 
 .appearance-dialog {
@@ -473,7 +449,6 @@ dialog h2 {
   line-height: 1.5;
 }
 
-.appearance-dialog button,
 .appearance-dialog select,
 .appearance-dialog input {
   min-height: 30px;
@@ -485,8 +460,8 @@ dialog h2 {
 }
 
 .appearance-dialog button {
+  min-height: 30px;
   padding: 0 10px;
-  cursor: pointer;
 }
 
 .appearance-dialog select,
@@ -634,11 +609,6 @@ dialog h2 {
   color: var(--color-text);
   border: 0;
   background: transparent;
-}
-
-.appearance-dialog .appearance-target-reset:focus-visible {
-  outline: 2px solid var(--color-selection-outline);
-  outline-offset: 1px;
 }
 
 .appearance-target-reset svg {
@@ -1069,9 +1039,6 @@ dialog h2 {
   .snap-control,
   .grid-kind-control,
   .swing-control,
-  .snap-control,
-  .grid-kind-control,
-  .swing-control,
   .head-status {
     gap: 6px;
     font-size: 12px;
@@ -1142,10 +1109,8 @@ dialog h2 {
 }
 
 .track-panel-header-actions button {
-  min-width: 0;
   flex: 1;
   overflow: hidden;
-  font-size: 10px;
   white-space: nowrap;
 }
 
@@ -1153,22 +1118,7 @@ dialog h2 {
   min-width: 26px;
   min-height: 26px;
   padding: 2px 4px;
-  color: var(--color-text);
-  background: var(--color-background);
-  border: 1px solid var(--color-grid-line);
-  border-radius: 3px;
-  font: inherit;
   font-size: 11px;
-  cursor: pointer;
-}
-
-.track-panel button:disabled {
-  cursor: default;
-  opacity: 0.45;
-}
-
-.track-panel button[aria-pressed='true'] {
-  border-color: var(--color-head);
 }
 
 .track-panel-rows {
@@ -1287,8 +1237,8 @@ dialog h2 {
 }
 
 .track-row-management button {
-  min-height: 24px !important;
-  font-size: 11px !important;
+  min-height: 24px;
+  font-size: 11px;
 }
 
 .track-panel--collapsed .track-panel-header {
@@ -1373,25 +1323,16 @@ dialog h2 {
 .context-menu button {
   min-height: 30px;
   padding: 4px 10px;
-  color: var(--color-text);
   text-align: left;
   background: transparent;
   border: 0;
   border-radius: 3px;
-  font: inherit;
-  cursor: pointer;
 }
 
 .context-menu button:hover:not(:disabled),
 .context-menu button:focus-visible:not(:disabled) {
   background: var(--color-background);
   outline: none;
-}
-
-.context-menu button:disabled {
-  color: var(--color-muted-text);
-  opacity: 0.55;
-  cursor: default;
 }
 
 .editor-background {

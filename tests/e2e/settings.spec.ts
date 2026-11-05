@@ -1116,6 +1116,27 @@ test('input modal immediately captures and updates the candidate', async ({
   const confirm = input.getByRole('button', { name: '追加' });
   await expect(confirm).toBeDisabled();
   await expect(confirm).toHaveCSS('opacity', '0.65');
+  const disabledBeforeHover = await confirm.evaluate((button) => {
+    const style = getComputedStyle(button);
+    return {
+      color: style.color,
+      background: style.backgroundColor,
+      border: style.borderColor,
+      outline: style.outlineStyle,
+    };
+  });
+  await confirm.hover({ force: true });
+  await expect(confirm).toHaveCSS('opacity', '0.65');
+  const disabledAfterHover = await confirm.evaluate((button) => {
+    const style = getComputedStyle(button);
+    return {
+      color: style.color,
+      background: style.backgroundColor,
+      border: style.borderColor,
+      outline: style.outlineStyle,
+    };
+  });
+  expect(disabledAfterHover).toEqual(disabledBeforeHover);
   const disabledThemeStyle = await confirm.evaluate((button) => {
     const style = getComputedStyle(button);
     const probe = document.createElement('span');

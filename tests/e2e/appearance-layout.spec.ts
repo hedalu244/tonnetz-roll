@@ -1,5 +1,153 @@
 import { expect, test } from '@playwright/test';
 
+test('shares button states and preserves the color swatch', async ({
+  page,
+}) => {
+  await page.goto('/');
+  const loop = page.getByRole('button', { name: 'ループ', exact: true });
+  await loop.hover();
+  await loop.click();
+  await expect(loop).toHaveAttribute('aria-pressed', 'true');
+  const pressedState = await loop.evaluate((button) => {
+    const style = getComputedStyle(button);
+    return {
+      borderColor: style.borderColor,
+      background: style.backgroundColor,
+      outline: style.outlineStyle,
+      focusVisible: button.matches(':focus-visible'),
+    };
+  });
+  const themeState = await page.evaluate(() => {
+    const probe = document.createElement('span');
+    probe.style.color = 'var(--color-head)';
+    probe.style.backgroundColor = 'var(--color-surface)';
+    document.body.append(probe);
+    const style = getComputedStyle(probe);
+    const state = { head: style.color, surface: style.backgroundColor };
+    probe.remove();
+    return state;
+  });
+  expect(pressedState.borderColor).toBe(themeState.head);
+  expect(pressedState.background).toBe(themeState.surface);
+  expect(pressedState.outline).toBe('none');
+  expect(pressedState.focusVisible).toBe(false);
+
+  await page.getByTestId('keymap-open').click();
+  const keymap = page.getByRole('dialog', { name: 'キーマップ設定' });
+  const action = keymap
+    .locator('[data-command="toggle-snap"] .keymap-actions button')
+    .first();
+
+  await action.hover();
+  const hoverStyle = await action.evaluate((button) => {
+    const style = getComputedStyle(button);
+    return {
+      outlineStyle: style.outlineStyle,
+      background: style.backgroundColor,
+      borderRadius: style.borderRadius,
+    };
+  });
+  expect(hoverStyle.outlineStyle).toBe('none');
+  expect(hoverStyle.borderRadius).toBe('4px');
+  const commonAppearance = await action.evaluate((button) => {
+    const style = getComputedStyle(button);
+    return {
+      color: style.color,
+      borderColor: style.borderColor,
+      fontFamily: style.fontFamily,
+      cursor: style.cursor,
+    };
+  });
+  const surfaceColor = await page.evaluate(() => {
+    const probe = document.createElement('span');
+    probe.style.backgroundColor = 'var(--color-surface)';
+    document.body.append(probe);
+    const color = getComputedStyle(probe).backgroundColor;
+    probe.remove();
+    return color;
+  });
+  expect(hoverStyle.background).toBe(surfaceColor);
+  await page.screenshot({ path: 'test-results/6f-keymap-hover.png' });
+
+  const closeKeymap = keymap.getByRole('button', { name: '閉じる' }).last();
+  const restoreAll = keymap.getByRole('button', { name: 'すべて既定に戻す' });
+  await closeKeymap.focus();
+  await expect(closeKeymap).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await expect(restoreAll).toBeFocused();
+  const focusedStyle = await restoreAll.evaluate((button) => {
+    const style = getComputedStyle(button);
+    return {
+      focusVisible: button.matches(':focus-visible'),
+      outlineWidth: style.outlineWidth,
+      outlineColor: style.outlineColor,
+    };
+  });
+  const focusColor = await page.evaluate(() => {
+    const probe = document.createElement('span');
+    probe.style.color = 'var(--color-selection-outline)';
+    document.body.append(probe);
+    const color = getComputedStyle(probe).color;
+    probe.remove();
+    return color;
+  });
+  expect(focusedStyle.focusVisible).toBe(true);
+  expect(focusedStyle.outlineWidth).toBe('2px');
+  expect(focusedStyle.outlineColor).toBe(focusColor);
+
+  await closeKeymap.hover();
+  await closeKeymap.click();
+  await expect(keymap).toBeHidden();
+
+  await page.getByRole('button', { name: '配色' }).click();
+  const appearance = page.getByRole('dialog', { name: '配色', exact: true });
+  await appearance.getByLabel('音の配色').selectOption('custom');
+  const swatch = appearance.getByRole('button', {
+    name: '鍵盤のテーマ固有色 の色を選ぶ',
+  });
+  const swatchBackground = await swatch.evaluate(
+    (button) => getComputedStyle(button).backgroundColor,
+  );
+  expect(swatchBackground).not.toBe('rgba(0, 0, 0, 0)');
+  await swatch.hover();
+  expect(
+    await swatch.evaluate((button) => getComputedStyle(button).backgroundColor),
+  ).toBe(swatchBackground);
+  const appearanceButton = appearance.getByRole('button', { name: '閉じる' });
+  const appearanceButtonStyle = await appearanceButton.evaluate((button) => {
+    const style = getComputedStyle(button);
+    return {
+      color: style.color,
+      borderColor: style.borderColor,
+      borderRadius: style.borderRadius,
+      fontFamily: style.fontFamily,
+      cursor: style.cursor,
+    };
+  });
+  expect(appearanceButtonStyle).toMatchObject({
+    ...commonAppearance,
+    borderRadius: '4px',
+  });
+  const trackButtonStyle = await page
+    .locator('.track-panel .track-row-controls button:not(:disabled)')
+    .first()
+    .evaluate((button) => {
+      const style = getComputedStyle(button);
+      return {
+        color: style.color,
+        borderColor: style.borderColor,
+        borderRadius: style.borderRadius,
+        fontFamily: style.fontFamily,
+        cursor: style.cursor,
+      };
+    });
+  expect(trackButtonStyle).toMatchObject({
+    ...commonAppearance,
+    borderRadius: '4px',
+  });
+  await page.screenshot({ path: 'test-results/6f-appearance-swatch.png' });
+});
+
 test('base color source and its swatch stay on one row', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 720 });
   await page.goto('/');
