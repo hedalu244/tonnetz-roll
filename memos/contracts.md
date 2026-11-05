@@ -109,7 +109,7 @@ declare function spanFromDrag(
 
 `representativeProjection` は現在の表示の横方向を取り出し、格子原点からのX差を求める不変DTOを返す。画面内の平行移動成分を含めず、表示の傾き・シアーは含める。applicationが入力開始時に取得してpitchへ渡す。
 
-`SnapPolicy` の丸め方は `nearest`(中点は未来側)と `floor` で、時間軸のシークは `nearest`、ピアノロールの入力の基準時刻は `floor` を使う。`spanFromDrag` は[第3.2節](spec.md#section-3-2)の規則で長さと向きを求める。`alreadyDragged` がtrueなら閾値以内の `dx` もドラッグとして扱い、`reach = dx + anchorOffsetPx` とする。`anchorOffsetPx` は押した点のXから基準時刻のXを引いた値で、ピアノロールの入力だけが渡す。クリックの長さはランタイムが基準時刻のセルから求めて渡す。時刻の0による打ち切りは押した時刻を知る `reduceGesture` の責務とする。数値的に不安定な行列は、名前付きの最小正則性基準で拒否する。
+`SnapPolicy` の丸め方は `nearest`(中点は未来側)と `floor` で、時間軸のシークは `nearest`、ピアノロールの入力の基準時刻は既定で `floor` を使う。`spanFromDrag` は[第3.2節](spec.md#section-3-2)の規則で長さと向きを求める。`alreadyDragged` がtrueなら閾値以内の `dx` もドラッグとして扱い、`reach = dx + anchorOffsetPx` とする。`anchorOffsetPx` は押した点のXから基準時刻のXを引いた値で、ピアノロールの入力だけが渡す。クリックの長さはランタイムが基準時刻のセルまたは[第3.16節](spec.md#section-3-16)の入力設定と記憶から求めて渡す。時刻の0による打ち切りは押した時刻を知る `reduceGesture` の責務とする。数値的に不安定な行列は、名前付きの最小正則性基準で拒否する。
 
 **契約テスト C03:** 変換と逆変換が許容誤差内で往復する。3領域の同一音高が同じYになる。スナップOFFかつ整数で表せる長さでは、時間ズームを2倍にすると同じ `dx` の入力長は半分になる。図の横倍率だけを変えても長さは変わらない。退化行列、負の倍率を拒否する。左右の向きと長さの対称性、クリック閾値、スナップ中点、1 tick境界、`spanFromDrag` の[第3.2節](spec.md#section-3-2)の規則を確認する。
 
@@ -212,6 +212,32 @@ P3Bでの補足: `KeyChord` の意味と同値判定、キー収集、ローカ�
 **契約テスト C05:** 操作列で、入力後の編集ヘッドの2つの設定と入力元の組み合わせ、座標とヘッドの固定、領域外へのドラッグ、最後のmove欠落、縦ずれ、別pointerの無視、二重end、全キャンセル経路を確認する。move回数にかかわらず確定は最大1回、キャンセルは0回とする。入力元が異なっても同じ音高・ヘッド・長さなら音高・時間の編集結果は一致し、トネッツ入力固有の座標は保持する。ノートの編集、範囲選択、時間軸のドラッグ、ベロシティの先端とカーブは[第3.3節](spec.md#section-3-3)、[第3.6節](spec.md#section-3-6)、[第3.13節](spec.md#section-3-13)のとおりに確認する。性質テストでは、カーブの線分を途中で分割しても結果が1以内で一致すること、跨いでいない棒の値が変わらないことを確認する。
 
 P3Bではカスタム割当・空配列・複数割当、英字大小・Space・Shift付き記号と4修飾キーの照合、フォーカス・IME・ジェスチャによる抑止もC05で保証する。DOM固有の収集・AltGraph・キーリピート・ローカル操作の優先はE2Eで確認する。UX改修では、追加／置換からの即時収集、開始キーの解放待ち、候補取得後も続く入力と競合表示の更新、確定前の無変更をE2Eで保証する。候補の有無によらずEnter・Tab・Space・Escapeと修飾キー付きEscapeを収集し、ボタン操作・フォーカス移動・閉鎖を起こさないこと、確定・取消はマウス操作だけであること、外側クリック・失焦で取り消さず復帰で収集を再開することも確認する。実装・統合検証の記録は [P3Bタスク6](p3b-tasks.md#keymap-ux) を参照する。
+
+**P3B追加の公開API計画、未実装:** [第8.7節](design.md#section-8-7)の型を使い、次の純粋関数をinteractionの公開エントリへ追加する。
+
+```ts
+declare function resolvePointerBinding(
+  bindings: readonly PointerBinding[],
+  input: PointerBindingInput,
+): Result<ResolvedPointerBinding | null, PointerBindingError>;
+
+declare function resolveGestureOptions(
+  bindings: readonly GestureModifierBinding[],
+  input: GestureOptionInput,
+): Result<GestureOptions, PointerBindingError>;
+
+declare function planNoteOverlap(input: NoteOverlapInput): Result<NoteOverlapPlan, NoteOverlapError>;
+```
+
+`PointerBindingInput` は開始文脈・トリガー・4つの生の修飾キー、wheelの場合は正規化済みの両deltaを持つ。`ResolvedPointerBinding` は操作と消費した開始修飾キーを持ち、未割当はnullとなる。`GestureOptionInput` はscope・生の修飾キー・消費済み集合・開始時の編集設定を持つ。`GestureOptions` は複製の有無、軸の方針、有効なスナップのON/OFF、選択演算を表す。未対応の入力は `InvalidPointerInput`、解決不能な競合は `ConflictingPointerBinding` とし、配列の順で選ばない。
+
+既存の `GestureInput` の生の `modifiers` は意味的な `options` へ置き換え、beginにも同じ初期値を渡す。`GestureStart` には入力設定、選択判定・選択後処理、単ノート反転・複数リサイズの方針、必要な音高軸と射影を加える。生の修飾キーの型は4つのフラグを持つ `PointerModifiers` とし、設定DTOと同じ定義を使う。変更後も入力の所有権、最後のmove欠落、二重end、最大1確定、取消時の無変更を保つ。既存の上の型例は現在の実装を表し、この段落の置換は追加実装時に行う。
+
+`NoteOverlapInput` は変更前と主編集検証後のProject、補正を起こす変更済みID、主編集の全対象ID、補正方針を持つ。全対象IDによる保護は置換だけに使い、短縮では編集対象自身もNoteOnの時刻順で補正する。`NoteOverlapPlan` は短縮するノートと削除する既存IDを返し、ID・時刻を内部で生成しない。短縮は候補Projectの全NoteOnとIDを維持し、削除・分割を行わない。同時刻のNoteOnは両方を残す。Projectの音楽空間の相違や主対象の不在は `InvalidOverlapInput`、対象外音律は `UnsupportedPitchSpace` として拒否する。runtimeは主編集→補正の平らなcompoundを作り、`applyEdit` と `commitEdit` のシグネチャは変更せず、補正を含めて1回の原子的な確定にする。
+
+**追加実装時のC05・性質の検証:** 割当と補助の合成、開始修飾キーの消費、Ctrl/Metaの独立、配列順によらない決定、動的な複製・軸・スナップ・選択演算、入力設定と記憶、直接入力の音高追従、選択判定3方式、選択維持、単ノートの端反転と複数での非反転、複数リサイズの境界を保証する。移動本体は両スナップ方式と境界で開始差・音程差・長さを保ち、重なり保持なら確定後も保つ性質を検証する。既知の例としてグリッド120 tick、開始30と170の2音を使い、相対移動120なら150と290、掴んだ30を絶対位置120へ合わせる移動なら120と260になることを確認する。
+
+重なりは[第3.16節](spec.md#section-3-16)の前後両方向・包含・同時刻・隣接の既知の区間例、複数の後続NoteOn、変更された主対象同士、完全重複・無変更で検証する。短縮は候補Projectの全NoteOn・ID・座標・ベロシティ・ノート数を保ち、対象となった異なるNoteOnの組が補正後に重ならず、無関係な既存ノート同士を一括補正しない性質を確認する。既存ノートと編集対象のラベルを入れ替えても、補正対象の同じ時間区間に対して同じ結果となること、入力のfreeze、候補の処理順によらない決定性も保証する。置換だけは主編集の全対象を保護する。実装の手順を期待値側へ写さない。
 
 入力モーダルのE2Eでは、対象コマンド名だけの見出し、空の入力表示「キーを入力してください」、候補がない間は無効な「追加」／「置換」、入力とは別の行に保持する置換前のキーも確認する。置換前の表示を候補と混同せず、実際の入力後だけ操作を有効にする。キー収集・マウス操作の説明文は表示しない。
 
@@ -469,7 +495,7 @@ declare function resolveAppearanceProfile(
 ): Result<AppearanceProfile, readonly ConfigIssue[]>;
 ```
 
-AppConfigは版、UserPreferences、AppearancePreferences、キーマップを持つ。起動は不正項目を既定へ補完して通知し、更新はパッチ全体を原子的に検証する。保存失敗でも現在の有効な設定で編集できる。配色はapplication/config、スケールの意味はcore/pitch・timelineに置き、配色の設定からProjectを変えない。
+AppConfigは版、UserPreferences、AppearancePreferences、キーマップを持ち、P3B追加で `mouse: MousePreferences` を加える。起動は不正項目を既定へ補完して通知し、更新はパッチ全体を原子的に検証する。保存失敗でも現在の有効な設定で編集できる。配色はapplication/config、スケールの意味はcore/pitch・timelineに置き、配色の設定からProjectを変えない。
 
 対象別の設定と計算順は[第8.4節](design.md#section-8-4)。`SurfaceStyleInput` はピッチクラスと所属、NoteStyleInputはそれらに解決済みtrackColor・velocity・selected・previewを加える。GlowStyleInputはピッチクラス・所属・解決済みtrackColor・velocity・level(preview/active/selected)を持つ。velocityは1〜127の入力とし、鍵盤・トネッツ・通常背景には渡さない。NoteStyleはfill/outline/label/opacity、GlowStyleはfill/label/opacity/backgroundOpacity、SurfaceStyleはfill/label/opacity、RowStyleはfill/opacityを持つ。塗りのalphaはfillに含め、opacity DTOへ重ねて計上しない。描画時にfill.alphaと対象opacity、さらにpreview/発光段階opacityを各1回適用する。StyleError.codeはInvalidPitchClass/InvalidColor/InvalidStyleInputを区別する。色計算は純粋でDOM・SVG・CSSに依存しない。D/Fは計算上の中間色で、DOM/SVG層は追加しない。
 
@@ -482,6 +508,8 @@ UX改修でもC10の公開型・検証規則・保存形式は変更しない。
 **契約テスト C10:** 対象別の独立性、未参照12色の描画不変、基調色・カスタム単色・none/track/PCの色源、4通りのvelocity checkbox状態、各強度の端点と2段混色・両テーマへの追随、none選択時の音強度とcheckbox保持、対象別の所属変調、alpha混色と透明色の非漏出・透明端点、共通発光の色と面/背景の不透明度、欠損項目の補完、非有限値・不正な形・未知キー・パッチ原子性と兄弟保持、対応しない版の既定値復帰、全体/単体プリセットの範囲、再起動後の復元、深くfreezeした入力の不変を保証する。独立した数学的期待値で検証し、2段の合成済み色を背景フェードへ変換しないことも確認する。既存のキーマップ・一般設定の契約を保つ。
 
 P3BのC10では、キーの正規化と不正値、重複の除去、欠損と割当解除の区別、競合パッチの拒否、原子的な割当交換と競合キーだけの解除、コマンド単位/全体の既定値復帰、配色・一般設定の保持を保証する。
+
+**P3B追加のC10、未実装:** `ConfigPatch.mouse` の形と検証単位は[第8.7節](design.md#section-8-7)に従う。4修飾キーの全16状態で開始割当と補助を検証し、異なる効果へ解決される競合、未対応の場所・入力・操作、単クリックとダブルクリックの併用不能な編集は `ConflictingPointerBinding` または `InvalidValue` としてパッチ全体を拒否する。候補7の方向は `forward / both` だけを受理し、見送った方式や設定項目を受理しない。欠損補完、空配列、未知キー、非有限値、負の幅・0以下の感度、不正な列挙値、全体と単体の復帰、兄弟保持、深い不変性と同値更新を保証する。保存値は方針と割当だけとし、記憶値・追従の一時停止・DOMの状態を含めない。
 
 <a id="section-7-11"></a>
 ### 7.11 MidiInputPort / step-input: 外部デバイスから入力する
@@ -537,3 +565,9 @@ P3Bで追加した公開DTO: `EditorIntent` は `Readonly<{ type: 'update-keymap
 P3Bでは、初期値と更新後のキーマップの公開、同値更新での参照保持・保存省略、不正パッチでの無変更、一般設定・配色と交互に更新した際の保持と保存順、保存失敗後も新しい割当を使えること、Project・履歴・未保存状態・過去snapshotの不変をC12で確認する。再生中の更新で再生状態と音声予約を変えないことも保証する。
 
 UX改修は `update-keymap` と `AppSnapshot.keymap` をそのまま使い、新しい公開APIを追加しない。UIのE2Eでは、入力・候補更新・取消・全体復帰の確認表示だけでは有効値と保存内容が変わらず、確定時だけ更新することを確認する。子モーダルによる一覧操作の遮断、起点へのフォーカス復帰、KeyChordごとの行表示と読みやすさ、単体復帰の競合確認と全体復帰の承認／取消、閉じた後の実行と再起動後の復元も検証する。
+
+**P3B追加のC06・C12・E2E計画、未実装:** `AppSnapshot.mouse` と `EditorIntent` の `update-mouse` を追加し、現在のAppConfigを唯一の有効値として公開・保存する。ポインタのintentは中ボタンとMetaを含む生の入力を受け、wheelとポインタ修飾キー更新の要求も追加する。実行する操作の解決をUIへ重ねない。snapshotには指定値を変えずに追従中／一時停止／OFFを区別する表示値を加える。記憶値はruntime内に保持する。更新をジェスチャ中に受けても進行中の設定は固定し、次の操作から新しい設定を使う。
+
+C06では端の幅・左端無効の描画と当たり判定の一致、編集対象自身も含む短縮後のプレビュー、共有Yを確認する。C12では記憶の更新・取消・無変更・Project置き換え、保存版0の既存データの補完と復元、兄弟設定の連続保存、保存失敗後の編集継続、再生追従の再開条件、固定座標と累積スクロール、主編集と補正の失敗時の原子性・Undo/Redoを確認する。編集対象を短縮しても発行済みIDと主編集のヘッドを保ち、記憶には補正後の長さを使うことも保証する。設定変更は音声予約を変更せず、再生中の主編集と補正は1回の更新として扱う。
+
+E2Eは既定の操作の回帰に加え、右ボタンの削除への変更と取消・メニューの競合、修飾キー付き左ドラッグのパンとズーム、ノート本体からのリサイズ・ベロシティ、入力と選択設定、前後どちらから重ねても前側が短縮されるプレビュー・確定・取消・Undo/Redo、置換、入力の自動スクロール、追従の停止と手動再開、マウス設定の確定・取消・競合解消・単体/全体復帰・再起動を確認する。ブラウザのダブルクリックとcapture、複数ボタンの押下と解放、斜めwheel、deltaMode、イベントがブラウザに奪われる場合は実際のDOM経路で検証する。各分割作業では `tests/README.md` の関連検査を使い、全体検査は実装の統合時に行う。
