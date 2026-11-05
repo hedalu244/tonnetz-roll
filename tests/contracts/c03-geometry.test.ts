@@ -10,6 +10,8 @@ import {
   buildTonnetzTransform,
   coordToPoint,
   log2HzToY,
+  midiLog2,
+  midiNoteAtY,
   pointToLattice,
   representativeProjection,
   spanFromDrag,
@@ -108,6 +110,44 @@ function requireTransform(
 }
 
 describe('C03 geometry', () => {
+  test('maps pitch rows by their centers and assigns boundaries to the lower MIDI row', () => {
+    const reference = deepFreeze({
+      note: 69,
+      hz: 440,
+      toleranceSemitones: 1e-9,
+    });
+    const frozenAxis = deepFreeze({ ...axis });
+    const center69 = log2HzToY(frozenAxis, midiLog2(reference, 69));
+    const boundary = center69 + 8;
+
+    expect(midiNoteAtY(frozenAxis, reference, center69)).toEqual({
+      ok: true,
+      value: 69,
+    });
+    expect(midiNoteAtY(frozenAxis, reference, boundary - 0.001)).toEqual({
+      ok: true,
+      value: 69,
+    });
+    expect(midiNoteAtY(frozenAxis, reference, boundary)).toEqual({
+      ok: true,
+      value: 68,
+    });
+    expect(midiNoteAtY(frozenAxis, reference, boundary + 0.001)).toEqual({
+      ok: true,
+      value: 68,
+    });
+    expect(midiNoteAtY(frozenAxis, reference, -816)).toEqual({
+      ok: true,
+      value: 127,
+    });
+    expect(midiNoteAtY(frozenAxis, reference, 1232)).toMatchObject({
+      ok: false,
+      error: { code: 'OutOfMidiRange' },
+    });
+    expect(Object.isFrozen(frozenAxis)).toBe(true);
+    expect(Object.isFrozen(reference)).toBe(true);
+  });
+
   test('builds the initial screen basis vectors and matches equal-pitch Y coordinates', () => {
     const transform = requireTransform();
     const origin = coordToPoint(transform, deepFreeze({ u: 0, v: 0 }));

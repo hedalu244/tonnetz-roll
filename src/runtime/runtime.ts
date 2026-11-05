@@ -70,6 +70,7 @@ import { createTimeMap } from './time-map';
 import { createTracks } from './tracks';
 import { createHead } from './head';
 import { createStepInput } from './step-input';
+import { createInputMemory, resetInputMemory } from './input-memory';
 import { createNoteCommands } from './note-commands';
 import { createPointer } from './pointer';
 import { createTrackPointer } from './track-pointer';
@@ -120,6 +121,7 @@ export function createEditor(
   let pendingPasteNotes: readonly Note[] | null = null;
   let contextMenu: AppSnapshot['contextMenu'] = null;
   let stepInput: StepInputState = emptyStepInputState();
+  const inputMemory = createInputMemory();
   let midiDevices: readonly MidiDeviceInfo[] = Object.freeze([]);
   let midiDeviceId: string | null = null;
   let midiRefreshOperation = 0;
@@ -181,6 +183,7 @@ export function createEditor(
     set stepInput(value: StepInputState) {
       stepInput = value;
     },
+    inputMemory,
     get midiDevices() {
       return midiDevices;
     },
@@ -717,6 +720,7 @@ export function createEditor(
     cancelHeadScrub();
     stopAudition();
     playback.stopForReplacement();
+    resetInputMemory(inputMemory);
   }
 
   function requestDroppedFile(name: string, bytes: Uint8Array): void {

@@ -62,6 +62,8 @@ const context: NoteInputStart = {
   pixelsPerTick: 1,
   durationPolicy,
   headAfterInsert: 'drag-start',
+  direction: 'both',
+  pitchTracking: null,
   options: gestureOptions({ snap: durationPolicy.snap.enabled }),
 };
 

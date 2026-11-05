@@ -1,12 +1,15 @@
 import { describe, expect, test } from 'vitest';
 import {
   makeDuration,
+  makeMidiNote,
   makeNoteId,
   makeTick,
   makeVelocity,
   type Tick,
 } from '../../src/core/model';
 import { type DurationPolicy } from '../../src/core/geometry';
+import { pitchToMidi } from '../../src/core/pitch';
+import type { MidiPitchReference } from '../../src/core/pitch';
 import { gridMapWithDefaults as gridMap } from '../fixtures/timeline';
 import {
   gestureHead,
@@ -66,12 +69,37 @@ function start(overrides: Partial<NoteInputStart> = {}): NoteInputStart {
     pixelsPerTick: 2,
     durationPolicy: policy,
     headAfterInsert: 'drag-start' as const,
+    direction: 'both' as const,
+    pitchTracking: null,
     options: gestureOptions({
       snap: overrides.durationPolicy?.snap.enabled ?? policy.snap.enabled,
     }),
     ...overrides,
   };
   return { ...context, options: overrides.options ?? context.options };
+}
+
+function inputPitchTracking(): NonNullable<NoteInputStart['pitchTracking']> {
+  const project = createProject();
+  const frequency = project.space.tuning.originHz;
+  const reference: MidiPitchReference = {
+    note: 60,
+    hz: frequency,
+    toleranceSemitones: 1e-9,
+  };
+  return {
+    pitchAxis: {
+      referenceHz: frequency,
+      referenceY: 100,
+      pixelsPerOctave: 120,
+    },
+    midiReference: reference,
+    space: project.space,
+    projection: {
+      basisId: project.space.basis.id,
+      horizontalForm: [4, -3],
+    },
+  };
 }
 
 function pianoRollStart(
@@ -164,16 +192,127 @@ function endAt(state: GestureState, x: number, y = 50, pointerId = 7) {
 }
 
 describe('C05 gesture', () => {
-  test('copies and freezes options when snapshotting a frozen input context', () => {
-    const source = deepFreeze(
-      start({ options: gestureOptions({ snap: true }) }),
-    );
+  test('copies input tracking coordinates and freezes the snapshot', () => {
+    const baseTracking = inputPitchTracking();
+    const pitchAxis = { ...baseTracking.pitchAxis };
+    const midiReference = { ...baseTracking.midiReference };
+    const tracking = {
+      ...baseTracking,
+      pitchAxis,
+      midiReference,
+    };
+    const source = start({
+      options: gestureOptions({ snap: true }),
+      pitchTracking: tracking,
+    });
     const begun = reduceGestureCore(idle, { type: 'begin', context: source });
     if (begun.state.status !== 'active' || begun.state.kind !== 'input')
       throw new Error('input gesture should be active');
     expect(begun.state.context.options).toEqual(source.options);
     expect(begun.state.context.options).not.toBe(source.options);
     expect(Object.isFrozen(begun.state.context.options)).toBe(true);
+    expect(begun.state.context.pitchTracking).not.toBe(tracking);
+    expect(begun.state.context.pitchTracking?.pitchAxis).not.toBe(
+      tracking.pitchAxis,
+    );
+    expect(begun.state.context.pitchTracking?.midiReference).not.toBe(
+      tracking.midiReference,
+    );
+    expect(begun.state.context.pitchTracking?.space).toBe(tracking.space);
+    expect(begun.state.context.pitchTracking?.projection).toBe(
+      tracking.projection,
+    );
+    expect(Object.isFrozen(begun.state.context.pitchTracking)).toBe(true);
+    expect(Object.isFrozen(begun.state.context.pitchTracking?.pitchAxis)).toBe(
+      true,
+    );
+    expect(
+      Object.isFrozen(begun.state.context.pitchTracking?.midiReference),
+    ).toBe(true);
+
+    const snapshot = begun.state.context.pitchTracking;
+    pitchAxis.referenceY += 10;
+    midiReference.note += 1;
+    expect(snapshot?.pitchAxis.referenceY).toBe(100);
+    expect(snapshot?.midiReference.note).toBe(60);
+  });
+
+  test('tracks direct input pitch, auditions only changes, and resolves release coordinates', () => {
+    const tracking = deepFreeze(inputPitchTracking());
+    const begun = begin(
+      start({
+        pitchTracking: tracking,
+        pitch: {
+          basisId: tracking.space.basis.id,
+          coord: { u: 0, v: 0 },
+        },
+      }),
+    );
+    const moved = reduceGesture(begun.state, {
+      type: 'move',
+      pointerId: 7,
+      point: { x: 60, y: 90 },
+    });
+    expect(moved.audition).toMatchObject({ type: 'start', velocity: 96 });
+    if (moved.state.status !== 'active' || moved.state.kind !== 'input')
+      throw new Error('input gesture should remain active');
+    const movedMidi = pitchToMidi(
+      tracking.space,
+      moved.state.preview.pitch,
+      tracking.midiReference,
+    );
+    expect(movedMidi).toEqual({
+      ok: true,
+      value: required(makeMidiNote(61)),
+    });
+
+    const samePitch = reduceGesture(moved.state, {
+      type: 'move',
+      pointerId: 7,
+      point: { x: 70, y: 90 },
+    });
+    expect(samePitch.audition).toBeNull();
+    const boundary = reduceGesture(samePitch.state, {
+      type: 'move',
+      pointerId: 7,
+      point: { x: 80, y: 95 },
+    });
+    if (boundary.state.status !== 'active' || boundary.state.kind !== 'input')
+      throw new Error('input gesture should remain active');
+    expect(
+      pitchToMidi(
+        tracking.space,
+        boundary.state.preview.pitch,
+        tracking.midiReference,
+      ),
+    ).toEqual({ ok: true, value: required(makeMidiNote(60)) });
+    expect(boundary.audition).toMatchObject({ type: 'start' });
+
+    const outside = reduceGesture(boundary.state, {
+      type: 'move',
+      pointerId: 7,
+      point: { x: 90, y: 5000 },
+    });
+    if (outside.state.status !== 'active' || outside.state.kind !== 'input')
+      throw new Error('input gesture should remain active');
+    expect(outside.state.preview.pitch).toEqual(boundary.state.preview.pitch);
+    expect(outside.audition).toBeNull();
+
+    const released = endAt(begun.state, 100, 80);
+    expect(released.commit?.command).toMatchObject({
+      type: 'insert-notes',
+      notes: [{ pitch: expect.any(Object) }],
+    });
+    if (released.commit?.command?.type !== 'insert-notes')
+      throw new Error('release should commit a note');
+    expect(
+      pitchToMidi(
+        tracking.space,
+        released.commit.command.notes[0]!.pitch,
+        tracking.midiReference,
+      ),
+    ).toEqual({ ok: true, value: required(makeMidiNote(62)) });
+    expect(released.audition).toEqual({ type: 'stop', mode: 'finish' });
   });
 
   test('captures begin values and starts audition with a default length preview', () => {
@@ -252,6 +391,7 @@ describe('C05 gesture', () => {
       velocity: 96,
       sourcePoint: { x: 40, y: 50 },
     });
+    expect(moved.audition).toBeNull();
     expect(moved.state.status).toBe('active');
     if (moved.state.status === 'active' && moved.state.kind === 'input') {
       expect(moved.state.context).toBe(
@@ -797,6 +937,31 @@ describe('C05 gesture', () => {
       notes: [{ start: 90, duration: 10 }],
     });
     expect(endAt(ended.state, 20).commit).toBeNull();
+  });
+
+  test('forward-only input rejects backward reach and accepts clicks and returned reach', () => {
+    const begun = begin(start({ direction: 'forward' }));
+    const left = moveAt(begun.state, 20);
+    expect(gesturePreview(left.state)).toMatchObject({
+      direction: 'backward',
+      start: 100,
+      duration: null,
+    });
+    expect(endAt(left.state, 20).commit).toBeNull();
+
+    const returned = moveAt(left.state, 60);
+    expect(gesturePreview(returned.state)).toMatchObject({
+      direction: 'forward',
+      start: 100,
+      duration: 10,
+    });
+    expect(endAt(returned.state, 60).commit?.command).toMatchObject({
+      type: 'insert-notes',
+      notes: [{ start: 100, duration: 10 }],
+    });
+    expect(
+      endAt(begin(start({ direction: 'forward' })).state, 40).commit?.command,
+    ).toMatchObject({ type: 'insert-notes' });
   });
 
   test('active begin and idle cancellation do not create edits', () => {

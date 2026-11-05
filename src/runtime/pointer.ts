@@ -18,6 +18,7 @@ import type {
   GestureModifiers,
   GestureState,
   LoopRangeStart,
+  NoteInputStart,
   NoteEditStart,
   TimeRangeStart,
   VelocityCurveStart,
@@ -50,7 +51,12 @@ import type {
   TrackId,
 } from '../core/model';
 import { pitchFromMidi, pitchToMidi } from '../core/pitch';
-import { gridCellAt, gridMap } from '../core/timeline';
+import { gridCellAt, gridCellTicks, gridMap } from '../core/timeline';
+import {
+  noteChangedByCommit,
+  notesAddedByCommit,
+  rememberNote,
+} from './input-memory';
 import type { EditorRuntimeContext } from './context';
 import type { createHead } from './head';
 import type { createNoteCommands } from './note-commands';
@@ -101,6 +107,14 @@ type DragPanState = Readonly<{
   lastPoint: Point;
   axis: 'time' | 'pitch' | 'both' | 'tonnetz-x';
   started: boolean;
+}>;
+
+type ResolvedInputStart = Readonly<{
+  pitch: LatticePitch;
+  anchor: Tick;
+  anchorOffsetPx: number;
+  options: GestureOptions;
+  pitchTracking: NoteInputStart['pitchTracking'];
 }>;
 
 type GestureActionInput =
@@ -306,6 +320,47 @@ export function createPointer(
     return 0;
   }
 
+  function updateInputMemoryAfterGesture(
+    previous: GestureState,
+    before: AppSnapshot['editor']['project'],
+    after: AppSnapshot['editor']['project'],
+    startedWithMouse: MousePreferences | null,
+  ): void {
+    if (previous.status !== 'active') return;
+    if (previous.kind === 'input') {
+      const added = notesAddedByCommit(before, after);
+      const note = added.find(({ id }) => id === previous.context.noteId);
+      if (note !== undefined) rememberNote(context.state.inputMemory, note);
+      return;
+    }
+    if (previous.kind === 'note-edit') {
+      if (
+        (previous.context.kind === 'resize-start' ||
+          previous.context.kind === 'resize-end') &&
+        startedWithMouse !== null &&
+        startedWithMouse.editing.rememberLengthFrom !== 'input'
+      ) {
+        const note = noteChangedByCommit(
+          before,
+          after,
+          previous.context.grabbedId,
+          'duration',
+        );
+        if (note !== null) context.state.inputMemory.length = note.duration;
+      }
+      return;
+    }
+    if (previous.kind === 'velocity-edit') {
+      const note = noteChangedByCommit(
+        before,
+        after,
+        previous.context.grabbedId,
+        'velocity',
+      );
+      if (note !== null) context.state.inputMemory.velocity = note.velocity;
+    }
+  }
+
   function applyGestureInput(input: GestureActionInput): void {
     let adjustedPoint: Point | null = null;
     const auto = autoScroll;
@@ -321,6 +376,7 @@ export function createPointer(
       if (input.type === 'end') stopAutoScroll();
     }
     const previous = context.state.gesture;
+    const startedWithMouse = gestureMouse;
     let transition;
     if (input.type === 'cancel') {
       transition = reduceGesture(previous, input);
@@ -406,13 +462,21 @@ export function createPointer(
         if (selection !== undefined && selection !== 'affected')
           context.updateSession({ selection });
       } else {
+        const before = context.editor.project;
         const result = commitEdit(
           context.editor,
           transition.commit.command,
           transition.commit.after,
         );
-        if (result.ok) context.editor = result.value;
-        else context.addNotice(result.error.message);
+        if (result.ok) {
+          context.editor = result.value;
+          updateInputMemoryAfterGesture(
+            previous,
+            before,
+            result.value.project,
+            startedWithMouse,
+          );
+        } else context.addNotice(result.error.message);
       }
     }
   }
@@ -548,14 +612,42 @@ export function createPointer(
     mousePreferences: MousePreferences,
     options: GestureOptions,
     consumed: readonly ModifierKey[] = Object.freeze([]),
+    pitchTracking: NoteInputStart['pitchTracking'] = null,
   ): void {
     const snap = snapPolicy('nearest');
-    const clickDuration = gridCellAt(snap.grid, anchor);
+    const gridDuration = gridCellAt(snap.grid, anchor);
+    const editing = mousePreferences.editing;
+    const rememberedDuration = context.state.inputMemory.length;
+    const clickDurationValue =
+      editing.clickLength === 'fixed'
+        ? Math.max(
+            1,
+            Math.round(
+              gridCellTicks(
+                context.editor.project.ppq,
+                editing.fixedLength.noteQuarters,
+                editing.fixedLength.kind,
+              ),
+            ),
+          )
+        : editing.clickLength === 'remember' && rememberedDuration !== null
+          ? rememberedDuration
+          : gridDuration;
+    const clickDuration = makeDuration(clickDurationValue);
     const minDuration = makeDuration(
       context.initial.interaction.minDurationTicks,
     );
-    const velocity = makeVelocity(context.initial.interaction.defaultVelocity);
+    const velocity = makeVelocity(
+      editing.inputVelocityMode === 'remember' &&
+        context.state.inputMemory.velocity !== null
+        ? context.state.inputMemory.velocity
+        : editing.inputVelocity,
+    );
     const noteId = makeNoteId(context.ports.nextNoteId());
+    if (!clickDuration.ok) {
+      context.addNotice(clickDuration.error.message);
+      return;
+    }
     if (!minDuration.ok) {
       context.addNotice(minDuration.error.message);
       return;
@@ -586,12 +678,14 @@ export function createPointer(
         noteId: noteId.value,
         pixelsPerTick: scene.geometry.timeAxis.pixelsPerTick,
         durationPolicy: {
-          clickDuration,
+          clickDuration: clickDuration.value,
           minDuration: minDuration.value,
           dragThresholdPx: context.initial.interaction.dragThresholdPx,
           snap,
         },
         headAfterInsert: context.editor.session.headAfterInsert,
+        direction: editing.inputDirection,
+        pitchTracking,
         options,
       },
     });
@@ -1030,18 +1124,18 @@ export function createPointer(
     }).state;
   }
 
-  function beginInput(
+  function resolveInputStart(
     press: PointerPress,
     binding: ResolvedPointerBinding,
-  ): void {
+  ): ResolvedInputStart | null {
     const hit = press.hit;
-    if (hit === null || binding.action.kind !== 'input-note') return;
+    if (hit === null || binding.action.kind !== 'input-note') return null;
     if (
       hit.kind !== 'tonnetz-node' &&
       hit.kind !== 'key' &&
       hit.kind !== 'roll-background'
     )
-      return;
+      return null;
     let pitch: LatticePitch | null;
     let anchor = context.editor.session.editHead;
     let anchorOffsetPx = 0;
@@ -1062,24 +1156,54 @@ export function createPointer(
     } else {
       pitch = pitchForMidi(press.scene, hit.midi);
       anchor = xToTick(press.scene.geometry.timeAxis, hit.x, {
-        ...snapPolicy('floor'),
+        ...snapPolicy(press.mouse.editing.inputStartSnap),
         enabled: options.snap,
       });
       // ポインタとグリッド線の位置関係が見えているので、基準時刻から測る。
       anchorOffsetPx = hit.x - tickToX(press.scene.geometry.timeAxis, anchor);
     }
-    if (pitch === null) return;
+    if (pitch === null) return null;
+    let pitchTracking: NoteInputStart['pitchTracking'] = null;
+    if (
+      hit.kind === 'roll-background' &&
+      press.mouse.editing.inputPitch === 'end'
+    ) {
+      const transform = press.scene.geometry.tonnetz;
+      if (transform === null) return null;
+      pitchTracking = Object.freeze({
+        pitchAxis: press.scene.geometry.pitchAxis,
+        midiReference: context.initial.midiReference,
+        space: context.editor.project.space,
+        projection: representativeProjection(transform),
+      });
+    }
+    return Object.freeze({
+      pitch,
+      anchor,
+      anchorOffsetPx,
+      options,
+      pitchTracking,
+    });
+  }
+
+  function beginInput(
+    press: PointerPress,
+    binding: ResolvedPointerBinding,
+  ): void {
+    const input = resolveInputStart(press, binding);
+    if (input === null) return;
     beginGesture(
       press.point,
       press.pointerId,
-      pitch,
-      anchor,
+      input.pitch,
+      input.anchor,
       context.editor.session.editTrackId,
       press.scene,
-      anchorOffsetPx,
+      input.anchorOffsetPx,
       press.mouse,
-      options,
+      input.options,
       binding.consumedModifiers,
+      input.pitchTracking,
     );
   }
 
@@ -1575,43 +1699,20 @@ export function createPointer(
       return;
     }
     if (action.kind !== 'input-note') return;
-    let pitch: LatticePitch | null = null;
-    let anchor = context.editor.session.editHead;
-    let anchorOffsetPx = 0;
-    const options = gestureOptions(
-      press.mouse,
-      'input',
-      press.modifiers,
-      context.editor.session.snapEnabled,
-      binding.consumedModifiers,
-    );
-    if (hit?.kind === 'tonnetz-node') {
-      pitch = {
-        basisId: context.editor.project.space.basis.id,
-        coord: hit.coord,
-      };
-    } else if (hit?.kind === 'key') {
-      pitch = pitchForMidi(press.scene, hit.midi);
-    } else if (hit?.kind === 'roll-background') {
-      pitch = pitchForMidi(press.scene, hit.midi);
-      anchor = xToTick(press.scene.geometry.timeAxis, hit.x, {
-        ...snapPolicy('floor'),
-        enabled: options.snap,
-      });
-      anchorOffsetPx = hit.x - tickToX(press.scene.geometry.timeAxis, anchor);
-    }
-    if (pitch === null) return;
+    const input = resolveInputStart(press, binding);
+    if (input === null) return;
     beginGesture(
       press.point,
       press.pointerId,
-      pitch,
-      anchor,
+      input.pitch,
+      input.anchor,
       context.editor.session.editTrackId,
       press.scene,
-      anchorOffsetPx,
+      input.anchorOffsetPx,
       press.mouse,
-      options,
+      input.options,
       binding.consumedModifiers,
+      input.pitchTracking,
     );
     applyGestureInput({
       type: 'end',
@@ -1952,6 +2053,19 @@ export function createPointer(
         ) {
           if (released.click !== null)
             executeResolvedAction(released.click, released);
+          if (
+            released.click?.action.kind === 'select' &&
+            released.click.action.operation === 'replace' &&
+            released.mouse.editing.rememberLengthFrom === 'selection' &&
+            targetId !== null &&
+            context.editor.session.selection.includes(targetId)
+          ) {
+            const selectedNote = context.editor.project.notes.find(
+              ({ id }) => id === targetId,
+            );
+            if (selectedNote !== undefined)
+              context.state.inputMemory.length = selectedNote.duration;
+          }
         }
       }
       pointerPress =

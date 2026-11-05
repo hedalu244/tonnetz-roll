@@ -2,8 +2,10 @@ import {
   err,
   makeDuration,
   makeTick,
+  MIDI_NOTE_MAX,
   ok,
   type LatticeCoord,
+  type MidiNote,
   type MusicalSpace,
   type RepresentativeProjection,
   type Result,
@@ -21,6 +23,7 @@ import type {
   TimeAxis,
   TonnetzLayout,
   TonnetzTransform,
+  MidiNoteAtYError,
 } from './types';
 
 export const MIN_TRANSFORM_CONDITION = 1e-9;
@@ -89,6 +92,60 @@ export function yToLog2Hz(axis: PitchAxis, y: number): number {
   return (
     Math.log2(axis.referenceHz) + (axis.referenceY - y) / axis.pixelsPerOctave
   );
+}
+
+export function midiLog2(
+  reference: Readonly<{ note: number; hz: number }>,
+  midi: number,
+): number {
+  return Math.log2(reference.hz) + (midi - reference.note) / 12;
+}
+
+export function midiNoteAtY(
+  axis: PitchAxis,
+  reference: Readonly<{ note: number; hz: number }>,
+  y: number,
+): Result<MidiNote, MidiNoteAtYError> {
+  if (!isValidAxis(axis))
+    return err(
+      Object.freeze({ code: 'InvalidAxis', message: '音高軸が不正です。' }),
+    );
+  if (
+    !Number.isSafeInteger(reference.note) ||
+    !Number.isFinite(reference.hz) ||
+    reference.hz <= 0
+  )
+    return err(
+      Object.freeze({
+        code: 'InvalidReference',
+        message: 'MIDI 基準音が不正です。',
+      }),
+    );
+  if (!Number.isFinite(y))
+    return err(
+      Object.freeze({
+        code: 'OutOfMidiRange',
+        message: 'Y 座標を MIDI 0..127 に対応づけられません。',
+      }),
+    );
+
+  const midiPosition = (yToLog2Hz(axis, y) - midiLog2(reference, 0)) * 12;
+  if (!Number.isFinite(midiPosition))
+    return err(
+      Object.freeze({
+        code: 'OutOfMidiRange',
+        message: 'Y 座標を MIDI 0..127 に対応づけられません。',
+      }),
+    );
+  const midi = Math.ceil(midiPosition - 0.5);
+  if (midi < 0 || midi > MIDI_NOTE_MAX)
+    return err(
+      Object.freeze({
+        code: 'OutOfMidiRange',
+        message: 'Y 座標を MIDI 0..127 に対応づけられません。',
+      }),
+    );
+  return ok(midi as MidiNote);
 }
 
 export function buildTonnetzTransform(

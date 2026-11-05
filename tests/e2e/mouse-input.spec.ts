@@ -1,6 +1,9 @@
 import { expect, test } from '@playwright/test';
 import { createDefaultAppConfig } from '../../src/composition/defaults';
-import type { PointerBinding } from '../../src/application/config';
+import type {
+  MousePreferences,
+  PointerBinding,
+} from '../../src/application/config';
 import { installSavedMousePreferences } from './mouse-preferences';
 
 const mouse = createDefaultAppConfig().mouse;
@@ -55,6 +58,7 @@ async function installMousePreferences(
   cancelRightPress = true,
   overrides: readonly PointerBinding[] = [],
   showVelocityLane = false,
+  editing: Partial<MousePreferences['editing']> = {},
 ): Promise<void> {
   const bindings = [
     ...nonNoteBindings.filter(
@@ -87,9 +91,92 @@ async function installMousePreferences(
       ...createDefaultAppConfig().preferences,
       velocityLaneVisible: showVelocityLane,
     },
-    { ...mouse, bindings },
+    {
+      ...mouse,
+      bindings,
+      editing: { ...mouse.editing, ...editing },
+    },
   );
 }
+
+test('uses the configured fixed length for a piano-roll click', async ({
+  page,
+}) => {
+  await installMousePreferences(page, true, [], false, {
+    clickLength: 'fixed',
+    fixedLength: { noteQuarters: 0.5, kind: 'straight' },
+  });
+  await page.goto('/');
+  const roll = await page.getByTestId('piano-roll-area').boundingBox();
+  const svg = await page.locator('.editor-svg').boundingBox();
+  const row = await page.locator('.piano-row[data-midi="48"]').boundingBox();
+  if (roll === null || svg === null || row === null)
+    throw new Error('ノート入力の位置を取得できません。');
+  const snapXs = await page
+    .locator('.roll-grid-line--grid')
+    .evaluateAll((lines) =>
+      lines
+        .map((line) => Number(line.getAttribute('x1')))
+        .filter(Number.isFinite)
+        .sort((left, right) => left - right),
+    );
+  const startX = snapXs.find((x) => x >= roll.x - svg.x + 24);
+  const nextX =
+    startX === undefined ? undefined : snapXs.find((x) => x > startX);
+  if (startX === undefined || nextX === undefined)
+    throw new Error('グリッド位置を取得できません。');
+
+  await page.mouse.click(svg.x + startX + 1, row.y + row.height / 2);
+  const shape = page.locator('.piano-note[data-midi="48"] .piano-note-shape');
+  await expect(shape).toHaveCount(1);
+  expect(Number(await shape.getAttribute('width'))).toBeCloseTo(
+    (nextX - startX) * 2,
+    5,
+  );
+});
+
+test('commits the pitch under the release point when inputPitch is end', async ({
+  page,
+}) => {
+  await installMousePreferences(page, true, [], false, { inputPitch: 'end' });
+  await page.goto('/');
+  const roll = await page.getByTestId('piano-roll-area').boundingBox();
+  const startRow = await page
+    .locator('.piano-row[data-midi="48"]')
+    .boundingBox();
+  const endRow = await page.locator('.piano-row[data-midi="50"]').boundingBox();
+  if (roll === null || startRow === null || endRow === null)
+    throw new Error('ピアノロールの行を取得できません。');
+  const start = { x: roll.x + 64, y: startRow.y + startRow.height / 2 };
+  const end = { x: start.x + 60, y: endRow.y + endRow.height / 2 };
+  await page.mouse.move(start.x, start.y);
+  await page.mouse.down();
+  await page.mouse.move(end.x, end.y, { steps: 5 });
+  await page.mouse.up();
+
+  await expect(page.locator('.piano-note[data-midi="50"]')).toHaveCount(1);
+  await expect(page.locator('.piano-note[data-midi="48"]')).toHaveCount(0);
+});
+
+test('does not commit a backward roll drag when inputDirection is forward', async ({
+  page,
+}) => {
+  await installMousePreferences(page, true, [], false, {
+    inputDirection: 'forward',
+  });
+  await page.goto('/');
+  const roll = await page.getByTestId('piano-roll-area').boundingBox();
+  const row = await page.locator('.piano-row[data-midi="48"]').boundingBox();
+  if (roll === null || row === null)
+    throw new Error('ピアノロールの位置を取得できません。');
+  const start = { x: roll.x + 160, y: row.y + row.height / 2 };
+  const end = { x: start.x - 60, y: start.y };
+  await page.mouse.move(start.x, start.y);
+  await page.mouse.down();
+  await page.mouse.move(end.x, end.y, { steps: 5 });
+  await page.mouse.up();
+  await expect(page.locator('.piano-note')).toHaveCount(0);
+});
 
 for (const button of ['left', 'middle', 'right'] as const) {
   test(`uses Chrome native ${button} double-click detail for a custom binding`, async ({

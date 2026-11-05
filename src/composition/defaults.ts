@@ -265,7 +265,6 @@ export function createDefaultKeymap(): Keymap {
 export function createDefaultInteractionConfig(): InteractionConfig {
   return Object.freeze({
     minDurationTicks: MIN_NOTE_DURATION_TICKS,
-    defaultVelocity: DEFAULT_VELOCITY,
     velocityKeyStep: DEFAULT_VELOCITY_KEY_STEP,
     dragThresholdPx: DEFAULT_DRAG_THRESHOLD_PX,
     minTempoBpm: DEFAULT_MIN_TEMPO_BPM,

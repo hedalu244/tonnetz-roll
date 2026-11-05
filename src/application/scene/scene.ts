@@ -28,6 +28,7 @@ import {
   buildTonnetzTransform,
   coordToPoint,
   log2HzToY,
+  midiLog2,
   pointToLattice,
   tickToX,
   type Point,
@@ -628,13 +629,6 @@ function buildTonnetzEdges(
     }
   }
   return Object.freeze([...edges.values()]);
-}
-
-function midiLog2(
-  reference: SceneInput['midiReference'],
-  midi: number,
-): number {
-  return Math.log2(reference.hz) + (midi - reference.note) / 12;
 }
 
 function buildPitchRowsAndKeys(

@@ -20,7 +20,7 @@
 | M04A | 編集面の割当を実行するruntimeと基本DOM接続 | 完了 | `06663ad`。Luna `/root/m04a_pointer_runtime` → `/root/m04a_finish`。レビュー修正後、typecheck/lint・appearance 207件・interaction 144件・runtime 301件・編集E2E 55件通過。主担当のcheckも契約949件・性質38件・buildまで通過 |
 | M04B | 修飾キー更新・DOM入力の仕上げとブラウザ検証 | 完了 | 本コミット。新しいLuna `/root/m04b_dom_input`。typecheck/lint・runtime 303件・interaction 144件・追加Chrome E2E 14件通過。主担当のcheckは契約951件・性質38件・build通過。全E2Eで見つかった既存MIDI試験の描画待ち不足を修正し、関連7件と最終全176件通過。Space再生確認の既知の不安定さと再検査結果はplan第10.1節に記録 |
 | M05 | トラック操作の割当 | 完了 | 新しいLunaセッション(codex exec)。drag割当のcommand実行と検証外の試験注入をレビューで削除。主担当のcheckは契約960件・性質38件・build、tracks/midi-analysis/mouse-input E2E 33件通過 |
-| M06 | 入力方針と長さ・ベロシティの記憶 | 未着手 | |
+| M06 | 入力方針と長さ・ベロシティの記憶 | 完了 | 新しいLunaセッション。開始DTOの音律の過剰な深い複製をレビューで簡潔化。`InteractionConfig.defaultVelocity` は利用がなくなり削除。主担当のcheckは契約977件・性質38件・build、入力関連E2E 42件通過 |
 | M07 | 移動・リサイズ方針と端の当たり判定 | 未着手 | |
 | M08 | 選択の判定・演算・維持 | 未着手 | |
 | M09 | 重なり補正の純粋な計画 | 未着手 | |

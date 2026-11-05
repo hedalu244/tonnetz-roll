@@ -15,6 +15,7 @@ import { gridMap } from '../core/timeline';
 import type { NoteId } from '../core/model';
 import type { MidiInputEvent, MidiDeviceInfo } from '../ports';
 import type { EditorRuntimeContext } from './context';
+import { notesAddedByCommit, rememberNote } from './input-memory';
 
 type StepInputDependencies = Readonly<{
   getSnapshot(): AppSnapshot;
@@ -90,8 +91,19 @@ export function createStepInput(
     if (transition.audition !== null)
       dependencies.handleAudition(transition.audition);
     if (transition.error !== null) context.addNotice(transition.error.message);
-    if (transition.commit !== null && !context.isGestureActive())
-      dependencies.commitNoteCommand(transition.commit);
+    if (transition.commit !== null && !context.isGestureActive()) {
+      const before = context.editor.project;
+      if (dependencies.commitNoteCommand(transition.commit)) {
+        const added = notesAddedByCommit(before, context.editor.project);
+        let earliest = added[0];
+        for (const note of added) {
+          if (earliest !== undefined && note.start < earliest.start)
+            earliest = note;
+        }
+        if (earliest !== undefined)
+          rememberNote(context.state.inputMemory, earliest);
+      }
+    }
     context.publishSnapshot();
   }
 

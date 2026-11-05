@@ -9,6 +9,7 @@ export type {
 } from './types';
 export {
   gridCellAt,
+  gridCellTicks,
   gridLineAfter,
   gridLineAt,
   gridLineBefore,

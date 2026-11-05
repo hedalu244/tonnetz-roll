@@ -1,4 +1,10 @@
-import { spanFromDrag, tickToX, xToTick } from '../../core/geometry';
+import {
+  midiNoteAtY,
+  spanFromDrag,
+  tickToX,
+  xToTick,
+} from '../../core/geometry';
+import type { PitchAxis } from '../../core/geometry';
 import type { GridMap, GridSpec } from '../../core/timeline';
 import type {
   DragSpan,
@@ -49,7 +55,8 @@ import {
   gridLineBefore,
   gridShiftNear,
 } from '../../core/timeline';
-import { pitchOffset } from '../../core/pitch';
+import { pitchFromMidi, pitchOffset } from '../../core/pitch';
+import type { MidiPitchReference } from '../../core/pitch';
 import { addNoteOffset, noteRangeHead, withVelocity } from './note-commands';
 import type { GestureCommit, NoteEditTarget } from './note-commands';
 
@@ -88,6 +95,13 @@ export type NoteInputStart = Readonly<{
   pixelsPerTick: number;
   durationPolicy: DurationPolicy;
   headAfterInsert: HeadAfterInsert;
+  direction: 'forward' | 'both';
+  pitchTracking: Readonly<{
+    pitchAxis: PitchAxis;
+    midiReference: MidiPitchReference;
+    space: MusicalSpace;
+    projection: RepresentativeProjection;
+  }> | null;
   options: GestureOptions;
 }>;
 
@@ -659,6 +673,15 @@ function snapshotNoteEditContext(
 function snapshotInputContext(
   context: Extract<GestureStart, { kind: 'input' }>,
 ): Extract<GestureStart, { kind: 'input' }> {
+  const tracking = context.pitchTracking;
+  const pitchTracking =
+    tracking === null
+      ? null
+      : Object.freeze({
+          ...tracking,
+          pitchAxis: Object.freeze({ ...tracking.pitchAxis }),
+          midiReference: Object.freeze({ ...tracking.midiReference }),
+        });
   return Object.freeze({
     ...context,
     startPoint: Object.freeze({ ...context.startPoint }),
@@ -670,6 +693,7 @@ function snapshotInputContext(
       ...context.durationPolicy,
       snap: Object.freeze({ ...context.durationPolicy.snap }),
     }),
+    pitchTracking,
     options: Object.freeze({ ...context.options }),
   });
 }
@@ -693,14 +717,30 @@ function snapshotContext(context: GestureStart): GestureStart {
   }
 }
 
-function previewFor(context: NoteInputStart, span: DragSpan): NotePreview {
+function previewFor(
+  context: NoteInputStart,
+  span: DragSpan,
+  pitch: LatticePitch,
+): NotePreview {
   if (span.direction === 'forward') {
     return Object.freeze({
       trackId: context.trackId,
-      pitch: context.pitch,
+      pitch,
       direction: span.direction,
       start: context.anchor,
       duration: span.duration,
+      velocity: context.velocity,
+      sourcePoint: context.startPoint,
+    });
+  }
+
+  if (context.direction === 'forward') {
+    return Object.freeze({
+      trackId: context.trackId,
+      pitch,
+      direction: span.direction,
+      start: context.anchor,
+      duration: null,
       velocity: context.velocity,
       sourcePoint: context.startPoint,
     });
@@ -714,7 +754,7 @@ function previewFor(context: NoteInputStart, span: DragSpan): NotePreview {
     durationResult.value >= context.durationPolicy.minDuration;
   return Object.freeze({
     trackId: context.trackId,
-    pitch: context.pitch,
+    pitch,
     direction: span.direction,
     start: valid
       ? ((context.anchor - clippedDuration) as Tick)
@@ -730,6 +770,7 @@ function previewAt(
   point: Point,
   alreadyDragged: boolean,
   options: GestureOptions,
+  previousPitch: LatticePitch,
 ): Readonly<{
   preview: NotePreview;
   span: DragSpan;
@@ -745,7 +786,32 @@ function previewAt(
     alreadyDragged,
     context.anchorOffsetPx,
   );
-  return Object.freeze({ preview: previewFor(context, span), span });
+  let pitch = previousPitch;
+  if (context.pitchTracking !== null) {
+    const midi = midiNoteAtY(
+      context.pitchTracking.pitchAxis,
+      context.pitchTracking.midiReference,
+      point.y,
+    );
+    if (midi.ok) {
+      const result = pitchFromMidi(
+        context.pitchTracking.space,
+        midi.value,
+        context.pitchTracking.midiReference,
+        context.pitchTracking.projection,
+      );
+      if (result.ok) pitch = result.value;
+    }
+  }
+  return Object.freeze({ preview: previewFor(context, span, pitch), span });
+}
+
+function sameLatticePitch(left: LatticePitch, right: LatticePitch): boolean {
+  return (
+    left.basisId === right.basisId &&
+    left.coord.u === right.coord.u &&
+    left.coord.v === right.coord.v
+  );
 }
 
 function commitFor(
@@ -760,10 +826,10 @@ function commitFor(
   const note: Note = Object.freeze({
     id: context.noteId,
     trackId: context.trackId,
-    pitch: context.pitch,
+    pitch: preview.pitch,
     start: preview.start,
     duration,
-    velocity: context.velocity,
+    velocity: preview.velocity,
   });
   const command: EditCommand = Object.freeze({
     type: 'insert-notes',
@@ -1444,6 +1510,7 @@ export function reduceGesture(
       context.startPoint,
       false,
       context.options,
+      context.pitch,
     ).preview;
     const nextState: GestureState = Object.freeze({
       status: 'active',
@@ -1650,6 +1717,7 @@ export function reduceGesture(
       input.point,
       state.dragged,
       input.options,
+      state.preview.pitch,
     );
     const nextState: GestureState = Object.freeze({
       status: 'active',
@@ -1658,7 +1726,14 @@ export function reduceGesture(
       preview,
       dragged: span.dragged,
     });
-    return transition(nextState);
+    const audition = sameLatticePitch(preview.pitch, state.preview.pitch)
+      ? null
+      : Object.freeze({
+          type: 'start' as const,
+          pitch: preview.pitch,
+          velocity: context.velocity,
+        });
+    return transition(nextState, null, audition);
   }
 
   const { preview } = previewAt(
@@ -1666,6 +1741,7 @@ export function reduceGesture(
     input.point,
     state.dragged,
     input.options,
+    state.preview.pitch,
   );
   return transition(
     IDLE_STATE,

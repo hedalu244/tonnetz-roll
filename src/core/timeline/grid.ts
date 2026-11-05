@@ -11,6 +11,15 @@ function roundedTick(value: number): number {
   return Math.floor(value + 0.5);
 }
 
+export function gridCellTicks(
+  ppq: number,
+  noteQuarters: number,
+  kind: GridMap['kind'],
+): number {
+  const factor = kind === 'triplet' ? 2 / 3 : kind === 'dotted' ? 3 / 2 : 1;
+  return ppq * noteQuarters * factor;
+}
+
 function lineCount(
   map: Pick<GridMap, 'cell' | 'kind' | 'swing'>,
   length: number,
@@ -195,8 +204,7 @@ export function gridMap(
   defaults: TimelineDefaults,
 ): GridMap {
   const kind = grid.kind;
-  const factor = kind === 'triplet' ? 2 / 3 : kind === 'dotted' ? 3 / 2 : 1;
-  const cell = project.ppq * grid.noteQuarters * factor;
+  const cell = gridCellTicks(project.ppq, grid.noteQuarters, kind);
   let firstLine = 0;
   const meterMap = effectiveMeterMap(project, defaults);
   const segments = meterMap.map((point, index, points) => {

@@ -17,6 +17,7 @@ import type {
 import type { SceneSize } from '../application/scene';
 import type { TimelineDefaults } from '../core/timeline';
 import type { MidiPitchReference } from '../core/pitch';
+import type { InputMemory } from './input-memory';
 import type {
   AudioPort,
   AutosavePort,
@@ -90,6 +91,7 @@ export type EditorRuntimeState = {
   pendingPasteUnlock: readonly TrackId[] | null;
   pendingPasteNotes: readonly Note[] | null;
   stepInput: StepInputState;
+  inputMemory: InputMemory;
   midiDevices: readonly MidiDeviceInfo[];
   midiDeviceId: string | null;
   midiRefreshOperation: number;
