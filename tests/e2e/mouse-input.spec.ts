@@ -4,7 +4,10 @@ import type {
   MousePreferences,
   PointerBinding,
 } from '../../src/application/config';
-import { installSavedMousePreferences } from './mouse-preferences';
+import {
+  expectSavedMousePreferencesAccepted,
+  installSavedMousePreferences,
+} from './mouse-preferences';
 
 const mouse = createDefaultAppConfig().mouse;
 const nonNoteBindings = mouse.bindings.filter(
@@ -35,6 +38,10 @@ const noteBodyBindings = (['left', 'middle', 'right'] as const).flatMap(
     },
   ],
 );
+
+test.afterEach(async ({ page }) => {
+  await expectSavedMousePreferencesAccepted(page);
+});
 
 function sameBindingKey(left: PointerBinding, right: PointerBinding): boolean {
   if (
@@ -313,6 +320,12 @@ test('loads a custom Ctrl-left drag pan binding from saved mouse preferences', a
       modifiers: ['ctrl'],
       action: { kind: 'pan', axis: 'time' },
     },
+    {
+      context: 'roll-empty',
+      trigger: { kind: 'drag', button: 'left' },
+      modifiers: ['meta'],
+      action: { kind: 'pan', axis: 'time' },
+    },
   ]);
   await page.goto('/');
   const roll = await page.getByTestId('piano-roll-area').boundingBox();
@@ -322,8 +335,10 @@ test('loads a custom Ctrl-left drag pan binding from saved mouse preferences', a
   const notePoint = { x: roll.x + 64, y: row.y + row.height / 2 };
   await page.mouse.click(notePoint.x, notePoint.y);
   const note = page.locator('.piano-note-shape').first();
+  const noteRow = page.locator('.piano-note').first();
   const before = await note.boundingBox();
   if (before === null) throw new Error('Created note geometry is unavailable');
+  await expect(noteRow).toHaveAttribute('data-selected', 'true');
 
   await page.keyboard.down('Control');
   await page.mouse.move(roll.x + 300, row.y + row.height / 2);
@@ -333,7 +348,8 @@ test('loads a custom Ctrl-left drag pan binding from saved mouse preferences', a
   await page.keyboard.up('Control');
   const after = await note.boundingBox();
   if (after === null) throw new Error('Panned note geometry is unavailable');
-  expect(after.x).not.toBe(before.x);
+  expect(Math.abs(after.x - before.x)).toBeCloseTo(40, 0);
+  await expect(noteRow).toHaveAttribute('data-selected', 'true');
   await expect(page.locator('.piano-note-shape')).toHaveCount(1);
   await expect(page.locator('.piano-preview-shape')).toHaveCount(0);
 });
@@ -348,6 +364,12 @@ test('loads a custom Meta-left drag zoom binding from saved mouse preferences', 
       modifiers: ['meta'],
       action: { kind: 'zoom', axis: 'time', inputAxis: 'x' },
     },
+    {
+      context: 'roll-empty',
+      trigger: { kind: 'drag', button: 'left' },
+      modifiers: ['ctrl'],
+      action: { kind: 'zoom', axis: 'time', inputAxis: 'x' },
+    },
   ]);
   await page.goto('/');
   const roll = await page.getByTestId('piano-roll-area').boundingBox();
@@ -357,8 +379,10 @@ test('loads a custom Meta-left drag zoom binding from saved mouse preferences', 
   const notePoint = { x: roll.x + 64, y: row.y + row.height / 2 };
   await page.mouse.click(notePoint.x, notePoint.y);
   const note = page.locator('.piano-note-shape').first();
+  const noteRow = page.locator('.piano-note').first();
   const before = await note.boundingBox();
   if (before === null) throw new Error('Created note geometry is unavailable');
+  await expect(noteRow).toHaveAttribute('data-selected', 'true');
 
   await page.keyboard.down('Meta');
   await page.mouse.move(roll.x + 220, row.y + row.height / 2);
@@ -369,6 +393,7 @@ test('loads a custom Meta-left drag zoom binding from saved mouse preferences', 
   const after = await note.boundingBox();
   if (after === null) throw new Error('Zoomed note geometry is unavailable');
   expect(after.width).not.toBe(before.width);
+  await expect(noteRow).toHaveAttribute('data-selected', 'true');
   await expect(page.locator('.piano-note-shape')).toHaveCount(1);
   await expect(page.locator('.piano-preview-shape')).toHaveCount(0);
 });

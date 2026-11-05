@@ -69,6 +69,7 @@ function start(overrides: Partial<NoteInputStart> = {}): NoteInputStart {
     pixelsPerTick: 2,
     durationPolicy: policy,
     headAfterInsert: 'drag-start' as const,
+    afterInputSelection: 'replace' as const,
     direction: 'both' as const,
     pitchTracking: null,
     options: gestureOptions({
@@ -204,6 +205,7 @@ describe('C05 gesture', () => {
     const source = start({
       options: gestureOptions({ snap: true }),
       pitchTracking: tracking,
+      afterInputSelection: 'add',
     });
     const begun = reduceGestureCore(idle, { type: 'begin', context: source });
     if (begun.state.status !== 'active' || begun.state.kind !== 'input')
@@ -211,6 +213,7 @@ describe('C05 gesture', () => {
     expect(begun.state.context.options).toEqual(source.options);
     expect(begun.state.context.options).not.toBe(source.options);
     expect(Object.isFrozen(begun.state.context.options)).toBe(true);
+    expect(begun.state.context.afterInputSelection).toBe('add');
     expect(begun.state.context.pitchTracking).not.toBe(tracking);
     expect(begun.state.context.pitchTracking?.pitchAxis).not.toBe(
       tracking.pitchAxis,

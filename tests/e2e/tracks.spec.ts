@@ -2,7 +2,10 @@ import { expect, test } from '@playwright/test';
 import { createDefaultAppConfig } from '../../src/composition/defaults';
 import type { PointerBinding } from '../../src/application/config';
 import { smfBytes, smfEvent, smfTrack } from '../fixtures/smf';
-import { installSavedMousePreferences } from './mouse-preferences';
+import {
+  expectSavedMousePreferencesAccepted,
+  installSavedMousePreferences,
+} from './mouse-preferences';
 
 function tracksMidi(duration = 960): Uint8Array {
   return smfBytes(
@@ -351,6 +354,7 @@ test('loads changed track bindings from saved settings', async ({ page }) => {
     bindings: changedBindings,
   });
   await page.goto('/');
+  await expectSavedMousePreferencesAccepted(page);
   const addTrack = page.getByRole('button', { name: 'トラックを追加' });
   await addTrack.click();
   await addTrack.click();

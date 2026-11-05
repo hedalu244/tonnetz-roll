@@ -92,6 +92,40 @@ type PointerPress = Readonly<{
   drag: ResolvedPointerBinding | null;
 }>;
 
+type SelectionOperation = Extract<
+  ResolvedPointerBinding['action'],
+  { kind: 'select' }
+>['operation'];
+
+function selectionForOperation(
+  selection: readonly NoteId[],
+  targets: readonly NoteId[],
+  operation: SelectionOperation,
+  selectedNoteClick: MousePreferences['editing']['selectedNoteClick'],
+  clickedNoteId: NoteId | null,
+): readonly NoteId[] {
+  if (
+    operation === 'replace' &&
+    clickedNoteId !== null &&
+    selectedNoteClick === 'preserve' &&
+    selection.includes(clickedNoteId)
+  )
+    return selection;
+  if (operation === 'replace') return Object.freeze([...targets]);
+  if (operation === 'add') {
+    const next = [...selection];
+    for (const id of targets) if (!next.includes(id)) next.push(id);
+    return Object.freeze(next);
+  }
+  const targetSet = new Set(targets);
+  if (operation === 'remove')
+    return Object.freeze(selection.filter((id) => !targetSet.has(id)));
+  return Object.freeze([
+    ...selection.filter((id) => !targetSet.has(id)),
+    ...targets.filter((id) => !selection.includes(id)),
+  ]);
+}
+
 type DragZoomState = Readonly<{
   pointerId: number;
   startPoint: Point;
@@ -459,7 +493,11 @@ export function createPointer(
           });
       } else if (transition.commit.command === null) {
         const selection = transition.commit.after.selection;
-        if (selection !== undefined && selection !== 'affected')
+        if (
+          selection !== undefined &&
+          selection !== 'affected' &&
+          selection !== 'add-affected'
+        )
           context.updateSession({ selection });
       } else {
         const before = context.editor.project;
@@ -684,6 +722,7 @@ export function createPointer(
           snap,
         },
         headAfterInsert: context.editor.session.headAfterInsert,
+        afterInputSelection: mousePreferences.editing.afterInputSelection,
         direction: editing.inputDirection,
         pitchTracking,
         options,
@@ -945,31 +984,20 @@ export function createPointer(
     if (clickAction?.kind === 'none' && dragAction?.kind === 'none') return;
     const currentSelection = press.selection;
     const selected = currentSelection.includes(hit.id);
-    if (!selected && clickAction?.kind === 'select') {
-      const immediate =
-        clickAction.operation === 'replace'
-          ? [hit.id]
-          : clickAction.operation === 'add'
-            ? [...new Set([...currentSelection, hit.id])]
-            : currentSelection;
-      if (immediate !== currentSelection)
-        context.updateSession({ selection: immediate });
-    }
-    const toggle = (selection: readonly NoteId[]): readonly NoteId[] =>
-      selection.includes(hit.id)
-        ? selection.filter((id) => id !== hit.id)
-        : [...selection, hit.id];
     let clickSelection: readonly NoteId[] | null = null;
     if (clickAction?.kind === 'select') {
-      const operation = clickAction.operation;
-      clickSelection =
-        operation === 'replace'
-          ? [hit.id]
-          : operation === 'add'
-            ? [...new Set([...currentSelection, hit.id])]
-            : operation === 'remove'
-              ? currentSelection.filter((id) => id !== hit.id)
-              : toggle(currentSelection);
+      clickSelection = selectionForOperation(
+        currentSelection,
+        [hit.id],
+        clickAction.operation,
+        mousePreferences.editing.selectedNoteClick,
+        hit.id,
+      );
+      if (
+        !selected &&
+        (clickAction.operation === 'replace' || clickAction.operation === 'add')
+      )
+        context.updateSession({ selection: clickSelection });
     } else if (
       clickAction?.kind !== 'none' &&
       clickAction !== undefined &&
@@ -1505,6 +1533,7 @@ export function createPointer(
         pointerId,
         startPoint: point,
         button: press.button,
+        selectionHit: mousePreferences.editing.selectionHit,
         baseSelection: press.selection,
         candidates: editableNoteRects({
           project: context.editor.project,
@@ -1541,6 +1570,7 @@ export function createPointer(
       kind: 'time-range',
       pointerId,
       startPoint: point,
+      selectionHit: mousePreferences.editing.selectionHit,
       baseSelection: press.selection,
       candidates: Object.freeze(
         context.editor.project.notes.flatMap((note) => {
@@ -1676,19 +1706,14 @@ export function createPointer(
                   return midi.ok && midi.value === hit.midi ? [note.id] : [];
                 })
               : [];
-      const targetSet = new Set(targets);
-      const next =
-        action.operation === 'replace'
-          ? targets
-          : action.operation === 'add'
-            ? [...new Set([...selection, ...targets])]
-            : action.operation === 'remove'
-              ? selection.filter((id) => !targetSet.has(id))
-              : [
-                  ...selection.filter((id) => !targetSet.has(id)),
-                  ...targets.filter((id) => !selection.includes(id)),
-                ];
-      context.updateSession({ selection: Object.freeze(next) });
+      const next = selectionForOperation(
+        selection,
+        targets,
+        action.operation,
+        press.mouse.editing.selectedNoteClick,
+        targetId,
+      );
+      context.updateSession({ selection: next });
       return;
     }
     if (action.kind === 'head-scrub') {

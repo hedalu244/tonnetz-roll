@@ -5,6 +5,7 @@ import type {
   EditorController,
   GestureModifiers,
 } from '../../src/application/interaction';
+import type { AppConfig, PointerBinding } from '../../src/application/config';
 import { makeAudioSeconds, ok } from '../../src/core/model';
 import type {
   Note,
@@ -94,7 +95,14 @@ function createProjectWithNotes(): Project {
   });
 }
 
-function createRuntime(): EditorController {
+function createRuntime(
+  options: {
+    config?: AppConfig;
+    selection?: readonly NoteId[];
+    editHead?: Tick;
+    velocityLaneVisible?: boolean;
+  } = {},
+): EditorController {
   const project = createProjectWithNotes();
   const baseSession = createDefaultSession(project);
   const initial: EditorInitialState = deepFreeze({
@@ -104,7 +112,9 @@ function createRuntime(): EditorController {
     createNewProject: createDefaultProject,
     session: {
       ...baseSession,
-      editHead: 900 as Tick,
+      editHead: options.editHead ?? (900 as Tick),
+      selection: options.selection ?? [],
+      velocityLaneVisible: options.velocityLaneVisible ?? false,
       trackViews: {
         [LOCKED_TRACK]: {
           visible: true,
@@ -119,7 +129,7 @@ function createRuntime(): EditorController {
     audio: createDefaultAudioConfig(),
     midiReference: DEFAULT_MIDI_REFERENCE,
     size: SIZE,
-    config: DEFAULT_APP_CONFIG,
+    config: options.config ?? DEFAULT_APP_CONFIG,
     initialNotices: [],
     autosaveDelayMs: TEST_AUTOSAVE_DELAY_MS,
     recovered: null,
@@ -225,7 +235,294 @@ function rangeAround(
   });
 }
 
+function configWithEditing(
+  editing: Partial<AppConfig['mouse']['editing']>,
+): AppConfig {
+  return deepFreeze({
+    ...DEFAULT_APP_CONFIG,
+    mouse: {
+      ...DEFAULT_APP_CONFIG.mouse,
+      editing: { ...DEFAULT_APP_CONFIG.mouse.editing, ...editing },
+    },
+  });
+}
+
+function keyPoint(editor: EditorController, midi: number) {
+  const key = editor
+    .getSnapshot()
+    .scene.keyboard.keys.find((candidate) => candidate.midi === midi);
+  if (key === undefined) throw new Error(`MIDI ${midi} key is not visible`);
+  return center(key.rect);
+}
+
 describe('C12 selection runtime', () => {
+  test.each(['collapse', 'preserve'] as const)(
+    'selected note click uses %s for the click path and keeps the full group on drag',
+    (selectedNoteClick) => {
+      const selection = ['selection-first', 'selection-second'] as NoteId[];
+      const editor = createRuntime({
+        config: configWithEditing({ selectedNoteClick }),
+        selection,
+      });
+      const point = center(noteFor(editor, 'selection-first').rect);
+
+      dispatchEditorIntent(editor, {
+        type: 'pointer-down',
+        area: 'roll',
+        point,
+        pointerId: 30,
+        button: 'left',
+        modifiers: NO_MODIFIERS,
+      });
+      expect(editor.getSnapshot().editor.session.selection).toEqual(selection);
+      dispatchEditorIntent(editor, {
+        type: 'pointer-up',
+        point,
+        pointerId: 30,
+        modifiers: NO_MODIFIERS,
+      });
+      expect(editor.getSnapshot().editor.session.selection).toEqual(
+        selectedNoteClick === 'collapse' ? ['selection-first'] : selection,
+      );
+      editor.dispose();
+
+      const dragging = createRuntime({
+        config: configWithEditing({ selectedNoteClick }),
+        selection,
+      });
+      const note = noteFor(dragging, 'selection-first');
+      const axis = dragging.getSnapshot().scene.geometry.timeAxis;
+      const start = center(note.rect);
+      const end = { x: start.x + axis.pixelsPerTick * 240, y: start.y };
+      dispatchEditorIntent(dragging, {
+        type: 'pointer-down',
+        area: 'roll',
+        point: start,
+        pointerId: 31,
+        button: 'left',
+        modifiers: NO_MODIFIERS,
+      });
+      dispatchEditorIntent(dragging, {
+        type: 'pointer-move',
+        point: end,
+        pointerId: 31,
+        modifiers: NO_MODIFIERS,
+      });
+      dispatchEditorIntent(dragging, {
+        type: 'pointer-up',
+        point: end,
+        pointerId: 31,
+        modifiers: NO_MODIFIERS,
+      });
+      expect(
+        dragging
+          .getSnapshot()
+          .editor.project.notes.map(({ start: noteStart }) => noteStart),
+      ).toEqual([480, 960, 1200]);
+      expect(dragging.getSnapshot().editor.session.selection).toEqual(
+        selection,
+      );
+      dragging.dispose();
+    },
+  );
+
+  test.each(['replace', 'add', 'preserve'] as const)(
+    'pointer input uses %s selection and restores before/after selection with Undo/Redo',
+    (afterInputSelection) => {
+      const beforeSelection = ['selection-second'] as NoteId[];
+      const editor = createRuntime({
+        config: configWithEditing({ afterInputSelection }),
+        selection: beforeSelection,
+      });
+      const point = keyPoint(editor, 60);
+      dispatchEditorIntent(editor, {
+        type: 'pointer-down',
+        area: 'keyboard',
+        point,
+        pointerId: 32,
+        modifiers: NO_MODIFIERS,
+      });
+      dispatchEditorIntent(editor, {
+        type: 'pointer-up',
+        point,
+        pointerId: 32,
+        modifiers: NO_MODIFIERS,
+      });
+
+      const insertedId = 'unused-selection-note' as NoteId;
+      const expectedSelection =
+        afterInputSelection === 'replace'
+          ? [insertedId]
+          : afterInputSelection === 'add'
+            ? [...beforeSelection, insertedId]
+            : beforeSelection;
+      expect(editor.getSnapshot().editor.session.selection).toEqual(
+        expectedSelection,
+      );
+      expect(editor.getSnapshot().editor.project.notes).toHaveLength(4);
+      expect(editor.getSnapshot().editor.history.past).toHaveLength(1);
+      const undone = editor.getSnapshot().editor;
+      dispatchEditorIntent(editor, { type: 'shortcut', command: 'undo' });
+      expect(editor.getSnapshot().editor.session.selection).toEqual(
+        beforeSelection,
+      );
+      dispatchEditorIntent(editor, { type: 'shortcut', command: 'redo' });
+      expect(editor.getSnapshot().editor.session.selection).toEqual(
+        expectedSelection,
+      );
+      expect(editor.getSnapshot().editor.project).toEqual(undone.project);
+      editor.dispose();
+    },
+  );
+
+  test('add input selects an existing note when the inserted note is an exact duplicate', () => {
+    const beforeSelection = ['selection-second'] as NoteId[];
+    const editor = createRuntime({
+      config: configWithEditing({ afterInputSelection: 'add' }),
+      selection: beforeSelection,
+      editHead: 240 as Tick,
+    });
+    const originalProject = editor.getSnapshot().editor.project;
+    const point = keyPoint(editor, 60);
+    dispatchEditorIntent(editor, {
+      type: 'pointer-down',
+      area: 'keyboard',
+      point,
+      pointerId: 33,
+      modifiers: NO_MODIFIERS,
+    });
+    dispatchEditorIntent(editor, {
+      type: 'pointer-up',
+      point,
+      pointerId: 33,
+      modifiers: NO_MODIFIERS,
+    });
+
+    expect(editor.getSnapshot().editor.project).toBe(originalProject);
+    expect(editor.getSnapshot().editor.session.selection).toEqual([
+      ...beforeSelection,
+      'selection-first',
+    ]);
+    expect(editor.getSnapshot().editor.history.past).toHaveLength(0);
+    editor.dispose();
+  });
+
+  test('direct input drag adds the new note to the starting selection', () => {
+    const beforeSelection = ['selection-first'] as NoteId[];
+    const editor = createRuntime({
+      config: configWithEditing({ afterInputSelection: 'add' }),
+      selection: beforeSelection,
+    });
+    const snapshot = editor.getSnapshot();
+    const roll = snapshot.scene.geometry.layout.roll;
+    const row = noteFor(editor, 'selection-first').rect;
+    const start = {
+      x: tickToX(snapshot.scene.geometry.timeAxis, 1020 as Tick),
+      y: row.y + row.height / 2,
+    };
+    const end = {
+      x: tickToX(snapshot.scene.geometry.timeAxis, 1140 as Tick),
+      y: start.y,
+    };
+    if (start.x <= roll.x || end.x >= roll.x + roll.width)
+      throw new Error('direct input test points must be within the roll');
+    dispatchEditorIntent(editor, {
+      type: 'pointer-down',
+      area: 'roll',
+      point: start,
+      pointerId: 34,
+      button: 'left',
+      modifiers: NO_MODIFIERS,
+    });
+    dispatchEditorIntent(editor, {
+      type: 'pointer-move',
+      point: end,
+      pointerId: 34,
+      modifiers: NO_MODIFIERS,
+    });
+    dispatchEditorIntent(editor, {
+      type: 'pointer-up',
+      point: end,
+      pointerId: 34,
+      modifiers: NO_MODIFIERS,
+    });
+
+    expect(editor.getSnapshot().editor.session.selection).toEqual([
+      ...beforeSelection,
+      'unused-selection-note',
+    ]);
+    expect(editor.getSnapshot().editor.project.notes).toHaveLength(4);
+    editor.dispose();
+  });
+
+  test('velocity background click clears selection while a curve drag preserves it', () => {
+    const editor = createRuntime({
+      selection: ['selection-first'] as NoteId[],
+      velocityLaneVisible: true,
+    });
+    const clearSelectionBinding: PointerBinding = {
+      context: 'velocity-background',
+      trigger: { kind: 'click', button: 'left' },
+      modifiers: [],
+      action: { kind: 'clear-selection' },
+    };
+    dispatchEditorIntent(editor, {
+      type: 'update-mouse',
+      patch: deepFreeze({
+        bindings: [...DEFAULT_APP_CONFIG.mouse.bindings, clearSelectionBinding],
+      }),
+    });
+    const lane = editor.getSnapshot().scene.velocity;
+    if (lane === null) throw new Error('velocity lane is not visible');
+    const clickPoint = { x: lane.area.x + 5, y: lane.area.y + 5 };
+    dispatchEditorIntent(editor, {
+      type: 'pointer-down',
+      area: 'velocity',
+      point: clickPoint,
+      pointerId: 35,
+      modifiers: NO_MODIFIERS,
+    });
+    dispatchEditorIntent(editor, {
+      type: 'pointer-up',
+      point: clickPoint,
+      pointerId: 35,
+      modifiers: NO_MODIFIERS,
+    });
+    expect(editor.getSnapshot().editor.session.selection).toEqual([]);
+
+    dispatchEditorIntent(editor, { type: 'shortcut', command: 'select-all' });
+    expect(editor.getSnapshot().editor.session.selection).toEqual([
+      'selection-first',
+      'selection-second',
+    ]);
+    const curveStart = { x: lane.area.x + 5, y: lane.area.y + 5 };
+    const curveEnd = { x: lane.area.x + 35, y: lane.area.y + 15 };
+    dispatchEditorIntent(editor, {
+      type: 'pointer-down',
+      area: 'velocity',
+      point: curveStart,
+      pointerId: 36,
+      modifiers: NO_MODIFIERS,
+    });
+    dispatchEditorIntent(editor, {
+      type: 'pointer-move',
+      point: curveEnd,
+      pointerId: 36,
+      modifiers: NO_MODIFIERS,
+    });
+    dispatchEditorIntent(editor, {
+      type: 'pointer-up',
+      point: curveEnd,
+      pointerId: 36,
+      modifiers: NO_MODIFIERS,
+    });
+    expect(editor.getSnapshot().editor.session.selection).toEqual([
+      'selection-first',
+      'selection-second',
+    ]);
+    editor.dispose();
+  });
+
   test('Ctrl-clicking the keyboard selects editable notes at that MIDI pitch and Shift adds them', () => {
     const editor = createRuntime();
     clickNote(editor, 'selection-second');

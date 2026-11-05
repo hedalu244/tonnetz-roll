@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 import type {
   MousePreferences,
   UserPreferences,
@@ -22,4 +22,10 @@ export async function installSavedMousePreferences(
     },
     { appPreferences: preferences, mousePreferences: mouse },
   );
+}
+
+export async function expectSavedMousePreferencesAccepted(
+  page: Page,
+): Promise<void> {
+  await expect(page.locator('.notice--warning')).toHaveCount(0);
 }

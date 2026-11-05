@@ -4,7 +4,10 @@ import {
   createDefaultAppConfig,
   createDefaultMousePreferences,
 } from '../../src/composition/defaults';
-import { installSavedMousePreferences } from './mouse-preferences';
+import {
+  expectSavedMousePreferencesAccepted,
+  installSavedMousePreferences,
+} from './mouse-preferences';
 
 function noteEditMidi(): Uint8Array {
   return smfBytes(
@@ -172,6 +175,7 @@ test('moves a note when dragging its left edge with left resizing disabled', asy
     editing: { ...mouse.editing, resizeLeftEnabled: false },
   });
   await page.goto('/');
+  await expectSavedMousePreferencesAccepted(page);
   const roll = await page.getByTestId('piano-roll-area').boundingBox();
   const row = await page.locator('.piano-row[data-midi="48"]').boundingBox();
   if (roll === null || row === null)
@@ -201,6 +205,7 @@ test('commits a single-note resize after the dragged right edge crosses the left
     editing: { ...mouse.editing, singleNoteResizeCrossing: 'reverse' },
   });
   await page.goto('/');
+  await expectSavedMousePreferencesAccepted(page);
   const roll = await page.getByTestId('piano-roll-area').boundingBox();
   const row = await page.locator('.piano-row[data-midi="48"]').boundingBox();
   if (roll === null || row === null)

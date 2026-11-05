@@ -95,6 +95,7 @@ export type NoteInputStart = Readonly<{
   pixelsPerTick: number;
   durationPolicy: DurationPolicy;
   headAfterInsert: HeadAfterInsert;
+  afterInputSelection: MousePreferences['editing']['afterInputSelection'];
   direction: 'forward' | 'both';
   pitchTracking: Readonly<{
     pitchAxis: PitchAxis;
@@ -112,6 +113,7 @@ export type MarqueeStart = Readonly<{
   pointerId: number;
   startPoint: Point;
   button: PointerButton;
+  selectionHit: MousePreferences['editing']['selectionHit'];
   baseSelection: readonly NoteId[];
   candidates: readonly MarqueeCandidate[];
   bounds: Rect;
@@ -129,6 +131,7 @@ export type TimeRangeStart = Readonly<{
   kind: 'time-range';
   pointerId: number;
   startPoint: Point;
+  selectionHit: MousePreferences['editing']['selectionHit'];
   baseSelection: readonly NoteId[];
   candidates: readonly TimeRangeCandidate[];
   bounds: Rect;
@@ -581,6 +584,7 @@ function snapshotMarqueeContext(
   return Object.freeze({
     ...context,
     startPoint: Object.freeze({ ...context.startPoint }),
+    selectionHit: context.selectionHit,
     baseSelection: Object.freeze([...context.baseSelection]),
     candidates: Object.freeze(
       context.candidates.map((candidate) =>
@@ -601,6 +605,7 @@ function snapshotTimeRangeContext(
   return Object.freeze({
     ...context,
     startPoint: Object.freeze({ ...context.startPoint }),
+    selectionHit: context.selectionHit,
     baseSelection: Object.freeze([...context.baseSelection]),
     candidates: Object.freeze(
       context.candidates.map((candidate) => Object.freeze({ ...candidate })),
@@ -700,6 +705,7 @@ function snapshotInputContext(
       snap: Object.freeze({ ...context.durationPolicy.snap }),
     }),
     pitchTracking,
+    afterInputSelection: context.afterInputSelection,
     options: Object.freeze({ ...context.options }),
   });
 }
@@ -844,7 +850,11 @@ function commitFor(
   const dragEnd =
     preview.direction === 'forward' ? (end as Tick) : preview.start;
   const after: EditSessionPatch = Object.freeze({
-    selection: 'affected',
+    ...(context.afterInputSelection === 'replace'
+      ? { selection: 'affected' as const }
+      : context.afterInputSelection === 'add'
+        ? { selection: 'add-affected' as const }
+        : {}),
     editHead:
       context.headAfterInsert === 'drag-start' ? context.anchor : dragEnd,
   });
@@ -1426,17 +1436,64 @@ function rectanglesOverlap(left: Rect, right: Rect): boolean {
   );
 }
 
+type SelectionRegion =
+  | Readonly<{ kind: 'rectangle'; rect: Rect }>
+  | Readonly<{ kind: 'time'; start: number; end: number }>;
+
+function selectionHitMatches(
+  mode: MousePreferences['editing']['selectionHit'],
+  region: SelectionRegion,
+  candidate: SelectionRegion,
+): boolean {
+  if (region.kind !== candidate.kind) return false;
+  if (region.kind === 'rectangle' && candidate.kind === 'rectangle') {
+    if (mode === 'intersect')
+      return rectanglesOverlap(region.rect, candidate.rect);
+    if (mode === 'contain')
+      return (
+        candidate.rect.x >= region.rect.x &&
+        candidate.rect.x + candidate.rect.width <=
+          region.rect.x + region.rect.width &&
+        candidate.rect.y >= region.rect.y &&
+        candidate.rect.y + candidate.rect.height <=
+          region.rect.y + region.rect.height
+      );
+    const onsetX = candidate.rect.x;
+    const onsetY = candidate.rect.y + candidate.rect.height / 2;
+    return (
+      onsetX >= region.rect.x &&
+      onsetX < region.rect.x + region.rect.width &&
+      onsetY >= region.rect.y &&
+      onsetY < region.rect.y + region.rect.height
+    );
+  }
+  if (region.kind === 'time' && candidate.kind === 'time') {
+    if (mode === 'intersect')
+      return candidate.start < region.end && candidate.end > region.start;
+    if (mode === 'contain')
+      return candidate.start >= region.start && candidate.end <= region.end;
+    return candidate.start >= region.start && candidate.start < region.end;
+  }
+  return false;
+}
+
 function marqueeSelection(
   context: MarqueeStart,
   rect: Rect,
   options: GestureOptions,
 ): readonly NoteId[] {
-  const intersecting = context.candidates
-    .filter(({ rect: candidateRect }) => rectanglesOverlap(rect, candidateRect))
+  const selectedCandidates = context.candidates
+    .filter(({ rect: candidateRect }) =>
+      selectionHitMatches(
+        context.selectionHit,
+        { kind: 'rectangle', rect },
+        { kind: 'rectangle', rect: candidateRect },
+      ),
+    )
     .map(({ id }) => id);
   if (options.selectionOperation === 'add') {
     const selected = [...context.baseSelection];
-    for (const id of intersecting) {
+    for (const id of selectedCandidates) {
       if (!selected.includes(id)) selected.push(id);
     }
     return Object.freeze(selected);
@@ -1445,17 +1502,17 @@ function marqueeSelection(
     options.selectionOperation === 'toggle' ||
     options.selectionOperation === 'remove'
   ) {
-    const intersectingIds = new Set(intersecting);
+    const intersectingIds = new Set(selectedCandidates);
     const selected = context.baseSelection.filter(
       (id) => !intersectingIds.has(id),
     );
     if (options.selectionOperation === 'toggle') {
-      for (const id of intersecting)
+      for (const id of selectedCandidates)
         if (!context.baseSelection.includes(id)) selected.push(id);
     }
     return Object.freeze(selected);
   }
-  return Object.freeze(intersecting);
+  return Object.freeze(selectedCandidates);
 }
 
 function moveMarquee(
@@ -1469,6 +1526,8 @@ function moveMarquee(
   if (previousRect === null && Math.hypot(dx, dy) <= context.dragThresholdPx)
     return Object.freeze({ rect: null, selection: context.baseSelection });
   const rect = marqueeRect(context, point);
+  if (rect.width === 0 || rect.height === 0)
+    return Object.freeze({ rect, selection: context.baseSelection });
   return Object.freeze({
     rect,
     selection: marqueeSelection(context, rect, options),
@@ -1504,8 +1563,16 @@ function moveTimeRange(
     context.originTick + (left - context.bounds.x) / context.pixelsPerTick;
   const endTick =
     context.originTick + (right - context.bounds.x) / context.pixelsPerTick;
+  if (right === left)
+    return Object.freeze({ rect, selection: context.baseSelection });
   const overlapping = context.candidates
-    .filter(({ start, end }) => start < endTick && end > startTick)
+    .filter(({ start, end }) =>
+      selectionHitMatches(
+        context.selectionHit,
+        { kind: 'time', start: startTick, end: endTick },
+        { kind: 'time', start, end },
+      ),
+    )
     .map(({ id }) => id);
   if (options.selectionOperation === 'replace')
     return Object.freeze({ rect, selection: Object.freeze(overlapping) });

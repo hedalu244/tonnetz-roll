@@ -48,6 +48,7 @@ function context(overrides: Partial<MarqueeStart> = {}): MarqueeStart {
     pointerId: 9,
     startPoint: { x: 10, y: 10 },
     button: 'right',
+    selectionHit: 'intersect',
     baseSelection: [ids.first],
     candidates: [
       { id: ids.first, rect: rects.first },
@@ -101,11 +102,13 @@ describe('C05 marquee gesture', () => {
     expect(marquee.state.context.options).toEqual(marqueeStart.options);
     expect(marquee.state.context.options).not.toBe(marqueeStart.options);
     expect(Object.isFrozen(marquee.state.context.options)).toBe(true);
+    expect(marquee.state.context.selectionHit).toBe(marqueeStart.selectionHit);
 
     const timeRangeStart: TimeRangeStart = deepFreeze({
       kind: 'time-range',
       pointerId: 9,
       startPoint: { x: 20, y: 20 },
+      selectionHit: 'intersect',
       baseSelection: [],
       candidates: [],
       bounds: { x: 0, y: 10, width: 100, height: 20 },
@@ -123,6 +126,9 @@ describe('C05 marquee gesture', () => {
     expect(timeRange.state.context.options).toEqual(timeRangeStart.options);
     expect(timeRange.state.context.options).not.toBe(timeRangeStart.options);
     expect(Object.isFrozen(timeRange.state.context.options)).toBe(true);
+    expect(timeRange.state.context.selectionHit).toBe(
+      timeRangeStart.selectionHit,
+    );
   });
 
   test('time-range selects overlapping time intervals, previews selection, and leaves the head alone', () => {
@@ -130,6 +136,7 @@ describe('C05 marquee gesture', () => {
       kind: 'time-range',
       pointerId: 9,
       startPoint: { x: 20, y: 20 },
+      selectionHit: 'intersect',
       baseSelection: [ids.outside],
       candidates: [
         { id: ids.first, start: tick(100), end: tick(200) },
@@ -239,6 +246,111 @@ describe('C05 marquee gesture', () => {
     expect(gestureSelection(moved.state)).toEqual([ids.first]);
   });
 
+  test('applies intersect, contain, and onset to note rectangles and time intervals', () => {
+    const candidates = [
+      { id: ids.first, rect: { x: 5, y: 20, width: 50, height: 10 } },
+      { id: ids.second, rect: { x: 20, y: 20, width: 10, height: 10 } },
+      { id: ids.edge, rect: { x: 0, y: 30, width: 20, height: 10 } },
+      { id: ids.outside, rect: { x: 50, y: 20, width: 10, height: 10 } },
+    ] as const;
+    const rectangleResults = (
+      selectionHit: MarqueeStart['selectionHit'],
+    ): readonly NoteId[] => {
+      const started = begin(
+        deepFreeze(
+          context({
+            startPoint: { x: 10, y: 10 },
+            selectionHit,
+            baseSelection: [],
+            candidates,
+          }),
+        ),
+      );
+      return (
+        gestureSelection(move(started.state, { x: 50, y: 50 }).state) ?? []
+      );
+    };
+
+    expect(rectangleResults('intersect')).toEqual([
+      ids.first,
+      ids.second,
+      ids.edge,
+    ]);
+    expect(rectangleResults('contain')).toEqual([ids.second]);
+    expect(rectangleResults('onset')).toEqual([ids.second]);
+    expect(rectangleResults('onset')).not.toContain(ids.outside);
+
+    const timeCandidates = [
+      { id: ids.first, start: tick(50), end: tick(350) },
+      { id: ids.second, start: tick(150), end: tick(200) },
+      { id: ids.edge, start: tick(90), end: tick(150) },
+      { id: ids.outside, start: tick(250), end: tick(350) },
+    ] as const;
+    const timeResults = (
+      selectionHit: TimeRangeStart['selectionHit'],
+    ): readonly NoteId[] => {
+      const started = begin(
+        deepFreeze({
+          kind: 'time-range' as const,
+          pointerId: 9,
+          startPoint: { x: 20, y: 20 },
+          selectionHit,
+          baseSelection: [],
+          candidates: timeCandidates,
+          bounds: { x: 10, y: 100, width: 100, height: 40 },
+          originTick: 90,
+          pixelsPerTick: 0.5,
+          dragThresholdPx: 4,
+          options: gestureOptions(),
+        }),
+      );
+      return (
+        gestureSelection(move(started.state, { x: 90, y: 80 }).state) ?? []
+      );
+    };
+
+    expect(timeResults('intersect')).toEqual([ids.first, ids.second, ids.edge]);
+    expect(timeResults('contain')).toEqual([ids.second]);
+    expect(timeResults('onset')).toEqual([ids.second]);
+    expect(timeResults('onset')).not.toContain(ids.outside);
+  });
+
+  test('zero-area marquee and zero-width time-range keep the start selection through end', () => {
+    const baseSelection = [ids.outside, ids.edge] as const;
+    const marqueeStart = deepFreeze(
+      context({
+        baseSelection,
+        candidates: [{ id: ids.first, rect: rects.first }],
+      }),
+    );
+    const marquee = begin(marqueeStart);
+    const marqueeMoved = move(marquee.state, { x: 40, y: 40 });
+    const marqueeCollapsed = move(marqueeMoved.state, { x: 40, y: 10 });
+    expect(gestureSelection(marqueeCollapsed.state)).toEqual(baseSelection);
+    const marqueeEnd = end(marqueeCollapsed.state, { x: 40, y: 10 });
+    expect(marqueeEnd.commit?.after.selection).toEqual(baseSelection);
+
+    const timeRangeStart: TimeRangeStart = deepFreeze({
+      kind: 'time-range',
+      pointerId: 9,
+      startPoint: { x: 20, y: 20 },
+      selectionHit: 'intersect',
+      baseSelection,
+      candidates: [{ id: ids.first, start: tick(100), end: tick(200) }],
+      bounds: { x: 10, y: 100, width: 100, height: 40 },
+      originTick: 90,
+      pixelsPerTick: 0.5,
+      dragThresholdPx: 4,
+      options: gestureOptions(),
+    });
+    const timeRange = begin(timeRangeStart);
+    const timeMoved = move(timeRange.state, { x: 90, y: 20 });
+    const timeCollapsed = move(timeMoved.state, { x: 20, y: 20 });
+    expect(gestureSelection(timeCollapsed.state)).toEqual(baseSelection);
+    const timeEnd = end(timeCollapsed.state, { x: 20, y: 20 });
+    expect(timeEnd.commit?.after.selection).toEqual(baseSelection);
+  });
+
   test('replaces, adds, and toggles selection using button and current modifiers', () => {
     const start = context({
       baseSelection: [ids.first, ids.second],
@@ -298,7 +410,7 @@ describe('C05 marquee gesture', () => {
       width: 1,
       height: 0,
     });
-    expect(gestureSelection(backInsideThreshold.state)).toEqual([]);
+    expect(gestureSelection(backInsideThreshold.state)).toEqual([ids.first]);
 
     const ended = end(
       backInsideThreshold.state,

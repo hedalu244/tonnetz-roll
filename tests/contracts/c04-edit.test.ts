@@ -501,6 +501,74 @@ describe('C04 edit and editor', () => {
     expect(redo(initial)).toBe(initial);
   });
 
+  test('add-affected keeps selection order, deduplicates, and restores through history', () => {
+    const project = deepFreeze(
+      createProject({
+        notes: [
+          ...createProject().notes,
+          note({ id: brandedId('note-2'), start: brandedTick(600) }),
+        ],
+      }),
+    );
+    const firstId = brandedId('note-1');
+    const secondId = brandedId('note-2');
+    const initial = createEditorState(
+      project,
+      deepFreeze(session({ selection: [secondId, firstId] })),
+    );
+    const inserted = note({
+      id: brandedId('add-affected-new'),
+      start: brandedTick(900),
+    });
+    const command = deepFreeze({
+      type: 'insert-notes' as const,
+      notes: [inserted],
+    });
+    const patch = deepFreeze({ selection: 'add-affected' as const });
+    const committed = commitEdit(initial, command, patch);
+
+    expect(committed.ok).toBe(true);
+    if (!committed.ok) return;
+    expect(committed.value.session.selection).toEqual([
+      secondId,
+      firstId,
+      inserted.id,
+    ]);
+    expect(undo(committed.value).session.selection).toEqual([
+      secondId,
+      firstId,
+    ]);
+    expect(redo(undo(committed.value)).session.selection).toEqual([
+      secondId,
+      firstId,
+      inserted.id,
+    ]);
+    expect(command).toEqual({ type: 'insert-notes', notes: [inserted] });
+    expect(patch).toEqual({ selection: 'add-affected' });
+
+    const duplicate = deepFreeze({
+      type: 'insert-notes' as const,
+      notes: [note({ id: brandedId('duplicate-note-1') })],
+    });
+    const priorSelection = createEditorState(
+      project,
+      deepFreeze(session({ selection: [secondId] })),
+    );
+    const duplicateCommit = commitEdit(priorSelection, duplicate, patch);
+    expect(
+      duplicateCommit.ok && duplicateCommit.value.session.selection,
+    ).toEqual([secondId, firstId]);
+
+    const alreadySelected = createEditorState(
+      project,
+      deepFreeze(session({ selection: [firstId] })),
+    );
+    const deduplicated = commitEdit(alreadySelected, duplicate, patch);
+    expect(deduplicated.ok && deduplicated.value.session.selection).toEqual([
+      firstId,
+    ]);
+  });
+
   test('set-tracks rejects invalid changes atomically', () => {
     const project = deepFreeze(createProject());
     const original = project.tracks[0]!;

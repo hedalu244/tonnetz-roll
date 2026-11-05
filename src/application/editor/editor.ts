@@ -13,7 +13,7 @@ export type {
 export type SceneSize = Readonly<{ width: number; height: number }>;
 
 export type EditSessionPatch = Readonly<{
-  selection?: 'affected' | readonly NoteId[];
+  selection?: 'affected' | 'add-affected' | readonly NoteId[];
   editHead?: Tick;
   editTrackId?: EditorSession['editTrackId'];
 }>;
@@ -118,6 +118,14 @@ export function commitEdit(
   let selection: readonly NoteId[];
   if (after.selection === 'affected') {
     selection = result.value.affectedIds;
+  } else if (after.selection === 'add-affected') {
+    const selected = state.session.selection.filter((id) =>
+      hasNote(result.value.project, id),
+    );
+    for (const id of result.value.affectedIds) {
+      if (!selected.includes(id)) selected.push(id);
+    }
+    selection = Object.freeze(selected);
   } else if (after.selection !== undefined) {
     selection = after.selection;
   } else {
