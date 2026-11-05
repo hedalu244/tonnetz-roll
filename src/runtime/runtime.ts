@@ -21,11 +21,7 @@ import type {
   EditorState,
   TrackView,
 } from '../application/editor';
-import {
-  buildViewGeometry,
-  createSceneBuilder,
-  hitTest,
-} from '../application/scene';
+import { buildViewGeometry, createSceneBuilder } from '../application/scene';
 import type { EditorScene, SceneSize } from '../application/scene';
 import {
   gestureLoopRange,
@@ -121,7 +117,7 @@ export function createEditor(
   let clipboard: readonly Note[] = Object.freeze([]);
   let pendingPasteUnlock: readonly TrackId[] | null = null;
   let pendingPasteNotes: readonly Note[] | null = null;
-  let rollPresses: readonly [NoteId | null, NoteId | null] = [null, null];
+  let contextMenu: AppSnapshot['contextMenu'] = null;
   let stepInput: StepInputState = emptyStepInputState();
   let midiDevices: readonly MidiDeviceInfo[] = Object.freeze([]);
   let midiDeviceId: string | null = null;
@@ -206,12 +202,6 @@ export function createEditor(
     },
     set midiConnectionOperation(value: number) {
       midiConnectionOperation = value;
-    },
-    get rollPresses() {
-      return rollPresses;
-    },
-    set rollPresses(value: readonly [NoteId | null, NoteId | null]) {
-      rollPresses = value;
     },
   };
   const context: EditorRuntimeContext = {
@@ -304,6 +294,15 @@ export function createEditor(
     handleAudition,
     viewportContext,
     mouse: () => settings.mouse,
+    openContextMenu(point, targetId): void {
+      contextMenu = Object.freeze({
+        point: Object.freeze({ ...point }),
+        targetId,
+      });
+    },
+    runShortcut(command): void {
+      shortcut({ type: 'shortcut', command });
+    },
   });
   stepInputActions = createStepInput(context, {
     getSnapshot: () => snapshot,
@@ -329,7 +328,11 @@ export function createEditor(
   }
 
   function isGestureActive(): boolean {
-    return gesture.status === 'active' || headScrub.status === 'active';
+    return (
+      gesture.status === 'active' ||
+      headScrub.status === 'active' ||
+      pointerActions.isNavigationActive()
+    );
   }
 
   function makeScene(): EditorScene {
@@ -419,6 +422,7 @@ export function createEditor(
       appearance: settings.appearance,
       keymap: settings.keymap,
       mouse: settings.mouse,
+      contextMenu,
       trackRows: trackRows(
         editor.project,
         editor.session,
@@ -475,8 +479,10 @@ export function createEditor(
     previousAppearance: AppSnapshot['appearance'],
     previousKeymap: AppSnapshot['keymap'],
     previousMouse: AppSnapshot['mouse'],
+    previousContextMenu: AppSnapshot['contextMenu'],
     previousGesture: GestureState,
     previousHeadScrub: HeadScrubState,
+    previousNavigationActive: boolean,
     previousSize: SceneSize,
     previousNotices: readonly Notice[],
     previousPlayback: ReturnType<typeof playback.comparisonState>,
@@ -494,8 +500,10 @@ export function createEditor(
       previousAppearance === settings.appearance &&
       previousKeymap === settings.keymap &&
       previousMouse === settings.mouse &&
+      previousContextMenu === contextMenu &&
       previousGesture === gesture &&
       previousHeadScrub === headScrub &&
+      previousNavigationActive === pointerActions.isNavigationActive() &&
       sameSize(previousSize, size) &&
       previousNotices === notices &&
       previousPlayback.transport === currentPlayback.transport &&
@@ -683,6 +691,7 @@ export function createEditor(
   function stopForReplacement(): void {
     if (gesture.status === 'active')
       applyGestureInput({ type: 'cancel', reason: 'window-blur' });
+    pointerActions.clearPress();
     cancelHeadScrub();
     stopAudition();
     playback.stopForReplacement();
@@ -717,9 +726,16 @@ export function createEditor(
   function shortcut(intent: Extract<EditorIntent, { type: 'shortcut' }>): void {
     const command = intent.command;
     if (headActions.isScrubbing() && command !== 'cancel') return;
-    if (headActions.handleShortcut(command)) return;
+    if (headActions.handleShortcut(command)) {
+      if (command === 'cancel') pointerActions.clearPress();
+      return;
+    }
     if (tracks.handleShortcut(command)) return;
-    if (noteCommands.handleShortcut(intent)) return;
+    if (noteCommands.handleShortcut(intent)) {
+      if (command === 'cancel') pointerActions.clearPress();
+      return;
+    }
+    if (command === 'cancel') pointerActions.clearPress();
 
     switch (command) {
       case 'save-project':
@@ -783,8 +799,10 @@ export function createEditor(
       const previousAppearance = settings.appearance;
       const previousKeymap = settings.keymap;
       const previousMouse = settings.mouse;
+      const previousContextMenu = contextMenu;
       const previousGesture = gesture;
       const previousHeadScrub = headScrub;
+      const previousNavigationActive = pointerActions.isNavigationActive();
       const previousSize = size;
       const previousNotices = notices;
       const previousPlayback = playback.comparisonState();
@@ -818,28 +836,25 @@ export function createEditor(
         case 'pointer-down':
           pointerActions.handleIntent(intent);
           break;
-        case 'select-note-at': {
-          const hit = hitTest(snapshot.scene, 'roll', intent.point);
-          if (
-            hit?.kind === 'note' &&
-            !editor.session.selection.includes(hit.id)
-          )
-            updateSession({ selection: [hit.id] });
+        case 'pointer-wheel':
+          pointerActions.handleIntent(intent);
           break;
-        }
+        case 'pointer-click-count':
+          pointerActions.handleIntent(intent);
+          break;
+        case 'close-context-menu':
+          contextMenu = null;
+          break;
         case 'open-dropped-file':
           requestDroppedFile(intent.name, intent.bytes);
           break;
-        case 'note-double-click':
+        case 'pointer-move':
+          headActions.handleIntent(intent);
           pointerActions.handleIntent(intent);
           break;
-        case 'pointer-move':
-          if (!headActions.handleIntent(intent))
-            pointerActions.handleIntent(intent);
-          break;
         case 'pointer-up':
-          if (!headActions.handleIntent(intent))
-            pointerActions.handleIntent(intent);
+          headActions.handleIntent(intent);
+          pointerActions.handleIntent(intent);
           break;
         case 'cancel-gesture':
           pointerActions.handleIntent(intent);
@@ -1013,8 +1028,10 @@ export function createEditor(
         previousAppearance,
         previousKeymap,
         previousMouse,
+        previousContextMenu,
         previousGesture,
         previousHeadScrub,
+        previousNavigationActive,
         previousSize,
         previousNotices,
         previousPlayback,
@@ -1034,6 +1051,7 @@ export function createEditor(
       autosave.dispose();
       if (gesture.status === 'active')
         applyGestureInput({ type: 'cancel', reason: 'window-blur' });
+      pointerActions.clearPress();
       cancelHeadScrub();
       clearStepInput();
       stopAudition();

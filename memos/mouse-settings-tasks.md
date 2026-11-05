@@ -16,9 +16,9 @@
 | --- | --- | --- | --- |
 | M01 | 設定DTO・既定値・割当解決・境界検証 | 完了 | `3e42c13`。Luna `/root/m01_mouse_config`。指摘修正後のtypecheck/lint・appearance 206件・interaction 137件、主担当の最終追加契約38件が通過。修正前の全体checkは契約907件・性質38件・build通過 |
 | M02 | runtimeの設定更新・公開・保存 | 完了 | `43dd3e9`。Luna `/root/m02_mouse_runtime`。typecheck/lint・runtime 276件、主担当の設定契約18件が通過 |
-| M03 | ジェスチャへの意味的な補助操作の接続 | 完了 | Luna `/root/m03_gesture_options`。typecheck/lint・interaction 144件・runtime 278件・指定E2E 25件。最終修正後の関連契約/性質80件を主担当も確認。Ctrl右矩形の反転選択の既存不具合も修正 |
-| M04A | 編集面の割当を実行するruntime | 未着手 | |
-| M04B | DOM入力・回数・メニュー・captureの接続 | 未着手 | |
+| M03 | ジェスチャへの意味的な補助操作の接続 | 完了 | `9e6e6b0`。Luna `/root/m03_gesture_options`。typecheck/lint・interaction 144件・runtime 278件・指定E2E 25件。最終修正後の関連契約/性質80件を主担当も確認。Ctrl右矩形の反転選択の既存不具合も修正 |
+| M04A | 編集面の割当を実行するruntimeと基本DOM接続 | 完了 | 本コミット。Luna `/root/m04a_pointer_runtime` → `/root/m04a_finish`。レビュー修正後、typecheck/lint・appearance 207件・interaction 144件・runtime 301件・編集E2E 55件通過。主担当のcheckも契約949件・性質38件・buildまで通過 |
+| M04B | 修飾キー更新・DOM入力の仕上げとブラウザ検証 | 未着手 | |
 | M05 | トラック操作の割当 | 未着手 | |
 | M06 | 入力方針と長さ・ベロシティの記憶 | 未着手 | |
 | M07 | 移動・リサイズ方針と端の当たり判定 | 未着手 | |
@@ -66,7 +66,7 @@ mouse全体と開始修飾の消費集合はruntimeの操作状態に保持す�
 
 `useEditorPointerInput` とruntimeのpointer経路を、UIによる生入力の正規化→Sceneの文脈→解決された操作へ変更する。中ボタン・右ボタンを固定で分岐しない。現在ある入力・選択・移動・端リサイズ・値ドラッグ・ヘッド・時間範囲・ループ・メニュー・パン・基本ズームへ接続する。設定可能な本体からのリサイズ・値ドラッグ、修飾キー付きのパン・ドラッグズームも実際に開始できるようにする。
 
-M04はruntimeの解決・実行とDOM接続を別セッションでレビューするためA/Bに分ける。Aではruntimeと公開intent/snapshot・C12を完成させ、既存UIから渡される基本経路を維持するための必須の型変更だけをUIへ反映する。新しいraw wheel・回数通知・menu状態はC12から実際に検証する。既存UIのwheel・中パン・メニュー・dblclick経路はBで置換するまで維持し、将来用の空分岐や無効なintentは追加しない。Aの時点でも既定操作のE2Eを通す。
+M04はA/Bの別セッションでレビューする。実装依存に合わせて境界を調整し、Aではruntimeと公開intent/snapshot・C12、およびraw wheel・回数通知・menu・captureの基本DOM接続まで完成させる。UIの旧wheel・中パン・メニュー・dblclick経路は同時に置換し、二重実行を残さない。DOMのline/page単位はCSSpxへ正規化し、line係数はcompositionの既定値から注入し、pageはXに可視幅・Yに可視高さを使う。Aの時点で既定操作のE2Eを通す。修飾キーのkeydown/up接続、局所UIとcaptureの仕上げ、3ボタンのブラウザ回数と変更割当のE2EはBに残す。
 
 開始点の場所、押下前の文脈を保つダブルクリック、クリックとドラッグの確定分離、buttons差分による追加ボタン取消と開始ボタンの解放、補助キーのkeydown/up、capture・失焦・ローカルUI優先を扱う。操作の中身の詳細方針は後続タスクで接続し、この段階では既存の既定挙動を保つ。対象のない操作を誤って別の操作へフォールバックさせない。C12と入力・選択・navigationのE2Eで既定と変更した割当を保証する。
 
@@ -80,7 +80,9 @@ M04はruntimeの解決・実行とDOM接続を別セッションでレビュー�
 
 ## M04B: DOM入力の接続
 
-M04Aのruntimeと公開型を使い、UI内の固定ボタン・修飾キー分岐によるwheel・中パン・メニュー・double-clickの実行を除く。UIは点・ボタン・buttons・4修飾・正規化したwheel・ブラウザの回数を送る。ボタン解放とcapture解放、追加入力での取消、modifier keydown/upによる同じ点の再評価、pointercancel・lostcapture・失焦、局所UI優先を仕上げる。Aの既存経路を残すための橋渡しがあれば削除し、二重実行を残さない。
+M04Aのruntimeと基本DOM接続を使い、modifier keydown/upによる同じ点の再評価と、ボタン解放・capture解放・追加入力での取消・pointercancel・lostcapture・失焦・局所UI優先を仕上げる。UIから点・ボタン・buttons・4修飾・正規化したwheel・ブラウザの回数が一度だけ送られることを確認する。旧経路の橋渡しが残れば削除し、二重実行を残さない。基本DOM接続をAへ移したことで、このタスクの完了条件やM04B後の停止範囲は変わらない。
+
+modifier更新は `useShortcuts` 等の既存キーボード経路の局所UI抑止を共有し、keydownとkeyupの両方で判定する。ジェスチャ中のAltによるブラウザメニュー抑止で早期returnする前にも、必要なraw modifier更新を届ける。CtrlとMetaは合成しない。ダイアログ・キー収集・入力欄・局所ポップアップに対する操作で背後のgestureを更新しない。
 
 3ボタンの回数とchordのイベント順を実ブラウザで確認する。既定と変更したボタン・補助・wheelの経路をE2Eで検証し、空白ダブルクリック後のノート保持、右クリックmenuと右ドラッグ非menu、開始ボタンを先に離すchord、別ボタン取消、入力欄・ダイアログ操作を含める。カスタム設定は保存データから注入し、試験専用のwindow APIや製品の隠し設定を追加しない。
 

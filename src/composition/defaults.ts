@@ -134,6 +134,7 @@ export const DEFAULT_MAX_PIXELS_PER_QUARTER = 1000 satisfies number;
 export const DEFAULT_ZOOM_BUTTON_FACTOR = 1.25 satisfies number;
 export const DEFAULT_ZOOM_WHEEL_BASE = 1.2 satisfies number;
 export const DEFAULT_ZOOM_WHEEL_DELTA = 100 satisfies number;
+export const DEFAULT_WHEEL_LINE_PX = 16 satisfies number;
 export const DEFAULT_PLAY_HEAD_PAGE_RATIO = 0.1 satisfies number;
 export const DEFAULT_AUTO_SCROLL_MARGIN_PX = 24 satisfies number;
 export const DEFAULT_AUTO_SCROLL_MAX_SPEED_PX_PER_FRAME = 16 satisfies number;
@@ -700,13 +701,17 @@ export function createDefaultMousePreferences(): MousePreferences {
     pointerBinding('note-left-edge', 'double-click', { kind: 'delete-note' }),
     pointerBinding('note-right-edge', 'double-click', { kind: 'delete-note' }),
     pointerBinding('time-axis', 'click', { kind: 'head-scrub' }),
+    pointerBinding('time-axis', 'click', { kind: 'none' }, ['ctrl']),
+    pointerBinding('time-axis', 'click', { kind: 'none' }, ['meta']),
     pointerBinding('time-axis', 'drag', { kind: 'head-scrub' }),
     pointerBinding('time-axis', 'drag', { kind: 'time-range' }, ['ctrl']),
     pointerBinding('time-axis', 'drag', { kind: 'time-range' }, ['meta']),
     pointerBinding('time-axis', 'drag', { kind: 'loop-range' }, [], 'right'),
     pointerBinding('time-axis', 'click', { kind: 'loop-clear' }, [], 'right'),
     pointerBinding('time-marker', 'click', { kind: 'head-scrub' }),
-    pointerBinding('time-marker', 'drag', { kind: 'head-scrub' }),
+    pointerBinding('time-marker', 'click', { kind: 'none' }, ['ctrl']),
+    pointerBinding('time-marker', 'click', { kind: 'none' }, ['meta']),
+    pointerBinding('time-marker', 'drag', { kind: 'none' }),
     pointerBinding('time-marker', 'drag', { kind: 'time-range' }, ['ctrl']),
     pointerBinding('time-marker', 'drag', { kind: 'time-range' }, ['meta']),
     pointerBinding('time-marker', 'drag', { kind: 'loop-range' }, [], 'right'),

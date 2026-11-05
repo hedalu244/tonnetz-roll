@@ -1,8 +1,8 @@
 import { memo } from 'react';
 import { createPortal } from 'react-dom';
 import type { CSSProperties } from 'react';
-import type { EditorIntent } from '../application/interaction';
-import type { OklchValue, ViewConfig } from '../application/config';
+import type { AppSnapshot, EditorIntent } from '../application/interaction';
+import type { OklchValue } from '../application/config';
 import { rulerMarkLabelRect } from '../application/scene';
 import type { EditorScene } from '../application/scene';
 import { ContextMenu } from './ContextMenu';
@@ -11,10 +11,10 @@ import { useEditorPointerInput } from './useEditorPointerInput';
 
 export type EditorViewProps = Readonly<{
   scene: EditorScene;
+  contextMenu: AppSnapshot['contextMenu'];
   gestureActive: boolean;
+  wheelLinePx: number;
   onIntent: (intent: EditorIntent) => void;
-  viewConfig: ViewConfig;
-  dragThresholdPx: number;
   selectionCount: number;
   canPaste: boolean;
 }>;
@@ -753,10 +753,10 @@ const HeadOverlay = memo(function HeadOverlay({
 
 export const EditorView = memo(function EditorView({
   scene,
+  contextMenu: editorContextMenu,
   gestureActive,
+  wheelLinePx,
   onIntent,
-  viewConfig,
-  dragThresholdPx,
   selectionCount,
   canPaste,
 }: EditorViewProps) {
@@ -764,11 +764,10 @@ export const EditorView = memo(function EditorView({
   const { svgRef, svgHandlers, contextMenu, closeContextMenu } =
     useEditorPointerInput({
       scene,
+      contextMenu: editorContextMenu,
       gestureActive,
+      wheelLinePx,
       onIntent,
-      zoomWheelBase: viewConfig.zoomWheelBase,
-      zoomWheelDelta: viewConfig.zoomWheelDelta,
-      dragThresholdPx,
     });
 
   return (

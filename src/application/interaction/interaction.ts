@@ -17,6 +17,7 @@ import type {
   GestureOptions,
   ResolvedAppearance,
   ShortcutCommand,
+  PointerButton,
 } from '../config';
 import { normalizeKeyChord, sameKeyChord } from '../config';
 import { sameNote } from '../../core/edit';
@@ -66,8 +67,7 @@ export type CancelReason =
   'escape' | 'pointer-cancel' | 'capture-lost' | 'window-blur' | 'right-button';
 
 export type GestureModifiers = import('../config').PointerModifiers;
-
-export type PointerButton = 'left' | 'right';
+export type { PointerButton } from '../config';
 
 export type NoteInputStart = Readonly<{
   kind: 'input';
@@ -308,22 +308,41 @@ export type EditorIntent =
       point: Point;
       pointerId: number;
       button: PointerButton;
+      buttons: number;
       modifiers: GestureModifiers;
     }>
   | Readonly<{
       type: 'pointer-move';
       pointerId: number;
       point: Point;
+      buttons: number;
       modifiers: GestureModifiers;
     }>
   | Readonly<{
       type: 'pointer-up';
       pointerId: number;
       point: Point;
+      buttons: number;
       modifiers: GestureModifiers;
     }>
-  | Readonly<{ type: 'select-note-at'; point: Point }>
-  | Readonly<{ type: 'note-double-click'; point: Point }>
+  | Readonly<{
+      type: 'pointer-wheel';
+      area: EditorArea;
+      point: Point;
+      deltaX: number;
+      deltaY: number;
+      modifiers: GestureModifiers;
+    }>
+  | Readonly<{
+      type: 'pointer-click-count';
+      area: EditorArea;
+      point: Point;
+      pointerId: number;
+      button: PointerButton;
+      detail: number;
+      modifiers: GestureModifiers;
+    }>
+  | Readonly<{ type: 'close-context-menu' }>
   | Readonly<{ type: 'cancel-gesture'; reason: CancelReason }>
   | Readonly<{ type: 'app-hidden' }>
   | Readonly<{ type: 'refresh-midi-devices' }>
@@ -400,6 +419,7 @@ export type AppSnapshot = Readonly<{
   appearance: ResolvedAppearance;
   keymap: Keymap;
   mouse: MousePreferences;
+  contextMenu: Readonly<{ point: Point; targetId: NoteId | null }> | null;
   gridRounded: boolean;
   gestureActive: boolean;
   playing: boolean;

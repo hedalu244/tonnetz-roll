@@ -35,7 +35,7 @@ const minorScales = SCALE_OPTIONS.filter(({ mode }) => mode === 'minor');
 export type AppProps = Readonly<{
   controller: EditorController;
   viewConfig: ViewConfig;
-  dragThresholdPx: number;
+  wheelLinePx: number;
   defaultPitchClassPreset: PitchClassPreset;
   pitchClassPresetParams: PitchClassPresetParams;
   appearancePresets: AppearanceProfiles;
@@ -48,7 +48,7 @@ export type AppProps = Readonly<{
 export function App({
   controller,
   viewConfig,
-  dragThresholdPx,
+  wheelLinePx,
   defaultPitchClassPreset,
   pitchClassPresetParams,
   appearancePresets,
@@ -915,10 +915,10 @@ export function App({
         <div className="editor-frame" ref={ref}>
           <EditorView
             scene={snapshot.scene}
+            contextMenu={snapshot.contextMenu}
             gestureActive={snapshot.gestureActive}
+            wheelLinePx={wheelLinePx}
             onIntent={onIntent}
-            viewConfig={viewConfig}
-            dragThresholdPx={dragThresholdPx}
             selectionCount={snapshot.editor.session.selection.length}
             canPaste={snapshot.canPaste}
           />

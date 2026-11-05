@@ -234,6 +234,116 @@ function velocityProject(starts: readonly number[]): Project {
 }
 
 describe('C12 note edit runtime', () => {
+  test('resolves a configured body drag to left resize', () => {
+    const project = noteProject();
+    const bindings = DEFAULT_APP_CONFIG.mouse.bindings
+      .filter(
+        (binding) =>
+          !(binding.context === 'note-body' && binding.trigger.kind === 'drag'),
+      )
+      .concat([
+        {
+          context: 'note-body',
+          trigger: { kind: 'drag', button: 'left' },
+          modifiers: [],
+          action: { kind: 'resize-left' },
+        },
+      ]);
+    const editor = runtime(project, [], {
+      config: {
+        ...DEFAULT_APP_CONFIG,
+        mouse: { ...DEFAULT_APP_CONFIG.mouse, bindings },
+      },
+    });
+    const point = center(rectangle(editor, 'move-me'));
+    const initialRect = rectangle(editor, 'move-me');
+    dispatchEditorIntent(editor, {
+      type: 'pointer-down',
+      area: 'roll',
+      point,
+      pointerId: 85,
+    });
+    dispatchEditorIntent(editor, {
+      type: 'pointer-move',
+      point: { x: point.x - 40, y: point.y },
+      pointerId: 85,
+    });
+    expect(editor.getSnapshot().gestureActive).toBe(true);
+    expect(editor.getSnapshot().scene.roll.previews[0]?.rect.x).toBeLessThan(
+      initialRect.x,
+    );
+    dispatchEditorIntent(editor, {
+      type: 'pointer-up',
+      point: { x: point.x - 40, y: point.y },
+      pointerId: 85,
+    });
+
+    const edited = editor
+      .getSnapshot()
+      .editor.project.notes.find(({ id }) => id === 'move-me');
+    if (edited === undefined) throw new Error('edited note is missing');
+    expect(edited.start).toBeLessThan(project.notes[0]!.start);
+    expect(edited.start + edited.duration).toBe(
+      project.notes[0]!.start + project.notes[0]!.duration,
+    );
+    editor.dispose();
+  });
+
+  test('resolves a configured body drag to velocity editing', () => {
+    const project = noteProject();
+    const bindings = DEFAULT_APP_CONFIG.mouse.bindings
+      .filter(
+        (binding) =>
+          !(binding.context === 'note-body' && binding.trigger.kind === 'drag'),
+      )
+      .concat([
+        {
+          context: 'note-body',
+          trigger: { kind: 'drag', button: 'left' },
+          modifiers: [],
+          action: { kind: 'velocity-drag' },
+        },
+      ]);
+    const run = (velocityLaneVisible: boolean) => {
+      const editor = runtime(project, [], {
+        session: {
+          ...createDefaultSession(project),
+          velocityLaneVisible,
+        },
+        config: {
+          ...DEFAULT_APP_CONFIG,
+          mouse: { ...DEFAULT_APP_CONFIG.mouse, bindings },
+        },
+      });
+      const point = center(rectangle(editor, 'move-me'));
+      dispatchEditorIntent(editor, {
+        type: 'pointer-down',
+        area: 'roll',
+        point,
+        pointerId: 86,
+      });
+      dispatchEditorIntent(editor, {
+        type: 'pointer-move',
+        point: { x: point.x, y: point.y - 20 },
+        pointerId: 86,
+      });
+      dispatchEditorIntent(editor, {
+        type: 'pointer-up',
+        point: { x: point.x, y: point.y - 20 },
+        pointerId: 86,
+      });
+      const velocity = editor
+        .getSnapshot()
+        .editor.project.notes.find(({ id }) => id === 'move-me')?.velocity;
+      editor.dispose();
+      return velocity;
+    };
+    const visibleVelocity = run(true);
+    const hiddenVelocity = run(false);
+    expect(visibleVelocity).not.toBe(96);
+    expect(hiddenVelocity).toBe(visibleVelocity);
+  });
+
   test('quantize, split, join, and track move each undo as one edit', () => {
     const base = noteProject();
     const firstId = required(makeNoteId('move-me'));
@@ -1242,8 +1352,35 @@ describe('C12 note edit runtime', () => {
       modifiers: NO_MODIFIERS,
     });
     dispatchEditorIntent(editor, {
-      type: 'note-double-click',
+      type: 'pointer-click-count',
+      area: 'roll',
       point,
+      pointerId: 12,
+      button: 'left',
+      detail: 1,
+      modifiers: NO_MODIFIERS,
+    });
+    dispatchEditorIntent(editor, {
+      type: 'pointer-down',
+      area: 'roll',
+      point,
+      pointerId: 12,
+      modifiers: NO_MODIFIERS,
+    });
+    dispatchEditorIntent(editor, {
+      type: 'pointer-up',
+      point,
+      pointerId: 12,
+      modifiers: NO_MODIFIERS,
+    });
+    dispatchEditorIntent(editor, {
+      type: 'pointer-click-count',
+      area: 'roll',
+      point,
+      pointerId: 12,
+      button: 'left',
+      detail: 2,
+      modifiers: NO_MODIFIERS,
     });
     expect(
       editor
@@ -1271,6 +1408,15 @@ describe('C12 note edit runtime', () => {
       pointerId: 13,
       modifiers: NO_MODIFIERS,
     });
+    dispatchEditorIntent(editor, {
+      type: 'pointer-click-count',
+      area: 'roll',
+      point: emptyPoint,
+      pointerId: 13,
+      button: 'left',
+      detail: 1,
+      modifiers: NO_MODIFIERS,
+    });
     const afterInput = editor.getSnapshot().editor.project.notes;
     const inputNote = afterInput.find(({ id }) => id !== 'other-track');
     if (inputNote === undefined)
@@ -1279,18 +1425,23 @@ describe('C12 note edit runtime', () => {
       type: 'pointer-down',
       area: 'roll',
       point: emptyPoint,
-      pointerId: 14,
+      pointerId: 13,
       modifiers: NO_MODIFIERS,
     });
     dispatchEditorIntent(editor, {
       type: 'pointer-up',
       point: emptyPoint,
-      pointerId: 14,
+      pointerId: 13,
       modifiers: NO_MODIFIERS,
     });
     dispatchEditorIntent(editor, {
-      type: 'note-double-click',
+      type: 'pointer-click-count',
+      area: 'roll',
       point: emptyPoint,
+      pointerId: 13,
+      button: 'left',
+      detail: 2,
+      modifiers: NO_MODIFIERS,
     });
     expect(
       editor

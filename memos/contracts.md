@@ -238,7 +238,7 @@ declare function planNoteOverlap(input: NoteOverlapInput): Result<NoteOverlapPla
 
 `PointerBindingInput` は開始文脈・トリガー・4つの生の修飾キー、wheelの場合は正規化済みの両deltaを持つ。`ResolvedPointerBinding` は操作、実際に採用したトリガー、消費した開始修飾キーを持ち、未割当はnullとなる。wheelの実行は採用したトリガーのsourceから入力成分を決め、Shift等のキー名から推測しない。`GestureOptionInput` はscope・生の修飾キー・消費済み集合・開始時の編集設定を持つ。`GestureOptions` は複製の有無、軸の方針、有効なスナップのON/OFF、選択演算を表す。未対応の入力は `InvalidPointerInput`、解決不能な競合は `ConflictingPointerBinding` とし、配列の順で選ばない。
 
-M03で `GestureInput` の生の `modifiers` を意味的な `options` へ置き換えた。4つの生フラグは設定DTOと同じ `PointerModifiers` を正本とし、runtimeで開始時の割当から補助を解決する。通常OFFでも一時snap ONが働き、押して開始した補助を解放すれば通常のsnapへ戻る。開始anchorは取り直さない。初回の軸は最初に閾値を超えた時点で保持し、後から初回固定を選んでも軸を取り直さない。入力の所有権、最後のmove欠落、二重end、最大1確定、取消時の無変更を保つ。入力方針、選択判定・選択後処理、単ノート反転・複数リサイズの方針、追加の音高軸と射影はM06以降の未実装計画である。開始操作の全面的な割当とDOMのmodifier keydown/up接続はM04A/Bで行う。
+M03で `GestureInput` の生の `modifiers` を意味的な `options` へ置き換えた。4つの生フラグは設定DTOと同じ `PointerModifiers` を正本とし、runtimeで開始時の割当から補助を解決する。通常OFFでも一時snap ONが働き、押して開始した補助を解放すれば通常のsnapへ戻る。開始anchorは取り直さない。初回の軸は最初に閾値を超えた時点で保持し、後から初回固定を選んでも軸を取り直さない。入力の所有権、最後のmove欠落、二重end、最大1確定、取消時の無変更を保つ。入力方針、選択判定・選択後処理、単ノート反転・複数リサイズの方針、追加の音高軸と射影はM06以降の未実装計画である。編集面の開始割当はM04Aで接続済み。DOMのmodifier keydown/up接続はM04Bで行う。
 
 `NoteOverlapInput` は変更前と主編集検証後のProject、補正を起こす変更済みID、主編集の全対象ID、補正方針を持つ。全対象IDによる保護は置換だけに使い、短縮では編集対象自身もNoteOnの時刻順で補正する。`NoteOverlapPlan` は短縮するノートと削除する既存IDを返し、ID・時刻を内部で生成しない。短縮は候補Projectの全NoteOnとIDを維持し、削除・分割を行わない。同時刻のNoteOnは両方を残す。Projectの音楽空間の相違や主対象の不在は `InvalidOverlapInput`、対象外音律は `UnsupportedPitchSpace` として拒否する。runtimeは主編集→補正の平らなcompoundを作り、`applyEdit` と `commitEdit` のシグネチャは変更せず、補正を含めて1回の原子的な確定にする。
 
@@ -516,7 +516,7 @@ UX改修でもC10の公開型・検証規則・保存形式は変更しない。
 
 P3BのC10では、キーの正規化と不正値、重複の除去、欠損と割当解除の区別、競合パッチの拒否、原子的な割当交換と競合キーだけの解除、コマンド単位/全体の既定値復帰、配色・一般設定の保持を保証する。
 
-**P3B追加のC10、未実装:** `ConfigPatch.mouse` の形と検証単位は[第8.7節](design.md#section-8-7)に従う。4修飾キーの全16状態で開始割当と補助を検証し、異なる効果へ解決される競合、未対応の場所・入力・操作、単クリックとダブルクリックの併用不能な編集は `ConflictingPointerBinding` または `InvalidValue` としてパッチ全体を拒否する。候補7の方向は `forward / both` だけを受理し、見送った方式や設定項目を受理しない。欠損補完、空配列、未知キー、非有限値、負の幅・0以下の感度、不正な列挙値、全体と単体の復帰、兄弟保持、深い不変性と同値更新を保証する。保存値は方針と割当だけとし、記憶値・追従の一時停止・DOMの状態を含めない。
+**P3B追加のC10、M01で実装済み:** `ConfigPatch.mouse` の形と検証単位は[第8.7節](design.md#section-8-7)に従う。4修飾キーの全16状態で開始割当と補助を検証し、異なる効果へ解決される競合、未対応の場所・入力・操作、単クリックとダブルクリックの併用不能な編集は `ConflictingPointerBinding` または `InvalidValue` としてパッチ全体を拒否する。候補7の方向は `forward / both` だけを受理し、見送った方式や設定項目を受理しない。欠損補完、空配列、未知キー、非有限値、負の幅・0以下の感度、不正な列挙値、全体と単体の復帰、兄弟保持、深い不変性と同値更新を保証する。保存値は方針と割当だけとし、記憶値・追従の一時停止・DOMの状態を含めない。
 
 <a id="section-7-11"></a>
 ### 7.11 MidiInputPort / step-input: 外部デバイスから入力する
@@ -573,7 +573,15 @@ P3Bでは、初期値と更新後のキーマップの公開、同値更新で�
 
 UX改修は `update-keymap` と `AppSnapshot.keymap` をそのまま使い、新しい公開APIを追加しない。UIのE2Eでは、入力・候補更新・取消・全体復帰の確認表示だけでは有効値と保存内容が変わらず、確定時だけ更新することを確認する。子モーダルによる一覧操作の遮断、起点へのフォーカス復帰、KeyChordごとの行表示と読みやすさ、単体復帰の競合確認と全体復帰の承認／取消、閉じた後の実行と再起動後の復元も検証する。
 
-**P3B追加のC06・C12・E2E計画、未実装:** `AppSnapshot.mouse` と `EditorIntent` の `update-mouse` を追加し、現在のAppConfigを唯一の有効値として公開・保存する。ポインタのintentは中ボタンとMetaを含む生の入力を受け、wheelとポインタ修飾キー更新の要求も追加する。実行する操作の解決をUIへ重ねない。snapshotには指定値を変えずに追従中／一時停止／OFFを区別する表示値を加える。記憶値はruntime内に保持する。更新をジェスチャ中に受けても進行中の設定は固定し、次の操作から新しい設定を使う。
+**P3B追加のC12、M02・M03で実装済み:** `AppSnapshot.mouse` と `EditorIntent` の `update-mouse` は現在のAppConfigを唯一の有効値として公開・保存する。同値更新の省略、他設定との交互更新と保存順、保存失敗後の継続、過去snapshotの不変、Project・履歴・音声予約の無変更を保証する。更新をジェスチャ中に受けても進行中のmouseと開始用修飾の消費集合は保持し、次の操作から新しい設定を使う。`GestureInput.options` はruntimeが生の4修飾キーから解決する。
+
+**M04Aで実装済みの入力接続:** `pointer-down` は `area / point / pointerId / button / buttons / modifiers`、`pointer-move` と `pointer-up` は `point / pointerId / buttons / modifiers` を受ける。buttonはleft/middle/right、buttonsはDOMのビット集合(left=1、right=2、middle=4)、modifiersは独立した4フラグである。`pointer-wheel` は `area / point / deltaX / deltaY / modifiers` を受け、deltaはUIでCSSpxへ換算する。`pointer-click-count` は `area / point / pointerId / button / detail / modifiers` を受け、click/auxclickのdetailだけを使う。旧 `select-note-at` と `note-double-click` は廃止した。
+
+`AppSnapshot.contextMenu` は `Readonly<{ point: Point; targetId: NoteId | null }> | null`。pointは編集面の座標で、UIが表示位置へ換算する。`close-context-menu` で閉じ、設定やProjectへ保存しない。snapshotの点は入力から複製して保持する。パン・ズームも `gestureActive` に含め、開始・終了を購読へ通知する。単発commandは既存のショートカット処理へ一度だけ渡す。
+
+クリックとドラッグの候補、mouse、消費修飾、選択、Sceneの文脈は押下時に保持する。閾値で別の候補へ切り替えるときは暫定inputを取消し、元の点からドラッグを始める。同じinputの継続ではIDとanchorを保つ。最後の移動が解放時だけ届く場合と、buttonsから開始ボタンの解放を検出した場合も同じ確定経路を使う。追加ボタンの取消はmoveからも解決し、残るボタンの解放を新しいクリックにしない。回数通知は両方のクリックが有効な場合だけ最初の押下の対象・設定でdouble-clickを解決し、重複通知から再実行しない。編集中のwheelは視点を変えない。DOMのmodifier keydown/upとブラウザ固有の回数・captureの最終検証はM04Bに残る。
+
+**M05以降のC06・C12・E2E計画、未実装:** snapshotには指定値を変えずに追従中／一時停止／OFFを区別する表示値を加える。記憶値はruntime内に保持する。
 
 C06では端の幅・左端無効の描画と当たり判定の一致、編集対象自身も含む短縮後のプレビュー、共有Yを確認する。C12では記憶の更新・取消・無変更・Project置き換え、保存版0の既存データの補完と復元、兄弟設定の連続保存、保存失敗後の編集継続、再生追従の再開条件、固定座標と累積スクロール、主編集と補正の失敗時の原子性・Undo/Redoを確認する。編集対象を短縮しても発行済みIDと主編集のヘッドを保ち、記憶には補正後の長さを使うことも保証する。設定変更は音声予約を変更せず、再生中の主編集と補正は1回の更新として扱う。
 

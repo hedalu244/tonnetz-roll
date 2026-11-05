@@ -5,7 +5,7 @@ import type {
   Notice,
   StepInputState,
 } from '../application/interaction';
-import type { Note, NoteId, Project, TrackId } from '../core/model';
+import type { Note, Project, TrackId } from '../core/model';
 import type { TimeAxis } from '../core/geometry';
 import type {
   AppConfig,
@@ -94,7 +94,6 @@ export type EditorRuntimeState = {
   midiDeviceId: string | null;
   midiRefreshOperation: number;
   midiConnectionOperation: number;
-  rollPresses: readonly [NoteId | null, NoteId | null];
 };
 
 export type EditorRuntimeContext = EditorContext & {

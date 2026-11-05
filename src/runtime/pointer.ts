@@ -4,6 +4,10 @@ import {
   scrollExtents,
   scrollPitch,
   scrollTime,
+  editorAreaLayout,
+  panTonnetz,
+  zoomPitch,
+  zoomTime,
 } from '../application/editor';
 import type {
   AppSnapshot,
@@ -29,9 +33,11 @@ import type {
   MousePreferences,
   PointerModifiers,
   PointerContext,
+  ResolvedPointerBinding,
+  ShortcutCommand,
 } from '../application/config';
 import { gestureMarquee, reduceGesture } from '../application/interaction';
-import type { EditorScene, Hit } from '../application/scene';
+import type { EditorArea, EditorScene, Hit } from '../application/scene';
 import { editableNoteRects, hitTest } from '../application/scene';
 import { representativeProjection, tickToX, xToTick } from '../core/geometry';
 import type { Point, Rect, SnapPolicy } from '../core/geometry';
@@ -59,6 +65,44 @@ type AutoScrollState = {
   cleanup: (() => void) | null;
 };
 
+type PointerPress = Readonly<{
+  pointerId: number;
+  area: EditorArea;
+  button: 'left' | 'middle' | 'right';
+  buttons: number;
+  cancelled: boolean;
+  dragged: boolean;
+  dragActionStarted: boolean;
+  dragCandidate: boolean;
+  point: Point;
+  lastPoint: Point;
+  scene: EditorScene;
+  hit: Hit | null;
+  context: PointerContext;
+  selection: readonly NoteId[];
+  mouse: MousePreferences;
+  modifiers: PointerModifiers;
+  click: ResolvedPointerBinding | null;
+  drag: ResolvedPointerBinding | null;
+}>;
+
+type DragZoomState = Readonly<{
+  pointerId: number;
+  startPoint: Point;
+  startViewport: AppSnapshot['editor']['session']['viewport'];
+  inputAxis: 'x' | 'y';
+  axis: 'time' | 'pitch';
+  started: boolean;
+}>;
+
+type DragPanState = Readonly<{
+  pointerId: number;
+  startPoint: Point;
+  lastPoint: Point;
+  axis: 'time' | 'pitch' | 'both' | 'tonnetz-x';
+  started: boolean;
+}>;
+
 type GestureActionInput =
   | Readonly<{
       type: 'move';
@@ -75,7 +119,10 @@ type GestureActionInput =
   | Extract<GestureInput, { type: 'cancel' }>;
 
 type PointerDependencies = Readonly<{
-  head: Pick<ReturnType<typeof createHead>, 'beginScrub' | 'moveHead'>;
+  head: Pick<
+    ReturnType<typeof createHead>,
+    'beginScrub' | 'moveHead' | 'moveScrub' | 'endScrub' | 'cancelHeadScrub'
+  >;
   notes: Pick<
     ReturnType<typeof createNoteCommands>,
     'noteEditTargets' | 'makeNoteIds'
@@ -86,6 +133,8 @@ type PointerDependencies = Readonly<{
   handleAudition(request: AuditionRequest | null): void;
   viewportContext(): Parameters<typeof scrollExtents>[1];
   mouse(): MousePreferences;
+  openContextMenu(point: Point, targetId: NoteId | null): void;
+  runShortcut(command: ShortcutCommand): void;
 }>;
 
 function gestureOptions(
@@ -134,10 +183,6 @@ function sameSelection(
     left.length === right.length &&
     left.every((id, index) => id === right[index])
   );
-}
-
-function controlEquivalent(modifiers: PointerModifiers): boolean {
-  return modifiers.ctrl || modifiers.meta;
 }
 
 function sameGesturePreview(left: GestureState, right: GestureState): boolean {
@@ -217,27 +262,19 @@ export function createPointer(
   marquee(): Rect | null;
   applyGestureInput(input: GestureActionInput): void;
   cancelGesture(reason: CancelReason): void;
+  clearPress(): void;
+  isNavigationActive(): boolean;
   handleIntent(intent: EditorIntent): boolean;
 }> {
   let autoScroll: AutoScrollState | null = null;
   let gestureMouse: MousePreferences | null = null;
   let consumedModifiers: readonly ModifierKey[] = Object.freeze([]);
   let gestureSnapEnabled = false;
-
-  function consumedFor(
-    target: PointerContext,
-    button: 'left' | 'right',
-    modifiers: PointerModifiers,
-  ): readonly ModifierKey[] {
-    const resolved = resolvePointerBinding(dependencies.mouse().bindings, {
-      context: target,
-      trigger: { kind: 'drag', button },
-      modifiers,
-    });
-    return resolved.ok && resolved.value !== null
-      ? resolved.value.consumedModifiers
-      : Object.freeze([]);
-  }
+  let pointerPress: PointerPress | null = null;
+  let releasedPress: PointerPress | null = null;
+  let previousClick: PointerPress | null = null;
+  let dragZoom: DragZoomState | null = null;
+  let dragPan: DragPanState | null = null;
 
   function marquee(): Rect | null {
     const rect = gestureMarquee(context.state.gesture);
@@ -381,8 +418,24 @@ export function createPointer(
   }
 
   function cancelGesture(reason: CancelReason): void {
+    const hadPress = pointerPress !== null;
     if (context.state.gesture.status === 'active')
       applyGestureInput({ type: 'cancel', reason });
+    pointerPress = null;
+    dragZoom = null;
+    dragPan = null;
+    if (hadPress) {
+      releasedPress = null;
+      previousClick = null;
+    }
+  }
+
+  function clearPress(): void {
+    pointerPress = null;
+    releasedPress = null;
+    previousClick = null;
+    dragZoom = null;
+    dragPan = null;
   }
 
   function runAutoScrollFrame(state: AutoScrollState): void {
@@ -494,6 +547,7 @@ export function createPointer(
     anchorOffsetPx: number,
     mousePreferences: MousePreferences,
     options: GestureOptions,
+    consumed: readonly ModifierKey[] = Object.freeze([]),
   ): void {
     const snap = snapPolicy('nearest');
     const clickDuration = gridCellAt(snap.grid, anchor);
@@ -516,7 +570,7 @@ export function createPointer(
     }
 
     gestureMouse = mousePreferences;
-    consumedModifiers = Object.freeze([]);
+    consumedModifiers = consumed;
     gestureSnapEnabled = context.editor.session.snapEnabled;
     const transition = reduceGesture(context.state.gesture, {
       type: 'begin',
@@ -567,40 +621,279 @@ export function createPointer(
     return result.value;
   }
 
+  function pointerContextFor(
+    area: EditorArea,
+    hit: Hit | null,
+  ): PointerContext {
+    if (hit?.kind === 'note')
+      return hit.zone === 'start'
+        ? 'note-left-edge'
+        : hit.zone === 'end'
+          ? 'note-right-edge'
+          : 'note-body';
+    if (hit?.kind === 'velocity-stem') return 'velocity-tip';
+    if (area === 'velocity') return 'velocity-background';
+    if (hit?.kind === 'timeline-mark') return 'time-marker';
+    if (hit?.kind === 'timeline' || area === 'ruler') return 'time-axis';
+    if (hit?.kind === 'key' || area === 'keyboard') return 'keyboard';
+    if (hit?.kind === 'tonnetz-node' || area === 'tonnetz')
+      return 'tonnetz-node';
+    return 'roll-empty';
+  }
+
+  function resolvePress(
+    intent: Extract<EditorIntent, { type: 'pointer-down' }>,
+    scene: EditorScene,
+    hit: Hit | null,
+  ): PointerPress {
+    const mouse = dependencies.mouse();
+    const contextTarget = pointerContextFor(intent.area, hit);
+    const clickResult = resolvePointerBinding(mouse.bindings, {
+      context: contextTarget,
+      trigger: { kind: 'click', button: intent.button },
+      modifiers: intent.modifiers,
+    });
+    const dragResult = resolvePointerBinding(mouse.bindings, {
+      context: contextTarget,
+      trigger: { kind: 'drag', button: intent.button },
+      modifiers: intent.modifiers,
+    });
+    const point = Object.freeze({ ...intent.point });
+    const press: PointerPress = Object.freeze({
+      pointerId: intent.pointerId,
+      area: intent.area,
+      button: intent.button,
+      buttons: intent.buttons,
+      cancelled: false,
+      dragged: false,
+      dragActionStarted: false,
+      dragCandidate: false,
+      point,
+      lastPoint: point,
+      scene,
+      hit,
+      context: contextTarget,
+      selection: Object.freeze([...context.editor.session.selection]),
+      mouse,
+      modifiers: Object.freeze({ ...intent.modifiers }),
+      click:
+        clickResult.ok && clickResult.value !== null ? clickResult.value : null,
+      drag:
+        dragResult.ok && dragResult.value !== null ? dragResult.value : null,
+    });
+    pointerPress = press;
+    return press;
+  }
+
+  function handleWheel(
+    intent: Extract<EditorIntent, { type: 'pointer-wheel' }>,
+  ): void {
+    if (context.isGestureActive()) return;
+    const scene = dependencies.getSnapshot().scene;
+    const hit = hitTest(scene, intent.area, intent.point);
+    const resolved = resolvePointerBinding(dependencies.mouse().bindings, {
+      context: pointerContextFor(intent.area, hit),
+      trigger: { kind: 'wheel' },
+      modifiers: intent.modifiers,
+      deltaX: intent.deltaX,
+      deltaY: intent.deltaY,
+    });
+    if (!resolved.ok || resolved.value === null) return;
+    const { action, trigger } = resolved.value;
+    if (trigger.kind !== 'wheel') return;
+    const source = trigger.source;
+    if (action.kind === 'none') return;
+    const deltaFor = (source: 'x' | 'y' | 'y-or-x' | 'xy'): number =>
+      source === 'x'
+        ? intent.deltaX
+        : source === 'y'
+          ? intent.deltaY
+          : source === 'y-or-x'
+            ? intent.deltaY === 0
+              ? intent.deltaX
+              : intent.deltaY
+            : 0;
+    const previous = context.editor.session.viewport;
+    const viewport = dependencies.viewportContext();
+    let result: ReturnType<typeof scrollTime>;
+    if (action.kind === 'pan') {
+      const axis = source === 'xy' ? 'both' : action.axis;
+      if (axis === 'time')
+        result = scrollTime(previous, viewport, deltaFor(source));
+      else if (axis === 'pitch')
+        result = scrollPitch(previous, viewport, deltaFor(source));
+      else if (axis === 'tonnetz-x')
+        result = panTonnetz(previous, -deltaFor(source));
+      else {
+        const horizontal = scrollTime(
+          previous,
+          viewport,
+          source === 'xy' ? intent.deltaX : deltaFor(source),
+        );
+        if (!horizontal.ok) {
+          context.addNotice(horizontal.error.message);
+          return;
+        }
+        result = scrollPitch(
+          horizontal.value,
+          viewport,
+          source === 'xy' ? intent.deltaY : deltaFor(source),
+        );
+      }
+    } else if (action.kind === 'zoom') {
+      const delta =
+        source === 'xy'
+          ? action.inputAxis === 'x'
+            ? intent.deltaX
+            : intent.deltaY
+          : deltaFor(source);
+      const factor =
+        context.initial.view.zoomWheelBase **
+        (-delta / context.initial.view.zoomWheelDelta);
+      result =
+        action.axis === 'time'
+          ? zoomTime(previous, viewport, factor, intent.point.x)
+          : zoomPitch(previous, viewport, factor, intent.point.y);
+    } else {
+      return;
+    }
+    if (!result.ok) context.addNotice(result.error.message);
+    else if (result.value !== previous)
+      context.updateSession({ viewport: result.value });
+  }
+
+  function updateDragZoom(point: Point): void {
+    const active = dragZoom;
+    if (active === null) return;
+    const distance = Math.hypot(
+      point.x - active.startPoint.x,
+      point.y - active.startPoint.y,
+    );
+    if (
+      distance <= context.initial.interaction.dragThresholdPx &&
+      !active.started
+    )
+      return;
+    dragZoom = Object.freeze({
+      ...active,
+      started: active.started || distance > 0,
+    });
+    const delta =
+      active.inputAxis === 'x'
+        ? point.x - active.startPoint.x
+        : point.y - active.startPoint.y;
+    const factor =
+      context.initial.view.zoomWheelBase **
+      (delta / context.initial.view.zoomWheelDelta);
+    const viewport = dependencies.viewportContext();
+    const result =
+      active.axis === 'time'
+        ? zoomTime(active.startViewport, viewport, factor, active.startPoint.x)
+        : zoomPitch(
+            active.startViewport,
+            viewport,
+            factor,
+            active.startPoint.y,
+          );
+    if (!result.ok) context.addNotice(result.error.message);
+    else context.updateSession({ viewport: result.value });
+  }
+
+  function updateDragPan(point: Point): void {
+    const active = dragPan;
+    if (active === null) return;
+    const distance = Math.hypot(
+      point.x - active.startPoint.x,
+      point.y - active.startPoint.y,
+    );
+    if (
+      distance <= context.initial.interaction.dragThresholdPx &&
+      !active.started
+    )
+      return;
+    const previousPoint = active.started ? active.lastPoint : active.startPoint;
+    dragPan = Object.freeze({ ...active, lastPoint: point, started: true });
+    const viewport = dependencies.viewportContext();
+    const dx = point.x - previousPoint.x;
+    const dy = point.y - previousPoint.y;
+    let result: ReturnType<typeof scrollTime>;
+    if (active.axis === 'tonnetz-x') {
+      result = panTonnetz(context.editor.session.viewport, dx);
+    } else {
+      const horizontal =
+        active.axis === 'pitch'
+          ? { ok: true as const, value: context.editor.session.viewport }
+          : scrollTime(context.editor.session.viewport, viewport, -dx);
+      if (!horizontal.ok) {
+        context.addNotice(horizontal.error.message);
+        return;
+      }
+      result =
+        active.axis === 'time'
+          ? horizontal
+          : scrollPitch(horizontal.value, viewport, -dy);
+    }
+    if (!result.ok) context.addNotice(result.error.message);
+    else if (result.value !== context.editor.session.viewport)
+      context.updateSession({ viewport: result.value });
+  }
+
   function beginNoteEdit(
     intent: Extract<EditorIntent, { type: 'pointer-down' }>,
     hit: Extract<Hit, { kind: 'note' }>,
     scene: EditorScene,
   ): void {
-    const currentSelection = context.editor.session.selection;
+    const press = pointerPress;
+    if (press === null || press.pointerId !== intent.pointerId) return;
+    const mousePreferences = press.mouse;
+    const clickAction = press.click?.action;
+    const dragAction = press.drag?.action;
+    if (clickAction?.kind === 'none' && dragAction?.kind === 'none') return;
+    const currentSelection = press.selection;
     const selected = currentSelection.includes(hit.id);
+    if (!selected && clickAction?.kind === 'select') {
+      const immediate =
+        clickAction.operation === 'replace'
+          ? [hit.id]
+          : clickAction.operation === 'add'
+            ? [...new Set([...currentSelection, hit.id])]
+            : currentSelection;
+      if (immediate !== currentSelection)
+        context.updateSession({ selection: immediate });
+    }
     const toggle = (selection: readonly NoteId[]): readonly NoteId[] =>
       selection.includes(hit.id)
         ? selection.filter((id) => id !== hit.id)
         : [...selection, hit.id];
     let clickSelection: readonly NoteId[] | null = null;
-    if (intent.modifiers.shift) {
-      context.updateSession({ selection: toggle(currentSelection) });
+    if (clickAction?.kind === 'select') {
+      const operation = clickAction.operation;
+      clickSelection =
+        operation === 'replace'
+          ? [hit.id]
+          : operation === 'add'
+            ? [...new Set([...currentSelection, hit.id])]
+            : operation === 'remove'
+              ? currentSelection.filter((id) => id !== hit.id)
+              : toggle(currentSelection);
+    } else if (
+      clickAction?.kind !== 'none' &&
+      clickAction !== undefined &&
+      dragAction?.kind === 'none'
+    ) {
       return;
     }
-    if (controlEquivalent(intent.modifiers)) {
-      clickSelection = toggle(currentSelection);
-    } else if (!selected) {
-      context.updateSession({ selection: [hit.id] });
-    } else if (currentSelection.length > 1) {
-      clickSelection = [hit.id];
+    if (dragAction?.kind === 'none') {
+      if (clickSelection !== null)
+        context.updateSession({ selection: clickSelection });
+      return;
     }
     const transform = scene.geometry.tonnetz;
     if (transform === null) {
       context.addNotice('現在の表示設定では音高の代表座標を求められません。');
       return;
     }
-    const targetIds =
-      controlEquivalent(intent.modifiers) && !selected
-        ? [hit.id]
-        : selected
-          ? currentSelection
-          : [hit.id];
+    const targetIds = selected ? currentSelection : [hit.id];
     const orderedIds = [hit.id, ...targetIds.filter((id) => id !== hit.id)];
     const targets = dependencies.notes.noteEditTargets(orderedIds);
     if (targets === null) return;
@@ -614,17 +907,23 @@ export function createPointer(
       return;
     }
     const kind =
-      hit.zone === 'start'
+      dragAction?.kind === 'resize-left'
         ? 'resize-start'
-        : hit.zone === 'end'
+        : dragAction?.kind === 'resize-right'
           ? 'resize-end'
-          : 'move';
+          : dragAction?.kind === 'move-note'
+            ? 'move'
+            : null;
+    if (dragAction?.kind === 'velocity-drag') {
+      beginVelocityEdit(intent, { kind: 'velocity-stem', id: hit.id }, scene);
+      return;
+    }
+    if (kind === null) return;
     const copyIds =
       kind === 'move' ? dependencies.notes.makeNoteIds(targets.length) : [];
     if (copyIds === null) return;
-    const mousePreferences = dependencies.mouse();
     gestureMouse = mousePreferences;
-    consumedModifiers = Object.freeze([]);
+    consumedModifiers = press.drag?.consumedModifiers ?? Object.freeze([]);
     gestureSnapEnabled = context.editor.session.snapEnabled;
     const gestureContext: NoteEditStart = Object.freeze({
       kind,
@@ -653,6 +952,7 @@ export function createPointer(
         kind === 'move' ? 'move' : 'resize',
         intent.modifiers,
         context.editor.session.snapEnabled,
+        consumedModifiers,
       ),
     });
     const transition = reduceGesture(context.state.gesture, {
@@ -683,8 +983,10 @@ export function createPointer(
       const note = notesById.get(id);
       return note === undefined ? [] : [note];
     });
-    const area = scene.velocity?.area;
-    if (targets.length === 0 || area === undefined) return;
+    const area =
+      scene.velocity?.area ??
+      editorAreaLayout(context.initial.view, context.size, true).velocity;
+    if (targets.length === 0 || area.height <= 0) return;
     const gestureContext: VelocityEditStart = Object.freeze({
       kind: 'velocity',
       pointerId: intent.pointerId,
@@ -728,9 +1030,182 @@ export function createPointer(
     }).state;
   }
 
+  function beginInput(
+    press: PointerPress,
+    binding: ResolvedPointerBinding,
+  ): void {
+    const hit = press.hit;
+    if (hit === null || binding.action.kind !== 'input-note') return;
+    if (
+      hit.kind !== 'tonnetz-node' &&
+      hit.kind !== 'key' &&
+      hit.kind !== 'roll-background'
+    )
+      return;
+    let pitch: LatticePitch | null;
+    let anchor = context.editor.session.editHead;
+    let anchorOffsetPx = 0;
+    const options = gestureOptions(
+      press.mouse,
+      'input',
+      press.modifiers,
+      context.editor.session.snapEnabled,
+      binding.consumedModifiers,
+    );
+    if (hit.kind === 'tonnetz-node') {
+      pitch = {
+        basisId: context.editor.project.space.basis.id,
+        coord: hit.coord,
+      };
+    } else if (hit.kind === 'key') {
+      pitch = pitchForMidi(press.scene, hit.midi);
+    } else {
+      pitch = pitchForMidi(press.scene, hit.midi);
+      anchor = xToTick(press.scene.geometry.timeAxis, hit.x, {
+        ...snapPolicy('floor'),
+        enabled: options.snap,
+      });
+      // ポインタとグリッド線の位置関係が見えているので、基準時刻から測る。
+      anchorOffsetPx = hit.x - tickToX(press.scene.geometry.timeAxis, anchor);
+    }
+    if (pitch === null) return;
+    beginGesture(
+      press.point,
+      press.pointerId,
+      pitch,
+      anchor,
+      context.editor.session.editTrackId,
+      press.scene,
+      anchorOffsetPx,
+      press.mouse,
+      options,
+      binding.consumedModifiers,
+    );
+  }
+
+  function beginDragCandidate(
+    press: PointerPress,
+    currentPoint: Point = press.point,
+  ): boolean {
+    const action = press.drag?.action;
+    if (action === undefined || action.kind === 'none') return false;
+    const intent: Extract<EditorIntent, { type: 'pointer-down' }> = {
+      type: 'pointer-down',
+      area: press.area,
+      point: press.point,
+      pointerId: press.pointerId,
+      button: press.button,
+      buttons: press.buttons,
+      modifiers: press.modifiers,
+    };
+    if (action.kind === 'input-note') {
+      const binding = press.drag;
+      if (binding === null) return false;
+      beginInput(press, binding);
+      return context.state.gesture.status === 'active';
+    }
+    if (
+      action.kind === 'head-scrub' &&
+      (press.hit?.kind === 'timeline' || press.hit?.kind === 'timeline-mark')
+    ) {
+      dependencies.head.beginScrub(
+        press.pointerId,
+        press.point.x,
+        press.scene,
+        { left: 1, middle: 4, right: 2 }[press.button],
+      );
+      if (currentPoint.x !== press.point.x)
+        dependencies.head.moveScrub(press.pointerId, currentPoint.x);
+      return true;
+    }
+    if (
+      press.area === 'roll' &&
+      press.hit?.kind === 'note' &&
+      (action.kind === 'move-note' ||
+        action.kind === 'resize-left' ||
+        action.kind === 'resize-right' ||
+        action.kind === 'velocity-drag')
+    ) {
+      beginNoteEdit(intent, press.hit, press.scene);
+      return true;
+    }
+    if (press.area === 'ruler' && action.kind === 'loop-range') {
+      beginLoopRange(press.point, press.pointerId, press.scene);
+      return true;
+    }
+    if (press.area === 'ruler' && action.kind === 'time-range') {
+      beginTimeRange(press);
+      return true;
+    }
+    if (press.area === 'roll' && action.kind === 'marquee') {
+      beginMarquee(press);
+      return true;
+    }
+    if (press.area === 'velocity' && action.kind === 'velocity-drag') {
+      if (press.hit?.kind !== 'velocity-stem') return false;
+      beginVelocityEdit(intent, press.hit, press.scene);
+      return true;
+    }
+    if (press.area === 'velocity' && action.kind === 'velocity-curve') {
+      beginVelocityCurve(intent, press.scene);
+      return true;
+    }
+    return action.kind === 'pan' || action.kind === 'zoom';
+  }
+
+  function switchToDragCandidate(
+    press: PointerPress,
+    currentPoint: Point,
+  ): PointerPress {
+    const sameInput =
+      press.click?.action.kind === 'input-note' &&
+      press.drag?.action.kind === 'input-note';
+    const cancelHeadClick =
+      press.click?.action.kind === 'head-scrub' &&
+      press.drag?.action.kind !== 'head-scrub';
+    if (!press.dragged || sameInput || press.dragActionStarted) return press;
+    if (
+      context.state.gesture.status === 'active' &&
+      context.state.gesture.kind === 'input'
+    )
+      applyGestureInput({ type: 'cancel', reason: 'pointer-cancel' });
+    else if (cancelHeadClick) dependencies.head.cancelHeadScrub();
+    const started = beginDragCandidate(press, currentPoint);
+    return Object.freeze({ ...press, dragActionStarted: started });
+  }
+
   function pointerDown(
     intent: Extract<EditorIntent, { type: 'pointer-down' }>,
   ): void {
+    if (pointerPress?.cancelled) {
+      if (intent.buttons !== { left: 1, right: 2, middle: 4 }[intent.button])
+        return;
+      pointerPress = null;
+    }
+    if (pointerPress !== null) {
+      if (
+        pointerPress.pointerId === intent.pointerId &&
+        (intent.buttons & ~pointerPress.buttons) !== 0
+      ) {
+        const activeBinding = resolvePointerBinding(
+          pointerPress.mouse.bindings,
+          {
+            context: 'active-gesture',
+            trigger: { kind: 'press', button: intent.button },
+            modifiers: intent.modifiers,
+          },
+        );
+        pointerPress = Object.freeze({
+          ...pointerPress,
+          buttons: intent.buttons,
+        });
+        if (activeBinding.ok && activeBinding.value?.action.kind === 'cancel') {
+          cancelGesture('right-button');
+          dependencies.head.cancelHeadScrub();
+        }
+      }
+      return;
+    }
     if (context.isGestureActive()) return;
     const scene = dependencies.getSnapshot().scene;
     const bounds = scene.geometry.layout.roll;
@@ -739,34 +1214,91 @@ export function createPointer(
       intent.point.x < bounds.x + bounds.width &&
       intent.point.y >= bounds.y &&
       intent.point.y < bounds.y + bounds.height;
-    if (intent.button === 'right') {
-      if (intent.area === 'ruler')
-        beginLoopRange(intent.point, intent.pointerId, scene);
-      if (intent.area === 'roll' && inRoll)
-        beginMarquee(
-          intent.point,
-          intent.pointerId,
-          'right',
-          scene,
-          intent.modifiers,
-        );
-      return;
-    }
-    if (intent.area === 'ruler' && controlEquivalent(intent.modifiers)) {
-      beginTimeRange(intent.point, intent.pointerId, scene, intent.modifiers);
-      return;
-    }
     const hit = hitTest(scene, intent.area, intent.point);
-    if (intent.area === 'velocity') {
-      if (hit?.kind === 'velocity-stem') beginVelocityEdit(intent, hit, scene);
-      else beginVelocityCurve(intent, scene);
+    const press = resolvePress(intent, scene, hit);
+    const dragAction = press.drag?.action;
+    if (press.drag?.action.kind === 'zoom') {
+      dragZoom = Object.freeze({
+        pointerId: intent.pointerId,
+        startPoint: intent.point,
+        startViewport: context.editor.session.viewport,
+        inputAxis:
+          press.drag.action.inputAxis ??
+          (press.drag.action.axis === 'time' ? 'x' : 'y'),
+        axis: press.drag.action.axis,
+        started: false,
+      });
+      pointerPress = Object.freeze({ ...press, dragActionStarted: true });
+    }
+    if (press.drag?.action.kind === 'pan') {
+      dragPan = Object.freeze({
+        pointerId: intent.pointerId,
+        startPoint: intent.point,
+        lastPoint: intent.point,
+        axis: press.drag.action.axis,
+        started: false,
+      });
+      pointerPress = Object.freeze({ ...press, dragActionStarted: true });
+    }
+    const activePress = pointerPress ?? press;
+    if (press.click?.action.kind === 'input-note') {
+      beginInput(press, press.click);
       return;
     }
-    if (intent.area === 'roll' && inRoll) {
-      context.state.rollPresses = Object.freeze([
-        context.state.rollPresses[1],
-        hit?.kind === 'note' ? hit.id : null,
-      ]);
+    if (dragAction?.kind === 'input-note') {
+      beginInput(press, press.drag!);
+      pointerPress = Object.freeze({
+        ...activePress,
+        dragActionStarted: true,
+        dragCandidate: true,
+      });
+      return;
+    }
+    if (
+      intent.area === 'roll' &&
+      hit?.kind === 'note' &&
+      (dragAction?.kind === 'move-note' ||
+        dragAction?.kind === 'resize-left' ||
+        dragAction?.kind === 'resize-right' ||
+        dragAction?.kind === 'velocity-drag')
+    ) {
+      beginNoteEdit(intent, hit, scene);
+      if (context.state.gesture.status === 'active')
+        pointerPress = Object.freeze({
+          ...activePress,
+          dragActionStarted: true,
+        });
+      return;
+    }
+    if (intent.area === 'ruler' && dragAction?.kind === 'loop-range') {
+      beginLoopRange(intent.point, intent.pointerId, scene);
+      pointerPress = Object.freeze({ ...activePress, dragActionStarted: true });
+      return;
+    }
+    if (intent.area === 'roll' && inRoll && dragAction?.kind === 'marquee') {
+      beginMarquee(press);
+      pointerPress = Object.freeze({ ...activePress, dragActionStarted: true });
+      return;
+    }
+    if (intent.area === 'ruler' && dragAction?.kind === 'time-range') {
+      beginTimeRange(press);
+      pointerPress = Object.freeze({ ...activePress, dragActionStarted: true });
+      return;
+    }
+    if (intent.area === 'velocity') {
+      const action = press.drag?.action;
+      if (action?.kind === 'velocity-drag') {
+        if (hit?.kind === 'velocity-stem')
+          beginVelocityEdit(intent, hit, scene);
+      } else if (action?.kind === 'velocity-curve') {
+        beginVelocityCurve(intent, scene);
+      }
+      if (context.state.gesture.status === 'active')
+        pointerPress = Object.freeze({
+          ...activePress,
+          dragActionStarted: true,
+        });
+      return;
     }
     if (intent.area === 'tonnetz' && scene.geometry.tonnetz === null) {
       context.addNotice(
@@ -774,121 +1306,50 @@ export function createPointer(
       );
       return;
     }
-    if (
-      intent.area === 'roll' &&
-      inRoll &&
-      controlEquivalent(intent.modifiers) &&
-      (hit === null || hit.kind === 'roll-background')
-    ) {
-      beginMarquee(
-        intent.point,
-        intent.pointerId,
-        'left',
-        scene,
-        intent.modifiers,
-      );
-      return;
-    }
     if (hit === null) return;
 
-    if (
-      intent.area === 'keyboard' &&
-      hit.kind === 'key' &&
-      controlEquivalent(intent.modifiers)
-    ) {
-      const matching = context.editor.project.notes.flatMap((note) => {
-        const track = dependencies.tracks.trackOf(note.trackId);
-        if (
-          track === undefined ||
-          !isTrackEditable(context.editor.session, track)
-        )
-          return [];
-        const midi = pitchToMidi(
-          context.editor.project.space,
-          note.pitch,
-          context.initial.midiReference,
-        );
-        return midi.ok && midi.value === hit.midi ? [note.id] : [];
-      });
-      context.updateSession({
-        selection: intent.modifiers.shift
-          ? [...new Set([...context.editor.session.selection, ...matching])]
-          : matching,
-      });
-      return;
-    }
-
     if (hit.kind === 'note') {
-      beginNoteEdit(intent, hit, scene);
       return;
     }
-    if (hit.kind === 'timeline-mark') {
-      dependencies.head.moveHead(hit.tick);
-      return;
-    }
+    if (hit.kind === 'timeline-mark') return;
     if (hit.kind === 'timeline') {
-      dependencies.head.beginScrub(intent.pointerId, hit.x, scene);
+      if (
+        press.click?.action.kind === 'head-scrub' &&
+        dragAction?.kind === 'head-scrub'
+      )
+        dependencies.head.beginScrub(
+          intent.pointerId,
+          hit.x,
+          scene,
+          { left: 1, middle: 4, right: 2 }[intent.button],
+        );
+      if (
+        press.click?.action.kind === 'head-scrub' &&
+        dragAction?.kind === 'head-scrub' &&
+        context.state.headScrub.status === 'active'
+      )
+        pointerPress = Object.freeze({
+          ...activePress,
+          dragActionStarted: true,
+        });
       return;
     }
     if (hit.kind === 'velocity-stem') return;
-
-    let pitch: LatticePitch | null;
-    let anchor = context.editor.session.editHead;
-    let anchorOffsetPx = 0;
-    const mousePreferences = dependencies.mouse();
-    const inputOptions = gestureOptions(
-      mousePreferences,
-      'input',
-      intent.modifiers,
-      context.editor.session.snapEnabled,
-    );
-    if (hit.kind === 'tonnetz-node') {
-      pitch = {
-        basisId: context.editor.project.space.basis.id,
-        coord: hit.coord,
-      };
-    } else if (hit.kind === 'key') {
-      pitch = pitchForMidi(scene, hit.midi);
-    } else {
-      pitch = pitchForMidi(scene, hit.midi);
-      anchor = xToTick(scene.geometry.timeAxis, hit.x, {
-        ...snapPolicy('floor'),
-        enabled: inputOptions.snap,
-      });
-      // ポインタとグリッド線の位置関係が見えているので、基準時刻から測る。
-      anchorOffsetPx = hit.x - tickToX(scene.geometry.timeAxis, anchor);
-    }
-    if (pitch === null) return;
-    beginGesture(
-      intent.point,
-      intent.pointerId,
-      pitch,
-      anchor,
-      context.editor.session.editTrackId,
-      scene,
-      anchorOffsetPx,
-      mousePreferences,
-      inputOptions,
-    );
   }
 
-  function beginMarquee(
-    point: Point,
-    pointerId: number,
-    button: 'left' | 'right',
-    scene: EditorScene,
-    modifiers: GestureModifiers,
-  ): void {
-    const mousePreferences = dependencies.mouse();
+  function beginMarquee(press: PointerPress): void {
+    const point = press.point;
+    const pointerId = press.pointerId;
+    const mousePreferences = press.mouse;
     gestureMouse = mousePreferences;
-    consumedModifiers = consumedFor('roll-empty', button, modifiers);
+    consumedModifiers = press.drag?.consumedModifiers ?? Object.freeze([]);
     gestureSnapEnabled = context.editor.session.snapEnabled;
     const extent = scrollExtents(
       context.editor.session.viewport,
       dependencies.viewportContext(),
     );
-    const timeScale = scene.geometry.timeAxis.pixelsPerTick;
-    const visibleBounds = scene.geometry.layout.roll;
+    const timeScale = press.scene.geometry.timeAxis.pixelsPerTick;
+    const visibleBounds = press.scene.geometry.layout.roll;
     const bounds = extent.ok
       ? Object.freeze({
           x:
@@ -905,8 +1366,8 @@ export function createPointer(
         kind: 'marquee',
         pointerId,
         startPoint: point,
-        button,
-        baseSelection: context.editor.session.selection,
+        button: press.button,
+        baseSelection: press.selection,
         candidates: editableNoteRects({
           project: context.editor.project,
           session: context.editor.session,
@@ -919,31 +1380,29 @@ export function createPointer(
         options: gestureOptions(
           mousePreferences,
           'marquee',
-          modifiers,
+          press.modifiers,
           context.editor.session.snapEnabled,
           consumedModifiers,
         ),
       },
     }).state;
-    startAutoScroll(pointerId, point, modifiers);
+    startAutoScroll(pointerId, point, press.modifiers);
   }
 
-  function beginTimeRange(
-    point: Point,
-    pointerId: number,
-    scene: EditorScene,
-    modifiers: GestureModifiers,
-  ): void {
-    const mousePreferences = dependencies.mouse();
+  function beginTimeRange(press: PointerPress): void {
+    const point = press.point;
+    const pointerId = press.pointerId;
+    const scene = press.scene;
+    const mousePreferences = press.mouse;
     gestureMouse = mousePreferences;
-    consumedModifiers = consumedFor('time-axis', 'left', modifiers);
+    consumedModifiers = press.drag?.consumedModifiers ?? Object.freeze([]);
     gestureSnapEnabled = context.editor.session.snapEnabled;
     const bounds = scene.geometry.layout.roll;
     const gestureContext: TimeRangeStart = Object.freeze({
       kind: 'time-range',
       pointerId,
       startPoint: point,
-      baseSelection: context.editor.session.selection,
+      baseSelection: press.selection,
       candidates: Object.freeze(
         context.editor.project.notes.flatMap((note) => {
           const track = dependencies.tracks.trackOf(note.trackId);
@@ -966,7 +1425,7 @@ export function createPointer(
       options: gestureOptions(
         mousePreferences,
         'time-range',
-        modifiers,
+        press.modifiers,
         context.editor.session.snapEnabled,
         consumedModifiers,
       ),
@@ -997,27 +1456,348 @@ export function createPointer(
     }).state;
   }
 
-  function noteDoubleClick(point: Point): void {
-    const [previous, latest] = context.state.rollPresses;
-    context.state.rollPresses = Object.freeze([null, null]);
-    if (previous === null || previous !== latest) return;
-    const hit = hitTest(dependencies.getSnapshot().scene, 'roll', point);
-    if (hit?.kind !== 'note' || hit.id !== latest) return;
-    const result = commitEdit(
-      context.editor,
-      { type: 'delete-notes', ids: Object.freeze([hit.id]) },
-      { selection: Object.freeze([]) },
+  function executeResolvedAction(
+    binding: ResolvedPointerBinding,
+    press: PointerPress,
+  ): void {
+    const action = binding.action;
+    const hit = press.hit;
+    const targetId = hit?.kind === 'note' ? hit.id : null;
+    if (action.kind === 'delete-note' && targetId !== null) {
+      const result = commitEdit(
+        context.editor,
+        { type: 'delete-notes', ids: Object.freeze([targetId]) },
+        { selection: Object.freeze([]) },
+      );
+      if (result.ok) context.editor = result.value;
+      else context.addNotice(result.error.message);
+      return;
+    }
+    if (action.kind === 'menu') {
+      if (
+        targetId !== null &&
+        !context.editor.session.selection.includes(targetId)
+      )
+        context.updateSession({ selection: [targetId] });
+      dependencies.openContextMenu(press.point, targetId);
+      return;
+    }
+    if (action.kind === 'command') {
+      dependencies.runShortcut(action.command);
+      return;
+    }
+    if (action.kind === 'clear-selection') {
+      context.updateSession({ selection: Object.freeze([]) });
+      return;
+    }
+    if (action.kind === 'select') {
+      const selection = press.selection;
+      const targetNote =
+        targetId === null
+          ? undefined
+          : context.editor.project.notes.find(({ id }) => id === targetId);
+      const targetTrack =
+        targetNote === undefined
+          ? undefined
+          : dependencies.tracks.trackOf(targetNote.trackId);
+      const targets =
+        targetId !== null
+          ? targetTrack !== undefined &&
+            isTrackEditable(context.editor.session, targetTrack)
+            ? [targetId]
+            : []
+          : hit?.kind === 'key'
+            ? context.editor.project.notes.flatMap((note) => {
+                const track = dependencies.tracks.trackOf(note.trackId);
+                if (
+                  track === undefined ||
+                  !isTrackEditable(context.editor.session, track)
+                )
+                  return [];
+                const midi = pitchToMidi(
+                  context.editor.project.space,
+                  note.pitch,
+                  context.initial.midiReference,
+                );
+                return midi.ok && midi.value === hit.midi ? [note.id] : [];
+              })
+            : hit?.kind === 'tonnetz-node'
+              ? context.editor.project.notes.flatMap((note) => {
+                  const track = dependencies.tracks.trackOf(note.trackId);
+                  if (
+                    track === undefined ||
+                    !isTrackEditable(context.editor.session, track)
+                  )
+                    return [];
+                  const midi = pitchToMidi(
+                    context.editor.project.space,
+                    note.pitch,
+                    context.initial.midiReference,
+                  );
+                  return midi.ok && midi.value === hit.midi ? [note.id] : [];
+                })
+              : [];
+      const targetSet = new Set(targets);
+      const next =
+        action.operation === 'replace'
+          ? targets
+          : action.operation === 'add'
+            ? [...new Set([...selection, ...targets])]
+            : action.operation === 'remove'
+              ? selection.filter((id) => !targetSet.has(id))
+              : [
+                  ...selection.filter((id) => !targetSet.has(id)),
+                  ...targets.filter((id) => !selection.includes(id)),
+                ];
+      context.updateSession({ selection: Object.freeze(next) });
+      return;
+    }
+    if (action.kind === 'head-scrub') {
+      if (hit?.kind === 'timeline-mark') dependencies.head.moveHead(hit.tick);
+      else if (hit?.kind === 'timeline')
+        dependencies.head.moveHead(
+          xToTick(press.scene.geometry.timeAxis, hit.x, snapPolicy('nearest')),
+        );
+      return;
+    }
+    if (action.kind === 'loop-clear') {
+      context.updateSession({ loop: null });
+      return;
+    }
+    if (action.kind !== 'input-note') return;
+    let pitch: LatticePitch | null = null;
+    let anchor = context.editor.session.editHead;
+    let anchorOffsetPx = 0;
+    const options = gestureOptions(
+      press.mouse,
+      'input',
+      press.modifiers,
+      context.editor.session.snapEnabled,
+      binding.consumedModifiers,
     );
-    if (result.ok) context.editor = result.value;
-    else context.addNotice(result.error.message);
+    if (hit?.kind === 'tonnetz-node') {
+      pitch = {
+        basisId: context.editor.project.space.basis.id,
+        coord: hit.coord,
+      };
+    } else if (hit?.kind === 'key') {
+      pitch = pitchForMidi(press.scene, hit.midi);
+    } else if (hit?.kind === 'roll-background') {
+      pitch = pitchForMidi(press.scene, hit.midi);
+      anchor = xToTick(press.scene.geometry.timeAxis, hit.x, {
+        ...snapPolicy('floor'),
+        enabled: options.snap,
+      });
+      anchorOffsetPx = hit.x - tickToX(press.scene.geometry.timeAxis, anchor);
+    }
+    if (pitch === null) return;
+    beginGesture(
+      press.point,
+      press.pointerId,
+      pitch,
+      anchor,
+      context.editor.session.editTrackId,
+      press.scene,
+      anchorOffsetPx,
+      press.mouse,
+      options,
+      binding.consumedModifiers,
+    );
+    applyGestureInput({
+      type: 'end',
+      pointerId: press.pointerId,
+      point: press.point,
+      modifiers: press.modifiers,
+    });
+  }
+
+  function handleClickCount(
+    intent: Extract<EditorIntent, { type: 'pointer-click-count' }>,
+  ): void {
+    if (!Number.isInteger(intent.detail) || intent.detail < 1) return;
+    const released = releasedPress;
+    releasedPress = null;
+    const validRelease =
+      released !== null &&
+      !released.cancelled &&
+      !released.dragged &&
+      released.pointerId === intent.pointerId &&
+      released.button === intent.button;
+    if (intent.detail % 2 === 1) {
+      previousClick = validRelease ? released : null;
+      return;
+    }
+    const first = previousClick;
+    previousClick = null;
+    if (
+      !validRelease ||
+      released === null ||
+      first === null ||
+      first.pointerId !== released.pointerId ||
+      first.button !== released.button
+    )
+      return;
+    const resolved = resolvePointerBinding(first.mouse.bindings, {
+      context: first.context,
+      trigger: { kind: 'double-click', button: first.button },
+      modifiers: first.modifiers,
+    });
+    if (!resolved.ok || resolved.value === null) return;
+    executeResolvedAction(resolved.value, first);
   }
 
   function handleIntent(intent: EditorIntent): boolean {
+    if (intent.type === 'pointer-click-count') {
+      handleClickCount(intent);
+      return true;
+    }
+    if (intent.type === 'pointer-wheel') {
+      handleWheel(intent);
+      return true;
+    }
     if (intent.type === 'pointer-down') {
       pointerDown(intent);
       return true;
     }
     if (intent.type === 'pointer-move') {
+      if (pointerPress !== null) {
+        if (pointerPress.pointerId !== intent.pointerId) return true;
+        const press = pointerPress;
+        if (press.cancelled) {
+          if (intent.buttons === 0) pointerPress = null;
+          else
+            pointerPress = Object.freeze({
+              ...press,
+              buttons: intent.buttons,
+              lastPoint: Object.freeze({ ...intent.point }),
+            });
+          return true;
+        }
+        const addedButtons = intent.buttons & ~press.buttons;
+        if (addedButtons !== 0) {
+          for (const [mask, button] of [
+            [1, 'left'],
+            [2, 'right'],
+            [4, 'middle'],
+          ] as const) {
+            if ((addedButtons & mask) === 0) continue;
+            const activeBinding = resolvePointerBinding(press.mouse.bindings, {
+              context: 'active-gesture',
+              trigger: { kind: 'press', button },
+              modifiers: intent.modifiers,
+            });
+            if (
+              activeBinding.ok &&
+              activeBinding.value?.action.kind === 'cancel'
+            ) {
+              cancelGesture('right-button');
+              dependencies.head.cancelHeadScrub();
+              pointerPress = Object.freeze({
+                ...press,
+                buttons: intent.buttons,
+                lastPoint: Object.freeze({ ...intent.point }),
+                cancelled: true,
+              });
+              return true;
+            }
+          }
+          pointerPress = Object.freeze({
+            ...press,
+            buttons: intent.buttons,
+            lastPoint: Object.freeze({ ...intent.point }),
+          });
+        }
+        const ownerMask = { left: 1, right: 2, middle: 4 }[press.button];
+        if (
+          (press.buttons & ownerMask) !== 0 &&
+          (intent.buttons & ownerMask) === 0
+        ) {
+          pointerPress = Object.freeze({
+            ...press,
+            buttons: intent.buttons,
+            lastPoint: Object.freeze({ ...intent.point }),
+            dragged:
+              press.dragged ||
+              Math.hypot(
+                intent.point.x - press.point.x,
+                intent.point.y - press.point.y,
+              ) > context.initial.interaction.dragThresholdPx,
+          });
+          if (
+            !press.dragged &&
+            pointerPress.dragged &&
+            press.click?.action.kind === 'input-note' &&
+            press.drag?.action.kind === 'input-note'
+          )
+            consumedModifiers = press.drag.consumedModifiers;
+          pointerPress = switchToDragCandidate(pointerPress, intent.point);
+          if (pointerPress.dragCandidate && !pointerPress.dragged) {
+            if (context.state.gesture.status === 'active')
+              applyGestureInput({ type: 'cancel', reason: 'pointer-cancel' });
+            pointerPress = Object.freeze({
+              ...pointerPress,
+              dragCandidate: false,
+            });
+          }
+          if (
+            context.state.headScrub.status === 'active' &&
+            context.state.headScrub.pointerId === intent.pointerId &&
+            (intent.buttons &
+              { left: 1, middle: 4, right: 2 }[press.button]) ===
+              0
+          )
+            dependencies.head.endScrub(intent.pointerId, intent.point.x);
+          return handleIntent({
+            type: 'pointer-up',
+            pointerId: intent.pointerId,
+            point: intent.point,
+            buttons: intent.buttons,
+            modifiers: intent.modifiers,
+          });
+        }
+        pointerPress = Object.freeze({
+          ...press,
+          buttons: intent.buttons,
+          lastPoint: Object.freeze({ ...intent.point }),
+          dragged:
+            press.dragged ||
+            Math.hypot(
+              intent.point.x - press.point.x,
+              intent.point.y - press.point.y,
+            ) > context.initial.interaction.dragThresholdPx,
+        });
+        if (
+          !press.dragged &&
+          pointerPress.dragged &&
+          press.click?.action.kind === 'input-note' &&
+          press.drag?.action.kind === 'input-note'
+        )
+          consumedModifiers = press.drag.consumedModifiers;
+        pointerPress = switchToDragCandidate(pointerPress, intent.point);
+        if (dragZoom?.pointerId === intent.pointerId) {
+          if (pointerPress.dragged)
+            consumedModifiers =
+              pointerPress.drag?.consumedModifiers ?? Object.freeze([]);
+          if (
+            pointerPress.dragged &&
+            context.state.gesture.status === 'active' &&
+            context.state.gesture.kind === 'input'
+          )
+            applyGestureInput({ type: 'cancel', reason: 'pointer-cancel' });
+          updateDragZoom(intent.point);
+          return true;
+        }
+        if (dragPan?.pointerId === intent.pointerId) {
+          if (
+            pointerPress.dragged &&
+            context.state.gesture.status === 'active' &&
+            context.state.gesture.kind === 'input'
+          )
+            applyGestureInput({ type: 'cancel', reason: 'pointer-cancel' });
+          updateDragPan(intent.point);
+          return true;
+        }
+      }
       applyGestureInput({
         type: 'move',
         pointerId: intent.pointerId,
@@ -1027,24 +1807,151 @@ export function createPointer(
       return true;
     }
     if (intent.type === 'pointer-up') {
+      if (pointerPress !== null && pointerPress.pointerId !== intent.pointerId)
+        return true;
+      if (pointerPress?.cancelled) {
+        if (intent.buttons === 0) pointerPress = null;
+        else
+          pointerPress = Object.freeze({
+            ...pointerPress,
+            buttons: intent.buttons,
+          });
+        return true;
+      }
+      if (pointerPress !== null) {
+        const ownerMask = {
+          left: 1,
+          right: 2,
+          middle: 4,
+        }[pointerPress.button];
+        if ((intent.buttons & ownerMask) !== 0) {
+          pointerPress = Object.freeze({
+            ...pointerPress,
+            buttons: intent.buttons,
+          });
+          return true;
+        }
+      }
+      if (pointerPress !== null) {
+        pointerPress = Object.freeze({
+          ...pointerPress,
+          lastPoint: Object.freeze({ ...intent.point }),
+          dragged:
+            pointerPress.dragged ||
+            Math.hypot(
+              intent.point.x - pointerPress.point.x,
+              intent.point.y - pointerPress.point.y,
+            ) > context.initial.interaction.dragThresholdPx,
+        });
+      }
+      const beforeSwitch = pointerPress;
+      if (pointerPress !== null)
+        pointerPress = switchToDragCandidate(pointerPress, intent.point);
+      if (
+        beforeSwitch !== null &&
+        pointerPress !== null &&
+        !beforeSwitch.dragActionStarted &&
+        pointerPress.dragActionStarted &&
+        pointerPress.drag?.action.kind === 'head-scrub' &&
+        intent.buttons === 0
+      )
+        dependencies.head.endScrub(pointerPress.pointerId, intent.point.x);
+      if (pointerPress?.dragCandidate && !pointerPress.dragged) {
+        if (context.state.gesture.status === 'active')
+          applyGestureInput({ type: 'cancel', reason: 'pointer-cancel' });
+        pointerPress = Object.freeze({ ...pointerPress, dragCandidate: false });
+      }
+      const released = pointerPress;
+      if (
+        released?.dragged &&
+        released.click?.action.kind === 'input-note' &&
+        released.drag?.action.kind === 'input-note'
+      )
+        consumedModifiers = released.drag.consumedModifiers;
+      releasedPress = null;
+      if (dragZoom?.pointerId === intent.pointerId) {
+        if (
+          released?.dragged &&
+          context.state.gesture.status === 'active' &&
+          context.state.gesture.kind === 'input'
+        )
+          applyGestureInput({ type: 'cancel', reason: 'pointer-cancel' });
+        updateDragZoom(intent.point);
+        dragZoom = null;
+      }
+      if (dragPan?.pointerId === intent.pointerId) {
+        if (
+          pointerPress?.dragged &&
+          context.state.gesture.status === 'active' &&
+          context.state.gesture.kind === 'input'
+        )
+          applyGestureInput({ type: 'cancel', reason: 'pointer-cancel' });
+        updateDragPan(intent.point);
+        dragPan = null;
+      }
       applyGestureInput({
         type: 'end',
         pointerId: intent.pointerId,
         point: intent.point,
         modifiers: intent.modifiers,
       });
+      if (
+        released !== null &&
+        intent.buttons === 0 &&
+        !released.cancelled &&
+        !released.dragged
+      ) {
+        releasedPress = released;
+        const action = released.click?.action;
+        const targetId = released.hit?.kind === 'note' ? released.hit.id : null;
+        if (action?.kind === 'menu') {
+          if (
+            targetId !== null &&
+            !context.editor.session.selection.includes(targetId)
+          )
+            context.updateSession({ selection: [targetId] });
+          dependencies.openContextMenu(intent.point, targetId);
+        } else if (action?.kind === 'clear-selection') {
+          context.updateSession({ selection: Object.freeze([]) });
+        } else if (action?.kind === 'delete-note' && targetId !== null) {
+          const result = commitEdit(
+            context.editor,
+            { type: 'delete-notes', ids: Object.freeze([targetId]) },
+            { selection: Object.freeze([]) },
+          );
+          if (result.ok) context.editor = result.value;
+          else context.addNotice(result.error.message);
+        } else if (action?.kind === 'command') {
+          pointerPress = null;
+          dependencies.runShortcut(action.command);
+        } else if (
+          action?.kind === 'loop-clear' ||
+          action?.kind === 'head-scrub' ||
+          action?.kind === 'select'
+        ) {
+          if (released.click !== null)
+            executeResolvedAction(released.click, released);
+        }
+      }
+      pointerPress =
+        pointerPress !== null && intent.buttons !== 0
+          ? Object.freeze({
+              ...pointerPress,
+              buttons: intent.buttons,
+              lastPoint: Object.freeze({ ...intent.point }),
+              cancelled: true,
+            })
+          : null;
       return true;
     }
     if (intent.type === 'cancel-gesture') {
       cancelGesture(intent.reason);
+      pointerPress = null;
       return true;
     }
     if (intent.type === 'app-hidden') {
       cancelGesture('window-blur');
-      return true;
-    }
-    if (intent.type === 'note-double-click') {
-      noteDoubleClick(intent.point);
+      clearPress();
       return true;
     }
     return false;
@@ -1054,6 +1961,8 @@ export function createPointer(
     marquee,
     applyGestureInput,
     cancelGesture,
+    clearPress,
+    isNavigationActive: () => dragPan !== null || dragZoom !== null,
     handleIntent,
   });
 }

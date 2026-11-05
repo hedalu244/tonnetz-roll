@@ -28,6 +28,7 @@ import {
   DEFAULT_APPEARANCE_UI_RANGES,
   createAppearanceProfiles,
   DEFAULT_AUTOSAVE_DELAY_MS,
+  DEFAULT_WHEEL_LINE_PX,
   createDefaultKeymap,
 } from './defaults';
 import './styles.css';
@@ -117,7 +118,7 @@ async function startApplication(): Promise<void> {
       <App
         controller={controller}
         viewConfig={view}
-        dragThresholdPx={interaction.dragThresholdPx}
+        wheelLinePx={DEFAULT_WHEEL_LINE_PX}
         pitchClassPresetParams={DEFAULT_PITCH_CLASS_PRESET_PARAMS}
         defaultPitchClassPreset={DEFAULT_PITCH_CLASS_PRESET}
         appearancePresets={createAppearanceProfiles()}

@@ -29,13 +29,20 @@ export function createHead(
   cancelHeadScrub(): void;
   moveScrub(pointerId: number, x: number): boolean;
   endScrub(pointerId: number, x: number): boolean;
-  beginScrub(pointerId: number, hitX: number, scene: EditorScene): void;
+  beginScrub(
+    pointerId: number,
+    hitX: number,
+    scene: EditorScene,
+    ownerMask?: number,
+  ): void;
   moveHead(head: Tick): void;
   revealHead(head: Tick): void;
   pagePlaybackHead(head: Tick): void;
   handleIntent(intent: EditorIntent): boolean;
   handleShortcut(command: string): boolean;
 }> {
+  let scrubOwnerMask = 1;
+
   function updateHead(head: Tick): void {
     context.updateSession({ editHead: head });
   }
@@ -78,6 +85,7 @@ export function createHead(
     }).state;
     context.state.headScrubAxis = null;
     context.state.headScrubBounds = null;
+    scrubOwnerMask = 1;
     return true;
   }
 
@@ -97,6 +105,7 @@ export function createHead(
     context.state.headScrub = transition.state;
     context.state.headScrubAxis = null;
     context.state.headScrubBounds = null;
+    scrubOwnerMask = 1;
     if (transition.restoreHead !== null) updateHead(transition.restoreHead);
   }
 
@@ -104,6 +113,7 @@ export function createHead(
     pointerId: number,
     hitX: number,
     scene: EditorScene,
+    ownerMask = 1,
   ): void {
     context.state.headScrub = reduceHeadScrub(context.state.headScrub, {
       type: 'begin',
@@ -111,6 +121,7 @@ export function createHead(
       originHead: context.editor.session.editHead,
     }).state;
     if (!isScrubbing()) return;
+    scrubOwnerMask = ownerMask;
     context.state.headScrubAxis = scene.geometry.timeAxis;
     context.state.headScrubBounds = Object.freeze({
       left: scene.geometry.layout.roll.x,
@@ -173,10 +184,24 @@ export function createHead(
   }
 
   function handleIntent(intent: EditorIntent): boolean {
-    if (intent.type === 'pointer-move')
+    if (intent.type === 'pointer-move') {
+      if (
+        context.state.headScrub.status === 'active' &&
+        context.state.headScrub.pointerId === intent.pointerId &&
+        (intent.buttons & scrubOwnerMask) === 0
+      )
+        return endScrub(intent.pointerId, intent.point.x);
       return moveScrub(intent.pointerId, intent.point.x);
-    if (intent.type === 'pointer-up')
+    }
+    if (intent.type === 'pointer-up') {
+      if (
+        context.state.headScrub.status === 'active' &&
+        context.state.headScrub.pointerId === intent.pointerId &&
+        (intent.buttons & scrubOwnerMask) !== 0
+      )
+        return false;
       return endScrub(intent.pointerId, intent.point.x);
+    }
     if (intent.type === 'cancel-gesture' || intent.type === 'app-hidden') {
       if (!isScrubbing()) return false;
       cancelHeadScrub();

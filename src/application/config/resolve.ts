@@ -467,11 +467,20 @@ function mouseFrom(
             (mutatingClickKinds.has(clickAction.kind) ||
               (clickAction.kind === 'command' &&
                 mutatingCommands.has(clickAction.command)));
+          const requiresImmediateRelease =
+            clickAction?.kind === 'menu' ||
+            (clickAction?.kind === 'command' &&
+              ['save-project', 'save-project-as', 'open-project'].includes(
+                clickAction.command,
+              ));
           const doubleHasAction =
             doubleAction !== null &&
             doubleAction !== undefined &&
             doubleAction.kind !== 'none';
-          if (mutatesProjectOrTrack && doubleHasAction) {
+          if (
+            (mutatesProjectOrTrack || requiresImmediateRelease) &&
+            doubleHasAction
+          ) {
             conflict = true;
             conflictDetail = `${single.context}:click/double-click:${mask}`;
           }

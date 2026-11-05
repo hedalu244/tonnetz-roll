@@ -474,7 +474,7 @@ describe('C12 selection runtime', () => {
     editor.dispose();
   });
 
-  test('right click alone leaves selection, history, and head unchanged', () => {
+  test('right click selects its menu target without changing history or head', () => {
     const editor = createRuntime();
     clickNote(editor, 'selection-first');
     const before = editor.getSnapshot();
@@ -495,7 +495,7 @@ describe('C12 selection runtime', () => {
     });
 
     expect(editor.getSnapshot().editor.session.selection).toEqual([
-      'selection-first',
+      'selection-second',
     ]);
     expect(editor.getSnapshot().editor.history).toBe(before.editor.history);
     expect(editor.getSnapshot().editor.session.editHead).toBe(

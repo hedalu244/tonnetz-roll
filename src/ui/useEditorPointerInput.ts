@@ -1,20 +1,34 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import type { PointerEvent, SVGProps } from 'react';
 import type {
+  AppSnapshot,
   EditorIntent,
   GestureModifiers,
 } from '../application/interaction';
+import type { PointerButton } from '../application/config';
 import { hitTest } from '../application/scene';
 import type { EditorArea, EditorScene } from '../application/scene';
 
 type Point = Readonly<{ x: number; y: number }>;
+type PointerRecord = Readonly<{
+  point: Point;
+  buttons: number;
+  area: EditorArea;
+}>;
+type ReleasedPointer = Readonly<{
+  pointerId: number;
+  button: PointerButton;
+  area: EditorArea;
+  point: Point;
+  modifiers: GestureModifiers;
+}>;
 
 type EditorSvgHandlers = Pick<
   SVGProps<SVGSVGElement>,
   | 'onPointerDown'
   | 'onPointerMove'
   | 'onPointerUp'
-  | 'onDoubleClick'
+  | 'onClick'
   | 'onAuxClick'
   | 'onContextMenu'
   | 'onPointerCancel'
@@ -23,38 +37,25 @@ type EditorSvgHandlers = Pick<
 
 type UseEditorPointerInputProps = Readonly<{
   scene: EditorScene;
+  contextMenu: AppSnapshot['contextMenu'];
   gestureActive: boolean;
+  wheelLinePx: number;
   onIntent: (intent: EditorIntent) => void;
-  zoomWheelBase: number;
-  zoomWheelDelta: number;
-  dragThresholdPx: number;
 }>;
 
 export function useEditorPointerInput({
   scene,
+  contextMenu,
   gestureActive,
+  wheelLinePx,
   onIntent,
-  zoomWheelBase,
-  zoomWheelDelta,
-  dragThresholdPx,
 }: UseEditorPointerInputProps) {
   const svgRef = useRef<SVGSVGElement>(null);
-  const rightPress = useRef<{
-    pointerId: number;
-    point: Point;
-    dragged: boolean;
-    released: boolean;
-  } | null>(null);
-  const middlePan = useRef<{
-    pointerId: number;
-    area: 'tonnetz' | 'keyboard' | 'roll';
-    point: Point;
-  } | null>(null);
-  const [contextMenu, setContextMenu] = useState<Readonly<{
-    x: number;
-    y: number;
-  }> | null>(null);
-  const closeContextMenu = useCallback(() => setContextMenu(null), []);
+  const activePointers = useRef(new Map<number, PointerRecord>());
+  const releasedPointer = useRef<ReleasedPointer | null>(null);
+  const closeContextMenu = useCallback(() => {
+    onIntent({ type: 'close-context-menu' });
+  }, [onIntent]);
 
   const pointFromEvent = (event: {
     clientX: number;
@@ -85,117 +86,128 @@ export function useEditorPointerInput({
 
     const onWheel = (event: WheelEvent) => {
       const bounds = svg.getBoundingClientRect();
-      const point = {
+      const point = Object.freeze({
         x: event.clientX - bounds.left,
         y: event.clientY - bounds.top,
-      };
+      });
       const area = areaAtPoint(scene, point);
       if (
         area !== 'tonnetz' &&
         area !== 'keyboard' &&
         area !== 'roll' &&
         area !== 'velocity'
-      ) {
+      )
         return;
-      }
+      const multiplierX =
+        event.deltaMode === WheelEvent.DOM_DELTA_LINE
+          ? wheelLinePx
+          : event.deltaMode === WheelEvent.DOM_DELTA_PAGE
+            ? bounds.width
+            : 1;
+      const multiplierY =
+        event.deltaMode === WheelEvent.DOM_DELTA_LINE
+          ? wheelLinePx
+          : event.deltaMode === WheelEvent.DOM_DELTA_PAGE
+            ? bounds.height
+            : 1;
       event.preventDefault();
-
-      if (event.ctrlKey) {
-        if ((area === 'roll' || area === 'velocity') && !event.shiftKey) {
-          onIntent({
-            type: 'zoom-time',
-            factor: zoomWheelBase ** (-event.deltaY / zoomWheelDelta),
-            anchorX: point.x,
-          });
-        } else {
-          const delta = event.deltaY === 0 ? event.deltaX : event.deltaY;
-          onIntent({
-            type: 'zoom-pitch',
-            factor: zoomWheelBase ** (-delta / zoomWheelDelta),
-            anchorY: point.y,
-          });
-        }
-        return;
-      }
-
-      if (event.shiftKey || event.deltaX !== 0) {
-        const deltaX = event.shiftKey
-          ? event.deltaY === 0
-            ? event.deltaX
-            : event.deltaY
-          : event.deltaX;
-        if (area === 'roll' || area === 'velocity')
-          onIntent({ type: 'scroll-time', deltaX });
-        if (area === 'tonnetz')
-          onIntent({ type: 'pan-tonnetz', deltaX: -deltaX });
-        return;
-      }
-
-      onIntent({ type: 'scroll-pitch', deltaY: event.deltaY });
+      onIntent({
+        type: 'pointer-wheel',
+        area,
+        point,
+        deltaX: event.deltaX * multiplierX,
+        deltaY: event.deltaY * multiplierY,
+        modifiers: {
+          ctrl: event.ctrlKey,
+          shift: event.shiftKey,
+          alt: event.altKey,
+          meta: event.metaKey,
+        },
+      });
+    };
+    const clearPointers = () => {
+      activePointers.current.clear();
+      releasedPointer.current = null;
+    };
+    const clearWhenHidden = () => {
+      if (document.visibilityState === 'hidden') clearPointers();
     };
 
     svg.addEventListener('wheel', onWheel, { passive: false });
-    return () => svg.removeEventListener('wheel', onWheel);
-  }, [onIntent, scene, zoomWheelBase, zoomWheelDelta]);
+    window.addEventListener('blur', clearPointers);
+    document.addEventListener('visibilitychange', clearWhenHidden);
+    return () => {
+      svg.removeEventListener('wheel', onWheel);
+      window.removeEventListener('blur', clearPointers);
+      document.removeEventListener('visibilitychange', clearWhenHidden);
+    };
+  }, [onIntent, scene, wheelLinePx]);
+
+  const clickCount = (event: {
+    button: number;
+    detail: number;
+    clientX: number;
+    clientY: number;
+    currentTarget: SVGSVGElement;
+    ctrlKey: boolean;
+    metaKey: boolean;
+    shiftKey: boolean;
+    altKey: boolean;
+  }) => {
+    const released = releasedPointer.current;
+    const button = pointerButton(event.button);
+    if (released === null || button === null || released.button !== button)
+      return;
+    releasedPointer.current = null;
+    const point = pointFromEvent(event);
+    onIntent({
+      type: 'pointer-click-count',
+      area: released.area,
+      point,
+      pointerId: released.pointerId,
+      button,
+      detail: event.detail,
+      modifiers: modifiersFromEvent(event),
+    });
+  };
 
   const svgHandlers: EditorSvgHandlers = {
     onPointerDown: (event) => {
-      if (!event.isPrimary) return;
-      event.currentTarget.focus({ preventScroll: true });
+      const button = pointerButton(event.button);
+      if (button === null) return;
       const point = pointFromEvent(event);
       const area = areaAtPoint(scene, point);
       if (area === null) return;
-      if (event.button === 1) {
-        if (area !== 'tonnetz' && area !== 'keyboard' && area !== 'roll')
-          return;
-        event.preventDefault();
-        rightPress.current = null;
-        middlePan.current = { pointerId: event.pointerId, area, point };
-        event.currentTarget.setPointerCapture(event.pointerId);
-        return;
-      }
-      if (event.button !== 0 && event.button !== 2) return;
-      if (event.button === 2 && area !== 'roll' && area !== 'ruler') return;
-      if (event.button === 2 && area === 'roll')
-        rightPress.current = {
-          pointerId: event.pointerId,
-          point,
-          dragged: false,
-          released: false,
-        };
-      else rightPress.current = null;
+      event.currentTarget.focus({ preventScroll: true });
+      event.preventDefault();
+      const active = activePointers.current.get(event.pointerId);
+      activePointers.current.set(
+        event.pointerId,
+        active === undefined
+          ? { point, buttons: event.buttons, area }
+          : { ...active, point, buttons: event.buttons },
+      );
       event.currentTarget.setPointerCapture(event.pointerId);
       onIntent({
         type: 'pointer-down',
         area,
         point,
         pointerId: event.pointerId,
-        button: event.button === 2 ? 'right' : 'left',
+        button,
+        buttons: event.buttons,
         modifiers: modifiersFromEvent(event),
       });
     },
     onPointerMove: (event) => {
       const point = pointFromEvent(event);
-      const pan = middlePan.current;
-      if (pan !== null && pan.pointerId === event.pointerId) {
-        const deltaX = pan.point.x - point.x;
-        const deltaY = pan.point.y - point.y;
-        if (pan.area === 'roll' && deltaX !== 0)
-          onIntent({ type: 'scroll-time', deltaX });
-        if (deltaY !== 0) onIntent({ type: 'scroll-pitch', deltaY });
-        middlePan.current = { ...pan, point };
-        return;
-      }
-      const press = rightPress.current;
-      if (press !== null && press.pointerId === event.pointerId) {
-        if (
-          Math.hypot(point.x - press.point.x, point.y - press.point.y) >
-          dragThresholdPx
-        )
-          press.dragged = true;
-      }
+      const active = activePointers.current.get(event.pointerId);
+      if (active !== undefined)
+        activePointers.current.set(event.pointerId, {
+          ...active,
+          point,
+          buttons: event.buttons,
+        });
       if (!gestureActive) {
-        const point = pointFromEvent(event);
         const area = areaAtPoint(scene, point);
         const hit =
           area === 'roll' || area === 'velocity'
@@ -214,74 +226,76 @@ export function useEditorPointerInput({
         type: 'pointer-move',
         pointerId: event.pointerId,
         point,
+        buttons: event.buttons,
         modifiers: modifiersFromEvent(event),
       });
     },
     onPointerUp: (event) => {
-      if (middlePan.current?.pointerId === event.pointerId) {
-        middlePan.current = null;
-        return;
-      }
-      if (
-        event.button === 2 &&
-        rightPress.current?.pointerId === event.pointerId
-      ) {
-        rightPress.current.released = true;
-        const point = pointFromEvent(event);
-        if (
-          Math.hypot(
-            point.x - rightPress.current.point.x,
-            point.y - rightPress.current.point.y,
-          ) > dragThresholdPx
-        )
-          rightPress.current.dragged = true;
-      }
+      const point = pointFromEvent(event);
+      const button = pointerButton(event.button);
+      const active = activePointers.current.get(event.pointerId);
+      const modifiers = modifiersFromEvent(event);
       onIntent({
         type: 'pointer-up',
         pointerId: event.pointerId,
-        point: pointFromEvent(event),
-        modifiers: modifiersFromEvent(event),
+        point,
+        buttons: event.buttons,
+        modifiers,
       });
+      if (button !== null && active !== undefined && event.buttons === 0)
+        releasedPointer.current = {
+          pointerId: event.pointerId,
+          button,
+          area: active.area,
+          point,
+          modifiers,
+        };
+      if (event.buttons === 0) activePointers.current.delete(event.pointerId);
+      else if (active !== undefined)
+        activePointers.current.set(event.pointerId, {
+          ...active,
+          point,
+          buttons: event.buttons,
+        });
     },
-    onDoubleClick: (event) => {
-      const point = pointFromEvent(event);
-      if (areaAtPoint(scene, point) === 'roll')
-        onIntent({ type: 'note-double-click', point });
-    },
+    onClick: (event) => clickCount(event),
     onAuxClick: (event) => {
-      if (event.button === 1) event.preventDefault();
-    },
-    onContextMenu: (event) => {
       event.preventDefault();
-      const press = rightPress.current;
-      const point = pointFromEvent(event);
-      if (
-        areaAtPoint(scene, point) === 'roll' &&
-        press !== null &&
-        press.released &&
-        !press.dragged &&
-        Math.hypot(point.x - press.point.x, point.y - press.point.y) <=
-          dragThresholdPx
-      ) {
-        onIntent({ type: 'select-note-at', point });
-        setContextMenu({ x: event.clientX, y: event.clientY });
-      } else {
-        setContextMenu(null);
-      }
-      rightPress.current = null;
+      clickCount(event);
     },
-    onPointerCancel: () => {
-      if (middlePan.current !== null) middlePan.current = null;
-      else onIntent({ type: 'cancel-gesture', reason: 'pointer-cancel' });
-      rightPress.current = null;
+    onContextMenu: (event) => event.preventDefault(),
+    onPointerCancel: (event) => {
+      activePointers.current.delete(event.pointerId);
+      if (releasedPointer.current?.pointerId === event.pointerId)
+        releasedPointer.current = null;
+      onIntent({ type: 'cancel-gesture', reason: 'pointer-cancel' });
     },
-    onLostPointerCapture: () => {
-      if (middlePan.current !== null) middlePan.current = null;
-      else onIntent({ type: 'cancel-gesture', reason: 'capture-lost' });
+    onLostPointerCapture: (event) => {
+      if (!activePointers.current.delete(event.pointerId)) return;
+      onIntent({ type: 'cancel-gesture', reason: 'capture-lost' });
     },
   };
 
-  return { svgRef, svgHandlers, contextMenu, closeContextMenu };
+  const bounds = svgRef.current?.getBoundingClientRect();
+  const menuPosition =
+    contextMenu === null || bounds === undefined
+      ? null
+      : {
+          x: bounds.left + contextMenu.point.x,
+          y: bounds.top + contextMenu.point.y,
+        };
+
+  return { svgRef, svgHandlers, contextMenu: menuPosition, closeContextMenu };
+}
+
+function pointerButton(button: number): PointerButton | null {
+  return button === 0
+    ? 'left'
+    : button === 1
+      ? 'middle'
+      : button === 2
+        ? 'right'
+        : null;
 }
 
 function containsPoint(

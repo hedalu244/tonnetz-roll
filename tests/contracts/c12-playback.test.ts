@@ -2311,6 +2311,12 @@ describe('C12 editing during playback', () => {
       point,
       pointerId: 105,
     });
+    dispatch(editor, {
+      type: 'pointer-up',
+      point,
+      pointerId: 105,
+      buttons: 0,
+    });
 
     expect(editor.getSnapshot().editor.session.editHead).toBe(0);
     expect(editor.getSnapshot().scene.editHead.x).not.toBe(scene.editHead.x);

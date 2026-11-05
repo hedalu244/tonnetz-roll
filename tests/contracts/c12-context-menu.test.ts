@@ -125,32 +125,66 @@ describe('C12 context menu selection', () => {
   test('selects an editable unselected note before opening the menu and keeps selection on background', () => {
     const editor = runtime(['context-note-b']);
     const note = noteCenter(editor, 'context-note-a');
-    dispatchEditorIntent(editor, { type: 'select-note-at', point: note });
-    expect(editor.getSnapshot().editor.session.selection).toEqual([
-      'context-note-a',
-    ]);
-
-    const roll = editor.getSnapshot().scene.geometry.layout.roll;
     dispatchEditorIntent(editor, {
-      type: 'select-note-at',
-      point: { x: roll.x + roll.width - 8, y: note.y },
+      type: 'pointer-down',
+      area: 'roll',
+      point: note,
+      pointerId: 1,
+      button: 'right',
+    });
+    dispatchEditorIntent(editor, {
+      type: 'pointer-up',
+      point: note,
+      pointerId: 1,
     });
     expect(editor.getSnapshot().editor.session.selection).toEqual([
       'context-note-a',
     ]);
+    expect(editor.getSnapshot().contextMenu?.targetId).toBe('context-note-a');
+    expect(editor.getSnapshot().contextMenu?.point).not.toBe(note);
+    expect(Object.isFrozen(editor.getSnapshot().contextMenu?.point)).toBe(true);
+
+    const roll = editor.getSnapshot().scene.geometry.layout.roll;
+    const background = { x: roll.x + roll.width - 8, y: note.y };
+    dispatchEditorIntent(editor, {
+      type: 'pointer-down',
+      area: 'roll',
+      point: background,
+      pointerId: 2,
+      button: 'right',
+    });
+    dispatchEditorIntent(editor, {
+      type: 'pointer-up',
+      point: background,
+      pointerId: 2,
+    });
+    expect(editor.getSnapshot().editor.session.selection).toEqual([
+      'context-note-a',
+    ]);
+    expect(editor.getSnapshot().contextMenu?.targetId).toBeNull();
     editor.dispose();
   });
 
   test('keeps a selected note selection unchanged when its menu is opened', () => {
     const editor = runtime(['context-note-a', 'context-note-b']);
+    const point = noteCenter(editor, 'context-note-a');
     dispatchEditorIntent(editor, {
-      type: 'select-note-at',
-      point: noteCenter(editor, 'context-note-a'),
+      type: 'pointer-down',
+      area: 'roll',
+      point,
+      pointerId: 3,
+      button: 'right',
+    });
+    dispatchEditorIntent(editor, {
+      type: 'pointer-up',
+      point,
+      pointerId: 3,
     });
     expect(editor.getSnapshot().editor.session.selection).toEqual([
       'context-note-a',
       'context-note-b',
     ]);
+    expect(editor.getSnapshot().contextMenu?.targetId).toBe('context-note-a');
     editor.dispose();
   });
 });

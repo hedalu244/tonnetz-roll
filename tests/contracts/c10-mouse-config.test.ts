@@ -207,6 +207,47 @@ describe('C10 mouse configuration', () => {
     ).toBe(false);
   });
 
+  test('requires immediate menu and file commands to pair with double-click none', () => {
+    const defaults = deepFreeze(createDefaultAppConfig());
+    for (const action of [
+      { kind: 'menu' as const },
+      { kind: 'command' as const, command: 'save-project' as const },
+      { kind: 'command' as const, command: 'save-project-as' as const },
+      { kind: 'command' as const, command: 'open-project' as const },
+    ]) {
+      const bindings: PointerBinding[] = [
+        {
+          context: 'roll-empty',
+          trigger: { kind: 'click', button: 'right' },
+          modifiers: [],
+          action,
+        },
+        {
+          context: 'roll-empty',
+          trigger: { kind: 'double-click', button: 'right' },
+          modifiers: [],
+          action: { kind: 'clear-selection' },
+        },
+      ];
+      expect(
+        applyConfigPatch(defaults, deepFreeze({ mouse: { bindings } })).ok,
+      ).toBe(false);
+      expect(
+        applyConfigPatch(
+          defaults,
+          deepFreeze({
+            mouse: {
+              bindings: [
+                bindings[0]!,
+                { ...bindings[1]!, action: { kind: 'none' } },
+              ],
+            },
+          }),
+        ).ok,
+      ).toBe(true);
+    }
+  });
+
   test('allows velocity-wheel on note edges and rejects unknown gesture effect kinds', () => {
     const defaults = deepFreeze(createDefaultAppConfig());
     expect(
