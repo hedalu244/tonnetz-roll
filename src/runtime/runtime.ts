@@ -417,6 +417,7 @@ export function createEditor(
       scene: makeScene(),
       appearance: settings.appearance,
       keymap: settings.keymap,
+      mouse: settings.mouse,
       trackRows: trackRows(
         editor.project,
         editor.session,
@@ -472,6 +473,7 @@ export function createEditor(
     previousEditor: EditorState,
     previousAppearance: AppSnapshot['appearance'],
     previousKeymap: AppSnapshot['keymap'],
+    previousMouse: AppSnapshot['mouse'],
     previousGesture: GestureState,
     previousHeadScrub: HeadScrubState,
     previousSize: SceneSize,
@@ -490,6 +492,7 @@ export function createEditor(
       previousEditor === editor &&
       previousAppearance === settings.appearance &&
       previousKeymap === settings.keymap &&
+      previousMouse === settings.mouse &&
       previousGesture === gesture &&
       previousHeadScrub === headScrub &&
       sameSize(previousSize, size) &&
@@ -778,6 +781,7 @@ export function createEditor(
       const previousEditor = editor;
       const previousAppearance = settings.appearance;
       const previousKeymap = settings.keymap;
+      const previousMouse = settings.mouse;
       const previousGesture = gesture;
       const previousHeadScrub = headScrub;
       const previousSize = size;
@@ -795,6 +799,9 @@ export function createEditor(
           break;
         case 'update-keymap':
           settings.updateKeymap(intent.patch);
+          break;
+        case 'update-mouse':
+          settings.updateMouse(intent.patch);
           break;
         case 'set-tempo-at-head':
         case 'delete-tempo-at-head':
@@ -1004,6 +1011,7 @@ export function createEditor(
         previousEditor,
         previousAppearance,
         previousKeymap,
+        previousMouse,
         previousGesture,
         previousHeadScrub,
         previousSize,

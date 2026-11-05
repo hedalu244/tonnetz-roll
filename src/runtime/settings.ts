@@ -3,6 +3,7 @@ import { applyConfigPatch, resolveAppearance } from '../application/config';
 import type {
   AppearancePatch,
   Keymap,
+  ConfigPatch,
   UserPreferences,
 } from '../application/config';
 import { sameKeyChord } from '../application/config';
@@ -126,7 +127,18 @@ export function createSettings(context: EditorContext) {
       return;
     }
     if (sameKeymap(config.keymap, updatedConfig.value.keymap)) return;
-    config = updatedConfig.value;
+    config = retainKeymapReference(updatedConfig.value);
+    persistConfig(config);
+  }
+
+  function updateMouse(patch: NonNullable<ConfigPatch['mouse']>): void {
+    const updatedConfig = applyConfigPatch(config, { mouse: patch });
+    if (!updatedConfig.ok) {
+      context.addNotice('マウスの設定が無効です。');
+      return;
+    }
+    if (config.mouse === updatedConfig.value.mouse) return;
+    config = retainKeymapReference(updatedConfig.value);
     persistConfig(config);
   }
 
@@ -134,11 +146,15 @@ export function createSettings(context: EditorContext) {
     updatePreferences,
     updateAppearance,
     updateKeymap,
+    updateMouse,
     get appearance() {
       return appearance;
     },
     get keymap() {
       return config.keymap;
+    },
+    get mouse() {
+      return config.mouse;
     },
   };
 }

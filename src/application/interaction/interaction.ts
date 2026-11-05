@@ -12,6 +12,8 @@ import type {
   AppearancePatch,
   KeyChord,
   Keymap,
+  ConfigPatch,
+  MousePreferences,
   ResolvedAppearance,
   ShortcutCommand,
 } from '../config';
@@ -284,6 +286,7 @@ export type ShortcutContext = Readonly<{
 export type EditorIntent =
   | Readonly<{ type: 'update-appearance'; patch: AppearancePatch }>
   | Readonly<{ type: 'update-keymap'; patch: Partial<Keymap> }>
+  | Readonly<{ type: 'update-mouse'; patch: NonNullable<ConfigPatch['mouse']> }>
   | Readonly<{ type: 'set-tempo-at-head'; bpm: number }>
   | Readonly<{ type: 'delete-tempo-at-head' }>
   | Readonly<{ type: 'add-tempo-point-at-head' }>
@@ -394,6 +397,7 @@ export type AppSnapshot = Readonly<{
   scene: EditorScene;
   appearance: ResolvedAppearance;
   keymap: Keymap;
+  mouse: MousePreferences;
   gridRounded: boolean;
   gestureActive: boolean;
   playing: boolean;

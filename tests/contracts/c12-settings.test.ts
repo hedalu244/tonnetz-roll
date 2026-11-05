@@ -2,6 +2,8 @@ import { describe, expect, test } from 'vitest';
 import { timelineDefaults } from '../fixtures/timeline';
 import { NOOP_MIDI_INPUT_PORT } from '../fixtures/midi-input';
 import { createDefaultAppConfig } from '../../src/composition/defaults';
+import { resolveConfig } from '../../src/application/config';
+import type { AppConfig } from '../../src/application/config';
 import {
   createDefaultAudioConfig,
   createDefaultInteractionConfig,
@@ -13,11 +15,12 @@ import {
 } from '../../src/composition/defaults';
 import { makeAudioSeconds, ok } from '../../src/core/model';
 import type { EditorController } from '../../src/application/interaction';
+import type { Project } from '../../src/core/model';
 import type { ConfigStorageError, ConfigStoragePort } from '../../src/ports';
 import { createEditor } from '../../src/runtime';
 import type { EditorInitialState } from '../../src/runtime';
 import { dispatchEditorIntent } from '../fixtures/editor-intent';
-import { deepFreeze } from '../fixtures/project';
+import { createProject, deepFreeze } from '../fixtures/project';
 import { DEFAULT_RESOLVED_APPEARANCE } from '../fixtures/settings';
 import {
   NOOP_AUTOSAVE_PORT,
@@ -43,8 +46,10 @@ class FakeSettings implements ConfigStoragePort {
 function createRuntime(
   settings: FakeSettings,
   initialNotices: readonly string[] = [],
+  config: AppConfig = createDefaultAppConfig(),
+  project: Project = createDefaultProject(),
+  audioCalls = { schedule: 0, cancel: 0, cancelVoices: 0 },
 ): EditorController {
-  const project = createDefaultProject();
   const audioTime = makeAudioSeconds(0);
   if (!audioTime.ok) throw new Error('zero is a valid audio time');
   const initial: EditorInitialState = deepFreeze({
@@ -58,7 +63,7 @@ function createRuntime(
     audio: createDefaultAudioConfig(),
     midiReference: DEFAULT_MIDI_REFERENCE,
     size: SIZE,
-    config: createDefaultAppConfig(),
+    config,
     initialNotices,
     autosaveDelayMs: TEST_AUTOSAVE_DELAY_MS,
     recovered: null,
@@ -70,9 +75,16 @@ function createRuntime(
     audio: {
       ensureReady: async () => ok(undefined),
       now: () => audioTime.value,
-      schedule: () => ok(undefined),
-      cancelRun: () => undefined,
-      cancelVoices: () => undefined,
+      schedule: () => {
+        audioCalls.schedule += 1;
+        return ok(undefined);
+      },
+      cancelRun: () => {
+        audioCalls.cancel += 1;
+      },
+      cancelVoices: () => {
+        audioCalls.cancelVoices += 1;
+      },
       stopAll: () => undefined,
       dispose: () => undefined,
     },
@@ -112,13 +124,220 @@ function createRuntime(
 }
 
 async function flush(): Promise<void> {
-  await Promise.resolve();
-  await Promise.resolve();
-  await Promise.resolve();
-  await Promise.resolve();
+  for (let index = 0; index < 20; index += 1) await Promise.resolve();
 }
 
 describe('C12 settings runtime', () => {
+  test('publishes mouse preferences and keeps snapshots and adjacent settings stable', async () => {
+    const settings = new FakeSettings();
+    const defaults = createDefaultAppConfig();
+    const nonDefault = resolveConfig(defaults, {
+      ...defaults,
+      mouse: {
+        ...defaults.mouse,
+        navigation: {
+          ...defaults.mouse.navigation,
+          scroll: {
+            ...defaults.mouse.navigation.scroll,
+            time: { gain: 2, reverse: true },
+          },
+        },
+      },
+    }).config;
+    const editor = createRuntime(settings, [], deepFreeze(nonDefault));
+    const initial = editor.getSnapshot();
+    const initialMouse = initial.mouse;
+    const initialKeymap = initial.keymap;
+    expect(initialMouse.navigation.scroll.time).toEqual({
+      gain: 2,
+      reverse: true,
+    });
+
+    let notifications = 0;
+    const unsubscribe = editor.subscribe(() => {
+      notifications += 1;
+    });
+    const mousePatch = deepFreeze({
+      navigation: { scroll: { time: { gain: 3 } } },
+    });
+    dispatchEditorIntent(editor, { type: 'update-mouse', patch: mousePatch });
+    const changed = editor.getSnapshot();
+    expect(changed.mouse.navigation.scroll.time).toEqual({
+      gain: 3,
+      reverse: true,
+    });
+    expect(changed.mouse).not.toBe(initialMouse);
+    expect(changed.keymap).toBe(initialKeymap);
+    expect(initial.mouse).toBe(initialMouse);
+    expect(notifications).toBe(1);
+    expect(changed.editor.project).toBe(initial.editor.project);
+    expect(changed.canUndo).toBe(initial.canUndo);
+    expect(changed.canRedo).toBe(initial.canRedo);
+    expect(changed.dirty).toBe(initial.dirty);
+
+    dispatchEditorIntent(editor, { type: 'update-mouse', patch: mousePatch });
+    expect(editor.getSnapshot()).toBe(changed);
+    expect(editor.getSnapshot().editor).toBe(changed.editor);
+    expect(editor.getSnapshot().mouse).toBe(changed.mouse);
+    expect(notifications).toBe(1);
+    await flush();
+    expect(settings.writes).toHaveLength(1);
+
+    dispatchEditorIntent(editor, {
+      type: 'update-mouse',
+      patch: deepFreeze({ navigation: { scroll: { time: { gain: 0 } } } }),
+    });
+    expect(editor.getSnapshot()).not.toBe(changed);
+    expect(editor.getSnapshot().editor).toBe(changed.editor);
+    expect(editor.getSnapshot().mouse).toBe(changed.mouse);
+    expect(notifications).toBe(2);
+    await flush();
+    expect(settings.writes).toHaveLength(1);
+    expect(editor.getSnapshot().editor.project).toBe(initial.editor.project);
+    expect(editor.getSnapshot().canUndo).toBe(initial.canUndo);
+    expect(editor.getSnapshot().dirty).toBe(initial.dirty);
+
+    unsubscribe();
+    editor.dispose();
+  });
+
+  test('preserves mouse through interleaved settings writes, failures and persisted restoration', async () => {
+    const settings = new FakeSettings();
+    const editor = createRuntime(settings);
+    const initial = editor.getSnapshot();
+    dispatchEditorIntent(editor, {
+      type: 'update-mouse',
+      patch: deepFreeze({ navigation: { scroll: { time: { gain: 2 } } } }),
+    });
+    dispatchEditorIntent(editor, {
+      type: 'update-keymap',
+      patch: deepFreeze({
+        'save-project': [
+          { key: 's', ctrl: false, shift: true, alt: false, meta: false },
+        ],
+      }),
+    });
+    dispatchEditorIntent(editor, {
+      type: 'update-appearance',
+      patch: deepFreeze({ notes: { outsideScale: { enabled: true } } }),
+    });
+    dispatchEditorIntent(editor, { type: 'set-snap-enabled', value: false });
+    dispatchEditorIntent(editor, {
+      type: 'update-mouse',
+      patch: deepFreeze({ navigation: { scroll: { pitch: { gain: 2 } } } }),
+    });
+    await flush();
+
+    expect(settings.writes).toHaveLength(5);
+    expect(settings.writes[0]).toMatchObject({
+      keymap: createDefaultAppConfig().keymap,
+      appearance: createDefaultAppConfig().appearance,
+      preferences: createDefaultAppConfig().preferences,
+      mouse: { navigation: { scroll: { time: { gain: 2 } } } },
+    });
+    expect(settings.writes[1]).toMatchObject({
+      mouse: { navigation: { scroll: { time: { gain: 2 } } } },
+    });
+    expect(settings.writes[2]).toMatchObject({
+      mouse: { navigation: { scroll: { time: { gain: 2 } } } },
+    });
+    expect(settings.writes[3]).toMatchObject({
+      mouse: { navigation: { scroll: { time: { gain: 2 } } } },
+    });
+    expect(settings.writes[4]).toMatchObject({
+      mouse: {
+        navigation: { scroll: { time: { gain: 2 }, pitch: { gain: 2 } } },
+      },
+    });
+    expect(settings.writes[4]).toMatchObject({
+      keymap: {
+        'save-project': [
+          { key: 's', ctrl: false, shift: true, alt: false, meta: false },
+        ],
+      },
+      appearance: { notes: { outsideScale: { enabled: true } } },
+      preferences: { snapEnabled: false },
+    });
+    const latest = settings.writes.at(-1);
+    const restored = resolveConfig(createDefaultAppConfig(), latest).config;
+    expect(restored.mouse).toEqual(editor.getSnapshot().mouse);
+    expect(editor.getSnapshot().mouse.navigation.scroll.time.gain).toBe(2);
+    expect(editor.getSnapshot().mouse.navigation.scroll.pitch.gain).toBe(2);
+    expect(editor.getSnapshot().keymap).not.toBe(initial.keymap);
+    expect(editor.getSnapshot().appearance.notes.outsideScale.enabled).toBe(
+      true,
+    );
+    expect(editor.getSnapshot().editor.project).toBe(initial.editor.project);
+    expect(editor.getSnapshot().canUndo).toBe(initial.canUndo);
+    expect(editor.getSnapshot().canRedo).toBe(initial.canRedo);
+    expect(editor.getSnapshot().dirty).toBe(initial.dirty);
+    editor.dispose();
+  });
+
+  test('keeps active playback reservations unchanged when mouse settings change', async () => {
+    const settings = new FakeSettings();
+    const audioCalls = { schedule: 0, cancel: 0, cancelVoices: 0 };
+    const project = deepFreeze(createProject());
+    const editor = createRuntime(
+      settings,
+      [],
+      createDefaultAppConfig(),
+      project,
+      audioCalls,
+    );
+    dispatchEditorIntent(editor, {
+      type: 'shortcut',
+      command: 'toggle-playback',
+    });
+    await flush();
+
+    expect(audioCalls.schedule).toBeGreaterThan(0);
+    const reservations = { ...audioCalls };
+    const before = editor.getSnapshot();
+    dispatchEditorIntent(editor, {
+      type: 'update-mouse',
+      patch: deepFreeze({ navigation: { scroll: { time: { gain: 2 } } } }),
+    });
+    await flush();
+
+    expect(audioCalls).toEqual(reservations);
+    expect(editor.getSnapshot().playing).toBe(true);
+    expect(editor.getSnapshot().editor.project).toBe(before.editor.project);
+    expect(editor.getSnapshot().canUndo).toBe(before.canUndo);
+    expect(editor.getSnapshot().dirty).toBe(before.dirty);
+    editor.dispose();
+  });
+
+  test('keeps mouse updates active after a failed save and resumes the save queue', async () => {
+    const settings = new FakeSettings();
+    settings.result = {
+      ok: false,
+      error: { code: 'WriteFailed', message: '設定を保存できませんでした。' },
+    };
+    const editor = createRuntime(settings);
+    dispatchEditorIntent(editor, {
+      type: 'update-mouse',
+      patch: deepFreeze({ navigation: { scroll: { time: { gain: 2 } } } }),
+    });
+    await flush();
+    expect(editor.getSnapshot().mouse.navigation.scroll.time.gain).toBe(2);
+    expect(editor.getSnapshot().notices).toHaveLength(1);
+
+    settings.result = ok(undefined);
+    dispatchEditorIntent(editor, {
+      type: 'update-mouse',
+      patch: deepFreeze({ navigation: { scroll: { pitch: { gain: 2 } } } }),
+    });
+    await flush();
+    expect(settings.writes).toHaveLength(2);
+    expect(editor.getSnapshot().mouse.navigation.scroll).toMatchObject({
+      time: { gain: 2 },
+      pitch: { gain: 2 },
+    });
+    expect(editor.getSnapshot().notices).toHaveLength(1);
+    editor.dispose();
+  });
+
   test('updates keymap immediately and saves it with adjacent config patches', async () => {
     const settings = new FakeSettings();
     const editor = createRuntime(settings);
