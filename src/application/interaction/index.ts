@@ -38,6 +38,7 @@ export type {
 } from './step-input';
 export {
   gestureHead,
+  gestureNoteCommit,
   gestureMarquee,
   gestureLoopRange,
   gesturePreviews,

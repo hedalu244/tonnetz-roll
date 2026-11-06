@@ -27,6 +27,76 @@ function noteEditMidi(): Uint8Array {
   );
 }
 
+function noteOverlapMidi(): Uint8Array {
+  return smfBytes(
+    [
+      smfTrack(
+        smfEvent.trackName(0, 'Overlap'),
+        smfEvent.tempo(0, 500000),
+        smfEvent.meter(0, 4, 4),
+        smfEvent.noteOn(1920, 0, 60, 96),
+        smfEvent.noteOff(1920, 0, 60),
+      ),
+    ],
+    { format: 0, ppq: 480 },
+  );
+}
+
+async function openNoteOverlapMidi(
+  page: import('@playwright/test').Page,
+): Promise<void> {
+  await page.evaluate(() => {
+    Object.defineProperty(window, 'showOpenFilePicker', {
+      value: undefined,
+      configurable: true,
+    });
+  });
+  await page.getByText('ファイル', { exact: true }).click();
+  const chooserPromise = page.waitForEvent('filechooser');
+  await page.getByRole('button', { name: 'MIDI読み込み' }).click();
+  const chooser = await chooserPromise;
+  await chooser.setFiles({
+    name: 'note-overlap.mid',
+    mimeType: 'audio/midi',
+    buffer: Buffer.from(noteOverlapMidi()),
+  });
+}
+
+async function beginEarlierOverlapInput(
+  page: import('@playwright/test').Page,
+  truncateEarlier = true,
+): Promise<
+  Readonly<{
+    existing: NonNullable<
+      Awaited<ReturnType<import('@playwright/test').Locator['boundingBox']>>
+    >;
+    startX: number;
+    y: number;
+  }>
+> {
+  const roll = await page.getByTestId('piano-roll-area').boundingBox();
+  const existingLocator = page.locator(
+    '.piano-note[data-midi="60"] .piano-note-shape',
+  );
+  const existing = await existingLocator.boundingBox();
+  if (roll === null || existing === null)
+    throw new Error('重なりを作るノートの座標を取得できません。');
+  const startX = existing.x - 12;
+  if (startX <= roll.x + 4)
+    throw new Error('既存ノートの前に入力できる余白がありません。');
+  const y = existing.y + existing.height / 2;
+  await page.mouse.move(startX, y);
+  await page.mouse.down();
+  await page.mouse.move(existing.x + 40, y, { steps: 4 });
+  await expect(page.locator('.piano-preview-shape')).toHaveCount(1);
+  const preview = await page.locator('.piano-preview-shape').boundingBox();
+  if (preview === null) throw new Error('入力プレビューがありません。');
+  if (truncateEarlier)
+    expect(preview.x + preview.width).toBeCloseTo(existing.x, 0);
+  else expect(preview.x + preview.width).toBeGreaterThan(existing.x);
+  return { existing, startX, y };
+}
+
 async function openNoteEditMidi(page: import('@playwright/test').Page) {
   await page.evaluate(() => {
     Object.defineProperty(window, 'showOpenFilePicker', {
@@ -75,6 +145,123 @@ test('quantizes a selected note with Q and splits it at the edit head', async ({
   await page.keyboard.press('ArrowRight');
   await page.keyboard.press('Control+e');
   await expect(page.locator('.piano-note')).toHaveCount(2);
+});
+
+test('previews and commits overlap correction, cancellation, rear overlap, undo and redo', async ({
+  page,
+}) => {
+  const appConfig = createDefaultAppConfig();
+  const mouse = createDefaultMousePreferences();
+  await installSavedMousePreferences(page, appConfig.preferences, {
+    ...mouse,
+    editing: { ...mouse.editing, overlap: 'truncate-earlier' },
+  });
+  await page.goto('/');
+  await expectSavedMousePreferencesAccepted(page);
+  await openNoteOverlapMidi(page);
+  const note = page.locator('.piano-note[data-midi="60"]');
+  await expect(note).toHaveCount(1);
+
+  await beginEarlierOverlapInput(page);
+  await page.keyboard.press('Escape');
+  await page.mouse.up();
+  await expect(note).toHaveCount(1);
+  await expect(page.locator('.piano-preview-shape')).toHaveCount(0);
+
+  const { existing } = await beginEarlierOverlapInput(page);
+  await page.mouse.up();
+  await expect(note).toHaveCount(2);
+  const shapes = note.locator('.piano-note-shape');
+  expect(await shapes.count()).toBe(2);
+  const svg = await page.locator('.editor-svg').boundingBox();
+  if (svg === null) throw new Error('編集面の座標を取得できません。');
+  const existingLocalX = existing.x - svg.x;
+  const geometry = await shapes.evaluateAll((items) =>
+    items.map((item) => ({
+      x: Number(item.getAttribute('x')),
+      width: Number(item.getAttribute('width')),
+    })),
+  );
+  const earlier = geometry.find((item) => item.x < existingLocalX);
+  expect(earlier).toBeDefined();
+  expect(earlier!.x + earlier!.width).toBeCloseTo(existingLocalX, 0);
+  await page.keyboard.press('Control+z');
+  await expect(note).toHaveCount(1);
+  await page.keyboard.press('Control+Shift+z');
+  await expect(note).toHaveCount(2);
+
+  const restoredExisting = await page
+    .locator('.piano-note[data-midi="60"] .piano-note-shape')
+    .evaluateAll(
+      (items) =>
+        items
+          .map((item) => ({
+            x: Number(item.getAttribute('x')),
+            width: Number(item.getAttribute('width')),
+          }))
+          .sort((left, right) => left.x - right.x)[1],
+    );
+  if (restoredExisting === undefined)
+    throw new Error('後ろから重ねる対象ノートがありません。');
+  const timeAxis = await page.getByTestId('time-axis-area').boundingBox();
+  const keyboardKey = await page
+    .locator(
+      '[data-testid="keyboard-area"] .keyboard-key-center[data-midi="60"]',
+    )
+    .boundingBox();
+  const svgBounds = await page.locator('.editor-svg').boundingBox();
+  if (timeAxis === null || keyboardKey === null || svgBounds === null)
+    throw new Error('後ろから重ねる入力位置を取得できません。');
+  const rearStartX =
+    svgBounds.x + restoredExisting.x + restoredExisting.width / 2;
+  const rulerY = timeAxis.y + timeAxis.height / 2;
+  const reachableRearStartX = Math.min(
+    rearStartX,
+    timeAxis.x + timeAxis.width - 10,
+  );
+  await page.mouse.move(timeAxis.x + 16, rulerY);
+  await page.mouse.down();
+  await page.mouse.move(reachableRearStartX, rulerY, { steps: 4 });
+  await page.mouse.up();
+  const keyPoint = {
+    x: keyboardKey.x + keyboardKey.width / 2,
+    y: keyboardKey.y + keyboardKey.height / 2,
+  };
+  await page.mouse.move(keyPoint.x, keyPoint.y);
+  await page.mouse.down();
+  await expect(page.locator('.piano-preview-shape')).toHaveCount(2);
+  await expect(note).toHaveCount(1);
+  await page.mouse.up();
+  await expect(note).toHaveCount(3);
+  await page.keyboard.press('Control+z');
+  await expect(note).toHaveCount(2);
+  await page.keyboard.press('Control+Shift+z');
+  await expect(note).toHaveCount(3);
+});
+
+test('replace-existing removes an overlapped note and keeps the new input', async ({
+  page,
+}) => {
+  const appConfig = createDefaultAppConfig();
+  const mouse = createDefaultMousePreferences();
+  await installSavedMousePreferences(page, appConfig.preferences, {
+    ...mouse,
+    editing: { ...mouse.editing, overlap: 'replace-existing' },
+  });
+  await page.goto('/');
+  await expectSavedMousePreferencesAccepted(page);
+  await openNoteOverlapMidi(page);
+  const note = page.locator('.piano-note[data-midi="60"]');
+  await expect(note).toHaveCount(1);
+  await beginEarlierOverlapInput(page, false);
+  await expect(note).toHaveCount(0);
+  await expect(page.locator('.piano-preview-shape')).toHaveCount(1);
+  await page.mouse.up();
+  await expect(note).toHaveCount(1);
+  await page.keyboard.press('Control+z');
+  await expect(note).toHaveCount(1);
+  await page.keyboard.press('Control+Shift+z');
+  await expect(note).toHaveCount(1);
 });
 
 test('moves, resizes, copies, and deletes piano-roll notes', async ({

@@ -220,7 +220,7 @@ P3Bでの補足: `KeyChord` の意味と同値判定、キー収集、ローカ�
 
 P3Bではカスタム割当・空配列・複数割当、英字大小・Space・Shift付き記号と4修飾キーの照合、フォーカス・IME・ジェスチャによる抑止もC05で保証する。DOM固有の収集・AltGraph・キーリピート・ローカル操作の優先はE2Eで確認する。UX改修では、追加／置換からの即時収集、開始キーの解放待ち、候補取得後も続く入力と競合表示の更新、確定前の無変更をE2Eで保証する。候補の有無によらずEnter・Tab・Space・Escapeと修飾キー付きEscapeを収集し、ボタン操作・フォーカス移動・閉鎖を起こさないこと、確定・取消はマウス操作だけであること、外側クリック・失焦で取り消さず復帰で収集を再開することも確認する。実装・統合検証の記録は [P3Bタスク6](p3b-tasks.md#keymap-ux) を参照する。
 
-**P3B追加のマウスAPI:** [第8.7節](design.md#section-8-7)の型を使う。解決関数2つはM01で実装済み、`planNoteOverlap` はM09で実装済み(runtimeへの接続はM10)。
+**P3B追加のマウスAPI:** [第8.7節](design.md#section-8-7)の型を使う。解決関数2つはM01で実装済み、`planNoteOverlap` はM09で実装済み。M10でruntimeの共通の確定に接続し、進行中のジェスチャが解放時に確定する主編集を返す `gestureNoteCommit` と、`gesturePreviews` のIDごとの置き換え(省略可能な第2引数)を公開した。
 
 ```ts
 declare function resolvePointerBinding(

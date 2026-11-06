@@ -1320,6 +1320,24 @@ function commitNoteEdit(
   });
 }
 
+export function gestureNoteCommit(state: GestureState): GestureCommit | null {
+  if (state.status !== 'active') return null;
+  if (state.kind === 'input') return commitFor(state.context, state.preview);
+  if (state.kind !== 'note-edit' || !state.dragged) return null;
+  const commit = commitNoteEdit(state);
+  return commit?.command === null ? null : commit;
+}
+
+function gestureEndCommit(state: GestureState): GestureCommit | null {
+  const commit = gestureNoteCommit(state);
+  if (commit !== null) return commit;
+  return state.status === 'active' &&
+    state.kind === 'note-edit' &&
+    !state.dragged
+    ? commitNoteEdit(state)
+    : null;
+}
+
 export function gestureHead(state: GestureState): Tick | null {
   if (
     state.status === 'idle' ||
@@ -1356,15 +1374,35 @@ export function gestureVelocities(
   return new Map(state.results.map((note) => [note.id, note.velocity]));
 }
 
-export function gesturePreviews(state: GestureState): readonly NotePreview[] {
+export function gesturePreviews(
+  state: GestureState,
+  replacements: ReadonlyMap<NoteId, Note> = new Map(),
+): readonly NotePreview[] {
   if (state.status !== 'active') return Object.freeze([]);
-  if (state.kind === 'input') return Object.freeze([state.preview]);
+  if (state.kind === 'input') {
+    const replacement = replacements.get(state.context.noteId);
+    return Object.freeze([
+      replacement === undefined
+        ? state.preview
+        : Object.freeze({
+            ...state.preview,
+            start: replacement.start,
+            duration: replacement.duration,
+            pitch: replacement.pitch,
+            velocity: replacement.velocity,
+          }),
+    ]);
+  }
   if (state.kind !== 'note-edit' || !state.dragged) return Object.freeze([]);
   const direction =
     state.context.kind === 'resize-end' ? 'forward' : 'backward';
   return Object.freeze(
-    state.results.map((note) =>
-      Object.freeze({
+    state.results.map((result, index) => {
+      const id = state.copy
+        ? (state.context.copyIds[index] ?? result.id)
+        : result.id;
+      const note = replacements.get(id) ?? result;
+      return Object.freeze({
         trackId: note.trackId,
         pitch: note.pitch,
         direction,
@@ -1372,8 +1410,8 @@ export function gesturePreviews(state: GestureState): readonly NotePreview[] {
         duration: note.duration,
         velocity: note.velocity,
         sourcePoint: state.context.startPoint,
-      }),
-    ),
+      });
+    }),
   );
 }
 
@@ -1908,7 +1946,7 @@ export function reduceGesture(
       }
       return transition(nextState, null, audition);
     }
-    return transition(IDLE_STATE, commitNoteEdit(nextState), FINISH_AUDITION);
+    return transition(IDLE_STATE, gestureEndCommit(nextState), FINISH_AUDITION);
   }
 
   if (state.kind === 'velocity-edit') {
@@ -1974,11 +2012,14 @@ export function reduceGesture(
     input.options,
     state.preview.pitch,
   );
-  return transition(
-    IDLE_STATE,
-    preview.duration === null ? null : commitFor(context, preview),
-    FINISH_AUDITION,
-  );
+  const nextState: GestureState = Object.freeze({
+    status: 'active',
+    kind: 'input',
+    context,
+    preview,
+    dragged: state.dragged,
+  });
+  return transition(IDLE_STATE, gestureEndCommit(nextState), FINISH_AUDITION);
 }
 
 const SHORTCUT_COMMANDS: readonly ShortcutCommand[] = Object.freeze([

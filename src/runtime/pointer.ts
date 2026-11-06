@@ -57,6 +57,7 @@ import {
   notesAddedByCommit,
   rememberNote,
 } from './input-memory';
+import { commitEditWithOverlap } from './note-overlap';
 import type { EditorRuntimeContext } from './context';
 import type { createHead } from './head';
 import type { createNoteCommands } from './note-commands';
@@ -312,6 +313,7 @@ export function createPointer(
   cancelGesture(reason: CancelReason): void;
   clearPress(): void;
   isNavigationActive(): boolean;
+  gestureOverlapPolicy(): MousePreferences['editing']['overlap'] | null;
   handleIntent(intent: EditorIntent): boolean;
 }> {
   let autoScroll: AutoScrollState | null = null;
@@ -332,6 +334,18 @@ export function createPointer(
       x: rect.x - (autoScroll?.offsetX ?? 0),
       y: rect.y - (autoScroll?.offsetY ?? 0),
     });
+  }
+
+  function gestureOverlapPolicy():
+    MousePreferences['editing']['overlap'] | null {
+    const gesture = context.state.gesture;
+    if (
+      gesture.status !== 'active' ||
+      (gesture.kind !== 'input' && gesture.kind !== 'note-edit') ||
+      gestureMouse === null
+    )
+      return null;
+    return gestureMouse.editing.overlap;
   }
 
   function stopAutoScroll(): void {
@@ -501,13 +515,21 @@ export function createPointer(
           context.updateSession({ selection });
       } else {
         const before = context.editor.project;
-        const result = commitEdit(
+        const overlapPolicy =
+          previous.status === 'active' &&
+          (previous.kind === 'input' || previous.kind === 'note-edit') &&
+          startedWithMouse !== null
+            ? startedWithMouse.editing.overlap
+            : 'preserve';
+        const result = commitEditWithOverlap(
           context.editor,
           transition.commit.command,
           transition.commit.after,
+          overlapPolicy,
         );
         if (result.ok) {
           context.editor = result.value;
+          if (result.notice !== undefined) context.addNotice(result.notice);
           updateInputMemoryAfterGesture(
             previous,
             before,
@@ -2128,6 +2150,7 @@ export function createPointer(
     cancelGesture,
     clearPress,
     isNavigationActive: () => dragPan !== null || dragZoom !== null,
+    gestureOverlapPolicy,
     handleIntent,
   });
 }

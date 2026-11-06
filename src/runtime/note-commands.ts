@@ -28,9 +28,11 @@ import { isPercussionTrack, makeDuration, makeNoteId } from '../core/model';
 import type { Note, NoteId, TrackId } from '../core/model';
 import { pitchOffset, pitchToMidi } from '../core/pitch';
 import { gridMap } from '../core/timeline';
+import type { MousePreferences } from '../application/config';
 import type { EditorRuntimeContext } from './context';
 import type { createHead } from './head';
 import type { createTracks } from './tracks';
+import { commitEditWithOverlap } from './note-overlap';
 
 type NoteCommandDependencies = Readonly<{
   head: Pick<
@@ -42,8 +44,11 @@ type NoteCommandDependencies = Readonly<{
   handleAudition(
     request: import('../application/interaction').AuditionRequest | null,
   ): void;
+  mouse(): MousePreferences;
   cancelGesture(): void;
 }>;
+
+type NoteCommandOptions = Readonly<{ overlap?: boolean }>;
 
 type NoteEditCommand =
   | 'transpose-up'
@@ -68,6 +73,7 @@ export function createNoteCommands(
   commitNoteCommand(
     commit: GestureCommit | null,
     auditionNoteId?: NoteId,
+    options?: NoteCommandOptions,
   ): boolean;
   finishPaste(notes: readonly Note[]): void;
   cancelSelectionOrGesture(): void;
@@ -153,9 +159,27 @@ export function createNoteCommands(
   function commitNoteCommand(
     commit: GestureCommit | null,
     auditionNoteId?: NoteId,
+    options: NoteCommandOptions = {},
   ): boolean {
     if (commit === null || commit.command === null) return false;
-    const result = commitEdit(context.editor, commit.command, commit.after);
+    let result;
+    if (options.overlap !== false) {
+      const overlapResult = commitEditWithOverlap(
+        context.editor,
+        commit.command,
+        commit.after,
+        dependencies.mouse().editing.overlap,
+      );
+      if (!overlapResult.ok) {
+        context.addNotice(overlapResult.error.message);
+        return false;
+      }
+      if (overlapResult.notice !== undefined)
+        context.addNotice(overlapResult.notice);
+      result = overlapResult;
+    } else {
+      result = commitEdit(context.editor, commit.command, commit.after);
+    }
     if (!result.ok) {
       context.addNotice(result.error.message);
       return false;
@@ -198,13 +222,17 @@ export function createNoteCommands(
       if (splitTargets.length === 0) return;
       const ids = makeNoteIds(splitTargets.length);
       if (ids === null) return;
-      commitNoteCommand(splitNotesAt(notes, head, ids));
+      commitNoteCommand(splitNotesAt(notes, head, ids), undefined, {
+        overlap: false,
+      });
       return;
     }
     if (command === 'join-selection') {
       const targets = noteEditTargets(notes.map(({ id }) => id));
       if (targets === null) return;
-      commitNoteCommand(joinNotes(targets, commandContext));
+      commitNoteCommand(joinNotes(targets, commandContext), undefined, {
+        overlap: false,
+      });
       return;
     }
     if (command === 'move-selection-to-edit-track') {
@@ -460,6 +488,8 @@ export function createNoteCommands(
               : -1;
       commitNoteCommand(
         changeNoteVelocity(selectedNotesInSelectionOrder(), delta),
+        undefined,
+        { overlap: false },
       );
       return true;
     }

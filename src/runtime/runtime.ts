@@ -26,8 +26,6 @@ import type { EditorScene, SceneSize } from '../application/scene';
 import {
   gestureLoopRange,
   gestureHead,
-  gesturePreviews,
-  gestureHiddenNoteIds,
   gestureSelection,
   gestureVelocities,
   emptyStepInputState,
@@ -74,6 +72,7 @@ import { createInputMemory, resetInputMemory } from './input-memory';
 import { createNoteCommands } from './note-commands';
 import { createPointer } from './pointer';
 import { createTrackPointer } from './track-pointer';
+import { gestureOverlapPreviews } from './note-overlap';
 
 const IDLE_GESTURE: GestureState = Object.freeze({ status: 'idle' });
 const IDLE_HEAD_SCRUB: HeadScrubState = Object.freeze({ status: 'idle' });
@@ -285,6 +284,7 @@ export function createEditor(
     tracks,
     makeSnapshot: () => snapshot,
     handleAudition,
+    mouse: () => settings.mouse,
     cancelGesture(): void {
       if (gesture.status === 'active')
         applyGestureInput({ type: 'cancel', reason: 'escape' });
@@ -374,13 +374,18 @@ export function createEditor(
     );
     const stepPreviews =
       stepInputActions?.previews(stepInput, geometry.tonnetz) ?? [];
+    const overlapPreview = gestureOverlapPreviews(
+      editor.project,
+      gesture,
+      pointerActions.gestureOverlapPolicy(),
+    );
     return buildFrameScene({
       project: editor.project,
       timelineDefaults: initial.timelineDefaults,
       appearance: settings.appearance,
       session,
-      previews: Object.freeze([...gesturePreviews(gesture), ...stepPreviews]),
-      hiddenNoteIds: gestureHiddenNoteIds(gesture),
+      previews: Object.freeze([...overlapPreview.previews, ...stepPreviews]),
+      hiddenNoteIds: overlapPreview.hiddenNoteIds,
       velocityPreview: gestureVelocities(gesture),
       marquee: pointerActions.marquee(),
       displayHead:
