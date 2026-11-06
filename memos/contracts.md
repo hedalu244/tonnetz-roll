@@ -589,8 +589,8 @@ UX改修は `update-keymap` と `AppSnapshot.keymap` をそのまま使い、新
 
 **M05で実装済みのトラック操作:** `EditorIntent` は `track-pointer-down`(`trackId / context / point / pointerId / button / buttons / modifiers`)、`track-pointer-move`・`track-pointer-up`(`pointerId / point / buttons / modifiers / toIndex`)、`track-pointer-cancel`(`pointerId`)、`track-click-count`(`trackId / context / pointerId / button / detail`)、`cancel-track-rename` を受ける。contextは `TrackPointerContext`(`track-row / track-visibility / track-solo`)、pointはクライアント座標で閾値だけに使う。`AppSnapshot` は `trackDrag: { trackId; toIndex } | null` と `renamingTrackId` を公開する。C12で既定・変更割当、閾値、取消、最初の押下の設定による回数通知、無効な対象、改名状態の消去、履歴と過去snapshotの不変を確認する。
 
-**M06以降のC06・C12・E2E計画、未実装:** snapshotには指定値を変えずに追従中／一時停止／OFFを区別する表示値を加える。記憶値はruntime内に保持する。
+**M06〜M15で実装済みのC06・C12・E2E:** snapshotは指定値を変えずに追従中／一時停止／OFFを区別する表示値 `followPlayback: on / suspended / off` を持ち、`resume-follow-playback` で一時停止だけを解除する。記憶値はruntime内に保持する。
 
 C06では端の幅・左端無効の描画と当たり判定の一致、編集対象自身も含む短縮後のプレビュー、共有Yを確認する。C12では記憶の更新・取消・無変更・Project置き換え、保存版0の既存データの補完と復元、兄弟設定の連続保存、保存失敗後の編集継続、再生追従の再開条件、固定座標と累積スクロール、主編集と補正の失敗時の原子性・Undo/Redoを確認する。編集対象を短縮しても発行済みIDと主編集のヘッドを保ち、記憶には補正後の長さを使うことも保証する。設定変更は音声予約を変更せず、再生中の主編集と補正は1回の更新として扱う。
 
-後続のE2Eでは、入力と選択の方針設定、前後どちらから重ねても前側が短縮されるプレビュー・確定・取消・Undo/Redo、置換、入力の自動スクロール、追従の停止と手動再開、マウス設定の確定・取消・競合解消・単体/全体復帰・再起動を確認する。割当・DOM接続についてはM04A/Bの検証を回帰として維持する。各分割作業では `tests/README.md` の関連検査を使い、全体検査は実装の統合時に行う。
+E2Eでは、入力と選択の方針設定、前後どちらから重ねても前側が短縮されるプレビュー・確定・取消・Undo/Redo、置換、入力の自動スクロール、追従の停止と手動再開、マウス設定の確定・取消・競合解消・単体/全体復帰・再起動を確認する。割当・DOM接続はM04A/Bの検証を回帰として維持する。M15の `mouse-integration.spec.ts` は、ダイアログで変えた設定の編集への反映と再起動後の保持、音高追従と縦の自動スクロールでの3領域の共通Y、取消とNoteOnの保持、ダイアログ・入力欄の優先、再生中の移動による追従の一時停止と再開を、機能をまたいで確認する。
