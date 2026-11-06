@@ -213,6 +213,56 @@ test('toggles playback follow mode from the toolbar', async ({ page }) => {
   );
 });
 
+test('loads direct-input auto-scroll settings and extends a note at the roll edge', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  const config = createDefaultAppConfig();
+  await installMouse(page, {
+    ...config.mouse,
+    navigation: {
+      ...config.mouse.navigation,
+      autoScroll: {
+        ...config.mouse.navigation.autoScroll,
+        input: true,
+      },
+    },
+  });
+  await page.goto('/');
+  await expectSavedMousePreferencesAccepted(page);
+
+  const roll = await page.getByTestId('piano-roll-area').boundingBox();
+  const row = await page.locator('.piano-row[data-midi="60"]').boundingBox();
+  if (roll === null || row === null)
+    throw new Error('ピアノロールの座標を取得できません。');
+  const before = Number(
+    await page
+      .getByRole('scrollbar', { name: '時間のスクロール' })
+      .getAttribute('aria-valuenow'),
+  );
+  const start = { x: roll.x + roll.width - 100, y: row.y + row.height / 2 };
+  const edge = { x: roll.x + roll.width - 1, y: start.y };
+  await page.mouse.move(start.x, start.y);
+  await page.mouse.down();
+  await page.mouse.move(edge.x, edge.y, { steps: 4 });
+  await expect
+    .poll(
+      async () =>
+        Number(
+          await page
+            .getByRole('scrollbar', { name: '時間のスクロール' })
+            .getAttribute('aria-valuenow'),
+        ),
+      { timeout: 4_000 },
+    )
+    .toBeGreaterThan(before);
+  await page.mouse.up();
+  await expect(page.locator('.piano-note[data-midi="60"]')).toHaveCount(1);
+  const note = await page.locator('.piano-note[data-midi="60"]').boundingBox();
+  if (note === null) throw new Error('入力したノートの座標がありません。');
+  expect(note.width).toBeGreaterThan(100);
+});
+
 test('wheel pitch scrolling moves C4 equally in all three pitch areas', async ({
   page,
 }) => {
@@ -556,9 +606,13 @@ test('timeline dragging keeps playback running and moves the edit head', async (
 
   await page.mouse.move(start.x, start.y);
   await page.mouse.down();
-  await expect(page.getByRole('button', { name: '停止' })).toBeVisible();
+  await expect(
+    page.getByRole('button', { name: '停止', exact: true }),
+  ).toBeVisible();
   await page.mouse.move(start.x + 120, start.y, { steps: 3 });
   await expect.poll(() => head.getAttribute('x1')).not.toBe(originalX);
-  await expect(page.getByRole('button', { name: '停止' })).toBeVisible();
+  await expect(
+    page.getByRole('button', { name: '停止', exact: true }),
+  ).toBeVisible();
   await page.mouse.up();
 });

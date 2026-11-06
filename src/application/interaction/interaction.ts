@@ -458,6 +458,7 @@ export type EditorIntent =
   | Readonly<{ type: 'cancel-paste-unlock' }>
   | Readonly<{ type: 'set-snap-enabled'; value: boolean }>
   | Readonly<{ type: 'set-follow-playback'; value: boolean }>
+  | Readonly<{ type: 'resume-follow-playback' }>
   | Readonly<{ type: 'set-velocity-lane-visible'; value: boolean }>
   | Readonly<{ type: 'zoom-time'; factor: number; anchorX: number }>
   | Readonly<{ type: 'zoom-pitch'; factor: number; anchorY: number }>
@@ -494,6 +495,7 @@ export type AppSnapshot = Readonly<{
   trackDrag: Readonly<{ trackId: TrackId; toIndex: number }> | null;
   renamingTrackId: TrackId | null;
   playing: boolean;
+  followPlayback: 'on' | 'suspended' | 'off';
   canUndo: boolean;
   canRedo: boolean;
   pendingReplace: boolean;

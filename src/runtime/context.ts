@@ -80,6 +80,8 @@ export type EditorContext = {
   updateSession(changes: Partial<EditorSession>): void;
   isPlaying(): boolean;
   isGestureActive(): boolean;
+  isFollowPlaybackSuspended(): boolean;
+  suspendFollowPlayback(): void;
 };
 
 export type EditorRuntimeState = {

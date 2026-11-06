@@ -1,5 +1,10 @@
 import { expect, test } from '@playwright/test';
 import { smfBytes, smfEvent, smfTrack } from '../fixtures/smf';
+import { createDefaultAppConfig } from '../../src/composition/defaults';
+import {
+  expectSavedMousePreferencesAccepted,
+  installSavedMousePreferences,
+} from './mouse-preferences';
 
 function longNoteMidi(): Uint8Array {
   return smfBytes(
@@ -10,6 +15,21 @@ function longNoteMidi(): Uint8Array {
         smfEvent.meter(0, 4, 4),
         smfEvent.noteOn(0, 0, 60, 96),
         smfEvent.noteOff(3840, 0, 60),
+      ),
+    ],
+    { format: 0, ppq: 480 },
+  );
+}
+
+function sustainedNoteMidi(): Uint8Array {
+  return smfBytes(
+    [
+      smfTrack(
+        smfEvent.trackName(0, 'Sustained note'),
+        smfEvent.tempo(0, 500000),
+        smfEvent.meter(0, 4, 4),
+        smfEvent.noteOn(0, 0, 60, 96),
+        smfEvent.noteOff(384000, 0, 60),
       ),
     ],
     { format: 0, ppq: 480 },
@@ -470,6 +490,61 @@ test('keeps playback running when timeline and Home move the edit head', async (
   await expect
     .poll(() => playHead.getAttribute('x1'), { timeout: 1_000 })
     .not.toBe(playHeadBeforeHome);
+});
+
+test('pauses playback follow during pan and resumes it from the toolbar', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  const config = createDefaultAppConfig();
+  const mouse = {
+    ...config.mouse,
+    navigation: {
+      ...config.mouse.navigation,
+      followResume: 'manual' as const,
+    },
+  };
+  await installSavedMousePreferences(page, config.preferences, mouse);
+  await page.goto('/');
+  await openMidi(page, 'sustained.mid', sustainedNoteMidi());
+  await expectSavedMousePreferencesAccepted(page);
+  await expect(page.locator('.piano-note')).toHaveCount(1);
+
+  await page.getByRole('button', { name: '再生', exact: true }).click();
+  const stopButton = page.getByRole('button', { name: '停止', exact: true });
+  await expect(stopButton).toBeVisible();
+  const row = await page.locator('.piano-row[data-midi="61"]').boundingBox();
+  if (row === null) throw new Error('ピアノロールの座標を取得できません。');
+  const scrollbar = page.getByRole('scrollbar', { name: '時間のスクロール' });
+  const initialPosition = Number(await scrollbar.getAttribute('aria-valuenow'));
+  const start = {
+    x: row.x + row.width * 0.7,
+    y: row.y + row.height / 2,
+  };
+  await page.mouse.move(start.x, start.y);
+  await page.mouse.down({ button: 'middle' });
+  await page.mouse.move(start.x - 450, start.y, { steps: 6 });
+  const suspended = page.getByRole('button', { name: '追従: 一時停止' });
+  await expect(suspended).toHaveAttribute('data-follow-state', 'suspended');
+  await page.mouse.up({ button: 'middle' });
+
+  await expect
+    .poll(async () => Number(await scrollbar.getAttribute('aria-valuenow')))
+    .toBeGreaterThan(initialPosition);
+  await expect(suspended).toHaveAttribute('data-follow-state', 'suspended');
+  await expect(suspended).toHaveAttribute('aria-pressed', 'true');
+  const suspendedPosition = Number(
+    await scrollbar.getAttribute('aria-valuenow'),
+  );
+
+  await suspended.click();
+  const followOn = page.getByRole('button', { name: '追従: ON' });
+  await expect(followOn).toHaveAttribute('data-follow-state', 'on');
+  await expect(followOn).toHaveAttribute('aria-pressed', 'true');
+  await expect
+    .poll(async () => Number(await scrollbar.getAttribute('aria-valuenow')))
+    .toBeLessThan(suspendedPosition);
+  await stopButton.click();
 });
 
 test('edits with the keyboard during playback and undoes without stopping', async ({

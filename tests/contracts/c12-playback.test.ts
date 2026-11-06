@@ -174,6 +174,7 @@ function createRuntime(
     project?: ReturnType<typeof createProject>;
     audioConfig?: ReturnType<typeof createDefaultAudioConfig>;
     session?: EditorInitialState['session'];
+    config?: typeof DEFAULT_APP_CONFIG;
   }> = {},
 ): EditorController {
   const project = options.project ?? createProject();
@@ -188,7 +189,7 @@ function createRuntime(
     audio: options.audioConfig ?? createDefaultAudioConfig(),
     midiReference: DEFAULT_MIDI_REFERENCE,
     size: SIZE,
-    config: DEFAULT_APP_CONFIG,
+    config: options.config ?? DEFAULT_APP_CONFIG,
     initialNotices: [],
     autosaveDelayMs: TEST_AUTOSAVE_DELAY_MS,
     recovered: null,
@@ -351,11 +352,13 @@ async function startPlaying(
   project: ReturnType<typeof createProject>,
   session = createDefaultSession(project),
   audioConfig = createDefaultAudioConfig(),
+  config = DEFAULT_APP_CONFIG,
 ): Promise<EditorController> {
   const editor = createRuntime(audio, timers, {
     project,
     session,
     audioConfig,
+    config,
   });
   dispatch(editor, { type: 'shortcut', command: 'toggle-playback' });
   await flushMicrotasks();
@@ -2111,6 +2114,195 @@ describe('C12 playback runtime', () => {
     expect(audio.disposeCalls).toBe(1);
     expect(notifications).toBe(notificationsBeforeDispose);
     expect(editor.getSnapshot().notices).toHaveLength(0);
+  });
+});
+
+describe('C12 playback follow suspension', () => {
+  test('pauses follow during a drag and resumes after the operation', async () => {
+    const audio = new ManualAudioPort();
+    const timers = new ManualTimerPort();
+    const project = deepFreeze({ ...projectWithDuration(96_000), ppq: 480 });
+    const defaultSession = createDefaultSession(project);
+    const session = {
+      ...defaultSession,
+      followPlayback: true,
+      viewport: {
+        ...defaultSession.viewport,
+        scrollTick: 0 as Tick,
+        pixelsPerTick: 1,
+      },
+    };
+    const editor = await startPlaying(audio, timers, project, session);
+    expect(editor.getSnapshot().followPlayback).toBe('on');
+
+    const key = editor
+      .getSnapshot()
+      .scene.keyboard.keys.find(({ midi }) => midi === 64);
+    if (key === undefined) throw new Error('MIDI 64 key is not visible');
+    const start = { x: key.rect.x + 4, y: key.centerY };
+    dispatch(editor, {
+      type: 'pointer-down',
+      area: 'keyboard',
+      point: start,
+      pointerId: 71,
+    });
+    dispatch(editor, {
+      type: 'pointer-move',
+      point: { x: start.x + 20, y: start.y },
+      pointerId: 71,
+    });
+    expect(editor.getSnapshot().gestureActive).toBe(true);
+    expect(editor.getSnapshot().followPlayback).toBe('suspended');
+
+    const before = editor.getSnapshot().editor.session.viewport;
+    audio.time = 20;
+    timers.fireFrames();
+    expect(editor.getSnapshot().editor.session.viewport).toBe(before);
+
+    dispatch(editor, {
+      type: 'pointer-up',
+      point: { x: start.x + 20, y: start.y },
+      pointerId: 71,
+    });
+    expect(editor.getSnapshot().followPlayback).toBe('on');
+    audio.time = 20.1;
+    timers.fireFrames();
+    expect(
+      editor.getSnapshot().editor.session.viewport.scrollTick,
+    ).toBeGreaterThan(before.scrollTick);
+    editor.dispose();
+  });
+
+  test('fixes the stop rule at suspension and does not page when stopping', async () => {
+    const audio = new ManualAudioPort();
+    const timers = new ManualTimerPort();
+    const project = deepFreeze({ ...projectWithDuration(96_000), ppq: 480 });
+    const session = {
+      ...createDefaultSession(project),
+      followPlayback: true,
+    };
+    const config = deepFreeze({
+      ...DEFAULT_APP_CONFIG,
+      mouse: {
+        ...DEFAULT_APP_CONFIG.mouse,
+        navigation: {
+          ...DEFAULT_APP_CONFIG.mouse.navigation,
+          followResume: 'stop' as const,
+        },
+      },
+    });
+    const editor = await startPlaying(
+      audio,
+      timers,
+      project,
+      session,
+      undefined,
+      config,
+    );
+
+    dispatch(editor, { type: 'scroll-time', deltaX: 500 });
+    expect(editor.getSnapshot().followPlayback).toBe('suspended');
+    const pausedViewport = editor.getSnapshot().editor.session.viewport;
+    dispatch(editor, {
+      type: 'update-mouse',
+      patch: { navigation: { followResume: 'operation' } },
+    });
+    dispatch(editor, { type: 'shortcut', command: 'toggle-playback' });
+    expect(editor.getSnapshot().followPlayback).toBe('on');
+    expect(editor.getSnapshot().editor.session.viewport).toBe(pausedViewport);
+
+    dispatch(editor, { type: 'shortcut', command: 'toggle-playback' });
+    await flushMicrotasks();
+    expect(
+      editor.getSnapshot().editor.session.viewport.scrollTick,
+    ).toBeLessThan(pausedViewport.scrollTick);
+    editor.dispose();
+  });
+
+  test('natural playback end clears a stop suspension without moving the viewport', async () => {
+    const audio = new ManualAudioPort();
+    const timers = new ManualTimerPort();
+    const project = deepFreeze({ ...projectWithDuration(9_600), ppq: 480 });
+    const session = {
+      ...createDefaultSession(project),
+      followPlayback: true,
+    };
+    const config = deepFreeze({
+      ...DEFAULT_APP_CONFIG,
+      mouse: {
+        ...DEFAULT_APP_CONFIG.mouse,
+        navigation: {
+          ...DEFAULT_APP_CONFIG.mouse.navigation,
+          followResume: 'stop' as const,
+        },
+      },
+    });
+    const editor = await startPlaying(
+      audio,
+      timers,
+      project,
+      session,
+      undefined,
+      config,
+    );
+    dispatch(editor, { type: 'scroll-time', deltaX: 500 });
+    const pausedViewport = editor.getSnapshot().editor.session.viewport;
+    expect(editor.getSnapshot().followPlayback).toBe('suspended');
+
+    audio.time = 11;
+    timers.fireFrames();
+
+    expect(editor.getSnapshot().playing).toBe(false);
+    expect(editor.getSnapshot().followPlayback).toBe('on');
+    expect(editor.getSnapshot().editor.session.viewport).toBe(pausedViewport);
+    editor.dispose();
+  });
+
+  test('manual suspension only clears through explicit resume and reports off separately', async () => {
+    const audio = new ManualAudioPort();
+    const timers = new ManualTimerPort();
+    const project = deepFreeze({ ...projectWithDuration(96_000), ppq: 480 });
+    const session = {
+      ...createDefaultSession(project),
+      followPlayback: true,
+    };
+    const config = deepFreeze({
+      ...DEFAULT_APP_CONFIG,
+      mouse: {
+        ...DEFAULT_APP_CONFIG.mouse,
+        navigation: {
+          ...DEFAULT_APP_CONFIG.mouse.navigation,
+          followResume: 'manual' as const,
+        },
+      },
+    });
+    const editor = await startPlaying(
+      audio,
+      timers,
+      project,
+      session,
+      undefined,
+      config,
+    );
+
+    dispatch(editor, { type: 'scroll-time', deltaX: 500 });
+    dispatch(editor, { type: 'shortcut', command: 'toggle-playback' });
+    expect(editor.getSnapshot().followPlayback).toBe('suspended');
+    dispatch(editor, { type: 'resume-follow-playback' });
+    expect(editor.getSnapshot().editor.session.followPlayback).toBe(true);
+    expect(editor.getSnapshot().followPlayback).toBe('on');
+
+    dispatch(editor, { type: 'set-follow-playback', value: false });
+    expect(editor.getSnapshot().followPlayback).toBe('off');
+    dispatch(editor, { type: 'set-follow-playback', value: true });
+    dispatch(editor, { type: 'shortcut', command: 'toggle-playback' });
+    await flushMicrotasks();
+    dispatch(editor, { type: 'scroll-time', deltaX: 500 });
+    expect(editor.getSnapshot().followPlayback).toBe('suspended');
+    dispatch(editor, { type: 'new-project' });
+    expect(editor.getSnapshot().followPlayback).toBe('on');
+    expect(editor.getSnapshot().playing).toBe(false);
+    editor.dispose();
   });
 });
 

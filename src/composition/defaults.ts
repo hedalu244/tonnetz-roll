@@ -137,8 +137,9 @@ export const DEFAULT_ZOOM_WHEEL_DELTA = 100 satisfies number;
 export const DEFAULT_VELOCITY_WHEEL_STEP_PX = DEFAULT_ZOOM_WHEEL_DELTA;
 export const DEFAULT_WHEEL_LINE_PX = 16 satisfies number;
 export const DEFAULT_PLAY_HEAD_PAGE_RATIO = 0.1 satisfies number;
-export const DEFAULT_AUTO_SCROLL_MARGIN_PX = 24 satisfies number;
-export const DEFAULT_AUTO_SCROLL_MAX_SPEED_PX_PER_FRAME = 16 satisfies number;
+export const DEFAULT_MOUSE_AUTO_SCROLL_MARGIN_PX = 24 satisfies number;
+export const DEFAULT_MOUSE_AUTO_SCROLL_MAX_SPEED_PX_PER_FRAME =
+  16 satisfies number;
 
 export function createDefaultKeymap(): Keymap {
   const chord = (
@@ -1019,8 +1020,8 @@ export function createDefaultMousePreferences(): MousePreferences {
         resize: true,
         marquee: true,
         timeRange: true,
-        marginPx: DEFAULT_AUTO_SCROLL_MARGIN_PX,
-        maxSpeedPxPerFrame: DEFAULT_AUTO_SCROLL_MAX_SPEED_PX_PER_FRAME,
+        marginPx: DEFAULT_MOUSE_AUTO_SCROLL_MARGIN_PX,
+        maxSpeedPxPerFrame: DEFAULT_MOUSE_AUTO_SCROLL_MAX_SPEED_PX_PER_FRAME,
       }),
       followResume: 'operation',
     }),
@@ -1098,8 +1099,6 @@ export function createDefaultViewConfig(): ViewConfig {
     zoomWheelBase: DEFAULT_ZOOM_WHEEL_BASE,
     zoomWheelDelta: DEFAULT_ZOOM_WHEEL_DELTA,
     playHeadPageRatio: DEFAULT_PLAY_HEAD_PAGE_RATIO,
-    autoScrollMarginPx: DEFAULT_AUTO_SCROLL_MARGIN_PX,
-    autoScrollMaxSpeedPxPerFrame: DEFAULT_AUTO_SCROLL_MAX_SPEED_PX_PER_FRAME,
   });
 }
 

@@ -63,10 +63,15 @@ import type { createHead } from './head';
 import type { createNoteCommands } from './note-commands';
 import type { createTracks } from './tracks';
 
+type AutoScrollScope = 'input' | 'move' | 'resize' | 'marquee' | 'time-range';
+
 type AutoScrollState = {
   pointerId: number;
   point: Point;
   modifiers: GestureModifiers;
+  scrollPitch: boolean;
+  marginPx: number;
+  maxSpeedPxPerFrame: number;
   offsetX: number;
   offsetY: number;
   cleanup: (() => void) | null;
@@ -684,17 +689,29 @@ export function createPointer(
     if (
       autoScroll !== state ||
       gesture.status !== 'active' ||
-      (gesture.kind !== 'note-edit' && gesture.kind !== 'marquee')
+      (gesture.kind !== 'input' &&
+        gesture.kind !== 'note-edit' &&
+        gesture.kind !== 'marquee' &&
+        gesture.kind !== 'time-range')
     ) {
       stopAutoScroll();
       return;
     }
+    const crossedThreshold =
+      (gesture.kind === 'input' && gesture.dragged) ||
+      (gesture.kind === 'note-edit' && gesture.dragged) ||
+      ((gesture.kind === 'marquee' || gesture.kind === 'time-range') &&
+        gesture.rect !== null);
+    if (!crossedThreshold) return;
     const bounds = dependencies.makeScene().geometry.layout.roll;
-    const margin = context.initial.view.autoScrollMarginPx;
-    const maximum = context.initial.view.autoScrollMaxSpeedPxPerFrame;
+    const marginX = Math.min(state.marginPx, bounds.width / 2);
+    const marginY = Math.min(state.marginPx, bounds.height / 2);
+    const maximum = state.maxSpeedPxPerFrame;
     if (
-      !Number.isFinite(margin) ||
-      margin <= 0 ||
+      !Number.isFinite(marginX) ||
+      marginX <= 0 ||
+      !Number.isFinite(marginY) ||
+      marginY <= 0 ||
       !Number.isFinite(maximum) ||
       maximum <= 0
     )
@@ -703,16 +720,18 @@ export function createPointer(
       state.point.x,
       bounds.x,
       bounds.x + bounds.width,
-      margin,
+      marginX,
       maximum,
     );
-    const deltaY = edgeSpeed(
-      state.point.y,
-      bounds.y,
-      bounds.y + bounds.height,
-      margin,
-      maximum,
-    );
+    const deltaY = state.scrollPitch
+      ? edgeSpeed(
+          state.point.y,
+          bounds.y,
+          bounds.y + bounds.height,
+          marginY,
+          maximum,
+        )
+      : 0;
     if (deltaX === 0 && deltaY === 0) return;
 
     const previousViewport = context.editor.session.viewport;
@@ -739,18 +758,31 @@ export function createPointer(
     pointerId: number,
     point: Point,
     modifiers: GestureModifiers,
+    mouse: MousePreferences,
+    scope: AutoScrollScope,
+    scrollPitch: boolean,
   ): void {
     const gesture = context.state.gesture;
     if (
       gesture.status !== 'active' ||
-      (gesture.kind !== 'note-edit' && gesture.kind !== 'marquee')
+      (gesture.kind !== 'input' &&
+        gesture.kind !== 'note-edit' &&
+        gesture.kind !== 'marquee' &&
+        gesture.kind !== 'time-range')
     )
       return;
+    const settings = mouse.navigation.autoScroll;
+    const enabled =
+      scope === 'time-range' ? settings.timeRange : settings[scope];
+    if (!enabled) return;
     stopAutoScroll();
     const state: AutoScrollState = {
       pointerId,
       point,
       modifiers,
+      scrollPitch,
+      marginPx: settings.marginPx,
+      maxSpeedPxPerFrame: settings.maxSpeedPxPerFrame,
       offsetX: 0,
       offsetY: 0,
       cleanup: null,
@@ -977,6 +1009,8 @@ export function createPointer(
     const source = trigger.source;
     if (action.kind !== 'velocity-wheel') resetVelocityWheel();
     if (action.kind === 'none') return;
+    if (action.kind === 'pan' || action.kind === 'zoom')
+      context.suspendFollowPlayback();
     const deltaFor = (source: 'x' | 'y' | 'y-or-x' | 'xy'): number =>
       source === 'x'
         ? intent.deltaX
@@ -1249,7 +1283,14 @@ export function createPointer(
     });
     context.state.gesture = transition.state;
     dependencies.handleAudition(transition.audition);
-    startAutoScroll(intent.pointerId, intent.point, intent.modifiers);
+    startAutoScroll(
+      intent.pointerId,
+      intent.point,
+      intent.modifiers,
+      mousePreferences,
+      kind === 'move' ? 'move' : 'resize',
+      true,
+    );
   }
 
   function beginVelocityEdit(
@@ -1399,6 +1440,19 @@ export function createPointer(
       binding.consumedModifiers,
       input.pitchTracking,
     );
+    if (
+      press.area === 'roll' &&
+      press.hit?.kind === 'roll-background' &&
+      context.state.gesture.status === 'active'
+    )
+      startAutoScroll(
+        press.pointerId,
+        press.point,
+        press.modifiers,
+        press.mouse,
+        'input',
+        input.pitchTracking !== null,
+      );
   }
 
   function beginDragCandidate(
@@ -1729,7 +1783,14 @@ export function createPointer(
         ),
       },
     }).state;
-    startAutoScroll(pointerId, point, press.modifiers);
+    startAutoScroll(
+      pointerId,
+      point,
+      press.modifiers,
+      mousePreferences,
+      'marquee',
+      true,
+    );
   }
 
   function beginTimeRange(press: PointerPress): void {
@@ -1740,7 +1801,20 @@ export function createPointer(
     gestureMouse = mousePreferences;
     consumedModifiers = press.drag?.consumedModifiers ?? Object.freeze([]);
     gestureSnapEnabled = context.editor.session.snapEnabled;
-    const bounds = scene.geometry.layout.roll;
+    const visibleBounds = scene.geometry.layout.roll;
+    const viewport = context.editor.session.viewport;
+    const extent = scrollExtents(viewport, dependencies.viewportContext());
+    const bounds = extent.ok
+      ? Object.freeze({
+          x:
+            visibleBounds.x -
+            viewport.scrollTick * scene.geometry.timeAxis.pixelsPerTick,
+          y: visibleBounds.y,
+          width:
+            extent.value.time.total * scene.geometry.timeAxis.pixelsPerTick,
+          height: visibleBounds.height,
+        })
+      : visibleBounds;
     const gestureContext: TimeRangeStart = Object.freeze({
       kind: 'time-range',
       pointerId,
@@ -1763,7 +1837,7 @@ export function createPointer(
         }),
       ),
       bounds,
-      originTick: scene.geometry.timeAxis.originTick,
+      originTick: extent.ok ? (0 as Tick) : scene.geometry.timeAxis.originTick,
       pixelsPerTick: scene.geometry.timeAxis.pixelsPerTick,
       dragThresholdPx: context.initial.interaction.dragThresholdPx,
       options: gestureOptions(
@@ -1778,6 +1852,14 @@ export function createPointer(
       type: 'begin',
       context: gestureContext,
     }).state;
+    startAutoScroll(
+      pointerId,
+      point,
+      press.modifiers,
+      mousePreferences,
+      'time-range',
+      false,
+    );
   }
 
   function beginLoopRange(

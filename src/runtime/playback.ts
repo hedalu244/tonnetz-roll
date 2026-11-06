@@ -35,6 +35,7 @@ import type { EditorContext } from './context';
 
 type PlaybackDependencies = Readonly<{
   pagePlaybackHead(head: Tick): void;
+  onPlaybackStopped(): void;
 }>;
 
 export function createPlayback(
@@ -111,6 +112,7 @@ export function createPlayback(
       playHead = null;
       clearTimers();
       context.ports.audio.cancelRun(current.runId, context.ports.audio.now());
+      deps.onPlaybackStopped();
     }
     if (wasPlaying && publish) context.publishSnapshot();
   }

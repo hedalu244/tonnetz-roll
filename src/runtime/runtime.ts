@@ -76,6 +76,7 @@ import { gestureOverlapPreviews } from './note-overlap';
 
 const IDLE_GESTURE: GestureState = Object.freeze({ status: 'idle' });
 const IDLE_HEAD_SCRUB: HeadScrubState = Object.freeze({ status: 'idle' });
+type FollowResumeRule = 'operation' | 'stop' | 'manual';
 
 function sameSelection(
   left: readonly NoteId[],
@@ -115,6 +116,8 @@ export function createEditor(
   );
   let noticeIndex = notices.length;
   let disposed = false;
+  let followSuspension: FollowResumeRule | null = null;
+  let followSuspendedDuringDispatch = false;
   let clipboard: readonly Note[] = Object.freeze([]);
   let pendingPasteUnlock: readonly TrackId[] | null = null;
   let pendingPasteNotes: readonly Note[] | null = null;
@@ -253,6 +256,8 @@ export function createEditor(
     updateSession,
     isPlaying: () => playbackIsPlaying(),
     isGestureActive,
+    isFollowPlaybackSuspended: () => followSuspension !== null,
+    suspendFollowPlayback,
   };
   const settings = createSettings(context);
   const autosave = createAutosave(context);
@@ -265,6 +270,9 @@ export function createEditor(
   const playback = createPlayback(context, {
     pagePlaybackHead(head): void {
       headActions.pagePlaybackHead(head);
+    },
+    onPlaybackStopped(): void {
+      if (followSuspension === 'stop') followSuspension = null;
     },
   });
   playbackIsPlaying = playback.isPlaying;
@@ -338,6 +346,17 @@ export function createEditor(
 
   function isPlaying(): boolean {
     return playback.isPlaying();
+  }
+
+  function suspendFollowPlayback(): void {
+    if (
+      followSuspension !== null ||
+      !isPlaying() ||
+      !editor.session.followPlayback
+    )
+      return;
+    followSuspension = settings.mouse.navigation.followResume;
+    followSuspendedDuringDispatch = true;
   }
 
   function isGestureActive(): boolean {
@@ -454,6 +473,11 @@ export function createEditor(
       trackDrag: trackPointerActions?.trackDrag() ?? null,
       renamingTrackId: trackPointerActions?.renamingTrackId() ?? null,
       playing: isPlaying(),
+      followPlayback: !editor.session.followPlayback
+        ? 'off'
+        : followSuspension === null
+          ? 'on'
+          : 'suspended',
       canUndo: canUndo(editor),
       canRedo: canRedo(editor),
       pendingReplace: projectFile.comparisonState().pendingReplacement !== null,
@@ -511,6 +535,7 @@ export function createEditor(
     previousSize: SceneSize,
     previousNotices: readonly Notice[],
     previousPlayback: ReturnType<typeof playback.comparisonState>,
+    previousFollowSuspension: FollowResumeRule | null,
     previousProjectFile: ReturnType<typeof projectFile.comparisonState>,
     previousClipboard: readonly Note[],
     previousPendingPasteUnlock: readonly TrackId[] | null,
@@ -539,6 +564,7 @@ export function createEditor(
       previousPlayback.transport === currentPlayback.transport &&
       previousPlayback.playing === currentPlayback.playing &&
       previousPlayback.playHead === currentPlayback.playHead &&
+      previousFollowSuspension === followSuspension &&
       previousProjectFile.pendingReplacement ===
         currentProjectFile.pendingReplacement &&
       previousProjectFile.pendingRecovery ===
@@ -719,6 +745,7 @@ export function createEditor(
   }
 
   function stopForReplacement(): void {
+    followSuspension = null;
     if (gesture.status === 'active')
       applyGestureInput({ type: 'cancel', reason: 'window-blur' });
     pointerActions.clearPress();
@@ -829,6 +856,8 @@ export function createEditor(
     },
     dispatch(intent: EditorIntent): void {
       if (disposed) return;
+      const wasGestureActive = isGestureActive();
+      followSuspendedDuringDispatch = false;
       const previousEditor = editor;
       const previousAppearance = settings.appearance;
       const previousKeymap = settings.keymap;
@@ -843,11 +872,23 @@ export function createEditor(
       const previousSize = size;
       const previousNotices = notices;
       const previousPlayback = playback.comparisonState();
+      const previousFollowSuspension = followSuspension;
       const previousProjectFile = projectFile.comparisonState();
       const previousClipboard = clipboard;
       const previousPendingPasteUnlock = pendingPasteUnlock;
       const previousMidiDeviceId = midiDeviceId;
       const previousMidiDevices = midiDevices;
+
+      if (
+        intent.type === 'zoom-time' ||
+        intent.type === 'zoom-pitch' ||
+        intent.type === 'scroll-to' ||
+        intent.type === 'scroll-time' ||
+        intent.type === 'scroll-pitch' ||
+        intent.type === 'pan-tonnetz' ||
+        (intent.type === 'shortcut' && intent.command === 'fit-song')
+      )
+        suspendFollowPlayback();
 
       switch (intent.type) {
         case 'update-appearance':
@@ -991,7 +1032,11 @@ export function createEditor(
           updateSession({ snapEnabled: intent.value });
           break;
         case 'set-follow-playback':
+          if (!intent.value) followSuspension = null;
           updateSession({ followPlayback: intent.value });
+          break;
+        case 'resume-follow-playback':
+          if (editor.session.followPlayback) followSuspension = null;
           break;
         case 'set-velocity-lane-visible':
           setVelocityLaneVisible(intent.value);
@@ -1080,6 +1125,14 @@ export function createEditor(
           }
           break;
       }
+      const isGestureActiveAfter = isGestureActive();
+      if (!wasGestureActive && isGestureActiveAfter) suspendFollowPlayback();
+      if (
+        followSuspension === 'operation' &&
+        ((!isGestureActiveAfter && followSuspendedDuringDispatch) ||
+          (wasGestureActive && !isGestureActiveAfter))
+      )
+        followSuspension = null;
       publishIfChanged(
         previousEditor,
         previousAppearance,
@@ -1094,6 +1147,7 @@ export function createEditor(
         previousSize,
         previousNotices,
         previousPlayback,
+        previousFollowSuspension,
         previousProjectFile,
         previousClipboard,
         previousPendingPasteUnlock,
@@ -1104,6 +1158,7 @@ export function createEditor(
     dispose(): void {
       if (disposed) return;
       disposed = true;
+      followSuspension = null;
       midiConnectionOperation += 1;
       midiRefreshOperation += 1;
       projectFile.dispose();

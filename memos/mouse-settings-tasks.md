@@ -26,7 +26,7 @@
 | M09 | 重なり補正の純粋な計画 | 完了 | 新しいLunaセッション。全ノートの総当たり(O(n²))をレビューで補正を起こすノートのトラック・絶対ステップの組に限定。関係のないトラックの解決できない音高で失敗しない。主担当のcheckは契約1012件・性質44件・build通過 |
 | M10 | 重なりのプレビュー・確定・履歴への接続 | 完了 | 新しいLunaセッション。reducerが使わない方針を開始DTOへ足した点をレビューで削除し、押下時の設定をpointerから取る形へ。プレビューの組み立てを `runtime/note-overlap.ts` へ集約。主担当のcheckは契約1026件・性質44件・build、note-edit/step-input/playback/mouse-input E2E 40件通過 |
 | M11 | 視点操作の方向・感度・中心、値のホイール | 完了 | 新しいLunaセッション。指摘なし。`InteractionConfig.velocityWheelStepPx`(既定100)を追加。主担当のcheckは契約1032件・性質44件・build、navigation/mouse-input/note-edit E2E 44件通過 |
-| M12 | 自動スクロールと再生追従の一時停止 | 未着手 | |
+| M12 | 自動スクロールと再生追従の一時停止 | 完了 | 新しいLunaセッション。指摘なし。`ViewConfig` の自動スクロールの値を削除しmouseへ一本化。主担当のcheckは契約1042件・性質44件・build、navigation/playback/note-edit/selection E2E 45件通過 |
 | M13 | 設定ダイアログの編集・視点ページ | 未着手 | |
 | M14 | 割当フォーム・競合・復帰とUI統合 | 未着手 | |
 | M15 | 統合の回帰・境界確認と完了文書 | 未着手 | |

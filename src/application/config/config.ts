@@ -31,8 +31,6 @@ export type ViewConfig = Readonly<{
   zoomWheelBase: number;
   zoomWheelDelta: number;
   playHeadPageRatio: number;
-  autoScrollMarginPx: number;
-  autoScrollMaxSpeedPxPerFrame: number;
 }>;
 
 export type ShortcutCommand =

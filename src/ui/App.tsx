@@ -404,15 +404,23 @@ export function App({
           </button>
           <button
             type="button"
-            aria-pressed={snapshot.editor.session.followPlayback}
+            aria-pressed={snapshot.followPlayback !== 'off'}
+            data-follow-state={snapshot.followPlayback}
             onClick={() =>
-              dispatch({
-                type: 'set-follow-playback',
-                value: !snapshot.editor.session.followPlayback,
-              })
+              snapshot.followPlayback === 'suspended'
+                ? dispatch({ type: 'resume-follow-playback' })
+                : dispatch({
+                    type: 'set-follow-playback',
+                    value: !snapshot.editor.session.followPlayback,
+                  })
             }
           >
-            追従: {snapshot.editor.session.followPlayback ? 'ON' : 'OFF'}
+            追従:{' '}
+            {snapshot.followPlayback === 'suspended'
+              ? '一時停止'
+              : snapshot.followPlayback === 'on'
+                ? 'ON'
+                : 'OFF'}
           </button>
           <button
             type="button"

@@ -136,7 +136,12 @@ export function createHead(
 
   function revealHead(head: Tick): void {
     // 追従中に送っても次のフレームで再生ヘッドへ戻り、表示が往復する。
-    if (context.isPlaying() && context.editor.session.followPlayback) return;
+    if (
+      context.isPlaying() &&
+      context.editor.session.followPlayback &&
+      !context.isFollowPlaybackSuspended()
+    )
+      return;
     dependencies.applyViewportResult(
       pageViewportToHead(
         context.editor.session.viewport,
@@ -172,7 +177,11 @@ export function createHead(
 
   function pagePlaybackHead(head: Tick): void {
     // ジェスチャ中に座標基準が動くと、押した点とノートの対応が崩れる。
-    if (!context.editor.session.followPlayback || context.isGestureActive())
+    if (
+      !context.editor.session.followPlayback ||
+      context.isFollowPlaybackSuspended() ||
+      context.isGestureActive()
+    )
       return;
     dependencies.applyViewportResult(
       pageViewportToHead(
