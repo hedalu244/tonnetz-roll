@@ -5,6 +5,8 @@ export type {
   PointerContext,
   PointerTrigger,
   PointerAction,
+  PointerClickLength,
+  PointerClickLengthVariants,
   PointerEditingPreferences,
   PointerNavigationPreferences,
   GestureModifierBinding,

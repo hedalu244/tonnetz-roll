@@ -490,6 +490,25 @@ dialog h2 {
   align-content: start;
 }
 
+.mouse-fixed-length-ratio {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.mouse-fixed-length-ratio .appearance-number-field > span {
+  display: none;
+}
+
+.mouse-fixed-length-ratio .appearance-number-field {
+  min-width: 0;
+  flex: 1 1 0;
+}
+
+.mouse-fixed-length-ratio .mouse-setting-reset {
+  flex: none;
+}
+
 .mouse-fixed-length-field {
   display: grid;
   min-width: 0;

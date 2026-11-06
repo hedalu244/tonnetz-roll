@@ -51,7 +51,7 @@ import type {
   TrackId,
 } from '../core/model';
 import { pitchFromMidi, pitchToMidi } from '../core/pitch';
-import { gridCellAt, gridCellTicks, gridMap } from '../core/timeline';
+import { gridCellAt, gridMap } from '../core/timeline';
 import {
   noteChangedByCommit,
   notesAddedByCommit,
@@ -507,7 +507,8 @@ export function createPointer(
         (previous.context.kind === 'resize-start' ||
           previous.context.kind === 'resize-end') &&
         startedWithMouse !== null &&
-        startedWithMouse.editing.rememberLengthFrom !== 'input'
+        startedWithMouse.editing.clickLength.kind === 'remember' &&
+        startedWithMouse.editing.clickLength.from !== 'input'
       ) {
         const note = noteChangedByCommit(
           before,
@@ -826,20 +827,18 @@ export function createPointer(
     const snap = snapPolicy('nearest');
     const gridDuration = gridCellAt(snap.grid, anchor);
     const editing = mousePreferences.editing;
+    const clickLength = editing.clickLength;
     const rememberedDuration = context.state.inputMemory.length;
     const clickDurationValue =
-      editing.clickLength === 'fixed'
+      clickLength.kind === 'fixed'
         ? Math.max(
             1,
             Math.round(
-              gridCellTicks(
-                context.editor.project.ppq,
-                editing.fixedLength.noteQuarters,
-                editing.fixedLength.kind,
-              ),
+              (context.editor.project.ppq * clickLength.beats.numerator) /
+                clickLength.beats.denominator,
             ),
           )
-        : editing.clickLength === 'remember' && rememberedDuration !== null
+        : clickLength.kind === 'remember' && rememberedDuration !== null
           ? rememberedDuration
           : gridDuration;
     const clickDuration = makeDuration(clickDurationValue);
@@ -2343,7 +2342,8 @@ export function createPointer(
           if (
             released.click?.action.kind === 'select' &&
             released.click.action.operation === 'replace' &&
-            released.mouse.editing.rememberLengthFrom === 'selection' &&
+            released.mouse.editing.clickLength.kind === 'remember' &&
+            released.mouse.editing.clickLength.from === 'selection' &&
             targetId !== null &&
             context.editor.session.selection.includes(targetId)
           ) {

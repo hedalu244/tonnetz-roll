@@ -178,6 +178,26 @@ const responseGroup = z
 const twoAxisResponseGroup = z
   .object({ time: response, pitch: response })
   .strict();
+const clickLengthSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('grid') }).strict(),
+  z
+    .object({
+      kind: z.literal('fixed'),
+      beats: z
+        .object({
+          numerator: z.number().int().min(1).max(Number.MAX_SAFE_INTEGER),
+          denominator: z.number().int().min(1).max(Number.MAX_SAFE_INTEGER),
+        })
+        .strict(),
+    })
+    .strict(),
+  z
+    .object({
+      kind: z.literal('remember'),
+      from: z.enum(['input', 'resize', 'selection']),
+    })
+    .strict(),
+]);
 export const mouseSchema = z
   .object({
     bindings: z.array(binding),
@@ -186,14 +206,7 @@ export const mouseSchema = z
       .object({
         inputPitch: z.enum(['start', 'end']),
         inputStartSnap: z.enum(['floor', 'nearest']),
-        clickLength: z.enum(['grid', 'fixed', 'remember']),
-        fixedLength: z
-          .object({
-            noteQuarters: z.number().finite().positive(),
-            kind: z.enum(['straight', 'triplet', 'dotted']),
-          })
-          .strict(),
-        rememberLengthFrom: z.enum(['input', 'resize', 'selection']),
+        clickLength: clickLengthSchema,
         inputDirection: z.enum(['forward', 'both']),
         inputVelocityMode: z.enum(['fixed', 'remember']),
         inputVelocity: z.number().int().min(1).max(127),
@@ -245,17 +258,7 @@ export const mousePatchSchema = z
   .object({
     bindings: z.array(binding).optional(),
     gestureModifiers: z.array(gestureBinding).optional(),
-    editing: mouseSchema.shape.editing
-      .omit({ fixedLength: true })
-      .partial()
-      .extend({
-        fixedLength: mouseSchema.shape.editing.shape.fixedLength
-          .partial()
-          .strict()
-          .optional(),
-      })
-      .strict()
-      .optional(),
+    editing: mouseSchema.shape.editing.partial().strict().optional(),
     navigation: z
       .object({
         scroll: z

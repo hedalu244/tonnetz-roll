@@ -13,6 +13,7 @@ import type {
   AppearanceProfiles,
   PitchClassPreset,
   PitchClassPresetParams,
+  PointerClickLengthVariants,
   ThemePresets,
   ViewConfig,
 } from '../application/config';
@@ -46,6 +47,7 @@ export type AppProps = Readonly<{
   meterDenominators: readonly number[];
   defaultKeymap: Keymap;
   defaultMouse: MousePreferences;
+  defaultClickLengths: PointerClickLengthVariants;
 }>;
 
 export function App({
@@ -60,6 +62,7 @@ export function App({
   meterDenominators,
   defaultKeymap,
   defaultMouse,
+  defaultClickLengths,
 }: AppProps) {
   const snapshot = useSyncExternalStore(
     controller.subscribe,
@@ -927,6 +930,7 @@ export function App({
         open={mouseDialogOpen}
         mouse={snapshot.mouse}
         defaultMouse={defaultMouse}
+        defaultClickLengths={defaultClickLengths}
         gestureActive={snapshot.gestureActive}
         onIntent={onIntent}
         onClose={() => setMouseDialogOpen(false)}

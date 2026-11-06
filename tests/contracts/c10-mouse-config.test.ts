@@ -88,61 +88,198 @@ describe('C10 mouse configuration', () => {
     });
   });
 
-  test('repairs fixedLength leaves independently when reading stored preferences', () => {
+  test.each([
+    { kind: 'grid' },
+    { kind: 'fixed', beats: { numerator: 3, denominator: 4 } },
+    { kind: 'remember', from: 'selection' },
+  ])('reads click-length variant %j', (clickLength) => {
     const defaults = deepFreeze(createDefaultAppConfig());
-    const invalidQuarter = resolveConfig(
+    const result = resolveConfig(
+      defaults,
+      deepFreeze({ version: 0, mouse: { editing: { clickLength } } }),
+    );
+    expect(result.diagnostics).toEqual([]);
+    expect(result.config.mouse.editing.clickLength).toEqual(clickLength);
+  });
+
+  test.each([
+    ['unknown kind', { kind: 'other' }],
+    ['legacy fixed string', 'fixed'],
+    ['legacy grid string', 'grid'],
+    ['legacy remember string', 'remember'],
+    [
+      'zero numerator',
+      { kind: 'fixed', beats: { numerator: 0, denominator: 4 } },
+    ],
+    [
+      'zero denominator',
+      { kind: 'fixed', beats: { numerator: 1, denominator: 0 } },
+    ],
+    [
+      'negative numerator',
+      { kind: 'fixed', beats: { numerator: -1, denominator: 4 } },
+    ],
+    [
+      'negative denominator',
+      { kind: 'fixed', beats: { numerator: 1, denominator: -4 } },
+    ],
+    [
+      'fractional numerator',
+      { kind: 'fixed', beats: { numerator: 1.5, denominator: 4 } },
+    ],
+    [
+      'fractional denominator',
+      { kind: 'fixed', beats: { numerator: 1, denominator: 2.5 } },
+    ],
+    [
+      'unsafe numerator',
+      {
+        kind: 'fixed',
+        beats: { numerator: Number.MAX_SAFE_INTEGER + 1, denominator: 4 },
+      },
+    ],
+    [
+      'unsafe denominator',
+      {
+        kind: 'fixed',
+        beats: { numerator: 1, denominator: Number.MAX_SAFE_INTEGER + 1 },
+      },
+    ],
+    ['missing beats', { kind: 'fixed' }],
+    ['missing numerator', { kind: 'fixed', beats: { denominator: 4 } }],
+    ['missing denominator', { kind: 'fixed', beats: { numerator: 1 } }],
+    [
+      'grid with beats',
+      { kind: 'grid', beats: { numerator: 1, denominator: 4 } },
+    ],
+    [
+      'fixed with from',
+      {
+        kind: 'fixed',
+        from: 'input',
+        beats: { numerator: 1, denominator: 4 },
+      },
+    ],
+    [
+      'remember with beats',
+      {
+        kind: 'remember',
+        from: 'input',
+        beats: { numerator: 1, denominator: 4 },
+      },
+    ],
+    [
+      'unknown beats key',
+      {
+        kind: 'fixed',
+        beats: { numerator: 1, denominator: 4, kind: 'straight' },
+      },
+    ],
+  ])(
+    'repairs invalid click-length value (%s) as one leaf',
+    (_name, clickLength) => {
+      const defaults = deepFreeze(createDefaultAppConfig());
+      const result = resolveConfig(
+        defaults,
+        deepFreeze({
+          version: 0,
+          mouse: { editing: { clickLength, inputPitch: 'end' } },
+        }),
+      );
+      expect(result.config.mouse.editing.clickLength).toEqual({ kind: 'grid' });
+      expect(result.config.mouse.editing.inputPitch).toBe('end');
+      expect(
+        result.diagnostics.some(
+          ({ path }) => path === 'mouse.editing.clickLength',
+        ),
+      ).toBe(true);
+    },
+  );
+
+  test('reports the removed click-length fields as unknown stored keys', () => {
+    const defaults = deepFreeze(createDefaultAppConfig());
+    const result = resolveConfig(
       defaults,
       deepFreeze({
         version: 0,
         mouse: {
-          editing: { fixedLength: { kind: 'triplet', noteQuarters: 0 } },
+          editing: {
+            clickLength: 'fixed',
+            fixedLength: { noteQuarters: 1, kind: 'straight' },
+            rememberLengthFrom: 'selection',
+          },
         },
       }),
     );
-    expect(invalidQuarter.config.mouse.editing.fixedLength).toEqual({
-      kind: 'triplet',
-      noteQuarters: defaults.mouse.editing.fixedLength.noteQuarters,
-    });
-    const missingQuarter = resolveConfig(
-      defaults,
-      deepFreeze({
-        version: 0,
-        mouse: { editing: { fixedLength: { kind: 'triplet' } } },
-      }),
+    expect(result.diagnostics.map(({ path }) => path)).toContain(
+      'mouse.editing.clickLength',
     );
-    expect(missingQuarter.config.mouse.editing.fixedLength).toEqual({
-      kind: 'triplet',
-      noteQuarters: defaults.mouse.editing.fixedLength.noteQuarters,
-    });
+    expect(result.diagnostics.map(({ path }) => path)).toContain(
+      'mouse.editing.fixedLength',
+    );
+    expect(result.diagnostics.map(({ path }) => path)).toContain(
+      'mouse.editing.rememberLengthFrom',
+    );
   });
 
-  test('deep patches fixedLength leaves and rejects malformed fixedLength patches atomically', () => {
+  test('replaces click-length unions atomically and preserves mouse on equal patches', () => {
     const defaults = deepFreeze(createDefaultAppConfig());
-    const quarters = applyConfigPatch(
-      defaults,
-      deepFreeze({ mouse: { editing: { fixedLength: { noteQuarters: 2 } } } }),
+    const fixed = deepFreeze({
+      mouse: {
+        editing: {
+          clickLength: {
+            kind: 'fixed' as const,
+            beats: { numerator: 3, denominator: 4 },
+          },
+        },
+      },
+    });
+    const fixedResult = applyConfigPatch(defaults, fixed);
+    expect(fixedResult.ok).toBe(true);
+    if (!fixedResult.ok)
+      throw new Error('valid fixed click length was rejected');
+    expect(fixedResult.value.mouse.editing.clickLength).toEqual(
+      fixed.mouse.editing.clickLength,
     );
-    expect(quarters.ok).toBe(true);
-    if (quarters.ok)
-      expect(quarters.value.mouse.editing.fixedLength).toEqual({
-        noteQuarters: 2,
-        kind: defaults.mouse.editing.fixedLength.kind,
-      });
-    const kind = applyConfigPatch(
-      defaults,
-      deepFreeze({ mouse: { editing: { fixedLength: { kind: 'triplet' } } } }),
+
+    const remember = deepFreeze({
+      mouse: {
+        editing: {
+          clickLength: { kind: 'remember' as const, from: 'resize' as const },
+        },
+      },
+    });
+    const rememberResult = applyConfigPatch(fixedResult.value, remember);
+    expect(rememberResult.ok).toBe(true);
+    if (!rememberResult.ok)
+      throw new Error('valid remember click length was rejected');
+    expect(rememberResult.value.mouse.editing.clickLength).toEqual(
+      remember.mouse.editing.clickLength,
     );
-    expect(kind.ok).toBe(true);
-    if (kind.ok)
-      expect(kind.value.mouse.editing.fixedLength).toEqual({
-        noteQuarters: defaults.mouse.editing.fixedLength.noteQuarters,
-        kind: 'triplet',
-      });
-    for (const patch of [
-      deepFreeze({ mouse: { editing: { fixedLength: null } } }),
-      deepFreeze({ mouse: { editing: { fixedLength: { unknown: 1 } } } }),
-    ])
+
+    const equal = applyConfigPatch(
+      defaults,
+      deepFreeze({ mouse: { editing: { clickLength: { kind: 'grid' } } } }),
+    );
+    expect(equal.ok).toBe(true);
+    if (equal.ok) expect(equal.value.mouse).toBe(defaults.mouse);
+
+    for (const clickLength of [
+      { kind: 'fixed' },
+      { kind: 'grid', beats: { numerator: 1, denominator: 4 } },
+      {
+        kind: 'remember',
+        from: 'selection',
+        beats: { numerator: 1, denominator: 4 },
+      },
+      {
+        kind: 'fixed',
+        beats: { numerator: Number.MAX_SAFE_INTEGER + 1, denominator: 4 },
+      },
+    ]) {
+      const patch = deepFreeze({ mouse: { editing: { clickLength } } });
       expect(applyConfigPatch(defaults, patch as ConfigPatch).ok).toBe(false);
+    }
   });
 
   test('deduplicates semantically equal bindings and gesture modifiers after normalization', () => {

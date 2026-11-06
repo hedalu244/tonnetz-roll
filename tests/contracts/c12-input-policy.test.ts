@@ -345,37 +345,55 @@ function midiEvent(
 
 describe('C12 input policy and memory', () => {
   test.each([
-    { noteQuarters: 1, kind: 'straight' as const, expected: 480 },
-    { noteQuarters: 1, kind: 'triplet' as const, expected: 320 },
-    { noteQuarters: 0.5, kind: 'dotted' as const, expected: 360 },
-    { noteQuarters: 0.0001, kind: 'straight' as const, expected: 1 },
-  ])(
-    'uses rounded fixed click length $expected ticks at PPQ 480',
-    (testCase) => {
-      const { expected, ...fixedLength } = testCase;
-      const project = { ...createDefaultProject(), ppq: 480 };
-      const editor = createRuntime({ project });
-      dispatch(editor, { type: 'set-snap-enabled', value: false });
-      updateEditing(editor, { clickLength: 'fixed', fixedLength });
-      clickAt(editor, 130);
-      expect(editor.getSnapshot().editor.project.notes[0]?.duration).toBe(
-        expected,
-      );
-      editor.dispose();
-    },
-  );
+    { beats: { numerator: 1, denominator: 4 }, expected: 120 },
+    { beats: { numerator: 3, denominator: 4 }, expected: 360 },
+    { beats: { numerator: 1, denominator: 3 }, expected: 160 },
+    { beats: { numerator: 2, denominator: 3 }, expected: 320 },
+    { beats: { numerator: 1, denominator: 7 }, expected: 69 },
+    { beats: { numerator: 1, denominator: 1_000 }, expected: 1 },
+  ])('uses rounded m/n click length $expected ticks at PPQ 480', (testCase) => {
+    const { expected, beats } = testCase;
+    const project = { ...createDefaultProject(), ppq: 480 };
+    const editor = createRuntime({ project });
+    dispatch(editor, { type: 'set-snap-enabled', value: false });
+    updateEditing(editor, { clickLength: { kind: 'fixed', beats } });
+    clickAt(editor, 130);
+    expect(editor.getSnapshot().editor.project.notes[0]?.duration).toBe(
+      expected,
+    );
+    editor.dispose();
+  });
 
   test('uses the drag endpoint grid rule even when fixed click length is selected', () => {
     const editor = createRuntime();
     updateEditing(editor, {
-      clickLength: 'fixed',
-      fixedLength: { noteQuarters: 0.125, kind: 'straight' },
+      clickLength: {
+        kind: 'fixed',
+        beats: { numerator: 1, denominator: 8 },
+      },
     });
     dragAt(editor, 0, 250);
     expect(editor.getSnapshot().editor.project.notes[0]).toMatchObject({
       start: 0,
       duration: 240,
     });
+    editor.dispose();
+  });
+
+  test('rejects a fixed click length that exceeds Duration range and notifies', () => {
+    const project = { ...createDefaultProject(), ppq: 480 };
+    const editor = createRuntime({ project });
+    updateEditing(editor, {
+      clickLength: {
+        kind: 'fixed',
+        beats: { numerator: Number.MAX_SAFE_INTEGER, denominator: 1 },
+      },
+    });
+    clickAt(editor, 130);
+    expect(editor.getSnapshot().editor.project.notes).toHaveLength(0);
+    expect(editor.getSnapshot().notices.at(-1)?.message).toBe(
+      'duration は正の安全な整数である必要があります。',
+    );
     editor.dispose();
   });
 
@@ -444,7 +462,7 @@ describe('C12 input policy and memory', () => {
   test('remembers committed input length and velocity across settings, while cancel and undo/redo do not rewrite memory', () => {
     const editor = createRuntime();
     updateEditing(editor, {
-      clickLength: 'remember',
+      clickLength: { kind: 'remember', from: 'input' },
       inputVelocityMode: 'remember',
       inputVelocity: 73,
     });
@@ -455,8 +473,10 @@ describe('C12 input policy and memory', () => {
     });
 
     updateEditing(editor, {
-      clickLength: 'fixed',
-      fixedLength: { noteQuarters: 0.125, kind: 'straight' },
+      clickLength: {
+        kind: 'fixed',
+        beats: { numerator: 1, denominator: 8 },
+      },
     });
     dragAt(editor, 360, 720);
     expect(editor.getSnapshot().editor.project.notes[1]).toMatchObject({
@@ -470,7 +490,10 @@ describe('C12 input policy and memory', () => {
       pointerId: 74,
     });
     dispatch(editor, { type: 'cancel-gesture', reason: 'pointer-cancel' });
-    updateEditing(editor, { clickLength: 'remember', inputVelocity: 91 });
+    updateEditing(editor, {
+      clickLength: { kind: 'remember', from: 'input' },
+      inputVelocity: 91,
+    });
     clickAt(editor, 120, 72);
     expect(editor.getSnapshot().editor.project.notes[2]).toMatchObject({
       duration: 480,
@@ -478,8 +501,10 @@ describe('C12 input policy and memory', () => {
     });
 
     updateEditing(editor, {
-      clickLength: 'fixed',
-      fixedLength: { noteQuarters: 0.125, kind: 'straight' },
+      clickLength: {
+        kind: 'fixed',
+        beats: { numerator: 1, denominator: 8 },
+      },
       inputVelocityMode: 'fixed',
       inputVelocity: 80,
     });
@@ -491,7 +516,7 @@ describe('C12 input policy and memory', () => {
     dispatch(editor, { type: 'shortcut', command: 'undo' });
     dispatch(editor, { type: 'shortcut', command: 'redo' });
     updateEditing(editor, {
-      clickLength: 'remember',
+      clickLength: { kind: 'remember', from: 'input' },
       inputVelocityMode: 'remember',
     });
     clickAt(editor, 480, 64);
@@ -508,8 +533,10 @@ describe('C12 input policy and memory', () => {
     const project = { ...initial, notes: [original] };
     const editor = createRuntime({ project });
     updateEditing(editor, {
-      clickLength: 'fixed',
-      fixedLength: { noteQuarters: 0.125, kind: 'straight' },
+      clickLength: {
+        kind: 'fixed',
+        beats: { numerator: 1, denominator: 8 },
+      },
       inputVelocityMode: 'fixed',
       inputVelocity: 80,
     });
@@ -520,13 +547,16 @@ describe('C12 input policy and memory', () => {
     });
 
     updateEditing(editor, {
-      fixedLength: { noteQuarters: 0.25, kind: 'straight' },
+      clickLength: {
+        kind: 'fixed',
+        beats: { numerator: 1, denominator: 4 },
+      },
       inputVelocity: 96,
     });
     clickAt(editor, 0);
     expect(editor.getSnapshot().editor.project.notes).toHaveLength(2);
     updateEditing(editor, {
-      clickLength: 'remember',
+      clickLength: { kind: 'remember', from: 'input' },
       inputVelocityMode: 'remember',
     });
     clickAt(editor, 360);
@@ -546,24 +576,20 @@ describe('C12 input policy and memory', () => {
   });
 
   test.each([
-    { rememberLengthFrom: 'input' as const, expected: 120 },
-    { rememberLengthFrom: 'resize' as const, expected: 480 },
+    { from: 'input' as const, expected: 240 },
+    { from: 'resize' as const, expected: 480 },
   ])(
-    'updates length memory from resize only when configured: $rememberLengthFrom',
-    ({ rememberLengthFrom, expected }) => {
+    'updates length memory from resize only when configured: $from',
+    ({ from, expected }) => {
       const initial = createDefaultProject();
       const original = noteAt(initial, 'resize-note', 0, 240);
       const editor = createRuntime({
         project: { ...initial, notes: [original] },
       });
       updateEditing(editor, {
-        clickLength: 'fixed',
-        fixedLength: { noteQuarters: 0.125, kind: 'straight' },
-        rememberLengthFrom,
+        clickLength: { kind: 'remember', from },
       });
       clickAt(editor, 0, 64);
-      updateEditing(editor, { clickLength: 'remember' });
-
       const scene = editor.getSnapshot().scene;
       const rect = scene.roll.notes.find(({ id }) => id === original.id)!;
       const start = {
@@ -592,6 +618,108 @@ describe('C12 input policy and memory', () => {
     },
   );
 
+  test.each([
+    { mode: 'grid' as const, clickLength: { kind: 'grid' as const } },
+    {
+      mode: 'fixed' as const,
+      clickLength: {
+        kind: 'fixed' as const,
+        beats: { numerator: 1, denominator: 4 },
+      },
+    },
+  ])('does not remember resize lengths in $mode mode', ({ clickLength }) => {
+    const initial = createDefaultProject();
+    const original = noteAt(initial, 'not-remembered-note', 0, 480);
+    const editor = createRuntime({
+      project: { ...initial, notes: [original] },
+    });
+    updateEditing(editor, { clickLength });
+    clickAt(editor, 0, 64);
+
+    const scene = editor.getSnapshot().scene;
+    const rect = scene.roll.notes.find(({ id }) => id === original.id)!;
+    const resizeStart = {
+      x: rect.rect.x + rect.rect.width - 1,
+      y: rect.rect.y + rect.rect.height / 2,
+    };
+    const resizeEnd = { ...resizeStart, x: resizeStart.x + 240 };
+    dispatch(editor, {
+      type: 'pointer-down',
+      area: 'roll',
+      point: resizeStart,
+      pointerId: 79,
+    });
+    dispatch(editor, {
+      type: 'pointer-move',
+      point: resizeEnd,
+      pointerId: 79,
+    });
+    dispatch(editor, {
+      type: 'pointer-up',
+      point: resizeEnd,
+      pointerId: 79,
+    });
+    expect(
+      editor
+        .getSnapshot()
+        .editor.project.notes.find(({ id }) => id === original.id)?.duration,
+    ).toBe(720);
+    updateEditing(editor, {
+      clickLength: { kind: 'remember', from: 'input' },
+    });
+    clickAt(editor, 480, 64);
+    expect(editor.getSnapshot().editor.project.notes.at(-1)?.duration).toBe(
+      240,
+    );
+    editor.dispose();
+  });
+
+  test.each([
+    { mode: 'grid' as const, clickLength: { kind: 'grid' as const } },
+    {
+      mode: 'fixed' as const,
+      clickLength: {
+        kind: 'fixed' as const,
+        beats: { numerator: 1, denominator: 4 },
+      },
+    },
+  ])('does not remember selection lengths in $mode mode', ({ clickLength }) => {
+    const initial = createDefaultProject();
+    const original = noteAt(initial, 'not-remembered-selection', 0, 480);
+    const editor = createRuntime({
+      project: { ...initial, notes: [original] },
+    });
+    updateEditing(editor, { clickLength });
+    clickAt(editor, 0, 64);
+
+    const rect = editor
+      .getSnapshot()
+      .scene.roll.notes.find(({ id }) => id === original.id)!;
+    const center = {
+      x: rect.rect.x + rect.rect.width / 2,
+      y: rect.rect.y + rect.rect.height / 2,
+    };
+    dispatch(editor, {
+      type: 'pointer-down',
+      area: 'roll',
+      point: center,
+      pointerId: 80,
+    });
+    dispatch(editor, { type: 'pointer-up', point: center, pointerId: 80 });
+    expect(editor.getSnapshot().editor.session.selection).toEqual([
+      original.id,
+    ]);
+
+    updateEditing(editor, {
+      clickLength: { kind: 'remember', from: 'input' },
+    });
+    clickAt(editor, 480, 64);
+    expect(editor.getSnapshot().editor.project.notes.at(-1)?.duration).toBe(
+      240,
+    );
+    editor.dispose();
+  });
+
   test('remembers selected-note length only on a single replace click, not after a move', () => {
     const initial = createDefaultProject();
     const selected = noteAt(initial, 'selected-note', 0, 480);
@@ -599,8 +727,7 @@ describe('C12 input policy and memory', () => {
       project: { ...initial, notes: [selected] },
     });
     updateEditing(editor, {
-      clickLength: 'remember',
-      rememberLengthFrom: 'selection',
+      clickLength: { kind: 'remember', from: 'selection' },
     });
     const scene = editor.getSnapshot().scene;
     const rect = scene.roll.notes.find(({ id }) => id === selected.id)!;
@@ -670,7 +797,7 @@ describe('C12 input policy and memory', () => {
     expect(rememberedVelocity).toBeGreaterThan(96);
 
     updateEditing(editor, {
-      clickLength: 'remember',
+      clickLength: { kind: 'remember', from: 'input' },
       inputVelocityMode: 'remember',
       inputVelocity: 50,
     });
@@ -704,7 +831,7 @@ describe('C12 input policy and memory', () => {
     if (first === undefined) throw new Error('step input did not add notes');
 
     updateEditing(editor, {
-      clickLength: 'remember',
+      clickLength: { kind: 'remember', from: 'input' },
       inputVelocityMode: 'remember',
     });
     clickAt(editor, 360, 72);

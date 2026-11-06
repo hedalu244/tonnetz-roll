@@ -147,48 +147,6 @@ function mouseFrom(
     );
     for (const [key, value] of Object.entries(input.editing)) {
       if (!(key in defaults.editing)) continue;
-      if (key === 'fixedLength' && isRecord(value)) {
-        unknownKeys(
-          value,
-          ['noteQuarters', 'kind'],
-          'mouse.editing.fixedLength',
-          diagnostics,
-        );
-        const fixedLength = { ...defaults.editing.fixedLength };
-        const noteQuarters =
-          mouseSchema.shape.editing.shape.fixedLength.shape.noteQuarters.safeParse(
-            value.noteQuarters,
-          );
-        if ('noteQuarters' in value) {
-          if (noteQuarters.success)
-            fixedLength.noteQuarters = noteQuarters.data;
-          else
-            diagnostics.push(
-              issue(
-                'mouse.editing.fixedLength.noteQuarters',
-                'InvalidValue',
-                '固定音長の値が不正です。',
-              ),
-            );
-        }
-        const fixedKind =
-          mouseSchema.shape.editing.shape.fixedLength.shape.kind.safeParse(
-            value.kind,
-          );
-        if ('kind' in value) {
-          if (fixedKind.success) fixedLength.kind = fixedKind.data;
-          else
-            diagnostics.push(
-              issue(
-                'mouse.editing.fixedLength.kind',
-                'InvalidValue',
-                '固定音長の種類が不正です。',
-              ),
-            );
-        }
-        candidateEditing.fixedLength = freeze(fixedLength);
-        continue;
-      }
       const validator =
         mouseSchema.shape.editing.shape[key as keyof PointerEditingPreferences];
       const parsed = validator.safeParse(value);
@@ -858,10 +816,6 @@ export function applyConfigPatch(
           editing: {
             ...config.mouse.editing,
             ...patch.mouse.editing,
-            fixedLength: {
-              ...config.mouse.editing.fixedLength,
-              ...patch.mouse.editing?.fixedLength,
-            },
           },
           navigation: mergeMouseNavigation(
             config.mouse.navigation,

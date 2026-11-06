@@ -31,6 +31,7 @@ import {
   DEFAULT_WHEEL_LINE_PX,
   createDefaultKeymap,
   createDefaultMousePreferences,
+  createDefaultClickLengthVariants,
 } from './defaults';
 import './styles.css';
 
@@ -128,6 +129,7 @@ async function startApplication(): Promise<void> {
         meterDenominators={DEFAULT_METER_DENOMINATORS}
         defaultKeymap={createDefaultKeymap()}
         defaultMouse={createDefaultMousePreferences()}
+        defaultClickLengths={createDefaultClickLengthVariants()}
       />
     </StrictMode>,
   );

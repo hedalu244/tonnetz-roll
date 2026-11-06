@@ -52,14 +52,62 @@ test('opens two pages, applies click length, and returns focus on close', async 
   await dialog
     .getByLabel('クリックの長さ', { exact: true })
     .selectOption('fixed');
-  await expect(dialog.getByLabel('固定音価', { exact: true })).toBeVisible();
+  const numerator = dialog.getByLabel('固定音価の分子', { exact: true });
+  const denominator = dialog.getByLabel('固定音価の分母', { exact: true });
+  await expect(numerator).toBeVisible();
+  await expect(denominator).toBeVisible();
   await expect(
     dialog.getByLabel('長さを覚える操作', { exact: true }),
   ).toHaveCount(0);
-  await dialog.getByLabel('固定音価', { exact: true }).selectOption('0.5');
+  await numerator.fill('1');
+  await numerator.press('Enter');
+  await denominator.fill('2');
+  await denominator.press('Enter');
+  await numerator.fill('1.5');
+  await numerator.press('Enter');
+  await expect(numerator).toHaveValue('1');
+  await numerator.fill('9007199254740992');
+  await numerator.press('Enter');
+  await expect(numerator).toHaveValue('1');
+  await denominator.fill('0');
+  await denominator.press('Enter');
+  await expect(denominator).toHaveValue('2');
+  await navigationTab.click();
+  await editingTab.click();
+  await expect(numerator).toHaveValue('1');
+  await expect(denominator).toHaveValue('2');
   await dialog
-    .getByLabel('固定音価の種類', { exact: true })
-    .selectOption('straight');
+    .getByLabel('クリックの長さ', { exact: true })
+    .selectOption('grid');
+  await dialog
+    .getByLabel('クリックの長さ', { exact: true })
+    .selectOption('fixed');
+  await expect(numerator).toHaveValue('1');
+  await expect(denominator).toHaveValue('2');
+  await dialog
+    .getByLabel('クリックの長さ', { exact: true })
+    .selectOption('remember');
+  await dialog
+    .getByLabel('長さを覚える操作', { exact: true })
+    .selectOption('selection');
+  await dialog
+    .getByLabel('クリックの長さ', { exact: true })
+    .selectOption('fixed');
+  await expect(numerator).toHaveValue('1');
+  await expect(denominator).toHaveValue('2');
+  await dialog.getByRole('button', { name: '固定音価を既定に戻す' }).click();
+  await expect(numerator).toHaveValue('1');
+  await expect(denominator).toHaveValue('4');
+  await denominator.fill('2');
+  await denominator.press('Enter');
+  await expect
+    .poll(async () => {
+      const stored = await page.evaluate(() =>
+        localStorage.getItem('tonnetz-roll.settings'),
+      );
+      return JSON.parse(stored ?? 'null').mouse.editing.clickLength;
+    })
+    .toEqual({ kind: 'fixed', beats: { numerator: 1, denominator: 2 } });
   await dialog.getByRole('button', { name: '閉じる' }).click();
   await expect(dialog).not.toBeVisible();
   await expect(opener).toBeFocused();
@@ -92,9 +140,18 @@ test('opens two pages, applies click length, and returns focus on close', async 
     .poll(async () => Number(await note.getAttribute('width')))
     .toBeCloseTo((nextX - startX) * 2, 5);
 
+  await page.reload();
   await page.getByTestId('mouse-settings-open').click();
+  const reloadedDialog = page.getByRole('dialog', { name: 'マウス操作' });
+  await reloadedDialog.getByRole('tab', { name: '編集動作' }).click();
+  await expect(
+    reloadedDialog.getByLabel('クリックの長さ', { exact: true }),
+  ).toHaveValue('fixed');
+  await expect(reloadedDialog.getByLabel('固定音価の分子')).toHaveValue('1');
+  await expect(reloadedDialog.getByLabel('固定音価の分母')).toHaveValue('2');
+
   await page.keyboard.press('Escape');
-  await expect(dialog).not.toBeVisible();
+  await expect(reloadedDialog).not.toBeVisible();
   await expect(opener).toBeFocused();
 });
 
@@ -169,7 +226,7 @@ test('commits numbers on Enter or blur, rejects invalid numbers, and restores le
   await restored.getByRole('tab', { name: '編集動作' }).click();
   await expect(
     restored.getByLabel('クリックの長さ', { exact: true }),
-  ).toHaveValue(String(defaults.mouse.editing.clickLength));
+  ).toHaveValue(defaults.mouse.editing.clickLength.kind);
   await expect(
     restored.getByLabel('端の当たり幅 (px)', { exact: true }),
   ).toHaveValue(String(defaultEdgeWidth));
@@ -187,7 +244,14 @@ test('restores all mouse settings only after confirmation and keeps the keymap',
 }) => {
   const customMouse: MousePreferences = {
     ...defaults.mouse,
-    editing: { ...defaults.mouse.editing, inputPitch: 'end' },
+    editing: {
+      ...defaults.mouse.editing,
+      inputPitch: 'end',
+      clickLength: {
+        kind: 'fixed',
+        beats: { numerator: 3, denominator: 7 },
+      },
+    },
     navigation: {
       ...defaults.mouse.navigation,
       scroll: {
@@ -210,6 +274,8 @@ test('restores all mouse settings only after confirmation and keeps the keymap',
   await expect(
     dialog.getByLabel('直接入力の音高', { exact: true }),
   ).toHaveValue('end');
+  await expect(dialog.getByLabel('固定音価の分子')).toHaveValue('3');
+  await expect(dialog.getByLabel('固定音価の分母')).toHaveValue('7');
 
   const restore = dialog.getByRole('button', {
     name: 'マウス操作をすべて既定に戻す',
@@ -225,6 +291,8 @@ test('restores all mouse settings only after confirmation and keeps the keymap',
   await expect(
     dialog.getByLabel('直接入力の音高', { exact: true }),
   ).toHaveValue('end');
+  await expect(dialog.getByLabel('固定音価の分子')).toHaveValue('3');
+  await expect(dialog.getByLabel('固定音価の分母')).toHaveValue('7');
   await expect(restore).toBeFocused();
 
   await restore.click();
@@ -235,6 +303,15 @@ test('restores all mouse settings only after confirmation and keeps the keymap',
   await expect(
     dialog.getByLabel('直接入力の音高', { exact: true }),
   ).toHaveValue(defaults.mouse.editing.inputPitch);
+  const clickLength = dialog.getByLabel('クリックの長さ', { exact: true });
+  await expect(clickLength).toHaveValue('grid');
+  await clickLength.selectOption('fixed');
+  await expect(dialog.getByLabel('固定音価の分子')).toHaveValue('1');
+  await expect(dialog.getByLabel('固定音価の分母')).toHaveValue('4');
+  await clickLength.selectOption('remember');
+  await expect(
+    dialog.getByLabel('長さを覚える操作', { exact: true }),
+  ).toHaveValue('input');
   await expect(restore).toBeFocused();
   await page.reload();
   await page.getByTestId('keymap-open').click();

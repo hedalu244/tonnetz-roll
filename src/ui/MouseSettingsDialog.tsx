@@ -3,18 +3,20 @@ import type { KeyboardEvent as ReactKeyboardEvent } from 'react';
 import type {
   ConfigPatch,
   MousePreferences,
+  PointerClickLength,
+  PointerClickLengthVariants,
   PointerEditingPreferences,
   PointerNavigationPreferences,
 } from '../application/config';
 import type { EditorIntent } from '../application/interaction';
 import { NumericField } from './NumericField';
 import { MouseBindingsPage } from './MouseBindingsPage';
-import { SNAP_VALUE_OPTIONS } from './snapValueOptions';
 
 type Props = Readonly<{
   open: boolean;
   mouse: MousePreferences;
   defaultMouse: MousePreferences;
+  defaultClickLengths: PointerClickLengthVariants;
   gestureActive: boolean;
   onIntent: (intent: EditorIntent) => void;
   onClose: () => void;
@@ -48,16 +50,28 @@ const CLICK_LENGTH = [
   { value: 'grid', label: 'グリッド1セル' },
   { value: 'fixed', label: '固定音価' },
   { value: 'remember', label: '記憶した長さ' },
-] as const satisfies readonly Choice<
-  PointerEditingPreferences['clickLength']
->[];
+] as const satisfies readonly Choice<PointerClickLength['kind']>[];
 const LENGTH_MEMORY = [
   { value: 'input', label: '新規入力' },
   { value: 'resize', label: '新規入力とリサイズ' },
   { value: 'selection', label: '新規入力・リサイズと単独クリック選択' },
 ] as const satisfies readonly Choice<
-  PointerEditingPreferences['rememberLengthFrom']
+  Extract<PointerClickLength, { kind: 'remember' }>['from']
 >[];
+
+function withClickLengthVariant(
+  variants: PointerClickLengthVariants,
+  clickLength: PointerClickLength,
+): PointerClickLengthVariants {
+  switch (clickLength.kind) {
+    case 'grid':
+      return Object.freeze({ ...variants, grid: clickLength });
+    case 'fixed':
+      return Object.freeze({ ...variants, fixed: clickLength });
+    case 'remember':
+      return Object.freeze({ ...variants, remember: clickLength });
+  }
+}
 const INPUT_DIRECTION = [
   { value: 'forward', label: '右のみ' },
   { value: 'both', label: '左右' },
@@ -508,6 +522,7 @@ export function MouseSettingsDialog({
   open,
   mouse,
   defaultMouse,
+  defaultClickLengths,
   gestureActive,
   onIntent,
   onClose,
@@ -520,6 +535,9 @@ export function MouseSettingsDialog({
   const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const [page, setPage] = useState<Page>('bindings');
   const [restoreOpen, setRestoreOpen] = useState(false);
+  const [clickLengthVariants, setClickLengthVariants] = useState(() =>
+    withClickLengthVariant(defaultClickLengths, mouse.editing.clickLength),
+  );
 
   useEffect(() => {
     const element = dialog.current;
@@ -552,6 +570,21 @@ export function MouseSettingsDialog({
 
   const updateEditing = (editing: EditingPatch) =>
     onIntent({ type: 'update-mouse', patch: { editing } });
+  const saveClickLength = (clickLength: PointerClickLength) => {
+    setClickLengthVariants((variants) =>
+      withClickLengthVariant(variants, clickLength),
+    );
+    updateEditing({ clickLength });
+  };
+  const chooseClickLength = (kind: PointerClickLength['kind']) => {
+    const variants = withClickLengthVariant(
+      clickLengthVariants,
+      mouse.editing.clickLength,
+    );
+    const clickLength = variants[kind];
+    setClickLengthVariants(withClickLengthVariant(variants, clickLength));
+    updateEditing({ clickLength });
+  };
   const updateNavigation = (navigation: NavigationPatch) =>
     onIntent({ type: 'update-mouse', patch: { navigation } });
   const updateMouse = (patch: MousePatch) =>
@@ -580,6 +613,8 @@ export function MouseSettingsDialog({
   const defaultEditing = defaultMouse.editing;
   const navigation = mouse.navigation;
   const defaultNavigation = defaultMouse.navigation;
+  const fixedClickLength =
+    editing.clickLength.kind === 'fixed' ? editing.clickLength : null;
 
   return (
     <>
@@ -662,97 +697,75 @@ export function MouseSettingsDialog({
                   />
                   <SelectControl
                     label="クリックの長さ"
-                    value={editing.clickLength}
-                    defaultValue={defaultEditing.clickLength}
+                    value={editing.clickLength.kind}
+                    defaultValue={defaultClickLengths.grid.kind}
                     options={CLICK_LENGTH}
-                    onChange={(clickLength) => updateEditing({ clickLength })}
+                    onChange={chooseClickLength}
                   />
-                  {editing.clickLength === 'fixed' && (
+                  {fixedClickLength !== null && (
                     <div className="mouse-setting mouse-setting--compound">
-                      <div className="mouse-fixed-length-field">
-                        <label className="mouse-select-field">
-                          <span>固定音価</span>
-                          <select
-                            aria-label="固定音価"
-                            value={editing.fixedLength.noteQuarters}
-                            onChange={(event) =>
-                              updateEditing({
-                                fixedLength: {
-                                  noteQuarters: Number(
-                                    event.currentTarget.value,
-                                  ),
-                                },
-                              })
-                            }
-                          >
-                            {SNAP_VALUE_OPTIONS.map(({ value, label }) => (
-                              <option key={value} value={value}>
-                                {label}
-                              </option>
-                            ))}
-                          </select>
-                        </label>
+                      <strong>固定音価</strong>
+                      <div className="mouse-fixed-length-ratio">
+                        <NumericField
+                          label="固定音価の分子"
+                          displayLabel=""
+                          value={fixedClickLength.beats.numerator}
+                          min={1}
+                          integer
+                          onCommit={(numerator) =>
+                            saveClickLength({
+                              kind: 'fixed',
+                              beats: {
+                                numerator,
+                                denominator: fixedClickLength.beats.denominator,
+                              },
+                            })
+                          }
+                        />
+                        <span aria-hidden="true">/</span>
+                        <NumericField
+                          label="固定音価の分母"
+                          displayLabel=""
+                          value={fixedClickLength.beats.denominator}
+                          min={1}
+                          integer
+                          onCommit={(denominator) =>
+                            saveClickLength({
+                              kind: 'fixed',
+                              beats: {
+                                numerator: fixedClickLength.beats.numerator,
+                                denominator,
+                              },
+                            })
+                          }
+                        />
+                        <span>拍</span>
                         <ResetButton
                           label="固定音価"
                           disabled={
-                            editing.fixedLength.noteQuarters ===
-                            defaultEditing.fixedLength.noteQuarters
+                            fixedClickLength.beats.numerator ===
+                              defaultClickLengths.fixed.beats.numerator &&
+                            fixedClickLength.beats.denominator ===
+                              defaultClickLengths.fixed.beats.denominator
                           }
                           onClick={() =>
-                            updateEditing({
-                              fixedLength: {
-                                noteQuarters:
-                                  defaultEditing.fixedLength.noteQuarters,
-                              },
-                            })
+                            saveClickLength(defaultClickLengths.fixed)
                           }
                         />
                       </div>
-                      <div className="mouse-fixed-length-field">
-                        <label className="mouse-select-field">
-                          <span>音符の種類</span>
-                          <select
-                            aria-label="固定音価の種類"
-                            value={editing.fixedLength.kind}
-                            onChange={(event) =>
-                              updateEditing({
-                                fixedLength: {
-                                  kind: event.currentTarget
-                                    .value as PointerEditingPreferences['fixedLength']['kind'],
-                                },
-                              })
-                            }
-                          >
-                            <option value="straight">通常</option>
-                            <option value="triplet">3連</option>
-                            <option value="dotted">付点</option>
-                          </select>
-                        </label>
-                        <ResetButton
-                          label="固定音価の種類"
-                          disabled={
-                            editing.fixedLength.kind ===
-                            defaultEditing.fixedLength.kind
-                          }
-                          onClick={() =>
-                            updateEditing({
-                              fixedLength: {
-                                kind: defaultEditing.fixedLength.kind,
-                              },
-                            })
-                          }
-                        />
-                      </div>
+                      <p className="mouse-setting-description">
+                        4分音符を1拍とします。
+                      </p>
                     </div>
                   )}
-                  {editing.clickLength === 'remember' && (
+                  {editing.clickLength.kind === 'remember' && (
                     <SelectControl
                       label="長さを覚える操作"
-                      value={editing.rememberLengthFrom}
-                      defaultValue={defaultEditing.rememberLengthFrom}
+                      value={editing.clickLength.from}
+                      defaultValue={defaultClickLengths.remember.from}
                       options={LENGTH_MEMORY}
-                      onChange={(rememberLengthFrom) =>
-                        updateEditing({ rememberLengthFrom })
+                      onChange={(from) =>
+                        saveClickLength({ kind: 'remember', from })
                       }
                     />
                   )}
@@ -1215,6 +1228,7 @@ export function MouseSettingsDialog({
             type="button"
             onClick={() => {
               updateMouse(defaultMouse);
+              setClickLengthVariants(defaultClickLengths);
               setRestoreOpen(false);
             }}
           >

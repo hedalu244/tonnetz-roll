@@ -20,6 +20,7 @@ import type {
   HeadAfterInsert,
   InteractionConfig,
   Keymap,
+  PointerClickLengthVariants,
   OklchValue,
   PitchClassPalette,
   PitchClassPreset,
@@ -606,6 +607,17 @@ function pointerBinding(
   });
 }
 
+export function createDefaultClickLengthVariants(): PointerClickLengthVariants {
+  return Object.freeze({
+    grid: Object.freeze({ kind: 'grid' }),
+    fixed: Object.freeze({
+      kind: 'fixed',
+      beats: Object.freeze({ numerator: 1, denominator: 4 }),
+    }),
+    remember: Object.freeze({ kind: 'remember', from: 'input' }),
+  });
+}
+
 export function createDefaultMousePreferences(): MousePreferences {
   const bindings: PointerBinding[] = [
     pointerBinding('roll-empty', 'click', { kind: 'input-note' }),
@@ -978,12 +990,7 @@ export function createDefaultMousePreferences(): MousePreferences {
     editing: Object.freeze({
       inputPitch: 'start',
       inputStartSnap: 'floor',
-      clickLength: 'grid',
-      fixedLength: Object.freeze({
-        noteQuarters: DEFAULT_GRID.noteQuarters,
-        kind: 'straight',
-      }),
-      rememberLengthFrom: 'input',
+      clickLength: createDefaultClickLengthVariants().grid,
       inputDirection: 'both',
       inputVelocityMode: 'fixed',
       inputVelocity: DEFAULT_VELOCITY,

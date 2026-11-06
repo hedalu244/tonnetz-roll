@@ -2,6 +2,7 @@ import { describe, expect, test } from 'vitest';
 import {
   createDefaultAudioConfig,
   createDefaultAppConfig,
+  createDefaultClickLengthVariants,
   createAppearanceProfiles,
   createThemePresets,
   DEFAULT_MIDI_REFERENCE,
@@ -29,6 +30,23 @@ import { oklchCss, themeToCssVariables } from '../../src/ui';
 import { deepFreeze } from '../fixtures/project';
 
 describe('composition defaults', () => {
+  test('provides frozen click-length variants for every mode', () => {
+    const variants = createDefaultClickLengthVariants();
+    expect(variants).toEqual({
+      grid: { kind: 'grid' },
+      fixed: { kind: 'fixed', beats: { numerator: 1, denominator: 4 } },
+      remember: { kind: 'remember', from: 'input' },
+    });
+    expect(Object.isFrozen(variants)).toBe(true);
+    expect(Object.isFrozen(variants.grid)).toBe(true);
+    expect(Object.isFrozen(variants.fixed)).toBe(true);
+    expect(Object.isFrozen(variants.fixed.beats)).toBe(true);
+    expect(Object.isFrozen(variants.remember)).toBe(true);
+    expect(createDefaultAppConfig().mouse.editing.clickLength).toEqual(
+      variants.grid,
+    );
+  });
+
   test('sets the default collapsed track panel width', () => {
     expect(DEFAULT_TRACK_PANEL_COLLAPSED_WIDTH_PX).toBe(44);
     expect(createDefaultViewConfig().trackPanelCollapsedWidthPx).toBe(44);

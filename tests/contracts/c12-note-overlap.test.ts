@@ -336,7 +336,7 @@ describe('C12 note overlap runtime', () => {
         selection: [selected],
         config: configWithOverlap('truncate-earlier', {
           afterInputSelection: mode,
-          clickLength: 'remember',
+          clickLength: { kind: 'remember', from: 'input' },
         }),
         session: { editHead: required(makeTick(777)) },
       });

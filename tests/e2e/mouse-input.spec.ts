@@ -110,8 +110,10 @@ test('uses the configured fixed length for a piano-roll click', async ({
   page,
 }) => {
   await installMousePreferences(page, true, [], false, {
-    clickLength: 'fixed',
-    fixedLength: { noteQuarters: 0.5, kind: 'straight' },
+    clickLength: {
+      kind: 'fixed',
+      beats: { numerator: 1, denominator: 2 },
+    },
   });
   await page.goto('/');
   const roll = await page.getByTestId('piano-roll-area').boundingBox();

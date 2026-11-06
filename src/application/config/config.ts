@@ -180,15 +180,20 @@ export type GestureModifierBinding = Readonly<{
   modifiers: readonly ModifierKey[];
   effect: GestureModifierEffect;
 }>;
+export type PointerClickLength =
+  | Readonly<{ kind: 'grid' }>
+  | Readonly<{
+      kind: 'fixed';
+      beats: Readonly<{ numerator: number; denominator: number }>;
+    }>
+  | Readonly<{ kind: 'remember'; from: 'input' | 'resize' | 'selection' }>;
+export type PointerClickLengthVariants = Readonly<{
+  [K in PointerClickLength['kind']]: Extract<PointerClickLength, { kind: K }>;
+}>;
 export type PointerEditingPreferences = Readonly<{
   inputPitch: 'start' | 'end';
   inputStartSnap: 'floor' | 'nearest';
-  clickLength: 'grid' | 'fixed' | 'remember';
-  fixedLength: Readonly<{
-    noteQuarters: number;
-    kind: 'straight' | 'triplet' | 'dotted';
-  }>;
-  rememberLengthFrom: 'input' | 'resize' | 'selection';
+  clickLength: PointerClickLength;
   inputDirection: 'forward' | 'both';
   inputVelocityMode: 'fixed' | 'remember';
   inputVelocity: number;
@@ -267,11 +272,7 @@ export type ConfigPatch = Readonly<{
   mouse?: Readonly<{
     bindings?: readonly PointerBinding[];
     gestureModifiers?: readonly GestureModifierBinding[];
-    editing?: Readonly<
-      Omit<Partial<PointerEditingPreferences>, 'fixedLength'> & {
-        fixedLength?: Partial<PointerEditingPreferences['fixedLength']>;
-      }
-    >;
+    editing?: Partial<PointerEditingPreferences>;
     navigation?: Readonly<{
       scroll?: Readonly<{
         time?: Partial<PointerAxisResponse>;
