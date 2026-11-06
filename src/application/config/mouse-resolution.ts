@@ -6,9 +6,13 @@ import type {
   ModifierKey,
   PointerAction,
   PointerBinding,
+  PointerButton,
   PointerContext,
   PointerTrigger,
+  ShortcutCommand,
 } from './config';
+
+type InspectionPointerTrigger = PointerTrigger | Readonly<{ kind: 'wheel' }>;
 
 export type PointerModifiers = Readonly<{
   ctrl: boolean;
@@ -48,6 +52,35 @@ export type GestureOptions = Readonly<{
   selectionOperation: 'replace' | 'add' | 'remove' | 'toggle';
 }>;
 
+export type MouseBindingConflict =
+  | Readonly<{
+      kind: 'start';
+      context: PointerContext;
+      trigger: InspectionPointerTrigger;
+      wheel: 'x' | 'y' | 'xy' | null;
+      modifiers: PointerModifiers;
+      bindings: readonly number[];
+    }>
+  | Readonly<{
+      kind: 'click-double-click';
+      context: PointerContext;
+      button: PointerButton;
+      modifiers: PointerModifiers;
+      bindings: readonly number[];
+    }>
+  | Readonly<{
+      kind: 'gesture';
+      scope: GestureModifierBinding['scope'];
+      modifiers: PointerModifiers;
+      gestureModifiers: readonly number[];
+    }>;
+
+export type MouseBindingInspection = Readonly<{
+  unsupportedBindings: readonly number[];
+  unsupportedGestureModifiers: readonly number[];
+  conflicts: readonly MouseBindingConflict[];
+}>;
+
 const deepFreeze = <T>(value: T): T => {
   if (value && typeof value === 'object' && !Object.isFrozen(value)) {
     for (const child of Object.values(value)) deepFreeze(child);
@@ -57,6 +90,334 @@ const deepFreeze = <T>(value: T): T => {
 };
 
 const keyOrder: readonly ModifierKey[] = ['ctrl', 'shift', 'alt', 'meta'];
+const validContexts: readonly PointerContext[] = [
+  'roll-empty',
+  'note-body',
+  'note-left-edge',
+  'note-right-edge',
+  'velocity-tip',
+  'velocity-background',
+  'time-axis',
+  'time-marker',
+  'keyboard',
+  'tonnetz-node',
+  'track-row',
+  'track-visibility',
+  'track-solo',
+  'active-gesture',
+];
+const allowedActions: Readonly<
+  Record<PointerContext, readonly PointerAction['kind'][]>
+> = {
+  'roll-empty': [
+    'input-note',
+    'clear-selection',
+    'marquee',
+    'pan',
+    'zoom',
+    'menu',
+    'none',
+    'command',
+  ],
+  'note-body': [
+    'select',
+    'move-note',
+    'resize-left',
+    'resize-right',
+    'marquee',
+    'velocity-drag',
+    'delete-note',
+    'velocity-wheel',
+    'pan',
+    'zoom',
+    'menu',
+    'none',
+    'command',
+  ],
+  'note-left-edge': [
+    'select',
+    'move-note',
+    'resize-left',
+    'resize-right',
+    'marquee',
+    'velocity-drag',
+    'velocity-wheel',
+    'delete-note',
+    'pan',
+    'zoom',
+    'menu',
+    'none',
+    'command',
+  ],
+  'note-right-edge': [
+    'select',
+    'move-note',
+    'resize-right',
+    'resize-left',
+    'marquee',
+    'velocity-drag',
+    'velocity-wheel',
+    'delete-note',
+    'pan',
+    'zoom',
+    'menu',
+    'none',
+    'command',
+  ],
+  'velocity-tip': [
+    'velocity-drag',
+    'velocity-wheel',
+    'pan',
+    'zoom',
+    'menu',
+    'none',
+    'command',
+  ],
+  'velocity-background': [
+    'velocity-curve',
+    'clear-selection',
+    'pan',
+    'zoom',
+    'menu',
+    'none',
+    'command',
+  ],
+  'time-axis': [
+    'head-scrub',
+    'time-range',
+    'loop-range',
+    'loop-clear',
+    'pan',
+    'zoom',
+    'menu',
+    'none',
+    'command',
+  ],
+  'time-marker': [
+    'head-scrub',
+    'time-range',
+    'loop-range',
+    'loop-clear',
+    'pan',
+    'zoom',
+    'menu',
+    'none',
+    'command',
+  ],
+  keyboard: ['input-note', 'select', 'pan', 'zoom', 'menu', 'none', 'command'],
+  'tonnetz-node': [
+    'input-note',
+    'select',
+    'pan',
+    'zoom',
+    'menu',
+    'none',
+    'command',
+  ],
+  'track-row': [
+    'select-track',
+    'rename-track',
+    'reorder-track',
+    'toggle-track-visibility',
+    'toggle-track-solo',
+    'solo-track',
+    'show-only-track',
+    'none',
+    'command',
+  ],
+  'track-visibility': [
+    'toggle-track-visibility',
+    'show-only-track',
+    'none',
+    'command',
+  ],
+  'track-solo': ['toggle-track-solo', 'solo-track', 'none', 'command'],
+  'active-gesture': ['cancel', 'none'],
+};
+const allowedTriggers: Readonly<
+  Record<PointerContext, readonly PointerTrigger['kind'][]>
+> = {
+  'roll-empty': ['click', 'double-click', 'drag', 'wheel'],
+  'note-body': ['click', 'double-click', 'drag', 'wheel'],
+  'note-left-edge': ['click', 'double-click', 'drag', 'wheel'],
+  'note-right-edge': ['click', 'double-click', 'drag', 'wheel'],
+  'velocity-tip': ['click', 'double-click', 'drag', 'wheel'],
+  'velocity-background': ['click', 'double-click', 'drag', 'wheel'],
+  'time-axis': ['click', 'double-click', 'drag', 'wheel'],
+  'time-marker': ['click', 'double-click', 'drag', 'wheel'],
+  keyboard: ['click', 'double-click', 'drag', 'wheel'],
+  'tonnetz-node': ['click', 'double-click', 'drag', 'wheel'],
+  'track-row': ['click', 'double-click', 'drag'],
+  'track-visibility': ['click', 'double-click'],
+  'track-solo': ['click', 'double-click'],
+  'active-gesture': ['press'],
+};
+
+export function isAllowedPointerBinding(binding: PointerBinding): boolean {
+  if (!binding || typeof binding !== 'object') return false;
+  const { context, trigger, action } = binding;
+  if (
+    !validContexts.includes(context) ||
+    !trigger ||
+    !action ||
+    !allowedActions[context].includes(action.kind) ||
+    !allowedTriggers[context].includes(trigger.kind)
+  )
+    return false;
+
+  if (action.kind === 'pan') {
+    if (context === 'keyboard' && action.axis !== 'pitch') return false;
+    if (
+      context === 'tonnetz-node' &&
+      !['pitch', 'tonnetz-x'].includes(action.axis)
+    )
+      return false;
+    if (
+      ['time-axis', 'time-marker'].includes(context) &&
+      action.axis !== 'time'
+    )
+      return false;
+    if (action.axis === 'tonnetz-x' && context !== 'tonnetz-node') return false;
+    if (
+      action.axis === 'both' &&
+      ![
+        'roll-empty',
+        'note-body',
+        'note-left-edge',
+        'note-right-edge',
+      ].includes(context)
+    )
+      return false;
+  }
+  if (action.kind === 'zoom') {
+    if (
+      ['keyboard', 'tonnetz-node'].includes(context) &&
+      action.axis !== 'pitch'
+    )
+      return false;
+    if (
+      ['time-axis', 'time-marker'].includes(context) &&
+      action.axis !== 'time'
+    )
+      return false;
+  }
+  if (trigger.kind === 'wheel') {
+    if (trigger.source === 'xy')
+      return action.kind === 'pan' && action.axis === 'both';
+    return (
+      (action.kind === 'pan' ||
+        action.kind === 'zoom' ||
+        action.kind === 'velocity-wheel' ||
+        action.kind === 'none') &&
+      !(action.kind === 'pan' && action.axis === 'both') &&
+      !(action.kind === 'zoom' && 'inputAxis' in action)
+    );
+  }
+  if (trigger.kind === 'press')
+    return (
+      context === 'active-gesture' &&
+      (action.kind === 'cancel' || action.kind === 'none')
+    );
+  if (action.kind === 'none') return context !== 'active-gesture';
+  if (action.kind === 'pan') return trigger.kind === 'drag';
+  if (action.kind === 'zoom')
+    return trigger.kind === 'drag' && 'inputAxis' in action;
+  if (action.kind === 'velocity-wheel') return false;
+  if (action.kind === 'menu') return trigger.kind === 'click';
+  if (action.kind === 'command')
+    return trigger.kind === 'click' || trigger.kind === 'double-click';
+  if (action.kind === 'input-note')
+    return ['click', 'double-click', 'drag'].includes(trigger.kind);
+  if (
+    [
+      'move-note',
+      'resize-left',
+      'resize-right',
+      'marquee',
+      'velocity-drag',
+      'velocity-curve',
+      'reorder-track',
+      'time-range',
+      'loop-range',
+    ].includes(action.kind)
+  )
+    return trigger.kind === 'drag';
+  if (
+    [
+      'delete-note',
+      'clear-selection',
+      'select-track',
+      'rename-track',
+      'toggle-track-visibility',
+      'toggle-track-solo',
+      'solo-track',
+      'show-only-track',
+      'loop-clear',
+      'select',
+    ].includes(action.kind)
+  )
+    return trigger.kind === 'click' || trigger.kind === 'double-click';
+  if (action.kind === 'head-scrub')
+    return ['click', 'double-click', 'drag'].includes(trigger.kind);
+  return (
+    trigger.kind === 'click' ||
+    trigger.kind === 'double-click' ||
+    trigger.kind === 'drag'
+  );
+}
+
+export function isAllowedGestureModifierBinding(
+  binding: GestureModifierBinding,
+): boolean {
+  if (!binding || typeof binding !== 'object') return false;
+  const { scope, modifiers, effect } = binding;
+  if (
+    !['input', 'move', 'resize', 'marquee', 'time-range'].includes(scope) ||
+    !Array.isArray(modifiers) ||
+    modifiers.length === 0 ||
+    modifiers.some((key) => !keyOrder.includes(key)) ||
+    !effect ||
+    typeof effect !== 'object'
+  )
+    return false;
+  if (effect.kind === 'duplicate') return scope === 'move';
+  if (effect.kind === 'axis')
+    return (
+      scope === 'move' &&
+      ['free', 'time', 'pitch', 'dominant', 'initial'].includes(effect.value)
+    );
+  if (effect.kind === 'snap')
+    return (
+      ['input', 'move', 'resize'].includes(scope) &&
+      ['on', 'off', 'toggle'].includes(effect.value)
+    );
+  if (effect.kind === 'selection')
+    return (
+      ['marquee', 'time-range'].includes(scope) &&
+      ['replace', 'add', 'remove', 'toggle'].includes(effect.operation)
+    );
+  return false;
+}
+
+type IndexedPointerBinding = Readonly<{
+  binding: PointerBinding;
+  index: number;
+}>;
+type IndexedGestureBinding = Readonly<{
+  binding: GestureModifierBinding;
+  index: number;
+}>;
+type PointerCandidateInput = Readonly<{
+  context: PointerContext;
+  trigger: PointerInputTrigger;
+  modifiers: PointerModifiers;
+  deltaX?: number;
+  deltaY?: number;
+}>;
+type GestureCandidateGroup = Readonly<{
+  kind: GestureModifierEffect['kind'];
+  candidates: readonly IndexedGestureBinding[];
+}>;
 const same = (a: unknown, b: unknown): boolean => {
   if (a === b) return true;
   if (!a || !b || typeof a !== 'object' || typeof b !== 'object') return false;
@@ -95,26 +456,310 @@ const matches = (
   return binding.modifiers.every((key) => input.modifiers[key]);
 };
 
+const wheelRank = (binding: PointerBinding): number => {
+  if (binding.trigger.kind !== 'wheel') return 0;
+  if (binding.trigger.source === 'xy') return 5;
+  if (binding.trigger.source === 'y-or-x') return 4;
+  if (binding.action.kind === 'zoom') return 3;
+  return binding.trigger.source === 'x' ? 2 : 1;
+};
+
+function selectPointerCandidates(
+  bindings: readonly IndexedPointerBinding[],
+  input: PointerCandidateInput,
+): readonly IndexedPointerBinding[] {
+  const candidates = bindings.filter(({ binding }) => matches(binding, input));
+  if (!candidates.length) return [];
+  const specificity = Math.max(
+    ...candidates.map(({ binding }) => new Set(binding.modifiers).size),
+  );
+  let top = candidates.filter(
+    ({ binding }) => new Set(binding.modifiers).size === specificity,
+  );
+  if (input.trigger.kind === 'wheel' && top.length > 1) {
+    const priority = Math.max(...top.map(({ binding }) => wheelRank(binding)));
+    top = top.filter(({ binding }) => wheelRank(binding) === priority);
+    if (
+      top.every(({ binding }) => same(binding.action, top[0]?.binding.action))
+    )
+      top = [...top].sort((a, b) => {
+        const order = (binding: PointerBinding): number =>
+          binding.trigger.kind === 'wheel'
+            ? { x: 0, y: 1, 'y-or-x': 2, xy: 3 }[binding.trigger.source]
+            : 4;
+        return order(a.binding) - order(b.binding);
+      });
+  }
+  return top;
+}
+
+function selectGestureCandidates(
+  bindings: readonly IndexedGestureBinding[],
+  scope: GestureModifierBinding['scope'],
+  modifiers: PointerModifiers,
+  consumedModifiers: readonly ModifierKey[],
+): readonly GestureCandidateGroup[] {
+  const available = (key: ModifierKey): boolean =>
+    modifiers[key] && !consumedModifiers.includes(key);
+  const result: GestureCandidateGroup[] = [];
+  for (const kind of ['duplicate', 'axis', 'snap', 'selection'] as const) {
+    const candidates = bindings.filter(
+      ({ binding }) =>
+        binding.scope === scope &&
+        binding.effect.kind === kind &&
+        binding.modifiers.every(available),
+    );
+    if (!candidates.length) continue;
+    const specificity = Math.max(
+      ...candidates.map(({ binding }) => new Set(binding.modifiers).size),
+    );
+    result.push({
+      kind,
+      candidates: candidates.filter(
+        ({ binding }) => new Set(binding.modifiers).size === specificity,
+      ),
+    });
+  }
+  return result;
+}
+
+const hasPointerConflict = (
+  candidates: readonly IndexedPointerBinding[],
+): boolean =>
+  candidates.some(
+    ({ binding }) => !same(binding.action, candidates[0]?.binding.action),
+  );
+
+const hasGestureConflict = (group: GestureCandidateGroup): boolean =>
+  group.candidates.some(
+    ({ binding }) => !same(binding.effect, group.candidates[0]?.binding.effect),
+  );
+
+const modifierState = (mask: number): PointerModifiers => ({
+  ctrl: Boolean(mask & 1),
+  shift: Boolean(mask & 2),
+  alt: Boolean(mask & 4),
+  meta: Boolean(mask & 8),
+});
+
+const pointerRows = (
+  candidates: readonly IndexedPointerBinding[],
+): readonly number[] =>
+  [...new Set(candidates.map(({ index }) => index))].sort((a, b) => a - b);
+
+function inspectPointerConflicts(
+  bindings: readonly IndexedPointerBinding[],
+): MouseBindingConflict[] {
+  const conflicts: MouseBindingConflict[] = [];
+  const inputs: {
+    context: PointerContext;
+    trigger: InspectionPointerTrigger;
+  }[] = [];
+  for (const { binding } of bindings) {
+    const trigger: InspectionPointerTrigger =
+      'button' in binding.trigger
+        ? { kind: binding.trigger.kind, button: binding.trigger.button }
+        : { kind: 'wheel' };
+    if (
+      !inputs.some(
+        (input) =>
+          input.context === binding.context && same(input.trigger, trigger),
+      )
+    )
+      inputs.push({ context: binding.context, trigger });
+  }
+
+  for (const { context, trigger } of inputs) {
+    const wheelInputs =
+      trigger.kind === 'wheel'
+        ? [
+            { wheel: 'y' as const, deltaX: 0, deltaY: 1 },
+            { wheel: 'x' as const, deltaX: 1, deltaY: 0 },
+            { wheel: 'xy' as const, deltaX: 1, deltaY: 1 },
+          ]
+        : [{ wheel: null, deltaX: 1, deltaY: 1 }];
+    for (const wheelInput of wheelInputs)
+      for (let mask = 0; mask < 16; mask += 1) {
+        const modifiers = modifierState(mask);
+        const candidates = selectPointerCandidates(bindings, {
+          context,
+          trigger,
+          modifiers,
+          deltaX: wheelInput.deltaX,
+          deltaY: wheelInput.deltaY,
+        });
+        if (!hasPointerConflict(candidates)) continue;
+        conflicts.push({
+          kind: 'start',
+          context,
+          trigger,
+          wheel: wheelInput.wheel,
+          modifiers,
+          bindings: pointerRows(candidates),
+        });
+      }
+  }
+
+  const clickInputs: { context: PointerContext; button: PointerButton }[] = [];
+  for (const { binding } of bindings) {
+    const trigger = binding.trigger;
+    if (
+      !('button' in trigger) ||
+      (trigger.kind !== 'click' && trigger.kind !== 'double-click')
+    )
+      continue;
+    const clickButton = trigger.button;
+    if (
+      !clickInputs.some(
+        ({ context, button }) =>
+          context === binding.context && button === clickButton,
+      )
+    )
+      clickInputs.push({ context: binding.context, button: clickButton });
+  }
+  const mutatingClickKinds = new Set([
+    'input-note',
+    'delete-note',
+    'rename-track',
+    'reorder-track',
+    'toggle-track-visibility',
+    'toggle-track-solo',
+    'solo-track',
+    'show-only-track',
+  ]);
+  const mutatingCommands = new Set<ShortcutCommand>([
+    'open-project',
+    'delete-selection',
+    'undo',
+    'redo',
+    'toggle-edit-track-mute',
+    'toggle-edit-track-solo',
+    'transpose-up',
+    'transpose-down',
+    'transpose-octave-up',
+    'transpose-octave-down',
+    'move-selection-left',
+    'move-selection-right',
+    'shorten-selection',
+    'lengthen-selection',
+    'velocity-up',
+    'velocity-down',
+    'velocity-up-fine',
+    'velocity-down-fine',
+    'quantize-selection',
+    'split-at-head',
+    'join-selection',
+    'move-selection-to-edit-track',
+    'cut',
+    'paste',
+    'duplicate',
+  ]);
+  for (const { context, button } of clickInputs)
+    for (let mask = 0; mask < 16; mask += 1) {
+      const modifiers = modifierState(mask);
+      const clickCandidates = selectPointerCandidates(bindings, {
+        context,
+        trigger: { kind: 'click', button },
+        modifiers,
+      });
+      const doubleCandidates = selectPointerCandidates(bindings, {
+        context,
+        trigger: { kind: 'double-click', button },
+        modifiers,
+      });
+      if (
+        !clickCandidates.length ||
+        !doubleCandidates.length ||
+        hasPointerConflict(clickCandidates) ||
+        hasPointerConflict(doubleCandidates)
+      )
+        continue;
+      const clickAction = clickCandidates[0]?.binding.action;
+      const doubleAction = doubleCandidates[0]?.binding.action;
+      if (!clickAction || !doubleAction || doubleAction.kind === 'none')
+        continue;
+      const mutatesProjectOrTrack =
+        mutatingClickKinds.has(clickAction.kind) ||
+        (clickAction.kind === 'command' &&
+          mutatingCommands.has(clickAction.command));
+      const requiresImmediateRelease =
+        clickAction.kind === 'menu' ||
+        (clickAction.kind === 'command' &&
+          ['save-project', 'save-project-as', 'open-project'].includes(
+            clickAction.command,
+          ));
+      if (!mutatesProjectOrTrack && !requiresImmediateRelease) continue;
+      conflicts.push({
+        kind: 'click-double-click',
+        context,
+        button,
+        modifiers,
+        bindings: pointerRows([...clickCandidates, ...doubleCandidates]),
+      });
+    }
+  return conflicts;
+}
+
+function inspectGestureConflicts(
+  bindings: readonly IndexedGestureBinding[],
+): MouseBindingConflict[] {
+  const conflicts: MouseBindingConflict[] = [];
+  for (const scope of [
+    'input',
+    'move',
+    'resize',
+    'marquee',
+    'time-range',
+  ] as const)
+    for (let mask = 0; mask < 16; mask += 1) {
+      const modifiers = modifierState(mask);
+      const groups = selectGestureCandidates(bindings, scope, modifiers, []);
+      const conflictingRows = groups
+        .filter(hasGestureConflict)
+        .flatMap(({ candidates }) => candidates.map(({ index }) => index));
+      if (!conflictingRows.length) continue;
+      conflicts.push({
+        kind: 'gesture',
+        scope,
+        modifiers,
+        gestureModifiers: [...new Set(conflictingRows)].sort((a, b) => a - b),
+      });
+    }
+  return conflicts;
+}
+
+export function inspectMouseBindings(
+  bindings: readonly PointerBinding[],
+  gestureModifiers: readonly GestureModifierBinding[],
+): MouseBindingInspection {
+  const unsupportedBindings = bindings.flatMap((binding, index) =>
+    isAllowedPointerBinding(binding) ? [] : [index],
+  );
+  const unsupportedGestureModifiers = gestureModifiers.flatMap(
+    (binding, index) =>
+      isAllowedGestureModifierBinding(binding) ? [] : [index],
+  );
+  const supportedBindings = bindings.flatMap((binding, index) =>
+    isAllowedPointerBinding(binding) ? [{ binding, index }] : [],
+  );
+  const supportedGestureModifiers = gestureModifiers.flatMap(
+    (binding, index) =>
+      isAllowedGestureModifierBinding(binding) ? [{ binding, index }] : [],
+  );
+  return deepFreeze({
+    unsupportedBindings,
+    unsupportedGestureModifiers,
+    conflicts: [
+      ...inspectPointerConflicts(supportedBindings),
+      ...inspectGestureConflicts(supportedGestureModifiers),
+    ],
+  });
+}
+
 export function resolvePointerBinding(
   bindings: readonly PointerBinding[],
   input: PointerBindingInput,
 ): Result<ResolvedPointerBinding | null, PointerBindingError> {
-  const validContexts: readonly string[] = [
-    'roll-empty',
-    'note-body',
-    'note-left-edge',
-    'note-right-edge',
-    'velocity-tip',
-    'velocity-background',
-    'time-axis',
-    'time-marker',
-    'keyboard',
-    'tonnetz-node',
-    'track-row',
-    'track-visibility',
-    'track-solo',
-    'active-gesture',
-  ];
   const validModifierShape =
     input?.modifiers &&
     keyOrder.every((key) => typeof input.modifiers[key] === 'boolean') &&
@@ -149,43 +794,13 @@ export function resolvePointerBinding(
     (input.deltaY ?? 0) === 0
   )
     return ok(null);
-  const candidates = bindings.filter((binding) => matches(binding, input));
-  const wheelRank = (binding: PointerBinding): number => {
-    if (binding.trigger.kind !== 'wheel') return 0;
-    if (binding.trigger.source === 'xy') return 5;
-    if (binding.trigger.source === 'y-or-x') return 4;
-    if (binding.action.kind === 'zoom') return 3;
-    return binding.trigger.source === 'x' ? 2 : 1;
-  };
-  if (input.trigger.kind === 'wheel') {
-    candidates.sort(
-      (a, b) =>
-        new Set(b.modifiers).size - new Set(a.modifiers).size ||
-        wheelRank(b) - wheelRank(a),
-    );
-  }
-  if (!candidates.length) return ok(null);
-  const specificity = Math.max(
-    ...candidates.map(({ modifiers }) => new Set(modifiers).size),
+  const top = selectPointerCandidates(
+    bindings.map((binding, index) => ({ binding, index })),
+    input,
   );
-  let top = candidates.filter(
-    ({ modifiers }) => new Set(modifiers).size === specificity,
-  );
-  if (input.trigger.kind === 'wheel' && top.length > 1) {
-    const priority = Math.max(...top.map(wheelRank));
-    top = top.filter((candidate) => wheelRank(candidate) === priority);
-    if (top.every(({ action }) => same(action, top[0]?.action)))
-      top.sort((a, b) => {
-        const order = (binding: PointerBinding): number =>
-          binding.trigger.kind === 'wheel'
-            ? { x: 0, y: 1, 'y-or-x': 2, xy: 3 }[binding.trigger.source]
-            : 4;
-        return order(a) - order(b);
-      });
-  }
-  const first = top[0];
+  const first = top[0]?.binding;
   if (!first) return ok(null);
-  if (top.some(({ action }) => !same(action, first.action)))
+  if (hasPointerConflict(top))
     return err(
       Object.freeze({
         code: 'ConflictingPointerBinding',
@@ -193,7 +808,7 @@ export function resolvePointerBinding(
       }),
     );
   const consumed = keyOrder.filter((key) =>
-    top.some(({ modifiers }) => modifiers.includes(key)),
+    top.some(({ binding }) => binding.modifiers.includes(key)),
   );
   return ok(
     Object.freeze({
@@ -216,38 +831,7 @@ export function resolveGestureOptions(
       keyOrder.includes(key as ModifierKey),
     );
   const validBindings =
-    Array.isArray(bindings) &&
-    bindings.every((binding) => {
-      if (!binding || typeof binding !== 'object') return false;
-      const { scope, modifiers, effect } = binding;
-      if (!effect || typeof effect !== 'object') return false;
-      if (
-        !scopes.includes(scope) ||
-        !Array.isArray(modifiers) ||
-        modifiers.length === 0 ||
-        modifiers.some((key) => !keyOrder.includes(key))
-      )
-        return false;
-      if (effect.kind === 'duplicate') return scope === 'move';
-      if (effect.kind === 'axis')
-        return (
-          scope === 'move' &&
-          ['free', 'time', 'pitch', 'dominant', 'initial'].includes(
-            effect.value,
-          )
-        );
-      if (effect.kind === 'snap')
-        return (
-          ['input', 'move', 'resize'].includes(scope) &&
-          ['on', 'off', 'toggle'].includes(effect.value)
-        );
-      if (effect.kind === 'selection')
-        return (
-          ['marquee', 'time-range'].includes(scope) &&
-          ['replace', 'add', 'remove', 'toggle'].includes(effect.operation)
-        );
-      return false;
-    });
+    Array.isArray(bindings) && bindings.every(isAllowedGestureModifierBinding);
   if (
     !input ||
     !scopes.includes(input.scope) ||
@@ -275,50 +859,35 @@ export function resolveGestureOptions(
     snap: input.snapEnabled,
     selectionOperation: input.baseSelectionOperation,
   });
-  const available = (key: ModifierKey): boolean =>
-    input.modifiers[key] && !input.consumedModifiers.includes(key);
-  const effects: GestureModifierBinding[] = [];
-  const kinds = new Map<GestureModifierEffect['kind'], GestureModifierEffect>();
-  for (const binding of bindings) {
-    if (binding.scope !== input.scope || !binding.modifiers.every(available))
-      continue;
-    effects.push(binding);
-  }
+  const groups = selectGestureCandidates(
+    bindings.map((binding, index) => ({ binding, index })),
+    input.scope,
+    input.modifiers,
+    input.consumedModifiers,
+  );
   const result: {
     duplicate: boolean;
     axis: GestureOptions['axis'];
     snap: boolean;
     selectionOperation: GestureOptions['selectionOperation'];
   } = { ...empty };
-  for (const kind of ['duplicate', 'axis', 'snap', 'selection'] as const) {
-    const candidates = effects.filter(({ effect }) => effect.kind === kind);
-    if (!candidates.length) continue;
-    const specificity = Math.max(
-      ...candidates.map(({ modifiers }) => new Set(modifiers).size),
-    );
-    const top = candidates.filter(
-      ({ modifiers }) => new Set(modifiers).size === specificity,
-    );
-    const chosen = top[0]?.effect;
+  for (const group of groups) {
+    const chosen = group.candidates[0]?.binding.effect;
     if (!chosen) continue;
-    if (top.some(({ effect }) => !same(effect, chosen)))
+    if (hasGestureConflict(group))
       return err(
         Object.freeze({
           code: 'ConflictingPointerBinding',
           message: '補助操作が競合しています。',
         }),
       );
-    kinds.set(kind, chosen);
-  }
-  for (const effect of kinds.values()) {
-    if (!effect || typeof effect !== 'object' || !('kind' in effect)) continue;
-    if (effect.kind === 'duplicate') result.duplicate = true;
-    if (effect.kind === 'axis') result.axis = effect.value;
-    if (effect.kind === 'snap')
+    if (chosen.kind === 'duplicate') result.duplicate = true;
+    if (chosen.kind === 'axis') result.axis = chosen.value;
+    if (chosen.kind === 'snap')
       result.snap =
-        effect.value === 'toggle' ? !input.snapEnabled : effect.value === 'on';
-    if (effect.kind === 'selection')
-      result.selectionOperation = effect.operation;
+        chosen.value === 'toggle' ? !input.snapEnabled : chosen.value === 'on';
+    if (chosen.kind === 'selection')
+      result.selectionOperation = chosen.operation;
   }
   return ok(Object.freeze(result));
 }

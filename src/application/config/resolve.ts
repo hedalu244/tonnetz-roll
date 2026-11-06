@@ -26,10 +26,7 @@ import {
   mousePatchSchema,
   mouseSchema,
 } from './mouse-schema';
-import {
-  resolveGestureOptions,
-  resolvePointerBinding,
-} from './mouse-resolution';
+import { inspectMouseBindings } from './mouse-resolution';
 
 function mouseFrom(
   defaults: MousePreferences,
@@ -81,432 +78,43 @@ function mouseFrom(
       ),
       sameGestureBinding,
     );
-    const allowedActions: Readonly<Record<string, readonly string[]>> = {
-      'roll-empty': [
-        'input-note',
-        'clear-selection',
-        'marquee',
-        'pan',
-        'zoom',
-        'menu',
-        'none',
-        'command',
-      ],
-      'note-body': [
-        'select',
-        'move-note',
-        'resize-left',
-        'resize-right',
-        'marquee',
-        'velocity-drag',
-        'delete-note',
-        'velocity-wheel',
-        'pan',
-        'zoom',
-        'menu',
-        'none',
-        'command',
-      ],
-      'note-left-edge': [
-        'select',
-        'move-note',
-        'resize-left',
-        'resize-right',
-        'marquee',
-        'velocity-drag',
-        'velocity-wheel',
-        'delete-note',
-        'pan',
-        'zoom',
-        'menu',
-        'none',
-        'command',
-      ],
-      'note-right-edge': [
-        'select',
-        'move-note',
-        'resize-right',
-        'resize-left',
-        'marquee',
-        'velocity-drag',
-        'velocity-wheel',
-        'delete-note',
-        'pan',
-        'zoom',
-        'menu',
-        'none',
-        'command',
-      ],
-      'velocity-tip': [
-        'velocity-drag',
-        'velocity-wheel',
-        'pan',
-        'zoom',
-        'menu',
-        'none',
-        'command',
-      ],
-      'velocity-background': [
-        'velocity-curve',
-        'clear-selection',
-        'pan',
-        'zoom',
-        'menu',
-        'none',
-        'command',
-      ],
-      'time-axis': [
-        'head-scrub',
-        'time-range',
-        'loop-range',
-        'loop-clear',
-        'pan',
-        'zoom',
-        'menu',
-        'none',
-        'command',
-      ],
-      'time-marker': [
-        'head-scrub',
-        'time-range',
-        'loop-range',
-        'loop-clear',
-        'pan',
-        'zoom',
-        'menu',
-        'none',
-        'command',
-      ],
-      keyboard: [
-        'input-note',
-        'select',
-        'pan',
-        'zoom',
-        'menu',
-        'none',
-        'command',
-      ],
-      'tonnetz-node': [
-        'input-note',
-        'select',
-        'pan',
-        'zoom',
-        'menu',
-        'none',
-        'command',
-      ],
-      'track-row': [
-        'select-track',
-        'rename-track',
-        'reorder-track',
-        'toggle-track-visibility',
-        'toggle-track-solo',
-        'solo-track',
-        'show-only-track',
-        'none',
-        'command',
-      ],
-      'track-visibility': [
-        'toggle-track-visibility',
-        'show-only-track',
-        'none',
-        'command',
-      ],
-      'track-solo': ['toggle-track-solo', 'solo-track', 'none', 'command'],
-      'active-gesture': ['cancel', 'none'],
-    };
-    const triggerCompatible = candidateBindings.every(
-      ({ context, trigger, action }) => {
-        if (!allowedActions[context]?.includes(action.kind)) return false;
-        const validContextTriggers: Readonly<
-          Record<string, readonly string[]>
-        > = {
-          'roll-empty': ['click', 'double-click', 'drag', 'wheel'],
-          'note-body': ['click', 'double-click', 'drag', 'wheel'],
-          'note-left-edge': ['click', 'double-click', 'drag', 'wheel'],
-          'note-right-edge': ['click', 'double-click', 'drag', 'wheel'],
-          'velocity-tip': ['click', 'double-click', 'drag', 'wheel'],
-          'velocity-background': ['click', 'double-click', 'drag', 'wheel'],
-          'time-axis': ['click', 'double-click', 'drag', 'wheel'],
-          'time-marker': ['click', 'double-click', 'drag', 'wheel'],
-          keyboard: ['click', 'double-click', 'drag', 'wheel'],
-          'tonnetz-node': ['click', 'double-click', 'drag', 'wheel'],
-          'track-row': ['click', 'double-click', 'drag'],
-          'track-visibility': ['click', 'double-click'],
-          'track-solo': ['click', 'double-click'],
-          'active-gesture': ['press'],
-        };
-        if (!validContextTriggers[context]?.includes(trigger.kind))
-          return false;
-        if (action.kind === 'pan') {
-          if (context === 'keyboard' && action.axis !== 'pitch') return false;
-          if (
-            context === 'tonnetz-node' &&
-            !['pitch', 'tonnetz-x'].includes(action.axis)
-          )
-            return false;
-          if (
-            ['time-axis', 'time-marker'].includes(context) &&
-            action.axis !== 'time'
-          )
-            return false;
-          if (action.axis === 'tonnetz-x' && context !== 'tonnetz-node')
-            return false;
-          if (
-            action.axis === 'both' &&
-            ![
-              'roll-empty',
-              'note-body',
-              'note-left-edge',
-              'note-right-edge',
-            ].includes(context)
-          )
-            return false;
-        }
-        if (action.kind === 'zoom') {
-          if (
-            ['keyboard', 'tonnetz-node'].includes(context) &&
-            action.axis !== 'pitch'
-          )
-            return false;
-          if (
-            ['time-axis', 'time-marker'].includes(context) &&
-            action.axis !== 'time'
-          )
-            return false;
-        }
-        if (trigger.kind === 'wheel') {
-          if (trigger.source === 'xy')
-            return action.kind === 'pan' && action.axis === 'both';
-          return (
-            (action.kind === 'pan' ||
-              action.kind === 'zoom' ||
-              action.kind === 'velocity-wheel' ||
-              action.kind === 'none') &&
-            !(action.kind === 'pan' && action.axis === 'both') &&
-            !(action.kind === 'zoom' && 'inputAxis' in action)
-          );
-        }
-        if (trigger.kind === 'press')
-          return (
-            context === 'active-gesture' &&
-            (action.kind === 'cancel' || action.kind === 'none')
-          );
-        if (action.kind === 'none') return context !== 'active-gesture';
-        if (action.kind === 'pan') return trigger.kind === 'drag';
-        if (action.kind === 'zoom')
-          return trigger.kind === 'drag' && 'inputAxis' in action;
-        if (action.kind === 'velocity-wheel') return false;
-        if (action.kind === 'menu') return trigger.kind === 'click';
-        if (action.kind === 'command')
-          return trigger.kind === 'click' || trigger.kind === 'double-click';
-        if (action.kind === 'input-note')
-          return ['click', 'double-click', 'drag'].includes(trigger.kind);
-        if (
-          [
-            'move-note',
-            'resize-left',
-            'resize-right',
-            'marquee',
-            'velocity-drag',
-            'velocity-curve',
-            'reorder-track',
-            'time-range',
-            'loop-range',
-          ].includes(action.kind)
-        )
-          return trigger.kind === 'drag';
-        if (
-          [
-            'delete-note',
-            'clear-selection',
-            'select-track',
-            'rename-track',
-            'toggle-track-visibility',
-            'toggle-track-solo',
-            'solo-track',
-            'show-only-track',
-            'loop-clear',
-            'select',
-          ].includes(action.kind)
-        )
-          return trigger.kind === 'click' || trigger.kind === 'double-click';
-        if (action.kind === 'head-scrub')
-          return ['click', 'double-click', 'drag'].includes(trigger.kind);
-        return (
-          trigger.kind === 'click' ||
-          trigger.kind === 'double-click' ||
-          trigger.kind === 'drag'
-        );
-      },
+    const inspection = inspectMouseBindings(
+      candidateBindings,
+      candidateModifiers,
     );
-    const contexts = new Set(candidateBindings.map(({ context }) => context));
-    const triggers = candidateBindings
-      .map(({ trigger }) => trigger)
-      .filter(
-        (item, index, all) =>
-          all.findIndex((other) => sameValue(other, item)) === index,
-      );
-    let conflict = !triggerCompatible;
-    let conflictDetail = !triggerCompatible ? 'trigger/action' : 'binding';
-    const invalidGestureScope = candidateModifiers.some(({ scope, effect }) =>
-      effect.kind === 'duplicate' || effect.kind === 'axis'
-        ? scope !== 'move'
-        : effect.kind === 'snap'
-          ? !['input', 'move', 'resize'].includes(scope)
-          : !['marquee', 'time-range'].includes(scope),
-    );
-    if (invalidGestureScope) {
-      conflict = true;
+    const conflict =
+      inspection.unsupportedBindings.length > 0 ||
+      inspection.unsupportedGestureModifiers.length > 0 ||
+      inspection.conflicts.length > 0;
+    let conflictDetail = 'binding';
+    if (inspection.unsupportedBindings.length > 0)
+      conflictDetail = 'trigger/action';
+    else if (inspection.unsupportedGestureModifiers.length > 0)
       conflictDetail = 'gesture scope/effect';
+    else {
+      const firstConflict = inspection.conflicts[0];
+      if (firstConflict?.kind === 'start')
+        conflictDetail = `${firstConflict.context}:${firstConflict.trigger.kind}:${
+          (firstConflict.modifiers.ctrl ? 1 : 0) |
+          (firstConflict.modifiers.shift ? 2 : 0) |
+          (firstConflict.modifiers.alt ? 4 : 0) |
+          (firstConflict.modifiers.meta ? 8 : 0)
+        }`;
+      else if (firstConflict?.kind === 'click-double-click')
+        conflictDetail = `${firstConflict.context}:click/double-click:${
+          (firstConflict.modifiers.ctrl ? 1 : 0) |
+          (firstConflict.modifiers.shift ? 2 : 0) |
+          (firstConflict.modifiers.alt ? 4 : 0) |
+          (firstConflict.modifiers.meta ? 8 : 0)
+        }`;
+      else if (firstConflict?.kind === 'gesture')
+        conflictDetail = `${firstConflict.scope}:${
+          (firstConflict.modifiers.ctrl ? 1 : 0) |
+          (firstConflict.modifiers.shift ? 2 : 0) |
+          (firstConflict.modifiers.alt ? 4 : 0) |
+          (firstConflict.modifiers.meta ? 8 : 0)
+        }`;
     }
-    for (const context of contexts)
-      for (const trigger of triggers)
-        for (const deltas of trigger.kind === 'wheel'
-          ? [
-              { deltaX: 0, deltaY: 1 },
-              { deltaX: 1, deltaY: 0 },
-              { deltaX: 1, deltaY: 1 },
-            ]
-          : [{ deltaX: 1, deltaY: 1 }])
-          for (let mask = 0; mask < 16; mask += 1) {
-            const modifiers = {
-              ctrl: Boolean(mask & 1),
-              shift: Boolean(mask & 2),
-              alt: Boolean(mask & 4),
-              meta: Boolean(mask & 8),
-            };
-            const result = resolvePointerBinding(candidateBindings, {
-              context,
-              trigger,
-              modifiers,
-              ...deltas,
-            });
-            if (!result.ok) {
-              conflict = true;
-              conflictDetail = `${context}:${trigger.kind}:${mask}`;
-            }
-          }
-    const mutatingClickKinds = new Set([
-      'input-note',
-      'delete-note',
-      'rename-track',
-      'reorder-track',
-      'toggle-track-visibility',
-      'toggle-track-solo',
-      'solo-track',
-      'show-only-track',
-    ]);
-    const mutatingCommands = new Set<ShortcutCommand>([
-      'open-project',
-      'delete-selection',
-      'undo',
-      'redo',
-      'toggle-edit-track-mute',
-      'toggle-edit-track-solo',
-      'transpose-up',
-      'transpose-down',
-      'transpose-octave-up',
-      'transpose-octave-down',
-      'move-selection-left',
-      'move-selection-right',
-      'shorten-selection',
-      'lengthen-selection',
-      'velocity-up',
-      'velocity-down',
-      'velocity-up-fine',
-      'velocity-down-fine',
-      'quantize-selection',
-      'split-at-head',
-      'join-selection',
-      'move-selection-to-edit-track',
-      'cut',
-      'paste',
-      'duplicate',
-    ]);
-    for (const single of candidateBindings) {
-      if (single.trigger.kind !== 'click') continue;
-      for (const double of candidateBindings) {
-        if (
-          double.context !== single.context ||
-          double.trigger.kind !== 'double-click' ||
-          double.trigger.button !== single.trigger.button
-        )
-          continue;
-        for (let mask = 0; mask < 16; mask += 1) {
-          const modifiers = {
-            ctrl: Boolean(mask & 1),
-            shift: Boolean(mask & 2),
-            alt: Boolean(mask & 4),
-            meta: Boolean(mask & 8),
-          };
-          const clickResult = resolvePointerBinding(candidateBindings, {
-            context: single.context,
-            trigger: single.trigger,
-            modifiers,
-          });
-          const doubleResult = resolvePointerBinding(candidateBindings, {
-            context: double.context,
-            trigger: double.trigger,
-            modifiers,
-          });
-          const clickAction = clickResult.ok ? clickResult.value?.action : null;
-          const doubleAction = doubleResult.ok
-            ? doubleResult.value?.action
-            : null;
-          const mutatesProjectOrTrack =
-            clickAction !== null &&
-            clickAction !== undefined &&
-            (mutatingClickKinds.has(clickAction.kind) ||
-              (clickAction.kind === 'command' &&
-                mutatingCommands.has(clickAction.command)));
-          const requiresImmediateRelease =
-            clickAction?.kind === 'menu' ||
-            (clickAction?.kind === 'command' &&
-              ['save-project', 'save-project-as', 'open-project'].includes(
-                clickAction.command,
-              ));
-          const doubleHasAction =
-            doubleAction !== null &&
-            doubleAction !== undefined &&
-            doubleAction.kind !== 'none';
-          if (
-            (mutatesProjectOrTrack || requiresImmediateRelease) &&
-            doubleHasAction
-          ) {
-            conflict = true;
-            conflictDetail = `${single.context}:click/double-click:${mask}`;
-          }
-        }
-      }
-    }
-    for (const scope of [
-      'input',
-      'move',
-      'resize',
-      'marquee',
-      'time-range',
-    ] as const)
-      for (let mask = 0; mask < 16; mask += 1) {
-        const modifiers = {
-          ctrl: Boolean(mask & 1),
-          shift: Boolean(mask & 2),
-          alt: Boolean(mask & 4),
-          meta: Boolean(mask & 8),
-        };
-        const result = resolveGestureOptions(candidateModifiers, {
-          scope,
-          modifiers,
-          consumedModifiers: [],
-          snapEnabled: true,
-          baseAxis: 'free',
-          baseSelectionOperation: 'replace',
-        });
-        if (!result.ok) {
-          conflict = true;
-          conflictDetail = `${scope}:${mask}`;
-        }
-      }
     if (conflict) {
       useParsedBindings = false;
       diagnostics.push(

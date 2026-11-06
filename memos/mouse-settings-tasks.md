@@ -28,7 +28,8 @@
 | M11 | 視点操作の方向・感度・中心、値のホイール | 完了 | 新しいLunaセッション。指摘なし。`InteractionConfig.velocityWheelStepPx`(既定100)を追加。主担当のcheckは契約1032件・性質44件・build、navigation/mouse-input/note-edit E2E 44件通過 |
 | M12 | 自動スクロールと再生追従の一時停止 | 完了 | 新しいLunaセッション。指摘なし。`ViewConfig` の自動スクロールの値を削除しmouseへ一本化。主担当のcheckは契約1042件・性質44件・build、navigation/playback/note-edit/selection E2E 45件通過 |
 | M13 | 設定ダイアログの編集・視点ページ | 完了 | 新しいLunaセッション。画像の確認でselectの見た目の不一致と冗長な感度のカードを指摘し、既存のselectと揃えて表へ変更。スナップ間隔の音価一覧を共有化。主担当のcheckは契約1042件・性質44件・build、mouse-settings/settings/keyboard-appearance/layout E2E 40件通過 |
-| M14 | 割当フォーム・競合・復帰とUI統合 | 未着手 | |
+| M14A | 割当フォームのための許可判定と競合検査の公開関数 | 完了 | 新しいLunaセッション。実際の入力で起きない下位候補の競合まで拒否する追加の判定をレビューで削除し、受理範囲を変更前と同じに保った。主担当のcheckは契約1050件・性質44件・build、mouse-input/mouse-settings/tracks E2E 34件通過 |
+| M14B | 割当ページ・競合の解消・復帰 | 未着手 | |
 | M15 | 統合の回帰・境界確認と完了文書 | 未着手 | |
 
 ## 共通の依頼とレビュー条件
@@ -125,6 +126,8 @@ eligibleな入力・貼り付け・複製・移動・リサイズ・移調・ク
 ## M14: 割当設定UIと競合
 
 場所別の開始割当とscope別補助を別一覧にし、対応する入力だけを選べるフォームで追加・置換・削除する。修飾キー、ボタン、wheel成分、drag zoomの入力軸等を扱う。候補は未確定のUI状態とし、競合をその場で表示する。利用者が選んだ競合の解除と追加は1パッチで適用する。マウスの操作収集や任意コード入力は追加しない。項目・全体復帰、3ページ統合、焦点、狭い画面、実操作・再起動をE2Eと画像で確認する。
+
+M14はUIから許可表と競合を使えるよう、application/configの公開関数(M14A)とUI(M14B)に分けた。M14Aは `isAllowedPointerBinding`・`isAllowedGestureModifierBinding`・`inspectMouseBindings` を公開し、設定の検証も同じ関数を使う。
 
 ## M15: 統合
 

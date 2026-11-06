@@ -74,6 +74,9 @@ export { normalizeKeyChord, sameKeyChord } from './key-chord';
 export {
   resolvePointerBinding,
   resolveGestureOptions,
+  isAllowedPointerBinding,
+  isAllowedGestureModifierBinding,
+  inspectMouseBindings,
 } from './mouse-resolution';
 export type {
   PointerBindingInput,
@@ -83,6 +86,8 @@ export type {
   PointerModifiers,
   GestureOptionInput,
   GestureOptions,
+  MouseBindingConflict,
+  MouseBindingInspection,
 } from './mouse-resolution';
 export { resolveAppearanceProfile } from './appearance';
 export { resolveAppearance } from './appearance-resolve';
