@@ -1,7 +1,18 @@
+import type { CSSProperties } from 'react';
 import type { OklchValue, ResolvedAppearance } from '../application/config';
 
 export function oklchCss(value: OklchValue): string {
   return `oklch(${value.l} ${value.c} ${value.h} / ${value.alpha})`;
+}
+
+export function noteColorStyle(
+  fill: OklchValue,
+  outline?: OklchValue,
+): CSSProperties {
+  return {
+    '--note-color': oklchCss(fill),
+    ...(outline === undefined ? {} : { '--note-outline': oklchCss(outline) }),
+  } as CSSProperties;
 }
 
 export function themeToCssVariables(

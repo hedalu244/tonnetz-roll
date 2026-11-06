@@ -763,69 +763,99 @@ dialog h2 {
   gap: var(--space-control-tight);
 }
 
-.mouse-selection-diagrams,
-.mouse-overlap-diagrams {
-  display: grid;
-  gap: var(--space-control-tight);
-  width: min(100%, 560px);
-}
-
-.mouse-selection-diagrams {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-}
-
-.mouse-overlap-diagrams {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-
-.mouse-selection-diagrams figure,
-.mouse-overlap-diagrams figure {
+.mouse-selection-control {
+  display: flex;
   min-width: 0;
-  margin: 0;
+  align-items: center;
+  gap: var(--space-control-group);
 }
 
-.mouse-selection-diagrams svg,
-.mouse-overlap-diagrams svg {
+.mouse-selection-control > select {
+  width: auto;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.mouse-selection-diagram {
+  width: min(100%, 190px);
+  min-width: 0;
+}
+
+.mouse-selection-diagram svg,
+.mouse-overlap-example svg,
+.mouse-overlap-legend-item svg {
   display: block;
   width: 100%;
   height: auto;
 }
 
-.mouse-selection-diagrams figcaption,
-.mouse-overlap-diagrams figcaption {
-  margin: 0 0 var(--space-control-tight);
+.mouse-overlap-diagrams {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) auto;
+  align-items: center;
+  gap: var(--space-control);
+  width: min(100%, 560px);
+  min-width: 0;
+}
+
+.mouse-overlap-example {
+  min-width: 0;
+  margin: 0;
+}
+
+.mouse-overlap-example figcaption {
+  margin: 0;
   font-size: 11px;
-  text-align: center;
-  overflow-wrap: anywhere;
+  line-height: 1.2;
+  white-space: nowrap;
 }
 
-.mouse-selection-region {
-  fill: var(--color-selection-outline);
-  fill-opacity: 0.12;
-  stroke: var(--color-selection-outline);
-  stroke-dasharray: 3 2;
-}
-
-.mouse-diagram-note {
-  fill: var(--color-grid-line);
-}
-
-.mouse-diagram-note--selected {
-  fill: var(--color-head);
-}
-
-.mouse-overlap-existing {
-  fill: var(--color-selection-outline);
-}
-
-.mouse-overlap-edited {
-  fill: var(--color-head);
-}
-
-.mouse-diagram-label {
+.mouse-overlap-arrow {
   fill: var(--color-text);
-  font-size: 10px;
+  font-size: 9px;
   dominant-baseline: central;
+}
+
+.mouse-overlap-arrow {
+  font-size: 12px;
+}
+
+.mouse-overlap-legend {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  font-size: 10px;
+}
+
+.mouse-overlap-legend-item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-control-tight);
+  white-space: nowrap;
+}
+
+.mouse-overlap-legend-item svg {
+  flex: none;
+  width: 16px;
+  height: 8px;
+}
+
+@media (max-width: 560px) {
+  .mouse-selection-control {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .mouse-overlap-diagrams {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .mouse-overlap-legend {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-control);
+  }
 }
 
 .mouse-settings-footer {

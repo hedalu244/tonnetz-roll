@@ -6,7 +6,7 @@ import type { OklchValue } from '../application/config';
 import { rulerMarkLabelRect } from '../application/scene';
 import type { EditorScene } from '../application/scene';
 import { ContextMenu } from './ContextMenu';
-import { oklchCss } from './theme';
+import { noteColorStyle, oklchCss } from './theme';
 import { useEditorPointerInput } from './useEditorPointerInput';
 
 export type EditorViewProps = Readonly<{
@@ -18,13 +18,6 @@ export type EditorViewProps = Readonly<{
   selectionCount: number;
   canPaste: boolean;
 }>;
-
-function noteColorStyle(fill: OklchValue, outline?: OklchValue): CSSProperties {
-  return {
-    '--note-color': oklchCss(fill),
-    ...(outline === undefined ? {} : { '--note-outline': oklchCss(outline) }),
-  } as CSSProperties;
-}
 
 function visibleGlowLabel(
   glow:

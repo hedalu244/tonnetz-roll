@@ -929,6 +929,11 @@ export function App({
       <MouseSettingsDialog
         open={mouseDialogOpen}
         mouse={snapshot.mouse}
+        appearance={snapshot.appearance}
+        trackColor={
+          snapshot.trackRows.find(({ editTarget }) => editTarget)
+            ?.resolvedColor ?? null
+        }
         defaultMouse={defaultMouse}
         defaultClickLengths={defaultClickLengths}
         gestureActive={snapshot.gestureActive}

@@ -4,18 +4,23 @@ import type { KeyboardEvent as ReactKeyboardEvent } from 'react';
 import type {
   ConfigPatch,
   MousePreferences,
+  OklchValue,
   PointerClickLength,
   PointerClickLengthVariants,
   PointerEditingPreferences,
   PointerNavigationPreferences,
+  ResolvedAppearance,
 } from '../application/config';
 import type { EditorIntent } from '../application/interaction';
 import { NumericField } from './NumericField';
 import { MouseBindingsPage } from './MouseBindingsPage';
+import { OverlapDiagram, SelectionHitDiagram } from './MouseSettingsDiagrams';
 
 type Props = Readonly<{
   open: boolean;
   mouse: MousePreferences;
+  appearance: ResolvedAppearance;
+  trackColor: OklchValue | null;
   defaultMouse: MousePreferences;
   defaultClickLengths: PointerClickLengthVariants;
   gestureActive: boolean;
@@ -337,184 +342,11 @@ function AxisResponseControl({
   );
 }
 
-function SelectionHitDiagrams() {
-  const descriptions = {
-    intersect: '一部が重なる: 短いノートと長いノートの両方を選択',
-    contain: '全体が収まる: 短いノートだけを選択',
-    onset: 'ノートON: 矩形内から始まる短いノートだけを選択',
-  };
-  return (
-    <div className="mouse-selection-diagrams" aria-label="選択の判定例">
-      {SELECTION_HIT.map(({ value: variant }) => (
-        <figure key={variant}>
-          <svg
-            viewBox="0 0 160 44"
-            role="img"
-            aria-label={descriptions[variant]}
-          >
-            <rect
-              className="mouse-selection-region"
-              x="48"
-              y="4"
-              width="64"
-              height="34"
-            />
-            <text className="mouse-diagram-label" x="2" y="14">
-              短
-            </text>
-            <text className="mouse-diagram-label" x="2" y="32">
-              長
-            </text>
-            <rect
-              className="mouse-diagram-note mouse-diagram-note--selected"
-              x="63"
-              y="10"
-              width="19"
-              height="8"
-              rx="1"
-            />
-            <rect
-              className={`mouse-diagram-note${
-                variant === 'intersect' ? ' mouse-diagram-note--selected' : ''
-              }`}
-              x="27"
-              y="28"
-              width="98"
-              height="8"
-              rx="1"
-            />
-          </svg>
-          <figcaption>
-            {variant === 'intersect'
-              ? '一部が重なる'
-              : variant === 'contain'
-                ? '全体が収まる'
-                : 'ノートON'}
-          </figcaption>
-        </figure>
-      ))}
-    </div>
-  );
-}
-
-type OverlapExample = Readonly<{
-  existing: readonly [number, number];
-  edited: readonly [number, number];
-}>;
-const OVERLAP_EXAMPLES: readonly OverlapExample[] = [
-  { existing: [0, 300], edited: [100, 200] },
-  { existing: [100, 300], edited: [0, 200] },
-];
-
-function overlapResult(
-  example: OverlapExample,
-  mode: PointerEditingPreferences['overlap'],
-): OverlapExample | null {
-  if (mode === 'preserve') return example;
-  if (mode === 'replace-existing') return null;
-  const [existingStart, existingEnd] = example.existing;
-  const [editedStart, editedEnd] = example.edited;
-  if (existingStart < editedStart)
-    return {
-      existing: [existingStart, editedStart],
-      edited: [editedStart, editedEnd],
-    };
-  return {
-    existing: [existingStart, existingEnd],
-    edited: [editedStart, existingStart],
-  };
-}
-
-function OverlapDiagrams({
-  mode,
-}: Readonly<{ mode: PointerEditingPreferences['overlap'] }>) {
-  return (
-    <div className="mouse-overlap-diagrams">
-      {OVERLAP_EXAMPLES.map((example, index) => {
-        const result = overlapResult(example, mode);
-        return (
-          <figure key={index}>
-            <figcaption>
-              {index === 0
-                ? '既存 [0,300)、編集 [100,200)'
-                : '既存 [100,300)、編集 [0,200)'}
-            </figcaption>
-            <svg
-              viewBox="0 0 330 72"
-              role="img"
-              aria-label={`${mode === 'preserve' ? '保持' : mode === 'truncate-earlier' ? '前のノートを短縮' : '既存ノートを置換'}の補正例 ${index + 1}`}
-            >
-              <text className="mouse-diagram-label" x="2" y="18">
-                前
-              </text>
-              <text className="mouse-diagram-label" x="2" y="38">
-                編集
-              </text>
-              <text className="mouse-diagram-label" x="2" y="63">
-                後
-              </text>
-              <rect
-                className="mouse-overlap-existing"
-                x={28 + (example.existing[0] / 300) * 194}
-                y="9"
-                width={
-                  ((example.existing[1] - example.existing[0]) / 300) * 194
-                }
-                height="10"
-                rx="1"
-              />
-              <rect
-                className="mouse-overlap-edited"
-                x={28 + (example.edited[0] / 300) * 194}
-                y="29"
-                width={((example.edited[1] - example.edited[0]) / 300) * 194}
-                height="10"
-                rx="1"
-              />
-              {result && (
-                <>
-                  {result.existing[1] > result.existing[0] && (
-                    <rect
-                      className="mouse-overlap-existing"
-                      x={28 + (result.existing[0] / 300) * 194}
-                      y="54"
-                      width={
-                        ((result.existing[1] - result.existing[0]) / 300) * 194
-                      }
-                      height="10"
-                      rx="1"
-                    />
-                  )}
-                  {result.edited[1] > result.edited[0] && (
-                    <rect
-                      className="mouse-overlap-edited"
-                      x={28 + (result.edited[0] / 300) * 194}
-                      y="54"
-                      width={
-                        ((result.edited[1] - result.edited[0]) / 300) * 194
-                      }
-                      height="10"
-                      rx="1"
-                    />
-                  )}
-                </>
-              )}
-              {result === null && (
-                <text className="mouse-diagram-label" x="30" y="63">
-                  既存ノートを削除
-                </text>
-              )}
-            </svg>
-          </figure>
-        );
-      })}
-    </div>
-  );
-}
-
 export function MouseSettingsDialog({
   open,
   mouse,
+  appearance,
+  trackColor,
   defaultMouse,
   defaultClickLengths,
   gestureActive,
@@ -843,23 +675,30 @@ export function MouseSettingsDialog({
                 <h3>選択</h3>
                 <div className="mouse-settings-rows">
                   <SettingRow label="選択の判定">
-                    <select
-                      aria-label="選択の判定"
-                      value={editing.selectionHit}
-                      onChange={(event) =>
-                        updateEditing({
-                          selectionHit: event.currentTarget
-                            .value as PointerEditingPreferences['selectionHit'],
-                        })
-                      }
-                    >
-                      {SELECTION_HIT.map(({ value, label }) => (
-                        <option key={value} value={value}>
-                          {label}
-                        </option>
-                      ))}
-                    </select>
-                    <SelectionHitDiagrams />
+                    <div className="mouse-selection-control">
+                      <select
+                        aria-label="選択の判定"
+                        value={editing.selectionHit}
+                        onChange={(event) =>
+                          updateEditing({
+                            selectionHit: event.currentTarget
+                              .value as PointerEditingPreferences['selectionHit'],
+                          })
+                        }
+                      >
+                        {SELECTION_HIT.map(({ value, label }) => (
+                          <option key={value} value={value}>
+                            {label}
+                          </option>
+                        ))}
+                      </select>
+                      <SelectionHitDiagram
+                        mode={editing.selectionHit}
+                        appearance={appearance}
+                        trackColor={trackColor}
+                        velocity={editing.inputVelocity}
+                      />
+                    </div>
                   </SettingRow>
                   <SelectControl
                     label="選択済みノートのクリック"
@@ -964,7 +803,12 @@ export function MouseSettingsDialog({
                         </option>
                       ))}
                     </select>
-                    <OverlapDiagrams mode={editing.overlap} />
+                    <OverlapDiagram
+                      mode={editing.overlap}
+                      appearance={appearance}
+                      trackColor={trackColor}
+                      velocity={editing.inputVelocity}
+                    />
                   </SettingRow>
                 </div>
               </section>

@@ -157,6 +157,233 @@ test('opens two pages, applies click length, and returns focus on close', async 
   await expect(opener).toBeFocused();
 });
 
+test('draws compact selection and overlap examples with note colors', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto('/');
+  await expect(page.getByTestId('piano-roll-area')).toBeVisible();
+  const roll = await page.getByTestId('piano-roll-area').boundingBox();
+  const svg = await page.locator('.editor-svg').boundingBox();
+  const row = await page.locator('.piano-row[data-midi="60"]').boundingBox();
+  if (roll === null || svg === null || row === null)
+    throw new Error('C4のノート入力位置を取得できません。');
+  const snapXs = await page
+    .locator('.roll-grid-line--grid')
+    .evaluateAll((lines) =>
+      lines
+        .map((line) => Number(line.getAttribute('x1')))
+        .filter(Number.isFinite)
+        .sort((left, right) => left - right),
+    );
+  const visibleSnapXs = snapXs.filter((x) => x >= roll.x - svg.x + 24);
+  const firstX = visibleSnapXs[0];
+  const secondX = visibleSnapXs[4];
+  if (firstX === undefined || secondX === undefined)
+    throw new Error('C4のノート入力に使うグリッド線がありません。');
+  await page.mouse.click(svg.x + firstX + 1, row.y + row.height / 2);
+  await page.mouse.click(svg.x + secondX + 1, row.y + row.height / 2);
+
+  const noteGroups = page.locator('.piano-note[data-midi="60"]');
+  await expect(noteGroups).toHaveCount(2);
+  const secondNote = await noteGroups.nth(1).boundingBox();
+  if (secondNote === null) throw new Error('C4ノートの位置がありません。');
+  await page.mouse.click(
+    secondNote.x + secondNote.width / 2,
+    secondNote.y + secondNote.height / 2,
+  );
+  await expect
+    .poll(() =>
+      noteGroups.evaluateAll((notes) =>
+        notes.map((note) => note.getAttribute('data-selected')),
+      ),
+    )
+    .toEqual(['false', 'true']);
+
+  await page.getByTestId('mouse-settings-open').click();
+  const dialog = page.getByRole('dialog', { name: 'マウス操作' });
+  await dialog.getByRole('tab', { name: '編集動作' }).click();
+  const selection = dialog.getByLabel('選択の判定');
+  const selectionDiagram = dialog.locator('.mouse-selection-diagram');
+  const expectedSelection = {
+    intersect: ['true', 'true', 'true'],
+    contain: ['true', 'false', 'false'],
+    onset: ['true', 'false', 'true'],
+  } as const;
+  const expectedDescriptions = {
+    intersect: '一部が重なる: 矩形に触れる3つのノートをすべて選択',
+    contain: '全体が収まる: 矩形に収まるノートだけを選択',
+    onset: 'ノートON: 矩形の中から始まる2つのノートを選択',
+  } as const;
+  for (const mode of ['intersect', 'contain', 'onset'] as const) {
+    await selection.selectOption(mode);
+    await expect(selectionDiagram).toHaveCount(1);
+    await expect
+      .poll(() =>
+        selectionDiagram
+          .locator('[data-note-name]')
+          .evaluateAll((notes) =>
+            notes.map((note) => note.getAttribute('data-selected')),
+          ),
+      )
+      .toEqual(expectedSelection[mode]);
+    await expect(selectionDiagram.locator('svg')).toHaveAttribute(
+      'aria-label',
+      expectedDescriptions[mode],
+    );
+  }
+  await selection.selectOption('contain');
+  const selectionDiagramBounds = await selectionDiagram.boundingBox();
+  if (selectionDiagramBounds === null)
+    throw new Error('選択図の位置を取得できません。');
+  expect(selectionDiagramBounds.height).toBeLessThanOrEqual(56);
+
+  const computedNoteStyle = async (note: import('@playwright/test').Locator) =>
+    note.locator('.piano-note-shape').evaluate((shape) => {
+      const style = getComputedStyle(shape);
+      return {
+        fill: style.fill,
+        fillOpacity: style.fillOpacity,
+        stroke: style.stroke,
+        strokeWidth: style.strokeWidth,
+      };
+    });
+  const actualNormal = page.locator(
+    '.piano-note[data-midi="60"][data-selected="false"]',
+  );
+  const actualSelected = page.locator(
+    '.piano-note[data-midi="60"][data-selected="true"]',
+  );
+  const diagramNormal = selectionDiagram.locator('[data-note-name="B"]');
+  const diagramSelected = selectionDiagram.locator('[data-note-name="A"]');
+  await expect(actualNormal).toHaveCount(1);
+  await expect(actualSelected).toHaveCount(1);
+  expect(await computedNoteStyle(actualNormal)).toEqual(
+    await computedNoteStyle(diagramNormal),
+  );
+  expect(await computedNoteStyle(actualSelected)).toEqual(
+    await computedNoteStyle(diagramSelected),
+  );
+
+  const previousDiagramFill = (await computedNoteStyle(diagramNormal)).fill;
+  await selectionDiagram.scrollIntoViewIfNeeded();
+  await page.screenshot({
+    path: 'test-results/mouse-settings-diagrams-1280.png',
+  });
+
+  await page.keyboard.press('Escape');
+  const editTrack = page.locator('.track-row--edit-target');
+  const colorButton = editTrack.getByRole('button', { name: /色を選ぶ/ });
+  await colorButton.click();
+  const picker = page.getByRole('dialog', { name: /色選択/ });
+  const hue = picker.locator('input[aria-label$=" の H 数値"]');
+  const currentHue = Number(await hue.inputValue());
+  const nextHue = (currentHue + 90) % 360;
+  await hue.fill(String(nextHue));
+  await hue.press('Enter');
+  await page.keyboard.press('Escape');
+  await expect(picker).not.toBeVisible();
+
+  await page.getByTestId('mouse-settings-open').click();
+  const updatedDialog = page.getByRole('dialog', { name: 'マウス操作' });
+  await updatedDialog.getByRole('tab', { name: '編集動作' }).click();
+  await updatedDialog.getByLabel('選択の判定').selectOption('contain');
+  const updatedDiagramNormal = updatedDialog
+    .locator('.mouse-selection-diagram')
+    .locator('[data-note-name="B"]');
+  await expect
+    .poll(async () => (await computedNoteStyle(updatedDiagramNormal)).fill)
+    .not.toBe(previousDiagramFill);
+  expect(await computedNoteStyle(actualNormal)).toEqual(
+    await computedNoteStyle(updatedDiagramNormal),
+  );
+  const overlap = updatedDialog.getByLabel('重なりの補正');
+  const overlapCases = updatedDialog.locator('.mouse-overlap-example');
+  await expect(overlapCases).toHaveCount(2);
+  await expect(updatedDialog.locator('.mouse-overlap-legend-item')).toHaveCount(
+    2,
+  );
+
+  for (const mode of [
+    'preserve',
+    'truncate-earlier',
+    'replace-existing',
+  ] as const) {
+    await overlap.selectOption(mode);
+    for (const exampleId of ['back', 'front'] as const) {
+      const example = updatedDialog.locator(
+        `.mouse-overlap-example[data-example="${exampleId}"]`,
+      );
+      const beforeExisting = example.locator(
+        '[data-phase="before"][data-role="existing"]',
+      );
+      const beforeEdited = example.locator(
+        '[data-phase="before"][data-role="edited"]',
+      );
+      const afterExisting = example.locator(
+        '[data-phase="after"][data-role="existing"]',
+      );
+      const afterEdited = example.locator(
+        '[data-phase="after"][data-role="edited"]',
+      );
+      await expect(beforeExisting).toHaveCount(1);
+      await expect(beforeEdited).toHaveCount(1);
+      await expect(afterEdited).toHaveCount(1);
+      await expect(afterExisting).toHaveCount(
+        mode === 'replace-existing' ? 0 : 1,
+      );
+
+      const rect = async (note: import('@playwright/test').Locator) =>
+        note.locator('rect').evaluate((shape) => ({
+          x: Number(shape.getAttribute('x')),
+          width: Number(shape.getAttribute('width')),
+        }));
+      const beforeEditedRect = await rect(beforeEdited);
+      const afterEditedRect = await rect(afterEdited);
+      if (mode === 'preserve') {
+        expect(afterEditedRect.width).toBeCloseTo(beforeEditedRect.width, 10);
+        expect(afterEditedRect.x - beforeEditedRect.x).toBeCloseTo(127, 10);
+        const afterExistingRect = await rect(afterExisting);
+        const beforeExistingRect = await rect(beforeExisting);
+        expect(afterExistingRect.width).toBeCloseTo(
+          beforeExistingRect.width,
+          10,
+        );
+        expect(afterExistingRect.x - beforeExistingRect.x).toBeCloseTo(127, 10);
+      } else if (mode === 'truncate-earlier') {
+        const existingRect = await rect(afterExisting);
+        if (exampleId === 'back')
+          expect(existingRect.x + existingRect.width).toBeLessThanOrEqual(
+            afterEditedRect.x,
+          );
+        else
+          expect(afterEditedRect.x + afterEditedRect.width).toBeLessThanOrEqual(
+            existingRect.x,
+          );
+      } else {
+        expect(afterEditedRect.width).toBeCloseTo(beforeEditedRect.width, 10);
+        expect(afterEditedRect.x - beforeEditedRect.x).toBeCloseTo(127, 10);
+      }
+    }
+  }
+
+  await overlap.selectOption('truncate-earlier');
+  await page.setViewportSize({ width: 720, height: 900 });
+  await expect
+    .poll(() =>
+      updatedDialog.evaluate(
+        (element) => element.scrollWidth <= element.clientWidth,
+      ),
+    )
+    .toBe(true);
+  await updatedDialog
+    .locator('.mouse-overlap-diagrams')
+    .scrollIntoViewIfNeeded();
+  await page.screenshot({
+    path: 'test-results/mouse-settings-diagrams-720.png',
+  });
+});
+
 test('does not open during a pointer gesture', async ({ page }) => {
   await page.goto('/');
   await expect(page.getByTestId('piano-roll-area')).toBeVisible();
