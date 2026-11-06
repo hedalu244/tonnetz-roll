@@ -275,7 +275,9 @@ dialog h2 {
 .keymap-footer,
 .keymap-row,
 .keymap-actions,
-.keymap-binding {
+.keymap-binding,
+.mouse-binding-row-actions,
+.mouse-binding-binding {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -292,7 +294,11 @@ dialog h2 {
   overflow: auto;
   margin: 14px 0;
 }
-.keymap-row {
+.mouse-binding-list {
+  margin: 14px 0;
+}
+.keymap-row,
+.mouse-binding-row {
   display: grid;
   grid-template-columns:
     minmax(145px, 0.8fr) minmax(0, 300px) minmax(24px, 1fr)
@@ -302,15 +308,18 @@ dialog h2 {
   padding: 10px 4px;
   border-bottom: 1px solid var(--color-grid-line);
 }
-.keymap-row > strong {
+.keymap-row > strong,
+.mouse-binding-row > strong {
   min-width: 0;
 }
-.keymap-bindings {
+.keymap-bindings,
+.mouse-binding-bindings {
   display: grid;
   min-width: 0;
   gap: 6px;
 }
-.keymap-binding {
+.keymap-binding,
+.mouse-binding-binding {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto auto;
   align-items: center;
@@ -322,7 +331,8 @@ dialog h2 {
   font: inherit;
   overflow-wrap: anywhere;
 }
-.keymap-actions {
+.keymap-actions,
+.mouse-binding-row-actions {
   grid-column: 4;
   align-self: center;
   flex-wrap: wrap;
@@ -380,14 +390,17 @@ dialog h2 {
 }
 
 @media (max-width: 760px) {
-  .keymap-row {
+  .keymap-row,
+  .mouse-binding-row {
     grid-template-columns: minmax(0, 1fr);
     row-gap: 10px;
   }
-  .keymap-bindings {
+  .keymap-bindings,
+  .mouse-binding-bindings {
     width: min(100%, 300px);
   }
-  .keymap-actions {
+  .keymap-actions,
+  .mouse-binding-row-actions {
     margin-top: 4px;
     grid-column: auto;
     justify-content: flex-start;
@@ -541,31 +554,13 @@ dialog h2 {
   min-width: 0;
 }
 
-.mouse-binding-list {
-  display: grid;
-  gap: 5px;
-  margin-top: 8px;
-}
-
-.mouse-binding-row {
-  display: grid;
-  grid-template-columns:
-    minmax(100px, 1fr) minmax(72px, 0.7fr) minmax(160px, 1.5fr)
-    auto;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 8px;
-  border: 1px solid var(--color-grid-line);
-  border-radius: 5px;
-}
-
 .mouse-binding-row > span,
-.mouse-binding-row > strong {
+.mouse-binding-row > strong,
+.mouse-binding-binding > span {
   min-width: 0;
   overflow-wrap: anywhere;
 }
 
-.mouse-binding-actions,
 .mouse-binding-section-actions {
   display: flex;
   flex-wrap: wrap;
@@ -585,23 +580,19 @@ dialog h2 {
   font-size: 13px;
 }
 
-.mouse-gesture-row {
-  grid-template-columns: minmax(80px, 0.7fr) minmax(180px, 1.5fr) auto;
-}
-
 .mouse-binding-modifiers {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
   min-width: 0;
   margin: 0;
-  padding: 7px;
-  border: 1px solid var(--color-grid-line);
-  border-radius: 4px;
+  padding: 0;
+  border: 0;
 }
 
 .mouse-binding-modifiers legend {
-  padding: 0 4px;
+  margin: 0 8px 0 0;
+  padding: 0;
 }
 
 .mouse-binding-modifiers label {
@@ -642,6 +633,20 @@ dialog h2 {
   width: min(620px, calc(100vw - 32px));
 }
 
+.mouse-binding-original {
+  margin-bottom: -4px;
+}
+
+.mouse-binding-candidate-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.mouse-binding-candidate-row p {
+  min-width: 0;
+}
+
 .mouse-binding-form {
   display: grid;
   gap: 7px;
@@ -649,27 +654,6 @@ dialog h2 {
 
 .mouse-binding-form > p {
   margin: 2px 0;
-}
-
-@media (max-width: 760px) {
-  .mouse-binding-row,
-  .mouse-gesture-row {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  }
-
-  .mouse-binding-row > strong {
-    grid-column: 1 / -1;
-    grid-row: 2;
-  }
-
-  .mouse-gesture-row > strong {
-    grid-column: 1 / -1;
-    grid-row: 2;
-  }
-
-  .mouse-binding-actions {
-    grid-column: 1 / -1;
-  }
 }
 
 .mouse-setting-reset {

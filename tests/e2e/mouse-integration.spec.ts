@@ -103,16 +103,15 @@ test('applies mouse dialog settings to editing and keeps them after reload', asy
   await page.getByTestId('mouse-settings-open').click();
   const dialog = page.getByRole('dialog', { name: 'マウス操作' });
   await dialog
-    .getByRole('button', { name: 'ピアノロールの空白の割当を追加' })
+    .getByRole('button', { name: 'ピアノロールの空白に操作を追加' })
     .click();
-  const candidate = page.getByRole('dialog', { name: '割当の候補' });
-  await candidate.getByLabel('入力の種類').selectOption('drag');
+  const candidate = page.getByRole('dialog', { name: '操作を追加' });
+  await candidate.getByLabel('操作').selectOption({ label: 'パン（時間）' });
   await candidate.getByLabel('ボタン').selectOption('left');
   await candidate.getByRole('checkbox', { name: 'Alt' }).check();
-  await candidate.getByLabel('操作').selectOption({ label: 'パン（時間）' });
   for (const modifier of ['Ctrl', 'Meta']) {
     const conflicts = candidate.getByRole('checkbox', {
-      name: `この割当を削除する: ピアノロールの空白・左ドラッグ・${modifier}・矩形選択`,
+      name: `この割当を削除する: 矩形選択（ピアノロールの空白・${modifier}+左ドラッグ）`,
     });
     while (true) {
       const count = await conflicts.count();
