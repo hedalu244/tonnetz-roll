@@ -131,6 +131,8 @@ type DragZoomState = Readonly<{
   pointerId: number;
   startPoint: Point;
   startViewport: AppSnapshot['editor']['session']['viewport'];
+  anchor: Point;
+  scale: number;
   inputAxis: 'x' | 'y';
   axis: 'time' | 'pitch';
   started: boolean;
@@ -141,6 +143,9 @@ type DragPanState = Readonly<{
   startPoint: Point;
   lastPoint: Point;
   axis: 'time' | 'pitch' | 'both' | 'tonnetz-x';
+  timeScale: number;
+  pitchScale: number;
+  tonnetzScale: number;
   started: boolean;
 }>;
 
@@ -174,7 +179,7 @@ type PointerDependencies = Readonly<{
   >;
   notes: Pick<
     ReturnType<typeof createNoteCommands>,
-    'noteEditTargets' | 'makeNoteIds'
+    'noteEditTargets' | 'makeNoteIds' | 'changeVelocity'
   >;
   tracks: Pick<ReturnType<typeof createTracks>, 'trackOf'>;
   getSnapshot(): AppSnapshot;
@@ -213,6 +218,19 @@ function gestureOptions(
 
 function samePoint(left: Point, right: Point): boolean {
   return left.x === right.x && left.y === right.y;
+}
+
+function navigationScale(
+  response: MousePreferences['navigation']['scroll']['time'],
+): number {
+  return response.gain * (response.reverse ? -1 : 1);
+}
+
+function sameNoteSet(
+  left: readonly NoteId[],
+  right: readonly NoteId[],
+): boolean {
+  return left.length === right.length && left.every((id) => right.includes(id));
 }
 
 function sameRect(left: Rect, right: Rect): boolean {
@@ -325,6 +343,104 @@ export function createPointer(
   let previousClick: PointerPress | null = null;
   let dragZoom: DragZoomState | null = null;
   let dragPan: DragPanState | null = null;
+  let velocityWheelRemainder = 0;
+  let velocityWheelDirection: -1 | 1 | null = null;
+  let velocityWheelTarget: readonly NoteId[] | null = null;
+  let velocityWheelFine: boolean | null = null;
+
+  function resetVelocityWheel(): void {
+    velocityWheelRemainder = 0;
+    velocityWheelDirection = null;
+    velocityWheelTarget = null;
+    velocityWheelFine = null;
+  }
+
+  function zoomAnchor(
+    axis: 'time' | 'pitch',
+    mouse: MousePreferences,
+    point: Point,
+    scene: EditorScene,
+  ): Point {
+    const roll = scene.geometry.layout.roll;
+    if (axis === 'time') {
+      const anchor = mouse.navigation.timeZoomAnchor;
+      return Object.freeze({
+        x:
+          anchor === 'pointer'
+            ? point.x
+            : anchor === 'center'
+              ? roll.x + roll.width / 2
+              : tickToX(
+                  scene.geometry.timeAxis,
+                  context.editor.session.editHead,
+                ),
+        y: point.y,
+      });
+    }
+    return Object.freeze({
+      x: point.x,
+      y:
+        mouse.navigation.pitchZoomAnchor === 'pointer'
+          ? point.y
+          : roll.y + roll.height / 2,
+    });
+  }
+
+  function velocityWheelTargets(hit: Hit | null): readonly NoteId[] | null {
+    const noteId =
+      hit?.kind === 'note' || hit?.kind === 'velocity-stem' ? hit.id : null;
+    if (noteId === null) return null;
+    const selection = context.editor.session.selection;
+    if (selection.includes(noteId)) {
+      const selected = new Set(selection);
+      return Object.freeze(
+        context.editor.project.notes
+          .filter(({ id }) => selected.has(id))
+          .map(({ id }) => id),
+      );
+    }
+    return Object.freeze([noteId]);
+  }
+
+  function applyVelocityWheel(
+    hit: Hit | null,
+    fine: boolean,
+    delta: number,
+  ): void {
+    const targets = velocityWheelTargets(hit);
+    if (targets === null || targets.length === 0) {
+      resetVelocityWheel();
+      return;
+    }
+    if (
+      velocityWheelFine !== fine ||
+      velocityWheelTarget === null ||
+      !sameNoteSet(velocityWheelTarget, targets)
+    ) {
+      velocityWheelRemainder = 0;
+      velocityWheelDirection = null;
+    }
+    velocityWheelFine = fine;
+    velocityWheelTarget = targets;
+
+    const direction: -1 | 1 | null = delta < 0 ? 1 : delta > 0 ? -1 : null;
+    if (
+      direction !== null &&
+      velocityWheelDirection !== null &&
+      direction !== velocityWheelDirection
+    )
+      velocityWheelRemainder = 0;
+    if (direction !== null) velocityWheelDirection = direction;
+
+    const total =
+      velocityWheelRemainder -
+      delta / context.initial.interaction.velocityWheelStepPx;
+    const steps = Math.trunc(total);
+    velocityWheelRemainder = total - steps;
+    if (steps === 0) return;
+    const increment = fine ? 1 : context.initial.interaction.velocityKeyStep;
+    dependencies.notes.changeVelocity(targets, steps * increment);
+  }
 
   function marquee(): Rect | null {
     const rect = gestureMarquee(context.state.gesture);
@@ -560,6 +676,7 @@ export function createPointer(
     previousClick = null;
     dragZoom = null;
     dragPan = null;
+    resetVelocityWheel();
   }
 
   function runAutoScrollFrame(state: AutoScrollState): void {
@@ -846,7 +963,8 @@ export function createPointer(
     if (context.isGestureActive()) return;
     const scene = dependencies.getSnapshot().scene;
     const hit = hitTest(scene, intent.area, intent.point);
-    const resolved = resolvePointerBinding(dependencies.mouse().bindings, {
+    const mouse = dependencies.mouse();
+    const resolved = resolvePointerBinding(mouse.bindings, {
       context: pointerContextFor(intent.area, hit),
       trigger: { kind: 'wheel' },
       modifiers: intent.modifiers,
@@ -857,6 +975,7 @@ export function createPointer(
     const { action, trigger } = resolved.value;
     if (trigger.kind !== 'wheel') return;
     const source = trigger.source;
+    if (action.kind !== 'velocity-wheel') resetVelocityWheel();
     if (action.kind === 'none') return;
     const deltaFor = (source: 'x' | 'y' | 'y-or-x' | 'xy'): number =>
       source === 'x'
@@ -868,22 +987,38 @@ export function createPointer(
               ? intent.deltaX
               : intent.deltaY
             : 0;
+    if (action.kind === 'velocity-wheel') {
+      applyVelocityWheel(hit, action.fine, deltaFor(source));
+      return;
+    }
     const previous = context.editor.session.viewport;
     const viewport = dependencies.viewportContext();
     let result: ReturnType<typeof scrollTime>;
     if (action.kind === 'pan') {
       const axis = source === 'xy' ? 'both' : action.axis;
       if (axis === 'time')
-        result = scrollTime(previous, viewport, deltaFor(source));
+        result = scrollTime(
+          previous,
+          viewport,
+          deltaFor(source) * navigationScale(mouse.navigation.scroll.time),
+        );
       else if (axis === 'pitch')
-        result = scrollPitch(previous, viewport, deltaFor(source));
+        result = scrollPitch(
+          previous,
+          viewport,
+          deltaFor(source) * navigationScale(mouse.navigation.scroll.pitch),
+        );
       else if (axis === 'tonnetz-x')
-        result = panTonnetz(previous, -deltaFor(source));
+        result = panTonnetz(
+          previous,
+          -deltaFor(source) * navigationScale(mouse.navigation.scroll.tonnetz),
+        );
       else {
         const horizontal = scrollTime(
           previous,
           viewport,
-          source === 'xy' ? intent.deltaX : deltaFor(source),
+          (source === 'xy' ? intent.deltaX : deltaFor(source)) *
+            navigationScale(mouse.navigation.scroll.time),
         );
         if (!horizontal.ok) {
           context.addNotice(horizontal.error.message);
@@ -892,7 +1027,8 @@ export function createPointer(
         result = scrollPitch(
           horizontal.value,
           viewport,
-          source === 'xy' ? intent.deltaY : deltaFor(source),
+          (source === 'xy' ? intent.deltaY : deltaFor(source)) *
+            navigationScale(mouse.navigation.scroll.pitch),
         );
       }
     } else if (action.kind === 'zoom') {
@@ -904,11 +1040,13 @@ export function createPointer(
           : deltaFor(source);
       const factor =
         context.initial.view.zoomWheelBase **
-        (-delta / context.initial.view.zoomWheelDelta);
+        ((-delta / context.initial.view.zoomWheelDelta) *
+          navigationScale(mouse.navigation.wheelZoom[action.axis]));
+      const anchor = zoomAnchor(action.axis, mouse, intent.point, scene);
       result =
         action.axis === 'time'
-          ? zoomTime(previous, viewport, factor, intent.point.x)
-          : zoomPitch(previous, viewport, factor, intent.point.y);
+          ? zoomTime(previous, viewport, factor, anchor.x)
+          : zoomPitch(previous, viewport, factor, anchor.y);
     } else {
       return;
     }
@@ -939,17 +1077,12 @@ export function createPointer(
         : point.y - active.startPoint.y;
     const factor =
       context.initial.view.zoomWheelBase **
-      (delta / context.initial.view.zoomWheelDelta);
+      ((delta / context.initial.view.zoomWheelDelta) * active.scale);
     const viewport = dependencies.viewportContext();
     const result =
       active.axis === 'time'
-        ? zoomTime(active.startViewport, viewport, factor, active.startPoint.x)
-        : zoomPitch(
-            active.startViewport,
-            viewport,
-            factor,
-            active.startPoint.y,
-          );
+        ? zoomTime(active.startViewport, viewport, factor, active.anchor.x)
+        : zoomPitch(active.startViewport, viewport, factor, active.anchor.y);
     if (!result.ok) context.addNotice(result.error.message);
     else context.updateSession({ viewport: result.value });
   }
@@ -973,12 +1106,19 @@ export function createPointer(
     const dy = point.y - previousPoint.y;
     let result: ReturnType<typeof scrollTime>;
     if (active.axis === 'tonnetz-x') {
-      result = panTonnetz(context.editor.session.viewport, dx);
+      result = panTonnetz(
+        context.editor.session.viewport,
+        dx * active.tonnetzScale,
+      );
     } else {
       const horizontal =
         active.axis === 'pitch'
           ? { ok: true as const, value: context.editor.session.viewport }
-          : scrollTime(context.editor.session.viewport, viewport, -dx);
+          : scrollTime(
+              context.editor.session.viewport,
+              viewport,
+              -dx * active.timeScale,
+            );
       if (!horizontal.ok) {
         context.addNotice(horizontal.error.message);
         return;
@@ -986,7 +1126,7 @@ export function createPointer(
       result =
         active.axis === 'time'
           ? horizontal
-          : scrollPitch(horizontal.value, viewport, -dy);
+          : scrollPitch(horizontal.value, viewport, -dy * active.pitchScale);
     }
     if (!result.ok) context.addNotice(result.error.message);
     else if (result.value !== context.editor.session.viewport)
@@ -1395,6 +1535,7 @@ export function createPointer(
       return;
     }
     if (context.isGestureActive()) return;
+    resetVelocityWheel();
     const scene = dependencies.getSnapshot().scene;
     const bounds = scene.geometry.layout.roll;
     const inRoll =
@@ -1410,6 +1551,15 @@ export function createPointer(
         pointerId: intent.pointerId,
         startPoint: intent.point,
         startViewport: context.editor.session.viewport,
+        anchor: zoomAnchor(
+          press.drag.action.axis,
+          press.mouse,
+          intent.point,
+          scene,
+        ),
+        scale: navigationScale(
+          press.mouse.navigation.dragZoom[press.drag.action.axis],
+        ),
         inputAxis:
           press.drag.action.inputAxis ??
           (press.drag.action.axis === 'time' ? 'x' : 'y'),
@@ -1424,6 +1574,9 @@ export function createPointer(
         startPoint: intent.point,
         lastPoint: intent.point,
         axis: press.drag.action.axis,
+        timeScale: navigationScale(press.mouse.navigation.pan.time),
+        pitchScale: navigationScale(press.mouse.navigation.pan.pitch),
+        tonnetzScale: navigationScale(press.mouse.navigation.pan.tonnetz),
         started: false,
       });
       pointerPress = Object.freeze({ ...press, dragActionStarted: true });

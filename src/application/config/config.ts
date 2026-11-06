@@ -304,6 +304,7 @@ export type ConfigPatch = Readonly<{
 export type InteractionConfig = Readonly<{
   minDurationTicks: number;
   velocityKeyStep: number;
+  velocityWheelStepPx: number;
   dragThresholdPx: number;
   minTempoBpm: number;
   maxTempoBpm: number;

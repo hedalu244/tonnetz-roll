@@ -1,5 +1,27 @@
 import { expect, test } from '@playwright/test';
 import type { Locator, Page } from '@playwright/test';
+import { createDefaultAppConfig } from '../../src/composition/defaults';
+import {
+  expectSavedMousePreferencesAccepted,
+  installSavedMousePreferences,
+} from './mouse-preferences';
+
+test.afterEach(async ({ page }) => {
+  await expectSavedMousePreferencesAccepted(page);
+});
+
+async function installMouse(
+  page: Page,
+  mouse: ReturnType<typeof createDefaultAppConfig>['mouse'],
+  velocityLaneVisible = false,
+): Promise<void> {
+  const config = createDefaultAppConfig();
+  await installSavedMousePreferences(
+    page,
+    { ...config.preferences, velocityLaneVisible },
+    mouse,
+  );
+}
 
 async function centerOf(locator: Locator) {
   const bounds = await locator.boundingBox();
@@ -235,6 +257,115 @@ test('wheel pitch scrolling moves C4 equally in all three pitch areas', async ({
     expect(finalY[index]).toBeCloseTo((initialY[index] ?? 0) - 60, 0);
   }
   expect(Math.max(...finalY) - Math.min(...finalY)).toBeLessThanOrEqual(1);
+});
+
+test('loads reverse wheel pan settings and scrolls time in the reversed direction', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  const config = createDefaultAppConfig();
+  await installMouse(page, {
+    ...config.mouse,
+    navigation: {
+      ...config.mouse.navigation,
+      scroll: {
+        ...config.mouse.navigation.scroll,
+        time: { gain: 1, reverse: true },
+      },
+    },
+  });
+  await page.goto('/');
+  await expect(page.getByTestId('piano-roll-area')).toBeVisible();
+  const scrollbar = page.getByRole('scrollbar', { name: '時間のスクロール' });
+  const before = Number(await scrollbar.getAttribute('aria-valuenow'));
+  const roll = await page.getByTestId('piano-roll-area').boundingBox();
+  if (roll === null) throw new Error('Piano roll geometry is unavailable');
+  await page.mouse.move(roll.x + roll.width / 2, roll.y + roll.height / 2);
+  await page.mouse.wheel(-80, 0);
+  await expect
+    .poll(async () => Number(await scrollbar.getAttribute('aria-valuenow')))
+    .toBeGreaterThan(before);
+});
+
+test('uses the roll center as the saved wheel zoom anchor', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  const config = createDefaultAppConfig();
+  await installMouse(page, {
+    ...config.mouse,
+    navigation: { ...config.mouse.navigation, timeZoomAnchor: 'center' },
+  });
+  await page.goto('/');
+  const roll = await page.getByTestId('piano-roll-area').boundingBox();
+  const row = await page.locator('.piano-row[data-midi="60"]').boundingBox();
+  if (roll === null || row === null)
+    throw new Error('Piano roll geometry is unavailable');
+  await page.mouse.click(roll.x + 120, row.y + row.height / 2);
+  const note = page.locator('.piano-note-shape').first();
+  const before = await note.boundingBox();
+  if (before === null) throw new Error('Created note geometry is unavailable');
+  const centerX = roll.x + roll.width / 2;
+  await page.keyboard.down('Control');
+  await page.mouse.move(roll.x + 30, before.y + before.height / 2);
+  await page.mouse.wheel(0, -100);
+  await page.keyboard.up('Control');
+  const after = await note.boundingBox();
+  if (after === null) throw new Error('Zoomed note geometry is unavailable');
+  expect(after.width).toBeGreaterThan(before.width);
+  expect(
+    Math.abs(
+      after.x - (centerX + (before.x - centerX) * (after.width / before.width)),
+    ),
+  ).toBeLessThanOrEqual(3);
+});
+
+test('changes a note velocity from its configured wheel binding', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  const config = createDefaultAppConfig();
+  const bindings = config.mouse.bindings
+    .filter(
+      (binding) =>
+        !(
+          binding.context === 'note-body' &&
+          binding.trigger.kind === 'wheel' &&
+          binding.trigger.source === 'y' &&
+          binding.modifiers.length === 0
+        ),
+    )
+    .concat([
+      {
+        context: 'note-body' as const,
+        trigger: { kind: 'wheel' as const, source: 'y' as const },
+        modifiers: [],
+        action: { kind: 'velocity-wheel' as const, fine: false },
+      },
+    ]);
+  await installMouse(page, { ...config.mouse, bindings }, true);
+  await page.goto('/');
+  const roll = await page.getByTestId('piano-roll-area').boundingBox();
+  const row = await page.locator('.piano-row[data-midi="60"]').boundingBox();
+  if (roll === null || row === null)
+    throw new Error('Piano roll geometry is unavailable');
+  await page.mouse.click(roll.x + 120, row.y + row.height / 2);
+  const note = page.locator('.piano-note[data-note-id]').first();
+  const noteId = await note.getAttribute('data-note-id');
+  if (noteId === null) throw new Error('Created note ID is unavailable');
+  const stem = page.locator(`.velocity-stem[data-note-id="${noteId}"]`);
+  await expect(stem).toHaveAttribute('data-velocity', '96');
+  const initialVelocity = await stem.getAttribute('data-velocity');
+  const bounds = await page.locator('.piano-note-shape').first().boundingBox();
+  if (bounds === null) throw new Error('Created note geometry is unavailable');
+  await page.mouse.move(
+    bounds.x + bounds.width / 2,
+    bounds.y + bounds.height / 2,
+  );
+  await page.mouse.wheel(0, -100);
+  await expect
+    .poll(() => stem.getAttribute('data-velocity'))
+    .not.toBe(initialVelocity);
 });
 
 test('Ctrl+wheel zooms the roll and prevents page scrolling and browser zoom', async ({

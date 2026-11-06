@@ -134,6 +134,7 @@ export const DEFAULT_MAX_PIXELS_PER_QUARTER = 1000 satisfies number;
 export const DEFAULT_ZOOM_BUTTON_FACTOR = 1.25 satisfies number;
 export const DEFAULT_ZOOM_WHEEL_BASE = 1.2 satisfies number;
 export const DEFAULT_ZOOM_WHEEL_DELTA = 100 satisfies number;
+export const DEFAULT_VELOCITY_WHEEL_STEP_PX = DEFAULT_ZOOM_WHEEL_DELTA;
 export const DEFAULT_WHEEL_LINE_PX = 16 satisfies number;
 export const DEFAULT_PLAY_HEAD_PAGE_RATIO = 0.1 satisfies number;
 export const DEFAULT_AUTO_SCROLL_MARGIN_PX = 24 satisfies number;
@@ -266,6 +267,7 @@ export function createDefaultInteractionConfig(): InteractionConfig {
   return Object.freeze({
     minDurationTicks: MIN_NOTE_DURATION_TICKS,
     velocityKeyStep: DEFAULT_VELOCITY_KEY_STEP,
+    velocityWheelStepPx: DEFAULT_VELOCITY_WHEEL_STEP_PX,
     dragThresholdPx: DEFAULT_DRAG_THRESHOLD_PX,
     minTempoBpm: DEFAULT_MIN_TEMPO_BPM,
     maxTempoBpm: DEFAULT_MAX_TEMPO_BPM,

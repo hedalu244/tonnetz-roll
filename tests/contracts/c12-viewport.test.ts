@@ -16,6 +16,11 @@ import {
   zoomTime,
 } from '../../src/application/editor';
 import type { EditorController } from '../../src/application/interaction';
+import type {
+  AppConfig,
+  MousePreferences,
+  PointerBinding,
+} from '../../src/application/config';
 import {
   dispatchEditorIntent,
   type EditorIntentInput,
@@ -43,6 +48,8 @@ import type {
   TickDuration,
   Velocity,
 } from '../../src/core/model';
+import { tickToX } from '../../src/core/geometry';
+import type { Point } from '../../src/core/geometry';
 import type { AudioError, VoicePlan } from '../../src/ports';
 import { deepFreeze } from '../fixtures/project';
 import {
@@ -56,6 +63,114 @@ import {
   UNUSED_PROJECT_ENCODER,
   UNUSED_MIDI_ENCODER,
 } from '../fixtures/project-file';
+
+type NavigationOverrides = Readonly<{
+  scroll?: Partial<MousePreferences['navigation']['scroll']>;
+  pan?: Partial<MousePreferences['navigation']['pan']>;
+  wheelZoom?: Partial<MousePreferences['navigation']['wheelZoom']>;
+  dragZoom?: Partial<MousePreferences['navigation']['dragZoom']>;
+  timeZoomAnchor?: MousePreferences['navigation']['timeZoomAnchor'];
+  pitchZoomAnchor?: MousePreferences['navigation']['pitchZoomAnchor'];
+}>;
+
+function configWithNavigation(
+  navigation: NavigationOverrides = {},
+  bindings: readonly PointerBinding[] = DEFAULT_APP_CONFIG.mouse.bindings,
+): AppConfig {
+  const base = DEFAULT_APP_CONFIG.mouse;
+  return deepFreeze({
+    ...DEFAULT_APP_CONFIG,
+    mouse: {
+      ...base,
+      bindings,
+      navigation: {
+        ...base.navigation,
+        ...navigation,
+        scroll: { ...base.navigation.scroll, ...navigation.scroll },
+        pan: { ...base.navigation.pan, ...navigation.pan },
+        wheelZoom: { ...base.navigation.wheelZoom, ...navigation.wheelZoom },
+        dragZoom: { ...base.navigation.dragZoom, ...navigation.dragZoom },
+      },
+    },
+  });
+}
+
+function rollPoint(editor: EditorController) {
+  const roll = editor.getSnapshot().scene.geometry.layout.roll;
+  return { x: roll.x + roll.width / 2, y: roll.y + roll.height / 2 };
+}
+
+function wheel(
+  editor: EditorController,
+  point: Readonly<{ x: number; y: number }>,
+  deltaX: number,
+  deltaY: number,
+  modifiers: Partial<{
+    ctrl: boolean;
+    shift: boolean;
+    alt: boolean;
+    meta: boolean;
+  }> = {},
+): void {
+  dispatch(editor, {
+    type: 'pointer-wheel',
+    area: 'roll',
+    point,
+    deltaX,
+    deltaY,
+    modifiers: {
+      ctrl: false,
+      shift: false,
+      alt: false,
+      meta: false,
+      ...modifiers,
+    },
+  });
+}
+
+function notePoint(editor: EditorController, id: string) {
+  const note = editor
+    .getSnapshot()
+    .scene.roll.notes.find((candidate) => candidate.id === id);
+  if (note === undefined) throw new Error(`note ${id} is not visible`);
+  return {
+    x: note.rect.x + note.rect.width / 2,
+    y: note.rect.y + note.rect.height / 2,
+  };
+}
+
+function velocityWheelConfig(fine = false): AppConfig {
+  const bindings = DEFAULT_APP_CONFIG.mouse.bindings
+    .filter(
+      (binding) =>
+        !(
+          binding.context === 'note-body' &&
+          binding.trigger.kind === 'wheel' &&
+          binding.trigger.source === 'y' &&
+          binding.modifiers.length === 0
+        ),
+    )
+    .concat([
+      {
+        context: 'note-body' as const,
+        trigger: { kind: 'wheel' as const, source: 'y' as const },
+        modifiers: [],
+        action: { kind: 'velocity-wheel' as const, fine },
+      },
+    ]);
+  return configWithNavigation({}, bindings);
+}
+
+function twoNoteProject(): Project {
+  const project = createDefaultProject();
+  return deepFreeze({
+    ...project,
+    notes: [
+      noteAt(project, 'wheel-first', { u: 0, v: 0 }, 240),
+      noteAt(project, 'wheel-second', { u: 0, v: 0 }, 240, 480),
+    ],
+  });
+}
 
 const SIZE = Object.freeze({ width: 1100, height: 640 });
 
@@ -141,7 +256,7 @@ function createRuntime(
     project,
     timelineDefaults,
     themePresets: DEFAULT_THEME_PRESETS,
-    createNewProject: createDefaultProject,
+    createNewProject: overrides.createNewProject ?? createDefaultProject,
     session: overrides.session ?? createDefaultSession(project),
     view: overrides.view ?? createDefaultViewConfig(),
     interaction: overrides.interaction ?? createDefaultInteractionConfig(),
@@ -191,6 +306,7 @@ function noteAt(
   id: string,
   midiCoord: Readonly<{ u: number; v: number }>,
   duration: number,
+  start = 0,
 ): Note {
   return {
     id: id as Note['id'],
@@ -199,7 +315,7 @@ function noteAt(
       basisId: project.space.basis.id,
       coord: midiCoord,
     },
-    start: 0 as Tick,
+    start: start as Tick,
     duration: duration as TickDuration,
     velocity: 96 as Velocity,
   };
@@ -666,5 +782,565 @@ describe('C12 viewport', () => {
     const panned = panTonnetz(beforePan, -24);
     expect(panned.ok && panned.value.tonnetzPanX).toBe(-24);
     expect(beforePan.tonnetzPanX).toBe(0);
+  });
+
+  test('applies wheel pan gain, reverse, and independent time and pitch scales', () => {
+    const baseline = createRuntime();
+    const scaled = createRuntime({
+      config: configWithNavigation({
+        scroll: { time: { gain: 2, reverse: false } },
+      }),
+    });
+    const reversed = createRuntime({
+      config: configWithNavigation({
+        scroll: { time: { gain: 1, reverse: true } },
+      }),
+    });
+    const baselinePoint = rollPoint(baseline);
+    const scaledPoint = rollPoint(scaled);
+    const reversedPoint = rollPoint(reversed);
+    const baselineProject = baseline.getSnapshot().editor.project;
+    const baselineHistory = baseline.getSnapshot().editor.history;
+
+    wheel(baseline, baselinePoint, 24, 0);
+    wheel(scaled, scaledPoint, 24, 0);
+    wheel(reversed, reversedPoint, -24, 0);
+    expect(scaled.getSnapshot().editor.session.viewport.scrollTick).toBe(
+      baseline.getSnapshot().editor.session.viewport.scrollTick * 2,
+    );
+    expect(reversed.getSnapshot().editor.session.viewport.scrollTick).toBe(
+      baseline.getSnapshot().editor.session.viewport.scrollTick,
+    );
+
+    const baselinePitch = createRuntime();
+    const scaledPitch = createRuntime({
+      config: configWithNavigation({
+        scroll: { time: { gain: 2, reverse: false } },
+      }),
+    });
+    wheel(baselinePitch, rollPoint(baselinePitch), 0, 24);
+    wheel(scaledPitch, rollPoint(scaledPitch), 0, 24);
+    expect(scaledPitch.getSnapshot().editor.session.viewport.scrollY).toBe(
+      baselinePitch.getSnapshot().editor.session.viewport.scrollY,
+    );
+    expect(baseline.getSnapshot().editor.project).toBe(baselineProject);
+    expect(baseline.getSnapshot().editor.history).toBe(baselineHistory);
+    baseline.dispose();
+    scaled.dispose();
+    reversed.dispose();
+    baselinePitch.dispose();
+    scaledPitch.dispose();
+  });
+
+  test('applies drag pan scales and responds after clamping at an edge', () => {
+    const project = createDefaultProject();
+    const baseline = createRuntime({ project });
+    const scaled = createRuntime({
+      project,
+      config: configWithNavigation({
+        pan: {
+          time: { gain: 2, reverse: false },
+          pitch: { gain: 1, reverse: false },
+        },
+      }),
+    });
+    const baselinePoint = rollPoint(baseline);
+    const scaledPoint = rollPoint(scaled);
+    const drag = (editor: EditorController, point: Point, x: number) => {
+      dispatch(editor, {
+        type: 'pointer-down',
+        area: 'roll',
+        point,
+        pointerId: 40,
+        button: 'middle',
+      });
+      dispatch(editor, {
+        type: 'pointer-move',
+        point: { x: point.x + x, y: point.y - 10 },
+        pointerId: 40,
+      });
+      dispatch(editor, {
+        type: 'pointer-up',
+        point: { x: point.x + x, y: point.y - 10 },
+        pointerId: 40,
+      });
+    };
+    const initialProject = baseline.getSnapshot().editor.project;
+    const initialHistory = baseline.getSnapshot().editor.history;
+    drag(baseline, baselinePoint, -20);
+    drag(scaled, scaledPoint, -20);
+    expect(scaled.getSnapshot().editor.session.viewport.scrollTick).toBe(
+      baseline.getSnapshot().editor.session.viewport.scrollTick * 2,
+    );
+    expect(scaled.getSnapshot().editor.session.viewport.scrollY).toBe(
+      baseline.getSnapshot().editor.session.viewport.scrollY,
+    );
+    expect(baseline.getSnapshot().editor.project).toBe(initialProject);
+    expect(baseline.getSnapshot().editor.history).toBe(initialHistory);
+
+    const clamped = createRuntime({ project });
+    const start = rollPoint(clamped);
+    dispatch(clamped, {
+      type: 'pointer-down',
+      area: 'roll',
+      point: start,
+      pointerId: 41,
+      button: 'middle',
+    });
+    dispatch(clamped, {
+      type: 'pointer-move',
+      point: { x: start.x + 50, y: start.y },
+      pointerId: 41,
+    });
+    expect(clamped.getSnapshot().editor.session.viewport.scrollTick).toBe(0);
+    dispatch(clamped, {
+      type: 'pointer-move',
+      point: { x: start.x + 40, y: start.y },
+      pointerId: 41,
+    });
+    expect(
+      clamped.getSnapshot().editor.session.viewport.scrollTick,
+    ).toBeGreaterThan(0);
+    dispatch(clamped, {
+      type: 'pointer-up',
+      point: { x: start.x + 40, y: start.y },
+      pointerId: 41,
+    });
+    baseline.dispose();
+    scaled.dispose();
+    clamped.dispose();
+  });
+
+  test('scales wheel zoom and preserves configured time and pitch anchors', () => {
+    const pointFor = (editor: EditorController) => {
+      const roll = editor.getSnapshot().scene.geometry.layout.roll;
+      return { x: roll.x + roll.width * 0.2, y: roll.y + roll.height * 0.2 };
+    };
+    const defaultZoom = createRuntime();
+    const doubleGain = createRuntime({
+      config: configWithNavigation({
+        wheelZoom: { time: { gain: 2, reverse: false } },
+      }),
+    });
+    const reversed = createRuntime({
+      config: configWithNavigation({
+        wheelZoom: { time: { gain: 1, reverse: true } },
+      }),
+    });
+    const projectBefore = defaultZoom.getSnapshot().editor.project;
+    const historyBefore = defaultZoom.getSnapshot().editor.history;
+    for (const editor of [defaultZoom, doubleGain, reversed])
+      wheel(editor, pointFor(editor), 0, -100, { ctrl: true });
+    const initialScale = createDefaultSession(createDefaultProject()).viewport
+      .pixelsPerTick;
+    const defaultRatio =
+      defaultZoom.getSnapshot().editor.session.viewport.pixelsPerTick /
+      initialScale;
+    const gainRatio =
+      doubleGain.getSnapshot().editor.session.viewport.pixelsPerTick /
+      initialScale;
+    const reverseRatio =
+      reversed.getSnapshot().editor.session.viewport.pixelsPerTick /
+      initialScale;
+    expect(gainRatio).toBeCloseTo(defaultRatio ** 2, 12);
+    expect(reverseRatio).toBeCloseTo(1 / defaultRatio, 12);
+    expect(defaultZoom.getSnapshot().editor.project).toBe(projectBefore);
+    expect(defaultZoom.getSnapshot().editor.history).toBe(historyBefore);
+
+    const project = createDefaultProject();
+    const editHead = 960 as Tick;
+    const anchors: readonly MousePreferences['navigation']['timeZoomAnchor'][] =
+      ['pointer', 'edit-head', 'center'];
+    for (const setting of anchors) {
+      const session = { ...createDefaultSession(project), editHead };
+      const editor = createRuntime({
+        project,
+        session,
+        config: configWithNavigation({ timeZoomAnchor: setting }),
+      });
+      const before = editor.getSnapshot();
+      const point = pointFor(editor);
+      const roll = before.scene.geometry.layout.roll;
+      const anchorX =
+        setting === 'pointer'
+          ? point.x
+          : setting === 'center'
+            ? roll.x + roll.width / 2
+            : tickToX(before.scene.geometry.timeAxis, editHead);
+      const tickAtAnchor =
+        before.editor.session.viewport.scrollTick +
+        (anchorX - roll.x) / before.editor.session.viewport.pixelsPerTick;
+      wheel(editor, point, 0, -100, { ctrl: true });
+      const after = editor.getSnapshot();
+      const afterRoll = after.scene.geometry.layout.roll;
+      const afterTickAtAnchor =
+        after.editor.session.viewport.scrollTick +
+        (anchorX - afterRoll.x) / after.editor.session.viewport.pixelsPerTick;
+      expect(Math.abs(afterTickAtAnchor - tickAtAnchor)).toBeLessThanOrEqual(
+        0.5,
+      );
+      editor.dispose();
+    }
+
+    const pitchEditor = createRuntime({
+      config: configWithNavigation({ pitchZoomAnchor: 'center' }),
+    });
+    const before = pitchEditor.getSnapshot();
+    const pitchRoll = before.scene.geometry.layout.roll;
+    const centerY = pitchRoll.y + pitchRoll.height / 2;
+    const anchorRow =
+      (centerY - pitchRoll.y + before.editor.session.viewport.scrollY) /
+      before.editor.session.viewport.pitchRowHeight;
+    const pitchPoint = {
+      x: pitchRoll.x + pitchRoll.width * 0.2,
+      y: pitchRoll.y + pitchRoll.height * 0.2,
+    };
+    wheel(pitchEditor, pitchPoint, 0, -100, { ctrl: true, shift: true });
+    const after = pitchEditor.getSnapshot();
+    expect(
+      (centerY -
+        after.scene.geometry.layout.roll.y +
+        after.editor.session.viewport.scrollY) /
+        after.editor.session.viewport.pitchRowHeight,
+    ).toBeCloseTo(anchorRow, 8);
+    defaultZoom.dispose();
+    doubleGain.dispose();
+    reversed.dispose();
+    pitchEditor.dispose();
+  });
+
+  test('pins drag zoom gain, reverse, anchor, and start viewport across a round trip', () => {
+    const makeEditor = (gain: number, reverse: boolean) => {
+      const project = createDefaultProject();
+      const session = {
+        ...createDefaultSession(project),
+        viewport: {
+          ...createDefaultSession(project).viewport,
+          scrollTick: 3_000 as Tick,
+        },
+      };
+      const bindings = [
+        ...DEFAULT_APP_CONFIG.mouse.bindings,
+        {
+          context: 'roll-empty' as const,
+          trigger: { kind: 'click' as const, button: 'left' as const },
+          modifiers: ['alt' as const],
+          action: { kind: 'none' as const },
+        },
+        {
+          context: 'roll-empty' as const,
+          trigger: { kind: 'drag' as const, button: 'left' as const },
+          modifiers: ['alt' as const],
+          action: {
+            kind: 'zoom' as const,
+            axis: 'time' as const,
+            inputAxis: 'x' as const,
+          },
+        },
+      ];
+      return createRuntime({
+        project,
+        session,
+        config: configWithNavigation(
+          {
+            dragZoom: { time: { gain, reverse } },
+            timeZoomAnchor: 'center',
+          },
+          bindings,
+        ),
+      });
+    };
+    const normal = makeEditor(1, false);
+    const scaled = makeEditor(2, false);
+    const reversed = makeEditor(1, true);
+    const moveZoom = (editor: EditorController) => {
+      const start = rollPoint(editor);
+      const modifiers = { ctrl: false, shift: false, alt: true, meta: false };
+      const project = editor.getSnapshot().editor.project;
+      const history = editor.getSnapshot().editor.history;
+      const startScale =
+        editor.getSnapshot().editor.session.viewport.pixelsPerTick;
+      const centerX =
+        editor.getSnapshot().scene.geometry.layout.roll.x +
+        editor.getSnapshot().scene.geometry.layout.roll.width / 2;
+      const centerTick =
+        editor.getSnapshot().editor.session.viewport.scrollTick +
+        (centerX - editor.getSnapshot().scene.geometry.layout.roll.x) /
+          startScale;
+      dispatch(editor, {
+        type: 'pointer-down',
+        area: 'roll',
+        point: start,
+        pointerId: 50,
+        modifiers,
+      });
+      dispatch(editor, {
+        type: 'pointer-move',
+        point: { x: start.x + 40, y: start.y },
+        pointerId: 50,
+        modifiers,
+      });
+      const zoomed = editor.getSnapshot();
+      const zoomedTick =
+        zoomed.editor.session.viewport.scrollTick +
+        (centerX - zoomed.scene.geometry.layout.roll.x) /
+          zoomed.editor.session.viewport.pixelsPerTick;
+      expect(Math.abs(zoomedTick - centerTick)).toBeLessThanOrEqual(0.5);
+      dispatch(editor, {
+        type: 'pointer-move',
+        point: start,
+        pointerId: 50,
+        modifiers,
+      });
+      expect(editor.getSnapshot().editor.session.viewport.pixelsPerTick).toBe(
+        startScale,
+      );
+      dispatch(editor, {
+        type: 'pointer-up',
+        point: start,
+        pointerId: 50,
+        modifiers,
+      });
+      expect(editor.getSnapshot().editor.project).toBe(project);
+      expect(editor.getSnapshot().editor.history).toBe(history);
+      return zoomed.editor.session.viewport.pixelsPerTick / startScale;
+    };
+    const normalFactor = moveZoom(normal);
+    const scaledFactor = moveZoom(scaled);
+    const reversedFactor = moveZoom(reversed);
+    expect(scaledFactor).toBeCloseTo(normalFactor ** 2, 12);
+    expect(reversedFactor).toBeCloseTo(1 / normalFactor, 12);
+    normal.dispose();
+    scaled.dispose();
+    reversed.dispose();
+  });
+
+  test('changes velocity by wheel steps without selecting and commits one event once', () => {
+    const project = twoNoteProject();
+    const editor = createRuntime({
+      project,
+      config: velocityWheelConfig(),
+    });
+    const before = editor.getSnapshot();
+    const historyLength = before.editor.history.past.length;
+    wheel(editor, notePoint(editor, 'wheel-first'), 0, -100);
+    const after = editor.getSnapshot();
+    expect(after.editor.project.notes.map(({ velocity }) => velocity)).toEqual([
+      96 + createDefaultInteractionConfig().velocityKeyStep,
+      96,
+    ]);
+    expect(after.editor.session.selection).toEqual([]);
+    expect(after.editor.history.past).toHaveLength(historyLength + 1);
+    expect(before.editor.project.notes.map(({ velocity }) => velocity)).toEqual(
+      [96, 96],
+    );
+    editor.dispose();
+
+    const blank = createRuntime({ project, config: velocityWheelConfig() });
+    const blankBefore = blank.getSnapshot();
+    const roll = blankBefore.scene.geometry.layout.roll;
+    wheel(
+      blank,
+      { x: roll.x + roll.width - 5, y: roll.y + roll.height - 5 },
+      0,
+      -100,
+    );
+    expect(blank.getSnapshot().editor.project).toBe(blankBefore.editor.project);
+    expect(blank.getSnapshot().editor.history).toBe(blankBefore.editor.history);
+    expect(
+      blank.getSnapshot().editor.project.notes.map(({ velocity }) => velocity),
+    ).toEqual([96, 96]);
+    blank.dispose();
+
+    const selected = [project.notes[0]!.id, project.notes[1]!.id];
+    const selectedEditor = createRuntime({
+      project,
+      session: { ...createDefaultSession(project), selection: selected },
+      config: velocityWheelConfig(),
+    });
+    const selectedHistory =
+      selectedEditor.getSnapshot().editor.history.past.length;
+    wheel(selectedEditor, notePoint(selectedEditor, 'wheel-first'), 0, -200);
+    expect(
+      selectedEditor
+        .getSnapshot()
+        .editor.project.notes.map(({ velocity }) => velocity),
+    ).toEqual([
+      96 + 2 * createDefaultInteractionConfig().velocityKeyStep,
+      96 + 2 * createDefaultInteractionConfig().velocityKeyStep,
+    ]);
+    expect(selectedEditor.getSnapshot().editor.session.selection).toEqual(
+      selected,
+    );
+    expect(selectedEditor.getSnapshot().editor.history.past).toHaveLength(
+      selectedHistory + 1,
+    );
+    wheel(selectedEditor, notePoint(selectedEditor, 'wheel-first'), 0, 100);
+    expect(
+      selectedEditor
+        .getSnapshot()
+        .editor.project.notes.map(({ velocity }) => velocity),
+    ).toEqual([
+      96 + createDefaultInteractionConfig().velocityKeyStep,
+      96 + createDefaultInteractionConfig().velocityKeyStep,
+    ]);
+    selectedEditor.dispose();
+
+    const fineEditor = createRuntime({
+      project,
+      config: velocityWheelConfig(true),
+    });
+    wheel(fineEditor, notePoint(fineEditor, 'wheel-first'), 0, -100);
+    expect(
+      fineEditor
+        .getSnapshot()
+        .editor.project.notes.map(({ velocity }) => velocity),
+    ).toEqual([97, 96]);
+    fineEditor.dispose();
+  });
+
+  test('carries wheel fractions and clears them on reversal, target, operation, and project changes', () => {
+    const project = twoNoteProject();
+    const step = createDefaultInteractionConfig().velocityKeyStep;
+    const carried = createRuntime({ project, config: velocityWheelConfig() });
+    for (let index = 0; index < 3; index += 1)
+      wheel(carried, notePoint(carried, 'wheel-first'), 0, -40);
+    expect(carried.getSnapshot().editor.project.notes[0]?.velocity).toBe(
+      96 + step,
+    );
+    wheel(carried, notePoint(carried, 'wheel-first'), 0, -80);
+    expect(carried.getSnapshot().editor.project.notes[0]?.velocity).toBe(
+      96 + 2 * step,
+    );
+    carried.dispose();
+
+    const reversed = createRuntime({
+      project,
+      config: velocityWheelConfig(),
+    });
+    wheel(reversed, notePoint(reversed, 'wheel-first'), 0, -40);
+    wheel(reversed, notePoint(reversed, 'wheel-first'), 0, 40);
+    wheel(reversed, notePoint(reversed, 'wheel-first'), 0, -60);
+    expect(reversed.getSnapshot().editor.project.notes[0]?.velocity).toBe(96);
+    wheel(reversed, notePoint(reversed, 'wheel-first'), 0, -40);
+    expect(reversed.getSnapshot().editor.project.notes[0]?.velocity).toBe(
+      96 + step,
+    );
+    reversed.dispose();
+
+    const changedTarget = createRuntime({
+      project,
+      config: velocityWheelConfig(),
+    });
+    wheel(changedTarget, notePoint(changedTarget, 'wheel-first'), 0, -40);
+    wheel(changedTarget, notePoint(changedTarget, 'wheel-second'), 0, -40);
+    wheel(changedTarget, notePoint(changedTarget, 'wheel-second'), 0, -40);
+    expect(changedTarget.getSnapshot().editor.project.notes[1]?.velocity).toBe(
+      96,
+    );
+    wheel(changedTarget, notePoint(changedTarget, 'wheel-second'), 0, -20);
+    expect(changedTarget.getSnapshot().editor.project.notes[1]?.velocity).toBe(
+      96 + step,
+    );
+    changedTarget.dispose();
+
+    const resetBindings = velocityWheelConfig()
+      .mouse.bindings.filter(
+        (binding) =>
+          !(
+            binding.context === 'note-body' &&
+            binding.trigger.kind === 'wheel' &&
+            binding.trigger.source === 'x' &&
+            binding.modifiers.length === 0
+          ),
+      )
+      .concat([
+        {
+          context: 'note-body' as const,
+          trigger: { kind: 'wheel' as const, source: 'x' as const },
+          modifiers: [],
+          action: { kind: 'none' as const },
+        },
+      ]);
+    const nonVelocity = createRuntime({
+      project,
+      config: configWithNavigation({}, resetBindings),
+    });
+    wheel(nonVelocity, notePoint(nonVelocity, 'wheel-first'), 0, -40);
+    wheel(nonVelocity, notePoint(nonVelocity, 'wheel-first'), 20, 0);
+    wheel(nonVelocity, notePoint(nonVelocity, 'wheel-first'), 0, -60);
+    expect(nonVelocity.getSnapshot().editor.project.notes[0]?.velocity).toBe(
+      96,
+    );
+    wheel(nonVelocity, notePoint(nonVelocity, 'wheel-first'), 0, -40);
+    expect(nonVelocity.getSnapshot().editor.project.notes[0]?.velocity).toBe(
+      96 + step,
+    );
+    nonVelocity.dispose();
+
+    const fineChanged = createRuntime({
+      project,
+      config: velocityWheelConfig(),
+    });
+    const fineTarget = notePoint(fineChanged, 'wheel-first');
+    wheel(fineChanged, fineTarget, 0, -40);
+    dispatch(fineChanged, {
+      type: 'update-mouse',
+      patch: { bindings: velocityWheelConfig(true).mouse.bindings },
+    });
+    wheel(fineChanged, fineTarget, 0, -60);
+    expect(fineChanged.getSnapshot().editor.project.notes[0]?.velocity).toBe(
+      96,
+    );
+    wheel(fineChanged, fineTarget, 0, -40);
+    expect(fineChanged.getSnapshot().editor.project.notes[0]?.velocity).toBe(
+      97,
+    );
+    fineChanged.dispose();
+
+    const gestureStart = createRuntime({
+      project,
+      config: velocityWheelConfig(),
+    });
+    const gesturePoint = notePoint(gestureStart, 'wheel-first');
+    wheel(gestureStart, gesturePoint, 0, -40);
+    dispatch(gestureStart, {
+      type: 'pointer-down',
+      area: 'roll',
+      point: gesturePoint,
+      pointerId: 60,
+      button: 'middle',
+    });
+    dispatch(gestureStart, {
+      type: 'pointer-up',
+      point: gesturePoint,
+      pointerId: 60,
+    });
+    wheel(gestureStart, gesturePoint, 0, -60);
+    expect(gestureStart.getSnapshot().editor.project.notes[0]?.velocity).toBe(
+      96,
+    );
+    wheel(gestureStart, gesturePoint, 0, -40);
+    expect(gestureStart.getSnapshot().editor.project.notes[0]?.velocity).toBe(
+      96 + step,
+    );
+    gestureStart.dispose();
+
+    const replacement = createRuntime({
+      project,
+      createNewProject: () => project,
+      config: velocityWheelConfig(),
+    });
+    wheel(replacement, notePoint(replacement, 'wheel-first'), 0, -40);
+    dispatch(replacement, { type: 'new-project' });
+    wheel(replacement, notePoint(replacement, 'wheel-first'), 0, -60);
+    expect(replacement.getSnapshot().editor.project.notes[0]?.velocity).toBe(
+      96,
+    );
+    wheel(replacement, notePoint(replacement, 'wheel-first'), 0, -40);
+    expect(replacement.getSnapshot().editor.project.notes[0]?.velocity).toBe(
+      96 + step,
+    );
+    replacement.dispose();
   });
 });

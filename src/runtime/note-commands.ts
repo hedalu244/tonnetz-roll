@@ -70,6 +70,7 @@ export function createNoteCommands(
 ): Readonly<{
   noteEditTargets(ids: readonly NoteId[]): readonly NoteEditTarget[] | null;
   makeNoteIds(count: number): readonly NoteId[] | null;
+  changeVelocity(ids: readonly NoteId[], delta: number): boolean;
   commitNoteCommand(
     commit: GestureCommit | null,
     auditionNoteId?: NoteId,
@@ -202,6 +203,32 @@ export function createNoteCommands(
       }
     }
     return true;
+  }
+
+  function changeVelocity(ids: readonly NoteId[], delta: number): boolean {
+    const editableIds = editableSelection(
+      context.editor.project,
+      context.editor.session,
+      ids,
+    );
+    if (editableIds.length === 0 || delta === 0) return false;
+    const selected = new Set(editableIds);
+    const notes = context.editor.project.notes.filter(({ id }) =>
+      selected.has(id),
+    );
+    const commit = changeNoteVelocity(notes, delta);
+    if (commit === null) return false;
+    return commitNoteCommand(
+      Object.freeze({
+        ...commit,
+        after: Object.freeze({
+          ...commit.after,
+          selection: context.editor.session.selection,
+        }),
+      }),
+      undefined,
+      { overlap: false },
+    );
   }
 
   function editSelectedNotes(command: NoteEditCommand): void {
@@ -486,11 +513,7 @@ export function createNoteCommands(
             : command === 'velocity-up-fine'
               ? 1
               : -1;
-      commitNoteCommand(
-        changeNoteVelocity(selectedNotesInSelectionOrder(), delta),
-        undefined,
-        { overlap: false },
-      );
+      changeVelocity(context.editor.session.selection, delta);
       return true;
     }
     if (
@@ -536,6 +559,7 @@ export function createNoteCommands(
   return Object.freeze({
     noteEditTargets,
     makeNoteIds,
+    changeVelocity,
     commitNoteCommand,
     finishPaste,
     cancelSelectionOrGesture,
