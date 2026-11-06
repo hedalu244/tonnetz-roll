@@ -67,6 +67,13 @@ export {
   stepInputPreviews,
 } from './step-input';
 export type { NoteCommandContext } from './note-commands';
+export { planNoteOverlap } from './note-overlap';
+export type {
+  NoteOverlapError,
+  NoteOverlapInput,
+  NoteOverlapPlan,
+  NoteOverlapPolicy,
+} from './note-overlap';
 export type { KeyChord, Keymap, ShortcutCommand } from '../config';
 export { resolvePointerBinding, resolveGestureOptions } from '../config';
 export type {
