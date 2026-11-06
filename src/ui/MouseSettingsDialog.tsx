@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
 import type { KeyboardEvent as ReactKeyboardEvent } from 'react';
 import type {
   ConfigPatch,
@@ -27,9 +28,6 @@ type EditingPatch = NonNullable<MousePatch['editing']>;
 type NavigationPatch = NonNullable<MousePatch['navigation']>;
 type Choice<T extends string> = Readonly<{ value: T; label: string }>;
 type AxisResponse = PointerNavigationPreferences['scroll']['time'];
-type AxisResponsePatch = {
-  -readonly [K in keyof AxisResponse]?: AxisResponse[K];
-};
 
 const PAGES: readonly Readonly<{ id: Page; label: string }>[] = [
   { id: 'bindings', label: '割当' },
@@ -161,60 +159,81 @@ function ResetButton({
   label,
   disabled,
   onClick,
-}: Readonly<{ label: string; disabled: boolean; onClick: () => void }>) {
+  text = '既定に戻す',
+  className = 'mouse-setting-reset',
+}: Readonly<{
+  label: string;
+  disabled: boolean;
+  onClick: () => void;
+  text?: string;
+  className?: string;
+}>) {
   return (
     <button
       type="button"
-      className="mouse-setting-reset"
+      className={className}
       aria-label={`${label}を既定に戻す`}
       disabled={disabled}
       onClick={onClick}
     >
-      既定に戻す
+      {text}
     </button>
+  );
+}
+
+function SettingRow({
+  label,
+  description,
+  child = false,
+  children,
+}: Readonly<{
+  label: string;
+  description?: string | undefined;
+  child?: boolean;
+  children: ReactNode;
+}>) {
+  return (
+    <div
+      className={`mouse-setting-row${child ? ' mouse-setting-row--child' : ''}`}
+    >
+      <div className="mouse-setting-label">{label}</div>
+      <div className="mouse-setting-control">
+        {children}
+        {description && (
+          <p className="mouse-setting-description">{description}</p>
+        )}
+      </div>
+    </div>
   );
 }
 
 function SelectControl<T extends string>({
   label,
   value,
-  defaultValue,
   options,
   description,
   onChange,
 }: Readonly<{
   label: string;
   value: T;
-  defaultValue: T;
   options: readonly Choice<T>[];
   description?: string;
   onChange: (value: T) => void;
 }>) {
   return (
-    <div className="mouse-setting">
-      <label className="mouse-select-field">
-        <span>{label}</span>
-        <select
-          aria-label={label}
-          value={value}
-          onChange={(event) => onChange(event.currentTarget.value as T)}
-        >
-          {options.map(({ value: optionValue, label: optionLabel }) => (
-            <option key={optionValue} value={optionValue}>
-              {optionLabel}
-            </option>
-          ))}
-        </select>
-      </label>
-      {description && (
-        <p className="mouse-setting-description">{description}</p>
-      )}
-      <ResetButton
-        label={label}
-        disabled={value === defaultValue}
-        onClick={() => onChange(defaultValue)}
-      />
-    </div>
+    <SettingRow label={label} description={description}>
+      <select
+        aria-label={label}
+        value={value}
+        onChange={(event) => onChange(event.currentTarget.value as T)}
+      >
+        {options.map(({ value: optionValue, label: optionLabel }) => (
+          <option key={optionValue} value={optionValue}>
+            {optionLabel}
+          </option>
+        ))}
+      </select>
+    </SettingRow>
   );
 }
 
@@ -223,44 +242,52 @@ function NumberControl({
   value,
   defaultValue,
   description,
+  child = false,
+  showReset = true,
   onCommit,
 }: Readonly<{
   label: string;
   value: number;
   defaultValue: number;
   description?: string;
+  child?: boolean;
+  showReset?: boolean;
   onCommit: (value: number) => void;
 }>) {
   return (
-    <div className="mouse-setting">
-      <NumericField label={label} value={value} onCommit={onCommit} />
-      {description && (
-        <p className="mouse-setting-description">{description}</p>
-      )}
-      <ResetButton
-        label={label}
-        disabled={value === defaultValue}
-        onClick={() => onCommit(defaultValue)}
-      />
-    </div>
+    <SettingRow label={label} description={description} child={child}>
+      <div className="mouse-setting-number">
+        <NumericField
+          label={label}
+          displayLabel=""
+          value={value}
+          onCommit={onCommit}
+        />
+        {showReset && (
+          <ResetButton
+            label={label}
+            disabled={value === defaultValue}
+            onClick={() => onCommit(defaultValue)}
+          />
+        )}
+      </div>
+    </SettingRow>
   );
 }
 
 function CheckboxControl({
   label,
   value,
-  defaultValue,
   description,
   onChange,
 }: Readonly<{
   label: string;
   value: boolean;
-  defaultValue: boolean;
   description?: string;
   onChange: (value: boolean) => void;
 }>) {
   return (
-    <div className="mouse-setting mouse-setting--checkbox">
+    <SettingRow label={label} description={description}>
       <label className="mouse-checkbox-field">
         <input
           type="checkbox"
@@ -268,17 +295,8 @@ function CheckboxControl({
           checked={value}
           onChange={(event) => onChange(event.currentTarget.checked)}
         />
-        <span>{label}</span>
       </label>
-      {description && (
-        <p className="mouse-setting-description">{description}</p>
-      )}
-      <ResetButton
-        label={label}
-        disabled={value === defaultValue}
-        onClick={() => onChange(defaultValue)}
-      />
-    </div>
+    </SettingRow>
   );
 }
 
@@ -286,61 +304,40 @@ function AxisResponseControl({
   operation,
   axis,
   response,
-  defaultResponse,
   onGain,
   onReverse,
-  onRestore,
 }: Readonly<{
   operation: string;
   axis: string;
   response: AxisResponse;
-  defaultResponse: AxisResponse;
   onGain: (value: number) => void;
   onReverse: (value: boolean) => void;
-  onRestore: (value: Partial<AxisResponse>) => void;
 }>) {
   const label = `${operation}・${axis}`;
   return (
-    <tr>
-      <th scope="row">{label}</th>
-      <td>
+    <td>
+      <div className="mouse-axis-cell">
         <NumericField
           label={`${label}の感度`}
           displayLabel=""
           value={response.gain}
           onCommit={onGain}
         />
-      </td>
-      <td>
-        <input
-          type="checkbox"
-          aria-label={`${label}を反転`}
-          checked={response.reverse}
-          onChange={(event) => onReverse(event.currentTarget.checked)}
-        />
-      </td>
-      <td>
-        <ResetButton
-          label={label}
-          disabled={
-            response.gain === defaultResponse.gain &&
-            response.reverse === defaultResponse.reverse
-          }
-          onClick={() => {
-            const restored: AxisResponsePatch = {};
-            if (response.gain !== defaultResponse.gain)
-              restored.gain = defaultResponse.gain;
-            if (response.reverse !== defaultResponse.reverse)
-              restored.reverse = defaultResponse.reverse;
-            onRestore(restored);
-          }}
-        />
-      </td>
-    </tr>
+        <label className="mouse-axis-reverse">
+          <input
+            type="checkbox"
+            aria-label={`${label}を反転`}
+            checked={response.reverse}
+            onChange={(event) => onReverse(event.currentTarget.checked)}
+          />
+          <span>反転</span>
+        </label>
+      </div>
+    </td>
   );
 }
 
-function SelectionHitDiagrams({ mode }: Readonly<{ mode: string }>) {
+function SelectionHitDiagrams() {
   const descriptions = {
     intersect: '一部が重なる: 短いノートと長いノートの両方を選択',
     contain: '全体が収まる: 短いノートだけを選択',
@@ -349,10 +346,7 @@ function SelectionHitDiagrams({ mode }: Readonly<{ mode: string }>) {
   return (
     <div className="mouse-selection-diagrams" aria-label="選択の判定例">
       {SELECTION_HIT.map(({ value: variant }) => (
-        <figure
-          key={variant}
-          className={mode === variant ? 'mouse-selection-diagram--active' : ''}
-        >
+        <figure key={variant}>
           <svg
             viewBox="0 0 160 44"
             role="img"
@@ -615,6 +609,48 @@ export function MouseSettingsDialog({
   const defaultNavigation = defaultMouse.navigation;
   const fixedClickLength =
     editing.clickLength.kind === 'fixed' ? editing.clickLength : null;
+  const axisResponses = [
+    navigation.scroll.time,
+    navigation.scroll.pitch,
+    navigation.scroll.tonnetz,
+    navigation.pan.time,
+    navigation.pan.pitch,
+    navigation.pan.tonnetz,
+    navigation.wheelZoom.time,
+    navigation.wheelZoom.pitch,
+    navigation.dragZoom.time,
+    navigation.dragZoom.pitch,
+  ];
+  const defaultAxisResponses = [
+    defaultNavigation.scroll.time,
+    defaultNavigation.scroll.pitch,
+    defaultNavigation.scroll.tonnetz,
+    defaultNavigation.pan.time,
+    defaultNavigation.pan.pitch,
+    defaultNavigation.pan.tonnetz,
+    defaultNavigation.wheelZoom.time,
+    defaultNavigation.wheelZoom.pitch,
+    defaultNavigation.dragZoom.time,
+    defaultNavigation.dragZoom.pitch,
+  ];
+  const axisResponsesChanged = axisResponses.some((response, index) => {
+    const defaultResponse = defaultAxisResponses[index];
+    return (
+      defaultResponse !== undefined &&
+      (response.gain !== defaultResponse.gain ||
+        response.reverse !== defaultResponse.reverse)
+    );
+  });
+  const autoScroll = navigation.autoScroll;
+  const defaultAutoScroll = defaultNavigation.autoScroll;
+  const autoScrollChanged =
+    autoScroll.move !== defaultAutoScroll.move ||
+    autoScroll.resize !== defaultAutoScroll.resize ||
+    autoScroll.marquee !== defaultAutoScroll.marquee ||
+    autoScroll.timeRange !== defaultAutoScroll.timeRange ||
+    autoScroll.input !== defaultAutoScroll.input ||
+    autoScroll.marginPx !== defaultAutoScroll.marginPx ||
+    autoScroll.maxSpeedPxPerFrame !== defaultAutoScroll.maxSpeedPxPerFrame;
 
   return (
     <>
@@ -675,12 +711,11 @@ export function MouseSettingsDialog({
               tabIndex={0}
             >
               <section className="mouse-settings-section">
-                <h3>入力</h3>
-                <div className="mouse-settings-grid">
+                <h3>ノートの入力</h3>
+                <div className="mouse-settings-rows">
                   <SelectControl
                     label="直接入力の音高"
                     value={editing.inputPitch}
-                    defaultValue={defaultEditing.inputPitch}
                     options={INPUT_PITCH}
                     description="ピアノロールからの入力だけに適用します。"
                     onChange={(inputPitch) => updateEditing({ inputPitch })}
@@ -688,136 +723,147 @@ export function MouseSettingsDialog({
                   <SelectControl
                     label="入力開始の丸め"
                     value={editing.inputStartSnap}
-                    defaultValue={defaultEditing.inputStartSnap}
                     options={INPUT_START_SNAP}
                     description="ピアノロールからの入力だけに適用します。"
                     onChange={(inputStartSnap) =>
                       updateEditing({ inputStartSnap })
                     }
                   />
-                  <SelectControl
-                    label="クリックの長さ"
-                    value={editing.clickLength.kind}
-                    defaultValue={defaultClickLengths.grid.kind}
-                    options={CLICK_LENGTH}
-                    onChange={chooseClickLength}
-                  />
-                  {fixedClickLength !== null && (
-                    <div className="mouse-setting mouse-setting--compound">
-                      <strong>固定音価</strong>
-                      <div className="mouse-fixed-length-ratio">
-                        <NumericField
-                          label="固定音価の分子"
-                          displayLabel=""
-                          value={fixedClickLength.beats.numerator}
-                          min={1}
-                          integer
-                          onCommit={(numerator) =>
-                            saveClickLength({
-                              kind: 'fixed',
-                              beats: {
-                                numerator,
-                                denominator: fixedClickLength.beats.denominator,
-                              },
-                            })
-                          }
-                        />
-                        <span aria-hidden="true">/</span>
-                        <NumericField
-                          label="固定音価の分母"
-                          displayLabel=""
-                          value={fixedClickLength.beats.denominator}
-                          min={1}
-                          integer
-                          onCommit={(denominator) =>
-                            saveClickLength({
-                              kind: 'fixed',
-                              beats: {
-                                numerator: fixedClickLength.beats.numerator,
-                                denominator,
-                              },
-                            })
-                          }
-                        />
-                        <span>拍</span>
-                        <ResetButton
-                          label="固定音価"
-                          disabled={
-                            fixedClickLength.beats.numerator ===
-                              defaultClickLengths.fixed.beats.numerator &&
-                            fixedClickLength.beats.denominator ===
-                              defaultClickLengths.fixed.beats.denominator
-                          }
-                          onClick={() =>
-                            saveClickLength(defaultClickLengths.fixed)
-                          }
-                        />
-                      </div>
-                      <p className="mouse-setting-description">
-                        4分音符を1拍とします。
-                      </p>
-                    </div>
-                  )}
-                  {editing.clickLength.kind === 'remember' && (
+                  <div className="mouse-setting-group">
                     <SelectControl
-                      label="長さを覚える操作"
-                      value={editing.clickLength.from}
-                      defaultValue={defaultClickLengths.remember.from}
-                      options={LENGTH_MEMORY}
-                      onChange={(from) =>
-                        saveClickLength({ kind: 'remember', from })
-                      }
+                      label="クリックの長さ"
+                      value={editing.clickLength.kind}
+                      options={CLICK_LENGTH}
+                      onChange={chooseClickLength}
                     />
-                  )}
+                    {fixedClickLength !== null && (
+                      <SettingRow
+                        label="固定音価"
+                        child
+                        description="4分音符を1拍とします。"
+                      >
+                        <div className="mouse-fixed-length-ratio">
+                          <NumericField
+                            label="固定音価の分子"
+                            displayLabel=""
+                            value={fixedClickLength.beats.numerator}
+                            min={1}
+                            integer
+                            onCommit={(numerator) =>
+                              saveClickLength({
+                                kind: 'fixed',
+                                beats: {
+                                  numerator,
+                                  denominator:
+                                    fixedClickLength.beats.denominator,
+                                },
+                              })
+                            }
+                          />
+                          <span aria-hidden="true">/</span>
+                          <NumericField
+                            label="固定音価の分母"
+                            displayLabel=""
+                            value={fixedClickLength.beats.denominator}
+                            min={1}
+                            integer
+                            onCommit={(denominator) =>
+                              saveClickLength({
+                                kind: 'fixed',
+                                beats: {
+                                  numerator: fixedClickLength.beats.numerator,
+                                  denominator,
+                                },
+                              })
+                            }
+                          />
+                          <span>拍</span>
+                          <ResetButton
+                            label="固定音価"
+                            disabled={
+                              fixedClickLength.beats.numerator ===
+                                defaultClickLengths.fixed.beats.numerator &&
+                              fixedClickLength.beats.denominator ===
+                                defaultClickLengths.fixed.beats.denominator
+                            }
+                            onClick={() =>
+                              saveClickLength(defaultClickLengths.fixed)
+                            }
+                          />
+                        </div>
+                      </SettingRow>
+                    )}
+                    {editing.clickLength.kind === 'remember' && (
+                      <SelectControl
+                        label="長さを覚える操作"
+                        value={editing.clickLength.from}
+                        options={LENGTH_MEMORY}
+                        onChange={(from) =>
+                          saveClickLength({ kind: 'remember', from })
+                        }
+                      />
+                    )}
+                  </div>
                   <SelectControl
                     label="作成できる方向"
                     value={editing.inputDirection}
-                    defaultValue={defaultEditing.inputDirection}
                     options={INPUT_DIRECTION}
                     onChange={(inputDirection) =>
                       updateEditing({ inputDirection })
                     }
                   />
-                  <SelectControl
-                    label="新規入力のベロシティ"
-                    value={editing.inputVelocityMode}
-                    defaultValue={defaultEditing.inputVelocityMode}
-                    options={VELOCITY_MODE}
-                    onChange={(inputVelocityMode) =>
-                      updateEditing({ inputVelocityMode })
-                    }
-                  />
-                  <NumberControl
-                    label="指定値"
-                    value={editing.inputVelocity}
-                    defaultValue={defaultEditing.inputVelocity}
-                    description="1〜127。直前に入力した値を使う方式では、記憶がないときに使います。"
-                    onCommit={(inputVelocity) =>
-                      updateEditing({ inputVelocity })
-                    }
-                  />
+                  <div className="mouse-setting-group">
+                    <SelectControl
+                      label="新規入力のベロシティ"
+                      value={editing.inputVelocityMode}
+                      options={VELOCITY_MODE}
+                      onChange={(inputVelocityMode) =>
+                        updateEditing({ inputVelocityMode })
+                      }
+                    />
+                    <NumberControl
+                      label={
+                        editing.inputVelocityMode === 'fixed'
+                          ? '値'
+                          : '記憶がないときの値'
+                      }
+                      value={editing.inputVelocity}
+                      defaultValue={defaultEditing.inputVelocity}
+                      description="1〜127の範囲で指定します。"
+                      child
+                      onCommit={(inputVelocity) =>
+                        updateEditing({ inputVelocity })
+                      }
+                    />
+                  </div>
                 </div>
               </section>
 
               <section className="mouse-settings-section">
                 <h3>選択</h3>
-                <div className="mouse-settings-grid">
-                  <div className="mouse-setting mouse-setting--diagram">
-                    <SelectControl
-                      label="選択の判定"
+                <div className="mouse-settings-rows">
+                  <SettingRow label="選択の判定">
+                    <select
+                      aria-label="選択の判定"
                       value={editing.selectionHit}
-                      defaultValue={defaultEditing.selectionHit}
-                      options={SELECTION_HIT}
-                      onChange={(selectionHit) =>
-                        updateEditing({ selectionHit })
+                      onChange={(event) =>
+                        updateEditing({
+                          selectionHit: event.currentTarget
+                            .value as PointerEditingPreferences['selectionHit'],
+                        })
                       }
-                    />
-                    <SelectionHitDiagrams mode={editing.selectionHit} />
-                  </div>
+                    >
+                      {SELECTION_HIT.map(({ value, label }) => (
+                        <option key={value} value={value}>
+                          {label}
+                        </option>
+                      ))}
+                    </select>
+                    <SelectionHitDiagrams />
+                  </SettingRow>
                   <SelectControl
                     label="選択済みノートのクリック"
                     value={editing.selectedNoteClick}
-                    defaultValue={defaultEditing.selectedNoteClick}
                     options={SELECTED_NOTE_CLICK}
                     onChange={(selectedNoteClick) =>
                       updateEditing({ selectedNoteClick })
@@ -826,7 +872,6 @@ export function MouseSettingsDialog({
                   <SelectControl
                     label="入力後の選択"
                     value={editing.afterInputSelection}
-                    defaultValue={defaultEditing.afterInputSelection}
                     options={AFTER_INPUT_SELECTION}
                     onChange={(afterInputSelection) =>
                       updateEditing({ afterInputSelection })
@@ -836,19 +881,17 @@ export function MouseSettingsDialog({
               </section>
 
               <section className="mouse-settings-section">
-                <h3>移動</h3>
-                <div className="mouse-settings-grid">
+                <h3>ノートの移動</h3>
+                <div className="mouse-settings-rows">
                   <SelectControl
                     label="移動のスナップ"
                     value={editing.moveSnap}
-                    defaultValue={defaultEditing.moveSnap}
                     options={MOVE_SNAP}
                     onChange={(moveSnap) => updateEditing({ moveSnap })}
                   />
                   <SelectControl
                     label="移動の軸"
                     value={editing.moveAxis}
-                    defaultValue={defaultEditing.moveAxis}
                     options={MOVE_AXIS}
                     onChange={(moveAxis) => updateEditing({ moveAxis })}
                   />
@@ -856,19 +899,17 @@ export function MouseSettingsDialog({
               </section>
 
               <section className="mouse-settings-section">
-                <h3>リサイズ</h3>
-                <div className="mouse-settings-grid">
+                <h3>ノートのリサイズ</h3>
+                <div className="mouse-settings-rows">
                   <SelectControl
                     label="リサイズのスナップ"
                     value={editing.resizeSnap}
-                    defaultValue={defaultEditing.resizeSnap}
                     options={RESIZE_SNAP}
                     onChange={(resizeSnap) => updateEditing({ resizeSnap })}
                   />
                   <SelectControl
                     label="単ノートの端の反転"
                     value={editing.singleNoteResizeCrossing}
-                    defaultValue={defaultEditing.singleNoteResizeCrossing}
                     options={SINGLE_NOTE_CROSSING}
                     description="1つのノートだけをリサイズするときに適用します。"
                     onChange={(singleNoteResizeCrossing) =>
@@ -878,7 +919,6 @@ export function MouseSettingsDialog({
                   <SelectControl
                     label="複数リサイズの最短長"
                     value={editing.resizeMinimum}
-                    defaultValue={defaultEditing.resizeMinimum}
                     options={RESIZE_MINIMUM}
                     onChange={(resizeMinimum) =>
                       updateEditing({ resizeMinimum })
@@ -887,7 +927,6 @@ export function MouseSettingsDialog({
                   <CheckboxControl
                     label="左端のリサイズ"
                     value={editing.resizeLeftEnabled}
-                    defaultValue={defaultEditing.resizeLeftEnabled}
                     description="無効にすると、左端もノート本体として扱います。"
                     onChange={(resizeLeftEnabled) =>
                       updateEditing({ resizeLeftEnabled })
@@ -906,18 +945,27 @@ export function MouseSettingsDialog({
               </section>
 
               <section className="mouse-settings-section">
-                <h3>重なり</h3>
-                <div className="mouse-settings-grid">
-                  <div className="mouse-setting mouse-setting--diagram">
-                    <SelectControl
-                      label="重なりの補正"
+                <h3>ノートの重なり</h3>
+                <div className="mouse-settings-rows">
+                  <SettingRow label="重なりの補正">
+                    <select
+                      aria-label="重なりの補正"
                       value={editing.overlap}
-                      defaultValue={defaultEditing.overlap}
-                      options={OVERLAP}
-                      onChange={(overlap) => updateEditing({ overlap })}
-                    />
+                      onChange={(event) =>
+                        updateEditing({
+                          overlap: event.currentTarget
+                            .value as PointerEditingPreferences['overlap'],
+                        })
+                      }
+                    >
+                      {OVERLAP.map(({ value, label }) => (
+                        <option key={value} value={value}>
+                          {label}
+                        </option>
+                      ))}
+                    </select>
                     <OverlapDiagrams mode={editing.overlap} />
-                  </div>
+                  </SettingRow>
                 </div>
               </section>
             </div>
@@ -933,173 +981,164 @@ export function MouseSettingsDialog({
                 <table className="mouse-axis-table">
                   <thead>
                     <tr>
-                      <th scope="col">操作・軸</th>
-                      <th scope="col">感度</th>
-                      <th scope="col">反転</th>
-                      <th scope="col">既定に戻す</th>
+                      <th scope="col">操作</th>
+                      <th scope="col">時間</th>
+                      <th scope="col">音高</th>
+                      <th scope="col">トネッツ横</th>
                     </tr>
                   </thead>
                   <tbody>
-                    <AxisResponseControl
-                      operation="ホイールのパン"
-                      axis="時間"
-                      response={navigation.scroll.time}
-                      defaultResponse={defaultNavigation.scroll.time}
-                      onGain={(gain) =>
-                        updateNavigation({ scroll: { time: { gain } } })
-                      }
-                      onReverse={(reverse) =>
-                        updateNavigation({ scroll: { time: { reverse } } })
-                      }
-                      onRestore={(response) =>
-                        updateNavigation({ scroll: { time: response } })
-                      }
-                    />
-                    <AxisResponseControl
-                      operation="ホイールのパン"
-                      axis="音高"
-                      response={navigation.scroll.pitch}
-                      defaultResponse={defaultNavigation.scroll.pitch}
-                      onGain={(gain) =>
-                        updateNavigation({ scroll: { pitch: { gain } } })
-                      }
-                      onReverse={(reverse) =>
-                        updateNavigation({ scroll: { pitch: { reverse } } })
-                      }
-                      onRestore={(response) =>
-                        updateNavigation({ scroll: { pitch: response } })
-                      }
-                    />
-                    <AxisResponseControl
-                      operation="ホイールのパン"
-                      axis="トネッツ横"
-                      response={navigation.scroll.tonnetz}
-                      defaultResponse={defaultNavigation.scroll.tonnetz}
-                      onGain={(gain) =>
-                        updateNavigation({ scroll: { tonnetz: { gain } } })
-                      }
-                      onReverse={(reverse) =>
-                        updateNavigation({ scroll: { tonnetz: { reverse } } })
-                      }
-                      onRestore={(response) =>
-                        updateNavigation({ scroll: { tonnetz: response } })
-                      }
-                    />
-                    <AxisResponseControl
-                      operation="ドラッグのパン"
-                      axis="時間"
-                      response={navigation.pan.time}
-                      defaultResponse={defaultNavigation.pan.time}
-                      onGain={(gain) =>
-                        updateNavigation({ pan: { time: { gain } } })
-                      }
-                      onReverse={(reverse) =>
-                        updateNavigation({ pan: { time: { reverse } } })
-                      }
-                      onRestore={(response) =>
-                        updateNavigation({ pan: { time: response } })
-                      }
-                    />
-                    <AxisResponseControl
-                      operation="ドラッグのパン"
-                      axis="音高"
-                      response={navigation.pan.pitch}
-                      defaultResponse={defaultNavigation.pan.pitch}
-                      onGain={(gain) =>
-                        updateNavigation({ pan: { pitch: { gain } } })
-                      }
-                      onReverse={(reverse) =>
-                        updateNavigation({ pan: { pitch: { reverse } } })
-                      }
-                      onRestore={(response) =>
-                        updateNavigation({ pan: { pitch: response } })
-                      }
-                    />
-                    <AxisResponseControl
-                      operation="ドラッグのパン"
-                      axis="トネッツ横"
-                      response={navigation.pan.tonnetz}
-                      defaultResponse={defaultNavigation.pan.tonnetz}
-                      onGain={(gain) =>
-                        updateNavigation({ pan: { tonnetz: { gain } } })
-                      }
-                      onReverse={(reverse) =>
-                        updateNavigation({ pan: { tonnetz: { reverse } } })
-                      }
-                      onRestore={(response) =>
-                        updateNavigation({ pan: { tonnetz: response } })
-                      }
-                    />
-                    <AxisResponseControl
-                      operation="ホイールのズーム"
-                      axis="時間"
-                      response={navigation.wheelZoom.time}
-                      defaultResponse={defaultNavigation.wheelZoom.time}
-                      onGain={(gain) =>
-                        updateNavigation({ wheelZoom: { time: { gain } } })
-                      }
-                      onReverse={(reverse) =>
-                        updateNavigation({ wheelZoom: { time: { reverse } } })
-                      }
-                      onRestore={(response) =>
-                        updateNavigation({ wheelZoom: { time: response } })
-                      }
-                    />
-                    <AxisResponseControl
-                      operation="ホイールのズーム"
-                      axis="音高"
-                      response={navigation.wheelZoom.pitch}
-                      defaultResponse={defaultNavigation.wheelZoom.pitch}
-                      onGain={(gain) =>
-                        updateNavigation({ wheelZoom: { pitch: { gain } } })
-                      }
-                      onReverse={(reverse) =>
-                        updateNavigation({ wheelZoom: { pitch: { reverse } } })
-                      }
-                      onRestore={(response) =>
-                        updateNavigation({ wheelZoom: { pitch: response } })
-                      }
-                    />
-                    <AxisResponseControl
-                      operation="ドラッグのズーム"
-                      axis="時間"
-                      response={navigation.dragZoom.time}
-                      defaultResponse={defaultNavigation.dragZoom.time}
-                      onGain={(gain) =>
-                        updateNavigation({ dragZoom: { time: { gain } } })
-                      }
-                      onReverse={(reverse) =>
-                        updateNavigation({ dragZoom: { time: { reverse } } })
-                      }
-                      onRestore={(response) =>
-                        updateNavigation({ dragZoom: { time: response } })
-                      }
-                    />
-                    <AxisResponseControl
-                      operation="ドラッグのズーム"
-                      axis="音高"
-                      response={navigation.dragZoom.pitch}
-                      defaultResponse={defaultNavigation.dragZoom.pitch}
-                      onGain={(gain) =>
-                        updateNavigation({ dragZoom: { pitch: { gain } } })
-                      }
-                      onReverse={(reverse) =>
-                        updateNavigation({ dragZoom: { pitch: { reverse } } })
-                      }
-                      onRestore={(response) =>
-                        updateNavigation({ dragZoom: { pitch: response } })
-                      }
-                    />
+                    <tr>
+                      <th scope="row">ホイールのパン</th>
+                      <AxisResponseControl
+                        operation="ホイールのパン"
+                        axis="時間"
+                        response={navigation.scroll.time}
+                        onGain={(gain) =>
+                          updateNavigation({ scroll: { time: { gain } } })
+                        }
+                        onReverse={(reverse) =>
+                          updateNavigation({ scroll: { time: { reverse } } })
+                        }
+                      />
+                      <AxisResponseControl
+                        operation="ホイールのパン"
+                        axis="音高"
+                        response={navigation.scroll.pitch}
+                        onGain={(gain) =>
+                          updateNavigation({ scroll: { pitch: { gain } } })
+                        }
+                        onReverse={(reverse) =>
+                          updateNavigation({ scroll: { pitch: { reverse } } })
+                        }
+                      />
+                      <AxisResponseControl
+                        operation="ホイールのパン"
+                        axis="トネッツ横"
+                        response={navigation.scroll.tonnetz}
+                        onGain={(gain) =>
+                          updateNavigation({ scroll: { tonnetz: { gain } } })
+                        }
+                        onReverse={(reverse) =>
+                          updateNavigation({ scroll: { tonnetz: { reverse } } })
+                        }
+                      />
+                    </tr>
+                    <tr>
+                      <th scope="row">ドラッグのパン</th>
+                      <AxisResponseControl
+                        operation="ドラッグのパン"
+                        axis="時間"
+                        response={navigation.pan.time}
+                        onGain={(gain) =>
+                          updateNavigation({ pan: { time: { gain } } })
+                        }
+                        onReverse={(reverse) =>
+                          updateNavigation({ pan: { time: { reverse } } })
+                        }
+                      />
+                      <AxisResponseControl
+                        operation="ドラッグのパン"
+                        axis="音高"
+                        response={navigation.pan.pitch}
+                        onGain={(gain) =>
+                          updateNavigation({ pan: { pitch: { gain } } })
+                        }
+                        onReverse={(reverse) =>
+                          updateNavigation({ pan: { pitch: { reverse } } })
+                        }
+                      />
+                      <AxisResponseControl
+                        operation="ドラッグのパン"
+                        axis="トネッツ横"
+                        response={navigation.pan.tonnetz}
+                        onGain={(gain) =>
+                          updateNavigation({ pan: { tonnetz: { gain } } })
+                        }
+                        onReverse={(reverse) =>
+                          updateNavigation({ pan: { tonnetz: { reverse } } })
+                        }
+                      />
+                    </tr>
+                    <tr>
+                      <th scope="row">ホイールのズーム</th>
+                      <AxisResponseControl
+                        operation="ホイールのズーム"
+                        axis="時間"
+                        response={navigation.wheelZoom.time}
+                        onGain={(gain) =>
+                          updateNavigation({ wheelZoom: { time: { gain } } })
+                        }
+                        onReverse={(reverse) =>
+                          updateNavigation({
+                            wheelZoom: { time: { reverse } },
+                          })
+                        }
+                      />
+                      <AxisResponseControl
+                        operation="ホイールのズーム"
+                        axis="音高"
+                        response={navigation.wheelZoom.pitch}
+                        onGain={(gain) =>
+                          updateNavigation({ wheelZoom: { pitch: { gain } } })
+                        }
+                        onReverse={(reverse) =>
+                          updateNavigation({
+                            wheelZoom: { pitch: { reverse } },
+                          })
+                        }
+                      />
+                      <td />
+                    </tr>
+                    <tr>
+                      <th scope="row">ドラッグのズーム</th>
+                      <AxisResponseControl
+                        operation="ドラッグのズーム"
+                        axis="時間"
+                        response={navigation.dragZoom.time}
+                        onGain={(gain) =>
+                          updateNavigation({ dragZoom: { time: { gain } } })
+                        }
+                        onReverse={(reverse) =>
+                          updateNavigation({ dragZoom: { time: { reverse } } })
+                        }
+                      />
+                      <AxisResponseControl
+                        operation="ドラッグのズーム"
+                        axis="音高"
+                        response={navigation.dragZoom.pitch}
+                        onGain={(gain) =>
+                          updateNavigation({ dragZoom: { pitch: { gain } } })
+                        }
+                        onReverse={(reverse) =>
+                          updateNavigation({ dragZoom: { pitch: { reverse } } })
+                        }
+                      />
+                      <td />
+                    </tr>
                   </tbody>
                 </table>
+                <ResetButton
+                  label="感度と向き"
+                  text="感度と向きを既定に戻す"
+                  className="mouse-setting-reset mouse-axis-reset"
+                  disabled={!axisResponsesChanged}
+                  onClick={() =>
+                    updateNavigation({
+                      scroll: defaultNavigation.scroll,
+                      pan: defaultNavigation.pan,
+                      wheelZoom: defaultNavigation.wheelZoom,
+                      dragZoom: defaultNavigation.dragZoom,
+                    })
+                  }
+                />
               </section>
               <section className="mouse-settings-section">
                 <h3>ズームの中心</h3>
-                <div className="mouse-settings-grid">
+                <div className="mouse-settings-rows">
                   <SelectControl
                     label="時間方向"
                     value={navigation.timeZoomAnchor}
-                    defaultValue={defaultNavigation.timeZoomAnchor}
                     options={TIME_ZOOM_ANCHOR}
                     onChange={(timeZoomAnchor) =>
                       updateNavigation({ timeZoomAnchor })
@@ -1108,7 +1147,6 @@ export function MouseSettingsDialog({
                   <SelectControl
                     label="音高方向"
                     value={navigation.pitchZoomAnchor}
-                    defaultValue={defaultNavigation.pitchZoomAnchor}
                     options={PITCH_ZOOM_ANCHOR}
                     onChange={(pitchZoomAnchor) =>
                       updateNavigation({ pitchZoomAnchor })
@@ -1118,75 +1156,123 @@ export function MouseSettingsDialog({
               </section>
               <section className="mouse-settings-section">
                 <h3>自動スクロール</h3>
-                <div className="mouse-settings-grid">
-                  <CheckboxControl
-                    label="移動"
-                    value={navigation.autoScroll.move}
-                    defaultValue={defaultNavigation.autoScroll.move}
-                    onChange={(move) =>
-                      updateNavigation({ autoScroll: { move } })
-                    }
-                  />
-                  <CheckboxControl
-                    label="リサイズ"
-                    value={navigation.autoScroll.resize}
-                    defaultValue={defaultNavigation.autoScroll.resize}
-                    onChange={(resize) =>
-                      updateNavigation({ autoScroll: { resize } })
-                    }
-                  />
-                  <CheckboxControl
-                    label="矩形選択"
-                    value={navigation.autoScroll.marquee}
-                    defaultValue={defaultNavigation.autoScroll.marquee}
-                    onChange={(marquee) =>
-                      updateNavigation({ autoScroll: { marquee } })
-                    }
-                  />
-                  <CheckboxControl
-                    label="時間範囲選択"
-                    value={navigation.autoScroll.timeRange}
-                    defaultValue={defaultNavigation.autoScroll.timeRange}
-                    onChange={(timeRange) =>
-                      updateNavigation({ autoScroll: { timeRange } })
-                    }
-                  />
-                  <CheckboxControl
-                    label="直接入力"
-                    value={navigation.autoScroll.input}
-                    defaultValue={defaultNavigation.autoScroll.input}
-                    description="音高追従のときは縦にもスクロールします。"
-                    onChange={(input) =>
-                      updateNavigation({ autoScroll: { input } })
-                    }
-                  />
+                <div className="mouse-settings-rows">
+                  <SettingRow
+                    label="対象"
+                    description="ノートの直接入力では、音高追従のときは縦にもスクロールします。"
+                  >
+                    <div className="mouse-auto-scroll-options">
+                      <label>
+                        <input
+                          type="checkbox"
+                          aria-label="ノートの移動"
+                          checked={autoScroll.move}
+                          onChange={(event) =>
+                            updateNavigation({
+                              autoScroll: {
+                                move: event.currentTarget.checked,
+                              },
+                            })
+                          }
+                        />
+                        <span>ノートの移動</span>
+                      </label>
+                      <label>
+                        <input
+                          type="checkbox"
+                          aria-label="ノートのリサイズ"
+                          checked={autoScroll.resize}
+                          onChange={(event) =>
+                            updateNavigation({
+                              autoScroll: {
+                                resize: event.currentTarget.checked,
+                              },
+                            })
+                          }
+                        />
+                        <span>ノートのリサイズ</span>
+                      </label>
+                      <label>
+                        <input
+                          type="checkbox"
+                          aria-label="矩形選択"
+                          checked={autoScroll.marquee}
+                          onChange={(event) =>
+                            updateNavigation({
+                              autoScroll: {
+                                marquee: event.currentTarget.checked,
+                              },
+                            })
+                          }
+                        />
+                        <span>矩形選択</span>
+                      </label>
+                      <label>
+                        <input
+                          type="checkbox"
+                          aria-label="時間範囲選択"
+                          checked={autoScroll.timeRange}
+                          onChange={(event) =>
+                            updateNavigation({
+                              autoScroll: {
+                                timeRange: event.currentTarget.checked,
+                              },
+                            })
+                          }
+                        />
+                        <span>時間範囲選択</span>
+                      </label>
+                      <label>
+                        <input
+                          type="checkbox"
+                          aria-label="ノートの直接入力"
+                          checked={autoScroll.input}
+                          onChange={(event) =>
+                            updateNavigation({
+                              autoScroll: {
+                                input: event.currentTarget.checked,
+                              },
+                            })
+                          }
+                        />
+                        <span>ノートの直接入力</span>
+                      </label>
+                    </div>
+                  </SettingRow>
                   <NumberControl
                     label="端の幅 (px)"
-                    value={navigation.autoScroll.marginPx}
-                    defaultValue={defaultNavigation.autoScroll.marginPx}
+                    value={autoScroll.marginPx}
+                    defaultValue={defaultAutoScroll.marginPx}
+                    showReset={false}
                     onCommit={(marginPx) =>
                       updateNavigation({ autoScroll: { marginPx } })
                     }
                   />
                   <NumberControl
                     label="最大速度 (px/フレーム)"
-                    value={navigation.autoScroll.maxSpeedPxPerFrame}
-                    defaultValue={
-                      defaultNavigation.autoScroll.maxSpeedPxPerFrame
-                    }
+                    value={autoScroll.maxSpeedPxPerFrame}
+                    defaultValue={defaultAutoScroll.maxSpeedPxPerFrame}
+                    showReset={false}
                     onCommit={(maxSpeedPxPerFrame) =>
                       updateNavigation({ autoScroll: { maxSpeedPxPerFrame } })
+                    }
+                  />
+                  <ResetButton
+                    label="自動スクロール"
+                    text="自動スクロールを既定に戻す"
+                    disabled={!autoScrollChanged}
+                    onClick={() =>
+                      updateNavigation({ autoScroll: defaultAutoScroll })
                     }
                   />
                 </div>
               </section>
               <section className="mouse-settings-section">
                 <h3>再生の追従</h3>
-                <div className="mouse-settings-grid">
+                <div className="mouse-settings-rows">
                   <SelectControl
                     label="操作で一時停止した追従の再開"
                     value={navigation.followResume}
-                    defaultValue={defaultNavigation.followResume}
                     options={FOLLOW_RESUME}
                     onChange={(followResume) =>
                       updateNavigation({ followResume })

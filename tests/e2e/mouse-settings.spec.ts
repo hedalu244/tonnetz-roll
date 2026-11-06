@@ -39,7 +39,9 @@ test('opens two pages, applies click length, and returns focus on close', async 
   await expect(bindingsTab).toHaveAttribute('aria-selected', 'true');
   await editingTab.click();
   await expect(editingTab).toHaveAttribute('aria-selected', 'true');
-  await expect(dialog.getByRole('heading', { name: '入力' })).toBeVisible();
+  await expect(
+    dialog.getByRole('heading', { name: 'ノートの入力' }),
+  ).toBeVisible();
   await navigationTab.focus();
   await page.keyboard.press('Enter');
   await expect(navigationTab).toHaveAttribute('aria-selected', 'true');
@@ -237,6 +239,135 @@ test('commits numbers on Enter or blur, rejects invalid numbers, and restores le
   await expect(
     restored.getByLabel('ホイールのパン・時間を反転', { exact: true }),
   ).toBeChecked();
+  await restored
+    .getByLabel('ホイールのパン・音高の感度', { exact: true })
+    .fill('2.25');
+  await restored
+    .getByLabel('ホイールのパン・音高の感度', { exact: true })
+    .press('Enter');
+  await restored
+    .getByRole('button', { name: '感度と向きを既定に戻す' })
+    .click();
+  for (const [label, value] of [
+    ['ホイールのパン・時間の感度', defaults.mouse.navigation.scroll.time.gain],
+    ['ホイールのパン・音高の感度', defaults.mouse.navigation.scroll.pitch.gain],
+    [
+      'ホイールのパン・トネッツ横の感度',
+      defaults.mouse.navigation.scroll.tonnetz.gain,
+    ],
+    ['ドラッグのパン・時間の感度', defaults.mouse.navigation.pan.time.gain],
+    ['ドラッグのパン・音高の感度', defaults.mouse.navigation.pan.pitch.gain],
+    [
+      'ドラッグのパン・トネッツ横の感度',
+      defaults.mouse.navigation.pan.tonnetz.gain,
+    ],
+    [
+      'ホイールのズーム・時間の感度',
+      defaults.mouse.navigation.wheelZoom.time.gain,
+    ],
+    [
+      'ホイールのズーム・音高の感度',
+      defaults.mouse.navigation.wheelZoom.pitch.gain,
+    ],
+    [
+      'ドラッグのズーム・時間の感度',
+      defaults.mouse.navigation.dragZoom.time.gain,
+    ],
+    [
+      'ドラッグのズーム・音高の感度',
+      defaults.mouse.navigation.dragZoom.pitch.gain,
+    ],
+  ] as const) {
+    await expect(restored.getByLabel(label, { exact: true })).toHaveValue(
+      String(value),
+    );
+  }
+  await expect(
+    restored.getByRole('button', { name: '感度と向きを既定に戻す' }),
+  ).toBeDisabled();
+});
+
+test('restores automatic scrolling as one group and changes velocity child label', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await page.getByTestId('mouse-settings-open').click();
+  const dialog = page.getByRole('dialog', { name: 'マウス操作' });
+  await dialog.getByRole('tab', { name: '編集動作' }).click();
+  const velocityMode = dialog.getByLabel('新規入力のベロシティ', {
+    exact: true,
+  });
+  await expect(dialog.getByText('値', { exact: true })).toBeVisible();
+  await velocityMode.selectOption('remember');
+  await expect(
+    dialog.getByText('記憶がないときの値', { exact: true }),
+  ).toBeVisible();
+
+  await dialog.getByRole('tab', { name: '視点操作' }).click();
+  const autoScrollSection = dialog.locator('.mouse-settings-section').nth(2);
+  await expect(
+    autoScrollSection.locator('.mouse-setting-label').first(),
+  ).toHaveText('対象');
+  await expect(
+    autoScrollSection.locator('.mouse-setting-row--child'),
+  ).toHaveCount(0);
+  const restore = dialog.getByRole('button', {
+    name: '自動スクロールを既定に戻す',
+  });
+  expect(
+    await autoScrollSection
+      .locator('.mouse-settings-rows')
+      .evaluate((rows) =>
+        rows.lastElementChild?.classList.contains('mouse-setting-reset'),
+      ),
+  ).toBe(true);
+  await expect(restore).toBeDisabled();
+  const targets = [
+    'ノートの移動',
+    'ノートのリサイズ',
+    '矩形選択',
+    '時間範囲選択',
+    'ノートの直接入力',
+  ] as const;
+  for (const target of targets) {
+    const checkbox = dialog.getByLabel(target, { exact: true });
+    if (await checkbox.isChecked()) await checkbox.uncheck();
+    else await checkbox.check();
+  }
+  const margin = dialog.getByLabel('端の幅 (px)', { exact: true });
+  const speed = dialog.getByLabel('最大速度 (px/フレーム)', { exact: true });
+  const defaultsAutoScroll = defaults.mouse.navigation.autoScroll;
+  await margin.fill(String(defaultsAutoScroll.marginPx + 1));
+  await margin.press('Enter');
+  await speed.fill(String(defaultsAutoScroll.maxSpeedPxPerFrame + 1));
+  await speed.press('Enter');
+  await expect(restore).toBeEnabled();
+  await restore.click();
+  for (const [target, key] of [
+    ['ノートの移動', 'move'],
+    ['ノートのリサイズ', 'resize'],
+    ['矩形選択', 'marquee'],
+    ['時間範囲選択', 'timeRange'],
+    ['ノートの直接入力', 'input'],
+  ] as const) {
+    await expect(dialog.getByLabel(target, { exact: true })).toHaveJSProperty(
+      'checked',
+      defaultsAutoScroll[key],
+    );
+  }
+  await expect(margin).toHaveValue(String(defaultsAutoScroll.marginPx));
+  await expect(speed).toHaveValue(
+    String(defaultsAutoScroll.maxSpeedPxPerFrame),
+  );
+  await expect(restore).toBeDisabled();
+  await expect(
+    dialog.getByRole('button', { name: '端の幅 (px)を既定に戻す' }),
+  ).toHaveCount(0);
+  await expect(
+    dialog.getByRole('button', {
+      name: '最大速度 (px/フレーム)を既定に戻す',
+    }),
+  ).toHaveCount(0);
 });
 
 test('restores all mouse settings only after confirmation and keeps the keymap', async ({
@@ -322,12 +453,98 @@ test('restores all mouse settings only after confirmation and keeps the keymap',
   ).toHaveText('Z');
 });
 
-test('fits both pages at 1280px and 720px', async ({ page }) => {
+test('fits both pages at 1280px, 720px, and 480px', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto('/');
   await page.getByTestId('mouse-settings-open').click();
   const dialog = page.getByRole('dialog', { name: 'マウス操作' });
   await dialog.getByRole('tab', { name: '編集動作' }).click();
+  const editingPanel = dialog.getByRole('tabpanel');
+  await dialog
+    .getByLabel('クリックの長さ', { exact: true })
+    .selectOption('fixed');
+  await dialog
+    .getByLabel('新規入力のベロシティ', { exact: true })
+    .selectOption('remember');
+  await expect(
+    dialog
+      .locator('.mouse-setting-row--child .mouse-setting-label')
+      .filter({ hasText: '固定音価' }),
+  ).toHaveText('固定音価');
+  await expect(
+    dialog.getByText('記憶がないときの値', { exact: true }),
+  ).toBeVisible();
+  await expect(
+    dialog.getByRole('button', {
+      name: '直接入力の音高を既定に戻す',
+    }),
+  ).toHaveCount(0);
+  await expect(
+    dialog.getByRole('button', { name: '左端のリサイズを既定に戻す' }),
+  ).toHaveCount(0);
+
+  const editingGeometry = await editingPanel
+    .locator('.mouse-setting-row')
+    .evaluateAll((rows) =>
+      rows.map((row) => ({
+        labelLeft:
+          row.querySelector('.mouse-setting-label')?.getBoundingClientRect()
+            .left ?? Number.NaN,
+        controlLeft:
+          row.querySelector('.mouse-setting-control')?.getBoundingClientRect()
+            .left ?? Number.NaN,
+      })),
+    );
+  expect(editingGeometry.length).toBeGreaterThan(10);
+  const firstLabelLeft = editingGeometry[0]?.labelLeft;
+  const firstControlLeft = editingGeometry[0]?.controlLeft;
+  expect(firstLabelLeft).toBeDefined();
+  expect(firstControlLeft).toBeDefined();
+  for (const row of editingGeometry) {
+    expect(row.labelLeft).toBeCloseTo(firstLabelLeft ?? Number.NaN, 0);
+    expect(row.controlLeft).toBeCloseTo(firstControlLeft ?? Number.NaN, 0);
+  }
+
+  const fixedGroup = editingPanel.locator('.mouse-setting-group').first();
+  const fixedRows = fixedGroup.locator('.mouse-setting-row');
+  const fixedLayout = await fixedGroup.evaluate((group) => {
+    const parent = group.querySelector('.mouse-setting-row');
+    const child = group.querySelector('.mouse-setting-row--child');
+    const sibling = group.nextElementSibling;
+    if (!parent || !child || !sibling) return null;
+    const textRect = (element: Element) => {
+      const range = document.createRange();
+      range.selectNodeContents(element);
+      return range.getBoundingClientRect();
+    };
+    const parentLabel = textRect(parent.querySelector('.mouse-setting-label')!);
+    const childLabel = textRect(child.querySelector('.mouse-setting-label')!);
+    const parentControl = parent
+      .querySelector('.mouse-setting-control')!
+      .getBoundingClientRect();
+    const childControl = child
+      .querySelector('.mouse-setting-control')!
+      .getBoundingClientRect();
+    const parentRect = parent.getBoundingClientRect();
+    const childRect = child.getBoundingClientRect();
+    const siblingRect = sibling.getBoundingClientRect();
+    return {
+      labelIndent: childLabel.left - parentLabel.left,
+      controlOffset: childControl.left - parentControl.left,
+      parentChildGap: childRect.top - parentRect.bottom,
+      groupSiblingGap: siblingRect.top - group.getBoundingClientRect().bottom,
+      borderWidth: getComputedStyle(child).borderWidth,
+    };
+  });
+  expect(await fixedRows.count()).toBe(2);
+  expect(fixedLayout).not.toBeNull();
+  expect(fixedLayout?.labelIndent).toBeGreaterThanOrEqual(24);
+  expect(fixedLayout?.controlOffset).toBeCloseTo(0, 0);
+  expect(fixedLayout?.parentChildGap).toBeLessThan(
+    fixedLayout?.groupSiblingGap ?? 0,
+  );
+  expect(fixedLayout?.borderWidth).toBe('0px');
+
   const selectStyle = await dialog
     .getByLabel('クリックの長さ', { exact: true })
     .evaluate((element) => {
@@ -357,12 +574,44 @@ test('fits both pages at 1280px and 720px', async ({ page }) => {
   expect(numberStyle).toEqual(selectStyle);
   await expect(dialog.locator('.mouse-settings-header')).toBeInViewport();
   await page.screenshot({
-    path: 'test-results/mouse-settings-editing-1280.png',
+    path: 'test-results/mouse-editing-1280.png',
   });
   await dialog.getByRole('tab', { name: '視点操作' }).click();
+  const navigationPanel = dialog.getByRole('tabpanel');
+  const axisRows = navigationPanel.locator('.mouse-axis-table tbody tr');
+  const axisTable = navigationPanel.locator('.mouse-axis-table');
+  await expect(axisRows).toHaveCount(4);
+  const tableWidth = await axisTable.evaluate(
+    (table) => table.getBoundingClientRect().width,
+  );
+  const contentWidth = await dialog
+    .locator('.mouse-settings-content')
+    .evaluate((element) => element.clientWidth);
+  expect(tableWidth).toBeLessThan(contentWidth * 0.75);
+  const axisColumns = await axisRows.evaluateAll((rows) =>
+    rows.map((row) =>
+      Array.from(row.querySelectorAll('th, td')).map(
+        (cell) => cell.getBoundingClientRect().left,
+      ),
+    ),
+  );
+  const firstAxisRow = axisColumns[0];
+  expect(firstAxisRow).toBeDefined();
+  for (const row of axisColumns) {
+    expect(row.length).toBe(4);
+    expect(row[1]).toBeCloseTo(firstAxisRow?.[1] ?? Number.NaN, 0);
+    expect(row[2]).toBeCloseTo(firstAxisRow?.[2] ?? Number.NaN, 0);
+    expect(row[3]).toBeCloseTo(firstAxisRow?.[3] ?? Number.NaN, 0);
+  }
+  await expect(
+    axisRows.nth(2).locator('td').nth(2).locator('input'),
+  ).toHaveCount(0);
+  await expect(
+    axisRows.nth(3).locator('td').nth(2).locator('input'),
+  ).toHaveCount(0);
   await expect(dialog.locator('.mouse-settings-header')).toBeInViewport();
   await page.screenshot({
-    path: 'test-results/mouse-settings-navigation-1280.png',
+    path: 'test-results/mouse-navigation-1280.png',
   });
 
   await page.setViewportSize({ width: 720, height: 900 });
@@ -385,8 +634,48 @@ test('fits both pages at 1280px and 720px', async ({ page }) => {
         .evaluate((element) => element.scrollWidth <= element.clientWidth),
     )
     .toBe(true);
+  const navigationGeometryAt720 = await navigationPanel
+    .locator('.mouse-setting-row')
+    .evaluateAll((rows) =>
+      rows.map((row) => ({
+        labelLeft:
+          row.querySelector('.mouse-setting-label')?.getBoundingClientRect()
+            .left ?? Number.NaN,
+        controlLeft:
+          row.querySelector('.mouse-setting-control')?.getBoundingClientRect()
+            .left ?? Number.NaN,
+      })),
+    );
+  const navigationControlLeftAt720 = navigationGeometryAt720[0]?.controlLeft;
+  expect(navigationControlLeftAt720).toBeDefined();
+  for (const row of navigationGeometryAt720) {
+    expect(row.controlLeft).toBeCloseTo(
+      navigationControlLeftAt720 ?? Number.NaN,
+      0,
+    );
+    expect(row.controlLeft - row.labelLeft).toBeGreaterThan(200);
+  }
+  const tableWidthAt720 = await axisTable.evaluate(
+    (table) => table.getBoundingClientRect().width,
+  );
+  const sensitivityControlLeftAt720 = await axisTable
+    .locator('tbody tr:first-child input[type="number"]')
+    .first()
+    .evaluate((field) => field.getBoundingClientRect().left);
+  const settingControlLeftAt720 = await navigationPanel
+    .locator('.mouse-setting-row .mouse-setting-control')
+    .first()
+    .evaluate((control) => control.getBoundingClientRect().left);
+  expect(sensitivityControlLeftAt720).toBeCloseTo(settingControlLeftAt720, 0);
+  const contentWidthAt720 = await dialog
+    .locator('.mouse-settings-content')
+    .evaluate((element) => element.clientWidth);
+  expect(tableWidthAt720).toBeLessThan(contentWidthAt720);
+  expect(
+    await axisTable.evaluate((table) => table.scrollWidth <= table.clientWidth),
+  ).toBe(true);
   await page.screenshot({
-    path: 'test-results/mouse-settings-navigation-720.png',
+    path: 'test-results/mouse-navigation-720.png',
   });
   await dialog.getByRole('tab', { name: '編集動作' }).click();
   await dialog.evaluate((element) => {
@@ -407,9 +696,113 @@ test('fits both pages at 1280px and 720px', async ({ page }) => {
         .evaluate((element) => element.scrollWidth <= element.clientWidth),
     )
     .toBe(true);
+  const editingGeometryAt720 = await dialog
+    .getByRole('tabpanel')
+    .locator('.mouse-setting-row')
+    .evaluateAll((rows) =>
+      rows.map((row) => ({
+        labelLeft:
+          row.querySelector('.mouse-setting-label')?.getBoundingClientRect()
+            .left ?? Number.NaN,
+        controlLeft:
+          row.querySelector('.mouse-setting-control')?.getBoundingClientRect()
+            .left ?? Number.NaN,
+      })),
+    );
+  const editingControlLeftAt720 = editingGeometryAt720[0]?.controlLeft;
+  expect(editingControlLeftAt720).toBeDefined();
+  for (const row of editingGeometryAt720) {
+    expect(row.controlLeft).toBeCloseTo(
+      editingControlLeftAt720 ?? Number.NaN,
+      0,
+    );
+    expect(row.controlLeft - row.labelLeft).toBeGreaterThan(200);
+  }
+  const fixedLayoutAt720 = await dialog
+    .getByRole('tabpanel')
+    .locator('.mouse-setting-group')
+    .first()
+    .evaluate((group) => {
+      const parent = group.querySelector('.mouse-setting-row');
+      const child = group.querySelector('.mouse-setting-row--child');
+      if (!parent || !child) return null;
+      const textRect = (element: Element) => {
+        const range = document.createRange();
+        range.selectNodeContents(element);
+        return range.getBoundingClientRect();
+      };
+      return {
+        labelIndent:
+          textRect(child.querySelector('.mouse-setting-label')!).left -
+          textRect(parent.querySelector('.mouse-setting-label')!).left,
+        controlOffset:
+          child.querySelector('.mouse-setting-control')!.getBoundingClientRect()
+            .left -
+          parent
+            .querySelector('.mouse-setting-control')!
+            .getBoundingClientRect().left,
+      };
+    });
+  expect(fixedLayoutAt720?.labelIndent).toBeGreaterThanOrEqual(24);
+  expect(fixedLayoutAt720?.controlOffset).toBeCloseTo(0, 0);
   await page.screenshot({
-    path: 'test-results/mouse-settings-editing-720.png',
+    path: 'test-results/mouse-editing-720.png',
   });
+
+  await page.setViewportSize({ width: 480, height: 900 });
+  await dialog.evaluate((element) => {
+    element.scrollTop = 0;
+    const content = element.querySelector('.mouse-settings-content');
+    if (content) content.scrollTop = 0;
+  });
+  await expect
+    .poll(() =>
+      dialog.evaluate((element) => element.scrollWidth <= element.clientWidth),
+    )
+    .toBe(true);
+  await expect
+    .poll(() =>
+      dialog
+        .locator('.mouse-settings-content')
+        .evaluate((element) => element.scrollWidth <= element.clientWidth),
+    )
+    .toBe(true);
+  const stackedRows = await dialog
+    .getByRole('tabpanel')
+    .locator('.mouse-setting-row')
+    .evaluateAll((rows) =>
+      rows.map((row) => {
+        const label = row.querySelector('.mouse-setting-label')!;
+        const range = document.createRange();
+        range.selectNodeContents(label);
+        return {
+          labelBottom: range.getBoundingClientRect().bottom,
+          controlTop: row
+            .querySelector('.mouse-setting-control')!
+            .getBoundingClientRect().top,
+        };
+      }),
+    );
+  expect(stackedRows.length).toBeGreaterThan(10);
+  for (const row of stackedRows)
+    expect(row.controlTop).toBeGreaterThan(row.labelBottom);
+
+  await dialog.getByRole('tab', { name: '視点操作' }).click();
+  await dialog.evaluate((element) => {
+    element.scrollTop = 0;
+    const content = element.querySelector('.mouse-settings-content');
+    if (content) content.scrollTop = 0;
+  });
+  await expect
+    .poll(() =>
+      dialog
+        .locator('.mouse-settings-content')
+        .evaluate((element) => element.scrollWidth <= element.clientWidth),
+    )
+    .toBe(true);
+  expect(
+    await axisTable.evaluate((table) => table.scrollWidth <= table.clientWidth),
+  ).toBe(true);
 });
 
 test('lists bindings by operation and keeps operation fixed when replacing input', async ({

@@ -411,6 +411,7 @@ dialog h2 {
 }
 
 .mouse-settings-dialog {
+  --mouse-setting-label-width: 220px;
   display: flex;
   flex-direction: column;
   width: min(1120px, calc(100vw - 32px));
@@ -444,7 +445,7 @@ dialog h2 {
 
 .mouse-settings-tabs {
   flex: none;
-  margin: 12px 0 0;
+  margin: var(--space-control-group) 0 0;
   border-bottom: 1px solid var(--color-grid-line);
 }
 
@@ -464,77 +465,87 @@ dialog h2 {
 }
 
 .mouse-settings-section {
-  margin-top: 12px;
+  margin-top: var(--space-control-group);
 }
 
 .mouse-settings-section h3 {
-  margin: 0 0 6px;
+  margin: 0 0 var(--space-control-tight);
   padding-bottom: 3px;
   border-bottom: 1px solid var(--color-grid-line);
   font-size: 15px;
 }
 
-.mouse-settings-grid {
+.mouse-settings-rows {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 7px;
+  gap: var(--space-control-group);
 }
 
-.mouse-setting {
-  min-width: 0;
-  padding: 7px;
-  border: 1px solid var(--color-grid-line);
-  border-radius: 6px;
+.mouse-settings-rows > .mouse-setting-reset {
+  justify-self: start;
 }
 
-.mouse-select-field,
-.mouse-setting--compound {
+.mouse-setting-group {
   display: grid;
-  min-width: 0;
-  gap: 6px;
-}
-
-.mouse-select-field select {
-  width: 100%;
+  gap: var(--space-control-tight);
   min-width: 0;
 }
 
-.mouse-setting--compound {
-  align-content: start;
+.mouse-setting-row {
+  display: grid;
+  grid-template-columns: var(--mouse-setting-label-width) minmax(0, 1fr);
+  column-gap: var(--space-control-group);
+  align-items: start;
+  min-width: 0;
 }
 
+.mouse-setting-label {
+  padding-top: 5px;
+  line-height: 1.45;
+}
+
+.mouse-setting-row--child .mouse-setting-label {
+  padding-left: 24px;
+}
+
+.mouse-setting-control {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-control-tight);
+  min-width: 0;
+}
+
+.mouse-setting-control > select {
+  width: auto;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.mouse-setting-number,
 .mouse-fixed-length-ratio {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-control-tight);
+  min-width: 0;
+}
+
+.mouse-setting-number .appearance-number-field,
+.mouse-fixed-length-ratio .appearance-number-field {
+  width: 8ch;
+  min-width: 0;
 }
 
 .mouse-fixed-length-ratio .appearance-number-field > span {
   display: none;
 }
 
-.mouse-fixed-length-ratio .appearance-number-field {
-  min-width: 0;
-  flex: 1 1 0;
-}
-
+.mouse-setting-number .mouse-setting-reset,
 .mouse-fixed-length-ratio .mouse-setting-reset {
   flex: none;
 }
 
-.mouse-fixed-length-field {
-  display: grid;
-  min-width: 0;
-  gap: 4px;
-}
-
-.mouse-fixed-length-field + .mouse-fixed-length-field {
-  padding-top: 8px;
-  border-top: 1px solid var(--color-grid-line);
-}
-
 .mouse-setting-description {
-  margin: 3px 0 0;
+  margin: 0;
   color: var(--color-muted-text);
   font-size: 12px;
 }
@@ -658,15 +669,14 @@ dialog h2 {
 
 .mouse-setting-reset {
   min-height: 24px;
-  margin-top: 5px;
+  margin: 0;
   padding: 2px 6px;
   font-size: 11px;
 }
 
 .mouse-checkbox-field {
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  gap: 8px;
   min-height: 24px;
 }
 
@@ -675,16 +685,21 @@ dialog h2 {
 }
 
 .mouse-axis-table {
-  width: 100%;
-  table-layout: fixed;
+  width: fit-content;
+  max-width: 100%;
+  table-layout: auto;
   border-collapse: collapse;
 }
 
 .mouse-axis-table th,
 .mouse-axis-table td {
-  padding: 5px 7px;
-  border-bottom: 1px solid var(--color-grid-line);
+  padding: var(--space-control-tight);
   vertical-align: middle;
+}
+
+.mouse-axis-table th:not(:first-child),
+.mouse-axis-table td:not(:first-child) {
+  padding-left: calc(2 * var(--space-control-tight));
 }
 
 .mouse-axis-table th {
@@ -697,21 +712,12 @@ dialog h2 {
 }
 
 .mouse-axis-table th:first-child {
-  width: 40%;
+  width: var(--mouse-setting-label-width);
   overflow-wrap: anywhere;
 }
 
-.mouse-axis-table th:nth-child(2) {
-  width: 28%;
-}
-
-.mouse-axis-table th:nth-child(3) {
-  width: 12%;
-  text-align: center;
-}
-
-.mouse-axis-table th:nth-child(4) {
-  width: 20%;
+.mouse-axis-table tbody th {
+  font-weight: 400;
 }
 
 .mouse-axis-table .appearance-number-field > span {
@@ -720,42 +726,62 @@ dialog h2 {
 
 .mouse-axis-table .appearance-number-field {
   gap: 0;
+  width: 7ch;
 }
 
-.mouse-axis-table td:nth-child(3) {
-  text-align: center;
+.mouse-axis-cell,
+.mouse-axis-reverse {
+  display: flex;
+  align-items: center;
+  gap: var(--space-control-tight);
 }
 
-.mouse-axis-table input[type='checkbox'] {
+.mouse-axis-table input[type='checkbox'],
+.mouse-auto-scroll-options input[type='checkbox'] {
   margin: 0;
 }
 
-.mouse-axis-table .mouse-setting-reset {
-  width: 100%;
-  margin: 0;
-  padding-inline: 3px;
+.mouse-axis-reverse,
+.mouse-auto-scroll-options label {
   white-space: nowrap;
 }
 
-.mouse-setting--diagram {
-  grid-column: 1 / -1;
+.mouse-axis-reset {
+  margin-top: var(--space-control);
+}
+
+.mouse-auto-scroll-options {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-control);
+}
+
+.mouse-auto-scroll-options label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-control-tight);
 }
 
 .mouse-selection-diagrams,
 .mouse-overlap-diagrams {
   display: grid;
+  gap: var(--space-control-tight);
+  width: min(100%, 560px);
+}
+
+.mouse-selection-diagrams {
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 6px;
-  margin-top: 6px;
+}
+
+.mouse-overlap-diagrams {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
 .mouse-selection-diagrams figure,
 .mouse-overlap-diagrams figure {
   min-width: 0;
   margin: 0;
-  padding: 4px;
-  border: 1px solid var(--color-grid-line);
-  border-radius: 5px;
 }
 
 .mouse-selection-diagrams svg,
@@ -767,14 +793,10 @@ dialog h2 {
 
 .mouse-selection-diagrams figcaption,
 .mouse-overlap-diagrams figcaption {
-  margin-top: 4px;
+  margin: 0 0 var(--space-control-tight);
   font-size: 11px;
   text-align: center;
   overflow-wrap: anywhere;
-}
-
-.mouse-selection-diagram--active {
-  border-color: var(--color-head) !important;
 }
 
 .mouse-selection-region {
@@ -839,20 +861,55 @@ dialog h2 {
     padding: 12px;
   }
 
-  .mouse-settings-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .mouse-setting--diagram {
-    grid-column: auto;
-  }
-
   .mouse-settings-header {
     align-items: flex-start;
   }
 
   .mouse-settings-footer {
     align-items: flex-start;
+  }
+}
+
+@media (max-width: 560px) {
+  .mouse-setting-row {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: var(--space-control-tight);
+  }
+
+  .mouse-setting-label {
+    padding-top: 0;
+  }
+
+  .mouse-axis-table {
+    width: 100%;
+    table-layout: fixed;
+  }
+
+  .mouse-axis-table th,
+  .mouse-axis-table td {
+    padding: 2px;
+  }
+
+  .mouse-axis-table th:not(:first-child),
+  .mouse-axis-table td:not(:first-child) {
+    padding-left: 2px;
+  }
+
+  .mouse-axis-table th:first-child {
+    width: 96px;
+  }
+
+  .mouse-axis-table .appearance-number-field {
+    width: 5ch;
+  }
+
+  .mouse-axis-cell {
+    gap: 4px;
+  }
+
+  .mouse-axis-reverse {
+    gap: 3px;
+    font-size: 11px;
   }
 }
 
