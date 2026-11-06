@@ -397,6 +397,316 @@ dialog h2 {
   padding-top: 10px;
 }
 
+.mouse-settings-dialog {
+  display: flex;
+  flex-direction: column;
+  width: min(1120px, calc(100vw - 32px));
+  max-width: min(1120px, calc(100vw - 32px));
+  max-height: min(90dvh, 960px);
+  overflow: hidden;
+  padding: 16px;
+}
+
+.mouse-settings-dialog:not([open]) {
+  display: none;
+}
+
+.mouse-settings-header,
+.mouse-settings-tabs,
+.mouse-settings-footer,
+.mouse-settings-restore-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.mouse-settings-header,
+.mouse-settings-footer {
+  justify-content: space-between;
+}
+
+.mouse-settings-header h2 {
+  margin: 0;
+}
+
+.mouse-settings-tabs {
+  flex: none;
+  margin: 12px 0 0;
+  border-bottom: 1px solid var(--color-grid-line);
+}
+
+.mouse-settings-tabs button[aria-selected='true'] {
+  border-bottom: 2px solid var(--color-head);
+}
+
+.mouse-settings-content {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 4px 2px 14px;
+}
+
+.mouse-settings-content [role='tabpanel'] {
+  outline: none;
+}
+
+.mouse-settings-section {
+  margin-top: 12px;
+}
+
+.mouse-settings-section h3 {
+  margin: 0 0 6px;
+  padding-bottom: 3px;
+  border-bottom: 1px solid var(--color-grid-line);
+  font-size: 15px;
+}
+
+.mouse-settings-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+}
+
+.mouse-setting {
+  min-width: 0;
+  padding: 7px;
+  border: 1px solid var(--color-grid-line);
+  border-radius: 6px;
+}
+
+.mouse-select-field,
+.mouse-setting--compound {
+  display: grid;
+  min-width: 0;
+  gap: 6px;
+}
+
+.mouse-select-field select {
+  width: 100%;
+  min-width: 0;
+}
+
+.mouse-setting--compound {
+  align-content: start;
+}
+
+.mouse-fixed-length-field {
+  display: grid;
+  min-width: 0;
+  gap: 4px;
+}
+
+.mouse-fixed-length-field + .mouse-fixed-length-field {
+  padding-top: 8px;
+  border-top: 1px solid var(--color-grid-line);
+}
+
+.mouse-setting-description {
+  margin: 3px 0 0;
+  color: var(--color-muted-text);
+  font-size: 12px;
+}
+
+.mouse-setting-reset {
+  min-height: 24px;
+  margin-top: 5px;
+  padding: 2px 6px;
+  font-size: 11px;
+}
+
+.mouse-checkbox-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 24px;
+}
+
+.mouse-checkbox-field input {
+  flex: none;
+}
+
+.mouse-axis-table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+}
+
+.mouse-axis-table th,
+.mouse-axis-table td {
+  padding: 5px 7px;
+  border-bottom: 1px solid var(--color-grid-line);
+  vertical-align: middle;
+}
+
+.mouse-axis-table th {
+  text-align: left;
+}
+
+.mouse-axis-table thead th {
+  color: var(--color-muted-text);
+  font-size: 12px;
+}
+
+.mouse-axis-table th:first-child {
+  width: 40%;
+  overflow-wrap: anywhere;
+}
+
+.mouse-axis-table th:nth-child(2) {
+  width: 28%;
+}
+
+.mouse-axis-table th:nth-child(3) {
+  width: 12%;
+  text-align: center;
+}
+
+.mouse-axis-table th:nth-child(4) {
+  width: 20%;
+}
+
+.mouse-axis-table .appearance-number-field > span {
+  display: none;
+}
+
+.mouse-axis-table .appearance-number-field {
+  gap: 0;
+}
+
+.mouse-axis-table td:nth-child(3) {
+  text-align: center;
+}
+
+.mouse-axis-table input[type='checkbox'] {
+  margin: 0;
+}
+
+.mouse-axis-table .mouse-setting-reset {
+  width: 100%;
+  margin: 0;
+  padding-inline: 3px;
+  white-space: nowrap;
+}
+
+.mouse-setting--diagram {
+  grid-column: 1 / -1;
+}
+
+.mouse-selection-diagrams,
+.mouse-overlap-diagrams {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.mouse-selection-diagrams figure,
+.mouse-overlap-diagrams figure {
+  min-width: 0;
+  margin: 0;
+  padding: 4px;
+  border: 1px solid var(--color-grid-line);
+  border-radius: 5px;
+}
+
+.mouse-selection-diagrams svg,
+.mouse-overlap-diagrams svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.mouse-selection-diagrams figcaption,
+.mouse-overlap-diagrams figcaption {
+  margin-top: 4px;
+  font-size: 11px;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.mouse-selection-diagram--active {
+  border-color: var(--color-head) !important;
+}
+
+.mouse-selection-region {
+  fill: var(--color-selection-outline);
+  fill-opacity: 0.12;
+  stroke: var(--color-selection-outline);
+  stroke-dasharray: 3 2;
+}
+
+.mouse-diagram-note {
+  fill: var(--color-grid-line);
+}
+
+.mouse-diagram-note--selected {
+  fill: var(--color-head);
+}
+
+.mouse-overlap-existing {
+  fill: var(--color-selection-outline);
+}
+
+.mouse-overlap-edited {
+  fill: var(--color-head);
+}
+
+.mouse-diagram-label {
+  fill: var(--color-text);
+  font-size: 10px;
+  dominant-baseline: central;
+}
+
+.mouse-settings-footer {
+  flex: none;
+  padding-top: 10px;
+  border-top: 1px solid var(--color-grid-line);
+}
+
+.mouse-settings-restore-dialog {
+  width: min(520px, calc(100vw - 32px));
+  max-height: 85vh;
+  margin: auto;
+  padding: 18px;
+  background: var(--color-background);
+}
+
+.mouse-settings-restore-dialog p,
+.mouse-settings-restore-dialog h2 {
+  overflow-wrap: anywhere;
+}
+
+.mouse-settings-restore-actions {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  padding-top: 12px;
+}
+
+@media (max-width: 760px) {
+  .mouse-settings-dialog {
+    width: calc(100vw - 24px);
+    max-width: calc(100vw - 24px);
+    max-height: 92dvh;
+    padding: 12px;
+  }
+
+  .mouse-settings-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .mouse-setting--diagram {
+    grid-column: auto;
+  }
+
+  .mouse-settings-header {
+    align-items: flex-start;
+  }
+
+  .mouse-settings-footer {
+    align-items: flex-start;
+  }
+}
+
 .dialog-actions {
   display: flex;
   justify-content: flex-end;
@@ -450,7 +760,9 @@ dialog h2 {
 }
 
 .appearance-dialog select,
-.appearance-dialog input {
+.appearance-dialog input,
+.mouse-settings-dialog select,
+.mouse-settings-dialog input[type='number'] {
   min-height: 30px;
   color: var(--color-text);
   background: var(--color-background);
@@ -465,8 +777,20 @@ dialog h2 {
 }
 
 .appearance-dialog select,
-.appearance-dialog input[type='number'] {
+.appearance-dialog input[type='number'],
+.mouse-settings-dialog select,
+.mouse-settings-dialog input[type='number'] {
   padding: 3px 6px;
+}
+
+.mouse-settings-dialog select,
+.mouse-settings-dialog input[type='number'] {
+  height: 31px;
+}
+
+.mouse-settings-dialog input[type='number'] {
+  font-size: var(--type-control-value);
+  font-variant-numeric: tabular-nums;
 }
 
 .appearance-section {

@@ -27,7 +27,9 @@ import { AppearanceDialog } from './AppearanceDialog';
 import type { AppearanceUiRanges } from './AppearanceDialog';
 import { themeToCssVariables } from './theme';
 import { KeymapDialog } from './KeymapDialog';
-import type { Keymap } from '../application/config';
+import { MouseSettingsDialog } from './MouseSettingsDialog';
+import { SNAP_VALUE_OPTIONS } from './snapValueOptions';
+import type { Keymap, MousePreferences } from '../application/config';
 
 const majorScales = SCALE_OPTIONS.filter(({ mode }) => mode === 'major');
 const minorScales = SCALE_OPTIONS.filter(({ mode }) => mode === 'minor');
@@ -43,6 +45,7 @@ export type AppProps = Readonly<{
   appearanceUiRanges: AppearanceUiRanges;
   meterDenominators: readonly number[];
   defaultKeymap: Keymap;
+  defaultMouse: MousePreferences;
 }>;
 
 export function App({
@@ -56,6 +59,7 @@ export function App({
   appearanceUiRanges,
   meterDenominators,
   defaultKeymap,
+  defaultMouse,
 }: AppProps) {
   const snapshot = useSyncExternalStore(
     controller.subscribe,
@@ -74,6 +78,7 @@ export function App({
   const [showMidiDevices, setShowMidiDevices] = useState(false);
   const [appearanceDialogOpen, setAppearanceDialogOpen] = useState(false);
   const [keymapDialogOpen, setKeymapDialogOpen] = useState(false);
+  const [mouseDialogOpen, setMouseDialogOpen] = useState(false);
   const [tempoDraft, setTempoDraft] = useState(() =>
     formatBpm(snapshot.headTempo.bpm),
   );
@@ -226,6 +231,15 @@ export function App({
             }}
           >
             キーマップ
+          </button>
+          <button
+            type="button"
+            data-testid="mouse-settings-open"
+            onClick={() => {
+              if (!snapshot.gestureActive) setMouseDialogOpen(true);
+            }}
+          >
+            マウス操作
           </button>
           <details className="file-menu" ref={fileMenu}>
             <summary>ファイル</summary>
@@ -712,13 +726,11 @@ export function App({
                 event.currentTarget.blur();
               }}
             >
-              <option value={4}>1/1 音符</option>
-              <option value={2}>1/2 音符</option>
-              <option value={1}>1/4 音符</option>
-              <option value={0.5}>1/8 音符</option>
-              <option value={0.25}>1/16 音符</option>
-              <option value={0.125}>1/32 音符</option>
-              <option value={0.0625}>1/64 音符</option>
+              {SNAP_VALUE_OPTIONS.map(({ value, label }) => (
+                <option key={value} value={value}>
+                  {label}
+                </option>
+              ))}
             </select>
           </label>
           <label className="grid-kind-control">
@@ -910,6 +922,14 @@ export function App({
         gestureActive={snapshot.gestureActive}
         onIntent={onIntent}
         onClose={() => setKeymapDialogOpen(false)}
+      />
+      <MouseSettingsDialog
+        open={mouseDialogOpen}
+        mouse={snapshot.mouse}
+        defaultMouse={defaultMouse}
+        gestureActive={snapshot.gestureActive}
+        onIntent={onIntent}
+        onClose={() => setMouseDialogOpen(false)}
       />
       <div className="editor-workspace">
         <TrackPanel

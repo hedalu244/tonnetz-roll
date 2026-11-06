@@ -30,6 +30,7 @@ import {
   DEFAULT_AUTOSAVE_DELAY_MS,
   DEFAULT_WHEEL_LINE_PX,
   createDefaultKeymap,
+  createDefaultMousePreferences,
 } from './defaults';
 import './styles.css';
 
@@ -126,6 +127,7 @@ async function startApplication(): Promise<void> {
         appearanceUiRanges={DEFAULT_APPEARANCE_UI_RANGES}
         meterDenominators={DEFAULT_METER_DENOMINATORS}
         defaultKeymap={createDefaultKeymap()}
+        defaultMouse={createDefaultMousePreferences()}
       />
     </StrictMode>,
   );
