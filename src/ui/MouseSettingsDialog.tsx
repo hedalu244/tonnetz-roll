@@ -8,6 +8,7 @@ import type {
 } from '../application/config';
 import type { EditorIntent } from '../application/interaction';
 import { NumericField } from './NumericField';
+import { MouseBindingsPage } from './MouseBindingsPage';
 import { SNAP_VALUE_OPTIONS } from './snapValueOptions';
 
 type Props = Readonly<{
@@ -18,7 +19,7 @@ type Props = Readonly<{
   onIntent: (intent: EditorIntent) => void;
   onClose: () => void;
 }>;
-type Page = 'editing' | 'navigation';
+type Page = 'bindings' | 'editing' | 'navigation';
 type MousePatch = NonNullable<ConfigPatch['mouse']>;
 type EditingPatch = NonNullable<MousePatch['editing']>;
 type NavigationPatch = NonNullable<MousePatch['navigation']>;
@@ -29,6 +30,7 @@ type AxisResponsePatch = {
 };
 
 const PAGES: readonly Readonly<{ id: Page; label: string }>[] = [
+  { id: 'bindings', label: '割当' },
   { id: 'editing', label: '編集動作' },
   { id: 'navigation', label: '視点操作' },
 ];
@@ -516,7 +518,7 @@ export function MouseSettingsDialog({
   const restoreOpener = useRef<HTMLButtonElement>(null);
   const opener = useRef<HTMLElement | null>(null);
   const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
-  const [page, setPage] = useState<Page>('editing');
+  const [page, setPage] = useState<Page>('bindings');
   const [restoreOpen, setRestoreOpen] = useState(false);
 
   useEffect(() => {
@@ -528,7 +530,7 @@ export function MouseSettingsDialog({
           ? document.activeElement
           : null;
       element.showModal();
-      setPage('editing');
+      setPage('bindings');
     } else if ((!open || gestureActive) && element.open) element.close();
   }, [open, gestureActive]);
 
@@ -624,7 +626,13 @@ export function MouseSettingsDialog({
           ))}
         </div>
         <div className="mouse-settings-content">
-          {page === 'editing' ? (
+          {page === 'bindings' ? (
+            <MouseBindingsPage
+              mouse={mouse}
+              defaultMouse={defaultMouse}
+              onIntent={onIntent}
+            />
+          ) : page === 'editing' ? (
             <div
               id="mouse-settings-panel-editing"
               role="tabpanel"

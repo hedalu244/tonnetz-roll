@@ -507,6 +507,152 @@ dialog h2 {
   font-size: 12px;
 }
 
+.mouse-binding-context-field,
+.mouse-binding-form .mouse-select-field {
+  display: grid;
+  min-width: 0;
+  gap: 5px;
+  max-width: 420px;
+  margin: 8px 0;
+}
+
+.mouse-binding-context-field select,
+.mouse-binding-form .mouse-select-field select {
+  width: 100%;
+  min-width: 0;
+}
+
+.mouse-binding-list {
+  display: grid;
+  gap: 5px;
+  margin-top: 8px;
+}
+
+.mouse-binding-row {
+  display: grid;
+  grid-template-columns:
+    minmax(100px, 1fr) minmax(72px, 0.7fr) minmax(160px, 1.5fr)
+    auto;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border: 1px solid var(--color-grid-line);
+  border-radius: 5px;
+}
+
+.mouse-binding-row > span,
+.mouse-binding-row > strong {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.mouse-binding-actions,
+.mouse-binding-section-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.mouse-binding-section-actions {
+  margin-top: 7px;
+}
+
+.mouse-gesture-scope {
+  margin-top: 9px;
+}
+
+.mouse-gesture-scope h4 {
+  margin: 0 0 5px;
+  font-size: 13px;
+}
+
+.mouse-gesture-row {
+  grid-template-columns: minmax(80px, 0.7fr) minmax(180px, 1.5fr) auto;
+}
+
+.mouse-binding-modifiers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  padding: 7px;
+  border: 1px solid var(--color-grid-line);
+  border-radius: 4px;
+}
+
+.mouse-binding-modifiers legend {
+  padding: 0 4px;
+}
+
+.mouse-binding-modifiers label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.mouse-binding-modifiers input,
+.mouse-binding-conflict-row input {
+  margin: 0;
+}
+
+.mouse-binding-conflicts {
+  display: grid;
+  gap: 7px;
+  max-height: 30vh;
+  overflow: auto;
+  margin-top: 8px;
+}
+
+.mouse-binding-conflict {
+  display: grid;
+  gap: 5px;
+  padding: 7px;
+  border: 1px solid var(--color-grid-line);
+  border-radius: 5px;
+}
+
+.mouse-binding-conflict-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  overflow-wrap: anywhere;
+}
+
+.mouse-binding-child-dialog {
+  width: min(620px, calc(100vw - 32px));
+}
+
+.mouse-binding-form {
+  display: grid;
+  gap: 7px;
+}
+
+.mouse-binding-form > p {
+  margin: 2px 0;
+}
+
+@media (max-width: 760px) {
+  .mouse-binding-row,
+  .mouse-gesture-row {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .mouse-binding-row > strong {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+
+  .mouse-gesture-row > strong {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+
+  .mouse-binding-actions {
+    grid-column: 1 / -1;
+  }
+}
+
 .mouse-setting-reset {
   min-height: 24px;
   margin-top: 5px;
