@@ -280,8 +280,7 @@ dialog h2 {
   align-items: center;
   gap: 8px;
 }
-.mouse-binding-row-actions,
-.mouse-binding-binding {
+.mouse-binding-row-actions {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -301,7 +300,7 @@ dialog h2 {
 .mouse-binding-list {
   margin: 14px 0;
 }
-.mouse-binding-start-lists {
+.mouse-binding-lists {
   min-width: 0;
 }
 .mouse-binding-table-section {
@@ -356,6 +355,36 @@ dialog h2 {
 .mouse-binding-table--tracks col:last-child {
   width: 6%;
 }
+.mouse-binding-table--note col:nth-child(1) {
+  width: 22%;
+}
+.mouse-binding-table--note col:nth-child(2) {
+  width: 17%;
+}
+.mouse-binding-table--note col[data-scope-column] {
+  width: 9%;
+}
+.mouse-binding-table--note col:nth-last-child(2) {
+  width: 23%;
+}
+.mouse-binding-table--note col:last-child {
+  width: 11%;
+}
+.mouse-binding-table--selection col:nth-child(1) {
+  width: 25%;
+}
+.mouse-binding-table--selection col:nth-child(2) {
+  width: 21%;
+}
+.mouse-binding-table--selection col[data-scope-column] {
+  width: 10.5%;
+}
+.mouse-binding-table--selection col:nth-last-child(2) {
+  width: 24%;
+}
+.mouse-binding-table--selection col:last-child {
+  width: 9%;
+}
 .mouse-binding-table thead {
   position: sticky;
   z-index: 2;
@@ -369,10 +398,22 @@ dialog h2 {
   text-align: left;
   overflow-wrap: anywhere;
 }
+.mouse-binding-table th {
+  overflow-wrap: normal;
+  word-break: keep-all;
+}
 .mouse-binding-table thead th {
   background: var(--color-surface);
   border-bottom: 1px solid var(--color-grid-line);
   text-align: center;
+}
+.mouse-binding-table--gesture thead th[data-scope] {
+  overflow-wrap: normal;
+  word-break: keep-all;
+  white-space: nowrap;
+}
+.mouse-binding-table--gesture thead th:nth-child(-n + 2) {
+  text-align: left;
 }
 .mouse-binding-table--surface thead tr:first-child > th:nth-child(-n + 2),
 .mouse-binding-table--tracks thead tr > th:nth-child(-n + 2) {
@@ -391,11 +432,17 @@ dialog h2 {
 }
 .mouse-binding-add-cell {
   vertical-align: top;
+  text-align: center;
+}
+.mouse-binding-add-cell button {
+  display: block;
+  width: max-content;
+  margin-inline: auto;
 }
 .mouse-binding-action-cell {
   text-align: center;
 }
-.mouse-binding-table td[data-place='true'] {
+.mouse-binding-table td[data-state] {
   text-align: center;
 }
 .mouse-binding-table td[data-state='used'] {
@@ -421,6 +468,9 @@ dialog h2 {
 }
 .mouse-binding-places-summary {
   display: none;
+}
+.mouse-binding-summary-name {
+  white-space: nowrap;
 }
 .mouse-binding-table .mouse-binding-row-actions {
   gap: 3px;
@@ -455,7 +505,7 @@ dialog h2 {
 .mouse-binding-press-row > span {
   margin-right: auto;
 }
-.mouse-binding-contexts {
+.mouse-binding-choice-fieldset {
   display: grid;
   gap: 8px;
   min-width: 0;
@@ -463,31 +513,31 @@ dialog h2 {
   padding: 0;
   border: 0;
 }
-.mouse-binding-contexts legend {
+.mouse-binding-choice-fieldset legend {
   margin-bottom: 4px;
   padding: 0;
 }
-.mouse-binding-context-group {
+.mouse-binding-choice-group {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 5px 10px;
 }
-.mouse-binding-context-group h3 {
+.mouse-binding-choice-group h3 {
   width: 100%;
   margin: 0;
   font-size: 12px;
 }
-.mouse-binding-context-group label {
+.mouse-binding-choice-group label {
   display: inline-flex;
   min-height: 24px;
   align-items: center;
   gap: 4px;
 }
-.mouse-binding-context-group input {
+.mouse-binding-choice-group input {
   margin: 0;
 }
-.mouse-binding-start-restore {
+.mouse-binding-restore {
   margin-top: 10px;
 }
 .visually-hidden {
@@ -503,8 +553,10 @@ dialog h2 {
 }
 @media (max-width: 900px) {
   .mouse-binding-table [data-place='true'],
+  .mouse-binding-table [data-scope],
   .mouse-binding-table thead th[scope='colgroup'],
-  .mouse-binding-table col[data-place-column] {
+  .mouse-binding-table col[data-place-column],
+  .mouse-binding-table col[data-scope-column] {
     display: none;
     width: 0;
   }
@@ -535,16 +587,30 @@ dialog h2 {
   .mouse-binding-table--tracks col:last-child {
     width: 9%;
   }
-}
-.mouse-binding-row {
-  display: grid;
-  grid-template-columns:
-    minmax(145px, 0.8fr) minmax(0, 300px) minmax(24px, 1fr)
-    auto;
-  align-items: center;
-  gap: 8px 14px;
-  padding: 10px 4px;
-  border-bottom: 1px solid var(--color-grid-line);
+  .mouse-binding-table--note col:nth-child(1) {
+    width: 22%;
+  }
+  .mouse-binding-table--note col:nth-child(2) {
+    width: 31%;
+  }
+  .mouse-binding-table--note col:nth-last-child(2) {
+    width: 35%;
+  }
+  .mouse-binding-table--note col:last-child {
+    width: 12%;
+  }
+  .mouse-binding-table--selection col:nth-child(1) {
+    width: 23%;
+  }
+  .mouse-binding-table--selection col:nth-child(2) {
+    width: 30%;
+  }
+  .mouse-binding-table--selection col:nth-last-child(2) {
+    width: 35%;
+  }
+  .mouse-binding-table--selection col:last-child {
+    width: 12%;
+  }
 }
 .keymap-row {
   display: grid;
@@ -559,27 +625,12 @@ dialog h2 {
 .keymap-row > strong {
   min-width: 0;
 }
-.mouse-binding-row > strong {
-  min-width: 0;
-}
 .keymap-bindings {
   display: grid;
   min-width: 0;
   gap: 6px;
 }
-.mouse-binding-bindings {
-  display: grid;
-  min-width: 0;
-  gap: 6px;
-}
 .keymap-binding {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
-  align-items: center;
-  min-width: 0;
-  gap: 6px;
-}
-.mouse-binding-binding {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto auto;
   align-items: center;
@@ -659,14 +710,7 @@ dialog h2 {
     grid-template-columns: minmax(0, 1fr);
     row-gap: 10px;
   }
-  .mouse-binding-row {
-    grid-template-columns: minmax(0, 1fr);
-    row-gap: 10px;
-  }
   .keymap-bindings {
-    width: min(100%, 300px);
-  }
-  .mouse-binding-bindings {
     width: min(100%, 300px);
   }
   .keymap-actions {
@@ -839,13 +883,6 @@ dialog h2 {
   min-width: 0;
 }
 
-.mouse-binding-row > span,
-.mouse-binding-row > strong,
-.mouse-binding-binding > span {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
 .mouse-binding-section-actions {
   display: flex;
   flex-wrap: wrap;
@@ -854,15 +891,6 @@ dialog h2 {
 
 .mouse-binding-section-actions {
   margin-top: 7px;
-}
-
-.mouse-gesture-scope {
-  margin-top: 9px;
-}
-
-.mouse-gesture-scope h4 {
-  margin: 0 0 5px;
-  font-size: 13px;
 }
 
 .mouse-binding-modifiers {
@@ -897,6 +925,11 @@ dialog h2 {
   max-height: 30vh;
   overflow: auto;
   margin-top: 8px;
+}
+
+.mouse-binding-conflict-choices {
+  display: grid;
+  gap: 5px;
 }
 
 .mouse-binding-conflict {

@@ -19,6 +19,14 @@ import {
   normalizePointerBindings,
 } from '../application/config';
 import type { EditorIntent } from '../application/interaction';
+import {
+  AssignmentChoiceFieldset,
+  AssignmentTable,
+  type AssignmentColumn,
+  type AssignmentTableAction,
+  type AssignmentTableGroup,
+  type AssignmentTableRow,
+} from './AssignmentTable';
 import { SHORTCUT_COMMANDS } from './shortcutCommands';
 
 type Props = Readonly<{
@@ -38,6 +46,10 @@ type IndexedPointerEntry = Readonly<{
 type GestureEntry = Readonly<{
   binding: GestureModifierBinding;
   sourceIndex: number | null;
+}>;
+type IndexedGestureEntry = Readonly<{
+  binding: GestureModifierBinding;
+  sourceIndex: number;
 }>;
 type CandidateOperation = Readonly<{
   kind: 'candidate';
@@ -74,11 +86,20 @@ type PointerRemovalChoice = Readonly<{
   contexts: readonly PointerContext[];
   label: string;
 }>;
+type GestureRemovalChoice = Readonly<{
+  sourceIndex: number;
+  scopes: readonly GestureModifierScope[];
+  label: string;
+}>;
+type GestureConflict = Extract<
+  ReturnType<typeof inspectMouseBindings>['conflicts'][number],
+  { kind: 'gesture' }
+>;
+type GestureConflictRow = Readonly<{
+  conflict: GestureConflict;
+  indices: readonly number[];
+}>;
 
-const gestureBindingAtScope = (
-  binding: GestureModifierBinding,
-  scope: GestureModifierScope,
-): GestureModifierBinding => ({ ...binding, scopes: [scope] });
 const withoutPointerContexts = (
   binding: PointerBinding,
   contexts: ReadonlySet<PointerContext>,
@@ -88,24 +109,35 @@ const withoutPointerContexts = (
   );
   return remaining.length ? { ...binding, contexts: remaining } : null;
 };
-const withoutGestureScope = (
+const withoutGestureScopes = (
   binding: GestureModifierBinding,
-  scope: GestureModifierScope,
+  scopesToRemove: ReadonlySet<GestureModifierScope>,
 ): GestureModifierBinding | null => {
-  const scopes = binding.scopes.filter((value) => value !== scope);
+  const scopes = binding.scopes.filter((value) => !scopesToRemove.has(value));
   return scopes.length ? { ...binding, scopes } : null;
 };
-const sameGestureAtScope = (
+const sameGestureBinding = (
   left: GestureModifierBinding,
   right: GestureModifierBinding,
-  scope: GestureModifierScope,
 ): boolean =>
-  JSON.stringify(
-    normalizeGestureModifierBindings([gestureBindingAtScope(left, scope)]),
-  ) ===
-  JSON.stringify(
-    normalizeGestureModifierBindings([gestureBindingAtScope(right, scope)]),
+  JSON.stringify(normalizeGestureModifierBindings([left])) ===
+  JSON.stringify(normalizeGestureModifierBindings([right]));
+const sameGestureEffectModifiers = (
+  left: GestureModifierBinding,
+  right: GestureModifierBinding,
+): boolean => {
+  const normalizedLeft = normalizeGestureModifierBindings([left])[0];
+  const normalizedRight = normalizeGestureModifierBindings([right])[0];
+  return (
+    normalizedLeft !== undefined &&
+    normalizedRight !== undefined &&
+    normalizedLeft.effect.kind === normalizedRight.effect.kind &&
+    JSON.stringify(normalizedLeft.effect) ===
+      JSON.stringify(normalizedRight.effect) &&
+    JSON.stringify(normalizedLeft.modifiers) ===
+      JSON.stringify(normalizedRight.modifiers)
   );
+};
 
 const MODIFIERS: readonly Readonly<{ value: ModifierKey; label: string }>[] = [
   { value: 'ctrl', label: 'Ctrl' },
@@ -196,6 +228,35 @@ const SCOPES: readonly Choice<GestureModifierScope>[] = [
   { value: 'resize', label: 'ノートのリサイズ' },
   { value: 'marquee', label: '矩形選択' },
   { value: 'time-range', label: '時間範囲選択' },
+];
+const GESTURE_TABLES: readonly Readonly<{
+  key: 'note' | 'selection';
+  title: string;
+  ariaLabel: string;
+  columns: readonly Readonly<{
+    value: GestureModifierScope;
+    shortLabel: string;
+  }>[];
+}>[] = [
+  {
+    key: 'note',
+    title: 'ノートの操作',
+    ariaLabel: 'ノートの操作の補助割当',
+    columns: [
+      { value: 'input', shortLabel: '入力' },
+      { value: 'move', shortLabel: '移動' },
+      { value: 'resize', shortLabel: 'リサイズ' },
+    ],
+  },
+  {
+    key: 'selection',
+    title: '範囲選択',
+    ariaLabel: '範囲選択の補助割当',
+    columns: [
+      { value: 'marquee', shortLabel: '矩形選択' },
+      { value: 'time-range', shortLabel: '時間範囲選択' },
+    ],
+  },
 ];
 const BUTTONS: readonly Choice<'left' | 'middle' | 'right'>[] = [
   { value: 'left', label: '左' },
@@ -432,6 +493,39 @@ const pointerRemovalChoices = (
   });
 };
 
+function gestureRemovalChoices(
+  entries: readonly GestureEntry[],
+  conflicts: readonly GestureConflictRow[],
+): readonly GestureRemovalChoice[] {
+  const scopesBySource = new Map<number, Set<GestureModifierScope>>();
+  for (const { conflict, indices } of conflicts)
+    for (const sourceIndex of indices) {
+      const scopes = scopesBySource.get(sourceIndex) ?? new Set();
+      scopes.add(conflict.scope);
+      scopesBySource.set(sourceIndex, scopes);
+    }
+  return [...scopesBySource].flatMap(([sourceIndex, scopes]) => {
+    const entry = entries.find(
+      (candidate) => candidate.sourceIndex === sourceIndex,
+    );
+    if (!entry) return [];
+    const orderedScopes = SCOPES.filter(({ value }) => scopes.has(value)).map(
+      ({ value }) => value,
+    );
+    const removesAll = entry.binding.scopes.every((scope) => scopes.has(scope));
+    const assignment = `${gestureEffectLabel(entry.binding.effect)}の${modifierLabel(entry.binding.modifiers)}`;
+    return [
+      {
+        sourceIndex,
+        scopes: orderedScopes,
+        label: removesAll
+          ? `${assignment}を削除する`
+          : `${assignment}から${orderedScopes.map(scopeLabel).join('、')}を外す`,
+      },
+    ];
+  });
+}
+
 const triggerOptions = (context: PointerContext): PointerTrigger[] => {
   if (context === 'active-gesture')
     return BUTTONS.map(({ value: button }) => ({ kind: 'press', button }));
@@ -523,38 +617,46 @@ function pointerActionChoices(context: PointerContext): ActionChoice[] {
   );
 }
 
-function gestureEffectChoices(scope: GestureModifierScope): EffectChoice[] {
-  const effects: { effect: GestureModifierEffect; label: string }[] = [];
-  if (scope === 'move') {
-    effects.push({ effect: { kind: 'duplicate' }, label: '複製' });
-    for (const [value, label] of Object.entries(MOVE_AXIS_LABELS))
-      effects.push({
-        effect: { kind: 'axis', value: value as GestureAxis },
-        label: `軸: ${label}`,
-      });
-  }
-  if (scope === 'input' || scope === 'move' || scope === 'resize')
-    for (const value of ['on', 'off', 'toggle'] as const)
-      effects.push({
-        effect: { kind: 'snap', value },
-        label: `一時スナップ: ${value === 'on' ? 'ON' : value === 'off' ? 'OFF' : '反転'}`,
-      });
-  if (scope === 'marquee' || scope === 'time-range')
-    for (const operation of ACTION_VALUES)
-      effects.push({
-        effect: { kind: 'selection', operation: operation.value },
-        label: `選択: ${operation.label}`,
-      });
-  return effects.flatMap(({ effect, label }) => {
-    const binding: GestureModifierBinding = {
-      scopes: [scope],
-      modifiers: ['ctrl'],
+const GESTURE_EFFECTS: readonly GestureModifierEffect[] = [
+  { kind: 'duplicate' },
+  ...(Object.keys(MOVE_AXIS_LABELS) as GestureAxis[]).map((value) => ({
+    kind: 'axis' as const,
+    value,
+  })),
+  { kind: 'snap' as const, value: 'on' },
+  { kind: 'snap' as const, value: 'off' },
+  { kind: 'snap' as const, value: 'toggle' },
+  ...ACTION_VALUES.map(({ value: operation }) => ({
+    kind: 'selection' as const,
+    operation,
+  })),
+];
+
+function allowedGestureScopes(
+  effect: GestureModifierEffect,
+  modifiers: readonly ModifierKey[],
+): readonly GestureModifierScope[] {
+  const permissionModifiers =
+    modifiers.length > 0 ? modifiers : gesturePermissionProbeModifiers();
+  return SCOPES.filter(({ value }) =>
+    isAllowedGestureModifierBinding({
+      scopes: [value],
+      modifiers: permissionModifiers,
       effect,
-    };
-    return isAllowedGestureModifierBinding(binding)
-      ? [{ key: effectKey(effect), label, effect }]
-      : [];
-  });
+    }),
+  ).map(({ value }) => value);
+}
+
+function gesturePermissionProbeModifiers(): readonly ModifierKey[] {
+  return MODIFIERS.map(({ value }) => value);
+}
+
+function gestureEffectChoices(): EffectChoice[] {
+  return GESTURE_EFFECTS.flatMap((effect) =>
+    allowedGestureScopes(effect, []).length
+      ? [{ key: effectKey(effect), label: gestureEffectLabel(effect), effect }]
+      : [],
+  );
 }
 
 function sortedPointerRows(bindings: readonly PointerBinding[]) {
@@ -610,15 +712,9 @@ function sortedPointerRows(bindings: readonly PointerBinding[]) {
     });
 }
 
-function sortedGestureRows(
-  bindings: readonly GestureModifierBinding[],
-  scope: GestureModifierScope,
-) {
+function sortedGestureRows(bindings: readonly GestureModifierBinding[]) {
   const effectOrder = new Map(
-    gestureEffectChoices(scope).map(({ effect }, index) => [
-      effectKey(effect),
-      index,
-    ]),
+    GESTURE_EFFECTS.map((effect, index) => [effectKey(effect), index]),
   );
   return bindings
     .map((binding, sourceIndex) => ({ binding, sourceIndex }))
@@ -629,18 +725,52 @@ function sortedGestureRows(
           (effectOrder.get(effectKey(right.binding.effect)) ??
             Number.MAX_SAFE_INTEGER) ||
         left.binding.modifiers.length - right.binding.modifiers.length ||
-        MODIFIERS.filter(({ value }) => left.binding.modifiers.includes(value))
-          .map(({ value }) => MODIFIER_ORDER[value])
-          .join('')
-          .localeCompare(
-            MODIFIERS.filter(({ value }) =>
-              right.binding.modifiers.includes(value),
-            )
-              .map(({ value }) => MODIFIER_ORDER[value])
-              .join(''),
-          ) ||
+        compareModifiers(left.binding.modifiers, right.binding.modifiers) ||
         left.sourceIndex - right.sourceIndex,
     );
+}
+
+function compareModifiers(
+  left: readonly ModifierKey[],
+  right: readonly ModifierKey[],
+): number {
+  const orderedLeft = MODIFIERS.filter(({ value }) => left.includes(value)).map(
+    ({ value }) => MODIFIER_ORDER[value],
+  );
+  const orderedRight = MODIFIERS.filter(({ value }) =>
+    right.includes(value),
+  ).map(({ value }) => MODIFIER_ORDER[value]);
+  for (
+    let index = 0;
+    index < Math.max(orderedLeft.length, orderedRight.length);
+    index += 1
+  ) {
+    const difference =
+      (orderedLeft[index] ?? Number.MAX_SAFE_INTEGER) -
+      (orderedRight[index] ?? Number.MAX_SAFE_INTEGER);
+    if (difference) return difference;
+  }
+  return 0;
+}
+
+function mergeAssignmentRows<T, Value>(
+  rows: readonly T[],
+  sourceIndex: number,
+  previousSourceIndex: number,
+  getValues: (row: T) => readonly Value[],
+  order: readonly Value[],
+  updatePrevious: (previous: T, values: readonly Value[]) => T,
+): Readonly<{ rows: readonly T[]; merged: T; targetIndex: number }> | null {
+  const current = rows[sourceIndex];
+  const previous = rows[previousSourceIndex];
+  if (current === undefined || previous === undefined) return null;
+  const values = new Set([...getValues(current), ...getValues(previous)]);
+  const mergedValues = order.filter((value) => values.has(value));
+  const merged = updatePrevious(previous, mergedValues);
+  const mergedRows = rows.flatMap((row, index) =>
+    index === sourceIndex ? [] : [index === previousSourceIndex ? merged : row],
+  );
+  return { rows: mergedRows, merged, targetIndex: mergedRows.indexOf(merged) };
 }
 
 function ModifierCheckboxes({
@@ -677,6 +807,97 @@ function ModifierCheckboxes({
     </fieldset>
   );
 }
+
+function ConflictChoices({
+  choices,
+  checked,
+  onToggle,
+}: Readonly<{
+  choices: readonly Readonly<{ sourceIndex: number; label: string }>[];
+  checked: ReadonlySet<number>;
+  onToggle: (sourceIndex: number) => void;
+}>) {
+  return (
+    <div className="mouse-binding-conflict-choices">
+      {choices.map(({ sourceIndex, label }) => (
+        <label className="mouse-binding-conflict-row" key={sourceIndex}>
+          <input
+            type="checkbox"
+            checked={checked.has(sourceIndex)}
+            onChange={() => onToggle(sourceIndex)}
+          />
+          <span>{label}</span>
+        </label>
+      ))}
+    </div>
+  );
+}
+
+function MouseRestoreDialog({
+  open,
+  label,
+  message,
+  opener,
+  onConfirm,
+  onClose,
+}: Readonly<{
+  open: boolean;
+  label: string;
+  message: string;
+  opener: Readonly<{ current: HTMLButtonElement | null }>;
+  onConfirm: () => void;
+  onClose: () => void;
+}>) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const cancelButton = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    const element = dialog.current;
+    if (!element) return;
+    if (open && !element.open) {
+      element.showModal();
+      requestAnimationFrame(() => cancelButton.current?.focus());
+    } else if (!open && element.open) {
+      element.close();
+      requestAnimationFrame(() => opener.current?.focus());
+    }
+  }, [open, opener]);
+
+  return (
+    <dialog
+      ref={dialog}
+      className="keymap-child-dialog mouse-binding-child-dialog"
+      role="dialog"
+      aria-label={label}
+      onCancel={(event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        onClose();
+      }}
+      onClose={(event) => event.stopPropagation()}
+      onClick={(event) => {
+        if (event.target === dialog.current) event.preventDefault();
+      }}
+    >
+      <h2>{label}</h2>
+      <p>{message}</p>
+      <footer className="keymap-child-actions">
+        <button
+          type="button"
+          onClick={() => {
+            onConfirm();
+            onClose();
+          }}
+        >
+          戻す
+        </button>
+        <button type="button" ref={cancelButton} onClick={onClose}>
+          キャンセル
+        </button>
+      </footer>
+    </dialog>
+  );
+}
+
 const mayRestoreChildFocus = (parent: HTMLDialogElement | null) =>
   Array.from(
     document.querySelectorAll<HTMLDialogElement>('dialog:modal'),
@@ -686,8 +907,12 @@ export function MouseBindingsPage({ mouse, defaultMouse, onIntent }: Props) {
   const page = useRef<HTMLDivElement>(null);
   const childDialog = useRef<HTMLDialogElement>(null);
   const childOpener = useRef<HTMLElement | null>(null);
-  const replacementFocusLabel = useRef<string | null>(null);
-  const replacementFocusSourceIndex = useRef<number | null>(null);
+  const replacementFocusRow = useRef<Readonly<{
+    kind: 'pointer' | 'press' | 'gesture';
+    index: number;
+    label: string;
+  }> | null>(null);
+  const replacementFocusScheduled = useRef(false);
   const contextInitializationDone = useRef(false);
   const pointerList = useRef<HTMLDivElement>(null);
   const [operation, setOperation] = useState<Operation | null>(null);
@@ -711,13 +936,17 @@ export function MouseBindingsPage({ mouse, defaultMouse, onIntent }: Props) {
   const [gestureModifiers, setGestureModifiers] = useState<
     readonly ModifierKey[]
   >([]);
+  const [selectedGestureScopes, setSelectedGestureScopes] = useState<
+    readonly GestureModifierScope[]
+  >([]);
   const [selectedEffectKey, setSelectedEffectKey] = useState('');
   const [deleteModifiers, setDeleteModifiers] = useState<ReadonlySet<number>>(
     new Set(),
   );
   const [restoreBindingsOpen, setRestoreBindingsOpen] = useState(false);
-  const restoreBindingsDialog = useRef<HTMLDialogElement>(null);
   const restoreBindingsButton = useRef<HTMLButtonElement>(null);
+  const [restoreGestureOpen, setRestoreGestureOpen] = useState(false);
+  const restoreGestureButton = useRef<HTMLButtonElement>(null);
 
   const closeOperation = () => {
     setOperation(null);
@@ -744,43 +973,33 @@ export function MouseBindingsPage({ mouse, defaultMouse, onIntent }: Props) {
         )
           return;
         if (childOpener.current?.isConnected) childOpener.current.focus();
-        else if (replacementFocusLabel.current) {
-          const indexedButton =
-            replacementFocusSourceIndex.current === null
-              ? null
-              : page.current?.querySelector<HTMLButtonElement>(
-                  `[data-binding-index="${replacementFocusSourceIndex.current}"] button[aria-label$="を編集"]`,
-                );
-          const button = Array.from(
-            page.current?.querySelectorAll<HTMLButtonElement>('button') ?? [],
-          ).find(
-            (candidate) =>
-              candidate.getAttribute('aria-label') ===
-              replacementFocusLabel.current,
-          );
-          (indexedButton ?? button ?? pointerList.current)?.focus();
-          replacementFocusLabel.current = null;
-          replacementFocusSourceIndex.current = null;
-        } else pointerList.current?.focus();
+        else if (!replacementFocusScheduled.current)
+          pointerList.current?.focus();
+        replacementFocusScheduled.current = false;
       });
     }
   }, [operation]);
 
   useEffect(() => {
-    const element = restoreBindingsDialog.current;
-    if (!element) return;
-    if (restoreBindingsOpen && !element.open) {
-      element.showModal();
-      requestAnimationFrame(() =>
-        element
-          .querySelector<HTMLButtonElement>('[data-start-restore-cancel]')
-          ?.focus(),
-      );
-    } else if (!restoreBindingsOpen && element.open) {
-      element.close();
-      requestAnimationFrame(() => restoreBindingsButton.current?.focus());
-    }
-  }, [restoreBindingsOpen]);
+    const target = replacementFocusRow.current;
+    if (!target) return;
+    const rowSelector =
+      target.kind === 'gesture'
+        ? '.mouse-binding-table--gesture'
+        : target.kind === 'press'
+          ? '.mouse-binding-press-list'
+          : '.mouse-binding-table:not(.mouse-binding-table--gesture)';
+    const row = page.current?.querySelector<HTMLElement>(
+      `${rowSelector} [data-binding-index="${target.index}"]`,
+    );
+    const button = Array.from(
+      row?.querySelectorAll<HTMLButtonElement>('button') ?? [],
+    ).find(
+      (candidate) => candidate.getAttribute('aria-label') === target.label,
+    );
+    button?.focus();
+    replacementFocusRow.current = null;
+  }, [mouse.bindings, mouse.gestureModifiers]);
 
   const openCandidate = (
     target: 'pointer' | 'gesture',
@@ -807,8 +1026,8 @@ export function MouseBindingsPage({ mouse, defaultMouse, onIntent }: Props) {
       document.activeElement instanceof HTMLElement
         ? document.activeElement
         : null;
-    replacementFocusLabel.current = null;
-    replacementFocusSourceIndex.current = null;
+    replacementFocusRow.current = null;
+    replacementFocusScheduled.current = false;
     setTriggerKind(
       originalPointer?.trigger.kind === 'double-click'
         ? 'double-click'
@@ -842,6 +1061,15 @@ export function MouseBindingsPage({ mouse, defaultMouse, onIntent }: Props) {
     setSelectedActionKey(originalAction ? actionKey(originalAction) : '');
     setGestureModifiers(originalGesture?.modifiers ?? []);
     setSelectedEffectKey(originalEffect ? effectKey(originalEffect) : '');
+    setSelectedGestureScopes(
+      originalGesture?.scopes ??
+        (scope
+          ? [scope]
+          : originalEffect &&
+              allowedGestureScopes(originalEffect, []).length === 1
+            ? allowedGestureScopes(originalEffect, [])
+            : []),
+    );
     setSelectedRemovals(new Set());
     setOperation({
       kind: 'candidate',
@@ -1040,15 +1268,7 @@ export function MouseBindingsPage({ mouse, defaultMouse, onIntent }: Props) {
     pointerCandidate !== null &&
     pointerCandidate.contexts.length > 0 &&
     isAllowedPointerBinding(pointerCandidate);
-  const effectChoices = useMemo(
-    () =>
-      operation?.kind === 'candidate' &&
-      operation.target === 'gesture' &&
-      operation.scope
-        ? gestureEffectChoices(operation.scope)
-        : [],
-    [operation],
-  );
+  const effectChoices = useMemo(() => gestureEffectChoices(), []);
 
   useEffect(() => {
     if (
@@ -1062,13 +1282,28 @@ export function MouseBindingsPage({ mouse, defaultMouse, onIntent }: Props) {
     operation?.kind === 'candidate' && operation.effect
       ? operation.effect
       : effectChoices.find(({ key }) => key === selectedEffectKey)?.effect;
+  const allowedScopes = useMemo(
+    () =>
+      selectedEffect
+        ? allowedGestureScopes(selectedEffect, gestureModifiers)
+        : [],
+    [selectedEffect, gestureModifiers],
+  );
+  useEffect(() => {
+    if (allowedScopes.length)
+      setSelectedGestureScopes((current) =>
+        current.filter((scope) => allowedScopes.includes(scope)),
+      );
+  }, [allowedScopes]);
   const gestureCandidate: GestureModifierBinding | null =
     operation?.kind === 'candidate' &&
     operation.target === 'gesture' &&
-    operation.scope &&
+    selectedGestureScopes.length > 0 &&
     selectedEffect
       ? {
-          scopes: [operation.scope],
+          scopes: SCOPES.flatMap(({ value }) =>
+            selectedGestureScopes.includes(value) ? [value] : [],
+          ),
           modifiers: gestureModifiers,
           effect: selectedEffect,
         }
@@ -1125,12 +1360,9 @@ export function MouseBindingsPage({ mouse, defaultMouse, onIntent }: Props) {
     gestureCandidate
       ? [
           ...mouse.gestureModifiers.flatMap((binding, sourceIndex) => {
-            if (sourceIndex !== operation.sourceIndex)
-              return [{ binding, sourceIndex }];
-            const remaining = operation.scope
-              ? withoutGestureScope(binding, operation.scope)
-              : binding;
-            return remaining ? [{ binding: remaining, sourceIndex }] : [];
+            return sourceIndex === operation.sourceIndex
+              ? []
+              : [{ binding, sourceIndex }];
           }),
           { binding: gestureCandidate, sourceIndex: null },
         ]
@@ -1161,6 +1393,10 @@ export function MouseBindingsPage({ mouse, defaultMouse, onIntent }: Props) {
           ]
         : [],
     ) ?? [];
+  const gestureCandidateRemovalChoices = gestureRemovalChoices(
+    gestureCandidateEntries,
+    gestureConflictRows,
+  );
   const remainingGestureEntries =
     operation?.kind === 'candidate' &&
     operation.target === 'gesture' &&
@@ -1168,10 +1404,12 @@ export function MouseBindingsPage({ mouse, defaultMouse, onIntent }: Props) {
       ? gestureCandidateEntries.flatMap(({ binding, sourceIndex }) => {
           if (sourceIndex === null || !selectedRemovals.has(sourceIndex))
             return [{ binding, sourceIndex }];
-          const remaining =
-            operation?.kind === 'candidate' && operation.scope
-              ? withoutGestureScope(binding, operation.scope)
-              : binding;
+          const removal = gestureCandidateRemovalChoices.find(
+            (choice) => choice.sourceIndex === sourceIndex,
+          );
+          const remaining = removal
+            ? withoutGestureScopes(binding, new Set(removal.scopes))
+            : binding;
           return remaining ? [{ binding: remaining, sourceIndex }] : [];
         })
       : [];
@@ -1223,14 +1461,42 @@ export function MouseBindingsPage({ mouse, defaultMouse, onIntent }: Props) {
     operation?.kind === 'delete' && operation.target === 'gesture'
       ? (operation.remaining as readonly GestureEntry[])
       : null;
+  const gestureDeleteInitialInspection = gestureDeleteState
+    ? inspectMouseBindings(
+        mouse.bindings,
+        gestureDeleteState.map(({ binding }) => binding),
+      )
+    : null;
+  const gestureDeleteConflictRows: readonly GestureConflictRow[] =
+    gestureDeleteInitialInspection?.conflicts.flatMap((conflict) =>
+      conflict.kind === 'gesture'
+        ? [
+            {
+              conflict,
+              indices: conflict.gestureModifiers.flatMap((index) => {
+                const entry = gestureDeleteState?.[index];
+                return entry?.sourceIndex === null || !entry
+                  ? []
+                  : [entry.sourceIndex];
+              }),
+            },
+          ]
+        : [],
+    ) ?? [];
+  const gestureDeleteRemovalChoices = gestureRemovalChoices(
+    gestureDeleteState ?? [],
+    gestureDeleteConflictRows,
+  );
   const gestureDeleteEntries = gestureDeleteState?.flatMap(
     ({ binding, sourceIndex }) => {
       if (sourceIndex === null || !deleteModifiers.has(sourceIndex))
         return [{ binding, sourceIndex }];
-      const remaining =
-        operation?.kind === 'delete' && operation.scope
-          ? withoutGestureScope(binding, operation.scope)
-          : binding;
+      const removal = gestureDeleteRemovalChoices.find(
+        (choice) => choice.sourceIndex === sourceIndex,
+      );
+      const remaining = removal
+        ? withoutGestureScopes(binding, new Set(removal.scopes))
+        : binding;
       return remaining ? [{ binding: remaining, sourceIndex }] : [];
     },
   );
@@ -1239,12 +1505,6 @@ export function MouseBindingsPage({ mouse, defaultMouse, onIntent }: Props) {
   );
   const gestureDeleteInspection = gestureDeleteBindings
     ? inspectMouseBindings(mouse.bindings, gestureDeleteBindings)
-    : null;
-  const gestureDeleteInitialInspection = gestureDeleteState
-    ? inspectMouseBindings(
-        mouse.bindings,
-        gestureDeleteState.map(({ binding }) => binding),
-      )
     : null;
 
   const pointerRowLabel = (binding: PointerBinding) =>
@@ -1338,12 +1598,15 @@ export function MouseBindingsPage({ mouse, defaultMouse, onIntent }: Props) {
             return binding ? [binding] : [];
           })
         : remainingPointerEntries.map(({ binding }) => binding);
-    replacementFocusLabel.current = `${pointerRowLabel(pointerCandidate)}を編集`;
-    if (operation?.kind === 'candidate' && operation.target === 'pointer')
-      replacementFocusSourceIndex.current = bindings.findIndex(
-        (binding) => binding === pointerCandidate,
-      );
-    childOpener.current = null;
+    if (operation?.kind === 'candidate' && operation.target === 'pointer') {
+      replacementFocusRow.current = {
+        kind: operation.context === 'active-gesture' ? 'press' : 'pointer',
+        index: bindings.findIndex((binding) => binding === pointerCandidate),
+        label: `${pointerRowLabel(pointerCandidate)}を編集`,
+      };
+      replacementFocusScheduled.current = true;
+      childOpener.current = null;
+    }
     onIntent({ type: 'update-mouse', patch: { bindings } });
     closeOperation();
   };
@@ -1357,17 +1620,13 @@ export function MouseBindingsPage({ mouse, defaultMouse, onIntent }: Props) {
     if (
       (operation?.kind === 'candidate' &&
         operation.mode === 'add' &&
-        mouse.gestureModifiers.some(
-          (binding) =>
-            operation.scope !== null &&
-            binding.scopes.includes(operation.scope) &&
-            sameGestureAtScope(binding, gestureCandidate, operation.scope),
+        mouse.gestureModifiers.some((binding) =>
+          sameGestureBinding(binding, gestureCandidate),
         )) ||
       (operation?.kind === 'candidate' &&
         operation.mode === 'replace' &&
         original &&
-        operation.scope !== null &&
-        sameGestureAtScope(original, gestureCandidate, operation.scope))
+        sameGestureBinding(original, gestureCandidate))
     ) {
       closeOperation();
       return;
@@ -1377,15 +1636,37 @@ export function MouseBindingsPage({ mouse, defaultMouse, onIntent }: Props) {
       remainingGestureInspection.unsupportedGestureModifiers.length
     )
       return;
-    if (
+    const candidateEntry = remainingGestureEntries.find(
+      ({ sourceIndex }) => sourceIndex === null,
+    );
+    const remainingBySource = new Map(
+      remainingGestureEntries.flatMap(({ binding, sourceIndex }) =>
+        sourceIndex === null ? [] : [[sourceIndex, binding] as const],
+      ),
+    );
+    const bindings =
       operation?.kind === 'candidate' &&
       operation.mode === 'replace' &&
-      operation.scope
-    )
-      replacementFocusLabel.current = `${scopeLabel(operation.scope)}の${gestureEffectLabel(gestureCandidate.effect)}の${modifierLabel(gestureCandidate.modifiers)}を置換`;
+      operation.sourceIndex !== null
+        ? mouse.gestureModifiers.flatMap((_, sourceIndex) => {
+            if (sourceIndex === operation.sourceIndex)
+              return candidateEntry ? [candidateEntry.binding] : [];
+            const binding = remainingBySource.get(sourceIndex);
+            return binding ? [binding] : [];
+          })
+        : remainingGestureBindings;
+    if (operation?.kind === 'candidate' && operation.mode === 'replace') {
+      replacementFocusRow.current = {
+        kind: 'gesture',
+        index: bindings.findIndex((binding) => binding === gestureCandidate),
+        label: `${gestureEffectLabel(gestureCandidate.effect)}の${modifierLabel(gestureCandidate.modifiers)}を編集`,
+      };
+      replacementFocusScheduled.current = true;
+      childOpener.current = null;
+    }
     onIntent({
       type: 'update-mouse',
-      patch: { gestureModifiers: remainingGestureBindings },
+      patch: { gestureModifiers: bindings },
     });
     closeOperation();
   };
@@ -1437,12 +1718,10 @@ export function MouseBindingsPage({ mouse, defaultMouse, onIntent }: Props) {
       remaining,
     });
   };
-  const deleteGesture = (sourceIndex: number, scope: GestureModifierScope) => {
-    const remaining = mouse.gestureModifiers.flatMap((binding, index) => {
-      if (index !== sourceIndex) return [{ binding, sourceIndex: index }];
-      const updated = withoutGestureScope(binding, scope);
-      return updated ? [{ binding: updated, sourceIndex: index }] : [];
-    });
+  const deleteGesture = (sourceIndex: number) => {
+    const remaining = mouse.gestureModifiers.flatMap((binding, index) =>
+      index === sourceIndex ? [] : [{ binding, sourceIndex: index }],
+    );
     const inspection = inspectMouseBindings(
       mouse.bindings,
       remaining.map(({ binding }) => binding),
@@ -1463,7 +1742,7 @@ export function MouseBindingsPage({ mouse, defaultMouse, onIntent }: Props) {
       kind: 'delete',
       target: 'gesture',
       context: null,
-      scope,
+      scope: null,
       sourceIndex,
       remaining,
     });
@@ -1471,22 +1750,7 @@ export function MouseBindingsPage({ mouse, defaultMouse, onIntent }: Props) {
 
   const pointerDeleteConflicts =
     pointerDeleteInitialInspection?.conflicts.filter(isPointerConflict) ?? [];
-  const gestureDeleteConflicts =
-    gestureDeleteInitialInspection?.conflicts.flatMap((conflict) =>
-      conflict.kind === 'gesture'
-        ? [
-            {
-              conflict,
-              indices: conflict.gestureModifiers.flatMap((index) => {
-                const entry = gestureDeleteEntries?.[index];
-                return entry?.sourceIndex === null || !entry
-                  ? []
-                  : [entry.sourceIndex];
-              }),
-            },
-          ]
-        : [],
-    ) ?? [];
+  const gestureDeleteConflicts = gestureDeleteConflictRows;
   const hasPointerDeleteConflict =
     (pointerDeleteInspection?.conflicts.length ?? 0) > 0;
   const hasGestureDeleteConflict =
@@ -1531,28 +1795,17 @@ export function MouseBindingsPage({ mouse, defaultMouse, onIntent }: Props) {
           </strong>
         </section>
       ))}
-      {choices.map(({ sourceIndex, label }) => (
-        <label className="mouse-binding-conflict-row" key={sourceIndex}>
-          <input
-            type="checkbox"
-            checked={checked.has(sourceIndex)}
-            onChange={() => onToggle(sourceIndex)}
-          />
-          <span>{label}</span>
-        </label>
-      ))}
+      <ConflictChoices
+        choices={choices}
+        checked={checked}
+        onToggle={onToggle}
+      />
     </div>
   );
 
   const renderGestureConflicts = (
-    entries: readonly GestureEntry[],
-    conflicts: readonly Readonly<{
-      conflict: Extract<
-        (typeof gestureConflictRows)[number]['conflict'],
-        { kind: 'gesture' }
-      >;
-      indices: readonly number[];
-    }>[],
+    conflicts: readonly GestureConflictRow[],
+    choices: readonly GestureRemovalChoice[],
     checked: ReadonlySet<number>,
     onToggle: (sourceIndex: number) => void,
   ) => (
@@ -1565,32 +1818,13 @@ export function MouseBindingsPage({ mouse, defaultMouse, onIntent }: Props) {
           <strong>
             {gestureConflictDescription(conflict)}に競合があります
           </strong>
-          {indices.map((index) => {
-            const entry = entries.find(
-              ({ sourceIndex }) => sourceIndex === index,
-            );
-            if (!entry || entry.sourceIndex === null) return null;
-            const { binding } = entry;
-            return (
-              <label
-                className="mouse-binding-conflict-row"
-                key={`${conflictIndex}-${index}`}
-              >
-                <input
-                  type="checkbox"
-                  checked={checked.has(index)}
-                  onChange={() => onToggle(index)}
-                />
-                <span>
-                  この割当を削除する: {gestureEffectLabel(binding.effect)}（
-                  {scopeLabel(conflict.scope)}・
-                  {modifierLabel(binding.modifiers)}）
-                </span>
-              </label>
-            );
-          })}
         </section>
       ))}
+      <ConflictChoices
+        choices={choices}
+        checked={checked}
+        onToggle={onToggle}
+      />
     </div>
   );
 
@@ -1603,8 +1837,8 @@ export function MouseBindingsPage({ mouse, defaultMouse, onIntent }: Props) {
           ? operation.action
             ? pointerActionLabel(operation.action)
             : '操作を追加'
-          : operation.effect && operation.scope
-            ? `${scopeLabel(operation.scope)}: ${gestureEffectLabel(operation.effect)}`
+          : operation.effect
+            ? gestureEffectLabel(operation.effect)
             : '効果を追加';
   const pointerCandidateIsNoop =
     operation?.kind === 'candidate' &&
@@ -1648,288 +1882,192 @@ export function MouseBindingsPage({ mouse, defaultMouse, onIntent }: Props) {
   const pointerDefaultsAreCurrent =
     JSON.stringify(normalizePointerBindings(mouse.bindings)) ===
     JSON.stringify(normalizePointerBindings(defaultMouse.bindings));
-  const integratePointer = (
+  const integrateAssignment = (
+    target: 'pointer' | 'gesture',
     sourceIndex: number,
     previousSourceIndex: number,
   ) => {
-    const current = mouse.bindings[sourceIndex];
-    const previous = mouse.bindings[previousSourceIndex];
-    if (!current || !previous) return;
-    const contexts = new Set([...current.contexts, ...previous.contexts]);
-    const mergedContexts = CONTEXTS.filter(({ value }) =>
-      contexts.has(value),
-    ).map(({ value }) => value);
-    replacementFocusLabel.current = `${pointerRowLabel({ ...previous, contexts: mergedContexts })}を編集`;
-    replacementFocusSourceIndex.current = previousSourceIndex;
+    if (target === 'pointer') {
+      const result = mergeAssignmentRows(
+        mouse.bindings,
+        sourceIndex,
+        previousSourceIndex,
+        (binding) => binding.contexts,
+        CONTEXTS.map(({ value }) => value),
+        (previous, contexts) => ({ ...previous, contexts }),
+      );
+      if (!result) return;
+      replacementFocusRow.current = {
+        kind: result.merged.trigger.kind === 'press' ? 'press' : 'pointer',
+        index: result.targetIndex,
+        label: `${pointerRowLabel(result.merged)}を編集`,
+      };
+      onIntent({
+        type: 'update-mouse',
+        patch: { bindings: result.rows },
+      });
+      return;
+    }
+    const result = mergeAssignmentRows(
+      mouse.gestureModifiers,
+      sourceIndex,
+      previousSourceIndex,
+      (binding) => binding.scopes,
+      SCOPES.map(({ value }) => value),
+      (previous, scopes) => ({ ...previous, scopes }),
+    );
+    if (!result) return;
+    replacementFocusRow.current = {
+      kind: 'gesture',
+      index: result.targetIndex,
+      label: `${gestureEffectLabel(result.merged.effect)}の${modifierLabel(result.merged.modifiers)}を編集`,
+    };
     onIntent({
       type: 'update-mouse',
-      patch: {
-        bindings: mouse.bindings.flatMap((binding, index) => {
-          if (index === sourceIndex) return [];
-          return [
-            index === previousSourceIndex
-              ? { ...binding, contexts: mergedContexts }
-              : binding,
-          ];
-        }),
-      },
+      patch: { gestureModifiers: result.rows },
     });
-    requestAnimationFrame(() =>
-      page.current
-        ?.querySelector<HTMLButtonElement>(
-          `[data-binding-index="${previousSourceIndex}"] button[aria-label$="を編集"]`,
-        )
-        ?.focus(),
-    );
   };
   const pointerTable = (table: (typeof POINTER_TABLES)[number]) => {
     const tableContexts = table.groups.flatMap((group) => group.contexts);
-    const groups = pointerGroups.flatMap((group) => {
+    const columns: AssignmentColumn[] = tableContexts.map((context) => ({
+      key: context,
+      value: context,
+      shortLabel: POINTER_CONTEXT_HEADERS[context],
+      accessibleName: contextLabel(context),
+    }));
+    const groups: AssignmentTableGroup[] = pointerGroups.flatMap((group) => {
       const entries = group.entries.filter(({ binding }) =>
         binding.contexts.some((context) =>
           tableContexts.includes(context as EditablePointerContext),
         ),
       );
-      return entries.length ? [{ ...group, entries }] : [];
+      if (!entries.length) return [];
+      const rows: AssignmentTableRow[] = entries.map(
+        ({ binding, sourceIndex }, rowIndex) => {
+          const otherTable = POINTER_TABLES.find(
+            (candidate) =>
+              candidate.key !== table.key &&
+              binding.contexts.some((context) =>
+                candidate.groups.some((candidateGroup) =>
+                  candidateGroup.contexts.includes(
+                    context as EditablePointerContext,
+                  ),
+                ),
+              ),
+          );
+          const previous = entries[rowIndex - 1];
+          const canIntegrate =
+            previous !== undefined &&
+            pointerInputActionKey(previous.binding) ===
+              pointerInputActionKey(binding);
+          const actions: AssignmentTableAction[] = [
+            {
+              key: 'edit',
+              label: '編集',
+              accessibleName: `${pointerRowLabel(binding)}を編集`,
+              disabled: operation !== null,
+              onClick: () =>
+                openCandidate(
+                  'pointer',
+                  'replace',
+                  sourceIndex,
+                  null,
+                  null,
+                  binding.action.kind === 'zoom'
+                    ? { kind: 'zoom', axis: binding.action.axis }
+                    : binding.action,
+                ),
+            },
+            {
+              key: 'delete',
+              label: '削除',
+              accessibleName: `${pointerRowLabel(binding)}を削除`,
+              disabled: operation !== null,
+              onClick: () => deletePointer(sourceIndex),
+            },
+          ];
+          if (canIntegrate && previous)
+            actions.push({
+              key: 'integrate',
+              label: '統合',
+              accessibleName: `${pointerRowLabel(binding)}を上の行と統合`,
+              disabled: operation !== null,
+              onClick: () =>
+                integrateAssignment(
+                  'pointer',
+                  sourceIndex,
+                  previous.sourceIndex,
+                ),
+            });
+          return {
+            index: sourceIndex,
+            input: pointerInputLabel(binding),
+            summary: tableContexts
+              .filter((context) => binding.contexts.includes(context))
+              .map(contextLabel),
+            ...(otherTable ? { note: `（${otherTable.title}でも使う）` } : {}),
+            states: tableContexts.map((context) => {
+              const used = binding.contexts.includes(context);
+              const allowed = isAllowedPointerBinding({
+                ...binding,
+                contexts: [context],
+              });
+              return {
+                columnKey: context,
+                state: used ? 'used' : allowed ? 'available' : 'unavailable',
+              };
+            }),
+            actions,
+          };
+        },
+      );
+      return [
+        {
+          key: group.key,
+          heading: pointerActionLabel(group.action),
+          rows,
+          addAction: {
+            key: 'add',
+            label: '追加',
+            accessibleName: `${pointerActionLabel(group.action)}の入力を追加`,
+            disabled: operation !== null,
+            onClick: () =>
+              openCandidate(
+                'pointer',
+                'add',
+                null,
+                null,
+                null,
+                group.action.kind === 'zoom'
+                  ? { kind: 'zoom', axis: group.action.axis }
+                  : group.action,
+              ),
+          },
+        },
+      ];
     });
     return (
-      <section className="mouse-binding-table-section" key={table.key}>
-        <h4>{table.title}</h4>
-        <div className="mouse-binding-table-wrap">
-          <table
-            className={`mouse-binding-table mouse-binding-table--${table.key}`}
-            aria-label={table.ariaLabel}
-          >
-            <colgroup>
-              <col />
-              <col />
-              {tableContexts.map((context) => (
-                <col
-                  key={context}
-                  data-place-column="true"
-                  data-context={context}
-                />
-              ))}
-              <col />
-              <col />
-            </colgroup>
-            <thead>
-              {table.key === 'surface' ? (
-                <>
-                  <tr>
-                    <th rowSpan={2} scope="col">
-                      操作
-                    </th>
-                    <th rowSpan={2} scope="col">
-                      入力
-                    </th>
-                    {table.groups.map((group) => (
-                      <th
-                        key={group.title}
-                        scope="colgroup"
-                        colSpan={group.contexts.length}
-                      >
-                        {group.title}
-                      </th>
-                    ))}
-                    <th rowSpan={2} scope="col">
-                      編集・削除
-                    </th>
-                    <th rowSpan={2} scope="col">
-                      追加
-                    </th>
-                  </tr>
-                  <tr>
-                    {table.groups.flatMap((group) =>
-                      group.contexts.map((context) => (
-                        <th
-                          key={context}
-                          data-place="true"
-                          data-context={context}
-                          scope="col"
-                          aria-label={contextLabel(context)}
-                          title={contextLabel(context)}
-                        >
-                          {POINTER_CONTEXT_HEADERS[context]}
-                        </th>
-                      )),
-                    )}
-                  </tr>
-                </>
-              ) : (
-                <tr>
-                  <th scope="col">操作</th>
-                  <th scope="col">入力</th>
-                  {tableContexts.map((context) => (
-                    <th
-                      key={context}
-                      data-place="true"
-                      data-context={context}
-                      scope="col"
-                      aria-label={contextLabel(context)}
-                      title={contextLabel(context)}
-                    >
-                      {POINTER_CONTEXT_HEADERS[context]}
-                    </th>
-                  ))}
-                  <th scope="col">編集・削除</th>
-                  <th scope="col">追加</th>
-                </tr>
-              )}
-            </thead>
-            {groups.map(({ key, action, entries }) => (
-              <tbody key={key} data-action={key}>
-                {entries.map(({ binding, sourceIndex }, rowIndex) => {
-                  const selectedContextsInTable = binding.contexts.filter(
-                    (context) =>
-                      tableContexts.includes(context as EditablePointerContext),
-                  );
-                  const otherTable = POINTER_TABLES.find(
-                    (candidate) =>
-                      candidate.key !== table.key &&
-                      binding.contexts.some((context) =>
-                        candidate.groups.some((group) =>
-                          group.contexts.includes(
-                            context as EditablePointerContext,
-                          ),
-                        ),
-                      ),
-                  );
-                  const previous = entries[rowIndex - 1];
-                  const canIntegrate =
-                    previous !== undefined &&
-                    pointerInputActionKey(previous.binding) ===
-                      pointerInputActionKey(binding);
-                  return (
-                    <tr key={sourceIndex} data-binding-index={sourceIndex}>
-                      {rowIndex === 0 && (
-                        <th scope="rowgroup" rowSpan={entries.length}>
-                          {pointerActionLabel(action)}
-                        </th>
-                      )}
-                      <td className="mouse-binding-input-cell">
-                        <span>{pointerInputLabel(binding)}</span>
-                        <span className="mouse-binding-places-summary">
-                          {selectedContextsInTable.map(contextLabel).join('、')}
-                        </span>
-                        {otherTable && (
-                          <span className="mouse-binding-other-table">
-                            （{otherTable.title}でも使う）
-                          </span>
-                        )}
-                      </td>
-                      {tableContexts.map((context) => {
-                        const used = binding.contexts.includes(context);
-                        const allowed = isAllowedPointerBinding({
-                          ...binding,
-                          contexts: [context],
-                        });
-                        return (
-                          <td
-                            key={context}
-                            data-place="true"
-                            data-context={context}
-                            data-state={
-                              used
-                                ? 'used'
-                                : allowed
-                                  ? 'available'
-                                  : 'unavailable'
-                            }
-                            aria-hidden={!used && !allowed ? true : undefined}
-                          >
-                            {used && (
-                              <>
-                                <span aria-hidden="true">●</span>
-                                <span className="visually-hidden">
-                                  {contextLabel(context)}
-                                </span>
-                              </>
-                            )}
-                          </td>
-                        );
-                      })}
-                      <td className="mouse-binding-action-cell">
-                        <div className="mouse-binding-row-actions">
-                          <button
-                            type="button"
-                            disabled={operation !== null}
-                            aria-label={`${pointerRowLabel(binding)}を編集`}
-                            onClick={() =>
-                              openCandidate(
-                                'pointer',
-                                'replace',
-                                sourceIndex,
-                                null,
-                                null,
-                                binding.action.kind === 'zoom'
-                                  ? { kind: 'zoom', axis: binding.action.axis }
-                                  : binding.action,
-                              )
-                            }
-                          >
-                            編集
-                          </button>
-                          <button
-                            type="button"
-                            disabled={operation !== null}
-                            aria-label={`${pointerRowLabel(binding)}を削除`}
-                            onClick={() => deletePointer(sourceIndex)}
-                          >
-                            削除
-                          </button>
-                          {canIntegrate && previous && (
-                            <button
-                              type="button"
-                              disabled={operation !== null}
-                              aria-label={`${pointerRowLabel(binding)}を上の行と統合`}
-                              onClick={() =>
-                                integratePointer(
-                                  sourceIndex,
-                                  previous.sourceIndex!,
-                                )
-                              }
-                            >
-                              統合
-                            </button>
-                          )}
-                        </div>
-                      </td>
-                      {rowIndex === 0 && (
-                        <td
-                          className="mouse-binding-add-cell"
-                          rowSpan={entries.length}
-                        >
-                          <button
-                            type="button"
-                            disabled={operation !== null}
-                            aria-label={`${pointerActionLabel(action)}の入力を追加`}
-                            onClick={() =>
-                              openCandidate(
-                                'pointer',
-                                'add',
-                                null,
-                                null,
-                                null,
-                                action.kind === 'zoom'
-                                  ? { kind: 'zoom', axis: action.axis }
-                                  : action,
-                              )
-                            }
-                          >
-                            追加
-                          </button>
-                        </td>
-                      )}
-                    </tr>
-                  );
-                })}
-              </tbody>
-            ))}
-          </table>
-        </div>
-        {groups.length === 0 && <p>割当はありません。</p>}
-      </section>
+      <AssignmentTable
+        key={table.key}
+        title={table.title}
+        ariaLabel={table.ariaLabel}
+        className={`mouse-binding-table--${table.key}`}
+        firstHeading="操作"
+        secondHeading="入力"
+        columns={columns}
+        {...(table.key === 'surface'
+          ? {
+              columnGroups: table.groups.map(({ title, contexts }) => ({
+                heading: title,
+                columnKeys: contexts,
+              })),
+            }
+          : {})}
+        cellKind="place"
+        groups={groups}
+        groupAttribute="data-action"
+        emptyMessage="割当はありません。"
+      />
     );
   };
   const gestureCandidateIsNoop =
@@ -1937,19 +2075,170 @@ export function MouseBindingsPage({ mouse, defaultMouse, onIntent }: Props) {
     operation.target === 'gesture' &&
     gestureCandidate !== null &&
     (operation.mode === 'add'
-      ? mouse.gestureModifiers.some(
-          (binding) =>
-            operation.scope !== null &&
-            binding.scopes.includes(operation.scope) &&
-            sameGestureAtScope(binding, gestureCandidate, operation.scope),
+      ? mouse.gestureModifiers.some((binding) =>
+          sameGestureBinding(binding, gestureCandidate),
         )
       : mouse.gestureModifiers[operation.sourceIndex ?? -1] !== undefined &&
-        operation.scope !== null &&
-        sameGestureAtScope(
+        sameGestureBinding(
           mouse.gestureModifiers[operation.sourceIndex ?? -1]!,
           gestureCandidate,
-          operation.scope,
         ));
+  const gestureCandidateHasDuplicate =
+    operation?.kind === 'candidate' &&
+    operation.target === 'gesture' &&
+    gestureCandidate !== null &&
+    mouse.gestureModifiers.some(
+      (binding, index) =>
+        index !== operation.sourceIndex &&
+        sameGestureEffectModifiers(binding, gestureCandidate),
+    );
+  const gestureCandidateAllowed =
+    gestureCandidate !== null &&
+    gestureCandidate.scopes.every((scope) => allowedScopes.includes(scope)) &&
+    isAllowedGestureModifierBinding(gestureCandidate);
+  const gestureDefaultsAreCurrent =
+    JSON.stringify(normalizeGestureModifierBindings(mouse.gestureModifiers)) ===
+    JSON.stringify(
+      normalizeGestureModifierBindings(defaultMouse.gestureModifiers),
+    );
+  const gestureGroups: {
+    key: string;
+    effect: GestureModifierEffect;
+    entries: IndexedGestureEntry[];
+  }[] = [];
+  for (const entry of sortedGestureRows(mouse.gestureModifiers)) {
+    const key = effectKey(entry.binding.effect);
+    const group = gestureGroups.find((candidate) => candidate.key === key);
+    if (group) group.entries.push(entry);
+    else
+      gestureGroups.push({
+        key,
+        effect: entry.binding.effect,
+        entries: [entry],
+      });
+  }
+  const gestureTable = (table: (typeof GESTURE_TABLES)[number]) => {
+    const columns: AssignmentColumn[] = table.columns.map(
+      ({ value, shortLabel }) => ({
+        key: value,
+        value,
+        shortLabel,
+        accessibleName: scopeLabel(value),
+      }),
+    );
+    const tableScopes = table.columns.map(({ value }) => value);
+    const groups: AssignmentTableGroup[] = gestureGroups.flatMap((group) => {
+      const entries = group.entries.filter(({ binding }) =>
+        binding.scopes.some((scope) => tableScopes.includes(scope)),
+      );
+      if (!entries.length) return [];
+      const rows: AssignmentTableRow[] = entries.map(
+        ({ binding, sourceIndex }, rowIndex) => {
+          const previous = entries[rowIndex - 1];
+          const canIntegrate =
+            previous !== undefined &&
+            sameGestureEffectModifiers(previous.binding, binding);
+          const label = `${gestureEffectLabel(group.effect)}の${modifierLabel(binding.modifiers)}`;
+          const actions: AssignmentTableAction[] = [
+            {
+              key: 'edit',
+              label: '編集',
+              accessibleName: `${label}を編集`,
+              disabled: operation !== null,
+              onClick: () =>
+                openCandidate(
+                  'gesture',
+                  'replace',
+                  sourceIndex,
+                  null,
+                  null,
+                  null,
+                  group.effect,
+                ),
+            },
+            {
+              key: 'delete',
+              label: '削除',
+              accessibleName: `${label}を削除`,
+              disabled: operation !== null,
+              onClick: () => deleteGesture(sourceIndex),
+            },
+          ];
+          if (canIntegrate && previous)
+            actions.push({
+              key: 'integrate',
+              label: '統合',
+              accessibleName: `${label}を上の行と統合`,
+              disabled: operation !== null,
+              onClick: () =>
+                integrateAssignment(
+                  'gesture',
+                  sourceIndex,
+                  previous.sourceIndex,
+                ),
+            });
+          const allowedScopes = allowedGestureScopes(
+            binding.effect,
+            binding.modifiers,
+          );
+          return {
+            index: sourceIndex,
+            input: modifierLabel(binding.modifiers),
+            summary: table.columns
+              .filter(({ value }) => binding.scopes.includes(value))
+              .map(({ value }) => scopeLabel(value)),
+            states: table.columns.map(({ value }) => ({
+              columnKey: value,
+              state: binding.scopes.includes(value)
+                ? 'used'
+                : allowedScopes.includes(value)
+                  ? 'available'
+                  : 'unavailable',
+            })),
+            actions,
+          };
+        },
+      );
+      return [
+        {
+          key: group.key,
+          heading: gestureEffectLabel(group.effect),
+          rows,
+          addAction: {
+            key: 'add',
+            label: '追加',
+            accessibleName: `${gestureEffectLabel(group.effect)}の修飾キーを追加`,
+            disabled: operation !== null,
+            onClick: () =>
+              openCandidate(
+                'gesture',
+                'add',
+                null,
+                null,
+                null,
+                null,
+                group.effect,
+              ),
+          },
+        },
+      ];
+    });
+    return (
+      <AssignmentTable
+        key={table.key}
+        title={table.title}
+        ariaLabel={table.ariaLabel}
+        className={`mouse-binding-table--gesture mouse-binding-table--${table.key}`}
+        firstHeading="効果"
+        secondHeading="修飾キー"
+        columns={columns}
+        cellKind="scope"
+        groups={groups}
+        groupAttribute="data-effect"
+        emptyMessage="割当はありません。"
+      />
+    );
+  };
 
   return (
     <div ref={page} className="mouse-bindings-page" aria-label="割当">
@@ -1958,11 +2247,7 @@ export function MouseBindingsPage({ mouse, defaultMouse, onIntent }: Props) {
         <p className="mouse-setting-description">
           印のある場所で、その入力が操作を始めます。
         </p>
-        <div
-          ref={pointerList}
-          className="mouse-binding-start-lists"
-          tabIndex={-1}
-        >
+        <div ref={pointerList} className="mouse-binding-lists" tabIndex={-1}>
           {POINTER_TABLES.map(pointerTable)}
         </div>
         <footer className="mouse-binding-section-actions">
@@ -2036,7 +2321,11 @@ export function MouseBindingsPage({ mouse, defaultMouse, onIntent }: Props) {
                           disabled={operation !== null}
                           aria-label={`${pointerRowLabel(binding)}を上の行と統合`}
                           onClick={() =>
-                            integratePointer(sourceIndex, previous.sourceIndex!)
+                            integrateAssignment(
+                              'pointer',
+                              sourceIndex,
+                              previous.sourceIndex,
+                            )
                           }
                         >
                           統合
@@ -2078,7 +2367,7 @@ export function MouseBindingsPage({ mouse, defaultMouse, onIntent }: Props) {
         </section>
         <button
           ref={restoreBindingsButton}
-          className="mouse-binding-start-restore"
+          className="mouse-binding-restore"
           type="button"
           disabled={operation !== null || pointerDefaultsAreCurrent}
           aria-label="開始割当を既定に戻す"
@@ -2090,166 +2379,31 @@ export function MouseBindingsPage({ mouse, defaultMouse, onIntent }: Props) {
       <section className="mouse-settings-section">
         <h3>操作中の補助割当</h3>
         <p className="mouse-setting-description">
-          ジェスチャ中に補助キーを押すと、選んだ効果を一時的に適用します。
+          ジェスチャ中に補助キーを押すと、選んだ効果を一時的に適用します。印のある操作の間だけ働きます。
         </p>
-        {SCOPES.map(({ value: scope, label }) => {
-          const rows = sortedGestureRows(mouse.gestureModifiers, scope).filter(
-            ({ binding }) => binding.scopes.includes(scope),
-          );
-          const effectGroups: {
-            effect: GestureModifierEffect;
-            entries: GestureEntry[];
-          }[] = [];
-          for (const entry of rows) {
-            const group = effectGroups.find(
-              (candidate) =>
-                effectKey(candidate.effect) === effectKey(entry.binding.effect),
-            );
-            if (group) group.entries.push(entry);
-            else
-              effectGroups.push({
-                effect: entry.binding.effect,
-                entries: [entry],
-              });
-          }
-          const defaults = defaultMouse.gestureModifiers.filter((binding) =>
-            binding.scopes.includes(scope),
-          );
-          return (
-            <section className="mouse-gesture-scope" key={scope}>
-              <h4>{label}</h4>
-              <div
-                className="mouse-binding-list"
-                aria-label={`${label}の補助割当`}
-              >
-                {effectGroups.length ? (
-                  effectGroups.map(({ effect, entries }) => (
-                    <section
-                      className="mouse-binding-row"
-                      key={effectKey(effect)}
-                    >
-                      <strong>{gestureEffectLabel(effect)}</strong>
-                      <div className="mouse-binding-bindings">
-                        {entries.map(({ binding, sourceIndex }) =>
-                          sourceIndex === null ? null : (
-                            <div
-                              className="mouse-binding-binding"
-                              key={sourceIndex}
-                            >
-                              <span>{modifierLabel(binding.modifiers)}</span>
-                              <button
-                                type="button"
-                                disabled={operation !== null}
-                                aria-label={`${label}の${gestureEffectLabel(effect)}の${modifierLabel(binding.modifiers)}を置換`}
-                                onClick={() =>
-                                  openCandidate(
-                                    'gesture',
-                                    'replace',
-                                    sourceIndex,
-                                    null,
-                                    scope,
-                                    null,
-                                    effect,
-                                  )
-                                }
-                              >
-                                置換
-                              </button>
-                              <button
-                                type="button"
-                                disabled={operation !== null}
-                                aria-label={`${label}の${gestureEffectLabel(effect)}の${modifierLabel(binding.modifiers)}を削除`}
-                                onClick={() =>
-                                  deleteGesture(sourceIndex, scope)
-                                }
-                              >
-                                削除
-                              </button>
-                            </div>
-                          ),
-                        )}
-                      </div>
-                      <div className="mouse-binding-row-actions">
-                        <button
-                          type="button"
-                          disabled={operation !== null}
-                          aria-label={`${label}の${gestureEffectLabel(effect)}の修飾キーを追加`}
-                          onClick={() =>
-                            openCandidate(
-                              'gesture',
-                              'add',
-                              null,
-                              null,
-                              scope,
-                              null,
-                              effect,
-                            )
-                          }
-                        >
-                          追加
-                        </button>
-                      </div>
-                    </section>
-                  ))
-                ) : (
-                  <p>割当はありません。</p>
-                )}
-              </div>
-              <footer className="mouse-binding-section-actions">
-                <button
-                  type="button"
-                  disabled={operation !== null}
-                  aria-label={`${label}に効果を追加`}
-                  onClick={() =>
-                    openCandidate('gesture', 'add', null, null, scope)
-                  }
-                >
-                  効果を追加
-                </button>
-                <button
-                  type="button"
-                  disabled={
-                    operation !== null ||
-                    JSON.stringify(
-                      normalizeGestureModifierBindings(
-                        rows.map(({ binding }) =>
-                          gestureBindingAtScope(binding, scope),
-                        ),
-                      ),
-                    ) ===
-                      JSON.stringify(
-                        normalizeGestureModifierBindings(
-                          sortedGestureRows(defaults, scope).map(
-                            ({ binding }) =>
-                              gestureBindingAtScope(binding, scope),
-                          ),
-                        ),
-                      )
-                  }
-                  aria-label={`${label}の補助割当を既定に戻す`}
-                  onClick={() =>
-                    onIntent({
-                      type: 'update-mouse',
-                      patch: {
-                        gestureModifiers: [
-                          ...mouse.gestureModifiers.flatMap((binding) => {
-                            const updated = withoutGestureScope(binding, scope);
-                            return updated ? [updated] : [];
-                          }),
-                          ...defaults.map((binding) =>
-                            gestureBindingAtScope(binding, scope),
-                          ),
-                        ],
-                      },
-                    })
-                  }
-                >
-                  既定に戻す
-                </button>
-              </footer>
-            </section>
-          );
-        })}
+        <div className="mouse-binding-lists">
+          {GESTURE_TABLES.map(gestureTable)}
+        </div>
+        <footer className="mouse-binding-section-actions">
+          <button
+            type="button"
+            disabled={operation !== null}
+            aria-label="補助割当に効果を追加"
+            onClick={() => openCandidate('gesture', 'add', null, null, null)}
+          >
+            効果を追加
+          </button>
+        </footer>
+        <button
+          ref={restoreGestureButton}
+          className="mouse-binding-restore"
+          type="button"
+          disabled={operation !== null || gestureDefaultsAreCurrent}
+          aria-label="補助割当を既定に戻す"
+          onClick={() => setRestoreGestureOpen(true)}
+        >
+          既定に戻す
+        </button>
       </section>
       <dialog
         ref={childDialog}
@@ -2419,48 +2573,24 @@ export function MouseBindingsPage({ mouse, defaultMouse, onIntent }: Props) {
                       onChange={setPointerModifiers}
                     />
                     {!pointerIsPress && (
-                      <fieldset className="mouse-binding-contexts">
-                        <legend>場所</legend>
-                        {POINTER_TABLES.map((table) => {
-                          const contexts = pointerContextChoices.filter(
-                            ({ value }) =>
+                      <AssignmentChoiceFieldset<PointerContext>
+                        legend="場所"
+                        groups={POINTER_TABLES.map((table) => ({
+                          key: table.key,
+                          heading: table.title,
+                          choices: pointerContextChoices
+                            .filter(({ value }) =>
                               table.groups.some((group) =>
                                 group.contexts.includes(
                                   value as EditablePointerContext,
                                 ),
                               ),
-                          );
-                          if (!contexts.length) return null;
-                          return (
-                            <div
-                              className="mouse-binding-context-group"
-                              key={table.key}
-                            >
-                              <h3>{table.title}</h3>
-                              {contexts.map(({ value, label }) => (
-                                <label key={value}>
-                                  <input
-                                    type="checkbox"
-                                    checked={selectedContexts.includes(value)}
-                                    onChange={(event) => {
-                                      const checked =
-                                        event.currentTarget.checked;
-                                      setSelectedContexts((current) =>
-                                        checked
-                                          ? [...current, value]
-                                          : current.filter(
-                                              (context) => context !== value,
-                                            ),
-                                      );
-                                    }}
-                                  />
-                                  {label}
-                                </label>
-                              ))}
-                            </div>
-                          );
-                        })}
-                      </fieldset>
+                            )
+                            .map(({ value, label }) => ({ value, label })),
+                        }))}
+                        selected={selectedContexts}
+                        onChange={setSelectedContexts}
+                      />
                     )}
                     {!pointerIsPress && selectedContexts.length === 0 && (
                       <p role="status">場所を1つ以上選んでください。</p>
@@ -2518,7 +2648,7 @@ export function MouseBindingsPage({ mouse, defaultMouse, onIntent }: Props) {
                 </footer>
               </div>
             )}
-            {operation.target === 'gesture' && operation.scope && (
+            {operation.target === 'gesture' && (
               <div className="mouse-binding-form">
                 {operation.effect === null && (
                   <label className="mouse-select-field">
@@ -2526,9 +2656,19 @@ export function MouseBindingsPage({ mouse, defaultMouse, onIntent }: Props) {
                     <select
                       aria-label="効果"
                       value={selectedEffectKey}
-                      onChange={(event) =>
-                        setSelectedEffectKey(event.currentTarget.value)
-                      }
+                      onChange={(event) => {
+                        const key = event.currentTarget.value;
+                        setSelectedEffectKey(key);
+                        const effect = effectChoices.find(
+                          (choice) => choice.key === key,
+                        )?.effect;
+                        const scopes = effect
+                          ? allowedGestureScopes(effect, [])
+                          : [];
+                        setSelectedGestureScopes(
+                          scopes.length === 1 ? scopes : [],
+                        );
+                      }}
                     >
                       <option value="">選択してください</option>
                       {effectChoices.map(({ key, label }) => (
@@ -2539,6 +2679,29 @@ export function MouseBindingsPage({ mouse, defaultMouse, onIntent }: Props) {
                     </select>
                   </label>
                 )}
+                {(operation.effect !== null || selectedEffect) && (
+                  <ModifierCheckboxes
+                    label="修飾キー"
+                    value={gestureModifiers}
+                    onChange={setGestureModifiers}
+                  />
+                )}
+                {(operation.effect !== null || selectedEffect) && (
+                  <AssignmentChoiceFieldset<GestureModifierScope>
+                    legend="働く操作"
+                    groups={[
+                      {
+                        key: 'scopes',
+                        choices: allowedScopes.map((scope) => ({
+                          value: scope,
+                          label: scopeLabel(scope),
+                        })),
+                      },
+                    ]}
+                    selected={selectedGestureScopes}
+                    onChange={setSelectedGestureScopes}
+                  />
+                )}
                 {operation.mode === 'replace' &&
                   operation.sourceIndex !== null &&
                   mouse.gestureModifiers[operation.sourceIndex] && (
@@ -2547,32 +2710,42 @@ export function MouseBindingsPage({ mouse, defaultMouse, onIntent }: Props) {
                         mouse.gestureModifiers[operation.sourceIndex]!
                           .modifiers,
                       )}
+                      （
+                      {mouse.gestureModifiers[
+                        operation.sourceIndex
+                      ]!.scopes.map(scopeLabel).join('、')}
+                      ）
                     </div>
                   )}
-                {gestureCandidate && (
+                {(selectedEffect || operation.effect) && (
                   <div className="mouse-binding-candidate-row">
                     {operation.mode === 'replace' && (
                       <span aria-hidden="true">→</span>
                     )}
                     <p role="status">
-                      {gestureModifiers.length
-                        ? modifierLabel(gestureModifiers)
-                        : '修飾キーを1つ以上選んでください。'}
+                      {gestureModifiers.length === 0
+                        ? '修飾キーを1つ以上選んでください。'
+                        : selectedGestureScopes.length === 0
+                          ? '働く操作を1つ以上選んでください。'
+                          : `${modifierLabel(gestureModifiers)}（${SCOPES.filter(
+                              ({ value }) =>
+                                selectedGestureScopes.includes(value),
+                            )
+                              .map(({ value }) => scopeLabel(value))
+                              .join('、')}）`}
                     </p>
                   </div>
                 )}
-                {(operation.effect !== null || selectedEffect) && (
-                  <ModifierCheckboxes
-                    label="修飾キー"
-                    value={gestureModifiers}
-                    onChange={setGestureModifiers}
-                  />
+                {gestureCandidateHasDuplicate && !gestureCandidateIsNoop && (
+                  <p role="status">
+                    同じ修飾キーと効果の行がほかにあります。別の行として保存します。
+                  </p>
                 )}
                 {gestureCandidate &&
                   gestureConflictRows.length > 0 &&
                   renderGestureConflicts(
-                    gestureCandidateEntries,
                     gestureConflictRows,
+                    gestureCandidateRemovalChoices,
                     selectedRemovals,
                     (sourceIndex) =>
                       setSelectedRemovals((current) => {
@@ -2590,6 +2763,7 @@ export function MouseBindingsPage({ mouse, defaultMouse, onIntent }: Props) {
                     type="button"
                     disabled={
                       !gestureCandidate ||
+                      !gestureCandidateAllowed ||
                       (!gestureCandidateIsNoop &&
                         (gestureModifiers.length === 0 ||
                           !remainingGestureInspection ||
@@ -2599,7 +2773,7 @@ export function MouseBindingsPage({ mouse, defaultMouse, onIntent }: Props) {
                     }
                     onClick={applyGestureCandidate}
                   >
-                    {operation.mode === 'add' ? '追加' : '置換'}
+                    {operation.mode === 'add' ? '追加' : '変更'}
                   </button>
                   <button type="button" onClick={closeOperation}>
                     キャンセル
@@ -2634,8 +2808,8 @@ export function MouseBindingsPage({ mouse, defaultMouse, onIntent }: Props) {
               gestureDeleteState &&
               gestureDeleteInspection &&
               renderGestureConflicts(
-                gestureDeleteState as readonly GestureEntry[],
                 gestureDeleteConflicts,
+                gestureDeleteRemovalChoices,
                 deleteModifiers,
                 (sourceIndex) =>
                   setDeleteModifiers((current) => {
@@ -2668,48 +2842,32 @@ export function MouseBindingsPage({ mouse, defaultMouse, onIntent }: Props) {
           </>
         )}
       </dialog>
-      <dialog
-        ref={restoreBindingsDialog}
-        className="keymap-child-dialog mouse-binding-child-dialog"
-        role="dialog"
-        aria-label="開始割当を既定に戻す"
-        onCancel={(event) => {
-          event.preventDefault();
-          event.stopPropagation();
-          setRestoreBindingsOpen(false);
-        }}
-        onClose={(event) => event.stopPropagation()}
-        onClick={(event) => {
-          if (event.target === restoreBindingsDialog.current)
-            event.preventDefault();
-        }}
-      >
-        <h2>開始割当を既定に戻す</h2>
-        <p>
-          場所と操作中の取消を含む、すべての開始割当を既定に戻します。補助割当・編集動作・視点操作は変わりません。
-        </p>
-        <footer className="keymap-child-actions">
-          <button
-            type="button"
-            onClick={() => {
-              onIntent({
-                type: 'update-mouse',
-                patch: { bindings: defaultMouse.bindings },
-              });
-              setRestoreBindingsOpen(false);
-            }}
-          >
-            戻す
-          </button>
-          <button
-            type="button"
-            data-start-restore-cancel="true"
-            onClick={() => setRestoreBindingsOpen(false)}
-          >
-            キャンセル
-          </button>
-        </footer>
-      </dialog>
+      <MouseRestoreDialog
+        open={restoreBindingsOpen}
+        label="開始割当を既定に戻す"
+        message="場所と操作中の取消を含む、すべての開始割当を既定に戻します。補助割当・編集動作・視点操作は変わりません。"
+        opener={restoreBindingsButton}
+        onConfirm={() =>
+          onIntent({
+            type: 'update-mouse',
+            patch: { bindings: defaultMouse.bindings },
+          })
+        }
+        onClose={() => setRestoreBindingsOpen(false)}
+      />
+      <MouseRestoreDialog
+        open={restoreGestureOpen}
+        label="補助割当を既定に戻す"
+        message="すべての補助割当を既定に戻します。開始割当・編集動作・視点操作は変わりません。"
+        opener={restoreGestureButton}
+        onConfirm={() =>
+          onIntent({
+            type: 'update-mouse',
+            patch: { gestureModifiers: defaultMouse.gestureModifiers },
+          })
+        }
+        onClose={() => setRestoreGestureOpen(false)}
+      />
     </div>
   );
 }

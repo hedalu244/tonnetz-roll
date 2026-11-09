@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { createDefaultAppConfig } from '../../src/composition/defaults';
+import type { MousePreferences } from '../../src/application/config';
 import { smfBytes, smfEvent, smfTrack } from '../fixtures/smf';
 import {
   expectSavedMousePreferencesAccepted,
@@ -116,6 +117,72 @@ async function drawCanvasNote(page: Page): Promise<void> {
   await expect(
     page.locator('.piano-note[data-midi="48"] .piano-note-shape'),
   ).toHaveCount(1);
+}
+
+async function visibleGridPoints(page: Page): Promise<readonly number[]> {
+  const grid = await page
+    .locator('.roll-grid-line--grid')
+    .evaluateAll((lines) =>
+      lines
+        .map((line) => line.getBoundingClientRect().left)
+        .sort((left, right) => left - right),
+    );
+  const points = grid.length
+    ? grid
+    : await page
+        .locator('.roll-grid-line--beat')
+        .evaluateAll((lines) =>
+          lines
+            .map((line) => line.getBoundingClientRect().left)
+            .sort((left, right) => left - right),
+        );
+  return points.filter(
+    (point, index) => index === 0 || point - points[index - 1]! > 1,
+  );
+}
+
+async function snapGridStep(page: Page): Promise<number> {
+  const beatPoints = await page
+    .locator('.roll-grid-line--beat')
+    .evaluateAll((lines) =>
+      lines
+        .map((line) => line.getBoundingClientRect().left)
+        .sort((left, right) => left - right),
+    );
+  const uniqueBeatPoints = beatPoints.filter(
+    (point, index) => index === 0 || point - beatPoints[index - 1]! > 1,
+  );
+  const beatStep = Math.min(
+    ...uniqueBeatPoints
+      .slice(1)
+      .map((point, index) => point - uniqueBeatPoints[index]!),
+  );
+  if (Number.isFinite(beatStep))
+    return (
+      beatStep * Number(await page.getByLabel('スナップ間隔').inputValue())
+    );
+  const gridPoints = await visibleGridPoints(page);
+  const gridStep = Math.min(
+    ...gridPoints.slice(1).map((point, index) => point - gridPoints[index]!),
+  );
+  if (Number.isFinite(gridStep)) return gridStep;
+  throw new Error('スナップ間隔の位置を取得できません。');
+}
+
+async function drawNoteAtGrid(
+  page: Page,
+  startX: number,
+  rowY: number,
+  width: number,
+  modifiers: readonly ('Alt' | 'Shift')[],
+): Promise<void> {
+  await page.mouse.move(startX, rowY);
+  for (const modifier of modifiers) await page.keyboard.down(modifier);
+  await page.mouse.down({ button: 'left' });
+  await page.mouse.move(startX + width, rowY, { steps: 5 });
+  await page.mouse.up({ button: 'left' });
+  for (const modifier of [...modifiers].reverse())
+    await page.keyboard.up(modifier);
 }
 
 async function startOverlapMove(page: Page) {
@@ -937,4 +1004,161 @@ test('suspends playback follow while moving a note and resumes after one undo', 
     throw new Error('Undo 後のノートの位置を取得できません。');
   expect(Math.abs(undone.x - original.x)).toBeLessThanOrEqual(1);
   await expect(stopButton).toBeVisible();
+});
+
+test('applies temporary snap off only to selected move and input scopes', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await page.getByTestId('mouse-settings-open').click();
+  const dialog = page.getByRole('dialog', { name: 'マウス操作' });
+  await dialog
+    .getByRole('table', { name: 'ノートの操作の補助割当' })
+    .getByRole('button', { name: '一時スナップ: OFFのAltを編集' })
+    .click();
+  const editor = page.getByRole('dialog', { name: '一時スナップ: OFF' });
+  await editor.getByRole('checkbox', { name: 'ノートのリサイズ' }).uncheck();
+  await editor.getByRole('button', { name: '変更', exact: true }).click();
+  await expect
+    .poll(async () => {
+      const stored = await page.evaluate(() =>
+        JSON.parse(localStorage.getItem('tonnetz-roll.settings') ?? 'null'),
+      );
+      return stored?.mouse?.gestureModifiers.find(
+        (binding: MousePreferences['gestureModifiers'][number]) =>
+          binding.effect.kind === 'snap' &&
+          binding.effect.value === 'off' &&
+          binding.modifiers.length === 1 &&
+          binding.modifiers[0] === 'alt',
+      )?.scopes;
+    })
+    .toEqual(['input', 'move']);
+
+  await dialog.getByRole('button', { name: '閉じる' }).click();
+  await expect(dialog).toBeHidden();
+  const points = await visibleGridPoints(page);
+  const snapStep = await snapGridStep(page);
+  const row = await page.locator('.piano-row[data-midi="48"]').boundingBox();
+  if (row === null || points.length < 8)
+    throw new Error('ノートの入力位置を取得できません。');
+  const initial = page.locator('.piano-note[data-midi="48"] .piano-note-shape');
+  await expect(initial).toHaveCount(0);
+  await drawNoteAtGrid(
+    page,
+    points[4]!,
+    row.y + row.height / 2,
+    snapStep * 2,
+    [],
+  );
+  await expect(initial).toHaveCount(1);
+  const original = await initial.boundingBox();
+  if (original === null)
+    throw new Error('リサイズするノートの位置を取得できません。');
+
+  let resizeStartX: number | null = null;
+  for (let offset = 1; offset < original.width / 2; offset += 1) {
+    const candidateX = original.x + original.width - offset;
+    await page.mouse.move(candidateX, original.y + original.height / 2);
+    if (
+      (await page
+        .locator('.editor-svg')
+        .evaluate((svg) => svg.style.cursor)) === 'ew-resize'
+    ) {
+      resizeStartX = candidateX;
+      break;
+    }
+  }
+  if (resizeStartX === null)
+    throw new Error('ノートのリサイズ位置を取得できません。');
+  await expect(page.locator('.editor-svg')).toHaveCSS('cursor', 'ew-resize');
+  await page.mouse.down({ button: 'left' });
+  await page.keyboard.down('Alt');
+  await page.mouse.move(
+    resizeStartX + snapStep * 1.35,
+    original.y + original.height / 2,
+    { steps: 5 },
+  );
+  await page.mouse.up({ button: 'left' });
+  await page.keyboard.up('Alt');
+  const resized = await initial.boundingBox();
+  if (resized === null)
+    throw new Error('リサイズ後のノート位置を取得できません。');
+  expect(Math.abs(resized.width - original.width - snapStep)).toBeLessThan(
+    snapStep * 0.12,
+  );
+
+  await page.mouse.move(
+    resized.x + resized.width / 2,
+    resized.y + resized.height / 2,
+  );
+  await page.mouse.down({ button: 'left' });
+  await page.keyboard.down('Alt');
+  await page.mouse.move(
+    resized.x + resized.width / 2 + snapStep * 0.3,
+    resized.y + resized.height / 2,
+    { steps: 5 },
+  );
+  await page.mouse.up({ button: 'left' });
+  await page.keyboard.up('Alt');
+  const moved = await initial.boundingBox();
+  if (moved === null) throw new Error('移動後のノート位置を取得できません。');
+  const movedBy = moved.x - resized.x;
+  expect(movedBy).toBeGreaterThan(snapStep * 0.2);
+  expect(movedBy).toBeLessThan(snapStep * 0.45);
+});
+
+test('requires Shift with Alt to turn snap off during note input', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await page.getByTestId('mouse-settings-open').click();
+  const dialog = page.getByRole('dialog', { name: 'マウス操作' });
+  await dialog
+    .getByRole('table', { name: 'ノートの操作の補助割当' })
+    .getByRole('button', { name: '一時スナップ: OFFのAltを編集' })
+    .click();
+  const editor = page.getByRole('dialog', { name: '一時スナップ: OFF' });
+  await editor.getByRole('checkbox', { name: 'Shift' }).check();
+  await editor.getByRole('button', { name: '変更', exact: true }).click();
+  await expect
+    .poll(async () => {
+      const stored = await page.evaluate(() =>
+        JSON.parse(localStorage.getItem('tonnetz-roll.settings') ?? 'null'),
+      );
+      return stored?.mouse?.gestureModifiers;
+    })
+    .toContainEqual({
+      scopes: ['input', 'move', 'resize'],
+      modifiers: ['shift', 'alt'],
+      effect: { kind: 'snap', value: 'off' },
+    });
+
+  await dialog.getByRole('button', { name: '閉じる' }).click();
+  await expect(dialog).toBeHidden();
+  const points = await visibleGridPoints(page);
+  const snapStep = await snapGridStep(page);
+  const row = await page.locator('.piano-row[data-midi="48"]').boundingBox();
+  if (row === null || points.length < 16)
+    throw new Error('ノートの入力位置を取得できません。');
+  const y = row.y + row.height / 2;
+  const notes = page.locator('.piano-note[data-midi="48"] .piano-note-shape');
+  await expect(notes).toHaveCount(0);
+  await drawNoteAtGrid(page, points[4]!, y, snapStep * 2.35, ['Alt']);
+  await expect(notes).toHaveCount(1);
+  const altOnly = await notes.first().boundingBox();
+  if (altOnly === null)
+    throw new Error('Alt入力のノート位置を取得できません。');
+  await drawNoteAtGrid(page, points[12]!, y, snapStep * 2.35, ['Shift', 'Alt']);
+  await expect(notes).toHaveCount(2);
+  const shiftAlt = await notes.nth(1).boundingBox();
+  if (shiftAlt === null)
+    throw new Error('Shift+Alt入力のノート位置を取得できません。');
+  const snappedRemainder = Math.abs(
+    altOnly.width - Math.round(altOnly.width / snapStep) * snapStep,
+  );
+  const freeRemainder = Math.abs(
+    shiftAlt.width - Math.round(shiftAlt.width / snapStep) * snapStep,
+  );
+  expect(snappedRemainder).toBeLessThan(snapStep * 0.12);
+  expect(freeRemainder).toBeGreaterThan(snapStep * 0.2);
 });

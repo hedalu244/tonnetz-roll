@@ -1063,7 +1063,7 @@ test('lists start bindings by operation and edits their input and places togethe
     .click();
   const inputNoteAdd = page.getByRole('dialog', { name: 'ノート入力' });
   await expect(
-    inputNoteAdd.locator('.mouse-binding-contexts input:checked'),
+    inputNoteAdd.locator('.mouse-binding-choice-fieldset input:checked'),
   ).toHaveCount(0);
   await expect(
     inputNoteAdd.getByRole('button', { name: '追加', exact: true }),
@@ -1083,7 +1083,7 @@ test('lists start bindings by operation and edits their input and places togethe
       const input = form
         .querySelector('[aria-label="入力の種類"]')
         ?.closest('.mouse-select-field');
-      const places = form.querySelector('.mouse-binding-contexts');
+      const places = form.querySelector('.mouse-binding-choice-fieldset');
       if (!original || !candidate || !input || !places)
         throw new Error('編集フォームの欄を取得できません。');
       return [original, candidate, input, places].map((element) =>
@@ -1128,21 +1128,19 @@ test('lists start bindings by operation and edits their input and places togethe
       name: 'ノート入力のAlt+中ダブルクリックを削除',
     })
     .click();
-  const move = dialog.locator('.mouse-gesture-scope').filter({
-    has: page.getByRole('heading', { name: 'ノートの移動', exact: true }),
+  const move = dialog.getByRole('table', {
+    name: 'ノートの操作の補助割当',
   });
   await move
-    .getByRole('button', {
-      name: 'ノートの移動の軸: 動きの大きい軸のShiftを置換',
-    })
+    .getByRole('button', { name: '軸: 動きの大きい軸のShiftを編集' })
     .click();
   const replaceGesture = page.getByRole('dialog', {
-    name: 'ノートの移動: 軸: 動きの大きい軸',
+    name: '軸: 動きの大きい軸',
   });
   await replaceGesture.getByRole('checkbox', { name: 'Shift' }).uncheck();
   await replaceGesture.getByRole('checkbox', { name: 'Ctrl' }).check();
   await replaceGesture
-    .getByRole('button', { name: '置換', exact: true })
+    .getByRole('button', { name: '変更', exact: true })
     .click();
   await dialog.getByRole('tab', { name: '編集動作' }).click();
   await dialog
@@ -1342,7 +1340,7 @@ test('selects an operation before input and filters allowed input types', async 
       const input = form
         .querySelector('[aria-label="入力の種類"]')
         ?.closest('.mouse-select-field');
-      const places = form.querySelector('.mouse-binding-contexts');
+      const places = form.querySelector('.mouse-binding-choice-fieldset');
       if (!operation || !input || !places)
         throw new Error('追加フォームの欄を取得できません。');
       return [operation, input, places].map((element) =>
@@ -1850,27 +1848,24 @@ test('resolves partial place conflicts and rejects edits with no places', async 
     .toBe(beforeEmptyEdit);
 });
 
-test('removes a gesture conflict from only the selected scope', async ({
+test('resolves a helper conflict by removing only the candidate scope', async ({
   page,
 }) => {
   await page.goto('/');
   await page.getByTestId('mouse-settings-open').click();
   const dialog = page.getByRole('dialog', { name: 'マウス操作' });
-  const inputScope = dialog.locator('.mouse-gesture-scope').filter({
-    has: page.getByRole('heading', { name: 'ノートの入力', exact: true }),
-  });
-  await inputScope
-    .getByRole('button', { name: 'ノートの入力に効果を追加' })
-    .click();
+  await dialog.getByRole('button', { name: '補助割当に効果を追加' }).click();
   const candidate = page.getByRole('dialog', { name: '効果を追加' });
   await candidate
     .getByLabel('効果')
     .selectOption({ label: '一時スナップ: ON' });
   await candidate.getByRole('checkbox', { name: 'Alt' }).check();
-  await candidate
-    .getByLabel('この割当を削除する: 一時スナップ: OFF（ノートの入力・Alt）')
-    .first()
-    .check();
+  await candidate.getByRole('checkbox', { name: 'ノートの入力' }).check();
+  const removal = candidate.getByLabel(
+    '一時スナップ: OFFのAltからノートの入力を外す',
+  );
+  await expect(removal).toBeVisible();
+  await removal.check();
   const add = candidate.getByRole('button', { name: '追加', exact: true });
   await expect(add).toBeEnabled();
   await add.click();
@@ -1954,104 +1949,572 @@ test('deletes an edited pointer binding and restores all start bindings', async 
   expect(stored.mouse.bindings).toEqual(defaults.mouse.bindings);
 });
 
-test('lists helper effects first and replaces only the modifier', async ({
+test('edits a helper modifier and scopes together without moving its saved row', async ({
   page,
 }) => {
   await page.goto('/');
   await page.getByTestId('mouse-settings-open').click();
   const dialog = page.getByRole('dialog', { name: 'マウス操作' });
-  const move = dialog.locator('.mouse-gesture-scope').filter({
-    has: page.getByRole('heading', { name: 'ノートの移動', exact: true }),
+  const table = dialog.getByRole('table', {
+    name: 'ノートの操作の補助割当',
   });
-  const effectGroup = move
-    .locator('.mouse-binding-row')
-    .filter({ has: page.getByText('軸: 動きの大きい軸', { exact: true }) });
-  await expect(effectGroup.locator('.mouse-binding-binding > span')).toHaveText(
-    ['Shift'],
+  const originalIndex = defaults.mouse.gestureModifiers.findIndex(
+    (binding) =>
+      binding.effect.kind === 'snap' &&
+      binding.effect.value === 'off' &&
+      binding.modifiers.length === 1 &&
+      binding.modifiers[0] === 'alt',
   );
-
-  await move.getByRole('button', { name: 'ノートの移動に効果を追加' }).click();
-  const addEffect = page.getByRole('dialog', { name: '効果を追加' });
-  await expect(addEffect.getByRole('checkbox')).toHaveCount(0);
-  await addEffect.getByLabel('効果').selectOption({ label: '軸: 時間のみ' });
-  const addEffectOrder = await addEffect
-    .locator('.mouse-binding-form')
-    .evaluate((form) =>
-      Array.from(form.children)
-        .slice(0, 3)
-        .map((element) => element.className),
-    );
-  expect(addEffectOrder).toEqual([
-    'mouse-select-field',
-    'mouse-binding-candidate-row',
-    'mouse-binding-modifiers',
-  ]);
-  await addEffect.getByRole('checkbox', { name: 'Shift' }).check();
-  await expect(
-    addEffect.getByText(/ノートの移動で Shift を押したとき/),
-  ).toBeVisible();
-  await addEffect
-    .getByLabel(/この割当を削除する: 軸: 動きの大きい軸（ノートの移動・Shift）/)
-    .first()
-    .check();
-  await addEffect.getByRole('button', { name: '追加', exact: true }).click();
-
-  const timeAxis = move
-    .locator('.mouse-binding-row')
-    .filter({ has: page.getByText('軸: 時間のみ', { exact: true }) });
-  const replace = timeAxis.getByRole('button', {
-    name: 'ノートの移動の軸: 時間のみのShiftを置換',
-  });
-  await replace.click();
-  const replaceModifier = page.getByRole('dialog', {
-    name: 'ノートの移動: 軸: 時間のみ',
-  });
-  const replaceEffectOrder = await replaceModifier
-    .locator('.mouse-binding-form')
-    .evaluate((form) =>
-      Array.from(form.children)
-        .slice(0, 3)
-        .map((element) => element.className),
-    );
-  expect(replaceEffectOrder).toEqual([
-    'mouse-binding-original',
-    'mouse-binding-candidate-row',
-    'mouse-binding-modifiers',
-  ]);
-  await expect(replaceModifier.getByLabel('効果')).toHaveCount(0);
-  await expect(replaceModifier.locator('.mouse-binding-original')).toHaveText(
-    'Shift',
-  );
-  await expect(
-    replaceModifier.getByRole('checkbox', { name: 'Shift' }),
-  ).toBeChecked();
-  await replaceModifier.getByRole('checkbox', { name: 'Shift' }).uncheck();
-  await replaceModifier.getByRole('checkbox', { name: 'Ctrl' }).check();
-  await replaceModifier
-    .getByRole('button', { name: '置換', exact: true })
+  const row = table.locator(`tr[data-binding-index="${originalIndex}"]`);
+  await row
+    .getByRole('button', { name: '一時スナップ: OFFのAltを編集' })
     .click();
+  const editor = page.getByRole('dialog', { name: '一時スナップ: OFF' });
+  await expect(editor.getByLabel('効果')).toHaveCount(0);
+  await expect(editor.locator('.mouse-binding-original')).toHaveText(
+    'Alt（ノートの入力、ノートの移動、ノートのリサイズ）',
+  );
+  const editFormOrder = await editor
+    .locator('.mouse-binding-form')
+    .evaluate((form) => {
+      const children = Array.from(form.children);
+      const modifiers = form.querySelector('.mouse-binding-modifiers');
+      const scopes = form.querySelector('.mouse-binding-choice-fieldset');
+      const original = form.querySelector('.mouse-binding-original');
+      if (!modifiers || !scopes || !original)
+        throw new Error('編集フォームの順序を取得できません。');
+      return [modifiers, scopes, original].map((element) =>
+        children.indexOf(element),
+      );
+    });
+  expect(editFormOrder.every((index) => index >= 0)).toBe(true);
+  expect(editFormOrder[0]).toBeLessThan(editFormOrder[1]!);
+  expect(editFormOrder[1]).toBeLessThan(editFormOrder[2]!);
+  await expect(editor.getByRole('checkbox', { name: 'Alt' })).toBeChecked();
   await expect(
-    timeAxis.getByRole('button', {
-      name: 'ノートの移動の軸: 時間のみのCtrlを置換',
-    }),
+    editor.getByRole('checkbox', { name: 'ノートの入力' }),
+  ).toBeChecked();
+  await expect(
+    editor.getByRole('checkbox', { name: 'ノートの移動' }),
+  ).toBeChecked();
+  await expect(
+    editor.getByRole('checkbox', { name: 'ノートのリサイズ' }),
+  ).toBeChecked();
+  await editor.getByRole('checkbox', { name: 'ノートのリサイズ' }).uncheck();
+  await editor.getByRole('checkbox', { name: 'Shift' }).check();
+  await editor.getByRole('button', { name: '変更', exact: true }).click();
+  await expect(
+    table
+      .locator(`tr[data-binding-index="${originalIndex}"]`)
+      .getByRole('button', { name: '一時スナップ: OFFのShift+Altを編集' }),
   ).toBeFocused();
+  const expected = defaults.mouse.gestureModifiers.map((binding, index) =>
+    index === originalIndex
+      ? { ...binding, scopes: ['input', 'move'], modifiers: ['shift', 'alt'] }
+      : binding,
+  );
   await expect
     .poll(async () => {
       const stored = await page.evaluate(() =>
         JSON.parse(localStorage.getItem('tonnetz-roll.settings') ?? 'null'),
       );
-      return stored?.mouse?.gestureModifiers.find(
+      return stored?.mouse?.gestureModifiers;
+    })
+    .toEqual(expected);
+});
+
+test('shows the default helper assignments and all three cell states', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await page.getByTestId('mouse-settings-open').click();
+  const dialog = page.getByRole('dialog', { name: 'マウス操作' });
+  const note = dialog.getByRole('table', {
+    name: 'ノートの操作の補助割当',
+  });
+  const selection = dialog.getByRole('table', {
+    name: '範囲選択の補助割当',
+  });
+  await expect(note.locator('tbody tr')).toHaveCount(4);
+  await expect(selection.locator('tbody tr')).toHaveCount(5);
+  await expect
+    .poll(() =>
+      note
+        .locator('tbody th[scope="rowgroup"]')
+        .evaluateAll((cells) => cells.map((cell) => cell.textContent?.trim())),
+    )
+    .toEqual(['複製', '軸: 動きの大きい軸', '一時スナップ: OFF']);
+  await expect
+    .poll(() =>
+      selection
+        .locator('tbody th[scope="rowgroup"]')
+        .evaluateAll((cells) => cells.map((cell) => cell.textContent?.trim())),
+    )
+    .toEqual(['選択: 追加', '選択: 反転']);
+  const axisShift = note
+    .locator('tbody[data-effect]')
+    .filter({ has: page.getByText('軸: 動きの大きい軸', { exact: true }) })
+    .locator('tr');
+  await expect(axisShift).toHaveCount(1);
+  await expect(
+    axisShift.locator('.mouse-binding-input-cell > span').first(),
+  ).toHaveText('Shift');
+  const snapOffAlt = note
+    .locator('tbody[data-effect]')
+    .filter({ has: page.getByText('一時スナップ: OFF', { exact: true }) })
+    .locator('tr')
+    .filter({ has: page.getByText('Alt', { exact: true }) });
+  for (const scope of ['input', 'move', 'resize']) {
+    const cell = snapOffAlt.locator(`td[data-scope="${scope}"]`);
+    await expect(cell).toHaveAttribute('data-state', 'used');
+    await expect(cell).not.toHaveAttribute('aria-label', /.+/);
+  }
+  const duplicateCtrl = note
+    .locator('tbody[data-effect]')
+    .filter({ has: page.getByText('複製', { exact: true }) })
+    .locator('tr')
+    .filter({ has: page.getByText('Ctrl', { exact: true }) });
+  await expect(duplicateCtrl.locator('td[data-scope="move"]')).toHaveAttribute(
+    'data-state',
+    'used',
+  );
+  for (const scope of ['input', 'resize'])
+    await expect(
+      duplicateCtrl.locator(`td[data-scope="${scope}"]`),
+    ).toHaveAttribute('data-state', 'unavailable');
+  const toggleCtrl = selection
+    .locator('tbody[data-effect]')
+    .filter({ has: page.getByText('選択: 反転', { exact: true }) })
+    .locator('tr')
+    .filter({ has: page.getByText('Ctrl', { exact: true }) });
+  await expect(toggleCtrl.locator('td[data-scope="marquee"]')).toHaveAttribute(
+    'data-state',
+    'used',
+  );
+  await expect(
+    toggleCtrl.locator('td[data-scope="time-range"]'),
+  ).toHaveAttribute('data-state', 'available');
+  await expect(
+    toggleCtrl.locator('td[data-scope="time-range"]'),
+  ).not.toHaveAttribute('aria-hidden', 'true');
+  await expect(duplicateCtrl.locator('td[data-scope="input"]')).toHaveAttribute(
+    'aria-hidden',
+    'true',
+  );
+});
+
+test('adds an effect with scope choices after the modifier field', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await page.getByTestId('mouse-settings-open').click();
+  const dialog = page.getByRole('dialog', { name: 'マウス操作' });
+  await dialog.getByRole('button', { name: '補助割当に効果を追加' }).click();
+  const editor = page.getByRole('dialog', { name: '効果を追加' });
+  await expect(
+    editor.locator('.mouse-binding-form input[type="checkbox"]'),
+  ).toHaveCount(0);
+  await editor.getByLabel('効果').selectOption({ label: '一時スナップ: ON' });
+  await editor.getByRole('checkbox', { name: 'Ctrl' }).check();
+  await expect(
+    editor.getByRole('checkbox', { name: 'ノートの入力' }),
+  ).not.toBeChecked();
+  await expect(
+    editor.getByRole('checkbox', { name: 'ノートの移動' }),
+  ).not.toBeChecked();
+  await expect(
+    editor.getByRole('checkbox', { name: 'ノートのリサイズ' }),
+  ).not.toBeChecked();
+  const fields = await editor.locator('.mouse-binding-form').evaluate((form) =>
+    Array.from(form.children).flatMap((element) => {
+      const legend = element.querySelector('legend');
+      const label = element.querySelector('span');
+      return legend ? [legend.textContent] : label ? [label.textContent] : [];
+    }),
+  );
+  expect(fields.slice(0, 3)).toEqual(['効果', '修飾キー', '働く操作']);
+  await expect(editor.getByRole('status')).toContainText(
+    '働く操作を1つ以上選んでください。',
+  );
+  await expect(
+    editor.getByRole('button', { name: '追加', exact: true }),
+  ).toBeDisabled();
+});
+
+test('preselects only note move when duplicate effect is chosen', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await page.getByTestId('mouse-settings-open').click();
+  const dialog = page.getByRole('dialog', { name: 'マウス操作' });
+  await dialog.getByRole('button', { name: '補助割当に効果を追加' }).click();
+  const editor = page.getByRole('dialog', { name: '効果を追加' });
+  await editor.getByLabel('効果').selectOption({ label: '複製' });
+  const scopes = editor.locator('.mouse-binding-choice-fieldset');
+  await expect(scopes.getByRole('checkbox')).toHaveCount(1);
+  await expect(
+    scopes.getByRole('checkbox', { name: 'ノートの移動' }),
+  ).toBeChecked();
+});
+
+test('starts selection effect additions with both scopes unselected', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await page.getByTestId('mouse-settings-open').click();
+  const dialog = page.getByRole('dialog', { name: 'マウス操作' });
+  const table = dialog.getByRole('table', { name: '範囲選択の補助割当' });
+  const selectionAdd = table
+    .locator('tbody[data-effect]')
+    .filter({ has: page.getByText('選択: 追加', { exact: true }) })
+    .getByRole('button', { name: '選択: 追加の修飾キーを追加' });
+  await selectionAdd.click();
+  const editor = page.getByRole('dialog', { name: '選択: 追加' });
+  await expect(
+    editor.getByRole('checkbox', { name: '矩形選択' }),
+  ).not.toBeChecked();
+  await expect(
+    editor.getByRole('checkbox', { name: '時間範囲選択' }),
+  ).not.toBeChecked();
+  await editor.getByRole('button', { name: 'キャンセル' }).click();
+});
+
+test('closes unchanged helper additions and edits without saving', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await page.getByTestId('mouse-settings-open').click();
+  const dialog = page.getByRole('dialog', { name: 'マウス操作' });
+  const initial = await page.evaluate(() =>
+    localStorage.getItem('tonnetz-roll.settings'),
+  );
+  const add = dialog.getByRole('button', { name: '補助割当に効果を追加' });
+  await add.click();
+  const candidate = page.getByRole('dialog', { name: '効果を追加' });
+  await candidate
+    .getByLabel('効果')
+    .selectOption({ label: '一時スナップ: OFF' });
+  await candidate.getByRole('checkbox', { name: 'Alt' }).check();
+  for (const scope of ['ノートのリサイズ', 'ノートの移動', 'ノートの入力'])
+    await candidate.getByRole('checkbox', { name: scope }).check();
+  const addConfirm = candidate.getByRole('button', {
+    name: '追加',
+    exact: true,
+  });
+  await expect(addConfirm).toBeEnabled();
+  await addConfirm.click();
+  await expect(candidate).toHaveCount(0);
+  await expect(add).toBeFocused();
+  await expect
+    .poll(() =>
+      page.evaluate(() => localStorage.getItem('tonnetz-roll.settings')),
+    )
+    .toBe(initial);
+
+  const edit = dialog
+    .getByRole('table', { name: 'ノートの操作の補助割当' })
+    .getByRole('button', { name: '一時スナップ: OFFのAltを編集' });
+  await edit.click();
+  const replace = page.getByRole('dialog', { name: '一時スナップ: OFF' });
+  await replace.getByRole('button', { name: '変更', exact: true }).click();
+  await expect(replace).toHaveCount(0);
+  await expect(edit).toBeFocused();
+  await expect
+    .poll(() =>
+      page.evaluate(() => localStorage.getItem('tonnetz-roll.settings')),
+    )
+    .toBe(initial);
+});
+
+test('deletes an existing helper row when every conflicting scope is selected', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await page.getByTestId('mouse-settings-open').click();
+  const dialog = page.getByRole('dialog', { name: 'マウス操作' });
+  await dialog.getByRole('button', { name: '補助割当に効果を追加' }).click();
+  const editor = page.getByRole('dialog', { name: '効果を追加' });
+  await editor.getByLabel('効果').selectOption({ label: '一時スナップ: ON' });
+  await editor.getByRole('checkbox', { name: 'Alt' }).check();
+  for (const scope of ['ノートのリサイズ', 'ノートの移動', 'ノートの入力'])
+    await editor.getByRole('checkbox', { name: scope }).check();
+  await expect(
+    editor.locator('.mouse-binding-candidate-row [role="status"]'),
+  ).toHaveText('Alt（ノートの入力、ノートの移動、ノートのリサイズ）');
+  const removal = editor.getByLabel('一時スナップ: OFFのAltを削除する');
+  await expect(removal).toBeVisible();
+  await removal.check();
+  await expect(
+    editor.getByRole('button', { name: '追加', exact: true }),
+  ).toBeEnabled();
+  await editor.getByRole('button', { name: '追加', exact: true }).click();
+  await expect
+    .poll(async () => {
+      const saved = await page.evaluate(() =>
+        JSON.parse(localStorage.getItem('tonnetz-roll.settings') ?? 'null'),
+      );
+      return saved?.mouse?.gestureModifiers;
+    })
+    .toEqual([
+      {
+        scopes: ['move'],
+        modifiers: ['ctrl'],
+        effect: { kind: 'duplicate' },
+      },
+      {
+        scopes: ['move'],
+        modifiers: ['meta'],
+        effect: { kind: 'duplicate' },
+      },
+      {
+        scopes: ['move'],
+        modifiers: ['shift'],
+        effect: { kind: 'axis', value: 'dominant' },
+      },
+      {
+        scopes: ['marquee', 'time-range'],
+        modifiers: ['shift'],
+        effect: { kind: 'selection', operation: 'add' },
+      },
+      {
+        scopes: ['marquee'],
+        modifiers: ['ctrl'],
+        effect: { kind: 'selection', operation: 'toggle' },
+      },
+      {
+        scopes: ['marquee'],
+        modifiers: ['ctrl', 'shift'],
+        effect: { kind: 'selection', operation: 'add' },
+      },
+      {
+        scopes: ['marquee'],
+        modifiers: ['meta'],
+        effect: { kind: 'selection', operation: 'toggle' },
+      },
+      {
+        scopes: ['marquee'],
+        modifiers: ['shift', 'meta'],
+        effect: { kind: 'selection', operation: 'add' },
+      },
+      {
+        scopes: ['input', 'move', 'resize'],
+        modifiers: ['alt'],
+        effect: { kind: 'snap', value: 'on' },
+      },
+    ]);
+});
+
+test('keeps same effect and modifier rows separate until they are integrated', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await page.getByTestId('mouse-settings-open').click();
+  const dialog = page.getByRole('dialog', { name: 'マウス操作' });
+  const table = dialog.getByRole('table', {
+    name: '範囲選択の補助割当',
+  });
+  const shiftAdd = table
+    .locator('tbody[data-effect]')
+    .filter({ has: page.getByText('選択: 追加', { exact: true }) })
+    .locator('tr')
+    .filter({ has: page.getByText('Shift', { exact: true }) })
+    .first();
+  await shiftAdd
+    .getByRole('button', { name: '選択: 追加のShiftを編集' })
+    .click();
+  const edit = page.getByRole('dialog', { name: '選択: 追加' });
+  await edit.getByRole('checkbox', { name: '時間範囲選択' }).uncheck();
+  await edit.getByRole('button', { name: '変更', exact: true }).click();
+
+  await table
+    .locator('tbody[data-effect]')
+    .filter({ has: page.getByText('選択: 追加', { exact: true }) })
+    .getByRole('button', { name: '選択: 追加の修飾キーを追加' })
+    .click();
+  const add = page.getByRole('dialog', { name: '選択: 追加' });
+  await add.getByRole('checkbox', { name: 'Shift' }).check();
+  await add.getByRole('checkbox', { name: '時間範囲選択' }).check();
+  await expect(
+    add.getByText(
+      '同じ修飾キーと効果の行がほかにあります。別の行として保存します。',
+      { exact: true },
+    ),
+  ).toBeVisible();
+  await add.getByRole('button', { name: '追加', exact: true }).click();
+
+  const addGroup = table
+    .locator('tbody[data-effect]')
+    .filter({ has: page.getByText('選択: 追加', { exact: true }) });
+  const shiftRows = addGroup
+    .locator('tr')
+    .filter({ has: page.getByText('Shift', { exact: true }) });
+  await expect(shiftRows).toHaveCount(2);
+  await expect(
+    shiftRows.nth(0).getByRole('button', { name: /を上の行と統合$/ }),
+  ).toHaveCount(0);
+  await shiftRows
+    .nth(1)
+    .getByRole('button', { name: '選択: 追加のShiftを上の行と統合' })
+    .click();
+  await expect(shiftRows).toHaveCount(1);
+  await expect(
+    shiftRows.nth(0).locator('td[data-scope="marquee"]'),
+  ).toHaveAttribute('data-state', 'used');
+  await expect(
+    shiftRows.nth(0).locator('td[data-scope="time-range"]'),
+  ).toHaveAttribute('data-state', 'used');
+  await expect(
+    shiftRows.nth(0).getByRole('button', { name: '選択: 追加のShiftを編集' }),
+  ).toBeFocused();
+  await expect
+    .poll(async () => {
+      const saved = await page.evaluate(() =>
+        JSON.parse(localStorage.getItem('tonnetz-roll.settings') ?? 'null'),
+      );
+      return saved?.mouse?.gestureModifiers.filter(
         (binding: MousePreferences['gestureModifiers'][number]) =>
-          binding.scopes.includes('move') &&
-          binding.effect.kind === 'axis' &&
-          binding.effect.value === 'time',
+          binding.modifiers.length === 1 &&
+          binding.modifiers[0] === 'shift' &&
+          binding.effect.kind === 'selection' &&
+          binding.effect.operation === 'add',
       );
     })
-    .toEqual({
-      scopes: ['move'],
-      modifiers: ['ctrl'],
-      effect: { kind: 'axis', value: 'time' },
-    });
+    .toEqual([
+      {
+        scopes: ['marquee', 'time-range'],
+        modifiers: ['shift'],
+        effect: { kind: 'selection', operation: 'add' },
+      },
+    ]);
+});
+
+test('moves between scope checkboxes with Tab and toggles one with Space', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await page.getByTestId('mouse-settings-open').click();
+  const dialog = page.getByRole('dialog', { name: 'マウス操作' });
+  const table = dialog.getByRole('table', {
+    name: 'ノートの操作の補助割当',
+  });
+  await table
+    .getByRole('button', { name: '一時スナップ: OFFのAltを編集' })
+    .click();
+  const editor = page.getByRole('dialog', { name: '一時スナップ: OFF' });
+  const inputScope = editor.getByRole('checkbox', { name: 'ノートの入力' });
+  await expect(editor.getByRole('checkbox', { name: 'Ctrl' })).toBeFocused();
+  for (let index = 0; index < 4; index += 1) await page.keyboard.press('Tab');
+  await expect(inputScope).toBeFocused();
+  await page.keyboard.press('Space');
+  await expect(inputScope).not.toBeChecked();
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Tab');
+  await expect(
+    editor.getByRole('button', { name: '変更', exact: true }),
+  ).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect
+    .poll(async () => {
+      const saved = await page.evaluate(() =>
+        JSON.parse(localStorage.getItem('tonnetz-roll.settings') ?? 'null'),
+      );
+      return saved?.mouse?.gestureModifiers.find(
+        (binding: MousePreferences['gestureModifiers'][number]) =>
+          binding.modifiers.length === 1 &&
+          binding.modifiers[0] === 'alt' &&
+          binding.effect.kind === 'snap' &&
+          binding.effect.value === 'off',
+      )?.scopes;
+    })
+    .toEqual(['move', 'resize']);
+});
+
+test('restores only helper assignments after confirmation and preserves other mouse settings', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await page.getByTestId('mouse-settings-open').click();
+  const dialog = page.getByRole('dialog', { name: 'マウス操作' });
+  const restoreButton = dialog.getByRole('button', {
+    name: '補助割当を既定に戻す',
+  });
+  await expect(restoreButton).toBeDisabled();
+  await dialog.getByRole('tab', { name: '編集動作' }).click();
+  const overlap = dialog.getByLabel('重なりの補正');
+  await overlap.selectOption('truncate-earlier');
+  await expect(overlap).toHaveValue('truncate-earlier');
+  await dialog.getByRole('tab', { name: '割当' }).click();
+  await dialog
+    .getByRole('button', { name: 'ノート入力の左クリックを編集' })
+    .click();
+  const pointerEdit = page.getByRole('dialog', { name: 'ノート入力' });
+  await pointerEdit.getByLabel('入力の種類').selectOption('double-click');
+  await pointerEdit.getByLabel('ボタン').selectOption('middle');
+  await pointerEdit.getByRole('checkbox', { name: 'Alt' }).check();
+  await pointerEdit.getByRole('button', { name: '変更', exact: true }).click();
+
+  const noteTable = dialog.getByRole('table', {
+    name: 'ノートの操作の補助割当',
+  });
+  await noteTable
+    .getByRole('button', { name: '一時スナップ: OFFのAltを編集' })
+    .click();
+  const gestureEdit = page.getByRole('dialog', { name: '一時スナップ: OFF' });
+  await gestureEdit
+    .getByRole('checkbox', { name: 'ノートのリサイズ' })
+    .uncheck();
+  await gestureEdit.getByRole('button', { name: '変更', exact: true }).click();
+  await expect(restoreButton).toBeEnabled();
+  const beforeCancel = await page.evaluate(() =>
+    localStorage.getItem('tonnetz-roll.settings'),
+  );
+  await restoreButton.click();
+  const restore = page.getByRole('dialog', { name: '補助割当を既定に戻す' });
+  await expect(
+    restore.getByRole('button', { name: 'キャンセル' }),
+  ).toBeFocused();
+  await expect(restore).toContainText(
+    'すべての補助割当を既定に戻します。開始割当・編集動作・視点操作は変わりません。',
+  );
+  await restore.getByRole('button', { name: 'キャンセル' }).click();
+  await expect
+    .poll(() =>
+      page.evaluate(() => localStorage.getItem('tonnetz-roll.settings')),
+    )
+    .toBe(beforeCancel);
+
+  await restoreButton.click();
+  await page
+    .getByRole('dialog', { name: '補助割当を既定に戻す' })
+    .getByRole('button', { name: '戻す' })
+    .click();
+  await expect
+    .poll(async () => {
+      const saved = await page.evaluate(() =>
+        JSON.parse(localStorage.getItem('tonnetz-roll.settings') ?? 'null'),
+      );
+      return saved?.mouse?.gestureModifiers;
+    })
+    .toEqual(defaults.mouse.gestureModifiers);
+  await expect(restoreButton).toBeDisabled();
+  await expect
+    .poll(async () => {
+      const saved = await page.evaluate(() =>
+        JSON.parse(localStorage.getItem('tonnetz-roll.settings') ?? 'null'),
+      );
+      return {
+        pointer: saved?.mouse?.bindings.some(
+          (binding: PointerBinding) =>
+            binding.action.kind === 'input-note' &&
+            binding.trigger.kind === 'double-click' &&
+            binding.trigger.button === 'middle' &&
+            binding.modifiers.includes('alt'),
+        ),
+        overlap: saved?.mouse?.editing.overlap,
+      };
+    })
+    .toEqual({ pointer: true, overlap: 'truncate-earlier' });
 });
 
 test('shows conflicts exposed by removing a place during editing', async ({
@@ -2610,7 +3073,7 @@ test('preselects a location when a new input allows exactly one', async ({
     editor.getByRole('checkbox', { name: 'ベロシティの背景' }),
   ).toBeChecked();
   await expect(
-    editor.locator('.mouse-binding-contexts input[type="checkbox"]'),
+    editor.locator('.mouse-binding-choice-fieldset input[type="checkbox"]'),
   ).toHaveCount(1);
   await editor.getByRole('button', { name: 'キャンセル' }).click();
 });
@@ -2736,7 +3199,7 @@ test('keeps press cancellations in a location-free list', async ({ page }) => {
     .toBe(true);
 });
 
-test('aligns the two assignment tables and captures wide and narrow layouts', async ({
+test('aligns start and helper columns and captures wide and narrow layouts', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
@@ -2750,6 +3213,18 @@ test('aligns the two assignment tables and captures wide and narrow layouts', as
   const tracks = pointerSection.getByRole('table', {
     name: 'トラック一覧の開始割当',
   });
+  const helperSection = dialog.locator('.mouse-settings-section').nth(1);
+  const noteHelpers = helperSection.getByRole('table', {
+    name: 'ノートの操作の補助割当',
+  });
+  const rangeHelpers = helperSection.getByRole('table', {
+    name: '範囲選択の補助割当',
+  });
+  const helperAltOff = noteHelpers
+    .locator('tbody[data-effect]')
+    .filter({ has: page.getByText('一時スナップ: OFF', { exact: true }) })
+    .locator('tr')
+    .filter({ has: page.getByText('Alt', { exact: true }) });
   const pitchPan = surface
     .locator('tbody')
     .filter({ has: page.getByText('パン（音高）', { exact: true }) })
@@ -2774,20 +3249,24 @@ test('aligns the two assignment tables and captures wide and narrow layouts', as
     );
   const commonCenters = await Promise.all(
     commonContexts.map(async (context) => {
-      const pitchCell = await pitchPan
-        .locator(`[data-context="${context}"]`)
+      const pitchMark = await pitchPan
+        .locator(
+          `td[data-context="${context}"][data-state="used"] > span[aria-hidden="true"]`,
+        )
         .boundingBox();
-      const inputCell = await noteInput
-        .locator(`[data-context="${context}"]`)
+      const inputMark = await noteInput
+        .locator(
+          `td[data-context="${context}"][data-state="used"] > span[aria-hidden="true"]`,
+        )
         .boundingBox();
       const heading = await surface
         .locator(`thead th[data-context="${context}"]`)
         .boundingBox();
-      if (pitchCell === null || inputCell === null || heading === null)
-        throw new Error('共有する場所列のセル位置を取得できません。');
+      if (pitchMark === null || inputMark === null || heading === null)
+        throw new Error('共有する場所列の印の位置を取得できません。');
       return [
-        pitchCell.x + pitchCell.width / 2,
-        inputCell.x + inputCell.width / 2,
+        pitchMark.x + pitchMark.width / 2,
+        inputMark.x + inputMark.width / 2,
         heading.x + heading.width / 2,
       ] as const;
     }),
@@ -2843,6 +3322,10 @@ test('aligns the two assignment tables and captures wide and narrow layouts', as
     'left',
   );
   await expect(noteInput.locator('.mouse-binding-places-summary')).toBeHidden();
+  const noteHeader = noteHelpers.locator('thead th').nth(2);
+  await expect(noteHeader).toHaveText('入力');
+  await expect(noteHelpers.locator('thead th').nth(3)).toHaveText('移動');
+  await expect(noteHelpers.locator('thead th').nth(4)).toHaveText('リサイズ');
   const actionHeader = surface
     .locator('thead th[scope="col"]')
     .filter({ hasText: '編集・削除' });
@@ -2868,8 +3351,104 @@ test('aligns the two assignment tables and captures wide and narrow layouts', as
   if (operationBox === null || addBox === null)
     throw new Error('操作名と追加ボタンの位置を取得できません。');
   expect(Math.abs(operationBox.y - addBox.y)).toBeLessThanOrEqual(1);
+  const pointerAddHeading = await surface
+    .getByRole('columnheader', { name: '追加', exact: true })
+    .boundingBox();
+  const pointerAddButton = await noteInput
+    .locator('.mouse-binding-add-cell button')
+    .boundingBox();
+  if (pointerAddHeading === null || pointerAddButton === null)
+    throw new Error('開始割当の追加見出しとボタン位置を取得できません。');
+  expect(
+    Math.abs(
+      pointerAddHeading.x +
+        pointerAddHeading.width / 2 -
+        (pointerAddButton.x + pointerAddButton.width / 2),
+    ),
+  ).toBeLessThanOrEqual(1);
+
+  for (const scope of ['input', 'move', 'resize']) {
+    const marker = await helperAltOff
+      .locator(
+        `td[data-scope="${scope}"][data-state="used"] span[aria-hidden="true"]`,
+      )
+      .boundingBox();
+    const heading = await noteHelpers
+      .locator(`thead th[data-scope="${scope}"]`)
+      .boundingBox();
+    if (marker === null || heading === null)
+      throw new Error('補助割当のscope列位置を取得できません。');
+    expect(
+      Math.abs(marker.x + marker.width / 2 - (heading.x + heading.width / 2)),
+    ).toBeLessThanOrEqual(1);
+    await expect(
+      helperAltOff.locator(`td[data-scope="${scope}"]`),
+    ).not.toHaveAttribute('aria-label', /.+/);
+  }
+  await expect(
+    noteHelpers.locator('.mouse-binding-places-summary:visible'),
+  ).toHaveCount(0);
+  await expect(rangeHelpers.locator('thead th[data-scope]')).toHaveCount(2);
+  const helperHeader = noteHelpers.locator('thead th').nth(0);
+  const helperHeading = helperAltOff.locator('[scope="rowgroup"]');
+  await expect(helperHeader).toHaveCSS('text-align', 'left');
+  const helperHeaderBox = await helperHeader.boundingBox();
+  const helperHeadingBox = await helperHeading.boundingBox();
+  if (helperHeaderBox === null || helperHeadingBox === null)
+    throw new Error('補助割当の効果列位置を取得できません。');
+  expect(Math.abs(helperHeaderBox.x - helperHeadingBox.x)).toBeLessThanOrEqual(
+    1,
+  );
+  const helperActionHeader = noteHelpers.locator('thead th').nth(5);
+  await expect(helperActionHeader).toHaveText('編集・削除');
+  const helperActionBox = await helperAltOff
+    .locator('.mouse-binding-row-actions')
+    .boundingBox();
+  const helperActionHeaderBox = await helperActionHeader.boundingBox();
+  if (helperActionBox === null || helperActionHeaderBox === null)
+    throw new Error('補助割当の編集列位置を取得できません。');
+  expect(
+    Math.abs(
+      helperActionHeaderBox.x +
+        helperActionHeaderBox.width / 2 -
+        (helperActionBox.x + helperActionBox.width / 2),
+    ),
+  ).toBeLessThanOrEqual(1);
+  const helperEffectBox = await helperAltOff
+    .locator('[scope="rowgroup"]')
+    .boundingBox();
+  const helperAddBox = await helperAltOff
+    .locator('.mouse-binding-add-cell')
+    .boundingBox();
+  if (helperEffectBox === null || helperAddBox === null)
+    throw new Error('補助割当の効果名と追加ボタンの位置を取得できません。');
+  expect(Math.abs(helperEffectBox.y - helperAddBox.y)).toBeLessThanOrEqual(1);
+  const helperAddHeading = await noteHelpers
+    .getByRole('columnheader', { name: '追加', exact: true })
+    .boundingBox();
+  const helperAddButton = await helperAltOff
+    .locator('.mouse-binding-add-cell button')
+    .boundingBox();
+  if (helperAddHeading === null || helperAddButton === null)
+    throw new Error('補助割当の追加見出しとボタン位置を取得できません。');
+  expect(
+    Math.abs(
+      helperAddHeading.x +
+        helperAddHeading.width / 2 -
+        (helperAddButton.x + helperAddButton.width / 2),
+    ),
+  ).toBeLessThanOrEqual(1);
 
   const content = dialog.locator('.mouse-settings-content');
+  const scrollToHelperSection = async () => {
+    const sectionBox = await helperSection.boundingBox();
+    const contentBox = await content.boundingBox();
+    if (sectionBox === null || contentBox === null)
+      throw new Error('補助割当表の位置を取得できません。');
+    await content.evaluate((element, offset) => {
+      element.scrollTop += offset;
+    }, sectionBox.y - contentBox.y);
+  };
   await content.evaluate((element) => {
     element.scrollTop = 460;
   });
@@ -2892,9 +3471,9 @@ test('aligns the two assignment tables and captures wide and narrow layouts', as
   await content.evaluate((element) => {
     element.scrollTop = 0;
   });
-  await page.screenshot({
-    path: 'test-results/layout-1280.png',
-  });
+  await page.screenshot({ path: 'test-results/layout-1280.png' });
+  await scrollToHelperSection();
+  await page.screenshot({ path: 'test-results/layout-helpers-1280.png' });
 
   await page.setViewportSize({ width: 720, height: 900 });
   await expect
@@ -2916,8 +3495,18 @@ test('aligns the two assignment tables and captures wide and narrow layouts', as
     noteInput.locator('.mouse-binding-places-summary'),
   ).toBeVisible();
   await expect(
+    helperAltOff.locator('.mouse-binding-places-summary'),
+  ).toHaveText('ノートの入力、ノートの移動、ノートのリサイズ');
+  await expect(
+    helperAltOff.locator('.mouse-binding-places-summary'),
+  ).toBeVisible();
+  await expect(
     surface.locator('thead th[data-place="true"]:visible'),
   ).toHaveCount(0);
+  await expect(noteHelpers.locator('thead th[data-scope]:visible')).toHaveCount(
+    0,
+  );
+  await expect(helperAltOff.locator('td[data-scope]:visible')).toHaveCount(0);
   await expect(noteInput.locator('td[data-place="true"]:visible')).toHaveCount(
     0,
   );
@@ -2945,7 +3534,45 @@ test('aligns the two assignment tables and captures wide and narrow layouts', as
   expect(Math.abs(narrowOperationBox.y - narrowAddBox.y)).toBeLessThanOrEqual(
     1,
   );
-  await page.screenshot({
-    path: 'test-results/layout-720.png',
+  const narrowPointerAddHeading = await surface
+    .getByRole('columnheader', { name: '追加', exact: true })
+    .boundingBox();
+  const narrowPointerAddButton = await noteInput
+    .locator('.mouse-binding-add-cell button')
+    .boundingBox();
+  if (narrowPointerAddHeading === null || narrowPointerAddButton === null)
+    throw new Error('狭い開始割当の追加見出しとボタン位置を取得できません。');
+  expect(
+    Math.abs(
+      narrowPointerAddHeading.x +
+        narrowPointerAddHeading.width / 2 -
+        (narrowPointerAddButton.x + narrowPointerAddButton.width / 2),
+    ),
+  ).toBeLessThanOrEqual(1);
+  const summaryNames = await helperAltOff
+    .locator('.mouse-binding-summary-name')
+    .all();
+  for (const summaryName of summaryNames)
+    await expect(summaryName).toHaveCSS('white-space', 'nowrap');
+  const narrowHelperAddHeading = await noteHelpers
+    .getByRole('columnheader', { name: '追加', exact: true })
+    .boundingBox();
+  const narrowHelperAddButton = await helperAltOff
+    .locator('.mouse-binding-add-cell button')
+    .boundingBox();
+  if (narrowHelperAddHeading === null || narrowHelperAddButton === null)
+    throw new Error('狭い補助割当の追加見出しとボタン位置を取得できません。');
+  expect(
+    Math.abs(
+      narrowHelperAddHeading.x +
+        narrowHelperAddHeading.width / 2 -
+        (narrowHelperAddButton.x + narrowHelperAddButton.width / 2),
+    ),
+  ).toBeLessThanOrEqual(1);
+  await content.evaluate((element) => {
+    element.scrollTop = 0;
   });
+  await page.screenshot({ path: 'test-results/layout-720.png' });
+  await scrollToHelperSection();
+  await page.screenshot({ path: 'test-results/layout-helpers-720.png' });
 });
