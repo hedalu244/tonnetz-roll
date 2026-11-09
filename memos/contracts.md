@@ -236,7 +236,7 @@ declare function resolveGestureOptions(
 declare function planNoteOverlap(input: NoteOverlapInput): Result<NoteOverlapPlan, NoteOverlapError>;
 ```
 
-`PointerBindingInput` は開始文脈・トリガー・4つの生の修飾キー、wheelの場合は正規化済みの両deltaを持つ。`ResolvedPointerBinding` は操作、実際に採用したトリガー、消費した開始修飾キーを持ち、未割当はnullとなる。wheelの実行は採用したトリガーのsourceから入力成分を決め、Shift等のキー名から推測しない。`GestureOptionInput` はscope・生の修飾キー・消費済み集合・開始時の編集設定を持つ。`GestureOptions` は複製の有無、軸の方針、有効なスナップのON/OFF、選択演算を表す。未対応の入力は `InvalidPointerInput`、解決不能な競合は `ConflictingPointerBinding` とし、配列の順で選ばない。
+`PointerBindingInput` は開始文脈・トリガー・4つの生の修飾キー、wheelの場合は正規化済みの両deltaを持つ。`ResolvedPointerBinding` は操作、実際に採用したトリガー、消費した開始修飾キーを持ち、未割当はnullとなる。wheelの実行は採用したトリガーのsourceから入力成分を決め、Shift等のキー名から推測しない。`GestureOptionInput` はscope・生の修飾キー・消費済み集合・開始時の編集設定を持つ。`GestureOptions` は複製の有無、軸の方針、有効なスナップのON/OFF、選択演算を表す。未対応の入力は `InvalidPointerInput`、解決不能な競合は `ConflictingPointerBinding` とし、配列の順で選ばない。開始割当は入力の場所を `contexts` に含むときだけ候補になり、その後の比較は場所ごとに1行ずつ書いた割当と同じ結果になる。補助割当も入力のscopeを `scopes` に含むときだけ候補になる。
 
 M03で `GestureInput` の生の `modifiers` を意味的な `options` へ置き換えた。4つの生フラグは設定DTOと同じ `PointerModifiers` を正本とし、runtimeで開始時の割当から補助を解決する。通常OFFでも一時snap ONが働き、押して開始した補助を解放すれば通常のsnapへ戻る。開始anchorは取り直さない。初回の軸は最初に閾値を超えた時点で保持し、後から初回固定を選んでも軸を取り直さない。入力の所有権、最後のmove欠落、二重end、最大1確定、取消時の無変更を保つ。M06で `NoteInputStart` に `direction`(右のみの入力で負のreachを無効なプレビューにする)と `pitchTracking`(直接入力のYから音高と代表座標を求め、変わったときだけ試聴を切り替える。Sceneの行と同じ区切りを `midiNoteAtY` で求める)を加え、入力方針と記憶を接続した。M07で `NoteEditStart` に `moveSnap / resizeSnap / resizeCrossing / resizeMinimum` を加え、ノート編集の状態は反転の側と動かした端の位置を持つ。端の幅と左端の有効・無効は `SceneInput.noteEditing` から当たり判定へ渡す。M08で `MarqueeStart`・`TimeRangeStart` に `selectionHit`、`NoteInputStart` に `afterInputSelection` を加え、`EditSessionPatch.selection` に `'add-affected'`(確定前の選択のうち残るものの後ろへ、まだ含まれない `affectedIds` を加える)を追加した。面積0の矩形・幅0の範囲は選択を変えない。ノートのクリック選択は押下時と解放時で同じ関数を使い、`selectedNoteClick` を反映する。編集面の開始割当とDOMのmodifier keydown/upはM04A/Bで接続済み。
 
@@ -516,7 +516,20 @@ UX改修でもC10の公開型・検証規則・保存形式は変更しない。
 
 P3BのC10では、キーの正規化と不正値、重複の除去、欠損と割当解除の区別、競合パッチの拒否、原子的な割当交換と競合キーだけの解除、コマンド単位/全体の既定値復帰、配色・一般設定の保持を保証する。
 
-**M14Aで公開した割当の検査:** `isAllowedPointerBinding(binding)`・`isAllowedGestureModifierBinding(binding)` は場所・入力・操作・効果の対応の許可を返し、`inspectMouseBindings(bindings, gestureModifiers)` は許可されない行の添字と、開始割当(場所・入力・wheelの成分・修飾状態・行)、単クリックとダブルクリック、補助の競合を構造化して返す。設定の読込・更新の検証も同じ関数を使い、受理範囲は変えない。CtrlとMetaに別の操作を割り当てるとCtrl+Metaの状態で競合する。
+**M14Aで公開した割当の検査:** `isAllowedPointerBinding(binding)`・`isAllowedGestureModifierBinding(binding)` は場所・入力・操作・効果の対応の許可を返し、`inspectMouseBindings(bindings, gestureModifiers)` は許可されない行の添字と、開始割当(場所・入力・wheelの成分・修飾状態・行)、単クリックとダブルクリック、補助の競合を構造化して返す。設定の読込・更新の検証も同じ関数を使う。CtrlとMetaに別の操作を割り当てるとCtrl+Metaの状態で競合する。
+
+**割当の場所とscopeの集合(2026-11-09の利用者の提案、未実装):** 開始割当は `contexts` に1つ以上の場所を、補助割当は `scopes` に1つ以上のscopeを持つ。`isAllowedPointerBinding` は場所が1つ以上あり、すべての場所で入力と操作が許されるときだけ真を返す。`isAllowedGestureModifierBinding` はscopeが1つ以上あり、すべてのscopeで効果が許されるときだけ真を返す。UIは場所やscopeを1つにした割当で個別の許可を問い合わせる。`inspectMouseBindings` は開始割当を場所ごとに、補助割当をscopeごとに展開して判定し、競合には競合した場所またはscopeと、展開前の割当の添字を返す。
+
+```ts
+declare function normalizePointerBindings(
+  bindings: readonly PointerBinding[],
+): readonly PointerBinding[];
+declare function normalizeGestureModifierBindings(
+  bindings: readonly GestureModifierBinding[],
+): readonly GestureModifierBinding[];
+```
+
+2つの関数は、各割当の場所またはscopeと修飾キーの重複を除いて定義順に並べる。割当の数と順は変えず、同じ入力(修飾キー)と操作(効果)の割当もまとめない。許可は検証せず、入力を変えず、深く凍結した配列を返す。正規化済みの配列に適用しても変わらない。設定の読込・更新はschemaの検証の後にこれらで正規化してから検査する。C10では、空の `contexts`・`scopes`、未知の場所・scope、許さない場所・scopeを含む割当を拒否し、旧形式の `context`・`scope` を持つ保存値は割当と補助割当を既定へ戻して通知することと、読込とパッチが同じ入力と操作(効果)の割当やすべてが同じ割当をまとめずに保つことと、正規形で同値なパッチがmouseの参照を保つことを保証する。
 
 **P3B追加のC10、M01で実装済み:** `ConfigPatch.mouse` の形と検証単位は[第8.7節](design.md#section-8-7)に従う。4修飾キーの全16状態で開始割当と補助を検証し、異なる効果へ解決される競合、未対応の場所・入力・操作、単クリックとダブルクリックの併用不能な編集は `ConflictingPointerBinding` または `InvalidValue` としてパッチ全体を拒否する。候補7の方向は `forward / both` だけを受理し、見送った方式や設定項目を受理しない。欠損補完、空配列、未知キー、非有限値、負の幅・0以下の感度、不正な列挙値、全体と単体の復帰、兄弟保持、深い不変性と同値更新を保証する。`clickLength` は方式別の判別可能なunionで、固定音価の分子・分母は1以上の安全な整数だけを受理し、方式と合わない子のキーを拒否する。パッチはunionの値全体を置き換える。保存値は方針と割当だけとし、記憶値・追従の一時停止・DOMの状態を含めない。
 
