@@ -74,6 +74,8 @@ export type {
 export { applyConfigPatch, resolveConfig } from './resolve';
 export { normalizeKeyChord, sameKeyChord } from './key-chord';
 export {
+  normalizePointerBindings,
+  normalizeGestureModifierBindings,
   resolvePointerBinding,
   resolveGestureOptions,
   isAllowedPointerBinding,

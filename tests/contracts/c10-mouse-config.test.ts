@@ -39,7 +39,7 @@ describe('C10 mouse configuration', () => {
         mouse: {
           bindings: [
             {
-              context: 'roll-empty',
+              contexts: ['roll-empty'],
               trigger: { kind: 'drag', button: 'left' },
               modifiers: [],
               action: { kind: 'not-an-action' },
@@ -282,58 +282,251 @@ describe('C10 mouse configuration', () => {
     }
   });
 
-  test('deduplicates semantically equal bindings and gesture modifiers after normalization', () => {
+  test('normalizes list members while retaining repeated assignments and order', () => {
     const defaults = deepFreeze(createDefaultAppConfig());
-    const result = resolveConfig(
-      defaults,
+    const saved = deepFreeze({
+      version: 0,
+      mouse: {
+        bindings: [
+          {
+            contexts: ['roll-empty'],
+            trigger: { kind: 'click', button: 'left' },
+            modifiers: ['shift', 'ctrl', 'shift'],
+            action: { kind: 'input-note' },
+          },
+          {
+            contexts: ['keyboard'],
+            trigger: { kind: 'click', button: 'left' },
+            modifiers: ['ctrl', 'shift'],
+            action: { kind: 'input-note' },
+          },
+          {
+            contexts: ['keyboard', 'roll-empty', 'keyboard'],
+            trigger: { kind: 'click', button: 'left' },
+            modifiers: ['shift', 'ctrl'],
+            action: { kind: 'input-note' },
+          },
+          {
+            contexts: ['roll-empty'],
+            trigger: { kind: 'click', button: 'left' },
+            modifiers: ['ctrl', 'shift'],
+            action: { kind: 'input-note' },
+          },
+        ],
+        gestureModifiers: [
+          {
+            scopes: ['input'],
+            modifiers: ['meta', 'ctrl', 'ctrl'],
+            effect: { kind: 'snap', value: 'off' },
+          },
+          {
+            scopes: ['move'],
+            modifiers: ['ctrl', 'meta'],
+            effect: { kind: 'snap', value: 'off' },
+          },
+          {
+            scopes: ['move', 'input', 'move'],
+            modifiers: ['meta', 'ctrl'],
+            effect: { kind: 'snap', value: 'off' },
+          },
+          {
+            scopes: ['input'],
+            modifiers: ['ctrl', 'meta'],
+            effect: { kind: 'snap', value: 'off' },
+          },
+        ],
+      },
+    });
+    const result = resolveConfig(defaults, saved);
+    expect(result.diagnostics).toEqual([]);
+    expect(result.config.mouse.bindings).toHaveLength(4);
+    expect(
+      result.config.mouse.bindings.map(({ contexts, modifiers }) => ({
+        contexts,
+        modifiers,
+      })),
+    ).toEqual([
+      { contexts: ['roll-empty'], modifiers: ['ctrl', 'shift'] },
+      { contexts: ['keyboard'], modifiers: ['ctrl', 'shift'] },
+      { contexts: ['roll-empty', 'keyboard'], modifiers: ['ctrl', 'shift'] },
+      { contexts: ['roll-empty'], modifiers: ['ctrl', 'shift'] },
+    ]);
+    expect(result.config.mouse.gestureModifiers).toHaveLength(4);
+    expect(
+      result.config.mouse.gestureModifiers.map(({ scopes, modifiers }) => ({
+        scopes,
+        modifiers,
+      })),
+    ).toEqual([
+      { scopes: ['input'], modifiers: ['ctrl', 'meta'] },
+      { scopes: ['move'], modifiers: ['ctrl', 'meta'] },
+      { scopes: ['input', 'move'], modifiers: ['ctrl', 'meta'] },
+      { scopes: ['input'], modifiers: ['ctrl', 'meta'] },
+    ]);
+    expect(saved.mouse.bindings[0]?.contexts).toEqual(['roll-empty']);
+    expect(saved.mouse.bindings[0]?.modifiers).toEqual([
+      'shift',
+      'ctrl',
+      'shift',
+    ]);
+  });
+
+  test('rejects empty, unknown, mixed-allowance, and legacy location lists', () => {
+    const defaults = deepFreeze(createDefaultAppConfig());
+    const invalidSavedValues: readonly unknown[] = [
+      deepFreeze({
+        version: 0,
+        mouse: {
+          bindings: [
+            {
+              contexts: [],
+              trigger: { kind: 'click', button: 'left' },
+              modifiers: [],
+              action: { kind: 'input-note' },
+            },
+          ],
+          gestureModifiers: [],
+          editing: { inputPitch: 'end' },
+        },
+      }),
+      deepFreeze({
+        version: 0,
+        mouse: {
+          bindings: [
+            {
+              contexts: ['roll-empty', 'unknown-place'],
+              trigger: { kind: 'click', button: 'left' },
+              modifiers: [],
+              action: { kind: 'input-note' },
+            },
+          ],
+          gestureModifiers: [],
+        },
+      }),
+      deepFreeze({
+        version: 0,
+        mouse: {
+          bindings: [
+            {
+              contexts: ['roll-empty', 'keyboard'],
+              trigger: { kind: 'drag', button: 'left' },
+              modifiers: [],
+              action: { kind: 'pan', axis: 'time' },
+            },
+          ],
+          gestureModifiers: [],
+        },
+      }),
       deepFreeze({
         version: 0,
         mouse: {
           bindings: [
             {
               context: 'roll-empty',
-              trigger: { kind: 'drag', button: 'left' },
-              modifiers: ['ctrl', 'ctrl'],
-              action: { kind: 'pan', axis: 'time' },
-            },
-            {
-              action: { axis: 'time', kind: 'pan' },
-              modifiers: ['ctrl'],
-              trigger: { button: 'left', kind: 'drag' },
-              context: 'roll-empty',
+              trigger: { kind: 'click', button: 'left' },
+              modifiers: [],
+              action: { kind: 'input-note' },
             },
           ],
           gestureModifiers: [
             {
               scope: 'move',
-              modifiers: ['shift', 'shift'],
-              effect: { kind: 'axis', value: 'time' },
+              modifiers: ['ctrl'],
+              effect: { kind: 'duplicate' },
             },
+          ],
+        },
+      }),
+      deepFreeze({
+        version: 0,
+        mouse: {
+          bindings: [],
+          gestureModifiers: [
             {
-              effect: { value: 'time', kind: 'axis' },
-              modifiers: ['shift'],
-              scope: 'move',
+              scopes: [],
+              modifiers: ['ctrl'],
+              effect: { kind: 'duplicate' },
+            },
+          ],
+        },
+      }),
+      deepFreeze({
+        version: 0,
+        mouse: {
+          bindings: [],
+          gestureModifiers: [
+            {
+              scopes: ['move', 'marquee'],
+              modifiers: ['ctrl'],
+              effect: { kind: 'duplicate' },
+            },
+          ],
+        },
+      }),
+    ];
+    for (const [index, saved] of invalidSavedValues.entries()) {
+      const result = resolveConfig(defaults, saved);
+      expect(
+        result.diagnostics.some(({ path }) => path === 'mouse.bindings'),
+      ).toBe(true);
+      expect(result.config.mouse.bindings).toBe(defaults.mouse.bindings);
+      expect(result.config.mouse.gestureModifiers).toBe(
+        defaults.mouse.gestureModifiers,
+      );
+      if (index === 0)
+        expect(result.config.mouse.editing.inputPitch).toBe('end');
+    }
+
+    const invalidPatch = applyConfigPatch(
+      defaults,
+      deepFreeze({
+        mouse: {
+          bindings: [
+            {
+              contexts: ['roll-empty', 'keyboard'],
+              trigger: { kind: 'drag', button: 'left' },
+              modifiers: [],
+              action: { kind: 'pan', axis: 'time' },
             },
           ],
         },
       }),
     );
-    expect(result.diagnostics).toEqual([]);
-    expect(result.config.mouse.bindings).toHaveLength(1);
-    expect(result.config.mouse.gestureModifiers).toHaveLength(1);
+    expect(invalidPatch.ok).toBe(false);
+
+    const canonicalEquivalentPatch = applyConfigPatch(
+      defaults,
+      deepFreeze({
+        mouse: {
+          bindings: defaults.mouse.bindings.map((binding) => ({
+            ...binding,
+            contexts: [...binding.contexts].reverse(),
+            modifiers: [...binding.modifiers].reverse(),
+          })),
+          gestureModifiers: defaults.mouse.gestureModifiers.map((binding) => ({
+            ...binding,
+            scopes: [...binding.scopes].reverse(),
+            modifiers: [...binding.modifiers].reverse(),
+          })),
+        },
+      }),
+    );
+    expect(canonicalEquivalentPatch).toMatchObject({ ok: true });
+    if (canonicalEquivalentPatch.ok)
+      expect(canonicalEquivalentPatch.value.mouse).toBe(defaults.mouse);
   });
 
   test('rejects an editing single click paired with any active double-click action', () => {
     const defaults = deepFreeze(createDefaultAppConfig());
     const bindings: PointerBinding[] = [
       {
-        context: 'roll-empty',
+        contexts: ['roll-empty'],
         trigger: { kind: 'click', button: 'left' },
         modifiers: [],
         action: { kind: 'input-note' },
       },
       {
-        context: 'roll-empty',
+        contexts: ['roll-empty'],
         trigger: { kind: 'double-click', button: 'left' },
         modifiers: [],
         action: { kind: 'clear-selection' },
@@ -354,13 +547,13 @@ describe('C10 mouse configuration', () => {
     ]) {
       const bindings: PointerBinding[] = [
         {
-          context: 'roll-empty',
+          contexts: ['roll-empty'],
           trigger: { kind: 'click', button: 'right' },
           modifiers: [],
           action,
         },
         {
-          context: 'roll-empty',
+          contexts: ['roll-empty'],
           trigger: { kind: 'double-click', button: 'right' },
           modifiers: [],
           action: { kind: 'clear-selection' },
@@ -394,13 +587,13 @@ describe('C10 mouse configuration', () => {
           mouse: {
             bindings: [
               {
-                context: 'note-left-edge',
+                contexts: ['note-left-edge'],
                 trigger: { kind: 'wheel', source: 'y' },
                 modifiers: [],
                 action: { kind: 'velocity-wheel', fine: false },
               },
               {
-                context: 'note-right-edge',
+                contexts: ['note-right-edge'],
                 trigger: { kind: 'wheel', source: 'y' },
                 modifiers: [],
                 action: { kind: 'velocity-wheel', fine: false },
@@ -413,7 +606,7 @@ describe('C10 mouse configuration', () => {
     ).toBe(true);
     const invalid = [
       {
-        scope: 'marquee',
+        scopes: ['marquee'],
         modifiers: ['shift'],
         effect: { kind: 'future', operation: 'toggle' },
       },
@@ -475,8 +668,8 @@ describe('C10 mouse configuration', () => {
   test('rejects conflicting start bindings across modifier states', () => {
     const defaults = deepFreeze(createDefaultAppConfig());
     const binding = defaults.mouse.bindings.find(
-      ({ context, trigger }) =>
-        context === 'roll-empty' && trigger.kind === 'click',
+      ({ contexts, trigger }) =>
+        contexts.includes('roll-empty') && trigger.kind === 'click',
     );
     expect(binding).toBeDefined();
     if (!binding) return;
@@ -509,7 +702,7 @@ describe('C10 mouse configuration', () => {
             mouse: {
               bindings: [
                 {
-                  context,
+                  contexts: [context],
                   trigger: { kind: 'click', button: 'right' },
                   modifiers: [],
                   action: { kind: 'menu' },
@@ -528,7 +721,7 @@ describe('C10 mouse configuration', () => {
           mouse: {
             bindings: [
               {
-                context: 'track-row',
+                contexts: ['track-row'],
                 trigger: { kind: 'click', button: 'left' },
                 modifiers: [],
                 action: { kind: 'show-only-track' },
@@ -567,7 +760,7 @@ describe('C10 mouse configuration', () => {
     const invalidBindings: readonly PointerBinding[][] = [
       [
         {
-          context: 'keyboard',
+          contexts: ['keyboard'],
           trigger: { kind: 'wheel', source: 'x' },
           modifiers: [],
           action: { kind: 'pan', axis: 'time' },
@@ -575,7 +768,7 @@ describe('C10 mouse configuration', () => {
       ],
       [
         {
-          context: 'roll-empty',
+          contexts: ['roll-empty'],
           trigger: { kind: 'click', button: 'left' },
           modifiers: [],
           action: { kind: 'pan', axis: 'time' },
@@ -583,7 +776,7 @@ describe('C10 mouse configuration', () => {
       ],
       [
         {
-          context: 'roll-empty',
+          contexts: ['roll-empty'],
           trigger: { kind: 'wheel', source: 'xy' },
           modifiers: [],
           action: { kind: 'zoom', axis: 'time' },
@@ -591,7 +784,7 @@ describe('C10 mouse configuration', () => {
       ],
       [
         {
-          context: 'tonnetz-node',
+          contexts: ['tonnetz-node'],
           trigger: { kind: 'drag', button: 'left' },
           modifiers: [],
           action: { kind: 'zoom', axis: 'pitch' },
@@ -604,7 +797,7 @@ describe('C10 mouse configuration', () => {
       ).toBe(false);
     const activeGestureNone: PointerBinding[] = [
       {
-        context: 'active-gesture',
+        contexts: ['active-gesture'],
         trigger: { kind: 'press', button: 'left' },
         modifiers: ['shift'],
         action: { kind: 'none' },
@@ -618,7 +811,7 @@ describe('C10 mouse configuration', () => {
     ).toBe(true);
     const invalidPress: PointerBinding[] = [
       {
-        context: 'roll-empty',
+        contexts: ['roll-empty'],
         trigger: { kind: 'press', button: 'left' },
         modifiers: [],
         action: { kind: 'none' },
@@ -641,7 +834,7 @@ describe('C10 mouse configuration', () => {
           mouse: {
             gestureModifiers: [
               {
-                scope: 'marquee',
+                scopes: ['marquee'],
                 modifiers: ['ctrl'],
                 effect: { kind: 'duplicate' },
               },
@@ -657,12 +850,12 @@ describe('C10 mouse configuration', () => {
           mouse: {
             gestureModifiers: [
               {
-                scope: 'move',
+                scopes: ['move'],
                 modifiers: ['shift'],
                 effect: { kind: 'axis', value: 'time' },
               },
               {
-                scope: 'move',
+                scopes: ['move'],
                 modifiers: ['shift'],
                 effect: { kind: 'axis', value: 'pitch' },
               },
@@ -673,13 +866,13 @@ describe('C10 mouse configuration', () => {
     ).toBe(false);
     const incompatibleClickPair: PointerBinding[] = [
       {
-        context: 'track-row',
+        contexts: ['track-row'],
         trigger: { kind: 'click', button: 'left' },
         modifiers: [],
         action: { kind: 'rename-track' },
       },
       {
-        context: 'track-row',
+        contexts: ['track-row'],
         trigger: { kind: 'double-click', button: 'left' },
         modifiers: [],
         action: { kind: 'rename-track' },
@@ -693,13 +886,13 @@ describe('C10 mouse configuration', () => {
     ).toBe(false);
     const selectionClickPair: PointerBinding[] = [
       {
-        context: 'track-row',
+        contexts: ['track-row'],
         trigger: { kind: 'click', button: 'left' },
         modifiers: [],
         action: { kind: 'select-track' },
       },
       {
-        context: 'track-row',
+        contexts: ['track-row'],
         trigger: { kind: 'double-click', button: 'left' },
         modifiers: [],
         action: { kind: 'rename-track' },
@@ -712,13 +905,13 @@ describe('C10 mouse configuration', () => {
       ).ok,
     ).toBe(true);
     const clickInput: PointerBinding = {
-      context: 'roll-empty',
+      contexts: ['roll-empty'],
       trigger: { kind: 'click', button: 'left' },
       modifiers: [],
       action: { kind: 'input-note' },
     };
     const doubleInput: PointerBinding = {
-      context: 'roll-empty',
+      contexts: ['roll-empty'],
       trigger: { kind: 'double-click', button: 'left' },
       modifiers: [],
       action: { kind: 'input-note' },
@@ -760,19 +953,19 @@ describe('C10 mouse configuration', () => {
     const defaults = deepFreeze(createDefaultAppConfig());
     const bindings: PointerBinding[] = [
       {
-        context: 'roll-empty',
+        contexts: ['roll-empty'],
         trigger: { kind: 'wheel', source: 'x' },
         modifiers: [],
         action: { kind: 'pan', axis: 'time' },
       },
       {
-        context: 'roll-empty',
+        contexts: ['roll-empty'],
         trigger: { kind: 'wheel', source: 'x' },
         modifiers: [],
         action: { kind: 'pan', axis: 'pitch' },
       },
       {
-        context: 'roll-empty',
+        contexts: ['roll-empty'],
         trigger: { kind: 'wheel', source: 'y' },
         modifiers: [],
         action: { kind: 'zoom', axis: 'pitch' },

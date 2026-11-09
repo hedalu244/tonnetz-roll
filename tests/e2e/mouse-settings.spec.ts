@@ -4,7 +4,14 @@ import {
   inspectMouseBindings,
   type MousePreferences,
   type PointerBinding,
+  resolvePointerBinding,
 } from '../../src/application/config';
+import {
+  mapPointerContext,
+  pointerBindingsAtContext,
+  withoutPointerContext,
+} from '../fixtures/mouse-bindings';
+import { deepFreeze } from '../fixtures/project';
 
 const defaults = createDefaultAppConfig();
 
@@ -1118,26 +1125,16 @@ test('lists bindings by operation and keeps operation fixed when replacing input
       const stored = await page.evaluate(() =>
         JSON.parse(localStorage.getItem('tonnetz-roll.settings') ?? 'null'),
       );
-      return stored?.mouse?.bindings.filter(
-        (binding: PointerBinding) => binding.context === 'roll-empty',
+      return stored?.mouse?.bindings.filter((binding: PointerBinding) =>
+        binding.contexts.includes('roll-empty'),
       );
     })
-    .toEqual(
-      defaults.mouse.bindings.filter(
-        (binding) => binding.context === 'roll-empty',
-      ),
-    );
+    .toEqual(pointerBindingsAtContext(defaults.mouse.bindings, 'roll-empty'));
   const stored = await page.evaluate(() =>
     JSON.parse(localStorage.getItem('tonnetz-roll.settings') ?? 'null'),
   );
-  expect(
-    stored.mouse.bindings.filter(
-      (binding: PointerBinding) => binding.context === 'note-body',
-    ),
-  ).toEqual(
-    defaults.mouse.bindings.filter(
-      (binding) => binding.context === 'note-body',
-    ),
+  expect(pointerBindingsAtContext(stored.mouse.bindings, 'note-body')).toEqual(
+    pointerBindingsAtContext(defaults.mouse.bindings, 'note-body'),
   );
 });
 
@@ -1238,18 +1235,16 @@ test('selects an operation before input and filters allowed input types', async 
 test('groups zoom inputs and replaces a drag direction within the operation', async ({
   page,
 }) => {
-  const bindings = defaults.mouse.bindings.filter(
-    (binding) => binding.context !== 'time-axis',
-  );
+  const bindings = withoutPointerContext(defaults.mouse.bindings, 'time-axis');
   bindings.push(
     {
-      context: 'time-axis',
+      contexts: ['time-axis'],
       trigger: { kind: 'wheel', source: 'y' },
       modifiers: [],
       action: { kind: 'zoom', axis: 'time' },
     },
     {
-      context: 'time-axis',
+      contexts: ['time-axis'],
       trigger: { kind: 'drag', button: 'middle' },
       modifiers: ['ctrl', 'alt'],
       action: { kind: 'zoom', axis: 'time', inputAxis: 'x' },
@@ -1299,19 +1294,19 @@ test('groups zoom inputs and replaces a drag direction within the operation', as
       const saved = await page.evaluate(() =>
         JSON.parse(localStorage.getItem('tonnetz-roll.settings') ?? 'null'),
       );
-      return saved?.mouse?.bindings.filter(
-        (binding: PointerBinding) => binding.context === 'time-axis',
+      return saved?.mouse?.bindings.filter((binding: PointerBinding) =>
+        binding.contexts.includes('time-axis'),
       );
     })
     .toEqual([
       {
-        context: 'time-axis',
+        contexts: ['time-axis'],
         trigger: { kind: 'wheel', source: 'y' },
         modifiers: [],
         action: { kind: 'zoom', axis: 'time' },
       },
       {
-        context: 'time-axis',
+        contexts: ['time-axis'],
         trigger: { kind: 'drag', button: 'middle' },
         modifiers: ['ctrl', 'alt'],
         action: { kind: 'zoom', axis: 'time', inputAxis: 'y' },
@@ -1346,7 +1341,7 @@ test('adds Alt-right-drag time pan and uses it after reload', async ({
       );
       return stored?.mouse?.bindings.some(
         (binding: PointerBinding) =>
-          binding.context === 'roll-empty' &&
+          binding.contexts.includes('roll-empty') &&
           binding.trigger.kind === 'drag' &&
           binding.trigger.button === 'right' &&
           binding.modifiers.includes('alt') &&
@@ -1451,7 +1446,7 @@ test('previews conflicts and applies selected removals with a pointer candidate'
       );
       return stored?.mouse?.bindings.some(
         (binding: PointerBinding) =>
-          binding.context === 'roll-empty' &&
+          binding.contexts.includes('roll-empty') &&
           binding.trigger.kind === 'drag' &&
           binding.trigger.button === 'left' &&
           binding.modifiers.length === 1 &&
@@ -1467,7 +1462,7 @@ test('previews conflicts and applies selected removals with a pointer candidate'
   expect(
     saved.mouse.bindings.some(
       (binding: PointerBinding) =>
-        binding.context === 'roll-empty' &&
+        binding.contexts.includes('roll-empty') &&
         binding.trigger.kind === 'drag' &&
         binding.trigger.button === 'left' &&
         binding.modifiers.length === 1 &&
@@ -1479,7 +1474,7 @@ test('previews conflicts and applies selected removals with a pointer candidate'
   expect(
     saved.mouse.bindings.some(
       (binding: PointerBinding) =>
-        binding.context === 'roll-empty' &&
+        binding.contexts.includes('roll-empty') &&
         binding.trigger.kind === 'drag' &&
         binding.trigger.button === 'left' &&
         binding.modifiers.length === 1 &&
@@ -1490,7 +1485,7 @@ test('previews conflicts and applies selected removals with a pointer candidate'
   expect(
     saved.mouse.bindings.some(
       (binding: PointerBinding) =>
-        binding.context === 'roll-empty' &&
+        binding.contexts.includes('roll-empty') &&
         binding.trigger.kind === 'drag' &&
         binding.trigger.button === 'left' &&
         binding.modifiers.length === 1 &&
@@ -1498,6 +1493,143 @@ test('previews conflicts and applies selected removals with a pointer candidate'
         binding.action.kind === 'marquee',
     ),
   ).toBe(false);
+});
+
+test('removes a pointer conflict from only the selected context', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await page.getByTestId('mouse-settings-open').click();
+  const dialog = page.getByRole('dialog', { name: 'マウス操作' });
+  await dialog.getByLabel('割当の場所').selectOption('keyboard');
+  const keyboardList = dialog.getByLabel('鍵盤の開始割当');
+  await keyboardList
+    .getByRole('button', { name: '選択（置換）の入力を追加' })
+    .click();
+  const candidate = page.getByRole('dialog', { name: '選択（置換）' });
+  await expect(candidate.getByLabel('入力の種類')).toHaveValue('click');
+  await expect(candidate.getByLabel('ボタン')).toHaveValue('left');
+  await candidate
+    .getByLabel('この割当を削除する: ノート入力（鍵盤・左クリック）')
+    .first()
+    .check();
+  const add = candidate.getByRole('button', { name: '追加', exact: true });
+  await expect(add).toBeEnabled();
+  await add.click();
+
+  await expect
+    .poll(async () => {
+      const savedValue = await page.evaluate(() =>
+        localStorage.getItem('tonnetz-roll.settings'),
+      );
+      if (!savedValue) return null;
+      const saved = JSON.parse(savedValue) as { mouse: MousePreferences };
+      return saved.mouse.bindings.find(
+        (binding) =>
+          binding.action.kind === 'input-note' &&
+          binding.trigger.kind === 'click' &&
+          binding.trigger.button === 'left' &&
+          binding.modifiers.length === 0,
+      )?.contexts;
+    })
+    .toEqual(['roll-empty', 'tonnetz-node']);
+
+  const savedValue = await page.evaluate(() =>
+    localStorage.getItem('tonnetz-roll.settings'),
+  );
+  if (!savedValue) throw new Error('保存設定を読み取れません。');
+  const saved = JSON.parse(savedValue) as { mouse: MousePreferences };
+  const inputNote = saved.mouse.bindings.find(
+    (binding) =>
+      binding.action.kind === 'input-note' &&
+      binding.trigger.kind === 'click' &&
+      binding.trigger.button === 'left' &&
+      binding.modifiers.length === 0,
+  );
+  expect(inputNote?.contexts).toEqual(['roll-empty', 'tonnetz-node']);
+  expect(
+    resolvePointerBinding(
+      deepFreeze(saved.mouse.bindings),
+      deepFreeze({
+        context: 'keyboard',
+        trigger: { kind: 'click', button: 'left' },
+        modifiers: { ctrl: false, shift: false, alt: false, meta: false },
+      }),
+    ),
+  ).toMatchObject({
+    ok: true,
+    value: { action: { kind: 'select', operation: 'replace' } },
+  });
+
+  await dialog.getByLabel('割当の場所').selectOption('roll-empty');
+  const rollList = dialog.getByLabel('ピアノロールの空白の開始割当');
+  const inputNoteRow = rollList
+    .locator('.mouse-binding-row')
+    .filter({ has: page.getByText('ノート入力', { exact: true }) });
+  await expect
+    .poll(() =>
+      inputNoteRow.locator('.mouse-binding-binding > span').allTextContents(),
+    )
+    .toContain('左クリック');
+});
+
+test('removes a gesture conflict from only the selected scope', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await page.getByTestId('mouse-settings-open').click();
+  const dialog = page.getByRole('dialog', { name: 'マウス操作' });
+  const inputScope = dialog.locator('.mouse-gesture-scope').filter({
+    has: page.getByRole('heading', { name: 'ノートの入力', exact: true }),
+  });
+  await inputScope
+    .getByRole('button', { name: 'ノートの入力に効果を追加' })
+    .click();
+  const candidate = page.getByRole('dialog', { name: '効果を追加' });
+  await candidate
+    .getByLabel('効果')
+    .selectOption({ label: '一時スナップ: ON' });
+  await candidate.getByRole('checkbox', { name: 'Alt' }).check();
+  await candidate
+    .getByLabel('この割当を削除する: 一時スナップ: OFF（ノートの入力・Alt）')
+    .first()
+    .check();
+  const add = candidate.getByRole('button', { name: '追加', exact: true });
+  await expect(add).toBeEnabled();
+  await add.click();
+
+  await expect
+    .poll(async () => {
+      const savedValue = await page.evaluate(() =>
+        localStorage.getItem('tonnetz-roll.settings'),
+      );
+      if (!savedValue) return null;
+      const saved = JSON.parse(savedValue) as { mouse: MousePreferences };
+      return saved.mouse.gestureModifiers.find(
+        (binding) =>
+          binding.modifiers.length === 1 &&
+          binding.modifiers[0] === 'alt' &&
+          binding.effect.kind === 'snap' &&
+          binding.effect.value === 'off',
+      )?.scopes;
+    })
+    .toEqual(['move', 'resize']);
+
+  const savedValue = await page.evaluate(() =>
+    localStorage.getItem('tonnetz-roll.settings'),
+  );
+  if (!savedValue) throw new Error('保存設定を読み取れません。');
+  const saved = JSON.parse(savedValue) as { mouse: MousePreferences };
+  expect(saved.mouse.gestureModifiers).toContainEqual({
+    scopes: ['move', 'resize'],
+    modifiers: ['alt'],
+    effect: { kind: 'snap', value: 'off' },
+  });
+  expect(saved.mouse.gestureModifiers).toContainEqual({
+    scopes: ['input'],
+    modifiers: ['alt'],
+    effect: { kind: 'snap', value: 'on' },
+  });
 });
 
 test('deletes a replaced pointer input and restores only its location', async ({
@@ -1536,26 +1668,16 @@ test('deletes a replaced pointer input and restores only its location', async ({
       const stored = await page.evaluate(() =>
         JSON.parse(localStorage.getItem('tonnetz-roll.settings') ?? 'null'),
       );
-      return stored?.mouse?.bindings.filter(
-        (binding: PointerBinding) => binding.context === 'roll-empty',
+      return stored?.mouse?.bindings.filter((binding: PointerBinding) =>
+        binding.contexts.includes('roll-empty'),
       );
     })
-    .toEqual(
-      defaults.mouse.bindings.filter(
-        (binding) => binding.context === 'roll-empty',
-      ),
-    );
+    .toEqual(pointerBindingsAtContext(defaults.mouse.bindings, 'roll-empty'));
   const stored = await page.evaluate(() =>
     JSON.parse(localStorage.getItem('tonnetz-roll.settings') ?? 'null'),
   );
-  expect(
-    stored.mouse.bindings.filter(
-      (binding: PointerBinding) => binding.context === 'note-body',
-    ),
-  ).toEqual(
-    defaults.mouse.bindings.filter(
-      (binding) => binding.context === 'note-body',
-    ),
+  expect(pointerBindingsAtContext(stored.mouse.bindings, 'note-body')).toEqual(
+    pointerBindingsAtContext(defaults.mouse.bindings, 'note-body'),
   );
 });
 
@@ -1647,13 +1769,13 @@ test('lists helper effects first and replaces only the modifier', async ({
       );
       return stored?.mouse?.gestureModifiers.find(
         (binding: MousePreferences['gestureModifiers'][number]) =>
-          binding.scope === 'move' &&
+          binding.scopes.includes('move') &&
           binding.effect.kind === 'axis' &&
           binding.effect.value === 'time',
       );
     })
     .toEqual({
-      scope: 'move',
+      scopes: ['move'],
       modifiers: ['ctrl'],
       effect: { kind: 'axis', value: 'time' },
     });
@@ -1662,18 +1784,19 @@ test('lists helper effects first and replaces only the modifier', async ({
 test('confirms a deletion that exposes a pointer conflict', async ({
   page,
 }) => {
-  const bindings: PointerBinding[] = defaults.mouse.bindings.flatMap(
+  const bindings: PointerBinding[] = mapPointerContext(
+    defaults.mouse.bindings,
+    'roll-empty',
     (binding) =>
-      binding.context === 'roll-empty' &&
       binding.trigger.kind === 'drag' &&
       binding.trigger.button === 'left' &&
       binding.modifiers.length === 1 &&
       binding.modifiers[0] === 'ctrl'
-        ? [{ ...binding, action: { kind: 'pan', axis: 'time' } }]
-        : [binding],
+        ? { ...binding, action: { kind: 'pan', axis: 'time' } }
+        : binding,
   );
   bindings.push({
-    context: 'roll-empty',
+    contexts: ['roll-empty'],
     trigger: { kind: 'drag', button: 'left' },
     modifiers: ['ctrl', 'meta'],
     action: { kind: 'none' },
@@ -1709,7 +1832,7 @@ test('confirms a deletion that exposes a pointer conflict', async ({
       );
       return stored?.mouse?.bindings.some(
         (binding: PointerBinding) =>
-          binding.context === 'roll-empty' &&
+          binding.contexts.includes('roll-empty') &&
           binding.trigger.kind === 'drag' &&
           binding.trigger.button === 'left' &&
           binding.modifiers.length === 2 &&
@@ -1785,7 +1908,7 @@ test('supports keyboard operation setup and returns focus after cancellation', a
       );
       return stored?.mouse?.bindings.some(
         (binding: PointerBinding) =>
-          binding.context === 'roll-empty' &&
+          binding.contexts.includes('roll-empty') &&
           binding.trigger.kind === 'click' &&
           binding.modifiers.includes('alt') &&
           binding.action.kind === 'none',

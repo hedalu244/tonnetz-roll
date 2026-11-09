@@ -142,7 +142,12 @@ const action = z.union([
     .strict(),
 ]);
 const binding = z
-  .object({ context, trigger, modifiers: z.array(modifier), action })
+  .object({
+    contexts: z.array(context).min(1),
+    trigger,
+    modifiers: z.array(modifier),
+    action,
+  })
   .strict();
 const effect = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('duplicate') }).strict(),
@@ -164,7 +169,9 @@ const effect = z.discriminatedUnion('kind', [
 ]);
 const gestureBinding = z
   .object({
-    scope: z.enum(['input', 'move', 'resize', 'marquee', 'time-range']),
+    scopes: z
+      .array(z.enum(['input', 'move', 'resize', 'marquee', 'time-range']))
+      .min(1),
     modifiers: z.array(modifier).min(1),
     effect,
   })

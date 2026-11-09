@@ -461,7 +461,7 @@ describe('C12 selection runtime', () => {
       velocityLaneVisible: true,
     });
     const clearSelectionBinding: PointerBinding = {
-      context: 'velocity-background',
+      contexts: ['velocity-background'],
       trigger: { kind: 'click', button: 'left' },
       modifiers: [],
       action: { kind: 'clear-selection' },

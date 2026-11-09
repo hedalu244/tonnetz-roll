@@ -30,6 +30,7 @@ import {
   DEFAULT_MIDI_REFERENCE,
 } from '../../src/composition/defaults';
 import { deepFreeze } from '../fixtures/project';
+import { mapGestureScope, mapPointerContext } from '../fixtures/mouse-bindings';
 import {
   NOOP_AUTOSAVE_PORT,
   TEST_AUTOSAVE_DELAY_MS,
@@ -276,29 +277,27 @@ describe('C12 runtime', () => {
       notes: [noteFor(base, 'marker-scrub', { u: 0, v: 0 })],
       tempoMap: [{ at: 0 as Tick, microsecondsPerQuarter: 500_000 }],
     };
-    const bindings = DEFAULT_APP_CONFIG.mouse.bindings
-      .filter(
-        (binding) =>
-          !(
-            binding.context === 'time-marker' &&
-            binding.modifiers.length === 1 &&
-            binding.modifiers[0] === 'shift'
-          ),
-      )
-      .concat([
-        {
-          context: 'time-marker' as const,
-          trigger: { kind: 'click' as const, button: 'left' as const },
-          modifiers: ['shift' as const],
-          action: { kind: 'none' as const },
-        },
-        {
-          context: 'time-marker' as const,
-          trigger: { kind: 'drag' as const, button: 'left' as const },
-          modifiers: ['shift' as const],
-          action: { kind: 'head-scrub' as const },
-        },
-      ]);
+    const bindings = mapPointerContext(
+      DEFAULT_APP_CONFIG.mouse.bindings,
+      'time-marker',
+      (binding) =>
+        binding.modifiers.length === 1 && binding.modifiers[0] === 'shift'
+          ? null
+          : binding,
+    ).concat([
+      {
+        contexts: ['time-marker'] as const,
+        trigger: { kind: 'click' as const, button: 'left' as const },
+        modifiers: ['shift' as const],
+        action: { kind: 'none' as const },
+      },
+      {
+        contexts: ['time-marker'] as const,
+        trigger: { kind: 'drag' as const, button: 'left' as const },
+        modifiers: ['shift' as const],
+        action: { kind: 'head-scrub' as const },
+      },
+    ]);
     const editor = createRuntime({
       project,
       session: { ...createDefaultSession(project), editHead: 960 as Tick },
@@ -754,21 +753,18 @@ describe('C12 runtime', () => {
 
   test('uses the resolved wheel source once and keeps viewport changes out of history', () => {
     const project = createDefaultProject();
-    const bindings = DEFAULT_APP_CONFIG.mouse.bindings
-      .filter(
-        (binding) =>
-          !(
-            binding.context === 'roll-empty' && binding.trigger.kind === 'wheel'
-          ),
-      )
-      .concat([
-        {
-          context: 'roll-empty',
-          trigger: { kind: 'wheel', source: 'y-or-x' },
-          modifiers: [],
-          action: { kind: 'pan', axis: 'time' },
-        },
-      ]);
+    const bindings = mapPointerContext(
+      DEFAULT_APP_CONFIG.mouse.bindings,
+      'roll-empty',
+      (binding) => (binding.trigger.kind === 'wheel' ? null : binding),
+    ).concat([
+      {
+        contexts: ['roll-empty'],
+        trigger: { kind: 'wheel', source: 'y-or-x' },
+        modifiers: [],
+        action: { kind: 'pan', axis: 'time' },
+      },
+    ]);
     const editor = createRuntime({
       session: {
         ...createDefaultSession(project),
@@ -808,21 +804,18 @@ describe('C12 runtime', () => {
     expect(after.history).toBe(before.history);
     editor.dispose();
 
-    const xyBindings = DEFAULT_APP_CONFIG.mouse.bindings
-      .filter(
-        (binding) =>
-          !(
-            binding.context === 'roll-empty' && binding.trigger.kind === 'wheel'
-          ),
-      )
-      .concat([
-        {
-          context: 'roll-empty',
-          trigger: { kind: 'wheel', source: 'xy' },
-          modifiers: [],
-          action: { kind: 'pan', axis: 'both' },
-        },
-      ]);
+    const xyBindings = mapPointerContext(
+      DEFAULT_APP_CONFIG.mouse.bindings,
+      'roll-empty',
+      (binding) => (binding.trigger.kind === 'wheel' ? null : binding),
+    ).concat([
+      {
+        contexts: ['roll-empty'],
+        trigger: { kind: 'wheel', source: 'xy' },
+        modifiers: [],
+        action: { kind: 'pan', axis: 'both' },
+      },
+    ]);
     const xyEditor = createRuntime({
       session: {
         ...createDefaultSession(project),
@@ -1113,23 +1106,22 @@ describe('C12 runtime', () => {
         start: 480 as Tick,
       },
     );
-    const bindings = DEFAULT_APP_CONFIG.mouse.bindings
-      .filter(
-        (binding) =>
-          !(
-            binding.context === 'note-body' &&
-            binding.trigger.kind === 'double-click' &&
-            binding.trigger.button === 'left'
-          ),
-      )
-      .concat([
-        {
-          context: 'note-body',
-          trigger: { kind: 'double-click', button: 'left' },
-          modifiers: ['ctrl'],
-          action: { kind: 'menu' },
-        },
-      ]);
+    const bindings = mapPointerContext(
+      DEFAULT_APP_CONFIG.mouse.bindings,
+      'note-body',
+      (binding) =>
+        binding.trigger.kind === 'double-click' &&
+        binding.trigger.button === 'left'
+          ? null
+          : binding,
+    ).concat([
+      {
+        contexts: ['note-body'],
+        trigger: { kind: 'double-click', button: 'left' },
+        modifiers: ['ctrl'],
+        action: { kind: 'menu' },
+      },
+    ]);
     const editor = createRuntime({
       project: { ...project, notes: [target] },
       config: {
@@ -1177,27 +1169,25 @@ describe('C12 runtime', () => {
   });
 
   test('consumes the modifier chosen by a double-click before resolving input helpers', () => {
-    const bindings = DEFAULT_APP_CONFIG.mouse.bindings
-      .filter(
-        (binding) =>
-          !(
-            binding.context === 'roll-empty' &&
-            binding.trigger.kind === 'click' &&
-            binding.trigger.button === 'left'
-          ),
-      )
-      .concat([
-        {
-          context: 'roll-empty',
-          trigger: { kind: 'double-click', button: 'left' },
-          modifiers: ['shift'],
-          action: { kind: 'input-note' },
-        },
-      ]);
+    const bindings = mapPointerContext(
+      DEFAULT_APP_CONFIG.mouse.bindings,
+      'roll-empty',
+      (binding) =>
+        binding.trigger.kind === 'click' && binding.trigger.button === 'left'
+          ? null
+          : binding,
+    ).concat([
+      {
+        contexts: ['roll-empty'],
+        trigger: { kind: 'double-click', button: 'left' },
+        modifiers: ['shift'],
+        action: { kind: 'input-note' },
+      },
+    ]);
     const gestureModifiers = [
       ...DEFAULT_APP_CONFIG.mouse.gestureModifiers,
       {
-        scope: 'input' as const,
+        scopes: ['input'] as const,
         modifiers: ['shift' as const],
         effect: { kind: 'snap' as const, value: 'off' as const },
       },
@@ -1245,27 +1235,25 @@ describe('C12 runtime', () => {
   });
 
   test('consumes the resolved single-click modifier before resolving input helpers', () => {
-    const bindings = DEFAULT_APP_CONFIG.mouse.bindings
-      .filter(
-        (binding) =>
-          !(
-            binding.context === 'roll-empty' &&
-            binding.trigger.kind === 'click' &&
-            binding.trigger.button === 'left'
-          ),
-      )
-      .concat([
-        {
-          context: 'roll-empty',
-          trigger: { kind: 'click', button: 'left' },
-          modifiers: ['shift'],
-          action: { kind: 'input-note' },
-        },
-      ]);
+    const bindings = mapPointerContext(
+      DEFAULT_APP_CONFIG.mouse.bindings,
+      'roll-empty',
+      (binding) =>
+        binding.trigger.kind === 'click' && binding.trigger.button === 'left'
+          ? null
+          : binding,
+    ).concat([
+      {
+        contexts: ['roll-empty'],
+        trigger: { kind: 'click', button: 'left' },
+        modifiers: ['shift'],
+        action: { kind: 'input-note' },
+      },
+    ]);
     const gestureModifiers = [
       ...DEFAULT_APP_CONFIG.mouse.gestureModifiers,
       {
-        scope: 'input' as const,
+        scopes: ['input'] as const,
         modifiers: ['shift' as const],
         effect: { kind: 'snap' as const, value: 'off' as const },
       },
@@ -1401,23 +1389,21 @@ describe('C12 runtime', () => {
 
   test('calculates drag zoom from its starting viewport and keeps the zoom on cancel', () => {
     const project = createDefaultProject();
-    const bindings = DEFAULT_APP_CONFIG.mouse.bindings
-      .filter(
-        (binding) =>
-          !(
-            binding.context === 'roll-empty' &&
-            binding.trigger.kind === 'drag' &&
-            binding.trigger.button === 'left'
-          ),
-      )
-      .concat([
-        {
-          context: 'roll-empty',
-          trigger: { kind: 'drag', button: 'left' },
-          modifiers: [],
-          action: { kind: 'zoom', axis: 'time', inputAxis: 'x' },
-        },
-      ]);
+    const bindings = mapPointerContext(
+      DEFAULT_APP_CONFIG.mouse.bindings,
+      'roll-empty',
+      (binding) =>
+        binding.trigger.kind === 'drag' && binding.trigger.button === 'left'
+          ? null
+          : binding,
+    ).concat([
+      {
+        contexts: ['roll-empty'],
+        trigger: { kind: 'drag', button: 'left' },
+        modifiers: [],
+        action: { kind: 'zoom', axis: 'time', inputAxis: 'x' },
+      },
+    ]);
     const session = createDefaultSession(project);
     const config = {
       ...DEFAULT_APP_CONFIG,
@@ -1525,23 +1511,21 @@ describe('C12 runtime', () => {
 
   test('calculates drag pan from its starting viewport without creating history', () => {
     const project = createDefaultProject();
-    const bindings = DEFAULT_APP_CONFIG.mouse.bindings
-      .filter(
-        (binding) =>
-          !(
-            binding.context === 'roll-empty' &&
-            binding.trigger.kind === 'drag' &&
-            binding.trigger.button === 'left'
-          ),
-      )
-      .concat([
-        {
-          context: 'roll-empty',
-          trigger: { kind: 'drag', button: 'left' },
-          modifiers: [],
-          action: { kind: 'pan', axis: 'time' },
-        },
-      ]);
+    const bindings = mapPointerContext(
+      DEFAULT_APP_CONFIG.mouse.bindings,
+      'roll-empty',
+      (binding) =>
+        binding.trigger.kind === 'drag' && binding.trigger.button === 'left'
+          ? null
+          : binding,
+    ).concat([
+      {
+        contexts: ['roll-empty'],
+        trigger: { kind: 'drag', button: 'left' },
+        modifiers: [],
+        action: { kind: 'pan', axis: 'time' },
+      },
+    ]);
     const session = createDefaultSession(project);
     const editor = createRuntime({
       session: {
@@ -1593,23 +1577,21 @@ describe('C12 runtime', () => {
         noteFor(base, 'far-note', { u: 0, v: 0 }, { start: 50_000 as Tick }),
       ],
     };
-    const bindings = DEFAULT_APP_CONFIG.mouse.bindings
-      .filter(
-        (binding) =>
-          !(
-            binding.context === 'roll-empty' &&
-            binding.trigger.kind === 'drag' &&
-            binding.trigger.button === 'left'
-          ),
-      )
-      .concat([
-        {
-          context: 'roll-empty',
-          trigger: { kind: 'drag', button: 'left' },
-          modifiers: [],
-          action: { kind: 'pan', axis: 'time' },
-        },
-      ]);
+    const bindings = mapPointerContext(
+      DEFAULT_APP_CONFIG.mouse.bindings,
+      'roll-empty',
+      (binding) =>
+        binding.trigger.kind === 'drag' && binding.trigger.button === 'left'
+          ? null
+          : binding,
+    ).concat([
+      {
+        contexts: ['roll-empty'],
+        trigger: { kind: 'drag', button: 'left' },
+        modifiers: [],
+        action: { kind: 'pan', axis: 'time' },
+      },
+    ]);
     const editor = createRuntime({
       project,
       session: {
@@ -2913,23 +2895,21 @@ describe('C12 runtime', () => {
   });
 
   test('switches an input click preview to the press-snapshot marquee candidate', () => {
-    const bindings = DEFAULT_APP_CONFIG.mouse.bindings
-      .filter(
-        (binding) =>
-          !(
-            binding.context === 'roll-empty' &&
-            binding.trigger.kind === 'drag' &&
-            binding.trigger.button === 'left'
-          ),
-      )
-      .concat([
-        {
-          context: 'roll-empty' as const,
-          trigger: { kind: 'drag' as const, button: 'left' as const },
-          modifiers: [],
-          action: { kind: 'marquee' as const },
-        },
-      ]);
+    const bindings = mapPointerContext(
+      DEFAULT_APP_CONFIG.mouse.bindings,
+      'roll-empty',
+      (binding) =>
+        binding.trigger.kind === 'drag' && binding.trigger.button === 'left'
+          ? null
+          : binding,
+    ).concat([
+      {
+        contexts: ['roll-empty'] as const,
+        trigger: { kind: 'drag' as const, button: 'left' as const },
+        modifiers: [],
+        action: { kind: 'marquee' as const },
+      },
+    ]);
     const editor = createRuntime({
       config: {
         ...DEFAULT_APP_CONFIG,
@@ -2961,23 +2941,21 @@ describe('C12 runtime', () => {
   });
 
   test('a drag-only input is cancelled by a short click and commits after movement', () => {
-    const bindings = DEFAULT_APP_CONFIG.mouse.bindings
-      .filter(
-        (binding) =>
-          !(
-            binding.context === 'roll-empty' &&
-            binding.trigger.kind === 'click' &&
-            binding.trigger.button === 'left'
-          ),
-      )
-      .concat([
-        {
-          context: 'roll-empty' as const,
-          trigger: { kind: 'click' as const, button: 'left' as const },
-          modifiers: [],
-          action: { kind: 'none' as const },
-        },
-      ]);
+    const bindings = mapPointerContext(
+      DEFAULT_APP_CONFIG.mouse.bindings,
+      'roll-empty',
+      (binding) =>
+        binding.trigger.kind === 'click' && binding.trigger.button === 'left'
+          ? null
+          : binding,
+    ).concat([
+      {
+        contexts: ['roll-empty'] as const,
+        trigger: { kind: 'click' as const, button: 'left' as const },
+        modifiers: [],
+        action: { kind: 'none' as const },
+      },
+    ]);
     const editor = createRuntime({
       config: {
         ...DEFAULT_APP_CONFIG,
@@ -3047,34 +3025,34 @@ describe('C12 runtime', () => {
         start: 1_200 as Tick,
       },
     );
-    const bindings = DEFAULT_APP_CONFIG.mouse.bindings
-      .filter(
+    const bindings = mapPointerContext(
+      mapPointerContext(
+        DEFAULT_APP_CONFIG.mouse.bindings,
+        'roll-empty',
         (binding) =>
-          !(
-            binding.context === 'roll-empty' &&
-            binding.trigger.kind === 'click' &&
-            binding.trigger.button === 'left'
-          ) &&
-          !(
-            binding.context === 'roll-empty' &&
-            binding.trigger.kind === 'drag' &&
-            binding.trigger.button === 'left'
-          ),
-      )
-      .concat([
-        {
-          context: 'roll-empty' as const,
-          trigger: { kind: 'click' as const, button: 'left' as const },
-          modifiers: ['shift' as const],
-          action: { kind: 'input-note' as const },
-        },
-        {
-          context: 'roll-empty' as const,
-          trigger: { kind: 'drag' as const, button: 'left' as const },
-          modifiers: [],
-          action: { kind: 'marquee' as const },
-        },
-      ]);
+          binding.trigger.kind === 'click' && binding.trigger.button === 'left'
+            ? null
+            : binding,
+      ),
+      'roll-empty',
+      (binding) =>
+        binding.trigger.kind === 'drag' && binding.trigger.button === 'left'
+          ? null
+          : binding,
+    ).concat([
+      {
+        contexts: ['roll-empty'] as const,
+        trigger: { kind: 'click' as const, button: 'left' as const },
+        modifiers: ['shift' as const],
+        action: { kind: 'input-note' as const },
+      },
+      {
+        contexts: ['roll-empty'] as const,
+        trigger: { kind: 'drag' as const, button: 'left' as const },
+        modifiers: [],
+        action: { kind: 'marquee' as const },
+      },
+    ]);
     const pressModifiers = DEFAULT_APP_CONFIG.mouse.gestureModifiers;
     const editor = createRuntime({
       project: { ...project, notes: [first, second] },
@@ -3112,25 +3090,27 @@ describe('C12 runtime', () => {
       buttons: 1,
       modifiers: { shift: true },
     });
-    const changedGestures = pressModifiers.map((binding) =>
-      binding.scope === 'marquee' &&
-      binding.modifiers.length === 1 &&
-      binding.modifiers[0] === 'shift'
-        ? {
-            ...binding,
-            effect: {
-              kind: 'selection' as const,
-              operation: 'remove' as const,
-            },
-          }
-        : binding,
+    const changedGestures = mapGestureScope(
+      pressModifiers,
+      'marquee',
+      (binding) =>
+        binding.modifiers.length === 1 && binding.modifiers[0] === 'shift'
+          ? {
+              ...binding,
+              effect: {
+                kind: 'selection' as const,
+                operation: 'remove' as const,
+              },
+            }
+          : binding,
     );
-    const changedBindings = bindings.map((binding) =>
-      binding.context === 'roll-empty' &&
-      binding.trigger.kind === 'drag' &&
-      binding.trigger.button === 'left'
-        ? { ...binding, modifiers: ['shift' as const] }
-        : binding,
+    const changedBindings = mapPointerContext(
+      bindings,
+      'roll-empty',
+      (binding) =>
+        binding.trigger.kind === 'drag' && binding.trigger.button === 'left'
+          ? { ...binding, modifiers: ['shift' as const] }
+          : binding,
     );
     dispatch(editor, {
       type: 'update-mouse',
@@ -3303,7 +3283,7 @@ describe('C12 runtime', () => {
     const note = noteFor(project, 'tonnetz-select', { u: 0, v: 0 });
     const bindings = DEFAULT_APP_CONFIG.mouse.bindings.concat([
       {
-        context: 'tonnetz-node' as const,
+        contexts: ['tonnetz-node'] as const,
         trigger: { kind: 'click' as const, button: 'left' as const },
         modifiers: ['ctrl' as const],
         action: { kind: 'select' as const, operation: 'replace' as const },

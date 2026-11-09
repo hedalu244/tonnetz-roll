@@ -26,7 +26,11 @@ import {
   mousePatchSchema,
   mouseSchema,
 } from './mouse-schema';
-import { inspectMouseBindings } from './mouse-resolution';
+import {
+  inspectMouseBindings,
+  normalizeGestureModifierBindings,
+  normalizePointerBindings,
+} from './mouse-resolution';
 
 function mouseFrom(
   defaults: MousePreferences,
@@ -63,20 +67,11 @@ function mouseFrom(
   let gestureModifiers = defaults.gestureModifiers;
   let useParsedBindings = parsedBindings.success;
   if (parsedBindings.success) {
-    const modifierOrder = ['ctrl', 'shift', 'alt', 'meta'] as const;
-    const normalize = (modifiers: readonly (typeof modifierOrder)[number][]) =>
-      Object.freeze(modifierOrder.filter((key) => modifiers.includes(key)));
-    const candidateBindings = uniqueBy(
-      parsedBindings.data.bindings.map((item) =>
-        Object.freeze({ ...item, modifiers: normalize(item.modifiers) }),
-      ),
-      samePointerBinding,
+    const candidateBindings = normalizePointerBindings(
+      parsedBindings.data.bindings,
     );
-    const candidateModifiers = uniqueBy(
-      parsedBindings.data.gestureModifiers.map((item) =>
-        Object.freeze({ ...item, modifiers: normalize(item.modifiers) }),
-      ),
-      sameGestureBinding,
+    const candidateModifiers = normalizeGestureModifierBindings(
+      parsedBindings.data.gestureModifiers,
     );
     const inspection = inspectMouseBindings(
       candidateBindings,
@@ -385,82 +380,6 @@ function sameValue(left: unknown, right: unknown): boolean {
         sameValue(value, (right as Record<string, unknown>)[key]),
     )
   );
-}
-
-function uniqueBy<T>(items: readonly T[], same: (a: T, b: T) => boolean): T[] {
-  return items.filter(
-    (item, index) => items.findIndex((other) => same(item, other)) === index,
-  );
-}
-
-function samePointerBinding(
-  a: MousePreferences['bindings'][number],
-  b: MousePreferences['bindings'][number],
-): boolean {
-  if (
-    a.context !== b.context ||
-    a.modifiers.length !== b.modifiers.length ||
-    a.modifiers.some((key, index) => key !== b.modifiers[index])
-  )
-    return false;
-  const sameTrigger =
-    a.trigger.kind === 'wheel' && b.trigger.kind === 'wheel'
-      ? a.trigger.source === b.trigger.source
-      : a.trigger.kind !== 'wheel' &&
-        b.trigger.kind !== 'wheel' &&
-        a.trigger.kind === b.trigger.kind &&
-        a.trigger.button === b.trigger.button;
-  if (!sameTrigger || a.action.kind !== b.action.kind) return false;
-  switch (a.action.kind) {
-    case 'select':
-      return (
-        b.action.kind === 'select' && a.action.operation === b.action.operation
-      );
-    case 'pan':
-      return b.action.kind === 'pan' && a.action.axis === b.action.axis;
-    case 'zoom':
-      return (
-        b.action.kind === 'zoom' &&
-        a.action.axis === b.action.axis &&
-        a.action.inputAxis === b.action.inputAxis
-      );
-    case 'velocity-wheel':
-      return (
-        b.action.kind === 'velocity-wheel' && a.action.fine === b.action.fine
-      );
-    case 'command':
-      return (
-        b.action.kind === 'command' && a.action.command === b.action.command
-      );
-    default:
-      return b.action.kind === a.action.kind;
-  }
-}
-
-function sameGestureBinding(
-  a: MousePreferences['gestureModifiers'][number],
-  b: MousePreferences['gestureModifiers'][number],
-): boolean {
-  if (
-    a.scope !== b.scope ||
-    a.modifiers.length !== b.modifiers.length ||
-    a.modifiers.some((key, index) => key !== b.modifiers[index]) ||
-    a.effect.kind !== b.effect.kind
-  )
-    return false;
-  switch (a.effect.kind) {
-    case 'duplicate':
-      return b.effect.kind === 'duplicate';
-    case 'axis':
-      return b.effect.kind === 'axis' && a.effect.value === b.effect.value;
-    case 'snap':
-      return b.effect.kind === 'snap' && a.effect.value === b.effect.value;
-    case 'selection':
-      return (
-        b.effect.kind === 'selection' &&
-        a.effect.operation === b.effect.operation
-      );
-  }
 }
 
 function preferencesFrom(

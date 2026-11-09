@@ -15,6 +15,8 @@ import {
   inspectMouseBindings,
   isAllowedGestureModifierBinding,
   isAllowedPointerBinding,
+  normalizeGestureModifierBindings,
+  normalizePointerBindings,
 } from '../application/config';
 import type { EditorIntent } from '../application/interaction';
 import { SHORTCUT_COMMANDS } from './shortcutCommands';
@@ -62,6 +64,51 @@ type EffectChoice = Readonly<{
   label: string;
   effect: GestureModifierEffect;
 }>;
+
+const pointerBindingAtContext = (
+  binding: PointerBinding,
+  context: PointerContext,
+): PointerBinding => ({ ...binding, contexts: [context] });
+const withoutPointerContext = (
+  binding: PointerBinding,
+  context: PointerContext,
+): PointerBinding | null => {
+  const contexts = binding.contexts.filter((value) => value !== context);
+  return contexts.length ? { ...binding, contexts } : null;
+};
+const gestureBindingAtScope = (
+  binding: GestureModifierBinding,
+  scope: GestureModifierScope,
+): GestureModifierBinding => ({ ...binding, scopes: [scope] });
+const withoutGestureScope = (
+  binding: GestureModifierBinding,
+  scope: GestureModifierScope,
+): GestureModifierBinding | null => {
+  const scopes = binding.scopes.filter((value) => value !== scope);
+  return scopes.length ? { ...binding, scopes } : null;
+};
+const samePointerAtContext = (
+  left: PointerBinding,
+  right: PointerBinding,
+  context: PointerContext,
+): boolean =>
+  JSON.stringify(
+    normalizePointerBindings([pointerBindingAtContext(left, context)]),
+  ) ===
+  JSON.stringify(
+    normalizePointerBindings([pointerBindingAtContext(right, context)]),
+  );
+const sameGestureAtScope = (
+  left: GestureModifierBinding,
+  right: GestureModifierBinding,
+  scope: GestureModifierScope,
+): boolean =>
+  JSON.stringify(
+    normalizeGestureModifierBindings([gestureBindingAtScope(left, scope)]),
+  ) ===
+  JSON.stringify(
+    normalizeGestureModifierBindings([gestureBindingAtScope(right, scope)]),
+  );
 
 const MODIFIERS: readonly Readonly<{ value: ModifierKey; label: string }>[] = [
   { value: 'ctrl', label: 'Ctrl' },
@@ -296,7 +343,7 @@ const isActionAllowedForTrigger = (
       : ([null] as const);
   return axes.some((inputAxis) =>
     isAllowedPointerBinding({
-      context,
+      contexts: [context],
       trigger,
       modifiers: [],
       action:
@@ -377,7 +424,7 @@ function gestureEffectChoices(scope: GestureModifierScope): EffectChoice[] {
       });
   return effects.flatMap(({ effect, label }) => {
     const binding: GestureModifierBinding = {
-      scope,
+      scopes: [scope],
       modifiers: ['ctrl'],
       effect,
     };
@@ -732,7 +779,7 @@ export function MouseBindingsPage({ mouse, defaultMouse, onIntent }: Props) {
       selectedAction?.kind === 'zoom' && triggerKind === 'drag'
         ? (['x', 'y'] as const).filter((inputAxis) =>
             isAllowedPointerBinding({
-              context: activePointerContext,
+              contexts: [activePointerContext],
               trigger: { kind: 'drag', button },
               modifiers: [],
               action: { ...selectedAction, inputAxis },
@@ -795,7 +842,7 @@ export function MouseBindingsPage({ mouse, defaultMouse, onIntent }: Props) {
     pointerTrigger &&
     selectedAction
       ? {
-          context: operation.context,
+          contexts: [operation.context],
           trigger: pointerTrigger,
           modifiers: pointerModifiers,
           action: actionForTrigger(selectedAction, pointerTrigger, dragAxis),
@@ -829,7 +876,7 @@ export function MouseBindingsPage({ mouse, defaultMouse, onIntent }: Props) {
     operation.scope &&
     selectedEffect
       ? {
-          scope: operation.scope,
+          scopes: [operation.scope],
           modifiers: gestureModifiers,
           effect: selectedEffect,
         }
@@ -839,11 +886,14 @@ export function MouseBindingsPage({ mouse, defaultMouse, onIntent }: Props) {
     operation?.kind === 'candidate' &&
     operation.target === 'pointer' &&
     pointerCandidate
-      ? mouse.bindings.flatMap((binding, sourceIndex) =>
-          sourceIndex === operation.sourceIndex
-            ? []
-            : [{ binding, sourceIndex }],
-        )
+      ? mouse.bindings.flatMap((binding, sourceIndex) => {
+          if (sourceIndex !== operation.sourceIndex)
+            return [{ binding, sourceIndex }];
+          const remaining = operation.context
+            ? withoutPointerContext(binding, operation.context)
+            : binding;
+          return remaining ? [{ binding: remaining, sourceIndex }] : [];
+        })
       : [];
   const candidateEntries: readonly PointerEntry[] = pointerCandidate
     ? [...pointerEntries, { binding: pointerCandidate, sourceIndex: null }]
@@ -858,9 +908,16 @@ export function MouseBindingsPage({ mouse, defaultMouse, onIntent }: Props) {
         .filter(isPointerConflict)
         .filter((conflict) => conflict.bindings.includes(candidateIndex))
     : [];
-  const remainingPointerEntries = candidateEntries.filter(
-    ({ sourceIndex }) =>
-      sourceIndex === null || !selectedRemovals.has(sourceIndex),
+  const remainingPointerEntries = candidateEntries.flatMap(
+    ({ binding, sourceIndex }) => {
+      if (sourceIndex === null || !selectedRemovals.has(sourceIndex))
+        return [{ binding, sourceIndex }];
+      const remaining =
+        operation?.kind === 'candidate' && operation.context
+          ? withoutPointerContext(binding, operation.context)
+          : binding;
+      return remaining ? [{ binding: remaining, sourceIndex }] : [];
+    },
   );
   const remainingPointerInspection = pointerCandidate
     ? inspectMouseBindings(
@@ -873,11 +930,14 @@ export function MouseBindingsPage({ mouse, defaultMouse, onIntent }: Props) {
     operation.target === 'gesture' &&
     gestureCandidate
       ? [
-          ...mouse.gestureModifiers.flatMap((binding, sourceIndex) =>
-            sourceIndex === operation.sourceIndex
-              ? []
-              : [{ binding, sourceIndex }],
-          ),
+          ...mouse.gestureModifiers.flatMap((binding, sourceIndex) => {
+            if (sourceIndex !== operation.sourceIndex)
+              return [{ binding, sourceIndex }];
+            const remaining = operation.scope
+              ? withoutGestureScope(binding, operation.scope)
+              : binding;
+            return remaining ? [{ binding: remaining, sourceIndex }] : [];
+          }),
           { binding: gestureCandidate, sourceIndex: null },
         ]
       : [];
@@ -911,10 +971,15 @@ export function MouseBindingsPage({ mouse, defaultMouse, onIntent }: Props) {
     operation?.kind === 'candidate' &&
     operation.target === 'gesture' &&
     gestureCandidate
-      ? gestureCandidateEntries.filter(
-          ({ sourceIndex }) =>
-            sourceIndex === null || !selectedRemovals.has(sourceIndex),
-        )
+      ? gestureCandidateEntries.flatMap(({ binding, sourceIndex }) => {
+          if (sourceIndex === null || !selectedRemovals.has(sourceIndex))
+            return [{ binding, sourceIndex }];
+          const remaining =
+            operation?.kind === 'candidate' && operation.scope
+              ? withoutGestureScope(binding, operation.scope)
+              : binding;
+          return remaining ? [{ binding: remaining, sourceIndex }] : [];
+        })
       : [];
   const remainingGestureBindings = remainingGestureEntries.map(
     ({ binding }) => binding,
@@ -927,10 +992,18 @@ export function MouseBindingsPage({ mouse, defaultMouse, onIntent }: Props) {
     operation?.kind === 'delete' && operation.target === 'pointer'
       ? (operation.remaining as readonly PointerEntry[])
       : null;
-  const pointerDeleteBindings = pointerDeleteState?.filter(
-    ({ sourceIndex }) =>
-      sourceIndex === null || !deleteModifiers.has(sourceIndex ?? -1),
+  const pointerDeleteEntries = pointerDeleteState?.flatMap(
+    ({ binding, sourceIndex }) => {
+      if (sourceIndex === null || !deleteModifiers.has(sourceIndex))
+        return [{ binding, sourceIndex }];
+      const remaining =
+        operation?.kind === 'delete' && operation.context
+          ? withoutPointerContext(binding, operation.context)
+          : binding;
+      return remaining ? [{ binding: remaining, sourceIndex }] : [];
+    },
   );
+  const pointerDeleteBindings = pointerDeleteEntries;
   const pointerDeleteInspection = pointerDeleteBindings
     ? inspectMouseBindings(
         pointerDeleteBindings.map(({ binding }) => binding),
@@ -947,9 +1020,16 @@ export function MouseBindingsPage({ mouse, defaultMouse, onIntent }: Props) {
     operation?.kind === 'delete' && operation.target === 'gesture'
       ? (operation.remaining as readonly GestureEntry[])
       : null;
-  const gestureDeleteEntries = gestureDeleteState?.filter(
-    ({ sourceIndex }) =>
-      sourceIndex === null || !deleteModifiers.has(sourceIndex),
+  const gestureDeleteEntries = gestureDeleteState?.flatMap(
+    ({ binding, sourceIndex }) => {
+      if (sourceIndex === null || !deleteModifiers.has(sourceIndex))
+        return [{ binding, sourceIndex }];
+      const remaining =
+        operation?.kind === 'delete' && operation.scope
+          ? withoutGestureScope(binding, operation.scope)
+          : binding;
+      return remaining ? [{ binding: remaining, sourceIndex }] : [];
+    },
   );
   const gestureDeleteBindings = gestureDeleteEntries?.map(
     ({ binding }) => binding,
@@ -1011,12 +1091,15 @@ export function MouseBindingsPage({ mouse, defaultMouse, onIntent }: Props) {
         operation.mode === 'add' &&
         mouse.bindings.some(
           (binding) =>
-            JSON.stringify(binding) === JSON.stringify(pointerCandidate),
+            operation.context !== null &&
+            binding.contexts.includes(operation.context) &&
+            samePointerAtContext(binding, pointerCandidate, operation.context),
         )) ||
       (operation?.kind === 'candidate' &&
         operation.mode === 'replace' &&
         original &&
-        JSON.stringify(original) === JSON.stringify(pointerCandidate))
+        operation.context !== null &&
+        samePointerAtContext(original, pointerCandidate, operation.context))
     ) {
       closeOperation();
       return;
@@ -1045,12 +1128,15 @@ export function MouseBindingsPage({ mouse, defaultMouse, onIntent }: Props) {
         operation.mode === 'add' &&
         mouse.gestureModifiers.some(
           (binding) =>
-            JSON.stringify(binding) === JSON.stringify(gestureCandidate),
+            operation.scope !== null &&
+            binding.scopes.includes(operation.scope) &&
+            sameGestureAtScope(binding, gestureCandidate, operation.scope),
         )) ||
       (operation?.kind === 'candidate' &&
         operation.mode === 'replace' &&
         original &&
-        JSON.stringify(original) === JSON.stringify(gestureCandidate))
+        operation.scope !== null &&
+        sameGestureAtScope(original, gestureCandidate, operation.scope))
     ) {
       closeOperation();
       return;
@@ -1092,9 +1178,11 @@ export function MouseBindingsPage({ mouse, defaultMouse, onIntent }: Props) {
   };
 
   const deletePointer = (sourceIndex: number) => {
-    const remaining = mouse.bindings.flatMap((binding, index) =>
-      index === sourceIndex ? [] : [{ binding, sourceIndex: index }],
-    );
+    const remaining = mouse.bindings.flatMap((binding, index) => {
+      if (index !== sourceIndex) return [{ binding, sourceIndex: index }];
+      const updated = withoutPointerContext(binding, context);
+      return updated ? [{ binding: updated, sourceIndex: index }] : [];
+    });
     const inspection = inspectMouseBindings(
       remaining.map(({ binding }) => binding),
       mouse.gestureModifiers,
@@ -1120,10 +1208,12 @@ export function MouseBindingsPage({ mouse, defaultMouse, onIntent }: Props) {
       remaining,
     });
   };
-  const deleteGesture = (sourceIndex: number) => {
-    const remaining = mouse.gestureModifiers.flatMap((binding, index) =>
-      index === sourceIndex ? [] : [{ binding, sourceIndex: index }],
-    );
+  const deleteGesture = (sourceIndex: number, scope: GestureModifierScope) => {
+    const remaining = mouse.gestureModifiers.flatMap((binding, index) => {
+      if (index !== sourceIndex) return [{ binding, sourceIndex: index }];
+      const updated = withoutGestureScope(binding, scope);
+      return updated ? [{ binding: updated, sourceIndex: index }] : [];
+    });
     const inspection = inspectMouseBindings(
       mouse.bindings,
       remaining.map(({ binding }) => binding),
@@ -1144,10 +1234,7 @@ export function MouseBindingsPage({ mouse, defaultMouse, onIntent }: Props) {
       kind: 'delete',
       target: 'gesture',
       context: null,
-      scope:
-        SCOPES.find(
-          ({ value }) => mouse.gestureModifiers[sourceIndex]?.scope === value,
-        )?.value ?? null,
+      scope,
       sourceIndex,
       remaining,
     });
@@ -1180,7 +1267,7 @@ export function MouseBindingsPage({ mouse, defaultMouse, onIntent }: Props) {
   const hasGestureDeleteConflict =
     (gestureDeleteInspection?.conflicts.length ?? 0) > 0;
   const contextRows = sortedPointerRows(mouse.bindings, context).filter(
-    ({ binding }) => binding.context === context,
+    ({ binding }) => binding.contexts.includes(context),
   );
   const pointerGroups: {
     key: string;
@@ -1204,7 +1291,7 @@ export function MouseBindingsPage({ mouse, defaultMouse, onIntent }: Props) {
   const defaultContextRows = sortedPointerRows(
     defaultMouse.bindings,
     context,
-  ).filter(({ binding }) => binding.context === context);
+  ).filter(({ binding }) => binding.contexts.includes(context));
 
   const renderPointerConflicts = (
     entries: readonly PointerEntry[],
@@ -1243,7 +1330,7 @@ export function MouseBindingsPage({ mouse, defaultMouse, onIntent }: Props) {
                 />
                 <span>
                   この割当を削除する: {pointerActionLabel(entry.binding.action)}
-                  （{contextLabel(entry.binding.context)}・
+                  （{contextLabel(conflict.context)}・
                   {pointerInputLabel(entry.binding)}）
                 </span>
               </label>
@@ -1293,7 +1380,7 @@ export function MouseBindingsPage({ mouse, defaultMouse, onIntent }: Props) {
                 />
                 <span>
                   この割当を削除する: {gestureEffectLabel(binding.effect)}（
-                  {scopeLabel(binding.scope)}・
+                  {scopeLabel(conflict.scope)}・
                   {modifierLabel(binding.modifiers)}）
                 </span>
               </label>
@@ -1323,11 +1410,17 @@ export function MouseBindingsPage({ mouse, defaultMouse, onIntent }: Props) {
     (operation.mode === 'add'
       ? mouse.bindings.some(
           (binding) =>
-            JSON.stringify(binding) === JSON.stringify(pointerCandidate),
+            operation.context !== null &&
+            binding.contexts.includes(operation.context) &&
+            samePointerAtContext(binding, pointerCandidate, operation.context),
         )
       : mouse.bindings[operation.sourceIndex ?? -1] !== undefined &&
-        JSON.stringify(mouse.bindings[operation.sourceIndex ?? -1]) ===
-          JSON.stringify(pointerCandidate));
+        operation.context !== null &&
+        samePointerAtContext(
+          mouse.bindings[operation.sourceIndex ?? -1]!,
+          pointerCandidate,
+          operation.context,
+        ));
   const gestureCandidateIsNoop =
     operation?.kind === 'candidate' &&
     operation.target === 'gesture' &&
@@ -1335,11 +1428,17 @@ export function MouseBindingsPage({ mouse, defaultMouse, onIntent }: Props) {
     (operation.mode === 'add'
       ? mouse.gestureModifiers.some(
           (binding) =>
-            JSON.stringify(binding) === JSON.stringify(gestureCandidate),
+            operation.scope !== null &&
+            binding.scopes.includes(operation.scope) &&
+            sameGestureAtScope(binding, gestureCandidate, operation.scope),
         )
       : mouse.gestureModifiers[operation.sourceIndex ?? -1] !== undefined &&
-        JSON.stringify(mouse.gestureModifiers[operation.sourceIndex ?? -1]) ===
-          JSON.stringify(gestureCandidate));
+        operation.scope !== null &&
+        sameGestureAtScope(
+          mouse.gestureModifiers[operation.sourceIndex ?? -1]!,
+          gestureCandidate,
+          operation.scope,
+        ));
 
   return (
     <div ref={page} className="mouse-bindings-page" aria-label="割当">
@@ -1457,8 +1556,20 @@ export function MouseBindingsPage({ mouse, defaultMouse, onIntent }: Props) {
             type="button"
             disabled={
               operation !== null ||
-              JSON.stringify(contextRows.map(({ binding }) => binding)) ===
-                JSON.stringify(defaultContextRows.map(({ binding }) => binding))
+              JSON.stringify(
+                normalizePointerBindings(
+                  contextRows.map(({ binding }) =>
+                    pointerBindingAtContext(binding, context),
+                  ),
+                ),
+              ) ===
+                JSON.stringify(
+                  normalizePointerBindings(
+                    defaultContextRows.map(({ binding }) =>
+                      pointerBindingAtContext(binding, context),
+                    ),
+                  ),
+                )
             }
             aria-label={`${contextLabel(context)}の割当を既定に戻す`}
             onClick={() =>
@@ -1466,12 +1577,15 @@ export function MouseBindingsPage({ mouse, defaultMouse, onIntent }: Props) {
                 type: 'update-mouse',
                 patch: {
                   bindings: [
-                    ...mouse.bindings.filter(
-                      (binding) => binding.context !== context,
-                    ),
-                    ...defaultMouse.bindings.filter(
-                      (binding) => binding.context === context,
-                    ),
+                    ...mouse.bindings.flatMap((binding) => {
+                      const updated = withoutPointerContext(binding, context);
+                      return updated ? [updated] : [];
+                    }),
+                    ...defaultMouse.bindings
+                      .filter((binding) => binding.contexts.includes(context))
+                      .map((binding) =>
+                        pointerBindingAtContext(binding, context),
+                      ),
                   ],
                 },
               })
@@ -1488,7 +1602,7 @@ export function MouseBindingsPage({ mouse, defaultMouse, onIntent }: Props) {
         </p>
         {SCOPES.map(({ value: scope, label }) => {
           const rows = sortedGestureRows(mouse.gestureModifiers, scope).filter(
-            ({ binding }) => binding.scope === scope,
+            ({ binding }) => binding.scopes.includes(scope),
           );
           const effectGroups: {
             effect: GestureModifierEffect;
@@ -1506,8 +1620,8 @@ export function MouseBindingsPage({ mouse, defaultMouse, onIntent }: Props) {
                 entries: [entry],
               });
           }
-          const defaults = defaultMouse.gestureModifiers.filter(
-            (binding) => binding.scope === scope,
+          const defaults = defaultMouse.gestureModifiers.filter((binding) =>
+            binding.scopes.includes(scope),
           );
           return (
             <section className="mouse-gesture-scope" key={scope}>
@@ -1553,7 +1667,9 @@ export function MouseBindingsPage({ mouse, defaultMouse, onIntent }: Props) {
                                 type="button"
                                 disabled={operation !== null}
                                 aria-label={`${label}の${gestureEffectLabel(effect)}の${modifierLabel(binding.modifiers)}を削除`}
-                                onClick={() => deleteGesture(sourceIndex)}
+                                onClick={() =>
+                                  deleteGesture(sourceIndex, scope)
+                                }
                               >
                                 削除
                               </button>
@@ -1602,10 +1718,19 @@ export function MouseBindingsPage({ mouse, defaultMouse, onIntent }: Props) {
                   type="button"
                   disabled={
                     operation !== null ||
-                    JSON.stringify(rows.map(({ binding }) => binding)) ===
+                    JSON.stringify(
+                      normalizeGestureModifierBindings(
+                        rows.map(({ binding }) =>
+                          gestureBindingAtScope(binding, scope),
+                        ),
+                      ),
+                    ) ===
                       JSON.stringify(
-                        sortedGestureRows(defaults, scope).map(
-                          ({ binding }) => binding,
+                        normalizeGestureModifierBindings(
+                          sortedGestureRows(defaults, scope).map(
+                            ({ binding }) =>
+                              gestureBindingAtScope(binding, scope),
+                          ),
                         ),
                       )
                   }
@@ -1615,10 +1740,13 @@ export function MouseBindingsPage({ mouse, defaultMouse, onIntent }: Props) {
                       type: 'update-mouse',
                       patch: {
                         gestureModifiers: [
-                          ...mouse.gestureModifiers.filter(
-                            (binding) => binding.scope !== scope,
+                          ...mouse.gestureModifiers.flatMap((binding) => {
+                            const updated = withoutGestureScope(binding, scope);
+                            return updated ? [updated] : [];
+                          }),
+                          ...defaults.map((binding) =>
+                            gestureBindingAtScope(binding, scope),
                           ),
-                          ...defaults,
                         ],
                       },
                     })

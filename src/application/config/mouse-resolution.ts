@@ -3,6 +3,7 @@ import type { Result } from '../../core/model';
 import type {
   GestureModifierBinding,
   GestureModifierEffect,
+  GestureModifierScope,
   ModifierKey,
   PointerAction,
   PointerBinding,
@@ -38,7 +39,7 @@ export type ResolvedPointerBinding = Readonly<{
   consumedModifiers: readonly ModifierKey[];
 }>;
 export type GestureOptionInput = Readonly<{
-  scope: GestureModifierBinding['scope'];
+  scope: GestureModifierScope;
   modifiers: PointerModifiers;
   consumedModifiers: readonly ModifierKey[];
   snapEnabled: boolean;
@@ -70,7 +71,7 @@ export type MouseBindingConflict =
     }>
   | Readonly<{
       kind: 'gesture';
-      scope: GestureModifierBinding['scope'];
+      scope: GestureModifierScope;
       modifiers: PointerModifiers;
       gestureModifiers: readonly number[];
     }>;
@@ -90,6 +91,13 @@ const deepFreeze = <T>(value: T): T => {
 };
 
 const keyOrder: readonly ModifierKey[] = ['ctrl', 'shift', 'alt', 'meta'];
+const scopeOrder: readonly GestureModifierScope[] = [
+  'input',
+  'move',
+  'resize',
+  'marquee',
+  'time-range',
+];
 const validContexts: readonly PointerContext[] = [
   'roll-empty',
   'note-body',
@@ -253,9 +261,59 @@ const allowedTriggers: Readonly<
   'active-gesture': ['press'],
 };
 
-export function isAllowedPointerBinding(binding: PointerBinding): boolean {
+function normalizeByOrder<T extends string>(
+  values: readonly T[],
+  order: readonly T[],
+): readonly T[] {
+  const unique = [...new Set(values)];
+  const originalOrder = new Map(unique.map((value, index) => [value, index]));
+  return Object.freeze(
+    unique.sort((left, right) => {
+      const leftRank = order.indexOf(left);
+      const rightRank = order.indexOf(right);
+      const normalizedLeftRank = leftRank < 0 ? order.length : leftRank;
+      const normalizedRightRank = rightRank < 0 ? order.length : rightRank;
+      return (
+        normalizedLeftRank - normalizedRightRank ||
+        (originalOrder.get(left) ?? 0) - (originalOrder.get(right) ?? 0)
+      );
+    }),
+  );
+}
+
+export function normalizePointerBindings(
+  bindings: readonly PointerBinding[],
+): readonly PointerBinding[] {
+  return deepFreeze(
+    bindings.map((binding): PointerBinding => ({
+      ...binding,
+      contexts: normalizeByOrder(binding.contexts, validContexts),
+      trigger: { ...binding.trigger },
+      modifiers: normalizeByOrder(binding.modifiers, keyOrder),
+      action: { ...binding.action },
+    })),
+  );
+}
+
+export function normalizeGestureModifierBindings(
+  bindings: readonly GestureModifierBinding[],
+): readonly GestureModifierBinding[] {
+  return deepFreeze(
+    bindings.map((binding): GestureModifierBinding => ({
+      ...binding,
+      scopes: normalizeByOrder(binding.scopes, scopeOrder),
+      modifiers: normalizeByOrder(binding.modifiers, keyOrder),
+      effect: { ...binding.effect },
+    })),
+  );
+}
+
+function isAllowedPointerBindingAtContext(
+  binding: PointerBinding,
+  context: PointerContext,
+): boolean {
   if (!binding || typeof binding !== 'object') return false;
-  const { context, trigger, action } = binding;
+  const { trigger, action } = binding;
   if (
     !validContexts.includes(context) ||
     !trigger ||
@@ -366,11 +424,25 @@ export function isAllowedPointerBinding(binding: PointerBinding): boolean {
   );
 }
 
-export function isAllowedGestureModifierBinding(
+export function isAllowedPointerBinding(binding: PointerBinding): boolean {
+  if (
+    !binding ||
+    typeof binding !== 'object' ||
+    !Array.isArray(binding.contexts) ||
+    binding.contexts.length === 0
+  )
+    return false;
+  return binding.contexts.every((context) =>
+    isAllowedPointerBindingAtContext(binding, context),
+  );
+}
+
+function isAllowedGestureModifierBindingAtScope(
   binding: GestureModifierBinding,
+  scope: GestureModifierScope,
 ): boolean {
   if (!binding || typeof binding !== 'object') return false;
-  const { scope, modifiers, effect } = binding;
+  const { modifiers, effect } = binding;
   if (
     !['input', 'move', 'resize', 'marquee', 'time-range'].includes(scope) ||
     !Array.isArray(modifiers) ||
@@ -397,6 +469,21 @@ export function isAllowedGestureModifierBinding(
       ['replace', 'add', 'remove', 'toggle'].includes(effect.operation)
     );
   return false;
+}
+
+export function isAllowedGestureModifierBinding(
+  binding: GestureModifierBinding,
+): boolean {
+  if (
+    !binding ||
+    typeof binding !== 'object' ||
+    !Array.isArray(binding.scopes) ||
+    binding.scopes.length === 0
+  )
+    return false;
+  return binding.scopes.every((scope) =>
+    isAllowedGestureModifierBindingAtScope(binding, scope),
+  );
 }
 
 type IndexedPointerBinding = Readonly<{
@@ -437,7 +524,7 @@ const matches = (
   input: PointerBindingInput,
 ): boolean => {
   if (
-    binding.context !== input.context ||
+    !binding.contexts.includes(input.context) ||
     binding.trigger.kind !== input.trigger.kind
   )
     return false;
@@ -495,7 +582,7 @@ function selectPointerCandidates(
 
 function selectGestureCandidates(
   bindings: readonly IndexedGestureBinding[],
-  scope: GestureModifierBinding['scope'],
+  scope: GestureModifierScope,
   modifiers: PointerModifiers,
   consumedModifiers: readonly ModifierKey[],
 ): readonly GestureCandidateGroup[] {
@@ -505,7 +592,7 @@ function selectGestureCandidates(
   for (const kind of ['duplicate', 'axis', 'snap', 'selection'] as const) {
     const candidates = bindings.filter(
       ({ binding }) =>
-        binding.scope === scope &&
+        binding.scopes.includes(scope) &&
         binding.effect.kind === kind &&
         binding.modifiers.every(available),
     );
@@ -556,17 +643,18 @@ function inspectPointerConflicts(
     trigger: InspectionPointerTrigger;
   }[] = [];
   for (const { binding } of bindings) {
-    const trigger: InspectionPointerTrigger =
-      'button' in binding.trigger
-        ? { kind: binding.trigger.kind, button: binding.trigger.button }
-        : { kind: 'wheel' };
-    if (
-      !inputs.some(
-        (input) =>
-          input.context === binding.context && same(input.trigger, trigger),
+    for (const context of binding.contexts) {
+      const trigger: InspectionPointerTrigger =
+        'button' in binding.trigger
+          ? { kind: binding.trigger.kind, button: binding.trigger.button }
+          : { kind: 'wheel' };
+      if (
+        !inputs.some(
+          (input) => input.context === context && same(input.trigger, trigger),
+        )
       )
-    )
-      inputs.push({ context: binding.context, trigger });
+        inputs.push({ context, trigger });
+    }
   }
 
   for (const { context, trigger } of inputs) {
@@ -602,20 +690,21 @@ function inspectPointerConflicts(
 
   const clickInputs: { context: PointerContext; button: PointerButton }[] = [];
   for (const { binding } of bindings) {
-    const trigger = binding.trigger;
-    if (
-      !('button' in trigger) ||
-      (trigger.kind !== 'click' && trigger.kind !== 'double-click')
-    )
-      continue;
-    const clickButton = trigger.button;
-    if (
-      !clickInputs.some(
-        ({ context, button }) =>
-          context === binding.context && button === clickButton,
+    for (const context of binding.contexts) {
+      const trigger = binding.trigger;
+      if (
+        !('button' in trigger) ||
+        (trigger.kind !== 'click' && trigger.kind !== 'double-click')
       )
-    )
-      clickInputs.push({ context: binding.context, button: clickButton });
+        continue;
+      const clickButton = trigger.button;
+      if (
+        !clickInputs.some(
+          (input) => input.context === context && input.button === clickButton,
+        )
+      )
+        clickInputs.push({ context, button: clickButton });
+    }
   }
   const mutatingClickKinds = new Set([
     'input-note',
@@ -740,11 +829,21 @@ export function inspectMouseBindings(
       isAllowedGestureModifierBinding(binding) ? [] : [index],
   );
   const supportedBindings = bindings.flatMap((binding, index) =>
-    isAllowedPointerBinding(binding) ? [{ binding, index }] : [],
+    isAllowedPointerBinding(binding)
+      ? binding.contexts.map((context) => ({
+          binding: { ...binding, contexts: [context] },
+          index,
+        }))
+      : [],
   );
   const supportedGestureModifiers = gestureModifiers.flatMap(
     (binding, index) =>
-      isAllowedGestureModifierBinding(binding) ? [{ binding, index }] : [],
+      isAllowedGestureModifierBinding(binding)
+        ? binding.scopes.map((scope) => ({
+            binding: { ...binding, scopes: [scope] },
+            index,
+          }))
+        : [],
   );
   return deepFreeze({
     unsupportedBindings,

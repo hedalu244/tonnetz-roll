@@ -52,6 +52,7 @@ import { tickToX } from '../../src/core/geometry';
 import type { Point } from '../../src/core/geometry';
 import type { AudioError, VoicePlan } from '../../src/ports';
 import { deepFreeze } from '../fixtures/project';
+import { mapPointerContext } from '../fixtures/mouse-bindings';
 import {
   DEFAULT_APP_CONFIG,
   DEFAULT_THEME_PRESETS,
@@ -140,24 +141,23 @@ function notePoint(editor: EditorController, id: string) {
 }
 
 function velocityWheelConfig(fine = false): AppConfig {
-  const bindings = DEFAULT_APP_CONFIG.mouse.bindings
-    .filter(
-      (binding) =>
-        !(
-          binding.context === 'note-body' &&
-          binding.trigger.kind === 'wheel' &&
-          binding.trigger.source === 'y' &&
-          binding.modifiers.length === 0
-        ),
-    )
-    .concat([
-      {
-        context: 'note-body' as const,
-        trigger: { kind: 'wheel' as const, source: 'y' as const },
-        modifiers: [],
-        action: { kind: 'velocity-wheel' as const, fine },
-      },
-    ]);
+  const bindings = mapPointerContext(
+    DEFAULT_APP_CONFIG.mouse.bindings,
+    'note-body',
+    (binding) =>
+      binding.trigger.kind === 'wheel' &&
+      binding.trigger.source === 'y' &&
+      binding.modifiers.length === 0
+        ? null
+        : binding,
+  ).concat([
+    {
+      contexts: ['note-body'] as const,
+      trigger: { kind: 'wheel' as const, source: 'y' as const },
+      modifiers: [],
+      action: { kind: 'velocity-wheel' as const, fine },
+    },
+  ]);
   return configWithNavigation({}, bindings);
 }
 
@@ -1022,13 +1022,13 @@ describe('C12 viewport', () => {
       const bindings = [
         ...DEFAULT_APP_CONFIG.mouse.bindings,
         {
-          context: 'roll-empty' as const,
+          contexts: ['roll-empty'] as const,
           trigger: { kind: 'click' as const, button: 'left' as const },
           modifiers: ['alt' as const],
           action: { kind: 'none' as const },
         },
         {
-          context: 'roll-empty' as const,
+          contexts: ['roll-empty'] as const,
           trigger: { kind: 'drag' as const, button: 'left' as const },
           modifiers: ['alt' as const],
           action: {
@@ -1244,24 +1244,23 @@ describe('C12 viewport', () => {
     );
     changedTarget.dispose();
 
-    const resetBindings = velocityWheelConfig()
-      .mouse.bindings.filter(
-        (binding) =>
-          !(
-            binding.context === 'note-body' &&
-            binding.trigger.kind === 'wheel' &&
-            binding.trigger.source === 'x' &&
-            binding.modifiers.length === 0
-          ),
-      )
-      .concat([
-        {
-          context: 'note-body' as const,
-          trigger: { kind: 'wheel' as const, source: 'x' as const },
-          modifiers: [],
-          action: { kind: 'none' as const },
-        },
-      ]);
+    const resetBindings = mapPointerContext(
+      velocityWheelConfig().mouse.bindings,
+      'note-body',
+      (binding) =>
+        binding.trigger.kind === 'wheel' &&
+        binding.trigger.source === 'x' &&
+        binding.modifiers.length === 0
+          ? null
+          : binding,
+    ).concat([
+      {
+        contexts: ['note-body'] as const,
+        trigger: { kind: 'wheel' as const, source: 'x' as const },
+        modifiers: [],
+        action: { kind: 'none' as const },
+      },
+    ]);
     const nonVelocity = createRuntime({
       project,
       config: configWithNavigation({}, resetBindings),

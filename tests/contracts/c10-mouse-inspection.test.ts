@@ -4,11 +4,14 @@ import {
   inspectMouseBindings,
   isAllowedGestureModifierBinding,
   isAllowedPointerBinding,
+  normalizeGestureModifierBindings,
+  normalizePointerBindings,
 } from '../../src/application/config';
 import type {
   GestureModifierBinding,
   MouseBindingConflict,
   PointerBinding,
+  PointerContext,
 } from '../../src/application/config';
 import { deepFreeze } from '../fixtures/project';
 
@@ -21,12 +24,34 @@ const pointer = (
   trigger: PointerBinding['trigger'],
   action: PointerBinding['action'],
   modifiers: PointerBinding['modifiers'] = [],
-  context: PointerBinding['context'] = 'roll-empty',
-): PointerBinding => ({ context, trigger, action, modifiers });
+  context: PointerContext = 'roll-empty',
+): PointerBinding => ({ contexts: [context], trigger, action, modifiers });
 
 describe('C10 mouse binding inspection', () => {
   test('reports no unsupported rows or conflicts for defaults', () => {
     const defaults = deepFreeze(createDefaultMousePreferences());
+    expect(defaults.bindings).toHaveLength(55);
+    expect(defaults.gestureModifiers).toHaveLength(9);
+    expect(normalizePointerBindings(defaults.bindings)).toEqual(
+      defaults.bindings,
+    );
+    expect(normalizeGestureModifierBindings(defaults.gestureModifiers)).toEqual(
+      defaults.gestureModifiers,
+    );
+    expect(
+      new Set(
+        defaults.bindings.map(({ trigger, modifiers, action }) =>
+          JSON.stringify([trigger, modifiers, action]),
+        ),
+      ).size,
+    ).toBe(defaults.bindings.length);
+    expect(
+      new Set(
+        defaults.gestureModifiers.map(({ modifiers, effect }) =>
+          JSON.stringify([modifiers, effect]),
+        ),
+      ).size,
+    ).toBe(defaults.gestureModifiers.length);
     const result = inspect(defaults.bindings, defaults.gestureModifiers);
     expect(result).toEqual({
       unsupportedBindings: [],
@@ -271,12 +296,12 @@ describe('C10 mouse binding inspection', () => {
   test('reports gesture effect conflicts and rejects empty or mismatched assignments', () => {
     const gestureModifiers = deepFreeze([
       {
-        scope: 'move',
+        scopes: ['move'],
         modifiers: ['ctrl'],
         effect: { kind: 'axis', value: 'time' },
       },
       {
-        scope: 'move',
+        scopes: ['move'],
         modifiers: ['ctrl'],
         effect: { kind: 'axis', value: 'pitch' },
       },
@@ -291,12 +316,12 @@ describe('C10 mouse binding inspection', () => {
 
     const invalid = deepFreeze([
       {
-        scope: 'marquee',
+        scopes: ['marquee'],
         modifiers: ['ctrl'],
         effect: { kind: 'duplicate' },
       },
       {
-        scope: 'move',
+        scopes: ['move'],
         modifiers: [],
         effect: { kind: 'axis', value: 'time' },
       },
@@ -373,5 +398,164 @@ describe('C10 mouse binding inspection', () => {
     expect(
       orderedInputs.slice(16).every(({ context }) => context === 'roll-empty'),
     ).toBe(true);
+  });
+
+  test('validates every included context and scope', () => {
+    const allowedOnEveryContext: PointerBinding = {
+      contexts: ['roll-empty', 'keyboard'],
+      trigger: { kind: 'click', button: 'left' },
+      modifiers: [],
+      action: { kind: 'input-note' },
+    };
+    const partlyDisallowedContext: PointerBinding = {
+      ...allowedOnEveryContext,
+      contexts: ['roll-empty', 'track-row'],
+    };
+    const emptyContexts = {
+      ...allowedOnEveryContext,
+      contexts: [],
+    } as unknown as PointerBinding;
+    expect(isAllowedPointerBinding(allowedOnEveryContext)).toBe(true);
+    expect(isAllowedPointerBinding(partlyDisallowedContext)).toBe(false);
+    expect(isAllowedPointerBinding(emptyContexts)).toBe(false);
+
+    const allowedScopes: GestureModifierBinding = {
+      scopes: ['input', 'move', 'resize'],
+      modifiers: ['alt'],
+      effect: { kind: 'snap', value: 'off' },
+    };
+    const partlyDisallowedScope: GestureModifierBinding = {
+      ...allowedScopes,
+      scopes: ['input', 'marquee'],
+    };
+    const emptyScopes = {
+      ...allowedScopes,
+      scopes: [],
+    } as unknown as GestureModifierBinding;
+    expect(isAllowedGestureModifierBinding(allowedScopes)).toBe(true);
+    expect(isAllowedGestureModifierBinding(partlyDisallowedScope)).toBe(false);
+    expect(isAllowedGestureModifierBinding(emptyScopes)).toBe(false);
+  });
+
+  test('reports conflicts only for the overlapping context and scope', () => {
+    const pointerConflicts = inspect([
+      {
+        contexts: ['roll-empty', 'keyboard'],
+        trigger: { kind: 'click', button: 'left' },
+        modifiers: ['ctrl'],
+        action: { kind: 'menu' },
+      },
+      pointer(
+        { kind: 'click', button: 'left' },
+        { kind: 'clear-selection' },
+        ['ctrl'],
+        'roll-empty',
+      ),
+    ]).conflicts.filter(
+      (
+        conflict,
+      ): conflict is Extract<MouseBindingConflict, { kind: 'start' }> =>
+        conflict.kind === 'start',
+    );
+    expect(pointerConflicts.length).toBeGreaterThan(0);
+    expect(
+      pointerConflicts.every(
+        ({ context, bindings }) =>
+          context === 'roll-empty' && bindings.join(',') === '0,1',
+      ),
+    ).toBe(true);
+
+    const gestureConflicts = inspect(
+      [],
+      [
+        {
+          scopes: ['input', 'move'],
+          modifiers: ['ctrl'],
+          effect: { kind: 'snap', value: 'off' },
+        },
+        {
+          scopes: ['input'],
+          modifiers: ['ctrl'],
+          effect: { kind: 'snap', value: 'on' },
+        },
+      ],
+    ).conflicts.filter(
+      (
+        conflict,
+      ): conflict is Extract<MouseBindingConflict, { kind: 'gesture' }> =>
+        conflict.kind === 'gesture',
+    );
+    expect(gestureConflicts.length).toBeGreaterThan(0);
+    expect(
+      gestureConflicts.every(
+        ({ scope, gestureModifiers }) =>
+          scope === 'input' && gestureModifiers.join(',') === '0,1',
+      ),
+    ).toBe(true);
+  });
+
+  test('normalizes each assignment without changing row count or order', () => {
+    const pointerInput: readonly PointerBinding[] = deepFreeze([
+      {
+        contexts: ['keyboard', 'roll-empty', 'keyboard'],
+        trigger: { kind: 'click', button: 'left' },
+        modifiers: ['meta', 'ctrl', 'meta'],
+        action: { kind: 'input-note' },
+      },
+      {
+        contexts: ['roll-empty'],
+        trigger: { kind: 'click', button: 'left' },
+        modifiers: ['ctrl'],
+        action: { kind: 'input-note' },
+      },
+    ]);
+    const normalizedPointers = normalizePointerBindings(pointerInput);
+    expect(normalizedPointers).toEqual([
+      {
+        contexts: ['roll-empty', 'keyboard'],
+        trigger: { kind: 'click', button: 'left' },
+        modifiers: ['ctrl', 'meta'],
+        action: { kind: 'input-note' },
+      },
+      pointerInput[1],
+    ]);
+    expect(normalizedPointers).toHaveLength(pointerInput.length);
+    expect(normalizePointerBindings(normalizedPointers)).toEqual(
+      normalizedPointers,
+    );
+    expect(pointerInput[0]?.contexts).toEqual([
+      'keyboard',
+      'roll-empty',
+      'keyboard',
+    ]);
+    expect(Object.isFrozen(normalizedPointers[0]?.contexts)).toBe(true);
+
+    const gestureInput: readonly GestureModifierBinding[] = deepFreeze([
+      {
+        scopes: ['resize', 'input', 'resize'],
+        modifiers: ['meta', 'ctrl', 'meta'],
+        effect: { kind: 'snap', value: 'off' },
+      },
+      {
+        scopes: ['input'],
+        modifiers: ['ctrl'],
+        effect: { kind: 'snap', value: 'off' },
+      },
+    ]);
+    const normalizedGestures = normalizeGestureModifierBindings(gestureInput);
+    expect(normalizedGestures).toEqual([
+      {
+        scopes: ['input', 'resize'],
+        modifiers: ['ctrl', 'meta'],
+        effect: { kind: 'snap', value: 'off' },
+      },
+      gestureInput[1],
+    ]);
+    expect(normalizedGestures).toHaveLength(gestureInput.length);
+    expect(normalizeGestureModifierBindings(normalizedGestures)).toEqual(
+      normalizedGestures,
+    );
+    expect(gestureInput[0]?.scopes).toEqual(['resize', 'input', 'resize']);
+    expect(Object.isFrozen(normalizedGestures[0]?.scopes)).toBe(true);
   });
 });

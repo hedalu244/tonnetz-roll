@@ -585,7 +585,7 @@ export function createAppearanceProfiles(): AppearanceProfiles {
 }
 
 function pointerBinding(
-  context: PointerBinding['context'],
+  contexts: PointerBinding['contexts'],
   kind: 'click' | 'double-click' | 'drag' | 'wheel' | 'press',
   action: PointerBinding['action'],
   modifiers: PointerBinding['modifiers'] = [],
@@ -593,7 +593,7 @@ function pointerBinding(
   source: 'x' | 'y' | 'y-or-x' | 'xy' = 'y',
 ): PointerBinding {
   return Object.freeze({
-    context,
+    contexts: Object.freeze([...contexts]),
     trigger:
       kind === 'wheel'
         ? Object.freeze({ kind, source })
@@ -620,144 +620,162 @@ export function createDefaultClickLengthVariants(): PointerClickLengthVariants {
 
 export function createDefaultMousePreferences(): MousePreferences {
   const bindings: PointerBinding[] = [
-    pointerBinding('roll-empty', 'click', { kind: 'input-note' }),
-    pointerBinding('roll-empty', 'click', { kind: 'none' }, ['ctrl']),
-    pointerBinding('roll-empty', 'click', { kind: 'none' }, ['meta']),
-    pointerBinding('roll-empty', 'drag', { kind: 'input-note' }),
-    pointerBinding('roll-empty', 'drag', { kind: 'marquee' }, ['ctrl']),
-    pointerBinding('roll-empty', 'drag', { kind: 'marquee' }, ['meta']),
-    pointerBinding('roll-empty', 'drag', { kind: 'marquee' }, [], 'right'),
-    pointerBinding('roll-empty', 'click', { kind: 'menu' }, [], 'right'),
+    pointerBinding(['roll-empty', 'keyboard', 'tonnetz-node'], 'click', {
+      kind: 'input-note',
+    }),
     pointerBinding(
-      'roll-empty',
+      ['roll-empty', 'time-axis', 'time-marker'],
+      'click',
+      { kind: 'none' },
+      ['ctrl'],
+    ),
+    pointerBinding(
+      ['roll-empty', 'time-axis', 'time-marker'],
+      'click',
+      { kind: 'none' },
+      ['meta'],
+    ),
+    pointerBinding(['roll-empty', 'keyboard', 'tonnetz-node'], 'drag', {
+      kind: 'input-note',
+    }),
+    pointerBinding(['roll-empty'], 'drag', { kind: 'marquee' }, ['ctrl']),
+    pointerBinding(['roll-empty'], 'drag', { kind: 'marquee' }, ['meta']),
+    pointerBinding(
+      ['roll-empty', 'note-body', 'note-left-edge', 'note-right-edge'],
+      'drag',
+      { kind: 'marquee' },
+      [],
+      'right',
+    ),
+    pointerBinding(
+      ['roll-empty', 'note-body', 'note-left-edge', 'note-right-edge'],
+      'click',
+      { kind: 'menu' },
+      [],
+      'right',
+    ),
+    pointerBinding(
+      ['roll-empty', 'note-body', 'note-left-edge', 'note-right-edge'],
       'drag',
       { kind: 'pan', axis: 'both' },
       [],
       'middle',
     ),
-    pointerBinding('note-body', 'click', {
-      kind: 'select',
-      operation: 'replace',
-    }),
     pointerBinding(
-      'note-body',
+      ['note-body', 'note-left-edge', 'note-right-edge'],
+      'click',
+      { kind: 'select', operation: 'replace' },
+    ),
+    pointerBinding(
+      ['note-body', 'note-left-edge', 'note-right-edge'],
       'click',
       { kind: 'select', operation: 'toggle' },
       ['shift'],
     ),
     pointerBinding(
-      'note-body',
+      ['note-body', 'note-left-edge', 'note-right-edge'],
       'click',
       { kind: 'select', operation: 'toggle' },
       ['ctrl'],
     ),
     pointerBinding(
-      'note-body',
+      ['note-body', 'note-left-edge', 'note-right-edge'],
       'click',
       { kind: 'select', operation: 'toggle' },
       ['meta'],
     ),
     pointerBinding(
-      'note-body',
+      ['note-body'],
       'click',
       { kind: 'select', operation: 'toggle' },
       ['ctrl', 'shift'],
     ),
     pointerBinding(
-      'note-body',
+      ['note-body'],
       'click',
       { kind: 'select', operation: 'toggle' },
-      ['meta', 'shift'],
+      ['shift', 'meta'],
     ),
-    pointerBinding('note-body', 'drag', { kind: 'move-note' }),
-    pointerBinding('note-body', 'drag', { kind: 'none' }, ['shift']),
-    pointerBinding('note-left-edge', 'drag', { kind: 'resize-left' }),
-    pointerBinding('note-right-edge', 'drag', { kind: 'resize-right' }),
-    ...(['note-left-edge', 'note-right-edge'] as const).flatMap((context) => [
-      pointerBinding(context, 'click', {
-        kind: 'select',
-        operation: 'replace',
-      }),
-      pointerBinding(
-        context,
-        'click',
-        { kind: 'select', operation: 'toggle' },
-        ['shift'],
-      ),
-      pointerBinding(
-        context,
-        'click',
-        { kind: 'select', operation: 'toggle' },
-        ['ctrl'],
-      ),
-      pointerBinding(
-        context,
-        'click',
-        { kind: 'select', operation: 'toggle' },
-        ['meta'],
-      ),
-      pointerBinding(context, 'drag', { kind: 'none' }, ['shift']),
-    ]),
-    ...(['note-body', 'note-left-edge', 'note-right-edge'] as const).flatMap(
-      (context) => [
-        pointerBinding(context, 'drag', { kind: 'marquee' }, [], 'right'),
-        pointerBinding(context, 'click', { kind: 'menu' }, [], 'right'),
-        pointerBinding(
-          context,
-          'drag',
-          { kind: 'pan', axis: 'both' },
-          [],
-          'middle',
-        ),
-      ],
-    ),
-    pointerBinding('note-body', 'double-click', { kind: 'delete-note' }),
-    pointerBinding('note-left-edge', 'double-click', { kind: 'delete-note' }),
-    pointerBinding('note-right-edge', 'double-click', { kind: 'delete-note' }),
-    pointerBinding('time-axis', 'click', { kind: 'head-scrub' }),
-    pointerBinding('time-axis', 'click', { kind: 'none' }, ['ctrl']),
-    pointerBinding('time-axis', 'click', { kind: 'none' }, ['meta']),
-    pointerBinding('time-axis', 'drag', { kind: 'head-scrub' }),
-    pointerBinding('time-axis', 'drag', { kind: 'time-range' }, ['ctrl']),
-    pointerBinding('time-axis', 'drag', { kind: 'time-range' }, ['meta']),
-    pointerBinding('time-axis', 'drag', { kind: 'loop-range' }, [], 'right'),
-    pointerBinding('time-axis', 'click', { kind: 'loop-clear' }, [], 'right'),
-    pointerBinding('time-marker', 'click', { kind: 'head-scrub' }),
-    pointerBinding('time-marker', 'click', { kind: 'none' }, ['ctrl']),
-    pointerBinding('time-marker', 'click', { kind: 'none' }, ['meta']),
-    pointerBinding('time-marker', 'drag', { kind: 'none' }),
-    pointerBinding('time-marker', 'drag', { kind: 'time-range' }, ['ctrl']),
-    pointerBinding('time-marker', 'drag', { kind: 'time-range' }, ['meta']),
-    pointerBinding('time-marker', 'drag', { kind: 'loop-range' }, [], 'right'),
-    pointerBinding('time-marker', 'click', { kind: 'loop-clear' }, [], 'right'),
-    pointerBinding('keyboard', 'click', { kind: 'input-note' }),
+    pointerBinding(['note-body'], 'drag', { kind: 'move-note' }),
     pointerBinding(
-      'keyboard',
+      ['note-body', 'note-left-edge', 'note-right-edge'],
+      'drag',
+      { kind: 'none' },
+      ['shift'],
+    ),
+    pointerBinding(['note-left-edge'], 'drag', { kind: 'resize-left' }),
+    pointerBinding(['note-right-edge'], 'drag', { kind: 'resize-right' }),
+    pointerBinding(
+      ['note-body', 'note-left-edge', 'note-right-edge'],
+      'double-click',
+      { kind: 'delete-note' },
+    ),
+    pointerBinding(['time-axis', 'time-marker'], 'click', {
+      kind: 'head-scrub',
+    }),
+    pointerBinding(['time-axis'], 'drag', { kind: 'head-scrub' }),
+    pointerBinding(
+      ['time-axis', 'time-marker'],
+      'drag',
+      { kind: 'time-range' },
+      ['ctrl'],
+    ),
+    pointerBinding(
+      ['time-axis', 'time-marker'],
+      'drag',
+      { kind: 'time-range' },
+      ['meta'],
+    ),
+    pointerBinding(
+      ['time-axis', 'time-marker'],
+      'drag',
+      { kind: 'loop-range' },
+      [],
+      'right',
+    ),
+    pointerBinding(
+      ['time-axis', 'time-marker'],
+      'click',
+      { kind: 'loop-clear' },
+      [],
+      'right',
+    ),
+    pointerBinding(['time-marker'], 'drag', { kind: 'none' }),
+    pointerBinding(
+      ['keyboard'],
       'click',
       { kind: 'select', operation: 'replace' },
       ['ctrl'],
     ),
     pointerBinding(
-      'keyboard',
+      ['keyboard'],
       'click',
       { kind: 'select', operation: 'replace' },
       ['meta'],
     ),
-    pointerBinding('keyboard', 'click', { kind: 'select', operation: 'add' }, [
-      'ctrl',
-      'shift',
-    ]),
-    pointerBinding('keyboard', 'click', { kind: 'select', operation: 'add' }, [
-      'meta',
-      'shift',
-    ]),
-    pointerBinding('keyboard', 'drag', { kind: 'input-note' }),
-    pointerBinding('keyboard', 'drag', { kind: 'none' }, ['ctrl']),
-    pointerBinding('keyboard', 'drag', { kind: 'none' }, ['meta']),
-    pointerBinding('tonnetz-node', 'click', { kind: 'input-note' }),
-    pointerBinding('tonnetz-node', 'drag', { kind: 'input-note' }),
     pointerBinding(
-      'roll-empty',
+      ['keyboard'],
+      'click',
+      { kind: 'select', operation: 'add' },
+      ['ctrl', 'shift'],
+    ),
+    pointerBinding(
+      ['keyboard'],
+      'click',
+      { kind: 'select', operation: 'add' },
+      ['shift', 'meta'],
+    ),
+    pointerBinding(['keyboard'], 'drag', { kind: 'none' }, ['ctrl']),
+    pointerBinding(['keyboard'], 'drag', { kind: 'none' }, ['meta']),
+    pointerBinding(
+      [
+        'roll-empty',
+        'note-body',
+        'note-left-edge',
+        'note-right-edge',
+        'velocity-tip',
+        'velocity-background',
+      ],
       'wheel',
       { kind: 'pan', axis: 'time' },
       ['shift'],
@@ -765,7 +783,14 @@ export function createDefaultMousePreferences(): MousePreferences {
       'y-or-x',
     ),
     pointerBinding(
-      'roll-empty',
+      [
+        'roll-empty',
+        'note-body',
+        'note-left-edge',
+        'note-right-edge',
+        'velocity-tip',
+        'velocity-background',
+      ],
       'wheel',
       { kind: 'zoom', axis: 'time' },
       ['ctrl'],
@@ -773,7 +798,16 @@ export function createDefaultMousePreferences(): MousePreferences {
       'y',
     ),
     pointerBinding(
-      'roll-empty',
+      [
+        'roll-empty',
+        'note-body',
+        'note-left-edge',
+        'note-right-edge',
+        'velocity-tip',
+        'velocity-background',
+        'keyboard',
+        'tonnetz-node',
+      ],
       'wheel',
       { kind: 'none' },
       ['ctrl'],
@@ -781,7 +815,16 @@ export function createDefaultMousePreferences(): MousePreferences {
       'x',
     ),
     pointerBinding(
-      'roll-empty',
+      [
+        'roll-empty',
+        'note-body',
+        'note-left-edge',
+        'note-right-edge',
+        'velocity-tip',
+        'velocity-background',
+        'keyboard',
+        'tonnetz-node',
+      ],
       'wheel',
       { kind: 'zoom', axis: 'pitch' },
       ['ctrl', 'shift'],
@@ -789,7 +832,14 @@ export function createDefaultMousePreferences(): MousePreferences {
       'y-or-x',
     ),
     pointerBinding(
-      'roll-empty',
+      [
+        'roll-empty',
+        'note-body',
+        'note-left-edge',
+        'note-right-edge',
+        'velocity-tip',
+        'velocity-background',
+      ],
       'wheel',
       { kind: 'pan', axis: 'time' },
       [],
@@ -797,191 +847,147 @@ export function createDefaultMousePreferences(): MousePreferences {
       'x',
     ),
     pointerBinding(
-      'roll-empty',
+      [
+        'roll-empty',
+        'note-body',
+        'note-left-edge',
+        'note-right-edge',
+        'velocity-tip',
+        'velocity-background',
+        'keyboard',
+        'tonnetz-node',
+      ],
       'wheel',
       { kind: 'pan', axis: 'pitch' },
       [],
       'left',
       'y',
     ),
-    ...(
-      [
-        'note-body',
-        'note-left-edge',
-        'note-right-edge',
-        'velocity-tip',
-        'velocity-background',
-      ] as const
-    ).flatMap((context) => [
-      pointerBinding(
-        context,
-        'wheel',
-        { kind: 'pan', axis: 'time' },
-        [],
-        'left',
-        'x',
-      ),
-      pointerBinding(
-        context,
-        'wheel',
-        { kind: 'pan', axis: 'pitch' },
-        [],
-        'left',
-        'y',
-      ),
-      pointerBinding(
-        context,
-        'wheel',
-        { kind: 'pan', axis: 'time' },
-        ['shift'],
-        'left',
-        'y-or-x',
-      ),
-      pointerBinding(
-        context,
-        'wheel',
-        { kind: 'zoom', axis: 'time' },
-        ['ctrl'],
-        'left',
-        'y',
-      ),
-      pointerBinding(context, 'wheel', { kind: 'none' }, ['ctrl'], 'left', 'x'),
-      pointerBinding(
-        context,
-        'wheel',
-        { kind: 'zoom', axis: 'pitch' },
-        ['ctrl', 'shift'],
-        'left',
-        'y-or-x',
-      ),
-    ]),
-    ...(['keyboard', 'tonnetz-node'] as const).flatMap((context) => [
-      pointerBinding(
-        context,
-        'wheel',
-        { kind: 'pan', axis: 'pitch' },
-        [],
-        'left',
-        'y',
-      ),
-      pointerBinding(
-        context,
-        'wheel',
-        context === 'keyboard'
-          ? { kind: 'none' }
-          : { kind: 'pan', axis: 'tonnetz-x' },
-        [],
-        'left',
-        'x',
-      ),
-      pointerBinding(
-        context,
-        'wheel',
-        context === 'keyboard'
-          ? { kind: 'none' }
-          : { kind: 'pan', axis: 'tonnetz-x' },
-        ['shift'],
-        'left',
-        'y-or-x',
-      ),
-      pointerBinding(
-        context,
-        'wheel',
-        { kind: 'zoom', axis: 'pitch' },
-        ['ctrl'],
-        'left',
-        'y-or-x',
-      ),
-      pointerBinding(context, 'wheel', { kind: 'none' }, ['ctrl'], 'left', 'x'),
-      pointerBinding(
-        context,
-        'wheel',
-        { kind: 'zoom', axis: 'pitch' },
-        ['ctrl', 'shift'],
-        'left',
-        'y-or-x',
-      ),
-      pointerBinding(
-        context,
-        'drag',
-        { kind: 'pan', axis: 'pitch' },
-        [],
-        'middle',
-      ),
-    ]),
-    pointerBinding('velocity-tip', 'drag', { kind: 'velocity-drag' }),
-    pointerBinding('velocity-background', 'drag', { kind: 'velocity-curve' }),
-    pointerBinding('track-row', 'click', { kind: 'select-track' }),
-    pointerBinding('track-row', 'double-click', { kind: 'rename-track' }),
-    pointerBinding('track-row', 'drag', { kind: 'reorder-track' }),
-    pointerBinding('track-visibility', 'click', {
+    pointerBinding(['keyboard'], 'wheel', { kind: 'none' }, [], 'left', 'x'),
+    pointerBinding(
+      ['keyboard'],
+      'wheel',
+      { kind: 'none' },
+      ['shift'],
+      'left',
+      'y-or-x',
+    ),
+    pointerBinding(
+      ['keyboard', 'tonnetz-node'],
+      'wheel',
+      { kind: 'zoom', axis: 'pitch' },
+      ['ctrl'],
+      'left',
+      'y-or-x',
+    ),
+    pointerBinding(
+      ['keyboard', 'tonnetz-node'],
+      'drag',
+      { kind: 'pan', axis: 'pitch' },
+      [],
+      'middle',
+    ),
+    pointerBinding(
+      ['tonnetz-node'],
+      'wheel',
+      { kind: 'pan', axis: 'tonnetz-x' },
+      [],
+      'left',
+      'x',
+    ),
+    pointerBinding(
+      ['tonnetz-node'],
+      'wheel',
+      { kind: 'pan', axis: 'tonnetz-x' },
+      ['shift'],
+      'left',
+      'y-or-x',
+    ),
+    pointerBinding(['velocity-tip'], 'drag', { kind: 'velocity-drag' }),
+    pointerBinding(['velocity-background'], 'drag', { kind: 'velocity-curve' }),
+    pointerBinding(['track-row'], 'click', { kind: 'select-track' }),
+    pointerBinding(['track-row'], 'double-click', { kind: 'rename-track' }),
+    pointerBinding(['track-row'], 'drag', { kind: 'reorder-track' }),
+    pointerBinding(['track-visibility'], 'click', {
       kind: 'toggle-track-visibility',
     }),
-    pointerBinding('track-visibility', 'click', { kind: 'show-only-track' }, [
+    pointerBinding(['track-visibility'], 'click', { kind: 'show-only-track' }, [
       'shift',
     ]),
-    pointerBinding('track-solo', 'click', { kind: 'toggle-track-solo' }),
-    pointerBinding('track-solo', 'click', { kind: 'solo-track' }, ['alt']),
-    pointerBinding('active-gesture', 'press', { kind: 'cancel' }, [], 'right'),
+    pointerBinding(['track-solo'], 'click', { kind: 'toggle-track-solo' }),
+    pointerBinding(['track-solo'], 'click', { kind: 'solo-track' }, ['alt']),
+    pointerBinding(
+      ['active-gesture'],
+      'press',
+      { kind: 'cancel' },
+      [],
+      'right',
+    ),
   ];
   const gestureModifiers: GestureModifierBinding[] = [
     Object.freeze({
-      scope: 'move',
+      scopes: Object.freeze(['move'] as const),
       modifiers: Object.freeze(['ctrl'] as const),
       effect: Object.freeze({ kind: 'duplicate' as const }),
     }),
     Object.freeze({
-      scope: 'move',
+      scopes: Object.freeze(['move'] as const),
       modifiers: Object.freeze(['meta'] as const),
       effect: Object.freeze({ kind: 'duplicate' as const }),
     }),
-    ...(['input', 'move', 'resize'] as const).map((scope) =>
-      Object.freeze({
-        scope,
-        modifiers: Object.freeze(['alt'] as const),
-        effect: Object.freeze({ kind: 'snap' as const, value: 'off' as const }),
-      }),
-    ),
     Object.freeze({
-      scope: 'move',
+      scopes: Object.freeze(['input', 'move', 'resize'] as const),
+      modifiers: Object.freeze(['alt'] as const),
+      effect: Object.freeze({ kind: 'snap' as const, value: 'off' as const }),
+    }),
+    Object.freeze({
+      scopes: Object.freeze(['move'] as const),
       modifiers: Object.freeze(['shift'] as const),
       effect: Object.freeze({
         kind: 'axis' as const,
         value: 'dominant' as const,
       }),
     }),
-    ...(['marquee', 'time-range'] as const).map((scope) =>
-      Object.freeze({
-        scope,
-        modifiers: Object.freeze(['shift'] as const),
-        effect: Object.freeze({
-          kind: 'selection' as const,
-          operation: 'add' as const,
-        }),
+    Object.freeze({
+      scopes: Object.freeze(['marquee', 'time-range'] as const),
+      modifiers: Object.freeze(['shift'] as const),
+      effect: Object.freeze({
+        kind: 'selection' as const,
+        operation: 'add' as const,
       }),
-    ),
-    ...(['ctrl', 'meta'] as const).flatMap((modifier) => [
-      Object.freeze({
-        scope: 'marquee' as const,
-        modifiers: Object.freeze([modifier] as const),
-        effect: Object.freeze({
-          kind: 'selection' as const,
-          operation: 'toggle' as const,
-        }),
+    }),
+    Object.freeze({
+      scopes: Object.freeze(['marquee'] as const),
+      modifiers: Object.freeze(['ctrl'] as const),
+      effect: Object.freeze({
+        kind: 'selection' as const,
+        operation: 'toggle' as const,
       }),
-      Object.freeze({
-        scope: 'marquee' as const,
-        modifiers: Object.freeze(
-          modifier === 'ctrl'
-            ? (['ctrl', 'shift'] as const)
-            : (['shift', 'meta'] as const),
-        ),
-        effect: Object.freeze({
-          kind: 'selection' as const,
-          operation: 'add' as const,
-        }),
+    }),
+    Object.freeze({
+      scopes: Object.freeze(['marquee'] as const),
+      modifiers: Object.freeze(['ctrl', 'shift'] as const),
+      effect: Object.freeze({
+        kind: 'selection' as const,
+        operation: 'add' as const,
       }),
-    ]),
+    }),
+    Object.freeze({
+      scopes: Object.freeze(['marquee'] as const),
+      modifiers: Object.freeze(['meta'] as const),
+      effect: Object.freeze({
+        kind: 'selection' as const,
+        operation: 'toggle' as const,
+      }),
+    }),
+    Object.freeze({
+      scopes: Object.freeze(['marquee'] as const),
+      modifiers: Object.freeze(['shift', 'meta'] as const),
+      effect: Object.freeze({
+        kind: 'selection' as const,
+        operation: 'add' as const,
+      }),
+    }),
   ];
   const response = Object.freeze({ gain: 1, reverse: false });
   return Object.freeze({

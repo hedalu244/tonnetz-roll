@@ -6,6 +6,7 @@ import {
   expectSavedMousePreferencesAccepted,
   installSavedMousePreferences,
 } from './mouse-preferences';
+import { mapPointerContext } from '../fixtures/mouse-bindings';
 
 function tracksMidi(duration = 960): Uint8Array {
   return smfBytes(
@@ -325,25 +326,26 @@ test('cancels a track reorder with Escape or an added right button', async ({
 
 test('loads changed track bindings from saved settings', async ({ page }) => {
   const defaults = createDefaultAppConfig();
-  const bindings = defaults.mouse.bindings.filter(
+  const bindings = mapPointerContext(
+    defaults.mouse.bindings,
+    'track-solo',
     (binding) =>
-      !(
-        binding.context === 'track-solo' &&
-        binding.trigger.kind === 'click' &&
-        binding.modifiers.length === 1 &&
-        binding.modifiers[0] === 'alt'
-      ),
+      binding.trigger.kind === 'click' &&
+      binding.modifiers.length === 1 &&
+      binding.modifiers[0] === 'alt'
+        ? null
+        : binding,
   );
   const changedBindings: PointerBinding[] = [
     ...bindings,
     {
-      context: 'track-solo',
+      contexts: ['track-solo'],
       trigger: { kind: 'click', button: 'left' },
       modifiers: ['ctrl'],
       action: { kind: 'solo-track' },
     },
     {
-      context: 'track-row',
+      contexts: ['track-row'],
       trigger: { kind: 'drag', button: 'middle' },
       modifiers: [],
       action: { kind: 'reorder-track' },

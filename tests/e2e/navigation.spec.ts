@@ -5,6 +5,7 @@ import {
   expectSavedMousePreferencesAccepted,
   installSavedMousePreferences,
 } from './mouse-preferences';
+import { mapPointerContext } from '../fixtures/mouse-bindings';
 
 test.afterEach(async ({ page }) => {
   await expectSavedMousePreferencesAccepted(page);
@@ -375,24 +376,23 @@ test('changes a note velocity from its configured wheel binding', async ({
 }) => {
   await page.setViewportSize({ width: 1280, height: 720 });
   const config = createDefaultAppConfig();
-  const bindings = config.mouse.bindings
-    .filter(
-      (binding) =>
-        !(
-          binding.context === 'note-body' &&
-          binding.trigger.kind === 'wheel' &&
-          binding.trigger.source === 'y' &&
-          binding.modifiers.length === 0
-        ),
-    )
-    .concat([
-      {
-        context: 'note-body' as const,
-        trigger: { kind: 'wheel' as const, source: 'y' as const },
-        modifiers: [],
-        action: { kind: 'velocity-wheel' as const, fine: false },
-      },
-    ]);
+  const bindings = mapPointerContext(
+    config.mouse.bindings,
+    'note-body',
+    (binding) =>
+      binding.trigger.kind === 'wheel' &&
+      binding.trigger.source === 'y' &&
+      binding.modifiers.length === 0
+        ? null
+        : binding,
+  ).concat([
+    {
+      contexts: ['note-body'] as const,
+      trigger: { kind: 'wheel' as const, source: 'y' as const },
+      modifiers: [],
+      action: { kind: 'velocity-wheel' as const, fine: false },
+    },
+  ]);
   await installMouse(page, { ...config.mouse, bindings }, true);
   await page.goto('/');
   const roll = await page.getByTestId('piano-roll-area').boundingBox();

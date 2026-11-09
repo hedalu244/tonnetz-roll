@@ -24,6 +24,10 @@ import {
   DEFAULT_MIDI_REFERENCE,
 } from '../../src/composition/defaults';
 import { deepFreeze } from '../fixtures/project';
+import {
+  mapPointerContext,
+  withoutPointerContext,
+} from '../fixtures/mouse-bindings';
 import { timelineDefaults } from '../fixtures/timeline';
 import { NOOP_MIDI_INPUT_PORT } from '../fixtures/midi-input';
 import {
@@ -258,11 +262,15 @@ function updateMouseBindings(
 }
 
 function nonTrackBindings(): readonly PointerBinding[] {
-  return createDefaultAppConfig().mouse.bindings.filter(
-    ({ context }) =>
-      context !== 'track-row' &&
-      context !== 'track-visibility' &&
-      context !== 'track-solo',
+  return withoutPointerContext(
+    withoutPointerContext(
+      withoutPointerContext(
+        createDefaultAppConfig().mouse.bindings,
+        'track-row',
+      ),
+      'track-visibility',
+    ),
+    'track-solo',
   );
 }
 
@@ -353,36 +361,36 @@ describe('C12 track pointer', () => {
     const changedBindings: PointerBinding[] = [
       ...nonTrackBindings(),
       {
-        context: 'track-row',
+        contexts: ['track-row'],
         trigger: { kind: 'click', button: 'left' },
         modifiers: [],
         action: { kind: 'select-track' },
       },
       {
-        context: 'track-row',
+        contexts: ['track-row'],
         trigger: { kind: 'double-click', button: 'left' },
         modifiers: [],
         action: { kind: 'rename-track' },
       },
       {
-        context: 'track-row',
+        contexts: ['track-row'],
         trigger: { kind: 'drag', button: 'middle' },
         modifiers: [],
         action: { kind: 'reorder-track' },
       },
       {
-        context: 'track-visibility',
+        contexts: ['track-visibility'],
         trigger: { kind: 'click', button: 'left' },
         modifiers: [],
         action: { kind: 'toggle-track-visibility' },
       },
       {
-        context: 'track-solo',
+        contexts: ['track-solo'],
         trigger: { kind: 'click', button: 'left' },
         modifiers: ['ctrl'],
         action: { kind: 'solo-track' },
       },
-      ...defaults.filter(({ context }) => context === 'track-solo'),
+      ...defaults.filter(({ contexts }) => contexts.includes('track-solo')),
     ];
     const editor = createRuntime();
     updateMouseBindings(editor, changedBindings);
@@ -425,7 +433,7 @@ describe('C12 track pointer', () => {
     const commandBindings: PointerBinding[] = [
       ...defaults,
       {
-        context: 'track-row',
+        contexts: ['track-row'],
         trigger: { kind: 'click', button: 'left' },
         modifiers: ['ctrl'],
         action: { kind: 'command', command: 'next-edit-track' },
@@ -506,15 +514,14 @@ describe('C12 track pointer', () => {
 
     const defaults = createDefaultAppConfig().mouse.bindings;
     const commandBinding: PointerBinding = {
-      context: 'track-row',
+      contexts: ['track-row'],
       trigger: { kind: 'double-click', button: 'left' },
       modifiers: [],
       action: { kind: 'command', command: 'next-edit-track' },
     };
     const commandBindings: PointerBinding[] = [
-      ...defaults.filter(
-        ({ context, trigger }) =>
-          context !== 'track-row' || trigger.kind !== 'double-click',
+      ...mapPointerContext(defaults, 'track-row', (binding) =>
+        binding.trigger.kind === 'double-click' ? null : binding,
       ),
       commandBinding,
     ];

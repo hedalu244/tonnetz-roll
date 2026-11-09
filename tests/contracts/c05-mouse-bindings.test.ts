@@ -37,13 +37,13 @@ const resolve = (
 describe('C05 mouse binding resolution', () => {
   test('selects a stable wheel source for equal zoom actions regardless of row order', () => {
     const x: PointerBinding = {
-      context: 'roll-empty',
+      contexts: ['roll-empty'],
       trigger: { kind: 'wheel', source: 'x' },
       modifiers: [],
       action: { kind: 'zoom', axis: 'time' },
     };
     const y: PointerBinding = {
-      context: 'roll-empty',
+      contexts: ['roll-empty'],
       trigger: { kind: 'wheel', source: 'y' },
       modifiers: [],
       action: { kind: 'zoom', axis: 'time' },
@@ -262,9 +262,9 @@ describe('C05 mouse binding resolution', () => {
   test('keeps Ctrl and Meta independent while composing different gesture effects', () => {
     const preferences = createDefaultMousePreferences();
     const bindings = [
-      { scope: 'move', modifiers: ['ctrl'], effect: { kind: 'duplicate' } },
+      { scopes: ['move'], modifiers: ['ctrl'], effect: { kind: 'duplicate' } },
       {
-        scope: 'move',
+        scopes: ['move'],
         modifiers: ['meta'],
         effect: { kind: 'snap', value: 'off' },
       },
@@ -293,6 +293,54 @@ describe('C05 mouse binding resolution', () => {
     expect(resolveMove(true, true)).toMatchObject({
       ok: true,
       value: { duplicate: true, snap: false },
+    });
+  });
+
+  test('resolves a binding only at its included contexts and scopes', () => {
+    const binding: PointerBinding = {
+      contexts: ['roll-empty', 'keyboard'],
+      trigger: { kind: 'drag', button: 'left' },
+      modifiers: [],
+      action: { kind: 'input-note' },
+    };
+    expect(
+      resolvePointerBinding([binding], {
+        context: 'keyboard',
+        trigger: { kind: 'drag', button: 'left' },
+        modifiers: { ctrl: false, shift: false, alt: false, meta: false },
+      }),
+    ).toMatchObject({ ok: true, value: { action: { kind: 'input-note' } } });
+    expect(
+      resolvePointerBinding([binding], {
+        context: 'tonnetz-node',
+        trigger: { kind: 'drag', button: 'left' },
+        modifiers: { ctrl: false, shift: false, alt: false, meta: false },
+      }),
+    ).toMatchObject({ ok: true, value: null });
+
+    const scoped = [
+      {
+        scopes: ['input', 'move'] as const,
+        modifiers: ['ctrl'] as const,
+        effect: { kind: 'snap', value: 'off' } as const,
+      },
+    ];
+    const resolveScope = (scope: 'input' | 'resize') =>
+      resolveGestureOptions(scoped, {
+        scope,
+        modifiers: { ctrl: true, shift: false, alt: false, meta: false },
+        consumedModifiers: [],
+        snapEnabled: true,
+        baseAxis: 'free',
+        baseSelectionOperation: 'replace',
+      });
+    expect(resolveScope('input')).toMatchObject({
+      ok: true,
+      value: { snap: false },
+    });
+    expect(resolveScope('resize')).toMatchObject({
+      ok: true,
+      value: { snap: true },
     });
   });
 });

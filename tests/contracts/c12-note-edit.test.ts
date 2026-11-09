@@ -33,6 +33,7 @@ import {
 } from '../../src/composition/defaults';
 import { dispatchEditorIntent } from '../fixtures/editor-intent';
 import { deepFreeze } from '../fixtures/project';
+import { mapPointerContext } from '../fixtures/mouse-bindings';
 import {
   NOOP_AUTOSAVE_PORT,
   TEST_AUTOSAVE_DELAY_MS,
@@ -236,19 +237,18 @@ function velocityProject(starts: readonly number[]): Project {
 describe('C12 note edit runtime', () => {
   test('resolves a configured body drag to left resize', () => {
     const project = noteProject();
-    const bindings = DEFAULT_APP_CONFIG.mouse.bindings
-      .filter(
-        (binding) =>
-          !(binding.context === 'note-body' && binding.trigger.kind === 'drag'),
-      )
-      .concat([
-        {
-          context: 'note-body',
-          trigger: { kind: 'drag', button: 'left' },
-          modifiers: [],
-          action: { kind: 'resize-left' },
-        },
-      ]);
+    const bindings = mapPointerContext(
+      DEFAULT_APP_CONFIG.mouse.bindings,
+      'note-body',
+      (binding) => (binding.trigger.kind === 'drag' ? null : binding),
+    ).concat([
+      {
+        contexts: ['note-body'],
+        trigger: { kind: 'drag', button: 'left' },
+        modifiers: [],
+        action: { kind: 'resize-left' },
+      },
+    ]);
     const editor = runtime(project, [], {
       config: {
         ...DEFAULT_APP_CONFIG,
@@ -291,19 +291,18 @@ describe('C12 note edit runtime', () => {
 
   test('resolves a configured body drag to velocity editing', () => {
     const project = noteProject();
-    const bindings = DEFAULT_APP_CONFIG.mouse.bindings
-      .filter(
-        (binding) =>
-          !(binding.context === 'note-body' && binding.trigger.kind === 'drag'),
-      )
-      .concat([
-        {
-          context: 'note-body',
-          trigger: { kind: 'drag', button: 'left' },
-          modifiers: [],
-          action: { kind: 'velocity-drag' },
-        },
-      ]);
+    const bindings = mapPointerContext(
+      DEFAULT_APP_CONFIG.mouse.bindings,
+      'note-body',
+      (binding) => (binding.trigger.kind === 'drag' ? null : binding),
+    ).concat([
+      {
+        contexts: ['note-body'],
+        trigger: { kind: 'drag', button: 'left' },
+        modifiers: [],
+        action: { kind: 'velocity-drag' },
+      },
+    ]);
     const run = (velocityLaneVisible: boolean) => {
       const editor = runtime(project, [], {
         session: {
@@ -1582,7 +1581,7 @@ describe('C12 note edit runtime', () => {
         ...DEFAULT_APP_CONFIG.mouse,
         gestureModifiers: [
           {
-            scope: 'input' as const,
+            scopes: ['input'] as const,
             modifiers: ['shift'] as const,
             effect: {
               kind: 'snap' as const,

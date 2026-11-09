@@ -157,7 +157,7 @@ export type PointerAction =
   | Readonly<{ kind: 'velocity-wheel'; fine: boolean }>
   | Readonly<{ kind: 'command'; command: ShortcutCommand }>;
 export type PointerBinding = Readonly<{
-  context: PointerContext;
+  contexts: readonly PointerContext[];
   trigger: PointerTrigger;
   modifiers: readonly ModifierKey[];
   action: PointerAction;
@@ -176,7 +176,7 @@ export type GestureModifierEffect =
       operation: 'replace' | 'add' | 'remove' | 'toggle';
     }>;
 export type GestureModifierBinding = Readonly<{
-  scope: GestureModifierScope;
+  scopes: readonly GestureModifierScope[];
   modifiers: readonly ModifierKey[];
   effect: GestureModifierEffect;
 }>;

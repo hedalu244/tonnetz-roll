@@ -194,7 +194,7 @@ test('clears selection on a configured velocity background click but not a curve
 }) => {
   const defaults = createDefaultAppConfig();
   const clearSelectionBinding: PointerBinding = {
-    context: 'velocity-background',
+    contexts: ['velocity-background'],
     trigger: { kind: 'click', button: 'left' },
     modifiers: [],
     action: { kind: 'clear-selection' },

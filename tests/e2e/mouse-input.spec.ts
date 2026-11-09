@@ -8,30 +8,35 @@ import {
   expectSavedMousePreferencesAccepted,
   installSavedMousePreferences,
 } from './mouse-preferences';
+import {
+  mapPointerContext,
+  withoutPointerContext,
+} from '../fixtures/mouse-bindings';
 
 const mouse = createDefaultAppConfig().mouse;
-const nonNoteBindings = mouse.bindings.filter(
-  ({ context }) =>
-    context !== 'note-body' &&
-    context !== 'note-left-edge' &&
-    context !== 'note-right-edge',
+const nonNoteBindings = withoutPointerContext(
+  withoutPointerContext(
+    withoutPointerContext(mouse.bindings, 'note-body'),
+    'note-left-edge',
+  ),
+  'note-right-edge',
 );
 const noteBodyBindings = (['left', 'middle', 'right'] as const).flatMap(
   (button) => [
     {
-      context: 'note-body' as const,
+      contexts: ['note-body'] as const,
       trigger: { kind: 'click' as const, button },
       modifiers: [],
       action: { kind: 'none' as const },
     },
     {
-      context: 'note-body' as const,
+      contexts: ['note-body'] as const,
       trigger: { kind: 'drag' as const, button },
       modifiers: [],
       action: { kind: 'none' as const },
     },
     {
-      context: 'note-body' as const,
+      contexts: ['note-body'] as const,
       trigger: { kind: 'double-click' as const, button },
       modifiers: [],
       action: { kind: 'delete-note' as const },
@@ -45,7 +50,8 @@ test.afterEach(async ({ page }) => {
 
 function sameBindingKey(left: PointerBinding, right: PointerBinding): boolean {
   if (
-    left.context !== right.context ||
+    left.contexts.length !== right.contexts.length ||
+    !left.contexts.every((context) => right.contexts.includes(context)) ||
     left.trigger.kind !== right.trigger.kind ||
     left.modifiers.length !== right.modifiers.length ||
     !left.modifiers.every((modifier) => right.modifiers.includes(modifier))
@@ -67,31 +73,30 @@ async function installMousePreferences(
   showVelocityLane = false,
   editing: Partial<MousePreferences['editing']> = {},
 ): Promise<void> {
-  const bindings = [
-    ...nonNoteBindings.filter(
-      (binding) =>
-        !overrides.some((override) => sameBindingKey(binding, override)) &&
-        !(
-          !cancelRightPress &&
-          binding.context === 'active-gesture' &&
-          binding.trigger.kind === 'press' &&
-          binding.trigger.button === 'right' &&
-          binding.action.kind === 'cancel'
-        ),
-    ),
-    ...overrides,
-    ...noteBodyBindings.filter(
-      (binding) =>
-        !overrides.some((override) => sameBindingKey(binding, override)),
-    ),
-  ];
-  if (!cancelRightPress)
+  let bindings: PointerBinding[] = [...nonNoteBindings, ...noteBodyBindings];
+  for (const override of overrides)
+    for (const context of override.contexts)
+      bindings = mapPointerContext(bindings, context, (binding) =>
+        sameBindingKey(binding, { ...override, contexts: [context] })
+          ? null
+          : binding,
+      );
+  bindings.push(...overrides);
+  if (!cancelRightPress) {
+    bindings = mapPointerContext(bindings, 'active-gesture', (binding) =>
+      binding.trigger.kind === 'press' &&
+      binding.trigger.button === 'right' &&
+      binding.action.kind === 'cancel'
+        ? null
+        : binding,
+    );
     bindings.push({
-      context: 'active-gesture',
+      contexts: ['active-gesture'],
       trigger: { kind: 'press', button: 'right' },
       modifiers: [],
       action: { kind: 'none' },
-    } as (typeof mouse.bindings)[number]);
+    });
+  }
   await installSavedMousePreferences(
     page,
     {
@@ -317,13 +322,13 @@ test('loads a custom Ctrl-left drag pan binding from saved mouse preferences', a
 }) => {
   await installMousePreferences(page, true, [
     {
-      context: 'roll-empty',
+      contexts: ['roll-empty'],
       trigger: { kind: 'drag', button: 'left' },
       modifiers: ['ctrl'],
       action: { kind: 'pan', axis: 'time' },
     },
     {
-      context: 'roll-empty',
+      contexts: ['roll-empty'],
       trigger: { kind: 'drag', button: 'left' },
       modifiers: ['meta'],
       action: { kind: 'pan', axis: 'time' },
@@ -361,13 +366,13 @@ test('loads a custom Meta-left drag zoom binding from saved mouse preferences', 
 }) => {
   await installMousePreferences(page, true, [
     {
-      context: 'roll-empty',
+      contexts: ['roll-empty'],
       trigger: { kind: 'drag', button: 'left' },
       modifiers: ['meta'],
       action: { kind: 'zoom', axis: 'time', inputAxis: 'x' },
     },
     {
-      context: 'roll-empty',
+      contexts: ['roll-empty'],
       trigger: { kind: 'drag', button: 'left' },
       modifiers: ['ctrl'],
       action: { kind: 'zoom', axis: 'time', inputAxis: 'x' },
@@ -405,7 +410,7 @@ test('loads a custom note-body resize binding from saved mouse preferences', asy
 }) => {
   await installMousePreferences(page, true, [
     {
-      context: 'note-body',
+      contexts: ['note-body'],
       trigger: { kind: 'drag', button: 'left' },
       modifiers: [],
       action: { kind: 'resize-right' },
@@ -445,7 +450,7 @@ test('loads a custom velocity drag binding from saved mouse preferences', async 
     true,
     [
       {
-        context: 'note-body',
+        contexts: ['note-body'],
         trigger: { kind: 'drag', button: 'left' },
         modifiers: [],
         action: { kind: 'velocity-drag' },
