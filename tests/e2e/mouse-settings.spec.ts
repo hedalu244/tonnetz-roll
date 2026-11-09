@@ -8,7 +8,6 @@ import {
 } from '../../src/application/config';
 import {
   mapPointerContext,
-  pointerBindingsAtContext,
   withoutPointerContext,
 } from '../fixtures/mouse-bindings';
 import { deepFreeze } from '../fixtures/project';
@@ -1039,73 +1038,88 @@ test('fits both pages at 1280px, 720px, and 480px', async ({ page }) => {
   ).toBe(true);
 });
 
-test('lists bindings by operation and keeps operation fixed when replacing input', async ({
+test('lists start bindings by operation and edits their input and places together', async ({
   page,
 }) => {
   await page.goto('/');
   await page.getByTestId('mouse-settings-open').click();
   const dialog = page.getByRole('dialog', { name: 'マウス操作' });
-  const startList = dialog
-    .locator('.mouse-settings-section')
-    .first()
-    .locator('.mouse-binding-list');
-  const inputNote = startList
-    .locator('.mouse-binding-row')
-    .filter({ has: page.getByText('ノート入力', { exact: true }) });
-  await expect(inputNote.locator('.mouse-binding-binding')).toHaveCount(2);
-  await expect
-    .poll(() =>
-      inputNote.locator('.mouse-binding-binding > span').allTextContents(),
-    )
-    .toEqual(['左クリック', '左ドラッグ']);
+  const surface = dialog.getByRole('table', { name: '編集面の開始割当' });
+  const tracks = dialog.getByRole('table', { name: 'トラック一覧の開始割当' });
+  const inputNote = surface.locator('tbody').filter({ hasText: 'ノート入力' });
+  await expect(inputNote.locator('tr')).toHaveCount(2);
+  await expect(inputNote.locator('tr').nth(0)).toContainText('左クリック');
+  await expect(inputNote.locator('tr').nth(1)).toContainText('左ドラッグ');
+  await expect(surface).not.toContainText('編集対象トラックを選択');
+  await expect(tracks.locator('tbody tr')).toHaveCount(7);
   await expect(
-    startList.locator('.mouse-binding-row > strong').last(),
-  ).toHaveText('何もしない');
-  const columns = await inputNote.evaluate((row) => {
-    const action = row.querySelector('strong')!.getBoundingClientRect();
-    const inputs = row
-      .querySelector('.mouse-binding-bindings')!
-      .getBoundingClientRect();
-    return { actionRight: action.right, inputLeft: inputs.left };
+    dialog.locator('.mouse-binding-table input[type="checkbox"]'),
+  ).toHaveCount(0);
+  await expect(
+    dialog.getByRole('button', { name: '開始割当を既定に戻す' }),
+  ).toBeDisabled();
+  await inputNote
+    .getByRole('button', { name: 'ノート入力の入力を追加' })
+    .click();
+  const inputNoteAdd = page.getByRole('dialog', { name: 'ノート入力' });
+  await expect(
+    inputNoteAdd.locator('.mouse-binding-contexts input:checked'),
+  ).toHaveCount(0);
+  await expect(
+    inputNoteAdd.getByRole('button', { name: '追加', exact: true }),
+  ).toBeDisabled();
+  await inputNoteAdd.getByRole('button', { name: 'キャンセル' }).click();
+  const editLeft = inputNote.getByRole('button', {
+    name: 'ノート入力の左クリックを編集',
   });
-  expect(columns.actionRight).toBeLessThan(columns.inputLeft);
-  const replaceLeft = inputNote
-    .getByRole('button', { name: 'ノート入力の左クリックを置換' })
-    .first();
-  await replaceLeft.click();
-  const replacement = page.getByRole('dialog', { name: 'ノート入力' });
-  const replacementOrder = await replacement
+  await editLeft.click();
+  const editor = page.getByRole('dialog', { name: 'ノート入力' });
+  const replacementOrder = await editor
     .locator('.mouse-binding-form')
-    .evaluate((form) =>
-      Array.from(form.children)
-        .slice(0, 3)
-        .map((element) => element.className),
-    );
-  expect(replacementOrder).toEqual([
-    'mouse-binding-original',
-    'mouse-binding-candidate-row',
-    'mouse-select-field',
-  ]);
-  await expect(replacement.getByLabel('操作')).toHaveCount(0);
-  await expect(replacement.locator('.mouse-binding-original')).toHaveText(
-    '左クリック',
+    .evaluate((form) => {
+      const children = Array.from(form.children);
+      const original = form.querySelector('.mouse-binding-original');
+      const candidate = form.querySelector('.mouse-binding-candidate-row');
+      const input = form
+        .querySelector('[aria-label="入力の種類"]')
+        ?.closest('.mouse-select-field');
+      const places = form.querySelector('.mouse-binding-contexts');
+      if (!original || !candidate || !input || !places)
+        throw new Error('編集フォームの欄を取得できません。');
+      return [original, candidate, input, places].map((element) =>
+        children.indexOf(element),
+      );
+    });
+  expect(replacementOrder.every((index) => index >= 0)).toBe(true);
+  expect(replacementOrder[0]).toBeLessThan(replacementOrder[1]!);
+  expect(replacementOrder[1]).toBeLessThan(replacementOrder[2]!);
+  expect(replacementOrder[2]).toBeLessThan(replacementOrder[3]!);
+  await expect(editor.locator('.mouse-binding-original')).toContainText(
+    '左クリック（ピアノロールの空白、鍵盤、トネッツのノード）',
   );
-  await expect(replacement.getByLabel('入力の種類')).toHaveValue('click');
-  await expect(replacement.getByLabel('ボタン')).toHaveValue('left');
   await expect(
-    replacement.locator('.mouse-binding-candidate-row [role="status"]'),
-  ).toHaveText('左クリック');
-  await replacement.getByLabel('入力の種類').selectOption('double-click');
-  await replacement.getByLabel('ボタン').selectOption('middle');
-  await replacement.getByRole('checkbox', { name: 'Alt' }).check();
+    editor.getByRole('checkbox', { name: 'ピアノロールの空白' }),
+  ).toBeChecked();
   await expect(
-    replacement.locator('.mouse-binding-candidate-row [role="status"]'),
-  ).toHaveText('Alt+中ダブルクリック');
-  await replacement.getByRole('button', { name: '置換', exact: true }).click();
-  const replaced = dialog.getByRole('button', {
-    name: 'ノート入力のAlt+中ダブルクリックを置換',
+    editor.getByRole('checkbox', { name: 'トネッツのノード' }),
+  ).toBeChecked();
+  await expect(editor.getByLabel('操作')).toHaveCount(0);
+  await expect(editor.getByLabel('入力の種類')).toHaveValue('click');
+  await expect(editor.getByLabel('ボタン')).toHaveValue('left');
+  await editor.getByLabel('入力の種類').selectOption('double-click');
+  await editor.getByLabel('ボタン').selectOption('middle');
+  await editor.getByRole('checkbox', { name: 'Alt' }).check();
+  const candidateLabel = editor.locator(
+    '.mouse-binding-candidate-row [role="status"]',
+  );
+  await expect(candidateLabel).toHaveText(
+    'Alt+中ダブルクリック（ピアノロールの空白、鍵盤、トネッツのノード）',
+  );
+  await editor.getByRole('button', { name: '変更', exact: true }).click();
+  const edited = dialog.getByRole('button', {
+    name: 'ノート入力のAlt+中ダブルクリックを編集',
   });
-  await expect(replaced).toBeFocused();
+  await expect(edited).toBeFocused();
   await expect(
     dialog.getByRole('button', { name: 'ノート入力の左ドラッグを削除' }),
   ).toBeVisible();
@@ -1114,28 +1128,112 @@ test('lists bindings by operation and keeps operation fixed when replacing input
       name: 'ノート入力のAlt+中ダブルクリックを削除',
     })
     .click();
-  await dialog
+  const move = dialog.locator('.mouse-gesture-scope').filter({
+    has: page.getByRole('heading', { name: 'ノートの移動', exact: true }),
+  });
+  await move
     .getByRole('button', {
-      name: 'ピアノロールの空白の割当を既定に戻す',
+      name: 'ノートの移動の軸: 動きの大きい軸のShiftを置換',
     })
     .click();
-
+  const replaceGesture = page.getByRole('dialog', {
+    name: 'ノートの移動: 軸: 動きの大きい軸',
+  });
+  await replaceGesture.getByRole('checkbox', { name: 'Shift' }).uncheck();
+  await replaceGesture.getByRole('checkbox', { name: 'Ctrl' }).check();
+  await replaceGesture
+    .getByRole('button', { name: '置換', exact: true })
+    .click();
+  await dialog.getByRole('tab', { name: '編集動作' }).click();
+  await dialog
+    .getByLabel('クリックの長さ', { exact: true })
+    .selectOption('remember');
+  await dialog.getByRole('tab', { name: '割当' }).click();
   await expect
     .poll(async () => {
       const stored = await page.evaluate(() =>
         JSON.parse(localStorage.getItem('tonnetz-roll.settings') ?? 'null'),
       );
-      return stored?.mouse?.bindings.filter((binding: PointerBinding) =>
-        binding.contexts.includes('roll-empty'),
-      );
+      return {
+        modifier: stored?.mouse?.gestureModifiers.find(
+          (binding: MousePreferences['gestureModifiers'][number]) =>
+            binding.scopes.includes('move') &&
+            binding.effect.kind === 'axis' &&
+            binding.effect.value === 'dominant',
+        )?.modifiers,
+        clickLength: stored?.mouse?.editing?.clickLength,
+      };
     })
-    .toEqual(pointerBindingsAtContext(defaults.mouse.bindings, 'roll-empty'));
+    .toEqual({
+      modifier: ['ctrl'],
+      clickLength: { kind: 'remember', from: 'input' },
+    });
+  const beforeRestore = await page.evaluate(() =>
+    localStorage.getItem('tonnetz-roll.settings'),
+  );
+  await dialog.getByRole('button', { name: '開始割当を既定に戻す' }).click();
+  const restore = page.getByRole('dialog', { name: '開始割当を既定に戻す' });
+  await expect(
+    restore.getByRole('button', { name: 'キャンセル' }),
+  ).toBeFocused();
+  await expect(restore).toContainText(
+    '場所と操作中の取消を含む、すべての開始割当を既定に戻します。補助割当・編集動作・視点操作は変わりません。',
+  );
+  await restore.getByRole('button', { name: 'キャンセル' }).click();
+  await expect
+    .poll(() =>
+      page.evaluate(() => localStorage.getItem('tonnetz-roll.settings')),
+    )
+    .toBe(beforeRestore);
+  await expect(
+    dialog.getByRole('button', { name: '開始割当を既定に戻す' }),
+  ).toBeEnabled();
+  await dialog.getByRole('button', { name: '開始割当を既定に戻す' }).click();
+  await page
+    .getByRole('dialog', { name: '開始割当を既定に戻す' })
+    .getByRole('button', { name: '戻す' })
+    .click();
+
+  await expect(
+    dialog.getByRole('button', { name: '開始割当を既定に戻す' }),
+  ).toBeDisabled();
+  await expect
+    .poll(async () => {
+      const stored = await page.evaluate(() =>
+        JSON.parse(localStorage.getItem('tonnetz-roll.settings') ?? 'null'),
+      );
+      return {
+        bindings: stored?.mouse?.bindings,
+        modifier: stored?.mouse?.gestureModifiers.find(
+          (binding: MousePreferences['gestureModifiers'][number]) =>
+            binding.scopes.includes('move') &&
+            binding.effect.kind === 'axis' &&
+            binding.effect.value === 'dominant',
+        )?.modifiers,
+        clickLength: stored?.mouse?.editing?.clickLength,
+      };
+    })
+    .toEqual({
+      bindings: defaults.mouse.bindings,
+      modifier: ['ctrl'],
+      clickLength: { kind: 'remember', from: 'input' },
+    });
   const stored = await page.evaluate(() =>
     JSON.parse(localStorage.getItem('tonnetz-roll.settings') ?? 'null'),
   );
-  expect(pointerBindingsAtContext(stored.mouse.bindings, 'note-body')).toEqual(
-    pointerBindingsAtContext(defaults.mouse.bindings, 'note-body'),
+  const expectedGestureModifiers = defaults.mouse.gestureModifiers.map(
+    (binding) =>
+      binding.scopes.includes('move') &&
+      binding.effect.kind === 'axis' &&
+      binding.effect.value === 'dominant'
+        ? { ...binding, modifiers: ['ctrl'] as const }
+        : binding,
   );
+  expect(stored.mouse.gestureModifiers).toHaveLength(
+    expectedGestureModifiers.length,
+  );
+  for (const expected of expectedGestureModifiers)
+    expect(stored.mouse.gestureModifiers).toContainEqual(expected);
 });
 
 test('closes unchanged duplicate additions and replacements without saving', async ({
@@ -1152,9 +1250,12 @@ test('closes unchanged duplicate additions and replacements without saving', asy
   });
   await add.click();
   let candidate = page.getByRole('dialog', { name: 'ノート入力' });
+  await candidate.getByRole('checkbox', { name: 'ピアノロールの空白' }).check();
+  await candidate.getByRole('checkbox', { name: '鍵盤' }).check();
+  await candidate.getByRole('checkbox', { name: 'トネッツのノード' }).check();
   await expect(
     candidate.locator('.mouse-binding-candidate-row [role="status"]'),
-  ).toHaveText('左クリック');
+  ).toHaveText('左クリック（ピアノロールの空白、鍵盤、トネッツのノード）');
   const addConfirm = candidate.getByRole('button', {
     name: '追加',
     exact: true,
@@ -1169,27 +1270,51 @@ test('closes unchanged duplicate additions and replacements without saving', asy
     )
     .toBe(initial);
 
-  const replace = dialog.getByRole('button', {
-    name: 'ノート入力の左クリックを置換',
+  const edit = dialog.getByRole('button', {
+    name: 'ノート入力の左クリックを編集',
   });
-  await replace.click();
+  await edit.click();
   candidate = page.getByRole('dialog', { name: 'ノート入力' });
   await expect(
     candidate.locator('.mouse-binding-candidate-row [role="status"]'),
-  ).toHaveText('左クリック');
-  const replaceConfirm = candidate.getByRole('button', {
-    name: '置換',
+  ).toHaveText('左クリック（ピアノロールの空白、鍵盤、トネッツのノード）');
+  const editConfirm = candidate.getByRole('button', {
+    name: '変更',
     exact: true,
   });
-  await expect(replaceConfirm).toBeEnabled();
-  await replaceConfirm.click();
+  await expect(editConfirm).toBeEnabled();
+  await editConfirm.click();
   await expect(candidate).toHaveCount(0);
-  await expect(replace).toBeFocused();
+  await expect(edit).toBeFocused();
   await expect
     .poll(() =>
       page.evaluate(() => localStorage.getItem('tonnetz-roll.settings')),
     )
     .toBe(initial);
+});
+
+test('keeps selected places while an input change has no allowed places', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await page.getByTestId('mouse-settings-open').click();
+  const dialog = page.getByRole('dialog', { name: 'マウス操作' });
+  await dialog.getByRole('button', { name: '開始割当に操作を追加' }).click();
+  const candidate = page.getByRole('dialog', { name: '操作を追加' });
+  const action = candidate.getByLabel('操作');
+  await action.selectOption({ label: '何もしない' });
+  const rollEmpty = candidate.getByRole('checkbox', {
+    name: 'ピアノロールの空白',
+    exact: true,
+  });
+  await rollEmpty.check();
+  await action.selectOption({ label: '矩形選択' });
+  await expect(candidate.getByLabel('入力の種類')).toHaveValue('drag');
+  await expect(rollEmpty).toBeChecked();
+  await expect(
+    candidate.getByRole('button', { name: '追加', exact: true }),
+  ).toBeDisabled();
+  await candidate.getByRole('button', { name: 'キャンセル' }).click();
 });
 
 test('selects an operation before input and filters allowed input types', async ({
@@ -1199,7 +1324,7 @@ test('selects an operation before input and filters allowed input types', async 
   await page.getByTestId('mouse-settings-open').click();
   const dialog = page.getByRole('dialog', { name: 'マウス操作' });
   const add = dialog.getByRole('button', {
-    name: 'ピアノロールの空白に操作を追加',
+    name: '開始割当に操作を追加',
   });
   await add.click();
   const candidate = page.getByRole('dialog', { name: '操作を追加' });
@@ -1209,19 +1334,51 @@ test('selects an operation before input and filters allowed input types', async 
   await action.selectOption({ label: '矩形選択' });
   const addFormOrder = await candidate
     .locator('.mouse-binding-form')
-    .evaluate((form) =>
-      Array.from(form.children)
-        .slice(0, 3)
-        .map((element) => element.className),
-    );
-  expect(addFormOrder).toEqual([
-    'mouse-select-field',
-    'mouse-binding-candidate-row',
-    'mouse-select-field',
-  ]);
+    .evaluate((form) => {
+      const children = Array.from(form.children);
+      const operation = form
+        .querySelector('[aria-label="操作"]')
+        ?.closest('.mouse-select-field');
+      const input = form
+        .querySelector('[aria-label="入力の種類"]')
+        ?.closest('.mouse-select-field');
+      const places = form.querySelector('.mouse-binding-contexts');
+      if (!operation || !input || !places)
+        throw new Error('追加フォームの欄を取得できません。');
+      return [operation, input, places].map((element) =>
+        children.indexOf(element),
+      );
+    });
+  expect(addFormOrder.every((index) => index >= 0)).toBe(true);
+  expect(addFormOrder[0]).toBeLessThan(addFormOrder[1]!);
+  expect(addFormOrder[1]).toBeLessThan(addFormOrder[2]!);
   const triggerKind = candidate.getByLabel('入力の種類');
   await expect(triggerKind.locator('option')).toHaveCount(1);
   await expect(triggerKind).toHaveValue('drag');
+  await expect(
+    candidate.getByRole('checkbox', { name: 'ピアノロールの空白' }),
+  ).not.toBeChecked();
+  await expect(
+    candidate.getByRole('checkbox', { name: 'ノート本体' }),
+  ).not.toBeChecked();
+  await expect(
+    candidate.getByRole('checkbox', { name: 'ノートの左端' }),
+  ).not.toBeChecked();
+  await expect(
+    candidate.getByRole('button', { name: '追加', exact: true }),
+  ).toBeDisabled();
+  await expect(
+    candidate
+      .getByRole('status')
+      .filter({ hasText: '場所を1つ以上選んでください。' }),
+  ).toBeVisible();
+  await candidate.getByRole('checkbox', { name: 'ピアノロールの空白' }).check();
+  await expect(
+    candidate.getByRole('button', { name: '追加', exact: true }),
+  ).toBeDisabled();
+  await expect(
+    candidate.getByText(/ピアノロールの空白で/).first(),
+  ).toBeVisible();
   await candidate.getByRole('button', { name: 'キャンセル' }).click();
 
   await add.click();
@@ -1257,37 +1414,48 @@ test('groups zoom inputs and replaces a drag direction within the operation', as
   await page.goto('/');
   await page.getByTestId('mouse-settings-open').click();
   const dialog = page.getByRole('dialog', { name: 'マウス操作' });
-  await dialog.getByLabel('割当の場所').selectOption('time-axis');
   const zoom = dialog
-    .locator('.mouse-binding-row')
+    .getByRole('table', { name: '編集面の開始割当' })
+    .locator('tbody')
     .filter({ has: page.getByText('ズーム（時間）', { exact: true }) });
-  await expect(zoom.locator('.mouse-binding-binding > span')).toHaveText([
+  const zoomInputs = zoom.locator(
+    'tr .mouse-binding-input-cell > span:first-child',
+  );
+  await expect(zoomInputs).toHaveText([
     'Ctrl+Alt+中ドラッグ（横）',
     'ホイール縦',
+    'Ctrl+ホイール縦',
   ]);
   const replace = zoom.getByRole('button', {
-    name: 'ズーム（時間）のCtrl+Alt+中ドラッグ（横）を置換',
+    name: 'ズーム（時間）のCtrl+Alt+中ドラッグ（横）を編集',
   });
   await replace.click();
   const candidate = page.getByRole('dialog', { name: 'ズーム（時間）' });
   await expect(candidate.getByLabel('操作')).toHaveCount(0);
   await expect(candidate.locator('.mouse-binding-original')).toHaveText(
-    'Ctrl+Alt+中ドラッグ（横）',
+    'Ctrl+Alt+中ドラッグ（横）（時間軸）',
   );
   await expect(candidate.getByLabel('ドラッグの向き')).toHaveValue('x');
   await candidate.getByLabel('ドラッグの向き').selectOption('y');
   await expect(
     candidate.locator('.mouse-binding-candidate-row [role="status"]'),
-  ).toHaveText('Ctrl+Alt+中ドラッグ（縦）');
-  await candidate.getByRole('button', { name: '置換', exact: true }).click();
+  ).toHaveText('Ctrl+Alt+中ドラッグ（縦）（時間軸）');
+  await candidate.getByRole('button', { name: '変更', exact: true }).click();
   await expect(
     zoom.getByRole('button', {
-      name: 'ズーム（時間）のCtrl+Alt+中ドラッグ（縦）を置換',
+      name: 'ズーム（時間）のCtrl+Alt+中ドラッグ（縦）を編集',
     }),
   ).toBeFocused();
-  await expect(zoom.locator('.mouse-binding-binding > span')).toHaveText([
+  const updatedDragRow = zoom
+    .locator('tr')
+    .filter({ hasText: 'Ctrl+Alt+中ドラッグ（縦）' });
+  await expect(
+    updatedDragRow.locator('.mouse-binding-input-cell > span').first(),
+  ).toHaveText('Ctrl+Alt+中ドラッグ（縦）');
+  await expect(zoomInputs).toHaveText([
     'Ctrl+Alt+中ドラッグ（縦）',
     'ホイール縦',
+    'Ctrl+ホイール縦',
   ]);
   await expect
     .poll(async () => {
@@ -1322,17 +1490,18 @@ test('adds Alt-right-drag time pan and uses it after reload', async ({
   await opener.click();
   const dialog = page.getByRole('dialog', { name: 'マウス操作' });
   const add = dialog.getByRole('button', {
-    name: 'ピアノロールの空白に操作を追加',
+    name: '開始割当に操作を追加',
   });
   await add.click();
   const candidate = page.getByRole('dialog', { name: '操作を追加' });
   await candidate.getByLabel('操作').selectOption({ label: 'パン（時間）' });
   await expect(candidate.getByLabel('入力の種類')).toHaveValue('drag');
   await candidate.getByLabel('ボタン').selectOption('right');
+  await candidate.getByRole('checkbox', { name: 'ピアノロールの空白' }).check();
   await candidate.getByRole('checkbox', { name: 'Alt' }).check();
   await expect(
     candidate.locator('.mouse-binding-candidate-row [role="status"]'),
-  ).toHaveText('Alt+右ドラッグ');
+  ).toHaveText('Alt+右ドラッグ（ピアノロールの空白）');
   await candidate.getByRole('button', { name: '追加', exact: true }).click();
   await expect
     .poll(async () => {
@@ -1393,13 +1562,16 @@ test('previews conflicts and applies selected removals with a pointer candidate'
   await page.getByTestId('mouse-settings-open').click();
   const dialog = page.getByRole('dialog', { name: 'マウス操作' });
   const add = dialog.getByRole('button', {
-    name: 'ピアノロールの空白に操作を追加',
+    name: '開始割当に操作を追加',
   });
   const openCandidate = async () => {
     await add.click();
     const candidate = page.getByRole('dialog', { name: '操作を追加' });
     await candidate.getByLabel('操作').selectOption({ label: 'パン（時間）' });
     await candidate.getByLabel('ボタン').selectOption('left');
+    await candidate
+      .getByRole('checkbox', { name: 'ピアノロールの空白' })
+      .check();
     await candidate.getByRole('checkbox', { name: 'Ctrl' }).check();
     return candidate;
   };
@@ -1423,18 +1595,8 @@ test('previews conflicts and applies selected removals with a pointer candidate'
     .toBe(initial);
 
   const committed = await openCandidate();
-  await committed
-    .getByLabel(
-      'この割当を削除する: 矩形選択（ピアノロールの空白・Ctrl+左ドラッグ）',
-    )
-    .first()
-    .check();
-  await committed
-    .getByLabel(
-      'この割当を削除する: 矩形選択（ピアノロールの空白・Meta+左ドラッグ）',
-    )
-    .first()
-    .check();
+  await committed.getByLabel('矩形選択のCtrl+左ドラッグを削除する').check();
+  await committed.getByLabel('矩形選択のMeta+左ドラッグを削除する').check();
   await expect(
     committed.getByRole('button', { name: '追加', exact: true }),
   ).toBeEnabled();
@@ -1495,24 +1657,19 @@ test('previews conflicts and applies selected removals with a pointer candidate'
   ).toBe(false);
 });
 
-test('removes a pointer conflict from only the selected context', async ({
+test('removes every conflicting location from the selected existing assignment', async ({
   page,
 }) => {
   await page.goto('/');
   await page.getByTestId('mouse-settings-open').click();
   const dialog = page.getByRole('dialog', { name: 'マウス操作' });
-  await dialog.getByLabel('割当の場所').selectOption('keyboard');
-  const keyboardList = dialog.getByLabel('鍵盤の開始割当');
-  await keyboardList
-    .getByRole('button', { name: '選択（置換）の入力を追加' })
-    .click();
-  const candidate = page.getByRole('dialog', { name: '選択（置換）' });
+  await dialog.getByRole('button', { name: '開始割当に操作を追加' }).click();
+  const candidate = page.getByRole('dialog', { name: '操作を追加' });
+  await candidate.getByLabel('操作').selectOption({ label: '選択（置換）' });
   await expect(candidate.getByLabel('入力の種類')).toHaveValue('click');
   await expect(candidate.getByLabel('ボタン')).toHaveValue('left');
-  await candidate
-    .getByLabel('この割当を削除する: ノート入力（鍵盤・左クリック）')
-    .first()
-    .check();
+  await candidate.getByRole('checkbox', { name: '鍵盤' }).check();
+  await candidate.getByLabel('ノート入力の左クリックから鍵盤を外す').check();
   const add = candidate.getByRole('button', { name: '追加', exact: true });
   await expect(add).toBeEnabled();
   await add.click();
@@ -1561,16 +1718,136 @@ test('removes a pointer conflict from only the selected context', async ({
     value: { action: { kind: 'select', operation: 'replace' } },
   });
 
-  await dialog.getByLabel('割当の場所').selectOption('roll-empty');
-  const rollList = dialog.getByLabel('ピアノロールの空白の開始割当');
-  const inputNoteRow = rollList
-    .locator('.mouse-binding-row')
-    .filter({ has: page.getByText('ノート入力', { exact: true }) });
+  const inputNoteRow = dialog
+    .getByRole('table', { name: '編集面の開始割当' })
+    .locator('tbody')
+    .filter({ has: page.getByText('ノート入力', { exact: true }) })
+    .locator('tr')
+    .filter({ hasText: '左クリック' });
+  await expect(
+    inputNoteRow.locator('[data-place="true"][data-state="used"]'),
+  ).toHaveCount(2);
+});
+
+test('resolves partial place conflicts and rejects edits with no places', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await page.getByTestId('mouse-settings-open').click();
+  const dialog = page.getByRole('dialog', { name: 'マウス操作' });
+  const surface = dialog.getByRole('table', { name: '編集面の開始割当' });
+  const marqueeRows = surface
+    .locator('tbody')
+    .filter({ has: page.getByText('矩形選択', { exact: true }) })
+    .locator('tr')
+    .filter({ hasText: '右ドラッグ' });
+  await marqueeRows
+    .getByRole('button', { name: '矩形選択の右ドラッグを編集' })
+    .click();
+  let editor = page.getByRole('dialog', { name: '矩形選択' });
+  await expect(editor.locator('.mouse-binding-original')).toHaveText(
+    '右ドラッグ（ピアノロールの空白、ノート本体、ノートの左端、ノートの右端）',
+  );
+  await editor.getByRole('checkbox', { name: 'ノートの右端' }).uncheck();
+  await editor.getByLabel('ボタン').selectOption('middle');
+  const partialRemoval = editor.getByLabel(
+    'パン（時間と音高）の中ドラッグからピアノロールの空白、ノート本体、ノートの左端を外す',
+  );
+  await expect(partialRemoval).toBeVisible();
+  const change = editor.getByRole('button', { name: '変更', exact: true });
+  await expect(change).toBeDisabled();
+  await partialRemoval.check();
+  await expect(change).toBeEnabled();
+  await change.click();
+  await expect
+    .poll(async () => {
+      const saved = await page.evaluate(() =>
+        JSON.parse(localStorage.getItem('tonnetz-roll.settings') ?? 'null'),
+      );
+      return {
+        pan: saved?.mouse?.bindings.find(
+          (binding: PointerBinding) =>
+            binding.action.kind === 'pan' &&
+            binding.action.axis === 'both' &&
+            binding.trigger.kind === 'drag' &&
+            binding.trigger.button === 'middle',
+        )?.contexts,
+        marquee: saved?.mouse?.bindings.find(
+          (binding: PointerBinding) =>
+            binding.action.kind === 'marquee' &&
+            binding.trigger.kind === 'drag' &&
+            binding.trigger.button === 'middle',
+        )?.contexts,
+      };
+    })
+    .toEqual({
+      pan: ['note-right-edge'],
+      marquee: ['roll-empty', 'note-body', 'note-left-edge'],
+    });
+
+  const middleMarqueeRows = surface
+    .locator('tbody')
+    .filter({ has: page.getByText('矩形選択', { exact: true }) })
+    .locator('tr')
+    .filter({ hasText: '中ドラッグ' });
+  await middleMarqueeRows
+    .getByRole('button', { name: '矩形選択の中ドラッグを編集' })
+    .click();
+  editor = page.getByRole('dialog', { name: '矩形選択' });
+  await editor.getByRole('checkbox', { name: 'ノートの右端' }).check();
+  await editor.getByLabel('ボタン').selectOption('middle');
+  const removePan = editor.getByLabel(
+    'パン（時間と音高）の中ドラッグを削除する',
+  );
+  await expect(removePan).toBeVisible();
+  await expect(
+    editor.getByRole('button', { name: '変更', exact: true }),
+  ).toBeDisabled();
+  await removePan.check();
+  await editor.getByRole('button', { name: '変更', exact: true }).click();
+  await expect
+    .poll(async () => {
+      const saved = await page.evaluate(() =>
+        JSON.parse(localStorage.getItem('tonnetz-roll.settings') ?? 'null'),
+      );
+      return saved?.mouse?.bindings.some(
+        (binding: PointerBinding) =>
+          binding.action.kind === 'pan' &&
+          binding.action.axis === 'both' &&
+          binding.trigger.kind === 'drag' &&
+          binding.trigger.button === 'middle',
+      );
+    })
+    .toBe(false);
+
+  const beforeEmptyEdit = await page.evaluate(() =>
+    localStorage.getItem('tonnetz-roll.settings'),
+  );
+  await middleMarqueeRows
+    .getByRole('button', { name: '矩形選択の中ドラッグを編集' })
+    .click();
+  editor = page.getByRole('dialog', { name: '矩形選択' });
+  for (const place of [
+    'ピアノロールの空白',
+    'ノート本体',
+    'ノートの左端',
+    'ノートの右端',
+  ])
+    await editor.getByRole('checkbox', { name: place }).uncheck();
+  await expect(
+    editor
+      .getByRole('status')
+      .filter({ hasText: '場所を1つ以上選んでください。' }),
+  ).toBeVisible();
+  await expect(
+    editor.getByRole('button', { name: '変更', exact: true }),
+  ).toBeDisabled();
+  await editor.getByRole('button', { name: 'キャンセル' }).click();
   await expect
     .poll(() =>
-      inputNoteRow.locator('.mouse-binding-binding > span').allTextContents(),
+      page.evaluate(() => localStorage.getItem('tonnetz-roll.settings')),
     )
-    .toContain('左クリック');
+    .toBe(beforeEmptyEdit);
 });
 
 test('removes a gesture conflict from only the selected scope', async ({
@@ -1632,21 +1909,21 @@ test('removes a gesture conflict from only the selected scope', async ({
   });
 });
 
-test('deletes a replaced pointer input and restores only its location', async ({
+test('deletes an edited pointer binding and restores all start bindings', async ({
   page,
 }) => {
   await page.goto('/');
   await page.getByTestId('mouse-settings-open').click();
   const dialog = page.getByRole('dialog', { name: 'マウス操作' });
   await dialog
-    .getByRole('button', { name: 'ノート入力の左クリックを置換' })
+    .getByRole('button', { name: 'ノート入力の左クリックを編集' })
     .click();
   const candidate = page.getByRole('dialog', { name: 'ノート入力' });
   await expect(candidate.getByLabel('操作')).toHaveCount(0);
   await candidate.getByLabel('入力の種類').selectOption('double-click');
   await candidate.getByLabel('ボタン').selectOption('middle');
   await candidate.getByRole('checkbox', { name: 'Alt' }).check();
-  await candidate.getByRole('button', { name: '置換', exact: true }).click();
+  await candidate.getByRole('button', { name: '変更', exact: true }).click();
   await expect(
     dialog.getByRole('button', {
       name: 'ノート入力のAlt+中ダブルクリックを削除',
@@ -1657,10 +1934,10 @@ test('deletes a replaced pointer input and restores only its location', async ({
       name: 'ノート入力のAlt+中ダブルクリックを削除',
     })
     .click();
-  await dialog
-    .getByRole('button', {
-      name: 'ピアノロールの空白の割当を既定に戻す',
-    })
+  await dialog.getByRole('button', { name: '開始割当を既定に戻す' }).click();
+  await page
+    .getByRole('dialog', { name: '開始割当を既定に戻す' })
+    .getByRole('button', { name: '戻す' })
     .click();
 
   await expect
@@ -1668,17 +1945,13 @@ test('deletes a replaced pointer input and restores only its location', async ({
       const stored = await page.evaluate(() =>
         JSON.parse(localStorage.getItem('tonnetz-roll.settings') ?? 'null'),
       );
-      return stored?.mouse?.bindings.filter((binding: PointerBinding) =>
-        binding.contexts.includes('roll-empty'),
-      );
+      return stored?.mouse?.bindings;
     })
-    .toEqual(pointerBindingsAtContext(defaults.mouse.bindings, 'roll-empty'));
+    .toEqual(defaults.mouse.bindings);
   const stored = await page.evaluate(() =>
     JSON.parse(localStorage.getItem('tonnetz-roll.settings') ?? 'null'),
   );
-  expect(pointerBindingsAtContext(stored.mouse.bindings, 'note-body')).toEqual(
-    pointerBindingsAtContext(defaults.mouse.bindings, 'note-body'),
-  );
+  expect(stored.mouse.bindings).toEqual(defaults.mouse.bindings);
 });
 
 test('lists helper effects first and replaces only the modifier', async ({
@@ -1781,6 +2054,60 @@ test('lists helper effects first and replaces only the modifier', async ({
     });
 });
 
+test('shows conflicts exposed by removing a place during editing', async ({
+  page,
+}) => {
+  const bindings: PointerBinding[] = mapPointerContext(
+    defaults.mouse.bindings,
+    'roll-empty',
+    (binding) =>
+      binding.trigger.kind === 'drag' &&
+      binding.trigger.button === 'left' &&
+      binding.modifiers.length === 1 &&
+      binding.modifiers[0] === 'ctrl'
+        ? { ...binding, action: { kind: 'pan', axis: 'time' } }
+        : binding,
+  );
+  bindings.push({
+    contexts: ['roll-empty', 'note-body'],
+    trigger: { kind: 'drag', button: 'left' },
+    modifiers: ['ctrl', 'meta'],
+    action: { kind: 'none' },
+  });
+  expect(
+    inspectMouseBindings(bindings, defaults.mouse.gestureModifiers).conflicts,
+  ).toEqual([]);
+  await installSettings(page, { ...defaults.mouse, bindings });
+  await page.goto('/');
+  await page.getByTestId('mouse-settings-open').click();
+  const dialog = page.getByRole('dialog', { name: 'マウス操作' });
+  const initial = await page.evaluate(() =>
+    localStorage.getItem('tonnetz-roll.settings'),
+  );
+  await dialog
+    .getByRole('button', {
+      name: '何もしないのCtrl+Meta+左ドラッグを編集',
+    })
+    .click();
+  const editor = page.getByRole('dialog', { name: '何もしない' });
+  await editor.getByRole('checkbox', { name: 'ピアノロールの空白' }).uncheck();
+  await expect(
+    editor.getByText(/Ctrl\+Meta を押したとき/).first(),
+  ).toBeVisible();
+  const removal = editor.getByLabel('パン（時間）のCtrl+左ドラッグを削除する');
+  await expect(removal).toBeVisible();
+  const change = editor.getByRole('button', { name: '変更', exact: true });
+  await expect(change).toBeDisabled();
+  await removal.check();
+  await expect(change).toBeEnabled();
+  await editor.getByRole('button', { name: 'キャンセル' }).click();
+  await expect
+    .poll(() =>
+      page.evaluate(() => localStorage.getItem('tonnetz-roll.settings')),
+    )
+    .toBe(initial);
+});
+
 test('confirms a deletion that exposes a pointer conflict', async ({
   page,
 }) => {
@@ -1819,10 +2146,7 @@ test('confirms a deletion that exposes a pointer conflict', async ({
     confirmation.getByRole('button', { name: '削除', exact: true }),
   ).toBeDisabled();
   await confirmation
-    .getByLabel(
-      /この割当を削除する: パン（時間）（ピアノロールの空白・Ctrl\+左ドラッグ）/,
-    )
-    .first()
+    .getByLabel('パン（時間）のCtrl+左ドラッグを削除する')
     .check();
   await confirmation.getByRole('button', { name: '削除', exact: true }).click();
   await expect
@@ -1850,10 +2174,9 @@ test('supports keyboard operation setup and returns focus after cancellation', a
   await page.getByTestId('mouse-settings-open').click();
   const dialog = page.getByRole('dialog', { name: 'マウス操作' });
   const add = dialog.getByRole('button', {
-    name: 'ピアノロールの空白に操作を追加',
+    name: '開始割当に操作を追加',
   });
-  await add.focus();
-  await page.keyboard.press('Enter');
+  await add.click();
   let candidate = page.getByRole('dialog', { name: '操作を追加' });
   await expect(candidate).toBeVisible();
   const action = candidate.getByLabel('操作');
@@ -1868,7 +2191,15 @@ test('supports keyboard operation setup and returns focus after cancellation', a
   candidate = page.getByRole('dialog', { name: '操作を追加' });
   const operationSelect = candidate.getByLabel('操作');
   await expect(operationSelect).toBeFocused();
-  await operationSelect.press('End');
+  const noOpIndex = await operationSelect
+    .locator('option')
+    .evaluateAll((options) =>
+      options.findIndex((option) => option.textContent === '何もしない'),
+    );
+  expect(noOpIndex).toBeGreaterThanOrEqual(0);
+  await operationSelect.press('Home');
+  for (let index = 0; index < noOpIndex; index += 1)
+    await operationSelect.press('ArrowDown');
   await expect(operationSelect.locator('option:checked')).toHaveText(
     '何もしない',
   );
@@ -1884,8 +2215,12 @@ test('supports keyboard operation setup and returns focus after cancellation', a
   });
   await page.keyboard.press('Tab');
   await expect(triggerKind).toBeFocused();
+  await page.keyboard.press('Home');
+  await expect(triggerKind).toHaveValue('click');
   await page.keyboard.press('Tab');
   await expect(button).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await expect(button).toHaveValue('middle');
   await page.keyboard.press('Tab');
   await expect(ctrl).toBeFocused();
   await page.keyboard.press('Tab');
@@ -1897,10 +2232,31 @@ test('supports keyboard operation setup and returns focus after cancellation', a
   await page.keyboard.press('Tab');
   await expect(meta).toBeFocused();
   await page.keyboard.press('Tab');
+  const rollEmpty = candidate.getByRole('checkbox', {
+    name: 'ピアノロールの空白',
+    exact: true,
+  });
+  await expect(rollEmpty).toBeFocused();
+  await page.keyboard.press('Space');
+  await expect(rollEmpty).toBeChecked();
+  await page.keyboard.press('Tab');
+  const noteBody = candidate.getByRole('checkbox', {
+    name: 'ノート本体',
+    exact: true,
+  });
+  await expect(noteBody).toBeFocused();
+  await page.keyboard.press('Space');
+  await expect(noteBody).toBeChecked();
+  await expect(addCandidate).toBeEnabled();
+  for (let index = 0; index < 12; index += 1) await page.keyboard.press('Tab');
   await expect(addCandidate).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(candidate).toHaveCount(0);
-  await expect(add).toBeFocused();
+  await expect(
+    dialog.getByRole('button', {
+      name: '何もしないのAlt+中クリックを編集',
+    }),
+  ).toBeFocused();
   await expect
     .poll(async () => {
       const stored = await page.evaluate(() =>
@@ -1910,6 +2266,7 @@ test('supports keyboard operation setup and returns focus after cancellation', a
         (binding: PointerBinding) =>
           binding.contexts.includes('roll-empty') &&
           binding.trigger.kind === 'click' &&
+          binding.trigger.button === 'middle' &&
           binding.modifiers.includes('alt') &&
           binding.action.kind === 'none',
       );
@@ -1917,7 +2274,469 @@ test('supports keyboard operation setup and returns focus after cancellation', a
     .toBe(true);
 });
 
-test('aligns and captures assignment lists at 1280px and 720px', async ({
+test('shows used, available, and unavailable places in start assignment cells', async ({
+  page,
+}) => {
+  const bindings = defaults.mouse.bindings.map((binding) =>
+    binding.action.kind === 'input-note' &&
+    binding.trigger.kind === 'click' &&
+    binding.trigger.button === 'left' &&
+    binding.modifiers.length === 0 &&
+    binding.contexts.includes('keyboard')
+      ? {
+          ...binding,
+          contexts: binding.contexts.filter(
+            (context) => context !== 'keyboard',
+          ),
+        }
+      : binding,
+  );
+  await installSettings(page, { ...defaults.mouse, bindings });
+  await page.goto('/');
+  await page.getByTestId('mouse-settings-open').click();
+  const dialog = page.getByRole('dialog', { name: 'マウス操作' });
+  const surface = dialog.getByRole('table', { name: '編集面の開始割当' });
+  const pitchWheel = surface
+    .locator('tbody')
+    .filter({ has: page.getByText('パン（音高）', { exact: true }) })
+    .locator('tr')
+    .filter({ has: page.getByText('ホイール縦', { exact: true }) });
+  for (const context of [
+    'roll-empty',
+    'note-body',
+    'note-left-edge',
+    'note-right-edge',
+    'velocity-tip',
+    'velocity-background',
+    'keyboard',
+    'tonnetz-node',
+  ])
+    await expect(
+      pitchWheel.locator(`td[data-context="${context}"]`),
+    ).toHaveAttribute('data-state', 'used');
+  for (const context of ['time-axis', 'time-marker'])
+    await expect(
+      pitchWheel.locator(`td[data-context="${context}"]`),
+    ).toHaveAttribute('data-state', 'unavailable');
+  await expect(
+    pitchWheel.locator('td[data-context="time-axis"]'),
+  ).toHaveAttribute('aria-hidden', 'true');
+  await expect(
+    pitchWheel.getByRole('cell', { name: '時間軸', exact: true }),
+  ).toHaveCount(0);
+  await expect(
+    pitchWheel.getByRole('cell', { name: 'ピアノロールの空白', exact: true }),
+  ).toHaveCount(1);
+
+  const menuRightClick = surface
+    .locator('tbody')
+    .filter({ has: page.getByText('メニュー', { exact: true }) })
+    .locator('tr')
+    .filter({ hasText: '右クリック' });
+  for (const context of [
+    'roll-empty',
+    'note-body',
+    'note-left-edge',
+    'note-right-edge',
+  ])
+    await expect(
+      menuRightClick.locator(`td[data-context="${context}"]`),
+    ).toHaveAttribute('data-state', 'used');
+  for (const context of [
+    'velocity-tip',
+    'velocity-background',
+    'time-axis',
+    'time-marker',
+    'keyboard',
+    'tonnetz-node',
+  ])
+    await expect(
+      menuRightClick.locator(`td[data-context="${context}"]`),
+    ).toHaveAttribute('data-state', 'available');
+  await expect(
+    menuRightClick.getByRole('cell', { name: '鍵盤', exact: true }),
+  ).toHaveCount(0);
+
+  const noteInput = surface
+    .locator('tbody')
+    .filter({ has: page.getByText('ノート入力', { exact: true }) })
+    .locator('tr')
+    .filter({ has: page.getByText('左クリック', { exact: true }) })
+    .first();
+  await expect(
+    noteInput.locator('td[data-context="note-body"]'),
+  ).toHaveAttribute('data-state', 'unavailable');
+  const backgrounds = await noteInput.evaluate((row) => {
+    const unavailable = row.querySelector<HTMLElement>(
+      'td[data-state="unavailable"]',
+    );
+    const available = row.querySelector<HTMLElement>(
+      'td[data-state="available"]',
+    );
+    if (!unavailable || !available)
+      throw new Error('セルの状態を取得できません。');
+    return [
+      window.getComputedStyle(unavailable).backgroundColor,
+      window.getComputedStyle(available).backgroundColor,
+    ];
+  });
+  expect(backgrounds[0]).not.toBe(backgrounds[1]);
+});
+
+test('shows one assignment in both tables and edits its locations atomically', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await page.getByTestId('mouse-settings-open').click();
+  const dialog = page.getByRole('dialog', { name: 'マウス操作' });
+  await dialog.getByRole('button', { name: '開始割当に操作を追加' }).click();
+  const editor = page.getByRole('dialog', { name: '操作を追加' });
+  await editor.getByLabel('操作').selectOption({ label: '何もしない' });
+  await editor.getByRole('checkbox', { name: 'トラック行' }).check();
+  await editor.getByRole('checkbox', { name: 'ピアノロールの空白' }).check();
+  await editor.getByLabel('入力の種類').selectOption('click');
+  await editor.getByLabel('ボタン').selectOption('left');
+  await editor.getByRole('checkbox', { name: 'Alt' }).check();
+  await expect(
+    editor.locator('.mouse-binding-candidate-row [role="status"]'),
+  ).toHaveText('Alt+左クリック（ピアノロールの空白、トラック行）');
+  await editor.getByRole('button', { name: '追加', exact: true }).click();
+
+  const surface = dialog.getByRole('table', { name: '編集面の開始割当' });
+  const tracks = dialog.getByRole('table', { name: 'トラック一覧の開始割当' });
+  const surfaceRow = surface
+    .locator('tbody')
+    .filter({ has: page.getByText('何もしない', { exact: true }) })
+    .locator('tr')
+    .filter({ hasText: 'Alt+左クリック' });
+  const trackRow = tracks
+    .locator('tbody')
+    .filter({ has: page.getByText('何もしない', { exact: true }) })
+    .locator('tr')
+    .filter({ hasText: 'Alt+左クリック' });
+  await expect(surfaceRow.locator('.mouse-binding-other-table')).toHaveText(
+    '（トラック一覧でも使う）',
+  );
+  await expect(trackRow.locator('.mouse-binding-other-table')).toHaveText(
+    '（編集面でも使う）',
+  );
+  await trackRow
+    .getByRole('button', { name: '何もしないのAlt+左クリックを編集' })
+    .click();
+  const edit = page.getByRole('dialog', { name: '何もしない' });
+  await expect(
+    edit.getByRole('checkbox', { name: 'ピアノロールの空白' }),
+  ).toBeChecked();
+  await expect(
+    edit.getByRole('checkbox', { name: 'トラック行' }),
+  ).toBeChecked();
+  await edit.getByRole('checkbox', { name: 'トラック行' }).uncheck();
+  await edit.getByRole('button', { name: '変更', exact: true }).click();
+  await expect(surfaceRow.locator('.mouse-binding-other-table')).toHaveCount(0);
+  await expect(
+    surfaceRow.locator('td[data-context="roll-empty"]'),
+  ).toHaveAttribute('data-state', 'used');
+  await expect(trackRow).toHaveCount(0);
+});
+
+test('keeps identical assignments separate until they are explicitly integrated', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await page.getByTestId('mouse-settings-open').click();
+  const dialog = page.getByRole('dialog', { name: 'マウス操作' });
+  await dialog.getByRole('button', { name: '開始割当に操作を追加' }).click();
+  let editor = page.getByRole('dialog', { name: '操作を追加' });
+  await editor.getByLabel('操作').selectOption({ label: 'メニュー' });
+  await editor.getByLabel('ボタン').selectOption('right');
+  await editor.getByRole('checkbox', { name: 'ベロシティの背景' }).check();
+  await expect(
+    editor.getByText(
+      '同じ入力と操作の行がほかにあります。別の行として保存します。',
+      { exact: true },
+    ),
+  ).toBeVisible();
+  await editor.getByRole('button', { name: '追加', exact: true }).click();
+
+  const surface = dialog.getByRole('table', { name: '編集面の開始割当' });
+  let menuRows = surface
+    .locator('tbody')
+    .filter({ has: page.getByText('メニュー', { exact: true }) })
+    .locator('tr')
+    .filter({ hasText: '右クリック' });
+  await expect(menuRows).toHaveCount(2);
+  await expect(
+    menuRows.nth(0).getByRole('button', { name: /を上の行と統合$/ }),
+  ).toHaveCount(0);
+  await expect(
+    menuRows
+      .nth(1)
+      .getByRole('button', { name: 'メニューの右クリックを上の行と統合' }),
+  ).toBeVisible();
+  await expect
+    .poll(async () => {
+      const saved = await page.evaluate(() =>
+        JSON.parse(localStorage.getItem('tonnetz-roll.settings') ?? 'null'),
+      );
+      return saved?.mouse?.bindings.filter(
+        (binding: PointerBinding) =>
+          binding.action.kind === 'menu' &&
+          binding.trigger.kind === 'click' &&
+          binding.trigger.button === 'right',
+      ).length;
+    })
+    .toBe(2);
+  await menuRows
+    .nth(0)
+    .getByRole('button', { name: 'メニューの右クリックを編集' })
+    .click();
+  editor = page.getByRole('dialog', { name: 'メニュー' });
+  for (const context of ['ピアノロールの空白', 'ノート本体', 'ノートの左端'])
+    await editor.getByRole('checkbox', { name: context }).uncheck();
+  await editor.getByRole('button', { name: '変更', exact: true }).click();
+  await expect(menuRows).toHaveCount(2);
+  await expect(
+    menuRows.nth(0).getByRole('button', { name: 'メニューの右クリックを編集' }),
+  ).toBeFocused();
+  await expect(menuRows.nth(0).locator('[data-state="used"]')).toHaveCount(1);
+  await expect(menuRows.nth(1).locator('[data-state="used"]')).toHaveCount(1);
+  await expect(
+    menuRows.nth(0).getByRole('button', { name: /を上の行と統合$/ }),
+  ).toHaveCount(0);
+  await expect(
+    menuRows
+      .nth(1)
+      .getByRole('button', { name: 'メニューの右クリックを上の行と統合' }),
+  ).toBeVisible();
+  await expect
+    .poll(async () => {
+      const saved = await page.evaluate(() =>
+        JSON.parse(localStorage.getItem('tonnetz-roll.settings') ?? 'null'),
+      );
+      return saved?.mouse?.bindings
+        .filter(
+          (binding: PointerBinding) =>
+            binding.action.kind === 'menu' &&
+            binding.trigger.kind === 'click' &&
+            binding.trigger.button === 'right',
+        )
+        .map((binding: PointerBinding) => binding.contexts);
+    })
+    .toEqual([['note-right-edge'], ['velocity-background']]);
+  await menuRows
+    .nth(1)
+    .getByRole('button', { name: 'メニューの右クリックを編集' })
+    .click();
+  editor = page.getByRole('dialog', { name: 'メニュー' });
+  await editor.getByRole('checkbox', { name: 'ベロシティの背景' }).uncheck();
+  for (const context of [
+    'ピアノロールの空白',
+    'ノート本体',
+    'ノートの左端',
+    'ノートの右端',
+  ])
+    await editor.getByRole('checkbox', { name: context }).check();
+  await editor.getByRole('button', { name: '変更', exact: true }).click();
+  await expect(menuRows).toHaveCount(2);
+  await expect
+    .poll(async () => {
+      const saved = await page.evaluate(() =>
+        JSON.parse(localStorage.getItem('tonnetz-roll.settings') ?? 'null'),
+      );
+      return saved?.mouse?.bindings.filter(
+        (binding: PointerBinding) =>
+          binding.action.kind === 'menu' &&
+          binding.trigger.kind === 'click' &&
+          binding.trigger.button === 'right',
+      ).length;
+    })
+    .toBe(2);
+  await page.reload();
+  await page.getByTestId('mouse-settings-open').click();
+  const restored = page.getByRole('dialog', { name: 'マウス操作' });
+  menuRows = restored
+    .getByRole('table', { name: '編集面の開始割当' })
+    .locator('tbody')
+    .filter({ has: page.getByText('メニュー', { exact: true }) })
+    .locator('tr')
+    .filter({ hasText: '右クリック' });
+  await expect(menuRows).toHaveCount(2);
+  await menuRows
+    .nth(1)
+    .getByRole('button', { name: 'メニューの右クリックを上の行と統合' })
+    .click();
+  await expect(menuRows).toHaveCount(1);
+  await expect(
+    menuRows.getByRole('button', { name: 'メニューの右クリックを編集' }),
+  ).toBeFocused();
+  await expect
+    .poll(async () => {
+      const saved = await page.evaluate(() =>
+        JSON.parse(localStorage.getItem('tonnetz-roll.settings') ?? 'null'),
+      );
+      return saved?.mouse?.bindings.filter(
+        (binding: PointerBinding) =>
+          binding.action.kind === 'menu' &&
+          binding.trigger.kind === 'click' &&
+          binding.trigger.button === 'right',
+      ).length;
+    })
+    .toBe(1);
+  await page.reload();
+  await page.getByTestId('mouse-settings-open').click();
+  await expect(
+    page
+      .getByRole('table', { name: '編集面の開始割当' })
+      .locator('tbody')
+      .filter({ has: page.getByText('メニュー', { exact: true }) })
+      .locator('tr')
+      .filter({ hasText: '右クリック' }),
+  ).toHaveCount(1);
+});
+
+test('preselects a location when a new input allows exactly one', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await page.getByTestId('mouse-settings-open').click();
+  const dialog = page.getByRole('dialog', { name: 'マウス操作' });
+  await dialog.getByRole('button', { name: '開始割当に操作を追加' }).click();
+  const editor = page.getByRole('dialog', { name: '操作を追加' });
+  await editor
+    .getByLabel('操作')
+    .selectOption({ label: 'ベロシティカーブ入力' });
+  await expect(editor.getByLabel('入力の種類')).toHaveValue('drag');
+  await expect(
+    editor.getByRole('checkbox', { name: 'ベロシティの背景' }),
+  ).toBeChecked();
+  await expect(
+    editor.locator('.mouse-binding-contexts input[type="checkbox"]'),
+  ).toHaveCount(1);
+  await editor.getByRole('button', { name: 'キャンセル' }).click();
+});
+
+test('edits an input and locations together while filtering choices', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await page.getByTestId('mouse-settings-open').click();
+  const dialog = page.getByRole('dialog', { name: 'マウス操作' });
+  await dialog.getByRole('button', { name: '開始割当に操作を追加' }).click();
+  let editor = page.getByRole('dialog', { name: '操作を追加' });
+  await editor.getByLabel('操作').selectOption({ label: '何もしない' });
+  await editor.getByLabel('入力の種類').selectOption('double-click');
+  await editor.getByRole('checkbox', { name: 'Shift' }).check();
+  await editor.getByRole('checkbox', { name: 'ピアノロールの空白' }).check();
+  await editor.getByRole('checkbox', { name: 'トラックの表示' }).check();
+  await editor.getByRole('button', { name: '追加', exact: true }).click();
+  await expect
+    .poll(async () => {
+      const saved = await page.evaluate(() =>
+        JSON.parse(localStorage.getItem('tonnetz-roll.settings') ?? 'null'),
+      );
+      return saved?.mouse?.bindings.some(
+        (binding: PointerBinding) =>
+          binding.action.kind === 'none' &&
+          binding.trigger.kind === 'double-click' &&
+          binding.trigger.button === 'left' &&
+          binding.modifiers.length === 1 &&
+          binding.modifiers[0] === 'shift' &&
+          binding.contexts.includes('roll-empty') &&
+          binding.contexts.includes('track-visibility'),
+      );
+    })
+    .toBe(true);
+
+  await dialog
+    .getByRole('table', { name: '編集面の開始割当' })
+    .getByRole('button', { name: '何もしないのShift+左ダブルクリックを編集' })
+    .click();
+  editor = page.getByRole('dialog', { name: '何もしない' });
+  await expect(editor.locator('.mouse-binding-original')).toHaveText(
+    'Shift+左ダブルクリック（ピアノロールの空白、トラックの表示）',
+  );
+  await expect(
+    editor.getByRole('checkbox', { name: 'ピアノロールの空白' }),
+  ).toBeChecked();
+  await expect(
+    editor.getByRole('checkbox', { name: 'トラックの表示' }),
+  ).toBeChecked();
+  await editor.getByLabel('入力の種類').selectOption('drag');
+  await expect(
+    editor.getByRole('checkbox', { name: 'トラックの表示' }),
+  ).toHaveCount(0);
+  await expect(
+    editor.getByRole('checkbox', { name: 'ピアノロールの空白' }),
+  ).toBeChecked();
+  await editor.getByLabel('入力の種類').selectOption('double-click');
+  await expect(
+    editor.getByRole('checkbox', { name: 'トラックの表示' }),
+  ).not.toBeChecked();
+  await editor.getByLabel('ボタン').selectOption('middle');
+  await editor.getByRole('checkbox', { name: '時間軸', exact: true }).check();
+  await expect(
+    editor.locator('.mouse-binding-candidate-row [role="status"]'),
+  ).toHaveText('Shift+中ダブルクリック（ピアノロールの空白、時間軸）');
+  await editor.getByRole('button', { name: '変更', exact: true }).click();
+  await expect
+    .poll(async () => {
+      const saved = await page.evaluate(() =>
+        JSON.parse(localStorage.getItem('tonnetz-roll.settings') ?? 'null'),
+      );
+      return saved?.mouse?.bindings
+        .filter(
+          (binding: PointerBinding) =>
+            binding.action.kind === 'none' &&
+            binding.trigger.kind === 'double-click' &&
+            binding.trigger.button === 'middle' &&
+            binding.modifiers.length === 1 &&
+            binding.modifiers[0] === 'shift',
+        )
+        .map((binding: PointerBinding) => binding.contexts);
+    })
+    .toEqual([['roll-empty', 'time-axis']]);
+});
+
+test('keeps press cancellations in a location-free list', async ({ page }) => {
+  await page.goto('/');
+  await page.getByTestId('mouse-settings-open').click();
+  const dialog = page.getByRole('dialog', { name: 'マウス操作' });
+  const startSection = dialog.locator('.mouse-settings-section').first();
+  const pressList = startSection.getByRole('list', { name: '操作中の割当' });
+  await expect(pressList).toContainText('右ボタンを押す');
+  await expect(
+    startSection.getByRole('table', { name: '編集面の開始割当' }),
+  ).not.toContainText('右ボタンを押す');
+  await expect(pressList.locator('[data-place="true"]')).toHaveCount(0);
+  await startSection
+    .getByRole('button', { name: '操作中の割当に操作を追加' })
+    .click();
+  const editor = page.getByRole('dialog', { name: '操作を追加' });
+  await editor.getByLabel('操作').selectOption({ label: '何もしない' });
+  await expect(editor.getByText('入力の種類: ボタンを押す')).toBeVisible();
+  await expect(editor.getByRole('group', { name: '場所' })).toHaveCount(0);
+  await editor.getByLabel('ボタン').selectOption('middle');
+  await editor.getByRole('checkbox', { name: 'Shift' }).check();
+  await editor.getByRole('button', { name: '追加', exact: true }).click();
+  await expect
+    .poll(async () => {
+      const saved = await page.evaluate(() =>
+        JSON.parse(localStorage.getItem('tonnetz-roll.settings') ?? 'null'),
+      );
+      return saved?.mouse?.bindings.some(
+        (binding: PointerBinding) =>
+          binding.contexts.length === 1 &&
+          binding.contexts[0] === 'active-gesture' &&
+          binding.trigger.kind === 'press' &&
+          binding.trigger.button === 'middle' &&
+          binding.modifiers.includes('shift') &&
+          binding.action.kind === 'none',
+      );
+    })
+    .toBe(true);
+});
+
+test('aligns the two assignment tables and captures wide and narrow layouts', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
@@ -1925,41 +2744,156 @@ test('aligns and captures assignment lists at 1280px and 720px', async ({
   await page.getByTestId('mouse-settings-open').click();
   const dialog = page.getByRole('dialog', { name: 'マウス操作' });
   const pointerSection = dialog.locator('.mouse-settings-section').first();
-  const list = pointerSection.locator('.mouse-binding-list').first();
-  const noteInput = list
-    .locator('.mouse-binding-row')
-    .filter({ has: page.getByText('ノート入力', { exact: true }) });
-  await expect
-    .poll(() =>
-      noteInput.locator('.mouse-binding-binding > span').allTextContents(),
-    )
-    .toEqual(['左クリック', '左ドラッグ']);
-  const horizontal = await pointerSection
-    .locator('.mouse-binding-binding button')
-    .evaluateAll((buttons) =>
-      buttons.map((button) => ({
-        label: button.getAttribute('aria-label'),
-        left: button.getBoundingClientRect().left,
-      })),
-    );
-  const replacePositions = horizontal
-    .filter(({ label }) => label?.endsWith('を置換'))
-    .map(({ left }) => left);
-  const deletePositions = horizontal
-    .filter(({ label }) => label?.endsWith('を削除'))
-    .map(({ left }) => left);
-  expect(new Set(replacePositions).size).toBe(1);
-  expect(new Set(deletePositions).size).toBe(1);
-  const columns = await noteInput.evaluate((row) => {
-    const action = row.querySelector('strong')!.getBoundingClientRect();
-    const inputs = row
-      .querySelector('.mouse-binding-bindings')!
-      .getBoundingClientRect();
-    return { actionRight: action.right, inputLeft: inputs.left };
+  const surface = pointerSection.getByRole('table', {
+    name: '編集面の開始割当',
   });
-  expect(columns.actionRight).toBeLessThan(columns.inputLeft);
+  const tracks = pointerSection.getByRole('table', {
+    name: 'トラック一覧の開始割当',
+  });
+  const pitchPan = surface
+    .locator('tbody')
+    .filter({ has: page.getByText('パン（音高）', { exact: true }) })
+    .locator('tr')
+    .filter({ hasText: 'ホイール縦' });
+  const noteInput = surface
+    .locator('tbody')
+    .filter({ has: page.getByText('ノート入力', { exact: true }) })
+    .locator('tr')
+    .filter({ hasText: '左クリック' });
+  const tableWrapStyle = await surface.evaluate((table) => {
+    const wrapper = table.parentElement;
+    if (wrapper === null) return null;
+    const style = window.getComputedStyle(wrapper);
+    return { maxHeight: style.maxHeight, overflowY: style.overflowY };
+  });
+  expect(tableWrapStyle).toEqual({ maxHeight: 'none', overflowY: 'visible' });
+  const commonContexts = ['roll-empty', 'keyboard', 'tonnetz-node'];
+  for (const row of [pitchPan, noteInput])
+    await expect(row.locator('[data-state="used"]')).toHaveCount(
+      row === pitchPan ? 8 : 3,
+    );
+  const commonCenters = await Promise.all(
+    commonContexts.map(async (context) => {
+      const pitchCell = await pitchPan
+        .locator(`[data-context="${context}"]`)
+        .boundingBox();
+      const inputCell = await noteInput
+        .locator(`[data-context="${context}"]`)
+        .boundingBox();
+      const heading = await surface
+        .locator(`thead th[data-context="${context}"]`)
+        .boundingBox();
+      if (pitchCell === null || inputCell === null || heading === null)
+        throw new Error('共有する場所列のセル位置を取得できません。');
+      return [
+        pitchCell.x + pitchCell.width / 2,
+        inputCell.x + inputCell.width / 2,
+        heading.x + heading.width / 2,
+      ] as const;
+    }),
+  );
+  for (const [pitchCenter, inputCenter, headingCenter] of commonCenters) {
+    expect(Math.abs(pitchCenter - inputCenter)).toBeLessThanOrEqual(1);
+    expect(Math.abs(pitchCenter - headingCenter)).toBeLessThanOrEqual(1);
+  }
+  const orderedColumns = await noteInput.evaluate((row) => {
+    const operation = row
+      .querySelector('[scope="rowgroup"]')!
+      .getBoundingClientRect();
+    const input = row
+      .querySelector('.mouse-binding-input-cell')!
+      .getBoundingClientRect();
+    const place = row
+      .querySelector('[data-place="true"]')!
+      .getBoundingClientRect();
+    const actions = row
+      .querySelector('.mouse-binding-row-actions')!
+      .getBoundingClientRect();
+    return [operation.left, input.left, place.left, actions.left];
+  });
+  expect(orderedColumns[0]).toBeLessThan(orderedColumns[1]!);
+  expect(orderedColumns[1]).toBeLessThan(orderedColumns[2]!);
+  expect(orderedColumns[2]).toBeLessThan(orderedColumns[3]!);
+  await expect(surface).not.toContainText('編集対象トラックを選択');
+  await expect(tracks.locator('tbody tr')).toHaveCount(7);
+  await expect(tracks.locator('thead')).not.toContainText('ノート');
+  await expect(surface.locator('thead th[data-place="true"]')).toHaveCount(10);
+  await expect(
+    pointerSection.locator('.mouse-binding-table input[type="checkbox"]'),
+  ).toHaveCount(0);
+  await expect(
+    surface
+      .locator('thead th[scope="colgroup"]')
+      .filter({ hasText: 'ピアノロール' }),
+  ).toHaveCSS('white-space', 'nowrap');
+  await expect(surface.locator('thead tr:first-child th').nth(0)).toHaveCSS(
+    'text-align',
+    'left',
+  );
+  await expect(surface.locator('thead tr:first-child th').nth(1)).toHaveCSS(
+    'text-align',
+    'left',
+  );
+  await expect(tracks.locator('thead tr:first-child th').nth(0)).toHaveCSS(
+    'text-align',
+    'left',
+  );
+  await expect(tracks.locator('thead tr:first-child th').nth(1)).toHaveCSS(
+    'text-align',
+    'left',
+  );
+  await expect(noteInput.locator('.mouse-binding-places-summary')).toBeHidden();
+  const actionHeader = surface
+    .locator('thead th[scope="col"]')
+    .filter({ hasText: '編集・削除' });
+  const actionHeaderBox = await actionHeader.boundingBox();
+  const actionBox = await noteInput
+    .locator('.mouse-binding-row-actions')
+    .boundingBox();
+  if (actionHeaderBox === null || actionBox === null)
+    throw new Error('編集列の位置を取得できません。');
+  expect(
+    Math.abs(
+      actionHeaderBox.x +
+        actionHeaderBox.width / 2 -
+        (actionBox.x + actionBox.width / 2),
+    ),
+  ).toBeLessThanOrEqual(1);
+  const operationBox = await noteInput
+    .locator('[scope="rowgroup"]')
+    .boundingBox();
+  const addBox = await noteInput
+    .locator('.mouse-binding-add-cell')
+    .boundingBox();
+  if (operationBox === null || addBox === null)
+    throw new Error('操作名と追加ボタンの位置を取得できません。');
+  expect(Math.abs(operationBox.y - addBox.y)).toBeLessThanOrEqual(1);
+
+  const content = dialog.locator('.mouse-settings-content');
+  await content.evaluate((element) => {
+    element.scrollTop = 460;
+  });
+  await expect
+    .poll(async () => {
+      const header = await surface.locator('thead').boundingBox();
+      const contentBox = await content.boundingBox();
+      return header && contentBox ? header.y - contentBox.y : null;
+    })
+    .toBeGreaterThanOrEqual(0);
+  const stickyOffset = await surface.locator('thead').evaluate((element) => {
+    const contentElement = element.closest('.mouse-settings-content');
+    if (!contentElement) return null;
+    return (
+      element.getBoundingClientRect().top -
+      contentElement.getBoundingClientRect().top
+    );
+  });
+  expect(stickyOffset).toBeLessThanOrEqual(8);
+  await content.evaluate((element) => {
+    element.scrollTop = 0;
+  });
   await page.screenshot({
-    path: 'test-results/mouse-settings-bindings-1280.png',
+    path: 'test-results/layout-1280.png',
   });
 
   await page.setViewportSize({ width: 720, height: 900 });
@@ -1968,14 +2902,6 @@ test('aligns and captures assignment lists at 1280px and 720px', async ({
       dialog.evaluate((element) => element.scrollWidth <= element.clientWidth),
     )
     .toBe(true);
-  const listScrollStyle = await list.evaluate((element) => {
-    const style = window.getComputedStyle(element);
-    return { maxHeight: style.maxHeight, overflowY: style.overflowY };
-  });
-  expect(listScrollStyle).toEqual({
-    maxHeight: 'none',
-    overflowY: 'visible',
-  });
   await expect
     .poll(() =>
       dialog
@@ -1983,17 +2909,43 @@ test('aligns and captures assignment lists at 1280px and 720px', async ({
         .evaluate((element) => element.scrollWidth <= element.clientWidth),
     )
     .toBe(true);
-  const narrowColumns = await noteInput.evaluate((row) => {
-    const action = row.querySelector('strong')!.getBoundingClientRect();
-    const inputs = row
-      .querySelector('.mouse-binding-bindings')!
-      .getBoundingClientRect();
-    return { actionBottom: action.bottom, inputTop: inputs.top };
-  });
-  expect(narrowColumns.actionBottom).toBeLessThanOrEqual(
-    narrowColumns.inputTop,
+  await expect(noteInput.locator('.mouse-binding-places-summary')).toHaveText(
+    'ピアノロールの空白、鍵盤、トネッツのノード',
+  );
+  await expect(
+    noteInput.locator('.mouse-binding-places-summary'),
+  ).toBeVisible();
+  await expect(
+    surface.locator('thead th[data-place="true"]:visible'),
+  ).toHaveCount(0);
+  await expect(noteInput.locator('td[data-place="true"]:visible')).toHaveCount(
+    0,
+  );
+  const narrowActionHeaderBox = await actionHeader.boundingBox();
+  const narrowActionBox = await noteInput
+    .locator('.mouse-binding-row-actions')
+    .boundingBox();
+  if (narrowActionHeaderBox === null || narrowActionBox === null)
+    throw new Error('狭い配置の編集列の位置を取得できません。');
+  expect(
+    Math.abs(
+      narrowActionHeaderBox.x +
+        narrowActionHeaderBox.width / 2 -
+        (narrowActionBox.x + narrowActionBox.width / 2),
+    ),
+  ).toBeLessThanOrEqual(1);
+  const narrowOperationBox = await noteInput
+    .locator('[scope="rowgroup"]')
+    .boundingBox();
+  const narrowAddBox = await noteInput
+    .locator('.mouse-binding-add-cell')
+    .boundingBox();
+  if (narrowOperationBox === null || narrowAddBox === null)
+    throw new Error('狭い配置の操作名と追加ボタンの位置を取得できません。');
+  expect(Math.abs(narrowOperationBox.y - narrowAddBox.y)).toBeLessThanOrEqual(
+    1,
   );
   await page.screenshot({
-    path: 'test-results/mouse-settings-bindings-720.png',
+    path: 'test-results/layout-720.png',
   });
 });

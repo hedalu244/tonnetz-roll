@@ -66,6 +66,58 @@ async function readNoteStates(page: Page) {
   );
 }
 
+async function emptyRollPoint(
+  page: Page,
+): Promise<Readonly<{ x: number; y: number }>> {
+  const roll = await page.getByTestId('piano-roll-area').boundingBox();
+  if (roll === null) throw new Error('ピアノロールの位置を取得できません。');
+  const noteBoxes = await page
+    .locator('.piano-note-shape')
+    .evaluateAll((notes) =>
+      notes.map((note) => {
+        const bounds = note.getBoundingClientRect();
+        return {
+          left: bounds.left,
+          right: bounds.right,
+          top: bounds.top,
+          bottom: bounds.bottom,
+        };
+      }),
+    );
+  const x = roll.x + roll.width * 0.82;
+  const centerY = roll.y + roll.height / 2;
+  for (let offset = 0; offset < roll.height / 2 - 8; offset += 12) {
+    for (const y of [centerY + offset, centerY - offset]) {
+      if (
+        !noteBoxes.some(
+          (bounds) =>
+            x >= bounds.left &&
+            x <= bounds.right &&
+            y >= bounds.top &&
+            y <= bounds.bottom,
+        )
+      )
+        return { x, y };
+    }
+  }
+  throw new Error('空いているピアノロールの位置が見つかりません。');
+}
+
+async function drawCanvasNote(page: Page): Promise<void> {
+  const roll = await page.getByTestId('piano-roll-area').boundingBox();
+  const row = await page.locator('.piano-row[data-midi="48"]').boundingBox();
+  if (roll === null || row === null)
+    throw new Error('ノートを入力する位置を取得できません。');
+  const start = { x: roll.x + 64, y: row.y + row.height / 2 };
+  await page.mouse.move(start.x, start.y);
+  await page.mouse.down({ button: 'left' });
+  await page.mouse.move(start.x + 80, start.y, { steps: 5 });
+  await page.mouse.up({ button: 'left' });
+  await expect(
+    page.locator('.piano-note[data-midi="48"] .piano-note-shape'),
+  ).toHaveCount(1);
+}
+
 async function startOverlapMove(page: Page) {
   const notes = page.locator('.piano-note[data-midi="60"] .piano-note-shape');
   const source = await notes.nth(0).boundingBox();
@@ -102,30 +154,22 @@ test('applies mouse dialog settings to editing and keeps them after reload', asy
   await page.goto('/');
   await page.getByTestId('mouse-settings-open').click();
   const dialog = page.getByRole('dialog', { name: 'マウス操作' });
-  await dialog
-    .getByRole('button', { name: 'ピアノロールの空白に操作を追加' })
-    .click();
+  await dialog.getByRole('button', { name: '開始割当に操作を追加' }).click();
   const candidate = page.getByRole('dialog', { name: '操作を追加' });
   await candidate.getByLabel('操作').selectOption({ label: 'パン（時間）' });
   await candidate.getByLabel('ボタン').selectOption('left');
+  await candidate.getByRole('checkbox', { name: 'ピアノロールの空白' }).check();
   await candidate.getByRole('checkbox', { name: 'Alt' }).check();
-  for (const modifier of ['Ctrl', 'Meta']) {
-    const conflicts = candidate.getByRole('checkbox', {
-      name: `この割当を削除する: 矩形選択（ピアノロールの空白・${modifier}+左ドラッグ）`,
-    });
-    while (true) {
-      const count = await conflicts.count();
-      let unchecked = -1;
-      for (let index = 0; index < count; index += 1) {
-        if (!(await conflicts.nth(index).isChecked())) {
-          unchecked = index;
-          break;
-        }
-      }
-      if (unchecked < 0) break;
-      await conflicts.nth(unchecked).check();
-    }
-  }
+  await candidate
+    .getByRole('checkbox', {
+      name: '矩形選択のCtrl+左ドラッグを削除する',
+    })
+    .check();
+  await candidate
+    .getByRole('checkbox', {
+      name: '矩形選択のMeta+左ドラッグを削除する',
+    })
+    .check();
   await candidate.getByRole('button', { name: '追加', exact: true }).click();
 
   await dialog.getByRole('tab', { name: '編集動作' }).click();
@@ -224,6 +268,401 @@ test('applies mouse dialog settings to editing and keeps them after reload', asy
   await expect
     .poll(async () => Number(await timeScrollbar.getAttribute('aria-valuenow')))
     .not.toBe(beforePan);
+});
+
+test('edits selection onto the keyboard after resolving its click conflict', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await openMidi(page, 'keyboard-selection.mid', overlapMidi());
+  await expect(page.locator('.piano-note[data-midi="60"]')).toHaveCount(2);
+  await page.getByTestId('mouse-settings-open').click();
+  const dialog = page.getByRole('dialog', { name: 'マウス操作' });
+  const initial = await page.evaluate(() =>
+    localStorage.getItem('tonnetz-roll.settings'),
+  );
+  await dialog
+    .getByRole('button', { name: '選択（置換）の左クリックを編集' })
+    .click();
+  let editor = page.getByRole('dialog', { name: '選択（置換）' });
+  await expect(
+    editor.getByRole('checkbox', { name: '鍵盤' }),
+  ).not.toBeChecked();
+  await editor.getByRole('checkbox', { name: '鍵盤' }).check();
+  const change = editor.getByRole('button', { name: '変更', exact: true });
+  await expect(
+    editor.getByLabel('ノート入力の左クリックから鍵盤を外す'),
+  ).toBeVisible();
+  await expect(change).toBeDisabled();
+  await editor.getByRole('button', { name: 'キャンセル' }).click();
+  await expect
+    .poll(() =>
+      page.evaluate(() => localStorage.getItem('tonnetz-roll.settings')),
+    )
+    .toBe(initial);
+
+  await dialog
+    .getByRole('button', { name: '選択（置換）の左クリックを編集' })
+    .click();
+  editor = page.getByRole('dialog', { name: '選択（置換）' });
+  await editor.getByRole('checkbox', { name: '鍵盤' }).check();
+  await editor.getByLabel('ノート入力の左クリックから鍵盤を外す').check();
+  await expect(
+    editor.getByRole('button', { name: '変更', exact: true }),
+  ).toBeEnabled();
+  await editor.getByRole('button', { name: '変更', exact: true }).click();
+  await expect
+    .poll(async () => {
+      const saved = await page.evaluate(() =>
+        JSON.parse(localStorage.getItem('tonnetz-roll.settings') ?? 'null'),
+      );
+      const selection = saved?.mouse?.bindings.find(
+        (binding: {
+          action: { kind: string };
+          trigger: { kind: string; button?: string };
+          modifiers: readonly string[];
+          contexts: readonly string[];
+        }) =>
+          binding.action.kind === 'select' &&
+          binding.trigger.kind === 'click' &&
+          binding.trigger.button === 'left' &&
+          binding.modifiers.length === 0,
+      );
+      const noteInput = saved?.mouse?.bindings.find(
+        (binding: {
+          action: { kind: string };
+          trigger: { kind: string; button?: string };
+          modifiers: readonly string[];
+          contexts: readonly string[];
+        }) =>
+          binding.action.kind === 'input-note' &&
+          binding.trigger.kind === 'click' &&
+          binding.trigger.button === 'left' &&
+          binding.modifiers.length === 0,
+      );
+      return {
+        selection: selection?.contexts,
+        noteInput: noteInput?.contexts,
+      };
+    })
+    .toEqual({
+      selection: ['note-body', 'note-left-edge', 'note-right-edge', 'keyboard'],
+      noteInput: ['roll-empty', 'tonnetz-node'],
+    });
+
+  await dialog.getByRole('button', { name: '閉じる' }).click();
+  const key = page.locator('.keyboard-key-center[data-midi="60"]');
+  const bounds = await key.boundingBox();
+  if (bounds === null) throw new Error('C4鍵盤の位置を取得できません。');
+  await page.mouse.click(
+    bounds.x + bounds.width / 2,
+    bounds.y + bounds.height / 2,
+  );
+  await expect(
+    page.locator('.piano-note[data-midi="60"][data-selected="true"]'),
+  ).toHaveCount(2);
+  await expect(page.locator('.piano-note')).toHaveCount(3);
+});
+
+test('moves the view and zoom by the edited places with real drag gestures', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto('/');
+  await page.getByTestId('mouse-settings-open').click();
+  let dialog = page.getByRole('dialog', { name: 'マウス操作' });
+  const panRows = dialog
+    .getByRole('table', { name: '編集面の開始割当' })
+    .locator('tbody')
+    .filter({ has: page.getByText('パン（時間と音高）', { exact: true }) })
+    .locator('tr')
+    .filter({ hasText: '中ドラッグ' });
+  await panRows
+    .getByRole('button', { name: 'パン（時間と音高）の中ドラッグを編集' })
+    .click();
+  let editor = page.getByRole('dialog', { name: 'パン（時間と音高）' });
+  await editor.getByRole('checkbox', { name: 'Shift' }).check();
+  await editor.getByRole('button', { name: '変更', exact: true }).click();
+  await expect
+    .poll(async () => {
+      const saved = await page.evaluate(() =>
+        JSON.parse(localStorage.getItem('tonnetz-roll.settings') ?? 'null'),
+      );
+      return saved?.mouse?.bindings.find(
+        (binding: {
+          action: { kind: string; axis?: string };
+          trigger: { kind: string; button?: string };
+        }) =>
+          binding.action.kind === 'pan' &&
+          binding.action.axis === 'both' &&
+          binding.trigger.kind === 'drag' &&
+          binding.trigger.button === 'middle',
+      )?.modifiers;
+    })
+    .toEqual(['shift']);
+
+  await page.reload();
+  await expectSavedMousePreferencesAccepted(page);
+  await drawCanvasNote(page);
+  const noteShapes = page.locator('.piano-note-shape');
+  const timeScroll = page.getByRole('scrollbar', { name: '時間のスクロール' });
+  const pitchScroll = page.getByRole('scrollbar', { name: '音高のスクロール' });
+  await expect
+    .poll(
+      async () =>
+        Number(await timeScroll.getAttribute('aria-valuemax')) -
+        Number(await timeScroll.getAttribute('aria-valuemin')),
+    )
+    .toBeGreaterThan(0);
+  await expect
+    .poll(
+      async () =>
+        Number(await pitchScroll.getAttribute('aria-valuemax')) -
+        Number(await pitchScroll.getAttribute('aria-valuemin')),
+    )
+    .toBeGreaterThan(0);
+  const viewport = async () => ({
+    time: Number(await timeScroll.getAttribute('aria-valuenow')),
+    timeMin: Number(await timeScroll.getAttribute('aria-valuemin')),
+    timeMax: Number(await timeScroll.getAttribute('aria-valuemax')),
+    pitch: Number(await pitchScroll.getAttribute('aria-valuenow')),
+    pitchMin: Number(await pitchScroll.getAttribute('aria-valuemin')),
+    pitchMax: Number(await pitchScroll.getAttribute('aria-valuemax')),
+  });
+  const emptyPoint = await emptyRollPoint(page);
+  const drag = async (
+    start: Readonly<{ x: number; y: number }>,
+    button: 'middle',
+    withShift: boolean,
+    deltaX: number,
+    deltaY: number,
+  ) => {
+    await page.mouse.move(start.x, start.y);
+    if (withShift) await page.keyboard.down('Shift');
+    await page.mouse.down({ button });
+    await page.mouse.move(start.x + deltaX, start.y + deltaY, { steps: 5 });
+    await page.mouse.up({ button });
+    if (withShift) await page.keyboard.up('Shift');
+  };
+  const initialViewport = await viewport();
+  const timeDirection =
+    initialViewport.time <=
+    (initialViewport.timeMin + initialViewport.timeMax) / 2
+      ? -1
+      : 1;
+  const pitchDirection =
+    initialViewport.pitch <=
+    (initialViewport.pitchMin + initialViewport.pitchMax) / 2
+      ? -1
+      : 1;
+  await drag(
+    emptyPoint,
+    'middle',
+    true,
+    70 * timeDirection,
+    36 * pitchDirection,
+  );
+  await expect
+    .poll(async () => {
+      const next = await viewport();
+      return {
+        timeMoved: next.time !== initialViewport.time,
+        pitchMoved: next.pitch !== initialViewport.pitch,
+      };
+    })
+    .toEqual({ timeMoved: true, pitchMoved: true });
+
+  const beforeUnmodifiedDrag = await viewport();
+  await drag(
+    emptyPoint,
+    'middle',
+    false,
+    55 * timeDirection,
+    30 * pitchDirection,
+  );
+  await expect.poll(viewport).toEqual(beforeUnmodifiedDrag);
+
+  const noteWithPan = noteShapes.first();
+  await expect(noteWithPan).toBeVisible();
+  const noteBoxBeforePan = await noteWithPan.boundingBox();
+  if (noteBoxBeforePan === null)
+    throw new Error('パン確認用のノート位置を取得できません。');
+  const beforeNotePan = await viewport();
+  await drag(
+    {
+      x: noteBoxBeforePan.x + noteBoxBeforePan.width / 2,
+      y: noteBoxBeforePan.y + noteBoxBeforePan.height / 2,
+    },
+    'middle',
+    true,
+    65 * timeDirection,
+    28 * pitchDirection,
+  );
+  await expect
+    .poll(async () => {
+      const next = await viewport();
+      return {
+        timeMoved: next.time !== beforeNotePan.time,
+        pitchMoved: next.pitch !== beforeNotePan.pitch,
+      };
+    })
+    .toEqual({ timeMoved: true, pitchMoved: true });
+
+  await page.getByTestId('mouse-settings-open').click();
+  dialog = page.getByRole('dialog', { name: 'マウス操作' });
+  const shiftedPanRows = dialog
+    .getByRole('table', { name: '編集面の開始割当' })
+    .locator('tbody')
+    .filter({ has: page.getByText('パン（時間と音高）', { exact: true }) })
+    .locator('tr')
+    .filter({ hasText: 'Shift+中ドラッグ' });
+  await shiftedPanRows
+    .getByRole('button', { name: 'パン（時間と音高）のShift+中ドラッグを編集' })
+    .click();
+  editor = page.getByRole('dialog', { name: 'パン（時間と音高）' });
+  await editor.getByRole('checkbox', { name: 'ノート本体' }).uncheck();
+  await editor.getByRole('button', { name: '変更', exact: true }).click();
+  await expect
+    .poll(async () => {
+      const saved = await page.evaluate(() =>
+        JSON.parse(localStorage.getItem('tonnetz-roll.settings') ?? 'null'),
+      );
+      return saved?.mouse?.bindings.find(
+        (binding: {
+          action: { kind: string; axis?: string };
+          trigger: { kind: string; button?: string };
+          contexts: readonly string[];
+        }) =>
+          binding.action.kind === 'pan' &&
+          binding.action.axis === 'both' &&
+          binding.trigger.kind === 'drag' &&
+          binding.trigger.button === 'middle',
+      )?.contexts;
+    })
+    .toEqual(['roll-empty', 'note-left-edge', 'note-right-edge']);
+
+  await page.reload();
+  await expectSavedMousePreferencesAccepted(page);
+  await drawCanvasNote(page);
+
+  const noteShape = noteShapes.first();
+  await expect(noteShape).toBeVisible();
+  const noteBox = await noteShape.boundingBox();
+  if (noteBox === null) throw new Error('ノート本体の位置を取得できません。');
+  const beforeNoteDrag = await viewport();
+  await drag(
+    { x: noteBox.x + noteBox.width / 2, y: noteBox.y + noteBox.height / 2 },
+    'middle',
+    true,
+    65,
+    -28,
+  );
+  await expect.poll(viewport).toEqual(beforeNoteDrag);
+  const beforeEmptyPan = await viewport();
+  await drag(
+    await emptyRollPoint(page),
+    'middle',
+    true,
+    55 *
+      (beforeEmptyPan.time <=
+      (beforeEmptyPan.timeMin + beforeEmptyPan.timeMax) / 2
+        ? -1
+        : 1),
+    24 *
+      (beforeEmptyPan.pitch <=
+      (beforeEmptyPan.pitchMin + beforeEmptyPan.pitchMax) / 2
+        ? -1
+        : 1),
+  );
+  await expect
+    .poll(async () => (await viewport()).time)
+    .not.toBe(beforeNoteDrag.time);
+
+  await page.getByTestId('mouse-settings-open').click();
+  dialog = page.getByRole('dialog', { name: 'マウス操作' });
+  await dialog.getByRole('button', { name: '開始割当に操作を追加' }).click();
+  editor = page.getByRole('dialog', { name: '操作を追加' });
+  await editor.getByLabel('操作').selectOption({ label: 'ズーム（時間）' });
+  await editor.getByLabel('入力の種類').selectOption('drag');
+  await editor.getByLabel('ボタン').selectOption('middle');
+  await editor.getByRole('checkbox', { name: 'Shift' }).check();
+  await editor.getByRole('checkbox', { name: 'ノート本体' }).check();
+  await editor.getByRole('button', { name: '追加', exact: true }).click();
+  await expect
+    .poll(async () => {
+      const saved = await page.evaluate(() =>
+        JSON.parse(localStorage.getItem('tonnetz-roll.settings') ?? 'null'),
+      );
+      return saved?.mouse?.bindings.some(
+        (binding: {
+          action: { kind: string; axis?: string };
+          trigger: { kind: string; button?: string };
+          modifiers: readonly string[];
+          contexts: readonly string[];
+        }) =>
+          binding.action.kind === 'zoom' &&
+          binding.action.axis === 'time' &&
+          binding.trigger.kind === 'drag' &&
+          binding.trigger.button === 'middle' &&
+          binding.modifiers.length === 1 &&
+          binding.modifiers[0] === 'shift' &&
+          binding.contexts.includes('note-body'),
+      );
+    })
+    .toBe(true);
+  await dialog.getByRole('button', { name: '閉じる' }).click();
+  await page.reload();
+  await expectSavedMousePreferencesAccepted(page);
+  const zoomRoll = await page.getByTestId('piano-roll-area').boundingBox();
+  const zoomRow = await page
+    .locator('.piano-row[data-midi="48"]')
+    .boundingBox();
+  if (zoomRoll === null || zoomRow === null)
+    throw new Error('ズーム確認用のノート入力位置を取得できません。');
+  await page.mouse.click(zoomRoll.x + 64, zoomRow.y + zoomRow.height / 2);
+  await expect(noteShape).toBeVisible();
+
+  const updatedNoteBox = await noteShape.boundingBox();
+  if (updatedNoteBox === null)
+    throw new Error('ノート本体の位置を取得できません。');
+  const beforeNoteZoom = await viewport();
+  await drag(
+    {
+      x: updatedNoteBox.x + updatedNoteBox.width / 2,
+      y: updatedNoteBox.y + updatedNoteBox.height / 2,
+    },
+    'middle',
+    true,
+    -74,
+    0,
+  );
+  await expect
+    .poll(async () => (await viewport()).timeMax)
+    .not.toBe(beforeNoteZoom.timeMax);
+  const afterNoteZoom = await viewport();
+  await drag(
+    await emptyRollPoint(page),
+    'middle',
+    true,
+    48 *
+      (afterNoteZoom.time <= (afterNoteZoom.timeMin + afterNoteZoom.timeMax) / 2
+        ? -1
+        : 1),
+    18 *
+      (afterNoteZoom.pitch <=
+      (afterNoteZoom.pitchMin + afterNoteZoom.pitchMax) / 2
+        ? -1
+        : 1),
+  );
+  await expect
+    .poll(async () => {
+      const next = await viewport();
+      return {
+        timeMoved: next.time !== afterNoteZoom.time,
+        timeZoomStayed: next.timeMax === afterNoteZoom.timeMax,
+      };
+    })
+    .toEqual({ timeMoved: true, timeZoomStayed: true });
 });
 
 test('keeps input pitch and all three pitch areas aligned during vertical auto-scroll', async ({
