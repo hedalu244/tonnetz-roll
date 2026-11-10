@@ -225,6 +225,7 @@ P3Bではカスタム割当・空配列・複数割当、英字大小・Space・
 ```ts
 declare function resolvePointerBinding(
   bindings: readonly PointerBinding[],
+  gestureModifiers: readonly GestureModifierBinding[],
   input: PointerBindingInput,
 ): Result<ResolvedPointerBinding | null, PointerBindingError>;
 
@@ -236,7 +237,7 @@ declare function resolveGestureOptions(
 declare function planNoteOverlap(input: NoteOverlapInput): Result<NoteOverlapPlan, NoteOverlapError>;
 ```
 
-`PointerBindingInput` は開始文脈・トリガー・4つの生の修飾キー、wheelの場合は正規化済みの両deltaを持つ。`ResolvedPointerBinding` は操作、実際に採用したトリガー、消費した開始修飾キーを持ち、未割当はnullとなる。wheelの実行は採用したトリガーのsourceから入力成分を決め、Shift等のキー名から推測しない。`GestureOptionInput` はscope・生の修飾キー・消費済み集合・開始時の編集設定を持つ。`GestureOptions` は複製の有無、軸の方針、有効なスナップのON/OFF、選択演算を表す。未対応の入力は `InvalidPointerInput`、解決不能な競合は `ConflictingPointerBinding` とし、配列の順で選ばない。開始割当は入力の場所を `contexts` に含むときだけ候補になり、その後の比較は場所ごとに1行ずつ書いた割当と同じ結果になる。補助割当も入力のscopeを `scopes` に含むときだけ候補になる。
+`PointerBindingInput` は開始文脈・トリガー・4つの生の修飾キー、wheelの場合は正規化済みの両deltaを持つ。`ResolvedPointerBinding` は操作、実際に採用したトリガー、消費した開始修飾キーを持ち、未割当はnullとなる。wheelの実行は採用したトリガーのsourceから入力成分を決め、Shift等のキー名から推測しない。`GestureOptionInput` はscope・生の修飾キー・消費済み集合・開始時の編集設定を持つ。`GestureOptions` は複製の有無、軸の方針、有効なスナップのON/OFF、選択演算を表す。未対応の入力は `InvalidPointerInput`、解決不能な競合は `ConflictingPointerBinding` とし、配列の順で選ばない。開始割当は入力の場所を `contexts` に含むときだけ候補になり、その後の比較は場所ごとに1行ずつ書いた割当と同じ結果になる。補助割当も入力のscopeを `scopes` に含むときだけ候補になる。指定数が同じで異なる操作(効果)に決まる候補は、Shift・Ctrl・Meta・Altの順に強いキーを含む修飾キーの組で選び、修飾キーの組まで同じ候補が異なる操作(効果)に決まるときだけ `ConflictingPointerBinding` とする。完全一致の割当が選ばれ、消費した修飾キーとその操作の補助割当の修飾キー以外のキーが押されていれば、修飾キーの少ない割当へ移らずnullを返す。補助割当の配列は、この補助キーを求めるためだけに使う(2026-11-10に第2引数を追加)。
 
 M03で `GestureInput` の生の `modifiers` を意味的な `options` へ置き換えた。4つの生フラグは設定DTOと同じ `PointerModifiers` を正本とし、runtimeで開始時の割当から補助を解決する。通常OFFでも一時snap ONが働き、押して開始した補助を解放すれば通常のsnapへ戻る。開始anchorは取り直さない。初回の軸は最初に閾値を超えた時点で保持し、後から初回固定を選んでも軸を取り直さない。入力の所有権、最後のmove欠落、二重end、最大1確定、取消時の無変更を保つ。M06で `NoteInputStart` に `direction`(右のみの入力で負のreachを無効なプレビューにする)と `pitchTracking`(直接入力のYから音高と代表座標を求め、変わったときだけ試聴を切り替える。Sceneの行と同じ区切りを `midiNoteAtY` で求める)を加え、入力方針と記憶を接続した。M07で `NoteEditStart` に `moveSnap / resizeSnap / resizeCrossing / resizeMinimum` を加え、ノート編集の状態は反転の側と動かした端の位置を持つ。端の幅と左端の有効・無効は `SceneInput.noteEditing` から当たり判定へ渡す。M08で `MarqueeStart`・`TimeRangeStart` に `selectionHit`、`NoteInputStart` に `afterInputSelection` を加え、`EditSessionPatch.selection` に `'add-affected'`(確定前の選択のうち残るものの後ろへ、まだ含まれない `affectedIds` を加える)を追加した。面積0の矩形・幅0の範囲は選択を変えない。ノートのクリック選択は押下時と解放時で同じ関数を使い、`selectedNoteClick` を反映する。編集面の開始割当とDOMのmodifier keydown/upはM04A/Bで接続済み。
 
@@ -516,7 +517,7 @@ UX改修でもC10の公開型・検証規則・保存形式は変更しない。
 
 P3BのC10では、キーの正規化と不正値、重複の除去、欠損と割当解除の区別、競合パッチの拒否、原子的な割当交換と競合キーだけの解除、コマンド単位/全体の既定値復帰、配色・一般設定の保持を保証する。
 
-**M14Aで公開した割当の検査:** `isAllowedPointerBinding(binding)`・`isAllowedGestureModifierBinding(binding)` は場所・入力・操作・効果の対応の許可を返し、`inspectMouseBindings(bindings, gestureModifiers)` は許可されない行の添字と、開始割当(場所・入力・wheelの成分・修飾状態・行)、単クリックとダブルクリック、補助の競合を構造化して返す。設定の読込・更新の検証も同じ関数を使う。CtrlとMetaに別の操作を割り当てるとCtrl+Metaの状態で競合する。
+**M14Aで公開した割当の検査:** `isAllowedPointerBinding(binding)`・`isAllowedGestureModifierBinding(binding)` は場所・入力・操作・効果の対応の許可を返し、`inspectMouseBindings(bindings, gestureModifiers)` は許可されない行の添字と、開始割当(場所・入力・wheelの成分・修飾状態・行)、単クリックとダブルクリック、補助の競合を構造化して返す。設定の読込・更新の検証も同じ関数を使う。CtrlとMetaに別の操作を割り当てても、Ctrl+Metaの状態ではキーの順でCtrlの割当を使い、競合にしない。
 
 **割当の場所とscopeの集合(2026-11-09の利用者の提案、未実装):** 開始割当は `contexts` に1つ以上の場所を、補助割当は `scopes` に1つ以上のscopeを持つ。`isAllowedPointerBinding` は場所が1つ以上あり、すべての場所で入力と操作が許されるときだけ真を返す。`isAllowedGestureModifierBinding` はscopeが1つ以上あり、すべてのscopeで効果が許されるときだけ真を返す。UIは場所やscopeを1つにした割当で個別の許可を問い合わせる。`inspectMouseBindings` は開始割当を場所ごとに、補助割当をscopeごとに展開して判定し、競合には競合した場所またはscopeと、展開前の割当の添字を返す。
 
