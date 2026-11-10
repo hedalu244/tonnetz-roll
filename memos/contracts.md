@@ -163,7 +163,13 @@ declare function redo(state: EditorState): EditorState;
 ### 7.5 interaction: 操作から編集意図を作る
 
 ```ts
-type PointerModifiers = Readonly<{ ctrl: boolean; shift: boolean; alt: boolean; meta: boolean }>;
+type PointerModifiers = Readonly<{
+  ctrl: boolean;
+  shift: boolean;
+  alt: boolean;
+  meta: boolean;
+  keys?: readonly string[]; // 押しているほかのキー。省略は空と同じ
+}>;
 type GestureModifiers = PointerModifiers;
 type GestureOptions = Readonly<{
   duplicate: boolean;
@@ -235,9 +241,18 @@ declare function resolveGestureOptions(
 ): Result<GestureOptions, PointerBindingError>;
 
 declare function planNoteOverlap(input: NoteOverlapInput): Result<NoteOverlapPlan, NoteOverlapError>;
+
+declare function normalizeBindingKey(key: string): Result<string, ConfigIssue>;
+
+declare function pointerBindingKeys(
+  bindings: readonly PointerBinding[],
+  gestureModifiers: readonly GestureModifierBinding[],
+): readonly string[];
 ```
 
-`PointerBindingInput` は開始文脈・トリガー・4つの生の修飾キー、wheelの場合は正規化済みの両deltaを持つ。`ResolvedPointerBinding` は操作、実際に採用したトリガー、消費した開始修飾キーを持ち、未割当はnullとなる。wheelの実行は採用したトリガーのsourceから入力成分を決め、Shift等のキー名から推測しない。`GestureOptionInput` はscope・生の修飾キー・消費済み集合・開始時の編集設定を持つ。`GestureOptions` は複製の有無、軸の方針、有効なスナップのON/OFF、選択演算を表す。未対応の入力は `InvalidPointerInput`、解決不能な競合は `ConflictingPointerBinding` とし、配列の順で選ばない。開始割当は入力の場所を `contexts` に含むときだけ候補になり、その後の比較は場所ごとに1行ずつ書いた割当と同じ結果になる。補助割当も入力のscopeを `scopes` に含むときだけ候補になる。指定数が同じで異なる操作(効果)に決まる候補は、Shift・Ctrl・Meta・Altの順に強いキーを含む修飾キーの組で選び、修飾キーの組まで同じ候補が異なる操作(効果)に決まるときだけ `ConflictingPointerBinding` とする。完全一致の割当が選ばれ、消費した修飾キーとその操作の補助割当の修飾キー以外のキーが押されていれば、修飾キーの少ない割当へ移らずnullを返す。補助割当の配列は、この補助キーを求めるためだけに使う(2026-11-10に第2引数を追加)。
+**ほかのキー(2026-11-11の利用者の指示、未実装):** 開始割当と補助割当は、修飾キーでないキーを1つまで `key` に持つ。`normalizeBindingKey` はキーマップと同じ規則でキーを検証し、[第8.7節](design.md#section-8-7)の正規形を返す。登録できないキーは `InvalidValue` とする。`PointerModifiers.keys` は押しているほかのキーで、解決は正規形で比べ、重複は1つとして扱う。正規化できない要素を含めば `InvalidPointerInput` とする。`ResolvedPointerBinding` は `consumedKeys: readonly string[]`(消費したほかのキーの正規形。同じ操作の候補が複数残れば和)を持ち、`GestureOptionInput` は省略可能な `consumedKeys` を受け取る。指定数は修飾キーの数に `key` の有無を足したもので、同じ指定数の異なる操作(効果)はShift・Ctrl・Meta・Alt・ほかのキーの順の強さで選ぶ。ほかのキーどうしは正規形のUTF-16の順で前のものを強いとする。完全一致の判定、補助の候補、`inspectMouseBindings` の修飾状態は、ほかのキーも修飾キーと同じく扱う。競合の `modifiers` は、その状態で押しているほかのキーを `keys` に持つ。`pointerBindingKeys` は開始割当と補助割当に現れるキーの正規形を、重複なく一定の順で返す。UIはこれをショートカットの保留に使う。
+
+`PointerBindingInput` は開始文脈・トリガー・4つの生の修飾キーと押しているほかのキー、wheelの場合は正規化済みの両deltaを持つ。`ResolvedPointerBinding` は操作、実際に採用したトリガー、消費した開始修飾キーを持ち、未割当はnullとなる。wheelの実行は採用したトリガーのsourceから入力成分を決め、Shift等のキー名から推測しない。`GestureOptionInput` はscope・生の修飾キー・消費済み集合・開始時の編集設定を持つ。`GestureOptions` は複製の有無、軸の方針、有効なスナップのON/OFF、選択演算を表す。未対応の入力は `InvalidPointerInput`、解決不能な競合は `ConflictingPointerBinding` とし、配列の順で選ばない。開始割当は入力の場所を `contexts` に含むときだけ候補になり、その後の比較は場所ごとに1行ずつ書いた割当と同じ結果になる。補助割当も入力のscopeを `scopes` に含むときだけ候補になる。指定数が同じで異なる操作(効果)に決まる候補は、Shift・Ctrl・Meta・Altの順に強いキーを含む修飾キーの組で選び、修飾キーの組まで同じ候補が異なる操作(効果)に決まるときだけ `ConflictingPointerBinding` とする。完全一致の割当が選ばれ、消費した修飾キーとその操作の補助割当の修飾キー以外のキーが押されていれば、修飾キーの少ない割当へ移らずnullを返す。補助割当の配列は、この補助キーを求めるためだけに使う(2026-11-10に第2引数を追加)。
 
 M03で `GestureInput` の生の `modifiers` を意味的な `options` へ置き換えた。4つの生フラグは設定DTOと同じ `PointerModifiers` を正本とし、runtimeで開始時の割当から補助を解決する。通常OFFでも一時snap ONが働き、押して開始した補助を解放すれば通常のsnapへ戻る。開始anchorは取り直さない。初回の軸は最初に閾値を超えた時点で保持し、後から初回固定を選んでも軸を取り直さない。入力の所有権、最後のmove欠落、二重end、最大1確定、取消時の無変更を保つ。M06で `NoteInputStart` に `direction`(右のみの入力で負のreachを無効なプレビューにする)と `pitchTracking`(直接入力のYから音高と代表座標を求め、変わったときだけ試聴を切り替える。Sceneの行と同じ区切りを `midiNoteAtY` で求める)を加え、入力方針と記憶を接続した。M07で `NoteEditStart` に `moveSnap / resizeSnap / resizeCrossing / resizeMinimum` を加え、ノート編集の状態は反転の側と動かした端の位置を持つ。端の幅と左端の有効・無効は `SceneInput.noteEditing` から当たり判定へ渡す。M08で `MarqueeStart`・`TimeRangeStart` に `selectionHit`、`NoteInputStart` に `afterInputSelection` を加え、`EditSessionPatch.selection` に `'add-affected'`(確定前の選択のうち残るものの後ろへ、まだ含まれない `affectedIds` を加える)を追加した。面積0の矩形・幅0の範囲は選択を変えない。ノートのクリック選択は押下時と解放時で同じ関数を使い、`selectedNoteClick` を反映する。編集面の開始割当とDOMのmodifier keydown/upはM04A/Bで接続済み。
 
