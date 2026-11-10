@@ -919,6 +919,19 @@ dialog h2 {
   margin: 0;
 }
 
+.mouse-binding-exact-field {
+  display: grid;
+  gap: 2px;
+}
+
+.mouse-binding-exact-field .mouse-checkbox-field {
+  gap: 4px;
+}
+
+.mouse-binding-exact-field input {
+  margin: 0;
+}
+
 .mouse-binding-conflicts {
   display: grid;
   gap: 7px;

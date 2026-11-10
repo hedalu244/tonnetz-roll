@@ -206,6 +206,81 @@ for (const button of ['left', 'middle', 'right'] as const) {
   });
 }
 
+test('does not delete a note on Alt double-click with the default exact binding', async ({
+  page,
+}) => {
+  const defaults = createDefaultAppConfig();
+  await installSavedMousePreferences(
+    page,
+    defaults.preferences,
+    defaults.mouse,
+  );
+  await page.goto('/');
+  await expectSavedMousePreferencesAccepted(page);
+
+  const roll = await page.getByTestId('piano-roll-area').boundingBox();
+  const row = await page.locator('.piano-row[data-midi="48"]').boundingBox();
+  if (roll === null || row === null)
+    throw new Error('Piano roll geometry is unavailable');
+  await page.mouse.click(roll.x + 64, row.y + row.height / 2);
+  const note = page.locator('.piano-note-shape').first();
+  await expect(note).toBeVisible();
+  const bounds = await note.boundingBox();
+  if (bounds === null) throw new Error('Created note geometry is unavailable');
+
+  await page.keyboard.down('Alt');
+  await page.mouse.dblclick(
+    bounds.x + bounds.width / 2,
+    bounds.y + bounds.height / 2,
+  );
+  await page.keyboard.up('Alt');
+  await expect(page.locator('.piano-note-shape')).toHaveCount(1);
+});
+
+test('deletes a note on Alt double-click when exact is disabled', async ({
+  page,
+}) => {
+  const defaults = createDefaultAppConfig();
+  const bindings = defaults.mouse.bindings.map((binding): PointerBinding => {
+    if (
+      binding.trigger.kind !== 'double-click' ||
+      binding.trigger.button !== 'left' ||
+      binding.action.kind !== 'delete-note'
+    )
+      return binding;
+    return {
+      contexts: binding.contexts,
+      trigger: binding.trigger,
+      modifiers: binding.modifiers,
+      action: binding.action,
+    };
+  });
+  await installSavedMousePreferences(page, defaults.preferences, {
+    ...defaults.mouse,
+    bindings,
+  });
+  await page.goto('/');
+  await expectSavedMousePreferencesAccepted(page);
+
+  const roll = await page.getByTestId('piano-roll-area').boundingBox();
+  const row = await page.locator('.piano-row[data-midi="48"]').boundingBox();
+  if (roll === null || row === null)
+    throw new Error('Piano roll geometry is unavailable');
+  await page.mouse.click(roll.x + 64, row.y + row.height / 2);
+  const note = page.locator('.piano-note-shape').first();
+  await expect(note).toBeVisible();
+  const bounds = await note.boundingBox();
+  if (bounds === null) throw new Error('Created note geometry is unavailable');
+
+  await page.keyboard.down('Alt');
+  await page.mouse.dblclick(
+    bounds.x + bounds.width / 2,
+    bounds.y + bounds.height / 2,
+  );
+  await page.keyboard.up('Alt');
+  await expect(page.locator('.piano-note-shape')).toHaveCount(0);
+});
+
 test('re-evaluates an active preview from Alt keydown and keyup without pointer motion', async ({
   page,
 }) => {

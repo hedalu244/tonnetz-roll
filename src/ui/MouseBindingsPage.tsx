@@ -382,7 +382,8 @@ const pointerInputLabel = (binding: PointerBinding): string => {
     binding.action.inputAxis
       ? `（${binding.action.inputAxis === 'x' ? '横' : '縦'}）`
       : '';
-  return `${modifiers.length ? `${modifiers.join('+')}+` : ''}${pointerTriggerLabel(binding.trigger)}${axis}`;
+  const exact = binding.exact === true ? '（完全一致）' : '';
+  return `${modifiers.length ? `${modifiers.join('+')}+` : ''}${pointerTriggerLabel(binding.trigger)}${axis}${exact}`;
 };
 const pointerActionLabel = (action: PointerAction): string => {
   if (action.kind === 'select')
@@ -927,6 +928,7 @@ export function MouseBindingsPage({ mouse, defaultMouse, onIntent }: Props) {
   const [pointerModifiers, setPointerModifiers] = useState<
     readonly ModifierKey[]
   >([]);
+  const [pointerExact, setPointerExact] = useState(false);
   const [selectedActionKey, setSelectedActionKey] = useState('');
   const [gestureModifiers, setGestureModifiers] = useState<
     readonly ModifierKey[]
@@ -1049,6 +1051,7 @@ export function MouseBindingsPage({ mouse, defaultMouse, onIntent }: Props) {
         : 'x',
     );
     setPointerModifiers(originalPointer?.modifiers ?? []);
+    setPointerExact(originalPointer?.exact === true);
     contextInitializationDone.current = false;
     setSelectedContexts(
       originalPointer?.contexts ?? (candidateContext ? [candidateContext] : []),
@@ -1246,12 +1249,6 @@ export function MouseBindingsPage({ mouse, defaultMouse, onIntent }: Props) {
   const orderedSelectedContexts = CONTEXTS.flatMap(({ value }) =>
     selectedContexts.includes(value) ? [value] : [],
   );
-  const pointerCandidateExact =
-    operation?.kind === 'candidate' &&
-    operation.target === 'pointer' &&
-    operation.mode === 'replace' &&
-    operation.sourceIndex !== null &&
-    mouse.bindings[operation.sourceIndex]?.exact === true;
   const pointerCandidate: PointerBinding | null =
     operation?.kind === 'candidate' &&
     operation.target === 'pointer' &&
@@ -1262,7 +1259,7 @@ export function MouseBindingsPage({ mouse, defaultMouse, onIntent }: Props) {
           contexts: orderedSelectedContexts,
           trigger: pointerTrigger,
           modifiers: pointerModifiers,
-          ...(pointerCandidateExact ? { exact: true } : {}),
+          ...(pointerExact ? { exact: true } : {}),
           action: actionForTrigger(selectedAction, pointerTrigger, dragAxis),
         }
       : null;
@@ -2480,7 +2477,7 @@ export function MouseBindingsPage({ mouse, defaultMouse, onIntent }: Props) {
                       )}
                       <p role="status">
                         {pointerTrigger
-                          ? `${pointerInputLabel({ contexts: orderedSelectedContexts, trigger: pointerTrigger, modifiers: pointerModifiers, action: actionForTrigger(selectedAction, pointerTrigger, dragAxis) })}${orderedSelectedContexts.length ? `（${orderedSelectedContexts.map(contextLabel).join('、')}）` : ''}`
+                          ? `${pointerInputLabel({ contexts: orderedSelectedContexts, trigger: pointerTrigger, modifiers: pointerModifiers, ...(pointerExact ? { exact: true } : {}), action: actionForTrigger(selectedAction, pointerTrigger, dragAxis) })}${orderedSelectedContexts.length ? `（${orderedSelectedContexts.map(contextLabel).join('、')}）` : ''}`
                           : '入力を選んでください'}
                       </p>
                     </div>
@@ -2574,6 +2571,25 @@ export function MouseBindingsPage({ mouse, defaultMouse, onIntent }: Props) {
                       value={pointerModifiers}
                       onChange={setPointerModifiers}
                     />
+                    <div className="mouse-binding-exact-field">
+                      <label className="mouse-checkbox-field">
+                        <input
+                          type="checkbox"
+                          aria-describedby="mouse-binding-exact-description"
+                          checked={pointerExact}
+                          onChange={(event) =>
+                            setPointerExact(event.currentTarget.checked)
+                          }
+                        />
+                        完全一致
+                      </label>
+                      <p
+                        id="mouse-binding-exact-description"
+                        className="mouse-setting-description"
+                      >
+                        ほかの修飾キーを押していると働きません。この操作の補助割当のキーは使えます。
+                      </p>
+                    </div>
                     {!pointerIsPress && (
                       <AssignmentChoiceFieldset<PointerContext>
                         legend="場所"
