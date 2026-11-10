@@ -101,11 +101,15 @@ export function createTrackPointer(
     button: PointerButton,
     modifiers: PointerModifiers,
   ): ResolvedPointerBinding | null {
-    const result = resolvePointerBinding(mouse.bindings, {
-      context: trackContext,
-      trigger: { kind, button },
-      modifiers,
-    });
+    const result = resolvePointerBinding(
+      mouse.bindings,
+      mouse.gestureModifiers,
+      {
+        context: trackContext,
+        trigger: { kind, button },
+        modifiers,
+      },
+    );
     return result.ok ? result.value : null;
   }
 
@@ -114,7 +118,7 @@ export function createTrackPointer(
     target: TrackPress,
   ): void {
     const action = binding?.action;
-    if (action === undefined || action.kind === 'none') return;
+    if (action === undefined) return;
     const track = dependencies.tracks.trackOf(target.trackId);
     if (track === undefined) return;
 
@@ -201,11 +205,15 @@ export function createTrackPointer(
       [4, 'middle'],
     ] as const) {
       if ((addedButtons & mask) === 0) continue;
-      const result = resolvePointerBinding(press.mouse.bindings, {
-        context: 'active-gesture',
-        trigger: { kind: 'press', button },
-        modifiers,
-      });
+      const result = resolvePointerBinding(
+        press.mouse.bindings,
+        press.mouse.gestureModifiers,
+        {
+          context: 'active-gesture',
+          trigger: { kind: 'press', button },
+          modifiers,
+        },
+      );
       if (result.ok && result.value?.action.kind === 'cancel') {
         press = Object.freeze({
           ...press,
@@ -388,11 +396,15 @@ export function createTrackPointer(
       first.context !== released.context
     )
       return;
-    const result = resolvePointerBinding(first.mouse.bindings, {
-      context: first.context,
-      trigger: { kind: 'double-click', button: first.button },
-      modifiers: first.modifiers,
-    });
+    const result = resolvePointerBinding(
+      first.mouse.bindings,
+      first.mouse.gestureModifiers,
+      {
+        context: first.context,
+        trigger: { kind: 'double-click', button: first.button },
+        modifiers: first.modifiers,
+      },
+    );
     if (result.ok) executeClickAction(result.value, first);
   }
 

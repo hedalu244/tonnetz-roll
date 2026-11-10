@@ -25,20 +25,9 @@ const noteBodyBindings = (['left', 'middle', 'right'] as const).flatMap(
   (button) => [
     {
       contexts: ['note-body'] as const,
-      trigger: { kind: 'click' as const, button },
-      modifiers: [],
-      action: { kind: 'none' as const },
-    },
-    {
-      contexts: ['note-body'] as const,
-      trigger: { kind: 'drag' as const, button },
-      modifiers: [],
-      action: { kind: 'none' as const },
-    },
-    {
-      contexts: ['note-body'] as const,
       trigger: { kind: 'double-click' as const, button },
       modifiers: [],
+      exact: true,
       action: { kind: 'delete-note' as const },
     },
   ],
@@ -90,12 +79,6 @@ async function installMousePreferences(
         ? null
         : binding,
     );
-    bindings.push({
-      contexts: ['active-gesture'],
-      trigger: { kind: 'press', button: 'right' },
-      modifiers: [],
-      action: { kind: 'none' },
-    });
   }
   await installSavedMousePreferences(
     page,

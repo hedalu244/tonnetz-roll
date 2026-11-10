@@ -277,20 +277,22 @@ describe('C12 runtime', () => {
       notes: [noteFor(base, 'marker-scrub', { u: 0, v: 0 })],
       tempoMap: [{ at: 0 as Tick, microsecondsPerQuarter: 500_000 }],
     };
-    const bindings = mapPointerContext(
+    const markerBindings = mapPointerContext(
       DEFAULT_APP_CONFIG.mouse.bindings,
       'time-marker',
       (binding) =>
         binding.modifiers.length === 1 && binding.modifiers[0] === 'shift'
           ? null
           : binding,
+    );
+    const bindings = mapPointerContext(
+      markerBindings,
+      'time-marker',
+      (binding) =>
+        binding.trigger.kind === 'click' && binding.modifiers.length === 0
+          ? { ...binding, exact: true }
+          : binding,
     ).concat([
-      {
-        contexts: ['time-marker'] as const,
-        trigger: { kind: 'click' as const, button: 'left' as const },
-        modifiers: ['shift' as const],
-        action: { kind: 'none' as const },
-      },
       {
         contexts: ['time-marker'] as const,
         trigger: { kind: 'drag' as const, button: 'left' as const },
@@ -2948,14 +2950,7 @@ describe('C12 runtime', () => {
         binding.trigger.kind === 'click' && binding.trigger.button === 'left'
           ? null
           : binding,
-    ).concat([
-      {
-        contexts: ['roll-empty'] as const,
-        trigger: { kind: 'click' as const, button: 'left' as const },
-        modifiers: [],
-        action: { kind: 'none' as const },
-      },
-    ]);
+    );
     const editor = createRuntime({
       config: {
         ...DEFAULT_APP_CONFIG,

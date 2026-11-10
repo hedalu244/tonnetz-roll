@@ -124,7 +124,6 @@ export type PointerTrigger =
 export type PointerAction =
   | Readonly<{
       kind:
-        | 'none'
         | 'input-note'
         | 'clear-selection'
         | 'marquee'
@@ -160,6 +159,7 @@ export type PointerBinding = Readonly<{
   contexts: readonly PointerContext[];
   trigger: PointerTrigger;
   modifiers: readonly ModifierKey[];
+  exact?: boolean;
   action: PointerAction;
 }>;
 export type GestureModifierScope =

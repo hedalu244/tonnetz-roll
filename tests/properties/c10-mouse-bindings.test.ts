@@ -76,6 +76,7 @@ function groupPointerRows(
     const key = JSON.stringify([
       binding.trigger,
       binding.modifiers,
+      binding.exact === true,
       binding.action,
     ]);
     const previous = grouped.get(key);
@@ -171,14 +172,29 @@ test('grouping default pointer places preserves every resolution', () => {
         minLength: expandedDefaults.length,
         maxLength: expandedDefaults.length,
       }),
-      (includeRows) => {
+      fc.array(fc.boolean(), {
+        minLength: expandedDefaults.length,
+        maxLength: expandedDefaults.length,
+      }),
+      (includeRows, exactRows) => {
         const ungrouped = deepFreeze(
-          expandedDefaults.filter((_, index) => includeRows[index]),
+          expandedDefaults.flatMap((binding, index) =>
+            includeRows[index]
+              ? [
+                  {
+                    ...binding,
+                    ...(exactRows[index] ? { exact: true } : {}),
+                  },
+                ]
+              : [],
+          ),
         );
         const grouped = deepFreeze(groupPointerRows(ungrouped));
         for (const input of pointerInputs()) {
-          expect(resolvePointerBinding(grouped, input)).toEqual(
-            resolvePointerBinding(ungrouped, input),
+          expect(
+            resolvePointerBinding(grouped, defaults.gestureModifiers, input),
+          ).toEqual(
+            resolvePointerBinding(ungrouped, defaults.gestureModifiers, input),
           );
         }
       },
@@ -303,6 +319,83 @@ test('inspection conflicts keep the same places, scopes, inputs, and states', ()
   );
 });
 
+test('pointer binding order does not change resolution or inspected conflicts', () => {
+  fc.assert(
+    fc.property(
+      fc.array(fc.boolean(), {
+        minLength: expandedDefaults.length,
+        maxLength: expandedDefaults.length,
+      }),
+      fc.array(fc.boolean(), {
+        minLength: expandedDefaults.length,
+        maxLength: expandedDefaults.length,
+      }),
+      fc.shuffledSubarray(
+        expandedDefaults.map((_, index) => index),
+        {
+          minLength: expandedDefaults.length,
+          maxLength: expandedDefaults.length,
+        },
+      ),
+      (includeRows, exactRows, permutation) => {
+        const bindings = deepFreeze(
+          expandedDefaults.flatMap((binding, index) =>
+            includeRows[index]
+              ? [
+                  {
+                    ...binding,
+                    ...(exactRows[index] ? { exact: true } : {}),
+                  },
+                ]
+              : [],
+          ),
+        );
+        const permuted = deepFreeze(
+          permutation.flatMap((index) =>
+            includeRows[index]
+              ? [
+                  {
+                    ...expandedDefaults[index]!,
+                    ...(exactRows[index] ? { exact: true } : {}),
+                  },
+                ]
+              : [],
+          ),
+        );
+        for (const input of pointerInputs())
+          expect(
+            resolvePointerBinding(bindings, defaults.gestureModifiers, input),
+          ).toEqual(
+            resolvePointerBinding(permuted, defaults.gestureModifiers, input),
+          );
+
+        const originalInspection = inspectMouseBindings(
+          bindings,
+          defaults.gestureModifiers,
+        );
+        const permutedInspection = inspectMouseBindings(
+          permuted,
+          defaults.gestureModifiers,
+        );
+        expect(
+          conflictSignatures(
+            originalInspection.conflicts,
+            bindings,
+            defaults.gestureModifiers,
+          ),
+        ).toEqual(
+          conflictSignatures(
+            permutedInspection.conflicts,
+            permuted,
+            defaults.gestureModifiers,
+          ),
+        );
+      },
+    ),
+    { numRuns: 10 },
+  );
+});
+
 test('normalizers are idempotent and preserve row count and order', () => {
   fc.assert(
     fc.property(
@@ -311,24 +404,34 @@ test('normalizers are idempotent and preserve row count and order', () => {
         maxLength: defaults.bindings.length,
       }),
       fc.array(fc.boolean(), {
+        minLength: defaults.bindings.length,
+        maxLength: defaults.bindings.length,
+      }),
+      fc.array(fc.boolean(), {
         minLength: defaults.gestureModifiers.length,
         maxLength: defaults.gestureModifiers.length,
       }),
-      (includePointerRows, includeGestureRows) => {
+      (includePointerRows, exactRows, includeGestureRows) => {
         const pointerInput = deepFreeze(
-          defaults.bindings
-            .filter((_, index) => includePointerRows[index])
-            .map((binding) => ({
-              ...binding,
-              contexts: [
-                ...binding.contexts.slice().reverse(),
-                ...binding.contexts,
-              ],
-              modifiers: [
-                ...binding.modifiers.slice().reverse(),
-                ...binding.modifiers,
-              ],
-            })),
+          defaults.bindings.flatMap((binding, index) => {
+            if (!includePointerRows[index]) return [];
+            const candidate = { ...binding };
+            delete candidate.exact;
+            return [
+              {
+                ...candidate,
+                contexts: [
+                  ...binding.contexts.slice().reverse(),
+                  ...binding.contexts,
+                ],
+                modifiers: [
+                  ...binding.modifiers.slice().reverse(),
+                  ...binding.modifiers,
+                ],
+                ...(exactRows[index] ? { exact: true } : {}),
+              },
+            ];
+          }),
         );
         const gestureInput = deepFreeze(
           defaults.gestureModifiers
@@ -349,8 +452,18 @@ test('normalizers are idempotent and preserve row count and order', () => {
         expect(normalizedPointers).toHaveLength(pointerInput.length);
         expect(normalizedGestures).toHaveLength(gestureInput.length);
         expect(
-          normalizedPointers.map(({ action, trigger }) => [action, trigger]),
-        ).toEqual(pointerInput.map(({ action, trigger }) => [action, trigger]));
+          normalizedPointers.map(({ action, trigger, exact }) => [
+            action,
+            trigger,
+            exact === true,
+          ]),
+        ).toEqual(
+          pointerInput.map(({ action, trigger, exact }) => [
+            action,
+            trigger,
+            exact === true,
+          ]),
+        );
         expect(normalizedGestures.map(({ effect }) => effect)).toEqual(
           gestureInput.map(({ effect }) => effect),
         );

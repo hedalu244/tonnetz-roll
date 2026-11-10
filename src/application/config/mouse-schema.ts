@@ -36,7 +36,6 @@ const action = z.union([
   z
     .object({
       kind: z.enum([
-        'none',
         'input-note',
         'clear-selection',
         'marquee',
@@ -146,6 +145,7 @@ const binding = z
     contexts: z.array(context).min(1),
     trigger,
     modifiers: z.array(modifier),
+    exact: z.boolean().optional(),
     action,
   })
   .strict();

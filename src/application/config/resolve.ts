@@ -68,7 +68,13 @@ function mouseFrom(
   let useParsedBindings = parsedBindings.success;
   if (parsedBindings.success) {
     const candidateBindings = normalizePointerBindings(
-      parsedBindings.data.bindings,
+      parsedBindings.data.bindings.map((binding) => ({
+        contexts: binding.contexts,
+        trigger: binding.trigger,
+        modifiers: binding.modifiers,
+        ...(binding.exact === true ? { exact: true } : {}),
+        action: binding.action,
+      })),
     );
     const candidateModifiers = normalizeGestureModifierBindings(
       parsedBindings.data.gestureModifiers,
@@ -167,7 +173,7 @@ function mouseFrom(
   if (!result.success) return defaults;
   return freeze({
     ...result.data,
-    bindings: useParsedBindings ? result.data.bindings : defaults.bindings,
+    bindings: useParsedBindings ? bindings : defaults.bindings,
     gestureModifiers: useParsedBindings
       ? result.data.gestureModifiers
       : defaults.gestureModifiers,

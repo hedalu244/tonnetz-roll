@@ -227,16 +227,9 @@ test('applies mouse dialog settings to editing and keeps them after reload', asy
   await candidate.getByLabel('ボタン').selectOption('left');
   await candidate.getByRole('checkbox', { name: 'ピアノロールの空白' }).check();
   await candidate.getByRole('checkbox', { name: 'Alt' }).check();
-  await candidate
-    .getByRole('checkbox', {
-      name: '矩形選択のCtrl+左ドラッグを削除する',
-    })
-    .check();
-  await candidate
-    .getByRole('checkbox', {
-      name: '矩形選択のMeta+左ドラッグを削除する',
-    })
-    .check();
+  await expect(
+    candidate.getByRole('button', { name: '追加', exact: true }),
+  ).toBeEnabled();
   await candidate.getByRole('button', { name: '追加', exact: true }).click();
 
   await dialog.getByRole('tab', { name: '編集動作' }).click();

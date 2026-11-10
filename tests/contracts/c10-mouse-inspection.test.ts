@@ -30,7 +30,7 @@ const pointer = (
 describe('C10 mouse binding inspection', () => {
   test('reports no unsupported rows or conflicts for defaults', () => {
     const defaults = deepFreeze(createDefaultMousePreferences());
-    expect(defaults.bindings).toHaveLength(55);
+    expect(defaults.bindings).toHaveLength(46);
     expect(defaults.gestureModifiers).toHaveLength(9);
     expect(normalizePointerBindings(defaults.bindings)).toEqual(
       defaults.bindings,
@@ -40,8 +40,8 @@ describe('C10 mouse binding inspection', () => {
     );
     expect(
       new Set(
-        defaults.bindings.map(({ trigger, modifiers, action }) =>
-          JSON.stringify([trigger, modifiers, action]),
+        defaults.bindings.map(({ trigger, modifiers, exact, action }) =>
+          JSON.stringify([trigger, modifiers, exact === true, action]),
         ),
       ).size,
     ).toBe(defaults.bindings.length);
@@ -126,6 +126,17 @@ describe('C10 mouse binding inspection', () => {
     expect(inspect(disallowedBindings).unsupportedBindings).toEqual([
       0, 1, 2, 3, 4, 5,
     ]);
+    const removedAction = pointer({ kind: 'click', button: 'left' }, {
+      kind: 'none',
+    } as unknown as PointerBinding['action']);
+    expect(isAllowedPointerBinding(removedAction)).toBe(false);
+    expect(inspect([removedAction]).unsupportedBindings).toEqual([0]);
+    expect(
+      isAllowedPointerBinding({
+        ...allowedBindings[0]!,
+        exact: 'true',
+      } as unknown as PointerBinding),
+    ).toBe(false);
   });
 
   test('reports start conflicts for every active state and the contributing rows', () => {
@@ -157,7 +168,7 @@ describe('C10 mouse binding inspection', () => {
     ).toBe(true);
   });
 
-  test('does not conflict equal Ctrl and Meta actions and allows a specific overlap to win', () => {
+  test('uses key strength to choose between Ctrl and Meta actions without a conflict', () => {
     const independent = inspect(
       deepFreeze([
         pointer({ kind: 'click', button: 'left' }, { kind: 'menu' }, ['ctrl']),
@@ -176,25 +187,7 @@ describe('C10 mouse binding inspection', () => {
         ),
       ] satisfies readonly PointerBinding[]),
     );
-    const combinedConflicts = combinedModifiers.conflicts.filter(
-      (
-        conflict,
-      ): conflict is Extract<MouseBindingConflict, { kind: 'start' }> =>
-        conflict.kind === 'start',
-    );
-    expect(combinedConflicts).toHaveLength(4);
-    expect(
-      combinedConflicts.map(
-        ({ modifiers }) =>
-          (modifiers.ctrl ? 1 : 0) |
-          (modifiers.shift ? 2 : 0) |
-          (modifiers.alt ? 4 : 0) |
-          (modifiers.meta ? 8 : 0),
-      ),
-    ).toEqual([9, 11, 13, 15]);
-    expect(
-      combinedConflicts.every(({ bindings: rows }) => rows.join(',') === '0,1'),
-    ).toBe(true);
+    expect(combinedModifiers.conflicts).toEqual([]);
 
     const resolvedOverlap = inspect(
       deepFreeze([
@@ -202,15 +195,25 @@ describe('C10 mouse binding inspection', () => {
         pointer(
           { kind: 'click', button: 'left' },
           { kind: 'clear-selection' },
-          ['shift'],
+          ['meta'],
         ),
-        pointer({ kind: 'click', button: 'left' }, { kind: 'none' }, [
-          'ctrl',
-          'shift',
-        ]),
       ] satisfies readonly PointerBinding[]),
     );
     expect(resolvedOverlap.conflicts).toEqual([]);
+
+    const sameKeyConflict = inspect(
+      deepFreeze([
+        pointer({ kind: 'click', button: 'left' }, { kind: 'menu' }, ['ctrl']),
+        pointer(
+          { kind: 'click', button: 'left' },
+          { kind: 'clear-selection' },
+          ['ctrl'],
+        ),
+      ] satisfies readonly PointerBinding[]),
+    );
+    expect(
+      sameKeyConflict.conflicts.some((conflict) => conflict.kind === 'start'),
+    ).toBe(true);
   });
 
   test('reports component-only wheel conflicts hidden by a diagonal higher source', () => {
@@ -248,7 +251,7 @@ describe('C10 mouse binding inspection', () => {
     ).toBe(false);
   });
 
-  test('distinguishes mutating click and menu conflicts from defaults and no-op doubles', () => {
+  test('distinguishes click and double-click conflicts after exact matching', () => {
     const defaults = deepFreeze(createDefaultMousePreferences());
     expect(
       inspect(defaults.bindings).conflicts.some(
@@ -284,13 +287,48 @@ describe('C10 mouse binding inspection', () => {
       menuAndDouble.conflicts.some(({ kind }) => kind === 'click-double-click'),
     ).toBe(true);
 
-    const noOpDouble = inspect(
+    const exactDouble = inspect(
       deepFreeze([
-        pointer({ kind: 'click', button: 'left' }, { kind: 'input-note' }),
-        pointer({ kind: 'double-click', button: 'left' }, { kind: 'none' }),
+        {
+          ...pointer(
+            { kind: 'click', button: 'left' },
+            { kind: 'input-note' },
+            ['shift'],
+          ),
+        },
+        {
+          ...pointer(
+            { kind: 'double-click', button: 'left' },
+            { kind: 'command', command: 'undo' },
+          ),
+          exact: true,
+        },
       ] satisfies readonly PointerBinding[]),
     );
-    expect(noOpDouble.conflicts).toEqual([]);
+    expect(exactDouble.unsupportedBindings).toEqual([]);
+    expect(exactDouble.conflicts).toEqual([]);
+
+    const nonExactDouble = inspect(
+      deepFreeze([
+        pointer({ kind: 'click', button: 'left' }, { kind: 'input-note' }, [
+          'shift',
+        ]),
+        pointer(
+          { kind: 'double-click', button: 'left' },
+          { kind: 'command', command: 'undo' },
+        ),
+      ] satisfies readonly PointerBinding[]),
+    );
+    expect(nonExactDouble.unsupportedBindings).toEqual([]);
+    expect(
+      nonExactDouble.conflicts.some(
+        (conflict) =>
+          conflict.kind === 'click-double-click' &&
+          conflict.context === 'roll-empty' &&
+          conflict.button === 'left' &&
+          conflict.modifiers.shift,
+      ),
+    ).toBe(true);
   });
 
   test('reports gesture effect conflicts and rejects empty or mismatched assignments', () => {

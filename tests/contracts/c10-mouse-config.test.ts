@@ -1,5 +1,9 @@
 import { describe, expect, test } from 'vitest';
-import { applyConfigPatch, resolveConfig } from '../../src/application/config';
+import {
+  applyConfigPatch,
+  inspectMouseBindings,
+  resolveConfig,
+} from '../../src/application/config';
 import { resolveGestureOptions } from '../../src/application/config';
 import type { ConfigPatch } from '../../src/application/config';
 import type { PointerBinding } from '../../src/application/config';
@@ -25,6 +29,16 @@ describe('C10 mouse configuration', () => {
       timeRange: true,
       input: false,
     });
+    expect(current.config.mouse.bindings).toHaveLength(46);
+    expect(
+      current.config.mouse.bindings.filter(({ exact }) => exact === true),
+    ).toHaveLength(3);
+    expect(
+      inspectMouseBindings(
+        current.config.mouse.bindings,
+        current.config.mouse.gestureModifiers,
+      ).conflicts,
+    ).toEqual([]);
     const legacy = resolveConfig(defaults, deepFreeze({ version: 0 }));
     expect(legacy.diagnostics).toEqual([]);
     expect(legacy.config.mouse).toBe(defaults.mouse);
@@ -292,12 +306,14 @@ describe('C10 mouse configuration', () => {
             contexts: ['roll-empty'],
             trigger: { kind: 'click', button: 'left' },
             modifiers: ['shift', 'ctrl', 'shift'],
+            exact: true,
             action: { kind: 'input-note' },
           },
           {
             contexts: ['keyboard'],
             trigger: { kind: 'click', button: 'left' },
             modifiers: ['ctrl', 'shift'],
+            exact: false,
             action: { kind: 'input-note' },
           },
           {
@@ -341,12 +357,13 @@ describe('C10 mouse configuration', () => {
     expect(result.diagnostics).toEqual([]);
     expect(result.config.mouse.bindings).toHaveLength(4);
     expect(
-      result.config.mouse.bindings.map(({ contexts, modifiers }) => ({
+      result.config.mouse.bindings.map(({ contexts, modifiers, exact }) => ({
         contexts,
         modifiers,
+        ...(exact === true ? { exact: true } : {}),
       })),
     ).toEqual([
-      { contexts: ['roll-empty'], modifiers: ['ctrl', 'shift'] },
+      { contexts: ['roll-empty'], modifiers: ['ctrl', 'shift'], exact: true },
       { contexts: ['keyboard'], modifiers: ['ctrl', 'shift'] },
       { contexts: ['roll-empty', 'keyboard'], modifiers: ['ctrl', 'shift'] },
       { contexts: ['roll-empty'], modifiers: ['ctrl', 'shift'] },
@@ -369,6 +386,103 @@ describe('C10 mouse configuration', () => {
       'ctrl',
       'shift',
     ]);
+  });
+
+  test('normalizes exact as true only and keeps otherwise identical rows separate', () => {
+    const defaults = deepFreeze(createDefaultAppConfig());
+    const sameInput: PointerBinding[] = [
+      {
+        contexts: ['roll-empty'],
+        trigger: { kind: 'click', button: 'left' },
+        modifiers: [],
+        exact: true,
+        action: { kind: 'input-note' },
+      },
+      {
+        contexts: ['roll-empty'],
+        trigger: { kind: 'click', button: 'left' },
+        modifiers: [],
+        exact: false,
+        action: { kind: 'input-note' },
+      },
+      {
+        contexts: ['roll-empty'],
+        trigger: { kind: 'click', button: 'left' },
+        modifiers: [],
+        action: { kind: 'input-note' },
+      },
+    ];
+    const result = applyConfigPatch(
+      defaults,
+      deepFreeze({ mouse: { bindings: sameInput } }),
+    );
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.mouse.bindings).toHaveLength(3);
+    expect(result.value.mouse.bindings.map(({ exact }) => exact)).toEqual([
+      true,
+      undefined,
+      undefined,
+    ]);
+    expect(result.value.mouse.bindings[0]).toHaveProperty('exact', true);
+    expect(result.value.mouse.bindings[1]).not.toHaveProperty('exact');
+    expect(result.value.mouse.bindings[2]).not.toHaveProperty('exact');
+  });
+
+  test('rejects none and malformed exact values in patches and repairs saved bindings', () => {
+    const defaults = deepFreeze(createDefaultAppConfig());
+    const savedWithNone = deepFreeze({
+      version: 0,
+      mouse: {
+        bindings: [
+          {
+            contexts: ['roll-empty'],
+            trigger: { kind: 'click', button: 'left' },
+            modifiers: [],
+            action: { kind: 'none' },
+          },
+        ],
+        gestureModifiers: [],
+      },
+    });
+    const repaired = resolveConfig(defaults, savedWithNone);
+    expect(repaired.diagnostics).toContainEqual(
+      expect.objectContaining({ path: 'mouse.bindings', code: 'InvalidValue' }),
+    );
+    expect(repaired.config.mouse.bindings).toBe(defaults.mouse.bindings);
+    expect(repaired.config.mouse.gestureModifiers).toBe(
+      defaults.mouse.gestureModifiers,
+    );
+
+    for (const bindings of [
+      [
+        {
+          contexts: ['roll-empty'],
+          trigger: { kind: 'click', button: 'left' },
+          modifiers: [],
+          exact: 'yes',
+          action: { kind: 'input-note' },
+        },
+      ],
+      [
+        {
+          contexts: ['roll-empty'],
+          trigger: { kind: 'click', button: 'left' },
+          modifiers: [],
+          action: { kind: 'none' },
+        },
+      ],
+    ]) {
+      expect(
+        applyConfigPatch(
+          defaults,
+          deepFreeze({ mouse: { bindings } }) as unknown as ConfigPatch,
+        ),
+      ).toMatchObject({
+        ok: false,
+        error: [expect.objectContaining({ code: 'InvalidValue' })],
+      });
+    }
   });
 
   test('rejects empty, unknown, mixed-allowance, and legacy location lists', () => {
@@ -537,7 +651,7 @@ describe('C10 mouse configuration', () => {
     ).toBe(false);
   });
 
-  test('requires immediate menu and file commands to pair with double-click none', () => {
+  test('rejects immediate menu and file commands paired with double-click actions', () => {
     const defaults = deepFreeze(createDefaultAppConfig());
     for (const action of [
       { kind: 'menu' as const },
@@ -566,12 +680,7 @@ describe('C10 mouse configuration', () => {
         applyConfigPatch(
           defaults,
           deepFreeze({
-            mouse: {
-              bindings: [
-                bindings[0]!,
-                { ...bindings[1]!, action: { kind: 'none' } },
-              ],
-            },
+            mouse: { bindings: [bindings[0]!] },
           }),
         ).ok,
       ).toBe(true);
@@ -680,7 +789,7 @@ describe('C10 mouse configuration', () => {
           mouse: {
             bindings: [
               ...defaults.mouse.bindings,
-              { ...binding, action: { kind: 'none' } },
+              { ...binding, action: { kind: 'clear-selection' } },
             ],
           },
         }),
@@ -795,18 +904,18 @@ describe('C10 mouse configuration', () => {
       expect(
         applyConfigPatch(defaults, deepFreeze({ mouse: { bindings } })).ok,
       ).toBe(false);
-    const activeGestureNone: PointerBinding[] = [
+    const activeGestureCancel: PointerBinding[] = [
       {
         contexts: ['active-gesture'],
         trigger: { kind: 'press', button: 'left' },
         modifiers: ['shift'],
-        action: { kind: 'none' },
+        action: { kind: 'cancel' },
       },
     ];
     expect(
       applyConfigPatch(
         defaults,
-        deepFreeze({ mouse: { bindings: activeGestureNone } }),
+        deepFreeze({ mouse: { bindings: activeGestureCancel } }),
       ).ok,
     ).toBe(true);
     const invalidPress: PointerBinding[] = [
@@ -814,7 +923,7 @@ describe('C10 mouse configuration', () => {
         contexts: ['roll-empty'],
         trigger: { kind: 'press', button: 'left' },
         modifiers: [],
-        action: { kind: 'none' },
+        action: { kind: 'cancel' },
       },
     ];
     expect(
@@ -922,31 +1031,32 @@ describe('C10 mouse configuration', () => {
         deepFreeze({ mouse: { bindings: [clickInput, doubleInput] } }),
       ).ok,
     ).toBe(false);
-    const clickNone: PointerBinding = {
-      ...clickInput,
-      action: { kind: 'none' },
-    };
     expect(
       applyConfigPatch(
         defaults,
-        deepFreeze({ mouse: { bindings: [clickNone, doubleInput] } }),
+        deepFreeze({ mouse: { bindings: [doubleInput] } }),
       ).ok,
     ).toBe(true);
-    const maskedDoubleNone: PointerBinding[] = [
+    const exactDoubleInput: PointerBinding[] = [
       { ...clickInput, modifiers: ['shift'] },
-      doubleInput,
-      {
-        ...doubleInput,
-        modifiers: ['shift'],
-        action: { kind: 'none' },
-      },
+      { ...doubleInput, exact: true },
     ];
     expect(
       applyConfigPatch(
         defaults,
-        deepFreeze({ mouse: { bindings: maskedDoubleNone } }),
+        deepFreeze({ mouse: { bindings: exactDoubleInput } }),
       ).ok,
     ).toBe(true);
+    const nonExactDoubleInput: PointerBinding[] = [
+      { ...clickInput, modifiers: ['shift'] },
+      { ...doubleInput },
+    ];
+    expect(
+      applyConfigPatch(
+        defaults,
+        deepFreeze({ mouse: { bindings: nonExactDoubleInput } }),
+      ).ok,
+    ).toBe(false);
   });
 
   test('detects source conflicts on axis-only wheel events hidden by diagonal priority', () => {

@@ -1019,14 +1019,19 @@ describe('C12 viewport', () => {
           scrollTick: 3_000 as Tick,
         },
       };
+      const clickExact = mapPointerContext(
+        DEFAULT_APP_CONFIG.mouse.bindings,
+        'roll-empty',
+        (binding) =>
+          binding.trigger.kind === 'click' &&
+          binding.trigger.button === 'left' &&
+          binding.action.kind === 'input-note' &&
+          binding.modifiers.length === 0
+            ? { ...binding, exact: true }
+            : binding,
+      );
       const bindings = [
-        ...DEFAULT_APP_CONFIG.mouse.bindings,
-        {
-          contexts: ['roll-empty'] as const,
-          trigger: { kind: 'click' as const, button: 'left' as const },
-          modifiers: ['alt' as const],
-          action: { kind: 'none' as const },
-        },
+        ...clickExact,
         {
           contexts: ['roll-empty'] as const,
           trigger: { kind: 'drag' as const, button: 'left' as const },
@@ -1258,21 +1263,21 @@ describe('C12 viewport', () => {
         contexts: ['note-body'] as const,
         trigger: { kind: 'wheel' as const, source: 'x' as const },
         modifiers: [],
-        action: { kind: 'none' as const },
+        action: { kind: 'pan' as const, axis: 'time' as const },
       },
     ]);
     const nonVelocity = createRuntime({
       project,
       config: configWithNavigation({}, resetBindings),
     });
-    wheel(nonVelocity, notePoint(nonVelocity, 'wheel-first'), 0, -40);
-    wheel(nonVelocity, notePoint(nonVelocity, 'wheel-first'), 20, 0);
-    wheel(nonVelocity, notePoint(nonVelocity, 'wheel-first'), 0, -60);
-    expect(nonVelocity.getSnapshot().editor.project.notes[0]?.velocity).toBe(
+    wheel(nonVelocity, notePoint(nonVelocity, 'wheel-second'), 0, -40);
+    wheel(nonVelocity, notePoint(nonVelocity, 'wheel-second'), 20, 0);
+    wheel(nonVelocity, notePoint(nonVelocity, 'wheel-second'), 0, -60);
+    expect(nonVelocity.getSnapshot().editor.project.notes[1]?.velocity).toBe(
       96,
     );
-    wheel(nonVelocity, notePoint(nonVelocity, 'wheel-first'), 0, -40);
-    expect(nonVelocity.getSnapshot().editor.project.notes[0]?.velocity).toBe(
+    wheel(nonVelocity, notePoint(nonVelocity, 'wheel-second'), 0, -40);
+    expect(nonVelocity.getSnapshot().editor.project.notes[1]?.velocity).toBe(
       96 + step,
     );
     nonVelocity.dispose();

@@ -591,6 +591,7 @@ function pointerBinding(
   modifiers: PointerBinding['modifiers'] = [],
   button: 'left' | 'middle' | 'right' = 'left',
   source: 'x' | 'y' | 'y-or-x' | 'xy' = 'y',
+  exact = false,
 ): PointerBinding {
   return Object.freeze({
     contexts: Object.freeze([...contexts]),
@@ -603,6 +604,7 @@ function pointerBinding(
         modifiers.includes(key),
       ),
     ),
+    ...(exact ? { exact: true } : {}),
     action: Object.freeze({ ...action }),
   });
 }
@@ -623,18 +625,6 @@ export function createDefaultMousePreferences(): MousePreferences {
     pointerBinding(['roll-empty', 'keyboard', 'tonnetz-node'], 'click', {
       kind: 'input-note',
     }),
-    pointerBinding(
-      ['roll-empty', 'time-axis', 'time-marker'],
-      'click',
-      { kind: 'none' },
-      ['ctrl'],
-    ),
-    pointerBinding(
-      ['roll-empty', 'time-axis', 'time-marker'],
-      'click',
-      { kind: 'none' },
-      ['meta'],
-    ),
     pointerBinding(['roll-empty', 'keyboard', 'tonnetz-node'], 'drag', {
       kind: 'input-note',
     }),
@@ -698,17 +688,31 @@ export function createDefaultMousePreferences(): MousePreferences {
     ),
     pointerBinding(['note-body'], 'drag', { kind: 'move-note' }),
     pointerBinding(
-      ['note-body', 'note-left-edge', 'note-right-edge'],
+      ['note-left-edge'],
       'drag',
-      { kind: 'none' },
-      ['shift'],
+      { kind: 'resize-left' },
+      [],
+      'left',
+      'y',
+      true,
     ),
-    pointerBinding(['note-left-edge'], 'drag', { kind: 'resize-left' }),
-    pointerBinding(['note-right-edge'], 'drag', { kind: 'resize-right' }),
+    pointerBinding(
+      ['note-right-edge'],
+      'drag',
+      { kind: 'resize-right' },
+      [],
+      'left',
+      'y',
+      true,
+    ),
     pointerBinding(
       ['note-body', 'note-left-edge', 'note-right-edge'],
       'double-click',
       { kind: 'delete-note' },
+      [],
+      'left',
+      'y',
+      true,
     ),
     pointerBinding(['time-axis', 'time-marker'], 'click', {
       kind: 'head-scrub',
@@ -740,7 +744,6 @@ export function createDefaultMousePreferences(): MousePreferences {
       [],
       'right',
     ),
-    pointerBinding(['time-marker'], 'drag', { kind: 'none' }),
     pointerBinding(
       ['keyboard'],
       'click',
@@ -765,8 +768,6 @@ export function createDefaultMousePreferences(): MousePreferences {
       { kind: 'select', operation: 'add' },
       ['shift', 'meta'],
     ),
-    pointerBinding(['keyboard'], 'drag', { kind: 'none' }, ['ctrl']),
-    pointerBinding(['keyboard'], 'drag', { kind: 'none' }, ['meta']),
     pointerBinding(
       [
         'roll-empty',
@@ -796,23 +797,6 @@ export function createDefaultMousePreferences(): MousePreferences {
       ['ctrl'],
       'left',
       'y',
-    ),
-    pointerBinding(
-      [
-        'roll-empty',
-        'note-body',
-        'note-left-edge',
-        'note-right-edge',
-        'velocity-tip',
-        'velocity-background',
-        'keyboard',
-        'tonnetz-node',
-      ],
-      'wheel',
-      { kind: 'none' },
-      ['ctrl'],
-      'left',
-      'x',
     ),
     pointerBinding(
       [
@@ -862,15 +846,6 @@ export function createDefaultMousePreferences(): MousePreferences {
       [],
       'left',
       'y',
-    ),
-    pointerBinding(['keyboard'], 'wheel', { kind: 'none' }, [], 'left', 'x'),
-    pointerBinding(
-      ['keyboard'],
-      'wheel',
-      { kind: 'none' },
-      ['shift'],
-      'left',
-      'y-or-x',
     ),
     pointerBinding(
       ['keyboard', 'tonnetz-node'],

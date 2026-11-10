@@ -661,7 +661,7 @@ describe('C12 selection runtime', () => {
     editor.dispose();
   });
 
-  test('Ctrl-clicking an empty cell starts a marquee without inserting a note', () => {
+  test('Ctrl-clicking an empty cell inserts a note', () => {
     const editor = createRuntime();
     const beforeNotes = editor.getSnapshot().editor.project.notes;
     const first = noteFor(editor, 'selection-first');
@@ -684,8 +684,16 @@ describe('C12 selection runtime', () => {
       modifiers: { ...NO_MODIFIERS, ctrl: true },
     });
 
-    expect(editor.getSnapshot().editor.project.notes).toBe(beforeNotes);
-    expect(editor.getSnapshot().editor.session.selection).toEqual([]);
+    const afterNotes = editor.getSnapshot().editor.project.notes;
+    expect(afterNotes).not.toBe(beforeNotes);
+    expect(afterNotes).toHaveLength(beforeNotes.length + 1);
+    expect(afterNotes.at(-1)).toMatchObject({
+      id: 'unused-selection-note',
+      start: 480,
+      duration: 240,
+      pitch: { basisId: editor.getSnapshot().editor.project.space.basis.id },
+      velocity: 96,
+    });
     editor.dispose();
   });
 

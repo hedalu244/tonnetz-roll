@@ -1,24 +1,30 @@
 import { describe, expect, test } from 'vitest';
 import { createDefaultMousePreferences } from '../../src/composition/defaults';
 import {
+  isAllowedGestureModifierBinding,
   resolveGestureOptions,
   resolvePointerBinding,
 } from '../../src/application/config';
-import type { PointerBinding } from '../../src/application/config';
+import type {
+  GestureModifierBinding,
+  PointerBinding,
+} from '../../src/application/config';
 import { deepFreeze } from '../fixtures/project';
 
 const bindings = createDefaultMousePreferences().bindings;
+const gestureModifiers = createDefaultMousePreferences().gestureModifiers;
 const resolve = (
-  context: Parameters<typeof resolvePointerBinding>[1]['context'],
-  trigger: Parameters<typeof resolvePointerBinding>[1]['trigger'],
+  context: Parameters<typeof resolvePointerBinding>[2]['context'],
+  trigger: Parameters<typeof resolvePointerBinding>[2]['trigger'],
   modifiers: Partial<
-    Parameters<typeof resolvePointerBinding>[1]['modifiers']
+    Parameters<typeof resolvePointerBinding>[2]['modifiers']
   > = {},
   deltaX = 0,
   deltaY = 0,
 ) =>
   resolvePointerBinding(
     bindings,
+    gestureModifiers,
     deepFreeze({
       context,
       trigger,
@@ -55,19 +61,50 @@ describe('C05 mouse binding resolution', () => {
       deltaX: 2,
       deltaY: 5,
     });
-    expect(resolvePointerBinding([x, y], input)).toMatchObject({
+    expect(resolvePointerBinding([x, y], [], input)).toMatchObject({
       ok: true,
       value: {
         action: { kind: 'zoom', axis: 'time' },
         trigger: { source: 'x' },
       },
     });
-    expect(resolvePointerBinding([y, x], input)).toMatchObject({
+    expect(resolvePointerBinding([y, x], [], input)).toMatchObject({
       ok: true,
       value: {
         action: { kind: 'zoom', axis: 'time' },
         trigger: { source: 'x' },
       },
+    });
+  });
+
+  test('counts duplicated modifier keys once when selecting the strongest combination', () => {
+    const duplicateCtrl: PointerBinding = {
+      contexts: ['roll-empty'],
+      trigger: { kind: 'click', button: 'middle' },
+      modifiers: ['ctrl', 'ctrl'],
+      action: { kind: 'command', command: 'undo' },
+    };
+    const shift: PointerBinding = {
+      contexts: ['roll-empty'],
+      trigger: { kind: 'click', button: 'middle' },
+      modifiers: ['shift'],
+      action: { kind: 'input-note' },
+    };
+    const result = resolvePointerBinding(
+      deepFreeze([duplicateCtrl, shift]),
+      [],
+      deepFreeze({
+        context: 'roll-empty' as const,
+        trigger: { kind: 'click' as const, button: 'middle' as const },
+        modifiers: { ctrl: true, shift: true, alt: false, meta: false },
+        deltaX: 0,
+        deltaY: 0,
+      }),
+    );
+
+    expect(result).toMatchObject({
+      ok: true,
+      value: { action: { kind: 'input-note' } },
     });
   });
 
@@ -92,7 +129,7 @@ describe('C05 mouse binding resolution', () => {
     ['roll-empty', {}, 1, 0, 'pan', 'time', 'x'],
     ['roll-empty', { shift: true }, 1, 1, 'pan', 'time', 'y-or-x'],
     ['roll-empty', { ctrl: true }, 0, 1, 'zoom', 'time', 'y'],
-    ['roll-empty', { ctrl: true }, 1, 0, 'none', undefined, 'x'],
+    ['roll-empty', { ctrl: true }, 1, 0, 'pan', 'time', 'x'],
     [
       'roll-empty',
       { ctrl: true, shift: true },
@@ -103,8 +140,8 @@ describe('C05 mouse binding resolution', () => {
       'y-or-x',
     ],
     ['keyboard', {}, 0, 1, 'pan', 'pitch', 'y'],
-    ['keyboard', {}, 1, 0, 'none', undefined, 'x'],
-    ['keyboard', { shift: true }, 1, 1, 'none', undefined, 'y-or-x'],
+    ['keyboard', {}, 1, 0, undefined, undefined, undefined],
+    ['keyboard', { shift: true }, 1, 1, 'pan', 'pitch', 'y'],
     ['keyboard', { ctrl: true }, 1, 1, 'zoom', 'pitch', 'y-or-x'],
     ['keyboard', { ctrl: true, shift: true }, 1, 1, 'zoom', 'pitch', 'y-or-x'],
     ['tonnetz-node', {}, 0, 1, 'pan', 'pitch', 'y'],
@@ -123,6 +160,10 @@ describe('C05 mouse binding resolution', () => {
       );
       expect(result.ok).toBe(true);
       if (!result.ok) return;
+      if (kind === undefined) {
+        expect(result.value).toBeNull();
+        return;
+      }
       expect(result.value?.action.kind).toBe(kind);
       expect(result.value?.trigger).toEqual({ kind: 'wheel', source });
       if (
@@ -137,7 +178,7 @@ describe('C05 mouse binding resolution', () => {
   test('preserves start-time selection, time range, and solo defaults', () => {
     expect(
       resolve('roll-empty', { kind: 'click', button: 'left' }, { ctrl: true }),
-    ).toMatchObject({ ok: true, value: { action: { kind: 'none' } } });
+    ).toMatchObject({ ok: true, value: { action: { kind: 'input-note' } } });
     expect(
       resolve(
         'note-body',
@@ -164,7 +205,7 @@ describe('C05 mouse binding resolution', () => {
         { kind: 'drag', button: 'left' },
         { shift: true },
       ),
-    ).toMatchObject({ ok: true, value: { action: { kind: 'none' } } });
+    ).toMatchObject({ ok: true, value: null });
     expect(
       resolve('keyboard', { kind: 'click', button: 'left' }, { ctrl: true }),
     ).toMatchObject({
@@ -183,7 +224,7 @@ describe('C05 mouse binding resolution', () => {
     });
     expect(
       resolve('keyboard', { kind: 'drag', button: 'left' }, { meta: true }),
-    ).toMatchObject({ ok: true, value: { action: { kind: 'none' } } });
+    ).toMatchObject({ ok: true, value: { action: { kind: 'input-note' } } });
     expect(
       resolve('time-axis', { kind: 'drag', button: 'left' }, { ctrl: true }),
     ).toMatchObject({ ok: true, value: { action: { kind: 'time-range' } } });
@@ -296,6 +337,271 @@ describe('C05 mouse binding resolution', () => {
     });
   });
 
+  test('prefers the strongest modifier key for equal-specificity actions and is order independent', () => {
+    const shift: PointerBinding = {
+      contexts: ['note-body'],
+      trigger: { kind: 'click', button: 'left' },
+      modifiers: ['shift'],
+      action: { kind: 'select', operation: 'replace' },
+    };
+    const ctrl: PointerBinding = {
+      contexts: ['note-body'],
+      trigger: { kind: 'click', button: 'left' },
+      modifiers: ['ctrl'],
+      action: { kind: 'select', operation: 'toggle' },
+    };
+    const input = deepFreeze({
+      context: 'note-body' as const,
+      trigger: { kind: 'click' as const, button: 'left' as const },
+      modifiers: { ctrl: true, shift: true, alt: false, meta: false },
+    });
+    for (const candidates of [
+      [shift, ctrl],
+      [ctrl, shift],
+    ] as const)
+      expect(
+        resolvePointerBinding(deepFreeze(candidates), [], input),
+      ).toMatchObject({
+        ok: true,
+        value: {
+          action: { kind: 'select', operation: 'replace' },
+          consumedModifiers: ['shift'],
+        },
+      });
+  });
+
+  test('uses specificity before key strength, conflicts only for the same key set, and unions same-action keys', () => {
+    const ctrlAlt: PointerBinding = {
+      contexts: ['note-body'],
+      trigger: { kind: 'click', button: 'left' },
+      modifiers: ['ctrl', 'alt'],
+      action: { kind: 'select', operation: 'replace' },
+    };
+    const shift: PointerBinding = {
+      contexts: ['note-body'],
+      trigger: { kind: 'click', button: 'left' },
+      modifiers: ['shift'],
+      action: { kind: 'select', operation: 'toggle' },
+    };
+    const input = deepFreeze({
+      context: 'note-body' as const,
+      trigger: { kind: 'click' as const, button: 'left' as const },
+      modifiers: { ctrl: true, shift: true, alt: true, meta: false },
+    });
+    expect(resolvePointerBinding([shift, ctrlAlt], [], input)).toMatchObject({
+      ok: true,
+      value: {
+        action: { kind: 'select', operation: 'replace' },
+        consumedModifiers: ['ctrl', 'alt'],
+      },
+    });
+
+    const ctrl: PointerBinding = {
+      ...ctrlAlt,
+      modifiers: ['ctrl'],
+    };
+    const meta: PointerBinding = {
+      ...ctrlAlt,
+      modifiers: ['meta'],
+      action: { kind: 'select', operation: 'toggle' },
+    };
+    expect(
+      resolvePointerBinding([meta, ctrl], [], {
+        ...input,
+        modifiers: { ctrl: true, shift: false, alt: false, meta: true },
+      }),
+    ).toMatchObject({
+      ok: true,
+      value: {
+        action: { kind: 'select', operation: 'replace' },
+        consumedModifiers: ['ctrl'],
+      },
+    });
+    expect(
+      resolvePointerBinding(
+        [ctrl, { ...ctrl, action: { kind: 'select', operation: 'toggle' } }],
+        [],
+        {
+          ...input,
+          modifiers: { ctrl: true, shift: false, alt: false, meta: false },
+        },
+      ),
+    ).toMatchObject({
+      ok: false,
+      error: { code: 'ConflictingPointerBinding' },
+    });
+    expect(
+      resolvePointerBinding(
+        [ctrl, { ...meta, action: { kind: 'select', operation: 'replace' } }],
+        [],
+        {
+          ...input,
+          modifiers: { ctrl: true, shift: false, alt: false, meta: true },
+        },
+      ),
+    ).toMatchObject({
+      ok: true,
+      value: { consumedModifiers: ['ctrl', 'meta'] },
+    });
+  });
+
+  test('exact bindings allow only consumed and operation-specific auxiliary modifiers', () => {
+    const resize: PointerBinding = {
+      contexts: ['note-left-edge'],
+      trigger: { kind: 'drag', button: 'left' },
+      modifiers: [],
+      exact: true,
+      action: { kind: 'resize-left' },
+    };
+    const snap: GestureModifierBinding = {
+      scopes: ['resize'],
+      modifiers: ['alt'],
+      effect: { kind: 'snap', value: 'off' },
+    };
+    expect(
+      resolvePointerBinding(
+        [resize],
+        [snap],
+        deepFreeze({
+          context: 'note-left-edge',
+          trigger: { kind: 'drag', button: 'left' },
+          modifiers: { ctrl: false, shift: false, alt: true, meta: false },
+        }),
+      ),
+    ).toMatchObject({
+      ok: true,
+      value: { action: { kind: 'resize-left' }, consumedModifiers: [] },
+    });
+    expect(
+      resolvePointerBinding([resize], [snap], {
+        context: 'note-left-edge',
+        trigger: { kind: 'drag', button: 'left' },
+        modifiers: { ctrl: true, shift: false, alt: false, meta: false },
+      }),
+    ).toEqual({ ok: true, value: null });
+
+    const click: PointerBinding = {
+      contexts: ['note-body'],
+      trigger: { kind: 'click', button: 'left' },
+      modifiers: [],
+      action: { kind: 'select', operation: 'replace' },
+    };
+    const exactDrag: PointerBinding = {
+      contexts: ['note-body'],
+      trigger: { kind: 'drag', button: 'left' },
+      modifiers: ['ctrl'],
+      exact: true,
+      action: { kind: 'move-note' },
+    };
+    expect(
+      resolvePointerBinding([click, exactDrag], [], {
+        context: 'note-body',
+        trigger: { kind: 'drag', button: 'left' },
+        modifiers: { ctrl: true, shift: true, alt: false, meta: false },
+      }),
+    ).toEqual({ ok: true, value: null });
+
+    const deleteNote: PointerBinding = {
+      contexts: ['note-body'],
+      trigger: { kind: 'double-click', button: 'left' },
+      modifiers: [],
+      exact: true,
+      action: { kind: 'delete-note' },
+    };
+    expect(
+      resolvePointerBinding([deleteNote], [], {
+        context: 'note-body',
+        trigger: { kind: 'double-click', button: 'left' },
+        modifiers: { ctrl: false, shift: false, alt: true, meta: false },
+      }),
+    ).toEqual({ ok: true, value: null });
+  });
+
+  test('applies wheel source priority before key strength and validates auxiliary inputs', () => {
+    const diagonal: PointerBinding = {
+      contexts: ['roll-empty'],
+      trigger: { kind: 'wheel', source: 'y-or-x' },
+      modifiers: [],
+      action: { kind: 'pan', axis: 'time' },
+    };
+    const vertical: PointerBinding = {
+      contexts: ['roll-empty'],
+      trigger: { kind: 'wheel', source: 'y' },
+      modifiers: [],
+      action: { kind: 'pan', axis: 'pitch' },
+    };
+    expect(
+      resolvePointerBinding(
+        [vertical, diagonal],
+        [],
+        deepFreeze({
+          context: 'roll-empty',
+          trigger: { kind: 'wheel' },
+          modifiers: { ctrl: false, shift: false, alt: false, meta: false },
+          deltaX: 1,
+          deltaY: 1,
+        }),
+      ),
+    ).toMatchObject({
+      ok: true,
+      value: {
+        action: { kind: 'pan', axis: 'time' },
+        trigger: { kind: 'wheel', source: 'y-or-x' },
+      },
+    });
+
+    const invalid = {
+      scopes: ['marquee'],
+      modifiers: ['ctrl'],
+      effect: { kind: 'snap', value: 'off' },
+    } as unknown as GestureModifierBinding;
+    expect(isAllowedGestureModifierBinding(invalid)).toBe(false);
+    expect(
+      resolvePointerBinding([], [invalid], {
+        context: 'roll-empty',
+        trigger: { kind: 'click', button: 'left' },
+        modifiers: { ctrl: false, shift: false, alt: false, meta: false },
+      }),
+    ).toMatchObject({ ok: false, error: { code: 'InvalidPointerInput' } });
+  });
+
+  test('chooses the strongest auxiliary effect and rejects a same-key conflict', () => {
+    const add: GestureModifierBinding = {
+      scopes: ['marquee'],
+      modifiers: ['shift'],
+      effect: { kind: 'selection', operation: 'add' },
+    };
+    const toggle: GestureModifierBinding = {
+      scopes: ['marquee'],
+      modifiers: ['ctrl'],
+      effect: { kind: 'selection', operation: 'toggle' },
+    };
+    const input = deepFreeze({
+      scope: 'marquee' as const,
+      modifiers: { ctrl: true, shift: true, alt: false, meta: false },
+      consumedModifiers: [],
+      snapEnabled: true,
+      baseAxis: 'free' as const,
+      baseSelectionOperation: 'replace' as const,
+    });
+    expect(resolveGestureOptions([toggle, add], input)).toMatchObject({
+      ok: true,
+      value: { selectionOperation: 'add' },
+    });
+    expect(
+      resolveGestureOptions(
+        [
+          { ...add, modifiers: ['ctrl', 'shift'] },
+          { ...toggle, modifiers: ['ctrl', 'shift'] },
+        ],
+        input,
+      ),
+    ).toMatchObject({
+      ok: false,
+      error: { code: 'ConflictingPointerBinding' },
+    });
+  });
+
   test('resolves a binding only at its included contexts and scopes', () => {
     const binding: PointerBinding = {
       contexts: ['roll-empty', 'keyboard'],
@@ -304,14 +610,14 @@ describe('C05 mouse binding resolution', () => {
       action: { kind: 'input-note' },
     };
     expect(
-      resolvePointerBinding([binding], {
+      resolvePointerBinding([binding], [], {
         context: 'keyboard',
         trigger: { kind: 'drag', button: 'left' },
         modifiers: { ctrl: false, shift: false, alt: false, meta: false },
       }),
     ).toMatchObject({ ok: true, value: { action: { kind: 'input-note' } } });
     expect(
-      resolvePointerBinding([binding], {
+      resolvePointerBinding([binding], [], {
         context: 'tonnetz-node',
         trigger: { kind: 'drag', button: 'left' },
         modifiers: { ctrl: false, shift: false, alt: false, meta: false },

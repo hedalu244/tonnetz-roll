@@ -307,7 +307,6 @@ const SIMPLE_ACTIONS: readonly Readonly<{
   { kind: 'toggle-track-solo', label: 'トラックのソロ切替' },
   { kind: 'solo-track', label: 'このトラックだけをソロ' },
   { kind: 'show-only-track', label: 'このトラックだけを表示' },
-  { kind: 'none', label: '何もしない' },
 ];
 const ACTION_VALUES = [
   { value: 'replace', label: '置換' },
@@ -434,6 +433,7 @@ const pointerInputActionKey = (binding: PointerBinding): string => {
   return JSON.stringify({
     trigger: normalized.trigger,
     modifiers: normalized.modifiers,
+    ...(normalized.exact === true ? { exact: true } : {}),
     action: normalized.action,
   });
 };
@@ -563,12 +563,10 @@ const isActionAllowedForTrigger = (
 
 function pointerActionDefinitions(): ActionChoice[] {
   const actions: { action: PointerAction; label: string }[] =
-    SIMPLE_ACTIONS.filter(({ kind }) => kind !== 'none').map(
-      ({ kind, label }) => ({
-        action: { kind },
-        label,
-      }),
-    );
+    SIMPLE_ACTIONS.map(({ kind, label }) => ({
+      action: { kind },
+      label,
+    }));
   for (const operation of ACTION_VALUES)
     actions.push({
       action: { kind: 'select', operation: operation.value },
@@ -596,9 +594,6 @@ function pointerActionDefinitions(): ActionChoice[] {
       action: { kind: 'command', command },
       label: SHORTCUT_COMMANDS[command].label,
     });
-  const noAction = SIMPLE_ACTIONS.find(({ kind }) => kind === 'none');
-  if (noAction?.kind === 'none')
-    actions.push({ action: { kind: 'none' }, label: noAction.label });
   return actions.map(({ action, label }) => ({
     key: actionKey(action),
     label,
@@ -1251,6 +1246,12 @@ export function MouseBindingsPage({ mouse, defaultMouse, onIntent }: Props) {
   const orderedSelectedContexts = CONTEXTS.flatMap(({ value }) =>
     selectedContexts.includes(value) ? [value] : [],
   );
+  const pointerCandidateExact =
+    operation?.kind === 'candidate' &&
+    operation.target === 'pointer' &&
+    operation.mode === 'replace' &&
+    operation.sourceIndex !== null &&
+    mouse.bindings[operation.sourceIndex]?.exact === true;
   const pointerCandidate: PointerBinding | null =
     operation?.kind === 'candidate' &&
     operation.target === 'pointer' &&
@@ -1261,6 +1262,7 @@ export function MouseBindingsPage({ mouse, defaultMouse, onIntent }: Props) {
           contexts: orderedSelectedContexts,
           trigger: pointerTrigger,
           modifiers: pointerModifiers,
+          ...(pointerCandidateExact ? { exact: true } : {}),
           action: actionForTrigger(selectedAction, pointerTrigger, dragAxis),
         }
       : null;
