@@ -957,7 +957,7 @@ function BindingInputField({
     event.stopPropagation();
     if (event.key === 'Tab' || event.key === 'Escape') return;
     event.preventDefault();
-    if (accepts === 'button' && value === null) return;
+    if (accepts !== 'key') return;
     if (!isModifierEventKey(event.key) && !normalizeBindingKey(event.key).ok)
       return;
     onKeys(chordFromEvent(event));

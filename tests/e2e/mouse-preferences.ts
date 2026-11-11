@@ -15,9 +15,8 @@ export async function captureKeys(
   page: Page,
   dialog: Locator,
   keys: readonly string[],
-  fieldName: '入力' | 'キー',
 ): Promise<void> {
-  const field = dialog.getByRole('group', { name: fieldName, exact: true });
+  const field = dialog.getByRole('group', { name: 'キー', exact: true });
   await field.focus();
   for (const key of keys) await page.keyboard.down(key);
   for (const key of [...keys].reverse()) await page.keyboard.up(key);

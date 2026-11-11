@@ -445,7 +445,7 @@ test('moves the view and zoom by the edited places with real drag gestures', asy
     .getByRole('button', { name: 'パン（時間と音高）の中ドラッグを編集' })
     .click();
   let editor = page.getByRole('dialog', { name: 'パン（時間と音高）' });
-  await captureKeys(page, editor, ['Shift'], '入力');
+  await captureInputButton(page, editor, 'middle', ['Shift']);
   await editor.getByRole('button', { name: '変更', exact: true }).click();
   await expect
     .poll(async () => {
@@ -1114,7 +1114,7 @@ test('requires Shift with Alt to turn snap off during note input', async ({
     .getByRole('button', { name: '一時スナップ: OFFのAltを編集' })
     .click();
   const editor = page.getByRole('dialog', { name: '一時スナップ: OFF' });
-  await captureKeys(page, editor, ['Alt', 'Shift'], 'キー');
+  await captureKeys(page, editor, ['Alt', 'Shift']);
   await editor.getByRole('button', { name: '変更', exact: true }).click();
   await expect
     .poll(async () => {
