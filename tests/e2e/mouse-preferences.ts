@@ -4,6 +4,13 @@ import type {
   UserPreferences,
 } from '../../src/application/config';
 
+export async function choosePointerInput(
+  dialog: Locator,
+  label: string,
+): Promise<void> {
+  await dialog.getByRole('radio', { name: label, exact: true }).check();
+}
+
 export async function captureKeys(
   page: Page,
   dialog: Locator,

@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from 'react';
-import type { ReactNode } from 'react';
 import type { KeyboardEvent as ReactKeyboardEvent } from 'react';
 import type {
   ConfigPatch,
@@ -14,6 +13,7 @@ import type {
 import type { EditorIntent } from '../application/interaction';
 import { NumericField } from './NumericField';
 import { MouseBindingsPage } from './MouseBindingsPage';
+import { SettingRow } from './MouseSettingRow';
 import { OverlapDiagram, SelectionHitDiagram } from './MouseSettingsDiagrams';
 
 type Props = Readonly<{
@@ -183,32 +183,6 @@ function ResetButton({
     >
       {text}
     </button>
-  );
-}
-
-function SettingRow({
-  label,
-  description,
-  child = false,
-  children,
-}: Readonly<{
-  label: string;
-  description?: string | undefined;
-  child?: boolean;
-  children: ReactNode;
-}>) {
-  return (
-    <div
-      className={`mouse-setting-row${child ? ' mouse-setting-row--child' : ''}`}
-    >
-      <div className="mouse-setting-label">{label}</div>
-      <div className="mouse-setting-control">
-        {children}
-        {description && (
-          <p className="mouse-setting-description">{description}</p>
-        )}
-      </div>
-    </div>
   );
 }
 

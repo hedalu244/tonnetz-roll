@@ -3,11 +3,14 @@ import { createDefaultAppConfig } from '../../src/composition/defaults';
 import type { MousePreferences } from '../../src/application/config';
 import { smfBytes, smfEvent, smfTrack } from '../fixtures/smf';
 import {
+  choosePointerInput,
   captureInputButton,
   captureKeys,
   expectSavedMousePreferencesAccepted,
   installSavedMousePreferences,
 } from './mouse-preferences';
+
+const SURFACE_TABLE = 'ピアノロール・鍵盤・トネッツ図の開始割当';
 
 async function openMidi(
   page: Page,
@@ -433,7 +436,7 @@ test('moves the view and zoom by the edited places with real drag gestures', asy
   await page.getByTestId('mouse-settings-open').click();
   let dialog = page.getByRole('dialog', { name: 'マウス操作' });
   const panRows = dialog
-    .getByRole('table', { name: '編集面の開始割当' })
+    .getByRole('table', { name: SURFACE_TABLE })
     .locator('tbody')
     .filter({ has: page.getByText('パン（時間と音高）', { exact: true }) })
     .locator('tr')
@@ -572,7 +575,7 @@ test('moves the view and zoom by the edited places with real drag gestures', asy
   await page.getByTestId('mouse-settings-open').click();
   dialog = page.getByRole('dialog', { name: 'マウス操作' });
   const shiftedPanRows = dialog
-    .getByRole('table', { name: '編集面の開始割当' })
+    .getByRole('table', { name: SURFACE_TABLE })
     .locator('tbody')
     .filter({ has: page.getByText('パン（時間と音高）', { exact: true }) })
     .locator('tr')
@@ -644,7 +647,7 @@ test('moves the view and zoom by the edited places with real drag gestures', asy
   await dialog.getByRole('button', { name: '開始割当に操作を追加' }).click();
   editor = page.getByRole('dialog', { name: '操作を追加' });
   await editor.getByLabel('操作').selectOption({ label: 'ズーム（時間）' });
-  await editor.getByLabel('入力の種類').selectOption('drag');
+  await choosePointerInput(editor, 'ドラッグ（横）');
   await captureInputButton(page, editor, 'middle', ['Shift']);
   await editor.getByRole('checkbox', { name: 'ノート本体' }).check();
   await editor.getByRole('button', { name: '追加', exact: true }).click();

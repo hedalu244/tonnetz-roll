@@ -33,6 +33,7 @@ import {
   type AssignmentTableGroup,
   type AssignmentTableRow,
 } from './AssignmentTable';
+import { SettingRow } from './MouseSettingRow';
 import { SHORTCUT_COMMANDS } from './shortcutCommands';
 import { displayBindingKey } from './keyLabel';
 
@@ -42,6 +43,15 @@ type Props = Readonly<{
   onIntent: (intent: EditorIntent) => void;
 }>;
 type Choice<T> = Readonly<{ value: T; label: string }>;
+type PointerInputChoice =
+  | Readonly<{ kind: 'click' | 'double-click' }>
+  | Readonly<{ kind: 'drag'; inputAxis?: 'x' | 'y' }>
+  | Readonly<{ kind: 'wheel'; source: 'x' | 'y' | 'y-or-x' | 'xy' }>;
+type PointerInputOption = Readonly<{
+  value: string;
+  label: string;
+  choice: PointerInputChoice;
+}>;
 type PointerEntry = Readonly<{
   binding: PointerBinding;
   sourceIndex: number | null;
@@ -182,8 +192,8 @@ const POINTER_TABLES: readonly Readonly<{
 }>[] = [
   {
     key: 'surface',
-    title: '編集面',
-    ariaLabel: '編集面の開始割当',
+    title: 'ピアノロール・鍵盤・トネッツ図',
+    ariaLabel: 'ピアノロール・鍵盤・トネッツ図の開始割当',
     groups: [
       { title: 'ピアノロール', contexts: ['roll-empty'] },
       {
@@ -272,6 +282,28 @@ const BUTTONS: readonly Choice<'left' | 'middle' | 'right'>[] = [
   { value: 'middle', label: '中' },
   { value: 'right', label: '右' },
 ];
+const pointerInputChoiceValue = (choice: PointerInputChoice): string =>
+  choice.kind === 'wheel'
+    ? `wheel-${choice.source}`
+    : choice.kind === 'drag' && choice.inputAxis
+      ? `drag-${choice.inputAxis}`
+      : choice.kind;
+const pointerTriggerForChoice = (
+  choice: PointerInputChoice,
+  button: 'left' | 'middle' | 'right' | null,
+): PointerTrigger | null => {
+  if (choice.kind === 'wheel') return { kind: 'wheel', source: choice.source };
+  return button === null ? null : { kind: choice.kind, button };
+};
+const actionForInputChoice = (
+  action: PointerAction,
+  choice: PointerInputChoice,
+): PointerAction =>
+  action.kind === 'zoom' &&
+  choice.kind === 'drag' &&
+  choice.inputAxis !== undefined
+    ? { ...action, inputAxis: choice.inputAxis }
+    : action;
 const WHEEL_SOURCES: readonly Choice<'y' | 'x' | 'y-or-x' | 'xy'>[] = [
   { value: 'y', label: '縦' },
   { value: 'x', label: '横' },
@@ -431,14 +463,6 @@ const actionGroupKey = (action: PointerAction): string =>
   action.kind === 'zoom'
     ? JSON.stringify({ kind: action.kind, axis: action.axis })
     : actionKey(action);
-const actionForTrigger = (
-  action: PointerAction,
-  trigger: PointerTrigger,
-  inputAxis: 'x' | 'y',
-): PointerAction =>
-  action.kind === 'zoom' && trigger.kind === 'drag'
-    ? { ...action, inputAxis }
-    : action;
 const effectKey = (effect: GestureModifierEffect): string =>
   JSON.stringify(effect);
 const pointerInputActionKey = (binding: PointerBinding): string => {
@@ -844,6 +868,7 @@ function BindingInputField({
   description,
   onButton,
   onKeys,
+  hideLabel = false,
 }: Readonly<{
   label: '入力' | 'キー';
   accepts: 'button' | 'wheel' | 'key';
@@ -855,6 +880,7 @@ function BindingInputField({
     chord: CapturedChord,
   ) => void;
   onKeys: (chord: CapturedChord) => void;
+  hideLabel?: boolean;
 }>) {
   const field = useRef<HTMLDivElement>(null);
   const heldKeys = useRef<HeldCaptureKey[]>([]);
@@ -939,7 +965,10 @@ function BindingInputField({
 
   return (
     <div className="mouse-binding-input-field">
-      <span id={labelId} className="mouse-binding-input-label">
+      <span
+        id={labelId}
+        className={`mouse-binding-input-label${hideLabel ? ' visually-hidden' : ''}`}
+      >
         {label}
       </span>
       <div
@@ -1089,15 +1118,12 @@ export function MouseBindingsPage({ mouse, defaultMouse, onIntent }: Props) {
   const [selectedRemovals, setSelectedRemovals] = useState<ReadonlySet<number>>(
     new Set(),
   );
-  const [triggerKind, setTriggerKind] =
-    useState<Exclude<PointerTrigger['kind'], 'press'>>('click');
+  const [inputChoice, setInputChoice] = useState<PointerInputChoice>({
+    kind: 'click',
+  });
   const [button, setButton] = useState<'left' | 'middle' | 'right' | null>(
     null,
   );
-  const [wheelSource, setWheelSource] = useState<'x' | 'y' | 'y-or-x' | 'xy'>(
-    'y',
-  );
-  const [dragAxis, setDragAxis] = useState<'x' | 'y'>('x');
   const [pointerModifiers, setPointerModifiers] = useState<
     readonly ModifierKey[]
   >([]);
@@ -1223,30 +1249,25 @@ export function MouseBindingsPage({ mouse, defaultMouse, onIntent }: Props) {
         : null;
     replacementFocusRow.current = null;
     replacementFocusScheduled.current = false;
-    setTriggerKind(
-      originalPointer?.trigger.kind === 'double-click'
-        ? 'double-click'
-        : originalPointer?.trigger.kind === 'drag'
-          ? 'drag'
-          : originalPointer?.trigger.kind === 'wheel'
-            ? 'wheel'
-            : 'click',
+    setInputChoice(
+      originalPointer?.trigger.kind === 'wheel'
+        ? { kind: 'wheel', source: originalPointer.trigger.source }
+        : originalPointer?.trigger.kind === 'drag' &&
+            originalAction?.kind === 'zoom'
+          ? {
+              kind: 'drag',
+              inputAxis: originalAction.inputAxis === 'y' ? 'y' : 'x',
+            }
+          : originalPointer?.trigger.kind === 'double-click'
+            ? { kind: 'double-click' }
+            : originalPointer?.trigger.kind === 'drag'
+              ? { kind: 'drag' }
+              : { kind: 'click' },
     );
     setButton(
       originalPointer && 'button' in originalPointer.trigger
         ? originalPointer.trigger.button
         : null,
-    );
-    setWheelSource(
-      originalPointer?.trigger.kind === 'wheel'
-        ? originalPointer.trigger.source
-        : 'y',
-    );
-    setDragAxis(
-      originalPointer?.action.kind === 'zoom' &&
-        originalPointer.action.inputAxis === 'y'
-        ? 'y'
-        : 'x',
     );
     setPointerModifiers(originalPointer?.modifiers ?? []);
     setPointerExact(originalPointer?.exact === true);
@@ -1329,7 +1350,7 @@ export function MouseBindingsPage({ mouse, defaultMouse, onIntent }: Props) {
     );
   }, [selectedAction]);
   const availableDragAxes = useMemo(() => {
-    if (selectedAction?.kind !== 'zoom' || triggerKind !== 'drag') return [];
+    if (selectedAction?.kind !== 'zoom') return [];
     const axisButton = button ?? 'left';
     return (['x', 'y'] as const).filter((inputAxis) =>
       POINTER_CONTEXTS.some((pointerContext) =>
@@ -1341,39 +1362,58 @@ export function MouseBindingsPage({ mouse, defaultMouse, onIntent }: Props) {
         }),
       ),
     );
-  }, [button, selectedAction, triggerKind]);
-
-  useEffect(() => {
-    if (
-      !pointerIsPress &&
-      availableTriggerKinds.length &&
-      !availableTriggerKinds.some(({ value }) => value === triggerKind)
-    )
-      setTriggerKind(availableTriggerKinds[0]!.value);
-    if (
-      !pointerIsPress &&
-      triggerKind === 'wheel' &&
-      availableWheelSources.length &&
-      !availableWheelSources.some(({ value }) => value === wheelSource)
-    )
-      setWheelSource(availableWheelSources[0]!.value);
-    if (
-      !pointerIsPress &&
-      triggerKind === 'drag' &&
-      availableDragAxes.length &&
-      !availableDragAxes.includes(dragAxis)
-    )
-      setDragAxis(availableDragAxes[0]!);
+  }, [button, selectedAction]);
+  const availableInputChoices = useMemo<readonly PointerInputOption[]>(() => {
+    const choices: PointerInputOption[] = [];
+    for (const { value: kind, label } of availableTriggerKinds) {
+      if (kind === 'wheel') {
+        for (const {
+          value: source,
+          label: sourceLabel,
+        } of availableWheelSources) {
+          const choice: PointerInputChoice = { kind: 'wheel', source };
+          choices.push({
+            value: pointerInputChoiceValue(choice),
+            label: `ホイール${sourceLabel}`,
+            choice,
+          });
+        }
+      } else if (kind === 'drag' && selectedAction?.kind === 'zoom') {
+        for (const inputAxis of availableDragAxes) {
+          const choice: PointerInputChoice = { kind: 'drag', inputAxis };
+          choices.push({
+            value: pointerInputChoiceValue(choice),
+            label: `ドラッグ（${inputAxis === 'x' ? '横' : '縦'}）`,
+            choice,
+          });
+        }
+      } else {
+        const choice: PointerInputChoice = { kind };
+        choices.push({
+          value: pointerInputChoiceValue(choice),
+          label,
+          choice,
+        });
+      }
+    }
+    return choices;
   }, [
     availableDragAxes,
     availableTriggerKinds,
     availableWheelSources,
-    button,
-    dragAxis,
-    pointerIsPress,
-    triggerKind,
-    wheelSource,
+    selectedAction,
   ]);
+
+  useEffect(() => {
+    const currentValue = pointerInputChoiceValue(inputChoice);
+    if (
+      availableInputChoices.length > 0 &&
+      !availableInputChoices.some(({ value }) => value === currentValue)
+    )
+      setInputChoice(availableInputChoices[0]!.choice);
+  }, [availableInputChoices, inputChoice]);
+
+  const inputChoiceValue = pointerInputChoiceValue(inputChoice);
 
   const pointerTrigger = useMemo<PointerTrigger | null>(
     () =>
@@ -1382,13 +1422,9 @@ export function MouseBindingsPage({ mouse, defaultMouse, onIntent }: Props) {
           ? button === null
             ? null
             : { kind: 'press', button }
-          : triggerKind === 'wheel'
-            ? { kind: 'wheel', source: wheelSource }
-            : button === null
-              ? null
-              : { kind: triggerKind, button }
+          : pointerTriggerForChoice(inputChoice, button)
         : null,
-    [operation, pointerIsPress, triggerKind, button, wheelSource],
+    [operation, pointerIsPress, button, inputChoice],
   );
   const pointerSelectionTrigger = useMemo<PointerTrigger | null>(
     () =>
@@ -1398,17 +1434,15 @@ export function MouseBindingsPage({ mouse, defaultMouse, onIntent }: Props) {
         ? (pointerTrigger ??
           (pointerIsPress
             ? { kind: 'press', button: 'left' }
-            : triggerKind === 'wheel'
-              ? { kind: 'wheel', source: wheelSource }
-              : { kind: triggerKind, button: 'left' }))
+            : pointerTriggerForChoice(inputChoice, button ?? 'left')))
         : null,
     [
       operation,
       pointerTrigger,
       pointerIsPress,
-      triggerKind,
-      wheelSource,
+      inputChoice,
       selectedAction,
+      button,
     ],
   );
   const pointerContextChoices = useMemo(
@@ -1421,11 +1455,7 @@ export function MouseBindingsPage({ mouse, defaultMouse, onIntent }: Props) {
               contexts: [value],
               trigger: pointerSelectionTrigger!,
               modifiers: pointerModifiers,
-              action: actionForTrigger(
-                selectedAction,
-                pointerSelectionTrigger!,
-                dragAxis,
-              ),
+              action: actionForInputChoice(selectedAction, inputChoice),
             }),
           )
         : [],
@@ -1434,7 +1464,7 @@ export function MouseBindingsPage({ mouse, defaultMouse, onIntent }: Props) {
       pointerModifiers,
       pointerSelectionTrigger,
       selectedAction,
-      dragAxis,
+      inputChoice,
     ],
   );
   useEffect(() => {
@@ -1470,7 +1500,7 @@ export function MouseBindingsPage({ mouse, defaultMouse, onIntent }: Props) {
           modifiers: pointerModifiers,
           ...(operation.key === undefined ? {} : { key: operation.key }),
           ...(pointerExact ? { exact: true } : {}),
-          action: actionForTrigger(selectedAction, pointerTrigger, dragAxis),
+          action: actionForInputChoice(selectedAction, inputChoice),
         }
       : null;
   const pointerCandidateAllowed =
@@ -2368,7 +2398,7 @@ export function MouseBindingsPage({ mouse, defaultMouse, onIntent }: Props) {
           modifiers: pointerModifiers,
           ...(operation.key === undefined ? {} : { key: operation.key }),
           ...(pointerExact ? { exact: true } : {}),
-          action: actionForTrigger(selectedAction, pointerTrigger, dragAxis),
+          action: actionForInputChoice(selectedAction, inputChoice),
         })
       : '';
     groups.push({
@@ -2736,11 +2766,11 @@ export function MouseBindingsPage({ mouse, defaultMouse, onIntent }: Props) {
     pointerTrigger?.kind === 'wheel' ? 'wheel' : 'button';
   const pointerInputDescription = pointerIsPress
     ? '操作中に押すボタンを、ここで押してください。そのとき押しているキーも組み合わせます。'
-    : triggerKind === 'double-click'
+    : inputChoice.kind === 'double-click'
       ? 'ダブルクリックに使うボタンを、ここで押してください。そのとき押しているキーも組み合わせます。'
-      : triggerKind === 'drag'
+      : inputChoice.kind === 'drag'
         ? 'ドラッグに使うボタンを、ここで押してください。そのとき押しているキーも組み合わせます。'
-        : triggerKind === 'wheel'
+        : inputChoice.kind === 'wheel'
           ? 'ここでホイールを回してください。そのとき押しているキーを組み合わせます。'
           : 'クリックに使うボタンを、ここで押してください。そのとき押しているキーも組み合わせます。';
   const gestureChordLabel = modifierLabel(
@@ -2940,37 +2970,94 @@ export function MouseBindingsPage({ mouse, defaultMouse, onIntent }: Props) {
             {operation.target === 'pointer' && (
               <div className="mouse-binding-form">
                 {operation.action === null && (
-                  <label className="mouse-select-field">
-                    <span>操作</span>
-                    <select
-                      aria-label="操作"
-                      value={selectedActionKey}
-                      onChange={(event) =>
-                        setSelectedActionKey(event.currentTarget.value)
-                      }
-                    >
-                      <option value="">選択してください</option>
-                      {actionChoices
-                        .filter(({ action }) => action.kind !== 'command')
-                        .map(({ key, label }) => (
-                          <option value={key} key={key}>
-                            {label}
-                          </option>
-                        ))}
-                      <optgroup label="コマンド">
+                  <SettingRow label="操作">
+                    <label className="mouse-select-field">
+                      <span className="visually-hidden">操作</span>
+                      <select
+                        aria-label="操作"
+                        value={selectedActionKey}
+                        onChange={(event) =>
+                          setSelectedActionKey(event.currentTarget.value)
+                        }
+                      >
+                        <option value="">選択してください</option>
                         {actionChoices
-                          .filter(({ action }) => action.kind === 'command')
+                          .filter(({ action }) => action.kind !== 'command')
                           .map(({ key, label }) => (
                             <option value={key} key={key}>
                               {label}
                             </option>
                           ))}
-                      </optgroup>
-                    </select>
-                  </label>
+                        <optgroup label="コマンド">
+                          {actionChoices
+                            .filter(({ action }) => action.kind === 'command')
+                            .map(({ key, label }) => (
+                              <option value={key} key={key}>
+                                {label}
+                              </option>
+                            ))}
+                        </optgroup>
+                      </select>
+                    </label>
+                  </SettingRow>
                 )}
                 {selectedAction && (
                   <>
+                    {!pointerIsPress && availableInputChoices.length > 1 && (
+                      <SettingRow label="入力の種類">
+                        <fieldset
+                          className="mouse-binding-choice-fieldset"
+                          aria-label="入力の種類"
+                        >
+                          <legend className="visually-hidden">
+                            入力の種類
+                          </legend>
+                          <div className="mouse-binding-choice-group">
+                            {availableInputChoices.map(
+                              ({ value, label, choice }) => (
+                                <label key={value}>
+                                  <input
+                                    type="radio"
+                                    name="mouse-pointer-input-choice"
+                                    value={value}
+                                    checked={inputChoiceValue === value}
+                                    onChange={() => setInputChoice(choice)}
+                                  />
+                                  {label}
+                                </label>
+                              ),
+                            )}
+                          </div>
+                          {inputChoice.kind === 'wheel' &&
+                            (inputChoice.source === 'y-or-x' ||
+                              inputChoice.source === 'xy') && (
+                              <p className="mouse-setting-description">
+                                {inputChoice.source === 'y-or-x'
+                                  ? '縦の回転を使い、縦がなければ横を使います。'
+                                  : '縦と横の回転を両方使い、二軸に動かします。'}
+                              </p>
+                            )}
+                        </fieldset>
+                      </SettingRow>
+                    )}
+                    <SettingRow label="入力">
+                      <BindingInputField
+                        label="入力"
+                        accepts={pointerInputAccepts}
+                        value={pointerInputValue}
+                        placeholder={
+                          pointerInputAccepts === 'wheel'
+                            ? ''
+                            : 'ここでボタンを押してください'
+                        }
+                        description={pointerInputDescription}
+                        hideLabel
+                        {...(pointerInputAccepts === 'button'
+                          ? { onButton: capturePointerButton }
+                          : {})}
+                        onKeys={capturePointerKeys}
+                      />
+                    </SettingRow>
                     {pointerIsPress &&
                       operation.mode === 'replace' &&
                       operation.sourceIndex !== null &&
@@ -3001,127 +3088,41 @@ export function MouseBindingsPage({ mouse, defaultMouse, onIntent }: Props) {
                                   ? {}
                                   : { key: operation.key }),
                                 ...(pointerExact ? { exact: true } : {}),
-                                action: actionForTrigger(
+                                action: actionForInputChoice(
                                   selectedAction,
-                                  pointerTrigger,
-                                  dragAxis,
+                                  inputChoice,
                                 ),
                               })
                             : ''}
                         </p>
                       </div>
                     )}
-                    {!pointerIsPress ? (
-                      <label className="mouse-select-field">
-                        <span>入力の種類</span>
-                        <select
-                          aria-label="入力の種類"
-                          value={triggerKind}
-                          onChange={(event) =>
-                            setTriggerKind(
-                              event.currentTarget.value as Exclude<
-                                PointerTrigger['kind'],
-                                'press'
-                              >,
-                            )
-                          }
-                        >
-                          {availableTriggerKinds.map(({ value, label }) => (
-                            <option value={value} key={value}>
-                              {label}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
-                    ) : (
-                      <p>入力の種類: ボタンを押す</p>
-                    )}
-                    {triggerKind === 'wheel' && !pointerIsPress && (
-                      <label className="mouse-select-field">
-                        <span>ホイールの向き</span>
-                        <select
-                          aria-label="ホイールの向き"
-                          value={wheelSource}
-                          onChange={(event) =>
-                            setWheelSource(
-                              event.currentTarget.value as typeof wheelSource,
-                            )
-                          }
-                        >
-                          {availableWheelSources.map(({ value, label }) => (
-                            <option value={value} key={value}>
-                              {label}
-                            </option>
-                          ))}
-                        </select>
-                        <span className="mouse-setting-description">
-                          {wheelSource === 'y-or-x'
-                            ? '縦の回転を使い、縦がなければ横を使います。'
-                            : wheelSource === 'xy'
-                              ? '縦と横の回転を両方使い、二軸に動かします。'
-                              : wheelSource === 'x'
-                                ? '横の回転を使います。'
-                                : '縦の回転を使います。'}
-                        </span>
-                      </label>
-                    )}
-                    {selectedAction.kind === 'zoom' &&
-                      triggerKind === 'drag' && (
-                        <label className="mouse-select-field">
-                          <span>ドラッグの向き</span>
-                          <select
-                            aria-label="ドラッグの向き"
-                            value={dragAxis}
+                    <SettingRow label="完全一致">
+                      <div className="mouse-binding-exact-field">
+                        <label className="mouse-checkbox-field">
+                          <input
+                            type="checkbox"
+                            aria-label="完全一致"
+                            aria-describedby="mouse-binding-exact-description"
+                            checked={pointerExact}
                             onChange={(event) =>
-                              setDragAxis(
-                                event.currentTarget.value as 'x' | 'y',
-                              )
+                              setPointerExact(event.currentTarget.checked)
                             }
-                          >
-                            {availableDragAxes.map((value) => (
-                              <option value={value} key={value}>
-                                {value === 'x' ? '横' : '縦'}
-                              </option>
-                            ))}
-                          </select>
+                          />
                         </label>
-                      )}
-                    <BindingInputField
-                      label="入力"
-                      accepts={pointerInputAccepts}
-                      value={pointerInputValue}
-                      placeholder={
-                        pointerInputAccepts === 'wheel'
-                          ? ''
-                          : 'ここでボタンを押してください'
-                      }
-                      description={pointerInputDescription}
-                      {...(pointerInputAccepts === 'button'
-                        ? { onButton: capturePointerButton }
-                        : {})}
-                      onKeys={capturePointerKeys}
-                    />
-                    <div className="mouse-binding-exact-field">
-                      <label className="mouse-checkbox-field">
-                        <input
-                          type="checkbox"
-                          aria-describedby="mouse-binding-exact-description"
-                          checked={pointerExact}
-                          onChange={(event) =>
-                            setPointerExact(event.currentTarget.checked)
-                          }
-                        />
-                        完全一致
-                      </label>
-                      <p
-                        id="mouse-binding-exact-description"
-                        className="mouse-setting-description"
-                      >
-                        割当に含まれないキーを押していると働きません。この操作の補助割当のキーは使えます。
-                      </p>
-                    </div>
+                        <p
+                          id="mouse-binding-exact-description"
+                          className="mouse-setting-description"
+                        >
+                          割当に含まれないキーを押していると働きません。この操作の補助割当のキーは使えます。
+                        </p>
+                      </div>
+                    </SettingRow>
                     {!pointerIsPress && (
                       <div className="mouse-binding-selector-tables">
+                        <h3 className="mouse-binding-subsection-title">
+                          機能する場所
+                        </h3>
                         {POINTER_TABLES.map(pointerSelectionTable)}
                       </div>
                     )}
@@ -3179,48 +3180,54 @@ export function MouseBindingsPage({ mouse, defaultMouse, onIntent }: Props) {
             {operation.target === 'gesture' && (
               <div className="mouse-binding-form">
                 {operation.effect === null && (
-                  <label className="mouse-select-field">
-                    <span>効果</span>
-                    <select
-                      aria-label="効果"
-                      value={selectedEffectKey}
-                      onChange={(event) => {
-                        const key = event.currentTarget.value;
-                        setSelectedEffectKey(key);
-                        const effect = effectChoices.find(
-                          (choice) => choice.key === key,
-                        )?.effect;
-                        const scopes = effect
-                          ? allowedGestureScopes(effect, [])
-                          : [];
-                        setSelectedGestureScopes(
-                          scopes.length === 1 ? scopes : [],
-                        );
-                      }}
-                    >
-                      <option value="">選択してください</option>
-                      {effectChoices.map(({ key, label }) => (
-                        <option value={key} key={key}>
-                          {label}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
+                  <SettingRow label="効果">
+                    <label className="mouse-select-field">
+                      <span className="visually-hidden">効果</span>
+                      <select
+                        aria-label="効果"
+                        value={selectedEffectKey}
+                        onChange={(event) => {
+                          const key = event.currentTarget.value;
+                          setSelectedEffectKey(key);
+                          const effect = effectChoices.find(
+                            (choice) => choice.key === key,
+                          )?.effect;
+                          const scopes = effect
+                            ? allowedGestureScopes(effect, [])
+                            : [];
+                          setSelectedGestureScopes(
+                            scopes.length === 1 ? scopes : [],
+                          );
+                        }}
+                      >
+                        <option value="">選択してください</option>
+                        {effectChoices.map(({ key, label }) => (
+                          <option value={key} key={key}>
+                            {label}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  </SettingRow>
                 )}
                 {(operation.effect !== null || selectedEffect) && (
-                  <>
+                  <SettingRow label="キー">
                     <BindingInputField
                       label="キー"
                       accepts="key"
                       value={hasGestureChord ? gestureChordLabel : null}
                       placeholder="ここでキーを押してください"
                       description="使うキーを、ここで押してください。同時に押したキーをまとめて使います。"
+                      hideLabel
                       onKeys={captureGestureKey}
                     />
-                  </>
+                  </SettingRow>
                 )}
                 {(operation.effect !== null || selectedEffect) && (
                   <div className="mouse-binding-selector-tables">
+                    <h3 className="mouse-binding-subsection-title">
+                      機能する操作
+                    </h3>
                     {GESTURE_TABLES.map(gestureSelectionTable)}
                   </div>
                 )}
