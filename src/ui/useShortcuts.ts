@@ -1,12 +1,20 @@
-import { useEffect } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import { resolveShortcut } from '../application/interaction';
 import type { EditorIntent, Keymap } from '../application/interaction';
+import { normalizeBindingKey } from '../application/config';
+import type { KeyChord, ShortcutCommand } from '../application/config';
 import { SHORTCUT_COMMANDS } from './shortcutCommands';
 
 type ShortcutOptions = Readonly<{
   keymap: Keymap;
+  pointerBindingKeys: readonly string[];
   onIntent: (intent: EditorIntent) => void;
   gestureActive: boolean;
+}>;
+
+type DeferredShortcut = Readonly<{
+  command: ShortcutCommand;
+  chord: KeyChord;
 }>;
 
 function textInputFocused(target: EventTarget | null): boolean {
@@ -48,7 +56,10 @@ function isModifierKey(key: string): boolean {
   );
 }
 
-function modifierIntent(event: KeyboardEvent): EditorIntent {
+function modifierIntent(
+  event: KeyboardEvent,
+  keys: readonly string[],
+): EditorIntent {
   return {
     type: 'pointer-modifiers',
     modifiers: {
@@ -56,29 +67,85 @@ function modifierIntent(event: KeyboardEvent): EditorIntent {
       shift: event.shiftKey,
       alt: event.altKey,
       meta: event.metaKey,
+      ...(keys.length > 0 ? { keys } : {}),
     },
   };
 }
 
+function keyboardCode(event: KeyboardEvent, key?: string): string | null {
+  if (event.code.length > 0) return `code:${event.code}`;
+  return key === undefined ? null : `key:${key}`;
+}
+
+function normalizedKeys(
+  pressed: ReadonlyMap<string, string>,
+): readonly string[] {
+  return Object.freeze([...new Set(pressed.values())].sort());
+}
+
+function sameKeys(left: readonly string[], right: readonly string[]): boolean {
+  return (
+    left.length === right.length &&
+    left.every((key, index) => key === right[index])
+  );
+}
+
 export function useShortcuts({
   keymap,
+  pointerBindingKeys,
   onIntent,
   gestureActive,
-}: ShortcutOptions): void {
+}: ShortcutOptions): Readonly<{
+  getPointerKeys: () => readonly string[];
+  discardDeferredShortcuts: () => void;
+}> {
+  const pressedKeysRef = useRef(new Map<string, string>());
+  const deferredShortcutsRef = useRef(new Map<string, DeferredShortcut>());
+  const getPointerKeys = useCallback(
+    () => normalizedKeys(pressedKeysRef.current),
+    [],
+  );
+  const discardDeferredShortcuts = useCallback(() => {
+    deferredShortcutsRef.current.clear();
+  }, []);
+
   useEffect(() => {
+    const clearKeyboardState = () => {
+      pressedKeysRef.current.clear();
+      deferredShortcutsRef.current.clear();
+    };
     const onKeyDown = (event: KeyboardEvent) => {
-      if (locallyOwnedKeyboardEvent(event)) return;
+      const normalized = normalizeBindingKey(event.key);
+      const code = keyboardCode(
+        event,
+        normalized.ok ? normalized.value : undefined,
+      );
+      if (code !== null && deferredShortcutsRef.current.has(code)) {
+        event.preventDefault();
+        return;
+      }
+      if (locallyOwnedKeyboardEvent(event)) {
+        if (document.querySelector('dialog[open]') !== null)
+          clearKeyboardState();
+        return;
+      }
+      const inputFocused = textInputFocused(event.target);
+      const previousKeys = normalizedKeys(pressedKeysRef.current);
       if (
-        gestureActive &&
-        isModifierKey(event.key) &&
-        !textInputFocused(event.target)
-      )
-        onIntent(modifierIntent(event));
-      if (
-        gestureActive &&
-        event.key === 'Alt' &&
-        !textInputFocused(event.target)
+        !inputFocused &&
+        normalized.ok &&
+        code !== null &&
+        !isModifierKey(event.key)
       ) {
+        pressedKeysRef.current.set(code, normalized.value);
+        const nextKeys = normalizedKeys(pressedKeysRef.current);
+        if (!sameKeys(previousKeys, nextKeys)) {
+          if (gestureActive) onIntent(modifierIntent(event, nextKeys));
+        }
+      }
+      if (gestureActive && isModifierKey(event.key) && !inputFocused)
+        onIntent(modifierIntent(event, previousKeys));
+      if (gestureActive && event.key === 'Alt' && !inputFocused) {
         event.preventDefault();
         return;
       }
@@ -92,7 +159,7 @@ export function useShortcuts({
       const command = resolveShortcut(
         chord,
         {
-          textInputFocused: textInputFocused(event.target),
+          textInputFocused: inputFocused,
           imeComposing: event.isComposing,
           gestureActive,
         },
@@ -109,6 +176,15 @@ export function useShortcuts({
             nativeKeyboardTarget(event.target)))
       )
         return;
+      if (normalized.ok && pointerBindingKeys.includes(normalized.value)) {
+        event.preventDefault();
+        if (!event.repeat && !gestureActive && code !== null)
+          deferredShortcutsRef.current.set(
+            code,
+            Object.freeze({ command, chord }),
+          );
+        return;
+      }
       if (event.repeat && !SHORTCUT_COMMANDS[command].repeat) {
         event.preventDefault();
         return;
@@ -117,18 +193,72 @@ export function useShortcuts({
       onIntent({ type: 'shortcut', command });
     };
     const onKeyUp = (event: KeyboardEvent) => {
-      if (locallyOwnedKeyboardEvent(event) || textInputFocused(event.target))
+      const normalized = normalizeBindingKey(event.key);
+      const code = keyboardCode(
+        event,
+        normalized.ok ? normalized.value : undefined,
+      );
+      const previousKeys = normalizedKeys(pressedKeysRef.current);
+      if (code !== null) pressedKeysRef.current.delete(code);
+      const nextKeys = normalizedKeys(pressedKeysRef.current);
+      if (!sameKeys(previousKeys, nextKeys)) {
+        if (!locallyOwnedKeyboardEvent(event) && gestureActive)
+          onIntent(modifierIntent(event, nextKeys));
+      }
+      const deferred =
+        code === null ? undefined : deferredShortcutsRef.current.get(code);
+      if (code !== null) deferredShortcutsRef.current.delete(code);
+      const locallyOwned = locallyOwnedKeyboardEvent(event);
+      if (locallyOwned) {
+        if (document.querySelector('dialog[open]') !== null)
+          clearKeyboardState();
         return;
-      if (gestureActive && isModifierKey(event.key))
-        onIntent(modifierIntent(event));
-      if (gestureActive && event.key === 'Alt') event.preventDefault();
+      }
+      const inputFocused = textInputFocused(event.target);
+      if (gestureActive && isModifierKey(event.key) && !inputFocused)
+        onIntent(modifierIntent(event, nextKeys));
+      if (gestureActive && event.key === 'Alt' && !inputFocused)
+        event.preventDefault();
+      if (deferred === undefined || inputFocused) return;
+      const stillAllowed = resolveShortcut(
+        deferred.chord,
+        {
+          textInputFocused: false,
+          imeComposing: event.isComposing,
+          gestureActive,
+        },
+        keymap,
+      );
+      if (stillAllowed !== deferred.command) return;
+      event.preventDefault();
+      onIntent({ type: 'shortcut', command: deferred.command });
+    };
+
+    const onBlur = () => clearKeyboardState();
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') clearKeyboardState();
+    };
+    const onFocusIn = (event: FocusEvent) => {
+      if (
+        event.target instanceof Element &&
+        event.target.closest('dialog[open]') !== null
+      )
+        clearKeyboardState();
     };
 
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('keyup', onKeyUp);
+    window.addEventListener('blur', onBlur);
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    document.addEventListener('focusin', onFocusIn, true);
     return () => {
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('blur', onBlur);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      document.removeEventListener('focusin', onFocusIn, true);
     };
-  }, [gestureActive, keymap, onIntent]);
+  }, [gestureActive, keymap, onIntent, pointerBindingKeys]);
+
+  return { getPointerKeys, discardDeferredShortcuts };
 }

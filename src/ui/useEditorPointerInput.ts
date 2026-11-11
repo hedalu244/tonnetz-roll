@@ -41,6 +41,8 @@ type UseEditorPointerInputProps = Readonly<{
   contextMenu: AppSnapshot['contextMenu'];
   gestureActive: boolean;
   wheelLinePx: number;
+  getPointerKeys: () => readonly string[];
+  onPointerInputUsed: () => void;
   onIntent: (intent: EditorIntent) => void;
 }>;
 
@@ -49,6 +51,8 @@ export function useEditorPointerInput({
   contextMenu,
   gestureActive,
   wheelLinePx,
+  getPointerKeys,
+  onPointerInputUsed,
   onIntent,
 }: UseEditorPointerInputProps) {
   const svgRef = useRef<SVGSVGElement>(null);
@@ -70,17 +74,21 @@ export function useEditorPointerInput({
       y: event.clientY - bounds.top,
     });
   };
-  const modifiersFromEvent = (
-    event: Pick<
-      PointerEvent<SVGSVGElement>,
-      'ctrlKey' | 'metaKey' | 'shiftKey' | 'altKey'
-    >,
-  ): GestureModifiers => ({
-    ctrl: event.ctrlKey,
-    shift: event.shiftKey,
-    alt: event.altKey,
-    meta: event.metaKey,
-  });
+  const modifiersFromEvent = useCallback(
+    (
+      event: Pick<
+        PointerEvent<SVGSVGElement>,
+        'ctrlKey' | 'metaKey' | 'shiftKey' | 'altKey'
+      >,
+    ): GestureModifiers => ({
+      ctrl: event.ctrlKey,
+      shift: event.shiftKey,
+      alt: event.altKey,
+      meta: event.metaKey,
+      keys: getPointerKeys(),
+    }),
+    [getPointerKeys],
+  );
 
   useEffect(() => {
     const svg = svgRef.current;
@@ -113,18 +121,14 @@ export function useEditorPointerInput({
             ? bounds.height
             : 1;
       event.preventDefault();
+      onPointerInputUsed();
       onIntent({
         type: 'pointer-wheel',
         area,
         point,
         deltaX: event.deltaX * multiplierX,
         deltaY: event.deltaY * multiplierY,
-        modifiers: {
-          ctrl: event.ctrlKey,
-          shift: event.shiftKey,
-          alt: event.altKey,
-          meta: event.metaKey,
-        },
+        modifiers: modifiersFromEvent(event),
       });
     };
     const clearPointers = () => {
@@ -144,7 +148,7 @@ export function useEditorPointerInput({
       window.removeEventListener('blur', clearPointers);
       document.removeEventListener('visibilitychange', clearWhenHidden);
     };
-  }, [onIntent, scene, wheelLinePx]);
+  }, [modifiersFromEvent, onIntent, onPointerInputUsed, scene, wheelLinePx]);
 
   const clickCount = (event: {
     button: number;
@@ -208,6 +212,7 @@ export function useEditorPointerInput({
         });
       }
       event.currentTarget.setPointerCapture(event.pointerId);
+      onPointerInputUsed();
       onIntent({
         type: 'pointer-down',
         area,

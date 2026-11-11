@@ -55,6 +55,8 @@ export type TrackPanelProps = Readonly<{
   collapsedWidth: number;
   colorPickerRanges: ColorPickerRanges;
   pasteToSourceTrack: boolean;
+  getPointerKeys: () => readonly string[];
+  onPointerInputUsed: () => void;
   onIntent: (intent: EditorIntent) => void;
 }>;
 
@@ -66,6 +68,8 @@ export function TrackPanel({
   collapsedWidth,
   colorPickerRanges,
   pasteToSourceTrack,
+  getPointerKeys,
+  onPointerInputUsed,
   onIntent,
 }: TrackPanelProps) {
   const [collapsed, setCollapsed] = useState(false);
@@ -203,6 +207,7 @@ export function TrackPanel({
         shift: event.shiftKey,
         alt: event.altKey,
         meta: event.metaKey,
+        keys: getPointerKeys(),
       });
     }
 
@@ -267,6 +272,7 @@ export function TrackPanel({
           releasedPointer.current = null;
         }
         event.currentTarget.setPointerCapture(event.pointerId);
+        onPointerInputUsed();
         onIntent({
           type: 'track-pointer-down',
           trackId: row.id,
@@ -336,6 +342,7 @@ export function TrackPanel({
       className={`track-panel${collapsed ? ' track-panel--collapsed' : ''}`}
       style={{ width: collapsed ? collapsedWidth : width }}
       aria-label="トラック一覧"
+      onWheel={onPointerInputUsed}
     >
       <header className="track-panel-header">
         <div className="track-panel-header-main">

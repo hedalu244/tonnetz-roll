@@ -1,6 +1,7 @@
 import {
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   useSyncExternalStore,
@@ -31,6 +32,7 @@ import { KeymapDialog } from './KeymapDialog';
 import { MouseSettingsDialog } from './MouseSettingsDialog';
 import { SNAP_VALUE_OPTIONS } from './snapValueOptions';
 import type { Keymap, MousePreferences } from '../application/config';
+import { pointerBindingKeys as getPointerBindingKeys } from '../application/config';
 
 const majorScales = SCALE_OPTIONS.filter(({ mode }) => mode === 'major');
 const minorScales = SCALE_OPTIONS.filter(({ mode }) => mode === 'minor');
@@ -89,6 +91,14 @@ export function App({
     String(snapshot.headMeter.numerator),
   );
   const onIntent = controller.dispatch;
+  const mouseBindingKeys = useMemo(
+    () =>
+      getPointerBindingKeys(
+        snapshot.mouse.bindings,
+        snapshot.mouse.gestureModifiers,
+      ),
+    [snapshot.mouse.bindings, snapshot.mouse.gestureModifiers],
+  );
 
   useLayoutEffect(() => {
     for (const [name, value] of Object.entries(
@@ -116,8 +126,9 @@ export function App({
     snapshot.headMeter.denominator,
   ]);
 
-  useShortcuts({
+  const { getPointerKeys, discardDeferredShortcuts } = useShortcuts({
     keymap: snapshot.keymap,
+    pointerBindingKeys: mouseBindingKeys,
     onIntent,
     gestureActive: snapshot.gestureActive,
   });
@@ -949,6 +960,8 @@ export function App({
           collapsedWidth={viewConfig.trackPanelCollapsedWidthPx}
           colorPickerRanges={appearanceUiRanges}
           pasteToSourceTrack={snapshot.editor.session.pasteToSourceTrack}
+          getPointerKeys={getPointerKeys}
+          onPointerInputUsed={discardDeferredShortcuts}
           onIntent={onIntent}
         />
         <div className="editor-frame" ref={ref}>
@@ -957,6 +970,8 @@ export function App({
             contextMenu={snapshot.contextMenu}
             gestureActive={snapshot.gestureActive}
             wheelLinePx={wheelLinePx}
+            getPointerKeys={getPointerKeys}
+            onPointerInputUsed={discardDeferredShortcuts}
             onIntent={onIntent}
             selectionCount={snapshot.editor.session.selection.length}
             canPaste={snapshot.canPaste}

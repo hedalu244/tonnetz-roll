@@ -14,6 +14,8 @@ export type EditorViewProps = Readonly<{
   contextMenu: AppSnapshot['contextMenu'];
   gestureActive: boolean;
   wheelLinePx: number;
+  getPointerKeys: () => readonly string[];
+  onPointerInputUsed: () => void;
   onIntent: (intent: EditorIntent) => void;
   selectionCount: number;
   canPaste: boolean;
@@ -749,6 +751,8 @@ export const EditorView = memo(function EditorView({
   contextMenu: editorContextMenu,
   gestureActive,
   wheelLinePx,
+  getPointerKeys,
+  onPointerInputUsed,
   onIntent,
   selectionCount,
   canPaste,
@@ -760,6 +764,8 @@ export const EditorView = memo(function EditorView({
       contextMenu: editorContextMenu,
       gestureActive,
       wheelLinePx,
+      getPointerKeys,
+      onPointerInputUsed,
       onIntent,
     });
 
