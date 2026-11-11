@@ -1047,6 +1047,118 @@ test('fits both pages at 1280px, 720px, and 480px', async ({ page }) => {
   ).toBe(true);
 });
 
+test('keeps mouse settings text at least 12px and fits the assignment page', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto('/');
+  await page.getByTestId('mouse-settings-open').click();
+  const dialog = page.getByRole('dialog', { name: 'マウス操作' });
+  const tableButton = dialog
+    .locator('.mouse-binding-table .mouse-binding-row-actions button')
+    .first();
+  const pressButtons = dialog.locator('.mouse-binding-press-group button');
+  const buttonSize = async (button: Locator) =>
+    button.evaluate((element) => {
+      const style = getComputedStyle(element);
+      const bounds = element.getBoundingClientRect();
+      return {
+        fontSize: style.fontSize,
+        padding: style.padding,
+        width: bounds.width,
+        height: bounds.height,
+      };
+    });
+  await expect(pressButtons).toHaveCount(3);
+  const tableButtonSize = await buttonSize(tableButton);
+  for (const pressButton of await pressButtons.all())
+    expect(await buttonSize(pressButton)).toEqual(tableButtonSize);
+
+  const expectBindingCellsFit = async () => {
+    const overflowingCells = await dialog
+      .locator('.mouse-binding-table')
+      .evaluateAll((tables) =>
+        tables.flatMap((table) =>
+          Array.from(
+            table.querySelectorAll<HTMLElement>(
+              'th[scope="rowgroup"], .mouse-binding-input-cell',
+            ),
+          )
+            .filter((cell) => cell.scrollWidth > cell.clientWidth)
+            .map((cell) => ({
+              className: cell.getAttribute('class') ?? '',
+              text: cell.textContent?.trim() ?? '',
+              scrollWidth: cell.scrollWidth,
+              clientWidth: cell.clientWidth,
+            })),
+        ),
+      );
+    expect(overflowingCells).toEqual([]);
+  };
+
+  const expectReadableText = async (container: Locator) => {
+    const smallText = await container.evaluate((element) =>
+      Array.from(element.querySelectorAll('*'))
+        .filter((descendant) => {
+          const style = getComputedStyle(descendant);
+          const bounds = descendant.getBoundingClientRect();
+          return (
+            descendant.textContent?.trim() !== '' &&
+            style.display !== 'none' &&
+            style.visibility !== 'hidden' &&
+            bounds.width > 0 &&
+            bounds.height > 0 &&
+            !descendant.closest('.visually-hidden')
+          );
+        })
+        .map((descendant) => ({
+          element: descendant.tagName.toLowerCase(),
+          className:
+            typeof descendant.className === 'string'
+              ? descendant.className
+              : (descendant.getAttribute('class') ?? ''),
+          text: descendant.textContent?.trim().slice(0, 48) ?? '',
+          fontSize: Number.parseFloat(getComputedStyle(descendant).fontSize),
+        }))
+        .filter(({ fontSize }) => fontSize < 12),
+    );
+    expect(smallText).toEqual([]);
+  };
+
+  await expectReadableText(dialog);
+  await expectBindingCellsFit();
+  for (const width of [720, 480]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expectBindingCellsFit();
+    await expect
+      .poll(() =>
+        dialog.evaluate(
+          (element) => element.scrollWidth <= element.clientWidth,
+        ),
+      )
+      .toBe(true);
+    await expect
+      .poll(() =>
+        dialog
+          .locator('.mouse-settings-content')
+          .evaluate((element) => element.scrollWidth <= element.clientWidth),
+      )
+      .toBe(true);
+  }
+
+  await page.setViewportSize({ width: 1280, height: 900 });
+  for (const tab of ['編集動作', '視点操作']) {
+    await dialog.getByRole('tab', { name: tab }).click();
+    await expectReadableText(dialog);
+  }
+
+  await dialog.getByRole('tab', { name: '割当' }).click();
+  await dialog
+    .getByRole('button', { name: 'ノート入力の左クリックを編集' })
+    .click();
+  await expectReadableText(page.getByRole('dialog', { name: 'ノート入力' }));
+});
+
 test('shows, edits, and adds exact start bindings', async ({ page }) => {
   await page.goto('/');
   await page.getByTestId('mouse-settings-open').click();
@@ -2988,7 +3100,11 @@ test('supports keyboard operation setup and returns focus after cancellation', a
   const triggerKind = candidate.getByLabel('入力の種類');
   const button = candidate.getByLabel('ボタン');
   const capture = candidate.getByRole('group', { name: '入力を取る' });
-  const clearKey = candidate.getByRole('button', { name: 'なし', exact: true });
+  const clearKey = candidate.getByRole('button', {
+    name: 'キーを外す',
+    exact: true,
+  });
+  await expect(clearKey).toBeDisabled();
   const exact = candidate.getByRole('checkbox', { name: '完全一致' });
   const addCandidate = candidate.getByRole('button', {
     name: '追加',
@@ -3000,6 +3116,7 @@ test('supports keyboard operation setup and returns focus after cancellation', a
   await expect(candidate.locator('.mouse-binding-key-field output')).toHaveText(
     'Alt',
   );
+  await expect(clearKey).toBeEnabled();
   await page.keyboard.press('Tab');
   await expect(triggerKind).toBeFocused();
   await page.keyboard.press('Home');
@@ -4190,10 +4307,16 @@ test('captures a helper key without capturing mouse input', async ({
   const dialog = page.getByRole('dialog', { name: 'マウス操作' });
   await dialog.getByRole('button', { name: '補助割当に効果を追加' }).click();
   const editor = page.getByRole('dialog', { name: '効果を追加' });
+  const clearKey = editor.getByRole('button', {
+    name: 'キーを外す',
+    exact: true,
+  });
   await editor.getByLabel('効果').selectOption({ label: '複製' });
+  await expect(clearKey).toBeDisabled();
   await captureKeys(page, editor, ['r']);
   const keyValue = editor.locator('.mouse-binding-key-field output');
   await expect(keyValue).toHaveText('R');
+  await expect(clearKey).toBeEnabled();
   await page.screenshot({ path: 'test-results/mouse-capture-helper.png' });
 
   const capture = editor.getByRole('group', { name: '入力を取る' });
@@ -4204,8 +4327,9 @@ test('captures a helper key without capturing mouse input', async ({
     bounds.y + bounds.height / 2,
   );
   await expect(keyValue).toHaveText('R');
-  await editor.getByRole('button', { name: 'なし', exact: true }).click();
+  await clearKey.click();
   await expect(keyValue).toHaveText('なし');
+  await expect(clearKey).toBeDisabled();
   await expect(
     editor.getByRole('button', { name: '追加', exact: true }),
   ).toBeDisabled();

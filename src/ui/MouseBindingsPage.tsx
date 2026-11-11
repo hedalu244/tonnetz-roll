@@ -1079,8 +1079,13 @@ function BindingKeyField({
       <output>
         {modifierLabel(modifiers, keyValue === undefined ? [] : [keyValue])}
       </output>
-      <button type="button" onClick={onClear}>
-        なし
+      <button
+        type="button"
+        aria-label="キーを外す"
+        disabled={modifiers.length === 0 && keyValue === undefined}
+        onClick={onClear}
+      >
+        外す
       </button>
     </fieldset>
   );
