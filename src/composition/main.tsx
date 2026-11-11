@@ -127,6 +127,7 @@ async function startApplication(): Promise<void> {
         themePresets={themePresets}
         appearanceUiRanges={DEFAULT_APPEARANCE_UI_RANGES}
         meterDenominators={DEFAULT_METER_DENOMINATORS}
+        dragThresholdPx={interaction.dragThresholdPx}
         defaultKeymap={createDefaultKeymap()}
         defaultMouse={createDefaultMousePreferences()}
         defaultClickLengths={createDefaultClickLengthVariants()}

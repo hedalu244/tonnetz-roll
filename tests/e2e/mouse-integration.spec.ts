@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { createDefaultAppConfig } from '../../src/composition/defaults';
 import type { MousePreferences } from '../../src/application/config';
 import { smfBytes, smfEvent, smfTrack } from '../fixtures/smf';
@@ -6,6 +6,16 @@ import {
   expectSavedMousePreferencesAccepted,
   installSavedMousePreferences,
 } from './mouse-preferences';
+
+async function captureKeys(
+  page: Page,
+  dialog: Locator,
+  keys: readonly string[],
+): Promise<void> {
+  await dialog.getByRole('group', { name: '入力を取る' }).focus();
+  for (const key of keys) await page.keyboard.down(key);
+  for (const key of [...keys].reverse()) await page.keyboard.up(key);
+}
 
 async function openMidi(
   page: Page,
@@ -226,7 +236,7 @@ test('applies mouse dialog settings to editing and keeps them after reload', asy
   await candidate.getByLabel('操作').selectOption({ label: 'パン（時間）' });
   await candidate.getByLabel('ボタン').selectOption('left');
   await candidate.getByRole('checkbox', { name: 'ピアノロールの空白' }).check();
-  await candidate.getByRole('checkbox', { name: 'Alt' }).check();
+  await captureKeys(page, candidate, ['Alt']);
   await expect(
     candidate.getByRole('button', { name: '追加', exact: true }),
   ).toBeEnabled();
@@ -441,7 +451,7 @@ test('moves the view and zoom by the edited places with real drag gestures', asy
     .getByRole('button', { name: 'パン（時間と音高）の中ドラッグを編集' })
     .click();
   let editor = page.getByRole('dialog', { name: 'パン（時間と音高）' });
-  await editor.getByRole('checkbox', { name: 'Shift' }).check();
+  await captureKeys(page, editor, ['Shift']);
   await editor.getByRole('button', { name: '変更', exact: true }).click();
   await expect
     .poll(async () => {
@@ -645,7 +655,7 @@ test('moves the view and zoom by the edited places with real drag gestures', asy
   await editor.getByLabel('操作').selectOption({ label: 'ズーム（時間）' });
   await editor.getByLabel('入力の種類').selectOption('drag');
   await editor.getByLabel('ボタン').selectOption('middle');
-  await editor.getByRole('checkbox', { name: 'Shift' }).check();
+  await captureKeys(page, editor, ['Shift']);
   await editor.getByRole('checkbox', { name: 'ノート本体' }).check();
   await editor.getByRole('button', { name: '追加', exact: true }).click();
   await expect
@@ -1111,7 +1121,7 @@ test('requires Shift with Alt to turn snap off during note input', async ({
     .getByRole('button', { name: '一時スナップ: OFFのAltを編集' })
     .click();
   const editor = page.getByRole('dialog', { name: '一時スナップ: OFF' });
-  await editor.getByRole('checkbox', { name: 'Shift' }).check();
+  await captureKeys(page, editor, ['Alt', 'Shift']);
   await editor.getByRole('button', { name: '変更', exact: true }).click();
   await expect
     .poll(async () => {

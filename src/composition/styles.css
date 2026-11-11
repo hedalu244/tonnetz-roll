@@ -893,9 +893,50 @@ dialog h2 {
   margin-top: 7px;
 }
 
-.mouse-binding-modifiers {
+.mouse-binding-input-capture-field {
+  display: grid;
+  width: 100%;
+  gap: 4px;
+}
+
+.mouse-binding-input-capture {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: 72px;
+  padding: 10px 16px;
+  border: 1px dashed var(--color-grid-line);
+  border-radius: 4px;
+  cursor: crosshair;
+  text-align: center;
+  user-select: none;
+}
+
+.mouse-binding-input-capture--key {
+  min-height: 40px;
+  cursor: text;
+}
+
+.mouse-binding-input-capture:focus-visible {
+  outline: 2px solid var(--color-selection-outline);
+  outline-offset: 2px;
+}
+
+.mouse-binding-input-capture[aria-invalid='true'] {
+  border-color: var(--color-warning);
+}
+
+.mouse-binding-input-capture-field > [role='status'] {
+  margin: 0;
+}
+
+.mouse-binding-key-field {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 8px;
   min-width: 0;
   margin: 0;
@@ -903,18 +944,15 @@ dialog h2 {
   border: 0;
 }
 
-.mouse-binding-modifiers legend {
+.mouse-binding-key-field legend {
   margin: 0 8px 0 0;
   padding: 0;
 }
 
-.mouse-binding-modifiers label {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
+.mouse-binding-key-field output {
+  min-width: 3em;
 }
 
-.mouse-binding-modifiers input,
 .mouse-binding-conflict-row input {
   margin: 0;
 }

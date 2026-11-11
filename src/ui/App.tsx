@@ -47,6 +47,7 @@ export type AppProps = Readonly<{
   themePresets: ThemePresets;
   appearanceUiRanges: AppearanceUiRanges;
   meterDenominators: readonly number[];
+  dragThresholdPx: number;
   defaultKeymap: Keymap;
   defaultMouse: MousePreferences;
   defaultClickLengths: PointerClickLengthVariants;
@@ -62,6 +63,7 @@ export function App({
   themePresets,
   appearanceUiRanges,
   meterDenominators,
+  dragThresholdPx,
   defaultKeymap,
   defaultMouse,
   defaultClickLengths,
@@ -947,6 +949,7 @@ export function App({
         }
         defaultMouse={defaultMouse}
         defaultClickLengths={defaultClickLengths}
+        dragThresholdPx={dragThresholdPx}
         gestureActive={snapshot.gestureActive}
         onIntent={onIntent}
         onClose={() => setMouseDialogOpen(false)}
