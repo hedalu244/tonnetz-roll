@@ -258,7 +258,12 @@ export function createTrackPointer(
       buttons: intent.buttons,
       point: Object.freeze({ ...intent.point }),
       lastPoint: Object.freeze({ ...intent.point }),
-      modifiers: Object.freeze({ ...intent.modifiers }),
+      modifiers: Object.freeze({
+        ...intent.modifiers,
+        ...(intent.modifiers.keys === undefined
+          ? {}
+          : { keys: Object.freeze([...intent.modifiers.keys]) }),
+      }),
       mouse,
       click: resolve(
         mouse,

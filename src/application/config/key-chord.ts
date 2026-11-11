@@ -21,6 +21,31 @@ const MODIFIER_KEYS = new Set([
 ]);
 const UNASSIGNABLE_KEYS = new Set(['dead', 'process', 'unidentified']);
 
+function normalizeKeyName(key: string): Result<string, ConfigIssue> {
+  if (typeof key !== 'string')
+    return err(issue('keymap', 'InvalidValue', 'キーの組み合わせが不正です。'));
+
+  const normalizedKey = key === ' ' ? 'Space' : key;
+  if (
+    normalizedKey.length === 0 ||
+    MODIFIER_KEYS.has(normalizedKey.toLowerCase()) ||
+    UNASSIGNABLE_KEYS.has(normalizedKey.toLowerCase())
+  )
+    return err(issue('keymap', 'InvalidValue', 'キーの組み合わせが不正です。'));
+
+  return ok(normalizedKey);
+}
+
+export function normalizeBindingKey(key: string): Result<string, ConfigIssue> {
+  const normalizedKey = normalizeKeyName(key);
+  if (!normalizedKey.ok) return normalizedKey;
+  return ok(
+    normalizedKey.value.length === 1
+      ? normalizedKey.value.toLowerCase()
+      : normalizedKey.value,
+  );
+}
+
 export function normalizeKeyChord(
   chord: KeyChord,
 ): Result<KeyChord, ConfigIssue> {
@@ -34,15 +59,12 @@ export function normalizeKeyChord(
   )
     return err(issue('keymap', 'InvalidValue', 'キーの組み合わせが不正です。'));
 
-  const normalizedKey = key === ' ' ? 'Space' : key;
-  if (
-    normalizedKey.length === 0 ||
-    MODIFIER_KEYS.has(normalizedKey.toLowerCase()) ||
-    UNASSIGNABLE_KEYS.has(normalizedKey.toLowerCase())
-  )
-    return err(issue('keymap', 'InvalidValue', 'キーの組み合わせが不正です。'));
+  const normalizedKey = normalizeKeyName(key);
+  if (!normalizedKey.ok) return normalizedKey;
 
-  return ok(Object.freeze({ key: normalizedKey, ctrl, shift, alt, meta }));
+  return ok(
+    Object.freeze({ key: normalizedKey.value, ctrl, shift, alt, meta }),
+  );
 }
 
 export function sameKeyChord(left: KeyChord, right: KeyChord): boolean {

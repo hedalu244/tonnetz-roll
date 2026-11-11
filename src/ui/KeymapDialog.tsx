@@ -4,6 +4,7 @@ import type { KeyChord, Keymap, ShortcutCommand } from '../application/config';
 import { normalizeKeyChord, sameKeyChord } from '../application/config';
 import type { EditorIntent } from '../application/interaction';
 import { SHORTCUT_COMMANDS } from './shortcutCommands';
+import { displayBindingKey } from './keyLabel';
 
 type Props = Readonly<{
   open: boolean;
@@ -33,15 +34,13 @@ type Operation =
   | Readonly<{ type: 'restore-all' }>;
 type CapturePhase = 'idle' | 'wait-start' | 'collect' | 'paused';
 const commands = Object.keys(SHORTCUT_COMMANDS) as ShortcutCommand[];
-const displayKey = (key: string) =>
-  /^[a-z]$/i.test(key) ? key.toUpperCase() : key;
 const keyLabel = (chord: KeyChord) =>
   [
     chord.ctrl && 'Ctrl',
     chord.alt && 'Alt',
     chord.shift && 'Shift',
     chord.meta && 'Meta',
-    chord.key === ' ' ? 'Space' : displayKey(chord.key),
+    displayBindingKey(chord.key),
   ]
     .filter(Boolean)
     .join('+');

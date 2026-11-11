@@ -6,6 +6,7 @@ import {
   isAllowedPointerBinding,
   normalizeGestureModifierBindings,
   normalizePointerBindings,
+  pointerBindingKeys,
 } from '../../src/application/config';
 import type {
   GestureModifierBinding,
@@ -530,6 +531,61 @@ describe('C10 mouse binding inspection', () => {
           scope === 'input' && gestureModifiers.join(',') === '0,1',
       ),
     ).toBe(true);
+  });
+
+  test('enumerates single-key and two-key states for conflicts and shortcut keys', () => {
+    const keyedClick: PointerBinding = {
+      ...pointer({ kind: 'click', button: 'left' }, { kind: 'menu' }),
+      key: 'R',
+    };
+    const sameInputDifferentAction: PointerBinding = {
+      ...keyedClick,
+      key: 'r',
+      action: { kind: 'clear-selection' },
+    };
+    const sameKeyConflict = inspect(
+      deepFreeze([keyedClick, sameInputDifferentAction]),
+    ).conflicts.filter((conflict) => conflict.kind === 'start');
+    expect(sameKeyConflict.length).toBeGreaterThan(0);
+    expect(
+      sameKeyConflict.every(({ modifiers }) => modifiers.keys?.[0] === 'r'),
+    ).toBe(true);
+
+    const unusedKey = inspect(
+      deepFreeze([
+        pointer({ kind: 'click', button: 'left' }, { kind: 'menu' }),
+        { ...keyedClick, action: { kind: 'clear-selection' } },
+      ] satisfies readonly PointerBinding[]),
+    );
+    expect(unusedKey.conflicts).toEqual([]);
+
+    const clickInput: PointerBinding = {
+      contexts: ['roll-empty'],
+      trigger: { kind: 'click', button: 'left' },
+      modifiers: [],
+      key: 'r',
+      action: { kind: 'input-note' },
+    };
+    const doubleCommand: PointerBinding = {
+      ...clickInput,
+      trigger: { kind: 'double-click', button: 'left' },
+      key: 'S',
+      action: { kind: 'command', command: 'duplicate' },
+    };
+    const clickDoubleConflicts = inspect(
+      deepFreeze([clickInput, doubleCommand]),
+    ).conflicts.filter((conflict) => conflict.kind === 'click-double-click');
+    expect(
+      clickDoubleConflicts.some(
+        (conflict) =>
+          conflict.kind === 'click-double-click' &&
+          conflict.modifiers.keys?.join(',') === 'r,s',
+      ),
+    ).toBe(true);
+    expect(pointerBindingKeys([clickInput, doubleCommand], [])).toEqual([
+      'r',
+      's',
+    ]);
   });
 
   test('normalizes each assignment without changing row count or order', () => {

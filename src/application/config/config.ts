@@ -159,6 +159,7 @@ export type PointerBinding = Readonly<{
   contexts: readonly PointerContext[];
   trigger: PointerTrigger;
   modifiers: readonly ModifierKey[];
+  key?: string;
   exact?: boolean;
   action: PointerAction;
 }>;
@@ -178,6 +179,7 @@ export type GestureModifierEffect =
 export type GestureModifierBinding = Readonly<{
   scopes: readonly GestureModifierScope[];
   modifiers: readonly ModifierKey[];
+  key?: string;
   effect: GestureModifierEffect;
 }>;
 export type PointerClickLength =

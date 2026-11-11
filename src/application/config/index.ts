@@ -72,7 +72,11 @@ export type {
   PitchClassPresetParams,
 } from './appearance-presets';
 export { applyConfigPatch, resolveConfig } from './resolve';
-export { normalizeKeyChord, sameKeyChord } from './key-chord';
+export {
+  normalizeBindingKey,
+  normalizeKeyChord,
+  sameKeyChord,
+} from './key-chord';
 export {
   normalizePointerBindings,
   normalizeGestureModifierBindings,
@@ -81,6 +85,7 @@ export {
   isAllowedPointerBinding,
   isAllowedGestureModifierBinding,
   inspectMouseBindings,
+  pointerBindingKeys,
 } from './mouse-resolution';
 export type {
   PointerBindingInput,

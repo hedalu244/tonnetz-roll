@@ -6,7 +6,10 @@ import {
 } from '../../src/application/config';
 import { resolveGestureOptions } from '../../src/application/config';
 import type { ConfigPatch } from '../../src/application/config';
-import type { PointerBinding } from '../../src/application/config';
+import type {
+  GestureModifierBinding,
+  PointerBinding,
+} from '../../src/application/config';
 import {
   createDefaultAppConfig,
   DEFAULT_NOTE_EDGE_HANDLE_PX,
@@ -1084,5 +1087,77 @@ describe('C10 mouse configuration', () => {
     expect(
       applyConfigPatch(defaults, deepFreeze({ mouse: { bindings } })).ok,
     ).toBe(false);
+  });
+
+  test('normalizes and accepts key-only assignments while rejecting unusable keys', () => {
+    const defaults = deepFreeze(createDefaultAppConfig());
+    const bindings: PointerBinding[] = [
+      {
+        contexts: ['roll-empty'],
+        trigger: { kind: 'click', button: 'left' },
+        modifiers: [],
+        key: 'R',
+        action: { kind: 'clear-selection' },
+      },
+      {
+        contexts: ['roll-empty'],
+        trigger: { kind: 'click', button: 'left' },
+        modifiers: [],
+        key: 's',
+        action: { kind: 'clear-selection' },
+      },
+    ];
+    const gestureModifiers: GestureModifierBinding[] = [
+      {
+        scopes: ['move'],
+        modifiers: [],
+        key: 'R',
+        effect: { kind: 'duplicate' },
+      },
+    ];
+    const patched = applyConfigPatch(
+      defaults,
+      deepFreeze({ mouse: { bindings, gestureModifiers } }),
+    );
+    expect(patched.ok).toBe(true);
+    if (patched.ok) {
+      expect(patched.value.mouse.bindings.map(({ key }) => key)).toEqual([
+        'r',
+        's',
+      ]);
+      expect(patched.value.mouse.gestureModifiers).toMatchObject([
+        { modifiers: [], key: 'r', effect: { kind: 'duplicate' } },
+      ]);
+    }
+
+    const noGestureKey: GestureModifierBinding = {
+      scopes: gestureModifiers[0]!.scopes,
+      modifiers: gestureModifiers[0]!.modifiers,
+      effect: gestureModifiers[0]!.effect,
+    };
+    expect(
+      applyConfigPatch(
+        defaults,
+        deepFreeze({ mouse: { bindings, gestureModifiers: [noGestureKey] } }),
+      ).ok,
+    ).toBe(false);
+
+    const invalidBinding = { ...bindings[0]!, key: 'Shift' };
+    const invalidPatch = applyConfigPatch(
+      defaults,
+      deepFreeze({ mouse: { bindings: [invalidBinding] } }),
+    );
+    expect(invalidPatch).toMatchObject({
+      ok: false,
+      error: [{ code: 'InvalidValue' }],
+    });
+    const invalidSaved = resolveConfig(
+      defaults,
+      deepFreeze({ version: 0, mouse: { bindings: [invalidBinding] } }),
+    );
+    expect(invalidSaved.config.mouse.bindings).toBe(defaults.mouse.bindings);
+    expect(invalidSaved.diagnostics).toContainEqual(
+      expect.objectContaining({ code: 'InvalidValue' }),
+    );
   });
 });

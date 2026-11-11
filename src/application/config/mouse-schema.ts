@@ -1,6 +1,8 @@
 import { z } from 'zod';
+import { normalizeBindingKey } from './key-chord';
 
 const modifier = z.enum(['ctrl', 'shift', 'alt', 'meta']);
+const bindingKey = z.string().refine((key) => normalizeBindingKey(key).ok);
 const context = z.enum([
   'roll-empty',
   'note-body',
@@ -145,6 +147,7 @@ const binding = z
     contexts: z.array(context).min(1),
     trigger,
     modifiers: z.array(modifier),
+    key: bindingKey.optional(),
     exact: z.boolean().optional(),
     action,
   })
@@ -172,7 +175,8 @@ const gestureBinding = z
     scopes: z
       .array(z.enum(['input', 'move', 'resize', 'marquee', 'time-range']))
       .min(1),
-    modifiers: z.array(modifier).min(1),
+    modifiers: z.array(modifier),
+    key: bindingKey.optional(),
     effect,
   })
   .strict();

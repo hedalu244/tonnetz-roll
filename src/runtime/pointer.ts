@@ -202,11 +202,13 @@ function gestureOptions(
   modifiers: PointerModifiers,
   snapEnabled: boolean,
   consumedModifiers: readonly ('ctrl' | 'shift' | 'alt' | 'meta')[] = [],
+  consumedKeys: readonly string[] = [],
 ): GestureOptions {
   const result = resolveGestureOptions(mouse.gestureModifiers, {
     scope,
     modifiers,
     consumedModifiers,
+    consumedKeys,
     snapEnabled,
     baseAxis: mouse.editing.moveAxis,
     baseSelectionOperation: 'replace',
@@ -342,6 +344,7 @@ export function createPointer(
   let autoScroll: AutoScrollState | null = null;
   let gestureMouse: MousePreferences | null = null;
   let consumedModifiers: readonly ModifierKey[] = Object.freeze([]);
+  let consumedKeys: readonly string[] = Object.freeze([]);
   let gestureSnapEnabled = false;
   let pointerPress: PointerPress | null = null;
   let releasedPress: PointerPress | null = null;
@@ -596,6 +599,7 @@ export function createPointer(
           input.modifiers,
           snap,
           consumedModifiers,
+          consumedKeys,
         );
         transition = reduceGesture(previous, {
           type: input.type,
@@ -614,6 +618,7 @@ export function createPointer(
       stopAutoScroll();
       gestureMouse = null;
       consumedModifiers = Object.freeze([]);
+      consumedKeys = Object.freeze([]);
       gestureSnapEnabled = false;
     }
     dependencies.handleAudition(transition.audition);
@@ -682,6 +687,8 @@ export function createPointer(
     previousClick = null;
     dragZoom = null;
     dragPan = null;
+    consumedModifiers = Object.freeze([]);
+    consumedKeys = Object.freeze([]);
     resetVelocityWheel();
   }
 
@@ -822,6 +829,7 @@ export function createPointer(
     mousePreferences: MousePreferences,
     options: GestureOptions,
     consumed: readonly ModifierKey[] = Object.freeze([]),
+    consumedKeyValues: readonly string[] = Object.freeze([]),
     pitchTracking: NoteInputStart['pitchTracking'] = null,
   ): void {
     const snap = snapPolicy('nearest');
@@ -871,6 +879,7 @@ export function createPointer(
 
     gestureMouse = mousePreferences;
     consumedModifiers = consumed;
+    consumedKeys = consumedKeyValues;
     gestureSnapEnabled = context.editor.session.snapEnabled;
     const transition = reduceGesture(context.state.gesture, {
       type: 'begin',
@@ -986,7 +995,12 @@ export function createPointer(
       context: contextTarget,
       selection: Object.freeze([...context.editor.session.selection]),
       mouse,
-      modifiers: Object.freeze({ ...intent.modifiers }),
+      modifiers: Object.freeze({
+        ...intent.modifiers,
+        ...(intent.modifiers.keys === undefined
+          ? {}
+          : { keys: Object.freeze([...intent.modifiers.keys]) }),
+      }),
       click:
         clickResult.ok && clickResult.value !== null ? clickResult.value : null,
       drag:
@@ -1240,6 +1254,7 @@ export function createPointer(
     if (copyIds === null) return;
     gestureMouse = mousePreferences;
     consumedModifiers = press.drag?.consumedModifiers ?? Object.freeze([]);
+    consumedKeys = press.drag?.consumedKeys ?? Object.freeze([]);
     gestureSnapEnabled = context.editor.session.snapEnabled;
     const gestureContext: NoteEditStart = Object.freeze({
       kind,
@@ -1273,6 +1288,7 @@ export function createPointer(
         intent.modifiers,
         context.editor.session.snapEnabled,
         consumedModifiers,
+        consumedKeys,
       ),
     });
     const transition = reduceGesture(context.state.gesture, {
@@ -1378,6 +1394,7 @@ export function createPointer(
       press.modifiers,
       context.editor.session.snapEnabled,
       binding.consumedModifiers,
+      binding.consumedKeys,
     );
     if (hit.kind === 'tonnetz-node') {
       pitch = {
@@ -1436,6 +1453,7 @@ export function createPointer(
       press.mouse,
       input.options,
       binding.consumedModifiers,
+      binding.consumedKeys,
       input.pitchTracking,
     );
     if (
@@ -1737,6 +1755,7 @@ export function createPointer(
     const mousePreferences = press.mouse;
     gestureMouse = mousePreferences;
     consumedModifiers = press.drag?.consumedModifiers ?? Object.freeze([]);
+    consumedKeys = press.drag?.consumedKeys ?? Object.freeze([]);
     gestureSnapEnabled = context.editor.session.snapEnabled;
     const extent = scrollExtents(
       context.editor.session.viewport,
@@ -1779,6 +1798,7 @@ export function createPointer(
           press.modifiers,
           context.editor.session.snapEnabled,
           consumedModifiers,
+          consumedKeys,
         ),
       },
     }).state;
@@ -1799,6 +1819,7 @@ export function createPointer(
     const mousePreferences = press.mouse;
     gestureMouse = mousePreferences;
     consumedModifiers = press.drag?.consumedModifiers ?? Object.freeze([]);
+    consumedKeys = press.drag?.consumedKeys ?? Object.freeze([]);
     gestureSnapEnabled = context.editor.session.snapEnabled;
     const visibleBounds = scene.geometry.layout.roll;
     const viewport = context.editor.session.viewport;
@@ -1845,6 +1866,7 @@ export function createPointer(
         press.modifiers,
         context.editor.session.snapEnabled,
         consumedModifiers,
+        consumedKeys,
       ),
     });
     context.state.gesture = reduceGesture(context.state.gesture, {
@@ -1998,6 +2020,7 @@ export function createPointer(
       press.mouse,
       input.options,
       binding.consumedModifiers,
+      binding.consumedKeys,
       input.pitchTracking,
     );
     applyGestureInput({
@@ -2144,8 +2167,10 @@ export function createPointer(
             pointerPress.dragged &&
             press.click?.action.kind === 'input-note' &&
             press.drag?.action.kind === 'input-note'
-          )
+          ) {
             consumedModifiers = press.drag.consumedModifiers;
+            consumedKeys = press.drag.consumedKeys;
+          }
           pointerPress = switchToDragCandidate(pointerPress, intent.point);
           if (pointerPress.dragCandidate && !pointerPress.dragged) {
             if (context.state.gesture.status === 'active')
@@ -2187,13 +2212,17 @@ export function createPointer(
           pointerPress.dragged &&
           press.click?.action.kind === 'input-note' &&
           press.drag?.action.kind === 'input-note'
-        )
+        ) {
           consumedModifiers = press.drag.consumedModifiers;
+          consumedKeys = press.drag.consumedKeys;
+        }
         pointerPress = switchToDragCandidate(pointerPress, intent.point);
         if (dragZoom?.pointerId === intent.pointerId) {
           if (pointerPress.dragged)
             consumedModifiers =
               pointerPress.drag?.consumedModifiers ?? Object.freeze([]);
+          if (pointerPress.dragged)
+            consumedKeys = pointerPress.drag?.consumedKeys ?? Object.freeze([]);
           if (
             pointerPress.dragged &&
             context.state.gesture.status === 'active' &&
@@ -2282,8 +2311,10 @@ export function createPointer(
         released?.dragged &&
         released.click?.action.kind === 'input-note' &&
         released.drag?.action.kind === 'input-note'
-      )
+      ) {
         consumedModifiers = released.drag.consumedModifiers;
+        consumedKeys = released.drag.consumedKeys;
+      }
       releasedPress = null;
       if (dragZoom?.pointerId === intent.pointerId) {
         if (

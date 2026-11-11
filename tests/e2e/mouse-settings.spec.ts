@@ -3898,3 +3898,87 @@ test('aligns start and helper columns and captures wide and narrow layouts', asy
   await scrollToHelperSection();
   await page.screenshot({ path: 'test-results/layout-helpers-720.png' });
 });
+
+test('accepts keyed assignments, displays them, and preserves a key while editing its place', async ({
+  page,
+}) => {
+  const keyedBinding: PointerBinding = {
+    contexts: ['roll-empty'],
+    trigger: { kind: 'click', button: 'left' },
+    modifiers: [],
+    key: ' ',
+    action: { kind: 'menu' },
+  };
+  const keyedGesture: MousePreferences['gestureModifiers'][number] = {
+    scopes: ['move'],
+    modifiers: [],
+    key: 'R',
+    effect: { kind: 'duplicate' },
+  };
+  await installSettings(page, {
+    ...defaults.mouse,
+    bindings: [...defaults.mouse.bindings, keyedBinding],
+    gestureModifiers: [...defaults.mouse.gestureModifiers, keyedGesture],
+  });
+  await page.goto('/');
+  await expectSavedMousePreferencesAccepted(page);
+  await page.getByTestId('mouse-settings-open').click();
+
+  const dialog = page.getByRole('dialog', { name: 'マウス操作' });
+  const surface = dialog.locator('.mouse-binding-table--surface');
+  const keyedRow = surface
+    .locator('tbody tr')
+    .filter({ hasText: 'Space+左クリック' });
+  await expect(keyedRow).toHaveCount(1);
+  await expect(
+    keyedRow.locator(
+      '.mouse-binding-input-cell > span:not(.mouse-binding-places-summary)',
+    ),
+  ).toHaveText('Space+左クリック');
+
+  const helperKey = dialog
+    .locator(
+      '.mouse-binding-table--gesture .mouse-binding-input-cell > span:not(.mouse-binding-places-summary)',
+    )
+    .filter({ hasText: /^R$/ });
+  await expect(helperKey).toHaveCount(1);
+  await expect(helperKey).toHaveText('R');
+
+  await keyedRow
+    .getByRole('button', { name: 'メニューのSpace+左クリックを編集' })
+    .click();
+  const editor = page.getByRole('dialog', { name: 'メニュー' });
+  await expect(editor.locator('.mouse-binding-original')).toContainText(
+    'Space+左クリック',
+  );
+  await editor
+    .getByRole('checkbox', { name: 'ノート本体', exact: true })
+    .check();
+  await editor
+    .getByRole('checkbox', { name: 'ピアノロールの空白', exact: true })
+    .uncheck();
+  await editor.getByRole('button', { name: '変更', exact: true }).click();
+
+  await expect
+    .poll(async () => {
+      const stored = await page.evaluate(() =>
+        JSON.parse(localStorage.getItem('tonnetz-roll.settings') ?? 'null'),
+      );
+      return stored?.mouse?.bindings.some(
+        (binding: PointerBinding) =>
+          binding.key === 'Space' &&
+          binding.contexts.length === 1 &&
+          binding.contexts[0] === 'note-body' &&
+          binding.trigger.kind === 'click' &&
+          binding.trigger.button === 'left' &&
+          binding.action.kind === 'menu',
+      );
+    })
+    .toBe(true);
+  await expect(
+    surface
+      .locator('tbody tr')
+      .filter({ hasText: 'Space+左クリック' })
+      .locator('td[data-context="note-body"]'),
+  ).toHaveAttribute('data-state', 'used');
+});

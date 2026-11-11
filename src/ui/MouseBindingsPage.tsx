@@ -28,6 +28,7 @@ import {
   type AssignmentTableRow,
 } from './AssignmentTable';
 import { SHORTCUT_COMMANDS } from './shortcutCommands';
+import { displayBindingKey } from './keyLabel';
 
 type Props = Readonly<{
   mouse: MousePreferences;
@@ -60,6 +61,7 @@ type CandidateOperation = Readonly<{
   sourceIndex: number | null;
   action: PointerAction | null;
   effect: GestureModifierEffect | null;
+  key?: string;
 }>;
 type DeleteOperation = Readonly<{
   kind: 'delete';
@@ -135,7 +137,8 @@ const sameGestureEffectModifiers = (
     JSON.stringify(normalizedLeft.effect) ===
       JSON.stringify(normalizedRight.effect) &&
     JSON.stringify(normalizedLeft.modifiers) ===
-      JSON.stringify(normalizedRight.modifiers)
+      JSON.stringify(normalizedRight.modifiers) &&
+    normalizedLeft.key === normalizedRight.key
   );
 };
 
@@ -341,18 +344,20 @@ const contextLabel = (context: PointerContext): string =>
   CONTEXTS.find((choice) => choice.value === context)?.label ?? context;
 const scopeLabel = (scope: GestureModifierScope): string =>
   SCOPES.find((choice) => choice.value === scope)?.label ?? scope;
-const modifierLabel = (modifiers: readonly ModifierKey[]): string => {
+const modifierLabel = (
+  modifiers: readonly ModifierKey[],
+  keys: readonly string[] = [],
+): string => {
   const values = [...new Set(modifiers)].sort(
     (left, right) => MODIFIER_ORDER[left] - MODIFIER_ORDER[right],
   );
-  return values.length
-    ? values
-        .map(
-          (modifier) =>
-            MODIFIERS.find(({ value }) => value === modifier)?.label,
-        )
-        .join('+')
-    : 'なし';
+  const labels = values.length
+    ? values.map(
+        (modifier) => MODIFIERS.find(({ value }) => value === modifier)?.label,
+      )
+    : [];
+  labels.push(...[...keys].sort().map(displayBindingKey));
+  return labels.length ? labels.join('+') : 'なし';
 };
 const pointerTriggerLabel = (trigger: PointerTrigger): string => {
   if (trigger.kind === 'wheel')
@@ -376,6 +381,7 @@ const pointerInputLabel = (binding: PointerBinding): string => {
       (modifier) =>
         MODIFIERS.find(({ value }) => value === modifier)?.label ?? modifier,
     );
+  if (binding.key !== undefined) modifiers.push(displayBindingKey(binding.key));
   const axis =
     binding.trigger.kind === 'drag' &&
     binding.action.kind === 'zoom' &&
@@ -434,6 +440,7 @@ const pointerInputActionKey = (binding: PointerBinding): string => {
   return JSON.stringify({
     trigger: normalized.trigger,
     modifiers: normalized.modifiers,
+    ...(normalized.key === undefined ? {} : { key: normalized.key }),
     ...(normalized.exact === true ? { exact: true } : {}),
     action: normalized.action,
   });
@@ -514,7 +521,7 @@ function gestureRemovalChoices(
       ({ value }) => value,
     );
     const removesAll = entry.binding.scopes.every((scope) => scopes.has(scope));
-    const assignment = `${gestureEffectLabel(entry.binding.effect)}の${modifierLabel(entry.binding.modifiers)}`;
+    const assignment = `${gestureEffectLabel(entry.binding.effect)}の${modifierLabel(entry.binding.modifiers, entry.binding.key === undefined ? [] : [entry.binding.key])}`;
     return [
       {
         sourceIndex,
@@ -631,13 +638,17 @@ const GESTURE_EFFECTS: readonly GestureModifierEffect[] = [
 function allowedGestureScopes(
   effect: GestureModifierEffect,
   modifiers: readonly ModifierKey[],
+  key?: string,
 ): readonly GestureModifierScope[] {
   const permissionModifiers =
-    modifiers.length > 0 ? modifiers : gesturePermissionProbeModifiers();
+    modifiers.length > 0 || key !== undefined
+      ? modifiers
+      : gesturePermissionProbeModifiers();
   return SCOPES.filter(({ value }) =>
     isAllowedGestureModifierBinding({
       scopes: [value],
       modifiers: permissionModifiers,
+      ...(key === undefined ? {} : { key }),
       effect,
     }),
   ).map(({ value }) => value);
@@ -690,7 +701,10 @@ function sortedPointerRows(bindings: readonly PointerBinding[]) {
         (a.action.kind === 'zoom' && a.action.inputAxis === 'y' ? 1 : 0) -
         (b.action.kind === 'zoom' && b.action.inputAxis === 'y' ? 1 : 0);
       if (axisOrder) return axisOrder;
-      const modifierCount = a.modifiers.length - b.modifiers.length;
+      const modifierCount =
+        a.modifiers.length +
+        (a.key === undefined ? 0 : 1) -
+        (b.modifiers.length + (b.key === undefined ? 0 : 1));
       if (modifierCount) return modifierCount;
       const modifiersA = [...a.modifiers].sort(
         (first, second) => MODIFIER_ORDER[first] - MODIFIER_ORDER[second],
@@ -704,6 +718,8 @@ function sortedPointerRows(bindings: readonly PointerBinding[]) {
           MODIFIER_ORDER[modifiersB[index]!];
         if (modifierDifference) return modifierDifference;
       }
+      const keyOrder = (a.key ?? '').localeCompare(b.key ?? '');
+      if (keyOrder) return keyOrder;
       return left.sourceIndex - right.sourceIndex;
     });
 }
@@ -720,8 +736,12 @@ function sortedGestureRows(bindings: readonly GestureModifierBinding[]) {
           Number.MAX_SAFE_INTEGER) -
           (effectOrder.get(effectKey(right.binding.effect)) ??
             Number.MAX_SAFE_INTEGER) ||
-        left.binding.modifiers.length - right.binding.modifiers.length ||
+        left.binding.modifiers.length +
+          (left.binding.key === undefined ? 0 : 1) -
+          (right.binding.modifiers.length +
+            (right.binding.key === undefined ? 0 : 1)) ||
         compareModifiers(left.binding.modifiers, right.binding.modifiers) ||
+        (left.binding.key ?? '').localeCompare(right.binding.key ?? '') ||
         left.sourceIndex - right.sourceIndex,
     );
 }
@@ -1078,6 +1098,11 @@ export function MouseBindingsPage({ mouse, defaultMouse, onIntent }: Props) {
       sourceIndex,
       action: originalAction,
       effect: originalEffect,
+      ...(originalPointer?.key !== undefined
+        ? { key: originalPointer.key }
+        : originalGesture?.key !== undefined
+          ? { key: originalGesture.key }
+          : {}),
     });
   };
 
@@ -1259,6 +1284,7 @@ export function MouseBindingsPage({ mouse, defaultMouse, onIntent }: Props) {
           contexts: orderedSelectedContexts,
           trigger: pointerTrigger,
           modifiers: pointerModifiers,
+          ...(operation.key === undefined ? {} : { key: operation.key }),
           ...(pointerExact ? { exact: true } : {}),
           action: actionForTrigger(selectedAction, pointerTrigger, dragAxis),
         }
@@ -1281,12 +1307,16 @@ export function MouseBindingsPage({ mouse, defaultMouse, onIntent }: Props) {
     operation?.kind === 'candidate' && operation.effect
       ? operation.effect
       : effectChoices.find(({ key }) => key === selectedEffectKey)?.effect;
+  const operationKey =
+    operation?.kind === 'candidate' && operation.target === 'gesture'
+      ? operation.key
+      : undefined;
   const allowedScopes = useMemo(
     () =>
       selectedEffect
-        ? allowedGestureScopes(selectedEffect, gestureModifiers)
+        ? allowedGestureScopes(selectedEffect, gestureModifiers, operationKey)
         : [],
-    [selectedEffect, gestureModifiers],
+    [selectedEffect, gestureModifiers, operationKey],
   );
   useEffect(() => {
     if (allowedScopes.length)
@@ -1304,6 +1334,7 @@ export function MouseBindingsPage({ mouse, defaultMouse, onIntent }: Props) {
             selectedGestureScopes.includes(value) ? [value] : [],
           ),
           modifiers: gestureModifiers,
+          ...(operation.key === undefined ? {} : { key: operation.key }),
           effect: selectedEffect,
         }
       : null;
@@ -1518,6 +1549,7 @@ export function MouseBindingsPage({ mouse, defaultMouse, onIntent }: Props) {
       MODIFIERS.filter(({ value }) => conflict.modifiers[value]).map(
         ({ value }) => value,
       ),
+      conflict.modifiers.keys,
     );
     const modifierText =
       mods === 'なし' ? '修飾キーなし' : `${mods} を押したとき`;
@@ -1537,6 +1569,7 @@ export function MouseBindingsPage({ mouse, defaultMouse, onIntent }: Props) {
       MODIFIERS.filter(({ value }) => conflict.modifiers[value]).map(
         ({ value }) => value,
       ),
+      conflict.modifiers.keys,
     );
     return `${scopeLabel(conflict.scope)}で ${mods === 'なし' ? '修飾キーなし' : `${mods} を押したとき`}`;
   };
@@ -1658,7 +1691,7 @@ export function MouseBindingsPage({ mouse, defaultMouse, onIntent }: Props) {
       replacementFocusRow.current = {
         kind: 'gesture',
         index: bindings.findIndex((binding) => binding === gestureCandidate),
-        label: `${gestureEffectLabel(gestureCandidate.effect)}の${modifierLabel(gestureCandidate.modifiers)}を編集`,
+        label: `${gestureEffectLabel(gestureCandidate.effect)}の${modifierLabel(gestureCandidate.modifiers, gestureCandidate.key === undefined ? [] : [gestureCandidate.key])}を編集`,
       };
       replacementFocusScheduled.current = true;
       childOpener.current = null;
@@ -1919,7 +1952,7 @@ export function MouseBindingsPage({ mouse, defaultMouse, onIntent }: Props) {
     replacementFocusRow.current = {
       kind: 'gesture',
       index: result.targetIndex,
-      label: `${gestureEffectLabel(result.merged.effect)}の${modifierLabel(result.merged.modifiers)}を編集`,
+      label: `${gestureEffectLabel(result.merged.effect)}の${modifierLabel(result.merged.modifiers, result.merged.key === undefined ? [] : [result.merged.key])}を編集`,
     };
     onIntent({
       type: 'update-mouse',
@@ -2137,7 +2170,7 @@ export function MouseBindingsPage({ mouse, defaultMouse, onIntent }: Props) {
           const canIntegrate =
             previous !== undefined &&
             sameGestureEffectModifiers(previous.binding, binding);
-          const label = `${gestureEffectLabel(group.effect)}の${modifierLabel(binding.modifiers)}`;
+          const label = `${gestureEffectLabel(group.effect)}の${modifierLabel(binding.modifiers, binding.key === undefined ? [] : [binding.key])}`;
           const actions: AssignmentTableAction[] = [
             {
               key: 'edit',
@@ -2179,10 +2212,14 @@ export function MouseBindingsPage({ mouse, defaultMouse, onIntent }: Props) {
           const allowedScopes = allowedGestureScopes(
             binding.effect,
             binding.modifiers,
+            binding.key,
           );
           return {
             index: sourceIndex,
-            input: modifierLabel(binding.modifiers),
+            input: modifierLabel(
+              binding.modifiers,
+              binding.key === undefined ? [] : [binding.key],
+            ),
             summary: table.columns
               .filter(({ value }) => binding.scopes.includes(value))
               .map(({ value }) => scopeLabel(value)),
@@ -2727,6 +2764,13 @@ export function MouseBindingsPage({ mouse, defaultMouse, onIntent }: Props) {
                       {modifierLabel(
                         mouse.gestureModifiers[operation.sourceIndex]!
                           .modifiers,
+                        mouse.gestureModifiers[operation.sourceIndex]!.key ===
+                          undefined
+                          ? []
+                          : [
+                              mouse.gestureModifiers[operation.sourceIndex]!
+                                .key!,
+                            ],
                       )}
                       （
                       {mouse.gestureModifiers[
@@ -2741,13 +2785,18 @@ export function MouseBindingsPage({ mouse, defaultMouse, onIntent }: Props) {
                       <span aria-hidden="true">→</span>
                     )}
                     <p role="status">
-                      {gestureModifiers.length === 0
+                      {gestureModifiers.length === 0 &&
+                      operation.key === undefined
                         ? '修飾キーを1つ以上選んでください。'
                         : selectedGestureScopes.length === 0
                           ? '働く操作を1つ以上選んでください。'
-                          : `${modifierLabel(gestureModifiers)}（${SCOPES.filter(
-                              ({ value }) =>
-                                selectedGestureScopes.includes(value),
+                          : `${modifierLabel(
+                              gestureModifiers,
+                              operation.key === undefined
+                                ? []
+                                : [operation.key],
+                            )}（${SCOPES.filter(({ value }) =>
+                              selectedGestureScopes.includes(value),
                             )
                               .map(({ value }) => scopeLabel(value))
                               .join('、')}）`}
@@ -2783,7 +2832,8 @@ export function MouseBindingsPage({ mouse, defaultMouse, onIntent }: Props) {
                       !gestureCandidate ||
                       !gestureCandidateAllowed ||
                       (!gestureCandidateIsNoop &&
-                        (gestureModifiers.length === 0 ||
+                        ((gestureModifiers.length === 0 &&
+                          operation.key === undefined) ||
                           !remainingGestureInspection ||
                           remainingGestureInspection.conflicts.length > 0 ||
                           remainingGestureInspection.unsupportedGestureModifiers

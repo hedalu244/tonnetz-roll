@@ -72,12 +72,16 @@ function mouseFrom(
         contexts: binding.contexts,
         trigger: binding.trigger,
         modifiers: binding.modifiers,
+        ...(binding.key === undefined ? {} : { key: binding.key }),
         ...(binding.exact === true ? { exact: true } : {}),
         action: binding.action,
       })),
     );
     const candidateModifiers = normalizeGestureModifierBindings(
-      parsedBindings.data.gestureModifiers,
+      parsedBindings.data.gestureModifiers.map(({ key, ...binding }) => ({
+        ...binding,
+        ...(key === undefined ? {} : { key }),
+      })),
     );
     const inspection = inspectMouseBindings(
       candidateBindings,
@@ -171,11 +175,17 @@ function mouseFrom(
     navigation: candidateNavigation,
   });
   if (!result.success) return defaults;
+  const resultGestureModifiers = result.data.gestureModifiers.map(
+    ({ key, ...binding }) => ({
+      ...binding,
+      ...(key === undefined ? {} : { key }),
+    }),
+  );
   return freeze({
     ...result.data,
     bindings: useParsedBindings ? bindings : defaults.bindings,
     gestureModifiers: useParsedBindings
-      ? result.data.gestureModifiers
+      ? resultGestureModifiers
       : defaults.gestureModifiers,
   });
 }

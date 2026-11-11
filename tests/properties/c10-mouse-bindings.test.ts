@@ -76,6 +76,7 @@ function groupPointerRows(
     const key = JSON.stringify([
       binding.trigger,
       binding.modifiers,
+      binding.key,
       binding.exact === true,
       binding.action,
     ]);
@@ -97,7 +98,11 @@ function groupGestureRows(
 ): GestureModifierBinding[] {
   const grouped = new Map<string, GestureModifierBinding>();
   for (const binding of bindings) {
-    const key = JSON.stringify([binding.modifiers, binding.effect]);
+    const key = JSON.stringify([
+      binding.modifiers,
+      binding.key,
+      binding.effect,
+    ]);
     const previous = grouped.get(key);
     if (previous) {
       grouped.set(key, {
@@ -476,5 +481,185 @@ test('normalizers are idempotent and preserve row count and order', () => {
       },
     ),
     { numRuns: 40 },
+  );
+});
+
+test('keyed assignment grouping and row order preserve resolution and inspection', () => {
+  const keys = [
+    [],
+    ['Space'],
+    ['r'],
+    ['s'],
+    ['Space', 'r'],
+    ['Space', 's'],
+    ['r', 's'],
+  ] as const;
+  const pointerRows: readonly PointerBinding[] = [
+    {
+      contexts: ['roll-empty'],
+      trigger: { kind: 'click', button: 'left' },
+      modifiers: [],
+      action: { kind: 'menu' },
+    },
+    {
+      contexts: ['note-body'],
+      trigger: { kind: 'click', button: 'left' },
+      modifiers: [],
+      action: { kind: 'menu' },
+    },
+    {
+      contexts: ['note-body'],
+      trigger: { kind: 'drag', button: 'left' },
+      modifiers: [],
+      action: { kind: 'move-note' },
+    },
+  ];
+  const gestureRows: readonly GestureModifierBinding[] = [
+    {
+      scopes: ['move'],
+      modifiers: ['ctrl'],
+      effect: { kind: 'snap', value: 'off' },
+    },
+    {
+      scopes: ['resize'],
+      modifiers: ['ctrl'],
+      effect: { kind: 'snap', value: 'off' },
+    },
+    {
+      scopes: ['move'],
+      modifiers: ['alt'],
+      effect: { kind: 'snap', value: 'off' },
+    },
+  ];
+  const modifierStates: readonly PointerModifiers[] = Array.from(
+    { length: 16 },
+    (_, mask) => ({
+      ctrl: (mask & 1) !== 0,
+      shift: (mask & 2) !== 0,
+      alt: (mask & 4) !== 0,
+      meta: (mask & 8) !== 0,
+    }),
+  );
+
+  fc.assert(
+    fc.property(
+      fc.array(fc.constantFrom(undefined, 'Space', 'r', 's'), {
+        minLength: pointerRows.length,
+        maxLength: pointerRows.length,
+      }),
+      fc.array(fc.constantFrom(undefined, 'Space', 'r', 's'), {
+        minLength: gestureRows.length,
+        maxLength: gestureRows.length,
+      }),
+      (pointerKeys, gestureKeys) => {
+        const pointers = deepFreeze(
+          pointerRows.map((binding, index) => ({
+            ...binding,
+            ...(pointerKeys[index] === undefined
+              ? {}
+              : { key: pointerKeys[index] }),
+          })),
+        );
+        const gestures = deepFreeze(
+          gestureRows.map((binding, index) => ({
+            ...binding,
+            ...(gestureKeys[index] === undefined
+              ? {}
+              : { key: gestureKeys[index] }),
+          })),
+        );
+        const groupedPointers = deepFreeze(groupPointerRows(pointers));
+        const groupedGestures = deepFreeze(groupGestureRows(gestures));
+        const reversedPointers = deepFreeze([...pointers].reverse());
+        const reversedGestures = deepFreeze([...gestures].reverse());
+        const pointerVariants = [
+          [groupedPointers, groupedGestures],
+          [pointers, gestures],
+          [reversedPointers, reversedGestures],
+        ] as const;
+
+        for (const context of ['roll-empty', 'note-body'] as const)
+          for (const trigger of [
+            { kind: 'click', button: 'left' },
+            { kind: 'double-click', button: 'left' },
+            { kind: 'drag', button: 'left' },
+          ] as const)
+            for (const modifiers of modifierStates)
+              for (const pressedKeys of keys) {
+                const input = deepFreeze({
+                  context,
+                  trigger,
+                  modifiers: {
+                    ...modifiers,
+                    ...(pressedKeys.length ? { keys: pressedKeys } : {}),
+                  },
+                });
+                const expected = resolvePointerBinding(
+                  pointerVariants[0][0],
+                  pointerVariants[0][1],
+                  input,
+                );
+                expect(
+                  resolvePointerBinding(
+                    pointerVariants[1][0],
+                    pointerVariants[1][1],
+                    input,
+                  ),
+                ).toEqual(expected);
+                expect(
+                  resolvePointerBinding(
+                    pointerVariants[2][0],
+                    pointerVariants[2][1],
+                    input,
+                  ),
+                ).toEqual(expected);
+              }
+
+        const gestureInput = (
+          scope: 'move' | 'resize',
+          modifiers: PointerModifiers,
+          keysPressed: readonly string[],
+        ) =>
+          deepFreeze({
+            scope,
+            modifiers: {
+              ...modifiers,
+              ...(keysPressed.length ? { keys: keysPressed } : {}),
+            },
+            consumedModifiers: [],
+            consumedKeys: [],
+            snapEnabled: true,
+            baseAxis: 'free' as const,
+            baseSelectionOperation: 'replace' as const,
+          });
+        for (const scope of ['move', 'resize'] as const)
+          for (const modifiers of modifierStates)
+            for (const pressedKeys of keys) {
+              const input = gestureInput(scope, modifiers, pressedKeys);
+              const expected = resolveGestureOptions(
+                pointerVariants[0][1],
+                input,
+              );
+              expect(
+                resolveGestureOptions(pointerVariants[1][1], input),
+              ).toEqual(expected);
+              expect(
+                resolveGestureOptions(pointerVariants[2][1], input),
+              ).toEqual(expected);
+            }
+
+        const signatures = pointerVariants.map(
+          ([currentPointers, currentGestures]) =>
+            conflictSignatures(
+              inspectMouseBindings(currentPointers, currentGestures).conflicts,
+              currentPointers,
+              currentGestures,
+            ),
+        );
+        expect(signatures[1]).toEqual(signatures[0]);
+        expect(signatures[2]).toEqual(signatures[0]);
+      },
+    ),
+    { numRuns: 30 },
   );
 });

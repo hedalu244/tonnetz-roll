@@ -2,12 +2,14 @@ import { describe, expect, test } from 'vitest';
 import { createDefaultMousePreferences } from '../../src/composition/defaults';
 import {
   isAllowedGestureModifierBinding,
+  normalizeBindingKey,
   resolveGestureOptions,
   resolvePointerBinding,
 } from '../../src/application/config';
 import type {
   GestureModifierBinding,
   PointerBinding,
+  PointerBindingInput,
 } from '../../src/application/config';
 import { deepFreeze } from '../fixtures/project';
 
@@ -648,5 +650,233 @@ describe('C05 mouse binding resolution', () => {
       ok: true,
       value: { snap: true },
     });
+  });
+
+  test('normalizes and resolves one non-modifier key with shared specificity and strength', () => {
+    expect(normalizeBindingKey(' ')).toEqual({ ok: true, value: 'Space' });
+    expect(normalizeBindingKey('R')).toEqual({ ok: true, value: 'r' });
+    expect(normalizeBindingKey('ArrowUp')).toEqual({
+      ok: true,
+      value: 'ArrowUp',
+    });
+    for (const key of ['Shift', 'Dead', ''])
+      expect(normalizeBindingKey(key).ok).toBe(false);
+
+    const bind = (
+      key: string | undefined,
+      modifiers: PointerBinding['modifiers'],
+      action: PointerBinding['action'],
+    ): PointerBinding => ({
+      contexts: ['roll-empty'],
+      trigger: { kind: 'click', button: 'left' },
+      modifiers,
+      ...(key === undefined ? {} : { key }),
+      action,
+    });
+    const input = (
+      modifiers: Partial<PointerBindingInput['modifiers']> = {},
+      keys: readonly string[] = [],
+    ): PointerBindingInput =>
+      deepFreeze({
+        context: 'roll-empty',
+        trigger: { kind: 'click', button: 'left' },
+        modifiers: {
+          ctrl: false,
+          shift: false,
+          alt: false,
+          meta: false,
+          ...modifiers,
+          ...(keys.length ? { keys } : {}),
+        },
+      });
+    const panTime = { kind: 'pan', axis: 'time' } as const;
+    const panPitch = { kind: 'pan', axis: 'pitch' } as const;
+    const space = bind(' ', [], panTime);
+    expect(
+      resolvePointerBinding([space], [], input({}, ['Space'])),
+    ).toMatchObject({
+      ok: true,
+      value: { action: panTime, consumedKeys: ['Space'] },
+    });
+    expect(resolvePointerBinding([space], [], input())).toMatchObject({
+      ok: true,
+      value: null,
+    });
+
+    const ctrl = bind(undefined, ['ctrl'], panPitch);
+    expect(
+      resolvePointerBinding(
+        [space, ctrl],
+        [],
+        input({ ctrl: true }, ['Space']),
+      ),
+    ).toMatchObject({
+      ok: true,
+      value: {
+        action: panPitch,
+        consumedModifiers: ['ctrl'],
+        consumedKeys: [],
+      },
+    });
+
+    const letter = bind('r', [], panPitch);
+    for (const rows of [
+      [space, letter],
+      [letter, space],
+    ] as const)
+      expect(
+        resolvePointerBinding(rows, [], input({}, ['R', ' '])),
+      ).toMatchObject({
+        ok: true,
+        value: { action: panTime, consumedKeys: ['Space'] },
+      });
+
+    const ctrlSpace = bind('Space', ['ctrl'], panTime);
+    const ctrlShift = bind(undefined, ['ctrl', 'shift'], panPitch);
+    expect(
+      resolvePointerBinding(
+        [ctrlSpace, ctrlShift],
+        [],
+        input({ ctrl: true, shift: true }, ['Space']),
+      ),
+    ).toMatchObject({ ok: true, value: { action: panPitch } });
+
+    const menu = bind('r', [], { kind: 'menu' });
+    const clear = bind('R', [], { kind: 'clear-selection' });
+    expect(
+      resolvePointerBinding([menu, clear], [], input({}, ['R'])),
+    ).toMatchObject({
+      ok: false,
+      error: { code: 'ConflictingPointerBinding' },
+    });
+
+    const exactMove: PointerBinding = {
+      contexts: ['note-body'],
+      trigger: { kind: 'drag', button: 'left' },
+      modifiers: [],
+      key: 'Space',
+      exact: true,
+      action: { kind: 'move-note' },
+    };
+    expect(
+      resolvePointerBinding(
+        [exactMove],
+        [],
+        deepFreeze({
+          context: 'note-body',
+          trigger: { kind: 'drag', button: 'left' },
+          modifiers: {
+            ctrl: false,
+            shift: false,
+            alt: false,
+            meta: false,
+            keys: ['Space', 'R'],
+          },
+        }),
+      ),
+    ).toMatchObject({ ok: true, value: null });
+
+    const duplicateR: GestureModifierBinding = {
+      scopes: ['move'],
+      modifiers: [],
+      key: 'r',
+      effect: { kind: 'duplicate' },
+    };
+    expect(
+      resolvePointerBinding(
+        [exactMove],
+        [duplicateR],
+        deepFreeze({
+          context: 'note-body',
+          trigger: { kind: 'drag', button: 'left' },
+          modifiers: {
+            ctrl: false,
+            shift: false,
+            alt: false,
+            meta: false,
+            keys: ['Space', 'R'],
+          },
+        }),
+      ),
+    ).toMatchObject({
+      ok: true,
+      value: { action: { kind: 'move-note' }, consumedKeys: ['Space'] },
+    });
+
+    const auxiliaryInput = deepFreeze({
+      scope: 'move' as const,
+      modifiers: {
+        ctrl: false,
+        shift: false,
+        alt: false,
+        meta: false,
+        keys: ['Space', 'R'],
+      },
+      consumedModifiers: [],
+      consumedKeys: ['Space'],
+      snapEnabled: true,
+      baseAxis: 'free' as const,
+      baseSelectionOperation: 'replace' as const,
+    });
+    const snapSpace: GestureModifierBinding = {
+      scopes: ['move'],
+      modifiers: [],
+      key: 'Space',
+      effect: { kind: 'snap', value: 'on' },
+    };
+    const snapR: GestureModifierBinding = {
+      scopes: ['move'],
+      modifiers: [],
+      key: 'r',
+      effect: { kind: 'snap', value: 'off' },
+    };
+    expect(
+      resolveGestureOptions([snapSpace, snapR], auxiliaryInput),
+    ).toMatchObject({ ok: true, value: { snap: false } });
+
+    const keyAxis: GestureModifierBinding = {
+      scopes: ['move'],
+      modifiers: [],
+      key: 'r',
+      effect: { kind: 'axis', value: 'time' },
+    };
+    const shiftAxis: GestureModifierBinding = {
+      scopes: ['move'],
+      modifiers: ['shift'],
+      effect: { kind: 'axis', value: 'pitch' },
+    };
+    expect(
+      resolveGestureOptions([keyAxis, shiftAxis], {
+        ...auxiliaryInput,
+        consumedKeys: [],
+        modifiers: { ...auxiliaryInput.modifiers, shift: true },
+        baseAxis: 'free',
+      }),
+    ).toMatchObject({ ok: true, value: { axis: 'pitch' } });
+  });
+
+  test.each([
+    { keys: [1] },
+    { keys: ['Shift'] },
+    { keys: ['Dead'] },
+    { keys: [''] },
+  ])('rejects invalid pressed non-modifier keys %#', (keyState) => {
+    expect(
+      resolvePointerBinding(
+        [],
+        [],
+        deepFreeze({
+          context: 'roll-empty',
+          trigger: { kind: 'click', button: 'left' },
+          modifiers: {
+            ctrl: false,
+            shift: false,
+            alt: false,
+            meta: false,
+            ...keyState,
+          } as unknown as PointerBindingInput['modifiers'],
+        }),
+      ),
+    ).toMatchObject({ ok: false, error: { code: 'InvalidPointerInput' } });
   });
 });

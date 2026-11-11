@@ -1170,6 +1170,89 @@ describe('C12 runtime', () => {
     editor.dispose();
   });
 
+  test('resolves a double-click from the first press key snapshot', () => {
+    const project = createDefaultProject();
+    const target = noteFor(
+      project,
+      'first-key-target',
+      { u: 0, v: 0 },
+      { start: 480 as Tick },
+    );
+    const bindings = mapPointerContext(
+      DEFAULT_APP_CONFIG.mouse.bindings,
+      'note-body',
+      (binding) =>
+        binding.trigger.kind === 'double-click' &&
+        binding.trigger.button === 'left'
+          ? null
+          : binding,
+    ).concat([
+      {
+        contexts: ['note-body'],
+        trigger: { kind: 'double-click', button: 'left' },
+        modifiers: [],
+        key: 'Space',
+        action: { kind: 'menu' },
+      },
+    ]);
+    const editor = createRuntime({
+      project: { ...project, notes: [target] },
+      config: {
+        ...DEFAULT_APP_CONFIG,
+        mouse: { ...DEFAULT_APP_CONFIG.mouse, bindings },
+      },
+    });
+    const rendered = editor
+      .getSnapshot()
+      .scene.roll.notes.find(({ id }) => id === target.id);
+    if (rendered === undefined)
+      throw new Error('keyed double-click target is not visible');
+    const point = {
+      x: rendered.rect.x + rendered.rect.width / 2,
+      y: rendered.rect.y + rendered.rect.height / 2,
+    };
+    for (const [index, keys] of [['Space'], []].entries()) {
+      const pointerId = 243;
+      const modifiers = {
+        ctrl: false,
+        shift: false,
+        alt: false,
+        meta: false,
+        ...(keys.length ? { keys } : {}),
+      };
+      dispatch(editor, {
+        type: 'pointer-down',
+        area: 'roll',
+        point,
+        pointerId,
+        button: 'left',
+        buttons: 1,
+        modifiers,
+      });
+      dispatch(editor, {
+        type: 'pointer-up',
+        point,
+        pointerId,
+        buttons: 0,
+        modifiers,
+      });
+      dispatch(editor, {
+        type: 'pointer-click-count',
+        area: 'roll',
+        point,
+        pointerId,
+        button: 'left',
+        detail: index + 1,
+        modifiers,
+      });
+    }
+    expect(editor.getSnapshot().contextMenu).toEqual({
+      point,
+      targetId: target.id,
+    });
+    editor.dispose();
+  });
+
   test('consumes the modifier chosen by a double-click before resolving input helpers', () => {
     const bindings = mapPointerContext(
       DEFAULT_APP_CONFIG.mouse.bindings,
@@ -1568,6 +1651,255 @@ describe('C12 runtime', () => {
       buttons: 0,
     });
     expect(editor.getSnapshot().editor.history).toBe(initial.history);
+    editor.dispose();
+  });
+
+  test('resolves a keyed drag and re-evaluates consumed and available keys during note movement', () => {
+    const project = createDefaultProject();
+    const note = noteFor(
+      project,
+      'keyed-move',
+      { u: 0, v: 0 },
+      {
+        start: 480 as Tick,
+      },
+    );
+    const session = createDefaultSession({ ...project, notes: [note] });
+    const bindings = mapPointerContext(
+      mapPointerContext(
+        DEFAULT_APP_CONFIG.mouse.bindings,
+        'roll-empty',
+        (binding) =>
+          binding.trigger.kind === 'drag' && binding.trigger.button === 'left'
+            ? null
+            : binding,
+      ),
+      'note-body',
+      (binding) =>
+        binding.trigger.kind === 'drag' &&
+        binding.trigger.button === 'left' &&
+        binding.action.kind === 'move-note'
+          ? null
+          : binding,
+    ).concat([
+      {
+        contexts: ['roll-empty'],
+        trigger: { kind: 'drag', button: 'left' },
+        modifiers: [],
+        key: 'Space',
+        action: { kind: 'pan', axis: 'time' },
+      },
+      {
+        contexts: ['note-body'],
+        trigger: { kind: 'drag', button: 'left' },
+        modifiers: [],
+        key: 'Space',
+        action: { kind: 'move-note' },
+      },
+    ]);
+    const gestureModifiers = [
+      ...mapGestureScope(
+        DEFAULT_APP_CONFIG.mouse.gestureModifiers,
+        'move',
+        (binding) => binding,
+      ),
+      {
+        scopes: ['move'] as const,
+        modifiers: [],
+        key: 'Space',
+        effect: { kind: 'duplicate' as const },
+      },
+      {
+        scopes: ['move'] as const,
+        modifiers: [],
+        key: 'r',
+        effect: { kind: 'duplicate' as const },
+      },
+    ];
+    const keyedConfig = {
+      ...DEFAULT_APP_CONFIG,
+      mouse: {
+        ...DEFAULT_APP_CONFIG.mouse,
+        bindings,
+        gestureModifiers,
+      },
+    };
+    const editor = createRuntime({
+      project: { ...project, notes: [note] },
+      session: { ...session, selection: [note.id] },
+      config: keyedConfig,
+    });
+    const emptyScene = editor.getSnapshot().scene;
+    const roll = emptyScene.geometry.layout.roll;
+    const panPoint = { x: roll.x + 80, y: roll.y + 80 };
+    const beforePan = editor.getSnapshot().editor.session.viewport.scrollTick;
+    dispatch(editor, {
+      type: 'pointer-down',
+      area: 'roll',
+      point: panPoint,
+      pointerId: 240,
+      button: 'left',
+      buttons: 1,
+      modifiers: {
+        ctrl: false,
+        shift: false,
+        alt: false,
+        meta: false,
+        keys: [' '],
+      },
+    });
+    dispatch(editor, {
+      type: 'pointer-move',
+      point: { x: panPoint.x - 40, y: panPoint.y },
+      pointerId: 240,
+      buttons: 1,
+      modifiers: {
+        ctrl: false,
+        shift: false,
+        alt: false,
+        meta: false,
+        keys: ['Space'],
+      },
+    });
+    expect(editor.getSnapshot().editor.session.viewport.scrollTick).not.toBe(
+      beforePan,
+    );
+    dispatch(editor, {
+      type: 'pointer-up',
+      point: { x: panPoint.x - 40, y: panPoint.y },
+      pointerId: 240,
+      buttons: 0,
+      modifiers: {
+        ctrl: false,
+        shift: false,
+        alt: false,
+        meta: false,
+        keys: ['Space'],
+      },
+    });
+
+    const movedScene = editor.getSnapshot().scene;
+    const rendered = movedScene.roll.notes.find(({ id }) => id === note.id);
+    if (rendered === undefined) throw new Error('keyed note is not visible');
+    const notePoint = {
+      x: rendered.rect.x + rendered.rect.width / 2,
+      y: rendered.rect.y + rendered.rect.height / 2,
+    };
+    const dragTo = { x: notePoint.x + 32, y: notePoint.y };
+    dispatch(editor, {
+      type: 'pointer-down',
+      area: 'roll',
+      point: notePoint,
+      pointerId: 241,
+      button: 'left',
+      buttons: 1,
+      modifiers: {
+        ctrl: false,
+        shift: false,
+        alt: false,
+        meta: false,
+        keys: ['Space'],
+      },
+    });
+    dispatch(editor, {
+      type: 'pointer-move',
+      point: dragTo,
+      pointerId: 241,
+      buttons: 1,
+      modifiers: {
+        ctrl: false,
+        shift: false,
+        alt: false,
+        meta: false,
+        keys: ['Space'],
+      },
+    });
+    dispatch(editor, {
+      type: 'pointer-modifiers',
+      modifiers: {
+        ctrl: false,
+        shift: false,
+        alt: false,
+        meta: false,
+        keys: ['Space', 'r'],
+      },
+    });
+    dispatch(editor, {
+      type: 'pointer-modifiers',
+      modifiers: {
+        ctrl: false,
+        shift: false,
+        alt: false,
+        meta: false,
+        keys: ['Space'],
+      },
+    });
+    dispatch(editor, {
+      type: 'pointer-up',
+      point: dragTo,
+      pointerId: 241,
+      buttons: 0,
+      modifiers: {
+        ctrl: false,
+        shift: false,
+        alt: false,
+        meta: false,
+        keys: ['Space'],
+      },
+    });
+    expect(editor.getSnapshot().editor.project.notes).toHaveLength(1);
+
+    const latest = editor
+      .getSnapshot()
+      .scene.roll.notes.find(({ id }) => id === note.id);
+    if (latest === undefined) throw new Error('moved note is not visible');
+    const latestPoint = {
+      x: latest.rect.x + latest.rect.width / 2,
+      y: latest.rect.y + latest.rect.height / 2,
+    };
+    const latestDragTo = { x: latestPoint.x + 32, y: latestPoint.y };
+    dispatch(editor, {
+      type: 'pointer-down',
+      area: 'roll',
+      point: latestPoint,
+      pointerId: 242,
+      button: 'left',
+      buttons: 1,
+      modifiers: {
+        ctrl: false,
+        shift: false,
+        alt: false,
+        meta: false,
+        keys: ['Space'],
+      },
+    });
+    dispatch(editor, {
+      type: 'pointer-move',
+      point: latestDragTo,
+      pointerId: 242,
+      buttons: 1,
+      modifiers: {
+        ctrl: false,
+        shift: false,
+        alt: false,
+        meta: false,
+        keys: ['Space', 'r'],
+      },
+    });
+    dispatch(editor, {
+      type: 'pointer-up',
+      point: latestDragTo,
+      pointerId: 242,
+      buttons: 0,
+      modifiers: {
+        ctrl: false,
+        shift: false,
+        alt: false,
+        meta: false,
+        keys: ['Space', 'r'],
+      },
+    });
+    expect(editor.getSnapshot().editor.project.notes).toHaveLength(2);
     editor.dispose();
   });
 

@@ -12,6 +12,7 @@ import type {
   PointerTrigger,
   ShortcutCommand,
 } from './config';
+import { normalizeBindingKey } from './key-chord';
 
 type InspectionPointerTrigger = PointerTrigger | Readonly<{ kind: 'wheel' }>;
 
@@ -20,6 +21,7 @@ export type PointerModifiers = Readonly<{
   shift: boolean;
   alt: boolean;
   meta: boolean;
+  keys?: readonly string[];
 }>;
 export type PointerInputTrigger = PointerTrigger | Readonly<{ kind: 'wheel' }>;
 export type PointerBindingInput = Readonly<{
@@ -37,11 +39,13 @@ export type ResolvedPointerBinding = Readonly<{
   action: PointerAction;
   trigger: PointerTrigger;
   consumedModifiers: readonly ModifierKey[];
+  consumedKeys: readonly string[];
 }>;
 export type GestureOptionInput = Readonly<{
   scope: GestureModifierScope;
   modifiers: PointerModifiers;
   consumedModifiers: readonly ModifierKey[];
+  consumedKeys?: readonly string[];
   snapEnabled: boolean;
   baseAxis: GestureOptions['axis'];
   baseSelectionOperation: GestureOptions['selectionOperation'];
@@ -264,12 +268,18 @@ export function normalizePointerBindings(
 ): readonly PointerBinding[] {
   return deepFreeze(
     bindings.map((binding): PointerBinding => {
-      const { contexts, trigger, modifiers, exact, action, ...other } = binding;
+      const { contexts, trigger, modifiers, key, exact, action, ...other } =
+        binding;
+      const normalizedKey =
+        key === undefined ? undefined : normalizeBindingKey(key);
       return {
         ...other,
         contexts: normalizeByOrder(contexts, validContexts),
         trigger: { ...trigger },
         modifiers: normalizeByOrder(modifiers, keyOrder),
+        ...(key === undefined
+          ? {}
+          : { key: normalizedKey?.ok ? normalizedKey.value : key }),
         ...(exact === true ? { exact: true } : {}),
         action: { ...action },
       };
@@ -281,12 +291,27 @@ export function normalizeGestureModifierBindings(
   bindings: readonly GestureModifierBinding[],
 ): readonly GestureModifierBinding[] {
   return deepFreeze(
-    bindings.map((binding): GestureModifierBinding => ({
-      ...binding,
-      scopes: normalizeByOrder(binding.scopes, scopeOrder),
-      modifiers: normalizeByOrder(binding.modifiers, keyOrder),
-      effect: { ...binding.effect },
-    })),
+    bindings.map((binding): GestureModifierBinding => {
+      const { scopes, modifiers, key, effect, ...other } = binding;
+      const normalizedKey =
+        key === undefined ? undefined : normalizeBindingKey(key);
+      return {
+        ...other,
+        scopes: normalizeByOrder(scopes, scopeOrder),
+        modifiers: normalizeByOrder(modifiers, keyOrder),
+        ...(key === undefined
+          ? {}
+          : { key: normalizedKey?.ok ? normalizedKey.value : key }),
+        effect: { ...effect },
+      };
+    }),
+  );
+}
+
+function isAllowedBindingKey(key: unknown): boolean {
+  return (
+    key === undefined ||
+    (typeof key === 'string' && normalizeBindingKey(key).ok)
   );
 }
 
@@ -407,7 +432,10 @@ export function isAllowedPointerBinding(binding: PointerBinding): boolean {
     typeof binding !== 'object' ||
     !Array.isArray(binding.contexts) ||
     binding.contexts.length === 0 ||
-    (Object.hasOwn(binding, 'exact') && typeof binding.exact !== 'boolean')
+    !Array.isArray(binding.modifiers) ||
+    binding.modifiers.some((key) => !keyOrder.includes(key)) ||
+    (Object.hasOwn(binding, 'exact') && typeof binding.exact !== 'boolean') ||
+    !isAllowedBindingKey(binding.key)
   )
     return false;
   return binding.contexts.every((context) =>
@@ -424,8 +452,8 @@ function isAllowedGestureModifierBindingAtScope(
   if (
     !['input', 'move', 'resize', 'marquee', 'time-range'].includes(scope) ||
     !Array.isArray(modifiers) ||
-    modifiers.length === 0 ||
     modifiers.some((key) => !keyOrder.includes(key)) ||
+    !isAllowedBindingKey(binding.key) ||
     !effect ||
     typeof effect !== 'object'
   )
@@ -456,7 +484,11 @@ export function isAllowedGestureModifierBinding(
     !binding ||
     typeof binding !== 'object' ||
     !Array.isArray(binding.scopes) ||
-    binding.scopes.length === 0
+    binding.scopes.length === 0 ||
+    !Array.isArray(binding.modifiers) ||
+    !isAllowedBindingKey(binding.key) ||
+    (binding.key === undefined &&
+      (!Array.isArray(binding.modifiers) || binding.modifiers.length === 0))
   )
     return false;
   return binding.scopes.every((scope) =>
@@ -497,6 +529,94 @@ const same = (a: unknown, b: unknown): boolean => {
     )
   );
 };
+const compareKeyNames = (left: string, right: string): number =>
+  left < right ? -1 : left > right ? 1 : 0;
+
+function normalizedBindingKey(key: string | undefined): string | null {
+  if (key === undefined) return null;
+  const normalized = normalizeBindingKey(key);
+  return normalized.ok ? normalized.value : null;
+}
+
+function normalizePressedKeys(keys: unknown): readonly string[] | null {
+  if (keys === undefined) return Object.freeze([]);
+  if (!Array.isArray(keys)) return null;
+  const normalized: string[] = [];
+  for (const key of keys) {
+    if (typeof key !== 'string') return null;
+    const result = normalizeBindingKey(key);
+    if (!result.ok) return null;
+    if (!normalized.includes(result.value)) normalized.push(result.value);
+  }
+  return Object.freeze(normalized.sort(compareKeyNames));
+}
+
+function normalizedPointerModifiers(
+  modifiers: PointerModifiers | null | undefined,
+): PointerModifiers | null {
+  if (
+    !modifiers ||
+    !keyOrder.every((key) => typeof modifiers[key] === 'boolean') ||
+    Object.keys(modifiers).some(
+      (key) => key !== 'keys' && !keyOrder.includes(key as ModifierKey),
+    )
+  )
+    return null;
+  const keys = normalizePressedKeys(modifiers.keys);
+  if (keys === null) return null;
+  return Object.freeze({
+    ctrl: modifiers.ctrl,
+    shift: modifiers.shift,
+    alt: modifiers.alt,
+    meta: modifiers.meta,
+    ...(keys.length ? { keys } : {}),
+  });
+}
+
+function bindingSpecificity(binding: {
+  modifiers: readonly ModifierKey[];
+  key?: string;
+}): number {
+  return new Set(binding.modifiers).size + (binding.key === undefined ? 0 : 1);
+}
+
+function compareBindingStrength(
+  left: { modifiers: readonly ModifierKey[]; key?: string },
+  right: { modifiers: readonly ModifierKey[]; key?: string },
+): number {
+  const leftModifiers = new Set(left.modifiers);
+  const rightModifiers = new Set(right.modifiers);
+  for (const key of ['shift', 'ctrl', 'meta', 'alt'] as const) {
+    if (leftModifiers.has(key) !== rightModifiers.has(key))
+      return leftModifiers.has(key) ? -1 : 1;
+  }
+  const leftKey = normalizedBindingKey(left.key);
+  const rightKey = normalizedBindingKey(right.key);
+  if (leftKey === rightKey) return 0;
+  if (leftKey === null) return 1;
+  if (rightKey === null) return -1;
+  return compareKeyNames(leftKey, rightKey);
+}
+
+function strongestBindings<T>(
+  candidates: readonly T[],
+  getBinding: (candidate: T) => {
+    modifiers: readonly ModifierKey[];
+    key?: string;
+  },
+): readonly T[] {
+  if (candidates.length < 2) return candidates;
+  let strongest = getBinding(candidates[0]!);
+  for (const candidate of candidates.slice(1)) {
+    const binding = getBinding(candidate);
+    if (compareBindingStrength(binding, strongest) < 0) strongest = binding;
+  }
+  return candidates.filter(
+    (candidate) =>
+      compareBindingStrength(getBinding(candidate), strongest) === 0,
+  );
+}
+
 const matches = (
   binding: PointerBinding,
   input: PointerBindingInput,
@@ -518,7 +638,12 @@ const matches = (
     )
       return false;
   } else if (!same(binding.trigger, input.trigger)) return false;
-  return binding.modifiers.every((key) => input.modifiers[key]);
+  const key = normalizedBindingKey(binding.key);
+  return (
+    (binding.key === undefined || key !== null) &&
+    binding.modifiers.every((modifier) => input.modifiers[modifier]) &&
+    (key === null || (input.modifiers.keys ?? []).includes(key))
+  );
 };
 
 const wheelRank = (binding: PointerBinding): number => {
@@ -528,21 +653,6 @@ const wheelRank = (binding: PointerBinding): number => {
   if (binding.action.kind === 'zoom') return 3;
   return binding.trigger.source === 'x' ? 2 : 1;
 };
-
-const modifierStrength: Readonly<Record<ModifierKey, number>> = {
-  shift: 8,
-  ctrl: 4,
-  meta: 2,
-  alt: 1,
-};
-
-const modifierCombinationStrength = (binding: {
-  modifiers: readonly ModifierKey[];
-}): number =>
-  [...new Set(binding.modifiers)].reduce(
-    (strength, key) => strength + modifierStrength[key],
-    0,
-  );
 
 const hasDifferentValues = <T>(
   candidates: readonly T[],
@@ -559,10 +669,10 @@ function selectPointerCandidates(
   const candidates = bindings.filter(({ binding }) => matches(binding, input));
   if (!candidates.length) return [];
   const specificity = Math.max(
-    ...candidates.map(({ binding }) => new Set(binding.modifiers).size),
+    ...candidates.map(({ binding }) => bindingSpecificity(binding)),
   );
   let top = candidates.filter(
-    ({ binding }) => new Set(binding.modifiers).size === specificity,
+    ({ binding }) => bindingSpecificity(binding) === specificity,
   );
   if (input.trigger.kind === 'wheel' && top.length > 1) {
     const priority = Math.max(...top.map(({ binding }) => wheelRank(binding)));
@@ -578,14 +688,8 @@ function selectPointerCandidates(
         return order(a.binding) - order(b.binding);
       });
   }
-  if (hasDifferentValues(top, ({ binding }) => binding.action)) {
-    const strongest = Math.max(
-      ...top.map(({ binding }) => modifierCombinationStrength(binding)),
-    );
-    top = top.filter(
-      ({ binding }) => modifierCombinationStrength(binding) === strongest,
-    );
-  }
+  if (hasDifferentValues(top, ({ binding }) => binding.action))
+    top = [...strongestBindings(top, ({ binding }) => binding)];
   return top;
 }
 
@@ -594,26 +698,32 @@ function selectGestureCandidates(
   scope: GestureModifierScope,
   modifiers: PointerModifiers,
   consumedModifiers: readonly ModifierKey[],
+  consumedKeys: readonly string[],
 ): readonly GestureCandidateGroup[] {
   const available = (key: ModifierKey): boolean =>
     modifiers[key] && !consumedModifiers.includes(key);
+  const availableKeys = new Set(
+    (modifiers.keys ?? []).filter((key) => !consumedKeys.includes(key)),
+  );
   const result: GestureCandidateGroup[] = [];
   for (const kind of ['duplicate', 'axis', 'snap', 'selection'] as const) {
     const candidates = bindings.filter(
       ({ binding }) =>
         binding.scopes.includes(scope) &&
         binding.effect.kind === kind &&
-        binding.modifiers.every(available),
+        binding.modifiers.every(available) &&
+        (binding.key === undefined ||
+          availableKeys.has(normalizedBindingKey(binding.key) ?? '')),
     );
     if (!candidates.length) continue;
     const specificity = Math.max(
-      ...candidates.map(({ binding }) => new Set(binding.modifiers).size),
+      ...candidates.map(({ binding }) => bindingSpecificity(binding)),
     );
     result.push({
       kind,
       candidates: selectStrongestGestureCandidates(
         candidates.filter(
-          ({ binding }) => new Set(binding.modifiers).size === specificity,
+          ({ binding }) => bindingSpecificity(binding) === specificity,
         ),
       ),
     });
@@ -626,12 +736,7 @@ function selectStrongestGestureCandidates(
 ): readonly IndexedGestureBinding[] {
   if (!hasDifferentValues(candidates, ({ binding }) => binding.effect))
     return candidates;
-  const strongest = Math.max(
-    ...candidates.map(({ binding }) => modifierCombinationStrength(binding)),
-  );
-  return candidates.filter(
-    ({ binding }) => modifierCombinationStrength(binding) === strongest,
-  );
+  return strongestBindings(candidates, ({ binding }) => binding);
 }
 
 const hasPointerConflict = (
@@ -680,14 +785,29 @@ function resolvePointerCandidates(
   const consumedModifiers = keyOrder.filter((key) =>
     candidates.some(({ binding }) => binding.modifiers.includes(key)),
   );
+  const consumedKeys = [
+    ...new Set(
+      candidates.flatMap(({ binding }) => {
+        const key = normalizedBindingKey(binding.key);
+        return key === null ? [] : [key];
+      }),
+    ),
+  ].sort(compareKeyNames);
   if (candidates.some(({ binding }) => binding.exact === true)) {
     const allowed = new Set(consumedModifiers);
+    const allowedKeys = new Set(consumedKeys);
     const scope = gestureScopeForAction(first.action);
     if (scope !== null)
       for (const binding of gestureModifiers)
-        if (binding.scopes.includes(scope))
+        if (binding.scopes.includes(scope)) {
           for (const key of binding.modifiers) allowed.add(key);
-    if (keyOrder.some((key) => input.modifiers[key] && !allowed.has(key)))
+          const key = normalizedBindingKey(binding.key);
+          if (key !== null) allowedKeys.add(key);
+        }
+    if (
+      keyOrder.some((key) => input.modifiers[key] && !allowed.has(key)) ||
+      (input.modifiers.keys ?? []).some((key) => !allowedKeys.has(key))
+    )
       return { kind: 'none' };
   }
 
@@ -698,16 +818,31 @@ function resolvePointerCandidates(
       action: deepFreeze({ ...first.action }),
       trigger: deepFreeze({ ...first.trigger }),
       consumedModifiers: Object.freeze(consumedModifiers),
+      consumedKeys: Object.freeze(consumedKeys),
     }),
   };
 }
 
-const modifierState = (mask: number): PointerModifiers => ({
+const modifierState = (
+  mask: number,
+  keys: readonly string[] = [],
+): PointerModifiers => ({
   ctrl: Boolean(mask & 1),
   shift: Boolean(mask & 2),
   alt: Boolean(mask & 4),
   meta: Boolean(mask & 8),
+  ...(keys.length ? { keys } : {}),
 });
+
+function keyStates(keys: readonly string[]): readonly (readonly string[])[] {
+  const states: string[][] = [[]];
+  for (let index = 0; index < keys.length; index += 1) {
+    states.push([keys[index]!]);
+    for (let next = index + 1; next < keys.length; next += 1)
+      states.push([keys[index]!, keys[next]!]);
+  }
+  return states;
+}
 
 const pointerRows = (
   candidates: readonly IndexedPointerBinding[],
@@ -739,6 +874,22 @@ function inspectPointerConflicts(
   }
 
   for (const { context, trigger } of inputs) {
+    const keys = [
+      ...new Set(
+        bindings.flatMap(({ binding }) => {
+          if (
+            !binding.contexts.includes(context) ||
+            binding.trigger.kind !== trigger.kind ||
+            (trigger.kind !== 'wheel' &&
+              binding.trigger.kind !== 'wheel' &&
+              !same(binding.trigger, trigger))
+          )
+            return [];
+          const key = normalizedBindingKey(binding.key);
+          return key === null ? [] : [key];
+        }),
+      ),
+    ].sort(compareKeyNames);
     const wheelInputs =
       trigger.kind === 'wheel'
         ? [
@@ -748,25 +899,26 @@ function inspectPointerConflicts(
           ]
         : [{ wheel: null, deltaX: 1, deltaY: 1 }];
     for (const wheelInput of wheelInputs)
-      for (let mask = 0; mask < 16; mask += 1) {
-        const modifiers = modifierState(mask);
-        const candidates = selectPointerCandidates(bindings, {
-          context,
-          trigger,
-          modifiers,
-          deltaX: wheelInput.deltaX,
-          deltaY: wheelInput.deltaY,
-        });
-        if (!hasPointerConflict(candidates)) continue;
-        conflicts.push({
-          kind: 'start',
-          context,
-          trigger,
-          wheel: wheelInput.wheel,
-          modifiers,
-          bindings: pointerRows(candidates),
-        });
-      }
+      for (const keysForState of keyStates(keys))
+        for (let mask = 0; mask < 16; mask += 1) {
+          const modifiers = modifierState(mask, keysForState);
+          const candidates = selectPointerCandidates(bindings, {
+            context,
+            trigger,
+            modifiers,
+            deltaX: wheelInput.deltaX,
+            deltaY: wheelInput.deltaY,
+          });
+          if (!hasPointerConflict(candidates)) continue;
+          conflicts.push({
+            kind: 'start',
+            context,
+            trigger,
+            wheel: wheelInput.wheel,
+            modifiers,
+            bindings: pointerRows(candidates),
+          });
+        }
   }
 
   const clickInputs: { context: PointerContext; button: PointerButton }[] = [];
@@ -824,55 +976,72 @@ function inspectPointerConflicts(
     'paste',
     'duplicate',
   ]);
-  for (const { context, button } of clickInputs)
-    for (let mask = 0; mask < 16; mask += 1) {
-      const modifiers = modifierState(mask);
-      const clickResolution = resolvePointerCandidates(
-        bindings,
-        gestureModifiers,
-        {
+  for (const { context, button } of clickInputs) {
+    const keys = [
+      ...new Set(
+        bindings.flatMap(({ binding }) => {
+          if (
+            !binding.contexts.includes(context) ||
+            !('button' in binding.trigger) ||
+            binding.trigger.button !== button ||
+            !['click', 'double-click'].includes(binding.trigger.kind)
+          )
+            return [];
+          const key = normalizedBindingKey(binding.key);
+          return key === null ? [] : [key];
+        }),
+      ),
+    ].sort(compareKeyNames);
+    for (const keysForState of keyStates(keys))
+      for (let mask = 0; mask < 16; mask += 1) {
+        const modifiers = modifierState(mask, keysForState);
+        const clickResolution = resolvePointerCandidates(
+          bindings,
+          gestureModifiers,
+          {
+            context,
+            trigger: { kind: 'click', button },
+            modifiers,
+          },
+        );
+        const doubleResolution = resolvePointerCandidates(
+          bindings,
+          gestureModifiers,
+          {
+            context,
+            trigger: { kind: 'double-click', button },
+            modifiers,
+          },
+        );
+        if (
+          clickResolution.kind !== 'resolved' ||
+          doubleResolution.kind !== 'resolved'
+        )
+          continue;
+        const clickAction = clickResolution.value.action;
+        const mutatesProjectOrTrack =
+          mutatingClickKinds.has(clickAction.kind) ||
+          (clickAction.kind === 'command' &&
+            mutatingCommands.has(clickAction.command));
+        const requiresImmediateRelease =
+          clickAction.kind === 'menu' ||
+          (clickAction.kind === 'command' &&
+            ['save-project', 'save-project-as', 'open-project'].includes(
+              clickAction.command,
+            ));
+        if (!mutatesProjectOrTrack && !requiresImmediateRelease) continue;
+        conflicts.push({
+          kind: 'click-double-click',
           context,
-          trigger: { kind: 'click', button },
+          button,
           modifiers,
-        },
-      );
-      const doubleResolution = resolvePointerCandidates(
-        bindings,
-        gestureModifiers,
-        {
-          context,
-          trigger: { kind: 'double-click', button },
-          modifiers,
-        },
-      );
-      if (
-        clickResolution.kind !== 'resolved' ||
-        doubleResolution.kind !== 'resolved'
-      )
-        continue;
-      const clickAction = clickResolution.value.action;
-      const mutatesProjectOrTrack =
-        mutatingClickKinds.has(clickAction.kind) ||
-        (clickAction.kind === 'command' &&
-          mutatingCommands.has(clickAction.command));
-      const requiresImmediateRelease =
-        clickAction.kind === 'menu' ||
-        (clickAction.kind === 'command' &&
-          ['save-project', 'save-project-as', 'open-project'].includes(
-            clickAction.command,
-          ));
-      if (!mutatesProjectOrTrack && !requiresImmediateRelease) continue;
-      conflicts.push({
-        kind: 'click-double-click',
-        context,
-        button,
-        modifiers,
-        bindings: pointerRows([
-          ...clickResolution.candidates,
-          ...doubleResolution.candidates,
-        ]),
-      });
-    }
+          bindings: pointerRows([
+            ...clickResolution.candidates,
+            ...doubleResolution.candidates,
+          ]),
+        });
+      }
+  }
   return conflicts;
 }
 
@@ -886,21 +1055,38 @@ function inspectGestureConflicts(
     'resize',
     'marquee',
     'time-range',
-  ] as const)
-    for (let mask = 0; mask < 16; mask += 1) {
-      const modifiers = modifierState(mask);
-      const groups = selectGestureCandidates(bindings, scope, modifiers, []);
-      const conflictingRows = groups
-        .filter(hasGestureConflict)
-        .flatMap(({ candidates }) => candidates.map(({ index }) => index));
-      if (!conflictingRows.length) continue;
-      conflicts.push({
-        kind: 'gesture',
-        scope,
-        modifiers,
-        gestureModifiers: [...new Set(conflictingRows)].sort((a, b) => a - b),
-      });
-    }
+  ] as const) {
+    const keys = [
+      ...new Set(
+        bindings.flatMap(({ binding }) => {
+          if (!binding.scopes.includes(scope)) return [];
+          const key = normalizedBindingKey(binding.key);
+          return key === null ? [] : [key];
+        }),
+      ),
+    ].sort(compareKeyNames);
+    for (const keysForState of keyStates(keys))
+      for (let mask = 0; mask < 16; mask += 1) {
+        const modifiers = modifierState(mask, keysForState);
+        const groups = selectGestureCandidates(
+          bindings,
+          scope,
+          modifiers,
+          [],
+          [],
+        );
+        const conflictingRows = groups
+          .filter(hasGestureConflict)
+          .flatMap(({ candidates }) => candidates.map(({ index }) => index));
+        if (!conflictingRows.length) continue;
+        conflicts.push({
+          kind: 'gesture',
+          scope,
+          modifiers,
+          gestureModifiers: [...new Set(conflictingRows)].sort((a, b) => a - b),
+        });
+      }
+  }
   return conflicts;
 }
 
@@ -945,17 +1131,28 @@ export function inspectMouseBindings(
   });
 }
 
+export function pointerBindingKeys(
+  bindings: readonly PointerBinding[],
+  gestureModifiers: readonly GestureModifierBinding[],
+): readonly string[] {
+  return Object.freeze(
+    [
+      ...new Set(
+        [...bindings, ...gestureModifiers].flatMap((binding) => {
+          const key = normalizedBindingKey(binding.key);
+          return key === null ? [] : [key];
+        }),
+      ),
+    ].sort(compareKeyNames),
+  );
+}
+
 export function resolvePointerBinding(
   bindings: readonly PointerBinding[],
   gestureModifiers: readonly GestureModifierBinding[],
   input: PointerBindingInput,
 ): Result<ResolvedPointerBinding | null, PointerBindingError> {
-  const validModifierShape =
-    input?.modifiers &&
-    keyOrder.every((key) => typeof input.modifiers[key] === 'boolean') &&
-    Object.keys(input.modifiers).every((key) =>
-      keyOrder.includes(key as ModifierKey),
-    );
+  const modifiers = normalizedPointerModifiers(input?.modifiers);
   const trigger = input?.trigger;
   const validGestureModifiers =
     Array.isArray(gestureModifiers) &&
@@ -970,7 +1167,7 @@ export function resolvePointerBinding(
   if (
     !input ||
     !validContexts.includes(input.context) ||
-    !validModifierShape ||
+    modifiers === null ||
     !validTrigger ||
     !validGestureModifiers ||
     (input.deltaX !== undefined && !Number.isFinite(input.deltaX)) ||
@@ -991,7 +1188,7 @@ export function resolvePointerBinding(
   const resolution = resolvePointerCandidates(
     bindings.map((binding, index) => ({ binding, index })),
     gestureModifiers,
-    input,
+    { ...input, modifiers },
   );
   if (resolution.kind === 'none') return ok(null);
   if (resolution.kind === 'conflict')
@@ -1009,18 +1206,15 @@ export function resolveGestureOptions(
   input: GestureOptionInput,
 ): Result<GestureOptions, PointerBindingError> {
   const scopes = ['input', 'move', 'resize', 'marquee', 'time-range'] as const;
-  const validModifiers =
-    input?.modifiers &&
-    keyOrder.every((key) => typeof input.modifiers[key] === 'boolean') &&
-    Object.keys(input.modifiers).every((key) =>
-      keyOrder.includes(key as ModifierKey),
-    );
+  const modifiers = normalizedPointerModifiers(input?.modifiers);
+  const consumedKeys = normalizePressedKeys(input?.consumedKeys);
   const validBindings =
     Array.isArray(bindings) && bindings.every(isAllowedGestureModifierBinding);
   if (
     !input ||
     !scopes.includes(input.scope) ||
-    !validModifiers ||
+    modifiers === null ||
+    consumedKeys === null ||
     !validBindings ||
     !Array.isArray(input.consumedModifiers) ||
     input.consumedModifiers.some((key) => !keyOrder.includes(key)) ||
@@ -1047,8 +1241,9 @@ export function resolveGestureOptions(
   const groups = selectGestureCandidates(
     bindings.map((binding, index) => ({ binding, index })),
     input.scope,
-    input.modifiers,
+    modifiers,
     input.consumedModifiers,
+    consumedKeys,
   );
   const result: {
     duplicate: boolean;
