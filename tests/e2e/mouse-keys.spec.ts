@@ -128,6 +128,52 @@ test('defers Space playback for a keyed pan and wheel, then runs on keyup alone'
   await expect(stopButton).toHaveCount(0);
 });
 
+test('defers Escape deselection for a keyed pan, then runs on keyup alone', async ({
+  page,
+}) => {
+  const mouse = mouseWithBindings([
+    {
+      contexts: ['roll-empty'],
+      trigger: { kind: 'drag', button: 'left' },
+      modifiers: [],
+      key: 'Escape',
+      action: { kind: 'pan', axis: 'time' },
+    },
+  ]);
+  await installKeySettings(page, mouse);
+  await page.goto('/');
+  await expectSavedMousePreferencesAccepted(page);
+
+  const roll = await page.getByTestId('piano-roll-area').boundingBox();
+  const row = await page.locator('.piano-row[data-midi="48"]').boundingBox();
+  if (roll === null || row === null)
+    throw new Error('ピアノロールの位置を取得できません。');
+  await createRollNote(page, 48);
+  const note = page.locator('.piano-note[data-midi="48"]');
+  const noteShape = note.locator('.piano-note-shape');
+  await expect(note).toHaveAttribute('data-selected', 'true');
+  const before = await noteShape.boundingBox();
+  if (before === null) throw new Error('ノートの位置を取得できません。');
+
+  const start = { x: roll.x + 300, y: row.y + row.height / 2 };
+  await page.mouse.move(start.x, start.y);
+  await page.keyboard.down('Escape');
+  await expect(note).toHaveAttribute('data-selected', 'true');
+  await page.mouse.down();
+  await page.mouse.move(start.x - 40, start.y, { steps: 4 });
+  await page.mouse.up();
+  await page.keyboard.up('Escape');
+  await expect(note).toHaveAttribute('data-selected', 'true');
+  const after = await noteShape.boundingBox();
+  if (after === null) throw new Error('パン後のノート位置がありません。');
+  expect(Math.abs(after.x - before.x)).toBeCloseTo(40, 0);
+
+  await page.keyboard.down('Escape');
+  await expect(note).toHaveAttribute('data-selected', 'true');
+  await page.keyboard.up('Escape');
+  await expect(note).not.toHaveAttribute('data-selected', 'true');
+});
+
 test('clears held keys on blur and does not track keys typed in an input', async ({
   page,
 }) => {

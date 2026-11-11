@@ -3234,6 +3234,12 @@ test('supports keyboard operation setup and returns focus after cancellation', a
     candidate.getByRole('group', { name: '入力の種類' }),
   ).toHaveCount(0);
   await page.keyboard.press('Escape');
+  await expect(candidate).toBeVisible();
+  await expect(action).toBeFocused();
+  await page.keyboard.press('Tab');
+  const cancel = candidate.getByRole('button', { name: 'キャンセル' });
+  await expect(cancel).toBeFocused();
+  await page.keyboard.press('Enter');
   await expect(candidate).toHaveCount(0);
   await expect(dialog).toBeVisible();
   await expect(add).toBeFocused();
@@ -4514,9 +4520,127 @@ test('records button presses without inferring click count and prevents defaults
   await expect(capture).toHaveText('中ボタン');
   await capture.focus();
   await page.keyboard.press('Escape');
+  await expect(editor).toBeVisible();
+  await expect(capture).toHaveText('中ボタン');
+  await editor.getByRole('button', { name: 'キャンセル' }).click();
   await expect(editor).toHaveCount(0);
   await expect(
     dialog.getByRole('button', { name: 'ノート入力の左クリックを編集' }),
+  ).toBeVisible();
+});
+
+test('takes Escape as a binding key in child modals', async ({ page }) => {
+  await page.goto('/');
+  await page.getByTestId('mouse-settings-open').click();
+  const dialog = page.getByRole('dialog', { name: 'マウス操作' });
+  await dialog
+    .getByRole('button', { name: 'ノート入力の左クリックを編集' })
+    .click();
+  const editor = page.getByRole('dialog', { name: 'ノート入力' });
+  const capture = editor.getByRole('group', { name: '入力', exact: true });
+  const candidateRow = editor
+    .getByRole('table', { name: SURFACE_TABLE })
+    .locator(
+      'tbody[data-action="candidate"] .mouse-binding-input-cell > span:first-child',
+    );
+
+  await expect(capture).toHaveText('左ボタン');
+  await page.keyboard.press('Escape');
+  await expect(editor).toBeVisible();
+  await expect(capture).toHaveText('左ボタン');
+  await captureInputButton(page, editor, 'left', ['Escape']);
+  await expect(capture).toHaveText('Escape+左ボタン');
+  await expect(candidateRow).toHaveText('Escape+左クリック');
+  await captureInputButton(page, editor, 'left', ['Tab']);
+  await expect(capture).toHaveText('Tab+左ボタン');
+  await captureInputButton(page, editor, 'left', ['Escape']);
+  await expect(capture).toHaveText('Escape+左ボタン');
+  await expect(candidateRow).toHaveText('Escape+左クリック');
+  await editor.getByRole('button', { name: '変更', exact: true }).click();
+  await expect
+    .poll(async () => {
+      const stored = await page.evaluate(() =>
+        JSON.parse(localStorage.getItem('tonnetz-roll.settings') ?? 'null'),
+      );
+      const binding = stored?.mouse?.bindings.find(
+        (candidate: PointerBinding) =>
+          candidate.contexts.includes('roll-empty') &&
+          candidate.trigger.kind === 'click' &&
+          candidate.trigger.button === 'left' &&
+          candidate.action.kind === 'input-note',
+      );
+      return binding?.key ?? null;
+    })
+    .toBe('Escape');
+
+  const noteTable = dialog.getByRole('table', {
+    name: 'ノートの操作の補助割当',
+  });
+  await noteTable
+    .getByRole('button', { name: '一時スナップ: OFFのAltを編集' })
+    .click();
+  const gestureEditor = page.getByRole('dialog', { name: '一時スナップ: OFF' });
+  const keyField = gestureEditor.getByRole('group', {
+    name: 'キー',
+    exact: true,
+  });
+  await captureKeys(page, gestureEditor, ['Control', 'Escape']);
+  await expect(keyField).toHaveText('Ctrl+Escape');
+  await expect(gestureEditor).toBeVisible();
+  await captureKeys(page, gestureEditor, ['Escape']);
+  await expect(keyField).toHaveText('Escape');
+  await page.keyboard.press('Tab');
+  await expect(keyField).not.toBeFocused();
+  await expect(keyField).toHaveText('Escape');
+  await gestureEditor
+    .getByRole('button', { name: '変更', exact: true })
+    .click();
+  await expect
+    .poll(async () => {
+      const stored = await page.evaluate(() =>
+        JSON.parse(localStorage.getItem('tonnetz-roll.settings') ?? 'null'),
+      );
+      const binding = stored?.mouse?.gestureModifiers.find(
+        (candidate: MousePreferences['gestureModifiers'][number]) =>
+          candidate.scopes.includes('move') &&
+          candidate.modifiers.length === 0 &&
+          candidate.key === 'Escape' &&
+          candidate.effect.kind === 'snap' &&
+          candidate.effect.value === 'off',
+      );
+      return binding?.key ?? null;
+    })
+    .toBe('Escape');
+
+  await page.reload();
+  await expectSavedMousePreferencesAccepted(page);
+  await page.getByTestId('mouse-settings-open').click();
+  const reloadedDialog = page.getByRole('dialog', { name: 'マウス操作' });
+  await expect(
+    reloadedDialog.getByRole('button', {
+      name: 'ノート入力のEscape+左クリックを編集',
+    }),
+  ).toBeVisible();
+  const reloadedNoteTable = reloadedDialog.getByRole('table', {
+    name: 'ノートの操作の補助割当',
+  });
+  await expect(
+    reloadedNoteTable.getByRole('button', {
+      name: '一時スナップ: OFFのEscapeを編集',
+    }),
+  ).toBeVisible();
+
+  await reloadedDialog
+    .getByRole('button', { name: '補助割当を既定に戻す' })
+    .click();
+  const restore = page.getByRole('dialog', { name: '補助割当を既定に戻す' });
+  await expect(restore).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(restore).toHaveCount(0);
+  await expect(
+    reloadedNoteTable.getByRole('button', {
+      name: '一時スナップ: OFFのEscapeを編集',
+    }),
   ).toBeVisible();
 });
 

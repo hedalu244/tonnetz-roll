@@ -955,7 +955,7 @@ function BindingInputField({
 
   const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
     event.stopPropagation();
-    if (event.key === 'Tab' || event.key === 'Escape') return;
+    if (event.key === 'Tab') return;
     event.preventDefault();
     if (accepts !== 'key') return;
     if (!isModifierEventKey(event.key) && !normalizeBindingKey(event.key).ok)
@@ -2954,6 +2954,9 @@ export function MouseBindingsPage({ mouse, defaultMouse, onIntent }: Props) {
         role="dialog"
         aria-modal="true"
         aria-label={childTitle}
+        onKeyDownCapture={(event) => {
+          if (event.key === 'Escape') event.preventDefault();
+        }}
         onCancel={(event) => {
           event.preventDefault();
           event.stopPropagation();
