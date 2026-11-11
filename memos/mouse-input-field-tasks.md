@@ -12,13 +12,14 @@
 
 ## 進め方と状態
 
-コードとテストはタスクごとに新しいLunaセッションへ依頼する。主担当は設計、memosの更新、依頼、差分のレビュー、検査、承認した単位のコミットを担当し、製品コードとテストを直接書かない。修正はそのタスクのLunaに戻す。MC1→MC2→MC3の順に、前のタスクのレビュー・修正・コミットを終えてから次を始める。MC3は2026-11-12の利用者のフィードバックで足した。
+コードとテストはタスクごとに新しいLunaセッションへ依頼する。主担当は設計、memosの更新、依頼、差分のレビュー、検査、承認した単位のコミットを担当し、製品コードとテストを直接書かない。修正はそのタスクのLunaに戻す。MC1→MC2→MC3→MC4の順に、前のタスクのレビュー・修正・コミットを終えてから次を始める。MC3・MC4は2026-11-12の利用者のフィードバックで足した。
 
 | ID | タスク | 状態 | レビュー・検査・コミット |
 | --- | --- | --- | --- |
 | MC1 | 入力欄 | 完了 | 新しいLunaセッション。同じセッションで1回修正した。追加でボタンがない間も場所を選べるよう、場所の候補の計算だけ仮の左ボタンを使う判断を受け入れた(ボタンは許可の規則に現れない)。レビューで、入力欄のCSSが共有のselectの規則と同じ宣言を重ねていたのを共有の一覧だけにし、キーがないことを表示の「なし」との比較で判定していたのを状態で判定する形に、補助割当の追加でキーが空のとき変更後の行の見出しが「なし」だったのを空にし、2つのE2Eに重複していた欄の操作のヘルパーを `tests/e2e/mouse-preferences.ts` にまとめた。消えた `expect` 28件は、なくなった欄(ボタンのselect、キーの欄と「外す」、拒否の表示、ホイールの向きの推し量り)を確かめていたもので、同じ手順の新しい欄の確認へ置き換えたことを差分で確かめた。主担当の検査はcheck(契約1102件・性質50件・build)、mouse-settings・mouse-integration・mouse-input・mouse-keysのE2E 87件が通過 |
 | MC2 | 入力の種類・配置・名前 | 完了 | 新しいLunaセッション。同じセッションで1回修正した。`SettingRow` を `src/ui/MouseSettingRow.tsx` へ移して編集動作のページと子モーダルで共有する判断と、入力欄の高さを入力の種類のselectとの比較から既知の31pxとの比較に変える判断を受け入れた(比べていたselectがなくなった)。ラジオボタンの群は場所の表の狭い窓の部品と同じクラスを使うので、選択肢の一覧の試験がクラス名で取っていたのを「入力の種類」の群に絞る形へ直した。消えた `expect` 26件は、なくなったselect(入力の種類・ホイールの向き・ドラッグの向き)、「入力の種類: ボタンを押す」、ホイール縦・横の説明、ノート移動の入力の種類へのTabを確かめていたもので、ラジオボタンの選択・一覧・説明の有無・1択の非表示の確認へ置き換えたことを差分で確かめた。主担当の検査はcheck(契約1102件・性質50件・build)、mouse-settings・mouse-integration・mouse-input・mouse-keys・settingsのE2E 120件が通過 |
 | MC3 | キーの押下で入力欄を変えない | 完了 | 新しいLunaセッション。修正なし。製品コードの差分は `onKeyDown` の1行だけであることを確かめた。指示の3か所のほか、ボタンを入れた後にCtrl+Rを押していた `uses Tab and Ctrl+R to capture a key and finish an assignment` も、キーを押しながらボタンを押す手順に置き換えた(同じ「Ctrl+R+左ボタン」を確かめる)。消えた `expect` 3件は、キーの押下で欄が変わることを確かめていたもので、同じ位置で欄と変更後の行が変わらないことの確かめへ置き換えた。主担当の検査はcheck(契約1102件・性質50件・build)、mouse-settings・mouse-integration・mouse-input・mouse-keysのE2E 88件が通過 |
+| MC4 | 子モーダルでEscを入れる | 依頼前 | |
 
 ## 共通の依頼条件
 
@@ -199,6 +200,35 @@ type BindingInputFieldProps = Readonly<{
 **検査:** `npm run check`、`npx playwright test tests/e2e/mouse-settings.spec.ts tests/e2e/mouse-integration.spec.ts tests/e2e/mouse-input.spec.ts tests/e2e/mouse-keys.spec.ts --workers=1`。見た目は変わらないので画像は要らない。
 
 **主担当のレビュー:** 消えた `expect` を数え、置き換え先があることを確かめる。`onKeyDown` 以外の製品コードに差分がないことを確かめる。
+
+## MC4: 子モーダルでEscを入れる
+
+**目的:** 割当の追加と編集の子モーダル(開始割当・操作中の取消・補助割当)をEscで閉じない形にし、Escをほかのキーと同じく割当のキーとして入れられるようにする。キーマップの入力モーダルと同じ扱いにそろえる(2026-11-12の利用者の指示)。正本は [design.md 第8.7節](design.md#section-8-7) の入力欄の規則と補助割当の子モーダル、判断はU145・U146。保存形式・解決・検証は `Escape` をすでに受け付けているので変えない。
+
+**担当:** `src/ui/MouseBindingsPage.tsx`、`tests/e2e/mouse-settings.spec.ts`、`tests/e2e/mouse-keys.spec.ts`。
+
+**詳細設計:**
+
+- 割当の子モーダル(`ref={childDialog}` の `<dialog>`。開始割当と補助割当で共有)に `onKeyDownCapture` を足し、`event.key === 'Escape'` のkeydownの既定動作だけを抑止する。伝播は止めない(子モーダルのkeydownでのキーの追跡に届かせるため)。これでフォーカスの位置によらずEscで閉じなくなる。`onCancel` は今のまま残す(keydown以外の閉じる要求でReactの状態とずれないようにするため)。
+- `BindingInputField` の `onKeyDown` の早期の戻りを `event.key === 'Tab'` だけにする。`accepts === 'key'`(補助割当の「キー」)ではEscもほかのキーと同じく `onKeys` に渡す。`'button'`・`'wheel'` はMC3のとおり欄を変えない。
+- Escの表記は既存の `displayBindingKey` のまま(「Escape」「Ctrl+Escape」「Escape+左ボタン」)。キーマップの一覧と同じ表記である。新しい表記の関数を書かない。
+- 確認の子モーダル(既定に戻す等、`ConfirmDialog` 相当の部品)と「マウス操作」のダイアログ本体は変えず、Escで閉じる。
+- 表示の文言は変えない。
+
+**テスト:**
+
+- `mouse-settings.spec.ts` の `supports keyboard operation setup and returns focus after cancellation`: 冒頭の、Escで子モーダルが閉じてフォーカスが「開始割当に操作を追加」へ戻ることの確かめを、新しい規則にする。Escを押しても子モーダルが開いたままで、操作のselectにフォーカスが残ること。続けてTabで「キャンセル」へ移り(名前でフォーカスを確かめる)、Enterで閉じると、子モーダルがなく、本体が見え、「開始割当に操作を追加」にフォーカスが戻ること。以降は保つ。
+- `records button presses without inferring click count and prevents defaults` の末尾: 欄にフォーカスがある状態でEscを押しても子モーダルが開いたままで、欄が「中ボタン」のままであること。「キャンセル」を押すと閉じ、「ノート入力の左クリックを編集」が見えること。
+- 新しい試験を `mouse-settings.spec.ts` に1つ足す(名前の例: `takes Escape as a binding key in child modals`)。
+  - 開始割当: ノート入力の左クリックの編集を開く。Escを押して離しても子モーダルが開いたままで、欄が「左ボタン」のままであること。Escを押しながら欄で左ボタンを押すと(`captureInputButton(page, editor, 'left', ['Escape'])`)、欄が「Escape+左ボタン」、変更後の行が「Escape+左クリック」になること。Tabを押しながら左ボタンを押すと「Tab+左ボタン」になること(U146の対抗案の説明の確かめ)。最後にEscで「Escape+左ボタン」へ戻し、「変更」で保存値のノート入力のクリックの割当の `key` が `Escape` になり(pollで待つ)、`expectSavedMousePreferencesAccepted` で受理を確かめる。
+  - 補助割当: 「一時スナップ: OFFのAltを編集」を開く。`captureKeys(page, editor, ['Control', 'Escape'])` で欄が「Ctrl+Escape」、`captureKeys(page, editor, ['Escape'])` で「Escape」になり、子モーダルが開いたままであること。欄にフォーカスがある状態でTabを押すと、フォーカスが欄から移り、欄が「Escape」のままであること。「変更」で保存値の一時スナップ: OFFの補助割当が `key: 'Escape'`・`modifiers: []` になり、受理されること。
+  - 確認の子モーダル: 補助割当の「既定に戻す」で開く確認の子モーダルが、Escで閉じること(何も戻さない)。
+- `mouse-keys.spec.ts` に、`defers Space playback for a keyed pan and wheel, then runs on keyup alone` と同じ形で、Escの試験を1つ足す(名前の例: `defers Escape deselection for a keyed pan, then runs on keyup alone`)。保存設定で `roll-empty` の左ドラッグ・`key: 'Escape'` のパン(時間)を足し、受理を確かめる。ノートを1つ入れて選択された状態(`data-selected` 等、既存の試験が使う印)にする。Escを押している間は選択が残り、空白をドラッグするとパンし、Escを離しても選択が残ること。次にEscだけを押して離すと、押している間は選択が残り、離したときに選択が解除されること。
+- 「入力」の欄でキーの押下が欄を変えないこと(MC3)、補助割当の「キー」の欄でほかのキーが入ることの既存の試験は変えずに通す。
+
+**検査:** `npm run check`、`npx playwright test tests/e2e/mouse-settings.spec.ts tests/e2e/mouse-integration.spec.ts tests/e2e/mouse-input.spec.ts tests/e2e/mouse-keys.spec.ts tests/e2e/settings.spec.ts --workers=1`。見た目は変わらないので画像は要らない。
+
+**主担当のレビュー:** 消えた `expect` を数え、置き換え先があることを確かめる。製品コードの差分が子モーダルのEscの抑止と `onKeyDown` の早期の戻りだけであることを確かめる。
 
 ## レビュー・検査・コミットの記録
 
