@@ -23,7 +23,6 @@ type Props = Readonly<{
   trackColor: OklchValue | null;
   defaultMouse: MousePreferences;
   defaultClickLengths: PointerClickLengthVariants;
-  dragThresholdPx: number;
   gestureActive: boolean;
   onIntent: (intent: EditorIntent) => void;
   onClose: () => void;
@@ -350,7 +349,6 @@ export function MouseSettingsDialog({
   trackColor,
   defaultMouse,
   defaultClickLengths,
-  dragThresholdPx,
   gestureActive,
   onIntent,
   onClose,
@@ -535,7 +533,6 @@ export function MouseSettingsDialog({
             <MouseBindingsPage
               mouse={mouse}
               defaultMouse={defaultMouse}
-              dragThresholdPx={dragThresholdPx}
               onIntent={onIntent}
             />
           ) : page === 'editing' ? (

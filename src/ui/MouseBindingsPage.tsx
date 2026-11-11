@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type {
   KeyboardEvent as ReactKeyboardEvent,
   MouseEvent as ReactMouseEvent,
@@ -39,7 +39,6 @@ import { displayBindingKey } from './keyLabel';
 type Props = Readonly<{
   mouse: MousePreferences;
   defaultMouse: MousePreferences;
-  dragThresholdPx: number;
   onIntent: (intent: EditorIntent) => void;
 }>;
 type Choice<T> = Readonly<{ value: T; label: string }>;
@@ -800,12 +799,6 @@ type CapturedChord = Readonly<{
   modifiers: readonly ModifierKey[];
   key?: string;
 }>;
-type CapturedPointerInput =
-  | Readonly<{
-      kind: 'press' | 'click' | 'double-click' | 'drag';
-      button: 'left' | 'middle' | 'right';
-    }>
-  | Readonly<{ kind: 'wheel'; deltaX: number; deltaY: number }>;
 type HeldCaptureKey = Readonly<{ code: string; key: string }>;
 
 function captureModifiers(event: {
@@ -843,135 +836,87 @@ function isModifierEventKey(key: string): boolean {
   );
 }
 
-function MouseBindingInputCapture({
-  mode,
-  pressOnly = false,
-  dragThresholdPx,
-  onKeyCapture,
-  onPointerCapture,
+function BindingInputField({
+  label,
+  accepts,
+  value,
+  placeholder,
+  description,
+  onButton,
+  onKeys,
 }: Readonly<{
-  mode: 'pointer' | 'key';
-  pressOnly?: boolean;
-  dragThresholdPx: number;
-  onKeyCapture: (chord: CapturedChord) => boolean;
-  onPointerCapture?: (
-    input: CapturedPointerInput,
+  label: '入力' | 'キー';
+  accepts: 'button' | 'wheel' | 'key';
+  value: string | null;
+  placeholder: string;
+  description: string;
+  onButton?: (
+    button: 'left' | 'middle' | 'right',
     chord: CapturedChord,
-  ) => boolean;
+  ) => void;
+  onKeys: (chord: CapturedChord) => void;
 }>) {
-  const [rejected, setRejected] = useState(false);
-  const captureArea = useRef<HTMLDivElement>(null);
+  const field = useRef<HTMLDivElement>(null);
   const heldKeys = useRef<HeldCaptureKey[]>([]);
-  const pointer = useRef<Readonly<{
-    pointerId: number;
-    button: 'left' | 'middle' | 'right';
-    x: number;
-    y: number;
-    chord: CapturedChord;
-    dragged: boolean;
-    released: boolean;
-  }> | null>(null);
+  const id = useId();
+  const labelId = `mouse-binding-input-label-${id}`;
+  const descriptionId = `mouse-binding-input-description-${id}`;
 
   useEffect(() => {
-    const element = captureArea.current;
-    if (element === null) return;
+    const element = field.current;
+    const dialog = element?.closest('dialog');
+    if (!element || !(dialog instanceof HTMLDialogElement)) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (isModifierEventKey(event.key)) return;
+      const normalized = normalizeBindingKey(event.key);
+      if (!normalized.ok) return;
+      const code = event.code || normalized.value;
+      heldKeys.current = [
+        ...heldKeys.current.filter((held) => held.code !== code),
+        { code, key: normalized.value },
+      ];
+    };
+    const onKeyUp = (event: KeyboardEvent) => {
+      const normalized = normalizeBindingKey(event.key);
+      const code = event.code || (normalized.ok ? normalized.value : '');
+      if (code)
+        heldKeys.current = heldKeys.current.filter(
+          (held) => held.code !== code,
+        );
+    };
+    const clearHeldKeys = () => {
+      heldKeys.current = [];
+    };
     const preventWheelDefault = (event: WheelEvent) => event.preventDefault();
+    dialog.addEventListener('keydown', onKeyDown, true);
+    dialog.addEventListener('keyup', onKeyUp, true);
+    window.addEventListener('blur', clearHeldKeys);
     element.addEventListener('wheel', preventWheelDefault, { passive: false });
-    return () => element.removeEventListener('wheel', preventWheelDefault);
+    return () => {
+      dialog.removeEventListener('keydown', onKeyDown, true);
+      dialog.removeEventListener('keyup', onKeyUp, true);
+      window.removeEventListener('blur', clearHeldKeys);
+      element.removeEventListener('wheel', preventWheelDefault);
+      clearHeldKeys();
+    };
   }, []);
 
-  const report = (accepted: boolean) => setRejected(!accepted);
-  const chordFromPointer = (event: ReactPointerEvent<HTMLDivElement>) =>
-    capturedChord(captureModifiers(event), heldKeys.current);
+  const chordFromEvent = (event: {
+    ctrlKey: boolean;
+    shiftKey: boolean;
+    altKey: boolean;
+    metaKey: boolean;
+  }) => capturedChord(captureModifiers(event), heldKeys.current);
 
   const onPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
     event.stopPropagation();
     const button = mouseButton(event.button);
     if (event.pointerType !== 'mouse' || button === null) return;
     event.currentTarget.focus({ preventScroll: true });
-    if (mode !== 'pointer') return;
-    const chord = chordFromPointer(event);
-    if (pressOnly) {
-      report(onPointerCapture?.({ kind: 'press', button }, chord) ?? false);
-      return;
-    }
-    pointer.current = {
-      pointerId: event.pointerId,
-      button,
-      x: event.clientX,
-      y: event.clientY,
-      chord,
-      dragged: false,
-      released: false,
-    };
-    event.currentTarget.setPointerCapture(event.pointerId);
-  };
-
-  const onPointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
-    event.stopPropagation();
-    const current = pointer.current;
-    if (current === null || current.pointerId !== event.pointerId) return;
-    if (
-      Math.hypot(event.clientX - current.x, event.clientY - current.y) >
-      dragThresholdPx
-    )
-      pointer.current = { ...current, dragged: true };
-  };
-
-  const onPointerUp = (event: ReactPointerEvent<HTMLDivElement>) => {
-    event.stopPropagation();
-    const current = pointer.current;
-    if (current === null || current.pointerId !== event.pointerId) return;
-    const dragged =
-      current.dragged ||
-      Math.hypot(event.clientX - current.x, event.clientY - current.y) >
-        dragThresholdPx;
-    pointer.current = { ...current, dragged, released: true };
-    if (dragged)
-      report(
-        onPointerCapture?.(
-          { kind: 'drag', button: current.button },
-          current.chord,
-        ) ?? false,
-      );
-  };
-
-  const onPointerCancel = (event: ReactPointerEvent<HTMLDivElement>) => {
-    event.stopPropagation();
-    pointer.current = null;
-  };
-
-  const onClick = (event: ReactMouseEvent<HTMLDivElement>) => {
-    event.stopPropagation();
-    if (mode !== 'pointer' || pressOnly || event.detail < 1) return;
-    const current = pointer.current;
-    const button = mouseButton(event.button);
-    if (
-      current === null ||
-      !current.released ||
-      current.dragged ||
-      current.button !== button
-    )
-      return;
-    pointer.current = null;
-    report(
-      onPointerCapture?.(
-        {
-          kind: event.detail === 2 ? 'double-click' : 'click',
-          button: current.button,
-        },
-        current.chord,
-      ) ?? false,
-    );
+    if (accepts === 'button') onButton?.(button, chordFromEvent(event));
   };
 
   const onAuxClick = (event: ReactMouseEvent<HTMLDivElement>) => {
-    event.stopPropagation();
-    if (event.button === 1 || event.button === 2) event.preventDefault();
-    onClick(event);
-  };
-
-  const onMouseDown = (event: ReactMouseEvent<HTMLDivElement>) => {
     event.stopPropagation();
     if (event.button === 1) event.preventDefault();
   };
@@ -979,114 +924,54 @@ function MouseBindingInputCapture({
   const onWheel = (event: ReactWheelEvent<HTMLDivElement>) => {
     event.preventDefault();
     event.stopPropagation();
-    if (
-      mode === 'pointer' &&
-      !pressOnly &&
-      (event.deltaX !== 0 || event.deltaY !== 0)
-    )
-      report(
-        onPointerCapture?.(
-          { kind: 'wheel', deltaX: event.deltaX, deltaY: event.deltaY },
-          capturedChord(captureModifiers(event), heldKeys.current),
-        ) ?? false,
-      );
+    if (accepts === 'wheel') onKeys(chordFromEvent(event));
   };
 
   const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
     event.stopPropagation();
     if (event.key === 'Tab' || event.key === 'Escape') return;
     event.preventDefault();
-
-    if (!isModifierEventKey(event.key)) {
-      const normalized = normalizeBindingKey(event.key);
-      if (!normalized.ok) {
-        report(false);
-        return;
-      }
-      const code = event.code || normalized.value;
-      heldKeys.current = [
-        ...heldKeys.current.filter((held) => held.code !== code),
-        { code, key: normalized.value },
-      ];
-    }
-    report(
-      onKeyCapture(capturedChord(captureModifiers(event), heldKeys.current)),
-    );
-  };
-
-  const onKeyUp = (event: ReactKeyboardEvent<HTMLDivElement>) => {
-    event.stopPropagation();
-    const normalized = normalizeBindingKey(event.key);
-    const code = event.code || (normalized.ok ? normalized.value : '');
-    if (code)
-      heldKeys.current = heldKeys.current.filter((held) => held.code !== code);
+    if (accepts === 'button' && value === null) return;
+    if (!isModifierEventKey(event.key) && !normalizeBindingKey(event.key).ok)
+      return;
+    onKeys(chordFromEvent(event));
   };
 
   return (
-    <div className="mouse-binding-input-capture-field">
+    <div className="mouse-binding-input-field">
+      <span id={labelId} className="mouse-binding-input-label">
+        {label}
+      </span>
       <div
-        ref={captureArea}
-        className={`mouse-binding-input-capture mouse-binding-input-capture--${mode}`}
+        ref={field}
+        className="mouse-binding-input"
         role="group"
-        aria-label="入力を取る"
-        aria-describedby="mouse-binding-input-capture-description"
-        aria-invalid={rejected || undefined}
+        aria-labelledby={labelId}
+        aria-describedby={descriptionId}
         tabIndex={0}
-        onFocus={() => setRejected(false)}
-        onBlur={() => {
-          heldKeys.current = [];
-          pointer.current = null;
-        }}
         onPointerDown={onPointerDown}
-        onPointerMove={onPointerMove}
-        onPointerUp={onPointerUp}
-        onPointerCancel={onPointerCancel}
-        onClick={onClick}
         onAuxClick={onAuxClick}
         onContextMenu={(event) => {
           event.preventDefault();
           event.stopPropagation();
         }}
-        onMouseDown={onMouseDown}
+        onMouseDown={(event) => {
+          event.stopPropagation();
+          if (event.button === 1) event.preventDefault();
+        }}
         onWheel={onWheel}
         onKeyDown={onKeyDown}
-        onKeyUp={onKeyUp}
+        data-empty={value === null || undefined}
       >
-        <span id="mouse-binding-input-capture-description">
-          {mode === 'pointer'
-            ? 'キーを押しながら、ここでクリック・ドラッグ・ホイール'
-            : 'ここでキーを押して入力'}
-        </span>
+        <output aria-live="polite">{value ?? placeholder}</output>
       </div>
-      {rejected && <p role="status">この操作には使えない入力です</p>}
-    </div>
-  );
-}
-
-function BindingKeyField({
-  modifiers,
-  keyValue,
-  onClear,
-}: Readonly<{
-  modifiers: readonly ModifierKey[];
-  keyValue: string | undefined;
-  onClear: () => void;
-}>) {
-  return (
-    <fieldset className="mouse-binding-key-field">
-      <legend>キー</legend>
-      <output>
-        {modifierLabel(modifiers, keyValue === undefined ? [] : [keyValue])}
-      </output>
-      <button
-        type="button"
-        aria-label="キーを外す"
-        disabled={modifiers.length === 0 && keyValue === undefined}
-        onClick={onClear}
+      <span
+        id={descriptionId}
+        className="mouse-setting-description mouse-binding-input-description"
       >
-        外す
-      </button>
-    </fieldset>
+        {description}
+      </span>
+    </div>
   );
 }
 
@@ -1185,12 +1070,7 @@ const mayRestoreChildFocus = (parent: HTMLDialogElement | null) =>
     document.querySelectorAll<HTMLDialogElement>('dialog:modal'),
   ).every((element) => element === parent);
 
-export function MouseBindingsPage({
-  mouse,
-  defaultMouse,
-  dragThresholdPx,
-  onIntent,
-}: Props) {
+export function MouseBindingsPage({ mouse, defaultMouse, onIntent }: Props) {
   const page = useRef<HTMLDivElement>(null);
   const childDialog = useRef<HTMLDialogElement>(null);
   const childOpener = useRef<HTMLElement | null>(null);
@@ -1211,7 +1091,9 @@ export function MouseBindingsPage({
   );
   const [triggerKind, setTriggerKind] =
     useState<Exclude<PointerTrigger['kind'], 'press'>>('click');
-  const [button, setButton] = useState<'left' | 'middle' | 'right'>('left');
+  const [button, setButton] = useState<'left' | 'middle' | 'right' | null>(
+    null,
+  );
   const [wheelSource, setWheelSource] = useState<'x' | 'y' | 'y-or-x' | 'xy'>(
     'y',
   );
@@ -1265,11 +1147,15 @@ export function MouseBindingsPage({
     if (operation && !element.open) {
       element.showModal();
       requestAnimationFrame(() => {
-        element
-          .querySelector<HTMLElement>(
-            '.mouse-binding-input-capture, select, input, button',
-          )
-          ?.focus();
+        const initialFocus =
+          element.querySelector<HTMLElement>(
+            '[aria-label="操作"], [aria-label="効果"]',
+          ) ??
+          element.querySelector<HTMLElement>(
+            '.mouse-binding-input[role="group"]',
+          ) ??
+          element.querySelector<HTMLElement>('select, input, button');
+        initialFocus?.focus();
       });
     } else if (!operation && element.open) {
       element.close();
@@ -1349,7 +1235,7 @@ export function MouseBindingsPage({
     setButton(
       originalPointer && 'button' in originalPointer.trigger
         ? originalPointer.trigger.button
-        : 'left',
+        : null,
     );
     setWheelSource(
       originalPointer?.trigger.kind === 'wheel'
@@ -1429,24 +1315,6 @@ export function MouseBindingsPage({
       ),
     );
   }, [selectedAction]);
-  const availableButtons = useMemo(() => {
-    if (!selectedAction) return [];
-    const kind = pointerIsPress ? 'press' : triggerKind;
-    const contexts: readonly PointerContext[] = pointerIsPress
-      ? ['active-gesture']
-      : POINTER_CONTEXTS;
-    return BUTTONS.filter(({ value }) =>
-      contexts.some((pointerContext) =>
-        triggerOptions(pointerContext).some(
-          (trigger) =>
-            trigger.kind === kind &&
-            'button' in trigger &&
-            trigger.button === value &&
-            isActionAllowedForTrigger(pointerContext, selectedAction, trigger),
-        ),
-      ),
-    );
-  }, [pointerIsPress, selectedAction, triggerKind]);
   const availableWheelSources = useMemo(() => {
     if (!selectedAction) return [];
     return WHEEL_SOURCES.filter(({ value }) =>
@@ -1462,11 +1330,12 @@ export function MouseBindingsPage({
   }, [selectedAction]);
   const availableDragAxes = useMemo(() => {
     if (selectedAction?.kind !== 'zoom' || triggerKind !== 'drag') return [];
+    const axisButton = button ?? 'left';
     return (['x', 'y'] as const).filter((inputAxis) =>
       POINTER_CONTEXTS.some((pointerContext) =>
         isAllowedPointerBinding({
           contexts: [pointerContext],
-          trigger: { kind: 'drag', button },
+          trigger: { kind: 'drag', button: axisButton },
           modifiers: [],
           action: { ...selectedAction, inputAxis },
         }),
@@ -1489,12 +1358,6 @@ export function MouseBindingsPage({
     )
       setWheelSource(availableWheelSources[0]!.value);
     if (
-      (triggerKind !== 'wheel' || pointerIsPress) &&
-      availableButtons.length &&
-      !availableButtons.some(({ value }) => value === button)
-    )
-      setButton(availableButtons[0]!.value);
-    if (
       !pointerIsPress &&
       triggerKind === 'drag' &&
       availableDragAxes.length &&
@@ -1502,7 +1365,6 @@ export function MouseBindingsPage({
     )
       setDragAxis(availableDragAxes[0]!);
   }, [
-    availableButtons,
     availableDragAxes,
     availableTriggerKinds,
     availableWheelSources,
@@ -1517,33 +1379,63 @@ export function MouseBindingsPage({
     () =>
       operation?.kind === 'candidate' && operation.target === 'pointer'
         ? pointerIsPress
-          ? { kind: 'press', button }
+          ? button === null
+            ? null
+            : { kind: 'press', button }
           : triggerKind === 'wheel'
             ? { kind: 'wheel', source: wheelSource }
-            : { kind: triggerKind, button }
+            : button === null
+              ? null
+              : { kind: triggerKind, button }
         : null,
     [operation, pointerIsPress, triggerKind, button, wheelSource],
+  );
+  const pointerSelectionTrigger = useMemo<PointerTrigger | null>(
+    () =>
+      operation?.kind === 'candidate' &&
+      operation.target === 'pointer' &&
+      selectedAction
+        ? (pointerTrigger ??
+          (pointerIsPress
+            ? { kind: 'press', button: 'left' }
+            : triggerKind === 'wheel'
+              ? { kind: 'wheel', source: wheelSource }
+              : { kind: triggerKind, button: 'left' }))
+        : null,
+    [
+      operation,
+      pointerTrigger,
+      pointerIsPress,
+      triggerKind,
+      wheelSource,
+      selectedAction,
+    ],
   );
   const pointerContextChoices = useMemo(
     () =>
       operation?.kind === 'candidate' &&
       operation.target === 'pointer' &&
-      selectedAction &&
-      pointerTrigger
+      selectedAction
         ? CONTEXTS.filter(({ value }) =>
             isAllowedPointerBinding({
               contexts: [value],
-              trigger: pointerTrigger,
+              trigger: pointerSelectionTrigger!,
               modifiers: pointerModifiers,
               action: actionForTrigger(
                 selectedAction,
-                pointerTrigger,
+                pointerSelectionTrigger!,
                 dragAxis,
               ),
             }),
           )
         : [],
-    [operation, pointerModifiers, pointerTrigger, selectedAction, dragAxis],
+    [
+      operation,
+      pointerModifiers,
+      pointerSelectionTrigger,
+      selectedAction,
+      dragAxis,
+    ],
   );
   useEffect(() => {
     const allowed = new Set(pointerContextChoices.map(({ value }) => value));
@@ -1631,71 +1523,23 @@ export function MouseBindingsPage({
         }
       : null;
 
-  const pointerCaptureAllowed = (
-    trigger: PointerTrigger,
+  const capturePointerButton = (
+    nextButton: 'left' | 'middle' | 'right',
     chord: CapturedChord,
-  ): boolean => {
-    if (!selectedAction || operation?.kind !== 'candidate') return false;
-    const contexts: readonly PointerContext[] = pointerIsPress
-      ? ['active-gesture']
-      : POINTER_CONTEXTS;
-    return contexts.some((context) =>
-      isAllowedPointerBinding({
-        contexts: [context],
-        trigger,
-        modifiers: chord.modifiers,
-        ...(chord.key === undefined ? {} : { key: chord.key }),
-        action: actionForTrigger(selectedAction, trigger, dragAxis),
-      }),
-    );
-  };
-
-  const capturePointerInput = (
-    input: CapturedPointerInput,
-    chord: CapturedChord,
-  ): boolean => {
-    let trigger: PointerTrigger;
-    if (input.kind === 'wheel') {
-      const source =
-        input.deltaX !== 0 && input.deltaY !== 0
-          ? pointerCaptureAllowed({ kind: 'wheel', source: 'xy' }, chord)
-            ? 'xy'
-            : 'y-or-x'
-          : input.deltaY !== 0
-            ? 'y'
-            : 'x';
-      trigger = { kind: 'wheel', source };
-    } else if (input.kind === 'press') {
-      trigger = input;
-    } else {
-      trigger = { kind: input.kind, button: input.button };
-    }
-    if (!pointerCaptureAllowed(trigger, chord)) return false;
-
-    if (trigger.kind === 'wheel') setWheelSource(trigger.source);
-    else {
-      setButton(trigger.button);
-      if (trigger.kind !== 'press') setTriggerKind(trigger.kind);
-    }
+  ) => {
+    setButton(nextButton);
     setPointerModifiers(chord.modifiers);
     setOperationKey(chord.key);
-    return true;
   };
 
-  const captureGestureKey = (chord: CapturedChord): boolean => {
-    if (!selectedEffect) return false;
-    const allowed = SCOPES.some(({ value }) =>
-      isAllowedGestureModifierBinding({
-        scopes: [value],
-        modifiers: chord.modifiers,
-        ...(chord.key === undefined ? {} : { key: chord.key }),
-        effect: selectedEffect,
-      }),
-    );
-    if (!allowed) return false;
+  const capturePointerKeys = (chord: CapturedChord) => {
+    setPointerModifiers(chord.modifiers);
+    setOperationKey(chord.key);
+  };
+
+  const captureGestureKey = (chord: CapturedChord) => {
     setGestureModifiers(chord.modifiers);
     setOperationKey(chord.key);
-    return true;
   };
 
   const pointerEntries =
@@ -2465,7 +2309,7 @@ export function MouseBindingsPage({
     if (
       operation?.kind !== 'candidate' ||
       operation.target !== 'pointer' ||
-      !pointerTrigger ||
+      !pointerSelectionTrigger ||
       !selectedAction
     )
       return null;
@@ -2517,14 +2361,16 @@ export function MouseBindingsPage({
         ],
       });
     }
-    const candidateInput = pointerInputLabel({
-      contexts: orderedSelectedContexts,
-      trigger: pointerTrigger,
-      modifiers: pointerModifiers,
-      ...(operation.key === undefined ? {} : { key: operation.key }),
-      ...(pointerExact ? { exact: true } : {}),
-      action: actionForTrigger(selectedAction, pointerTrigger, dragAxis),
-    });
+    const candidateInput = pointerTrigger
+      ? pointerInputLabel({
+          contexts: orderedSelectedContexts,
+          trigger: pointerTrigger,
+          modifiers: pointerModifiers,
+          ...(operation.key === undefined ? {} : { key: operation.key }),
+          ...(pointerExact ? { exact: true } : {}),
+          action: actionForTrigger(selectedAction, pointerTrigger, dragAxis),
+        })
+      : '';
     groups.push({
       key: 'candidate',
       heading: candidateInput,
@@ -2817,10 +2663,13 @@ export function MouseBindingsPage({
     }
     groups.push({
       key: 'candidate',
-      heading: modifierLabel(
-        gestureModifiers,
-        operation.key === undefined ? [] : [operation.key],
-      ),
+      heading:
+        gestureModifiers.length === 0 && operation.key === undefined
+          ? ''
+          : modifierLabel(
+              gestureModifiers,
+              operation.key === undefined ? [] : [operation.key],
+            ),
       rows: [
         {
           index: 1,
@@ -2869,6 +2718,40 @@ export function MouseBindingsPage({
       />
     );
   };
+
+  const pointerChordLabel = modifierLabel(
+    pointerModifiers,
+    operation?.kind === 'candidate' && operation.key !== undefined
+      ? [operation.key]
+      : [],
+  );
+  const hasPointerChord =
+    pointerModifiers.length > 0 ||
+    (operation?.kind === 'candidate' && operation.key !== undefined);
+  const pointerInputValue =
+    pointerTrigger === null
+      ? null
+      : `${hasPointerChord ? `${pointerChordLabel}+` : ''}${pointerTrigger.kind === 'wheel' ? 'ホイール' : `${BUTTONS.find(({ value }) => value === pointerTrigger.button)?.label ?? pointerTrigger.button}ボタン`}`;
+  const pointerInputAccepts =
+    pointerTrigger?.kind === 'wheel' ? 'wheel' : 'button';
+  const pointerInputDescription = pointerIsPress
+    ? '操作中に押すボタンを、ここで押してください。そのとき押しているキーも組み合わせます。'
+    : triggerKind === 'double-click'
+      ? 'ダブルクリックに使うボタンを、ここで押してください。そのとき押しているキーも組み合わせます。'
+      : triggerKind === 'drag'
+        ? 'ドラッグに使うボタンを、ここで押してください。そのとき押しているキーも組み合わせます。'
+        : triggerKind === 'wheel'
+          ? 'ここでホイールを回してください。そのとき押しているキーを組み合わせます。'
+          : 'クリックに使うボタンを、ここで押してください。そのとき押しているキーも組み合わせます。';
+  const gestureChordLabel = modifierLabel(
+    gestureModifiers,
+    operation?.kind === 'candidate' && operation.key !== undefined
+      ? [operation.key]
+      : [],
+  );
+  const hasGestureChord =
+    gestureModifiers.length > 0 ||
+    (operation?.kind === 'candidate' && operation.key !== undefined);
 
   return (
     <div ref={page} className="mouse-bindings-page" aria-label="割当">
@@ -3124,26 +3007,10 @@ export function MouseBindingsPage({
                                   dragAxis,
                                 ),
                               })
-                            : '入力を選んでください'}
+                            : ''}
                         </p>
                       </div>
                     )}
-                    <MouseBindingInputCapture
-                      mode="pointer"
-                      pressOnly={pointerIsPress}
-                      dragThresholdPx={dragThresholdPx}
-                      onKeyCapture={(chord) => {
-                        if (
-                          !pointerTrigger ||
-                          !pointerCaptureAllowed(pointerTrigger, chord)
-                        )
-                          return false;
-                        setPointerModifiers(chord.modifiers);
-                        setOperationKey(chord.key);
-                        return true;
-                      }}
-                      onPointerCapture={capturePointerInput}
-                    />
                     {!pointerIsPress ? (
                       <label className="mouse-select-field">
                         <span>入力の種類</span>
@@ -3169,26 +3036,7 @@ export function MouseBindingsPage({
                     ) : (
                       <p>入力の種類: ボタンを押す</p>
                     )}
-                    {triggerKind !== 'wheel' || pointerIsPress ? (
-                      <label className="mouse-select-field">
-                        <span>ボタン</span>
-                        <select
-                          aria-label="ボタン"
-                          value={button}
-                          onChange={(event) =>
-                            setButton(
-                              event.currentTarget.value as typeof button,
-                            )
-                          }
-                        >
-                          {availableButtons.map(({ value, label }) => (
-                            <option value={value} key={value}>
-                              {label}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
-                    ) : (
+                    {triggerKind === 'wheel' && !pointerIsPress && (
                       <label className="mouse-select-field">
                         <span>ホイールの向き</span>
                         <select
@@ -3238,13 +3086,20 @@ export function MouseBindingsPage({
                           </select>
                         </label>
                       )}
-                    <BindingKeyField
-                      modifiers={pointerModifiers}
-                      keyValue={operation.key}
-                      onClear={() => {
-                        setPointerModifiers([]);
-                        setOperationKey(undefined);
-                      }}
+                    <BindingInputField
+                      label="入力"
+                      accepts={pointerInputAccepts}
+                      value={pointerInputValue}
+                      placeholder={
+                        pointerInputAccepts === 'wheel'
+                          ? ''
+                          : 'ここでボタンを押してください'
+                      }
+                      description={pointerInputDescription}
+                      {...(pointerInputAccepts === 'button'
+                        ? { onButton: capturePointerButton }
+                        : {})}
+                      onKeys={capturePointerKeys}
                     />
                     <div className="mouse-binding-exact-field">
                       <label className="mouse-checkbox-field">
@@ -3354,18 +3209,13 @@ export function MouseBindingsPage({
                 )}
                 {(operation.effect !== null || selectedEffect) && (
                   <>
-                    <MouseBindingInputCapture
-                      mode="key"
-                      dragThresholdPx={dragThresholdPx}
-                      onKeyCapture={captureGestureKey}
-                    />
-                    <BindingKeyField
-                      modifiers={gestureModifiers}
-                      keyValue={operation.key}
-                      onClear={() => {
-                        setGestureModifiers([]);
-                        setOperationKey(undefined);
-                      }}
+                    <BindingInputField
+                      label="キー"
+                      accepts="key"
+                      value={hasGestureChord ? gestureChordLabel : null}
+                      placeholder="ここでキーを押してください"
+                      description="使うキーを、ここで押してください。同時に押したキーをまとめて使います。"
+                      onKeys={captureGestureKey}
                     />
                   </>
                 )}

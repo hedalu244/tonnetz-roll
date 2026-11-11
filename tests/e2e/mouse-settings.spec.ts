@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import type { Locator, Page } from '@playwright/test';
+import type { Locator } from '@playwright/test';
 import { createDefaultAppConfig } from '../../src/composition/defaults';
 import {
   inspectMouseBindings,
@@ -9,19 +9,13 @@ import {
 } from '../../src/application/config';
 import { withoutPointerContext } from '../fixtures/mouse-bindings';
 import { deepFreeze } from '../fixtures/project';
-import { expectSavedMousePreferencesAccepted } from './mouse-preferences';
+import {
+  captureInputButton,
+  captureKeys,
+  expectSavedMousePreferencesAccepted,
+} from './mouse-preferences';
 
 const defaults = createDefaultAppConfig();
-
-async function captureKeys(
-  page: Page,
-  dialog: Locator,
-  keys: readonly string[],
-): Promise<void> {
-  await dialog.getByRole('group', { name: '入力を取る' }).focus();
-  for (const key of keys) await page.keyboard.down(key);
-  for (const key of [...keys].reverse()) await page.keyboard.up(key);
-}
 
 async function installSettings(
   page: import('@playwright/test').Page,
@@ -1196,30 +1190,35 @@ test('shows, edits, and adds exact start bindings', async ({ page }) => {
     'mouse-binding-exact-description',
   );
   await editor.screenshot({ path: 'test-results/mouse-dialog.png' });
-  const keyFieldBounds = await editor
-    .locator('.mouse-binding-key-field')
-    .boundingBox();
+  const inputField = editor.locator('.mouse-binding-input-field');
+  const inputFieldBounds = await inputField.boundingBox();
   const exactBounds = await exact.boundingBox();
-  const keyFieldBoundsForSpacing = await editor
-    .locator('.mouse-binding-key-field')
-    .boundingBox();
   const exactFieldBounds = await editor
     .locator('.mouse-binding-exact-field')
     .boundingBox();
+  const inputHeight = await inputField
+    .getByRole('group', { name: '入力', exact: true })
+    .evaluate((element) => element.getBoundingClientRect().height);
+  const inputKindHeight = await editor
+    .getByLabel('入力の種類', { exact: true })
+    .evaluate((element) => element.getBoundingClientRect().height);
   const formGap = await editor
     .locator('.mouse-binding-form')
     .evaluate((form) => Number.parseFloat(getComputedStyle(form).rowGap));
   if (
-    keyFieldBounds === null ||
+    inputFieldBounds === null ||
     exactBounds === null ||
-    keyFieldBoundsForSpacing === null ||
     exactFieldBounds === null
   )
     throw new Error('完全一致欄の位置を取得できません。');
-  expect(exactBounds.x).toBe(keyFieldBounds.x);
+  expect(Math.abs(inputHeight - inputKindHeight)).toBeLessThanOrEqual(1);
+  await expect(editor.getByLabel('ボタン', { exact: true })).toHaveCount(0);
+  await expect(editor.getByRole('button', { name: 'キーを外す' })).toHaveCount(
+    0,
+  );
+  expect(exactBounds.x).toBe(inputFieldBounds.x);
   expect(
-    exactFieldBounds.y -
-      (keyFieldBoundsForSpacing.y + keyFieldBoundsForSpacing.height),
+    exactFieldBounds.y - (inputFieldBounds.y + inputFieldBounds.height),
   ).toBeCloseTo(formGap, 0);
 
   await exact.uncheck();
@@ -1264,6 +1263,7 @@ test('shows, edits, and adds exact start bindings', async ({ page }) => {
   await expect(addExact).not.toBeChecked();
   await addExact.check();
   await add.getByRole('checkbox', { name: 'ピアノロールの空白' }).check();
+  await captureInputButton(page, add, 'left');
   await expect(
     add
       .getByRole('table', { name: '編集面の開始割当' })
@@ -1487,10 +1487,11 @@ test('lists start bindings by operation and edits their input and places togethe
   ).toBeChecked();
   await expect(editor.getByLabel('操作')).toHaveCount(0);
   await expect(editor.getByLabel('入力の種類')).toHaveValue('click');
-  await expect(editor.getByLabel('ボタン')).toHaveValue('left');
+  await expect(
+    editor.getByRole('group', { name: '入力', exact: true }),
+  ).toHaveText('左ボタン');
   await editor.getByLabel('入力の種類').selectOption('double-click');
-  await editor.getByLabel('ボタン').selectOption('middle');
-  await captureKeys(page, editor, ['Alt']);
+  await captureInputButton(page, editor, 'middle', ['Alt']);
   await expect(
     selectionTable.locator('tbody[data-action="candidate"] th[scope="row"]'),
   ).toHaveText('変更後');
@@ -1521,7 +1522,7 @@ test('lists start bindings by operation and edits their input and places togethe
   const replaceGesture = page.getByRole('dialog', {
     name: '軸: 動きの大きい軸',
   });
-  await captureKeys(page, replaceGesture, ['Control']);
+  await captureKeys(page, replaceGesture, ['Control'], 'キー');
   await replaceGesture
     .getByRole('button', { name: '変更', exact: true })
     .click();
@@ -1631,6 +1632,16 @@ test('closes unchanged duplicate additions and replacements without saving', asy
   });
   await add.click();
   let candidate = page.getByRole('dialog', { name: 'ノート入力' });
+  await expect(
+    candidate.getByRole('group', { name: '入力', exact: true }),
+  ).toHaveText('ここでボタンを押してください');
+  await expect(
+    candidate.getByText(
+      '同じ入力と操作の行がほかにあります。別の行として保存します。',
+      { exact: true },
+    ),
+  ).toHaveCount(0);
+  await captureInputButton(page, candidate, 'left');
   await candidate.getByRole('checkbox', { name: 'ピアノロールの空白' }).check();
   await candidate.getByRole('checkbox', { name: '鍵盤' }).check();
   await candidate.getByRole('checkbox', { name: 'トネッツのノード' }).check();
@@ -1765,6 +1776,7 @@ test('selects an operation before input and filters allowed input types', async 
   await expect(
     candidate.getByRole('button', { name: '追加', exact: true }),
   ).toBeDisabled();
+  await captureInputButton(page, candidate, 'left');
   await expect(
     candidate.getByText(/ピアノロールの空白で/).first(),
   ).toBeVisible();
@@ -1893,9 +1905,8 @@ test('adds Alt-right-drag time pan and uses it after reload', async ({
   const candidate = page.getByRole('dialog', { name: '操作を追加' });
   await candidate.getByLabel('操作').selectOption({ label: 'パン（時間）' });
   await expect(candidate.getByLabel('入力の種類')).toHaveValue('drag');
-  await candidate.getByLabel('ボタン').selectOption('right');
+  await captureInputButton(page, candidate, 'right', ['Alt']);
   await candidate.getByRole('checkbox', { name: 'ピアノロールの空白' }).check();
-  await captureKeys(page, candidate, ['Alt']);
   await expect(
     candidate
       .getByRole('table', { name: '編集面の開始割当' })
@@ -1969,11 +1980,10 @@ test('previews conflicts and applies selected removals with a pointer candidate'
     await add.click();
     const candidate = page.getByRole('dialog', { name: '操作を追加' });
     await candidate.getByLabel('操作').selectOption({ label: 'パン（時間）' });
-    await candidate.getByLabel('ボタン').selectOption('left');
+    await captureInputButton(page, candidate, 'left', ['Control']);
     await candidate
       .getByRole('checkbox', { name: 'ピアノロールの空白' })
       .check();
-    await captureKeys(page, candidate, ['Control']);
     return candidate;
   };
 
@@ -2064,7 +2074,10 @@ test('removes every conflicting location from the selected existing assignment',
   const candidate = page.getByRole('dialog', { name: '操作を追加' });
   await candidate.getByLabel('操作').selectOption({ label: '選択（置換）' });
   await expect(candidate.getByLabel('入力の種類')).toHaveValue('click');
-  await expect(candidate.getByLabel('ボタン')).toHaveValue('left');
+  await captureInputButton(page, candidate, 'left');
+  await expect(
+    candidate.getByRole('group', { name: '入力', exact: true }),
+  ).toHaveText('左ボタン');
   await candidate.getByRole('checkbox', { name: '鍵盤' }).check();
   await candidate.getByLabel('ノート入力の左クリックから鍵盤を外す').check();
   const add = candidate.getByRole('button', { name: '追加', exact: true });
@@ -2151,7 +2164,7 @@ test('resolves partial place conflicts and rejects edits with no places', async 
       ),
   ).toHaveText('右ドラッグ');
   await editor.getByRole('checkbox', { name: 'ノートの右端' }).uncheck();
-  await editor.getByLabel('ボタン').selectOption('middle');
+  await captureInputButton(page, editor, 'middle');
   const partialRemoval = editor.getByLabel(
     'パン（時間と音高）の中ドラッグからピアノロールの空白、ノート本体、ノートの左端を外す',
   );
@@ -2197,7 +2210,7 @@ test('resolves partial place conflicts and rejects edits with no places', async 
     .click();
   editor = page.getByRole('dialog', { name: '矩形選択' });
   await editor.getByRole('checkbox', { name: 'ノートの右端' }).check();
-  await editor.getByLabel('ボタン').selectOption('middle');
+  await captureInputButton(page, editor, 'middle');
   const removePan = editor.getByLabel(
     'パン（時間と音高）の中ドラッグを削除する',
   );
@@ -2263,7 +2276,7 @@ test('resolves a helper conflict by removing only the candidate scope', async ({
   await candidate
     .getByLabel('効果')
     .selectOption({ label: '一時スナップ: ON' });
-  await captureKeys(page, candidate, ['Alt']);
+  await captureKeys(page, candidate, ['Alt'], 'キー');
   await candidate.getByRole('checkbox', { name: 'ノートの入力' }).check();
   const removal = candidate.getByLabel(
     '一時スナップ: OFFのAltからノートの入力を外す',
@@ -2320,8 +2333,7 @@ test('deletes an edited pointer binding and restores all start bindings', async 
   const candidate = page.getByRole('dialog', { name: 'ノート入力' });
   await expect(candidate.getByLabel('操作')).toHaveCount(0);
   await candidate.getByLabel('入力の種類').selectOption('double-click');
-  await candidate.getByLabel('ボタン').selectOption('middle');
-  await captureKeys(page, candidate, ['Alt']);
+  await captureInputButton(page, candidate, 'middle', ['Alt']);
   await candidate.getByRole('button', { name: '変更', exact: true }).click();
   await expect(
     dialog.getByRole('button', {
@@ -2389,7 +2401,7 @@ test('edits a helper modifier and scopes together without moving its saved row',
     .locator('.mouse-binding-form')
     .evaluate((form) => {
       const children = Array.from(form.children);
-      const keyField = form.querySelector('.mouse-binding-key-field');
+      const keyField = form.querySelector('.mouse-binding-input-field');
       const scopes = form.querySelector('.mouse-binding-selector-tables');
       if (!keyField || !scopes)
         throw new Error('編集フォームの順序を取得できません。');
@@ -2398,9 +2410,9 @@ test('edits a helper modifier and scopes together without moving its saved row',
   expect(editFormOrder.every((index) => index >= 0)).toBe(true);
   expect(editFormOrder[0]).toBeLessThan(editFormOrder[1]!);
   await expect(selectorTables).toHaveCount(1);
-  await expect(editor.locator('.mouse-binding-key-field output')).toHaveText(
-    'Alt',
-  );
+  await expect(
+    editor.getByRole('group', { name: 'キー', exact: true }),
+  ).toHaveText('Alt');
   await expect(
     editor.getByRole('checkbox', { name: 'ノートの入力' }),
   ).toBeChecked();
@@ -2411,7 +2423,7 @@ test('edits a helper modifier and scopes together without moving its saved row',
     editor.getByRole('checkbox', { name: 'ノートのリサイズ' }),
   ).toBeChecked();
   await editor.getByRole('checkbox', { name: 'ノートのリサイズ' }).uncheck();
-  await captureKeys(page, editor, ['Alt', 'Shift']);
+  await captureKeys(page, editor, ['Alt', 'Shift'], 'キー');
   await editor.getByRole('button', { name: '変更', exact: true }).click();
   await expect(
     table
@@ -2529,7 +2541,7 @@ test('adds an effect with scope choices after the key field', async ({
     editor.locator('.mouse-binding-form input[type="checkbox"]'),
   ).toHaveCount(0);
   await editor.getByLabel('効果').selectOption({ label: '一時スナップ: ON' });
-  await captureKeys(page, editor, ['Control']);
+  await captureKeys(page, editor, ['Control'], 'キー');
   await expect(
     editor.getByRole('checkbox', { name: 'ノートの入力' }),
   ).not.toBeChecked();
@@ -2610,7 +2622,7 @@ test('closes unchanged helper additions and edits without saving', async ({
   await candidate
     .getByLabel('効果')
     .selectOption({ label: '一時スナップ: OFF' });
-  await captureKeys(page, candidate, ['Alt']);
+  await captureKeys(page, candidate, ['Alt'], 'キー');
   for (const scope of ['ノートのリサイズ', 'ノートの移動', 'ノートの入力'])
     await candidate.getByRole('checkbox', { name: scope }).check();
   const addConfirm = candidate.getByRole('button', {
@@ -2651,7 +2663,7 @@ test('deletes an existing helper row when every conflicting scope is selected', 
   await dialog.getByRole('button', { name: '補助割当に効果を追加' }).click();
   const editor = page.getByRole('dialog', { name: '効果を追加' });
   await editor.getByLabel('効果').selectOption({ label: '一時スナップ: ON' });
-  await captureKeys(page, editor, ['Alt']);
+  await captureKeys(page, editor, ['Alt'], 'キー');
   for (const scope of ['ノートのリサイズ', 'ノートの移動', 'ノートの入力'])
     await editor.getByRole('checkbox', { name: scope }).check();
   await expect(
@@ -2752,7 +2764,7 @@ test('keeps same effect and modifier rows separate until they are integrated', a
     .getByRole('button', { name: '選択: 追加のキーを追加' })
     .click();
   const add = page.getByRole('dialog', { name: '選択: 追加' });
-  await captureKeys(page, add, ['Shift']);
+  await captureKeys(page, add, ['Shift'], 'キー');
   await add.getByRole('checkbox', { name: '時間範囲選択' }).check();
   await expect(
     add.getByText(
@@ -2822,8 +2834,9 @@ test('moves between scope checkboxes with Tab and toggles one with Space', async
     .click();
   const editor = page.getByRole('dialog', { name: '一時スナップ: OFF' });
   const inputScope = editor.getByRole('checkbox', { name: 'ノートの入力' });
-  await expect(editor.getByRole('group', { name: '入力を取る' })).toBeFocused();
-  await page.keyboard.press('Tab');
+  await expect(
+    editor.getByRole('group', { name: 'キー', exact: true }),
+  ).toBeFocused();
   await page.keyboard.press('Tab');
   await expect(inputScope).toBeFocused();
   await page.keyboard.press('Space');
@@ -2871,8 +2884,7 @@ test('restores only helper assignments after confirmation and preserves other mo
     .click();
   const pointerEdit = page.getByRole('dialog', { name: 'ノート入力' });
   await pointerEdit.getByLabel('入力の種類').selectOption('double-click');
-  await pointerEdit.getByLabel('ボタン').selectOption('middle');
-  await captureKeys(page, pointerEdit, ['Alt']);
+  await captureInputButton(page, pointerEdit, 'middle', ['Alt']);
   await pointerEdit.getByRole('button', { name: '変更', exact: true }).click();
 
   const noteTable = dialog.getByRole('table', {
@@ -3179,35 +3191,22 @@ test('supports keyboard operation setup and returns focus after cancellation', a
     '元に戻す',
   );
   const triggerKind = candidate.getByLabel('入力の種類');
-  const button = candidate.getByLabel('ボタン');
-  const capture = candidate.getByRole('group', { name: '入力を取る' });
-  const clearKey = candidate.getByRole('button', {
-    name: 'キーを外す',
+  const capture = candidate.getByRole('group', {
+    name: '入力',
     exact: true,
   });
-  await expect(clearKey).toBeDisabled();
   const exact = candidate.getByRole('checkbox', { name: '完全一致' });
   const addCandidate = candidate.getByRole('button', {
     name: '追加',
     exact: true,
   });
   await page.keyboard.press('Tab');
-  await expect(capture).toBeFocused();
-  await page.keyboard.press('Alt');
-  await expect(candidate.locator('.mouse-binding-key-field output')).toHaveText(
-    'Alt',
-  );
-  await expect(clearKey).toBeEnabled();
-  await page.keyboard.press('Tab');
   await expect(triggerKind).toBeFocused();
   await page.keyboard.press('Home');
   await expect(triggerKind).toHaveValue('click');
-  await page.keyboard.press('Tab');
-  await expect(button).toBeFocused();
-  await page.keyboard.press('ArrowDown');
-  await expect(button).toHaveValue('middle');
-  await page.keyboard.press('Tab');
-  await expect(clearKey).toBeFocused();
+  await captureInputButton(page, candidate, 'middle');
+  await captureKeys(page, candidate, ['Alt'], '入力');
+  await expect(capture).toHaveText('Alt+中ボタン');
   await page.keyboard.press('Tab');
   await expect(exact).toBeFocused();
   await page.keyboard.press('Space');
@@ -3385,8 +3384,7 @@ test('shows one assignment in both tables and edits its locations atomically', a
   await editor.getByRole('checkbox', { name: 'トラック行' }).check();
   await editor.getByRole('checkbox', { name: 'ピアノロールの空白' }).check();
   await editor.getByLabel('入力の種類').selectOption('click');
-  await editor.getByLabel('ボタン').selectOption('left');
-  await captureKeys(page, editor, ['Alt']);
+  await captureInputButton(page, editor, 'left', ['Alt']);
   await expect(
     editor
       .getByRole('table', { name: '編集面の開始割当' })
@@ -3442,7 +3440,7 @@ test('keeps identical assignments separate until they are explicitly integrated'
   await dialog.getByRole('button', { name: '開始割当に操作を追加' }).click();
   let editor = page.getByRole('dialog', { name: '操作を追加' });
   await editor.getByLabel('操作').selectOption({ label: 'メニュー' });
-  await editor.getByLabel('ボタン').selectOption('right');
+  await captureInputButton(page, editor, 'right');
   await editor.getByRole('checkbox', { name: 'ベロシティの背景' }).check();
   await expect(
     editor.getByText(
@@ -3624,7 +3622,7 @@ test('edits an input and locations together for a supported operation', async ({
   let editor = page.getByRole('dialog', { name: '操作を追加' });
   await editor.getByLabel('操作').selectOption({ label: '再生位置を移動' });
   await editor.getByLabel('入力の種類').selectOption('double-click');
-  await captureKeys(page, editor, ['Shift']);
+  await captureInputButton(page, editor, 'left', ['Shift']);
   await editor.getByRole('checkbox', { name: '時間軸', exact: true }).check();
   await editor.getByRole('checkbox', { name: '時間軸の印' }).check();
   await editor.getByRole('button', { name: '追加', exact: true }).click();
@@ -3676,7 +3674,7 @@ test('edits an input and locations together for a supported operation', async ({
     editor.getByRole('checkbox', { name: '時間軸', exact: true }),
   ).toBeChecked();
   await editor.getByRole('checkbox', { name: '時間軸の印' }).uncheck();
-  await editor.getByLabel('ボタン').selectOption('middle');
+  await captureInputButton(page, editor, 'middle', ['Shift']);
   await expect(
     selectionTable.locator(
       'tbody[data-action="candidate"] .mouse-binding-input-cell > span:first-child',
@@ -3723,8 +3721,7 @@ test('keeps press cancellations in a location-free list', async ({ page }) => {
   await expect(
     editor.getByRole('checkbox', { name: '完全一致' }),
   ).not.toBeChecked();
-  await editor.getByLabel('ボタン').selectOption('middle');
-  await captureKeys(page, editor, ['Shift']);
+  await captureInputButton(page, editor, 'middle', ['Shift']);
   await editor.getByRole('button', { name: '追加', exact: true }).click();
   await expect
     .poll(async () => {
@@ -4224,6 +4221,7 @@ test('accepts keyed assignments, displays them, and preserves a key while editin
 test('captures Space with a note drag and saves the normalized key', async ({
   page,
 }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto('/');
   await page.getByTestId('mouse-settings-open').click();
   const dialog = page.getByRole('dialog', { name: 'マウス操作' });
@@ -4235,22 +4233,15 @@ test('captures Space with a note drag and saves the normalized key', async ({
   await expect(
     editor.getByRole('table', { name: 'トラック一覧の開始割当' }),
   ).toHaveCount(0);
-  const capture = editor.getByRole('group', { name: '入力を取る' });
+  const capture = editor.getByRole('group', { name: '入力', exact: true });
   await expect(capture).toBeFocused();
-  await page.keyboard.down('Space');
-  await expect(editor.locator('.mouse-binding-key-field output')).toHaveText(
-    'Space',
+  await expect(capture).toHaveText('左ボタン');
+  const descriptionId = await capture.getAttribute('aria-describedby');
+  await expect(editor.locator(`#${descriptionId}`)).toHaveText(
+    'ドラッグに使うボタンを、ここで押してください。そのとき押しているキーも組み合わせます。',
   );
-
-  const bounds = await capture.boundingBox();
-  if (bounds === null) throw new Error('取得領域の位置を取得できません。');
-  const x = bounds.x + bounds.width / 2;
-  const y = bounds.y + bounds.height / 2;
-  await page.mouse.move(x, y);
-  await page.mouse.down();
-  await page.mouse.move(x + 36, y + 12, { steps: 4 });
-  await page.mouse.up();
-  await page.keyboard.up('Space');
+  await captureInputButton(page, editor, 'left', ['Space']);
+  await expect(capture).toHaveText('Space+左ボタン');
 
   await expect(
     editor
@@ -4259,7 +4250,7 @@ test('captures Space with a note drag and saves the normalized key', async ({
         'tbody[data-action="candidate"] .mouse-binding-input-cell > span:first-child',
       ),
   ).toHaveText('Space+左ドラッグ');
-  await page.screenshot({ path: 'test-results/mouse-capture-start.png' });
+  await editor.screenshot({ path: 'test-results/mouse-input-edit.png' });
   await editor.getByRole('button', { name: '変更', exact: true }).click();
   await expect
     .poll(async () => {
@@ -4277,7 +4268,39 @@ test('captures Space with a note drag and saves the normalized key', async ({
   await expectSavedMousePreferencesAccepted(page);
 });
 
-test('captures click, double-click detail, and prevents the context menu', async ({
+test('starts a pointer assignment empty until a button is pressed', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto('/');
+  await page.getByTestId('mouse-settings-open').click();
+  const dialog = page.getByRole('dialog', { name: 'マウス操作' });
+  await dialog.getByRole('button', { name: '開始割当に操作を追加' }).click();
+  const candidate = page.getByRole('dialog', { name: '操作を追加' });
+  await candidate.getByLabel('操作').selectOption({ label: 'ノート入力' });
+  await expect(candidate.getByLabel('入力の種類')).toHaveValue('click');
+  await candidate.getByRole('checkbox', { name: 'ピアノロールの空白' }).check();
+  const input = candidate.getByRole('group', { name: '入力', exact: true });
+  const add = candidate.getByRole('button', { name: '追加', exact: true });
+  await expect(input).toHaveText('ここでボタンを押してください');
+  await expect(add).toBeDisabled();
+  await expect(
+    candidate.getByText(
+      '同じ入力と操作の行がほかにあります。別の行として保存します。',
+      { exact: true },
+    ),
+  ).toHaveCount(0);
+  await input.focus();
+  await page.keyboard.down('Control');
+  await expect(input).toHaveText('ここでボタンを押してください');
+  await page.keyboard.up('Control');
+  await candidate.screenshot({ path: 'test-results/mouse-operation-add.png' });
+  await captureInputButton(page, candidate, 'left', ['Control']);
+  await expect(input).toHaveText('Ctrl+左ボタン');
+  await expect(add).toBeEnabled();
+});
+
+test('records button presses without inferring click count and prevents defaults', async ({
   page,
 }) => {
   await page.goto('/');
@@ -4287,11 +4310,32 @@ test('captures click, double-click detail, and prevents the context menu', async
     .getByRole('button', { name: 'ノート入力の左クリックを編集' })
     .click();
   const editor = page.getByRole('dialog', { name: 'ノート入力' });
-  const capture = editor.getByRole('group', { name: '入力を取る' });
+  const capture = editor.getByRole('group', { name: '入力', exact: true });
+  const descriptionId = await capture.getAttribute('aria-describedby');
+  await expect(editor.locator(`#${descriptionId}`)).toHaveText(
+    'クリックに使うボタンを、ここで押してください。そのとき押しているキーも組み合わせます。',
+  );
   const bounds = await capture.boundingBox();
   if (bounds === null) throw new Error('取得領域の位置を取得できません。');
   const x = bounds.x + bounds.width / 2;
   const y = bounds.y + bounds.height / 2;
+
+  await page.keyboard.down('Control');
+  await page.keyboard.down('r');
+  await page.keyboard.up('r');
+  await page.keyboard.up('Control');
+  await expect(capture).toHaveText('Ctrl+R+左ボタン');
+  await page.keyboard.down('Control');
+  await expect(capture).toHaveText('Ctrl+左ボタン');
+  await page.keyboard.up('Control');
+  await expect(capture).toHaveText('Ctrl+左ボタン');
+  await captureInputButton(page, editor, 'left');
+  await expect(capture).toHaveText('左ボタン');
+  const exact = editor.getByRole('checkbox', { name: '完全一致' });
+  await page.keyboard.press('Tab');
+  await expect(exact).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await expect(capture).toBeFocused();
 
   await page.mouse.click(x, y, { clickCount: 1 });
   await expect(
@@ -4302,6 +4346,16 @@ test('captures click, double-click detail, and prevents the context menu', async
       ),
   ).toHaveText('左クリック');
   await page.mouse.click(x, y, { clickCount: 2 });
+  await expect(capture).toHaveText('左ボタン');
+  await expect(
+    editor
+      .getByRole('table', { name: '編集面の開始割当' })
+      .locator(
+        'tbody[data-action="candidate"] .mouse-binding-input-cell > span:first-child',
+      ),
+  ).toHaveText('左クリック');
+  await editor.getByLabel('入力の種類').selectOption('double-click');
+  await expect(capture).toHaveText('左ボタン');
   await expect(
     editor
       .getByRole('table', { name: '編集面の開始割当' })
@@ -4320,18 +4374,59 @@ test('captures click, double-click detail, and prevents the context menu', async
   });
   await page.mouse.click(x, y, { button: 'right' });
   expect(contextMenuPrevented).toBe(true);
+  await expect(capture).toHaveText('右ボタン');
   await expect(
     editor
       .getByRole('table', { name: '編集面の開始割当' })
       .locator(
         'tbody[data-action="candidate"] .mouse-binding-input-cell > span:first-child',
       ),
-  ).toHaveText('右クリック');
+  ).toHaveText('右ダブルクリック');
+
+  const middleMouseDownPrevented = await capture.evaluate((element) => {
+    const event = new MouseEvent('mousedown', {
+      bubbles: true,
+      cancelable: true,
+      button: 1,
+    });
+    element.dispatchEvent(event);
+    return event.defaultPrevented;
+  });
+  await captureInputButton(page, editor, 'middle');
+  expect(middleMouseDownPrevented).toBe(true);
+  await expect(capture).toHaveText('中ボタン');
+  await capture.focus();
+  await page.keyboard.press('Escape');
+  await expect(editor).toHaveCount(0);
+  await expect(
+    dialog.getByRole('button', { name: 'ノート入力の左クリックを編集' }),
+  ).toBeVisible();
+});
+
+test('captures a nonmodifier key while the focus is outside the input field', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await page.getByTestId('mouse-settings-open').click();
+  const dialog = page.getByRole('dialog', { name: 'マウス操作' });
+  await dialog
+    .getByRole('button', { name: 'ノート入力の左クリックを編集' })
+    .click();
+  const editor = page.getByRole('dialog', { name: 'ノート入力' });
+  const capture = editor.getByRole('group', { name: '入力', exact: true });
+  const exact = editor.getByRole('checkbox', { name: '完全一致' });
+  await exact.focus();
+  await page.keyboard.down('r');
+  await captureInputButton(page, editor, 'left');
+  await page.keyboard.up('r');
+  await expect(capture).toHaveText('R+左ボタン');
+  await expect(exact).not.toBeChecked();
 });
 
 test('captures wheel axes and shows the selected direction meaning', async ({
   page,
 }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto('/');
   await page.getByTestId('mouse-settings-open').click();
   const dialog = page.getByRole('dialog', { name: 'マウス操作' });
@@ -4345,24 +4440,49 @@ test('captures wheel axes and shows the selected direction meaning', async ({
     .locator('.mouse-select-field')
     .filter({ hasText: 'ホイールの向き' })
     .locator('.mouse-setting-description');
-  const capture = editor.getByRole('group', { name: '入力を取る' });
+  const capture = editor.getByRole('group', { name: '入力', exact: true });
+  await expect(capture).toHaveText('ホイール');
+  const inputDescriptionId = await capture.getAttribute('aria-describedby');
+  await expect(editor.locator(`#${inputDescriptionId}`)).toHaveText(
+    'ここでホイールを回してください。そのとき押しているキーを組み合わせます。',
+  );
+  await expect(source).toHaveValue('y');
+  await expect(description).toHaveText('縦の回転を使います。');
+  await source.selectOption('x');
+  await expect(description).toHaveText('横の回転を使います。');
+  await source.selectOption('y-or-x');
+  await expect(description).toHaveText(
+    '縦の回転を使い、縦がなければ横を使います。',
+  );
+  await source.selectOption('y');
   const bounds = await capture.boundingBox();
   if (bounds === null) throw new Error('取得領域の位置を取得できません。');
   const x = bounds.x + bounds.width / 2;
   const y = bounds.y + bounds.height / 2;
   await page.mouse.move(x, y);
-
-  await page.mouse.wheel(0, 100);
+  const wheelPrevented = page.evaluate(
+    () =>
+      new Promise<boolean>((resolve) => {
+        document.addEventListener(
+          'wheel',
+          (event) => setTimeout(() => resolve(event.defaultPrevented), 0),
+          { capture: true, once: true },
+        );
+      }),
+  );
+  await page.keyboard.down('Control');
+  await page.mouse.wheel(100, 0);
+  await page.keyboard.up('Control');
+  await expect(capture).toHaveText('Ctrl+ホイール');
   await expect(source).toHaveValue('y');
   await expect(description).toHaveText('縦の回転を使います。');
-  await page.mouse.wheel(100, 0);
-  await expect(source).toHaveValue('x');
-  await expect(description).toHaveText('横の回転を使います。');
-  await page.mouse.wheel(100, 100);
-  await expect(source).toHaveValue('y-or-x');
-  await expect(description).toHaveText(
-    '縦の回転を使い、縦がなければ横を使います。',
-  );
+  await expect(await wheelPrevented).toBe(true);
+  await page.mouse.click(x, y);
+  await expect(capture).toHaveText('Ctrl+ホイール');
+  await editor.screenshot({ path: 'test-results/mouse-wheel-add.png' });
+  await expect(
+    editor.getByRole('button', { name: '追加', exact: true }),
+  ).toBeEnabled();
   await editor.getByRole('button', { name: 'キャンセル' }).click();
 
   await dialog.getByRole('button', { name: '開始割当に操作を追加' }).click();
@@ -4375,22 +4495,19 @@ test('captures wheel axes and shows the selected direction meaning', async ({
     .locator('.mouse-select-field')
     .filter({ hasText: 'ホイールの向き' })
     .locator('.mouse-setting-description');
-  const twoAxisCapture = editor.getByRole('group', { name: '入力を取る' });
-  const twoAxisBounds = await twoAxisCapture.boundingBox();
-  if (twoAxisBounds === null)
-    throw new Error('取得領域の位置を取得できません。');
-  await page.mouse.move(
-    twoAxisBounds.x + twoAxisBounds.width / 2,
-    twoAxisBounds.y + twoAxisBounds.height / 2,
-  );
-  await page.mouse.wheel(100, 100);
+  const twoAxisCapture = editor.getByRole('group', {
+    name: '入力',
+    exact: true,
+  });
+  await expect(twoAxisCapture).toHaveText('ホイール');
+  await twoAxisSource.selectOption('xy');
   await expect(twoAxisSource).toHaveValue('xy');
   await expect(twoAxisDescription).toHaveText(
     '縦と横の回転を両方使い、二軸に動かします。',
   );
 });
 
-test('rejects a wheel input that the selected operation does not allow', async ({
+test('does not infer a wheel input or show a rejection state', async ({
   page,
 }) => {
   await page.goto('/');
@@ -4400,7 +4517,8 @@ test('rejects a wheel input that the selected operation does not allow', async (
     .getByRole('button', { name: 'ノート入力の左クリックを編集' })
     .click();
   const editor = page.getByRole('dialog', { name: 'ノート入力' });
-  const capture = editor.getByRole('group', { name: '入力を取る' });
+  const capture = editor.getByRole('group', { name: '入力', exact: true });
+  await expect(capture).toHaveText('左ボタン');
   const bounds = await capture.boundingBox();
   if (bounds === null) throw new Error('取得領域の位置を取得できません。');
   await page.mouse.move(
@@ -4418,46 +4536,74 @@ test('rejects a wheel input that the selected operation does not allow', async (
       }),
   );
   await page.mouse.wheel(0, 200);
-  await expect(editor.getByText('この操作には使えない入力です')).toBeVisible();
-  await expect(capture).toHaveAttribute('aria-invalid', 'true');
+  await expect(capture).toHaveText('左ボタン');
+  await expect(editor.getByText('この操作には使えない入力です')).toHaveCount(0);
+  await expect(capture).not.toHaveAttribute('aria-invalid', 'true');
   await expect(editor.getByLabel('入力の種類')).toHaveValue('click');
   await expect(await wheelPrevented).toBe(true);
 });
 
-test('captures a helper key without capturing mouse input', async ({
+test('keeps an added helper heading empty until a key is captured', async ({
   page,
 }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto('/');
   await page.getByTestId('mouse-settings-open').click();
   const dialog = page.getByRole('dialog', { name: 'マウス操作' });
   await dialog.getByRole('button', { name: '補助割当に効果を追加' }).click();
   const editor = page.getByRole('dialog', { name: '効果を追加' });
-  const clearKey = editor.getByRole('button', {
-    name: 'キーを外す',
-    exact: true,
-  });
   await editor.getByLabel('効果').selectOption({ label: '複製' });
-  await expect(clearKey).toBeDisabled();
-  await captureKeys(page, editor, ['r']);
-  const keyValue = editor.locator('.mouse-binding-key-field output');
-  await expect(keyValue).toHaveText('R');
-  await expect(clearKey).toBeEnabled();
-  await page.screenshot({ path: 'test-results/mouse-capture-helper.png' });
+  const keyField = editor.getByRole('group', { name: 'キー', exact: true });
+  const candidateHeading = editor
+    .getByRole('table', { name: 'ノートの操作の補助割当' })
+    .locator(
+      'tbody[data-effect="candidate"] .mouse-binding-input-cell > span:first-child',
+    );
 
-  const capture = editor.getByRole('group', { name: '入力を取る' });
-  const bounds = await capture.boundingBox();
-  if (bounds === null) throw new Error('取得領域の位置を取得できません。');
+  await expect(keyField).toHaveText('ここでキーを押してください');
+  await expect(candidateHeading).toHaveText('');
+  await editor.screenshot({ path: 'test-results/mouse-helper-empty.png' });
+  await captureKeys(page, editor, ['r'], 'キー');
+  await expect(keyField).toHaveText('R');
+  await expect(candidateHeading).toHaveText('R');
+});
+
+test('captures helper keys without changing them on mouse input', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto('/');
+  await page.getByTestId('mouse-settings-open').click();
+  const dialog = page.getByRole('dialog', { name: 'マウス操作' });
+  await dialog.getByRole('button', { name: '補助割当に効果を追加' }).click();
+  const editor = page.getByRole('dialog', { name: '効果を追加' });
+  await editor.getByLabel('効果').selectOption({ label: '複製' });
+  const keyField = editor.getByRole('group', { name: 'キー', exact: true });
+  const descriptionId = await keyField.getAttribute('aria-describedby');
+  await expect(editor.locator(`#${descriptionId}`)).toHaveText(
+    '使うキーを、ここで押してください。同時に押したキーをまとめて使います。',
+  );
+  const add = editor.getByRole('button', { name: '追加', exact: true });
+  await expect(keyField).toHaveText('ここでキーを押してください');
+  await expect(add).toBeDisabled();
+  await captureKeys(page, editor, ['r'], 'キー');
+  await expect(keyField).toHaveText('R');
+  await expect(add).toBeEnabled();
+  await editor.screenshot({ path: 'test-results/mouse-helper-value.png' });
+
+  const bounds = await keyField.boundingBox();
+  if (bounds === null) throw new Error('キー欄の位置を取得できません。');
   await page.mouse.click(
     bounds.x + bounds.width / 2,
     bounds.y + bounds.height / 2,
   );
-  await expect(keyValue).toHaveText('R');
-  await clearKey.click();
-  await expect(keyValue).toHaveText('なし');
-  await expect(clearKey).toBeDisabled();
-  await expect(
-    editor.getByRole('button', { name: '追加', exact: true }),
-  ).toBeDisabled();
+  await expect(keyField).toHaveText('R');
+  await captureKeys(page, editor, ['Control', 'Shift'], 'キー');
+  await expect(keyField).toHaveText('Ctrl+Shift');
+  await expect(editor.getByRole('button', { name: 'キーを外す' })).toHaveCount(
+    0,
+  );
+  await expect(add).toBeEnabled();
 });
 
 test('captures the cancel button press in its child modal', async ({
@@ -4471,18 +4617,15 @@ test('captures the cancel button press in its child modal', async ({
     .click();
   const editor = page.getByRole('dialog', { name: '操作を追加' });
   await editor.getByLabel('操作').selectOption({ label: '操作を取り消す' });
-  const capture = editor.getByRole('group', { name: '入力を取る' });
-  const bounds = await capture.boundingBox();
-  if (bounds === null) throw new Error('取得領域の位置を取得できません。');
-  await page.mouse.move(
-    bounds.x + bounds.width / 2,
-    bounds.y + bounds.height / 2,
+  const capture = editor.getByRole('group', { name: '入力', exact: true });
+  const descriptionId = await capture.getAttribute('aria-describedby');
+  await expect(editor.locator(`#${descriptionId}`)).toHaveText(
+    '操作中に押すボタンを、ここで押してください。そのとき押しているキーも組み合わせます。',
   );
-  await page.mouse.down({ button: 'middle' });
+  await captureInputButton(page, editor, 'middle');
   await expect(
     editor.locator('.mouse-binding-candidate-row [role="status"]'),
   ).toContainText('中ボタンを押す');
-  await page.mouse.up({ button: 'middle' });
 });
 
 test('uses Tab and Ctrl+R to capture a key and finish an assignment', async ({
@@ -4505,34 +4648,31 @@ test('uses Tab and Ctrl+R to capture a key and finish an assignment', async ({
     await action.press('ArrowDown');
   await expect(action.locator('option:checked')).toHaveText('ノート移動');
 
-  const capture = editor.getByRole('group', { name: '入力を取る' });
-  await page.keyboard.press('Tab');
-  await expect(capture).toBeFocused();
-  await page.keyboard.down('Control');
-  await page.keyboard.down('r');
-  await page.keyboard.up('r');
-  await page.keyboard.up('Control');
-  await expect(editor.locator('.mouse-binding-key-field output')).toHaveText(
-    'Ctrl+R',
-  );
-
   const triggerKind = editor.getByLabel('入力の種類');
   await page.keyboard.press('Tab');
   await expect(triggerKind).toBeFocused();
   await page.keyboard.press('Home');
   await expect(triggerKind).toHaveValue('drag');
   await page.keyboard.press('Tab');
-  await page.keyboard.press('Home');
+  const capture = editor.getByRole('group', { name: '入力', exact: true });
+  await expect(capture).toBeFocused();
+  await captureInputButton(page, editor, 'left');
+  await page.keyboard.down('Control');
+  await page.keyboard.down('r');
+  await page.keyboard.up('r');
+  await page.keyboard.up('Control');
+  await expect(capture).toHaveText('Ctrl+R+左ボタン');
   await page.keyboard.press('Tab');
-  await page.keyboard.press('Tab');
+  const exact = editor.getByRole('checkbox', { name: '完全一致' });
+  await expect(exact).toBeFocused();
   await page.keyboard.press('Tab');
   const noteBody = editor.getByRole('checkbox', { name: 'ノート本体' });
   await expect(noteBody).toBeFocused();
   await page.keyboard.press('Space');
-  await page.keyboard.press('Tab');
-  await page.keyboard.press('Tab');
-  await page.keyboard.press('Tab');
   const add = editor.getByRole('button', { name: '追加', exact: true });
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Tab');
   await expect(add).toBeFocused();
   await expect(add).toBeEnabled();
   await page.keyboard.press('Enter');

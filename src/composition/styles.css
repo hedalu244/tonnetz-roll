@@ -1044,7 +1044,8 @@ dialog h2 {
 }
 
 .mouse-binding-context-field,
-.mouse-binding-form .mouse-select-field {
+.mouse-binding-form .mouse-select-field,
+.mouse-binding-input-field {
   display: grid;
   min-width: 0;
   gap: var(--space-control-micro);
@@ -1068,64 +1069,39 @@ dialog h2 {
   margin-top: var(--space-control-tight);
 }
 
-.mouse-binding-input-capture-field {
-  display: grid;
+.mouse-binding-input-field {
   width: 100%;
-  gap: 4px;
 }
 
-.mouse-binding-input-capture {
+.mouse-binding-input {
   display: flex;
   align-items: center;
-  justify-content: center;
   box-sizing: border-box;
   width: 100%;
   min-width: 0;
-  min-height: 72px;
-  padding: 10px 16px;
-  border: 1px dashed var(--color-grid-line);
-  border-radius: 4px;
-  cursor: crosshair;
-  text-align: center;
+  cursor: text;
   user-select: none;
 }
 
-.mouse-binding-input-capture--key {
-  min-height: 40px;
-  cursor: text;
+.mouse-binding-input output {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.mouse-binding-input-capture:focus-visible {
+.mouse-binding-input[data-empty] output {
+  color: var(--color-muted-text);
+}
+
+.mouse-binding-input:focus-visible {
   outline: 2px solid var(--color-selection-outline);
   outline-offset: 2px;
 }
 
-.mouse-binding-input-capture[aria-invalid='true'] {
-  border-color: var(--color-warning);
-}
-
-.mouse-binding-input-capture-field > [role='status'] {
-  margin: 0;
-}
-
-.mouse-binding-key-field {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-control-tight);
-  min-width: 0;
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
-
-.mouse-binding-key-field legend {
-  margin: 0 8px 0 0;
-  padding: 0;
-}
-
-.mouse-binding-key-field output {
-  min-width: 3em;
+.mouse-binding-input-description {
+  display: block;
 }
 
 .mouse-binding-conflict-row input {
@@ -1543,6 +1519,7 @@ dialog h2 {
 .appearance-dialog select,
 .appearance-dialog input,
 .mouse-settings-dialog select,
+.mouse-settings-dialog .mouse-binding-input,
 .mouse-settings-dialog input[type='number'] {
   min-height: 30px;
   color: var(--color-text);
@@ -1560,11 +1537,13 @@ dialog h2 {
 .appearance-dialog select,
 .appearance-dialog input[type='number'],
 .mouse-settings-dialog select,
+.mouse-settings-dialog .mouse-binding-input,
 .mouse-settings-dialog input[type='number'] {
   padding: 3px 6px;
 }
 
 .mouse-settings-dialog select,
+.mouse-settings-dialog .mouse-binding-input,
 .mouse-settings-dialog input[type='number'] {
   height: 31px;
 }
