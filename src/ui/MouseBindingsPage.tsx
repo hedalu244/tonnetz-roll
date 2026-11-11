@@ -27,7 +27,6 @@ import {
 } from '../application/config';
 import type { EditorIntent } from '../application/interaction';
 import {
-  AssignmentChoiceFieldset,
   AssignmentTable,
   type AssignmentColumn,
   type AssignmentTableAction,
@@ -2462,6 +2461,129 @@ export function MouseBindingsPage({
       />
     );
   };
+  const pointerSelectionTable = (table: (typeof POINTER_TABLES)[number]) => {
+    if (
+      operation?.kind !== 'candidate' ||
+      operation.target !== 'pointer' ||
+      !pointerTrigger ||
+      !selectedAction
+    )
+      return null;
+    const tableContexts = table.groups.flatMap((group) => group.contexts);
+    const allowedContexts = new Set(
+      pointerContextChoices
+        .map(({ value }) => value)
+        .filter((context) =>
+          tableContexts.includes(context as EditablePointerContext),
+        ),
+    );
+    if (allowedContexts.size === 0) return null;
+    const columns: AssignmentColumn[] = tableContexts.map((context) => ({
+      key: context,
+      value: context,
+      shortLabel: POINTER_CONTEXT_HEADERS[context],
+      accessibleName: contextLabel(context),
+    }));
+    const sourceBinding =
+      operation.mode === 'replace' && operation.sourceIndex !== null
+        ? mouse.bindings[operation.sourceIndex]
+        : undefined;
+    const groups: AssignmentTableGroup[] = [];
+    if (sourceBinding) {
+      groups.push({
+        key: 'original',
+        heading: pointerInputLabel(sourceBinding),
+        rows: [
+          {
+            index: 0,
+            input: '元',
+            summary: tableContexts
+              .filter((context) => sourceBinding.contexts.includes(context))
+              .map(contextLabel),
+            states: tableContexts.map((context) => {
+              const used = sourceBinding.contexts.includes(context);
+              const allowed = isAllowedPointerBinding({
+                ...sourceBinding,
+                contexts: [context],
+              });
+              return {
+                columnKey: context,
+                state: used ? 'used' : allowed ? 'available' : 'unavailable',
+              };
+            }),
+            selection: { interactive: false, onChange: () => undefined },
+            actions: [],
+          },
+        ],
+      });
+    }
+    const candidateInput = pointerInputLabel({
+      contexts: orderedSelectedContexts,
+      trigger: pointerTrigger,
+      modifiers: pointerModifiers,
+      ...(operation.key === undefined ? {} : { key: operation.key }),
+      ...(pointerExact ? { exact: true } : {}),
+      action: actionForTrigger(selectedAction, pointerTrigger, dragAxis),
+    });
+    groups.push({
+      key: 'candidate',
+      heading: candidateInput,
+      rows: [
+        {
+          index: 1,
+          input: '変更後',
+          summary: [],
+          states: tableContexts.map((context) => ({
+            columnKey: context,
+            state: allowedContexts.has(context)
+              ? selectedContexts.includes(context)
+                ? 'used'
+                : 'available'
+              : 'unavailable',
+          })),
+          selection: {
+            interactive: true,
+            onChange: (columnKey: string, checked: boolean) => {
+              const context = columnKey as EditablePointerContext;
+              setSelectedContexts((current) => {
+                const next = new Set(current);
+                if (checked) next.add(context);
+                else next.delete(context);
+                return CONTEXTS.flatMap(({ value }) =>
+                  next.has(value) ? [value] : [],
+                );
+              });
+            },
+          },
+          actions: [],
+        },
+      ],
+    });
+    return (
+      <AssignmentTable
+        key={`selection-${table.key}`}
+        title={table.title}
+        ariaLabel={table.ariaLabel}
+        className={`mouse-binding-table--${table.key} mouse-binding-table--selector`}
+        firstHeading="入力"
+        secondHeading="行"
+        columns={columns}
+        {...(table.key === 'surface'
+          ? {
+              columnGroups: table.groups.map(({ title, contexts }) => ({
+                heading: title,
+                columnKeys: contexts,
+              })),
+            }
+          : {})}
+        cellKind="place"
+        groups={groups}
+        groupAttribute="data-action"
+        emptyMessage=""
+        selectionMode
+      />
+    );
+  };
   const gestureCandidateIsNoop =
     operation?.kind === 'candidate' &&
     operation.target === 'gesture' &&
@@ -2632,6 +2754,118 @@ export function MouseBindingsPage({
         groups={groups}
         groupAttribute="data-effect"
         emptyMessage="割当はありません。"
+      />
+    );
+  };
+  const gestureSelectionTable = (table: (typeof GESTURE_TABLES)[number]) => {
+    if (
+      operation?.kind !== 'candidate' ||
+      operation.target !== 'gesture' ||
+      !selectedEffect
+    )
+      return null;
+    const tableScopes = table.columns.map(({ value }) => value);
+    const allowedTableScopes = allowedScopes.filter((scope) =>
+      tableScopes.includes(scope),
+    );
+    if (allowedTableScopes.length === 0) return null;
+    const columns: AssignmentColumn[] = table.columns.map(
+      ({ value, shortLabel }) => ({
+        key: value,
+        value,
+        shortLabel,
+        accessibleName: scopeLabel(value),
+      }),
+    );
+    const sourceBinding =
+      operation.mode === 'replace' && operation.sourceIndex !== null
+        ? mouse.gestureModifiers[operation.sourceIndex]
+        : undefined;
+    const groups: AssignmentTableGroup[] = [];
+    if (sourceBinding) {
+      const sourceAllowedScopes = allowedGestureScopes(
+        sourceBinding.effect,
+        sourceBinding.modifiers,
+        sourceBinding.key,
+      );
+      groups.push({
+        key: 'original',
+        heading: modifierLabel(
+          sourceBinding.modifiers,
+          sourceBinding.key === undefined ? [] : [sourceBinding.key],
+        ),
+        rows: [
+          {
+            index: 0,
+            input: '元',
+            summary: table.columns
+              .filter(({ value }) => sourceBinding.scopes.includes(value))
+              .map(({ value }) => scopeLabel(value)),
+            states: tableScopes.map((scope) => ({
+              columnKey: scope,
+              state: sourceBinding.scopes.includes(scope)
+                ? 'used'
+                : sourceAllowedScopes.includes(scope)
+                  ? 'available'
+                  : 'unavailable',
+            })),
+            selection: { interactive: false, onChange: () => undefined },
+            actions: [],
+          },
+        ],
+      });
+    }
+    groups.push({
+      key: 'candidate',
+      heading: modifierLabel(
+        gestureModifiers,
+        operation.key === undefined ? [] : [operation.key],
+      ),
+      rows: [
+        {
+          index: 1,
+          input: '変更後',
+          summary: [],
+          states: tableScopes.map((scope) => ({
+            columnKey: scope,
+            state: allowedScopes.includes(scope)
+              ? selectedGestureScopes.includes(scope)
+                ? 'used'
+                : 'available'
+              : 'unavailable',
+          })),
+          selection: {
+            interactive: true,
+            onChange: (columnKey: string, checked: boolean) => {
+              const scope = columnKey as GestureModifierScope;
+              setSelectedGestureScopes((current) => {
+                const next = new Set(current);
+                if (checked) next.add(scope);
+                else next.delete(scope);
+                return SCOPES.flatMap(({ value }) =>
+                  next.has(value) ? [value] : [],
+                );
+              });
+            },
+          },
+          actions: [],
+        },
+      ],
+    });
+    return (
+      <AssignmentTable
+        key={`selection-${table.key}`}
+        title={table.title}
+        ariaLabel={table.ariaLabel}
+        className={`mouse-binding-table--gesture mouse-binding-table--${table.key} mouse-binding-table--selector`}
+        firstHeading="キー"
+        secondHeading="行"
+        columns={columns}
+        cellKind="scope"
+        groups={groups}
+        groupAttribute="data-effect"
+        emptyMessage=""
+        selectionMode
       />
     );
   };
@@ -2854,7 +3088,8 @@ export function MouseBindingsPage({
                 )}
                 {selectedAction && (
                   <>
-                    {operation.mode === 'replace' &&
+                    {pointerIsPress &&
+                      operation.mode === 'replace' &&
                       operation.sourceIndex !== null &&
                       mouse.bindings[operation.sourceIndex] && (
                         <div className="mouse-binding-original">
@@ -2868,16 +3103,31 @@ export function MouseBindingsPage({
                           ）
                         </div>
                       )}
-                    <div className="mouse-binding-candidate-row">
-                      {operation.mode === 'replace' && (
-                        <span aria-hidden="true">→</span>
-                      )}
-                      <p role="status">
-                        {pointerTrigger
-                          ? `${pointerInputLabel({ contexts: orderedSelectedContexts, trigger: pointerTrigger, modifiers: pointerModifiers, ...(operation.key === undefined ? {} : { key: operation.key }), ...(pointerExact ? { exact: true } : {}), action: actionForTrigger(selectedAction, pointerTrigger, dragAxis) })}${orderedSelectedContexts.length ? `（${orderedSelectedContexts.map(contextLabel).join('、')}）` : ''}`
-                          : '入力を選んでください'}
-                      </p>
-                    </div>
+                    {pointerIsPress && (
+                      <div className="mouse-binding-candidate-row">
+                        {operation.mode === 'replace' && (
+                          <span aria-hidden="true">→</span>
+                        )}
+                        <p role="status">
+                          {pointerTrigger
+                            ? pointerInputLabel({
+                                contexts: orderedSelectedContexts,
+                                trigger: pointerTrigger,
+                                modifiers: pointerModifiers,
+                                ...(operation.key === undefined
+                                  ? {}
+                                  : { key: operation.key }),
+                                ...(pointerExact ? { exact: true } : {}),
+                                action: actionForTrigger(
+                                  selectedAction,
+                                  pointerTrigger,
+                                  dragAxis,
+                                ),
+                              })
+                            : '入力を選んでください'}
+                        </p>
+                      </div>
+                    )}
                     <MouseBindingInputCapture
                       mode="pointer"
                       pressOnly={pointerIsPress}
@@ -3016,24 +3266,9 @@ export function MouseBindingsPage({
                       </p>
                     </div>
                     {!pointerIsPress && (
-                      <AssignmentChoiceFieldset<PointerContext>
-                        legend="場所"
-                        groups={POINTER_TABLES.map((table) => ({
-                          key: table.key,
-                          heading: table.title,
-                          choices: pointerContextChoices
-                            .filter(({ value }) =>
-                              table.groups.some((group) =>
-                                group.contexts.includes(
-                                  value as EditablePointerContext,
-                                ),
-                              ),
-                            )
-                            .map(({ value, label }) => ({ value, label })),
-                        }))}
-                        selected={selectedContexts}
-                        onChange={setSelectedContexts}
-                      />
+                      <div className="mouse-binding-selector-tables">
+                        {POINTER_TABLES.map(pointerSelectionTable)}
+                      </div>
                     )}
                     {!pointerIsPress && selectedContexts.length === 0 && (
                       <p role="status">場所を1つ以上選んでください。</p>
@@ -3060,11 +3295,6 @@ export function MouseBindingsPage({
                         else next.add(sourceIndex);
                         return next;
                       }),
-                  )}
-                {pointerCandidate &&
-                  pointerInspection &&
-                  pointerConflictRows.length === 0 && (
-                    <p role="status">競合はありません。</p>
                   )}
                 <footer className="keymap-child-actions">
                   <button
@@ -3140,65 +3370,8 @@ export function MouseBindingsPage({
                   </>
                 )}
                 {(operation.effect !== null || selectedEffect) && (
-                  <AssignmentChoiceFieldset<GestureModifierScope>
-                    legend="働く操作"
-                    groups={[
-                      {
-                        key: 'scopes',
-                        choices: allowedScopes.map((scope) => ({
-                          value: scope,
-                          label: scopeLabel(scope),
-                        })),
-                      },
-                    ]}
-                    selected={selectedGestureScopes}
-                    onChange={setSelectedGestureScopes}
-                  />
-                )}
-                {operation.mode === 'replace' &&
-                  operation.sourceIndex !== null &&
-                  mouse.gestureModifiers[operation.sourceIndex] && (
-                    <div className="mouse-binding-original">
-                      {modifierLabel(
-                        mouse.gestureModifiers[operation.sourceIndex]!
-                          .modifiers,
-                        mouse.gestureModifiers[operation.sourceIndex]!.key ===
-                          undefined
-                          ? []
-                          : [
-                              mouse.gestureModifiers[operation.sourceIndex]!
-                                .key!,
-                            ],
-                      )}
-                      （
-                      {mouse.gestureModifiers[
-                        operation.sourceIndex
-                      ]!.scopes.map(scopeLabel).join('、')}
-                      ）
-                    </div>
-                  )}
-                {(selectedEffect || operation.effect) && (
-                  <div className="mouse-binding-candidate-row">
-                    {operation.mode === 'replace' && (
-                      <span aria-hidden="true">→</span>
-                    )}
-                    <p role="status">
-                      {gestureModifiers.length === 0 &&
-                      operation.key === undefined
-                        ? 'キーを1つ以上選んでください。'
-                        : selectedGestureScopes.length === 0
-                          ? '働く操作を1つ以上選んでください。'
-                          : `${modifierLabel(
-                              gestureModifiers,
-                              operation.key === undefined
-                                ? []
-                                : [operation.key],
-                            )}（${SCOPES.filter(({ value }) =>
-                              selectedGestureScopes.includes(value),
-                            )
-                              .map(({ value }) => scopeLabel(value))
-                              .join('、')}）`}
-                    </p>
+                  <div className="mouse-binding-selector-tables">
+                    {GESTURE_TABLES.map(gestureSelectionTable)}
                   </div>
                 )}
                 {gestureCandidateHasDuplicate && !gestureCandidateIsNoop && (
@@ -3220,9 +3393,6 @@ export function MouseBindingsPage({
                         return next;
                       }),
                   )}
-                {gestureCandidate && gestureConflictRows.length === 0 && (
-                  <p role="status">競合はありません。</p>
-                )}
                 <footer className="keymap-child-actions">
                   <button
                     type="button"

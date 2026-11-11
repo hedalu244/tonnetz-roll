@@ -17,6 +17,10 @@ export type AssignmentTableRow = Readonly<{
   index: number;
   input: string;
   summary: readonly string[];
+  selection?: Readonly<{
+    interactive: boolean;
+    onChange: (columnKey: string, checked: boolean) => void;
+  }>;
   note?: string;
   states: readonly Readonly<{
     columnKey: string;
@@ -29,7 +33,7 @@ export type AssignmentTableGroup = Readonly<{
   key: string;
   heading: string;
   rows: readonly AssignmentTableRow[];
-  addAction: AssignmentTableAction;
+  addAction?: AssignmentTableAction;
 }>;
 
 export type AssignmentChoice<Value extends string = string> = Readonly<{
@@ -94,25 +98,50 @@ export function AssignmentStateCell({
   value,
   label,
   state,
+  selection,
 }: Readonly<{
   kind: 'place' | 'scope';
   value: string;
   label: string;
   state: 'used' | 'available' | 'unavailable';
+  selection?: Readonly<{
+    interactive: boolean;
+    onChange: (columnKey: string, checked: boolean) => void;
+  }>;
 }>) {
   return (
     <td
+      className={
+        selection?.interactive ? 'mouse-binding-selector-cell' : undefined
+      }
       data-place={kind === 'place' ? 'true' : undefined}
       data-context={kind === 'place' ? value : undefined}
       data-scope={kind === 'scope' ? value : undefined}
       data-state={state}
-      aria-hidden={state === 'unavailable' ? true : undefined}
+      aria-hidden={
+        state === 'unavailable' && !selection?.interactive ? true : undefined
+      }
     >
-      {state === 'used' && (
-        <>
-          <span aria-hidden="true">●</span>
-          <span className="visually-hidden">{label}</span>
-        </>
+      {selection?.interactive ? (
+        <label className="mouse-binding-selector-toggle">
+          <input
+            type="checkbox"
+            aria-label={label}
+            checked={state === 'used'}
+            disabled={state === 'unavailable'}
+            onChange={(event) =>
+              selection.onChange(value, event.currentTarget.checked)
+            }
+          />
+          {state === 'used' && <span aria-hidden="true">●</span>}
+        </label>
+      ) : (
+        state === 'used' && (
+          <>
+            <span aria-hidden="true">●</span>
+            <span className="visually-hidden">{label}</span>
+          </>
+        )
       )}
     </td>
   );
@@ -145,6 +174,7 @@ export function AssignmentTable({
   groups,
   emptyMessage,
   groupAttribute,
+  selectionMode = false,
 }: Readonly<{
   title: string;
   ariaLabel: string;
@@ -160,6 +190,7 @@ export function AssignmentTable({
   groups: readonly AssignmentTableGroup[];
   emptyMessage: string;
   groupAttribute: 'data-action' | 'data-effect';
+  selectionMode?: boolean;
 }>) {
   const groupedHeaders = columnGroups !== undefined;
 
@@ -183,18 +214,26 @@ export function AssignmentTable({
                 data-scope={cellKind === 'scope' ? value : undefined}
               />
             ))}
-            <col />
-            <col />
+            {!selectionMode && (
+              <>
+                <col />
+                <col />
+              </>
+            )}
           </colgroup>
           <thead>
             {groupedHeaders ? (
               <>
                 <tr>
                   <th rowSpan={2} scope="col">
-                    {firstHeading}
+                    {selectionMode ? (
+                      <span className="visually-hidden">元と変更後</span>
+                    ) : (
+                      firstHeading
+                    )}
                   </th>
                   <th rowSpan={2} scope="col">
-                    {secondHeading}
+                    {selectionMode ? firstHeading : secondHeading}
                   </th>
                   {columnGroups.map(({ heading, columnKeys }) => (
                     <th
@@ -205,12 +244,16 @@ export function AssignmentTable({
                       {heading}
                     </th>
                   ))}
-                  <th rowSpan={2} scope="col">
-                    編集・削除
-                  </th>
-                  <th rowSpan={2} scope="col">
-                    追加
-                  </th>
+                  {!selectionMode && (
+                    <>
+                      <th rowSpan={2} scope="col">
+                        編集・削除
+                      </th>
+                      <th rowSpan={2} scope="col">
+                        追加
+                      </th>
+                    </>
+                  )}
                 </tr>
                 <tr>
                   {columns.map((column) => (
@@ -224,8 +267,16 @@ export function AssignmentTable({
               </>
             ) : (
               <tr>
-                <th scope="col">{firstHeading}</th>
-                <th scope="col">{secondHeading}</th>
+                <th scope="col">
+                  {selectionMode ? (
+                    <span className="visually-hidden">元と変更後</span>
+                  ) : (
+                    firstHeading
+                  )}
+                </th>
+                <th scope="col">
+                  {selectionMode ? firstHeading : secondHeading}
+                </th>
                 {columns.map((column) => (
                   <AssignmentColumnHeading
                     key={column.key}
@@ -233,8 +284,12 @@ export function AssignmentTable({
                     cellKind={cellKind}
                   />
                 ))}
-                <th scope="col">編集・削除</th>
-                <th scope="col">追加</th>
+                {!selectionMode && (
+                  <>
+                    <th scope="col">編集・削除</th>
+                    <th scope="col">追加</th>
+                  </>
+                )}
               </tr>
             )}
           </thead>
@@ -248,13 +303,50 @@ export function AssignmentTable({
               {rows.map((row, rowIndex) => (
                 <tr key={row.index} data-binding-index={row.index}>
                   {rowIndex === 0 && (
-                    <th scope="rowgroup" rowSpan={rows.length}>
-                      {heading}
+                    <th
+                      scope={selectionMode ? 'row' : 'rowgroup'}
+                      rowSpan={rows.length}
+                      className={
+                        selectionMode ? 'mouse-binding-selector-row' : undefined
+                      }
+                    >
+                      {selectionMode ? row.input : heading}
                     </th>
                   )}
                   <td className="mouse-binding-input-cell">
-                    <span>{row.input}</span>
-                    <AssignmentSummary values={row.summary} />
+                    <span>{selectionMode ? heading : row.input}</span>
+                    {selectionMode && row.selection?.interactive ? (
+                      <div
+                        className="mouse-binding-selector-compact"
+                        aria-label="場所"
+                      >
+                        {columns.map((column) => {
+                          const state =
+                            row.states.find(
+                              ({ columnKey }) => columnKey === column.key,
+                            )?.state ?? 'unavailable';
+                          return (
+                            <label key={column.key} data-state={state}>
+                              <input
+                                type="checkbox"
+                                aria-label={column.accessibleName}
+                                checked={state === 'used'}
+                                disabled={state === 'unavailable'}
+                                onChange={(event) =>
+                                  row.selection?.onChange(
+                                    column.value,
+                                    event.currentTarget.checked,
+                                  )
+                                }
+                              />
+                              {column.accessibleName}
+                            </label>
+                          );
+                        })}
+                      </div>
+                    ) : (
+                      <AssignmentSummary values={row.summary} />
+                    )}
                     {row.note && (
                       <span className="mouse-binding-other-table">
                         {row.note}
@@ -272,25 +364,30 @@ export function AssignmentTable({
                         value={column.value}
                         label={column.accessibleName}
                         state={state?.state ?? 'unavailable'}
+                        {...(selectionMode && row.selection
+                          ? { selection: row.selection }
+                          : {})}
                       />
                     );
                   })}
-                  <td className="mouse-binding-action-cell">
-                    <div className="mouse-binding-row-actions">
-                      {row.actions.map((action) => (
-                        <button
-                          key={action.key}
-                          type="button"
-                          disabled={action.disabled}
-                          aria-label={action.accessibleName}
-                          onClick={action.onClick}
-                        >
-                          {action.label}
-                        </button>
-                      ))}
-                    </div>
-                  </td>
-                  {rowIndex === 0 && (
+                  {!selectionMode && (
+                    <td className="mouse-binding-action-cell">
+                      <div className="mouse-binding-row-actions">
+                        {row.actions.map((action) => (
+                          <button
+                            key={action.key}
+                            type="button"
+                            disabled={action.disabled}
+                            aria-label={action.accessibleName}
+                            onClick={action.onClick}
+                          >
+                            {action.label}
+                          </button>
+                        ))}
+                      </div>
+                    </td>
+                  )}
+                  {!selectionMode && addAction && rowIndex === 0 && (
                     <td
                       className="mouse-binding-add-cell"
                       rowSpan={rows.length}
