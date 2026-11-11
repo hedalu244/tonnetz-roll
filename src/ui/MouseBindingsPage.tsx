@@ -3,6 +3,7 @@ import type {
   KeyboardEvent as ReactKeyboardEvent,
   MouseEvent as ReactMouseEvent,
   PointerEvent as ReactPointerEvent,
+  ReactNode,
   WheelEvent as ReactWheelEvent,
 } from 'react';
 import type {
@@ -25,6 +26,20 @@ import {
   normalizeGestureModifierBindings,
   normalizePointerBindings,
 } from '../application/config';
+import {
+  groupGestureConflicts,
+  groupPointerConflicts,
+  planGestureConflicts,
+  planPointerConflicts,
+  withoutGestureScopes,
+  withoutPointerContexts,
+  type GestureConflict,
+  type GestureConflictGroup,
+  type GestureEntry,
+  type ConflictReason,
+  type PointerConflict,
+  type PointerEntry,
+} from './mouseBindingConflicts';
 import type { EditorIntent } from '../application/interaction';
 import {
   AssignmentTable,
@@ -52,17 +67,9 @@ type PointerInputOption = Readonly<{
   label: string;
   choice: PointerInputChoice;
 }>;
-type PointerEntry = Readonly<{
-  binding: PointerBinding;
-  sourceIndex: number | null;
-}>;
 type IndexedPointerEntry = Readonly<{
   binding: PointerBinding;
   sourceIndex: number;
-}>;
-type GestureEntry = Readonly<{
-  binding: GestureModifierBinding;
-  sourceIndex: number | null;
 }>;
 type IndexedGestureEntry = Readonly<{
   binding: GestureModifierBinding;
@@ -109,31 +116,6 @@ type GestureRemovalChoice = Readonly<{
   scopes: readonly GestureModifierScope[];
   label: string;
 }>;
-type GestureConflict = Extract<
-  ReturnType<typeof inspectMouseBindings>['conflicts'][number],
-  { kind: 'gesture' }
->;
-type GestureConflictRow = Readonly<{
-  conflict: GestureConflict;
-  indices: readonly number[];
-}>;
-
-const withoutPointerContexts = (
-  binding: PointerBinding,
-  contexts: ReadonlySet<PointerContext>,
-): PointerBinding | null => {
-  const remaining = binding.contexts.filter(
-    (context) => !contexts.has(context),
-  );
-  return remaining.length ? { ...binding, contexts: remaining } : null;
-};
-const withoutGestureScopes = (
-  binding: GestureModifierBinding,
-  scopesToRemove: ReadonlySet<GestureModifierScope>,
-): GestureModifierBinding | null => {
-  const scopes = binding.scopes.filter((value) => !scopesToRemove.has(value));
-  return scopes.length ? { ...binding, scopes } : null;
-};
 const sameGestureBinding = (
   left: GestureModifierBinding,
   right: GestureModifierBinding,
@@ -382,6 +364,13 @@ const contextLabel = (context: PointerContext): string =>
   CONTEXTS.find((choice) => choice.value === context)?.label ?? context;
 const scopeLabel = (scope: GestureModifierScope): string =>
   SCOPES.find((choice) => choice.value === scope)?.label ?? scope;
+const orderByChoices = <T extends string>(
+  values: Iterable<T>,
+  choices: readonly Readonly<{ value: T }>[],
+): T[] => {
+  const included = new Set(values);
+  return choices.flatMap(({ value }) => (included.has(value) ? [value] : []));
+};
 const modifierLabel = (
   modifiers: readonly ModifierKey[],
   keys: readonly string[] = [],
@@ -451,6 +440,22 @@ const gestureEffectLabel = (effect: GestureModifierEffect): string => {
     return `一時スナップ: ${effect.value === 'on' ? 'ON' : effect.value === 'off' ? 'OFF' : '反転'}`;
   return `選択: ${ACTION_VALUES.find(({ value }) => value === effect.operation)?.label ?? effect.operation}`;
 };
+const pointerRowLabel = (binding: PointerBinding): string =>
+  `${pointerActionLabel(binding.action)}の${pointerInputLabel(binding)}`;
+const gestureRowLabel = (binding: GestureModifierBinding): string =>
+  `${gestureEffectLabel(binding.effect)}の${modifierLabel(
+    binding.modifiers,
+    binding.key === undefined ? [] : [binding.key],
+  )}`;
+const toggleSetValue = <T,>(
+  current: ReadonlySet<T>,
+  value: T,
+): ReadonlySet<T> => {
+  const next = new Set(current);
+  if (next.has(value)) next.delete(value);
+  else next.add(value);
+  return next;
+};
 const MOVE_AXIS_LABELS = {
   free: '自由',
   time: '時間のみ',
@@ -483,14 +488,7 @@ const samePointerBinding = (
   JSON.stringify(normalizePointerBindings([right]));
 const isPointerConflict = (
   conflict: ReturnType<typeof inspectMouseBindings>['conflicts'][number],
-): conflict is Extract<
-  ReturnType<typeof inspectMouseBindings>['conflicts'][number],
-  { kind: 'start' | 'click-double-click' }
-> => conflict.kind !== 'gesture';
-type PointerConflict = Extract<
-  ReturnType<typeof inspectMouseBindings>['conflicts'][number],
-  { kind: 'start' | 'click-double-click' }
->;
+): conflict is PointerConflict => conflict.kind !== 'gesture';
 const pointerRemovalChoices = (
   entries: readonly PointerEntry[],
   conflicts: readonly PointerConflict[],
@@ -511,10 +509,8 @@ const pointerRemovalChoices = (
       (candidate) => candidate.sourceIndex === sourceIndex,
     );
     if (!entry) return [];
-    const orderedContexts = CONTEXTS.filter(({ value }) =>
-      contexts.has(value),
-    ).map(({ value }) => value);
-    const rowLabel = `${pointerActionLabel(entry.binding.action)}の${pointerInputLabel(entry.binding)}`;
+    const orderedContexts = orderByChoices(contexts, CONTEXTS);
+    const rowLabel = pointerRowLabel(entry.binding);
     const removesAll = entry.binding.contexts.every((context) =>
       contexts.has(context),
     );
@@ -533,13 +529,13 @@ const pointerRemovalChoices = (
 
 function gestureRemovalChoices(
   entries: readonly GestureEntry[],
-  conflicts: readonly GestureConflictRow[],
+  conflicts: readonly GestureConflictGroup[],
 ): readonly GestureRemovalChoice[] {
   const scopesBySource = new Map<number, Set<GestureModifierScope>>();
-  for (const { conflict, indices } of conflicts)
-    for (const sourceIndex of indices) {
+  for (const { sourceIndices, scopes: groupScopes } of conflicts)
+    for (const sourceIndex of sourceIndices) {
       const scopes = scopesBySource.get(sourceIndex) ?? new Set();
-      scopes.add(conflict.scope);
+      for (const scope of groupScopes) scopes.add(scope);
       scopesBySource.set(sourceIndex, scopes);
     }
   return [...scopesBySource].flatMap(([sourceIndex, scopes]) => {
@@ -547,11 +543,9 @@ function gestureRemovalChoices(
       (candidate) => candidate.sourceIndex === sourceIndex,
     );
     if (!entry) return [];
-    const orderedScopes = SCOPES.filter(({ value }) => scopes.has(value)).map(
-      ({ value }) => value,
-    );
+    const orderedScopes = orderByChoices(scopes, SCOPES);
     const removesAll = entry.binding.scopes.every((scope) => scopes.has(scope));
-    const assignment = `${gestureEffectLabel(entry.binding.effect)}の${modifierLabel(entry.binding.modifiers, entry.binding.key === undefined ? [] : [entry.binding.key])}`;
+    const assignment = gestureRowLabel(entry.binding);
     return [
       {
         sourceIndex,
@@ -1026,6 +1020,64 @@ function ConflictChoices({
         </label>
       ))}
     </div>
+  );
+}
+
+function ConflictPanel({
+  ariaLabel,
+  heading,
+  candidateIntro,
+  candidateRows,
+  guidance,
+  existingIntro,
+  existingRows,
+  choices,
+  checked,
+  onToggle,
+}: Readonly<{
+  ariaLabel: string;
+  heading?: string | undefined;
+  candidateIntro?: string | undefined;
+  candidateRows?: readonly ReactNode[] | undefined;
+  guidance?: string | undefined;
+  existingIntro?: string | undefined;
+  existingRows?: readonly ReactNode[] | undefined;
+  choices?:
+    readonly Readonly<{ sourceIndex: number; label: string }>[] | undefined;
+  checked?: ReadonlySet<number> | undefined;
+  onToggle?: ((sourceIndex: number) => void) | undefined;
+}>) {
+  const hasCandidateRows = (candidateRows?.length ?? 0) > 0;
+  const hasExistingRows = (existingRows?.length ?? 0) > 0;
+  if (!hasCandidateRows && !hasExistingRows) return null;
+  return (
+    <section className="mouse-binding-conflicts" aria-label={ariaLabel}>
+      {heading && <h3 className="mouse-binding-subsection-title">{heading}</h3>}
+      {hasCandidateRows && (
+        <>
+          {candidateIntro && <p role="status">{candidateIntro}</p>}
+          <ul className="mouse-binding-conflict-list mouse-binding-conflict-list--candidate">
+            {candidateRows}
+          </ul>
+          {guidance && <p className="mouse-setting-description">{guidance}</p>}
+        </>
+      )}
+      {hasExistingRows && (
+        <>
+          {existingIntro && <p role="status">{existingIntro}</p>}
+          <ul className="mouse-binding-conflict-list mouse-binding-conflict-list--existing">
+            {existingRows}
+          </ul>
+          {choices && checked && onToggle && choices.length > 0 && (
+            <ConflictChoices
+              choices={choices}
+              checked={checked}
+              onToggle={onToggle}
+            />
+          )}
+        </>
+      )}
+    </section>
   );
 }
 
@@ -1585,24 +1637,20 @@ export function MouseBindingsPage({ mouse, defaultMouse, onIntent }: Props) {
   const candidateEntries: readonly PointerEntry[] = pointerCandidate
     ? [...pointerEntries, { binding: pointerCandidate, sourceIndex: null }]
     : [];
-  const candidateBindings = candidateEntries.map(({ binding }) => binding);
-  const pointerInspection = pointerCandidate
-    ? inspectMouseBindings(candidateBindings, mouse.gestureModifiers)
+  const pointerConflictPlan = pointerCandidate
+    ? planPointerConflicts(candidateEntries, mouse.gestureModifiers)
     : null;
-  const candidateIndex = candidateEntries.length - 1;
-  const pointerConflictRows = pointerInspection
-    ? pointerInspection.conflicts.filter(isPointerConflict)
+  const pointerExposedRemovalChoices = pointerConflictPlan
+    ? pointerRemovalChoices(
+        pointerConflictPlan.entries,
+        pointerConflictPlan.exposedConflicts,
+      )
     : [];
-  const pointerCandidateRemovalChoices = pointerRemovalChoices(
-    candidateEntries,
-    pointerConflictRows,
-    candidateIndex,
-  );
-  const remainingPointerEntries = candidateEntries.flatMap(
+  const remainingPointerEntries = (pointerConflictPlan?.entries ?? []).flatMap(
     ({ binding, sourceIndex }) => {
       if (sourceIndex === null || !selectedRemovals.has(sourceIndex))
         return [{ binding, sourceIndex }];
-      const removal = pointerCandidateRemovalChoices.find(
+      const removal = pointerExposedRemovalChoices.find(
         (choice) => choice.sourceIndex === sourceIndex,
       );
       const remaining = removal
@@ -1630,52 +1678,10 @@ export function MouseBindingsPage({ mouse, defaultMouse, onIntent }: Props) {
           { binding: gestureCandidate, sourceIndex: null },
         ]
       : [];
-  const gestureInspection = gestureCandidate
-    ? inspectMouseBindings(
-        mouse.bindings,
-        gestureCandidateEntries.map(({ binding }) => binding),
-      )
+  const gestureConflictPlan = gestureCandidate
+    ? planGestureConflicts(mouse.bindings, gestureCandidateEntries)
     : null;
-  const gestureCandidateIndex = gestureCandidateEntries.length - 1;
-  const gestureConflictRows =
-    gestureInspection?.conflicts.flatMap((conflict) =>
-      conflict.kind === 'gesture' &&
-      conflict.gestureModifiers.includes(gestureCandidateIndex)
-        ? [
-            {
-              conflict,
-              indices: conflict.gestureModifiers
-                .filter((index) => index !== gestureCandidateIndex)
-                .flatMap((index) => {
-                  const entry = gestureCandidateEntries[index];
-                  return entry?.sourceIndex === null || !entry
-                    ? []
-                    : [entry.sourceIndex];
-                }),
-            },
-          ]
-        : [],
-    ) ?? [];
-  const gestureCandidateRemovalChoices = gestureRemovalChoices(
-    gestureCandidateEntries,
-    gestureConflictRows,
-  );
-  const remainingGestureEntries =
-    operation?.kind === 'candidate' &&
-    operation.target === 'gesture' &&
-    gestureCandidate
-      ? gestureCandidateEntries.flatMap(({ binding, sourceIndex }) => {
-          if (sourceIndex === null || !selectedRemovals.has(sourceIndex))
-            return [{ binding, sourceIndex }];
-          const removal = gestureCandidateRemovalChoices.find(
-            (choice) => choice.sourceIndex === sourceIndex,
-          );
-          const remaining = removal
-            ? withoutGestureScopes(binding, new Set(removal.scopes))
-            : binding;
-          return remaining ? [{ binding: remaining, sourceIndex }] : [];
-        })
-      : [];
+  const remainingGestureEntries = gestureConflictPlan?.entries ?? [];
   const remainingGestureBindings = remainingGestureEntries.map(
     ({ binding }) => binding,
   );
@@ -1730,25 +1736,17 @@ export function MouseBindingsPage({ mouse, defaultMouse, onIntent }: Props) {
         gestureDeleteState.map(({ binding }) => binding),
       )
     : null;
-  const gestureDeleteConflictRows: readonly GestureConflictRow[] =
-    gestureDeleteInitialInspection?.conflicts.flatMap((conflict) =>
-      conflict.kind === 'gesture'
-        ? [
-            {
-              conflict,
-              indices: conflict.gestureModifiers.flatMap((index) => {
-                const entry = gestureDeleteState?.[index];
-                return entry?.sourceIndex === null || !entry
-                  ? []
-                  : [entry.sourceIndex];
-              }),
-            },
-          ]
-        : [],
+  const gestureDeleteConflicts =
+    gestureDeleteInitialInspection?.conflicts.filter(
+      (conflict): conflict is GestureConflict => conflict.kind === 'gesture',
     ) ?? [];
+  const gestureDeleteConflictGroups = groupGestureConflicts(
+    gestureDeleteState ?? [],
+    gestureDeleteConflicts,
+  );
   const gestureDeleteRemovalChoices = gestureRemovalChoices(
     gestureDeleteState ?? [],
-    gestureDeleteConflictRows,
+    gestureDeleteConflictGroups,
   );
   const gestureDeleteEntries = gestureDeleteState?.flatMap(
     ({ binding, sourceIndex }) => {
@@ -1770,47 +1768,24 @@ export function MouseBindingsPage({ mouse, defaultMouse, onIntent }: Props) {
     ? inspectMouseBindings(mouse.bindings, gestureDeleteBindings)
     : null;
 
-  const pointerRowLabel = (binding: PointerBinding) =>
-    `${pointerActionLabel(binding.action)}の${pointerInputLabel(binding)}`;
-  const pointerConflictDescription = (
-    conflict: Extract<
-      (typeof pointerConflictRows)[number],
-      { kind: 'start' | 'click-double-click' }
-    >,
-  ) => {
-    const mods = modifierLabel(
-      MODIFIERS.filter(({ value }) => conflict.modifiers[value]).map(
+  const conflictReasonLabel = (reason: ConflictReason): string | null => {
+    if (reason.kind === 'diagonal-wheel') return '斜めに回すと両方が働きます。';
+    if (reason.kind === 'same-input') return null;
+    const keys = modifierLabel(
+      MODIFIERS.filter(({ value }) => reason.modifiers[value]).map(
         ({ value }) => value,
       ),
-      conflict.modifiers.keys,
+      reason.modifiers.keys,
     );
-    const modifierText =
-      mods === 'なし' ? '修飾キーなし' : `${mods} を押したとき`;
-    if (conflict.kind === 'click-double-click')
-      return `${modifierText}（${BUTTONS.find(({ value }) => value === conflict.button)?.label ?? ''}ボタンのクリックとダブルクリック）`;
-    if (conflict.trigger.kind === 'wheel')
-      return `${modifierText}（${conflict.wheel === 'x' ? '横' : conflict.wheel === 'y' ? '縦' : conflict.wheel === 'xy' ? '縦横' : '縦か横'}ホイールのとき）`;
-    return `${modifierText}（${pointerTriggerLabel(conflict.trigger)}のとき）`;
-  };
-  const gestureConflictDescription = (
-    conflict: Extract<
-      (typeof gestureConflictRows)[number]['conflict'],
-      { kind: 'gesture' }
-    >,
-  ) => {
-    const mods = modifierLabel(
-      MODIFIERS.filter(({ value }) => conflict.modifiers[value]).map(
-        ({ value }) => value,
-      ),
-      conflict.modifiers.keys,
-    );
-    return `${scopeLabel(conflict.scope)}で ${mods === 'なし' ? '修飾キーなし' : `${mods} を押したとき`}`;
+    const buttonLabel =
+      BUTTONS.find(({ value }) => value === reason.button)?.label ?? '';
+    return `${keys === 'なし' ? '' : `${keys}+`}${buttonLabel}クリックで「${pointerActionLabel(reason.clickAction)}」が働くので、ダブルクリックと併用できません。`;
   };
 
   const applyPointerCandidate = () => {
     if (
       !pointerCandidateAllowed ||
-      !pointerInspection ||
+      !pointerConflictPlan ||
       !remainingPointerInspection
     )
       return;
@@ -1876,7 +1851,11 @@ export function MouseBindingsPage({ mouse, defaultMouse, onIntent }: Props) {
     closeOperation();
   };
   const applyGestureCandidate = () => {
-    if (!gestureCandidate || !gestureInspection || !remainingGestureInspection)
+    if (
+      !gestureCandidate ||
+      !gestureConflictPlan ||
+      !remainingGestureInspection
+    )
       return;
     const original =
       operation?.kind === 'candidate' && operation.sourceIndex !== null
@@ -1924,7 +1903,7 @@ export function MouseBindingsPage({ mouse, defaultMouse, onIntent }: Props) {
       replacementFocusRow.current = {
         kind: 'gesture',
         index: bindings.findIndex((binding) => binding === gestureCandidate),
-        label: `${gestureEffectLabel(gestureCandidate.effect)}の${modifierLabel(gestureCandidate.modifiers, gestureCandidate.key === undefined ? [] : [gestureCandidate.key])}を編集`,
+        label: `${gestureRowLabel(gestureCandidate)}を編集`,
       };
       replacementFocusScheduled.current = true;
       childOpener.current = null;
@@ -2015,7 +1994,10 @@ export function MouseBindingsPage({ mouse, defaultMouse, onIntent }: Props) {
 
   const pointerDeleteConflicts =
     pointerDeleteInitialInspection?.conflicts.filter(isPointerConflict) ?? [];
-  const gestureDeleteConflicts = gestureDeleteConflictRows;
+  const pointerDeleteConflictGroups = groupPointerConflicts(
+    pointerDeleteState ?? [],
+    pointerDeleteConflicts,
+  );
   const hasPointerDeleteConflict =
     (pointerDeleteInspection?.conflicts.length ?? 0) > 0;
   const hasGestureDeleteConflict =
@@ -2042,55 +2024,227 @@ export function MouseBindingsPage({ mouse, defaultMouse, onIntent }: Props) {
         entries: [entry],
       });
   }
-  const renderPointerConflicts = (
-    conflicts: readonly PointerConflict[],
-    choices: readonly PointerRemovalChoice[],
-    checked: ReadonlySet<number>,
-    onToggle: (sourceIndex: number) => void,
-  ) => (
-    <div className="mouse-binding-conflicts" aria-label="割当の競合">
-      {conflicts.map((conflict, conflictIndex) => (
-        <section
-          className="mouse-binding-conflict"
-          key={`${conflictIndex}-${conflict.context}`}
+  const renderPointerGroupRows = (
+    groups: readonly ReturnType<typeof groupPointerConflicts>[number][],
+    entries: readonly PointerEntry[],
+    keyPrefix: string,
+  ): ReactNode[] =>
+    groups.map((group, index) => {
+      const assignments = group.sourceIndices.flatMap((sourceIndex) => {
+        const entry = entries.find(
+          (candidate) => candidate.sourceIndex === sourceIndex,
+        );
+        return entry ? [pointerRowLabel(entry.binding)] : [];
+      });
+      const reason = conflictReasonLabel(group.reason);
+      return (
+        <li
+          className="mouse-binding-conflict mouse-binding-conflict--existing"
+          key={`${keyPrefix}-${index}-${group.sourceIndices.join('-')}`}
         >
-          <strong>
-            {contextLabel(conflict.context)}で
-            {pointerConflictDescription(conflict)}に競合があります
-          </strong>
-        </section>
-      ))}
-      <ConflictChoices
-        choices={choices}
-        checked={checked}
-        onToggle={onToggle}
-      />
-    </div>
+          <span className="mouse-binding-conflict-assignment">
+            {assignments.join('と、')}
+          </span>
+          <span className="mouse-binding-conflict-place">
+            {orderByChoices(group.contexts, CONTEXTS)
+              .map(contextLabel)
+              .join('、')}
+            {reason && (
+              <span className="mouse-binding-conflict-reason">{reason}</span>
+            )}
+          </span>
+        </li>
+      );
+    });
+  const renderGestureGroupRows = (
+    groups: readonly GestureConflictGroup[],
+    entries: readonly GestureEntry[],
+    keyPrefix: string,
+  ): ReactNode[] =>
+    groups.map((group, index) => {
+      const assignments = group.sourceIndices.flatMap((sourceIndex) => {
+        const entry = entries.find(
+          (candidate) => candidate.sourceIndex === sourceIndex,
+        );
+        return entry ? [gestureRowLabel(entry.binding)] : [];
+      });
+      return (
+        <li
+          className="mouse-binding-conflict mouse-binding-conflict--existing mouse-binding-conflict--gesture"
+          key={`${keyPrefix}-${index}-${group.sourceIndices.join('-')}`}
+        >
+          <span className="mouse-binding-conflict-assignment">
+            {assignments.join('と、')}
+          </span>
+          <span className="mouse-binding-conflict-place">
+            {orderByChoices(group.scopes, SCOPES).map(scopeLabel).join('、')}
+          </span>
+        </li>
+      );
+    });
+  const pointerCandidateOpponentRows: ReactNode[] =
+    pointerConflictPlan?.opponents.map((opponent) => {
+      const actionKey = actionGroupKey(opponent.binding.action);
+      const actionRemains = remainingPointerEntries.some(
+        ({ binding }) => actionGroupKey(binding.action) === actionKey,
+      );
+      const removesAll = opponent.binding.contexts.every((context) =>
+        opponent.contexts.includes(context),
+      );
+      const result = !actionRemains
+        ? '（この操作の割当がなくなります）'
+        : removesAll
+          ? '（割当を削除）'
+          : '';
+      const reason = conflictReasonLabel(opponent.reason);
+      return (
+        <li
+          className="mouse-binding-conflict mouse-binding-conflict--candidate"
+          key={opponent.sourceIndex}
+        >
+          <span className="mouse-binding-conflict-action">
+            {pointerActionLabel(opponent.binding.action)}
+          </span>
+          <span className="mouse-binding-conflict-input">
+            {pointerInputLabel(opponent.binding)}
+          </span>
+          <span className="mouse-binding-conflict-place">
+            {orderByChoices(opponent.contexts, CONTEXTS)
+              .map(contextLabel)
+              .join('、')}
+            {result && (
+              <>
+                {' '}
+                <span className="mouse-binding-conflict-result">{result}</span>
+              </>
+            )}
+            {reason && (
+              <span className="mouse-binding-conflict-reason">{reason}</span>
+            )}
+          </span>
+        </li>
+      );
+    }) ?? [];
+  const pointerCandidateExistingGroups = pointerConflictPlan
+    ? groupPointerConflicts(
+        pointerConflictPlan.entries,
+        pointerConflictPlan.exposedConflicts,
+      )
+    : [];
+  const gestureCandidateOpponentRows: ReactNode[] =
+    gestureConflictPlan?.opponents.map((opponent) => {
+      const sameEffectRemains = remainingGestureEntries.some(
+        ({ binding }) =>
+          effectKey(binding.effect) === effectKey(opponent.binding.effect),
+      );
+      const removesAll = opponent.binding.scopes.every((scope) =>
+        opponent.scopes.includes(scope),
+      );
+      const result = !sameEffectRemains
+        ? '（この効果の割当がなくなります）'
+        : removesAll
+          ? '（割当を削除）'
+          : '';
+      return (
+        <li
+          className="mouse-binding-conflict mouse-binding-conflict--candidate mouse-binding-conflict--gesture"
+          key={opponent.sourceIndex}
+        >
+          <span className="mouse-binding-conflict-action">
+            {gestureEffectLabel(opponent.binding.effect)}
+          </span>
+          <span className="mouse-binding-conflict-input">
+            {modifierLabel(
+              opponent.binding.modifiers,
+              opponent.binding.key === undefined ? [] : [opponent.binding.key],
+            )}
+          </span>
+          <span className="mouse-binding-conflict-place">
+            {orderByChoices(opponent.scopes, SCOPES).map(scopeLabel).join('、')}
+            {result && (
+              <>
+                {' '}
+                <span className="mouse-binding-conflict-result">{result}</span>
+              </>
+            )}
+          </span>
+        </li>
+      );
+    }) ?? [];
+  const gestureCandidatePointerGroups = gestureConflictPlan
+    ? groupPointerConflicts(
+        mouse.bindings.map((binding, sourceIndex) => ({
+          binding,
+          sourceIndex,
+        })),
+        gestureConflictPlan.pointerConflicts,
+      )
+    : [];
+  const pointerConflictPanel = (
+    <ConflictPanel
+      ariaLabel="割当の競合"
+      heading="競合"
+      candidateIntro={
+        pointerCandidateOpponentRows.length > 0
+          ? '次の割当と競合します。'
+          : undefined
+      }
+      candidateRows={pointerCandidateOpponentRows}
+      guidance={
+        pointerCandidateOpponentRows.length > 0
+          ? pointerIsPress
+            ? '競合先を残すには、入力を変えてください。'
+            : '競合先を残すには、入力を変えるか、表で色を付けた場所を外してください。'
+          : undefined
+      }
+      existingIntro={
+        pointerCandidateExistingGroups.length > 0
+          ? operation?.kind === 'candidate' && operation.mode === 'add'
+            ? 'この追加で、次の割当どうしが競合します。外す割当を選んでください。'
+            : 'この変更で、次の割当どうしが競合します。外す割当を選んでください。'
+          : undefined
+      }
+      existingRows={renderPointerGroupRows(
+        pointerCandidateExistingGroups,
+        pointerConflictPlan?.entries ?? [],
+        'pointer-candidate',
+      )}
+      choices={pointerExposedRemovalChoices}
+      checked={selectedRemovals}
+      onToggle={(sourceIndex) =>
+        setSelectedRemovals((current) => toggleSetValue(current, sourceIndex))
+      }
+    />
   );
-
-  const renderGestureConflicts = (
-    conflicts: readonly GestureConflictRow[],
-    choices: readonly GestureRemovalChoice[],
-    checked: ReadonlySet<number>,
-    onToggle: (sourceIndex: number) => void,
-  ) => (
-    <div className="mouse-binding-conflicts" aria-label="補助割当の競合">
-      {conflicts.map(({ conflict, indices }, conflictIndex) => (
-        <section
-          className="mouse-binding-conflict"
-          key={`${conflictIndex}-${indices.join('-')}`}
-        >
-          <strong>
-            {gestureConflictDescription(conflict)}に競合があります
-          </strong>
-        </section>
-      ))}
-      <ConflictChoices
-        choices={choices}
-        checked={checked}
-        onToggle={onToggle}
-      />
-    </div>
+  const gestureConflictPanel = (
+    <ConflictPanel
+      ariaLabel="補助割当の競合"
+      heading="競合"
+      candidateIntro={
+        gestureCandidateOpponentRows.length > 0
+          ? '次の割当と競合します。'
+          : undefined
+      }
+      candidateRows={gestureCandidateOpponentRows}
+      guidance={
+        gestureCandidateOpponentRows.length > 0
+          ? '競合先を残すには、キーを変えるか、表で色を付けた操作を外してください。'
+          : undefined
+      }
+      existingIntro={
+        gestureCandidatePointerGroups.length > 0
+          ? 'この補助割当で、次の開始割当どうしが競合します。キーか機能する操作を変えてください。'
+          : undefined
+      }
+      existingRows={renderPointerGroupRows(
+        gestureCandidatePointerGroups,
+        mouse.bindings.map((binding, sourceIndex) => ({
+          binding,
+          sourceIndex,
+        })),
+        'gesture-pointer',
+      )}
+    />
   );
 
   const childTitle =
@@ -2185,7 +2339,7 @@ export function MouseBindingsPage({ mouse, defaultMouse, onIntent }: Props) {
     replacementFocusRow.current = {
       kind: 'gesture',
       index: result.targetIndex,
-      label: `${gestureEffectLabel(result.merged.effect)}の${modifierLabel(result.merged.modifiers, result.merged.key === undefined ? [] : [result.merged.key])}を編集`,
+      label: `${gestureRowLabel(result.merged)}を編集`,
     };
     onIntent({
       type: 'update-mouse',
@@ -2416,6 +2570,9 @@ export function MouseBindingsPage({ mouse, defaultMouse, onIntent }: Props) {
                 ? 'used'
                 : 'available'
               : 'unavailable',
+            ...(pointerConflictPlan?.candidateContexts.includes(context)
+              ? { conflict: true }
+              : {}),
           })),
           selection: {
             interactive: true,
@@ -2528,7 +2685,7 @@ export function MouseBindingsPage({ mouse, defaultMouse, onIntent }: Props) {
           const canIntegrate =
             previous !== undefined &&
             sameGestureEffectModifiers(previous.binding, binding);
-          const label = `${gestureEffectLabel(group.effect)}の${modifierLabel(binding.modifiers, binding.key === undefined ? [] : [binding.key])}`;
+          const label = gestureRowLabel(binding);
           const actions: AssignmentTableAction[] = [
             {
               key: 'edit',
@@ -2712,6 +2869,9 @@ export function MouseBindingsPage({ mouse, defaultMouse, onIntent }: Props) {
                 ? 'used'
                 : 'available'
               : 'unavailable',
+            ...(gestureConflictPlan?.candidateScopes.includes(scope)
+              ? { conflict: true }
+              : {}),
           })),
           selection: {
             interactive: true,
@@ -3140,21 +3300,7 @@ export function MouseBindingsPage({ mouse, defaultMouse, onIntent }: Props) {
                       )}
                   </>
                 )}
-                {pointerCandidate &&
-                  pointerInspection &&
-                  pointerConflictRows.length > 0 &&
-                  renderPointerConflicts(
-                    pointerConflictRows,
-                    pointerCandidateRemovalChoices,
-                    selectedRemovals,
-                    (sourceIndex) =>
-                      setSelectedRemovals((current) => {
-                        const next = new Set(current);
-                        if (next.has(sourceIndex)) next.delete(sourceIndex);
-                        else next.add(sourceIndex);
-                        return next;
-                      }),
-                  )}
+                {pointerConflictPanel}
                 <footer className="keymap-child-actions">
                   <button
                     type="button"
@@ -3172,7 +3318,13 @@ export function MouseBindingsPage({ mouse, defaultMouse, onIntent }: Props) {
                     }
                     onClick={applyPointerCandidate}
                   >
-                    {operation.mode === 'add' ? '追加' : '変更'}
+                    {pointerConflictPlan?.opponents.length
+                      ? operation.mode === 'add'
+                        ? '競合先を外して追加'
+                        : '競合先を外して変更'
+                      : operation.mode === 'add'
+                        ? '追加'
+                        : '変更'}
                   </button>
                   <button type="button" onClick={closeOperation}>
                     キャンセル
@@ -3239,20 +3391,7 @@ export function MouseBindingsPage({ mouse, defaultMouse, onIntent }: Props) {
                     同じキーと効果の行がほかにあります。別の行として保存します。
                   </p>
                 )}
-                {gestureCandidate &&
-                  gestureConflictRows.length > 0 &&
-                  renderGestureConflicts(
-                    gestureConflictRows,
-                    gestureCandidateRemovalChoices,
-                    selectedRemovals,
-                    (sourceIndex) =>
-                      setSelectedRemovals((current) => {
-                        const next = new Set(current);
-                        if (next.has(sourceIndex)) next.delete(sourceIndex);
-                        else next.add(sourceIndex);
-                        return next;
-                      }),
-                  )}
+                {gestureConflictPanel}
                 <footer className="keymap-child-actions">
                   <button
                     type="button"
@@ -3264,12 +3403,20 @@ export function MouseBindingsPage({ mouse, defaultMouse, onIntent }: Props) {
                           operation.key === undefined) ||
                           !remainingGestureInspection ||
                           remainingGestureInspection.conflicts.length > 0 ||
+                          (gestureConflictPlan?.pointerConflicts.length ?? 0) >
+                            0 ||
                           remainingGestureInspection.unsupportedGestureModifiers
                             .length > 0))
                     }
                     onClick={applyGestureCandidate}
                   >
-                    {operation.mode === 'add' ? '追加' : '変更'}
+                    {gestureConflictPlan?.opponents.length
+                      ? operation.mode === 'add'
+                        ? '競合先を外して追加'
+                        : '競合先を外して変更'
+                      : operation.mode === 'add'
+                        ? '追加'
+                        : '変更'}
                   </button>
                   <button type="button" onClick={closeOperation}>
                     キャンセル
@@ -3283,37 +3430,45 @@ export function MouseBindingsPage({ mouse, defaultMouse, onIntent }: Props) {
           <>
             <h2>削除による競合</h2>
             <p>
-              この割当を削除すると競合する行が生じます。競合を解消する行を選んでください。
+              この割当を削除すると、次の割当どうしが競合します。外す割当を選んでください。
             </p>
             {operation.target === 'pointer' &&
               pointerDeleteState &&
-              pointerDeleteInspection &&
-              renderPointerConflicts(
-                pointerDeleteConflicts,
-                pointerDeleteRemovalChoices,
-                deleteModifiers,
-                (sourceIndex) =>
-                  setDeleteModifiers((current) => {
-                    const next = new Set(current);
-                    if (next.has(sourceIndex)) next.delete(sourceIndex);
-                    else next.add(sourceIndex);
-                    return next;
-                  }),
+              pointerDeleteInspection && (
+                <ConflictPanel
+                  ariaLabel="割当の競合"
+                  existingRows={renderPointerGroupRows(
+                    pointerDeleteConflictGroups,
+                    pointerDeleteState,
+                    'pointer-delete',
+                  )}
+                  choices={pointerDeleteRemovalChoices}
+                  checked={deleteModifiers}
+                  onToggle={(sourceIndex) =>
+                    setDeleteModifiers((current) =>
+                      toggleSetValue(current, sourceIndex),
+                    )
+                  }
+                />
               )}
             {operation.target === 'gesture' &&
               gestureDeleteState &&
-              gestureDeleteInspection &&
-              renderGestureConflicts(
-                gestureDeleteConflicts,
-                gestureDeleteRemovalChoices,
-                deleteModifiers,
-                (sourceIndex) =>
-                  setDeleteModifiers((current) => {
-                    const next = new Set(current);
-                    if (next.has(sourceIndex)) next.delete(sourceIndex);
-                    else next.add(sourceIndex);
-                    return next;
-                  }),
+              gestureDeleteInspection && (
+                <ConflictPanel
+                  ariaLabel="補助割当の競合"
+                  existingRows={renderGestureGroupRows(
+                    gestureDeleteConflictGroups,
+                    gestureDeleteState,
+                    'gesture-delete',
+                  )}
+                  choices={gestureDeleteRemovalChoices}
+                  checked={deleteModifiers}
+                  onToggle={(sourceIndex) =>
+                    setDeleteModifiers((current) =>
+                      toggleSetValue(current, sourceIndex),
+                    )
+                  }
+                />
               )}
             <footer className="keymap-child-actions">
               <button

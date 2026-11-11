@@ -353,11 +353,16 @@ test('edits selection onto the keyboard after resolving its click conflict', asy
     editor.getByRole('checkbox', { name: '鍵盤' }),
   ).not.toBeChecked();
   await editor.getByRole('checkbox', { name: '鍵盤' }).check();
-  const change = editor.getByRole('button', { name: '変更', exact: true });
-  await expect(
-    editor.getByLabel('ノート入力の左クリックから鍵盤を外す'),
-  ).toBeVisible();
-  await expect(change).toBeDisabled();
+  const firstConflict = editor.locator('.mouse-binding-conflict');
+  await expect(firstConflict).toHaveCount(1);
+  await expect(firstConflict.first()).toContainText('ノート入力');
+  await expect(firstConflict.first()).toContainText('左クリック');
+  await expect(firstConflict.first()).toContainText('鍵盤');
+  const resolveFirstConflict = editor.getByRole('button', {
+    name: '競合先を外して変更',
+    exact: true,
+  });
+  await expect(resolveFirstConflict).toBeEnabled();
   await editor.getByRole('button', { name: 'キャンセル' }).click();
   await expect
     .poll(() =>
@@ -370,11 +375,15 @@ test('edits selection onto the keyboard after resolving its click conflict', asy
     .click();
   editor = page.getByRole('dialog', { name: '選択（置換）' });
   await editor.getByRole('checkbox', { name: '鍵盤' }).check();
-  await editor.getByLabel('ノート入力の左クリックから鍵盤を外す').check();
   await expect(
-    editor.getByRole('button', { name: '変更', exact: true }),
+    editor.getByRole('button', {
+      name: '競合先を外して変更',
+      exact: true,
+    }),
   ).toBeEnabled();
-  await editor.getByRole('button', { name: '変更', exact: true }).click();
+  await editor
+    .getByRole('button', { name: '競合先を外して変更', exact: true })
+    .click();
   await expect
     .poll(async () => {
       const saved = await page.evaluate(() =>

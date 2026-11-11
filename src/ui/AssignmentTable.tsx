@@ -25,6 +25,7 @@ export type AssignmentTableRow = Readonly<{
   states: readonly Readonly<{
     columnKey: string;
     state: 'used' | 'available' | 'unavailable';
+    conflict?: boolean;
   }>[];
   actions: readonly AssignmentTableAction[];
 }>;
@@ -98,12 +99,14 @@ export function AssignmentStateCell({
   value,
   label,
   state,
+  conflict = false,
   selection,
 }: Readonly<{
   kind: 'place' | 'scope';
   value: string;
   label: string;
   state: 'used' | 'available' | 'unavailable';
+  conflict?: boolean;
   selection?: Readonly<{
     interactive: boolean;
     onChange: (columnKey: string, checked: boolean) => void;
@@ -118,6 +121,7 @@ export function AssignmentStateCell({
       data-context={kind === 'place' ? value : undefined}
       data-scope={kind === 'scope' ? value : undefined}
       data-state={state}
+      data-conflict={conflict ? 'true' : undefined}
       aria-hidden={
         state === 'unavailable' && !selection?.interactive ? true : undefined
       }
@@ -321,12 +325,17 @@ export function AssignmentTable({
                         aria-label="場所"
                       >
                         {columns.map((column) => {
-                          const state =
-                            row.states.find(
-                              ({ columnKey }) => columnKey === column.key,
-                            )?.state ?? 'unavailable';
+                          const stateEntry = row.states.find(
+                            ({ columnKey }) => columnKey === column.key,
+                          );
+                          const state = stateEntry?.state ?? 'unavailable';
+                          const conflict = stateEntry?.conflict === true;
                           return (
-                            <label key={column.key} data-state={state}>
+                            <label
+                              key={column.key}
+                              data-state={state}
+                              data-conflict={conflict ? 'true' : undefined}
+                            >
                               <input
                                 type="checkbox"
                                 aria-label={column.accessibleName}
@@ -364,6 +373,9 @@ export function AssignmentTable({
                         value={column.value}
                         label={column.accessibleName}
                         state={state?.state ?? 'unavailable'}
+                        {...(state?.conflict === undefined
+                          ? {}
+                          : { conflict: state.conflict })}
                         {...(selectionMode && row.selection
                           ? { selection: row.selection }
                           : {})}
