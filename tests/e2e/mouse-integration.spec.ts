@@ -355,9 +355,9 @@ test('edits selection onto the keyboard after resolving its click conflict', asy
   await editor.getByRole('checkbox', { name: '鍵盤' }).check();
   const firstConflict = editor.locator('.mouse-binding-conflict');
   await expect(firstConflict).toHaveCount(1);
-  await expect(firstConflict.first()).toContainText('ノート入力');
-  await expect(firstConflict.first()).toContainText('左クリック');
-  await expect(firstConflict.first()).toContainText('鍵盤');
+  await expect(
+    firstConflict.first().locator('.mouse-binding-conflict-name'),
+  ).toHaveText('ノート入力の左クリック（鍵盤）');
   const resolveFirstConflict = editor.getByRole('button', {
     name: '競合先を外して変更',
     exact: true,

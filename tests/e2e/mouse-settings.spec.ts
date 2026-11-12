@@ -15,6 +15,7 @@ import {
   captureKeys,
   expectSavedMousePreferencesAccepted,
 } from './mouse-preferences';
+import { expectWarningColor } from './warning-color';
 
 const defaults = createDefaultAppConfig();
 const SURFACE_TABLE = 'ピアノロール・鍵盤・トネッツ図の開始割当';
@@ -56,7 +57,7 @@ async function captureConflictDialog(
   theme: 'dark' | 'light',
 ): Promise<void> {
   for (const width of [1280, 480]) {
-    await page.setViewportSize({ width, height: 900 });
+    await page.setViewportSize({ width, height: width === 480 ? 1100 : 900 });
     await expect(dialog).toBeVisible();
     expect(
       await dialog.evaluate(
@@ -2098,10 +2099,9 @@ test('previews conflicts and removes their opponents with a pointer candidate', 
   const cancelledConflicts = cancelled.locator('.mouse-binding-conflicts');
   const cancelledRows = cancelledConflicts.locator('.mouse-binding-conflict');
   await expect(cancelledRows).toHaveCount(1);
-  await expect(cancelledRows.first()).toContainText('矩形選択');
-  await expect(cancelledRows.first()).toContainText('Ctrl+左ドラッグ');
-  await expect(cancelledRows.first()).toContainText('ピアノロールの空白');
-  await expect(cancelledRows.first()).toContainText('（割当を削除）');
+  await expect(
+    cancelledRows.first().locator('.mouse-binding-conflict-name'),
+  ).toHaveText('矩形選択のCtrl+左ドラッグ（ピアノロールの空白）');
   await expect(cancelledConflicts).not.toContainText('を押したとき');
   await expect(
     cancelled
@@ -2207,9 +2207,9 @@ test('removes every conflicting location from the selected existing assignment',
   await candidate.getByRole('checkbox', { name: '鍵盤' }).check();
   const conflict = candidate.locator('.mouse-binding-conflict');
   await expect(conflict).toHaveCount(1);
-  await expect(conflict.first()).toContainText('ノート入力');
-  await expect(conflict.first()).toContainText('左クリック');
-  await expect(conflict.first()).toContainText('鍵盤');
+  await expect(
+    conflict.first().locator('.mouse-binding-conflict-name'),
+  ).toHaveText('ノート入力の左クリック（鍵盤）');
   const add = candidate.getByRole('button', {
     name: '競合先を外して追加',
     exact: true,
@@ -2300,15 +2300,14 @@ test('resolves partial place conflicts and rejects edits with no places', async 
   await captureInputButton(page, editor, 'middle');
   const partialConflict = editor.locator('.mouse-binding-conflict');
   await expect(partialConflict).toHaveCount(1);
-  await expect(partialConflict.first()).toContainText('パン（時間と音高）');
-  await expect(partialConflict.first()).toContainText('中ドラッグ');
-  await expect(partialConflict.first()).toContainText(
-    'ピアノロールの空白、ノート本体、ノートの左端',
+  await expect(
+    partialConflict.first().locator('.mouse-binding-conflict-name'),
+  ).toHaveText(
+    'パン（時間と音高）の中ドラッグ（ピアノロールの空白、ノート本体、ノートの左端）',
   );
-  await expect(partialConflict.first()).not.toContainText('（割当を削除）');
-  await expect(partialConflict.first()).not.toContainText(
-    '（この操作の割当がなくなります）',
-  );
+  await expect(
+    partialConflict.first().locator('.mouse-binding-conflict-note'),
+  ).toHaveCount(0);
   const change = editor.getByRole('button', {
     name: '競合先を外して変更',
     exact: true,
@@ -2354,12 +2353,12 @@ test('resolves partial place conflicts and rejects edits with no places', async 
   await captureInputButton(page, editor, 'middle');
   const removePan = editor.locator('.mouse-binding-conflict');
   await expect(removePan).toHaveCount(1);
-  await expect(removePan.first()).toContainText('パン（時間と音高）');
-  await expect(removePan.first()).toContainText('中ドラッグ');
-  await expect(removePan.first()).toContainText('ノートの右端');
-  await expect(removePan.first()).toContainText(
-    '（この操作の割当がなくなります）',
-  );
+  await expect(
+    removePan.first().locator('.mouse-binding-conflict-name'),
+  ).toHaveText('パン（時間と音高）の中ドラッグ（ノートの右端）');
+  await expect(
+    removePan.first().locator('.mouse-binding-conflict-note'),
+  ).toHaveText('この操作の割当がなくなります。');
   await editor
     .getByRole('button', { name: '競合先を外して変更', exact: true })
     .click();
@@ -2423,9 +2422,9 @@ test('resolves a helper conflict by removing only the candidate scope', async ({
   await candidate.getByRole('checkbox', { name: 'ノートの入力' }).check();
   const conflict = candidate.locator('.mouse-binding-conflict');
   await expect(conflict).toHaveCount(1);
-  await expect(conflict.first()).toContainText('一時スナップ: OFF');
-  await expect(conflict.first()).toContainText('Alt');
-  await expect(conflict.first()).toContainText('ノートの入力');
+  await expect(
+    conflict.first().locator('.mouse-binding-conflict-name'),
+  ).toHaveText('一時スナップ: OFFのAlt（ノートの入力）');
   const add = candidate.getByRole('button', {
     name: '競合先を外して追加',
     exact: true,
@@ -2510,18 +2509,21 @@ test('shows conflicts exposed by removing their earlier opponent', async ({
   const expectChainRows = async (candidate: Locator) => {
     const rows = candidate.locator('.mouse-binding-conflict');
     await expect(rows).toHaveCount(2);
-    await expect(rows.nth(0)).toContainText('元に戻す');
-    await expect(rows.nth(0)).toContainText('Shift+中クリック');
-    await expect(rows.nth(0)).toContainText('ピアノロールの空白');
-    await expect(rows.nth(0)).toContainText('（この操作の割当がなくなります）');
-    await expect(rows.nth(0)).toContainText(
+    await expect(
+      rows.nth(0).locator('.mouse-binding-conflict-name'),
+    ).toHaveText('元に戻すのShift+中クリック（ピアノロールの空白）');
+    await expect(
+      rows.nth(0).locator('.mouse-binding-conflict-note'),
+    ).toHaveText([
       'Shift+中クリックで「元に戻す」が働くので、ダブルクリックと併用できません。',
-    );
-    await expect(rows.nth(1)).toContainText('ノート入力');
-    await expect(rows.nth(1)).toContainText('中クリック');
-    await expect(rows.nth(1)).toContainText('ピアノロールの空白');
-    await expect(rows.nth(1)).toContainText('（割当を削除）');
-    await expect(rows.nth(1)).toContainText(
+      'この操作の割当がなくなります。',
+    ]);
+    await expect(
+      rows.nth(1).locator('.mouse-binding-conflict-name'),
+    ).toHaveText('ノート入力の中クリック（ピアノロールの空白）');
+    await expect(
+      rows.nth(1).locator('.mouse-binding-conflict-note'),
+    ).toHaveText(
       'Shift+中クリックで「ノート入力」が働くので、ダブルクリックと併用できません。',
     );
     await expect(
@@ -2616,6 +2618,80 @@ test('shows conflicts exposed by removing their earlier opponent', async ({
   await expectSavedMousePreferencesAccepted(page);
 });
 
+test('keeps the mouse input fixed and suppresses the context menu on conflict', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto('/');
+  await page.getByTestId('mouse-settings-open').click();
+  const settings = page.getByRole('dialog', { name: 'マウス操作' });
+  const openEditor = async () => {
+    await settings
+      .getByRole('button', { name: 'ノート入力の左クリックを編集' })
+      .click();
+    return page.getByRole('dialog', { name: 'ノート入力' });
+  };
+  const createConflict = async (editor: Locator) => {
+    const input = editor.getByRole('group', { name: '入力', exact: true });
+    const before = await input.boundingBox();
+    if (before === null) throw new Error('入力欄の位置を取得できません。');
+    await page.evaluate(() => {
+      document.body.dataset.contextmenuResults = '';
+      window.addEventListener(
+        'contextmenu',
+        (event) => {
+          setTimeout(() => {
+            const current = document.body.dataset.contextmenuResults;
+            document.body.dataset.contextmenuResults = current
+              ? `${current},${event.defaultPrevented}`
+              : String(event.defaultPrevented);
+          }, 0);
+        },
+        true,
+      );
+    });
+    const x = before.x + before.width / 2;
+    const y = before.y + before.height / 2;
+    await page.mouse.move(x, y);
+    await page.mouse.down({ button: 'right' });
+    await page.mouse.move(x, before.y - 40);
+    await page.mouse.up({ button: 'right' });
+
+    const conflicts = editor.locator('.mouse-binding-conflicts');
+    await expect(conflicts.locator('.mouse-binding-conflict-name')).toHaveText(
+      'メニューの右クリック（ピアノロールの空白）',
+    );
+    await expect(conflicts.locator('[role="status"]')).toHaveText(
+      '次の割当と競合します。このまま確定すると、競合先の割当が解除されます。',
+    );
+    await expect(conflicts.locator('h3')).toHaveCount(0);
+    await expect(conflicts).not.toContainText('競合先を残すには');
+    const after = await input.boundingBox();
+    if (after === null) throw new Error('入力欄の位置を取得できません。');
+    expect(Math.abs(after.y - before.y)).toBeLessThanOrEqual(0.5);
+    await expect
+      .poll(() => page.locator('body').getAttribute('data-contextmenu-results'))
+      .not.toBe('');
+    const prevented = await page
+      .locator('body')
+      .getAttribute('data-contextmenu-results');
+    expect(prevented?.split(',').every((value) => value === 'true')).toBe(true);
+    await expectWarningColor(conflicts.locator('[role="status"]'));
+  };
+
+  let editor = await openEditor();
+  await createConflict(editor);
+  await captureConflictDialog(page, editor, 'conflict-input', 'dark');
+  await editor.getByRole('button', { name: 'キャンセル' }).click();
+  await settings.getByRole('button', { name: '閉じる' }).click();
+  await selectLightTheme(page);
+  await page.getByTestId('mouse-settings-open').click();
+  editor = await openEditor();
+  await createConflict(editor);
+  await captureConflictDialog(page, editor, 'conflict-input', 'light');
+  await editor.getByRole('button', { name: 'キャンセル' }).click();
+});
+
 test('keeps a conflicting opponent when its place is removed', async ({
   page,
 }) => {
@@ -2646,9 +2722,9 @@ test('keeps a conflicting opponent when its place is removed', async ({
   const expectPlaceConflict = async (candidate: Locator) => {
     const row = candidate.locator('.mouse-binding-conflict');
     await expect(row).toHaveCount(1);
-    await expect(row.first()).toContainText('矩形選択');
-    await expect(row.first()).toContainText('Ctrl+左ドラッグ');
-    await expect(row.first()).toContainText('ピアノロールの空白');
+    await expect(
+      row.first().locator('.mouse-binding-conflict-name'),
+    ).toHaveText('矩形選択のCtrl+左ドラッグ（ピアノロールの空白）');
     const table = candidate.getByRole('table', { name: SURFACE_TABLE });
     const candidateRow = table.locator('tbody[data-action="candidate"] tr');
     await expect(
@@ -2658,11 +2734,13 @@ test('keeps a conflicting opponent when its place is removed', async ({
       candidateRow.locator('td[data-context="note-body"]'),
     ).not.toHaveAttribute('data-conflict', 'true');
     await expect(
-      candidate.getByText(
-        '競合先を残すには、入力を変えるか、表で色を付けた場所を外してください。',
-        { exact: true },
-      ),
-    ).toBeVisible();
+      candidate.locator('.mouse-binding-conflicts'),
+    ).not.toContainText('競合先を残すには');
+    await expect(
+      candidate.locator('.mouse-binding-conflicts [role="status"]'),
+    ).toHaveText(
+      '次の割当と競合します。このまま確定すると、競合先の割当が解除されます。',
+    );
   };
 
   const { settings, candidate } = await openCandidate();
@@ -3100,14 +3178,14 @@ test('deletes an existing helper row when every conflicting scope is selected', 
   ).toHaveText('Alt');
   const conflict = editor.locator('.mouse-binding-conflict');
   await expect(conflict).toHaveCount(1);
-  await expect(conflict.first()).toContainText('一時スナップ: OFF');
-  await expect(conflict.first()).toContainText('Alt');
-  await expect(conflict.first()).toContainText(
-    'ノートの入力、ノートの移動、ノートのリサイズ',
+  await expect(
+    conflict.first().locator('.mouse-binding-conflict-name'),
+  ).toHaveText(
+    '一時スナップ: OFFのAlt（ノートの入力、ノートの移動、ノートのリサイズ）',
   );
-  await expect(conflict.first()).toContainText(
-    '（この効果の割当がなくなります）',
-  );
+  await expect(
+    conflict.first().locator('.mouse-binding-conflict-note'),
+  ).toHaveText('この効果の割当がなくなります。');
   await page.setViewportSize({ width: 1280, height: 900 });
   await editor.screenshot({ path: 'test-results/helper-conflict-1280.png' });
   await expect(
@@ -3416,6 +3494,7 @@ test('shows conflicts exposed by removing a place during editing', async ({
   ).toEqual([]);
   await installSettings(page, { ...defaults.mouse, bindings });
   await page.goto('/');
+  await expectSavedMousePreferencesAccepted(page);
   const initial = await page.evaluate(() =>
     localStorage.getItem('tonnetz-roll.settings'),
   );
@@ -3433,12 +3512,14 @@ test('shows conflicts exposed by removing a place during editing', async ({
   await expect(conflicts).toBeVisible();
   const conflictRows = conflicts.locator('.mouse-binding-conflict');
   await expect(conflictRows).toHaveCount(1);
-  await expect(conflictRows.first()).toContainText('ノート入力の中クリック');
-  await expect(conflictRows.first()).toContainText(
-    'スナップ切替のShift+中ダブルクリック',
+  await expect(
+    conflictRows.first().locator('.mouse-binding-conflict-name'),
+  ).toHaveText(
+    'ノート入力の中クリックと、スナップ切替のShift+中ダブルクリック（ピアノロールの空白）',
   );
-  await expect(conflictRows.first()).toContainText('ピアノロールの空白');
-  await expect(conflictRows.first()).toContainText(
+  await expect(
+    conflictRows.first().locator('.mouse-binding-conflict-note'),
+  ).toHaveText(
     'Shift+中クリックで「ノート入力」が働くので、ダブルクリックと併用できません。',
   );
   const removeInputNote = editor.getByLabel('ノート入力の中クリックを削除する');
@@ -3482,6 +3563,7 @@ test('confirms a deletion that exposes a pointer conflict', async ({
   ).toEqual([]);
   await installSettings(page, { ...defaults.mouse, bindings });
   await page.goto('/');
+  await expectSavedMousePreferencesAccepted(page);
   await page.getByTestId('mouse-settings-open').click();
   const dialog = page.getByRole('dialog', { name: 'マウス操作' });
   const surface = dialog.getByRole('table', { name: SURFACE_TABLE });
@@ -3495,12 +3577,14 @@ test('confirms a deletion that exposes a pointer conflict', async ({
   await expect(conflicts).toBeVisible();
   const conflictRows = conflicts.locator('.mouse-binding-conflict');
   await expect(conflictRows).toHaveCount(1);
-  await expect(conflictRows.first()).toContainText('ノート入力の中クリック');
-  await expect(conflictRows.first()).toContainText(
-    'スナップ切替のShift+中ダブルクリック',
+  await expect(
+    conflictRows.first().locator('.mouse-binding-conflict-name'),
+  ).toHaveText(
+    'ノート入力の中クリックと、スナップ切替のShift+中ダブルクリック（ピアノロールの空白）',
   );
-  await expect(conflictRows.first()).toContainText('ピアノロールの空白');
-  await expect(conflictRows.first()).toContainText(
+  await expect(
+    conflictRows.first().locator('.mouse-binding-conflict-note'),
+  ).toHaveText(
     'Shift+中クリックで「ノート入力」が働くので、ダブルクリックと併用できません。',
   );
   await page.setViewportSize({ width: 1280, height: 900 });

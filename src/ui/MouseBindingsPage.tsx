@@ -878,6 +878,7 @@ function BindingInputField({
 }>) {
   const field = useRef<HTMLDivElement>(null);
   const heldKeys = useRef<HeldCaptureKey[]>([]);
+  const contextMenuCleanup = useRef<(() => void) | null>(null);
   const id = useId();
   const labelId = `mouse-binding-input-label-${id}`;
   const descriptionId = `mouse-binding-input-description-${id}`;
@@ -917,6 +918,7 @@ function BindingInputField({
       dialog.removeEventListener('keyup', onKeyUp, true);
       window.removeEventListener('blur', clearHeldKeys);
       element.removeEventListener('wheel', preventWheelDefault);
+      contextMenuCleanup.current?.();
       clearHeldKeys();
     };
   }, []);
@@ -932,6 +934,22 @@ function BindingInputField({
     event.stopPropagation();
     const button = mouseButton(event.button);
     if (event.pointerType !== 'mouse' || button === null) return;
+    if (event.button === 2) {
+      contextMenuCleanup.current?.();
+      const prevent = (contextMenuEvent: MouseEvent) => {
+        contextMenuEvent.preventDefault();
+        release();
+      };
+      const release = () => {
+        window.removeEventListener('contextmenu', prevent, true);
+        window.removeEventListener('pointerdown', release, true);
+        if (contextMenuCleanup.current === release)
+          contextMenuCleanup.current = null;
+      };
+      window.addEventListener('contextmenu', prevent, true);
+      window.addEventListener('pointerdown', release, true);
+      contextMenuCleanup.current = release;
+    }
     event.currentTarget.focus({ preventScroll: true });
     if (accepts === 'button') onButton?.(button, chordFromEvent(event));
   };
@@ -1025,10 +1043,8 @@ function ConflictChoices({
 
 function ConflictPanel({
   ariaLabel,
-  heading,
   candidateIntro,
   candidateRows,
-  guidance,
   existingIntro,
   existingRows,
   choices,
@@ -1036,10 +1052,8 @@ function ConflictPanel({
   onToggle,
 }: Readonly<{
   ariaLabel: string;
-  heading?: string | undefined;
   candidateIntro?: string | undefined;
   candidateRows?: readonly ReactNode[] | undefined;
-  guidance?: string | undefined;
   existingIntro?: string | undefined;
   existingRows?: readonly ReactNode[] | undefined;
   choices?:
@@ -1052,31 +1066,29 @@ function ConflictPanel({
   if (!hasCandidateRows && !hasExistingRows) return null;
   return (
     <section className="mouse-binding-conflicts" aria-label={ariaLabel}>
-      {heading && <h3 className="mouse-binding-subsection-title">{heading}</h3>}
       {hasCandidateRows && (
-        <>
+        <div className="mouse-binding-conflict-group">
           {candidateIntro && <p role="status">{candidateIntro}</p>}
-          <ul className="mouse-binding-conflict-list mouse-binding-conflict-list--candidate">
-            {candidateRows}
-          </ul>
-          {guidance && <p className="mouse-setting-description">{guidance}</p>}
-        </>
+          <ul className="mouse-binding-conflict-list">{candidateRows}</ul>
+        </div>
       )}
       {hasExistingRows && (
-        <>
+        <div className="mouse-binding-conflict-group">
           {existingIntro && <p role="status">{existingIntro}</p>}
-          <ul className="mouse-binding-conflict-list mouse-binding-conflict-list--existing">
-            {existingRows}
-          </ul>
-          {choices && checked && onToggle && choices.length > 0 && (
-            <ConflictChoices
-              choices={choices}
-              checked={checked}
-              onToggle={onToggle}
-            />
-          )}
-        </>
+          <ul className="mouse-binding-conflict-list">{existingRows}</ul>
+        </div>
       )}
+      {hasExistingRows &&
+        choices &&
+        checked &&
+        onToggle &&
+        choices.length > 0 && (
+          <ConflictChoices
+            choices={choices}
+            checked={checked}
+            onToggle={onToggle}
+          />
+        )}
     </section>
   );
 }
@@ -2039,20 +2051,19 @@ export function MouseBindingsPage({ mouse, defaultMouse, onIntent }: Props) {
       const reason = conflictReasonLabel(group.reason);
       return (
         <li
-          className="mouse-binding-conflict mouse-binding-conflict--existing"
+          className="mouse-binding-conflict"
           key={`${keyPrefix}-${index}-${group.sourceIndices.join('-')}`}
         >
-          <span className="mouse-binding-conflict-assignment">
-            {assignments.join('と、')}
-          </span>
-          <span className="mouse-binding-conflict-place">
+          <span className="mouse-binding-conflict-name">
+            {assignments.join('と、')}（
             {orderByChoices(group.contexts, CONTEXTS)
               .map(contextLabel)
               .join('、')}
-            {reason && (
-              <span className="mouse-binding-conflict-reason">{reason}</span>
-            )}
+            ）
           </span>
+          {reason && (
+            <span className="mouse-binding-conflict-note">{reason}</span>
+          )}
         </li>
       );
     });
@@ -2070,14 +2081,12 @@ export function MouseBindingsPage({ mouse, defaultMouse, onIntent }: Props) {
       });
       return (
         <li
-          className="mouse-binding-conflict mouse-binding-conflict--existing mouse-binding-conflict--gesture"
+          className="mouse-binding-conflict"
           key={`${keyPrefix}-${index}-${group.sourceIndices.join('-')}`}
         >
-          <span className="mouse-binding-conflict-assignment">
-            {assignments.join('と、')}
-          </span>
-          <span className="mouse-binding-conflict-place">
-            {orderByChoices(group.scopes, SCOPES).map(scopeLabel).join('、')}
+          <span className="mouse-binding-conflict-name">
+            {assignments.join('と、')}（
+            {orderByChoices(group.scopes, SCOPES).map(scopeLabel).join('、')}）
           </span>
         </li>
       );
@@ -2088,40 +2097,23 @@ export function MouseBindingsPage({ mouse, defaultMouse, onIntent }: Props) {
       const actionRemains = remainingPointerEntries.some(
         ({ binding }) => actionGroupKey(binding.action) === actionKey,
       );
-      const removesAll = opponent.binding.contexts.every((context) =>
-        opponent.contexts.includes(context),
-      );
-      const result = !actionRemains
-        ? '（この操作の割当がなくなります）'
-        : removesAll
-          ? '（割当を削除）'
-          : '';
+      const contexts = orderByChoices(opponent.contexts, CONTEXTS)
+        .map(contextLabel)
+        .join('、');
       const reason = conflictReasonLabel(opponent.reason);
       return (
-        <li
-          className="mouse-binding-conflict mouse-binding-conflict--candidate"
-          key={opponent.sourceIndex}
-        >
-          <span className="mouse-binding-conflict-action">
-            {pointerActionLabel(opponent.binding.action)}
+        <li className="mouse-binding-conflict" key={opponent.sourceIndex}>
+          <span className="mouse-binding-conflict-name">
+            {pointerRowLabel(opponent.binding)}（{contexts}）
           </span>
-          <span className="mouse-binding-conflict-input">
-            {pointerInputLabel(opponent.binding)}
-          </span>
-          <span className="mouse-binding-conflict-place">
-            {orderByChoices(opponent.contexts, CONTEXTS)
-              .map(contextLabel)
-              .join('、')}
-            {result && (
-              <>
-                {' '}
-                <span className="mouse-binding-conflict-result">{result}</span>
-              </>
-            )}
-            {reason && (
-              <span className="mouse-binding-conflict-reason">{reason}</span>
-            )}
-          </span>
+          {reason && (
+            <span className="mouse-binding-conflict-note">{reason}</span>
+          )}
+          {!actionRemains && (
+            <span className="mouse-binding-conflict-note">
+              この操作の割当がなくなります。
+            </span>
+          )}
         </li>
       );
     }) ?? [];
@@ -2137,37 +2129,19 @@ export function MouseBindingsPage({ mouse, defaultMouse, onIntent }: Props) {
         ({ binding }) =>
           effectKey(binding.effect) === effectKey(opponent.binding.effect),
       );
-      const removesAll = opponent.binding.scopes.every((scope) =>
-        opponent.scopes.includes(scope),
-      );
-      const result = !sameEffectRemains
-        ? '（この効果の割当がなくなります）'
-        : removesAll
-          ? '（割当を削除）'
-          : '';
+      const scopes = orderByChoices(opponent.scopes, SCOPES)
+        .map(scopeLabel)
+        .join('、');
       return (
-        <li
-          className="mouse-binding-conflict mouse-binding-conflict--candidate mouse-binding-conflict--gesture"
-          key={opponent.sourceIndex}
-        >
-          <span className="mouse-binding-conflict-action">
-            {gestureEffectLabel(opponent.binding.effect)}
+        <li className="mouse-binding-conflict" key={opponent.sourceIndex}>
+          <span className="mouse-binding-conflict-name">
+            {gestureRowLabel(opponent.binding)}（{scopes}）
           </span>
-          <span className="mouse-binding-conflict-input">
-            {modifierLabel(
-              opponent.binding.modifiers,
-              opponent.binding.key === undefined ? [] : [opponent.binding.key],
-            )}
-          </span>
-          <span className="mouse-binding-conflict-place">
-            {orderByChoices(opponent.scopes, SCOPES).map(scopeLabel).join('、')}
-            {result && (
-              <>
-                {' '}
-                <span className="mouse-binding-conflict-result">{result}</span>
-              </>
-            )}
-          </span>
+          {!sameEffectRemains && (
+            <span className="mouse-binding-conflict-note">
+              この効果の割当がなくなります。
+            </span>
+          )}
         </li>
       );
     }) ?? [];
@@ -2183,20 +2157,12 @@ export function MouseBindingsPage({ mouse, defaultMouse, onIntent }: Props) {
   const pointerConflictPanel = (
     <ConflictPanel
       ariaLabel="割当の競合"
-      heading="競合"
       candidateIntro={
         pointerCandidateOpponentRows.length > 0
-          ? '次の割当と競合します。'
+          ? '次の割当と競合します。このまま確定すると、競合先の割当が解除されます。'
           : undefined
       }
       candidateRows={pointerCandidateOpponentRows}
-      guidance={
-        pointerCandidateOpponentRows.length > 0
-          ? pointerIsPress
-            ? '競合先を残すには、入力を変えてください。'
-            : '競合先を残すには、入力を変えるか、表で色を付けた場所を外してください。'
-          : undefined
-      }
       existingIntro={
         pointerCandidateExistingGroups.length > 0
           ? operation?.kind === 'candidate' && operation.mode === 'add'
@@ -2219,18 +2185,12 @@ export function MouseBindingsPage({ mouse, defaultMouse, onIntent }: Props) {
   const gestureConflictPanel = (
     <ConflictPanel
       ariaLabel="補助割当の競合"
-      heading="競合"
       candidateIntro={
         gestureCandidateOpponentRows.length > 0
-          ? '次の割当と競合します。'
+          ? '次の割当と競合します。このまま確定すると、競合先の割当が解除されます。'
           : undefined
       }
       candidateRows={gestureCandidateOpponentRows}
-      guidance={
-        gestureCandidateOpponentRows.length > 0
-          ? '競合先を残すには、キーを変えるか、表で色を付けた操作を外してください。'
-          : undefined
-      }
       existingIntro={
         gestureCandidatePointerGroups.length > 0
           ? 'この補助割当で、次の開始割当どうしが競合します。キーか機能する操作を変えてください。'
@@ -3429,14 +3389,12 @@ export function MouseBindingsPage({ mouse, defaultMouse, onIntent }: Props) {
         {operation?.kind === 'delete' && (
           <>
             <h2>削除による競合</h2>
-            <p>
-              この割当を削除すると、次の割当どうしが競合します。外す割当を選んでください。
-            </p>
             {operation.target === 'pointer' &&
               pointerDeleteState &&
               pointerDeleteInspection && (
                 <ConflictPanel
                   ariaLabel="割当の競合"
+                  existingIntro="この割当を削除すると、次の割当どうしが競合します。外す割当を選んでください。"
                   existingRows={renderPointerGroupRows(
                     pointerDeleteConflictGroups,
                     pointerDeleteState,
@@ -3456,6 +3414,7 @@ export function MouseBindingsPage({ mouse, defaultMouse, onIntent }: Props) {
               gestureDeleteInspection && (
                 <ConflictPanel
                   ariaLabel="補助割当の競合"
+                  existingIntro="この割当を削除すると、次の割当どうしが競合します。外す割当を選んでください。"
                   existingRows={renderGestureGroupRows(
                     gestureDeleteConflictGroups,
                     gestureDeleteState,

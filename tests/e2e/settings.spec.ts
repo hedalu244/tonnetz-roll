@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { expectWarningColor } from './warning-color';
 
 async function setKeymap(
   page: import('@playwright/test').Page,
@@ -989,6 +990,7 @@ test('keymap bindings stay distinct, readable, and operable at desktop and narro
     });
     await page.keyboard.press('Control+s');
     await expect(input.getByText(/次の割り当てと競合します/)).toBeVisible();
+    await expectWarningColor(input.locator('.keymap-conflict-message'));
     await expect(input.getByRole('button', { name: '追加' })).toBeEnabled();
     const inputMetrics = await input.evaluate((element) => {
       const rect = element.getBoundingClientRect();
@@ -1076,6 +1078,7 @@ test('restoring a command reports every conflict and can be cancelled or resolve
   await expect(conflict).toContainText('Meta+S');
   await expect(conflict).toContainText('名前を付けて保存');
   await expect(conflict).toContainText('プロジェクトを開く');
+  await expectWarningColor(conflict.locator('.keymap-conflict-message'));
   await page.keyboard.press('Escape');
   await expect(conflict).not.toBeVisible();
   await expect(

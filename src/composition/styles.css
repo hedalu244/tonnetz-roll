@@ -842,8 +842,7 @@ dialog h2 {
   min-height: 28px;
   padding: 4px 8px;
 }
-.keymap-capture,
-.keymap-conflict {
+.keymap-capture {
   padding: 12px;
   margin: 8px 0;
   border: 1px solid var(--color-head);
@@ -877,6 +876,9 @@ dialog h2 {
 .keymap-child-dialog p,
 .keymap-child-dialog h2 {
   overflow-wrap: anywhere;
+}
+.keymap-conflict-message {
+  color: var(--color-warning);
 }
 .keymap-child-actions {
   display: flex;
@@ -1136,37 +1138,32 @@ dialog h2 {
 
 .mouse-binding-conflicts {
   display: grid;
-  gap: var(--space-control-tight);
+  gap: var(--space-control);
   margin-top: calc(var(--space-control-group) + var(--space-control-tight));
   font-size: var(--type-control-label);
+}
+
+.mouse-binding-conflict-group {
+  display: grid;
+  gap: var(--space-control-micro);
+  min-width: 0;
 }
 
 .mouse-binding-conflicts p {
   margin: 0;
 }
 
-.mouse-binding-conflicts > [role='status'] {
+.mouse-binding-conflict-group > [role='status'] {
   color: var(--color-warning);
 }
 
 .mouse-binding-conflict-list {
   display: grid;
-  width: max-content;
-  max-width: 100%;
-  row-gap: 4px;
+  gap: 4px;
+  min-width: 0;
   margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.mouse-binding-conflict-list--candidate {
-  grid-template-columns: max-content max-content max-content;
-  column-gap: 1.5em;
-}
-
-.mouse-binding-conflict-list--existing {
-  grid-template-columns: max-content max-content;
-  column-gap: 1.5em;
+  padding-inline-start: 1.25em;
+  list-style: disc;
 }
 
 .mouse-binding-conflict-choices {
@@ -1175,25 +1172,21 @@ dialog h2 {
 }
 
 .mouse-binding-conflict {
-  display: grid;
-  grid-column: 1 / -1;
-  grid-template-columns: subgrid;
   min-width: 0;
-  column-gap: 1.5em;
-  row-gap: 2px;
   overflow-wrap: anywhere;
   white-space: normal;
 }
 
-.mouse-binding-conflict-result {
-  white-space: normal;
+.mouse-binding-conflict-name {
+  display: block;
 }
 
-.mouse-binding-conflict-reason {
+.mouse-binding-conflict-note {
   display: block;
-  margin-top: 2px;
+  margin: 0;
   color: var(--color-muted-text);
-  font-size: var(--type-description);
+  font-size: 12px;
+  line-height: 1.4;
 }
 
 .mouse-binding-conflict-row {
@@ -1208,6 +1201,7 @@ dialog h2 {
   width: min(1120px, calc(100vw - 32px));
   max-width: min(1120px, calc(100vw - 32px));
   padding: calc(var(--space-control-group) + var(--space-control-micro));
+  margin: max(16px, 6vh) auto auto;
 }
 
 .mouse-binding-child-dialog h2 {
@@ -1485,29 +1479,6 @@ dialog h2 {
   .mouse-setting-row {
     grid-template-columns: minmax(0, 1fr);
     row-gap: var(--space-control-tight);
-  }
-
-  .mouse-binding-conflict-list--candidate {
-    grid-template-columns: max-content max-content;
-  }
-
-  .mouse-binding-conflict-list--existing {
-    grid-template-columns: max-content;
-  }
-
-  .mouse-binding-conflict--candidate .mouse-binding-conflict-action {
-    grid-column: 1;
-    grid-row: 1;
-  }
-
-  .mouse-binding-conflict--candidate .mouse-binding-conflict-input {
-    grid-column: 2;
-    grid-row: 1;
-  }
-
-  .mouse-binding-conflict--candidate .mouse-binding-conflict-place {
-    grid-column: 1 / -1;
-    grid-row: 2;
   }
 
   .mouse-setting-label {

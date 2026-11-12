@@ -586,7 +586,7 @@ export function KeymapDialog({
             )}
             {candidate &&
               ownersOf([candidate.chord], candidate.command).length > 0 && (
-                <p role="status">
+                <p className="keymap-conflict-message" role="status">
                   {keyLabel(candidate.chord)} は次の割り当てと競合します:{' '}
                   {ownersOf([candidate.chord], candidate.command)
                     .map(
@@ -626,7 +626,7 @@ export function KeymapDialog({
       >
         {restoreConflict && (
           <>
-            <p>
+            <p className="keymap-conflict-message">
               {restoreConflict.chords.map(keyLabel).join('、')}{' '}
               は次の割り当てと競合します:{' '}
               {restoreConflict.conflicts

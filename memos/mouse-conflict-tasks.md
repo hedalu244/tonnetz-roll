@@ -17,6 +17,7 @@
 | ID | タスク | 状態 | レビュー・検査・コミット |
 | --- | --- | --- | --- |
 | CF1 | 競合の表示と解消 | 完了 | 新しいLunaセッション。同じセッションで1回修正した。レビューで、画像で見つかった競合の行の列のずれと幅いっぱいの配置(`li` ごとの grid と `1fr`)を subgrid の内容幅の列に、ダイアログ既定の15pxの文字を13pxに、`p` の既定の余白を詰める形に直した。補助割当の子モーダルの、候補と関わらない補助割当どうしの競合の分岐(キーの組まで同じ割当だけが競合するので到達しない)を消し、`mouseBindingConflicts.ts` に重複していた場所・scopeの順の表をやめてページの `CONTEXTS`・`SCOPES` で並べる形にし、`gestureRowLabel`・`pointerRowLabel`・選択の切り替えを共有した。指示書の `useMemo` は、候補がレンダーごとに作られるため依存を安定させる手間に見合わず、子モーダルの操作時だけの計算なので求めなかった。消えた `expect` 13件は、修飾状態の文言、8件の行数、チェック前の確定ボタンの無効、チェックボックスの表示を確かめていたもので、競合先の行の内容・セルの印・確定ボタンの名前と有効の確かめへ置き換えたことを差分で確かめた。主担当の検査はcheck(契約1102件・性質50件・build)、mouse-settings・mouse-integration・mouse-input・mouse-keys・settingsのE2E 125件が通過 |
+| CF2 | 競合の欄の見直し・入力欄の固定・警告の色 | 完了 | 新しいLunaセッション。同じセッションで1回修正した。指示書の「操作中の取消は括弧を付けない」は主担当の誤りで、競合は操作の違う割当どうしでしか起きず操作中に置ける操作は取消だけなので到達しない分岐だった。修正でこれを消し、右ボタンのメニュー抑止の解除処理(4か所に重なっていた)を1つの関数に、警告の色の確かめを `tests/e2e/warning-color.ts` に共有し、余白の直書きを変数にした。新しい試験は、Windowsの Chromium で `contextmenu` が離したときに入力欄の外を対象に出ることを主担当が確かめた(抑止がなければ記録する `defaultPrevented` が偽になる)。消えた `expect` は、操作名・入力・場所を別々に確かめていたものと「（割当を削除）」・案内の文で、句の全体の `toHaveText` と添える文・導入の文の確かめへ置き換えたことを差分で確かめた。CF1の `var(--type-description)` は定義のない変数で理由が13pxになっていたので、12pxに直した。主担当の検査はcheck(契約1102件・性質50件・build)、mouse-settings・mouse-integration・mouse-input・mouse-keys・settingsのE2E 126件が通過 |
 
 ## 共通の依頼条件
 
@@ -235,3 +236,96 @@ function groupGestureConflicts(
 画像: 1280pxと480pxの幅で、上の2つの新しい試験の競合の欄が出ている状態の子モーダル、ダーク・ライトの両テーマで1枚ずつ、削除の確認を1280pxで1枚、補助割当の競合を1280pxで1枚保存する。セルの色と行の揃い、狭い窓での折り返し、横スクロールのないことを確かめる。
 
 検査: `npm run typecheck`、`npm run lint`、`npm run test:appearance`、`npx playwright test tests/e2e/mouse-settings.spec.ts tests/e2e/mouse-integration.spec.ts tests/e2e/mouse-input.spec.ts tests/e2e/mouse-keys.spec.ts --workers=1`。
+
+## CF2: 競合の欄の見直し・入力欄の固定・警告の色
+
+**目的:** CF1の後の利用者の指摘([plan.md 第10.2節](plan.md#section-10-2)の「競合の表示の見直し」)を受け、競合の欄を「確定すると何が起きるか」と「何と競合するか」だけを詰めて示す形にし、右クリックで入力欄が動いてブラウザのメニューが出る問題を直し、キーマップを含めて競合の文を警告の色にする。正本は [design.md 第8.7節](design.md#section-8-7) の「競合」とキーマップの「競合」。U147・U149・U151・U152。
+
+**範囲:** `src/ui/MouseBindingsPage.tsx`、`src/ui/KeymapDialog.tsx`、`src/composition/styles.css`、`tests/e2e/mouse-settings.spec.ts`、`tests/e2e/mouse-integration.spec.ts`、`tests/e2e/settings.spec.ts`。`mouseBindingConflicts.ts` の計画の関数と、確定ボタンの名前・無効の条件・パッチ、セルの印(`data-conflict`)、チェックボックスの選択肢は変えない。
+
+### 今の形と問題
+
+利用者は「ノート入力の左クリックを編集」で入力欄を右クリックした。主担当が同じ操作を試すと次のようになる。
+
+- 子モーダルは中央寄せなので、競合の欄が現れて伸びると上へ56px動く。Windowsでは `contextmenu` が離したときに出るため、離した位置はもう入力欄の上でなく、入力欄の `onContextMenu` で止まらずにブラウザのメニューが出る。
+- 競合の欄は「競合」の見出し、「次の割当と競合します。」、列に分けた「メニュー　右クリック　ピアノロールの空白」、案内「競合先を残すには、入力を変えるか、表で色を付けた場所を外してください。」の4段。見出しと導入の文が重なり、案内は意味が薄い。列の間(1.5em)が項の間(4px)より広く、1件が3件に見え、縦の列のほうがまとまって見える。
+- キーマップの入力モーダルの「…は次の割り当てと競合します: …」と、既定キーの競合の確認の文は通常の文字の色。
+
+### 子モーダルの競合の欄
+
+`ConflictPanel` の `heading` と `guidance` をやめる(見出しの `h3` と案内の文を出さない)。欄の形は次のとおり。
+
+```
+<section class="mouse-binding-conflicts" aria-label="割当の競合">
+  (競合先があるとき)
+  <p role="status">次の割当と競合します。このまま確定すると、競合先の割当が解除されます。</p>
+  <ul class="mouse-binding-conflict-list">
+    <li class="mouse-binding-conflict">
+      <span class="mouse-binding-conflict-name">メニューの右クリック（ピアノロールの空白）</span>
+      <span class="mouse-binding-conflict-note">{理由}</span>
+      <span class="mouse-binding-conflict-note">この操作の割当がなくなります。</span>
+    </li> ...
+  </ul>
+  (既存の割当どうしの競合があるとき。今と同じ導入の文)
+  <p role="status">{既存どうしの導入}</p>
+  <ul class="mouse-binding-conflict-list">
+    <li class="mouse-binding-conflict">
+      <span class="mouse-binding-conflict-name">ノート入力の中クリックと、スナップ切替のShift+中ダブルクリック（ピアノロールの空白）</span>
+      <span class="mouse-binding-conflict-note">{理由}</span>
+    </li> ...
+  </ul>
+  <ConflictChoices ... />
+</section>
+```
+
+| 部分 | 文言 |
+| --- | --- |
+| 導入(開始割当・操作中の取消・補助割当) | 次の割当と競合します。このまま確定すると、競合先の割当が解除されます。 |
+| 競合先の項(開始割当) | `` `${pointerRowLabel(binding)}（${外す場所}）` ``。外す場所は `orderByChoices(..., CONTEXTS)` の順に `contextLabel` を「、」でつなぐ。操作中の取消の競合先は生じない(競合は操作の違う割当どうしで、操作中に置ける操作は取消だけ)ので、括弧の有無を分けない |
+| 競合先の項(補助割当) | `` `${gestureRowLabel(binding)}（${外す scope}）` ``。scope は `SCOPES` の順に `scopeLabel` を「、」でつなぐ |
+| 既存どうしの項 | `` `${関わる割当の pointerRowLabel を「と、」でつないだもの}（${場所}）` ``。補助割当は `gestureRowLabel` と scope で同じ形 |
+| 添える文: 理由 | 今の `conflictReasonLabel` のまま |
+| 添える文: 割当がなくなる | 開始割当は「この操作の割当がなくなります。」、補助割当は「この効果の割当がなくなります。」。条件は今の「（この操作の割当がなくなります）」と同じ |
+
+- 「（割当を削除）」とその判定(`removesAll`)をやめる。理由と割当がなくなる文の両方があるときは、理由を先に置く。
+- 句を操作名・入力・場所の別の要素に分けない。`-action`・`-input`・`-place`・`-result`・`-assignment` のクラスと、それらの subgrid・列・560px以下の並べ替えのCSSを消す。
+- 削除の確認(「削除による競合」)の導入の文「この割当を削除すると、次の割当どうしが競合します。外す割当を選んでください。」も警告の色にする。項は既存どうしの項と同じ形。
+
+### 競合の欄の見た目
+
+- 欄も項も枠で囲まない。背景も付けない。
+- 箇条: `ul` に行頭の印(`list-style: disc`)を付け、印の分だけ字下げする(`padding-inline-start: 1.25em` 程度、`margin: 0`)。添える文は項の中で句の下に置くので、句と同じ字下げになる。
+- 文字: 導入の文と項の句は `--type-control-label`(13px)。添える文は `.mouse-setting-description` と同じ12px・`--color-muted-text`。今の `.mouse-binding-conflict-reason` の `var(--type-description)` は定義のない変数で、12pxになっていない(CF1の見落とし)ので使わない。導入の文はすべて `--color-warning`(今の `.mouse-binding-conflicts > [role='status']` を保つ)。
+- 余白: 欄の上は今のまま(場所の表から18px程度)。導入の文と箇条の間は2px(`--space-control-micro`)、項と項の間は4px、句と添える文の間は0(行の高さだけ)。候補との競合のまとまりと既存どうしのまとまりの間、箇条とチェックボックスの間は6〜8px。`p` の margin は0。行の高さは1.4程度にし、ダイアログ既定より広げない。
+- まとまりごとの余白を正しく出すため、導入の文と箇条を1つの要素(例: `div.mouse-binding-conflict-group`)にまとめ、欄はまとまりを `gap: 8px` で、まとまりの中は `gap: 2px` で並べるとよい。
+
+### 子モーダルの位置と入力欄のメニュー
+
+- `.mouse-binding-child-dialog` を画面の上から一定の位置に置く。例: `margin: max(16px, 6vh) auto auto;`。今の `max-height: 85vh` と合わせ、画面の下からはみ出さないこと。キーマップの子モーダル(`.keymap-child-dialog` だけのもの)は中央のまま。
+- 入力欄(`BindingInputField`)で右ボタン(`event.button === 2`)の押下が始まったら、その押下に続く `contextmenu` を、離した位置によらず `preventDefault` する。部品の中で完結させ、親に状態を足さない。例: 右ボタンの `pointerdown` で `window` に capture の `contextmenu` リスナーを1つ足し、発火したとき・次の `pointerdown` のとき・アンマウントのときに外す。`stopPropagation` はしない(テストが `defaultPrevented` を観察できるように、また他の処理を変えないため)。入力欄の上の `contextmenu` の今の扱いは変えない。
+
+### キーマップの競合の文
+
+- `KeymapDialog.tsx` の入力モーダルの「{キー} は次の割り当てと競合します: …」の `p` と、既定キーの競合の確認(`aria-label="既定キーの競合"`)の文の `p` にクラス(例: `keymap-conflict-message`)を付け、`color: var(--color-warning)` にする。文言は変えない。「このキーはすでに割り当てられています。」は競合ではないので変えない。
+- `styles.css` の `.keymap-capture, .keymap-conflict` の `.keymap-conflict` はどこからも使われていないので、セレクタから消す。
+
+### テスト
+
+既存の試験の書き換え(同じ強さで):
+
+- 「（割当を削除）」を確かめていた箇所は、項の句の全体(例: 「矩形選択のCtrl+左ドラッグ（ピアノロールの空白）」)を `.mouse-binding-conflict-name` で確かめる形にする。`not.toContainText('（割当を削除）')` は、句の全体の確かめに置き換える。
+- 「（この操作の割当がなくなります）」「（この効果の割当がなくなります）」は「この操作の割当がなくなります。」「この効果の割当がなくなります。」にする。
+- 操作名・入力・場所を別々に `toContainText` していた箇所は、句の全体の確かめにする(例: 陰から現れる競合先の試験の1項目は「元に戻すのShift+中クリック（ピアノロールの空白）」、2項目は「ノート入力の中クリック（ピアノロールの空白）」)。
+- 案内の文を確かめていた箇所(`keeps a conflicting opponent when its place is removed`)は、競合の欄に「競合先を残すには」がないことと、導入の文の全体の確かめに置き換える。
+- 見出し「競合」を確かめている箇所があれば、見出しがないことの確かめにする。
+
+新しい試験:
+
+- **右クリックで競合が現れても入力欄が動かず、メニューが出ない**(`mouse-settings.spec.ts`): 既定のまま「ノート入力の左クリックを編集」を開く。`window` に capture の `contextmenu` リスナーを入れ、`setTimeout(…, 0)` で dispatch 後の `event.defaultPrevented` を記録する(テストのリスナーが先に走るため、dispatch 中の値は使わない)。入力欄の `boundingBox` を取り、中央で右ボタンを押し、入力欄の外(入力欄の上端より40px上)へ動かして離す。次を確かめる: 項「メニューの右クリック（ピアノロールの空白）」が出る、入力欄の `y` が押す前と同じ(差0.5px以内)、記録した `contextmenu` が1件以上ですべて `true`、導入の文の全体、競合の欄に見出し(`h3`)と「競合先を残すには」がない、導入の文の計算後の `color` が警告の色と同じ。警告の色は、同じ子モーダルに `style.color = 'var(--color-warning)'` の要素を一時的に足して計算後の `color` を取り、比べたら消す。
+- **キーマップの競合の文が警告の色**(`settings.spec.ts`): 既存の、入力モーダルで競合を出す試験(`次の割り当てと競合します` を確かめている所)と既定キーの競合の確認の試験に、文の計算後の `color` が上と同じ方法で取った警告の色と同じことの確かめを足す。
+
+画像(`test-results/` に作業名を含まない名前で): 上の新しい試験の状態(ノート入力を右クリックに変えた子モーダル)を1280px・480pxでダーク・ライト、CF1の陰から現れる競合先の試験の状態を1280px・480pxでダーク・ライト、削除の確認と補助割当の競合を1280pxで1枚ずつ、キーマップの入力モーダルの競合を1枚。CF1の `captureConflictDialog`・`selectLightTheme` を使ってよい。箇条の印と字下げ、導入・箇条・添える文の間の詰まり、セルの色、横スクロールのないことを確かめる。
+
+検査: `npm run typecheck`、`npm run lint`、`npm run test:appearance`、`npx playwright test tests/e2e/mouse-settings.spec.ts tests/e2e/mouse-integration.spec.ts tests/e2e/mouse-input.spec.ts tests/e2e/mouse-keys.spec.ts tests/e2e/settings.spec.ts --workers=1`。
+
+報告: 実装したもの、指示と異なる判断、未解決の問題、検査の結果(通過件数)、保存した画像のパスを短く。
