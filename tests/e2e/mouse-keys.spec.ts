@@ -1,30 +1,17 @@
 import { expect, test } from '@playwright/test';
 import { createDefaultAppConfig } from '../../src/composition/defaults';
+import {
+  installSavedSettings,
+  expectSavedSettingsAccepted,
+} from './saved-settings';
 import type {
   KeyChord,
   Keymap,
   MousePreferences,
   PointerBinding,
 } from '../../src/application/config';
-import { expectSavedMousePreferencesAccepted } from './mouse-preferences';
 
 const defaults = createDefaultAppConfig();
-
-async function installKeySettings(
-  page: import('@playwright/test').Page,
-  mouse: MousePreferences,
-  keymap: Keymap = defaults.keymap,
-): Promise<void> {
-  await page.addInitScript(
-    ({ savedMouse, savedKeymap }) => {
-      localStorage.setItem(
-        'tonnetz-roll.settings',
-        JSON.stringify({ version: 0, mouse: savedMouse, keymap: savedKeymap }),
-      );
-    },
-    { savedMouse: mouse, savedKeymap: keymap },
-  );
-}
 
 function mouseWithBindings(
   bindings: readonly PointerBinding[],
@@ -67,9 +54,9 @@ test('defers Space playback for a keyed pan and wheel, then runs on keyup alone'
       action: { kind: 'pan', axis: 'time' },
     },
   ]);
-  await installKeySettings(page, mouse);
+  await installSavedSettings(page, { mouse: mouse, keymap: defaults.keymap });
   await page.goto('/');
-  await expectSavedMousePreferencesAccepted(page);
+  await expectSavedSettingsAccepted(page);
 
   const roll = await page.getByTestId('piano-roll-area').boundingBox();
   const row = await page.locator('.piano-row[data-midi="48"]').boundingBox();
@@ -140,9 +127,9 @@ test('defers Escape deselection for a keyed pan, then runs on keyup alone', asyn
       action: { kind: 'pan', axis: 'time' },
     },
   ]);
-  await installKeySettings(page, mouse);
+  await installSavedSettings(page, { mouse: mouse, keymap: defaults.keymap });
   await page.goto('/');
-  await expectSavedMousePreferencesAccepted(page);
+  await expectSavedSettingsAccepted(page);
 
   const roll = await page.getByTestId('piano-roll-area').boundingBox();
   const row = await page.locator('.piano-row[data-midi="48"]').boundingBox();
@@ -186,9 +173,9 @@ test('clears held keys on blur and does not track keys typed in an input', async
       action: { kind: 'pan', axis: 'time' },
     },
   ]);
-  await installKeySettings(page, mouse);
+  await installSavedSettings(page, { mouse: mouse, keymap: defaults.keymap });
   await page.goto('/');
-  await expectSavedMousePreferencesAccepted(page);
+  await expectSavedSettingsAccepted(page);
 
   const roll = await page.getByTestId('piano-roll-area').boundingBox();
   const row = await page.locator('.piano-row[data-midi="48"]').boundingBox();
@@ -233,9 +220,9 @@ test('updates a keyed gesture while moving without running its shortcut', async 
     ...defaults.keymap,
     undo: [...defaults.keymap.undo, chord('r')],
   };
-  await installKeySettings(page, mouse, keymap);
+  await installSavedSettings(page, { mouse: mouse, keymap: keymap });
   await page.goto('/');
-  await expectSavedMousePreferencesAccepted(page);
+  await expectSavedSettingsAccepted(page);
 
   await createRollNote(page, 60);
   const note = page.locator('.piano-note[data-midi="60"]');
@@ -276,9 +263,9 @@ test('uses an assigned key in the track list and cancels its held shortcut', asy
     ...defaults.keymap,
     undo: [...defaults.keymap.undo, chord('r')],
   };
-  await installKeySettings(page, mouse, keymap);
+  await installSavedSettings(page, { mouse: mouse, keymap: keymap });
   await page.goto('/');
-  await expectSavedMousePreferencesAccepted(page);
+  await expectSavedSettingsAccepted(page);
 
   await createRollNote(page, 60);
   await expect(page.locator('.piano-note')).toHaveCount(1);

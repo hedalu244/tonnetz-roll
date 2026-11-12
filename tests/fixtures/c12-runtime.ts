@@ -1,0 +1,127 @@
+import type {
+  LatticeCoord,
+  Note,
+  NoteId,
+  Project,
+  Tick,
+  TickDuration,
+  Velocity,
+} from '../../src/core/model';
+import { makeAudioSeconds, ok } from '../../src/core/model';
+import type { EditorController } from '../../src/application/interaction';
+import type { AudioPort, TimerPort } from '../../src/ports';
+import { dispatchEditorIntent, type EditorIntentInput } from './editor-intent';
+import { createEditor, type EditorInitialState } from '../../src/runtime';
+import {
+  createDefaultInteractionConfig,
+  createDefaultAudioConfig,
+  createDefaultProject,
+  createDefaultSession,
+  createDefaultViewConfig,
+  DEFAULT_MIDI_REFERENCE,
+} from '../../src/composition/defaults';
+import { deepFreeze } from './project';
+import { NOOP_AUTOSAVE_PORT, TEST_AUTOSAVE_DELAY_MS } from './autosave';
+import {
+  DEFAULT_APP_CONFIG,
+  DEFAULT_THEME_PRESETS,
+  NOOP_CONFIG_STORAGE,
+} from './settings';
+import { NOOP_MIDI_INPUT_PORT } from './midi-input';
+import {
+  DEFAULT_TEST_FILE_PORT,
+  UNUSED_PROJECT_DECODER,
+  UNUSED_PROJECT_ENCODER,
+  UNUSED_MIDI_ENCODER,
+} from './project-file';
+import { timelineDefaults } from './timeline';
+
+function idleAudioPort(): AudioPort {
+  const initialTime = makeAudioSeconds(0);
+  if (!initialTime.ok) throw new Error('zero is a valid audio time');
+  return {
+    ensureReady: async () => ok(undefined),
+    now: () => initialTime.value,
+    schedule: () => ok(undefined),
+    cancelRun: () => undefined,
+    cancelVoices: () => undefined,
+    stopAll: () => undefined,
+    dispose: () => undefined,
+  };
+}
+
+const IDLE_TIMERS: TimerPort = Object.freeze({
+  every: () => () => undefined,
+  after: () => () => undefined,
+  onFrame: () => () => undefined,
+});
+
+const SIZE = Object.freeze({ width: 1100, height: 640 });
+
+export function createRuntime(
+  overrides: Partial<EditorInitialState> = {},
+  idFactory: () => string = (() => {
+    let next = 0;
+    return () => `runtime-note-${++next}`;
+  })(),
+): EditorController {
+  const project = overrides.project ?? createDefaultProject();
+  const initial: EditorInitialState = deepFreeze({
+    project,
+    timelineDefaults,
+    themePresets: DEFAULT_THEME_PRESETS,
+    createNewProject: createDefaultProject,
+    session: overrides.session ?? createDefaultSession(project),
+    view: overrides.view ?? createDefaultViewConfig(),
+    interaction: overrides.interaction ?? createDefaultInteractionConfig(),
+    audio: overrides.audio ?? createDefaultAudioConfig(),
+    midiReference: overrides.midiReference ?? DEFAULT_MIDI_REFERENCE,
+    size: overrides.size ?? SIZE,
+    config: overrides.config ?? DEFAULT_APP_CONFIG,
+    initialNotices: overrides.initialNotices ?? [],
+    autosaveDelayMs: TEST_AUTOSAVE_DELAY_MS,
+    recovered: null,
+  });
+  return createEditor(initial, {
+    nextNoteId: idFactory,
+    nextTrackId: () => 'unused-track-id',
+    nextRunId: () => 'runtime-run',
+    audio: idleAudioPort(),
+    timers: IDLE_TIMERS,
+    autosave: NOOP_AUTOSAVE_PORT,
+    files: DEFAULT_TEST_FILE_PORT,
+    decodeMidi: () => ({
+      ok: false,
+      error: { code: 'InvalidFile', message: 'unused decoder' },
+    }),
+    decodeProject: UNUSED_PROJECT_DECODER,
+    encodeProject: UNUSED_PROJECT_ENCODER,
+    encodeMidi: UNUSED_MIDI_ENCODER,
+    config: NOOP_CONFIG_STORAGE,
+    midiInput: NOOP_MIDI_INPUT_PORT,
+  });
+}
+
+export function noteFor(
+  project: Project,
+  id: string,
+  coord: LatticeCoord,
+  overrides: Partial<Note> = {},
+): Note {
+  return {
+    id: id as NoteId,
+    trackId: project.tracks[0]!.id,
+    pitch: { basisId: project.space.basis.id, coord },
+    start: 0 as Tick,
+    duration: 240 as TickDuration,
+    velocity: 96 as Velocity,
+    ...overrides,
+  };
+}
+
+export function dispatch(
+  editor: EditorController,
+  intent: EditorIntentInput,
+): void {
+  dispatchEditorIntent(editor, intent);
+}

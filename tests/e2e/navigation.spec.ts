@@ -1,14 +1,15 @@
 import { expect, test } from '@playwright/test';
 import type { Locator, Page } from '@playwright/test';
 import { createDefaultAppConfig } from '../../src/composition/defaults';
-import {
-  expectSavedMousePreferencesAccepted,
-  installSavedMousePreferences,
-} from './mouse-preferences';
+
 import { mapPointerContext } from '../fixtures/mouse-bindings';
+import {
+  installSavedSettings,
+  expectSavedSettingsAccepted,
+} from './saved-settings';
 
 test.afterEach(async ({ page }) => {
-  await expectSavedMousePreferencesAccepted(page);
+  await expectSavedSettingsAccepted(page);
 });
 
 async function installMouse(
@@ -17,11 +18,10 @@ async function installMouse(
   velocityLaneVisible = false,
 ): Promise<void> {
   const config = createDefaultAppConfig();
-  await installSavedMousePreferences(
-    page,
-    { ...config.preferences, velocityLaneVisible },
-    mouse,
-  );
+  await installSavedSettings(page, {
+    preferences: { ...config.preferences, velocityLaneVisible },
+    mouse: mouse,
+  });
 }
 
 async function centerOf(locator: Locator) {
@@ -230,7 +230,7 @@ test('loads direct-input auto-scroll settings and extends a note at the roll edg
     },
   });
   await page.goto('/');
-  await expectSavedMousePreferencesAccepted(page);
+  await expectSavedSettingsAccepted(page);
 
   const roll = await page.getByTestId('piano-roll-area').boundingBox();
   const row = await page.locator('.piano-row[data-midi="60"]').boundingBox();

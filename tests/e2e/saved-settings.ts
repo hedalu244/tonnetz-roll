@@ -1,0 +1,28 @@
+import { expect, type Page } from '@playwright/test';
+import type {
+  Keymap,
+  MousePreferences,
+  UserPreferences,
+} from '../../src/application/config';
+
+export type SavedSettings = Readonly<{
+  preferences?: UserPreferences;
+  mouse?: MousePreferences;
+  keymap?: Readonly<Partial<Keymap>>;
+}>;
+
+export async function installSavedSettings(
+  page: Page,
+  saved: SavedSettings,
+): Promise<void> {
+  await page.addInitScript(
+    (settings) => {
+      localStorage.setItem('tonnetz-roll.settings', JSON.stringify(settings));
+    },
+    { version: 0, ...saved },
+  );
+}
+
+export async function expectSavedSettingsAccepted(page: Page): Promise<void> {
+  await expect(page.locator('.notice--warning')).toHaveCount(0);
+}

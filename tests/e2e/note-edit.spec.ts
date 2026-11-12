@@ -1,13 +1,13 @@
 import { expect, test } from '@playwright/test';
 import { smfBytes, smfEvent, smfTrack } from '../fixtures/smf';
 import {
+  installSavedSettings,
+  expectSavedSettingsAccepted,
+} from './saved-settings';
+import {
   createDefaultAppConfig,
   createDefaultMousePreferences,
 } from '../../src/composition/defaults';
-import {
-  expectSavedMousePreferencesAccepted,
-  installSavedMousePreferences,
-} from './mouse-preferences';
 
 function noteEditMidi(): Uint8Array {
   return smfBytes(
@@ -152,12 +152,15 @@ test('previews and commits overlap correction, cancellation, rear overlap, undo 
 }) => {
   const appConfig = createDefaultAppConfig();
   const mouse = createDefaultMousePreferences();
-  await installSavedMousePreferences(page, appConfig.preferences, {
-    ...mouse,
-    editing: { ...mouse.editing, overlap: 'truncate-earlier' },
+  await installSavedSettings(page, {
+    preferences: appConfig.preferences,
+    mouse: {
+      ...mouse,
+      editing: { ...mouse.editing, overlap: 'truncate-earlier' },
+    },
   });
   await page.goto('/');
-  await expectSavedMousePreferencesAccepted(page);
+  await expectSavedSettingsAccepted(page);
   await openNoteOverlapMidi(page);
   const note = page.locator('.piano-note[data-midi="60"]');
   await expect(note).toHaveCount(1);
@@ -244,12 +247,15 @@ test('replace-existing removes an overlapped note and keeps the new input', asyn
 }) => {
   const appConfig = createDefaultAppConfig();
   const mouse = createDefaultMousePreferences();
-  await installSavedMousePreferences(page, appConfig.preferences, {
-    ...mouse,
-    editing: { ...mouse.editing, overlap: 'replace-existing' },
+  await installSavedSettings(page, {
+    preferences: appConfig.preferences,
+    mouse: {
+      ...mouse,
+      editing: { ...mouse.editing, overlap: 'replace-existing' },
+    },
   });
   await page.goto('/');
-  await expectSavedMousePreferencesAccepted(page);
+  await expectSavedSettingsAccepted(page);
   await openNoteOverlapMidi(page);
   const note = page.locator('.piano-note[data-midi="60"]');
   await expect(note).toHaveCount(1);
@@ -357,12 +363,15 @@ test('moves a note when dragging its left edge with left resizing disabled', asy
 }) => {
   const appConfig = createDefaultAppConfig();
   const mouse = createDefaultMousePreferences();
-  await installSavedMousePreferences(page, appConfig.preferences, {
-    ...mouse,
-    editing: { ...mouse.editing, resizeLeftEnabled: false },
+  await installSavedSettings(page, {
+    preferences: appConfig.preferences,
+    mouse: {
+      ...mouse,
+      editing: { ...mouse.editing, resizeLeftEnabled: false },
+    },
   });
   await page.goto('/');
-  await expectSavedMousePreferencesAccepted(page);
+  await expectSavedSettingsAccepted(page);
   const roll = await page.getByTestId('piano-roll-area').boundingBox();
   const row = await page.locator('.piano-row[data-midi="48"]').boundingBox();
   if (roll === null || row === null)
@@ -387,12 +396,15 @@ test('commits a single-note resize after the dragged right edge crosses the left
 }) => {
   const appConfig = createDefaultAppConfig();
   const mouse = createDefaultMousePreferences();
-  await installSavedMousePreferences(page, appConfig.preferences, {
-    ...mouse,
-    editing: { ...mouse.editing, singleNoteResizeCrossing: 'reverse' },
+  await installSavedSettings(page, {
+    preferences: appConfig.preferences,
+    mouse: {
+      ...mouse,
+      editing: { ...mouse.editing, singleNoteResizeCrossing: 'reverse' },
+    },
   });
   await page.goto('/');
-  await expectSavedMousePreferencesAccepted(page);
+  await expectSavedSettingsAccepted(page);
   const roll = await page.getByTestId('piano-roll-area').boundingBox();
   const row = await page.locator('.piano-row[data-midi="48"]').boundingBox();
   if (roll === null || row === null)

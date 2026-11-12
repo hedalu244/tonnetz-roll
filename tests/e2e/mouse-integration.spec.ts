@@ -6,12 +6,14 @@ import {
   choosePointerInput,
   captureInputButton,
   captureKeys,
-  expectSavedMousePreferencesAccepted,
-  installSavedMousePreferences,
-} from './mouse-preferences';
+  SURFACE_TABLE,
+} from './mouse-bindings';
 import { openOperationSettings } from './operation-settings';
-
-const SURFACE_TABLE = 'ピアノロール・鍵盤・トネッツ図の開始割当';
+import { reloadDiscardingRecovery } from './autosave-recovery';
+import {
+  installSavedSettings,
+  expectSavedSettingsAccepted,
+} from './saved-settings';
 
 async function openMidi(
   page: Page,
@@ -221,7 +223,7 @@ async function startOverlapMove(page: Page) {
   return { source, later, sourceId, laterId, start, end };
 }
 
-test('applies mouse dialog settings to editing and keeps them after reload', async ({
+test('applies operation settings to editing and keeps them after reload', async ({
   page,
 }) => {
   await page.goto('/');
@@ -244,7 +246,7 @@ test('applies mouse dialog settings to editing and keeps them after reload', asy
     .getByLabel('クリックの長さ', { exact: true })
     .selectOption('remember');
   await dialog.getByRole('button', { name: '閉じる' }).click();
-  await expectSavedMousePreferencesAccepted(page);
+  await expectSavedSettingsAccepted(page);
 
   const roll = await page.getByTestId('piano-roll-area').boundingBox();
   const svg = await page.locator('.editor-svg').boundingBox();
@@ -298,8 +300,8 @@ test('applies mouse dialog settings to editing and keeps them after reload', asy
   expect(earlier.width).toBeCloseTo(gridWidth * 2, 0);
   expect(earlier.x + earlier.width).toBeCloseTo(later.x, 0);
 
-  await page.reload();
-  await expectSavedMousePreferencesAccepted(page);
+  await reloadDiscardingRecovery(page);
+  await expectSavedSettingsAccepted(page);
   const restored = await openOperationSettings(page, '編集動作');
   await expect(
     restored.getByLabel('クリックの長さ', { exact: true }),
@@ -471,7 +473,7 @@ test('moves the view and zoom by the edited places with real drag gestures', asy
     .toEqual(['shift']);
 
   await page.reload();
-  await expectSavedMousePreferencesAccepted(page);
+  await expectSavedSettingsAccepted(page);
   await drawCanvasNote(page);
   const noteShapes = page.locator('.piano-note-shape');
   const timeScroll = page.getByRole('scrollbar', { name: '時間のスクロール' });
@@ -609,8 +611,8 @@ test('moves the view and zoom by the edited places with real drag gestures', asy
     })
     .toEqual(['roll-empty', 'note-left-edge', 'note-right-edge']);
 
-  await page.reload();
-  await expectSavedMousePreferencesAccepted(page);
+  await reloadDiscardingRecovery(page);
+  await expectSavedSettingsAccepted(page);
   await drawCanvasNote(page);
 
   const noteShape = noteShapes.first();
@@ -677,8 +679,8 @@ test('moves the view and zoom by the edited places with real drag gestures', asy
     })
     .toBe(true);
   await dialog.getByRole('button', { name: '閉じる' }).click();
-  await page.reload();
-  await expectSavedMousePreferencesAccepted(page);
+  await reloadDiscardingRecovery(page);
+  await expectSavedSettingsAccepted(page);
   const zoomRoll = await page.getByTestId('piano-roll-area').boundingBox();
   const zoomRow = await page
     .locator('.piano-row[data-midi="48"]')
@@ -744,9 +746,12 @@ test('keeps input pitch and all three pitch areas aligned during vertical auto-s
       autoScroll: { ...config.mouse.navigation.autoScroll, input: true },
     },
   };
-  await installSavedMousePreferences(page, config.preferences, mouse);
+  await installSavedSettings(page, {
+    preferences: config.preferences,
+    mouse: mouse,
+  });
   await page.goto('/');
-  await expectSavedMousePreferencesAccepted(page);
+  await expectSavedSettingsAccepted(page);
 
   const roll = await page.getByTestId('piano-roll-area').boundingBox();
   const startRow = await page
@@ -825,9 +830,12 @@ test('cancels overlap movement and replaces only the overlapped note without shi
     ...config.mouse,
     editing: { ...config.mouse.editing, overlap: 'truncate-earlier' as const },
   };
-  await installSavedMousePreferences(page, config.preferences, mouse);
+  await installSavedSettings(page, {
+    preferences: config.preferences,
+    mouse: mouse,
+  });
   await page.goto('/');
-  await expectSavedMousePreferencesAccepted(page);
+  await expectSavedSettingsAccepted(page);
   await openMidi(page, 'mouse-overlap.mid', overlapMidi());
   await expect(page.locator('.piano-note')).toHaveCount(3);
   const original = await readNoteStates(page);
@@ -945,7 +953,10 @@ test('suspends playback follow while moving a note and resumes after one undo', 
   page,
 }) => {
   const config = createDefaultAppConfig();
-  await installSavedMousePreferences(page, config.preferences, config.mouse);
+  await installSavedSettings(page, {
+    preferences: config.preferences,
+    mouse: config.mouse,
+  });
   await page.goto('/');
   await openMidi(
     page,
@@ -963,7 +974,7 @@ test('suspends playback follow while moving a note and resumes after one undo', 
       { format: 0, ppq: 480 },
     ),
   );
-  await expectSavedMousePreferencesAccepted(page);
+  await expectSavedSettingsAccepted(page);
   expect(config.mouse.navigation.followResume).toBe('operation');
   const note = page.locator('.piano-note[data-midi="60"] .piano-note-shape');
   await expect(note).toHaveCount(1);

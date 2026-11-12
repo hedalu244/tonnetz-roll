@@ -3,9 +3,9 @@ import type { Locator, Page } from '@playwright/test';
 import type { PointerBinding } from '../../src/application/config';
 import { createDefaultAppConfig } from '../../src/composition/defaults';
 import {
-  expectSavedMousePreferencesAccepted,
-  installSavedMousePreferences,
-} from './mouse-preferences';
+  installSavedSettings,
+  expectSavedSettingsAccepted,
+} from './saved-settings';
 
 type Bounds = Readonly<{
   x: number;
@@ -92,12 +92,15 @@ test('selects note ranges, extends selection, selects all, and deletes them toge
 
 test('uses contain for marquee selection', async ({ page }) => {
   const defaults = createDefaultAppConfig();
-  await installSavedMousePreferences(page, defaults.preferences, {
-    ...defaults.mouse,
-    editing: { ...defaults.mouse.editing, selectionHit: 'contain' },
+  await installSavedSettings(page, {
+    preferences: defaults.preferences,
+    mouse: {
+      ...defaults.mouse,
+      editing: { ...defaults.mouse.editing, selectionHit: 'contain' },
+    },
   });
   await page.goto('/');
-  await expectSavedMousePreferencesAccepted(page);
+  await expectSavedSettingsAccepted(page);
   const roll = await boundsOf(page.getByTestId('piano-roll-area'));
   const row = await boundsOf(page.locator('.piano-row[data-midi="48"]'));
   const y = row.y + row.height / 2;
@@ -134,12 +137,15 @@ test('preserves a multi-selection when clicking one of its selected notes', asyn
   page,
 }) => {
   const defaults = createDefaultAppConfig();
-  await installSavedMousePreferences(page, defaults.preferences, {
-    ...defaults.mouse,
-    editing: { ...defaults.mouse.editing, selectedNoteClick: 'preserve' },
+  await installSavedSettings(page, {
+    preferences: defaults.preferences,
+    mouse: {
+      ...defaults.mouse,
+      editing: { ...defaults.mouse.editing, selectedNoteClick: 'preserve' },
+    },
   });
   await page.goto('/');
-  await expectSavedMousePreferencesAccepted(page);
+  await expectSavedSettingsAccepted(page);
   const roll = await boundsOf(page.getByTestId('piano-roll-area'));
   const row = await boundsOf(page.locator('.piano-row[data-midi="48"]'));
   const y = row.y + row.height / 2;
@@ -169,12 +175,15 @@ test('adds a pointer input note to the existing selection', async ({
   page,
 }) => {
   const defaults = createDefaultAppConfig();
-  await installSavedMousePreferences(page, defaults.preferences, {
-    ...defaults.mouse,
-    editing: { ...defaults.mouse.editing, afterInputSelection: 'add' },
+  await installSavedSettings(page, {
+    preferences: defaults.preferences,
+    mouse: {
+      ...defaults.mouse,
+      editing: { ...defaults.mouse.editing, afterInputSelection: 'add' },
+    },
   });
   await page.goto('/');
-  await expectSavedMousePreferencesAccepted(page);
+  await expectSavedSettingsAccepted(page);
   const roll = await boundsOf(page.getByTestId('piano-roll-area'));
   const row = await boundsOf(page.locator('.piano-row[data-midi="48"]'));
   const y = row.y + row.height / 2;
@@ -199,16 +208,15 @@ test('clears selection on a configured velocity background click but not a curve
     modifiers: [],
     action: { kind: 'clear-selection' },
   };
-  await installSavedMousePreferences(
-    page,
-    { ...defaults.preferences, velocityLaneVisible: true },
-    {
+  await installSavedSettings(page, {
+    preferences: { ...defaults.preferences, velocityLaneVisible: true },
+    mouse: {
       ...defaults.mouse,
       bindings: [...defaults.mouse.bindings, clearSelectionBinding],
     },
-  );
+  });
   await page.goto('/');
-  await expectSavedMousePreferencesAccepted(page);
+  await expectSavedSettingsAccepted(page);
   const roll = await boundsOf(page.getByTestId('piano-roll-area'));
   const row = await boundsOf(page.locator('.piano-row[data-midi="48"]'));
   const y = row.y + row.height / 2;

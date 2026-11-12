@@ -1,34 +1,13 @@
 import { expect, test } from '@playwright/test';
 import { expectWarningColor } from './warning-color';
 import { openOperationSettings } from './operation-settings';
-
-async function setKeymap(
-  page: import('@playwright/test').Page,
-  keymap: Record<
-    string,
-    readonly Readonly<{
-      key: string;
-      ctrl: boolean;
-      shift: boolean;
-      alt: boolean;
-      meta: boolean;
-    }>[]
-  >,
-) {
-  await page.addInitScript((storedKeymap) => {
-    localStorage.setItem(
-      'tonnetz-roll.settings',
-      JSON.stringify({ version: 0, keymap: storedKeymap }),
-    );
-  }, keymap);
-}
+import { installSavedSettings } from './saved-settings';
 
 test('opens key bindings and assigns Escape from immediate capture', async ({
   page,
 }) => {
   await page.goto('/');
-  await page.getByTestId('operation-settings-open').click();
-  const dialog = page.getByRole('dialog', { name: '操作設定' });
+  const dialog = await openOperationSettings(page, 'キー割当');
   await expect(dialog).toBeVisible();
   const row = dialog.locator('[data-command="toggle-snap"]');
   await row.getByRole('button', { name: '追加' }).click();
@@ -49,11 +28,13 @@ test('opens key bindings and assigns Escape from immediate capture', async ({
 test('replacement input starts empty, preserves the original chord, and restores focus after relabeling', async ({
   page,
 }) => {
-  await setKeymap(page, {
-    'toggle-snap': [
-      { key: 'x', ctrl: false, shift: false, alt: false, meta: false },
-      { key: 'y', ctrl: false, shift: false, alt: false, meta: false },
-    ],
+  await installSavedSettings(page, {
+    keymap: {
+      'toggle-snap': [
+        { key: 'x', ctrl: false, shift: false, alt: false, meta: false },
+        { key: 'y', ctrl: false, shift: false, alt: false, meta: false },
+      ],
+    },
   });
   await page.goto('/');
   await openOperationSettings(page, 'キー割当');
@@ -99,14 +80,16 @@ test('replacement input starts empty, preserves the original chord, and restores
 test('replacement focus follows its chord when duplicate removal shifts the row', async ({
   page,
 }) => {
-  await setKeymap(page, {
-    'toggle-snap': ['x', 'y', 'z'].map((key) => ({
-      key,
-      ctrl: false,
-      shift: false,
-      alt: false,
-      meta: false,
-    })),
+  await installSavedSettings(page, {
+    keymap: {
+      'toggle-snap': ['x', 'y', 'z'].map((key) => ({
+        key,
+        ctrl: false,
+        shift: false,
+        alt: false,
+        meta: false,
+      })),
+    },
   });
   await page.goto('/');
   await openOperationSettings(page, 'キー割当');
@@ -144,7 +127,9 @@ test('replacement focus follows its chord when duplicate removal shifts the row'
 test('addition starts unassigned and keeps one confirm and cancel control', async ({
   page,
 }) => {
-  await setKeymap(page, { 'move-selection-to-edit-track': [] });
+  await installSavedSettings(page, {
+    keymap: { 'move-selection-to-edit-track': [] },
+  });
   await page.goto('/');
   await openOperationSettings(page, 'キー割当');
   const row = page
@@ -175,10 +160,12 @@ test('addition starts unassigned and keeps one confirm and cancel control', asyn
 test('duplicate addition is announced and confirmation leaves the binding unchanged', async ({
   page,
 }) => {
-  await setKeymap(page, {
-    'toggle-snap': [
-      { key: 'x', ctrl: false, shift: false, alt: false, meta: false },
-    ],
+  await installSavedSettings(page, {
+    keymap: {
+      'toggle-snap': [
+        { key: 'x', ctrl: false, shift: false, alt: false, meta: false },
+      ],
+    },
   });
   await page.goto('/');
   await openOperationSettings(page, 'キー割当');
@@ -199,7 +186,7 @@ test('duplicate addition is announced and confirmation leaves the binding unchan
 test('invalid input preserves a candidate and cancellation does not save it', async ({
   page,
 }) => {
-  await setKeymap(page, { 'toggle-snap': [] });
+  await installSavedSettings(page, { keymap: { 'toggle-snap': [] } });
   await page.goto('/');
   const dialog = await openOperationSettings(page, 'キー割当');
   const row = dialog.locator('[data-command="toggle-snap"]');
@@ -360,7 +347,7 @@ test('adds, replaces, and removes a key binding', async ({ page }) => {
 });
 
 test('captures and runs a shifted symbol binding', async ({ page }) => {
-  await setKeymap(page, { 'toggle-snap': [] });
+  await installSavedSettings(page, { keymap: { 'toggle-snap': [] } });
   await page.goto('/');
   const dialog = await openOperationSettings(page, 'キー割当');
   const row = dialog.locator('[data-command="toggle-snap"]');
@@ -406,7 +393,7 @@ test('captures and runs a shifted symbol binding', async ({ page }) => {
 test('Escape closes local dialogs after the cancel shortcut is unassigned', async ({
   page,
 }) => {
-  await setKeymap(page, { cancel: [] });
+  await installSavedSettings(page, { keymap: { cancel: [] } });
   await page.goto('/');
   const keymap = await openOperationSettings(page, 'キー割当');
   await page.keyboard.press('Escape');
@@ -428,11 +415,13 @@ test('Escape closes local dialogs after the cancel shortcut is unassigned', asyn
 test('replaces only the selected binding among multiple bindings', async ({
   page,
 }) => {
-  await setKeymap(page, {
-    'toggle-snap': [
-      { key: 'x', ctrl: false, shift: false, alt: false, meta: false },
-      { key: 'y', ctrl: false, shift: false, alt: false, meta: false },
-    ],
+  await installSavedSettings(page, {
+    keymap: {
+      'toggle-snap': [
+        { key: 'x', ctrl: false, shift: false, alt: false, meta: false },
+        { key: 'y', ctrl: false, shift: false, alt: false, meta: false },
+      ],
+    },
   });
   await page.goto('/');
   const dialog = await openOperationSettings(page, 'キー割当');
@@ -449,10 +438,12 @@ test('replaces only the selected binding among multiple bindings', async ({
 test('uses editor focus for assigned Tab and preserves native Tab elsewhere', async ({
   page,
 }) => {
-  await setKeymap(page, {
-    'toggle-snap': [
-      { key: 'Tab', ctrl: false, shift: false, alt: false, meta: false },
-    ],
+  await installSavedSettings(page, {
+    keymap: {
+      'toggle-snap': [
+        { key: 'Tab', ctrl: false, shift: false, alt: false, meta: false },
+      ],
+    },
   });
   await page.goto('/');
   const snap = page.getByRole('button', { name: /^スナップ:/ });
@@ -473,10 +464,12 @@ test('uses editor focus for assigned Tab and preserves native Tab elsewhere', as
 test('ignores shortcut input in fields and suppresses repeat without repeating actions', async ({
   page,
 }) => {
-  await setKeymap(page, {
-    'toggle-snap': [
-      { key: 'x', ctrl: false, shift: false, alt: false, meta: false },
-    ],
+  await installSavedSettings(page, {
+    keymap: {
+      'toggle-snap': [
+        { key: 'x', ctrl: false, shift: false, alt: false, meta: false },
+      ],
+    },
   });
   await page.goto('/');
   const snap = page.getByRole('button', { name: /^スナップ:/ });
@@ -511,9 +504,11 @@ test('keeps button activation native when Enter and Space are shortcuts', async 
     alt: false,
     meta: false,
   });
-  await setKeymap(page, {
-    'toggle-playback': [],
-    'toggle-snap': [chord('Enter'), chord('Space')],
+  await installSavedSettings(page, {
+    keymap: {
+      'toggle-playback': [],
+      'toggle-snap': [chord('Enter'), chord('Space')],
+    },
   });
   await page.goto('/');
   const snap = page.getByRole('button', { name: /^スナップ:/ });
@@ -539,13 +534,15 @@ test('keeps button activation native when Enter and Space are shortcuts', async 
 test('ignores composing and AltGraph events and accepts repeatable shortcut repeats', async ({
   page,
 }) => {
-  await setKeymap(page, {
-    'toggle-snap': [
-      { key: 'x', ctrl: false, shift: false, alt: false, meta: false },
-    ],
-    'seek-next-grid': [
-      { key: 'y', ctrl: false, shift: false, alt: false, meta: false },
-    ],
+  await installSavedSettings(page, {
+    keymap: {
+      'toggle-snap': [
+        { key: 'x', ctrl: false, shift: false, alt: false, meta: false },
+      ],
+      'seek-next-grid': [
+        { key: 'y', ctrl: false, shift: false, alt: false, meta: false },
+      ],
+    },
   });
   await page.goto('/');
   const editor = page.getByRole('img', { name: 'Tonnetz Roll エディタ' });
@@ -595,14 +592,16 @@ test('ignores composing and AltGraph events and accepts repeatable shortcut repe
 test('restores one command and all key bindings without overwriting unrelated bindings', async ({
   page,
 }) => {
-  await setKeymap(page, {
-    'toggle-snap': [
-      { key: 'x', ctrl: false, shift: false, alt: false, meta: false },
-    ],
-    'toggle-loop': [
-      { key: 'z', ctrl: false, shift: false, alt: false, meta: false },
-    ],
-    cancel: [],
+  await installSavedSettings(page, {
+    keymap: {
+      'toggle-snap': [
+        { key: 'x', ctrl: false, shift: false, alt: false, meta: false },
+      ],
+      'toggle-loop': [
+        { key: 'z', ctrl: false, shift: false, alt: false, meta: false },
+      ],
+      cancel: [],
+    },
   });
   await page.goto('/');
   await page.getByRole('button', { name: '配色' }).click();
@@ -792,14 +791,16 @@ test('restores one command and all key bindings without overwriting unrelated bi
 test('key bindings stay distinct, readable, and operable at desktop and narrow widths', async ({
   page,
 }) => {
-  await setKeymap(page, {
-    'toggle-snap': [
-      { key: 'x', ctrl: false, shift: false, alt: false, meta: false },
-      { key: 'Escape', ctrl: true, shift: true, alt: true, meta: true },
-    ],
-    'move-selection-to-edit-track': [
-      { key: 'z', ctrl: true, shift: true, alt: true, meta: true },
-    ],
+  await installSavedSettings(page, {
+    keymap: {
+      'toggle-snap': [
+        { key: 'x', ctrl: false, shift: false, alt: false, meta: false },
+        { key: 'Escape', ctrl: true, shift: true, alt: true, meta: true },
+      ],
+      'move-selection-to-edit-track': [
+        { key: 'z', ctrl: true, shift: true, alt: true, meta: true },
+      ],
+    },
   });
   for (const width of [1280, 720]) {
     await page.setViewportSize({ width, height: 720 });
@@ -1021,19 +1022,21 @@ test('key bindings stay distinct, readable, and operable at desktop and narrow w
 test('restoring a command reports every conflict and can be cancelled or resolved', async ({
   page,
 }) => {
-  await setKeymap(page, {
-    'save-project': [],
-    'toggle-snap': [
-      { key: 'x', ctrl: false, shift: false, alt: false, meta: false },
-    ],
-    'save-project-as': [
-      { key: 's', ctrl: true, shift: false, alt: false, meta: false },
-      { key: 't', ctrl: true, shift: false, alt: false, meta: false },
-    ],
-    'open-project': [
-      { key: 's', ctrl: false, shift: false, alt: false, meta: true },
-      { key: 'o', ctrl: true, shift: false, alt: false, meta: false },
-    ],
+  await installSavedSettings(page, {
+    keymap: {
+      'save-project': [],
+      'toggle-snap': [
+        { key: 'x', ctrl: false, shift: false, alt: false, meta: false },
+      ],
+      'save-project-as': [
+        { key: 's', ctrl: true, shift: false, alt: false, meta: false },
+        { key: 't', ctrl: true, shift: false, alt: false, meta: false },
+      ],
+      'open-project': [
+        { key: 's', ctrl: false, shift: false, alt: false, meta: true },
+        { key: 'o', ctrl: true, shift: false, alt: false, meta: false },
+      ],
+    },
   });
   await page.goto('/');
   const dialog = await openOperationSettings(page, 'キー割当');
@@ -1326,7 +1329,9 @@ test('all buttons keep capturing keys and mouse cancellation restores focus', as
 test('composing and AltGraph activation keys cannot confirm or cancel input', async ({
   page,
 }) => {
-  await setKeymap(page, { 'move-selection-to-edit-track': [] });
+  await installSavedSettings(page, {
+    keymap: { 'move-selection-to-edit-track': [] },
+  });
   await page.goto('/');
   const dialog = await openOperationSettings(page, 'キー割当');
   const row = dialog.locator('[data-command="move-selection-to-edit-track"]');
@@ -1451,7 +1456,7 @@ test('a fresh key press after focus loss is not consumed as a held key', async (
 test('consumes a held candidate key through confirmation and dialog close', async ({
   page,
 }) => {
-  await setKeymap(page, { 'seek-next-grid': [] });
+  await installSavedSettings(page, { keymap: { 'seek-next-grid': [] } });
   await page.goto('/');
   const dialog = await openOperationSettings(page, 'キー割当');
   const row = dialog.locator('[data-command="seek-next-grid"]');
@@ -1512,10 +1517,12 @@ test('consumes a held candidate key through confirmation and dialog close', asyn
 test('consumes a held candidate key through cancellation and dialog close', async ({
   page,
 }) => {
-  await setKeymap(page, {
-    'seek-next-grid': [
-      { key: 'x', ctrl: false, shift: false, alt: false, meta: false },
-    ],
+  await installSavedSettings(page, {
+    keymap: {
+      'seek-next-grid': [
+        { key: 'x', ctrl: false, shift: false, alt: false, meta: false },
+      ],
+    },
   });
   await page.goto('/');
   const dialog = await openOperationSettings(page, 'キー割当');

@@ -2,9 +2,9 @@ import { expect, test } from '@playwright/test';
 import { smfBytes, smfEvent, smfTrack } from '../fixtures/smf';
 import { createDefaultAppConfig } from '../../src/composition/defaults';
 import {
-  expectSavedMousePreferencesAccepted,
-  installSavedMousePreferences,
-} from './mouse-preferences';
+  installSavedSettings,
+  expectSavedSettingsAccepted,
+} from './saved-settings';
 
 function longNoteMidi(): Uint8Array {
   return smfBytes(
@@ -504,10 +504,13 @@ test('pauses playback follow during pan and resumes it from the toolbar', async 
       followResume: 'manual' as const,
     },
   };
-  await installSavedMousePreferences(page, config.preferences, mouse);
+  await installSavedSettings(page, {
+    preferences: config.preferences,
+    mouse: mouse,
+  });
   await page.goto('/');
   await openMidi(page, 'sustained.mid', sustainedNoteMidi());
-  await expectSavedMousePreferencesAccepted(page);
+  await expectSavedSettingsAccepted(page);
   await expect(page.locator('.piano-note')).toHaveCount(1);
 
   await page.getByRole('button', { name: '再生', exact: true }).click();

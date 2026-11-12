@@ -2,10 +2,8 @@ import { expect, test } from '@playwright/test';
 import type { Locator } from '@playwright/test';
 import { createDefaultAppConfig } from '../../src/composition/defaults';
 import type { MousePreferences } from '../../src/application/config';
-import {
-  installSavedSettings,
-  openOperationSettings,
-} from './operation-settings';
+import { openOperationSettings } from './operation-settings';
+import { installSavedSettings } from './saved-settings';
 
 const defaults = createDefaultAppConfig();
 
@@ -438,7 +436,10 @@ test('keeps the operation settings dialog open when child dialogs close', async 
       { key: 's', ctrl: false, shift: false, alt: false, meta: true },
     ],
   };
-  await installSavedSettings(page, defaults.mouse, conflictKeymap);
+  await installSavedSettings(page, {
+    mouse: defaults.mouse,
+    keymap: conflictKeymap,
+  });
   await page.goto('/');
   const dialog = await openOperationSettings(page, 'キー割当');
   const expectPageSelected = async (pageName: string) => {
@@ -518,9 +519,12 @@ test('resets the shared content scroll when changing pages', async ({
 test('keeps consuming a held key after switching operation settings pages', async ({
   page,
 }) => {
-  await installSavedSettings(page, defaults.mouse, {
-    ...defaults.keymap,
-    'seek-next-grid': [],
+  await installSavedSettings(page, {
+    mouse: defaults.mouse,
+    keymap: {
+      ...defaults.keymap,
+      'seek-next-grid': [],
+    },
   });
   await page.goto('/');
   const dialog = await openOperationSettings(page, 'キー割当');
@@ -594,13 +598,16 @@ test('captures page and child dialog layouts at desktop and narrow widths', asyn
     alt: false,
     meta: false,
   };
-  await installSavedSettings(page, defaults.mouse, {
-    ...defaults.keymap,
-    'save-project': [],
-    'toggle-snap': [
-      { key: 'x', ctrl: false, shift: false, alt: false, meta: false },
-    ],
-    'save-project-as': [screenshotChord],
+  await installSavedSettings(page, {
+    mouse: defaults.mouse,
+    keymap: {
+      ...defaults.keymap,
+      'save-project': [],
+      'toggle-snap': [
+        { key: 'x', ctrl: false, shift: false, alt: false, meta: false },
+      ],
+      'save-project-as': [screenshotChord],
+    },
   });
   for (const { width, height } of viewports) {
     await page.setViewportSize({ width, height });
@@ -976,7 +983,10 @@ test('restores all operation settings only after confirmation', async ({
       { key: 'z', ctrl: false, shift: false, alt: false, meta: false },
     ],
   };
-  await installSavedSettings(page, customMouse, customKeymap);
+  await installSavedSettings(page, {
+    mouse: customMouse,
+    keymap: customKeymap,
+  });
   await page.goto('/');
   await page.getByRole('button', { name: '配色' }).click();
   const appearanceDialog = page.getByRole('dialog', {

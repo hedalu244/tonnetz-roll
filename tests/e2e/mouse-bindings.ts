@@ -1,8 +1,41 @@
 import { expect, type Locator, type Page } from '@playwright/test';
-import type {
-  MousePreferences,
-  UserPreferences,
-} from '../../src/application/config';
+
+export const SURFACE_TABLE = 'ピアノロール・鍵盤・トネッツ図の開始割当';
+
+export async function selectLightTheme(
+  page: import('@playwright/test').Page,
+): Promise<void> {
+  await page.getByRole('button', { name: '配色' }).click();
+  const appearance = page.getByRole('dialog', { name: '配色', exact: true });
+  await appearance.getByLabel('テーマ', { exact: true }).selectOption('light');
+  await expect
+    .poll(() =>
+      page.evaluate(() => localStorage.getItem('tonnetz-roll.settings')),
+    )
+    .toContain('"themePreset":"light"');
+  await appearance.getByRole('button', { name: '閉じる' }).click();
+}
+
+export async function captureConflictDialog(
+  page: import('@playwright/test').Page,
+  dialog: Locator,
+  name: string,
+  theme: 'dark' | 'light',
+): Promise<void> {
+  for (const width of [1280, 480]) {
+    await page.setViewportSize({ width, height: width === 480 ? 1100 : 900 });
+    await expect(dialog).toBeVisible();
+    expect(
+      await dialog.evaluate(
+        (element) => element.scrollWidth <= element.clientWidth,
+      ),
+    ).toBe(true);
+    await dialog.screenshot({
+      path: `test-results/${name}-${width}-${theme}.png`,
+    });
+  }
+  await page.setViewportSize({ width: 1280, height: 900 });
+}
 
 export async function choosePointerInput(
   dialog: Locator,
@@ -42,30 +75,4 @@ export async function captureInputButton(
   } finally {
     for (const key of [...keys].reverse()) await page.keyboard.up(key);
   }
-}
-
-export async function installSavedMousePreferences(
-  page: Page,
-  preferences: UserPreferences,
-  mouse: MousePreferences,
-): Promise<void> {
-  await page.addInitScript(
-    ({ appPreferences, mousePreferences }) => {
-      localStorage.setItem(
-        'tonnetz-roll.settings',
-        JSON.stringify({
-          version: 0,
-          preferences: appPreferences,
-          mouse: mousePreferences,
-        }),
-      );
-    },
-    { appPreferences: preferences, mousePreferences: mouse },
-  );
-}
-
-export async function expectSavedMousePreferencesAccepted(
-  page: Page,
-): Promise<void> {
-  await expect(page.locator('.notice--warning')).toHaveCount(0);
 }

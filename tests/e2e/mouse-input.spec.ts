@@ -1,13 +1,14 @@
 import { expect, test } from '@playwright/test';
 import { createDefaultAppConfig } from '../../src/composition/defaults';
+import {
+  installSavedSettings,
+  expectSavedSettingsAccepted,
+} from './saved-settings';
 import type {
   MousePreferences,
   PointerBinding,
 } from '../../src/application/config';
-import {
-  expectSavedMousePreferencesAccepted,
-  installSavedMousePreferences,
-} from './mouse-preferences';
+
 import {
   mapPointerContext,
   withoutPointerContext,
@@ -34,7 +35,7 @@ const noteBodyBindings = (['left', 'middle', 'right'] as const).flatMap(
 );
 
 test.afterEach(async ({ page }) => {
-  await expectSavedMousePreferencesAccepted(page);
+  await expectSavedSettingsAccepted(page);
 });
 
 function sameBindingKey(left: PointerBinding, right: PointerBinding): boolean {
@@ -80,18 +81,17 @@ async function installMousePreferences(
         : binding,
     );
   }
-  await installSavedMousePreferences(
-    page,
-    {
+  await installSavedSettings(page, {
+    preferences: {
       ...createDefaultAppConfig().preferences,
       velocityLaneVisible: showVelocityLane,
     },
-    {
+    mouse: {
       ...mouse,
       bindings,
       editing: { ...mouse.editing, ...editing },
     },
-  );
+  });
 }
 
 test('uses the configured fixed length for a piano-roll click', async ({
@@ -210,13 +210,12 @@ test('does not delete a note on Alt double-click with the default exact binding'
   page,
 }) => {
   const defaults = createDefaultAppConfig();
-  await installSavedMousePreferences(
-    page,
-    defaults.preferences,
-    defaults.mouse,
-  );
+  await installSavedSettings(page, {
+    preferences: defaults.preferences,
+    mouse: defaults.mouse,
+  });
   await page.goto('/');
-  await expectSavedMousePreferencesAccepted(page);
+  await expectSavedSettingsAccepted(page);
 
   const roll = await page.getByTestId('piano-roll-area').boundingBox();
   const row = await page.locator('.piano-row[data-midi="48"]').boundingBox();
@@ -255,12 +254,15 @@ test('deletes a note on Alt double-click when exact is disabled', async ({
       action: binding.action,
     };
   });
-  await installSavedMousePreferences(page, defaults.preferences, {
-    ...defaults.mouse,
-    bindings,
+  await installSavedSettings(page, {
+    preferences: defaults.preferences,
+    mouse: {
+      ...defaults.mouse,
+      bindings,
+    },
   });
   await page.goto('/');
-  await expectSavedMousePreferencesAccepted(page);
+  await expectSavedSettingsAccepted(page);
 
   const roll = await page.getByTestId('piano-roll-area').boundingBox();
   const row = await page.locator('.piano-row[data-midi="48"]').boundingBox();
