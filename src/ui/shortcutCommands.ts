@@ -1,4 +1,4 @@
-import type { ShortcutCommand } from '../application/interaction';
+import type { ShortcutCommand } from '../application/config';
 
 export const SHORTCUT_COMMANDS: Readonly<
   Record<ShortcutCommand, Readonly<{ label: string; repeat: boolean }>>

@@ -80,13 +80,15 @@ export {
 export {
   normalizePointerBindings,
   normalizeGestureModifierBindings,
-  resolvePointerBinding,
-  resolveGestureOptions,
   isAllowedPointerBinding,
   isAllowedGestureModifierBinding,
-  inspectMouseBindings,
   pointerBindingKeys,
+} from './mouse-binding-rules';
+export {
+  resolvePointerBinding,
+  resolveGestureOptions,
 } from './mouse-resolution';
+export { inspectMouseBindings } from './mouse-inspection';
 export type {
   PointerBindingInput,
   PointerInputTrigger,
@@ -95,9 +97,11 @@ export type {
   PointerModifiers,
   GestureOptionInput,
   GestureOptions,
+} from './mouse-resolution';
+export type {
   MouseBindingConflict,
   MouseBindingInspection,
-} from './mouse-resolution';
+} from './mouse-inspection';
 export { resolveAppearanceProfile } from './appearance';
 export { resolveAppearance } from './appearance-resolve';
 export { expandPitchClassPreset } from './appearance-presets';

@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef } from 'react';
 import { resolveShortcut } from '../application/interaction';
-import type { EditorIntent, Keymap } from '../application/interaction';
+import type { EditorIntent } from '../application/interaction';
 import { normalizeBindingKey } from '../application/config';
+import type { Keymap } from '../application/config';
 import type { KeyChord, ShortcutCommand } from '../application/config';
 import { SHORTCUT_COMMANDS } from './shortcutCommands';
 

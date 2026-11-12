@@ -21,16 +21,144 @@ import type {
   PointerEditingPreferences,
 } from './config';
 import { normalizeKeyChord, sameKeyChord } from './key-chord';
+import { deepFreeze } from './deep-freeze';
 import {
   mouseBindingsSchema,
   mousePatchSchema,
   mouseSchema,
 } from './mouse-schema';
+import { inspectMouseBindings } from './mouse-inspection';
 import {
-  inspectMouseBindings,
   normalizeGestureModifierBindings,
   normalizePointerBindings,
-} from './mouse-resolution';
+} from './mouse-binding-rules';
+
+function mouseBindingsFrom(
+  defaults: MousePreferences,
+  input: Readonly<Record<string, unknown>>,
+  diagnostics: ConfigIssue[],
+): Pick<MousePreferences, 'bindings' | 'gestureModifiers'> {
+  const rawBindings = {
+    bindings: 'bindings' in input ? input.bindings : defaults.bindings,
+    gestureModifiers:
+      'gestureModifiers' in input
+        ? input.gestureModifiers
+        : defaults.gestureModifiers,
+  };
+  const parsedBindings = mouseBindingsSchema.safeParse(rawBindings);
+  if (!parsedBindings.success) {
+    if ('bindings' in input || 'gestureModifiers' in input)
+      diagnostics.push(
+        issue(
+          'mouse.bindings',
+          'InvalidValue',
+          '割当または補助割当が不正です。',
+        ),
+      );
+    return {
+      bindings: defaults.bindings,
+      gestureModifiers: defaults.gestureModifiers,
+    };
+  }
+
+  const bindings = normalizePointerBindings(
+    parsedBindings.data.bindings.map((binding) => ({
+      contexts: binding.contexts,
+      trigger: binding.trigger,
+      modifiers: binding.modifiers,
+      ...(binding.key === undefined ? {} : { key: binding.key }),
+      ...(binding.exact === true ? { exact: true } : {}),
+      action: binding.action,
+    })),
+  );
+  const gestureModifiers = normalizeGestureModifierBindings(
+    parsedBindings.data.gestureModifiers.map(({ key, ...binding }) => ({
+      ...binding,
+      ...(key === undefined ? {} : { key }),
+    })),
+  );
+  const inspection = inspectMouseBindings(bindings, gestureModifiers);
+  const conflict =
+    inspection.unsupportedBindings.length > 0 ||
+    inspection.unsupportedGestureModifiers.length > 0 ||
+    inspection.conflicts.length > 0;
+  let conflictDetail = 'binding';
+  if (inspection.unsupportedBindings.length > 0)
+    conflictDetail = 'trigger/action';
+  else if (inspection.unsupportedGestureModifiers.length > 0)
+    conflictDetail = 'gesture scope/effect';
+  else {
+    const firstConflict = inspection.conflicts[0];
+    if (firstConflict?.kind === 'start')
+      conflictDetail = `${firstConflict.context}:${firstConflict.trigger.kind}:${
+        (firstConflict.modifiers.ctrl ? 1 : 0) |
+        (firstConflict.modifiers.shift ? 2 : 0) |
+        (firstConflict.modifiers.alt ? 4 : 0) |
+        (firstConflict.modifiers.meta ? 8 : 0)
+      }`;
+    else if (firstConflict?.kind === 'click-double-click')
+      conflictDetail = `${firstConflict.context}:click/double-click:${
+        (firstConflict.modifiers.ctrl ? 1 : 0) |
+        (firstConflict.modifiers.shift ? 2 : 0) |
+        (firstConflict.modifiers.alt ? 4 : 0) |
+        (firstConflict.modifiers.meta ? 8 : 0)
+      }`;
+    else if (firstConflict?.kind === 'gesture')
+      conflictDetail = `${firstConflict.scope}:${
+        (firstConflict.modifiers.ctrl ? 1 : 0) |
+        (firstConflict.modifiers.shift ? 2 : 0) |
+        (firstConflict.modifiers.alt ? 4 : 0) |
+        (firstConflict.modifiers.meta ? 8 : 0)
+      }`;
+  }
+  if (conflict) {
+    diagnostics.push(
+      issue(
+        'mouse.bindings',
+        'ConflictingPointerBinding',
+        `割当が競合しています (${conflictDetail})。`,
+      ),
+    );
+    return {
+      bindings: defaults.bindings,
+      gestureModifiers: defaults.gestureModifiers,
+    };
+  }
+  return {
+    bindings: deepFreeze(bindings),
+    gestureModifiers: deepFreeze(gestureModifiers),
+  };
+}
+
+function editingFrom(
+  defaults: MousePreferences['editing'],
+  input: unknown,
+  diagnostics: ConfigIssue[],
+): PointerEditingPreferences {
+  const candidateEditing: Record<string, unknown> = { ...defaults };
+  if (input !== undefined && !isRecord(input))
+    diagnostics.push(
+      issue('mouse.editing', 'InvalidValue', '編集設定が不正です。'),
+    );
+  if (isRecord(input)) {
+    unknownKeys(input, Object.keys(defaults), 'mouse.editing', diagnostics);
+    for (const [key, value] of Object.entries(input)) {
+      if (!(key in defaults)) continue;
+      const validator =
+        mouseSchema.shape.editing.shape[key as keyof PointerEditingPreferences];
+      const parsed = validator.safeParse(value);
+      if (parsed.success) candidateEditing[key] = deepFreeze(parsed.data);
+      else
+        diagnostics.push(
+          issue(`mouse.editing.${key}`, 'InvalidValue', '編集設定が不正です。'),
+        );
+    }
+  }
+  const validEditing = mouseSchema.shape.editing.safeParse(candidateEditing);
+  return validEditing.success
+    ? (candidateEditing as PointerEditingPreferences)
+    : defaults;
+}
 
 function mouseFrom(
   defaults: MousePreferences,
@@ -48,146 +176,14 @@ function mouseFrom(
     'mouse',
     diagnostics,
   );
-  const freeze = <T>(value: T): T => {
-    if (value && typeof value === 'object' && !Object.isFrozen(value)) {
-      for (const child of Object.values(value)) freeze(child);
-      Object.freeze(value);
-    }
-    return value;
-  };
-  const rawBindings = {
-    bindings: 'bindings' in input ? input.bindings : defaults.bindings,
-    gestureModifiers:
-      'gestureModifiers' in input
-        ? input.gestureModifiers
-        : defaults.gestureModifiers,
-  };
-  const parsedBindings = mouseBindingsSchema.safeParse(rawBindings);
-  let bindings = defaults.bindings;
-  let gestureModifiers = defaults.gestureModifiers;
-  let useParsedBindings = parsedBindings.success;
-  if (parsedBindings.success) {
-    const candidateBindings = normalizePointerBindings(
-      parsedBindings.data.bindings.map((binding) => ({
-        contexts: binding.contexts,
-        trigger: binding.trigger,
-        modifiers: binding.modifiers,
-        ...(binding.key === undefined ? {} : { key: binding.key }),
-        ...(binding.exact === true ? { exact: true } : {}),
-        action: binding.action,
-      })),
-    );
-    const candidateModifiers = normalizeGestureModifierBindings(
-      parsedBindings.data.gestureModifiers.map(({ key, ...binding }) => ({
-        ...binding,
-        ...(key === undefined ? {} : { key }),
-      })),
-    );
-    const inspection = inspectMouseBindings(
-      candidateBindings,
-      candidateModifiers,
-    );
-    const conflict =
-      inspection.unsupportedBindings.length > 0 ||
-      inspection.unsupportedGestureModifiers.length > 0 ||
-      inspection.conflicts.length > 0;
-    let conflictDetail = 'binding';
-    if (inspection.unsupportedBindings.length > 0)
-      conflictDetail = 'trigger/action';
-    else if (inspection.unsupportedGestureModifiers.length > 0)
-      conflictDetail = 'gesture scope/effect';
-    else {
-      const firstConflict = inspection.conflicts[0];
-      if (firstConflict?.kind === 'start')
-        conflictDetail = `${firstConflict.context}:${firstConflict.trigger.kind}:${
-          (firstConflict.modifiers.ctrl ? 1 : 0) |
-          (firstConflict.modifiers.shift ? 2 : 0) |
-          (firstConflict.modifiers.alt ? 4 : 0) |
-          (firstConflict.modifiers.meta ? 8 : 0)
-        }`;
-      else if (firstConflict?.kind === 'click-double-click')
-        conflictDetail = `${firstConflict.context}:click/double-click:${
-          (firstConflict.modifiers.ctrl ? 1 : 0) |
-          (firstConflict.modifiers.shift ? 2 : 0) |
-          (firstConflict.modifiers.alt ? 4 : 0) |
-          (firstConflict.modifiers.meta ? 8 : 0)
-        }`;
-      else if (firstConflict?.kind === 'gesture')
-        conflictDetail = `${firstConflict.scope}:${
-          (firstConflict.modifiers.ctrl ? 1 : 0) |
-          (firstConflict.modifiers.shift ? 2 : 0) |
-          (firstConflict.modifiers.alt ? 4 : 0) |
-          (firstConflict.modifiers.meta ? 8 : 0)
-        }`;
-    }
-    if (conflict) {
-      useParsedBindings = false;
-      diagnostics.push(
-        issue(
-          'mouse.bindings',
-          'ConflictingPointerBinding',
-          `割当が競合しています (${conflictDetail})。`,
-        ),
-      );
-    } else {
-      bindings = freeze(candidateBindings);
-      gestureModifiers = freeze(candidateModifiers);
-    }
-  } else if ('bindings' in input || 'gestureModifiers' in input) {
-    diagnostics.push(
-      issue('mouse.bindings', 'InvalidValue', '割当または補助割当が不正です。'),
-    );
-  }
-  const candidateEditing: Record<string, unknown> = { ...defaults.editing };
-  if (input.editing !== undefined && !isRecord(input.editing))
-    diagnostics.push(
-      issue('mouse.editing', 'InvalidValue', '編集設定が不正です。'),
-    );
-  if (isRecord(input.editing)) {
-    unknownKeys(
-      input.editing,
-      Object.keys(defaults.editing),
-      'mouse.editing',
-      diagnostics,
-    );
-    for (const [key, value] of Object.entries(input.editing)) {
-      if (!(key in defaults.editing)) continue;
-      const validator =
-        mouseSchema.shape.editing.shape[key as keyof PointerEditingPreferences];
-      const parsed = validator.safeParse(value);
-      if (parsed.success) candidateEditing[key] = freeze(parsed.data);
-      else
-        diagnostics.push(
-          issue(`mouse.editing.${key}`, 'InvalidValue', '編集設定が不正です。'),
-        );
-    }
-  }
-  const candidateNavigation = navigationFrom(
+  const bindings = mouseBindingsFrom(defaults, input, diagnostics);
+  const editing = editingFrom(defaults.editing, input.editing, diagnostics);
+  const navigation = navigationFrom(
     defaults.navigation,
     input.navigation,
     diagnostics,
   );
-  const validEditing = mouseSchema.shape.editing.safeParse(candidateEditing);
-  const result = mouseSchema.safeParse({
-    bindings,
-    gestureModifiers,
-    editing: validEditing.success ? candidateEditing : defaults.editing,
-    navigation: candidateNavigation,
-  });
-  if (!result.success) return defaults;
-  const resultGestureModifiers = result.data.gestureModifiers.map(
-    ({ key, ...binding }) => ({
-      ...binding,
-      ...(key === undefined ? {} : { key }),
-    }),
-  );
-  return freeze({
-    ...result.data,
-    bindings: useParsedBindings ? bindings : defaults.bindings,
-    gestureModifiers: useParsedBindings
-      ? resultGestureModifiers
-      : defaults.gestureModifiers,
-  });
+  return deepFreeze({ ...defaults, ...bindings, editing, navigation });
 }
 
 function mergeMouseNavigation(
@@ -371,15 +367,7 @@ function navigationFrom(
       result.autoScroll = Object.freeze(next);
     }
   }
-  return freezeNavigation(result) as MousePreferences['navigation'];
-}
-
-function freezeNavigation<T>(value: T): T {
-  if (value && typeof value === 'object' && !Object.isFrozen(value)) {
-    for (const child of Object.values(value)) freezeNavigation(child);
-    Object.freeze(value);
-  }
-  return value;
+  return deepFreeze(result) as MousePreferences['navigation'];
 }
 
 function sameValue(left: unknown, right: unknown): boolean {

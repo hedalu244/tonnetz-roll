@@ -70,11 +70,13 @@ export function normalizeKeyChord(
 export function sameKeyChord(left: KeyChord, right: KeyChord): boolean {
   const normalizedLeft = normalizeKeyChord(left);
   const normalizedRight = normalizeKeyChord(right);
+  if (!normalizedLeft.ok || !normalizedRight.ok) return false;
+  const leftKey = normalizeBindingKey(normalizedLeft.value.key);
+  const rightKey = normalizeBindingKey(normalizedRight.value.key);
   return (
-    normalizedLeft.ok &&
-    normalizedRight.ok &&
-    normalizedLeft.value.key.toLowerCase() ===
-      normalizedRight.value.key.toLowerCase() &&
+    leftKey.ok &&
+    rightKey.ok &&
+    leftKey.value === rightKey.value &&
     normalizedLeft.value.ctrl === normalizedRight.value.ctrl &&
     normalizedLeft.value.shift === normalizedRight.value.shift &&
     normalizedLeft.value.alt === normalizedRight.value.alt &&

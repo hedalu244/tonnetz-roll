@@ -75,14 +75,3 @@ export type {
   NoteOverlapPlan,
   NoteOverlapPolicy,
 } from './note-overlap';
-export type { KeyChord, Keymap, ShortcutCommand } from '../config';
-export { resolvePointerBinding, resolveGestureOptions } from '../config';
-export type {
-  PointerBindingInput,
-  PointerInputTrigger,
-  PointerBindingError,
-  ResolvedPointerBinding,
-  PointerModifiers,
-  GestureOptionInput,
-  GestureOptions,
-} from '../config';

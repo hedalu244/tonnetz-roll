@@ -1,9 +1,9 @@
 import { describe, expect, test } from 'vitest';
 import {
   resolveShortcut,
-  type KeyChord,
   type ShortcutContext,
 } from '../../src/application/interaction';
+import type { KeyChord } from '../../src/application/config';
 import { createDefaultKeymap } from '../../src/composition/defaults';
 import { deepFreeze } from '../fixtures/project';
 

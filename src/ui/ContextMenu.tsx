@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import type { EditorIntent, ShortcutCommand } from '../application/interaction';
+import type { EditorIntent } from '../application/interaction';
+import type { ShortcutCommand } from '../application/config';
 
 export type ContextMenuProps = Readonly<{
   position: Readonly<{ x: number; y: number }>;
