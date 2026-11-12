@@ -836,6 +836,17 @@ test('key bindings stay distinct, readable, and operable at desktop and narrow w
         Array.from(row.querySelectorAll('.key-binding-chord button')),
       );
       const bindingsToCheck = [shortBinding, longBinding];
+      const commandFonts = rows.map(
+        (row) => getComputedStyle(row.querySelector('strong')!).fontSize,
+      );
+      const keyFonts = bindingsToCheck.map(
+        (binding) => getComputedStyle(binding.querySelector('kbd')!).fontSize,
+      );
+      const rowButtonFonts = rows.flatMap((row) =>
+        Array.from(row.querySelectorAll('button')).map(
+          (button) => getComputedStyle(button).fontSize,
+        ),
+      );
       const keys = bindingsToCheck.map((binding) =>
         rect(binding.querySelector('kbd')!),
       );
@@ -848,10 +859,16 @@ test('key bindings stay distinct, readable, and operable at desktop and narrow w
       );
       return {
         labels: rows.map((row) => textRect(row.querySelector('strong')!)),
+        commandFonts,
+        keyFonts,
+        rowButtonFonts,
         bindings: bindingsToCheck.map(rect),
         shortAssignments,
         groups,
         keys,
+        actionEnds: rows.map((row) =>
+          rect(row.querySelector('.key-binding-actions button:last-child')!),
+        ),
         replace,
         remove: buttons.map((items) => rect(items[1]!)),
         actions: rows.map((row) =>
@@ -861,12 +878,18 @@ test('key bindings stay distinct, readable, and operable at desktop and narrow w
         listScrollWidth: element.scrollWidth,
         appearance: bindingsToCheck.map((binding) => ({
           fontSize: getComputedStyle(binding.querySelector('kbd')!).fontSize,
-          bodyFontSize: getComputedStyle(element).fontSize,
+          bodyFontSize: getComputedStyle(binding.closest('.key-binding-row')!)
+            .fontSize,
           background: getComputedStyle(binding).backgroundColor,
           radius: getComputedStyle(binding).borderRadius,
         })),
       };
     });
+    expect(layout.commandFonts).toEqual(['13px', '13px']);
+    expect(layout.keyFonts).toEqual(['13px', '13px']);
+    expect(layout.rowButtonFonts.every((fontSize) => fontSize === '13px')).toBe(
+      true,
+    );
     expect(layout.shortAssignments[1]!.y).toBeGreaterThanOrEqual(
       layout.shortAssignments[0]!.bottom,
     );
@@ -895,6 +918,9 @@ test('key bindings stay distinct, readable, and operable at desktop and narrow w
       expect(layout.actions[0]!.y - layout.groups[0]!.bottom).toBeGreaterThan(
         layout.shortAssignments[1]!.y - layout.shortAssignments[0]!.bottom,
       );
+      expect(
+        layout.labels[1]!.y - layout.actionEnds[0]!.bottom,
+      ).toBeGreaterThan(layout.keys[0]!.y - layout.labels[0]!.bottom);
     }
     expect(layout.listScrollWidth).toBeLessThanOrEqual(layout.listWidth);
     expect(

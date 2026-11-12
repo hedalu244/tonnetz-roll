@@ -587,6 +587,21 @@ test('captures page and child dialog layouts at desktop and narrow widths', asyn
     { width: 720, height: 900 },
     { width: 480, height: 1100 },
   ] as const;
+  const screenshotChord = {
+    key: 's',
+    ctrl: true,
+    shift: false,
+    alt: false,
+    meta: false,
+  };
+  await installSavedSettings(page, defaults.mouse, {
+    ...defaults.keymap,
+    'save-project': [],
+    'toggle-snap': [
+      { key: 'x', ctrl: false, shift: false, alt: false, meta: false },
+    ],
+    'save-project-as': [screenshotChord],
+  });
   for (const { width, height } of viewports) {
     await page.setViewportSize({ width, height });
     await page.goto('/');
@@ -606,29 +621,121 @@ test('captures page and child dialog layouts at desktop and narrow widths', asyn
     }
 
     const childPositions: number[] = [];
-    const captureChild = async (child: Locator, filename: string) => {
+    const captureChild = async (
+      child: Locator,
+      filename: string,
+      trackPosition = true,
+    ) => {
       await expect(child).toBeVisible();
       const bounds = await child.boundingBox();
       if (bounds === null) throw new Error('子ダイアログの位置がありません。');
       await page.screenshot({ path: `test-results/${filename}-${width}.png` });
-      if (width !== 720) childPositions.push(bounds.y);
+      if (trackPosition && width !== 720) childPositions.push(bounds.y);
+      return child.evaluate((element) => {
+        const style = getComputedStyle(element);
+        const heading = element.querySelector('h2');
+        const button = element.querySelector(
+          '.operation-settings-child-actions button',
+        );
+        if (!button) throw new Error('子ダイアログの内容がありません。');
+        const buttonStyle = getComputedStyle(button);
+        return {
+          padding: style.padding,
+          border: style.border,
+          borderRadius: style.borderRadius,
+          fontSize: style.fontSize,
+          headingFontSize: heading ? getComputedStyle(heading).fontSize : null,
+          buttonMinHeight: buttonStyle.minHeight,
+          buttonPadding: buttonStyle.padding,
+          buttonFontSize: buttonStyle.fontSize,
+        };
+      });
     };
     const keyPanel = dialog.getByRole('tabpanel', { name: 'キー割当' });
     await dialog.getByRole('tab', { name: 'キー割当' }).click();
+    const buttonSize = async (button: Locator) =>
+      button.evaluate((element) => {
+        const style = getComputedStyle(element);
+        return {
+          minHeight: style.minHeight,
+          padding: style.padding,
+          fontSize: style.fontSize,
+        };
+      });
+    const keyButtonSize = await buttonSize(
+      keyPanel.locator('.key-binding-row button').first(),
+    );
+    expect(keyButtonSize).toEqual({
+      minHeight: '22px',
+      padding: '2px 4px',
+      fontSize: '13px',
+    });
+    expect(
+      await buttonSize(
+        dialog.locator('.mouse-binding-press-group > button').first(),
+      ),
+    ).toEqual(keyButtonSize);
     await keyPanel
       .locator('[data-command="toggle-snap"]')
       .getByRole('button', { name: '追加' })
       .click();
     const input = page.getByRole('dialog', { name: 'キー入力' });
-    await captureChild(input, 'capture');
+    const childStyle = await captureChild(input, 'capture-add-empty');
+    expect(childStyle).toMatchObject({
+      padding: '14px',
+      fontSize: '13px',
+      headingFontSize: '18px',
+      buttonMinHeight: '22px',
+      buttonPadding: '2px 4px',
+      buttonFontSize: '13px',
+    });
+    await page.keyboard.press('Control+s');
+    await expect(input.getByText(/次の割当と競合します/)).toBeVisible();
+    expect(await captureChild(input, 'capture-add-conflict', false)).toEqual(
+      childStyle,
+    );
     await input.getByRole('button', { name: 'キャンセル' }).click();
+    await keyPanel
+      .locator('[data-command="toggle-snap"]')
+      .getByRole('button', { name: /置換/ })
+      .click();
+    const replacement = page.getByRole('dialog', { name: 'キー入力' });
+    expect(
+      await captureChild(replacement, 'capture-replace-empty', false),
+    ).toEqual(childStyle);
+    await page.keyboard.press('q');
+    await expect(replacement.getByRole('status').locator('kbd')).toHaveText(
+      'Q',
+    );
+    expect(
+      await captureChild(replacement, 'capture-replace-candidate', false),
+    ).toEqual(childStyle);
+    await replacement.getByRole('button', { name: 'キャンセル' }).click();
+
+    await keyPanel
+      .locator('[data-command="save-project"]')
+      .getByRole('button', { name: '既定に戻す' })
+      .click();
+    const defaultKeyConflict = page.getByRole('dialog', {
+      name: '既定キーの競合',
+    });
+    await expect(defaultKeyConflict).toBeVisible();
+    expect(
+      await captureChild(defaultKeyConflict, 'default-key-conflict', false),
+    ).toEqual({ ...childStyle, headingFontSize: null });
+    await defaultKeyConflict
+      .getByRole('button', { name: 'キャンセル' })
+      .click();
+
     await keyPanel
       .getByRole('button', { name: 'キー割当を既定に戻す' })
       .click();
     const keyRestore = page.getByRole('dialog', {
       name: 'キー割当を既定に戻す',
     });
-    await captureChild(keyRestore, 'restore');
+    expect(await captureChild(keyRestore, 'restore-confirm')).toEqual(
+      childStyle,
+    );
     await keyRestore.getByRole('button', { name: 'キャンセル' }).click();
 
     await dialog.getByRole('tab', { name: 'マウス割当' }).click();
@@ -637,7 +744,7 @@ test('captures page and child dialog layouts at desktop and narrow widths', asyn
       .getByRole('button', { name: '開始割当に操作を追加' })
       .click();
     const assignment = page.getByRole('dialog', { name: '操作を追加' });
-    await captureChild(assignment, 'assignment');
+    expect(await captureChild(assignment, 'assignment')).toEqual(childStyle);
     await assignment.getByRole('button', { name: 'キャンセル' }).click();
 
     if (width !== 720) {
@@ -1401,6 +1508,9 @@ test('keeps operation settings text at least 12px and fits the mouse binding pag
   };
 
   await expectReadableText(dialog);
+  await dialog.getByRole('tab', { name: 'キー割当' }).click();
+  await expectReadableText(dialog.getByRole('tabpanel', { name: 'キー割当' }));
+  await dialog.getByRole('tab', { name: 'マウス割当' }).click();
   await expectBindingCellsFit();
   for (const width of [720, 480]) {
     await page.setViewportSize({ width, height: 900 });

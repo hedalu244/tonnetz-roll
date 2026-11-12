@@ -276,7 +276,7 @@ dialog h2 {
 }
 
 .key-binding-list {
-  margin: 14px 0;
+  margin: 0 0 calc(var(--space-control) + var(--space-control-micro));
 }
 .mouse-binding-list {
   margin: var(--space-control) 0;
@@ -598,7 +598,7 @@ dialog h2 {
   grid-template-columns: minmax(130px, auto) minmax(0, 1fr) auto;
   align-items: center;
   gap: var(--space-control-tight);
-  padding: var(--space-control-micro) 4px;
+  padding: var(--space-control-tight) 4px var(--space-control-micro);
   font-size: var(--type-control-label);
   border-bottom: 1px solid var(--color-grid-line);
 }
@@ -783,8 +783,9 @@ dialog h2 {
     auto;
   align-items: center;
   gap: 8px 14px;
-  padding: 10px 4px;
+  padding: var(--space-control-micro) 4px;
   border-bottom: 1px solid var(--color-grid-line);
+  font-size: var(--type-control-label);
 }
 .key-binding-row > strong {
   min-width: 0;
@@ -792,14 +793,14 @@ dialog h2 {
 .key-binding-chords {
   display: grid;
   min-width: 0;
-  gap: 6px;
+  gap: var(--space-control-micro);
 }
 .key-binding-chord {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto auto;
   align-items: center;
   min-width: 0;
-  gap: 6px;
+  gap: var(--space-control-micro);
 }
 .key-binding-chord kbd {
   min-width: 0;
@@ -818,21 +819,14 @@ dialog h2 {
   flex-wrap: wrap;
   justify-content: flex-end;
 }
-.key-bindings-page button {
-  min-height: 28px;
-  padding: 4px 8px;
-}
-.key-binding-capture {
-  padding: 12px;
-  border: 1px solid var(--color-head);
-  border-radius: 8px;
-}
-.key-binding-capture h2 {
-  margin: 0 0 12px;
-  font-size: 1rem;
+.key-binding-row button,
+.key-bindings-page > button {
+  min-height: 22px;
+  padding: var(--space-control-micro) calc(2 * var(--space-control-micro));
+  font-size: var(--type-control-label);
 }
 .key-binding-capture-original {
-  margin-bottom: 6px;
+  margin-bottom: var(--space-control-micro);
 }
 .key-binding-capture-candidate-row {
   display: flex;
@@ -846,8 +840,12 @@ dialog h2 {
   width: min(520px, calc(100vw - 32px));
   max-height: 85vh;
   overflow: auto;
+  padding: calc(var(--space-control-group) + var(--space-control-micro));
   background: var(--color-background);
+  border: 1px solid var(--color-grid-line);
+  border-radius: 8px;
   margin: max(16px, 6vh) auto auto;
+  font-size: var(--type-control-label);
 }
 .operation-settings-child-dialog kbd {
   font: inherit;
@@ -856,6 +854,10 @@ dialog h2 {
 .operation-settings-child-dialog h2 {
   overflow-wrap: anywhere;
 }
+.operation-settings-child-dialog h2 {
+  margin: 0 0 var(--space-control);
+  font-size: 18px;
+}
 .key-binding-capture-conflict-message {
   color: var(--color-warning);
 }
@@ -863,20 +865,25 @@ dialog h2 {
   display: flex;
   flex-wrap: wrap;
   justify-content: flex-end;
-  gap: 8px;
-  padding-top: 12px;
+  gap: var(--space-control-tight);
+  padding-top: var(--space-control);
+}
+.operation-settings-child-actions button {
+  min-height: 22px;
+  padding: var(--space-control-micro) calc(2 * var(--space-control-micro));
+  font-size: var(--type-control-label);
 }
 
 @media (max-width: 760px) {
   .key-binding-row {
     grid-template-columns: minmax(0, 1fr);
-    row-gap: 10px;
+    row-gap: var(--space-control-micro);
   }
   .key-binding-chords {
     width: min(100%, 300px);
   }
   .key-binding-actions {
-    margin-top: 4px;
+    margin-top: calc(2 * var(--space-control-micro));
     grid-column: auto;
     justify-content: flex-start;
   }
@@ -1176,21 +1183,11 @@ dialog h2 {
   --operation-settings-label-width: 7em;
   width: min(1120px, calc(100vw - 32px));
   max-width: min(1120px, calc(100vw - 32px));
-  padding: calc(var(--space-control-group) + var(--space-control-micro));
-}
-
-.mouse-binding-child-dialog h2 {
-  margin: 0 0 var(--space-control);
 }
 
 .mouse-binding-child-dialog .mouse-binding-subsection-title {
   margin: 0;
   font-size: 15px;
-}
-
-.mouse-binding-child-dialog .operation-settings-child-actions {
-  gap: var(--space-control-tight);
-  padding-top: var(--space-control);
 }
 
 .mouse-binding-original {
@@ -1412,15 +1409,6 @@ dialog h2 {
   flex: none;
   padding-top: var(--space-control);
   border-top: 1px solid var(--color-grid-line);
-}
-
-.operation-settings-confirm-dialog {
-  padding: 18px;
-}
-
-.operation-settings-confirm-dialog p,
-.operation-settings-confirm-dialog h2 {
-  overflow-wrap: anywhere;
 }
 
 @media (max-width: 760px) {
