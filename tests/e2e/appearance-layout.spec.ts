@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { openOperationSettings } from './operation-settings';
 
 test('shares button states and preserves the color swatch', async ({
   page,
@@ -32,8 +33,7 @@ test('shares button states and preserves the color swatch', async ({
   expect(pressedState.outline).toBe('none');
   expect(pressedState.focusVisible).toBe(false);
 
-  await page.getByTestId('keymap-open').click();
-  const keymap = page.getByRole('dialog', { name: 'キーマップ設定' });
+  const keymap = await openOperationSettings(page, 'キー割当');
   const action = keymap
     .locator('[data-command="toggle-snap"] .keymap-actions button')
     .first();

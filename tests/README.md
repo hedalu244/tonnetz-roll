@@ -27,7 +27,7 @@
 | `npm run test:e2e:appearance` | appearance, appearance-layout, appearance-mixing, keyboard-appearance, glow                             |
 | `npm run test:e2e:editing`    | indirect-input, note-edit, selection, navigation, scale, tracks, layout, mouse-input, mouse-integration |
 | `npm run test:e2e:playback`   | playback, step-input                                                                                    |
-| `npm run test:e2e:files`      | project-file, midi-analysis, settings, mouse-settings, smoke                                            |
+| `npm run test:e2e:files`      | project-file, midi-analysis, settings, key-bindings, mouse-bindings, operation-settings, smoke          |
 
 ## master へ送る前
 

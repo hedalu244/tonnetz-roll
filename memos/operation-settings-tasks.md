@@ -17,7 +17,7 @@
 
 | ID | タスク | 状態 | レビュー・検査・コミット |
 | --- | --- | --- | --- |
-| OS1 | テストの再編 | 未着手 | |
+| OS1 | テストの再編 | 完了 | 新しいLunaセッション。修正なし。主担当が試験名ごとに本体を比べ、再編の前後で試験名268件と `expect` 2259件が同じで、本体の差が開く手順の置き換え(`openOperationSettings`)と `installSettings` の改名だけであることを確かめた。開く手順を残したのは、ツールバーのボタンへのフォーカスの戻り・ジェスチャ中に開かないこと・開いた直後のタブを確かめる5件。主担当の検査はtypecheck・lint、関連E2E 104件中102件が通過。落ちた `mouse-integration.spec.ts` の `suspends playback follow while moving a note and resumes after one undo` は、本体も製品コードも変わっておらず、単独・逐次の4回は通り、4並列では4回とも落ちた。Undo後のノートの画面上のxを元と比べるので、負荷で再生が進んで追従のページ送りが起きると485pxずれる。`keeps input pitch and all three pitch areas aligned during vertical auto-scroll` も並列でだけ落ちる |
 | OS2 | 1つのダイアログへの統合 | 未着手 | |
 | OS3 | キー割当のページの文字と余白・子モーダルの見た目 | 未着手 | |
 

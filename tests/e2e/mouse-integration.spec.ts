@@ -9,6 +9,7 @@ import {
   expectSavedMousePreferencesAccepted,
   installSavedMousePreferences,
 } from './mouse-preferences';
+import { openOperationSettings } from './operation-settings';
 
 const SURFACE_TABLE = 'ピアノロール・鍵盤・トネッツ図の開始割当';
 
@@ -224,8 +225,7 @@ test('applies mouse dialog settings to editing and keeps them after reload', asy
   page,
 }) => {
   await page.goto('/');
-  await page.getByTestId('mouse-settings-open').click();
-  const dialog = page.getByRole('dialog', { name: 'マウス操作' });
+  const dialog = await openOperationSettings(page, 'マウス割当');
   await dialog.getByRole('button', { name: '開始割当に操作を追加' }).click();
   const candidate = page.getByRole('dialog', { name: '操作を追加' });
   await candidate.getByLabel('操作').selectOption({ label: 'パン（時間）' });
@@ -300,9 +300,7 @@ test('applies mouse dialog settings to editing and keeps them after reload', asy
 
   await page.reload();
   await expectSavedMousePreferencesAccepted(page);
-  await page.getByTestId('mouse-settings-open').click();
-  const restored = page.getByRole('dialog', { name: 'マウス操作' });
-  await restored.getByRole('tab', { name: '編集動作' }).click();
+  const restored = await openOperationSettings(page, '編集動作');
   await expect(
     restored.getByLabel('クリックの長さ', { exact: true }),
   ).toHaveValue('remember');
@@ -340,8 +338,7 @@ test('edits selection onto the keyboard after resolving its click conflict', asy
   await page.goto('/');
   await openMidi(page, 'keyboard-selection.mid', overlapMidi());
   await expect(page.locator('.piano-note[data-midi="60"]')).toHaveCount(2);
-  await page.getByTestId('mouse-settings-open').click();
-  const dialog = page.getByRole('dialog', { name: 'マウス操作' });
+  const dialog = await openOperationSettings(page, 'マウス割当');
   const initial = await page.evaluate(() =>
     localStorage.getItem('tonnetz-roll.settings'),
   );
@@ -442,8 +439,7 @@ test('moves the view and zoom by the edited places with real drag gestures', asy
 }) => {
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.goto('/');
-  await page.getByTestId('mouse-settings-open').click();
-  let dialog = page.getByRole('dialog', { name: 'マウス操作' });
+  let dialog = await openOperationSettings(page, 'マウス割当');
   const panRows = dialog
     .getByRole('table', { name: SURFACE_TABLE })
     .locator('tbody')
@@ -581,8 +577,7 @@ test('moves the view and zoom by the edited places with real drag gestures', asy
     })
     .toEqual({ timeMoved: true, pitchMoved: true });
 
-  await page.getByTestId('mouse-settings-open').click();
-  dialog = page.getByRole('dialog', { name: 'マウス操作' });
+  dialog = await openOperationSettings(page, 'マウス割当');
   const shiftedPanRows = dialog
     .getByRole('table', { name: SURFACE_TABLE })
     .locator('tbody')
@@ -651,8 +646,7 @@ test('moves the view and zoom by the edited places with real drag gestures', asy
     .poll(async () => (await viewport()).time)
     .not.toBe(beforeNoteDrag.time);
 
-  await page.getByTestId('mouse-settings-open').click();
-  dialog = page.getByRole('dialog', { name: 'マウス操作' });
+  dialog = await openOperationSettings(page, 'マウス割当');
   await dialog.getByRole('button', { name: '開始割当に操作を追加' }).click();
   editor = page.getByRole('dialog', { name: '操作を追加' });
   await editor.getByLabel('操作').selectOption({ label: 'ズーム（時間）' });
@@ -852,9 +846,7 @@ test('cancels overlap movement and replaces only the overlapped note without shi
   await expect(page.locator('.piano-preview')).toHaveCount(0);
   expect(await readNoteStates(page)).toEqual(original);
 
-  await page.getByTestId('mouse-settings-open').click();
-  const dialog = page.getByRole('dialog', { name: 'マウス操作' });
-  await dialog.getByRole('tab', { name: '編集動作' }).click();
+  const dialog = await openOperationSettings(page, '編集動作');
   await dialog
     .getByLabel('重なりの補正', { exact: true })
     .selectOption('replace-existing');
@@ -899,8 +891,7 @@ test('keeps editing assignments behind dialogs and text inputs', async ({
   if (roll === null || row === null)
     throw new Error('ダイアログ背面の操作位置を取得できません。');
   const beforePitchScroll = await pitchScrollbar.getAttribute('aria-valuenow');
-  await page.getByTestId('mouse-settings-open').click();
-  const dialog = page.getByRole('dialog', { name: 'マウス操作' });
+  const dialog = await openOperationSettings(page, 'マウス割当');
 
   await page.mouse.move(roll.x + roll.width / 2, row.y + row.height / 2);
   await page.mouse.wheel(0, 80);
@@ -1015,8 +1006,7 @@ test('applies temporary snap off only to selected move and input scopes', async 
   page,
 }) => {
   await page.goto('/');
-  await page.getByTestId('mouse-settings-open').click();
-  const dialog = page.getByRole('dialog', { name: 'マウス操作' });
+  const dialog = await openOperationSettings(page, 'マウス割当');
   await dialog
     .getByRole('table', { name: 'ノートの操作の補助割当' })
     .getByRole('button', { name: '一時スナップ: OFFのAltを編集' })
@@ -1116,8 +1106,7 @@ test('requires Shift with Alt to turn snap off during note input', async ({
   page,
 }) => {
   await page.goto('/');
-  await page.getByTestId('mouse-settings-open').click();
-  const dialog = page.getByRole('dialog', { name: 'マウス操作' });
+  const dialog = await openOperationSettings(page, 'マウス割当');
   await dialog
     .getByRole('table', { name: 'ノートの操作の補助割当' })
     .getByRole('button', { name: '一時スナップ: OFFのAltを編集' })

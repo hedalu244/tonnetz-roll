@@ -26,7 +26,7 @@
     "test:e2e:appearance": "playwright test tests/e2e/appearance.spec.ts tests/e2e/appearance-layout.spec.ts tests/e2e/appearance-mixing.spec.ts tests/e2e/keyboard-appearance.spec.ts tests/e2e/glow.spec.ts",
     "test:e2e:editing": "playwright test tests/e2e/indirect-input.spec.ts tests/e2e/note-edit.spec.ts tests/e2e/selection.spec.ts tests/e2e/navigation.spec.ts tests/e2e/scale.spec.ts tests/e2e/tracks.spec.ts tests/e2e/layout.spec.ts tests/e2e/mouse-input.spec.ts tests/e2e/mouse-integration.spec.ts",
     "test:e2e:playback": "playwright test tests/e2e/playback.spec.ts tests/e2e/step-input.spec.ts",
-    "test:e2e:files": "playwright test tests/e2e/project-file.spec.ts tests/e2e/midi-analysis.spec.ts tests/e2e/settings.spec.ts tests/e2e/mouse-settings.spec.ts tests/e2e/smoke.spec.ts",
+    "test:e2e:files": "playwright test tests/e2e/project-file.spec.ts tests/e2e/midi-analysis.spec.ts tests/e2e/settings.spec.ts tests/e2e/key-bindings.spec.ts tests/e2e/mouse-bindings.spec.ts tests/e2e/operation-settings.spec.ts tests/e2e/smoke.spec.ts",
     "check": "npm run typecheck && npm run lint && npm run test:contracts && npm run test:properties && npm run build",
     "check:full": "npm run check && npm run test:e2e"
   },
