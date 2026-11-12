@@ -250,7 +250,7 @@ declare function pointerBindingKeys(
 ): readonly string[];
 ```
 
-**ほかのキー(2026-11-11の利用者の指示、MK1で実装済み):** 開始割当と補助割当は、修飾キーでないキーを1つまで `key` に持つ。`normalizeBindingKey` はキーマップと同じ規則でキーを検証し、[第8.7節](design.md#section-8-7)の正規形を返す。登録できないキーは `InvalidValue` とする。`PointerModifiers.keys` は押しているほかのキーで、解決は正規形で比べ、重複は1つとして扱う。正規化できない要素を含めば `InvalidPointerInput` とする。`ResolvedPointerBinding` は `consumedKeys: readonly string[]`(消費したほかのキーの正規形。同じ操作の候補が複数残れば和)を持ち、`GestureOptionInput` は省略可能な `consumedKeys` を受け取る。指定数は修飾キーの数に `key` の有無を足したもので、同じ指定数の異なる操作(効果)はShift・Ctrl・Meta・Alt・ほかのキーの順の強さで選ぶ。ほかのキーどうしは正規形のUTF-16の順で前のものを強いとする。完全一致の判定、補助の候補、`inspectMouseBindings` の修飾状態は、ほかのキーも修飾キーと同じく扱う。競合の `modifiers` は、その状態で押しているほかのキーを `keys` に持つ。`pointerBindingKeys` は開始割当と補助割当に現れるキーの正規形を、重複なく一定の順で返す。UIはこれをショートカットの保留に使う。
+**ほかのキー(2026-11-11の利用者の指示、MK1で実装済み):** 開始割当と補助割当は、修飾キーでないキーを1つまで `key` に持つ。`normalizeBindingKey` はキー割当と同じ規則でキーを検証し、[第8.7節](design.md#section-8-7)の正規形を返す。登録できないキーは `InvalidValue` とする。`PointerModifiers.keys` は押しているほかのキーで、解決は正規形で比べ、重複は1つとして扱う。正規化できない要素を含めば `InvalidPointerInput` とする。`ResolvedPointerBinding` は `consumedKeys: readonly string[]`(消費したほかのキーの正規形。同じ操作の候補が複数残れば和)を持ち、`GestureOptionInput` は省略可能な `consumedKeys` を受け取る。指定数は修飾キーの数に `key` の有無を足したもので、同じ指定数の異なる操作(効果)はShift・Ctrl・Meta・Alt・ほかのキーの順の強さで選ぶ。ほかのキーどうしは正規形のUTF-16の順で前のものを強いとする。完全一致の判定、補助の候補、`inspectMouseBindings` の修飾状態は、ほかのキーも修飾キーと同じく扱う。競合の `modifiers` は、その状態で押しているほかのキーを `keys` に持つ。`pointerBindingKeys` は開始割当と補助割当に現れるキーの正規形を、重複なく一定の順で返す。UIはこれをショートカットの保留に使う。
 
 `PointerBindingInput` は開始文脈・トリガー・4つの生の修飾キーと押しているほかのキー、wheelの場合は正規化済みの両deltaを持つ。`ResolvedPointerBinding` は操作、実際に採用したトリガー、消費した開始修飾キーを持ち、未割当はnullとなる。wheelの実行は採用したトリガーのsourceから入力成分を決め、Shift等のキー名から推測しない。`GestureOptionInput` はscope・生の修飾キー・消費済み集合・開始時の編集設定を持つ。`GestureOptions` は複製の有無、軸の方針、有効なスナップのON/OFF、選択演算を表す。未対応の入力は `InvalidPointerInput`、解決不能な競合は `ConflictingPointerBinding` とし、配列の順で選ばない。開始割当は入力の場所を `contexts` に含むときだけ候補になり、その後の比較は場所ごとに1行ずつ書いた割当と同じ結果になる。補助割当も入力のscopeを `scopes` に含むときだけ候補になる。指定数が同じで異なる操作(効果)に決まる候補は、Shift・Ctrl・Meta・Altの順に強いキーを含む修飾キーの組で選び、修飾キーの組まで同じ候補が異なる操作(効果)に決まるときだけ `ConflictingPointerBinding` とする。完全一致の割当が選ばれ、消費した修飾キーとその操作の補助割当の修飾キー以外のキーが押されていれば、修飾キーの少ない割当へ移らずnullを返す。補助割当の配列は、この補助キーを求めるためだけに使う(2026-11-10に第2引数を追加)。
 
@@ -518,17 +518,17 @@ declare function resolveAppearanceProfile(
 ): Result<AppearanceProfile, readonly ConfigIssue[]>;
 ```
 
-AppConfigは版、UserPreferences、AppearancePreferences、キーマップを持ち、P3B追加で `mouse: MousePreferences` を加える。起動は不正項目を既定へ補完して通知し、更新はパッチ全体を原子的に検証する。保存失敗でも現在の有効な設定で編集できる。配色はapplication/config、スケールの意味はcore/pitch・timelineに置き、配色の設定からProjectを変えない。
+AppConfigは版、UserPreferences、AppearancePreferences、キー割当を持ち、P3B追加で `mouse: MousePreferences` を加える。起動は不正項目を既定へ補完して通知し、更新はパッチ全体を原子的に検証する。保存失敗でも現在の有効な設定で編集できる。配色はapplication/config、スケールの意味はcore/pitch・timelineに置き、配色の設定からProjectを変えない。
 
 対象別の設定と計算順は[第8.4節](design.md#section-8-4)。`SurfaceStyleInput` はピッチクラスと所属、NoteStyleInputはそれらに解決済みtrackColor・velocity・selected・previewを加える。GlowStyleInputはピッチクラス・所属・解決済みtrackColor・velocity・level(preview/active/selected)を持つ。velocityは1〜127の入力とし、鍵盤・トネッツ・通常背景には渡さない。NoteStyleはfill/outline/label/opacity、GlowStyleはfill/label/opacity/backgroundOpacity、SurfaceStyleはfill/label/opacity、RowStyleはfill/opacityを持つ。塗りのalphaはfillに含め、opacity DTOへ重ねて計上しない。描画時にfill.alphaと対象opacity、さらにpreview/発光段階opacityを各1回適用する。StyleError.codeはInvalidPitchClass/InvalidColor/InvalidStyleInputを区別する。色計算は純粋でDOM・SVG・CSSに依存しない。D/Fは計算上の中間色で、DOM/SVG層は追加しない。
 
 設定の保存版は `0` とし、版の運用は[第1.1節](spec.md#section-1-1)に従う。`version: 0` の現在のフィールドだけを読み、欠損項目は既定値で補う。不正項目は該当する検証単位を既定値へ戻し、未知キーは無視してdiagnosticsへ記録する。版が欠けている場合や `0` 以外の場合は設定全体を既定値へ戻し、UnknownVersionを通知する。更新パッチは現在の型で検証し、不正値や未知キーがあれば全体を拒否する。ThemeOverrides.partColorsなどの部分パッチは指定した葉だけを更新して兄弟を保ち、VelocityPreferencesのbaseまたはsound片方だけの更新も他方を保つ。P3B・P3Cも同じ版の運用と検証経路を使う。
 
-P3Bのキーマップ契約: `Keymap` は `Readonly<Record<ShortcutCommand, readonly KeyChord[]>>` を保ち、`ConfigPatch.keymap` は指定したコマンドの配列だけを置き換える。空配列を欠損として補完しない。同一コマンド内の同値なキーは重複を除き、異なるコマンド間の同値なキーは `ConflictingKey`、登録できないキーや不正な形は `InvalidValue` とする。未知項目は既存の `UnknownKey` で扱う。読込時は不正なコマンドの割当を組込み既定へ補完し、補完で生じた競合も解消して通知する。更新時は競合の解除・再割当・既定値復帰をパッチ全体の最終形で検証し、失敗なら有効値を保つ。競合先の表示には同じ同値判定で得たキーとすべての競合コマンドを使う。
+P3Bのキー割当の契約: `Keymap` は `Readonly<Record<ShortcutCommand, readonly KeyChord[]>>` を保ち、`ConfigPatch.keymap` は指定したコマンドの配列だけを置き換える。空配列を欠損として補完しない。同一コマンド内の同値なキーは重複を除き、異なるコマンド間の同値なキーは `ConflictingKey`、登録できないキーや不正な形は `InvalidValue` とする。未知項目は既存の `UnknownKey` で扱う。読込時は不正なコマンドの割当を組込み既定へ補完し、補完で生じた競合も解消して通知する。更新時は競合の解除・再割当・既定値復帰をパッチ全体の最終形で検証し、失敗なら有効値を保つ。競合先の表示には同じ同値判定で得たキーとすべての競合コマンドを使う。
 
 UX改修でもC10の公開型・検証規則・保存形式は変更しない。入力モーダル内で競合を先に表示し、利用者の確定時だけ競合キーの解除と割当を1パッチで検証する。全体の既定値復帰はUIの確認を経て同じパッチ経路を使う。
 
-**契約テスト C10:** 対象別の独立性、未参照12色の描画不変、基調色・カスタム単色・none/track/PCの色源、4通りのvelocity checkbox状態、各強度の端点と2段混色・両テーマへの追随、none選択時の音強度とcheckbox保持、対象別の所属変調、alpha混色と透明色の非漏出・透明端点、共通発光の色と面/背景の不透明度、欠損項目の補完、非有限値・不正な形・未知キー・パッチ原子性と兄弟保持、対応しない版の既定値復帰、全体/単体プリセットの範囲、再起動後の復元、深くfreezeした入力の不変を保証する。独立した数学的期待値で検証し、2段の合成済み色を背景フェードへ変換しないことも確認する。既存のキーマップ・一般設定の契約を保つ。
+**契約テスト C10:** 対象別の独立性、未参照12色の描画不変、基調色・カスタム単色・none/track/PCの色源、4通りのvelocity checkbox状態、各強度の端点と2段混色・両テーマへの追随、none選択時の音強度とcheckbox保持、対象別の所属変調、alpha混色と透明色の非漏出・透明端点、共通発光の色と面/背景の不透明度、欠損項目の補完、非有限値・不正な形・未知キー・パッチ原子性と兄弟保持、対応しない版の既定値復帰、全体/単体プリセットの範囲、再起動後の復元、深くfreezeした入力の不変を保証する。独立した数学的期待値で検証し、2段の合成済み色を背景フェードへ変換しないことも確認する。既存のキー割当・一般設定の契約を保つ。
 
 P3BのC10では、キーの正規化と不正値、重複の除去、欠損と割当解除の区別、競合パッチの拒否、原子的な割当交換と競合キーだけの解除、コマンド単位/全体の既定値復帰、配色・一般設定の保持を保証する。
 
@@ -600,7 +600,7 @@ P3Bで追加した公開DTO: `EditorIntent` は `Readonly<{ type: 'update-keymap
 
 配色の更新要求とスケールの編集要求は別の意図にする。compositionから `TimelineDefaults` を注入し、照会・Scene・編集・transportへ同じ値を渡す。ツールバーの表示値と実際の変化点の有無を区別し、表示・シーク・再生・無変更の失焦ではProject・履歴・未保存状態を変えない。スナップショットのテンポ・拍子・調号は、ヘッドと厳密に同じtickに明示イベントがあるか(`hasPoint`)と、ヘッド以前に明示イベントがあり削除できるか(`isChangePoint`)を持つ。直前のイベントより後では `hasPoint: false` と `isChangePoint: true` が両立し、追加と削除の両方を使える。未来のイベントしかなければ両者ともfalseとする。値の照会は3種類とも編集ヘッドのtickを使い、小節線へ丸めない。既存の `set-*-at-head` は通常編集、`add-*-point-at-head` は明示追加、`delete-*-at-head` は直前の削除として扱い、公開意図とDTOの形は保つ。配色の更新は `applyConfigPatch` を通して保存し、Projectと履歴に触れない。P3B・P3Cも同じ設定の検証・保存経路へ接続し、書込失敗時の編集継続、連続更新の保存順、再起動後の復元を検証する。
 
-P3Bでは、初期値と更新後のキーマップの公開、同値更新での参照保持・保存省略、不正パッチでの無変更、一般設定・配色と交互に更新した際の保持と保存順、保存失敗後も新しい割当を使えること、Project・履歴・未保存状態・過去snapshotの不変をC12で確認する。再生中の更新で再生状態と音声予約を変えないことも保証する。
+P3Bでは、初期値と更新後のキー割当の公開、同値更新での参照保持・保存省略、不正パッチでの無変更、一般設定・配色と交互に更新した際の保持と保存順、保存失敗後も新しい割当を使えること、Project・履歴・未保存状態・過去snapshotの不変をC12で確認する。再生中の更新で再生状態と音声予約を変えないことも保証する。
 
 UX改修は `update-keymap` と `AppSnapshot.keymap` をそのまま使い、新しい公開APIを追加しない。UIのE2Eでは、入力・候補更新・取消・全体復帰の確認表示だけでは有効値と保存内容が変わらず、確定時だけ更新することを確認する。子モーダルによる一覧操作の遮断、起点へのフォーカス復帰、KeyChordごとの行表示と読みやすさ、単体復帰の競合確認と全体復帰の承認／取消、閉じた後の実行と再起動後の復元も検証する。
 
