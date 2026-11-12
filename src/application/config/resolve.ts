@@ -538,7 +538,7 @@ function keymapFrom(
   if (input === undefined) return defaults;
   if (!isRecord(input)) {
     diagnostics.push(
-      issue('keymap', 'InvalidValue', 'キーマップの形式が不正です。'),
+      issue('keymap', 'InvalidValue', 'キー割当の形式が不正です。'),
     );
     return defaults;
   }

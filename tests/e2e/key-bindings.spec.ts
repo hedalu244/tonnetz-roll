@@ -23,19 +23,19 @@ async function setKeymap(
   }, keymap);
 }
 
-test('opens keymap settings and assigns Escape from immediate capture', async ({
+test('opens key bindings and assigns Escape from immediate capture', async ({
   page,
 }) => {
   await page.goto('/');
-  await page.getByTestId('keymap-open').click();
-  const dialog = page.getByRole('dialog', { name: 'キーマップ設定' });
+  await page.getByTestId('operation-settings-open').click();
+  const dialog = page.getByRole('dialog', { name: '操作設定' });
   await expect(dialog).toBeVisible();
   const row = dialog.locator('[data-command="toggle-snap"]');
   await row.getByRole('button', { name: '追加' }).click();
   await page.keyboard.press('Escape');
   const input = page.getByRole('dialog', { name: 'キー入力' });
   await expect(input.getByRole('status').locator('kbd')).toHaveText('Escape');
-  await expect(row.getByText('割り当てなし')).toHaveCount(0);
+  await expect(row.getByText('割当なし')).toHaveCount(0);
   await input.getByRole('button', { name: '追加' }).click();
   await expect(row.locator('kbd').last()).toHaveText('Escape');
   await dialog.getByRole('button', { name: '閉じる' }).click();
@@ -58,7 +58,7 @@ test('replacement input starts empty, preserves the original chord, and restores
   await page.goto('/');
   await openOperationSettings(page, 'キー割当');
   const row = page
-    .getByRole('dialog', { name: 'キーマップ設定' })
+    .getByRole('dialog', { name: '操作設定' })
     .locator('[data-command="toggle-snap"]');
   const replace = row.getByRole('button', { name: 'スナップ切替のYを置換' });
   await replace.click();
@@ -71,17 +71,23 @@ test('replacement input starts empty, preserves the original chord, and restores
       name: '入力候補: キーを入力してください',
     }),
   ).toBeVisible();
-  await expect(input.locator('.keymap-original kbd')).toHaveText('Y');
+  await expect(input.locator('.key-binding-capture-original kbd')).toHaveText(
+    'Y',
+  );
   await expect(input.getByRole('button', { name: '置換' })).toBeDisabled();
   await page.keyboard.press('z');
   await expect(input.getByRole('status').locator('kbd')).toHaveText('Z');
-  await expect(input.locator('.keymap-original kbd')).toHaveText('Y');
+  await expect(input.locator('.key-binding-capture-original kbd')).toHaveText(
+    'Y',
+  );
   await input.getByRole('button', { name: '置換' }).click();
   const replaced = row.getByRole('button', { name: 'スナップ切替のZを置換' });
   await expect(replaced).toBeFocused();
   await expect(row.locator('kbd')).toHaveText(['X', 'Z']);
   await replaced.click();
-  await expect(input.locator('.keymap-original kbd')).toHaveText('Z');
+  await expect(input.locator('.key-binding-capture-original kbd')).toHaveText(
+    'Z',
+  );
   await expect(input.getByRole('button', { name: '置換' })).toBeDisabled();
   await page.keyboard.press('z');
   await expect(input.getByRole('status').locator('kbd')).toHaveText('Z');
@@ -105,7 +111,7 @@ test('replacement focus follows its chord when duplicate removal shifts the row'
   await page.goto('/');
   await openOperationSettings(page, 'キー割当');
   const row = page
-    .getByRole('dialog', { name: 'キーマップ設定' })
+    .getByRole('dialog', { name: '操作設定' })
     .locator('[data-command="toggle-snap"]');
   await row.getByRole('button', { name: 'スナップ切替のYを置換' }).click();
   const input = page.getByRole('dialog', { name: 'キー入力' });
@@ -142,7 +148,7 @@ test('addition starts unassigned and keeps one confirm and cancel control', asyn
   await page.goto('/');
   await openOperationSettings(page, 'キー割当');
   const row = page
-    .getByRole('dialog', { name: 'キーマップ設定' })
+    .getByRole('dialog', { name: '操作設定' })
     .locator('[data-command="move-selection-to-edit-track"]');
   await row.getByRole('button', { name: '追加' }).click();
   const input = page.getByRole('dialog', { name: 'キー入力' });
@@ -177,7 +183,7 @@ test('duplicate addition is announced and confirmation leaves the binding unchan
   await page.goto('/');
   await openOperationSettings(page, 'キー割当');
   const row = page
-    .getByRole('dialog', { name: 'キーマップ設定' })
+    .getByRole('dialog', { name: '操作設定' })
     .locator('[data-command="toggle-snap"]');
   await row.getByRole('button', { name: '追加' }).click();
   const input = page.getByRole('dialog', { name: 'キー入力' });
@@ -252,9 +258,9 @@ test('input modal blocks background pointer actions and returns focus to the too
   page,
 }) => {
   await page.goto('/');
-  const toolbarButton = page.getByTestId('keymap-open');
+  const toolbarButton = page.getByTestId('operation-settings-open');
   await toolbarButton.click();
-  const dialog = page.getByRole('dialog', { name: 'キーマップ設定' });
+  const dialog = page.getByRole('dialog', { name: '操作設定' });
   const parentClose = dialog.getByRole('button', { name: '閉じる' }).last();
   await dialog
     .locator('[data-command="toggle-snap"]')
@@ -317,7 +323,7 @@ test('input cancellation leaves active playback running', async ({ page }) => {
   await stop.click();
 });
 
-test('adds, replaces, and removes a keymap binding', async ({ page }) => {
+test('adds, replaces, and removes a key binding', async ({ page }) => {
   await page.goto('/');
   const dialog = await openOperationSettings(page, 'キー割当');
   const row = dialog.locator('[data-command="toggle-snap"]');
@@ -586,7 +592,7 @@ test('ignores composing and AltGraph events and accepts repeatable shortcut repe
   await expect(head).not.toHaveText(before ?? '');
 });
 
-test('restores one command and the whole keymap without overwriting unrelated bindings', async ({
+test('restores one command and all key bindings without overwriting unrelated bindings', async ({
   page,
 }) => {
   await setKeymap(page, {
@@ -629,7 +635,7 @@ test('restores one command and the whole keymap without overwriting unrelated bi
   await expect(dialog.locator('[data-command]')).toHaveCount(43);
   await expect(
     dialog.locator('[data-command="move-selection-to-edit-track"]'),
-  ).toContainText('割り当てなし');
+  ).toContainText('割当なし');
   const moveSelection = dialog.locator(
     '[data-command="move-selection-to-edit-track"]',
   );
@@ -666,9 +672,13 @@ test('restores one command and the whole keymap without overwriting unrelated bi
     delete settings.keymap;
     return JSON.stringify(settings);
   });
-  await dialog.getByRole('button', { name: 'すべて既定に戻す' }).click();
+  const mouseBeforeRestore = await page.evaluate(
+    () =>
+      JSON.parse(localStorage.getItem('tonnetz-roll.settings') ?? '{}').mouse,
+  );
+  await dialog.getByRole('button', { name: 'キー割当を既定に戻す' }).click();
   const confirmation = page.getByRole('dialog', {
-    name: 'すべてのキー割り当てを既定に戻しますか？',
+    name: 'キー割当を既定に戻す',
   });
   await expect(confirmation).toBeVisible();
   await expect(confirmation.getByRole('button')).toHaveCount(2);
@@ -678,14 +688,16 @@ test('restores one command and the whole keymap without overwriting unrelated bi
   await expect(
     dialog.locator('[data-command="toggle-loop"] kbd').first(),
   ).toHaveText('Z');
-  await expect(confirmation).toContainText('カスタム割り当ては失われます');
+  await expect(confirmation).toContainText(
+    'すべてのキー割当を既定に戻します。マウス割当・編集動作・視点操作は変わりません。',
+  );
   await expect
     .poll(() =>
       page.evaluate(() => localStorage.getItem('tonnetz-roll.settings')),
     )
     .toBe(settingsBeforeRestore);
   const dialogBounds = await dialog.boundingBox();
-  if (!dialogBounds) throw new Error('キーマップ一覧が表示されていません');
+  if (!dialogBounds) throw new Error('キー割当の一覧が表示されていません');
   await page.mouse.click(dialogBounds.x + 12, dialogBounds.y + 12);
   await expect(confirmation).toBeVisible();
   await expect
@@ -699,17 +711,17 @@ test('restores one command and the whole keymap without overwriting unrelated bi
     dialog.locator('[data-command="toggle-loop"] kbd').first(),
   ).toHaveText('Z');
   await expect(
-    dialog.getByRole('button', { name: 'すべて既定に戻す' }),
+    dialog.getByRole('button', { name: 'キー割当を既定に戻す' }),
   ).toBeFocused();
   await expect
     .poll(() =>
       page.evaluate(() => localStorage.getItem('tonnetz-roll.settings')),
     )
     .toBe(settingsBeforeRestore);
-  await dialog.getByRole('button', { name: 'すべて既定に戻す' }).click();
+  await dialog.getByRole('button', { name: 'キー割当を既定に戻す' }).click();
   await page
     .getByRole('dialog', {
-      name: 'すべてのキー割り当てを既定に戻しますか？',
+      name: 'キー割当を既定に戻す',
     })
     .getByRole('button', { name: 'キャンセル' })
     .click();
@@ -724,16 +736,16 @@ test('restores one command and the whole keymap without overwriting unrelated bi
   await expect(
     dialog.locator('[data-command="toggle-loop"] kbd').first(),
   ).toHaveText('Z');
-  await dialog.getByRole('button', { name: 'すべて既定に戻す' }).click();
+  await dialog.getByRole('button', { name: 'キー割当を既定に戻す' }).click();
   const finalConfirmation = page.getByRole('dialog', {
-    name: 'すべてのキー割り当てを既定に戻しますか？',
+    name: 'キー割当を既定に戻す',
   });
   await expect(
     finalConfirmation.getByRole('button', { name: 'キャンセル' }),
   ).toBeFocused();
   await page.keyboard.press('Shift+Tab');
   await expect(
-    finalConfirmation.getByRole('button', { name: 'すべて既定に戻す' }),
+    finalConfirmation.getByRole('button', { name: '戻す' }),
   ).toBeFocused();
   await page.keyboard.press('Space');
   await expect(
@@ -770,9 +782,14 @@ test('restores one command and the whole keymap without overwriting unrelated bi
     return JSON.stringify(settings);
   });
   expect(unrelatedSettingsAfterApproval).toBe(unrelatedSettingsBeforeRestore);
+  const mouseAfterRestore = await page.evaluate(
+    () =>
+      JSON.parse(localStorage.getItem('tonnetz-roll.settings') ?? '{}').mouse,
+  );
+  expect(mouseAfterRestore).toEqual(mouseBeforeRestore);
 });
 
-test('keymap bindings stay distinct, readable, and operable at desktop and narrow widths', async ({
+test('key bindings stay distinct, readable, and operable at desktop and narrow widths', async ({
   page,
 }) => {
   await setKeymap(page, {
@@ -789,7 +806,7 @@ test('keymap bindings stay distinct, readable, and operable at desktop and narro
     await page.goto('/');
     const dialog = await openOperationSettings(page, 'キー割当');
     const bindings = dialog.locator(
-      '[data-command="toggle-snap"] .keymap-binding',
+      '[data-command="toggle-snap"] .key-binding-chord',
     );
     const longRow = dialog.locator(
       '[data-command="move-selection-to-edit-track"]',
@@ -813,10 +830,10 @@ test('keymap bindings stay distinct, readable, and operable at desktop and narro
         element.querySelector('[data-command="toggle-snap"]')!,
         element.querySelector('[data-command="move-selection-to-edit-track"]')!,
       ];
-      const shortBinding = rows[0]!.querySelector('.keymap-binding')!;
-      const longBinding = rows[1]!.querySelector('.keymap-binding')!;
+      const shortBinding = rows[0]!.querySelector('.key-binding-chord')!;
+      const longBinding = rows[1]!.querySelector('.key-binding-chord')!;
       const buttons = rows.map((row) =>
-        Array.from(row.querySelectorAll('.keymap-binding button')),
+        Array.from(row.querySelectorAll('.key-binding-chord button')),
       );
       const bindingsToCheck = [shortBinding, longBinding];
       const keys = bindingsToCheck.map((binding) =>
@@ -824,10 +841,10 @@ test('keymap bindings stay distinct, readable, and operable at desktop and narro
       );
       const replace = buttons.map((items) => rect(items[0]!));
       const shortAssignments = Array.from(
-        rows[0]!.querySelectorAll('.keymap-binding'),
+        rows[0]!.querySelectorAll('.key-binding-chord'),
       ).map(rect);
       const groups = rows.map((row) =>
-        rect(row.querySelector('.keymap-bindings')!),
+        rect(row.querySelector('.key-binding-chords')!),
       );
       return {
         labels: rows.map((row) => textRect(row.querySelector('strong')!)),
@@ -837,7 +854,9 @@ test('keymap bindings stay distinct, readable, and operable at desktop and narro
         keys,
         replace,
         remove: buttons.map((items) => rect(items[1]!)),
-        actions: rows.map((row) => rect(row.querySelector('.keymap-actions')!)),
+        actions: rows.map((row) =>
+          rect(row.querySelector('.key-binding-actions')!),
+        ),
         listWidth: element.clientWidth,
         listScrollWidth: element.scrollWidth,
         appearance: bindingsToCheck.map((binding) => ({
@@ -894,7 +913,7 @@ test('keymap bindings stay distinct, readable, and operable at desktop and narro
       bindings.nth(1).getByRole('button', { name: /削除/ }),
     ).toBeEnabled();
     await page.screenshot({
-      path: `test-results/keymap-6e-${width}.png`,
+      path: `test-results/key-bindings-6e-${width}.png`,
       fullPage: false,
     });
     await dialog
@@ -903,12 +922,14 @@ test('keymap bindings stay distinct, readable, and operable at desktop and narro
       .click();
     const input = page.getByRole('dialog', { name: 'キー入力' });
     await page.screenshot({
-      path: `test-results/keymap-6d-add-empty-${width}x720.png`,
+      path: `test-results/key-bindings-6d-add-empty-${width}x720.png`,
       fullPage: false,
     });
     await page.keyboard.press('Control+s');
-    await expect(input.getByText(/次の割り当てと競合します/)).toBeVisible();
-    await expectWarningColor(input.locator('.keymap-conflict-message'));
+    await expect(input.getByText(/次の割当と競合します/)).toBeVisible();
+    await expectWarningColor(
+      input.locator('.key-binding-capture-conflict-message'),
+    );
     await expect(input.getByRole('button', { name: '追加' })).toBeEnabled();
     const inputMetrics = await input.evaluate((element) => {
       const rect = element.getBoundingClientRect();
@@ -920,16 +941,16 @@ test('keymap bindings stay distinct, readable, and operable at desktop and narro
       );
       return {
         centerX: rect.left + rect.width / 2,
-        centerY: rect.top + rect.height / 2,
+        top: rect.top,
         bodyFont,
         keyFont,
       };
     });
     expect(inputMetrics.centerX).toBeCloseTo(width / 2, 0);
-    expect(inputMetrics.centerY).toBeCloseTo(360, 0);
+    expect(inputMetrics.top).toBeCloseTo(Math.max(16, 720 * 0.06), 0);
     expect(inputMetrics.keyFont).toBeGreaterThanOrEqual(inputMetrics.bodyFont);
     await page.screenshot({
-      path: `test-results/keymap-6d-add-candidate-${width}x720.png`,
+      path: `test-results/key-bindings-6d-add-candidate-${width}x720.png`,
       fullPage: false,
     });
     await input.getByRole('button', { name: 'キャンセル' }).click();
@@ -940,28 +961,30 @@ test('keymap bindings stay distinct, readable, and operable at desktop and narro
       replacement.getByRole('button', { name: '置換' }),
     ).toBeDisabled();
     await page.screenshot({
-      path: `test-results/keymap-6d-replace-empty-${width}x720.png`,
+      path: `test-results/key-bindings-6d-replace-empty-${width}x720.png`,
       fullPage: false,
     });
     await page.keyboard.press('q');
     await expect(
       replacement.getByRole('status', { name: /入力候補/ }).locator('kbd'),
     ).toHaveText('Q');
-    await expect(replacement.locator('.keymap-original kbd')).toHaveCount(1);
+    await expect(
+      replacement.locator('.key-binding-capture-original kbd'),
+    ).toHaveCount(1);
     await page.screenshot({
-      path: `test-results/keymap-6d-replace-candidate-${width}x720.png`,
+      path: `test-results/key-bindings-6d-replace-candidate-${width}x720.png`,
       fullPage: false,
     });
     await replacement.getByRole('button', { name: 'キャンセル' }).click();
-    await dialog.getByRole('button', { name: 'すべて既定に戻す' }).click();
+    await dialog.getByRole('button', { name: 'キー割当を既定に戻す' }).click();
     const confirmation = page.getByRole('dialog', {
-      name: 'すべてのキー割り当てを既定に戻しますか？',
+      name: 'キー割当を既定に戻す',
     });
     await expect(
       confirmation.getByRole('button', { name: 'キャンセル' }),
     ).toBeFocused();
     await page.screenshot({
-      path: `test-results/keymap-6b-${width}-restore.png`,
+      path: `test-results/key-bindings-6b-${width}-restore.png`,
       fullPage: false,
     });
     await confirmation.getByRole('button', { name: 'キャンセル' }).click();
@@ -995,7 +1018,9 @@ test('restoring a command reports every conflict and can be cancelled or resolve
   await expect(conflict).toContainText('Meta+S');
   await expect(conflict).toContainText('名前を付けて保存');
   await expect(conflict).toContainText('プロジェクトを開く');
-  await expectWarningColor(conflict.locator('.keymap-conflict-message'));
+  await expectWarningColor(
+    conflict.locator('.key-binding-capture-conflict-message'),
+  );
   await page.keyboard.press('Escape');
   await expect(conflict).not.toBeVisible();
   await expect(
@@ -1077,18 +1102,18 @@ test('input modal immediately captures and updates the candidate', async ({
   expect(disabledThemeStyle.background).toBe(disabledThemeStyle.surface);
   await expect(
     dialog
-      .locator('[data-command="toggle-snap"] .keymap-actions button')
+      .locator('[data-command="toggle-snap"] .key-binding-actions button')
       .first(),
   ).toBeDisabled();
   await page.keyboard.press('x');
   await expect(input.getByRole('status').locator('kbd')).toHaveText('X');
   await page.keyboard.press('Escape');
-  await expect(input.getByText(/次の割り当てと競合します/)).toBeVisible();
+  await expect(input.getByText(/次の割当と競合します/)).toBeVisible();
   await page.keyboard.press('Shift+Escape');
   await expect(input.getByRole('status').locator('kbd')).toHaveText(
     'Shift+Escape',
   );
-  await expect(input.getByText(/次の割り当てと競合します/)).toHaveCount(0);
+  await expect(input.getByText(/次の割当と競合します/)).toHaveCount(0);
   await input.getByRole('button', { name: '追加' }).click();
   await expect(row.locator('kbd').last()).toHaveText('Shift+Escape');
 });
@@ -1099,7 +1124,7 @@ test('keyboard activation opens input without capturing Enter or Space', async (
   await page.goto('/');
   await openOperationSettings(page, 'キー割当');
   const row = page
-    .getByRole('dialog', { name: 'キーマップ設定' })
+    .getByRole('dialog', { name: '操作設定' })
     .locator('[data-command="toggle-snap"]');
   const add = row.getByRole('button', { name: '追加' });
   const input = page.getByRole('dialog', { name: 'キー入力' });
@@ -1122,7 +1147,7 @@ test('keyboard start waits for activation keyup before collecting', async ({
   await page.goto('/');
   await openOperationSettings(page, 'キー割当');
   const row = page
-    .getByRole('dialog', { name: 'キーマップ設定' })
+    .getByRole('dialog', { name: '操作設定' })
     .locator('[data-command="toggle-snap"]');
   const add = row.getByRole('button', { name: '追加' });
   const input = page.getByRole('dialog', { name: 'キー入力' });
@@ -1155,7 +1180,7 @@ test('waits for keyboard activation release and resumes after a lost keyup', asy
   await page.goto('/');
   await openOperationSettings(page, 'キー割当');
   const row = page
-    .getByRole('dialog', { name: 'キーマップ設定' })
+    .getByRole('dialog', { name: '操作設定' })
     .locator('[data-command="toggle-snap"]');
   const add = row.getByRole('button', { name: '追加' });
   const input = page.getByRole('dialog', { name: 'キー入力' });
@@ -1267,7 +1292,7 @@ test('all buttons keep capturing keys and mouse cancellation restores focus', as
   await expect(input).not.toBeVisible();
   await expect(
     dialog
-      .locator('[data-command="toggle-snap"] .keymap-actions button')
+      .locator('[data-command="toggle-snap"] .key-binding-actions button')
       .first(),
   ).toBeFocused();
 });
@@ -1320,23 +1345,25 @@ test('composing and AltGraph activation keys cannot confirm or cancel input', as
   await expect(row.locator('kbd')).toHaveCount(0);
 });
 
-test('input cancellation preserves keymap list scroll position', async ({
+test('input cancellation preserves key binding list scroll position', async ({
   page,
 }) => {
   await page.goto('/');
   const dialog = await openOperationSettings(page, 'キー割当');
-  const list = dialog.locator('.keymap-list');
+  const content = dialog.locator('.operation-settings-content');
   const row = dialog.locator('[data-command="move-selection-to-edit-track"]');
   await row.scrollIntoViewIfNeeded();
-  await list.evaluate((element) => {
+  await content.evaluate((element) => {
     element.scrollTop = element.scrollHeight;
   });
   const opener = row.getByRole('button', { name: '追加' });
   await opener.scrollIntoViewIfNeeded();
-  const before = await list.evaluate((element) => element.scrollTop);
+  const before = await content.evaluate((element) => element.scrollTop);
   const openerIsVisible = await opener.evaluate((button) => {
     const buttonRect = button.getBoundingClientRect();
-    const listRect = button.closest('.keymap-list')!.getBoundingClientRect();
+    const listRect = button
+      .closest('.operation-settings-content')!
+      .getBoundingClientRect();
     return (
       buttonRect.top >= listRect.top && buttonRect.bottom <= listRect.bottom
     );
@@ -1347,7 +1374,7 @@ test('input cancellation preserves keymap list scroll position', async ({
     .getByRole('dialog', { name: 'キー入力' })
     .getByRole('button', { name: 'キャンセル' })
     .click();
-  await expect(list).toHaveJSProperty('scrollTop', before);
+  await expect(content).toHaveJSProperty('scrollTop', before);
 });
 
 test('a fresh key press after focus loss is not consumed as a held key', async ({

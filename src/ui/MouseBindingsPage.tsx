@@ -48,7 +48,9 @@ import {
   type AssignmentTableGroup,
   type AssignmentTableRow,
 } from './AssignmentTable';
-import { SettingRow } from './MouseSettingRow';
+import { SettingRow } from './SettingControls';
+import { RestoreConfirmDialog } from './RestoreConfirmDialog';
+import { mayRestoreChildFocus } from './dialogFocus';
 import { SHORTCUT_COMMANDS } from './shortcutCommands';
 import { displayBindingKey } from './keyLabel';
 
@@ -1008,7 +1010,7 @@ function BindingInputField({
       </div>
       <span
         id={descriptionId}
-        className="mouse-setting-description mouse-binding-input-description"
+        className="operation-settings-row-description mouse-binding-input-description"
       >
         {description}
       </span>
@@ -1092,76 +1094,6 @@ function ConflictPanel({
     </section>
   );
 }
-
-function MouseRestoreDialog({
-  open,
-  label,
-  message,
-  opener,
-  onConfirm,
-  onClose,
-}: Readonly<{
-  open: boolean;
-  label: string;
-  message: string;
-  opener: Readonly<{ current: HTMLButtonElement | null }>;
-  onConfirm: () => void;
-  onClose: () => void;
-}>) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  const cancelButton = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    const element = dialog.current;
-    if (!element) return;
-    if (open && !element.open) {
-      element.showModal();
-      requestAnimationFrame(() => cancelButton.current?.focus());
-    } else if (!open && element.open) {
-      element.close();
-      requestAnimationFrame(() => opener.current?.focus());
-    }
-  }, [open, opener]);
-
-  return (
-    <dialog
-      ref={dialog}
-      className="keymap-child-dialog mouse-binding-child-dialog"
-      role="dialog"
-      aria-label={label}
-      onCancel={(event) => {
-        event.preventDefault();
-        event.stopPropagation();
-        onClose();
-      }}
-      onClose={(event) => event.stopPropagation()}
-      onClick={(event) => {
-        if (event.target === dialog.current) event.preventDefault();
-      }}
-    >
-      <h2>{label}</h2>
-      <p>{message}</p>
-      <footer className="keymap-child-actions">
-        <button
-          type="button"
-          onClick={() => {
-            onConfirm();
-            onClose();
-          }}
-        >
-          戻す
-        </button>
-        <button type="button" ref={cancelButton} onClick={onClose}>
-          キャンセル
-        </button>
-      </footer>
-    </dialog>
-  );
-}
-
-const mayRestoreChildFocus = (parent: HTMLDialogElement | null) =>
-  Array.from(
-    document.querySelectorAll<HTMLDialogElement>('dialog:modal'),
-  ).every((element) => element === parent);
 
 export function MouseBindingsPage({ mouse, defaultMouse, onIntent }: Props) {
   const page = useRef<HTMLDivElement>(null);
@@ -2904,10 +2836,10 @@ export function MouseBindingsPage({ mouse, defaultMouse, onIntent }: Props) {
     (operation?.kind === 'candidate' && operation.key !== undefined);
 
   return (
-    <div ref={page} className="mouse-bindings-page" aria-label="割当">
-      <section className="mouse-settings-section">
+    <div ref={page} className="mouse-bindings-page">
+      <section className="operation-settings-section">
         <h3>開始割当</h3>
-        <p className="mouse-setting-description">
+        <p className="operation-settings-row-description">
           印のある場所で、その入力が操作を始めます。
         </p>
         <div ref={pointerList} className="mouse-binding-lists" tabIndex={-1}>
@@ -2925,7 +2857,7 @@ export function MouseBindingsPage({ mouse, defaultMouse, onIntent }: Props) {
         </footer>
         <section className="mouse-binding-press-list">
           <h4>操作中に別のボタンを押したとき</h4>
-          <p className="mouse-setting-description">
+          <p className="operation-settings-row-description">
             操作中に別のボタンを押したときの取消の割当です。
           </p>
           <div
@@ -3039,9 +2971,9 @@ export function MouseBindingsPage({ mouse, defaultMouse, onIntent }: Props) {
           既定に戻す
         </button>
       </section>
-      <section className="mouse-settings-section">
+      <section className="operation-settings-section">
         <h3>操作中の補助割当</h3>
-        <p className="mouse-setting-description">
+        <p className="operation-settings-row-description">
           ジェスチャ中に補助キーを押すと、選んだ効果を一時的に適用します。印のある操作の間だけ働きます。
         </p>
         <div className="mouse-binding-lists">
@@ -3070,7 +3002,7 @@ export function MouseBindingsPage({ mouse, defaultMouse, onIntent }: Props) {
       </section>
       <dialog
         ref={childDialog}
-        className="keymap-child-dialog mouse-binding-child-dialog"
+        className="operation-settings-child-dialog mouse-binding-child-dialog"
         role="dialog"
         aria-modal="true"
         aria-label={childTitle}
@@ -3079,10 +3011,8 @@ export function MouseBindingsPage({ mouse, defaultMouse, onIntent }: Props) {
         }}
         onCancel={(event) => {
           event.preventDefault();
-          event.stopPropagation();
           closeOperation();
         }}
-        onClose={(event) => event.stopPropagation()}
         onClick={(event) => {
           if (event.target === childDialog.current) event.preventDefault();
         }}
@@ -3094,7 +3024,7 @@ export function MouseBindingsPage({ mouse, defaultMouse, onIntent }: Props) {
               <div className="mouse-binding-form">
                 {operation.action === null && (
                   <SettingRow label="操作">
-                    <label className="mouse-select-field">
+                    <label className="mouse-binding-select-field">
                       <span className="visually-hidden">操作</span>
                       <select
                         aria-label="操作"
@@ -3154,7 +3084,7 @@ export function MouseBindingsPage({ mouse, defaultMouse, onIntent }: Props) {
                           {inputChoice.kind === 'wheel' &&
                             (inputChoice.source === 'y-or-x' ||
                               inputChoice.source === 'xy') && (
-                              <p className="mouse-setting-description">
+                              <p className="operation-settings-row-description">
                                 {inputChoice.source === 'y-or-x'
                                   ? '縦の回転を使い、縦がなければ横を使います。'
                                   : '縦と横の回転を両方使い、二軸に動かします。'}
@@ -3222,7 +3152,7 @@ export function MouseBindingsPage({ mouse, defaultMouse, onIntent }: Props) {
                     )}
                     <SettingRow label="完全一致">
                       <div className="mouse-binding-exact-field">
-                        <label className="mouse-checkbox-field">
+                        <label className="operation-settings-checkbox">
                           <input
                             type="checkbox"
                             aria-label="完全一致"
@@ -3235,7 +3165,7 @@ export function MouseBindingsPage({ mouse, defaultMouse, onIntent }: Props) {
                         </label>
                         <p
                           id="mouse-binding-exact-description"
-                          className="mouse-setting-description"
+                          className="operation-settings-row-description"
                         >
                           割当に含まれないキーを押していると働きません。この操作の補助割当のキーは使えます。
                         </p>
@@ -3261,7 +3191,7 @@ export function MouseBindingsPage({ mouse, defaultMouse, onIntent }: Props) {
                   </>
                 )}
                 {pointerConflictPanel}
-                <footer className="keymap-child-actions">
+                <footer className="operation-settings-child-actions">
                   <button
                     type="button"
                     disabled={
@@ -3296,7 +3226,7 @@ export function MouseBindingsPage({ mouse, defaultMouse, onIntent }: Props) {
               <div className="mouse-binding-form">
                 {operation.effect === null && (
                   <SettingRow label="効果">
-                    <label className="mouse-select-field">
+                    <label className="mouse-binding-select-field">
                       <span className="visually-hidden">効果</span>
                       <select
                         aria-label="効果"
@@ -3352,7 +3282,7 @@ export function MouseBindingsPage({ mouse, defaultMouse, onIntent }: Props) {
                   </p>
                 )}
                 {gestureConflictPanel}
-                <footer className="keymap-child-actions">
+                <footer className="operation-settings-child-actions">
                   <button
                     type="button"
                     disabled={
@@ -3429,7 +3359,7 @@ export function MouseBindingsPage({ mouse, defaultMouse, onIntent }: Props) {
                   }
                 />
               )}
-            <footer className="keymap-child-actions">
+            <footer className="operation-settings-child-actions">
               <button
                 type="button"
                 disabled={
@@ -3452,10 +3382,10 @@ export function MouseBindingsPage({ mouse, defaultMouse, onIntent }: Props) {
           </>
         )}
       </dialog>
-      <MouseRestoreDialog
+      <RestoreConfirmDialog
         open={restoreBindingsOpen}
-        label="開始割当を既定に戻す"
-        message="場所と操作中の取消を含む、すべての開始割当を既定に戻します。補助割当・編集動作・視点操作は変わりません。"
+        title="開始割当を既定に戻す"
+        message="場所と操作中の取消を含む、すべての開始割当を既定に戻します。キー割当・補助割当・編集動作・視点操作は変わりません。"
         opener={restoreBindingsButton}
         onConfirm={() =>
           onIntent({
@@ -3465,10 +3395,10 @@ export function MouseBindingsPage({ mouse, defaultMouse, onIntent }: Props) {
         }
         onClose={() => setRestoreBindingsOpen(false)}
       />
-      <MouseRestoreDialog
+      <RestoreConfirmDialog
         open={restoreGestureOpen}
-        label="補助割当を既定に戻す"
-        message="すべての補助割当を既定に戻します。開始割当・編集動作・視点操作は変わりません。"
+        title="補助割当を既定に戻す"
+        message="すべての補助割当を既定に戻します。キー割当・開始割当・編集動作・視点操作は変わりません。"
         opener={restoreGestureButton}
         onConfirm={() =>
           onIntent({

@@ -28,8 +28,7 @@ import { useShortcuts } from './useShortcuts';
 import { AppearanceDialog } from './AppearanceDialog';
 import type { AppearanceUiRanges } from './AppearanceDialog';
 import { themeToCssVariables } from './theme';
-import { KeymapDialog } from './KeymapDialog';
-import { MouseSettingsDialog } from './MouseSettingsDialog';
+import { OperationSettingsDialog } from './OperationSettingsDialog';
 import { SNAP_VALUE_OPTIONS } from './snapValueOptions';
 import type { Keymap, MousePreferences } from '../application/config';
 import { pointerBindingKeys as getPointerBindingKeys } from '../application/config';
@@ -82,8 +81,7 @@ export function App({
   const [fileDragActive, setFileDragActive] = useState(false);
   const [showMidiDevices, setShowMidiDevices] = useState(false);
   const [appearanceDialogOpen, setAppearanceDialogOpen] = useState(false);
-  const [keymapDialogOpen, setKeymapDialogOpen] = useState(false);
-  const [mouseDialogOpen, setMouseDialogOpen] = useState(false);
+  const [operationSettingsOpen, setOperationSettingsOpen] = useState(false);
   const [tempoDraft, setTempoDraft] = useState(() =>
     formatBpm(snapshot.headTempo.bpm),
   );
@@ -239,21 +237,12 @@ export function App({
           </button>
           <button
             type="button"
-            data-testid="keymap-open"
+            data-testid="operation-settings-open"
             onClick={() => {
-              if (!snapshot.gestureActive) setKeymapDialogOpen(true);
+              if (!snapshot.gestureActive) setOperationSettingsOpen(true);
             }}
           >
-            キーマップ
-          </button>
-          <button
-            type="button"
-            data-testid="mouse-settings-open"
-            onClick={() => {
-              if (!snapshot.gestureActive) setMouseDialogOpen(true);
-            }}
-          >
-            マウス操作
+            操作設定
           </button>
           <details className="file-menu" ref={fileMenu}>
             <summary>ファイル</summary>
@@ -929,16 +918,10 @@ export function App({
         onIntent={onIntent}
         onClose={() => setAppearanceDialogOpen(false)}
       />
-      <KeymapDialog
-        open={keymapDialogOpen}
+      <OperationSettingsDialog
+        open={operationSettingsOpen}
         keymap={snapshot.keymap}
         defaultKeymap={defaultKeymap}
-        gestureActive={snapshot.gestureActive}
-        onIntent={onIntent}
-        onClose={() => setKeymapDialogOpen(false)}
-      />
-      <MouseSettingsDialog
-        open={mouseDialogOpen}
         mouse={snapshot.mouse}
         appearance={snapshot.appearance}
         trackColor={
@@ -949,7 +932,7 @@ export function App({
         defaultClickLengths={defaultClickLengths}
         gestureActive={snapshot.gestureActive}
         onIntent={onIntent}
-        onClose={() => setMouseDialogOpen(false)}
+        onClose={() => setOperationSettingsOpen(false)}
       />
       <div className="editor-workspace">
         <TrackPanel

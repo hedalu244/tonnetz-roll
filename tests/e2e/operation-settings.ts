@@ -12,18 +12,10 @@ export async function openOperationSettings(
   page: Page,
   pageName: OperationSettingsPageName,
 ): Promise<Locator> {
-  if (pageName === 'キー割当') {
-    await page.getByTestId('keymap-open').click();
-    const dialog = page.getByRole('dialog', { name: 'キーマップ設定' });
-    await expect(dialog).toBeVisible();
-    return dialog;
-  }
-
-  await page.getByTestId('mouse-settings-open').click();
-  const dialog = page.getByRole('dialog', { name: 'マウス操作' });
+  await page.getByTestId('operation-settings-open').click();
+  const dialog = page.getByRole('dialog', { name: '操作設定' });
   await expect(dialog).toBeVisible();
-  const tabName = pageName === 'マウス割当' ? '割当' : pageName;
-  const tab = dialog.getByRole('tab', { name: tabName, exact: true });
+  const tab = dialog.getByRole('tab', { name: pageName, exact: true });
   await tab.click();
   await expect(tab).toHaveAttribute('aria-selected', 'true');
   return dialog;

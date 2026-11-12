@@ -221,7 +221,7 @@ test('integrates only rows with the same exact setting', async ({ page }) => {
   await expectSavedMousePreferencesAccepted(page);
   await openOperationSettings(page, 'マウス割当');
   const surface = page
-    .getByRole('dialog', { name: 'マウス操作' })
+    .getByRole('dialog', { name: '操作設定' })
     .getByRole('table', { name: SURFACE_TABLE });
   await expect(
     surface.getByRole('button', {
@@ -256,7 +256,7 @@ test('updates the duplicate notice when only exact changes', async ({
   await expectSavedMousePreferencesAccepted(page);
   await openOperationSettings(page, 'マウス割当');
   const surface = page
-    .getByRole('dialog', { name: 'マウス操作' })
+    .getByRole('dialog', { name: '操作設定' })
     .getByRole('table', { name: SURFACE_TABLE });
   await surface
     .getByRole('button', {
@@ -336,10 +336,10 @@ test('lists start bindings by operation and edits their input and places togethe
       const children = Array.from(form.children);
       const input = form
         .querySelector('.mouse-binding-choice-fieldset')
-        ?.closest('.mouse-setting-row');
+        ?.closest('.operation-settings-row');
       const exact = form
         .querySelector('.mouse-binding-exact-field')
-        ?.closest('.mouse-setting-row');
+        ?.closest('.operation-settings-row');
       const places = form.querySelector('.mouse-binding-selector-tables');
       if (!input || !exact || !places)
         throw new Error('編集フォームの欄を取得できません。');
@@ -442,7 +442,7 @@ test('lists start bindings by operation and edits their input and places togethe
   await dialog
     .getByLabel('クリックの長さ', { exact: true })
     .selectOption('remember');
-  await dialog.getByRole('tab', { name: '割当' }).click();
+  await dialog.getByRole('tab', { name: 'マウス割当', exact: true }).click();
   await expect
     .poll(async () => {
       const stored = await page.evaluate(() =>
@@ -471,7 +471,7 @@ test('lists start bindings by operation and edits their input and places togethe
     restore.getByRole('button', { name: 'キャンセル' }),
   ).toBeFocused();
   await expect(restore).toContainText(
-    '場所と操作中の取消を含む、すべての開始割当を既定に戻します。補助割当・編集動作・視点操作は変わりません。',
+    '場所と操作中の取消を含む、すべての開始割当を既定に戻します。キー割当・補助割当・編集動作・視点操作は変わりません。',
   );
   await restore.getByRole('button', { name: 'キャンセル' }).click();
   await expect
@@ -649,7 +649,7 @@ test('lists allowed pointer inputs as ordered radio choices', async ({
   await expect(choices).toHaveText(['クリック', 'ダブルクリック', 'ドラッグ']);
   await expect(
     candidate.locator(
-      '.mouse-binding-form > .mouse-setting-row .mouse-setting-label',
+      '.mouse-binding-form > .operation-settings-row .operation-settings-row-label',
     ),
   ).toHaveText(['操作', '入力の種類', '入力', '完全一致']);
   const addFormOrder = await candidate
@@ -658,10 +658,10 @@ test('lists allowed pointer inputs as ordered radio choices', async ({
       const children = Array.from(form.children);
       const operation = form
         .querySelector('[aria-label="操作"]')
-        ?.closest('.mouse-setting-row');
+        ?.closest('.operation-settings-row');
       const inputType = form
         .querySelector('.mouse-binding-choice-fieldset')
-        ?.closest('.mouse-setting-row');
+        ?.closest('.operation-settings-row');
       const places = form.querySelector('.mouse-binding-selector-tables');
       if (!operation || !inputType || !places)
         throw new Error('追加フォームの欄を取得できません。');
@@ -863,10 +863,12 @@ test('adds Alt-right-drag time pan and uses it after reload', async ({
   page,
 }) => {
   await page.goto('/');
-  const opener = page.getByTestId('mouse-settings-open');
+  const opener = page.getByTestId('operation-settings-open');
   await opener.click();
-  const dialog = page.getByRole('dialog', { name: 'マウス操作' });
-  const add = dialog.getByRole('button', {
+  const dialog = page.getByRole('dialog', { name: '操作設定' });
+  await dialog.getByRole('tab', { name: 'マウス割当' }).click();
+  const mousePanel = dialog.getByRole('tabpanel', { name: 'マウス割当' });
+  const add = mousePanel.getByRole('button', {
     name: '開始割当に操作を追加',
   });
   await add.click();
@@ -1757,7 +1759,7 @@ test('edits a helper modifier and scopes together without moving its saved row',
       const children = Array.from(form.children);
       const keyField = form
         .querySelector('.mouse-binding-input-field')
-        ?.closest('.mouse-setting-row');
+        ?.closest('.operation-settings-row');
       const scopes = form.querySelector('.mouse-binding-selector-tables');
       if (!keyField || !scopes)
         throw new Error('編集フォームの順序を取得できません。');
@@ -2239,7 +2241,7 @@ test('restores only helper assignments after confirmation and preserves other mo
   const overlap = dialog.getByLabel('重なりの補正');
   await overlap.selectOption('truncate-earlier');
   await expect(overlap).toHaveValue('truncate-earlier');
-  await dialog.getByRole('tab', { name: '割当' }).click();
+  await dialog.getByRole('tab', { name: 'マウス割当', exact: true }).click();
   await dialog
     .getByRole('button', { name: 'ノート入力の左クリックを編集' })
     .click();
@@ -2269,7 +2271,7 @@ test('restores only helper assignments after confirmation and preserves other mo
     restore.getByRole('button', { name: 'キャンセル' }),
   ).toBeFocused();
   await expect(restore).toContainText(
-    'すべての補助割当を既定に戻します。開始割当・編集動作・視点操作は変わりません。',
+    'すべての補助割当を既定に戻します。キー割当・開始割当・編集動作・視点操作は変わりません。',
   );
   await restore.getByRole('button', { name: 'キャンセル' }).click();
   await expect
@@ -3097,7 +3099,10 @@ test('keeps press cancellations in a location-free list', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto('/');
   const dialog = await openOperationSettings(page, 'マウス割当');
-  const startSection = dialog.locator('.mouse-settings-section').first();
+  const mousePanel = dialog.getByRole('tabpanel', { name: 'マウス割当' });
+  const startSection = mousePanel
+    .locator('.operation-settings-section')
+    .first();
   const pressList = startSection.getByRole('list', { name: '操作中の割当' });
   await expect(pressList).toContainText('右ボタンを押す');
   await expect(
@@ -3147,7 +3152,7 @@ test('keeps press cancellations in a location-free list', async ({ page }) => {
       const children = Array.from(form.children);
       const inputRow = form
         .querySelector('.mouse-binding-input-field')
-        ?.closest('.mouse-setting-row');
+        ?.closest('.operation-settings-row');
       const original = form.querySelector('.mouse-binding-original');
       const candidate = form.querySelector('.mouse-binding-candidate-row');
       if (!inputRow || !original || !candidate)
@@ -3174,14 +3179,19 @@ test('aligns start and helper columns and captures wide and narrow layouts', asy
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto('/');
   const dialog = await openOperationSettings(page, 'マウス割当');
-  const pointerSection = dialog.locator('.mouse-settings-section').first();
+  const mousePanel = dialog.getByRole('tabpanel', { name: 'マウス割当' });
+  const pointerSection = mousePanel
+    .locator('.operation-settings-section')
+    .first();
   const surface = pointerSection.getByRole('table', {
     name: SURFACE_TABLE,
   });
   const tracks = pointerSection.getByRole('table', {
     name: 'トラック一覧の開始割当',
   });
-  const helperSection = dialog.locator('.mouse-settings-section').nth(1);
+  const helperSection = mousePanel
+    .locator('.operation-settings-section')
+    .nth(1);
   const noteHelpers = helperSection.getByRole('table', {
     name: 'ノートの操作の補助割当',
   });
@@ -3407,7 +3417,7 @@ test('aligns start and helper columns and captures wide and narrow layouts', asy
     ),
   ).toBeLessThanOrEqual(1);
 
-  const content = dialog.locator('.mouse-settings-content');
+  const content = dialog.locator('.operation-settings-content');
   const scrollToHelperSection = async () => {
     const sectionBox = await helperSection.boundingBox();
     const contentBox = await content.boundingBox();
@@ -3428,7 +3438,7 @@ test('aligns start and helper columns and captures wide and narrow layouts', asy
     })
     .toBeGreaterThanOrEqual(0);
   const stickyOffset = await surface.locator('thead').evaluate((element) => {
-    const contentElement = element.closest('.mouse-settings-content');
+    const contentElement = element.closest('.operation-settings-content');
     if (!contentElement) return null;
     return (
       element.getBoundingClientRect().top -
@@ -3452,7 +3462,7 @@ test('aligns start and helper columns and captures wide and narrow layouts', asy
   await expect
     .poll(() =>
       dialog
-        .locator('.mouse-settings-content')
+        .locator('.operation-settings-content')
         .evaluate((element) => element.scrollWidth <= element.clientWidth),
     )
     .toBe(true);
@@ -3570,8 +3580,9 @@ test('accepts keyed assignments, displays them, and preserves a key while editin
   await expectSavedMousePreferencesAccepted(page);
   await openOperationSettings(page, 'マウス割当');
 
-  const dialog = page.getByRole('dialog', { name: 'マウス操作' });
-  const surface = dialog.locator('.mouse-binding-table--surface');
+  const dialog = page.getByRole('dialog', { name: '操作設定' });
+  const mousePanel = dialog.getByRole('tabpanel', { name: 'マウス割当' });
+  const surface = mousePanel.locator('.mouse-binding-table--surface');
   const keyedRow = surface
     .locator('tbody tr')
     .filter({ hasText: 'Space+左クリック' });
@@ -4285,7 +4296,7 @@ test('captures the cancel button press in its child modal', async ({
       const children = Array.from(form.children);
       const inputRow = form
         .querySelector('.mouse-binding-input-field')
-        ?.closest('.mouse-setting-row');
+        ?.closest('.operation-settings-row');
       const candidate = form.querySelector('.mouse-binding-candidate-row');
       if (!inputRow || !candidate)
         throw new Error('取消割当の表示行を取得できません。');
@@ -4483,12 +4494,14 @@ test('uses shared assignment tables in child editors at wide and narrow widths',
   const readSettingGeometry = () =>
     editor.locator('.mouse-binding-form').evaluate((form) =>
       Array.from(
-        form.querySelectorAll<HTMLElement>(':scope > .mouse-setting-row'),
+        form.querySelectorAll<HTMLElement>(':scope > .operation-settings-row'),
       )
         .map((row) => {
-          const label = row.querySelector<HTMLElement>('.mouse-setting-label');
+          const label = row.querySelector<HTMLElement>(
+            '.operation-settings-row-label',
+          );
           const control = row.querySelector<HTMLElement>(
-            '.mouse-setting-control',
+            '.operation-settings-row-control',
           );
           if (!label || !control)
             throw new Error('設定項目の位置を取得できません。');

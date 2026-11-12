@@ -9,18 +9,52 @@ import {
 
 const defaults = createDefaultAppConfig();
 
-test('opens two pages, applies click length, and returns focus on close', async ({
+test('opens four pages, applies click length, and returns focus on close', async ({
   page,
 }) => {
   await page.goto('/');
-  const opener = page.getByTestId('mouse-settings-open');
+  const opener = page.getByTestId('operation-settings-open');
+  await expect(page.locator('.editing-selection-diagram')).toHaveCount(0);
+  await expect(page.locator('.key-binding-list')).toHaveCount(0);
   await opener.click();
-  const dialog = page.getByRole('dialog', { name: 'マウス操作' });
-  const tabs = dialog.getByRole('tablist', { name: 'マウス操作のページ' });
-  const bindingsTab = tabs.getByRole('tab', { name: '割当' });
+  const dialog = page.getByRole('dialog', { name: '操作設定' });
+  const tabs = dialog.getByRole('tablist', { name: '操作設定のページ' });
+  const bindingsTab = tabs.getByRole('tab', { name: 'キー割当' });
+  const mouseBindingsTab = tabs.getByRole('tab', { name: 'マウス割当' });
   const editingTab = tabs.getByRole('tab', { name: '編集動作' });
   const navigationTab = tabs.getByRole('tab', { name: '視点操作' });
 
+  await expect(tabs.getByRole('tab')).toHaveText([
+    'キー割当',
+    'マウス割当',
+    '編集動作',
+    '視点操作',
+  ]);
+  await expect(
+    page.getByRole('button', { name: '操作設定', exact: true }),
+  ).toHaveCount(1);
+  await expect(bindingsTab).toHaveAttribute('aria-selected', 'true');
+  await expect(
+    dialog.getByRole('tabpanel', { name: 'キー割当' }),
+  ).toBeVisible();
+  await expect(
+    dialog.getByRole('tabpanel', {
+      name: 'マウス割当',
+      includeHidden: true,
+    }),
+  ).toBeHidden();
+  await bindingsTab.focus();
+  await page.keyboard.press('ArrowDown');
+  await expect(mouseBindingsTab).toHaveAttribute('aria-selected', 'true');
+  await page.keyboard.press('ArrowRight');
+  await expect(editingTab).toHaveAttribute('aria-selected', 'true');
+  await page.keyboard.press('ArrowUp');
+  await expect(mouseBindingsTab).toHaveAttribute('aria-selected', 'true');
+  await page.keyboard.press('ArrowLeft');
+  await expect(bindingsTab).toHaveAttribute('aria-selected', 'true');
+  await page.keyboard.press('End');
+  await expect(navigationTab).toHaveAttribute('aria-selected', 'true');
+  await page.keyboard.press('Home');
   await expect(bindingsTab).toHaveAttribute('aria-selected', 'true');
   await editingTab.click();
   await expect(editingTab).toHaveAttribute('aria-selected', 'true');
@@ -97,6 +131,12 @@ test('opens two pages, applies click length, and returns focus on close', async 
     .toEqual({ kind: 'fixed', beats: { numerator: 1, denominator: 2 } });
   await dialog.getByRole('button', { name: '閉じる' }).click();
   await expect(dialog).not.toBeVisible();
+  await expect(page.locator('.editing-selection-diagram')).toHaveCount(0);
+  await expect(page.locator('.key-binding-list')).toHaveCount(0);
+  await expect(opener).toBeFocused();
+  await opener.click();
+  await expect(editingTab).toHaveAttribute('aria-selected', 'true');
+  await dialog.getByRole('button', { name: '閉じる' }).click();
   await expect(opener).toBeFocused();
 
   await expect(page.getByTestId('piano-roll-area')).toBeVisible();
@@ -128,7 +168,12 @@ test('opens two pages, applies click length, and returns focus on close', async 
     .toBeCloseTo((nextX - startX) * 2, 5);
 
   await page.reload();
-  const reloadedDialog = await openOperationSettings(page, '編集動作');
+  await opener.click();
+  const reloadedDialog = page.getByRole('dialog', { name: '操作設定' });
+  await expect(
+    reloadedDialog.getByRole('tab', { name: 'キー割当' }),
+  ).toHaveAttribute('aria-selected', 'true');
+  await reloadedDialog.getByRole('tab', { name: '編集動作' }).click();
   await expect(
     reloadedDialog.getByLabel('クリックの長さ', { exact: true }),
   ).toHaveValue('fixed');
@@ -185,7 +230,7 @@ test('draws compact selection and overlap examples with note colors', async ({
 
   const dialog = await openOperationSettings(page, '編集動作');
   const selection = dialog.getByLabel('選択の判定');
-  const selectionDiagram = dialog.locator('.mouse-selection-diagram');
+  const selectionDiagram = dialog.locator('.editing-selection-diagram');
   const expectedSelection = {
     intersect: ['true', 'true', 'true'],
     contain: ['true', 'false', 'false'],
@@ -249,7 +294,7 @@ test('draws compact selection and overlap examples with note colors', async ({
   const previousDiagramFill = (await computedNoteStyle(diagramNormal)).fill;
   await selectionDiagram.scrollIntoViewIfNeeded();
   await page.screenshot({
-    path: 'test-results/mouse-settings-diagrams-1280.png',
+    path: 'test-results/editing-diagrams-1280.png',
   });
 
   await page.keyboard.press('Escape');
@@ -268,7 +313,7 @@ test('draws compact selection and overlap examples with note colors', async ({
   const updatedDialog = await openOperationSettings(page, '編集動作');
   await updatedDialog.getByLabel('選択の判定').selectOption('contain');
   const updatedDiagramNormal = updatedDialog
-    .locator('.mouse-selection-diagram')
+    .locator('.editing-selection-diagram')
     .locator('[data-note-name="B"]');
   await expect
     .poll(async () => (await computedNoteStyle(updatedDiagramNormal)).fill)
@@ -277,11 +322,11 @@ test('draws compact selection and overlap examples with note colors', async ({
     await computedNoteStyle(updatedDiagramNormal),
   );
   const overlap = updatedDialog.getByLabel('重なりの補正');
-  const overlapCases = updatedDialog.locator('.mouse-overlap-example');
+  const overlapCases = updatedDialog.locator('.editing-overlap-example');
   await expect(overlapCases).toHaveCount(2);
-  await expect(updatedDialog.locator('.mouse-overlap-legend-item')).toHaveCount(
-    2,
-  );
+  await expect(
+    updatedDialog.locator('.editing-overlap-legend-item'),
+  ).toHaveCount(2);
 
   for (const mode of [
     'preserve',
@@ -291,7 +336,7 @@ test('draws compact selection and overlap examples with note colors', async ({
     await overlap.selectOption(mode);
     for (const exampleId of ['back', 'front'] as const) {
       const example = updatedDialog.locator(
-        `.mouse-overlap-example[data-example="${exampleId}"]`,
+        `.editing-overlap-example[data-example="${exampleId}"]`,
       );
       const beforeExisting = example.locator(
         '[data-phase="before"][data-role="existing"]',
@@ -356,10 +401,10 @@ test('draws compact selection and overlap examples with note colors', async ({
     )
     .toBe(true);
   await updatedDialog
-    .locator('.mouse-overlap-diagrams')
+    .locator('.editing-overlap-diagrams')
     .scrollIntoViewIfNeeded();
   await page.screenshot({
-    path: 'test-results/mouse-settings-diagrams-720.png',
+    path: 'test-results/editing-diagrams-720.png',
   });
 });
 
@@ -371,15 +416,237 @@ test('does not open during a pointer gesture', async ({ page }) => {
   const row = await page.locator('.piano-row[data-midi="48"]').boundingBox();
   if (roll === null || row === null)
     throw new Error('ノート入力の位置を取得できません。');
-  const opener = page.getByTestId('mouse-settings-open');
+  const opener = page.getByTestId('operation-settings-open');
   await page.mouse.move(roll.x + 80, row.y + row.height / 2);
   await page.mouse.down();
   await expect(page.locator('.piano-preview')).toBeVisible();
   await opener.evaluate((button) =>
     button.dispatchEvent(new MouseEvent('click', { bubbles: true })),
   );
-  await expect(page.getByRole('dialog', { name: 'マウス操作' })).toHaveCount(0);
+  await expect(page.getByRole('dialog', { name: '操作設定' })).toHaveCount(0);
   await page.mouse.up();
+});
+
+test('keeps the operation settings dialog open when child dialogs close', async ({
+  page,
+}) => {
+  const conflictKeymap = {
+    ...defaults.keymap,
+    'save-project': [],
+    'save-project-as': [
+      { key: 's', ctrl: true, shift: false, alt: false, meta: false },
+      { key: 's', ctrl: false, shift: false, alt: false, meta: true },
+    ],
+  };
+  await installSavedSettings(page, defaults.mouse, conflictKeymap);
+  await page.goto('/');
+  const dialog = await openOperationSettings(page, 'キー割当');
+  const expectPageSelected = async (pageName: string) => {
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByRole('tab', { name: pageName })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+  };
+
+  const keyPanel = dialog.getByRole('tabpanel', { name: 'キー割当' });
+  await keyPanel.getByRole('button', { name: 'キー割当を既定に戻す' }).click();
+  const keyRestore = page.getByRole('dialog', {
+    name: 'キー割当を既定に戻す',
+  });
+  await expect(keyRestore).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(keyRestore).not.toBeVisible();
+  await expectPageSelected('キー割当');
+
+  const saveProject = keyPanel.locator('[data-command="save-project"]');
+  await saveProject.getByRole('button', { name: '追加' }).click();
+  const input = page.getByRole('dialog', { name: 'キー入力' });
+  await expect(input).toBeVisible();
+  await input.getByRole('button', { name: 'キャンセル' }).click();
+  await expect(input).not.toBeVisible();
+  await expectPageSelected('キー割当');
+
+  await saveProject.getByRole('button', { name: '既定に戻す' }).click();
+  const conflict = page.getByRole('dialog', { name: '既定キーの競合' });
+  await expect(conflict).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(conflict).not.toBeVisible();
+  await expectPageSelected('キー割当');
+
+  await dialog.getByRole('tab', { name: 'マウス割当' }).click();
+  const mousePanel = dialog.getByRole('tabpanel', { name: 'マウス割当' });
+  await mousePanel
+    .getByRole('button', { name: '開始割当に操作を追加' })
+    .click();
+  const mouseEditor = page.getByRole('dialog', { name: '操作を追加' });
+  await expect(mouseEditor).toBeVisible();
+  await mouseEditor.getByRole('button', { name: 'キャンセル' }).click();
+  await expect(mouseEditor).not.toBeVisible();
+  await expectPageSelected('マウス割当');
+
+  await dialog.getByRole('tab', { name: '編集動作' }).click();
+  await dialog
+    .getByRole('button', { name: '操作設定をすべて既定に戻す' })
+    .click();
+  const operationRestore = page.getByRole('dialog', {
+    name: '操作設定をすべて既定に戻す',
+  });
+  await expect(operationRestore).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(operationRestore).not.toBeVisible();
+  await expectPageSelected('編集動作');
+});
+
+test('resets the shared content scroll when changing pages', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto('/');
+  const dialog = await openOperationSettings(page, 'マウス割当');
+  const content = dialog.locator('.operation-settings-content');
+  await content.evaluate((element) => {
+    element.scrollTop = element.scrollHeight;
+  });
+  await expect
+    .poll(() => content.evaluate((element) => element.scrollTop))
+    .toBeGreaterThan(0);
+  await dialog.getByRole('tab', { name: '編集動作' }).click();
+  await expect(content).toHaveJSProperty('scrollTop', 0);
+});
+
+test('keeps consuming a held key after switching operation settings pages', async ({
+  page,
+}) => {
+  await installSavedSettings(page, defaults.mouse, {
+    ...defaults.keymap,
+    'seek-next-grid': [],
+  });
+  await page.goto('/');
+  const dialog = await openOperationSettings(page, 'キー割当');
+  const row = dialog
+    .getByRole('tabpanel', { name: 'キー割当' })
+    .locator('[data-command="seek-next-grid"]');
+  await row.getByRole('button', { name: '追加' }).click();
+  const input = page.getByRole('dialog', { name: 'キー入力' });
+  await page.evaluate(() => {
+    document.activeElement?.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: 'x',
+        code: 'KeyX',
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+  });
+  await expect(input.locator('kbd')).toHaveText('X');
+  await input.getByRole('button', { name: '追加', exact: true }).click();
+  await expect(input).not.toBeVisible();
+  await dialog.getByRole('tab', { name: 'マウス割当' }).click();
+  await expect(dialog.getByRole('tab', { name: 'マウス割当' })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
+  await dialog.getByRole('button', { name: '閉じる' }).click();
+
+  const editor = page.getByRole('img', { name: 'Tonnetz Roll エディタ' });
+  await editor.focus();
+  const head = page.locator('.head-status output');
+  const beforeRepeat = await head.textContent();
+  await page.evaluate(() => {
+    document.activeElement?.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: 'x',
+        code: 'KeyX',
+        bubbles: true,
+        cancelable: true,
+        repeat: true,
+      }),
+    );
+  });
+  await expect(head).toHaveText(beforeRepeat ?? '');
+  await editor.evaluate((element) => {
+    element.dispatchEvent(
+      new KeyboardEvent('keyup', {
+        key: 'x',
+        code: 'KeyX',
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+  });
+  await page.keyboard.press('x');
+  await expect(head).not.toHaveText(beforeRepeat ?? '');
+});
+
+test('captures page and child dialog layouts at desktop and narrow widths', async ({
+  page,
+}) => {
+  const viewports = [
+    { width: 1280, height: 900 },
+    { width: 720, height: 900 },
+    { width: 480, height: 1100 },
+  ] as const;
+  for (const { width, height } of viewports) {
+    await page.setViewportSize({ width, height });
+    await page.goto('/');
+    const dialog = await openOperationSettings(page, 'キー割当');
+    const panels = [
+      ['キー割当', 'keys'],
+      ['マウス割当', 'mouse'],
+      ['編集動作', 'editing'],
+      ['視点操作', 'navigation'],
+    ] as const;
+    for (const [pageName, filename] of panels) {
+      const tab = dialog.getByRole('tab', { name: pageName });
+      if (pageName !== 'キー割当') await tab.click();
+      const panel = dialog.getByRole('tabpanel', { name: pageName });
+      await expect(panel).toBeVisible();
+      await page.screenshot({ path: `test-results/${filename}-${width}.png` });
+    }
+
+    const childPositions: number[] = [];
+    const captureChild = async (child: Locator, filename: string) => {
+      await expect(child).toBeVisible();
+      const bounds = await child.boundingBox();
+      if (bounds === null) throw new Error('子ダイアログの位置がありません。');
+      await page.screenshot({ path: `test-results/${filename}-${width}.png` });
+      if (width !== 720) childPositions.push(bounds.y);
+    };
+    const keyPanel = dialog.getByRole('tabpanel', { name: 'キー割当' });
+    await dialog.getByRole('tab', { name: 'キー割当' }).click();
+    await keyPanel
+      .locator('[data-command="toggle-snap"]')
+      .getByRole('button', { name: '追加' })
+      .click();
+    const input = page.getByRole('dialog', { name: 'キー入力' });
+    await captureChild(input, 'capture');
+    await input.getByRole('button', { name: 'キャンセル' }).click();
+    await keyPanel
+      .getByRole('button', { name: 'キー割当を既定に戻す' })
+      .click();
+    const keyRestore = page.getByRole('dialog', {
+      name: 'キー割当を既定に戻す',
+    });
+    await captureChild(keyRestore, 'restore');
+    await keyRestore.getByRole('button', { name: 'キャンセル' }).click();
+
+    await dialog.getByRole('tab', { name: 'マウス割当' }).click();
+    await dialog
+      .getByRole('tabpanel', { name: 'マウス割当' })
+      .getByRole('button', { name: '開始割当に操作を追加' })
+      .click();
+    const assignment = page.getByRole('dialog', { name: '操作を追加' });
+    await captureChild(assignment, 'assignment');
+    await assignment.getByRole('button', { name: 'キャンセル' }).click();
+
+    if (width !== 720) {
+      const expectedTop = Math.max(16, height * 0.06);
+      for (const top of childPositions) expect(top).toBeCloseTo(expectedTop, 0);
+      expect(childPositions[1]).toBeCloseTo(childPositions[0] ?? Number.NaN, 0);
+      expect(childPositions[2]).toBeCloseTo(childPositions[0] ?? Number.NaN, 0);
+    }
+  }
 });
 
 test('commits numbers on Enter or blur, rejects invalid numbers, and restores leaves', async ({
@@ -504,21 +771,26 @@ test('restores automatic scrolling as one group and changes velocity child label
   ).toBeVisible();
 
   await dialog.getByRole('tab', { name: '視点操作' }).click();
-  const autoScrollSection = dialog.locator('.mouse-settings-section').nth(2);
+  const autoScrollSection = dialog
+    .getByRole('tabpanel', { name: '視点操作' })
+    .locator('.operation-settings-section')
+    .nth(2);
   await expect(
-    autoScrollSection.locator('.mouse-setting-label').first(),
+    autoScrollSection.locator('.operation-settings-row-label').first(),
   ).toHaveText('対象');
   await expect(
-    autoScrollSection.locator('.mouse-setting-row--child'),
+    autoScrollSection.locator('.operation-settings-row--child'),
   ).toHaveCount(0);
   const restore = dialog.getByRole('button', {
     name: '自動スクロールを既定に戻す',
   });
   expect(
     await autoScrollSection
-      .locator('.mouse-settings-rows')
+      .locator('.operation-settings-rows')
       .evaluate((rows) =>
-        rows.lastElementChild?.classList.contains('mouse-setting-reset'),
+        rows.lastElementChild?.classList.contains(
+          'operation-settings-row-reset',
+        ),
       ),
   ).toBe(true);
   await expect(restore).toBeDisabled();
@@ -529,8 +801,9 @@ test('restores automatic scrolling as one group and changes velocity child label
     '時間範囲選択',
     'ノートの直接入力',
   ] as const;
+  const navigationPanel = dialog.getByRole('tabpanel', { name: '視点操作' });
   for (const target of targets) {
-    const checkbox = dialog.getByLabel(target, { exact: true });
+    const checkbox = navigationPanel.getByLabel(target, { exact: true });
     if (await checkbox.isChecked()) await checkbox.uncheck();
     else await checkbox.check();
   }
@@ -550,10 +823,9 @@ test('restores automatic scrolling as one group and changes velocity child label
     ['時間範囲選択', 'timeRange'],
     ['ノートの直接入力', 'input'],
   ] as const) {
-    await expect(dialog.getByLabel(target, { exact: true })).toHaveJSProperty(
-      'checked',
-      defaultsAutoScroll[key],
-    );
+    await expect(
+      navigationPanel.getByLabel(target, { exact: true }),
+    ).toHaveJSProperty('checked', defaultsAutoScroll[key]);
   }
   await expect(margin).toHaveValue(String(defaultsAutoScroll.marginPx));
   await expect(speed).toHaveValue(
@@ -570,7 +842,7 @@ test('restores automatic scrolling as one group and changes velocity child label
   ).toHaveCount(0);
 });
 
-test('restores all mouse settings only after confirmation and keeps the keymap', async ({
+test('restores all operation settings only after confirmation', async ({
   page,
 }) => {
   const customMouse: MousePreferences = {
@@ -599,7 +871,27 @@ test('restores all mouse settings only after confirmation and keeps the keymap',
   };
   await installSavedSettings(page, customMouse, customKeymap);
   await page.goto('/');
+  await page.getByRole('button', { name: '配色' }).click();
+  const appearanceDialog = page.getByRole('dialog', {
+    name: '配色',
+    exact: true,
+  });
+  await appearanceDialog.getByLabel('音の配色').selectOption('pitch-class');
+  await appearanceDialog.getByRole('button', { name: '閉じる' }).click();
   const dialog = await openOperationSettings(page, '編集動作');
+  const keyBindingsPanel = dialog.getByRole('tabpanel', {
+    name: 'キー割当',
+    includeHidden: true,
+  });
+  await expect(
+    keyBindingsPanel.locator('[data-command="toggle-snap"] kbd'),
+  ).toHaveText('Z');
+  const appearanceBeforeRestore = await page.evaluate(() => {
+    const settings = JSON.parse(
+      localStorage.getItem('tonnetz-roll.settings') ?? '{}',
+    ) as { appearance?: unknown };
+    return JSON.stringify(settings.appearance ?? null);
+  });
   await expect(
     dialog.getByLabel('直接入力の音高', { exact: true }),
   ).toHaveValue('end');
@@ -607,11 +899,11 @@ test('restores all mouse settings only after confirmation and keeps the keymap',
   await expect(dialog.getByLabel('固定音価の分母')).toHaveValue('7');
 
   const restore = dialog.getByRole('button', {
-    name: 'マウス操作をすべて既定に戻す',
+    name: '操作設定をすべて既定に戻す',
   });
   await restore.click();
   const confirmation = page.getByRole('dialog', {
-    name: 'マウス操作をすべて既定に戻しますか？',
+    name: '操作設定をすべて既定に戻す',
   });
   await expect(
     confirmation.getByRole('button', { name: 'キャンセル' }),
@@ -622,16 +914,32 @@ test('restores all mouse settings only after confirmation and keeps the keymap',
   ).toHaveValue('end');
   await expect(dialog.getByLabel('固定音価の分子')).toHaveValue('3');
   await expect(dialog.getByLabel('固定音価の分母')).toHaveValue('7');
+  await expect(
+    keyBindingsPanel.locator('[data-command="toggle-snap"] kbd'),
+  ).toHaveText('Z');
   await expect(restore).toBeFocused();
 
   await restore.click();
   await page
-    .getByRole('dialog', { name: 'マウス操作をすべて既定に戻しますか？' })
-    .getByRole('button', { name: 'すべて既定に戻す' })
+    .getByRole('dialog', { name: '操作設定をすべて既定に戻す' })
+    .getByRole('button', { name: '戻す' })
     .click();
+  await expect(restore).toBeFocused();
+  await dialog.getByRole('tab', { name: 'キー割当' }).click();
+  await expect(
+    keyBindingsPanel.locator('[data-command="toggle-snap"] kbd'),
+  ).toHaveText('N');
+  await dialog.getByRole('tab', { name: '編集動作' }).click();
   await expect(
     dialog.getByLabel('直接入力の音高', { exact: true }),
   ).toHaveValue(defaults.mouse.editing.inputPitch);
+  const appearanceAfterRestore = await page.evaluate(() => {
+    const settings = JSON.parse(
+      localStorage.getItem('tonnetz-roll.settings') ?? '{}',
+    ) as { appearance?: unknown };
+    return JSON.stringify(settings.appearance ?? null);
+  });
+  expect(appearanceAfterRestore).toBe(appearanceBeforeRestore);
   const clickLength = dialog.getByLabel('クリックの長さ', { exact: true });
   await expect(clickLength).toHaveValue('grid');
   await clickLength.selectOption('fixed');
@@ -641,17 +949,18 @@ test('restores all mouse settings only after confirmation and keeps the keymap',
   await expect(
     dialog.getByLabel('長さを覚える操作', { exact: true }),
   ).toHaveValue('input');
-  await expect(restore).toBeFocused();
   await page.reload();
   await openOperationSettings(page, 'キー割当');
   await expect(
     page
-      .getByRole('dialog', { name: 'キーマップ設定' })
+      .getByRole('dialog', { name: '操作設定' })
       .locator('[data-command="toggle-snap"] kbd'),
   ).toHaveText('Z');
 });
 
-test('fits both pages at 1280px, 720px, and 480px', async ({ page }) => {
+test('fits the editing and navigation pages at 1280px, 720px, and 480px', async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto('/');
   const dialog = await openOperationSettings(page, '編集動作');
@@ -664,7 +973,7 @@ test('fits both pages at 1280px, 720px, and 480px', async ({ page }) => {
     .selectOption('remember');
   await expect(
     dialog
-      .locator('.mouse-setting-row--child .mouse-setting-label')
+      .locator('.operation-settings-row--child .operation-settings-row-label')
       .filter({ hasText: '固定音価' }),
   ).toHaveText('固定音価');
   await expect(
@@ -680,15 +989,17 @@ test('fits both pages at 1280px, 720px, and 480px', async ({ page }) => {
   ).toHaveCount(0);
 
   const editingGeometry = await editingPanel
-    .locator('.mouse-setting-row')
+    .locator('.operation-settings-row')
     .evaluateAll((rows) =>
       rows.map((row) => ({
         labelLeft:
-          row.querySelector('.mouse-setting-label')?.getBoundingClientRect()
-            .left ?? Number.NaN,
+          row
+            .querySelector('.operation-settings-row-label')
+            ?.getBoundingClientRect().left ?? Number.NaN,
         controlLeft:
-          row.querySelector('.mouse-setting-control')?.getBoundingClientRect()
-            .left ?? Number.NaN,
+          row
+            .querySelector('.operation-settings-row-control')
+            ?.getBoundingClientRect().left ?? Number.NaN,
       })),
     );
   expect(editingGeometry.length).toBeGreaterThan(10);
@@ -701,11 +1012,13 @@ test('fits both pages at 1280px, 720px, and 480px', async ({ page }) => {
     expect(row.controlLeft).toBeCloseTo(firstControlLeft ?? Number.NaN, 0);
   }
 
-  const fixedGroup = editingPanel.locator('.mouse-setting-group').first();
-  const fixedRows = fixedGroup.locator('.mouse-setting-row');
+  const fixedGroup = editingPanel
+    .locator('.operation-settings-row-group')
+    .first();
+  const fixedRows = fixedGroup.locator('.operation-settings-row');
   const fixedLayout = await fixedGroup.evaluate((group) => {
-    const parent = group.querySelector('.mouse-setting-row');
-    const child = group.querySelector('.mouse-setting-row--child');
+    const parent = group.querySelector('.operation-settings-row');
+    const child = group.querySelector('.operation-settings-row--child');
     const sibling = group.nextElementSibling;
     if (!parent || !child || !sibling) return null;
     const textRect = (element: Element) => {
@@ -713,13 +1026,17 @@ test('fits both pages at 1280px, 720px, and 480px', async ({ page }) => {
       range.selectNodeContents(element);
       return range.getBoundingClientRect();
     };
-    const parentLabel = textRect(parent.querySelector('.mouse-setting-label')!);
-    const childLabel = textRect(child.querySelector('.mouse-setting-label')!);
+    const parentLabel = textRect(
+      parent.querySelector('.operation-settings-row-label')!,
+    );
+    const childLabel = textRect(
+      child.querySelector('.operation-settings-row-label')!,
+    );
     const parentControl = parent
-      .querySelector('.mouse-setting-control')!
+      .querySelector('.operation-settings-row-control')!
       .getBoundingClientRect();
     const childControl = child
-      .querySelector('.mouse-setting-control')!
+      .querySelector('.operation-settings-row-control')!
       .getBoundingClientRect();
     const parentRect = parent.getBoundingClientRect();
     const childRect = child.getBoundingClientRect();
@@ -768,20 +1085,20 @@ test('fits both pages at 1280px, 720px, and 480px', async ({ page }) => {
       };
     });
   expect(numberStyle).toEqual(selectStyle);
-  await expect(dialog.locator('.mouse-settings-header')).toBeInViewport();
+  await expect(dialog.locator('.operation-settings-header')).toBeInViewport();
   await page.screenshot({
     path: 'test-results/mouse-editing-1280.png',
   });
   await dialog.getByRole('tab', { name: '視点操作' }).click();
   const navigationPanel = dialog.getByRole('tabpanel');
-  const axisRows = navigationPanel.locator('.mouse-axis-table tbody tr');
-  const axisTable = navigationPanel.locator('.mouse-axis-table');
+  const axisRows = navigationPanel.locator('.navigation-axis-table tbody tr');
+  const axisTable = navigationPanel.locator('.navigation-axis-table');
   await expect(axisRows).toHaveCount(4);
   const tableWidth = await axisTable.evaluate(
     (table) => table.getBoundingClientRect().width,
   );
   const contentWidth = await dialog
-    .locator('.mouse-settings-content')
+    .locator('.operation-settings-content')
     .evaluate((element) => element.clientWidth);
   expect(tableWidth).toBeLessThan(contentWidth * 0.75);
   const axisColumns = await axisRows.evaluateAll((rows) =>
@@ -805,7 +1122,7 @@ test('fits both pages at 1280px, 720px, and 480px', async ({ page }) => {
   await expect(
     axisRows.nth(3).locator('td').nth(2).locator('input'),
   ).toHaveCount(0);
-  await expect(dialog.locator('.mouse-settings-header')).toBeInViewport();
+  await expect(dialog.locator('.operation-settings-header')).toBeInViewport();
   await page.screenshot({
     path: 'test-results/mouse-navigation-1280.png',
   });
@@ -813,10 +1130,10 @@ test('fits both pages at 1280px, 720px, and 480px', async ({ page }) => {
   await page.setViewportSize({ width: 720, height: 900 });
   await dialog.evaluate((element) => {
     element.scrollTop = 0;
-    const content = element.querySelector('.mouse-settings-content');
+    const content = element.querySelector('.operation-settings-content');
     if (content) content.scrollTop = 0;
   });
-  await expect(dialog.locator('.mouse-settings-header')).toBeInViewport();
+  await expect(dialog.locator('.operation-settings-header')).toBeInViewport();
   await expect(dialog.getByRole('tab', { name: '視点操作' })).toBeInViewport();
   await expect
     .poll(() =>
@@ -826,20 +1143,22 @@ test('fits both pages at 1280px, 720px, and 480px', async ({ page }) => {
   await expect
     .poll(() =>
       dialog
-        .locator('.mouse-settings-content')
+        .locator('.operation-settings-content')
         .evaluate((element) => element.scrollWidth <= element.clientWidth),
     )
     .toBe(true);
   const navigationGeometryAt720 = await navigationPanel
-    .locator('.mouse-setting-row')
+    .locator('.operation-settings-row')
     .evaluateAll((rows) =>
       rows.map((row) => ({
         labelLeft:
-          row.querySelector('.mouse-setting-label')?.getBoundingClientRect()
-            .left ?? Number.NaN,
+          row
+            .querySelector('.operation-settings-row-label')
+            ?.getBoundingClientRect().left ?? Number.NaN,
         controlLeft:
-          row.querySelector('.mouse-setting-control')?.getBoundingClientRect()
-            .left ?? Number.NaN,
+          row
+            .querySelector('.operation-settings-row-control')
+            ?.getBoundingClientRect().left ?? Number.NaN,
       })),
     );
   const navigationControlLeftAt720 = navigationGeometryAt720[0]?.controlLeft;
@@ -859,12 +1178,12 @@ test('fits both pages at 1280px, 720px, and 480px', async ({ page }) => {
     .first()
     .evaluate((field) => field.getBoundingClientRect().left);
   const settingControlLeftAt720 = await navigationPanel
-    .locator('.mouse-setting-row .mouse-setting-control')
+    .locator('.operation-settings-row .operation-settings-row-control')
     .first()
     .evaluate((control) => control.getBoundingClientRect().left);
   expect(sensitivityControlLeftAt720).toBeCloseTo(settingControlLeftAt720, 0);
   const contentWidthAt720 = await dialog
-    .locator('.mouse-settings-content')
+    .locator('.operation-settings-content')
     .evaluate((element) => element.clientWidth);
   expect(tableWidthAt720).toBeLessThan(contentWidthAt720);
   expect(
@@ -876,10 +1195,10 @@ test('fits both pages at 1280px, 720px, and 480px', async ({ page }) => {
   await dialog.getByRole('tab', { name: '編集動作' }).click();
   await dialog.evaluate((element) => {
     element.scrollTop = 0;
-    const content = element.querySelector('.mouse-settings-content');
+    const content = element.querySelector('.operation-settings-content');
     if (content) content.scrollTop = 0;
   });
-  await expect(dialog.locator('.mouse-settings-header')).toBeInViewport();
+  await expect(dialog.locator('.operation-settings-header')).toBeInViewport();
   await expect
     .poll(() =>
       dialog.evaluate((element) => element.scrollWidth <= element.clientWidth),
@@ -888,21 +1207,23 @@ test('fits both pages at 1280px, 720px, and 480px', async ({ page }) => {
   await expect
     .poll(() =>
       dialog
-        .locator('.mouse-settings-content')
+        .locator('.operation-settings-content')
         .evaluate((element) => element.scrollWidth <= element.clientWidth),
     )
     .toBe(true);
   const editingGeometryAt720 = await dialog
     .getByRole('tabpanel')
-    .locator('.mouse-setting-row')
+    .locator('.operation-settings-row')
     .evaluateAll((rows) =>
       rows.map((row) => ({
         labelLeft:
-          row.querySelector('.mouse-setting-label')?.getBoundingClientRect()
-            .left ?? Number.NaN,
+          row
+            .querySelector('.operation-settings-row-label')
+            ?.getBoundingClientRect().left ?? Number.NaN,
         controlLeft:
-          row.querySelector('.mouse-setting-control')?.getBoundingClientRect()
-            .left ?? Number.NaN,
+          row
+            .querySelector('.operation-settings-row-control')
+            ?.getBoundingClientRect().left ?? Number.NaN,
       })),
     );
   const editingControlLeftAt720 = editingGeometryAt720[0]?.controlLeft;
@@ -916,11 +1237,11 @@ test('fits both pages at 1280px, 720px, and 480px', async ({ page }) => {
   }
   const fixedLayoutAt720 = await dialog
     .getByRole('tabpanel')
-    .locator('.mouse-setting-group')
+    .locator('.operation-settings-row-group')
     .first()
     .evaluate((group) => {
-      const parent = group.querySelector('.mouse-setting-row');
-      const child = group.querySelector('.mouse-setting-row--child');
+      const parent = group.querySelector('.operation-settings-row');
+      const child = group.querySelector('.operation-settings-row--child');
       if (!parent || !child) return null;
       const textRect = (element: Element) => {
         const range = document.createRange();
@@ -929,13 +1250,14 @@ test('fits both pages at 1280px, 720px, and 480px', async ({ page }) => {
       };
       return {
         labelIndent:
-          textRect(child.querySelector('.mouse-setting-label')!).left -
-          textRect(parent.querySelector('.mouse-setting-label')!).left,
+          textRect(child.querySelector('.operation-settings-row-label')!).left -
+          textRect(parent.querySelector('.operation-settings-row-label')!).left,
         controlOffset:
-          child.querySelector('.mouse-setting-control')!.getBoundingClientRect()
-            .left -
+          child
+            .querySelector('.operation-settings-row-control')!
+            .getBoundingClientRect().left -
           parent
-            .querySelector('.mouse-setting-control')!
+            .querySelector('.operation-settings-row-control')!
             .getBoundingClientRect().left,
       };
     });
@@ -948,7 +1270,7 @@ test('fits both pages at 1280px, 720px, and 480px', async ({ page }) => {
   await page.setViewportSize({ width: 480, height: 900 });
   await dialog.evaluate((element) => {
     element.scrollTop = 0;
-    const content = element.querySelector('.mouse-settings-content');
+    const content = element.querySelector('.operation-settings-content');
     if (content) content.scrollTop = 0;
   });
   await expect
@@ -959,22 +1281,22 @@ test('fits both pages at 1280px, 720px, and 480px', async ({ page }) => {
   await expect
     .poll(() =>
       dialog
-        .locator('.mouse-settings-content')
+        .locator('.operation-settings-content')
         .evaluate((element) => element.scrollWidth <= element.clientWidth),
     )
     .toBe(true);
   const stackedRows = await dialog
     .getByRole('tabpanel')
-    .locator('.mouse-setting-row')
+    .locator('.operation-settings-row')
     .evaluateAll((rows) =>
       rows.map((row) => {
-        const label = row.querySelector('.mouse-setting-label')!;
+        const label = row.querySelector('.operation-settings-row-label')!;
         const range = document.createRange();
         range.selectNodeContents(label);
         return {
           labelBottom: range.getBoundingClientRect().bottom,
           controlTop: row
-            .querySelector('.mouse-setting-control')!
+            .querySelector('.operation-settings-row-control')!
             .getBoundingClientRect().top,
         };
       }),
@@ -986,13 +1308,13 @@ test('fits both pages at 1280px, 720px, and 480px', async ({ page }) => {
   await dialog.getByRole('tab', { name: '視点操作' }).click();
   await dialog.evaluate((element) => {
     element.scrollTop = 0;
-    const content = element.querySelector('.mouse-settings-content');
+    const content = element.querySelector('.operation-settings-content');
     if (content) content.scrollTop = 0;
   });
   await expect
     .poll(() =>
       dialog
-        .locator('.mouse-settings-content')
+        .locator('.operation-settings-content')
         .evaluate((element) => element.scrollWidth <= element.clientWidth),
     )
     .toBe(true);
@@ -1001,7 +1323,7 @@ test('fits both pages at 1280px, 720px, and 480px', async ({ page }) => {
   ).toBe(true);
 });
 
-test('keeps mouse settings text at least 12px and fits the assignment page', async ({
+test('keeps operation settings text at least 12px and fits the mouse binding page', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
@@ -1093,7 +1415,7 @@ test('keeps mouse settings text at least 12px and fits the assignment page', asy
     await expect
       .poll(() =>
         dialog
-          .locator('.mouse-settings-content')
+          .locator('.operation-settings-content')
           .evaluate((element) => element.scrollWidth <= element.clientWidth),
       )
       .toBe(true);
@@ -1105,7 +1427,7 @@ test('keeps mouse settings text at least 12px and fits the assignment page', asy
     await expectReadableText(dialog);
   }
 
-  await dialog.getByRole('tab', { name: '割当' }).click();
+  await dialog.getByRole('tab', { name: 'マウス割当', exact: true }).click();
   await dialog
     .getByRole('button', { name: 'ノート入力の左クリックを編集' })
     .click();

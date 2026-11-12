@@ -5,7 +5,7 @@
 ## 設計の要点
 
 - **1つのダイアログ:** ツールバーの「操作設定」から開く。見出し「操作設定」と「閉じる」、「キー割当」「マウス割当」「編集動作」「視点操作」の4つのタブ、ページ、フッターの「操作設定をすべて既定に戻す」で構成する。
-- **ページを常に描く:** 4つのページを常に描き、選んでいないタブのページを隠す。タブを切り替えても、クリックの長さの方式ごとの値と、キー割当でkeyupまで消費するキーを保つ。
+- **開いている間だけページを描く:** 開いている間は4つのページを描き、選んでいないタブのページを隠す。閉じている間はページを描かない。クリックの長さの方式ごとの値と、キー割当でkeyupまで消費するキーはダイアログが持ち、タブの切り替えと閉鎖で消さない。
 - **開いたときのページ:** 起動中に最後に表示したページ。起動後の最初は「キー割当」(U153)。
 - **全体の復帰:** 「操作設定をすべて既定に戻す」はキー割当とマウスの設定をまとめて戻す(U154)。キー割当・開始割当・補助割当の全体の復帰は各ページに置く。既定に戻す確認の子モーダルは1つの部品にする。
 - **子モーダル:** ページと種類によらず画面の上から一定の位置に置く(U151)。
@@ -18,7 +18,7 @@
 | ID | タスク | 状態 | レビュー・検査・コミット |
 | --- | --- | --- | --- |
 | OS1 | テストの再編 | 完了 | 新しいLunaセッション。修正なし。主担当が試験名ごとに本体を比べ、再編の前後で試験名268件と `expect` 2259件が同じで、本体の差が開く手順の置き換え(`openOperationSettings`)と `installSettings` の改名だけであることを確かめた。開く手順を残したのは、ツールバーのボタンへのフォーカスの戻り・ジェスチャ中に開かないこと・開いた直後のタブを確かめる5件。主担当の検査はtypecheck・lint、関連E2E 104件中102件が通過。落ちた `mouse-integration.spec.ts` の `suspends playback follow while moving a note and resumes after one undo` は、本体も製品コードも変わっておらず、単独・逐次の4回は通り、4並列では4回とも落ちた。Undo後のノートの画面上のxを元と比べるので、負荷で再生が進んで追従のページ送りが起きると485pxずれる。`keeps input pitch and all three pitch areas aligned during vertical auto-scroll` も並列でだけ落ちる |
-| OS2 | 1つのダイアログへの統合 | 未着手 | |
+| OS2 | 1つのダイアログへの統合 | 完了 | 新しいLunaセッション。同じセッションで1回修正した。指示書の「4つのページを常に描く」は主担当の誤りで、編集動作の説明図が編集面と同じ `.piano-note-shape` で描かれるため、閉じたダイアログに常にノートが残り、ページ全体でノートを数える試験(18のspec)を壊すものだった。Lunaは担当のspecだけを流して `.editor-svg` に絞る書き換えで通していた。修正で、開いている間だけページを描き、keyupまで消費するキーの追跡をダイアログへ移し、絞り込みを戻した。閉じている間にページがDOMにないことの確かめを足した。指示書の「キーマップ」「マウス操作」のボタンがないことの確かめも、試験に旧名を残すので主担当の誤りとして消した。ほかに何もしない `onCancel` と背景のクリックの処理、別名の関数、同じ形の4つのtabpanelの包みを直した。クラス名は指示書の表の読み方の違いで `.operation-settings-row-*`・`.key-binding-capture-*` になったが、一貫しているので受け入れた。クリックの長さの値は、ページからダイアログへ更新を返す形に変わったが、ダイアログの外から変わる経路がないので結果は同じ。消えた `expect` 23件は、旧名・旧文言・旧クラスの確かめと子モーダルの中央の確かめで、新しい名前と上端の位置の確かめへ置き換えたことを差分で確かめた。主担当の検査はcheck(契約1102件・性質50件・build)、全E2E 275件が4並列で通過 |
 | OS3 | キー割当のページの文字と余白・子モーダルの見た目 | 未着手 | |
 
 ## 共通の依頼条件
@@ -149,7 +149,7 @@ type OperationSettingsPage =
 - **子のイベントを扱わない:** Reactは `<dialog>` の `cancel`・`close` を入れ子の親のハンドラにも伝える。子モーダルの取消や閉鎖でダイアログ全体を閉じないよう、ダイアログの `onCancel`・`onClose` は `event.target === event.currentTarget` のときだけ扱う。今の `MouseSettingsDialog` は子が `stopPropagation` することに頼っていたが、キー割当の子モーダルはしないので、この確かめが要る。
 - **見出しと閉じる:** `<header className="operation-settings-header">` に `<h2 id="operation-settings-title">操作設定</h2>` と「閉じる」。ダイアログは `aria-labelledby="operation-settings-title"`。
 - **タブ:** `role="tablist"`、`aria-label="操作設定のページ"`。タブは「キー割当」「マウス割当」「編集動作」「視点操作」の順で、id は `operation-settings-tab-{page}`、`aria-controls` は `operation-settings-panel-{page}`。押したとき、矢印キー・Home・Endの扱いは今の `handleTabKeyDown` のまま。
-- **ページ:** 4つのページを常に描く。各ページを `<div role="tabpanel" id="operation-settings-panel-{page}" aria-labelledby="operation-settings-tab-{page}" tabIndex={0} hidden={page !== id}>` で包む。ページのコンポーネントは自分の外側に `role="tabpanel"` やページの名前の `aria-label` を持たない(今の `MouseBindingsPage` の `aria-label="割当"` は消す)。`hidden` がページのCSSの `display` に負けないよう、`.operation-settings-content > [role='tabpanel'][hidden] { display: none; }` を置く。
+- **ページ:** 開いている間(`open && !gestureActive`)は4つのページを描き、閉じている間は描かない(レビューで改めた。下の表のOS2の行)。keyupまで消費するキーの追跡(`consumed` と window のリスナー)はダイアログが持ち、`KeyBindingsPage` へ登録の関数 `consumeUntilKeyup` を渡す。各ページを `<div role="tabpanel" id="operation-settings-panel-{page}" aria-labelledby="operation-settings-tab-{page}" tabIndex={0} hidden={page !== id}>` で包む。ページのコンポーネントは自分の外側に `role="tabpanel"` やページの名前の `aria-label` を持たない(今の `MouseBindingsPage` の `aria-label="割当"` は消す)。`hidden` がページのCSSの `display` に負けないよう、`.operation-settings-content > [role='tabpanel'][hidden] { display: none; }` を置く。
 - **開いたときのページ:** ページの state を開閉で戻さない(今の `setPage('bindings')` を消す)。初期値は `'key-bindings'`(U153)。
 - **スクロール:** ページの内容は `.operation-settings-content` の1つの領域でスクロールする。タブでページを切り替えたら、その領域の `scrollTop` を0にする。キー割当の一覧に専用のスクロール領域を作らない(今の `.keymap-list` の `max-height`・`overflow` を消す)。
 - **クリックの長さの値:** `clickLengthVariants` の state はダイアログが持ち、`EditingPage` へ値と更新の関数を渡す。初期値と全体の復帰での扱いは今の `MouseSettingsDialog` のまま。

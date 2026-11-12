@@ -35,7 +35,7 @@ test('shares button states and preserves the color swatch', async ({
 
   const keymap = await openOperationSettings(page, 'キー割当');
   const action = keymap
-    .locator('[data-command="toggle-snap"] .keymap-actions button')
+    .locator('[data-command="toggle-snap"] .key-binding-actions button')
     .first();
 
   await action.hover();
@@ -67,15 +67,15 @@ test('shares button states and preserves the color swatch', async ({
     return color;
   });
   expect(hoverStyle.background).toBe(surfaceColor);
-  await page.screenshot({ path: 'test-results/6f-keymap-hover.png' });
+  await page.screenshot({ path: 'test-results/6f-key-bindings-hover.png' });
 
   const closeKeymap = keymap.getByRole('button', { name: '閉じる' }).last();
-  const restoreAll = keymap.getByRole('button', { name: 'すべて既定に戻す' });
+  const keyBindingsTab = keymap.getByRole('tab', { name: 'キー割当' });
   await closeKeymap.focus();
   await expect(closeKeymap).toBeFocused();
-  await page.keyboard.press('Shift+Tab');
-  await expect(restoreAll).toBeFocused();
-  const focusedStyle = await restoreAll.evaluate((button) => {
+  await page.keyboard.press('Tab');
+  await expect(keyBindingsTab).toBeFocused();
+  const focusedStyle = await keyBindingsTab.evaluate((button) => {
     const style = getComputedStyle(button);
     return {
       focusVisible: button.matches(':focus-visible'),

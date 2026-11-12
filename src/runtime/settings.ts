@@ -123,7 +123,7 @@ export function createSettings(context: EditorContext) {
   function updateKeymap(patch: Partial<Keymap>): void {
     const updatedConfig = applyConfigPatch(config, { keymap: patch });
     if (!updatedConfig.ok) {
-      context.addNotice('キーマップの設定が無効です。');
+      context.addNotice('キー割当の設定が無効です。');
       return;
     }
     if (sameKeymap(config.keymap, updatedConfig.value.keymap)) return;

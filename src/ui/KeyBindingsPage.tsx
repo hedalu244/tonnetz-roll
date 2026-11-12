@@ -1,18 +1,19 @@
 import { useEffect, useRef, useState } from 'react';
-import type { KeyboardEvent as ReactKeyboardEvent } from 'react';
+import type { KeyboardEvent as ReactKeyboardEvent, RefObject } from 'react';
 import type { KeyChord, Keymap, ShortcutCommand } from '../application/config';
 import { normalizeKeyChord, sameKeyChord } from '../application/config';
 import type { EditorIntent } from '../application/interaction';
+import { RestoreConfirmDialog } from './RestoreConfirmDialog';
+import { mayRestoreChildFocus } from './dialogFocus';
 import { SHORTCUT_COMMANDS } from './shortcutCommands';
 import { displayBindingKey } from './keyLabel';
 
 type Props = Readonly<{
-  open: boolean;
   keymap: Keymap;
   defaultKeymap: Keymap;
-  gestureActive: boolean;
+  scrollContainer: RefObject<HTMLElement | null>;
+  consumeUntilKeyup: (code: string) => void;
   onIntent: (intent: EditorIntent) => void;
-  onClose: () => void;
 }>;
 type Assignment = Readonly<{
   type: 'assignment';
@@ -29,9 +30,7 @@ type Pending = Readonly<{
   chords: readonly KeyChord[];
 }>;
 type Operation =
-  | Assignment
-  | Readonly<{ type: 'restore-one'; pending: Pending }>
-  | Readonly<{ type: 'restore-all' }>;
+  Assignment | Readonly<{ type: 'restore-one'; pending: Pending }>;
 type CapturePhase = 'idle' | 'wait-start' | 'collect' | 'paused';
 const commands = Object.keys(SHORTCUT_COMMANDS) as ShortcutCommand[];
 const keyLabel = (chord: KeyChord) =>
@@ -44,29 +43,20 @@ const keyLabel = (chord: KeyChord) =>
   ]
     .filter(Boolean)
     .join('+');
-const mayRestoreChildFocus = (parent: HTMLDialogElement | null) =>
-  Array.from(
-    document.querySelectorAll<HTMLDialogElement>('dialog:modal'),
-  ).every((element) => element === parent);
-
-export function KeymapDialog({
-  open,
+export function KeyBindingsPage({
   keymap,
   defaultKeymap,
-  gestureActive,
+  scrollContainer,
+  consumeUntilKeyup,
   onIntent,
-  onClose,
 }: Props) {
-  const dialog = useRef<HTMLDialogElement>(null);
+  const page = useRef<HTMLDivElement>(null);
   const inputDialog = useRef<HTMLDialogElement>(null);
   const restoreDialog = useRef<HTMLDialogElement>(null);
-  const restoreAllDialog = useRef<HTMLDialogElement>(null);
-  const restoreAllCancel = useRef<HTMLButtonElement>(null);
-  const opener = useRef<HTMLElement | null>(null);
   const capture = useRef<HTMLDivElement>(null);
-  const consumed = useRef(new Set<string>());
   const startCode = useRef<string | null>(null);
   const [operation, setOperation] = useState<Operation | null>(null);
+  const [restoreAllOpen, setRestoreAllOpen] = useState(false);
   const target = operation?.type === 'assignment' ? operation.command : null;
   const candidate =
     operation?.type === 'assignment' && operation.chord
@@ -83,25 +73,13 @@ export function KeymapDialog({
   const [phase, setPhase] = useState<CapturePhase>('idle');
   const restoreConflict =
     operation?.type === 'restore-one' ? operation.pending : null;
-  const restoringAll = operation?.type === 'restore-all';
   const childOpener = useRef<HTMLElement | null>(null);
+  const restoreAllButton = useRef<HTMLButtonElement>(null);
   const inputScrollTop = useRef<number | null>(null);
   const inputReturn = useRef<Readonly<{
     command: ShortcutCommand;
     index: number | null;
   }> | null>(null);
-
-  useEffect(() => {
-    const element = dialog.current;
-    if (!element) return;
-    if (open && !gestureActive && !element.open) {
-      opener.current =
-        document.activeElement instanceof HTMLElement
-          ? document.activeElement
-          : null;
-      element.showModal();
-    } else if ((!open || gestureActive) && element.open) element.close();
-  }, [open, gestureActive]);
 
   useEffect(() => {
     const element = inputDialog.current;
@@ -112,11 +90,11 @@ export function KeymapDialog({
     } else if (!target && element.open) {
       element.close();
       requestAnimationFrame(() => {
-        if (!mayRestoreChildFocus(dialog.current)) return;
+        if (!mayRestoreChildFocus(page.current?.closest('dialog') ?? null))
+          return;
         if (childOpener.current?.isConnected) {
           childOpener.current.focus();
-          const list =
-            dialog.current?.querySelector<HTMLElement>('.keymap-list');
+          const list = scrollContainer.current;
           if (list && inputScrollTop.current !== null)
             list.scrollTop = inputScrollTop.current;
           inputScrollTop.current = null;
@@ -124,24 +102,24 @@ export function KeymapDialog({
         }
         const origin = inputReturn.current;
         if (!origin) return;
-        const row = dialog.current?.querySelector<HTMLElement>(
+        const row = page.current?.querySelector<HTMLElement>(
           `[data-command="${origin.command}"]`,
         );
         const bindings = row?.querySelectorAll<HTMLButtonElement>(
-          '.keymap-binding button:first-of-type',
+          '.key-binding-chord button:first-of-type',
         );
         const binding = origin.index === null ? null : bindings?.[origin.index];
         (
           binding ??
-          row?.querySelector<HTMLButtonElement>('.keymap-actions button')
+          row?.querySelector<HTMLButtonElement>('.key-binding-actions button')
         )?.focus();
-        const list = dialog.current?.querySelector<HTMLElement>('.keymap-list');
+        const list = scrollContainer.current;
         if (list && inputScrollTop.current !== null)
           list.scrollTop = inputScrollTop.current;
         inputScrollTop.current = null;
       });
     }
-  }, [target]);
+  }, [target, scrollContainer]);
   useEffect(() => {
     const element = inputDialog.current;
     if (!target || !element) return;
@@ -150,14 +128,14 @@ export function KeymapDialog({
         if ((phase === 'wait-start' || phase === 'paused') && event.code) {
           event.preventDefault();
           event.stopPropagation();
-          consumed.current.add(event.code);
+          consumeUntilKeyup(event.code);
         }
         return;
       }
       if (event.repeat) {
         event.preventDefault();
         event.stopPropagation();
-        if (event.code) consumed.current.add(event.code);
+        if (event.code) consumeUntilKeyup(event.code);
         return;
       }
       if (!eligible(event)) {
@@ -169,7 +147,7 @@ export function KeymapDialog({
       }
       event.preventDefault();
       event.stopPropagation();
-      if (event.code) consumed.current.add(event.code);
+      if (event.code) consumeUntilKeyup(event.code);
       setOperation({
         type: 'assignment',
         command: target,
@@ -187,7 +165,7 @@ export function KeymapDialog({
     };
     element.addEventListener('keydown', down, true);
     return () => element.removeEventListener('keydown', down, true);
-  }, [target, mode, replaceIndex, phase, operation]);
+  }, [target, mode, replaceIndex, phase, operation, consumeUntilKeyup]);
   useEffect(() => {
     const element = restoreDialog.current;
     if (!element) return;
@@ -196,70 +174,32 @@ export function KeymapDialog({
     } else if (!restoreConflict && element.open) {
       element.close();
       requestAnimationFrame(() => {
-        if (!mayRestoreChildFocus(dialog.current)) return;
+        if (!mayRestoreChildFocus(page.current?.closest('dialog') ?? null))
+          return;
         if (childOpener.current?.isConnected) childOpener.current.focus();
       });
     }
   }, [restoreConflict]);
 
   useEffect(() => {
-    const element = restoreAllDialog.current;
-    if (!element) return;
-    if (restoringAll && !element.open) {
-      element.showModal();
-      restoreAllCancel.current?.focus();
-    } else if (!restoringAll && element.open) {
-      element.close();
-      requestAnimationFrame(() => {
-        if (
-          mayRestoreChildFocus(dialog.current) &&
-          childOpener.current?.isConnected
-        )
-          childOpener.current.focus();
-      });
-    }
-  }, [restoringAll]);
-
-  useEffect(() => {
-    const down = (event: KeyboardEvent) => {
-      if (event.code && consumed.current.has(event.code)) {
-        if (!event.repeat) {
-          consumed.current.delete(event.code);
-        } else {
-          event.preventDefault();
-          event.stopPropagation();
-          return;
-        }
-      }
-    };
+    if (!target) return;
     const up = (event: KeyboardEvent) => {
       if (!event.code) return;
-      if (consumed.current.has(event.code)) {
-        event.preventDefault();
-        event.stopPropagation();
-        consumed.current.delete(event.code);
-      }
       if (startCode.current === event.code) {
         startCode.current = null;
         if (phase === 'wait-start') setPhase('collect');
       }
     };
-    window.addEventListener('keydown', down, true);
     window.addEventListener('keyup', up, true);
     return () => {
-      window.removeEventListener('keydown', down, true);
       window.removeEventListener('keyup', up, true);
     };
-  }, [phase]);
+  }, [target, phase]);
 
   const clearCapture = () => {
     startCode.current = null;
     setOperation(null);
     setPhase('idle');
-  };
-  const close = () => {
-    clearCapture();
-    onClose();
   };
   const setCapture = (
     command: ShortcutCommand,
@@ -267,9 +207,7 @@ export function KeymapDialog({
     index: number | null = null,
     activationCode: string | null = null,
   ) => {
-    inputScrollTop.current ??=
-      dialog.current?.querySelector<HTMLElement>('.keymap-list')?.scrollTop ??
-      null;
+    inputScrollTop.current ??= scrollContainer.current?.scrollTop ?? null;
     inputReturn.current = { command, index };
     childOpener.current =
       document.activeElement instanceof HTMLElement
@@ -285,7 +223,7 @@ export function KeymapDialog({
       original: initial ?? null,
     });
     startCode.current = activationCode;
-    if (activationCode) consumed.current.add(activationCode);
+    if (activationCode) consumeUntilKeyup(activationCode);
     setPhase(activationCode ? 'wait-start' : 'collect');
   };
   const startCaptureFromKeyboard = (
@@ -329,18 +267,7 @@ export function KeymapDialog({
       window.removeEventListener('blur', blur);
       window.removeEventListener('focus', focus);
     };
-  }, [open, target, phase, mode, replaceIndex]);
-  useEffect(() => {
-    const element = dialog.current;
-    if (!element) return;
-    const closeFocus = () => {
-      close();
-      requestAnimationFrame(() => opener.current?.focus());
-    };
-    element.addEventListener('close', closeFocus);
-    return () => element.removeEventListener('close', closeFocus);
-  });
-
+  }, [target, phase, mode, replaceIndex]);
   const makePatch = (command: ShortcutCommand, keys: readonly KeyChord[]) =>
     onIntent({ type: 'update-keymap', patch: { [command]: keys } });
   const ownersOf = (chords: readonly KeyChord[], except: ShortcutCommand) =>
@@ -440,40 +367,28 @@ export function KeymapDialog({
   };
 
   return (
-    <dialog
-      ref={dialog}
-      className="keymap-dialog"
-      aria-labelledby="keymap-dialog-title"
+    <div
+      ref={page}
+      className="key-bindings-page"
       onPointerDownCapture={(event) => {
         if (!(event.target instanceof Element)) return;
-        if (!event.target.closest('.keymap-list')) return;
-        inputScrollTop.current =
-          dialog.current?.querySelector<HTMLElement>('.keymap-list')
-            ?.scrollTop ?? null;
-      }}
-      onCancel={(event) => {
-        if (phase === 'collect' || phase === 'paused') event.preventDefault();
-      }}
-      onClick={(event) => {
-        if (
-          event.target === dialog.current &&
-          (phase === 'collect' || phase === 'paused')
-        )
-          event.preventDefault();
+        if (!event.target.closest('.key-binding-list')) return;
+        inputScrollTop.current = scrollContainer.current?.scrollTop ?? null;
       }}
     >
-      <header className="keymap-header">
-        <h2 id="keymap-dialog-title">キーマップ設定</h2>
-      </header>
-      <div className="keymap-list">
+      <div className="key-binding-list">
         {commands.map((command) => (
-          <section className="keymap-row" key={command} data-command={command}>
+          <section
+            className="key-binding-row"
+            key={command}
+            data-command={command}
+          >
             <strong>{SHORTCUT_COMMANDS[command].label}</strong>
-            <div className="keymap-bindings">
+            <div className="key-binding-chords">
               {keymap[command].length ? (
                 keymap[command].map((chord, index) => (
                   <div
-                    className="keymap-binding"
+                    className="key-binding-chord"
                     key={`${keyLabel(chord)}-${index}`}
                   >
                     <kbd>{keyLabel(chord)}</kbd>
@@ -509,10 +424,10 @@ export function KeymapDialog({
                   </div>
                 ))
               ) : (
-                <span>割り当てなし</span>
+                <span>割当なし</span>
               )}
             </div>
-            <div className="keymap-actions">
+            <div className="key-binding-actions">
               <button
                 type="button"
                 disabled={target !== null || restoreConflict !== null}
@@ -534,9 +449,17 @@ export function KeymapDialog({
           </section>
         ))}
       </div>
+      <button
+        ref={restoreAllButton}
+        type="button"
+        disabled={target !== null || restoreConflict !== null}
+        onClick={() => setRestoreAllOpen(true)}
+      >
+        キー割当を既定に戻す
+      </button>
       <dialog
         ref={inputDialog}
-        className="keymap-child-dialog keymap-capture"
+        className="operation-settings-child-dialog key-binding-capture"
         role="dialog"
         aria-modal="true"
         aria-label="キー入力"
@@ -549,7 +472,7 @@ export function KeymapDialog({
           <>
             <h2>{SHORTCUT_COMMANDS[target].label}</h2>
             {mode === 'replace' && operation?.type === 'assignment' && (
-              <div className="keymap-original">
+              <div className="key-binding-capture-original">
                 <kbd>
                   {operation.original ? keyLabel(operation.original) : ''}
                 </kbd>
@@ -557,7 +480,9 @@ export function KeymapDialog({
             )}
             <div
               className={
-                mode === 'replace' ? 'keymap-candidate-row' : undefined
+                mode === 'replace'
+                  ? 'key-binding-capture-candidate-row'
+                  : undefined
               }
             >
               {mode === 'replace' && <span aria-hidden="true">→</span>}
@@ -586,8 +511,11 @@ export function KeymapDialog({
             )}
             {candidate &&
               ownersOf([candidate.chord], candidate.command).length > 0 && (
-                <p className="keymap-conflict-message" role="status">
-                  {keyLabel(candidate.chord)} は次の割り当てと競合します:{' '}
+                <p
+                  className="key-binding-capture-conflict-message"
+                  role="status"
+                >
+                  {keyLabel(candidate.chord)} は次の割当と競合します:{' '}
                   {ownersOf([candidate.chord], candidate.command)
                     .map(
                       (command) =>
@@ -598,7 +526,7 @@ export function KeymapDialog({
                   すると競合キーだけを解除して割り当てます。
                 </p>
               )}
-            <footer className="keymap-child-actions">
+            <footer className="operation-settings-child-actions">
               <button
                 type="button"
                 disabled={!candidate}
@@ -615,7 +543,7 @@ export function KeymapDialog({
       </dialog>
       <dialog
         ref={restoreDialog}
-        className="keymap-child-dialog keymap-capture"
+        className="operation-settings-child-dialog key-binding-capture"
         role="dialog"
         aria-modal="true"
         aria-label="既定キーの競合"
@@ -626,15 +554,15 @@ export function KeymapDialog({
       >
         {restoreConflict && (
           <>
-            <p className="keymap-conflict-message">
+            <p className="key-binding-capture-conflict-message">
               {restoreConflict.chords.map(keyLabel).join('、')}{' '}
-              は次の割り当てと競合します:{' '}
+              は次の割当と競合します:{' '}
               {restoreConflict.conflicts
                 .map((command) => SHORTCUT_COMMANDS[command].label)
                 .join('、')}
               。確定すると競合キーだけを解除して既定キーを適用します。
             </p>
-            <footer className="keymap-child-actions">
+            <footer className="operation-settings-child-actions">
               <button type="button" onClick={resolveConflict}>
                 確定
               </button>
@@ -645,79 +573,16 @@ export function KeymapDialog({
           </>
         )}
       </dialog>
-      <dialog
-        ref={restoreAllDialog}
-        className="keymap-child-dialog keymap-restore-all"
-        aria-labelledby="keymap-restore-all-title"
-        onCancel={(event) => {
-          event.preventDefault();
-          setOperation(null);
-        }}
-        onClick={(event) => {
-          if (event.target === restoreAllDialog.current) event.preventDefault();
-        }}
-      >
-        {restoringAll && (
-          <>
-            <h2 id="keymap-restore-all-title">
-              すべてのキー割り当てを既定に戻しますか？
-            </h2>
-            <p>カスタム割り当ては失われます。</p>
-            <footer className="keymap-child-actions">
-              <button
-                type="button"
-                onClick={() => {
-                  onIntent({ type: 'update-keymap', patch: defaultKeymap });
-                  setOperation(null);
-                }}
-              >
-                すべて既定に戻す
-              </button>
-              <button
-                ref={restoreAllCancel}
-                type="button"
-                onClick={() => setOperation(null)}
-              >
-                キャンセル
-              </button>
-            </footer>
-          </>
-        )}
-      </dialog>
-      <footer className="keymap-footer">
-        <button
-          type="button"
-          disabled={target !== null || restoreConflict !== null}
-          onClick={() => {
-            childOpener.current =
-              document.activeElement instanceof HTMLElement
-                ? document.activeElement
-                : null;
-            setOperation({ type: 'restore-all' });
-          }}
-        >
-          すべて既定に戻す
-        </button>
-        <button
-          type="button"
-          onKeyDown={(event) => {
-            if (phase === 'collect' || phase === 'paused') {
-              event.preventDefault();
-              event.stopPropagation();
-            }
-          }}
-          onClick={(event) => {
-            if (
-              event.detail === 0 &&
-              (phase === 'collect' || phase === 'paused')
-            )
-              return;
-            dialog.current?.close();
-          }}
-        >
-          閉じる
-        </button>
-      </footer>
-    </dialog>
+      <RestoreConfirmDialog
+        open={restoreAllOpen}
+        title="キー割当を既定に戻す"
+        message="すべてのキー割当を既定に戻します。マウス割当・編集動作・視点操作は変わりません。"
+        opener={restoreAllButton}
+        onConfirm={() =>
+          onIntent({ type: 'update-keymap', patch: defaultKeymap })
+        }
+        onClose={() => setRestoreAllOpen(false)}
+      />
+    </div>
   );
 }

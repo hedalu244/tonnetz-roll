@@ -24,7 +24,7 @@ test('restores the editing head preference and grid after reload', async ({
   await expect(page.getByLabel('スナップ間隔')).toHaveValue('0.5');
 });
 
-test('restores keymap, palette, and general preferences after reload', async ({
+test('restores key bindings, palette, and general preferences after reload', async ({
   page,
 }) => {
   await page.goto('/');
@@ -59,7 +59,7 @@ test('restores keymap, palette, and general preferences after reload', async ({
     page.locator('[data-command="toggle-snap"] kbd').last(),
   ).toHaveText('Z');
   await page
-    .getByRole('dialog', { name: 'キーマップ設定' })
+    .getByRole('dialog', { name: '操作設定' })
     .getByRole('button', { name: '閉じる' })
     .last()
     .click();

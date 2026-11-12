@@ -49,7 +49,6 @@ function resolveDiagramNoteStyle(
     opacity: 1,
   };
 }
-
 function NoteShape({
   style,
   selected,
@@ -86,7 +85,6 @@ function NoteShape({
     </g>
   );
 }
-
 export function SelectionHitDiagram({
   mode,
   appearance,
@@ -126,7 +124,7 @@ export function SelectionHitDiagram({
         : 'ノートON: 矩形の中から始まる2つのノートを選択';
 
   return (
-    <div className="mouse-selection-diagram">
+    <div className="editing-selection-diagram">
       <svg viewBox="0 0 190 46" role="img" aria-label={description}>
         <rect className="marquee-rect" x="35" y="3" width="112" height="40" />
         {notes.map((note) => {
@@ -225,7 +223,7 @@ function OverlapExampleDiagram({
       ? '既存ノートは編集したノートの左にある'
       : '既存ノートは編集したノートの右にある';
   return (
-    <figure className="mouse-overlap-example" data-example={example.id}>
+    <figure className="editing-overlap-example" data-example={example.id}>
       <figcaption>{caption}</figcaption>
       <svg
         viewBox="0 0 210 20"
@@ -249,7 +247,7 @@ function OverlapExampleDiagram({
           offset={2}
         />
         <text
-          className="mouse-overlap-arrow"
+          className="editing-overlap-arrow"
           x="103"
           y="13"
           textAnchor="middle"
@@ -311,7 +309,7 @@ export function OverlapDiagram({
   );
   return (
     <div
-      className="mouse-overlap-diagrams"
+      className="editing-overlap-diagrams"
       role="group"
       aria-label="既存と編集ノートの例"
     >
@@ -324,8 +322,8 @@ export function OverlapDiagram({
           selectedStyle={selectedStyle}
         />
       ))}
-      <div className="mouse-overlap-legend" aria-label="図の凡例">
-        <span className="mouse-overlap-legend-item">
+      <div className="editing-overlap-legend" aria-label="図の凡例">
+        <span className="editing-overlap-legend-item">
           <svg viewBox="0 0 16 8" aria-hidden="true">
             <NoteShape
               style={normalStyle}
@@ -338,7 +336,7 @@ export function OverlapDiagram({
           </svg>
           既存のノート
         </span>
-        <span className="mouse-overlap-legend-item">
+        <span className="editing-overlap-legend-item">
           <svg viewBox="0 0 16 8" aria-hidden="true">
             <NoteShape
               style={selectedStyle}
