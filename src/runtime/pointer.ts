@@ -63,6 +63,12 @@ import {
   rememberNote,
 } from './input-memory';
 import { commitEditWithOverlap } from './note-overlap';
+import {
+  exceedsDragThreshold,
+  findAddedCancelButton,
+  pointerButtonMask,
+} from './pointer-press';
+import { sameOrderedIds } from './same-ordered-ids';
 import type { EditorRuntimeContext } from './context';
 import type { createHead } from './head';
 import type { createNoteCommands } from './note-commands';
@@ -185,7 +191,12 @@ type GestureActionInput =
 type PointerDependencies = Readonly<{
   head: Pick<
     ReturnType<typeof createHead>,
-    'beginScrub' | 'moveHead' | 'moveScrub' | 'endScrub' | 'cancelHeadScrub'
+    | 'beginScrub'
+    | 'isScrubbing'
+    | 'moveHead'
+    | 'moveScrub'
+    | 'endScrub'
+    | 'cancelHeadScrub'
   >;
   notes: Pick<
     ReturnType<typeof createNoteCommands>,
@@ -254,16 +265,6 @@ function sameRect(left: Rect, right: Rect): boolean {
   );
 }
 
-function sameSelection(
-  left: readonly NoteId[],
-  right: readonly NoteId[],
-): boolean {
-  return (
-    left.length === right.length &&
-    left.every((id, index) => id === right[index])
-  );
-}
-
 type ActiveNoteEditState = Extract<GestureState, { kind: 'note-edit' }>;
 
 function sameNoteEditResults(
@@ -292,7 +293,7 @@ function sameGesturePreview(left: GestureState, right: GestureState): boolean {
       (left.rect === null
         ? right.rect === null
         : right.rect !== null && sameRect(left.rect, right.rect)) &&
-      sameSelection(left.selection, right.selection)
+      sameOrderedIds(left.selection, right.selection)
     );
   }
   if (left.kind === 'time-range' && right.kind === 'time-range') {
@@ -300,7 +301,7 @@ function sameGesturePreview(left: GestureState, right: GestureState): boolean {
       (left.rect === null
         ? right.rect === null
         : right.rect !== null && sameRect(left.rect, right.rect)) &&
-      sameSelection(left.selection, right.selection)
+      sameOrderedIds(left.selection, right.selection)
     );
   }
   if (left.kind === 'loop-range' && right.kind === 'loop-range') {
@@ -1125,18 +1126,18 @@ export function createPointer(
   function updateDragZoom(point: Point): void {
     const active = dragZoom;
     if (active === null) return;
-    const distance = Math.hypot(
-      point.x - active.startPoint.x,
-      point.y - active.startPoint.y,
-    );
     if (
-      distance <= context.initial.interaction.dragThresholdPx &&
+      !exceedsDragThreshold(
+        active.startPoint,
+        point,
+        context.initial.interaction.dragThresholdPx,
+      ) &&
       !active.started
     )
       return;
     dragZoom = Object.freeze({
       ...active,
-      started: active.started || distance > 0,
+      started: true,
     });
     const delta =
       active.inputAxis === 'x'
@@ -1157,12 +1158,12 @@ export function createPointer(
   function updateDragPan(point: Point): void {
     const active = dragPan;
     if (active === null) return;
-    const distance = Math.hypot(
-      point.x - active.startPoint.x,
-      point.y - active.startPoint.y,
-    );
     if (
-      distance <= context.initial.interaction.dragThresholdPx &&
+      !exceedsDragThreshold(
+        active.startPoint,
+        point,
+        context.initial.interaction.dragThresholdPx,
+      ) &&
       !active.started
     )
       return;
@@ -1517,7 +1518,7 @@ export function createPointer(
         press.pointerId,
         press.point.x,
         press.scene,
-        { left: 1, middle: 4, right: 2 }[press.button],
+        press.button,
       );
       if (currentPoint.x !== press.point.x)
         dependencies.head.moveScrub(press.pointerId, currentPoint.x);
@@ -1586,15 +1587,14 @@ export function createPointer(
       pointerPress !== null &&
       !pointerPress.cancelled &&
       pointerPress.pointerId === intent.pointerId &&
-      intent.buttons === { left: 1, right: 2, middle: 4 }[intent.button]
+      intent.buttons === pointerButtonMask(intent.button)
     ) {
       cancelGesture('pointer-cancel');
       dependencies.head.cancelHeadScrub();
       pointerPress = null;
     }
     if (pointerPress?.cancelled) {
-      if (intent.buttons !== { left: 1, right: 2, middle: 4 }[intent.button])
-        return;
+      if (intent.buttons !== pointerButtonMask(intent.button)) return;
       pointerPress = null;
     }
     if (pointerPress !== null) {
@@ -1602,16 +1602,17 @@ export function createPointer(
         pointerPress.pointerId === intent.pointerId &&
         (intent.buttons & ~pointerPress.buttons) !== 0
       ) {
-        const activeBinding = resolvePointerBinding(pointerPress.mouse, {
-          context: 'active-gesture',
-          trigger: { kind: 'press', button: intent.button },
-          modifiers: intent.modifiers,
-        });
+        const cancelButton = findAddedCancelButton(
+          pointerPress.mouse,
+          pointerPress.buttons,
+          intent.buttons,
+          intent.modifiers,
+        );
         pointerPress = Object.freeze({
           ...pointerPress,
           buttons: intent.buttons,
         });
-        if (activeBinding.ok && activeBinding.value?.action.kind === 'cancel') {
+        if (cancelButton !== null) {
           cancelGesture('right-button');
           dependencies.head.cancelHeadScrub();
         }
@@ -1748,12 +1749,12 @@ export function createPointer(
           intent.pointerId,
           hit.x,
           scene,
-          { left: 1, middle: 4, right: 2 }[intent.button],
+          intent.button,
         );
       if (
         press.click?.action.kind === 'head-scrub' &&
         dragAction?.kind === 'head-scrub' &&
-        context.state.headScrub.status === 'active'
+        dependencies.head.isScrubbing(intent.pointerId)
       )
         pointerPress = Object.freeze({
           ...activePress,
@@ -1918,9 +1919,27 @@ export function createPointer(
     }).state;
   }
 
+  function editableNotesAtMidi(midi: number): readonly NoteId[] {
+    return context.editor.project.notes.flatMap((note) => {
+      const track = dependencies.tracks.trackOf(note.trackId);
+      if (
+        track === undefined ||
+        !isTrackEditable(context.editor.session, track)
+      )
+        return [];
+      const noteMidi = pitchToMidi(
+        context.editor.project.space,
+        note.pitch,
+        context.initial.midiReference,
+      );
+      return noteMidi.ok && noteMidi.value === midi ? [note.id] : [];
+    });
+  }
+
   function executeResolvedAction(
     binding: ResolvedPointerBinding,
     press: PointerPress,
+    phase: 'release' | 'double-click',
   ): void {
     const action = binding.action;
     const hit = press.hit;
@@ -1941,10 +1960,11 @@ export function createPointer(
         !context.editor.session.selection.includes(targetId)
       )
         context.updateSession({ selection: [targetId] });
-      dependencies.openContextMenu(press.point, targetId);
+      dependencies.openContextMenu(press.lastPoint, targetId);
       return;
     }
     if (action.kind === 'command') {
+      if (phase === 'release') pointerPress = null;
       dependencies.runShortcut(action.command);
       return;
     }
@@ -1968,37 +1988,9 @@ export function createPointer(
             isTrackEditable(context.editor.session, targetTrack)
             ? [targetId]
             : []
-          : hit?.kind === 'key'
-            ? context.editor.project.notes.flatMap((note) => {
-                const track = dependencies.tracks.trackOf(note.trackId);
-                if (
-                  track === undefined ||
-                  !isTrackEditable(context.editor.session, track)
-                )
-                  return [];
-                const midi = pitchToMidi(
-                  context.editor.project.space,
-                  note.pitch,
-                  context.initial.midiReference,
-                );
-                return midi.ok && midi.value === hit.midi ? [note.id] : [];
-              })
-            : hit?.kind === 'tonnetz-node'
-              ? context.editor.project.notes.flatMap((note) => {
-                  const track = dependencies.tracks.trackOf(note.trackId);
-                  if (
-                    track === undefined ||
-                    !isTrackEditable(context.editor.session, track)
-                  )
-                    return [];
-                  const midi = pitchToMidi(
-                    context.editor.project.space,
-                    note.pitch,
-                    context.initial.midiReference,
-                  );
-                  return midi.ok && midi.value === hit.midi ? [note.id] : [];
-                })
-              : [];
+          : hit?.kind === 'key' || hit?.kind === 'tonnetz-node'
+            ? editableNotesAtMidi(hit.midi)
+            : [];
       const next = selectionForOperation(
         selection,
         targets,
@@ -2022,6 +2014,7 @@ export function createPointer(
       return;
     }
     if (action.kind !== 'input-note') return;
+    if (phase === 'release') return;
     const input = resolveInputStart(press, binding);
     if (input === null) return;
     beginGesture(
@@ -2078,7 +2071,7 @@ export function createPointer(
       modifiers: first.modifiers,
     });
     if (!resolved.ok || resolved.value === null) return;
-    executeResolvedAction(resolved.value, first);
+    executeResolvedAction(resolved.value, first, 'double-click');
   }
 
   function handleIntent(intent: EditorIntent): boolean {
@@ -2121,31 +2114,22 @@ export function createPointer(
         }
         const addedButtons = intent.buttons & ~press.buttons;
         if (addedButtons !== 0) {
-          for (const [mask, button] of [
-            [1, 'left'],
-            [2, 'right'],
-            [4, 'middle'],
-          ] as const) {
-            if ((addedButtons & mask) === 0) continue;
-            const activeBinding = resolvePointerBinding(press.mouse, {
-              context: 'active-gesture',
-              trigger: { kind: 'press', button },
-              modifiers: intent.modifiers,
+          const cancelButton = findAddedCancelButton(
+            press.mouse,
+            press.buttons,
+            intent.buttons,
+            intent.modifiers,
+          );
+          if (cancelButton !== null) {
+            cancelGesture('right-button');
+            dependencies.head.cancelHeadScrub();
+            pointerPress = Object.freeze({
+              ...press,
+              buttons: intent.buttons,
+              lastPoint: Object.freeze({ ...intent.point }),
+              cancelled: true,
             });
-            if (
-              activeBinding.ok &&
-              activeBinding.value?.action.kind === 'cancel'
-            ) {
-              cancelGesture('right-button');
-              dependencies.head.cancelHeadScrub();
-              pointerPress = Object.freeze({
-                ...press,
-                buttons: intent.buttons,
-                lastPoint: Object.freeze({ ...intent.point }),
-                cancelled: true,
-              });
-              return true;
-            }
+            return true;
           }
           pointerPress = Object.freeze({
             ...press,
@@ -2153,7 +2137,7 @@ export function createPointer(
             lastPoint: Object.freeze({ ...intent.point }),
           });
         }
-        const ownerMask = { left: 1, right: 2, middle: 4 }[press.button];
+        const ownerMask = pointerButtonMask(press.button);
         if (
           (press.buttons & ownerMask) !== 0 &&
           (intent.buttons & ownerMask) === 0
@@ -2164,10 +2148,11 @@ export function createPointer(
             lastPoint: Object.freeze({ ...intent.point }),
             dragged:
               press.dragged ||
-              Math.hypot(
-                intent.point.x - press.point.x,
-                intent.point.y - press.point.y,
-              ) > context.initial.interaction.dragThresholdPx,
+              exceedsDragThreshold(
+                press.point,
+                intent.point,
+                context.initial.interaction.dragThresholdPx,
+              ),
           });
           if (
             !press.dragged &&
@@ -2188,11 +2173,8 @@ export function createPointer(
             });
           }
           if (
-            context.state.headScrub.status === 'active' &&
-            context.state.headScrub.pointerId === intent.pointerId &&
-            (intent.buttons &
-              { left: 1, middle: 4, right: 2 }[press.button]) ===
-              0
+            dependencies.head.isScrubbing(intent.pointerId) &&
+            (intent.buttons & pointerButtonMask(press.button)) === 0
           )
             dependencies.head.endScrub(intent.pointerId, intent.point.x);
           return handleIntent({
@@ -2209,10 +2191,11 @@ export function createPointer(
           lastPoint: Object.freeze({ ...intent.point }),
           dragged:
             press.dragged ||
-            Math.hypot(
-              intent.point.x - press.point.x,
-              intent.point.y - press.point.y,
-            ) > context.initial.interaction.dragThresholdPx,
+            exceedsDragThreshold(
+              press.point,
+              intent.point,
+              context.initial.interaction.dragThresholdPx,
+            ),
         });
         if (
           !press.dragged &&
@@ -2271,11 +2254,7 @@ export function createPointer(
         return true;
       }
       if (pointerPress !== null) {
-        const ownerMask = {
-          left: 1,
-          right: 2,
-          middle: 4,
-        }[pointerPress.button];
+        const ownerMask = pointerButtonMask(pointerPress.button);
         if ((intent.buttons & ownerMask) !== 0) {
           pointerPress = Object.freeze({
             ...pointerPress,
@@ -2290,10 +2269,11 @@ export function createPointer(
           lastPoint: Object.freeze({ ...intent.point }),
           dragged:
             pointerPress.dragged ||
-            Math.hypot(
-              intent.point.x - pointerPress.point.x,
-              intent.point.y - pointerPress.point.y,
-            ) > context.initial.interaction.dragThresholdPx,
+            exceedsDragThreshold(
+              pointerPress.point,
+              intent.point,
+              context.initial.interaction.dragThresholdPx,
+            ),
         });
       }
       const beforeSwitch = pointerPress;
@@ -2356,49 +2336,22 @@ export function createPointer(
         !released.dragged
       ) {
         releasedPress = released;
-        const action = released.click?.action;
         const targetId = released.hit?.kind === 'note' ? released.hit.id : null;
-        if (action?.kind === 'menu') {
-          if (
-            targetId !== null &&
-            !context.editor.session.selection.includes(targetId)
-          )
-            context.updateSession({ selection: [targetId] });
-          dependencies.openContextMenu(intent.point, targetId);
-        } else if (action?.kind === 'clear-selection') {
-          context.updateSession({ selection: Object.freeze([]) });
-        } else if (action?.kind === 'delete-note' && targetId !== null) {
-          const result = commitEdit(
-            context.editor,
-            { type: 'delete-notes', ids: Object.freeze([targetId]) },
-            { selection: Object.freeze([]) },
-          );
-          if (result.ok) context.editor = result.value;
-          else context.addNotice(result.error.message);
-        } else if (action?.kind === 'command') {
-          pointerPress = null;
-          dependencies.runShortcut(action.command);
-        } else if (
-          action?.kind === 'loop-clear' ||
-          action?.kind === 'head-scrub' ||
-          action?.kind === 'select'
+        if (released.click !== null)
+          executeResolvedAction(released.click, released, 'release');
+        if (
+          released.click?.action.kind === 'select' &&
+          released.click.action.operation === 'replace' &&
+          released.mouse.editing.clickLength.kind === 'remember' &&
+          released.mouse.editing.clickLength.from === 'selection' &&
+          targetId !== null &&
+          context.editor.session.selection.includes(targetId)
         ) {
-          if (released.click !== null)
-            executeResolvedAction(released.click, released);
-          if (
-            released.click?.action.kind === 'select' &&
-            released.click.action.operation === 'replace' &&
-            released.mouse.editing.clickLength.kind === 'remember' &&
-            released.mouse.editing.clickLength.from === 'selection' &&
-            targetId !== null &&
-            context.editor.session.selection.includes(targetId)
-          ) {
-            const selectedNote = context.editor.project.notes.find(
-              ({ id }) => id === targetId,
-            );
-            if (selectedNote !== undefined)
-              context.state.inputMemory.length = selectedNote.duration;
-          }
+          const selectedNote = context.editor.project.notes.find(
+            ({ id }) => id === targetId,
+          );
+          if (selectedNote !== undefined)
+            context.state.inputMemory.length = selectedNote.duration;
         }
       }
       pointerPress =

@@ -12,6 +12,11 @@ import { isPercussionTrack } from '../core/model';
 import type { TrackId } from '../core/model';
 import type { Point } from '../core/geometry';
 import type { EditorRuntimeContext } from './context';
+import {
+  exceedsDragThreshold,
+  findAddedCancelButton,
+  pointerButtonMask,
+} from './pointer-press';
 import type { createTracks } from './tracks';
 
 type TrackPress = Readonly<{
@@ -39,12 +44,6 @@ type TrackPointerDependencies = Readonly<{
   mouse(): MousePreferences;
   runShortcut(command: ShortcutCommand): void;
 }>;
-
-const BUTTON_MASK: Readonly<Record<PointerButton, number>> = Object.freeze({
-  left: 1,
-  right: 2,
-  middle: 4,
-});
 
 export function createTrackPointer(
   dependencies: TrackPointerDependencies,
@@ -193,28 +192,17 @@ export function createTrackPointer(
     modifiers: PointerModifiers,
   ): boolean {
     if (press === null) return false;
-    const addedButtons = buttons & ~press.buttons;
-    if (addedButtons === 0) return false;
-    for (const [mask, button] of [
-      [1, 'left'],
-      [2, 'right'],
-      [4, 'middle'],
-    ] as const) {
-      if ((addedButtons & mask) === 0) continue;
-      const result = resolvePointerBinding(press.mouse, {
-        context: 'active-gesture',
-        trigger: { kind: 'press', button },
-        modifiers,
+    if (
+      findAddedCancelButton(press.mouse, press.buttons, buttons, modifiers) !==
+      null
+    ) {
+      press = Object.freeze({
+        ...press,
+        buttons,
+        lastPoint: Object.freeze({ ...point }),
+        cancelled: true,
       });
-      if (result.ok && result.value?.action.kind === 'cancel') {
-        press = Object.freeze({
-          ...press,
-          buttons,
-          lastPoint: Object.freeze({ ...point }),
-          cancelled: true,
-        });
-        return true;
-      }
+      return true;
     }
     updateButtons(buttons, point);
     return false;
@@ -223,7 +211,7 @@ export function createTrackPointer(
   function pointerDown(
     intent: Extract<EditorIntent, { type: 'track-pointer-down' }>,
   ): void {
-    const buttonMask = BUTTON_MASK[intent.button];
+    const buttonMask = pointerButtonMask(intent.button);
     const freshDown = intent.buttons === buttonMask;
     if (press !== null && press.pointerId === intent.pointerId && freshDown) {
       clear();
@@ -289,17 +277,18 @@ export function createTrackPointer(
     }
     if (cancelFromAddedButtons(intent.buttons, intent.point, intent.modifiers))
       return;
-    if ((intent.buttons & BUTTON_MASK[press.button]) === 0) {
+    if ((intent.buttons & pointerButtonMask(press.button)) === 0) {
       pointerUp({ ...intent, type: 'track-pointer-up' });
       return;
     }
 
     const dragged =
       press.dragged ||
-      Math.hypot(
-        intent.point.x - press.point.x,
-        intent.point.y - press.point.y,
-      ) > dependencies.context.initial.interaction.dragThresholdPx;
+      exceedsDragThreshold(
+        press.point,
+        intent.point,
+        dependencies.context.initial.interaction.dragThresholdPx,
+      );
     press = Object.freeze({
       ...press,
       buttons: intent.buttons,
@@ -318,17 +307,18 @@ export function createTrackPointer(
       else updateButtons(intent.buttons, intent.point);
       return;
     }
-    if ((intent.buttons & BUTTON_MASK[press.button]) !== 0) {
+    if ((intent.buttons & pointerButtonMask(press.button)) !== 0) {
       updateButtons(intent.buttons, intent.point);
       return;
     }
 
     const dragged =
       press.dragged ||
-      Math.hypot(
-        intent.point.x - press.point.x,
-        intent.point.y - press.point.y,
-      ) > dependencies.context.initial.interaction.dragThresholdPx;
+      exceedsDragThreshold(
+        press.point,
+        intent.point,
+        dependencies.context.initial.interaction.dragThresholdPx,
+      );
     const released = Object.freeze({
       ...press,
       buttons: intent.buttons,

@@ -18,6 +18,7 @@ import type {
 import { oklchCss } from './theme';
 import { ColorField } from './ColorField';
 import type { ColorPickerRanges } from './ColorField.types';
+import { pointerModifiersFromEvent } from './pointerModifiers';
 
 const BUTTON_MASK: Readonly<Record<PointerButton, number>> = Object.freeze({
   left: 1,
@@ -202,13 +203,7 @@ export function TrackPanel({
         | ReactPointerEvent<HTMLButtonElement>
         | ReactMouseEvent<HTMLButtonElement>,
     ): PointerModifiers {
-      return Object.freeze({
-        ctrl: event.ctrlKey,
-        shift: event.shiftKey,
-        alt: event.altKey,
-        meta: event.metaKey,
-        keys: getPointerKeys(),
-      });
+      return pointerModifiersFromEvent(event, getPointerKeys());
     }
 
     function reportClickCount(event: ReactMouseEvent<HTMLButtonElement>): void {

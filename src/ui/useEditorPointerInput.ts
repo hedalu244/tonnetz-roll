@@ -8,6 +8,7 @@ import type {
 import type { PointerButton } from '../application/config';
 import { hitTest } from '../application/scene';
 import type { EditorArea, EditorScene } from '../application/scene';
+import { pointerModifiersFromEvent } from './pointerModifiers';
 
 type Point = Readonly<{ x: number; y: number }>;
 type PointerRecord = Readonly<{
@@ -80,13 +81,7 @@ export function useEditorPointerInput({
         PointerEvent<SVGSVGElement>,
         'ctrlKey' | 'metaKey' | 'shiftKey' | 'altKey'
       >,
-    ): GestureModifiers => ({
-      ctrl: event.ctrlKey,
-      shift: event.shiftKey,
-      alt: event.altKey,
-      meta: event.metaKey,
-      keys: getPointerKeys(),
-    }),
+    ): GestureModifiers => pointerModifiersFromEvent(event, getPointerKeys()),
     [getPointerKeys],
   );
 

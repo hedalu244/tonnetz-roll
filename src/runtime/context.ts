@@ -11,6 +11,7 @@ import type {
   AppConfig,
   AudioConfig,
   InteractionConfig,
+  PointerButton,
   ThemePresets,
   ViewConfig,
 } from '../application/config';
@@ -84,11 +85,16 @@ export type EditorContext = {
   suspendFollowPlayback(): void;
 };
 
+export type ActiveHeadScrub = Readonly<{
+  reducer: Extract<HeadScrubState, { status: 'active' }>;
+  axis: TimeAxis;
+  bounds: Readonly<{ left: number; right: number }>;
+  ownerButton: PointerButton;
+}>;
+
 export type EditorRuntimeState = {
   gesture: GestureState;
-  headScrub: HeadScrubState;
-  headScrubAxis: TimeAxis | null;
-  headScrubBounds: Readonly<{ left: number; right: number }> | null;
+  headScrub: ActiveHeadScrub | null;
   clipboard: readonly Note[];
   pendingPasteUnlock: readonly TrackId[] | null;
   pendingPasteNotes: readonly Note[] | null;

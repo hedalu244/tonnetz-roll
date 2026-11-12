@@ -1,6 +1,8 @@
 import { clampViewport, pageViewportToHead } from '../application/editor';
 import type { EditorIntent } from '../application/interaction';
 import { reduceHeadScrub } from '../application/interaction';
+import type { HeadScrubState } from '../application/interaction';
+import type { PointerButton } from '../application/config';
 import type { EditorScene } from '../application/scene';
 import { makeTick } from '../core/model';
 import type { Tick } from '../core/model';
@@ -14,7 +16,10 @@ import {
   barLineAfter,
   barLineBefore,
 } from '../core/timeline';
-import type { EditorRuntimeContext } from './context';
+import type { ActiveHeadScrub, EditorRuntimeContext } from './context';
+import { pointerButtonMask } from './pointer-press';
+
+const IDLE_HEAD_SCRUB: HeadScrubState = Object.freeze({ status: 'idle' });
 
 type HeadDependencies = Readonly<{
   viewportContext(): Parameters<typeof pageViewportToHead>[1];
@@ -25,7 +30,7 @@ export function createHead(
   context: EditorRuntimeContext,
   dependencies: HeadDependencies,
 ): Readonly<{
-  isScrubbing(): boolean;
+  isScrubbing(pointerId?: number): boolean;
   cancelHeadScrub(): void;
   moveScrub(pointerId: number, x: number): boolean;
   endScrub(pointerId: number, x: number): boolean;
@@ -33,7 +38,7 @@ export function createHead(
     pointerId: number,
     hitX: number,
     scene: EditorScene,
-    ownerMask?: number,
+    ownerButton: PointerButton,
   ): void;
   moveHead(head: Tick): void;
   revealHead(head: Tick): void;
@@ -41,8 +46,6 @@ export function createHead(
   handleIntent(intent: EditorIntent): boolean;
   handleShortcut(command: string): boolean;
 }> {
-  let scrubOwnerMask = 1;
-
   function updateHead(head: Tick): void {
     context.updateSession({ editHead: head });
   }
@@ -60,38 +63,36 @@ export function createHead(
   }
 
   function tickAtScrubPoint(x: number): Tick | null {
-    const { headScrubAxis, headScrubBounds } = context.state;
-    if (headScrubAxis === null || headScrubBounds === null) return null;
+    const headScrub = context.state.headScrub;
+    if (headScrub === null) return null;
     const boundedX = Math.max(
-      headScrubBounds.left,
-      Math.min(headScrubBounds.right, x),
+      headScrub.bounds.left,
+      Math.min(headScrub.bounds.right, x),
     );
-    return xToTick(headScrubAxis, boundedX, snapPolicy('nearest'));
+    return xToTick(headScrub.axis, boundedX, snapPolicy('nearest'));
   }
 
-  function isScrubbing(): boolean {
-    return context.state.headScrub.status === 'active';
+  function isScrubbing(pointerId?: number): boolean {
+    const headScrub = context.state.headScrub;
+    return (
+      headScrub !== null &&
+      (pointerId === undefined || headScrub.reducer.pointerId === pointerId)
+    );
   }
 
   function endScrub(pointerId: number, x: number): boolean {
     const headScrub = context.state.headScrub;
-    if (headScrub.status !== 'active' || headScrub.pointerId !== pointerId)
+    if (headScrub === null || headScrub.reducer.pointerId !== pointerId)
       return false;
     const head = tickAtScrubPoint(x);
     if (head !== null) updateHead(head);
-    context.state.headScrub = reduceHeadScrub(headScrub, {
-      type: 'end',
-      pointerId,
-    }).state;
-    context.state.headScrubAxis = null;
-    context.state.headScrubBounds = null;
-    scrubOwnerMask = 1;
+    context.state.headScrub = null;
     return true;
   }
 
   function moveScrub(pointerId: number, x: number): boolean {
     const headScrub = context.state.headScrub;
-    if (headScrub.status !== 'active' || headScrub.pointerId !== pointerId)
+    if (headScrub === null || headScrub.reducer.pointerId !== pointerId)
       return false;
     const head = tickAtScrubPoint(x);
     if (head !== null) updateHead(head);
@@ -99,13 +100,11 @@ export function createHead(
   }
 
   function cancelHeadScrub(): void {
-    const transition = reduceHeadScrub(context.state.headScrub, {
+    const headScrub = context.state.headScrub;
+    const transition = reduceHeadScrub(headScrub?.reducer ?? IDLE_HEAD_SCRUB, {
       type: 'cancel',
     });
-    context.state.headScrub = transition.state;
-    context.state.headScrubAxis = null;
-    context.state.headScrubBounds = null;
-    scrubOwnerMask = 1;
+    context.state.headScrub = null;
     if (transition.restoreHead !== null) updateHead(transition.restoreHead);
   }
 
@@ -113,21 +112,26 @@ export function createHead(
     pointerId: number,
     hitX: number,
     scene: EditorScene,
-    ownerMask = 1,
+    ownerButton: PointerButton,
   ): void {
-    context.state.headScrub = reduceHeadScrub(context.state.headScrub, {
+    const current = context.state.headScrub;
+    const reducer = reduceHeadScrub(current?.reducer ?? IDLE_HEAD_SCRUB, {
       type: 'begin',
       pointerId,
       originHead: context.editor.session.editHead,
     }).state;
-    if (!isScrubbing()) return;
-    scrubOwnerMask = ownerMask;
-    context.state.headScrubAxis = scene.geometry.timeAxis;
-    context.state.headScrubBounds = Object.freeze({
-      left: scene.geometry.layout.roll.x,
-      right: scene.geometry.layout.roll.x + scene.geometry.layout.roll.width,
+    if (reducer.status !== 'active') return;
+    const active: ActiveHeadScrub = Object.freeze({
+      reducer,
+      axis: scene.geometry.timeAxis,
+      bounds: Object.freeze({
+        left: scene.geometry.layout.roll.x,
+        right: scene.geometry.layout.roll.x + scene.geometry.layout.roll.width,
+      }),
+      ownerButton,
     });
-    const bounds = context.state.headScrubBounds;
+    context.state.headScrub = active;
+    const bounds = active.bounds;
     const boundedX = Math.max(bounds.left, Math.min(bounds.right, hitX));
     updateHead(
       xToTick(scene.geometry.timeAxis, boundedX, snapPolicy('nearest')),
@@ -195,24 +199,28 @@ export function createHead(
   function handleIntent(intent: EditorIntent): boolean {
     if (intent.type === 'pointer-move') {
       if (
-        context.state.headScrub.status === 'active' &&
-        context.state.headScrub.pointerId === intent.pointerId &&
-        (intent.buttons & scrubOwnerMask) === 0
+        context.state.headScrub !== null &&
+        context.state.headScrub.reducer.pointerId === intent.pointerId &&
+        (intent.buttons &
+          pointerButtonMask(context.state.headScrub.ownerButton)) ===
+          0
       )
         return endScrub(intent.pointerId, intent.point.x);
       return moveScrub(intent.pointerId, intent.point.x);
     }
     if (intent.type === 'pointer-up') {
       if (
-        context.state.headScrub.status === 'active' &&
-        context.state.headScrub.pointerId === intent.pointerId &&
-        (intent.buttons & scrubOwnerMask) !== 0
+        context.state.headScrub !== null &&
+        context.state.headScrub.reducer.pointerId === intent.pointerId &&
+        (intent.buttons &
+          pointerButtonMask(context.state.headScrub.ownerButton)) !==
+          0
       )
         return false;
       return endScrub(intent.pointerId, intent.point.x);
     }
     if (intent.type === 'cancel-gesture' || intent.type === 'app-hidden') {
-      if (!isScrubbing()) return false;
+      if (context.state.headScrub === null) return false;
       cancelHeadScrub();
       return true;
     }

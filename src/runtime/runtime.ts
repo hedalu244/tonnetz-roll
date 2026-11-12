@@ -37,12 +37,10 @@ import type {
   EditorIntent,
   GestureInput,
   GestureState,
-  HeadScrubState,
   Notice,
   StepInputState,
 } from '../application/interaction';
-import type { Note, NoteId, Project, TrackId } from '../core/model';
-import type { TimeAxis } from '../core/geometry';
+import type { Note, Project, TrackId } from '../core/model';
 import {
   gridMap,
   gridRoundsToTicks,
@@ -56,6 +54,7 @@ import type { MidiDeviceInfo } from '../ports';
 import { createAudition } from './audition';
 import { createAutosave } from './autosave';
 import type {
+  ActiveHeadScrub,
   EditorInitialState,
   EditorPorts,
   EditorRuntimeContext,
@@ -73,20 +72,10 @@ import { createNoteCommands } from './note-commands';
 import { createPointer } from './pointer';
 import { createTrackPointer } from './track-pointer';
 import { gestureOverlapPreviews } from './note-overlap';
+import { sameOrderedIds } from './same-ordered-ids';
 
 const IDLE_GESTURE: GestureState = Object.freeze({ status: 'idle' });
-const IDLE_HEAD_SCRUB: HeadScrubState = Object.freeze({ status: 'idle' });
 type FollowResumeRule = 'operation' | 'stop' | 'manual';
-
-function sameSelection(
-  left: readonly NoteId[],
-  right: readonly NoteId[],
-): boolean {
-  return (
-    left.length === right.length &&
-    left.every((id, index) => id === right[index])
-  );
-}
 
 function sameSize(left: SceneSize, right: SceneSize): boolean {
   return left.width === right.width && left.height === right.height;
@@ -101,9 +90,7 @@ export function createEditor(
   let fileName = initial.project.title;
   let recoveredRecord = initial.recovered;
   let gesture: GestureState = IDLE_GESTURE;
-  let headScrub: HeadScrubState = IDLE_HEAD_SCRUB;
-  let headScrubAxis: TimeAxis | null = null;
-  let headScrubBounds: Readonly<{ left: number; right: number }> | null = null;
+  let headScrub: ActiveHeadScrub | null = null;
   let size: SceneSize = Object.freeze({ ...initial.size });
   let notices: readonly Notice[] = Object.freeze(
     initial.initialNotices.map((message, index) =>
@@ -144,22 +131,8 @@ export function createEditor(
     get headScrub() {
       return headScrub;
     },
-    set headScrub(value: HeadScrubState) {
+    set headScrub(value: ActiveHeadScrub | null) {
       headScrub = value;
-    },
-    get headScrubAxis() {
-      return headScrubAxis;
-    },
-    set headScrubAxis(value: TimeAxis | null) {
-      headScrubAxis = value;
-    },
-    get headScrubBounds() {
-      return headScrubBounds;
-    },
-    set headScrubBounds(
-      value: Readonly<{ left: number; right: number }> | null,
-    ) {
-      headScrubBounds = value;
     },
     get clipboard() {
       return clipboard;
@@ -362,7 +335,7 @@ export function createEditor(
   function isGestureActive(): boolean {
     return (
       gesture.status === 'active' ||
-      headScrub.status === 'active' ||
+      headScrub !== null ||
       pointerActions.isNavigationActive() ||
       (trackPointerActions !== null && trackPointerActions.trackDrag() !== null)
     );
@@ -528,7 +501,7 @@ export function createEditor(
     previousMouse: AppSnapshot['mouse'],
     previousContextMenu: AppSnapshot['contextMenu'],
     previousGesture: GestureState,
-    previousHeadScrub: HeadScrubState,
+    previousHeadScrub: ActiveHeadScrub | null,
     previousNavigationActive: boolean,
     previousTrackDrag: AppSnapshot['trackDrag'],
     previousRenamingTrackId: AppSnapshot['renamingTrackId'],
@@ -635,9 +608,9 @@ export function createEditor(
     const sessionChanged =
       Object.entries(changes).some(([key, value]) => {
         if (key === 'selection')
-          return !sameSelection(editor.session.selection, nextSelection);
+          return !sameOrderedIds(editor.session.selection, nextSelection);
         return editor.session[key as keyof EditorSession] !== value;
-      }) || !sameSelection(editor.session.selection, nextSelection);
+      }) || !sameOrderedIds(editor.session.selection, nextSelection);
     if (!sessionChanged) return;
 
     const session: EditorSession = Object.freeze({
