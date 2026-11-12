@@ -3,7 +3,7 @@ import type { Result } from '../../core/model';
 import { issue } from './config-diagnostics';
 import type { ConfigIssue, KeyChord } from './config';
 
-const MODIFIER_KEYS = new Set([
+const MODIFIER_KEY_NAMES = new Set([
   'alt',
   'altgraph',
   'capslock',
@@ -28,7 +28,7 @@ function normalizeKeyName(key: string): Result<string, ConfigIssue> {
   const normalizedKey = key === ' ' ? 'Space' : key;
   if (
     normalizedKey.length === 0 ||
-    MODIFIER_KEYS.has(normalizedKey.toLowerCase()) ||
+    MODIFIER_KEY_NAMES.has(normalizedKey.toLowerCase()) ||
     UNASSIGNABLE_KEYS.has(normalizedKey.toLowerCase())
   )
     return err(issue('keymap', 'InvalidValue', 'キーの組み合わせが不正です。'));

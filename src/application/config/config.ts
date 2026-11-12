@@ -1,6 +1,200 @@
 import type { GridSpec } from '../../core/timeline';
 import type { OklchColor } from '../../core/model';
 
+export const SHORTCUT_COMMAND_IDS = [
+  'save-project',
+  'save-project-as',
+  'open-project',
+  'delete-selection',
+  'select-all',
+  'undo',
+  'redo',
+  'toggle-playback',
+  'toggle-loop',
+  'toggle-metronome',
+  'toggle-snap',
+  'seek-previous-grid',
+  'seek-next-grid',
+  'head-start',
+  'head-end',
+  'head-previous-bar',
+  'head-next-bar',
+  'fit-song',
+  'toggle-edit-track-mute',
+  'toggle-edit-track-solo',
+  'previous-edit-track',
+  'next-edit-track',
+  'transpose-up',
+  'transpose-down',
+  'transpose-octave-up',
+  'transpose-octave-down',
+  'move-selection-left',
+  'move-selection-right',
+  'shorten-selection',
+  'lengthen-selection',
+  'velocity-up',
+  'velocity-down',
+  'velocity-up-fine',
+  'velocity-down-fine',
+  'quantize-selection',
+  'split-at-head',
+  'join-selection',
+  'move-selection-to-edit-track',
+  'copy',
+  'cut',
+  'paste',
+  'duplicate',
+  'cancel',
+] as const;
+
+export const MODIFIER_KEYS = ['ctrl', 'shift', 'alt', 'meta'] as const;
+export const POINTER_BUTTONS = ['left', 'middle', 'right'] as const;
+export const POINTER_CONTEXTS = [
+  'roll-empty',
+  'note-body',
+  'note-left-edge',
+  'note-right-edge',
+  'velocity-tip',
+  'velocity-background',
+  'time-axis',
+  'time-marker',
+  'keyboard',
+  'tonnetz-node',
+  'track-row',
+  'track-visibility',
+  'track-solo',
+  'active-gesture',
+] as const;
+export const POINTER_TRIGGER_KINDS = [
+  'click',
+  'double-click',
+  'drag',
+  'press',
+] as const;
+export const WHEEL_SOURCES = ['x', 'y', 'y-or-x', 'xy'] as const;
+export const POINTER_SIMPLE_ACTION_KINDS = [
+  'input-note',
+  'clear-selection',
+  'marquee',
+  'move-note',
+  'resize-left',
+  'resize-right',
+  'delete-note',
+  'velocity-drag',
+  'velocity-curve',
+  'head-scrub',
+  'time-range',
+  'loop-range',
+  'loop-clear',
+  'menu',
+  'cancel',
+  'select-track',
+  'rename-track',
+  'reorder-track',
+  'toggle-track-visibility',
+  'toggle-track-solo',
+  'solo-track',
+  'show-only-track',
+] as const;
+export const POINTER_SELECTION_OPERATIONS = [
+  'replace',
+  'add',
+  'remove',
+  'toggle',
+] as const;
+export const POINTER_PAN_AXES = ['time', 'pitch', 'both', 'tonnetz-x'] as const;
+export const POINTER_ZOOM_AXES = ['time', 'pitch'] as const;
+export const POINTER_INPUT_AXES = ['x', 'y'] as const;
+export const GESTURE_MODIFIER_SCOPES = [
+  'input',
+  'move',
+  'resize',
+  'marquee',
+  'time-range',
+] as const;
+export const GESTURE_MODIFIER_AXES = [
+  'free',
+  'time',
+  'pitch',
+  'dominant',
+  'initial',
+] as const;
+export const GESTURE_MODIFIER_SNAP_VALUES = ['on', 'off', 'toggle'] as const;
+export const POINTER_CLICK_LENGTH_SOURCES = [
+  'input',
+  'resize',
+  'selection',
+] as const;
+export const POINTER_INPUT_PITCHES = ['start', 'end'] as const;
+export const POINTER_INPUT_START_SNAPS = ['floor', 'nearest'] as const;
+export const POINTER_INPUT_DIRECTIONS = ['forward', 'both'] as const;
+export const POINTER_INPUT_VELOCITY_MODES = ['fixed', 'remember'] as const;
+export const POINTER_EDIT_SNAP_POLICIES = ['relative', 'absolute'] as const;
+export const POINTER_RESIZE_CROSSING_POLICIES = ['stop', 'reverse'] as const;
+export const POINTER_SELECTION_HITS = [
+  'intersect',
+  'contain',
+  'onset',
+] as const;
+export const POINTER_SELECTED_NOTE_CLICKS = ['collapse', 'preserve'] as const;
+export const POINTER_AFTER_INPUT_SELECTIONS = [
+  'replace',
+  'add',
+  'preserve',
+] as const;
+export const POINTER_RESIZE_MINIMUMS = ['individual', 'group'] as const;
+export const POINTER_OVERLAP_POLICIES = [
+  'preserve',
+  'truncate-earlier',
+  'replace-existing',
+] as const;
+export const POINTER_TIME_ZOOM_ANCHORS = [
+  'pointer',
+  'edit-head',
+  'center',
+] as const;
+export const POINTER_PITCH_ZOOM_ANCHORS = ['pointer', 'center'] as const;
+export const POINTER_FOLLOW_RESUME_POLICIES = [
+  'operation',
+  'stop',
+  'manual',
+] as const;
+
+export type PointerSimpleActionKind =
+  (typeof POINTER_SIMPLE_ACTION_KINDS)[number];
+export type PointerSelectionOperation =
+  (typeof POINTER_SELECTION_OPERATIONS)[number];
+export type PointerPanAxis = (typeof POINTER_PAN_AXES)[number];
+export type PointerZoomAxis = (typeof POINTER_ZOOM_AXES)[number];
+export type PointerInputAxis = (typeof POINTER_INPUT_AXES)[number];
+export type PointerTriggerKind = (typeof POINTER_TRIGGER_KINDS)[number];
+export type WheelSource = (typeof WHEEL_SOURCES)[number];
+export type GestureModifierAxis = (typeof GESTURE_MODIFIER_AXES)[number];
+export type GestureModifierSnapValue =
+  (typeof GESTURE_MODIFIER_SNAP_VALUES)[number];
+export type PointerClickLengthSource =
+  (typeof POINTER_CLICK_LENGTH_SOURCES)[number];
+export type PointerInputPitch = (typeof POINTER_INPUT_PITCHES)[number];
+export type PointerInputStartSnap = (typeof POINTER_INPUT_START_SNAPS)[number];
+export type PointerInputDirection = (typeof POINTER_INPUT_DIRECTIONS)[number];
+export type PointerInputVelocityMode =
+  (typeof POINTER_INPUT_VELOCITY_MODES)[number];
+export type PointerEditSnapPolicy = (typeof POINTER_EDIT_SNAP_POLICIES)[number];
+export type PointerResizeCrossingPolicy =
+  (typeof POINTER_RESIZE_CROSSING_POLICIES)[number];
+export type PointerSelectionHit = (typeof POINTER_SELECTION_HITS)[number];
+export type PointerSelectedNoteClick =
+  (typeof POINTER_SELECTED_NOTE_CLICKS)[number];
+export type PointerAfterInputSelection =
+  (typeof POINTER_AFTER_INPUT_SELECTIONS)[number];
+export type PointerResizeMinimum = (typeof POINTER_RESIZE_MINIMUMS)[number];
+export type PointerOverlapPolicy = (typeof POINTER_OVERLAP_POLICIES)[number];
+export type PointerTimeZoomAnchor = (typeof POINTER_TIME_ZOOM_ANCHORS)[number];
+export type PointerPitchZoomAnchor =
+  (typeof POINTER_PITCH_ZOOM_ANCHORS)[number];
+export type PointerFollowResumePolicy =
+  (typeof POINTER_FOLLOW_RESUME_POLICIES)[number];
+
 export type HeadAfterInsert = 'drag-start' | 'drag-end';
 
 export type ViewConfig = Readonly<{
@@ -33,50 +227,7 @@ export type ViewConfig = Readonly<{
   playHeadPageRatio: number;
 }>;
 
-export type ShortcutCommand =
-  | 'save-project'
-  | 'save-project-as'
-  | 'open-project'
-  | 'delete-selection'
-  | 'select-all'
-  | 'undo'
-  | 'redo'
-  | 'toggle-playback'
-  | 'toggle-loop'
-  | 'toggle-metronome'
-  | 'toggle-snap'
-  | 'seek-previous-grid'
-  | 'seek-next-grid'
-  | 'head-start'
-  | 'head-end'
-  | 'head-previous-bar'
-  | 'head-next-bar'
-  | 'fit-song'
-  | 'toggle-edit-track-mute'
-  | 'toggle-edit-track-solo'
-  | 'previous-edit-track'
-  | 'next-edit-track'
-  | 'transpose-up'
-  | 'transpose-down'
-  | 'transpose-octave-up'
-  | 'transpose-octave-down'
-  | 'move-selection-left'
-  | 'move-selection-right'
-  | 'shorten-selection'
-  | 'lengthen-selection'
-  | 'velocity-up'
-  | 'velocity-down'
-  | 'velocity-up-fine'
-  | 'velocity-down-fine'
-  | 'quantize-selection'
-  | 'split-at-head'
-  | 'join-selection'
-  | 'move-selection-to-edit-track'
-  | 'copy'
-  | 'cut'
-  | 'paste'
-  | 'duplicate'
-  | 'cancel';
+export type ShortcutCommand = (typeof SHORTCUT_COMMAND_IDS)[number];
 
 export type KeyChord = Readonly<{
   key: string;
@@ -98,61 +249,32 @@ export type UserPreferences = Readonly<{
   velocityLaneVisible: boolean;
 }>;
 
-export type ModifierKey = 'ctrl' | 'shift' | 'alt' | 'meta';
-export type PointerButton = 'left' | 'middle' | 'right';
-export type PointerContext =
-  | 'roll-empty'
-  | 'note-body'
-  | 'note-left-edge'
-  | 'note-right-edge'
-  | 'velocity-tip'
-  | 'velocity-background'
-  | 'time-axis'
-  | 'time-marker'
-  | 'keyboard'
-  | 'tonnetz-node'
-  | 'track-row'
-  | 'track-visibility'
-  | 'track-solo'
-  | 'active-gesture';
+export type ModifierKey = (typeof MODIFIER_KEYS)[number];
+export type PointerButton = (typeof POINTER_BUTTONS)[number];
+export type PointerContext = (typeof POINTER_CONTEXTS)[number];
 export type PointerTrigger =
   | Readonly<{
-      kind: 'click' | 'double-click' | 'drag' | 'press';
+      kind: PointerTriggerKind;
       button: PointerButton;
     }>
-  | Readonly<{ kind: 'wheel'; source: 'x' | 'y' | 'y-or-x' | 'xy' }>;
+  | Readonly<{ kind: 'wheel'; source: WheelSource }>;
 export type PointerAction =
   | Readonly<{
-      kind:
-        | 'input-note'
-        | 'clear-selection'
-        | 'marquee'
-        | 'move-note'
-        | 'resize-left'
-        | 'resize-right'
-        | 'delete-note'
-        | 'velocity-drag'
-        | 'velocity-curve'
-        | 'head-scrub'
-        | 'time-range'
-        | 'loop-range'
-        | 'loop-clear'
-        | 'menu'
-        | 'cancel'
-        | 'select-track'
-        | 'rename-track'
-        | 'reorder-track'
-        | 'toggle-track-visibility'
-        | 'toggle-track-solo'
-        | 'solo-track'
-        | 'show-only-track';
+      kind: PointerSimpleActionKind;
     }>
   | Readonly<{
       kind: 'select';
-      operation: 'replace' | 'add' | 'remove' | 'toggle';
+      operation: PointerSelectionOperation;
     }>
-  | Readonly<{ kind: 'pan'; axis: 'time' | 'pitch' | 'both' | 'tonnetz-x' }>
-  | Readonly<{ kind: 'zoom'; axis: 'time' | 'pitch'; inputAxis?: 'x' | 'y' }>
+  | Readonly<{
+      kind: 'pan';
+      axis: PointerPanAxis;
+    }>
+  | Readonly<{
+      kind: 'zoom';
+      axis: PointerZoomAxis;
+      inputAxis?: PointerInputAxis;
+    }>
   | Readonly<{ kind: 'velocity-wheel'; fine: boolean }>
   | Readonly<{ kind: 'command'; command: ShortcutCommand }>;
 export type PointerBinding = Readonly<{
@@ -163,18 +285,20 @@ export type PointerBinding = Readonly<{
   exact?: boolean;
   action: PointerAction;
 }>;
-export type GestureModifierScope =
-  'input' | 'move' | 'resize' | 'marquee' | 'time-range';
+export type GestureModifierScope = (typeof GESTURE_MODIFIER_SCOPES)[number];
 export type GestureModifierEffect =
   | Readonly<{ kind: 'duplicate' }>
   | Readonly<{
       kind: 'axis';
-      value: 'free' | 'time' | 'pitch' | 'dominant' | 'initial';
+      value: GestureModifierAxis;
     }>
-  | Readonly<{ kind: 'snap'; value: 'on' | 'off' | 'toggle' }>
+  | Readonly<{
+      kind: 'snap';
+      value: GestureModifierSnapValue;
+    }>
   | Readonly<{
       kind: 'selection';
-      operation: 'replace' | 'add' | 'remove' | 'toggle';
+      operation: PointerSelectionOperation;
     }>;
 export type GestureModifierBinding = Readonly<{
   scopes: readonly GestureModifierScope[];
@@ -188,28 +312,31 @@ export type PointerClickLength =
       kind: 'fixed';
       beats: Readonly<{ numerator: number; denominator: number }>;
     }>
-  | Readonly<{ kind: 'remember'; from: 'input' | 'resize' | 'selection' }>;
+  | Readonly<{
+      kind: 'remember';
+      from: PointerClickLengthSource;
+    }>;
 export type PointerClickLengthVariants = Readonly<{
   [K in PointerClickLength['kind']]: Extract<PointerClickLength, { kind: K }>;
 }>;
 export type PointerEditingPreferences = Readonly<{
-  inputPitch: 'start' | 'end';
-  inputStartSnap: 'floor' | 'nearest';
+  inputPitch: PointerInputPitch;
+  inputStartSnap: PointerInputStartSnap;
   clickLength: PointerClickLength;
-  inputDirection: 'forward' | 'both';
-  inputVelocityMode: 'fixed' | 'remember';
+  inputDirection: PointerInputDirection;
+  inputVelocityMode: PointerInputVelocityMode;
   inputVelocity: number;
-  moveSnap: 'relative' | 'absolute';
-  resizeSnap: 'relative' | 'absolute';
-  singleNoteResizeCrossing: 'stop' | 'reverse';
+  moveSnap: PointerEditSnapPolicy;
+  resizeSnap: PointerEditSnapPolicy;
+  singleNoteResizeCrossing: PointerResizeCrossingPolicy;
   resizeLeftEnabled: boolean;
   noteEdgeHandlePx: number;
-  moveAxis: 'free' | 'dominant' | 'initial' | 'time' | 'pitch';
-  selectionHit: 'intersect' | 'contain' | 'onset';
-  selectedNoteClick: 'collapse' | 'preserve';
-  afterInputSelection: 'replace' | 'add' | 'preserve';
-  resizeMinimum: 'individual' | 'group';
-  overlap: 'preserve' | 'truncate-earlier' | 'replace-existing';
+  moveAxis: GestureModifierAxis;
+  selectionHit: PointerSelectionHit;
+  selectedNoteClick: PointerSelectedNoteClick;
+  afterInputSelection: PointerAfterInputSelection;
+  resizeMinimum: PointerResizeMinimum;
+  overlap: PointerOverlapPolicy;
 }>;
 export type PointerAxisResponse = Readonly<{ gain: number; reverse: boolean }>;
 export type PointerNavigationPreferences = Readonly<{
@@ -228,8 +355,8 @@ export type PointerNavigationPreferences = Readonly<{
     pitch: PointerAxisResponse;
   }>;
   dragZoom: Readonly<{ time: PointerAxisResponse; pitch: PointerAxisResponse }>;
-  timeZoomAnchor: 'pointer' | 'edit-head' | 'center';
-  pitchZoomAnchor: 'pointer' | 'center';
+  timeZoomAnchor: PointerTimeZoomAnchor;
+  pitchZoomAnchor: PointerPitchZoomAnchor;
   autoScroll: Readonly<{
     input: boolean;
     move: boolean;
@@ -239,7 +366,7 @@ export type PointerNavigationPreferences = Readonly<{
     marginPx: number;
     maxSpeedPxPerFrame: number;
   }>;
-  followResume: 'operation' | 'stop' | 'manual';
+  followResume: PointerFollowResumePolicy;
 }>;
 export type MousePreferences = Readonly<{
   bindings: readonly PointerBinding[];

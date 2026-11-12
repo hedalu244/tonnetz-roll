@@ -1,92 +1,91 @@
 import { z } from 'zod';
+import type {
+  ConfigPatch,
+  GestureModifierBinding,
+  MousePreferences,
+  PointerBinding,
+} from './config';
+import {
+  GESTURE_MODIFIER_AXES,
+  GESTURE_MODIFIER_SCOPES,
+  GESTURE_MODIFIER_SNAP_VALUES,
+  MODIFIER_KEYS,
+  POINTER_AFTER_INPUT_SELECTIONS,
+  POINTER_BUTTONS,
+  POINTER_CLICK_LENGTH_SOURCES,
+  POINTER_CONTEXTS,
+  POINTER_EDIT_SNAP_POLICIES,
+  POINTER_FOLLOW_RESUME_POLICIES,
+  POINTER_INPUT_AXES,
+  POINTER_INPUT_DIRECTIONS,
+  POINTER_INPUT_PITCHES,
+  POINTER_INPUT_START_SNAPS,
+  POINTER_INPUT_VELOCITY_MODES,
+  POINTER_OVERLAP_POLICIES,
+  POINTER_PAN_AXES,
+  POINTER_PITCH_ZOOM_ANCHORS,
+  POINTER_RESIZE_CROSSING_POLICIES,
+  POINTER_RESIZE_MINIMUMS,
+  POINTER_SELECTED_NOTE_CLICKS,
+  POINTER_SELECTION_HITS,
+  POINTER_SELECTION_OPERATIONS,
+  POINTER_SIMPLE_ACTION_KINDS,
+  POINTER_TIME_ZOOM_ANCHORS,
+  POINTER_TRIGGER_KINDS,
+  POINTER_ZOOM_AXES,
+  SHORTCUT_COMMAND_IDS,
+  WHEEL_SOURCES,
+} from './config';
 import { normalizeBindingKey } from './key-chord';
 
-const modifier = z.enum(['ctrl', 'shift', 'alt', 'meta']);
+const modifier = z.enum(MODIFIER_KEYS);
 const bindingKey = z.string().refine((key) => normalizeBindingKey(key).ok);
-const context = z.enum([
-  'roll-empty',
-  'note-body',
-  'note-left-edge',
-  'note-right-edge',
-  'velocity-tip',
-  'velocity-background',
-  'time-axis',
-  'time-marker',
-  'keyboard',
-  'tonnetz-node',
-  'track-row',
-  'track-visibility',
-  'track-solo',
-  'active-gesture',
-]);
-const button = z.enum(['left', 'middle', 'right']);
+const context = z.enum(POINTER_CONTEXTS);
+const button = z.enum(POINTER_BUTTONS);
 const trigger = z.discriminatedUnion('kind', [
   z
     .object({
-      kind: z.enum(['click', 'double-click', 'drag', 'press']),
+      kind: z.enum(POINTER_TRIGGER_KINDS),
       button,
     })
     .strict(),
   z
     .object({
       kind: z.literal('wheel'),
-      source: z.enum(['x', 'y', 'y-or-x', 'xy']),
+      source: z.enum(WHEEL_SOURCES),
     })
     .strict(),
 ]);
 const action = z.union([
   z
     .object({
-      kind: z.enum([
-        'input-note',
-        'clear-selection',
-        'marquee',
-        'move-note',
-        'resize-left',
-        'resize-right',
-        'delete-note',
-        'velocity-drag',
-        'velocity-curve',
-        'head-scrub',
-        'time-range',
-        'loop-range',
-        'loop-clear',
-        'menu',
-        'cancel',
-        'select-track',
-        'rename-track',
-        'reorder-track',
-        'toggle-track-visibility',
-        'toggle-track-solo',
-        'solo-track',
-        'show-only-track',
-      ]),
+      kind: z.enum(POINTER_SIMPLE_ACTION_KINDS),
     })
     .strict(),
   z
     .object({
       kind: z.literal('select'),
-      operation: z.enum(['replace', 'add', 'remove', 'toggle']),
+      operation: z.enum(POINTER_SELECTION_OPERATIONS),
     })
     .strict(),
   z
     .object({
       kind: z.literal('pan'),
-      axis: z.enum(['time', 'pitch', 'both', 'tonnetz-x']),
+      axis: z.enum(POINTER_PAN_AXES),
     })
     .strict(),
   z.union([
     z
       .object({
         kind: z.literal('zoom'),
-        axis: z.enum(['time', 'pitch']),
+        axis: z.enum(POINTER_ZOOM_AXES),
       })
       .strict(),
     z
       .object({
         kind: z.literal('zoom'),
-        axis: z.enum(['time', 'pitch']),
-        inputAxis: z.enum(['x', 'y']),
+        axis: z.enum(POINTER_ZOOM_AXES),
+        inputAxis: z.enum(POINTER_INPUT_AXES),
       })
       .strict(),
   ]),
@@ -94,51 +93,7 @@ const action = z.union([
   z
     .object({
       kind: z.literal('command'),
-      command: z.enum([
-        'save-project',
-        'save-project-as',
-        'open-project',
-        'delete-selection',
-        'select-all',
-        'undo',
-        'redo',
-        'toggle-playback',
-        'toggle-loop',
-        'toggle-metronome',
-        'toggle-snap',
-        'seek-previous-grid',
-        'seek-next-grid',
-        'head-start',
-        'head-end',
-        'head-previous-bar',
-        'head-next-bar',
-        'fit-song',
-        'toggle-edit-track-mute',
-        'toggle-edit-track-solo',
-        'previous-edit-track',
-        'next-edit-track',
-        'transpose-up',
-        'transpose-down',
-        'transpose-octave-up',
-        'transpose-octave-down',
-        'move-selection-left',
-        'move-selection-right',
-        'shorten-selection',
-        'lengthen-selection',
-        'velocity-up',
-        'velocity-down',
-        'velocity-up-fine',
-        'velocity-down-fine',
-        'quantize-selection',
-        'split-at-head',
-        'join-selection',
-        'move-selection-to-edit-track',
-        'copy',
-        'cut',
-        'paste',
-        'duplicate',
-        'cancel',
-      ]),
+      command: z.enum(SHORTCUT_COMMAND_IDS),
     })
     .strict(),
 ]);
@@ -147,39 +102,40 @@ const binding = z
     contexts: z.array(context).min(1),
     trigger,
     modifiers: z.array(modifier),
-    key: bindingKey.optional(),
-    exact: z.boolean().optional(),
+    key: bindingKey.exactOptional(),
+    exact: z.boolean().exactOptional(),
     action,
   })
-  .strict();
+  .strict() satisfies z.ZodType<PointerBinding>;
 const effect = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('duplicate') }).strict(),
   z
     .object({
       kind: z.literal('axis'),
-      value: z.enum(['free', 'time', 'pitch', 'dominant', 'initial']),
+      value: z.enum(GESTURE_MODIFIER_AXES),
     })
     .strict(),
   z
-    .object({ kind: z.literal('snap'), value: z.enum(['on', 'off', 'toggle']) })
+    .object({
+      kind: z.literal('snap'),
+      value: z.enum(GESTURE_MODIFIER_SNAP_VALUES),
+    })
     .strict(),
   z
     .object({
       kind: z.literal('selection'),
-      operation: z.enum(['replace', 'add', 'remove', 'toggle']),
+      operation: z.enum(POINTER_SELECTION_OPERATIONS),
     })
     .strict(),
 ]);
 const gestureBinding = z
   .object({
-    scopes: z
-      .array(z.enum(['input', 'move', 'resize', 'marquee', 'time-range']))
-      .min(1),
+    scopes: z.array(z.enum(GESTURE_MODIFIER_SCOPES)).min(1),
     modifiers: z.array(modifier),
-    key: bindingKey.optional(),
+    key: bindingKey.exactOptional(),
     effect,
   })
-  .strict();
+  .strict() satisfies z.ZodType<GestureModifierBinding>;
 const response = z
   .object({ gain: z.number().finite().positive(), reverse: z.boolean() })
   .strict();
@@ -205,7 +161,7 @@ const clickLengthSchema = z.discriminatedUnion('kind', [
   z
     .object({
       kind: z.literal('remember'),
-      from: z.enum(['input', 'resize', 'selection']),
+      from: z.enum(POINTER_CLICK_LENGTH_SOURCES),
     })
     .strict(),
 ]);
@@ -215,23 +171,23 @@ export const mouseSchema = z
     gestureModifiers: z.array(gestureBinding),
     editing: z
       .object({
-        inputPitch: z.enum(['start', 'end']),
-        inputStartSnap: z.enum(['floor', 'nearest']),
+        inputPitch: z.enum(POINTER_INPUT_PITCHES),
+        inputStartSnap: z.enum(POINTER_INPUT_START_SNAPS),
         clickLength: clickLengthSchema,
-        inputDirection: z.enum(['forward', 'both']),
-        inputVelocityMode: z.enum(['fixed', 'remember']),
+        inputDirection: z.enum(POINTER_INPUT_DIRECTIONS),
+        inputVelocityMode: z.enum(POINTER_INPUT_VELOCITY_MODES),
         inputVelocity: z.number().int().min(1).max(127),
-        moveSnap: z.enum(['relative', 'absolute']),
-        resizeSnap: z.enum(['relative', 'absolute']),
-        singleNoteResizeCrossing: z.enum(['stop', 'reverse']),
+        moveSnap: z.enum(POINTER_EDIT_SNAP_POLICIES),
+        resizeSnap: z.enum(POINTER_EDIT_SNAP_POLICIES),
+        singleNoteResizeCrossing: z.enum(POINTER_RESIZE_CROSSING_POLICIES),
         resizeLeftEnabled: z.boolean(),
         noteEdgeHandlePx: z.number().finite().nonnegative(),
-        moveAxis: z.enum(['free', 'dominant', 'initial', 'time', 'pitch']),
-        selectionHit: z.enum(['intersect', 'contain', 'onset']),
-        selectedNoteClick: z.enum(['collapse', 'preserve']),
-        afterInputSelection: z.enum(['replace', 'add', 'preserve']),
-        resizeMinimum: z.enum(['individual', 'group']),
-        overlap: z.enum(['preserve', 'truncate-earlier', 'replace-existing']),
+        moveAxis: z.enum(GESTURE_MODIFIER_AXES),
+        selectionHit: z.enum(POINTER_SELECTION_HITS),
+        selectedNoteClick: z.enum(POINTER_SELECTED_NOTE_CLICKS),
+        afterInputSelection: z.enum(POINTER_AFTER_INPUT_SELECTIONS),
+        resizeMinimum: z.enum(POINTER_RESIZE_MINIMUMS),
+        overlap: z.enum(POINTER_OVERLAP_POLICIES),
       })
       .strict(),
     navigation: z
@@ -240,8 +196,8 @@ export const mouseSchema = z
         pan: responseGroup,
         wheelZoom: twoAxisResponseGroup,
         dragZoom: twoAxisResponseGroup,
-        timeZoomAnchor: z.enum(['pointer', 'edit-head', 'center']),
-        pitchZoomAnchor: z.enum(['pointer', 'center']),
+        timeZoomAnchor: z.enum(POINTER_TIME_ZOOM_ANCHORS),
+        pitchZoomAnchor: z.enum(POINTER_PITCH_ZOOM_ANCHORS),
         autoScroll: z
           .object({
             input: z.boolean(),
@@ -253,67 +209,69 @@ export const mouseSchema = z
             maxSpeedPxPerFrame: z.number().finite().positive(),
           })
           .strict(),
-        followResume: z.enum(['operation', 'stop', 'manual']),
+        followResume: z.enum(POINTER_FOLLOW_RESUME_POLICIES),
       })
       .strict(),
   })
-  .strict();
+  .strict() satisfies z.ZodType<MousePreferences>;
 export const mouseBindingsSchema = z
   .object({
     bindings: z.array(binding),
     gestureModifiers: z.array(gestureBinding),
   })
-  .strict();
+  .strict() satisfies z.ZodType<
+  Pick<MousePreferences, 'bindings' | 'gestureModifiers'>
+>;
 
 export const mousePatchSchema = z
   .object({
-    bindings: z.array(binding).optional(),
-    gestureModifiers: z.array(gestureBinding).optional(),
-    editing: mouseSchema.shape.editing.partial().strict().optional(),
+    bindings: z.array(binding).exactOptional(),
+    gestureModifiers: z.array(gestureBinding).exactOptional(),
+    editing: mouseSchema.shape.editing.exactPartial().strict().exactOptional(),
     navigation: z
       .object({
         scroll: z
           .object({
-            time: response.partial().strict().optional(),
-            pitch: response.partial().strict().optional(),
-            tonnetz: response.partial().strict().optional(),
+            time: response.exactPartial().strict().exactOptional(),
+            pitch: response.exactPartial().strict().exactOptional(),
+            tonnetz: response.exactPartial().strict().exactOptional(),
           })
           .strict()
-          .optional(),
+          .exactOptional(),
         pan: z
           .object({
-            time: response.partial().strict().optional(),
-            pitch: response.partial().strict().optional(),
-            tonnetz: response.partial().strict().optional(),
+            time: response.exactPartial().strict().exactOptional(),
+            pitch: response.exactPartial().strict().exactOptional(),
+            tonnetz: response.exactPartial().strict().exactOptional(),
           })
           .strict()
-          .optional(),
+          .exactOptional(),
         wheelZoom: z
           .object({
-            time: response.partial().strict().optional(),
-            pitch: response.partial().strict().optional(),
+            time: response.exactPartial().strict().exactOptional(),
+            pitch: response.exactPartial().strict().exactOptional(),
           })
           .strict()
-          .optional(),
+          .exactOptional(),
         dragZoom: z
           .object({
-            time: response.partial().strict().optional(),
-            pitch: response.partial().strict().optional(),
+            time: response.exactPartial().strict().exactOptional(),
+            pitch: response.exactPartial().strict().exactOptional(),
           })
           .strict()
-          .optional(),
+          .exactOptional(),
         timeZoomAnchor:
-          mouseSchema.shape.navigation.shape.timeZoomAnchor.optional(),
+          mouseSchema.shape.navigation.shape.timeZoomAnchor.exactOptional(),
         pitchZoomAnchor:
-          mouseSchema.shape.navigation.shape.pitchZoomAnchor.optional(),
+          mouseSchema.shape.navigation.shape.pitchZoomAnchor.exactOptional(),
         autoScroll: mouseSchema.shape.navigation.shape.autoScroll
-          .partial()
+          .exactPartial()
           .strict()
-          .optional(),
+          .exactOptional(),
         followResume:
-          mouseSchema.shape.navigation.shape.followResume.optional(),
+          mouseSchema.shape.navigation.shape.followResume.exactOptional(),
       })
       .strict()
-      .optional(),
+      .exactOptional(),
   })
-  .strict();
+  .strict() satisfies z.ZodType<ConfigPatch['mouse']>;

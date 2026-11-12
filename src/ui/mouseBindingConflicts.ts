@@ -3,6 +3,7 @@ import type {
   GestureModifierScope,
   PointerAction,
   PointerBinding,
+  PointerButton,
   PointerContext,
 } from '../application/config';
 import {
@@ -39,7 +40,7 @@ export type ConflictReason =
   | Readonly<{ kind: 'diagonal-wheel' }>
   | Readonly<{
       kind: 'click-double-click';
-      button: 'left' | 'middle' | 'right';
+      button: PointerButton;
       modifiers: PointerModifiers;
       clickAction: PointerAction;
     }>;

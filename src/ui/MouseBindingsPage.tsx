@@ -8,17 +8,34 @@ import type {
 } from 'react';
 import type {
   GestureModifierBinding,
+  GestureModifierAxis,
   GestureModifierEffect,
   GestureModifierScope,
   ModifierKey,
   MousePreferences,
   PointerAction,
   PointerBinding,
+  PointerButton,
   PointerContext,
+  PointerInputAxis,
+  PointerPanAxis,
+  PointerSelectionOperation,
   PointerTrigger,
   ShortcutCommand,
+  WheelSource,
 } from '../application/config';
 import {
+  GESTURE_MODIFIER_AXES,
+  GESTURE_MODIFIER_SCOPES,
+  GESTURE_MODIFIER_SNAP_VALUES,
+  MODIFIER_KEYS,
+  POINTER_BUTTONS,
+  POINTER_CONTEXTS,
+  POINTER_INPUT_AXES,
+  POINTER_PAN_AXES,
+  POINTER_SELECTION_OPERATIONS,
+  POINTER_SIMPLE_ACTION_KINDS,
+  POINTER_ZOOM_AXES,
   inspectMouseBindings,
   isAllowedGestureModifierBinding,
   isAllowedPointerBinding,
@@ -62,8 +79,14 @@ type Props = Readonly<{
 type Choice<T> = Readonly<{ value: T; label: string }>;
 type PointerInputChoice =
   | Readonly<{ kind: 'click' | 'double-click' }>
-  | Readonly<{ kind: 'drag'; inputAxis?: 'x' | 'y' }>
-  | Readonly<{ kind: 'wheel'; source: 'x' | 'y' | 'y-or-x' | 'xy' }>;
+  | Readonly<{
+      kind: 'drag';
+      inputAxis?: PointerInputAxis;
+    }>
+  | Readonly<{
+      kind: 'wheel';
+      source: WheelSource;
+    }>;
 type PointerInputOption = Readonly<{
   value: string;
   label: string;
@@ -142,28 +165,34 @@ const sameGestureEffectModifiers = (
   );
 };
 
-const MODIFIERS: readonly Readonly<{ value: ModifierKey; label: string }>[] = [
-  { value: 'ctrl', label: 'Ctrl' },
-  { value: 'shift', label: 'Shift' },
-  { value: 'alt', label: 'Alt' },
-  { value: 'meta', label: 'Meta' },
-];
-const CONTEXTS: readonly Choice<PointerContext>[] = [
-  { value: 'roll-empty', label: 'ピアノロールの空白' },
-  { value: 'note-body', label: 'ノート本体' },
-  { value: 'note-left-edge', label: 'ノートの左端' },
-  { value: 'note-right-edge', label: 'ノートの右端' },
-  { value: 'velocity-tip', label: 'ベロシティの先端' },
-  { value: 'velocity-background', label: 'ベロシティの背景' },
-  { value: 'time-axis', label: '時間軸' },
-  { value: 'time-marker', label: '時間軸の印' },
-  { value: 'keyboard', label: '鍵盤' },
-  { value: 'tonnetz-node', label: 'トネッツのノード' },
-  { value: 'track-row', label: 'トラック行' },
-  { value: 'track-visibility', label: 'トラックの表示' },
-  { value: 'track-solo', label: 'トラックのソロ' },
-  { value: 'active-gesture', label: '操作中' },
-];
+const MODIFIER_LABELS: Readonly<Record<ModifierKey, string>> = {
+  ctrl: 'Ctrl',
+  shift: 'Shift',
+  alt: 'Alt',
+  meta: 'Meta',
+};
+const MODIFIERS: readonly Choice<ModifierKey>[] = MODIFIER_KEYS.map(
+  (value) => ({ value, label: MODIFIER_LABELS[value] }),
+);
+const CONTEXT_LABELS: Readonly<Record<PointerContext, string>> = {
+  'roll-empty': 'ピアノロールの空白',
+  'note-body': 'ノート本体',
+  'note-left-edge': 'ノートの左端',
+  'note-right-edge': 'ノートの右端',
+  'velocity-tip': 'ベロシティの先端',
+  'velocity-background': 'ベロシティの背景',
+  'time-axis': '時間軸',
+  'time-marker': '時間軸の印',
+  keyboard: '鍵盤',
+  'tonnetz-node': 'トネッツのノード',
+  'track-row': 'トラック行',
+  'track-visibility': 'トラックの表示',
+  'track-solo': 'トラックのソロ',
+  'active-gesture': '操作中',
+};
+const CONTEXTS: readonly Choice<PointerContext>[] = POINTER_CONTEXTS.map(
+  (value) => ({ value, label: CONTEXT_LABELS[value] }),
+);
 type EditablePointerContext = Exclude<PointerContext, 'active-gesture'>;
 const POINTER_TABLES: readonly Readonly<{
   key: 'surface' | 'tracks';
@@ -205,7 +234,7 @@ const POINTER_TABLES: readonly Readonly<{
     ],
   },
 ];
-const POINTER_CONTEXTS = POINTER_TABLES.flatMap((table) =>
+const EDITABLE_POINTER_CONTEXTS = POINTER_TABLES.flatMap((table) =>
   table.groups.flatMap((group) => group.contexts),
 );
 const POINTER_CONTEXT_HEADERS: Readonly<
@@ -225,13 +254,18 @@ const POINTER_CONTEXT_HEADERS: Readonly<
   'track-visibility': '表示',
   'track-solo': 'ソロ',
 };
-const SCOPES: readonly Choice<GestureModifierScope>[] = [
-  { value: 'input', label: 'ノートの入力' },
-  { value: 'move', label: 'ノートの移動' },
-  { value: 'resize', label: 'ノートのリサイズ' },
-  { value: 'marquee', label: '矩形選択' },
-  { value: 'time-range', label: '時間範囲選択' },
-];
+const SCOPE_LABELS: Readonly<Record<GestureModifierScope, string>> = {
+  input: 'ノートの入力',
+  move: 'ノートの移動',
+  resize: 'ノートのリサイズ',
+  marquee: '矩形選択',
+  'time-range': '時間範囲選択',
+};
+const SCOPES: readonly Choice<GestureModifierScope>[] =
+  GESTURE_MODIFIER_SCOPES.map((value) => ({
+    value,
+    label: SCOPE_LABELS[value],
+  }));
 const GESTURE_TABLES: readonly Readonly<{
   key: 'note' | 'selection';
   title: string;
@@ -261,11 +295,14 @@ const GESTURE_TABLES: readonly Readonly<{
     ],
   },
 ];
-const BUTTONS: readonly Choice<'left' | 'middle' | 'right'>[] = [
-  { value: 'left', label: '左' },
-  { value: 'middle', label: '中' },
-  { value: 'right', label: '右' },
-];
+const BUTTON_LABELS: Readonly<Record<PointerButton, string>> = {
+  left: '左',
+  middle: '中',
+  right: '右',
+};
+const BUTTONS: readonly Choice<PointerButton>[] = POINTER_BUTTONS.map(
+  (value) => ({ value, label: BUTTON_LABELS[value] }),
+);
 const pointerInputChoiceValue = (choice: PointerInputChoice): string =>
   choice.kind === 'wheel'
     ? `wheel-${choice.source}`
@@ -274,7 +311,7 @@ const pointerInputChoiceValue = (choice: PointerInputChoice): string =>
       : choice.kind;
 const pointerTriggerForChoice = (
   choice: PointerInputChoice,
-  button: 'left' | 'middle' | 'right' | null,
+  button: PointerButton | null,
 ): PointerTrigger | null => {
   if (choice.kind === 'wheel') return { kind: 'wheel', source: choice.source };
   return button === null ? null : { kind: choice.kind, button };
@@ -288,11 +325,17 @@ const actionForInputChoice = (
   choice.inputAxis !== undefined
     ? { ...action, inputAxis: choice.inputAxis }
     : action;
-const WHEEL_SOURCES: readonly Choice<'y' | 'x' | 'y-or-x' | 'xy'>[] = [
-  { value: 'y', label: '縦' },
-  { value: 'x', label: '横' },
-  { value: 'y-or-x', label: '縦か横' },
-  { value: 'xy', label: '縦横' },
+const WHEEL_SOURCE_LABELS: Readonly<Record<WheelSource, string>> = {
+  x: '横',
+  y: '縦',
+  'y-or-x': '縦か横',
+  xy: '縦横',
+};
+const WHEEL_SOURCE_CHOICES: readonly Choice<WheelSource>[] = [
+  { value: 'y', label: WHEEL_SOURCE_LABELS.y },
+  { value: 'x', label: WHEEL_SOURCE_LABELS.x },
+  { value: 'y-or-x', label: WHEEL_SOURCE_LABELS['y-or-x'] },
+  { value: 'xy', label: WHEEL_SOURCE_LABELS.xy },
 ];
 const TRIGGER_KINDS: readonly Choice<
   Exclude<PointerTrigger['kind'], 'press'>
@@ -306,48 +349,61 @@ type SimplePointerActionKind = Exclude<
   PointerAction['kind'],
   'select' | 'pan' | 'zoom' | 'velocity-wheel' | 'command'
 >;
+const SIMPLE_ACTION_LABELS: Readonly<Record<SimplePointerActionKind, string>> =
+  {
+    'input-note': 'ノート入力',
+    'clear-selection': '選択解除',
+    marquee: '矩形選択',
+    'move-note': 'ノート移動',
+    'resize-left': '左端リサイズ',
+    'resize-right': '右端リサイズ',
+    'delete-note': 'ノート削除',
+    'velocity-drag': 'ベロシティ変更',
+    'velocity-curve': 'ベロシティカーブ入力',
+    'head-scrub': '再生位置を移動',
+    'time-range': '時間範囲選択',
+    'loop-range': 'ループ範囲選択',
+    'loop-clear': 'ループ解除',
+    menu: 'メニュー',
+    cancel: '操作を取り消す',
+    'select-track': '編集対象トラックを選択',
+    'rename-track': 'トラック名を変更',
+    'reorder-track': 'トラックを並べ替え',
+    'toggle-track-visibility': 'トラックの表示切替',
+    'toggle-track-solo': 'トラックのソロ切替',
+    'solo-track': 'このトラックだけをソロ',
+    'show-only-track': 'このトラックだけを表示',
+  };
 const SIMPLE_ACTIONS: readonly Readonly<{
   kind: SimplePointerActionKind;
   label: string;
-}>[] = [
-  { kind: 'input-note', label: 'ノート入力' },
-  { kind: 'clear-selection', label: '選択解除' },
-  { kind: 'marquee', label: '矩形選択' },
-  { kind: 'move-note', label: 'ノート移動' },
-  { kind: 'resize-left', label: '左端リサイズ' },
-  { kind: 'resize-right', label: '右端リサイズ' },
-  { kind: 'delete-note', label: 'ノート削除' },
-  { kind: 'velocity-drag', label: 'ベロシティ変更' },
-  { kind: 'velocity-curve', label: 'ベロシティカーブ入力' },
-  { kind: 'head-scrub', label: '再生位置を移動' },
-  { kind: 'time-range', label: '時間範囲選択' },
-  { kind: 'loop-range', label: 'ループ範囲選択' },
-  { kind: 'loop-clear', label: 'ループ解除' },
-  { kind: 'menu', label: 'メニュー' },
-  { kind: 'cancel', label: '操作を取り消す' },
-  { kind: 'select-track', label: '編集対象トラックを選択' },
-  { kind: 'rename-track', label: 'トラック名を変更' },
-  { kind: 'reorder-track', label: 'トラックを並べ替え' },
-  { kind: 'toggle-track-visibility', label: 'トラックの表示切替' },
-  { kind: 'toggle-track-solo', label: 'トラックのソロ切替' },
-  { kind: 'solo-track', label: 'このトラックだけをソロ' },
-  { kind: 'show-only-track', label: 'このトラックだけを表示' },
-];
-const ACTION_VALUES = [
-  { value: 'replace', label: '置換' },
-  { value: 'add', label: '追加' },
-  { value: 'remove', label: '除外' },
-  { value: 'toggle', label: '反転' },
-] as const;
-const AXIS_VALUES = [
-  { value: 'time', label: '時間' },
-  { value: 'pitch', label: '音高' },
-  { value: 'both', label: '時間と音高' },
-  { value: 'tonnetz-x', label: 'トネッツの横' },
-] as const;
-type GestureAxis = Extract<GestureModifierEffect, { kind: 'axis' }>['value'];
+}>[] = POINTER_SIMPLE_ACTION_KINDS.map((kind) => ({
+  kind,
+  label: SIMPLE_ACTION_LABELS[kind],
+}));
+const SELECTION_OPERATION_LABELS: Readonly<
+  Record<PointerSelectionOperation, string>
+> = {
+  replace: '置換',
+  add: '追加',
+  remove: '除外',
+  toggle: '反転',
+};
+const ACTION_VALUES = POINTER_SELECTION_OPERATIONS.map((value) => ({
+  value,
+  label: SELECTION_OPERATION_LABELS[value],
+}));
+const PAN_AXIS_LABELS: Readonly<Record<PointerPanAxis, string>> = {
+  time: '時間',
+  pitch: '音高',
+  both: '時間と音高',
+  'tonnetz-x': 'トネッツの横',
+};
+const AXIS_VALUES = POINTER_PAN_AXES.map((value) => ({
+  value,
+  label: PAN_AXIS_LABELS[value],
+}));
 type WheelTrigger = Extract<PointerTrigger, { kind: 'wheel' }>;
-const BUTTON_ORDER = { left: 0, middle: 1, right: 2 } as const;
 const TRIGGER_ORDER = {
   click: 0,
   'double-click': 1,
@@ -355,13 +411,6 @@ const TRIGGER_ORDER = {
   wheel: 3,
   press: 4,
 } as const;
-const MODIFIER_ORDER: Readonly<Record<ModifierKey, number>> = {
-  ctrl: 0,
-  shift: 1,
-  alt: 2,
-  meta: 3,
-};
-
 const contextLabel = (context: PointerContext): string =>
   CONTEXTS.find((choice) => choice.value === context)?.label ?? context;
 const scopeLabel = (scope: GestureModifierScope): string =>
@@ -378,7 +427,7 @@ const modifierLabel = (
   keys: readonly string[] = [],
 ): string => {
   const values = [...new Set(modifiers)].sort(
-    (left, right) => MODIFIER_ORDER[left] - MODIFIER_ORDER[right],
+    (left, right) => MODIFIER_KEYS.indexOf(left) - MODIFIER_KEYS.indexOf(right),
   );
   const labels = values.length
     ? values.map(
@@ -390,7 +439,7 @@ const modifierLabel = (
 };
 const pointerTriggerLabel = (trigger: PointerTrigger): string => {
   if (trigger.kind === 'wheel')
-    return `ホイール${WHEEL_SOURCES.find(({ value }) => value === trigger.source)?.label ?? trigger.source}`;
+    return `ホイール${WHEEL_SOURCE_CHOICES.find(({ value }) => value === trigger.source)?.label ?? trigger.source}`;
   const button =
     BUTTONS.find(({ value }) => value === trigger.button)?.label ??
     trigger.button;
@@ -405,7 +454,10 @@ const pointerTriggerLabel = (trigger: PointerTrigger): string => {
 };
 const pointerInputLabel = (binding: PointerBinding): string => {
   const modifiers = [...binding.modifiers]
-    .sort((left, right) => MODIFIER_ORDER[left] - MODIFIER_ORDER[right])
+    .sort(
+      (left, right) =>
+        MODIFIER_KEYS.indexOf(left) - MODIFIER_KEYS.indexOf(right),
+    )
     .map(
       (modifier) =>
         MODIFIERS.find(({ value }) => value === modifier)?.label ?? modifier,
@@ -458,13 +510,13 @@ const toggleSetValue = <T,>(
   else next.add(value);
   return next;
 };
-const MOVE_AXIS_LABELS = {
+const MOVE_AXIS_LABELS: Readonly<Record<GestureModifierAxis, string>> = {
   free: '自由',
   time: '時間のみ',
   pitch: '音高のみ',
   dominant: '動きの大きい軸',
   initial: '最初の軸',
-} as const;
+};
 const actionKey = (action: PointerAction): string => JSON.stringify(action);
 const actionGroupKey = (action: PointerAction): string =>
   action.kind === 'zoom'
@@ -566,7 +618,7 @@ const triggerOptions = (context: PointerContext): PointerTrigger[] => {
   const triggers: PointerTrigger[] = [];
   for (const { value: kind } of TRIGGER_KINDS) {
     if (kind === 'wheel') {
-      for (const { value: source } of WHEEL_SOURCES)
+      for (const { value: source } of WHEEL_SOURCE_CHOICES)
         triggers.push({ kind, source });
     } else {
       for (const { value: button } of BUTTONS) triggers.push({ kind, button });
@@ -582,7 +634,7 @@ const isActionAllowedForTrigger = (
 ): boolean => {
   const axes =
     action.kind === 'zoom' && trigger.kind === 'drag'
-      ? (['x', 'y'] as const)
+      ? POINTER_INPUT_AXES
       : ([null] as const);
   return axes.some((inputAxis) =>
     isAllowedPointerBinding({
@@ -611,7 +663,7 @@ function pointerActionDefinitions(): ActionChoice[] {
       action: { kind: 'pan', axis: axis.value },
       label: `パン（${axis.label}）`,
     });
-  for (const axis of ['time', 'pitch'] as const) {
+  for (const axis of POINTER_ZOOM_AXES) {
     actions.push({
       action: { kind: 'zoom', axis },
       label: `ズーム（${axis === 'time' ? '時間' : '音高'}）`,
@@ -648,13 +700,14 @@ function pointerActionChoices(context: PointerContext): ActionChoice[] {
 
 const GESTURE_EFFECTS: readonly GestureModifierEffect[] = [
   { kind: 'duplicate' },
-  ...(Object.keys(MOVE_AXIS_LABELS) as GestureAxis[]).map((value) => ({
+  ...GESTURE_MODIFIER_AXES.map((value) => ({
     kind: 'axis' as const,
     value,
   })),
-  { kind: 'snap' as const, value: 'on' },
-  { kind: 'snap' as const, value: 'off' },
-  { kind: 'snap' as const, value: 'toggle' },
+  ...GESTURE_MODIFIER_SNAP_VALUES.map((value) => ({
+    kind: 'snap' as const,
+    value,
+  })),
   ...ACTION_VALUES.map(({ value: operation }) => ({
     kind: 'selection' as const,
     operation,
@@ -714,13 +767,18 @@ function sortedPointerRows(bindings: readonly PointerBinding[]) {
       let inputOrder = 0;
       if ('button' in a.trigger && 'button' in b.trigger)
         inputOrder =
-          BUTTON_ORDER[a.trigger.button] - BUTTON_ORDER[b.trigger.button];
+          POINTER_BUTTONS.indexOf(a.trigger.button) -
+          POINTER_BUTTONS.indexOf(b.trigger.button);
       else if (a.trigger.kind === 'wheel' && b.trigger.kind === 'wheel') {
         const wheelA = a.trigger as WheelTrigger;
         const wheelB = b.trigger as WheelTrigger;
         inputOrder =
-          WHEEL_SOURCES.findIndex(({ value }) => value === wheelA.source) -
-          WHEEL_SOURCES.findIndex(({ value }) => value === wheelB.source);
+          WHEEL_SOURCE_CHOICES.findIndex(
+            ({ value }) => value === wheelA.source,
+          ) -
+          WHEEL_SOURCE_CHOICES.findIndex(
+            ({ value }) => value === wheelB.source,
+          );
       }
       if (inputOrder) return inputOrder;
       const axisOrder =
@@ -733,15 +791,17 @@ function sortedPointerRows(bindings: readonly PointerBinding[]) {
         (b.modifiers.length + (b.key === undefined ? 0 : 1));
       if (modifierCount) return modifierCount;
       const modifiersA = [...a.modifiers].sort(
-        (first, second) => MODIFIER_ORDER[first] - MODIFIER_ORDER[second],
+        (first, second) =>
+          MODIFIER_KEYS.indexOf(first) - MODIFIER_KEYS.indexOf(second),
       );
       const modifiersB = [...b.modifiers].sort(
-        (first, second) => MODIFIER_ORDER[first] - MODIFIER_ORDER[second],
+        (first, second) =>
+          MODIFIER_KEYS.indexOf(first) - MODIFIER_KEYS.indexOf(second),
       );
       for (let index = 0; index < modifiersA.length; index += 1) {
         const modifierDifference =
-          MODIFIER_ORDER[modifiersA[index]!] -
-          MODIFIER_ORDER[modifiersB[index]!];
+          MODIFIER_KEYS.indexOf(modifiersA[index]!) -
+          MODIFIER_KEYS.indexOf(modifiersB[index]!);
         if (modifierDifference) return modifierDifference;
       }
       const keyOrder = (a.key ?? '').localeCompare(b.key ?? '');
@@ -777,11 +837,11 @@ function compareModifiers(
   right: readonly ModifierKey[],
 ): number {
   const orderedLeft = MODIFIERS.filter(({ value }) => left.includes(value)).map(
-    ({ value }) => MODIFIER_ORDER[value],
+    ({ value }) => MODIFIER_KEYS.indexOf(value),
   );
   const orderedRight = MODIFIERS.filter(({ value }) =>
     right.includes(value),
-  ).map(({ value }) => MODIFIER_ORDER[value]);
+  ).map(({ value }) => MODIFIER_KEYS.indexOf(value));
   for (
     let index = 0;
     index < Math.max(orderedLeft.length, orderedRight.length);
@@ -843,7 +903,7 @@ function capturedChord(
   return { modifiers, ...(key === undefined ? {} : { key }) };
 }
 
-function mouseButton(button: number): 'left' | 'middle' | 'right' | null {
+function mouseButton(button: number): PointerButton | null {
   if (button === 0) return 'left';
   if (button === 1) return 'middle';
   if (button === 2) return 'right';
@@ -871,10 +931,7 @@ function BindingInputField({
   value: string | null;
   placeholder: string;
   description: string;
-  onButton?: (
-    button: 'left' | 'middle' | 'right',
-    chord: CapturedChord,
-  ) => void;
+  onButton?: (button: PointerButton, chord: CapturedChord) => void;
   onKeys: (chord: CapturedChord) => void;
   hideLabel?: boolean;
 }>) {
@@ -1117,9 +1174,7 @@ export function MouseBindingsPage({ mouse, defaultMouse, onIntent }: Props) {
   const [inputChoice, setInputChoice] = useState<PointerInputChoice>({
     kind: 'click',
   });
-  const [button, setButton] = useState<'left' | 'middle' | 'right' | null>(
-    null,
-  );
+  const [button, setButton] = useState<PointerButton | null>(null);
   const [pointerModifiers, setPointerModifiers] = useState<
     readonly ModifierKey[]
   >([]);
@@ -1308,7 +1363,7 @@ export function MouseBindingsPage({ mouse, defaultMouse, onIntent }: Props) {
   const actionChoices = useMemo(() => {
     if (pointerIsPress) return pointerActionChoices('active-gesture');
     const choices = new Map<string, ActionChoice>();
-    for (const contextChoice of POINTER_CONTEXTS)
+    for (const contextChoice of EDITABLE_POINTER_CONTEXTS)
       for (const choice of pointerActionChoices(contextChoice))
         if (!choices.has(choice.key)) choices.set(choice.key, choice);
     return pointerActionDefinitions().flatMap(({ key }) => {
@@ -1323,7 +1378,7 @@ export function MouseBindingsPage({ mouse, defaultMouse, onIntent }: Props) {
   const availableTriggerKinds = useMemo(() => {
     if (!selectedAction) return [];
     return TRIGGER_KINDS.filter(({ value: kind }) =>
-      POINTER_CONTEXTS.some((pointerContext) =>
+      EDITABLE_POINTER_CONTEXTS.some((pointerContext) =>
         triggerOptions(pointerContext).some(
           (trigger) =>
             trigger.kind === kind &&
@@ -1334,8 +1389,8 @@ export function MouseBindingsPage({ mouse, defaultMouse, onIntent }: Props) {
   }, [selectedAction]);
   const availableWheelSources = useMemo(() => {
     if (!selectedAction) return [];
-    return WHEEL_SOURCES.filter(({ value }) =>
-      POINTER_CONTEXTS.some((pointerContext) =>
+    return WHEEL_SOURCE_CHOICES.filter(({ value }) =>
+      EDITABLE_POINTER_CONTEXTS.some((pointerContext) =>
         triggerOptions(pointerContext).some(
           (trigger) =>
             trigger.kind === 'wheel' &&
@@ -1348,8 +1403,8 @@ export function MouseBindingsPage({ mouse, defaultMouse, onIntent }: Props) {
   const availableDragAxes = useMemo(() => {
     if (selectedAction?.kind !== 'zoom') return [];
     const axisButton = button ?? 'left';
-    return (['x', 'y'] as const).filter((inputAxis) =>
-      POINTER_CONTEXTS.some((pointerContext) =>
+    return POINTER_INPUT_AXES.filter((inputAxis) =>
+      EDITABLE_POINTER_CONTEXTS.some((pointerContext) =>
         isAllowedPointerBinding({
           contexts: [pointerContext],
           trigger: { kind: 'drag', button: axisButton },
@@ -1550,7 +1605,7 @@ export function MouseBindingsPage({ mouse, defaultMouse, onIntent }: Props) {
       : null;
 
   const capturePointerButton = (
-    nextButton: 'left' | 'middle' | 'right',
+    nextButton: PointerButton,
     chord: CapturedChord,
   ) => {
     setButton(nextButton);

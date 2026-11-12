@@ -1,44 +1,21 @@
 import type {
   GestureModifierBinding,
   GestureModifierScope,
-  ModifierKey,
   PointerAction,
   PointerBinding,
   PointerContext,
   PointerTrigger,
 } from './config';
+import {
+  GESTURE_MODIFIER_AXES,
+  GESTURE_MODIFIER_SCOPES,
+  GESTURE_MODIFIER_SNAP_VALUES,
+  MODIFIER_KEYS,
+  POINTER_CONTEXTS,
+  POINTER_SELECTION_OPERATIONS,
+} from './config';
 import { deepFreeze } from './deep-freeze';
 import { normalizeBindingKey } from './key-chord';
-
-export const keyOrder: readonly ModifierKey[] = [
-  'ctrl',
-  'shift',
-  'alt',
-  'meta',
-];
-export const scopeOrder: readonly GestureModifierScope[] = [
-  'input',
-  'move',
-  'resize',
-  'marquee',
-  'time-range',
-];
-export const validContexts: readonly PointerContext[] = [
-  'roll-empty',
-  'note-body',
-  'note-left-edge',
-  'note-right-edge',
-  'velocity-tip',
-  'velocity-background',
-  'time-axis',
-  'time-marker',
-  'keyboard',
-  'tonnetz-node',
-  'track-row',
-  'track-visibility',
-  'track-solo',
-  'active-gesture',
-];
 const allowedActions: Readonly<
   Record<PointerContext, readonly PointerAction['kind'][]>
 > = {
@@ -195,9 +172,9 @@ export function normalizePointerBindings(
         key === undefined ? undefined : normalizeBindingKey(key);
       return {
         ...other,
-        contexts: normalizeByOrder(contexts, validContexts),
+        contexts: normalizeByOrder(contexts, POINTER_CONTEXTS),
         trigger: { ...trigger },
-        modifiers: normalizeByOrder(modifiers, keyOrder),
+        modifiers: normalizeByOrder(modifiers, MODIFIER_KEYS),
         ...(key === undefined
           ? {}
           : { key: normalizedKey?.ok ? normalizedKey.value : key }),
@@ -218,8 +195,8 @@ export function normalizeGestureModifierBindings(
         key === undefined ? undefined : normalizeBindingKey(key);
       return {
         ...other,
-        scopes: normalizeByOrder(scopes, scopeOrder),
-        modifiers: normalizeByOrder(modifiers, keyOrder),
+        scopes: normalizeByOrder(scopes, GESTURE_MODIFIER_SCOPES),
+        modifiers: normalizeByOrder(modifiers, MODIFIER_KEYS),
         ...(key === undefined
           ? {}
           : { key: normalizedKey?.ok ? normalizedKey.value : key }),
@@ -243,7 +220,7 @@ function isAllowedPointerBindingAtContext(
   if (!binding || typeof binding !== 'object') return false;
   const { trigger, action } = binding;
   if (
-    !validContexts.includes(context) ||
+    !POINTER_CONTEXTS.includes(context) ||
     !trigger ||
     !action ||
     !allowedActions[context].includes(action.kind) ||
@@ -354,7 +331,7 @@ export function isAllowedPointerBinding(binding: PointerBinding): boolean {
     !Array.isArray(binding.contexts) ||
     binding.contexts.length === 0 ||
     !Array.isArray(binding.modifiers) ||
-    binding.modifiers.some((key) => !keyOrder.includes(key)) ||
+    binding.modifiers.some((key) => !MODIFIER_KEYS.includes(key)) ||
     (Object.hasOwn(binding, 'exact') && typeof binding.exact !== 'boolean') ||
     !isAllowedBindingKey(binding.key)
   )
@@ -386,9 +363,9 @@ export function isAllowedGestureModifierBinding(
     typeof binding !== 'object' ||
     !Array.isArray(binding.scopes) ||
     binding.scopes.length === 0 ||
-    !binding.scopes.every((scope) => scopeOrder.includes(scope)) ||
+    !binding.scopes.every((scope) => GESTURE_MODIFIER_SCOPES.includes(scope)) ||
     !Array.isArray(binding.modifiers) ||
-    binding.modifiers.some((key) => !keyOrder.includes(key)) ||
+    binding.modifiers.some((key) => !MODIFIER_KEYS.includes(key)) ||
     !isAllowedBindingKey(binding.key) ||
     (binding.key === undefined && binding.modifiers.length === 0) ||
     !binding.effect ||
@@ -396,15 +373,11 @@ export function isAllowedGestureModifierBinding(
     !(
       binding.effect.kind === 'duplicate' ||
       (binding.effect.kind === 'axis' &&
-        ['free', 'time', 'pitch', 'dominant', 'initial'].includes(
-          binding.effect.value,
-        )) ||
+        GESTURE_MODIFIER_AXES.includes(binding.effect.value)) ||
       (binding.effect.kind === 'snap' &&
-        ['on', 'off', 'toggle'].includes(binding.effect.value)) ||
+        GESTURE_MODIFIER_SNAP_VALUES.includes(binding.effect.value)) ||
       (binding.effect.kind === 'selection' &&
-        ['replace', 'add', 'remove', 'toggle'].includes(
-          binding.effect.operation,
-        ))
+        POINTER_SELECTION_OPERATIONS.includes(binding.effect.operation))
     )
   )
     return false;

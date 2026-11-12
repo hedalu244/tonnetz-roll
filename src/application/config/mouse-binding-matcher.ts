@@ -8,9 +8,9 @@ import type {
   PointerContext,
   PointerTrigger,
 } from './config';
+import { MODIFIER_KEYS, WHEEL_SOURCES } from './config';
 import { deepFreeze } from './deep-freeze';
 import { normalizeBindingKey } from './key-chord';
-import { keyOrder } from './mouse-binding-rules';
 
 export type PointerModifiers = Readonly<{
   ctrl: boolean;
@@ -90,9 +90,9 @@ export function normalizedPointerModifiers(
 ): PointerModifiers | null {
   if (
     !modifiers ||
-    !keyOrder.every((key) => typeof modifiers[key] === 'boolean') ||
+    !MODIFIER_KEYS.every((key) => typeof modifiers[key] === 'boolean') ||
     Object.keys(modifiers).some(
-      (key) => key !== 'keys' && !keyOrder.includes(key as ModifierKey),
+      (key) => key !== 'keys' && !MODIFIER_KEYS.includes(key as ModifierKey),
     )
   )
     return null;
@@ -109,14 +109,14 @@ export function normalizedPointerModifiers(
 
 function bindingSpecificity(binding: {
   modifiers: readonly ModifierKey[];
-  key?: string;
+  key?: string | undefined;
 }): number {
   return new Set(binding.modifiers).size + (binding.key === undefined ? 0 : 1);
 }
 
 function compareBindingStrength(
-  left: { modifiers: readonly ModifierKey[]; key?: string },
-  right: { modifiers: readonly ModifierKey[]; key?: string },
+  left: { modifiers: readonly ModifierKey[]; key?: string | undefined },
+  right: { modifiers: readonly ModifierKey[]; key?: string | undefined },
 ): number {
   const leftModifiers = new Set(left.modifiers);
   const rightModifiers = new Set(right.modifiers);
@@ -136,7 +136,7 @@ function strongestBindings<T>(
   candidates: readonly T[],
   getBinding: (candidate: T) => {
     modifiers: readonly ModifierKey[];
-    key?: string;
+    key?: string | undefined;
   },
 ): readonly T[] {
   if (candidates.length < 2) return candidates;
@@ -217,7 +217,7 @@ export function selectPointerCandidates(
       top = [...top].sort((a, b) => {
         const order = (binding: PointerBinding): number =>
           binding.trigger.kind === 'wheel'
-            ? { x: 0, y: 1, 'y-or-x': 2, xy: 3 }[binding.trigger.source]
+            ? WHEEL_SOURCES.indexOf(binding.trigger.source)
             : 4;
         return order(a.binding) - order(b.binding);
       });
@@ -316,7 +316,7 @@ export function resolvePointerCandidates(
   if (hasPointerConflict(candidates)) return { kind: 'conflict' };
 
   const first = candidates[0]!.binding;
-  const consumedModifiers = keyOrder.filter((key) =>
+  const consumedModifiers = MODIFIER_KEYS.filter((key) =>
     candidates.some(({ binding }) => binding.modifiers.includes(key)),
   );
   const consumedKeys = [
@@ -339,7 +339,7 @@ export function resolvePointerCandidates(
           if (key !== null) allowedKeys.add(key);
         }
     if (
-      keyOrder.some((key) => input.modifiers[key] && !allowed.has(key)) ||
+      MODIFIER_KEYS.some((key) => input.modifiers[key] && !allowed.has(key)) ||
       (input.modifiers.keys ?? []).some((key) => !allowedKeys.has(key))
     )
       return { kind: 'none' };
