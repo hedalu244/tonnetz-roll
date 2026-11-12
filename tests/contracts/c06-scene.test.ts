@@ -9,6 +9,11 @@ import type {
   Track,
   TrackId,
 } from '../../src/core/model';
+import { makeMidiNote } from '../../src/core/model';
+import {
+  gesturePreviews,
+  reduceGesture,
+} from '../../src/application/interaction';
 import {
   buildScene,
   buildViewGeometry,
@@ -30,7 +35,11 @@ import {
 } from '../../src/composition/defaults';
 import { resolveAppearance } from '../../src/application/config';
 import { deepFreeze } from '../fixtures/project';
-import { timelineDefaults } from '../fixtures/timeline';
+import {
+  gridMapWithDefaults as gridMap,
+  timelineDefaults,
+} from '../fixtures/timeline';
+import { gestureOptions } from '../fixtures/gesture';
 
 const SIZE = Object.freeze({ width: 1000, height: 600 });
 const APPEARANCE = resolveAppearance(
@@ -1235,6 +1244,60 @@ describe('C06 scene', () => {
       },
     });
     expect(backward.roll.previewLabel?.endLabel).toBe('開始 1.1.240');
+  });
+
+  test('labels the moving edge after a reversed right-edge resize', () => {
+    const project = createDefaultProject();
+    const target = makeNote(project, 'reversed-edge', { u: 0, v: 0 }, 240, 240);
+    const midi = makeMidiNote(60);
+    if (!midi.ok) throw new Error('scene note MIDI fixture is invalid');
+    const begun = reduceGesture(
+      { status: 'idle' },
+      deepFreeze({
+        type: 'begin',
+        context: {
+          kind: 'resize-end',
+          pointerId: 1,
+          startPoint: { x: 0, y: 0 },
+          grabbedId: target.id,
+          targets: [{ note: target, midi: midi.value }],
+          clickSelection: null,
+          pixelsPerTick: 1,
+          grid: gridMap(project, {
+            noteQuarters: 120 / project.ppq,
+            kind: 'straight',
+            swing: 0,
+          }),
+          dragThresholdPx: 0,
+          headAfterInsert: 'drag-end',
+          velocity: target.velocity,
+          resizeSnap: 'absolute',
+          resizeCrossing: 'reverse',
+          resizeMinimum: 'individual',
+          minDuration: 1 as TickDuration,
+        },
+      }),
+    );
+    const moved = reduceGesture(
+      begun.state,
+      deepFreeze({
+        type: 'move',
+        pointerId: 1,
+        point: { x: -360, y: 0 },
+        options: gestureOptions({ snap: true }),
+      }),
+    );
+    const preview = gesturePreviews(moved.state)[0];
+    if (preview === undefined)
+      throw new Error('resized note preview is missing');
+    const scene = sceneWith(
+      makeInput(
+        { ...project, notes: [target] },
+        { previews: [preview], hiddenNoteIds: [target.id] },
+      ),
+    );
+
+    expect(scene.roll.previewLabel?.endLabel).toBe('開始 1.1.120');
   });
 
   test('includes edge kinds with their default semitone intervals', () => {

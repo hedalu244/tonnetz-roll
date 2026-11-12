@@ -15,7 +15,10 @@ import {
   DEFAULT_MIDI_REFERENCE,
   DEFAULT_TONNETZ_HORIZONTAL,
 } from '../../src/composition/defaults';
-import { planNoteOverlap } from '../../src/application/interaction';
+import {
+  planNoteOverlap,
+  type NoteOverlapPlan,
+} from '../../src/application/interaction';
 import { deepFreeze } from '../fixtures/project';
 
 const project = deepFreeze({ ...createDefaultProject(), notes: [] });
@@ -93,6 +96,12 @@ function noteSnapshot(noteValue: Note) {
   };
 }
 
+function truncatedNotes(result: NoteOverlapPlan): readonly Note[] {
+  if (result.kind === 'replace')
+    throw new Error('truncate policy returned a replacement plan');
+  return result.kind === 'truncate' ? result.truncated : [];
+}
+
 describe('C05 planNoteOverlap properties', () => {
   test('短縮はノート数・ID・開始・座標・ベロシティを保つ', () => {
     fc.assert(
@@ -114,13 +123,13 @@ describe('C05 planNoteOverlap properties', () => {
           const ids = notes.map(({ id }) => id);
           const result = plan(before, candidate, ids, ids);
           const truncatedById = new Map(
-            result.truncated.map((item) => [item.id, item]),
+            truncatedNotes(result).map((item) => [item.id, item]),
           );
           const shortenedProjectNotes = notes.map(
             (original) => truncatedById.get(original.id) ?? original,
           );
 
-          expect(result.deletedIds).toEqual([]);
+          expect(result.kind).not.toBe('replace');
           expect(shortenedProjectNotes).toHaveLength(notes.length);
           expect(shortenedProjectNotes.map(({ id }) => id)).toEqual(
             notes.map(({ id }) => id),
@@ -132,7 +141,7 @@ describe('C05 planNoteOverlap properties', () => {
             expect(planned.duration).toBeLessThan(original.duration);
             expect(planned.duration).toBeGreaterThanOrEqual(1);
           }
-          expect(truncatedById.size).toBe(result.truncated.length);
+          expect(truncatedById.size).toBe(truncatedNotes(result).length);
         },
       ),
     );
@@ -160,7 +169,7 @@ describe('C05 planNoteOverlap properties', () => {
             ids,
           );
           const after = notes.map((original) => {
-            const shortened = result.truncated.find(
+            const shortened = truncatedNotes(result).find(
               ({ id }) => id === original.id,
             );
             return shortened ?? original;
@@ -217,7 +226,9 @@ describe('C05 planNoteOverlap properties', () => {
             [second.id],
           );
 
-          expect(changedFirst.truncated).toEqual(changedSecond.truncated);
+          expect(truncatedNotes(changedFirst)).toEqual(
+            truncatedNotes(changedSecond),
+          );
         },
       ),
     );
@@ -250,10 +261,10 @@ describe('C05 planNoteOverlap properties', () => {
             [...ids].reverse(),
             [...ids].reverse(),
           );
-          const normalSet = normal.truncated
+          const normalSet = truncatedNotes(normal)
             .map(({ id, start, duration }) => `${id}:${start}:${duration}`)
             .sort();
-          const reversedSet = reversed.truncated
+          const reversedSet = truncatedNotes(reversed)
             .map(({ id, start, duration }) => `${id}:${start}:${duration}`)
             .sort();
 
@@ -291,8 +302,7 @@ describe('C05 planNoteOverlap properties', () => {
             [changed.id],
           );
 
-          expect(result.truncated).toEqual([]);
-          expect(result.deletedIds).toEqual([]);
+          expect(result).toEqual({ kind: 'none' });
         },
       ),
     );

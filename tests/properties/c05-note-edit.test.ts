@@ -12,6 +12,7 @@ import type { Note } from '../../src/core/model';
 import { pitchFromMidi, pitchToMidi } from '../../src/core/pitch';
 import { gridMapWithDefaults as gridMap } from '../fixtures/timeline';
 import {
+  isNoteMoveGesture,
   reduceGesture,
   type NoteEditStart,
 } from '../../src/application/interaction';
@@ -111,12 +112,7 @@ describe('C05 note edit properties', () => {
               kind: 'straight',
               swing: 0,
             }),
-            snapEnabled: snap,
             moveSnap,
-            resizeSnap: 'absolute',
-            resizeCrossing: 'stop',
-            resizeMinimum: 'individual',
-            minDuration: required(makeDuration(1)),
             dragThresholdPx: 0,
             headAfterInsert: 'drag-start',
             space,
@@ -137,10 +133,7 @@ describe('C05 note edit properties', () => {
               options: gestureOptions({ snap }),
             }),
           );
-          if (
-            moved.state.status !== 'active' ||
-            moved.state.kind !== 'note-edit'
-          )
+          if (!isNoteMoveGesture(moved.state))
             throw new Error('note edit state was not active');
 
           const firstOriginal = notes[0]!;
@@ -209,27 +202,20 @@ describe('C05 note edit properties', () => {
               note,
               midi: required(makeMidiNote(values[index]!.midi)),
             })),
-            copyIds: [],
             clickSelection: null,
             pixelsPerTick: 1,
-            rowHeight: 1,
             grid: gridMap(project, {
               noteQuarters: 0.25,
               kind: 'straight',
               swing: 0,
             }),
-            snapEnabled: false,
-            moveSnap: 'relative',
             resizeSnap: 'absolute',
             resizeCrossing: 'reverse',
             resizeMinimum: 'group',
             minDuration: required(makeDuration(1)),
             dragThresholdPx: 0,
             headAfterInsert: 'drag-start',
-            space,
-            projection,
             velocity: notes[0]!.velocity,
-            options: gestureOptions({ snap: false }),
           });
           const begun = reduceGesture(
             Object.freeze({ status: 'idle' }),

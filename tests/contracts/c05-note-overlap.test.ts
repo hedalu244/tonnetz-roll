@@ -170,18 +170,20 @@ describe('C05 planNoteOverlap', () => {
       );
 
       if (expected === null) {
-        expect(result.truncated).toEqual([]);
+        expect(result).toEqual({ kind: 'none' });
       } else {
         const target = expected === 'existing' ? oldNote : added;
-        expect(result.truncated).toEqual([
-          {
-            ...target,
-            start: expectedStart,
-            duration: required(makeDuration(expectedDuration)),
-          },
-        ]);
+        expect(result).toEqual({
+          kind: 'truncate',
+          truncated: [
+            {
+              ...target,
+              start: expectedStart,
+              duration: required(makeDuration(expectedDuration)),
+            },
+          ],
+        });
       }
-      expect(result.deletedIds).toEqual([]);
     },
   );
 
@@ -198,9 +200,10 @@ describe('C05 planNoteOverlap', () => {
       ),
     );
 
-    expect(result.truncated).toEqual([
-      { ...earlier, duration: required(makeDuration(100)) },
-    ]);
+    expect(result).toEqual({
+      kind: 'truncate',
+      truncated: [{ ...earlier, duration: required(makeDuration(100)) }],
+    });
   });
 
   test('truncatedの並びはcandidateの並びに従う', () => {
@@ -217,10 +220,10 @@ describe('C05 planNoteOverlap', () => {
       ),
     );
 
-    expect(result.truncated.map(({ id }) => id)).toEqual([
-      firstExisting.id,
-      secondExisting.id,
-    ]);
+    expect(result).toMatchObject({
+      kind: 'truncate',
+      truncated: [{ id: firstExisting.id }, { id: secondExisting.id }],
+    });
   });
 
   test('変更された主対象同士も開始順で短縮する', () => {
@@ -235,9 +238,10 @@ describe('C05 planNoteOverlap', () => {
       ),
     );
 
-    expect(result.truncated).toEqual([
-      { ...earlier, duration: required(makeDuration(100)) },
-    ]);
+    expect(result).toEqual({
+      kind: 'truncate',
+      truncated: [{ ...earlier, duration: required(makeDuration(100)) }],
+    });
   });
 
   test('変更されていない主対象と既存ノートの重なりは整理しない', () => {
@@ -260,8 +264,8 @@ describe('C05 planNoteOverlap', () => {
       ),
     );
 
-    expect(truncated.truncated).toEqual([]);
-    expect(replaced.deletedIds).toEqual([]);
+    expect(truncated).toEqual({ kind: 'none' });
+    expect(replaced).toEqual({ kind: 'none' });
   });
 
   test('変更ノートに触れない既存ノート同士は連鎖して整理しない', () => {
@@ -277,9 +281,10 @@ describe('C05 planNoteOverlap', () => {
       ),
     );
 
-    expect(result.truncated).toEqual([
-      { ...firstExisting, duration: required(makeDuration(150)) },
-    ]);
+    expect(result).toEqual({
+      kind: 'truncate',
+      truncated: [{ ...firstExisting, duration: required(makeDuration(150)) }],
+    });
   });
 
   test('別トラックと別音高を除き、同じ絶対ステップの別座標を扱う', () => {
@@ -312,11 +317,13 @@ describe('C05 planNoteOverlap', () => {
     );
 
     expect(
-      result.truncated.map(({ id, start, duration }) => ({
-        id,
-        start,
-        duration,
-      })),
+      result.kind === 'truncate'
+        ? result.truncated.map(({ id, start, duration }) => ({
+            id,
+            start,
+            duration,
+          }))
+        : [],
     ).toEqual([
       {
         id: sameStepDifferentCoord.id,
@@ -352,8 +359,8 @@ describe('C05 planNoteOverlap', () => {
     expect(unrelatedResult).toMatchObject({
       ok: true,
       value: {
+        kind: 'truncate',
         truncated: [{ id: existing.id, start: 0, duration: 100 }],
-        deletedIds: [],
       },
     });
 
@@ -397,9 +404,9 @@ describe('C05 planNoteOverlap', () => {
       input(before, candidate, [missingChangedId], [velocityChanged.id]),
     );
 
-    expect(velocityOnly.truncated).toEqual([]);
-    expect(unchanged.truncated).toEqual([]);
-    expect(absent.truncated).toEqual([]);
+    expect(velocityOnly).toEqual({ kind: 'none' });
+    expect(unchanged).toEqual({ kind: 'none' });
+    expect(absent).toEqual({ kind: 'none' });
   });
 
   test('replace-existingは主対象を保護し、同時開始を含む既存ノートを削除する', () => {
@@ -431,8 +438,10 @@ describe('C05 planNoteOverlap', () => {
       ),
     );
 
-    expect(result.deletedIds).toEqual([deletable.id, sameStart.id]);
-    expect(result.truncated).toEqual([]);
+    expect(result).toEqual({
+      kind: 'replace',
+      deletedIds: [deletable.id, sameStart.id],
+    });
   });
 
   test('preserveは音律にかかわらず空計画を返す', () => {
@@ -460,7 +469,7 @@ describe('C05 planNoteOverlap', () => {
       ),
     );
 
-    expect(result).toEqual({ truncated: [], deletedIds: [] });
+    expect(result).toEqual({ kind: 'none' });
   });
 
   test('不正な入力条件と非離散音律を機械判定できるコードで拒否する', () => {

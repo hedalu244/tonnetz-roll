@@ -20,10 +20,10 @@ export type NoteOverlapInput = Readonly<{
   policy: NoteOverlapPolicy;
 }>;
 
-export type NoteOverlapPlan = Readonly<{
-  truncated: readonly Note[];
-  deletedIds: readonly NoteId[];
-}>;
+export type NoteOverlapPlan =
+  | Readonly<{ kind: 'none' }>
+  | Readonly<{ kind: 'truncate'; truncated: readonly Note[] }>
+  | Readonly<{ kind: 'replace'; deletedIds: readonly NoteId[] }>;
 
 export type NoteOverlapError = Readonly<{
   code: 'InvalidOverlapInput' | 'UnsupportedPitchSpace';
@@ -53,12 +53,7 @@ function invalidInput(): NoteOverlapError {
 }
 
 function emptyPlan(): Result<NoteOverlapPlan, NoteOverlapError> {
-  return ok(
-    Object.freeze({
-      truncated: Object.freeze([]),
-      deletedIds: Object.freeze([]),
-    }),
-  );
+  return ok(Object.freeze({ kind: 'none' }));
 }
 
 function sameRatio(
@@ -289,12 +284,14 @@ export function planNoteOverlap(
       if (!duration.ok) return err(invalidInput());
       truncated.push(Object.freeze({ ...note, duration: duration.value }));
     }
-    return ok(
-      Object.freeze({
-        truncated: Object.freeze(truncated),
-        deletedIds: Object.freeze([]),
-      }),
-    );
+    return truncated.length === 0
+      ? emptyPlan()
+      : ok(
+          Object.freeze({
+            kind: 'truncate',
+            truncated: Object.freeze(truncated),
+          }),
+        );
   }
 
   const deletedIdSet = new Set<NoteId>();
@@ -321,10 +318,12 @@ export function planNoteOverlap(
   const deletedIds = input.candidate.notes
     .filter(({ id }) => deletedIdSet.has(id))
     .map(({ id }) => id);
-  return ok(
-    Object.freeze({
-      truncated: Object.freeze([]),
-      deletedIds: Object.freeze(deletedIds),
-    }),
-  );
+  return deletedIds.length === 0
+    ? emptyPlan()
+    : ok(
+        Object.freeze({
+          kind: 'replace',
+          deletedIds: Object.freeze(deletedIds),
+        }),
+      );
 }

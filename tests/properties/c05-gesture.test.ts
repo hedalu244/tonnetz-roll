@@ -85,10 +85,9 @@ function activeOptions(state: GestureState) {
       snap: state.context.durationPolicy.snap.enabled,
     });
   if (state.kind === 'note-edit')
-    return gestureOptions({
-      ...state.context.options,
-      snap: state.context.snapEnabled,
-    });
+    return state.context.kind === 'move'
+      ? state.context.options
+      : gestureOptions();
   if (state.kind === 'marquee' || state.kind === 'time-range')
     return state.context.options;
   return gestureOptions();

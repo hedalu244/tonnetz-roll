@@ -151,30 +151,63 @@ export type LoopRangeStart = Readonly<{
   dragThresholdPx: number;
 }>;
 
-export type NoteEditStart = Readonly<{
-  kind: 'move' | 'resize-start' | 'resize-end';
+type NoteEditStartBase = Readonly<{
   pointerId: number;
   startPoint: Point;
   grabbedId: NoteId;
   targets: readonly NoteEditTarget[];
-  copyIds: readonly NoteId[];
   clickSelection: readonly NoteId[] | null;
   pixelsPerTick: number;
-  rowHeight: number;
   grid: GridMap;
-  snapEnabled: boolean;
-  moveSnap: 'relative' | 'absolute';
-  resizeSnap: 'relative' | 'absolute';
-  resizeCrossing: 'stop' | 'reverse';
-  resizeMinimum: 'individual' | 'group';
-  minDuration: TickDuration;
   dragThresholdPx: number;
   headAfterInsert: HeadAfterInsert;
-  space: MusicalSpace;
-  projection: RepresentativeProjection;
   velocity: Velocity;
-  options: GestureOptions;
 }>;
+
+type NoteEditMoveStart = NoteEditStartBase &
+  Readonly<{
+    kind: 'move';
+    copyIds: readonly NoteId[];
+    rowHeight: number;
+    moveSnap: 'relative' | 'absolute';
+    space: MusicalSpace;
+    projection: RepresentativeProjection;
+    options: GestureOptions;
+  }>;
+
+type NoteEditResizeStart = NoteEditStartBase &
+  Readonly<{
+    kind: 'resize-start' | 'resize-end';
+    resizeSnap: 'relative' | 'absolute';
+    resizeCrossing: 'stop' | 'reverse';
+    resizeMinimum: 'individual' | 'group';
+    minDuration: TickDuration;
+  }>;
+
+export type NoteEditStart = NoteEditMoveStart | NoteEditResizeStart;
+
+type NoteMoveGestureState = Readonly<{
+  status: 'active';
+  kind: 'note-edit';
+  context: NoteEditMoveStart;
+  dragged: boolean;
+  copy: boolean;
+  initialAxis: 'time' | 'pitch' | null;
+  semitones: number;
+  results: readonly Note[];
+}>;
+
+type NoteResizeGestureState = Readonly<{
+  status: 'active';
+  kind: 'note-edit';
+  context: NoteEditResizeStart;
+  dragged: boolean;
+  resizeSide: 'left' | 'right';
+  resizeNext: Tick | null;
+  results: readonly Note[];
+}>;
+
+type NoteEditGestureState = NoteMoveGestureState | NoteResizeGestureState;
 
 export type VelocityEditStart = Readonly<{
   kind: 'velocity';
@@ -213,18 +246,8 @@ export type GestureState =
       preview: NotePreview;
       dragged: boolean;
     }>
-  | Readonly<{
-      status: 'active';
-      kind: 'note-edit';
-      context: NoteEditStart;
-      dragged: boolean;
-      copy: boolean;
-      initialAxis: 'time' | 'pitch' | null;
-      semitones: number;
-      resizeSide: 'left' | 'right' | null;
-      resizeNext: Tick | null;
-      results: readonly Note[];
-    }>
+  | NoteMoveGestureState
+  | NoteResizeGestureState
   | Readonly<{
       status: 'active';
       kind: 'marquee';
@@ -656,31 +679,23 @@ function snapshotVelocityCurveContext(
   });
 }
 
-function snapshotNoteEditContext(
-  context: Exclude<
-    GestureStart,
-    {
-      kind:
-        | 'input'
-        | 'marquee'
-        | 'time-range'
-        | 'loop-range'
-        | 'velocity'
-        | 'velocity-curve';
-    }
-  >,
-): typeof context {
-  return Object.freeze({
+function snapshotNoteEditContext(context: NoteEditStart): NoteEditStart {
+  const snapshot = {
     ...context,
     startPoint: Object.freeze({ ...context.startPoint }),
     targets: Object.freeze([...context.targets]),
-    copyIds: Object.freeze([...context.copyIds]),
     clickSelection:
       context.clickSelection === null
         ? null
         : Object.freeze([...context.clickSelection]),
-    options: Object.freeze({ ...context.options }),
-  });
+  };
+  return context.kind === 'move'
+    ? Object.freeze({
+        ...snapshot,
+        copyIds: Object.freeze([...context.copyIds]),
+        options: Object.freeze({ ...context.options }),
+      })
+    : Object.freeze(snapshot);
 }
 
 function snapshotInputContext(
@@ -863,120 +878,122 @@ function commitFor(
   return Object.freeze({ command, after });
 }
 
-function unchangedNoteEdit(
-  state: Extract<GestureState, { kind: 'note-edit' }>,
-): boolean {
+function unchangedNoteEdit(state: NoteEditGestureState): boolean {
   return state.results.every((note, index) => {
     const original = state.context.targets[index]?.note;
     return original !== undefined && sameNote(note, original);
   });
 }
 
-function noteEditResults(
-  context: NoteEditStart,
+function unchangedNoteResults(
+  context: Pick<NoteEditStartBase, 'targets'>,
+): readonly Note[] {
+  return Object.freeze(context.targets.map(({ note }) => note));
+}
+
+function moveNoteResults(
+  context: NoteEditMoveStart,
   dx: number,
   dy: number,
   options: GestureOptions,
   initialAxis: 'time' | 'pitch' | null,
-  previousResizeSide: 'left' | 'right' | null,
+): Readonly<{ results: readonly Note[]; semitones: number }> {
+  if (!Number.isFinite(dx) || !Number.isFinite(dy))
+    return Object.freeze({
+      results: unchangedNoteResults(context),
+      semitones: 0,
+    });
+
+  let moveX = dx;
+  let moveY = dy;
+  if (
+    options.axis === 'time' ||
+    (options.axis === 'initial' && initialAxis === 'time')
+  )
+    moveY = 0;
+  else if (
+    options.axis === 'pitch' ||
+    (options.axis === 'initial' && initialAxis === 'pitch')
+  )
+    moveX = 0;
+  else if (options.axis === 'dominant') {
+    if (Math.abs(moveX) >= Math.abs(moveY)) moveY = 0;
+    else moveX = 0;
+  }
+  let lowestMidi = Number.POSITIVE_INFINITY;
+  let highestMidi = Number.NEGATIVE_INFINITY;
+  let minimumStart = Number.POSITIVE_INFINITY;
+  let maxDelta = Number.POSITIVE_INFINITY;
+  for (const { midi, note } of context.targets) {
+    lowestMidi = Math.min(lowestMidi, midi);
+    highestMidi = Math.max(highestMidi, midi);
+    minimumStart = Math.min(minimumStart, note.start);
+    maxDelta = Math.min(
+      maxDelta,
+      Number.MAX_SAFE_INTEGER - note.start - note.duration,
+    );
+  }
+  const requestedSemitones = -Math.round(moveY / context.rowHeight);
+  const semitones = Math.max(
+    -lowestMidi,
+    Math.min(MIDI_NOTE_MAX - highestMidi, requestedSemitones),
+  );
+  const offset = pitchOffset(context.space, semitones, context.projection);
+  if (!offset.ok)
+    return Object.freeze({
+      results: unchangedNoteResults(context),
+      semitones: 0,
+    });
+
+  const minDelta = -minimumStart;
+  const snap = options.snap;
+  const requestedDelta = moveX / context.pixelsPerTick;
+  const grabbed = context.targets.find(
+    ({ note }) => note.id === context.grabbedId,
+  );
+  if (grabbed === undefined)
+    return Object.freeze({
+      results: unchangedNoteResults(context),
+      semitones: 0,
+    });
+  const rawDelta = snap
+    ? context.moveSnap === 'relative'
+      ? gridShiftNear(
+          context.grid,
+          grabbed.note.start,
+          requestedDelta,
+          minDelta,
+        )
+      : gridLineAt(
+          context.grid,
+          grabbed.note.start + requestedDelta,
+          'nearest',
+        ) - grabbed.note.start
+    : Math.floor(requestedDelta + 0.5);
+  const delta = Math.max(minDelta, Math.min(maxDelta, rawDelta));
+  const results = context.targets.map(
+    ({ note }) => addNoteOffset(note, offset.value, delta) ?? note,
+  );
+  return Object.freeze({ results: Object.freeze(results), semitones });
+}
+
+function resizeNoteResults(
+  context: NoteEditResizeStart,
+  dx: number,
+  dy: number,
+  options: GestureOptions,
+  previousResizeSide: 'left' | 'right',
 ): Readonly<{
   results: readonly Note[];
-  semitones: number;
-  resizeSide: 'left' | 'right' | null;
+  resizeSide: 'left' | 'right';
   resizeNext: Tick | null;
 }> {
-  if (!Number.isFinite(dx) || !Number.isFinite(dy)) {
+  if (!Number.isFinite(dx) || !Number.isFinite(dy))
     return Object.freeze({
-      results: Object.freeze(context.targets.map(({ note }) => note)),
-      semitones: 0,
+      results: unchangedNoteResults(context),
       resizeSide: previousResizeSide,
       resizeNext: null,
     });
-  }
-
-  if (context.kind === 'move') {
-    let moveX = dx;
-    let moveY = dy;
-    if (
-      options.axis === 'time' ||
-      (options.axis === 'initial' && initialAxis === 'time')
-    )
-      moveY = 0;
-    else if (
-      options.axis === 'pitch' ||
-      (options.axis === 'initial' && initialAxis === 'pitch')
-    )
-      moveX = 0;
-    else if (options.axis === 'dominant') {
-      if (Math.abs(moveX) >= Math.abs(moveY)) moveY = 0;
-      else moveX = 0;
-    }
-    let lowestMidi = Number.POSITIVE_INFINITY;
-    let highestMidi = Number.NEGATIVE_INFINITY;
-    let minimumStart = Number.POSITIVE_INFINITY;
-    let maxDelta = Number.POSITIVE_INFINITY;
-    for (const { midi, note } of context.targets) {
-      lowestMidi = Math.min(lowestMidi, midi);
-      highestMidi = Math.max(highestMidi, midi);
-      minimumStart = Math.min(minimumStart, note.start);
-      maxDelta = Math.min(
-        maxDelta,
-        Number.MAX_SAFE_INTEGER - note.start - note.duration,
-      );
-    }
-    const requestedSemitones = -Math.round(moveY / context.rowHeight);
-    const semitones = Math.max(
-      -lowestMidi,
-      Math.min(MIDI_NOTE_MAX - highestMidi, requestedSemitones),
-    );
-    const offset = pitchOffset(context.space, semitones, context.projection);
-    if (!offset.ok) {
-      return Object.freeze({
-        results: Object.freeze(context.targets.map(({ note }) => note)),
-        semitones: 0,
-        resizeSide: null,
-        resizeNext: null,
-      });
-    }
-
-    const minDelta = -minimumStart;
-    const snap = options.snap;
-    const requestedDelta = moveX / context.pixelsPerTick;
-    const grabbed = context.targets.find(
-      ({ note }) => note.id === context.grabbedId,
-    );
-    if (grabbed === undefined)
-      return Object.freeze({
-        results: Object.freeze(context.targets.map(({ note }) => note)),
-        semitones: 0,
-        resizeSide: null,
-        resizeNext: null,
-      });
-    const rawDelta = snap
-      ? context.moveSnap === 'relative'
-        ? gridShiftNear(
-            context.grid,
-            grabbed.note.start,
-            requestedDelta,
-            minDelta,
-          )
-        : gridLineAt(
-            context.grid,
-            grabbed.note.start + requestedDelta,
-            'nearest',
-          ) - grabbed.note.start
-      : Math.floor(requestedDelta + 0.5);
-    const delta = Math.max(minDelta, Math.min(maxDelta, rawDelta));
-    const results = context.targets.map(
-      ({ note }) => addNoteOffset(note, offset.value, delta) ?? note,
-    );
-    return Object.freeze({
-      results: Object.freeze(results),
-      semitones,
-      resizeSide: null,
-      resizeNext: null,
-    });
-  }
 
   const snap = options.snap;
   const grabbed = context.targets.find(
@@ -984,8 +1001,7 @@ function noteEditResults(
   )?.note;
   if (grabbed === undefined)
     return Object.freeze({
-      results: Object.freeze(context.targets.map(({ note }) => note)),
-      semitones: 0,
+      results: unchangedNoteResults(context),
       resizeSide: previousResizeSide,
       resizeNext: null,
     });
@@ -1013,11 +1029,7 @@ function noteEditResults(
   if (canReverse) {
     next = Math.max(0, Math.min(Number.MAX_SAFE_INTEGER, next));
     let resizeSide =
-      next > pivot
-        ? 'right'
-        : next < pivot
-          ? 'left'
-          : (previousResizeSide ?? (resizingEnd ? 'right' : 'left'));
+      next > pivot ? 'right' : next < pivot ? 'left' : previousResizeSide;
     let start: number;
     let end: number;
     if (next !== pivot) {
@@ -1057,12 +1069,7 @@ function noteEditResults(
             }),
           ])
         : Object.freeze([grabbed]);
-    return Object.freeze({
-      results,
-      semitones: 0,
-      resizeSide,
-      resizeNext: next as Tick,
-    });
+    return Object.freeze({ results, resizeSide, resizeNext: next as Tick });
   }
 
   const groupMinimum =
@@ -1133,7 +1140,6 @@ function noteEditResults(
       : note;
   });
   return Object.freeze({
-    semitones: 0,
     results: Object.freeze(results),
     resizeSide: previousResizeSide,
     resizeNext: next as Tick,
@@ -1235,15 +1241,31 @@ function velocityCurveCommit(
   });
 }
 
-function noteEditHead(
-  state: Extract<GestureState, { kind: 'note-edit' }>,
-): Tick | null {
+export function isNoteMoveGesture(
+  state: GestureState,
+): state is NoteMoveGestureState {
+  return (
+    state.status === 'active' &&
+    state.kind === 'note-edit' &&
+    state.context.kind === 'move'
+  );
+}
+
+function noteEditHead(state: NoteEditGestureState): Tick | null {
   if (!state.dragged || state.results.length === 0) return null;
   const grabbedIndex = state.context.targets.findIndex(
     ({ note }) => note.id === state.context.grabbedId,
   );
   const grabbed = state.results[grabbedIndex];
   if (grabbed === undefined) return null;
+  if (isNoteMoveGesture(state))
+    return noteRangeHead(
+      state.results,
+      state.context.headAfterInsert === 'drag-start'
+        ? 'drag-start'
+        : 'drag-end',
+    );
+
   const original = state.context.targets[grabbedIndex]?.note;
   if (state.context.kind === 'resize-end') {
     if (
@@ -1253,39 +1275,30 @@ function noteEditHead(
       return state.context.headAfterInsert === 'drag-start'
         ? (original?.start ?? null)
         : state.resizeNext;
-  }
-  if (state.context.kind === 'resize-end')
     return (
       state.context.headAfterInsert === 'drag-start'
         ? grabbed.start
         : grabbed.start + grabbed.duration
     ) as Tick;
-  if (state.context.kind === 'resize-start') {
-    if (
-      state.context.resizeCrossing === 'reverse' &&
-      state.context.targets.length === 1
-    )
-      return state.context.headAfterInsert === 'drag-start'
-        ? original === undefined
-          ? null
-          : ((original.start + original.duration) as Tick)
-        : state.resizeNext;
   }
-  if (state.context.kind === 'resize-start')
-    return (
-      state.context.headAfterInsert === 'drag-start'
-        ? grabbed.start + grabbed.duration
-        : grabbed.start
-    ) as Tick;
-  if (state.context.headAfterInsert === 'drag-start') {
-    return noteRangeHead(state.results, 'drag-start');
-  }
-  return noteRangeHead(state.results, 'drag-end');
+
+  if (
+    state.context.resizeCrossing === 'reverse' &&
+    state.context.targets.length === 1
+  )
+    return state.context.headAfterInsert === 'drag-start'
+      ? original === undefined
+        ? null
+        : ((original.start + original.duration) as Tick)
+      : state.resizeNext;
+  return (
+    state.context.headAfterInsert === 'drag-start'
+      ? grabbed.start + grabbed.duration
+      : grabbed.start
+  ) as Tick;
 }
 
-function commitNoteEdit(
-  state: Extract<GestureState, { kind: 'note-edit' }>,
-): GestureCommit | null {
+function commitNoteEdit(state: NoteEditGestureState): GestureCommit | null {
   if (!state.dragged) {
     return state.context.clickSelection === null
       ? null
@@ -1298,7 +1311,7 @@ function commitNoteEdit(
 
   const head = noteEditHead(state);
   if (head === null) return null;
-  if (state.copy) {
+  if (isNoteMoveGesture(state) && state.copy) {
     const notes = state.results.map((note, index) => {
       const id = state.context.copyIds[index];
       return id === undefined ? note : Object.freeze({ ...note, id });
@@ -1396,13 +1409,17 @@ export function gesturePreviews(
     ]);
   }
   if (state.kind !== 'note-edit' || !state.dragged) return Object.freeze([]);
-  const direction =
-    state.context.kind === 'resize-end' ? 'forward' : 'backward';
+  const direction = isNoteMoveGesture(state)
+    ? 'backward'
+    : state.resizeSide === 'right'
+      ? 'forward'
+      : 'backward';
   return Object.freeze(
     state.results.map((result, index) => {
-      const id = state.copy
-        ? (state.context.copyIds[index] ?? result.id)
-        : result.id;
+      const id =
+        isNoteMoveGesture(state) && state.copy
+          ? (state.context.copyIds[index] ?? result.id)
+          : result.id;
       const note = replacements.get(id) ?? result;
       return Object.freeze({
         trackId: note.trackId,
@@ -1418,12 +1435,14 @@ export function gesturePreviews(
 }
 
 export function gestureHiddenNoteIds(state: GestureState): readonly NoteId[] {
-  return state.status === 'active' &&
-    state.kind === 'note-edit' &&
-    state.dragged &&
-    !state.copy
-    ? Object.freeze(state.context.targets.map(({ note }) => note.id))
-    : EMPTY_GESTURE_HIDDEN_NOTE_IDS;
+  if (
+    state.status !== 'active' ||
+    state.kind !== 'note-edit' ||
+    !state.dragged ||
+    (isNoteMoveGesture(state) && state.copy)
+  )
+    return EMPTY_GESTURE_HIDDEN_NOTE_IDS;
+  return Object.freeze(state.context.targets.map(({ note }) => note.id));
 }
 
 export function gestureMarquee(state: GestureState): Rect | null {
@@ -1476,45 +1495,66 @@ function rectanglesOverlap(left: Rect, right: Rect): boolean {
   );
 }
 
-type SelectionRegion =
-  | Readonly<{ kind: 'rectangle'; rect: Rect }>
-  | Readonly<{ kind: 'time'; start: number; end: number }>;
-
-function selectionHitMatches(
+function rectangleSelectionHit(
   mode: MousePreferences['editing']['selectionHit'],
-  region: SelectionRegion,
-  candidate: SelectionRegion,
+  region: Rect,
+  note: Rect,
 ): boolean {
-  if (region.kind !== candidate.kind) return false;
-  if (region.kind === 'rectangle' && candidate.kind === 'rectangle') {
-    if (mode === 'intersect')
-      return rectanglesOverlap(region.rect, candidate.rect);
-    if (mode === 'contain')
-      return (
-        candidate.rect.x >= region.rect.x &&
-        candidate.rect.x + candidate.rect.width <=
-          region.rect.x + region.rect.width &&
-        candidate.rect.y >= region.rect.y &&
-        candidate.rect.y + candidate.rect.height <=
-          region.rect.y + region.rect.height
-      );
-    const onsetX = candidate.rect.x;
-    const onsetY = candidate.rect.y + candidate.rect.height / 2;
+  if (mode === 'intersect') return rectanglesOverlap(region, note);
+  if (mode === 'contain')
     return (
-      onsetX >= region.rect.x &&
-      onsetX < region.rect.x + region.rect.width &&
-      onsetY >= region.rect.y &&
-      onsetY < region.rect.y + region.rect.height
+      note.x >= region.x &&
+      note.x + note.width <= region.x + region.width &&
+      note.y >= region.y &&
+      note.y + note.height <= region.y + region.height
     );
+  const onsetX = note.x;
+  const onsetY = note.y + note.height / 2;
+  return (
+    onsetX >= region.x &&
+    onsetX < region.x + region.width &&
+    onsetY >= region.y &&
+    onsetY < region.y + region.height
+  );
+}
+
+function timeSelectionHit(
+  mode: MousePreferences['editing']['selectionHit'],
+  region: Readonly<{ start: number; end: number }>,
+  note: Readonly<{ start: number; end: number }>,
+): boolean {
+  if (mode === 'intersect')
+    return note.start < region.end && note.end > region.start;
+  if (mode === 'contain')
+    return note.start >= region.start && note.end <= region.end;
+  return note.start >= region.start && note.start < region.end;
+}
+
+function applySelectionOperation(
+  base: readonly NoteId[],
+  matches: readonly NoteId[],
+  operation: GestureOptions['selectionOperation'],
+): readonly NoteId[] {
+  if (operation === 'replace') return Object.freeze([...matches]);
+  if (operation === 'add') {
+    const selected = [...base];
+    for (const id of matches) {
+      if (!selected.includes(id)) selected.push(id);
+    }
+    return Object.freeze(selected);
   }
-  if (region.kind === 'time' && candidate.kind === 'time') {
-    if (mode === 'intersect')
-      return candidate.start < region.end && candidate.end > region.start;
-    if (mode === 'contain')
-      return candidate.start >= region.start && candidate.end <= region.end;
-    return candidate.start >= region.start && candidate.start < region.end;
+  if (operation === 'remove') {
+    const matchedIds = new Set(matches);
+    return Object.freeze(base.filter((id) => !matchedIds.has(id)));
   }
-  return false;
+
+  const selected = [...base];
+  for (const id of matches) {
+    const index = selected.indexOf(id);
+    if (index < 0) selected.push(id);
+    else selected.splice(index, 1);
+  }
+  return Object.freeze(selected);
 }
 
 function marqueeSelection(
@@ -1524,35 +1564,14 @@ function marqueeSelection(
 ): readonly NoteId[] {
   const selectedCandidates = context.candidates
     .filter(({ rect: candidateRect }) =>
-      selectionHitMatches(
-        context.selectionHit,
-        { kind: 'rectangle', rect },
-        { kind: 'rectangle', rect: candidateRect },
-      ),
+      rectangleSelectionHit(context.selectionHit, rect, candidateRect),
     )
     .map(({ id }) => id);
-  if (options.selectionOperation === 'add') {
-    const selected = [...context.baseSelection];
-    for (const id of selectedCandidates) {
-      if (!selected.includes(id)) selected.push(id);
-    }
-    return Object.freeze(selected);
-  }
-  if (
-    options.selectionOperation === 'toggle' ||
-    options.selectionOperation === 'remove'
-  ) {
-    const intersectingIds = new Set(selectedCandidates);
-    const selected = context.baseSelection.filter(
-      (id) => !intersectingIds.has(id),
-    );
-    if (options.selectionOperation === 'toggle') {
-      for (const id of selectedCandidates)
-        if (!context.baseSelection.includes(id)) selected.push(id);
-    }
-    return Object.freeze(selected);
-  }
-  return Object.freeze(selectedCandidates);
+  return applySelectionOperation(
+    context.baseSelection,
+    selectedCandidates,
+    options.selectionOperation,
+  );
 }
 
 function moveMarquee(
@@ -1607,29 +1626,21 @@ function moveTimeRange(
     return Object.freeze({ rect, selection: context.baseSelection });
   const overlapping = context.candidates
     .filter(({ start, end }) =>
-      selectionHitMatches(
+      timeSelectionHit(
         context.selectionHit,
-        { kind: 'time', start: startTick, end: endTick },
-        { kind: 'time', start, end },
+        { start: startTick, end: endTick },
+        { start, end },
       ),
     )
     .map(({ id }) => id);
-  if (options.selectionOperation === 'replace')
-    return Object.freeze({ rect, selection: Object.freeze(overlapping) });
-  const selection =
-    options.selectionOperation === 'remove'
-      ? context.baseSelection.filter((id) => !overlapping.includes(id))
-      : [...context.baseSelection];
-  for (const id of overlapping) {
-    if (options.selectionOperation === 'add' && !selection.includes(id))
-      selection.push(id);
-    if (options.selectionOperation === 'toggle') {
-      const index = selection.indexOf(id);
-      if (index < 0) selection.push(id);
-      else selection.splice(index, 1);
-    }
-  }
-  return Object.freeze({ rect, selection: Object.freeze(selection) });
+  return Object.freeze({
+    rect,
+    selection: applySelectionOperation(
+      context.baseSelection,
+      overlapping,
+      options.selectionOperation,
+    ),
+  });
 }
 
 function moveLoopRange(
@@ -1676,6 +1687,96 @@ function moveLoopRange(
     }),
     loopRange: Object.freeze({ start, end }),
   });
+}
+
+function reduceNoteMove(
+  state: NoteMoveGestureState,
+  input: Extract<GestureInput, { type: 'move' | 'end' }>,
+): GestureTransition {
+  const context = state.context;
+  const dx = input.point.x - context.startPoint.x;
+  const dy = input.point.y - context.startPoint.y;
+  const crossedThreshold =
+    Math.abs(dx) > context.dragThresholdPx ||
+    Math.abs(dy) > context.dragThresholdPx;
+  const dragged = state.dragged || crossedThreshold;
+  const initialAxis =
+    state.initialAxis ??
+    (crossedThreshold
+      ? Math.abs(dx) >= Math.abs(dy)
+        ? 'time'
+        : 'pitch'
+      : null);
+  const updated = dragged
+    ? moveNoteResults(context, dx, dy, input.options, initialAxis)
+    : { results: state.results, semitones: state.semitones };
+  const nextState: NoteMoveGestureState = Object.freeze({
+    status: 'active',
+    kind: 'note-edit',
+    context,
+    dragged,
+    copy: input.options.duplicate,
+    initialAxis,
+    semitones: updated.semitones,
+    results: updated.results,
+  });
+  if (input.type === 'move') {
+    let audition: AuditionRequest | null = null;
+    if (nextState.semitones !== state.semitones) {
+      const grabbed = context.targets.find(
+        ({ note }) => note.id === context.grabbedId,
+      );
+      const offset = pitchOffset(
+        context.space,
+        nextState.semitones,
+        context.projection,
+      );
+      if (grabbed !== undefined && offset.ok) {
+        audition = Object.freeze({
+          type: 'start',
+          pitch: Object.freeze({
+            ...grabbed.note.pitch,
+            coord: Object.freeze({
+              u: grabbed.note.pitch.coord.u + offset.value.u,
+              v: grabbed.note.pitch.coord.v + offset.value.v,
+            }),
+          }),
+          velocity: context.velocity,
+        });
+      }
+    }
+    return transition(nextState, null, audition);
+  }
+  return transition(IDLE_STATE, gestureEndCommit(nextState), FINISH_AUDITION);
+}
+
+function reduceNoteResize(
+  state: NoteResizeGestureState,
+  input: Extract<GestureInput, { type: 'move' | 'end' }>,
+): GestureTransition {
+  const context = state.context;
+  const dx = input.point.x - context.startPoint.x;
+  const dy = input.point.y - context.startPoint.y;
+  const crossedThreshold = Math.abs(dx) > context.dragThresholdPx;
+  const dragged = state.dragged || crossedThreshold;
+  const updated = dragged
+    ? resizeNoteResults(context, dx, dy, input.options, state.resizeSide)
+    : {
+        results: state.results,
+        resizeSide: state.resizeSide,
+        resizeNext: state.resizeNext,
+      };
+  const nextState: NoteResizeGestureState = Object.freeze({
+    status: 'active',
+    kind: 'note-edit',
+    context,
+    dragged,
+    resizeSide: updated.resizeSide,
+    resizeNext: updated.resizeNext,
+    results: updated.results,
+  });
+  if (input.type === 'move') return transition(nextState);
+  return transition(IDLE_STATE, gestureEndCommit(nextState), FINISH_AUDITION);
 }
 
 export function reduceGesture(
@@ -1735,23 +1836,27 @@ export function reduceGesture(
       return transition(nextState);
     }
     if (context.kind !== 'input') {
-      const nextState: GestureState = Object.freeze({
-        status: 'active',
-        kind: 'note-edit',
-        context,
-        dragged: false,
-        copy: context.options.duplicate,
-        initialAxis: null,
-        semitones: 0,
-        resizeSide:
-          context.kind === 'resize-end'
-            ? 'right'
-            : context.kind === 'resize-start'
-              ? 'left'
-              : null,
-        resizeNext: null,
-        results: Object.freeze(context.targets.map(({ note }) => note)),
-      });
+      const nextState: NoteEditGestureState =
+        context.kind === 'move'
+          ? Object.freeze({
+              status: 'active',
+              kind: 'note-edit',
+              context,
+              dragged: false,
+              copy: context.options.duplicate,
+              initialAxis: null,
+              semitones: 0,
+              results: unchangedNoteResults(context),
+            })
+          : Object.freeze({
+              status: 'active',
+              kind: 'note-edit',
+              context,
+              dragged: false,
+              resizeSide: context.kind === 'resize-end' ? 'right' : 'left',
+              resizeNext: null,
+              results: unchangedNoteResults(context),
+            });
       const grabbed = context.targets.find(
         ({ note }) => note.id === context.grabbedId,
       );
@@ -1877,78 +1982,8 @@ export function reduceGesture(
   }
 
   if (state.kind === 'note-edit') {
-    const context = state.context;
-    const dx = input.point.x - context.startPoint.x;
-    const dy = input.point.y - context.startPoint.y;
-    const crossedThreshold =
-      context.kind === 'move'
-        ? Math.abs(dx) > context.dragThresholdPx ||
-          Math.abs(dy) > context.dragThresholdPx
-        : Math.abs(dx) > context.dragThresholdPx;
-    const dragged = state.dragged || crossedThreshold;
-    const initialAxis =
-      state.initialAxis ??
-      (crossedThreshold
-        ? Math.abs(dx) >= Math.abs(dy)
-          ? 'time'
-          : 'pitch'
-        : null);
-    const updated = dragged
-      ? noteEditResults(
-          context,
-          dx,
-          dy,
-          input.options,
-          initialAxis,
-          state.resizeSide,
-        )
-      : Object.freeze({
-          results: Object.freeze(context.targets.map(({ note }) => note)),
-          semitones: 0,
-          resizeSide: state.resizeSide,
-          resizeNext: state.resizeNext,
-        });
-    const copy = context.kind === 'move' && input.options.duplicate;
-    const nextState: GestureState = Object.freeze({
-      status: 'active',
-      kind: 'note-edit',
-      context,
-      dragged,
-      copy,
-      initialAxis,
-      semitones: updated.semitones,
-      resizeSide: updated.resizeSide,
-      resizeNext: updated.resizeNext,
-      results: updated.results,
-    });
-    if (input.type === 'move') {
-      let audition: AuditionRequest | null = null;
-      if (context.kind === 'move' && updated.semitones !== state.semitones) {
-        const grabbed = context.targets.find(
-          ({ note }) => note.id === context.grabbedId,
-        );
-        const offset = pitchOffset(
-          context.space,
-          updated.semitones,
-          context.projection,
-        );
-        if (grabbed !== undefined && offset.ok) {
-          audition = Object.freeze({
-            type: 'start',
-            pitch: Object.freeze({
-              ...grabbed.note.pitch,
-              coord: Object.freeze({
-                u: grabbed.note.pitch.coord.u + offset.value.u,
-                v: grabbed.note.pitch.coord.v + offset.value.v,
-              }),
-            }),
-            velocity: context.velocity,
-          });
-        }
-      }
-      return transition(nextState, null, audition);
-    }
-    return transition(IDLE_STATE, gestureEndCommit(nextState), FINISH_AUDITION);
+    if (isNoteMoveGesture(state)) return reduceNoteMove(state, input);
+    return reduceNoteResize(state, input);
   }
 
   if (state.kind === 'velocity-edit') {

@@ -18,31 +18,28 @@ import { err, ok } from '../core/model';
 import type { NoteOverlapError } from '../application/interaction';
 import type { NotePreview } from '../application/scene';
 
-export type NoteOverlapPreparation = Readonly<{
+type NoteOverlapPreparation = Readonly<{
   candidate: Project;
   primaryIds: readonly NoteId[];
   plan: NoteOverlapPlan;
 }>;
 
-export type NoteOverlapPreparationError = EditError | NoteOverlapError;
+type NoteOverlapPreparationError = EditError | NoteOverlapError;
 
-export type NoteOverlapCommitResult =
+type NoteOverlapCommitResult =
   | Readonly<{ ok: true; value: EditorState; notice?: string }>
   | Readonly<{ ok: false; error: NoteOverlapPreparationError }>;
 
-export type NoteOverlapGesturePreview = Readonly<{
+type NoteOverlapGesturePreview = Readonly<{
   previews: readonly NotePreview[];
   hiddenNoteIds: readonly NoteId[];
 }>;
 
 function emptyPlan(): NoteOverlapPlan {
-  return Object.freeze({
-    truncated: Object.freeze([]),
-    deletedIds: Object.freeze([]),
-  });
+  return Object.freeze({ kind: 'none' });
 }
 
-export function prepareNoteOverlap(
+function prepareNoteOverlap(
   project: Project,
   command: EditCommand,
   policy: NoteOverlapPolicy,
@@ -138,15 +135,14 @@ export function commitEditWithOverlap(
   }
 
   const { plan, primaryIds } = prepared.value;
-  if (plan.truncated.length === 0 && plan.deletedIds.length === 0)
-    return commitPrimary(state, command, after);
+  if (plan.kind === 'none') return commitPrimary(state, command, after);
 
   const commands = [...flatten(command)];
-  if (plan.truncated.length > 0)
+  if (plan.kind === 'truncate')
     commands.push(
       Object.freeze({ type: 'replace-notes', notes: plan.truncated }),
     );
-  if (plan.deletedIds.length > 0)
+  if (plan.kind === 'replace')
     commands.push(
       Object.freeze({ type: 'delete-notes', ids: plan.deletedIds }),
     );
@@ -154,23 +150,27 @@ export function commitEditWithOverlap(
     type: 'compound',
     commands: Object.freeze(commands),
   });
+  const deletedIds = plan.kind === 'replace' ? plan.deletedIds : [];
   const patchedAfter = selectedAfterOverlap(
     state,
     after,
     primaryIds,
-    plan.deletedIds,
+    deletedIds,
   );
   return commitPrimary(state, compound, patchedAfter);
 }
 
-export function overlapPreviewNotes(
+function overlapPreviewNotes(
   preparation: NoteOverlapPreparation,
 ): ReadonlyMap<NoteId, Note> {
   const notes = new Map(
     preparation.candidate.notes.map((note) => [note.id, note]),
   );
-  for (const note of preparation.plan.truncated) notes.set(note.id, note);
-  for (const id of preparation.plan.deletedIds) notes.delete(id);
+  if (preparation.plan.kind === 'truncate') {
+    for (const note of preparation.plan.truncated) notes.set(note.id, note);
+  } else if (preparation.plan.kind === 'replace') {
+    for (const id of preparation.plan.deletedIds) notes.delete(id);
+  }
   return notes;
 }
 
@@ -198,11 +198,7 @@ export function gestureOverlapPreviews(
   if (mainCommit === null || mainCommit.command === null) return result();
 
   const preparation = prepareNoteOverlap(project, mainCommit.command, policy);
-  if (
-    !preparation.ok ||
-    (preparation.value.plan.truncated.length === 0 &&
-      preparation.value.plan.deletedIds.length === 0)
-  )
+  if (!preparation.ok || preparation.value.plan.kind === 'none')
     return result();
 
   const adjusted = overlapPreviewNotes(preparation.value);
@@ -214,22 +210,25 @@ export function gestureOverlapPreviews(
   );
   previews = gesturePreviews(gesture, primary);
   const primaryIds = new Set(preparation.value.primaryIds);
-  for (const note of preparation.value.plan.truncated) {
-    if (primaryIds.has(note.id)) continue;
-    hiddenNoteIds.push(note.id);
-    previews = Object.freeze([
-      ...previews,
-      Object.freeze({
-        trackId: note.trackId,
-        pitch: note.pitch,
-        direction: 'forward' as const,
-        start: note.start,
-        duration: note.duration,
-        velocity: note.velocity,
-        sourcePoint: null,
-      }),
-    ]);
+  if (preparation.value.plan.kind === 'truncate') {
+    for (const note of preparation.value.plan.truncated) {
+      if (primaryIds.has(note.id)) continue;
+      hiddenNoteIds.push(note.id);
+      previews = Object.freeze([
+        ...previews,
+        Object.freeze({
+          trackId: note.trackId,
+          pitch: note.pitch,
+          direction: 'forward' as const,
+          start: note.start,
+          duration: note.duration,
+          velocity: note.velocity,
+          sourcePoint: null,
+        }),
+      ]);
+    }
+  } else if (preparation.value.plan.kind === 'replace') {
+    hiddenNoteIds.push(...preparation.value.plan.deletedIds);
   }
-  hiddenNoteIds.push(...preparation.value.plan.deletedIds);
   return result();
 }

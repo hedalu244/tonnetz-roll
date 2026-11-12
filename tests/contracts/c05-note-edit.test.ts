@@ -14,6 +14,7 @@ import {
   gestureHead,
   gestureHiddenNoteIds,
   gesturePreviews,
+  isNoteMoveGesture,
   reduceGesture,
   type GestureState,
   type NoteEditStart,
@@ -71,36 +72,73 @@ function note(id: string, midiNumber = 60, start = 120, duration = 120): Note {
   );
 }
 
-function start(overrides: Partial<NoteEditStart> = {}): NoteEditStart {
-  const target = note('source');
-  return deepFreeze({
-    kind: 'move',
+type MoveNoteEditStart = Extract<NoteEditStart, { kind: 'move' }>;
+type ResizeNoteEditStart = Extract<
+  NoteEditStart,
+  { kind: 'resize-start' | 'resize-end' }
+>;
+type SharedNoteEditStart = Pick<
+  MoveNoteEditStart,
+  | 'pointerId'
+  | 'startPoint'
+  | 'grabbedId'
+  | 'targets'
+  | 'clickSelection'
+  | 'pixelsPerTick'
+  | 'grid'
+  | 'dragThresholdPx'
+  | 'headAfterInsert'
+  | 'velocity'
+>;
+
+function sharedStart(target: Note): SharedNoteEditStart {
+  return {
     pointerId: 7,
     startPoint: { x: 10, y: 20 },
     grabbedId: target.id,
     targets: [{ note: target, midi: required(makeMidiNote(60)) }],
-    copyIds: [required(makeNoteId('copy'))],
     clickSelection: null,
     pixelsPerTick: 1,
-    rowHeight: 10,
     grid,
-    snapEnabled: true,
-    moveSnap: 'relative',
-    resizeSnap: 'absolute',
-    resizeCrossing: 'stop',
-    resizeMinimum: 'individual',
-    minDuration: required(makeDuration(1)),
     dragThresholdPx: 4,
     headAfterInsert: 'drag-start',
+    velocity: target.velocity,
+  };
+}
+
+function moveStart(
+  overrides: Partial<MoveNoteEditStart> = {},
+): MoveNoteEditStart {
+  const target = note('source');
+  return deepFreeze({
+    ...sharedStart(target),
+    kind: 'move',
+    copyIds: [required(makeNoteId('copy'))],
+    rowHeight: 10,
+    moveSnap: 'relative',
     space: project.space,
     projection,
-    velocity: target.velocity,
     options: gestureOptions({ snap: true }),
     ...overrides,
   });
 }
 
-function begin(context = start()) {
+function resizeNoteStart(
+  overrides: Partial<ResizeNoteEditStart> = {},
+): ResizeNoteEditStart {
+  const target = note('source');
+  return deepFreeze({
+    ...sharedStart(target),
+    kind: 'resize-end',
+    resizeSnap: 'absolute',
+    resizeCrossing: 'stop',
+    resizeMinimum: 'individual',
+    minDuration: required(makeDuration(1)),
+    ...overrides,
+  });
+}
+
+function begin(context: NoteEditStart = moveStart()) {
   return reduceGesture(
     Object.freeze({ status: 'idle' }),
     deepFreeze({ type: 'begin', context }),
@@ -141,27 +179,56 @@ function end(
   );
 }
 
-function active(state: GestureState) {
+type ActiveNoteEditState = Extract<GestureState, { kind: 'note-edit' }>;
+type ResizeNoteEditState = Extract<
+  ActiveNoteEditState,
+  { context: { kind: 'resize-start' | 'resize-end' } }
+>;
+
+function active(state: GestureState): ActiveNoteEditState {
   if (state.status !== 'active' || state.kind !== 'note-edit')
     throw new Error('note edit gesture is not active');
   return state;
 }
 
+function activeMove(state: GestureState) {
+  if (!isNoteMoveGesture(state)) throw new Error('move gesture is not active');
+  return state;
+}
+
+function activeResize(state: GestureState): ResizeNoteEditState {
+  const value = active(state);
+  if (isNoteMoveGesture(value)) throw new Error('resize gesture is not active');
+  return value;
+}
+
 describe('C05 note edit', () => {
   test('copies and freezes settings and options from a note-edit start context', () => {
-    const source = deepFreeze(start());
+    const source = deepFreeze(moveStart());
     const begun = begin(source);
     if (begun.state.status !== 'active' || begun.state.kind !== 'note-edit')
       throw new Error('note edit gesture was not active');
-    expect(begun.state.context).not.toBe(source);
-    expect(Object.isFrozen(begun.state.context)).toBe(true);
-    expect(begun.state.context.moveSnap).toBe(source.moveSnap);
-    expect(begun.state.context.resizeSnap).toBe(source.resizeSnap);
-    expect(begun.state.context.resizeCrossing).toBe(source.resizeCrossing);
-    expect(begun.state.context.resizeMinimum).toBe(source.resizeMinimum);
-    expect(begun.state.context.options).toEqual(source.options);
-    expect(begun.state.context.options).not.toBe(source.options);
-    expect(Object.isFrozen(begun.state.context.options)).toBe(true);
+    const moveContext = activeMove(begun.state).context;
+    expect(moveContext).not.toBe(source);
+    expect(Object.isFrozen(moveContext)).toBe(true);
+    expect(moveContext.moveSnap).toBe(source.moveSnap);
+    expect(moveContext.options).toEqual(source.options);
+    expect(moveContext.options).not.toBe(source.options);
+    expect(Object.isFrozen(moveContext.options)).toBe(true);
+
+    const resizeSource = deepFreeze(resizeNoteStart());
+    const resizeBegun = begin(resizeSource);
+    if (
+      resizeBegun.state.status !== 'active' ||
+      resizeBegun.state.kind !== 'note-edit'
+    )
+      throw new Error('resize gesture was not active');
+    expect(resizeBegun.state.context).not.toBe(resizeSource);
+    expect(Object.isFrozen(resizeBegun.state.context)).toBe(true);
+    const resizeContext = activeResize(resizeBegun.state).context;
+    expect(resizeContext.resizeSnap).toBe(resizeSource.resizeSnap);
+    expect(resizeContext.resizeCrossing).toBe(resizeSource.resizeCrossing);
+    expect(resizeContext.resizeMinimum).toBe(resizeSource.resizeMinimum);
   });
 
   test('uses semantic duplicate and axis options dynamically while retaining the initial axis', () => {
@@ -175,7 +242,7 @@ describe('C05 note edit', () => {
         options: gestureOptions({ duplicate: true }),
       }),
     );
-    expect(active(copied.state).copy).toBe(true);
+    expect(activeMove(copied.state).copy).toBe(true);
     const originals = reduceGesture(
       copied.state,
       deepFreeze({
@@ -185,7 +252,7 @@ describe('C05 note edit', () => {
         options: gestureOptions(),
       }),
     );
-    expect(active(originals.state).copy).toBe(false);
+    expect(activeMove(originals.state).copy).toBe(false);
     const copiedAgain = reduceGesture(
       originals.state,
       deepFreeze({
@@ -210,7 +277,7 @@ describe('C05 note edit', () => {
       notes: [{ id: 'copy', start: 130 }],
     });
 
-    const axisBegin = begin(start({ startPoint: { x: 0, y: 0 } }));
+    const axisBegin = begin(moveStart({ startPoint: { x: 0, y: 0 } }));
     const firstThreshold = reduceGesture(
       axisBegin.state,
       deepFreeze({
@@ -225,7 +292,7 @@ describe('C05 note edit', () => {
       firstThreshold.state.kind !== 'note-edit'
     )
       throw new Error('note edit state was not active');
-    expect(firstThreshold.state.initialAxis).toBe('pitch');
+    expect(activeMove(firstThreshold.state).initialAxis).toBe('pitch');
     const initialAxis = reduceGesture(
       firstThreshold.state,
       deepFreeze({
@@ -245,7 +312,7 @@ describe('C05 note edit', () => {
     expect(plainClick.audition).toEqual({ type: 'stop', mode: 'finish' });
 
     const selecting = begin(
-      start({ clickSelection: [required(makeNoteId('source'))] }),
+      moveStart({ clickSelection: [required(makeNoteId('source'))] }),
     );
     expect(end(selecting.state, 10, 20).commit).toEqual({
       command: null,
@@ -263,7 +330,7 @@ describe('C05 note edit', () => {
       gestureOptions({ axis: 'dominant', snap: true }),
     );
     expect(active(crossed.state).dragged).toBe(true);
-    expect(active(crossed.state).semitones).toBe(-2);
+    expect(activeMove(crossed.state).semitones).toBe(-2);
     expect(active(move(crossed.state, 10, 20).state).dragged).toBe(true);
   });
 
@@ -272,7 +339,7 @@ describe('C05 note edit', () => {
     const moved = move(begun.state, 30, 10);
     const state = active(moved.state);
     expect(state.results[0]).toMatchObject({ start: 140, duration: 120 });
-    expect(state.semitones).toBe(1);
+    expect(activeMove(state).semitones).toBe(1);
     expect(gesturePreviews(state)).toHaveLength(1);
     expect(gestureHiddenNoteIds(state)).toEqual(['source']);
 
@@ -314,7 +381,7 @@ describe('C05 note edit', () => {
   });
 
   test('does not commit a threshold-crossing drag that snaps back to the original values', () => {
-    const context = start({
+    const context = moveStart({
       pixelsPerTick: 0.125,
       grid: gridMap(project, {
         noteQuarters: 0.25,
@@ -332,7 +399,7 @@ describe('C05 note edit', () => {
   test('resizes either end without changing the fixed end or crossing the other end', () => {
     const target = note('source', 60, 120, 120);
     const resizeEnd = begin(
-      start({
+      resizeNoteStart({
         kind: 'resize-end',
         targets: [{ note: target, midi: required(makeMidiNote(60)) }],
         velocity: target.velocity,
@@ -342,7 +409,7 @@ describe('C05 note edit', () => {
     expect(endState.results[0]).toMatchObject({ start: 120, duration: 140 });
 
     const resizeStart = begin(
-      start({
+      resizeNoteStart({
         kind: 'resize-start',
         targets: [{ note: target, midi: required(makeMidiNote(60)) }],
         velocity: target.velocity,
@@ -363,11 +430,11 @@ describe('C05 note edit', () => {
       { note: other, midi: required(makeMidiNote(64)) },
       { note: grabbed, midi: required(makeMidiNote(60)) },
     ];
-    const run = (moveSnap: NoteEditStart['moveSnap']) =>
+    const run = (moveSnap: MoveNoteEditStart['moveSnap']) =>
       active(
         move(
           begin(
-            start({
+            moveStart({
               kind: 'move',
               targets,
               grabbedId: grabbed.id,
@@ -393,7 +460,7 @@ describe('C05 note edit', () => {
     const boundary = active(
       move(
         begin(
-          start({
+          moveStart({
             kind: 'move',
             targets: [
               { note: boundaryOther, midi: required(makeMidiNote(64)) },
@@ -421,11 +488,11 @@ describe('C05 note edit', () => {
       { note: other, midi: required(makeMidiNote(64)) },
       { note: grabbed, midi: required(makeMidiNote(60)) },
     ];
-    const run = (resizeSnap: NoteEditStart['resizeSnap']) =>
+    const run = (resizeSnap: ResizeNoteEditStart['resizeSnap']) =>
       active(
         move(
           begin(
-            start({
+            resizeNoteStart({
               kind: 'resize-end',
               targets,
               grabbedId: grabbed.id,
@@ -456,7 +523,7 @@ describe('C05 note edit', () => {
   test('reverses one-note resizing and keeps its moving edge and side state', () => {
     const target = note('reverse', 60, 240, 240);
     const context = (headAfterInsert: NoteEditStart['headAfterInsert']) =>
-      start({
+      resizeNoteStart({
         kind: 'resize-end',
         targets: [{ note: target, midi: required(makeMidiNote(60)) }],
         grabbedId: target.id,
@@ -469,7 +536,8 @@ describe('C05 note edit', () => {
       move(begin(context('drag-start')).state, -360, 0).state,
     );
     expect(dragStart.results[0]).toMatchObject({ start: 120, duration: 120 });
-    expect(dragStart.resizeSide).toBe('left');
+    expect(activeResize(dragStart).resizeSide).toBe('left');
+    expect(gesturePreviews(dragStart)[0]?.direction).toBe('backward');
     expect(gestureHead(dragStart)).toBe(240);
 
     const dragEndInitial = active(
@@ -488,7 +556,7 @@ describe('C05 note edit', () => {
     const zeroResult = active(
       move(
         begin(
-          start({
+          resizeNoteStart({
             kind: 'resize-end',
             targets: [{ note: atZero, midi: required(makeMidiNote(60)) }],
             grabbedId: atZero.id,
@@ -506,7 +574,7 @@ describe('C05 note edit', () => {
     const unsnapped = active(
       move(
         begin(
-          start({
+          resizeNoteStart({
             kind: 'resize-end',
             targets: [{ note: target, midi: required(makeMidiNote(60)) }],
             grabbedId: target.id,
@@ -528,7 +596,7 @@ describe('C05 note edit', () => {
     const left = active(
       move(
         begin(
-          start({
+          resizeNoteStart({
             kind: 'resize-start',
             targets: [{ note: target, midi: required(makeMidiNote(60)) }],
             grabbedId: target.id,
@@ -546,7 +614,7 @@ describe('C05 note edit', () => {
     const stopped = active(
       move(
         begin(
-          start({
+          resizeNoteStart({
             kind: 'resize-end',
             targets: [{ note: target, midi: required(makeMidiNote(60)) }],
             grabbedId: target.id,
@@ -565,7 +633,7 @@ describe('C05 note edit', () => {
     const multiple = active(
       move(
         begin(
-          start({
+          resizeNoteStart({
             kind: 'resize-end',
             targets: [
               { note: target, midi: required(makeMidiNote(60)) },
@@ -594,13 +662,13 @@ describe('C05 note edit', () => {
     ];
     const resizeEnd = (
       grabbedId: NoteEditStart['grabbedId'],
-      resizeMinimum: NoteEditStart['resizeMinimum'],
+      resizeMinimum: ResizeNoteEditStart['resizeMinimum'],
       moveX: number,
     ) =>
       active(
         move(
           begin(
-            start({
+            resizeNoteStart({
               kind: 'resize-end',
               targets,
               grabbedId,
@@ -645,7 +713,7 @@ describe('C05 note edit', () => {
     const leftResult = active(
       move(
         begin(
-          start({
+          resizeNoteStart({
             kind: 'resize-start',
             targets: [
               { note: leftFirst, midi: required(makeMidiNote(60)) },
@@ -680,7 +748,10 @@ describe('C05 note edit', () => {
       ['resize-start', 'drag-end', 140],
     ] as const;
     for (const [kind, headAfterInsert, expected] of cases) {
-      const context = start({ kind, headAfterInsert });
+      const context =
+        kind === 'move'
+          ? moveStart({ headAfterInsert })
+          : resizeNoteStart({ kind, headAfterInsert });
       const begun = begin(context);
       expect(gestureHead(begun.state)).toBeNull();
       const moved = move(begun.state, 30, 20);
@@ -696,17 +767,17 @@ describe('C05 note edit', () => {
       { note: low, midi: required(makeMidiNote(2)) },
       { note: high, midi: required(makeMidiNote(126)) },
     ];
-    const context = start({
+    const context = moveStart({
       targets: pair,
       grabbedId: low.id,
       startPoint: { x: 0, y: 0 },
     });
     const moved = active(move(begin(context).state, -1000, -1000).state);
     expect(moved.results.map(({ start }) => start)).toEqual([0, 10]);
-    expect(moved.semitones).toBe(1);
+    expect(activeMove(moved).semitones).toBe(1);
     expect(gestureHead(moved)).toBe(0 as Tick);
 
-    const same = end(move(begin(start()).state, 30, 20).state, 30, 20);
+    const same = end(move(begin(moveStart()).state, 30, 20).state, 30, 20);
     expect(same.commit?.after.editHead).toBe(140);
   });
 
@@ -714,11 +785,11 @@ describe('C05 note edit', () => {
     const begun = begin();
     expect(begun.audition).toMatchObject({
       type: 'start',
-      pitch: { coord: start().targets[0]!.note.pitch.coord },
+      pitch: { coord: moveStart().targets[0]!.note.pitch.coord },
     });
     const moved = move(begun.state, 10, 10);
     expect(moved.audition).toMatchObject({ type: 'start' });
-    expect(active(moved.state).semitones).toBe(1);
+    expect(activeMove(moved.state).semitones).toBe(1);
     expect(end(moved.state, 10, 10).audition).toEqual({
       type: 'stop',
       mode: 'finish',

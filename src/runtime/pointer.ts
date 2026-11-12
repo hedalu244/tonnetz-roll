@@ -38,7 +38,11 @@ import type {
   ResolvedPointerBinding,
   ShortcutCommand,
 } from '../application/config';
-import { gestureMarquee, reduceGesture } from '../application/interaction';
+import {
+  gestureMarquee,
+  isNoteMoveGesture,
+  reduceGesture,
+} from '../application/interaction';
 import type { EditorArea, EditorScene, Hit } from '../application/scene';
 import { editableNoteRects, hitTest } from '../application/scene';
 import { representativeProjection, tickToX, xToTick } from '../core/geometry';
@@ -260,6 +264,25 @@ function sameSelection(
   );
 }
 
+type ActiveNoteEditState = Extract<GestureState, { kind: 'note-edit' }>;
+
+function sameNoteEditResults(
+  left: ActiveNoteEditState,
+  right: ActiveNoteEditState,
+): boolean {
+  return (
+    left.results.length === right.results.length &&
+    left.results.every((note, index) => {
+      const other = right.results[index];
+      return (
+        other !== undefined &&
+        note.start === other.start &&
+        note.duration === other.duration
+      );
+    })
+  );
+}
+
 function sameGesturePreview(left: GestureState, right: GestureState): boolean {
   if (left.status !== 'active' || right.status !== 'active')
     return left.status === right.status;
@@ -290,20 +313,22 @@ function sameGesturePreview(left: GestureState, right: GestureState): boolean {
     );
   }
   if (left.kind === 'note-edit' && right.kind === 'note-edit') {
+    if (left.context.kind !== right.context.kind) return false;
+    if (isNoteMoveGesture(left))
+      return (
+        isNoteMoveGesture(right) &&
+        left.dragged === right.dragged &&
+        left.copy === right.copy &&
+        left.initialAxis === right.initialAxis &&
+        left.semitones === right.semitones &&
+        sameNoteEditResults(left, right)
+      );
     return (
+      !isNoteMoveGesture(right) &&
       left.dragged === right.dragged &&
-      left.copy === right.copy &&
-      left.initialAxis === right.initialAxis &&
-      left.semitones === right.semitones &&
-      left.results.length === right.results.length &&
-      left.results.every((note, index) => {
-        const other = right.results[index];
-        return (
-          other !== undefined &&
-          note.start === other.start &&
-          note.duration === other.duration
-        );
-      })
+      left.resizeSide === right.resizeSide &&
+      left.resizeNext === right.resizeNext &&
+      sameNoteEditResults(left, right)
     );
   }
   if (left.kind === 'velocity-edit' && right.kind === 'velocity-edit') {
@@ -1240,41 +1265,49 @@ export function createPointer(
     consumedModifiers = press.drag?.consumedModifiers ?? Object.freeze([]);
     consumedKeys = press.drag?.consumedKeys ?? Object.freeze([]);
     gestureSnapEnabled = context.editor.session.snapEnabled;
-    const gestureContext: NoteEditStart = Object.freeze({
-      kind,
+    const sharedContext = {
       pointerId: intent.pointerId,
       startPoint: intent.point,
       grabbedId: hit.id,
       targets,
-      copyIds: Object.freeze(copyIds),
       clickSelection,
       pixelsPerTick: scene.geometry.timeAxis.pixelsPerTick,
-      rowHeight: scene.geometry.pitchAxis.pixelsPerOctave / 12,
       grid: gridMap(
         context.editor.project,
         context.editor.session.grid,
         context.initial.timelineDefaults,
       ),
-      snapEnabled: context.editor.session.snapEnabled,
-      moveSnap: mousePreferences.editing.moveSnap,
-      resizeSnap: mousePreferences.editing.resizeSnap,
-      resizeCrossing: mousePreferences.editing.singleNoteResizeCrossing,
-      resizeMinimum: mousePreferences.editing.resizeMinimum,
-      minDuration: minDuration.value,
       dragThresholdPx: context.initial.interaction.dragThresholdPx,
       headAfterInsert: context.editor.session.headAfterInsert,
-      space: context.editor.project.space,
-      projection: representativeProjection(transform),
       velocity: grabbed.note.velocity,
-      options: gestureOptions(
-        mousePreferences,
-        kind === 'move' ? 'move' : 'resize',
-        intent.modifiers,
-        context.editor.session.snapEnabled,
-        consumedModifiers,
-        consumedKeys,
-      ),
-    });
+    };
+    const gestureContext: NoteEditStart =
+      kind === 'move'
+        ? Object.freeze({
+            ...sharedContext,
+            kind,
+            copyIds: Object.freeze(copyIds),
+            rowHeight: scene.geometry.pitchAxis.pixelsPerOctave / 12,
+            moveSnap: mousePreferences.editing.moveSnap,
+            space: context.editor.project.space,
+            projection: representativeProjection(transform),
+            options: gestureOptions(
+              mousePreferences,
+              'move',
+              intent.modifiers,
+              context.editor.session.snapEnabled,
+              consumedModifiers,
+              consumedKeys,
+            ),
+          })
+        : Object.freeze({
+            ...sharedContext,
+            kind,
+            resizeSnap: mousePreferences.editing.resizeSnap,
+            resizeCrossing: mousePreferences.editing.singleNoteResizeCrossing,
+            resizeMinimum: mousePreferences.editing.resizeMinimum,
+            minDuration: minDuration.value,
+          });
     const transition = reduceGesture(context.state.gesture, {
       type: 'begin',
       context: gestureContext,
