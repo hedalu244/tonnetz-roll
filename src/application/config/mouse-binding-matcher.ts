@@ -27,12 +27,16 @@ export type PointerBindingInput = Readonly<{
   deltaX?: number;
   deltaY?: number;
 }>;
-export type ResolvedPointerBinding = Readonly<{
-  action: PointerAction;
-  trigger: PointerTrigger;
-  consumedModifiers: readonly ModifierKey[];
-  consumedKeys: readonly string[];
-}>;
+export type ResolvedPointerBinding = PointerBinding extends infer Binding
+  ? Binding extends PointerBinding
+    ? Readonly<{
+        action: Binding['action'];
+        trigger: Binding['trigger'];
+        consumedModifiers: readonly ModifierKey[];
+        consumedKeys: readonly string[];
+      }>
+    : never
+  : never;
 export type IndexedPointerBinding = Readonly<{
   binding: PointerBinding;
   index: number;
@@ -345,14 +349,15 @@ export function resolvePointerCandidates(
       return { kind: 'none' };
   }
 
+  const { contexts, modifiers, key, exact, ...inputBinding } = first;
+  const value = deepFreeze({
+    ...structuredClone(inputBinding),
+    consumedModifiers: Object.freeze(consumedModifiers),
+    consumedKeys: Object.freeze(consumedKeys),
+  });
   return {
     kind: 'resolved',
     candidates,
-    value: Object.freeze({
-      action: deepFreeze({ ...first.action }),
-      trigger: deepFreeze({ ...first.trigger }),
-      consumedModifiers: Object.freeze(consumedModifiers),
-      consumedKeys: Object.freeze(consumedKeys),
-    }),
+    value,
   };
 }

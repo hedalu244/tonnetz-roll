@@ -13,6 +13,7 @@ import type {
   GestureModifierScope,
   ModifierKey,
   MousePreferences,
+  EditablePointerContext,
   PointerAction,
   PointerBinding,
   PointerButton,
@@ -42,6 +43,7 @@ import {
   normalizeBindingKey,
   normalizeGestureModifierBindings,
   normalizePointerBindings,
+  isButtonPointerInput,
 } from '../application/config';
 import {
   groupGestureConflicts,
@@ -86,7 +88,8 @@ type PointerInputChoice =
   | Readonly<{
       kind: 'wheel';
       source: WheelSource;
-    }>;
+    }>
+  | Readonly<{ kind: 'press' }>;
 type PointerInputOption = Readonly<{
   value: string;
   label: string;
@@ -193,7 +196,6 @@ const CONTEXT_LABELS: Readonly<Record<PointerContext, string>> = {
 const CONTEXTS: readonly Choice<PointerContext>[] = POINTER_CONTEXTS.map(
   (value) => ({ value, label: CONTEXT_LABELS[value] }),
 );
-type EditablePointerContext = Exclude<PointerContext, 'active-gesture'>;
 const POINTER_TABLES: readonly Readonly<{
   key: 'surface' | 'tracks';
   title: string;
@@ -309,22 +311,68 @@ const pointerInputChoiceValue = (choice: PointerInputChoice): string =>
     : choice.kind === 'drag' && choice.inputAxis
       ? `drag-${choice.inputAxis}`
       : choice.kind;
-const pointerTriggerForChoice = (
+const pointerBindingFromForm = (
+  contexts: readonly PointerContext[],
   choice: PointerInputChoice,
   button: PointerButton | null,
-): PointerTrigger | null => {
-  if (choice.kind === 'wheel') return { kind: 'wheel', source: choice.source };
-  return button === null ? null : { kind: choice.kind, button };
-};
-const actionForInputChoice = (
   action: PointerAction,
-  choice: PointerInputChoice,
-): PointerAction =>
-  action.kind === 'zoom' &&
-  choice.kind === 'drag' &&
-  choice.inputAxis !== undefined
-    ? { ...action, inputAxis: choice.inputAxis }
-    : action;
+  modifiers: readonly ModifierKey[],
+  key: string | undefined,
+  exact: boolean,
+): PointerBinding | null => {
+  const fields = {
+    contexts,
+    modifiers,
+    ...(key === undefined ? {} : { key }),
+    ...(exact ? { exact: true } : {}),
+  };
+  if (choice.kind === 'wheel') {
+    if (action.kind === 'pan' || action.kind === 'velocity-wheel')
+      return {
+        ...fields,
+        trigger: { kind: 'wheel', source: choice.source },
+        action,
+      };
+    if (action.kind === 'zoom')
+      return {
+        ...fields,
+        trigger: { kind: 'wheel', source: choice.source },
+        action: { kind: 'zoom', axis: action.axis },
+      };
+    return null;
+  }
+  if (choice.kind === 'press')
+    return button === null || action.kind !== 'cancel'
+      ? null
+      : {
+          ...fields,
+          trigger: { kind: 'press', button },
+          action: { kind: 'cancel' },
+        };
+  if (
+    button === null ||
+    action.kind === 'cancel' ||
+    action.kind === 'velocity-wheel'
+  )
+    return null;
+  if (action.kind === 'zoom')
+    return choice.kind !== 'drag' || choice.inputAxis === undefined
+      ? null
+      : {
+          ...fields,
+          trigger: { kind: 'drag', button },
+          action: {
+            kind: 'zoom',
+            axis: action.axis,
+            inputAxis: choice.inputAxis,
+          },
+        };
+  return {
+    ...fields,
+    trigger: { kind: choice.kind, button },
+    action,
+  };
+};
 const WHEEL_SOURCE_LABELS: Readonly<Record<WheelSource, string>> = {
   x: '横',
   y: '縦',
@@ -403,7 +451,6 @@ const AXIS_VALUES = POINTER_PAN_AXES.map((value) => ({
   value,
   label: PAN_AXIS_LABELS[value],
 }));
-type WheelTrigger = Extract<PointerTrigger, { kind: 'wheel' }>;
 const TRIGGER_ORDER = {
   click: 0,
   'double-click': 1,
@@ -464,9 +511,7 @@ const pointerInputLabel = (binding: PointerBinding): string => {
     );
   if (binding.key !== undefined) modifiers.push(displayBindingKey(binding.key));
   const axis =
-    binding.trigger.kind === 'drag' &&
-    binding.action.kind === 'zoom' &&
-    binding.action.inputAxis
+    isButtonPointerInput(binding) && binding.action.kind === 'zoom'
       ? `（${binding.action.inputAxis === 'x' ? '横' : '縦'}）`
       : '';
   const exact = binding.exact === true ? '（完全一致）' : '';
@@ -632,19 +677,30 @@ const isActionAllowedForTrigger = (
   action: PointerAction,
   trigger: PointerTrigger,
 ): boolean => {
-  const axes =
-    action.kind === 'zoom' && trigger.kind === 'drag'
-      ? POINTER_INPUT_AXES
-      : ([null] as const);
-  return axes.some((inputAxis) =>
-    isAllowedPointerBinding({
-      contexts: [context],
-      trigger,
-      modifiers: [],
-      action:
-        action.kind === 'zoom' && inputAxis ? { ...action, inputAxis } : action,
-    }),
-  );
+  const choices: readonly PointerInputChoice[] =
+    trigger.kind === 'wheel'
+      ? [{ kind: 'wheel', source: trigger.source }]
+      : trigger.kind === 'press'
+        ? [{ kind: 'press' }]
+        : trigger.kind === 'drag' && action.kind === 'zoom'
+          ? POINTER_INPUT_AXES.map((inputAxis) => ({
+              kind: 'drag',
+              inputAxis,
+            }))
+          : [{ kind: trigger.kind }];
+  const button = trigger.kind === 'wheel' ? null : trigger.button;
+  return choices.some((choice) => {
+    const binding = pointerBindingFromForm(
+      [context],
+      choice,
+      button,
+      action,
+      [],
+      undefined,
+      false,
+    );
+    return binding !== null && isAllowedPointerBinding(binding);
+  });
 };
 
 function pointerActionDefinitions(): ActionChoice[] {
@@ -764,26 +820,33 @@ function sortedPointerRows(bindings: readonly PointerBinding[]) {
       const triggerOrder =
         TRIGGER_ORDER[a.trigger.kind] - TRIGGER_ORDER[b.trigger.kind];
       if (triggerOrder) return triggerOrder;
+      const triggerA = a.trigger;
+      const triggerB = b.trigger;
       let inputOrder = 0;
-      if ('button' in a.trigger && 'button' in b.trigger)
-        inputOrder =
-          POINTER_BUTTONS.indexOf(a.trigger.button) -
-          POINTER_BUTTONS.indexOf(b.trigger.button);
-      else if (a.trigger.kind === 'wheel' && b.trigger.kind === 'wheel') {
-        const wheelA = a.trigger as WheelTrigger;
-        const wheelB = b.trigger as WheelTrigger;
+      if (triggerA.kind === 'wheel' && triggerB.kind === 'wheel')
         inputOrder =
           WHEEL_SOURCE_CHOICES.findIndex(
-            ({ value }) => value === wheelA.source,
+            ({ value }) => value === triggerA.source,
           ) -
           WHEEL_SOURCE_CHOICES.findIndex(
-            ({ value }) => value === wheelB.source,
+            ({ value }) => value === triggerB.source,
           );
-      }
+      else if (triggerA.kind !== 'wheel' && triggerB.kind !== 'wheel')
+        inputOrder =
+          POINTER_BUTTONS.indexOf(triggerA.button) -
+          POINTER_BUTTONS.indexOf(triggerB.button);
       if (inputOrder) return inputOrder;
       const axisOrder =
-        (a.action.kind === 'zoom' && a.action.inputAxis === 'y' ? 1 : 0) -
-        (b.action.kind === 'zoom' && b.action.inputAxis === 'y' ? 1 : 0);
+        (isButtonPointerInput(a) &&
+        a.action.kind === 'zoom' &&
+        a.action.inputAxis === 'y'
+          ? 1
+          : 0) -
+        (isButtonPointerInput(b) &&
+        b.action.kind === 'zoom' &&
+        b.action.inputAxis === 'y'
+          ? 1
+          : 0);
       if (axisOrder) return axisOrder;
       const modifierCount =
         a.modifiers.length +
@@ -1301,22 +1364,26 @@ export function MouseBindingsPage({ mouse, defaultMouse, onIntent }: Props) {
     replacementFocusRow.current = null;
     replacementFocusScheduled.current = false;
     setInputChoice(
-      originalPointer?.trigger.kind === 'wheel'
-        ? { kind: 'wheel', source: originalPointer.trigger.source }
-        : originalPointer?.trigger.kind === 'drag' &&
-            originalAction?.kind === 'zoom'
-          ? {
-              kind: 'drag',
-              inputAxis: originalAction.inputAxis === 'y' ? 'y' : 'x',
-            }
-          : originalPointer?.trigger.kind === 'double-click'
-            ? { kind: 'double-click' }
-            : originalPointer?.trigger.kind === 'drag'
-              ? { kind: 'drag' }
-              : { kind: 'click' },
+      originalPointer?.trigger.kind === 'press' ||
+        candidateContext === 'active-gesture'
+        ? { kind: 'press' }
+        : originalPointer?.trigger.kind === 'wheel'
+          ? { kind: 'wheel', source: originalPointer.trigger.source }
+          : originalPointer !== undefined &&
+              isButtonPointerInput(originalPointer) &&
+              originalPointer.action.kind === 'zoom'
+            ? {
+                kind: 'drag',
+                inputAxis: originalPointer.action.inputAxis,
+              }
+            : originalPointer?.trigger.kind === 'double-click'
+              ? { kind: 'double-click' }
+              : originalPointer?.trigger.kind === 'drag'
+                ? { kind: 'drag' }
+                : { kind: 'click' },
     );
     setButton(
-      originalPointer && 'button' in originalPointer.trigger
+      originalPointer && originalPointer.trigger.kind !== 'wheel'
         ? originalPointer.trigger.button
         : null,
     );
@@ -1404,14 +1471,18 @@ export function MouseBindingsPage({ mouse, defaultMouse, onIntent }: Props) {
     if (selectedAction?.kind !== 'zoom') return [];
     const axisButton = button ?? 'left';
     return POINTER_INPUT_AXES.filter((inputAxis) =>
-      EDITABLE_POINTER_CONTEXTS.some((pointerContext) =>
-        isAllowedPointerBinding({
-          contexts: [pointerContext],
-          trigger: { kind: 'drag', button: axisButton },
-          modifiers: [],
-          action: { ...selectedAction, inputAxis },
-        }),
-      ),
+      EDITABLE_POINTER_CONTEXTS.some((pointerContext) => {
+        const binding = pointerBindingFromForm(
+          [pointerContext],
+          { kind: 'drag', inputAxis },
+          axisButton,
+          selectedAction,
+          [],
+          undefined,
+          false,
+        );
+        return binding !== null && isAllowedPointerBinding(binding);
+      }),
     );
   }, [button, selectedAction]);
   const availableInputChoices = useMemo<readonly PointerInputOption[]>(() => {
@@ -1466,57 +1537,49 @@ export function MouseBindingsPage({ mouse, defaultMouse, onIntent }: Props) {
 
   const inputChoiceValue = pointerInputChoiceValue(inputChoice);
 
-  const pointerTrigger = useMemo<PointerTrigger | null>(
-    () =>
-      operation?.kind === 'candidate' && operation.target === 'pointer'
-        ? pointerIsPress
-          ? button === null
-            ? null
-            : { kind: 'press', button }
-          : pointerTriggerForChoice(inputChoice, button)
-        : null,
-    [operation, pointerIsPress, button, inputChoice],
-  );
-  const pointerSelectionTrigger = useMemo<PointerTrigger | null>(
+  const pointerSelectionBinding = useMemo<PointerBinding | null>(
     () =>
       operation?.kind === 'candidate' &&
       operation.target === 'pointer' &&
       selectedAction
-        ? (pointerTrigger ??
-          (pointerIsPress
-            ? { kind: 'press', button: 'left' }
-            : pointerTriggerForChoice(inputChoice, button ?? 'left')))
+        ? pointerBindingFromForm(
+            [],
+            inputChoice,
+            button ?? 'left',
+            selectedAction,
+            pointerModifiers,
+            operation.key,
+            pointerExact,
+          )
         : null,
     [
       operation,
-      pointerTrigger,
-      pointerIsPress,
-      inputChoice,
       selectedAction,
+      inputChoice,
       button,
+      pointerModifiers,
+      pointerExact,
     ],
   );
+  const pointerTrigger =
+    pointerSelectionBinding !== null &&
+    (inputChoice.kind === 'wheel' || button !== null)
+      ? pointerSelectionBinding.trigger
+      : null;
+  const pointerSelectionTrigger = pointerSelectionBinding?.trigger ?? null;
   const pointerContextChoices = useMemo(
     () =>
       operation?.kind === 'candidate' &&
       operation.target === 'pointer' &&
-      selectedAction
+      pointerSelectionBinding
         ? CONTEXTS.filter(({ value }) =>
             isAllowedPointerBinding({
+              ...pointerSelectionBinding,
               contexts: [value],
-              trigger: pointerSelectionTrigger!,
-              modifiers: pointerModifiers,
-              action: actionForInputChoice(selectedAction, inputChoice),
             }),
           )
         : [],
-    [
-      operation,
-      pointerModifiers,
-      pointerSelectionTrigger,
-      selectedAction,
-      inputChoice,
-    ],
+    [operation, pointerSelectionBinding],
   );
   useEffect(() => {
     const allowed = new Set(pointerContextChoices.map(({ value }) => value));
@@ -1542,18 +1605,25 @@ export function MouseBindingsPage({ mouse, defaultMouse, onIntent }: Props) {
   const pointerCandidate: PointerBinding | null =
     operation?.kind === 'candidate' &&
     operation.target === 'pointer' &&
-    pointerTrigger &&
     selectedAction &&
     selectedContexts.length > 0
-      ? {
-          contexts: orderedSelectedContexts,
-          trigger: pointerTrigger,
-          modifiers: pointerModifiers,
-          ...(operation.key === undefined ? {} : { key: operation.key }),
-          ...(pointerExact ? { exact: true } : {}),
-          action: actionForInputChoice(selectedAction, inputChoice),
-        }
+      ? pointerBindingFromForm(
+          orderedSelectedContexts,
+          inputChoice,
+          button,
+          selectedAction,
+          pointerModifiers,
+          operation.key,
+          pointerExact,
+        )
       : null;
+  const pointerCandidateLabel =
+    pointerTrigger !== null && pointerSelectionBinding !== null
+      ? pointerInputLabel({
+          ...pointerSelectionBinding,
+          contexts: orderedSelectedContexts,
+        })
+      : '';
   const pointerCandidateAllowed =
     pointerCandidate !== null &&
     pointerCandidate.contexts.length > 0 &&
@@ -2492,19 +2562,9 @@ export function MouseBindingsPage({ mouse, defaultMouse, onIntent }: Props) {
         ],
       });
     }
-    const candidateInput = pointerTrigger
-      ? pointerInputLabel({
-          contexts: orderedSelectedContexts,
-          trigger: pointerTrigger,
-          modifiers: pointerModifiers,
-          ...(operation.key === undefined ? {} : { key: operation.key }),
-          ...(pointerExact ? { exact: true } : {}),
-          action: actionForInputChoice(selectedAction, inputChoice),
-        })
-      : '';
     groups.push({
       key: 'candidate',
-      heading: candidateInput,
+      heading: pointerCandidateLabel,
       rows: [
         {
           index: 1,
@@ -3186,23 +3246,7 @@ export function MouseBindingsPage({ mouse, defaultMouse, onIntent }: Props) {
                         {operation.mode === 'replace' && (
                           <span aria-hidden="true">→</span>
                         )}
-                        <p role="status">
-                          {pointerTrigger
-                            ? pointerInputLabel({
-                                contexts: orderedSelectedContexts,
-                                trigger: pointerTrigger,
-                                modifiers: pointerModifiers,
-                                ...(operation.key === undefined
-                                  ? {}
-                                  : { key: operation.key }),
-                                ...(pointerExact ? { exact: true } : {}),
-                                action: actionForInputChoice(
-                                  selectedAction,
-                                  inputChoice,
-                                ),
-                              })
-                            : ''}
-                        </p>
+                        <p role="status">{pointerCandidateLabel}</p>
                       </div>
                     )}
                     <SettingRow label="完全一致">

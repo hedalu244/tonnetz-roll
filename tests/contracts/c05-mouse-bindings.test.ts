@@ -7,6 +7,7 @@ import {
   resolvePointerBinding,
 } from '../../src/application/config';
 import type {
+  ButtonPointerAction,
   GestureModifierBinding,
   PointerBinding,
   PointerBindingInput,
@@ -552,11 +553,11 @@ describe('C05 mouse binding resolution', () => {
       },
     });
 
-    const invalid = {
+    const invalid: GestureModifierBinding = {
       scopes: ['marquee'],
       modifiers: ['ctrl'],
       effect: { kind: 'snap', value: 'off' },
-    } as unknown as GestureModifierBinding;
+    };
     expect(isAllowedGestureModifierBinding(invalid)).toBe(false);
     expect(
       resolvePointerBinding([], [invalid], {
@@ -665,7 +666,7 @@ describe('C05 mouse binding resolution', () => {
     const bind = (
       key: string | undefined,
       modifiers: PointerBinding['modifiers'],
-      action: PointerBinding['action'],
+      action: ButtonPointerAction,
     ): PointerBinding => ({
       contexts: ['roll-empty'],
       trigger: { kind: 'click', button: 'left' },

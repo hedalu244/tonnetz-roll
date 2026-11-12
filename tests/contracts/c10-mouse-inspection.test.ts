@@ -1,5 +1,8 @@
 import { describe, expect, test } from 'vitest';
-import { createDefaultMousePreferences } from '../../src/composition/defaults';
+import {
+  createDefaultAppConfig,
+  createDefaultMousePreferences,
+} from '../../src/composition/defaults';
 import {
   inspectMouseBindings,
   isAllowedGestureModifierBinding,
@@ -7,12 +10,19 @@ import {
   normalizeGestureModifierBindings,
   normalizePointerBindings,
   pointerBindingKeys,
+  resolveConfig,
 } from '../../src/application/config';
 import type {
+  ButtonPointerAction,
+  ButtonPointerBinding,
+  ButtonPointerTrigger,
   GestureModifierBinding,
   MouseBindingConflict,
   PointerBinding,
   PointerContext,
+  WheelPointerAction,
+  WheelPointerBinding,
+  WheelPointerTrigger,
 } from '../../src/application/config';
 import { deepFreeze } from '../fixtures/project';
 
@@ -21,12 +31,33 @@ const inspect = (
   gestureModifiers: readonly GestureModifierBinding[] = [],
 ) => inspectMouseBindings(deepFreeze(bindings), deepFreeze(gestureModifiers));
 
-const pointer = (
-  trigger: PointerBinding['trigger'],
-  action: PointerBinding['action'],
+const pointerFields = (
   modifiers: PointerBinding['modifiers'] = [],
   context: PointerContext = 'roll-empty',
-): PointerBinding => ({ contexts: [context], trigger, action, modifiers });
+): Pick<PointerBinding, 'contexts' | 'modifiers'> => ({
+  contexts: [context],
+  modifiers,
+});
+const pointer = (
+  trigger: ButtonPointerTrigger,
+  action: ButtonPointerAction,
+  modifiers: PointerBinding['modifiers'] = [],
+  context: PointerContext = 'roll-empty',
+): ButtonPointerBinding => ({
+  ...pointerFields(modifiers, context),
+  trigger,
+  action,
+});
+const wheelPointer = (
+  trigger: WheelPointerTrigger,
+  action: WheelPointerAction,
+  modifiers: PointerBinding['modifiers'] = [],
+  context: PointerContext = 'roll-empty',
+): WheelPointerBinding => ({
+  ...pointerFields(modifiers, context),
+  trigger,
+  action,
+});
 
 describe('C10 mouse binding inspection', () => {
   test('reports no unsupported rows or conflicts for defaults', () => {
@@ -70,7 +101,7 @@ describe('C10 mouse binding inspection', () => {
         [],
         'keyboard',
       ),
-      pointer(
+      wheelPointer(
         { kind: 'wheel', source: 'xy' },
         { kind: 'pan', axis: 'both' },
         [],
@@ -88,13 +119,13 @@ describe('C10 mouse binding inspection', () => {
         [],
         'keyboard',
       ),
-      pointer(
+      wheelPointer(
         { kind: 'wheel', source: 'y' },
         { kind: 'zoom', axis: 'time' },
         [],
         'keyboard',
       ),
-      pointer(
+      wheelPointer(
         { kind: 'wheel', source: 'xy' },
         { kind: 'zoom', axis: 'pitch' },
         [],
@@ -127,17 +158,31 @@ describe('C10 mouse binding inspection', () => {
     expect(inspect(disallowedBindings).unsupportedBindings).toEqual([
       0, 1, 2, 3, 4, 5,
     ]);
-    const removedAction = pointer({ kind: 'click', button: 'left' }, {
-      kind: 'none',
-    } as unknown as PointerBinding['action']);
-    expect(isAllowedPointerBinding(removedAction)).toBe(false);
-    expect(inspect([removedAction]).unsupportedBindings).toEqual([0]);
-    expect(
-      isAllowedPointerBinding({
+    const defaults = createDefaultAppConfig();
+    for (const binding of [
+      {
+        contexts: ['roll-empty'],
+        trigger: { kind: 'click', button: 'left' },
+        modifiers: [],
+        action: { kind: 'none' },
+      },
+      {
         ...allowedBindings[0]!,
         exact: 'true',
-      } as unknown as PointerBinding),
-    ).toBe(false);
+      },
+    ]) {
+      const saved = resolveConfig(
+        defaults,
+        deepFreeze({ version: 0, mouse: { bindings: [binding] } }),
+      );
+      expect(saved.config.mouse.bindings).toBe(defaults.mouse.bindings);
+      expect(saved.diagnostics).toContainEqual(
+        expect.objectContaining({
+          path: 'mouse.bindings',
+          code: 'InvalidValue',
+        }),
+      );
+    }
   });
 
   test('reports start conflicts for every active state and the contributing rows', () => {
@@ -220,8 +265,11 @@ describe('C10 mouse binding inspection', () => {
   test('reports component-only wheel conflicts hidden by a diagonal higher source', () => {
     const vertical = inspect(
       deepFreeze([
-        pointer({ kind: 'wheel', source: 'y' }, { kind: 'zoom', axis: 'time' }),
-        pointer(
+        wheelPointer(
+          { kind: 'wheel', source: 'y' },
+          { kind: 'zoom', axis: 'time' },
+        ),
+        wheelPointer(
           { kind: 'wheel', source: 'y' },
           { kind: 'zoom', axis: 'pitch' },
         ),
@@ -235,9 +283,18 @@ describe('C10 mouse binding inspection', () => {
 
     const shadowed = inspect(
       deepFreeze([
-        pointer({ kind: 'wheel', source: 'x' }, { kind: 'pan', axis: 'time' }),
-        pointer({ kind: 'wheel', source: 'x' }, { kind: 'pan', axis: 'pitch' }),
-        pointer({ kind: 'wheel', source: 'y' }, { kind: 'zoom', axis: 'time' }),
+        wheelPointer(
+          { kind: 'wheel', source: 'x' },
+          { kind: 'pan', axis: 'time' },
+        ),
+        wheelPointer(
+          { kind: 'wheel', source: 'x' },
+          { kind: 'pan', axis: 'pitch' },
+        ),
+        wheelPointer(
+          { kind: 'wheel', source: 'y' },
+          { kind: 'zoom', axis: 'time' },
+        ),
       ] satisfies readonly PointerBinding[]),
     );
     expect(
@@ -450,10 +507,10 @@ describe('C10 mouse binding inspection', () => {
       ...allowedOnEveryContext,
       contexts: ['roll-empty', 'track-row'],
     };
-    const emptyContexts = {
+    const emptyContexts: PointerBinding = {
       ...allowedOnEveryContext,
       contexts: [],
-    } as unknown as PointerBinding;
+    };
     expect(isAllowedPointerBinding(allowedOnEveryContext)).toBe(true);
     expect(isAllowedPointerBinding(partlyDisallowedContext)).toBe(false);
     expect(isAllowedPointerBinding(emptyContexts)).toBe(false);
@@ -467,10 +524,10 @@ describe('C10 mouse binding inspection', () => {
       ...allowedScopes,
       scopes: ['input', 'marquee'],
     };
-    const emptyScopes = {
+    const emptyScopes: GestureModifierBinding = {
       ...allowedScopes,
       scopes: [],
-    } as unknown as GestureModifierBinding;
+    };
     expect(isAllowedGestureModifierBinding(allowedScopes)).toBe(true);
     expect(isAllowedGestureModifierBinding(partlyDisallowedScope)).toBe(false);
     expect(isAllowedGestureModifierBinding(emptyScopes)).toBe(false);

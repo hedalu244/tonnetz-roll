@@ -11,8 +11,10 @@ import {
   GESTURE_MODIFIER_SCOPES,
   GESTURE_MODIFIER_SNAP_VALUES,
   MODIFIER_KEYS,
+  GESTURE_EFFECT_SCOPES,
   POINTER_CONTEXTS,
   POINTER_SELECTION_OPERATIONS,
+  isButtonPointerInput,
 } from './config';
 import { deepFreeze } from './deep-freeze';
 import { normalizeBindingKey } from './key-chord';
@@ -166,20 +168,19 @@ export function normalizePointerBindings(
 ): readonly PointerBinding[] {
   return deepFreeze(
     bindings.map((binding): PointerBinding => {
-      const { contexts, trigger, modifiers, key, exact, action, ...other } =
-        binding;
+      const { exact, ...copy } = structuredClone(binding);
       const normalizedKey =
-        key === undefined ? undefined : normalizeBindingKey(key);
+        copy.key === undefined ? undefined : normalizeBindingKey(copy.key);
       return {
-        ...other,
-        contexts: normalizeByOrder(contexts, POINTER_CONTEXTS),
-        trigger: { ...trigger },
-        modifiers: normalizeByOrder(modifiers, MODIFIER_KEYS),
-        ...(key === undefined
+        ...copy,
+        contexts: normalizeByOrder(copy.contexts, POINTER_CONTEXTS),
+        modifiers: normalizeByOrder(copy.modifiers, MODIFIER_KEYS),
+        ...(copy.key === undefined
           ? {}
-          : { key: normalizedKey?.ok ? normalizedKey.value : key }),
+          : {
+              key: normalizedKey?.ok ? normalizedKey.value : copy.key,
+            }),
         ...(exact === true ? { exact: true } : {}),
-        action: { ...action },
       };
     }),
   );
@@ -271,21 +272,22 @@ function isAllowedPointerBindingAtContext(
       (action.kind === 'pan' ||
         action.kind === 'zoom' ||
         action.kind === 'velocity-wheel') &&
-      !(action.kind === 'pan' && action.axis === 'both') &&
-      !(action.kind === 'zoom' && 'inputAxis' in action)
+      !(action.kind === 'pan' && action.axis === 'both')
     );
   }
   if (trigger.kind === 'press')
     return context === 'active-gesture' && action.kind === 'cancel';
-  if (action.kind === 'pan') return trigger.kind === 'drag';
-  if (action.kind === 'zoom')
-    return trigger.kind === 'drag' && 'inputAxis' in action;
-  if (action.kind === 'velocity-wheel') return false;
-  if (action.kind === 'menu') return trigger.kind === 'click';
-  if (action.kind === 'command')
-    return trigger.kind === 'click' || trigger.kind === 'double-click';
-  if (action.kind === 'input-note')
-    return ['click', 'double-click', 'drag'].includes(trigger.kind);
+  if (!isButtonPointerInput(binding)) return false;
+  const { trigger: buttonTrigger, action: buttonAction } = binding;
+  if (buttonAction.kind === 'pan') return buttonTrigger.kind === 'drag';
+  if (buttonAction.kind === 'zoom') return buttonTrigger.kind === 'drag';
+  if (buttonAction.kind === 'menu') return buttonTrigger.kind === 'click';
+  if (buttonAction.kind === 'command')
+    return (
+      buttonTrigger.kind === 'click' || buttonTrigger.kind === 'double-click'
+    );
+  if (buttonAction.kind === 'input-note')
+    return ['click', 'double-click', 'drag'].includes(buttonTrigger.kind);
   if (
     [
       'move-note',
@@ -297,9 +299,9 @@ function isAllowedPointerBindingAtContext(
       'reorder-track',
       'time-range',
       'loop-range',
-    ].includes(action.kind)
+    ].includes(buttonAction.kind)
   )
-    return trigger.kind === 'drag';
+    return buttonTrigger.kind === 'drag';
   if (
     [
       'delete-note',
@@ -312,15 +314,17 @@ function isAllowedPointerBindingAtContext(
       'show-only-track',
       'loop-clear',
       'select',
-    ].includes(action.kind)
+    ].includes(buttonAction.kind)
   )
-    return trigger.kind === 'click' || trigger.kind === 'double-click';
-  if (action.kind === 'head-scrub')
-    return ['click', 'double-click', 'drag'].includes(trigger.kind);
+    return (
+      buttonTrigger.kind === 'click' || buttonTrigger.kind === 'double-click'
+    );
+  if (buttonAction.kind === 'head-scrub')
+    return ['click', 'double-click', 'drag'].includes(buttonTrigger.kind);
   return (
-    trigger.kind === 'click' ||
-    trigger.kind === 'double-click' ||
-    trigger.kind === 'drag'
+    buttonTrigger.kind === 'click' ||
+    buttonTrigger.kind === 'double-click' ||
+    buttonTrigger.kind === 'drag'
   );
 }
 
@@ -345,14 +349,9 @@ function isAllowedGestureModifierBindingAtScope(
   binding: GestureModifierBinding,
   scope: GestureModifierScope,
 ): boolean {
-  const { effect } = binding;
-  if (effect.kind === 'duplicate') return scope === 'move';
-  if (effect.kind === 'axis') return scope === 'move';
-  if (effect.kind === 'snap')
-    return ['input', 'move', 'resize'].includes(scope);
-  if (effect.kind === 'selection')
-    return ['marquee', 'time-range'].includes(scope);
-  return false;
+  return GESTURE_EFFECT_SCOPES[binding.effect.kind].some(
+    (allowedScope) => allowedScope === scope,
+  );
 }
 
 export function isAllowedGestureModifierBinding(

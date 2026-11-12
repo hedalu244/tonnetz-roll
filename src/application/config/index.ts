@@ -1,6 +1,13 @@
 export type {
   AppConfig,
   MousePreferences,
+  ButtonPointerAction,
+  ButtonPointerBinding,
+  ButtonPointerTrigger,
+  CancelPointerAction,
+  CancelPointerBinding,
+  EditablePointerContext,
+  PressPointerTrigger,
   PointerBinding,
   PointerContext,
   PointerTrigger,
@@ -12,6 +19,9 @@ export type {
   PointerZoomAxis,
   PointerInputAxis,
   WheelSource,
+  WheelPointerAction,
+  WheelPointerBinding,
+  WheelPointerTrigger,
   PointerClickLength,
   PointerClickLengthVariants,
   PointerClickLengthSource,
@@ -92,7 +102,9 @@ export type {
   UserPreferences,
 } from './config';
 export {
+  BUTTON_TRIGGER_KINDS,
   GESTURE_MODIFIER_AXES,
+  GESTURE_EFFECT_SCOPES,
   GESTURE_MODIFIER_SCOPES,
   GESTURE_MODIFIER_SNAP_VALUES,
   MODIFIER_KEYS,
@@ -122,6 +134,7 @@ export {
   SHORTCUT_COMMAND_IDS,
   WHEEL_SOURCES,
 } from './config';
+export { isButtonPointerInput } from './config';
 export type {
   PitchClassPreset,
   PitchClassPresetParams,

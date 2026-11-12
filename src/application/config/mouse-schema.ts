@@ -6,6 +6,7 @@ import type {
   PointerBinding,
 } from './config';
 import {
+  BUTTON_TRIGGER_KINDS,
   GESTURE_MODIFIER_AXES,
   GESTURE_MODIFIER_SCOPES,
   GESTURE_MODIFIER_SNAP_VALUES,
@@ -31,7 +32,6 @@ import {
   POINTER_SELECTION_OPERATIONS,
   POINTER_SIMPLE_ACTION_KINDS,
   POINTER_TIME_ZOOM_ANCHORS,
-  POINTER_TRIGGER_KINDS,
   POINTER_ZOOM_AXES,
   SHORTCUT_COMMAND_IDS,
   WHEEL_SOURCES,
@@ -42,24 +42,28 @@ const modifier = z.enum(MODIFIER_KEYS);
 const bindingKey = z.string().refine((key) => normalizeBindingKey(key).ok);
 const context = z.enum(POINTER_CONTEXTS);
 const button = z.enum(POINTER_BUTTONS);
-const trigger = z.discriminatedUnion('kind', [
+const buttonTrigger = z
+  .object({
+    kind: z.enum(BUTTON_TRIGGER_KINDS),
+    button,
+  })
+  .strict();
+const wheelTrigger = z
+  .object({
+    kind: z.literal('wheel'),
+    source: z.enum(WHEEL_SOURCES),
+  })
+  .strict();
+const pressTrigger = z
+  .object({
+    kind: z.literal('press'),
+    button,
+  })
+  .strict();
+const buttonAction = z.union([
   z
     .object({
-      kind: z.enum(POINTER_TRIGGER_KINDS),
-      button,
-    })
-    .strict(),
-  z
-    .object({
-      kind: z.literal('wheel'),
-      source: z.enum(WHEEL_SOURCES),
-    })
-    .strict(),
-]);
-const action = z.union([
-  z
-    .object({
-      kind: z.enum(POINTER_SIMPLE_ACTION_KINDS),
+      kind: z.enum(POINTER_SIMPLE_ACTION_KINDS).exclude(['cancel']),
     })
     .strict(),
   z
@@ -74,22 +78,13 @@ const action = z.union([
       axis: z.enum(POINTER_PAN_AXES),
     })
     .strict(),
-  z.union([
-    z
-      .object({
-        kind: z.literal('zoom'),
-        axis: z.enum(POINTER_ZOOM_AXES),
-      })
-      .strict(),
-    z
-      .object({
-        kind: z.literal('zoom'),
-        axis: z.enum(POINTER_ZOOM_AXES),
-        inputAxis: z.enum(POINTER_INPUT_AXES),
-      })
-      .strict(),
-  ]),
-  z.object({ kind: z.literal('velocity-wheel'), fine: z.boolean() }).strict(),
+  z
+    .object({
+      kind: z.literal('zoom'),
+      axis: z.enum(POINTER_ZOOM_AXES),
+      inputAxis: z.enum(POINTER_INPUT_AXES),
+    })
+    .strict(),
   z
     .object({
       kind: z.literal('command'),
@@ -97,16 +92,54 @@ const action = z.union([
     })
     .strict(),
 ]);
-const binding = z
+const wheelAction = z.union([
+  z
+    .object({
+      kind: z.literal('pan'),
+      axis: z.enum(POINTER_PAN_AXES),
+    })
+    .strict(),
+  z
+    .object({
+      kind: z.literal('zoom'),
+      axis: z.enum(POINTER_ZOOM_AXES),
+    })
+    .strict(),
+  z.object({ kind: z.literal('velocity-wheel'), fine: z.boolean() }).strict(),
+]);
+const cancelAction = z.object({ kind: z.literal('cancel') }).strict();
+const bindingFields = {
+  contexts: z.array(context).min(1),
+  modifiers: z.array(modifier),
+  key: bindingKey.exactOptional(),
+  exact: z.boolean().exactOptional(),
+};
+const buttonBinding = z
   .object({
-    contexts: z.array(context).min(1),
-    trigger,
-    modifiers: z.array(modifier),
-    key: bindingKey.exactOptional(),
-    exact: z.boolean().exactOptional(),
-    action,
+    ...bindingFields,
+    trigger: buttonTrigger,
+    action: buttonAction,
   })
-  .strict() satisfies z.ZodType<PointerBinding>;
+  .strict();
+const wheelBinding = z
+  .object({
+    ...bindingFields,
+    trigger: wheelTrigger,
+    action: wheelAction,
+  })
+  .strict();
+const cancelBinding = z
+  .object({
+    ...bindingFields,
+    trigger: pressTrigger,
+    action: cancelAction,
+  })
+  .strict();
+const binding = z.union([
+  buttonBinding,
+  wheelBinding,
+  cancelBinding,
+]) satisfies z.ZodType<PointerBinding>;
 const effect = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('duplicate') }).strict(),
   z

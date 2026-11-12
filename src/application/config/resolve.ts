@@ -61,16 +61,7 @@ function mouseBindingsFrom(
     };
   }
 
-  const bindings = normalizePointerBindings(
-    parsedBindings.data.bindings.map((binding) => ({
-      contexts: binding.contexts,
-      trigger: binding.trigger,
-      modifiers: binding.modifiers,
-      ...(binding.key === undefined ? {} : { key: binding.key }),
-      ...(binding.exact === true ? { exact: true } : {}),
-      action: binding.action,
-    })),
-  );
+  const bindings = normalizePointerBindings(parsedBindings.data.bindings);
   const gestureModifiers = normalizeGestureModifierBindings(
     parsedBindings.data.gestureModifiers.map(({ key, ...binding }) => ({
       ...binding,

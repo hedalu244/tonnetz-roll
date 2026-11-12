@@ -49,6 +49,7 @@ export const SHORTCUT_COMMAND_IDS = [
 
 export const MODIFIER_KEYS = ['ctrl', 'shift', 'alt', 'meta'] as const;
 export const POINTER_BUTTONS = ['left', 'middle', 'right'] as const;
+export const BUTTON_TRIGGER_KINDS = ['click', 'double-click', 'drag'] as const;
 export const POINTER_CONTEXTS = [
   'roll-empty',
   'note-body',
@@ -66,9 +67,7 @@ export const POINTER_CONTEXTS = [
   'active-gesture',
 ] as const;
 export const POINTER_TRIGGER_KINDS = [
-  'click',
-  'double-click',
-  'drag',
+  ...BUTTON_TRIGGER_KINDS,
   'press',
 ] as const;
 export const WHEEL_SOURCES = ['x', 'y', 'y-or-x', 'xy'] as const;
@@ -252,16 +251,22 @@ export type UserPreferences = Readonly<{
 export type ModifierKey = (typeof MODIFIER_KEYS)[number];
 export type PointerButton = (typeof POINTER_BUTTONS)[number];
 export type PointerContext = (typeof POINTER_CONTEXTS)[number];
+export type ButtonPointerTrigger = Readonly<{
+  kind: (typeof BUTTON_TRIGGER_KINDS)[number];
+  button: PointerButton;
+}>;
+export type WheelPointerTrigger = Readonly<{
+  kind: 'wheel';
+  source: WheelSource;
+}>;
+export type PressPointerTrigger = Readonly<{
+  kind: 'press';
+  button: PointerButton;
+}>;
 export type PointerTrigger =
-  | Readonly<{
-      kind: PointerTriggerKind;
-      button: PointerButton;
-    }>
-  | Readonly<{ kind: 'wheel'; source: WheelSource }>;
-export type PointerAction =
-  | Readonly<{
-      kind: PointerSimpleActionKind;
-    }>
+  ButtonPointerTrigger | WheelPointerTrigger | PressPointerTrigger;
+export type ButtonPointerAction =
+  | Readonly<{ kind: Exclude<PointerSimpleActionKind, 'cancel'> }>
   | Readonly<{
       kind: 'select';
       operation: PointerSelectionOperation;
@@ -273,18 +278,48 @@ export type PointerAction =
   | Readonly<{
       kind: 'zoom';
       axis: PointerZoomAxis;
-      inputAxis?: PointerInputAxis;
+      inputAxis: PointerInputAxis;
     }>
-  | Readonly<{ kind: 'velocity-wheel'; fine: boolean }>
   | Readonly<{ kind: 'command'; command: ShortcutCommand }>;
-export type PointerBinding = Readonly<{
+export type WheelPointerAction =
+  | Readonly<{
+      kind: 'pan';
+      axis: PointerPanAxis;
+    }>
+  | Readonly<{
+      kind: 'zoom';
+      axis: PointerZoomAxis;
+    }>
+  | Readonly<{ kind: 'velocity-wheel'; fine: boolean }>;
+export type CancelPointerAction = Readonly<{ kind: 'cancel' }>;
+export type PointerAction =
+  ButtonPointerAction | WheelPointerAction | CancelPointerAction;
+type PointerBindingBase = Readonly<{
   contexts: readonly PointerContext[];
-  trigger: PointerTrigger;
   modifiers: readonly ModifierKey[];
   key?: string;
   exact?: boolean;
-  action: PointerAction;
 }>;
+export type ButtonPointerBinding = PointerBindingBase &
+  Readonly<{ trigger: ButtonPointerTrigger; action: ButtonPointerAction }>;
+export type WheelPointerBinding = PointerBindingBase &
+  Readonly<{ trigger: WheelPointerTrigger; action: WheelPointerAction }>;
+export type CancelPointerBinding = PointerBindingBase &
+  Readonly<{ trigger: PressPointerTrigger; action: CancelPointerAction }>;
+export type PointerBinding =
+  ButtonPointerBinding | WheelPointerBinding | CancelPointerBinding;
+export type EditablePointerContext = Exclude<PointerContext, 'active-gesture'>;
+
+export function isButtonPointerInput<
+  T extends Readonly<{ trigger: PointerTrigger }>,
+>(value: T): value is Extract<T, Readonly<{ trigger: ButtonPointerTrigger }>> {
+  return (
+    value.trigger.kind === 'click' ||
+    value.trigger.kind === 'double-click' ||
+    value.trigger.kind === 'drag'
+  );
+}
+
 export type GestureModifierScope = (typeof GESTURE_MODIFIER_SCOPES)[number];
 export type GestureModifierEffect =
   | Readonly<{ kind: 'duplicate' }>
@@ -300,6 +335,14 @@ export type GestureModifierEffect =
       kind: 'selection';
       operation: PointerSelectionOperation;
     }>;
+export const GESTURE_EFFECT_SCOPES = {
+  duplicate: ['move'],
+  axis: ['move'],
+  snap: ['input', 'move', 'resize'],
+  selection: ['marquee', 'time-range'],
+} as const satisfies Readonly<
+  Record<GestureModifierEffect['kind'], readonly GestureModifierScope[]>
+>;
 export type GestureModifierBinding = Readonly<{
   scopes: readonly GestureModifierScope[];
   modifiers: readonly ModifierKey[];

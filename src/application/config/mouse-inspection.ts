@@ -93,7 +93,7 @@ function inspectPointerConflicts(
   for (const { binding } of bindings) {
     for (const context of binding.contexts) {
       const trigger: PointerInputTrigger =
-        'button' in binding.trigger
+        binding.trigger.kind !== 'wheel'
           ? { kind: binding.trigger.kind, button: binding.trigger.button }
           : { kind: 'wheel' };
       if (
@@ -155,11 +155,7 @@ function inspectPointerConflicts(
   for (const { binding } of bindings) {
     for (const context of binding.contexts) {
       const trigger = binding.trigger;
-      if (
-        !('button' in trigger) ||
-        (trigger.kind !== 'click' && trigger.kind !== 'double-click')
-      )
-        continue;
+      if (trigger.kind !== 'click' && trigger.kind !== 'double-click') continue;
       const clickButton = trigger.button;
       if (
         !clickInputs.some(
@@ -211,9 +207,9 @@ function inspectPointerConflicts(
       bindings.flatMap(({ binding }) => {
         if (
           !binding.contexts.includes(context) ||
-          !('button' in binding.trigger) ||
-          binding.trigger.button !== button ||
-          !['click', 'double-click'].includes(binding.trigger.kind)
+          (binding.trigger.kind !== 'click' &&
+            binding.trigger.kind !== 'double-click') ||
+          binding.trigger.button !== button
         )
           return [];
         const key = normalizedBindingKey(binding.key);

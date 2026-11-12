@@ -2,6 +2,7 @@ import { describe, expect, test } from 'vitest';
 import {
   applyConfigPatch,
   inspectMouseBindings,
+  isButtonPointerInput,
   resolveConfig,
 } from '../../src/application/config';
 import { resolveGestureOptions } from '../../src/application/config';
@@ -784,7 +785,7 @@ describe('C10 mouse configuration', () => {
         contexts.includes('roll-empty') && trigger.kind === 'click',
     );
     expect(binding).toBeDefined();
-    if (!binding) return;
+    if (!binding || !isButtonPointerInput(binding)) return;
     expect(
       applyConfigPatch(
         defaults,
@@ -869,7 +870,7 @@ describe('C10 mouse configuration', () => {
 
   test('rejects invalid location, trigger, axis, and wheel source combinations', () => {
     const defaults = deepFreeze(createDefaultAppConfig());
-    const invalidBindings: readonly PointerBinding[][] = [
+    const disallowedBindings: readonly PointerBinding[][] = [
       [
         {
           contexts: ['keyboard'],
@@ -894,6 +895,21 @@ describe('C10 mouse configuration', () => {
           action: { kind: 'zoom', axis: 'time' },
         },
       ],
+    ];
+    for (const bindings of disallowedBindings)
+      expect(
+        applyConfigPatch(defaults, deepFreeze({ mouse: { bindings } })).ok,
+      ).toBe(false);
+
+    const invalidSavedBindings: readonly unknown[][] = [
+      [
+        {
+          contexts: ['roll-empty'],
+          trigger: { kind: 'wheel', source: 'y' },
+          modifiers: [],
+          action: { kind: 'marquee' },
+        },
+      ],
       [
         {
           contexts: ['tonnetz-node'],
@@ -902,11 +918,47 @@ describe('C10 mouse configuration', () => {
           action: { kind: 'zoom', axis: 'pitch' },
         },
       ],
+      [
+        {
+          contexts: ['roll-empty'],
+          trigger: { kind: 'wheel', source: 'y' },
+          modifiers: [],
+          action: { kind: 'zoom', axis: 'time', inputAxis: 'x' },
+        },
+      ],
+      [
+        {
+          contexts: ['roll-empty'],
+          trigger: { kind: 'click', button: 'left' },
+          modifiers: [],
+          action: { kind: 'cancel' },
+        },
+      ],
+      [
+        {
+          contexts: ['note-body'],
+          trigger: { kind: 'drag', button: 'left' },
+          modifiers: [],
+          action: { kind: 'velocity-wheel', fine: false },
+        },
+      ],
     ];
-    for (const bindings of invalidBindings)
-      expect(
-        applyConfigPatch(defaults, deepFreeze({ mouse: { bindings } })).ok,
-      ).toBe(false);
+    for (const bindings of invalidSavedBindings) {
+      const saved = resolveConfig(
+        defaults,
+        deepFreeze({ version: 0, mouse: { bindings } }),
+      );
+      expect(saved.config.mouse.bindings).toBe(defaults.mouse.bindings);
+      expect(saved.config.mouse.gestureModifiers).toBe(
+        defaults.mouse.gestureModifiers,
+      );
+      expect(saved.diagnostics).toContainEqual(
+        expect.objectContaining({
+          path: 'mouse.bindings',
+          code: 'InvalidValue',
+        }),
+      );
+    }
     const activeGestureCancel: PointerBinding[] = [
       {
         contexts: ['active-gesture'],

@@ -27,6 +27,7 @@ import type {
 import {
   resolveGestureOptions,
   resolvePointerBinding,
+  isButtonPointerInput,
 } from '../application/config';
 import type {
   GestureOptions,
@@ -1090,12 +1091,7 @@ export function createPointer(
         );
       }
     } else if (action.kind === 'zoom') {
-      const delta =
-        source === 'xy'
-          ? action.inputAxis === 'x'
-            ? intent.deltaX
-            : intent.deltaY
-          : deltaFor(source);
+      const delta = deltaFor(source);
       const factor =
         context.initial.view.zoomWheelBase **
         ((-delta / context.initial.view.zoomWheelDelta) *
@@ -1617,7 +1613,11 @@ export function createPointer(
     const hit = hitTest(scene, intent.area, intent.point);
     const press = resolvePress(intent, scene, hit);
     const dragAction = press.drag?.action;
-    if (press.drag?.action.kind === 'zoom') {
+    if (
+      press.drag !== null &&
+      isButtonPointerInput(press.drag) &&
+      press.drag.action.kind === 'zoom'
+    ) {
       dragZoom = Object.freeze({
         pointerId: intent.pointerId,
         startPoint: intent.point,
@@ -1631,9 +1631,7 @@ export function createPointer(
         scale: navigationScale(
           press.mouse.navigation.dragZoom[press.drag.action.axis],
         ),
-        inputAxis:
-          press.drag.action.inputAxis ??
-          (press.drag.action.axis === 'time' ? 'x' : 'y'),
+        inputAxis: press.drag.action.inputAxis,
         axis: press.drag.action.axis,
         started: false,
       });
