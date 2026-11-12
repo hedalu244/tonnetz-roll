@@ -205,7 +205,7 @@ function gestureOptions(
   consumedModifiers: readonly ('ctrl' | 'shift' | 'alt' | 'meta')[] = [],
   consumedKeys: readonly string[] = [],
 ): GestureOptions {
-  const result = resolveGestureOptions(mouse.gestureModifiers, {
+  const result = resolveGestureOptions(mouse, {
     scope,
     modifiers,
     consumedModifiers,
@@ -961,24 +961,16 @@ export function createPointer(
   ): PointerPress {
     const mouse = dependencies.mouse();
     const contextTarget = pointerContextFor(intent.area, hit);
-    const clickResult = resolvePointerBinding(
-      mouse.bindings,
-      mouse.gestureModifiers,
-      {
-        context: contextTarget,
-        trigger: { kind: 'click', button: intent.button },
-        modifiers: intent.modifiers,
-      },
-    );
-    const dragResult = resolvePointerBinding(
-      mouse.bindings,
-      mouse.gestureModifiers,
-      {
-        context: contextTarget,
-        trigger: { kind: 'drag', button: intent.button },
-        modifiers: intent.modifiers,
-      },
-    );
+    const clickResult = resolvePointerBinding(mouse, {
+      context: contextTarget,
+      trigger: { kind: 'click', button: intent.button },
+      modifiers: intent.modifiers,
+    });
+    const dragResult = resolvePointerBinding(mouse, {
+      context: contextTarget,
+      trigger: { kind: 'drag', button: intent.button },
+      modifiers: intent.modifiers,
+    });
     const point = Object.freeze({ ...intent.point });
     const press: PointerPress = Object.freeze({
       pointerId: intent.pointerId,
@@ -1018,17 +1010,13 @@ export function createPointer(
     const scene = dependencies.getSnapshot().scene;
     const hit = hitTest(scene, intent.area, intent.point);
     const mouse = dependencies.mouse();
-    const resolved = resolvePointerBinding(
-      mouse.bindings,
-      mouse.gestureModifiers,
-      {
-        context: pointerContextFor(intent.area, hit),
-        trigger: { kind: 'wheel' },
-        modifiers: intent.modifiers,
-        deltaX: intent.deltaX,
-        deltaY: intent.deltaY,
-      },
-    );
+    const resolved = resolvePointerBinding(mouse, {
+      context: pointerContextFor(intent.area, hit),
+      trigger: { kind: 'wheel' },
+      modifiers: intent.modifiers,
+      deltaX: intent.deltaX,
+      deltaY: intent.deltaY,
+    });
     if (!resolved.ok || resolved.value === null) return;
     const { action, trigger } = resolved.value;
     if (trigger.kind !== 'wheel') return;
@@ -1581,15 +1569,11 @@ export function createPointer(
         pointerPress.pointerId === intent.pointerId &&
         (intent.buttons & ~pointerPress.buttons) !== 0
       ) {
-        const activeBinding = resolvePointerBinding(
-          pointerPress.mouse.bindings,
-          pointerPress.mouse.gestureModifiers,
-          {
-            context: 'active-gesture',
-            trigger: { kind: 'press', button: intent.button },
-            modifiers: intent.modifiers,
-          },
-        );
+        const activeBinding = resolvePointerBinding(pointerPress.mouse, {
+          context: 'active-gesture',
+          trigger: { kind: 'press', button: intent.button },
+          modifiers: intent.modifiers,
+        });
         pointerPress = Object.freeze({
           ...pointerPress,
           buttons: intent.buttons,
@@ -2055,15 +2039,11 @@ export function createPointer(
       first.button !== released.button
     )
       return;
-    const resolved = resolvePointerBinding(
-      first.mouse.bindings,
-      first.mouse.gestureModifiers,
-      {
-        context: first.context,
-        trigger: { kind: 'double-click', button: first.button },
-        modifiers: first.modifiers,
-      },
-    );
+    const resolved = resolvePointerBinding(first.mouse, {
+      context: first.context,
+      trigger: { kind: 'double-click', button: first.button },
+      modifiers: first.modifiers,
+    });
     if (!resolved.ok || resolved.value === null) return;
     executeResolvedAction(resolved.value, first);
   }
@@ -2114,15 +2094,11 @@ export function createPointer(
             [4, 'middle'],
           ] as const) {
             if ((addedButtons & mask) === 0) continue;
-            const activeBinding = resolvePointerBinding(
-              press.mouse.bindings,
-              press.mouse.gestureModifiers,
-              {
-                context: 'active-gesture',
-                trigger: { kind: 'press', button },
-                modifiers: intent.modifiers,
-              },
-            );
+            const activeBinding = resolvePointerBinding(press.mouse, {
+              context: 'active-gesture',
+              trigger: { kind: 'press', button },
+              modifiers: intent.modifiers,
+            });
             if (
               activeBinding.ok &&
               activeBinding.value?.action.kind === 'cancel'

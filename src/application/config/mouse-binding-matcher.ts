@@ -6,6 +6,7 @@ import type {
   PointerAction,
   PointerBinding,
   PointerContext,
+  PointerTriggerAction,
   PointerTrigger,
 } from './config';
 import { MODIFIER_KEYS, WHEEL_SOURCES } from './config';
@@ -27,11 +28,11 @@ export type PointerBindingInput = Readonly<{
   deltaX?: number;
   deltaY?: number;
 }>;
-export type ResolvedPointerBinding = PointerBinding extends infer Binding
-  ? Binding extends PointerBinding
+export type ResolvedPointerBinding = PointerTriggerAction extends infer Pair
+  ? Pair extends PointerTriggerAction
     ? Readonly<{
-        action: Binding['action'];
-        trigger: Binding['trigger'];
+        action: Pair['action'];
+        trigger: Pair['trigger'];
         consumedModifiers: readonly ModifierKey[];
         consumedKeys: readonly string[];
       }>

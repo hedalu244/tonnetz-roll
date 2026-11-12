@@ -308,6 +308,14 @@ export type CancelPointerBinding = PointerBindingBase &
   Readonly<{ trigger: PressPointerTrigger; action: CancelPointerAction }>;
 export type PointerBinding =
   ButtonPointerBinding | WheelPointerBinding | CancelPointerBinding;
+export type PointerTriggerAction = PointerBinding extends infer Binding
+  ? Binding extends PointerBinding
+    ? Readonly<{
+        trigger: Binding['trigger'];
+        action: Binding['action'];
+      }>
+    : never
+  : never;
 export type EditablePointerContext = Exclude<PointerContext, 'active-gesture'>;
 
 export function isButtonPointerInput<

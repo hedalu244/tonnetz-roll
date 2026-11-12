@@ -1,10 +1,18 @@
 import type {
   GestureModifierBinding,
+  GestureModifierEffect,
   GestureModifierScope,
+  ButtonPointerAction,
+  CancelPointerAction,
   PointerAction,
   PointerBinding,
   PointerContext,
+  PointerPanAxis,
+  PointerTriggerAction,
   PointerTrigger,
+  PointerZoomAxis,
+  WheelPointerAction,
+  WheelSource,
 } from './config';
 import {
   GESTURE_MODIFIER_AXES,
@@ -12,9 +20,12 @@ import {
   GESTURE_MODIFIER_SNAP_VALUES,
   MODIFIER_KEYS,
   GESTURE_EFFECT_SCOPES,
+  POINTER_PAN_AXES,
   POINTER_CONTEXTS,
   POINTER_SELECTION_OPERATIONS,
-  isButtonPointerInput,
+  POINTER_SIMPLE_ACTION_KINDS,
+  POINTER_ZOOM_AXES,
+  SHORTCUT_COMMAND_IDS,
 } from './config';
 import { deepFreeze } from './deep-freeze';
 import { normalizeBindingKey } from './key-chord';
@@ -143,6 +154,105 @@ const allowedTriggers: Readonly<
   'active-gesture': ['press'],
 };
 
+const ACTION_INPUT_KINDS: Readonly<
+  Record<PointerAction['kind'], readonly PointerTrigger['kind'][]>
+> = {
+  'input-note': ['click', 'double-click', 'drag'],
+  'clear-selection': ['click', 'double-click'],
+  marquee: ['drag'],
+  'move-note': ['drag'],
+  'resize-left': ['drag'],
+  'resize-right': ['drag'],
+  'delete-note': ['click', 'double-click'],
+  'velocity-drag': ['drag'],
+  'velocity-curve': ['drag'],
+  'head-scrub': ['click', 'double-click', 'drag'],
+  'time-range': ['drag'],
+  'loop-range': ['drag'],
+  'loop-clear': ['click', 'double-click'],
+  menu: ['click'],
+  cancel: ['press'],
+  'select-track': ['click', 'double-click'],
+  'rename-track': ['click', 'double-click'],
+  'reorder-track': ['drag'],
+  'toggle-track-visibility': ['click', 'double-click'],
+  'toggle-track-solo': ['click', 'double-click'],
+  'solo-track': ['click', 'double-click'],
+  'show-only-track': ['click', 'double-click'],
+  select: ['click', 'double-click'],
+  pan: ['drag', 'wheel'],
+  zoom: ['drag', 'wheel'],
+  'velocity-wheel': ['wheel'],
+  command: ['click', 'double-click'],
+};
+
+const PAN_AXES_AT: Readonly<Record<PointerContext, readonly PointerPanAxis[]>> =
+  {
+    'roll-empty': ['time', 'pitch', 'both'],
+    'note-body': ['time', 'pitch', 'both'],
+    'note-left-edge': ['time', 'pitch', 'both'],
+    'note-right-edge': ['time', 'pitch', 'both'],
+    'velocity-tip': ['time', 'pitch'],
+    'velocity-background': ['time', 'pitch'],
+    'time-axis': ['time'],
+    'time-marker': ['time'],
+    keyboard: ['pitch'],
+    'tonnetz-node': ['pitch', 'tonnetz-x'],
+    'track-row': [],
+    'track-visibility': [],
+    'track-solo': [],
+    'active-gesture': [],
+  };
+
+const ZOOM_AXES_AT: Readonly<
+  Record<PointerContext, readonly PointerZoomAxis[]>
+> = {
+  'roll-empty': ['time', 'pitch'],
+  'note-body': ['time', 'pitch'],
+  'note-left-edge': ['time', 'pitch'],
+  'note-right-edge': ['time', 'pitch'],
+  'velocity-tip': ['time', 'pitch'],
+  'velocity-background': ['time', 'pitch'],
+  'time-axis': ['time'],
+  'time-marker': ['time'],
+  keyboard: ['pitch'],
+  'tonnetz-node': ['pitch'],
+  'track-row': [],
+  'track-visibility': [],
+  'track-solo': [],
+  'active-gesture': [],
+};
+
+export const POINTER_OPERATIONS: readonly (
+  ButtonPointerAction | WheelPointerAction | CancelPointerAction
+)[] = [
+  ...POINTER_SIMPLE_ACTION_KINDS.map((kind) => ({ kind })),
+  ...POINTER_SELECTION_OPERATIONS.map((operation) => ({
+    kind: 'select' as const,
+    operation,
+  })),
+  ...POINTER_PAN_AXES.map((axis) => ({ kind: 'pan' as const, axis })),
+  ...POINTER_ZOOM_AXES.map((axis) => ({ kind: 'zoom' as const, axis })),
+  ...[false, true].map((fine) => ({ kind: 'velocity-wheel' as const, fine })),
+  ...SHORTCUT_COMMAND_IDS.map((command) => ({
+    kind: 'command' as const,
+    command,
+  })),
+];
+
+export const GESTURE_EFFECTS: readonly GestureModifierEffect[] = [
+  { kind: 'duplicate' },
+  ...GESTURE_MODIFIER_AXES.map((value) => ({ kind: 'axis' as const, value })),
+  ...GESTURE_MODIFIER_SNAP_VALUES.map((value) => ({
+    kind: 'snap' as const,
+    value,
+  })),
+  ...POINTER_SELECTION_OPERATIONS.map((operation) => ({
+    kind: 'selection' as const,
+    operation,
+  })),
+];
+
 function normalizeByOrder<T extends string>(
   values: readonly T[],
   order: readonly T[],
@@ -207,181 +317,63 @@ export function normalizeGestureModifierBindings(
   );
 }
 
-function isAllowedBindingKey(key: unknown): boolean {
-  return (
-    key === undefined ||
-    (typeof key === 'string' && normalizeBindingKey(key).ok)
-  );
+function isWheelSourceAllowedForPanAxis(
+  source: WheelSource,
+  axis: PointerPanAxis,
+): boolean {
+  return (source === 'xy') === (axis === 'both');
 }
 
-function isAllowedPointerBindingAtContext(
-  binding: PointerBinding,
-  context: PointerContext,
-): boolean {
-  if (!binding || typeof binding !== 'object') return false;
-  const { trigger, action } = binding;
-  if (
-    !POINTER_CONTEXTS.includes(context) ||
-    !trigger ||
-    !action ||
-    !allowedActions[context].includes(action.kind) ||
-    !allowedTriggers[context].includes(trigger.kind)
-  )
-    return false;
+export function allowedPointerContexts(
+  input: PointerTriggerAction,
+): readonly PointerContext[] {
+  return POINTER_CONTEXTS.filter((context) => {
+    const { action, trigger } = input;
+    if (
+      !allowedActions[context].includes(action.kind) ||
+      !allowedTriggers[context].includes(trigger.kind) ||
+      !ACTION_INPUT_KINDS[action.kind].includes(trigger.kind)
+    )
+      return false;
+    if (action.kind === 'pan' && !PAN_AXES_AT[context].includes(action.axis))
+      return false;
+    if (action.kind === 'zoom' && !ZOOM_AXES_AT[context].includes(action.axis))
+      return false;
+    if (trigger.kind !== 'wheel') return true;
+    if (action.kind === 'pan')
+      return isWheelSourceAllowedForPanAxis(trigger.source, action.axis);
+    return trigger.source !== 'xy';
+  });
+}
 
-  if (action.kind === 'pan') {
-    if (context === 'keyboard' && action.axis !== 'pitch') return false;
-    if (
-      context === 'tonnetz-node' &&
-      !['pitch', 'tonnetz-x'].includes(action.axis)
-    )
-      return false;
-    if (
-      ['time-axis', 'time-marker'].includes(context) &&
-      action.axis !== 'time'
-    )
-      return false;
-    if (action.axis === 'tonnetz-x' && context !== 'tonnetz-node') return false;
-    if (
-      action.axis === 'both' &&
-      ![
-        'roll-empty',
-        'note-body',
-        'note-left-edge',
-        'note-right-edge',
-      ].includes(context)
-    )
-      return false;
-  }
-  if (action.kind === 'zoom') {
-    if (
-      ['keyboard', 'tonnetz-node'].includes(context) &&
-      action.axis !== 'pitch'
-    )
-      return false;
-    if (
-      ['time-axis', 'time-marker'].includes(context) &&
-      action.axis !== 'time'
-    )
-      return false;
-  }
-  if (trigger.kind === 'wheel') {
-    if (trigger.source === 'xy')
-      return action.kind === 'pan' && action.axis === 'both';
-    return (
-      (action.kind === 'pan' ||
-        action.kind === 'zoom' ||
-        action.kind === 'velocity-wheel') &&
-      !(action.kind === 'pan' && action.axis === 'both')
-    );
-  }
-  if (trigger.kind === 'press')
-    return context === 'active-gesture' && action.kind === 'cancel';
-  if (!isButtonPointerInput(binding)) return false;
-  const { trigger: buttonTrigger, action: buttonAction } = binding;
-  if (buttonAction.kind === 'pan') return buttonTrigger.kind === 'drag';
-  if (buttonAction.kind === 'zoom') return buttonTrigger.kind === 'drag';
-  if (buttonAction.kind === 'menu') return buttonTrigger.kind === 'click';
-  if (buttonAction.kind === 'command')
-    return (
-      buttonTrigger.kind === 'click' || buttonTrigger.kind === 'double-click'
-    );
-  if (buttonAction.kind === 'input-note')
-    return ['click', 'double-click', 'drag'].includes(buttonTrigger.kind);
-  if (
-    [
-      'move-note',
-      'resize-left',
-      'resize-right',
-      'marquee',
-      'velocity-drag',
-      'velocity-curve',
-      'reorder-track',
-      'time-range',
-      'loop-range',
-    ].includes(buttonAction.kind)
-  )
-    return buttonTrigger.kind === 'drag';
-  if (
-    [
-      'delete-note',
-      'clear-selection',
-      'select-track',
-      'rename-track',
-      'toggle-track-visibility',
-      'toggle-track-solo',
-      'solo-track',
-      'show-only-track',
-      'loop-clear',
-      'select',
-    ].includes(buttonAction.kind)
-  )
-    return (
-      buttonTrigger.kind === 'click' || buttonTrigger.kind === 'double-click'
-    );
-  if (buttonAction.kind === 'head-scrub')
-    return ['click', 'double-click', 'drag'].includes(buttonTrigger.kind);
-  return (
-    buttonTrigger.kind === 'click' ||
-    buttonTrigger.kind === 'double-click' ||
-    buttonTrigger.kind === 'drag'
-  );
+export function allowedGestureScopes(
+  effect: GestureModifierEffect,
+): readonly GestureModifierScope[] {
+  return GESTURE_EFFECT_SCOPES[effect.kind];
+}
+
+function isAllowedBindingKey(key: string | undefined): boolean {
+  return key === undefined || normalizeBindingKey(key).ok;
 }
 
 export function isAllowedPointerBinding(binding: PointerBinding): boolean {
-  if (
-    !binding ||
-    typeof binding !== 'object' ||
-    !Array.isArray(binding.contexts) ||
-    binding.contexts.length === 0 ||
-    !Array.isArray(binding.modifiers) ||
-    binding.modifiers.some((key) => !MODIFIER_KEYS.includes(key)) ||
-    (Object.hasOwn(binding, 'exact') && typeof binding.exact !== 'boolean') ||
-    !isAllowedBindingKey(binding.key)
-  )
-    return false;
-  return binding.contexts.every((context) =>
-    isAllowedPointerBindingAtContext(binding, context),
-  );
-}
-
-function isAllowedGestureModifierBindingAtScope(
-  binding: GestureModifierBinding,
-  scope: GestureModifierScope,
-): boolean {
-  return GESTURE_EFFECT_SCOPES[binding.effect.kind].some(
-    (allowedScope) => allowedScope === scope,
+  const allowedContexts = allowedPointerContexts(binding);
+  return (
+    binding.contexts.length > 0 &&
+    binding.contexts.every((context) => allowedContexts.includes(context)) &&
+    isAllowedBindingKey(binding.key)
   );
 }
 
 export function isAllowedGestureModifierBinding(
   binding: GestureModifierBinding,
 ): boolean {
-  if (
-    !binding ||
-    typeof binding !== 'object' ||
-    !Array.isArray(binding.scopes) ||
-    binding.scopes.length === 0 ||
-    !binding.scopes.every((scope) => GESTURE_MODIFIER_SCOPES.includes(scope)) ||
-    !Array.isArray(binding.modifiers) ||
-    binding.modifiers.some((key) => !MODIFIER_KEYS.includes(key)) ||
-    !isAllowedBindingKey(binding.key) ||
-    (binding.key === undefined && binding.modifiers.length === 0) ||
-    !binding.effect ||
-    typeof binding.effect !== 'object' ||
-    !(
-      binding.effect.kind === 'duplicate' ||
-      (binding.effect.kind === 'axis' &&
-        GESTURE_MODIFIER_AXES.includes(binding.effect.value)) ||
-      (binding.effect.kind === 'snap' &&
-        GESTURE_MODIFIER_SNAP_VALUES.includes(binding.effect.value)) ||
-      (binding.effect.kind === 'selection' &&
-        POINTER_SELECTION_OPERATIONS.includes(binding.effect.operation))
-    )
-  )
-    return false;
-  return binding.scopes.every((scope) =>
-    isAllowedGestureModifierBindingAtScope(binding, scope),
+  const scopes = allowedGestureScopes(binding.effect);
+  return (
+    binding.scopes.length > 0 &&
+    binding.scopes.every((scope) => scopes.includes(scope)) &&
+    (binding.key !== undefined || binding.modifiers.length > 0) &&
+    isAllowedBindingKey(binding.key)
   );
 }
 

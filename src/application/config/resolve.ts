@@ -52,7 +52,7 @@ function mouseBindingsFrom(
         issue(
           'mouse.bindings',
           'InvalidValue',
-          '割当または補助割当が不正です。',
+          '開始割当または補助割当に使えない値があります。',
         ),
       );
     return {
@@ -69,45 +69,28 @@ function mouseBindingsFrom(
     })),
   );
   const inspection = inspectMouseBindings(bindings, gestureModifiers);
-  const conflict =
+  const unsupported =
     inspection.unsupportedBindings.length > 0 ||
-    inspection.unsupportedGestureModifiers.length > 0 ||
-    inspection.conflicts.length > 0;
-  let conflictDetail = 'binding';
-  if (inspection.unsupportedBindings.length > 0)
-    conflictDetail = 'trigger/action';
-  else if (inspection.unsupportedGestureModifiers.length > 0)
-    conflictDetail = 'gesture scope/effect';
-  else {
-    const firstConflict = inspection.conflicts[0];
-    if (firstConflict?.kind === 'start')
-      conflictDetail = `${firstConflict.context}:${firstConflict.trigger.kind}:${
-        (firstConflict.modifiers.ctrl ? 1 : 0) |
-        (firstConflict.modifiers.shift ? 2 : 0) |
-        (firstConflict.modifiers.alt ? 4 : 0) |
-        (firstConflict.modifiers.meta ? 8 : 0)
-      }`;
-    else if (firstConflict?.kind === 'click-double-click')
-      conflictDetail = `${firstConflict.context}:click/double-click:${
-        (firstConflict.modifiers.ctrl ? 1 : 0) |
-        (firstConflict.modifiers.shift ? 2 : 0) |
-        (firstConflict.modifiers.alt ? 4 : 0) |
-        (firstConflict.modifiers.meta ? 8 : 0)
-      }`;
-    else if (firstConflict?.kind === 'gesture')
-      conflictDetail = `${firstConflict.scope}:${
-        (firstConflict.modifiers.ctrl ? 1 : 0) |
-        (firstConflict.modifiers.shift ? 2 : 0) |
-        (firstConflict.modifiers.alt ? 4 : 0) |
-        (firstConflict.modifiers.meta ? 8 : 0)
-      }`;
+    inspection.unsupportedGestureModifiers.length > 0;
+  if (unsupported) {
+    diagnostics.push(
+      issue(
+        'mouse.bindings',
+        'InvalidValue',
+        '開始割当または補助割当に使えない値があります。',
+      ),
+    );
+    return {
+      bindings: defaults.bindings,
+      gestureModifiers: defaults.gestureModifiers,
+    };
   }
-  if (conflict) {
+  if (inspection.conflicts.length > 0) {
     diagnostics.push(
       issue(
         'mouse.bindings',
         'ConflictingPointerBinding',
-        `割当が競合しています (${conflictDetail})。`,
+        '開始割当または補助割当が競合しています。',
       ),
     );
     return {

@@ -198,8 +198,7 @@ test('removes every conflicting location from the selected existing assignment',
   expect(inputNote?.contexts).toEqual(['roll-empty', 'tonnetz-node']);
   expect(
     resolvePointerBinding(
-      deepFreeze(saved.mouse.bindings),
-      deepFreeze(saved.mouse.gestureModifiers),
+      deepFreeze(saved.mouse),
       deepFreeze({
         context: 'keyboard',
         trigger: { kind: 'click', button: 'left' },

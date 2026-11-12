@@ -2,10 +2,9 @@ import { err, ok } from '../../core/model';
 import type { Result } from '../../core/model';
 import type {
   GestureModifierAxis,
-  GestureModifierBinding,
   GestureModifierScope,
   ModifierKey,
-  PointerBinding,
+  MousePreferences,
   PointerSelectionOperation,
 } from './config';
 import {
@@ -18,7 +17,6 @@ import {
   POINTER_TRIGGER_KINDS,
   WHEEL_SOURCES,
 } from './config';
-import { isAllowedGestureModifierBinding } from './mouse-binding-rules';
 import {
   hasGestureConflict,
   normalizePressedKeys,
@@ -58,15 +56,11 @@ export type GestureOptions = Readonly<{
 }>;
 
 export function resolvePointerBinding(
-  bindings: readonly PointerBinding[],
-  gestureModifiers: readonly GestureModifierBinding[],
+  mouse: MousePreferences,
   input: PointerBindingInput,
 ): Result<ResolvedPointerBinding | null, PointerBindingError> {
   const modifiers = normalizedPointerModifiers(input?.modifiers);
   const trigger = input?.trigger;
-  const validGestureModifiers =
-    Array.isArray(gestureModifiers) &&
-    gestureModifiers.every(isAllowedGestureModifierBinding);
   const validTrigger =
     !!trigger &&
     (trigger.kind === 'wheel'
@@ -78,7 +72,6 @@ export function resolvePointerBinding(
     !POINTER_CONTEXTS.includes(input.context) ||
     modifiers === null ||
     !validTrigger ||
-    !validGestureModifiers ||
     (input.deltaX !== undefined && !Number.isFinite(input.deltaX)) ||
     (input.deltaY !== undefined && !Number.isFinite(input.deltaY))
   )
@@ -95,8 +88,8 @@ export function resolvePointerBinding(
   )
     return ok(null);
   const resolution = resolvePointerCandidates(
-    bindings.map((binding, index) => ({ binding, index })),
-    gestureModifiers,
+    mouse.bindings.map((binding, index) => ({ binding, index })),
+    mouse.gestureModifiers,
     { ...input, modifiers },
   );
   if (resolution.kind === 'none') return ok(null);
@@ -111,20 +104,17 @@ export function resolvePointerBinding(
 }
 
 export function resolveGestureOptions(
-  bindings: readonly GestureModifierBinding[],
+  mouse: MousePreferences,
   input: GestureOptionInput,
 ): Result<GestureOptions, PointerBindingError> {
   const scopes = GESTURE_MODIFIER_SCOPES;
   const modifiers = normalizedPointerModifiers(input?.modifiers);
   const consumedKeys = normalizePressedKeys(input?.consumedKeys);
-  const validBindings =
-    Array.isArray(bindings) && bindings.every(isAllowedGestureModifierBinding);
   if (
     !input ||
     !scopes.includes(input.scope) ||
     modifiers === null ||
     consumedKeys === null ||
-    !validBindings ||
     !Array.isArray(input.consumedModifiers) ||
     input.consumedModifiers.some((key) => !MODIFIER_KEYS.includes(key)) ||
     typeof input.snapEnabled !== 'boolean' ||
@@ -144,7 +134,7 @@ export function resolveGestureOptions(
     selectionOperation: input.baseSelectionOperation,
   });
   const groups = selectGestureCandidates(
-    bindings.map((binding, index) => ({ binding, index })),
+    mouse.gestureModifiers.map((binding, index) => ({ binding, index })),
     input.scope,
     modifiers,
     input.consumedModifiers,

@@ -3,8 +3,8 @@ import { createDefaultMousePreferences } from '../../src/composition/defaults';
 import {
   isAllowedGestureModifierBinding,
   normalizeBindingKey,
-  resolveGestureOptions,
-  resolvePointerBinding,
+  resolveGestureOptions as resolveGestureOptionsFromMouse,
+  resolvePointerBinding as resolvePointerBindingFromMouse,
 } from '../../src/application/config';
 import type {
   ButtonPointerAction,
@@ -16,6 +16,24 @@ import { deepFreeze } from '../fixtures/project';
 
 const bindings = createDefaultMousePreferences().bindings;
 const gestureModifiers = createDefaultMousePreferences().gestureModifiers;
+const defaultMouse = createDefaultMousePreferences();
+const resolvePointerBinding = (
+  pointerBindings: readonly PointerBinding[],
+  modifiers: readonly GestureModifierBinding[],
+  input: PointerBindingInput,
+) =>
+  resolvePointerBindingFromMouse(
+    { ...defaultMouse, bindings: pointerBindings, gestureModifiers: modifiers },
+    input,
+  );
+const resolveGestureOptions = (
+  modifiers: readonly GestureModifierBinding[],
+  input: Parameters<typeof resolveGestureOptionsFromMouse>[1],
+) =>
+  resolveGestureOptionsFromMouse(
+    { ...defaultMouse, gestureModifiers: modifiers },
+    input,
+  );
 const resolve = (
   context: Parameters<typeof resolvePointerBinding>[2]['context'],
   trigger: Parameters<typeof resolvePointerBinding>[2]['trigger'],
@@ -520,7 +538,7 @@ describe('C05 mouse binding resolution', () => {
     ).toEqual({ ok: true, value: null });
   });
 
-  test('applies wheel source priority before key strength and validates auxiliary inputs', () => {
+  test('applies wheel source priority before key strength and checks auxiliary scope permission', () => {
     const diagonal: PointerBinding = {
       contexts: ['roll-empty'],
       trigger: { kind: 'wheel', source: 'y-or-x' },
@@ -559,13 +577,6 @@ describe('C05 mouse binding resolution', () => {
       effect: { kind: 'snap', value: 'off' },
     };
     expect(isAllowedGestureModifierBinding(invalid)).toBe(false);
-    expect(
-      resolvePointerBinding([], [invalid], {
-        context: 'roll-empty',
-        trigger: { kind: 'click', button: 'left' },
-        modifiers: { ctrl: false, shift: false, alt: false, meta: false },
-      }),
-    ).toMatchObject({ ok: false, error: { code: 'InvalidPointerInput' } });
   });
 
   test('chooses the strongest auxiliary effect and rejects a same-key conflict', () => {

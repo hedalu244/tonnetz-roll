@@ -5,7 +5,6 @@ import {
   isButtonPointerInput,
   resolveConfig,
 } from '../../src/application/config';
-import { resolveGestureOptions } from '../../src/application/config';
 import type { ConfigPatch } from '../../src/application/config';
 import type {
   GestureModifierBinding,
@@ -691,7 +690,7 @@ describe('C10 mouse configuration', () => {
     }
   });
 
-  test('allows velocity-wheel on note edges and rejects unknown gesture effect kinds', () => {
+  test('allows velocity-wheel on note edges and resets unknown gesture effects from saved configuration', () => {
     const defaults = deepFreeze(createDefaultAppConfig());
     expect(
       applyConfigPatch(
@@ -717,26 +716,34 @@ describe('C10 mouse configuration', () => {
         }),
       ).ok,
     ).toBe(true);
-    const invalid = [
-      {
-        scopes: ['marquee'],
-        modifiers: ['shift'],
-        effect: { kind: 'future', operation: 'toggle' },
-      },
-    ];
-    expect(
-      resolveGestureOptions(
-        invalid as unknown as Parameters<typeof resolveGestureOptions>[0],
-        {
-          scope: 'marquee',
-          modifiers: { ctrl: false, shift: true, alt: false, meta: false },
-          consumedModifiers: [],
-          snapEnabled: true,
-          baseAxis: 'free',
-          baseSelectionOperation: 'replace',
+    const invalidSavedGesture = resolveConfig(
+      defaults,
+      deepFreeze({
+        version: 0,
+        mouse: {
+          gestureModifiers: [
+            {
+              scopes: ['marquee'],
+              modifiers: ['shift'],
+              effect: { kind: 'future', operation: 'toggle' },
+            },
+          ],
         },
-      ).ok,
-    ).toBe(false);
+      }),
+    );
+    expect(invalidSavedGesture.config.mouse.bindings).toBe(
+      defaults.mouse.bindings,
+    );
+    expect(invalidSavedGesture.config.mouse.gestureModifiers).toBe(
+      defaults.mouse.gestureModifiers,
+    );
+    expect(invalidSavedGesture.diagnostics).toContainEqual(
+      expect.objectContaining({
+        path: 'mouse.bindings',
+        code: 'InvalidValue',
+        message: '開始割当または補助割当に使えない値があります。',
+      }),
+    );
   });
 
   test('merges navigation leaf patches, rejects malformed leaves, and preserves equal references', () => {
@@ -786,19 +793,28 @@ describe('C10 mouse configuration', () => {
     );
     expect(binding).toBeDefined();
     if (!binding || !isButtonPointerInput(binding)) return;
-    expect(
-      applyConfigPatch(
-        defaults,
-        deepFreeze({
-          mouse: {
-            bindings: [
-              ...defaults.mouse.bindings,
-              { ...binding, action: { kind: 'clear-selection' } },
-            ],
-          },
-        }),
-      ).ok,
-    ).toBe(false);
+    const conflict = applyConfigPatch(
+      defaults,
+      deepFreeze({
+        mouse: {
+          bindings: [
+            ...defaults.mouse.bindings,
+            {
+              ...binding,
+              contexts: ['roll-empty'],
+              action: { kind: 'clear-selection' },
+            },
+          ],
+        },
+      }),
+    );
+    expect(conflict.ok).toBe(false);
+    if (!conflict.ok)
+      expect(conflict.error).toContainEqual({
+        path: 'mouse.bindings',
+        code: 'ConflictingPointerBinding',
+        message: '開始割当または補助割当が競合しています。',
+      });
   });
 
   test('rejects menus for track contexts and accepts show-only on a track row', () => {
@@ -896,10 +912,21 @@ describe('C10 mouse configuration', () => {
         },
       ],
     ];
-    for (const bindings of disallowedBindings)
-      expect(
-        applyConfigPatch(defaults, deepFreeze({ mouse: { bindings } })).ok,
-      ).toBe(false);
+    for (const bindings of disallowedBindings) {
+      const patched = applyConfigPatch(
+        defaults,
+        deepFreeze({ mouse: { bindings } }),
+      );
+      expect(patched.ok).toBe(false);
+      if (!patched.ok)
+        expect(patched.error).toContainEqual(
+          expect.objectContaining({
+            path: 'mouse.bindings',
+            code: 'InvalidValue',
+            message: '開始割当または補助割当に使えない値があります。',
+          }),
+        );
+    }
 
     const invalidSavedBindings: readonly unknown[][] = [
       [
@@ -956,6 +983,7 @@ describe('C10 mouse configuration', () => {
         expect.objectContaining({
           path: 'mouse.bindings',
           code: 'InvalidValue',
+          message: '開始割当または補助割当に使えない値があります。',
         }),
       );
     }
@@ -991,22 +1019,37 @@ describe('C10 mouse configuration', () => {
 
   test('rejects invalid gesture scopes, modifier conflicts, and click/double edits', () => {
     const defaults = deepFreeze(createDefaultAppConfig());
-    expect(
-      applyConfigPatch(
+    const invalidScopes: readonly GestureModifierBinding[][] = [
+      [
+        {
+          scopes: ['marquee'],
+          modifiers: ['ctrl'],
+          effect: { kind: 'duplicate' },
+        },
+      ],
+      [
+        {
+          scopes: ['marquee'],
+          modifiers: ['ctrl'],
+          effect: { kind: 'snap', value: 'off' },
+        },
+      ],
+    ];
+    for (const gestureModifiers of invalidScopes) {
+      const patched = applyConfigPatch(
         defaults,
-        deepFreeze({
-          mouse: {
-            gestureModifiers: [
-              {
-                scopes: ['marquee'],
-                modifiers: ['ctrl'],
-                effect: { kind: 'duplicate' },
-              },
-            ],
-          },
-        }),
-      ).ok,
-    ).toBe(false);
+        deepFreeze({ mouse: { gestureModifiers } }),
+      );
+      expect(patched.ok).toBe(false);
+      if (!patched.ok)
+        expect(patched.error).toContainEqual(
+          expect.objectContaining({
+            path: 'mouse.bindings',
+            code: 'InvalidValue',
+            message: '開始割当または補助割当に使えない値があります。',
+          }),
+        );
+    }
     expect(
       applyConfigPatch(
         defaults,

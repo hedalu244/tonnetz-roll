@@ -22,13 +22,12 @@ import type {
   PointerPanAxis,
   PointerSelectionOperation,
   PointerTrigger,
-  ShortcutCommand,
+  PointerTriggerAction,
   WheelSource,
 } from '../application/config';
 import {
-  GESTURE_MODIFIER_AXES,
+  GESTURE_EFFECTS,
   GESTURE_MODIFIER_SCOPES,
-  GESTURE_MODIFIER_SNAP_VALUES,
   MODIFIER_KEYS,
   POINTER_BUTTONS,
   POINTER_CONTEXTS,
@@ -36,7 +35,9 @@ import {
   POINTER_PAN_AXES,
   POINTER_SELECTION_OPERATIONS,
   POINTER_SIMPLE_ACTION_KINDS,
-  POINTER_ZOOM_AXES,
+  POINTER_OPERATIONS,
+  allowedGestureScopes,
+  allowedPointerContexts,
   inspectMouseBindings,
   isAllowedGestureModifierBinding,
   isAllowedPointerBinding,
@@ -311,31 +312,16 @@ const pointerInputChoiceValue = (choice: PointerInputChoice): string =>
     : choice.kind === 'drag' && choice.inputAxis
       ? `drag-${choice.inputAxis}`
       : choice.kind;
-const pointerBindingFromForm = (
-  contexts: readonly PointerContext[],
+const pointerTriggerActionFromChoice = (
   choice: PointerInputChoice,
   button: PointerButton | null,
   action: PointerAction,
-  modifiers: readonly ModifierKey[],
-  key: string | undefined,
-  exact: boolean,
-): PointerBinding | null => {
-  const fields = {
-    contexts,
-    modifiers,
-    ...(key === undefined ? {} : { key }),
-    ...(exact ? { exact: true } : {}),
-  };
+): PointerTriggerAction | null => {
   if (choice.kind === 'wheel') {
     if (action.kind === 'pan' || action.kind === 'velocity-wheel')
-      return {
-        ...fields,
-        trigger: { kind: 'wheel', source: choice.source },
-        action,
-      };
+      return { trigger: { kind: 'wheel', source: choice.source }, action };
     if (action.kind === 'zoom')
       return {
-        ...fields,
         trigger: { kind: 'wheel', source: choice.source },
         action: { kind: 'zoom', axis: action.axis },
       };
@@ -344,11 +330,7 @@ const pointerBindingFromForm = (
   if (choice.kind === 'press')
     return button === null || action.kind !== 'cancel'
       ? null
-      : {
-          ...fields,
-          trigger: { kind: 'press', button },
-          action: { kind: 'cancel' },
-        };
+      : { trigger: { kind: 'press', button }, action: { kind: 'cancel' } };
   if (
     button === null ||
     action.kind === 'cancel' ||
@@ -359,7 +341,6 @@ const pointerBindingFromForm = (
     return choice.kind !== 'drag' || choice.inputAxis === undefined
       ? null
       : {
-          ...fields,
           trigger: { kind: 'drag', button },
           action: {
             kind: 'zoom',
@@ -367,11 +348,26 @@ const pointerBindingFromForm = (
             inputAxis: choice.inputAxis,
           },
         };
-  return {
-    ...fields,
-    trigger: { kind: choice.kind, button },
-    action,
+  return { trigger: { kind: choice.kind, button }, action };
+};
+const pointerBindingFromForm = (
+  contexts: readonly PointerContext[],
+  choice: PointerInputChoice,
+  button: PointerButton | null,
+  action: PointerAction,
+  modifiers: readonly ModifierKey[],
+  key: string | undefined,
+  exact: boolean,
+): PointerBinding | null => {
+  const triggerAction = pointerTriggerActionFromChoice(choice, button, action);
+  if (triggerAction === null) return null;
+  const fields = {
+    contexts,
+    modifiers,
+    ...(key === undefined ? {} : { key }),
+    ...(exact ? { exact: true } : {}),
   };
+  return { ...fields, ...triggerAction };
 };
 const WHEEL_SOURCE_LABELS: Readonly<Record<WheelSource, string>> = {
   x: '横',
@@ -672,73 +668,39 @@ const triggerOptions = (context: PointerContext): PointerTrigger[] => {
   return triggers;
 };
 
-const isActionAllowedForTrigger = (
-  context: PointerContext,
+const pointerChoicesForTrigger = (
   action: PointerAction,
   trigger: PointerTrigger,
-): boolean => {
-  const choices: readonly PointerInputChoice[] =
-    trigger.kind === 'wheel'
-      ? [{ kind: 'wheel', source: trigger.source }]
-      : trigger.kind === 'press'
-        ? [{ kind: 'press' }]
-        : trigger.kind === 'drag' && action.kind === 'zoom'
-          ? POINTER_INPUT_AXES.map((inputAxis) => ({
-              kind: 'drag',
-              inputAxis,
-            }))
-          : [{ kind: trigger.kind }];
-  const button = trigger.kind === 'wheel' ? null : trigger.button;
-  return choices.some((choice) => {
-    const binding = pointerBindingFromForm(
-      [context],
+): readonly PointerInputChoice[] =>
+  trigger.kind === 'wheel'
+    ? [{ kind: 'wheel', source: trigger.source }]
+    : trigger.kind === 'press'
+      ? [{ kind: 'press' }]
+      : trigger.kind === 'drag' && action.kind === 'zoom'
+        ? POINTER_INPUT_AXES.map((inputAxis) => ({
+            kind: 'drag',
+            inputAxis,
+          }))
+        : [{ kind: trigger.kind }];
+
+const allowedContextsForTrigger = (
+  action: PointerAction,
+  trigger: PointerTrigger,
+): readonly PointerContext[] =>
+  pointerChoicesForTrigger(action, trigger).flatMap((choice) => {
+    const button = trigger.kind === 'wheel' ? null : trigger.button;
+    const triggerAction = pointerTriggerActionFromChoice(
       choice,
       button,
       action,
-      [],
-      undefined,
-      false,
     );
-    return binding !== null && isAllowedPointerBinding(binding);
+    return triggerAction === null ? [] : allowedPointerContexts(triggerAction);
   });
-};
 
 function pointerActionDefinitions(): ActionChoice[] {
-  const actions: { action: PointerAction; label: string }[] =
-    SIMPLE_ACTIONS.map(({ kind, label }) => ({
-      action: { kind },
-      label,
-    }));
-  for (const operation of ACTION_VALUES)
-    actions.push({
-      action: { kind: 'select', operation: operation.value },
-      label: `選択（${operation.label}）`,
-    });
-  for (const axis of AXIS_VALUES)
-    actions.push({
-      action: { kind: 'pan', axis: axis.value },
-      label: `パン（${axis.label}）`,
-    });
-  for (const axis of POINTER_ZOOM_AXES) {
-    actions.push({
-      action: { kind: 'zoom', axis },
-      label: `ズーム（${axis === 'time' ? '時間' : '音高'}）`,
-    });
-  }
-  for (const fine of [false, true])
-    actions.push({
-      action: { kind: 'velocity-wheel', fine },
-      label: fine ? 'ベロシティを微調整' : 'ベロシティを変更',
-    });
-  const commands = Object.keys(SHORTCUT_COMMANDS) as ShortcutCommand[];
-  for (const command of commands)
-    actions.push({
-      action: { kind: 'command', command },
-      label: SHORTCUT_COMMANDS[command].label,
-    });
-  return actions.map(({ action, label }) => ({
+  return POINTER_OPERATIONS.map((action) => ({
     key: actionKey(action),
-    label,
+    label: pointerActionLabel(action),
     action,
   }));
 }
@@ -747,55 +709,16 @@ function pointerActionChoices(context: PointerContext): ActionChoice[] {
   const triggers = triggerOptions(context);
   return pointerActionDefinitions().flatMap(({ key, action, label }) =>
     triggers.some((trigger) =>
-      isActionAllowedForTrigger(context, action, trigger),
+      allowedContextsForTrigger(action, trigger).includes(context),
     )
       ? [{ key, label, action }]
       : [],
   );
 }
 
-const GESTURE_EFFECTS: readonly GestureModifierEffect[] = [
-  { kind: 'duplicate' },
-  ...GESTURE_MODIFIER_AXES.map((value) => ({
-    kind: 'axis' as const,
-    value,
-  })),
-  ...GESTURE_MODIFIER_SNAP_VALUES.map((value) => ({
-    kind: 'snap' as const,
-    value,
-  })),
-  ...ACTION_VALUES.map(({ value: operation }) => ({
-    kind: 'selection' as const,
-    operation,
-  })),
-];
-
-function allowedGestureScopes(
-  effect: GestureModifierEffect,
-  modifiers: readonly ModifierKey[],
-  key?: string,
-): readonly GestureModifierScope[] {
-  const permissionModifiers =
-    modifiers.length > 0 || key !== undefined
-      ? modifiers
-      : gesturePermissionProbeModifiers();
-  return SCOPES.filter(({ value }) =>
-    isAllowedGestureModifierBinding({
-      scopes: [value],
-      modifiers: permissionModifiers,
-      ...(key === undefined ? {} : { key }),
-      effect,
-    }),
-  ).map(({ value }) => value);
-}
-
-function gesturePermissionProbeModifiers(): readonly ModifierKey[] {
-  return MODIFIERS.map(({ value }) => value);
-}
-
 function gestureEffectChoices(): EffectChoice[] {
   return GESTURE_EFFECTS.flatMap((effect) =>
-    allowedGestureScopes(effect, []).length
+    allowedGestureScopes(effect).length
       ? [{ key: effectKey(effect), label: gestureEffectLabel(effect), effect }]
       : [],
   );
@@ -1400,9 +1323,8 @@ export function MouseBindingsPage({ mouse, defaultMouse, onIntent }: Props) {
       originalGesture?.scopes ??
         (scope
           ? [scope]
-          : originalEffect &&
-              allowedGestureScopes(originalEffect, []).length === 1
-            ? allowedGestureScopes(originalEffect, [])
+          : originalEffect && allowedGestureScopes(originalEffect).length === 1
+            ? allowedGestureScopes(originalEffect)
             : []),
     );
     setSelectedRemovals(new Set());
@@ -1449,7 +1371,9 @@ export function MouseBindingsPage({ mouse, defaultMouse, onIntent }: Props) {
         triggerOptions(pointerContext).some(
           (trigger) =>
             trigger.kind === kind &&
-            isActionAllowedForTrigger(pointerContext, selectedAction, trigger),
+            allowedContextsForTrigger(selectedAction, trigger).includes(
+              pointerContext,
+            ),
         ),
       ),
     );
@@ -1462,27 +1386,22 @@ export function MouseBindingsPage({ mouse, defaultMouse, onIntent }: Props) {
           (trigger) =>
             trigger.kind === 'wheel' &&
             trigger.source === value &&
-            isActionAllowedForTrigger(pointerContext, selectedAction, trigger),
+            allowedContextsForTrigger(selectedAction, trigger).includes(
+              pointerContext,
+            ),
         ),
       ),
     );
   }, [selectedAction]);
   const availableDragAxes = useMemo(() => {
     if (selectedAction?.kind !== 'zoom') return [];
-    const axisButton = button ?? 'left';
     return POINTER_INPUT_AXES.filter((inputAxis) =>
-      EDITABLE_POINTER_CONTEXTS.some((pointerContext) => {
-        const binding = pointerBindingFromForm(
-          [pointerContext],
-          { kind: 'drag', inputAxis },
-          axisButton,
-          selectedAction,
-          [],
-          undefined,
-          false,
-        );
-        return binding !== null && isAllowedPointerBinding(binding);
-      }),
+      EDITABLE_POINTER_CONTEXTS.some((pointerContext) =>
+        allowedPointerContexts({
+          trigger: { kind: 'drag', button: button ?? 'left' },
+          action: { ...selectedAction, inputAxis },
+        }).includes(pointerContext),
+      ),
     );
   }, [button, selectedAction]);
   const availableInputChoices = useMemo<readonly PointerInputOption[]>(() => {
@@ -1573,10 +1492,7 @@ export function MouseBindingsPage({ mouse, defaultMouse, onIntent }: Props) {
       operation.target === 'pointer' &&
       pointerSelectionBinding
         ? CONTEXTS.filter(({ value }) =>
-            isAllowedPointerBinding({
-              ...pointerSelectionBinding,
-              contexts: [value],
-            }),
+            allowedPointerContexts(pointerSelectionBinding).includes(value),
           )
         : [],
     [operation, pointerSelectionBinding],
@@ -1642,16 +1558,9 @@ export function MouseBindingsPage({ mouse, defaultMouse, onIntent }: Props) {
     operation?.kind === 'candidate' && operation.effect
       ? operation.effect
       : effectChoices.find(({ key }) => key === selectedEffectKey)?.effect;
-  const operationKey =
-    operation?.kind === 'candidate' && operation.target === 'gesture'
-      ? operation.key
-      : undefined;
   const allowedScopes = useMemo(
-    () =>
-      selectedEffect
-        ? allowedGestureScopes(selectedEffect, gestureModifiers, operationKey)
-        : [],
-    [selectedEffect, gestureModifiers, operationKey],
+    () => (selectedEffect ? allowedGestureScopes(selectedEffect) : []),
+    [selectedEffect],
   );
   useEffect(() => {
     if (allowedScopes.length)
@@ -2444,10 +2353,7 @@ export function MouseBindingsPage({ mouse, defaultMouse, onIntent }: Props) {
             ...(otherTable ? { note: `（${otherTable.title}でも使う）` } : {}),
             states: tableContexts.map((context) => {
               const used = binding.contexts.includes(context);
-              const allowed = isAllowedPointerBinding({
-                ...binding,
-                contexts: [context],
-              });
+              const allowed = allowedPointerContexts(binding).includes(context);
               return {
                 columnKey: context,
                 state: used ? 'used' : allowed ? 'available' : 'unavailable',
@@ -2547,10 +2453,8 @@ export function MouseBindingsPage({ mouse, defaultMouse, onIntent }: Props) {
               .map(contextLabel),
             states: tableContexts.map((context) => {
               const used = sourceBinding.contexts.includes(context);
-              const allowed = isAllowedPointerBinding({
-                ...sourceBinding,
-                contexts: [context],
-              });
+              const allowed =
+                allowedPointerContexts(sourceBinding).includes(context);
               return {
                 columnKey: context,
                 state: used ? 'used' : allowed ? 'available' : 'unavailable',
@@ -2731,11 +2635,7 @@ export function MouseBindingsPage({ mouse, defaultMouse, onIntent }: Props) {
                   previous.sourceIndex,
                 ),
             });
-          const allowedScopes = allowedGestureScopes(
-            binding.effect,
-            binding.modifiers,
-            binding.key,
-          );
+          const allowedScopes = allowedGestureScopes(binding.effect);
           return {
             index: sourceIndex,
             input: modifierLabel(
@@ -2823,11 +2723,7 @@ export function MouseBindingsPage({ mouse, defaultMouse, onIntent }: Props) {
         : undefined;
     const groups: AssignmentTableGroup[] = [];
     if (sourceBinding) {
-      const sourceAllowedScopes = allowedGestureScopes(
-        sourceBinding.effect,
-        sourceBinding.modifiers,
-        sourceBinding.key,
-      );
+      const sourceAllowedScopes = allowedGestureScopes(sourceBinding.effect);
       groups.push({
         key: 'original',
         heading: modifierLabel(
@@ -3337,7 +3233,7 @@ export function MouseBindingsPage({ mouse, defaultMouse, onIntent }: Props) {
                             (choice) => choice.key === key,
                           )?.effect;
                           const scopes = effect
-                            ? allowedGestureScopes(effect, [])
+                            ? allowedGestureScopes(effect)
                             : [];
                           setSelectedGestureScopes(
                             scopes.length === 1 ? scopes : [],

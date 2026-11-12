@@ -9,6 +9,7 @@ export type {
   EditablePointerContext,
   PressPointerTrigger,
   PointerBinding,
+  PointerTriggerAction,
   PointerContext,
   PointerTrigger,
   PointerTriggerKind,
@@ -146,6 +147,10 @@ export {
   sameKeyChord,
 } from './key-chord';
 export {
+  GESTURE_EFFECTS,
+  POINTER_OPERATIONS,
+  allowedGestureScopes,
+  allowedPointerContexts,
   normalizePointerBindings,
   normalizeGestureModifierBindings,
   isAllowedPointerBinding,

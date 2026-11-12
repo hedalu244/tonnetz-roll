@@ -5,8 +5,8 @@ import {
   inspectMouseBindings,
   normalizeGestureModifierBindings,
   normalizePointerBindings,
-  resolveGestureOptions,
-  resolvePointerBinding,
+  resolveGestureOptions as resolveGestureOptionsFromMouse,
+  resolvePointerBinding as resolvePointerBindingFromMouse,
 } from '../../src/application/config';
 import type {
   GestureModifierBinding,
@@ -61,6 +61,19 @@ const wheelDeltas = [
 ] as const;
 
 const defaults = createDefaultMousePreferences();
+const resolvePointerBinding = (
+  bindings: readonly PointerBinding[],
+  gestureModifiers: readonly GestureModifierBinding[],
+  input: PointerBindingInput,
+) =>
+  resolvePointerBindingFromMouse(
+    { ...defaults, bindings, gestureModifiers },
+    input,
+  );
+const resolveGestureOptions = (
+  gestureModifiers: readonly GestureModifierBinding[],
+  input: Parameters<typeof resolveGestureOptionsFromMouse>[1],
+) => resolveGestureOptionsFromMouse({ ...defaults, gestureModifiers }, input);
 const expandedDefaults = defaults.bindings.flatMap((binding) =>
   binding.contexts.map((context) => ({ ...binding, contexts: [context] })),
 );
