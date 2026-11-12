@@ -371,22 +371,24 @@ Enter・Tab・Space・Escapeと修飾キー付きEscapeも、候補の有無に�
 
 #### 設定DTOと所有
 
-次の型とフィールドを使う。型は `application/config` の公開エントリへ置き、UI・runtime・interactionが同じ定義を参照する。配列と子のDTOも深く読み取り専用にする。
+次の型とフィールドを使う。型は `application/config` の公開エントリへ置き、UI・runtime・interactionが同じ定義を参照する。配列と子のDTOも深く読み取り専用にする。値の一覧(修飾キー、ボタン、場所、入力の種類、操作の種類、軸、scope等)は `config.ts` の `as const` の配列に1回だけ書き、型・保存値のschema・許可の規則・UIの表示名の表をそこから導く。
 
 ```ts
 type ModifierKey = 'ctrl' | 'shift' | 'alt' | 'meta';
 type PointerButton = 'left' | 'middle' | 'right';
-type PointerTrigger =
-  | Readonly<{ kind: 'click' | 'double-click' | 'drag' | 'press'; button: PointerButton }>
-  | Readonly<{ kind: 'wheel'; source: 'x' | 'y' | 'y-or-x' | 'xy' }>;
-type PointerBinding = Readonly<{
+type ButtonPointerTrigger = Readonly<{ kind: 'click' | 'double-click' | 'drag'; button: PointerButton }>;
+type WheelPointerTrigger = Readonly<{ kind: 'wheel'; source: 'x' | 'y' | 'y-or-x' | 'xy' }>;
+type PressPointerTrigger = Readonly<{ kind: 'press'; button: PointerButton }>;
+type PointerBindingBase = Readonly<{
   contexts: readonly PointerContext[];
-  trigger: PointerTrigger;
   modifiers: readonly ModifierKey[];
   key?: string;
   exact?: boolean;
-  action: PointerAction;
 }>;
+type PointerBinding =
+  | (PointerBindingBase & Readonly<{ trigger: ButtonPointerTrigger; action: ButtonPointerAction }>)
+  | (PointerBindingBase & Readonly<{ trigger: WheelPointerTrigger; action: WheelPointerAction }>)
+  | (PointerBindingBase & Readonly<{ trigger: PressPointerTrigger; action: CancelPointerAction }>);
 type GestureModifierBinding = Readonly<{
   scopes: readonly GestureModifierScope[];
   modifiers: readonly ModifierKey[];
@@ -410,9 +412,11 @@ type MousePreferences = Readonly<{
 
 `PointerContext` はspecの表にある場所を列挙し、ノート本体・左右端、ベロシティ先端・背景、トラック行・表示・ソロを別の文脈にする。取消のための `active-gesture` も持つ。`press` はこの文脈の取消だけに使う。`PointerAction` は入力、選択の各演算、移動、端のリサイズ、値のドラッグ、カーブ、ヘッド・時間範囲・ループ、パン・ズーム、トラック操作、メニュー、および `command: ShortcutCommand` の判別可能なunionとする。「何もしない」は操作に持たず、組合せを止めるには `exact` を使う。パンの軸、ズームする軸とドラッグの入力軸、ベロシティホイールの通常／微調整も操作の値に含める。未対応の場所・トリガー・操作は構築時に拒否する。
 
+開始割当は入力の系統(ボタン、ホイール、操作中の押下)で分けたunionとし、系統によって持つ項目が違う組を型で禁じる。ボタンの系統は `button` を、ホイールは `source` を持つ。ドラッグのズーム(`ButtonPointerAction` のズーム)は入力軸 `inputAxis` を必ず持ち、ホイールのズームは持たない。ベロシティのホイールはホイールの系統だけ、取消(`cancel`)は押下の系統だけが持つ。項目の形が同じで値の組だけが許されないもの、つまり場所と操作、場所と入力の種類、ボタンの系統の中での入力の種類と操作(矩形選択はドラッグだけ等)、パンの軸とホイールのsource、補助割当の効果とscopeは、型にせず許可の規則の表で判定する。これらまで型で分けると、系統の組合せの数だけunionが増え、割当を作り直す処理が系統ごとに同じ本体の複写になるためである。TypeScriptは `binding.trigger.kind` のような入れ子の判別子では割当を絞らないので、系統で絞るときは公開の型ガード `isButtonPointerInput` を使う。保存値のschemaも同じ3系統のunionとし、系統の違う組は読込で不正な値として扱う。
+
 `contexts` は割当が働く場所の集合で、1つ以上を持つ。保存値は重複のない配列とし、`PointerContext` の定義順へ正規化する。割当は、そのすべての場所が入力と操作を許すときだけ有効とし、1つでも許さない場所を含めば割当全体を拒否する。pressは `active-gesture` だけで働き、`active-gesture` はpressだけを許すので、取消の割当は他の場所と同じ割当に入らない。読込とパッチでは各割当の場所・修飾キー・キー・完全一致の指定だけを正規化し、割当の数と順は変えない。`exact` は真のときだけ `exact: true` として残し、偽と省略を同じ形にする。完全一致の指定は入力の一部として扱い、同じ入力かどうかの比較に含める。同じ入力と操作の割当が複数あるときは、場所が重なっても、すべてが同じでもまとめず、利用者が分けた割当を保つ。それらは同じ場所で同じ操作に決まるので競合しない。既定値は共通の操作を1つの割当にまとめた状態で提供する。この正規化は `application/config` の公開関数1つで行い、UIも候補の比較に同じ関数を使う。
 
-`GestureModifierScope` は入力、移動、リサイズ、矩形選択、時間範囲選択を区別する。補助割当は働くscopeの集合 `scopes` を1つ以上持ち、開始割当の `contexts` と同じく、定義順への正規化、すべてのscopeが効果を許すときだけの許可、同じ効果と修飾キーの割当をまとめずに保つ規則を使う。`GestureModifierEffect` は複製、軸の上書き、一時スナップ、選択演算の判別可能なunionとし、各効果の種類も定義する。修飾キーもキーもない指定は、開始割当では許し、補助割当では拒否する。同じ修飾キーの重複は除去し、Ctrl・Shift・Alt・Metaの一定順へ正規化する。Ctrl/Metaを合成したフラグを保存せず、既定値に必要な別名を列挙する。
+`GestureModifierScope` は入力、移動、リサイズ、矩形選択、時間範囲選択を区別する。補助割当は働くscopeの集合 `scopes` を1つ以上持ち、開始割当の `contexts` と同じく、定義順への正規化、すべてのscopeが効果を許すときだけの許可、同じ効果と修飾キーの割当をまとめずに保つ規則を使う。`GestureModifierEffect` は複製、軸の上書き、一時スナップ、選択演算の判別可能なunionとし、各効果の種類も定義する。効果ごとに使えるscopeは `GESTURE_EFFECT_SCOPES` の1つの表で定め(複製・軸はノートの移動、一時スナップはノートの入力・移動・リサイズ、選択は矩形選択・時間範囲選択)、許可の規則とUIの選択肢はこの表を引く。修飾キーもキーもない指定は、開始割当では許し、補助割当では拒否する。同じ修飾キーの重複は除去し、Ctrl・Shift・Alt・Metaの一定順へ正規化する。Ctrl/Metaを合成したフラグを保存せず、既定値に必要な別名を列挙する。
 
 `key` は修飾キーでないキーを1つだけ表し、開始割当と補助割当で同じ規則を使う。値はキー割当の `KeyChord.key` と同じ論理キー(`KeyboardEvent.key`)とし、キー割当と同じ規則で、空、修飾キーの名前、Dead・Process・Unidentifiedを拒否する。正規形は、`' '` を `'Space'` に、1文字のキーを小文字にしたものとし、それ以外の名前(`ArrowUp`、`F1` 等)はそのまま残す。比較は正規形の一致で行う。1文字のキーは大文字と小文字を区別せず、名前は綴りのまま比べる。キー割当の `KeyChord` の同値判定も同じ正規形を使う。この正規化は `application/config` のキーの関数1つで行い、割当・補助割当・入力の `keys` とUIの比較が共有する。`PointerModifiers.keys` は押しているほかのキーの集合で、省略は空と同じとする。表示はキー割当と同じく1文字の英字を大文字にし、`Space` 等の名前はそのまま書く。
 
