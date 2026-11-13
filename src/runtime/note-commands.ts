@@ -3,12 +3,12 @@ import {
   editableSelection,
   isTrackEditable,
   redo,
-  trackViewOf,
   undo,
 } from '../application/editor';
 import type {
   EditorIntent,
   GestureCommit,
+  NoteCommandContext,
   NoteEditTarget,
 } from '../application/interaction';
 import {
@@ -16,7 +16,7 @@ import {
   duplicateNotes,
   joinNotes,
   moveNotesToTrack,
-  pasteNotes,
+  notesCrossingHead,
   quantizeNotes,
   resizeNoteEnds,
   splitNotesAt,
@@ -24,8 +24,8 @@ import {
   transposeNotes,
 } from '../application/interaction';
 import { representativeProjection } from '../core/geometry';
-import { isPercussionTrack, makeDuration, makeNoteId } from '../core/model';
-import type { Note, NoteId, TrackId } from '../core/model';
+import { makeDuration, makeNoteId } from '../core/model';
+import type { Note, NoteId } from '../core/model';
 import { pitchOffset, pitchToMidi } from '../core/pitch';
 import { gridMap } from '../core/timeline';
 import type { MousePreferences } from '../application/config';
@@ -39,7 +39,7 @@ type NoteCommandDependencies = Readonly<{
     ReturnType<typeof createHead>,
     'isScrubbing' | 'cancelHeadScrub' | 'revealHead'
   >;
-  tracks: Pick<ReturnType<typeof createTracks>, 'trackOf' | 'updateTrackViews'>;
+  tracks: Pick<ReturnType<typeof createTracks>, 'trackOf'>;
   makeSnapshot(): import('../application/interaction').AppSnapshot;
   handleAudition(
     request: import('../application/interaction').AuditionRequest | null,
@@ -71,21 +71,14 @@ export function createNoteCommands(
   noteEditTargets(ids: readonly NoteId[]): readonly NoteEditTarget[] | null;
   makeNoteIds(count: number): readonly NoteId[] | null;
   changeVelocity(ids: readonly NoteId[], delta: number): boolean;
+  noteCommandContext(): NoteCommandContext | null;
   commitNoteCommand(
     commit: GestureCommit | null,
     auditionNoteId?: NoteId,
     options?: NoteCommandOptions,
   ): boolean;
-  finishPaste(notes: readonly Note[]): void;
-  cancelSelectionOrGesture(): void;
-  handleIntent(intent: EditorIntent): boolean;
   handleShortcut(intent: Extract<EditorIntent, { type: 'shortcut' }>): boolean;
 }> {
-  function selectedNotesInProjectOrder(): readonly Note[] {
-    const selected = new Set(context.editor.session.selection);
-    return context.editor.project.notes.filter((note) => selected.has(note.id));
-  }
-
   function selectedNotesInSelectionOrder(): readonly Note[] {
     const notesById = new Map(
       context.editor.project.notes.map((note) => [note.id, note]),
@@ -162,7 +155,7 @@ export function createNoteCommands(
     auditionNoteId?: NoteId,
     options: NoteCommandOptions = {},
   ): boolean {
-    if (commit === null || commit.command === null) return false;
+    if (commit === null || commit.kind !== 'edit') return false;
     let result;
     if (options.overlap !== false) {
       const overlapResult = commitEditWithOverlap(
@@ -217,7 +210,7 @@ export function createNoteCommands(
       selected.has(id),
     );
     const commit = changeNoteVelocity(notes, delta);
-    if (commit === null) return false;
+    if (commit === null || commit.kind !== 'edit') return false;
     return commitNoteCommand(
       Object.freeze({
         ...commit,
@@ -243,9 +236,7 @@ export function createNoteCommands(
     }
     if (command === 'split-at-head') {
       const head = context.editor.session.editHead;
-      const splitTargets = notes.filter(
-        (note) => note.start < head && head < note.start + note.duration,
-      );
+      const splitTargets = notesCrossingHead(notes, head);
       if (splitTargets.length === 0) return;
       const ids = makeNoteIds(splitTargets.length);
       if (ids === null) return;
@@ -328,83 +319,6 @@ export function createNoteCommands(
     );
   }
 
-  function pasteRoutes(notes: readonly Note[]): Readonly<{
-    tracks: readonly TrackId[];
-    missingSource: boolean;
-  }> {
-    let missingSource = false;
-    const routes = notes.map((note) => {
-      if (!context.editor.session.pasteToSourceTrack)
-        return context.editor.session.editTrackId;
-      const source = dependencies.tracks.trackOf(note.trackId);
-      if (source !== undefined && !isPercussionTrack(source)) return source.id;
-      if (source === undefined) missingSource = true;
-      return context.editor.session.editTrackId;
-    });
-    return Object.freeze({ tracks: Object.freeze(routes), missingSource });
-  }
-
-  function finishPaste(notes: readonly Note[]): void {
-    const ids = makeNoteIds(notes.length);
-    if (ids === null) return;
-    const routes = pasteRoutes(notes);
-    const routeById = new Map(
-      notes.map((note, index) => [note, routes.tracks[index]]),
-    );
-    const commandContext = noteCommandContext();
-    if (commandContext === null) return;
-    const commit = pasteNotes(
-      notes,
-      ids,
-      context.editor.session.editHead,
-      (note) => routeById.get(note) ?? context.editor.session.editTrackId,
-      commandContext,
-    );
-    if (!commitNoteCommand(commit)) return;
-    if (routes.missingSource)
-      context.addNotice(
-        'コピー元のトラックがないノートを編集対象へ貼り付けました。',
-        'info',
-      );
-  }
-
-  function pasteFromClipboard(): void {
-    const clipboard = context.state.clipboard;
-    if (context.isGestureActive() || clipboard.length === 0) return;
-    const routes = pasteRoutes(clipboard);
-    const lockedTrackIds = [...new Set(routes.tracks)].filter((id) => {
-      const track = dependencies.tracks.trackOf(id);
-      return (
-        track !== undefined && !isTrackEditable(context.editor.session, track)
-      );
-    });
-    if (lockedTrackIds.length > 0) {
-      context.state.pendingPasteUnlock = Object.freeze(lockedTrackIds);
-      context.state.pendingPasteNotes = Object.freeze([...clipboard]);
-      return;
-    }
-    finishPaste(clipboard);
-  }
-
-  function copySelection(): void {
-    const notes = selectedNotesInProjectOrder();
-    if (notes.length === 0) return;
-    context.state.clipboard = Object.freeze([...notes]);
-  }
-
-  function cutSelection(): void {
-    const notes = selectedNotesInProjectOrder();
-    if (notes.length === 0) return;
-    context.state.clipboard = Object.freeze([...notes]);
-    const result = commitEdit(
-      context.editor,
-      { type: 'delete-notes', ids: Object.freeze(notes.map(({ id }) => id)) },
-      { selection: Object.freeze([]) },
-    );
-    if (result.ok) context.editor = result.value;
-    else context.addNotice(result.error.message);
-  }
-
   function duplicateSelection(): void {
     if (context.isGestureActive()) return;
     const notes = selectedNotesInSelectionOrder();
@@ -427,40 +341,6 @@ export function createNoteCommands(
     }
     if (context.editor.session.selection.length > 0)
       context.updateSession({ selection: [] });
-  }
-
-  function handleIntent(intent: EditorIntent): boolean {
-    switch (intent.type) {
-      case 'set-paste-to-source-track':
-        context.updateSession({ pasteToSourceTrack: intent.value });
-        return true;
-      case 'confirm-paste-unlock': {
-        const trackIds = context.state.pendingPasteUnlock;
-        if (trackIds === null) return true;
-        const notes = context.state.pendingPasteNotes;
-        context.state.pendingPasteUnlock = null;
-        context.state.pendingPasteNotes = null;
-        dependencies.tracks.updateTrackViews((views) => {
-          for (const id of trackIds) {
-            const track = dependencies.tracks.trackOf(id);
-            if (track === undefined || isPercussionTrack(track)) continue;
-            views[id] = Object.freeze({
-              ...trackViewOf(context.editor.session, id),
-              locked: false,
-              visible: true,
-            });
-          }
-        });
-        if (notes !== null) finishPaste(notes);
-        return true;
-      }
-      case 'cancel-paste-unlock':
-        context.state.pendingPasteUnlock = null;
-        context.state.pendingPasteNotes = null;
-        return true;
-      default:
-        return false;
-    }
   }
 
   function handleShortcut(
@@ -533,18 +413,6 @@ export function createNoteCommands(
       editSelectedNotes(command);
       return true;
     }
-    if (command === 'copy') {
-      copySelection();
-      return true;
-    }
-    if (command === 'cut') {
-      cutSelection();
-      return true;
-    }
-    if (command === 'paste') {
-      pasteFromClipboard();
-      return true;
-    }
     if (command === 'duplicate') {
       duplicateSelection();
       return true;
@@ -560,10 +428,8 @@ export function createNoteCommands(
     noteEditTargets,
     makeNoteIds,
     changeVelocity,
+    noteCommandContext,
     commitNoteCommand,
-    finishPaste,
-    cancelSelectionOrGesture,
-    handleIntent,
     handleShortcut,
   });
 }

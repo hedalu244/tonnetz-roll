@@ -25,6 +25,7 @@ import {
   DEFAULT_MIDI_REFERENCE,
 } from '../../src/composition/defaults';
 import { deepFreeze } from '../fixtures/project';
+import { expectEditGestureCommit } from '../fixtures/gesture';
 import { gestureOptions } from '../fixtures/gesture';
 
 const project = createDefaultProject();
@@ -186,11 +187,12 @@ describe('C05 velocity gesture', () => {
     const targets = deepFreeze([note('same', 60)]);
     const begun = begin(start(targets, { x: 5, y: 200 }));
     const ended = move(begun.state, 7, 180, 'end');
-    expect(ended.commit?.command).toMatchObject({
+    const commit = expectEditGestureCommit(ended.commit);
+    expect(commit.command).toMatchObject({
       type: 'replace-notes',
       notes: [{ velocity: 80 }],
     });
-    expect(ended.commit?.after).toEqual({});
+    expect(commit.after).toEqual({});
     expect(gestureHead(ended.state)).toBeNull();
     expect(ended.audition).toBeNull();
   });

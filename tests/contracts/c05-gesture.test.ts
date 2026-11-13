@@ -20,7 +20,7 @@ import {
   type GestureState,
 } from '../../src/application/interaction';
 import { createProject, deepFreeze } from '../fixtures/project';
-import { gestureOptions } from '../fixtures/gesture';
+import { expectEditGestureCommit, gestureOptions } from '../fixtures/gesture';
 import type { GestureOptions } from '../../src/application/config';
 
 const gestureProject = deepFreeze(createProject());
@@ -301,16 +301,17 @@ describe('C05 gesture', () => {
     expect(outside.audition).toBeNull();
 
     const released = endAt(begun.state, 100, 80);
-    expect(released.commit?.command).toMatchObject({
+    const releasedCommit = expectEditGestureCommit(released.commit);
+    expect(releasedCommit.command).toMatchObject({
       type: 'insert-notes',
       notes: [{ pitch: expect.any(Object) }],
     });
-    if (released.commit?.command?.type !== 'insert-notes')
+    if (releasedCommit.command.type !== 'insert-notes')
       throw new Error('release should commit a note');
     expect(
       pitchToMidi(
         tracking.space,
-        released.commit.command.notes[0]!.pitch,
+        releasedCommit.command.notes[0]!.pitch,
         tracking.midiReference,
       ),
     ).toEqual({ ok: true, value: required(makeMidiNote(62)) });
@@ -345,7 +346,7 @@ describe('C05 gesture', () => {
       pitch: { coord: { u: 2, v: -1 } },
     });
     expect(begun.commit).toBeNull();
-    expect(ended.commit?.command).toMatchObject({
+    expect(expectEditGestureCommit(ended.commit).command).toMatchObject({
       type: 'insert-notes',
       notes: [
         {
@@ -449,7 +450,7 @@ describe('C05 gesture', () => {
       point: { x: 77, y: 50 },
       options: gestureOptions({ snap: true }),
     });
-    expect(restored.commit?.command).toMatchObject({
+    expect(expectEditGestureCommit(restored.commit).command).toMatchObject({
       type: 'insert-notes',
       notes: [{ duration: 20 }],
     });
@@ -584,11 +585,12 @@ describe('C05 gesture', () => {
             headAfterInsert === 'drag-end' && endX !== 40 ? endpoint : anchor,
           );
           const ended = endAt(active, endX);
-          expect(ended.commit?.command).toMatchObject({
+          const editCommit = expectEditGestureCommit(ended.commit);
+          expect(editCommit.command).toMatchObject({
             type: 'insert-notes',
             notes: [{ start: noteStart, duration }],
           });
-          return ended.commit?.after;
+          return editCommit.after;
         },
       );
 
@@ -745,15 +747,17 @@ describe('C05 gesture', () => {
     ).toBe(100);
     expect(gestureHead(justBeyond.state)).toBe(102);
 
-    expect(click.commit?.command).toMatchObject({
+    expect(expectEditGestureCommit(click.commit).command).toMatchObject({
       type: 'insert-notes',
       notes: [{ duration: 80 }],
     });
-    expect(threshold.commit?.command).toMatchObject({
+    expect(expectEditGestureCommit(threshold.commit).command).toMatchObject({
       type: 'insert-notes',
       notes: [{ duration: 80 }],
     });
-    expect(backwardThreshold.commit?.command).toMatchObject({
+    expect(
+      expectEditGestureCommit(backwardThreshold.commit).command,
+    ).toMatchObject({
       type: 'insert-notes',
       notes: [{ start: 100, duration: 80 }],
     });
@@ -787,11 +791,12 @@ describe('C05 gesture', () => {
       duration: 12,
     });
     expect(gestureHead(returned.state)).toBe(112);
-    expect(ended.commit?.command).toMatchObject({
+    const endedCommit = expectEditGestureCommit(ended.commit);
+    expect(endedCommit.command).toMatchObject({
       type: 'insert-notes',
       notes: [{ start: 100, duration: 12 }],
     });
-    expect(ended.commit?.after.editHead).toBe(112);
+    expect(endedCommit.after.editHead).toBe(112);
   });
 
   test('keeps backward direction after returning inside the threshold', () => {
@@ -820,7 +825,7 @@ describe('C05 gesture', () => {
       start: 88,
       duration: 12,
     });
-    expect(ended.commit?.command).toMatchObject({
+    expect(expectEditGestureCommit(ended.commit).command).toMatchObject({
       type: 'insert-notes',
       notes: [{ start: 88, duration: 12 }],
     });
@@ -843,7 +848,7 @@ describe('C05 gesture', () => {
       start: 90,
       duration: 10,
     });
-    expect(ended.commit?.command).toMatchObject({
+    expect(expectEditGestureCommit(ended.commit).command).toMatchObject({
       type: 'insert-notes',
       notes: [{ start: 90, duration: 10 }],
     });
@@ -855,7 +860,7 @@ describe('C05 gesture', () => {
       begin(start({ anchor: required(makeTick(5)) })).state,
       -20,
     );
-    expect(clipped.commit?.command).toMatchObject({
+    expect(expectEditGestureCommit(clipped.commit).command).toMatchObject({
       type: 'insert-notes',
       notes: [{ start: 0, duration: 5 }],
     });
@@ -906,7 +911,9 @@ describe('C05 gesture', () => {
       deepFreeze({ type: 'end', pointerId: 7, point: { x: 40, y: 50 } }),
     );
     expect(zeroNegativeEnd.commit).toBeNull();
-    expect(zeroAtAnchorEnd.commit?.command).toMatchObject({
+    expect(
+      expectEditGestureCommit(zeroAtAnchorEnd.commit).command,
+    ).toMatchObject({
       type: 'insert-notes',
       notes: [{ start: 0, duration: 1 }],
     });
@@ -934,7 +941,7 @@ describe('C05 gesture', () => {
     });
     expect(right.commit).toBeNull();
     expect(left.commit).toBeNull();
-    expect(ended.commit?.command).toMatchObject({
+    expect(expectEditGestureCommit(ended.commit).command).toMatchObject({
       type: 'insert-notes',
       notes: [{ start: 90, duration: 10 }],
     });
@@ -957,12 +964,16 @@ describe('C05 gesture', () => {
       start: 100,
       duration: 10,
     });
-    expect(endAt(returned.state, 60).commit?.command).toMatchObject({
+    expect(
+      expectEditGestureCommit(endAt(returned.state, 60).commit).command,
+    ).toMatchObject({
       type: 'insert-notes',
       notes: [{ start: 100, duration: 10 }],
     });
     expect(
-      endAt(begin(start({ direction: 'forward' })).state, 40).commit?.command,
+      expectEditGestureCommit(
+        endAt(begin(start({ direction: 'forward' })).state, 40).commit,
+      ).command,
     ).toMatchObject({ type: 'insert-notes' });
   });
 
@@ -993,7 +1004,7 @@ describe('C05 gesture', () => {
         start: 240,
         duration: 240,
       });
-      expect(ended.commit?.command).toMatchObject({
+      expect(expectEditGestureCommit(ended.commit).command).toMatchObject({
         type: 'insert-notes',
         notes: [{ start: 240, duration: 240 }],
       });
@@ -1019,7 +1030,7 @@ describe('C05 gesture', () => {
       expect(gestureHead(state)).toBe(expectation?.head);
     }
     const ended = endAt(state, 350);
-    expect(ended.commit?.command).toMatchObject({
+    expect(expectEditGestureCommit(ended.commit).command).toMatchObject({
       type: 'insert-notes',
       notes: [{ start: 240, duration: 120 }],
     });
@@ -1040,7 +1051,7 @@ describe('C05 gesture', () => {
       start: 240,
       duration: 120,
     });
-    expect(clickCommit.commit?.command).toMatchObject({
+    expect(expectEditGestureCommit(clickCommit.commit).command).toMatchObject({
       type: 'insert-notes',
       notes: [{ start: 240, duration: 120 }],
     });
@@ -1059,14 +1070,18 @@ describe('C05 gesture', () => {
       start: 0,
       duration: 120,
     });
-    expect(endAt(returned.state, 30).commit?.command).toMatchObject({
+    expect(
+      expectEditGestureCommit(endAt(returned.state, 30).commit).command,
+    ).toMatchObject({
       type: 'insert-notes',
       notes: [{ start: 0, duration: 120 }],
     });
 
     const backward = begin(pianoRollStart(350));
     const farLeft = moveAt(backward.state, -50);
-    expect(endAt(farLeft.state, -50).commit?.command).toMatchObject({
+    expect(
+      expectEditGestureCommit(endAt(farLeft.state, -50).commit).command,
+    ).toMatchObject({
       type: 'insert-notes',
       notes: [{ start: 0, duration: 240 }],
     });

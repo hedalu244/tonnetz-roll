@@ -17,7 +17,7 @@ import {
   type GestureState,
 } from '../../src/application/interaction';
 import { createProject, deepFreeze } from '../fixtures/project';
-import { gestureOptions } from '../fixtures/gesture';
+import { expectEditGestureCommit, gestureOptions } from '../fixtures/gesture';
 
 function gesturePreview(state: GestureState) {
   return gesturePreviews(state)[0] ?? null;
@@ -194,8 +194,9 @@ describe('C05 gesture properties', () => {
             point: { x: dx, y: 0 },
           }),
         );
-        const command = ended.commit?.command;
-        if (command?.type !== 'insert-notes')
+        const commit = expectEditGestureCommit(ended.commit);
+        const command = commit.command;
+        if (command.type !== 'insert-notes')
           throw new Error('the gesture should produce one note');
         const note = command.notes[0];
         if (note === undefined) throw new Error('the note is missing');
@@ -238,8 +239,9 @@ describe('C05 gesture properties', () => {
               point: { x: deltaX, y: 0 },
             }),
           );
+          if (ended.commit?.kind !== 'edit') return;
           const commit = ended.commit;
-          if (commit?.command?.type !== 'insert-notes') return;
+          if (commit.command.type !== 'insert-notes') return;
           const note = commit.command.notes[0];
           if (note === undefined) throw new Error('the note is missing');
 
@@ -277,10 +279,12 @@ describe('C05 gesture properties', () => {
             moved.state,
             deepFreeze({ type: 'end', pointerId: 1, point }),
           );
-          if (ended.commit?.command?.type !== 'insert-notes')
+          if (
+            ended.commit?.kind !== 'edit' ||
+            ended.commit.command.type !== 'insert-notes'
+          )
             throw new Error('the drag should create one note');
           const command = ended.commit.command;
-          if (command === null) throw new Error('the drag command is missing');
           const note = command.notes[0];
           if (note === undefined) throw new Error('the note is missing');
 
@@ -347,7 +351,7 @@ describe('C05 gesture properties', () => {
             direction: direction > 0 ? 'forward' : 'backward',
             duration: 12,
           });
-          expect(ended.commit?.command).toMatchObject({
+          expect(expectEditGestureCommit(ended.commit).command).toMatchObject({
             type: 'insert-notes',
             notes: [{ duration: 12 }],
           });

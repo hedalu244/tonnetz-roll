@@ -18,6 +18,7 @@ import {
 } from '../../src/composition/defaults';
 import { gridMapWithDefaults as gridMap } from '../fixtures/timeline';
 import { deepFreeze } from '../fixtures/project';
+import { expectEditGestureCommit } from '../fixtures/gesture';
 
 const projection = Object.freeze({
   basisId: createDefaultProject().space.basis.id,
@@ -122,8 +123,9 @@ describe('C11 step input', () => {
     const pressed = apply(emptyStepInputState(), noteOn(60), inputContext);
     const released = apply(pressed.state, noteOff(60), inputContext);
 
-    expect(released.commit?.after.editHead).toBe(expectedHead);
-    expect(released.commit?.after.selection).toBe('affected');
+    const commit = expectEditGestureCommit(released.commit);
+    expect(commit.after.editHead).toBe(expectedHead);
+    expect(commit.after.selection).toBe('affected');
   });
 
   test('keeps a chord pending until every key is released and commits once', () => {
@@ -137,13 +139,14 @@ describe('C11 step input', () => {
     expect(second.audition?.type).toBe('start');
     expect(firstRelease.commit).toBeNull();
     expect(Object.isFrozen(firstRelease.audition)).toBe(true);
-    expect(finalRelease.commit?.command?.type).toBe('insert-notes');
-    if (finalRelease.commit?.command?.type !== 'insert-notes')
+    const commit = expectEditGestureCommit(finalRelease.commit);
+    expect(commit.command.type).toBe('insert-notes');
+    if (commit.command.type !== 'insert-notes')
       throw new Error('expected one insert-notes command');
-    expect(finalRelease.commit.command.notes).toHaveLength(2);
-    expect(
-      finalRelease.commit.command.notes.map(({ velocity }) => velocity),
-    ).toEqual([72, 111]);
+    expect(commit.command.notes).toHaveLength(2);
+    expect(commit.command.notes.map(({ velocity }) => velocity)).toEqual([
+      72, 111,
+    ]);
     expect(finalRelease.state.chord).toEqual([]);
   });
 
@@ -178,10 +181,11 @@ describe('C11 step input', () => {
 
     expect(repeated.state).toBe(first.state);
     expect(repeated.audition).toBeNull();
-    expect(released.commit?.command?.type).toBe('insert-notes');
-    if (released.commit?.command?.type !== 'insert-notes')
+    const commit = expectEditGestureCommit(released.commit);
+    expect(commit.command.type).toBe('insert-notes');
+    if (commit.command.type !== 'insert-notes')
       throw new Error('expected one insert-notes command');
-    expect(released.commit.command.notes).toHaveLength(1);
+    expect(commit.command.notes).toHaveLength(1);
   });
 
   test('separates identical pitches by channel while inserting one pitch', () => {
@@ -198,7 +202,9 @@ describe('C11 step input', () => {
     expect(second.state.held.size).toBe(2);
     expect(second.state.chord).toHaveLength(1);
     expect(firstRelease.commit).toBeNull();
-    expect(finalRelease.commit?.command?.type).toBe('insert-notes');
+    expect(expectEditGestureCommit(finalRelease.commit).command.type).toBe(
+      'insert-notes',
+    );
   });
 
   test('disconnection cuts audition and clears held notes without committing', () => {
@@ -222,7 +228,9 @@ describe('C11 step input', () => {
     const allReleased = apply(oneReleased.state, noteOff(67), inputContext);
 
     expect(oneReleased.commit).toBeNull();
-    expect(allReleased.commit?.after.editHead).toBe(480);
+    expect(expectEditGestureCommit(allReleased.commit).after.editHead).toBe(
+      480,
+    );
     expect(allReleased.state.held.size).toBe(0);
   });
 

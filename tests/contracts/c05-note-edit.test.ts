@@ -26,7 +26,7 @@ import {
   DEFAULT_TONNETZ_HORIZONTAL,
 } from '../../src/composition/defaults';
 import { deepFreeze } from '../fixtures/project';
-import { gestureOptions } from '../fixtures/gesture';
+import { expectEditGestureCommit, gestureOptions } from '../fixtures/gesture';
 
 const project = deepFreeze(createDefaultProject());
 const trackId = project.tracks[0]!.id;
@@ -263,15 +263,17 @@ describe('C05 note edit', () => {
       }),
     );
     expect(
-      reduceGesture(
-        copiedAgain.state,
-        deepFreeze({
-          type: 'end',
-          pointerId: 7,
-          point: { x: 20, y: 20 },
-          options: gestureOptions({ duplicate: true }),
-        }),
-      ).commit?.command,
+      expectEditGestureCommit(
+        reduceGesture(
+          copiedAgain.state,
+          deepFreeze({
+            type: 'end',
+            pointerId: 7,
+            point: { x: 20, y: 20 },
+            options: gestureOptions({ duplicate: true }),
+          }),
+        ).commit,
+      ).command,
     ).toMatchObject({
       type: 'insert-notes',
       notes: [{ id: 'copy', start: 130 }],
@@ -315,7 +317,7 @@ describe('C05 note edit', () => {
       moveStart({ clickSelection: [required(makeNoteId('source'))] }),
     );
     expect(end(selecting.state, 10, 20).commit).toEqual({
-      command: null,
+      kind: 'selection',
       after: { selection: ['source'] },
     });
   });
@@ -361,7 +363,7 @@ describe('C05 note edit', () => {
       20,
       gestureOptions({ duplicate: true }),
     );
-    expect(copied.commit?.command).toMatchObject({
+    expect(expectEditGestureCommit(copied.commit).command).toMatchObject({
       type: 'insert-notes',
       notes: [{ id: 'copy', start: 140 }],
     });
@@ -377,7 +379,9 @@ describe('C05 note edit', () => {
       20,
       gestureOptions(),
     );
-    expect(movedAgain.commit?.command).toMatchObject({ type: 'replace-notes' });
+    expect(expectEditGestureCommit(movedAgain.commit).command).toMatchObject({
+      type: 'replace-notes',
+    });
   });
 
   test('does not commit a threshold-crossing drag that snaps back to the original values', () => {
@@ -550,7 +554,9 @@ describe('C05 note edit', () => {
     const toRight = active(move(atPivot, -120, 0).state);
     expect(toRight.results[0]).toMatchObject({ start: 240, duration: 120 });
     expect(gestureHead(toRight)).toBe(360);
-    expect(end(toRight, -120, 0).commit?.after.editHead).toBe(360);
+    expect(
+      expectEditGestureCommit(end(toRight, -120, 0).commit).after.editHead,
+    ).toBe(360);
 
     const atZero = note('reverse-zero', 60, 60, 120);
     const zeroResult = active(
@@ -756,7 +762,8 @@ describe('C05 note edit', () => {
       expect(gestureHead(begun.state)).toBeNull();
       const moved = move(begun.state, 30, 20);
       expect(gestureHead(moved.state)).toBe(expected);
-      expect(end(moved.state, 30, 20).commit?.after.editHead).toBe(expected);
+      const commit = expectEditGestureCommit(end(moved.state, 30, 20).commit);
+      expect(commit.after.editHead).toBe(expected);
     }
   });
 
@@ -778,7 +785,7 @@ describe('C05 note edit', () => {
     expect(gestureHead(moved)).toBe(0 as Tick);
 
     const same = end(move(begin(moveStart()).state, 30, 20).state, 30, 20);
-    expect(same.commit?.after.editHead).toBe(140);
+    expect(expectEditGestureCommit(same.commit).after.editHead).toBe(140);
   });
 
   test('starts audition at the grabbed pitch, switches on semitone changes, then finishes or cuts', () => {

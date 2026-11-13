@@ -172,7 +172,7 @@ function commitFor(
     editHead:
       context.headAfterInsert === 'drag-start' ? context.anchor : dragEnd,
   });
-  return Object.freeze({ command, after });
+  return Object.freeze({ kind: 'edit', command, after });
 }
 
 export function beginNoteInput(context: NoteInputStart): GestureTransition {

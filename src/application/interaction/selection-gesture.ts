@@ -249,7 +249,7 @@ export function reduceMarquee(
     next.rect === null
       ? null
       : Object.freeze({
-          command: null,
+          kind: 'selection',
           after: Object.freeze({ selection: next.selection }),
         }),
   );
@@ -291,7 +291,7 @@ export function reduceTimeRange(
     next.rect === null
       ? null
       : Object.freeze({
-          command: null,
+          kind: 'selection',
           after: Object.freeze({ selection: next.selection }),
         }),
   );

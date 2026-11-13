@@ -5,7 +5,7 @@ import type {
   Notice,
   StepInputState,
 } from '../application/interaction';
-import type { Note, Project, TrackId } from '../core/model';
+import type { Project } from '../core/model';
 import type { TimeAxis } from '../core/geometry';
 import type {
   AppConfig,
@@ -93,9 +93,6 @@ export type ActiveHeadScrub = Readonly<{
 export type EditorRuntimeState = {
   gesture: GestureState;
   headScrub: ActiveHeadScrub | null;
-  clipboard: readonly Note[];
-  pendingPasteUnlock: readonly TrackId[] | null;
-  pendingPasteNotes: readonly Note[] | null;
   stepInput: StepInputState;
   inputMemory: InputMemory;
   midiDevices: readonly MidiDeviceInfo[];

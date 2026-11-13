@@ -71,6 +71,7 @@ function velocityEditCommit(
   )
     return null;
   return Object.freeze({
+    kind: 'edit',
     command: Object.freeze({
       type: 'replace-notes',
       notes: state.results,
@@ -125,6 +126,7 @@ function velocityCurveCommit(
   }
   if (notes.length === 0) return null;
   return Object.freeze({
+    kind: 'edit',
     command: Object.freeze({
       type: 'replace-notes',
       notes: Object.freeze(notes),

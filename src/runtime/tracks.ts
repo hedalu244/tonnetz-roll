@@ -5,6 +5,7 @@ import {
 } from '../application/editor';
 import type { TrackView } from '../application/editor';
 import type { EditorIntent } from '../application/interaction';
+import type { ShortcutCommand } from '../application/config';
 import {
   makeTrackId,
   makeOklchColor,
@@ -29,7 +30,7 @@ export function createTracks(
   trackOf(id: TrackId): Track | undefined;
   updateTrackViews(update: (views: Record<TrackId, TrackView>) => void): void;
   handleIntent(intent: EditorIntent): boolean;
-  handleShortcut(command: string): boolean;
+  handleShortcut(command: ShortcutCommand): boolean;
 }> {
   function trackOf(id: TrackId): Track | undefined {
     return context.editor.project.tracks.find((track) => track.id === id);
@@ -80,12 +81,7 @@ export function createTracks(
     changes: Partial<TrackView>,
   ): void {
     const track = trackOf(trackId);
-    if (
-      track === undefined ||
-      isPercussionTrack(track) ||
-      context.isGestureActive()
-    )
-      return;
+    if (track === undefined || isPercussionTrack(track)) return;
     const current = trackViewOf(context.editor.session, trackId);
     const next = {
       ...current,
@@ -393,7 +389,7 @@ export function createTracks(
     }
   }
 
-  function handleShortcut(command: string): boolean {
+  function handleShortcut(command: ShortcutCommand): boolean {
     if (command === 'toggle-edit-track-mute') {
       const trackId = context.editor.session.editTrackId;
       updateTrackView(trackId, {

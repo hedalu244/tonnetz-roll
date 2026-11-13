@@ -153,6 +153,7 @@ function commitChord(
     context.headAfterInsert === 'drag-start' ? context.head : end.value;
   return {
     commit: Object.freeze({
+      kind: 'edit',
       command: Object.freeze({
         type: 'insert-notes',
         notes: Object.freeze(notes),

@@ -16,7 +16,11 @@ import {
   type LoopRangeStart,
 } from '../../src/application/interaction';
 import { createProject, deepFreeze } from '../fixtures/project';
-import { gestureOptions } from '../fixtures/gesture';
+import {
+  expectLoopRangeGestureCommit,
+  expectSelectionGestureCommit,
+  gestureOptions,
+} from '../fixtures/gesture';
 import type { GestureOptions } from '../../src/application/config';
 
 function required<T>(result: { ok: true; value: T } | { ok: false }): T {
@@ -165,8 +169,10 @@ describe('C05 marquee gesture', () => {
     expect(gestureHead(moved.state)).toBeNull();
 
     const committed = end(begun.state, { x: 90, y: 80 });
-    expect(committed.commit?.command).toBeNull();
-    expect(committed.commit?.after.selection).toEqual([ids.first, ids.second]);
+    expect(committed.commit?.kind).toBe('selection');
+    expect(
+      expectSelectionGestureCommit(committed.commit).after.selection,
+    ).toEqual([ids.first, ids.second]);
     expect(gestureHead(committed.state)).toBeNull();
 
     const canceled = reduceGesture(moved.state, {
@@ -220,11 +226,14 @@ describe('C05 marquee gesture', () => {
     expect(gestureHead(moved.state)).toBeNull();
 
     const committed = end(begun.state, { x: 73, y: 10 });
-    expect(committed.commit?.loopRange).toEqual({
+    expect(expectLoopRangeGestureCommit(committed.commit).loopRange).toEqual({
       start: tick(240),
       end: tick(720),
     });
-    expect(end(begun.state, { x: 20, y: 10 }).commit?.loopRange).toBeNull();
+    expect(
+      expectLoopRangeGestureCommit(end(begun.state, { x: 20, y: 10 }).commit)
+        .loopRange,
+    ).toBeNull();
 
     const canceled = reduceGesture(moved.state, {
       type: 'cancel',
@@ -328,7 +337,9 @@ describe('C05 marquee gesture', () => {
     const marqueeCollapsed = move(marqueeMoved.state, { x: 40, y: 10 });
     expect(gestureSelection(marqueeCollapsed.state)).toEqual(baseSelection);
     const marqueeEnd = end(marqueeCollapsed.state, { x: 40, y: 10 });
-    expect(marqueeEnd.commit?.after.selection).toEqual(baseSelection);
+    expect(
+      expectSelectionGestureCommit(marqueeEnd.commit).after.selection,
+    ).toEqual(baseSelection);
 
     const timeRangeStart: TimeRangeStart = deepFreeze({
       kind: 'time-range',
@@ -348,7 +359,9 @@ describe('C05 marquee gesture', () => {
     const timeCollapsed = move(timeMoved.state, { x: 20, y: 20 });
     expect(gestureSelection(timeCollapsed.state)).toEqual(baseSelection);
     const timeEnd = end(timeCollapsed.state, { x: 20, y: 20 });
-    expect(timeEnd.commit?.after.selection).toEqual(baseSelection);
+    expect(
+      expectSelectionGestureCommit(timeEnd.commit).after.selection,
+    ).toEqual(baseSelection);
   });
 
   test('replaces, adds, and toggles selection using button and current modifiers', () => {
@@ -417,8 +430,11 @@ describe('C05 marquee gesture', () => {
       { x: 60, y: 60 },
       gestureOptions({ selectionOperation: 'add' }),
     );
-    expect(ended.commit?.command).toBeNull();
-    expect(ended.commit?.after.selection).toEqual([ids.first, ids.second]);
+    expect(ended.commit?.kind).toBe('selection');
+    expect(expectSelectionGestureCommit(ended.commit).after.selection).toEqual([
+      ids.first,
+      ids.second,
+    ]);
   });
 
   test('applies remove and toggle against the start selection on every update', () => {
@@ -455,8 +471,8 @@ describe('C05 marquee gesture', () => {
     });
     const ended = end(started.state, { x: 150, y: 150 });
 
-    expect(ended.commit?.command).toBeNull();
-    expect(ended.commit?.after.selection).toEqual([
+    expect(ended.commit?.kind).toBe('selection');
+    expect(expectSelectionGestureCommit(ended.commit).after.selection).toEqual([
       ids.first,
       ids.second,
       ids.edge,
@@ -473,7 +489,7 @@ describe('C05 marquee gesture', () => {
 
     const ended = end(moved.state, { x: 35, y: 35 });
     const repeated = end(ended.state, { x: 90, y: 90 });
-    expect(ended.commit?.command).toBeNull();
+    expect(ended.commit?.kind).toBe('selection');
     expect(repeated.commit).toBeNull();
 
     const cancelled = reduceGesture(moved.state, {

@@ -53,6 +53,7 @@ import { pitchToMidi } from '../core/pitch';
 import type { MidiDeviceInfo } from '../ports';
 import { createAudition } from './audition';
 import { createAutosave } from './autosave';
+import { createClipboard } from './clipboard';
 import type {
   ActiveHeadScrub,
   EditorInitialState,
@@ -105,9 +106,6 @@ export function createEditor(
   let disposed = false;
   let followSuspension: FollowResumeRule | null = null;
   let followSuspendedDuringDispatch = false;
-  let clipboard: readonly Note[] = Object.freeze([]);
-  let pendingPasteUnlock: readonly TrackId[] | null = null;
-  let pendingPasteNotes: readonly Note[] | null = null;
   let contextMenu: AppSnapshot['contextMenu'] = null;
   let stepInput: StepInputState = emptyStepInputState();
   const inputMemory = createInputMemory();
@@ -132,24 +130,6 @@ export function createEditor(
     },
     set headScrub(value: ActiveHeadScrub | null) {
       headScrub = value;
-    },
-    get clipboard() {
-      return clipboard;
-    },
-    set clipboard(value: readonly Note[]) {
-      clipboard = value;
-    },
-    get pendingPasteUnlock() {
-      return pendingPasteUnlock;
-    },
-    set pendingPasteUnlock(value: readonly TrackId[] | null) {
-      pendingPasteUnlock = value;
-    },
-    get pendingPasteNotes() {
-      return pendingPasteNotes;
-    },
-    set pendingPasteNotes(value: readonly Note[] | null) {
-      pendingPasteNotes = value;
     },
     get stepInput() {
       return stepInput;
@@ -269,6 +249,10 @@ export function createEditor(
       if (gesture.status === 'active')
         applyGestureInput({ type: 'cancel', reason: 'escape' });
     },
+  });
+  const clipboardActions = createClipboard(context, {
+    noteCommands,
+    tracks,
   });
   const pointerActions = createPointer(context, {
     head: headActions,
@@ -419,6 +403,7 @@ export function createEditor(
     const hasScaleChange = editor.project.scaleMap.some(
       (point) => point.at <= editor.session.editHead,
     );
+    const pendingPasteUnlock = clipboardActions.pendingPasteUnlock();
     return Object.freeze({
       editor,
       scene: makeScene(),
@@ -447,7 +432,7 @@ export function createEditor(
       pendingRecovery: context.recoveredRecord?.fileName ?? null,
       dirty: editor.project !== context.savedProject,
       fileName: context.fileName,
-      canPaste: clipboard.length > 0,
+      canPaste: clipboardActions.canPaste(),
       pendingPasteUnlock:
         pendingPasteUnlock === null
           ? null
@@ -534,8 +519,8 @@ export function createEditor(
       previousProjectFile.savedProject === currentProjectFile.savedProject &&
       previousProjectFile.fileName === currentProjectFile.fileName &&
       previousProjectFile.loading === currentProjectFile.loading &&
-      previousClipboard === clipboard &&
-      previousPendingPasteUnlock === pendingPasteUnlock &&
+      previousClipboard === clipboardActions.clipboardNotes() &&
+      previousPendingPasteUnlock === clipboardActions.pendingPasteUnlock() &&
       previousMidiDeviceId === midiDeviceId &&
       previousMidiDevices === midiDevices
     ) {
@@ -754,6 +739,7 @@ export function createEditor(
       if (command === 'cancel') pointerActions.clearPress();
       return;
     }
+    if (clipboardActions.handleShortcut(intent)) return;
     if (command === 'cancel') pointerActions.clearPress();
 
     switch (command) {
@@ -832,8 +818,8 @@ export function createEditor(
       const previousPlayback = playback.comparisonState();
       const previousFollowSuspension = followSuspension;
       const previousProjectFile = projectFile.comparisonState();
-      const previousClipboard = clipboard;
-      const previousPendingPasteUnlock = pendingPasteUnlock;
+      const previousClipboard = clipboardActions.clipboardNotes();
+      const previousPendingPasteUnlock = clipboardActions.pendingPasteUnlock();
       const previousMidiDeviceId = midiDeviceId;
       const previousMidiDevices = midiDevices;
 
@@ -952,7 +938,7 @@ export function createEditor(
         case 'set-paste-to-source-track':
         case 'confirm-paste-unlock':
         case 'cancel-paste-unlock':
-          noteCommands.handleIntent(intent);
+          clipboardActions.handleIntent(intent);
           break;
         case 'set-edit-track':
         case 'add-track':

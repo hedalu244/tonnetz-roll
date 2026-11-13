@@ -376,7 +376,7 @@ function commitNoteEdit(state: NoteEditGestureState): GestureCommit | null {
     return state.context.clickSelection === null
       ? null
       : Object.freeze({
-          command: null,
+          kind: 'selection',
           after: Object.freeze({ selection: state.context.clickSelection }),
         });
   }
@@ -390,6 +390,7 @@ function commitNoteEdit(state: NoteEditGestureState): GestureCommit | null {
       return id === undefined ? note : Object.freeze({ ...note, id });
     });
     return Object.freeze({
+      kind: 'edit',
       command: Object.freeze({
         type: 'insert-notes',
         notes: Object.freeze(notes),
@@ -398,6 +399,7 @@ function commitNoteEdit(state: NoteEditGestureState): GestureCommit | null {
     });
   }
   return Object.freeze({
+    kind: 'edit',
     command: Object.freeze({ type: 'replace-notes', notes: state.results }),
     after: Object.freeze({
       selection: Object.freeze(
@@ -548,7 +550,7 @@ export function noteEditGestureCommit(
 ): GestureCommit | null {
   if (!state.dragged) return null;
   const commit = commitNoteEdit(state);
-  return commit?.command === null ? null : commit;
+  return commit?.kind === 'selection' ? null : commit;
 }
 
 export function noteEditEndCommit(

@@ -267,10 +267,10 @@ export function createPointerGesture(
     previous: GestureState,
     startedWithMouse: MousePreferences | null,
   ): void {
-    if ('loopRange' in commit) {
+    if (commit.kind === 'loop-range') {
       if (commit.loopRange === null) context.updateSession({ loop: null });
       else context.updateSession({ loop: commit.loopRange, loopEnabled: true });
-    } else if (commit.command === null) {
+    } else if (commit.kind === 'selection') {
       const selection = commit.after.selection;
       if (
         selection !== undefined &&

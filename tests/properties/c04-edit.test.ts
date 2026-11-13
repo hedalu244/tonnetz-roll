@@ -23,6 +23,7 @@ import {
 } from '../../src/application/editor';
 import type { EditCommand } from '../../src/core/edit';
 import { createProject, deepFreeze } from '../fixtures/project';
+import { expectEditGestureCommit } from '../fixtures/gesture';
 
 function id(value: string): NoteId {
   const result = makeNoteId(value);
@@ -181,7 +182,7 @@ describe('C04 edit properties', () => {
           expect(moved).toBeNull();
           return;
         }
-        if (moved?.command?.type !== 'replace-notes')
+        if (moved?.kind !== 'edit' || moved.command.type !== 'replace-notes')
           throw new Error('transposed note was not produced');
         const reverseOffset = pitchOffset(
           project.space,
@@ -203,7 +204,7 @@ describe('C04 edit properties', () => {
           reverseOffset.value,
           context,
         );
-        expect(restored?.command).toMatchObject({
+        expect(expectEditGestureCommit(restored).command).toMatchObject({
           type: 'replace-notes',
           notes: [note],
         });

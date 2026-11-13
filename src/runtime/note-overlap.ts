@@ -197,7 +197,7 @@ export function gestureOverlapPreviews(
     return result();
 
   const mainCommit = gestureNoteCommit(gesture);
-  if (mainCommit === null || mainCommit.command === null) return result();
+  if (mainCommit === null || mainCommit.kind !== 'edit') return result();
 
   const preparation = prepareNoteOverlap(project, mainCommit.command, policy);
   if (!preparation.ok || preparation.value.plan.kind === 'none')

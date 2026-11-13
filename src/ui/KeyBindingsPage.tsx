@@ -1,7 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import type { KeyboardEvent as ReactKeyboardEvent, RefObject } from 'react';
 import type { KeyChord, Keymap, ShortcutCommand } from '../application/config';
-import { normalizeKeyChord, sameKeyChord } from '../application/config';
+import {
+  normalizeKeyChord,
+  sameKeyChord,
+  SHORTCUT_COMMAND_IDS,
+} from '../application/config';
 import type { EditorIntent } from '../application/interaction';
 import { RestoreConfirmDialog } from './RestoreConfirmDialog';
 import { mayRestoreChildFocus } from './dialogFocus';
@@ -49,7 +53,7 @@ type Operation =
 type InputReturn =
   | Readonly<{ type: 'add'; command: ShortcutCommand }>
   | Readonly<{ type: 'replace'; command: ShortcutCommand; index: number }>;
-const commands = Object.keys(SHORTCUT_COMMANDS) as ShortcutCommand[];
+const commands = SHORTCUT_COMMAND_IDS;
 const keyLabel = (chord: KeyChord) => keyComboLabel(chord, chord.key);
 const isAssignment = (operation: Operation): operation is Assignment =>
   operation?.type === 'add' || operation?.type === 'replace';

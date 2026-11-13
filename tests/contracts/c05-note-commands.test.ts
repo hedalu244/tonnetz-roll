@@ -4,8 +4,10 @@ import {
   changeNoteVelocity,
   joinNotes,
   moveNotesToTrack,
+  notesCrossingHead,
   pasteNotes,
   quantizeNotes,
+  resolvePasteDestinations,
   resizeNoteEnds,
   splitNotesAt,
   shiftNotes,
@@ -20,7 +22,7 @@ import {
   makeTick,
   makeVelocity,
 } from '../../src/core/model';
-import type { Note, Project, Tick, TrackId } from '../../src/core/model';
+import type { Note, Project, Tick, Track, TrackId } from '../../src/core/model';
 import { pitchFromMidi } from '../../src/core/pitch';
 import { gridMapWithDefaults as gridMap } from '../fixtures/timeline';
 import {
@@ -29,6 +31,7 @@ import {
   DEFAULT_TONNETZ_HORIZONTAL,
 } from '../../src/composition/defaults';
 import { deepFreeze } from '../fixtures/project';
+import { expectEditGestureCommit } from '../fixtures/gesture';
 
 const baseProject = createDefaultProject();
 const secondTrack = Object.freeze({
@@ -39,9 +42,14 @@ const secondTrack = Object.freeze({
   color: null,
   passthrough: [],
 });
+const percussionTrack: Track = Object.freeze({
+  ...secondTrack,
+  id: 'percussion-track' as TrackId,
+  midiChannel: 9,
+});
 const project: Project = deepFreeze({
   ...baseProject,
-  tracks: [...baseProject.tracks, secondTrack],
+  tracks: [...baseProject.tracks, secondTrack, percussionTrack],
   notes: [],
 });
 const projection = deepFreeze({
@@ -106,11 +114,11 @@ describe('C05 note commands', () => {
     const source = deepFreeze([note('swing-note', 60, 300, 240)]);
     const result = quantizeNotes(source, context('drag-end', 1, 'swing', 0.5));
 
-    expect(result?.command).toMatchObject({
+    expect(expectEditGestureCommit(result).command).toMatchObject({
       type: 'replace-notes',
       notes: [{ start: 360, duration: 240 }],
     });
-    expect(result?.after).toEqual({
+    expect(expectEditGestureCommit(result).after).toEqual({
       selection: ['swing-note'],
       editHead: 600,
     });
@@ -133,7 +141,7 @@ describe('C05 note commands', () => {
       ]),
     );
 
-    expect(result?.command).toMatchObject({
+    expect(expectEditGestureCommit(result).command).toMatchObject({
       type: 'compound',
       commands: [
         { type: 'replace-notes', notes: [{ id: crossing.id, duration: 240 }] },
@@ -143,10 +151,46 @@ describe('C05 note commands', () => {
         },
       ],
     });
-    expect(result?.after).toEqual({
+    expect(expectEditGestureCommit(result).after).toEqual({
       selection: ['crossing-head', 'split-right'],
     });
     expect(splitNotesAt([before, after], 480 as Tick, [])).toBeNull();
+  });
+
+  test('selects only notes strictly crossing the head', () => {
+    const startsAtHead = note('starts-at-head', 60, 480, 120);
+    const endsAtHead = note('ends-at-head', 60, 240, 240);
+    const crossing = note('crosses-head', 60, 360, 240);
+
+    expect(
+      notesCrossingHead(
+        deepFreeze([startsAtHead, endsAtHead, crossing]),
+        480 as Tick,
+      ),
+    ).toEqual([crossing]);
+  });
+
+  test('routes paste destinations for source, missing, and percussion tracks', () => {
+    const melodic = note('route-melodic', 60, 0, 120);
+    const deleted = deepFreeze({
+      ...note('route-deleted', 64, 0, 120),
+      trackId: 'deleted-track' as TrackId,
+    });
+    const percussion = note('route-percussion', 36, 0, 120, percussionTrack.id);
+    const notes = deepFreeze([melodic, deleted, percussion]);
+
+    expect(
+      resolvePasteDestinations(notes, project.tracks, secondTrack.id, false),
+    ).toEqual({
+      trackIds: [secondTrack.id, secondTrack.id, secondTrack.id],
+      missingSource: false,
+    });
+    expect(
+      resolvePasteDestinations(notes, project.tracks, secondTrack.id, true),
+    ).toEqual({
+      trackIds: [melodic.trackId, secondTrack.id, secondTrack.id],
+      missingSource: true,
+    });
   });
 
   test('places the drag-end head at the joined note end', () => {
@@ -157,7 +201,7 @@ describe('C05 note commands', () => {
       context('drag-end'),
     );
 
-    expect(result?.after.editHead).toBe(480);
+    expect(expectEditGestureCommit(result).after.editHead).toBe(480);
   });
 
   test('joins adjacent and overlapping same-pitch notes while preserving first-note data', () => {
@@ -195,7 +239,7 @@ describe('C05 note commands', () => {
       context('drag-end'),
     );
 
-    expect(result?.command).toMatchObject({
+    expect(expectEditGestureCommit(result).command).toMatchObject({
       type: 'compound',
       commands: [
         {
@@ -216,13 +260,13 @@ describe('C05 note commands', () => {
         },
       ],
     });
-    expect(result?.after.selection).toEqual([
+    expect(expectEditGestureCommit(result).after.selection).toEqual([
       first.id,
       gap.id,
       otherTrack.id,
       otherPitch.id,
     ]);
-    expect(result?.after.editHead).toBe(530);
+    expect(expectEditGestureCommit(result).after.editHead).toBe(530);
     expect(joinNotes([target(first, 60)], context())).toBeNull();
   });
 
@@ -230,11 +274,13 @@ describe('C05 note commands', () => {
     const source = deepFreeze([note('move-track', 64, 240, 360)]);
     const result = moveNotesToTrack(source, secondTrack.id);
 
-    expect(result?.command).toMatchObject({
+    expect(expectEditGestureCommit(result).command).toMatchObject({
       type: 'replace-notes',
       notes: [{ ...source[0], trackId: secondTrack.id }],
     });
-    expect(result?.after).toEqual({ selection: ['move-track'] });
+    expect(expectEditGestureCommit(result).after).toEqual({
+      selection: ['move-track'],
+    });
     expect(
       moveNotesToTrack(
         [note('already-there', 64, 0, 120, secondTrack.id)],
@@ -263,13 +309,15 @@ describe('C05 note commands', () => {
       context('drag-end'),
     );
 
-    expect(startResult?.command).toMatchObject({ type: 'replace-notes' });
-    expect(startResult?.after).toEqual({
+    const startCommit = expectEditGestureCommit(startResult);
+    const endCommit = expectEditGestureCommit(endResult);
+    expect(startCommit.command).toMatchObject({ type: 'replace-notes' });
+    expect(startCommit.after).toEqual({
       selection: ['first', 'second'],
       editHead: 240,
     });
-    expect(endResult?.after.editHead).toBe(600);
-    const changed = startResult?.command;
+    expect(endCommit.after.editHead).toBe(600);
+    const changed = startCommit.command;
     if (changed?.type !== 'replace-notes') throw new Error('expected replace');
     const reversed = transposeNotes(
       deepFreeze([
@@ -280,7 +328,7 @@ describe('C05 note commands', () => {
       { u: -1, v: 0 },
       context(),
     );
-    if (reversed?.command?.type !== 'replace-notes')
+    if (reversed?.kind !== 'edit' || reversed.command.type !== 'replace-notes')
       throw new Error('expected reverse replace');
     expect(reversed.command.notes).toEqual([first, second]);
     expect(targets).toEqual(original);
@@ -306,9 +354,9 @@ describe('C05 note commands', () => {
       1,
       context('drag-end'),
     );
-    if (moved?.command?.type !== 'replace-notes')
+    if (moved?.kind !== 'edit' || moved.command.type !== 'replace-notes')
       throw new Error('expected shifted notes');
-    if (movedEnd?.command?.type !== 'replace-notes')
+    if (movedEnd?.kind !== 'edit' || movedEnd.command.type !== 'replace-notes')
       throw new Error('expected forward shifted notes');
     expect(moved.command.notes.map(({ start }) => start)).toEqual([260, 500]);
     expect(moved.after.editHead).toBe(260);
@@ -331,7 +379,7 @@ describe('C05 note commands', () => {
       -1,
       context('drag-end', 240),
     );
-    if (resized?.command?.type !== 'replace-notes')
+    if (resized?.kind !== 'edit' || resized.command.type !== 'replace-notes')
       throw new Error('expected resized notes');
     expect(resized.command.notes.map(({ duration }) => duration)).toEqual([
       240, 240, 360,
@@ -341,7 +389,7 @@ describe('C05 note commands', () => {
       1,
       context('drag-start', 1, 'triplet'),
     );
-    if (triplet?.command?.type !== 'replace-notes')
+    if (triplet?.kind !== 'edit' || triplet.command.type !== 'replace-notes')
       throw new Error('expected triplet resize');
     expect(triplet.command.notes[0]?.duration).toBe(480);
     expect(triplet.after.editHead).toBe(80);
@@ -366,9 +414,15 @@ describe('C05 note commands', () => {
       ]),
       context('drag-start'),
     );
-    if (duplicated?.command?.type !== 'insert-notes')
+    if (
+      duplicated?.kind !== 'edit' ||
+      duplicated.command.type !== 'insert-notes'
+    )
       throw new Error('expected inserted notes');
-    if (duplicatedStart?.command?.type !== 'insert-notes')
+    if (
+      duplicatedStart?.kind !== 'edit' ||
+      duplicatedStart.command.type !== 'insert-notes'
+    )
       throw new Error('expected duplicate with start head');
     expect(duplicated.command.notes.map(({ start }) => start)).toEqual([
       480, 580,
@@ -408,9 +462,12 @@ describe('C05 note commands', () => {
       () => secondTrack.id,
       context('drag-start'),
     );
-    if (pasted?.command?.type !== 'insert-notes')
+    if (pasted?.kind !== 'edit' || pasted.command.type !== 'insert-notes')
       throw new Error('expected pasted notes');
-    if (pastedStart?.command?.type !== 'insert-notes')
+    if (
+      pastedStart?.kind !== 'edit' ||
+      pastedStart.command.type !== 'insert-notes'
+    )
       throw new Error('expected paste with start head');
     expect(pasted.command.notes.map(({ start }) => start)).toEqual([
       1000, 1120,
@@ -443,17 +500,21 @@ describe('C05 note commands', () => {
     const before = structuredClone(source);
     const raised = changeNoteVelocity(source, 10);
 
-    if (raised?.command?.type !== 'replace-notes')
+    if (raised?.kind !== 'edit' || raised.command.type !== 'replace-notes')
       throw new Error('expected velocity replacement');
     expect(raised.command.notes.map(({ velocity }) => velocity)).toEqual([
       58, 73,
     ]);
     expect(raised.after).toEqual({ selection: ['first', 'second'] });
-    expect(changeNoteVelocity([first], -100)?.command).toMatchObject({
+    expect(
+      expectEditGestureCommit(changeNoteVelocity([first], -100)).command,
+    ).toMatchObject({
       type: 'replace-notes',
       notes: [{ velocity: 1 }],
     });
-    expect(changeNoteVelocity([second], 100)?.command).toMatchObject({
+    expect(
+      expectEditGestureCommit(changeNoteVelocity([second], 100)).command,
+    ).toMatchObject({
       type: 'replace-notes',
       notes: [{ velocity: 127 }],
     });

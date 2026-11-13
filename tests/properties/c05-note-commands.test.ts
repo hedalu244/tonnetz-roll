@@ -92,7 +92,7 @@ describe('C05 note command properties', () => {
             required(makeTick(start + offset)),
             deepFreeze([splitId]),
           );
-          if (split?.command === null || split === null) return false;
+          if (split === null || split.kind !== 'edit') return false;
           const inserted = applyEdit(
             project,
             deepFreeze({ type: 'insert-notes', notes: [original] }),
@@ -107,7 +107,7 @@ describe('C05 note command properties', () => {
             deepFreeze(pieces.map((note) => ({ note, midi: midi.value }))),
             context(),
           );
-          if (joined?.command === null || joined === null) return false;
+          if (joined === null || joined.kind !== 'edit') return false;
           const restored = applyEdit(divided.value.project, joined.command);
           if (!restored.ok) return false;
           const result = restored.value.project.notes.find(

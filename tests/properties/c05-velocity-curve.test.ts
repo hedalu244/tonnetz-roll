@@ -147,7 +147,8 @@ describe('C05 velocity curve properties', () => {
             }),
           );
           const committed =
-            ended.commit?.command?.type === 'replace-notes'
+            ended.commit?.kind === 'edit' &&
+            ended.commit.command.type === 'replace-notes'
               ? ended.commit.command.notes.map(({ id }) => id).sort()
               : [];
           expect(committed).toEqual(expected);

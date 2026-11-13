@@ -25,6 +25,7 @@ import {
   DEFAULT_MIDI_REFERENCE,
 } from '../../src/composition/defaults';
 import { deepFreeze } from '../fixtures/project';
+import { expectEditGestureCommit } from '../fixtures/gesture';
 import { gestureOptions } from '../fixtures/gesture';
 
 const project = createDefaultProject();
@@ -233,14 +234,15 @@ describe('C05 velocity curve gesture', () => {
     expect(gestureHead(begun.state)).toBeNull();
     const ended = point(begun.state, 7, { x: 100, y: 27 }, 'end');
 
-    expect(ended.commit?.command).toMatchObject({
+    const commit = expectEditGestureCommit(ended.commit);
+    expect(commit.command).toMatchObject({
       type: 'replace-notes',
       notes: [
         { id: 'ten', velocity: 20 },
         { id: 'twenty', velocity: 30 },
       ],
     });
-    expect(ended.commit?.after).toEqual({});
+    expect(commit.after).toEqual({});
     expect(gestureHead(ended.state)).toBeNull();
     expect(ended.audition).toBeNull();
   });
@@ -278,7 +280,7 @@ describe('C05 velocity curve gesture', () => {
       y: 127,
     });
     const result = point(begin(mixed).state, 7, { x: 20, y: 107 }, 'end');
-    expect(result.commit?.command).toMatchObject({
+    expect(expectEditGestureCommit(result.commit).command).toMatchObject({
       type: 'replace-notes',
       notes: [{ id: 'changed', velocity: 30 }],
     });

@@ -2,6 +2,7 @@ import { clampViewport, pageViewportToHead } from '../application/editor';
 import { reduceHeadScrub } from '../application/interaction';
 import type { HeadScrubState } from '../application/interaction';
 import type { EditorScene } from '../application/scene';
+import type { ShortcutCommand } from '../application/config';
 import { makeTick } from '../core/model';
 import type { Tick } from '../core/model';
 import { xToTick } from '../core/geometry';
@@ -181,7 +182,7 @@ export function createHead(
     );
   }
 
-  function handleShortcut(command: string): boolean {
+  function handleShortcut(command: ShortcutCommand): boolean {
     if (command === 'seek-previous-grid') {
       seek(-1);
       return true;

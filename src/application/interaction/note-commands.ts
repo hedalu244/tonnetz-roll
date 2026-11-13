@@ -6,9 +6,11 @@ import type {
   NoteId,
   Tick,
   TickDuration,
+  Track,
   TrackId,
 } from '../../core/model';
 import {
+  isPercussionTrack,
   makeDuration,
   makeTick,
   makeVelocity,
@@ -23,11 +25,10 @@ import type { EditSessionPatch, HeadAfterInsert, LoopRange } from '../editor';
 
 export type NoteEditTarget = Readonly<{ note: Note; midi: MidiNote }>;
 
-export type GestureCommit = Readonly<{
-  command: EditCommand | null;
-  after: EditSessionPatch;
-  loopRange?: LoopRange | null;
-}>;
+export type GestureCommit =
+  | Readonly<{ kind: 'edit'; command: EditCommand; after: EditSessionPatch }>
+  | Readonly<{ kind: 'selection'; after: EditSessionPatch }>
+  | Readonly<{ kind: 'loop-range'; loopRange: LoopRange | null }>;
 
 export type NoteCommandContext = Readonly<{
   grid: GridMap;
@@ -71,22 +72,61 @@ export function addNoteOffset(
   });
 }
 
+function earliestStart(notes: readonly Note[]): Tick | null {
+  const first = notes[0];
+  if (first === undefined) return null;
+  return notes.reduce(
+    (earliest, note) => (note.start < earliest ? note.start : earliest),
+    first.start,
+  );
+}
+
+function latestEnd(notes: readonly Note[]): Tick | null {
+  let latest: Tick | null = null;
+  for (const note of notes) {
+    const end = makeTick(note.start + note.duration);
+    if (!end.ok) return null;
+    if (latest === null || end.value > latest) latest = end.value;
+  }
+  return latest;
+}
+
 export function noteRangeHead(
   notes: readonly Note[],
   headAfterInsert: HeadAfterInsert,
 ): Tick | null {
-  if (notes.length === 0) return null;
-  return (
-    headAfterInsert === 'drag-start'
-      ? notes.reduce(
-          (earliest, note) => Math.min(earliest, note.start),
-          Infinity,
-        )
-      : notes.reduce(
-          (latest, note) => Math.max(latest, note.start + note.duration),
-          -Infinity,
-        )
-  ) as Tick;
+  return headAfterInsert === 'drag-start'
+    ? earliestStart(notes)
+    : latestEnd(notes);
+}
+
+export function notesCrossingHead(
+  notes: readonly Note[],
+  head: Tick,
+): readonly Note[] {
+  return Object.freeze(
+    notes.filter(
+      (note) => note.start < head && head < note.start + note.duration,
+    ),
+  );
+}
+
+export function resolvePasteDestinations(
+  notes: readonly Note[],
+  tracks: readonly Track[],
+  editTrackId: TrackId,
+  pasteToSourceTrack: boolean,
+): Readonly<{ trackIds: readonly TrackId[]; missingSource: boolean }> {
+  const tracksById = new Map(tracks.map((track) => [track.id, track]));
+  let missingSource = false;
+  const trackIds = notes.map((note) => {
+    if (!pasteToSourceTrack) return editTrackId;
+    const source = tracksById.get(note.trackId);
+    if (source !== undefined && !isPercussionTrack(source)) return source.id;
+    if (source === undefined) missingSource = true;
+    return editTrackId;
+  });
+  return Object.freeze({ trackIds: Object.freeze(trackIds), missingSource });
 }
 
 function replaceCommit(
@@ -96,6 +136,7 @@ function replaceCommit(
   const editHead = noteRangeHead(notes, context.headAfterInsert);
   if (editHead === null) return null;
   return Object.freeze({
+    kind: 'edit',
     command: Object.freeze({
       type: 'replace-notes',
       notes: Object.freeze([...notes]),
@@ -113,6 +154,7 @@ function insertCommit(
 ): GestureCommit | null {
   if (notes.length === 0) return null;
   return Object.freeze({
+    kind: 'edit',
     command: Object.freeze({
       type: 'insert-notes',
       notes: Object.freeze([...notes]),
@@ -148,8 +190,8 @@ export function transposeNotes(
     return null;
   }
   const notes = targets.map(({ note }) => addNoteOffset(note, offset, 0));
-  if (notes.some((note) => note === null)) return null;
-  const results = notes as Note[];
+  const results = notes.filter((note): note is Note => note !== null);
+  if (results.length !== notes.length) return null;
   if (results.every((note, index) => sameNote(note, targets[index]!.note)))
     return null;
   return replaceCommit(results, context);
@@ -166,6 +208,7 @@ export function changeNoteVelocity(
   if (results.every((note, index) => note.velocity === notes[index]?.velocity))
     return null;
   return Object.freeze({
+    kind: 'edit',
     command: Object.freeze({
       type: 'replace-notes',
       notes: Object.freeze(results),
@@ -182,18 +225,16 @@ export function shiftNotes(
   context: NoteCommandContext,
 ): GestureCommit | null {
   if (notes.length === 0) return null;
-  const earliest = notes.reduce(
-    (start, note) => Math.min(start, note.start),
-    Infinity,
-  ) as Tick;
+  const earliest = earliestStart(notes);
+  if (earliest === null) return null;
   const moved = gridSteps(context.grid, earliest, direction);
   if (moved === null) return null;
   const delta = moved - earliest;
   const results = notes.map((note) =>
     addNoteOffset(note, { u: 0, v: 0 }, delta),
   );
-  if (results.some((note) => note === null)) return null;
-  const shifted = results as Note[];
+  const shifted = results.filter((note): note is Note => note !== null);
+  if (shifted.length !== results.length) return null;
   if (shifted.every((note, index) => sameNote(note, notes[index]!)))
     return null;
   return replaceCommit(shifted, context);
@@ -225,14 +266,9 @@ export function duplicateNotes(
   context: NoteCommandContext,
 ): GestureCommit | null {
   if (notes.length === 0 || ids.length !== notes.length) return null;
-  const minStart = notes.reduce(
-    (start, note) => Math.min(start, note.start),
-    Infinity,
-  ) as Tick;
-  const maxEnd = notes.reduce(
-    (end, note) => Math.max(end, note.start + note.duration),
-    -Infinity,
-  );
+  const minStart = earliestStart(notes);
+  const maxEnd = latestEnd(notes);
+  if (minStart === null || maxEnd === null) return null;
   const delta = gridShiftAtLeast(context.grid, minStart, maxEnd - minStart);
   if (delta <= 0) return null;
   const copies = notes.map((note, index) => {
@@ -242,8 +278,8 @@ export function duplicateNotes(
       ? null
       : Object.freeze({ ...shifted, id });
   });
-  if (copies.some((note) => note === null)) return null;
-  const results = copies as Note[];
+  const results = copies.filter((note): note is Note => note !== null);
+  if (results.length !== copies.length) return null;
   const editHead = noteRangeHead(results, context.headAfterInsert);
   return editHead === null ? null : insertCommit(results, editHead);
 }
@@ -256,10 +292,8 @@ export function pasteNotes(
   context: NoteCommandContext,
 ): GestureCommit | null {
   if (notes.length === 0 || ids.length !== notes.length) return null;
-  const minStart = notes.reduce(
-    (start, note) => Math.min(start, note.start),
-    Infinity,
-  );
+  const minStart = earliestStart(notes);
+  if (minStart === null) return null;
   const delta = head - minStart;
   const pasted = notes.map((note, index) => {
     const id = ids[index];
@@ -268,12 +302,10 @@ export function pasteNotes(
       ? null
       : Object.freeze({ ...shifted, id, trackId: trackIdFor(note) });
   });
-  if (pasted.some((note) => note === null)) return null;
-  const results = pasted as Note[];
+  const results = pasted.filter((note): note is Note => note !== null);
+  if (results.length !== pasted.length) return null;
   const editHead =
-    context.headAfterInsert === 'drag-start'
-      ? head
-      : noteRangeHead(results, 'drag-end');
+    context.headAfterInsert === 'drag-start' ? head : latestEnd(results);
   return editHead === null ? null : insertCommit(results, editHead);
 }
 
@@ -293,6 +325,7 @@ export function quantizeNotes(
   const editHead = rangeHead(results, context);
   if (editHead === null) return null;
   return Object.freeze({
+    kind: 'edit',
     command: Object.freeze({
       type: 'replace-notes',
       notes: Object.freeze(results),
@@ -309,9 +342,7 @@ export function splitNotesAt(
   head: Tick,
   ids: readonly NoteId[],
 ): GestureCommit | null {
-  const splitNotes = notes.filter(
-    (note) => note.start < head && head < note.start + note.duration,
-  );
+  const splitNotes = notesCrossingHead(notes, head);
   if (splitNotes.length === 0 || ids.length < splitNotes.length) return null;
   const before: Note[] = [];
   const after: Note[] = [];
@@ -334,6 +365,7 @@ export function splitNotesAt(
     );
   }
   return Object.freeze({
+    kind: 'edit',
     command: Object.freeze({
       type: 'compound',
       commands: Object.freeze([
@@ -350,55 +382,77 @@ export function splitNotesAt(
   });
 }
 
+function joinGroup(targets: readonly NoteEditTarget[]): Readonly<{
+  replacements: readonly Note[];
+  deleted: readonly NoteId[];
+}> | null {
+  const replacements: Note[] = [];
+  const deleted: NoteId[] = [];
+  const ordered = [...targets].sort(
+    (left, right) => left.note.start - right.note.start,
+  );
+  let run: Note[] = [];
+  let end = 0;
+  const finishRun = (): boolean => {
+    const first = run[0];
+    if (first === undefined) return true;
+    if (run.length > 1) {
+      const duration = makeDuration(end - first.start);
+      if (!duration.ok) return false;
+      replacements.push(Object.freeze({ ...first, duration: duration.value }));
+      deleted.push(...run.slice(1).map(({ id }) => id));
+    }
+    run = [];
+    return true;
+  };
+  for (const { note } of ordered) {
+    if (run.length === 0) {
+      run = [note];
+      end = note.start + note.duration;
+    } else if (end >= note.start) {
+      run.push(note);
+      end = Math.max(end, note.start + note.duration);
+    } else {
+      if (!finishRun()) return null;
+      run = [note];
+      end = note.start + note.duration;
+    }
+  }
+  if (!finishRun()) return null;
+
+  return Object.freeze({
+    replacements: Object.freeze(replacements),
+    deleted: Object.freeze(deleted),
+  });
+}
+
 export function joinNotes(
   targets: readonly NoteEditTarget[],
   context: NoteCommandContext,
 ): GestureCommit | null {
   if (targets.length < 2) return null;
-  const groups = new Map<string, NoteEditTarget[]>();
+  const groups = new Map<TrackId, Map<MidiNote, NoteEditTarget[]>>();
   for (const target of targets) {
-    const key = JSON.stringify([target.note.trackId, target.midi]);
-    const group = groups.get(key);
-    if (group === undefined) groups.set(key, [target]);
+    let pitchGroups = groups.get(target.note.trackId);
+    if (pitchGroups === undefined) {
+      pitchGroups = new Map();
+      groups.set(target.note.trackId, pitchGroups);
+    }
+    const group = pitchGroups.get(target.midi);
+    if (group === undefined) pitchGroups.set(target.midi, [target]);
     else group.push(target);
   }
 
   const replacements: Note[] = [];
   const deleted: NoteId[] = [];
-  for (const group of groups.values()) {
-    const ordered = [...group].sort(
-      (left, right) => left.note.start - right.note.start,
-    );
-    let run: Note[] = [];
-    let end = 0;
-    const finishRun = (): boolean => {
-      const first = run[0];
-      if (first === undefined) return true;
-      if (run.length > 1) {
-        const duration = makeDuration(end - first.start);
-        if (!duration.ok) return false;
-        replacements.push(
-          Object.freeze({ ...first, duration: duration.value }),
-        );
-        deleted.push(...run.slice(1).map(({ id }) => id));
-      }
-      run = [];
-      return true;
-    };
-    for (const { note } of ordered) {
-      if (run.length === 0) {
-        run = [note];
-        end = note.start + note.duration;
-      } else if (end >= note.start) {
-        run.push(note);
-        end = Math.max(end, note.start + note.duration);
-      } else {
-        if (!finishRun()) return null;
-        run = [note];
-        end = note.start + note.duration;
-      }
-    }
-    if (!finishRun()) return null;
+  const groupedTargets = [...groups.values()].flatMap((pitchGroups) => [
+    ...pitchGroups.values(),
+  ]);
+  for (const group of groupedTargets) {
+    const result = joinGroup(group);
+    if (result === null) return null;
+    replacements.push(...result.replacements);
+    deleted.push(...result.deleted);
   }
 
   const uniqueDeleted = uniqueIds(deleted);
@@ -413,6 +467,7 @@ export function joinNotes(
   const editHead = rangeHead(joined, context);
   if (editHead === null) return null;
   return Object.freeze({
+    kind: 'edit',
     command: Object.freeze({
       type: 'compound',
       commands: Object.freeze([
@@ -438,6 +493,7 @@ export function moveNotesToTrack(
     return null;
   const results = notes.map((note) => Object.freeze({ ...note, trackId }));
   return Object.freeze({
+    kind: 'edit',
     command: Object.freeze({
       type: 'replace-notes',
       notes: Object.freeze(results),

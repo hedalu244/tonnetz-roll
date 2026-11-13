@@ -93,8 +93,7 @@ export function reduceLoopRange(
   return transition(
     IDLE_STATE,
     Object.freeze({
-      command: null,
-      after: Object.freeze({}),
+      kind: 'loop-range',
       loopRange: next.loopRange,
     }),
   );
