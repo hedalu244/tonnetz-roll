@@ -258,21 +258,19 @@ dialog::backdrop {
 }
 
 dialog h2 {
-  margin: 0 0 12px;
+  margin: 0 0 var(--space-control-group);
   font-size: 18px;
 }
 
-.key-binding-row,
-.key-binding-actions,
-.key-binding-chord {
+.key-binding-actions {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-control);
 }
 .mouse-binding-row-actions {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-control);
 }
 
 .key-binding-list {
@@ -583,7 +581,10 @@ dialog h2 {
 .mouse-binding-table .mouse-binding-row-actions button,
 .mouse-binding-table tbody > tr > td:last-child button,
 .mouse-binding-press-group .mouse-binding-press-row > button,
-.mouse-binding-press-group > button {
+.mouse-binding-press-group > button,
+.key-binding-row button,
+.key-bindings-page > button,
+.operation-settings-child-actions button {
   min-height: 22px;
   padding: var(--space-control-micro) calc(2 * var(--space-control-micro));
   font-size: var(--type-control-label);
@@ -733,9 +734,6 @@ dialog h2 {
     col:last-child {
     width: 9%;
   }
-  .mouse-binding-table--note col:nth-child(1) {
-    width: 22%;
-  }
   .mouse-binding-table--note col:nth-child(2) {
     width: 31%;
   }
@@ -782,7 +780,7 @@ dialog h2 {
     minmax(145px, 0.8fr) minmax(0, 300px) minmax(24px, 1fr)
     auto;
   align-items: center;
-  gap: 8px 14px;
+  gap: var(--space-control) 14px;
   padding: var(--space-control-micro) 4px;
   border-bottom: 1px solid var(--color-grid-line);
   font-size: var(--type-control-label);
@@ -819,19 +817,14 @@ dialog h2 {
   flex-wrap: wrap;
   justify-content: flex-end;
 }
-.key-binding-row button,
-.key-bindings-page > button {
-  min-height: 22px;
-  padding: var(--space-control-micro) calc(2 * var(--space-control-micro));
-  font-size: var(--type-control-label);
-}
 .key-binding-capture-original {
   margin-bottom: var(--space-control-micro);
 }
-.key-binding-capture-candidate-row {
+.key-binding-capture-candidate-row,
+.mouse-binding-candidate-row {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-control);
 }
 .key-binding-capture-candidate-row [role='status'] {
   min-width: 0;
@@ -868,12 +861,6 @@ dialog h2 {
   gap: var(--space-control-tight);
   padding-top: var(--space-control);
 }
-.operation-settings-child-actions button {
-  min-height: 22px;
-  padding: var(--space-control-micro) calc(2 * var(--space-control-micro));
-  font-size: var(--type-control-label);
-}
-
 @media (max-width: 760px) {
   .key-binding-row {
     grid-template-columns: minmax(0, 1fr);
@@ -917,7 +904,7 @@ dialog h2 {
 .operation-settings-footer {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-control);
 }
 
 .operation-settings-header,
@@ -1058,7 +1045,7 @@ dialog h2 {
 .mouse-binding-section-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: var(--space-control-tight);
 }
 
 .mouse-binding-section-actions {
@@ -1106,7 +1093,7 @@ dialog h2 {
 
 .mouse-binding-exact-field {
   display: grid;
-  gap: 2px;
+  gap: var(--space-control-micro);
 }
 
 .mouse-binding-exact-field .operation-settings-checkbox {
@@ -1192,12 +1179,6 @@ dialog h2 {
   margin-bottom: -4px;
 }
 
-.mouse-binding-candidate-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
 .mouse-binding-candidate-row p {
   min-width: 0;
   margin: 0;
@@ -1209,7 +1190,7 @@ dialog h2 {
 }
 
 .mouse-binding-form > p {
-  margin: 2px 0;
+  margin: var(--space-control-micro) 0;
 }
 
 .operation-settings-row-reset {

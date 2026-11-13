@@ -87,39 +87,54 @@ export function NavigationPage({ mouse, defaultMouse, onIntent }: Props) {
   const updateNavigation = (patch: NavigationPatch) =>
     onIntent({ type: 'update-mouse', patch: { navigation: patch } });
   const axisResponses = [
-    navigation.scroll.time,
-    navigation.scroll.pitch,
-    navigation.scroll.tonnetz,
-    navigation.pan.time,
-    navigation.pan.pitch,
-    navigation.pan.tonnetz,
-    navigation.wheelZoom.time,
-    navigation.wheelZoom.pitch,
-    navigation.dragZoom.time,
-    navigation.dragZoom.pitch,
-  ];
-  const defaultAxisResponses = [
-    defaultNavigation.scroll.time,
-    defaultNavigation.scroll.pitch,
-    defaultNavigation.scroll.tonnetz,
-    defaultNavigation.pan.time,
-    defaultNavigation.pan.pitch,
-    defaultNavigation.pan.tonnetz,
-    defaultNavigation.wheelZoom.time,
-    defaultNavigation.wheelZoom.pitch,
-    defaultNavigation.dragZoom.time,
-    defaultNavigation.dragZoom.pitch,
-  ];
-  const axisResponsesChanged = axisResponses.some((response, index) => {
-    const defaultResponse = defaultAxisResponses[index];
-    return (
-      defaultResponse !== undefined &&
-      (response.gain !== defaultResponse.gain ||
-        response.reverse !== defaultResponse.reverse)
-    );
-  });
+    [navigation.scroll.time, defaultNavigation.scroll.time],
+    [navigation.scroll.pitch, defaultNavigation.scroll.pitch],
+    [navigation.scroll.tonnetz, defaultNavigation.scroll.tonnetz],
+    [navigation.pan.time, defaultNavigation.pan.time],
+    [navigation.pan.pitch, defaultNavigation.pan.pitch],
+    [navigation.pan.tonnetz, defaultNavigation.pan.tonnetz],
+    [navigation.wheelZoom.time, defaultNavigation.wheelZoom.time],
+    [navigation.wheelZoom.pitch, defaultNavigation.wheelZoom.pitch],
+    [navigation.dragZoom.time, defaultNavigation.dragZoom.time],
+    [navigation.dragZoom.pitch, defaultNavigation.dragZoom.pitch],
+  ] as const;
+  const axisResponsesChanged = axisResponses.some(
+    ([response, defaultResponse]) =>
+      response.gain !== defaultResponse.gain ||
+      response.reverse !== defaultResponse.reverse,
+  );
   const autoScroll = navigation.autoScroll;
   const defaultAutoScroll = defaultNavigation.autoScroll;
+  const autoScrollOptions = [
+    {
+      label: 'ノートの移動',
+      value: autoScroll.move,
+      onChange: (move: boolean) => updateNavigation({ autoScroll: { move } }),
+    },
+    {
+      label: 'ノートのリサイズ',
+      value: autoScroll.resize,
+      onChange: (resize: boolean) =>
+        updateNavigation({ autoScroll: { resize } }),
+    },
+    {
+      label: '矩形選択',
+      value: autoScroll.marquee,
+      onChange: (marquee: boolean) =>
+        updateNavigation({ autoScroll: { marquee } }),
+    },
+    {
+      label: '時間範囲選択',
+      value: autoScroll.timeRange,
+      onChange: (timeRange: boolean) =>
+        updateNavigation({ autoScroll: { timeRange } }),
+    },
+    {
+      label: 'ノートの直接入力',
+      value: autoScroll.input,
+      onChange: (input: boolean) => updateNavigation({ autoScroll: { input } }),
+    },
+  ];
   const autoScrollChanged =
     autoScroll.move !== defaultAutoScroll.move ||
     autoScroll.resize !== defaultAutoScroll.resize ||
@@ -313,81 +328,17 @@ export function NavigationPage({ mouse, defaultMouse, onIntent }: Props) {
             description="ノートの直接入力では、音高追従のときは縦にもスクロールします。"
           >
             <div className="navigation-auto-scroll-options">
-              <label>
-                <input
-                  type="checkbox"
-                  aria-label="ノートの移動"
-                  checked={autoScroll.move}
-                  onChange={(event) =>
-                    updateNavigation({
-                      autoScroll: {
-                        move: event.currentTarget.checked,
-                      },
-                    })
-                  }
-                />
-                <span>ノートの移動</span>
-              </label>
-              <label>
-                <input
-                  type="checkbox"
-                  aria-label="ノートのリサイズ"
-                  checked={autoScroll.resize}
-                  onChange={(event) =>
-                    updateNavigation({
-                      autoScroll: {
-                        resize: event.currentTarget.checked,
-                      },
-                    })
-                  }
-                />
-                <span>ノートのリサイズ</span>
-              </label>
-              <label>
-                <input
-                  type="checkbox"
-                  aria-label="矩形選択"
-                  checked={autoScroll.marquee}
-                  onChange={(event) =>
-                    updateNavigation({
-                      autoScroll: {
-                        marquee: event.currentTarget.checked,
-                      },
-                    })
-                  }
-                />
-                <span>矩形選択</span>
-              </label>
-              <label>
-                <input
-                  type="checkbox"
-                  aria-label="時間範囲選択"
-                  checked={autoScroll.timeRange}
-                  onChange={(event) =>
-                    updateNavigation({
-                      autoScroll: {
-                        timeRange: event.currentTarget.checked,
-                      },
-                    })
-                  }
-                />
-                <span>時間範囲選択</span>
-              </label>
-              <label>
-                <input
-                  type="checkbox"
-                  aria-label="ノートの直接入力"
-                  checked={autoScroll.input}
-                  onChange={(event) =>
-                    updateNavigation({
-                      autoScroll: {
-                        input: event.currentTarget.checked,
-                      },
-                    })
-                  }
-                />
-                <span>ノートの直接入力</span>
-              </label>
+              {autoScrollOptions.map(({ label, value, onChange }) => (
+                <label key={label}>
+                  <input
+                    type="checkbox"
+                    aria-label={label}
+                    checked={value}
+                    onChange={(event) => onChange(event.currentTarget.checked)}
+                  />
+                  <span>{label}</span>
+                </label>
+              ))}
             </div>
           </SettingRow>
           <NumberControl

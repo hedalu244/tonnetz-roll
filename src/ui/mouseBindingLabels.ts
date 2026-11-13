@@ -25,16 +25,11 @@ import {
   isButtonPointerInput,
 } from '../application/config';
 import { SHORTCUT_COMMANDS } from './shortcutCommands';
-import { displayBindingKey } from './keyLabel';
+import type { ConflictReason } from './mouseBindingConflicts';
+import { MODIFIER_LABELS, keyComboLabel } from './keyLabel';
 
 export type Choice<T> = Readonly<{ value: T; label: string }>;
 
-export const MODIFIER_LABELS: Readonly<Record<ModifierKey, string>> = {
-  ctrl: 'Ctrl',
-  shift: 'Shift',
-  alt: 'Alt',
-  meta: 'Meta',
-};
 export const MODIFIERS: readonly Choice<ModifierKey>[] = MODIFIER_KEYS.map(
   (value) => ({ value, label: MODIFIER_LABELS[value] }),
 );
@@ -266,18 +261,7 @@ export const orderByChoices = <T extends string>(
 export const modifierLabel = (
   modifiers: readonly ModifierKey[],
   keys: readonly string[] = [],
-): string => {
-  const values = [...new Set(modifiers)].sort(
-    (left, right) => MODIFIER_KEYS.indexOf(left) - MODIFIER_KEYS.indexOf(right),
-  );
-  const labels = values.length
-    ? values.map(
-        (modifier) => MODIFIERS.find(({ value }) => value === modifier)?.label,
-      )
-    : [];
-  labels.push(...[...keys].sort().map(displayBindingKey));
-  return labels.length ? labels.join('+') : 'なし';
-};
+): string => keyComboLabel(modifiers, keys) || 'なし';
 export const pointerTriggerLabel = (trigger: PointerTrigger): string => {
   if (trigger.kind === 'wheel')
     return `ホイール${WHEEL_SOURCE_CHOICES.find(({ value }) => value === trigger.source)?.label ?? trigger.source}`;
@@ -294,22 +278,13 @@ export const pointerTriggerLabel = (trigger: PointerTrigger): string => {
   return `${button}${kind}`;
 };
 export const pointerInputLabel = (binding: PointerBinding): string => {
-  const modifiers = [...binding.modifiers]
-    .sort(
-      (left, right) =>
-        MODIFIER_KEYS.indexOf(left) - MODIFIER_KEYS.indexOf(right),
-    )
-    .map(
-      (modifier) =>
-        MODIFIERS.find(({ value }) => value === modifier)?.label ?? modifier,
-    );
-  if (binding.key !== undefined) modifiers.push(displayBindingKey(binding.key));
+  const modifiers = keyComboLabel(binding.modifiers, binding.key);
   const axis =
     isButtonPointerInput(binding) && binding.action.kind === 'zoom'
       ? `（${binding.action.inputAxis === 'x' ? '横' : '縦'}）`
       : '';
   const exact = binding.exact === true ? '（完全一致）' : '';
-  return `${modifiers.length ? `${modifiers.join('+')}+` : ''}${pointerTriggerLabel(binding.trigger)}${axis}${exact}`;
+  return `${modifiers ? `${modifiers}+` : ''}${pointerTriggerLabel(binding.trigger)}${axis}${exact}`;
 };
 export const pointerActionLabel = (action: PointerAction): string => {
   if (action.kind === 'select')
@@ -340,3 +315,12 @@ export const gestureRowLabel = (binding: GestureModifierBinding): string =>
     binding.modifiers,
     binding.key === undefined ? [] : [binding.key],
   )}`;
+
+export const conflictReasonLabel = (reason: ConflictReason): string | null => {
+  if (reason.kind === 'diagonal-wheel') return '斜めに回すと両方が働きます。';
+  if (reason.kind === 'same-input') return null;
+  const keys = keyComboLabel(reason.modifiers, reason.modifiers.keys);
+  const buttonLabel =
+    BUTTONS.find(({ value }) => value === reason.button)?.label ?? '';
+  return `${keys ? `${keys}+` : ''}${buttonLabel}クリックで「${pointerActionLabel(reason.clickAction)}」が働くので、ダブルクリックと併用できません。`;
+};

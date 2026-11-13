@@ -6,7 +6,7 @@ import type { EditorIntent } from '../application/interaction';
 import { RestoreConfirmDialog } from './RestoreConfirmDialog';
 import { mayRestoreChildFocus } from './dialogFocus';
 import { SHORTCUT_COMMANDS } from './shortcutCommands';
-import { displayBindingKey } from './keyLabel';
+import { keyComboLabel } from './keyLabel';
 
 type Props = Readonly<{
   keymap: Keymap;
@@ -15,34 +15,46 @@ type Props = Readonly<{
   consumeUntilKeyup: (code: string) => void;
   onIntent: (intent: EditorIntent) => void;
 }>;
-type Assignment = Readonly<{
-  type: 'assignment';
+type AddAssignment = Readonly<{
+  type: 'add';
   command: ShortcutCommand;
   chord: KeyChord | null;
-  mode: 'add' | 'replace';
-  index: number | null;
-  original: KeyChord | null;
+  phase: CapturePhase;
 }>;
+type ReplaceAssignment = Readonly<{
+  type: 'replace';
+  command: ShortcutCommand;
+  chord: KeyChord | null;
+  index: number;
+  original: KeyChord;
+  phase: CapturePhase;
+}>;
+type Assignment = AddAssignment | ReplaceAssignment;
+type CaptureRequest =
+  Readonly<{ type: 'add' }> | Readonly<{ type: 'replace'; index: number }>;
+type CapturedAssignment =
+  | (AddAssignment & Readonly<{ chord: KeyChord }>)
+  | (ReplaceAssignment & Readonly<{ chord: KeyChord }>);
 type Patch = { -readonly [K in keyof Keymap]?: Keymap[K] };
-type Pending = Readonly<{
-  patch: Patch;
+type RestoreOne = Readonly<{
+  type: 'restore-one';
+  command: ShortcutCommand;
+  desired: readonly KeyChord[];
   conflicts: readonly ShortcutCommand[];
   chords: readonly KeyChord[];
 }>;
+type CapturePhase = 'wait-start' | 'collect' | 'paused';
 type Operation =
-  Assignment | Readonly<{ type: 'restore-one'; pending: Pending }>;
-type CapturePhase = 'idle' | 'wait-start' | 'collect' | 'paused';
+  Assignment | RestoreOne | Readonly<{ type: 'restore-all' }> | null;
+type InputReturn =
+  | Readonly<{ type: 'add'; command: ShortcutCommand }>
+  | Readonly<{ type: 'replace'; command: ShortcutCommand; index: number }>;
 const commands = Object.keys(SHORTCUT_COMMANDS) as ShortcutCommand[];
-const keyLabel = (chord: KeyChord) =>
-  [
-    chord.ctrl && 'Ctrl',
-    chord.alt && 'Alt',
-    chord.shift && 'Shift',
-    chord.meta && 'Meta',
-    displayBindingKey(chord.key),
-  ]
-    .filter(Boolean)
-    .join('+');
+const keyLabel = (chord: KeyChord) => keyComboLabel(chord, chord.key);
+const isAssignment = (operation: Operation): operation is Assignment =>
+  operation?.type === 'add' || operation?.type === 'replace';
+const hasCandidate = (operation: Operation): operation is CapturedAssignment =>
+  isAssignment(operation) && operation.chord !== null;
 export function KeyBindingsPage({
   keymap,
   defaultKeymap,
@@ -55,39 +67,19 @@ export function KeyBindingsPage({
   const restoreDialog = useRef<HTMLDialogElement>(null);
   const capture = useRef<HTMLDivElement>(null);
   const startCode = useRef<string | null>(null);
-  const [operation, setOperation] = useState<Operation | null>(null);
-  const [restoreAllOpen, setRestoreAllOpen] = useState(false);
-  const target = operation?.type === 'assignment' ? operation.command : null;
-  const candidate =
-    operation?.type === 'assignment' && operation.chord
-      ? {
-          command: operation.command,
-          chord: operation.chord,
-          mode: operation.mode,
-          index: operation.index,
-        }
-      : null;
-  const mode = operation?.type === 'assignment' ? operation.mode : 'add';
-  const replaceIndex =
-    operation?.type === 'assignment' ? operation.index : null;
-  const [phase, setPhase] = useState<CapturePhase>('idle');
-  const restoreConflict =
-    operation?.type === 'restore-one' ? operation.pending : null;
+  const [operation, setOperation] = useState<Operation>(null);
   const childOpener = useRef<HTMLElement | null>(null);
   const restoreAllButton = useRef<HTMLButtonElement>(null);
   const inputScrollTop = useRef<number | null>(null);
-  const inputReturn = useRef<Readonly<{
-    command: ShortcutCommand;
-    index: number | null;
-  }> | null>(null);
+  const inputReturn = useRef<InputReturn | null>(null);
 
   useEffect(() => {
     const element = inputDialog.current;
     if (!element) return;
-    if (target && !element.open) {
+    if (isAssignment(operation) && !element.open) {
       element.showModal();
       capture.current?.focus();
-    } else if (!target && element.open) {
+    } else if (!isAssignment(operation) && element.open) {
       element.close();
       requestAnimationFrame(() => {
         if (!mayRestoreChildFocus(page.current?.closest('dialog') ?? null))
@@ -105,10 +97,14 @@ export function KeyBindingsPage({
         const row = page.current?.querySelector<HTMLElement>(
           `[data-command="${origin.command}"]`,
         );
-        const bindings = row?.querySelectorAll<HTMLButtonElement>(
-          '.key-binding-chord button:first-of-type',
-        );
-        const binding = origin.index === null ? null : bindings?.[origin.index];
+        const bindings =
+          origin.type === 'replace'
+            ? row?.querySelectorAll<HTMLButtonElement>(
+                '.key-binding-chord button:first-of-type',
+              )
+            : null;
+        const binding =
+          origin.type === 'replace' ? bindings?.[origin.index] : null;
         (
           binding ??
           row?.querySelector<HTMLButtonElement>('.key-binding-actions button')
@@ -119,13 +115,16 @@ export function KeyBindingsPage({
         inputScrollTop.current = null;
       });
     }
-  }, [target, scrollContainer]);
+  }, [operation, scrollContainer]);
   useEffect(() => {
     const element = inputDialog.current;
-    if (!target || !element) return;
+    if (!isAssignment(operation) || !element) return;
     const down = (event: KeyboardEvent) => {
-      if (phase !== 'collect') {
-        if ((phase === 'wait-start' || phase === 'paused') && event.code) {
+      if (operation.phase !== 'collect') {
+        if (
+          (operation.phase === 'wait-start' || operation.phase === 'paused') &&
+          event.code
+        ) {
           event.preventDefault();
           event.stopPropagation();
           consumeUntilKeyup(event.code);
@@ -149,8 +148,7 @@ export function KeyBindingsPage({
       event.stopPropagation();
       if (event.code) consumeUntilKeyup(event.code);
       setOperation({
-        type: 'assignment',
-        command: target,
+        ...operation,
         chord: {
           key: event.key,
           ctrl: event.ctrlKey,
@@ -158,20 +156,17 @@ export function KeyBindingsPage({
           alt: event.altKey,
           meta: event.metaKey,
         },
-        mode,
-        index: replaceIndex,
-        original: operation?.type === 'assignment' ? operation.original : null,
       });
     };
     element.addEventListener('keydown', down, true);
     return () => element.removeEventListener('keydown', down, true);
-  }, [target, mode, replaceIndex, phase, operation, consumeUntilKeyup]);
+  }, [operation, consumeUntilKeyup]);
   useEffect(() => {
     const element = restoreDialog.current;
     if (!element) return;
-    if (restoreConflict && !element.open) {
+    if (operation?.type === 'restore-one' && !element.open) {
       element.showModal();
-    } else if (!restoreConflict && element.open) {
+    } else if (operation?.type !== 'restore-one' && element.open) {
       element.close();
       requestAnimationFrame(() => {
         if (!mayRestoreChildFocus(page.current?.closest('dialog') ?? null))
@@ -179,63 +174,77 @@ export function KeyBindingsPage({
         if (childOpener.current?.isConnected) childOpener.current.focus();
       });
     }
-  }, [restoreConflict]);
+  }, [operation]);
 
   useEffect(() => {
-    if (!target) return;
+    if (!isAssignment(operation)) return;
     const up = (event: KeyboardEvent) => {
       if (!event.code) return;
       if (startCode.current === event.code) {
         startCode.current = null;
-        if (phase === 'wait-start') setPhase('collect');
+        if (operation.phase === 'wait-start')
+          setOperation((current) =>
+            isAssignment(current) ? { ...current, phase: 'collect' } : current,
+          );
       }
     };
     window.addEventListener('keyup', up, true);
     return () => {
       window.removeEventListener('keyup', up, true);
     };
-  }, [target, phase]);
+  }, [operation]);
 
   const clearCapture = () => {
     startCode.current = null;
     setOperation(null);
-    setPhase('idle');
   };
   const setCapture = (
     command: ShortcutCommand,
-    nextMode: 'add' | 'replace',
-    index: number | null = null,
+    assignment: CaptureRequest,
     activationCode: string | null = null,
   ) => {
+    const original =
+      assignment.type === 'replace'
+        ? keymap[command][assignment.index]
+        : undefined;
+    if (assignment.type === 'replace' && !original) return;
     inputScrollTop.current ??= scrollContainer.current?.scrollTop ?? null;
-    inputReturn.current = { command, index };
+    inputReturn.current =
+      assignment.type === 'add'
+        ? { type: 'add', command }
+        : { type: 'replace', command, index: assignment.index };
     childOpener.current =
       document.activeElement instanceof HTMLElement
         ? document.activeElement
         : null;
-    const initial = index === null ? null : keymap[command][index];
-    setOperation({
-      type: 'assignment',
-      command,
-      chord: null,
-      mode: nextMode,
-      index,
-      original: initial ?? null,
-    });
+    if (assignment.type === 'add')
+      setOperation({
+        type: 'add',
+        command,
+        chord: null,
+        phase: activationCode ? 'wait-start' : 'collect',
+      });
+    else if (original)
+      setOperation({
+        type: 'replace',
+        command,
+        chord: null,
+        index: assignment.index,
+        original,
+        phase: activationCode ? 'wait-start' : 'collect',
+      });
     startCode.current = activationCode;
     if (activationCode) consumeUntilKeyup(activationCode);
-    setPhase(activationCode ? 'wait-start' : 'collect');
   };
   const startCaptureFromKeyboard = (
     event: ReactKeyboardEvent<HTMLButtonElement>,
     command: ShortcutCommand,
-    nextMode: 'add' | 'replace',
-    index: number | null,
+    assignment: CaptureRequest,
   ) => {
     if (event.key !== 'Enter' && event.key !== ' ') return;
     event.preventDefault();
     event.stopPropagation();
-    setCapture(command, nextMode, index, event.nativeEvent.code || null);
+    setCapture(command, assignment, event.nativeEvent.code || null);
   };
   const eligible = (event: KeyboardEvent) => {
     const normalized = normalizeKeyChord({
@@ -251,13 +260,24 @@ export function KeyBindingsPage({
   };
   useEffect(() => {
     const blur = () => {
-      if (target !== null && (phase === 'collect' || phase === 'wait-start'))
-        setPhase('paused');
+      if (
+        isAssignment(operation) &&
+        (operation.phase === 'collect' || operation.phase === 'wait-start')
+      )
+        setOperation((current) =>
+          isAssignment(current) ? { ...current, phase: 'paused' } : current,
+        );
     };
     const focus = () => {
-      if (target !== null && phase === 'paused' && inputDialog.current?.open) {
+      if (
+        isAssignment(operation) &&
+        operation.phase === 'paused' &&
+        inputDialog.current?.open
+      ) {
         startCode.current = null;
-        setPhase('collect');
+        setOperation((current) =>
+          isAssignment(current) ? { ...current, phase: 'collect' } : current,
+        );
         capture.current?.focus();
       }
     };
@@ -267,7 +287,7 @@ export function KeyBindingsPage({
       window.removeEventListener('blur', blur);
       window.removeEventListener('focus', focus);
     };
-  }, [target, phase, mode, replaceIndex]);
+  }, [operation]);
   const makePatch = (command: ShortcutCommand, keys: readonly KeyChord[]) =>
     onIntent({ type: 'update-keymap', patch: { [command]: keys } });
   const ownersOf = (chords: readonly KeyChord[], except: ShortcutCommand) =>
@@ -278,51 +298,43 @@ export function KeyBindingsPage({
           chords.some((chord) => sameKeyChord(entry, chord)),
         ),
     );
-  const duplicateCandidate =
-    candidate?.mode === 'add' &&
-    keymap[candidate.command].some((entry) =>
-      sameKeyChord(entry, candidate.chord),
-    );
   const applyCandidate = () => {
-    if (!candidate) return;
-    const current = [...keymap[candidate.command]];
-    if (duplicateCandidate) {
-      clearCapture();
-      return;
-    }
-    const selected =
-      candidate.index === null ? undefined : current[candidate.index];
+    if (!hasCandidate(operation)) return;
+    const chord = operation.chord;
+    const current = [...keymap[operation.command]];
     if (
-      candidate.mode === 'replace' &&
-      candidate.index !== null &&
-      selected !== undefined &&
-      sameKeyChord(selected, candidate.chord)
+      operation.type === 'add' &&
+      current.some((entry) => sameKeyChord(entry, chord))
     ) {
       clearCapture();
       return;
     }
-    if (candidate.mode === 'replace' && candidate.index !== null)
-      current.splice(candidate.index, 1, candidate.chord);
-    else current.push(candidate.chord);
-    if (candidate.mode === 'replace') {
+    if (operation.type === 'replace') {
+      const selected = current[operation.index];
+      if (selected && sameKeyChord(selected, chord)) {
+        clearCapture();
+        return;
+      }
+      current.splice(operation.index, 1, chord);
       const unique: KeyChord[] = [];
       for (const chord of current)
         if (!unique.some((existing) => sameKeyChord(existing, chord)))
           unique.push(chord);
-      const returnIndex = unique.findIndex((chord) =>
-        sameKeyChord(chord, candidate.chord),
+      const returnIndex = unique.findIndex((existing) =>
+        sameKeyChord(existing, chord),
       );
       inputReturn.current = {
-        command: candidate.command,
+        type: 'replace',
+        command: operation.command,
         index: returnIndex,
       };
-    }
-    const patch: Patch = { [candidate.command]: current };
-    const owners = ownersOf([candidate.chord], candidate.command);
+    } else current.push(chord);
+    const patch: Patch = { [operation.command]: current };
+    const owners = ownersOf([chord], operation.command);
     if (owners.length) {
       for (const owner of owners) {
         patch[owner] = keymap[owner].filter(
-          (entry) => !sameKeyChord(entry, candidate.chord),
+          (entry) => !sameKeyChord(entry, chord),
         );
       }
     }
@@ -342,20 +354,20 @@ export function KeyBindingsPage({
           keymap[owner].some((entry) => sameKeyChord(entry, chord)),
         ),
       );
-      const pending = {
-        patch: { [command]: desired } as Patch,
+      setOperation({
+        type: 'restore-one',
+        command,
+        desired,
         conflicts: owners,
         chords,
-      };
-      setOperation({ type: 'restore-one', pending });
+      });
       return;
     }
     makePatch(command, desired);
   };
   const resolveConflict = () => {
-    const operation = restoreConflict;
-    if (!operation) return;
-    const patch: Patch = { ...operation.patch };
+    if (operation?.type !== 'restore-one') return;
+    const patch: Patch = { [operation.command]: operation.desired };
     for (const owner of operation.conflicts) {
       patch[owner] = keymap[owner].filter(
         (entry) =>
@@ -394,23 +406,29 @@ export function KeyBindingsPage({
                     <kbd>{keyLabel(chord)}</kbd>
                     <button
                       type="button"
-                      disabled={target !== null || restoreConflict !== null}
+                      disabled={
+                        isAssignment(operation) ||
+                        operation?.type === 'restore-one'
+                      }
                       onKeyDown={(event) =>
-                        startCaptureFromKeyboard(
-                          event,
-                          command,
-                          'replace',
+                        startCaptureFromKeyboard(event, command, {
+                          type: 'replace',
                           index,
-                        )
+                        })
                       }
                       aria-label={`${SHORTCUT_COMMANDS[command].label}の${keyLabel(chord)}を置換`}
-                      onClick={() => setCapture(command, 'replace', index)}
+                      onClick={() =>
+                        setCapture(command, { type: 'replace', index })
+                      }
                     >
                       置換
                     </button>
                     <button
                       type="button"
-                      disabled={target !== null || restoreConflict !== null}
+                      disabled={
+                        isAssignment(operation) ||
+                        operation?.type === 'restore-one'
+                      }
                       aria-label={`${SHORTCUT_COMMANDS[command].label}の${keyLabel(chord)}を削除`}
                       onClick={() =>
                         makePatch(
@@ -430,17 +448,21 @@ export function KeyBindingsPage({
             <div className="key-binding-actions">
               <button
                 type="button"
-                disabled={target !== null || restoreConflict !== null}
-                onKeyDown={(event) =>
-                  startCaptureFromKeyboard(event, command, 'add', null)
+                disabled={
+                  isAssignment(operation) || operation?.type === 'restore-one'
                 }
-                onClick={() => setCapture(command, 'add')}
+                onKeyDown={(event) =>
+                  startCaptureFromKeyboard(event, command, { type: 'add' })
+                }
+                onClick={() => setCapture(command, { type: 'add' })}
               >
                 追加
               </button>
               <button
                 type="button"
-                disabled={target !== null || restoreConflict !== null}
+                disabled={
+                  isAssignment(operation) || operation?.type === 'restore-one'
+                }
                 onClick={() => restoreOne(command)}
               >
                 既定に戻す
@@ -452,8 +474,8 @@ export function KeyBindingsPage({
       <button
         ref={restoreAllButton}
         type="button"
-        disabled={target !== null || restoreConflict !== null}
-        onClick={() => setRestoreAllOpen(true)}
+        disabled={isAssignment(operation) || operation?.type === 'restore-one'}
+        onClick={() => setOperation({ type: 'restore-all' })}
       >
         キー割当を既定に戻す
       </button>
@@ -468,71 +490,73 @@ export function KeyBindingsPage({
           if (event.target === inputDialog.current) event.preventDefault();
         }}
       >
-        {target && (
+        {isAssignment(operation) && (
           <>
-            <h2>{SHORTCUT_COMMANDS[target].label}</h2>
-            {mode === 'replace' && operation?.type === 'assignment' && (
+            <h2>{SHORTCUT_COMMANDS[operation.command].label}</h2>
+            {operation.type === 'replace' && (
               <div className="key-binding-capture-original">
-                <kbd>
-                  {operation.original ? keyLabel(operation.original) : ''}
-                </kbd>
+                <kbd>{keyLabel(operation.original)}</kbd>
               </div>
             )}
             <div
               className={
-                mode === 'replace'
+                operation.type === 'replace'
                   ? 'key-binding-capture-candidate-row'
                   : undefined
               }
             >
-              {mode === 'replace' && <span aria-hidden="true">→</span>}
+              {operation.type === 'replace' && (
+                <span aria-hidden="true">→</span>
+              )}
               <div
                 ref={capture}
                 role="status"
-                aria-label={`入力候補: ${candidate ? keyLabel(candidate.chord) : 'キーを入力してください'}`}
+                aria-label={`入力候補: ${operation.chord ? keyLabel(operation.chord) : 'キーを入力してください'}`}
                 aria-live="polite"
                 tabIndex={0}
               >
-                {candidate ? (
-                  <kbd>{keyLabel(candidate.chord)}</kbd>
+                {operation.chord ? (
+                  <kbd>{keyLabel(operation.chord)}</kbd>
                 ) : (
                   'キーを入力してください'
                 )}
               </div>
             </div>
-            {phase === 'paused' && (
+            {operation.phase === 'paused' && (
               <p role="status">キー入力を一時停止しています</p>
             )}
-            {phase === 'wait-start' && (
+            {operation.phase === 'wait-start' && (
               <p role="status">開始キーを離してください</p>
             )}
-            {candidate && duplicateCandidate && (
-              <p role="status">このキーはすでに割り当てられています。</p>
-            )}
-            {candidate &&
-              ownersOf([candidate.chord], candidate.command).length > 0 && (
+            {hasCandidate(operation) &&
+              operation.type === 'add' &&
+              keymap[operation.command].some((entry) =>
+                sameKeyChord(entry, operation.chord),
+              ) && <p role="status">このキーはすでに割り当てられています。</p>}
+            {hasCandidate(operation) &&
+              ownersOf([operation.chord], operation.command).length > 0 && (
                 <p
                   className="key-binding-capture-conflict-message"
                   role="status"
                 >
-                  {keyLabel(candidate.chord)} は次の割当と競合します:{' '}
-                  {ownersOf([candidate.chord], candidate.command)
+                  {keyLabel(operation.chord)} は次の割当と競合します:{' '}
+                  {ownersOf([operation.chord], operation.command)
                     .map(
                       (command) =>
-                        `${keyLabel(candidate.chord)}（${SHORTCUT_COMMANDS[command].label}）`,
+                        `${keyLabel(operation.chord)}（${SHORTCUT_COMMANDS[command].label}）`,
                     )
                     .join('、')}
-                  。{mode === 'add' ? '追加' : '置換'}
+                  。{operation.type === 'add' ? '追加' : '置換'}
                   すると競合キーだけを解除して割り当てます。
                 </p>
               )}
             <footer className="operation-settings-child-actions">
               <button
                 type="button"
-                disabled={!candidate}
+                disabled={!operation.chord}
                 onClick={applyCandidate}
               >
-                {mode === 'add' ? '追加' : '置換'}
+                {operation.type === 'add' ? '追加' : '置換'}
               </button>
               <button type="button" onClick={clearCapture}>
                 キャンセル
@@ -552,12 +576,12 @@ export function KeyBindingsPage({
           setOperation(null);
         }}
       >
-        {restoreConflict && (
+        {operation?.type === 'restore-one' && (
           <>
             <p className="key-binding-capture-conflict-message">
-              {restoreConflict.chords.map(keyLabel).join('、')}{' '}
+              {operation.chords.map(keyLabel).join('、')}{' '}
               は次の割当と競合します:{' '}
-              {restoreConflict.conflicts
+              {operation.conflicts
                 .map((command) => SHORTCUT_COMMANDS[command].label)
                 .join('、')}
               。確定すると競合キーだけを解除して既定キーを適用します。
@@ -574,14 +598,14 @@ export function KeyBindingsPage({
         )}
       </dialog>
       <RestoreConfirmDialog
-        open={restoreAllOpen}
+        open={operation?.type === 'restore-all'}
         title="キー割当を既定に戻す"
         message="すべてのキー割当を既定に戻します。マウス割当・編集動作・視点操作は変わりません。"
         opener={restoreAllButton}
         onConfirm={() =>
           onIntent({ type: 'update-keymap', patch: defaultKeymap })
         }
-        onClose={() => setRestoreAllOpen(false)}
+        onClose={() => setOperation(null)}
       />
     </div>
   );

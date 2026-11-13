@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 
 type NumericFieldProps = Readonly<{
   label: string;
@@ -6,9 +6,7 @@ type NumericFieldProps = Readonly<{
   value: number;
   min?: number;
   max?: number;
-  maxExclusive?: boolean;
   integer?: boolean;
-  disabled?: boolean;
   onCommit: (value: number) => void;
 }>;
 
@@ -18,12 +16,9 @@ export function NumericField({
   value,
   min,
   max,
-  maxExclusive = false,
   integer = false,
-  disabled = false,
   onCommit,
 }: NumericFieldProps) {
-  const input = useRef<HTMLInputElement>(null);
   const [draft, setDraft] = useState(() => String(value));
 
   useEffect(() => {
@@ -36,7 +31,7 @@ export function NumericField({
       !Number.isFinite(parsed) ||
       (integer && !Number.isSafeInteger(parsed)) ||
       (min !== undefined && parsed < min) ||
-      (max !== undefined && (maxExclusive ? parsed >= max : parsed > max))
+      (max !== undefined && parsed > max)
     ) {
       setDraft(String(value));
       return;
@@ -49,10 +44,8 @@ export function NumericField({
     <label className="appearance-number-field">
       <span>{displayLabel}</span>
       <input
-        ref={input}
         aria-label={label}
         type="number"
-        disabled={disabled}
         step={integer ? 1 : 'any'}
         min={min}
         max={max}

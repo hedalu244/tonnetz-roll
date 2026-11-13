@@ -34,6 +34,7 @@ import {
   TRIGGER_KINDS,
   WHEEL_SOURCE_CHOICES,
   contextLabel,
+  conflictReasonLabel,
   modifierLabel,
   orderByChoices,
   pointerInputLabel,
@@ -60,7 +61,6 @@ import type {
   PointerInputOption,
 } from './mouseBindingEditorOptions';
 import {
-  conflictReasonLabel,
   bindingEntriesWithoutSource,
   pointerRemovalChoices,
   rebuildBindingRows,

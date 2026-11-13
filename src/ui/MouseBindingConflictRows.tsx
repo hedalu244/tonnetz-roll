@@ -2,12 +2,12 @@ import {
   CONTEXTS,
   SCOPES,
   contextLabel,
+  conflictReasonLabel,
   gestureRowLabel,
   orderByChoices,
   pointerRowLabel,
   scopeLabel,
 } from './mouseBindingLabels';
-import { conflictReasonLabel } from './mouseBindingEdits';
 import type {
   GestureConflictGroup,
   GestureEntry,

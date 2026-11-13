@@ -13,6 +13,7 @@ import {
   CheckboxControl,
   NumberControl,
   ResetButton,
+  ChoiceSelect,
   SelectControl,
   SettingRow,
 } from './SettingControls';
@@ -286,22 +287,12 @@ export function EditingPage({
         <div className="operation-settings-rows">
           <SettingRow label="選択の判定">
             <div className="editing-selection-control">
-              <select
-                aria-label="選択の判定"
+              <ChoiceSelect
+                label="選択の判定"
                 value={editing.selectionHit}
-                onChange={(event) =>
-                  updateEditing({
-                    selectionHit: event.currentTarget
-                      .value as PointerEditingPreferences['selectionHit'],
-                  })
-                }
-              >
-                {SELECTION_HIT.map(({ value, label }) => (
-                  <option key={value} value={value}>
-                    {label}
-                  </option>
-                ))}
-              </select>
+                options={SELECTION_HIT}
+                onChange={(selectionHit) => updateEditing({ selectionHit })}
+              />
               <SelectionHitDiagram
                 mode={editing.selectionHit}
                 appearance={appearance}
@@ -393,22 +384,12 @@ export function EditingPage({
         <h3>ノートの重なり</h3>
         <div className="operation-settings-rows">
           <SettingRow label="重なりの補正">
-            <select
-              aria-label="重なりの補正"
+            <ChoiceSelect
+              label="重なりの補正"
               value={editing.overlap}
-              onChange={(event) =>
-                updateEditing({
-                  overlap: event.currentTarget
-                    .value as PointerEditingPreferences['overlap'],
-                })
-              }
-            >
-              {OVERLAP.map(({ value, label }) => (
-                <option key={value} value={value}>
-                  {label}
-                </option>
-              ))}
-            </select>
+              options={OVERLAP}
+              onChange={(overlap) => updateEditing({ overlap })}
+            />
             <OverlapDiagram
               mode={editing.overlap}
               appearance={appearance}

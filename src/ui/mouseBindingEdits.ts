@@ -3,20 +3,15 @@ import type {
   PointerContext,
 } from '../application/config';
 import {
-  BUTTONS,
   CONTEXTS,
-  MODIFIERS,
   SCOPES,
   contextLabel,
   gestureRowLabel,
-  modifierLabel,
   orderByChoices,
-  pointerActionLabel,
   pointerRowLabel,
   scopeLabel,
 } from './mouseBindingLabels';
 import type {
-  ConflictReason,
   GestureConflictGroup,
   GestureEntry,
   PointerConflict,
@@ -143,17 +138,3 @@ export function gestureRemovalChoices(
     ];
   });
 }
-
-export const conflictReasonLabel = (reason: ConflictReason): string | null => {
-  if (reason.kind === 'diagonal-wheel') return '斜めに回すと両方が働きます。';
-  if (reason.kind === 'same-input') return null;
-  const keys = modifierLabel(
-    MODIFIERS.filter(({ value }) => reason.modifiers[value]).map(
-      ({ value }) => value,
-    ),
-    reason.modifiers.keys,
-  );
-  const buttonLabel =
-    BUTTONS.find(({ value }) => value === reason.button)?.label ?? '';
-  return `${keys === 'なし' ? '' : `${keys}+`}${buttonLabel}クリックで「${pointerActionLabel(reason.clickAction)}」が働くので、ダブルクリックと併用できません。`;
-};

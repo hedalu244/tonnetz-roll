@@ -77,7 +77,7 @@ test('edits a helper modifier and scopes together without moving its saved row',
   await expect(
     table
       .locator(`tr[data-binding-index="${originalIndex}"]`)
-      .getByRole('button', { name: '一時スナップ: OFFのShift+Altを編集' }),
+      .getByRole('button', { name: '一時スナップ: OFFのAlt+Shiftを編集' }),
   ).toBeFocused();
   const expected = defaults.mouse.gestureModifiers.map((binding, index) =>
     index === originalIndex

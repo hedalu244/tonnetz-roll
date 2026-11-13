@@ -3,6 +3,37 @@ import { NumericField } from './NumericField';
 
 export type Choice<T extends string> = Readonly<{ value: T; label: string }>;
 
+export function ChoiceSelect<T extends string>({
+  label,
+  value,
+  options,
+  onChange,
+}: Readonly<{
+  label: string;
+  value: T;
+  options: readonly Choice<T>[];
+  onChange: (value: T) => void;
+}>) {
+  return (
+    <select
+      aria-label={label}
+      value={value}
+      onChange={(event) => {
+        const option = options.find(
+          ({ value: optionValue }) => optionValue === event.currentTarget.value,
+        );
+        if (option) onChange(option.value);
+      }}
+    >
+      {options.map(({ value: optionValue, label: optionLabel }) => (
+        <option key={optionValue} value={optionValue}>
+          {optionLabel}
+        </option>
+      ))}
+    </select>
+  );
+}
+
 export function SettingRow({
   label,
   description,
@@ -70,17 +101,12 @@ export function SelectControl<T extends string>({
 }>) {
   return (
     <SettingRow label={label} description={description}>
-      <select
-        aria-label={label}
+      <ChoiceSelect
+        label={label}
         value={value}
-        onChange={(event) => onChange(event.currentTarget.value as T)}
-      >
-        {options.map(({ value: optionValue, label: optionLabel }) => (
-          <option key={optionValue} value={optionValue}>
-            {optionLabel}
-          </option>
-        ))}
-      </select>
+        options={options}
+        onChange={onChange}
+      />
     </SettingRow>
   );
 }
