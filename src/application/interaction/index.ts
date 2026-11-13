@@ -74,6 +74,7 @@ export {
 export {
   emptyStepInputState,
   reduceStepInput,
+  stepInputCommitSize,
   stepInputPreviews,
 } from './step-input';
 export { planNoteOverlap } from './note-overlap';

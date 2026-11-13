@@ -28,6 +28,7 @@ import type { VoicePlan } from '../../ports';
 import type { LoopRange } from '../editor';
 import type {
   AudioTimeRange,
+  LoopSeconds,
   LoopRequest,
   PlaybackOptions,
   PlaybackPlanEntry,
@@ -46,8 +47,6 @@ type PlaybackSegment = Readonly<{
   chartOrigin: number;
   audioOrigin: number;
 }>;
-type LoopSeconds = NonNullable<PlayingState['loop']>;
-
 export function samePlaybackInput(left: Project, right: Project): boolean {
   const sameTracks =
     left.tracks === right.tracks ||
@@ -257,11 +256,6 @@ function engagedLoop(
     : null;
 }
 
-function loopTransportEnd(): AudioSeconds | null {
-  const end = makeAudioSeconds(Number.MAX_SAFE_INTEGER);
-  return end.ok ? end.value : null;
-}
-
 function buildPlan(
   project: Project,
   startTick: Tick,
@@ -326,22 +320,8 @@ export function startTransport(
 
   if (loop === null && built.lastEndSeconds === null) return null;
   if (loop !== null && project.notes.length === 0) return null;
-  let endTime: AudioSeconds;
-  if (loop === null) {
-    if (built.lastEndSeconds === null) return null;
-    const madeEnd = makeAudioSeconds(
-      audioStartedAt + built.lastEndSeconds - startSeconds,
-    );
-    if (!madeEnd.ok) return null;
-    endTime = madeEnd.value;
-  } else {
-    const loopEnd = loopTransportEnd();
-    if (loopEnd === null) return null;
-    endTime = loopEnd;
-  }
-
-  return Object.freeze({
-    status: 'playing',
+  const common = {
+    status: 'playing' as const,
     runId,
     startTick: actualStartTick,
     audioStartedAt,
@@ -350,8 +330,24 @@ export function startTransport(
     project,
     timelineDefaults: defaults,
     plan: built.plan,
-    transportEnd: endTime,
+  };
+  if (loop === null) {
+    if (built.lastEndSeconds === null) return null;
+    const madeEnd = makeAudioSeconds(
+      audioStartedAt + built.lastEndSeconds - startSeconds,
+    );
+    if (!madeEnd.ok) return null;
+    return Object.freeze({
+      ...common,
+      transportEnd: madeEnd.value,
+      loop: null,
+    });
+  }
+
+  return Object.freeze({
+    ...common,
     loop,
+    transportEnd: null,
   });
 }
 
@@ -559,7 +555,7 @@ export function metronomeVoices(
   return Object.freeze(voices);
 }
 
-export function transportEndsAt(state: PlayingState): AudioSeconds {
+export function transportEndsAt(state: PlayingState): AudioSeconds | null {
   return state.transportEnd;
 }
 
@@ -653,13 +649,18 @@ export function staleVoiceCuts(
   return Object.freeze(cuts);
 }
 
-export function retargetTransport(
+type RetargetDecision = Readonly<{
+  loop: LoopSeconds | null;
+  reanchor: Readonly<{ position: number; passOffset: number }> | null;
+}>;
+
+function resolveRetarget(
   state: PlayingState,
   project: Project,
   now: AudioSeconds,
   requestedLoop: LoopRequest,
   defaults: TimelineDefaults,
-): PlayingState {
+): RetargetDecision {
   const tempoUnchanged =
     project.tempoMap === state.project.tempoMap &&
     defaults === state.timelineDefaults;
@@ -683,51 +684,73 @@ export function retargetTransport(
       : engagedLoop(project, range, position, defaults);
   const reposition =
     !tempoUnchanged || (!sameLoop && (state.loop !== null || loop !== null));
-  const nextPosition = restartTick ?? position;
-  const madeStartTick = makeTick(Math.floor(nextPosition));
-  const nextStartTick = reposition
-    ? madeStartTick.ok
-      ? madeStartTick.value
-      : state.startTick
-    : state.startTick;
-  const madeAudioStartedAt = makeAudioSeconds(
-    Math.max(now, state.audioStartedAt),
-  );
-  const audioStartedAt = reposition
-    ? madeAudioStartedAt.ok
-      ? madeAudioStartedAt.value
-      : state.audioStartedAt
-    : state.audioStartedAt;
-  const startSeconds = reposition
-    ? tickToSeconds(project, nextPosition, defaults)
-    : state.startSeconds;
-  const built = buildPlan(project, nextStartTick, loop, defaults);
-  let transportEnd: AudioSeconds;
-  if (loop !== null) {
-    transportEnd = loopTransportEnd() ?? now;
-  } else {
-    const requestedEnd =
-      built.lastEndSeconds === null
-        ? now
-        : audioStartedAt + built.lastEndSeconds - startSeconds;
-    const madeEnd = makeAudioSeconds(requestedEnd);
-    transportEnd = madeEnd.ok ? madeEnd.value : now;
-  }
+  if (!reposition) return Object.freeze({ loop, reanchor: null });
+  const passOffset = relativeLoopPass(state, now);
   return Object.freeze({
-    status: 'playing',
+    loop,
+    reanchor: Object.freeze({
+      position: restartTick ?? position,
+      passOffset: passOffset + (restartTick === null ? 0 : 1),
+    }),
+  });
+}
+
+export function retargetTransport(
+  state: PlayingState,
+  project: Project,
+  now: AudioSeconds,
+  requestedLoop: LoopRequest,
+  defaults: TimelineDefaults,
+): PlayingState {
+  const decision = resolveRetarget(
+    state,
+    project,
+    now,
+    requestedLoop,
+    defaults,
+  );
+  let startTick = state.startTick;
+  let audioStartedAt = state.audioStartedAt;
+  let firstPass = state.firstPass;
+  let startSeconds = state.startSeconds;
+  if (decision.reanchor !== null) {
+    const { position, passOffset } = decision.reanchor;
+    const madeStartTick = makeTick(Math.floor(position));
+    if (madeStartTick.ok) startTick = madeStartTick.value;
+    const madeAudioStartedAt = makeAudioSeconds(
+      Math.max(now, state.audioStartedAt),
+    );
+    if (madeAudioStartedAt.ok) audioStartedAt = madeAudioStartedAt.value;
+    firstPass += passOffset;
+    startSeconds = tickToSeconds(project, position, defaults);
+  }
+  const loop = decision.loop;
+  const built = buildPlan(project, startTick, loop, defaults);
+  const common = {
+    status: 'playing' as const,
     runId: state.runId,
-    startTick: nextStartTick,
+    startTick,
     audioStartedAt,
-    firstPass: reposition
-      ? state.firstPass +
-        relativeLoopPass(state, now) +
-        (restartTick === null ? 0 : 1)
-      : state.firstPass,
+    firstPass,
     startSeconds,
     project,
     timelineDefaults: defaults,
     plan: built.plan,
-    transportEnd,
-    loop,
+  };
+  if (loop !== null)
+    return Object.freeze({
+      ...common,
+      loop,
+      transportEnd: null,
+    });
+  const requestedEnd =
+    built.lastEndSeconds === null
+      ? now
+      : audioStartedAt + built.lastEndSeconds - startSeconds;
+  const madeEnd = makeAudioSeconds(requestedEnd);
+  return Object.freeze({
+    ...common,
+    loop: null,
+    transportEnd: madeEnd.ok ? madeEnd.value : now,
   });
 }

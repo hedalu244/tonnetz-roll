@@ -2,6 +2,7 @@ import { describe, expect, test } from 'vitest';
 import {
   emptyStepInputState,
   reduceStepInput,
+  stepInputCommitSize,
   stepInputPreviews,
 } from '../../src/application/interaction';
 import type {
@@ -89,6 +90,30 @@ function apply(
 }
 
 describe('C11 step input', () => {
+  test('reports the chord size only for its final matching note-off', () => {
+    const inputContext = context();
+    let state = emptyStepInputState();
+
+    expect(stepInputCommitSize(state, noteOff(60))).toBeNull();
+    state = apply(state, noteOn(60), inputContext).state;
+    state = apply(state, noteOn(64), inputContext).state;
+
+    expect(stepInputCommitSize(state, noteOff(60))).toBeNull();
+    state = apply(state, noteOff(60), inputContext).state;
+    expect(stepInputCommitSize(state, noteOff(64))).toBe(2);
+  });
+
+  test('matches identical pitches by channel when finding the final release', () => {
+    const inputContext = context();
+    let state = emptyStepInputState();
+    state = apply(state, noteOn(60, 0), inputContext).state;
+    state = apply(state, noteOn(60, 1), inputContext).state;
+
+    expect(stepInputCommitSize(state, noteOff(60, 0))).toBeNull();
+    state = apply(state, noteOff(60, 0), inputContext).state;
+    expect(stepInputCommitSize(state, noteOff(60, 1))).toBe(1);
+  });
+
   test.each([
     ['drag-start', 240],
     ['drag-end', 480],
@@ -111,6 +136,7 @@ describe('C11 step input', () => {
     expect(first.audition?.type).toBe('start');
     expect(second.audition?.type).toBe('start');
     expect(firstRelease.commit).toBeNull();
+    expect(Object.isFrozen(firstRelease.audition)).toBe(true);
     expect(finalRelease.commit?.command?.type).toBe('insert-notes');
     if (finalRelease.commit?.command?.type !== 'insert-notes')
       throw new Error('expected one insert-notes command');
@@ -184,6 +210,7 @@ describe('C11 step input', () => {
 
     expect(disconnected.commit).toBeNull();
     expect(disconnected.audition).toEqual({ type: 'stop', mode: 'cut' });
+    expect(Object.isFrozen(disconnected.audition)).toBe(true);
     expect(disconnected.state).toEqual(emptyStepInputState());
   });
 

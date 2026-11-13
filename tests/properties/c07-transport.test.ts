@@ -269,7 +269,6 @@ describe('C07 transport properties', () => {
                   audibleTrackIds: new Set(
                     state.plan.map(({ note }) => note.trackId),
                   ),
-                  metronome: false,
                 },
               );
               for (const plan of plans) {
@@ -346,7 +345,6 @@ describe('C07 transport properties', () => {
             audibleTrackIds: new Set(
               state.plan.map(({ note }) => note.trackId),
             ),
-            metronome: false,
           } as const;
           const all = planWindow(
             state,
@@ -433,7 +431,6 @@ describe('C07 transport properties', () => {
           const options = {
             includeSustainedAtStart: false,
             audibleTrackIds: new Set([note.trackId]),
-            metronome: false,
           } as const;
           const plans = planWindow(
             state,

@@ -3,17 +3,19 @@ import type {
   AuditionRequest,
   EditorIntent,
   GestureCommit,
+  MidiInputSnapshot,
   StepInputState,
 } from '../application/interaction';
 import {
   emptyStepInputState,
   reduceStepInput,
+  stepInputCommitSize,
   stepInputPreviews,
 } from '../application/interaction';
 import { representativeProjection } from '../core/geometry';
 import { gridMap } from '../core/timeline';
 import type { NoteId } from '../core/model';
-import type { MidiInputEvent, MidiDeviceInfo } from '../ports';
+import type { MidiInputEvent } from '../ports';
 import type { EditorRuntimeContext } from './context';
 import { notesAddedByCommit, rememberNote } from './input-memory';
 
@@ -33,11 +35,7 @@ export function createStepInput(
   refreshMidiDevices(): void;
   connectMidiDevice(deviceId: string): void;
   disconnectMidiDevice(): void;
-  midiInputSnapshot(): Readonly<{
-    status: 'off' | 'connected';
-    devices: readonly MidiDeviceInfo[];
-    deviceId: string | null;
-  }>;
+  midiInputSnapshot(): MidiInputSnapshot;
   previews(
     state: StepInputState,
     transform: Parameters<typeof representativeProjection>[0] | null,
@@ -66,13 +64,8 @@ export function createStepInput(
 
     const transform = dependencies.getSnapshot().scene.geometry.tonnetz;
     if (transform === null) return;
-    const isFinalRelease =
-      event.type === 'note-off' &&
-      state.stepInput.held.has(`${event.channel}:${event.note}`) &&
-      state.stepInput.held.size === 1;
-    const ids = isFinalRelease
-      ? dependencies.makeNoteIds(state.stepInput.chord.length)
-      : [];
+    const commitSize = stepInputCommitSize(state.stepInput, event);
+    const ids = commitSize !== null ? dependencies.makeNoteIds(commitSize) : [];
     const transition = reduceStepInput(state.stepInput, event, {
       head: context.editor.session.editHead,
       headAfterInsert: context.editor.session.headAfterInsert,
@@ -163,13 +156,15 @@ export function createStepInput(
     clearStepInput();
   }
 
-  function midiInputSnapshot() {
+  function midiInputSnapshot(): MidiInputSnapshot {
     const state = context.state;
+    const connection =
+      state.midiDeviceId === null
+        ? { status: 'off' as const, deviceId: null }
+        : { status: 'connected' as const, deviceId: state.midiDeviceId };
     return Object.freeze({
-      status:
-        state.midiDeviceId === null ? ('off' as const) : ('connected' as const),
       devices: state.midiDevices,
-      deviceId: state.midiDeviceId,
+      ...connection,
     });
   }
 

@@ -195,10 +195,12 @@ export type Notice = Readonly<{
 }>;
 
 export type MidiInputSnapshot = Readonly<{
-  status: 'off' | 'connected';
   devices: readonly MidiDeviceInfo[];
-  deviceId: string | null;
-}>;
+}> &
+  (
+    | Readonly<{ status: 'off'; deviceId: null }>
+    | Readonly<{ status: 'connected'; deviceId: string }>
+  );
 
 export type AppSnapshot = Readonly<{
   editor: EditorState;

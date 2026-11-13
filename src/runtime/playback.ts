@@ -11,11 +11,7 @@ import {
   sustainedVoiceIds,
   transportEndsAt,
 } from '../application/transport';
-import type {
-  LoopRequest,
-  PlayingState,
-  TransportState,
-} from '../application/transport';
+import type { LoopRequest, PlayingState } from '../application/transport';
 import {
   makeAudioSeconds,
   makeRunId,
@@ -38,23 +34,24 @@ type PlaybackDependencies = Readonly<{
   onPlaybackStopped(): void;
 }>;
 
+type PlaybackPhase =
+  | Readonly<{ kind: 'stopped' }>
+  | Readonly<{ kind: 'starting' }>
+  | Readonly<{ kind: 'playing'; transport: PlayingState }>;
+
 export function createPlayback(
   context: EditorContext,
   deps: PlaybackDependencies,
 ) {
-  const STOPPED_TRANSPORT: TransportState = Object.freeze({
-    status: 'stopped',
-  });
-  let transport: TransportState = STOPPED_TRANSPORT;
+  const STOPPED_PHASE: PlaybackPhase = Object.freeze({ kind: 'stopped' });
+  let phase: PlaybackPhase = STOPPED_PHASE;
   let requestedLoop: LoopRequest = null;
   let playHead: number | null = null;
-  let pending = false;
-  let operation = 0;
   let plannedUntil = 0;
   let cleanups: (() => void)[] = [];
 
   function isPlaying(): boolean {
-    return pending || transport.status === 'playing';
+    return phase.kind !== 'stopped';
   }
 
   function activeLoop(): LoopRequest {
@@ -103,15 +100,14 @@ export function createPlayback(
   }
 
   function stopPlayback(publish = true): void {
-    operation += 1;
-    pending = false;
-    const current = transport;
-    const wasPlaying = current.status === 'playing';
+    const current = phase;
+    phase = STOPPED_PHASE;
+    const wasPlaying = current.kind === 'playing';
     if (wasPlaying) {
-      transport = STOPPED_TRANSPORT;
+      const transport = current.transport;
       playHead = null;
       clearTimers();
-      context.ports.audio.cancelRun(current.runId, context.ports.audio.now());
+      context.ports.audio.cancelRun(transport.runId, context.ports.audio.now());
       deps.onPlaybackStopped();
     }
     if (wasPlaying && publish) context.publishSnapshot();
@@ -142,15 +138,15 @@ export function createPlayback(
     const options = {
       includeSustainedAtStart: true,
       audibleTrackIds: audible,
-      metronome: context.editor.session.metronomeEnabled,
     } as const;
+    const metronomeEnabled = context.editor.session.metronomeEnabled;
     const range = {
       from: fromTime.value,
       to: toTime.value,
       initial: isInitial,
     } as const;
     const noteVoices = planWindow(state, range, options);
-    const clicks = clickVoices(state, range, options.metronome);
+    const clicks = clickVoices(state, range, metronomeEnabled);
     const voices = Object.freeze(
       [...noteVoices, ...clicks].sort(
         (left, right) => left.startsAt - right.startsAt,
@@ -168,18 +164,19 @@ export function createPlayback(
   function scheduleNextWindow(runId: RunId): void {
     if (
       context.disposed ||
-      transport.status !== 'playing' ||
-      transport.runId !== runId
+      phase.kind !== 'playing' ||
+      phase.transport.runId !== runId
     )
       return;
-    const state = transport;
+    const state = phase.transport;
     const now = context.ports.audio.now();
-    if (now >= transportEndsAt(state)) {
+    const end = transportEndsAt(state);
+    if (end !== null && now >= end) {
       stopPlayback();
       return;
     }
     const ahead = context.initial.audio.scheduleAheadSeconds;
-    const to = Math.min(now + ahead, transportEndsAt(state));
+    const to = end === null ? now + ahead : Math.min(now + ahead, end);
     if (to <= plannedUntil) {
       const readiness = context.ports.audio.schedule(runId, []);
       if (!readiness.ok) stopWithNotice(readiness.error.message);
@@ -193,13 +190,14 @@ export function createPlayback(
   function updatePlaybackHead(runId: RunId): void {
     if (
       context.disposed ||
-      transport.status !== 'playing' ||
-      transport.runId !== runId
+      phase.kind !== 'playing' ||
+      phase.transport.runId !== runId
     )
       return;
-    const state = transport;
+    const state = phase.transport;
     const now = context.ports.audio.now();
-    if (now >= transportEndsAt(state)) {
+    const end = transportEndsAt(state);
+    if (end !== null && now >= end) {
       stopPlayback();
       return;
     }
@@ -213,13 +211,13 @@ export function createPlayback(
   }
 
   function activatePlayback(state: PlayingState): void {
-    transport = state;
+    phase = Object.freeze({ kind: 'playing', transport: state });
     playHead = state.startTick;
     deps.pagePlaybackHead(state.startTick);
-    const initialTo = Math.min(
-      state.audioStartedAt + context.initial.audio.scheduleAheadSeconds,
-      transportEndsAt(state),
-    );
+    const end = transportEndsAt(state);
+    const horizon =
+      state.audioStartedAt + context.initial.audio.scheduleAheadSeconds;
+    const initialTo = end === null ? horizon : Math.min(horizon, end);
     if (!scheduleWindow(state, state.audioStartedAt, initialTo, true)) return;
     plannedUntil = initialTo;
     const nextCleanups: (() => void)[] = [];
@@ -244,12 +242,11 @@ export function createPlayback(
 
   function startPlayback(): void {
     if (isPlaying() || context.disposed) return;
-    operation += 1;
-    const currentOperation = operation;
-    pending = true;
+    const startingPhase: PlaybackPhase = Object.freeze({ kind: 'starting' });
+    phase = startingPhase;
     const madeRunId = makeRunId(context.ports.nextRunId());
     if (!madeRunId.ok) {
-      pending = false;
+      phase = STOPPED_PHASE;
       context.addNotice(madeRunId.error.message);
       context.publishSnapshot();
       return;
@@ -262,9 +259,9 @@ export function createPlayback(
       } catch {
         ready = null;
       }
-      if (context.disposed || currentOperation !== operation) return;
-      pending = false;
+      if (context.disposed || phase !== startingPhase) return;
       if (ready === null || !ready.ok) {
+        phase = STOPPED_PHASE;
         context.addNotice(
           ready?.error.message ?? '音声を初期化できませんでした。',
         );
@@ -276,6 +273,7 @@ export function createPlayback(
         now + context.initial.audio.startLeadSeconds,
       );
       if (!startTime.ok) {
+        phase = STOPPED_PHASE;
         context.addNotice(startTime.error.message);
         context.publishSnapshot();
         return;
@@ -290,6 +288,7 @@ export function createPlayback(
         context.initial.timelineDefaults,
       );
       if (state === null) {
+        phase = STOPPED_PHASE;
         context.publishSnapshot();
         return;
       }
@@ -316,7 +315,8 @@ export function createPlayback(
     previousAudible: ReadonlySet<TrackId>,
     nextAudible: ReadonlySet<TrackId>,
   ): void {
-    if (transport.status !== 'playing') return;
+    if (phase.kind !== 'playing') return;
+    const transport = phase.transport;
     const silenced = new Set(
       [...previousAudible].filter((id) => !nextAudible.has(id)),
     );
@@ -354,7 +354,8 @@ export function createPlayback(
   }
 
   function updateMetronome(enabled: boolean): void {
-    if (transport.status !== 'playing') return;
+    if (phase.kind !== 'playing') return;
+    const transport = phase.transport;
     if (enabled) {
       replanAhead(transport);
       return;
@@ -372,7 +373,8 @@ export function createPlayback(
   }
 
   function syncTransport(): void {
-    if (transport.status !== 'playing') return;
+    if (phase.kind !== 'playing') return;
+    const transport = phase.transport;
     const project = context.editor.project;
     const loop = activeLoop();
     if (
@@ -381,15 +383,12 @@ export function createPlayback(
       samePlaybackInput(transport.project, project)
     ) {
       if (transport.project !== project)
-        transport = Object.freeze({ ...transport, project });
+        phase = Object.freeze({
+          kind: 'playing',
+          transport: Object.freeze({ ...transport, project }),
+        });
       return;
     }
-    if (
-      transport.project === project &&
-      transport.timelineDefaults === context.initial.timelineDefaults &&
-      sameLoopRequest(requestedLoop, loop)
-    )
-      return;
     const previous = transport;
     const now = context.ports.audio.now();
     requestedLoop = loop;
@@ -400,7 +399,7 @@ export function createPlayback(
       loop,
       context.initial.timelineDefaults,
     );
-    transport = next;
+    phase = Object.freeze({ kind: 'playing', transport: next });
     const horizon =
       plannedUntil > now
         ? plannedUntil
@@ -436,7 +435,7 @@ export function createPlayback(
   return {
     isPlaying,
     getPlayHead: () => playHead,
-    comparisonState: () => ({ transport, playing: isPlaying(), playHead }),
+    comparisonState: () => ({ phase, playHead }),
     stopPlayback,
     startPlayback,
     togglePlayback,

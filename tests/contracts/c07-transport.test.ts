@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import {
-  isPercussionTrack as isModelPercussionTrack,
+  isPercussionTrack,
   makeAudioSeconds,
   makeRunId,
   makeVelocity,
@@ -18,7 +18,6 @@ import {
   type Velocity,
 } from '../../src/core/model';
 import {
-  isPercussionTrack,
   playbackTick,
   planWindow,
   metronomeVoices,
@@ -142,7 +141,6 @@ function options(
   return deepFreeze({
     includeSustainedAtStart,
     audibleTrackIds: new Set(state.plan.map(({ note }) => note.trackId)),
-    metronome: false,
   });
 }
 
@@ -346,7 +344,6 @@ describe('C07 transport', () => {
     const plans = planWindow(state, window(3, 3.5, true), {
       includeSustainedAtStart: true,
       audibleTrackIds: onlyHarmony,
-      metronome: false,
     });
 
     expect(plans.map(({ voiceId }) => voiceId)).toEqual([
@@ -431,7 +428,7 @@ describe('C07 transport', () => {
     expect(playbackTick(state, audioSeconds(3.5))).toBe(0);
     expect(playbackTick(state, audioSeconds(3.75))).toBe(480);
     expect(playbackTick(state, audioSeconds(4))).toBe(0);
-    expect(transportEndsAt(state)).toBe(Number.MAX_SAFE_INTEGER);
+    expect(transportEndsAt(state)).toBeNull();
   });
 
   test('enables a loop when playback starts before or inside it, but not after it', () => {
@@ -477,7 +474,7 @@ describe('C07 transport', () => {
     const secondPass = planWindow(state, window(1, 1.1), options(state, false));
 
     expect(state.loop).not.toBeNull();
-    expect(transportEndsAt(state)).toBe(Number.MAX_SAFE_INTEGER);
+    expect(transportEndsAt(state)).toBeNull();
     expect(playbackTick(state, audioSeconds(0))).toBe(480);
     expect(playbackTick(state, audioSeconds(0.25))).toBe(720);
     expect(initial).toHaveLength(1);
@@ -787,7 +784,6 @@ describe('C07 transport', () => {
 
     expect(isPercussionTrack(drums)).toBe(true);
     expect(isPercussionTrack(melody)).toBe(false);
-    expect(isPercussionTrack(drums)).toBe(isModelPercussionTrack(drums));
     expect(
       planWindow(state, window(0, 1), options(state, false)).map(
         ({ voiceId }) => voiceId,
@@ -1135,7 +1131,7 @@ describe('C07 transport follows the project', () => {
       end: 960 as Tick,
     });
     const emptyLoop = retarget(loopState, empty, audioSeconds(0.75));
-    expect(transportEndsAt(emptyLoop)).toBe(Number.MAX_SAFE_INTEGER);
+    expect(transportEndsAt(emptyLoop)).toBeNull();
     expect(playbackTick(emptyLoop, audioSeconds(1.25))).toBe(480);
   });
 
@@ -1159,7 +1155,7 @@ describe('C07 transport follows the project', () => {
     expect(next.startTick).toBe(720);
     expect(next.audioStartedAt).toBe(now);
     expect(next.firstPass).toBe(0);
-    expect(transportEndsAt(next)).toBe(Number.MAX_SAFE_INTEGER);
+    expect(transportEndsAt(next)).toBeNull();
     expect(playbackTick(next, now)).toBe(720);
     expect(playbackTick(next, audioSeconds(1))).toBe(480);
     expect(playbackTick(next, audioSeconds(1.125))).toBe(600);
@@ -1669,7 +1665,7 @@ describe('C07 transport follows the project', () => {
 
     expect(next.loop).toMatchObject({ startTick: 0, endTick: 1920 });
     expect(playbackTick(next, now)).toBe(480);
-    expect(transportEndsAt(next)).toBe(Number.MAX_SAFE_INTEGER);
+    expect(transportEndsAt(next)).toBeNull();
     expect(
       startTransport(empty, 0 as Tick, runId('empty-start'), now, 'whole-song'),
     ).toBeNull();

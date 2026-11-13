@@ -17,26 +17,32 @@ export type PlaybackPlanEntry = Readonly<{
   order: number;
 }>;
 
+export type LoopSeconds = Readonly<{
+  startTick: Tick;
+  endTick: Tick;
+  startSeconds: number;
+  endSeconds: number;
+}>;
+
+type PlayingTransportFields = Readonly<{
+  status: 'playing';
+  runId: RunId;
+  startTick: Tick;
+  audioStartedAt: AudioSeconds;
+  firstPass: number;
+  startSeconds: number;
+  project: Project;
+  timelineDefaults: TimelineDefaults;
+  plan: readonly PlaybackPlanEntry[];
+}>;
+
 export type TransportState =
   | Readonly<{ status: 'stopped' }>
-  | Readonly<{
-      status: 'playing';
-      runId: RunId;
-      startTick: Tick;
-      audioStartedAt: AudioSeconds;
-      firstPass: number;
-      startSeconds: number;
-      project: Project;
-      timelineDefaults: TimelineDefaults;
-      plan: readonly PlaybackPlanEntry[];
-      transportEnd: AudioSeconds;
-      loop: Readonly<{
-        startTick: Tick;
-        endTick: Tick;
-        startSeconds: number;
-        endSeconds: number;
-      }> | null;
-    }>;
+  | (PlayingTransportFields &
+      (
+        | Readonly<{ loop: null; transportEnd: AudioSeconds }>
+        | Readonly<{ loop: LoopSeconds; transportEnd: null }>
+      ));
 
 export type AudioTimeRange = Readonly<{
   from: AudioSeconds;
@@ -47,7 +53,6 @@ export type AudioTimeRange = Readonly<{
 export type PlaybackOptions = Readonly<{
   includeSustainedAtStart: boolean;
   audibleTrackIds: ReadonlySet<TrackId>;
-  metronome: boolean;
 }>;
 
 export type LoopRequest = LoopRange | 'whole-song' | null;

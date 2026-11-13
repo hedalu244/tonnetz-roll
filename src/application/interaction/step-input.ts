@@ -18,6 +18,7 @@ import type { HeadAfterInsert } from '../editor';
 import type { AuditionRequest } from './gesture-types';
 import type { GestureCommit } from './note-commands';
 import type { NotePreview } from '../scene';
+import { CUT_AUDITION, FINISH_AUDITION } from './gesture-transition';
 
 export type StepHeldNote = Readonly<{
   channel: number;
@@ -63,6 +64,19 @@ function transition(
 
 function heldKey(channel: number, note: MidiNote): string {
   return `${channel}:${note}`;
+}
+
+export function stepInputCommitSize(
+  state: StepInputState,
+  event: MidiInputEvent,
+): number | null {
+  if (
+    event.type !== 'note-off' ||
+    !state.held.has(heldKey(event.channel, event.note)) ||
+    state.held.size !== 1
+  )
+    return null;
+  return state.chord.length;
 }
 
 function pitchForHeldNote(
@@ -155,10 +169,7 @@ export function reduceStepInput(
   context: StepInputContext,
 ): StepInputTransition {
   if (event.type === 'disconnected')
-    return transition(emptyStepInputState(), null, {
-      type: 'stop',
-      mode: 'cut',
-    });
+    return transition(emptyStepInputState(), null, CUT_AUDITION);
 
   const key = heldKey(event.channel, event.note);
   if (event.type === 'note-on') {
@@ -192,14 +203,14 @@ export function reduceStepInput(
   const held = new Map(state.held);
   held.delete(key);
   const nextState = Object.freeze({ held, chord: state.chord });
-  if (held.size > 0)
-    return transition(nextState, null, { type: 'stop', mode: 'finish' });
+  const commitSize = stepInputCommitSize(state, event);
+  if (commitSize === null) return transition(nextState, null, FINISH_AUDITION);
 
   const result = commitChord(state.chord, context);
   return transition(
     emptyStepInputState(),
     result.commit,
-    { type: 'stop', mode: 'finish' },
+    FINISH_AUDITION,
     result.error,
   );
 }

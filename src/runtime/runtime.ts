@@ -119,7 +119,6 @@ export function createEditor(
   let snapshot: AppSnapshot;
   const buildFrameScene = createSceneBuilder();
   let playbackIsPlaying = () => false;
-  let stepInputActions: ReturnType<typeof createStepInput> | null = null;
   let trackPointerActions: ReturnType<typeof createTrackPointer> | null = null;
   const state = {
     get gesture() {
@@ -298,7 +297,7 @@ export function createEditor(
       shortcut({ type: 'shortcut', command });
     },
   });
-  stepInputActions = createStepInput(context, {
+  const stepInputActions = createStepInput(context, {
     getSnapshot: () => snapshot,
     makeNoteIds: noteCommands.makeNoteIds,
     commitNoteCommand: noteCommands.commitNoteCommand,
@@ -306,15 +305,7 @@ export function createEditor(
   });
 
   function midiInputSnapshot() {
-    return (
-      stepInputActions?.midiInputSnapshot() ??
-      Object.freeze({
-        status:
-          midiDeviceId === null ? ('off' as const) : ('connected' as const),
-        devices: midiDevices,
-        deviceId: midiDeviceId,
-      })
-    );
+    return stepInputActions.midiInputSnapshot();
   }
 
   function isPlaying(): boolean {
@@ -364,8 +355,7 @@ export function createEditor(
       size,
       initial.midiReference,
     );
-    const stepPreviews =
-      stepInputActions?.previews(stepInput, geometry.tonnetz) ?? [];
+    const stepPreviews = stepInputActions.previews(stepInput, geometry.tonnetz);
     const overlapPreview = gestureOverlapPreviews(
       editor.project,
       gesture,
@@ -534,8 +524,7 @@ export function createEditor(
       previousRenamingTrackId === trackPointerActions?.renamingTrackId() &&
       sameSize(previousSize, size) &&
       previousNotices === notices &&
-      previousPlayback.transport === currentPlayback.transport &&
-      previousPlayback.playing === currentPlayback.playing &&
+      previousPlayback.phase === currentPlayback.phase &&
       previousPlayback.playHead === currentPlayback.playHead &&
       previousFollowSuspension === followSuspension &&
       previousProjectFile.pendingReplacement ===
@@ -581,11 +570,7 @@ export function createEditor(
   }
 
   function clearStepInput(): void {
-    if (stepInputActions !== null) stepInputActions.clearStepInput();
-    else {
-      stepInput = emptyStepInputState();
-      handleAudition({ type: 'stop', mode: 'cut' });
-    }
+    stepInputActions.clearStepInput();
   }
 
   function updateSession(changes: Partial<EditorSession>): void {
@@ -810,7 +795,7 @@ export function createEditor(
   }
 
   const unsubscribeMidi = ports.midiInput.subscribe((event) =>
-    stepInputActions?.handleMidiInput(event),
+    stepInputActions.handleMidiInput(event),
   );
 
   return {
@@ -931,7 +916,7 @@ export function createEditor(
         case 'refresh-midi-devices':
         case 'connect-midi-device':
         case 'disconnect-midi-device':
-          stepInputActions?.handleIntent(intent);
+          stepInputActions.handleIntent(intent);
           break;
         case 'new-project':
           requestReplacement('new');

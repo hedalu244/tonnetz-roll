@@ -7,7 +7,6 @@ export type {
   LoopRange,
   TransportState,
 } from './types';
-export { isPercussionTrack } from '../../core/model';
 export {
   playbackTick,
   planWindow,

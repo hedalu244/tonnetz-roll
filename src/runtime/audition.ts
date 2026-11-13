@@ -5,20 +5,27 @@ import { resolvePitch } from '../core/pitch';
 import type { AudioError, VoicePlan } from '../ports';
 import type { EditorContext } from './context';
 
+type AuditionPhase =
+  | Readonly<{ kind: 'idle' }>
+  | Readonly<{ kind: 'starting'; runId: RunId; released: boolean }>
+  | Readonly<{
+      kind: 'sounding';
+      runId: RunId;
+      startedAt: AudioSeconds;
+      released: boolean;
+    }>;
+
 export function createAudition(context: EditorContext) {
+  const IDLE_PHASE: AuditionPhase = Object.freeze({ kind: 'idle' });
   let operation = 0;
-  let run: RunId | null = null;
-  let startedAt: AudioSeconds | null = null;
-  let released = false;
+  let phase: AuditionPhase = IDLE_PHASE;
 
   function stopAudition(): void {
     operation += 1;
-    const currentRun = run;
-    run = null;
-    startedAt = null;
-    released = false;
-    if (currentRun !== null)
-      context.ports.audio.cancelRun(currentRun, context.ports.audio.now());
+    const current = phase;
+    phase = IDLE_PHASE;
+    if (current.kind !== 'idle')
+      context.ports.audio.cancelRun(current.runId, context.ports.audio.now());
   }
 
   function handleAudition(request: AuditionRequest | null): void {
@@ -26,11 +33,12 @@ export function createAudition(context: EditorContext) {
     if (request.type === 'stop') {
       if (request.mode === 'cut') {
         stopAudition();
-      } else if (run !== null) {
-        released = true;
-        if (startedAt !== null) {
+      } else if (phase.kind !== 'idle') {
+        const current = phase;
+        phase = Object.freeze({ ...current, released: true });
+        if (current.kind === 'sounding') {
           const minEnd = makeAudioSeconds(
-            startedAt + context.initial.audio.auditionMinSeconds,
+            current.startedAt + context.initial.audio.auditionMinSeconds,
           );
           if (!minEnd.ok) {
             context.addNotice(minEnd.error.message);
@@ -38,7 +46,7 @@ export function createAudition(context: EditorContext) {
           }
           const now = context.ports.audio.now();
           context.ports.audio.cancelRun(
-            run,
+            current.runId,
             now > minEnd.value ? now : minEnd.value,
           );
         }
@@ -64,9 +72,11 @@ export function createAudition(context: EditorContext) {
       context.addNotice(voiceId.error.message);
       return;
     }
-    run = currentRun;
-    startedAt = null;
-    released = false;
+    phase = Object.freeze({
+      kind: 'starting',
+      runId: currentRun,
+      released: false,
+    });
     void (async () => {
       let ready: Result<void, AudioError> | null;
       try {
@@ -77,11 +87,12 @@ export function createAudition(context: EditorContext) {
       if (
         context.disposed ||
         currentOperation !== operation ||
-        run !== currentRun
+        phase.kind !== 'starting' ||
+        phase.runId !== currentRun
       )
         return;
       if (ready === null || !ready.ok) {
-        run = null;
+        phase = IDLE_PHASE;
         context.addNotice(
           ready?.error.message ?? '音声を初期化できませんでした。',
         );
@@ -89,30 +100,36 @@ export function createAudition(context: EditorContext) {
         return;
       }
       const startsAt = context.ports.audio.now();
-      startedAt = startsAt;
+      const released = phase.released;
       const endsAt = makeAudioSeconds(
         startsAt +
           (released
             ? context.initial.audio.auditionMinSeconds
             : context.initial.audio.auditionMaxSeconds),
       );
+      if (!endsAt.ok) {
+        phase = IDLE_PHASE;
+        context.addNotice(endsAt.error.message);
+        context.publishSnapshot();
+        return;
+      }
+      phase = Object.freeze({
+        kind: 'sounding',
+        runId: currentRun,
+        startedAt: startsAt,
+        released,
+      });
       const voice: VoicePlan = Object.freeze({
         voiceId: voiceId.value,
         frequencyHz: pitch.value.frequencyHz,
         velocity: request.velocity,
         startsAt,
-        endsAt: endsAt.ok ? endsAt.value : startsAt,
+        endsAt: endsAt.value,
       });
-      if (!endsAt.ok) {
-        run = null;
-        context.addNotice(endsAt.error.message);
-        context.publishSnapshot();
-        return;
-      }
       const result = context.ports.audio.schedule(currentRun, [voice]);
       if (!result.ok) {
         context.ports.audio.cancelRun(currentRun, context.ports.audio.now());
-        run = null;
+        phase = IDLE_PHASE;
         context.addNotice(result.error.message);
         context.publishSnapshot();
       }
