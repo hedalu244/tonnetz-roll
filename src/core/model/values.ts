@@ -144,7 +144,7 @@ export function makeAudioSeconds(
   return ok(input as AudioSeconds);
 }
 
-function greatestCommonDivisor(left: number, right: number): number {
+export function greatestCommonDivisor(left: number, right: number): number {
   let a = left;
   let b = right;
 
@@ -155,6 +155,10 @@ function greatestCommonDivisor(left: number, right: number): number {
   }
 
   return a;
+}
+
+export function isSafeNoteEnd(start: number, duration: number): boolean {
+  return Number.isSafeInteger(start + duration);
 }
 
 export function makeRatio(

@@ -9,7 +9,7 @@ import type {
   TrackId,
 } from '../model';
 
-export type EditCommand =
+type AtomicEditCommand =
   | Readonly<{ type: 'insert-notes'; notes: readonly Note[] }>
   | Readonly<{ type: 'delete-notes'; ids: readonly NoteId[] }>
   | Readonly<{ type: 'replace-notes'; notes: readonly Note[] }>
@@ -20,8 +20,14 @@ export type EditCommand =
     }>
   | Readonly<{ type: 'set-tempo-map'; tempoMap: readonly TempoPoint[] }>
   | Readonly<{ type: 'set-meter-map'; meterMap: readonly MeterPoint[] }>
-  | Readonly<{ type: 'set-scale-map'; scaleMap: readonly ScalePoint[] }>
-  | Readonly<{ type: 'compound'; commands: readonly EditCommand[] }>;
+  | Readonly<{ type: 'set-scale-map'; scaleMap: readonly ScalePoint[] }>;
+
+export type EditCommand =
+  | AtomicEditCommand
+  | Readonly<{
+      type: 'compound';
+      commands: readonly AtomicEditCommand[];
+    }>;
 
 export type EditResult = Readonly<{
   project: Project;
@@ -32,7 +38,7 @@ export type EditResult = Readonly<{
 export type EditError =
   | Readonly<{
       code: 'UnknownNote' | 'DuplicateNoteId' | 'InvalidNote';
-      noteId: NoteId;
+      noteId: string;
       message: string;
     }>
   | Readonly<{

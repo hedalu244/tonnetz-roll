@@ -11,6 +11,7 @@ import {
   type TrackId,
 } from '../../src/core/model';
 import { applyEdit } from '../../src/core/edit';
+import type { EditCommand } from '../../src/core/edit';
 import { resolvePitch } from '../../src/core/pitch';
 import {
   canRedo,
@@ -136,18 +137,17 @@ describe('C04 edit and editor', () => {
 
   test('rejects nested compound commands', () => {
     const project = deepFreeze(createProject());
-    const result = applyEdit(
-      project,
-      deepFreeze({
-        type: 'compound',
-        commands: [
-          {
-            type: 'compound',
-            commands: [{ type: 'delete-notes', ids: [project.notes[0]!.id] }],
-          },
-        ],
-      }),
-    );
+    // 型では作れない値を実行時に拒否することを確かめる。
+    const command = deepFreeze({
+      type: 'compound',
+      commands: [
+        {
+          type: 'compound',
+          commands: [{ type: 'delete-notes', ids: [project.notes[0]!.id] }],
+        },
+      ],
+    }) as unknown as EditCommand;
+    const result = applyEdit(project, command);
 
     expect(result).toMatchObject({
       ok: false,
@@ -585,11 +585,10 @@ describe('C04 edit and editor', () => {
       [original, original],
       [replacement],
       [original],
-      [{ ...original, name: '   ' }],
       [{ ...original, midiChannel: 16 }],
       [{ ...original, colorIndex: -1 }],
     ];
-    const deletedIds = [[], [], [], [original.id], [], [], []] as const;
+    const deletedIds = [[], [], [], [original.id], [], []] as const;
 
     invalidTracks.forEach((tracks, index) => {
       const result = applyEdit(
@@ -619,6 +618,35 @@ describe('C04 edit and editor', () => {
       ok: false,
       error: { code: 'InvalidTrack' },
     });
+  });
+
+  test('allows changing another track in a project with an empty track name', () => {
+    const firstTrack = { ...createProject().tracks[0]!, name: '' };
+    const secondTrack: Track = {
+      id: 'track-2' as TrackId,
+      name: 'Track 2',
+      midiChannel: 1,
+      colorIndex: 1,
+      color: null,
+      passthrough: [],
+    };
+    const project = deepFreeze(
+      createProject({ tracks: [firstTrack, secondTrack] }),
+    );
+    const result = applyEdit(
+      project,
+      deepFreeze({
+        type: 'set-tracks',
+        tracks: [project.tracks[0]!, { ...project.tracks[1]!, midiChannel: 2 }],
+        deletedIds: [],
+      }),
+    );
+
+    expect(result).toMatchObject({ ok: true, value: { changed: true } });
+    if (result.ok) {
+      expect(result.value.project.tracks[0]?.name).toBe('');
+      expect(result.value.project.tracks[1]?.midiChannel).toBe(2);
+    }
   });
 
   test('set-tracks removes deleted-track notes without changing frozen input', () => {

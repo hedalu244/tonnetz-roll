@@ -61,14 +61,14 @@ export {
   VELOCITY_MAX,
   VELOCITY_MIN,
 } from './values';
+export { makeNote } from './note';
 export {
   isValidScale,
-  makeNote,
   scaleFromKeySignature,
   SCALE_FIFTHS_MAX,
   SCALE_FIFTHS_MIN,
-  validateProject,
-} from './validation';
+} from './key-signature';
+export { validateProject } from './validation/project';
 export {
   DEFAULT_TRACK_VIEW,
   GM_PERCUSSION_CHANNEL,

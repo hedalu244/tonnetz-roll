@@ -9,7 +9,6 @@ import {
 import type {
   Note,
   NoteId,
-  NoteInput,
   MeterPoint,
   Project,
   Result,
@@ -22,7 +21,7 @@ import type { EditCommand, EditError, EditResult } from './types';
 
 function error(
   code: EditError['code'],
-  noteId: NoteId,
+  noteId: string,
   message: string,
 ): EditError {
   return Object.freeze({ code, noteId, message });
@@ -32,12 +31,20 @@ function trackError(message: string): EditError {
   return Object.freeze({ code: 'InvalidTrack', message });
 }
 
-function readNoteId(note: unknown): NoteId {
+function readNoteId(note: unknown): string {
   if (typeof note === 'object' && note !== null && 'id' in note) {
     const id = note.id;
-    if (typeof id === 'string') return id as NoteId;
+    if (typeof id === 'string') return id;
   }
-  return '' as NoteId;
+  return '';
+}
+
+function isCompoundCommand(value: unknown): boolean {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    Reflect.get(value, 'type') === 'compound'
+  );
 }
 
 function sameContent(left: Note, right: Note): boolean {
@@ -69,7 +76,7 @@ function validateNote(
       ok: false;
       error: EditError;
     }> {
-  const result = makeNote(note as NoteInput, project);
+  const result = makeNote(note, project);
   if (result.ok) return Object.freeze({ ok: true, note: result.value });
   return Object.freeze({
     ok: false,
@@ -81,8 +88,8 @@ function applyInsert(
   project: Project,
   notes: readonly Note[],
 ): Result<EditResult, EditError> {
-  const seenIds = new Set<NoteId>();
-  const existingIds = new Set(project.notes.map(({ id }) => id));
+  const seenIds = new Set<string>();
+  const existingIds = new Set<string>(project.notes.map(({ id }) => id));
   const allNotes = [...project.notes];
   const affectedIds: NoteId[] = [];
   const inserted: Note[] = [];
@@ -162,8 +169,10 @@ function applyReplace(
   project: Project,
   notes: readonly Note[],
 ): Result<EditResult, EditError> {
-  const existingById = new Map(project.notes.map((note) => [note.id, note]));
-  const replacements = new Map<NoteId, Note>();
+  const existingById = new Map<string, Note>(
+    project.notes.map((note) => [note.id, note]),
+  );
+  const replacements = new Map<string, Note>();
   const affectedIds: NoteId[] = [];
 
   for (const note of notes) {
@@ -185,8 +194,8 @@ function applyReplace(
 
     const validated = validateNote(note, project);
     if (!validated.ok) return err(validated.error);
-    replacements.set(noteId, validated.note);
-    affectedIds.push(noteId);
+    replacements.set(validated.note.id, validated.note);
+    affectedIds.push(validated.note.id);
   }
 
   const changed = project.notes.some((current) => {
@@ -253,7 +262,6 @@ function applyTracks(
     nextIds.add(track.id);
     if (
       typeof track.name !== 'string' ||
-      track.name.trim().length === 0 ||
       !Number.isInteger(track.midiChannel) ||
       track.midiChannel < 0 ||
       track.midiChannel > MIDI_CHANNEL_MAX ||
@@ -419,7 +427,7 @@ export function applyEdit(
     let changed = false;
     const affectedIds: NoteId[] = [];
     for (const child of command.commands) {
-      if (child.type === 'compound')
+      if (isCompoundCommand(child))
         return err(
           Object.freeze({
             code: 'NestedCompound',

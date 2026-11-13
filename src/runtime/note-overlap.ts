@@ -76,9 +76,11 @@ function prepareNoteOverlap(
   );
 }
 
-function flatten(command: EditCommand): readonly EditCommand[] {
+function flatten(
+  command: EditCommand,
+): readonly Exclude<EditCommand, { type: 'compound' }>[] {
   if (command.type !== 'compound') return Object.freeze([command]);
-  return Object.freeze(command.commands.flatMap((item) => flatten(item)));
+  return command.commands;
 }
 
 function selectedAfterOverlap(
