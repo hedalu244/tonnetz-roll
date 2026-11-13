@@ -1,0 +1,127 @@
+import { MIDI_NOTE_MAX } from '../../core/model';
+import type { Project } from '../../core/model';
+import { buildTonnetzTransform } from '../../core/geometry';
+import type { Point, Rect } from '../../core/geometry';
+import { editorAreaLayout } from '../editor';
+import type { EditorSession } from '../editor';
+import type { ViewConfig } from '../config';
+import type { SceneInput, SceneNoteEditing, ViewGeometry } from './types';
+
+export function finitePositive(value: number, fallback: number): number {
+  return Number.isFinite(value) && value > 0 ? value : fallback;
+}
+
+export function finiteNonNegative(value: number): number {
+  return Number.isFinite(value) && value > 0 ? value : 0;
+}
+
+export function intersecting(rect: Rect, bounds: Rect): boolean {
+  return (
+    rect.x < bounds.x + bounds.width &&
+    rect.x + rect.width > bounds.x &&
+    rect.y < bounds.y + bounds.height &&
+    rect.y + rect.height > bounds.y
+  );
+}
+
+export function intersectRect(rect: Rect, bounds: Rect): Rect | null {
+  if (!intersecting(rect, bounds)) return null;
+  const x = Math.max(rect.x, bounds.x);
+  const y = Math.max(rect.y, bounds.y);
+  return Object.freeze({
+    x,
+    y,
+    width: Math.min(rect.x + rect.width, bounds.x + bounds.width) - x,
+    height: Math.min(rect.y + rect.height, bounds.y + bounds.height) - y,
+  });
+}
+
+export function contains(rect: Rect, point: Point): boolean {
+  return (
+    point.x >= rect.x &&
+    point.x < rect.x + rect.width &&
+    point.y >= rect.y &&
+    point.y < rect.y + rect.height
+  );
+}
+
+export function makeViewGeometry(
+  space: Project['space'],
+  viewport: EditorSession['viewport'],
+  velocityLaneVisible: boolean,
+  view: ViewConfig,
+  noteEditing: SceneNoteEditing,
+  size: Readonly<{ width: number; height: number }>,
+  midiReference: Readonly<{ note: number; hz: number }>,
+): ViewGeometry {
+  const areas = editorAreaLayout(view, size, velocityLaneVisible);
+  const layout = Object.freeze({
+    tonnetz: areas.tonnetz,
+    keyboard: areas.keyboard,
+    roll: areas.roll,
+    velocity: areas.velocity,
+    ruler: areas.ruler,
+  });
+  const rulerHeight = layout.roll.y;
+  const rollX = layout.roll.x;
+
+  const rowHeight = finitePositive(viewport.pitchRowHeight, 1);
+  const referenceHz = finitePositive(midiReference.hz, space.tuning.originHz);
+  const referenceNote = midiReference.note;
+  const scrollY = Number.isFinite(viewport.scrollY) ? viewport.scrollY : 0;
+  const pitchAxis = Object.freeze({
+    referenceHz,
+    referenceY:
+      rulerHeight + (MIDI_NOTE_MAX - referenceNote) * rowHeight - scrollY,
+    pixelsPerOctave: rowHeight * 12,
+  });
+  const pixelsPerTick = finitePositive(viewport.pixelsPerTick, 1);
+  const timeAxis = Object.freeze({
+    originTick: viewport.scrollTick,
+    originX: rollX,
+    pixelsPerTick,
+  });
+
+  const tonnetzScale = rowHeight * view.tonnetzHorizontalRatio;
+  const transformResult = buildTonnetzTransform(
+    space,
+    {
+      horizontalForm: view.tonnetzHorizontalForm,
+      horizontalScale: tonnetzScale,
+      originX:
+        layout.tonnetz.x +
+        layout.tonnetz.width / 2 +
+        (Number.isFinite(viewport.tonnetzPanX) ? viewport.tonnetzPanX : 0),
+    },
+    pitchAxis,
+  );
+
+  return Object.freeze({
+    layout,
+    pitchAxis,
+    timeAxis,
+    tonnetz: transformResult.ok ? transformResult.value : null,
+    noteEdgeHandlePx: finiteNonNegative(noteEditing.noteEdgeHandlePx),
+    resizeLeftEnabled: noteEditing.resizeLeftEnabled,
+    velocityTipHandlePx: finiteNonNegative(view.velocityTipHandlePx),
+  });
+}
+
+export function buildViewGeometry(
+  project: Project,
+  session: EditorSession,
+  view: ViewConfig,
+  noteEditing: SceneNoteEditing,
+  size: Readonly<{ width: number; height: number }>,
+  midiReference: SceneInput['midiReference'],
+): ViewGeometry {
+  return makeViewGeometry(
+    project.space,
+    session.viewport,
+    session.velocityLaneVisible,
+    view,
+    noteEditing,
+    size,
+    midiReference,
+  );
+}

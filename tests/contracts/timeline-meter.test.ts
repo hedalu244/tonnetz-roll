@@ -9,6 +9,7 @@ import {
   timeGridLines as timeGridLinesApi,
   gridLinesIn,
   meterAt as meterAtApi,
+  longestBarTicks,
   tempoAt as tempoAtApi,
   effectiveMeterMap,
   lastChangePointAtOrBefore,
@@ -93,6 +94,16 @@ describe('timeline meter positions', () => {
       beatTicks: 960,
       barTicks: 2880,
     });
+  });
+
+  test('finds the longest bar length in a meter map', () => {
+    const meterMap = deepFreeze([
+      { at: tick(0), numerator: 4, denominator: 4 },
+      { at: tick(3840), numerator: 7, denominator: 8 },
+    ] satisfies readonly MeterPoint[]);
+
+    expect(longestBarTicks(960, [])).toBe(0);
+    expect(longestBarTicks(960, meterMap)).toBe(3840);
   });
 
   test('finds the active tempo and meter points and an inclusive bar line', () => {

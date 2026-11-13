@@ -19,6 +19,16 @@ export function meterLengths(
   return Object.freeze({ beatTicks, barTicks: beatTicks * meter.numerator });
 }
 
+export function longestBarTicks(
+  ppq: number,
+  meterMap: readonly MeterPoint[],
+): number {
+  return meterMap.reduce(
+    (longest, meter) => Math.max(longest, meterLengths(ppq, meter).barTicks),
+    0,
+  );
+}
+
 function meterSegments(
   project: Project,
   defaults: TimelineDefaults,

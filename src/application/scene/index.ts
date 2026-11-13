@@ -28,16 +28,8 @@ export type {
   VelocityStem,
   ViewGeometry,
 } from './types';
-export {
-  buildScene,
-  buildViewGeometry,
-  createSceneBuilder,
-  editableNoteRects,
-  formatBpm,
-  GM_PERCUSSION_CHANNEL,
-  hitTest,
-  rulerMarkLabelRect,
-  SCALE_OPTIONS,
-  scaleName,
-  scaleShortName,
-} from './scene';
+export { buildScene, createSceneBuilder } from './scene';
+export { buildViewGeometry } from './geometry';
+export { editableNoteRects } from './roll';
+export { formatBpm, SCALE_OPTIONS, scaleName, scaleShortName } from './labels';
+export { hitTest } from './hit-test';

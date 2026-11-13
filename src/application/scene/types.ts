@@ -187,6 +187,7 @@ export type VelocityStem = Readonly<{
   selected: boolean;
   editable: boolean;
   velocity: Velocity;
+  previewLabelPosition: Point | null;
 }>;
 
 export type ScenePreview = Readonly<{
@@ -213,10 +214,11 @@ export type RulerBar = Readonly<{
 }>;
 
 export type RulerMark = Readonly<{
-  tick: number;
+  tick: Tick;
   x: number;
   kind: 'tempo' | 'meter' | 'scale';
   label: string;
+  labelRect: Rect;
 }>;
 
 export type SceneHead = Readonly<{ x: number; label: string }>;
@@ -239,7 +241,6 @@ export type EditorScene = Readonly<{
     marquee: Rect | null;
   }>;
   velocity: Readonly<{ stems: readonly VelocityStem[]; area: Rect }> | null;
-  velocityPreview: ReadonlyMap<NoteId, Velocity>;
   ruler: Readonly<{
     bars: readonly RulerBar[];
     marks: readonly RulerMark[];

@@ -235,6 +235,8 @@ describe('C06 scene', () => {
       scene.velocity.area.y + scene.velocity.area.height * (1 - 100 / 127),
       10,
     );
+    expect(firstStem.previewLabelPosition).not.toBeNull();
+    expect(secondStem?.previewLabelPosition).toBeNull();
     expect(secondStem?.velocity).toBe(96);
 
     const isolatedScene = sceneWith(
@@ -1369,6 +1371,12 @@ describe('C06 scene', () => {
     expect(scene.ruler.marks.map(({ tick }) => tick)).toContain(0);
     expect(scene.ruler.marks.map(({ tick }) => tick)).not.toContain(40_000);
     expect(tempoMark?.label).toBe('♩150');
+    expect(tempoMark?.labelRect).toEqual({
+      x: tempoMark!.x + 4,
+      y: ruler.y + 1,
+      width: 36,
+      height: 11,
+    });
     expect(
       scene.ruler.marks.find(
         ({ kind, tick }) => kind === 'tempo' && tick === 1920,

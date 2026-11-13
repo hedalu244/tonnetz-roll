@@ -46,6 +46,7 @@ export {
   barLineAtOrBefore,
   barLineBefore,
   barBeatAt,
+  longestBarTicks,
   meterLengths,
   timeGridLines,
 } from './meter';

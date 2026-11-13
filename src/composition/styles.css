@@ -2488,12 +2488,6 @@ dialog h2 {
   stroke-width: 0.35;
 }
 
-.piano-row-tint,
-.tonnetz-row-tint {
-  pointer-events: none;
-  stroke: none;
-}
-
 .velocity-lane-background {
   fill: var(--color-surface);
   stroke: var(--color-grid-line);
