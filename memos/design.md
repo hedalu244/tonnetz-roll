@@ -369,6 +369,44 @@ Enter・Tab・Space・Escapeと修飾キー付きEscapeも、候補の有無に�
 
 動作の正本は[第3.16節](spec.md#section-3-16)。既存の `Keymap` へポインタを混ぜず、設定の検証・保存経路を共有する。既定セットは現在の入力、選択、修飾キー、ホイール、中ドラッグ、トラックの操作を再現する。候補19〜23を追加せず、複数ノートの端反転も撤退する。反転設定のUI名は「単ノートの端の反転」とし、複数選択に効く設定のように見せない。
 
+#### 画面の語とコードの名前
+
+画面の語とDTOの名前は一致しない(DTOの名前は保存形式と公開APIに出るため変えない)。対応は次のとおり。型は `application/config` の公開エントリにある。
+
+| 画面の語 | コードの名前 |
+| --- | --- |
+| 開始割当 | `PointerBinding`、`MousePreferences.bindings` |
+| 操作中の割当(操作中に別のボタンを押したとき) | 押下の系統の `PointerBinding`(`trigger.kind: 'press'`、場所 `active-gesture`、操作 `cancel`) |
+| 補助割当(操作中の補助割当) | `GestureModifierBinding`、`MousePreferences.gestureModifiers` |
+| 機能する場所 | `contexts`(`PointerContext`) |
+| 機能する操作 | `scopes`(`GestureModifierScope`) |
+| 入力、入力の種類 | `trigger`(`click`・`double-click`・`drag`・`wheel`・`press`)、ホイールの `source` |
+| 操作 | `action`(`PointerAction`)、一覧は `POINTER_OPERATIONS` |
+| 効果 | `effect`(`GestureModifierEffect`)、一覧は `GESTURE_EFFECTS` |
+| キー、修飾キー | `key`、`modifiers`(入力では `PointerModifiers.keys` と各修飾キーの真偽) |
+| 完全一致 | `exact` |
+| 競合、競合先 | `inspectMouseBindings` の `conflicts`、UIの競合の計画(`planPointerConflicts`・`planGestureConflicts`) |
+| 競合先を外す | `withoutPointerContexts`・`withoutGestureScopes`(場所またはscopeを外し、空になれば行を消す) |
+| 統合(行のボタン) | 入力と操作が同じ前の行へ場所をまとめ、1つの割当にする。補助割当では効果とキーが同じ前の行へscopeをまとめる(`canIntegratePointerRows`・`sameGestureEffectModifiers`・`mergeAssignmentRows`) |
+
+マウス割当のページ(`src/ui`)は次のように分ける。子モーダルは自分のフォームの状態と、候補・競合・確定の処理を持つ。ページは、どの子モーダルをどの初期値で開くかだけを持つ。
+
+| ファイル | 持つもの |
+| --- | --- |
+| `MouseBindingsPage.tsx` | 一覧の表示、子モーダルの開閉と初期値、競合のない削除のすぐの保存、既定値への復帰、閉じた後のフォーカスの戻し先 |
+| `MouseBindingTables.tsx` | 開始割当・操作中の割当・補助割当の一覧の表 |
+| `PointerBindingEditor.tsx` | 開始割当と操作中の割当の子モーダル |
+| `GestureBindingEditor.tsx` | 補助割当の子モーダル |
+| `PointerBindingDeleteDialog.tsx`・`GestureBindingDeleteDialog.tsx` | 削除で競合が出るときの確認 |
+| `MouseBindingInputField.tsx` | ボタン・ホイール・キーを押して入力を取り込む欄 |
+| `MouseBindingConflictPanel.tsx`・`MouseBindingConflictRows.tsx` | 競合の表示と外す候補の選択 |
+| `mouseBindingEditorState.ts` | ページの状態と子モーダルの初期値の型 |
+| `mouseBindingEditorOptions.ts` | 子モーダルの選択肢(操作、入力の種類、場所)とフォームから割当を作る処理 |
+| `mouseBindingConflicts.ts` | 競合の計画と、場所・scopeを外す処理 |
+| `mouseBindingEdits.ts` | 外す候補、行の作り直し |
+| `mouseBindingLabels.ts` | 表示名(操作、場所、入力、効果、修飾キー) |
+| `mouseBindingRows.ts` | 一覧の並べ替え、同じ割当の比較、統合できるかの判定と統合 |
+
 #### 設定DTOと所有
 
 次の型とフィールドを使う。型は `application/config` の公開エントリへ置き、UI・runtime・interactionが同じ定義を参照する。配列と子のDTOも深く読み取り専用にする。値の一覧(修飾キー、ボタン、場所、入力の種類、操作の種類、軸、scope等)は `config.ts` の `as const` の配列に1回だけ書き、型・保存値のschema・許可の規則・UIの表示名の表をそこから導く。
