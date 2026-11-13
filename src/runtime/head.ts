@@ -4,7 +4,6 @@ import type { HeadScrubState } from '../application/interaction';
 import type { EditorScene } from '../application/scene';
 import { makeTick } from '../core/model';
 import type { Tick } from '../core/model';
-import type { SnapPolicy } from '../core/geometry';
 import { xToTick } from '../core/geometry';
 import {
   gridLineAfter,
@@ -15,6 +14,7 @@ import {
   barLineBefore,
 } from '../core/timeline';
 import type { ActiveHeadScrub, EditorRuntimeContext } from './context';
+import { currentSnapPolicy } from './snap-policy';
 
 const IDLE_HEAD_SCRUB: HeadScrubState = Object.freeze({ status: 'idle' });
 
@@ -41,18 +41,6 @@ export function createHead(
     context.updateSession({ editHead: head });
   }
 
-  function snapPolicy(rounding: SnapPolicy['rounding']): SnapPolicy {
-    return {
-      enabled: context.editor.session.snapEnabled,
-      grid: gridMap(
-        context.editor.project,
-        context.editor.session.grid,
-        context.initial.timelineDefaults,
-      ),
-      rounding,
-    };
-  }
-
   function tickAtScrubPoint(x: number): Tick | null {
     const headScrub = context.state.headScrub;
     if (headScrub === null) return null;
@@ -60,7 +48,11 @@ export function createHead(
       headScrub.bounds.left,
       Math.min(headScrub.bounds.right, x),
     );
-    return xToTick(headScrub.axis, boundedX, snapPolicy('nearest'));
+    return xToTick(
+      headScrub.axis,
+      boundedX,
+      currentSnapPolicy(context, 'nearest'),
+    );
   }
 
   function isScrubbing(pointerId?: number): boolean {
@@ -123,7 +115,11 @@ export function createHead(
     const bounds = active.bounds;
     const boundedX = Math.max(bounds.left, Math.min(bounds.right, hitX));
     updateHead(
-      xToTick(scene.geometry.timeAxis, boundedX, snapPolicy('nearest')),
+      xToTick(
+        scene.geometry.timeAxis,
+        boundedX,
+        currentSnapPolicy(context, 'nearest'),
+      ),
     );
   }
 

@@ -3,6 +3,7 @@ import type { EditorIntent } from '../application/interaction';
 import { isValidScale } from '../core/model';
 import type { MeterPoint, ScalePoint, TempoPoint, Tick } from '../core/model';
 import {
+  lastChangePointAtOrBefore,
   meterAt,
   scaleAt,
   tempoAt,
@@ -18,16 +19,6 @@ import type { EditorContext } from './context';
 export function createTimeMap(
   context: EditorContext,
 ): Readonly<{ handleIntent(intent: EditorIntent): boolean }> {
-  function precedingPoint<T extends Readonly<{ at: Tick }>>(
-    points: readonly T[],
-  ): T | undefined {
-    const head = context.editor.session.editHead;
-    return points.reduce<T | undefined>(
-      (found, point) => (point.at <= head ? point : found),
-      undefined,
-    );
-  }
-
   function commitTimeMap(command: Parameters<typeof commitEdit>[1]): void {
     const result = commitEdit(context.editor, command, {});
     if (!result.ok) {
@@ -57,7 +48,10 @@ export function createTimeMap(
         context.initial.timelineDefaults,
       ).microsecondsPerQuarter;
     if (currentBpm === bpm) return;
-    const previous = precedingPoint(context.editor.project.tempoMap);
+    const previous = lastChangePointAtOrBefore(
+      context.editor.project.tempoMap,
+      context.editor.session.editHead,
+    );
     const point: TempoPoint = Object.freeze({
       at: previous?.at ?? (0 as Tick),
       microsecondsPerQuarter: 60_000_000 / bpm,
@@ -70,7 +64,10 @@ export function createTimeMap(
 
   function deleteTempoAtHead(): void {
     if (context.isGestureActive()) return;
-    const point = precedingPoint(context.editor.project.tempoMap);
+    const point = lastChangePointAtOrBefore(
+      context.editor.project.tempoMap,
+      context.editor.session.editHead,
+    );
     if (point === undefined) return;
     commitTimeMap({
       type: 'set-tempo-map',
@@ -90,7 +87,10 @@ export function createTimeMap(
       return;
     }
     const at =
-      precedingPoint(context.editor.project.meterMap)?.at ?? (0 as Tick);
+      lastChangePointAtOrBefore(
+        context.editor.project.meterMap,
+        context.editor.session.editHead,
+      )?.at ?? (0 as Tick);
     const current = meterAt(
       context.editor.project,
       at,
@@ -107,7 +107,10 @@ export function createTimeMap(
 
   function deleteMeterAtHead(): void {
     if (context.isGestureActive()) return;
-    const point = precedingPoint(context.editor.project.meterMap);
+    const point = lastChangePointAtOrBefore(
+      context.editor.project.meterMap,
+      context.editor.session.editHead,
+    );
     if (point === undefined) return;
     commitTimeMap({
       type: 'set-meter-map',
@@ -163,7 +166,10 @@ export function createTimeMap(
       return;
     }
     const at =
-      precedingPoint(context.editor.project.scaleMap)?.at ?? (0 as Tick);
+      lastChangePointAtOrBefore(
+        context.editor.project.scaleMap,
+        context.editor.session.editHead,
+      )?.at ?? (0 as Tick);
     const current = scaleAt(
       context.editor.project,
       at,
@@ -190,7 +196,10 @@ export function createTimeMap(
 
   function deleteScaleAtHead(): void {
     if (context.isGestureActive()) return;
-    const point = precedingPoint(context.editor.project.scaleMap);
+    const point = lastChangePointAtOrBefore(
+      context.editor.project.scaleMap,
+      context.editor.session.editHead,
+    );
     if (point === undefined) return;
     commitTimeMap({
       type: 'set-scale-map',

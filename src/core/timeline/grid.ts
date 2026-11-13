@@ -1,5 +1,6 @@
 import type { Project, Tick, TickDuration } from '../model';
-import { effectiveMeterMap } from './timeline';
+import { effectiveMeterMap } from './change-points';
+import { meterLengths } from './meter';
 import type { GridMap, GridSegment, GridSpec, TimelineDefaults } from './types';
 
 type GridLineRef = Readonly<{
@@ -210,7 +211,7 @@ export function gridMap(
   const segments = meterMap.map((point, index, points) => {
     const next = points[index + 1];
     const end = next?.at ?? Number.POSITIVE_INFINITY;
-    const barLength = (project.ppq * 4 * point.numerator) / point.denominator;
+    const { barTicks: barLength } = meterLengths(project.ppq, point);
     const span = end - point.at;
     const fullBars = Number.isFinite(span)
       ? Math.floor(span / barLength)

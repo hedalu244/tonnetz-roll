@@ -1,7 +1,7 @@
 import { err, makeTick, ok, MIDI_NOTE_MAX } from '../../core/model';
 import type { Project, Result, Tick } from '../../core/model';
 import type { Rect } from '../../core/geometry';
-import { lastNoteEnd, meterAt } from '../../core/timeline';
+import { lastNoteEnd, meterAt, meterLengths } from '../../core/timeline';
 import type { TimelineDefaults } from '../../core/timeline';
 import type { ViewConfig } from '../config';
 import type { EditorViewport, SceneSize } from './editor';
@@ -139,6 +139,10 @@ function clamp(value: number, minimum: number, maximum: number): number {
   return Math.max(minimum, Math.min(maximum, value));
 }
 
+function maxPitchScroll(rowHeight: number, pitchHeight: number): number {
+  return Math.max(0, (MIDI_NOTE_MAX + 1) * rowHeight - pitchHeight);
+}
+
 function makeMetrics(
   viewport: EditorViewport,
   context: ViewportContext,
@@ -191,8 +195,7 @@ function makeMetrics(
   );
   const songEnd = lastNoteEnd(project);
   const firstMeter = meterAt(project, 0, context.timelineDefaults);
-  const barTicks =
-    (project.ppq * 4 * firstMeter.numerator) / firstMeter.denominator;
+  const { barTicks } = meterLengths(project.ppq, firstMeter);
   const minimumScroll = barTicks * 8;
   const visibleTicks = rollWidth / pixelsPerTick;
   const contentEnd = Math.max(songEnd, context.editHead) + visibleTicks;
@@ -274,16 +277,12 @@ export function clampViewport(
   }
   const metrics = makeMetrics(viewport, context);
   if (!metrics.ok) return metrics;
-  const maxScrollY = Math.max(
-    0,
-    (MIDI_NOTE_MAX + 1) *
-      clamp(
-        viewport.pitchRowHeight,
-        metrics.value.minPitchRowHeight,
-        metrics.value.maxPitchRowHeight,
-      ) -
-      metrics.value.pitchHeight,
+  const pitchRowHeight = clamp(
+    viewport.pitchRowHeight,
+    metrics.value.minPitchRowHeight,
+    metrics.value.maxPitchRowHeight,
   );
+  const maxScrollY = maxPitchScroll(pitchRowHeight, metrics.value.pitchHeight);
   return makeViewport(
     viewport,
     clamp(viewport.scrollTick, 0, metrics.value.maxScrollTick),
@@ -292,11 +291,7 @@ export function clampViewport(
       metrics.value.minPixelsPerTick,
       metrics.value.maxPixelsPerTick,
     ),
-    clamp(
-      viewport.pitchRowHeight,
-      metrics.value.minPitchRowHeight,
-      metrics.value.maxPitchRowHeight,
-    ),
+    pitchRowHeight,
     clamp(viewport.scrollY, 0, maxScrollY),
   );
 }
@@ -306,11 +301,10 @@ export function pitchScrollForCenter(
   rowHeight: number,
   pitchHeight: number,
 ): number {
-  const maximum = Math.max(0, (MIDI_NOTE_MAX + 1) * rowHeight - pitchHeight);
   return clamp(
     (MIDI_NOTE_MAX - pitchCenter) * rowHeight - pitchHeight / 2,
     0,
-    maximum,
+    maxPitchScroll(rowHeight, pitchHeight),
   );
 }
 
@@ -333,8 +327,7 @@ export function fitViewportToSong(
   if (!metrics.ok) return metrics;
   const { project, view } = context;
   const firstMeter = meterAt(project, 0, context.timelineDefaults);
-  const barTicks =
-    (project.ppq * 4 * firstMeter.numerator) / firstMeter.denominator;
+  const { barTicks } = meterLengths(project.ppq, firstMeter);
   const duration = lastNoteEnd(project) || barTicks * 8;
   const pixelsPerTick = Math.max(
     view.minPixelsPerQuarter / project.ppq,
@@ -442,10 +435,9 @@ export function scrollPitch(
   if (!clamped.ok) return clamped;
   const metrics = makeMetrics(clamped.value, context);
   if (!metrics.ok) return metrics;
-  const maxScrollY = Math.max(
-    0,
-    (MIDI_NOTE_MAX + 1) * clamped.value.pitchRowHeight -
-      metrics.value.pitchHeight,
+  const maxScrollY = maxPitchScroll(
+    clamped.value.pitchRowHeight,
+    metrics.value.pitchHeight,
   );
   return makeViewport(
     clamped.value,
@@ -485,22 +477,32 @@ export function scrollExtents(
   if (!clamped.ok) return clamped;
   const metrics = makeMetrics(clamped.value, context);
   if (!metrics.ok) return metrics;
-  const visibleTicks = metrics.value.rollWidth / clamped.value.pixelsPerTick;
-  const timeTotal = metrics.value.maxScrollTick + visibleTicks;
-  const pitchTotal = (MIDI_NOTE_MAX + 1) * clamped.value.pitchRowHeight;
+  return scrollExtentsFor(clamped.value, metrics.value);
+}
+
+function scrollExtentsFor(
+  viewport: EditorViewport,
+  metrics: ViewportMetrics,
+): Result<
+  Readonly<{ time: ScrollExtent; pitch: ScrollExtent }>,
+  ViewportError
+> {
+  const visibleTicks = metrics.rollWidth / viewport.pixelsPerTick;
+  const timeTotal = metrics.maxScrollTick + visibleTicks;
+  const pitchTotal = (MIDI_NOTE_MAX + 1) * viewport.pitchRowHeight;
   if (![visibleTicks, timeTotal, pitchTotal].every(finite)) {
     return err(viewportError('スクロール範囲を計算できません。'));
   }
   return ok(
     Object.freeze({
       time: Object.freeze({
-        position: clamped.value.scrollTick,
+        position: viewport.scrollTick,
         visible: visibleTicks,
         total: timeTotal,
       }),
       pitch: Object.freeze({
-        position: clamped.value.scrollY,
-        visible: metrics.value.pitchHeight,
+        position: viewport.scrollY,
+        visible: metrics.pitchHeight,
         total: pitchTotal,
       }),
     }),
@@ -516,7 +518,9 @@ export function scrollToRatio(
   if (!finite(ratio)) return err(viewportError('スクロール位置が無効です。'));
   const clamped = clampViewport(viewport, context);
   if (!clamped.ok) return clamped;
-  const extents = scrollExtents(clamped.value, context);
+  const metrics = makeMetrics(clamped.value, context);
+  if (!metrics.ok) return metrics;
+  const extents = scrollExtentsFor(clamped.value, metrics.value);
   if (!extents.ok) return extents;
   const extent = extents.value[axis];
   const maximum = Math.max(0, extent.total - extent.visible);

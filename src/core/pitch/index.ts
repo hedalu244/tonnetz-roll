@@ -8,7 +8,6 @@ export type {
   ResolvedPitch,
 } from './types';
 export {
-  PROJECTION_RELATIVE_TOLERANCE,
   generatorLog2s,
   inspectPitchSpace,
   pitchFromMidi,
@@ -17,5 +16,4 @@ export {
   representGridStep,
   resolvePitch,
   scalePitchClasses,
-  transposePitchClasses,
 } from './pitch';

@@ -24,24 +24,29 @@ export {
 export {
   createActiveNoteIndex,
   activeNotesAt,
-  effectiveMeterMap,
-  barLineAfter,
-  barLineAtOrBefore,
-  barLineBefore,
-  barBeatAt,
   lastNoteEnd,
+} from './active-notes';
+export type { ActiveNoteIndex } from './active-notes';
+export {
+  effectiveMeterMap,
+  lastChangePointAtOrBefore,
   meterAt,
   scaleAt,
   scaleSegments,
-  secondsToTick,
   tempoAt,
-  tickToSeconds,
-  timeGridLines,
   withMeterPoint,
   withScalePoint,
   withTempoPoint,
   withoutMeterPoint,
   withoutScalePoint,
   withoutTempoPoint,
-} from './timeline';
-export type { ActiveNoteIndex } from './timeline';
+} from './change-points';
+export {
+  barLineAfter,
+  barLineAtOrBefore,
+  barLineBefore,
+  barBeatAt,
+  meterLengths,
+  timeGridLines,
+} from './meter';
+export { secondsToTick, tickToSeconds } from './tempo';

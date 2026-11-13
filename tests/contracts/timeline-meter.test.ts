@@ -11,6 +11,8 @@ import {
   meterAt as meterAtApi,
   tempoAt as tempoAtApi,
   effectiveMeterMap,
+  lastChangePointAtOrBefore,
+  meterLengths,
   withMeterPoint,
   withTempoPoint,
   withoutMeterPoint,
@@ -70,6 +72,29 @@ function tick(value: number): Tick {
 }
 
 describe('timeline meter positions', () => {
+  test('finds the last explicit change point at or before a tick', () => {
+    const points = deepFreeze([
+      { at: tick(10), numerator: 3, denominator: 4 },
+      { at: tick(20), numerator: 5, denominator: 8 },
+    ] satisfies readonly MeterPoint[]);
+
+    expect(lastChangePointAtOrBefore([], 10)).toBeUndefined();
+    expect(lastChangePointAtOrBefore(points, 9)).toBeUndefined();
+    expect(lastChangePointAtOrBefore(points, 10)).toBe(points[0]);
+    expect(lastChangePointAtOrBefore(points, 25)).toBe(points[1]);
+  });
+
+  test('calculates beat and bar lengths from PPQ and meter', () => {
+    expect(meterLengths(480, { numerator: 7, denominator: 8 })).toEqual({
+      beatTicks: 240,
+      barTicks: 1680,
+    });
+    expect(meterLengths(960, { numerator: 3, denominator: 4 })).toEqual({
+      beatTicks: 960,
+      barTicks: 2880,
+    });
+  });
+
   test('finds the active tempo and meter points and an inclusive bar line', () => {
     const project = deepFreeze(
       createProject({

@@ -23,7 +23,7 @@ import type {
   ResolvedPitch,
 } from './types';
 
-export const PROJECTION_RELATIVE_TOLERANCE = 1e-9;
+const PROJECTION_RELATIVE_TOLERANCE = 1e-9;
 const PROJECTION_TOLERANCE_DENOMINATOR = BigInt(
   Math.round(1 / PROJECTION_RELATIVE_TOLERANCE),
 );
@@ -34,7 +34,7 @@ const C_MAJOR_PITCH_CLASSES: readonly PitchClass[] = Object.freeze([
   0, 2, 4, 5, 7, 9, 11,
 ]);
 
-export function transposePitchClasses(
+function transposePitchClasses(
   pitchClasses: readonly PitchClass[],
   semitones: number,
 ): readonly PitchClass[] {

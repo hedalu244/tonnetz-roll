@@ -31,6 +31,7 @@ import type {
   VelocityEditStart,
 } from '../application/interaction';
 import type { EditorRuntimeContext } from './context';
+import { currentSnapPolicy } from './snap-policy';
 import { applySelectionOperation } from '../application/interaction';
 import type { createNoteCommands } from './note-commands';
 import type { createTracks } from './tracks';
@@ -97,6 +98,10 @@ export function createPointerGestureStart(
   beginTimeRange(press: PointerPress): void;
   beginLoopRange(press: PointerPress): void;
 }> {
+  function snapPolicy(rounding: SnapPolicy['rounding']): SnapPolicy {
+    return currentSnapPolicy(context, rounding);
+  }
+
   function setGestureSettings(
     mouse: MousePreferences,
     consumedModifiers: readonly ModifierKey[],
@@ -126,18 +131,6 @@ export function createPointerGestureStart(
     );
   }
 
-  function snapPolicy(rounding: SnapPolicy['rounding']): SnapPolicy {
-    return {
-      enabled: context.editor.session.snapEnabled,
-      grid: gridMap(
-        context.editor.project,
-        context.editor.session.grid,
-        context.initial.timelineDefaults,
-      ),
-      rounding,
-    };
-  }
-
   function startInput(
     press: PointerPress,
     binding: ResolvedPointerBinding,
@@ -152,7 +145,7 @@ export function createPointerGestureStart(
     const mousePreferences = press.mouse;
     const consumed = binding.consumedModifiers;
     const consumedKeyValues = binding.consumedKeys;
-    const snap = snapPolicy('nearest');
+    const snap = currentSnapPolicy(context, 'nearest');
     const gridDuration = gridCellAt(snap.grid, anchor);
     const editing = mousePreferences.editing;
     const clickLength = editing.clickLength;

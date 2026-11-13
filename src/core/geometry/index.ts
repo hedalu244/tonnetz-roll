@@ -14,7 +14,6 @@ export type {
   TonnetzTransform,
 } from './types';
 export {
-  MIN_TRANSFORM_CONDITION,
   buildTonnetzTransform,
   coordToPoint,
   log2HzToY,

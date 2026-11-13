@@ -14,7 +14,6 @@ import {
   representGridStep,
   resolvePitch,
   scalePitchClasses,
-  transposePitchClasses,
   type MidiPitchReference,
 } from '../../src/core/pitch';
 import { createProject, deepFreeze } from '../fixtures/project';
@@ -462,25 +461,35 @@ describe('C02 pitch', () => {
     });
   });
 
-  test('derives standard key signatures from the C major pitch classes', () => {
-    const expected = [0, 2, 4, 5, 7, 9, 11];
-    const examples = [
-      { scale: { fifths: 0, mode: 'major' }, pitchClasses: expected },
-      {
-        scale: { fifths: 1, mode: 'major' },
-        pitchClasses: [0, 2, 4, 6, 7, 9, 11],
-      },
-      {
-        scale: { fifths: -1, mode: 'major' },
-        pitchClasses: [0, 2, 4, 5, 7, 9, 10],
-      },
-      { scale: { fifths: 0, mode: 'minor' }, pitchClasses: expected },
-    ] as const;
-
-    for (const { scale, pitchClasses } of examples) {
-      const result = scalePitchClasses(deepFreeze(scale));
+  test.each([
+    [-7, [1, 3, 4, 6, 8, 10, 11]],
+    [-6, [1, 3, 5, 6, 8, 10, 11]],
+    [-5, [0, 1, 3, 5, 6, 8, 10]],
+    [-4, [0, 1, 3, 5, 7, 8, 10]],
+    [-3, [0, 2, 3, 5, 7, 8, 10]],
+    [-2, [0, 2, 3, 5, 7, 9, 10]],
+    [-1, [0, 2, 4, 5, 7, 9, 10]],
+    [0, [0, 2, 4, 5, 7, 9, 11]],
+    [1, [0, 2, 4, 6, 7, 9, 11]],
+    [2, [1, 2, 4, 6, 7, 9, 11]],
+    [3, [1, 2, 4, 6, 8, 9, 11]],
+    [4, [1, 3, 4, 6, 8, 9, 11]],
+    [5, [1, 3, 4, 6, 8, 10, 11]],
+    [6, [1, 3, 5, 6, 8, 10, 11]],
+    [7, [0, 1, 3, 5, 6, 8, 10]],
+  ] as const)(
+    'derives the pitch classes for %i fifths',
+    (fifths, pitchClasses) => {
+      const result = scalePitchClasses(deepFreeze({ fifths, mode: 'major' }));
       expect(result).toEqual({ ok: true, value: pitchClasses });
-    }
+    },
+  );
+
+  test('derives the C minor pitch classes from the C major pitch classes', () => {
+    const result = scalePitchClasses(
+      deepFreeze({ fifths: 0, mode: 'minor' as const }),
+    );
+    expect(result).toEqual({ ok: true, value: [0, 2, 4, 5, 7, 9, 11] });
   });
 
   test('treats enharmonic key signatures and modes as the same pitch-class set', () => {
@@ -526,12 +535,17 @@ describe('C02 pitch', () => {
       ).toMatchObject({ ok: false, error: { code: 'InvalidScale' } });
   });
 
-  test('normalizes negative transpositions without returning negative zero', () => {
-    const result = transposePitchClasses(deepFreeze([0, 2, 11] as const), -1);
-    expect(result).toEqual([1, 10, 11]);
-    expect(Object.is(result[0], -0)).toBe(false);
-    expect(Object.is(result[1], -0)).toBe(false);
-    expect(Object.is(result[2], -0)).toBe(false);
+  test('derives a negatively transposed key signature without negative zero', () => {
+    const result = scalePitchClasses(
+      deepFreeze({ fifths: -1, mode: 'major' as const }),
+    );
+    expect(result).toEqual({
+      ok: true,
+      value: [0, 2, 4, 5, 7, 9, 10],
+    });
+    if (!result.ok) return;
+    for (const pitchClass of result.value)
+      expect(Object.is(pitchClass, -0)).toBe(false);
   });
 
   test('scale-map differences do not affect MIDI representative coordinates', () => {

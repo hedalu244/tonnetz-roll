@@ -26,7 +26,7 @@ import type {
   MidiNoteAtYError,
 } from './types';
 
-export const MIN_TRANSFORM_CONDITION = 1e-9;
+const MIN_TRANSFORM_CONDITION = 1e-9;
 
 function geometryError(
   code: GeometryError['code'],
