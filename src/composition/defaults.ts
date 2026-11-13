@@ -31,6 +31,7 @@ import type {
   HeadAfterInsert,
   InteractionConfig,
   Keymap,
+  LayoutPreferences,
   PointerClickLengthVariants,
   OklchValue,
   PitchClassPalette,
@@ -134,6 +135,11 @@ const DEFAULT_TONNETZ_AREA_WIDTH_PX = 440 satisfies number;
 const DEFAULT_KEYBOARD_AREA_WIDTH_PX = 96 satisfies number;
 const DEFAULT_RULER_HEIGHT_PX = 28 satisfies number;
 const DEFAULT_TRACK_PANEL_WIDTH_PX = 200 satisfies number;
+const DEFAULT_TRACK_PANEL_MIN_WIDTH_PX = 160 satisfies number;
+const DEFAULT_TONNETZ_MIN_WIDTH_PX = 120 satisfies number;
+const DEFAULT_KEYBOARD_MIN_WIDTH_PX = 48 satisfies number;
+const DEFAULT_ROLL_MIN_WIDTH_PX = 160 satisfies number;
+const DEFAULT_LAYOUT_KEYBOARD_STEP_PX = 16 satisfies number;
 export const DEFAULT_TRACK_PANEL_COLLAPSED_WIDTH_PX = 44 satisfies number;
 const DEFAULT_SCROLLBAR_SIZE_PX = 12 satisfies number;
 const DEFAULT_MIN_GRID_LINE_SPACING_PX = 10 satisfies number;
@@ -1048,6 +1054,17 @@ export function createDefaultAppConfig(): AppConfig {
     keymap: createDefaultKeymap(),
     appearance: createDefaultAppearance(),
     mouse: createDefaultMousePreferences(),
+    layout: createDefaultLayoutPreferences(),
+  });
+}
+
+export function createDefaultLayoutPreferences(): LayoutPreferences {
+  return Object.freeze({
+    trackPanelWidthPx: DEFAULT_TRACK_PANEL_WIDTH_PX,
+    tonnetzWidthPx: DEFAULT_TONNETZ_AREA_WIDTH_PX,
+    keyboardWidthPx: DEFAULT_KEYBOARD_AREA_WIDTH_PX,
+    tonnetzVisible: true,
+    keyboardVisible: true,
   });
 }
 
@@ -1087,11 +1104,13 @@ export function createDefaultViewConfig(): ViewConfig {
     tonnetzLabelFontRatio: DEFAULT_TONNETZ_LABEL_FONT_RATIO,
     tonnetzLabelMinFontPx: DEFAULT_TONNETZ_LABEL_MIN_FONT_PX,
     velocityTipHandlePx: DEFAULT_VELOCITY_TIP_HANDLE_PX,
-    tonnetzAreaWidthPx: DEFAULT_TONNETZ_AREA_WIDTH_PX,
-    keyboardAreaWidthPx: DEFAULT_KEYBOARD_AREA_WIDTH_PX,
     rulerHeightPx: DEFAULT_RULER_HEIGHT_PX,
     velocityLaneHeightPx: DEFAULT_VELOCITY_LANE_HEIGHT_PX,
-    trackPanelWidthPx: DEFAULT_TRACK_PANEL_WIDTH_PX,
+    trackPanelMinWidthPx: DEFAULT_TRACK_PANEL_MIN_WIDTH_PX,
+    tonnetzMinWidthPx: DEFAULT_TONNETZ_MIN_WIDTH_PX,
+    keyboardMinWidthPx: DEFAULT_KEYBOARD_MIN_WIDTH_PX,
+    rollMinWidthPx: DEFAULT_ROLL_MIN_WIDTH_PX,
+    layoutKeyboardStepPx: DEFAULT_LAYOUT_KEYBOARD_STEP_PX,
     trackPanelCollapsedWidthPx: DEFAULT_TRACK_PANEL_COLLAPSED_WIDTH_PX,
     scrollbarSizePx: DEFAULT_SCROLLBAR_SIZE_PX,
     minPitchRowHeightPx: MIN_PITCH_ROW_HEIGHT_PX,

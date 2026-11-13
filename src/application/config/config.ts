@@ -207,11 +207,13 @@ export type ViewConfig = Readonly<{
   tonnetzLabelFontRatio: number;
   tonnetzLabelMinFontPx: number;
   velocityTipHandlePx: number;
-  tonnetzAreaWidthPx: number;
-  keyboardAreaWidthPx: number;
   rulerHeightPx: number;
   velocityLaneHeightPx: number;
-  trackPanelWidthPx: number;
+  trackPanelMinWidthPx: number;
+  tonnetzMinWidthPx: number;
+  keyboardMinWidthPx: number;
+  rollMinWidthPx: number;
+  layoutKeyboardStepPx: number;
   trackPanelCollapsedWidthPx: number;
   scrollbarSizePx: number;
   minPitchRowHeightPx: number;
@@ -246,6 +248,14 @@ export type UserPreferences = Readonly<{
   metronomeEnabled: boolean;
   pasteToSourceTrack: boolean;
   velocityLaneVisible: boolean;
+}>;
+
+export type LayoutPreferences = Readonly<{
+  trackPanelWidthPx: number;
+  tonnetzWidthPx: number;
+  keyboardWidthPx: number;
+  tonnetzVisible: boolean;
+  keyboardVisible: boolean;
 }>;
 
 export type ModifierKey = (typeof MODIFIER_KEYS)[number];
@@ -439,6 +449,7 @@ export type AppConfig = Readonly<{
   keymap: Keymap;
   appearance: AppearancePreferences;
   mouse: MousePreferences;
+  layout: LayoutPreferences;
 }>;
 
 export type ConfigIssue = Readonly<{
@@ -462,6 +473,7 @@ export type ConfigPatch = Readonly<{
   preferences?: Partial<UserPreferences>;
   keymap?: Partial<Keymap>;
   appearance?: AppearancePatch;
+  layout?: Partial<LayoutPreferences>;
   mouse?: Readonly<{
     bindings?: readonly PointerBinding[];
     gestureModifiers?: readonly GestureModifierBinding[];

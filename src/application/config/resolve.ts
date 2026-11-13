@@ -14,6 +14,7 @@ import type {
   ConfigResolution,
   KeyChord,
   Keymap,
+  LayoutPreferences,
   ShortcutCommand,
   UserPreferences,
   MousePreferences,
@@ -482,6 +483,50 @@ function preferencesFrom(
   });
 }
 
+function layoutFrom(
+  defaults: LayoutPreferences,
+  input: unknown,
+  diagnostics: ConfigIssue[],
+): LayoutPreferences {
+  if (input === undefined) return defaults;
+  if (!isRecord(input)) {
+    diagnostics.push(
+      issue('layout', 'InvalidValue', '領域の幅と表示の設定が不正です。'),
+    );
+    return defaults;
+  }
+  unknownKeys(input, Object.keys(defaults), 'layout', diagnostics);
+
+  const width = (
+    key: 'trackPanelWidthPx' | 'tonnetzWidthPx' | 'keyboardWidthPx',
+  ): number => {
+    if (!(key in input)) return defaults[key];
+    const value = input[key];
+    if (typeof value === 'number' && Number.isFinite(value) && value > 0)
+      return value;
+    diagnostics.push(
+      issue(`layout.${key}`, 'InvalidValue', '設定値が不正です。'),
+    );
+    return defaults[key];
+  };
+  const visible = (key: 'tonnetzVisible' | 'keyboardVisible'): boolean => {
+    if (!(key in input)) return defaults[key];
+    const value = input[key];
+    if (typeof value === 'boolean') return value;
+    diagnostics.push(
+      issue(`layout.${key}`, 'InvalidValue', '設定値が不正です。'),
+    );
+    return defaults[key];
+  };
+  return Object.freeze({
+    trackPanelWidthPx: width('trackPanelWidthPx'),
+    tonnetzWidthPx: width('tonnetzWidthPx'),
+    keyboardWidthPx: width('keyboardWidthPx'),
+    tonnetzVisible: visible('tonnetzVisible'),
+    keyboardVisible: visible('keyboardVisible'),
+  });
+}
+
 function chordFrom(value: unknown): KeyChord | null {
   if (!isRecord(value)) return null;
   if (
@@ -640,7 +685,7 @@ export function resolveConfig(
 
   unknownKeys(
     userInput,
-    ['version', 'preferences', 'keymap', 'appearance', 'mouse'],
+    ['version', 'preferences', 'keymap', 'appearance', 'mouse', 'layout'],
     '',
     diagnostics,
   );
@@ -658,6 +703,7 @@ export function resolveConfig(
       diagnostics,
     ),
     mouse: mouseFrom(defaults.mouse, userInput.mouse, diagnostics),
+    layout: layoutFrom(defaults.layout, userInput.layout, diagnostics),
   });
   return Object.freeze({ config, diagnostics: Object.freeze(diagnostics) });
 }
@@ -665,6 +711,7 @@ export function resolveConfig(
 function patchShapeIssues(
   patch: unknown,
   preferences: UserPreferences,
+  layout: LayoutPreferences,
 ): readonly ConfigIssue[] {
   const diagnostics: ConfigIssue[] = [];
   if (!isRecord(patch))
@@ -673,11 +720,17 @@ function patchShapeIssues(
     ]);
   unknownKeys(
     patch,
-    ['preferences', 'keymap', 'appearance', 'mouse'],
+    ['preferences', 'keymap', 'appearance', 'mouse', 'layout'],
     '',
     diagnostics,
   );
-  for (const key of ['preferences', 'keymap', 'appearance', 'mouse'] as const) {
+  for (const key of [
+    'preferences',
+    'keymap',
+    'appearance',
+    'mouse',
+    'layout',
+  ] as const) {
     if (!(key in patch)) continue;
     if (!isRecord(patch[key])) {
       diagnostics.push(
@@ -689,6 +742,8 @@ function patchShapeIssues(
       unknownKeys(patch[key], Object.keys(preferences), key, diagnostics);
     if (key === 'appearance')
       diagnostics.push(...validateAppearancePatch(patch.appearance));
+    if (key === 'layout' && isRecord(patch.layout))
+      unknownKeys(patch.layout, Object.keys(layout), key, diagnostics);
     if (key === 'mouse' && isRecord(patch.mouse))
       if (!mousePatchSchema.safeParse(patch.mouse).success)
         diagnostics.push(
@@ -702,7 +757,11 @@ export function applyConfigPatch(
   config: AppConfig,
   patch: ConfigPatch,
 ): Result<AppConfig, readonly ConfigIssue[]> {
-  const shapeIssues = patchShapeIssues(patch, config.preferences);
+  const shapeIssues = patchShapeIssues(
+    patch,
+    config.preferences,
+    config.layout,
+  );
   if (shapeIssues.length > 0) return err(shapeIssues);
 
   const patchedMouse =
@@ -726,10 +785,19 @@ export function applyConfigPatch(
     preferences: { ...config.preferences, ...patch.preferences },
     keymap: { ...config.keymap, ...patch.keymap },
     appearance: mergeAppearancePatch(config.appearance, patch.appearance),
+    layout: { ...config.layout, ...patch.layout },
     ...(hasMouseChange ? { mouse: patchedMouse } : {}),
   });
   if (resolved.diagnostics.length > 0) return err(resolved.diagnostics);
-  if (sameConfigValue(resolved.config.mouse, config.mouse))
-    return ok(Object.freeze({ ...resolved.config, mouse: config.mouse }));
-  return ok(resolved.config);
+  const sameMouse = sameConfigValue(resolved.config.mouse, config.mouse);
+  const sameLayout = sameConfigValue(resolved.config.layout, config.layout);
+  return ok(
+    sameMouse || sameLayout
+      ? Object.freeze({
+          ...resolved.config,
+          ...(sameMouse ? { mouse: config.mouse } : {}),
+          ...(sameLayout ? { layout: config.layout } : {}),
+        })
+      : resolved.config,
+  );
 }

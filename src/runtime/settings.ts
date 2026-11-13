@@ -216,5 +216,8 @@ export function createSettings(context: EditorRuntimeContext) {
     get mouse() {
       return config.mouse;
     },
+    get layout() {
+      return config.layout;
+    },
   };
 }

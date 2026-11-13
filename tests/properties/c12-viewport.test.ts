@@ -5,6 +5,7 @@ import {
   createDefaultProject,
   createDefaultSession,
   createDefaultViewConfig,
+  createDefaultAppConfig,
 } from '../../src/composition/defaults';
 import type { Tick } from '../../src/core/model';
 import { deepFreeze } from '../fixtures/project';
@@ -21,6 +22,7 @@ describe('C12 viewport properties', () => {
       timelineDefaults,
       editHead: 0 as Tick,
       view,
+      layout: createDefaultAppConfig().layout,
       size,
       velocityLaneVisible: false,
     });

@@ -4,7 +4,7 @@ import { buildTonnetzTransform } from '../../core/geometry';
 import type { Point, Rect } from '../../core/geometry';
 import { editorAreaLayout } from '../editor';
 import type { EditorSession } from '../editor';
-import type { ViewConfig } from '../config';
+import type { LayoutPreferences, ViewConfig } from '../config';
 import type { SceneInput, SceneNoteEditing, ViewGeometry } from './types';
 
 export function finitePositive(value: number, fallback: number): number {
@@ -52,9 +52,15 @@ export function makeViewGeometry(
   view: ViewConfig,
   noteEditing: SceneNoteEditing,
   size: Readonly<{ width: number; height: number }>,
+  layoutPreferences: LayoutPreferences,
   midiReference: Readonly<{ note: number; hz: number }>,
 ): ViewGeometry {
-  const areas = editorAreaLayout(view, size, velocityLaneVisible);
+  const areas = editorAreaLayout(
+    view,
+    layoutPreferences,
+    size,
+    velocityLaneVisible,
+  );
   const layout = Object.freeze({
     tonnetz: areas.tonnetz,
     keyboard: areas.keyboard,
@@ -113,6 +119,7 @@ export function buildViewGeometry(
   view: ViewConfig,
   noteEditing: SceneNoteEditing,
   size: Readonly<{ width: number; height: number }>,
+  layoutPreferences: LayoutPreferences,
   midiReference: SceneInput['midiReference'],
 ): ViewGeometry {
   return makeViewGeometry(
@@ -122,6 +129,7 @@ export function buildViewGeometry(
     view,
     noteEditing,
     size,
+    layoutPreferences,
     midiReference,
   );
 }

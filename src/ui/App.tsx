@@ -193,7 +193,7 @@ export function App({ controller, settings }: AppProps) {
           rows={snapshot.trackRows}
           trackDrag={snapshot.trackDrag}
           renamingTrackId={snapshot.renamingTrackId}
-          width={settings.viewConfig.trackPanelWidthPx}
+          width={snapshot.layout.trackPanelWidthPx}
           collapsedWidth={settings.viewConfig.trackPanelCollapsedWidthPx}
           colorPickerRanges={settings.appearanceUiRanges}
           pasteToSourceTrack={snapshot.editor.session.pasteToSourceTrack}

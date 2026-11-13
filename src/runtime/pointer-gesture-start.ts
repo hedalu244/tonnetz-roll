@@ -385,7 +385,12 @@ export function createPointerGestureStart(
     });
     const area =
       scene.velocity?.area ??
-      editorAreaLayout(context.initial.view, context.state.size, true).velocity;
+      editorAreaLayout(
+        context.initial.view,
+        context.layout(),
+        context.state.size,
+        true,
+      ).velocity;
     if (targets.length === 0 || area.height <= 0) return;
     const gestureContext: VelocityEditStart = Object.freeze({
       kind: 'velocity',
@@ -559,6 +564,7 @@ export function createPointerGestureStart(
           noteEditing: mousePreferences.editing,
           midiReference: context.initial.midiReference,
           size: context.state.size,
+          layout: context.layout(),
         }),
         bounds,
         dragThresholdPx: context.initial.interaction.dragThresholdPx,

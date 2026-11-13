@@ -270,7 +270,13 @@ function noteRect(
 export function editableNoteRects(
   input: Pick<
     SceneInput,
-    'project' | 'session' | 'view' | 'noteEditing' | 'midiReference' | 'size'
+    | 'project'
+    | 'session'
+    | 'view'
+    | 'noteEditing'
+    | 'midiReference'
+    | 'size'
+    | 'layout'
   >,
 ): readonly Readonly<{ id: NoteId; rect: Rect }>[] {
   const geometry = buildViewGeometry(
@@ -279,6 +285,7 @@ export function editableNoteRects(
     input.view,
     input.noteEditing,
     input.size,
+    input.layout,
     input.midiReference,
   );
   return Object.freeze(

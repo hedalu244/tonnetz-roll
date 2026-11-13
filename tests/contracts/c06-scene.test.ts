@@ -84,6 +84,7 @@ function makeInput(
     noteEditing: createDefaultAppConfig().mouse.editing,
     midiReference: DEFAULT_MIDI_REFERENCE,
     size: SIZE,
+    layout: createDefaultAppConfig().layout,
     ...overrides,
   };
 }
@@ -162,6 +163,7 @@ describe('C06 scene', () => {
     const scene = buildScene(input);
     const areas = editorAreaLayout(
       input.view,
+      input.layout,
       input.size,
       input.session.velocityLaneVisible,
     );
@@ -176,8 +178,18 @@ describe('C06 scene', () => {
   test('reserves a velocity lane below the aligned pitch areas', () => {
     const project = createDefaultProject();
     const view = createDefaultViewConfig();
-    const hidden = editorAreaLayout(view, SIZE, false);
-    const visible = editorAreaLayout(view, SIZE, true);
+    const hidden = editorAreaLayout(
+      view,
+      createDefaultAppConfig().layout,
+      SIZE,
+      false,
+    );
+    const visible = editorAreaLayout(
+      view,
+      createDefaultAppConfig().layout,
+      SIZE,
+      true,
+    );
     const scene = sceneWith(
       makeInput(project, {
         session: {
@@ -419,6 +431,7 @@ describe('C06 scene', () => {
       input.view,
       input.noteEditing,
       input.size,
+      input.layout,
       input.midiReference,
     ).layout.roll;
     const marquee = {
@@ -816,6 +829,7 @@ describe('C06 scene', () => {
       input.view,
       input.noteEditing,
       input.size,
+      input.layout,
       input.midiReference,
     );
     const scene = buildScene(input);
@@ -1332,6 +1346,7 @@ describe('C06 scene', () => {
       input.view,
       input.noteEditing,
       input.size,
+      input.layout,
       input.midiReference,
     );
     const scene = buildScene(input);

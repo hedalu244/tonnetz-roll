@@ -2,6 +2,7 @@ import { describe, expect, test } from 'vitest';
 import {
   createDefaultAudioConfig,
   createDefaultAppConfig,
+  createDefaultLayoutPreferences,
   createDefaultClickLengthVariants,
   createAppearanceProfiles,
   createThemePresets,
@@ -50,6 +51,28 @@ describe('composition defaults', () => {
   test('sets the default collapsed track panel width', () => {
     expect(DEFAULT_TRACK_PANEL_COLLAPSED_WIDTH_PX).toBe(44);
     expect(createDefaultViewConfig().trackPanelCollapsedWidthPx).toBe(44);
+  });
+
+  test('keeps default layout widths above their minimums and within 960 pixels', () => {
+    const layout = deepFreeze(createDefaultLayoutPreferences());
+    const view = deepFreeze(createDefaultViewConfig());
+    expect(layout.trackPanelWidthPx).toBeGreaterThanOrEqual(
+      view.trackPanelMinWidthPx,
+    );
+    expect(layout.tonnetzWidthPx).toBeGreaterThanOrEqual(
+      view.tonnetzMinWidthPx,
+    );
+    expect(layout.keyboardWidthPx).toBeGreaterThanOrEqual(
+      view.keyboardMinWidthPx,
+    );
+    expect(
+      layout.trackPanelWidthPx +
+        layout.tonnetzWidthPx +
+        layout.keyboardWidthPx +
+        view.rollMinWidthPx +
+        view.scrollbarSizePx,
+    ).toBeLessThanOrEqual(960);
+    expect(createDefaultAppConfig().layout).toEqual(layout);
   });
 
   test('keeps the scheduler interval shorter than its scheduling horizon', () => {

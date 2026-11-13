@@ -1,20 +1,10 @@
 import { err, makeTick, ok, MIDI_NOTE_MAX } from '../../core/model';
 import type { Project, Result, Tick } from '../../core/model';
-import type { Rect } from '../../core/geometry';
 import { lastNoteEnd, meterAt, meterLengths } from '../../core/timeline';
 import type { TimelineDefaults } from '../../core/timeline';
-import type { ViewConfig } from '../config';
+import type { LayoutPreferences, ViewConfig } from '../config';
 import type { EditorViewport, SceneSize } from './editor';
-
-export type EditorAreaLayout = Readonly<{
-  tonnetz: Rect;
-  keyboard: Rect;
-  roll: Rect;
-  velocity: Rect;
-  ruler: Rect;
-  timeScrollbar: Rect;
-  pitchScrollbar: Rect;
-}>;
+import { editorAreaLayout } from './layout';
 
 export type ScrollExtent = Readonly<{
   position: number;
@@ -22,90 +12,12 @@ export type ScrollExtent = Readonly<{
   total: number;
 }>;
 
-export function editorAreaLayout(
-  view: ViewConfig,
-  size: SceneSize,
-  velocityLaneVisible: boolean,
-): EditorAreaLayout {
-  const width = Math.max(0, Number.isFinite(size.width) ? size.width : 0);
-  const height = Math.max(0, Number.isFinite(size.height) ? size.height : 0);
-  const scrollbarSize = Math.min(
-    Math.max(
-      0,
-      Number.isFinite(view.scrollbarSizePx) ? view.scrollbarSizePx : 0,
-    ),
-    width,
-    height,
-  );
-  const contentWidth = Math.max(0, width - scrollbarSize);
-  const contentHeight = Math.max(0, height - scrollbarSize);
-  const rulerHeight = Math.min(
-    Math.max(0, Number.isFinite(view.rulerHeightPx) ? view.rulerHeightPx : 0),
-    contentHeight,
-  );
-  const tonnetzWidth = Math.min(
-    Math.max(
-      0,
-      Number.isFinite(view.tonnetzAreaWidthPx) ? view.tonnetzAreaWidthPx : 0,
-    ),
-    contentWidth,
-  );
-  const keyboardX = tonnetzWidth;
-  const keyboardWidth = Math.min(
-    Math.max(
-      0,
-      Number.isFinite(view.keyboardAreaWidthPx) ? view.keyboardAreaWidthPx : 0,
-    ),
-    Math.max(0, contentWidth - keyboardX),
-  );
-  const rollX = keyboardX + keyboardWidth;
-  const rollWidth = Math.max(0, contentWidth - rollX);
-  const availablePitchHeight = Math.max(0, contentHeight - rulerHeight);
-  const velocityHeight = velocityLaneVisible
-    ? Math.min(
-        availablePitchHeight,
-        Math.max(
-          0,
-          Number.isFinite(view.velocityLaneHeightPx)
-            ? view.velocityLaneHeightPx
-            : 0,
-        ),
-      )
-    : 0;
-  const pitchHeight = Math.max(0, availablePitchHeight - velocityHeight);
-  const rect = (
-    x: number,
-    y: number,
-    rectWidth: number,
-    rectHeight: number,
-  ): Rect => Object.freeze({ x, y, width: rectWidth, height: rectHeight });
-
-  return Object.freeze({
-    tonnetz: rect(0, rulerHeight, tonnetzWidth, pitchHeight),
-    keyboard: rect(keyboardX, rulerHeight, keyboardWidth, pitchHeight),
-    roll: rect(rollX, rulerHeight, rollWidth, pitchHeight),
-    velocity: rect(rollX, rulerHeight + pitchHeight, rollWidth, velocityHeight),
-    ruler: rect(rollX, 0, rollWidth, rulerHeight),
-    timeScrollbar: rect(
-      rollX,
-      rulerHeight + pitchHeight + velocityHeight,
-      rollWidth,
-      scrollbarSize,
-    ),
-    pitchScrollbar: rect(
-      width - scrollbarSize,
-      rulerHeight,
-      scrollbarSize,
-      pitchHeight,
-    ),
-  });
-}
-
 export type ViewportContext = Readonly<{
   project: Project;
   timelineDefaults: TimelineDefaults;
   editHead: Tick;
   view: ViewConfig;
+  layout: LayoutPreferences;
   size: SceneSize;
   velocityLaneVisible: boolean;
 }>;
@@ -152,8 +64,6 @@ function makeMetrics(
     project.ppq,
     size.width,
     size.height,
-    view.tonnetzAreaWidthPx,
-    view.keyboardAreaWidthPx,
     view.rulerHeightPx,
     view.scrollbarSizePx,
     view.velocityLaneHeightPx,
@@ -181,7 +91,12 @@ function makeMetrics(
     return err(viewportError('表示倍率または表示領域の設定が無効です。'));
   }
 
-  const layout = editorAreaLayout(view, size, context.velocityLaneVisible);
+  const layout = editorAreaLayout(
+    view,
+    context.layout,
+    size,
+    context.velocityLaneVisible,
+  );
   const rollX = layout.roll.x;
   const rollWidth = layout.roll.width;
   const pitchHeight = layout.roll.height;

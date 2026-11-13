@@ -18,7 +18,6 @@ export {
 } from './editor';
 export {
   clampViewport,
-  editorAreaLayout,
   fitViewportToSong,
   pageViewportToHead,
   panTonnetz,
@@ -30,6 +29,7 @@ export {
   zoomPitch,
   zoomTime,
 } from './viewport';
+export { editorAreaLayout, editorMinimumWidth } from './layout';
 export {
   audibleTrackIds,
   DEFAULT_TRACK_VIEW,
@@ -41,9 +41,5 @@ export {
   validEditTrackId,
 } from './tracks';
 export type { TrackRow, TrackView } from './tracks';
-export type {
-  EditorAreaLayout,
-  ScrollExtent,
-  ViewportContext,
-  ViewportError,
-} from './viewport';
+export type { ScrollExtent, ViewportContext, ViewportError } from './viewport';
+export type { EditorAreaLayout } from './layout';

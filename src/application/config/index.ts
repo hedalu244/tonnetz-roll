@@ -42,6 +42,7 @@ export type {
   HeadAfterInsert,
   KeyChord,
   Keymap,
+  LayoutPreferences,
   NoteSoundColorSource,
   ScaleColorAdjustment,
   SurfaceSoundColorSource,

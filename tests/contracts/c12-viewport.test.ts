@@ -180,6 +180,7 @@ function context(project = createDefaultProject()) {
     timelineDefaults,
     editHead: 0 as Tick,
     view: createDefaultViewConfig(),
+    layout: DEFAULT_APP_CONFIG.layout,
     size: SIZE,
     velocityLaneVisible: false,
   });
@@ -339,7 +340,12 @@ describe('C12 viewport', () => {
   test('clamps pitch scrolling when the velocity lane is hidden or shown', () => {
     const project = createDefaultProject();
     const view = createDefaultViewConfig();
-    const visibleRoll = editorAreaLayout(view, SIZE, true).roll;
+    const visibleRoll = editorAreaLayout(
+      view,
+      DEFAULT_APP_CONFIG.layout,
+      SIZE,
+      true,
+    ).roll;
     const session = {
       ...createDefaultSession(project),
       velocityLaneVisible: true,
@@ -351,7 +357,12 @@ describe('C12 viewport', () => {
     const editor = createRuntime({ project, session, view });
 
     dispatch(editor, { type: 'set-velocity-lane-visible', value: false });
-    const hiddenRoll = editorAreaLayout(view, SIZE, false).roll;
+    const hiddenRoll = editorAreaLayout(
+      view,
+      DEFAULT_APP_CONFIG.layout,
+      SIZE,
+      false,
+    ).roll;
     expect(editor.getSnapshot().editor.session.velocityLaneVisible).toBe(false);
     expect(editor.getSnapshot().editor.session.viewport.scrollY).toBe(
       Math.max(0, 128 * 16 - hiddenRoll.height),
@@ -369,12 +380,10 @@ describe('C12 viewport', () => {
     const input = context();
     const viewport = createDefaultSession(input.project).viewport;
     const anchorX =
-      input.view.tonnetzAreaWidthPx + input.view.keyboardAreaWidthPx + 173;
+      input.layout.tonnetzWidthPx + input.layout.keyboardWidthPx + 173;
     const beforeTick =
       viewport.scrollTick +
-      (anchorX -
-        input.view.tonnetzAreaWidthPx -
-        input.view.keyboardAreaWidthPx) /
+      (anchorX - input.layout.tonnetzWidthPx - input.layout.keyboardWidthPx) /
         viewport.pixelsPerTick;
 
     const zoomed = zoomTime(viewport, input, 2, anchorX);
@@ -382,9 +391,7 @@ describe('C12 viewport', () => {
     if (!zoomed.ok) return;
     const afterTick =
       zoomed.value.scrollTick +
-      (anchorX -
-        input.view.tonnetzAreaWidthPx -
-        input.view.keyboardAreaWidthPx) /
+      (anchorX - input.layout.tonnetzWidthPx - input.layout.keyboardWidthPx) /
         zoomed.value.pixelsPerTick;
     expect(Math.round(afterTick)).toBe(Math.round(beforeTick));
 
@@ -403,6 +410,7 @@ describe('C12 viewport', () => {
     const viewport = deepFreeze(createDefaultSession(input.project).viewport);
     const layout = editorAreaLayout(
       input.view,
+      input.layout,
       input.size,
       input.velocityLaneVisible,
     );
@@ -493,8 +501,12 @@ describe('C12 viewport', () => {
     const down = scrollPitch(viewport, input, 100_000);
     expect(down.ok && down.value.scrollY).toBe(
       128 * 16 -
-        editorAreaLayout(input.view, input.size, input.velocityLaneVisible).roll
-          .height,
+        editorAreaLayout(
+          input.view,
+          input.layout,
+          input.size,
+          input.velocityLaneVisible,
+        ).roll.height,
     );
     const up = scrollPitch(viewport, input, -100_000);
     expect(up.ok && up.value.scrollY).toBe(0);
@@ -508,6 +520,7 @@ describe('C12 viewport', () => {
     const extended = scrollTime(viewport, laterEditHead, 1_000_000);
     const rollWidth = editorAreaLayout(
       input.view,
+      input.layout,
       input.size,
       input.velocityLaneVisible,
     ).roll.width;
@@ -539,6 +552,7 @@ describe('C12 viewport', () => {
       128 * 16 -
         editorAreaLayout(
           createDefaultViewConfig(),
+          DEFAULT_APP_CONFIG.layout,
           { width: 1100, height: 300 },
           false,
         ).roll.height,
@@ -720,7 +734,12 @@ describe('C12 viewport', () => {
     const input = context(song);
     const viewport = createDefaultSession(song).viewport;
     const result = fitViewportToSong(viewport, input, { min: 60, max: 72 });
-    const roll = editorAreaLayout(input.view, input.size, false).roll;
+    const roll = editorAreaLayout(
+      input.view,
+      input.layout,
+      input.size,
+      false,
+    ).roll;
     expect(result.ok).toBe(true);
     if (!result.ok) return;
 
@@ -736,7 +755,12 @@ describe('C12 viewport', () => {
     const project = createDefaultProject();
     const input = context(project);
     const viewport = createDefaultSession(project).viewport;
-    const roll = editorAreaLayout(input.view, input.size, false).roll;
+    const roll = editorAreaLayout(
+      input.view,
+      input.layout,
+      input.size,
+      false,
+    ).roll;
     const lowerBound = fitViewportToSong(viewport, input, { min: 0, max: 127 });
     const upperBound = fitViewportToSong(
       viewport,

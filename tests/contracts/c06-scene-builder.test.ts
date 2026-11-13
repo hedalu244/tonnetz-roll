@@ -157,6 +157,7 @@ describe('C06 scene builder', () => {
     noteEditing: createDefaultAppConfig().mouse.editing,
     midiReference: DEFAULT_MIDI_REFERENCE,
     size: SIZE,
+    layout: createDefaultAppConfig().layout,
   });
 
   test('reuses calculations without changing the Scene result', () => {

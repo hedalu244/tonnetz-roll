@@ -274,6 +274,7 @@ describe('C12 MIDI load runtime', () => {
     expect(after.editor.session.viewport.scrollTick).toBe(0);
     const loadedPitchHeight = editorAreaLayout(
       createDefaultViewConfig(),
+      DEFAULT_APP_CONFIG.layout,
       SIZE,
       false,
     ).roll.height;

@@ -24,6 +24,7 @@ import type {
   OklchValue,
   SurfaceStyle,
   RowStyle,
+  LayoutPreferences,
   ResolvedAppearance,
   ViewConfig,
   PointerEditingPreferences,
@@ -62,6 +63,7 @@ export type SceneInput = Readonly<{
   noteEditing: SceneNoteEditing;
   midiReference: MidiPitchReference;
   size: SceneSize;
+  layout: LayoutPreferences;
 }>;
 
 export type ViewGeometry = Readonly<{

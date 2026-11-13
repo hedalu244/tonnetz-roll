@@ -38,6 +38,7 @@ export function createViewportCommands(dependencies: ViewportDependencies) {
       timelineDefaults: initial.timelineDefaults,
       editHead: state.editor.session.editHead,
       view: initial.view,
+      layout: context.layout(),
       size: state.size,
       velocityLaneVisible: state.editor.session.velocityLaneVisible,
     } as const;
@@ -110,6 +111,7 @@ export function createViewportCommands(dependencies: ViewportDependencies) {
     const rowHeight = state.editor.session.viewport.pitchRowHeight;
     const pitchHeight = editorAreaLayout(
       initial.view,
+      context.layout(),
       state.size,
       state.editor.session.velocityLaneVisible,
     ).roll.height;

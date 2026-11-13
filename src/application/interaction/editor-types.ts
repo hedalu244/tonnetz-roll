@@ -4,6 +4,7 @@ import type {
   AppearancePatch,
   ConfigPatch,
   Keymap,
+  LayoutPreferences,
   MousePreferences,
   PointerButton as ConfigPointerButton,
   PointerContext,
@@ -208,6 +209,7 @@ export type AppSnapshot = Readonly<{
   appearance: ResolvedAppearance;
   keymap: Keymap;
   mouse: MousePreferences;
+  layout: LayoutPreferences;
   contextMenu: Readonly<{
     point: Point;
     targetId: import('../../core/model').NoteId | null;

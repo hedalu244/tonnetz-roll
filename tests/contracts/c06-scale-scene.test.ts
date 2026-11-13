@@ -142,6 +142,7 @@ function input(
     noteEditing: createDefaultAppConfig().mouse.editing,
     midiReference: DEFAULT_MIDI_REFERENCE,
     size: SIZE,
+    layout: createDefaultAppConfig().layout,
     ...overrides,
   };
 }

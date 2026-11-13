@@ -118,6 +118,7 @@ export function createSnapshotBuilder(dependencies: SnapshotDependencies) {
       initial.view,
       dependencies.settings.mouse.editing,
       state.size,
+      context.layout(),
       initial.midiReference,
     );
     const stepPreviews = dependencies.stepInput.previews(
@@ -147,6 +148,7 @@ export function createSnapshotBuilder(dependencies: SnapshotDependencies) {
       noteEditing: dependencies.settings.mouse.editing,
       midiReference: initial.midiReference,
       size: state.size,
+      layout: context.layout(),
     });
   }
 
@@ -182,6 +184,7 @@ export function createSnapshotBuilder(dependencies: SnapshotDependencies) {
       appearance: dependencies.settings.appearance,
       keymap: dependencies.settings.keymap,
       mouse: dependencies.settings.mouse,
+      layout: context.layout(),
       contextMenu: state.contextMenu,
       trackRows: trackRows(
         state.editor.project,

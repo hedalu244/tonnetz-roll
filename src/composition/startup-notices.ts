@@ -12,6 +12,7 @@ const preferenceTargets: Readonly<Record<string, string>> = {
 
 const pathTargets: readonly Readonly<{ prefix: string; target: string }>[] =
   Object.freeze([
+    { prefix: 'layout', target: '領域の幅と表示' },
     { prefix: 'keymap', target: '操作設定のキー割当' },
     { prefix: 'mouse.bindings', target: '操作設定のマウス割当' },
     { prefix: 'mouse.gestureModifiers', target: '操作設定のマウス割当' },
