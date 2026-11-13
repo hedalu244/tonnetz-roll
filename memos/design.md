@@ -231,6 +231,8 @@ coreとadapterの大きなモジュールも、変更の単位で分ける。
 | `core/model/validation/` | Projectの検証を対象ごと(`space`・`tracks`・`notes`・`timeline`)に置き、`project.ts` が組み立てる。`makeNote` は `note.ts`、調号の変換は `key-signature.ts` |
 | `core/timeline/` | 変化点の照会と既定値の導出(`change-points.ts`)、ノートの有効区間(`active-notes.ts`)、tickと秒(`tempo.ts`)、小節・拍(`meter.ts`)、グリッド(`grid.ts`) |
 | `adapters/smf/` | 読込の段階(`import.ts`)、書き出し(`export.ts`)、保持イベントの分類と書き出せる種類の判定(`passthrough.ts`) |
+| `application/config/appearance-*.ts` | 葉の読み取りと5つの対象の形の表(`appearance-fields.ts`)を、保存値の読込(`appearance-input.ts`)、patchの形の確かめと結合(`appearance-patch.ts`)、配色プリセット(`appearance-profile.ts`)が共有する。テーマと上書きの解決は `appearance-resolve.ts`、描画用の色は `style.ts` |
+| `ui/appearance/` | 配色ダイアログのテーマ・音の配色・分析用12色の節と、対象ごとのカード。`AppearanceDialog.tsx` は親のモーダルと色ピッカーを閉じる処理だけを持つ |
 
 <a id="section-8"></a>
 ## 8. カスタマイザビリティの方針
@@ -335,7 +337,7 @@ type AppearanceProfiles = Readonly<Record<AppearanceProfileId, AppearanceProfile
 
 テーマを切り替えても、baseSource/customBaseColor、両強度、soundSource、両velocity checkbox、12色、所属変調、不透明度の選択を保持する。BとbaseSource=themeで選ばれたKは新しいテーマに追随する。soundSource=trackのAは従来どおりProjectの明示トラック色を優先し、明示色がない場合は新しいtheme.trackPaletteから解決する。customBaseColorと参照されない設定値は変更しない。
 
-**テーマと保存:** ダーク・ライト、テーマ上書き、共通OKLCHピッカーを保つ。全フィールド、ネストしたDTO、ThemeConfig/Overrides、ColorStylePreferences、VelocityPreferences、プリセット、パッチはdeep readonlyとする。L/alpha/opacity/両intensityは0〜1、Cは0以上、Hは有限角度を0以上360未満へ正規化する。所属変調はL/C倍率のみで0〜2とし、L加算は持たない。非有限値と計算結果のoverflowを拒否する。起動時は欠損を既定値で補い、不正項目を該当する検証単位ごとに既定値へ戻してdiagnosticsを出す。未知キーは無視してdiagnosticsへ記録する。12色は一組で検証する。更新patchは未知キーを含む不正値があれば全体を拒否し、指定した葉だけを更新して対象や兄弟を保つ。ThemeOverridesのpartColorsは対象を1つだけ更新する部分patchを受け付け、他の対象色を保つ。ColorStylePreferencesは葉ごとに更新できるが、outsideScale/blackKeyのmodulationはlightnessScaleとchromaScaleの2成分一組で置換する。VelocityPreferencesのbase/sound片方だけを更新するpatchも兄弟を保つ。保存形式はversion 0のままとし、[第1.1節](spec.md#section-1-1)に従い旧形式migrationを追加しない。
+**テーマと保存:** ダーク・ライト、テーマ上書き、共通OKLCHピッカーを保つ。全フィールド、ネストしたDTO、ThemeConfig/Overrides、ColorStylePreferences、VelocityPreferences、プリセット、パッチはdeep readonlyとする。L/alpha/opacity/両intensityは0〜1、Cは0以上、Hは有限角度を0以上360未満へ正規化する。所属変調はL/C倍率のみで0〜2とし、L加算は持たない。非有限値と計算結果のoverflowを拒否する。起動時は欠損を既定値で補い、不正項目を該当する検証単位ごとに既定値へ戻してdiagnosticsを出す。未知キーは無視してdiagnosticsへ記録する。12色は一組で検証する。更新patchは未知キーを含む不正値があれば全体を拒否し、指定した葉だけを更新して対象や兄弟を保つ。patchの検証は結合で検出できないもの(未知キー、入れ子がオブジェクトであること、値のない葉)だけを確かめ、葉の値は結合した設定を起動時と同じ解析に通して確かめる。`themePreset` を含むpatchは、同じテーマでもテーマ上書きを空にしてから、patchの `themeOverrides` を適用する。ダイアログでテーマを選ぶと `themePreset` だけを送るので、組込みテーマの色は保存値に写さない。ThemeOverridesのpartColorsは対象を1つだけ更新する部分patchを受け付け、他の対象色を保つ。ColorStylePreferencesは葉ごとに更新できるが、outsideScale/blackKeyのmodulationはlightnessScaleとchromaScaleの2成分一組で置換する。VelocityPreferencesのbase/sound片方だけを更新するpatchも兄弟を保つ。保存形式はversion 0のままとし、[第1.1節](spec.md#section-1-1)に従い旧形式migrationを追加しない。
 
 **設定画面:** 全5対象に基調色源（テーマ固有色/カスタム単色）・基調色強度と音の色源・音の色強度を置く。Surface/Backgroundは音の色源「なし/PC」、Notes/Glowは「なし/PC/トラック」とする。ノート本体と共通発光のそれぞれに「ベロシティで弱める」チェックを基調色強度と音の色強度の横に独立して置く。チェック2つの4通りすべてを設定・保存できる。velocity入力のない鍵盤・トネッツ・通常背景にはvelocity checkを出さない。不透明度や所属変調は対象名付きの詳細に置き、発光設定を各領域へ重複配置しない。曲のスケール編集は配色画面に置かない。テーマ、配色全体、対象別方針、分析用12色を区分し、テーマ固有色・カスタム色・12色・トラック色には共通ピッカーを使う。
 
