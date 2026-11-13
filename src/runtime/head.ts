@@ -1,8 +1,6 @@
 import { clampViewport, pageViewportToHead } from '../application/editor';
-import type { EditorIntent } from '../application/interaction';
 import { reduceHeadScrub } from '../application/interaction';
 import type { HeadScrubState } from '../application/interaction';
-import type { PointerButton } from '../application/config';
 import type { EditorScene } from '../application/scene';
 import { makeTick } from '../core/model';
 import type { Tick } from '../core/model';
@@ -17,7 +15,6 @@ import {
   barLineBefore,
 } from '../core/timeline';
 import type { ActiveHeadScrub, EditorRuntimeContext } from './context';
-import { pointerButtonMask } from './pointer-press';
 
 const IDLE_HEAD_SCRUB: HeadScrubState = Object.freeze({ status: 'idle' });
 
@@ -34,16 +31,10 @@ export function createHead(
   cancelHeadScrub(): void;
   moveScrub(pointerId: number, x: number): boolean;
   endScrub(pointerId: number, x: number): boolean;
-  beginScrub(
-    pointerId: number,
-    hitX: number,
-    scene: EditorScene,
-    ownerButton: PointerButton,
-  ): void;
+  beginScrub(pointerId: number, hitX: number, scene: EditorScene): void;
   moveHead(head: Tick): void;
   revealHead(head: Tick): void;
   pagePlaybackHead(head: Tick): void;
-  handleIntent(intent: EditorIntent): boolean;
   handleShortcut(command: string): boolean;
 }> {
   function updateHead(head: Tick): void {
@@ -112,7 +103,6 @@ export function createHead(
     pointerId: number,
     hitX: number,
     scene: EditorScene,
-    ownerButton: PointerButton,
   ): void {
     const current = context.state.headScrub;
     const reducer = reduceHeadScrub(current?.reducer ?? IDLE_HEAD_SCRUB, {
@@ -128,7 +118,6 @@ export function createHead(
         left: scene.geometry.layout.roll.x,
         right: scene.geometry.layout.roll.x + scene.geometry.layout.roll.width,
       }),
-      ownerButton,
     });
     context.state.headScrub = active;
     const bounds = active.bounds;
@@ -196,37 +185,6 @@ export function createHead(
     );
   }
 
-  function handleIntent(intent: EditorIntent): boolean {
-    if (intent.type === 'pointer-move') {
-      if (
-        context.state.headScrub !== null &&
-        context.state.headScrub.reducer.pointerId === intent.pointerId &&
-        (intent.buttons &
-          pointerButtonMask(context.state.headScrub.ownerButton)) ===
-          0
-      )
-        return endScrub(intent.pointerId, intent.point.x);
-      return moveScrub(intent.pointerId, intent.point.x);
-    }
-    if (intent.type === 'pointer-up') {
-      if (
-        context.state.headScrub !== null &&
-        context.state.headScrub.reducer.pointerId === intent.pointerId &&
-        (intent.buttons &
-          pointerButtonMask(context.state.headScrub.ownerButton)) !==
-          0
-      )
-        return false;
-      return endScrub(intent.pointerId, intent.point.x);
-    }
-    if (intent.type === 'cancel-gesture' || intent.type === 'app-hidden') {
-      if (context.state.headScrub === null) return false;
-      cancelHeadScrub();
-      return true;
-    }
-    return false;
-  }
-
   function handleShortcut(command: string): boolean {
     if (command === 'seek-previous-grid') {
       seek(-1);
@@ -277,7 +235,6 @@ export function createHead(
     moveHead,
     revealHead,
     pagePlaybackHead,
-    handleIntent,
     handleShortcut,
   });
 }

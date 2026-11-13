@@ -11,7 +11,6 @@ import type {
   AppConfig,
   AudioConfig,
   InteractionConfig,
-  PointerButton,
   ThemePresets,
   ViewConfig,
 } from '../application/config';
@@ -89,7 +88,6 @@ export type ActiveHeadScrub = Readonly<{
   reducer: Extract<HeadScrubState, { status: 'active' }>;
   axis: TimeAxis;
   bounds: Readonly<{ left: number; right: number }>;
-  ownerButton: PointerButton;
 }>;
 
 export type EditorRuntimeState = {

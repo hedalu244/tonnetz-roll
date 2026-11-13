@@ -2,9 +2,30 @@ import { resolvePointerBinding } from '../application/config';
 import type {
   MousePreferences,
   PointerButton,
+  PointerContext,
   PointerModifiers,
 } from '../application/config';
 import type { Point } from '../core/geometry';
+import type { EditorArea, Hit } from '../application/scene';
+
+export function pointerContextFor(
+  area: EditorArea,
+  hit: Hit | null,
+): PointerContext {
+  if (hit?.kind === 'note')
+    return hit.zone === 'start'
+      ? 'note-left-edge'
+      : hit.zone === 'end'
+        ? 'note-right-edge'
+        : 'note-body';
+  if (hit?.kind === 'velocity-stem') return 'velocity-tip';
+  if (area === 'velocity') return 'velocity-background';
+  if (hit?.kind === 'timeline-mark') return 'time-marker';
+  if (hit?.kind === 'timeline' || area === 'ruler') return 'time-axis';
+  if (hit?.kind === 'key' || area === 'keyboard') return 'keyboard';
+  if (hit?.kind === 'tonnetz-node' || area === 'tonnetz') return 'tonnetz-node';
+  return 'roll-empty';
+}
 
 const POINTER_BUTTON_MASKS: Readonly<Record<PointerButton, number>> =
   Object.freeze({

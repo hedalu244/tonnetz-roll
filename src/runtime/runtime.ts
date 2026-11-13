@@ -907,11 +907,9 @@ export function createEditor(
           requestDroppedFile(intent.name, intent.bytes);
           break;
         case 'pointer-move':
-          headActions.handleIntent(intent);
           pointerActions.handleIntent(intent);
           break;
         case 'pointer-up':
-          headActions.handleIntent(intent);
           pointerActions.handleIntent(intent);
           break;
         case 'pointer-modifiers':
@@ -920,13 +918,11 @@ export function createEditor(
         case 'cancel-gesture':
           pointerActions.handleIntent(intent);
           trackPointerActions?.clear();
-          headActions.handleIntent(intent);
           contextMenu = null;
           break;
         case 'app-hidden':
           pointerActions.handleIntent(intent);
           trackPointerActions?.clear();
-          headActions.handleIntent(intent);
           contextMenu = null;
           clearStepInput();
           stopAudition();

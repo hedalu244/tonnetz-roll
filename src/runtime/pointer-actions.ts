@@ -1,0 +1,161 @@
+import { commitEdit, isTrackEditable } from '../application/editor';
+import type {
+  ResolvedPointerBinding,
+  ShortcutCommand,
+} from '../application/config';
+import type { Point, SnapPolicy } from '../core/geometry';
+import { xToTick } from '../core/geometry';
+import type { NoteId } from '../core/model';
+import { pitchToMidi } from '../core/pitch';
+import type { EditorRuntimeContext } from './context';
+import type { PointerPress } from './pointer-press-lifecycle';
+import type { createHead } from './head';
+import type { createTracks } from './tracks';
+import { selectionForOperation } from './pointer-gesture-start';
+
+type ActionPhase = 'release' | 'double-click';
+
+type PointerActionDependencies = Readonly<{
+  head: Pick<ReturnType<typeof createHead>, 'moveHead'>;
+  tracks: Pick<ReturnType<typeof createTracks>, 'trackOf'>;
+  openContextMenu(point: Point, targetId: NoteId | null): void;
+  runShortcut(command: ShortcutCommand): void;
+  snapPolicy(rounding: SnapPolicy['rounding']): SnapPolicy;
+  beginInputAndEnd(press: PointerPress, binding: ResolvedPointerBinding): void;
+}>;
+
+export function createPointerActions(
+  context: EditorRuntimeContext,
+  dependencies: PointerActionDependencies,
+): Readonly<{
+  execute(
+    binding: ResolvedPointerBinding,
+    press: PointerPress,
+    phase: ActionPhase,
+    onCommandRelease: () => void,
+  ): void;
+  afterRelease(press: PointerPress): void;
+}> {
+  function editableNotesAtMidi(midi: number): readonly NoteId[] {
+    return context.editor.project.notes.flatMap((note) => {
+      const track = dependencies.tracks.trackOf(note.trackId);
+      if (
+        track === undefined ||
+        !isTrackEditable(context.editor.session, track)
+      )
+        return [];
+      const noteMidi = pitchToMidi(
+        context.editor.project.space,
+        note.pitch,
+        context.initial.midiReference,
+      );
+      return noteMidi.ok && noteMidi.value === midi ? [note.id] : [];
+    });
+  }
+
+  function execute(
+    binding: ResolvedPointerBinding,
+    press: PointerPress,
+    phase: ActionPhase,
+    onCommandRelease: () => void,
+  ): void {
+    const action = binding.action;
+    const hit = press.hit;
+    const targetId = hit?.kind === 'note' ? hit.id : null;
+    if (action.kind === 'delete-note' && targetId !== null) {
+      const result = commitEdit(
+        context.editor,
+        { type: 'delete-notes', ids: Object.freeze([targetId]) },
+        { selection: Object.freeze([]) },
+      );
+      if (result.ok) context.editor = result.value;
+      else context.addNotice(result.error.message);
+      return;
+    }
+    if (action.kind === 'menu') {
+      if (
+        targetId !== null &&
+        !context.editor.session.selection.includes(targetId)
+      )
+        context.updateSession({ selection: [targetId] });
+      dependencies.openContextMenu(press.lastPoint, targetId);
+      return;
+    }
+    if (action.kind === 'command') {
+      if (phase === 'release') onCommandRelease();
+      dependencies.runShortcut(action.command);
+      return;
+    }
+    if (action.kind === 'clear-selection') {
+      context.updateSession({ selection: Object.freeze([]) });
+      return;
+    }
+    if (action.kind === 'select') {
+      const selection = press.selection;
+      const targetNote =
+        targetId === null
+          ? undefined
+          : context.editor.project.notes.find(({ id }) => id === targetId);
+      const targetTrack =
+        targetNote === undefined
+          ? undefined
+          : dependencies.tracks.trackOf(targetNote.trackId);
+      const targets =
+        targetId !== null
+          ? targetTrack !== undefined &&
+            isTrackEditable(context.editor.session, targetTrack)
+            ? [targetId]
+            : []
+          : hit?.kind === 'key' || hit?.kind === 'tonnetz-node'
+            ? editableNotesAtMidi(hit.midi)
+            : [];
+      const next = selectionForOperation(
+        selection,
+        targets,
+        action.operation,
+        press.mouse.editing.selectedNoteClick,
+        targetId,
+      );
+      context.updateSession({ selection: next });
+      return;
+    }
+    if (action.kind === 'head-scrub') {
+      if (hit?.kind === 'timeline-mark') dependencies.head.moveHead(hit.tick);
+      else if (hit?.kind === 'timeline')
+        dependencies.head.moveHead(
+          xToTick(
+            press.scene.geometry.timeAxis,
+            hit.x,
+            dependencies.snapPolicy('nearest'),
+          ),
+        );
+      return;
+    }
+    if (action.kind === 'loop-clear') {
+      context.updateSession({ loop: null });
+      return;
+    }
+    if (action.kind !== 'input-note' || phase === 'release') return;
+    dependencies.beginInputAndEnd(press, binding);
+  }
+
+  function afterRelease(press: PointerPress): void {
+    const targetId = press.hit?.kind === 'note' ? press.hit.id : null;
+    if (
+      press.click?.action.kind !== 'select' ||
+      press.click.action.operation !== 'replace' ||
+      press.mouse.editing.clickLength.kind !== 'remember' ||
+      press.mouse.editing.clickLength.from !== 'selection' ||
+      targetId === null ||
+      !context.editor.session.selection.includes(targetId)
+    )
+      return;
+    const selectedNote = context.editor.project.notes.find(
+      ({ id }) => id === targetId,
+    );
+    if (selectedNote !== undefined)
+      context.state.inputMemory.length = selectedNote.duration;
+  }
+
+  return Object.freeze({ execute, afterRelease });
+}
