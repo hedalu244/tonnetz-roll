@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import {
   expandPitchClassPreset,
   resolveAppearanceProfile,
+  sameConfigValue,
 } from '../application/config';
 import type {
   AppearancePatch,
@@ -112,39 +113,6 @@ function replaceColor<T extends readonly OklchValue[]>(
   ) as T;
 }
 
-function sameValue(left: unknown, right: unknown): boolean {
-  if (left === right) return true;
-  if (Array.isArray(left) || Array.isArray(right)) {
-    return (
-      Array.isArray(left) &&
-      Array.isArray(right) &&
-      left.length === right.length &&
-      left.every((value, index) => sameValue(value, right[index]))
-    );
-  }
-  if (
-    left === null ||
-    right === null ||
-    typeof left !== 'object' ||
-    typeof right !== 'object'
-  )
-    return false;
-  const leftEntries = Object.entries(left).sort(([a], [b]) =>
-    a.localeCompare(b),
-  );
-  const rightEntries = Object.entries(right).sort(([a], [b]) =>
-    a.localeCompare(b),
-  );
-  return (
-    leftEntries.length === rightEntries.length &&
-    leftEntries.every(
-      ([key, value], index) =>
-        key === rightEntries[index]?.[0] &&
-        sameValue(value, rightEntries[index]?.[1]),
-    )
-  );
-}
-
 export function AppearanceDialog({
   open,
   appearance,
@@ -211,12 +179,12 @@ export function AppearanceDialog({
       appearance,
     );
     if (!resolved.ok) return false;
-    return sameValue(currentProfileValues, resolved.value);
+    return sameConfigValue(currentProfileValues, resolved.value);
   })?.id;
   const currentProfile = customMode ? 'custom' : (matchedProfile ?? 'custom');
   const themeMode =
     customThemeMode ||
-    !sameValue(appearance.theme, themePresets[appearance.themePreset])
+    !sameConfigValue(appearance.theme, themePresets[appearance.themePreset])
       ? 'custom'
       : appearance.themePreset;
   function selectProfile(value: AppearanceProfileId | 'custom') {

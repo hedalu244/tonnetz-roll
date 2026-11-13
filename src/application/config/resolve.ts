@@ -1,7 +1,6 @@
 import { err, ok } from '../../core/model';
 import type { Result } from '../../core/model';
 import { isValidGridSpec } from '../../core/timeline';
-import type { GridSpec } from '../../core/timeline';
 import { isRecord, issue, unknownKeys } from './config-diagnostics';
 import {
   appearanceFrom,
@@ -18,9 +17,11 @@ import type {
   ShortcutCommand,
   UserPreferences,
   MousePreferences,
+  PointerAxisResponse,
   PointerEditingPreferences,
 } from './config';
 import { normalizeKeyChord, sameKeyChord } from './key-chord';
+import { sameConfigValue } from './same-config-value';
 import { deepFreeze } from './deep-freeze';
 import {
   mouseBindingsSchema,
@@ -129,9 +130,7 @@ function editingFrom(
     }
   }
   const validEditing = mouseSchema.shape.editing.safeParse(candidateEditing);
-  return validEditing.success
-    ? (candidateEditing as PointerEditingPreferences)
-    : defaults;
+  return validEditing.success ? validEditing.data : defaults;
 }
 
 function mouseFrom(
@@ -191,6 +190,95 @@ function mergeMouseNavigation(
   }) as MousePreferences['navigation'];
 }
 
+function axisResponseFrom(
+  defaults: PointerAxisResponse,
+  input: unknown,
+  path: string,
+  diagnostics: ConfigIssue[],
+): PointerAxisResponse {
+  if (!isRecord(input)) {
+    diagnostics.push(issue(path, 'InvalidValue', '軸の設定が不正です。'));
+    return defaults;
+  }
+  unknownKeys(input, Object.keys(defaults), path, diagnostics);
+  const schema = mouseSchema.shape.navigation.shape.scroll.shape.time;
+  let candidate = defaults;
+  for (const key of Object.keys(defaults) as (keyof PointerAxisResponse)[]) {
+    if (!(key in input)) continue;
+    const parsed = schema.shape[key].safeParse(input[key]);
+    if (parsed.success)
+      candidate = Object.freeze({ ...candidate, [key]: parsed.data });
+    else
+      diagnostics.push(
+        issue(`${path}.${key}`, 'InvalidValue', '軸の設定が不正です。'),
+      );
+  }
+  const validResponse = schema.safeParse(candidate);
+  return validResponse.success ? validResponse.data : defaults;
+}
+
+function axisGroupFrom<
+  Group extends Readonly<Record<string, PointerAxisResponse>>,
+>(
+  defaults: Group,
+  input: unknown,
+  path: string,
+  diagnostics: ConfigIssue[],
+): Group {
+  if (!isRecord(input)) {
+    diagnostics.push(issue(path, 'InvalidValue', '視点設定が不正です。'));
+    return defaults;
+  }
+  unknownKeys(input, Object.keys(defaults), path, diagnostics);
+  let candidate = defaults;
+  for (const key of Object.keys(defaults)) {
+    if (!(key in input)) continue;
+    const fallback = defaults[key];
+    if (fallback === undefined) continue;
+    const response = axisResponseFrom(
+      fallback,
+      input[key],
+      `${path}.${key}`,
+      diagnostics,
+    );
+    candidate = Object.freeze({ ...candidate, [key]: response });
+  }
+  return candidate;
+}
+
+function autoScrollFrom(
+  defaults: MousePreferences['navigation']['autoScroll'],
+  input: unknown,
+  path: string,
+  diagnostics: ConfigIssue[],
+): MousePreferences['navigation']['autoScroll'] {
+  if (!isRecord(input)) {
+    diagnostics.push(
+      issue(path, 'InvalidValue', '自動スクロール設定が不正です。'),
+    );
+    return defaults;
+  }
+  unknownKeys(input, Object.keys(defaults), path, diagnostics);
+  let candidate = defaults;
+  const schema = mouseSchema.shape.navigation.shape.autoScroll;
+  for (const key of Object.keys(defaults) as (keyof typeof defaults)[]) {
+    if (!(key in input)) continue;
+    const parsed = schema.shape[key].safeParse(input[key]);
+    if (parsed.success)
+      candidate = Object.freeze({ ...candidate, [key]: parsed.data });
+    else
+      diagnostics.push(
+        issue(
+          `${path}.${key}`,
+          'InvalidValue',
+          '自動スクロール設定が不正です。',
+        ),
+      );
+  }
+  const validAutoScroll = schema.safeParse(candidate);
+  return validAutoScroll.success ? validAutoScroll.data : defaults;
+}
+
 function navigationFrom(
   defaults: MousePreferences['navigation'],
   input: unknown,
@@ -203,161 +291,93 @@ function navigationFrom(
     );
     return defaults;
   }
-  unknownKeys(
-    input,
-    [
-      'scroll',
-      'pan',
-      'wheelZoom',
-      'dragZoom',
-      'timeZoomAnchor',
-      'pitchZoomAnchor',
-      'autoScroll',
-      'followResume',
-    ],
-    'mouse.navigation',
-    diagnostics,
-  );
-  const schemaShape = mouseSchema.shape.navigation.shape;
-  const result: Record<string, unknown> = { ...defaults };
-  const groups = ['scroll', 'pan', 'wheelZoom', 'dragZoom'] as const;
-  const groupAxes: Readonly<
-    Record<(typeof groups)[number], readonly string[]>
-  > = {
-    scroll: ['time', 'pitch', 'tonnetz'],
-    pan: ['time', 'pitch', 'tonnetz'],
-    wheelZoom: ['time', 'pitch'],
-    dragZoom: ['time', 'pitch'],
-  };
-  for (const group of groups) {
-    if (!(group in input)) continue;
-    const rawGroup = input[group];
-    if (!isRecord(rawGroup)) {
-      diagnostics.push(
-        issue(
-          `mouse.navigation.${group}`,
-          'InvalidValue',
-          '視点設定が不正です。',
-        ),
-      );
-      continue;
-    }
-    unknownKeys(
-      rawGroup,
-      groupAxes[group],
-      `mouse.navigation.${group}`,
-      diagnostics,
-    );
-    const fallbackGroup = defaults[group] as Record<string, unknown>;
-    const nextGroup: Record<string, unknown> = { ...fallbackGroup };
-    for (const axis of groupAxes[group]) {
-      if (!(axis in rawGroup)) continue;
-      const rawAxis = rawGroup[axis];
-      const fallbackAxis = fallbackGroup[axis];
-      if (!isRecord(rawAxis) || !isRecord(fallbackAxis)) {
-        diagnostics.push(
-          issue(
-            `mouse.navigation.${group}.${axis}`,
-            'InvalidValue',
-            '軸の設定が不正です。',
-          ),
-        );
-        continue;
-      }
-      unknownKeys(
-        rawAxis,
-        ['gain', 'reverse'],
-        `mouse.navigation.${group}.${axis}`,
-        diagnostics,
-      );
-      const nextAxis: Record<string, unknown> = { ...fallbackAxis };
-      const axisSchema = mouseSchema.shape.navigation.shape.scroll.shape.time;
-      for (const key of ['gain', 'reverse'] as const) {
-        if (!(key in rawAxis)) continue;
-        const parsed = axisSchema.shape[key].safeParse(rawAxis[key]);
-        if (parsed.success) nextAxis[key] = parsed.data;
-        else
-          diagnostics.push(
-            issue(
-              `mouse.navigation.${group}.${axis}.${key}`,
-              'InvalidValue',
-              '軸の設定が不正です。',
-            ),
-          );
-      }
-      nextGroup[axis] = Object.freeze(nextAxis);
-    }
-    result[group] = Object.freeze(nextGroup);
-  }
-  for (const key of [
-    'timeZoomAnchor',
-    'pitchZoomAnchor',
-    'followResume',
+  unknownKeys(input, Object.keys(defaults), 'mouse.navigation', diagnostics);
+  const path = 'mouse.navigation';
+  const scroll =
+    'scroll' in input
+      ? axisGroupFrom(
+          defaults.scroll,
+          input.scroll,
+          `${path}.scroll`,
+          diagnostics,
+        )
+      : defaults.scroll;
+  const pan =
+    'pan' in input
+      ? axisGroupFrom(defaults.pan, input.pan, `${path}.pan`, diagnostics)
+      : defaults.pan;
+  const wheelZoom =
+    'wheelZoom' in input
+      ? axisGroupFrom(
+          defaults.wheelZoom,
+          input.wheelZoom,
+          `${path}.wheelZoom`,
+          diagnostics,
+        )
+      : defaults.wheelZoom;
+  const dragZoom =
+    'dragZoom' in input
+      ? axisGroupFrom(
+          defaults.dragZoom,
+          input.dragZoom,
+          `${path}.dragZoom`,
+          diagnostics,
+        )
+      : defaults.dragZoom;
+  const navigationShape = mouseSchema.shape.navigation.shape;
+  const timeZoomAnchor =
+    'timeZoomAnchor' in input
+      ? navigationShape.timeZoomAnchor.safeParse(input.timeZoomAnchor)
+      : undefined;
+  const pitchZoomAnchor =
+    'pitchZoomAnchor' in input
+      ? navigationShape.pitchZoomAnchor.safeParse(input.pitchZoomAnchor)
+      : undefined;
+  const followResume =
+    'followResume' in input
+      ? navigationShape.followResume.safeParse(input.followResume)
+      : undefined;
+  for (const [key, parsed] of [
+    ['timeZoomAnchor', timeZoomAnchor],
+    ['pitchZoomAnchor', pitchZoomAnchor],
+    ['followResume', followResume],
   ] as const) {
-    if (!(key in input)) continue;
-    const parsed = schemaShape[key].safeParse(input[key]);
-    if (parsed.success) result[key] = parsed.data;
-    else
-      diagnostics.push(
-        issue(
-          `mouse.navigation.${key}`,
-          'InvalidValue',
-          '視点設定が不正です。',
-        ),
-      );
+    if (parsed === undefined || parsed.success) continue;
+    diagnostics.push(
+      issue(`${path}.${key}`, 'InvalidValue', '視点設定が不正です。'),
+    );
   }
-  if ('autoScroll' in input) {
-    if (!isRecord(input.autoScroll))
-      diagnostics.push(
-        issue(
-          'mouse.navigation.autoScroll',
-          'InvalidValue',
-          '自動スクロール設定が不正です。',
-        ),
-      );
-    else {
-      const fallback = defaults.autoScroll;
-      const next: Record<string, unknown> = { ...fallback };
-      const autoShape = schemaShape.autoScroll.shape;
-      unknownKeys(
-        input.autoScroll,
-        Object.keys(fallback),
-        'mouse.navigation.autoScroll',
-        diagnostics,
-      );
-      for (const key of Object.keys(fallback) as (keyof typeof fallback)[]) {
-        if (!(key in input.autoScroll)) continue;
-        const parsed = autoShape[key].safeParse(input.autoScroll[key]);
-        if (parsed.success) next[key] = parsed.data;
-        else
-          diagnostics.push(
-            issue(
-              `mouse.navigation.autoScroll.${key}`,
-              'InvalidValue',
-              '自動スクロール設定が不正です。',
-            ),
-          );
-      }
-      result.autoScroll = Object.freeze(next);
-    }
-  }
-  return deepFreeze(result) as MousePreferences['navigation'];
-}
-
-function sameValue(left: unknown, right: unknown): boolean {
-  if (left === right) return true;
-  if (!left || !right || typeof left !== 'object' || typeof right !== 'object')
-    return false;
-  const leftEntries = Object.entries(left);
-  const rightEntries = Object.entries(right);
-  return (
-    leftEntries.length === rightEntries.length &&
-    leftEntries.every(
-      ([key, value]) =>
-        Object.hasOwn(right, key) &&
-        sameValue(value, (right as Record<string, unknown>)[key]),
-    )
-  );
+  const autoScroll =
+    'autoScroll' in input
+      ? autoScrollFrom(
+          defaults.autoScroll,
+          input.autoScroll,
+          `${path}.autoScroll`,
+          diagnostics,
+        )
+      : defaults.autoScroll;
+  const candidate = {
+    ...defaults,
+    scroll,
+    pan,
+    wheelZoom,
+    dragZoom,
+    timeZoomAnchor:
+      timeZoomAnchor?.success === true
+        ? timeZoomAnchor.data
+        : defaults.timeZoomAnchor,
+    pitchZoomAnchor:
+      pitchZoomAnchor?.success === true
+        ? pitchZoomAnchor.data
+        : defaults.pitchZoomAnchor,
+    followResume:
+      followResume?.success === true
+        ? followResume.data
+        : defaults.followResume,
+    autoScroll,
+  };
+  const validNavigation = mouseSchema.shape.navigation.safeParse(candidate);
+  return validNavigation.success ? deepFreeze(validNavigation.data) : defaults;
 }
 
 function preferencesFrom(
@@ -373,16 +393,7 @@ function preferencesFrom(
     return defaults;
   }
 
-  const keys = [
-    'headAfterInsert',
-    'snapEnabled',
-    'grid',
-    'followPlayback',
-    'metronomeEnabled',
-    'pasteToSourceTrack',
-    'velocityLaneVisible',
-  ] as const;
-  unknownKeys(input, keys, 'preferences', diagnostics);
+  unknownKeys(input, Object.keys(defaults), 'preferences', diagnostics);
 
   let headAfterInsert = defaults.headAfterInsert;
   if ('headAfterInsert' in input) {
@@ -430,11 +441,11 @@ function preferencesFrom(
         diagnostics,
       );
       const candidate = { ...defaults.grid, ...value };
-      if (isValidGridSpec(candidate as GridSpec)) {
+      if (isValidGridSpec(candidate)) {
         grid = Object.freeze({
-          noteQuarters: candidate.noteQuarters as number,
-          kind: candidate.kind as GridSpec['kind'],
-          swing: candidate.swing as number,
+          noteQuarters: candidate.noteQuarters,
+          kind: candidate.kind,
+          swing: candidate.swing,
         });
       } else {
         diagnostics.push(
@@ -651,7 +662,10 @@ export function resolveConfig(
   return Object.freeze({ config, diagnostics: Object.freeze(diagnostics) });
 }
 
-function patchShapeIssues(patch: unknown): readonly ConfigIssue[] {
+function patchShapeIssues(
+  patch: unknown,
+  preferences: UserPreferences,
+): readonly ConfigIssue[] {
   const diagnostics: ConfigIssue[] = [];
   if (!isRecord(patch))
     return Object.freeze([
@@ -672,20 +686,7 @@ function patchShapeIssues(patch: unknown): readonly ConfigIssue[] {
       continue;
     }
     if (key === 'preferences')
-      unknownKeys(
-        patch[key],
-        [
-          'headAfterInsert',
-          'snapEnabled',
-          'grid',
-          'followPlayback',
-          'metronomeEnabled',
-          'pasteToSourceTrack',
-          'velocityLaneVisible',
-        ],
-        key,
-        diagnostics,
-      );
+      unknownKeys(patch[key], Object.keys(preferences), key, diagnostics);
     if (key === 'appearance')
       diagnostics.push(...appearancePatchShapeIssues(patch.appearance));
     if (key === 'mouse' && isRecord(patch.mouse))
@@ -701,7 +702,7 @@ export function applyConfigPatch(
   config: AppConfig,
   patch: ConfigPatch,
 ): Result<AppConfig, readonly ConfigIssue[]> {
-  const shapeIssues = patchShapeIssues(patch);
+  const shapeIssues = patchShapeIssues(patch, config.preferences);
   if (shapeIssues.length > 0) return err(shapeIssues);
 
   const patchedMouse =
@@ -719,7 +720,7 @@ export function applyConfigPatch(
             patch.mouse.navigation,
           ),
         };
-  const hasMouseChange = !sameValue(patchedMouse, config.mouse);
+  const hasMouseChange = !sameConfigValue(patchedMouse, config.mouse);
   const resolved = resolveConfig(config, {
     version: 0,
     preferences: { ...config.preferences, ...patch.preferences },
@@ -728,7 +729,7 @@ export function applyConfigPatch(
     ...(hasMouseChange ? { mouse: patchedMouse } : {}),
   });
   if (resolved.diagnostics.length > 0) return err(resolved.diagnostics);
-  if (sameValue(resolved.config.mouse, config.mouse))
+  if (sameConfigValue(resolved.config.mouse, config.mouse))
     return ok(Object.freeze({ ...resolved.config, mouse: config.mouse }));
   return ok(resolved.config);
 }

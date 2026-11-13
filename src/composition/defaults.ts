@@ -50,19 +50,19 @@ import type {
 } from '../application/config';
 import type { GridSpec } from '../core/timeline';
 
-export const DEFAULT_PPQ = 960 satisfies number;
-export const DEFAULT_TEMPO_BPM = 120 satisfies number;
-export const DEFAULT_MIN_TEMPO_BPM = 20 satisfies number;
-export const DEFAULT_MAX_TEMPO_BPM = 300 satisfies number;
-export const DEFAULT_MAX_METER_NUMERATOR = 32 satisfies number;
+const DEFAULT_PPQ = 960 satisfies number;
+const DEFAULT_TEMPO_BPM = 120 satisfies number;
+const DEFAULT_MIN_TEMPO_BPM = 20 satisfies number;
+const DEFAULT_MAX_TEMPO_BPM = 300 satisfies number;
+const DEFAULT_MAX_METER_NUMERATOR = 32 satisfies number;
 export const DEFAULT_METER_DENOMINATORS = Object.freeze([
   1, 2, 4, 8, 16, 32,
 ] as const);
-export const DEFAULT_METER = Object.freeze({
+const DEFAULT_METER = Object.freeze({
   numerator: 4,
   denominator: 4,
 } as const satisfies Omit<MeterPoint, 'at'>);
-export const DEFAULT_SCALE: ScaleDefinition = Object.freeze({
+const DEFAULT_SCALE: ScaleDefinition = Object.freeze({
   fifths: 0,
   mode: 'major',
 });
@@ -76,82 +76,80 @@ export function createDefaultTimelineDefaults(): TimelineDefaults {
     scale: DEFAULT_SCALE,
   });
 }
-export const DEFAULT_ORIGIN_MIDI_NOTE = 60 satisfies number;
-export const DEFAULT_GENERATOR_STEPS = Object.freeze([
+const DEFAULT_ORIGIN_MIDI_NOTE = 60 satisfies number;
+const DEFAULT_GENERATOR_STEPS = Object.freeze([
   3, 4,
 ] as const satisfies readonly [number, number]);
-export const DEFAULT_BASIS_GENERATORS = Object.freeze([
+const DEFAULT_BASIS_GENERATORS = Object.freeze([
   Object.freeze({ two: 5, three: -3 }),
   Object.freeze({ two: -6, three: 4 }),
 ] as const satisfies BasisDefinition['generators']);
 export const DEFAULT_TONNETZ_HORIZONTAL = Object.freeze([
   4, -3,
 ] as const satisfies readonly [number, number]);
-export const DEFAULT_GRID = Object.freeze({
+const DEFAULT_GRID = Object.freeze({
   noteQuarters: 0.25,
   kind: 'straight',
   swing: 0,
 } as const satisfies GridSpec);
-export const MIN_NOTE_DURATION_TICKS = 1 satisfies number;
-export const DEFAULT_VELOCITY = 96 as const satisfies number;
-export const DEFAULT_HEAD_AFTER_INSERT = 'drag-start' satisfies HeadAfterInsert;
-export const DEFAULT_SNAP_ENABLED = true satisfies boolean;
-export const DEFAULT_FOLLOW_PLAYBACK = true satisfies boolean;
-export const DEFAULT_LOOP_ENABLED = false satisfies boolean;
-export const DEFAULT_METRONOME_ENABLED = false satisfies boolean;
+const MIN_NOTE_DURATION_TICKS = 1 satisfies number;
+const DEFAULT_VELOCITY = 96 as const satisfies number;
+const DEFAULT_HEAD_AFTER_INSERT = 'drag-start' satisfies HeadAfterInsert;
+const DEFAULT_SNAP_ENABLED = true satisfies boolean;
+const DEFAULT_FOLLOW_PLAYBACK = true satisfies boolean;
+const DEFAULT_LOOP_ENABLED = false satisfies boolean;
+const DEFAULT_METRONOME_ENABLED = false satisfies boolean;
 export const DEFAULT_PASTE_TO_SOURCE_TRACK = false satisfies boolean;
-export const DEFAULT_VELOCITY_LANE_VISIBLE = false satisfies boolean;
-export const DEFAULT_VELOCITY_LANE_HEIGHT_PX = 96 satisfies number;
-export const DEFAULT_VELOCITY_KEY_STEP = 10 satisfies number;
-export const DEFAULT_DRAG_THRESHOLD_PX = 4 satisfies number;
-export const DEFAULT_PITCH_ROW_HEIGHT_PX = 16 satisfies number;
-export const MIN_PITCH_ROW_HEIGHT_PX = 6 satisfies number;
-export const MAX_PITCH_ROW_HEIGHT_PX = 40 satisfies number;
-export const DEFAULT_PIXELS_PER_QUARTER = 120 satisfies number;
-export const DEFAULT_AUDIO_WAVEFORM =
-  'triangle' satisfies AudioConfig['waveform'];
-export const DEFAULT_AUDIO_VOLUME = 0.2 satisfies number;
-export const DEFAULT_AUDIO_ATTACK_SECONDS = 0.01 satisfies number;
-export const DEFAULT_AUDIO_RELEASE_SECONDS = 0.05 satisfies number;
+const DEFAULT_VELOCITY_LANE_VISIBLE = false satisfies boolean;
+const DEFAULT_VELOCITY_LANE_HEIGHT_PX = 96 satisfies number;
+const DEFAULT_VELOCITY_KEY_STEP = 10 satisfies number;
+const DEFAULT_DRAG_THRESHOLD_PX = 4 satisfies number;
+const DEFAULT_PITCH_ROW_HEIGHT_PX = 16 satisfies number;
+const MIN_PITCH_ROW_HEIGHT_PX = 6 satisfies number;
+const MAX_PITCH_ROW_HEIGHT_PX = 40 satisfies number;
+const DEFAULT_PIXELS_PER_QUARTER = 120 satisfies number;
+const DEFAULT_AUDIO_WAVEFORM = 'triangle' satisfies AudioConfig['waveform'];
+const DEFAULT_AUDIO_VOLUME = 0.2 satisfies number;
+const DEFAULT_AUDIO_ATTACK_SECONDS = 0.01 satisfies number;
+const DEFAULT_AUDIO_RELEASE_SECONDS = 0.05 satisfies number;
 export const DEFAULT_AUDITION_MIN_SECONDS = 0.3 satisfies number;
 export const DEFAULT_AUDITION_MAX_SECONDS = 60 satisfies number;
-export const DEFAULT_SCHEDULE_AHEAD_SECONDS = 0.5 satisfies number;
-export const DEFAULT_SCHEDULER_INTERVAL_MS = 25 satisfies number;
+const DEFAULT_SCHEDULE_AHEAD_SECONDS = 0.5 satisfies number;
+const DEFAULT_SCHEDULER_INTERVAL_MS = 25 satisfies number;
 export const DEFAULT_AUTOSAVE_DELAY_MS = 3000 satisfies number;
-export const DEFAULT_PLAYBACK_START_LEAD_SECONDS = 0.05 satisfies number;
-export const DEFAULT_METRONOME_BAR_HZ = 1760 satisfies number;
-export const DEFAULT_METRONOME_BEAT_HZ = 880 satisfies number;
-export const DEFAULT_METRONOME_CLICK_SECONDS = 0.03 satisfies number;
-export const DEFAULT_METRONOME_VELOCITY = 100 satisfies number;
-export const DEFAULT_TONNETZ_HORIZONTAL_RATIO = 1 satisfies number;
-export const DEFAULT_TONNETZ_NODE_RADIUS_RATIO = 1.75 satisfies number;
-export const DEFAULT_TONNETZ_RING_GAP_RATIO = 0.1875 satisfies number;
-export const DEFAULT_TONNETZ_RING_WIDTH_RATIO = 0.125 satisfies number;
-export const DEFAULT_TONNETZ_NODE_BORDER_WIDTH_RATIO = 0.0625 satisfies number;
-export const DEFAULT_TONNETZ_EDGE_WIDTH_RATIO = 0.0625 satisfies number;
-export const DEFAULT_TONNETZ_LABEL_FONT_RATIO = 0.8125 satisfies number;
-export const DEFAULT_TONNETZ_LABEL_MIN_FONT_PX = 9 satisfies number;
+const DEFAULT_PLAYBACK_START_LEAD_SECONDS = 0.05 satisfies number;
+const DEFAULT_METRONOME_BAR_HZ = 1760 satisfies number;
+const DEFAULT_METRONOME_BEAT_HZ = 880 satisfies number;
+const DEFAULT_METRONOME_CLICK_SECONDS = 0.03 satisfies number;
+const DEFAULT_METRONOME_VELOCITY = 100 satisfies number;
+const DEFAULT_TONNETZ_HORIZONTAL_RATIO = 1 satisfies number;
+const DEFAULT_TONNETZ_NODE_RADIUS_RATIO = 1.75 satisfies number;
+const DEFAULT_TONNETZ_RING_GAP_RATIO = 0.1875 satisfies number;
+const DEFAULT_TONNETZ_RING_WIDTH_RATIO = 0.125 satisfies number;
+const DEFAULT_TONNETZ_NODE_BORDER_WIDTH_RATIO = 0.0625 satisfies number;
+const DEFAULT_TONNETZ_EDGE_WIDTH_RATIO = 0.0625 satisfies number;
+const DEFAULT_TONNETZ_LABEL_FONT_RATIO = 0.8125 satisfies number;
+const DEFAULT_TONNETZ_LABEL_MIN_FONT_PX = 9 satisfies number;
 export const DEFAULT_NOTE_EDGE_HANDLE_PX = 6 satisfies number;
-export const DEFAULT_VELOCITY_TIP_HANDLE_PX = 6 satisfies number;
-export const DEFAULT_TONNETZ_AREA_WIDTH_PX = 440 satisfies number;
-export const DEFAULT_KEYBOARD_AREA_WIDTH_PX = 96 satisfies number;
-export const DEFAULT_RULER_HEIGHT_PX = 28 satisfies number;
-export const DEFAULT_TRACK_PANEL_WIDTH_PX = 200 satisfies number;
+const DEFAULT_VELOCITY_TIP_HANDLE_PX = 6 satisfies number;
+const DEFAULT_TONNETZ_AREA_WIDTH_PX = 440 satisfies number;
+const DEFAULT_KEYBOARD_AREA_WIDTH_PX = 96 satisfies number;
+const DEFAULT_RULER_HEIGHT_PX = 28 satisfies number;
+const DEFAULT_TRACK_PANEL_WIDTH_PX = 200 satisfies number;
 export const DEFAULT_TRACK_PANEL_COLLAPSED_WIDTH_PX = 44 satisfies number;
-export const DEFAULT_SCROLLBAR_SIZE_PX = 12 satisfies number;
-export const DEFAULT_MIN_GRID_LINE_SPACING_PX = 10 satisfies number;
-export const DEFAULT_MIN_BAR_LABEL_SPACING_PX = 40 satisfies number;
-export const DEFAULT_MIN_PIXELS_PER_QUARTER = 10 satisfies number;
-export const DEFAULT_MAX_PIXELS_PER_QUARTER = 1000 satisfies number;
-export const DEFAULT_ZOOM_BUTTON_FACTOR = 1.25 satisfies number;
-export const DEFAULT_ZOOM_WHEEL_BASE = 1.2 satisfies number;
-export const DEFAULT_ZOOM_WHEEL_DELTA = 100 satisfies number;
-export const DEFAULT_VELOCITY_WHEEL_STEP_PX = DEFAULT_ZOOM_WHEEL_DELTA;
+const DEFAULT_SCROLLBAR_SIZE_PX = 12 satisfies number;
+const DEFAULT_MIN_GRID_LINE_SPACING_PX = 10 satisfies number;
+const DEFAULT_MIN_BAR_LABEL_SPACING_PX = 40 satisfies number;
+const DEFAULT_MIN_PIXELS_PER_QUARTER = 10 satisfies number;
+const DEFAULT_MAX_PIXELS_PER_QUARTER = 1000 satisfies number;
+const DEFAULT_ZOOM_BUTTON_FACTOR = 1.25 satisfies number;
+const DEFAULT_ZOOM_WHEEL_BASE = 1.2 satisfies number;
+const DEFAULT_ZOOM_WHEEL_DELTA = 100 satisfies number;
+const DEFAULT_VELOCITY_WHEEL_STEP_PX = DEFAULT_ZOOM_WHEEL_DELTA;
 export const DEFAULT_WHEEL_LINE_PX = 16 satisfies number;
-export const DEFAULT_PLAY_HEAD_PAGE_RATIO = 0.1 satisfies number;
-export const DEFAULT_MOUSE_AUTO_SCROLL_MARGIN_PX = 24 satisfies number;
-export const DEFAULT_MOUSE_AUTO_SCROLL_MAX_SPEED_PX_PER_FRAME =
-  16 satisfies number;
+const DEFAULT_PLAY_HEAD_PAGE_RATIO = 0.1 satisfies number;
+const DEFAULT_MOUSE_AUTO_SCROLL_MARGIN_PX = 24 satisfies number;
+const DEFAULT_MOUSE_AUTO_SCROLL_MAX_SPEED_PX_PER_FRAME = 16 satisfies number;
 
 export function createDefaultKeymap(): Keymap {
   const chord = (
@@ -308,14 +306,13 @@ export const DEFAULT_PITCH_CLASS_COLORS: PitchClassPalette = Object.freeze([
   oklch(0.74, 0.18, 175),
 ]);
 
-export const DEFAULT_SCALE_OUTSIDE_LIGHTNESS_RATIO = 0.8 satisfies number;
-export const DEFAULT_BLACK_KEY_LIGHTNESS_RATIO = 0.45 satisfies number;
-export const DEFAULT_BACKGROUND_OUTSIDE_LIGHTNESS_RATIO = 0.9 satisfies number;
-export const DEFAULT_NOTE_SELECTION_MIX_RATIO = 0.4 satisfies number;
-export const DEFAULT_OUTSIDE_SCALE_CHROMA_RATIO = 1 satisfies number;
-export const DEFAULT_ANALYSIS_BACKGROUND_OPACITY = 0.12 satisfies number;
-export const DEFAULT_ANALYSIS_OUTSIDE_LIGHTNESS_RATIO = 0.7 satisfies number;
-export const DEFAULT_ANALYSIS_OUTSIDE_CHROMA_RATIO = 0.8 satisfies number;
+const DEFAULT_SCALE_OUTSIDE_LIGHTNESS_RATIO = 0.8 satisfies number;
+const DEFAULT_BLACK_KEY_LIGHTNESS_RATIO = 0.45 satisfies number;
+const DEFAULT_BACKGROUND_OUTSIDE_LIGHTNESS_RATIO = 0.9 satisfies number;
+const DEFAULT_NOTE_SELECTION_MIX_RATIO = 0.4 satisfies number;
+const DEFAULT_ANALYSIS_BACKGROUND_OPACITY = 0.12 satisfies number;
+const DEFAULT_ANALYSIS_OUTSIDE_LIGHTNESS_RATIO = 0.7 satisfies number;
+const DEFAULT_ANALYSIS_OUTSIDE_CHROMA_RATIO = 0.8 satisfies number;
 export const DEFAULT_PITCH_CLASS_PRESET_PARAMS = Object.freeze({
   lightness: 0.75,
   chroma: 0.18,
@@ -422,7 +419,7 @@ export function createThemePresets(): ThemePresets {
   return Object.freeze({ dark, light });
 }
 
-export function createDefaultAppearance(): AppearancePreferences {
+function createDefaultAppearance(): AppearancePreferences {
   const modulation: ColorModulation = Object.freeze({
     lightnessScale: 1,
     chromaScale: 1,

@@ -163,15 +163,24 @@ function validMap(map: GridMap): boolean {
   );
 }
 
-export function isValidGridSpec(grid: GridSpec): boolean {
-  if (typeof grid !== 'object' || grid === null) return false;
+export function isValidGridSpec(grid: unknown): grid is GridSpec {
+  if (
+    typeof grid !== 'object' ||
+    grid === null ||
+    !('noteQuarters' in grid) ||
+    !('kind' in grid) ||
+    !('swing' in grid)
+  )
+    return false;
   return (
+    typeof grid.noteQuarters === 'number' &&
     Number.isFinite(grid.noteQuarters) &&
     grid.noteQuarters > 0 &&
     (grid.kind === 'straight' ||
       grid.kind === 'triplet' ||
       grid.kind === 'dotted' ||
       grid.kind === 'swing') &&
+    typeof grid.swing === 'number' &&
     Number.isFinite(grid.swing) &&
     grid.swing >= 0 &&
     grid.swing <= 0.75

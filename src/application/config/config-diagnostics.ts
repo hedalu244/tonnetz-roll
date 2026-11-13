@@ -6,7 +6,7 @@ export function isRecord(value: unknown): value is Record<string, unknown> {
 
 export function issue(
   path: string,
-  code: string,
+  code: ConfigIssue['code'],
   message: string,
 ): ConfigIssue {
   return Object.freeze({ path, code, message });

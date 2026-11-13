@@ -436,7 +436,13 @@ export type AppConfig = Readonly<{
 
 export type ConfigIssue = Readonly<{
   path: string;
-  code: string;
+  code:
+    | 'InvalidConfig'
+    | 'InvalidValue'
+    | 'UnknownVersion'
+    | 'UnknownKey'
+    | 'ConflictingKey'
+    | 'ConflictingPointerBinding';
   message: string;
 }>;
 

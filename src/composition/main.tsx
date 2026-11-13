@@ -12,6 +12,7 @@ import { createBrowserSettingsPort } from '../adapters/browser-settings';
 import { createBrowserAutosavePort } from '../adapters/browser-autosave';
 import { resolveConfig } from '../application/config';
 import type { AutosaveRecord } from '../ports';
+import { startupConfigNotices } from './startup-notices';
 import {
   createDefaultAudioConfig,
   createDefaultAppConfig,
@@ -66,11 +67,7 @@ async function startApplication(): Promise<void> {
   const resolution = resolveConfig(defaultConfig, storedConfig);
   const config = resolution.config;
   const themePresets = createThemePresets();
-  initialNotices.push(
-    ...resolution.diagnostics.map(({ path, message }) =>
-      path.length === 0 ? message : `${path}: ${message}`,
-    ),
-  );
+  initialNotices.push(...startupConfigNotices(resolution.diagnostics));
 
   const project = createDefaultProject();
   const timelineDefaults = createDefaultTimelineDefaults();
