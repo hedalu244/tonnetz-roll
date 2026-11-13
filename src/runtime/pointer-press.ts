@@ -38,6 +38,23 @@ export type CancelledPointerPress = Readonly<{
 
 export type PointerPressState = PointerPress | CancelledPointerPress | null;
 
+export function pairClickCount<T>(
+  previous: T | null,
+  released: T | null,
+  detail: number,
+  samePress: (first: T, second: T) => boolean,
+): Readonly<{ previous: T | null; doubleClick: T | null }> {
+  if (detail % 2 === 1)
+    return Object.freeze({ previous: released, doubleClick: null });
+  return Object.freeze({
+    previous: null,
+    doubleClick:
+      previous !== null && released !== null && samePress(previous, released)
+        ? previous
+        : null,
+  });
+}
+
 export function pointerContextFor(
   area: EditorArea,
   hit: Hit | null,

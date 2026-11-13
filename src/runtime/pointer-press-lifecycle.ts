@@ -13,6 +13,7 @@ import type { createPointerNavigation } from './pointer-navigation';
 import {
   exceedsDragThreshold,
   findAddedCancelButton,
+  pairClickCount,
   pointerButtonMask,
   pointerContextFor,
 } from './pointer-press';
@@ -470,20 +471,16 @@ export function createPointerPressLifecycle(
       !released.dragged &&
       released.pointerId === intent.pointerId &&
       released.button === intent.button;
-    if (intent.detail % 2 === 1) {
-      previousClick = validRelease ? released : null;
-      return;
-    }
-    const first = previousClick;
-    previousClick = null;
-    if (
-      !validRelease ||
-      released === null ||
-      first === null ||
-      first.pointerId !== released.pointerId ||
-      first.button !== released.button
-    )
-      return;
+    const pair = pairClickCount(
+      previousClick,
+      validRelease ? released : null,
+      intent.detail,
+      (first, second) =>
+        first.pointerId === second.pointerId && first.button === second.button,
+    );
+    previousClick = pair.previous;
+    const first = pair.doubleClick;
+    if (first === null) return;
     const resolved = resolvePointerBinding(first.mouse, {
       context: first.context,
       trigger: { kind: 'double-click', button: first.button },

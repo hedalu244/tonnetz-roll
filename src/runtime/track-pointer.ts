@@ -15,11 +15,14 @@ import type { EditorRuntimeContext } from './context';
 import {
   exceedsDragThreshold,
   findAddedCancelButton,
+  pairClickCount,
   pointerButtonMask,
 } from './pointer-press';
+import type { CancelledPointerPress } from './pointer-press';
 import type { createTracks } from './tracks';
 
 type TrackPress = Readonly<{
+  status: 'active';
   trackId: TrackId;
   context: Extract<EditorIntent, { type: 'track-pointer-down' }>['context'];
   pointerId: number;
@@ -32,11 +35,11 @@ type TrackPress = Readonly<{
   click: ResolvedPointerBinding | null;
   drag: ResolvedPointerBinding | null;
   dragged: boolean;
-  cancelled: boolean;
   toIndex: number;
 }>;
 
 type ReleasedTrackPress = TrackPress;
+type TrackPointerPressState = TrackPress | CancelledPointerPress | null;
 
 type TrackPointerDependencies = Readonly<{
   context: EditorRuntimeContext;
@@ -55,14 +58,14 @@ export function createTrackPointer(
   stopForReplacement(): void;
   cancelRename(trackId?: TrackId): void;
 }> {
-  let press: TrackPress | null = null;
+  let press: TrackPointerPressState = null;
   let releasedPress: ReleasedTrackPress | null = null;
   let previousClick: ReleasedTrackPress | null = null;
   let renamingId: TrackId | null = null;
 
   function trackDrag(): AppSnapshot['trackDrag'] {
     return press !== null &&
-      !press.cancelled &&
+      press.status === 'active' &&
       press.dragged &&
       press.drag?.action.kind === 'reorder-track'
       ? Object.freeze({ trackId: press.trackId, toIndex: press.toIndex })
@@ -178,7 +181,7 @@ export function createTrackPointer(
   }
 
   function updateButtons(buttons: number, point: Point): void {
-    if (press === null) return;
+    if (press?.status !== 'active') return;
     press = Object.freeze({
       ...press,
       buttons,
@@ -191,16 +194,15 @@ export function createTrackPointer(
     point: Point,
     modifiers: PointerModifiers,
   ): boolean {
-    if (press === null) return false;
+    if (press?.status !== 'active') return false;
     if (
       findAddedCancelButton(press.mouse, press.buttons, buttons, modifiers) !==
       null
     ) {
       press = Object.freeze({
-        ...press,
+        status: 'cancelled',
+        pointerId: press.pointerId,
         buttons,
-        lastPoint: Object.freeze({ ...point }),
-        cancelled: true,
       });
       return true;
     }
@@ -220,8 +222,8 @@ export function createTrackPointer(
     }
     if (dependencies.tracks.trackOf(intent.trackId) === undefined) return;
     if (press !== null) {
-      if (press.cancelled) {
-        updateButtons(intent.buttons, intent.point);
+      if (press.status === 'cancelled') {
+        press = Object.freeze({ ...press, buttons: intent.buttons });
         return;
       }
       cancelFromAddedButtons(intent.buttons, intent.point, intent.modifiers);
@@ -231,6 +233,7 @@ export function createTrackPointer(
 
     const mouse = dependencies.mouse();
     press = Object.freeze({
+      status: 'active',
       trackId: intent.trackId,
       context: intent.context,
       pointerId: intent.pointerId,
@@ -260,7 +263,6 @@ export function createTrackPointer(
         intent.modifiers,
       ),
       dragged: false,
-      cancelled: false,
       toIndex: 0,
     });
     releasedPress = null;
@@ -270,9 +272,9 @@ export function createTrackPointer(
     intent: Extract<EditorIntent, { type: 'track-pointer-move' }>,
   ): void {
     if (press === null || press.pointerId !== intent.pointerId) return;
-    if (press.cancelled) {
+    if (press.status === 'cancelled') {
       if (intent.buttons === 0) clear();
-      else updateButtons(intent.buttons, intent.point);
+      else press = Object.freeze({ ...press, buttons: intent.buttons });
       return;
     }
     if (cancelFromAddedButtons(intent.buttons, intent.point, intent.modifiers))
@@ -302,9 +304,9 @@ export function createTrackPointer(
     intent: Extract<EditorIntent, { type: 'track-pointer-up' }>,
   ): void {
     if (press === null || press.pointerId !== intent.pointerId) return;
-    if (press.cancelled) {
+    if (press.status === 'cancelled') {
       if (intent.buttons === 0) clear();
-      else updateButtons(intent.buttons, intent.point);
+      else press = Object.freeze({ ...press, buttons: intent.buttons });
       return;
     }
     if ((intent.buttons & pointerButtonMask(press.button)) !== 0) {
@@ -342,7 +344,11 @@ export function createTrackPointer(
       executeClickAction(released.click, released);
       releasedPress = released;
     } else {
-      press = Object.freeze({ ...released, cancelled: true });
+      press = Object.freeze({
+        status: 'cancelled',
+        pointerId: released.pointerId,
+        buttons: intent.buttons,
+      });
       releasedPress = null;
       previousClick = null;
     }
@@ -360,29 +366,26 @@ export function createTrackPointer(
   ): void {
     if (!Number.isInteger(intent.detail) || intent.detail < 1) return;
     const released = releasedPress;
-    if (
-      released === null ||
-      released.pointerId !== intent.pointerId ||
-      released.button !== intent.button ||
-      released.trackId !== intent.trackId ||
-      released.context !== intent.context
-    )
-      return;
     releasedPress = null;
-    if (intent.detail % 2 === 1) {
-      previousClick = released;
-      return;
-    }
-    const first = previousClick;
-    previousClick = null;
-    if (
-      first === null ||
-      first.pointerId !== released.pointerId ||
-      first.button !== released.button ||
-      first.trackId !== released.trackId ||
-      first.context !== released.context
-    )
-      return;
+    const validRelease =
+      released !== null &&
+      released.pointerId === intent.pointerId &&
+      released.button === intent.button &&
+      released.trackId === intent.trackId &&
+      released.context === intent.context;
+    const pair = pairClickCount(
+      previousClick,
+      validRelease ? released : null,
+      intent.detail,
+      (first, second) =>
+        first.pointerId === second.pointerId &&
+        first.button === second.button &&
+        first.trackId === second.trackId &&
+        first.context === second.context,
+    );
+    previousClick = pair.previous;
+    const first = pair.doubleClick;
+    if (first === null) return;
     const result = resolvePointerBinding(first.mouse, {
       context: first.context,
       trigger: { kind: 'double-click', button: first.button },
