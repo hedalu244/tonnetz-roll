@@ -19,6 +19,7 @@ import { oklchCss } from './theme';
 import { ColorField } from './ColorField';
 import type { ColorPickerRanges } from './ColorField.types';
 import { pointerModifiersFromEvent } from './pointerModifiers';
+import { sameOklchColor } from './sameOklchColor';
 
 const BUTTON_MASK: Readonly<Record<PointerButton, number>> = Object.freeze({
   left: 1,
@@ -34,18 +35,6 @@ function pointerButton(button: number): PointerButton | null {
       : button === 2
         ? 'right'
         : null;
-}
-
-function sameColor(left: OklchValue | null, right: OklchValue | null): boolean {
-  return (
-    left === right ||
-    (left !== null &&
-      right !== null &&
-      left.l === right.l &&
-      left.c === right.c &&
-      (left.h - right.h) % 360 === 0 &&
-      left.alpha === right.alpha)
-  );
 }
 
 export type TrackPanelProps = Readonly<{
@@ -126,8 +115,8 @@ export function TrackPanel({
       if (
         row === undefined ||
         row.colorIndex !== draft.colorIndex ||
-        !sameColor(row.color, draft.sourceColor) ||
-        !sameColor(row.resolvedColor, draft.sourceResolvedColor)
+        !sameOklchColor(row.color, draft.sourceColor) ||
+        !sameOklchColor(row.resolvedColor, draft.sourceResolvedColor)
       )
         return null;
       return draft;
@@ -546,7 +535,7 @@ export function TrackPanel({
                       })
                     }
                     onCommit={(color) => {
-                      if (!sameColor(row.resolvedColor, color))
+                      if (!sameOklchColor(row.resolvedColor, color))
                         onIntent({
                           type: 'set-track-color',
                           trackId: row.id,

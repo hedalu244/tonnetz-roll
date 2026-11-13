@@ -2,11 +2,11 @@ import { err, ok } from '../../core/model';
 import type { Result } from '../../core/model';
 import { isValidGridSpec } from '../../core/timeline';
 import { isRecord, issue, unknownKeys } from './config-diagnostics';
+import { parseAppearancePreferences } from './appearance-input';
 import {
-  appearanceFrom,
-  appearancePatchShapeIssues,
   mergeAppearancePatch,
-} from './appearance';
+  validateAppearancePatch,
+} from './appearance-patch';
 import type {
   AppConfig,
   ConfigIssue,
@@ -652,7 +652,7 @@ export function resolveConfig(
       diagnostics,
     ),
     keymap: keymapFrom(defaults.keymap, userInput.keymap, diagnostics),
-    appearance: appearanceFrom(
+    appearance: parseAppearancePreferences(
       defaults.appearance,
       userInput.appearance,
       diagnostics,
@@ -688,7 +688,7 @@ function patchShapeIssues(
     if (key === 'preferences')
       unknownKeys(patch[key], Object.keys(preferences), key, diagnostics);
     if (key === 'appearance')
-      diagnostics.push(...appearancePatchShapeIssues(patch.appearance));
+      diagnostics.push(...validateAppearancePatch(patch.appearance));
     if (key === 'mouse' && isRecord(patch.mouse))
       if (!mousePatchSchema.safeParse(patch.mouse).success)
         diagnostics.push(

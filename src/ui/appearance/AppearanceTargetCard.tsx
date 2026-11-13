@@ -1,24 +1,16 @@
 import type {
-  AppearancePatch,
   AppearanceTarget,
   NoteSoundColorSource,
-  ResolvedAppearance,
   SurfaceSoundColorSource,
 } from '../../application/config';
 import { ColorField } from '../ColorField';
-import type { ColorFieldProps } from '../ColorField';
 import { ModulationControls } from './ModulationControls';
 import { RangeControl } from './RangeControl';
-import type { AppearanceUiRanges } from './types';
-
-type Props = Readonly<{
-  id: AppearanceTarget;
-  label: string;
-  appearance: ResolvedAppearance;
-  appearanceUiRanges: AppearanceUiRanges;
-  onPatch: (patch: AppearancePatch) => void;
-  onPickerStateChange: NonNullable<ColorFieldProps['onPickerStateChange']>;
-}>;
+import { appearancePatchForTarget } from './types';
+import type {
+  AppearanceTargetCardProps,
+  AppearanceTargetPatchMap,
+} from './types';
 
 export function AppearanceTargetCard({
   id,
@@ -27,12 +19,15 @@ export function AppearanceTargetCard({
   appearanceUiRanges,
   onPatch,
   onPickerStateChange,
-}: Props) {
+}: AppearanceTargetCardProps) {
   const prefs = appearance[id];
-  const updateTarget = (patch: Readonly<Record<string, unknown>>) =>
-    onPatch({ [id]: patch } as AppearancePatch);
-  const blackKeyPrefs =
-    id === 'keyboard' || id === 'tonnetz' ? appearance[id].blackKey : null;
+  function updateTarget<Target extends AppearanceTarget>(
+    target: Target,
+    patch: AppearanceTargetPatchMap[Target],
+  ) {
+    onPatch(appearancePatchForTarget(target, patch));
+  }
+  const blackKeyPrefs = 'blackKey' in prefs ? prefs.blackKey : null;
   const velocityPrefs =
     id === 'notes'
       ? appearance.notes.velocity
@@ -59,9 +54,11 @@ export function AppearanceTargetCard({
             <select
               aria-label={`${label}の基調色`}
               value={prefs.baseSource}
-              onChange={(event) =>
-                updateTarget({ baseSource: event.currentTarget.value })
-              }
+              onChange={(event) => {
+                const value = event.currentTarget.value;
+                if (value === 'theme' || value === 'custom')
+                  updateTarget(id, { baseSource: value });
+              }}
             >
               <option value="theme">テーマ固有色</option>
               <option value="custom">カスタム単色</option>
@@ -82,7 +79,7 @@ export function AppearanceTargetCard({
               onChange={(color) =>
                 prefs.baseSource === 'theme'
                   ? onPatch({ themeOverrides: { partColors: { [id]: color } } })
-                  : updateTarget({ customBaseColor: color })
+                  : updateTarget(id, { customBaseColor: color })
               }
             />
           </div>
@@ -93,7 +90,7 @@ export function AppearanceTargetCard({
             displayLabel="基調色の強度"
             value={prefs.baseIntensity}
             range={appearanceUiRanges.opacity}
-            onChange={(value) => updateTarget({ baseIntensity: value })}
+            onChange={(value) => updateTarget(id, { baseIntensity: value })}
           />
           {velocityPrefs && (
             <label className="appearance-inline-checkbox">
@@ -101,11 +98,12 @@ export function AppearanceTargetCard({
                 type="checkbox"
                 aria-label={`${label}の基調色をベロシティで弱める`}
                 checked={velocityPrefs.base}
-                onChange={(event) =>
-                  updateTarget({
-                    velocity: { base: event.currentTarget.checked },
-                  })
-                }
+                onChange={(event) => {
+                  if (id === 'notes' || id === 'glow')
+                    updateTarget(id, {
+                      velocity: { base: event.currentTarget.checked },
+                    });
+                }}
               />
               ベロシティで弱める
             </label>
@@ -119,9 +117,19 @@ export function AppearanceTargetCard({
             <select
               aria-label={sourceLabel}
               value={prefs.soundSource}
-              onChange={(event) =>
-                updateTarget({ soundSource: event.currentTarget.value })
-              }
+              onChange={(event) => {
+                const value = event.currentTarget.value;
+                const noteSource = (
+                  ['none', 'pitch-class', 'track'] as const
+                ).find((candidate) => candidate === value);
+                const surfaceSource = (['none', 'pitch-class'] as const).find(
+                  (candidate) => candidate === value,
+                );
+                if ((id === 'notes' || id === 'glow') && noteSource)
+                  updateTarget(id, { soundSource: noteSource });
+                else if (id !== 'notes' && id !== 'glow' && surfaceSource)
+                  updateTarget(id, { soundSource: surfaceSource });
+              }}
             >
               {sources.map((source) => (
                 <option key={source} value={source}>
@@ -141,7 +149,7 @@ export function AppearanceTargetCard({
             displayLabel="音の色の強度"
             value={prefs.soundIntensity}
             range={appearanceUiRanges.opacity}
-            onChange={(value) => updateTarget({ soundIntensity: value })}
+            onChange={(value) => updateTarget(id, { soundIntensity: value })}
           />
           {velocityPrefs && (
             <label className="appearance-inline-checkbox">
@@ -149,11 +157,12 @@ export function AppearanceTargetCard({
                 type="checkbox"
                 aria-label={`${label}の音の色をベロシティで弱める`}
                 checked={velocityPrefs.sound}
-                onChange={(event) =>
-                  updateTarget({
-                    velocity: { sound: event.currentTarget.checked },
-                  })
-                }
+                onChange={(event) => {
+                  if (id === 'notes' || id === 'glow')
+                    updateTarget(id, {
+                      velocity: { sound: event.currentTarget.checked },
+                    });
+                }}
               />
               ベロシティで弱める
             </label>
@@ -168,7 +177,7 @@ export function AppearanceTargetCard({
               aria-label={`${label}のスケール外の色を調整`}
               checked={prefs.outsideScale.enabled}
               onChange={(event) =>
-                updateTarget({
+                updateTarget(id, {
                   outsideScale: { enabled: event.currentTarget.checked },
                 })
               }
@@ -183,7 +192,7 @@ export function AppearanceTargetCard({
                 ranges={appearanceUiRanges}
                 disabled={!prefs.outsideScale.enabled}
                 onChange={(modulation) =>
-                  updateTarget({ outsideScale: { modulation } })
+                  updateTarget(id, { outsideScale: { modulation } })
                 }
               />
             </div>
@@ -196,11 +205,12 @@ export function AppearanceTargetCard({
                 type="checkbox"
                 aria-label={`${label}の黒鍵を調整`}
                 checked={blackKeyPrefs.enabled}
-                onChange={(event) =>
-                  updateTarget({
-                    blackKey: { enabled: event.currentTarget.checked },
-                  })
-                }
+                onChange={(event) => {
+                  if (id === 'keyboard' || id === 'tonnetz')
+                    updateTarget(id, {
+                      blackKey: { enabled: event.currentTarget.checked },
+                    });
+                }}
               />
             </label>
             <details className="appearance-adjustments">
@@ -211,9 +221,10 @@ export function AppearanceTargetCard({
                   modulation={blackKeyPrefs.modulation}
                   ranges={appearanceUiRanges}
                   disabled={!blackKeyPrefs.enabled}
-                  onChange={(modulation) =>
-                    updateTarget({ blackKey: { modulation } })
-                  }
+                  onChange={(modulation) => {
+                    if (id === 'keyboard' || id === 'tonnetz')
+                      updateTarget(id, { blackKey: { modulation } });
+                  }}
                 />
               </div>
             </details>
@@ -227,7 +238,7 @@ export function AppearanceTargetCard({
               displayLabel="不透明度"
               value={prefs.opacity}
               range={appearanceUiRanges.opacity}
-              onChange={(value) => updateTarget({ opacity: value })}
+              onChange={(value) => updateTarget(id, { opacity: value })}
             />
             {id === 'notes' && (
               <>
@@ -236,7 +247,9 @@ export function AppearanceTargetCard({
                   displayLabel="プレビューの不透明度"
                   value={appearance.notes.previewOpacity}
                   range={appearanceUiRanges.opacity}
-                  onChange={(value) => updateTarget({ previewOpacity: value })}
+                  onChange={(value) =>
+                    updateTarget('notes', { previewOpacity: value })
+                  }
                 />
                 <RangeControl
                   label="ノート 選択色の混色率"
@@ -244,7 +257,7 @@ export function AppearanceTargetCard({
                   value={appearance.notes.selectionMixRatio}
                   range={appearanceUiRanges.opacity}
                   onChange={(value) =>
-                    updateTarget({ selectionMixRatio: value })
+                    updateTarget('notes', { selectionMixRatio: value })
                   }
                 />
               </>
@@ -271,7 +284,9 @@ export function AppearanceTargetCard({
                               value={appearance.glow[kind][level]}
                               range={appearanceUiRanges.opacity}
                               onChange={(value) =>
-                                updateTarget({ [kind]: { [level]: value } })
+                                updateTarget('glow', {
+                                  [kind]: { [level]: value },
+                                })
                               }
                             />
                           ),

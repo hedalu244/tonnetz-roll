@@ -111,7 +111,7 @@ export type {
   GestureOptions,
 } from './mouse-resolution';
 export type { MouseBindingConflict } from './mouse-inspection';
-export { resolveAppearanceProfile } from './appearance';
+export { resolveAppearanceProfile } from './appearance-profile';
 export { resolveAppearance } from './appearance-resolve';
 export { expandPitchClassPreset } from './appearance-presets';
 export {

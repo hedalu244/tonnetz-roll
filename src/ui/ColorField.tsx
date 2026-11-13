@@ -10,17 +10,9 @@ import type { OklchValue } from '../application/config';
 import { NumericField } from './NumericField';
 import type { ColorFieldProps } from './ColorField.types';
 import { oklchCss } from './theme';
+import { sameOklchColor } from './sameOklchColor';
 
 export type { ColorFieldProps, ColorPickerRanges } from './ColorField.types';
-
-function sameColor(left: OklchValue, right: OklchValue): boolean {
-  return (
-    left.l === right.l &&
-    left.c === right.c &&
-    left.h === right.h &&
-    left.alpha === right.alpha
-  );
-}
 
 export function ColorField({
   label,
@@ -41,7 +33,6 @@ export function ColorField({
   const swatch = useRef<HTMLButtonElement>(null);
   const sessionStart = useRef<OklchValue | null>(null);
   const latest = useRef(color);
-  const sessionActive = useRef(false);
   const callbacks = useRef({ onChange, onCommit, onPickerStateChange });
   callbacks.current = { onChange, onCommit, onPickerStateChange };
 
@@ -57,10 +48,9 @@ export function ColorField({
 
   const closePicker = useCallback(
     (restoreFocus: boolean): void => {
-      if (!sessionActive.current) return;
-      commitPendingNumber();
-      sessionActive.current = false;
       const start = sessionStart.current;
+      if (start === null) return;
+      commitPendingNumber();
       const finalColor = latest.current;
       sessionStart.current = null;
       if (pickerRoot.current?.matches(':popover-open'))
@@ -68,7 +58,7 @@ export function ColorField({
       setPickerOpen(false);
       callbacks.current.onPickerStateChange?.(null);
       if (restoreFocus) swatch.current?.focus();
-      if (start !== null && !sameColor(start, finalColor))
+      if (!sameOklchColor(start, finalColor))
         callbacks.current.onCommit?.(finalColor);
     },
     [commitPendingNumber],
@@ -102,19 +92,18 @@ export function ColorField({
       return;
     }
     if (
-      sessionActive.current &&
-      !sameColor(color, latest.current) &&
+      sessionStart.current !== null &&
+      !sameOklchColor(color, latest.current) &&
       callbacks.current.onCommit !== undefined
     ) {
       // 外部更新で破棄されたdraftを後から確定しない。
       latest.current = color;
       sessionStart.current = null;
-      sessionActive.current = false;
       callbacks.current.onPickerStateChange?.(null);
       setPickerOpen(false);
       return;
     }
-    if (sessionActive.current && !sameColor(color, latest.current))
+    if (sessionStart.current !== null && !sameOklchColor(color, latest.current))
       latest.current = color;
     if (pickerRoot.current !== null) {
       if (!pickerRoot.current.matches(':popover-open'))
@@ -196,7 +185,6 @@ export function ColorField({
           }
           sessionStart.current = color;
           latest.current = color;
-          sessionActive.current = true;
           setPickerOpen(true);
           callbacks.current.onPickerStateChange?.(() => closePicker(true));
         }}

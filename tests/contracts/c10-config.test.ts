@@ -1080,17 +1080,37 @@ describe('C10 config patches', () => {
         expect.objectContaining({
           path: 'appearance.keyboard.baseIntensity',
           code: 'InvalidValue',
+          message: '基調色強度が不正です。',
         }),
       );
   });
 
-  test('rejects invalid modulation and unknown nested keys atomically', () => {
+  test('validates nested theme override leaves after patch merge', () => {
+    const invalid = applyConfigPatch(
+      defaults,
+      deepFreeze({
+        appearance: {
+          themeOverrides: {
+            colors: { text: { l: 1.5, c: 0.02, h: 260, alpha: 1 } },
+          },
+        },
+      }),
+    );
+    expect(invalid.ok).toBe(false);
+    if (!invalid.ok)
+      expect(invalid.error).toContainEqual(
+        expect.objectContaining({
+          path: 'appearance.themeOverrides.colors.text',
+          code: 'InvalidValue',
+          message: 'テーマ色が不正です。',
+        }),
+      );
+  });
+
+  test('rejects unknown nested keys atomically', () => {
     const patch = deepFreeze({
       preferences: { snapEnabled: false },
       appearance: {
-        keyboard: {
-          baseIntensity: 1.2,
-        },
         glow: {
           soundIntensity: 0.5,
           outsideScale: { future: true },
@@ -1101,10 +1121,6 @@ describe('C10 config patches', () => {
     expect(result).toMatchObject({
       ok: false,
       error: expect.arrayContaining([
-        expect.objectContaining({
-          path: 'appearance.keyboard.baseIntensity',
-          code: 'InvalidValue',
-        }),
         expect.objectContaining({
           path: 'appearance.glow.outsideScale.future',
           code: 'UnknownKey',
@@ -1248,7 +1264,7 @@ describe('C10 config patches', () => {
     expect(changed.value.appearance.notes.soundSource).toBe('pitch-class');
   });
 
-  test('setting the current preset leaves overrides intact', () => {
+  test('reselecting the current preset clears custom overrides', () => {
     const configured = applyConfigPatch(
       defaults,
       deepFreeze({
@@ -1267,8 +1283,62 @@ describe('C10 config patches', () => {
     );
     expect(changed.ok).toBe(true);
     if (!changed.ok) throw new Error('preset patch is invalid');
-    expect(changed.value.appearance.themeOverrides.colors).toEqual({
-      text: { l: 0.3, c: 0.02, h: 260, alpha: 1 },
+    expect(changed.value.appearance.themeOverrides).toEqual({});
+  });
+
+  test('selected theme saves without copied preset colors', () => {
+    const configured = applyConfigPatch(
+      defaults,
+      deepFreeze({
+        appearance: {
+          themeOverrides: {
+            colors: { text: { l: 0.3, c: 0.02, h: 260, alpha: 1 } },
+          },
+        },
+      }),
+    );
+    expect(configured.ok).toBe(true);
+    if (!configured.ok) throw new Error('appearance patch is invalid');
+
+    const selected = applyConfigPatch(
+      configured.value,
+      deepFreeze({ appearance: { themePreset: 'light' } }),
+    );
+    expect(selected.ok).toBe(true);
+    if (!selected.ok) throw new Error('theme selection is invalid');
+    expect(selected.value.appearance.themePreset).toBe('light');
+    expect(selected.value.appearance.themeOverrides).toEqual({});
+  });
+
+  test('theme selection applies only explicitly supplied overrides after clearing', () => {
+    const configured = applyConfigPatch(
+      defaults,
+      deepFreeze({
+        appearance: {
+          themeOverrides: {
+            colors: { text: { l: 0.3, c: 0.02, h: 260, alpha: 1 } },
+          },
+        },
+      }),
+    );
+    expect(configured.ok).toBe(true);
+    if (!configured.ok) throw new Error('appearance patch is invalid');
+
+    const selected = applyConfigPatch(
+      configured.value,
+      deepFreeze({
+        appearance: {
+          themePreset: 'light',
+          themeOverrides: {
+            colors: { background: { l: 0.91, c: 0.01, h: 250, alpha: 1 } },
+          },
+        },
+      }),
+    );
+    expect(selected.ok).toBe(true);
+    if (!selected.ok) throw new Error('theme selection is invalid');
+    expect(selected.value.appearance.themeOverrides).toEqual({
+      colors: { background: { l: 0.91, c: 0.01, h: 250, alpha: 1 } },
     });
   });
 });

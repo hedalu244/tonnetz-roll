@@ -6,8 +6,9 @@ import {
   VELOCITY_MIN,
 } from '../../core/model';
 import type { Result, Track } from '../../core/model';
-import { cloneColor, normalizeHue, parseOklchValue } from './color-values';
+import { cloneColor, parseOklchValue } from './color-values';
 import { mixOklabPremultiplied } from './color-mix';
+import { fromOklab, toOklab } from './oklab';
 import type {
   AppearanceTarget,
   ColorModulation,
@@ -241,18 +242,20 @@ function emphasize(
 ): OklchValue {
   if (ratio === 0) return color;
   if (ratio === 1) return cloneColor(outline);
-  const ca = (color.h * Math.PI) / 180,
-    oa = (outline.h * Math.PI) / 180,
-    inverse = 1 - ratio;
-  const a = color.c * Math.cos(ca) * inverse + outline.c * Math.cos(oa) * ratio;
-  const b = color.c * Math.sin(ca) * inverse + outline.c * Math.sin(oa) * ratio;
-  const c = Math.hypot(a, b);
-  return Object.freeze({
-    l: color.l * inverse + outline.l * ratio,
-    c,
-    h: c < 1e-9 ? color.h : normalizeHue((Math.atan2(b, a) * 180) / Math.PI),
-    alpha: color.alpha * inverse + outline.alpha * ratio,
-  });
+  const inverse = 1 - ratio;
+  const colorLab = toOklab(color);
+  const outlineLab = toOklab(outline);
+  const mixed = fromOklab(
+    colorLab.l * inverse + outlineLab.l * ratio,
+    colorLab.a * inverse + outlineLab.a * ratio,
+    colorLab.b * inverse + outlineLab.b * ratio,
+    color.alpha * inverse + outline.alpha * ratio,
+  );
+  return mixed === null || mixed.c < 1e-9
+    ? mixed === null
+      ? color
+      : Object.freeze({ ...mixed, h: color.h })
+    : mixed;
 }
 function applyOutside(
   color: OklchValue,
@@ -356,7 +359,6 @@ export function resolveRowStyle(
 }
 function validateColorInput(
   input: NoteStyleInput | GlowStyleInput,
-  kind: 'notes' | 'glow',
 ): StyleError | null {
   if (!validPc(input.pitchClass))
     return failure(
@@ -369,18 +371,15 @@ function validateColorInput(
     input.velocity < VELOCITY_MIN ||
     input.velocity > VELOCITY_MAX
   )
-    return failure('InvalidStyleInput', 'スタイル入力が不正です.');
-  if (
-    kind === 'notes' &&
-    (typeof (input as NoteStyleInput).selected !== 'boolean' ||
-      typeof (input as NoteStyleInput).preview !== 'boolean')
+    return failure('InvalidStyleInput', 'スタイル入力が不正です。');
+  if ('level' in input) {
+    if (!['preview', 'active', 'selected'].includes(input.level))
+      return failure('InvalidStyleInput', '発光段階が不正です。');
+  } else if (
+    typeof input.selected !== 'boolean' ||
+    typeof input.preview !== 'boolean'
   )
     return failure('InvalidStyleInput', 'ノート状態が不正です。');
-  if (
-    kind === 'glow' &&
-    !['preview', 'active', 'selected'].includes((input as GlowStyleInput).level)
-  )
-    return failure('InvalidStyleInput', '発光段階が不正です。');
   return null;
 }
 function resolveColor(
@@ -413,7 +412,7 @@ export function resolveNoteStyle(
 ): Result<NoteStyle, StyleError> {
   if (invalidAppearance(appearance))
     return err(failure('InvalidStyleInput', '配色設定が不正です。'));
-  const invalid = validateColorInput(input, 'notes');
+  const invalid = validateColorInput(input);
   if (invalid) return err(invalid);
   const color = resolveColor(input, 'notes', appearance);
   if (!color.ok) return color;
@@ -454,7 +453,7 @@ export function resolveGlowStyle(
 ): Result<GlowStyle, StyleError> {
   if (invalidAppearance(appearance))
     return err(failure('InvalidStyleInput', '配色設定が不正です。'));
-  const invalid = validateColorInput(input, 'glow');
+  const invalid = validateColorInput(input);
   if (invalid) return err(invalid);
   const color = resolveColor(input, 'glow', appearance);
   if (!color.ok) return color;

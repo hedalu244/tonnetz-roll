@@ -1666,32 +1666,6 @@ dialog h2 {
   gap: var(--appearance-space-item);
 }
 
-.appearance-dialog .appearance-target-reset {
-  width: 28px;
-  min-height: 28px;
-  padding: 5px;
-  color: var(--color-muted-text);
-  border: 0;
-  background: transparent;
-}
-
-.appearance-dialog .appearance-target-reset:hover {
-  color: var(--color-text);
-  border: 0;
-  background: transparent;
-}
-
-.appearance-target-reset svg {
-  display: block;
-  width: 16px;
-  height: 16px;
-  fill: none;
-  stroke: currentColor;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  stroke-width: 1.5;
-}
-
 .appearance-adjustments > summary {
   cursor: pointer;
   font-size: var(--type-control-value);
@@ -1887,20 +1861,6 @@ dialog h2 {
   gap: var(--appearance-space-row);
 }
 
-.appearance-special-controls {
-  display: grid;
-  min-width: 0;
-  grid-template-columns: minmax(0, 1fr);
-  align-items: end;
-  gap: var(--appearance-space-row);
-}
-
-.appearance-special-controls > label {
-  display: grid;
-  min-width: 0;
-  gap: 3px;
-}
-
 .appearance-opacity-group {
   min-width: 0;
 }
@@ -1924,22 +1884,10 @@ dialog h2 {
   gap: var(--appearance-space-row);
 }
 
-.appearance-glow-controls {
-  grid-template-columns: minmax(0, 1fr);
-  grid-column: 1 / -1;
-}
-
-.appearance-glow-opacity-settings,
-.appearance-glow-velocity-settings {
+.appearance-glow-opacity-settings {
   display: grid;
   min-width: 0;
   gap: var(--appearance-space-group);
-}
-
-.appearance-glow-velocity-settings {
-  margin-top: var(--appearance-space-section);
-  padding-top: var(--appearance-space-group);
-  border-top: 1px solid var(--color-grid-line);
 }
 
 .appearance-pitch-preset-opener {
@@ -2056,10 +2004,6 @@ dialog h2 {
 }
 
 @media (max-width: 700px) {
-  .appearance-special-controls {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
   .appearance-pitch-classes {
     grid-template-columns: repeat(4, max-content);
   }
