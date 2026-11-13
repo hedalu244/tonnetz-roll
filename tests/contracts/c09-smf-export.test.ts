@@ -264,6 +264,37 @@ describe('C09 SMF export', () => {
     ]);
   });
 
+  test('skips and reports passthrough event types unsupported by the writer', () => {
+    const base = createProject();
+    const type = 'vendorFutureEvent';
+    const project = deepFreeze(
+      createProject({
+        tracks: [
+          {
+            ...base.tracks[0]!,
+            passthrough: [
+              { tick: 30 as Tick, event: { type, data: [1] } },
+              { tick: 40 as Tick, event: { type, data: [2] } },
+            ],
+          },
+        ],
+        conductorEvents: [{ tick: 20 as Tick, event: { type, data: [3] } }],
+      }),
+    );
+    const result = exportMidi(project, exportOptions());
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) throw new Error(result.error.message);
+    expect(result.value.bytes).toEqual(mustExport(base).bytes);
+    expect(result.value.diagnostics).toContainEqual(
+      expect.objectContaining({
+        code: 'unsupported-passthrough-event',
+        severity: 'warning',
+        message: expect.stringContaining(`${type}) を 3 件`),
+      }),
+    );
+  });
+
   test('orders tempo, meter, and key signature at a shared tick', () => {
     const project = deepFreeze(
       createProject({

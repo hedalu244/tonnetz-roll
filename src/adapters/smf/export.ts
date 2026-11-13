@@ -1,13 +1,15 @@
 import { writeMidi } from 'midi-file';
 import type { MidiData, MidiEvent } from 'midi-file';
-import { err, ok, scaleFromKeySignature, SMF_MAX_PPQ } from '../../core/model';
+import { err, ok, SMF_MAX_PPQ } from '../../core/model';
 import type {
   Diagnostic,
   Note,
   NoteId,
+  PassthroughEvent,
   Project,
   Result,
 } from '../../core/model';
+import { exportablePassthrough } from './passthrough';
 import { pitchToMidi } from '../../core/pitch';
 import type {
   MidiExport,
@@ -204,6 +206,7 @@ function tempoEvents(
 function conductorTrack(
   project: Project,
   tempoEventsResult: readonly TimedEvent[],
+  passthrough: readonly PassthroughEvent[],
 ): MidiEvent[] {
   const events: TimedEvent[] = [
     {
@@ -213,19 +216,13 @@ function conductorTrack(
     },
   ];
   events.push(...tempoEventsResult);
-  project.conductorEvents
-    .filter(
-      ({ event }) =>
-        event.type !== 'keySignature' ||
-        scaleFromKeySignature(event.key, event.scale) === null,
-    )
-    .forEach(({ tick, event }, order) => {
-      events.push({
-        tick,
-        order: tempoEventsResult.length + order,
-        event: { ...event } as unknown as MidiEvent,
-      });
+  passthrough.forEach(({ tick, event }, order) => {
+    events.push({
+      tick,
+      order: tempoEventsResult.length + order,
+      event: { ...event } as unknown as MidiEvent,
     });
+  });
   const endTick = events.reduce(
     (latest, { tick }) => Math.max(latest, tick),
     0,
@@ -241,7 +238,7 @@ function conductorTrack(
 function noteTrack(
   trackName: string,
   notes: readonly ExportNote[],
-  passthrough: Project['tracks'][number]['passthrough'],
+  passthrough: readonly PassthroughEvent[],
   midiChannel: number,
 ): MidiEvent[] {
   const events: TimedEvent[] = [
@@ -253,23 +250,17 @@ function noteTrack(
   ];
   let order = 0;
   let endTick = 0;
-  passthrough
-    .filter(
-      ({ event }) =>
-        event.type !== 'keySignature' ||
-        scaleFromKeySignature(event.key, event.scale) === null,
-    )
-    .forEach(({ tick, event }, eventOrder) => {
-      events.push({
-        tick,
-        order: eventOrder - passthrough.length,
-        event: {
-          ...event,
-          ...('channel' in event ? { channel: midiChannel } : {}),
-        } as unknown as MidiEvent,
-      });
-      endTick = Math.max(endTick, tick);
+  passthrough.forEach(({ tick, event }, eventOrder) => {
+    events.push({
+      tick,
+      order: eventOrder - passthrough.length,
+      event: {
+        ...event,
+        ...('channel' in event ? { channel: midiChannel } : {}),
+      } as unknown as MidiEvent,
     });
+    endTick = Math.max(endTick, tick);
+  });
   for (const { channel, end, midi, note } of notes) {
     events.push({
       tick: note.start,
@@ -376,15 +367,28 @@ export const exportMidi = (
     }
   }
 
-  const conductor = conductorTrack(project, tempo.value);
-  const tracks = project.tracks.map((track) =>
-    noteTrack(
+  const conductorPassthrough = exportablePassthrough(project.conductorEvents);
+  const ignoredPassthroughTypes = new Map(conductorPassthrough.ignoredTypes);
+  const conductor = conductorTrack(
+    project,
+    tempo.value,
+    conductorPassthrough.events,
+  );
+  const tracks = project.tracks.map((track) => {
+    const passthrough = exportablePassthrough(track.passthrough);
+    for (const [type, count] of passthrough.ignoredTypes) {
+      ignoredPassthroughTypes.set(
+        type,
+        (ignoredPassthroughTypes.get(type) ?? 0) + count,
+      );
+    }
+    return noteTrack(
       track.name,
       finalNotes.filter(({ note }) => note.trackId === track.id),
-      track.passthrough,
+      passthrough.events,
       track.midiChannel,
-    ),
-  );
+    );
+  });
   const data: MidiData = {
     header: {
       format: 1,
@@ -405,6 +409,18 @@ export const exportMidi = (
     );
   }
   if (overlapDiagnostic !== undefined) diagnostics.push(overlapDiagnostic);
+  for (const [type, count] of [...ignoredPassthroughTypes.entries()].sort(
+    ([left], [right]) => left.localeCompare(right),
+  )) {
+    diagnostics.push(
+      Object.freeze({
+        code: 'unsupported-passthrough-event',
+        severity: 'warning',
+        message: `書き出せない passthrough イベント (${type}) を ${count} 件無視しました。`,
+        noteIds: Object.freeze([]),
+      }),
+    );
+  }
 
   return ok(
     Object.freeze({

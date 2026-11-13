@@ -23,10 +23,10 @@ const envelopeSchema = z.object({
 
 const trackViewSchema = z
   .object({
-    visible: z.boolean().optional(),
-    locked: z.boolean().optional(),
-    muted: z.boolean().optional(),
-    soloed: z.boolean().optional(),
+    visible: z.boolean(),
+    locked: z.boolean(),
+    muted: z.boolean(),
+    soloed: z.boolean(),
   })
   .partial();
 
@@ -80,10 +80,13 @@ export const decodeProject: ProjectDecoder = (text) => {
   }
 
   const diagnostics: Diagnostic[] = [];
-  const trackIds = new Set(projectResult.value.tracks.map(({ id }) => id));
+  const trackIds = new Map<string, TrackId>(
+    projectResult.value.tracks.map(({ id }) => [id, id]),
+  );
   const trackViews: Record<TrackId, TrackView> = {};
   for (const [id, view] of Object.entries(trackViewsResult.data)) {
-    if (!trackIds.has(id as TrackId)) {
+    const trackId = trackIds.get(id);
+    if (trackId === undefined) {
       diagnostics.push(
         Object.freeze({
           code: 'unknown-track-view',
@@ -94,7 +97,7 @@ export const decodeProject: ProjectDecoder = (text) => {
       );
       continue;
     }
-    trackViews[id as TrackId] = Object.freeze({
+    trackViews[trackId] = Object.freeze({
       visible: view.visible ?? DEFAULT_TRACK_VIEW.visible,
       locked: view.locked ?? DEFAULT_TRACK_VIEW.locked,
       muted: view.muted ?? DEFAULT_TRACK_VIEW.muted,
