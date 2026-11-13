@@ -118,14 +118,16 @@ declare function spanFromDrag(
 
 ```ts
 type EditCommand =
+  | AtomicEditCommand
+  | Readonly<{ type: 'compound'; commands: readonly AtomicEditCommand[] }>;
+type AtomicEditCommand =
   | Readonly<{ type: 'insert-notes'; notes: readonly Note[] }>
   | Readonly<{ type: 'delete-notes'; ids: readonly NoteId[] }>
   | Readonly<{ type: 'replace-notes'; notes: readonly Note[] }>
   | Readonly<{ type: 'set-tracks'; tracks: readonly Track[]; deletedIds: readonly TrackId[] }>
   | Readonly<{ type: 'set-tempo-map'; tempoMap: readonly TempoPoint[] }>
   | Readonly<{ type: 'set-meter-map'; meterMap: readonly MeterPoint[] }>
-  | Readonly<{ type: 'set-scale-map'; scaleMap: readonly ScalePoint[] }>
-  | Readonly<{ type: 'compound'; commands: readonly EditCommand[] }>;
+  | Readonly<{ type: 'set-scale-map'; scaleMap: readonly ScalePoint[] }>;
 type EditResult = Readonly<{
   project: Project;
   changed: boolean;
@@ -149,7 +151,7 @@ declare function redo(state: EditorState): EditorState;
 
 `EditSessionPatch` は編集に付随する選択、編集ヘッド、編集対象トラックの更新だけを表す。`commitEdit` はProject、選択、ヘッド、履歴を原子的に更新する。coreの編集関数は再生状態・DOM・キーボードを知らない。
 
-削除対象・置換対象IDの不在は `UnknownNote` エラーとして全体を拒否する。`replace-notes` は既存IDを保持し、新規作成とは区別する。移動、リサイズ、ベロシティ、クォンタイズ、キーボードでの編集はすべて `replace-notes` で表す。貼り付けと複製は `insert-notes` で表す。`compound` は分割や結合のように複数のコマンドを1件の履歴にまとめ、途中で失敗したら全体を拒否する。入れ子にはできない。`set-tracks` で消すトラックのノートも一緒に消す。
+削除対象・置換対象IDの不在は `UnknownNote` エラーとして全体を拒否する。`replace-notes` は既存IDを保持し、新規作成とは区別する。移動、リサイズ、ベロシティ、クォンタイズ、キーボードでの編集はすべて `replace-notes` で表す。貼り付けと複製は `insert-notes` で表す。`compound` は分割や結合のように複数のコマンドを1件の履歴にまとめ、途中で失敗したら全体を拒否する。入れ子は型で作れず、型を持たない呼び出しの入れ子は `NestedCompound` で拒否する。`set-tracks` で消すトラックのノートも一緒に消す。
 
 表示設定の変更はProjectの編集コマンドにしない。新規入力で選ばれる代表元には影響するが、保存済みノートは書き換えない。
 
@@ -210,13 +212,13 @@ declare function resolveShortcut(chord: KeyChord, context: ShortcutContext, keym
 
 `GestureStart` はpointer ID、開始点と、押した時点で固定する倍率・設定・対象を持つ。入力、ノート編集、矩形・時間範囲の開始DTOは初期 `options` も持つ。開始DTOはoptionsを含め入力から独立して保持する。途中で設定や表示が変わっても対象と座標変換は変えず、補助操作だけを最新の意味的optionsから反映する。mouse全体・通常のsnap基準・消費した開始修飾はruntimeに保持する。ノートIDは外から供給する。`VelocityCurveStart` の棒の列は押した時点の選択とロックで決めるので、ジェスチャはマスクを知らない。
 
-ジェスチャ中に表示する編集ヘッドは `gestureHead` が `GestureState` から純粋に求め、ジェスチャ中でなければ `null` を返す。ランタイムはこの値をSceneにだけ渡す。確定までセッションの編集ヘッドは変えないので、キャンセルでは元の位置に戻り、Undoでも押す前の位置へ戻る。範囲選択の `gestureHead` は常に `null` である。`NotePreview` は確定前のトラック・音高・向き・開始・長さ・押した点で、無効なプレビューでは長さが `null` になる。`gesturePreviews` の先頭がラベルの対象で、`gestureHiddenNoteIds` は確定するまで隠す元のノート、`gestureSelection` は範囲選択の途中の結果である。`GestureCommit` は編集コマンドとセッションの更新で、範囲選択では編集コマンドが `null` になり、ループの範囲のドラッグでは範囲を持つ。`AuditionRequest` は開始・終了を識別する試聴要求である。
+ジェスチャ中に表示する編集ヘッドは `gestureHead` が `GestureState` から純粋に求め、ジェスチャ中でなければ `null` を返す。ランタイムはこの値をSceneにだけ渡す。確定までセッションの編集ヘッドは変えないので、キャンセルでは元の位置に戻り、Undoでも押す前の位置へ戻る。範囲選択の `gestureHead` は常に `null` である。`NotePreview` は確定前のトラック・音高・向き・開始・長さ・押した点で、無効なプレビューでは長さが `null` になる。`gesturePreviews` の先頭がラベルの対象で、`gestureHiddenNoteIds` は確定するまで隠す元のノート、`gestureSelection` は範囲選択の途中の結果である。`GestureCommit` は `kind` で3つに分かれる。`edit` は編集コマンドとセッションの更新、`selection` は範囲選択などの選択だけのセッションの更新、`loop-range` はループの範囲(消すときは `null`)を持つ。`AuditionRequest` は開始・終了を識別する試聴要求である。
 
 生のDOMイベントはUIでDTOへ正規化する。実際のcapture取得・解放と試聴は外側で行う。`end` の座標で最終長を計算し、最後の `move` が届かない場合も正しく確定する。同じ `end` の再送は2回目の編集を発生させない。
 
 時間軸のドラッグはノートのジェスチャとは別の小さな遷移(`reduceHeadScrub`)とする。押した時点のヘッドを保持し、キャンセルで元の位置へ戻す。ドラッグ中はノートのジェスチャと同じく、ズーム・スクロール・別ポインタの編集を開始しない。
 
-ノートのコマンド(`transposeNotes`、`shiftNotes`、`resizeNoteEnds`、`duplicateNotes`、`pasteNotes`、`quantizeNotes`、`splitNotesAt`、`joinNotes`、`moveNotesToTrack`、`changeNoteVelocity`)は純粋関数で、`GestureCommit` を返す。変化がなければ `null` を返す。
+ノートのコマンド(`transposeNotes`、`shiftNotes`、`resizeNoteEnds`、`duplicateNotes`、`pasteNotes`、`quantizeNotes`、`splitNotesAt`、`joinNotes`、`moveNotesToTrack`、`changeNoteVelocity`)は純粋関数で、`GestureCommit` を返す。変化がなければ `null` を返す。分割の対象(`notesCrossingHead`、ヘッドをまたぐノート)と貼り付け先(`resolvePasteDestinations`、ノートごとの行き先とコピー元が消えているかの印)も純粋関数として公開し、ランタイムはIDの数と貼り付けのロック解除の確認をこれらの結果から決める。
 
 キーバインドはキーから直接ノートを操作せず、`delete-selection`、`undo`、`seek-next-grid` 等の `ShortcutCommand` へ変換する。[第3.6節](spec.md#section-3-6)のキーをそれぞれコマンドにする。コマンドの解決は再生状態を見ない。テキスト入力・IME変換中は編集ショートカットを実行しない。ダイアログが開いている間も実行せず、操作後に焦点がbodyへ戻った場合も同じように抑止する。ダイアログのボタンでSpaceを押したり、キーの候補を確定したりした後に背後の編集や再生が動くことを防ぐためである。
 
@@ -293,7 +295,7 @@ declare function hitTest(scene: EditorScene, area: EditorArea, point: Point): Hi
 declare function EditorView(props: EditorViewProps): React.ReactElement;
 ```
 
-timelineはこのほかに、前後のグリッド線、範囲内の線の列挙、移動量の丸め、位置のテンポと拍子、小節・拍の表記、最後のノートの終端、変化点の追加と削除、ヘッドとの交差の索引を公開する。
+timelineはこのほかに、前後のグリッド線、範囲内の線の列挙、移動量の丸め、位置のテンポと拍子、tick以前の最後の変化点(`lastChangePointAtOrBefore`)、拍子からの拍と小節の長さ(`meterLengths`)、小節・拍の表記、最後のノートの終端、変化点の追加と削除、ヘッドとの交差の索引を公開する。
 
 `GridMap` は小節と `GridSpec` から作るグリッド線の計算用DTOで、計算量は線の本数に比例させない。線はtickへ丸めた位置で比較するので、整数で表せないグリッドでも線の上のノートはそのセルに入る。`gridSteps` はグリッド線からの位置を保ったままセルの整数個分動かした時刻を返し、0より前なら `null` を返す。等間隔のグリッドでは `tick + cells * セルの長さ` になる。`gridSpanNear` は基準時刻からセルの整数個分の長さのうち、指定の距離に最も近いものを返す。線の表示、スナップ、ヘッドの移動は同じ関数を使う。
 
@@ -382,11 +384,11 @@ interface AudioPort {
 }
 ```
 
-`TransportState` は停止か再生中で、再生中の `PlayingState` はRun、tickと音声時刻の対応の基準、基準の時点のループの周(`firstPass`)、計画の元にしたスナップショット、計画に用いた `TimelineDefaults`、計画、終端、ループの範囲を持つ。既定値はその再生Runのtick・秒変換、小節、メトロノーム、ループの計算で共有し、マップがない場合も第7.6節の計算経路を使う。transportはイベントを追加しない。
+`TransportState` は停止か再生中で、再生中の `PlayingState` はRun、tickと音声時刻の対応の基準、基準の時点のループの周(`firstPass`)、計画の元にしたスナップショット、計画に用いた `TimelineDefaults`、計画を持つ。ループなしでは自然終端の音声時刻を持ち、ループ中はループの範囲を持って終端を持たない(`transportEnd` が `null`)。既定値はその再生Runのtick・秒変換、小節、メトロノーム、ループの計算で共有し、マップがない場合も第7.6節の計算経路を使う。transportはイベントを追加しない。
 
 **時刻:** 音声の正本クロックは `AudioContext.currentTime`。tickと秒の変換はテンポマップを用い、最後のテンポを後続時刻へ適用する。再生ヘッドと発音計画はこのクロックから求め、描画の `requestAnimationFrame` は時刻の通知だけに使う。[Web Audioの時刻定義](https://www.w3.org/TR/webaudio/#dom-baseaudiocontext-currenttime)
 
-**計画:** `AudioTimeRange` は半開区間 `[from,to)` と、再生開始直後の区間かどうかを持つ。`PlaybackOptions` は再生開始時の持続音を発音する方針、鳴らすトラックの集合、メトロノームの有無を持つ。鳴らすトラックは先読みのたびに[第3.9節](spec.md#section-3-9)の条件から求めて渡すので、再生の途中で変えられる。計画は開始時刻が区間に入るノートだけを拾うので、開始済みのノートは鳴らない。再生の長さはミュートによらず全トラックから求める。Voice IDはRun ID、Note ID、ノートの開始tick、ループの周から衝突なく決める。開始tickを含めるのは、発音中のノートを再生ヘッドの先へ動かしたときに、消えていく元のvoiceと移動先のvoiceを別のものとして予約するためである。同じ周波数の重複音も別voiceとする。
+**計画:** `AudioTimeRange` は半開区間 `[from,to)` と、再生開始直後の区間かどうかを持つ。`PlaybackOptions` は再生開始時の持続音を発音する方針と、鳴らすトラックの集合を持つ。メトロノームのクリックは別の計画(`metronomeVoices`)で、ランタイムが設定を見て使うかを決める。鳴らすトラックは先読みのたびに[第3.9節](spec.md#section-3-9)の条件から求めて渡すので、再生の途中で変えられる。計画は開始時刻が区間に入るノートだけを拾うので、開始済みのノートは鳴らない。再生の長さはミュートによらず全トラックから求める。Voice IDはRun ID、Note ID、ノートの開始tick、ループの周から衝突なく決める。開始tickを含めるのは、発音中のノートを再生ヘッドの先へ動かしたときに、消えていく元のvoiceと移動先のvoiceを別のものとして予約するためである。同じ周波数の重複音も別voiceとする。
 
 **先読み:** タイマーは先読みを起動する手段で、1回のcallbackを1拍と数えない。各voiceの開始・終了は音声側に予約する。初回区間では、開始ヘッドに重なっているノートを残りの時間だけ予約する。描画やGCでメインスレッドが止まっても、音声クロックと予約済みのvoiceは進み続ける。先読みを使い切った状態は異常ではなく、通知も停止もしない。停滞の間に開始時刻を過ぎたノートのうち、まだ終わっていないものは現在時刻から残りを鳴らし、終わったものは鳴らさない。
 
@@ -569,7 +571,10 @@ interface MidiInputPort {
   disconnect(): void;
 }
 declare function reduceStepInput(state: StepInputState, event: MidiInputEvent, context: StepInputContext): StepInputTransition;
+declare function stepInputCommitSize(state: StepInputState, event: MidiInputEvent): number | null;
 ```
+
+`stepInputCommitSize` は、そのイベントで和音を確定するときの確定するノートの数を返し、確定しないときは `null` を返す。ランタイムはこの数だけノートIDを用意してから `reduceStepInput` を呼ぶ。
 
 非対応と許可の拒否は `MidiDeviceError` の `code` で区別する。Web MIDIの非対応や拒否はファイル編集を妨げない。アプリ起動だけで接続許可を要求せず、デバイス入力の有効化から開始する。
 
