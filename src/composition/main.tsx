@@ -32,6 +32,7 @@ import {
   createDefaultKeymap,
   createDefaultMousePreferences,
   createDefaultClickLengthVariants,
+  createDefaultLayoutPreferences,
 } from './defaults';
 import './styles.css';
 
@@ -127,6 +128,7 @@ async function startApplication(): Promise<void> {
           defaultKeymap: createDefaultKeymap(),
           defaultMouse: createDefaultMousePreferences(),
           defaultClickLengths: createDefaultClickLengthVariants(),
+          defaultLayout: createDefaultLayoutPreferences(),
         }}
       />
     </StrictMode>,

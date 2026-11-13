@@ -83,21 +83,25 @@ export const EditorView = memo(function EditorView({
         width="100%"
         height="100%"
       />
-      <g clipPath="url(#tonnetz-clip)">
-        <TonnetzRegion
-          data={scene.tonnetz}
-          pitchRows={scene.pitchRows}
-          pitchBands={scene.pitchBands}
-          area={layout.tonnetz}
-        />
-      </g>
-      <g clipPath="url(#keyboard-clip)">
-        <KeyboardRegion
-          data={scene.keyboard}
-          pitchBands={scene.pitchBands}
-          area={layout.keyboard}
-        />
-      </g>
+      {layout.tonnetz.width > 0 && (
+        <g clipPath="url(#tonnetz-clip)">
+          <TonnetzRegion
+            data={scene.tonnetz}
+            pitchRows={scene.pitchRows}
+            pitchBands={scene.pitchBands}
+            area={layout.tonnetz}
+          />
+        </g>
+      )}
+      {layout.keyboard.width > 0 && (
+        <g clipPath="url(#keyboard-clip)">
+          <KeyboardRegion
+            data={scene.keyboard}
+            pitchBands={scene.pitchBands}
+            area={layout.keyboard}
+          />
+        </g>
+      )}
       <g clipPath="url(#roll-clip)">
         <PianoRollRegion
           data={scene.roll}

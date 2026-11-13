@@ -1,0 +1,502 @@
+import { expect, test } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
+import { centerY } from './layout-geometry';
+
+type SavedLayout = Readonly<{
+  trackPanelWidthPx?: number;
+  tonnetzWidthPx?: number;
+  keyboardWidthPx?: number;
+  tonnetzVisible?: boolean;
+  keyboardVisible?: boolean;
+}>;
+
+async function readSettings(page: Page): Promise<string | null> {
+  return page.evaluate(() => localStorage.getItem('tonnetz-roll.settings'));
+}
+
+async function readLayout(page: Page): Promise<SavedLayout | null> {
+  const settings = await readSettings(page);
+  if (settings === null) return null;
+  return (
+    (JSON.parse(settings) as Readonly<{ layout?: SavedLayout }>).layout ?? null
+  );
+}
+
+function splitter(page: Page, area: 'trackPanel' | 'tonnetz' | 'keyboard') {
+  return page.getByTestId(`layout-splitter-${area}`);
+}
+
+async function bounds(locator: Locator) {
+  const rect = await locator.boundingBox();
+  if (rect === null) throw new Error('対象要素の座標を取得できません。');
+  return rect;
+}
+
+async function rollAreaWidth(page: Page): Promise<number> {
+  const width = await page.locator('.piano-row').first().getAttribute('width');
+  if (width === null) throw new Error('ピアノロールの幅を取得できません。');
+  return Number(width);
+}
+
+async function rollAreaLeft(page: Page): Promise<number> {
+  const left = await page.locator('.piano-row').first().getAttribute('x');
+  if (left === null) throw new Error('ピアノロールの左端を取得できません。');
+  return Number(left);
+}
+
+async function clickAtCenter(page: Page, locator: Locator): Promise<void> {
+  const rect = await bounds(locator);
+  await page.mouse.click(rect.x + rect.width / 2, rect.y + rect.height / 2);
+}
+
+async function dragBy(page: Page, locator: Locator, dx: number): Promise<void> {
+  const rect = await bounds(locator);
+  const x = rect.x + rect.width / 2;
+  const y = rect.y + rect.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + dx, y, { steps: 5 });
+  await page.mouse.up();
+}
+
+async function openLayoutMenu(page: Page): Promise<Locator> {
+  const menu = page
+    .locator('.toolbar-menu')
+    .filter({ has: page.locator('summary', { hasText: /^表示$/ }) });
+  await menu.locator('summary').click();
+  return menu;
+}
+
+async function ready(page: Page, width = 1280, height = 720): Promise<void> {
+  await page.setViewportSize({ width, height });
+  await page.goto('/');
+  await expect(page.locator('.editor-svg')).toBeVisible();
+}
+
+test('Tonnetz splitter previews, preserves row alignment, and saves its width', async ({
+  page,
+}) => {
+  await ready(page);
+  const tonnetzSplitter = splitter(page, 'tonnetz');
+  const keyboardSplitter = splitter(page, 'keyboard');
+  const keyboardX = (await bounds(keyboardSplitter)).x;
+  const rollWidth = await rollAreaWidth(page);
+
+  await tonnetzSplitter.hover();
+  await page.screenshot({ path: 'test-results/area-resize-1280-boundary.png' });
+  await dragBy(page, tonnetzSplitter, 60);
+
+  await expect(tonnetzSplitter).toHaveAttribute('aria-valuenow', '500');
+  await expect(keyboardSplitter).toHaveAttribute('aria-valuenow', '96');
+  await expect
+    .poll(async () => (await bounds(keyboardSplitter)).x)
+    .toBeCloseTo(keyboardX + 60, 1);
+  await expect.poll(() => rollAreaWidth(page)).toBe(rollWidth - 60);
+
+  for (const midi of [60, 64, 67]) {
+    const node = page
+      .locator(
+        `[data-testid="tonnetz-area"] .tonnetz-node-base[data-midi="${midi}"]`,
+      )
+      .first();
+    const key = page.locator(
+      `[data-testid="keyboard-area"] .keyboard-key-center[data-midi="${midi}"]`,
+    );
+    const row = page.locator(
+      `[data-testid="piano-roll-area"] .piano-row[data-midi="${midi}"]`,
+    );
+    const centers = await Promise.all([
+      centerY(node),
+      centerY(key),
+      centerY(row),
+    ]);
+    expect(Math.max(...centers) - Math.min(...centers)).toBeLessThanOrEqual(1);
+  }
+
+  await expect
+    .poll(async () => (await readLayout(page))?.tonnetzWidthPx)
+    .toBe(500);
+  await page.reload();
+  await expect(splitter(page, 'tonnetz')).toHaveAttribute(
+    'aria-valuenow',
+    '500',
+  );
+});
+
+test('Escape and window blur cancel a layout preview without saving it', async ({
+  page,
+}) => {
+  await ready(page);
+  const savedBefore = await readSettings(page);
+  const boundary = splitter(page, 'tonnetz');
+  let rect = await bounds(boundary);
+  let x = rect.x + rect.width / 2;
+  let y = rect.y + rect.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + 80, y, { steps: 4 });
+  await expect(boundary).toHaveAttribute('aria-valuenow', '520');
+  await page.keyboard.press('Escape');
+  await page.mouse.move(x + 120, y, { steps: 2 });
+  await page.mouse.up();
+  await expect(boundary).toHaveAttribute('aria-valuenow', '440');
+  await expect.poll(() => readSettings(page)).toBe(savedBefore);
+
+  rect = await bounds(boundary);
+  x = rect.x + rect.width / 2;
+  y = rect.y + rect.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + 80, y, { steps: 4 });
+  await expect(boundary).toHaveAttribute('aria-valuenow', '520');
+  await page.evaluate(() => window.dispatchEvent(new Event('blur')));
+  await page.mouse.move(x + 120, y, { steps: 2 });
+  await page.mouse.up();
+  await expect(boundary).toHaveAttribute('aria-valuenow', '440');
+  await expect.poll(() => readSettings(page)).toBe(savedBefore);
+});
+
+test('keyboard boundary input does not create notes in the piano roll', async ({
+  page,
+}) => {
+  await ready(page);
+  const keyboardBoundary = splitter(page, 'keyboard');
+  const noteCount = await page.locator('.piano-note[data-note-id]').count();
+  await dragBy(page, keyboardBoundary, 100);
+  await expect(keyboardBoundary).toHaveAttribute('aria-valuenow', '196');
+  await expect(page.locator('.piano-note[data-note-id]')).toHaveCount(
+    noteCount,
+  );
+});
+
+test('keyboard boundary stops at the minimum piano-roll width', async ({
+  page,
+}) => {
+  await ready(page);
+  const tonnetzWidth = await splitter(page, 'tonnetz').getAttribute(
+    'aria-valuenow',
+  );
+  await dragBy(page, splitter(page, 'keyboard'), 2000);
+  await expect.poll(() => rollAreaWidth(page)).toBe(160);
+  await expect(splitter(page, 'tonnetz')).toHaveAttribute(
+    'aria-valuenow',
+    tonnetzWidth ?? '',
+  );
+});
+
+test('splitter keyboard steps save widths and do not move a selected note', async ({
+  page,
+}) => {
+  await ready(page);
+  const boundary = splitter(page, 'keyboard');
+  await expect(boundary).toHaveAttribute('tabindex', '0');
+  const savedBeforeClick = await readSettings(page);
+  await boundary.click();
+  await expect(boundary).toBeFocused();
+  await expect(boundary).toHaveAttribute('aria-valuenow', '96');
+  await expect.poll(() => readSettings(page)).toBe(savedBeforeClick);
+
+  await clickAtCenter(
+    page,
+    page
+      .getByTestId('keyboard-area')
+      .locator('.keyboard-key-shape[data-midi="60"]'),
+  );
+  const note = page.locator('.piano-note[data-midi="60"]');
+  await expect(note).toHaveAttribute('data-selected', 'true');
+  const shape = note.locator('.piano-note-shape');
+  const initialX = await shape.getAttribute('x');
+  if (initialX === null) throw new Error('ノートの位置を取得できません。');
+  const initialRollOffset = Number(initialX) - (await rollAreaLeft(page));
+  await boundary.focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(boundary).toHaveAttribute('aria-valuenow', '112');
+  await expect
+    .poll(async () => (await readLayout(page))?.keyboardWidthPx)
+    .toBe(112);
+  await page.keyboard.press('ArrowLeft');
+  await expect(boundary).toHaveAttribute('aria-valuenow', '96');
+  await expect
+    .poll(async () => (await readLayout(page))?.keyboardWidthPx)
+    .toBe(96);
+  await page.keyboard.press('ArrowLeft');
+  await expect(boundary).toHaveAttribute('aria-valuenow', '80');
+  await expect
+    .poll(async () => (await readLayout(page))?.keyboardWidthPx)
+    .toBe(80);
+  const resizedX = Number(await shape.getAttribute('x'));
+  expect(resizedX - (await rollAreaLeft(page))).toBe(initialRollOffset);
+});
+
+test('track panel boundary resizes, disappears when collapsed, and restores its width', async ({
+  page,
+}) => {
+  await ready(page);
+  const boundary = splitter(page, 'trackPanel');
+  const svgWidth = (await bounds(page.locator('.editor-svg'))).width;
+  await dragBy(page, boundary, 40);
+  await expect(boundary).toHaveAttribute('aria-valuenow', '240');
+  await expect
+    .poll(async () => (await bounds(page.locator('.editor-svg'))).width)
+    .toBeCloseTo(svgWidth - 40, 1);
+  await expect
+    .poll(async () => (await readLayout(page))?.trackPanelWidthPx)
+    .toBe(240);
+
+  await page.getByRole('button', { name: 'トラック一覧を畳む' }).click();
+  await expect(boundary).toHaveCount(0);
+  await page.getByRole('button', { name: 'トラック一覧を広げる' }).click();
+  await expect(splitter(page, 'trackPanel')).toHaveAttribute(
+    'aria-valuenow',
+    '240',
+  );
+});
+
+test('visibility menu removes regions and boundaries while retaining widths', async ({
+  page,
+}) => {
+  await ready(page);
+  const menu = await openLayoutMenu(page);
+  const rollWidth = await rollAreaWidth(page);
+  const hideTonnetz = menu.getByRole('button', { name: 'トネッツ図' });
+  await hideTonnetz.click();
+  await expect(hideTonnetz).toHaveAttribute('aria-pressed', 'false');
+  await expect(menu).toHaveAttribute('open', '');
+  await expect(page.getByTestId('tonnetz-area')).toHaveCount(0);
+  await expect(splitter(page, 'tonnetz')).toHaveCount(0);
+  await expect.poll(() => rollAreaWidth(page)).toBe(rollWidth + 440);
+  const svg = await bounds(page.locator('.editor-svg'));
+  const keyboardKey = await bounds(
+    page.getByTestId('keyboard-area').locator('.keyboard-key-center').first(),
+  );
+  expect(keyboardKey.x).toBeCloseTo(svg.x, 1);
+  await page.screenshot({
+    path: 'test-results/area-resize-tonnetz-hidden.png',
+  });
+  await expect
+    .poll(async () => (await readLayout(page))?.tonnetzVisible)
+    .toBe(false);
+
+  await hideTonnetz.click();
+  await expect(page.getByTestId('tonnetz-area')).toBeVisible();
+  await dragBy(page, splitter(page, 'tonnetz'), -40);
+  await expect(splitter(page, 'tonnetz')).toHaveAttribute(
+    'aria-valuenow',
+    '400',
+  );
+  await hideTonnetz.click();
+  await expect(page.getByTestId('tonnetz-area')).toHaveCount(0);
+  await hideTonnetz.click();
+  await expect(splitter(page, 'tonnetz')).toHaveAttribute(
+    'aria-valuenow',
+    '400',
+  );
+  await hideTonnetz.click();
+  await expect(page.getByTestId('tonnetz-area')).toHaveCount(0);
+
+  await clickAtCenter(
+    page,
+    page
+      .getByTestId('keyboard-area')
+      .locator('.keyboard-key-shape[data-midi="64"]'),
+  );
+  await expect(page.locator('.piano-note[data-midi="64"]')).toHaveCount(1);
+  await page.keyboard.press('Control+z');
+  await expect(page.locator('.piano-note[data-note-id]')).toHaveCount(0);
+
+  const hideKeyboard = menu.getByRole('button', { name: '鍵盤' });
+  await hideKeyboard.click();
+  await expect(page.getByTestId('keyboard-area')).toHaveCount(0);
+  await expect(splitter(page, 'keyboard')).toHaveCount(0);
+  await expect(splitter(page, 'trackPanel')).toHaveCount(1);
+  expect(await rollAreaLeft(page)).toBe(0);
+  await expect
+    .poll(async () => (await readLayout(page))?.keyboardVisible)
+    .toBe(false);
+  await page.reload();
+  await expect(page.getByTestId('tonnetz-area')).toHaveCount(0);
+  await expect(page.getByTestId('keyboard-area')).toHaveCount(0);
+  await expect(splitter(page, 'trackPanel')).toHaveCount(1);
+});
+
+test('restore widths resets only widths and persists the defaults', async ({
+  page,
+}) => {
+  await ready(page);
+  await dragBy(page, splitter(page, 'trackPanel'), 40);
+  await dragBy(page, splitter(page, 'tonnetz'), 60);
+  await dragBy(page, splitter(page, 'keyboard'), 16);
+  const menu = await openLayoutMenu(page);
+  await menu.getByRole('button', { name: 'トネッツ図' }).click();
+  await expect(page.getByTestId('tonnetz-area')).toHaveCount(0);
+  await menu.getByRole('button', { name: '領域の幅を既定に戻す' }).click();
+  await expect(menu).not.toHaveAttribute('open', '');
+  await expect(splitter(page, 'trackPanel')).toHaveAttribute(
+    'aria-valuenow',
+    '200',
+  );
+  await expect(splitter(page, 'keyboard')).toHaveAttribute(
+    'aria-valuenow',
+    '96',
+  );
+  await expect
+    .poll(async () => readLayout(page))
+    .toMatchObject({
+      trackPanelWidthPx: 200,
+      tonnetzWidthPx: 440,
+      keyboardWidthPx: 96,
+      tonnetzVisible: false,
+      keyboardVisible: true,
+    });
+});
+
+test('700 pixel window shrinks display widths first and keeps the saved widths', async ({
+  page,
+}) => {
+  await ready(page, 700, 600);
+  const savedBeforeResize = await readSettings(page);
+  await expect(splitter(page, 'trackPanel')).toHaveAttribute(
+    'aria-valuenow',
+    '200',
+  );
+  await expect(splitter(page, 'tonnetz')).toHaveAttribute(
+    'aria-valuenow',
+    '280',
+  );
+  await expect(splitter(page, 'keyboard')).toHaveAttribute(
+    'aria-valuenow',
+    '48',
+  );
+  await expect.poll(() => rollAreaWidth(page)).toBe(160);
+  await expect
+    .poll(() => page.evaluate(() => document.documentElement.scrollWidth))
+    .toBeLessThanOrEqual(700);
+  await expect
+    .poll(() =>
+      page
+        .locator('.editor-workspace')
+        .evaluate((element) => element.scrollWidth - element.clientWidth),
+    )
+    .toBe(0);
+  await page.screenshot({ path: 'test-results/area-resize-700.png' });
+  await expect.poll(() => readSettings(page)).toBe(savedBeforeResize);
+
+  const tonnetzBoundary = splitter(page, 'tonnetz');
+  await dragBy(page, tonnetzBoundary, 50);
+  await expect(tonnetzBoundary).toHaveAttribute('aria-valuenow', '280');
+  const beforeDragX = (await bounds(tonnetzBoundary)).x;
+  await dragBy(page, tonnetzBoundary, -40);
+  await expect(tonnetzBoundary).toHaveAttribute('aria-valuenow', '240');
+  await expect(splitter(page, 'keyboard')).toHaveAttribute(
+    'aria-valuenow',
+    '88',
+  );
+  await expect
+    .poll(async () => (await bounds(tonnetzBoundary)).x)
+    .toBeCloseTo(beforeDragX - 40, 1);
+  await expect
+    .poll(async () => (await readLayout(page))?.tonnetzWidthPx)
+    .toBe(240);
+
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await expect(splitter(page, 'tonnetz')).toHaveAttribute(
+    'aria-valuenow',
+    '240',
+  );
+  await expect(splitter(page, 'keyboard')).toHaveAttribute(
+    'aria-valuenow',
+    '96',
+  );
+});
+
+test('400 pixel window scrolls the workspace to reveal the piano-roll end', async ({
+  page,
+}) => {
+  await ready(page, 400, 600);
+  const savedBeforeResize = await readSettings(page);
+  await expect(splitter(page, 'trackPanel')).toHaveAttribute(
+    'aria-valuenow',
+    '160',
+  );
+  await expect(splitter(page, 'tonnetz')).toHaveAttribute(
+    'aria-valuenow',
+    '120',
+  );
+  await expect(splitter(page, 'keyboard')).toHaveAttribute(
+    'aria-valuenow',
+    '48',
+  );
+  expect(await rollAreaWidth(page)).toBe(160);
+  await expect
+    .poll(() => page.evaluate(() => document.documentElement.scrollWidth))
+    .toBeLessThanOrEqual(400);
+  const workspace = page.locator('.editor-workspace');
+  await expect
+    .poll(() =>
+      workspace.evaluate(
+        (element) => element.scrollWidth > element.clientWidth,
+      ),
+    )
+    .toBe(true);
+  await expect.poll(() => readSettings(page)).toBe(savedBeforeResize);
+  await page.screenshot({ path: 'test-results/area-resize-400.png' });
+  await workspace.evaluate((element) => {
+    element.scrollLeft = element.scrollWidth;
+  });
+  const roll = await bounds(page.getByTestId('piano-roll-area'));
+  const rightEdge = await workspace.evaluate(
+    (element) => element.getBoundingClientRect().right,
+  );
+  expect(roll.x + roll.width).toBeLessThanOrEqual(rightEdge + 1);
+
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await expect(splitter(page, 'trackPanel')).toHaveAttribute(
+    'aria-valuenow',
+    '200',
+  );
+  await expect(splitter(page, 'tonnetz')).toHaveAttribute(
+    'aria-valuenow',
+    '440',
+  );
+  await expect(splitter(page, 'keyboard')).toHaveAttribute(
+    'aria-valuenow',
+    '96',
+  );
+  await expect
+    .poll(() =>
+      workspace.evaluate(
+        (element) => element.scrollWidth - element.clientWidth,
+      ),
+    )
+    .toBe(0);
+});
+
+test('tonnetz width changes keep ruler timing and roll input aligned to a bar', async ({
+  page,
+}) => {
+  await ready(page);
+  const rollLeft = await rollAreaLeft(page);
+  const secondBar = Number(
+    await page.locator('.time-axis-bar').nth(1).getAttribute('x1'),
+  );
+  const initialDistance = secondBar - rollLeft;
+  await dragBy(page, splitter(page, 'tonnetz'), 20);
+  await expect(splitter(page, 'tonnetz')).toHaveAttribute(
+    'aria-valuenow',
+    '460',
+  );
+  const resizedRollLeft = await rollAreaLeft(page);
+  const resizedSecondBar = Number(
+    await page.locator('.time-axis-bar').nth(1).getAttribute('x1'),
+  );
+  expect(resizedSecondBar - resizedRollLeft).toBeCloseTo(initialDistance, 5);
+
+  const row = await bounds(page.locator('.piano-row[data-midi="48"]'));
+  const svg = await bounds(page.locator('.editor-svg'));
+  await page.mouse.click(svg.x + resizedSecondBar + 1, row.y + row.height / 2);
+  const noteShape = page.locator(
+    '.piano-note[data-midi="48"] .piano-note-shape',
+  );
+  await expect(noteShape).toHaveCount(1);
+  await expect(noteShape).toHaveAttribute('x', String(resizedSecondBar));
+});

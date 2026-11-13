@@ -14,9 +14,9 @@ export function FileMenu({ snapshot, onIntent }: FileMenuProps) {
   };
 
   return (
-    <details className="file-menu" ref={fileMenu}>
+    <details className="toolbar-menu" ref={fileMenu}>
       <summary>ファイル</summary>
-      <div className="file-menu-items">
+      <div className="toolbar-menu-items">
         <button
           type="button"
           onClick={() => runFileIntent({ type: 'new-project' })}

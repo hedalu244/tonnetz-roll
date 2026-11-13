@@ -10,6 +10,7 @@ import type {
   AppearanceProfiles,
   Keymap,
   MousePreferences,
+  LayoutPreferences,
   PitchClassPreset,
   PitchClassPresetParams,
   PointerClickLengthVariants,
@@ -17,8 +18,10 @@ import type {
   ViewConfig,
 } from '../application/config';
 import { pointerBindingKeys as getPointerBindingKeys } from '../application/config';
+import { editorMinimumWidth } from '../application/editor';
 import { EditorView } from './EditorView';
 import { TrackPanel } from './TrackPanel';
+import { LayoutSplitter } from './LayoutSplitter';
 import { ScrollBar } from './ScrollBar';
 import { useElementSize } from './useElementSize';
 import { useShortcuts } from './useShortcuts';
@@ -27,6 +30,7 @@ import type { AppearanceUiRanges } from './AppearanceDialog';
 import { themeToCssVariables } from './theme';
 import { OperationSettingsDialog } from './OperationSettingsDialog';
 import { FileMenu } from './toolbar/FileMenu';
+import { LayoutMenu } from './toolbar/LayoutMenu';
 import { MidiInputControl } from './toolbar/MidiInputControl';
 import { TransportControls } from './toolbar/TransportControls';
 import { TimeMapControls } from './toolbar/TimeMapControls';
@@ -47,6 +51,7 @@ export type AppSettings = Readonly<{
   defaultKeymap: Keymap;
   defaultMouse: MousePreferences;
   defaultClickLengths: PointerClickLengthVariants;
+  defaultLayout: LayoutPreferences;
 }>;
 
 export type AppProps = Readonly<{
@@ -73,6 +78,15 @@ export function App({ controller, settings }: AppProps) {
         snapshot.mouse.gestureModifiers,
       ),
     [snapshot.mouse.bindings, snapshot.mouse.gestureModifiers],
+  );
+  const growLimitPx = Math.max(
+    0,
+    snapshot.scene.geometry.layout.roll.width -
+      settings.viewConfig.rollMinWidthPx,
+  );
+  const frameMinimumWidth = editorMinimumWidth(
+    settings.viewConfig,
+    snapshot.layout,
   );
 
   useLayoutEffect(() => {
@@ -144,6 +158,11 @@ export function App({ controller, settings }: AppProps) {
           >
             操作設定
           </button>
+          <LayoutMenu
+            snapshot={snapshot}
+            defaultLayout={settings.defaultLayout}
+            onIntent={onIntent}
+          />
           <FileMenu snapshot={snapshot} onIntent={onIntent} />
           <MidiInputControl snapshot={snapshot} onIntent={onIntent} />
           <TransportControls snapshot={snapshot} onIntent={onIntent} />
@@ -194,14 +213,22 @@ export function App({ controller, settings }: AppProps) {
           trackDrag={snapshot.trackDrag}
           renamingTrackId={snapshot.renamingTrackId}
           width={snapshot.layout.trackPanelWidthPx}
+          minWidth={settings.viewConfig.trackPanelMinWidthPx}
           collapsedWidth={settings.viewConfig.trackPanelCollapsedWidthPx}
+          growLimitPx={growLimitPx}
+          keyboardStepPx={settings.viewConfig.layoutKeyboardStepPx}
+          gestureActive={snapshot.gestureActive}
           colorPickerRanges={settings.appearanceUiRanges}
           pasteToSourceTrack={snapshot.editor.session.pasteToSourceTrack}
           getPointerKeys={getPointerKeys}
           onPointerInputUsed={discardDeferredShortcuts}
           onIntent={onIntent}
         />
-        <div className="editor-frame" ref={ref}>
+        <div
+          className="editor-frame"
+          ref={ref}
+          style={{ minWidth: frameMinimumWidth }}
+        >
           <EditorView
             scene={snapshot.scene}
             contextMenu={snapshot.contextMenu}
@@ -213,6 +240,36 @@ export function App({ controller, settings }: AppProps) {
             selectionCount={snapshot.editor.session.selection.length}
             canPaste={snapshot.canPaste}
           />
+          {snapshot.layout.tonnetzVisible && (
+            <LayoutSplitter
+              area="tonnetz"
+              left={
+                snapshot.scene.geometry.layout.tonnetz.x +
+                snapshot.scene.geometry.layout.tonnetz.width
+              }
+              displayWidth={snapshot.scene.geometry.layout.tonnetz.width}
+              minWidth={settings.viewConfig.tonnetzMinWidthPx}
+              growLimitPx={growLimitPx}
+              keyboardStepPx={settings.viewConfig.layoutKeyboardStepPx}
+              gestureActive={snapshot.gestureActive}
+              onIntent={onIntent}
+            />
+          )}
+          {snapshot.layout.keyboardVisible && (
+            <LayoutSplitter
+              area="keyboard"
+              left={
+                snapshot.scene.geometry.layout.keyboard.x +
+                snapshot.scene.geometry.layout.keyboard.width
+              }
+              displayWidth={snapshot.scene.geometry.layout.keyboard.width}
+              minWidth={settings.viewConfig.keyboardMinWidthPx}
+              growLimitPx={growLimitPx}
+              keyboardStepPx={settings.viewConfig.layoutKeyboardStepPx}
+              gestureActive={snapshot.gestureActive}
+              onIntent={onIntent}
+            />
+          )}
           {snapshot.scene.scroll !== null && (
             <>
               <ScrollBar

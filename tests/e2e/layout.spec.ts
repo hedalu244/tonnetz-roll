@@ -1,13 +1,5 @@
 import { expect, test } from '@playwright/test';
-import type { Locator } from '@playwright/test';
-
-async function centerY(locator: Locator) {
-  const rect = await locator.evaluate((element) => {
-    const bounds = element.getBoundingClientRect();
-    return { y: bounds.y, height: bounds.height };
-  });
-  return rect.y + rect.height / 2;
-}
+import { centerY } from './layout-geometry';
 
 test('three pitch regions share rows and resize without page scrolling', async ({
   page,

@@ -12,16 +12,22 @@ import type {
   TrackPointerContext,
 } from '../application/interaction';
 import type { ColorPickerRanges } from './ColorField.types';
+import { LayoutSplitter } from './LayoutSplitter';
 import { pointerModifiersFromEvent } from './pointerModifiers';
 import { pointerButtonFromDom } from './pointerButtons';
 import { TrackRow } from './TrackRow';
+import { useElementSize } from './useElementSize';
 
 export type TrackPanelProps = Readonly<{
   rows: readonly TrackRowDto[];
   trackDrag: Readonly<{ trackId: TrackRowDto['id']; toIndex: number }> | null;
   renamingTrackId: TrackRowDto['id'] | null;
   width: number;
+  minWidth: number;
   collapsedWidth: number;
+  growLimitPx: number;
+  keyboardStepPx: number;
+  gestureActive: boolean;
   colorPickerRanges: ColorPickerRanges;
   pasteToSourceTrack: boolean;
   getPointerKeys: () => readonly string[];
@@ -34,7 +40,11 @@ export function TrackPanel({
   trackDrag,
   renamingTrackId,
   width,
+  minWidth,
   collapsedWidth,
+  growLimitPx,
+  keyboardStepPx,
+  gestureActive,
   colorPickerRanges,
   pasteToSourceTrack,
   getPointerKeys,
@@ -42,6 +52,7 @@ export function TrackPanel({
   onIntent,
 }: TrackPanelProps) {
   const [collapsed, setCollapsed] = useState(false);
+  const { ref: panelRef, size } = useElementSize<HTMLElement>();
   const rowsElement = useRef<HTMLDivElement | null>(null);
   const ownerPointer = useRef<Readonly<{
     pointerId: number;
@@ -243,11 +254,27 @@ export function TrackPanel({
 
   return (
     <aside
+      ref={panelRef}
       className={`track-panel${collapsed ? ' track-panel--collapsed' : ''}`}
-      style={{ width: collapsed ? collapsedWidth : width }}
+      style={{
+        width: collapsed ? collapsedWidth : width,
+        minWidth: collapsed ? collapsedWidth : minWidth,
+      }}
       aria-label="トラック一覧"
       onWheel={onPointerInputUsed}
     >
+      {!collapsed && (
+        <LayoutSplitter
+          area="trackPanel"
+          left={null}
+          displayWidth={size.width || width}
+          minWidth={minWidth}
+          growLimitPx={growLimitPx}
+          keyboardStepPx={keyboardStepPx}
+          gestureActive={gestureActive}
+          onIntent={onIntent}
+        />
+      )}
       <header className="track-panel-header">
         <div className="track-panel-header-main">
           {!collapsed && <h2>トラック</h2>}

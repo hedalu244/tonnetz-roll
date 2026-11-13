@@ -475,7 +475,7 @@ test('keeps a note drag active while the pointer passes the roll edge', async ({
   const scrollbarBounds = await scrollbar.boundingBox();
   if (scrollbarBounds === null)
     throw new Error('時間スクロールバーの座標を取得できません。');
-  await page.mouse.click(scrollbarBounds.x + 1, scrollbarBounds.y + 1);
+  await page.mouse.click(scrollbarBounds.x + 8, scrollbarBounds.y + 1);
   await expect
     .poll(async () => Number(await scrollbar.getAttribute('aria-valuenow')))
     .toBe(0);
