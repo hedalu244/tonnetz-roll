@@ -15,10 +15,12 @@ import type {
 } from '../core/model';
 import type { MidiPitchReference } from '../core/pitch';
 
-export type ConfigStorageError = Readonly<{
+export type StorageError = Readonly<{
   code: 'StorageUnavailable' | 'ReadFailed' | 'WriteFailed';
   message: string;
 }>;
+
+export type ConfigStorageError = StorageError;
 
 export interface ConfigStoragePort {
   read(): Promise<Result<unknown, ConfigStorageError>>;
@@ -27,10 +29,7 @@ export interface ConfigStoragePort {
 
 export type AutosaveRecord = Readonly<{ fileName: string; text: string }>;
 
-export type AutosaveError = Readonly<{
-  code: 'StorageUnavailable' | 'ReadFailed' | 'WriteFailed';
-  message: string;
-}>;
+export type AutosaveError = StorageError;
 
 export interface AutosavePort {
   read(): Promise<Result<AutosaveRecord | null, AutosaveError>>;

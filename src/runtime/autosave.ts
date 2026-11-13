@@ -1,7 +1,7 @@
 import type { TrackId, Project } from '../core/model';
 import type { TrackView } from '../application/editor';
-import { inspectPitchSpace } from '../core/pitch';
 import type { EditorContext } from './context';
+import { validateEditableProject } from './project-compatibility';
 
 export function createAutosave(context: EditorContext) {
   let timerCleanup: (() => void) | null = null;
@@ -160,13 +160,9 @@ export function createAutosave(context: EditorContext) {
       context.addNotice(decoded.error.message);
       return;
     }
-    const capabilities = inspectPitchSpace(decoded.value.project.space);
-    if (!capabilities.ok || !capabilities.value.supportsStandardKeyboard) {
-      context.addNotice(
-        capabilities.ok
-          ? 'この音律は現在のキーボード表示に対応していません。'
-          : capabilities.error.message,
-      );
+    const compatibility = validateEditableProject(decoded.value.project);
+    if (!compatibility.ok) {
+      context.addNotice(compatibility.error.message);
       return;
     }
     const projectBeforeRestore = context.editor.project;

@@ -2,9 +2,14 @@ import { createEditorState, clampViewport } from '../application/editor';
 import type { TrackView } from '../application/editor';
 import type { AppSnapshot } from '../application/interaction';
 import { err, isPercussionTrack, ok } from '../core/model';
-import type { Project, Result, Tick, TrackId } from '../core/model';
+import type {
+  Project,
+  RepresentativeProjection,
+  Result,
+  Tick,
+  TrackId,
+} from '../core/model';
 import { representativeProjection } from '../core/geometry';
-import { inspectPitchSpace } from '../core/pitch';
 import type {
   FileError,
   OpenedFile,
@@ -15,12 +20,13 @@ import type {
   SaveFile,
 } from '../ports';
 import type { EditorContext } from './context';
+import { validateEditableProject } from './project-compatibility';
 
-export function projectTitleFromFileName(name: string): string {
+function projectTitleFromFileName(name: string): string {
   return name.replace(/\.tonnetz\.json$/i, '').replace(/\.json$/i, '') || name;
 }
 
-export function encodeProjectSaveFile(
+function encodeProjectSaveFile(
   project: Project,
   trackViews: Readonly<Record<TrackId, TrackView>>,
   fileTitle: string,
@@ -46,17 +52,19 @@ export function encodeProjectSaveFile(
   }
 }
 
+type OpenedFileRequest =
+  | Readonly<{ kind: 'project'; file: OpenedFile }>
+  | Readonly<{
+      kind: 'midi';
+      file: OpenedFile;
+      projection: RepresentativeProjection | null;
+    }>;
+
 type PendingReplacement =
-  'new' | 'open-project' | 'open-midi' | 'dropped-file' | null;
-type PendingDroppedFile = Readonly<{
-  kind: 'project' | 'midi';
-  file: OpenedFile;
-  projection: ReturnType<typeof representativeProjection> | null;
-}>;
-type OpenFileProjection = Readonly<{
-  operation: number;
-  value: ReturnType<typeof representativeProjection> | null;
-}>;
+  | null
+  | Readonly<{ kind: 'new' }>
+  | Readonly<{ kind: 'open'; fileKind: 'project' | 'midi' }>
+  | Readonly<{ kind: 'drop'; request: OpenedFileRequest }>;
 
 type ProjectFileDependencies = Readonly<{
   getSnapshot(): AppSnapshot;
@@ -79,8 +87,6 @@ export function createProjectFile(
 ) {
   let hasSaveTarget = false;
   let pendingReplacement: PendingReplacement = null;
-  let pendingDroppedFile: PendingDroppedFile | null = null;
-  let openFileProjection: OpenFileProjection | null = null;
   let loading = false;
   let fileOpenOperation = 0;
 
@@ -144,15 +150,34 @@ export function createProjectFile(
     deps.stopForReplacement();
   }
 
+  async function saveFile(
+    file: SaveFile,
+    target: 'current' | 'new' | 'export',
+    fallbackMessage: string,
+  ): Promise<Result<'saved' | 'cancelled', FileError>> {
+    try {
+      return await context.ports.files.save(file, target);
+    } catch {
+      return err(
+        Object.freeze({ code: 'WriteFailed', message: fallbackMessage }),
+      );
+    }
+  }
+
+  function fileOpenFailureMessage(kind: 'project' | 'midi'): string {
+    return kind === 'project'
+      ? 'プロジェクトファイルを読み込めませんでした。'
+      : 'MIDI ファイルを読み込めませんでした。';
+  }
+
   function startFileOpen(kind: 'project' | 'midi'): void {
     const operation = ++fileOpenOperation;
-    const tonnetz = deps.getSnapshot().scene.geometry.tonnetz;
-    openFileProjection = Object.freeze({
-      operation,
-      value: tonnetz === null ? null : representativeProjection(tonnetz),
-    });
+    let projection: RepresentativeProjection | null = null;
+    if (kind === 'midi') {
+      const tonnetz = deps.getSnapshot().scene.geometry.tonnetz;
+      projection = tonnetz === null ? null : representativeProjection(tonnetz);
+    }
     pendingReplacement = null;
-    pendingDroppedFile = null;
     stopForFileOpen();
 
     void (async () => {
@@ -164,7 +189,7 @@ export function createProjectFile(
           ok: false,
           error: {
             code: 'ReadFailed',
-            message: 'MIDI ファイルを読み込めませんでした。',
+            message: fileOpenFailureMessage(kind),
           },
         };
       }
@@ -180,123 +205,121 @@ export function createProjectFile(
         context.publishSnapshot();
         return;
       }
-      applyOpenedFile(kind, opened.value, operation);
+      const request: OpenedFileRequest =
+        kind === 'midi'
+          ? Object.freeze({ kind, file: opened.value, projection })
+          : Object.freeze({ kind, file: opened.value });
+      applyOpenedFile(request, operation);
     })();
   }
 
   function applyOpenedFile(
-    kind: 'project' | 'midi',
-    file: OpenedFile,
+    request: OpenedFileRequest,
     operation: number,
   ): void {
     if (context.disposed || operation !== fileOpenOperation) return;
     if (!loading) stopForFileOpen();
     pendingReplacement = null;
-    pendingDroppedFile = null;
-    const currentSnapshot = deps.getSnapshot();
-    const openedProjection =
-      openFileProjection?.operation === operation
-        ? openFileProjection.value
-        : currentSnapshot.scene.geometry.tonnetz === null
-          ? null
-          : representativeProjection(currentSnapshot.scene.geometry.tonnetz);
-    openFileProjection = null;
-    const projection = kind === 'midi' ? openedProjection : null;
-    if (kind === 'midi') {
-      if (projection === null) {
-        loading = false;
-        context.addNotice('現在の表示設定では音高の代表座標を求められません。');
-        context.publishSnapshot();
-        return;
-      }
-      let idPrefix: string;
-      try {
-        idPrefix = `midi-${context.ports.nextNoteId()}`;
-      } catch {
-        loading = false;
-        context.addNotice('MIDI 読み込み用の ID を作成できませんでした。');
-        context.publishSnapshot();
-        return;
-      }
+    if (request.kind === 'midi') applyOpenedMidiFile(request, operation);
+    else applyOpenedProjectFile(request.file, operation);
+  }
 
-      let decoded: ReturnType<MidiDecoder>;
-      try {
-        const title = file.name.replace(/\.(mid|midi)$/i, '') || file.name;
-        decoded = context.ports.decodeMidi(file.bytes, {
-          space: context.editor.project.space,
-          projection,
-          midiReference: context.initial.midiReference,
-          idPrefix,
-          title,
-        });
-      } catch {
-        decoded = {
-          ok: false,
-          error: {
-            code: 'InvalidFile',
-            message: 'MIDI ファイルを解析できませんでした。',
-          },
-        };
-      }
-      if (context.disposed || operation !== fileOpenOperation) return;
+  function applyOpenedMidiFile(
+    request: Extract<OpenedFileRequest, { kind: 'midi' }>,
+    operation: number,
+  ): void {
+    const { file, projection } = request;
+    if (projection === null) {
       loading = false;
-      if (!decoded.ok) {
-        context.addNotice(decoded.error.message);
-        context.publishSnapshot();
-        return;
-      }
-
-      const title = file.name.replace(/\.(mid|midi)$/i, '') || file.name;
-      replaceProject(
-        decoded.value.project,
-        Object.freeze({}),
-        title,
-        false,
-        '読み込んだ MIDI にトラックがありません。',
-      );
-      for (const diagnostic of decoded.value.diagnostics)
-        context.addNotice(diagnostic.message, diagnostic.severity);
-    } else {
-      let decoded: ReturnType<ProjectDecoder>;
-      try {
-        decoded = context.ports.decodeProject(
-          new TextDecoder().decode(file.bytes),
-        );
-      } catch {
-        decoded = {
-          ok: false,
-          error: {
-            code: 'InvalidJson',
-            message: 'プロジェクトの JSON を解析できませんでした。',
-          },
-        };
-      }
-      if (context.disposed || operation !== fileOpenOperation) return;
-      loading = false;
-      if (!decoded.ok) {
-        context.addNotice(decoded.error.message);
-        context.publishSnapshot();
-        return;
-      }
-      const capabilities = inspectPitchSpace(decoded.value.project.space);
-      if (!capabilities.ok || !capabilities.value.supportsStandardKeyboard) {
-        context.addNotice(
-          capabilities.ok
-            ? 'この音律は現在のキーボード表示に対応していません。'
-            : capabilities.error.message,
-        );
-        context.publishSnapshot();
-        return;
-      }
-      replaceProject(
-        decoded.value.project,
-        decoded.value.trackViews,
-        projectTitleFromFileName(file.name),
-        true,
-      );
-      for (const diagnostic of decoded.value.diagnostics)
-        context.addNotice(diagnostic.message, diagnostic.severity);
+      context.addNotice('現在の表示設定では音高の代表座標を求められません。');
+      context.publishSnapshot();
+      return;
     }
+    let idPrefix: string;
+    try {
+      idPrefix = `midi-${context.ports.nextNoteId()}`;
+    } catch {
+      loading = false;
+      context.addNotice('MIDI 読み込み用の ID を作成できませんでした。');
+      context.publishSnapshot();
+      return;
+    }
+
+    const title = file.name.replace(/\.(mid|midi)$/i, '') || file.name;
+    let decoded: ReturnType<MidiDecoder>;
+    try {
+      decoded = context.ports.decodeMidi(file.bytes, {
+        space: context.editor.project.space,
+        projection,
+        midiReference: context.initial.midiReference,
+        idPrefix,
+        title,
+      });
+    } catch {
+      decoded = {
+        ok: false,
+        error: {
+          code: 'InvalidFile',
+          message: 'MIDI ファイルを解析できませんでした。',
+        },
+      };
+    }
+    if (context.disposed || operation !== fileOpenOperation) return;
+    loading = false;
+    if (!decoded.ok) {
+      context.addNotice(decoded.error.message);
+      context.publishSnapshot();
+      return;
+    }
+
+    replaceProject(
+      decoded.value.project,
+      Object.freeze({}),
+      title,
+      false,
+      '読み込んだ MIDI にトラックがありません。',
+    );
+    for (const diagnostic of decoded.value.diagnostics)
+      context.addNotice(diagnostic.message, diagnostic.severity);
+    context.publishSnapshot();
+  }
+
+  function applyOpenedProjectFile(file: OpenedFile, operation: number): void {
+    let decoded: ReturnType<ProjectDecoder>;
+    try {
+      decoded = context.ports.decodeProject(
+        new TextDecoder().decode(file.bytes),
+      );
+    } catch {
+      decoded = {
+        ok: false,
+        error: {
+          code: 'InvalidJson',
+          message: 'プロジェクトの JSON を解析できませんでした。',
+        },
+      };
+    }
+    if (context.disposed || operation !== fileOpenOperation) return;
+    loading = false;
+    if (!decoded.ok) {
+      context.addNotice(decoded.error.message);
+      context.publishSnapshot();
+      return;
+    }
+    const compatibility = validateEditableProject(decoded.value.project);
+    if (!compatibility.ok) {
+      context.addNotice(compatibility.error.message);
+      context.publishSnapshot();
+      return;
+    }
+    replaceProject(
+      decoded.value.project,
+      decoded.value.trackViews,
+      projectTitleFromFileName(file.name),
+      true,
+    );
+    for (const diagnostic of decoded.value.diagnostics)
+      context.addNotice(diagnostic.message, diagnostic.severity);
     context.publishSnapshot();
   }
 
@@ -314,30 +337,43 @@ export function createProjectFile(
       return;
     }
     const file = Object.freeze({ name, bytes: new Uint8Array(bytes) });
-    const transform = deps.getSnapshot().scene.geometry.tonnetz;
-    const projection =
-      transform === null ? null : representativeProjection(transform);
+    let request: OpenedFileRequest;
+    if (kind === 'midi') {
+      const transform = deps.getSnapshot().scene.geometry.tonnetz;
+      request = Object.freeze({
+        kind,
+        file,
+        projection:
+          transform === null ? null : representativeProjection(transform),
+      });
+    } else {
+      request = Object.freeze({ kind, file });
+    }
     deps.cancelHeadScrub();
     if (deps.getSnapshot().dirty) {
       fileOpenOperation += 1;
       loading = false;
-      pendingReplacement = 'dropped-file';
-      pendingDroppedFile = Object.freeze({ kind, file, projection });
+      pendingReplacement = Object.freeze({ kind: 'drop', request });
       return;
     }
     const operation = ++fileOpenOperation;
-    openFileProjection = Object.freeze({ operation, value: projection });
-    applyOpenedFile(kind, file, operation);
+    applyOpenedFile(request, operation);
   }
 
-  function requestReplacement(action: Exclude<PendingReplacement, null>): void {
+  function requestReplacement(
+    action: 'new' | 'open-project' | 'open-midi',
+  ): void {
     deps.cancelHeadScrub();
-    pendingDroppedFile = null;
-    openFileProjection = null;
     if (deps.getSnapshot().dirty) {
       fileOpenOperation += 1;
       loading = false;
-      pendingReplacement = action;
+      pendingReplacement =
+        action === 'new'
+          ? Object.freeze({ kind: 'new' })
+          : Object.freeze({
+              kind: 'open',
+              fileKind: action === 'open-project' ? 'project' : 'midi',
+            });
       return;
     }
     if (action === 'new') {
@@ -352,27 +388,25 @@ export function createProjectFile(
   function confirmReplacement(): void {
     const replacement = pendingReplacement;
     pendingReplacement = null;
-    if (replacement === 'new') {
-      fileOpenOperation += 1;
-      const project = context.initial.createNewProject();
-      replaceProject(project, Object.freeze({}), project.title, false);
-    } else if (replacement === 'dropped-file' && pendingDroppedFile !== null) {
-      const droppedFile = pendingDroppedFile;
-      pendingDroppedFile = null;
-      const operation = ++fileOpenOperation;
-      openFileProjection = Object.freeze({
-        operation,
-        value: droppedFile.projection,
-      });
-      applyOpenedFile(droppedFile.kind, droppedFile.file, operation);
-    } else if (replacement !== null) {
-      startFileOpen(replacement === 'open-project' ? 'project' : 'midi');
+    if (replacement === null) return;
+    switch (replacement.kind) {
+      case 'new': {
+        fileOpenOperation += 1;
+        const project = context.initial.createNewProject();
+        replaceProject(project, Object.freeze({}), project.title, false);
+        break;
+      }
+      case 'open':
+        startFileOpen(replacement.fileKind);
+        break;
+      case 'drop':
+        applyOpenedFile(replacement.request, ++fileOpenOperation);
+        break;
     }
   }
 
   function cancelReplacement(): void {
     pendingReplacement = null;
-    pendingDroppedFile = null;
   }
 
   function requestProjectSave(target: 'current' | 'new'): void {
@@ -389,18 +423,11 @@ export function createProjectFile(
       return;
     }
     void (async () => {
-      let saved: Result<'saved' | 'cancelled', FileError>;
-      try {
-        saved = await context.ports.files.save(encoded.value, target);
-      } catch {
-        saved = {
-          ok: false,
-          error: {
-            code: 'WriteFailed',
-            message: 'プロジェクトを保存できませんでした。',
-          },
-        };
-      }
+      const saved = await saveFile(
+        encoded.value,
+        target,
+        'プロジェクトを保存できませんでした。',
+      );
       if (context.disposed) return;
       if (!saved.ok) {
         context.addNotice(saved.error.message);
@@ -444,25 +471,15 @@ export function createProjectFile(
     }
 
     void (async () => {
-      let saved: Result<'saved' | 'cancelled', FileError>;
-      try {
-        saved = await context.ports.files.save(
-          {
-            name: `${fileNameAtStart}.mid`,
-            mimeType: 'audio/midi',
-            bytes: encoded.value.bytes,
-          },
-          'export',
-        );
-      } catch {
-        saved = {
-          ok: false,
-          error: {
-            code: 'WriteFailed',
-            message: 'MIDI を書き出せませんでした。',
-          },
-        };
-      }
+      const saved = await saveFile(
+        {
+          name: `${fileNameAtStart}.mid`,
+          mimeType: 'audio/midi',
+          bytes: encoded.value.bytes,
+        },
+        'export',
+        'MIDI を書き出せませんでした。',
+      );
       if (context.disposed) return;
       if (!saved.ok) context.addNotice(saved.error.message);
       context.publishSnapshot();

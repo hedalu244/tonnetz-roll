@@ -41,6 +41,7 @@ class DeferredFilePort implements FilePort {
   readonly opens: Array<{
     kind: 'project' | 'midi';
     resolve: (result: Awaited<ReturnType<FilePort['open']>>) => void;
+    reject: () => void;
   }> = [];
   readonly saves: Array<{ file: SaveFile; target: SaveTarget }> = [];
   saveResult: Awaited<ReturnType<FilePort['save']>> = ok('saved');
@@ -50,9 +51,15 @@ class DeferredFilePort implements FilePort {
   > = [];
 
   open(kind: 'project' | 'midi') {
-    return new Promise<Awaited<ReturnType<FilePort['open']>>>((resolve) => {
-      this.opens.push({ kind, resolve });
-    });
+    return new Promise<Awaited<ReturnType<FilePort['open']>>>(
+      (resolve, reject) => {
+        this.opens.push({
+          kind,
+          resolve,
+          reject: () => reject(new Error('file open failed')),
+        });
+      },
+    );
   }
 
   save(file: SaveFile, target: SaveTarget) {
@@ -68,6 +75,10 @@ class DeferredFilePort implements FilePort {
     result: Awaited<ReturnType<FilePort['open']>>,
   ): void {
     this.opens[index]?.resolve(result);
+  }
+
+  rejectOpen(index: number): void {
+    this.opens[index]?.reject();
   }
 }
 
@@ -480,6 +491,21 @@ describe('C12 project file runtime', () => {
     expect(editor.getSnapshot().notices.at(-1)?.message).toContain(
       'キーボード表示',
     );
+    editor.dispose();
+  });
+
+  test('reports a project-specific notice when opening a project rejects', async () => {
+    const files = new DeferredFilePort();
+    const editor = createRuntime(files);
+
+    dispatchEditorIntent(editor, { type: 'open-project' });
+    files.rejectOpen(0);
+    await flush();
+
+    expect(editor.getSnapshot().notices.map(({ message }) => message)).toEqual([
+      'プロジェクトファイルを読み込めませんでした。',
+    ]);
+    expect(editor.getSnapshot().loading).toBe(false);
     editor.dispose();
   });
 
