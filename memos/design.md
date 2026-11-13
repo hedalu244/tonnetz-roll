@@ -194,6 +194,44 @@ memos/
 | `shortcut.ts` | ショートカットの解釈 |
 | `note-commands.ts`・`note-overlap.ts`・`step-input.ts` | ノートのコマンド、重なりの計画、ステップ入力 |
 
+runtimeは、1つの意図の経路を「振り分け」と「担当の部品」と「共有の状態の型」だけで追えるように分ける。部品は自分だけが使う状態(クリップボード、通知、追従、transport、置き換え待ち、ポインタの押下など)をクロージャに持ち、複数の部品が読み書きする値だけを共有の状態に置く。
+
+| ファイル | 持つもの |
+| --- | --- |
+| `runtime.ts` | `createEditor`。controllerの購読・dispatch・dispose |
+| `state.ts`・`context.ts` | 共有の可変状態(`EditorRuntimeState`)と初期値、部品へ渡す `EditorRuntimeContext` |
+| `modules.ts` | 部品の生成と配線、Sessionの更新(`updateSession`)、ジェスチャ中の判定 |
+| `intent-router.ts` | 意図とショートカットの振り分け。複数の部品をまたぐ意図(取消、窓の非表示など)は部品の関数を順に呼ぶだけ |
+| `snapshot.ts` | SceneとAppSnapshotの組み立て、変化点の状態、変更の判定(`RuntimeChangeCheckpoint`) |
+| `follow.ts`・`viewport-commands.ts`・`notices.ts` | 再生の追従の一時停止と再開、視点の操作(ズーム・スクロール・パン・resize)、通知 |
+| `settings.ts` | 設定の保存と、Sessionの設定を切り替える意図・ショートカット |
+| `head.ts`・`tracks.ts`・`note-commands.ts`・`clipboard.ts`・`time-map.ts` | 編集ヘッド、トラック、ノートのコマンド、クリップボードと貼り付けの確認、テンポ・拍子・調号の変化点 |
+| `playback.ts`・`audition.ts`・`step-input.ts` | 再生、試聴、外部MIDIのステップ入力 |
+| `project-file.ts`・`project-compatibility.ts`・`autosave.ts` | ファイルの読込・保存・置き換えの確認、編集できる音律の検査、自動保存と復元 |
+| `pointer*.ts`・`track-pointer.ts` | 編集面とトラック一覧のポインタ([第8.7節](#section-8-7)) |
+
+Sceneと編集面のUIは描画の領域ごとに分ける。1つの領域を直すときは、その領域の `application/scene` のファイルと `ui/editor` のファイルと、共有の型・座標のファイルを読めば足りる。フレーム間の参照の再利用は `scene.ts` の `createSceneBuilder` だけが持ち、領域のファイルは純粋な生成だけを持つ。
+
+| 領域 | `application/scene` | `ui/editor` |
+| --- | --- | --- |
+| 共有 | `types.ts`、`geometry.ts`(座標と領域の配置)、`scene-common.ts`(音高・ノート・尺度の導出)、`labels.ts`(音名・長さ・BPM・調の表記)、`glow.ts`(発光と半発光) | `PitchBands.tsx`(音高の帯) |
+| トネッツ図 | `tonnetz.ts` | `TonnetzRegion.tsx` |
+| 鍵盤と音高の行 | `pitch-layout.ts` | `KeyboardRegion.tsx` |
+| ピアノロール | `roll.ts`(グリッド・ノート・プレビュー) | `PianoRollRegion.tsx` |
+| ベロシティ | `velocity.ts` | `VelocityRegion.tsx` |
+| 時間軸 | `ruler.ts` | `TimeAxisRegion.tsx` |
+| 当たり判定 | `hit-test.ts`(領域ごとの判定とノートの端) | なし(`EditorView.tsx` がポインタ入力とメニューを統合する) |
+
+アプリの外枠(`ui/App.tsx`)は、購読と全体のeffect、レイアウト、ダイアログの開閉だけを持つ。ツールバーの部品(`ui/toolbar/` のファイルメニュー・MIDI入力・再生・テンポ/拍子/調・表示)と、通知(`Notices.tsx`)、確認ダイアログ(`ConfirmationDialogs.tsx`)、ファイルのドロップ(`useFileDrop.ts`)は、それぞれ自分の状態と処理を持ち、snapshotと意図の送り先だけを受け取る。compositionからUIへの静的な設定は1つの `AppSettings` で渡す。
+
+coreとadapterの大きなモジュールも、変更の単位で分ける。
+
+| 場所 | 分け方 |
+| --- | --- |
+| `core/model/validation/` | Projectの検証を対象ごと(`space`・`tracks`・`notes`・`timeline`)に置き、`project.ts` が組み立てる。`makeNote` は `note.ts`、調号の変換は `key-signature.ts` |
+| `core/timeline/` | 変化点の照会と既定値の導出(`change-points.ts`)、ノートの有効区間(`active-notes.ts`)、tickと秒(`tempo.ts`)、小節・拍(`meter.ts`)、グリッド(`grid.ts`) |
+| `adapters/smf/` | 読込の段階(`import.ts`)、書き出し(`export.ts`)、保持イベントの分類と書き出せる種類の判定(`passthrough.ts`) |
+
 <a id="section-8"></a>
 ## 8. カスタマイザビリティの方針
 
