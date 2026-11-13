@@ -1041,7 +1041,6 @@ dialog h2 {
   font-size: 12px;
 }
 
-.mouse-binding-context-field,
 .mouse-binding-form .mouse-binding-select-field,
 .mouse-binding-input-field {
   display: grid;
@@ -1051,7 +1050,6 @@ dialog h2 {
   margin: 0;
 }
 
-.mouse-binding-context-field select,
 .mouse-binding-form .mouse-binding-select-field select {
   width: 100%;
   min-width: 0;

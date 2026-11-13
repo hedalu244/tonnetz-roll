@@ -1,6 +1,6 @@
-export type AssignmentColumn = Readonly<{
-  key: string;
-  value: string;
+export type AssignmentColumn<Value extends string = string> = Readonly<{
+  key: Value;
+  value: Value;
   shortLabel: string;
   accessibleName: string;
 }>;
@@ -13,88 +13,50 @@ export type AssignmentTableAction = Readonly<{
   onClick: () => void;
 }>;
 
-export type AssignmentTableRow = Readonly<{
+export type AssignmentCellState<Value extends string = string> = Readonly<{
+  columnKey: Value;
+  state: 'used' | 'available' | 'unavailable';
+  conflict?: boolean;
+}>;
+
+export type AssignmentRowSelection<Value extends string = string> =
+  | Readonly<{ kind: 'read-only' }>
+  | Readonly<{
+      kind: 'interactive';
+      onChange: (columnKey: Value, checked: boolean) => void;
+    }>;
+
+type AssignmentTableRowBase<Value extends string> = Readonly<{
   index: number;
   input: string;
   summary: readonly string[];
-  selection?: Readonly<{
-    interactive: boolean;
-    onChange: (columnKey: string, checked: boolean) => void;
-  }>;
-  note?: string;
-  states: readonly Readonly<{
-    columnKey: string;
-    state: 'used' | 'available' | 'unavailable';
-    conflict?: boolean;
-  }>[];
-  actions: readonly AssignmentTableAction[];
+  states: readonly AssignmentCellState<Value>[];
 }>;
 
-export type AssignmentTableGroup = Readonly<{
+export type AssignmentTableRow<Value extends string = string> =
+  | (AssignmentTableRowBase<Value> &
+      Readonly<{
+        kind: 'display';
+        note?: string;
+        actions: readonly AssignmentTableAction[];
+      }>)
+  | (AssignmentTableRowBase<Value> &
+      Readonly<{
+        kind: 'selection';
+        selection: AssignmentRowSelection<Value>;
+      }>);
+
+export type AssignmentTableGroup<Value extends string = string> = Readonly<{
   key: string;
   heading: string;
-  rows: readonly AssignmentTableRow[];
+  rows: readonly AssignmentTableRow<Value>[];
   addAction?: AssignmentTableAction;
 }>;
 
-export type AssignmentChoice<Value extends string = string> = Readonly<{
-  value: Value;
-  label: string;
-}>;
-export type AssignmentChoiceGroup<Value extends string = string> = Readonly<{
-  key: string;
-  heading?: string;
-  choices: readonly AssignmentChoice<Value>[];
-}>;
+export type AssignmentTableMode =
+  Readonly<{ kind: 'display' }> | Readonly<{ kind: 'selection' }>;
 
-export function AssignmentChoiceFieldset<Value extends string>({
-  legend,
-  groups,
-  selected,
-  onChange,
-}: Readonly<{
-  legend?: string;
-  groups: readonly AssignmentChoiceGroup<Value>[];
-  selected: readonly Value[];
-  onChange: (values: readonly Value[]) => void;
-}>) {
-  const choices = groups.flatMap(({ choices: groupChoices }) => groupChoices);
-  const toggle = (value: string, checked: boolean) => {
-    onChange(
-      checked
-        ? choices
-            .filter(
-              ({ value: choiceValue }) =>
-                selected.includes(choiceValue) || choiceValue === value,
-            )
-            .map(({ value: choiceValue }) => choiceValue)
-        : selected.filter((choiceValue) => choiceValue !== value),
-    );
-  };
-
-  return (
-    <fieldset className="mouse-binding-choice-fieldset">
-      {legend && <legend>{legend}</legend>}
-      {groups.map(({ key, heading, choices: groupChoices }) => (
-        <div className="mouse-binding-choice-group" key={key}>
-          {heading && <h3>{heading}</h3>}
-          {groupChoices.map(({ value, label }) => (
-            <label key={value}>
-              <input
-                type="checkbox"
-                checked={selected.includes(value)}
-                onChange={(event) => toggle(value, event.currentTarget.checked)}
-              />
-              {label}
-            </label>
-          ))}
-        </div>
-      ))}
-    </fieldset>
-  );
-}
-
-export function AssignmentStateCell({
+export function AssignmentStateCell<Value extends string>({
   kind,
   value,
   label,
@@ -103,30 +65,23 @@ export function AssignmentStateCell({
   selection,
 }: Readonly<{
   kind: 'place' | 'scope';
-  value: string;
+  value: Value;
   label: string;
   state: 'used' | 'available' | 'unavailable';
   conflict?: boolean;
-  selection?: Readonly<{
-    interactive: boolean;
-    onChange: (columnKey: string, checked: boolean) => void;
-  }>;
+  selection?: Extract<AssignmentRowSelection<Value>, { kind: 'interactive' }>;
 }>) {
   return (
     <td
-      className={
-        selection?.interactive ? 'mouse-binding-selector-cell' : undefined
-      }
+      className={selection ? 'mouse-binding-selector-cell' : undefined}
       data-place={kind === 'place' ? 'true' : undefined}
       data-context={kind === 'place' ? value : undefined}
       data-scope={kind === 'scope' ? value : undefined}
       data-state={state}
       data-conflict={conflict ? 'true' : undefined}
-      aria-hidden={
-        state === 'unavailable' && !selection?.interactive ? true : undefined
-      }
+      aria-hidden={state === 'unavailable' && !selection ? true : undefined}
     >
-      {selection?.interactive ? (
+      {selection ? (
         <label className="mouse-binding-selector-toggle">
           <input
             type="checkbox"
@@ -166,7 +121,7 @@ function AssignmentSummary({
   );
 }
 
-export function AssignmentTable({
+export function AssignmentTable<Value extends string>({
   title,
   ariaLabel,
   className,
@@ -178,25 +133,26 @@ export function AssignmentTable({
   groups,
   emptyMessage,
   groupAttribute,
-  selectionMode = false,
+  mode,
 }: Readonly<{
   title: string;
   ariaLabel: string;
   className: string;
   firstHeading: string;
   secondHeading: string;
-  columns: readonly AssignmentColumn[];
+  columns: readonly AssignmentColumn<Value>[];
   columnGroups?: readonly Readonly<{
     heading: string | null;
-    columnKeys: readonly string[];
+    columnKeys: readonly Value[];
   }>[];
   cellKind: 'place' | 'scope';
-  groups: readonly AssignmentTableGroup[];
+  groups: readonly AssignmentTableGroup<Value>[];
   emptyMessage: string;
   groupAttribute: 'data-action' | 'data-effect';
-  selectionMode?: boolean;
+  mode: AssignmentTableMode;
 }>) {
   const groupedHeaders = columnGroups !== undefined;
+  const selectionMode = mode.kind === 'selection';
 
   return (
     <section className="mouse-binding-table-section">
@@ -319,7 +275,9 @@ export function AssignmentTable({
                   )}
                   <td className="mouse-binding-input-cell">
                     <span>{selectionMode ? heading : row.input}</span>
-                    {selectionMode && row.selection?.interactive ? (
+                    {selectionMode &&
+                    row.kind === 'selection' &&
+                    row.selection.kind === 'interactive' ? (
                       <div
                         className="mouse-binding-selector-compact"
                         aria-label="場所"
@@ -341,12 +299,16 @@ export function AssignmentTable({
                                 aria-label={column.accessibleName}
                                 checked={state === 'used'}
                                 disabled={state === 'unavailable'}
-                                onChange={(event) =>
-                                  row.selection?.onChange(
-                                    column.value,
-                                    event.currentTarget.checked,
+                                onChange={(event) => {
+                                  if (
+                                    row.kind === 'selection' &&
+                                    row.selection.kind === 'interactive'
                                   )
-                                }
+                                    row.selection.onChange(
+                                      column.value,
+                                      event.currentTarget.checked,
+                                    );
+                                }}
                               />
                               {column.accessibleName}
                             </label>
@@ -356,7 +318,7 @@ export function AssignmentTable({
                     ) : (
                       <AssignmentSummary values={row.summary} />
                     )}
-                    {row.note && (
+                    {row.kind === 'display' && row.note && (
                       <span className="mouse-binding-other-table">
                         {row.note}
                       </span>
@@ -376,13 +338,15 @@ export function AssignmentTable({
                         {...(state?.conflict === undefined
                           ? {}
                           : { conflict: state.conflict })}
-                        {...(selectionMode && row.selection
+                        {...(selectionMode &&
+                        row.kind === 'selection' &&
+                        row.selection.kind === 'interactive'
                           ? { selection: row.selection }
                           : {})}
                       />
                     );
                   })}
-                  {!selectionMode && (
+                  {!selectionMode && row.kind === 'display' && (
                     <td className="mouse-binding-action-cell">
                       <div className="mouse-binding-row-actions">
                         {row.actions.map((action) => (
@@ -399,21 +363,24 @@ export function AssignmentTable({
                       </div>
                     </td>
                   )}
-                  {!selectionMode && addAction && rowIndex === 0 && (
-                    <td
-                      className="mouse-binding-add-cell"
-                      rowSpan={rows.length}
-                    >
-                      <button
-                        type="button"
-                        disabled={addAction.disabled}
-                        aria-label={addAction.accessibleName}
-                        onClick={addAction.onClick}
+                  {!selectionMode &&
+                    row.kind === 'display' &&
+                    addAction &&
+                    rowIndex === 0 && (
+                      <td
+                        className="mouse-binding-add-cell"
+                        rowSpan={rows.length}
                       >
-                        {addAction.label}
-                      </button>
-                    </td>
-                  )}
+                        <button
+                          type="button"
+                          disabled={addAction.disabled}
+                          aria-label={addAction.accessibleName}
+                          onClick={addAction.onClick}
+                        >
+                          {addAction.label}
+                        </button>
+                      </td>
+                    )}
                 </tr>
               ))}
             </tbody>
