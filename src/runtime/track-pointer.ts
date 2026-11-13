@@ -1,6 +1,9 @@
 import { trackViewOf } from '../application/editor';
 import type { AppSnapshot, EditorIntent } from '../application/interaction';
-import { resolvePointerBinding } from '../application/config';
+import {
+  pointerButtonMask,
+  resolvePointerBinding,
+} from '../application/config';
 import type {
   MousePreferences,
   PointerButton,
@@ -16,7 +19,6 @@ import {
   exceedsDragThreshold,
   findAddedCancelButton,
   pairClickCount,
-  pointerButtonMask,
 } from './pointer-press';
 import type { CancelledPointerPress } from './pointer-press';
 import type { createTracks } from './tracks';

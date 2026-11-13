@@ -1,4 +1,8 @@
-import { resolvePointerBinding } from '../application/config';
+import {
+  POINTER_BUTTONS,
+  pointerButtonMask,
+  resolvePointerBinding,
+} from '../application/config';
 import type {
   MousePreferences,
   PointerButton,
@@ -74,17 +78,6 @@ export function pointerContextFor(
   return 'roll-empty';
 }
 
-const POINTER_BUTTON_MASKS: Readonly<Record<PointerButton, number>> =
-  Object.freeze({
-    left: 1,
-    right: 2,
-    middle: 4,
-  });
-
-export function pointerButtonMask(button: PointerButton): number {
-  return POINTER_BUTTON_MASKS[button];
-}
-
 export function exceedsDragThreshold(
   start: Point,
   current: Point,
@@ -100,7 +93,7 @@ export function findAddedCancelButton(
   modifiers: PointerModifiers,
 ): PointerButton | null {
   const addedButtons = currentButtons & ~previousButtons;
-  for (const button of Object.keys(POINTER_BUTTON_MASKS) as PointerButton[]) {
+  for (const button of POINTER_BUTTONS) {
     if ((addedButtons & pointerButtonMask(button)) === 0) continue;
     const binding = resolvePointerBinding(mouse, {
       context: 'active-gesture',

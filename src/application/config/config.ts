@@ -250,6 +250,13 @@ export type UserPreferences = Readonly<{
 
 export type ModifierKey = (typeof MODIFIER_KEYS)[number];
 export type PointerButton = (typeof POINTER_BUTTONS)[number];
+const POINTER_BUTTON_MASKS: Readonly<Record<PointerButton, number>> =
+  Object.freeze({ left: 1, right: 2, middle: 4 });
+
+export function pointerButtonMask(button: PointerButton): number {
+  return POINTER_BUTTON_MASKS[button];
+}
+
 export type PointerContext = (typeof POINTER_CONTEXTS)[number];
 export type ButtonPointerTrigger = Readonly<{
   kind: (typeof BUTTON_TRIGGER_KINDS)[number];

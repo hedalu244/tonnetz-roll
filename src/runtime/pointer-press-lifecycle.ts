@@ -1,7 +1,10 @@
 import type { MousePreferences } from '../application/config';
 import type { Point } from '../core/geometry';
 import type { EditorScene, Hit } from '../application/scene';
-import { resolvePointerBinding } from '../application/config';
+import {
+  pointerButtonMask,
+  resolvePointerBinding,
+} from '../application/config';
 import type { CancelReason, EditorIntent } from '../application/interaction';
 import type { AppSnapshot } from '../application/interaction';
 import type { EditorRuntimeContext } from './context';
@@ -14,7 +17,6 @@ import {
   exceedsDragThreshold,
   findAddedCancelButton,
   pairClickCount,
-  pointerButtonMask,
   pointerContextFor,
 } from './pointer-press';
 import type { PointerPress, PointerPressState } from './pointer-press';

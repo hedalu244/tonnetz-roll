@@ -9,6 +9,7 @@ import type { PointerButton } from '../application/config';
 import { hitTest } from '../application/scene';
 import type { EditorArea, EditorScene } from '../application/scene';
 import { pointerModifiersFromEvent } from './pointerModifiers';
+import { pointerButtonFromDom } from './pointerButtons';
 
 type Point = Readonly<{ x: number; y: number }>;
 type PointerRecord = Readonly<{
@@ -157,7 +158,7 @@ export function useEditorPointerInput({
     altKey: boolean;
   }) => {
     const released = releasedPointer.current;
-    const button = pointerButton(event.button);
+    const button = pointerButtonFromDom(event.button);
     if (released === null || button === null || released.button !== button)
       return;
     releasedPointer.current = null;
@@ -180,7 +181,7 @@ export function useEditorPointerInput({
         ownerPointerId.current !== event.pointerId
       )
         return;
-      const button = pointerButton(event.button);
+      const button = pointerButtonFromDom(event.button);
       if (button === null) return;
       const buttonMask = { left: 1, middle: 4, right: 2 }[button];
       const isFreshDown = event.buttons === buttonMask;
@@ -253,7 +254,7 @@ export function useEditorPointerInput({
     onPointerUp: (event) => {
       if (ownerPointerId.current !== event.pointerId) return;
       const point = pointFromEvent(event);
-      const button = pointerButton(event.button);
+      const button = pointerButtonFromDom(event.button);
       const active = activePointers.current.get(event.pointerId);
       const modifiers = modifiersFromEvent(event);
       onIntent({
@@ -318,16 +319,6 @@ export function useEditorPointerInput({
         };
 
   return { svgRef, svgHandlers, contextMenu: menuPosition, closeContextMenu };
-}
-
-function pointerButton(button: number): PointerButton | null {
-  return button === 0
-    ? 'left'
-    : button === 1
-      ? 'middle'
-      : button === 2
-        ? 'right'
-        : null;
 }
 
 function containsPoint(

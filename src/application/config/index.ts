@@ -76,6 +76,7 @@ export {
   POINTER_SELECTION_OPERATIONS,
   POINTER_SIMPLE_ACTION_KINDS,
   SHORTCUT_COMMAND_IDS,
+  pointerButtonMask,
 } from './config';
 export { isButtonPointerInput } from './config';
 export type {

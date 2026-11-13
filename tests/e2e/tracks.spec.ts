@@ -235,8 +235,12 @@ test('uses the color handle to select a track and keeps Enter button behavior', 
 
   const firstRow = page.locator('.track-row').nth(0);
   const secondRow = page.locator('.track-row').nth(1);
-  await secondRow.getByRole('button', { name: 'Track 2 の並べ替え' }).click();
+  const editTargetHandle = secondRow.getByRole('button', {
+    name: 'Track 2 を編集対象にする（ドラッグで並べ替え）',
+  });
+  await editTargetHandle.click();
   await expect(secondRow).toHaveAttribute('data-edit-target', 'true');
+  await expect(editTargetHandle).toHaveAttribute('aria-pressed', 'true');
 
   const firstName = firstRow.getByRole('button', {
     name: 'Track 1',

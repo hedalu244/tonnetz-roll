@@ -7,6 +7,7 @@ import type {
 } from 'react';
 import type { ModifierKey, PointerButton } from '../application/config';
 import { normalizeBindingKey } from '../application/config';
+import { pointerButtonFromDom } from './pointerButtons';
 
 export type CapturedChord = Readonly<{
   modifiers: readonly ModifierKey[];
@@ -34,13 +35,6 @@ function capturedChord(
 ): CapturedChord {
   const key = keys.at(-1)?.key;
   return { modifiers, ...(key === undefined ? {} : { key }) };
-}
-
-function mouseButton(button: number): PointerButton | null {
-  if (button === 0) return 'left';
-  if (button === 1) return 'middle';
-  if (button === 2) return 'right';
-  return null;
 }
 
 function isModifierEventKey(key: string): boolean {
@@ -124,7 +118,7 @@ export function MouseBindingInputField({
 
   const onPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
     event.stopPropagation();
-    const button = mouseButton(event.button);
+    const button = pointerButtonFromDom(event.button);
     if (event.pointerType !== 'mouse' || button === null) return;
     if (event.button === 2) {
       contextMenuCleanup.current?.();

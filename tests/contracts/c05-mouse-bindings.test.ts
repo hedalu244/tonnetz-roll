@@ -3,6 +3,7 @@ import { createDefaultMousePreferences } from '../../src/composition/defaults';
 import {
   isAllowedGestureModifierBinding,
   normalizeBindingKey,
+  pointerButtonMask,
   resolveGestureOptions as resolveGestureOptionsFromMouse,
   resolvePointerBinding as resolvePointerBindingFromMouse,
 } from '../../src/application/config';
@@ -62,6 +63,12 @@ const resolve = (
   );
 
 describe('C05 mouse binding resolution', () => {
+  test('maps pointer buttons to their DOM buttons masks', () => {
+    expect(pointerButtonMask('left')).toBe(1);
+    expect(pointerButtonMask('right')).toBe(2);
+    expect(pointerButtonMask('middle')).toBe(4);
+  });
+
   test('selects a stable wheel source for equal zoom actions regardless of row order', () => {
     const x: PointerBinding = {
       contexts: ['roll-empty'],
