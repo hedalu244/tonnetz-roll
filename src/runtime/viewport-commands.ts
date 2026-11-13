@@ -49,6 +49,12 @@ export function createViewportCommands(dependencies: ViewportDependencies) {
     else context.addNotice(result.error.message);
   }
 
+  function clampToArea(): void {
+    applyViewportResult(
+      clampViewport(state.editor.session.viewport, viewportContext()),
+    );
+  }
+
   function setVelocityLaneVisible(value: boolean): void {
     if (
       value === state.editor.session.velocityLaneVisible ||
@@ -196,9 +202,7 @@ export function createViewportCommands(dependencies: ViewportDependencies) {
       case 'resize':
         if (sameSize(state.size, intent.size)) return true;
         state.size = Object.freeze({ ...intent.size });
-        applyViewportResult(
-          clampViewport(state.editor.session.viewport, viewportContext()),
-        );
+        clampToArea();
         return true;
       default:
         return false;
@@ -208,6 +212,7 @@ export function createViewportCommands(dependencies: ViewportDependencies) {
   return Object.freeze({
     viewportContext,
     applyViewportResult,
+    clampToArea,
     centeredScrollY,
     fitSong,
     handleIntent,

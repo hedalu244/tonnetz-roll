@@ -1,10 +1,15 @@
 import type { EditorSession } from '../application/editor';
 import type { EditorIntent } from '../application/interaction';
-import { applyConfigPatch, resolveAppearance } from '../application/config';
+import {
+  applyConfigPatch,
+  resolveAppearance,
+  sameConfigValue,
+} from '../application/config';
 import type {
   AppearancePatch,
   Keymap,
   ConfigPatch,
+  LayoutPreferences,
   UserPreferences,
   ShortcutCommand,
 } from '../application/config';
@@ -14,6 +19,7 @@ import type { EditorRuntimeContext } from './context';
 
 export function createSettings(context: EditorRuntimeContext) {
   let config = context.initial.config;
+  let layoutPreview: LayoutPreferences | null = null;
   let appearance = resolveAppearance(
     config.appearance,
     context.initial.themePresets,
@@ -145,6 +151,43 @@ export function createSettings(context: EditorRuntimeContext) {
     persistConfig(config);
   }
 
+  function previewLayout(patch: Partial<LayoutPreferences>): boolean {
+    if (context.isGestureActive()) return false;
+    const updatedConfig = applyConfigPatch(config, { layout: patch });
+    if (!updatedConfig.ok) return false;
+    const currentLayout = layoutPreview ?? config.layout;
+    if (sameConfigValue(currentLayout, updatedConfig.value.layout))
+      return false;
+    layoutPreview = updatedConfig.value.layout;
+    return true;
+  }
+
+  function updateLayout(patch: Partial<LayoutPreferences>): boolean {
+    if (context.isGestureActive()) return false;
+    const currentLayout = layoutPreview ?? config.layout;
+    const updatedConfig = applyConfigPatch(config, { layout: patch });
+    if (!updatedConfig.ok) {
+      context.addNotice('領域の幅と表示の設定が無効です。');
+      layoutPreview = null;
+      return !sameConfigValue(currentLayout, config.layout);
+    }
+    layoutPreview = null;
+    const layoutChanged = !sameConfigValue(
+      currentLayout,
+      updatedConfig.value.layout,
+    );
+    if (updatedConfig.value.layout === config.layout) return layoutChanged;
+    config = retainKeymapReference(updatedConfig.value);
+    persistConfig(config);
+    return layoutChanged;
+  }
+
+  function cancelLayoutPreview(): boolean {
+    const currentLayout = layoutPreview ?? config.layout;
+    layoutPreview = null;
+    return !sameConfigValue(currentLayout, config.layout);
+  }
+
   function handleIntent(intent: EditorIntent): boolean {
     switch (intent.type) {
       case 'update-appearance':
@@ -217,7 +260,11 @@ export function createSettings(context: EditorRuntimeContext) {
       return config.mouse;
     },
     get layout() {
-      return config.layout;
+      return layoutPreview ?? config.layout;
     },
+    isLayoutPreviewing: () => layoutPreview !== null,
+    previewLayout,
+    updateLayout,
+    cancelLayoutPreview,
   };
 }

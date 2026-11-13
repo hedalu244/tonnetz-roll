@@ -40,6 +40,7 @@ import { gestureOverlapPreviews } from './note-overlap';
 export type RuntimeChangeCheckpoint = Readonly<{
   editor: EditorState;
   appearance: AppSnapshot['appearance'];
+  layout: AppSnapshot['layout'];
   keymap: AppSnapshot['keymap'];
   mouse: AppSnapshot['mouse'];
   contextMenu: AppSnapshot['contextMenu'];
@@ -245,6 +246,7 @@ export function createSnapshotBuilder(dependencies: SnapshotDependencies) {
     return Object.freeze({
       editor: state.editor,
       appearance: dependencies.settings.appearance,
+      layout: dependencies.settings.layout,
       keymap: dependencies.settings.keymap,
       mouse: dependencies.settings.mouse,
       contextMenu: state.contextMenu,
@@ -275,6 +277,7 @@ export function createSnapshotBuilder(dependencies: SnapshotDependencies) {
     if (
       previous.editor === state.editor &&
       previous.appearance === dependencies.settings.appearance &&
+      previous.layout === dependencies.settings.layout &&
       previous.keymap === dependencies.settings.keymap &&
       previous.mouse === dependencies.settings.mouse &&
       previous.contextMenu === state.contextMenu &&

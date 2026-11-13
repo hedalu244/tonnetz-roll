@@ -85,7 +85,29 @@ export function createIntentRouter(dependencies: IntentRouterDependencies) {
   }
 
   function handleIntent(intent: EditorIntent): void {
+    if (
+      dependencies.settings.isLayoutPreviewing() &&
+      (intent.type === 'pointer-down' ||
+        intent.type === 'pointer-click-count' ||
+        intent.type === 'pointer-wheel' ||
+        intent.type === 'track-pointer-down' ||
+        intent.type === 'track-click-count')
+    )
+      return;
+
     switch (intent.type) {
+      case 'preview-layout':
+        if (dependencies.settings.previewLayout(intent.patch))
+          dependencies.viewport.clampToArea();
+        return;
+      case 'update-layout':
+        if (dependencies.settings.updateLayout(intent.patch))
+          dependencies.viewport.clampToArea();
+        return;
+      case 'cancel-layout-preview':
+        if (dependencies.settings.cancelLayoutPreview())
+          dependencies.viewport.clampToArea();
+        return;
       case 'update-appearance':
       case 'update-keymap':
       case 'update-mouse':
@@ -134,6 +156,8 @@ export function createIntentRouter(dependencies: IntentRouterDependencies) {
       case 'app-hidden':
         dependencies.pointer.handleIntent(intent);
         dependencies.trackPointer.clear();
+        if (dependencies.settings.cancelLayoutPreview())
+          dependencies.viewport.clampToArea();
         dependencies.context.state.contextMenu = null;
         dependencies.stepInput.clearStepInput();
         dependencies.audition.stopAudition();

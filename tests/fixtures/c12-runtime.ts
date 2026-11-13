@@ -9,7 +9,7 @@ import type {
 } from '../../src/core/model';
 import { makeAudioSeconds, ok } from '../../src/core/model';
 import type { EditorController } from '../../src/application/interaction';
-import type { AudioPort, TimerPort } from '../../src/ports';
+import type { AudioPort, ConfigStoragePort, TimerPort } from '../../src/ports';
 import { dispatchEditorIntent, type EditorIntentInput } from './editor-intent';
 import { createEditor, type EditorInitialState } from '../../src/runtime';
 import {
@@ -64,6 +64,7 @@ export function createRuntime(
     let next = 0;
     return () => `runtime-note-${++next}`;
   })(),
+  ports: Readonly<{ audio?: AudioPort; config?: ConfigStoragePort }> = {},
 ): EditorController {
   const project = overrides.project ?? createDefaultProject();
   const initial: EditorInitialState = deepFreeze({
@@ -86,7 +87,7 @@ export function createRuntime(
     nextNoteId: idFactory,
     nextTrackId: () => 'unused-track-id',
     nextRunId: () => 'runtime-run',
-    audio: idleAudioPort(),
+    audio: ports.audio ?? idleAudioPort(),
     timers: IDLE_TIMERS,
     autosave: NOOP_AUTOSAVE_PORT,
     files: DEFAULT_TEST_FILE_PORT,
@@ -97,7 +98,7 @@ export function createRuntime(
     decodeProject: UNUSED_PROJECT_DECODER,
     encodeProject: UNUSED_PROJECT_ENCODER,
     encodeMidi: UNUSED_MIDI_ENCODER,
-    config: NOOP_CONFIG_STORAGE,
+    config: ports.config ?? NOOP_CONFIG_STORAGE,
     midiInput: NOOP_MIDI_INPUT_PORT,
   });
 }

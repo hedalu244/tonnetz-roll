@@ -36,6 +36,15 @@ export type EditorIntent =
   | Readonly<{ type: 'update-appearance'; patch: AppearancePatch }>
   | Readonly<{ type: 'update-keymap'; patch: Partial<Keymap> }>
   | Readonly<{ type: 'update-mouse'; patch: NonNullable<ConfigPatch['mouse']> }>
+  | Readonly<{
+      type: 'preview-layout';
+      patch: Partial<LayoutPreferences>;
+    }>
+  | Readonly<{
+      type: 'update-layout';
+      patch: Partial<LayoutPreferences>;
+    }>
+  | Readonly<{ type: 'cancel-layout-preview' }>
   | Readonly<{ type: 'set-tempo-at-head'; bpm: number }>
   | Readonly<{ type: 'delete-tempo-at-head' }>
   | Readonly<{ type: 'add-tempo-point-at-head' }>
