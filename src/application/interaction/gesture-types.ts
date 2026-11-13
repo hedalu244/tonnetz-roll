@@ -1,0 +1,257 @@
+import type {
+  DurationPolicy,
+  PitchAxis,
+  Point,
+  Rect,
+  SnapPolicy,
+  TimeAxis,
+} from '../../core/geometry';
+import type {
+  LatticePitch,
+  Note,
+  NoteId,
+  MusicalSpace,
+  Tick,
+  TickDuration,
+  TrackId,
+  RepresentativeProjection,
+  Velocity,
+} from '../../core/model';
+import type { GestureOptions, MousePreferences } from '../config';
+import type { LoopRange, HeadAfterInsert } from '../editor';
+import type { NotePreview } from '../scene';
+import type { PointerButton } from './editor-types';
+import type { GestureCommit, NoteEditTarget } from './note-commands';
+import type { MidiPitchReference } from '../../core/pitch';
+
+export type NoteInputStart = Readonly<{
+  kind: 'input';
+  pointerId: number;
+  startPoint: Point;
+  pitch: LatticePitch;
+  anchor: Tick;
+  anchorOffsetPx: number;
+  trackId: TrackId;
+  velocity: Velocity;
+  noteId: NoteId;
+  pixelsPerTick: number;
+  durationPolicy: DurationPolicy;
+  headAfterInsert: HeadAfterInsert;
+  afterInputSelection: MousePreferences['editing']['afterInputSelection'];
+  direction: 'forward' | 'both';
+  pitchTracking: Readonly<{
+    pitchAxis: PitchAxis;
+    midiReference: MidiPitchReference;
+    space: MusicalSpace;
+    projection: RepresentativeProjection;
+  }> | null;
+  options: GestureOptions;
+}>;
+
+export type MarqueeCandidate = Readonly<{ id: NoteId; rect: Rect }>;
+
+export type MarqueeStart = Readonly<{
+  kind: 'marquee';
+  pointerId: number;
+  startPoint: Point;
+  button: PointerButton;
+  selectionHit: MousePreferences['editing']['selectionHit'];
+  baseSelection: readonly NoteId[];
+  candidates: readonly MarqueeCandidate[];
+  bounds: Rect;
+  dragThresholdPx: number;
+  options: GestureOptions;
+}>;
+
+export type TimeRangeCandidate = Readonly<{
+  id: NoteId;
+  start: Tick;
+  end: Tick;
+}>;
+
+export type TimeRangeStart = Readonly<{
+  kind: 'time-range';
+  pointerId: number;
+  startPoint: Point;
+  selectionHit: MousePreferences['editing']['selectionHit'];
+  baseSelection: readonly NoteId[];
+  candidates: readonly TimeRangeCandidate[];
+  bounds: Rect;
+  originTick: number;
+  pixelsPerTick: number;
+  dragThresholdPx: number;
+  options: GestureOptions;
+}>;
+
+export type LoopRangeStart = Readonly<{
+  kind: 'loop-range';
+  pointerId: number;
+  startPoint: Point;
+  timeAxis: TimeAxis;
+  snap: SnapPolicy;
+  bounds: Rect;
+  dragThresholdPx: number;
+}>;
+
+export type NoteEditStartBase = Readonly<{
+  pointerId: number;
+  startPoint: Point;
+  grabbedId: NoteId;
+  targets: readonly NoteEditTarget[];
+  clickSelection: readonly NoteId[] | null;
+  pixelsPerTick: number;
+  grid: import('../../core/timeline').GridMap;
+  dragThresholdPx: number;
+  headAfterInsert: HeadAfterInsert;
+  velocity: Velocity;
+}>;
+
+export type NoteEditMoveStart = NoteEditStartBase &
+  Readonly<{
+    kind: 'move';
+    copyIds: readonly NoteId[];
+    rowHeight: number;
+    moveSnap: 'relative' | 'absolute';
+    space: MusicalSpace;
+    projection: RepresentativeProjection;
+    options: GestureOptions;
+  }>;
+
+export type NoteEditResizeStart = NoteEditStartBase &
+  Readonly<{
+    kind: 'resize-start' | 'resize-end';
+    resizeSnap: 'relative' | 'absolute';
+    resizeCrossing: 'stop' | 'reverse';
+    resizeMinimum: 'individual' | 'group';
+    minDuration: TickDuration;
+  }>;
+
+export type NoteEditStart = NoteEditMoveStart | NoteEditResizeStart;
+
+export type NoteMoveGestureState = Readonly<{
+  status: 'active';
+  kind: 'note-edit';
+  context: NoteEditMoveStart;
+  dragged: boolean;
+  copy: boolean;
+  initialAxis: 'time' | 'pitch' | null;
+  semitones: number;
+  results: readonly Note[];
+}>;
+
+export type NoteResizeGestureState = Readonly<{
+  status: 'active';
+  kind: 'note-edit';
+  context: NoteEditResizeStart;
+  dragged: boolean;
+  resizeSide: 'left' | 'right';
+  resizeNext: Tick | null;
+  results: readonly Note[];
+}>;
+
+export type NoteEditGestureState =
+  NoteMoveGestureState | NoteResizeGestureState;
+
+export type VelocityEditStart = Readonly<{
+  kind: 'velocity';
+  pointerId: number;
+  startPoint: Point;
+  grabbedId: NoteId;
+  targets: readonly Note[];
+  area: Rect;
+}>;
+
+export type VelocityCurveStem = Readonly<{ x: number; note: Note }>;
+
+export type VelocityCurveStart = Readonly<{
+  kind: 'velocity-curve';
+  pointerId: number;
+  startPoint: Point;
+  stems: readonly VelocityCurveStem[];
+  area: Rect;
+}>;
+
+export type GestureStart =
+  | NoteInputStart
+  | NoteEditStart
+  | VelocityEditStart
+  | VelocityCurveStart
+  | MarqueeStart
+  | TimeRangeStart
+  | LoopRangeStart;
+
+export type GestureState =
+  | Readonly<{ status: 'idle' }>
+  | Readonly<{
+      status: 'active';
+      kind: 'input';
+      context: NoteInputStart;
+      preview: NotePreview;
+      dragged: boolean;
+    }>
+  | NoteMoveGestureState
+  | NoteResizeGestureState
+  | Readonly<{
+      status: 'active';
+      kind: 'marquee';
+      context: MarqueeStart;
+      rect: Rect | null;
+      selection: readonly NoteId[];
+    }>
+  | Readonly<{
+      status: 'active';
+      kind: 'time-range';
+      context: TimeRangeStart;
+      rect: Rect | null;
+      selection: readonly NoteId[];
+    }>
+  | Readonly<{
+      status: 'active';
+      kind: 'loop-range';
+      context: LoopRangeStart;
+      rect: Rect | null;
+      loopRange: LoopRange | null;
+    }>
+  | Readonly<{
+      status: 'active';
+      kind: 'velocity-edit';
+      context: VelocityEditStart;
+      results: readonly Note[];
+    }>
+  | Readonly<{
+      status: 'active';
+      kind: 'velocity-curve';
+      context: VelocityCurveStart;
+      lastPoint: Point;
+      velocities: ReadonlyMap<NoteId, Velocity>;
+    }>;
+
+export type GestureInput =
+  | Readonly<{ type: 'begin'; context: GestureStart }>
+  | Readonly<{
+      type: 'move';
+      pointerId: number;
+      point: Point;
+      options: GestureOptions;
+    }>
+  | Readonly<{
+      type: 'end';
+      pointerId: number;
+      point: Point;
+      options: GestureOptions;
+    }>
+  | Readonly<{ type: 'cancel'; reason: import('./editor-types').CancelReason }>;
+
+export type AuditionRequest =
+  | Readonly<{
+      type: 'start';
+      pitch: LatticePitch;
+      velocity: Velocity;
+    }>
+  | Readonly<{ type: 'stop'; mode: 'finish' | 'cut' }>;
+
+export type GestureTransition = Readonly<{
+  state: GestureState;
+  commit: GestureCommit | null;
+  audition: AuditionRequest | null;
+}>;

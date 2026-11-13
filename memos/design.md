@@ -177,6 +177,23 @@ memos/
 
 これは責務の置き場所である。モジュールの外からは公開エントリだけをimportする。依存方向、循環依存、coreからのDOM・React・I/O参照をlintで検査する。
 
+ジェスチャは `application/interaction` の中で種類ごとのファイルに分ける。1つのジェスチャを変えるときは、そのジェスチャのファイルと、振り分けの `gesture.ts` と、共有の型の `gesture-types.ts` を読めば足りるようにする。ポインタの入力からジェスチャを始めて適用するruntimeの側のファイルは[第8.7節](#section-8-7)に示す。
+
+| ファイル | 持つもの |
+| --- | --- |
+| `gesture.ts` | `reduceGesture` の振り分け(種類ごとの網羅の分岐)と、snapshotが読む問い合わせ(`gestureHead`・`gesturePreviews` 等) |
+| `gesture-types.ts` | ジェスチャの開始値・状態・入力・遷移の型 |
+| `gesture-transition.ts`・`gesture-geometry.ts` | 遷移の組み立てと共通の値、範囲のジェスチャが共有する境界の制限 |
+| `note-input-gesture.ts` | ノートの入力(プレビュー、確定) |
+| `note-edit-gesture.ts` | ノートの移動とリサイズ |
+| `velocity-gesture.ts` | ベロシティの値ドラッグとカーブ |
+| `selection-gesture.ts` | 矩形の選択と時間範囲の選択、選択の演算 |
+| `loop-range-gesture.ts` | ループ範囲 |
+| `head-scrub.ts` | ヘッドのscrub |
+| `editor-types.ts` | アプリ全体の意図・snapshot・controllerの型 |
+| `shortcut.ts` | ショートカットの解釈 |
+| `note-commands.ts`・`note-overlap.ts`・`step-input.ts` | ノートのコマンド、重なりの計画、ステップ入力 |
+
 <a id="section-8"></a>
 ## 8. カスタマイザビリティの方針
 

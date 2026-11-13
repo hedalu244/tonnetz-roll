@@ -2,34 +2,41 @@ export type {
   AppSnapshot,
   MidiInputSnapshot,
   TrackPointerContext,
-  AuditionRequest,
-  CancelReason,
   EditorController,
   EditorIntent,
-  GestureCommit,
-  GestureInput,
   GestureModifiers,
+  Notice,
+  PointerButton,
+} from './editor-types';
+export type {
+  AuditionRequest,
+  GestureInput,
   GestureStart,
   GestureState,
   GestureTransition,
-  HeadScrubInput,
-  HeadScrubState,
-  HeadScrubTransition,
-  Notice,
-  NoteInputStart,
+  LoopRangeStart,
+  MarqueeCandidate,
+  MarqueeStart,
   NoteEditStart,
+  NoteInputStart,
+  TimeRangeCandidate,
+  TimeRangeStart,
   VelocityCurveStart,
   VelocityCurveStem,
   VelocityEditStart,
+} from './gesture-types';
+export type {
+  HeadScrubInput,
+  HeadScrubState,
+  HeadScrubTransition,
+} from './head-scrub';
+export type { CancelReason } from './editor-types';
+export type {
+  GestureCommit,
   NoteEditTarget,
-  MarqueeCandidate,
-  MarqueeStart,
-  TimeRangeCandidate,
-  TimeRangeStart,
-  LoopRangeStart,
-  PointerButton,
-  ShortcutContext,
-} from './interaction';
+  NoteCommandContext,
+} from './note-commands';
+export type { ShortcutContext } from './shortcut';
 export type {
   StepHeldNote,
   StepInputContext,
@@ -45,12 +52,12 @@ export {
   gestureHiddenNoteIds,
   gestureSelection,
   gestureVelocities,
-  applySelectionOperation,
-  isNoteMoveGesture,
   reduceGesture,
-  reduceHeadScrub,
-  resolveShortcut,
-} from './interaction';
+} from './gesture';
+export { applySelectionOperation } from './selection-gesture';
+export { isNoteMoveGesture } from './note-edit-gesture';
+export { reduceHeadScrub } from './head-scrub';
+export { resolveShortcut } from './shortcut';
 export {
   duplicateNotes,
   changeNoteVelocity,
@@ -69,7 +76,6 @@ export {
   reduceStepInput,
   stepInputPreviews,
 } from './step-input';
-export type { NoteCommandContext } from './note-commands';
 export { planNoteOverlap } from './note-overlap';
 export type {
   NoteOverlapError,

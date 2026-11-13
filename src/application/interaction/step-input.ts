@@ -15,7 +15,7 @@ import { gridCellAt } from '../../core/timeline';
 import type { GridMap } from '../../core/timeline';
 import type { MidiInputEvent } from '../../ports';
 import type { HeadAfterInsert } from '../editor';
-import type { AuditionRequest } from './interaction';
+import type { AuditionRequest } from './gesture-types';
 import type { GestureCommit } from './note-commands';
 import type { NotePreview } from '../scene';
 
