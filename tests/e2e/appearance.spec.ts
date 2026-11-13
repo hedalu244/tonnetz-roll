@@ -281,7 +281,9 @@ test('note modulation dims out-of-scale segments and stays independent from the 
 
   await page.getByRole('button', { name: '次の小節へ' }).click();
   await page.getByRole('button', { name: '調の変化点を追加' }).click();
-  await page.getByLabel('調', { exact: true }).selectOption('1:major');
+  await page
+    .getByLabel('調', { exact: true })
+    .selectOption({ label: 'Gメジャー' });
   await page.getByRole('button', { name: '曲の先頭へ' }).click();
   const mark = page.locator('[data-kind="scale"][data-tick="3840"]');
   const markBounds = await mark.boundingBox();

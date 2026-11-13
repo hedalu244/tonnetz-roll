@@ -55,9 +55,7 @@ const DEFAULT_TEMPO_BPM = 120 satisfies number;
 const DEFAULT_MIN_TEMPO_BPM = 20 satisfies number;
 const DEFAULT_MAX_TEMPO_BPM = 300 satisfies number;
 const DEFAULT_MAX_METER_NUMERATOR = 32 satisfies number;
-export const DEFAULT_METER_DENOMINATORS = Object.freeze([
-  1, 2, 4, 8, 16, 32,
-] as const);
+const DEFAULT_METER_DENOMINATORS = Object.freeze([1, 2, 4, 8, 16, 32] as const);
 const DEFAULT_METER = Object.freeze({
   numerator: 4,
   denominator: 4,

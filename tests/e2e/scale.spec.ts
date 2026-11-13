@@ -10,7 +10,9 @@ test('edits the key signature from the toolbar and supports undo and redo', asyn
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.goto('/');
 
-  await page.getByLabel('調', { exact: true }).selectOption('1:major');
+  await page
+    .getByLabel('調', { exact: true })
+    .selectOption({ label: 'Gメジャー' });
   await expect(keyboardKey(page, 65)).toHaveAttribute('data-in-scale', 'false');
   await expect(keyboardKey(page, 66)).toHaveAttribute('data-in-scale', 'true');
   await expect(page.locator('[data-kind="scale"][data-tick="0"]')).toHaveText(
@@ -35,7 +37,9 @@ test('renders time-split roll backgrounds, display-tick Tonnetz rows, and matchi
   await page.goto('/');
   await page.getByRole('button', { name: '次の小節へ' }).click();
   await page.getByRole('button', { name: '調の変化点を追加' }).click();
-  await page.getByLabel('調', { exact: true }).selectOption('-1:major');
+  await page
+    .getByLabel('調', { exact: true })
+    .selectOption({ label: 'Fメジャー' });
 
   const bSegments = page.locator('.piano-row-segment[data-midi="71"]');
   await expect(bSegments).toHaveCount(2);
@@ -96,7 +100,9 @@ test('deletes a tick-zero key point and undo restores it', async ({ page }) => {
 
   const deletePoint = page.getByRole('button', { name: '調の変化点を削除' });
   await expect(deletePoint).toBeDisabled();
-  await page.getByLabel('調', { exact: true }).selectOption('1:major');
+  await page
+    .getByLabel('調', { exact: true })
+    .selectOption({ label: 'Gメジャー' });
   await expect(page.locator('[data-kind="scale"][data-tick="0"]')).toHaveText(
     'G',
   );
@@ -104,7 +110,9 @@ test('deletes a tick-zero key point and undo restores it', async ({ page }) => {
 
   await deletePoint.click();
   await expect(page.locator('[data-kind="scale"]')).toHaveCount(0);
-  await expect(page.getByLabel('調', { exact: true })).toHaveValue('0:major');
+  await expect(
+    page.getByLabel('調', { exact: true }).locator('option:checked'),
+  ).toHaveText('Cメジャー');
   await expect(deletePoint).toBeDisabled();
 
   await page.getByRole('button', { name: 'Undo' }).click();
@@ -151,7 +159,9 @@ test('adds a key point at the head and edits that event without moving it', asyn
   );
   await expect(page.locator('.head-status output')).not.toHaveText('1.1.0');
   await page.getByRole('button', { name: '次の小節へ' }).click();
-  await page.getByLabel('調', { exact: true }).selectOption('2:major');
+  await page
+    .getByLabel('調', { exact: true })
+    .selectOption({ label: 'Dメジャー' });
   await expect(
     page.locator('[data-kind="scale"][data-tick="3840"]'),
   ).toHaveText('D');
@@ -187,13 +197,17 @@ test('edits the prior tempo and key from a mid-song head, deletes them, and adds
   await expect(page.locator('[data-kind="tempo"]')).toHaveCount(0);
   await expect(tempo).toHaveValue('120');
 
-  await page.getByLabel('調', { exact: true }).selectOption('1:major');
+  await page
+    .getByLabel('調', { exact: true })
+    .selectOption({ label: 'Gメジャー' });
   await expect(page.locator('[data-kind="scale"][data-tick="0"]')).toHaveText(
     'G',
   );
   await page.getByRole('button', { name: '調の変化点を削除' }).click();
   await expect(page.locator('[data-kind="scale"]')).toHaveCount(0);
-  await expect(page.getByLabel('調', { exact: true })).toHaveValue('0:major');
+  await expect(
+    page.getByLabel('調', { exact: true }).locator('option:checked'),
+  ).toHaveText('Cメジャー');
 
   await page.getByRole('button', { name: '曲の先頭へ' }).click();
   const bars = await page
@@ -235,7 +249,9 @@ test('keeps a note whole while drawing and editing its scale-split segments', as
   await page.goto('/');
   await page.getByRole('button', { name: '次の小節へ' }).click();
   await page.getByRole('button', { name: '調の変化点を追加' }).click();
-  await page.getByLabel('調', { exact: true }).selectOption('1:major');
+  await page
+    .getByLabel('調', { exact: true })
+    .selectOption({ label: 'Gメジャー' });
   await page.getByRole('button', { name: '曲の先頭へ' }).click();
 
   const mark = page.locator('[data-kind="scale"][data-tick="3840"]');

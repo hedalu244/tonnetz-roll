@@ -1,5 +1,5 @@
 export { App } from './App';
-export type { AppProps } from './App';
+export type { AppProps, AppSettings } from './App';
 export type { AppearanceUiRanges } from './AppearanceDialog';
 export type { ColorFieldProps, ColorPickerRanges } from './ColorField.types';
 export { ColorField } from './ColorField';
