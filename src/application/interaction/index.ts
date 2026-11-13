@@ -45,6 +45,7 @@ export {
   gestureHiddenNoteIds,
   gestureSelection,
   gestureVelocities,
+  applySelectionOperation,
   isNoteMoveGesture,
   reduceGesture,
   reduceHeadScrub,

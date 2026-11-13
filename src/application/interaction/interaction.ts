@@ -1530,7 +1530,7 @@ function timeSelectionHit(
   return note.start >= region.start && note.start < region.end;
 }
 
-function applySelectionOperation(
+export function applySelectionOperation(
   base: readonly NoteId[],
   matches: readonly NoteId[],
   operation: GestureOptions['selectionOperation'],

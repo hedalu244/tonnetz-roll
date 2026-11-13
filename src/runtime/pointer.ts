@@ -84,7 +84,6 @@ export function createPointer(
   const gestureStart = createPointerGestureStart(context, {
     gesture,
     autoScroll,
-    head: dependencies.head,
     notes: dependencies.notes,
     tracks: dependencies.tracks,
     handleAudition: dependencies.handleAudition,
@@ -110,15 +109,6 @@ export function createPointer(
     actions,
   });
 
-  function marquee(): Rect | null {
-    return gesture.marquee();
-  }
-
-  function gestureOverlapPolicy():
-    MousePreferences['editing']['overlap'] | null {
-    return gesture.overlapPolicy();
-  }
-
   function handleIntent(intent: EditorIntent): boolean {
     if (intent.type === 'pointer-wheel') {
       wheel.handle(intent);
@@ -128,12 +118,12 @@ export function createPointer(
   }
 
   return Object.freeze({
-    marquee,
+    marquee: gesture.marquee,
     applyGestureInput: gesture.apply,
     cancelGesture: pressLifecycle.cancelGesture,
     clearPress: pressLifecycle.clearPress,
     isNavigationActive: navigation.isActive,
-    gestureOverlapPolicy,
+    gestureOverlapPolicy: gesture.overlapPolicy,
     handleIntent,
   });
 }

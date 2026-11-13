@@ -3,9 +3,10 @@ import {
   isTrackEditable,
   scrollExtents,
 } from '../application/editor';
-import type { AuditionRequest, EditorIntent } from '../application/interaction';
+import type { AuditionRequest } from '../application/interaction';
 import type {
   GestureOptions,
+  GestureModifierScope,
   ModifierKey,
   MousePreferences,
   ResolvedPointerBinding,
@@ -18,13 +19,7 @@ import {
 import type { Point, SnapPolicy } from '../core/geometry';
 import { representativeProjection, tickToX, xToTick } from '../core/geometry';
 import { makeDuration, makeNoteId, makeVelocity } from '../core/model';
-import type {
-  LatticePitch,
-  MidiNote,
-  NoteId,
-  Tick,
-  TrackId,
-} from '../core/model';
+import type { LatticePitch, MidiNote, NoteId, Tick } from '../core/model';
 import { pitchFromMidi } from '../core/pitch';
 import { gridCellAt, gridMap } from '../core/timeline';
 import type {
@@ -36,14 +31,13 @@ import type {
   VelocityEditStart,
 } from '../application/interaction';
 import type { EditorRuntimeContext } from './context';
-import type { createHead } from './head';
+import { applySelectionOperation } from '../application/interaction';
 import type { createNoteCommands } from './note-commands';
 import type { createTracks } from './tracks';
 import type { createPointerGesture } from './pointer-gesture';
 import type { createPointerAutoScroll } from './pointer-auto-scroll';
-import type { PointerPress } from './pointer-press-lifecycle';
+import type { PointerPress } from './pointer-press';
 
-type PointerDownIntent = Extract<EditorIntent, { type: 'pointer-down' }>;
 type SelectionOperation = Extract<
   ResolvedPointerBinding['action'],
   { kind: 'select' }
@@ -60,7 +54,6 @@ type ResolvedInputStart = Readonly<{
 type GestureStartDependencies = Readonly<{
   gesture: ReturnType<typeof createPointerGesture>;
   autoScroll: ReturnType<typeof createPointerAutoScroll>;
-  head: Pick<ReturnType<typeof createHead>, 'beginScrub' | 'moveScrub'>;
   notes: Pick<
     ReturnType<typeof createNoteCommands>,
     'noteEditTargets' | 'makeNoteIds'
@@ -84,44 +77,25 @@ export function selectionForOperation(
     selection.includes(clickedNoteId)
   )
     return selection;
-  if (operation === 'replace') return Object.freeze([...targets]);
-  if (operation === 'add') {
-    const next = [...selection];
-    for (const id of targets) if (!next.includes(id)) next.push(id);
-    return Object.freeze(next);
-  }
-  const targetSet = new Set(targets);
-  if (operation === 'remove')
-    return Object.freeze(selection.filter((id) => !targetSet.has(id)));
-  return Object.freeze([
-    ...selection.filter((id) => !targetSet.has(id)),
-    ...targets.filter((id) => !selection.includes(id)),
-  ]);
+  return applySelectionOperation(selection, targets, operation);
 }
 
 export function createPointerGestureStart(
   context: EditorRuntimeContext,
   dependencies: GestureStartDependencies,
 ): Readonly<{
-  beginNoteEdit(
-    press: PointerPress,
-    intent: PointerDownIntent,
-    hit: Extract<Hit, { kind: 'note' }>,
-    scene: EditorScene,
-  ): void;
+  beginNoteEdit(press: PointerPress, hit: Extract<Hit, { kind: 'note' }>): void;
   beginVelocityEdit(
-    intent: PointerDownIntent,
+    press: PointerPress,
     hit: Extract<Hit, { kind: 'velocity-stem' }>,
-    scene: EditorScene,
   ): void;
-  beginVelocityCurve(intent: PointerDownIntent, scene: EditorScene): void;
+  beginVelocityCurve(press: PointerPress): void;
   beginInput(press: PointerPress, binding: ResolvedPointerBinding): void;
   beginInputAndEnd(press: PointerPress, binding: ResolvedPointerBinding): void;
   snapPolicy(rounding: SnapPolicy['rounding']): SnapPolicy;
-  beginDragCandidate(press: PointerPress, currentPoint?: Point): boolean;
   beginMarquee(press: PointerPress): void;
   beginTimeRange(press: PointerPress): void;
-  beginLoopRange(point: Point, pointerId: number, scene: EditorScene): void;
+  beginLoopRange(press: PointerPress): void;
 }> {
   function setGestureSettings(
     mouse: MousePreferences,
@@ -143,7 +117,7 @@ export function createPointerGestureStart(
     point: Point,
     modifiers: PointerPress['modifiers'],
     mouse: MousePreferences,
-    scope: 'input' | 'move' | 'resize' | 'marquee' | 'time-range',
+    scope: GestureModifierScope,
     scrollPitch: boolean,
   ): void {
     dependencies.autoScroll.start(
@@ -164,20 +138,20 @@ export function createPointerGestureStart(
     };
   }
 
-  function beginGesture(
-    point: Point,
-    pointerId: number,
-    pitch: LatticePitch,
-    anchor: Tick,
-    trackId: TrackId,
-    scene: EditorScene,
-    anchorOffsetPx: number,
-    mousePreferences: MousePreferences,
-    options: GestureOptions,
-    consumed: readonly ModifierKey[] = Object.freeze([]),
-    consumedKeyValues: readonly string[] = Object.freeze([]),
-    pitchTracking: NoteInputStart['pitchTracking'] = null,
-  ): void {
+  function startInput(
+    press: PointerPress,
+    binding: ResolvedPointerBinding,
+  ): ResolvedInputStart | null {
+    const input = resolveInputStart(press, binding);
+    if (input === null) return null;
+    const point = press.point;
+    const pointerId = press.pointerId;
+    const { pitch, anchor, anchorOffsetPx, options, pitchTracking } = input;
+    const trackId = context.editor.session.editTrackId;
+    const scene = press.scene;
+    const mousePreferences = press.mouse;
+    const consumed = binding.consumedModifiers;
+    const consumedKeyValues = binding.consumedKeys;
     const snap = snapPolicy('nearest');
     const gridDuration = gridCellAt(snap.grid, anchor);
     const editing = mousePreferences.editing;
@@ -208,19 +182,19 @@ export function createPointerGestureStart(
     const noteId = makeNoteId(context.ports.nextNoteId());
     if (!clickDuration.ok) {
       context.addNotice(clickDuration.error.message);
-      return;
+      return null;
     }
     if (!minDuration.ok) {
       context.addNotice(minDuration.error.message);
-      return;
+      return null;
     }
     if (!velocity.ok) {
       context.addNotice(velocity.error.message);
-      return;
+      return null;
     }
     if (!noteId.ok) {
       context.addNotice(noteId.error.message);
-      return;
+      return null;
     }
 
     setGestureSettings(mousePreferences, consumed, consumedKeyValues);
@@ -251,6 +225,7 @@ export function createPointerGestureStart(
       },
     });
     dependencies.handleAudition(transition.audition);
+    return input;
   }
 
   function pitchForMidi(
@@ -277,10 +252,9 @@ export function createPointerGestureStart(
 
   function beginNoteEdit(
     press: PointerPress,
-    intent: PointerDownIntent,
     hit: Extract<Hit, { kind: 'note' }>,
-    scene: EditorScene,
   ): void {
+    const scene = press.scene;
     const mousePreferences = press.mouse;
     const clickAction = press.click?.action;
     const dragAction = press.drag?.action;
@@ -328,7 +302,7 @@ export function createPointerGestureStart(
             ? 'move'
             : null;
     if (dragAction?.kind === 'velocity-drag') {
-      beginVelocityEdit(intent, { kind: 'velocity-stem', id: hit.id }, scene);
+      beginVelocityEdit(press, { kind: 'velocity-stem', id: hit.id });
       return;
     }
     if (kind === null) return;
@@ -340,8 +314,8 @@ export function createPointerGestureStart(
     const consumedKeys = press.drag?.consumedKeys ?? Object.freeze([]);
     setGestureSettings(mousePreferences, consumedModifiers, consumedKeys);
     const sharedContext = {
-      pointerId: intent.pointerId,
-      startPoint: intent.point,
+      pointerId: press.pointerId,
+      startPoint: press.point,
       grabbedId: hit.id,
       targets,
       clickSelection,
@@ -368,7 +342,7 @@ export function createPointerGestureStart(
             options: dependencies.gesture.options(
               mousePreferences,
               'move',
-              intent.modifiers,
+              press.modifiers,
               context.editor.session.snapEnabled,
               consumedModifiers,
               consumedKeys,
@@ -388,9 +362,9 @@ export function createPointerGestureStart(
     });
     dependencies.handleAudition(transition.audition);
     startAutoScroll(
-      intent.pointerId,
-      intent.point,
-      intent.modifiers,
+      press.pointerId,
+      press.point,
+      press.modifiers,
       mousePreferences,
       kind === 'move' ? 'move' : 'resize',
       true,
@@ -398,10 +372,10 @@ export function createPointerGestureStart(
   }
 
   function beginVelocityEdit(
-    intent: PointerDownIntent,
+    press: PointerPress,
     hit: Extract<Hit, { kind: 'velocity-stem' }>,
-    scene: EditorScene,
   ): void {
+    const scene = press.scene;
     const currentSelection = context.editor.session.selection;
     const selected = currentSelection.includes(hit.id);
     if (!selected && currentSelection.length > 0)
@@ -422,8 +396,8 @@ export function createPointerGestureStart(
     if (targets.length === 0 || area.height <= 0) return;
     const gestureContext: VelocityEditStart = Object.freeze({
       kind: 'velocity',
-      pointerId: intent.pointerId,
-      startPoint: intent.point,
+      pointerId: press.pointerId,
+      startPoint: press.point,
       grabbedId: hit.id,
       targets: Object.freeze(targets),
       area,
@@ -431,10 +405,8 @@ export function createPointerGestureStart(
     dependencies.gesture.begin({ type: 'begin', context: gestureContext });
   }
 
-  function beginVelocityCurve(
-    intent: PointerDownIntent,
-    scene: EditorScene,
-  ): void {
+  function beginVelocityCurve(press: PointerPress): void {
+    const scene = press.scene;
     const velocity = scene.velocity;
     if (velocity === null) return;
     const selection = context.editor.session.selection;
@@ -449,8 +421,8 @@ export function createPointerGestureStart(
     });
     const gestureContext: VelocityCurveStart = Object.freeze({
       kind: 'velocity-curve',
-      pointerId: intent.pointerId,
-      startPoint: intent.point,
+      pointerId: press.pointerId,
+      startPoint: press.point,
       stems: Object.freeze(stems),
       area: velocity.area,
     });
@@ -520,29 +492,6 @@ export function createPointerGestureStart(
     });
   }
 
-  function startInput(
-    press: PointerPress,
-    binding: ResolvedPointerBinding,
-  ): ResolvedInputStart | null {
-    const input = resolveInputStart(press, binding);
-    if (input === null) return null;
-    beginGesture(
-      press.point,
-      press.pointerId,
-      input.pitch,
-      input.anchor,
-      context.editor.session.editTrackId,
-      press.scene,
-      input.anchorOffsetPx,
-      press.mouse,
-      input.options,
-      binding.consumedModifiers,
-      binding.consumedKeys,
-      input.pitchTracking,
-    );
-    return input;
-  }
-
   function beginInput(
     press: PointerPress,
     binding: ResolvedPointerBinding,
@@ -575,71 +524,6 @@ export function createPointerGestureStart(
       point: press.point,
       modifiers: press.modifiers,
     });
-  }
-
-  function beginDragCandidate(
-    press: PointerPress,
-    currentPoint: Point = press.point,
-  ): boolean {
-    const action = press.drag?.action;
-    if (action === undefined) return false;
-    const intent: PointerDownIntent = {
-      type: 'pointer-down',
-      area: press.area,
-      point: press.point,
-      pointerId: press.pointerId,
-      button: press.button,
-      buttons: press.buttons,
-      modifiers: press.modifiers,
-    };
-    if (action.kind === 'input-note') {
-      const binding = press.drag;
-      if (binding === null) return false;
-      beginInput(press, binding);
-      return context.state.gesture.status === 'active';
-    }
-    if (
-      action.kind === 'head-scrub' &&
-      (press.hit?.kind === 'timeline' || press.hit?.kind === 'timeline-mark')
-    ) {
-      dependencies.head.beginScrub(press.pointerId, press.point.x, press.scene);
-      if (currentPoint.x !== press.point.x)
-        dependencies.head.moveScrub(press.pointerId, currentPoint.x);
-      return true;
-    }
-    if (
-      press.area === 'roll' &&
-      press.hit?.kind === 'note' &&
-      (action.kind === 'move-note' ||
-        action.kind === 'resize-left' ||
-        action.kind === 'resize-right' ||
-        action.kind === 'velocity-drag')
-    ) {
-      beginNoteEdit(press, intent, press.hit, press.scene);
-      return true;
-    }
-    if (press.area === 'ruler' && action.kind === 'loop-range') {
-      beginLoopRange(press.point, press.pointerId, press.scene);
-      return true;
-    }
-    if (press.area === 'ruler' && action.kind === 'time-range') {
-      beginTimeRange(press);
-      return true;
-    }
-    if (press.area === 'roll' && action.kind === 'marquee') {
-      beginMarquee(press);
-      return true;
-    }
-    if (press.area === 'velocity' && action.kind === 'velocity-drag') {
-      if (press.hit?.kind !== 'velocity-stem') return false;
-      beginVelocityEdit(intent, press.hit, press.scene);
-      return true;
-    }
-    if (press.area === 'velocity' && action.kind === 'velocity-curve') {
-      beginVelocityCurve(intent, press.scene);
-      return true;
-    }
-    return action.kind === 'pan' || action.kind === 'zoom';
   }
 
   function beginMarquee(press: PointerPress): void {
@@ -773,18 +657,14 @@ export function createPointerGestureStart(
     );
   }
 
-  function beginLoopRange(
-    point: Point,
-    pointerId: number,
-    scene: EditorScene,
-  ): void {
+  function beginLoopRange(press: PointerPress): void {
     const gestureContext: LoopRangeStart = Object.freeze({
       kind: 'loop-range',
-      pointerId,
-      startPoint: point,
-      timeAxis: scene.geometry.timeAxis,
+      pointerId: press.pointerId,
+      startPoint: press.point,
+      timeAxis: press.scene.geometry.timeAxis,
       snap: snapPolicy('nearest'),
-      bounds: scene.geometry.layout.ruler,
+      bounds: press.scene.geometry.layout.ruler,
       dragThresholdPx: context.initial.interaction.dragThresholdPx,
     });
     dependencies.gesture.begin({ type: 'begin', context: gestureContext });
@@ -797,7 +677,6 @@ export function createPointerGestureStart(
     beginInput,
     beginInputAndEnd,
     snapPolicy,
-    beginDragCandidate,
     beginMarquee,
     beginTimeRange,
     beginLoopRange,

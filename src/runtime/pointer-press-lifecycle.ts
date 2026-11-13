@@ -1,45 +1,24 @@
-import type {
-  PointerContext,
-  MousePreferences,
-  PointerModifiers,
-  ResolvedPointerBinding,
-} from '../application/config';
+import type { MousePreferences } from '../application/config';
 import type { Point } from '../core/geometry';
-import type { NoteId } from '../core/model';
-import type { EditorArea, EditorScene, Hit } from '../application/scene';
+import type { EditorScene, Hit } from '../application/scene';
 import { resolvePointerBinding } from '../application/config';
 import type { CancelReason, EditorIntent } from '../application/interaction';
 import type { AppSnapshot } from '../application/interaction';
 import type { EditorRuntimeContext } from './context';
+import type { createHead } from './head';
+import type { createPointerActions } from './pointer-actions';
+import type { createPointerGesture } from './pointer-gesture';
+import type { createPointerGestureStart } from './pointer-gesture-start';
+import type { createPointerNavigation } from './pointer-navigation';
 import {
   exceedsDragThreshold,
   findAddedCancelButton,
   pointerButtonMask,
   pointerContextFor,
 } from './pointer-press';
+import type { PointerPress, PointerPressState } from './pointer-press';
 import { hitTest } from '../application/scene';
-import type { GestureActionInput } from './pointer-gesture';
-
-export type PointerPress = Readonly<{
-  pointerId: number;
-  area: EditorArea;
-  button: 'left' | 'middle' | 'right';
-  buttons: number;
-  cancelled: boolean;
-  dragged: boolean;
-  dragActionStarted: boolean;
-  dragCandidate: boolean;
-  point: Point;
-  lastPoint: Point;
-  scene: EditorScene;
-  hit: Hit | null;
-  context: PointerContext;
-  selection: readonly NoteId[];
-  mouse: MousePreferences;
-  modifiers: PointerModifiers;
-  click: ResolvedPointerBinding | null;
-  drag: ResolvedPointerBinding | null;
-}>;
+import type { createPointerWheel } from './pointer-wheel';
 
 type PointerDownIntent = Extract<EditorIntent, { type: 'pointer-down' }>;
 type PointerMoveIntent = Extract<EditorIntent, { type: 'pointer-move' }>;
@@ -49,76 +28,41 @@ type PointerClickCountIntent = Extract<
   { type: 'pointer-click-count' }
 >;
 
-type GestureOperations = Readonly<{
-  apply(input: GestureActionInput): void;
-  setConsumedInput(
-    consumedModifiers: readonly ('ctrl' | 'shift' | 'alt' | 'meta')[],
-    consumedKeys: readonly string[],
-  ): void;
-  setSettings(settings: null): void;
-}>;
-
-type NavigationOperations = Readonly<{
-  begin(press: PointerPress): boolean;
-  move(press: PointerPress, point: Point): boolean;
-  end(
-    pointerId: number,
-    point: Point,
-    released: PointerPress | null,
-    current: PointerPress | null,
-  ): void;
-  cancel(): void;
-}>;
-
-type GestureStartOperations = Readonly<{
-  beginInput(press: PointerPress, binding: ResolvedPointerBinding): void;
-  beginInputAndEnd(press: PointerPress, binding: ResolvedPointerBinding): void;
-  beginNoteEdit(
-    press: PointerPress,
-    intent: PointerDownIntent,
-    hit: Extract<Hit, { kind: 'note' }>,
-    scene: EditorScene,
-  ): void;
-  beginVelocityEdit(
-    intent: PointerDownIntent,
-    hit: Extract<Hit, { kind: 'velocity-stem' }>,
-    scene: EditorScene,
-  ): void;
-  beginVelocityCurve(intent: PointerDownIntent, scene: EditorScene): void;
-  beginDragCandidate(press: PointerPress, currentPoint: Point): boolean;
-  beginMarquee(press: PointerPress): void;
-  beginTimeRange(press: PointerPress): void;
-  beginLoopRange(point: Point, pointerId: number, scene: EditorScene): void;
-}>;
-
-type PointerActionOperations = Readonly<{
-  execute(
-    binding: ResolvedPointerBinding,
-    press: PointerPress,
-    phase: 'release' | 'double-click',
-    onCommandRelease: () => void,
-  ): void;
-  afterRelease(press: PointerPress): void;
-}>;
-
-type HeadScrubOperations = Readonly<{
-  beginScrub(pointerId: number, hitX: number, scene: EditorScene): void;
-  isScrubbing(pointerId?: number): boolean;
-  moveScrub(pointerId: number, x: number): boolean;
-  endScrub(pointerId: number, x: number): boolean;
-  cancelHeadScrub(): void;
-}>;
-
 type PointerPressLifecycleDependencies = Readonly<{
   context: EditorRuntimeContext;
   mouse(): MousePreferences;
   getSnapshot(): AppSnapshot;
-  head: HeadScrubOperations;
-  gesture: GestureOperations;
-  navigation: NavigationOperations;
-  resetVelocityWheel(): void;
-  gestureStart: GestureStartOperations;
-  actions: PointerActionOperations;
+  head: Pick<
+    ReturnType<typeof createHead>,
+    'beginScrub' | 'isScrubbing' | 'moveScrub' | 'endScrub' | 'cancelHeadScrub'
+  >;
+  gesture: Pick<
+    ReturnType<typeof createPointerGesture>,
+    'apply' | 'setConsumedInput' | 'setSettings'
+  >;
+  navigation: Pick<
+    ReturnType<typeof createPointerNavigation>,
+    'begin' | 'move' | 'end' | 'cancel'
+  >;
+  resetVelocityWheel: Pick<
+    ReturnType<typeof createPointerWheel>,
+    'reset'
+  >['reset'];
+  gestureStart: Pick<
+    ReturnType<typeof createPointerGestureStart>,
+    | 'beginInput'
+    | 'beginInputAndEnd'
+    | 'beginNoteEdit'
+    | 'beginVelocityEdit'
+    | 'beginVelocityCurve'
+    | 'beginMarquee'
+    | 'beginTimeRange'
+    | 'beginLoopRange'
+  >;
+  actions: Pick<
+    ReturnType<typeof createPointerActions>,
+    'execute' | 'afterRelease'
+  >;
 }>;
 
 export function createPointerPressLifecycle(
@@ -129,7 +73,7 @@ export function createPointerPressLifecycle(
   handleIntent(intent: EditorIntent): boolean;
 }> {
   const { context } = dependencies;
-  let pointerPress: PointerPress | null = null;
+  let pointerPress: PointerPressState = null;
   let releasedPress: PointerPress | null = null;
   let previousClick: PointerPress | null = null;
 
@@ -152,14 +96,13 @@ export function createPointerPressLifecycle(
     });
     const point = Object.freeze({ ...intent.point });
     const press: PointerPress = Object.freeze({
+      status: 'active',
       pointerId: intent.pointerId,
       area: intent.area,
       button: intent.button,
       buttons: intent.buttons,
-      cancelled: false,
       dragged: false,
-      dragActionStarted: false,
-      dragCandidate: false,
+      dragProgress: 'waiting',
       point,
       lastPoint: point,
       scene,
@@ -204,18 +147,38 @@ export function createPointerPressLifecycle(
     dependencies.resetVelocityWheel();
   }
 
-  function beginDragCandidate(
-    press: PointerPress,
-    currentPoint: Point,
-  ): PointerPress {
-    const sameInput =
-      press.click?.action.kind === 'input-note' &&
-      press.drag?.action.kind === 'input-note';
-    const cancelHeadClick =
-      press.click?.action.kind === 'head-scrub' &&
-      press.drag?.action.kind !== 'head-scrub';
-    if (!press.dragged || sameInput || press.dragActionStarted) return press;
+  function startDragAction(press: PointerPress, currentPoint: Point): boolean {
+    const action = press.drag?.action;
+    if (action === undefined) return false;
+    if (press.dragProgress === 'started') return true;
+    if (press.dragProgress === 'provisional') {
+      if (press.dragged)
+        pointerPress = Object.freeze({ ...press, dragProgress: 'started' });
+      return true;
+    }
     if (
+      press.dragged &&
+      press.click?.action.kind === 'input-note' &&
+      action.kind === 'input-note'
+    )
+      return false;
+    if (
+      !press.dragged &&
+      press.click?.action.kind === 'input-note' &&
+      action.kind !== 'pan' &&
+      action.kind !== 'zoom'
+    )
+      return false;
+    if (
+      action.kind === 'head-scrub' &&
+      !press.dragged &&
+      (press.click?.action.kind !== 'head-scrub' ||
+        press.hit?.kind === 'timeline-mark')
+    )
+      return false;
+    if (
+      press.dragged &&
+      press.click?.action.kind === 'input-note' &&
       context.state.gesture.status === 'active' &&
       context.state.gesture.kind === 'input'
     )
@@ -223,18 +186,98 @@ export function createPointerPressLifecycle(
         type: 'cancel',
         reason: 'pointer-cancel',
       });
-    else if (cancelHeadClick) dependencies.head.cancelHeadScrub();
-    const started = dependencies.gestureStart.beginDragCandidate(
-      press,
-      currentPoint,
-    );
-    return Object.freeze({ ...press, dragActionStarted: started });
+    let started = false;
+    if (action.kind === 'input-note') {
+      if (press.drag !== null)
+        dependencies.gestureStart.beginInput(press, press.drag);
+      started = context.state.gesture.status === 'active';
+    } else if (action.kind === 'head-scrub') {
+      if (
+        press.hit?.kind === 'timeline' ||
+        press.hit?.kind === 'timeline-mark'
+      ) {
+        const startX =
+          press.dragged || press.hit.kind === 'timeline-mark'
+            ? press.point.x
+            : press.hit.x;
+        dependencies.head.beginScrub(press.pointerId, startX, press.scene);
+        if (press.dragged && currentPoint.x !== press.point.x)
+          dependencies.head.moveScrub(press.pointerId, currentPoint.x);
+        started = dependencies.head.isScrubbing(press.pointerId);
+      }
+    } else if (action.kind === 'pan' || action.kind === 'zoom') {
+      started = dependencies.navigation.begin(press);
+    } else if (
+      press.area === 'roll' &&
+      press.hit?.kind === 'note' &&
+      (action.kind === 'move-note' ||
+        action.kind === 'resize-left' ||
+        action.kind === 'resize-right' ||
+        action.kind === 'velocity-drag')
+    ) {
+      dependencies.gestureStart.beginNoteEdit(press, press.hit);
+      started = context.state.gesture.status === 'active';
+    } else if (press.area === 'ruler' && action.kind === 'loop-range') {
+      dependencies.gestureStart.beginLoopRange(press);
+      started = context.state.gesture.status === 'active';
+    } else if (press.area === 'ruler' && action.kind === 'time-range') {
+      dependencies.gestureStart.beginTimeRange(press);
+      started = context.state.gesture.status === 'active';
+    } else if (press.area === 'roll' && action.kind === 'marquee') {
+      dependencies.gestureStart.beginMarquee(press);
+      started = context.state.gesture.status === 'active';
+    } else if (press.area === 'velocity' && action.kind === 'velocity-drag') {
+      if (press.hit?.kind === 'velocity-stem')
+        dependencies.gestureStart.beginVelocityEdit(press, press.hit);
+      started = context.state.gesture.status === 'active';
+    } else if (press.area === 'velocity' && action.kind === 'velocity-curve') {
+      dependencies.gestureStart.beginVelocityCurve(press);
+      started = context.state.gesture.status === 'active';
+    }
+    if (started)
+      pointerPress = Object.freeze({
+        ...press,
+        dragProgress:
+          action.kind === 'input-note' && !press.dragged
+            ? 'provisional'
+            : 'started',
+      });
+    return started;
+  }
+
+  function updatePress(
+    press: PointerPress,
+    point: Point,
+    buttons: number,
+  ): PointerPress {
+    const updated = Object.freeze({
+      ...press,
+      buttons,
+      lastPoint: Object.freeze({ ...point }),
+      dragged:
+        press.dragged ||
+        exceedsDragThreshold(
+          press.point,
+          point,
+          context.initial.interaction.dragThresholdPx,
+        ),
+    });
+    if (
+      !press.dragged &&
+      updated.dragged &&
+      press.click?.action.kind === 'input-note' &&
+      press.drag?.action.kind === 'input-note'
+    )
+      dependencies.gesture.setConsumedInput(
+        press.drag.consumedModifiers,
+        press.drag.consumedKeys,
+      );
+    return updated;
   }
 
   function pointerDown(intent: PointerDownIntent): void {
     if (
-      pointerPress !== null &&
-      !pointerPress.cancelled &&
+      pointerPress?.status === 'active' &&
       pointerPress.pointerId === intent.pointerId &&
       intent.buttons === pointerButtonMask(intent.button)
     ) {
@@ -242,11 +285,11 @@ export function createPointerPressLifecycle(
       dependencies.head.cancelHeadScrub();
       pointerPress = null;
     }
-    if (pointerPress?.cancelled) {
+    if (pointerPress?.status === 'cancelled') {
       if (intent.buttons !== pointerButtonMask(intent.button)) return;
       pointerPress = null;
     }
-    if (pointerPress !== null) {
+    if (pointerPress?.status === 'active') {
       if (
         pointerPress.pointerId === intent.pointerId &&
         (intent.buttons & ~pointerPress.buttons) !== 0
@@ -271,79 +314,11 @@ export function createPointerPressLifecycle(
     if (context.isGestureActive()) return;
     dependencies.resetVelocityWheel();
     const scene = dependencies.getSnapshot().scene;
-    const bounds = scene.geometry.layout.roll;
-    const inRoll =
-      intent.point.x >= bounds.x &&
-      intent.point.x < bounds.x + bounds.width &&
-      intent.point.y >= bounds.y &&
-      intent.point.y < bounds.y + bounds.height;
     const hit = hitTest(scene, intent.area, intent.point);
     const press = resolvePress(intent, scene, hit);
-    const dragAction = press.drag?.action;
-    if (dependencies.navigation.begin(press))
-      pointerPress = Object.freeze({ ...press, dragActionStarted: true });
-    const activePress = pointerPress ?? press;
+    startDragAction(press, intent.point);
     if (press.click?.action.kind === 'input-note') {
       dependencies.gestureStart.beginInput(press, press.click);
-      return;
-    }
-    if (dragAction?.kind === 'input-note') {
-      dependencies.gestureStart.beginInput(press, press.drag!);
-      pointerPress = Object.freeze({
-        ...activePress,
-        dragActionStarted: true,
-        dragCandidate: true,
-      });
-      return;
-    }
-    if (
-      intent.area === 'roll' &&
-      hit?.kind === 'note' &&
-      (dragAction?.kind === 'move-note' ||
-        dragAction?.kind === 'resize-left' ||
-        dragAction?.kind === 'resize-right' ||
-        dragAction?.kind === 'velocity-drag')
-    ) {
-      dependencies.gestureStart.beginNoteEdit(press, intent, hit, scene);
-      if (context.state.gesture.status === 'active')
-        pointerPress = Object.freeze({
-          ...activePress,
-          dragActionStarted: true,
-        });
-      return;
-    }
-    if (intent.area === 'ruler' && dragAction?.kind === 'loop-range') {
-      dependencies.gestureStart.beginLoopRange(
-        intent.point,
-        intent.pointerId,
-        scene,
-      );
-      pointerPress = Object.freeze({ ...activePress, dragActionStarted: true });
-      return;
-    }
-    if (intent.area === 'roll' && inRoll && dragAction?.kind === 'marquee') {
-      dependencies.gestureStart.beginMarquee(press);
-      pointerPress = Object.freeze({ ...activePress, dragActionStarted: true });
-      return;
-    }
-    if (intent.area === 'ruler' && dragAction?.kind === 'time-range') {
-      dependencies.gestureStart.beginTimeRange(press);
-      pointerPress = Object.freeze({ ...activePress, dragActionStarted: true });
-      return;
-    }
-    if (intent.area === 'velocity') {
-      const action = press.drag?.action;
-      if (action?.kind === 'velocity-drag') {
-        if (hit?.kind === 'velocity-stem')
-          dependencies.gestureStart.beginVelocityEdit(intent, hit, scene);
-      } else if (action?.kind === 'velocity-curve') {
-        dependencies.gestureStart.beginVelocityCurve(intent, scene);
-      }
-      if (context.state.gesture.status === 'active')
-        pointerPress = Object.freeze({
-          ...activePress,
-          dragActionStarted: true,
-        });
       return;
     }
     if (intent.area === 'tonnetz' && scene.geometry.tonnetz === null) {
@@ -352,52 +327,27 @@ export function createPointerPressLifecycle(
       );
       return;
     }
-    if (hit === null) return;
-    if (hit.kind === 'note' || hit.kind === 'timeline-mark') return;
-    if (hit.kind === 'timeline') {
-      if (
-        press.click?.action.kind === 'head-scrub' &&
-        dragAction?.kind === 'head-scrub'
-      )
-        dependencies.head.beginScrub(intent.pointerId, hit.x, scene);
-      if (
-        press.click?.action.kind === 'head-scrub' &&
-        dragAction?.kind === 'head-scrub' &&
-        dependencies.head.isScrubbing(intent.pointerId)
-      )
-        pointerPress = Object.freeze({
-          ...activePress,
-          dragActionStarted: true,
-        });
-      return;
-    }
-    if (hit.kind === 'velocity-stem') return;
   }
 
   function pointerMove(intent: PointerMoveIntent): void {
-    const headPress = pointerPress;
     if (
-      headPress !== null &&
-      headPress.pointerId === intent.pointerId &&
+      pointerPress?.status === 'active' &&
+      pointerPress.pointerId === intent.pointerId &&
+      (intent.buttons & pointerButtonMask(pointerPress.button)) !== 0 &&
       dependencies.head.isScrubbing(intent.pointerId)
-    ) {
-      if ((intent.buttons & pointerButtonMask(headPress.button)) === 0)
-        dependencies.head.endScrub(intent.pointerId, intent.point.x);
-      else dependencies.head.moveScrub(intent.pointerId, intent.point.x);
+    )
+      dependencies.head.moveScrub(intent.pointerId, intent.point.x);
+    if (pointerPress?.status === 'cancelled') {
+      if (pointerPress.pointerId !== intent.pointerId) return;
+      pointerPress =
+        intent.buttons === 0
+          ? null
+          : Object.freeze({ ...pointerPress, buttons: intent.buttons });
+      return;
     }
-    if (pointerPress !== null) {
+    if (pointerPress?.status === 'active') {
       if (pointerPress.pointerId !== intent.pointerId) return;
       const press = pointerPress;
-      if (press.cancelled) {
-        if (intent.buttons === 0) pointerPress = null;
-        else
-          pointerPress = Object.freeze({
-            ...press,
-            buttons: intent.buttons,
-            lastPoint: Object.freeze({ ...intent.point }),
-          });
-        return;
-      }
       const addedButtons = intent.buttons & ~press.buttons;
       if (addedButtons !== 0) {
         const cancelButton = findAddedCancelButton(
@@ -410,58 +360,15 @@ export function createPointerPressLifecycle(
           cancelGesture('right-button');
           dependencies.head.cancelHeadScrub();
           pointerPress = Object.freeze({
-            ...press,
+            status: 'cancelled',
+            pointerId: press.pointerId,
             buttons: intent.buttons,
-            lastPoint: Object.freeze({ ...intent.point }),
-            cancelled: true,
           });
           return;
         }
-        pointerPress = Object.freeze({
-          ...press,
-          buttons: intent.buttons,
-          lastPoint: Object.freeze({ ...intent.point }),
-        });
       }
       const ownerMask = pointerButtonMask(press.button);
-      if (
-        (press.buttons & ownerMask) !== 0 &&
-        (intent.buttons & ownerMask) === 0
-      ) {
-        pointerPress = Object.freeze({
-          ...press,
-          buttons: intent.buttons,
-          lastPoint: Object.freeze({ ...intent.point }),
-          dragged:
-            press.dragged ||
-            exceedsDragThreshold(
-              press.point,
-              intent.point,
-              context.initial.interaction.dragThresholdPx,
-            ),
-        });
-        if (
-          !press.dragged &&
-          pointerPress.dragged &&
-          press.click?.action.kind === 'input-note' &&
-          press.drag?.action.kind === 'input-note'
-        )
-          dependencies.gesture.setConsumedInput(
-            press.drag.consumedModifiers,
-            press.drag.consumedKeys,
-          );
-        pointerPress = beginDragCandidate(pointerPress, intent.point);
-        if (pointerPress.dragCandidate && !pointerPress.dragged) {
-          if (context.state.gesture.status === 'active')
-            dependencies.gesture.apply({
-              type: 'cancel',
-              reason: 'pointer-cancel',
-            });
-          pointerPress = Object.freeze({
-            ...pointerPress,
-            dragCandidate: false,
-          });
-        }
+      if ((intent.buttons & ownerMask) === 0)
         return pointerUp({
           type: 'pointer-up',
           pointerId: intent.pointerId,
@@ -469,31 +376,13 @@ export function createPointerPressLifecycle(
           buttons: intent.buttons,
           modifiers: intent.modifiers,
         });
-      }
-      pointerPress = Object.freeze({
-        ...press,
-        buttons: intent.buttons,
-        lastPoint: Object.freeze({ ...intent.point }),
-        dragged:
-          press.dragged ||
-          exceedsDragThreshold(
-            press.point,
-            intent.point,
-            context.initial.interaction.dragThresholdPx,
-          ),
-      });
+      pointerPress = updatePress(press, intent.point, intent.buttons);
+      if (pointerPress.dragged) startDragAction(pointerPress, intent.point);
       if (
-        !press.dragged &&
-        pointerPress.dragged &&
-        press.click?.action.kind === 'input-note' &&
-        press.drag?.action.kind === 'input-note'
+        pointerPress?.status === 'active' &&
+        dependencies.navigation.move(pointerPress, intent.point)
       )
-        dependencies.gesture.setConsumedInput(
-          press.drag.consumedModifiers,
-          press.drag.consumedKeys,
-        );
-      pointerPress = beginDragCandidate(pointerPress, intent.point);
-      if (dependencies.navigation.move(pointerPress, intent.point)) return;
+        return;
     }
     dependencies.gesture.apply({
       type: 'move',
@@ -504,26 +393,16 @@ export function createPointerPressLifecycle(
   }
 
   function pointerUp(intent: PointerUpIntent): void {
-    const headPress = pointerPress;
-    if (
-      headPress !== null &&
-      headPress.pointerId === intent.pointerId &&
-      dependencies.head.isScrubbing(intent.pointerId) &&
-      (intent.buttons & pointerButtonMask(headPress.button)) === 0
-    )
-      dependencies.head.endScrub(intent.pointerId, intent.point.x);
     if (pointerPress !== null && pointerPress.pointerId !== intent.pointerId)
       return;
-    if (pointerPress?.cancelled) {
-      if (intent.buttons === 0) pointerPress = null;
-      else
-        pointerPress = Object.freeze({
-          ...pointerPress,
-          buttons: intent.buttons,
-        });
+    if (pointerPress?.status === 'cancelled') {
+      pointerPress =
+        intent.buttons === 0
+          ? null
+          : Object.freeze({ ...pointerPress, buttons: intent.buttons });
       return;
     }
-    if (pointerPress !== null) {
+    if (pointerPress?.status === 'active') {
       const ownerMask = pointerButtonMask(pointerPress.button);
       if ((intent.buttons & ownerMask) !== 0) {
         pointerPress = Object.freeze({
@@ -533,67 +412,33 @@ export function createPointerPressLifecycle(
         return;
       }
     }
-    if (pointerPress !== null)
-      pointerPress = Object.freeze({
-        ...pointerPress,
-        lastPoint: Object.freeze({ ...intent.point }),
-        dragged:
-          pointerPress.dragged ||
-          exceedsDragThreshold(
-            pointerPress.point,
-            intent.point,
-            context.initial.interaction.dragThresholdPx,
-          ),
-      });
-    const beforeSwitch = pointerPress;
-    if (pointerPress !== null)
-      pointerPress = beginDragCandidate(pointerPress, intent.point);
+    if (pointerPress?.status === 'active')
+      pointerPress = updatePress(pointerPress, intent.point, intent.buttons);
+    if (pointerPress?.status === 'active' && pointerPress.dragged)
+      startDragAction(pointerPress, intent.point);
+    if (dependencies.head.isScrubbing(intent.pointerId))
+      dependencies.head.endScrub(intent.pointerId, intent.point.x);
     if (
-      beforeSwitch !== null &&
-      pointerPress !== null &&
-      !beforeSwitch.dragActionStarted &&
-      pointerPress.dragActionStarted &&
-      pointerPress.drag?.action.kind === 'head-scrub' &&
-      intent.buttons === 0
-    )
-      dependencies.head.endScrub(pointerPress.pointerId, intent.point.x);
-    if (pointerPress?.dragCandidate && !pointerPress.dragged) {
+      pointerPress?.status === 'active' &&
+      pointerPress.dragProgress === 'provisional' &&
+      !pointerPress.dragged
+    ) {
       if (context.state.gesture.status === 'active')
         dependencies.gesture.apply({
           type: 'cancel',
           reason: 'pointer-cancel',
         });
-      pointerPress = Object.freeze({ ...pointerPress, dragCandidate: false });
     }
-    const released = pointerPress;
-    if (
-      released?.dragged &&
-      released.click?.action.kind === 'input-note' &&
-      released.drag?.action.kind === 'input-note'
-    )
-      dependencies.gesture.setConsumedInput(
-        released.drag.consumedModifiers,
-        released.drag.consumedKeys,
-      );
+    const released = pointerPress?.status === 'active' ? pointerPress : null;
     releasedPress = null;
-    dependencies.navigation.end(
-      intent.pointerId,
-      intent.point,
-      released,
-      pointerPress,
-    );
+    dependencies.navigation.end(intent.pointerId, intent.point, released);
     dependencies.gesture.apply({
       type: 'end',
       pointerId: intent.pointerId,
       point: intent.point,
       modifiers: intent.modifiers,
     });
-    if (
-      released !== null &&
-      intent.buttons === 0 &&
-      !released.cancelled &&
-      !released.dragged
-    ) {
+    if (released !== null && intent.buttons === 0 && !released.dragged) {
       releasedPress = released;
       if (released.click !== null)
         dependencies.actions.execute(
@@ -607,12 +452,11 @@ export function createPointerPressLifecycle(
       dependencies.actions.afterRelease(released);
     }
     pointerPress =
-      pointerPress !== null && intent.buttons !== 0
+      pointerPress?.status === 'active' && intent.buttons !== 0
         ? Object.freeze({
-            ...pointerPress,
+            status: 'cancelled',
+            pointerId: pointerPress.pointerId,
             buttons: intent.buttons,
-            lastPoint: Object.freeze({ ...intent.point }),
-            cancelled: true,
           })
         : null;
   }
@@ -623,7 +467,6 @@ export function createPointerPressLifecycle(
     releasedPress = null;
     const validRelease =
       released !== null &&
-      !released.cancelled &&
       !released.dragged &&
       released.pointerId === intent.pointerId &&
       released.button === intent.button;
@@ -655,7 +498,7 @@ export function createPointerPressLifecycle(
   function handleIntent(intent: EditorIntent): boolean {
     if (intent.type === 'pointer-modifiers') {
       const press = pointerPress;
-      if (press === null || press.cancelled) return true;
+      if (press === null || press.status === 'cancelled') return true;
       dependencies.gesture.apply({
         type: 'move',
         pointerId: press.pointerId,
@@ -683,13 +526,13 @@ export function createPointerPressLifecycle(
     if (intent.type === 'cancel-gesture') {
       cancelGesture(intent.reason);
       clearPress();
-      if (dependencies.head.isScrubbing()) dependencies.head.cancelHeadScrub();
+      dependencies.head.cancelHeadScrub();
       return true;
     }
     if (intent.type === 'app-hidden') {
       cancelGesture('window-blur');
       clearPress();
-      if (dependencies.head.isScrubbing()) dependencies.head.cancelHeadScrub();
+      dependencies.head.cancelHeadScrub();
       return true;
     }
     return false;

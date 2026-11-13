@@ -4,6 +4,7 @@ import { sameOrderedIds } from './same-ordered-ids';
 import type { EditorRuntimeContext } from './context';
 import type {
   AuditionRequest,
+  GestureCommit,
   GestureInput,
   GestureModifiers,
   GestureState,
@@ -14,6 +15,7 @@ import {
   reduceGesture,
 } from '../application/interaction';
 import type {
+  GestureModifierScope,
   GestureOptions,
   ModifierKey,
   MousePreferences,
@@ -36,6 +38,13 @@ export type GestureActionInput =
       modifiers: GestureModifiers;
     }>
   | Extract<GestureInput, { type: 'cancel' }>;
+
+const DEFAULT_GESTURE_OPTIONS: GestureOptions = Object.freeze({
+  duplicate: false,
+  axis: 'free',
+  snap: false,
+  selectionOperation: 'replace',
+});
 
 type ActiveGestureSettings = Readonly<{
   mouse: MousePreferences;
@@ -66,6 +75,12 @@ function sameRect(left: Rect, right: Rect): boolean {
   );
 }
 
+function sameOptionalRect(left: Rect | null, right: Rect | null): boolean {
+  return left === null
+    ? right === null
+    : right !== null && sameRect(left, right);
+}
+
 type ActiveNoteEditState = Extract<GestureState, { kind: 'note-edit' }>;
 
 function sameNoteEditResults(
@@ -91,25 +106,19 @@ function sameGesturePreview(left: GestureState, right: GestureState): boolean {
   if (left.kind !== right.kind || left.context !== right.context) return false;
   if (left.kind === 'marquee' && right.kind === 'marquee') {
     return (
-      (left.rect === null
-        ? right.rect === null
-        : right.rect !== null && sameRect(left.rect, right.rect)) &&
+      sameOptionalRect(left.rect, right.rect) &&
       sameOrderedIds(left.selection, right.selection)
     );
   }
   if (left.kind === 'time-range' && right.kind === 'time-range') {
     return (
-      (left.rect === null
-        ? right.rect === null
-        : right.rect !== null && sameRect(left.rect, right.rect)) &&
+      sameOptionalRect(left.rect, right.rect) &&
       sameOrderedIds(left.selection, right.selection)
     );
   }
   if (left.kind === 'loop-range' && right.kind === 'loop-range') {
     return (
-      (left.rect === null
-        ? right.rect === null
-        : right.rect !== null && sameRect(left.rect, right.rect)) &&
+      sameOptionalRect(left.rect, right.rect) &&
       left.loopRange?.start === right.loopRange?.start &&
       left.loopRange?.end === right.loopRange?.end
     );
@@ -168,7 +177,7 @@ export function createPointerGesture(
   ): void;
   options(
     mouse: MousePreferences,
-    scope: 'input' | 'move' | 'resize' | 'marquee' | 'time-range',
+    scope: GestureModifierScope,
     modifiers: PointerModifiers,
     snapEnabled: boolean,
     consumedModifiers?: readonly ModifierKey[],
@@ -195,7 +204,7 @@ export function createPointerGesture(
 
   function options(
     mouse: MousePreferences,
-    scope: 'input' | 'move' | 'resize' | 'marquee' | 'time-range',
+    scope: GestureModifierScope,
     modifiers: PointerModifiers,
     snapEnabled: boolean,
     consumedModifiers: readonly ModifierKey[] = [],
@@ -243,6 +252,60 @@ export function createPointerGesture(
     return settings.mouse.editing.overlap;
   }
 
+  function scopeForGesture(active: GestureState): GestureModifierScope | null {
+    if (active.status !== 'active') return null;
+    if (active.kind === 'input') return 'input';
+    if (active.kind === 'note-edit')
+      return active.context.kind === 'move' ? 'move' : 'resize';
+    if (active.kind === 'marquee' || active.kind === 'time-range')
+      return active.kind;
+    return null;
+  }
+
+  function applyCommit(
+    commit: GestureCommit,
+    previous: GestureState,
+    startedWithMouse: MousePreferences | null,
+  ): void {
+    if ('loopRange' in commit) {
+      if (commit.loopRange === null) context.updateSession({ loop: null });
+      else context.updateSession({ loop: commit.loopRange, loopEnabled: true });
+    } else if (commit.command === null) {
+      const selection = commit.after.selection;
+      if (
+        selection !== undefined &&
+        selection !== 'affected' &&
+        selection !== 'add-affected'
+      )
+        context.updateSession({ selection });
+    } else {
+      const before = context.editor.project;
+      const overlapPolicy =
+        previous.status === 'active' &&
+        (previous.kind === 'input' || previous.kind === 'note-edit') &&
+        startedWithMouse !== null
+          ? startedWithMouse.editing.overlap
+          : 'preserve';
+      const result = commitEditWithOverlap(
+        context.editor,
+        commit.command,
+        commit.after,
+        overlapPolicy,
+      );
+      if (result.ok) {
+        context.editor = result.value;
+        if (result.notice !== undefined) context.addNotice(result.notice);
+        rememberGestureCommit(
+          context.state.inputMemory,
+          previous,
+          before,
+          result.value.project,
+          startedWithMouse,
+        );
+      } else context.addNotice(result.error.message);
+    }
+  }
+
   function apply(input: GestureActionInput): void {
     const adjustedPoint = dependencies.prepareAutoScrollInput(input);
     const previous = context.state.gesture;
@@ -255,46 +318,24 @@ export function createPointerGesture(
         type: input.type,
         pointerId: input.pointerId,
         point: input.point,
-        options: Object.freeze({
-          duplicate: false,
-          axis: 'free',
-          snap: false,
-          selectionOperation: 'replace',
-        }),
+        options: DEFAULT_GESTURE_OPTIONS,
       });
     } else {
       const active = previous;
-      let scope: 'input' | 'move' | 'resize' | 'marquee' | 'time-range' | null =
-        null;
-      let snap = false;
-      if (active.kind === 'input') {
-        scope = 'input';
-        snap = settings?.snapEnabled ?? false;
-      } else if (active.kind === 'note-edit') {
-        scope = active.context.kind === 'move' ? 'move' : 'resize';
-        snap = settings?.snapEnabled ?? false;
-      } else if (active.kind === 'marquee' || active.kind === 'time-range') {
-        scope = active.kind;
-        snap = settings?.snapEnabled ?? false;
-      }
+      const scope = scopeForGesture(active);
       if (scope === null || settings === null) {
         transition = reduceGesture(previous, {
           type: input.type,
           pointerId: input.pointerId,
           point: input.point,
-          options: Object.freeze({
-            duplicate: false,
-            axis: 'free',
-            snap: false,
-            selectionOperation: 'replace',
-          }),
+          options: DEFAULT_GESTURE_OPTIONS,
         });
       } else {
         const gestureOptions = options(
           settings.mouse,
           scope,
           input.modifiers,
-          snap,
+          settings.snapEnabled,
           settings.consumedModifiers,
           settings.consumedKeys,
         );
@@ -317,50 +358,8 @@ export function createPointerGesture(
     }
     dependencies.handleAudition(transition.audition);
 
-    if (transition.commit !== null) {
-      if ('loopRange' in transition.commit) {
-        if (transition.commit.loopRange === null)
-          context.updateSession({ loop: null });
-        else
-          context.updateSession({
-            loop: transition.commit.loopRange,
-            loopEnabled: true,
-          });
-      } else if (transition.commit.command === null) {
-        const selection = transition.commit.after.selection;
-        if (
-          selection !== undefined &&
-          selection !== 'affected' &&
-          selection !== 'add-affected'
-        )
-          context.updateSession({ selection });
-      } else {
-        const before = context.editor.project;
-        const overlapPolicy =
-          previous.status === 'active' &&
-          (previous.kind === 'input' || previous.kind === 'note-edit') &&
-          startedWithMouse !== null
-            ? startedWithMouse.editing.overlap
-            : 'preserve';
-        const result = commitEditWithOverlap(
-          context.editor,
-          transition.commit.command,
-          transition.commit.after,
-          overlapPolicy,
-        );
-        if (result.ok) {
-          context.editor = result.value;
-          if (result.notice !== undefined) context.addNotice(result.notice);
-          rememberGestureCommit(
-            context.state.inputMemory,
-            previous,
-            before,
-            result.value.project,
-            startedWithMouse,
-          );
-        } else context.addNotice(result.error.message);
-      }
-    }
+    if (transition.commit !== null)
+      applyCommit(transition.commit, previous, startedWithMouse);
   }
 
   return Object.freeze({

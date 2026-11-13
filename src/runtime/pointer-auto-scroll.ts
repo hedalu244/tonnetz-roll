@@ -1,13 +1,11 @@
 import { scrollPitch, scrollTime } from '../application/editor';
 import type { GestureModifiers } from '../application/interaction';
+import type { GestureModifierScope } from '../application/config';
 import type { MousePreferences } from '../application/config';
 import type { EditorScene } from '../application/scene';
 import type { Point, Rect } from '../core/geometry';
 import type { EditorRuntimeContext } from './context';
 import type { GestureActionInput } from './pointer-gesture';
-
-export type AutoScrollScope =
-  'input' | 'move' | 'resize' | 'marquee' | 'time-range';
 
 type AutoScrollState = {
   pointerId: number;
@@ -33,7 +31,7 @@ export type AutoScrollRequest = Readonly<{
   point: Point;
   modifiers: GestureModifiers;
   mouse: MousePreferences;
-  scope: AutoScrollScope;
+  scope: GestureModifierScope;
   scrollPitch: boolean;
 }>;
 

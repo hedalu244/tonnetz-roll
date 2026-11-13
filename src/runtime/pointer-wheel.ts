@@ -1,5 +1,5 @@
 import { resolvePointerBinding } from '../application/config';
-import type { MousePreferences } from '../application/config';
+import type { MousePreferences, WheelSource } from '../application/config';
 import type { EditorIntent, AppSnapshot } from '../application/interaction';
 import type { Hit } from '../application/scene';
 import { hitTest } from '../application/scene';
@@ -8,6 +8,7 @@ import type { EditorRuntimeContext } from './context';
 import { pointerContextFor } from './pointer-press';
 import type { createNoteCommands } from './note-commands';
 import type { createPointerNavigation } from './pointer-navigation';
+import { wheelDelta } from './pointer-navigation';
 
 type VelocityWheelState =
   | Readonly<{ kind: 'idle' }>
@@ -67,7 +68,8 @@ export function createPointerWheel(
   function applyVelocityWheel(
     hit: Hit | null,
     fine: boolean,
-    delta: number,
+    source: WheelSource,
+    intent: WheelIntent,
   ): void {
     const targets = velocityWheelTargets(hit);
     if (targets === null || targets.length === 0) {
@@ -88,6 +90,7 @@ export function createPointerWheel(
         fine,
       };
 
+    const delta = wheelDelta(intent.deltaX, intent.deltaY, source);
     const direction: -1 | 1 | null = delta < 0 ? 1 : delta > 0 ? -1 : null;
     let remainder = active.remainder;
     let nextDirection = active.direction;
@@ -125,25 +128,19 @@ export function createPointerWheel(
     const { action, trigger } = resolved.value;
     if (trigger.kind !== 'wheel') return;
     const source = trigger.source;
-    if (action.kind !== 'velocity-wheel') reset();
-    if (action.kind === 'pan' || action.kind === 'zoom')
-      context.suspendFollowPlayback();
-    const deltaFor = (axis: 'x' | 'y' | 'y-or-x' | 'xy'): number =>
-      axis === 'x'
-        ? intent.deltaX
-        : axis === 'y'
-          ? intent.deltaY
-          : axis === 'y-or-x'
-            ? intent.deltaY === 0
-              ? intent.deltaX
-              : intent.deltaY
-            : 0;
+    if (
+      action.kind !== 'velocity-wheel' &&
+      action.kind !== 'pan' &&
+      action.kind !== 'zoom'
+    )
+      return;
     if (action.kind === 'velocity-wheel') {
-      applyVelocityWheel(hit, action.fine, deltaFor(source));
+      applyVelocityWheel(hit, action.fine, source, intent);
       return;
     }
-    if (action.kind === 'pan' || action.kind === 'zoom')
-      dependencies.navigation.wheel(action, source, intent, mouse, scene);
+    reset();
+    context.suspendFollowPlayback();
+    dependencies.navigation.wheel(action, source, intent, mouse, scene);
   }
 
   return Object.freeze({ handle, reset });

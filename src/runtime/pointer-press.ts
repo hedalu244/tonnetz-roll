@@ -4,9 +4,39 @@ import type {
   PointerButton,
   PointerContext,
   PointerModifiers,
+  ResolvedPointerBinding,
 } from '../application/config';
 import type { Point } from '../core/geometry';
-import type { EditorArea, Hit } from '../application/scene';
+import type { NoteId } from '../core/model';
+import type { EditorArea, EditorScene, Hit } from '../application/scene';
+
+export type PointerPress = Readonly<{
+  status: 'active';
+  pointerId: number;
+  area: EditorArea;
+  button: PointerButton;
+  buttons: number;
+  dragged: boolean;
+  dragProgress: 'waiting' | 'provisional' | 'started';
+  point: Point;
+  lastPoint: Point;
+  scene: EditorScene;
+  hit: Hit | null;
+  context: PointerContext;
+  selection: readonly NoteId[];
+  mouse: MousePreferences;
+  modifiers: PointerModifiers;
+  click: ResolvedPointerBinding | null;
+  drag: ResolvedPointerBinding | null;
+}>;
+
+export type CancelledPointerPress = Readonly<{
+  status: 'cancelled';
+  pointerId: number;
+  buttons: number;
+}>;
+
+export type PointerPressState = PointerPress | CancelledPointerPress | null;
 
 export function pointerContextFor(
   area: EditorArea,

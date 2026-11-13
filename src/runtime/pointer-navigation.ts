@@ -9,6 +9,7 @@ import type { EditorIntent } from '../application/interaction';
 import type {
   MousePreferences,
   ResolvedPointerBinding,
+  WheelSource,
 } from '../application/config';
 import { isButtonPointerInput } from '../application/config';
 import type { EditorScene } from '../application/scene';
@@ -17,14 +18,13 @@ import { tickToX } from '../core/geometry';
 import type { AppSnapshot } from '../application/interaction';
 import type { EditorRuntimeContext } from './context';
 import type { createPointerGesture } from './pointer-gesture';
-import type { PointerPress } from './pointer-press-lifecycle';
+import type { PointerPress } from './pointer-press';
 import { exceedsDragThreshold } from './pointer-press';
 
 type PanAction = Extract<ResolvedPointerBinding['action'], { kind: 'pan' }>;
 type ZoomAction = Extract<ResolvedPointerBinding['action'], { kind: 'zoom' }>;
 type PanOrZoomAction = PanAction | ZoomAction;
 type WheelIntent = Extract<EditorIntent, { type: 'pointer-wheel' }>;
-type WheelSource = 'x' | 'y' | 'y-or-x' | 'xy';
 
 type DragNavigationState =
   | Readonly<{
@@ -52,10 +52,7 @@ type DragNavigationState =
 
 type NavigationDependencies = Readonly<{
   viewportContext(): Parameters<typeof scrollTime>[1];
-  gesture: Pick<
-    ReturnType<typeof createPointerGesture>,
-    'setConsumedInput' | 'apply'
-  >;
+  gesture: Pick<ReturnType<typeof createPointerGesture>, 'apply'>;
 }>;
 
 function navigationScale(
@@ -64,18 +61,29 @@ function navigationScale(
   return response.gain * (response.reverse ? -1 : 1);
 }
 
+export function wheelDelta(
+  deltaX: number,
+  deltaY: number,
+  source: WheelSource,
+): number {
+  return source === 'x'
+    ? deltaX
+    : source === 'y'
+      ? deltaY
+      : source === 'y-or-x'
+        ? deltaY === 0
+          ? deltaX
+          : deltaY
+        : 0;
+}
+
 export function createPointerNavigation(
   context: EditorRuntimeContext,
   dependencies: NavigationDependencies,
 ): Readonly<{
   begin(press: PointerPress): boolean;
   move(press: PointerPress, point: Point): boolean;
-  end(
-    pointerId: number,
-    point: Point,
-    released: PointerPress | null,
-    current: PointerPress | null,
-  ): void;
+  end(pointerId: number, point: Point, press: PointerPress | null): void;
   cancel(): void;
   isActive(): boolean;
   wheel(
@@ -233,30 +241,16 @@ export function createPointerNavigation(
   function move(press: PointerPress, point: Point): boolean {
     const state = active;
     if (state === null || state.pointerId !== press.pointerId) return false;
-    if (state.kind === 'zoom') {
-      if (press.dragged)
-        dependencies.gesture.setConsumedInput(
-          press.drag?.consumedModifiers ?? Object.freeze([]),
-          press.drag?.consumedKeys ?? Object.freeze([]),
-        );
-      if (
-        press.dragged &&
-        context.state.gesture.status === 'active' &&
-        context.state.gesture.kind === 'input'
-      )
-        dependencies.gesture.apply({
-          type: 'cancel',
-          reason: 'pointer-cancel',
-        });
-      updateZoom(point);
-      return true;
-    }
     if (
       press.dragged &&
       context.state.gesture.status === 'active' &&
       context.state.gesture.kind === 'input'
     )
       dependencies.gesture.apply({ type: 'cancel', reason: 'pointer-cancel' });
+    if (state.kind === 'zoom') {
+      updateZoom(point);
+      return true;
+    }
     updatePan(point);
     return true;
   }
@@ -264,32 +258,19 @@ export function createPointerNavigation(
   function end(
     pointerId: number,
     point: Point,
-    released: PointerPress | null,
-    current: PointerPress | null,
+    press: PointerPress | null,
   ): void {
     const state = active;
     if (state === null || state.pointerId !== pointerId) return;
+    if (
+      press?.dragged &&
+      context.state.gesture.status === 'active' &&
+      context.state.gesture.kind === 'input'
+    )
+      dependencies.gesture.apply({ type: 'cancel', reason: 'pointer-cancel' });
     if (state.kind === 'zoom') {
-      if (
-        released?.dragged &&
-        context.state.gesture.status === 'active' &&
-        context.state.gesture.kind === 'input'
-      )
-        dependencies.gesture.apply({
-          type: 'cancel',
-          reason: 'pointer-cancel',
-        });
       updateZoom(point);
     } else {
-      if (
-        current?.dragged &&
-        context.state.gesture.status === 'active' &&
-        context.state.gesture.kind === 'input'
-      )
-        dependencies.gesture.apply({
-          type: 'cancel',
-          reason: 'pointer-cancel',
-        });
       updatePan(point);
     }
     active = null;
@@ -304,42 +285,33 @@ export function createPointerNavigation(
   ): void {
     const previous = context.editor.session.viewport;
     const viewport = dependencies.viewportContext();
-    const deltaFor = (axis: 'x' | 'y' | 'y-or-x' | 'xy'): number =>
-      axis === 'x'
-        ? intent.deltaX
-        : axis === 'y'
-          ? intent.deltaY
-          : axis === 'y-or-x'
-            ? intent.deltaY === 0
-              ? intent.deltaX
-              : intent.deltaY
-            : 0;
     let result: ReturnType<typeof scrollTime>;
     if (action.kind === 'pan') {
-      const axis = source === 'xy' ? 'both' : action.axis;
-      if (axis === 'time')
+      if (action.axis === 'time')
         result = scrollTime(
           previous,
           viewport,
-          deltaFor(source) * navigationScale(mouse.navigation.scroll.time),
+          wheelDelta(intent.deltaX, intent.deltaY, source) *
+            navigationScale(mouse.navigation.scroll.time),
         );
-      else if (axis === 'pitch')
+      else if (action.axis === 'pitch')
         result = scrollPitch(
           previous,
           viewport,
-          deltaFor(source) * navigationScale(mouse.navigation.scroll.pitch),
+          wheelDelta(intent.deltaX, intent.deltaY, source) *
+            navigationScale(mouse.navigation.scroll.pitch),
         );
-      else if (axis === 'tonnetz-x')
+      else if (action.axis === 'tonnetz-x')
         result = panTonnetz(
           previous,
-          -deltaFor(source) * navigationScale(mouse.navigation.scroll.tonnetz),
+          -wheelDelta(intent.deltaX, intent.deltaY, source) *
+            navigationScale(mouse.navigation.scroll.tonnetz),
         );
       else {
         const horizontal = scrollTime(
           previous,
           viewport,
-          (source === 'xy' ? intent.deltaX : deltaFor(source)) *
-            navigationScale(mouse.navigation.scroll.time),
+          intent.deltaX * navigationScale(mouse.navigation.scroll.time),
         );
         if (!horizontal.ok) {
           context.addNotice(horizontal.error.message);
@@ -348,12 +320,11 @@ export function createPointerNavigation(
         result = scrollPitch(
           horizontal.value,
           viewport,
-          (source === 'xy' ? intent.deltaY : deltaFor(source)) *
-            navigationScale(mouse.navigation.scroll.pitch),
+          intent.deltaY * navigationScale(mouse.navigation.scroll.pitch),
         );
       }
     } else {
-      const delta = deltaFor(source);
+      const delta = wheelDelta(intent.deltaX, intent.deltaY, source);
       const factor =
         context.initial.view.zoomWheelBase **
         ((-delta / context.initial.view.zoomWheelDelta) *

@@ -167,6 +167,65 @@ describe('C12 runtime', () => {
     editor.dispose();
   });
 
+  test('ends a head scrub started by the release move when click has another action', () => {
+    const project = createDefaultProject();
+    const bindings = mapPointerContext(
+      DEFAULT_APP_CONFIG.mouse.bindings,
+      'time-axis',
+      (binding) => {
+        const trigger = binding.trigger;
+        if (trigger.kind !== 'click' || trigger.button !== 'left')
+          return binding;
+        return {
+          contexts: binding.contexts,
+          trigger,
+          modifiers: binding.modifiers,
+          action: { kind: 'loop-clear' },
+          ...(binding.key === undefined ? {} : { key: binding.key }),
+          ...(binding.exact === undefined ? {} : { exact: binding.exact }),
+        };
+      },
+    );
+    const editor = createRuntime({
+      session: { ...createDefaultSession(project), editHead: 600 as Tick },
+      config: {
+        ...DEFAULT_APP_CONFIG,
+        mouse: { ...DEFAULT_APP_CONFIG.mouse, bindings },
+      },
+    });
+    const scene = editor.getSnapshot().scene;
+    const pointAt = (tick: number) => ({
+      x: tickToX(scene.geometry.timeAxis, tick as Tick),
+      y: scene.geometry.layout.ruler.y + scene.geometry.layout.ruler.height / 2,
+    });
+    dispatch(editor, {
+      type: 'pointer-down',
+      area: 'ruler',
+      point: pointAt(240),
+      pointerId: 232,
+      button: 'left',
+      buttons: 1,
+    });
+    dispatch(editor, {
+      type: 'pointer-move',
+      point: pointAt(960),
+      pointerId: 232,
+      buttons: 0,
+    });
+    const releasedHead = editor.getSnapshot().editor.session.editHead;
+    expect(releasedHead).not.toBe(600);
+    expect(editor.getSnapshot().gestureActive).toBe(false);
+
+    dispatch(editor, {
+      type: 'pointer-move',
+      point: pointAt(1_440),
+      pointerId: 232,
+      buttons: 0,
+    });
+    expect(editor.getSnapshot().editor.session.editHead).toBe(releasedHead);
+    editor.dispose();
+  });
+
   test('cancels head scrubbing on a right-button increase reported by pointer-move', () => {
     const project = createDefaultProject();
     const editor = createRuntime({

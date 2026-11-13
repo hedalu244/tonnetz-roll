@@ -8,7 +8,7 @@ import { xToTick } from '../core/geometry';
 import type { NoteId } from '../core/model';
 import { pitchToMidi } from '../core/pitch';
 import type { EditorRuntimeContext } from './context';
-import type { PointerPress } from './pointer-press-lifecycle';
+import type { PointerPress } from './pointer-press';
 import type { createHead } from './head';
 import type { createTracks } from './tracks';
 import { selectionForOperation } from './pointer-gesture-start';
