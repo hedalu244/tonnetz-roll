@@ -19,7 +19,7 @@ import type {
   ProjectSaveError,
   SaveFile,
 } from '../ports';
-import type { EditorContext } from './context';
+import type { EditorRuntimeContext } from './context';
 import { validateEditableProject } from './project-compatibility';
 
 function projectTitleFromFileName(name: string): string {
@@ -82,7 +82,7 @@ type ProjectFileDependencies = Readonly<{
 }>;
 
 export function createProjectFile(
-  context: EditorContext,
+  context: EditorRuntimeContext,
   deps: ProjectFileDependencies,
 ) {
   let hasSaveTarget = false;
@@ -108,7 +108,7 @@ export function createProjectFile(
 
     const editHead = 0 as Tick;
     const session = {
-      ...context.editor.session,
+      ...context.state.editor.session,
       editHead,
       loop: null,
       loopEnabled: false,
@@ -116,11 +116,11 @@ export function createProjectFile(
       editTrackId: editTrack.id,
       trackViews,
       viewport: {
-        ...context.editor.session.viewport,
+        ...context.state.editor.session.viewport,
         scrollTick: editHead,
         pixelsPerTick:
-          (context.editor.session.viewport.pixelsPerTick *
-            context.editor.project.ppq) /
+          (context.state.editor.session.viewport.pixelsPerTick *
+            context.state.editor.project.ppq) /
           project.ppq,
         scrollY: deps.centeredScrollY(project, trackViews),
       },
@@ -130,17 +130,17 @@ export function createProjectFile(
       timelineDefaults: context.initial.timelineDefaults,
       editHead,
       view: context.initial.view,
-      size: context.size,
+      size: context.state.size,
       velocityLaneVisible: session.velocityLaneVisible,
     });
     deps.autosave.clearForReplacement();
-    context.recoveredRecord = null;
-    context.editor = createEditorState(
+    context.state.recoveredRecord = null;
+    context.state.editor = createEditorState(
       project,
       viewport.ok ? { ...session, viewport: viewport.value } : session,
     );
-    context.savedProject = project;
-    context.fileName = nextFileName;
+    context.state.savedProject = project;
+    context.state.fileName = nextFileName;
     hasSaveTarget = saveTarget;
     if (!viewport.ok) context.addNotice(viewport.error.message);
   }
@@ -193,7 +193,7 @@ export function createProjectFile(
           },
         };
       }
-      if (context.disposed || operation !== fileOpenOperation) return;
+      if (context.state.disposed || operation !== fileOpenOperation) return;
       if (!opened.ok) {
         loading = false;
         context.addNotice(opened.error.message);
@@ -217,7 +217,7 @@ export function createProjectFile(
     request: OpenedFileRequest,
     operation: number,
   ): void {
-    if (context.disposed || operation !== fileOpenOperation) return;
+    if (context.state.disposed || operation !== fileOpenOperation) return;
     if (!loading) stopForFileOpen();
     pendingReplacement = null;
     if (request.kind === 'midi') applyOpenedMidiFile(request, operation);
@@ -249,7 +249,7 @@ export function createProjectFile(
     let decoded: ReturnType<MidiDecoder>;
     try {
       decoded = context.ports.decodeMidi(file.bytes, {
-        space: context.editor.project.space,
+        space: context.state.editor.project.space,
         projection,
         midiReference: context.initial.midiReference,
         idPrefix,
@@ -264,7 +264,7 @@ export function createProjectFile(
         },
       };
     }
-    if (context.disposed || operation !== fileOpenOperation) return;
+    if (context.state.disposed || operation !== fileOpenOperation) return;
     loading = false;
     if (!decoded.ok) {
       context.addNotice(decoded.error.message);
@@ -299,7 +299,7 @@ export function createProjectFile(
         },
       };
     }
-    if (context.disposed || operation !== fileOpenOperation) return;
+    if (context.state.disposed || operation !== fileOpenOperation) return;
     loading = false;
     if (!decoded.ok) {
       context.addNotice(decoded.error.message);
@@ -410,12 +410,12 @@ export function createProjectFile(
   }
 
   function requestProjectSave(target: 'current' | 'new'): void {
-    const projectAtStart = context.editor.project;
-    const viewsAtStart = context.editor.session.trackViews;
+    const projectAtStart = context.state.editor.project;
+    const viewsAtStart = context.state.editor.session.trackViews;
     const encoded = encodeProjectSaveFile(
       projectAtStart,
       viewsAtStart,
-      context.fileName,
+      context.state.fileName,
       context.ports.encodeProject,
     );
     if (!encoded.ok) {
@@ -428,17 +428,17 @@ export function createProjectFile(
         target,
         'プロジェクトを保存できませんでした。',
       );
-      if (context.disposed) return;
+      if (context.state.disposed) return;
       if (!saved.ok) {
         context.addNotice(saved.error.message);
         context.publishSnapshot();
         return;
       }
       if (saved.value === 'cancelled') return;
-      context.savedProject = projectAtStart;
+      context.state.savedProject = projectAtStart;
       hasSaveTarget = true;
-      context.fileName = projectTitleFromFileName(encoded.value.name);
-      if (context.editor.project === projectAtStart) {
+      context.state.fileName = projectTitleFromFileName(encoded.value.name);
+      if (context.state.editor.project === projectAtStart) {
         deps.autosave.stopTimer();
         deps.autosave.queueClear();
       }
@@ -455,8 +455,8 @@ export function createProjectFile(
   }
 
   function exportProjectMidi(): void {
-    const projectAtStart = context.editor.project;
-    const fileNameAtStart = context.fileName;
+    const projectAtStart = context.state.editor.project;
+    const fileNameAtStart = context.state.fileName;
     const encoded = context.ports.encodeMidi(projectAtStart, {
       midiReference: context.initial.midiReference,
       overlap: 'truncate',
@@ -480,7 +480,7 @@ export function createProjectFile(
         'export',
         'MIDI を書き出せませんでした。',
       );
-      if (context.disposed) return;
+      if (context.state.disposed) return;
       if (!saved.ok) context.addNotice(saved.error.message);
       context.publishSnapshot();
     })();
@@ -506,9 +506,9 @@ export function createProjectFile(
     },
     comparisonState: () => ({
       pendingReplacement,
-      pendingRecovery: context.recoveredRecord?.fileName ?? null,
-      savedProject: context.savedProject,
-      fileName: context.fileName,
+      pendingRecovery: context.state.recoveredRecord?.fileName ?? null,
+      savedProject: context.state.savedProject,
+      fileName: context.state.fileName,
       loading,
     }),
     dispose,

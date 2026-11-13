@@ -3,7 +3,7 @@ import { makeAudioSeconds, makeRunId, makeVoiceId } from '../core/model';
 import type { AudioSeconds, Result, RunId } from '../core/model';
 import { resolvePitch } from '../core/pitch';
 import type { AudioError, VoicePlan } from '../ports';
-import type { EditorContext } from './context';
+import type { EditorRuntimeContext } from './context';
 
 type AuditionPhase =
   | Readonly<{ kind: 'idle' }>
@@ -15,7 +15,7 @@ type AuditionPhase =
       released: boolean;
     }>;
 
-export function createAudition(context: EditorContext) {
+export function createAudition(context: EditorRuntimeContext) {
   const IDLE_PHASE: AuditionPhase = Object.freeze({ kind: 'idle' });
   let operation = 0;
   let phase: AuditionPhase = IDLE_PHASE;
@@ -53,7 +53,7 @@ export function createAudition(context: EditorContext) {
       }
       return;
     }
-    if (context.disposed) return;
+    if (context.state.disposed) return;
     stopAudition();
     const currentOperation = ++operation;
     const madeRunId = makeRunId(context.ports.nextRunId());
@@ -61,7 +61,10 @@ export function createAudition(context: EditorContext) {
       context.addNotice(madeRunId.error.message);
       return;
     }
-    const pitch = resolvePitch(context.editor.project.space, request.pitch);
+    const pitch = resolvePitch(
+      context.state.editor.project.space,
+      request.pitch,
+    );
     if (!pitch.ok) {
       context.addNotice(pitch.error.message);
       return;
@@ -85,7 +88,7 @@ export function createAudition(context: EditorContext) {
         ready = null;
       }
       if (
-        context.disposed ||
+        context.state.disposed ||
         currentOperation !== operation ||
         phase.kind !== 'starting' ||
         phase.runId !== currentRun

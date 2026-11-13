@@ -1,15 +1,18 @@
 import type { EditorSession } from '../application/editor';
+import type { EditorIntent } from '../application/interaction';
 import { applyConfigPatch, resolveAppearance } from '../application/config';
 import type {
   AppearancePatch,
   Keymap,
   ConfigPatch,
   UserPreferences,
+  ShortcutCommand,
 } from '../application/config';
+import { isValidGridSpec } from '../core/timeline';
 import { sameKeyChord } from '../application/config';
-import type { EditorContext } from './context';
+import type { EditorRuntimeContext } from './context';
 
-export function createSettings(context: EditorContext) {
+export function createSettings(context: EditorRuntimeContext) {
   let config = context.initial.config;
   let appearance = resolveAppearance(
     config.appearance,
@@ -63,7 +66,7 @@ export function createSettings(context: EditorContext) {
           },
         };
       }
-      if (context.disposed) return;
+      if (context.state.disposed) return;
       if (!saved.ok) {
         if (!writeFailedNotified) context.addNotice(saved.error.message);
         writeFailedNotified = true;
@@ -142,11 +145,68 @@ export function createSettings(context: EditorContext) {
     persistConfig(config);
   }
 
+  function handleIntent(intent: EditorIntent): boolean {
+    switch (intent.type) {
+      case 'update-appearance':
+        updateAppearance(intent.patch);
+        return true;
+      case 'update-keymap':
+        updateKeymap(intent.patch);
+        return true;
+      case 'update-mouse':
+        updateMouse(intent.patch);
+        return true;
+      case 'set-head-after-insert':
+        context.updateSession({ headAfterInsert: intent.value });
+        return true;
+      case 'set-snap-enabled':
+        context.updateSession({ snapEnabled: intent.value });
+        return true;
+      case 'set-grid':
+        if (!isValidGridSpec(intent.value)) {
+          context.addNotice('スナップ間隔の設定が無効です。');
+        } else {
+          context.updateSession({ grid: Object.freeze({ ...intent.value }) });
+        }
+        return true;
+      default:
+        return false;
+    }
+  }
+
+  function handleShortcut(
+    command: ShortcutCommand,
+    updateMetronome: (enabled: boolean) => void,
+  ): boolean {
+    if (command === 'toggle-loop') {
+      context.updateSession({
+        loopEnabled: !context.state.editor.session.loopEnabled,
+      });
+      return true;
+    }
+    if (command === 'toggle-metronome') {
+      context.updateSession({
+        metronomeEnabled: !context.state.editor.session.metronomeEnabled,
+      });
+      updateMetronome(context.state.editor.session.metronomeEnabled);
+      return true;
+    }
+    if (command === 'toggle-snap') {
+      context.updateSession({
+        snapEnabled: !context.state.editor.session.snapEnabled,
+      });
+      return true;
+    }
+    return false;
+  }
+
   return {
     updatePreferences,
     updateAppearance,
     updateKeymap,
     updateMouse,
+    handleIntent,
+    handleShortcut,
     get appearance() {
       return appearance;
     },

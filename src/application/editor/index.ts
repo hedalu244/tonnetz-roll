@@ -13,6 +13,7 @@ export {
   commitEdit,
   createEditorState,
   redo,
+  sameOrderedIds,
   undo,
 } from './editor';
 export {

@@ -81,7 +81,7 @@ function createState(
   });
 }
 
-function sameSelection(
+export function sameOrderedIds(
   left: readonly NoteId[],
   right: readonly NoteId[],
 ): boolean {
@@ -89,6 +89,13 @@ function sameSelection(
     left.length === right.length &&
     left.every((id, index) => id === right[index])
   );
+}
+
+function sameSelection(
+  left: readonly NoteId[],
+  right: readonly NoteId[],
+): boolean {
+  return sameOrderedIds(left, right);
 }
 
 function hasNote(project: Project, id: NoteId): boolean {

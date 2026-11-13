@@ -1,0 +1,242 @@
+import type { EditorIntent } from '../application/interaction';
+import type { EditorRuntimeContext } from './context';
+import type { createAudition } from './audition';
+import type { createAutosave } from './autosave';
+import type { createClipboard } from './clipboard';
+import type { createFollow } from './follow';
+import type { createHead } from './head';
+import type { createNoteCommands } from './note-commands';
+import type { createPlayback } from './playback';
+import type { createPointer } from './pointer';
+import type { createProjectFile } from './project-file';
+import type { createSettings } from './settings';
+import type { createStepInput } from './step-input';
+import type { createTimeMap } from './time-map';
+import type { createTrackPointer } from './track-pointer';
+import type { createTracks } from './tracks';
+import type { createNotices } from './notices';
+import type { createViewportCommands } from './viewport-commands';
+
+type IntentRouterDependencies = Readonly<{
+  context: EditorRuntimeContext;
+  settings: ReturnType<typeof createSettings>;
+  notices: ReturnType<typeof createNotices>;
+  timeMap: ReturnType<typeof createTimeMap>;
+  pointer: ReturnType<typeof createPointer>;
+  trackPointer: ReturnType<typeof createTrackPointer>;
+  stepInput: ReturnType<typeof createStepInput>;
+  projectFile: ReturnType<typeof createProjectFile>;
+  autosave: ReturnType<typeof createAutosave>;
+  clipboard: ReturnType<typeof createClipboard>;
+  tracks: ReturnType<typeof createTracks>;
+  follow: ReturnType<typeof createFollow>;
+  viewport: ReturnType<typeof createViewportCommands>;
+  playback: ReturnType<typeof createPlayback>;
+  head: ReturnType<typeof createHead>;
+  notes: ReturnType<typeof createNoteCommands>;
+  audition: ReturnType<typeof createAudition>;
+}>;
+
+export function createIntentRouter(dependencies: IntentRouterDependencies) {
+  function handleShortcut(
+    intent: Extract<EditorIntent, { type: 'shortcut' }>,
+  ): void {
+    const command = intent.command;
+    if (command === 'cancel') dependencies.trackPointer.clear();
+    if (dependencies.head.isScrubbing() && command !== 'cancel') return;
+    if (dependencies.head.handleShortcut(command)) {
+      if (command === 'cancel') dependencies.pointer.clearPress();
+      return;
+    }
+    if (dependencies.tracks.handleShortcut(command)) return;
+    if (dependencies.notes.handleShortcut(intent)) {
+      if (command === 'cancel') dependencies.pointer.clearPress();
+      return;
+    }
+    if (dependencies.clipboard.handleShortcut(intent)) return;
+    if (command === 'cancel') dependencies.pointer.clearPress();
+
+    switch (command) {
+      case 'save-project':
+        dependencies.projectFile.saveProject();
+        return;
+      case 'save-project-as':
+        dependencies.projectFile.saveProjectAs();
+        return;
+      case 'open-project':
+        dependencies.projectFile.requestReplacement('open-project');
+        return;
+      case 'fit-song':
+        dependencies.viewport.fitSong();
+        return;
+      case 'toggle-playback':
+        dependencies.playback.togglePlayback(false);
+        return;
+      case 'toggle-loop':
+      case 'toggle-metronome':
+      case 'toggle-snap':
+        dependencies.settings.handleShortcut(command, (enabled) =>
+          dependencies.playback.updateMetronome(enabled),
+        );
+        return;
+      default:
+        return;
+    }
+  }
+
+  function handleIntent(intent: EditorIntent): void {
+    switch (intent.type) {
+      case 'update-appearance':
+      case 'update-keymap':
+      case 'update-mouse':
+      case 'set-head-after-insert':
+      case 'set-snap-enabled':
+      case 'set-grid':
+        dependencies.settings.handleIntent(intent);
+        return;
+      case 'set-tempo-at-head':
+      case 'delete-tempo-at-head':
+      case 'set-meter-at-head':
+      case 'delete-meter-at-head':
+      case 'add-tempo-point-at-head':
+      case 'add-meter-point-at-head':
+      case 'set-scale-at-head':
+      case 'delete-scale-at-head':
+      case 'add-scale-point-at-head':
+        dependencies.timeMap.handleIntent(intent);
+        return;
+      case 'pointer-down':
+      case 'pointer-wheel':
+      case 'pointer-click-count':
+      case 'pointer-move':
+      case 'pointer-up':
+      case 'pointer-modifiers':
+        dependencies.pointer.handleIntent(intent);
+        return;
+      case 'track-pointer-down':
+      case 'track-pointer-move':
+      case 'track-pointer-up':
+      case 'track-pointer-cancel':
+      case 'track-click-count':
+        dependencies.trackPointer.handleIntent(intent);
+        return;
+      case 'close-context-menu':
+        dependencies.context.state.contextMenu = null;
+        return;
+      case 'open-dropped-file':
+        dependencies.projectFile.requestDroppedFile(intent.name, intent.bytes);
+        return;
+      case 'cancel-gesture':
+        dependencies.pointer.handleIntent(intent);
+        dependencies.trackPointer.clear();
+        dependencies.context.state.contextMenu = null;
+        return;
+      case 'app-hidden':
+        dependencies.pointer.handleIntent(intent);
+        dependencies.trackPointer.clear();
+        dependencies.context.state.contextMenu = null;
+        dependencies.stepInput.clearStepInput();
+        dependencies.audition.stopAudition();
+        dependencies.playback.stopPlayback(false);
+        return;
+      case 'refresh-midi-devices':
+      case 'connect-midi-device':
+      case 'disconnect-midi-device':
+        dependencies.stepInput.handleIntent(intent);
+        return;
+      case 'new-project':
+        dependencies.projectFile.requestReplacement('new');
+        return;
+      case 'open-project':
+        dependencies.projectFile.requestReplacement('open-project');
+        return;
+      case 'save-project':
+        dependencies.projectFile.saveProject();
+        return;
+      case 'save-project-as':
+        dependencies.projectFile.saveProjectAs();
+        return;
+      case 'open-midi':
+        dependencies.projectFile.requestReplacement('open-midi');
+        return;
+      case 'export-midi':
+        dependencies.projectFile.exportProjectMidi();
+        return;
+      case 'confirm-replace':
+        dependencies.projectFile.confirmReplacement();
+        return;
+      case 'cancel-replace':
+        dependencies.projectFile.cancelReplacement();
+        return;
+      case 'restore-autosave':
+        dependencies.autosave.restore(dependencies.projectFile.replaceProject);
+        return;
+      case 'discard-autosave':
+        dependencies.autosave.discard();
+        return;
+      case 'set-paste-to-source-track':
+      case 'confirm-paste-unlock':
+      case 'cancel-paste-unlock':
+        dependencies.clipboard.handleIntent(intent);
+        return;
+      case 'set-edit-track':
+      case 'add-track':
+      case 'delete-track':
+      case 'move-track':
+      case 'set-track-channel':
+      case 'set-track-color':
+      case 'set-track-view':
+      case 'set-track-solo-exclusive':
+      case 'show-only-track':
+      case 'show-all-tracks':
+        dependencies.tracks.handleIntent(intent);
+        return;
+      case 'rename-track':
+        dependencies.trackPointer.cancelRename(intent.trackId);
+        dependencies.tracks.handleIntent(intent);
+        return;
+      case 'cancel-track-rename':
+        dependencies.trackPointer.handleIntent(intent);
+        return;
+      case 'shortcut':
+        handleShortcut(intent);
+        return;
+      case 'set-follow-playback':
+      case 'resume-follow-playback':
+        dependencies.follow.handleIntent(intent);
+        return;
+      case 'set-velocity-lane-visible':
+      case 'zoom-time':
+      case 'zoom-pitch':
+      case 'scroll-pitch':
+      case 'scroll-time':
+      case 'scroll-to':
+      case 'pan-tonnetz':
+      case 'resize':
+        dependencies.viewport.handleIntent(intent);
+        return;
+      case 'dismiss-notice':
+      case 'dismiss-all-notices':
+        dependencies.notices.handleIntent(intent);
+        return;
+    }
+  }
+
+  function stopForReplacement(): void {
+    dependencies.follow.clear();
+    if (dependencies.context.state.gesture.status === 'active')
+      dependencies.pointer.applyGestureInput({
+        type: 'cancel',
+        reason: 'window-blur',
+      });
+    dependencies.pointer.clearPress();
+    dependencies.trackPointer.stopForReplacement();
+    dependencies.context.state.contextMenu = null;
+    dependencies.head.cancelHeadScrub();
+    dependencies.audition.stopAudition();
+    dependencies.playback.stopForReplacement();
+    dependencies.stepInput.resetInputMemory();
+  }
+
+  return Object.freeze({ handleIntent, stopForReplacement });
+}

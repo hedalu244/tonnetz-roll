@@ -112,7 +112,7 @@ export function createPointerGestureStart(
         mouse,
         consumedModifiers,
         consumedKeys,
-        snapEnabled: context.editor.session.snapEnabled,
+        snapEnabled: context.state.editor.session.snapEnabled,
       }),
     );
   }
@@ -140,7 +140,7 @@ export function createPointerGestureStart(
     const point = press.point;
     const pointerId = press.pointerId;
     const { pitch, anchor, anchorOffsetPx, options, pitchTracking } = input;
-    const trackId = context.editor.session.editTrackId;
+    const trackId = context.state.editor.session.editTrackId;
     const scene = press.scene;
     const mousePreferences = press.mouse;
     const consumed = binding.consumedModifiers;
@@ -155,7 +155,7 @@ export function createPointerGestureStart(
         ? Math.max(
             1,
             Math.round(
-              (context.editor.project.ppq * clickLength.beats.numerator) /
+              (context.state.editor.project.ppq * clickLength.beats.numerator) /
                 clickLength.beats.denominator,
             ),
           )
@@ -210,7 +210,7 @@ export function createPointerGestureStart(
           dragThresholdPx: context.initial.interaction.dragThresholdPx,
           snap,
         },
-        headAfterInsert: context.editor.session.headAfterInsert,
+        headAfterInsert: context.state.editor.session.headAfterInsert,
         afterInputSelection: mousePreferences.editing.afterInputSelection,
         direction: editing.inputDirection,
         pitchTracking,
@@ -231,7 +231,7 @@ export function createPointerGestureStart(
       return null;
     }
     const result = pitchFromMidi(
-      context.editor.project.space,
+      context.state.editor.project.space,
       midi,
       context.initial.midiReference,
       representativeProjection(transform),
@@ -314,12 +314,12 @@ export function createPointerGestureStart(
       clickSelection,
       pixelsPerTick: scene.geometry.timeAxis.pixelsPerTick,
       grid: gridMap(
-        context.editor.project,
-        context.editor.session.grid,
+        context.state.editor.project,
+        context.state.editor.session.grid,
         context.initial.timelineDefaults,
       ),
       dragThresholdPx: context.initial.interaction.dragThresholdPx,
-      headAfterInsert: context.editor.session.headAfterInsert,
+      headAfterInsert: context.state.editor.session.headAfterInsert,
       velocity: grabbed.note.velocity,
     };
     const gestureContext: NoteEditStart =
@@ -330,13 +330,13 @@ export function createPointerGestureStart(
             copyIds: Object.freeze(copyIds),
             rowHeight: scene.geometry.pitchAxis.pixelsPerOctave / 12,
             moveSnap: mousePreferences.editing.moveSnap,
-            space: context.editor.project.space,
+            space: context.state.editor.project.space,
             projection: representativeProjection(transform),
             options: dependencies.gesture.options(
               mousePreferences,
               'move',
               press.modifiers,
-              context.editor.session.snapEnabled,
+              context.state.editor.session.snapEnabled,
               consumedModifiers,
               consumedKeys,
             ),
@@ -369,7 +369,7 @@ export function createPointerGestureStart(
     hit: Extract<Hit, { kind: 'velocity-stem' }>,
   ): void {
     const scene = press.scene;
-    const currentSelection = context.editor.session.selection;
+    const currentSelection = context.state.editor.session.selection;
     const selected = currentSelection.includes(hit.id);
     if (!selected && currentSelection.length > 0)
       context.updateSession({ selection: [hit.id] });
@@ -377,7 +377,7 @@ export function createPointerGestureStart(
       ? [hit.id, ...currentSelection.filter((id) => id !== hit.id)]
       : [hit.id];
     const notesById = new Map(
-      context.editor.project.notes.map((note) => [note.id, note]),
+      context.state.editor.project.notes.map((note) => [note.id, note]),
     );
     const targets = ids.flatMap((id) => {
       const note = notesById.get(id);
@@ -385,7 +385,7 @@ export function createPointerGestureStart(
     });
     const area =
       scene.velocity?.area ??
-      editorAreaLayout(context.initial.view, context.size, true).velocity;
+      editorAreaLayout(context.initial.view, context.state.size, true).velocity;
     if (targets.length === 0 || area.height <= 0) return;
     const gestureContext: VelocityEditStart = Object.freeze({
       kind: 'velocity',
@@ -402,10 +402,10 @@ export function createPointerGestureStart(
     const scene = press.scene;
     const velocity = scene.velocity;
     if (velocity === null) return;
-    const selection = context.editor.session.selection;
+    const selection = context.state.editor.session.selection;
     const masked = selection.length > 0;
     const notesById = new Map(
-      context.editor.project.notes.map((note) => [note.id, note]),
+      context.state.editor.project.notes.map((note) => [note.id, note]),
     );
     const stems = velocity.stems.flatMap((stem) => {
       if (!stem.editable || (masked && !stem.selected)) return [];
@@ -435,19 +435,19 @@ export function createPointerGestureStart(
     )
       return null;
     let pitch: LatticePitch | null;
-    let anchor = context.editor.session.editHead;
+    let anchor = context.state.editor.session.editHead;
     let anchorOffsetPx = 0;
     const options = dependencies.gesture.options(
       press.mouse,
       'input',
       press.modifiers,
-      context.editor.session.snapEnabled,
+      context.state.editor.session.snapEnabled,
       binding.consumedModifiers,
       binding.consumedKeys,
     );
     if (hit.kind === 'tonnetz-node') {
       pitch = {
-        basisId: context.editor.project.space.basis.id,
+        basisId: context.state.editor.project.space.basis.id,
         coord: hit.coord,
       };
     } else if (hit.kind === 'key') {
@@ -472,7 +472,7 @@ export function createPointerGestureStart(
       pitchTracking = Object.freeze({
         pitchAxis: press.scene.geometry.pitchAxis,
         midiReference: context.initial.midiReference,
-        space: context.editor.project.space,
+        space: context.state.editor.project.space,
         projection: representativeProjection(transform),
       });
     }
@@ -528,7 +528,7 @@ export function createPointerGestureStart(
     const consumedKeys = press.drag?.consumedKeys ?? Object.freeze([]);
     setGestureSettings(mousePreferences, consumedModifiers, consumedKeys);
     const extent = scrollExtents(
-      context.editor.session.viewport,
+      context.state.editor.session.viewport,
       dependencies.viewportContext(),
     );
     const timeScale = press.scene.geometry.timeAxis.pixelsPerTick;
@@ -537,8 +537,8 @@ export function createPointerGestureStart(
       ? Object.freeze({
           x:
             visibleBounds.x -
-            context.editor.session.viewport.scrollTick * timeScale,
-          y: visibleBounds.y - context.editor.session.viewport.scrollY,
+            context.state.editor.session.viewport.scrollTick * timeScale,
+          y: visibleBounds.y - context.state.editor.session.viewport.scrollY,
           width: extent.value.time.total * timeScale,
           height: extent.value.pitch.total,
         })
@@ -553,12 +553,12 @@ export function createPointerGestureStart(
         selectionHit: mousePreferences.editing.selectionHit,
         baseSelection: press.selection,
         candidates: editableNoteRects({
-          project: context.editor.project,
-          session: context.editor.session,
+          project: context.state.editor.project,
+          session: context.state.editor.session,
           view: context.initial.view,
           noteEditing: mousePreferences.editing,
           midiReference: context.initial.midiReference,
-          size: context.size,
+          size: context.state.size,
         }),
         bounds,
         dragThresholdPx: context.initial.interaction.dragThresholdPx,
@@ -566,7 +566,7 @@ export function createPointerGestureStart(
           mousePreferences,
           'marquee',
           press.modifiers,
-          context.editor.session.snapEnabled,
+          context.state.editor.session.snapEnabled,
           consumedModifiers,
           consumedKeys,
         ),
@@ -592,7 +592,7 @@ export function createPointerGestureStart(
     const consumedKeys = press.drag?.consumedKeys ?? Object.freeze([]);
     setGestureSettings(mousePreferences, consumedModifiers, consumedKeys);
     const visibleBounds = scene.geometry.layout.roll;
-    const viewport = context.editor.session.viewport;
+    const viewport = context.state.editor.session.viewport;
     const extent = scrollExtents(viewport, dependencies.viewportContext());
     const bounds = extent.ok
       ? Object.freeze({
@@ -612,10 +612,10 @@ export function createPointerGestureStart(
       selectionHit: mousePreferences.editing.selectionHit,
       baseSelection: press.selection,
       candidates: Object.freeze(
-        context.editor.project.notes.flatMap((note) => {
+        context.state.editor.project.notes.flatMap((note) => {
           const track = dependencies.tracks.trackOf(note.trackId);
           return track !== undefined &&
-            isTrackEditable(context.editor.session, track)
+            isTrackEditable(context.state.editor.session, track)
             ? [
                 Object.freeze({
                   id: note.id,
@@ -634,7 +634,7 @@ export function createPointerGestureStart(
         mousePreferences,
         'time-range',
         press.modifiers,
-        context.editor.session.snapEnabled,
+        context.state.editor.session.snapEnabled,
         consumedModifiers,
         consumedKeys,
       ),

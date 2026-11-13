@@ -41,8 +41,10 @@ export function createClipboard(
   let pendingPaste: PendingPaste | null = null;
 
   function selectedNotesInProjectOrder(): readonly Note[] {
-    const selected = new Set(context.editor.session.selection);
-    return context.editor.project.notes.filter((note) => selected.has(note.id));
+    const selected = new Set(context.state.editor.session.selection);
+    return context.state.editor.project.notes.filter((note) =>
+      selected.has(note.id),
+    );
   }
 
   function finishPaste(notes: readonly Note[]): void {
@@ -50,9 +52,9 @@ export function createClipboard(
     if (ids === null) return;
     const destinations = resolvePasteDestinations(
       notes,
-      context.editor.project.tracks,
-      context.editor.session.editTrackId,
-      context.editor.session.pasteToSourceTrack,
+      context.state.editor.project.tracks,
+      context.state.editor.session.editTrackId,
+      context.state.editor.session.pasteToSourceTrack,
     );
     const routeByNote = new Map(
       notes.map((note, index) => [note, destinations.trackIds[index]]),
@@ -62,8 +64,9 @@ export function createClipboard(
     const commit = pasteNotes(
       notes,
       ids,
-      context.editor.session.editHead,
-      (note) => routeByNote.get(note) ?? context.editor.session.editTrackId,
+      context.state.editor.session.editHead,
+      (note) =>
+        routeByNote.get(note) ?? context.state.editor.session.editTrackId,
       commandContext,
     );
     if (!dependencies.noteCommands.commitNoteCommand(commit)) return;
@@ -78,14 +81,15 @@ export function createClipboard(
     if (context.isGestureActive() || clipboard.length === 0) return;
     const destinations = resolvePasteDestinations(
       clipboard,
-      context.editor.project.tracks,
-      context.editor.session.editTrackId,
-      context.editor.session.pasteToSourceTrack,
+      context.state.editor.project.tracks,
+      context.state.editor.session.editTrackId,
+      context.state.editor.session.pasteToSourceTrack,
     );
     const lockedTrackIds = [...new Set(destinations.trackIds)].filter((id) => {
       const track = dependencies.tracks.trackOf(id);
       return (
-        track !== undefined && !isTrackEditable(context.editor.session, track)
+        track !== undefined &&
+        !isTrackEditable(context.state.editor.session, track)
       );
     });
     if (lockedTrackIds.length > 0) {
@@ -109,11 +113,11 @@ export function createClipboard(
     if (notes.length === 0) return;
     clipboard = Object.freeze([...notes]);
     const result = commitEdit(
-      context.editor,
+      context.state.editor,
       { type: 'delete-notes', ids: Object.freeze(notes.map(({ id }) => id)) },
       { selection: Object.freeze([]) },
     );
-    if (result.ok) context.editor = result.value;
+    if (result.ok) context.state.editor = result.value;
     else context.addNotice(result.error.message);
   }
 
@@ -131,7 +135,7 @@ export function createClipboard(
             const track = dependencies.tracks.trackOf(id);
             if (track === undefined || isPercussionTrack(track)) continue;
             views[id] = Object.freeze({
-              ...trackViewOf(context.editor.session, id),
+              ...trackViewOf(context.state.editor.session, id),
               locked: false,
               visible: true,
             });

@@ -27,6 +27,7 @@ type WheelDependencies = Readonly<{
   mouse(): MousePreferences;
   navigation: Pick<ReturnType<typeof createPointerNavigation>, 'wheel'>;
   notes: Pick<ReturnType<typeof createNoteCommands>, 'changeVelocity'>;
+  suspendFollowPlayback(): void;
 }>;
 
 function sameNoteSet(
@@ -53,11 +54,11 @@ export function createPointerWheel(
     const noteId =
       hit?.kind === 'note' || hit?.kind === 'velocity-stem' ? hit.id : null;
     if (noteId === null) return null;
-    const selection = context.editor.session.selection;
+    const selection = context.state.editor.session.selection;
     if (selection.includes(noteId)) {
       const selected = new Set(selection);
       return Object.freeze(
-        context.editor.project.notes
+        context.state.editor.project.notes
           .filter(({ id }) => selected.has(id))
           .map(({ id }) => id),
       );
@@ -139,7 +140,7 @@ export function createPointerWheel(
       return;
     }
     reset();
-    context.suspendFollowPlayback();
+    dependencies.suspendFollowPlayback();
     dependencies.navigation.wheel(action, source, intent, mouse, scene);
   }
 

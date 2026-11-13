@@ -27,7 +27,7 @@ import type {
   VoiceId,
 } from '../core/model';
 import type { AudioError, VoicePlan } from '../ports';
-import type { EditorContext } from './context';
+import type { EditorRuntimeContext } from './context';
 
 type PlaybackDependencies = Readonly<{
   pagePlaybackHead(head: Tick): void;
@@ -40,7 +40,7 @@ type PlaybackPhase =
   | Readonly<{ kind: 'playing'; transport: PlayingState }>;
 
 export function createPlayback(
-  context: EditorContext,
+  context: EditorRuntimeContext,
   deps: PlaybackDependencies,
 ) {
   const STOPPED_PHASE: PlaybackPhase = Object.freeze({ kind: 'stopped' });
@@ -55,8 +55,8 @@ export function createPlayback(
   }
 
   function activeLoop(): LoopRequest {
-    if (!context.editor.session.loopEnabled) return null;
-    return context.editor.session.loop ?? 'whole-song';
+    if (!context.state.editor.session.loopEnabled) return null;
+    return context.state.editor.session.loop ?? 'whole-song';
   }
 
   function sameLoopRequest(left: LoopRequest, right: LoopRequest): boolean {
@@ -125,8 +125,8 @@ export function createPlayback(
     to: number,
     isInitial: boolean,
     audible: ReadonlySet<TrackId> = audibleTrackIds(
-      context.editor.project,
-      context.editor.session,
+      context.state.editor.project,
+      context.state.editor.session,
     ),
   ): boolean {
     const fromTime = makeAudioSeconds(from);
@@ -139,7 +139,7 @@ export function createPlayback(
       includeSustainedAtStart: true,
       audibleTrackIds: audible,
     } as const;
-    const metronomeEnabled = context.editor.session.metronomeEnabled;
+    const metronomeEnabled = context.state.editor.session.metronomeEnabled;
     const range = {
       from: fromTime.value,
       to: toTime.value,
@@ -163,7 +163,7 @@ export function createPlayback(
 
   function scheduleNextWindow(runId: RunId): void {
     if (
-      context.disposed ||
+      context.state.disposed ||
       phase.kind !== 'playing' ||
       phase.transport.runId !== runId
     )
@@ -189,7 +189,7 @@ export function createPlayback(
 
   function updatePlaybackHead(runId: RunId): void {
     if (
-      context.disposed ||
+      context.state.disposed ||
       phase.kind !== 'playing' ||
       phase.transport.runId !== runId
     )
@@ -241,7 +241,7 @@ export function createPlayback(
   }
 
   function startPlayback(): void {
-    if (isPlaying() || context.disposed) return;
+    if (isPlaying() || context.state.disposed) return;
     const startingPhase: PlaybackPhase = Object.freeze({ kind: 'starting' });
     phase = startingPhase;
     const madeRunId = makeRunId(context.ports.nextRunId());
@@ -259,7 +259,7 @@ export function createPlayback(
       } catch {
         ready = null;
       }
-      if (context.disposed || phase !== startingPhase) return;
+      if (context.state.disposed || phase !== startingPhase) return;
       if (ready === null || !ready.ok) {
         phase = STOPPED_PHASE;
         context.addNotice(
@@ -280,8 +280,8 @@ export function createPlayback(
       }
       const loop = activeLoop();
       const state = startTransport(
-        context.editor.project,
-        context.editor.session.editHead,
+        context.state.editor.project,
+        context.state.editor.session.editHead,
         runId,
         startTime.value,
         loop,
@@ -375,7 +375,7 @@ export function createPlayback(
   function syncTransport(): void {
     if (phase.kind !== 'playing') return;
     const transport = phase.transport;
-    const project = context.editor.project;
+    const project = context.state.editor.project;
     const loop = activeLoop();
     if (
       sameLoopRequest(requestedLoop, loop) &&
@@ -410,8 +410,8 @@ export function createPlayback(
       return;
     }
     const range = { from: now, to: to.value, initial: false } as const;
-    const audible = audibleTrackIds(project, context.editor.session);
-    const metronomeEnabled = context.editor.session.metronomeEnabled;
+    const audible = audibleTrackIds(project, context.state.editor.session);
+    const metronomeEnabled = context.state.editor.session.metronomeEnabled;
     const before = Object.freeze([
       ...overlappingVoices(previous, null, now, to.value),
       ...clickVoices(previous, range, metronomeEnabled),

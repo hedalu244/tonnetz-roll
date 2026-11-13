@@ -14,18 +14,18 @@ import {
   withoutScalePoint,
   withoutTempoPoint,
 } from '../core/timeline';
-import type { EditorContext } from './context';
+import type { EditorRuntimeContext } from './context';
 
 export function createTimeMap(
-  context: EditorContext,
+  context: EditorRuntimeContext,
 ): Readonly<{ handleIntent(intent: EditorIntent): boolean }> {
   function commitTimeMap(command: Parameters<typeof commitEdit>[1]): void {
-    const result = commitEdit(context.editor, command, {});
+    const result = commitEdit(context.state.editor, command, {});
     if (!result.ok) {
       context.addNotice(result.error.message);
       return;
     }
-    context.editor = result.value;
+    context.state.editor = result.value;
   }
 
   function setTempoAtHead(bpm: number): void {
@@ -43,14 +43,14 @@ export function createTimeMap(
     const currentBpm =
       60_000_000 /
       tempoAt(
-        context.editor.project,
-        context.editor.session.editHead,
+        context.state.editor.project,
+        context.state.editor.session.editHead,
         context.initial.timelineDefaults,
       ).microsecondsPerQuarter;
     if (currentBpm === bpm) return;
     const previous = lastChangePointAtOrBefore(
-      context.editor.project.tempoMap,
-      context.editor.session.editHead,
+      context.state.editor.project.tempoMap,
+      context.state.editor.session.editHead,
     );
     const point: TempoPoint = Object.freeze({
       at: previous?.at ?? (0 as Tick),
@@ -58,20 +58,23 @@ export function createTimeMap(
     });
     commitTimeMap({
       type: 'set-tempo-map',
-      tempoMap: withTempoPoint(context.editor.project.tempoMap, point),
+      tempoMap: withTempoPoint(context.state.editor.project.tempoMap, point),
     });
   }
 
   function deleteTempoAtHead(): void {
     if (context.isGestureActive()) return;
     const point = lastChangePointAtOrBefore(
-      context.editor.project.tempoMap,
-      context.editor.session.editHead,
+      context.state.editor.project.tempoMap,
+      context.state.editor.session.editHead,
     );
     if (point === undefined) return;
     commitTimeMap({
       type: 'set-tempo-map',
-      tempoMap: withoutTempoPoint(context.editor.project.tempoMap, point.at),
+      tempoMap: withoutTempoPoint(
+        context.state.editor.project.tempoMap,
+        point.at,
+      ),
     });
   }
 
@@ -88,11 +91,11 @@ export function createTimeMap(
     }
     const at =
       lastChangePointAtOrBefore(
-        context.editor.project.meterMap,
-        context.editor.session.editHead,
+        context.state.editor.project.meterMap,
+        context.state.editor.session.editHead,
       )?.at ?? (0 as Tick);
     const current = meterAt(
-      context.editor.project,
+      context.state.editor.project,
       at,
       context.initial.timelineDefaults,
     );
@@ -101,30 +104,33 @@ export function createTimeMap(
     const point: MeterPoint = Object.freeze({ at, numerator, denominator });
     commitTimeMap({
       type: 'set-meter-map',
-      meterMap: withMeterPoint(context.editor.project.meterMap, point),
+      meterMap: withMeterPoint(context.state.editor.project.meterMap, point),
     });
   }
 
   function deleteMeterAtHead(): void {
     if (context.isGestureActive()) return;
     const point = lastChangePointAtOrBefore(
-      context.editor.project.meterMap,
-      context.editor.session.editHead,
+      context.state.editor.project.meterMap,
+      context.state.editor.session.editHead,
     );
     if (point === undefined) return;
     commitTimeMap({
       type: 'set-meter-map',
-      meterMap: withoutMeterPoint(context.editor.project.meterMap, point.at),
+      meterMap: withoutMeterPoint(
+        context.state.editor.project.meterMap,
+        point.at,
+      ),
     });
   }
 
   function addTempoPointAtHead(): void {
     if (context.isGestureActive()) return;
-    const at = context.editor.session.editHead;
-    if (context.editor.project.tempoMap.some((point) => point.at === at))
+    const at = context.state.editor.session.editHead;
+    if (context.state.editor.project.tempoMap.some((point) => point.at === at))
       return;
     const current = tempoAt(
-      context.editor.project,
+      context.state.editor.project,
       at,
       context.initial.timelineDefaults,
     );
@@ -134,17 +140,17 @@ export function createTimeMap(
     });
     commitTimeMap({
       type: 'set-tempo-map',
-      tempoMap: withTempoPoint(context.editor.project.tempoMap, point),
+      tempoMap: withTempoPoint(context.state.editor.project.tempoMap, point),
     });
   }
 
   function addMeterPointAtHead(): void {
     if (context.isGestureActive()) return;
-    const at = context.editor.session.editHead;
-    if (context.editor.project.meterMap.some((point) => point.at === at))
+    const at = context.state.editor.session.editHead;
+    if (context.state.editor.project.meterMap.some((point) => point.at === at))
       return;
     const current = meterAt(
-      context.editor.project,
+      context.state.editor.project,
       at,
       context.initial.timelineDefaults,
     );
@@ -155,7 +161,7 @@ export function createTimeMap(
     });
     commitTimeMap({
       type: 'set-meter-map',
-      meterMap: withMeterPoint(context.editor.project.meterMap, point),
+      meterMap: withMeterPoint(context.state.editor.project.meterMap, point),
     });
   }
 
@@ -167,11 +173,11 @@ export function createTimeMap(
     }
     const at =
       lastChangePointAtOrBefore(
-        context.editor.project.scaleMap,
-        context.editor.session.editHead,
+        context.state.editor.project.scaleMap,
+        context.state.editor.session.editHead,
       )?.at ?? (0 as Tick);
     const current = scaleAt(
-      context.editor.project,
+      context.state.editor.project,
       at,
       context.initial.timelineDefaults,
     );
@@ -190,30 +196,33 @@ export function createTimeMap(
     });
     commitTimeMap({
       type: 'set-scale-map',
-      scaleMap: withScalePoint(context.editor.project.scaleMap, point),
+      scaleMap: withScalePoint(context.state.editor.project.scaleMap, point),
     });
   }
 
   function deleteScaleAtHead(): void {
     if (context.isGestureActive()) return;
     const point = lastChangePointAtOrBefore(
-      context.editor.project.scaleMap,
-      context.editor.session.editHead,
+      context.state.editor.project.scaleMap,
+      context.state.editor.session.editHead,
     );
     if (point === undefined) return;
     commitTimeMap({
       type: 'set-scale-map',
-      scaleMap: withoutScalePoint(context.editor.project.scaleMap, point.at),
+      scaleMap: withoutScalePoint(
+        context.state.editor.project.scaleMap,
+        point.at,
+      ),
     });
   }
 
   function addScalePointAtHead(): void {
     if (context.isGestureActive()) return;
-    const at = context.editor.session.editHead;
-    if (context.editor.project.scaleMap.some((point) => point.at === at))
+    const at = context.state.editor.session.editHead;
+    if (context.state.editor.project.scaleMap.some((point) => point.at === at))
       return;
     const current = scaleAt(
-      context.editor.project,
+      context.state.editor.project,
       at,
       context.initial.timelineDefaults,
     );
@@ -230,7 +239,7 @@ export function createTimeMap(
     });
     commitTimeMap({
       type: 'set-scale-map',
-      scaleMap: withScalePoint(context.editor.project.scaleMap, point),
+      scaleMap: withScalePoint(context.state.editor.project.scaleMap, point),
     });
   }
 

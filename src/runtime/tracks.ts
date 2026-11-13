@@ -14,7 +14,7 @@ import {
   isPercussionTrack,
 } from '../core/model';
 import type { OklchColor, Track, TrackId } from '../core/model';
-import type { EditorContext } from './context';
+import type { EditorRuntimeContext } from './context';
 
 type PlaybackTrackActions = Readonly<{
   updateAudibleTracks(
@@ -24,7 +24,7 @@ type PlaybackTrackActions = Readonly<{
 }>;
 
 export function createTracks(
-  context: EditorContext,
+  context: EditorRuntimeContext,
   playback: PlaybackTrackActions,
 ): Readonly<{
   trackOf(id: TrackId): Track | undefined;
@@ -33,7 +33,7 @@ export function createTracks(
   handleShortcut(command: ShortcutCommand): boolean;
 }> {
   function trackOf(id: TrackId): Track | undefined {
-    return context.editor.project.tracks.find((track) => track.id === id);
+    return context.state.editor.project.tracks.find((track) => track.id === id);
   }
 
   function commitTracks(
@@ -42,7 +42,7 @@ export function createTracks(
     editTrackId?: TrackId,
   ): void {
     const result = commitEdit(
-      context.editor,
+      context.state.editor,
       {
         type: 'set-tracks',
         tracks: Object.freeze([...tracks]),
@@ -54,7 +54,7 @@ export function createTracks(
       context.addNotice(result.error.message);
       return;
     }
-    context.editor = result.value;
+    context.state.editor = result.value;
   }
 
   function updateTrackViews(
@@ -62,17 +62,20 @@ export function createTracks(
   ): void {
     if (context.isGestureActive()) return;
     const previousAudible = audibleTrackIds(
-      context.editor.project,
-      context.editor.session,
+      context.state.editor.project,
+      context.state.editor.session,
     );
     const views: Record<TrackId, TrackView> = {
-      ...context.editor.session.trackViews,
+      ...context.state.editor.session.trackViews,
     };
     update(views);
     context.updateSession({ trackViews: Object.freeze(views) });
     playback.updateAudibleTracks(
       previousAudible,
-      audibleTrackIds(context.editor.project, context.editor.session),
+      audibleTrackIds(
+        context.state.editor.project,
+        context.state.editor.session,
+      ),
     );
   }
 
@@ -82,7 +85,7 @@ export function createTracks(
   ): void {
     const track = trackOf(trackId);
     if (track === undefined || isPercussionTrack(track)) return;
-    const current = trackViewOf(context.editor.session, trackId);
+    const current = trackViewOf(context.state.editor.session, trackId);
     const next = {
       ...current,
       ...changes,
@@ -109,12 +112,12 @@ export function createTracks(
     if (trackOf(trackId.value) !== undefined) return;
 
     const names = new Set(
-      context.editor.project.tracks.map(({ name }) => name),
+      context.state.editor.project.tracks.map(({ name }) => name),
     );
     let nameIndex = 1;
     while (names.has(`Track ${nameIndex}`)) nameIndex += 1;
     const channels = new Set(
-      context.editor.project.tracks.map(({ midiChannel }) => midiChannel),
+      context.state.editor.project.tracks.map(({ midiChannel }) => midiChannel),
     );
     let channel = 0;
     while (
@@ -124,7 +127,7 @@ export function createTracks(
       channel += 1;
     if (channel > MIDI_CHANNEL_MAX) channel = 0;
     const colors = new Set(
-      context.editor.project.tracks.map(({ colorIndex }) => colorIndex),
+      context.state.editor.project.tracks.map(({ colorIndex }) => colorIndex),
     );
     let colorIndex = 0;
     while (colors.has(colorIndex)) colorIndex += 1;
@@ -137,32 +140,33 @@ export function createTracks(
       color: null,
       passthrough: [],
     });
-    const targetIndex = context.editor.project.tracks.findIndex(
-      ({ id }) => id === context.editor.session.editTrackId,
+    const targetIndex = context.state.editor.project.tracks.findIndex(
+      ({ id }) => id === context.state.editor.session.editTrackId,
     );
-    const tracks = [...context.editor.project.tracks];
+    const tracks = [...context.state.editor.project.tracks];
     tracks.splice(targetIndex + 1, 0, track);
     commitTracks(tracks, [], track.id);
   }
 
   function deleteTrack(trackId: TrackId): void {
     if (context.isGestureActive()) return;
-    const trackIndex = context.editor.project.tracks.findIndex(
+    const trackIndex = context.state.editor.project.tracks.findIndex(
       (track) => track.id === trackId,
     );
-    if (trackIndex < 0 || context.editor.project.tracks.length <= 1) return;
-    const track = context.editor.project.tracks[trackIndex];
+    if (trackIndex < 0 || context.state.editor.project.tracks.length <= 1)
+      return;
+    const track = context.state.editor.project.tracks[trackIndex];
     if (track === undefined) return;
-    const pitchedTracks = context.editor.project.tracks.filter(
+    const pitchedTracks = context.state.editor.project.tracks.filter(
       (item) => !isPercussionTrack(item),
     );
     if (!isPercussionTrack(track) && pitchedTracks.length <= 1) return;
 
-    const tracks = context.editor.project.tracks.filter(
+    const tracks = context.state.editor.project.tracks.filter(
       (item) => item.id !== trackId,
     );
     let nextEditTrackId: TrackId | undefined;
-    if (context.editor.session.editTrackId === trackId) {
+    if (context.state.editor.session.editTrackId === trackId) {
       nextEditTrackId =
         tracks.slice(trackIndex).find((item) => !isPercussionTrack(item))?.id ??
         [...tracks.slice(0, trackIndex)]
@@ -172,7 +176,7 @@ export function createTracks(
     }
     if (
       nextEditTrackId === undefined &&
-      context.editor.session.editTrackId === trackId
+      context.state.editor.session.editTrackId === trackId
     )
       return;
     commitTracks(tracks, [trackId], nextEditTrackId);
@@ -190,7 +194,7 @@ export function createTracks(
     )
       return;
     commitTracks(
-      context.editor.project.tracks.map((item) =>
+      context.state.editor.project.tracks.map((item) =>
         item.id === trackId ? Object.freeze({ ...item, name: trimmed }) : item,
       ),
     );
@@ -198,11 +202,11 @@ export function createTracks(
 
   function moveTrack(trackId: TrackId, toIndex: number): void {
     if (context.isGestureActive() || !Number.isFinite(toIndex)) return;
-    const fromIndex = context.editor.project.tracks.findIndex(
+    const fromIndex = context.state.editor.project.tracks.findIndex(
       (track) => track.id === trackId,
     );
     if (fromIndex < 0) return;
-    const tracks = [...context.editor.project.tracks];
+    const tracks = [...context.state.editor.project.tracks];
     const destination = Math.max(
       0,
       Math.min(tracks.length - 1, Math.trunc(toIndex)),
@@ -228,7 +232,7 @@ export function createTracks(
     )
       return;
     commitTracks(
-      context.editor.project.tracks.map((item) =>
+      context.state.editor.project.tracks.map((item) =>
         item.id === trackId
           ? Object.freeze({ ...item, midiChannel: channel })
           : item,
@@ -259,7 +263,7 @@ export function createTracks(
       return;
     }
     commitTracks(
-      context.editor.project.tracks.map((item) =>
+      context.state.editor.project.tracks.map((item) =>
         item.id === trackId ? Object.freeze({ ...item, color }) : item,
       ),
     );
@@ -278,11 +282,11 @@ export function createTracks(
 
   function cycleEditTrack(direction: -1 | 1): void {
     if (context.isGestureActive()) return;
-    const tracks = context.editor.project.tracks.filter(
+    const tracks = context.state.editor.project.tracks.filter(
       (track) => !isPercussionTrack(track),
     );
     const index = tracks.findIndex(
-      ({ id }) => id === context.editor.session.editTrackId,
+      ({ id }) => id === context.state.editor.session.editTrackId,
     );
     const next =
       tracks[Math.max(0, Math.min(tracks.length - 1, index + direction))];
@@ -297,19 +301,20 @@ export function createTracks(
       context.isGestureActive()
     )
       return;
-    const pitchedTracks = context.editor.project.tracks.filter(
+    const pitchedTracks = context.state.editor.project.tracks.filter(
       (track) => !isPercussionTrack(track),
     );
-    const targetView = trackViewOf(context.editor.session, trackId);
+    const targetView = trackViewOf(context.state.editor.session, trackId);
     const isOnlySolo =
       targetView.soloed &&
       pitchedTracks.every(
         ({ id }) =>
-          id === trackId || !trackViewOf(context.editor.session, id).soloed,
+          id === trackId ||
+          !trackViewOf(context.state.editor.session, id).soloed,
       );
     updateTrackViews((views) => {
-      for (const track of context.editor.project.tracks) {
-        const current = trackViewOf(context.editor.session, track.id);
+      for (const track of context.state.editor.project.tracks) {
+        const current = trackViewOf(context.state.editor.session, track.id);
         views[track.id] = Object.freeze({
           ...current,
           soloed: !isOnlySolo && track.id === trackId,
@@ -327,9 +332,9 @@ export function createTracks(
     )
       return;
     updateTrackViews((views) => {
-      for (const track of context.editor.project.tracks) {
+      for (const track of context.state.editor.project.tracks) {
         views[track.id] = Object.freeze({
-          ...trackViewOf(context.editor.session, track.id),
+          ...trackViewOf(context.state.editor.session, track.id),
           visible: track.id === trackId,
         });
       }
@@ -340,9 +345,9 @@ export function createTracks(
   function showAllTracks(): void {
     if (context.isGestureActive()) return;
     updateTrackViews((views) => {
-      for (const track of context.editor.project.tracks) {
+      for (const track of context.state.editor.project.tracks) {
         views[track.id] = Object.freeze({
-          ...trackViewOf(context.editor.session, track.id),
+          ...trackViewOf(context.state.editor.session, track.id),
           visible: true,
         });
       }
@@ -391,16 +396,16 @@ export function createTracks(
 
   function handleShortcut(command: ShortcutCommand): boolean {
     if (command === 'toggle-edit-track-mute') {
-      const trackId = context.editor.session.editTrackId;
+      const trackId = context.state.editor.session.editTrackId;
       updateTrackView(trackId, {
-        muted: !trackViewOf(context.editor.session, trackId).muted,
+        muted: !trackViewOf(context.state.editor.session, trackId).muted,
       });
       return true;
     }
     if (command === 'toggle-edit-track-solo') {
-      const trackId = context.editor.session.editTrackId;
+      const trackId = context.state.editor.session.editTrackId;
       updateTrackView(trackId, {
-        soloed: !trackViewOf(context.editor.session, trackId).soloed,
+        soloed: !trackViewOf(context.state.editor.session, trackId).soloed,
       });
       return true;
     }

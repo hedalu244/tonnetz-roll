@@ -109,7 +109,7 @@ export function createPointerPressLifecycle(
       scene,
       hit,
       context: contextTarget,
-      selection: Object.freeze([...context.editor.session.selection]),
+      selection: Object.freeze([...context.state.editor.session.selection]),
       mouse,
       modifiers: Object.freeze({
         ...intent.modifiers,

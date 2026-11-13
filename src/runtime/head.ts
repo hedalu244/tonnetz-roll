@@ -4,8 +4,10 @@ import type { HeadScrubState } from '../application/interaction';
 import type { EditorScene } from '../application/scene';
 import type { ShortcutCommand } from '../application/config';
 import { makeTick } from '../core/model';
-import type { Tick } from '../core/model';
 import { xToTick } from '../core/geometry';
+import type { TimeAxis } from '../core/geometry';
+import type { HeadScrubState as HeadScrubReducerState } from '../application/interaction';
+import type { Tick } from '../core/model';
 import {
   gridLineAfter,
   gridLineBefore,
@@ -14,20 +16,30 @@ import {
   barLineAfter,
   barLineBefore,
 } from '../core/timeline';
-import type { ActiveHeadScrub, EditorRuntimeContext } from './context';
+import type { EditorRuntimeContext } from './context';
 import { currentSnapPolicy } from './snap-policy';
 
 const IDLE_HEAD_SCRUB: HeadScrubState = Object.freeze({ status: 'idle' });
 
+type ActiveHeadScrub = Readonly<{
+  reducer: Extract<HeadScrubReducerState, { status: 'active' }>;
+  axis: TimeAxis;
+  bounds: Readonly<{ left: number; right: number }>;
+}>;
+
 type HeadDependencies = Readonly<{
   viewportContext(): Parameters<typeof pageViewportToHead>[1];
   applyViewportResult(result: ReturnType<typeof clampViewport>): void;
+  isPlaying(): boolean;
+  isFollowPlaybackSuspended(): boolean;
+  isGestureActive(): boolean;
 }>;
 
 export function createHead(
   context: EditorRuntimeContext,
   dependencies: HeadDependencies,
 ): Readonly<{
+  headScrubState(): ActiveHeadScrub | null;
   isScrubbing(pointerId?: number): boolean;
   cancelHeadScrub(): void;
   moveScrub(pointerId: number, x: number): boolean;
@@ -38,12 +50,14 @@ export function createHead(
   pagePlaybackHead(head: Tick): void;
   handleShortcut(command: string): boolean;
 }> {
+  let headScrub: ActiveHeadScrub | null = null;
+
   function updateHead(head: Tick): void {
     context.updateSession({ editHead: head });
   }
 
   function tickAtScrubPoint(x: number): Tick | null {
-    const headScrub = context.state.headScrub;
+    const headScrub = headScrubState();
     if (headScrub === null) return null;
     const boundedX = Math.max(
       headScrub.bounds.left,
@@ -57,7 +71,7 @@ export function createHead(
   }
 
   function isScrubbing(pointerId?: number): boolean {
-    const headScrub = context.state.headScrub;
+    const headScrub = headScrubState();
     return (
       headScrub !== null &&
       (pointerId === undefined || headScrub.reducer.pointerId === pointerId)
@@ -65,17 +79,17 @@ export function createHead(
   }
 
   function endScrub(pointerId: number, x: number): boolean {
-    const headScrub = context.state.headScrub;
-    if (headScrub === null || headScrub.reducer.pointerId !== pointerId)
+    const current = headScrubState();
+    if (current === null || current.reducer.pointerId !== pointerId)
       return false;
     const head = tickAtScrubPoint(x);
     if (head !== null) updateHead(head);
-    context.state.headScrub = null;
+    headScrub = null;
     return true;
   }
 
   function moveScrub(pointerId: number, x: number): boolean {
-    const headScrub = context.state.headScrub;
+    const headScrub = headScrubState();
     if (headScrub === null || headScrub.reducer.pointerId !== pointerId)
       return false;
     const head = tickAtScrubPoint(x);
@@ -84,11 +98,11 @@ export function createHead(
   }
 
   function cancelHeadScrub(): void {
-    const headScrub = context.state.headScrub;
-    const transition = reduceHeadScrub(headScrub?.reducer ?? IDLE_HEAD_SCRUB, {
+    const current = headScrubState();
+    const transition = reduceHeadScrub(current?.reducer ?? IDLE_HEAD_SCRUB, {
       type: 'cancel',
     });
-    context.state.headScrub = null;
+    headScrub = null;
     if (transition.restoreHead !== null) updateHead(transition.restoreHead);
   }
 
@@ -97,11 +111,11 @@ export function createHead(
     hitX: number,
     scene: EditorScene,
   ): void {
-    const current = context.state.headScrub;
+    const current = headScrubState();
     const reducer = reduceHeadScrub(current?.reducer ?? IDLE_HEAD_SCRUB, {
       type: 'begin',
       pointerId,
-      originHead: context.editor.session.editHead,
+      originHead: context.state.editor.session.editHead,
     }).state;
     if (reducer.status !== 'active') return;
     const active: ActiveHeadScrub = Object.freeze({
@@ -112,7 +126,7 @@ export function createHead(
         right: scene.geometry.layout.roll.x + scene.geometry.layout.roll.width,
       }),
     });
-    context.state.headScrub = active;
+    headScrub = active;
     const bounds = active.bounds;
     const boundedX = Math.max(bounds.left, Math.min(bounds.right, hitX));
     updateHead(
@@ -127,14 +141,14 @@ export function createHead(
   function revealHead(head: Tick): void {
     // 追従中に送っても次のフレームで再生ヘッドへ戻り、表示が往復する。
     if (
-      context.isPlaying() &&
-      context.editor.session.followPlayback &&
-      !context.isFollowPlaybackSuspended()
+      dependencies.isPlaying() &&
+      context.state.editor.session.followPlayback &&
+      !dependencies.isFollowPlaybackSuspended()
     )
       return;
     dependencies.applyViewportResult(
       pageViewportToHead(
-        context.editor.session.viewport,
+        context.state.editor.session.viewport,
         dependencies.viewportContext(),
         head,
       ),
@@ -147,10 +161,10 @@ export function createHead(
   }
 
   function seek(direction: -1 | 1): void {
-    const current = context.editor.session.editHead;
+    const current = context.state.editor.session.editHead;
     const grid = gridMap(
-      context.editor.project,
-      context.editor.session.grid,
+      context.state.editor.project,
+      context.state.editor.session.grid,
       context.initial.timelineDefaults,
     );
     const next = makeTick(
@@ -168,14 +182,14 @@ export function createHead(
   function pagePlaybackHead(head: Tick): void {
     // ジェスチャ中に座標基準が動くと、押した点とノートの対応が崩れる。
     if (
-      !context.editor.session.followPlayback ||
-      context.isFollowPlaybackSuspended() ||
-      context.isGestureActive()
+      !context.state.editor.session.followPlayback ||
+      dependencies.isFollowPlaybackSuspended() ||
+      dependencies.isGestureActive()
     )
       return;
     dependencies.applyViewportResult(
       pageViewportToHead(
-        context.editor.session.viewport,
+        context.state.editor.session.viewport,
         dependencies.viewportContext(),
         head,
       ),
@@ -196,8 +210,8 @@ export function createHead(
       return true;
     }
     if (command === 'head-end') {
-      if (context.editor.project.notes.length === 0) return true;
-      const end = makeTick(lastNoteEnd(context.editor.project));
+      if (context.state.editor.project.notes.length === 0) return true;
+      const end = makeTick(lastNoteEnd(context.state.editor.project));
       if (end.ok) moveHead(end.value);
       else context.addNotice(end.error.message);
       return true;
@@ -206,13 +220,13 @@ export function createHead(
       const next = makeTick(
         command === 'head-previous-bar'
           ? barLineBefore(
-              context.editor.project,
-              context.editor.session.editHead,
+              context.state.editor.project,
+              context.state.editor.session.editHead,
               context.initial.timelineDefaults,
             )
           : barLineAfter(
-              context.editor.project,
-              context.editor.session.editHead,
+              context.state.editor.project,
+              context.state.editor.session.editHead,
               context.initial.timelineDefaults,
             ),
       );
@@ -224,6 +238,7 @@ export function createHead(
   }
 
   return Object.freeze({
+    headScrubState: headScrubState,
     isScrubbing,
     cancelHeadScrub,
     moveScrub,
@@ -234,4 +249,8 @@ export function createHead(
     pagePlaybackHead,
     handleShortcut,
   });
+
+  function headScrubState(): ActiveHeadScrub | null {
+    return headScrub;
+  }
 }

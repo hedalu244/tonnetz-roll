@@ -113,7 +113,7 @@ export function createPointerNavigation(
               ? roll.x + roll.width / 2
               : tickToX(
                   scene.geometry.timeAxis,
-                  context.editor.session.editHead,
+                  context.state.editor.session.editHead,
                 ),
         y: point.y,
       });
@@ -138,7 +138,7 @@ export function createPointerNavigation(
         kind: 'zoom',
         pointerId: press.pointerId,
         startPoint: press.point,
-        startViewport: context.editor.session.viewport,
+        startViewport: context.state.editor.session.viewport,
         anchor: zoomAnchor(action.axis, press.mouse, press.point, press.scene),
         scale: navigationScale(press.mouse.navigation.dragZoom[action.axis]),
         inputAxis: action.inputAxis,
@@ -212,15 +212,15 @@ export function createPointerNavigation(
     let result: ReturnType<typeof scrollTime>;
     if (state.axis === 'tonnetz-x') {
       result = panTonnetz(
-        context.editor.session.viewport,
+        context.state.editor.session.viewport,
         dx * state.tonnetzScale,
       );
     } else {
       const horizontal =
         state.axis === 'pitch'
-          ? { ok: true as const, value: context.editor.session.viewport }
+          ? { ok: true as const, value: context.state.editor.session.viewport }
           : scrollTime(
-              context.editor.session.viewport,
+              context.state.editor.session.viewport,
               viewport,
               -dx * state.timeScale,
             );
@@ -234,7 +234,7 @@ export function createPointerNavigation(
           : scrollPitch(horizontal.value, viewport, -dy * state.pitchScale);
     }
     if (!result.ok) context.addNotice(result.error.message);
-    else if (result.value !== context.editor.session.viewport)
+    else if (result.value !== context.state.editor.session.viewport)
       context.updateSession({ viewport: result.value });
   }
 
@@ -283,7 +283,7 @@ export function createPointerNavigation(
     mouse: MousePreferences,
     scene: EditorScene,
   ): void {
-    const previous = context.editor.session.viewport;
+    const previous = context.state.editor.session.viewport;
     const viewport = dependencies.viewportContext();
     let result: ReturnType<typeof scrollTime>;
     if (action.kind === 'pan') {

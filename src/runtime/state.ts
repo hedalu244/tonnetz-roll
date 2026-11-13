@@ -1,0 +1,91 @@
+import type { EditorSession, EditorState } from '../application/editor';
+import { createEditorState } from '../application/editor';
+import type { GestureState } from '../application/interaction';
+import type { AppSnapshot } from '../application/interaction';
+import type { Project } from '../core/model';
+import type { SceneSize } from '../application/scene';
+import type { TimelineDefaults } from '../core/timeline';
+import type { MidiPitchReference } from '../core/pitch';
+import type {
+  AppConfig,
+  AudioConfig,
+  InteractionConfig,
+  ThemePresets,
+  ViewConfig,
+} from '../application/config';
+import type { InputMemory } from './input-memory';
+import { createInputMemory } from './input-memory';
+import type {
+  AutosavePort,
+  AutosaveRecord,
+  AudioPort,
+  ConfigStoragePort,
+  FilePort,
+  MidiDecoder,
+  MidiEncoder,
+  MidiInputPort,
+  ProjectDecoder,
+  ProjectEncoder,
+  TimerPort,
+} from '../ports';
+
+export type EditorPorts = Readonly<{
+  nextNoteId: () => string;
+  nextTrackId: () => string;
+  audio: AudioPort;
+  timers: TimerPort;
+  nextRunId: () => string;
+  files: FilePort;
+  autosave: AutosavePort;
+  decodeMidi: MidiDecoder;
+  decodeProject: ProjectDecoder;
+  encodeProject: ProjectEncoder;
+  encodeMidi: MidiEncoder;
+  config: ConfigStoragePort;
+  midiInput: MidiInputPort;
+}>;
+
+export type EditorInitialState = Readonly<{
+  project: Project;
+  timelineDefaults: TimelineDefaults;
+  themePresets: ThemePresets;
+  createNewProject: () => Project;
+  session: EditorSession;
+  view: ViewConfig;
+  interaction: InteractionConfig;
+  audio: AudioConfig;
+  midiReference: MidiPitchReference;
+  size: SceneSize;
+  config: AppConfig;
+  initialNotices: readonly string[];
+  autosaveDelayMs: number;
+  recovered: AutosaveRecord | null;
+}>;
+
+export type EditorRuntimeState = {
+  editor: EditorState;
+  size: SceneSize;
+  disposed: boolean;
+  savedProject: Project;
+  fileName: string;
+  recoveredRecord: AutosaveRecord | null;
+  gesture: GestureState;
+  contextMenu: AppSnapshot['contextMenu'];
+  inputMemory: InputMemory;
+};
+
+export function createEditorRuntimeState(
+  initial: EditorInitialState,
+): EditorRuntimeState {
+  return {
+    editor: createEditorState(initial.project, initial.session),
+    size: Object.freeze({ ...initial.size }),
+    disposed: false,
+    savedProject: initial.project,
+    fileName: initial.project.title,
+    recoveredRecord: initial.recovered,
+    gesture: Object.freeze({ status: 'idle' }),
+    contextMenu: null,
+    inputMemory: createInputMemory(),
+  };
+}

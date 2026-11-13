@@ -81,9 +81,9 @@ export function createNoteCommands(
 }> {
   function selectedNotesInSelectionOrder(): readonly Note[] {
     const notesById = new Map(
-      context.editor.project.notes.map((note) => [note.id, note]),
+      context.state.editor.project.notes.map((note) => [note.id, note]),
     );
-    return context.editor.session.selection.flatMap((id) => {
+    return context.state.editor.session.selection.flatMap((id) => {
       const note = notesById.get(id);
       return note === undefined ? [] : [note];
     });
@@ -93,14 +93,14 @@ export function createNoteCommands(
     ids: readonly NoteId[],
   ): readonly NoteEditTarget[] | null {
     const notesById = new Map(
-      context.editor.project.notes.map((note) => [note.id, note]),
+      context.state.editor.project.notes.map((note) => [note.id, note]),
     );
     const targets: NoteEditTarget[] = [];
     for (const id of ids) {
       const note = notesById.get(id);
       if (note === undefined) continue;
       const midi = pitchToMidi(
-        context.editor.project.space,
+        context.state.editor.project.space,
         note.pitch,
         context.initial.midiReference,
       );
@@ -123,12 +123,12 @@ export function createNoteCommands(
     }
     return Object.freeze({
       grid: gridMap(
-        context.editor.project,
-        context.editor.session.grid,
+        context.state.editor.project,
+        context.state.editor.session.grid,
         context.initial.timelineDefaults,
       ),
       minDuration: minDuration.value,
-      headAfterInsert: context.editor.session.headAfterInsert,
+      headAfterInsert: context.state.editor.session.headAfterInsert,
     });
   }
 
@@ -159,7 +159,7 @@ export function createNoteCommands(
     let result;
     if (options.overlap !== false) {
       const overlapResult = commitEditWithOverlap(
-        context.editor,
+        context.state.editor,
         commit.command,
         commit.after,
         dependencies.mouse().editing.overlap,
@@ -172,18 +172,18 @@ export function createNoteCommands(
         context.addNotice(overlapResult.notice);
       result = overlapResult;
     } else {
-      result = commitEdit(context.editor, commit.command, commit.after);
+      result = commitEdit(context.state.editor, commit.command, commit.after);
     }
     if (!result.ok) {
       context.addNotice(result.error.message);
       return false;
     }
-    if (result.value === context.editor) return false;
-    context.editor = result.value;
+    if (result.value === context.state.editor) return false;
+    context.state.editor = result.value;
     if (commit.after.editHead !== undefined)
-      dependencies.head.revealHead(context.editor.session.editHead);
+      dependencies.head.revealHead(context.state.editor.session.editHead);
     if (auditionNoteId !== undefined) {
-      const note = context.editor.project.notes.find(
+      const note = context.state.editor.project.notes.find(
         ({ id }) => id === auditionNoteId,
       );
       if (note !== undefined) {
@@ -200,13 +200,13 @@ export function createNoteCommands(
 
   function changeVelocity(ids: readonly NoteId[], delta: number): boolean {
     const editableIds = editableSelection(
-      context.editor.project,
-      context.editor.session,
+      context.state.editor.project,
+      context.state.editor.session,
       ids,
     );
     if (editableIds.length === 0 || delta === 0) return false;
     const selected = new Set(editableIds);
-    const notes = context.editor.project.notes.filter(({ id }) =>
+    const notes = context.state.editor.project.notes.filter(({ id }) =>
       selected.has(id),
     );
     const commit = changeNoteVelocity(notes, delta);
@@ -216,7 +216,7 @@ export function createNoteCommands(
         ...commit,
         after: Object.freeze({
           ...commit.after,
-          selection: context.editor.session.selection,
+          selection: context.state.editor.session.selection,
         }),
       }),
       undefined,
@@ -235,7 +235,7 @@ export function createNoteCommands(
       return;
     }
     if (command === 'split-at-head') {
-      const head = context.editor.session.editHead;
+      const head = context.state.editor.session.editHead;
       const splitTargets = notesCrossingHead(notes, head);
       if (splitTargets.length === 0) return;
       const ids = makeNoteIds(splitTargets.length);
@@ -257,11 +257,15 @@ export function createNoteCommands(
       const editableNotes = notes.filter((note) => {
         const track = dependencies.tracks.trackOf(note.trackId);
         return (
-          track !== undefined && isTrackEditable(context.editor.session, track)
+          track !== undefined &&
+          isTrackEditable(context.state.editor.session, track)
         );
       });
       commitNoteCommand(
-        moveNotesToTrack(editableNotes, context.editor.session.editTrackId),
+        moveNotesToTrack(
+          editableNotes,
+          context.state.editor.session.editTrackId,
+        ),
       );
       return;
     }
@@ -305,7 +309,7 @@ export function createNoteCommands(
             ? 12
             : -12;
     const offset = pitchOffset(
-      context.editor.project.space,
+      context.state.editor.project.space,
       semitones,
       representativeProjection(transform),
     );
@@ -339,7 +343,7 @@ export function createNoteCommands(
       dependencies.head.cancelHeadScrub();
       return;
     }
-    if (context.editor.session.selection.length > 0)
+    if (context.state.editor.session.selection.length > 0)
       context.updateSession({ selection: [] });
   }
 
@@ -349,32 +353,32 @@ export function createNoteCommands(
     const command = intent.command;
     if (dependencies.head.isScrubbing() && command !== 'cancel') return true;
     if (command === 'delete-selection') {
-      if (context.editor.session.selection.length === 0) return true;
+      if (context.state.editor.session.selection.length === 0) return true;
       const result = commitEdit(
-        context.editor,
-        { type: 'delete-notes', ids: context.editor.session.selection },
+        context.state.editor,
+        { type: 'delete-notes', ids: context.state.editor.session.selection },
         { selection: [] },
       );
-      if (result.ok) context.editor = result.value;
+      if (result.ok) context.state.editor = result.value;
       else context.addNotice(result.error.message);
       return true;
     }
     if (command === 'select-all') {
       context.updateSession({
         selection: editableSelection(
-          context.editor.project,
-          context.editor.session,
-          context.editor.project.notes.map(({ id }) => id),
+          context.state.editor.project,
+          context.state.editor.session,
+          context.state.editor.project.notes.map(({ id }) => id),
         ),
       });
       return true;
     }
     if (command === 'undo') {
-      context.editor = undo(context.editor);
+      context.state.editor = undo(context.state.editor);
       return true;
     }
     if (command === 'redo') {
-      context.editor = redo(context.editor);
+      context.state.editor = redo(context.state.editor);
       return true;
     }
     if (
@@ -393,7 +397,7 @@ export function createNoteCommands(
             : command === 'velocity-up-fine'
               ? 1
               : -1;
-      changeVelocity(context.editor.session.selection, delta);
+      changeVelocity(context.state.editor.session.selection, delta);
       return true;
     }
     if (

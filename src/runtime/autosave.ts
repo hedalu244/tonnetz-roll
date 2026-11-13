@@ -1,9 +1,9 @@
 import type { TrackId, Project } from '../core/model';
 import type { TrackView } from '../application/editor';
-import type { EditorContext } from './context';
+import type { EditorRuntimeContext } from './context';
 import { validateEditableProject } from './project-compatibility';
 
-export function createAutosave(context: EditorContext) {
+export function createAutosave(context: EditorRuntimeContext) {
   let timerCleanup: (() => void) | null = null;
   let queue = Promise.resolve();
   let replacementClearQueued = false;
@@ -17,11 +17,11 @@ export function createAutosave(context: EditorContext) {
   function enqueue(task: () => Promise<void>): void {
     queue = queue
       .then(async () => {
-        if (context.disposed) return;
+        if (context.state.disposed) return;
         await task();
       })
       .catch(() => {
-        if (context.disposed) return;
+        if (context.state.disposed) return;
         context.addNotice('自動保存を実行できませんでした。');
         context.publishSnapshot();
       });
@@ -40,7 +40,7 @@ export function createAutosave(context: EditorContext) {
         },
       };
     }
-    if (!context.disposed && !cleared.ok) {
+    if (!context.state.disposed && !cleared.ok) {
       context.addNotice(cleared.error.message);
       context.publishSnapshot();
     }
@@ -57,16 +57,16 @@ export function createAutosave(context: EditorContext) {
       () => {
         timerCleanup = null;
         if (
-          context.disposed ||
-          context.editor.project !== project ||
-          project === context.savedProject
+          context.state.disposed ||
+          context.state.editor.project !== project ||
+          project === context.state.savedProject
         )
           return;
         let encoded: ReturnType<typeof context.ports.encodeProject>;
         try {
           encoded = context.ports.encodeProject(
             project,
-            context.editor.session.trackViews,
+            context.state.editor.session.trackViews,
           );
         } catch {
           context.addNotice('自動保存用のプロジェクトを作成できませんでした。');
@@ -79,14 +79,14 @@ export function createAutosave(context: EditorContext) {
           return;
         }
         const record = Object.freeze({
-          fileName: context.fileName,
+          fileName: context.state.fileName,
           text: encoded.value,
         });
         enqueue(async () => {
           if (
-            context.disposed ||
-            context.editor.project !== project ||
-            project === context.savedProject
+            context.state.disposed ||
+            context.state.editor.project !== project ||
+            project === context.state.savedProject
           )
             return;
           let written: Awaited<ReturnType<typeof context.ports.autosave.write>>;
@@ -101,7 +101,11 @@ export function createAutosave(context: EditorContext) {
               },
             };
           }
-          if (context.disposed || context.editor.project !== project) return;
+          if (
+            context.state.disposed ||
+            context.state.editor.project !== project
+          )
+            return;
           if (!written.ok) {
             if (!writeFailedNotified) context.addNotice(written.error.message);
             writeFailedNotified = true;
@@ -117,7 +121,7 @@ export function createAutosave(context: EditorContext) {
 
   function onProjectChanged(previous: Project, current: Project): void {
     if (previous === current) return;
-    if (current !== context.savedProject) {
+    if (current !== context.state.savedProject) {
       schedule(current);
     } else {
       stopTimer();
@@ -140,7 +144,7 @@ export function createAutosave(context: EditorContext) {
       saveTarget: boolean,
     ) => void,
   ): void {
-    const recovered = context.recoveredRecord;
+    const recovered = context.state.recoveredRecord;
     if (recovered === null) return;
     let decoded: ReturnType<typeof context.ports.decodeProject>;
     try {
@@ -155,7 +159,7 @@ export function createAutosave(context: EditorContext) {
       };
     }
     if (!decoded.ok) {
-      context.recoveredRecord = null;
+      context.state.recoveredRecord = null;
       queueClear();
       context.addNotice(decoded.error.message);
       return;
@@ -165,21 +169,21 @@ export function createAutosave(context: EditorContext) {
       context.addNotice(compatibility.error.message);
       return;
     }
-    const projectBeforeRestore = context.editor.project;
+    const projectBeforeRestore = context.state.editor.project;
     replaceProject(
       decoded.value.project,
       decoded.value.trackViews,
       recovered.fileName,
       false,
     );
-    if (context.editor.project === decoded.value.project) {
-      context.savedProject = projectBeforeRestore;
-      context.recoveredRecord = null;
+    if (context.state.editor.project === decoded.value.project) {
+      context.state.savedProject = projectBeforeRestore;
+      context.state.recoveredRecord = null;
     }
   }
 
   function discard(): void {
-    context.recoveredRecord = null;
+    context.state.recoveredRecord = null;
     queueClear();
   }
 

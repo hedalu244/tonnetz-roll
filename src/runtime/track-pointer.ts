@@ -133,7 +133,8 @@ export function createTrackPointer(
       case 'toggle-track-visibility':
         if (
           isPercussionTrack(track) ||
-          dependencies.context.editor.session.editTrackId === target.trackId
+          dependencies.context.state.editor.session.editTrackId ===
+            target.trackId
         )
           return;
         dependencies.tracks.handleIntent({
@@ -141,7 +142,7 @@ export function createTrackPointer(
           trackId: target.trackId,
           changes: {
             visible: !trackViewOf(
-              dependencies.context.editor.session,
+              dependencies.context.state.editor.session,
               target.trackId,
             ).visible,
           },
@@ -160,7 +161,7 @@ export function createTrackPointer(
           trackId: target.trackId,
           changes: {
             soloed: !trackViewOf(
-              dependencies.context.editor.session,
+              dependencies.context.state.editor.session,
               target.trackId,
             ).soloed,
           },

@@ -1,6 +1,6 @@
 import { commitEditWithOverlap } from './note-overlap';
 import { rememberGestureCommit } from './input-memory';
-import { sameOrderedIds } from './same-ordered-ids';
+import { sameOrderedIds } from '../application/editor';
 import type { EditorRuntimeContext } from './context';
 import type {
   AuditionRequest,
@@ -279,7 +279,7 @@ export function createPointerGesture(
       )
         context.updateSession({ selection });
     } else {
-      const before = context.editor.project;
+      const before = context.state.editor.project;
       const overlapPolicy =
         previous.status === 'active' &&
         (previous.kind === 'input' || previous.kind === 'note-edit') &&
@@ -287,13 +287,13 @@ export function createPointerGesture(
           ? startedWithMouse.editing.overlap
           : 'preserve';
       const result = commitEditWithOverlap(
-        context.editor,
+        context.state.editor,
         commit.command,
         commit.after,
         overlapPolicy,
       );
       if (result.ok) {
-        context.editor = result.value;
+        context.state.editor = result.value;
         if (result.notice !== undefined) context.addNotice(result.notice);
         rememberGestureCommit(
           context.state.inputMemory,

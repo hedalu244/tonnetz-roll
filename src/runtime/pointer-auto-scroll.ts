@@ -145,7 +145,7 @@ export function createPointerAutoScroll(
       : 0;
     if (deltaX === 0 && deltaY === 0) return;
 
-    const previousViewport = context.editor.session.viewport;
+    const previousViewport = context.state.editor.session.viewport;
     const viewport = dependencies.viewportContext();
     const horizontal = scrollTime(previousViewport, viewport, deltaX);
     if (!horizontal.ok) return;

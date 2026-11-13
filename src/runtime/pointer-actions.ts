@@ -37,15 +37,15 @@ export function createPointerActions(
   afterRelease(press: PointerPress): void;
 }> {
   function editableNotesAtMidi(midi: number): readonly NoteId[] {
-    return context.editor.project.notes.flatMap((note) => {
+    return context.state.editor.project.notes.flatMap((note) => {
       const track = dependencies.tracks.trackOf(note.trackId);
       if (
         track === undefined ||
-        !isTrackEditable(context.editor.session, track)
+        !isTrackEditable(context.state.editor.session, track)
       )
         return [];
       const noteMidi = pitchToMidi(
-        context.editor.project.space,
+        context.state.editor.project.space,
         note.pitch,
         context.initial.midiReference,
       );
@@ -64,18 +64,18 @@ export function createPointerActions(
     const targetId = hit?.kind === 'note' ? hit.id : null;
     if (action.kind === 'delete-note' && targetId !== null) {
       const result = commitEdit(
-        context.editor,
+        context.state.editor,
         { type: 'delete-notes', ids: Object.freeze([targetId]) },
         { selection: Object.freeze([]) },
       );
-      if (result.ok) context.editor = result.value;
+      if (result.ok) context.state.editor = result.value;
       else context.addNotice(result.error.message);
       return;
     }
     if (action.kind === 'menu') {
       if (
         targetId !== null &&
-        !context.editor.session.selection.includes(targetId)
+        !context.state.editor.session.selection.includes(targetId)
       )
         context.updateSession({ selection: [targetId] });
       dependencies.openContextMenu(press.lastPoint, targetId);
@@ -95,7 +95,9 @@ export function createPointerActions(
       const targetNote =
         targetId === null
           ? undefined
-          : context.editor.project.notes.find(({ id }) => id === targetId);
+          : context.state.editor.project.notes.find(
+              ({ id }) => id === targetId,
+            );
       const targetTrack =
         targetNote === undefined
           ? undefined
@@ -103,7 +105,7 @@ export function createPointerActions(
       const targets =
         targetId !== null
           ? targetTrack !== undefined &&
-            isTrackEditable(context.editor.session, targetTrack)
+            isTrackEditable(context.state.editor.session, targetTrack)
             ? [targetId]
             : []
           : hit?.kind === 'key' || hit?.kind === 'tonnetz-node'
@@ -147,10 +149,10 @@ export function createPointerActions(
       press.mouse.editing.clickLength.kind !== 'remember' ||
       press.mouse.editing.clickLength.from !== 'selection' ||
       targetId === null ||
-      !context.editor.session.selection.includes(targetId)
+      !context.state.editor.session.selection.includes(targetId)
     )
       return;
-    const selectedNote = context.editor.project.notes.find(
+    const selectedNote = context.state.editor.project.notes.find(
       ({ id }) => id === targetId,
     );
     if (selectedNote !== undefined)

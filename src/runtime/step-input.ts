@@ -15,9 +15,13 @@ import {
 import { representativeProjection } from '../core/geometry';
 import { gridMap } from '../core/timeline';
 import type { NoteId } from '../core/model';
-import type { MidiInputEvent } from '../ports';
+import type { MidiDeviceInfo, MidiInputEvent } from '../ports';
 import type { EditorRuntimeContext } from './context';
-import { notesAddedByCommit, rememberNote } from './input-memory';
+import {
+  notesAddedByCommit,
+  rememberNote,
+  resetInputMemory,
+} from './input-memory';
 
 type StepInputDependencies = Readonly<{
   getSnapshot(): AppSnapshot;
@@ -36,58 +40,70 @@ export function createStepInput(
   connectMidiDevice(deviceId: string): void;
   disconnectMidiDevice(): void;
   midiInputSnapshot(): MidiInputSnapshot;
+  stepInputState(): StepInputState;
+  midiState(): Readonly<{
+    deviceId: string | null;
+    devices: readonly MidiDeviceInfo[];
+  }>;
+  resetInputMemory(): void;
+  invalidateOperations(): void;
   previews(
     state: StepInputState,
     transform: Parameters<typeof representativeProjection>[0] | null,
   ): ReturnType<typeof stepInputPreviews>;
   handleIntent(intent: EditorIntent): boolean;
 }> {
+  let stepInput: StepInputState = emptyStepInputState();
+  let midiDevices: readonly MidiDeviceInfo[] = Object.freeze([]);
+  let midiDeviceId: string | null = null;
+  let midiRefreshOperation = 0;
+  let midiConnectionOperation = 0;
+
   function clearStepInput(): void {
-    context.state.stepInput = emptyStepInputState();
+    stepInput = emptyStepInputState();
     dependencies.handleAudition({ type: 'stop', mode: 'cut' });
   }
 
   function handleMidiInput(event: MidiInputEvent): void {
-    const state = context.state;
     if (event.type === 'disconnected') {
-      if (event.deviceId !== state.midiDeviceId) return;
-      state.midiDeviceId = null;
-      state.midiDevices = Object.freeze(
-        state.midiDevices.filter(({ id }) => id !== event.deviceId),
+      if (event.deviceId !== midiDeviceId) return;
+      midiDeviceId = null;
+      midiDevices = Object.freeze(
+        midiDevices.filter(({ id }) => id !== event.deviceId),
       );
       clearStepInput();
       context.publishSnapshot();
       return;
     }
-    if (event.deviceId !== state.midiDeviceId) return;
+    if (event.deviceId !== midiDeviceId) return;
     if (event.type === 'note-on' && context.isGestureActive()) return;
 
     const transform = dependencies.getSnapshot().scene.geometry.tonnetz;
     if (transform === null) return;
-    const commitSize = stepInputCommitSize(state.stepInput, event);
+    const commitSize = stepInputCommitSize(stepInput, event);
     const ids = commitSize !== null ? dependencies.makeNoteIds(commitSize) : [];
-    const transition = reduceStepInput(state.stepInput, event, {
-      head: context.editor.session.editHead,
-      headAfterInsert: context.editor.session.headAfterInsert,
-      trackId: context.editor.session.editTrackId,
+    const transition = reduceStepInput(stepInput, event, {
+      head: context.state.editor.session.editHead,
+      headAfterInsert: context.state.editor.session.headAfterInsert,
+      trackId: context.state.editor.session.editTrackId,
       grid: gridMap(
-        context.editor.project,
-        context.editor.session.grid,
+        context.state.editor.project,
+        context.state.editor.session.grid,
         context.initial.timelineDefaults,
       ),
-      space: context.editor.project.space,
+      space: context.state.editor.project.space,
       projection: representativeProjection(transform),
       midiReference: context.initial.midiReference,
       ids: ids ?? [],
     });
-    state.stepInput = transition.state;
+    stepInput = transition.state;
     if (transition.audition !== null)
       dependencies.handleAudition(transition.audition);
     if (transition.error !== null) context.addNotice(transition.error.message);
     if (transition.commit !== null && !context.isGestureActive()) {
-      const before = context.editor.project;
+      const before = context.state.editor.project;
       if (dependencies.commitNoteCommand(transition.commit)) {
-        const added = notesAddedByCommit(before, context.editor.project);
+        const added = notesAddedByCommit(before, context.state.editor.project);
         let earliest = added[0];
         for (const note of added) {
           if (earliest !== undefined && note.start < earliest.start)
@@ -101,8 +117,7 @@ export function createStepInput(
   }
 
   function refreshMidiDevices(): void {
-    const state = context.state;
-    const operation = ++state.midiRefreshOperation;
+    const operation = ++midiRefreshOperation;
     void (async () => {
       let result: Awaited<
         ReturnType<typeof context.ports.midiInput.listDevices>
@@ -112,12 +127,12 @@ export function createStepInput(
       } catch {
         result = null;
       }
-      if (context.disposed || operation !== state.midiRefreshOperation) return;
+      if (context.state.disposed || operation !== midiRefreshOperation) return;
       if (result === null)
         context.addNotice('MIDI機器を列挙できませんでした。');
       else if (!result.ok) context.addNotice(result.error.message);
       else
-        state.midiDevices = Object.freeze(
+        midiDevices = Object.freeze(
           result.value.map((device) => Object.freeze({ ...device })),
         );
       context.publishSnapshot();
@@ -125,10 +140,9 @@ export function createStepInput(
   }
 
   function connectMidiDevice(deviceId: string): void {
-    const state = context.state;
-    const operation = ++state.midiConnectionOperation;
+    const operation = ++midiConnectionOperation;
     context.ports.midiInput.disconnect();
-    state.midiDeviceId = null;
+    midiDeviceId = null;
     clearStepInput();
     void (async () => {
       let result: Awaited<
@@ -139,31 +153,30 @@ export function createStepInput(
       } catch {
         result = null;
       }
-      if (context.disposed || operation !== state.midiConnectionOperation)
+      if (context.state.disposed || operation !== midiConnectionOperation)
         return;
       if (result === null)
         context.addNotice('MIDI機器に接続できませんでした。');
       else if (!result.ok) context.addNotice(result.error.message);
-      else state.midiDeviceId = deviceId;
+      else midiDeviceId = deviceId;
       context.publishSnapshot();
     })();
   }
 
   function disconnectMidiDevice(): void {
-    context.state.midiConnectionOperation += 1;
+    midiConnectionOperation += 1;
     context.ports.midiInput.disconnect();
-    context.state.midiDeviceId = null;
+    midiDeviceId = null;
     clearStepInput();
   }
 
   function midiInputSnapshot(): MidiInputSnapshot {
-    const state = context.state;
     const connection =
-      state.midiDeviceId === null
+      midiDeviceId === null
         ? { status: 'off' as const, deviceId: null }
-        : { status: 'connected' as const, deviceId: state.midiDeviceId };
+        : { status: 'connected' as const, deviceId: midiDeviceId };
     return Object.freeze({
-      devices: state.midiDevices,
+      devices: midiDevices,
       ...connection,
     });
   }
@@ -174,14 +187,14 @@ export function createStepInput(
   ) {
     if (transform === null) return [];
     return stepInputPreviews(state, {
-      head: context.editor.session.editHead,
-      trackId: context.editor.session.editTrackId,
+      head: context.state.editor.session.editHead,
+      trackId: context.state.editor.session.editTrackId,
       grid: gridMap(
-        context.editor.project,
-        context.editor.session.grid,
+        context.state.editor.project,
+        context.state.editor.session.grid,
         context.initial.timelineDefaults,
       ),
-      space: context.editor.project.space,
+      space: context.state.editor.project.space,
       projection: representativeProjection(transform),
       midiReference: context.initial.midiReference,
     });
@@ -212,5 +225,13 @@ export function createStepInput(
     midiInputSnapshot,
     previews,
     handleIntent,
+    stepInputState: () => stepInput,
+    midiState: () =>
+      Object.freeze({ deviceId: midiDeviceId, devices: midiDevices }),
+    resetInputMemory: () => resetInputMemory(context.state.inputMemory),
+    invalidateOperations(): void {
+      midiConnectionOperation += 1;
+      midiRefreshOperation += 1;
+    },
   });
 }

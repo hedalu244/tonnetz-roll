@@ -44,6 +44,7 @@ type PointerDependencies = Readonly<{
   mouse(): MousePreferences;
   openContextMenu(point: Point, targetId: NoteId | null): void;
   runShortcut(command: ShortcutCommand): void;
+  suspendFollowPlayback(): void;
 }>;
 
 export function createPointer(
@@ -80,6 +81,7 @@ export function createPointer(
     mouse: dependencies.mouse,
     navigation,
     notes: dependencies.notes,
+    suspendFollowPlayback: dependencies.suspendFollowPlayback,
   });
   const gestureStart = createPointerGestureStart(context, {
     gesture,
