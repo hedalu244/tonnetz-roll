@@ -426,7 +426,7 @@ Enter・Tab・Space・Escapeと修飾キー付きEscapeも、候補の有無に�
 - レーンの見出し: 時間軸の左の、x=0からピアノロールの左端までの各レーンの行。
 - ベロシティレーンの最小化ボタン: レーンの右上の、`minimizedAreaSizePx` の正方形(レーンが低ければ高さを詰める)。表示中だけ大きさを持つ。
 - 最小化の帯: トネッツ図と鍵盤は列の幅で音高の領域の高さ、ベロシティレーンはピアノロールの幅で `minimizedAreaSizePx` の高さ。最小化していない領域では大きさ0。
-- トラック一覧の見出しの行の高さは、CSSで小節の行と同じにして、画面の上端の見出しを1本の行に揃える。
+- トラック一覧の見出しの高さは小節の行と同じ値(`rulerBarRowHeightPx`)を `App.tsx` から渡して揃える。
 
 **表示幅:** 領域ごとの最小幅とピアノロールの最小幅、境界のキー操作の刻みは `ViewConfig` の制約として `composition/defaults.ts` から注入する。窓が狭いときは希望幅を保存したまま表示幅を縮める。縮める順は、ピアノロールを最小幅まで、次に鍵盤、トネッツ図、トラック一覧の順で、それぞれ最小幅までとする(U162)。全部が最小幅でも置けない窓では、トラック一覧と編集面を並べた作業領域を横スクロールできるようにする。窓を広げると希望幅へ戻す。SVGの内側(トネッツ図・鍵盤・ピアノロール)の配置は `application/editor/layout.ts` の `editorAreaLayout` が決め、トラック一覧はCSSのflexで、編集面が最小幅の合計(`editorMinimumWidth`)に達してから縮む。描画と当たり判定は同じ配置を使う。配置はSceneの `geometry.layout` で1回だけ作り、ベロシティの値の領域(`geometry.velocityValueArea`)も同じ所で作る。runtimeとUIは配置を組み直さない。配置の関数は、検証済みの `LayoutPreferences` と既定値の `ViewConfig` を信頼し、計測した表示領域の寸法だけを非負に整える。保存値と配置済みの矩形を取り違えないよう、`LayoutPreferences` を持つSceneの入力・snapshot・viewportの文脈のフィールドは `layoutPreferences` と呼び、`layout` は保存形式の `AppConfig.layout` と配置済みの矩形にだけ使う。リサイズで縦倍率・音高原点・時間倍率を変えない。左端のtickと縦スクロールの位置は、窓のリサイズと同じく表示範囲の制限を超えた場合だけ詰める。
 

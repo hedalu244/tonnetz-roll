@@ -308,12 +308,18 @@ timelineはこのほかに、前後のグリッド線、範囲内の線の列挙
 `SceneInput` はProject、`TimelineDefaults`、解決済みの配色、セッション、プレビューの列、隠すノート、編集中のベロシティ、範囲選択の矩形、表示ヘッド、再生ヘッド、表示設定、MIDIの基準、表示領域の寸法、領域の大きさと表示(`layoutPreferences: LayoutPreferences`、P3C)を持つ。プレビューは実ノートまたは入力既定値のベロシティを持つ。`EditorScene` はReactやSVGの型を含まない描画DTOである。`createSceneBuilder` は `buildScene` と同じ結果を返し、前回と同じ入力の部分を再利用する。
 
 ```ts
-declare function editorAreaLayout(view: ViewConfig, preferences: LayoutPreferences, size: SceneSize, velocityLaneVisible: boolean): EditorAreaLayout;
+declare function editorAreaLayout(view: ViewConfig, preferences: LayoutPreferences, size: SceneSize, velocityLane: AreaDisplay): EditorAreaLayout;
+declare function velocityLaneDisplay(session: Pick<EditorSession, 'velocityLaneVisible' | 'velocityLaneMinimized'>): AreaDisplay; // 'shown' | 'minimized' | 'hidden'
+declare function columnDisplays(preferences: LayoutPreferences): Readonly<{ trackPanel: AreaDisplay; tonnetz: AreaDisplay; keyboard: AreaDisplay }>;
 declare function editorMinimumWidth(view: ViewConfig, preferences: LayoutPreferences): number;
 declare function layoutResizeRange(view: ViewConfig, areas: Pick<EditorAreaLayout, 'roll'>, key: LayoutSizeKey, displaySize: number): LayoutResizeRange;
 ```
 
 P3Cの `editorAreaLayout` はSVGの内側の領域を[design 第8.6節](design.md#section-8-6)の順で配置する。ピアノロールの最小幅を先に確保し、表示中のトネッツ図・鍵盤の順に希望幅(最小幅未満なら最小幅、鍵盤は最大幅を超えれば最大幅)まで割り当て、残りをピアノロールに渡す。非表示の領域は幅0で、最小幅も数えない。最小幅の合計も置けない寸法では、右から削って負の幅を作らない。`editorMinimumWidth` は表示中の領域の最小幅、ピアノロールの最小幅、スクロールバーの幅の和を返す。縦は、ルーラーとスクロールバーを除いた高さから、表示中のベロシティレーンへ、ピアノロールの最小の高さを先に確保したうえで希望の高さ(最小の高さ未満なら最小の高さ)まで割り当て、残りをピアノロール・トネッツ図・鍵盤の共通の高さにする。最小の高さの合計も置けない寸法では、ベロシティレーンに最小の高さ(それも置けなければ全部)を渡し、ピアノロールの高さを0まで減らして負にしない。非表示のレーンは高さ0である。Scene・viewport・当たり判定は同じ `layoutPreferences` から同じ配置を得る。Sceneの `geometry.layout` は `editorAreaLayout` の結果(スクロールバーの矩形を含む)をそのまま持つ。`layoutResizeRange` は境界のドラッグと矢印キーの範囲を返す。下限はその領域の最小の大きさ、上限は表示の大きさにピアノロールが最小の大きさを超える分(幅の境界では幅、ベロシティレーンでは高さ)を足した値で、鍵盤はさらに最大幅を超えず、上限は下限を下回らない。トラック一覧の表示の幅は画面の計測から渡す。
+
+P3Dで、表示状態は表示のフラグが偽なら `hidden`、真で最小化のフラグが真なら `minimized`、それ以外は `shown` とした。`minimized` の列とベロシティの行は `minimizedAreaSizePx` の固定の大きさで、ほかの領域の使える幅・高さから引き、縮めない。描画する矩形(`tonnetz`・`keyboard`・`velocity`)は `shown` のときだけ大きさを持つ。`EditorAreaLayout` は、時間軸の行 `rulerRows`(上からテンポ・拍子・調のレーンと小節の行。高さが足りなければレーンから詰め、小節の行を保つ)、レーンの見出し `rulerLaneHeaders`(x=0からピアノロールの左端まで)、列の見出し `columnHeaders`(小節の行の高さ)、最小化の帯 `minimizedStrips`、ベロシティレーンの最小化ボタン `velocityMinimizeButton`(レーンの右上)も返し、UIはこれらに部品を置く。`editorMinimumWidth` は `minimized` の列を帯の幅で数える。
+
+Sceneの `ruler` は小節の列、レーンごとの `marks`(表示範囲の明示した変化点。文字の矩形は次の印の手前で切る)と `carried`(表示範囲の左端で効いている値。変化点がなければ `tick: null` の既定値)、ループ範囲(端のtickを含む)、文字の大きさと余白を持つ。当たり判定は小節の行で `timeline`(`row`)とループの端 `loop-edge`(`edge`・`tick`)、レーンで `timeline-mark`(`tick`・`lane`。`carried` の変化点も同じ)と `timeline`(`row`)を返す。
 
 発光は[第3.4節](spec.md#section-3-4)の断面の規則で求める。半発光は発光の段階に含めず、別の層として持ち、複数のプレビューがあれば音高ごとに持つ。表示中のトラックをノート表示と本発光へ一貫して適用し、編集対象トラックは常に表示に含める。編集対象トラックのノートを最前面に描き、発光の採用も同じ順で行う。
 
@@ -442,7 +448,7 @@ declare function encodeProject(
 ): Result<string, ProjectSaveError>;
 
 interface FilePort {
-  open(kind: 'project' | 'midi'): Promise<Result<OpenedFile | null, FileError>>;
+  open(): Promise<Result<OpenedFile | null, FileError>>;  // MIDIとマスターを1つの選択で開く
   save(
     file: SaveFile,
     target: 'current' | 'new' | 'export'
@@ -455,7 +461,7 @@ interface AutosavePort {
 }
 ```
 
-`ProjectLoad` はProject、`TrackView`、diagnostics、`OpenedFile` は名前と所有権を渡されたbytes、`SaveFile` は推奨名・MIME型・bytes。ファイルの選択・保存ダイアログとJSON/SMFの解釈を分離する。portはブラウザのFileやTauriのパスを公開型へ出さない。`target` の `current` は直前に開いた、または保存したファイルへの上書きで、`export` は保存先を覚えないMIDI書き出し用の保存である。上書きできない環境では `new` と同じに動く。新規作成とMIDI読み込みの後は保存先がないので、ランタイムが `new` を渡す。
+`ProjectLoad` はProject、`TrackView`、diagnostics、`OpenedFile` は名前と所有権を渡されたbytes、`SaveFile` は推奨名・MIME型・bytes。ファイルの選択・保存ダイアログとJSON/SMFの解釈を分離する。portはブラウザのFileやTauriのパスを公開型へ出さない。`target` の `current` は直前に開いた、または保存したファイルへの上書きで、`export` は保存先を覚えないMIDI書き出し用の保存である。上書きできない環境では `new` と同じに動く。新規作成とMIDIを開いた後は保存先がないので、ランタイムが `new` を渡す。開いたファイルがMIDIかマスターかは、ports の `openedFileKind(name)`(`.mid`・`.midi` はMIDI、`.json` はマスター、それ以外は対応しない)で拡張子から決め、ランタイムの読み分け、ドロップ、adapterの上書きの対象の判定が同じ関数を使う。adapterはマスターを開いたときだけ上書きの対象を覚え、MIDIを開いた後の `current` で `.mid` を上書きしない。
 
 マスターの拡張子は `.tonnetz.json`。[第5節](spec.md#section-5)のProjectと `TrackView` を保存し、ノートの座標、基底と生成元の定義、音律、PPQ、トラック、ベロシティ、テンポ・拍子・調号を保持する。3つのマップは空配列と途中からの初指定をそのまま保存し、未指定区間へイベントを補わない。既定値の計算をしないので、`decodeProject` は初期値を受け取らない。描画設定と `TimelineDefaults` はマスターや自動保存のProjectへ格納しない。`TrackView` がないトラックは表示ON、ロックON、ミュートとソロOFFとして読む。周波数・ピッチクラス・描画座標・強調は再計算する。読込時に現在の表示Xからノートの代表元を取り直さず、保存された座標をそのまま復元する。形式のバージョンは必須とする。
 
@@ -527,7 +533,7 @@ declare function resolveAppearanceProfile(
 ): Result<AppearanceProfile, readonly ConfigIssue[]>;
 ```
 
-AppConfigは版、UserPreferences、AppearancePreferences、キー割当を持ち、P3B追加で `mouse: MousePreferences`、P3Cで `layout: LayoutPreferences`(`trackPanelWidthPx`・`tonnetzWidthPx`・`keyboardWidthPx`・`velocityLaneHeightPx`・`tonnetzVisible`・`keyboardVisible`)を加える。`ConfigPatch.layout` は `Partial<LayoutPreferences>` で、指定した項目だけを置き換える。起動は不正項目を既定へ補完して通知し、更新はパッチ全体を原子的に検証する。保存失敗でも現在の有効な設定で編集できる。配色はapplication/config、スケールの意味はcore/pitch・timelineに置き、配色の設定からProjectを変えない。
+AppConfigは版、UserPreferences、AppearancePreferences、キー割当を持ち、P3B追加で `mouse: MousePreferences`、P3Cで `layout: LayoutPreferences`(`trackPanelWidthPx`・`tonnetzWidthPx`・`keyboardWidthPx`・`velocityLaneHeightPx`・`tonnetzVisible`・`keyboardVisible`)を加える。`ConfigPatch.layout` は `Partial<LayoutPreferences>` で、指定した項目だけを置き換える。P3Dで `layout` に `trackPanelVisible`・`trackPanelMinimized`・`tonnetzMinimized`・`keyboardMinimized`、`UserPreferences` に `velocityLaneMinimized` を加え、前の保存値にない項目は既定で補い通知しない。`GridSpec.kind` から `dotted` を除き、`swing` を裏の線の位置の2セルの組に対する割合(0..1、0.5で等間隔)とした([spec 第3.7節](spec.md#section-3-7))。キー割当のコマンドID `open-project` は `open-file` に改め、古いIDは読み替えない。マウスの割当に場所 `loop-edge` と操作 `edit-timeline-point`(click・double-click、場所は `time-axis`・`time-marker`)を加え、単クリックの `edit-timeline-point` は `menu` と同じく同じ場所・ボタンの別のダブルクリック操作と併用できない。起動は不正項目を既定へ補完して通知し、更新はパッチ全体を原子的に検証する。保存失敗でも現在の有効な設定で編集できる。配色はapplication/config、スケールの意味はcore/pitch・timelineに置き、配色の設定からProjectを変えない。
 
 対象別の設定と計算順は[第8.4節](design.md#section-8-4)。`SurfaceStyleInput` はピッチクラスと所属、NoteStyleInputはそれらに解決済みtrackColor・velocity・selected・previewを加える。GlowStyleInputはピッチクラス・所属・解決済みtrackColor・velocity・level(preview/active/selected)を持つ。velocityは1〜127の入力とし、鍵盤・トネッツ・通常背景には渡さない。NoteStyleはfill/outline/label/opacity、GlowStyleはfill/label/opacity/backgroundOpacity、SurfaceStyleはfill/label/opacity、RowStyleはfill/opacityを持つ。塗りのalphaはfillに含め、opacity DTOへ重ねて計上しない。描画時にfill.alphaと対象opacity、さらにpreview/発光段階opacityを各1回適用する。StyleError.codeはInvalidPitchClass/InvalidColor/InvalidStyleInputを区別する。色計算は純粋でDOM・SVG・CSSに依存しない。D/Fは計算上の中間色で、DOM/SVG層は追加しない。
 
@@ -618,13 +624,15 @@ P3Bで追加した公開DTO: `EditorIntent` は `Readonly<{ type: 'update-keymap
 
 P3Cで追加した公開DTO: `EditorIntent` は `Readonly<{ type: 'preview-layout'; patch: Partial<LayoutPreferences> }>`、`Readonly<{ type: 'update-layout'; patch: Partial<LayoutPreferences> }>`、`Readonly<{ type: 'cancel-layout-preview' }>` を受け取り、`AppSnapshot` は表示中の `layoutPreferences: LayoutPreferences` を公開する(保存形式の `AppConfig.layout` と同じ型。Sceneの配置済みの矩形 `geometry.layout` と区別するため、名前を変えている)。`preview-layout` は保存済みのlayoutへパッチを当てて検証した値を表示用状態に置き、保存しない。不正なパッチは無視する。`update-layout` は `applyConfigPatch` で検証して保存し、表示用状態を捨てる。不正なら通知して有効値を保ち、同値なら保存を省く。`cancel-layout-preview` と `app-hidden` は表示用状態を捨てる。`preview-layout` と `update-layout` はジェスチャ中(`gestureActive`)は無視する。表示用状態がある間は `pointer-down`・`pointer-click-count`・`pointer-wheel`・`track-pointer-down`・`track-click-count` を無視する。表示中のlayoutが変わるたびに、Scene・当たり判定・viewportの範囲制限へ同じ値を使い、範囲を超えたviewportだけを窓のリサイズと同じく詰める。表示用状態はジェスチャに数えない。
 
+P3Dで変えた公開DTO: `EditorIntent` は `set-velocity-lane-minimized`(`value`)、`open-timeline-editor`(`lane`)・`close-timeline-editor`、`open-file` を受け取る。`open-project`・`open-midi`・`restore-autosave`・`discard-autosave` はなくした。トラック一覧・トネッツ図・鍵盤の最小化は `update-layout` のフラグで変える。`AppSnapshot` は `timelineEditor: TimelineLane | null` を公開し、`gridRounded` と `pendingRecovery` はなくした。起動時に自動保存の記録があれば、最初のsnapshotを返す前に確認なしで復元し、復元したProjectは未保存で保存先を持たない。`open-timeline-editor` はジェスチャ中は無視し、Projectの置き換え・`cancel-gesture`・`app-hidden` で閉じる。ループ範囲のジェスチャ(`LoopRangeStart.fixedTick` を持つ)は、閾値を越えずに終わったら確定を出さず、ループの端で始めたときは反対の端のtickを丸めずに固定する。
+
 `getSnapshot` は更新がない間は同じ参照を返す。購読解除は以後の通知を止める。`dispose` はタイマー・購読・予約音・試聴をすべて解除し、冪等とする。古い読込結果や再生開始結果で新しい状態を上書きしない。
 
 ランタイムは可変の現在値を所有するが、過去のsnapshotを書き換えない。UIの再マウントやReact Strict Modeで音源・購読が二重起動しないライフサイクルにする。
 
 **契約テスト C12:** subscribe/unsubscribe、snapshot参照の安定、失敗通知、dispose後の無通知・無発音、古い非同期結果の破棄、連続する再生・停止・読込の順序をfake portで検証する。試聴、ジェスチャ中のヘッド、再生中の編集([第3.12節](spec.md#section-3-12)の表の各行)、トラックの切替([第3.9節](spec.md#section-3-9))、クリップボード、キーボードでの編集、未保存の判定を、ランタイムの操作列で確認する。テンポ・拍子・調号について、[第3.14節](spec.md#section-3-14)の通常編集・削除・明示追加と表示値・ボタン状態の一致、表示値を変えない操作の無変更、入力・過去snapshotの不変性とUndo/Redoを保証する。配色の更新・保存・失敗時の継続・連続更新の保存順、配色と調号の更新で再生の予約を作り直さないことも確認する。
 
-配色の更新要求とスケールの編集要求は別の意図にする。compositionから `TimelineDefaults` を注入し、照会・Scene・編集・transportへ同じ値を渡す。ツールバーの表示値と実際の変化点の有無を区別し、表示・シーク・再生・無変更の失焦ではProject・履歴・未保存状態を変えない。スナップショットのテンポ・拍子・調号は、ヘッドと厳密に同じtickに明示イベントがあるか(`hasPoint`)と、ヘッド以前に明示イベントがあり削除できるか(`isChangePoint`)を持つ。直前のイベントより後では `hasPoint: false` と `isChangePoint: true` が両立し、追加と削除の両方を使える。未来のイベントしかなければ両者ともfalseとする。値の照会は3種類とも編集ヘッドのtickを使い、小節線へ丸めない。既存の `set-*-at-head` は通常編集、`add-*-point-at-head` は明示追加、`delete-*-at-head` は直前の削除として扱い、公開意図とDTOの形は保つ。配色の更新は `applyConfigPatch` を通して保存し、Projectと履歴に触れない。P3B・P3Cも同じ設定の検証・保存経路へ接続し、書込失敗時の編集継続、連続更新の保存順、再起動後の復元を検証する。
+配色の更新要求とスケールの編集要求は別の意図にする。compositionから `TimelineDefaults` を注入し、照会・Scene・編集・transportへ同じ値を渡す。編集のダイアログの表示値と実際の変化点の有無を区別し、表示・シーク・再生・無変更の失焦ではProject・履歴・未保存状態を変えない。スナップショットのテンポ・拍子・調号は、ヘッドと厳密に同じtickに明示イベントがあるか(`hasPoint`)と、ヘッド以前に明示イベントがあり削除できるか(`isChangePoint`)を持つ。直前のイベントより後では `hasPoint: false` と `isChangePoint: true` が両立し、追加と削除の両方を使える。未来のイベントしかなければ両者ともfalseとする。値の照会は3種類とも編集ヘッドのtickを使い、小節線へ丸めない。既存の `set-*-at-head` は通常編集、`add-*-point-at-head` は明示追加、`delete-*-at-head` は直前の削除として扱う。P3Dで追加の意図は入力した値を持つ(`bpm`、`numerator`・`denominator`、`scale`)。値の検証は同じ種類の `set-*-at-head` と同じで、ヘッドのtickに同じ種類の変化点があれば何もせず、なければ値つきの変化点を1回の編集で加える。配色の更新は `applyConfigPatch` を通して保存し、Projectと履歴に触れない。P3B・P3Cも同じ設定の検証・保存経路へ接続し、書込失敗時の編集継続、連続更新の保存順、再起動後の復元を検証する。
 
 P3Bでは、初期値と更新後のキー割当の公開、同値更新での参照保持・保存省略、不正パッチでの無変更、一般設定・配色と交互に更新した際の保持と保存順、保存失敗後も新しい割当を使えること、Project・履歴・未保存状態・過去snapshotの不変をC12で確認する。再生中の更新で再生状態と音声予約を変えないことも保証する。
 
