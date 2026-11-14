@@ -2305,7 +2305,7 @@ dialog h2 {
 .layout-splitter[aria-orientation='horizontal'] {
   bottom: auto;
   height: 6px;
-  transform: translateY(-100%);
+  transform: translateY(-50%);
   cursor: row-resize;
 }
 
@@ -2321,9 +2321,9 @@ dialog h2 {
 }
 
 .layout-splitter[aria-orientation='horizontal']::before {
-  top: auto;
+  top: 2px;
   right: 0;
-  bottom: -1px;
+  bottom: auto;
   left: 0;
   width: auto;
   height: 2px;

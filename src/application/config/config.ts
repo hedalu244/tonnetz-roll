@@ -207,6 +207,7 @@ export type ViewConfig = Readonly<{
   tonnetzLabelFontRatio: number;
   tonnetzLabelMinFontPx: number;
   velocityTipHandlePx: number;
+  velocityLaneTopMarginPx: number;
   rulerHeightPx: number;
   trackPanelMinWidthPx: number;
   tonnetzMinWidthPx: number;

@@ -7,6 +7,7 @@ import {
 import {
   createDefaultAppConfig,
   createDefaultMousePreferences,
+  createDefaultViewConfig,
 } from '../../src/composition/defaults';
 
 function noteEditMidi(): Uint8Array {
@@ -658,9 +659,13 @@ test('draws a velocity curve across stems and masks it to selected notes', async
   const toggle = page.getByRole('button', { name: 'ベロシティ' });
   await toggle.click();
   await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+  const velocityLaneTopMarginPx =
+    createDefaultViewConfig().velocityLaneTopMarginPx;
 
   async function drawCurve() {
-    const lane = await page.getByTestId('velocity-lane-area').boundingBox();
+    const lane = await page
+      .locator('[data-testid="velocity-lane-area"] .velocity-lane-background')
+      .boundingBox();
     const stems = page.getByTestId('velocity-stem');
     await expect(stems).toHaveCount(3);
     const first = await stems
@@ -670,8 +675,10 @@ test('draws a velocity curve across stems and masks it to selected notes', async
     const last = await stems.nth(2).locator('.velocity-stem-cap').boundingBox();
     if (lane === null || first === null || last === null)
       throw new Error('ベロシティレーンの座標を取得できません。');
-    const y = lane.y + lane.height * 0.9;
-    const expected = 127 * (1 - (y - lane.y) / lane.height);
+    const valueAreaY = lane.y + velocityLaneTopMarginPx;
+    const valueAreaHeight = lane.height - velocityLaneTopMarginPx;
+    const y = valueAreaY + valueAreaHeight * 0.9;
+    const expected = 127 * (1 - (y - valueAreaY) / valueAreaHeight);
     await page.mouse.move(first.x + first.width / 2 - 10, y);
     await page.mouse.down();
     await page.mouse.move(last.x + last.width / 2 + 10, y, { steps: 6 });

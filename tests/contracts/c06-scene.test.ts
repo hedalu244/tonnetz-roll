@@ -9,7 +9,7 @@ import type {
   Track,
   TrackId,
 } from '../../src/core/model';
-import { makeMidiNote } from '../../src/core/model';
+import { makeMidiNote, VELOCITY_MAX } from '../../src/core/model';
 import {
   gesturePreviews,
   reduceGesture,
@@ -208,6 +208,58 @@ describe('C06 scene', () => {
     expect(scene.geometry.layout.tonnetz.y).toBe(scene.geometry.layout.roll.y);
   });
 
+  test('keeps velocity values below the lane boundary hit area', () => {
+    const project = createDefaultProject();
+    const view = createDefaultViewConfig();
+    const high = {
+      ...makeNote(project, 'high', { u: 0, v: 0 }),
+      velocity: VELOCITY_MAX as Note['velocity'],
+    };
+    const low = {
+      ...makeNote(project, 'low', { u: 0, v: 0 }, 240),
+      velocity: 1 as Note['velocity'],
+    };
+    const scene = sceneWith(
+      makeInput(
+        { ...project, notes: [high, low] },
+        {
+          session: {
+            ...createDefaultSession(project),
+            velocityLaneVisible: true,
+          },
+          view,
+        },
+      ),
+    );
+    const velocity = scene.velocity;
+    const highStem = velocity?.stems.find(({ id }) => id === 'high');
+    const lowStem = velocity?.stems.find(({ id }) => id === 'low');
+    if (velocity === null || highStem === undefined || lowStem === undefined)
+      throw new Error('velocity stem fixture is missing');
+
+    expect(velocity.area).toEqual(scene.geometry.layout.velocity);
+    expect(velocity.valueArea).toEqual({
+      x: velocity.area.x,
+      y: velocity.area.y + view.velocityLaneTopMarginPx,
+      width: velocity.area.width,
+      height: velocity.area.height - view.velocityLaneTopMarginPx,
+    });
+    expect(highStem.y).toBe(velocity.area.y + view.velocityLaneTopMarginPx);
+    expect(lowStem.y).toBeCloseTo(
+      velocity.valueArea.y + velocity.valueArea.height * (1 - 1 / VELOCITY_MAX),
+      10,
+    );
+    expect(
+      hitTest(scene, 'velocity', {
+        x: highStem.x,
+        y: velocity.area.y + 2,
+      }),
+    ).toBeNull();
+    expect(
+      hitTest(scene, 'velocity', { x: highStem.x, y: highStem.y }),
+    ).toEqual({ kind: 'velocity-stem', id: 'high' });
+  });
+
   test('hits only the velocity tip circle and prioritizes distance, selection, then front', () => {
     const project = createDefaultProject();
     const first = makeNote(project, 'first', { u: 0, v: 0 });
@@ -235,7 +287,8 @@ describe('C06 scene', () => {
     expect(firstStem.x).toBe(scene.roll.notes[0]?.rect.x);
     expect(firstStem.velocity).toBe(100);
     expect(firstStem.y).toBeCloseTo(
-      scene.velocity.area.y + scene.velocity.area.height * (1 - 100 / 127),
+      scene.velocity.valueArea.y +
+        scene.velocity.valueArea.height * (1 - 100 / 127),
       10,
     );
     expect(firstStem.previewLabelPosition).not.toBeNull();

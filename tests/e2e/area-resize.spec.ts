@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import type { Locator, Page } from '@playwright/test';
 import { centerY } from './layout-geometry';
 import { installSavedSettings } from './saved-settings';
+import { createDefaultViewConfig } from '../../src/composition/defaults';
 
 type SavedLayout = Readonly<{
   trackPanelWidthPx?: number;
@@ -605,7 +606,7 @@ test('velocity boundary arrow keys save height without moving the selected note'
   expect(await shape.getAttribute('y')).toBe(initialY);
 });
 
-test('velocity splitter stays above the lane and does not block stem dragging', async ({
+test('centers the velocity splitter and separates it from maximum tips', async ({
   page,
 }) => {
   await ready(page);
@@ -614,20 +615,28 @@ test('velocity splitter stays above the lane and does not block stem dragging', 
   if (roll === null || row === null)
     throw new Error('ノートを入力する位置を取得できません。');
   await page.mouse.click(roll.x + 60, row.y + row.height / 2);
+  await page.mouse.click(roll.x + 180, row.y + row.height / 2);
   const boundary = await showVelocityLane(page);
-  const stem = page.getByTestId('velocity-stem').first();
+  const stems = page.getByTestId('velocity-stem');
+  await expect(stems).toHaveCount(2);
+  const stem = stems.nth(0);
+  const middleStem = stems.nth(1);
   await expect(stem).toHaveAttribute('data-velocity', '96');
+  await expect(middleStem).toHaveAttribute('data-velocity', '96');
 
-  const lane = await page
-    .locator('[data-testid="velocity-lane-area"] .velocity-lane-background')
-    .boundingBox();
+  const background = page.locator(
+    '[data-testid="velocity-lane-area"] .velocity-lane-background',
+  );
+  const lane = await background.boundingBox();
   const rect = await bounds(boundary);
   if (lane === null) throw new Error('ベロシティレーンがありません。');
-  expect(Math.abs(rect.y + rect.height - lane.y)).toBeLessThanOrEqual(1);
-  expect(Math.abs(rect.height - 6)).toBeLessThanOrEqual(1);
+  expect(Math.abs(rect.y + rect.height / 2 - lane.y)).toBeLessThanOrEqual(1);
+  expect(rect.height).toBe(6);
+  const velocityLaneTopMarginPx =
+    createDefaultViewConfig().velocityLaneTopMarginPx;
 
   const cap = stem.locator('.velocity-stem-cap');
-  let capBounds = await cap.boundingBox();
+  const capBounds = await cap.boundingBox();
   if (capBounds === null) throw new Error('ベロシティの先端がありません。');
   let x = capBounds.x + capBounds.width / 2;
   let y = capBounds.y + capBounds.height / 2;
@@ -637,25 +646,88 @@ test('velocity splitter stays above the lane and does not block stem dragging', 
   await page.mouse.up();
   await expect(stem).toHaveAttribute('data-velocity', '127');
 
-  capBounds = await cap.boundingBox();
-  if (capBounds === null) throw new Error('ベロシティの先端がありません。');
-  x = capBounds.x + capBounds.width / 2;
-  y = capBounds.y + capBounds.height / 2 + 2;
+  const middleCap = middleStem.locator('.velocity-stem-cap');
+  const middleCapBounds = await middleCap.boundingBox();
+  if (middleCapBounds === null)
+    throw new Error('ベロシティの先端がありません。');
+  x = middleCapBounds.x + middleCapBounds.width / 2;
+  y = middleCapBounds.y + middleCapBounds.height / 2;
+  const valueAreaHeight = lane.height - velocityLaneTopMarginPx;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x, y + (valueAreaHeight * 32) / 127, { steps: 4 });
+  await page.mouse.up();
+  await expect(middleStem).toHaveAttribute('data-velocity', '64');
+
+  const topCapBounds = await cap.boundingBox();
+  if (topCapBounds === null) throw new Error('ベロシティの先端がありません。');
+  expect(
+    Math.abs(
+      topCapBounds.y +
+        topCapBounds.height / 2 -
+        (lane.y + velocityLaneTopMarginPx),
+    ),
+  ).toBeLessThanOrEqual(1);
+  const hoverRect = await bounds(boundary);
+  await page.mouse.move(
+    hoverRect.x + hoverRect.width / 2,
+    hoverRect.y + hoverRect.height / 2,
+  );
+  await page.screenshot({ path: 'test-results/velocity-lane-margin.png' });
+
   const savedHeight = await boundary.getAttribute('aria-valuenow');
-  const savedLayout = await readLayout(page);
+  if (savedHeight === null)
+    throw new Error('ベロシティレーン境界の値を取得できません。');
+  const savedHeightValue = Number(savedHeight);
+  await expect
+    .poll(async () => (await readLayout(page))?.velocityLaneHeightPx)
+    .toBe(savedHeightValue);
+
+  const settledCapBounds = await cap.boundingBox();
+  if (settledCapBounds === null)
+    throw new Error('ベロシティの先端がありません。');
+  x = settledCapBounds.x + settledCapBounds.width / 2;
+  y = settledCapBounds.y + settledCapBounds.height / 2;
   await page.mouse.move(x, y);
   await page.mouse.down();
   await page.mouse.move(x, y + 30, { steps: 4 });
   await page.mouse.up();
   await expect
-    .poll(async () => Number(await stem.getAttribute('data-velocity')))
+    .poll(async () => {
+      const velocity = await stem.getAttribute('data-velocity');
+      if (velocity === null) throw new Error('ベロシティ値を取得できません。');
+      return Number(velocity);
+    })
     .toBeLessThan(127);
-  if (savedHeight === null)
-    throw new Error('ベロシティレーン境界の値を取得できません。');
   await expect(boundary).toHaveAttribute('aria-valuenow', savedHeight);
-  expect((await readLayout(page))?.velocityLaneHeightPx).toBe(
-    savedLayout?.velocityLaneHeightPx,
+  await expect
+    .poll(async () => (await readLayout(page))?.velocityLaneHeightPx)
+    .toBe(savedHeightValue);
+
+  const velocityBeforeResize = await stem.getAttribute('data-velocity');
+  if (velocityBeforeResize === null)
+    throw new Error('ベロシティ値を取得できません。');
+  const resizedLane = await background.boundingBox();
+  if (resizedLane === null) throw new Error('ベロシティレーンがありません。');
+  const resizeStart = await bounds(boundary);
+  const previousHeightAttribute = await boundary.getAttribute('aria-valuenow');
+  if (previousHeightAttribute === null)
+    throw new Error('ベロシティレーン境界の値を取得できません。');
+  const previousHeight = Number(previousHeightAttribute);
+  const resizeX = resizeStart.x + resizeStart.width / 2;
+  const resizeY = resizedLane.y + 2;
+  await page.mouse.move(resizeX, resizeY);
+  await page.mouse.down();
+  await page.mouse.move(resizeX, resizeY - 20, { steps: 5 });
+  await page.mouse.up();
+  await expect(boundary).toHaveAttribute(
+    'aria-valuenow',
+    String(previousHeight + 20),
   );
+  await expect(stem).toHaveAttribute('data-velocity', velocityBeforeResize);
+  await expect
+    .poll(async () => (await readLayout(page))?.velocityLaneHeightPx)
+    .toBe(previousHeight + 20);
 });
 
 test('low windows shrink the velocity lane temporarily and restore its preferred height', async ({

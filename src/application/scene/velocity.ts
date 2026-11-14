@@ -15,6 +15,19 @@ import {
   scaleAtOrDefault,
 } from './scene-common';
 
+export function velocityValueArea(area: Rect, topMarginPx: number): Rect {
+  const topMargin =
+    Number.isFinite(topMarginPx) && topMarginPx >= 0
+      ? Math.min(topMarginPx, Math.max(0, area.height))
+      : 0;
+  return Object.freeze({
+    x: area.x,
+    y: area.y + topMargin,
+    width: area.width,
+    height: area.height - topMargin,
+  });
+}
+
 export function buildVelocityStems(
   project: Project,
   velocityLaneVisible: boolean,
@@ -29,9 +42,14 @@ export function buildVelocityStems(
   appearance: ResolvedAppearance,
   pitchClassesForScale: (scale: ScaleDefinition) => ReadonlySet<number>,
   styles: SceneStyleResolver,
-): Readonly<{ stems: readonly VelocityStem[]; area: Rect }> | null {
+): Readonly<{
+  stems: readonly VelocityStem[];
+  area: Rect;
+  valueArea: Rect;
+}> | null {
   if (!velocityLaneVisible) return null;
   const area = geometry.layout.velocity;
+  const valueArea = velocityValueArea(area, geometry.velocityLaneTopMarginPx);
   const selected = new Set(selection);
   const tracksById = new Map(project.tracks.map((track) => [track.id, track]));
   const stems = eligibleNotes.flatMap((note) => {
@@ -45,7 +63,7 @@ export function buildVelocityStems(
     const midiPitchClass = pitchClass(midi);
     const scale = scaleAtOrDefault(project, note.start, defaults);
     const inScale = pitchClassesForScale(scale).has(midiPitchClass);
-    const y = area.y + area.height * (1 - velocity / VELOCITY_MAX);
+    const y = valueArea.y + valueArea.height * (1 - velocity / VELOCITY_MAX);
     return [
       Object.freeze({
         id: note.id,
@@ -68,5 +86,5 @@ export function buildVelocityStems(
       }),
     ];
   });
-  return Object.freeze({ stems: Object.freeze(stems), area });
+  return Object.freeze({ stems: Object.freeze(stems), area, valueArea });
 }

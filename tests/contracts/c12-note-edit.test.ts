@@ -314,6 +314,8 @@ describe('C12 note edit runtime', () => {
           mouse: { ...DEFAULT_APP_CONFIG.mouse, bindings },
         },
       });
+      const scene = editor.getSnapshot().scene;
+      const valueAreaHeight = scene.velocity?.valueArea.height;
       const point = center(rectangle(editor, 'move-me'));
       dispatchEditorIntent(editor, {
         type: 'pointer-down',
@@ -335,12 +337,17 @@ describe('C12 note edit runtime', () => {
         .getSnapshot()
         .editor.project.notes.find(({ id }) => id === 'move-me')?.velocity;
       editor.dispose();
-      return velocity;
+      return { velocity, valueAreaHeight };
     };
     const visibleVelocity = run(true);
     const hiddenVelocity = run(false);
-    expect(visibleVelocity).not.toBe(96);
-    expect(hiddenVelocity).toBe(visibleVelocity);
+    if (visibleVelocity.valueAreaHeight === undefined)
+      throw new Error('velocity value area is not visible');
+    const expectedVelocity =
+      96 + Math.round((127 * 20) / visibleVelocity.valueAreaHeight);
+    expect(visibleVelocity.velocity).not.toBe(96);
+    expect(visibleVelocity.velocity).toBe(expectedVelocity);
+    expect(hiddenVelocity.velocity).toBe(visibleVelocity.velocity);
   });
 
   test('quantize, split, join, and track move each undo as one edit', () => {
@@ -575,7 +582,7 @@ describe('C12 note edit runtime', () => {
     expect(editor.getSnapshot().editor.project.notes[0]?.velocity).toBe(96);
     const endPoint = {
       x: stem.x,
-      y: lane.area.y + lane.area.height + 10,
+      y: lane.valueArea.y + lane.valueArea.height + 10,
     };
     dispatchEditorIntent(editor, {
       type: 'pointer-move',
@@ -792,7 +799,7 @@ describe('C12 note edit runtime', () => {
       throw new Error('velocity stems are not visible');
     const before = editor.getSnapshot().editor;
     const beforeHistory = before.history.past.length;
-    const bottom = lane.area.y + lane.area.height;
+    const bottom = lane.valueArea.y + lane.valueArea.height;
     const startPoint = { x: first.x - 10, y: bottom };
     const endPoint = { x: second.x + 10, y: bottom };
 
@@ -838,7 +845,7 @@ describe('C12 note edit runtime', () => {
     const third = lane?.stems.find(({ id }) => id === 'velocity-2');
     if (lane === null || first === undefined || third === undefined)
       throw new Error('velocity stems are not visible');
-    const bottom = lane.area.y + lane.area.height;
+    const bottom = lane.valueArea.y + lane.valueArea.height;
     dispatchEditorIntent(editor, {
       type: 'pointer-down',
       area: 'velocity',
@@ -865,6 +872,92 @@ describe('C12 note edit runtime', () => {
     editor.dispose();
   });
 
+  test('maps velocity curves and tip drags through the value area', () => {
+    const project = velocityProject([480, 960]);
+    const editor = runtime(project, [], {
+      session: {
+        ...createDefaultSession(project),
+        velocityLaneVisible: true,
+      },
+    });
+    const lane = editor.getSnapshot().scene.velocity;
+    const first = lane?.stems[0];
+    const second = lane?.stems[1];
+    if (lane === null || first === undefined || second === undefined)
+      throw new Error('velocity stems are not visible');
+
+    const drawCurve = (y: number, pointerId: number) => {
+      dispatchEditorIntent(editor, {
+        type: 'pointer-down',
+        area: 'velocity',
+        point: { x: first.x - 10, y },
+        pointerId,
+        modifiers: NO_MODIFIERS,
+      });
+      dispatchEditorIntent(editor, {
+        type: 'pointer-up',
+        point: { x: second.x + 10, y },
+        pointerId,
+        modifiers: NO_MODIFIERS,
+      });
+    };
+
+    drawCurve(lane.valueArea.y, 51);
+    expect(
+      editor.getSnapshot().editor.project.notes.map(({ velocity }) => velocity),
+    ).toEqual([127, 127]);
+    drawCurve(lane.valueArea.y + lane.valueArea.height, 52);
+    expect(
+      editor.getSnapshot().editor.project.notes.map(({ velocity }) => velocity),
+    ).toEqual([1, 1]);
+    editor.dispose();
+
+    const initial = velocityProject([480]);
+    const hundredVelocity = {
+      ...initial,
+      notes: initial.notes.map((item) => ({
+        ...item,
+        velocity: required(makeVelocity(100)),
+      })),
+    };
+    const dragEditor = runtime(hundredVelocity, [], {
+      session: {
+        ...createDefaultSession(hundredVelocity),
+        velocityLaneVisible: true,
+      },
+    });
+    const dragLane = dragEditor.getSnapshot().scene.velocity;
+    const stem = dragLane?.stems[0];
+    if (dragLane === null || stem === undefined)
+      throw new Error('velocity stem is not visible');
+    const startPoint = { x: stem.x, y: stem.y };
+    const endPoint = {
+      x: stem.x,
+      y: stem.y + (dragLane.valueArea.height * 27) / 127,
+    };
+    dispatchEditorIntent(dragEditor, {
+      type: 'pointer-down',
+      area: 'velocity',
+      point: startPoint,
+      pointerId: 53,
+      modifiers: NO_MODIFIERS,
+    });
+    dispatchEditorIntent(dragEditor, {
+      type: 'pointer-move',
+      point: endPoint,
+      pointerId: 53,
+      modifiers: NO_MODIFIERS,
+    });
+    dispatchEditorIntent(dragEditor, {
+      type: 'pointer-up',
+      point: endPoint,
+      pointerId: 53,
+      modifiers: NO_MODIFIERS,
+    });
+    expect(dragEditor.getSnapshot().editor.project.notes[0]?.velocity).toBe(73);
+    dragEditor.dispose();
+  });
+
   test('a click on a stem away from its tip changes no value, selection, or history', () => {
     const project = velocityProject([480]);
     const editor = runtime(project, [], {
@@ -879,7 +972,7 @@ describe('C12 note edit runtime', () => {
       throw new Error('velocity stem is not visible');
     const point = {
       x: stem.x,
-      y: (stem.y + lane.area.y + lane.area.height) / 2,
+      y: (stem.y + lane.valueArea.y + lane.valueArea.height) / 2,
     };
     const original = editor.getSnapshot().editor;
     dispatchEditorIntent(editor, {
@@ -933,7 +1026,10 @@ describe('C12 note edit runtime', () => {
     expect(editor.getSnapshot().gestureActive).toBe(true);
     dispatchEditorIntent(editor, {
       type: 'pointer-up',
-      point: { x: editable.x, y: lane.area.y + lane.area.height },
+      point: {
+        x: editable.x,
+        y: lane.valueArea.y + lane.valueArea.height,
+      },
       pointerId: 48,
       modifiers: NO_MODIFIERS,
     });
@@ -960,11 +1056,11 @@ describe('C12 note edit runtime', () => {
     const stem = lane?.stems[0];
     if (lane === null || stem === undefined)
       throw new Error('velocity stem is not visible');
-    const bottom = lane.area.y + lane.area.height;
+    const bottom = lane.valueArea.y + lane.valueArea.height;
     dispatchEditorIntent(editor, {
       type: 'pointer-down',
       area: 'velocity',
-      point: { x: stem.x - 10, y: lane.area.y },
+      point: { x: stem.x - 10, y: lane.valueArea.y },
       pointerId: 49,
       modifiers: NO_MODIFIERS,
     });
@@ -999,7 +1095,7 @@ describe('C12 note edit runtime', () => {
     const last = lane?.stems.at(-1);
     if (lane === null || first === undefined || last === undefined)
       throw new Error('velocity stems are not visible');
-    const bottom = lane.area.y + lane.area.height;
+    const bottom = lane.valueArea.y + lane.valueArea.height;
     dispatchEditorIntent(editor, {
       type: 'pointer-down',
       area: 'velocity',
@@ -1009,7 +1105,7 @@ describe('C12 note edit runtime', () => {
     });
     dispatchEditorIntent(editor, {
       type: 'pointer-move',
-      point: { x: last.x + 10, y: lane.area.y },
+      point: { x: last.x + 10, y: lane.valueArea.y },
       pointerId: 50,
       modifiers: NO_MODIFIERS,
     });

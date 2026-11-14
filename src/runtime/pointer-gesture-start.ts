@@ -12,6 +12,7 @@ import type {
   ResolvedPointerBinding,
 } from '../application/config';
 import {
+  velocityValueArea,
   editableNoteRects,
   type EditorScene,
   type Hit,
@@ -384,13 +385,16 @@ export function createPointerGestureStart(
       return note === undefined ? [] : [note];
     });
     const area =
-      scene.velocity?.area ??
-      editorAreaLayout(
-        context.initial.view,
-        context.layout(),
-        context.state.size,
-        true,
-      ).velocity;
+      scene.velocity?.valueArea ??
+      velocityValueArea(
+        editorAreaLayout(
+          context.initial.view,
+          context.layout(),
+          context.state.size,
+          true,
+        ).velocity,
+        context.initial.view.velocityLaneTopMarginPx,
+      );
     if (targets.length === 0 || area.height <= 0) return;
     const gestureContext: VelocityEditStart = Object.freeze({
       kind: 'velocity',
@@ -422,7 +426,7 @@ export function createPointerGestureStart(
       pointerId: press.pointerId,
       startPoint: press.point,
       stems: Object.freeze(stems),
-      area: velocity.area,
+      area: velocity.valueArea,
     });
     dependencies.gesture.begin({ type: 'begin', context: gestureContext });
   }

@@ -74,6 +74,7 @@ export type ViewGeometry = Readonly<{
   noteEdgeHandlePx: number;
   resizeLeftEnabled: boolean;
   velocityTipHandlePx: number;
+  velocityLaneTopMarginPx: number;
 }>;
 
 export type GlowLevel = 'active' | 'selected';
@@ -242,7 +243,11 @@ export type EditorScene = Readonly<{
     previewLabel: ScenePreviewLabel | null;
     marquee: Rect | null;
   }>;
-  velocity: Readonly<{ stems: readonly VelocityStem[]; area: Rect }> | null;
+  velocity: Readonly<{
+    stems: readonly VelocityStem[];
+    area: Rect;
+    valueArea: Rect;
+  }> | null;
   ruler: Readonly<{
     bars: readonly RulerBar[];
     marks: readonly RulerMark[];
