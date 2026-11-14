@@ -53,22 +53,24 @@ const VERTICAL_VIEW = deepFreeze({
 });
 
 describe('C06 editor area layout', () => {
-  test('stacks the bar row and timeline lanes and clips the last row', () => {
+  test('stacks timeline lanes above the bar row and clips lanes first', () => {
     const areas = editorAreaLayout(VIEW, LAYOUT, SIZE, 'shown');
     expect(areas.rulerRows).toEqual({
-      bars: { x: areas.roll.x, y: 0, width: areas.roll.width, height: 16 },
-      tempo: { x: areas.roll.x, y: 16, width: areas.roll.width, height: 12 },
-      meter: { x: areas.roll.x, y: 28, width: areas.roll.width, height: 12 },
-      scale: { x: areas.roll.x, y: 40, width: areas.roll.width, height: 12 },
+      tempo: { x: areas.roll.x, y: 0, width: areas.roll.width, height: 12 },
+      meter: { x: areas.roll.x, y: 12, width: areas.roll.width, height: 12 },
+      scale: { x: areas.roll.x, y: 24, width: areas.roll.width, height: 12 },
+      bars: { x: areas.roll.x, y: 36, width: areas.roll.width, height: 16 },
     });
     expect(areas.roll.y).toBe(52);
-    expect(areas.rulerLaneHeaders.tempo).toEqual({
-      x: 0,
-      y: 16,
-      width: areas.roll.x,
-      height: 12,
+    expect(areas.rulerLaneHeaders).toEqual({
+      tempo: { x: 0, y: 0, width: areas.roll.x, height: 12 },
+      meter: { x: 0, y: 12, width: areas.roll.x, height: 12 },
+      scale: { x: 0, y: 24, width: areas.roll.x, height: 12 },
     });
-    expect(areas.columnHeaders.tonnetz.height).toBe(16);
+    expect(areas.columnHeaders.tonnetz.y).toBe(areas.rulerRows.bars.y);
+    expect(areas.columnHeaders.tonnetz.height).toBe(
+      areas.rulerRows.bars.height,
+    );
 
     const clipped = editorAreaLayout(
       VIEW,
@@ -76,16 +78,58 @@ describe('C06 editor area layout', () => {
       { width: SIZE.width, height: 55 },
       'shown',
     );
-    expect(clipped.rulerRows.scale.height).toBe(5);
+    expect(clipped.rulerRows).toEqual({
+      tempo: { x: clipped.roll.x, y: 0, width: clipped.roll.width, height: 12 },
+      meter: {
+        x: clipped.roll.x,
+        y: 12,
+        width: clipped.roll.width,
+        height: 12,
+      },
+      scale: { x: clipped.roll.x, y: 24, width: clipped.roll.width, height: 5 },
+      bars: {
+        x: clipped.roll.x,
+        y: 29,
+        width: clipped.roll.width,
+        height: 16,
+      },
+    });
     expect(clipped.ruler.height).toBe(45);
+    expect(clipped.roll.y).toBe(45);
     const exhausted = editorAreaLayout(
       VIEW,
       LAYOUT,
       { width: SIZE.width, height: 50 },
       'shown',
     );
-    expect(exhausted.rulerRows.scale.height).toBe(0);
+    expect(exhausted.rulerRows).toEqual({
+      tempo: {
+        x: exhausted.roll.x,
+        y: 0,
+        width: exhausted.roll.width,
+        height: 12,
+      },
+      meter: {
+        x: exhausted.roll.x,
+        y: 12,
+        width: exhausted.roll.width,
+        height: 12,
+      },
+      scale: {
+        x: exhausted.roll.x,
+        y: 24,
+        width: exhausted.roll.width,
+        height: 0,
+      },
+      bars: {
+        x: exhausted.roll.x,
+        y: 24,
+        width: exhausted.roll.width,
+        height: 16,
+      },
+    });
     expect(exhausted.ruler.height).toBe(40);
+    expect(exhausted.roll.y).toBe(40);
   });
 
   test('resolves area displays with visibility taking precedence', () => {
@@ -404,15 +448,15 @@ describe('C06 editor area layout', () => {
       expect(areas.roll.width).toBe(rollWidth);
       expect(areas.columnHeaders.tonnetz).toEqual({
         x: 0,
-        y: 0,
+        y: areas.rulerRows.bars.y,
         width: tonnetzColumnWidth,
-        height: VIEW.rulerBarRowHeightPx,
+        height: areas.rulerRows.bars.height,
       });
       expect(areas.columnHeaders.keyboard).toEqual({
         x: keyboardX,
-        y: 0,
+        y: areas.rulerRows.bars.y,
         width: keyboardColumnWidth,
-        height: VIEW.rulerBarRowHeightPx,
+        height: areas.rulerRows.bars.height,
       });
       expect(areas.minimizedStrips.tonnetz).toEqual(
         preferences.tonnetzVisible && preferences.tonnetzMinimized

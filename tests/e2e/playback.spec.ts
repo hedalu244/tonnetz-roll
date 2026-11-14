@@ -198,7 +198,7 @@ test('resizes the loop end with a left drag while keeping its start fixed', asyn
   const bars = await page
     .getByTestId('time-axis-area')
     .locator('rect.time-axis-background')
-    .first()
+    .last()
     .boundingBox();
   if (bars === null) throw new Error('小節の行の座標を取得できません。');
   const edgeY = bars.y + bars.height / 2;

@@ -60,6 +60,33 @@ test('renders tempo, meter and scale marks on aligned separate lanes', async ({
   expect(new Set(positions.map(({ y }) => y)).size).toBe(3);
   expect(positions[0]!.x).toBeCloseTo(positions[1]!.x, 0);
   expect(positions[1]!.x).toBeCloseTo(positions[2]!.x, 0);
+
+  const tempoMark = await marks[0]!.boundingBox();
+  const barNumber = await page
+    .locator('.time-axis-label')
+    .first()
+    .boundingBox();
+  if (tempoMark === null || barNumber === null)
+    throw new Error('レーンの印または小節番号の座標がありません。');
+  expect(tempoMark.y).toBeLessThan(barNumber.y);
+
+  const barRowBounds = await page
+    .getByTestId('time-axis-area')
+    .locator('.time-axis-background')
+    .last()
+    .boundingBox();
+  const tonnetzMinimize = await page
+    .getByRole('button', { name: 'トネッツ図を最小化' })
+    .boundingBox();
+  if (barRowBounds === null || tonnetzMinimize === null)
+    throw new Error('小節行またはトネッツ図の見出しの座標がありません。');
+  expect(
+    Math.abs(
+      barRowBounds.y +
+        barRowBounds.height -
+        (tonnetzMinimize.y + tonnetzMinimize.height),
+    ),
+  ).toBeLessThanOrEqual(1);
 });
 
 test('draws a draggable-looking edit head handle on the bar row', async ({
@@ -71,7 +98,13 @@ test('draws a draggable-looking edit head handle on the bar row', async ({
   const rollHead = page.locator('.head-overlay .edit-head-line');
   const handle = page.getByTestId('edit-head-handle');
   const ruler = await page.getByTestId('time-axis-area').boundingBox();
-  if (ruler === null) throw new Error('時間軸の座標がありません。');
+  const barRow = await page
+    .getByTestId('time-axis-area')
+    .locator('.time-axis-background')
+    .last()
+    .boundingBox();
+  if (ruler === null || barRow === null)
+    throw new Error('時間軸の座標がありません。');
 
   const handleX = async () => {
     const points = await handle.getAttribute('points');
@@ -81,7 +114,10 @@ test('draws a draggable-looking edit head handle on the bar row', async ({
   const initialHeadX = Number(await rollHead.getAttribute('x1'));
   expect(await handleX()).toBeCloseTo(initialHeadX, 5);
 
-  await page.mouse.click(ruler.x + ruler.width * 0.6, ruler.y + 12);
+  await page.mouse.click(
+    ruler.x + ruler.width * 0.6,
+    barRow.y + barRow.height / 2,
+  );
   await expect
     .poll(async () => Number(await rollHead.getAttribute('x1')))
     .not.toBe(initialHeadX);

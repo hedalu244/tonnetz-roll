@@ -129,7 +129,9 @@ test('shares button states and preserves the color swatch', async ({
     borderRadius: '4px',
   });
   const trackButtonStyle = await page
-    .locator('.track-panel .track-row-controls button:not(:disabled)')
+    .locator(
+      '.track-panel .track-row-controls button:not(:disabled):visible:not([aria-pressed="true"])',
+    )
     .first()
     .evaluate((button) => {
       const style = getComputedStyle(button);

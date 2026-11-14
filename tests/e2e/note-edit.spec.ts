@@ -175,7 +175,7 @@ test('previews and commits overlap correction, cancellation, rear overlap, undo 
   const timeAxis = await page.getByTestId('time-axis-area').boundingBox();
   const barsRow = await page
     .locator('[data-testid="time-axis-area"] .time-axis-background')
-    .first()
+    .last()
     .boundingBox();
   const keyboardKey = await page
     .locator(

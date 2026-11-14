@@ -3,7 +3,7 @@ import type { LayoutPreferences, LayoutSizeKey, ViewConfig } from '../config';
 import type { EditorSession, SceneSize } from './editor';
 
 export const TIMELINE_LANES = ['tempo', 'meter', 'scale'] as const;
-export const RULER_ROWS = ['bars', ...TIMELINE_LANES] as const;
+export const RULER_ROWS = [...TIMELINE_LANES, 'bars'] as const;
 export type RulerRow = (typeof RULER_ROWS)[number];
 export type TimelineLane = (typeof TIMELINE_LANES)[number];
 
@@ -186,15 +186,24 @@ export function editorAreaLayout(
     rectWidth: number,
     rectHeight: number,
   ): Rect => Object.freeze({ x, y, width: rectWidth, height: rectHeight });
-  let rulerRowY = 0;
-  let rulerSpace = rulerHeight;
+  const rulerBarHeight = Math.min(barRowHeight, rulerHeight);
+  let rulerLaneY = 0;
+  let rulerLaneSpace = rulerHeight - rulerBarHeight;
   const rulerRows = Object.fromEntries(
     RULER_ROWS.map((row) => {
-      const requestedHeight = row === 'bars' ? barRowHeight : laneHeight;
-      const rowHeight = Math.min(requestedHeight, rulerSpace);
-      const rowRect = rect(rollX, rulerRowY, rollWidth, rowHeight);
-      rulerRowY += rowHeight;
-      rulerSpace -= rowHeight;
+      const rowRect =
+        row === 'bars'
+          ? rect(rollX, rulerHeight - rulerBarHeight, rollWidth, rulerBarHeight)
+          : rect(
+              rollX,
+              rulerLaneY,
+              rollWidth,
+              Math.min(laneHeight, rulerLaneSpace),
+            );
+      if (row !== 'bars') {
+        rulerLaneY += rowRect.height;
+        rulerLaneSpace -= rowRect.height;
+      }
       return [row, rowRect];
     }),
   ) as Record<RulerRow, Rect>;
@@ -241,8 +250,13 @@ export function editorAreaLayout(
       pitchHeight,
     ),
     columnHeaders: Object.freeze({
-      tonnetz: rect(0, 0, tonnetzWidth, rulerRows.bars.height),
-      keyboard: rect(keyboardX, 0, keyboardWidth, rulerRows.bars.height),
+      tonnetz: rect(0, rulerRows.bars.y, tonnetzWidth, rulerRows.bars.height),
+      keyboard: rect(
+        keyboardX,
+        rulerRows.bars.y,
+        keyboardWidth,
+        rulerRows.bars.height,
+      ),
     }),
     minimizedStrips: Object.freeze({
       tonnetz: rect(

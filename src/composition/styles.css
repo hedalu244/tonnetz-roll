@@ -2434,6 +2434,11 @@ dialog h2 {
   border-radius: 2px;
 }
 
+.editor-area-header:not(.editor-area-header--restore)
+  .editor-area-header-button {
+  transform: translateY(2px);
+}
+
 .editor-area-header-button--velocity {
   position: absolute;
   z-index: 4;
