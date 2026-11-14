@@ -16,32 +16,22 @@ import {
 import { makeAudioSeconds, ok } from '../../src/core/model';
 import type { EditorController } from '../../src/application/interaction';
 import type { Project } from '../../src/core/model';
-import type { ConfigStorageError, ConfigStoragePort } from '../../src/ports';
+import type { ConfigStorageError } from '../../src/ports';
 import { createEditor } from '../../src/runtime';
 import type { EditorInitialState } from '../../src/runtime';
 import { dispatchEditorIntent } from '../fixtures/editor-intent';
 import { createProject, deepFreeze } from '../fixtures/project';
-import { DEFAULT_RESOLVED_APPEARANCE } from '../fixtures/settings';
+import {
+  DEFAULT_RESOLVED_APPEARANCE,
+  FakeConfigStorage as FakeSettings,
+  flushConfigWrites as flush,
+} from '../fixtures/settings';
 import {
   NOOP_AUTOSAVE_PORT,
   TEST_AUTOSAVE_DELAY_MS,
 } from '../fixtures/autosave';
 
 const SIZE = Object.freeze({ width: 1100, height: 640 });
-
-class FakeSettings implements ConfigStoragePort {
-  readonly writes: unknown[] = [];
-  result: Awaited<ReturnType<ConfigStoragePort['write']>> = ok(undefined);
-
-  async read() {
-    return ok(undefined);
-  }
-
-  async write(config: unknown) {
-    this.writes.push(config);
-    return this.result;
-  }
-}
 
 function createRuntime(
   settings: FakeSettings,
@@ -121,10 +111,6 @@ function createRuntime(
     config: settings,
     midiInput: NOOP_MIDI_INPUT_PORT,
   });
-}
-
-async function flush(): Promise<void> {
-  for (let index = 0; index < 20; index += 1) await Promise.resolve();
 }
 
 describe('C12 settings runtime', () => {

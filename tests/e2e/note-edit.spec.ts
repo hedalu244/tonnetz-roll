@@ -678,12 +678,11 @@ test('draws a velocity curve across stems and masks it to selected notes', async
     const valueAreaY = lane.y + velocityLaneTopMarginPx;
     const valueAreaHeight = lane.height - velocityLaneTopMarginPx;
     const y = valueAreaY + valueAreaHeight * 0.9;
-    const expected = 127 * (1 - (y - valueAreaY) / valueAreaHeight);
     await page.mouse.move(first.x + first.width / 2 - 10, y);
     await page.mouse.down();
     await page.mouse.move(last.x + last.width / 2 + 10, y, { steps: 6 });
     await page.mouse.up();
-    return { stems, expected };
+    return { stems };
   }
 
   const firstDraw = await drawCurve();
@@ -692,7 +691,8 @@ test('draws a velocity curve across stems and masks it to selected notes', async
       await firstDraw.stems.nth(index).getAttribute('data-velocity'),
     );
     expect(velocity).toBeLessThan(96);
-    expect(Math.abs(velocity - firstDraw.expected)).toBeLessThanOrEqual(1);
+    expect(velocity).toBeGreaterThanOrEqual(12);
+    expect(velocity).toBeLessThanOrEqual(13);
   }
 
   await page.keyboard.press('Control+z');
@@ -717,9 +717,8 @@ test('draws a velocity curve across stems and masks it to selected notes', async
     await selectedDraw.stems.nth(1).getAttribute('data-velocity'),
   );
   expect(middleVelocity).toBeLessThan(96);
-  expect(Math.abs(middleVelocity - selectedDraw.expected)).toBeLessThanOrEqual(
-    1,
-  );
+  expect(middleVelocity).toBeGreaterThanOrEqual(12);
+  expect(middleVelocity).toBeLessThanOrEqual(13);
   await expect(selectedDraw.stems.nth(2)).toHaveAttribute(
     'data-velocity',
     '96',

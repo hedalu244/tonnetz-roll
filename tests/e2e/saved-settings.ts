@@ -25,6 +25,16 @@ export async function installSavedSettings(
   );
 }
 
+export async function readSavedSettings(
+  page: Page,
+): Promise<SavedSettings | null> {
+  const serialized = await page.evaluate(() =>
+    localStorage.getItem('tonnetz-roll.settings'),
+  );
+  if (serialized === null) return null;
+  return JSON.parse(serialized) as SavedSettings;
+}
+
 export async function expectSavedSettingsAccepted(page: Page): Promise<void> {
   await expect(page.locator('.notice--warning')).toHaveCount(0);
 }

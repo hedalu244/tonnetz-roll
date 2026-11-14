@@ -341,11 +341,10 @@ describe('C12 note edit runtime', () => {
     };
     const visibleVelocity = run(true);
     const hiddenVelocity = run(false);
-    expect(visibleVelocity.valueAreaHeight).toBeGreaterThan(0);
-    const expectedVelocity =
-      96 + Math.round((127 * 20) / visibleVelocity.valueAreaHeight);
+    expect(visibleVelocity.valueAreaHeight).toBe(87);
     expect(visibleVelocity.velocity).not.toBe(96);
-    expect(visibleVelocity.velocity).toBe(expectedVelocity);
+    // 127 × 20 / 87 ≈ 29.2 を四捨五入して、96 に足す。
+    expect(visibleVelocity.velocity).toBe(125);
     expect(hiddenVelocity.velocity).toBe(visibleVelocity.velocity);
   });
 

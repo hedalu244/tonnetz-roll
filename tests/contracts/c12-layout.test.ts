@@ -11,27 +11,13 @@ import {
 } from '../../src/composition/defaults';
 import { makeAudioSeconds, ok } from '../../src/core/model';
 import { pitchToMidi } from '../../src/core/pitch';
-import type { AudioPort, ConfigStoragePort } from '../../src/ports';
-import { DEFAULT_APP_CONFIG } from '../fixtures/settings';
+import type { AudioPort } from '../../src/ports';
+import {
+  DEFAULT_APP_CONFIG,
+  FakeConfigStorage as FakeSettings,
+  flushConfigWrites as flush,
+} from '../fixtures/settings';
 import { createRuntime, dispatch } from '../fixtures/c12-runtime';
-
-class FakeSettings implements ConfigStoragePort {
-  readonly writes: unknown[] = [];
-  result: Awaited<ReturnType<ConfigStoragePort['write']>> = ok(undefined);
-
-  async read() {
-    return ok(undefined);
-  }
-
-  async write(config: unknown) {
-    this.writes.push(config);
-    return this.result;
-  }
-}
-
-async function flush(): Promise<void> {
-  for (let index = 0; index < 20; index += 1) await Promise.resolve();
-}
 
 function runtime(
   settings = new FakeSettings(),
