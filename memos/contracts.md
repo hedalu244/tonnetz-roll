@@ -305,7 +305,7 @@ timelineはこのほかに、前後のグリッド線、範囲内の線の列挙
 
 スケール照会に必要な曲情報は `scaleMap` だけとし、Project全体もそのまま渡せる。背景の再利用はスケールマップと表示範囲・配色・既定値に依存し、ノートだけの編集で背景の区間を作り直さない。
 
-`SceneInput` はProject、`TimelineDefaults`、解決済みの配色、セッション、プレビューの列、隠すノート、編集中のベロシティ、範囲選択の矩形、表示ヘッド、再生ヘッド、表示設定、MIDIの基準、表示領域の寸法、領域の幅と表示(`layout: LayoutPreferences`、P3C)を持つ。プレビューは実ノートまたは入力既定値のベロシティを持つ。`EditorScene` はReactやSVGの型を含まない描画DTOである。`createSceneBuilder` は `buildScene` と同じ結果を返し、前回と同じ入力の部分を再利用する。
+`SceneInput` はProject、`TimelineDefaults`、解決済みの配色、セッション、プレビューの列、隠すノート、編集中のベロシティ、範囲選択の矩形、表示ヘッド、再生ヘッド、表示設定、MIDIの基準、表示領域の寸法、領域の大きさと表示(`layout: LayoutPreferences`、P3C)を持つ。プレビューは実ノートまたは入力既定値のベロシティを持つ。`EditorScene` はReactやSVGの型を含まない描画DTOである。`createSceneBuilder` は `buildScene` と同じ結果を返し、前回と同じ入力の部分を再利用する。
 
 ```ts
 declare function editorAreaLayout(view: ViewConfig, layout: LayoutPreferences, size: SceneSize, velocityLaneVisible: boolean): EditorAreaLayout;
