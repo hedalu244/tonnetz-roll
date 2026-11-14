@@ -1,25 +1,30 @@
 import { VELOCITY_MAX } from '../../core/model';
-import type { Project, ScaleDefinition } from '../../core/model';
+import type { Note, Project, ScaleDefinition } from '../../core/model';
+import { tickToX } from '../../core/geometry';
 import type { Rect } from '../../core/geometry';
 import type { EditorSession } from '../editor';
+import { isTrackEditable } from '../editor';
 import type { TimelineDefaults } from '../../core/timeline';
 import type { ResolvedAppearance } from '../config';
-import type {
-  SceneInput,
-  SceneNoteRect,
-  VelocityStem,
-  ViewGeometry,
-} from './types';
+import type { SceneInput, VelocityStem, ViewGeometry } from './types';
 import type { SceneStyleResolver } from './style-resolver';
-import { pitchClass, noteColor, scaleAtOrDefault } from './scene-common';
+import {
+  pitchClass,
+  midiForPitch,
+  noteColor,
+  scaleAtOrDefault,
+} from './scene-common';
 
 export function buildVelocityStems(
   project: Project,
   velocityLaneVisible: boolean,
   selection: EditorSession['selection'],
   velocityPreview: SceneInput['velocityPreview'],
+  trackViews: EditorSession['trackViews'],
+  editTrackId: EditorSession['editTrackId'],
   geometry: ViewGeometry,
-  notes: readonly SceneNoteRect[],
+  eligibleNotes: readonly Note[],
+  midiReference: SceneInput['midiReference'],
   defaults: TimelineDefaults,
   appearance: ResolvedAppearance,
   pitchClassesForScale: (scale: ScaleDefinition) => ReadonlySet<number>,
@@ -28,19 +33,18 @@ export function buildVelocityStems(
   if (!velocityLaneVisible) return null;
   const area = geometry.layout.velocity;
   const selected = new Set(selection);
-  const byId = new Map(project.notes.map((note) => [note.id, note]));
   const tracksById = new Map(project.tracks.map((track) => [track.id, track]));
-  const stems = notes.flatMap((note) => {
-    if (note.rect.x < area.x || note.rect.x > area.x + area.width) return [];
-    const source = byId.get(note.id);
-    if (source === undefined) return [];
-    const track = tracksById.get(source.trackId);
+  const stems = eligibleNotes.flatMap((note) => {
+    const track = tracksById.get(note.trackId);
     if (track === undefined) return [];
-    const velocity = velocityPreview.get(note.id) ?? source.velocity;
-    const midiPitchClass = pitchClass(note.midi);
-    const scale = scaleAtOrDefault(project, source.start, defaults);
+    const x = tickToX(geometry.timeAxis, note.start);
+    if (x < area.x || x > area.x + area.width) return [];
+    const midi = midiForPitch(project.space, note.pitch, midiReference);
+    if (midi === null) return [];
+    const velocity = velocityPreview.get(note.id) ?? note.velocity;
+    const midiPitchClass = pitchClass(midi);
+    const scale = scaleAtOrDefault(project, note.start, defaults);
     const inScale = pitchClassesForScale(scale).has(midiPitchClass);
-    const x = note.rect.x;
     const y = area.y + area.height * (1 - velocity / VELOCITY_MAX);
     return [
       Object.freeze({
@@ -50,13 +54,13 @@ export function buildVelocityStems(
         style: styles.note({
           pitchClass: midiPitchClass,
           inScale,
-          trackColor: noteColor(project, source.trackId, appearance),
+          trackColor: noteColor(project, note.trackId, appearance),
           velocity,
           selected: false,
           preview: false,
         }),
         selected: selected.has(note.id),
-        editable: note.editable,
+        editable: isTrackEditable({ trackViews, editTrackId }, track),
         velocity,
         previewLabelPosition: velocityPreview.has(note.id)
           ? Object.freeze({ x: x + 4, y: Math.max(area.y + 11, y - 4) })

@@ -584,6 +584,61 @@ test('edits velocity by dragging a stem and with Ctrl+ArrowUp', async ({
   await expect(stem).toHaveAttribute('data-velocity', '11');
 });
 
+test('edits velocity for a note outside the visible pitch rows', async ({
+  page,
+}) => {
+  await page.goto('/');
+  const roll = await page.getByTestId('piano-roll-area').boundingBox();
+  const row = await page.locator('.piano-row[data-midi="48"]').boundingBox();
+  if (roll === null || row === null)
+    throw new Error('ピアノロールの座標を取得できません。');
+  await page.mouse.click(roll.x + 60, row.y + row.height / 2);
+  await expect(page.locator('.piano-note')).toHaveCount(1);
+
+  const toggle = page.getByRole('button', { name: 'ベロシティ' });
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+  const stem = page.getByTestId('velocity-stem').first();
+  await expect(page.getByTestId('velocity-stem')).toHaveCount(1);
+  await expect(stem).toHaveAttribute('data-velocity', '96');
+
+  const pitchScrollbar = page.getByRole('scrollbar', {
+    name: '音高のスクロール',
+  });
+  const scrollbarBounds = await pitchScrollbar.boundingBox();
+  const initialScrollValue = await pitchScrollbar.getAttribute('aria-valuenow');
+  if (scrollbarBounds === null || initialScrollValue === null)
+    throw new Error('音高スクロールバーの座標を取得できません。');
+  const initialScroll = Number(initialScrollValue);
+  await page.mouse.click(
+    scrollbarBounds.x + scrollbarBounds.width / 2,
+    scrollbarBounds.y + scrollbarBounds.height - 1,
+  );
+  await expect
+    .poll(async () =>
+      Number(await pitchScrollbar.getAttribute('aria-valuenow')),
+    )
+    .toBeGreaterThan(initialScroll);
+  await expect(page.locator('.piano-note')).toHaveCount(0);
+  await expect(page.getByTestId('velocity-stem')).toHaveCount(1);
+
+  const lane = await page.getByTestId('velocity-lane-area').boundingBox();
+  const cap = stem.locator('.velocity-stem-cap');
+  const capBounds = await cap.boundingBox();
+  if (lane === null || capBounds === null)
+    throw new Error('非表示ノートのベロシティ座標を取得できません。');
+  const x = capBounds.x + capBounds.width / 2;
+  const y = capBounds.y + capBounds.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x, lane.y + lane.height * 0.75, { steps: 4 });
+  await page.mouse.up();
+  await expect(stem).not.toHaveAttribute('data-velocity', '96');
+
+  await page.keyboard.press('Control+z');
+  await expect(stem).toHaveAttribute('data-velocity', '96');
+});
+
 test('draws a velocity curve across stems and masks it to selected notes', async ({
   page,
 }) => {

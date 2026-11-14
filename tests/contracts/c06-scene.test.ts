@@ -414,6 +414,45 @@ describe('C06 scene', () => {
     expect(scrolledScene.velocity?.stems).toEqual([]);
   });
 
+  test('keeps velocity stems for notes outside the visible pitch rows', () => {
+    const project = createDefaultProject();
+    const note = makeNote(project, 'offscreen-pitch', { u: 0, v: 0 });
+    const visibleSession = {
+      ...createDefaultSession(project),
+      velocityLaneVisible: true,
+    };
+    const visibleScene = sceneWith(
+      makeInput({ ...project, notes: [note] }, { session: visibleSession }),
+    );
+    const visibleStem = visibleScene.velocity?.stems[0];
+    if (visibleStem === undefined)
+      throw new Error('visible velocity stem is missing');
+
+    const scrolledScene = sceneWith(
+      makeInput(
+        { ...project, notes: [note] },
+        {
+          session: {
+            ...visibleSession,
+            viewport: { ...visibleSession.viewport, scrollY: 1200 },
+          },
+        },
+      ),
+    );
+    expect(scrolledScene.roll.notes.some(({ id }) => id === note.id)).toBe(
+      false,
+    );
+    const stem = scrolledScene.velocity?.stems.find(({ id }) => id === note.id);
+    if (stem === undefined)
+      throw new Error('offscreen velocity stem is missing');
+    expect(stem.x).toBe(tickToX(scrolledScene.geometry.timeAxis, note.start));
+    expect(stem.x).toBe(visibleStem.x);
+    expect(stem.editable).toBe(true);
+    expect(
+      hitTest(scrolledScene, 'velocity', { x: stem.x, y: stem.y }),
+    ).toEqual({ kind: 'velocity-stem', id: note.id });
+  });
+
   test('clips the marquee rectangle to the roll scene', () => {
     const input = makeInput();
     const roll = buildViewGeometry(
