@@ -405,7 +405,7 @@ test('lists start bindings by operation and edits their input and places togethe
     .click();
   await dialog.getByRole('tab', { name: '編集動作' }).click();
   await dialog
-    .getByLabel('クリックの長さ', { exact: true })
+    .getByLabel('クリックで作成するノートの長さ', { exact: true })
     .selectOption('remember');
   await dialog.getByRole('tab', { name: 'マウス割当', exact: true }).click();
   await expect

@@ -69,14 +69,14 @@ test('opens four pages, applies click length, and returns focus on close', async
   await page.keyboard.press('Enter');
 
   await dialog
-    .getByLabel('クリックの長さ', { exact: true })
+    .getByLabel('クリックで作成するノートの長さ', { exact: true })
     .selectOption('fixed');
-  const numerator = dialog.getByLabel('固定音価の分子', { exact: true });
-  const denominator = dialog.getByLabel('固定音価の分母', { exact: true });
+  const numerator = dialog.getByLabel('音価の分子', { exact: true });
+  const denominator = dialog.getByLabel('音価の分母', { exact: true });
   await expect(numerator).toBeVisible();
   await expect(denominator).toBeVisible();
   await expect(
-    dialog.getByLabel('長さを覚える操作', { exact: true }),
+    dialog.getByLabel('長さを記憶する操作', { exact: true }),
   ).toHaveCount(0);
   await numerator.fill('1');
   await numerator.press('Enter');
@@ -96,21 +96,21 @@ test('opens four pages, applies click length, and returns focus on close', async
   await expect(numerator).toHaveValue('1');
   await expect(denominator).toHaveValue('2');
   await dialog
-    .getByLabel('クリックの長さ', { exact: true })
+    .getByLabel('クリックで作成するノートの長さ', { exact: true })
     .selectOption('grid');
   await dialog
-    .getByLabel('クリックの長さ', { exact: true })
+    .getByLabel('クリックで作成するノートの長さ', { exact: true })
     .selectOption('fixed');
   await expect(numerator).toHaveValue('1');
   await expect(denominator).toHaveValue('2');
   await dialog
-    .getByLabel('クリックの長さ', { exact: true })
+    .getByLabel('クリックで作成するノートの長さ', { exact: true })
     .selectOption('remember');
   await dialog
-    .getByLabel('長さを覚える操作', { exact: true })
+    .getByLabel('長さを記憶する操作', { exact: true })
     .selectOption('selection');
   await dialog
-    .getByLabel('クリックの長さ', { exact: true })
+    .getByLabel('クリックで作成するノートの長さ', { exact: true })
     .selectOption('fixed');
   await expect(numerator).toHaveValue('1');
   await expect(denominator).toHaveValue('2');
@@ -175,10 +175,12 @@ test('opens four pages, applies click length, and returns focus on close', async
   ).toHaveAttribute('aria-selected', 'true');
   await reloadedDialog.getByRole('tab', { name: '編集動作' }).click();
   await expect(
-    reloadedDialog.getByLabel('クリックの長さ', { exact: true }),
+    reloadedDialog.getByLabel('クリックで作成するノートの長さ', {
+      exact: true,
+    }),
   ).toHaveValue('fixed');
-  await expect(reloadedDialog.getByLabel('固定音価の分子')).toHaveValue('1');
-  await expect(reloadedDialog.getByLabel('固定音価の分母')).toHaveValue('2');
+  await expect(reloadedDialog.getByLabel('音価の分子')).toHaveValue('1');
+  await expect(reloadedDialog.getByLabel('音価の分母')).toHaveValue('2');
 
   await page.keyboard.press('Escape');
   await expect(reloadedDialog).not.toBeVisible();
@@ -229,7 +231,7 @@ test('draws compact selection and overlap examples with note colors', async ({
     .toEqual(['false', 'true']);
 
   const dialog = await openOperationSettings(page, '編集動作');
-  const selection = dialog.getByLabel('選択の判定');
+  const selection = dialog.getByLabel('範囲選択で選ぶノート');
   const selectionDiagram = dialog.locator('.editing-selection-diagram');
   const expectedSelection = {
     intersect: ['true', 'true', 'true'],
@@ -237,9 +239,9 @@ test('draws compact selection and overlap examples with note colors', async ({
     onset: ['true', 'false', 'true'],
   } as const;
   const expectedDescriptions = {
-    intersect: '一部が重なる: 矩形に触れる3つのノートをすべて選択',
-    contain: '全体が収まる: 矩形に収まるノートだけを選択',
-    onset: 'ノートON: 矩形の中から始まる2つのノートを選択',
+    intersect: '範囲と一部が重なるノート: 矩形に触れる3つのノートをすべて選択',
+    contain: '範囲に全体が収まるノート: 矩形に収まるノートだけを選択',
+    onset: '範囲に開始が入るノート: 矩形の中から始まる2つのノートを選択',
   } as const;
   for (const mode of ['intersect', 'contain', 'onset'] as const) {
     await selection.selectOption(mode);
@@ -311,7 +313,9 @@ test('draws compact selection and overlap examples with note colors', async ({
   await expect(picker).not.toBeVisible();
 
   const updatedDialog = await openOperationSettings(page, '編集動作');
-  await updatedDialog.getByLabel('選択の判定').selectOption('contain');
+  await updatedDialog
+    .getByLabel('範囲選択で選ぶノート')
+    .selectOption('contain');
   const updatedDiagramNormal = updatedDialog
     .locator('.editing-selection-diagram')
     .locator('[data-note-name="B"]');
@@ -321,7 +325,9 @@ test('draws compact selection and overlap examples with note colors', async ({
   expect(await computedNoteStyle(actualNormal)).toEqual(
     await computedNoteStyle(updatedDiagramNormal),
   );
-  const overlap = updatedDialog.getByLabel('重なりの補正');
+  const overlap = updatedDialog.getByLabel(
+    '同じトラック・同じ音高のノートが重なったとき',
+  );
   const overlapCases = updatedDialog.locator('.editing-overlap-example');
   await expect(overlapCases).toHaveCount(2);
   await expect(
@@ -771,7 +777,9 @@ test('commits numbers on Enter or blur, rejects invalid numbers, and restores le
 }) => {
   await page.goto('/');
   const dialog = await openOperationSettings(page, '編集動作');
-  const edgeWidth = dialog.getByLabel('端の当たり幅 (px)', { exact: true });
+  const edgeWidth = dialog.getByLabel('リサイズできる端の幅 (px)', {
+    exact: true,
+  });
   const defaultEdgeWidth = defaults.mouse.editing.noteEdgeHandlePx;
   await edgeWidth.fill('18');
   await edgeWidth.press('Enter');
@@ -782,10 +790,12 @@ test('commits numbers on Enter or blur, rejects invalid numbers, and restores le
   await expect(edgeWidth).toHaveValue('18');
 
   await edgeWidth.fill('20');
-  await dialog.getByLabel('選択の判定', { exact: true }).focus();
+  await dialog.getByLabel('範囲選択で選ぶノート', { exact: true }).focus();
   await expect(edgeWidth).toHaveValue('20');
   await dialog
-    .getByRole('button', { name: '端の当たり幅 (px)を既定に戻す' })
+    .getByRole('button', {
+      name: 'リサイズできる端の幅 (px)を既定に戻す',
+    })
     .click();
   await expect(edgeWidth).toHaveValue(String(defaultEdgeWidth));
 
@@ -813,10 +823,10 @@ test('commits numbers on Enter or blur, rejects invalid numbers, and restores le
   await page.reload();
   const restored = await openOperationSettings(page, '編集動作');
   await expect(
-    restored.getByLabel('クリックの長さ', { exact: true }),
+    restored.getByLabel('クリックで作成するノートの長さ', { exact: true }),
   ).toHaveValue(defaults.mouse.editing.clickLength.kind);
   await expect(
-    restored.getByLabel('端の当たり幅 (px)', { exact: true }),
+    restored.getByLabel('リサイズできる端の幅 (px)', { exact: true }),
   ).toHaveValue(String(defaultEdgeWidth));
   await restored.getByRole('tab', { name: '視点操作' }).click();
   await expect(
@@ -838,13 +848,13 @@ test('commits numbers on Enter or blur, rejects invalid numbers, and restores le
     ['ホイールのパン・時間の感度', defaults.mouse.navigation.scroll.time.gain],
     ['ホイールのパン・音高の感度', defaults.mouse.navigation.scroll.pitch.gain],
     [
-      'ホイールのパン・トネッツ横の感度',
+      'ホイールのパン・トネッツ図の横の感度',
       defaults.mouse.navigation.scroll.tonnetz.gain,
     ],
     ['ドラッグのパン・時間の感度', defaults.mouse.navigation.pan.time.gain],
     ['ドラッグのパン・音高の感度', defaults.mouse.navigation.pan.pitch.gain],
     [
-      'ドラッグのパン・トネッツ横の感度',
+      'ドラッグのパン・トネッツ図の横の感度',
       defaults.mouse.navigation.pan.tonnetz.gain,
     ],
     [
@@ -878,7 +888,7 @@ test('restores automatic scrolling as one group and changes velocity child label
 }) => {
   await page.goto('/');
   const dialog = await openOperationSettings(page, '編集動作');
-  const velocityMode = dialog.getByLabel('新規入力のベロシティ', {
+  const velocityMode = dialog.getByLabel('入力するノートのベロシティ', {
     exact: true,
   });
   await expect(dialog.getByText('値', { exact: true })).toBeVisible();
@@ -894,7 +904,7 @@ test('restores automatic scrolling as one group and changes velocity child label
     .nth(2);
   await expect(
     autoScrollSection.locator('.operation-settings-row-label').first(),
-  ).toHaveText('対象');
+  ).toHaveText('自動スクロールする操作');
   await expect(
     autoScrollSection.locator('.operation-settings-row--child'),
   ).toHaveCount(0);
@@ -924,7 +934,9 @@ test('restores automatic scrolling as one group and changes velocity child label
     if (await checkbox.isChecked()) await checkbox.uncheck();
     else await checkbox.check();
   }
-  const margin = dialog.getByLabel('端の幅 (px)', { exact: true });
+  const margin = dialog.getByLabel('スクロールが始まる端の幅 (px)', {
+    exact: true,
+  });
   const speed = dialog.getByLabel('最大速度 (px/フレーム)', { exact: true });
   const defaultsAutoScroll = defaults.mouse.navigation.autoScroll;
   await margin.fill(String(defaultsAutoScroll.marginPx + 1));
@@ -950,7 +962,9 @@ test('restores automatic scrolling as one group and changes velocity child label
   );
   await expect(restore).toBeDisabled();
   await expect(
-    dialog.getByRole('button', { name: '端の幅 (px)を既定に戻す' }),
+    dialog.getByRole('button', {
+      name: 'スクロールが始まる端の幅 (px)を既定に戻す',
+    }),
   ).toHaveCount(0);
   await expect(
     dialog.getByRole('button', {
@@ -1009,10 +1023,10 @@ test('restores all operation settings only after confirmation', async ({
     return JSON.stringify(settings.appearance ?? null);
   });
   await expect(
-    dialog.getByLabel('直接入力の音高', { exact: true }),
+    dialog.getByLabel('ピアノロールで入力するノートの音高', { exact: true }),
   ).toHaveValue('end');
-  await expect(dialog.getByLabel('固定音価の分子')).toHaveValue('3');
-  await expect(dialog.getByLabel('固定音価の分母')).toHaveValue('7');
+  await expect(dialog.getByLabel('音価の分子')).toHaveValue('3');
+  await expect(dialog.getByLabel('音価の分母')).toHaveValue('7');
 
   const restore = dialog.getByRole('button', {
     name: '操作設定をすべて既定に戻す',
@@ -1026,10 +1040,10 @@ test('restores all operation settings only after confirmation', async ({
   ).toBeFocused();
   await confirmation.getByRole('button', { name: 'キャンセル' }).click();
   await expect(
-    dialog.getByLabel('直接入力の音高', { exact: true }),
+    dialog.getByLabel('ピアノロールで入力するノートの音高', { exact: true }),
   ).toHaveValue('end');
-  await expect(dialog.getByLabel('固定音価の分子')).toHaveValue('3');
-  await expect(dialog.getByLabel('固定音価の分母')).toHaveValue('7');
+  await expect(dialog.getByLabel('音価の分子')).toHaveValue('3');
+  await expect(dialog.getByLabel('音価の分母')).toHaveValue('7');
   await expect(
     keyBindingsPanel.locator('[data-command="toggle-snap"] kbd'),
   ).toHaveText('Z');
@@ -1047,7 +1061,7 @@ test('restores all operation settings only after confirmation', async ({
   ).toHaveText('N');
   await dialog.getByRole('tab', { name: '編集動作' }).click();
   await expect(
-    dialog.getByLabel('直接入力の音高', { exact: true }),
+    dialog.getByLabel('ピアノロールで入力するノートの音高', { exact: true }),
   ).toHaveValue(defaults.mouse.editing.inputPitch);
   const appearanceAfterRestore = await page.evaluate(() => {
     const settings = JSON.parse(
@@ -1056,14 +1070,16 @@ test('restores all operation settings only after confirmation', async ({
     return JSON.stringify(settings.appearance ?? null);
   });
   expect(appearanceAfterRestore).toBe(appearanceBeforeRestore);
-  const clickLength = dialog.getByLabel('クリックの長さ', { exact: true });
+  const clickLength = dialog.getByLabel('クリックで作成するノートの長さ', {
+    exact: true,
+  });
   await expect(clickLength).toHaveValue('grid');
   await clickLength.selectOption('fixed');
-  await expect(dialog.getByLabel('固定音価の分子')).toHaveValue('1');
-  await expect(dialog.getByLabel('固定音価の分母')).toHaveValue('4');
+  await expect(dialog.getByLabel('音価の分子')).toHaveValue('1');
+  await expect(dialog.getByLabel('音価の分母')).toHaveValue('4');
   await clickLength.selectOption('remember');
   await expect(
-    dialog.getByLabel('長さを覚える操作', { exact: true }),
+    dialog.getByLabel('長さを記憶する操作', { exact: true }),
   ).toHaveValue('input');
   await page.reload();
   await openOperationSettings(page, 'キー割当');
@@ -1082,26 +1098,28 @@ test('fits the editing and navigation pages at 1280px, 720px, and 480px', async 
   const dialog = await openOperationSettings(page, '編集動作');
   const editingPanel = dialog.getByRole('tabpanel');
   await dialog
-    .getByLabel('クリックの長さ', { exact: true })
+    .getByLabel('クリックで作成するノートの長さ', { exact: true })
     .selectOption('fixed');
   await dialog
-    .getByLabel('新規入力のベロシティ', { exact: true })
+    .getByLabel('入力するノートのベロシティ', { exact: true })
     .selectOption('remember');
   await expect(
     dialog
       .locator('.operation-settings-row--child .operation-settings-row-label')
-      .filter({ hasText: '固定音価' }),
-  ).toHaveText('固定音価');
+      .filter({ hasText: '音価' }),
+  ).toHaveText('音価');
   await expect(
     dialog.getByText('記憶がないときの値', { exact: true }),
   ).toBeVisible();
   await expect(
     dialog.getByRole('button', {
-      name: '直接入力の音高を既定に戻す',
+      name: 'ピアノロールで入力するノートの音高を既定に戻す',
     }),
   ).toHaveCount(0);
   await expect(
-    dialog.getByRole('button', { name: '左端のリサイズを既定に戻す' }),
+    dialog.getByRole('button', {
+      name: 'ノートの左端でリサイズするを既定に戻す',
+    }),
   ).toHaveCount(0);
 
   const editingGeometry = await editingPanel
@@ -1175,7 +1193,7 @@ test('fits the editing and navigation pages at 1280px, 720px, and 480px', async 
   expect(fixedLayout?.borderWidth).toBe('0px');
 
   const selectStyle = await dialog
-    .getByLabel('クリックの長さ', { exact: true })
+    .getByLabel('クリックで作成するノートの長さ', { exact: true })
     .evaluate((element) => {
       const style = getComputedStyle(element);
       return {
@@ -1188,7 +1206,7 @@ test('fits the editing and navigation pages at 1280px, 720px, and 480px', async 
       };
     });
   const numberStyle = await dialog
-    .getByLabel('端の当たり幅 (px)', { exact: true })
+    .getByLabel('リサイズできる端の幅 (px)', { exact: true })
     .evaluate((element) => {
       const style = getComputedStyle(element);
       return {

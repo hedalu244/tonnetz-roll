@@ -434,7 +434,9 @@ test('restores only helper assignments after confirmation and preserves other mo
   });
   await expect(restoreButton).toBeDisabled();
   await dialog.getByRole('tab', { name: '編集動作' }).click();
-  const overlap = dialog.getByLabel('重なりの補正');
+  const overlap = dialog.getByLabel(
+    '同じトラック・同じ音高のノートが重なったとき',
+  );
   await overlap.selectOption('truncate-earlier');
   await expect(overlap).toHaveValue('truncate-earlier');
   await dialog.getByRole('tab', { name: 'マウス割当', exact: true }).click();

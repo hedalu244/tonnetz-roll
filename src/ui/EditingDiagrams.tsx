@@ -118,10 +118,10 @@ export function SelectionHitDiagram({
   );
   const description =
     mode === 'intersect'
-      ? '一部が重なる: 矩形に触れる3つのノートをすべて選択'
+      ? '範囲と一部が重なるノート: 矩形に触れる3つのノートをすべて選択'
       : mode === 'contain'
-        ? '全体が収まる: 矩形に収まるノートだけを選択'
-        : 'ノートON: 矩形の中から始まる2つのノートを選択';
+        ? '範囲に全体が収まるノート: 矩形に収まるノートだけを選択'
+        : '範囲に開始が入るノート: 矩形の中から始まる2つのノートを選択';
 
   return (
     <div className="editing-selection-diagram">

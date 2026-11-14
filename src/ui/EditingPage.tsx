@@ -33,24 +33,27 @@ type Props = Readonly<{
 type EditingPatch = NonNullable<NonNullable<ConfigPatch['mouse']>['editing']>;
 
 const INPUT_PITCH = [
-  { value: 'start', label: '押した音高' },
-  { value: 'end', label: '離す位置の音高' },
+  { value: 'start', label: '押した位置の音高' },
+  { value: 'end', label: '離した位置の音高' },
 ] as const satisfies readonly Choice<PointerEditingPreferences['inputPitch']>[];
 const INPUT_START_SNAP = [
   { value: 'floor', label: '押したセルの左端' },
-  { value: 'nearest', label: '最寄りのグリッド線' },
+  { value: 'nearest', label: '最も近いグリッド線' },
 ] as const satisfies readonly Choice<
   PointerEditingPreferences['inputStartSnap']
 >[];
 const CLICK_LENGTH = [
-  { value: 'grid', label: 'グリッド1セル' },
-  { value: 'fixed', label: '固定音価' },
+  { value: 'grid', label: 'グリッドの1セル' },
+  { value: 'fixed', label: '固定の音価' },
   { value: 'remember', label: '記憶した長さ' },
 ] as const satisfies readonly Choice<PointerClickLength['kind']>[];
 const LENGTH_MEMORY = [
-  { value: 'input', label: '新規入力' },
-  { value: 'resize', label: '新規入力とリサイズ' },
-  { value: 'selection', label: '新規入力・リサイズと単独クリック選択' },
+  { value: 'input', label: 'ノートの入力' },
+  { value: 'resize', label: 'ノートの入力とリサイズ' },
+  {
+    value: 'selection',
+    label: 'ノートの入力、リサイズ、クリックで1つだけ選択',
+  },
 ] as const satisfies readonly Choice<
   Extract<PointerClickLength, { kind: 'remember' }>['from']
 >[];
@@ -69,68 +72,68 @@ export function withClickLengthVariant(
   }
 }
 const INPUT_DIRECTION = [
-  { value: 'forward', label: '右のみ' },
-  { value: 'both', label: '左右' },
+  { value: 'forward', label: '右向きだけ' },
+  { value: 'both', label: '左右どちらも' },
 ] as const satisfies readonly Choice<
   PointerEditingPreferences['inputDirection']
 >[];
 const VELOCITY_MODE = [
-  { value: 'fixed', label: '指定値' },
+  { value: 'fixed', label: '指定した値' },
   { value: 'remember', label: '直前に入力した値' },
 ] as const satisfies readonly Choice<
   PointerEditingPreferences['inputVelocityMode']
 >[];
 const SELECTION_HIT = [
-  { value: 'intersect', label: '一部が重なる' },
-  { value: 'contain', label: '全体が収まる' },
-  { value: 'onset', label: 'ノートON' },
+  { value: 'intersect', label: '範囲と一部が重なるノート' },
+  { value: 'contain', label: '範囲に全体が収まるノート' },
+  { value: 'onset', label: '範囲に開始が入るノート' },
 ] as const satisfies readonly Choice<
   PointerEditingPreferences['selectionHit']
 >[];
 const SELECTED_NOTE_CLICK = [
-  { value: 'collapse', label: 'そのノートだけ' },
-  { value: 'preserve', label: '複数選択を維持' },
+  { value: 'collapse', label: 'そのノートだけを選択' },
+  { value: 'preserve', label: '選択を変えない' },
 ] as const satisfies readonly Choice<
   PointerEditingPreferences['selectedNoteClick']
 >[];
 const AFTER_INPUT_SELECTION = [
   { value: 'replace', label: '入力したノートだけ' },
-  { value: 'add', label: '選択に追加' },
+  { value: 'add', label: '入力したノートを選択に追加' },
   { value: 'preserve', label: 'それまでの選択を維持' },
 ] as const satisfies readonly Choice<
   PointerEditingPreferences['afterInputSelection']
 >[];
 const MOVE_SNAP = [
-  { value: 'relative', label: 'ずれを保つ' },
-  { value: 'absolute', label: '掴んだノートの開始を線に合わせる' },
+  { value: 'relative', label: 'グリッド線からのずれを保つ' },
+  { value: 'absolute', label: '掴んだノートの開始をグリッド線に合わせる' },
 ] as const satisfies readonly Choice<PointerEditingPreferences['moveSnap']>[];
 const MOVE_AXIS = [
-  { value: 'free', label: '自由' },
-  { value: 'dominant', label: '動きの大きい軸' },
-  { value: 'initial', label: '最初の軸' },
-  { value: 'time', label: '時間のみ' },
-  { value: 'pitch', label: '音高のみ' },
+  { value: 'free', label: '制限しない' },
+  { value: 'dominant', label: '動きの大きい向きだけ' },
+  { value: 'initial', label: '最初に動いた向きだけ' },
+  { value: 'time', label: '時間方向だけ' },
+  { value: 'pitch', label: '音高方向だけ' },
 ] as const satisfies readonly Choice<PointerEditingPreferences['moveAxis']>[];
 const RESIZE_SNAP = [
-  { value: 'absolute', label: '動かす端を線に合わせる' },
-  { value: 'relative', label: '端のずれを保つ' },
+  { value: 'absolute', label: 'グリッド線に合わせる' },
+  { value: 'relative', label: 'グリッド線からのずれを保つ' },
 ] as const satisfies readonly Choice<PointerEditingPreferences['resizeSnap']>[];
 const SINGLE_NOTE_CROSSING = [
-  { value: 'stop', label: '止める' },
-  { value: 'reverse', label: '反転する' },
+  { value: 'stop', label: '最短の長さで止める' },
+  { value: 'reverse', label: '向きを反転する' },
 ] as const satisfies readonly Choice<
   PointerEditingPreferences['singleNoteResizeCrossing']
 >[];
 const RESIZE_MINIMUM = [
-  { value: 'individual', label: '各ノートで止める' },
-  { value: 'group', label: '全体を止める' },
+  { value: 'individual', label: '達したノートだけを止める' },
+  { value: 'group', label: 'すべてのノートを止める' },
 ] as const satisfies readonly Choice<
   PointerEditingPreferences['resizeMinimum']
 >[];
 const OVERLAP = [
-  { value: 'preserve', label: '保持' },
-  { value: 'truncate-earlier', label: '前のノートを短縮' },
-  { value: 'replace-existing', label: '既存ノートを置換' },
+  { value: 'preserve', label: 'そのまま重ねる' },
+  { value: 'truncate-earlier', label: '前のノートを短くする' },
+  { value: 'replace-existing', label: '既存のノートを置き換える' },
 ] as const satisfies readonly Choice<PointerEditingPreferences['overlap']>[];
 
 export function EditingPage({
@@ -164,35 +167,33 @@ export function EditingPage({
         <h3>ノートの入力</h3>
         <div className="operation-settings-rows">
           <SelectControl
-            label="直接入力の音高"
+            label="ピアノロールで入力するノートの音高"
             value={editing.inputPitch}
             options={INPUT_PITCH}
-            description="ピアノロールからの入力だけに適用します。"
             onChange={(inputPitch) => updateEditing({ inputPitch })}
           />
           <SelectControl
-            label="入力開始の丸め"
+            label="ピアノロールで入力するノートの開始位置"
             value={editing.inputStartSnap}
             options={INPUT_START_SNAP}
-            description="ピアノロールからの入力だけに適用します。"
             onChange={(inputStartSnap) => updateEditing({ inputStartSnap })}
           />
           <div className="operation-settings-row-group">
             <SelectControl
-              label="クリックの長さ"
+              label="クリックで作成するノートの長さ"
               value={editing.clickLength.kind}
               options={CLICK_LENGTH}
               onChange={chooseClickLength}
             />
             {fixedClickLength !== null && (
               <SettingRow
-                label="固定音価"
+                label="音価"
                 child
                 description="4分音符を1拍とします。"
               >
                 <div className="editing-fixed-length-ratio">
                   <NumericField
-                    label="固定音価の分子"
+                    label="音価の分子"
                     displayLabel=""
                     value={fixedClickLength.beats.numerator}
                     min={1}
@@ -209,7 +210,7 @@ export function EditingPage({
                   />
                   <span aria-hidden="true">/</span>
                   <NumericField
-                    label="固定音価の分母"
+                    label="音価の分母"
                     displayLabel=""
                     value={fixedClickLength.beats.denominator}
                     min={1}
@@ -242,7 +243,7 @@ export function EditingPage({
             )}
             {editing.clickLength.kind === 'remember' && (
               <SelectControl
-                label="長さを覚える操作"
+                label="長さを記憶する操作"
                 value={editing.clickLength.from}
                 options={LENGTH_MEMORY}
                 onChange={(from) =>
@@ -252,14 +253,14 @@ export function EditingPage({
             )}
           </div>
           <SelectControl
-            label="作成できる方向"
+            label="ドラッグで入力できる向き"
             value={editing.inputDirection}
             options={INPUT_DIRECTION}
             onChange={(inputDirection) => updateEditing({ inputDirection })}
           />
           <div className="operation-settings-row-group">
             <SelectControl
-              label="新規入力のベロシティ"
+              label="入力するノートのベロシティ"
               value={editing.inputVelocityMode}
               options={VELOCITY_MODE}
               onChange={(inputVelocityMode) =>
@@ -285,10 +286,10 @@ export function EditingPage({
       <section className="operation-settings-section">
         <h3>選択</h3>
         <div className="operation-settings-rows">
-          <SettingRow label="選択の判定">
+          <SettingRow label="範囲選択で選ぶノート">
             <div className="editing-selection-control">
               <ChoiceSelect
-                label="選択の判定"
+                label="範囲選択で選ぶノート"
                 value={editing.selectionHit}
                 options={SELECTION_HIT}
                 onChange={(selectionHit) => updateEditing({ selectionHit })}
@@ -302,7 +303,7 @@ export function EditingPage({
             </div>
           </SettingRow>
           <SelectControl
-            label="選択済みノートのクリック"
+            label="選択中のノートをクリックしたとき"
             value={editing.selectedNoteClick}
             options={SELECTED_NOTE_CLICK}
             onChange={(selectedNoteClick) =>
@@ -310,7 +311,7 @@ export function EditingPage({
             }
           />
           <SelectControl
-            label="入力後の選択"
+            label="ノートを入力した後の選択"
             value={editing.afterInputSelection}
             options={AFTER_INPUT_SELECTION}
             onChange={(afterInputSelection) =>
@@ -324,13 +325,13 @@ export function EditingPage({
         <h3>ノートの移動</h3>
         <div className="operation-settings-rows">
           <SelectControl
-            label="移動のスナップ"
+            label="移動するノートのスナップ"
             value={editing.moveSnap}
             options={MOVE_SNAP}
             onChange={(moveSnap) => updateEditing({ moveSnap })}
           />
           <SelectControl
-            label="移動の軸"
+            label="移動の向き"
             value={editing.moveAxis}
             options={MOVE_AXIS}
             onChange={(moveAxis) => updateEditing({ moveAxis })}
@@ -342,13 +343,13 @@ export function EditingPage({
         <h3>ノートのリサイズ</h3>
         <div className="operation-settings-rows">
           <SelectControl
-            label="リサイズのスナップ"
+            label="リサイズする端のスナップ"
             value={editing.resizeSnap}
             options={RESIZE_SNAP}
             onChange={(resizeSnap) => updateEditing({ resizeSnap })}
           />
           <SelectControl
-            label="単ノートの端の反転"
+            label="1つのノートの端が反対の端を越えたとき"
             value={editing.singleNoteResizeCrossing}
             options={SINGLE_NOTE_CROSSING}
             description="1つのノートだけをリサイズするときに適用します。"
@@ -357,13 +358,13 @@ export function EditingPage({
             }
           />
           <SelectControl
-            label="複数リサイズの最短長"
+            label="複数のノートが最短の長さに達したとき"
             value={editing.resizeMinimum}
             options={RESIZE_MINIMUM}
             onChange={(resizeMinimum) => updateEditing({ resizeMinimum })}
           />
           <CheckboxControl
-            label="左端のリサイズ"
+            label="ノートの左端でリサイズする"
             value={editing.resizeLeftEnabled}
             description="無効にすると、左端もノート本体として扱います。"
             onChange={(resizeLeftEnabled) =>
@@ -371,7 +372,7 @@ export function EditingPage({
             }
           />
           <NumberControl
-            label="端の当たり幅 (px)"
+            label="リサイズできる端の幅 (px)"
             value={editing.noteEdgeHandlePx}
             defaultValue={defaultEditing.noteEdgeHandlePx}
             description="ノート幅の3分の1を上限として使います。"
@@ -383,9 +384,9 @@ export function EditingPage({
       <section className="operation-settings-section">
         <h3>ノートの重なり</h3>
         <div className="operation-settings-rows">
-          <SettingRow label="重なりの補正">
+          <SettingRow label="同じトラック・同じ音高のノートが重なったとき">
             <ChoiceSelect
-              label="重なりの補正"
+              label="同じトラック・同じ音高のノートが重なったとき"
               value={editing.overlap}
               options={OVERLAP}
               onChange={(overlap) => updateEditing({ overlap })}

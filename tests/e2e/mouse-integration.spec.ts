@@ -240,10 +240,12 @@ test('applies operation settings to editing and keeps them after reload', async 
 
   await dialog.getByRole('tab', { name: '編集動作' }).click();
   await dialog
-    .getByLabel('重なりの補正', { exact: true })
+    .getByLabel('同じトラック・同じ音高のノートが重なったとき', {
+      exact: true,
+    })
     .selectOption('truncate-earlier');
   await dialog
-    .getByLabel('クリックの長さ', { exact: true })
+    .getByLabel('クリックで作成するノートの長さ', { exact: true })
     .selectOption('remember');
   await dialog.getByRole('button', { name: '閉じる' }).click();
   await expectSavedSettingsAccepted(page);
@@ -304,10 +306,12 @@ test('applies operation settings to editing and keeps them after reload', async 
   await expectSavedSettingsAccepted(page);
   const restored = await openOperationSettings(page, '編集動作');
   await expect(
-    restored.getByLabel('クリックの長さ', { exact: true }),
+    restored.getByLabel('クリックで作成するノートの長さ', { exact: true }),
   ).toHaveValue('remember');
   await expect(
-    restored.getByLabel('重なりの補正', { exact: true }),
+    restored.getByLabel('同じトラック・同じ音高のノートが重なったとき', {
+      exact: true,
+    }),
   ).toHaveValue('truncate-earlier');
   await restored.getByRole('button', { name: '閉じる' }).click();
 
@@ -856,7 +860,9 @@ test('cancels overlap movement and replaces only the overlapped note without shi
 
   const dialog = await openOperationSettings(page, '編集動作');
   await dialog
-    .getByLabel('重なりの補正', { exact: true })
+    .getByLabel('同じトラック・同じ音高のノートが重なったとき', {
+      exact: true,
+    })
     .selectOption('replace-existing');
   await dialog.getByRole('button', { name: '閉じる' }).click();
 
@@ -911,7 +917,9 @@ test('keeps editing assignments behind dialogs and text inputs', async ({
   );
 
   await dialog.getByRole('tab', { name: '編集動作' }).click();
-  const edgeWidth = dialog.getByLabel('端の当たり幅 (px)', { exact: true });
+  const edgeWidth = dialog.getByLabel('リサイズできる端の幅 (px)', {
+    exact: true,
+  });
   await edgeWidth.fill('24');
   await edgeWidth.focus();
   await page.keyboard.down('Alt');

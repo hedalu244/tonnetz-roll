@@ -24,22 +24,22 @@ type NavigationPatch = NonNullable<
 type AxisResponse = PointerNavigationPreferences['scroll']['time'];
 
 const TIME_ZOOM_ANCHOR = [
-  { value: 'pointer', label: 'ポインタ' },
+  { value: 'pointer', label: 'ポインタの位置' },
   { value: 'edit-head', label: '編集ヘッド' },
-  { value: 'center', label: '表示中央' },
+  { value: 'center', label: '表示の中央' },
 ] as const satisfies readonly Choice<
   PointerNavigationPreferences['timeZoomAnchor']
 >[];
 const PITCH_ZOOM_ANCHOR = [
-  { value: 'pointer', label: 'ポインタ' },
-  { value: 'center', label: '表示中央' },
+  { value: 'pointer', label: 'ポインタの位置' },
+  { value: 'center', label: '表示の中央' },
 ] as const satisfies readonly Choice<
   PointerNavigationPreferences['pitchZoomAnchor']
 >[];
 const FOLLOW_RESUME = [
-  { value: 'operation', label: '操作終了' },
-  { value: 'stop', label: '停止または手動再開' },
-  { value: 'manual', label: '手動再開のみ' },
+  { value: 'operation', label: '操作を終えたとき' },
+  { value: 'stop', label: '再生を止めたときか手動で再開したとき' },
+  { value: 'manual', label: '手動で再開したときだけ' },
 ] as const satisfies readonly Choice<
   PointerNavigationPreferences['followResume']
 >[];
@@ -154,7 +154,7 @@ export function NavigationPage({ mouse, defaultMouse, onIntent }: Props) {
               <th scope="col">操作</th>
               <th scope="col">時間</th>
               <th scope="col">音高</th>
-              <th scope="col">トネッツ横</th>
+              <th scope="col">トネッツ図の横</th>
             </tr>
           </thead>
           <tbody>
@@ -184,7 +184,7 @@ export function NavigationPage({ mouse, defaultMouse, onIntent }: Props) {
               />
               <AxisResponseControl
                 operation="ホイールのパン"
-                axis="トネッツ横"
+                axis="トネッツ図の横"
                 response={navigation.scroll.tonnetz}
                 onGain={(gain) =>
                   updateNavigation({ scroll: { tonnetz: { gain } } })
@@ -218,7 +218,7 @@ export function NavigationPage({ mouse, defaultMouse, onIntent }: Props) {
               />
               <AxisResponseControl
                 operation="ドラッグのパン"
-                axis="トネッツ横"
+                axis="トネッツ図の横"
                 response={navigation.pan.tonnetz}
                 onGain={(gain) =>
                   updateNavigation({ pan: { tonnetz: { gain } } })
@@ -324,7 +324,7 @@ export function NavigationPage({ mouse, defaultMouse, onIntent }: Props) {
         <h3>自動スクロール</h3>
         <div className="operation-settings-rows">
           <SettingRow
-            label="対象"
+            label="自動スクロールする操作"
             description="ノートの直接入力では、音高追従のときは縦にもスクロールします。"
           >
             <div className="navigation-auto-scroll-options">
@@ -342,7 +342,7 @@ export function NavigationPage({ mouse, defaultMouse, onIntent }: Props) {
             </div>
           </SettingRow>
           <NumberControl
-            label="端の幅 (px)"
+            label="スクロールが始まる端の幅 (px)"
             value={autoScroll.marginPx}
             defaultValue={defaultAutoScroll.marginPx}
             showReset={false}
@@ -371,7 +371,7 @@ export function NavigationPage({ mouse, defaultMouse, onIntent }: Props) {
         <h3>再生の追従</h3>
         <div className="operation-settings-rows">
           <SelectControl
-            label="操作で一時停止した追従の再開"
+            label="一時停止した追従を再開するとき"
             value={navigation.followResume}
             options={FOLLOW_RESUME}
             onChange={(followResume) => updateNavigation({ followResume })}
