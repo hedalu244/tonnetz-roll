@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import type { Locator, Page } from '@playwright/test';
 import { centerY } from './layout-geometry';
+import { installSavedSettings } from './saved-settings';
 
 type SavedLayout = Readonly<{
   trackPanelWidthPx?: number;
@@ -218,25 +219,54 @@ test('keyboard boundary input does not create notes in the piano roll', async ({
   const keyboardBoundary = splitter(page, 'keyboard');
   const noteCount = await page.locator('.piano-note[data-note-id]').count();
   await dragBy(page, keyboardBoundary, 100);
-  await expect(keyboardBoundary).toHaveAttribute('aria-valuenow', '196');
+  await expect(keyboardBoundary).toHaveAttribute('aria-valuenow', '144');
   await expect(page.locator('.piano-note[data-note-id]')).toHaveCount(
     noteCount,
   );
 });
 
-test('keyboard boundary stops at the minimum piano-roll width', async ({
+test('Tonnetz boundary stops at the minimum piano-roll width', async ({
   page,
 }) => {
   await ready(page);
-  const tonnetzWidth = await splitter(page, 'tonnetz').getAttribute(
+  const keyboardWidth = await splitter(page, 'keyboard').getAttribute(
     'aria-valuenow',
   );
-  await dragBy(page, splitter(page, 'keyboard'), 2000);
+  await dragBy(page, splitter(page, 'tonnetz'), 2000);
   await expect.poll(() => rollAreaWidth(page)).toBe(160);
-  await expect(splitter(page, 'tonnetz')).toHaveAttribute(
+  await expect(splitter(page, 'keyboard')).toHaveAttribute(
     'aria-valuenow',
-    tonnetzWidth ?? '',
+    keyboardWidth ?? '',
   );
+});
+
+test('keyboard boundary stops at its maximum width', async ({ page }) => {
+  await ready(page);
+  const boundary = splitter(page, 'keyboard');
+  await expect(boundary).toHaveAttribute('aria-valuemax', '144');
+  await dragBy(page, boundary, 200);
+  await expect(boundary).toHaveAttribute('aria-valuenow', '144');
+  await expect
+    .poll(async () => (await readLayout(page))?.keyboardWidthPx)
+    .toBe(144);
+  await boundary.focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(boundary).toHaveAttribute('aria-valuenow', '144');
+  await expect
+    .poll(async () => (await readLayout(page))?.keyboardWidthPx)
+    .toBe(144);
+});
+
+test('keyboard width above maximum is displayed at maximum without rewriting settings', async ({
+  page,
+}) => {
+  await installSavedSettings(page, { layout: { keyboardWidthPx: 300 } });
+  await ready(page);
+  const boundary = splitter(page, 'keyboard');
+  await expect(boundary).toHaveAttribute('aria-valuenow', '144');
+  await expect
+    .poll(async () => (await readLayout(page))?.keyboardWidthPx)
+    .toBe(300);
 });
 
 test('splitter keyboard steps save widths and do not move a selected note', async ({

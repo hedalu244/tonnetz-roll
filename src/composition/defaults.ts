@@ -133,6 +133,8 @@ export const DEFAULT_NOTE_EDGE_HANDLE_PX = 6 satisfies number;
 const DEFAULT_VELOCITY_TIP_HANDLE_PX = 6 satisfies number;
 const DEFAULT_TONNETZ_AREA_WIDTH_PX = 440 satisfies number;
 const DEFAULT_KEYBOARD_AREA_WIDTH_PX = 96 satisfies number;
+const DEFAULT_KEYBOARD_MAX_WIDTH_PX = (DEFAULT_KEYBOARD_AREA_WIDTH_PX *
+  1.5) satisfies number;
 const DEFAULT_RULER_HEIGHT_PX = 28 satisfies number;
 const DEFAULT_TRACK_PANEL_WIDTH_PX = 200 satisfies number;
 const DEFAULT_TRACK_PANEL_MIN_WIDTH_PX = 160 satisfies number;
@@ -1111,6 +1113,7 @@ export function createDefaultViewConfig(): ViewConfig {
     trackPanelMinWidthPx: DEFAULT_TRACK_PANEL_MIN_WIDTH_PX,
     tonnetzMinWidthPx: DEFAULT_TONNETZ_MIN_WIDTH_PX,
     keyboardMinWidthPx: DEFAULT_KEYBOARD_MIN_WIDTH_PX,
+    keyboardMaxWidthPx: DEFAULT_KEYBOARD_MAX_WIDTH_PX,
     rollMinWidthPx: DEFAULT_ROLL_MIN_WIDTH_PX,
     velocityLaneMinHeightPx: DEFAULT_VELOCITY_LANE_MIN_HEIGHT_PX,
     rollMinHeightPx: DEFAULT_ROLL_MIN_HEIGHT_PX,

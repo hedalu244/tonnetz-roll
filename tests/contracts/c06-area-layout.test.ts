@@ -23,6 +23,7 @@ const VIEW = deepFreeze({
   scrollbarSizePx: 10,
   tonnetzMinWidthPx: 100,
   keyboardMinWidthPx: 40,
+  keyboardMaxWidthPx: 120,
   rollMinWidthPx: 150,
 });
 const LAYOUT: LayoutPreferences = deepFreeze({
@@ -64,6 +65,14 @@ describe('C06 editor area layout', () => {
       100,
       80,
       810,
+    ],
+    [
+      'keyboard preferred width is above maximum',
+      1000,
+      { keyboardWidthPx: 500 },
+      300,
+      120,
+      570,
     ],
   ] as const)(
     'places all areas for %s',

@@ -1,11 +1,13 @@
 import { expect, type Page } from '@playwright/test';
 import type {
+  LayoutPreferences,
   Keymap,
   MousePreferences,
   UserPreferences,
 } from '../../src/application/config';
 
 export type SavedSettings = Readonly<{
+  layout?: Partial<LayoutPreferences>;
   preferences?: UserPreferences;
   mouse?: MousePreferences;
   keymap?: Readonly<Partial<Keymap>>;

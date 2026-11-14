@@ -271,7 +271,14 @@ export function App({ controller, settings }: AppProps) {
               }}
               displaySize={snapshot.scene.geometry.layout.keyboard.width}
               minSize={settings.viewConfig.keyboardMinWidthPx}
-              growLimitPx={growLimitPx}
+              growLimitPx={Math.min(
+                growLimitPx,
+                Math.max(
+                  0,
+                  settings.viewConfig.keyboardMaxWidthPx -
+                    snapshot.scene.geometry.layout.keyboard.width,
+                ),
+              )}
               keyboardStepPx={settings.viewConfig.layoutKeyboardStepPx}
               gestureActive={snapshot.gestureActive}
               onIntent={onIntent}

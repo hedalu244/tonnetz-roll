@@ -211,6 +211,7 @@ export type ViewConfig = Readonly<{
   trackPanelMinWidthPx: number;
   tonnetzMinWidthPx: number;
   keyboardMinWidthPx: number;
+  keyboardMaxWidthPx: number;
   rollMinWidthPx: number;
   velocityLaneMinHeightPx: number;
   rollMinHeightPx: number;

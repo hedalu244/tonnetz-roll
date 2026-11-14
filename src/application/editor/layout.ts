@@ -42,11 +42,15 @@ export function editorAreaLayout(
   const keyboardMin = layout.keyboardVisible
     ? positive(view.keyboardMinWidthPx)
     : 0;
+  const keyboardMax = Math.max(keyboardMin, positive(view.keyboardMaxWidthPx));
   const tonnetzPreferred = layout.tonnetzVisible
     ? Math.max(positive(layout.tonnetzWidthPx), tonnetzMin)
     : 0;
   const keyboardPreferred = layout.keyboardVisible
-    ? Math.max(positive(layout.keyboardWidthPx), keyboardMin)
+    ? Math.min(
+        Math.max(positive(layout.keyboardWidthPx), keyboardMin),
+        keyboardMax,
+      )
     : 0;
   const rollMinimum = positive(view.rollMinWidthPx);
   let tonnetzWidth = Math.min(
