@@ -16,7 +16,6 @@ export {
   gridShiftAtLeast,
   gridLinesIn,
   gridMap,
-  gridRoundsToTicks,
   gridSpanNear,
   gridSteps,
   isValidGridSpec,

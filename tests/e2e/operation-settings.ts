@@ -8,6 +8,7 @@ export async function openOperationSettings(
   page: Page,
   pageName: OperationSettingsPageName,
 ): Promise<Locator> {
+  await page.getByText('設定', { exact: true }).click();
   await page.getByTestId('operation-settings-open').click();
   const dialog = page.getByRole('dialog', { name: '操作設定' });
   await expect(dialog).toBeVisible();

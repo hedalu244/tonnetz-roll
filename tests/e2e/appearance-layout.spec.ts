@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { openAppearanceDialog } from './toolbar';
 import { openOperationSettings } from './operation-settings';
 
 test('shares button states and preserves the color swatch', async ({
@@ -99,8 +100,7 @@ test('shares button states and preserves the color swatch', async ({
   await closeKeymap.click();
   await expect(keymap).toBeHidden();
 
-  await page.getByRole('button', { name: '配色' }).click();
-  const appearance = page.getByRole('dialog', { name: '配色', exact: true });
+  const appearance = await openAppearanceDialog(page);
   await appearance.getByLabel('音の配色').selectOption('custom');
   const swatch = appearance.getByRole('button', {
     name: '鍵盤のテーマ固有色 の色を選ぶ',
@@ -151,8 +151,7 @@ test('shares button states and preserves the color swatch', async ({
 test('base color source and its swatch stay on one row', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 720 });
   await page.goto('/');
-  await page.getByRole('button', { name: '配色' }).click();
-  const dialog = page.getByRole('dialog', { name: '配色', exact: true });
+  const dialog = await openAppearanceDialog(page);
   await dialog.getByLabel('音の配色').selectOption('custom');
 
   const targetNames = ['鍵盤', 'トネッツ', '背景', 'ノート', '共通発光'];
@@ -219,8 +218,7 @@ test('both intensity sliders and outside-scale disclosure fit their rows', async
 }) => {
   await page.setViewportSize({ width: 320, height: 720 });
   await page.goto('/');
-  await page.getByRole('button', { name: '配色' }).click();
-  const dialog = page.getByRole('dialog', { name: '配色', exact: true });
+  const dialog = await openAppearanceDialog(page);
   await dialog.getByLabel('音の配色').selectOption('custom');
   const targetNames = ['鍵盤', 'トネッツ', '背景', 'ノート', '共通発光'];
 

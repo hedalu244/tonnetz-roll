@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { openAppearanceDialog } from './toolbar';
 import { openOperationSettings } from './operation-settings';
 
 test('restores the editing head preference and grid after reload', async ({
@@ -40,8 +41,7 @@ test('restores key bindings, palette, and general preferences after reload', asy
     .click();
   await keymap.getByRole('button', { name: '閉じる' }).last().click();
 
-  await page.getByRole('button', { name: '配色' }).click();
-  const appearance = page.getByRole('dialog', { name: '配色', exact: true });
+  const appearance = await openAppearanceDialog(page);
   await appearance.getByLabel('音の配色').selectOption('pitch-class');
   await appearance.getByRole('button', { name: '閉じる' }).click();
 
@@ -67,7 +67,7 @@ test('restores key bindings, palette, and general preferences after reload', asy
     page.getByTitle('ノートを入力した後の編集ヘッドの位置'),
   ).toContainText('終点に移動');
   await expect(page.getByLabel('スナップ間隔')).toHaveValue('0.5');
-  await page.getByRole('button', { name: '配色' }).click();
+  await openAppearanceDialog(page);
   await expect(
     page
       .getByRole('dialog', { name: '配色', exact: true })

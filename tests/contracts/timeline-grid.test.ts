@@ -8,7 +8,6 @@ import {
   gridLinesIn,
   gridMap as gridMapApi,
   type GridMap,
-  gridRoundsToTicks,
   gridSpanNear,
   gridShiftNear,
   gridShiftAtLeast,
@@ -173,20 +172,9 @@ describe('timeline grid', () => {
     expect(gridShiftAtLeast(map, 120 as Tick, 250)).toBe(480);
   });
 
-  test('validates specs and reports grids that need integer tick rounding', () => {
+  test('validates grid specs', () => {
     expect(isValidGridSpec(spec(0.25))).toBe(true);
     expect(isValidGridSpec(spec(0, 'straight'))).toBe(false);
     expect(isValidGridSpec(spec(0.25, 'swing', 0.76))).toBe(false);
-    expect(gridRoundsToTicks(gridMap(fourFour, spec(0.25, 'triplet')))).toBe(
-      false,
-    );
-    expect(
-      gridRoundsToTicks(
-        gridMap(
-          projectWith(100, [{ at: 0, numerator: 4, denominator: 4 }]),
-          spec(0.25, 'triplet'),
-        ),
-      ),
-    ).toBe(true);
   });
 });

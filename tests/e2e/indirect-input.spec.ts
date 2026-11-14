@@ -204,19 +204,17 @@ test('swing slider keeps keyboard focus and blurs after pointer release', async 
   await expect(swing).not.toBeFocused();
 });
 
-test('wraps the toolbar without horizontal overflow at 1280 pixels', async ({
+test('wraps toolbar groups without horizontal overflow at 1280 pixels', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await ready(page);
 
-  const metrics = await page
-    .locator('.toolbar-controls')
-    .evaluate((element) => ({
-      wrap: getComputedStyle(element).flexWrap,
-      clientWidth: element.clientWidth,
-      scrollWidth: element.scrollWidth,
-    }));
+  const metrics = await page.locator('.toolbar').evaluate((element) => ({
+    wrap: getComputedStyle(element).flexWrap,
+    clientWidth: element.clientWidth,
+    scrollWidth: element.scrollWidth,
+  }));
   expect(metrics.wrap).toBe('wrap');
   expect(metrics.scrollWidth).toBeLessThanOrEqual(metrics.clientWidth);
 });
@@ -265,7 +263,7 @@ test('Escape cancels a preview without creating undo history', async ({
 
   await expect(page.locator('.piano-preview')).toHaveCount(0);
   await expect(page.locator('.piano-note[data-note-id]')).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Undo' })).toBeDisabled();
+  await expect(page.getByRole('button', { name: '元に戻す' })).toBeDisabled();
   await page.mouse.up();
 });
 
@@ -282,7 +280,7 @@ test('leftward drag at edit head zero does not create a note', async ({
   await page.mouse.up();
 
   await expect(page.locator('.piano-note[data-note-id]')).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Undo' })).toBeDisabled();
+  await expect(page.getByRole('button', { name: '元に戻す' })).toBeDisabled();
 });
 
 test('the end-position setting moves the head and undo restores it', async ({
@@ -467,9 +465,9 @@ test('roll input, selection, deletion, undo and redo work from buttons and keys'
   await page.keyboard.press('Delete');
   await expect(note).toHaveCount(0);
 
-  await page.getByRole('button', { name: 'Undo' }).click();
+  await page.getByRole('button', { name: '元に戻す' }).click();
   await expect(page.locator('.piano-note[data-midi="48"]')).toHaveCount(1);
-  await page.getByRole('button', { name: 'Redo' }).click();
+  await page.getByRole('button', { name: 'やり直す' }).click();
   await expect(page.locator('.piano-note[data-midi="48"]')).toHaveCount(0);
 
   await page.keyboard.press('Control+z');
@@ -488,7 +486,7 @@ test('repeating the same input creates no duplicate history entry', async ({
   await expect(page.locator('.piano-note[data-midi="60"]')).toHaveCount(1);
   await page.keyboard.press('Control+z');
   await expect(page.locator('.piano-note[data-note-id]')).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Undo' })).toBeDisabled();
+  await expect(page.getByRole('button', { name: '元に戻す' })).toBeDisabled();
 });
 
 test('window blur cancels an active drag', async ({ page }) => {
@@ -503,6 +501,6 @@ test('window blur cancels an active drag', async ({ page }) => {
 
   await expect(page.locator('.piano-preview')).toHaveCount(0);
   await expect(page.locator('.piano-note[data-note-id]')).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Undo' })).toBeDisabled();
+  await expect(page.getByRole('button', { name: '元に戻す' })).toBeDisabled();
   await page.mouse.up();
 });

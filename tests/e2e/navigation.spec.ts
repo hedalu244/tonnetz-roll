@@ -57,7 +57,7 @@ test('edits tempo and meter from the toolbar and undoes the meter change', async
   await expect.poll(barSpacing).toBeLessThan(initialSpacing);
   await expect(numerator).toHaveValue('3');
 
-  await page.getByRole('button', { name: 'Undo' }).click();
+  await page.getByRole('button', { name: '元に戻す' }).click();
   await expect.poll(barSpacing).toBe(initialSpacing);
   await expect(numerator).toHaveValue('4');
 });
@@ -68,10 +68,9 @@ test('blurring the unchanged tempo input does not enable Undo', async ({
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.goto('/');
 
-  const undo = page.getByRole('button', { name: 'Undo' });
+  const undo = page.getByRole('button', { name: '元に戻す' });
   await expect(undo).toBeDisabled();
-  await page.getByRole('spinbutton', { name: 'テンポ' }).focus();
-  await page.getByRole('heading', { name: 'Tonnetz Roll' }).click();
+  await page.getByRole('spinbutton', { name: 'テンポ' }).press('Tab');
   await expect(undo).toBeDisabled();
 });
 
@@ -205,13 +204,10 @@ test('fits the song from the toolbar and F shortcut, and pans with the middle bu
 
 test('toggles playback follow mode from the toolbar', async ({ page }) => {
   await page.goto('/');
-  const follow = page.getByRole('button', { name: '追従: ON' });
+  const follow = page.getByRole('button', { name: '追従', exact: true });
   await expect(follow).toHaveAttribute('aria-pressed', 'true');
   await follow.click();
-  await expect(page.getByRole('button', { name: '追従: OFF' })).toHaveAttribute(
-    'aria-pressed',
-    'false',
-  );
+  await expect(follow).toHaveAttribute('aria-pressed', 'false');
 });
 
 test('loads direct-input auto-scroll settings and extends a note at the roll edge', async ({
@@ -474,7 +470,7 @@ test('same unsnapped drag creates a shorter note in ticks after zooming in', asy
 }) => {
   await page.setViewportSize({ width: 1400, height: 720 });
   await page.goto('/');
-  await page.getByRole('button', { name: 'スナップ: ON' }).click();
+  await page.getByRole('button', { name: 'スナップ', exact: true }).click();
 
   const dragKey = async (midi: number) => {
     const key = page.locator(

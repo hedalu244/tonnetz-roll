@@ -1,9 +1,9 @@
 import { expect, test } from '@playwright/test';
+import { openAppearanceDialog } from './toolbar';
 
 async function openAppearance(page: import('@playwright/test').Page) {
   await page.goto('/');
-  await page.getByRole('button', { name: '配色' }).click();
-  const dialog = page.getByRole('dialog', { name: '配色', exact: true });
+  const dialog = await openAppearanceDialog(page);
   await dialog.getByLabel('音の配色').selectOption('custom');
   return dialog;
 }

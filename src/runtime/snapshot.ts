@@ -15,8 +15,6 @@ import type {
 } from '../application/interaction';
 import type { Note, Tick, TrackId } from '../core/model';
 import {
-  gridMap,
-  gridRoundsToTicks,
   lastChangePointAtOrBefore,
   meterAt,
   scaleAt,
@@ -155,11 +153,6 @@ export function createSnapshotBuilder(dependencies: SnapshotDependencies) {
   }
 
   function makeSnapshot(): AppSnapshot {
-    const grid = gridMap(
-      state.editor.project,
-      state.editor.session.grid,
-      initial.timelineDefaults,
-    );
     const head = state.editor.session.editHead;
     const headTempo = tempoAt(
       state.editor.project,
@@ -193,7 +186,6 @@ export function createSnapshotBuilder(dependencies: SnapshotDependencies) {
         state.editor.session,
         dependencies.settings.appearance.theme,
       ),
-      gridRounded: gridRoundsToTicks(grid),
       gestureActive: context.isGestureActive(),
       trackDrag: dependencies.trackPointer.trackDrag(),
       renamingTrackId: dependencies.trackPointer.renamingTrackId(),

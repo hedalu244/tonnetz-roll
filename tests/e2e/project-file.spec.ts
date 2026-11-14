@@ -5,7 +5,7 @@ import { smfBytes, smfEvent, smfTrack } from '../fixtures/smf';
 
 async function chooseFileMenuItem(page: Page, name: string): Promise<void> {
   await page.getByText('ファイル', { exact: true }).click();
-  await page.getByRole('button', { name, exact: true }).click();
+  await page.getByRole('button', { name: new RegExp(`^${name}`) }).click();
 }
 
 async function openMidi(page: Page, bytes: Uint8Array): Promise<void> {
@@ -80,7 +80,7 @@ test('saves, opens, and confirms replacing unsaved project edits', async ({
   await expect(page).toHaveTitle('Untitled * - Tonnetz Roll');
 
   await page.getByText('ファイル', { exact: true }).click();
-  await page.getByRole('button', { name: '開く', exact: true }).click();
+  await page.getByRole('button', { name: /^開く/ }).click();
   const replaceDialog = page.getByRole('dialog');
   await expect(replaceDialog).toContainText('保存していない変更があります');
   await page.getByRole('button', { name: '続行' }).click();

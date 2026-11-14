@@ -1,62 +1,49 @@
+import type { JSX } from 'react';
 import type { AppSnapshot, EditorIntent } from '../../application/interaction';
-import { ToolbarMenu } from './ToolbarMenu';
+import { Menu, MenuItem, MenuSeparator } from '../Menu';
+import { shortcutLabel } from '../keyLabel';
 
 type FileMenuProps = Readonly<{
   snapshot: AppSnapshot;
   onIntent: (intent: EditorIntent) => void;
 }>;
 
-export function FileMenu({ snapshot, onIntent }: FileMenuProps) {
-  return (
-    <ToolbarMenu label="ファイル">
-      {(close) => {
-        const runFileIntent = (intent: EditorIntent) => {
-          close();
-          onIntent(intent);
-        };
+export function FileMenu({ snapshot, onIntent }: FileMenuProps): JSX.Element {
+  const openShortcut = shortcutLabel(snapshot.keymap, 'open-project');
+  const saveShortcut = shortcutLabel(snapshot.keymap, 'save-project');
+  const saveAsShortcut = shortcutLabel(snapshot.keymap, 'save-project-as');
 
-        return (
-          <>
-            <button
-              type="button"
-              onClick={() => runFileIntent({ type: 'new-project' })}
-            >
-              新規
-            </button>
-            <button
-              type="button"
-              onClick={() => runFileIntent({ type: 'open-project' })}
-            >
-              開く
-            </button>
-            <button
-              type="button"
-              onClick={() => runFileIntent({ type: 'save-project' })}
-            >
-              保存
-            </button>
-            <button
-              type="button"
-              onClick={() => runFileIntent({ type: 'save-project-as' })}
-            >
-              別名で保存
-            </button>
-            <button
-              type="button"
-              disabled={snapshot.loading}
-              onClick={() => runFileIntent({ type: 'open-midi' })}
-            >
-              MIDI読み込み
-            </button>
-            <button
-              type="button"
-              onClick={() => runFileIntent({ type: 'export-midi' })}
-            >
-              MIDI書き出し
-            </button>
-          </>
-        );
-      }}
-    </ToolbarMenu>
+  return (
+    <Menu label="ファイル">
+      <MenuItem
+        label="新規"
+        onSelect={() => onIntent({ type: 'new-project' })}
+      />
+      <MenuItem
+        label="開く"
+        shortcut={openShortcut}
+        onSelect={() => onIntent({ type: 'open-project' })}
+      />
+      <MenuItem
+        label="保存"
+        shortcut={saveShortcut}
+        onSelect={() => onIntent({ type: 'save-project' })}
+      />
+      <MenuItem
+        label="別名で保存"
+        shortcut={saveAsShortcut}
+        onSelect={() => onIntent({ type: 'save-project-as' })}
+      />
+      <MenuSeparator />
+      <MenuItem
+        label="MIDI読み込み"
+        disabled={snapshot.loading}
+        onSelect={() => onIntent({ type: 'open-midi' })}
+      />
+      <MenuItem
+        label="MIDI書き出し"
+        onSelect={() => onIntent({ type: 'export-midi' })}
+      />
+    </Menu>
   );
 }

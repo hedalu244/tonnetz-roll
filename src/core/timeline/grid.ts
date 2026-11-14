@@ -187,27 +187,6 @@ export function isValidGridSpec(grid: unknown): grid is GridSpec {
   );
 }
 
-function mapRoundsToTicks(
-  map: Pick<GridMap, 'cell' | 'kind' | 'swing'>,
-  segments: readonly GridSegment[],
-): boolean {
-  for (const segment of segments) {
-    const barCount = segmentBarCount(segment);
-    if (barCount > 1 && !Number.isInteger(segment.barLength)) return true;
-    const maximumLines = Math.max(
-      segment.fullLineCount,
-      segment.partialLineCount,
-    );
-    if (maximumLines > 1) {
-      const firstCell =
-        map.kind === 'swing' ? map.cell * (1 + map.swing) : map.cell;
-      if (!Number.isInteger(firstCell)) return true;
-    }
-    if (maximumLines > 2 && !Number.isInteger(map.cell * 2)) return true;
-  }
-  return false;
-}
-
 export function gridMap(
   project: Project,
   grid: GridSpec,
@@ -253,10 +232,7 @@ export function gridMap(
     swing: grid.swing,
     segments: Object.freeze(segments),
   };
-  return Object.freeze({
-    ...base,
-    roundsToTicks: mapRoundsToTicks(base, base.segments),
-  });
+  return Object.freeze(base);
 }
 
 export function gridLineAt(
@@ -465,8 +441,4 @@ export function gridLinesIn(
   return Object.freeze(
     [...ticks].sort((left, right) => left - right) as Tick[],
   );
-}
-
-export function gridRoundsToTicks(map: GridMap): boolean {
-  return map.roundsToTicks;
 }

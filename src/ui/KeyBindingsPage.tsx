@@ -10,7 +10,7 @@ import type { EditorIntent } from '../application/interaction';
 import { RestoreConfirmDialog } from './RestoreConfirmDialog';
 import { mayRestoreChildFocus } from './dialogFocus';
 import { SHORTCUT_COMMANDS } from './shortcutCommands';
-import { keyComboLabel } from './keyLabel';
+import { keyLabel } from './keyLabel';
 
 type Props = Readonly<{
   keymap: Keymap;
@@ -54,7 +54,6 @@ type InputReturn =
   | Readonly<{ type: 'add'; command: ShortcutCommand }>
   | Readonly<{ type: 'replace'; command: ShortcutCommand; index: number }>;
 const commands = SHORTCUT_COMMAND_IDS;
-const keyLabel = (chord: KeyChord) => keyComboLabel(chord, chord.key);
 const isAssignment = (operation: Operation): operation is Assignment =>
   operation?.type === 'add' || operation?.type === 'replace';
 const hasCandidate = (operation: Operation): operation is CapturedAssignment =>

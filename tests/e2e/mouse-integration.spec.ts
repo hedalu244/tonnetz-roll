@@ -882,7 +882,7 @@ test('cancels overlap movement and replaces only the overlapped note without shi
     unrelatedBefore,
   );
 
-  await page.getByRole('button', { name: 'Undo', exact: true }).click();
+  await page.getByRole('button', { name: '元に戻す', exact: true }).click();
   await expect(page.locator('.piano-note')).toHaveCount(3);
   expect(await readNoteStates(page)).toEqual(original);
 });
@@ -943,7 +943,7 @@ test('keeps editing assignments behind dialogs and text inputs', async ({
   ).toHaveCount(0);
   await expect(page.locator('.context-menu')).toHaveCount(0);
   await expect(page.locator('.piano-note')).toHaveCount(0);
-  await page.getByRole('button', { name: 'Undo', exact: true }).click();
+  await page.getByRole('button', { name: '元に戻す', exact: true }).click();
   await expect(
     page.getByRole('button', { name: 'Track 2', exact: true }),
   ).toHaveCount(0);
@@ -982,7 +982,7 @@ test('suspends playback follow while moving a note and resumes after one undo', 
   if (original === null)
     throw new Error('移動するノートの位置を取得できません。');
   await expect(
-    page.getByRole('button', { name: '追従: ON', exact: true }),
+    page.getByRole('button', { name: '追従', exact: true }),
   ).toBeVisible();
 
   await page.getByRole('button', { name: '再生', exact: true }).click();
@@ -993,19 +993,19 @@ test('suspends playback follow while moving a note and resumes after one undo', 
   await page.mouse.down();
   await page.mouse.move(start.x + 40, start.y, { steps: 4 });
   const suspended = page.getByRole('button', {
-    name: '追従: 一時停止',
+    name: '追従を再開',
     exact: true,
   });
   await expect(suspended).toHaveAttribute('data-follow-state', 'suspended');
   await page.mouse.up();
   await expect(
-    page.getByRole('button', { name: '追従: ON', exact: true }),
+    page.getByRole('button', { name: '追従', exact: true }),
   ).toBeVisible();
 
   const moved = await note.boundingBox();
   if (moved === null) throw new Error('移動後のノートの位置を取得できません。');
   expect(moved.x).not.toBeCloseTo(original.x, 0);
-  await page.getByRole('button', { name: 'Undo', exact: true }).click();
+  await page.getByRole('button', { name: '元に戻す', exact: true }).click();
   const undone = await note.boundingBox();
   if (undone === null)
     throw new Error('Undo 後のノートの位置を取得できません。');

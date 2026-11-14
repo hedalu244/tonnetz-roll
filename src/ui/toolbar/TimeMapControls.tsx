@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import type { JSX } from 'react';
 import type { AppSnapshot, EditorIntent } from '../../application/interaction';
 import { formatBpm, SCALE_OPTIONS, scaleName } from '../../application/scene';
 
@@ -21,7 +22,7 @@ export function TimeMapControls({
   snapshot,
   meterDenominators,
   onIntent,
-}: TimeMapControlsProps) {
+}: TimeMapControlsProps): JSX.Element {
   const tempoInput = useRef<HTMLInputElement>(null);
   const meterNumeratorInput = useRef<HTMLInputElement>(null);
   const [tempoDraft, setTempoDraft] = useState(() =>
@@ -207,37 +208,6 @@ export function TimeMapControls({
           変化点を削除
         </button>
       </div>
-      <button
-        type="button"
-        aria-pressed={snapshot.editor.session.headAfterInsert === 'drag-end'}
-        title="ノートを入力した後の編集ヘッドの位置"
-        onClick={() =>
-          onIntent({
-            type: 'set-head-after-insert',
-            value:
-              snapshot.editor.session.headAfterInsert === 'drag-start'
-                ? 'drag-end'
-                : 'drag-start',
-          })
-        }
-      >
-        入力後の編集ヘッド:{' '}
-        {snapshot.editor.session.headAfterInsert === 'drag-start'
-          ? '始点に残す'
-          : '終点に移動'}
-      </button>
-      <button
-        type="button"
-        aria-pressed={snapshot.editor.session.snapEnabled}
-        onClick={() =>
-          onIntent({
-            type: 'set-snap-enabled',
-            value: !snapshot.editor.session.snapEnabled,
-          })
-        }
-      >
-        スナップ: {snapshot.editor.session.snapEnabled ? 'ON' : 'OFF'}
-      </button>
     </>
   );
 }

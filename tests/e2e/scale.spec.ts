@@ -19,12 +19,12 @@ test('edits the key signature from the toolbar and supports undo and redo', asyn
     'G',
   );
 
-  await page.getByRole('button', { name: 'Undo' }).click();
+  await page.getByRole('button', { name: '元に戻す' }).click();
   await expect(keyboardKey(page, 65)).toHaveAttribute('data-in-scale', 'true');
   await expect(keyboardKey(page, 66)).toHaveAttribute('data-in-scale', 'false');
   await expect(page.locator('[data-kind="scale"]')).toHaveCount(0);
 
-  await page.getByRole('button', { name: 'Redo' }).click();
+  await page.getByRole('button', { name: 'やり直す' }).click();
   await expect(page.locator('[data-kind="scale"][data-tick="0"]')).toHaveText(
     'G',
   );
@@ -115,7 +115,7 @@ test('deletes a tick-zero key point and undo restores it', async ({ page }) => {
   ).toHaveText('Cメジャー');
   await expect(deletePoint).toBeDisabled();
 
-  await page.getByRole('button', { name: 'Undo' }).click();
+  await page.getByRole('button', { name: '元に戻す' }).click();
   await expect(page.locator('[data-kind="scale"][data-tick="0"]')).toHaveText(
     'G',
   );
@@ -136,7 +136,7 @@ test('adds a key point at the head and edits that event without moving it', asyn
   await expect(
     page.getByRole('button', { name: '調の変化点を追加' }),
   ).toBeDisabled();
-  await expect(page.getByRole('button', { name: 'Undo' })).toBeEnabled();
+  await expect(page.getByRole('button', { name: '元に戻す' })).toBeEnabled();
   await expect.poll(() => page.title()).toContain('*');
 
   await page.getByRole('button', { name: '曲の先頭へ' }).click();
@@ -172,10 +172,10 @@ test('blurring an unchanged meter value does not create an edit', async ({
 }) => {
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.goto('/');
-  const undo = page.getByRole('button', { name: 'Undo' });
+  const undo = page.getByRole('button', { name: '元に戻す' });
   const numerator = page.getByRole('spinbutton', { name: '拍子の分子' });
   await numerator.fill('4');
-  await page.getByRole('heading', { name: 'Tonnetz Roll' }).click();
+  await numerator.press('Tab');
   await expect(undo).toBeDisabled();
   await expect.poll(() => page.title()).not.toContain('*');
 });
@@ -189,7 +189,7 @@ test('edits the prior tempo and key from a mid-song head, deletes them, and adds
 
   const tempo = page.getByRole('spinbutton', { name: 'テンポ' });
   await tempo.fill('90');
-  await page.getByRole('heading', { name: 'Tonnetz Roll' }).click();
+  await tempo.press('Tab');
   await expect(page.locator('[data-kind="tempo"][data-tick="0"]')).toHaveText(
     '♩90',
   );

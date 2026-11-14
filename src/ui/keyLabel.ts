@@ -1,4 +1,9 @@
-import type { ModifierKey } from '../application/config';
+import type {
+  KeyChord,
+  Keymap,
+  ModifierKey,
+  ShortcutCommand,
+} from '../application/config';
 
 export const MODIFIER_LABELS: Readonly<Record<ModifierKey, string>> = {
   ctrl: 'Ctrl',
@@ -31,4 +36,25 @@ export function keyComboLabel(
   const keys = typeof key === 'string' ? [key] : (key ?? []);
   labels.push(...[...keys].sort().map(displayBindingKey));
   return labels.join('+');
+}
+
+export function keyLabel(chord: KeyChord): string {
+  return keyComboLabel(chord, chord.key);
+}
+
+export function shortcutLabel(
+  keymap: Keymap,
+  command: ShortcutCommand,
+): string | undefined {
+  const chord = keymap[command][0];
+  return chord === undefined ? undefined : keyLabel(chord);
+}
+
+export function shortcutTitle(
+  label: string,
+  keymap: Keymap,
+  command: ShortcutCommand,
+): string {
+  const shortcut = shortcutLabel(keymap, command);
+  return shortcut === undefined ? label : `${label} (${shortcut})`;
 }

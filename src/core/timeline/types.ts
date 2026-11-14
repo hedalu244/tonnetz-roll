@@ -49,6 +49,5 @@ export type GridMap = Readonly<{
   cell: number;
   kind: GridKind;
   swing: number;
-  roundsToTicks: boolean;
   segments: readonly GridSegment[];
 }>;

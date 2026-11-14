@@ -3,6 +3,7 @@ import type { Locator } from '@playwright/test';
 import { createDefaultAppConfig } from '../../src/composition/defaults';
 import type { MousePreferences } from '../../src/application/config';
 import { openOperationSettings } from './operation-settings';
+import { openAppearanceDialog } from './toolbar';
 import { installSavedSettings } from './saved-settings';
 
 const defaults = createDefaultAppConfig();
@@ -11,10 +12,11 @@ test('opens four pages, applies click length, and returns focus on close', async
   page,
 }) => {
   await page.goto('/');
-  const opener = page.getByTestId('operation-settings-open');
+  const opener = page.getByText('設定', { exact: true });
   await expect(page.locator('.editing-selection-diagram')).toHaveCount(0);
   await expect(page.locator('.key-binding-list')).toHaveCount(0);
   await opener.click();
+  await page.getByTestId('operation-settings-open').click();
   const dialog = page.getByRole('dialog', { name: '操作設定' });
   const tabs = dialog.getByRole('tablist', { name: '操作設定のページ' });
   const bindingsTab = tabs.getByRole('tab', { name: 'キー割当' });
@@ -28,9 +30,7 @@ test('opens four pages, applies click length, and returns focus on close', async
     '編集動作',
     '視点操作',
   ]);
-  await expect(
-    page.getByRole('button', { name: '操作設定', exact: true }),
-  ).toHaveCount(1);
+  await expect(page.getByTestId('operation-settings-open')).toHaveCount(1);
   await expect(bindingsTab).toHaveAttribute('aria-selected', 'true');
   await expect(
     dialog.getByRole('tabpanel', { name: 'キー割当' }),
@@ -133,6 +133,7 @@ test('opens four pages, applies click length, and returns focus on close', async
   await expect(page.locator('.key-binding-list')).toHaveCount(0);
   await expect(opener).toBeFocused();
   await opener.click();
+  await page.getByTestId('operation-settings-open').click();
   await expect(editingTab).toHaveAttribute('aria-selected', 'true');
   await dialog.getByRole('button', { name: '閉じる' }).click();
   await expect(opener).toBeFocused();
@@ -167,6 +168,7 @@ test('opens four pages, applies click length, and returns focus on close', async
 
   await page.reload();
   await opener.click();
+  await page.getByTestId('operation-settings-open').click();
   const reloadedDialog = page.getByRole('dialog', { name: '操作設定' });
   await expect(
     reloadedDialog.getByRole('tab', { name: 'キー割当' }),
@@ -415,6 +417,7 @@ test('does not open during a pointer gesture', async ({ page }) => {
   if (roll === null || row === null)
     throw new Error('ノート入力の位置を取得できません。');
   const opener = page.getByTestId('operation-settings-open');
+  await page.getByText('設定', { exact: true }).click();
   await page.mouse.move(roll.x + 80, row.y + row.height / 2);
   await page.mouse.down();
   await expect(page.locator('.piano-preview')).toBeVisible();
@@ -988,11 +991,7 @@ test('restores all operation settings only after confirmation', async ({
     keymap: customKeymap,
   });
   await page.goto('/');
-  await page.getByRole('button', { name: '配色' }).click();
-  const appearanceDialog = page.getByRole('dialog', {
-    name: '配色',
-    exact: true,
-  });
+  const appearanceDialog = await openAppearanceDialog(page);
   await appearanceDialog.getByLabel('音の配色').selectOption('pitch-class');
   await appearanceDialog.getByRole('button', { name: '閉じる' }).click();
   const dialog = await openOperationSettings(page, '編集動作');

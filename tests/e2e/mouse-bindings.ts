@@ -1,12 +1,12 @@
 import { expect, type Locator, type Page } from '@playwright/test';
+import { openAppearanceDialog } from './toolbar';
 
 export const SURFACE_TABLE = 'ピアノロール・鍵盤・トネッツ図の開始割当';
 
 export async function selectLightTheme(
   page: import('@playwright/test').Page,
 ): Promise<void> {
-  await page.getByRole('button', { name: '配色' }).click();
-  const appearance = page.getByRole('dialog', { name: '配色', exact: true });
+  const appearance = await openAppearanceDialog(page);
   await appearance.getByLabel('テーマ', { exact: true }).selectOption('light');
   await expect
     .poll(() =>

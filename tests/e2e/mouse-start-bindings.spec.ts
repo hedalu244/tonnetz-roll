@@ -598,7 +598,7 @@ test('adds Alt-right-drag time pan and uses it after reload', async ({
   page,
 }) => {
   await page.goto('/');
-  const opener = page.getByTestId('operation-settings-open');
+  const opener = page.getByText('設定', { exact: true });
   const dialog = await openOperationSettings(page, 'マウス割当');
   const mousePanel = dialog.getByRole('tabpanel', { name: 'マウス割当' });
   const add = mousePanel.getByRole('button', {

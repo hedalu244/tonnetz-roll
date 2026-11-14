@@ -291,6 +291,10 @@ test('keeps the default Space shortcut on keydown when no mouse binding uses it'
 }) => {
   await page.goto('/');
   await createRollNote(page, 60);
+  const loopButton = page.getByRole('button', { name: 'ループ', exact: true });
+  await loopButton.click();
+  await expect(loopButton).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('img', { name: 'Tonnetz Roll エディタ' }).focus();
   const playButton = page.getByRole('button', { name: '再生', exact: true });
   const stopButton = page.getByRole('button', { name: '停止', exact: true });
   await page.keyboard.down('Space');

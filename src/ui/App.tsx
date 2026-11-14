@@ -33,10 +33,17 @@ import { themeToCssVariables } from './theme';
 import { OperationSettingsDialog } from './OperationSettingsDialog';
 import { FileMenu } from './toolbar/FileMenu';
 import { LayoutMenu } from './toolbar/LayoutMenu';
-import { MidiInputControl } from './toolbar/MidiInputControl';
+import { DeviceMenu } from './toolbar/DeviceMenu';
+import { SettingsMenu } from './toolbar/SettingsMenu';
+import { EditControls } from './toolbar/EditControls';
 import { TransportControls } from './toolbar/TransportControls';
+import {
+  EditHeadStatus,
+  HeadAfterInsertControl,
+} from './toolbar/HeadAfterInsertControl';
+import { GridControls } from './toolbar/GridControls';
+import { ZoomControls } from './toolbar/ZoomControls';
 import { TimeMapControls } from './toolbar/TimeMapControls';
-import { ViewControls } from './toolbar/ViewControls';
 import { Notices } from './Notices';
 import { ConfirmationDialogs } from './ConfirmationDialogs';
 import { useFileDrop } from './useFileDrop';
@@ -164,36 +171,49 @@ export function App({ controller, settings }: AppProps) {
       onDrop={onDrop}
     >
       <header className="toolbar">
-        <h1>Tonnetz Roll</h1>
-        <div className="toolbar-controls">
-          <button type="button" onClick={() => setAppearanceDialogOpen(true)}>
-            配色
-          </button>
-          <button
-            type="button"
-            data-testid="operation-settings-open"
-            onClick={() => {
-              if (!snapshot.gestureActive) setOperationSettingsOpen(true);
-            }}
-          >
-            操作設定
-          </button>
+        <h1 className="visually-hidden">Tonnetz Roll</h1>
+        <div className="toolbar-group" role="group" aria-label="メニュー">
+          <FileMenu snapshot={snapshot} onIntent={onIntent} />
+          <DeviceMenu snapshot={snapshot} onIntent={onIntent} />
           <LayoutMenu
             snapshot={snapshot}
             defaultLayout={settings.defaultLayout}
             onIntent={onIntent}
           />
-          <FileMenu snapshot={snapshot} onIntent={onIntent} />
-          <MidiInputControl snapshot={snapshot} onIntent={onIntent} />
+          <SettingsMenu
+            gestureActive={snapshot.gestureActive}
+            onAppearanceOpen={() => setAppearanceDialogOpen(true)}
+            onOperationSettingsOpen={() => setOperationSettingsOpen(true)}
+          />
+        </div>
+        <div className="toolbar-group" role="group" aria-label="編集">
+          <EditControls snapshot={snapshot} onIntent={onIntent} />
+        </div>
+        <div className="toolbar-group" role="group" aria-label="再生">
           <TransportControls snapshot={snapshot} onIntent={onIntent} />
+        </div>
+        <div className="toolbar-group" role="group" aria-label="入力">
+          <div className="toolbar-cluster">
+            <EditHeadStatus snapshot={snapshot} />
+            <HeadAfterInsertControl snapshot={snapshot} onIntent={onIntent} />
+          </div>
+          <GridControls snapshot={snapshot} onIntent={onIntent} />
+        </div>
+        <div className="toolbar-group" role="group" aria-label="ズーム">
+          <ZoomControls
+            snapshot={snapshot}
+            zoomButtonFactor={settings.viewConfig.zoomButtonFactor}
+            onIntent={onIntent}
+          />
+        </div>
+        <div
+          className="toolbar-group"
+          role="group"
+          aria-label="テンポ・拍子・調"
+        >
           <TimeMapControls
             snapshot={snapshot}
             meterDenominators={settings.meterDenominators}
-            onIntent={onIntent}
-          />
-          <ViewControls
-            snapshot={snapshot}
-            zoomButtonFactor={settings.viewConfig.zoomButtonFactor}
             onIntent={onIntent}
           />
         </div>

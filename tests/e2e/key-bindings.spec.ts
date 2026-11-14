@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { openAppearanceDialog } from './toolbar';
 import { expectWarningColor } from './warning-color';
 import { openOperationSettings } from './operation-settings';
 import { installSavedSettings } from './saved-settings';
@@ -245,8 +246,9 @@ test('input modal blocks background pointer actions and returns focus to the too
   page,
 }) => {
   await page.goto('/');
-  const toolbarButton = page.getByTestId('operation-settings-open');
-  await toolbarButton.click();
+  const settingsMenu = page.getByText('設定', { exact: true });
+  await settingsMenu.click();
+  await page.getByTestId('operation-settings-open').click();
   const dialog = page.getByRole('dialog', { name: '操作設定' });
   const parentClose = dialog.getByRole('button', { name: '閉じる' }).last();
   await dialog
@@ -267,7 +269,7 @@ test('input modal blocks background pointer actions and returns focus to the too
   await expect(dialog).toBeVisible();
   await input.getByRole('button', { name: 'キャンセル' }).click();
   await dialog.getByRole('button', { name: '閉じる' }).last().click();
-  await expect(toolbarButton).toBeFocused();
+  await expect(settingsMenu).toBeFocused();
 });
 
 test('input cancellation leaves active playback running', async ({ page }) => {
@@ -321,7 +323,7 @@ test('adds, replaces, and removes a key binding', async ({ page }) => {
     .getByRole('button', { name: '追加' })
     .click();
   await expect(row.locator('kbd').last()).toHaveText('Z');
-  const snap = page.getByRole('button', { name: /^スナップ:/ });
+  const snap = page.getByRole('button', { name: 'スナップ', exact: true });
   const wasOn = (await snap.getAttribute('aria-pressed')) === 'true';
   const editor = page.getByRole('img', { name: 'Tonnetz Roll エディタ' });
   await editor.focus();
@@ -373,7 +375,7 @@ test('captures and runs a shifted symbol binding', async ({ page }) => {
   await dialog.getByRole('button', { name: '閉じる' }).last().click();
 
   const editor = page.getByRole('img', { name: 'Tonnetz Roll エディタ' });
-  const snap = page.getByRole('button', { name: /^スナップ:/ });
+  const snap = page.getByRole('button', { name: 'スナップ', exact: true });
   const before = await snap.getAttribute('aria-pressed');
   await editor.focus();
   await page.evaluate(() => {
@@ -399,8 +401,7 @@ test('Escape closes local dialogs after the cancel shortcut is unassigned', asyn
   await page.keyboard.press('Escape');
   await expect(keymap).not.toBeVisible();
 
-  await page.getByRole('button', { name: '配色' }).click();
-  const appearance = page.getByRole('dialog', { name: '配色', exact: true });
+  const appearance = await openAppearanceDialog(page);
   await appearance.getByLabel('テーマ', { exact: true }).selectOption('custom');
   await appearance
     .getByRole('button', { name: '背景 の色を選ぶ', exact: true })
@@ -446,18 +447,18 @@ test('uses editor focus for assigned Tab and preserves native Tab elsewhere', as
     },
   });
   await page.goto('/');
-  const snap = page.getByRole('button', { name: /^スナップ:/ });
-  await expect(snap).toContainText('ON');
+  const snap = page.getByRole('button', { name: 'スナップ', exact: true });
+  await expect(snap).toHaveAttribute('aria-pressed', 'true');
 
   await page.keyboard.press('Tab');
   await expect(page.locator(':focus')).not.toHaveClass(/editor-svg/);
-  await expect(snap).toContainText('ON');
+  await expect(snap).toHaveAttribute('aria-pressed', 'true');
 
   const editor = page.getByRole('img', { name: 'Tonnetz Roll エディタ' });
   await editor.click({ position: { x: 20, y: 20 } });
   await expect(editor).toBeFocused();
   await page.keyboard.press('Tab');
-  await expect(snap).toContainText('OFF');
+  await expect(snap).toHaveAttribute('aria-pressed', 'false');
   await expect(editor).toBeFocused();
 });
 
@@ -472,10 +473,10 @@ test('ignores shortcut input in fields and suppresses repeat without repeating a
     },
   });
   await page.goto('/');
-  const snap = page.getByRole('button', { name: /^スナップ:/ });
+  const snap = page.getByRole('button', { name: 'スナップ', exact: true });
   await page.getByRole('spinbutton', { name: 'テンポ' }).focus();
   await page.keyboard.press('x');
-  await expect(snap).toContainText('ON');
+  await expect(snap).toHaveAttribute('aria-pressed', 'true');
 
   const editor = page.getByRole('img', { name: 'Tonnetz Roll エディタ' });
   await editor.focus();
@@ -491,7 +492,7 @@ test('ignores shortcut input in fields and suppresses repeat without repeating a
     return event.defaultPrevented;
   });
   expect(repeatWasPrevented).toBe(true);
-  await expect(snap).toContainText('ON');
+  await expect(snap).toHaveAttribute('aria-pressed', 'true');
 });
 
 test('keeps button activation native when Enter and Space are shortcuts', async ({
@@ -511,24 +512,24 @@ test('keeps button activation native when Enter and Space are shortcuts', async 
     },
   });
   await page.goto('/');
-  const snap = page.getByRole('button', { name: /^スナップ:/ });
+  const snap = page.getByRole('button', { name: 'スナップ', exact: true });
   const loop = page.getByRole('button', { name: 'ループ' });
   await loop.focus();
   await page.keyboard.press('Enter');
   await expect(loop).toHaveAttribute('aria-pressed', 'true');
-  await expect(snap).toContainText('ON');
+  await expect(snap).toHaveAttribute('aria-pressed', 'true');
   await page.keyboard.press('Space');
   await expect(loop).toHaveAttribute('aria-pressed', 'false');
-  await expect(snap).toContainText('ON');
+  await expect(snap).toHaveAttribute('aria-pressed', 'true');
 
   const editor = page.getByRole('img', { name: 'Tonnetz Roll エディタ' });
   await editor.focus();
   await expect(editor).toBeFocused();
   await page.keyboard.press('Enter');
-  await expect(snap).toContainText('OFF');
+  await expect(snap).toHaveAttribute('aria-pressed', 'false');
   await expect(loop).toHaveAttribute('aria-pressed', 'false');
   await page.keyboard.press('Space');
-  await expect(snap).toContainText('ON');
+  await expect(snap).toHaveAttribute('aria-pressed', 'true');
 });
 
 test('ignores composing and AltGraph events and accepts repeatable shortcut repeats', async ({
@@ -565,13 +566,13 @@ test('ignores composing and AltGraph events and accepts repeatable shortcut repe
       document.activeElement?.dispatchEvent(event);
       return event.defaultPrevented;
     }, kind);
-  const snap = page.getByRole('button', { name: /^スナップ:/ });
+  const snap = page.getByRole('button', { name: 'スナップ', exact: true });
   expect(await dispatchBlockedEvent('composing')).toBe(false);
-  await expect(snap).toContainText('ON');
+  await expect(snap).toHaveAttribute('aria-pressed', 'true');
   expect(await dispatchBlockedEvent('altGraph')).toBe(false);
-  await expect(snap).toContainText('ON');
+  await expect(snap).toHaveAttribute('aria-pressed', 'true');
   expect(await dispatchBlockedEvent('handled')).toBe(true);
-  await expect(snap).toContainText('ON');
+  await expect(snap).toHaveAttribute('aria-pressed', 'true');
 
   const head = page.locator('.head-status output');
   const before = await head.textContent();
@@ -604,8 +605,7 @@ test('restores one command and all key bindings without overwriting unrelated bi
     },
   });
   await page.goto('/');
-  await page.getByRole('button', { name: '配色' }).click();
-  const appearance = page.getByRole('dialog', { name: '配色', exact: true });
+  const appearance = await openAppearanceDialog(page);
   await appearance.getByLabel('音の配色').selectOption('pitch-class');
   await appearance.getByRole('button', { name: '閉じる' }).click();
   await page.getByTitle('ノートを入力した後の編集ヘッドの位置').click();

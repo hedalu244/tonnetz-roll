@@ -1,0 +1,27 @@
+import type { JSX } from 'react';
+import { Menu, MenuItem } from '../Menu';
+
+type SettingsMenuProps = Readonly<{
+  gestureActive: boolean;
+  onAppearanceOpen: () => void;
+  onOperationSettingsOpen: () => void;
+}>;
+
+export function SettingsMenu({
+  gestureActive,
+  onAppearanceOpen,
+  onOperationSettingsOpen,
+}: SettingsMenuProps): JSX.Element {
+  return (
+    <Menu label="設定">
+      <MenuItem label="配色" onSelect={onAppearanceOpen} />
+      <MenuItem
+        label="操作設定"
+        testId="operation-settings-open"
+        onSelect={() => {
+          if (!gestureActive) onOperationSettingsOpen();
+        }}
+      />
+    </Menu>
+  );
+}

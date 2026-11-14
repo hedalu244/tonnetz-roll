@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { colorHueDifference } from './color-hue';
+import { openAppearanceDialog, toggleViewMenuItem } from './toolbar';
 import { smfBytes, smfEvent, smfTrack } from '../fixtures/smf';
 
 function reviewMidi(): Uint8Array {
@@ -41,8 +42,7 @@ async function openReviewMidi(page: Page): Promise<void> {
 }
 
 async function openRawAppearance(page: import('@playwright/test').Page) {
-  await page.getByRole('button', { name: '配色' }).click();
-  return page.getByRole('dialog', { name: '配色', exact: true });
+  return openAppearanceDialog(page);
 }
 
 async function openAppearance(page: import('@playwright/test').Page) {
@@ -385,8 +385,7 @@ test('note opacity applies once to ordinary notes, previews, and velocity stems'
     throw new Error('ノート入力の位置を取得できません。');
   await page.mouse.click(roll.x + 60, row.y + row.height / 2);
   await expect(page.locator('.piano-note')).toHaveCount(1);
-  const velocityToggle = page.getByRole('button', { name: 'ベロシティ' });
-  await velocityToggle.click();
+  await toggleViewMenuItem(page, 'ベロシティレーン');
   const dialog = await openAppearance(page);
   const notes = target(dialog, 'ノート');
   await notes.getByText('ノートの詳細設定', { exact: true }).click();
@@ -525,7 +524,7 @@ test('base and sound intensity sliders are immediate, independent, persistent, a
     )
     .toContain('"baseIntensity":0.73');
   await expect(
-    page.getByRole('button', { name: 'Undo', exact: true }),
+    page.getByRole('button', { name: '元に戻す', exact: true }),
   ).toBeDisabled();
 
   const notes = target(dialog, 'ノート');
@@ -850,7 +849,7 @@ test('pitch preset drafts cancel without changing colors and reset on each open'
   ).toBe(before);
   await expect(dialog.getByLabel('音の配色')).toHaveValue('scale');
   await expect(
-    page.getByRole('button', { name: 'Undo', exact: true }),
+    page.getByRole('button', { name: '元に戻す', exact: true }),
   ).toBeDisabled();
 
   const reopened = await openPitchPresetDialog(dialog);
@@ -902,7 +901,7 @@ test('pitch preset Escape closes picker, preset dialog, and parent in order', as
     await page.evaluate(() => localStorage.getItem('tonnetz-roll.settings')),
   ).toBe(before);
   await expect(
-    page.getByRole('button', { name: 'Undo', exact: true }),
+    page.getByRole('button', { name: '元に戻す', exact: true }),
   ).toBeDisabled();
 });
 
@@ -1168,7 +1167,7 @@ test('note selection mix ratio changes selected note bodies without changing glo
     )
     .toContain('"selectionMixRatio":1');
   await expect(
-    page.getByRole('button', { name: 'Undo', exact: true }),
+    page.getByRole('button', { name: '元に戻す', exact: true }),
   ).toBeDisabled();
   await dialog.getByRole('button', { name: '閉じる' }).click();
 
@@ -1187,7 +1186,7 @@ test('note selection mix ratio changes selected note bodies without changing glo
     'light',
   );
   await expect(
-    page.getByRole('button', { name: 'Undo', exact: true }),
+    page.getByRole('button', { name: '元に戻す', exact: true }),
   ).toBeDisabled();
 });
 
@@ -1423,8 +1422,7 @@ test('theme custom mode opens theme colors without changing the sound profile', 
   page,
 }) => {
   await page.goto('/');
-  await page.getByRole('button', { name: '配色' }).click();
-  const dialog = page.getByRole('dialog', { name: '配色', exact: true });
+  const dialog = await openAppearanceDialog(page);
   const profile = dialog.getByLabel('音の配色');
   const theme = dialog.getByLabel('テーマ', { exact: true });
   await expect(profile).toHaveValue('scale');
@@ -1445,8 +1443,7 @@ test('theme custom mode opens theme colors without changing the sound profile', 
   await expect(profile).toHaveValue('scale');
   await dialog.getByRole('button', { name: '閉じる' }).click();
   await page.reload();
-  await page.getByRole('button', { name: '配色' }).click();
-  const restored = page.getByRole('dialog', { name: '配色', exact: true });
+  const restored = await openAppearanceDialog(page);
   await expect(restored.getByLabel('テーマ', { exact: true })).toHaveValue(
     'custom',
   );
@@ -1474,8 +1471,7 @@ test('does not start playback when Space is pressed inside the appearance dialog
   const dialog = await openAppearance(page);
   await dialog.getByLabel('音の配色').focus();
   await page.keyboard.press('Space');
-  await expect(page.getByRole('button', { name: '再生' })).toHaveAttribute(
-    'aria-pressed',
-    'false',
-  );
+  const play = page.getByRole('button', { name: '再生' });
+  await expect(play).toBeVisible();
+  await expect(play).not.toHaveAttribute('aria-pressed');
 });

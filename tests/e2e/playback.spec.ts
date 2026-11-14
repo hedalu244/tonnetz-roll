@@ -312,11 +312,9 @@ test('turns the loop on with the button when no range is set', async ({
   await expect(loopButton).toHaveAttribute('aria-pressed', 'true');
   await expect(loop).toHaveCount(0);
 
-  await page.getByRole('button', { name: '追従: ON' }).click();
-  await expect(page.getByRole('button', { name: '追従: OFF' })).toHaveAttribute(
-    'aria-pressed',
-    'false',
-  );
+  const follow = page.getByRole('button', { name: '追従', exact: true });
+  await follow.click();
+  await expect(follow).toHaveAttribute('aria-pressed', 'false');
   const playButton = page.getByRole('button', { name: '再生' });
   const stopButton = page.getByRole('button', { name: '停止' });
   await playButton.click();
@@ -345,7 +343,7 @@ test('extends an unranged whole-song loop when a note is added after its old end
   await loopButton.click();
   await expect(loopButton).toHaveAttribute('aria-pressed', 'true');
   await expect(loop).toHaveCount(0);
-  await page.getByRole('button', { name: '追従: ON' }).click();
+  await page.getByRole('button', { name: '追従', exact: true }).click();
 
   const playButton = page.getByRole('button', { name: '再生' });
   const stopButton = page.getByRole('button', { name: '停止' });
@@ -415,7 +413,7 @@ test('plays notes with a moving playhead, stops by Space, and stops at the natur
   const playButton = page.getByRole('button', { name: '再生' });
   await playButton.click();
   await expect(page.getByRole('button', { name: '停止' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Undo' })).toBeEnabled();
+  await expect(page.getByRole('button', { name: '元に戻す' })).toBeEnabled();
   const playHead = page.locator('.play-head-line');
   await expect(playHead).toHaveCount(1);
   const initialPlayHeadX = await playHead.getAttribute('x1');
@@ -527,7 +525,7 @@ test('pauses playback follow during pan and resumes it from the toolbar', async 
   await page.mouse.move(start.x, start.y);
   await page.mouse.down({ button: 'middle' });
   await page.mouse.move(start.x - 450, start.y, { steps: 6 });
-  const suspended = page.getByRole('button', { name: '追従: 一時停止' });
+  const suspended = page.getByRole('button', { name: '追従を再開' });
   await expect(suspended).toHaveAttribute('data-follow-state', 'suspended');
   await page.mouse.up({ button: 'middle' });
 
@@ -541,7 +539,7 @@ test('pauses playback follow during pan and resumes it from the toolbar', async 
   );
 
   await suspended.click();
-  const followOn = page.getByRole('button', { name: '追従: ON' });
+  const followOn = page.getByRole('button', { name: '追従', exact: true });
   await expect(followOn).toHaveAttribute('data-follow-state', 'on');
   await expect(followOn).toHaveAttribute('aria-pressed', 'true');
   await expect
@@ -577,7 +575,7 @@ test('edits with the keyboard during playback and undoes without stopping', asyn
 
   await expect(page.locator('.piano-note')).toHaveCount(2);
   await expect(stopButton).toBeVisible();
-  const undo = page.getByRole('button', { name: 'Undo', exact: true });
+  const undo = page.getByRole('button', { name: '元に戻す', exact: true });
   await expect(undo).toBeEnabled();
   await undo.click();
   await expect(page.locator('.piano-note')).toHaveCount(1);
@@ -734,9 +732,14 @@ test('shows preview glow, keeps audition separate, and seeks to active notes', a
 
   await page.mouse.click(roll.x + 60, ruler.y + ruler.height / 2);
   await expect(page.locator('.head-status output')).toHaveText('1.1.480');
+  const loopButton = page.getByRole('button', { name: 'ループ', exact: true });
+  await loopButton.click();
+  await expect(loopButton).toHaveAttribute('aria-pressed', 'true');
   await page.getByRole('button', { name: '再生' }).click();
-  await expect(page.getByRole('button', { name: '停止' })).toBeVisible();
+  const stopButton = page.getByRole('button', { name: '停止' });
+  await expect(stopButton).toBeVisible();
   await expect(page.locator('.piano-note--active[data-midi="60"]')).toHaveCount(
     1,
   );
+  await stopButton.click();
 });

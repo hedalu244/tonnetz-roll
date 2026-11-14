@@ -1,85 +1,37 @@
 import type { AppSnapshot, EditorIntent } from '../../application/interaction';
+import type { JSX } from 'react';
+import { Icon } from '../Icon';
+import { shortcutTitle } from '../keyLabel';
 import { SNAP_VALUE_OPTIONS } from '../snapValueOptions';
 
-type ViewControlsProps = Readonly<{
-  snapshot: AppSnapshot;
-  zoomButtonFactor: number;
-  onIntent: (intent: EditorIntent) => void;
-}>;
-
-export function ViewControls({
+export function GridControls({
   snapshot,
-  zoomButtonFactor,
   onIntent,
-}: ViewControlsProps) {
+}: Readonly<{
+  snapshot: AppSnapshot;
+  onIntent: (intent: EditorIntent) => void;
+}>): JSX.Element {
   return (
     <>
-      <button
-        type="button"
-        aria-label="時間を縮小"
-        onClick={() =>
-          onIntent({
-            type: 'zoom-time',
-            factor: 1 / zoomButtonFactor,
-            anchorX: snapshot.scene.editHead.x,
-          })
-        }
-      >
-        −
-      </button>
-      <button
-        type="button"
-        aria-label="時間を拡大"
-        onClick={() =>
-          onIntent({
-            type: 'zoom-time',
-            factor: zoomButtonFactor,
-            anchorX: snapshot.scene.editHead.x,
-          })
-        }
-      >
-        ＋
-      </button>
-      <button
-        type="button"
-        aria-label="音高を縮小"
-        onClick={() =>
-          onIntent({
-            type: 'zoom-pitch',
-            factor: 1 / zoomButtonFactor,
-            anchorY:
-              snapshot.scene.geometry.layout.roll.y +
-              snapshot.scene.geometry.layout.roll.height / 2,
-          })
-        }
-      >
-        ↓
-      </button>
-      <button
-        type="button"
-        aria-label="音高を拡大"
-        onClick={() =>
-          onIntent({
-            type: 'zoom-pitch',
-            factor: zoomButtonFactor,
-            anchorY:
-              snapshot.scene.geometry.layout.roll.y +
-              snapshot.scene.geometry.layout.roll.height / 2,
-          })
-        }
-      >
-        ↑
-      </button>
-      <button
-        type="button"
-        onClick={() => onIntent({ type: 'shortcut', command: 'fit-song' })}
-      >
-        全体表示
-      </button>
-      <label className="snap-control">
-        スナップ間隔
+      <div className="toolbar-cluster">
+        <button
+          type="button"
+          className="icon-button"
+          aria-label="スナップ"
+          title={shortcutTitle('スナップ', snapshot.keymap, 'toggle-snap')}
+          aria-pressed={snapshot.editor.session.snapEnabled}
+          onClick={() =>
+            onIntent({
+              type: 'set-snap-enabled',
+              value: !snapshot.editor.session.snapEnabled,
+            })
+          }
+        >
+          <Icon name="magnet" />
+        </button>
         <select
           aria-label="スナップ間隔"
+          title="スナップ間隔"
           value={snapshot.editor.session.grid.noteQuarters}
           onChange={(event) => {
             onIntent({
@@ -98,11 +50,9 @@ export function ViewControls({
             </option>
           ))}
         </select>
-      </label>
-      <label className="grid-kind-control">
-        グリッドの種類
         <select
           aria-label="グリッドの種類"
+          title="グリッドの種類"
           value={snapshot.editor.session.grid.kind}
           onChange={(event) => {
             const kind = event.currentTarget.value;
@@ -128,10 +78,9 @@ export function ViewControls({
           <option value="dotted">付点</option>
           <option value="swing">スウィング</option>
         </select>
-      </label>
+      </div>
       {snapshot.editor.session.grid.kind === 'swing' && (
-        <label className="swing-control">
-          スウィング
+        <div className="toolbar-cluster swing-control">
           <input
             aria-label="スウィング"
             type="range"
@@ -152,17 +101,11 @@ export function ViewControls({
               event.currentTarget.blur();
             }}
           />
-        </label>
+          <output>
+            {Math.round(snapshot.editor.session.grid.swing * 100)}%
+          </output>
+        </div>
       )}
-      {snapshot.gridRounded && (
-        <span className="snap-rounding-notice" aria-live="polite">
-          最大 0.5 tick の誤差あり
-        </span>
-      )}
-      <div className="head-status">
-        編集ヘッド{' '}
-        <output aria-live="polite">{snapshot.scene.editHead.label}</output>
-      </div>
     </>
   );
 }

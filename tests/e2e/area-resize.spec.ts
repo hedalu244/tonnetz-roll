@@ -3,6 +3,7 @@ import type { Locator, Page } from '@playwright/test';
 import { centerY } from './layout-geometry';
 import { installSavedSettings, readSavedSettings } from './saved-settings';
 import { createDefaultViewConfig } from '../../src/composition/defaults';
+import { toggleViewMenuItem } from './toolbar';
 
 async function readSettings(page: Page): Promise<string | null> {
   return page.evaluate(() => localStorage.getItem('tonnetz-roll.settings'));
@@ -64,9 +65,7 @@ async function dragBy(
 }
 
 async function showVelocityLane(page: Page): Promise<Locator> {
-  const toggle = page.getByRole('button', { name: 'ベロシティ' });
-  await toggle.click();
-  await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+  await toggleViewMenuItem(page, 'ベロシティレーン');
   const boundary = splitter(page, 'velocity');
   await expect(boundary).toBeVisible();
   await expect.poll(() => readVelocityLaneVisible(page)).toBe(true);
@@ -122,7 +121,7 @@ async function rollHeight(page: Page): Promise<number> {
 
 async function openLayoutMenu(page: Page): Promise<Locator> {
   const menu = page
-    .locator('.toolbar-menu')
+    .locator('.menu')
     .filter({ has: page.locator('summary', { hasText: /^表示$/ }) });
   await menu.locator('summary').click();
   return menu;
@@ -347,12 +346,9 @@ test('visibility menu removes regions and boundaries while retaining widths', as
   page,
 }) => {
   await ready(page);
-  const menu = await openLayoutMenu(page);
   const rollWidth = await rollAreaWidth(page);
-  const hideTonnetz = menu.getByRole('button', { name: 'トネッツ図' });
-  await hideTonnetz.click();
-  await expect(hideTonnetz).toHaveAttribute('aria-pressed', 'false');
-  await expect(menu).toHaveAttribute('open', '');
+  await toggleViewMenuItem(page, 'トネッツ図');
+  await expect(page.locator('.menu[open]')).toHaveCount(0);
   await expect(page.getByTestId('tonnetz-area')).toHaveCount(0);
   await expect(splitter(page, 'tonnetz')).toHaveCount(0);
   await expect.poll(() => rollAreaWidth(page)).toBe(rollWidth + 440);
@@ -368,21 +364,21 @@ test('visibility menu removes regions and boundaries while retaining widths', as
     .poll(async () => (await readLayout(page))?.tonnetzVisible)
     .toBe(false);
 
-  await hideTonnetz.click();
+  await toggleViewMenuItem(page, 'トネッツ図');
   await expect(page.getByTestId('tonnetz-area')).toBeVisible();
   await dragBy(page, splitter(page, 'tonnetz'), -40);
   await expect(splitter(page, 'tonnetz')).toHaveAttribute(
     'aria-valuenow',
     '400',
   );
-  await hideTonnetz.click();
+  await toggleViewMenuItem(page, 'トネッツ図');
   await expect(page.getByTestId('tonnetz-area')).toHaveCount(0);
-  await hideTonnetz.click();
+  await toggleViewMenuItem(page, 'トネッツ図');
   await expect(splitter(page, 'tonnetz')).toHaveAttribute(
     'aria-valuenow',
     '400',
   );
-  await hideTonnetz.click();
+  await toggleViewMenuItem(page, 'トネッツ図');
   await expect(page.getByTestId('tonnetz-area')).toHaveCount(0);
 
   await clickAtCenter(
@@ -395,8 +391,7 @@ test('visibility menu removes regions and boundaries while retaining widths', as
   await page.keyboard.press('Control+z');
   await expect(page.locator('.piano-note[data-note-id]')).toHaveCount(0);
 
-  const hideKeyboard = menu.getByRole('button', { name: '鍵盤' });
-  await hideKeyboard.click();
+  await toggleViewMenuItem(page, '鍵盤');
   await expect(page.getByTestId('keyboard-area')).toHaveCount(0);
   await expect(splitter(page, 'keyboard')).toHaveCount(0);
   await expect(splitter(page, 'trackPanel')).toHaveCount(1);
@@ -429,6 +424,7 @@ test('restore sizes resets widths and velocity height without hiding the lane', 
   const menu = await openLayoutMenu(page);
   await menu.getByRole('button', { name: 'トネッツ図' }).click();
   await expect(page.getByTestId('tonnetz-area')).toHaveCount(0);
+  await openLayoutMenu(page);
   await menu.getByRole('button', { name: '領域の大きさを既定に戻す' }).click();
   await expect(menu).not.toHaveAttribute('open', '');
   await expect(splitter(page, 'trackPanel')).toHaveAttribute(
@@ -450,9 +446,7 @@ test('restore sizes resets widths and velocity height without hiding the lane', 
       keyboardVisible: true,
     });
   await expect(velocityBoundary).toHaveAttribute('aria-valuenow', '96');
-  await expect(
-    page.getByRole('button', { name: 'ベロシティ' }),
-  ).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByTestId('velocity-lane-area')).toBeVisible();
 });
 
 test('velocity boundary is hidden with the lane and appears with its separator values', async ({
@@ -462,7 +456,6 @@ test('velocity boundary is hidden with the lane and appears with its separator v
   const boundary = splitter(page, 'velocity');
   await expect(boundary).toHaveCount(0);
 
-  const toggle = page.getByRole('button', { name: 'ベロシティ' });
   await showVelocityLane(page);
   await expect(boundary).toHaveAttribute('aria-orientation', 'horizontal');
   await expect(boundary).toHaveAttribute(
@@ -481,8 +474,7 @@ test('velocity boundary is hidden with the lane and appears with its separator v
   );
   expect(await readLayout(page)).toEqual(layoutBeforeClick);
 
-  await toggle.click();
-  await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+  await toggleViewMenuItem(page, 'ベロシティレーン');
   await expect(boundary).toHaveCount(0);
 });
 
@@ -527,9 +519,7 @@ test('velocity boundary previews, preserves scroll position, and saves its heigh
     .toBe(136);
 
   await page.reload();
-  await expect(
-    page.getByRole('button', { name: 'ベロシティ' }),
-  ).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByTestId('velocity-lane-area')).toBeVisible();
   await expect(splitter(page, 'velocity')).toHaveAttribute(
     'aria-valuenow',
     '136',

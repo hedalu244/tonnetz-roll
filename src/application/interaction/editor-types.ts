@@ -223,7 +223,6 @@ export type AppSnapshot = Readonly<{
     point: Point;
     targetId: import('../../core/model').NoteId | null;
   }> | null;
-  gridRounded: boolean;
   gestureActive: boolean;
   trackDrag: Readonly<{ trackId: TrackId; toIndex: number }> | null;
   renamingTrackId: TrackId | null;

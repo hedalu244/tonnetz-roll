@@ -111,7 +111,7 @@ test('keeps every file menu item above import notices', async ({ page }) => {
     'MIDI書き出し',
   ]) {
     await page
-      .getByRole('button', { name, exact: true })
+      .getByRole('button', { name: new RegExp(`^${name}`) })
       .click({ trial: true, timeout: 2000 });
   }
 });

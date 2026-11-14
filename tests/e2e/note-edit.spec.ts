@@ -9,6 +9,7 @@ import {
   createDefaultMousePreferences,
   createDefaultViewConfig,
 } from '../../src/composition/defaults';
+import { toggleViewMenuItem } from './toolbar';
 
 function noteEditMidi(): Uint8Array {
   return smfBytes(
@@ -563,9 +564,7 @@ test('edits velocity by dragging a stem and with Ctrl+ArrowUp', async ({
     throw new Error('ピアノロールの座標を取得できません。');
   await page.mouse.click(roll.x + 60, row.y + row.height / 2);
 
-  const toggle = page.getByRole('button', { name: 'ベロシティ' });
-  await toggle.click();
-  await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+  await toggleViewMenuItem(page, 'ベロシティレーン');
   const lane = await page.getByTestId('velocity-lane-area').boundingBox();
   const stem = page.getByTestId('velocity-stem').first();
   if (lane === null) throw new Error('ベロシティレーンがありません。');
@@ -596,9 +595,7 @@ test('edits velocity for a note outside the visible pitch rows', async ({
   await page.mouse.click(roll.x + 60, row.y + row.height / 2);
   await expect(page.locator('.piano-note')).toHaveCount(1);
 
-  const toggle = page.getByRole('button', { name: 'ベロシティ' });
-  await toggle.click();
-  await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+  await toggleViewMenuItem(page, 'ベロシティレーン');
   const stem = page.getByTestId('velocity-stem').first();
   await expect(page.getByTestId('velocity-stem')).toHaveCount(1);
   await expect(stem).toHaveAttribute('data-velocity', '96');
@@ -656,9 +653,7 @@ test('draws a velocity curve across stems and masks it to selected notes', async
     0,
   );
 
-  const toggle = page.getByRole('button', { name: 'ベロシティ' });
-  await toggle.click();
-  await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+  await toggleViewMenuItem(page, 'ベロシティレーン');
   const velocityLaneTopMarginPx =
     createDefaultViewConfig().velocityLaneTopMarginPx;
 

@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { openAppearanceDialog } from './toolbar';
 import type { Locator, Page } from '@playwright/test';
 import { colorHueDifference } from './color-hue';
 import { smfBytes, smfEvent, smfTrack } from '../fixtures/smf';
@@ -611,8 +612,7 @@ test('selecting an active note changes only its piano body and keeps every share
   await ready(page);
   await openMidi(page, multiTrackMidi());
 
-  await page.getByRole('button', { name: '配色' }).click();
-  const appearance = page.getByRole('dialog', { name: '配色', exact: true });
+  const appearance = await openAppearanceDialog(page);
   await appearance.getByLabel('音の配色').selectOption('custom');
   const glow = appearance.locator('fieldset').filter({ hasText: '共通発光' });
   await glow.getByText('共通発光の詳細設定', { exact: true }).click();
