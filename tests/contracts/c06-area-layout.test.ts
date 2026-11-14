@@ -1,8 +1,10 @@
 import { describe, expect, test } from 'vitest';
 import {
+  columnDisplays,
   editorAreaLayout,
   editorMinimumWidth,
   layoutResizeRange,
+  velocityLaneDisplay,
 } from '../../src/application/editor';
 import { buildScene } from '../../src/application/scene';
 import type { LayoutPreferences } from '../../src/application/config';
@@ -21,6 +23,7 @@ import { timelineDefaults } from '../fixtures/timeline';
 const SIZE = Object.freeze({ width: 1000, height: 300 });
 const VIEW = deepFreeze({
   ...createDefaultViewConfig(),
+  minimizedAreaSizePx: 20,
   scrollbarSizePx: 10,
   tonnetzMinWidthPx: 100,
   keyboardMinWidthPx: 40,
@@ -32,8 +35,12 @@ const LAYOUT: LayoutPreferences = deepFreeze({
   tonnetzWidthPx: 300,
   keyboardWidthPx: 80,
   velocityLaneHeightPx: 120,
+  trackPanelVisible: true,
+  trackPanelMinimized: false,
   tonnetzVisible: true,
+  tonnetzMinimized: false,
   keyboardVisible: true,
+  keyboardMinimized: false,
 });
 const VERTICAL_VIEW = deepFreeze({
   ...VIEW,
@@ -43,6 +50,33 @@ const VERTICAL_VIEW = deepFreeze({
 });
 
 describe('C06 editor area layout', () => {
+  test('resolves area displays with visibility taking precedence', () => {
+    expect(
+      velocityLaneDisplay({
+        velocityLaneVisible: true,
+        velocityLaneMinimized: false,
+      }),
+    ).toBe('shown');
+    expect(
+      velocityLaneDisplay({
+        velocityLaneVisible: true,
+        velocityLaneMinimized: true,
+      }),
+    ).toBe('minimized');
+    expect(
+      columnDisplays({
+        ...LAYOUT,
+        tonnetzVisible: false,
+        tonnetzMinimized: true,
+        keyboardMinimized: true,
+      }),
+    ).toEqual({
+      trackPanel: 'shown',
+      tonnetz: 'hidden',
+      keyboard: 'minimized',
+    });
+  });
+
   test.each([
     ['sufficient width', 1000, {}, 300, 80, 610],
     ['keyboard shrinks', 520, {}, 300, 60, 150],
@@ -89,7 +123,7 @@ describe('C06 editor area layout', () => {
         input.view,
         input.layoutPreferences,
         input.size,
-        true,
+        'shown',
       );
 
       expect(areas.tonnetz.width).toBe(tonnetzWidth);
@@ -101,27 +135,42 @@ describe('C06 editor area layout', () => {
         expect(area.x).toBe(areas.roll.x);
         expect(area.width).toBe(areas.roll.width);
       }
-      for (const area of Object.values(areas)) {
+      for (const area of [
+        areas.tonnetz,
+        areas.keyboard,
+        areas.roll,
+        areas.velocity,
+        areas.ruler,
+        areas.timeScrollbar,
+        areas.pitchScrollbar,
+        areas.columnHeaders.tonnetz,
+        areas.columnHeaders.keyboard,
+        areas.minimizedStrips.tonnetz,
+        areas.minimizedStrips.keyboard,
+        areas.minimizedStrips.velocity,
+        areas.velocityHeader,
+      ]) {
         expect(area.width).toBeGreaterThanOrEqual(0);
+        expect(area.height).toBeGreaterThanOrEqual(0);
       }
       expect(input).toEqual(original);
     },
   );
 
   test.each([
-    ['sufficient height', 400, true, 120, 250, 120],
-    ['piano roll shrinks first', 230, true, 120, 100, 100],
-    ['both reach their minimum', 170, true, 120, 100, 40],
-    ['minimum sum does not fit', 150, true, 120, 80, 40],
-    ['lane minimum does not fit', 60, true, 120, 0, 30],
-    ['lane hidden', 400, false, 120, 370, 0],
-    ['preferred height below minimum', 400, true, 20, 330, 40],
+    ['sufficient height', 400, 'shown', 120, 250, 120],
+    ['piano roll shrinks first', 230, 'shown', 120, 100, 100],
+    ['both reach their minimum', 170, 'shown', 120, 100, 40],
+    ['minimum sum does not fit', 150, 'shown', 120, 80, 40],
+    ['lane minimum does not fit', 60, 'shown', 120, 0, 30],
+    ['lane hidden', 400, 'hidden', 120, 370, 0],
+    ['preferred height below minimum', 400, 'shown', 20, 330, 40],
   ] as const)(
     'places areas vertically for %s',
     (
       _name,
       height,
-      velocityLaneVisible,
+      velocityLane,
       velocityLaneHeightPx,
       rollHeight,
       velocityHeight,
@@ -140,7 +189,7 @@ describe('C06 editor area layout', () => {
         input.view,
         input.layoutPreferences,
         input.size,
-        velocityLaneVisible,
+        velocityLane,
       );
 
       expect(areas.ruler.y).toBe(0);
@@ -158,7 +207,36 @@ describe('C06 editor area layout', () => {
       expect(areas.velocity.height).toBe(velocityHeight);
       expect(areas.timeScrollbar.y).toBe(20 + rollHeight + velocityHeight);
       expect(areas.timeScrollbar.height).toBe(10);
-      for (const area of Object.values(areas)) {
+      if (velocityLane === 'hidden') {
+        expect(areas.minimizedStrips.velocity).toEqual({
+          x: 0,
+          y: areas.velocity.y,
+          width: 0,
+          height: 0,
+        });
+        expect(areas.velocityHeader).toEqual({
+          x: 0,
+          y: areas.velocity.y,
+          width: 0,
+          height: 0,
+        });
+      }
+      for (const area of [
+        areas.tonnetz,
+        areas.keyboard,
+        areas.roll,
+        areas.velocity,
+        areas.ruler,
+        areas.timeScrollbar,
+        areas.pitchScrollbar,
+        areas.columnHeaders.tonnetz,
+        areas.columnHeaders.keyboard,
+        areas.minimizedStrips.tonnetz,
+        areas.minimizedStrips.keyboard,
+        areas.minimizedStrips.velocity,
+        areas.velocityHeader,
+      ]) {
+        expect(area.width).toBeGreaterThanOrEqual(0);
         expect(area.height).toBeGreaterThanOrEqual(0);
       }
       expect(input).toEqual(original);
@@ -167,6 +245,23 @@ describe('C06 editor area layout', () => {
 
   test('counts only visible area minimums in the editor minimum width', () => {
     expect(editorMinimumWidth(VIEW, LAYOUT)).toBe(300);
+    expect(
+      editorMinimumWidth(VIEW, { ...LAYOUT, tonnetzMinimized: true }),
+    ).toBe(220);
+    expect(
+      editorMinimumWidth(VIEW, {
+        ...LAYOUT,
+        tonnetzMinimized: true,
+        keyboardMinimized: true,
+      }),
+    ).toBe(200);
+    expect(
+      editorMinimumWidth(VIEW, {
+        ...LAYOUT,
+        tonnetzMinimized: true,
+        tonnetzVisible: false,
+      }),
+    ).toBe(200);
     expect(editorMinimumWidth(VIEW, { ...LAYOUT, tonnetzVisible: false })).toBe(
       200,
     );
@@ -177,6 +272,194 @@ describe('C06 editor area layout', () => {
         keyboardVisible: false,
       }),
     ).toBe(160);
+  });
+
+  test.each([
+    [
+      'Tonnetz minimized',
+      1000,
+      { tonnetzMinimized: true },
+      20,
+      80,
+      0,
+      80,
+      20,
+      100,
+      890,
+    ],
+    [
+      'keyboard minimized',
+      1000,
+      { keyboardMinimized: true },
+      300,
+      20,
+      300,
+      0,
+      300,
+      320,
+      670,
+    ],
+    [
+      'both columns minimized',
+      1000,
+      { tonnetzMinimized: true, keyboardMinimized: true },
+      20,
+      20,
+      0,
+      0,
+      20,
+      40,
+      950,
+    ],
+    [
+      'minimized Tonnetz hidden',
+      1000,
+      { tonnetzMinimized: true, tonnetzVisible: false },
+      0,
+      80,
+      0,
+      80,
+      0,
+      80,
+      910,
+    ],
+    [
+      'minimized column stays fixed in a narrow window',
+      200,
+      { tonnetzMinimized: true },
+      20,
+      40,
+      0,
+      40,
+      20,
+      60,
+      130,
+    ],
+  ] as const)(
+    'places minimized columns for %s',
+    (
+      _name,
+      width,
+      overrides,
+      tonnetzColumnWidth,
+      keyboardColumnWidth,
+      tonnetzWidth,
+      keyboardWidth,
+      keyboardX,
+      rollX,
+      rollWidth,
+    ) => {
+      const preferences = deepFreeze({ ...LAYOUT, ...overrides });
+      const areas = editorAreaLayout(
+        VIEW,
+        preferences,
+        deepFreeze({ width, height: SIZE.height }),
+        'shown',
+      );
+      const pitchHeight = areas.roll.height;
+      const pitchY = areas.roll.y;
+
+      expect(areas.tonnetz.width).toBe(tonnetzWidth);
+      expect(areas.keyboard.width).toBe(keyboardWidth);
+      expect(areas.keyboard.x).toBe(keyboardX);
+      expect(areas.roll.x).toBe(rollX);
+      expect(areas.roll.width).toBe(rollWidth);
+      expect(areas.columnHeaders.tonnetz).toEqual({
+        x: 0,
+        y: 0,
+        width: tonnetzColumnWidth,
+        height: VIEW.rulerHeightPx,
+      });
+      expect(areas.columnHeaders.keyboard).toEqual({
+        x: keyboardX,
+        y: 0,
+        width: keyboardColumnWidth,
+        height: VIEW.rulerHeightPx,
+      });
+      expect(areas.minimizedStrips.tonnetz).toEqual(
+        preferences.tonnetzVisible && preferences.tonnetzMinimized
+          ? {
+              x: 0,
+              y: pitchY,
+              width: VIEW.minimizedAreaSizePx,
+              height: pitchHeight,
+            }
+          : { x: 0, y: pitchY, width: 0, height: 0 },
+      );
+      expect(areas.minimizedStrips.keyboard).toEqual(
+        preferences.keyboardVisible && preferences.keyboardMinimized
+          ? {
+              x: keyboardX,
+              y: pitchY,
+              width: VIEW.minimizedAreaSizePx,
+              height: pitchHeight,
+            }
+          : { x: keyboardX, y: pitchY, width: 0, height: 0 },
+      );
+    },
+  );
+
+  test.each([
+    ['minimized', 400, 350, 0, 370, 20, 990, 390],
+    ['minimized in a low window', 60, 10, 0, 30, 20, 990, 50],
+  ] as const)(
+    'places the minimized velocity lane for %s',
+    (
+      _name,
+      height,
+      rollHeight,
+      velocityHeight,
+      stripY,
+      stripHeight,
+      stripWidth,
+      scrollbarY,
+    ) => {
+      const areas = editorAreaLayout(
+        VERTICAL_VIEW,
+        LAYOUT,
+        deepFreeze({ width: 1000, height }),
+        'minimized',
+      );
+      expect(areas.roll.height).toBe(rollHeight);
+      expect(areas.velocity.height).toBe(velocityHeight);
+      expect(areas.minimizedStrips.velocity).toEqual({
+        x: 0,
+        y: stripY,
+        width: stripWidth,
+        height: stripHeight,
+      });
+      expect(areas.velocityHeader).toEqual({
+        x: 0,
+        y: stripY,
+        width: 0,
+        height: 0,
+      });
+      expect(areas.timeScrollbar.y).toBe(scrollbarY);
+    },
+  );
+
+  test('places the shown velocity header beside the lane', () => {
+    const areas = editorAreaLayout(
+      VERTICAL_VIEW,
+      LAYOUT,
+      deepFreeze({ width: 1000, height: 400 }),
+      'shown',
+    );
+    expect(areas.roll.height).toBe(250);
+    expect(areas.velocity.height).toBe(120);
+    expect(areas.minimizedStrips.velocity).toEqual({
+      x: 0,
+      y: areas.velocity.y,
+      width: 0,
+      height: 0,
+    });
+    expect(areas.velocityHeader).toEqual({
+      x: 0,
+      y: 270,
+      width: areas.roll.x,
+      height: 120,
+    });
+    expect(areas.timeScrollbar.y).toBe(390);
   });
 
   test('keeps Tonnetz transform and representative projection when hidden', () => {
@@ -229,7 +512,7 @@ describe('C06 editor area layout', () => {
 
 describe('C06 layout resize range', () => {
   const view = deepFreeze(VERTICAL_VIEW);
-  const areas = deepFreeze(editorAreaLayout(view, LAYOUT, SIZE, true));
+  const areas = deepFreeze(editorAreaLayout(view, LAYOUT, SIZE, 'shown'));
 
   test.each([
     ['trackPanelWidthPx', 200, 160, 660],
@@ -274,7 +557,7 @@ describe('C06 layout resize range', () => {
 
   test('keeps the maximum at or above the minimum in a narrow window', () => {
     const narrowAreas = deepFreeze(
-      editorAreaLayout(view, LAYOUT, { width: 110, height: 70 }, true),
+      editorAreaLayout(view, LAYOUT, { width: 110, height: 70 }, 'shown'),
     );
 
     for (const key of [

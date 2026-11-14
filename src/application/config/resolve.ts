@@ -12,6 +12,7 @@ import type {
   ConfigIssue,
   ConfigPatch,
   ConfigResolution,
+  LayoutFlagKey,
   KeyChord,
   Keymap,
   LayoutSizeKey,
@@ -451,7 +452,8 @@ function preferencesFrom(
       | 'followPlayback'
       | 'metronomeEnabled'
       | 'pasteToSourceTrack'
-      | 'velocityLaneVisible',
+      | 'velocityLaneVisible'
+      | 'velocityLaneMinimized',
     fallback: boolean,
   ): boolean =>
     fieldOrDefault(
@@ -512,6 +514,10 @@ function preferencesFrom(
       'velocityLaneVisible',
       defaults.velocityLaneVisible,
     ),
+    velocityLaneMinimized: booleanPreference(
+      'velocityLaneMinimized',
+      defaults.velocityLaneMinimized,
+    ),
   });
 }
 
@@ -538,7 +544,13 @@ function layoutFrom(
       `layout.${key}`,
       diagnostics,
     );
-  const visible = (key: 'tonnetzVisible' | 'keyboardVisible'): boolean =>
+  const sizes = {
+    trackPanelWidthPx: size('trackPanelWidthPx'),
+    tonnetzWidthPx: size('tonnetzWidthPx'),
+    keyboardWidthPx: size('keyboardWidthPx'),
+    velocityLaneHeightPx: size('velocityLaneHeightPx'),
+  };
+  const flag = (key: LayoutFlagKey): boolean =>
     fieldOrDefault(
       input,
       key,
@@ -548,12 +560,13 @@ function layoutFrom(
       diagnostics,
     );
   return Object.freeze({
-    trackPanelWidthPx: size('trackPanelWidthPx'),
-    tonnetzWidthPx: size('tonnetzWidthPx'),
-    keyboardWidthPx: size('keyboardWidthPx'),
-    velocityLaneHeightPx: size('velocityLaneHeightPx'),
-    tonnetzVisible: visible('tonnetzVisible'),
-    keyboardVisible: visible('keyboardVisible'),
+    ...sizes,
+    trackPanelVisible: flag('trackPanelVisible'),
+    trackPanelMinimized: flag('trackPanelMinimized'),
+    tonnetzVisible: flag('tonnetzVisible'),
+    tonnetzMinimized: flag('tonnetzMinimized'),
+    keyboardVisible: flag('keyboardVisible'),
+    keyboardMinimized: flag('keyboardMinimized'),
   });
 }
 

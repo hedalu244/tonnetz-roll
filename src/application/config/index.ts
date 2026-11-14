@@ -43,6 +43,7 @@ export type {
   KeyChord,
   Keymap,
   LayoutSizeKey,
+  LayoutFlagKey,
   LayoutPreferences,
   NoteSoundColorSource,
   ScaleColorAdjustment,

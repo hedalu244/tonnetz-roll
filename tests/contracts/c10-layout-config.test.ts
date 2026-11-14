@@ -12,6 +12,21 @@ function applyRawPatch(patch: unknown) {
 }
 
 describe('C10 layout configuration', () => {
+  test('uses shown, non-minimized defaults for the new areas', () => {
+    expect(DEFAULTS.layout).toMatchObject({
+      trackPanelVisible: true,
+      trackPanelMinimized: false,
+      tonnetzVisible: true,
+      tonnetzMinimized: false,
+      keyboardVisible: true,
+      keyboardMinimized: false,
+    });
+    expect(DEFAULTS.preferences).toMatchObject({
+      velocityLaneVisible: false,
+      velocityLaneMinimized: false,
+    });
+  });
+
   test('fills absent layout values from defaults and freezes the result', () => {
     const resolved = resolveConfig(DEFAULTS, deepFreeze({ version: 0 }));
     expect(resolved.diagnostics).toEqual([]);
@@ -58,6 +73,30 @@ describe('C10 layout configuration', () => {
     expect(resolved.config.layout).toEqual(DEFAULTS.layout);
   });
 
+  test('fills new layout and velocity flags without diagnostics', () => {
+    const resolved = resolveConfig(
+      DEFAULTS,
+      deepFreeze({
+        version: 0,
+        preferences: { velocityLaneVisible: false },
+        layout: {
+          trackPanelWidthPx: DEFAULTS.layout.trackPanelWidthPx,
+          tonnetzWidthPx: DEFAULTS.layout.tonnetzWidthPx,
+          keyboardWidthPx: DEFAULTS.layout.keyboardWidthPx,
+          velocityLaneHeightPx: DEFAULTS.layout.velocityLaneHeightPx,
+          tonnetzVisible: true,
+          keyboardVisible: true,
+        },
+      }),
+    );
+    expect(resolved.diagnostics).toEqual([]);
+    expect(resolved.config.layout).toEqual(DEFAULTS.layout);
+    expect(resolved.config.preferences.velocityLaneVisible).toBe(false);
+    expect(resolved.config.preferences.velocityLaneMinimized).toBe(
+      DEFAULTS.preferences.velocityLaneMinimized,
+    );
+  });
+
   test.each([null, 'wide', [], 10])(
     'replaces a non-record layout with defaults (%s)',
     (layout) => {
@@ -87,6 +126,10 @@ describe('C10 layout configuration', () => {
           keyboardWidthPx: 0,
           velocityLaneHeightPx: 0,
           tonnetzVisible: 'yes',
+          trackPanelVisible: 1,
+          trackPanelMinimized: 'no',
+          tonnetzMinimized: 'yes',
+          keyboardMinimized: 1,
           keyboardVisible: false,
           futureWidth: 500,
         },
@@ -107,7 +150,11 @@ describe('C10 layout configuration', () => {
         'tonnetzWidthPx',
         'keyboardWidthPx',
         'velocityLaneHeightPx',
+        'trackPanelVisible',
+        'trackPanelMinimized',
         'tonnetzVisible',
+        'tonnetzMinimized',
+        'keyboardMinimized',
       ].map((key) => ({
         path: `layout.${key}`,
         code: 'InvalidValue',
@@ -156,7 +203,11 @@ describe('C10 layout configuration', () => {
     ['keyboard width', { keyboardWidthPx: 110 }],
     ['velocity lane height', { velocityLaneHeightPx: 150 }],
     ['Tonnetz visibility', { tonnetzVisible: false }],
+    ['track panel visibility', { trackPanelVisible: false }],
+    ['track panel minimized state', { trackPanelMinimized: true }],
+    ['Tonnetz minimized state', { tonnetzMinimized: true }],
     ['keyboard visibility', { keyboardVisible: false }],
+    ['keyboard minimized state', { keyboardMinimized: true }],
   ] as const)('patches only %s', (_name, layoutPatch) => {
     const patched = applyConfigPatch(
       DEFAULTS,
@@ -185,6 +236,11 @@ describe('C10 layout configuration', () => {
       { layout: { trackPanelWidthPx: -1 } },
       { layout: { tonnetzWidthPx: 'wide' } },
       { layout: { keyboardVisible: 1 } },
+      { layout: { trackPanelVisible: 1 } },
+      { layout: { trackPanelMinimized: 'yes' } },
+      { layout: { tonnetzMinimized: 1 } },
+      { layout: { keyboardMinimized: 'no' } },
+      { preferences: { velocityLaneMinimized: 1 } },
       { layout: { futureWidth: 500 } },
       { layout: null },
     ];
@@ -195,6 +251,38 @@ describe('C10 layout configuration', () => {
       expect(rejected.ok).toBe(false);
       expect(DEFAULTS).toEqual(before);
     }
+  });
+
+  test('repairs invalid velocity lane flags independently', () => {
+    const resolved = resolveConfig(
+      DEFAULTS,
+      deepFreeze({
+        version: 0,
+        preferences: { velocityLaneVisible: false, velocityLaneMinimized: 1 },
+      }),
+    );
+    expect(resolved.config.preferences.velocityLaneVisible).toBe(false);
+    expect(resolved.config.preferences.velocityLaneMinimized).toBe(
+      DEFAULTS.preferences.velocityLaneMinimized,
+    );
+    expect(resolved.diagnostics).toEqual([
+      {
+        path: 'preferences.velocityLaneMinimized',
+        code: 'InvalidValue',
+        message: DIAGNOSTIC_MESSAGE,
+      },
+    ]);
+
+    const patched = applyConfigPatch(
+      DEFAULTS,
+      deepFreeze({ preferences: { velocityLaneMinimized: true } }),
+    );
+    expect(patched.ok).toBe(true);
+    if (!patched.ok) return;
+    expect(patched.value.preferences.velocityLaneMinimized).toBe(true);
+    expect(patched.value.preferences.velocityLaneVisible).toBe(
+      DEFAULTS.preferences.velocityLaneVisible,
+    );
   });
 
   test('retains layout identity when a patch resolves to the same value', () => {

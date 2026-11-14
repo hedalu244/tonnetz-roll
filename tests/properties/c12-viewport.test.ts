@@ -24,7 +24,7 @@ describe('C12 viewport properties', () => {
       view,
       layoutPreferences: createDefaultAppConfig().layout,
       size,
-      velocityLaneVisible: false,
+      velocityLane: 'hidden' as const,
     });
     const viewport = deepFreeze(session.viewport);
 

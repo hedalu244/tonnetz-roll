@@ -276,7 +276,7 @@ describe('C12 MIDI load runtime', () => {
       createDefaultViewConfig(),
       DEFAULT_APP_CONFIG.layout,
       SIZE,
-      false,
+      'hidden',
     ).roll.height;
     expect(after.editor.session.viewport.scrollY).toBe(
       (127 - (60 + 64) / 2) *

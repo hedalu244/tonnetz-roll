@@ -230,6 +230,7 @@ export function createIntentRouter(dependencies: IntentRouterDependencies) {
         dependencies.follow.handleIntent(intent);
         return;
       case 'set-velocity-lane-visible':
+      case 'set-velocity-lane-minimized':
       case 'zoom-time':
       case 'zoom-pitch':
       case 'scroll-pitch':

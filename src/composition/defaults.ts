@@ -100,6 +100,7 @@ const DEFAULT_LOOP_ENABLED = false satisfies boolean;
 const DEFAULT_METRONOME_ENABLED = false satisfies boolean;
 export const DEFAULT_PASTE_TO_SOURCE_TRACK = false satisfies boolean;
 const DEFAULT_VELOCITY_LANE_VISIBLE = false satisfies boolean;
+const DEFAULT_VELOCITY_LANE_MINIMIZED = false satisfies boolean;
 const DEFAULT_VELOCITY_LANE_HEIGHT_PX = 96 satisfies number;
 const DEFAULT_VELOCITY_KEY_STEP = 10 satisfies number;
 const DEFAULT_DRAG_THRESHOLD_PX = 4 satisfies number;
@@ -142,6 +143,7 @@ const DEFAULT_KEYBOARD_MAX_WIDTH_RATIO = 1.5 satisfies number;
 const DEFAULT_KEYBOARD_MAX_WIDTH_PX = (DEFAULT_KEYBOARD_WIDTH_PX *
   DEFAULT_KEYBOARD_MAX_WIDTH_RATIO) satisfies number;
 const DEFAULT_RULER_HEIGHT_PX = 28 satisfies number;
+const DEFAULT_MINIMIZED_AREA_SIZE_PX = 24 satisfies number;
 const DEFAULT_TRACK_PANEL_WIDTH_PX = 200 satisfies number;
 const DEFAULT_TRACK_PANEL_MIN_WIDTH_PX = 160 satisfies number;
 const DEFAULT_TONNETZ_MIN_WIDTH_PX = 120 satisfies number;
@@ -1060,6 +1062,7 @@ export function createDefaultAppConfig(): AppConfig {
       metronomeEnabled: DEFAULT_METRONOME_ENABLED,
       pasteToSourceTrack: DEFAULT_PASTE_TO_SOURCE_TRACK,
       velocityLaneVisible: DEFAULT_VELOCITY_LANE_VISIBLE,
+      velocityLaneMinimized: DEFAULT_VELOCITY_LANE_MINIMIZED,
     }),
     keymap: createDefaultKeymap(),
     appearance: createDefaultAppearance(),
@@ -1074,8 +1077,12 @@ export function createDefaultLayoutPreferences(): LayoutPreferences {
     tonnetzWidthPx: DEFAULT_TONNETZ_WIDTH_PX,
     keyboardWidthPx: DEFAULT_KEYBOARD_WIDTH_PX,
     velocityLaneHeightPx: DEFAULT_VELOCITY_LANE_HEIGHT_PX,
+    trackPanelVisible: true,
+    trackPanelMinimized: false,
     tonnetzVisible: true,
+    tonnetzMinimized: false,
     keyboardVisible: true,
+    keyboardMinimized: false,
   });
 }
 
@@ -1118,6 +1125,7 @@ export function createDefaultViewConfig(): ViewConfig {
     velocityLaneTopMarginPx: DEFAULT_VELOCITY_LANE_TOP_MARGIN_PX,
     layoutSplitterHitPx: DEFAULT_LAYOUT_SPLITTER_HIT_PX,
     rulerHeightPx: DEFAULT_RULER_HEIGHT_PX,
+    minimizedAreaSizePx: DEFAULT_MINIMIZED_AREA_SIZE_PX,
     trackPanelMinWidthPx: DEFAULT_TRACK_PANEL_MIN_WIDTH_PX,
     tonnetzMinWidthPx: DEFAULT_TONNETZ_MIN_WIDTH_PX,
     keyboardMinWidthPx: DEFAULT_KEYBOARD_MIN_WIDTH_PX,
@@ -1207,6 +1215,7 @@ export function createDefaultSession(project: Project): EditorSession {
     metronomeEnabled: DEFAULT_METRONOME_ENABLED,
     pasteToSourceTrack: DEFAULT_PASTE_TO_SOURCE_TRACK,
     velocityLaneVisible: DEFAULT_VELOCITY_LANE_VISIBLE,
+    velocityLaneMinimized: DEFAULT_VELOCITY_LANE_MINIMIZED,
     grid: DEFAULT_GRID,
     viewport: {
       scrollTick: 0 as EditorSession['viewport']['scrollTick'],

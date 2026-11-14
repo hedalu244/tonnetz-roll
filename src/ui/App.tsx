@@ -19,7 +19,12 @@ import type {
   ViewConfig,
 } from '../application/config';
 import { pointerBindingKeys as getPointerBindingKeys } from '../application/config';
-import { editorMinimumWidth, layoutResizeRange } from '../application/editor';
+import {
+  columnDisplays,
+  editorMinimumWidth,
+  layoutResizeRange,
+  velocityLaneDisplay,
+} from '../application/editor';
 import { EditorView } from './EditorView';
 import { TrackPanel } from './TrackPanel';
 import { LayoutSplitter } from './LayoutSplitter';
@@ -89,6 +94,8 @@ export function App({ controller, settings }: AppProps) {
     [snapshot.mouse.bindings, snapshot.mouse.gestureModifiers],
   );
   const areas = snapshot.scene.geometry.layout;
+  const columns = columnDisplays(snapshot.layoutPreferences);
+  const velocityLane = velocityLaneDisplay(snapshot.editor.session);
   const splitter = (
     sizeKey: LayoutSizeKey,
     displaySize: number,
@@ -256,11 +263,13 @@ export function App({ controller, settings }: AppProps) {
           minWidth={settings.viewConfig.trackPanelMinWidthPx}
           collapsedWidth={settings.viewConfig.trackPanelCollapsedWidthPx}
           widthSplitter={({ width, height }) =>
-            splitter('trackPanelWidthPx', width, {
-              position: width,
-              start: 0,
-              length: height,
-            })
+            columns.trackPanel === 'shown'
+              ? splitter('trackPanelWidthPx', width, {
+                  position: width,
+                  start: 0,
+                  length: height,
+                })
+              : null
           }
           colorPickerRanges={settings.appearanceUiRanges}
           pasteToSourceTrack={snapshot.editor.session.pasteToSourceTrack}
@@ -284,19 +293,19 @@ export function App({ controller, settings }: AppProps) {
             selectionCount={snapshot.editor.session.selection.length}
             canPaste={snapshot.canPaste}
           />
-          {snapshot.layoutPreferences.tonnetzVisible &&
+          {columns.tonnetz === 'shown' &&
             splitter('tonnetzWidthPx', areas.tonnetz.width, {
               position: areas.tonnetz.x + areas.tonnetz.width,
               start: 0,
               length: size.height,
             })}
-          {snapshot.layoutPreferences.keyboardVisible &&
+          {columns.keyboard === 'shown' &&
             splitter('keyboardWidthPx', areas.keyboard.width, {
               position: areas.keyboard.x + areas.keyboard.width,
               start: 0,
               length: size.height,
             })}
-          {snapshot.editor.session.velocityLaneVisible &&
+          {velocityLane === 'shown' &&
             splitter('velocityLaneHeightPx', areas.velocity.height, {
               position: areas.velocity.y,
               start: areas.velocity.x,

@@ -29,6 +29,7 @@ export type EditorSession = Readonly<{
   metronomeEnabled: boolean;
   pasteToSourceTrack: boolean;
   velocityLaneVisible: boolean;
+  velocityLaneMinimized: boolean;
   grid: GridSpec;
   viewport: EditorViewport;
 }>;

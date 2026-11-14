@@ -3,6 +3,7 @@ import type { Note, Project, ScaleDefinition } from '../../core/model';
 import { tickToX } from '../../core/geometry';
 import type { Rect } from '../../core/geometry';
 import type { EditorSession } from '../editor';
+import type { AreaDisplay } from '../editor';
 import { isTrackEditable } from '../editor';
 import type { TimelineDefaults } from '../../core/timeline';
 import type { ResolvedAppearance } from '../config';
@@ -17,7 +18,7 @@ import {
 
 export function buildVelocityStems(
   project: Project,
-  velocityLaneVisible: boolean,
+  velocityLane: AreaDisplay,
   selection: EditorSession['selection'],
   velocityPreview: SceneInput['velocityPreview'],
   trackViews: EditorSession['trackViews'],
@@ -33,7 +34,7 @@ export function buildVelocityStems(
   stems: readonly VelocityStem[];
   area: Rect;
 }> | null {
-  if (!velocityLaneVisible) return null;
+  if (velocityLane !== 'shown') return null;
   const area = geometry.layout.velocity;
   const valueArea = geometry.velocityValueArea;
   const selected = new Set(selection);

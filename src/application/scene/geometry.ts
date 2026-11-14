@@ -2,8 +2,9 @@ import { MIDI_NOTE_MAX } from '../../core/model';
 import type { Project } from '../../core/model';
 import { buildTonnetzTransform } from '../../core/geometry';
 import type { Point, Rect } from '../../core/geometry';
-import { editorAreaLayout } from '../editor';
+import { editorAreaLayout, velocityLaneDisplay } from '../editor';
 import type { EditorSession } from '../editor';
+import type { AreaDisplay } from '../editor';
 import type { LayoutPreferences, ViewConfig } from '../config';
 import type { SceneInput, SceneNoteEditing, ViewGeometry } from './types';
 
@@ -48,23 +49,19 @@ export function contains(rect: Rect, point: Point): boolean {
 export function makeViewGeometry(
   space: Project['space'],
   viewport: EditorSession['viewport'],
-  velocityLaneVisible: boolean,
+  velocityLane: AreaDisplay,
   view: ViewConfig,
   noteEditing: SceneNoteEditing,
   size: Readonly<{ width: number; height: number }>,
   layoutPreferences: LayoutPreferences,
   midiReference: Readonly<{ note: number; hz: number }>,
 ): ViewGeometry {
-  const layout = editorAreaLayout(
-    view,
-    layoutPreferences,
-    size,
-    velocityLaneVisible,
-  );
+  const layout = editorAreaLayout(view, layoutPreferences, size, velocityLane);
   // ノート本体のベロシティドラッグをレーン表示状態によらず同じ換算にする。
-  const valueLayout = velocityLaneVisible
-    ? layout
-    : editorAreaLayout(view, layoutPreferences, size, true);
+  const valueLayout =
+    velocityLane === 'shown'
+      ? layout
+      : editorAreaLayout(view, layoutPreferences, size, 'shown');
   const velocityValueArea = makeVelocityValueArea(
     valueLayout.velocity,
     view.velocityLaneTopMarginPx,
@@ -137,7 +134,7 @@ export function buildViewGeometry(
   return makeViewGeometry(
     project.space,
     session.viewport,
-    session.velocityLaneVisible,
+    velocityLaneDisplay(session),
     view,
     noteEditing,
     size,

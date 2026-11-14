@@ -210,6 +210,7 @@ export type ViewConfig = Readonly<{
   velocityLaneTopMarginPx: number;
   layoutSplitterHitPx: number;
   rulerHeightPx: number;
+  minimizedAreaSizePx: number;
   trackPanelMinWidthPx: number;
   tonnetzMinWidthPx: number;
   keyboardMinWidthPx: number;
@@ -252,6 +253,7 @@ export type UserPreferences = Readonly<{
   metronomeEnabled: boolean;
   pasteToSourceTrack: boolean;
   velocityLaneVisible: boolean;
+  velocityLaneMinimized: boolean;
 }>;
 
 export type LayoutSizeKey =
@@ -260,11 +262,16 @@ export type LayoutSizeKey =
   | 'keyboardWidthPx'
   | 'velocityLaneHeightPx';
 
+export type LayoutFlagKey =
+  | 'trackPanelVisible'
+  | 'trackPanelMinimized'
+  | 'tonnetzVisible'
+  | 'tonnetzMinimized'
+  | 'keyboardVisible'
+  | 'keyboardMinimized';
+
 export type LayoutPreferences = Readonly<
-  Record<LayoutSizeKey, number> & {
-    tonnetzVisible: boolean;
-    keyboardVisible: boolean;
-  }
+  Record<LayoutSizeKey, number> & Record<LayoutFlagKey, boolean>
 >;
 
 export type ModifierKey = (typeof MODIFIER_KEYS)[number];

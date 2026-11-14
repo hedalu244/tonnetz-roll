@@ -3,6 +3,7 @@ import type { Project, Result, Tick } from '../../core/model';
 import { lastNoteEnd, meterAt, meterLengths } from '../../core/timeline';
 import type { TimelineDefaults } from '../../core/timeline';
 import type { LayoutPreferences, ViewConfig } from '../config';
+import type { AreaDisplay } from './layout';
 import type { EditorViewport, SceneSize } from './editor';
 import { editorAreaLayout } from './layout';
 
@@ -19,7 +20,7 @@ export type ViewportContext = Readonly<{
   view: ViewConfig;
   layoutPreferences: LayoutPreferences;
   size: SceneSize;
-  velocityLaneVisible: boolean;
+  velocityLane: AreaDisplay;
 }>;
 
 export type ViewportError = Readonly<{
@@ -45,6 +46,10 @@ function viewportError(message: string): ViewportError {
 
 function finite(value: number): boolean {
   return Number.isFinite(value);
+}
+
+function isAreaDisplay(value: unknown): value is AreaDisplay {
+  return value === 'shown' || value === 'minimized' || value === 'hidden';
 }
 
 function clamp(value: number, minimum: number, maximum: number): number {
@@ -75,7 +80,7 @@ function makeMetrics(
   ];
   if (
     !values.every(finite) ||
-    typeof context.velocityLaneVisible !== 'boolean' ||
+    !isAreaDisplay(context.velocityLane) ||
     project.ppq <= 0 ||
     size.width < 0 ||
     size.height < 0 ||
@@ -94,7 +99,7 @@ function makeMetrics(
     view,
     context.layoutPreferences,
     size,
-    context.velocityLaneVisible,
+    context.velocityLane,
   );
   const rollX = layout.roll.x;
   const rollWidth = layout.roll.width;

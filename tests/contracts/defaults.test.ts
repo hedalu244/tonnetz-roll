@@ -56,6 +56,7 @@ describe('composition defaults', () => {
   test('sets the default layout splitter hit size and velocity lane margin', () => {
     const view = deepFreeze(createDefaultViewConfig());
     expect(view.layoutSplitterHitPx).toBe(6);
+    expect(view.minimizedAreaSizePx).toBe(24);
     expect(view.velocityLaneTopMarginPx).toBe(9);
   });
 
@@ -115,6 +116,7 @@ describe('composition defaults', () => {
     expect(DEFAULT_PASTE_TO_SOURCE_TRACK).toBe(false);
     expect(session.pasteToSourceTrack).toBe(false);
     expect(session.velocityLaneVisible).toBe(false);
+    expect(session.velocityLaneMinimized).toBe(false);
     expect(session.grid).toEqual({
       noteQuarters: 0.25,
       kind: 'straight',

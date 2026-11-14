@@ -1,4 +1,8 @@
-import { createEditorState, clampViewport } from '../application/editor';
+import {
+  createEditorState,
+  clampViewport,
+  velocityLaneDisplay,
+} from '../application/editor';
 import type { TrackView } from '../application/editor';
 import type { AppSnapshot } from '../application/interaction';
 import { err, isPercussionTrack, ok } from '../core/model';
@@ -132,7 +136,7 @@ export function createProjectFile(
       view: context.initial.view,
       layoutPreferences: context.layoutPreferences(),
       size: context.state.size,
-      velocityLaneVisible: session.velocityLaneVisible,
+      velocityLane: velocityLaneDisplay(session),
     });
     deps.autosave.clearForReplacement();
     context.state.recoveredRecord = null;

@@ -4,6 +4,7 @@ import type {
   LayoutPreferences,
 } from '../../src/application/config';
 import { resolveConfig } from '../../src/application/config';
+import { hitTest } from '../../src/application/scene';
 import type { EditorController } from '../../src/application/interaction';
 import {
   createDefaultAppConfig,
@@ -425,6 +426,35 @@ describe('C12 layout runtime', () => {
     expect(shown.scene.geometry.layout.roll.height).toBe(
       initialRollHeight - 200,
     );
+    editor.dispose();
+  });
+
+  test('minimized areas are absent from the scene and hit testing', () => {
+    const { editor } = runtime();
+    dispatch(editor, { type: 'set-velocity-lane-visible', value: true });
+    const shown = editor.getSnapshot().scene;
+    const velocityPoint = {
+      x: shown.geometry.layout.velocity.x + 10,
+      y: shown.geometry.layout.velocity.y + 10,
+    };
+
+    dispatch(editor, { type: 'set-velocity-lane-minimized', value: true });
+    const minimizedVelocity = editor.getSnapshot().scene;
+    expect(minimizedVelocity.velocity).toBeNull();
+    expect(hitTest(minimizedVelocity, 'velocity', velocityPoint)).toBeNull();
+
+    const tonnetzPoint = {
+      x: minimizedVelocity.geometry.layout.tonnetz.x + 10,
+      y: minimizedVelocity.geometry.layout.tonnetz.y + 10,
+    };
+    dispatch(editor, {
+      type: 'update-layout',
+      patch: { tonnetzMinimized: true },
+    });
+    const minimizedTonnetz = editor.getSnapshot().scene;
+    expect(minimizedTonnetz.geometry.layout.tonnetz.width).toBe(0);
+    expect(minimizedTonnetz.geometry.tonnetz).not.toBeNull();
+    expect(hitTest(minimizedTonnetz, 'tonnetz', tonnetzPoint)).toBeNull();
     editor.dispose();
   });
 

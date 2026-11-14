@@ -1,6 +1,6 @@
 import type { Rect } from '../../core/geometry';
 import type { LayoutPreferences, LayoutSizeKey, ViewConfig } from '../config';
-import type { SceneSize } from './editor';
+import type { EditorSession, SceneSize } from './editor';
 
 export type EditorAreaLayout = Readonly<{
   tonnetz: Rect;
@@ -10,9 +10,18 @@ export type EditorAreaLayout = Readonly<{
   ruler: Rect;
   timeScrollbar: Rect;
   pitchScrollbar: Rect;
+  columnHeaders: Readonly<{ tonnetz: Rect; keyboard: Rect }>;
+  minimizedStrips: Readonly<{
+    tonnetz: Rect;
+    keyboard: Rect;
+    velocity: Rect;
+  }>;
+  velocityHeader: Rect;
 }>;
 
-type VisibleAreaSize = Readonly<{ minimum: number; preferred: number }>;
+export type AreaDisplay = 'shown' | 'minimized' | 'hidden';
+
+type AreaSize = Readonly<{ minimum: number; preferred: number }>;
 
 export type LayoutResizeRange = Readonly<{ min: number; max: number }>;
 
@@ -31,28 +40,69 @@ function nonNegativeSize(value: number): number {
   return Number.isFinite(value) && value >= 0 ? value : 0;
 }
 
-function visibleMinimum(visible: boolean, minimum: number): number {
-  return visible ? minimum : 0;
+function areaDisplay(visible: boolean, minimized: boolean): AreaDisplay {
+  if (!visible) return 'hidden';
+  return minimized ? 'minimized' : 'shown';
 }
 
-function visibleAreaSize(
-  visible: boolean,
+export function velocityLaneDisplay(
+  session: Pick<EditorSession, 'velocityLaneVisible' | 'velocityLaneMinimized'>,
+): AreaDisplay {
+  return areaDisplay(
+    session.velocityLaneVisible,
+    session.velocityLaneMinimized,
+  );
+}
+
+export function columnDisplays(preferences: LayoutPreferences): Readonly<{
+  trackPanel: AreaDisplay;
+  tonnetz: AreaDisplay;
+  keyboard: AreaDisplay;
+}> {
+  return Object.freeze({
+    trackPanel: areaDisplay(
+      preferences.trackPanelVisible,
+      preferences.trackPanelMinimized,
+    ),
+    tonnetz: areaDisplay(
+      preferences.tonnetzVisible,
+      preferences.tonnetzMinimized,
+    ),
+    keyboard: areaDisplay(
+      preferences.keyboardVisible,
+      preferences.keyboardMinimized,
+    ),
+  });
+}
+
+function areaSize(
+  display: AreaDisplay,
   minimum: number,
   preferred: number,
-  maximum = Number.POSITIVE_INFINITY,
-): VisibleAreaSize {
-  return {
-    minimum: visibleMinimum(visible, minimum),
-    preferred: visible ? Math.min(Math.max(preferred, minimum), maximum) : 0,
-  };
+  maximum: number,
+  minimizedSize: number,
+): AreaSize {
+  if (display === 'shown')
+    return {
+      minimum,
+      preferred: Math.min(Math.max(preferred, minimum), maximum),
+    };
+  const size = display === 'minimized' ? minimizedSize : 0;
+  return { minimum: size, preferred: size };
+}
+
+function displaySize(
+  display: AreaDisplay,
+  shownSize: number,
+  minimizedSize = 0,
+): number {
+  if (display === 'shown') return shownSize;
+  if (display === 'minimized') return minimizedSize;
+  return 0;
 }
 
 // ほかの領域の最小寸法を保ち、表示範囲からあふれないようにするため。
-function fitPreferred(
-  area: VisibleAreaSize,
-  space: number,
-  maximum: number,
-): number {
+function fitPreferred(area: AreaSize, space: number, maximum: number): number {
   return Math.min(area.preferred, Math.max(area.minimum, space), maximum);
 }
 
@@ -60,7 +110,7 @@ export function editorAreaLayout(
   view: ViewConfig,
   preferences: LayoutPreferences,
   size: SceneSize,
-  velocityLaneVisible: boolean,
+  velocityLane: AreaDisplay,
 ): EditorAreaLayout {
   const minimums = layoutMinimums(view);
   const width = nonNegativeSize(size.width);
@@ -69,35 +119,49 @@ export function editorAreaLayout(
   const contentWidth = Math.max(0, width - scrollbarSize);
   const contentHeight = Math.max(0, height - scrollbarSize);
   const rulerHeight = Math.min(view.rulerHeightPx, contentHeight);
-  const tonnetz = visibleAreaSize(
-    preferences.tonnetzVisible,
+  const displays = columnDisplays(preferences);
+  const minimizedWidth = view.minimizedAreaSizePx;
+  const tonnetz = areaSize(
+    displays.tonnetz,
     minimums.tonnetzWidthPx,
     preferences.tonnetzWidthPx,
+    Number.POSITIVE_INFINITY,
+    minimizedWidth,
   );
   const keyboardMinimum = minimums.keyboardWidthPx;
-  const keyboard = visibleAreaSize(
-    preferences.keyboardVisible,
+  const keyboard = areaSize(
+    displays.keyboard,
     keyboardMinimum,
     preferences.keyboardWidthPx,
     Math.max(keyboardMinimum, view.keyboardMaxWidthPx),
+    minimizedWidth,
   );
   const rollMinimum = view.rollMinWidthPx;
   const tonnetzSpace = contentWidth - rollMinimum - keyboard.minimum;
-  const tonnetzWidth = fitPreferred(tonnetz, tonnetzSpace, contentWidth);
+  const tonnetzWidth = fitPreferred(
+    tonnetz,
+    tonnetzSpace,
+    Math.max(contentWidth, displaySize(displays.tonnetz, 0, minimizedWidth)),
+  );
   const keyboardSpace = contentWidth - rollMinimum - tonnetzWidth;
   const keyboardWidth = fitPreferred(
     keyboard,
     keyboardSpace,
-    contentWidth - tonnetzWidth,
+    Math.max(
+      contentWidth - tonnetzWidth,
+      displaySize(displays.keyboard, 0, minimizedWidth),
+    ),
   );
   const keyboardX = tonnetzWidth;
   const rollX = keyboardX + keyboardWidth;
   const rollWidth = Math.max(0, contentWidth - rollX);
   const availablePitchHeight = Math.max(0, contentHeight - rulerHeight);
-  const velocity = visibleAreaSize(
-    velocityLaneVisible,
+  const velocity = areaSize(
+    velocityLane,
     minimums.velocityLaneHeightPx,
     preferences.velocityLaneHeightPx,
+    Number.POSITIVE_INFINITY,
+    minimizedWidth,
   );
   const velocitySpace = availablePitchHeight - view.rollMinHeightPx;
   const velocityHeight = fitPreferred(
@@ -106,6 +170,7 @@ export function editorAreaLayout(
     availablePitchHeight,
   );
   const pitchHeight = Math.max(0, availablePitchHeight - velocityHeight);
+  const velocityY = rulerHeight + pitchHeight;
   const rect = (
     x: number,
     y: number,
@@ -114,14 +179,29 @@ export function editorAreaLayout(
   ): Rect => Object.freeze({ x, y, width: rectWidth, height: rectHeight });
 
   return Object.freeze({
-    tonnetz: rect(0, rulerHeight, tonnetzWidth, pitchHeight),
-    keyboard: rect(keyboardX, rulerHeight, keyboardWidth, pitchHeight),
+    tonnetz: rect(
+      0,
+      rulerHeight,
+      displaySize(displays.tonnetz, tonnetzWidth),
+      displaySize(displays.tonnetz, pitchHeight),
+    ),
+    keyboard: rect(
+      keyboardX,
+      rulerHeight,
+      displaySize(displays.keyboard, keyboardWidth),
+      displaySize(displays.keyboard, pitchHeight),
+    ),
     roll: rect(rollX, rulerHeight, rollWidth, pitchHeight),
-    velocity: rect(rollX, rulerHeight + pitchHeight, rollWidth, velocityHeight),
+    velocity: rect(
+      rollX,
+      velocityY,
+      rollWidth,
+      displaySize(velocityLane, velocityHeight),
+    ),
     ruler: rect(rollX, 0, rollWidth, rulerHeight),
     timeScrollbar: rect(
       rollX,
-      rulerHeight + pitchHeight + velocityHeight,
+      velocityY + velocityHeight,
       rollWidth,
       scrollbarSize,
     ),
@@ -131,6 +211,36 @@ export function editorAreaLayout(
       scrollbarSize,
       pitchHeight,
     ),
+    columnHeaders: Object.freeze({
+      tonnetz: rect(0, 0, tonnetzWidth, rulerHeight),
+      keyboard: rect(keyboardX, 0, keyboardWidth, rulerHeight),
+    }),
+    minimizedStrips: Object.freeze({
+      tonnetz: rect(
+        0,
+        rulerHeight,
+        displaySize(displays.tonnetz, 0, minimizedWidth),
+        displaySize(displays.tonnetz, 0, pitchHeight),
+      ),
+      keyboard: rect(
+        keyboardX,
+        rulerHeight,
+        displaySize(displays.keyboard, 0, minimizedWidth),
+        displaySize(displays.keyboard, 0, pitchHeight),
+      ),
+      velocity: rect(
+        0,
+        velocityY,
+        displaySize(velocityLane, 0, contentWidth),
+        displaySize(velocityLane, 0, velocityHeight),
+      ),
+    }),
+    velocityHeader: rect(
+      0,
+      velocityY,
+      displaySize(velocityLane, rollX),
+      displaySize(velocityLane, velocityHeight),
+    ),
   });
 }
 
@@ -139,9 +249,22 @@ export function editorMinimumWidth(
   preferences: LayoutPreferences,
 ): number {
   const minimums = layoutMinimums(view);
+  const displays = columnDisplays(preferences);
   return (
-    visibleMinimum(preferences.tonnetzVisible, minimums.tonnetzWidthPx) +
-    visibleMinimum(preferences.keyboardVisible, minimums.keyboardWidthPx) +
+    areaSize(
+      displays.tonnetz,
+      minimums.tonnetzWidthPx,
+      preferences.tonnetzWidthPx,
+      Number.POSITIVE_INFINITY,
+      view.minimizedAreaSizePx,
+    ).minimum +
+    areaSize(
+      displays.keyboard,
+      minimums.keyboardWidthPx,
+      preferences.keyboardWidthPx,
+      Math.max(minimums.keyboardWidthPx, view.keyboardMaxWidthPx),
+      view.minimizedAreaSizePx,
+    ).minimum +
     view.rollMinWidthPx +
     view.scrollbarSizePx
   );

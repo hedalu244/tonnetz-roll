@@ -182,7 +182,7 @@ function context(project = createDefaultProject()) {
     view: createDefaultViewConfig(),
     layoutPreferences: DEFAULT_APP_CONFIG.layout,
     size: SIZE,
-    velocityLaneVisible: false,
+    velocityLane: 'hidden' as const,
   });
 }
 
@@ -344,7 +344,7 @@ describe('C12 viewport', () => {
       view,
       DEFAULT_APP_CONFIG.layout,
       SIZE,
-      true,
+      'shown',
     ).roll;
     const session = {
       ...createDefaultSession(project),
@@ -361,7 +361,7 @@ describe('C12 viewport', () => {
       view,
       DEFAULT_APP_CONFIG.layout,
       SIZE,
-      false,
+      'hidden',
     ).roll;
     expect(editor.getSnapshot().editor.session.velocityLaneVisible).toBe(false);
     expect(editor.getSnapshot().editor.session.viewport.scrollY).toBe(
@@ -409,7 +409,7 @@ describe('C12 viewport', () => {
       input.view,
       input.layoutPreferences,
       input.size,
-      input.velocityLaneVisible,
+      input.velocityLane,
     );
     const anchorY = layout.roll.y + 210;
     const anchorRow =
@@ -502,7 +502,7 @@ describe('C12 viewport', () => {
           input.view,
           input.layoutPreferences,
           input.size,
-          input.velocityLaneVisible,
+          input.velocityLane,
         ).roll.height,
     );
     const up = scrollPitch(viewport, input, -100_000);
@@ -519,7 +519,7 @@ describe('C12 viewport', () => {
       input.view,
       input.layoutPreferences,
       input.size,
-      input.velocityLaneVisible,
+      input.velocityLane,
     ).roll.width;
     expect(extended.ok && extended.value.scrollTick).toBe(
       40_000 + rollWidth / 0.125,
@@ -551,7 +551,7 @@ describe('C12 viewport', () => {
           createDefaultViewConfig(),
           DEFAULT_APP_CONFIG.layout,
           { width: 1100, height: 300 },
-          false,
+          'hidden',
         ).roll.height,
     );
 
@@ -735,7 +735,7 @@ describe('C12 viewport', () => {
       input.view,
       input.layoutPreferences,
       input.size,
-      false,
+      'hidden',
     ).roll;
     expect(result.ok).toBe(true);
     if (!result.ok) return;
@@ -756,7 +756,7 @@ describe('C12 viewport', () => {
       input.view,
       input.layoutPreferences,
       input.size,
-      false,
+      'hidden',
     ).roll;
     const lowerBound = fitViewportToSong(viewport, input, { min: 0, max: 127 });
     const upperBound = fitViewportToSong(

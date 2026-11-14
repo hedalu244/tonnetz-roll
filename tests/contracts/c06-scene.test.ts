@@ -165,18 +165,21 @@ describe('C06 scene', () => {
       input.view,
       input.layoutPreferences,
       input.size,
-      input.session.velocityLaneVisible,
+      input.session.velocityLaneVisible ? 'shown' : 'hidden',
     );
 
     expect(Object.keys(scene.geometry.layout).sort()).toEqual(
       [
+        'columnHeaders',
         'keyboard',
+        'minimizedStrips',
         'pitchScrollbar',
         'roll',
         'ruler',
         'timeScrollbar',
         'tonnetz',
         'velocity',
+        'velocityHeader',
       ].sort(),
     );
     expect(scene.geometry.layout).toEqual(areas);
@@ -188,8 +191,8 @@ describe('C06 scene', () => {
     const project = createDefaultProject();
     const view = createDefaultViewConfig();
     const layout = createDefaultAppConfig().layout;
-    const hidden = editorAreaLayout(view, layout, SIZE, false);
-    const visible = editorAreaLayout(view, layout, SIZE, true);
+    const hidden = editorAreaLayout(view, layout, SIZE, 'hidden');
+    const visible = editorAreaLayout(view, layout, SIZE, 'shown');
     const scene = sceneWith(
       makeInput(project, {
         session: {

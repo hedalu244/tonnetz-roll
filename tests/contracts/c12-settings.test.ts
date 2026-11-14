@@ -807,6 +807,30 @@ describe('C12 settings runtime', () => {
       preferences: { velocityLaneVisible: true },
     });
 
+    const beforeMinimized = editor.getSnapshot().editor.session;
+    dispatchEditorIntent(editor, {
+      type: 'set-velocity-lane-minimized',
+      value: true,
+    });
+    expect(editor.getSnapshot().editor.session.velocityLaneMinimized).toBe(
+      true,
+    );
+    expect(editor.getSnapshot().editor.session).not.toBe(beforeMinimized);
+    await flush();
+    expect(settings.writes).toHaveLength(4);
+    expect(settings.writes.at(-1)).toMatchObject({
+      preferences: { velocityLaneMinimized: true },
+    });
+
+    const afterMinimized = editor.getSnapshot().editor.session;
+    dispatchEditorIntent(editor, {
+      type: 'set-velocity-lane-minimized',
+      value: true,
+    });
+    expect(editor.getSnapshot().editor.session).toBe(afterMinimized);
+    await flush();
+    expect(settings.writes).toHaveLength(4);
+
     dispatchEditorIntent(editor, {
       type: 'zoom-time',
       factor: 1.2,
@@ -814,7 +838,7 @@ describe('C12 settings runtime', () => {
     });
     dispatchEditorIntent(editor, { type: 'scroll-time', deltaX: 12 });
     await flush();
-    expect(settings.writes).toHaveLength(3);
+    expect(settings.writes).toHaveLength(4);
     editor.dispose();
   });
 

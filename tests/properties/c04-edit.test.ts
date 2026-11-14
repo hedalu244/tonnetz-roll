@@ -51,6 +51,7 @@ function editorSession(): EditorSession {
     metronomeEnabled: false,
     pasteToSourceTrack: false,
     velocityLaneVisible: false,
+    velocityLaneMinimized: false,
     grid: { noteQuarters: 0.25, kind: 'straight', swing: 0 },
     viewport: {
       scrollTick: tick(0),

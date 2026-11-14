@@ -8,6 +8,7 @@ import {
   scrollPitch,
   scrollTime,
   scrollToRatio,
+  velocityLaneDisplay,
   zoomPitch,
   zoomTime,
 } from '../application/editor';
@@ -40,7 +41,7 @@ export function createViewportCommands(dependencies: ViewportDependencies) {
       view: initial.view,
       layoutPreferences: context.layoutPreferences(),
       size: state.size,
-      velocityLaneVisible: state.editor.session.velocityLaneVisible,
+      velocityLane: velocityLaneDisplay(state.editor.session),
     } as const;
   }
 
@@ -55,24 +56,30 @@ export function createViewportCommands(dependencies: ViewportDependencies) {
     );
   }
 
-  function setVelocityLaneVisible(value: boolean): void {
+  function setVelocityLane(
+    patch: Partial<
+      Pick<EditorSession, 'velocityLaneVisible' | 'velocityLaneMinimized'>
+    >,
+  ): void {
+    const session = state.editor.session;
     if (
-      value === state.editor.session.velocityLaneVisible ||
+      ((patch.velocityLaneVisible === undefined ||
+        patch.velocityLaneVisible === session.velocityLaneVisible) &&
+        (patch.velocityLaneMinimized === undefined ||
+          patch.velocityLaneMinimized === session.velocityLaneMinimized)) ||
       dependencies.isGestureActive()
     )
       return;
+    const candidate = { ...session, ...patch };
     const viewport = clampViewport(state.editor.session.viewport, {
       ...viewportContext(),
-      velocityLaneVisible: value,
+      velocityLane: velocityLaneDisplay(candidate),
     });
     if (!viewport.ok) {
       context.addNotice(viewport.error.message);
       return;
     }
-    context.updateSession({
-      velocityLaneVisible: value,
-      viewport: viewport.value,
-    });
+    context.updateSession({ ...patch, viewport: viewport.value });
   }
 
   function pitchRangeOfVisibleTracks(
@@ -119,7 +126,7 @@ export function createViewportCommands(dependencies: ViewportDependencies) {
       initial.view,
       context.layoutPreferences(),
       state.size,
-      state.editor.session.velocityLaneVisible,
+      velocityLaneDisplay(state.editor.session),
     ).roll.height;
     return pitchScrollForCenter(pitchCenter, rowHeight, pitchHeight);
   }
@@ -138,7 +145,10 @@ export function createViewportCommands(dependencies: ViewportDependencies) {
   function handleIntent(intent: EditorIntent): boolean {
     switch (intent.type) {
       case 'set-velocity-lane-visible':
-        setVelocityLaneVisible(intent.value);
+        setVelocityLane({ velocityLaneVisible: intent.value });
+        return true;
+      case 'set-velocity-lane-minimized':
+        setVelocityLane({ velocityLaneMinimized: intent.value });
         return true;
       case 'zoom-time':
         if (dependencies.isGestureActive()) return true;

@@ -30,9 +30,11 @@ export {
   zoomTime,
 } from './viewport';
 export {
+  columnDisplays,
   editorAreaLayout,
   editorMinimumWidth,
   layoutResizeRange,
+  velocityLaneDisplay,
 } from './layout';
 export {
   audibleTrackIds,
@@ -46,4 +48,8 @@ export {
 } from './tracks';
 export type { TrackRow, TrackView } from './tracks';
 export type { ScrollExtent, ViewportContext, ViewportError } from './viewport';
-export type { EditorAreaLayout, LayoutResizeRange } from './layout';
+export type {
+  AreaDisplay,
+  EditorAreaLayout,
+  LayoutResizeRange,
+} from './layout';

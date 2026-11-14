@@ -187,6 +187,7 @@ export type EditorIntent =
   | Readonly<{ type: 'set-follow-playback'; value: boolean }>
   | Readonly<{ type: 'resume-follow-playback' }>
   | Readonly<{ type: 'set-velocity-lane-visible'; value: boolean }>
+  | Readonly<{ type: 'set-velocity-lane-minimized'; value: boolean }>
   | Readonly<{ type: 'zoom-time'; factor: number; anchorX: number }>
   | Readonly<{ type: 'zoom-pitch'; factor: number; anchorY: number }>
   | Readonly<{ type: 'scroll-to'; axis: 'time' | 'pitch'; ratio: number }>

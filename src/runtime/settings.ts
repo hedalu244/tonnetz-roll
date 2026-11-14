@@ -114,6 +114,8 @@ export function createSettings(context: EditorRuntimeContext) {
       preferences.pasteToSourceTrack = session.pasteToSourceTrack;
     if (previousSession.velocityLaneVisible !== session.velocityLaneVisible)
       preferences.velocityLaneVisible = session.velocityLaneVisible;
+    if (previousSession.velocityLaneMinimized !== session.velocityLaneMinimized)
+      preferences.velocityLaneMinimized = session.velocityLaneMinimized;
 
     if (Object.keys(preferences).length === 0) return;
     const updatedConfig = applyConfigPatch(config, { preferences });

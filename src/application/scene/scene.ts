@@ -9,7 +9,8 @@ import {
 import { tickToX } from '../../core/geometry';
 import type { Rect } from '../../core/geometry';
 import { scrollExtents } from '../editor';
-import type { EditorSession } from '../editor';
+import { velocityLaneDisplay } from '../editor';
+import type { AreaDisplay, EditorSession } from '../editor';
 import type { ResolvedAppearance, ViewConfig } from '../config';
 import type {
   EditorScene,
@@ -123,7 +124,7 @@ export function createSceneBuilder(): (input: SceneInput) => EditorScene {
     (
       space: Project['space'],
       viewport: EditorSession['viewport'],
-      velocityLaneVisible: boolean,
+      velocityLane: AreaDisplay,
       view: ViewConfig,
       noteEditing: SceneNoteEditing,
       size: SceneInput['size'],
@@ -133,7 +134,7 @@ export function createSceneBuilder(): (input: SceneInput) => EditorScene {
       makeViewGeometry(
         space,
         viewport,
-        velocityLaneVisible,
+        velocityLane,
         view,
         noteEditing,
         size,
@@ -244,7 +245,7 @@ export function createSceneBuilder(): (input: SceneInput) => EditorScene {
   const velocityFor = memoizeLast(
     (
       project: Project,
-      velocityLaneVisible: boolean,
+      velocityLane: AreaDisplay,
       selection: EditorSession['selection'],
       velocityPreview: SceneInput['velocityPreview'],
       trackViews: EditorSession['trackViews'],
@@ -259,7 +260,7 @@ export function createSceneBuilder(): (input: SceneInput) => EditorScene {
     ) =>
       buildVelocityStems(
         project,
-        velocityLaneVisible,
+        velocityLane,
         selection,
         velocityPreview,
         trackViews,
@@ -341,7 +342,7 @@ export function createSceneBuilder(): (input: SceneInput) => EditorScene {
     const geometry = geometryFor(
       project.space,
       session.viewport,
-      session.velocityLaneVisible,
+      velocityLaneDisplay(session),
       input.view,
       input.noteEditing,
       input.size,
@@ -513,7 +514,7 @@ export function createSceneBuilder(): (input: SceneInput) => EditorScene {
     );
     const velocity = velocityFor(
       project,
-      session.velocityLaneVisible,
+      velocityLaneDisplay(session),
       session.selection,
       input.velocityPreview,
       session.trackViews,
@@ -548,7 +549,7 @@ export function createSceneBuilder(): (input: SceneInput) => EditorScene {
       view: input.view,
       layoutPreferences: input.layoutPreferences,
       size: input.size,
-      velocityLaneVisible: session.velocityLaneVisible,
+      velocityLane: velocityLaneDisplay(session),
     } as const;
     const extents = scrollExtents(session.viewport, viewportContext);
     return Object.freeze({
