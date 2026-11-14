@@ -158,7 +158,7 @@ describe('C06 scene', () => {
     ).toEqual([{ tick: 3840, kind: 'meter' }]);
   });
 
-  test('keeps scrollbar rectangles separate from the four editor areas', () => {
+  test('keeps scrollbar rectangles in view geometry', () => {
     const input = deepFreeze(makeInput());
     const scene = buildScene(input);
     const areas = editorAreaLayout(
@@ -169,8 +169,17 @@ describe('C06 scene', () => {
     );
 
     expect(Object.keys(scene.geometry.layout).sort()).toEqual(
-      ['keyboard', 'roll', 'ruler', 'tonnetz', 'velocity'].sort(),
+      [
+        'keyboard',
+        'pitchScrollbar',
+        'roll',
+        'ruler',
+        'timeScrollbar',
+        'tonnetz',
+        'velocity',
+      ].sort(),
     );
+    expect(scene.geometry.layout).toEqual(areas);
     expect(scene.scroll?.timeBar).toEqual(areas.timeScrollbar);
     expect(scene.scroll?.pitchBar).toEqual(areas.pitchScrollbar);
   });
@@ -208,6 +217,29 @@ describe('C06 scene', () => {
     expect(scene.geometry.layout.tonnetz.y).toBe(scene.geometry.layout.roll.y);
   });
 
+  test('keeps the visible velocity value area when the lane is hidden', () => {
+    const project = createDefaultProject();
+    const hiddenInput = deepFreeze(
+      makeInput(project, {
+        session: {
+          ...createDefaultSession(project),
+          velocityLaneVisible: false,
+        },
+      }),
+    );
+    const visibleInput = deepFreeze({
+      ...hiddenInput,
+      session: { ...hiddenInput.session, velocityLaneVisible: true },
+    });
+    const hiddenScene = buildScene(hiddenInput);
+    const visibleScene = buildScene(visibleInput);
+
+    expect(hiddenScene.geometry.velocityValueArea).toEqual(
+      visibleScene.geometry.velocityValueArea,
+    );
+    expect(hiddenScene.velocity).toBeNull();
+  });
+
   test('keeps velocity values below the lane boundary hit area', () => {
     const project = createDefaultProject();
     const view = createDefaultViewConfig();
@@ -238,7 +270,7 @@ describe('C06 scene', () => {
       throw new Error('velocity stem fixture is missing');
 
     expect(velocity.area).toEqual(scene.geometry.layout.velocity);
-    expect(velocity.valueArea).toEqual({
+    expect(scene.geometry.velocityValueArea).toEqual({
       x: velocity.area.x,
       y: velocity.area.y + view.velocityLaneTopMarginPx,
       width: velocity.area.width,
@@ -246,7 +278,8 @@ describe('C06 scene', () => {
     });
     expect(highStem.y).toBe(velocity.area.y + view.velocityLaneTopMarginPx);
     expect(lowStem.y).toBeCloseTo(
-      velocity.valueArea.y + velocity.valueArea.height * (1 - 1 / VELOCITY_MAX),
+      scene.geometry.velocityValueArea.y +
+        scene.geometry.velocityValueArea.height * (1 - 1 / VELOCITY_MAX),
       10,
     );
     expect(
@@ -287,8 +320,8 @@ describe('C06 scene', () => {
     expect(firstStem.x).toBe(scene.roll.notes[0]?.rect.x);
     expect(firstStem.velocity).toBe(100);
     expect(firstStem.y).toBeCloseTo(
-      scene.velocity.valueArea.y +
-        scene.velocity.valueArea.height * (1 - 100 / 127),
+      scene.geometry.velocityValueArea.y +
+        scene.geometry.velocityValueArea.height * (1 - 100 / 127),
       10,
     );
     expect(firstStem.previewLabelPosition).not.toBeNull();

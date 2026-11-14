@@ -16,7 +16,12 @@ import type {
   TimeAxis,
   TonnetzTransform,
 } from '../../core/geometry';
-import type { EditorSession, SceneSize, ScrollExtent } from '../editor';
+import type {
+  EditorAreaLayout,
+  EditorSession,
+  SceneSize,
+  ScrollExtent,
+} from '../editor';
 import type { MidiPitchReference } from '../../core/pitch';
 import type {
   NoteStyle,
@@ -67,14 +72,14 @@ export type SceneInput = Readonly<{
 }>;
 
 export type ViewGeometry = Readonly<{
-  layout: Readonly<Record<EditorArea, Rect>>;
+  layout: EditorAreaLayout;
   pitchAxis: PitchAxis;
   timeAxis: TimeAxis;
   tonnetz: TonnetzTransform | null;
   noteEdgeHandlePx: number;
   resizeLeftEnabled: boolean;
   velocityTipHandlePx: number;
-  velocityLaneTopMarginPx: number;
+  velocityValueArea: Rect;
 }>;
 
 export type GlowLevel = 'active' | 'selected';
@@ -246,7 +251,6 @@ export type EditorScene = Readonly<{
   velocity: Readonly<{
     stems: readonly VelocityStem[];
     area: Rect;
-    valueArea: Rect;
   }> | null;
   ruler: Readonly<{
     bars: readonly RulerBar[];

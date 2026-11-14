@@ -30,7 +30,6 @@ export type {
 } from './types';
 export { buildScene, createSceneBuilder } from './scene';
 export { buildViewGeometry } from './geometry';
-export { velocityValueArea } from './velocity';
 export { editableNoteRects } from './roll';
 export { formatBpm, SCALE_OPTIONS, scaleName, scaleShortName } from './labels';
 export { hitTest } from './hit-test';

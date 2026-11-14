@@ -8,7 +8,7 @@ import {
 } from '../../core/timeline';
 import { tickToX } from '../../core/geometry';
 import type { Rect } from '../../core/geometry';
-import { editorAreaLayout, scrollExtents } from '../editor';
+import { scrollExtents } from '../editor';
 import type { EditorSession } from '../editor';
 import type { ResolvedAppearance, ViewConfig } from '../config';
 import type {
@@ -541,12 +541,6 @@ export function createSceneBuilder(): (input: SceneInput) => EditorScene {
       session.editHead,
       input.timelineDefaults,
     );
-    const areaLayout = editorAreaLayout(
-      input.view,
-      input.layoutPreferences,
-      input.size,
-      session.velocityLaneVisible,
-    );
     const viewportContext = {
       project,
       timelineDefaults: input.timelineDefaults,
@@ -569,8 +563,8 @@ export function createSceneBuilder(): (input: SceneInput) => EditorScene {
       scroll: extents.ok
         ? Object.freeze({
             ...extents.value,
-            timeBar: areaLayout.timeScrollbar,
-            pitchBar: areaLayout.pitchScrollbar,
+            timeBar: geometry.layout.timeScrollbar,
+            pitchBar: geometry.layout.pitchScrollbar,
           })
         : null,
       editHead: Object.freeze({

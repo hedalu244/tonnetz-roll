@@ -1,8 +1,4 @@
-import {
-  editorAreaLayout,
-  isTrackEditable,
-  scrollExtents,
-} from '../application/editor';
+import { isTrackEditable, scrollExtents } from '../application/editor';
 import type { AuditionRequest } from '../application/interaction';
 import type {
   GestureOptions,
@@ -12,7 +8,6 @@ import type {
   ResolvedPointerBinding,
 } from '../application/config';
 import {
-  velocityValueArea,
   editableNoteRects,
   type EditorScene,
   type Hit,
@@ -384,17 +379,7 @@ export function createPointerGestureStart(
       const note = notesById.get(id);
       return note === undefined ? [] : [note];
     });
-    const area =
-      scene.velocity?.valueArea ??
-      velocityValueArea(
-        editorAreaLayout(
-          context.initial.view,
-          context.layoutPreferences(),
-          context.state.size,
-          true,
-        ).velocity,
-        context.initial.view.velocityLaneTopMarginPx,
-      );
+    const area = scene.geometry.velocityValueArea;
     if (targets.length === 0 || area.height <= 0) return;
     const gestureContext: VelocityEditStart = Object.freeze({
       kind: 'velocity',
@@ -426,7 +411,7 @@ export function createPointerGestureStart(
       pointerId: press.pointerId,
       startPoint: press.point,
       stems: Object.freeze(stems),
-      area: velocity.valueArea,
+      area: press.scene.geometry.velocityValueArea,
     });
     dependencies.gesture.begin({ type: 'begin', context: gestureContext });
   }

@@ -55,19 +55,20 @@ export function makeViewGeometry(
   layoutPreferences: LayoutPreferences,
   midiReference: Readonly<{ note: number; hz: number }>,
 ): ViewGeometry {
-  const areas = editorAreaLayout(
+  const layout = editorAreaLayout(
     view,
     layoutPreferences,
     size,
     velocityLaneVisible,
   );
-  const layout = Object.freeze({
-    tonnetz: areas.tonnetz,
-    keyboard: areas.keyboard,
-    roll: areas.roll,
-    velocity: areas.velocity,
-    ruler: areas.ruler,
-  });
+  // ノート本体のベロシティドラッグをレーン表示状態によらず同じ換算にする。
+  const valueLayout = velocityLaneVisible
+    ? layout
+    : editorAreaLayout(view, layoutPreferences, size, true);
+  const velocityValueArea = makeVelocityValueArea(
+    valueLayout.velocity,
+    view.velocityLaneTopMarginPx,
+  );
   const rulerHeight = layout.roll.y;
   const rollX = layout.roll.x;
 
@@ -110,7 +111,17 @@ export function makeViewGeometry(
     noteEdgeHandlePx: finiteNonNegative(noteEditing.noteEdgeHandlePx),
     resizeLeftEnabled: noteEditing.resizeLeftEnabled,
     velocityTipHandlePx: finiteNonNegative(view.velocityTipHandlePx),
-    velocityLaneTopMarginPx: finiteNonNegative(view.velocityLaneTopMarginPx),
+    velocityValueArea,
+  });
+}
+
+function makeVelocityValueArea(area: Rect, topMarginPx: number): Rect {
+  const topMargin = Math.min(topMarginPx, area.height);
+  return Object.freeze({
+    x: area.x,
+    y: area.y + topMargin,
+    width: area.width,
+    height: area.height - topMargin,
   });
 }
 
