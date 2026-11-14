@@ -21,6 +21,7 @@ import type {
 import type { EditorArea, EditorScene, SceneSize } from '../scene';
 import type { MidiDeviceInfo } from '../../ports';
 import type { Point } from '../../core/geometry';
+import type { TimelineLane } from '../editor';
 
 export type CancelReason =
   'escape' | 'pointer-cancel' | 'capture-lost' | 'window-blur' | 'right-button';
@@ -47,17 +48,21 @@ export type EditorIntent =
   | Readonly<{ type: 'cancel-layout-preview' }>
   | Readonly<{ type: 'set-tempo-at-head'; bpm: number }>
   | Readonly<{ type: 'delete-tempo-at-head' }>
-  | Readonly<{ type: 'add-tempo-point-at-head' }>
+  | Readonly<{ type: 'add-tempo-point-at-head'; bpm: number }>
   | Readonly<{
       type: 'set-meter-at-head';
       numerator: number;
       denominator: number;
     }>
   | Readonly<{ type: 'delete-meter-at-head' }>
-  | Readonly<{ type: 'add-meter-point-at-head' }>
+  | Readonly<{
+      type: 'add-meter-point-at-head';
+      numerator: number;
+      denominator: number;
+    }>
   | Readonly<{ type: 'set-scale-at-head'; scale: ScaleDefinition }>
   | Readonly<{ type: 'delete-scale-at-head' }>
-  | Readonly<{ type: 'add-scale-point-at-head' }>
+  | Readonly<{ type: 'add-scale-point-at-head'; scale: ScaleDefinition }>
   | Readonly<{
       type: 'pointer-down';
       area: EditorArea;
@@ -139,6 +144,8 @@ export type EditorIntent =
     }>
   | Readonly<{ type: 'cancel-track-rename' }>
   | Readonly<{ type: 'close-context-menu' }>
+  | Readonly<{ type: 'open-timeline-editor'; lane: TimelineLane }>
+  | Readonly<{ type: 'close-timeline-editor' }>
   | Readonly<{ type: 'cancel-gesture'; reason: CancelReason }>
   | Readonly<{ type: 'app-hidden' }>
   | Readonly<{ type: 'refresh-midi-devices' }>
@@ -221,6 +228,7 @@ export type AppSnapshot = Readonly<{
     point: Point;
     targetId: import('../../core/model').NoteId | null;
   }> | null;
+  timelineEditor: TimelineLane | null;
   gestureActive: boolean;
   trackDrag: Readonly<{ trackId: TrackId; toIndex: number }> | null;
   renamingTrackId: TrackId | null;

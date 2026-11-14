@@ -202,6 +202,7 @@ const SIMPLE_ACTION_LABELS: Readonly<Record<SimplePointerActionKind, string>> =
     'velocity-drag': 'ベロシティ変更',
     'velocity-curve': 'ベロシティカーブ入力',
     'head-scrub': '再生位置を移動',
+    'edit-timeline-point': 'テンポ・拍子・調の編集',
     'time-range': '時間範囲選択',
     'loop-range': 'ループ範囲選択',
     'loop-clear': 'ループ解除',

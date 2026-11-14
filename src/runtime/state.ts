@@ -5,6 +5,7 @@ import type { AppSnapshot } from '../application/interaction';
 import type { Project } from '../core/model';
 import type { SceneSize } from '../application/scene';
 import type { TimelineDefaults } from '../core/timeline';
+import type { TimelineLane } from '../application/editor';
 import type { MidiPitchReference } from '../core/pitch';
 import type {
   AppConfig,
@@ -71,6 +72,7 @@ export type EditorRuntimeState = {
   recoveredRecord: AutosaveRecord | null;
   gesture: GestureState;
   contextMenu: AppSnapshot['contextMenu'];
+  timelineEditor: TimelineLane | null;
   inputMemory: InputMemory;
 };
 
@@ -86,6 +88,7 @@ export function createEditorRuntimeState(
     recoveredRecord: initial.recovered,
     gesture: Object.freeze({ status: 'idle' }),
     contextMenu: null,
+    timelineEditor: null,
     inputMemory: createInputMemory(),
   };
 }

@@ -6,6 +6,7 @@ import type {
 import type { Point, SnapPolicy } from '../core/geometry';
 import { xToTick } from '../core/geometry';
 import type { NoteId } from '../core/model';
+import type { Tick } from '../core/model';
 import { pitchToMidi } from '../core/pitch';
 import type { EditorRuntimeContext } from './context';
 import type { PointerPress } from './pointer-press';
@@ -51,6 +52,19 @@ export function createPointerActions(
       );
       return noteMidi.ok && noteMidi.value === midi ? [note.id] : [];
     });
+  }
+
+  function headScrubTick(press: PointerPress): Tick | null {
+    const hit = press.hit;
+    if (hit?.kind === 'timeline-mark' || hit?.kind === 'loop-edge')
+      return hit.tick;
+    if (hit?.kind === 'timeline')
+      return xToTick(
+        press.scene.geometry.timeAxis,
+        hit.x,
+        dependencies.snapPolicy('nearest'),
+      );
+    return null;
   }
 
   function execute(
@@ -122,16 +136,22 @@ export function createPointerActions(
       return;
     }
     if (action.kind === 'head-scrub') {
-      if (hit?.kind === 'timeline-mark' || hit?.kind === 'loop-edge')
-        dependencies.head.moveHead(hit.tick);
-      else if (hit?.kind === 'timeline')
-        dependencies.head.moveHead(
-          xToTick(
-            press.scene.geometry.timeAxis,
-            hit.x,
-            dependencies.snapPolicy('nearest'),
-          ),
-        );
+      const tick = headScrubTick(press);
+      if (tick !== null) dependencies.head.moveHead(tick);
+      return;
+    }
+    if (action.kind === 'edit-timeline-point') {
+      const lane =
+        hit?.kind === 'timeline-mark'
+          ? hit.lane
+          : hit?.kind === 'timeline' && hit.row !== 'bars'
+            ? hit.row
+            : null;
+      if (lane === null) return;
+      const tick = headScrubTick(press);
+      if (tick === null) return;
+      dependencies.head.moveHead(tick);
+      context.state.timelineEditor = lane;
       return;
     }
     if (action.kind === 'loop-clear') {

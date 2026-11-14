@@ -313,11 +313,12 @@ test('re-evaluates an active preview from Alt keydown and keyup without pointer 
   await expect(page.locator('.piano-note-shape')).toHaveCount(1);
 });
 
-test('does not update the background preview when a text field owns modifier keys', async ({
+test('does not update the background preview when a range control owns modifier keys', async ({
   page,
 }) => {
   await installMousePreferences(page);
   await page.goto('/');
+  await page.getByLabel('グリッドの種類').selectOption('swing');
   const roll = await page.getByTestId('piano-roll-area').boundingBox();
   const row = await page.locator('.piano-row[data-midi="48"]').boundingBox();
   if (roll === null || row === null)
@@ -330,7 +331,7 @@ test('does not update the background preview when a text field owns modifier key
   const before = await preview.boundingBox();
   if (before === null) throw new Error('Note preview is unavailable');
 
-  await page.getByRole('spinbutton').first().focus();
+  await page.getByRole('slider', { name: 'スウィング' }).focus();
   await page.keyboard.down('Alt');
   await page.keyboard.up('Alt');
   const after = await preview.boundingBox();

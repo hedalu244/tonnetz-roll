@@ -34,12 +34,15 @@ async function centerOf(locator: Locator) {
   return { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 };
 }
 
-test('edits tempo and meter from the toolbar and undoes the meter change', async ({
+test('edits tempo and meter from their lanes and undoes the meter change', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.goto('/');
 
+  await page
+    .getByRole('button', { name: '編集ヘッドの位置でテンポを編集' })
+    .click();
   const tempo = page.getByRole('spinbutton', { name: 'テンポ' });
   await tempo.fill('90');
   await tempo.press('Enter');
@@ -55,15 +58,27 @@ test('edits tempo and meter from the toolbar and undoes the meter change', async
       return (positions[1] ?? 0) - (positions[0] ?? 0);
     });
   const initialSpacing = await barSpacing();
-  const numerator = page.getByRole('spinbutton', { name: '拍子の分子' });
+  await page
+    .getByRole('button', { name: '編集ヘッドの位置で拍子を編集' })
+    .click();
+  let numerator = page.getByRole('spinbutton', { name: '拍子の分子' });
   await numerator.fill('3');
   await numerator.press('Enter');
   await expect.poll(barSpacing).toBeLessThan(initialSpacing);
+  await page
+    .getByRole('button', { name: '編集ヘッドの位置で拍子を編集' })
+    .click();
+  numerator = page.getByRole('spinbutton', { name: '拍子の分子' });
   await expect(numerator).toHaveValue('3');
 
   await page.getByRole('button', { name: '元に戻す', exact: true }).click();
   await expect.poll(barSpacing).toBe(initialSpacing);
-  await expect(numerator).toHaveValue('4');
+  await page
+    .getByRole('button', { name: '編集ヘッドの位置で拍子を編集' })
+    .click();
+  await expect(
+    page.getByRole('spinbutton', { name: '拍子の分子' }),
+  ).toHaveValue('4');
 });
 
 test('blurring the unchanged tempo input does not enable Undo', async ({
@@ -74,6 +89,9 @@ test('blurring the unchanged tempo input does not enable Undo', async ({
 
   const undo = page.getByRole('button', { name: '元に戻す', exact: true });
   await expect(undo).toBeDisabled();
+  await page
+    .getByRole('button', { name: '編集ヘッドの位置でテンポを編集' })
+    .click();
   await page.getByRole('spinbutton', { name: 'テンポ' }).press('Tab');
   await expect(undo).toBeDisabled();
 });

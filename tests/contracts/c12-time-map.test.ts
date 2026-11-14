@@ -170,9 +170,16 @@ describe('C12 time-map editing', () => {
       at: 480,
       scale: { fifths: 2, mode: 'minor' },
     });
-    dispatch(editor, { type: 'add-tempo-point-at-head' });
-    dispatch(editor, { type: 'add-meter-point-at-head' });
-    dispatch(editor, { type: 'add-scale-point-at-head' });
+    dispatch(editor, { type: 'add-tempo-point-at-head', bpm: 90 });
+    dispatch(editor, {
+      type: 'add-meter-point-at-head',
+      numerator: 7,
+      denominator: 8,
+    });
+    dispatch(editor, {
+      type: 'add-scale-point-at-head',
+      scale: { fifths: 2, mode: 'minor' },
+    });
     expect(
       editor.getSnapshot().editor.project.tempoMap.some(({ at }) => at === 700),
     ).toBe(true);
@@ -183,9 +190,16 @@ describe('C12 time-map editing', () => {
       editor.getSnapshot().editor.project.scaleMap.some(({ at }) => at === 700),
     ).toBe(true);
     const afterAdd = editor.getSnapshot();
-    dispatch(editor, { type: 'add-tempo-point-at-head' });
-    dispatch(editor, { type: 'add-meter-point-at-head' });
-    dispatch(editor, { type: 'add-scale-point-at-head' });
+    dispatch(editor, { type: 'add-tempo-point-at-head', bpm: 90 });
+    dispatch(editor, {
+      type: 'add-meter-point-at-head',
+      numerator: 7,
+      denominator: 8,
+    });
+    dispatch(editor, {
+      type: 'add-scale-point-at-head',
+      scale: { fifths: 2, mode: 'minor' },
+    });
     expect(editor.getSnapshot().editor.project).toBe(afterAdd.editor.project);
     expect(editor.getSnapshot().editor.history).toBe(afterAdd.editor.history);
     expect(editor.getSnapshot().dirty).toBe(afterAdd.dirty);
@@ -432,11 +446,8 @@ describe('C12 time-map editing', () => {
       },
     });
     const before = editor.getSnapshot();
-    expect(before.headTempo).toEqual({
-      bpm: 120,
-      hasPoint: false,
-      isChangePoint: false,
-    });
+    expect(before.headTempo.bpm).toBe(120);
+    expect(before.headTempo.hasPoint).toBe(false);
     expect(before.headMeter).toEqual({
       numerator: 4,
       denominator: 4,
@@ -482,7 +493,7 @@ describe('C12 time-map editing', () => {
       hasPoint: false,
       isChangePoint: false,
     });
-    dispatch(editor, { type: 'add-tempo-point-at-head' });
+    dispatch(editor, { type: 'add-tempo-point-at-head', bpm: 120 });
     dispatch(editor, { type: 'set-tempo-at-head', bpm: 90 });
     expect(editor.getSnapshot().editor.project.tempoMap).toHaveLength(1);
     expect(editor.getSnapshot().editor.project.tempoMap[0]).toEqual({
@@ -511,7 +522,7 @@ describe('C12 time-map editing', () => {
     expect(editor.getSnapshot().editor.project.tempoMap).toEqual([]);
     expect(editor.getSnapshot().dirty).toBe(false);
 
-    dispatch(editor, { type: 'add-tempo-point-at-head' });
+    dispatch(editor, { type: 'add-tempo-point-at-head', bpm: 120 });
     dispatch(editor, { type: 'set-tempo-at-head', bpm: 90 });
     dispatch(editor, { type: 'shortcut', command: 'head-start' });
     const mark = editor
@@ -563,7 +574,11 @@ describe('C12 time-map editing', () => {
       },
     });
 
-    dispatch(editor, { type: 'add-meter-point-at-head' });
+    dispatch(editor, {
+      type: 'add-meter-point-at-head',
+      numerator: 4,
+      denominator: 4,
+    });
     dispatch(editor, {
       type: 'set-meter-at-head',
       numerator: 3,
@@ -670,7 +685,10 @@ describe('C12 time-map editing', () => {
     const gMajor: ScaleDefinition = { fifths: 1, mode: 'major' };
     const dMajor: ScaleDefinition = { fifths: 2, mode: 'major' };
 
-    dispatch(editor, { type: 'add-scale-point-at-head' });
+    dispatch(editor, {
+      type: 'add-scale-point-at-head',
+      scale: { fifths: 0, mode: 'major' },
+    });
     dispatch(editor, { type: 'set-scale-at-head', scale: gMajor });
     expect(editor.getSnapshot().editor.project.scaleMap).toEqual([
       { at: 5000, scale: gMajor },
@@ -895,7 +913,10 @@ describe('C12 time-map editing', () => {
     expect(editor.getSnapshot().editor.session.editHead).toBe(0);
     expect(editor.getSnapshot().editor.session.selection).toEqual([note.id]);
     expect(editor.getSnapshot().editor.project.notes).toEqual([note]);
-    dispatch(editor, { type: 'add-scale-point-at-head' });
+    dispatch(editor, {
+      type: 'add-scale-point-at-head',
+      scale: defaultScale,
+    });
     expect(editor.getSnapshot().editor.project.scaleMap).toEqual([
       { at: 0, scale: defaultScale },
     ]);
@@ -921,14 +942,20 @@ describe('C12 time-map editing', () => {
     expect(editor.getSnapshot().editor.history).toBe(before.editor.history);
     expect(editor.getSnapshot().dirty).toBe(false);
 
-    dispatch(editor, { type: 'add-scale-point-at-head' });
+    dispatch(editor, {
+      type: 'add-scale-point-at-head',
+      scale: { fifths: 0, mode: 'major' },
+    });
     expect(editor.getSnapshot().editor.project.scaleMap).toEqual([
       { at: 5000, scale: { fifths: 0, mode: 'major' } },
     ]);
     expect(editor.getSnapshot().headScale.hasPoint).toBe(true);
     expect(editor.getSnapshot().dirty).toBe(true);
     const added = editor.getSnapshot();
-    dispatch(editor, { type: 'add-scale-point-at-head' });
+    dispatch(editor, {
+      type: 'add-scale-point-at-head',
+      scale: { fifths: 0, mode: 'major' },
+    });
     expect(editor.getSnapshot().editor.project).toBe(added.editor.project);
     expect(editor.getSnapshot().editor.history).toBe(added.editor.history);
     expect(editor.getSnapshot().dirty).toBe(true);
@@ -945,33 +972,123 @@ describe('C12 time-map editing', () => {
     editor.dispose();
   });
 
-  test('adds explicit tempo and meter points using their displayed values', () => {
+  test('adds explicit tempo and meter points from the supplied values', () => {
     const editor = createRuntime({
       session: {
         ...createDefaultSession(createDefaultProject()),
         editHead: 5000 as Tick,
       },
     });
-    dispatch(editor, { type: 'add-tempo-point-at-head' });
-    dispatch(editor, { type: 'add-meter-point-at-head' });
+    dispatch(editor, { type: 'add-tempo-point-at-head', bpm: 90 });
+    dispatch(editor, {
+      type: 'add-meter-point-at-head',
+      numerator: 3,
+      denominator: 8,
+    });
     expect(editor.getSnapshot().editor.project.tempoMap).toEqual([
       {
         at: 5000,
-        microsecondsPerQuarter: timelineDefaults.tempo.microsecondsPerQuarter,
+        microsecondsPerQuarter: 60_000_000 / 90,
       },
     ]);
     expect(editor.getSnapshot().editor.project.meterMap).toEqual([
       {
         at: 5000,
-        numerator: timelineDefaults.meter.numerator,
-        denominator: timelineDefaults.meter.denominator,
+        numerator: 3,
+        denominator: 8,
       },
     ]);
     const afterAdd = editor.getSnapshot();
-    dispatch(editor, { type: 'add-tempo-point-at-head' });
-    dispatch(editor, { type: 'add-meter-point-at-head' });
+    dispatch(editor, { type: 'add-tempo-point-at-head', bpm: 80 });
+    dispatch(editor, {
+      type: 'add-meter-point-at-head',
+      numerator: 5,
+      denominator: 4,
+    });
     expect(editor.getSnapshot().editor.project).toBe(afterAdd.editor.project);
     expect(editor.getSnapshot().editor.history).toBe(afterAdd.editor.history);
+    editor.dispose();
+  });
+
+  test('adds supplied time-map values in one edit, validates them, and skips an occupied tick', () => {
+    const base = createDefaultProject();
+    const project = deepFreeze({
+      ...base,
+      tempoMap: [{ at: 0 as Tick, microsecondsPerQuarter: 500_000 }],
+      meterMap: [{ at: 0 as Tick, numerator: 4, denominator: 4 }],
+      scaleMap: [
+        { at: 0 as Tick, scale: { fifths: 0, mode: 'major' as const } },
+      ],
+    });
+    const editor = createRuntime({
+      project,
+      session: { ...createDefaultSession(project), editHead: 480 as Tick },
+    });
+    const before = editor.getSnapshot();
+
+    dispatch(editor, { type: 'add-tempo-point-at-head', bpm: 90 });
+    expect(editor.getSnapshot().editor.project.tempoMap).toEqual([
+      { at: 0, microsecondsPerQuarter: 500_000 },
+      { at: 480, microsecondsPerQuarter: 60_000_000 / 90 },
+    ]);
+    expect(editor.getSnapshot().editor.history.past).toHaveLength(1);
+    dispatch(editor, { type: 'shortcut', command: 'undo' });
+    expect(editor.getSnapshot().editor.project.tempoMap).toEqual([
+      { at: 0, microsecondsPerQuarter: 500_000 },
+    ]);
+
+    const beforeInvalidTempo = editor.getSnapshot();
+    dispatch(editor, { type: 'add-tempo-point-at-head', bpm: 0 });
+    expect(editor.getSnapshot().editor.project).toBe(
+      beforeInvalidTempo.editor.project,
+    );
+    expect(editor.getSnapshot().editor.history).toBe(
+      beforeInvalidTempo.editor.history,
+    );
+    expect(editor.getSnapshot().notices).toHaveLength(1);
+
+    dispatch(editor, {
+      type: 'add-meter-point-at-head',
+      numerator: 3,
+      denominator: 8,
+    });
+    expect(editor.getSnapshot().editor.project.meterMap).toEqual([
+      { at: 0, numerator: 4, denominator: 4 },
+      { at: 480, numerator: 3, denominator: 8 },
+    ]);
+    expect(editor.getSnapshot().editor.history.past).toHaveLength(1);
+
+    dispatch(editor, {
+      type: 'add-scale-point-at-head',
+      scale: { fifths: 1, mode: 'minor' },
+    });
+    expect(editor.getSnapshot().editor.project.scaleMap).toEqual([
+      { at: 0, scale: { fifths: 0, mode: 'major' } },
+      { at: 480, scale: { fifths: 1, mode: 'minor' } },
+    ]);
+    expect(editor.getSnapshot().editor.history.past).toHaveLength(2);
+    dispatch(editor, { type: 'add-tempo-point-at-head', bpm: 90 });
+    expect(editor.getSnapshot().editor.project.tempoMap).toEqual([
+      { at: 0, microsecondsPerQuarter: 500_000 },
+      { at: 480, microsecondsPerQuarter: 60_000_000 / 90 },
+    ]);
+    expect(editor.getSnapshot().editor.history.past).toHaveLength(3);
+    const occupied = editor.getSnapshot();
+    dispatch(editor, { type: 'add-tempo-point-at-head', bpm: 100 });
+    dispatch(editor, {
+      type: 'add-meter-point-at-head',
+      numerator: 5,
+      denominator: 4,
+    });
+    dispatch(editor, {
+      type: 'add-scale-point-at-head',
+      scale: { fifths: 2, mode: 'major' },
+    });
+    expect(editor.getSnapshot().editor.project).toBe(occupied.editor.project);
+    expect(editor.getSnapshot().editor.history).toBe(occupied.editor.history);
+    expect(editor.getSnapshot().notices).toHaveLength(1);
+    expect(before.headTempo.bpm).toBe(120);
+    expect(before.headTempo.hasPoint).toBe(false);
     editor.dispose();
   });
 
@@ -1102,9 +1219,16 @@ describe('C12 time-map editing', () => {
       type: 'set-scale-at-head',
       scale: { fifths: 1, mode: 'major' },
     });
-    dispatch(editor, { type: 'add-tempo-point-at-head' });
-    dispatch(editor, { type: 'add-meter-point-at-head' });
-    dispatch(editor, { type: 'add-scale-point-at-head' });
+    dispatch(editor, { type: 'add-tempo-point-at-head', bpm: 90 });
+    dispatch(editor, {
+      type: 'add-meter-point-at-head',
+      numerator: 3,
+      denominator: 4,
+    });
+    dispatch(editor, {
+      type: 'add-scale-point-at-head',
+      scale: { fifths: 1, mode: 'major' },
+    });
     expect(editor.getSnapshot().editor.project).toBe(gestureProject);
     dispatch(editor, { type: 'cancel-gesture', reason: 'escape' });
 

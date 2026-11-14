@@ -263,10 +263,14 @@ test('note modulation dims out-of-scale segments and stays independent from the 
   await dialog.getByRole('button', { name: '閉じる' }).click();
 
   await page.getByRole('button', { name: '次の小節へ' }).click();
-  await page.getByRole('button', { name: '調の変化点を追加' }).click();
   await page
-    .getByLabel('調', { exact: true })
-    .selectOption({ label: 'Gメジャー' });
+    .getByRole('button', { name: '編集ヘッドの位置で調を編集' })
+    .click();
+  const scaleDialog = page.getByRole('dialog', { name: /調の変化点を追加/ });
+  await scaleDialog.getByLabel('調', { exact: true }).selectOption({
+    label: 'Gメジャー',
+  });
+  await scaleDialog.getByRole('button', { name: '追加' }).click();
   await page.getByRole('button', { name: '曲の先頭へ' }).click();
   const mark = page.locator(
     '[data-testid="time-axis-mark"][data-kind="scale"][data-tick="3840"]',

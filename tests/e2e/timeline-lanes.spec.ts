@@ -1,20 +1,51 @@
 import { expect, test } from '@playwright/test';
 
+type LaneName = 'テンポ' | '拍子' | '調';
+
+async function openLane(page: import('@playwright/test').Page, lane: LaneName) {
+  await page
+    .getByRole('button', { name: `編集ヘッドの位置で${lane}を編集` })
+    .click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toBeVisible();
+  return dialog;
+}
+
+async function lanePoint(
+  page: import('@playwright/test').Page,
+  lane: LaneName,
+  fraction: number,
+) {
+  const axis = await page.getByTestId('time-axis-area').boundingBox();
+  const header = await page
+    .getByRole('button', { name: `編集ヘッドの位置で${lane}を編集` })
+    .boundingBox();
+  if (axis === null || header === null)
+    throw new Error('時間軸レーンの座標を取得できません。');
+  return { x: axis.x + axis.width * fraction, y: header.y + header.height / 2 };
+}
+
 test('renders tempo, meter and scale marks on aligned separate lanes', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.goto('/');
 
-  const tempo = page.getByRole('spinbutton', { name: 'テンポ' });
+  const tempoDialog = await openLane(page, 'テンポ');
+  const tempo = tempoDialog.getByRole('spinbutton', { name: 'テンポ' });
   await tempo.fill('90');
   await tempo.press('Enter');
-  const numerator = page.getByRole('spinbutton', { name: '拍子の分子' });
+  const meterDialog = await openLane(page, '拍子');
+  const numerator = meterDialog.getByRole('spinbutton', {
+    name: '拍子の分子',
+  });
   await numerator.fill('3');
   await numerator.press('Enter');
-  await page.getByLabel('調', { exact: true }).selectOption({
+  const scaleDialog = await openLane(page, '調');
+  await scaleDialog.getByLabel('調', { exact: true }).selectOption({
     label: 'Gメジャー',
   });
+  await scaleDialog.getByRole('button', { name: '追加' }).click();
 
   const marks = [
     page.locator('[data-testid="time-axis-mark"][data-kind="tempo"]'),
@@ -133,7 +164,8 @@ test('shows and seeks to a carried tempo after scrolling past its event', async 
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.goto('/');
 
-  const tempo = page.getByRole('spinbutton', { name: 'テンポ' });
+  const tempoDialog = await openLane(page, 'テンポ');
+  const tempo = tempoDialog.getByRole('spinbutton', { name: 'テンポ' });
   await tempo.fill('90');
   await tempo.press('Enter');
   const scrollbar = page.getByRole('scrollbar', { name: '時間のスクロール' });
@@ -161,4 +193,111 @@ test('shows and seeks to a carried tempo after scrolling past its event', async 
     carriedBounds.y + carriedBounds.height / 2,
   );
   await expect(page.locator('.head-status output')).toHaveText('1.1.0');
+});
+
+test('adds a tempo point with a lane double-click, Enter, and one undo', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto('/');
+  const point = await lanePoint(page, 'テンポ', 0.2);
+  await page.mouse.dblclick(point.x, point.y);
+
+  const dialog = page.getByRole('dialog', {
+    name: /テンポの変化点を追加/,
+  });
+  await expect(dialog).toBeVisible();
+  const [bar, beat, subTick] = (
+    await page.locator('.head-status output').innerText()
+  )
+    .split('.')
+    .map(Number);
+  if (bar === undefined || beat === undefined || subTick === undefined)
+    throw new Error('編集ヘッドの位置を取得できません。');
+  const tick = (bar - 1) * 3840 + (beat - 1) * 960 + subTick;
+  const tempo = dialog.getByRole('spinbutton', { name: 'テンポ' });
+  await tempo.fill('100');
+  await tempo.press('Enter');
+
+  const mark = page.locator(
+    `[data-testid="time-axis-mark"][data-kind="tempo"][data-tick="${tick}"]`,
+  );
+  await expect(mark).toHaveText('♩=100');
+  await page.getByRole('button', { name: '元に戻す', exact: true }).click();
+  await expect(mark).toHaveCount(0);
+});
+
+test('edits a meter mark from its lane and deletes it', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto('/');
+  const point = await lanePoint(page, '拍子', 0.16);
+  await page.mouse.dblclick(point.x, point.y);
+  const addDialog = page.getByRole('dialog', {
+    name: /拍子の変化点を追加/,
+  });
+  await expect(addDialog).toBeVisible();
+  await addDialog.getByRole('spinbutton', { name: '拍子の分子' }).fill('3');
+  await addDialog
+    .getByRole('spinbutton', { name: '拍子の分子' })
+    .press('Enter');
+
+  const mark = page.locator(
+    '[data-testid="time-axis-mark"][data-kind="meter"]',
+  );
+  await expect(mark).toHaveText('3/4');
+  const bounds = await mark.boundingBox();
+  if (bounds === null) throw new Error('拍子の印が見つかりません。');
+  await page.mouse.dblclick(
+    bounds.x + bounds.width / 2,
+    bounds.y + bounds.height / 2,
+  );
+  const editDialog = page.getByRole('dialog', { name: /拍子の変化点（/ });
+  await expect(editDialog).toBeVisible();
+  await editDialog.getByLabel('拍子の分母').selectOption('8');
+  await expect(mark).toHaveText('3/8');
+  await editDialog.getByRole('button', { name: '削除' }).click();
+  await expect(mark).toHaveCount(0);
+});
+
+test('opens the scale editor from its header with the keyboard and Escape', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto('/');
+  const header = page.getByRole('button', {
+    name: '編集ヘッドの位置で調を編集',
+  });
+  let focused = false;
+  for (let index = 0; index < 100; index += 1) {
+    await page.keyboard.press('Tab');
+    if (
+      await header.evaluate((element) => element === document.activeElement)
+    ) {
+      focused = true;
+      break;
+    }
+  }
+  expect(focused).toBe(true);
+  await page.keyboard.press('Enter');
+  const dialog = page.getByRole('dialog', { name: /調の変化点を追加/ });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByLabel('調', { exact: true })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+});
+
+test('closes on an outside timeline pointerdown and lets that click move the head', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto('/');
+  const firstPoint = await lanePoint(page, 'テンポ', 0.2);
+  await page.mouse.dblclick(firstPoint.x, firstPoint.y);
+  const dialog = page.getByRole('dialog', { name: /テンポの変化点を追加/ });
+  await expect(dialog).toBeVisible();
+  const before = await page.locator('.head-status output').innerText();
+  const nextPoint = await lanePoint(page, 'テンポ', 0.7);
+  await page.mouse.click(nextPoint.x, nextPoint.y);
+  await expect(dialog).toHaveCount(0);
+  await expect(page.locator('.head-status output')).not.toHaveText(before);
 });

@@ -1,7 +1,13 @@
 import { commitEdit } from '../application/editor';
 import type { EditorIntent } from '../application/interaction';
 import { isValidScale } from '../core/model';
-import type { MeterPoint, ScalePoint, TempoPoint, Tick } from '../core/model';
+import type {
+  MeterPoint,
+  ScaleDefinition,
+  ScalePoint,
+  TempoPoint,
+  Tick,
+} from '../core/model';
 import {
   lastChangePointAtOrBefore,
   meterAt,
@@ -28,8 +34,7 @@ export function createTimeMap(
     context.state.editor = result.value;
   }
 
-  function setTempoAtHead(bpm: number): void {
-    if (context.isGestureActive()) return;
+  function validTempoBpm(bpm: number): boolean {
     if (
       !Number.isFinite(bpm) ||
       bpm < context.initial.interaction.minTempoBpm ||
@@ -38,8 +43,35 @@ export function createTimeMap(
       context.addNotice(
         `テンポは ${context.initial.interaction.minTempoBpm}〜${context.initial.interaction.maxTempoBpm} BPM の範囲で入力してください。`,
       );
-      return;
+      return false;
     }
+    return true;
+  }
+
+  function validMeter(numerator: number, denominator: number): boolean {
+    if (
+      !Number.isInteger(numerator) ||
+      numerator < 1 ||
+      numerator > context.initial.interaction.maxMeterNumerator ||
+      !context.initial.interaction.meterDenominators.includes(denominator)
+    ) {
+      context.addNotice('拍子の値が範囲外です。');
+      return false;
+    }
+    return true;
+  }
+
+  function validScale(scale: unknown): scale is ScaleDefinition {
+    if (!isValidScale(scale)) {
+      context.addNotice('調号の値が不正です。');
+      return false;
+    }
+    return true;
+  }
+
+  function setTempoAtHead(bpm: number): void {
+    if (context.isGestureActive()) return;
+    if (!validTempoBpm(bpm)) return;
     const currentBpm =
       60_000_000 /
       tempoAt(
@@ -80,15 +112,7 @@ export function createTimeMap(
 
   function setMeterAtHead(numerator: number, denominator: number): void {
     if (context.isGestureActive()) return;
-    if (
-      !Number.isInteger(numerator) ||
-      numerator < 1 ||
-      numerator > context.initial.interaction.maxMeterNumerator ||
-      !context.initial.interaction.meterDenominators.includes(denominator)
-    ) {
-      context.addNotice('拍子の値が範囲外です。');
-      return;
-    }
+    if (!validMeter(numerator, denominator)) return;
     const at =
       lastChangePointAtOrBefore(
         context.state.editor.project.meterMap,
@@ -124,19 +148,15 @@ export function createTimeMap(
     });
   }
 
-  function addTempoPointAtHead(): void {
+  function addTempoPointAtHead(bpm: number): void {
     if (context.isGestureActive()) return;
+    if (!validTempoBpm(bpm)) return;
     const at = context.state.editor.session.editHead;
     if (context.state.editor.project.tempoMap.some((point) => point.at === at))
       return;
-    const current = tempoAt(
-      context.state.editor.project,
-      at,
-      context.initial.timelineDefaults,
-    );
     const point: TempoPoint = Object.freeze({
       at,
-      microsecondsPerQuarter: current.microsecondsPerQuarter,
+      microsecondsPerQuarter: 60_000_000 / bpm,
     });
     commitTimeMap({
       type: 'set-tempo-map',
@@ -144,21 +164,13 @@ export function createTimeMap(
     });
   }
 
-  function addMeterPointAtHead(): void {
+  function addMeterPointAtHead(numerator: number, denominator: number): void {
     if (context.isGestureActive()) return;
+    if (!validMeter(numerator, denominator)) return;
     const at = context.state.editor.session.editHead;
     if (context.state.editor.project.meterMap.some((point) => point.at === at))
       return;
-    const current = meterAt(
-      context.state.editor.project,
-      at,
-      context.initial.timelineDefaults,
-    );
-    const point: MeterPoint = Object.freeze({
-      at,
-      numerator: current.numerator,
-      denominator: current.denominator,
-    });
+    const point: MeterPoint = Object.freeze({ at, numerator, denominator });
     commitTimeMap({
       type: 'set-meter-map',
       meterMap: withMeterPoint(context.state.editor.project.meterMap, point),
@@ -167,10 +179,7 @@ export function createTimeMap(
 
   function setScaleAtHead(scale: unknown): void {
     if (context.isGestureActive()) return;
-    if (!isValidScale(scale)) {
-      context.addNotice('調号の値が不正です。');
-      return;
-    }
+    if (!validScale(scale)) return;
     const at =
       lastChangePointAtOrBefore(
         context.state.editor.project.scaleMap,
@@ -216,25 +225,17 @@ export function createTimeMap(
     });
   }
 
-  function addScalePointAtHead(): void {
+  function addScalePointAtHead(scale: ScaleDefinition): void {
     if (context.isGestureActive()) return;
+    if (!validScale(scale)) return;
     const at = context.state.editor.session.editHead;
     if (context.state.editor.project.scaleMap.some((point) => point.at === at))
       return;
-    const current = scaleAt(
-      context.state.editor.project,
-      at,
-      context.initial.timelineDefaults,
-    );
-    if (!current.ok) {
-      context.addNotice(current.error.message);
-      return;
-    }
     const point: ScalePoint = Object.freeze({
       at,
       scale: Object.freeze({
-        fifths: current.value.fifths,
-        mode: current.value.mode,
+        fifths: scale.fifths,
+        mode: scale.mode,
       }),
     });
     commitTimeMap({
@@ -252,7 +253,7 @@ export function createTimeMap(
         deleteTempoAtHead();
         return true;
       case 'add-tempo-point-at-head':
-        addTempoPointAtHead();
+        addTempoPointAtHead(intent.bpm);
         return true;
       case 'set-meter-at-head':
         setMeterAtHead(intent.numerator, intent.denominator);
@@ -261,7 +262,7 @@ export function createTimeMap(
         deleteMeterAtHead();
         return true;
       case 'add-meter-point-at-head':
-        addMeterPointAtHead();
+        addMeterPointAtHead(intent.numerator, intent.denominator);
         return true;
       case 'set-scale-at-head':
         setScaleAtHead(intent.scale);
@@ -270,7 +271,7 @@ export function createTimeMap(
         deleteScaleAtHead();
         return true;
       case 'add-scale-point-at-head':
-        addScalePointAtHead();
+        addScalePointAtHead(intent.scale);
         return true;
       default:
         return false;

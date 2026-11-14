@@ -769,6 +769,9 @@ export function createDefaultMousePreferences(): MousePreferences {
     buttonPointerBinding(['time-axis', 'time-marker', 'loop-edge'], 'click', {
       kind: 'head-scrub',
     }),
+    buttonPointerBinding(['time-axis', 'time-marker'], 'double-click', {
+      kind: 'edit-timeline-point',
+    }),
     buttonPointerBinding(['time-axis'], 'drag', { kind: 'head-scrub' }),
     buttonPointerBinding(
       ['time-axis', 'time-marker', 'loop-edge'],

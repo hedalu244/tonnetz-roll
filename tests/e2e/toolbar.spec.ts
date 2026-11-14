@@ -7,21 +7,14 @@ test('toolbar groups appear in order and align at desktop width', async ({
   const groups = page.locator('.toolbar-group');
   for (const width of [1280, 960]) {
     await page.setViewportSize({ width, height: 900 });
-    await expect(groups).toHaveCount(6);
+    await expect(groups).toHaveCount(5);
     await expect
       .poll(() =>
         groups.evaluateAll((elements) =>
           elements.map((group) => group.getAttribute('aria-label')),
         ),
       )
-      .toEqual([
-        'メニュー',
-        '編集',
-        '再生',
-        '入力',
-        'ズーム',
-        'テンポ・拍子・調',
-      ]);
+      .toEqual(['メニュー', '編集', '再生', '入力', 'ズーム']);
     const misaligned = await groups.evaluateAll((elements) =>
       elements.flatMap((group) => {
         const children = [...group.children].filter(

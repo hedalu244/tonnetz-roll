@@ -163,7 +163,15 @@ export function AreaHeaders({
           className="ruler-lane-header"
           style={rectStyle(layout.rulerLaneHeaders[lane])}
         >
-          <span>{TIMELINE_LANE_LABELS[lane]}</span>
+          <button
+            className="ruler-lane-header-button"
+            type="button"
+            aria-label={`編集ヘッドの位置で${TIMELINE_LANE_LABELS[lane]}を編集`}
+            title={`編集ヘッドの位置で${TIMELINE_LANE_LABELS[lane]}を編集`}
+            onClick={() => onIntent({ type: 'open-timeline-editor', lane })}
+          >
+            {TIMELINE_LANE_LABELS[lane]}
+          </button>
         </div>
       ))}
       {column('tonnetz', tonnetz, 'tonnetzMinimized')}

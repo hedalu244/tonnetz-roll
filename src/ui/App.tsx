@@ -49,7 +49,7 @@ import {
 } from './toolbar/HeadAfterInsertControl';
 import { GridControls } from './toolbar/GridControls';
 import { ZoomControls } from './toolbar/ZoomControls';
-import { TimeMapControls } from './toolbar/TimeMapControls';
+import { TimelinePointDialog } from './TimelinePointDialog';
 import { Notices } from './Notices';
 import { ConfirmationDialogs } from './ConfirmationDialogs';
 import { useFileDrop } from './useFileDrop';
@@ -214,17 +214,6 @@ export function App({ controller, settings }: AppProps) {
             onIntent={onIntent}
           />
         </div>
-        <div
-          className="toolbar-group"
-          role="group"
-          aria-label="テンポ・拍子・調"
-        >
-          <TimeMapControls
-            snapshot={snapshot}
-            meterDenominators={settings.meterDenominators}
-            onIntent={onIntent}
-          />
-        </div>
       </header>
       <Notices snapshot={snapshot} onIntent={onIntent} />
       <ConfirmationDialogs snapshot={snapshot} onIntent={onIntent} />
@@ -298,6 +287,15 @@ export function App({ controller, settings }: AppProps) {
             selectionCount={snapshot.editor.session.selection.length}
             canPaste={snapshot.canPaste}
           />
+          {snapshot.timelineEditor !== null && (
+            <TimelinePointDialog
+              key={snapshot.timelineEditor}
+              lane={snapshot.timelineEditor}
+              snapshot={snapshot}
+              meterDenominators={settings.meterDenominators}
+              onIntent={onIntent}
+            />
+          )}
           <AreaHeaders
             layout={areas}
             tonnetz={columns.tonnetz}

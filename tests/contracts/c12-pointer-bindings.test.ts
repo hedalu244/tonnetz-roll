@@ -10,6 +10,100 @@ import { createRuntime, dispatch, noteFor } from '../fixtures/c12-runtime';
 import { mapGestureScope, mapPointerContext } from '../fixtures/mouse-bindings';
 
 describe('C12 runtime', () => {
+  test('edits a timeline mark or lane with a double-click and leaves the bar row alone', () => {
+    const base = createDefaultProject();
+    const project = {
+      ...base,
+      tempoMap: [{ at: 960 as Tick, microsecondsPerQuarter: 500_000 }],
+    };
+    const editor = createRuntime({
+      project,
+      session: {
+        ...createDefaultSession(project),
+        editHead: 0 as Tick,
+      },
+    });
+
+    function doubleClick(point: Readonly<{ x: number; y: number }>): void {
+      for (const detail of [1, 2] as const) {
+        const pointerId = 271;
+        dispatch(editor, {
+          type: 'pointer-down',
+          area: 'ruler',
+          point,
+          pointerId,
+          button: 'left',
+          buttons: 1,
+        });
+        dispatch(editor, {
+          type: 'pointer-up',
+          point,
+          pointerId,
+          buttons: 0,
+        });
+        dispatch(editor, {
+          type: 'pointer-click-count',
+          area: 'ruler',
+          point,
+          pointerId,
+          button: 'left',
+          detail,
+        });
+      }
+    }
+
+    const markScene = editor.getSnapshot().scene;
+    const mark = markScene.ruler.lanes.tempo.marks[0];
+    if (mark === undefined) throw new Error('Tempo mark is missing');
+    doubleClick({
+      x: mark.x,
+      y: markScene.geometry.layout.rulerRows.tempo.y + 5,
+    });
+    expect(editor.getSnapshot().editor.session.editHead).toBe(960);
+    expect(editor.getSnapshot().timelineEditor).toBe('tempo');
+
+    dispatch(editor, { type: 'close-timeline-editor' });
+    const laneScene = editor.getSnapshot().scene;
+    const emptyLaneTick = 1470 as Tick;
+    doubleClick({
+      x: tickToX(laneScene.geometry.timeAxis, emptyLaneTick),
+      y: laneScene.geometry.layout.rulerRows.tempo.y + 5,
+    });
+    expect(editor.getSnapshot().editor.session.editHead).toBe(1440);
+    expect(editor.getSnapshot().timelineEditor).toBe('tempo');
+
+    dispatch(editor, { type: 'close-timeline-editor' });
+    const barScene = editor.getSnapshot().scene;
+    doubleClick({
+      x: tickToX(barScene.geometry.timeAxis, 1920 as Tick),
+      y: barScene.geometry.layout.rulerRows.bars.y + 5,
+    });
+    expect(editor.getSnapshot().timelineEditor).toBeNull();
+
+    const keyboardKey = editor
+      .getSnapshot()
+      .scene.keyboard.keys.find(({ midi }) => midi === 60);
+    if (keyboardKey === undefined) throw new Error('Keyboard key is missing');
+    dispatch(editor, {
+      type: 'pointer-down',
+      area: 'keyboard',
+      point: {
+        x: keyboardKey.centerRect.x + keyboardKey.centerRect.width / 2,
+        y: keyboardKey.centerRect.y + keyboardKey.centerRect.height / 2,
+      },
+      pointerId: 273,
+    });
+    expect(editor.getSnapshot().gestureActive).toBe(true);
+    dispatch(editor, { type: 'open-timeline-editor', lane: 'tempo' });
+    expect(editor.getSnapshot().timelineEditor).toBeNull();
+    dispatch(editor, { type: 'cancel-gesture', reason: 'escape' });
+
+    dispatch(editor, { type: 'open-timeline-editor', lane: 'scale' });
+    dispatch(editor, { type: 'new-project' });
+    expect(editor.getSnapshot().timelineEditor).toBeNull();
+    editor.dispose();
+  });
+
   test('resizes a loop from its endpoint, seeks to its exact tick, and clears it', () => {
     const project = createDefaultProject();
     const baseSession = createDefaultSession(project);

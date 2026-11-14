@@ -192,7 +192,10 @@ test('clears held keys on blur and does not track keys typed in an input', async
   await page.mouse.up();
   await expect(page.locator('.piano-note')).toHaveCount(1);
 
-  await page.locator('input[aria-label="テンポ"]').click();
+  await page
+    .getByRole('button', { name: '編集ヘッドの位置でテンポを編集' })
+    .click();
+  await expect(page.getByRole('spinbutton', { name: 'テンポ' })).toBeFocused();
   await page.keyboard.down('Space');
   const inputStart = { x: roll.x + roll.width - 96, y: start.y };
   await page.mouse.move(inputStart.x, inputStart.y);

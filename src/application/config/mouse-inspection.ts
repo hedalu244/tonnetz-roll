@@ -249,6 +249,7 @@ function inspectPointerConflicts(
             mutatingCommands.has(clickAction.command));
         const requiresImmediateRelease =
           clickAction.kind === 'menu' ||
+          clickAction.kind === 'edit-timeline-point' ||
           (clickAction.kind === 'command' &&
             ['save-project', 'save-project-as', 'open-file'].includes(
               clickAction.command,

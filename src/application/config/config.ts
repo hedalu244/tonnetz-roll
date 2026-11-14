@@ -83,6 +83,7 @@ export const POINTER_SIMPLE_ACTION_KINDS = [
   'velocity-drag',
   'velocity-curve',
   'head-scrub',
+  'edit-timeline-point',
   'time-range',
   'loop-range',
   'loop-clear',

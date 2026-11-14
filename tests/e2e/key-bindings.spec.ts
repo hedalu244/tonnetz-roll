@@ -455,12 +455,16 @@ test('uses editor focus for assigned Tab and preserves native Tab elsewhere', as
   await expect(snap).toHaveAttribute('aria-pressed', 'true');
 
   const editor = page.getByRole('img', { name: 'Tonnetz Roll エディタ' });
-  const headerBounds = await page
-    .getByTestId('area-header-tonnetz')
-    .boundingBox();
-  if (headerBounds === null)
-    throw new Error('トネッツ図の見出しがありません。');
-  await editor.click({ position: { x: 20, y: headerBounds.height + 10 } });
+  const editorBounds = await editor.boundingBox();
+  const rollBounds = await page.getByTestId('piano-roll-area').boundingBox();
+  if (editorBounds === null || rollBounds === null)
+    throw new Error('ピアノロールの位置がありません。');
+  await editor.click({
+    position: {
+      x: rollBounds.x + rollBounds.width / 2 - editorBounds.x,
+      y: rollBounds.y + rollBounds.height / 2 - editorBounds.y,
+    },
+  });
   await expect(editor).toBeFocused();
   await page.keyboard.press('Tab');
   await expect(snap).toHaveAttribute('aria-pressed', 'false');
@@ -479,7 +483,10 @@ test('ignores shortcut input in fields and suppresses repeat without repeating a
   });
   await page.goto('/');
   const snap = page.getByRole('button', { name: 'スナップ', exact: true });
-  await page.getByRole('spinbutton', { name: 'テンポ' }).focus();
+  await page
+    .getByRole('button', { name: '編集ヘッドの位置でテンポを編集' })
+    .click();
+  await expect(page.getByRole('spinbutton', { name: 'テンポ' })).toBeFocused();
   await page.keyboard.press('x');
   await expect(snap).toHaveAttribute('aria-pressed', 'true');
 

@@ -32,7 +32,7 @@ describe('C10 mouse configuration', () => {
       timeRange: true,
       input: false,
     });
-    expect(current.config.mouse.bindings).toHaveLength(47);
+    expect(current.config.mouse.bindings).toHaveLength(48);
     expect(
       current.config.mouse.bindings.filter(({ exact }) => exact === true),
     ).toHaveLength(3);
@@ -82,6 +82,23 @@ describe('C10 mouse configuration', () => {
     );
     expect(rejected.ok).toBe(false);
 
+    const rejectedTimelineEdit = applyConfigPatch(
+      defaults,
+      deepFreeze({
+        mouse: {
+          bindings: [
+            {
+              contexts: ['loop-edge'],
+              trigger: { kind: 'double-click', button: 'left' },
+              modifiers: [],
+              action: { kind: 'edit-timeline-point' },
+            },
+          ],
+        },
+      }),
+    );
+    expect(rejectedTimelineEdit.ok).toBe(false);
+
     const previousBindings = defaults.mouse.bindings
       .filter(
         ({ contexts, trigger, action }) =>
@@ -100,7 +117,7 @@ describe('C10 mouse configuration', () => {
       defaults,
       deepFreeze({ version: 0, mouse: { bindings: previousBindings } }),
     );
-    expect(previousSaved.config.mouse.bindings).toHaveLength(46);
+    expect(previousSaved.config.mouse.bindings).toHaveLength(47);
     expect(
       previousSaved.config.mouse.bindings.some(({ contexts }) =>
         contexts.includes('loop-edge'),

@@ -272,26 +272,60 @@ body {
   font-size: 12px;
 }
 
-.time-map-control {
-  display: flex;
-  height: 28px;
-  align-items: center;
-  gap: 4px;
-  color: var(--color-muted-text);
-  font-size: 12px;
+.timeline-point-dialog {
+  position: absolute;
+  z-index: 6;
+  display: grid;
+  gap: var(--space-control-tight);
+  width: max-content;
+  max-width: 100%;
+  padding: var(--space-control);
+  color: var(--color-text);
+  background: var(--color-surface);
+  border: 1px solid var(--color-grid-line);
+  border-radius: 4px;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 28%);
 }
 
-.toolbar .time-map-control input[type='number'] {
-  box-sizing: border-box;
-  width: 64px;
+.timeline-point-dialog h2 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.timeline-point-dialog-fields,
+.timeline-point-dialog-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-control-tight);
+}
+
+.timeline-point-dialog-actions {
+  justify-content: flex-end;
+}
+
+.timeline-point-dialog input[type='number'],
+.timeline-point-dialog select {
   height: 28px;
   min-height: 28px;
-  padding: 0 4px;
+  padding: 0 6px;
   color: var(--color-text);
   background: var(--color-background);
   border: 1px solid var(--color-grid-line);
   border-radius: 4px;
   font: inherit;
+  font-size: 12px;
+}
+
+.timeline-point-dialog input[type='number'] {
+  width: 68px;
+}
+
+.timeline-point-dialog button {
+  height: 28px;
+  min-height: 28px;
+  padding: 0 8px;
+  font-size: 12px;
 }
 
 .notice-region {
@@ -2903,11 +2937,25 @@ dialog h2 {
   pointer-events: none;
 }
 
-.ruler-lane-header span {
+.ruler-lane-header-button {
   min-width: 0;
+  width: 100%;
+  height: 100%;
+  padding: 0 6px;
   overflow: hidden;
+  color: inherit;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  font: inherit;
+  text-align: right;
   text-overflow: ellipsis;
   white-space: nowrap;
+  pointer-events: auto;
+}
+
+.ruler-lane-header-button:hover:not(:disabled) {
+  text-decoration: underline;
 }
 
 .edit-head-line {

@@ -42,6 +42,7 @@ export type RuntimeChangeCheckpoint = Readonly<{
   keymap: AppSnapshot['keymap'];
   mouse: AppSnapshot['mouse'];
   contextMenu: AppSnapshot['contextMenu'];
+  timelineEditor: AppSnapshot['timelineEditor'];
   gesture: GestureState;
   headScrub: ReturnType<ReturnType<typeof createHead>['headScrubState']>;
   navigationActive: boolean;
@@ -181,6 +182,7 @@ export function createSnapshotBuilder(dependencies: SnapshotDependencies) {
       mouse: dependencies.settings.mouse,
       layoutPreferences: dependencies.settings.layoutPreferences,
       contextMenu: state.contextMenu,
+      timelineEditor: state.timelineEditor,
       trackRows: trackRows(
         state.editor.project,
         state.editor.session,
@@ -242,6 +244,7 @@ export function createSnapshotBuilder(dependencies: SnapshotDependencies) {
       keymap: dependencies.settings.keymap,
       mouse: dependencies.settings.mouse,
       contextMenu: state.contextMenu,
+      timelineEditor: state.timelineEditor,
       gesture: state.gesture,
       headScrub: dependencies.head.headScrubState(),
       navigationActive: dependencies.pointer.isNavigationActive(),
@@ -273,6 +276,7 @@ export function createSnapshotBuilder(dependencies: SnapshotDependencies) {
       previous.keymap === dependencies.settings.keymap &&
       previous.mouse === dependencies.settings.mouse &&
       previous.contextMenu === state.contextMenu &&
+      previous.timelineEditor === state.timelineEditor &&
       previous.gesture === state.gesture &&
       previous.headScrub === dependencies.head.headScrubState() &&
       previous.navigationActive === dependencies.pointer.isNavigationActive() &&

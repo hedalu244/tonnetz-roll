@@ -62,7 +62,7 @@ const wheelPointer = (
 describe('C10 mouse binding inspection', () => {
   test('reports no unsupported rows or conflicts for defaults', () => {
     const defaults = deepFreeze(createDefaultMousePreferences());
-    expect(defaults.bindings).toHaveLength(47);
+    expect(defaults.bindings).toHaveLength(48);
     expect(defaults.gestureModifiers).toHaveLength(9);
     expect(normalizePointerBindings(defaults.bindings)).toEqual(
       defaults.bindings,
@@ -91,6 +91,13 @@ describe('C10 mouse binding inspection', () => {
       conflicts: [],
     });
     expect(Object.isFrozen(result.conflicts)).toBe(true);
+    const timelineEdit = defaults.bindings.find(
+      (binding) => binding.action.kind === 'edit-timeline-point',
+    );
+    expect(timelineEdit).toMatchObject({
+      contexts: ['time-axis', 'time-marker'],
+      trigger: { kind: 'double-click', button: 'left' },
+    });
   });
 
   test('shares the existing location, trigger, and action allow table', () => {
@@ -343,6 +350,28 @@ describe('C10 mouse binding inspection', () => {
     );
     expect(
       menuAndDouble.conflicts.some(({ kind }) => kind === 'click-double-click'),
+    ).toBe(true);
+
+    const timelineEditAndDouble = inspect(
+      deepFreeze([
+        pointer(
+          { kind: 'click', button: 'left' },
+          { kind: 'edit-timeline-point' },
+          [],
+          'time-axis',
+        ),
+        pointer(
+          { kind: 'double-click', button: 'left' },
+          { kind: 'head-scrub' },
+          [],
+          'time-axis',
+        ),
+      ] satisfies readonly PointerBinding[]),
+    );
+    expect(
+      timelineEditAndDouble.conflicts.some(
+        ({ kind }) => kind === 'click-double-click',
+      ),
     ).toBe(true);
 
     const exactDouble = inspect(

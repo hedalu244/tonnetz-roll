@@ -144,6 +144,13 @@ export function createIntentRouter(dependencies: IntentRouterDependencies) {
       case 'close-context-menu':
         dependencies.context.state.contextMenu = null;
         return;
+      case 'open-timeline-editor':
+        if (!dependencies.context.isGestureActive())
+          dependencies.context.state.timelineEditor = intent.lane;
+        return;
+      case 'close-timeline-editor':
+        dependencies.context.state.timelineEditor = null;
+        return;
       case 'open-dropped-file':
         dependencies.projectFile.requestDroppedFile(intent.name, intent.bytes);
         return;
@@ -151,12 +158,14 @@ export function createIntentRouter(dependencies: IntentRouterDependencies) {
         dependencies.pointer.handleIntent(intent);
         dependencies.trackPointer.clear();
         dependencies.context.state.contextMenu = null;
+        dependencies.context.state.timelineEditor = null;
         return;
       case 'app-hidden':
         dependencies.pointer.handleIntent(intent);
         dependencies.trackPointer.clear();
         clampIfLayoutChanged(dependencies.settings.cancelLayoutPreview());
         dependencies.context.state.contextMenu = null;
+        dependencies.context.state.timelineEditor = null;
         dependencies.stepInput.clearStepInput();
         dependencies.audition.stopAudition();
         dependencies.playback.stopPlayback(false);
@@ -246,6 +255,7 @@ export function createIntentRouter(dependencies: IntentRouterDependencies) {
     dependencies.pointer.clearPress();
     dependencies.trackPointer.stopForReplacement();
     dependencies.context.state.contextMenu = null;
+    dependencies.context.state.timelineEditor = null;
     dependencies.head.cancelHeadScrub();
     dependencies.audition.stopAudition();
     dependencies.playback.stopForReplacement();
