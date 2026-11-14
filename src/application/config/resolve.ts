@@ -14,6 +14,7 @@ import type {
   ConfigResolution,
   KeyChord,
   Keymap,
+  LayoutSizeKey,
   LayoutPreferences,
   ShortcutCommand,
   UserPreferences,
@@ -34,6 +35,37 @@ import {
   normalizeGestureModifierBindings,
   normalizePointerBindings,
 } from './mouse-binding-rules';
+
+const CONFIG_SECTIONS = [
+  'preferences',
+  'keymap',
+  'appearance',
+  'mouse',
+  'layout',
+] as const satisfies readonly (keyof ConfigPatch)[];
+
+function isBoolean(value: unknown): value is boolean {
+  return typeof value === 'boolean';
+}
+
+function isPositiveFinite(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value) && value > 0;
+}
+
+function fieldOrDefault<T>(
+  input: Readonly<Record<string, unknown>>,
+  key: string,
+  fallback: T,
+  accepts: (value: unknown) => value is T,
+  path: string,
+  diagnostics: ConfigIssue[],
+): T {
+  if (!(key in input)) return fallback;
+  const value = input[key];
+  if (accepts(value)) return value;
+  diagnostics.push(issue(path, 'InvalidValue', '設定値が不正です。'));
+  return fallback;
+}
 
 function mouseBindingsFrom(
   defaults: MousePreferences,
@@ -421,15 +453,15 @@ function preferencesFrom(
       | 'pasteToSourceTrack'
       | 'velocityLaneVisible',
     fallback: boolean,
-  ): boolean => {
-    if (!(key in input)) return fallback;
-    const value = input[key];
-    if (typeof value === 'boolean') return value;
-    diagnostics.push(
-      issue(`preferences.${key}`, 'InvalidValue', '設定値が不正です。'),
+  ): boolean =>
+    fieldOrDefault(
+      input,
+      key,
+      fallback,
+      isBoolean,
+      `preferences.${key}`,
+      diagnostics,
     );
-    return fallback;
-  };
 
   let grid = defaults.grid;
   if ('grid' in input) {
@@ -497,31 +529,24 @@ function layoutFrom(
   }
   unknownKeys(input, Object.keys(defaults), 'layout', diagnostics);
 
-  const size = (
-    key:
-      | 'trackPanelWidthPx'
-      | 'tonnetzWidthPx'
-      | 'keyboardWidthPx'
-      | 'velocityLaneHeightPx',
-  ): number => {
-    if (!(key in input)) return defaults[key];
-    const value = input[key];
-    if (typeof value === 'number' && Number.isFinite(value) && value > 0)
-      return value;
-    diagnostics.push(
-      issue(`layout.${key}`, 'InvalidValue', '設定値が不正です。'),
+  const size = (key: LayoutSizeKey): number =>
+    fieldOrDefault(
+      input,
+      key,
+      defaults[key],
+      isPositiveFinite,
+      `layout.${key}`,
+      diagnostics,
     );
-    return defaults[key];
-  };
-  const visible = (key: 'tonnetzVisible' | 'keyboardVisible'): boolean => {
-    if (!(key in input)) return defaults[key];
-    const value = input[key];
-    if (typeof value === 'boolean') return value;
-    diagnostics.push(
-      issue(`layout.${key}`, 'InvalidValue', '設定値が不正です。'),
+  const visible = (key: 'tonnetzVisible' | 'keyboardVisible'): boolean =>
+    fieldOrDefault(
+      input,
+      key,
+      defaults[key],
+      isBoolean,
+      `layout.${key}`,
+      diagnostics,
     );
-    return defaults[key];
-  };
   return Object.freeze({
     trackPanelWidthPx: size('trackPanelWidthPx'),
     tonnetzWidthPx: size('tonnetzWidthPx'),
@@ -688,12 +713,7 @@ export function resolveConfig(
     });
   }
 
-  unknownKeys(
-    userInput,
-    ['version', 'preferences', 'keymap', 'appearance', 'mouse', 'layout'],
-    '',
-    diagnostics,
-  );
+  unknownKeys(userInput, ['version', ...CONFIG_SECTIONS], '', diagnostics);
   const config: AppConfig = Object.freeze({
     version: 0,
     preferences: preferencesFrom(
@@ -723,19 +743,8 @@ function patchShapeIssues(
     return Object.freeze([
       issue('', 'InvalidValue', '設定の更新内容が不正です。'),
     ]);
-  unknownKeys(
-    patch,
-    ['preferences', 'keymap', 'appearance', 'mouse', 'layout'],
-    '',
-    diagnostics,
-  );
-  for (const key of [
-    'preferences',
-    'keymap',
-    'appearance',
-    'mouse',
-    'layout',
-  ] as const) {
+  unknownKeys(patch, CONFIG_SECTIONS, '', diagnostics);
+  for (const key of CONFIG_SECTIONS) {
     if (!(key in patch)) continue;
     if (!isRecord(patch[key])) {
       diagnostics.push(
@@ -794,15 +803,15 @@ export function applyConfigPatch(
     ...(hasMouseChange ? { mouse: patchedMouse } : {}),
   });
   if (resolved.diagnostics.length > 0) return err(resolved.diagnostics);
-  const sameMouse = sameConfigValue(resolved.config.mouse, config.mouse);
-  const sameLayout = sameConfigValue(resolved.config.layout, config.layout);
   return ok(
-    sameMouse || sameLayout
-      ? Object.freeze({
-          ...resolved.config,
-          ...(sameMouse ? { mouse: config.mouse } : {}),
-          ...(sameLayout ? { layout: config.layout } : {}),
-        })
-      : resolved.config,
+    Object.freeze({
+      ...resolved.config,
+      mouse: sameConfigValue(resolved.config.mouse, config.mouse)
+        ? config.mouse
+        : resolved.config.mouse,
+      layout: sameConfigValue(resolved.config.layout, config.layout)
+        ? config.layout
+        : resolved.config.layout,
+    }),
   );
 }

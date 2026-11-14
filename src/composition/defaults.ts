@@ -133,10 +133,12 @@ export const DEFAULT_NOTE_EDGE_HANDLE_PX = 6 satisfies number;
 const DEFAULT_VELOCITY_TIP_HANDLE_PX = 6 satisfies number;
 // 127の先端の当たり判定(半径6 px)を境界の当たり幅のレーン側3 pxと重ねないため。
 const DEFAULT_VELOCITY_LANE_TOP_MARGIN_PX = 9 satisfies number;
-const DEFAULT_TONNETZ_AREA_WIDTH_PX = 440 satisfies number;
-const DEFAULT_KEYBOARD_AREA_WIDTH_PX = 96 satisfies number;
-const DEFAULT_KEYBOARD_MAX_WIDTH_PX = (DEFAULT_KEYBOARD_AREA_WIDTH_PX *
-  1.5) satisfies number;
+const DEFAULT_TONNETZ_WIDTH_PX = 440 satisfies number;
+const DEFAULT_KEYBOARD_WIDTH_PX = 96 satisfies number;
+// 鍵盤を広げても見える情報は増えないため。
+const DEFAULT_KEYBOARD_MAX_WIDTH_RATIO = 1.5 satisfies number;
+const DEFAULT_KEYBOARD_MAX_WIDTH_PX = (DEFAULT_KEYBOARD_WIDTH_PX *
+  DEFAULT_KEYBOARD_MAX_WIDTH_RATIO) satisfies number;
 const DEFAULT_RULER_HEIGHT_PX = 28 satisfies number;
 const DEFAULT_TRACK_PANEL_WIDTH_PX = 200 satisfies number;
 const DEFAULT_TRACK_PANEL_MIN_WIDTH_PX = 160 satisfies number;
@@ -1067,8 +1069,8 @@ export function createDefaultAppConfig(): AppConfig {
 export function createDefaultLayoutPreferences(): LayoutPreferences {
   return Object.freeze({
     trackPanelWidthPx: DEFAULT_TRACK_PANEL_WIDTH_PX,
-    tonnetzWidthPx: DEFAULT_TONNETZ_AREA_WIDTH_PX,
-    keyboardWidthPx: DEFAULT_KEYBOARD_AREA_WIDTH_PX,
+    tonnetzWidthPx: DEFAULT_TONNETZ_WIDTH_PX,
+    keyboardWidthPx: DEFAULT_KEYBOARD_WIDTH_PX,
     velocityLaneHeightPx: DEFAULT_VELOCITY_LANE_HEIGHT_PX,
     tonnetzVisible: true,
     keyboardVisible: true,

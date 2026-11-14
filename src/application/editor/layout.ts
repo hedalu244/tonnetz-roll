@@ -12,73 +12,83 @@ export type EditorAreaLayout = Readonly<{
   pitchScrollbar: Rect;
 }>;
 
-function positive(value: number): number {
-  return Number.isFinite(value) && value > 0 ? value : 0;
+type VisibleAreaSize = Readonly<{ minimum: number; preferred: number }>;
+
+function nonNegativeSize(value: number): number {
+  return Number.isFinite(value) && value >= 0 ? value : 0;
 }
 
-function nonNegative(value: number): number {
-  return Number.isFinite(value) && value >= 0 ? value : 0;
+function visibleMinimum(visible: boolean, minimum: number): number {
+  return visible ? minimum : 0;
+}
+
+function visibleAreaSize(
+  visible: boolean,
+  minimum: number,
+  preferred: number,
+  maximum = Number.POSITIVE_INFINITY,
+): VisibleAreaSize {
+  return {
+    minimum: visibleMinimum(visible, minimum),
+    preferred: visible ? Math.min(Math.max(preferred, minimum), maximum) : 0,
+  };
+}
+
+// ほかの領域の最小寸法を保ち、表示範囲からあふれないようにするため。
+function fitPreferred(
+  area: VisibleAreaSize,
+  space: number,
+  maximum: number,
+): number {
+  return Math.min(area.preferred, Math.max(area.minimum, space), maximum);
 }
 
 export function editorAreaLayout(
   view: ViewConfig,
-  layout: LayoutPreferences,
+  preferences: LayoutPreferences,
   size: SceneSize,
   velocityLaneVisible: boolean,
 ): EditorAreaLayout {
-  const width = nonNegative(size.width);
-  const height = nonNegative(size.height);
-  const scrollbarSize = Math.min(
-    nonNegative(view.scrollbarSizePx),
-    width,
-    height,
-  );
+  const width = nonNegativeSize(size.width);
+  const height = nonNegativeSize(size.height);
+  const scrollbarSize = Math.min(view.scrollbarSizePx, width, height);
   const contentWidth = Math.max(0, width - scrollbarSize);
   const contentHeight = Math.max(0, height - scrollbarSize);
-  const rulerHeight = Math.min(positive(view.rulerHeightPx), contentHeight);
-  const tonnetzMin = layout.tonnetzVisible
-    ? positive(view.tonnetzMinWidthPx)
-    : 0;
-  const keyboardMin = layout.keyboardVisible
-    ? positive(view.keyboardMinWidthPx)
-    : 0;
-  const keyboardMax = Math.max(keyboardMin, positive(view.keyboardMaxWidthPx));
-  const tonnetzPreferred = layout.tonnetzVisible
-    ? Math.max(positive(layout.tonnetzWidthPx), tonnetzMin)
-    : 0;
-  const keyboardPreferred = layout.keyboardVisible
-    ? Math.min(
-        Math.max(positive(layout.keyboardWidthPx), keyboardMin),
-        keyboardMax,
-      )
-    : 0;
-  const rollMinimum = positive(view.rollMinWidthPx);
-  let tonnetzWidth = Math.min(
-    tonnetzPreferred,
-    Math.max(tonnetzMin, contentWidth - rollMinimum - keyboardMin),
+  const rulerHeight = Math.min(view.rulerHeightPx, contentHeight);
+  const tonnetz = visibleAreaSize(
+    preferences.tonnetzVisible,
+    view.tonnetzMinWidthPx,
+    preferences.tonnetzWidthPx,
   );
-  let keyboardWidth = Math.min(
-    keyboardPreferred,
-    Math.max(keyboardMin, contentWidth - rollMinimum - tonnetzWidth),
+  const keyboardMinimum = view.keyboardMinWidthPx;
+  const keyboard = visibleAreaSize(
+    preferences.keyboardVisible,
+    keyboardMinimum,
+    preferences.keyboardWidthPx,
+    Math.max(keyboardMinimum, view.keyboardMaxWidthPx),
   );
-  tonnetzWidth = Math.min(tonnetzWidth, contentWidth);
-  keyboardWidth = Math.min(keyboardWidth, contentWidth - tonnetzWidth);
+  const rollMinimum = view.rollMinWidthPx;
+  const tonnetzSpace = contentWidth - rollMinimum - keyboard.minimum;
+  const tonnetzWidth = fitPreferred(tonnetz, tonnetzSpace, contentWidth);
+  const keyboardSpace = contentWidth - rollMinimum - tonnetzWidth;
+  const keyboardWidth = fitPreferred(
+    keyboard,
+    keyboardSpace,
+    contentWidth - tonnetzWidth,
+  );
   const keyboardX = tonnetzWidth;
   const rollX = keyboardX + keyboardWidth;
   const rollWidth = Math.max(0, contentWidth - rollX);
   const availablePitchHeight = Math.max(0, contentHeight - rulerHeight);
-  const velocityMin = velocityLaneVisible
-    ? positive(view.velocityLaneMinHeightPx)
-    : 0;
-  const velocityPreferred = velocityLaneVisible
-    ? Math.max(positive(layout.velocityLaneHeightPx), velocityMin)
-    : 0;
-  const velocityHeight = Math.min(
-    velocityPreferred,
-    Math.max(
-      velocityMin,
-      availablePitchHeight - positive(view.rollMinHeightPx),
-    ),
+  const velocity = visibleAreaSize(
+    velocityLaneVisible,
+    view.velocityLaneMinHeightPx,
+    preferences.velocityLaneHeightPx,
+  );
+  const velocitySpace = availablePitchHeight - view.rollMinHeightPx;
+  const velocityHeight = fitPreferred(
+    velocity,
+    velocitySpace,
     availablePitchHeight,
   );
   const pitchHeight = Math.max(0, availablePitchHeight - velocityHeight);
@@ -112,18 +122,12 @@ export function editorAreaLayout(
 
 export function editorMinimumWidth(
   view: ViewConfig,
-  layout: LayoutPreferences,
+  preferences: LayoutPreferences,
 ): number {
-  const tonnetzMin = layout.tonnetzVisible
-    ? positive(view.tonnetzMinWidthPx)
-    : 0;
-  const keyboardMin = layout.keyboardVisible
-    ? positive(view.keyboardMinWidthPx)
-    : 0;
   return (
-    tonnetzMin +
-    keyboardMin +
-    positive(view.rollMinWidthPx) +
-    nonNegative(view.scrollbarSizePx)
+    visibleMinimum(preferences.tonnetzVisible, view.tonnetzMinWidthPx) +
+    visibleMinimum(preferences.keyboardVisible, view.keyboardMinWidthPx) +
+    view.rollMinWidthPx +
+    view.scrollbarSizePx
   );
 }

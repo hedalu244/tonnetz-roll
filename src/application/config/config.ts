@@ -253,14 +253,18 @@ export type UserPreferences = Readonly<{
   velocityLaneVisible: boolean;
 }>;
 
-export type LayoutPreferences = Readonly<{
-  trackPanelWidthPx: number;
-  tonnetzWidthPx: number;
-  keyboardWidthPx: number;
-  velocityLaneHeightPx: number;
-  tonnetzVisible: boolean;
-  keyboardVisible: boolean;
-}>;
+export type LayoutSizeKey =
+  | 'trackPanelWidthPx'
+  | 'tonnetzWidthPx'
+  | 'keyboardWidthPx'
+  | 'velocityLaneHeightPx';
+
+export type LayoutPreferences = Readonly<
+  Record<LayoutSizeKey, number> & {
+    tonnetzVisible: boolean;
+    keyboardVisible: boolean;
+  }
+>;
 
 export type ModifierKey = (typeof MODIFIER_KEYS)[number];
 export type PointerButton = (typeof POINTER_BUTTONS)[number];
