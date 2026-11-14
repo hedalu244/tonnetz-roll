@@ -319,7 +319,7 @@ P3Cの `editorAreaLayout` はSVGの内側の領域を[design 第8.6節](design.m
 
 P3Dで、表示状態は表示のフラグが偽なら `hidden`、真で最小化のフラグが真なら `minimized`、それ以外は `shown` とした。`minimized` の列とベロシティの行は `minimizedAreaSizePx` の固定の大きさで、ほかの領域の使える幅・高さから引き、縮めない。描画する矩形(`tonnetz`・`keyboard`・`velocity`)は `shown` のときだけ大きさを持つ。`EditorAreaLayout` は、時間軸の行 `rulerRows`(上からテンポ・拍子・調のレーンと小節の行。高さが足りなければレーンから詰め、小節の行を保つ)、レーンの見出し `rulerLaneHeaders`(x=0からピアノロールの左端まで)、列の見出し `columnHeaders`(小節の行の高さ)、最小化の帯 `minimizedStrips`、ベロシティレーンの最小化ボタン `velocityMinimizeButton`(レーンの右上)も返し、UIはこれらに部品を置く。`editorMinimumWidth` は `minimized` の列を帯の幅で数える。
 
-Sceneの `ruler` は小節の列、レーンごとの `marks`(表示範囲の明示した変化点。文字の矩形は次の印の手前で切る)と `carried`(表示範囲の左端で効いている値。変化点がなければ `tick: null` の既定値)、ループ範囲(端のtickを含む)、文字の大きさと余白を持つ。当たり判定は小節の行で `timeline`(`row`)とループの端 `loop-edge`(`edge`・`tick`)、レーンで `timeline-mark`(`tick`・`lane`。`carried` の変化点も同じ)と `timeline`(`row`)を返す。
+Sceneの `ruler` は小節の列、レーンごとの `marks`(表示範囲の明示した変化点。文字の矩形は次の印の手前で切る)と `carried`(表示範囲の左端で効いている値。変化点がなければ `tick: null` の既定値)、ループ範囲(端のtickを含む)、文字の大きさと余白、変化点のダイアログの対象 `editorTarget`(`lane`・`tick`・`x`・位置の表記 `label`。ダイアログを閉じていれば `null`)を持つ。`editorTarget.x` は表示範囲の外でも切り詰めない。`SceneInput.timelineEditor`(`lane`・`at`)から作り、Sceneの再利用の判定に含める。当たり判定は小節の行で `timeline`(`row`)とループの端 `loop-edge`(`edge`・`tick`)、レーンで `timeline-mark`(`tick`・`lane`。`carried` の変化点も同じ)と `timeline`(`row`)を返す。マウスの割当の場所は、`row` が `bars` の `timeline` が「小節の行」(`bar-row`)、レーンの `timeline` が「レーンの空白」(`timeline-lane`)、`timeline-mark` が「変化点」(`time-marker`)である。
 
 発光は[第3.4節](spec.md#section-3-4)の断面の規則で求める。半発光は発光の段階に含めず、別の層として持ち、複数のプレビューがあれば音高ごとに持つ。表示中のトラックをノート表示と本発光へ一貫して適用し、編集対象トラックは常に表示に含める。編集対象トラックのノートを最前面に描き、発光の採用も同じ順で行う。
 
@@ -618,21 +618,42 @@ interface TimerPort {
 declare function createEditor(initial: EditorInitialState, ports: EditorPorts): EditorController;
 ```
 
-`EditorPorts` は音声・タイマー・ファイル・自動保存・設定・MIDI入力のport、JSONとSMFのcodec、ID生成をまとめた注入対象。`EditorIntent` はジェスチャ、編集、シーク、再生・停止、Undo/Redo、表示・設定変更、読込・保存を区別した意味的な要求で、ポインタの要求はボタンと修飾キーも持つ。`AppSnapshot` は不変のEditorState、描画用のScene、有効な配色、編集ヘッドの位置のテンポ・拍子・調号、再生・ジェスチャ・読込の状態、Undo/Redoの可否、未保存の有無、確認待ち、通知を持つ。ジェスチャ中はSceneのヘッドだけが動き、EditorStateの編集ヘッドは確定まで変わらない。クリップボードはランタイムの状態で、スナップショットには貼り付けの可否と、ロックの解除の確認待ちだけを出す。確認の結果は意図として受け取る。
+`EditorPorts` は音声・タイマー・ファイル・自動保存・設定・MIDI入力のport、JSONとSMFのcodec、ID生成をまとめた注入対象。`EditorIntent` はジェスチャ、編集、シーク、再生・停止、Undo/Redo、表示・設定変更、読込・保存を区別した意味的な要求で、ポインタの要求はボタンと修飾キーも持つ。`AppSnapshot` は不変のEditorState、描画用のScene、有効な配色、開いている変化点のダイアログの対象と値、再生・ジェスチャ・読込の状態、Undo/Redoの可否、未保存の有無、確認待ち、通知を持つ。ジェスチャ中はSceneのヘッドだけが動き、EditorStateの編集ヘッドは確定まで変わらない。クリップボードはランタイムの状態で、スナップショットには貼り付けの可否と、ロックの解除の確認待ちだけを出す。確認の結果は意図として受け取る。
 
 P3Bで追加した公開DTO: `EditorIntent` は `Readonly<{ type: 'update-keymap'; patch: Partial<Keymap> }>` を受け取り、`AppSnapshot` は `keymap: Keymap` を公開する。重複した `InteractionConfig.keymap` はなく、ランタイムが設定を検証・反映し、UIはsnapshotの現在値で表示とショートカット解決を行う。`resolveShortcut` と設定保存portのシグネチャは変更しない。組込み既定値はcompositionから復帰操作用に注入する。
 
 P3Cで追加した公開DTO: `EditorIntent` は `Readonly<{ type: 'preview-layout'; patch: Partial<LayoutPreferences> }>`、`Readonly<{ type: 'update-layout'; patch: Partial<LayoutPreferences> }>`、`Readonly<{ type: 'cancel-layout-preview' }>` を受け取り、`AppSnapshot` は表示中の `layoutPreferences: LayoutPreferences` を公開する(保存形式の `AppConfig.layout` と同じ型。Sceneの配置済みの矩形 `geometry.layout` と区別するため、名前を変えている)。`preview-layout` は保存済みのlayoutへパッチを当てて検証した値を表示用状態に置き、保存しない。不正なパッチは無視する。`update-layout` は `applyConfigPatch` で検証して保存し、表示用状態を捨てる。不正なら通知して有効値を保ち、同値なら保存を省く。`cancel-layout-preview` と `app-hidden` は表示用状態を捨てる。`preview-layout` と `update-layout` はジェスチャ中(`gestureActive`)は無視する。表示用状態がある間は `pointer-down`・`pointer-click-count`・`pointer-wheel`・`track-pointer-down`・`track-click-count` を無視する。表示中のlayoutが変わるたびに、Scene・当たり判定・viewportの範囲制限へ同じ値を使い、範囲を超えたviewportだけを窓のリサイズと同じく詰める。表示用状態はジェスチャに数えない。
 
-P3Dで変えた公開DTO: `EditorIntent` は `set-velocity-lane-minimized`(`value`)、`open-timeline-editor`(`lane`)・`close-timeline-editor`、`open-file` を受け取る。`open-project`・`open-midi`・`restore-autosave`・`discard-autosave` はなくした。トラック一覧・トネッツ図・鍵盤の最小化は `update-layout` のフラグで変える。`AppSnapshot` は `timelineEditor: TimelineLane | null` を公開し、`gridRounded` と `pendingRecovery` はなくした。起動時に自動保存の記録があれば、最初のsnapshotを返す前に確認なしで復元し、復元したProjectは未保存で保存先を持たない。`open-timeline-editor` はジェスチャ中は無視し、Projectの置き換え・`cancel-gesture`・`app-hidden` で閉じる。ループ範囲のジェスチャ(`LoopRangeStart.fixedTick` を持つ)は、閾値を越えずに終わったら確定を出さず、ループの端で始めたときは反対の端のtickを丸めずに固定する。
+P3Dで変えた公開DTO: `EditorIntent` は `set-velocity-lane-minimized`(`value`)、`close-timeline-editor`、`open-file` を受け取る。`open-project`・`open-midi`・`restore-autosave`・`discard-autosave` はなくした。トラック一覧・トネッツ図・鍵盤の最小化は `update-layout` のフラグで変える。`AppSnapshot` は下記の `timelineEditor` を公開し、`gridRounded` と `pendingRecovery` はなくした。起動時に自動保存の記録があれば、最初のsnapshotを返す前に確認なしで復元し、復元したProjectは未保存で保存先を持たない。変化点のダイアログはマウスの割当の操作「テンポ・拍子・調の編集」で開き、Projectの置き換え・`cancel-gesture`・`app-hidden`・`close-timeline-editor` で閉じる。
+
+P3Dのフィードバックで、テンポ・拍子・調の変化点の意図を、編集ヘッドではなくtickで対象を指す2つにした(U185)。ヘッドを使う `set-*-at-head`・`add-*-point-at-head`・`delete-*-at-head` の9つと `open-timeline-editor` はなくし、`AppSnapshot` の `headTempo`・`headMeter`・`headScale` もなくした。
+
+```ts
+type TimelinePointValue =
+  | Readonly<{ lane: 'tempo'; bpm: number }>
+  | Readonly<{ lane: 'meter'; numerator: number; denominator: number }>
+  | Readonly<{ lane: 'scale'; scale: ScaleDefinition }>;
+type TimelineEditorSnapshot = Readonly<{
+  at: Tick;
+  hasPoint: boolean;          // at に value.lane の種類の明示した変化点があるか
+  value: TimelinePointValue;  // at で有効な値(変化点があればその値)
+}>;
+// EditorIntent に足す
+| Readonly<{ type: 'set-timeline-point'; at: Tick; value: TimelinePointValue }>
+| Readonly<{ type: 'delete-timeline-point'; lane: TimelineLane; at: Tick }>
+// AppSnapshot
+timelineEditor: TimelineEditorSnapshot | null;
+```
+
+`set-timeline-point` は `at` に同じ種類の変化点があればその値を置き換え、なければ加える。どちらも1回の編集で、既にある変化点と同じ値なら何もしない。加えるときは、その位置で有効な値や既定値と同じ値でも明示した変化点として加える([spec 第5.4節](spec.md#section-5-4))。`delete-timeline-point` は `at` の同じ種類の変化点を消し、なければ何もしない。どちらもジェスチャ中は無視し、`at` をグリッドへ丸めない。値の範囲(テンポのBPM、拍子の分子と分母、標準調号)と `at`(0以上の安全な整数)が不正なら、通知して何もしない。ダイアログはこの2つの意図だけでProjectを変える。ループ範囲のジェスチャ(`LoopRangeStart.fixedTick` を持つ)は、閾値を越えずに終わったら確定を出さず、ループの端で始めたときは反対の端のtickを丸めずに固定する。
 
 `getSnapshot` は更新がない間は同じ参照を返す。購読解除は以後の通知を止める。`dispose` はタイマー・購読・予約音・試聴をすべて解除し、冪等とする。古い読込結果や再生開始結果で新しい状態を上書きしない。
 
 ランタイムは可変の現在値を所有するが、過去のsnapshotを書き換えない。UIの再マウントやReact Strict Modeで音源・購読が二重起動しないライフサイクルにする。
 
-**契約テスト C12:** subscribe/unsubscribe、snapshot参照の安定、失敗通知、dispose後の無通知・無発音、古い非同期結果の破棄、連続する再生・停止・読込の順序をfake portで検証する。試聴、ジェスチャ中のヘッド、再生中の編集([第3.12節](spec.md#section-3-12)の表の各行)、トラックの切替([第3.9節](spec.md#section-3-9))、クリップボード、キーボードでの編集、未保存の判定を、ランタイムの操作列で確認する。テンポ・拍子・調号について、[第3.14節](spec.md#section-3-14)の通常編集・削除・明示追加と表示値・ボタン状態の一致、表示値を変えない操作の無変更、入力・過去snapshotの不変性とUndo/Redoを保証する。配色の更新・保存・失敗時の継続・連続更新の保存順、配色と調号の更新で再生の予約を作り直さないことも確認する。
+**契約テスト C12:** subscribe/unsubscribe、snapshot参照の安定、失敗通知、dispose後の無通知・無発音、古い非同期結果の破棄、連続する再生・停止・読込の順序をfake portで検証する。試聴、ジェスチャ中のヘッド、再生中の編集([第3.12節](spec.md#section-3-12)の表の各行)、トラックの切替([第3.9節](spec.md#section-3-9))、クリップボード、キーボードでの編集、未保存の判定を、ランタイムの操作列で確認する。テンポ・拍子・調号について、[第3.14節](spec.md#section-3-14)の変更・削除・追加と、ダイアログの対象(押した変化点、スナップに従って丸めた押した位置)・表示値・変化点の有無の一致、グリッドに乗っていない変化点の変更・削除、表示値を変えない操作の無変更、入力・過去snapshotの不変性とUndo/Redoを保証する。配色の更新・保存・失敗時の継続・連続更新の保存順、配色と調号の更新で再生の予約を作り直さないことも確認する。
 
-配色の更新要求とスケールの編集要求は別の意図にする。compositionから `TimelineDefaults` を注入し、照会・Scene・編集・transportへ同じ値を渡す。編集のダイアログの表示値と実際の変化点の有無を区別し、表示・シーク・再生・無変更の失焦ではProject・履歴・未保存状態を変えない。スナップショットのテンポ・拍子・調号は、ヘッドと厳密に同じtickに明示イベントがあるか(`hasPoint`)と、ヘッド以前に明示イベントがあり削除できるか(`isChangePoint`)を持つ。直前のイベントより後では `hasPoint: false` と `isChangePoint: true` が両立し、追加と削除の両方を使える。未来のイベントしかなければ両者ともfalseとする。値の照会は3種類とも編集ヘッドのtickを使い、小節線へ丸めない。既存の `set-*-at-head` は通常編集、`add-*-point-at-head` は明示追加、`delete-*-at-head` は直前の削除として扱う。P3Dで追加の意図は入力した値を持つ(`bpm`、`numerator`・`denominator`、`scale`)。値の検証は同じ種類の `set-*-at-head` と同じで、ヘッドのtickに同じ種類の変化点があれば何もせず、なければ値つきの変化点を1回の編集で加える。配色の更新は `applyConfigPatch` を通して保存し、Projectと履歴に触れない。P3B・P3Cも同じ設定の検証・保存経路へ接続し、書込失敗時の編集継続、連続更新の保存順、再起動後の復元を検証する。
+配色の更新要求とスケールの編集要求は別の意図にする。compositionから `TimelineDefaults` を注入し、照会・Scene・編集・transportへ同じ値を渡す。編集のダイアログの表示値と実際の変化点の有無を区別し、表示・シーク・再生・ダイアログの開閉・無変更の失焦ではProject・履歴・未保存状態を変えない。ダイアログの対象と値は `AppSnapshot.timelineEditor` で公開し、値は対象のtickで照会して小節線へ丸めない。配色の更新は `applyConfigPatch` を通して保存し、Projectと履歴に触れない。P3B・P3Cも同じ設定の検証・保存経路へ接続し、書込失敗時の編集継続、連続更新の保存順、再起動後の復元を検証する。
 
 P3Bでは、初期値と更新後のキー割当の公開、同値更新での参照保持・保存省略、不正パッチでの無変更、一般設定・配色と交互に更新した際の保持と保存順、保存失敗後も新しい割当を使えること、Project・履歴・未保存状態・過去snapshotの不変をC12で確認する。再生中の更新で再生状態と音声予約を変えないことも保証する。
 
