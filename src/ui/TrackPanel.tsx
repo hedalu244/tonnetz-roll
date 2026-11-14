@@ -266,9 +266,9 @@ export function TrackPanel({
       {!collapsed && (
         <LayoutSplitter
           area="trackPanel"
-          left={null}
-          displayWidth={size.width || width}
-          minWidth={minWidth}
+          placement={null}
+          displaySize={size.width || width}
+          minSize={minWidth}
           growLimitPx={growLimitPx}
           keyboardStepPx={keyboardStepPx}
           gestureActive={gestureActive}

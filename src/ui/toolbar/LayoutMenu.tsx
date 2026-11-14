@@ -15,7 +15,7 @@ export function LayoutMenu({
 }: LayoutMenuProps) {
   const menu = useRef<HTMLDetailsElement>(null);
 
-  function restoreWidths() {
+  function restoreSizes() {
     if (menu.current !== null) menu.current.open = false;
     onIntent({
       type: 'update-layout',
@@ -23,6 +23,7 @@ export function LayoutMenu({
         trackPanelWidthPx: defaultLayout.trackPanelWidthPx,
         tonnetzWidthPx: defaultLayout.tonnetzWidthPx,
         keyboardWidthPx: defaultLayout.keyboardWidthPx,
+        velocityLaneHeightPx: defaultLayout.velocityLaneHeightPx,
       },
     });
   }
@@ -55,8 +56,8 @@ export function LayoutMenu({
         >
           鍵盤
         </button>
-        <button type="button" onClick={restoreWidths}>
-          領域の幅を既定に戻す
+        <button type="button" onClick={restoreSizes}>
+          領域の大きさを既定に戻す
         </button>
       </div>
     </details>

@@ -2302,6 +2302,13 @@ dialog h2 {
   left: 100%;
 }
 
+.layout-splitter[aria-orientation='horizontal'] {
+  bottom: auto;
+  height: 6px;
+  transform: translateY(-100%);
+  cursor: row-resize;
+}
+
 .layout-splitter::before {
   position: absolute;
   top: 0;
@@ -2311,6 +2318,15 @@ dialog h2 {
   background: transparent;
   content: '';
   pointer-events: none;
+}
+
+.layout-splitter[aria-orientation='horizontal']::before {
+  top: auto;
+  right: 0;
+  bottom: -1px;
+  left: 0;
+  width: auto;
+  height: 2px;
 }
 
 .layout-splitter:hover::before,

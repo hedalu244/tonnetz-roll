@@ -84,6 +84,11 @@ export function App({ controller, settings }: AppProps) {
     snapshot.scene.geometry.layout.roll.width -
       settings.viewConfig.rollMinWidthPx,
   );
+  const velocityGrowLimitPx = Math.max(
+    0,
+    snapshot.scene.geometry.layout.roll.height -
+      settings.viewConfig.rollMinHeightPx,
+  );
   const frameMinimumWidth = editorMinimumWidth(
     settings.viewConfig,
     snapshot.layout,
@@ -243,12 +248,13 @@ export function App({ controller, settings }: AppProps) {
           {snapshot.layout.tonnetzVisible && (
             <LayoutSplitter
               area="tonnetz"
-              left={
-                snapshot.scene.geometry.layout.tonnetz.x +
-                snapshot.scene.geometry.layout.tonnetz.width
-              }
-              displayWidth={snapshot.scene.geometry.layout.tonnetz.width}
-              minWidth={settings.viewConfig.tonnetzMinWidthPx}
+              placement={{
+                left:
+                  snapshot.scene.geometry.layout.tonnetz.x +
+                  snapshot.scene.geometry.layout.tonnetz.width,
+              }}
+              displaySize={snapshot.scene.geometry.layout.tonnetz.width}
+              minSize={settings.viewConfig.tonnetzMinWidthPx}
               growLimitPx={growLimitPx}
               keyboardStepPx={settings.viewConfig.layoutKeyboardStepPx}
               gestureActive={snapshot.gestureActive}
@@ -258,13 +264,30 @@ export function App({ controller, settings }: AppProps) {
           {snapshot.layout.keyboardVisible && (
             <LayoutSplitter
               area="keyboard"
-              left={
-                snapshot.scene.geometry.layout.keyboard.x +
-                snapshot.scene.geometry.layout.keyboard.width
-              }
-              displayWidth={snapshot.scene.geometry.layout.keyboard.width}
-              minWidth={settings.viewConfig.keyboardMinWidthPx}
+              placement={{
+                left:
+                  snapshot.scene.geometry.layout.keyboard.x +
+                  snapshot.scene.geometry.layout.keyboard.width,
+              }}
+              displaySize={snapshot.scene.geometry.layout.keyboard.width}
+              minSize={settings.viewConfig.keyboardMinWidthPx}
               growLimitPx={growLimitPx}
+              keyboardStepPx={settings.viewConfig.layoutKeyboardStepPx}
+              gestureActive={snapshot.gestureActive}
+              onIntent={onIntent}
+            />
+          )}
+          {snapshot.editor.session.velocityLaneVisible && (
+            <LayoutSplitter
+              area="velocity"
+              placement={{
+                left: snapshot.scene.geometry.layout.velocity.x,
+                top: snapshot.scene.geometry.layout.velocity.y,
+                width: snapshot.scene.geometry.layout.velocity.width,
+              }}
+              displaySize={snapshot.scene.geometry.layout.velocity.height}
+              minSize={settings.viewConfig.velocityLaneMinHeightPx}
+              growLimitPx={velocityGrowLimitPx}
               keyboardStepPx={settings.viewConfig.layoutKeyboardStepPx}
               gestureActive={snapshot.gestureActive}
               onIntent={onIntent}

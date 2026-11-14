@@ -5,38 +5,62 @@ import type {
 } from 'react';
 import type { EditorIntent } from '../application/interaction';
 
-type LayoutArea = 'trackPanel' | 'tonnetz' | 'keyboard';
-type LayoutWidthKey =
-  'trackPanelWidthPx' | 'tonnetzWidthPx' | 'keyboardWidthPx';
+type LayoutArea = 'trackPanel' | 'tonnetz' | 'keyboard' | 'velocity';
+type LayoutSizeKey =
+  | 'trackPanelWidthPx'
+  | 'tonnetzWidthPx'
+  | 'keyboardWidthPx'
+  | 'velocityLaneHeightPx';
+type SplitterOrientation = 'vertical' | 'horizontal';
+
+type SplitterPlacement = Readonly<{
+  left: number;
+  top?: number;
+  width?: number;
+}>;
 
 const AREA_CONFIG: Readonly<
   Record<
     LayoutArea,
-    Readonly<{ widthKey: LayoutWidthKey; label: string; testId: string }>
+    Readonly<{
+      sizeKey: LayoutSizeKey;
+      label: string;
+      testId: string;
+      orientation: SplitterOrientation;
+    }>
   >
 > = Object.freeze({
   trackPanel: Object.freeze({
-    widthKey: 'trackPanelWidthPx',
+    sizeKey: 'trackPanelWidthPx',
     label: 'トラック一覧の幅',
     testId: 'layout-splitter-trackPanel',
+    orientation: 'vertical',
   }),
   tonnetz: Object.freeze({
-    widthKey: 'tonnetzWidthPx',
+    sizeKey: 'tonnetzWidthPx',
     label: 'トネッツ図の幅',
     testId: 'layout-splitter-tonnetz',
+    orientation: 'vertical',
   }),
   keyboard: Object.freeze({
-    widthKey: 'keyboardWidthPx',
+    sizeKey: 'keyboardWidthPx',
     label: '鍵盤の幅',
     testId: 'layout-splitter-keyboard',
+    orientation: 'vertical',
+  }),
+  velocity: Object.freeze({
+    sizeKey: 'velocityLaneHeightPx',
+    label: 'ベロシティレーンの高さ',
+    testId: 'layout-splitter-velocity',
+    orientation: 'horizontal',
   }),
 });
 
 type LayoutSplitterProps = Readonly<{
   area: LayoutArea;
-  left: number | null;
-  displayWidth: number;
-  minWidth: number;
+  placement: SplitterPlacement | null;
+  displaySize: number;
+  minSize: number;
   growLimitPx: number;
   keyboardStepPx: number;
   gestureActive: boolean;
@@ -45,23 +69,30 @@ type LayoutSplitterProps = Readonly<{
 
 type ActiveDrag = {
   pointerId: number;
-  startX: number;
-  startWidth: number;
-  minWidth: number;
-  maxWidth: number;
-  lastWidth: number;
+  startCoordinate: number;
+  startSize: number;
+  minSize: number;
+  maxSize: number;
+  lastSize: number;
   element: HTMLDivElement;
 };
 
-function constrainedWidth(value: number, minWidth: number, maxWidth: number) {
-  return Math.min(maxWidth, Math.max(minWidth, Math.round(value)));
+function constrainedSize(value: number, minSize: number, maxSize: number) {
+  return Math.min(maxSize, Math.max(minSize, Math.round(value)));
+}
+
+function pointerCoordinate(
+  event: ReactPointerEvent<HTMLDivElement>,
+  orientation: SplitterOrientation,
+): number {
+  return orientation === 'vertical' ? event.clientX : -event.clientY;
 }
 
 export function LayoutSplitter({
   area,
-  left,
-  displayWidth,
-  minWidth,
+  placement,
+  displaySize,
+  minSize,
   growLimitPx,
   keyboardStepPx,
   gestureActive,
@@ -70,7 +101,7 @@ export function LayoutSplitter({
   const config = AREA_CONFIG[area];
   const drag = useRef<ActiveDrag | null>(null);
   const [dragging, setDragging] = useState(false);
-  const maxWidth = Math.max(minWidth, displayWidth + growLimitPx);
+  const maxSize = Math.max(minSize, displaySize + growLimitPx);
 
   const cancelDrag = useCallback(() => {
     const active = drag.current;
@@ -95,11 +126,11 @@ export function LayoutSplitter({
     event.currentTarget.setPointerCapture(event.pointerId);
     drag.current = {
       pointerId: event.pointerId,
-      startX: event.clientX,
-      startWidth: displayWidth,
-      minWidth,
-      maxWidth,
-      lastWidth: displayWidth,
+      startCoordinate: pointerCoordinate(event, config.orientation),
+      startSize: displaySize,
+      minSize,
+      maxSize,
+      lastSize: displaySize,
       element: event.currentTarget,
     };
     setDragging(true);
@@ -108,16 +139,18 @@ export function LayoutSplitter({
   function onPointerMove(event: ReactPointerEvent<HTMLDivElement>) {
     const active = drag.current;
     if (active === null || active.pointerId !== event.pointerId) return;
-    const width = constrainedWidth(
-      active.startWidth + event.clientX - active.startX,
-      active.minWidth,
-      active.maxWidth,
+    const size = constrainedSize(
+      active.startSize +
+        pointerCoordinate(event, config.orientation) -
+        active.startCoordinate,
+      active.minSize,
+      active.maxSize,
     );
-    if (width === active.lastWidth) return;
-    active.lastWidth = width;
+    if (size === active.lastSize) return;
+    active.lastSize = size;
     onIntent({
       type: 'preview-layout',
-      patch: { [config.widthKey]: width },
+      patch: { [config.sizeKey]: size },
     });
   }
 
@@ -126,13 +159,13 @@ export function LayoutSplitter({
     if (active === null || active.pointerId !== event.pointerId) return;
     drag.current = null;
     setDragging(false);
-    if (active.lastWidth === active.startWidth) {
+    if (active.lastSize === active.startSize) {
       onIntent({ type: 'cancel-layout-preview' });
       return;
     }
     onIntent({
       type: 'update-layout',
-      patch: { [config.widthKey]: active.lastWidth },
+      patch: { [config.sizeKey]: active.lastSize },
     });
   }
 
@@ -149,39 +182,43 @@ export function LayoutSplitter({
       }
       return;
     }
+    const increasingKey =
+      config.orientation === 'vertical' ? 'ArrowRight' : 'ArrowUp';
+    const decreasingKey =
+      config.orientation === 'vertical' ? 'ArrowLeft' : 'ArrowDown';
     if (
       event.ctrlKey ||
       event.altKey ||
       event.metaKey ||
       event.shiftKey ||
-      (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight')
+      (event.key !== increasingKey && event.key !== decreasingKey)
     )
       return;
     event.preventDefault();
-    const width = constrainedWidth(
-      displayWidth +
-        (event.key === 'ArrowRight' ? keyboardStepPx : -keyboardStepPx),
-      minWidth,
-      maxWidth,
+    const size = constrainedSize(
+      displaySize +
+        (event.key === increasingKey ? keyboardStepPx : -keyboardStepPx),
+      minSize,
+      maxSize,
     );
-    if (width === Math.round(displayWidth)) return;
-    onIntent({ type: 'update-layout', patch: { [config.widthKey]: width } });
+    if (size === Math.round(displaySize)) return;
+    onIntent({ type: 'update-layout', patch: { [config.sizeKey]: size } });
   }
 
   return (
     <div
       className="layout-splitter"
       role="separator"
-      aria-orientation="vertical"
+      aria-orientation={config.orientation}
       aria-label={config.label}
-      aria-valuenow={Math.round(displayWidth)}
-      aria-valuemin={minWidth}
-      aria-valuemax={Math.round(maxWidth)}
+      aria-valuenow={Math.round(displaySize)}
+      aria-valuemin={minSize}
+      aria-valuemax={Math.round(maxSize)}
       tabIndex={0}
       data-testid={config.testId}
       data-area={area}
       data-dragging={dragging ? 'true' : undefined}
-      style={left === null ? undefined : { left }}
+      style={placement ?? undefined}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}

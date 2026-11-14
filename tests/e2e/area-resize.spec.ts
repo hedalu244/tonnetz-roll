@@ -6,6 +6,7 @@ type SavedLayout = Readonly<{
   trackPanelWidthPx?: number;
   tonnetzWidthPx?: number;
   keyboardWidthPx?: number;
+  velocityLaneHeightPx?: number;
   tonnetzVisible?: boolean;
   keyboardVisible?: boolean;
 }>;
@@ -22,7 +23,22 @@ async function readLayout(page: Page): Promise<SavedLayout | null> {
   );
 }
 
-function splitter(page: Page, area: 'trackPanel' | 'tonnetz' | 'keyboard') {
+async function readVelocityLaneVisible(
+  page: Page,
+): Promise<boolean | undefined> {
+  const settings = await readSettings(page);
+  if (settings === null) return undefined;
+  return (
+    JSON.parse(settings) as Readonly<{
+      preferences?: Readonly<{ velocityLaneVisible?: boolean }>;
+    }>
+  ).preferences?.velocityLaneVisible;
+}
+
+function splitter(
+  page: Page,
+  area: 'trackPanel' | 'tonnetz' | 'keyboard' | 'velocity',
+) {
   return page.getByTestId(`layout-splitter-${area}`);
 }
 
@@ -49,14 +65,53 @@ async function clickAtCenter(page: Page, locator: Locator): Promise<void> {
   await page.mouse.click(rect.x + rect.width / 2, rect.y + rect.height / 2);
 }
 
-async function dragBy(page: Page, locator: Locator, dx: number): Promise<void> {
+async function dragBy(
+  page: Page,
+  locator: Locator,
+  dx: number,
+  dy = 0,
+): Promise<void> {
   const rect = await bounds(locator);
   const x = rect.x + rect.width / 2;
   const y = rect.y + rect.height / 2;
   await page.mouse.move(x, y);
   await page.mouse.down();
-  await page.mouse.move(x + dx, y, { steps: 5 });
+  await page.mouse.move(x + dx, y + dy, { steps: 5 });
   await page.mouse.up();
+}
+
+async function showVelocityLane(page: Page): Promise<Locator> {
+  const toggle = page.getByRole('button', { name: 'ベロシティ' });
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+  const boundary = splitter(page, 'velocity');
+  await expect(boundary).toBeVisible();
+  await expect.poll(() => readVelocityLaneVisible(page)).toBe(true);
+  return boundary;
+}
+
+async function velocityGeometry(page: Page) {
+  const background = page.locator(
+    '[data-testid="velocity-lane-area"] .velocity-lane-background',
+  );
+  const [height, y] = await Promise.all([
+    background.getAttribute('height'),
+    background.getAttribute('y'),
+  ]);
+  if (height === null || y === null)
+    throw new Error('ベロシティレーンの寸法を取得できません。');
+  return { height: Number(height), y: Number(y) };
+}
+
+async function rollTop(page: Page): Promise<number> {
+  const top = await page.locator('#roll-clip rect').getAttribute('y');
+  if (top === null) throw new Error('ピアノロールの上端を取得できません。');
+  return Number(top);
+}
+
+async function rollHeight(page: Page): Promise<number> {
+  const velocity = await velocityGeometry(page);
+  return velocity.y - (await rollTop(page));
 }
 
 async function openLayoutMenu(page: Page): Promise<Locator> {
@@ -319,17 +374,26 @@ test('visibility menu removes regions and boundaries while retaining widths', as
   await expect(splitter(page, 'trackPanel')).toHaveCount(1);
 });
 
-test('restore widths resets only widths and persists the defaults', async ({
+test('restore sizes resets widths and velocity height without hiding the lane', async ({
   page,
 }) => {
   await ready(page);
-  await dragBy(page, splitter(page, 'trackPanel'), 40);
-  await dragBy(page, splitter(page, 'tonnetz'), 60);
-  await dragBy(page, splitter(page, 'keyboard'), 16);
+  const velocityBoundary = await showVelocityLane(page);
+  await dragBy(page, velocityBoundary, 0, -16);
+  await expect(velocityBoundary).toHaveAttribute('aria-valuenow', '112');
+  const trackPanelBoundary = splitter(page, 'trackPanel');
+  await dragBy(page, trackPanelBoundary, 40);
+  await expect(trackPanelBoundary).toHaveAttribute('aria-valuenow', '240');
+  const tonnetzBoundary = splitter(page, 'tonnetz');
+  await dragBy(page, tonnetzBoundary, 60);
+  await expect(tonnetzBoundary).toHaveAttribute('aria-valuenow', '500');
+  const keyboardBoundary = splitter(page, 'keyboard');
+  await dragBy(page, keyboardBoundary, 16);
+  await expect(keyboardBoundary).toHaveAttribute('aria-valuenow', '112');
   const menu = await openLayoutMenu(page);
   await menu.getByRole('button', { name: 'トネッツ図' }).click();
   await expect(page.getByTestId('tonnetz-area')).toHaveCount(0);
-  await menu.getByRole('button', { name: '領域の幅を既定に戻す' }).click();
+  await menu.getByRole('button', { name: '領域の大きさを既定に戻す' }).click();
   await expect(menu).not.toHaveAttribute('open', '');
   await expect(splitter(page, 'trackPanel')).toHaveAttribute(
     'aria-valuenow',
@@ -345,9 +409,247 @@ test('restore widths resets only widths and persists the defaults', async ({
       trackPanelWidthPx: 200,
       tonnetzWidthPx: 440,
       keyboardWidthPx: 96,
+      velocityLaneHeightPx: 96,
       tonnetzVisible: false,
       keyboardVisible: true,
     });
+  await expect(velocityBoundary).toHaveAttribute('aria-valuenow', '96');
+  await expect(
+    page.getByRole('button', { name: 'ベロシティ' }),
+  ).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('velocity boundary is hidden with the lane and appears with its separator values', async ({
+  page,
+}) => {
+  await ready(page);
+  const boundary = splitter(page, 'velocity');
+  await expect(boundary).toHaveCount(0);
+
+  const toggle = page.getByRole('button', { name: 'ベロシティ' });
+  await showVelocityLane(page);
+  await expect(boundary).toHaveAttribute('aria-orientation', 'horizontal');
+  await expect(boundary).toHaveAttribute(
+    'aria-label',
+    'ベロシティレーンの高さ',
+  );
+  await expect(boundary).toHaveAttribute('aria-valuenow', '96');
+  await expect(boundary).toHaveAttribute('aria-valuemin', '48');
+
+  const layoutBeforeClick = await readLayout(page);
+  const noteCount = await page.locator('.piano-note[data-note-id]').count();
+  await clickAtCenter(page, boundary);
+  await expect(boundary).toBeFocused();
+  await expect(page.locator('.piano-note[data-note-id]')).toHaveCount(
+    noteCount,
+  );
+  expect(await readLayout(page)).toEqual(layoutBeforeClick);
+
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+  await expect(boundary).toHaveCount(0);
+});
+
+test('velocity boundary previews, preserves scroll position, and saves its height', async ({
+  page,
+}) => {
+  await ready(page);
+  const boundary = await showVelocityLane(page);
+  const scroll = page.getByRole('scrollbar', { name: '時間のスクロール' });
+  const initialScroll = await scroll.getAttribute('aria-valuenow');
+  if (initialScroll === null)
+    throw new Error('時間スクロールの位置を取得できません。');
+  const initial = await velocityGeometry(page);
+  const initialRollHeight = await rollHeight(page);
+  await boundary.hover();
+  await page.screenshot({
+    path: 'test-results/area-resize-velocity-boundary.png',
+  });
+  const rect = await bounds(boundary);
+  const x = rect.x + rect.width / 2;
+  const y = rect.y + rect.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x, y - 20, { steps: 2 });
+  await expect(boundary).toHaveAttribute('aria-valuenow', '116');
+  await expect
+    .poll(async () => (await readLayout(page))?.velocityLaneHeightPx)
+    .toBe(96);
+  await page.mouse.move(x, y - 40, { steps: 3 });
+  await page.mouse.up();
+
+  await expect(boundary).toHaveAttribute('aria-valuenow', '136');
+  await expect
+    .poll(async () => (await velocityGeometry(page)).height)
+    .toBe(136);
+  const final = await velocityGeometry(page);
+  expect(final.y).toBe(initial.y - 40);
+  expect(await rollHeight(page)).toBe(initialRollHeight - 40);
+  await expect(scroll).toHaveAttribute('aria-valuenow', initialScroll);
+  await expect
+    .poll(async () => (await readLayout(page))?.velocityLaneHeightPx)
+    .toBe(136);
+
+  await page.reload();
+  await expect(
+    page.getByRole('button', { name: 'ベロシティ' }),
+  ).toHaveAttribute('aria-pressed', 'true');
+  await expect(splitter(page, 'velocity')).toHaveAttribute(
+    'aria-valuenow',
+    '136',
+  );
+});
+
+test('velocity boundary cancels with Escape and respects both size limits', async ({
+  page,
+}) => {
+  await ready(page);
+  const boundary = await showVelocityLane(page);
+  const rect = await bounds(boundary);
+  const x = rect.x + rect.width / 2;
+  const y = rect.y + rect.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x, y - 20, { steps: 2 });
+  await expect(boundary).toHaveAttribute('aria-valuenow', '116');
+  await page.keyboard.press('Escape');
+  await page.mouse.move(x, y - 40, { steps: 2 });
+  await page.mouse.up();
+  await expect(boundary).toHaveAttribute('aria-valuenow', '96');
+  await expect
+    .poll(async () => (await readLayout(page))?.velocityLaneHeightPx)
+    .toBe(96);
+
+  await dragBy(page, boundary, 0, 200);
+  await expect(boundary).toHaveAttribute('aria-valuenow', '48');
+  const minBounds = await bounds(boundary);
+  const minCenterY = minBounds.y + minBounds.height / 2;
+  const maxHeight = await boundary.getAttribute('aria-valuemax');
+  if (maxHeight === null) throw new Error('境界の上限を取得できません。');
+  await dragBy(page, boundary, 0, 5 - minCenterY);
+  await expect(boundary).toHaveAttribute('aria-valuenow', maxHeight);
+  await expect.poll(() => rollHeight(page)).toBe(96);
+});
+
+test('velocity boundary arrow keys save height without moving the selected note', async ({
+  page,
+}) => {
+  await ready(page);
+  const roll = await page.getByTestId('piano-roll-area').boundingBox();
+  const row = await page.locator('.piano-row[data-midi="48"]').boundingBox();
+  if (roll === null || row === null)
+    throw new Error('ノートを入力する位置を取得できません。');
+  await page.mouse.click(roll.x + 60, row.y + row.height / 2);
+  const note = page.locator('.piano-note[data-midi="48"]');
+  await expect(note).toHaveCount(1);
+  await expect(note).toHaveAttribute('data-selected', 'true');
+  const shape = note.locator('.piano-note-shape');
+  const initialX = await shape.getAttribute('x');
+  const initialY = await shape.getAttribute('y');
+  if (initialX === null || initialY === null)
+    throw new Error('ノートの位置を取得できません。');
+
+  const boundary = await showVelocityLane(page);
+  await boundary.click();
+  await expect(boundary).toBeFocused();
+  await page.keyboard.press('ArrowUp');
+  await expect(boundary).toHaveAttribute('aria-valuenow', '112');
+  await expect
+    .poll(async () => (await readLayout(page))?.velocityLaneHeightPx)
+    .toBe(112);
+  await page.keyboard.press('ArrowDown');
+  await expect(boundary).toHaveAttribute('aria-valuenow', '96');
+  await expect
+    .poll(async () => (await readLayout(page))?.velocityLaneHeightPx)
+    .toBe(96);
+  await page.keyboard.press('ArrowDown');
+  await expect(boundary).toHaveAttribute('aria-valuenow', '80');
+  await expect
+    .poll(async () => (await readLayout(page))?.velocityLaneHeightPx)
+    .toBe(80);
+  await page.keyboard.press('ArrowLeft');
+  await page.keyboard.press('ArrowRight');
+  await expect(boundary).toHaveAttribute('aria-valuenow', '80');
+  await expect(note).toHaveCount(1);
+  expect(await shape.getAttribute('x')).toBe(initialX);
+  expect(await shape.getAttribute('y')).toBe(initialY);
+});
+
+test('velocity splitter stays above the lane and does not block stem dragging', async ({
+  page,
+}) => {
+  await ready(page);
+  const roll = await page.getByTestId('piano-roll-area').boundingBox();
+  const row = await page.locator('.piano-row[data-midi="48"]').boundingBox();
+  if (roll === null || row === null)
+    throw new Error('ノートを入力する位置を取得できません。');
+  await page.mouse.click(roll.x + 60, row.y + row.height / 2);
+  const boundary = await showVelocityLane(page);
+  const stem = page.getByTestId('velocity-stem').first();
+  await expect(stem).toHaveAttribute('data-velocity', '96');
+
+  const lane = await page
+    .locator('[data-testid="velocity-lane-area"] .velocity-lane-background')
+    .boundingBox();
+  const rect = await bounds(boundary);
+  if (lane === null) throw new Error('ベロシティレーンがありません。');
+  expect(Math.abs(rect.y + rect.height - lane.y)).toBeLessThanOrEqual(1);
+  expect(Math.abs(rect.height - 6)).toBeLessThanOrEqual(1);
+
+  const cap = stem.locator('.velocity-stem-cap');
+  let capBounds = await cap.boundingBox();
+  if (capBounds === null) throw new Error('ベロシティの先端がありません。');
+  let x = capBounds.x + capBounds.width / 2;
+  let y = capBounds.y + capBounds.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x, lane.y - 10, { steps: 5 });
+  await page.mouse.up();
+  await expect(stem).toHaveAttribute('data-velocity', '127');
+
+  capBounds = await cap.boundingBox();
+  if (capBounds === null) throw new Error('ベロシティの先端がありません。');
+  x = capBounds.x + capBounds.width / 2;
+  y = capBounds.y + capBounds.height / 2 + 2;
+  const savedHeight = await boundary.getAttribute('aria-valuenow');
+  const savedLayout = await readLayout(page);
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x, y + 30, { steps: 4 });
+  await page.mouse.up();
+  await expect
+    .poll(async () => Number(await stem.getAttribute('data-velocity')))
+    .toBeLessThan(127);
+  if (savedHeight === null)
+    throw new Error('ベロシティレーン境界の値を取得できません。');
+  await expect(boundary).toHaveAttribute('aria-valuenow', savedHeight);
+  expect((await readLayout(page))?.velocityLaneHeightPx).toBe(
+    savedLayout?.velocityLaneHeightPx,
+  );
+});
+
+test('low windows shrink the velocity lane temporarily and restore its preferred height', async ({
+  page,
+}) => {
+  await ready(page);
+  const boundary = await showVelocityLane(page);
+  await dragBy(page, boundary, 0, -104);
+  await expect(boundary).toHaveAttribute('aria-valuenow', '200');
+  await page.setViewportSize({ width: 1280, height: 400 });
+  await expect.poll(() => rollHeight(page)).toBe(96);
+  const lowHeight = (await velocityGeometry(page)).height;
+  expect(lowHeight).toBeLessThan(200);
+  expect(lowHeight).toBeGreaterThanOrEqual(48);
+  await expect
+    .poll(async () => (await readLayout(page))?.velocityLaneHeightPx)
+    .toBe(200);
+  await page.screenshot({ path: 'test-results/area-resize-velocity-low.png' });
+
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await expect(boundary).toHaveAttribute('aria-valuenow', '200');
+  await expect
+    .poll(() => velocityGeometry(page))
+    .toMatchObject({ height: 200 });
 });
 
 test('700 pixel window shrinks display widths first and keeps the saved widths', async ({
