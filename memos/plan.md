@@ -105,7 +105,7 @@ P1・P2・P3A・P3B・P3C・P3Dと、P3Bに追加したマウス操作のカス�
 | タスク | 内容 |
 | --- | --- |
 | TE1 | 場所「小節の行」(`bar-row`)と「レーンの空白」(`timeline-lane`)に分け、`time-axis` をなくす。既定の右クリックの編集とループ解除の置き場、マウス割当の表の列 |
-| TE2 | tickで対象を指す `set-timeline-point`・`delete-timeline-point` と `AppSnapshot.timelineEditor`、Sceneの `editorTarget`、対象に付くダイアログ、変更の対象の強調と追加の位置の破線、変化点の縦線の濃さ、レーンの見出しを文字に |
+| TE2 | tickで対象を指す `set-timeline-point`・`delete-timeline-point` と `AppSnapshot.timelineEditor`、Sceneの `editorTarget`、対象に付くダイアログ、変更の対象の強調と追加の位置の破線、変化点の縦線の濃さ、レーンの見出しと `rulerLaneHeaders` をなくす |
 | TE3 | 編集動作の設定「変化点のダイアログを開いたときの編集ヘッド」(`timelinePointHead`) |
 
 P3D(画面の整理、[spec 第3.17節](spec.md#section-3-17))は実装済みで、利用者が実際に触り、第3.17節の原則に照らして使いやすくなったかを判断する。その後はP4に進める。表示スタイルとジェスチャの細かい修正は、第11節で保留中の判断も含めて随時扱う。段階の順序と設計は、利用者のフィードバックに応じて見直す。各段階の完了に、未着手の将来機能のテストを要求しない。UXの改修は、利用者の方針により合意を待たずに設計と実装を進め、利用者が実装を見てフィードバックする。P3Bの後にコード全体を整理した(モジュールの分け方は[design 第6節](design.md#section-6))。そこで見送ったリファクタリングの候補は[refactoring-todo.md](refactoring-todo.md)に記録してある。
