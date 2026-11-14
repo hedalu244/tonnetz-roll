@@ -178,18 +178,9 @@ describe('C06 scene', () => {
   test('reserves a velocity lane below the aligned pitch areas', () => {
     const project = createDefaultProject();
     const view = createDefaultViewConfig();
-    const hidden = editorAreaLayout(
-      view,
-      createDefaultAppConfig().layout,
-      SIZE,
-      false,
-    );
-    const visible = editorAreaLayout(
-      view,
-      createDefaultAppConfig().layout,
-      SIZE,
-      true,
-    );
+    const layout = createDefaultAppConfig().layout;
+    const hidden = editorAreaLayout(view, layout, SIZE, false);
+    const visible = editorAreaLayout(view, layout, SIZE, true);
     const scene = sceneWith(
       makeInput(project, {
         session: {
@@ -202,13 +193,13 @@ describe('C06 scene', () => {
     expect(visible.tonnetz.y).toBe(visible.keyboard.y);
     expect(visible.keyboard.y).toBe(visible.roll.y);
     expect(visible.roll.height).toBe(
-      hidden.roll.height - view.velocityLaneHeightPx,
+      hidden.roll.height - layout.velocityLaneHeightPx,
     );
     expect(visible.velocity).toEqual({
       x: visible.roll.x,
       y: visible.roll.y + visible.roll.height,
       width: visible.roll.width,
-      height: view.velocityLaneHeightPx,
+      height: layout.velocityLaneHeightPx,
     });
     expect(visible.timeScrollbar.y).toBe(
       visible.velocity.y + visible.velocity.height,

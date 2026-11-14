@@ -167,7 +167,7 @@ export function createSettings(context: EditorRuntimeContext) {
     const currentLayout = layoutPreview ?? config.layout;
     const updatedConfig = applyConfigPatch(config, { layout: patch });
     if (!updatedConfig.ok) {
-      context.addNotice('領域の幅と表示の設定が無効です。');
+      context.addNotice('領域の大きさと表示の設定が無効です。');
       layoutPreview = null;
       return !sameConfigValue(currentLayout, config.layout);
     }

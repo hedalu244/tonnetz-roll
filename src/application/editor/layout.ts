@@ -63,9 +63,20 @@ export function editorAreaLayout(
   const rollX = keyboardX + keyboardWidth;
   const rollWidth = Math.max(0, contentWidth - rollX);
   const availablePitchHeight = Math.max(0, contentHeight - rulerHeight);
-  const velocityHeight = velocityLaneVisible
-    ? Math.min(availablePitchHeight, nonNegative(view.velocityLaneHeightPx))
+  const velocityMin = velocityLaneVisible
+    ? positive(view.velocityLaneMinHeightPx)
     : 0;
+  const velocityPreferred = velocityLaneVisible
+    ? Math.max(positive(layout.velocityLaneHeightPx), velocityMin)
+    : 0;
+  const velocityHeight = Math.min(
+    velocityPreferred,
+    Math.max(
+      velocityMin,
+      availablePitchHeight - positive(view.rollMinHeightPx),
+    ),
+    availablePitchHeight,
+  );
   const pitchHeight = Math.max(0, availablePitchHeight - velocityHeight);
   const rect = (
     x: number,

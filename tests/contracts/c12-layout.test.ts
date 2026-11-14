@@ -183,7 +183,7 @@ describe('C12 layout runtime', () => {
     expect(editor.getSnapshot().scene.geometry.layout.keyboard.x).toBe(440);
     expect(editor.getSnapshot().notices).toHaveLength(1);
     expect(editor.getSnapshot().notices[0]?.message).toBe(
-      '領域の幅と表示の設定が無効です。',
+      '領域の大きさと表示の設定が無効です。',
     );
     expect(settings.writes).toHaveLength(0);
     editor.dispose();
@@ -371,6 +371,66 @@ describe('C12 layout runtime', () => {
     });
     dispatch(editor, { type: 'cancel-layout-preview' });
     expect(editor.getSnapshot().editor.session.viewport).toMatchObject(values);
+    editor.dispose();
+  });
+
+  test('clamps bottom pitch scrolling when a shorter velocity lane expands the roll', () => {
+    const { editor } = runtime();
+    dispatch(editor, { type: 'set-velocity-lane-visible', value: true });
+    dispatch(editor, {
+      type: 'update-layout',
+      patch: { velocityLaneHeightPx: 300 },
+    });
+    dispatch(editor, { type: 'scroll-to', axis: 'pitch', ratio: 1 });
+
+    const atBottom = editor.getSnapshot();
+    const tallLaneViewport = atBottom.editor.session.viewport;
+    const tallLaneRollHeight = atBottom.scene.geometry.layout.roll.height;
+    expect(tallLaneViewport.scrollY).toBe(
+      128 * tallLaneViewport.pitchRowHeight - tallLaneRollHeight,
+    );
+
+    dispatch(editor, {
+      type: 'update-layout',
+      patch: { velocityLaneHeightPx: 48 },
+    });
+    const shorterLane = editor.getSnapshot();
+    const shorterLaneViewport = shorterLane.editor.session.viewport;
+    const shorterLaneRollHeight = shorterLane.scene.geometry.layout.roll.height;
+    expect(shorterLaneRollHeight).toBe(tallLaneRollHeight + 252);
+    expect(shorterLaneViewport.scrollY).toBe(
+      128 * shorterLaneViewport.pitchRowHeight - shorterLaneRollHeight,
+    );
+    expect(shorterLaneViewport.pitchRowHeight).toBe(
+      tallLaneViewport.pitchRowHeight,
+    );
+    expect(shorterLaneViewport.pixelsPerTick).toBe(
+      tallLaneViewport.pixelsPerTick,
+    );
+    expect(shorterLaneViewport.scrollTick).toBe(tallLaneViewport.scrollTick);
+    editor.dispose();
+  });
+
+  test('uses a changed lane height only when the hidden lane is shown', () => {
+    const { editor } = runtime();
+    const initialRollHeight =
+      editor.getSnapshot().scene.geometry.layout.roll.height;
+
+    dispatch(editor, {
+      type: 'update-layout',
+      patch: { velocityLaneHeightPx: 200 },
+    });
+    const hidden = editor.getSnapshot();
+    expect(hidden.layout.velocityLaneHeightPx).toBe(200);
+    expect(hidden.scene.geometry.layout.velocity.height).toBe(0);
+    expect(hidden.scene.geometry.layout.roll.height).toBe(initialRollHeight);
+
+    dispatch(editor, { type: 'set-velocity-lane-visible', value: true });
+    const shown = editor.getSnapshot();
+    expect(shown.scene.geometry.layout.velocity.height).toBe(200);
+    expect(shown.scene.geometry.layout.roll.height).toBe(
+      initialRollHeight - 200,
+    );
     editor.dispose();
   });
 

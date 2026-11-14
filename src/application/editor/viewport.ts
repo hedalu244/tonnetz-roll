@@ -66,7 +66,6 @@ function makeMetrics(
     size.height,
     view.rulerHeightPx,
     view.scrollbarSizePx,
-    view.velocityLaneHeightPx,
     view.minPitchRowHeightPx,
     view.maxPitchRowHeightPx,
     view.minPixelsPerQuarter,

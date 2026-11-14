@@ -491,14 +491,18 @@ function layoutFrom(
   if (input === undefined) return defaults;
   if (!isRecord(input)) {
     diagnostics.push(
-      issue('layout', 'InvalidValue', '領域の幅と表示の設定が不正です。'),
+      issue('layout', 'InvalidValue', '領域の大きさと表示の設定が不正です。'),
     );
     return defaults;
   }
   unknownKeys(input, Object.keys(defaults), 'layout', diagnostics);
 
-  const width = (
-    key: 'trackPanelWidthPx' | 'tonnetzWidthPx' | 'keyboardWidthPx',
+  const size = (
+    key:
+      | 'trackPanelWidthPx'
+      | 'tonnetzWidthPx'
+      | 'keyboardWidthPx'
+      | 'velocityLaneHeightPx',
   ): number => {
     if (!(key in input)) return defaults[key];
     const value = input[key];
@@ -519,9 +523,10 @@ function layoutFrom(
     return defaults[key];
   };
   return Object.freeze({
-    trackPanelWidthPx: width('trackPanelWidthPx'),
-    tonnetzWidthPx: width('tonnetzWidthPx'),
-    keyboardWidthPx: width('keyboardWidthPx'),
+    trackPanelWidthPx: size('trackPanelWidthPx'),
+    tonnetzWidthPx: size('tonnetzWidthPx'),
+    keyboardWidthPx: size('keyboardWidthPx'),
+    velocityLaneHeightPx: size('velocityLaneHeightPx'),
     tonnetzVisible: visible('tonnetzVisible'),
     keyboardVisible: visible('keyboardVisible'),
   });

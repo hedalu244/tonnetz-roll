@@ -22,7 +22,11 @@ describe('C10 layout configuration', () => {
       DEFAULTS,
       deepFreeze({
         version: 0,
-        layout: { tonnetzWidthPx: 250.5, keyboardVisible: false },
+        layout: {
+          tonnetzWidthPx: 250.5,
+          keyboardVisible: false,
+          velocityLaneHeightPx: 140.5,
+        },
       }),
     );
     expect(partial.diagnostics).toEqual([]);
@@ -30,8 +34,28 @@ describe('C10 layout configuration', () => {
       ...DEFAULTS.layout,
       tonnetzWidthPx: 250.5,
       keyboardVisible: false,
+      velocityLaneHeightPx: 140.5,
     });
     expect(Object.isFrozen(partial.config.layout)).toBe(true);
+  });
+
+  test('fills the velocity lane height when reading the P3C layout shape', () => {
+    const resolved = resolveConfig(
+      DEFAULTS,
+      deepFreeze({
+        version: 0,
+        layout: {
+          trackPanelWidthPx: DEFAULTS.layout.trackPanelWidthPx,
+          tonnetzWidthPx: DEFAULTS.layout.tonnetzWidthPx,
+          keyboardWidthPx: DEFAULTS.layout.keyboardWidthPx,
+          tonnetzVisible: DEFAULTS.layout.tonnetzVisible,
+          keyboardVisible: DEFAULTS.layout.keyboardVisible,
+        },
+      }),
+    );
+    expect(resolved.diagnostics).toEqual([]);
+    expect(resolved.config.layout.velocityLaneHeightPx).toBe(96);
+    expect(resolved.config.layout).toEqual(DEFAULTS.layout);
   });
 
   test.each([null, 'wide', [], 10])(
@@ -46,7 +70,7 @@ describe('C10 layout configuration', () => {
         {
           path: 'layout',
           code: 'InvalidValue',
-          message: '領域の幅と表示の設定が不正です。',
+          message: '領域の大きさと表示の設定が不正です。',
         },
       ]);
     },
@@ -61,6 +85,7 @@ describe('C10 layout configuration', () => {
           trackPanelWidthPx: Number.NaN,
           tonnetzWidthPx: Number.POSITIVE_INFINITY,
           keyboardWidthPx: 0,
+          velocityLaneHeightPx: 0,
           tonnetzVisible: 'yes',
           keyboardVisible: false,
           futureWidth: 500,
@@ -81,6 +106,7 @@ describe('C10 layout configuration', () => {
         'trackPanelWidthPx',
         'tonnetzWidthPx',
         'keyboardWidthPx',
+        'velocityLaneHeightPx',
         'tonnetzVisible',
       ].map((key) => ({
         path: `layout.${key}`,
@@ -128,6 +154,7 @@ describe('C10 layout configuration', () => {
     ['track panel width', { trackPanelWidthPx: 240 }],
     ['Tonnetz width', { tonnetzWidthPx: 500 }],
     ['keyboard width', { keyboardWidthPx: 110 }],
+    ['velocity lane height', { velocityLaneHeightPx: 150 }],
     ['Tonnetz visibility', { tonnetzVisible: false }],
     ['keyboard visibility', { keyboardVisible: false }],
   ] as const)('patches only %s', (_name, layoutPatch) => {
@@ -154,6 +181,7 @@ describe('C10 layout configuration', () => {
       { layout: { trackPanelWidthPx: Number.NaN } },
       { layout: { tonnetzWidthPx: Number.POSITIVE_INFINITY } },
       { layout: { keyboardWidthPx: 0 } },
+      { layout: { velocityLaneHeightPx: 0 } },
       { layout: { trackPanelWidthPx: -1 } },
       { layout: { tonnetzWidthPx: 'wide' } },
       { layout: { keyboardVisible: 1 } },

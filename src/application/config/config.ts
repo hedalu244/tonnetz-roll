@@ -208,11 +208,12 @@ export type ViewConfig = Readonly<{
   tonnetzLabelMinFontPx: number;
   velocityTipHandlePx: number;
   rulerHeightPx: number;
-  velocityLaneHeightPx: number;
   trackPanelMinWidthPx: number;
   tonnetzMinWidthPx: number;
   keyboardMinWidthPx: number;
   rollMinWidthPx: number;
+  velocityLaneMinHeightPx: number;
+  rollMinHeightPx: number;
   layoutKeyboardStepPx: number;
   trackPanelCollapsedWidthPx: number;
   scrollbarSizePx: number;
@@ -254,6 +255,7 @@ export type LayoutPreferences = Readonly<{
   trackPanelWidthPx: number;
   tonnetzWidthPx: number;
   keyboardWidthPx: number;
+  velocityLaneHeightPx: number;
   tonnetzVisible: boolean;
   keyboardVisible: boolean;
 }>;

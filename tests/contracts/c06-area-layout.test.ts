@@ -29,8 +29,15 @@ const LAYOUT: LayoutPreferences = deepFreeze({
   trackPanelWidthPx: 200,
   tonnetzWidthPx: 300,
   keyboardWidthPx: 80,
+  velocityLaneHeightPx: 120,
   tonnetzVisible: true,
   keyboardVisible: true,
+});
+const VERTICAL_VIEW = deepFreeze({
+  ...VIEW,
+  rulerHeightPx: 20,
+  velocityLaneMinHeightPx: 40,
+  rollMinHeightPx: 100,
 });
 
 describe('C06 editor area layout', () => {
@@ -86,6 +93,63 @@ describe('C06 editor area layout', () => {
       }
       for (const area of Object.values(areas)) {
         expect(area.width).toBeGreaterThanOrEqual(0);
+      }
+      expect(input).toEqual(original);
+    },
+  );
+
+  test.each([
+    ['sufficient height', 400, true, 120, 250, 120],
+    ['piano roll shrinks first', 230, true, 120, 100, 100],
+    ['both reach their minimum', 170, true, 120, 100, 40],
+    ['minimum sum does not fit', 150, true, 120, 80, 40],
+    ['lane minimum does not fit', 60, true, 120, 0, 30],
+    ['lane hidden', 400, false, 120, 370, 0],
+    ['preferred height below minimum', 400, true, 20, 330, 40],
+  ] as const)(
+    'places areas vertically for %s',
+    (
+      _name,
+      height,
+      velocityLaneVisible,
+      velocityLaneHeightPx,
+      rollHeight,
+      velocityHeight,
+    ) => {
+      const layout: LayoutPreferences = deepFreeze({
+        ...LAYOUT,
+        velocityLaneHeightPx,
+      });
+      const input = deepFreeze({
+        view: VERTICAL_VIEW,
+        layout,
+        size: { width: 1000, height },
+      });
+      const original = structuredClone(input);
+      const areas = editorAreaLayout(
+        input.view,
+        input.layout,
+        input.size,
+        velocityLaneVisible,
+      );
+
+      expect(areas.ruler.y).toBe(0);
+      expect(areas.ruler.height).toBe(20);
+      for (const area of [
+        areas.roll,
+        areas.tonnetz,
+        areas.keyboard,
+        areas.pitchScrollbar,
+      ]) {
+        expect(area.y).toBe(20);
+        expect(area.height).toBe(rollHeight);
+      }
+      expect(areas.velocity.y).toBe(20 + rollHeight);
+      expect(areas.velocity.height).toBe(velocityHeight);
+      expect(areas.timeScrollbar.y).toBe(20 + rollHeight + velocityHeight);
+      expect(areas.timeScrollbar.height).toBe(10);
+      for (const area of Object.values(areas)) {
+        expect(area.height).toBeGreaterThanOrEqual(0);
       }
       expect(input).toEqual(original);
     },
