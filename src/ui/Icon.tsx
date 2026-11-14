@@ -39,13 +39,16 @@ function eyeDrawing(): JSX.Element {
   );
 }
 
-function speakerDrawing(): JSX.Element {
-  return (
-    <>
-      <path d="M2 6h2.5L9 3v10l-4.5-3H2z" />
-      <path d="M11 5a4 4 0 0 1 0 6" />
-    </>
-  );
+function speakerBodyDrawing(): JSX.Element {
+  return <path d="M2 6h2.5L9 3v10l-4.5-3H2z" />;
+}
+
+function speakerArcDrawing(): JSX.Element {
+  return <path d="M11 5a4 4 0 0 1 0 6" />;
+}
+
+function offSlashDrawing(): JSX.Element {
+  return <path d="m3 3 10 10" />;
 }
 
 function lockShackleDrawing(): JSX.Element {
@@ -217,18 +220,23 @@ export function Icon({ name }: Readonly<{ name: IconName }>): JSX.Element {
       drawing = (
         <>
           {eyeDrawing()}
-          <path d="m3 3 10 10" />
+          {offSlashDrawing()}
         </>
       );
       break;
     case 'speaker':
-      drawing = speakerDrawing();
+      drawing = (
+        <>
+          {speakerBodyDrawing()}
+          {speakerArcDrawing()}
+        </>
+      );
       break;
     case 'speaker-off':
       drawing = (
         <>
-          {speakerDrawing()}
-          <path d="m3 3 10 10" />
+          {speakerBodyDrawing()}
+          {offSlashDrawing()}
         </>
       );
       break;
