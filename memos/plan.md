@@ -216,6 +216,7 @@ P1・P2・P3A・P3B・P3Cと、P3Bに追加したマウス操作のカスタマ�
 | U165 | ベロシティレーンの希望の高さを `AppConfig.layout.velocityLaneHeightPx`(既定96 px)に保存し、表示の切り替えは `preferences.velocityLaneVisible` のままにする。最小の高さはレーン48 px・ピアノロール96 px、矢印キーの刻みは幅と同じ16 px。窓が低いときはピアノロール、レーンの順に最小まで縮め、それでも足りなければピアノロールをさらに縮める。縦のスクロールは足さない | 縮める順は幅(U162)と同じく、ドラッグした境界をポインタに付いてこさせるため。表示の切り替えを動かすと保存形式の移行が要るため | 対抗案: 表示フラグも `layout` へ移す、低い窓で縦スクロールする。影響: 保存値、低い窓での配置 | [design 8.6](design.md#section-8-6) |
 | U166 | 「表示」メニューの「領域の幅を既定に戻す」を「領域の大きさを既定に戻す」に改め、ベロシティレーンの高さも既定に戻す。表示の切り替えは戻さない。設定の不正の通知の「領域の幅と表示」も「領域の大きさと表示」に改める | 高さも同じ保存値の項目で、戻す場所を1つにまとめるため | 対抗案: 高さには別の既定化の操作を置く、高さは既定化しない。影響: メニューの文言、通知の文言、E2E | [design 8.6](design.md#section-8-6) |
 | U167 | ベロシティレーンの上端の余白を9 pxにした。値127の先端はレーンの上端から9 px下に描く | 先端の当たり判定の半径6 pxと、境界の当たり幅のうちレーン側の3 pxを足した値で、127の先端の当たり判定が境界と重ならない最小の余白であるため | 対抗案: 4〜6 pxの余白(先端の円は境界から離れるが、当たり判定の上端が境界と重なる)。影響: 棒の高さと値の対応、カーブで入る値 | [spec 3.13](spec.md#section-3-13) |
+| U168 | P3Cで足した `LayoutPreferences` を持つ公開DTOのフィールドを `layoutPreferences` と呼ぶ(`SceneInput`・`AppSnapshot`・`ViewportContext`)。保存形式の `AppConfig.layout`・`ConfigPatch.layout` と、意図の名前(`preview-layout`・`update-layout`・`cancel-layout-preview`)は変えない | P3Cの前からある配置済みの矩形 `scene.geometry.layout` と同じ名前で別の値を表し、UIで `snapshot.layout` と隣り合って読み違えるため。保存形式は名前を変えると保存済みの設定を読み替える必要がある | 対抗案: 矩形の側を `areas` と改める(P3Cより前からの広い範囲に及ぶ)。保存形式も `layoutPreferences` に揃える。影響: C06・C12の公開DTO、テスト | [design 8.6](design.md#section-8-6)、[contracts 7.12](contracts.md#section-7-12) |
 
 <a id="section-12"></a>
 ## 12. 文書群の運用規則
