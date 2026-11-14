@@ -11,6 +11,7 @@ import {
   createDefaultViewConfig,
 } from '../../src/composition/defaults';
 import { openFile } from './files';
+import { openTrackPanelMenu } from './toolbar';
 
 function noteEditMidi(): Uint8Array {
   return smfBytes(
@@ -496,12 +497,12 @@ test('edits notes with shortcuts, copies and duplicates, and confirms source-tra
   await page.getByRole('button', { name: 'Melody', exact: true }).click();
   await harmonyLock.click();
   await page.getByRole('button', { name: 'Harmony を表示' }).click();
-  await page.locator('.track-panel-header .menu > summary').click();
+  await openTrackPanelMenu(page);
   const pasteToSource = page.getByRole('button', {
     name: 'コピー元のトラックに貼り付け',
   });
   await pasteToSource.click();
-  await page.locator('.track-panel-header .menu > summary').click();
+  await openTrackPanelMenu(page);
   await expect(pasteToSource).toHaveAttribute('aria-pressed', 'true');
   await page.getByRole('button', { name: '曲の末尾へ' }).click();
 

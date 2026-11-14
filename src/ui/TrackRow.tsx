@@ -9,6 +9,7 @@ import type {
 import { oklchCss } from './theme';
 import { ColorField } from './ColorField';
 import type { ColorPickerRanges } from './ColorField.types';
+import { Icon } from './Icon';
 import { sameOklchColor } from './sameOklchColor';
 
 type ColorDraft = Readonly<{
@@ -138,6 +139,7 @@ export function TrackRow({
       )}
       <div className="track-row-controls">
         <button
+          className="icon-button"
           type="button"
           aria-pressed={row.editTarget ? false : row.locked}
           aria-label={`${row.name} をロック`}
@@ -155,9 +157,10 @@ export function TrackRow({
             })
           }
         >
-          {row.editTarget || !row.locked ? '🔓' : '🔒'}
+          <Icon name={row.editTarget || !row.locked ? 'unlock' : 'lock'} />
         </button>
         <button
+          className="icon-button"
           type="button"
           aria-pressed={row.editTarget ? true : row.visible}
           aria-label={`${row.name} を表示`}
@@ -167,9 +170,10 @@ export function TrackRow({
           disabled={row.percussion || row.editTarget}
           {...pointerHandlers('track-visibility')}
         >
-          {row.editTarget || row.visible ? '◉' : '○'}
+          <Icon name={row.editTarget || row.visible ? 'eye' : 'eye-off'} />
         </button>
         <button
+          className="icon-button"
           type="button"
           aria-pressed={row.muted}
           aria-label={`${row.name} をミュート`}
@@ -183,9 +187,10 @@ export function TrackRow({
             })
           }
         >
-          {row.muted ? '🔇' : '♫'}
+          <Icon name={row.muted ? 'speaker-off' : 'speaker'} />
         </button>
         <button
+          className="icon-button"
           type="button"
           aria-pressed={row.soloed}
           aria-label={`${row.name} をソロ`}
@@ -222,8 +227,10 @@ export function TrackRow({
           }}
         />
         <button
+          className="icon-button"
           type="button"
-          aria-label={`${row.name} を自動色に戻す`}
+          aria-label={`${row.name} の色を既定に戻す`}
+          title={`${row.name} の色を既定に戻す`}
           disabled={row.color === null}
           onClick={() => {
             setColorDraft(null);
@@ -234,10 +241,11 @@ export function TrackRow({
             });
           }}
         >
-          自動色
+          <Icon name="reset" />
         </button>
         <select
           aria-label={`${row.name} のチャンネル`}
+          title="MIDIチャンネル"
           value={row.midiChannel + 1}
           disabled={row.percussion}
           onChange={(event) =>
@@ -252,17 +260,19 @@ export function TrackRow({
             .filter((channel) => channel !== 10)
             .map((channel) => (
               <option key={channel} value={channel}>
-                {channel}
+                ch {channel}
               </option>
             ))}
         </select>
         <button
+          className="icon-button"
           type="button"
           aria-label={`${row.name} を削除`}
+          title={`${row.name} を削除`}
           disabled={!row.percussion && pitchedCount <= 1}
           onClick={() => onIntent({ type: 'delete-track', trackId: row.id })}
         >
-          削除
+          <Icon name="trash" />
         </button>
       </div>
     </div>

@@ -2188,8 +2188,8 @@ dialog h2 {
   display: flex;
   flex: none;
   align-items: center;
-  justify-content: flex-end;
-  padding: 0;
+  justify-content: flex-start;
+  padding: 0 2px;
   border-bottom: 1px solid var(--color-grid-line);
 }
 
@@ -2199,12 +2199,20 @@ dialog h2 {
   height: 100%;
   min-width: 0;
   align-items: center;
-  justify-content: flex-end;
+  justify-content: space-between;
   gap: 2px;
 }
 
-.track-panel .track-panel-header-main .menu > summary {
-  display: grid;
+.track-panel-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.track-panel .track-panel-header-main > .icon-button,
+.track-panel .track-panel-header-main .menu > summary,
+.track-panel .track-panel-header-main .track-panel-minimize {
+  display: inline-grid;
   width: 20px;
   min-width: 20px;
   height: 20px;
@@ -2215,10 +2223,11 @@ dialog h2 {
   background: transparent;
   border: 0;
   border-radius: 2px;
-  font-size: 16px;
 }
 
-.track-panel .track-panel-header-main .menu > summary:hover {
+.track-panel .track-panel-header-main > .icon-button:hover,
+.track-panel .track-panel-header-main .menu > summary:hover,
+.track-panel .track-panel-header-main .track-panel-minimize:hover {
   background: var(--color-surface);
 }
 
@@ -2227,23 +2236,6 @@ dialog h2 {
   min-height: 26px;
   padding: 2px 4px;
   font-size: 11px;
-}
-
-.track-panel .track-panel-header-main > button:not(.track-panel-minimize) {
-  height: 100%;
-  min-height: 0;
-}
-
-.track-panel .track-panel-minimize {
-  display: inline-grid;
-  width: 20px;
-  min-width: 20px;
-  height: 20px;
-  min-height: 20px;
-  place-items: center;
-  padding: 0;
-  background: transparent;
-  border: 0;
 }
 
 .track-panel .track-panel-minimized-button {
@@ -2273,7 +2265,7 @@ dialog h2 {
 }
 
 .track-row--edit-target {
-  background: color-mix(in oklab, var(--note-color) 12%, var(--color-surface));
+  background: color-mix(in oklab, var(--color-text) 10%, var(--color-surface));
 }
 
 .track-row-color {
@@ -2335,6 +2327,7 @@ dialog h2 {
 
 .track-row-controls {
   display: flex;
+  align-items: center;
   gap: 2px;
 }
 
@@ -2346,10 +2339,26 @@ dialog h2 {
   font-size: 12px;
 }
 
+.track-panel .track-row-controls button[aria-pressed='true'] {
+  color: var(--color-head);
+}
+
+.track-row--edit-target .track-row-controls button:disabled {
+  color: var(--color-text);
+  background: var(--color-background);
+  opacity: 1;
+  cursor: default;
+}
+
+.track-panel .icon-button[aria-pressed='true'] .icon {
+  color: var(--color-head);
+}
+
 .track-row-management {
   display: flex;
   grid-column: 2 / -1;
   min-width: 0;
+  align-items: center;
   gap: 4px;
 }
 
@@ -2359,6 +2368,7 @@ dialog h2 {
 
 .track-row-management select {
   min-width: 0;
+  height: 24px;
   min-height: 24px;
   flex: 1;
   color: var(--color-text);
@@ -2372,6 +2382,16 @@ dialog h2 {
 .track-row-management button {
   min-height: 24px;
   font-size: 11px;
+}
+
+.track-panel .track-row-management .icon-button {
+  display: inline-grid;
+  width: 22px;
+  min-width: 22px;
+  height: 24px;
+  min-height: 24px;
+  place-items: center;
+  padding: 0;
 }
 
 .editor-frame {

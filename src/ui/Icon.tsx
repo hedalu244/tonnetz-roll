@@ -18,7 +18,35 @@ export type IconName =
   | 'chevron-right'
   | 'chevron-up'
   | 'chevron-down'
-  | 'check';
+  | 'check'
+  | 'plus'
+  | 'more'
+  | 'lock'
+  | 'unlock'
+  | 'eye'
+  | 'eye-off'
+  | 'speaker'
+  | 'speaker-off'
+  | 'reset'
+  | 'trash';
+
+function eyeDrawing(): JSX.Element {
+  return (
+    <>
+      <path d="M1.5 8s2.3-4.5 6.5-4.5S14.5 8 14.5 8s-2.3 4.5-6.5 4.5S1.5 8 1.5 8z" />
+      <circle cx="8" cy="8" r="2" />
+    </>
+  );
+}
+
+function speakerDrawing(): JSX.Element {
+  return (
+    <>
+      <path d="M2 6h2.5L9 3v10l-4.5-3H2z" />
+      <path d="M11 5a4 4 0 0 1 0 6" />
+    </>
+  );
+}
 
 export function Icon({ name }: Readonly<{ name: IconName }>): JSX.Element {
   let drawing: JSX.Element;
@@ -146,11 +174,78 @@ export function Icon({ name }: Readonly<{ name: IconName }>): JSX.Element {
     case 'check':
       drawing = <path d="m3 8.5 3.5 3.5L13 4" />;
       break;
+    case 'plus':
+      drawing = <path d="M8 3v10M3 8h10" />;
+      break;
+    case 'more':
+      drawing = (
+        <>
+          <circle cx="3.5" cy="8" r="0.8" fill="currentColor" stroke="none" />
+          <circle cx="8" cy="8" r="0.8" fill="currentColor" stroke="none" />
+          <circle cx="12.5" cy="8" r="0.8" fill="currentColor" stroke="none" />
+        </>
+      );
+      break;
+    case 'lock':
+      drawing = (
+        <>
+          <path d="M5 7V5a3 3 0 0 1 6 0v2" />
+          <rect x="3" y="7" width="10" height="7" rx="1" />
+        </>
+      );
+      break;
+    case 'unlock':
+      drawing = (
+        <>
+          <path d="M5 7V5a3 3 0 0 1 5.5-1.7M11 5v2" />
+          <rect x="3" y="7" width="10" height="7" rx="1" />
+        </>
+      );
+      break;
+    case 'eye':
+      drawing = eyeDrawing();
+      break;
+    case 'eye-off':
+      drawing = (
+        <>
+          {eyeDrawing()}
+          <path d="m3 3 10 10" />
+        </>
+      );
+      break;
+    case 'speaker':
+      drawing = speakerDrawing();
+      break;
+    case 'speaker-off':
+      drawing = (
+        <>
+          {speakerDrawing()}
+          <path d="m3 3 10 10" />
+        </>
+      );
+      break;
+    case 'reset':
+      drawing = (
+        <>
+          <path d="M12.5 6.2A5.5 5.5 0 1 0 13.4 9" />
+          <path d="m10.7 4.4 2 1.8 2.1-1.8" />
+        </>
+      );
+      break;
+    case 'trash':
+      drawing = (
+        <>
+          <path d="M2.5 4.5h11M6 4.5V2.8h4v1.7M4 4.5l.7 9h6.6l.7-9" />
+          <path d="M6.5 6.5v5M9.5 6.5v5" />
+        </>
+      );
+      break;
   }
 
   return (
     <svg
       className="icon"
+      data-icon={name}
       viewBox="0 0 16 16"
       width="16"
       height="16"

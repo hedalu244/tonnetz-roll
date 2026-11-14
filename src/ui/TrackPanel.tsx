@@ -292,44 +292,50 @@ export function TrackPanel({
           >
             <div className="track-panel-header-main">
               <button
+                className="icon-button"
                 type="button"
                 aria-label="トラックを追加"
                 onClick={() => onIntent({ type: 'add-track' })}
               >
-                ＋
+                <Icon name="plus" />
               </button>
-              <Menu label="⋯" ariaLabel="トラック一覧のメニュー">
-                <MenuItem
-                  label="すべてのトラックを表示"
-                  onSelect={() => onIntent({ type: 'show-all-tracks' })}
-                />
-                <MenuCheckItem
-                  label="コピー元のトラックに貼り付け"
-                  checked={pasteToSourceTrack}
-                  onToggle={() =>
+              <div className="track-panel-header-actions">
+                <Menu
+                  label={<Icon name="more" />}
+                  ariaLabel="トラック一覧のメニュー"
+                >
+                  <MenuItem
+                    label="すべてのトラックを表示"
+                    onSelect={() => onIntent({ type: 'show-all-tracks' })}
+                  />
+                  <MenuCheckItem
+                    label="コピー元のトラックに貼り付け"
+                    checked={pasteToSourceTrack}
+                    onToggle={() =>
+                      onIntent({
+                        type: 'set-paste-to-source-track',
+                        value: !pasteToSourceTrack,
+                      })
+                    }
+                  />
+                </Menu>
+                <button
+                  className="icon-button track-panel-minimize"
+                  type="button"
+                  aria-label="トラック一覧を最小化"
+                  title="トラック一覧を最小化"
+                  onClick={() => {
+                    if (renamingTrackId !== null)
+                      onIntent({ type: 'cancel-track-rename' });
                     onIntent({
-                      type: 'set-paste-to-source-track',
-                      value: !pasteToSourceTrack,
-                    })
-                  }
-                />
-              </Menu>
-              <button
-                className="track-panel-minimize"
-                type="button"
-                aria-label="トラック一覧を最小化"
-                title="トラック一覧を最小化"
-                onClick={() => {
-                  if (renamingTrackId !== null)
-                    onIntent({ type: 'cancel-track-rename' });
-                  onIntent({
-                    type: 'update-layout',
-                    patch: { trackPanelMinimized: true },
-                  });
-                }}
-              >
-                <Icon name="chevron-left" />
-              </button>
+                      type: 'update-layout',
+                      patch: { trackPanelMinimized: true },
+                    });
+                  }}
+                >
+                  <Icon name="chevron-left" />
+                </button>
+              </div>
             </div>
           </header>
           <div

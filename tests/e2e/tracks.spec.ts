@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { openAppearanceDialog } from './toolbar';
+import { openAppearanceDialog, openTrackPanelMenu } from './toolbar';
 import { createDefaultAppConfig } from '../../src/composition/defaults';
 import type { PointerBinding } from '../../src/application/config';
 import { openFile } from './files';
@@ -71,14 +71,20 @@ test('switches track, unlocks notes, toggles visibility, and collapses the list'
   });
   await expect(melodyLock).toBeDisabled();
   await expect(melodyLock).toHaveAttribute('aria-pressed', 'false');
-  await expect(melodyLock).toHaveText('🔓');
+  await expect(melodyLock.locator('[data-icon]')).toHaveAttribute(
+    'data-icon',
+    'unlock',
+  );
   await expect(melodyLock).toHaveAttribute(
     'title',
     '編集対象は常に編集できます',
   );
   await expect(melodyVisibility).toBeDisabled();
   await expect(melodyVisibility).toHaveAttribute('aria-pressed', 'true');
-  await expect(melodyVisibility).toHaveText('◉');
+  await expect(melodyVisibility.locator('[data-icon]')).toHaveAttribute(
+    'data-icon',
+    'eye',
+  );
   await expect(melodyVisibility).toHaveAttribute(
     'title',
     '編集対象は常に表示されます',
@@ -88,7 +94,10 @@ test('switches track, unlocks notes, toggles visibility, and collapses the list'
   await expect(harmonyName).toHaveAttribute('aria-pressed', 'true');
   await expect(melodyLock).toBeEnabled();
   await expect(melodyLock).toHaveAttribute('aria-pressed', 'true');
-  await expect(melodyLock).toHaveText('🔒');
+  await expect(melodyLock.locator('[data-icon]')).toHaveAttribute(
+    'data-icon',
+    'lock',
+  );
 
   await melodyVisibility.click();
   await expect(melodyVisibility).toHaveAttribute('aria-pressed', 'false');
@@ -96,25 +105,37 @@ test('switches track, unlocks notes, toggles visibility, and collapses the list'
   await melodyName.click();
   await expect(melodyVisibility).toBeDisabled();
   await expect(melodyVisibility).toHaveAttribute('aria-pressed', 'true');
-  await expect(melodyVisibility).toHaveText('◉');
+  await expect(melodyVisibility.locator('[data-icon]')).toHaveAttribute(
+    'data-icon',
+    'eye',
+  );
   await expect(page.locator('.piano-note')).toHaveCount(2);
   await harmonyName.click();
   await expect(melodyVisibility).toBeEnabled();
   await expect(melodyVisibility).toHaveAttribute('aria-pressed', 'false');
-  await expect(melodyVisibility).toHaveText('○');
+  await expect(melodyVisibility.locator('[data-icon]')).toHaveAttribute(
+    'data-icon',
+    'eye-off',
+  );
   await melodyVisibility.click();
 
   await melodyName.click();
   const harmonyLock = page.getByRole('button', { name: 'Harmony をロック' });
   await expect(harmonyLock).toBeEnabled();
   await expect(harmonyLock).toHaveAttribute('aria-pressed', 'true');
-  await expect(harmonyLock).toHaveText('🔒');
+  await expect(harmonyLock.locator('[data-icon]')).toHaveAttribute(
+    'data-icon',
+    'lock',
+  );
   await harmonyLock.click();
   await expect(harmonyLock).toHaveAttribute('aria-pressed', 'false');
   await harmonyName.click();
   await expect(harmonyLock).toBeDisabled();
   await expect(harmonyLock).toHaveAttribute('aria-pressed', 'false');
-  await expect(harmonyLock).toHaveText('🔓');
+  await expect(harmonyLock.locator('[data-icon]')).toHaveAttribute(
+    'data-icon',
+    'unlock',
+  );
   await expect(page.locator('.piano-note[data-midi="64"]')).toHaveAttribute(
     'data-editable',
     'true',
@@ -151,6 +172,110 @@ test('switches track, unlocks notes, toggles visibility, and collapses the list'
   await expect(page.locator('.track-panel')).not.toHaveClass(
     /track-panel--minimized/,
   );
+});
+
+test('changes track visibility and mute icons with their states', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'トラックを追加' }).click();
+  await page.getByRole('button', { name: 'Track 1', exact: true }).click();
+
+  const visibility = page.getByRole('button', { name: 'Track 2 を表示' });
+  const mute = page.getByRole('button', { name: 'Track 2 をミュート' });
+  await expect(visibility.locator('[data-icon]')).toHaveAttribute(
+    'data-icon',
+    'eye',
+  );
+  await visibility.click();
+  await expect(visibility.locator('[data-icon]')).toHaveAttribute(
+    'data-icon',
+    'eye-off',
+  );
+  await expect(mute.locator('[data-icon]')).toHaveAttribute(
+    'data-icon',
+    'speaker',
+  );
+  await mute.click();
+  await expect(mute.locator('[data-icon]')).toHaveAttribute(
+    'data-icon',
+    'speaker-off',
+  );
+});
+
+test('aligns one-line track panel header icons at 160 pixels', async ({
+  page,
+}) => {
+  await page.goto('/');
+  const panel = page.locator('.track-panel');
+  await panel.evaluate((element) => {
+    const panelElement = element as HTMLElement;
+    panelElement.style.width = '160px';
+    panelElement.style.minWidth = '160px';
+  });
+
+  const add = page.getByRole('button', { name: 'トラックを追加' });
+  const menu = page.locator('.track-panel-header .menu > summary');
+  const minimize = page.getByRole('button', { name: 'トラック一覧を最小化' });
+  const [panelBox, headerBox, addBox, menuBox, minimizeBox] = await Promise.all(
+    [
+      panel.boundingBox(),
+      page.locator('.track-panel-header').boundingBox(),
+      add.boundingBox(),
+      menu.boundingBox(),
+      minimize.boundingBox(),
+    ],
+  );
+  if (
+    panelBox === null ||
+    headerBox === null ||
+    addBox === null ||
+    menuBox === null ||
+    minimizeBox === null
+  )
+    throw new Error('トラック一覧の見出しを表示できません。');
+
+  expect(panelBox.width).toBe(160);
+  expect(headerBox.height).toBeLessThan(30);
+  expect(addBox.y).toBe(menuBox.y);
+  expect(menuBox.y).toBe(minimizeBox.y);
+  expect(addBox.height).toBe(minimizeBox.height);
+  expect(menuBox.height).toBe(minimizeBox.height);
+});
+
+test('keeps the paste-to-source-track menu check after reopening', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await openTrackPanelMenu(page);
+  const pasteToSource = page.getByRole('button', {
+    name: 'コピー元のトラックに貼り付け',
+  });
+  await expect(pasteToSource).toHaveAttribute('aria-pressed', 'false');
+  await pasteToSource.click();
+
+  await openTrackPanelMenu(page);
+  await expect(pasteToSource).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('captures edit-target and other track rows in both themes', async ({
+  page,
+}, testInfo) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'トラックを追加' }).click();
+  await expect(page.locator('.track-row')).toHaveCount(2);
+  await expect(page.locator('.track-row[data-edit-target="true"]')).toHaveCount(
+    1,
+  );
+
+  for (const theme of ['light', 'dark'] as const) {
+    const appearance = await openAppearanceDialog(page);
+    await appearance.getByLabel('テーマ').selectOption(theme);
+    await appearance.getByRole('button', { name: '閉じる' }).click();
+    await page.locator('.track-panel').screenshot({
+      path: testInfo.outputPath(`track-rows-${theme}.png`),
+    });
+  }
 });
 
 test('adds, renames, reorders, deletes a track, and restores it with undo', async ({
@@ -424,7 +549,9 @@ test('edits track color through the shared picker with one undo step', async ({
     has: page.getByRole('button', { name: 'Track 2 の色を選ぶ' }),
   });
   const swatch = row.getByRole('button', { name: 'Track 2 の色を選ぶ' });
-  const automatic = row.getByRole('button', { name: 'Track 2 を自動色に戻す' });
+  const automatic = row.getByRole('button', {
+    name: 'Track 2 の色を既定に戻す',
+  });
   const before = await row.evaluate((element) =>
     getComputedStyle(element).getPropertyValue('--note-color'),
   );
@@ -506,7 +633,7 @@ test('edits track color through the shared picker with one undo step', async ({
   await updatedChroma.press('Enter');
   await page
     .locator('.track-panel-header')
-    .click({ position: { x: 4, y: 12 } });
+    .click({ position: { x: 40, y: 12 } });
   await expect(automatic).toBeEnabled();
   const autosavedColor = await row.evaluate((element) =>
     getComputedStyle(element).getPropertyValue('--note-color'),
@@ -570,9 +697,9 @@ test('edits track color through the shared picker with one undo step', async ({
       ),
     )
     .toBe(redoneColor);
-  await page.getByRole('button', { name: 'Track 2 を自動色に戻す' }).click();
+  await page.getByRole('button', { name: 'Track 2 の色を既定に戻す' }).click();
   await expect(
-    page.getByRole('button', { name: 'Track 2 を自動色に戻す' }),
+    page.getByRole('button', { name: 'Track 2 の色を既定に戻す' }),
   ).toBeDisabled();
 });
 
@@ -621,11 +748,11 @@ test('commits one track color edit when the picker closes', async ({
     )
     .not.toBe(before);
   await expect(
-    page.getByRole('button', { name: 'Track 2 を自動色に戻す' }),
+    page.getByRole('button', { name: 'Track 2 の色を既定に戻す' }),
   ).toBeEnabled();
   await page.getByRole('button', { name: '元に戻す', exact: true }).click();
   await expect(
-    page.getByRole('button', { name: 'Track 2 を自動色に戻す' }),
+    page.getByRole('button', { name: 'Track 2 の色を既定に戻す' }),
   ).toBeDisabled();
   await expect
     .poll(() =>
@@ -649,7 +776,7 @@ test('commits one track color edit when the picker closes', async ({
     element.dispatchEvent(new Event('input', { bubbles: true }));
   }, directValue);
   const automaticButton = page.getByRole('button', {
-    name: 'Track 2 を自動色に戻す',
+    name: 'Track 2 の色を既定に戻す',
   });
   await expect(automaticButton).toBeDisabled();
   await swatch.click();
@@ -665,13 +792,13 @@ test('commits one track color edit when the picker closes', async ({
   await lightnessNumber.fill('0.63');
   await page
     .locator('.track-panel-header')
-    .click({ position: { x: 4, y: 12 } });
+    .click({ position: { x: 40, y: 12 } });
   await expect(
-    page.getByRole('button', { name: 'Track 2 を自動色に戻す' }),
+    page.getByRole('button', { name: 'Track 2 の色を既定に戻す' }),
   ).toBeEnabled();
   await page.getByRole('button', { name: '元に戻す', exact: true }).click();
   await expect(
-    page.getByRole('button', { name: 'Track 2 を自動色に戻す' }),
+    page.getByRole('button', { name: 'Track 2 の色を既定に戻す' }),
   ).toBeDisabled();
 
   await swatch.click();
@@ -689,7 +816,7 @@ test('commits one track color edit when the picker closes', async ({
     .not.toBe(before);
   await page
     .locator('.track-panel-header')
-    .click({ position: { x: 4, y: 12 } });
+    .click({ position: { x: 40, y: 12 } });
   await page.keyboard.up('ArrowRight');
   await expect(
     page.getByRole('dialog', { name: 'Track 2 の色選択' }),
@@ -702,7 +829,7 @@ test('commits one track color edit when the picker closes', async ({
     )
     .not.toBe(before);
   await expect(
-    page.getByRole('button', { name: 'Track 2 を自動色に戻す' }),
+    page.getByRole('button', { name: 'Track 2 の色を既定に戻す' }),
   ).toBeEnabled();
   await page.getByRole('button', { name: '元に戻す', exact: true }).click();
   await swatch.click();
@@ -725,9 +852,9 @@ test('commits one track color edit when the picker closes', async ({
   await page.mouse.up();
   await page
     .locator('.track-panel-header')
-    .click({ position: { x: 4, y: 12 } });
+    .click({ position: { x: 40, y: 12 } });
   const automatic = page.getByRole('button', {
-    name: 'Track 2 を自動色に戻す',
+    name: 'Track 2 の色を既定に戻す',
   });
   await expect(automatic).toBeEnabled();
   await page.getByRole('button', { name: '元に戻す', exact: true }).click();
@@ -737,7 +864,7 @@ test('commits one track color edit when the picker closes', async ({
   await page.getByRole('button', { name: '元に戻す', exact: true }).click();
   await expect(automatic).toBeDisabled();
   await expect(
-    page.getByRole('button', { name: 'Track 2 を自動色に戻す' }),
+    page.getByRole('button', { name: 'Track 2 の色を既定に戻す' }),
   ).toBeDisabled();
   await swatch.focus();
   await page.keyboard.press('Space');
@@ -758,7 +885,7 @@ test('groups slider and numeric changes into one color history entry', async ({
   });
   const swatch = row.getByRole('button', { name: 'Track 2 の色を選ぶ' });
   const automatic = row.getByRole('button', {
-    name: 'Track 2 を自動色に戻す',
+    name: 'Track 2 の色を既定に戻す',
   });
   const before = await row.evaluate((element) =>
     getComputedStyle(element).getPropertyValue('--note-color'),
@@ -786,7 +913,7 @@ test('groups slider and numeric changes into one color history entry', async ({
   await expect(automatic).toBeDisabled();
   await page
     .locator('.track-panel-header')
-    .click({ position: { x: 4, y: 12 } });
+    .click({ position: { x: 40, y: 12 } });
   await expect(automatic).toBeEnabled();
 
   await page.getByRole('button', { name: '元に戻す', exact: true }).click();
@@ -812,7 +939,7 @@ test('separate picker sessions create separate history entries', async ({
   });
   const swatch = row.getByRole('button', { name: 'Track 2 の色を選ぶ' });
   const automatic = row.getByRole('button', {
-    name: 'Track 2 を自動色に戻す',
+    name: 'Track 2 の色を既定に戻す',
   });
   const chroma = page.getByRole('spinbutton', {
     name: 'Track 2 の C 数値',
@@ -876,7 +1003,7 @@ test('unchanged and restored track colors do not create history', async ({
   await hue.fill(String(originalHue + 360));
   await page.keyboard.press('Escape');
   await expect(
-    restoredRow.getByRole('button', { name: 'Track 2 を自動色に戻す' }),
+    restoredRow.getByRole('button', { name: 'Track 2 の色を既定に戻す' }),
   ).toBeDisabled();
   await page.getByRole('button', { name: '元に戻す', exact: true }).click();
   await expect(page.locator('.track-row')).toHaveCount(1);

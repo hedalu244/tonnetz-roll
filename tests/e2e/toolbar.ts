@@ -9,6 +9,13 @@ export async function openAppearanceDialog(page: Page): Promise<Locator> {
   return dialog;
 }
 
+export async function openTrackPanelMenu(page: Page): Promise<void> {
+  await page.locator('.track-panel-header .menu > summary').click();
+  await expect(
+    page.locator('.track-panel-header .menu[open] .menu-items'),
+  ).toBeVisible();
+}
+
 export async function toggleViewMenuItem(
   page: Page,
   name: string,
