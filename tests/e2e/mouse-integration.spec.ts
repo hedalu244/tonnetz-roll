@@ -752,9 +752,14 @@ test('keeps input pitch and all three pitch areas aligned during vertical auto-s
     x: roll.x + roll.width * 0.45,
     y: startRow.y + startRow.height / 2,
   };
+  const autoScrollMargin = Math.min(
+    mouse.navigation.autoScroll.marginPx,
+    roll.height / 2,
+  );
+  const scrollPointY = roll.y + Math.max(0, autoScrollMargin - 1);
   await page.mouse.move(start.x, start.y);
   await page.mouse.down();
-  await page.mouse.move(start.x + 60, roll.y - 2, { steps: 6 });
+  await page.mouse.move(start.x + 60, scrollPointY, { steps: 6 });
   const preview = page.locator('.piano-preview');
   await expect(preview).toBeVisible();
   await expect
@@ -768,39 +773,44 @@ test('keeps input pitch and all three pitch areas aligned during vertical auto-s
   await expect
     .poll(async () => Number(await preview.getAttribute('data-midi')))
     .not.toBe(60);
-  const previewMidi = Number(await preview.getAttribute('data-midi'));
-  expect(Number.isInteger(previewMidi)).toBe(true);
-  for (const area of ['tonnetz', 'keyboard', 'roll']) {
-    await expect(
-      page.locator(
-        `.pitch-band[data-band-area="${area}"][data-band-midi="${previewMidi}"][data-glow="preview"]`,
-      ),
-    ).toBeVisible();
-  }
-  await expect(
-    page
-      .locator(
-        `.tonnetz-node[data-midi="${previewMidi}"][data-preview-glow="true"]`,
-      )
-      .first(),
-  ).toBeVisible();
+  const previewIsAligned = async () =>
+    page.locator('body').evaluate((body) => {
+      const previewMidi = body
+        .querySelector('.piano-preview')
+        ?.getAttribute('data-midi');
+      if (previewMidi === undefined || previewMidi === null) return false;
+      const areas = ['tonnetz', 'keyboard', 'roll'];
+      return (
+        previewMidi !== '60' &&
+        areas.every(
+          (area) =>
+            body.querySelector(
+              `.pitch-band[data-band-area="${area}"][data-band-midi="${previewMidi}"][data-glow="preview"]`,
+            ) !== null,
+        ) &&
+        body.querySelector(
+          `.tonnetz-node[data-midi="${previewMidi}"][data-preview-glow="true"]`,
+        ) !== null
+      );
+    });
+  await expect.poll(previewIsAligned).toBe(true);
 
   await page.mouse.up();
-  const note = page.locator(`.piano-note[data-midi="${previewMidi}"]`);
+  const note = page.locator('.piano-note');
   await expect(note).toHaveCount(1);
+  const inputMidi = Number(await note.getAttribute('data-midi'));
+  expect(Number.isInteger(inputMidi)).toBe(true);
   await expect(
-    page.locator(`.piano-row[data-midi="${previewMidi}"]`),
+    page.locator(`.piano-row[data-midi="${inputMidi}"]`),
   ).toBeVisible();
   await expect(
     page.locator(
-      `.pitch-band[data-band-area="keyboard"][data-band-midi="${previewMidi}"][data-glow="selected"]`,
+      `.pitch-band[data-band-area="keyboard"][data-band-midi="${inputMidi}"][data-glow="selected"]`,
     ),
   ).toBeVisible();
   await expect(
     page
-      .locator(
-        `.tonnetz-node[data-midi="${previewMidi}"][data-glow="selected"]`,
-      )
+      .locator(`.tonnetz-node[data-midi="${inputMidi}"][data-glow="selected"]`)
       .first(),
   ).toBeVisible();
 });

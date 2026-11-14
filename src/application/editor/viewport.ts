@@ -69,7 +69,8 @@ function makeMetrics(
     project.ppq,
     size.width,
     size.height,
-    view.rulerHeightPx,
+    view.rulerBarRowHeightPx,
+    view.rulerLaneHeightPx,
     view.scrollbarSizePx,
     view.minPitchRowHeightPx,
     view.maxPitchRowHeightPx,
@@ -87,6 +88,8 @@ function makeMetrics(
     view.minPixelsPerQuarter <= 0 ||
     view.maxPixelsPerQuarter < view.minPixelsPerQuarter ||
     view.scrollbarSizePx < 0 ||
+    view.rulerBarRowHeightPx < 0 ||
+    view.rulerLaneHeightPx < 0 ||
     view.minPitchRowHeightPx <= 0 ||
     view.maxPitchRowHeightPx < view.minPitchRowHeightPx ||
     viewport.pitchRowHeight <= 0 ||

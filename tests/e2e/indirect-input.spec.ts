@@ -19,7 +19,9 @@ async function noteCount(page: Page): Promise<number> {
 }
 
 async function editHeadX(page: Page): Promise<number> {
-  return Number(await page.locator('.edit-head-line').getAttribute('x1'));
+  return Number(
+    await page.locator('.head-overlay .edit-head-line').getAttribute('x1'),
+  );
 }
 
 async function ready(page: Page): Promise<void> {
@@ -392,7 +394,7 @@ test('keyboard left drags show a leftward ghost and create adjacent notes', asyn
 
   const firstStart = await centerOf(keyboardMidi(page, 64));
   const anchorX = Number(
-    await page.locator('.edit-head-line').getAttribute('x1'),
+    await page.locator('.head-overlay .edit-head-line').getAttribute('x1'),
   );
   await page.mouse.move(firstStart.x, firstStart.y);
   await page.mouse.down();

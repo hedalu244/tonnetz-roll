@@ -118,11 +118,11 @@ describe('C12 runtime', () => {
       },
     });
     const scene = editor.getSnapshot().scene;
-    const marker = scene.ruler.marks.find(({ tick }) => tick === 0);
+    const marker = scene.ruler.lanes.tempo.marks.find(({ tick }) => tick === 0);
     if (marker === undefined) throw new Error('Timeline marker is missing');
     const point = {
       x: marker.x + 10,
-      y: scene.geometry.layout.ruler.y + 5,
+      y: scene.geometry.layout.rulerRows.tempo.y + 5,
     };
     dispatch(editor, {
       type: 'pointer-down',

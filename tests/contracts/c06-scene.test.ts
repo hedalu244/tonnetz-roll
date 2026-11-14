@@ -20,7 +20,6 @@ import {
   hitTest,
   SCALE_OPTIONS,
   scaleName,
-  scaleShortName,
   type SceneInput,
 } from '../../src/application/scene';
 import { tickToX } from '../../src/core/geometry';
@@ -116,17 +115,11 @@ describe('C06 scene', () => {
 
   test('names standard major and minor keys from their key signatures', () => {
     expect(scaleName({ fifths: -7, mode: 'major' })).toBe('C♭メジャー');
-    expect(scaleShortName({ fifths: -7, mode: 'major' })).toBe('C♭');
     expect(scaleName({ fifths: 7, mode: 'major' })).toBe('C♯メジャー');
-    expect(scaleShortName({ fifths: 7, mode: 'major' })).toBe('C♯');
     expect(scaleName({ fifths: 0, mode: 'major' })).toBe('Cメジャー');
-    expect(scaleShortName({ fifths: 0, mode: 'major' })).toBe('C');
     expect(scaleName({ fifths: 0, mode: 'minor' })).toBe('Aマイナー');
-    expect(scaleShortName({ fifths: 0, mode: 'minor' })).toBe('Am');
     expect(scaleName({ fifths: 6, mode: 'major' })).toBe('F♯メジャー');
-    expect(scaleShortName({ fifths: 6, mode: 'major' })).toBe('F♯');
     expect(scaleName({ fifths: 6, mode: 'minor' })).toBe('D♯マイナー');
-    expect(scaleShortName({ fifths: 6, mode: 'minor' })).toBe('D♯m');
     expect(scaleName({ fifths: -7, mode: 'minor' })).toBe('A♭マイナー');
     expect(scaleName({ fifths: 7, mode: 'minor' })).toBe('A♯マイナー');
   });
@@ -141,7 +134,9 @@ describe('C06 scene', () => {
         ({ tick, kind }) => tick === 0 && kind === 'bar',
       ),
     ).toBe(true);
-    expect(scene.ruler.marks).toEqual([]);
+    expect(scene.ruler.lanes.tempo.marks).toEqual([]);
+    expect(scene.ruler.lanes.meter.marks).toEqual([]);
+    expect(scene.ruler.lanes.scale.marks).toEqual([]);
 
     const changed = deepFreeze({
       ...project,
@@ -158,8 +153,8 @@ describe('C06 scene', () => {
       makeInput(changed, { session: changedSession }),
     );
     expect(
-      changedScene.ruler.marks.map(({ tick, kind }) => ({ tick, kind })),
-    ).toEqual([{ tick: 3840, kind: 'meter' }]);
+      changedScene.ruler.lanes.meter.marks.map(({ tick }) => tick),
+    ).toEqual([3840]);
   });
 
   test('keeps scrollbar rectangles in view geometry', () => {
@@ -178,6 +173,8 @@ describe('C06 scene', () => {
         'keyboard',
         'minimizedStrips',
         'pitchScrollbar',
+        'rulerLaneHeaders',
+        'rulerRows',
         'roll',
         'ruler',
         'timeScrollbar',
@@ -972,7 +969,7 @@ describe('C06 scene', () => {
     const scene = buildScene(input);
 
     expect(geometry.pitchAxis.referenceHz).toBe(reference.hz);
-    expect(geometry.pitchAxis.referenceY).toBeCloseTo(220, 10);
+    expect(geometry.pitchAxis.referenceY).toBeCloseTo(264, 10);
     expect(scene.geometry.pitchAxis).toEqual(geometry.pitchAxis);
   });
 
@@ -1495,63 +1492,129 @@ describe('C06 scene', () => {
     expect(Object.isFrozen(input.view)).toBe(true);
   });
 
-  test('shows visible time-map marks and hit-tests only their label areas', () => {
+  test('builds lane marks, carried values, labels and row-aware ruler hits', () => {
     const base = createDefaultProject();
     const project = deepFreeze({
       ...base,
       tempoMap: [
         { at: 0 as Tick, microsecondsPerQuarter: 500_000 },
-        { at: 960 as Tick, microsecondsPerQuarter: 400_000 },
-        { at: 1920 as Tick, microsecondsPerQuarter: 487_000 },
-        { at: 40_000 as Tick, microsecondsPerQuarter: 300_000 },
+        { at: 1920 as Tick, microsecondsPerQuarter: 666_667 },
       ],
       meterMap: [
         { at: 0 as Tick, numerator: 4, denominator: 4 },
         { at: 1920 as Tick, numerator: 3, denominator: 4 },
-        { at: 40_000 as Tick, numerator: 5, denominator: 8 },
       ],
     });
     const scene = sceneWith(makeInput(project));
-    const tempoMark = scene.ruler.marks.find(
-      ({ kind, tick }) => kind === 'tempo' && tick === 960,
-    );
-    const meterMark = scene.ruler.marks.find(
-      ({ kind, tick }) => kind === 'meter' && tick === 1920,
-    );
+    const tempoMarks = scene.ruler.lanes.tempo.marks;
+    const meterMarks = scene.ruler.lanes.meter.marks;
     const ruler = scene.geometry.layout.ruler;
 
-    expect(scene.ruler.marks.map(({ tick }) => tick)).toContain(0);
-    expect(scene.ruler.marks.map(({ tick }) => tick)).not.toContain(40_000);
-    expect(tempoMark?.label).toBe('♩150');
-    expect(tempoMark?.labelRect).toEqual({
-      x: tempoMark!.x + 4,
-      y: ruler.y + 1,
-      width: 36,
-      height: 11,
+    expect(tempoMarks.map(({ label }) => label)).toEqual(['♩=120', '♩=90']);
+    expect(meterMarks.map(({ label }) => label)).toEqual(['4/4', '3/4']);
+    expect(tempoMarks.map(({ x }) => x)).toEqual(meterMarks.map(({ x }) => x));
+    expect(scene.ruler.lanes.tempo.carried).toBeNull();
+    expect(scene.ruler.lanes.meter.carried).toBeNull();
+    expect(scene.ruler.lanes.scale.carried).toMatchObject({
+      tick: null,
+      label: 'Cメジャー',
     });
-    expect(
-      scene.ruler.marks.find(
-        ({ kind, tick }) => kind === 'tempo' && tick === 1920,
-      )?.label,
-    ).toBe('♩123.2');
-    expect(meterMark?.label).toBe('3/4');
-    expect(
-      hitTest(scene, 'ruler', {
-        x: tempoMark!.x + 20,
-        y: ruler.y + 5,
-      }),
-    ).toEqual({ kind: 'timeline-mark', tick: 960 });
-    expect(
-      hitTest(scene, 'ruler', {
-        x: meterMark!.x + 20,
-        y: ruler.y + 10,
-      }),
-    ).toEqual({ kind: 'timeline-mark', tick: 1920 });
+    expect(tempoMarks[0]?.labelRect).toMatchObject({
+      x: tempoMarks[0]!.x,
+      y: scene.geometry.layout.rulerRows.tempo.y,
+      height: scene.geometry.layout.rulerRows.tempo.height,
+    });
+    expect(tempoMarks[0]?.labelRect.width).toBeCloseTo(
+      Math.min(
+        46.8,
+        tempoMarks[1]!.x - tempoMarks[0]!.x,
+        ruler.x + ruler.width - tempoMarks[0]!.x,
+      ),
+      10,
+    );
     expect(
       hitTest(scene, 'ruler', {
-        x: tempoMark!.x + 60,
-        y: ruler.y + 5,
+        x: tempoMarks[1]!.x + 4,
+        y: scene.geometry.layout.rulerRows.tempo.y + 5,
       }),
-    ).toEqual({ kind: 'timeline', x: tempoMark!.x + 60 });
+    ).toEqual({ kind: 'timeline-mark', tick: 1920, lane: 'tempo' });
+    expect(
+      hitTest(scene, 'ruler', {
+        x: tempoMarks[1]!.x + 4,
+        y: scene.geometry.layout.rulerRows.meter.y + 5,
+      }),
+    ).toEqual({ kind: 'timeline-mark', tick: 1920, lane: 'meter' });
+    expect(
+      hitTest(scene, 'ruler', {
+        x: tempoMarks[1]!.x + 4,
+        y: scene.geometry.layout.rulerRows.scale.y + 5,
+      }),
+    ).toEqual({
+      kind: 'timeline',
+      x: tempoMarks[1]!.x + 4,
+      row: 'scale',
+    });
+
+    const scrolledProject = deepFreeze({
+      ...project,
+      tempoMap: [
+        { at: 0 as Tick, microsecondsPerQuarter: 500_000 },
+        { at: 1920 as Tick, microsecondsPerQuarter: 666_667 },
+      ],
+    });
+    const scrolledSession = {
+      ...createDefaultSession(scrolledProject),
+      viewport: {
+        ...createDefaultSession(scrolledProject).viewport,
+        scrollTick: 2400 as Tick,
+      },
+    };
+    const scrolled = sceneWith(
+      makeInput(scrolledProject, { session: scrolledSession }),
+    );
+    expect(scrolled.ruler.lanes.tempo.marks).toEqual([]);
+    expect(scrolled.ruler.lanes.tempo.carried).toMatchObject({
+      tick: 1920,
+      label: '♩=90',
+    });
+    const carriedLabel = scrolled.ruler.lanes.tempo.carried!;
+    expect(
+      hitTest(scrolled, 'ruler', {
+        x: carriedLabel.labelRect.x + 4,
+        y: carriedLabel.labelRect.y + 5,
+      }),
+    ).toEqual({ kind: 'timeline-mark', tick: 1920, lane: 'tempo' });
+    const defaultCarried = scrolled.ruler.lanes.scale.carried!;
+    expect(
+      hitTest(scrolled, 'ruler', {
+        x: defaultCarried.labelRect.x + 4,
+        y: defaultCarried.labelRect.y + 5,
+      }),
+    ).toEqual({
+      kind: 'timeline',
+      x: defaultCarried.labelRect.x + 4,
+      row: 'scale',
+    });
+
+    const closeProject = deepFreeze({
+      ...base,
+      tempoMap: [
+        { at: 0 as Tick, microsecondsPerQuarter: 500_000 },
+        { at: 10 as Tick, microsecondsPerQuarter: 666_667 },
+      ],
+    });
+    const closeSession = {
+      ...createDefaultSession(closeProject),
+      viewport: {
+        ...createDefaultSession(closeProject).viewport,
+        pixelsPerTick: 1,
+      },
+    };
+    const closeMarks = sceneWith(
+      makeInput(closeProject, { session: closeSession }),
+    ).ruler.lanes.tempo.marks;
+    expect(closeMarks[0]!.labelRect.x + closeMarks[0]!.labelRect.width).toBe(
+      closeMarks[1]!.x,
+    );
   });
 });

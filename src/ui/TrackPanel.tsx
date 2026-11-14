@@ -27,6 +27,7 @@ export type TrackPanelProps = Readonly<{
   renamingTrackId: TrackRowDto['id'] | null;
   minimized: boolean;
   width: number;
+  headerHeightPx: number;
   minWidth: number;
   minimizedWidth: number;
   widthSplitter: (
@@ -45,6 +46,7 @@ export function TrackPanel({
   renamingTrackId,
   minimized,
   width,
+  headerHeightPx,
   minWidth,
   minimizedWidth,
   widthSplitter,
@@ -284,7 +286,10 @@ export function TrackPanel({
       ) : (
         <>
           {widthSplitter({ width: size.width || width, height: size.height })}
-          <header className="track-panel-header">
+          <header
+            className="track-panel-header"
+            style={{ height: headerHeightPx, minHeight: headerHeightPx }}
+          >
             <div className="track-panel-header-main">
               <button
                 type="button"

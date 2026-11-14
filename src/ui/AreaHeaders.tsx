@@ -1,9 +1,18 @@
 import type { EditorAreaLayout, AreaDisplay } from '../application/editor';
 import type { LayoutFlagKey } from '../application/config';
 import type { EditorIntent } from '../application/interaction';
+import { TIMELINE_LANES } from '../application/editor';
+import type { TimelineLane } from '../application/editor';
 import type { CSSProperties, JSX } from 'react';
 import { Icon } from './Icon';
 import { AREA_LABELS } from './areaLabels';
+
+const TIMELINE_LANE_LABELS: Readonly<Record<TimelineLane, string>> =
+  Object.freeze({
+    tempo: 'テンポ',
+    meter: '拍子',
+    scale: '調',
+  });
 
 type AreaHeadersProps = Readonly<{
   layout: EditorAreaLayout;
@@ -148,6 +157,15 @@ export function AreaHeaders({
 
   return (
     <>
+      {TIMELINE_LANES.map((lane) => (
+        <div
+          key={lane}
+          className="ruler-lane-header"
+          style={rectStyle(layout.rulerLaneHeaders[lane])}
+        >
+          <span>{TIMELINE_LANE_LABELS[lane]}</span>
+        </div>
+      ))}
       {column('tonnetz', tonnetz, 'tonnetzMinimized')}
       {column('keyboard', keyboard, 'keyboardMinimized')}
       {velocityArea()}

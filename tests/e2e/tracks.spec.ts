@@ -937,7 +937,7 @@ test('keeps playback scene unchanged during a range draft and follows theme only
   await page.keyboard.down('ArrowRight');
   await expect(lightness).not.toHaveValue(String(startValue));
   await expect(undo).toBeDisabled({ timeout: 1000 });
-  const playHead = page.locator('.play-head-line');
+  const playHead = page.locator('.head-overlay .play-head-line');
   const headBefore = await playHead.getAttribute('x1');
   await expect
     .poll(() => playHead.getAttribute('x1'), { timeout: 1500 })

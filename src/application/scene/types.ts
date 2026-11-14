@@ -19,8 +19,10 @@ import type {
 import type {
   EditorAreaLayout,
   EditorSession,
+  RulerRow,
   SceneSize,
   ScrollExtent,
+  TimelineLane,
 } from '../editor';
 import type { MidiPitchReference } from '../../core/pitch';
 import type {
@@ -224,9 +226,19 @@ export type RulerBar = Readonly<{
 export type RulerMark = Readonly<{
   tick: Tick;
   x: number;
-  kind: 'tempo' | 'meter' | 'scale';
   label: string;
   labelRect: Rect;
+}>;
+
+export type RulerCarried = Readonly<{
+  tick: Tick | null;
+  label: string;
+  labelRect: Rect;
+}>;
+
+export type RulerLaneScene = Readonly<{
+  marks: readonly RulerMark[];
+  carried: RulerCarried | null;
 }>;
 
 export type SceneHead = Readonly<{ x: number; label: string }>;
@@ -254,8 +266,10 @@ export type EditorScene = Readonly<{
   }> | null;
   ruler: Readonly<{
     bars: readonly RulerBar[];
-    marks: readonly RulerMark[];
+    lanes: Readonly<Record<TimelineLane, RulerLaneScene>>;
     loop: Readonly<{ x: number; width: number; enabled: boolean }> | null;
+    labelFontPx: number;
+    labelPaddingPx: number;
   }>;
   scroll: Readonly<{
     time: ScrollExtent;
@@ -277,8 +291,8 @@ export type Hit =
       zone: 'body' | 'start' | 'end';
     }>
   | Readonly<{ kind: 'roll-background'; midi: MidiNote; x: number }>
-  | Readonly<{ kind: 'timeline'; x: number }>
-  | Readonly<{ kind: 'timeline-mark'; tick: Tick }>
+  | Readonly<{ kind: 'timeline'; x: number; row: RulerRow }>
+  | Readonly<{ kind: 'timeline-mark'; tick: Tick; lane: TimelineLane }>
   | Readonly<{ kind: 'velocity-stem'; id: NoteId }>;
 
 export type { Project, Tick, TickDuration, NoteId };

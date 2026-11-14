@@ -23,6 +23,8 @@ import { timelineDefaults } from '../fixtures/timeline';
 const SIZE = Object.freeze({ width: 1000, height: 300 });
 const VIEW = deepFreeze({
   ...createDefaultViewConfig(),
+  rulerBarRowHeightPx: 16,
+  rulerLaneHeightPx: 12,
   minimizedAreaSizePx: 20,
   scrollbarSizePx: 10,
   tonnetzMinWidthPx: 100,
@@ -44,12 +46,48 @@ const LAYOUT: LayoutPreferences = deepFreeze({
 });
 const VERTICAL_VIEW = deepFreeze({
   ...VIEW,
-  rulerHeightPx: 20,
+  rulerBarRowHeightPx: 8,
+  rulerLaneHeightPx: 4,
   velocityLaneMinHeightPx: 40,
   rollMinHeightPx: 100,
 });
 
 describe('C06 editor area layout', () => {
+  test('stacks the bar row and timeline lanes and clips the last row', () => {
+    const areas = editorAreaLayout(VIEW, LAYOUT, SIZE, 'shown');
+    expect(areas.rulerRows).toEqual({
+      bars: { x: areas.roll.x, y: 0, width: areas.roll.width, height: 16 },
+      tempo: { x: areas.roll.x, y: 16, width: areas.roll.width, height: 12 },
+      meter: { x: areas.roll.x, y: 28, width: areas.roll.width, height: 12 },
+      scale: { x: areas.roll.x, y: 40, width: areas.roll.width, height: 12 },
+    });
+    expect(areas.roll.y).toBe(52);
+    expect(areas.rulerLaneHeaders.tempo).toEqual({
+      x: 0,
+      y: 16,
+      width: areas.roll.x,
+      height: 12,
+    });
+    expect(areas.columnHeaders.tonnetz.height).toBe(16);
+
+    const clipped = editorAreaLayout(
+      VIEW,
+      LAYOUT,
+      { width: SIZE.width, height: 55 },
+      'shown',
+    );
+    expect(clipped.rulerRows.scale.height).toBe(5);
+    expect(clipped.ruler.height).toBe(45);
+    const exhausted = editorAreaLayout(
+      VIEW,
+      LAYOUT,
+      { width: SIZE.width, height: 50 },
+      'shown',
+    );
+    expect(exhausted.rulerRows.scale.height).toBe(0);
+    expect(exhausted.ruler.height).toBe(40);
+  });
+
   test('resolves area displays with visibility taking precedence', () => {
     expect(
       velocityLaneDisplay({
@@ -368,13 +406,13 @@ describe('C06 editor area layout', () => {
         x: 0,
         y: 0,
         width: tonnetzColumnWidth,
-        height: VIEW.rulerHeightPx,
+        height: VIEW.rulerBarRowHeightPx,
       });
       expect(areas.columnHeaders.keyboard).toEqual({
         x: keyboardX,
         y: 0,
         width: keyboardColumnWidth,
-        height: VIEW.rulerHeightPx,
+        height: VIEW.rulerBarRowHeightPx,
       });
       expect(areas.minimizedStrips.tonnetz).toEqual(
         preferences.tonnetzVisible && preferences.tonnetzMinimized

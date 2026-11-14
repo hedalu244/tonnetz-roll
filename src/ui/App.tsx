@@ -263,6 +263,7 @@ export function App({ controller, settings }: AppProps) {
             renamingTrackId={snapshot.renamingTrackId}
             minimized={columns.trackPanel === 'minimized'}
             width={snapshot.layoutPreferences.trackPanelWidthPx}
+            headerHeightPx={settings.viewConfig.rulerBarRowHeightPx}
             minWidth={settings.viewConfig.trackPanelMinWidthPx}
             minimizedWidth={settings.viewConfig.minimizedAreaSizePx}
             widthSplitter={({ width, height }) =>

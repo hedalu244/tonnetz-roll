@@ -10,14 +10,14 @@ import { tickToX } from '../../core/geometry';
 import type { Rect } from '../../core/geometry';
 import { scrollExtents } from '../editor';
 import { velocityLaneDisplay } from '../editor';
-import type { AreaDisplay, EditorSession } from '../editor';
+import type { AreaDisplay, EditorSession, TimelineLane } from '../editor';
 import type { ResolvedAppearance, ViewConfig } from '../config';
 import type {
   EditorScene,
   PitchBand,
   KeyboardKey,
   RulerBar,
-  RulerMark,
+  RulerLaneScene,
   SceneGlow,
   SceneTint,
   SceneGridLine,
@@ -49,7 +49,7 @@ import {
 import { buildPitchRowsAndKeys, buildPitchBands } from './pitch-layout';
 import { buildGridLines, buildBaseSceneNotes, buildPreview } from './roll';
 import { buildVelocityStems } from './velocity';
-import { buildRulerBars, buildRulerMarks, buildLoop } from './ruler';
+import { buildRulerBars, buildRulerLanes, buildLoop } from './ruler';
 
 function memoizeLast<Args extends readonly unknown[], Value>(
   compute: (...args: Args) => Value,
@@ -294,9 +294,13 @@ export function createSceneBuilder(): (input: SceneInput) => EditorScene {
       meterMap: Project['meterMap'],
     ) => buildRulerBars(project, view, geometry, timelineDefaults, meterMap),
   );
-  const rulerMarksFor = memoizeLast(
-    (project: Project, geometry: ViewGeometry) =>
-      buildRulerMarks(project, geometry),
+  const rulerLanesFor = memoizeLast(
+    (
+      project: Project,
+      geometry: ViewGeometry,
+      defaults: TimelineDefaults,
+      view: ViewConfig,
+    ) => buildRulerLanes(project, geometry, defaults, view),
   );
   const loopFor = memoizeLast(buildLoop);
   const tonnetzFor = memoizeLast(
@@ -309,9 +313,11 @@ export function createSceneBuilder(): (input: SceneInput) => EditorScene {
   const rulerFor = memoizeLast(
     (
       bars: readonly RulerBar[],
-      marks: readonly RulerMark[],
+      lanes: Readonly<Record<TimelineLane, RulerLaneScene>>,
       loop: ReturnType<typeof buildLoop>,
-    ) => Object.freeze({ bars, marks, loop }),
+      labelFontPx: number,
+      labelPaddingPx: number,
+    ) => Object.freeze({ bars, lanes, loop, labelFontPx, labelPaddingPx }),
   );
   const rollFor = memoizeLast(
     (
@@ -534,9 +540,20 @@ export function createSceneBuilder(): (input: SceneInput) => EditorScene {
       input.timelineDefaults,
       meterMap,
     );
-    const marks = rulerMarksFor(project, geometry);
+    const lanes = rulerLanesFor(
+      project,
+      geometry,
+      input.timelineDefaults,
+      input.view,
+    );
     const loop = loopFor(session.loop, session.loopEnabled, geometry);
-    const ruler = rulerFor(bars, marks, loop);
+    const ruler = rulerFor(
+      bars,
+      lanes,
+      loop,
+      input.view.rulerLabelFontPx,
+      input.view.rulerLabelPaddingPx,
+    );
     const editPosition = barBeatAt(
       project,
       session.editHead,

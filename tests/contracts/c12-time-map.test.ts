@@ -516,25 +516,30 @@ describe('C12 time-map editing', () => {
     dispatch(editor, { type: 'shortcut', command: 'head-start' });
     const mark = editor
       .getSnapshot()
-      .scene.ruler.marks.find(
-        ({ kind, tick }) => kind === 'tempo' && tick === 480,
-      );
+      .scene.ruler.lanes.tempo.marks.find(({ tick }) => tick === 480);
     if (mark === undefined) throw new Error('tempo mark is not visible');
-    const ruler = editor.getSnapshot().scene.geometry.layout.ruler;
     dispatch(editor, {
       type: 'pointer-down',
       area: 'ruler',
-      point: { x: mark.x, y: ruler.y + 5 },
+      point: {
+        x: mark.x,
+        y: editor.getSnapshot().scene.geometry.layout.rulerRows.tempo.y + 5,
+      },
       pointerId: 1,
     });
-    expect(editor.getSnapshot().editor.session.editHead).toBe(480);
-    expect(editor.getSnapshot().headTempo.bpm).toBe(90);
+    expect(editor.getSnapshot().editor.session.editHead).toBe(0);
+    expect(editor.getSnapshot().headTempo.bpm).toBe(120);
     dispatch(editor, {
       type: 'pointer-up',
-      point: { x: mark.x, y: ruler.y + 5 },
+      point: {
+        x: mark.x,
+        y: editor.getSnapshot().scene.geometry.layout.rulerRows.tempo.y + 5,
+      },
       pointerId: 1,
       modifiers: { alt: false, ctrl: false, shift: false },
     });
+    expect(editor.getSnapshot().editor.session.editHead).toBe(480);
+    expect(editor.getSnapshot().headTempo.bpm).toBe(90);
     dispatch(editor, { type: 'delete-tempo-at-head' });
     expect(editor.getSnapshot().editor.project.tempoMap).toEqual([]);
     expect(editor.getSnapshot().headTempo).toEqual({
@@ -587,47 +592,53 @@ describe('C12 time-map editing', () => {
     });
     const meterMark = editor
       .getSnapshot()
-      .scene.ruler.marks.find(
-        ({ kind, tick }) => kind === 'meter' && tick === 5000,
-      );
+      .scene.ruler.lanes.meter.marks.find(({ tick }) => tick === 5000);
     if (meterMark === undefined) throw new Error('meter mark is not visible');
-    const ruler = editor.getSnapshot().scene.geometry.layout.ruler;
     dispatch(editor, {
       type: 'pointer-down',
       area: 'ruler',
-      point: { x: meterMark.x, y: ruler.y + 10 },
+      point: {
+        x: meterMark.x,
+        y: editor.getSnapshot().scene.geometry.layout.rulerRows.meter.y + 5,
+      },
       pointerId: 3,
     });
-    expect(editor.getSnapshot().editor.session.editHead).toBe(5000);
     dispatch(editor, {
       type: 'pointer-up',
-      point: { x: meterMark.x, y: ruler.y + 10 },
+      point: {
+        x: meterMark.x,
+        y: editor.getSnapshot().scene.geometry.layout.rulerRows.meter.y + 5,
+      },
       pointerId: 3,
       modifiers: { alt: false, ctrl: false, shift: false },
     });
+    expect(editor.getSnapshot().editor.session.editHead).toBe(5000);
     dispatch(editor, { type: 'shortcut', command: 'seek-next-grid' });
     expect(editor.getSnapshot().editor.session.editHead).not.toBe(5000);
     const meterMarkAfterSeek = editor
       .getSnapshot()
-      .scene.ruler.marks.find(
-        ({ kind, tick }) => kind === 'meter' && tick === 5000,
-      );
+      .scene.ruler.lanes.meter.marks.find(({ tick }) => tick === 5000);
     if (meterMarkAfterSeek === undefined)
       throw new Error('meter mark is not visible after seek');
-    const rulerAfterSeek = editor.getSnapshot().scene.geometry.layout.ruler;
     dispatch(editor, {
       type: 'pointer-down',
       area: 'ruler',
-      point: { x: meterMarkAfterSeek.x, y: rulerAfterSeek.y + 10 },
+      point: {
+        x: meterMarkAfterSeek.x,
+        y: editor.getSnapshot().scene.geometry.layout.rulerRows.meter.y + 5,
+      },
       pointerId: 4,
     });
-    expect(editor.getSnapshot().editor.session.editHead).toBe(5000);
     dispatch(editor, {
       type: 'pointer-up',
-      point: { x: meterMarkAfterSeek.x, y: rulerAfterSeek.y + 10 },
+      point: {
+        x: meterMarkAfterSeek.x,
+        y: editor.getSnapshot().scene.geometry.layout.rulerRows.meter.y + 5,
+      },
       pointerId: 4,
       modifiers: { alt: false, ctrl: false, shift: false },
     });
+    expect(editor.getSnapshot().editor.session.editHead).toBe(5000);
     dispatch(editor, { type: 'delete-meter-at-head' });
     expect(editor.getSnapshot().editor.project.meterMap).toHaveLength(0);
     expect(editor.getSnapshot().headMeter).toMatchObject({
@@ -824,7 +835,9 @@ describe('C12 time-map editing', () => {
     });
 
     expect(
-      before.scene.ruler.marks.filter(({ tick }) => tick === 0),
+      Object.values(before.scene.ruler.lanes)
+        .flatMap(({ marks }) => marks)
+        .filter(({ tick }) => tick === 0),
     ).toHaveLength(3);
     dispatch(editor, { type: 'delete-tempo-at-head' });
     expect(editor.getSnapshot().headTempo).toEqual({
@@ -859,7 +872,9 @@ describe('C12 time-map editing', () => {
     });
     expect(editor.getSnapshot().editor.project.scaleMap).toEqual([]);
     expect(
-      editor.getSnapshot().scene.ruler.marks.filter(({ tick }) => tick === 0),
+      Object.values(editor.getSnapshot().scene.ruler.lanes)
+        .flatMap(({ marks }) => marks)
+        .filter(({ tick }) => tick === 0),
     ).toHaveLength(0);
     dispatch(editor, { type: 'shortcut', command: 'undo' });
     expect(editor.getSnapshot().headScale).toEqual(before.headScale);
@@ -1005,7 +1020,7 @@ describe('C12 time-map editing', () => {
     editor.dispose();
   });
 
-  test('creates ruler marks for explicit scale points in tempo, meter, scale order', () => {
+  test('creates explicit marks in their tempo, meter and scale lanes', () => {
     const base = createDefaultProject();
     const editor = createRuntime({
       project: deepFreeze({
@@ -1015,21 +1030,16 @@ describe('C12 time-map editing', () => {
         scaleMap: [{ at: 3840 as Tick, scale: { fifths: 1, mode: 'major' } }],
       }),
     });
+    const lanes = editor.getSnapshot().scene.ruler.lanes;
     expect(
-      editor
-        .getSnapshot()
-        .scene.ruler.marks.filter(({ tick }) => tick === 3840)
-        .map(({ kind, label }) => ({ kind, label })),
-    ).toEqual([
-      { kind: 'tempo', label: '♩100' },
-      { kind: 'meter', label: '3/4' },
-      { kind: 'scale', label: 'G' },
-    ]);
+      lanes.tempo.marks.map(({ tick, label }) => ({ tick, label })),
+    ).toEqual([{ tick: 3840, label: '♩=100' }]);
     expect(
-      editor
-        .getSnapshot()
-        .scene.ruler.marks.some(({ kind }) => kind === 'scale'),
-    ).toBe(true);
+      lanes.meter.marks.map(({ tick, label }) => ({ tick, label })),
+    ).toEqual([{ tick: 3840, label: '3/4' }]);
+    expect(
+      lanes.scale.marks.map(({ tick, label }) => ({ tick, label })),
+    ).toEqual([{ tick: 3840, label: 'Gメジャー' }]);
     editor.dispose();
   });
 

@@ -368,7 +368,9 @@ test('shows the roll input anchor and preview bands while nodes glow', async ({
   await ready(page);
   await dragRollPreview(page, 51, 0.72);
 
-  const headX = await page.locator('.edit-head-line').getAttribute('x1');
+  const headX = await page
+    .locator('.head-overlay .edit-head-line')
+    .getAttribute('x1');
   const previewX = await page.locator('.piano-preview-shape').getAttribute('x');
   expect(Number(previewX)).toBeCloseTo(Number(headX), 5);
   for (const [area, testId] of [

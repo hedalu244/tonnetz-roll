@@ -209,7 +209,10 @@ export type ViewConfig = Readonly<{
   velocityTipHandlePx: number;
   velocityLaneTopMarginPx: number;
   layoutSplitterHitPx: number;
-  rulerHeightPx: number;
+  rulerBarRowHeightPx: number;
+  rulerLaneHeightPx: number;
+  rulerLabelFontPx: number;
+  rulerLabelPaddingPx: number;
   minimizedAreaSizePx: number;
   trackPanelMinWidthPx: number;
   tonnetzMinWidthPx: number;

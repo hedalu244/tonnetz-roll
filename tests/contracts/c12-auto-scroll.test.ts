@@ -521,9 +521,9 @@ describe('C12 auto-scroll', () => {
     const scene = editor.getSnapshot().scene;
     expect(scene.geometry.layout.roll).toEqual({
       x: 536,
-      y: 28,
+      y: 72,
       width: 552,
-      height: 600,
+      height: 556,
     });
     const start = { x: 576, y: 220 };
     const edge = { x: 1087, y: 220 };
@@ -694,7 +694,7 @@ describe('C12 auto-scroll', () => {
       DEFAULT_MIDI_REFERENCE,
     );
     if (!midi.ok) throw new Error('input pitch could not be mapped to MIDI');
-    expect(midi.value).toBe(31);
+    expect(midi.value).toBe(33);
     editor.dispose();
   });
 
@@ -759,9 +759,9 @@ describe('C12 auto-scroll', () => {
     const scene = editor.getSnapshot().scene;
     expect(scene.geometry.layout.roll).toEqual({
       x: 536,
-      y: 28,
+      y: 72,
       width: 552,
-      height: 600,
+      height: 556,
     });
     const note = scene.roll.notes.find(({ id }) => id === 'auto-note-0');
     if (note === undefined) throw new Error('move target is not visible');

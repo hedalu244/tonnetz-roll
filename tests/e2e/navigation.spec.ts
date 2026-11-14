@@ -44,7 +44,7 @@ test('edits tempo and meter from the toolbar and undoes the meter change', async
   await tempo.fill('90');
   await tempo.press('Enter');
   await expect(
-    page.getByTestId('time-axis-mark').filter({ hasText: '♩90' }),
+    page.getByTestId('time-axis-mark').filter({ hasText: '♩=90' }),
   ).toHaveCount(1);
 
   const barSpacing = async () =>
@@ -524,7 +524,7 @@ test('timeline dragging moves the edit head before pointer up', async ({
   const ruler = page.getByTestId('time-axis-area');
   const rulerBounds = await ruler.boundingBox();
   if (rulerBounds === null) throw new Error('時間軸の座標を取得できません。');
-  const head = page.locator('.edit-head-line');
+  const head = page.locator('.head-overlay .edit-head-line');
   const initialX = await head.getAttribute('x1');
   const start = {
     x: rulerBounds.x + 20,
@@ -575,7 +575,7 @@ test('Escape restores the head position from before a timeline drag', async ({
   await page.goto('/');
   const ruler = await page.getByTestId('time-axis-area').boundingBox();
   if (ruler === null) throw new Error('時間軸の座標を取得できません。');
-  const head = page.locator('.edit-head-line');
+  const head = page.locator('.head-overlay .edit-head-line');
   const originalX = await head.getAttribute('x1');
   const start = { x: ruler.x + 16, y: ruler.y + ruler.height / 2 };
 
@@ -600,7 +600,7 @@ test('timeline dragging keeps playback running and moves the edit head', async (
 
   const ruler = await page.getByTestId('time-axis-area').boundingBox();
   if (ruler === null) throw new Error('時間軸の座標を取得できません。');
-  const head = page.locator('.edit-head-line');
+  const head = page.locator('.head-overlay .edit-head-line');
   const originalX = await head.getAttribute('x1');
   const start = { x: ruler.x + 140, y: ruler.y + ruler.height / 2 };
 

@@ -268,7 +268,9 @@ test('note modulation dims out-of-scale segments and stays independent from the 
     .getByLabel('調', { exact: true })
     .selectOption({ label: 'Gメジャー' });
   await page.getByRole('button', { name: '曲の先頭へ' }).click();
-  const mark = page.locator('[data-kind="scale"][data-tick="3840"]');
+  const mark = page.locator(
+    '[data-testid="time-axis-mark"][data-kind="scale"][data-tick="3840"]',
+  );
   const markBounds = await mark.boundingBox();
   const row = await page.locator('.piano-row[data-midi="65"]').boundingBox();
   if (markBounds === null || row === null)

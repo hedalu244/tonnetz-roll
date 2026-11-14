@@ -250,7 +250,7 @@ test('keeps unspecified MIDI timeline metadata absent through playback and maste
   await expect(page.locator('.piano-note')).toHaveCount(1);
   await expect(page.locator('.notice')).toHaveCount(0);
 
-  const playHead = page.locator('.play-head-line');
+  const playHead = page.locator('.head-overlay .play-head-line');
   await page.getByRole('button', { name: '再生' }).click();
   await expect(playHead).toHaveCount(1);
   const initialPlayHead = await playHead.getAttribute('x1');

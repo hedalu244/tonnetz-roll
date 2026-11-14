@@ -57,7 +57,12 @@ describe('C12 viewport properties', () => {
             Math.max(
               0,
               128 * result.value.pitchRowHeight -
-                (size.height - view.scrollbarSizePx - view.rulerHeightPx),
+                (size.height -
+                  view.scrollbarSizePx -
+                  Math.min(
+                    view.rulerBarRowHeightPx + view.rulerLaneHeightPx * 3,
+                    size.height - view.scrollbarSizePx,
+                  )),
             ),
           );
         },

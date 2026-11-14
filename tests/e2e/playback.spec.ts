@@ -47,7 +47,7 @@ async function waitForLoopWrap(
         let previousPosition: number | null = null;
         const startedAt = performance.now();
         const sample = () => {
-          const head = document.querySelector('.play-head-line');
+          const head = document.querySelector('.head-overlay .play-head-line');
           const loop = document.querySelector('[data-testid="loop-range"]');
           const headX = head?.getAttribute('x1');
           const loopX = loop?.getAttribute('x');
@@ -94,7 +94,7 @@ async function waitForUnrangedHeadWrap(
         let previousPosition: number | null = null;
         const startedAt = performance.now();
         const sample = () => {
-          const head = document.querySelector('.play-head-line');
+          const head = document.querySelector('.head-overlay .play-head-line');
           const value = head?.getAttribute('x1');
           if (value === null || value === undefined) {
             resolve(false);
@@ -128,7 +128,7 @@ async function waitForStopAfterLoopEnd(
         let passedEnd = false;
         const startedAt = performance.now();
         const sample = () => {
-          const head = document.querySelector('.play-head-line');
+          const head = document.querySelector('.head-overlay .play-head-line');
           const loop = document.querySelector('[data-testid="loop-range"]');
           if (head === null) {
             resolve(passedEnd);
@@ -274,7 +274,7 @@ test('applies loop changes during playback', async ({ page }) => {
   await expect(loopButton).toHaveAttribute('aria-pressed', 'false');
   expect(await waitForStopAfterLoopEnd(page, 8_000)).toBe(true);
   await expect(playButton).toBeVisible();
-  await expect(page.locator('.play-head-line')).toHaveCount(0);
+  await expect(page.locator('.head-overlay .play-head-line')).toHaveCount(0);
 });
 
 test('turns the loop on with the button when no range is set', async ({
@@ -353,7 +353,7 @@ test('extends an unranged whole-song loop when a note is added after its old end
   if (addedNote === null || addedNote.x < oldEndX)
     throw new Error('追加ノートが元の曲の終端より後ろにありません。');
 
-  const playHead = page.locator('.play-head-line');
+  const playHead = page.locator('.head-overlay .play-head-line');
   await expect
     .poll(
       async () => playHead.evaluate((head) => head.getBoundingClientRect().x),
@@ -388,14 +388,16 @@ test('plays notes with a moving playhead, stops by Space, and stops at the natur
   await page.mouse.up();
   await expect(page.locator('.piano-note[data-midi="60"]')).toHaveCount(1);
 
-  const editHeadX = await page.locator('.edit-head-line').getAttribute('x1');
+  const editHeadX = await page
+    .locator('.head-overlay .edit-head-line')
+    .getAttribute('x1');
   const playButton = page.getByRole('button', { name: '再生' });
   await playButton.click();
   await expect(page.getByRole('button', { name: '停止' })).toBeVisible();
   await expect(
     page.getByRole('button', { name: '元に戻す', exact: true }),
   ).toBeEnabled();
-  const playHead = page.locator('.play-head-line');
+  const playHead = page.locator('.head-overlay .play-head-line');
   await expect(playHead).toHaveCount(1);
   const initialPlayHeadX = await playHead.getAttribute('x1');
   await expect
@@ -405,9 +407,9 @@ test('plays notes with a moving playhead, stops by Space, and stops at the natur
   await page.keyboard.press('Space');
   await expect(page.getByRole('button', { name: '再生' })).toBeVisible();
   await expect(playHead).toHaveCount(0);
-  expect(await page.locator('.edit-head-line').getAttribute('x1')).toBe(
-    editHeadX,
-  );
+  expect(
+    await page.locator('.head-overlay .edit-head-line').getAttribute('x1'),
+  ).toBe(editHeadX);
   await expect(page.locator('.head-status output')).toHaveText('1.1.0');
 
   await page.getByRole('button', { name: '再生' }).click();
@@ -425,9 +427,9 @@ test('plays notes with a moving playhead, stops by Space, and stops at the natur
     timeout: 2_000,
   });
   await expect(playHead).toHaveCount(0);
-  expect(await page.locator('.edit-head-line').getAttribute('x1')).toBe(
-    editHeadX,
-  );
+  expect(
+    await page.locator('.head-overlay .edit-head-line').getAttribute('x1'),
+  ).toBe(editHeadX);
 });
 
 test('keeps playback running when timeline and Home move the edit head', async ({
@@ -444,8 +446,8 @@ test('keeps playback running when timeline and Home move the edit head', async (
 
   const ruler = await page.getByTestId('time-axis-area').boundingBox();
   if (ruler === null) throw new Error('時間軸の座標を取得できません。');
-  const editHead = page.locator('.edit-head-line');
-  const playHead = page.locator('.play-head-line');
+  const editHead = page.locator('.head-overlay .edit-head-line');
+  const playHead = page.locator('.head-overlay .play-head-line');
   const initialEditHeadX = await editHead.getAttribute('x1');
   const playHeadBeforeClick = await playHead.getAttribute('x1');
   await page.mouse.click(ruler.x + 140, ruler.y + ruler.height / 2);
@@ -626,7 +628,7 @@ test('continues playback when the main thread stalls beyond the scheduling horiz
   await expect(page.locator('.piano-note')).toHaveCount(1);
   await expect(page.locator('.notice')).toHaveCount(0);
 
-  const playhead = page.locator('.play-head-line');
+  const playhead = page.locator('.head-overlay .play-head-line');
   await page.getByRole('button', { name: '再生' }).click();
   await expect(page.getByRole('button', { name: '停止' })).toBeVisible();
   const beforeStall = await playhead.getAttribute('x1');

@@ -172,17 +172,26 @@ test('previews and commits overlap correction, cancellation, rear overlap, undo 
   if (restoredExisting === undefined)
     throw new Error('後ろから重ねる対象ノートがありません。');
   const timeAxis = await page.getByTestId('time-axis-area').boundingBox();
+  const barsRow = await page
+    .locator('[data-testid="time-axis-area"] .time-axis-background')
+    .first()
+    .boundingBox();
   const keyboardKey = await page
     .locator(
       '[data-testid="keyboard-area"] .keyboard-key-center[data-midi="60"]',
     )
     .boundingBox();
   const svgBounds = await page.locator('.editor-svg').boundingBox();
-  if (timeAxis === null || keyboardKey === null || svgBounds === null)
+  if (
+    timeAxis === null ||
+    barsRow === null ||
+    keyboardKey === null ||
+    svgBounds === null
+  )
     throw new Error('後ろから重ねる入力位置を取得できません。');
   const rearStartX =
     svgBounds.x + restoredExisting.x + restoredExisting.width / 2;
-  const rulerY = timeAxis.y + timeAxis.height / 2;
+  const rulerY = barsRow.y + barsRow.height / 2;
   const reachableRearStartX = Math.min(
     rearStartX,
     timeAxis.x + timeAxis.width - 10,

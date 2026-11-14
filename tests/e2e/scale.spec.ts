@@ -15,19 +15,25 @@ test('edits the key signature from the toolbar and supports undo and redo', asyn
     .selectOption({ label: 'Gメジャー' });
   await expect(keyboardKey(page, 65)).toHaveAttribute('data-in-scale', 'false');
   await expect(keyboardKey(page, 66)).toHaveAttribute('data-in-scale', 'true');
-  await expect(page.locator('[data-kind="scale"][data-tick="0"]')).toHaveText(
-    'G',
-  );
+  await expect(
+    page.locator(
+      '[data-testid="time-axis-mark"][data-kind="scale"][data-tick="0"]',
+    ),
+  ).toHaveText('Gメジャー');
 
   await page.getByRole('button', { name: '元に戻す', exact: true }).click();
   await expect(keyboardKey(page, 65)).toHaveAttribute('data-in-scale', 'true');
   await expect(keyboardKey(page, 66)).toHaveAttribute('data-in-scale', 'false');
-  await expect(page.locator('[data-kind="scale"]')).toHaveCount(0);
+  await expect(
+    page.locator('[data-testid="time-axis-mark"][data-kind="scale"]'),
+  ).toHaveCount(0);
 
   await page.getByRole('button', { name: 'やり直す' }).click();
-  await expect(page.locator('[data-kind="scale"][data-tick="0"]')).toHaveText(
-    'G',
-  );
+  await expect(
+    page.locator(
+      '[data-testid="time-axis-mark"][data-kind="scale"][data-tick="0"]',
+    ),
+  ).toHaveText('Gメジャー');
 });
 
 test('renders time-split roll backgrounds, display-tick Tonnetz rows, and matching preview labels', async ({
@@ -103,22 +109,28 @@ test('deletes a tick-zero key point and undo restores it', async ({ page }) => {
   await page
     .getByLabel('調', { exact: true })
     .selectOption({ label: 'Gメジャー' });
-  await expect(page.locator('[data-kind="scale"][data-tick="0"]')).toHaveText(
-    'G',
-  );
+  await expect(
+    page.locator(
+      '[data-testid="time-axis-mark"][data-kind="scale"][data-tick="0"]',
+    ),
+  ).toHaveText('Gメジャー');
   await expect(deletePoint).toBeEnabled();
 
   await deletePoint.click();
-  await expect(page.locator('[data-kind="scale"]')).toHaveCount(0);
+  await expect(
+    page.locator('[data-testid="time-axis-mark"][data-kind="scale"]'),
+  ).toHaveCount(0);
   await expect(
     page.getByLabel('調', { exact: true }).locator('option:checked'),
   ).toHaveText('Cメジャー');
   await expect(deletePoint).toBeDisabled();
 
   await page.getByRole('button', { name: '元に戻す', exact: true }).click();
-  await expect(page.locator('[data-kind="scale"][data-tick="0"]')).toHaveText(
-    'G',
-  );
+  await expect(
+    page.locator(
+      '[data-testid="time-axis-mark"][data-kind="scale"][data-tick="0"]',
+    ),
+  ).toHaveText('Gメジャー');
   await expect(deletePoint).toBeEnabled();
 });
 
@@ -131,8 +143,10 @@ test('adds a key point at the head and edits that event without moving it', asyn
   await expect(page.locator('.head-status output')).toHaveText('2.1.0');
 
   await page.getByRole('button', { name: '調の変化点を追加' }).click();
-  const point = page.locator('[data-kind="scale"][data-tick="3840"]');
-  await expect(point).toHaveText('C');
+  const point = page.locator(
+    '[data-testid="time-axis-mark"][data-kind="scale"][data-tick="3840"]',
+  );
+  await expect(point).toHaveText('Cメジャー');
   await expect(
     page.getByRole('button', { name: '調の変化点を追加' }),
   ).toBeDisabled();
@@ -165,8 +179,10 @@ test('adds a key point at the head and edits that event without moving it', asyn
     .getByLabel('調', { exact: true })
     .selectOption({ label: 'Dメジャー' });
   await expect(
-    page.locator('[data-kind="scale"][data-tick="3840"]'),
-  ).toHaveText('D');
+    page.locator(
+      '[data-testid="time-axis-mark"][data-kind="scale"][data-tick="3840"]',
+    ),
+  ).toHaveText('Dメジャー');
 });
 
 test('blurring an unchanged meter value does not create an edit', async ({
@@ -192,21 +208,29 @@ test('edits the prior tempo and key from a mid-song head, deletes them, and adds
   const tempo = page.getByRole('spinbutton', { name: 'テンポ' });
   await tempo.fill('90');
   await tempo.press('Tab');
-  await expect(page.locator('[data-kind="tempo"][data-tick="0"]')).toHaveText(
-    '♩90',
-  );
+  await expect(
+    page.locator(
+      '[data-testid="time-axis-mark"][data-kind="tempo"][data-tick="0"]',
+    ),
+  ).toHaveText('♩=90');
   await page.getByRole('button', { name: 'テンポの変化点を削除' }).click();
-  await expect(page.locator('[data-kind="tempo"]')).toHaveCount(0);
+  await expect(
+    page.locator('[data-testid="time-axis-mark"][data-kind="tempo"]'),
+  ).toHaveCount(0);
   await expect(tempo).toHaveValue('120');
 
   await page
     .getByLabel('調', { exact: true })
     .selectOption({ label: 'Gメジャー' });
-  await expect(page.locator('[data-kind="scale"][data-tick="0"]')).toHaveText(
-    'G',
-  );
+  await expect(
+    page.locator(
+      '[data-testid="time-axis-mark"][data-kind="scale"][data-tick="0"]',
+    ),
+  ).toHaveText('Gメジャー');
   await page.getByRole('button', { name: '調の変化点を削除' }).click();
-  await expect(page.locator('[data-kind="scale"]')).toHaveCount(0);
+  await expect(
+    page.locator('[data-testid="time-axis-mark"][data-kind="scale"]'),
+  ).toHaveCount(0);
   await expect(
     page.getByLabel('調', { exact: true }).locator('option:checked'),
   ).toHaveText('Cメジャー');
@@ -238,10 +262,14 @@ test('edits the prior tempo and key from a mid-song head, deletes them, and adds
   const tick = (bar - 1) * 3840 + (beat - 1) * 960 + subTick;
   await page.getByRole('button', { name: 'テンポの変化点を追加' }).click();
   await page.getByRole('button', { name: '調の変化点を追加' }).click();
-  const tempoPoint = page.locator(`[data-kind="tempo"][data-tick="${tick}"]`);
-  const scalePoint = page.locator(`[data-kind="scale"][data-tick="${tick}"]`);
-  await expect(tempoPoint).toHaveText('♩120');
-  await expect(scalePoint).toHaveText('C');
+  const tempoPoint = page.locator(
+    `[data-testid="time-axis-mark"][data-kind="tempo"][data-tick="${tick}"]`,
+  );
+  const scalePoint = page.locator(
+    `[data-testid="time-axis-mark"][data-kind="scale"][data-tick="${tick}"]`,
+  );
+  await expect(tempoPoint).toHaveText('♩=120');
+  await expect(scalePoint).toHaveText('Cメジャー');
 });
 
 test('keeps a note whole while drawing and editing its scale-split segments', async ({
@@ -256,7 +284,9 @@ test('keeps a note whole while drawing and editing its scale-split segments', as
     .selectOption({ label: 'Gメジャー' });
   await page.getByRole('button', { name: '曲の先頭へ' }).click();
 
-  const mark = page.locator('[data-kind="scale"][data-tick="3840"]');
+  const mark = page.locator(
+    '[data-testid="time-axis-mark"][data-kind="scale"][data-tick="3840"]',
+  );
   const markBounds = await mark.boundingBox();
   const row = await page.locator('.piano-row[data-midi="65"]').boundingBox();
   if (markBounds === null || row === null)

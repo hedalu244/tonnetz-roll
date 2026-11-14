@@ -2489,11 +2489,11 @@ describe('C12 editing during playback', () => {
       session,
     );
     const scene = editor.getSnapshot().scene;
-    const mark = scene.ruler.marks.find(({ tick }) => tick === 0);
+    const mark = scene.ruler.lanes.tempo.marks.find(({ tick }) => tick === 0);
     if (mark === undefined) throw new Error('timeline mark is missing');
     const point = {
       x: mark.x + 10,
-      y: scene.geometry.layout.ruler.y + 5,
+      y: scene.geometry.layout.rulerRows.tempo.y + 5,
     };
     const schedules = audio.scheduleCalls.slice();
 

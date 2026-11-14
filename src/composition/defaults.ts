@@ -142,7 +142,10 @@ const DEFAULT_KEYBOARD_WIDTH_PX = 96 satisfies number;
 const DEFAULT_KEYBOARD_MAX_WIDTH_RATIO = 1.5 satisfies number;
 const DEFAULT_KEYBOARD_MAX_WIDTH_PX = (DEFAULT_KEYBOARD_WIDTH_PX *
   DEFAULT_KEYBOARD_MAX_WIDTH_RATIO) satisfies number;
-const DEFAULT_RULER_HEIGHT_PX = 28 satisfies number;
+const DEFAULT_RULER_BAR_ROW_HEIGHT_PX = 24 satisfies number;
+const DEFAULT_RULER_LANE_HEIGHT_PX = 16 satisfies number;
+const DEFAULT_RULER_LABEL_FONT_PX = 12 satisfies number;
+const DEFAULT_RULER_LABEL_PADDING_PX = 3 satisfies number;
 const DEFAULT_MINIMIZED_AREA_SIZE_PX = 24 satisfies number;
 const DEFAULT_TRACK_PANEL_WIDTH_PX = 200 satisfies number;
 const DEFAULT_TRACK_PANEL_MIN_WIDTH_PX = 160 satisfies number;
@@ -1123,7 +1126,10 @@ export function createDefaultViewConfig(): ViewConfig {
     velocityTipHandlePx: DEFAULT_VELOCITY_TIP_HANDLE_PX,
     velocityLaneTopMarginPx: DEFAULT_VELOCITY_LANE_TOP_MARGIN_PX,
     layoutSplitterHitPx: DEFAULT_LAYOUT_SPLITTER_HIT_PX,
-    rulerHeightPx: DEFAULT_RULER_HEIGHT_PX,
+    rulerBarRowHeightPx: DEFAULT_RULER_BAR_ROW_HEIGHT_PX,
+    rulerLaneHeightPx: DEFAULT_RULER_LANE_HEIGHT_PX,
+    rulerLabelFontPx: DEFAULT_RULER_LABEL_FONT_PX,
+    rulerLabelPaddingPx: DEFAULT_RULER_LABEL_PADDING_PX,
     minimizedAreaSizePx: DEFAULT_MINIMIZED_AREA_SIZE_PX,
     trackPanelMinWidthPx: DEFAULT_TRACK_PANEL_MIN_WIDTH_PX,
     tonnetzMinWidthPx: DEFAULT_TONNETZ_MIN_WIDTH_PX,

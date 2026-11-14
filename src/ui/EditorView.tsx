@@ -121,7 +121,13 @@ export const EditorView = memo(function EditorView({
         </g>
       )}
       <g clipPath="url(#ruler-clip)">
-        <TimeAxisRegion data={scene.ruler} area={layout.ruler} />
+        <TimeAxisRegion
+          data={scene.ruler}
+          area={layout.ruler}
+          rows={layout.rulerRows}
+          editHead={scene.editHead}
+          playHeadX={scene.playHeadX}
+        />
       </g>
       {scene.roll.previewLabel !== null && (
         <PianoPreviewLabel label={scene.roll.previewLabel} />

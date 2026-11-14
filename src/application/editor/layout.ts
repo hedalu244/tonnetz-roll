@@ -2,6 +2,11 @@ import type { Rect } from '../../core/geometry';
 import type { LayoutPreferences, LayoutSizeKey, ViewConfig } from '../config';
 import type { EditorSession, SceneSize } from './editor';
 
+export const TIMELINE_LANES = ['tempo', 'meter', 'scale'] as const;
+export const RULER_ROWS = ['bars', ...TIMELINE_LANES] as const;
+export type RulerRow = (typeof RULER_ROWS)[number];
+export type TimelineLane = (typeof TIMELINE_LANES)[number];
+
 export type EditorAreaLayout = Readonly<{
   tonnetz: Rect;
   keyboard: Rect;
@@ -10,6 +15,8 @@ export type EditorAreaLayout = Readonly<{
   ruler: Rect;
   timeScrollbar: Rect;
   pitchScrollbar: Rect;
+  rulerRows: Readonly<Record<RulerRow, Rect>>;
+  rulerLaneHeaders: Readonly<Record<TimelineLane, Rect>>;
   columnHeaders: Readonly<{ tonnetz: Rect; keyboard: Rect }>;
   minimizedStrips: Readonly<{
     tonnetz: Rect;
@@ -118,7 +125,9 @@ export function editorAreaLayout(
   const scrollbarSize = Math.min(view.scrollbarSizePx, width, height);
   const contentWidth = Math.max(0, width - scrollbarSize);
   const contentHeight = Math.max(0, height - scrollbarSize);
-  const rulerHeight = Math.min(view.rulerHeightPx, contentHeight);
+  const barRowHeight = Math.max(0, view.rulerBarRowHeightPx);
+  const laneHeight = Math.max(0, view.rulerLaneHeightPx);
+  const rulerHeight = Math.min(barRowHeight + laneHeight * 3, contentHeight);
   const displays = columnDisplays(preferences);
   const minimizedWidth = view.minimizedAreaSizePx;
   const tonnetz = areaSize(
@@ -177,6 +186,24 @@ export function editorAreaLayout(
     rectWidth: number,
     rectHeight: number,
   ): Rect => Object.freeze({ x, y, width: rectWidth, height: rectHeight });
+  let rulerRowY = 0;
+  let rulerSpace = rulerHeight;
+  const rulerRows = Object.fromEntries(
+    RULER_ROWS.map((row) => {
+      const requestedHeight = row === 'bars' ? barRowHeight : laneHeight;
+      const rowHeight = Math.min(requestedHeight, rulerSpace);
+      const rowRect = rect(rollX, rulerRowY, rollWidth, rowHeight);
+      rulerRowY += rowHeight;
+      rulerSpace -= rowHeight;
+      return [row, rowRect];
+    }),
+  ) as Record<RulerRow, Rect>;
+  const rulerLaneHeaders = Object.fromEntries(
+    TIMELINE_LANES.map((lane) => {
+      const rulerRow = rulerRows[lane];
+      return [lane, rect(0, rulerRow.y, rollX, rulerRow.height)];
+    }),
+  ) as Record<TimelineLane, Rect>;
 
   return Object.freeze({
     tonnetz: rect(
@@ -199,6 +226,8 @@ export function editorAreaLayout(
       displaySize(velocityLane, velocityHeight),
     ),
     ruler: rect(rollX, 0, rollWidth, rulerHeight),
+    rulerRows: Object.freeze(rulerRows),
+    rulerLaneHeaders: Object.freeze(rulerLaneHeaders),
     timeScrollbar: rect(
       rollX,
       velocityY + velocityHeight,
@@ -212,8 +241,8 @@ export function editorAreaLayout(
       pitchHeight,
     ),
     columnHeaders: Object.freeze({
-      tonnetz: rect(0, 0, tonnetzWidth, rulerHeight),
-      keyboard: rect(keyboardX, 0, keyboardWidth, rulerHeight),
+      tonnetz: rect(0, 0, tonnetzWidth, rulerRows.bars.height),
+      keyboard: rect(keyboardX, 0, keyboardWidth, rulerRows.bars.height),
     }),
     minimizedStrips: Object.freeze({
       tonnetz: rect(

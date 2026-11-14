@@ -1,69 +1,192 @@
 import { memo } from 'react';
+import type { Rect } from '../../core/geometry';
+import { RULER_ROWS, TIMELINE_LANES } from '../../application/editor';
+import type { TimelineLane } from '../../application/editor';
 import type { EditorScene } from '../../application/scene';
+
+type RulerLabelProps = Readonly<{
+  rect: Rect;
+  className: 'time-axis-mark' | 'time-axis-carried';
+  testId: 'time-axis-mark' | 'time-axis-carried';
+  lane: TimelineLane;
+  tick: number | null;
+  label: string;
+  fontSize: number;
+  paddingPx: number;
+}>;
+
+function RulerLabel({
+  rect,
+  className,
+  testId,
+  lane,
+  tick,
+  label,
+  fontSize,
+  paddingPx,
+}: RulerLabelProps) {
+  return (
+    <svg
+      x={rect.x}
+      y={rect.y}
+      width={rect.width}
+      height={rect.height}
+      viewBox={`0 0 ${rect.width} ${rect.height}`}
+      overflow="hidden"
+      pointerEvents="none"
+    >
+      <text
+        className={className}
+        data-testid={testId}
+        data-kind={lane}
+        data-tick={tick ?? undefined}
+        x={paddingPx}
+        y={rect.height / 2}
+        fontSize={fontSize}
+        dominantBaseline="central"
+      >
+        {label}
+      </text>
+    </svg>
+  );
+}
 
 type TimeAxisProps = Readonly<{
   data: EditorScene['ruler'];
   area: EditorScene['geometry']['layout']['ruler'];
+  rows: EditorScene['geometry']['layout']['rulerRows'];
+  editHead: EditorScene['editHead'];
+  playHeadX: EditorScene['playHeadX'];
 }>;
 
 export const TimeAxisRegion = memo(function TimeAxisRegion({
   data,
   area,
+  rows,
+  editHead,
+  playHeadX,
 }: TimeAxisProps) {
   return (
     <g className="time-axis-region" data-testid="time-axis-area">
-      <rect
-        className="time-axis-background"
-        x={area.x}
-        y={area.y}
-        width={area.width}
-        height={area.height}
-      />
+      {RULER_ROWS.map((row) => (
+        <rect
+          key={`background-${row}`}
+          className="time-axis-background"
+          x={rows[row].x}
+          y={rows[row].y}
+          width={rows[row].width}
+          height={rows[row].height}
+        />
+      ))}
       {data.loop !== null && (
         <rect
           className={`time-axis-loop ${data.loop.enabled ? 'time-axis-loop--enabled' : ''}`}
           data-testid="loop-range"
           data-enabled={data.loop.enabled}
           x={data.loop.x}
-          y={area.y}
+          y={rows.bars.y}
           width={data.loop.width}
-          height={area.height}
+          height={rows.bars.height}
           pointerEvents="none"
         />
       )}
-      <g transform={`translate(0 ${area.y})`}>
-        {data.bars.map((bar) => (
-          <g key={`bar-${bar.tick}`}>
-            <line
-              className="time-axis-bar"
-              x1={bar.x}
-              x2={bar.x}
-              y1={0}
-              y2={area.height}
+      {RULER_ROWS.map((row) => (
+        <line
+          key={`row-boundary-${row}`}
+          className="time-axis-row-boundary"
+          x1={area.x}
+          x2={area.x + area.width}
+          y1={rows[row].y}
+          y2={rows[row].y}
+        />
+      ))}
+      <line
+        className="time-axis-row-boundary"
+        x1={area.x}
+        x2={area.x + area.width}
+        y1={area.y + area.height}
+        y2={area.y + area.height}
+      />
+      {data.bars.map((bar) => (
+        <g key={`bar-${bar.tick}`}>
+          <line
+            className="time-axis-bar"
+            x1={bar.x}
+            x2={bar.x}
+            y1={area.y}
+            y2={area.y + area.height}
+          />
+          {bar.label !== null && (
+            <text
+              className="time-axis-label"
+              x={bar.x}
+              y={rows.bars.y + rows.bars.height / 2}
+              fontSize={data.labelFontPx}
+              dominantBaseline="central"
+            >
+              {bar.label}
+            </text>
+          )}
+        </g>
+      ))}
+      {TIMELINE_LANES.map((lane) => (
+        <g key={lane}>
+          {data.lanes[lane].marks.map((mark) => (
+            <g key={`${lane}-${mark.tick}`}>
+              <line
+                className="time-axis-mark-line"
+                x1={mark.x}
+                x2={mark.x}
+                y1={mark.labelRect.y}
+                y2={mark.labelRect.y + mark.labelRect.height}
+              />
+              <RulerLabel
+                rect={mark.labelRect}
+                className="time-axis-mark"
+                testId="time-axis-mark"
+                lane={lane}
+                tick={mark.tick}
+                label={mark.label}
+                fontSize={data.labelFontPx}
+                paddingPx={data.labelPaddingPx}
+              />
+            </g>
+          ))}
+          {data.lanes[lane].carried !== null && (
+            <RulerLabel
+              rect={data.lanes[lane].carried.labelRect}
+              className="time-axis-carried"
+              testId="time-axis-carried"
+              lane={lane}
+              tick={data.lanes[lane].carried.tick}
+              label={data.lanes[lane].carried.label}
+              fontSize={data.labelFontPx}
+              paddingPx={data.labelPaddingPx}
             />
-            {bar.label !== null && (
-              <text className="time-axis-label" x={bar.x} y={area.height - 12}>
-                {bar.label}
-              </text>
-            )}
-          </g>
-        ))}
-        {data.marks.map((mark) => (
-          <text
-            key={`${mark.kind}-${mark.tick}`}
-            className="time-axis-mark"
-            data-testid="time-axis-mark"
-            data-kind={mark.kind}
-            data-tick={mark.tick}
-            x={mark.labelRect.x + mark.labelRect.width / 2}
-            y={10}
-            textAnchor="middle"
-            pointerEvents="none"
-          >
-            {mark.label}
-          </text>
-        ))}
-      </g>
+          )}
+        </g>
+      ))}
+      <line
+        className="edit-head-line"
+        x1={editHead.x}
+        x2={editHead.x}
+        y1={area.y}
+        y2={area.y + area.height}
+      />
+      {playHeadX !== null && (
+        <line
+          className="play-head-line"
+          x1={playHeadX}
+          x2={playHeadX}
+          y1={area.y}
+          y2={area.y + area.height}
+        />
+      )}
+      <polygon
+        className="edit-head-handle"
+        data-testid="edit-head-handle"
+        points={`${editHead.x - 5},${rows.bars.y} ${editHead.x + 5},${rows.bars.y} ${editHead.x},${rows.bars.y + 6}`}
+      />
     </g>
   );
 });

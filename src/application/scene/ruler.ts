@@ -1,13 +1,16 @@
-import type { Project, Tick } from '../../core/model';
+import type { Project, ScaleDefinition, Tick } from '../../core/model';
 import type { TimelineDefaults } from '../../core/timeline';
-import { longestBarTicks, timeGridLines } from '../../core/timeline';
+import {
+  lastChangePointAtOrBefore,
+  longestBarTicks,
+  timeGridLines,
+} from '../../core/timeline';
 import { tickToX } from '../../core/geometry';
-import type { Rect } from '../../core/geometry';
-import type { EditorSession } from '../editor';
+import type { EditorSession, TimelineLane } from '../editor';
 import type { ViewConfig } from '../config';
-import type { RulerBar, RulerMark, ViewGeometry } from './types';
+import type { RulerBar, RulerLaneScene, ViewGeometry } from './types';
 import { finiteNonNegative } from './geometry';
-import { formatBpm, scaleShortName } from './labels';
+import { formatBpm, scaleName } from './labels';
 
 export function buildRulerBars(
   project: Project,
@@ -42,78 +45,186 @@ export function buildRulerBars(
   );
 }
 
-export function buildRulerMarks(
+export function buildRulerLanes(
   project: Project,
   geometry: ViewGeometry,
-): readonly RulerMark[] {
+  defaults: TimelineDefaults,
+  view: ViewConfig,
+): Readonly<Record<TimelineLane, RulerLaneScene>> {
   const area = geometry.layout.ruler;
-  if (area.width <= 0) return Object.freeze([]);
   const fromTick = Math.max(0, geometry.timeAxis.originTick);
   const toTick = fromTick + area.width / geometry.timeAxis.pixelsPerTick;
-  const marks: Omit<RulerMark, 'labelRect'>[] = [];
-  for (const point of project.tempoMap) {
-    const x = tickToX(geometry.timeAxis, point.at);
-    if (
-      point.at < fromTick ||
-      point.at >= toTick ||
-      x < area.x ||
-      x >= area.x + area.width
-    )
-      continue;
-    const bpm = formatBpm(60_000_000 / point.microsecondsPerQuarter);
-    marks.push(
-      Object.freeze({ tick: point.at, x, kind: 'tempo', label: `♩${bpm}` }),
-    );
-  }
-  for (const point of project.meterMap) {
-    const x = tickToX(geometry.timeAxis, point.at);
-    if (
-      point.at < fromTick ||
-      point.at >= toTick ||
-      x < area.x ||
-      x >= area.x + area.width
-    )
-      continue;
-    marks.push(
-      Object.freeze({
-        tick: point.at,
-        x,
-        kind: 'meter',
-        label: `${point.numerator}/${point.denominator}`,
-      }),
-    );
-  }
-  for (const point of project.scaleMap) {
-    const x = tickToX(geometry.timeAxis, point.at);
-    if (
-      point.at < fromTick ||
-      point.at >= toTick ||
-      x < area.x ||
-      x >= area.x + area.width
-    )
-      continue;
-    marks.push(
-      Object.freeze({
-        tick: point.at,
-        x,
-        kind: 'scale',
-        label: scaleShortName(point.scale),
-      }),
-    );
-  }
-  const markOrder = Object.freeze({ tempo: 0, meter: 1, scale: 2 });
-  marks.sort(
-    (left, right) =>
-      left.tick - right.tick || markOrder[left.kind] - markOrder[right.kind],
+  const labelFontPx = finiteNonNegative(view.rulerLabelFontPx);
+  const labelPaddingPx = finiteNonNegative(view.rulerLabelPaddingPx);
+  const visibleTicks = Object.freeze({ from: fromTick, to: toTick });
+  const tempoPoints = project.tempoMap.map(
+    ({ at, microsecondsPerQuarter }) => ({
+      at,
+      value: { microsecondsPerQuarter },
+    }),
   );
-  return Object.freeze(
-    marks.map((mark) =>
-      Object.freeze({
-        ...mark,
-        labelRect: rulerMarkLabelRect(marks, area, mark),
-      }),
-    ),
+  const meterPoints = project.meterMap.map(
+    ({ at, numerator, denominator }) => ({
+      at,
+      value: { numerator, denominator },
+    }),
   );
+  const scalePoints = project.scaleMap.map(({ at, scale }) => ({
+    at,
+    value: scale,
+  }));
+
+  return Object.freeze({
+    tempo: buildRulerLane({
+      points: tempoPoints,
+      format: tempoLabel,
+      defaultValue: defaults.tempo,
+      lane: 'tempo',
+      geometry,
+      visibleTicks,
+      labelFontPx,
+      labelPaddingPx,
+    }),
+    meter: buildRulerLane({
+      points: meterPoints,
+      format: meterLabel,
+      defaultValue: defaults.meter,
+      lane: 'meter',
+      geometry,
+      visibleTicks,
+      labelFontPx,
+      labelPaddingPx,
+    }),
+    scale: buildRulerLane({
+      points: scalePoints,
+      format: scaleLabel,
+      defaultValue: defaults.scale,
+      lane: 'scale',
+      geometry,
+      visibleTicks,
+      labelFontPx,
+      labelPaddingPx,
+    }),
+  });
+}
+
+type RulerLanePoint<Value> = Readonly<{ at: Tick; value: Value }>;
+
+type RulerLaneInput<Value> = Readonly<{
+  points: readonly RulerLanePoint<Value>[];
+  format: (value: Value) => string;
+  defaultValue: Value;
+  lane: TimelineLane;
+  geometry: ViewGeometry;
+  visibleTicks: Readonly<{ from: number; to: number }>;
+  labelFontPx: number;
+  labelPaddingPx: number;
+}>;
+
+function tempoLabel(value: TimelineDefaults['tempo']): string {
+  return `♩=${formatBpm(60_000_000 / value.microsecondsPerQuarter)}`;
+}
+
+function meterLabel(value: TimelineDefaults['meter']): string {
+  return `${value.numerator}/${value.denominator}`;
+}
+
+function scaleLabel(value: ScaleDefinition): string {
+  return scaleName(value);
+}
+
+function buildRulerLane<Value>(input: RulerLaneInput<Value>): RulerLaneScene {
+  const area = input.geometry.layout.ruler;
+  const row = input.geometry.layout.rulerRows[input.lane];
+  const { from: fromTick, to: toTick } = input.visibleTicks;
+  const previousPoint = lastChangePointAtOrBefore(input.points, fromTick);
+  const visible =
+    area.width <= 0
+      ? []
+      : input.points
+          .filter(({ at }) => {
+            const x = tickToX(input.geometry.timeAxis, at);
+            return (
+              at >= fromTick &&
+              at < toTick &&
+              x >= area.x &&
+              x < area.x + area.width
+            );
+          })
+          .map(({ at, value }) =>
+            Object.freeze({
+              tick: at,
+              x: tickToX(input.geometry.timeAxis, at),
+              label: input.format(value),
+            }),
+          )
+          .sort((left, right) => left.tick - right.tick);
+  const marks = visible.map((mark, index) => {
+    const next = visible[index + 1];
+    const nextX = next?.x ?? area.x + area.width;
+    return Object.freeze({
+      ...mark,
+      labelRect: Object.freeze({
+        x: mark.x,
+        y: row.y,
+        width: Math.max(
+          0,
+          Math.min(
+            estimatedLabelWidth(
+              mark.label,
+              input.labelFontPx,
+              input.labelPaddingPx,
+            ),
+            nextX - mark.x,
+            area.x + area.width - mark.x,
+          ),
+        ),
+        height: row.height,
+      }),
+    });
+  });
+  const carriedValue = previousPoint?.value ?? input.defaultValue;
+  const carriedLabel = input.format(carriedValue);
+  const carried =
+    previousPoint?.at === fromTick
+      ? null
+      : Object.freeze({
+          tick: previousPoint?.at ?? null,
+          label: carriedLabel,
+          labelRect: Object.freeze({
+            x: area.x,
+            y: row.y,
+            width: Math.max(
+              0,
+              Math.min(
+                estimatedLabelWidth(
+                  carriedLabel,
+                  input.labelFontPx,
+                  input.labelPaddingPx,
+                ),
+                (marks[0]?.x ?? area.x + area.width) - area.x,
+                area.width,
+              ),
+            ),
+            height: row.height,
+          }),
+        });
+
+  return Object.freeze({
+    marks: Object.freeze(marks),
+    carried,
+  });
+}
+
+function estimatedLabelWidth(
+  label: string,
+  fontPx: number,
+  paddingPx: number,
+): number {
+  let characterWidth = 0;
+  for (const character of label)
+    characterWidth += character.charCodeAt(0) <= 0x7f ? 0.6 : 1;
+  return characterWidth * fontPx + paddingPx * 2;
 }
 
 export function buildLoop(
@@ -130,30 +241,4 @@ export function buildLoop(
           tickToX(geometry.timeAxis, loop.start),
         enabled,
       });
-}
-
-function rulerMarkLabelRect(
-  marks: readonly Pick<RulerMark, 'tick' | 'x' | 'label'>[],
-  area: Rect,
-  mark: Pick<RulerMark, 'tick' | 'x' | 'label'>,
-): Rect {
-  const sameTick = marks.filter((candidate) => candidate.tick === mark.tick);
-  const widths = sameTick.map((candidate) => candidate.label.length * 7 + 8);
-  const gap = 4;
-  const totalWidth =
-    widths.reduce((sum, width) => sum + width, 0) +
-    gap * Math.max(0, widths.length - 1);
-  const fitsRight = mark.x + gap + totalWidth <= area.x + area.width;
-  const groupStart = fitsRight ? mark.x + gap : mark.x - gap - totalWidth;
-  const index = sameTick.indexOf(mark);
-  const previousWidth = widths
-    .slice(0, index)
-    .reduce((sum, width) => sum + width + gap, 0);
-  const width = widths[index] ?? mark.label.length * 7 + 8;
-  return Object.freeze({
-    x: groupStart + previousWidth,
-    y: area.y + 1,
-    width,
-    height: 11,
-  });
 }

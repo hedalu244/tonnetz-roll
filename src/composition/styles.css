@@ -2184,16 +2184,19 @@ dialog h2 {
 }
 
 .track-panel-header {
+  box-sizing: border-box;
   display: flex;
+  flex: none;
   align-items: center;
   justify-content: flex-end;
-  padding: 2px;
+  padding: 0;
   border-bottom: 1px solid var(--color-grid-line);
 }
 
 .track-panel-header-main {
   display: flex;
   width: 100%;
+  height: 100%;
   min-width: 0;
   align-items: center;
   justify-content: flex-end;
@@ -2224,6 +2227,11 @@ dialog h2 {
   min-height: 26px;
   padding: 2px 4px;
   font-size: 11px;
+}
+
+.track-panel .track-panel-header-main > button:not(.track-panel-minimize) {
+  height: 100%;
+  min-height: 0;
 }
 
 .track-panel .track-panel-minimize {
@@ -2819,16 +2827,54 @@ dialog h2 {
 
 .time-axis-label {
   fill: var(--color-text);
-  font-size: 11px;
   font-variant-numeric: tabular-nums;
   text-anchor: start;
   dominant-baseline: hanging;
 }
 
 .time-axis-mark {
-  fill: var(--color-head);
-  font-size: 9px;
+  fill: var(--color-text);
   font-variant-numeric: tabular-nums;
+}
+
+.time-axis-mark-line {
+  stroke: color-mix(in srgb, var(--color-grid-line) 90%, black);
+  stroke-width: 1;
+}
+
+.time-axis-carried {
+  fill: var(--color-muted-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.time-axis-row-boundary {
+  stroke: var(--color-grid-line);
+  stroke-width: 1;
+}
+
+.edit-head-handle {
+  fill: var(--color-head);
+  pointer-events: none;
+}
+
+.ruler-lane-header {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  overflow: hidden;
+  color: var(--color-muted-text);
+  font-size: 12px;
+  padding-right: 6px;
+  box-sizing: border-box;
+  pointer-events: none;
+}
+
+.ruler-lane-header span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .edit-head-line {

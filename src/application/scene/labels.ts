@@ -102,7 +102,3 @@ function scaleTonic(scale: ScaleDefinition): string {
 export function scaleName(scale: ScaleDefinition): string {
   return `${scaleTonic(scale)}${scale.mode === 'major' ? 'メジャー' : 'マイナー'}`;
 }
-
-export function scaleShortName(scale: ScaleDefinition): string {
-  return `${scaleTonic(scale)}${scale.mode === 'minor' ? 'm' : ''}`;
-}

@@ -5,11 +5,12 @@ import type {
   Hit,
   KeyboardKey,
   PitchRow,
-  RulerMark,
   TonnetzNode,
   VelocityStem,
   ViewGeometry,
 } from './types';
+import { RULER_ROWS } from '../editor';
+import type { TimelineLane } from '../editor';
 import { contains } from './geometry';
 
 function areaRect(geometry: ViewGeometry, area: EditorArea): Rect {
@@ -53,15 +54,44 @@ function hitTestKeyboard(
     : Object.freeze({ kind: 'key', midi: whiteKey.midi });
 }
 
-function hitTestRuler(marks: readonly RulerMark[], point: Point): Hit {
-  const mark = marks
-    .filter(({ labelRect }) => contains(labelRect, point))
+function hitTestRuler(
+  scene: EditorScene['ruler'],
+  geometry: ViewGeometry,
+  point: Point,
+): Hit {
+  const row =
+    RULER_ROWS.find((candidate) =>
+      contains(geometry.layout.rulerRows[candidate], point),
+    ) ?? 'bars';
+  if (row === 'bars')
+    return Object.freeze({ kind: 'timeline', x: point.x, row });
+
+  const lane: TimelineLane = row;
+  const laneScene = scene.lanes[lane];
+  const mark = laneScene.marks
+    .filter(({ labelRect }) =>
+      contains(
+        {
+          ...labelRect,
+          x: labelRect.x - scene.labelPaddingPx,
+          width: labelRect.width + scene.labelPaddingPx,
+        },
+        point,
+      ),
+    )
     .sort(
       (left, right) => Math.abs(point.x - left.x) - Math.abs(point.x - right.x),
     )[0];
-  return mark === undefined
-    ? Object.freeze({ kind: 'timeline', x: point.x })
-    : Object.freeze({ kind: 'timeline-mark', tick: mark.tick });
+  if (mark !== undefined)
+    return Object.freeze({ kind: 'timeline-mark', tick: mark.tick, lane });
+  const carried = laneScene.carried;
+  if (
+    carried !== null &&
+    carried.tick !== null &&
+    contains(carried.labelRect, point)
+  )
+    return Object.freeze({ kind: 'timeline-mark', tick: carried.tick, lane });
+  return Object.freeze({ kind: 'timeline', x: point.x, row });
 }
 
 function hitTestVelocity(
@@ -142,7 +172,7 @@ export function hitTest(
     case 'keyboard':
       return hitTestKeyboard(scene.keyboard.keys, point);
     case 'ruler':
-      return hitTestRuler(scene.ruler.marks, point);
+      return hitTestRuler(scene.ruler, scene.geometry, point);
     case 'velocity':
       return scene.velocity === null
         ? null

@@ -7,6 +7,8 @@ export type {
   NotePreview,
   PitchBand,
   PitchRow,
+  RulerCarried,
+  RulerLaneScene,
   RulerBar,
   RulerMark,
   SceneGlow,
@@ -31,5 +33,5 @@ export type {
 export { buildScene, createSceneBuilder } from './scene';
 export { buildViewGeometry } from './geometry';
 export { editableNoteRects } from './roll';
-export { formatBpm, SCALE_OPTIONS, scaleName, scaleShortName } from './labels';
+export { formatBpm, SCALE_OPTIONS, scaleName } from './labels';
 export { hitTest } from './hit-test';

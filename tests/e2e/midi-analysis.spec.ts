@@ -174,9 +174,11 @@ test('seeks, filters, scrolls, and returns playback to the edit head', async ({
   await page.keyboard.up('Shift');
   await expect.poll(timeBarPositions).not.toEqual(timeBarsBefore);
 
-  const editHeadX = await page.locator('.edit-head-line').getAttribute('x1');
+  const editHeadX = await page
+    .locator('.head-overlay .edit-head-line')
+    .getAttribute('x1');
   await page.getByRole('button', { name: '再生' }).click();
-  const playHead = page.locator('.play-head-line');
+  const playHead = page.locator('.head-overlay .play-head-line');
   await expect(playHead).toHaveCount(1);
   const initialPlayHead = await playHead.getAttribute('x1');
   await expect
@@ -184,9 +186,9 @@ test('seeks, filters, scrolls, and returns playback to the edit head', async ({
     .not.toBe(initialPlayHead);
   await page.getByRole('button', { name: '停止' }).click();
   await expect(playHead).toHaveCount(0);
-  expect(await page.locator('.edit-head-line').getAttribute('x1')).toBe(
-    editHeadX,
-  );
+  expect(
+    await page.locator('.head-overlay .edit-head-line').getAttribute('x1'),
+  ).toBe(editHeadX);
 });
 
 test('keeps the loaded song after malformed input and file-picker cancellation', async ({

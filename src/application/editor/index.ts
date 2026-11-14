@@ -34,6 +34,8 @@ export {
   editorAreaLayout,
   editorMinimumWidth,
   layoutResizeRange,
+  RULER_ROWS,
+  TIMELINE_LANES,
   velocityLaneDisplay,
 } from './layout';
 export {
@@ -52,4 +54,6 @@ export type {
   AreaDisplay,
   EditorAreaLayout,
   LayoutResizeRange,
+  RulerRow,
+  TimelineLane,
 } from './layout';
