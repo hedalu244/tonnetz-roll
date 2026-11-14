@@ -626,32 +626,40 @@ P3Cで追加した公開DTO: `EditorIntent` は `Readonly<{ type: 'preview-layou
 
 P3Dで変えた公開DTO: `EditorIntent` は `set-velocity-lane-minimized`(`value`)、`close-timeline-editor`、`open-file` を受け取る。`open-project`・`open-midi`・`restore-autosave`・`discard-autosave` はなくした。トラック一覧・トネッツ図・鍵盤の最小化は `update-layout` のフラグで変える。`AppSnapshot` は下記の `timelineEditor` を公開し、`gridRounded` と `pendingRecovery` はなくした。起動時に自動保存の記録があれば、最初のsnapshotを返す前に確認なしで復元し、復元したProjectは未保存で保存先を持たない。変化点のダイアログはマウスの割当の操作「テンポ・拍子・調の編集」で開き、Projectの置き換え・`cancel-gesture`・`app-hidden`・`close-timeline-editor` で閉じる。
 
-P3Dのフィードバックで、テンポ・拍子・調の変化点の意図を、編集ヘッドではなくtickで対象を指す2つにした(U185)。ヘッドを使う `set-*-at-head`・`add-*-point-at-head`・`delete-*-at-head` の9つと `open-timeline-editor` はなくし、`AppSnapshot` の `headTempo`・`headMeter`・`headScale` もなくした。
+P3Dのフィードバックで、テンポ・拍子・調の変化点の意図を、編集ヘッドではなくtickで対象を指す3つにし、変化点の選択を足した(U185・U188)。ヘッドを使う `set-*-at-head`・`add-*-point-at-head`・`delete-*-at-head` の9つと `open-timeline-editor` はなくし、`AppSnapshot` の `headTempo`・`headMeter`・`headScale` もなくした。
 
 ```ts
 type TimelinePointValue =
   | Readonly<{ lane: 'tempo'; bpm: number }>
   | Readonly<{ lane: 'meter'; numerator: number; denominator: number }>
   | Readonly<{ lane: 'scale'; scale: ScaleDefinition }>;
+type TimelinePointRef = Readonly<{ lane: TimelineLane; at: Tick }>;
 type TimelineEditorSnapshot = Readonly<{
+  mode: 'edit' | 'add';       // 開いた時点で at に value.lane の種類の変化点があれば edit
   at: Tick;
-  hasPoint: boolean;          // at に value.lane の種類の明示した変化点があるか
-  value: TimelinePointValue;  // at で有効な値(変化点があればその値)
+  value: TimelinePointValue;  // at で有効な値(edit では変化点の値)
 }>;
 // EditorIntent に足す
+| Readonly<{ type: 'add-timeline-point'; at: Tick; value: TimelinePointValue }>
 | Readonly<{ type: 'set-timeline-point'; at: Tick; value: TimelinePointValue }>
 | Readonly<{ type: 'delete-timeline-point'; lane: TimelineLane; at: Tick }>
 // AppSnapshot
 timelineEditor: TimelineEditorSnapshot | null;
+// EditorSession
+timelineSelection: readonly TimelinePointRef[];
 ```
 
-`set-timeline-point` は `at` に同じ種類の変化点があればその値を置き換え、なければ加える。どちらも1回の編集で、既にある変化点と同じ値なら何もしない。加えるときは、その位置で有効な値や既定値と同じ値でも明示した変化点として加える([spec 第5.4節](spec.md#section-5-4))。`delete-timeline-point` は `at` の同じ種類の変化点を消し、なければ何もしない。どちらもジェスチャ中は無視し、`at` をグリッドへ丸めない。値の範囲(テンポのBPM、拍子の分子と分母、標準調号)と `at`(0以上の安全な整数)が不正なら、通知して何もしない。ダイアログはこの2つの意図だけでProjectを変える。ループ範囲のジェスチャ(`LoopRangeStart.fixedTick` を持つ)は、閾値を越えずに終わったら確定を出さず、ループの端で始めたときは反対の端のtickを丸めずに固定する。
+`add-timeline-point` は `at` に同じ種類の変化点がなければ加え(その位置で有効な値や既定値と同じ値でも明示した変化点として加える。[spec 第5.4節](spec.md#section-5-4))、加えた変化点を選んで、開いている追加のダイアログを閉じる。既にあれば何もしない。`set-timeline-point` は `at` の同じ種類の変化点の値を置き換え、なければ、または同じ値なら何もしない。`delete-timeline-point` は `at` の同じ種類の変化点を消し、なければ何もしない。どれも1回の編集で、ジェスチャ中は無視し、`at` をグリッドへ丸めない。値の範囲(テンポのBPM、拍子の分子と分母、標準調号)と `at`(0以上の安全な整数)が不正なら、通知して何もしない。ダイアログはこの3つの意図だけでProjectを変える。`edit` の対象の変化点がなくなれば(Undo等)、runtimeがダイアログを閉じる。
+
+`EditorSession.timelineSelection` はノートの `selection` とどちらか一方だけが空でなく、存在する変化点だけを持つ([design 第8.7節](design.md#section-8-7)の `reconcileSelections`)。Sceneの時間軸の印と左端の値(`carried`)は、選ばれているかを `selected` で持つ。キー割当の「選択を削除」は変化点を選んでいれば選んだ変化点を1回の編集で消し、「キャンセル」は取り消す操作がなければ両方の選択を空にする。
+
+ループ範囲のジェスチャ(`LoopRangeStart.fixedTick` を持つ)は、閾値を越えずに終わったら確定を出さず、ループの端で始めたときは反対の端のtickを丸めずに固定する。
 
 `getSnapshot` は更新がない間は同じ参照を返す。購読解除は以後の通知を止める。`dispose` はタイマー・購読・予約音・試聴をすべて解除し、冪等とする。古い読込結果や再生開始結果で新しい状態を上書きしない。
 
 ランタイムは可変の現在値を所有するが、過去のsnapshotを書き換えない。UIの再マウントやReact Strict Modeで音源・購読が二重起動しないライフサイクルにする。
 
-**契約テスト C12:** subscribe/unsubscribe、snapshot参照の安定、失敗通知、dispose後の無通知・無発音、古い非同期結果の破棄、連続する再生・停止・読込の順序をfake portで検証する。試聴、ジェスチャ中のヘッド、再生中の編集([第3.12節](spec.md#section-3-12)の表の各行)、トラックの切替([第3.9節](spec.md#section-3-9))、クリップボード、キーボードでの編集、未保存の判定を、ランタイムの操作列で確認する。テンポ・拍子・調号について、[第3.14節](spec.md#section-3-14)の変更・削除・追加と、ダイアログの対象(押した変化点、スナップに従って丸めた押した位置)・表示値・変化点の有無の一致、グリッドに乗っていない変化点の変更・削除、表示値を変えない操作の無変更、入力・過去snapshotの不変性とUndo/Redoを保証する。配色の更新・保存・失敗時の継続・連続更新の保存順、配色と調号の更新で再生の予約を作り直さないことも確認する。
+**契約テスト C12:** subscribe/unsubscribe、snapshot参照の安定、失敗通知、dispose後の無通知・無発音、古い非同期結果の破棄、連続する再生・停止・読込の順序をfake portで検証する。試聴、ジェスチャ中のヘッド、再生中の編集([第3.12節](spec.md#section-3-12)の表の各行)、トラックの切替([第3.9節](spec.md#section-3-9))、クリップボード、キーボードでの編集、未保存の判定を、ランタイムの操作列で確認する。テンポ・拍子・調号について、[第3.14節](spec.md#section-3-14)の変更・削除・追加と、ダイアログの対象(押した変化点、スナップに従って丸めた押した位置)・表示値・変化点の有無の一致、グリッドに乗っていない変化点の変更・削除、変化点の選択とノートの選択の排他、選んだ変化点の削除、表示値を変えない操作の無変更、入力・過去snapshotの不変性とUndo/Redoを保証する。配色の更新・保存・失敗時の継続・連続更新の保存順、配色と調号の更新で再生の予約を作り直さないことも確認する。
 
 配色の更新要求とスケールの編集要求は別の意図にする。compositionから `TimelineDefaults` を注入し、照会・Scene・編集・transportへ同じ値を渡す。編集のダイアログの表示値と実際の変化点の有無を区別し、表示・シーク・再生・ダイアログの開閉・無変更の失焦ではProject・履歴・未保存状態を変えない。ダイアログの対象と値は `AppSnapshot.timelineEditor` で公開し、値は対象のtickで照会して小節線へ丸めない。配色の更新は `applyConfigPatch` を通して保存し、Projectと履歴に触れない。P3B・P3Cも同じ設定の検証・保存経路へ接続し、書込失敗時の編集継続、連続更新の保存順、再起動後の復元を検証する。
 
