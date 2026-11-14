@@ -312,7 +312,7 @@ declare function editorAreaLayout(view: ViewConfig, layout: LayoutPreferences, s
 declare function editorMinimumWidth(view: ViewConfig, layout: LayoutPreferences): number;
 ```
 
-P3Cの `editorAreaLayout` はSVGの内側の領域を[design 第8.6節](design.md#section-8-6)の順で配置する。ピアノロールの最小幅を先に確保し、表示中のトネッツ図・鍵盤の順に希望幅(最小幅未満なら最小幅)まで割り当て、残りをピアノロールに渡す。非表示の領域は幅0で、最小幅も数えない。最小幅の合計も置けない寸法では、右から削って負の幅を作らない。`editorMinimumWidth` は表示中の領域の最小幅、ピアノロールの最小幅、スクロールバーの幅の和を返す。Scene・viewport・当たり判定は同じ `layout` から同じ配置を得る。
+P3Cの `editorAreaLayout` はSVGの内側の領域を[design 第8.6節](design.md#section-8-6)の順で配置する。ピアノロールの最小幅を先に確保し、表示中のトネッツ図・鍵盤の順に希望幅(最小幅未満なら最小幅)まで割り当て、残りをピアノロールに渡す。非表示の領域は幅0で、最小幅も数えない。最小幅の合計も置けない寸法では、右から削って負の幅を作らない。`editorMinimumWidth` は表示中の領域の最小幅、ピアノロールの最小幅、スクロールバーの幅の和を返す。縦は、ルーラーとスクロールバーを除いた高さから、表示中のベロシティレーンへ、ピアノロールの最小の高さを先に確保したうえで希望の高さ(最小の高さ未満なら最小の高さ)まで割り当て、残りをピアノロール・トネッツ図・鍵盤の共通の高さにする。最小の高さの合計も置けない寸法では、ベロシティレーンに最小の高さ(それも置けなければ全部)を渡し、ピアノロールの高さを0まで減らして負にしない。非表示のレーンは高さ0である。Scene・viewport・当たり判定は同じ `layout` から同じ配置を得る。
 
 発光は[第3.4節](spec.md#section-3-4)の断面の規則で求める。半発光は発光の段階に含めず、別の層として持ち、複数のプレビューがあれば音高ごとに持つ。表示中のトラックをノート表示と本発光へ一貫して適用し、編集対象トラックは常に表示に含める。編集対象トラックのノートを最前面に描き、発光の採用も同じ順で行う。
 
@@ -330,7 +330,7 @@ Sceneは断面の表示tickと、ノート・ゴースト・背景の各描画�
 
 UIは描画と正規化した操作意図の通知を担当する。音高変換、編集確定、音源の起動、ファイル読込をコンポーネントから直接行わない。音高ラベル・長さ・選択状態を読み上げ可能にし、主要コマンドはボタンとキーボードからも操作できるようにする。
 
-**契約テスト C06:** 開始を含み終端を含まない交差、同音複数ノートの削除後も残る発光、同音全ノードの発光、オクターブサブ発光との区別、3領域のY一致、可視領域境界、ノード外のnull、重複ノートの選択順を検証する。[第3.4節](spec.md#section-3-4)の発光の規則、[第3.8節](spec.md#section-3-8)の図形の比例とラベルの省略、[第3.13節](spec.md#section-3-13)の棒の当たり判定、グリッド線と拍子の変化をまたぐ小節線も確認する。表示対象トラックの切替はProjectを変更しない。UI統合テストでは表示されたIDに対する選択・削除を確認し、SVGの要素構造そのものを契約にしない。空のマップと途中から始まるマップの時間計算と印、スケール変化点の前後と境界での断面、色分割(可視範囲の左端より前から続く音、変化点と一致する端、減光OFF)、色分割したノートの当たり判定、配色が発光の代表ノートと幾何を変えないことも確認する。P3Cでは非表示領域の要素と当たり判定をなくし、残った領域のY一致・横ドラッグの時間換算を保つことを加える。配置は、十分な幅、鍵盤だけを縮める幅、トネッツ図も縮める幅、最小幅の合計に満たない幅、トネッツ図・鍵盤の一方と両方の非表示を、独立に求めた値で確かめる。トネッツ図を隠しても表示変換が残り、鍵盤からの入力の代表選択が変わらないことも確認する。
+**契約テスト C06:** 開始を含み終端を含まない交差、同音複数ノートの削除後も残る発光、同音全ノードの発光、オクターブサブ発光との区別、3領域のY一致、可視領域境界、ノード外のnull、重複ノートの選択順を検証する。[第3.4節](spec.md#section-3-4)の発光の規則、[第3.8節](spec.md#section-3-8)の図形の比例とラベルの省略、[第3.13節](spec.md#section-3-13)の棒の当たり判定、グリッド線と拍子の変化をまたぐ小節線も確認する。表示対象トラックの切替はProjectを変更しない。UI統合テストでは表示されたIDに対する選択・削除を確認し、SVGの要素構造そのものを契約にしない。空のマップと途中から始まるマップの時間計算と印、スケール変化点の前後と境界での断面、色分割(可視範囲の左端より前から続く音、変化点と一致する端、減光OFF)、色分割したノートの当たり判定、配色が発光の代表ノートと幾何を変えないことも確認する。P3Cでは非表示領域の要素と当たり判定をなくし、残った領域のY一致・横ドラッグの時間換算を保つことを加える。配置は、十分な幅、鍵盤だけを縮める幅、トネッツ図も縮める幅、最小幅の合計に満たない幅、トネッツ図・鍵盤の一方と両方の非表示を、独立に求めた値で確かめる。トネッツ図を隠しても表示変換が残り、鍵盤からの入力の代表選択が変わらないことも確認する。縦の配置は、十分な高さ、ピアノロールだけを縮める高さ、ベロシティレーンも縮める高さ、最小の高さの合計に満たない高さ、ルーラーの下に最小の高さも残らない高さ、レーンの非表示、希望の高さが最小未満の場合を、独立に求めた値で確かめる。
 
 <a id="section-7-7"></a>
 ### 7.7 transport / AudioPort: 時間と発音を扱う
@@ -526,7 +526,7 @@ declare function resolveAppearanceProfile(
 ): Result<AppearanceProfile, readonly ConfigIssue[]>;
 ```
 
-AppConfigは版、UserPreferences、AppearancePreferences、キー割当を持ち、P3B追加で `mouse: MousePreferences`、P3Cで `layout: LayoutPreferences`(`trackPanelWidthPx`・`tonnetzWidthPx`・`keyboardWidthPx`・`tonnetzVisible`・`keyboardVisible`)を加える。`ConfigPatch.layout` は `Partial<LayoutPreferences>` で、指定した項目だけを置き換える。起動は不正項目を既定へ補完して通知し、更新はパッチ全体を原子的に検証する。保存失敗でも現在の有効な設定で編集できる。配色はapplication/config、スケールの意味はcore/pitch・timelineに置き、配色の設定からProjectを変えない。
+AppConfigは版、UserPreferences、AppearancePreferences、キー割当を持ち、P3B追加で `mouse: MousePreferences`、P3Cで `layout: LayoutPreferences`(`trackPanelWidthPx`・`tonnetzWidthPx`・`keyboardWidthPx`・`velocityLaneHeightPx`・`tonnetzVisible`・`keyboardVisible`)を加える。`ConfigPatch.layout` は `Partial<LayoutPreferences>` で、指定した項目だけを置き換える。起動は不正項目を既定へ補完して通知し、更新はパッチ全体を原子的に検証する。保存失敗でも現在の有効な設定で編集できる。配色はapplication/config、スケールの意味はcore/pitch・timelineに置き、配色の設定からProjectを変えない。
 
 対象別の設定と計算順は[第8.4節](design.md#section-8-4)。`SurfaceStyleInput` はピッチクラスと所属、NoteStyleInputはそれらに解決済みtrackColor・velocity・selected・previewを加える。GlowStyleInputはピッチクラス・所属・解決済みtrackColor・velocity・level(preview/active/selected)を持つ。velocityは1〜127の入力とし、鍵盤・トネッツ・通常背景には渡さない。NoteStyleはfill/outline/label/opacity、GlowStyleはfill/label/opacity/backgroundOpacity、SurfaceStyleはfill/label/opacity、RowStyleはfill/opacityを持つ。塗りのalphaはfillに含め、opacity DTOへ重ねて計上しない。描画時にfill.alphaと対象opacity、さらにpreview/発光段階opacityを各1回適用する。StyleError.codeはInvalidPitchClass/InvalidColor/InvalidStyleInputを区別する。色計算は純粋でDOM・SVG・CSSに依存しない。D/Fは計算上の中間色で、DOM/SVG層は追加しない。
 
@@ -538,7 +538,7 @@ UX改修でもC10の公開型・検証規則・保存形式は変更しない。
 
 **契約テスト C10:** 対象別の独立性、未参照12色の描画不変、基調色・カスタム単色・none/track/PCの色源、4通りのvelocity checkbox状態、各強度の端点と2段混色・両テーマへの追随、none選択時の音強度とcheckbox保持、対象別の所属変調、alpha混色と透明色の非漏出・透明端点、共通発光の色と面/背景の不透明度、欠損項目の補完、非有限値・不正な形・未知キー・パッチ原子性と兄弟保持、対応しない版の既定値復帰、全体/単体プリセットの範囲、再起動後の復元、深くfreezeした入力の不変を保証する。独立した数学的期待値で検証し、2段の合成済み色を背景フェードへ変換しないことも確認する。既存のキー割当・一般設定の契約を保つ。
 
-P3CのC10では、`layout` の欠損と項目ごとの補完、幅の非有限値・0以下・数以外と表示の真偽値以外を該当項目だけ既定へ戻すこと(診断のpathは `layout.<項目>`)、未知キーの無視と記録、`layout` が物でない場合の全体の既定化、パッチの不正値・未知キーによる全体の拒否、兄弟の項目と他の設定の保持、深い不変性を保証する。
+P3CのC10では、`layout` の欠損と項目ごとの補完(`velocityLaneHeightPx` だけを欠く保存値を含む)、幅と高さの非有限値・0以下・数以外と表示の真偽値以外を該当項目だけ既定へ戻すこと(診断のpathは `layout.<項目>`)、未知キーの無視と記録、`layout` が物でない場合の全体の既定化、パッチの不正値・未知キーによる全体の拒否、兄弟の項目と他の設定の保持、深い不変性を保証する。
 
 P3BのC10では、キーの正規化と不正値、重複の除去、欠損と割当解除の区別、競合パッチの拒否、原子的な割当交換と競合キーだけの解除、コマンド単位/全体の既定値復帰、配色・一般設定の保持を保証する。
 
@@ -631,7 +631,7 @@ UX改修は `update-keymap` と `AppSnapshot.keymap` をそのまま使い、新
 
 **P3B追加のC12:** `AppSnapshot.mouse` と `EditorIntent` の `update-mouse` は現在のAppConfigを唯一の有効値として公開・保存する。同値更新の省略、他設定との交互更新と保存順、保存失敗後の継続、過去snapshotの不変、Project・履歴・音声予約の無変更を保証する。更新をジェスチャ中に受けても進行中のmouseと開始用修飾の消費集合は保持し、次の操作から新しい設定を使う。`GestureInput.options` はruntimeが生の4修飾キーから解決する。
 
-**P3CのC12:** 表示用状態でsnapshotの `layout` とSceneの配置が変わって保存されないこと、確定で1回だけ保存されること、取消・`app-hidden` で保存済みの値へ戻ること、不正なパッチと同値の確定、ジェスチャ中の無視、表示用状態の間の押下でノートもジェスチャも始まらないこと、保存失敗後の継続と再起動後の復元を確認する。どの操作でもProject・履歴・未保存状態・音声予約・追従の一時停止・過去snapshotを変えず、縦倍率・scrollY・時間倍率と、範囲内のscrollTickを保つことも保証する。
+**P3CのC12:** 表示用状態でsnapshotの `layout` とSceneの配置が変わって保存されないこと、確定で1回だけ保存されること、取消・`app-hidden` で保存済みの値へ戻ること、不正なパッチと同値の確定、ジェスチャ中の無視、表示用状態の間の押下でノートもジェスチャも始まらないこと、保存失敗後の継続と再起動後の復元を確認する。どの操作でもProject・履歴・未保存状態・音声予約・追従の一時停止・過去snapshotを変えず、縦倍率・時間倍率と、範囲内のscrollY・scrollTickを保つことも保証する。ベロシティレーンの高さを下げてピアノロールが高くなり、下端までスクロールしていたscrollYが範囲を超える場合は、範囲の端へ詰めることを確かめる。
 
 **ポインタの入力接続:** `pointer-down` は `area / point / pointerId / button / buttons / modifiers`、`pointer-move` と `pointer-up` は `point / pointerId / buttons / modifiers` を受ける。buttonはleft/middle/right、buttonsはDOMのビット集合(left=1、right=2、middle=4)、modifiersは独立した4フラグである。`pointer-wheel` は `area / point / deltaX / deltaY / modifiers` を受け、deltaはUIでCSSpxへ換算する。`pointer-click-count` は `area / point / pointerId / button / detail / modifiers` を受け、click/auxclickのdetailだけを使う。
 
