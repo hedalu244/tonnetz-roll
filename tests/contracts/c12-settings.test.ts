@@ -799,33 +799,33 @@ describe('C12 settings runtime', () => {
 
     dispatchEditorIntent(editor, {
       type: 'set-velocity-lane-visible',
-      value: true,
+      value: false,
     });
     await flush();
     expect(settings.writes).toHaveLength(3);
     expect(settings.writes.at(-1)).toMatchObject({
-      preferences: { velocityLaneVisible: true },
+      preferences: { velocityLaneVisible: false },
     });
 
     const beforeMinimized = editor.getSnapshot().editor.session;
     dispatchEditorIntent(editor, {
       type: 'set-velocity-lane-minimized',
-      value: true,
+      value: false,
     });
     expect(editor.getSnapshot().editor.session.velocityLaneMinimized).toBe(
-      true,
+      false,
     );
     expect(editor.getSnapshot().editor.session).not.toBe(beforeMinimized);
     await flush();
     expect(settings.writes).toHaveLength(4);
     expect(settings.writes.at(-1)).toMatchObject({
-      preferences: { velocityLaneMinimized: true },
+      preferences: { velocityLaneMinimized: false },
     });
 
     const afterMinimized = editor.getSnapshot().editor.session;
     dispatchEditorIntent(editor, {
       type: 'set-velocity-lane-minimized',
-      value: true,
+      value: false,
     });
     expect(editor.getSnapshot().editor.session).toBe(afterMinimized);
     await flush();

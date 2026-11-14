@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { restoreVelocityLane } from './areas';
 import { smfBytes, smfEvent, smfTrack } from '../fixtures/smf';
 import {
   installSavedSettings,
@@ -9,7 +10,6 @@ import {
   createDefaultMousePreferences,
   createDefaultViewConfig,
 } from '../../src/composition/defaults';
-import { toggleViewMenuItem } from './toolbar';
 
 function noteEditMidi(): Uint8Array {
   return smfBytes(
@@ -524,10 +524,12 @@ test('edits notes with shortcuts, copies and duplicates, and confirms source-tra
   await page.getByRole('button', { name: 'Melody', exact: true }).click();
   await harmonyLock.click();
   await page.getByRole('button', { name: 'Harmony を表示' }).click();
+  await page.locator('.track-panel-header .menu > summary').click();
   const pasteToSource = page.getByRole('button', {
     name: 'コピー元のトラックに貼り付け',
   });
   await pasteToSource.click();
+  await page.locator('.track-panel-header .menu > summary').click();
   await expect(pasteToSource).toHaveAttribute('aria-pressed', 'true');
   await page.getByRole('button', { name: '曲の末尾へ' }).click();
 
@@ -564,7 +566,7 @@ test('edits velocity by dragging a stem and with Ctrl+ArrowUp', async ({
     throw new Error('ピアノロールの座標を取得できません。');
   await page.mouse.click(roll.x + 60, row.y + row.height / 2);
 
-  await toggleViewMenuItem(page, 'ベロシティレーン');
+  await restoreVelocityLane(page);
   const lane = await page.getByTestId('velocity-lane-area').boundingBox();
   const stem = page.getByTestId('velocity-stem').first();
   if (lane === null) throw new Error('ベロシティレーンがありません。');
@@ -595,7 +597,7 @@ test('edits velocity for a note outside the visible pitch rows', async ({
   await page.mouse.click(roll.x + 60, row.y + row.height / 2);
   await expect(page.locator('.piano-note')).toHaveCount(1);
 
-  await toggleViewMenuItem(page, 'ベロシティレーン');
+  await restoreVelocityLane(page);
   const stem = page.getByTestId('velocity-stem').first();
   await expect(page.getByTestId('velocity-stem')).toHaveCount(1);
   await expect(stem).toHaveAttribute('data-velocity', '96');
@@ -653,7 +655,7 @@ test('draws a velocity curve across stems and masks it to selected notes', async
     0,
   );
 
-  await toggleViewMenuItem(page, 'ベロシティレーン');
+  await restoreVelocityLane(page);
   const velocityLaneTopMarginPx =
     createDefaultViewConfig().velocityLaneTopMarginPx;
 

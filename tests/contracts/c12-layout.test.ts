@@ -7,6 +7,8 @@ import { resolveConfig } from '../../src/application/config';
 import { hitTest } from '../../src/application/scene';
 import type { EditorController } from '../../src/application/interaction';
 import {
+  createDefaultProject,
+  createDefaultSession,
   createDefaultAppConfig,
   DEFAULT_MIDI_REFERENCE,
 } from '../../src/composition/defaults';
@@ -25,8 +27,14 @@ function runtime(
   config: AppConfig = DEFAULT_APP_CONFIG,
   audio?: AudioPort,
 ): Readonly<{ editor: EditorController; settings: FakeSettings }> {
+  const project = createDefaultProject();
+  const session = {
+    ...createDefaultSession(project),
+    velocityLaneVisible: false,
+    velocityLaneMinimized: false,
+  };
   return {
-    editor: createRuntime({ config }, undefined, {
+    editor: createRuntime({ project, session, config }, undefined, {
       config: settings,
       ...(audio === undefined ? {} : { audio }),
     }),

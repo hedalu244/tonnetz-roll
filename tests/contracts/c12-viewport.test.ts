@@ -349,6 +349,7 @@ describe('C12 viewport', () => {
     const session = {
       ...createDefaultSession(project),
       velocityLaneVisible: true,
+      velocityLaneMinimized: false,
       viewport: {
         ...createDefaultSession(project).viewport,
         scrollY: 128 * 16 - visibleRoll.height,
@@ -538,6 +539,8 @@ describe('C12 viewport', () => {
     const project = createDefaultProject();
     const session = {
       ...createDefaultSession(project),
+      velocityLaneVisible: false,
+      velocityLaneMinimized: false,
       viewport: {
         ...createDefaultSession(project).viewport,
         scrollY: 5_000,

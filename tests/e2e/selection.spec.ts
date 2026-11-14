@@ -209,7 +209,11 @@ test('clears selection on a configured velocity background click but not a curve
     action: { kind: 'clear-selection' },
   };
   await installSavedSettings(page, {
-    preferences: { ...defaults.preferences, velocityLaneVisible: true },
+    preferences: {
+      ...defaults.preferences,
+      velocityLaneVisible: true,
+      velocityLaneMinimized: false,
+    },
     mouse: {
       ...defaults.mouse,
       bindings: [...defaults.mouse.bindings, clearSelectionBinding],

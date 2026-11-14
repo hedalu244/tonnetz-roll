@@ -162,13 +162,14 @@ test('switches track, unlocks notes, toggles visibility, and collapses the list'
   await harmonyVisibility.click();
   await expect(page.locator('.piano-note')).toHaveCount(2);
 
-  await page.getByRole('button', { name: 'トラック一覧を畳む' }).click();
+  await page.getByRole('button', { name: 'トラック一覧を最小化' }).click();
   await expect(page.locator('.track-panel')).toHaveClass(
-    /track-panel--collapsed/,
+    /track-panel--minimized/,
   );
-  await page.getByRole('button', { name: 'トラック一覧を広げる' }).click();
+  await expect(page.locator('.track-row-color')).toHaveCount(0);
+  await page.getByRole('button', { name: 'トラック一覧を元に戻す' }).click();
   await expect(page.locator('.track-panel')).not.toHaveClass(
-    /track-panel--collapsed/,
+    /track-panel--minimized/,
   );
 });
 
@@ -523,7 +524,9 @@ test('edits track color through the shared picker with one undo step', async ({
   });
   await updatedChroma.fill('0.56');
   await updatedChroma.press('Enter');
-  await page.locator('.track-panel-header h2').click();
+  await page
+    .locator('.track-panel-header')
+    .click({ position: { x: 4, y: 12 } });
   await expect(automatic).toBeEnabled();
   const autosavedColor = await row.evaluate((element) =>
     getComputedStyle(element).getPropertyValue('--note-color'),
@@ -680,7 +683,9 @@ test('commits one track color edit when the picker closes', async ({
   });
   await lightnessNumber.focus();
   await lightnessNumber.fill('0.63');
-  await page.locator('.track-panel-header h2').click();
+  await page
+    .locator('.track-panel-header')
+    .click({ position: { x: 4, y: 12 } });
   await expect(
     page.getByRole('button', { name: 'Track 2 を自動色に戻す' }),
   ).toBeEnabled();
@@ -702,7 +707,9 @@ test('commits one track color edit when the picker closes', async ({
       ),
     )
     .not.toBe(before);
-  await page.locator('.track-panel-header h2').click();
+  await page
+    .locator('.track-panel-header')
+    .click({ position: { x: 4, y: 12 } });
   await page.keyboard.up('ArrowRight');
   await expect(
     page.getByRole('dialog', { name: 'Track 2 の色選択' }),
@@ -736,7 +743,9 @@ test('commits one track color edit when the picker closes', async ({
   );
   await page.mouse.move(20, 20);
   await page.mouse.up();
-  await page.locator('.track-panel-header h2').click();
+  await page
+    .locator('.track-panel-header')
+    .click({ position: { x: 4, y: 12 } });
   const automatic = page.getByRole('button', {
     name: 'Track 2 を自動色に戻す',
   });
@@ -795,7 +804,9 @@ test('groups slider and numeric changes into one color history entry', async ({
   await lightness.press('ArrowRight');
   expect(Number(await hue.inputValue())).toBe(hueValue + 1);
   await expect(automatic).toBeDisabled();
-  await page.locator('.track-panel-header h2').click();
+  await page
+    .locator('.track-panel-header')
+    .click({ position: { x: 4, y: 12 } });
   await expect(automatic).toBeEnabled();
 
   await page.getByRole('button', { name: '元に戻す', exact: true }).click();

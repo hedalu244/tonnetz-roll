@@ -138,6 +138,8 @@ describe('C06 scene builder', () => {
     appearance: APPEARANCE,
     session: {
       ...baseSession,
+      velocityLaneVisible: false,
+      velocityLaneMinimized: false,
       trackViews: {
         [secondTrack.id]: {
           visible: true,
@@ -166,6 +168,7 @@ describe('C06 scene builder', () => {
     const secondTrackView = base.session.trackViews[secondTrack.id]!;
     const velocityLaneVisible = withSession(base, {
       velocityLaneVisible: true,
+      velocityLaneMinimized: false,
     });
     const rollArea = buildScene(base).geometry.layout.roll;
     const addedProject = deepFreeze({
@@ -324,7 +327,11 @@ describe('C06 scene builder', () => {
       ...base,
       appearance: DIMMED_APPEARANCE,
       previews: [preview],
-      session: { ...base.session, velocityLaneVisible: true },
+      session: {
+        ...base.session,
+        velocityLaneVisible: true,
+        velocityLaneMinimized: false,
+      },
     });
     const baseline = builder(visibleBase);
     const changedScaleProject = deepFreeze({

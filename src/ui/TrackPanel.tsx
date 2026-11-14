@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import type {
   ButtonHTMLAttributes,
   MouseEvent as ReactMouseEvent,
@@ -15,16 +15,20 @@ import type {
 import type { ColorPickerRanges } from './ColorField.types';
 import { pointerModifiersFromEvent } from './pointerModifiers';
 import { pointerButtonFromDom } from './pointerButtons';
+import { Icon } from './Icon';
+import { Menu, MenuCheckItem, MenuItem } from './Menu';
 import { TrackRow } from './TrackRow';
 import { useElementSize } from './useElementSize';
+import { AREA_LABELS } from './areaLabels';
 
 export type TrackPanelProps = Readonly<{
   rows: readonly TrackRowDto[];
   trackDrag: Readonly<{ trackId: TrackRowDto['id']; toIndex: number }> | null;
   renamingTrackId: TrackRowDto['id'] | null;
+  minimized: boolean;
   width: number;
   minWidth: number;
-  collapsedWidth: number;
+  minimizedWidth: number;
   widthSplitter: (
     panelSize: Readonly<{ width: number; height: number }>,
   ) => ReactNode;
@@ -39,9 +43,10 @@ export function TrackPanel({
   rows,
   trackDrag,
   renamingTrackId,
+  minimized,
   width,
   minWidth,
-  collapsedWidth,
+  minimizedWidth,
   widthSplitter,
   colorPickerRanges,
   pasteToSourceTrack,
@@ -49,7 +54,6 @@ export function TrackPanel({
   onPointerInputUsed,
   onIntent,
 }: TrackPanelProps) {
-  const [collapsed, setCollapsed] = useState(false);
   const { ref: panelRef, size } = useElementSize<HTMLElement>();
   const rowsElement = useRef<HTMLDivElement | null>(null);
   const ownerPointer = useRef<Readonly<{
@@ -85,9 +89,9 @@ export function TrackPanel({
   }, []);
 
   useEffect(() => {
-    if (!collapsed || renamingTrackId === null) return;
+    if (!minimized || renamingTrackId === null) return;
     onIntent({ type: 'cancel-track-rename' });
-  }, [collapsed, onIntent, renamingTrackId]);
+  }, [minimized, onIntent, renamingTrackId]);
 
   function toIndex(event: ReactPointerEvent<HTMLButtonElement>): number {
     const row = event.currentTarget.closest('.track-row');
@@ -253,85 +257,96 @@ export function TrackPanel({
   return (
     <aside
       ref={panelRef}
-      className={`track-panel${collapsed ? ' track-panel--collapsed' : ''}`}
+      className={`track-panel${minimized ? ' track-panel--minimized' : ''}`}
       style={{
-        width: collapsed ? collapsedWidth : width,
-        minWidth: collapsed ? collapsedWidth : minWidth,
+        width: minimized ? minimizedWidth : width,
+        minWidth: minimized ? minimizedWidth : minWidth,
       }}
       aria-label="トラック一覧"
       onWheel={onPointerInputUsed}
     >
-      {!collapsed &&
-        widthSplitter({ width: size.width || width, height: size.height })}
-      <header className="track-panel-header">
-        <div className="track-panel-header-main">
-          {!collapsed && <h2>トラック</h2>}
-          {!collapsed && (
-            <button
-              type="button"
-              aria-label="トラックを追加"
-              onClick={() => onIntent({ type: 'add-track' })}
-            >
-              ＋
-            </button>
-          )}
-          <button
-            type="button"
-            aria-label={
-              collapsed ? 'トラック一覧を広げる' : 'トラック一覧を畳む'
-            }
-            title={collapsed ? 'トラック一覧を広げる' : 'トラック一覧を畳む'}
-            onClick={() => {
-              if (!collapsed && renamingTrackId !== null)
-                onIntent({ type: 'cancel-track-rename' });
-              setCollapsed(!collapsed);
-            }}
+      {minimized ? (
+        <button
+          className="track-panel-minimized-button"
+          type="button"
+          aria-label={`${AREA_LABELS.trackPanel}を元に戻す`}
+          title={`${AREA_LABELS.trackPanel}を元に戻す`}
+          onClick={() =>
+            onIntent({
+              type: 'update-layout',
+              patch: { trackPanelMinimized: false },
+            })
+          }
+        >
+          <Icon name="chevron-right" />
+          <span>{AREA_LABELS.trackPanel}</span>
+        </button>
+      ) : (
+        <>
+          {widthSplitter({ width: size.width || width, height: size.height })}
+          <header className="track-panel-header">
+            <div className="track-panel-header-main">
+              <button
+                type="button"
+                aria-label="トラックを追加"
+                onClick={() => onIntent({ type: 'add-track' })}
+              >
+                ＋
+              </button>
+              <Menu label="⋯" ariaLabel="トラック一覧のメニュー">
+                <MenuItem
+                  label="すべてのトラックを表示"
+                  onSelect={() => onIntent({ type: 'show-all-tracks' })}
+                />
+                <MenuCheckItem
+                  label="コピー元のトラックに貼り付け"
+                  checked={pasteToSourceTrack}
+                  onToggle={() =>
+                    onIntent({
+                      type: 'set-paste-to-source-track',
+                      value: !pasteToSourceTrack,
+                    })
+                  }
+                />
+              </Menu>
+              <button
+                className="track-panel-minimize"
+                type="button"
+                aria-label="トラック一覧を最小化"
+                title="トラック一覧を最小化"
+                onClick={() => {
+                  if (renamingTrackId !== null)
+                    onIntent({ type: 'cancel-track-rename' });
+                  onIntent({
+                    type: 'update-layout',
+                    patch: { trackPanelMinimized: true },
+                  });
+                }}
+              >
+                <Icon name="chevron-left" />
+              </button>
+            </div>
+          </header>
+          <div
+            className="track-panel-rows"
+            aria-label="トラック"
+            ref={rowsElement}
           >
-            {collapsed ? '›' : '‹'}
-          </button>
-        </div>
-        <div className="track-panel-header-actions">
-          {!collapsed && (
-            <button
-              type="button"
-              aria-label="コピー元のトラックに貼り付け"
-              title="コピー元のトラックに貼り付け"
-              aria-pressed={pasteToSourceTrack}
-              onClick={() =>
-                onIntent({
-                  type: 'set-paste-to-source-track',
-                  value: !pasteToSourceTrack,
-                })
-              }
-            >
-              コピー元へ貼付
-            </button>
-          )}
-          <button
-            type="button"
-            aria-label="すべて表示"
-            title="すべて表示"
-            onClick={() => onIntent({ type: 'show-all-tracks' })}
-          >
-            {collapsed ? '全' : 'すべて表示'}
-          </button>
-        </div>
-      </header>
-      <div className="track-panel-rows" aria-label="トラック" ref={rowsElement}>
-        {rows.map((row, index) => (
-          <TrackRow
-            key={row.id}
-            row={row}
-            collapsed={collapsed}
-            dropBefore={trackDrag?.toIndex === index}
-            renaming={renamingTrackId === row.id}
-            pitchedCount={pitchedCount}
-            colorPickerRanges={colorPickerRanges}
-            pointerHandlers={(context) => pointerHandlers(row, context)}
-            onIntent={onIntent}
-          />
-        ))}
-      </div>
+            {rows.map((row, index) => (
+              <TrackRow
+                key={row.id}
+                row={row}
+                dropBefore={trackDrag?.toIndex === index}
+                renaming={renamingTrackId === row.id}
+                pitchedCount={pitchedCount}
+                colorPickerRanges={colorPickerRanges}
+                pointerHandlers={(context) => pointerHandlers(row, context)}
+                onIntent={onIntent}
+              />
+            ))}
+          </div>
+        </>
+      )}
     </aside>
   );
 }

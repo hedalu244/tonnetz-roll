@@ -97,6 +97,8 @@ function runtime(
     createNewProject: createDefaultProject,
     session: {
       ...createDefaultSession(project),
+      velocityLaneVisible: false,
+      velocityLaneMinimized: false,
       snapEnabled: false,
     },
     view: createDefaultViewConfig(),

@@ -133,7 +133,12 @@ function runtime(
     createNewProject: createDefaultProject,
     session: {
       ...session,
+      velocityLaneVisible: false,
       ...overrides.session,
+      velocityLaneMinimized:
+        overrides.session?.velocityLaneVisible === true
+          ? false
+          : (overrides.session?.velocityLaneMinimized ?? false),
       selection,
     },
     view: overrides.view ?? createDefaultViewConfig(),

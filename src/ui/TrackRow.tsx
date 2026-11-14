@@ -32,7 +32,6 @@ type PointerHandlers = Pick<
 
 export function TrackRow({
   row,
-  collapsed,
   dropBefore,
   renaming,
   pitchedCount,
@@ -41,7 +40,6 @@ export function TrackRow({
   onIntent,
 }: Readonly<{
   row: TrackRowDto;
-  collapsed: boolean;
   dropBefore: boolean;
   renaming: boolean;
   pitchedCount: number;
@@ -109,171 +107,164 @@ export function TrackRow({
         aria-pressed={row.editTarget}
         {...pointerHandlers('track-row')}
       />
-      {!collapsed &&
-        (renaming ? (
-          <input
-            className="track-row-name-input"
-            aria-label={`${row.name} の名前`}
-            value={editingName ?? row.name}
-            autoFocus
-            onChange={(event) => setEditingName(event.currentTarget.value)}
-            onBlur={(event) => finishRename(event.currentTarget.value)}
-            onKeyDown={(event) => {
-              if (event.key === 'Enter') event.currentTarget.blur();
-              if (event.key === 'Escape') {
-                event.preventDefault();
-                event.stopPropagation();
-                cancelRename();
-              }
-            }}
-          />
-        ) : (
-          <button
-            className="track-row-name"
-            type="button"
-            aria-pressed={row.editTarget}
-            disabled={row.percussion}
-            {...pointerHandlers('track-row')}
-            title={rowName}
-          >
-            {rowName}
-          </button>
-        ))}
-      {!collapsed && (
-        <div className="track-row-controls">
-          <button
-            type="button"
-            aria-pressed={row.editTarget ? false : row.locked}
-            aria-label={`${row.name} をロック`}
-            title={
-              row.editTarget
-                ? '編集対象は常に編集できます'
-                : `${row.name} をロック`
+      {renaming ? (
+        <input
+          className="track-row-name-input"
+          aria-label={`${row.name} の名前`}
+          value={editingName ?? row.name}
+          autoFocus
+          onChange={(event) => setEditingName(event.currentTarget.value)}
+          onBlur={(event) => finishRename(event.currentTarget.value)}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter') event.currentTarget.blur();
+            if (event.key === 'Escape') {
+              event.preventDefault();
+              event.stopPropagation();
+              cancelRename();
             }
-            disabled={row.percussion || row.editTarget}
-            onClick={() =>
-              onIntent({
-                type: 'set-track-view',
-                trackId: row.id,
-                changes: { locked: !row.locked },
-              })
-            }
-          >
-            {row.editTarget || !row.locked ? '🔓' : '🔒'}
-          </button>
-          <button
-            type="button"
-            aria-pressed={row.editTarget ? true : row.visible}
-            aria-label={`${row.name} を表示`}
-            title={
-              row.editTarget
-                ? '編集対象は常に表示されます'
-                : `${row.name} を表示`
-            }
-            disabled={row.percussion || row.editTarget}
-            {...pointerHandlers('track-visibility')}
-          >
-            {row.editTarget || row.visible ? '◉' : '○'}
-          </button>
-          <button
-            type="button"
-            aria-pressed={row.muted}
-            aria-label={`${row.name} をミュート`}
-            title={`${row.name} をミュート`}
-            disabled={row.percussion}
-            onClick={() =>
-              onIntent({
-                type: 'set-track-view',
-                trackId: row.id,
-                changes: { muted: !row.muted },
-              })
-            }
-          >
-            {row.muted ? '🔇' : '♫'}
-          </button>
-          <button
-            type="button"
-            aria-pressed={row.soloed}
-            aria-label={`${row.name} をソロ`}
-            title={`${row.name} をソロ`}
-            disabled={row.percussion}
-            {...pointerHandlers('track-solo')}
-          >
-            S
-          </button>
-        </div>
+          }}
+        />
+      ) : (
+        <button
+          className="track-row-name"
+          type="button"
+          aria-pressed={row.editTarget}
+          disabled={row.percussion}
+          {...pointerHandlers('track-row')}
+          title={rowName}
+        >
+          {rowName}
+        </button>
       )}
-      {!collapsed && (
-        <div className="track-row-management">
-          <ColorField
-            label={row.name}
-            color={color}
-            alpha
-            compact
-            ranges={colorPickerRanges}
-            onChange={(nextColor) =>
-              setColorDraft({
-                color: nextColor,
-                colorIndex: row.colorIndex,
-                sourceColor: row.color,
-                sourceResolvedColor: row.resolvedColor,
-              })
-            }
-            onCommit={(nextColor) => {
-              if (!sameOklchColor(row.resolvedColor, nextColor))
-                onIntent({
-                  type: 'set-track-color',
-                  trackId: row.id,
-                  color: nextColor,
-                });
-              setColorDraft(null);
-            }}
-          />
-          <button
-            type="button"
-            aria-label={`${row.name} を自動色に戻す`}
-            disabled={row.color === null}
-            onClick={() => {
-              setColorDraft(null);
+      <div className="track-row-controls">
+        <button
+          type="button"
+          aria-pressed={row.editTarget ? false : row.locked}
+          aria-label={`${row.name} をロック`}
+          title={
+            row.editTarget
+              ? '編集対象は常に編集できます'
+              : `${row.name} をロック`
+          }
+          disabled={row.percussion || row.editTarget}
+          onClick={() =>
+            onIntent({
+              type: 'set-track-view',
+              trackId: row.id,
+              changes: { locked: !row.locked },
+            })
+          }
+        >
+          {row.editTarget || !row.locked ? '🔓' : '🔒'}
+        </button>
+        <button
+          type="button"
+          aria-pressed={row.editTarget ? true : row.visible}
+          aria-label={`${row.name} を表示`}
+          title={
+            row.editTarget ? '編集対象は常に表示されます' : `${row.name} を表示`
+          }
+          disabled={row.percussion || row.editTarget}
+          {...pointerHandlers('track-visibility')}
+        >
+          {row.editTarget || row.visible ? '◉' : '○'}
+        </button>
+        <button
+          type="button"
+          aria-pressed={row.muted}
+          aria-label={`${row.name} をミュート`}
+          title={`${row.name} をミュート`}
+          disabled={row.percussion}
+          onClick={() =>
+            onIntent({
+              type: 'set-track-view',
+              trackId: row.id,
+              changes: { muted: !row.muted },
+            })
+          }
+        >
+          {row.muted ? '🔇' : '♫'}
+        </button>
+        <button
+          type="button"
+          aria-pressed={row.soloed}
+          aria-label={`${row.name} をソロ`}
+          title={`${row.name} をソロ`}
+          disabled={row.percussion}
+          {...pointerHandlers('track-solo')}
+        >
+          S
+        </button>
+      </div>
+      <div className="track-row-management">
+        <ColorField
+          label={row.name}
+          color={color}
+          alpha
+          compact
+          ranges={colorPickerRanges}
+          onChange={(nextColor) =>
+            setColorDraft({
+              color: nextColor,
+              colorIndex: row.colorIndex,
+              sourceColor: row.color,
+              sourceResolvedColor: row.resolvedColor,
+            })
+          }
+          onCommit={(nextColor) => {
+            if (!sameOklchColor(row.resolvedColor, nextColor))
               onIntent({
                 type: 'set-track-color',
                 trackId: row.id,
-                color: null,
+                color: nextColor,
               });
-            }}
-          >
-            自動色
-          </button>
-          <select
-            aria-label={`${row.name} のチャンネル`}
-            value={row.midiChannel + 1}
-            disabled={row.percussion}
-            onChange={(event) =>
-              onIntent({
-                type: 'set-track-channel',
-                trackId: row.id,
-                channel: Number(event.currentTarget.value) - 1,
-              })
-            }
-          >
-            {Array.from({ length: 16 }, (_, channel) => channel + 1)
-              .filter((channel) => channel !== 10)
-              .map((channel) => (
-                <option key={channel} value={channel}>
-                  {channel}
-                </option>
-              ))}
-          </select>
-          <button
-            type="button"
-            aria-label={`${row.name} を削除`}
-            disabled={!row.percussion && pitchedCount <= 1}
-            onClick={() => onIntent({ type: 'delete-track', trackId: row.id })}
-          >
-            削除
-          </button>
-        </div>
-      )}
+            setColorDraft(null);
+          }}
+        />
+        <button
+          type="button"
+          aria-label={`${row.name} を自動色に戻す`}
+          disabled={row.color === null}
+          onClick={() => {
+            setColorDraft(null);
+            onIntent({
+              type: 'set-track-color',
+              trackId: row.id,
+              color: null,
+            });
+          }}
+        >
+          自動色
+        </button>
+        <select
+          aria-label={`${row.name} のチャンネル`}
+          value={row.midiChannel + 1}
+          disabled={row.percussion}
+          onChange={(event) =>
+            onIntent({
+              type: 'set-track-channel',
+              trackId: row.id,
+              channel: Number(event.currentTarget.value) - 1,
+            })
+          }
+        >
+          {Array.from({ length: 16 }, (_, channel) => channel + 1)
+            .filter((channel) => channel !== 10)
+            .map((channel) => (
+              <option key={channel} value={channel}>
+                {channel}
+              </option>
+            ))}
+        </select>
+        <button
+          type="button"
+          aria-label={`${row.name} を削除`}
+          disabled={!row.percussion && pitchedCount <= 1}
+          onClick={() => onIntent({ type: 'delete-track', trackId: row.id })}
+        >
+          削除
+        </button>
+      </div>
     </div>
   );
 }

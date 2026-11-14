@@ -455,7 +455,12 @@ test('uses editor focus for assigned Tab and preserves native Tab elsewhere', as
   await expect(snap).toHaveAttribute('aria-pressed', 'true');
 
   const editor = page.getByRole('img', { name: 'Tonnetz Roll エディタ' });
-  await editor.click({ position: { x: 20, y: 20 } });
+  const headerBounds = await page
+    .getByTestId('area-header-tonnetz')
+    .boundingBox();
+  if (headerBounds === null)
+    throw new Error('トネッツ図の見出しがありません。');
+  await editor.click({ position: { x: 20, y: headerBounds.height + 10 } });
   await expect(editor).toBeFocused();
   await page.keyboard.press('Tab');
   await expect(snap).toHaveAttribute('aria-pressed', 'false');

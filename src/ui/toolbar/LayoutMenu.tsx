@@ -5,6 +5,7 @@ import type {
 } from '../../application/config';
 import type { JSX } from 'react';
 import { Menu, MenuCheckItem, MenuItem, MenuSeparator } from '../Menu';
+import { AREA_LABELS } from '../areaLabels';
 
 type LayoutMenuProps = Readonly<{
   snapshot: AppSnapshot;
@@ -32,7 +33,19 @@ export function LayoutMenu({
   return (
     <Menu label="表示">
       <MenuCheckItem
-        label="トネッツ図"
+        label={AREA_LABELS.trackPanel}
+        checked={snapshot.layoutPreferences.trackPanelVisible}
+        onToggle={() =>
+          onIntent({
+            type: 'update-layout',
+            patch: {
+              trackPanelVisible: !snapshot.layoutPreferences.trackPanelVisible,
+            },
+          })
+        }
+      />
+      <MenuCheckItem
+        label={AREA_LABELS.tonnetz}
         checked={snapshot.layoutPreferences.tonnetzVisible}
         onToggle={() =>
           onIntent({
@@ -44,7 +57,7 @@ export function LayoutMenu({
         }
       />
       <MenuCheckItem
-        label="鍵盤"
+        label={AREA_LABELS.keyboard}
         checked={snapshot.layoutPreferences.keyboardVisible}
         onToggle={() =>
           onIntent({
@@ -56,7 +69,7 @@ export function LayoutMenu({
         }
       />
       <MenuCheckItem
-        label="ベロシティレーン"
+        label={AREA_LABELS.velocity}
         checked={snapshot.editor.session.velocityLaneVisible}
         onToggle={() =>
           onIntent({

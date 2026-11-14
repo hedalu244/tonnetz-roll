@@ -3,6 +3,7 @@ import type { Locator, Page } from '@playwright/test';
 import { centerY } from './layout-geometry';
 import { installSavedSettings, readSavedSettings } from './saved-settings';
 import { createDefaultViewConfig } from '../../src/composition/defaults';
+import { restoreVelocityLane } from './areas';
 import { toggleViewMenuItem } from './toolbar';
 
 async function readSettings(page: Page): Promise<string | null> {
@@ -65,7 +66,7 @@ async function dragBy(
 }
 
 async function showVelocityLane(page: Page): Promise<Locator> {
-  await toggleViewMenuItem(page, 'ベロシティレーン');
+  await restoreVelocityLane(page);
   const boundary = splitter(page, 'velocity');
   await expect(boundary).toBeVisible();
   await expect.poll(() => readVelocityLaneVisible(page)).toBe(true);
@@ -333,9 +334,9 @@ test('track panel boundary resizes, disappears when collapsed, and restores its 
     .poll(async () => (await readLayout(page))?.trackPanelWidthPx)
     .toBe(240);
 
-  await page.getByRole('button', { name: 'トラック一覧を畳む' }).click();
+  await page.getByRole('button', { name: 'トラック一覧を最小化' }).click();
   await expect(boundary).toHaveCount(0);
-  await page.getByRole('button', { name: 'トラック一覧を広げる' }).click();
+  await page.getByRole('button', { name: 'トラック一覧を元に戻す' }).click();
   await expect(splitter(page, 'trackPanel')).toHaveAttribute(
     'aria-valuenow',
     '240',
@@ -449,12 +450,13 @@ test('restore sizes resets widths and velocity height without hiding the lane', 
   await expect(page.getByTestId('velocity-lane-area')).toBeVisible();
 });
 
-test('velocity boundary is hidden with the lane and appears with its separator values', async ({
+test('velocity boundary is absent while minimized and appears when restored', async ({
   page,
 }) => {
   await ready(page);
   const boundary = splitter(page, 'velocity');
   await expect(boundary).toHaveCount(0);
+  await expect(page.getByTestId('area-strip-velocity')).toBeVisible();
 
   await showVelocityLane(page);
   await expect(boundary).toHaveAttribute('aria-orientation', 'horizontal');

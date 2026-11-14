@@ -115,6 +115,10 @@ function createRuntime(
       editHead: options.editHead ?? (900 as Tick),
       selection: options.selection ?? [],
       velocityLaneVisible: options.velocityLaneVisible ?? false,
+      velocityLaneMinimized:
+        options.velocityLaneVisible === true
+          ? false
+          : baseSession.velocityLaneMinimized,
       trackViews: {
         [LOCKED_TRACK]: {
           visible: true,

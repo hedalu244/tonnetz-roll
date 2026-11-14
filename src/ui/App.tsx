@@ -26,6 +26,7 @@ import {
   velocityLaneDisplay,
 } from '../application/editor';
 import { EditorView } from './EditorView';
+import { AreaHeaders } from './AreaHeaders';
 import { TrackPanel } from './TrackPanel';
 import { LayoutSplitter } from './LayoutSplitter';
 import type { SplitterLine } from './LayoutSplitter';
@@ -255,28 +256,31 @@ export function App({ controller, settings }: AppProps) {
         onClose={() => setOperationSettingsOpen(false)}
       />
       <div className="editor-workspace">
-        <TrackPanel
-          rows={snapshot.trackRows}
-          trackDrag={snapshot.trackDrag}
-          renamingTrackId={snapshot.renamingTrackId}
-          width={snapshot.layoutPreferences.trackPanelWidthPx}
-          minWidth={settings.viewConfig.trackPanelMinWidthPx}
-          collapsedWidth={settings.viewConfig.trackPanelCollapsedWidthPx}
-          widthSplitter={({ width, height }) =>
-            columns.trackPanel === 'shown'
-              ? splitter('trackPanelWidthPx', width, {
-                  position: width,
-                  start: 0,
-                  length: height,
-                })
-              : null
-          }
-          colorPickerRanges={settings.appearanceUiRanges}
-          pasteToSourceTrack={snapshot.editor.session.pasteToSourceTrack}
-          getPointerKeys={getPointerKeys}
-          onPointerInputUsed={discardDeferredShortcuts}
-          onIntent={onIntent}
-        />
+        {columns.trackPanel !== 'hidden' && (
+          <TrackPanel
+            rows={snapshot.trackRows}
+            trackDrag={snapshot.trackDrag}
+            renamingTrackId={snapshot.renamingTrackId}
+            minimized={columns.trackPanel === 'minimized'}
+            width={snapshot.layoutPreferences.trackPanelWidthPx}
+            minWidth={settings.viewConfig.trackPanelMinWidthPx}
+            minimizedWidth={settings.viewConfig.minimizedAreaSizePx}
+            widthSplitter={({ width, height }) =>
+              columns.trackPanel === 'shown'
+                ? splitter('trackPanelWidthPx', width, {
+                    position: width,
+                    start: 0,
+                    length: height,
+                  })
+                : null
+            }
+            colorPickerRanges={settings.appearanceUiRanges}
+            pasteToSourceTrack={snapshot.editor.session.pasteToSourceTrack}
+            getPointerKeys={getPointerKeys}
+            onPointerInputUsed={discardDeferredShortcuts}
+            onIntent={onIntent}
+          />
+        )}
         <div
           className="editor-frame"
           ref={ref}
@@ -292,6 +296,13 @@ export function App({ controller, settings }: AppProps) {
             onIntent={onIntent}
             selectionCount={snapshot.editor.session.selection.length}
             canPaste={snapshot.canPaste}
+          />
+          <AreaHeaders
+            layout={areas}
+            tonnetz={columns.tonnetz}
+            keyboard={columns.keyboard}
+            velocity={velocityLane}
+            onIntent={onIntent}
           />
           {columns.tonnetz === 'shown' &&
             splitter('tonnetzWidthPx', areas.tonnetz.width, {

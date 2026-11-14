@@ -219,7 +219,6 @@ export type ViewConfig = Readonly<{
   velocityLaneMinHeightPx: number;
   rollMinHeightPx: number;
   layoutKeyboardStepPx: number;
-  trackPanelCollapsedWidthPx: number;
   scrollbarSizePx: number;
   minPitchRowHeightPx: number;
   maxPitchRowHeightPx: number;

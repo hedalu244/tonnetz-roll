@@ -14,13 +14,11 @@ test('three pitch regions share rows and resize without page scrolling', async (
   await expect(
     page.locator('.head-status output[aria-live="polite"]'),
   ).toBeVisible();
-  const trackHeading = await page
-    .locator('.track-panel-header h2')
-    .evaluate((element) => ({
-      height: element.getBoundingClientRect().height,
-      lineHeight: Number.parseFloat(getComputedStyle(element).lineHeight),
-    }));
-  expect(trackHeading.height).toBe(trackHeading.lineHeight);
+  const trackMinimizeButton = page.getByRole('button', {
+    name: 'トラック一覧を最小化',
+  });
+  await expect(trackMinimizeButton).toBeVisible();
+  expect((await trackMinimizeButton.boundingBox())?.height).toBe(20);
 
   for (const midi of [60, 64, 67]) {
     const node = page

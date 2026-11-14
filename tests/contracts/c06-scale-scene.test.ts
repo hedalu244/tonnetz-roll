@@ -131,7 +131,11 @@ function input(
     project,
     timelineDefaults,
     appearance: DEFAULT_APPEARANCE,
-    session: createDefaultSession(project),
+    session: {
+      ...createDefaultSession(project),
+      velocityLaneVisible: false,
+      velocityLaneMinimized: false,
+    },
     previews: [],
     hiddenNoteIds: [],
     velocityPreview: new Map(),
@@ -491,7 +495,11 @@ describe('C06 Scene scale-aware drawing DTOs', () => {
       input(project, {
         appearance: DIMMED_APPEARANCE,
         displayHead: 2000,
-        session: { ...session, velocityLaneVisible: true },
+        session: {
+          ...session,
+          velocityLaneVisible: true,
+          velocityLaneMinimized: false,
+        },
       }),
     );
     const rendered = result.roll.notes[0]!;

@@ -19,7 +19,11 @@ async function installMouse(
 ): Promise<void> {
   const config = createDefaultAppConfig();
   await installSavedSettings(page, {
-    preferences: { ...config.preferences, velocityLaneVisible },
+    preferences: {
+      ...config.preferences,
+      velocityLaneVisible,
+      velocityLaneMinimized: false,
+    },
     mouse: mouse,
   });
 }
@@ -57,7 +61,7 @@ test('edits tempo and meter from the toolbar and undoes the meter change', async
   await expect.poll(barSpacing).toBeLessThan(initialSpacing);
   await expect(numerator).toHaveValue('3');
 
-  await page.getByRole('button', { name: '元に戻す' }).click();
+  await page.getByRole('button', { name: '元に戻す', exact: true }).click();
   await expect.poll(barSpacing).toBe(initialSpacing);
   await expect(numerator).toHaveValue('4');
 });
@@ -68,7 +72,7 @@ test('blurring the unchanged tempo input does not enable Undo', async ({
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.goto('/');
 
-  const undo = page.getByRole('button', { name: '元に戻す' });
+  const undo = page.getByRole('button', { name: '元に戻す', exact: true });
   await expect(undo).toBeDisabled();
   await page.getByRole('spinbutton', { name: 'テンポ' }).press('Tab');
   await expect(undo).toBeDisabled();

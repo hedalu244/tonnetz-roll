@@ -73,7 +73,11 @@ function makeInput(
     project,
     timelineDefaults,
     appearance: APPEARANCE,
-    session: createDefaultSession(project),
+    session: {
+      ...createDefaultSession(project),
+      velocityLaneVisible: false,
+      velocityLaneMinimized: false,
+    },
     previews: [],
     hiddenNoteIds: [],
     velocityPreview: new Map(),
@@ -179,7 +183,7 @@ describe('C06 scene', () => {
         'timeScrollbar',
         'tonnetz',
         'velocity',
-        'velocityHeader',
+        'velocityMinimizeButton',
       ].sort(),
     );
     expect(scene.geometry.layout).toEqual(areas);
@@ -198,6 +202,7 @@ describe('C06 scene', () => {
         session: {
           ...createDefaultSession(project),
           velocityLaneVisible: true,
+          velocityLaneMinimized: false,
         },
       }),
     );
@@ -232,7 +237,11 @@ describe('C06 scene', () => {
     );
     const visibleInput = deepFreeze({
       ...hiddenInput,
-      session: { ...hiddenInput.session, velocityLaneVisible: true },
+      session: {
+        ...hiddenInput.session,
+        velocityLaneVisible: true,
+        velocityLaneMinimized: false,
+      },
     });
     const hiddenScene = buildScene(hiddenInput);
     const visibleScene = buildScene(visibleInput);
@@ -261,6 +270,7 @@ describe('C06 scene', () => {
           session: {
             ...createDefaultSession(project),
             velocityLaneVisible: true,
+            velocityLaneMinimized: false,
           },
           view,
         },
@@ -310,6 +320,7 @@ describe('C06 scene', () => {
         session: {
           ...createDefaultSession(project),
           velocityLaneVisible: true,
+          velocityLaneMinimized: false,
           selection: ['first' as NoteId],
         },
         velocityPreview,
@@ -338,6 +349,7 @@ describe('C06 scene', () => {
           session: {
             ...createDefaultSession(project),
             velocityLaneVisible: true,
+            velocityLaneMinimized: false,
           },
         },
       ),
@@ -386,6 +398,7 @@ describe('C06 scene', () => {
           session: {
             ...createDefaultSession(project),
             velocityLaneVisible: true,
+            velocityLaneMinimized: false,
           },
         },
       ),
@@ -406,6 +419,7 @@ describe('C06 scene', () => {
         session: {
           ...createDefaultSession(project),
           velocityLaneVisible: true,
+          velocityLaneMinimized: false,
           selection: ['first' as NoteId],
         },
       }),
@@ -424,6 +438,7 @@ describe('C06 scene', () => {
         session: {
           ...createDefaultSession(project),
           velocityLaneVisible: true,
+          velocityLaneMinimized: false,
         },
       }),
     );
@@ -459,6 +474,7 @@ describe('C06 scene', () => {
         session: {
           ...createDefaultSession(lockedProject),
           velocityLaneVisible: true,
+          velocityLaneMinimized: false,
           trackViews: {
             [lockedTrack.id]: {
               visible: true,
@@ -488,6 +504,7 @@ describe('C06 scene', () => {
           session: {
             ...scrolledSession,
             velocityLaneVisible: true,
+            velocityLaneMinimized: false,
             viewport: { ...scrolledSession.viewport, scrollTick: 240 as Tick },
           },
         },
@@ -509,6 +526,7 @@ describe('C06 scene', () => {
     const visibleSession = {
       ...createDefaultSession(project),
       velocityLaneVisible: true,
+      velocityLaneMinimized: false,
     };
     const visibleScene = sceneWith(
       makeInput({ ...project, notes: [note] }, { session: visibleSession }),

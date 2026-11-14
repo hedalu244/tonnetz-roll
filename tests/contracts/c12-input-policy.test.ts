@@ -776,7 +776,7 @@ describe('C12 input policy and memory', () => {
     const original = noteAt(initial, 'velocity-note', 0, 240, 96);
     const editor = createRuntime({
       project: { ...initial, notes: [original] },
-      session: { velocityLaneVisible: true },
+      session: { velocityLaneVisible: true, velocityLaneMinimized: false },
     });
     const stem = editor
       .getSnapshot()

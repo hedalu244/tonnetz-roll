@@ -20,7 +20,10 @@ import {
 import type { AudioSeconds, Result, Tick } from '../../src/core/model';
 import { makeAudioSeconds, ok } from '../../src/core/model';
 import { representativeProjection, tickToX } from '../../src/core/geometry';
-import { editorAreaLayout } from '../../src/application/editor';
+import {
+  editorAreaLayout,
+  velocityLaneDisplay,
+} from '../../src/application/editor';
 import type { EditorController } from '../../src/application/interaction';
 import {
   dispatchEditorIntent,
@@ -276,7 +279,7 @@ describe('C12 MIDI load runtime', () => {
       createDefaultViewConfig(),
       DEFAULT_APP_CONFIG.layout,
       SIZE,
-      'hidden',
+      velocityLaneDisplay(after.editor.session),
     ).roll.height;
     expect(after.editor.session.viewport.scrollY).toBe(
       (127 - (60 + 64) / 2) *

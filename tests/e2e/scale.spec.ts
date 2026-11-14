@@ -19,7 +19,7 @@ test('edits the key signature from the toolbar and supports undo and redo', asyn
     'G',
   );
 
-  await page.getByRole('button', { name: '元に戻す' }).click();
+  await page.getByRole('button', { name: '元に戻す', exact: true }).click();
   await expect(keyboardKey(page, 65)).toHaveAttribute('data-in-scale', 'true');
   await expect(keyboardKey(page, 66)).toHaveAttribute('data-in-scale', 'false');
   await expect(page.locator('[data-kind="scale"]')).toHaveCount(0);
@@ -115,7 +115,7 @@ test('deletes a tick-zero key point and undo restores it', async ({ page }) => {
   ).toHaveText('Cメジャー');
   await expect(deletePoint).toBeDisabled();
 
-  await page.getByRole('button', { name: '元に戻す' }).click();
+  await page.getByRole('button', { name: '元に戻す', exact: true }).click();
   await expect(page.locator('[data-kind="scale"][data-tick="0"]')).toHaveText(
     'G',
   );
@@ -136,7 +136,9 @@ test('adds a key point at the head and edits that event without moving it', asyn
   await expect(
     page.getByRole('button', { name: '調の変化点を追加' }),
   ).toBeDisabled();
-  await expect(page.getByRole('button', { name: '元に戻す' })).toBeEnabled();
+  await expect(
+    page.getByRole('button', { name: '元に戻す', exact: true }),
+  ).toBeEnabled();
   await expect.poll(() => page.title()).toContain('*');
 
   await page.getByRole('button', { name: '曲の先頭へ' }).click();
@@ -172,7 +174,7 @@ test('blurring an unchanged meter value does not create an edit', async ({
 }) => {
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.goto('/');
-  const undo = page.getByRole('button', { name: '元に戻す' });
+  const undo = page.getByRole('button', { name: '元に戻す', exact: true });
   const numerator = page.getByRole('spinbutton', { name: '拍子の分子' });
   await numerator.fill('4');
   await numerator.press('Tab');

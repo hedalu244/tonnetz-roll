@@ -14,6 +14,10 @@ export type IconName =
   | 'magnet'
   | 'zoom-in'
   | 'zoom-out'
+  | 'chevron-left'
+  | 'chevron-right'
+  | 'chevron-up'
+  | 'chevron-down'
   | 'check';
 
 export function Icon({ name }: Readonly<{ name: IconName }>): JSX.Element {
@@ -126,6 +130,18 @@ export function Icon({ name }: Readonly<{ name: IconName }>): JSX.Element {
           <path d="m10 10 4 4M4.5 6.5h4" />
         </>
       );
+      break;
+    case 'chevron-left':
+      drawing = <path d="m10 3-5 5 5 5" />;
+      break;
+    case 'chevron-right':
+      drawing = <path d="m6 3 5 5-5 5" />;
+      break;
+    case 'chevron-up':
+      drawing = <path d="m3 10 5-5 5 5" />;
+      break;
+    case 'chevron-down':
+      drawing = <path d="m3 6 5 5 5-5" />;
       break;
     case 'check':
       drawing = <path d="m3 8.5 3.5 3.5L13 4" />;

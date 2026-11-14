@@ -16,7 +16,6 @@ import {
   createDefaultSession,
   createDefaultViewConfig,
   createDefaultSpace,
-  DEFAULT_TRACK_PANEL_COLLAPSED_WIDTH_PX,
   DEFAULT_PITCH_CLASS_COLORS,
   DEFAULT_PITCH_CLASS_PRESET_PARAMS,
 } from '../../src/composition/defaults';
@@ -48,9 +47,8 @@ describe('composition defaults', () => {
     );
   });
 
-  test('sets the default collapsed track panel width', () => {
-    expect(DEFAULT_TRACK_PANEL_COLLAPSED_WIDTH_PX).toBe(44);
-    expect(createDefaultViewConfig().trackPanelCollapsedWidthPx).toBe(44);
+  test('uses the shared minimized area width', () => {
+    expect(createDefaultViewConfig().minimizedAreaSizePx).toBe(24);
   });
 
   test('sets the default layout splitter hit size and velocity lane margin', () => {
@@ -115,8 +113,8 @@ describe('composition defaults', () => {
     expect(session.followPlayback).toBe(true);
     expect(DEFAULT_PASTE_TO_SOURCE_TRACK).toBe(false);
     expect(session.pasteToSourceTrack).toBe(false);
-    expect(session.velocityLaneVisible).toBe(false);
-    expect(session.velocityLaneMinimized).toBe(false);
+    expect(session.velocityLaneVisible).toBe(true);
+    expect(session.velocityLaneMinimized).toBe(true);
     expect(session.grid).toEqual({
       noteQuarters: 0.25,
       kind: 'straight',

@@ -54,10 +54,13 @@ test('input clusters stay together when the input group wraps', async ({
         const children = [...cluster.children].filter(
           (child) => child.getClientRects().length > 0,
         );
-        const childY = children.map((child) => child.getBoundingClientRect().y);
+        const childCenterY = children.map((child) => {
+          const rect = child.getBoundingClientRect();
+          return rect.y + rect.height / 2;
+        });
         return {
           clusterY: cluster.getBoundingClientRect().y,
-          childY,
+          childCenterY,
         };
       }),
     );
@@ -65,8 +68,10 @@ test('input clusters stay together when the input group wraps', async ({
   expect(
     new Set(clusterRows.map(({ clusterY }) => clusterY)).size,
   ).toBeGreaterThan(1);
-  for (const { childY } of clusterRows) {
-    expect(Math.max(...childY) - Math.min(...childY)).toBeLessThanOrEqual(1);
+  for (const { childCenterY } of clusterRows) {
+    expect(
+      Math.max(...childCenterY) - Math.min(...childCenterY),
+    ).toBeLessThanOrEqual(1);
   }
 });
 

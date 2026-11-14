@@ -1,7 +1,8 @@
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { colorHueDifference } from './color-hue';
-import { openAppearanceDialog, toggleViewMenuItem } from './toolbar';
+import { restoreVelocityLane } from './areas';
+import { openAppearanceDialog } from './toolbar';
 import { smfBytes, smfEvent, smfTrack } from '../fixtures/smf';
 
 function reviewMidi(): Uint8Array {
@@ -385,7 +386,7 @@ test('note opacity applies once to ordinary notes, previews, and velocity stems'
     throw new Error('ノート入力の位置を取得できません。');
   await page.mouse.click(roll.x + 60, row.y + row.height / 2);
   await expect(page.locator('.piano-note')).toHaveCount(1);
-  await toggleViewMenuItem(page, 'ベロシティレーン');
+  await restoreVelocityLane(page);
   const dialog = await openAppearance(page);
   const notes = target(dialog, 'ノート');
   await notes.getByText('ノートの詳細設定', { exact: true }).click();

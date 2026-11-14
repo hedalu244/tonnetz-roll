@@ -413,7 +413,9 @@ test('plays notes with a moving playhead, stops by Space, and stops at the natur
   const playButton = page.getByRole('button', { name: '再生' });
   await playButton.click();
   await expect(page.getByRole('button', { name: '停止' })).toBeVisible();
-  await expect(page.getByRole('button', { name: '元に戻す' })).toBeEnabled();
+  await expect(
+    page.getByRole('button', { name: '元に戻す', exact: true }),
+  ).toBeEnabled();
   const playHead = page.locator('.play-head-line');
   await expect(playHead).toHaveCount(1);
   const initialPlayHeadX = await playHead.getAttribute('x1');

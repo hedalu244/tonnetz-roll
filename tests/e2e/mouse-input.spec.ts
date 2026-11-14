@@ -85,6 +85,7 @@ async function installMousePreferences(
     preferences: {
       ...createDefaultAppConfig().preferences,
       velocityLaneVisible: showVelocityLane,
+      velocityLaneMinimized: false,
     },
     mouse: {
       ...mouse,

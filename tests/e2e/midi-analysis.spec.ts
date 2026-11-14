@@ -155,7 +155,8 @@ test('seeks, filters, scrolls, and returns playback to the edit head', async ({
       '[data-testid="keyboard-area"] [data-band-midi="64"][data-glow="active"]',
     ),
   ).toHaveCount(0);
-  await page.getByRole('button', { name: 'すべて表示' }).click();
+  await page.locator('.track-panel-header .menu > summary').click();
+  await page.getByRole('button', { name: 'すべてのトラックを表示' }).click();
   await expect(page.locator('.piano-note')).toHaveCount(2);
 
   const pitchSelectors = [

@@ -16,7 +16,7 @@ export type EditorAreaLayout = Readonly<{
     keyboard: Rect;
     velocity: Rect;
   }>;
-  velocityHeader: Rect;
+  velocityMinimizeButton: Rect;
 }>;
 
 export type AreaDisplay = 'shown' | 'minimized' | 'hidden';
@@ -229,18 +229,21 @@ export function editorAreaLayout(
         displaySize(displays.keyboard, 0, pitchHeight),
       ),
       velocity: rect(
-        0,
+        rollX,
         velocityY,
-        displaySize(velocityLane, 0, contentWidth),
-        displaySize(velocityLane, 0, velocityHeight),
+        displaySize(velocityLane, 0, rollWidth),
+        displaySize(velocityLane, 0, minimizedWidth),
       ),
     }),
-    velocityHeader: rect(
-      0,
-      velocityY,
-      displaySize(velocityLane, rollX),
-      displaySize(velocityLane, velocityHeight),
-    ),
+    velocityMinimizeButton:
+      velocityLane === 'shown'
+        ? rect(
+            rollX + rollWidth - minimizedWidth,
+            velocityY,
+            minimizedWidth,
+            Math.min(minimizedWidth, velocityHeight),
+          )
+        : rect(rollX, velocityY, 0, 0),
   });
 }
 

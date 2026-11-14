@@ -148,7 +148,7 @@ describe('C06 editor area layout', () => {
         areas.minimizedStrips.tonnetz,
         areas.minimizedStrips.keyboard,
         areas.minimizedStrips.velocity,
-        areas.velocityHeader,
+        areas.velocityMinimizeButton,
       ]) {
         expect(area.width).toBeGreaterThanOrEqual(0);
         expect(area.height).toBeGreaterThanOrEqual(0);
@@ -209,13 +209,13 @@ describe('C06 editor area layout', () => {
       expect(areas.timeScrollbar.height).toBe(10);
       if (velocityLane === 'hidden') {
         expect(areas.minimizedStrips.velocity).toEqual({
-          x: 0,
+          x: areas.roll.x,
           y: areas.velocity.y,
           width: 0,
           height: 0,
         });
-        expect(areas.velocityHeader).toEqual({
-          x: 0,
+        expect(areas.velocityMinimizeButton).toEqual({
+          x: areas.roll.x,
           y: areas.velocity.y,
           width: 0,
           height: 0,
@@ -234,7 +234,7 @@ describe('C06 editor area layout', () => {
         areas.minimizedStrips.tonnetz,
         areas.minimizedStrips.keyboard,
         areas.minimizedStrips.velocity,
-        areas.velocityHeader,
+        areas.velocityMinimizeButton,
       ]) {
         expect(area.width).toBeGreaterThanOrEqual(0);
         expect(area.height).toBeGreaterThanOrEqual(0);
@@ -400,8 +400,8 @@ describe('C06 editor area layout', () => {
   );
 
   test.each([
-    ['minimized', 400, 350, 0, 370, 20, 990, 390],
-    ['minimized in a low window', 60, 10, 0, 30, 20, 990, 50],
+    ['minimized', 400, 350, 0, 370, 20, 390],
+    ['minimized in a low window', 60, 10, 0, 30, 20, 50],
   ] as const)(
     'places the minimized velocity lane for %s',
     (
@@ -411,7 +411,6 @@ describe('C06 editor area layout', () => {
       velocityHeight,
       stripY,
       stripHeight,
-      stripWidth,
       scrollbarY,
     ) => {
       const areas = editorAreaLayout(
@@ -423,13 +422,13 @@ describe('C06 editor area layout', () => {
       expect(areas.roll.height).toBe(rollHeight);
       expect(areas.velocity.height).toBe(velocityHeight);
       expect(areas.minimizedStrips.velocity).toEqual({
-        x: 0,
+        x: areas.roll.x,
         y: stripY,
-        width: stripWidth,
+        width: areas.roll.width,
         height: stripHeight,
       });
-      expect(areas.velocityHeader).toEqual({
-        x: 0,
+      expect(areas.velocityMinimizeButton).toEqual({
+        x: areas.roll.x,
         y: stripY,
         width: 0,
         height: 0,
@@ -438,7 +437,7 @@ describe('C06 editor area layout', () => {
     },
   );
 
-  test('places the shown velocity header beside the lane', () => {
+  test('places the shown velocity minimize button at the right edge of the roll', () => {
     const areas = editorAreaLayout(
       VERTICAL_VIEW,
       LAYOUT,
@@ -448,18 +447,39 @@ describe('C06 editor area layout', () => {
     expect(areas.roll.height).toBe(250);
     expect(areas.velocity.height).toBe(120);
     expect(areas.minimizedStrips.velocity).toEqual({
-      x: 0,
+      x: areas.roll.x,
       y: areas.velocity.y,
       width: 0,
       height: 0,
     });
-    expect(areas.velocityHeader).toEqual({
-      x: 0,
+    expect(areas.velocityMinimizeButton).toEqual({
+      x: areas.roll.x + areas.roll.width - 20,
       y: 270,
-      width: areas.roll.x,
-      height: 120,
+      width: 20,
+      height: 20,
     });
     expect(areas.timeScrollbar.y).toBe(390);
+  });
+
+  test('places the minimized velocity strip over the roll width', () => {
+    const areas = editorAreaLayout(
+      VERTICAL_VIEW,
+      LAYOUT,
+      deepFreeze({ width: 1000, height: 400 }),
+      'minimized',
+    );
+    expect(areas.minimizedStrips.velocity).toEqual({
+      x: areas.roll.x,
+      y: 370,
+      width: areas.roll.width,
+      height: VERTICAL_VIEW.minimizedAreaSizePx,
+    });
+    expect(areas.velocityMinimizeButton).toEqual({
+      x: areas.roll.x,
+      y: 370,
+      width: 0,
+      height: 0,
+    });
   });
 
   test('keeps Tonnetz transform and representative projection when hidden', () => {

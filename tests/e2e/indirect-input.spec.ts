@@ -336,7 +336,9 @@ test('Escape cancels a preview without creating undo history', async ({
 
   await expect(page.locator('.piano-preview')).toHaveCount(0);
   await expect(page.locator('.piano-note[data-note-id]')).toHaveCount(0);
-  await expect(page.getByRole('button', { name: '元に戻す' })).toBeDisabled();
+  await expect(
+    page.getByRole('button', { name: '元に戻す', exact: true }),
+  ).toBeDisabled();
   await page.mouse.up();
 });
 
@@ -353,7 +355,9 @@ test('leftward drag at edit head zero does not create a note', async ({
   await page.mouse.up();
 
   await expect(page.locator('.piano-note[data-note-id]')).toHaveCount(0);
-  await expect(page.getByRole('button', { name: '元に戻す' })).toBeDisabled();
+  await expect(
+    page.getByRole('button', { name: '元に戻す', exact: true }),
+  ).toBeDisabled();
 });
 
 test('the end-position setting moves the head and undo restores it', async ({
@@ -538,7 +542,7 @@ test('roll input, selection, deletion, undo and redo work from buttons and keys'
   await page.keyboard.press('Delete');
   await expect(note).toHaveCount(0);
 
-  await page.getByRole('button', { name: '元に戻す' }).click();
+  await page.getByRole('button', { name: '元に戻す', exact: true }).click();
   await expect(page.locator('.piano-note[data-midi="48"]')).toHaveCount(1);
   await page.getByRole('button', { name: 'やり直す' }).click();
   await expect(page.locator('.piano-note[data-midi="48"]')).toHaveCount(0);
@@ -559,7 +563,9 @@ test('repeating the same input creates no duplicate history entry', async ({
   await expect(page.locator('.piano-note[data-midi="60"]')).toHaveCount(1);
   await page.keyboard.press('Control+z');
   await expect(page.locator('.piano-note[data-note-id]')).toHaveCount(0);
-  await expect(page.getByRole('button', { name: '元に戻す' })).toBeDisabled();
+  await expect(
+    page.getByRole('button', { name: '元に戻す', exact: true }),
+  ).toBeDisabled();
 });
 
 test('window blur cancels an active drag', async ({ page }) => {
@@ -574,6 +580,8 @@ test('window blur cancels an active drag', async ({ page }) => {
 
   await expect(page.locator('.piano-preview')).toHaveCount(0);
   await expect(page.locator('.piano-note[data-note-id]')).toHaveCount(0);
-  await expect(page.getByRole('button', { name: '元に戻す' })).toBeDisabled();
+  await expect(
+    page.getByRole('button', { name: '元に戻す', exact: true }),
+  ).toBeDisabled();
   await page.mouse.up();
 });

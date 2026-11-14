@@ -99,8 +99,8 @@ const DEFAULT_FOLLOW_PLAYBACK = true satisfies boolean;
 const DEFAULT_LOOP_ENABLED = false satisfies boolean;
 const DEFAULT_METRONOME_ENABLED = false satisfies boolean;
 export const DEFAULT_PASTE_TO_SOURCE_TRACK = false satisfies boolean;
-const DEFAULT_VELOCITY_LANE_VISIBLE = false satisfies boolean;
-const DEFAULT_VELOCITY_LANE_MINIMIZED = false satisfies boolean;
+const DEFAULT_VELOCITY_LANE_VISIBLE = true satisfies boolean;
+const DEFAULT_VELOCITY_LANE_MINIMIZED = true satisfies boolean;
 const DEFAULT_VELOCITY_LANE_HEIGHT_PX = 96 satisfies number;
 const DEFAULT_VELOCITY_KEY_STEP = 10 satisfies number;
 const DEFAULT_DRAG_THRESHOLD_PX = 4 satisfies number;
@@ -152,7 +152,6 @@ const DEFAULT_ROLL_MIN_WIDTH_PX = 160 satisfies number;
 const DEFAULT_VELOCITY_LANE_MIN_HEIGHT_PX = 48 satisfies number;
 const DEFAULT_ROLL_MIN_HEIGHT_PX = 96 satisfies number;
 const DEFAULT_LAYOUT_KEYBOARD_STEP_PX = 16 satisfies number;
-export const DEFAULT_TRACK_PANEL_COLLAPSED_WIDTH_PX = 44 satisfies number;
 const DEFAULT_SCROLLBAR_SIZE_PX = 12 satisfies number;
 const DEFAULT_MIN_GRID_LINE_SPACING_PX = 10 satisfies number;
 const DEFAULT_MIN_BAR_LABEL_SPACING_PX = 40 satisfies number;
@@ -1134,7 +1133,6 @@ export function createDefaultViewConfig(): ViewConfig {
     velocityLaneMinHeightPx: DEFAULT_VELOCITY_LANE_MIN_HEIGHT_PX,
     rollMinHeightPx: DEFAULT_ROLL_MIN_HEIGHT_PX,
     layoutKeyboardStepPx: DEFAULT_LAYOUT_KEYBOARD_STEP_PX,
-    trackPanelCollapsedWidthPx: DEFAULT_TRACK_PANEL_COLLAPSED_WIDTH_PX,
     scrollbarSizePx: DEFAULT_SCROLLBAR_SIZE_PX,
     minPitchRowHeightPx: MIN_PITCH_ROW_HEIGHT_PX,
     maxPitchRowHeightPx: MAX_PITCH_ROW_HEIGHT_PX,

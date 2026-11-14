@@ -12,7 +12,7 @@ function applyRawPatch(patch: unknown) {
 }
 
 describe('C10 layout configuration', () => {
-  test('uses shown, non-minimized defaults for the new areas', () => {
+  test('uses shown defaults and minimizes the velocity lane', () => {
     expect(DEFAULTS.layout).toMatchObject({
       trackPanelVisible: true,
       trackPanelMinimized: false,
@@ -22,8 +22,8 @@ describe('C10 layout configuration', () => {
       keyboardMinimized: false,
     });
     expect(DEFAULTS.preferences).toMatchObject({
-      velocityLaneVisible: false,
-      velocityLaneMinimized: false,
+      velocityLaneVisible: true,
+      velocityLaneMinimized: true,
     });
   });
 
