@@ -80,13 +80,13 @@ describe('C06 editor area layout', () => {
       const layout: LayoutPreferences = deepFreeze({ ...LAYOUT, ...overrides });
       const input = deepFreeze({
         view: VIEW,
-        layout,
+        layoutPreferences: layout,
         size: { width, height: SIZE.height },
       });
       const original = structuredClone(input);
       const areas = editorAreaLayout(
         input.view,
-        input.layout,
+        input.layoutPreferences,
         input.size,
         true,
       );
@@ -131,13 +131,13 @@ describe('C06 editor area layout', () => {
       });
       const input = deepFreeze({
         view: VERTICAL_VIEW,
-        layout,
+        layoutPreferences: layout,
         size: { width: 1000, height },
       });
       const original = structuredClone(input);
       const areas = editorAreaLayout(
         input.view,
-        input.layout,
+        input.layoutPreferences,
         input.size,
         velocityLaneVisible,
       );
@@ -196,13 +196,16 @@ describe('C06 editor area layout', () => {
       noteEditing: config.mouse.editing,
       midiReference: DEFAULT_MIDI_REFERENCE,
       size: SIZE,
-      layout: config.layout,
+      layoutPreferences: config.layout,
     });
     const visible = buildScene(input);
     const hidden = buildScene(
       deepFreeze({
         ...input,
-        layout: { ...input.layout, tonnetzVisible: false },
+        layoutPreferences: {
+          ...input.layoutPreferences,
+          tonnetzVisible: false,
+        },
       }),
     );
 

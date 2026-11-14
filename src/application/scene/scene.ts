@@ -127,7 +127,7 @@ export function createSceneBuilder(): (input: SceneInput) => EditorScene {
       view: ViewConfig,
       noteEditing: SceneNoteEditing,
       size: SceneInput['size'],
-      layout: SceneInput['layout'],
+      layoutPreferences: SceneInput['layoutPreferences'],
       midiReference: SceneInput['midiReference'],
     ) =>
       makeViewGeometry(
@@ -137,7 +137,7 @@ export function createSceneBuilder(): (input: SceneInput) => EditorScene {
         view,
         noteEditing,
         size,
-        layout,
+        layoutPreferences,
         midiReference,
       ),
   );
@@ -345,7 +345,7 @@ export function createSceneBuilder(): (input: SceneInput) => EditorScene {
       input.view,
       input.noteEditing,
       input.size,
-      input.layout,
+      input.layoutPreferences,
       input.midiReference,
     );
     const eligibleNotes = eligibleNotesFor(
@@ -543,7 +543,7 @@ export function createSceneBuilder(): (input: SceneInput) => EditorScene {
     );
     const areaLayout = editorAreaLayout(
       input.view,
-      input.layout,
+      input.layoutPreferences,
       input.size,
       session.velocityLaneVisible,
     );
@@ -552,7 +552,7 @@ export function createSceneBuilder(): (input: SceneInput) => EditorScene {
       timelineDefaults: input.timelineDefaults,
       editHead: session.editHead,
       view: input.view,
-      layout: input.layout,
+      layoutPreferences: input.layoutPreferences,
       size: input.size,
       velocityLaneVisible: session.velocityLaneVisible,
     } as const;

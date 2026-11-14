@@ -34,11 +34,13 @@ export function LayoutMenu({
       <div className="toolbar-menu-items">
         <button
           type="button"
-          aria-pressed={snapshot.layout.tonnetzVisible}
+          aria-pressed={snapshot.layoutPreferences.tonnetzVisible}
           onClick={() =>
             onIntent({
               type: 'update-layout',
-              patch: { tonnetzVisible: !snapshot.layout.tonnetzVisible },
+              patch: {
+                tonnetzVisible: !snapshot.layoutPreferences.tonnetzVisible,
+              },
             })
           }
         >
@@ -46,11 +48,13 @@ export function LayoutMenu({
         </button>
         <button
           type="button"
-          aria-pressed={snapshot.layout.keyboardVisible}
+          aria-pressed={snapshot.layoutPreferences.keyboardVisible}
           onClick={() =>
             onIntent({
               type: 'update-layout',
-              patch: { keyboardVisible: !snapshot.layout.keyboardVisible },
+              patch: {
+                keyboardVisible: !snapshot.layoutPreferences.keyboardVisible,
+              },
             })
           }
         >

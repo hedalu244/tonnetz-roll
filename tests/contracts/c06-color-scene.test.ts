@@ -33,7 +33,7 @@ describe('C06 appearance-driven scene values', () => {
       noteEditing: config.mouse.editing,
       midiReference: DEFAULT_MIDI_REFERENCE,
       size: { width: 1000, height: 600 },
-      layout: config.layout,
+      layoutPreferences: config.layout,
     } as const;
     const first = builder(deepFreeze(baseInput));
     const palette = config.appearance.pitchClassColors.map((color) => ({
@@ -87,7 +87,7 @@ describe('C06 appearance-driven scene values', () => {
       noteEditing: config.mouse.editing,
       midiReference: DEFAULT_MIDI_REFERENCE,
       size: { width: 1000, height: 600 },
-      layout: config.layout,
+      layoutPreferences: config.layout,
     } as const;
     const builder = createSceneBuilder();
     const first = builder(deepFreeze(baseInput));

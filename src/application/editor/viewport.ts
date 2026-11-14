@@ -17,7 +17,7 @@ export type ViewportContext = Readonly<{
   timelineDefaults: TimelineDefaults;
   editHead: Tick;
   view: ViewConfig;
-  layout: LayoutPreferences;
+  layoutPreferences: LayoutPreferences;
   size: SceneSize;
   velocityLaneVisible: boolean;
 }>;
@@ -92,7 +92,7 @@ function makeMetrics(
 
   const layout = editorAreaLayout(
     view,
-    context.layout,
+    context.layoutPreferences,
     size,
     context.velocityLaneVisible,
   );

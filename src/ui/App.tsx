@@ -91,7 +91,7 @@ export function App({ controller, settings }: AppProps) {
   );
   const frameMinimumWidth = editorMinimumWidth(
     settings.viewConfig,
-    snapshot.layout,
+    snapshot.layoutPreferences,
   );
 
   useLayoutEffect(() => {
@@ -217,7 +217,7 @@ export function App({ controller, settings }: AppProps) {
           rows={snapshot.trackRows}
           trackDrag={snapshot.trackDrag}
           renamingTrackId={snapshot.renamingTrackId}
-          width={snapshot.layout.trackPanelWidthPx}
+          width={snapshot.layoutPreferences.trackPanelWidthPx}
           minWidth={settings.viewConfig.trackPanelMinWidthPx}
           collapsedWidth={settings.viewConfig.trackPanelCollapsedWidthPx}
           growLimitPx={growLimitPx}
@@ -245,7 +245,7 @@ export function App({ controller, settings }: AppProps) {
             selectionCount={snapshot.editor.session.selection.length}
             canPaste={snapshot.canPaste}
           />
-          {snapshot.layout.tonnetzVisible && (
+          {snapshot.layoutPreferences.tonnetzVisible && (
             <LayoutSplitter
               area="tonnetz"
               placement={{
@@ -261,7 +261,7 @@ export function App({ controller, settings }: AppProps) {
               onIntent={onIntent}
             />
           )}
-          {snapshot.layout.keyboardVisible && (
+          {snapshot.layoutPreferences.keyboardVisible && (
             <LayoutSplitter
               area="keyboard"
               placement={{

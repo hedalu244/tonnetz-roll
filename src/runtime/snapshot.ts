@@ -40,7 +40,7 @@ import { gestureOverlapPreviews } from './note-overlap';
 export type RuntimeChangeCheckpoint = Readonly<{
   editor: EditorState;
   appearance: AppSnapshot['appearance'];
-  layout: AppSnapshot['layout'];
+  layoutPreferences: AppSnapshot['layoutPreferences'];
   keymap: AppSnapshot['keymap'];
   mouse: AppSnapshot['mouse'];
   contextMenu: AppSnapshot['contextMenu'];
@@ -113,13 +113,14 @@ export function createSnapshotBuilder(dependencies: SnapshotDependencies) {
       ...(movingHead === null ? {} : { editHead: movingHead }),
       ...(selection === null ? {} : { selection }),
     };
+    const layoutPreferences = dependencies.settings.layoutPreferences;
     const geometry = buildViewGeometry(
       state.editor.project,
       session,
       initial.view,
       dependencies.settings.mouse.editing,
       state.size,
-      context.layout(),
+      layoutPreferences,
       initial.midiReference,
     );
     const stepPreviews = dependencies.stepInput.previews(
@@ -149,7 +150,7 @@ export function createSnapshotBuilder(dependencies: SnapshotDependencies) {
       noteEditing: dependencies.settings.mouse.editing,
       midiReference: initial.midiReference,
       size: state.size,
-      layout: context.layout(),
+      layoutPreferences,
     });
   }
 
@@ -185,7 +186,7 @@ export function createSnapshotBuilder(dependencies: SnapshotDependencies) {
       appearance: dependencies.settings.appearance,
       keymap: dependencies.settings.keymap,
       mouse: dependencies.settings.mouse,
-      layout: context.layout(),
+      layoutPreferences: dependencies.settings.layoutPreferences,
       contextMenu: state.contextMenu,
       trackRows: trackRows(
         state.editor.project,
@@ -246,7 +247,7 @@ export function createSnapshotBuilder(dependencies: SnapshotDependencies) {
     return Object.freeze({
       editor: state.editor,
       appearance: dependencies.settings.appearance,
-      layout: dependencies.settings.layout,
+      layoutPreferences: dependencies.settings.layoutPreferences,
       keymap: dependencies.settings.keymap,
       mouse: dependencies.settings.mouse,
       contextMenu: state.contextMenu,
@@ -277,7 +278,7 @@ export function createSnapshotBuilder(dependencies: SnapshotDependencies) {
     if (
       previous.editor === state.editor &&
       previous.appearance === dependencies.settings.appearance &&
-      previous.layout === dependencies.settings.layout &&
+      previous.layoutPreferences === dependencies.settings.layoutPreferences &&
       previous.keymap === dependencies.settings.keymap &&
       previous.mouse === dependencies.settings.mouse &&
       previous.contextMenu === state.contextMenu &&

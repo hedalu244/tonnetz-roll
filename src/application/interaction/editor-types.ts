@@ -218,7 +218,7 @@ export type AppSnapshot = Readonly<{
   appearance: ResolvedAppearance;
   keymap: Keymap;
   mouse: MousePreferences;
-  layout: LayoutPreferences;
+  layoutPreferences: LayoutPreferences;
   contextMenu: Readonly<{
     point: Point;
     targetId: import('../../core/model').NoteId | null;

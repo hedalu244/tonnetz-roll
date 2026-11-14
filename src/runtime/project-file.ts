@@ -130,7 +130,7 @@ export function createProjectFile(
       timelineDefaults: context.initial.timelineDefaults,
       editHead,
       view: context.initial.view,
-      layout: context.layout(),
+      layoutPreferences: context.layoutPreferences(),
       size: context.state.size,
       velocityLaneVisible: session.velocityLaneVisible,
     });

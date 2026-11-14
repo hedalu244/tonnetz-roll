@@ -63,7 +63,7 @@ export type SceneInput = Readonly<{
   noteEditing: SceneNoteEditing;
   midiReference: MidiPitchReference;
   size: SceneSize;
-  layout: LayoutPreferences;
+  layoutPreferences: LayoutPreferences;
 }>;
 
 export type ViewGeometry = Readonly<{

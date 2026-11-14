@@ -27,6 +27,16 @@ export function createSettings(context: EditorRuntimeContext) {
   let writeFailedNotified = false;
   let writeQueue = Promise.resolve();
 
+  function currentLayoutPreferences(): LayoutPreferences {
+    return layoutPreview ?? config.layout;
+  }
+
+  function layoutChangedBy(update: () => void): boolean {
+    const before = currentLayoutPreferences();
+    update();
+    return !sameConfigValue(before, currentLayoutPreferences());
+  }
+
   function sameKeymap(left: Keymap, right: Keymap): boolean {
     const commands = Object.keys(left) as (keyof Keymap)[];
     return commands.every((command) => {
@@ -155,37 +165,29 @@ export function createSettings(context: EditorRuntimeContext) {
     if (context.isGestureActive()) return false;
     const updatedConfig = applyConfigPatch(config, { layout: patch });
     if (!updatedConfig.ok) return false;
-    const currentLayout = layoutPreview ?? config.layout;
-    if (sameConfigValue(currentLayout, updatedConfig.value.layout))
-      return false;
-    layoutPreview = updatedConfig.value.layout;
-    return true;
+    return layoutChangedBy(() => {
+      layoutPreview = updatedConfig.value.layout;
+    });
   }
 
   function updateLayout(patch: Partial<LayoutPreferences>): boolean {
     if (context.isGestureActive()) return false;
-    const currentLayout = layoutPreview ?? config.layout;
     const updatedConfig = applyConfigPatch(config, { layout: patch });
-    if (!updatedConfig.ok) {
-      context.addNotice('領域の大きさと表示の設定が無効です。');
+    return layoutChangedBy(() => {
+      if (!updatedConfig.ok) {
+        context.addNotice('領域の大きさと表示の設定が無効です。');
+      } else if (updatedConfig.value.layout !== config.layout) {
+        config = retainKeymapReference(updatedConfig.value);
+        persistConfig(config);
+      }
       layoutPreview = null;
-      return !sameConfigValue(currentLayout, config.layout);
-    }
-    layoutPreview = null;
-    const layoutChanged = !sameConfigValue(
-      currentLayout,
-      updatedConfig.value.layout,
-    );
-    if (updatedConfig.value.layout === config.layout) return layoutChanged;
-    config = retainKeymapReference(updatedConfig.value);
-    persistConfig(config);
-    return layoutChanged;
+    });
   }
 
   function cancelLayoutPreview(): boolean {
-    const currentLayout = layoutPreview ?? config.layout;
-    layoutPreview = null;
-    return !sameConfigValue(currentLayout, config.layout);
+    return layoutChangedBy(() => {
+      layoutPreview = null;
+    });
   }
 
   function handleIntent(intent: EditorIntent): boolean {
@@ -259,8 +261,8 @@ export function createSettings(context: EditorRuntimeContext) {
     get mouse() {
       return config.mouse;
     },
-    get layout() {
-      return layoutPreview ?? config.layout;
+    get layoutPreferences() {
+      return currentLayoutPreferences();
     },
     isLayoutPreviewing: () => layoutPreview !== null,
     previewLayout,

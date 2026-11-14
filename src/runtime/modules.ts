@@ -95,7 +95,7 @@ export function createEditorRuntimeModules(
     initial,
     ports,
     state,
-    layout: () => settings.layout,
+    layoutPreferences: () => settings.layoutPreferences,
     addNotice: notices.addNotice,
     publishSnapshot,
     updateSession,

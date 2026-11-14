@@ -392,7 +392,7 @@ describe('C12 auto-scroll', () => {
       noteEditing: DEFAULT_APP_CONFIG.mouse.editing,
       midiReference: DEFAULT_MIDI_REFERENCE,
       size: SIZE,
-      layout: DEFAULT_APP_CONFIG.layout,
+      layoutPreferences: DEFAULT_APP_CONFIG.layout,
     }).find(({ id }) => id === 'auto-note-0');
     if (candidate === undefined)
       throw new Error('auto-scroll note candidate is missing');

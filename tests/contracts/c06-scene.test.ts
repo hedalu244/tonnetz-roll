@@ -84,7 +84,7 @@ function makeInput(
     noteEditing: createDefaultAppConfig().mouse.editing,
     midiReference: DEFAULT_MIDI_REFERENCE,
     size: SIZE,
-    layout: createDefaultAppConfig().layout,
+    layoutPreferences: createDefaultAppConfig().layout,
     ...overrides,
   };
 }
@@ -163,7 +163,7 @@ describe('C06 scene', () => {
     const scene = buildScene(input);
     const areas = editorAreaLayout(
       input.view,
-      input.layout,
+      input.layoutPreferences,
       input.size,
       input.session.velocityLaneVisible,
     );
@@ -514,7 +514,7 @@ describe('C06 scene', () => {
       input.view,
       input.noteEditing,
       input.size,
-      input.layout,
+      input.layoutPreferences,
       input.midiReference,
     ).layout.roll;
     const marquee = {
@@ -912,7 +912,7 @@ describe('C06 scene', () => {
       input.view,
       input.noteEditing,
       input.size,
-      input.layout,
+      input.layoutPreferences,
       input.midiReference,
     );
     const scene = buildScene(input);
@@ -1429,7 +1429,7 @@ describe('C06 scene', () => {
       input.view,
       input.noteEditing,
       input.size,
-      input.layout,
+      input.layoutPreferences,
       input.midiReference,
     );
     const scene = buildScene(input);

@@ -22,7 +22,7 @@ describe('C12 viewport properties', () => {
       timelineDefaults,
       editHead: 0 as Tick,
       view,
-      layout: createDefaultAppConfig().layout,
+      layoutPreferences: createDefaultAppConfig().layout,
       size,
       velocityLaneVisible: false,
     });

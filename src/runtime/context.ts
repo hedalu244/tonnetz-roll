@@ -10,7 +10,7 @@ export type EditorRuntimeContext = {
   readonly initial: EditorInitialState;
   readonly ports: EditorPorts;
   readonly state: EditorRuntimeState;
-  layout(): LayoutPreferences;
+  layoutPreferences(): LayoutPreferences;
   addNotice(message: string, severity?: Notice['severity']): void;
   publishSnapshot(): void;
   updateSession(changes: Partial<EditorSession>): void;

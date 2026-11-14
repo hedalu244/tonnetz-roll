@@ -101,7 +101,7 @@ describe('C12 layout runtime', () => {
     });
 
     const preview = editor.getSnapshot();
-    expect(preview.layout.tonnetzWidthPx).toBe(500);
+    expect(preview.layoutPreferences.tonnetzWidthPx).toBe(500);
     expect(preview.scene.geometry.layout.keyboard.x).toBe(500);
     expect(preview.editor).toBe(initial.editor);
     expect(preview.dirty).toBe(initial.dirty);
@@ -118,7 +118,7 @@ describe('C12 layout runtime', () => {
     expect(settings.writes[0]).toMatchObject({
       layout: { tonnetzWidthPx: 500 },
     });
-    expect(confirmed.layout.tonnetzWidthPx).toBe(500);
+    expect(confirmed.layoutPreferences.tonnetzWidthPx).toBe(500);
     expect(confirmed.scene.geometry.layout.keyboard.x).toBe(500);
     expect(confirmed.editor).toBe(initial.editor);
     expect(confirmed.dirty).toBe(initial.dirty);
@@ -134,7 +134,9 @@ describe('C12 layout runtime', () => {
       patch: { tonnetzWidthPx: 500 },
     });
     dispatch(editor, { type: 'cancel-layout-preview' });
-    expect(editor.getSnapshot().layout).toBe(initial.layout);
+    expect(editor.getSnapshot().layoutPreferences).toBe(
+      initial.layoutPreferences,
+    );
     expect(editor.getSnapshot().scene.geometry.layout.keyboard.x).toBe(440);
 
     dispatch(editor, {
@@ -143,7 +145,9 @@ describe('C12 layout runtime', () => {
     });
     dispatch(editor, { type: 'app-hidden' });
     await flush();
-    expect(editor.getSnapshot().layout).toBe(initial.layout);
+    expect(editor.getSnapshot().layoutPreferences).toBe(
+      initial.layoutPreferences,
+    );
     expect(editor.getSnapshot().scene.geometry.layout.keyboard.x).toBe(440);
     expect(settings.writes).toHaveLength(0);
     editor.dispose();
@@ -179,7 +183,9 @@ describe('C12 layout runtime', () => {
       patch: { tonnetzWidthPx: 0 },
     });
     await flush();
-    expect(editor.getSnapshot().layout).toBe(initial.layout);
+    expect(editor.getSnapshot().layoutPreferences).toBe(
+      initial.layoutPreferences,
+    );
     expect(editor.getSnapshot().scene.geometry.layout.keyboard.x).toBe(440);
     expect(editor.getSnapshot().notices).toHaveLength(1);
     expect(editor.getSnapshot().notices[0]?.message).toBe(
@@ -208,7 +214,9 @@ describe('C12 layout runtime', () => {
       patch: { tonnetzWidthPx: 440 },
     });
     await flush();
-    expect(editor.getSnapshot().layout).toBe(initial.layout);
+    expect(editor.getSnapshot().layoutPreferences).toBe(
+      initial.layoutPreferences,
+    );
     expect(editor.getSnapshot().scene.geometry.layout.keyboard.x).toBe(440);
     expect(settings.writes).toHaveLength(0);
     editor.dispose();
@@ -239,7 +247,7 @@ describe('C12 layout runtime', () => {
       type: 'update-layout',
       patch: { tonnetzWidthPx: 500 },
     });
-    expect(editor.getSnapshot().layout.tonnetzWidthPx).toBe(440);
+    expect(editor.getSnapshot().layoutPreferences.tonnetzWidthPx).toBe(440);
     expect(editor.getSnapshot().gestureActive).toBe(true);
     expect(settings.writes).toHaveLength(0);
     dispatch(editor, { type: 'cancel-gesture', reason: 'escape' });
@@ -421,7 +429,7 @@ describe('C12 layout runtime', () => {
       patch: { velocityLaneHeightPx: 200 },
     });
     const hidden = editor.getSnapshot();
-    expect(hidden.layout.velocityLaneHeightPx).toBe(200);
+    expect(hidden.layoutPreferences.velocityLaneHeightPx).toBe(200);
     expect(hidden.scene.geometry.layout.velocity.height).toBe(0);
     expect(hidden.scene.geometry.layout.roll.height).toBe(initialRollHeight);
 
@@ -514,14 +522,14 @@ describe('C12 layout runtime', () => {
       patch: { tonnetzWidthPx: 500 },
     });
     await flush();
-    expect(editor.getSnapshot().layout.tonnetzWidthPx).toBe(500);
+    expect(editor.getSnapshot().layoutPreferences.tonnetzWidthPx).toBe(500);
     expect(editor.getSnapshot().notices).toHaveLength(1);
     dispatch(editor, {
       type: 'update-layout',
       patch: { keyboardWidthPx: 104 },
     });
     await flush();
-    expect(editor.getSnapshot().layout).toMatchObject({
+    expect(editor.getSnapshot().layoutPreferences).toMatchObject({
       tonnetzWidthPx: 500,
       keyboardWidthPx: 104,
     });
@@ -542,11 +550,11 @@ describe('C12 layout runtime', () => {
     const resolved = resolveConfig(createDefaultAppConfig(), savedConfig);
     expect(resolved.diagnostics).toHaveLength(0);
     const restored = runtime(new FakeSettings(), resolved.config).editor;
-    expect(restored.getSnapshot().layout.tonnetzWidthPx).toBe(500);
+    expect(restored.getSnapshot().layoutPreferences.tonnetzWidthPx).toBe(500);
     expect(restored.getSnapshot().scene.geometry.layout.keyboard.x).toBe(500);
-    expect(oldSnapshot.layout.tonnetzWidthPx).toBe(440);
+    expect(oldSnapshot.layoutPreferences.tonnetzWidthPx).toBe(440);
     expect(oldSnapshot.scene.geometry.layout.keyboard.x).toBe(440);
-    expect(editor.getSnapshot().layout.tonnetzWidthPx).toBe(500);
+    expect(editor.getSnapshot().layoutPreferences.tonnetzWidthPx).toBe(500);
     restored.dispose();
     editor.dispose();
   });

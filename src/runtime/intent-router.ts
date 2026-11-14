@@ -38,6 +38,10 @@ type IntentRouterDependencies = Readonly<{
 }>;
 
 export function createIntentRouter(dependencies: IntentRouterDependencies) {
+  function clampIfLayoutChanged(changed: boolean): void {
+    if (changed) dependencies.viewport.clampToArea();
+  }
+
   function handleShortcut(
     intent: Extract<EditorIntent, { type: 'shortcut' }>,
   ): void {
@@ -97,16 +101,13 @@ export function createIntentRouter(dependencies: IntentRouterDependencies) {
 
     switch (intent.type) {
       case 'preview-layout':
-        if (dependencies.settings.previewLayout(intent.patch))
-          dependencies.viewport.clampToArea();
+        clampIfLayoutChanged(dependencies.settings.previewLayout(intent.patch));
         return;
       case 'update-layout':
-        if (dependencies.settings.updateLayout(intent.patch))
-          dependencies.viewport.clampToArea();
+        clampIfLayoutChanged(dependencies.settings.updateLayout(intent.patch));
         return;
       case 'cancel-layout-preview':
-        if (dependencies.settings.cancelLayoutPreview())
-          dependencies.viewport.clampToArea();
+        clampIfLayoutChanged(dependencies.settings.cancelLayoutPreview());
         return;
       case 'update-appearance':
       case 'update-keymap':
@@ -156,8 +157,7 @@ export function createIntentRouter(dependencies: IntentRouterDependencies) {
       case 'app-hidden':
         dependencies.pointer.handleIntent(intent);
         dependencies.trackPointer.clear();
-        if (dependencies.settings.cancelLayoutPreview())
-          dependencies.viewport.clampToArea();
+        clampIfLayoutChanged(dependencies.settings.cancelLayoutPreview());
         dependencies.context.state.contextMenu = null;
         dependencies.stepInput.clearStepInput();
         dependencies.audition.stopAudition();

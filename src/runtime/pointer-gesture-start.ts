@@ -389,7 +389,7 @@ export function createPointerGestureStart(
       velocityValueArea(
         editorAreaLayout(
           context.initial.view,
-          context.layout(),
+          context.layoutPreferences(),
           context.state.size,
           true,
         ).velocity,
@@ -568,7 +568,7 @@ export function createPointerGestureStart(
           noteEditing: mousePreferences.editing,
           midiReference: context.initial.midiReference,
           size: context.state.size,
-          layout: context.layout(),
+          layoutPreferences: context.layoutPreferences(),
         }),
         bounds,
         dragThresholdPx: context.initial.interaction.dragThresholdPx,
