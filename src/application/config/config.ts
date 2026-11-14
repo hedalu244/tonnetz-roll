@@ -59,6 +59,7 @@ export const POINTER_CONTEXTS = [
   'velocity-background',
   'time-axis',
   'time-marker',
+  'loop-edge',
   'keyboard',
   'tonnetz-node',
   'track-row',
@@ -209,6 +210,7 @@ export type ViewConfig = Readonly<{
   velocityTipHandlePx: number;
   velocityLaneTopMarginPx: number;
   layoutSplitterHitPx: number;
+  loopEdgeHitPx: number;
   rulerBarRowHeightPx: number;
   rulerLaneHeightPx: number;
   rulerLabelFontPx: number;

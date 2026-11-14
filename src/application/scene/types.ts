@@ -81,6 +81,7 @@ export type ViewGeometry = Readonly<{
   noteEdgeHandlePx: number;
   resizeLeftEnabled: boolean;
   velocityTipHandlePx: number;
+  loopEdgeHitPx: number;
   velocityValueArea: Rect;
 }>;
 
@@ -267,7 +268,13 @@ export type EditorScene = Readonly<{
   ruler: Readonly<{
     bars: readonly RulerBar[];
     lanes: Readonly<Record<TimelineLane, RulerLaneScene>>;
-    loop: Readonly<{ x: number; width: number; enabled: boolean }> | null;
+    loop: Readonly<{
+      x: number;
+      width: number;
+      startTick: Tick;
+      endTick: Tick;
+      enabled: boolean;
+    }> | null;
     labelFontPx: number;
     labelPaddingPx: number;
   }>;
@@ -293,6 +300,7 @@ export type Hit =
   | Readonly<{ kind: 'roll-background'; midi: MidiNote; x: number }>
   | Readonly<{ kind: 'timeline'; x: number; row: RulerRow }>
   | Readonly<{ kind: 'timeline-mark'; tick: Tick; lane: TimelineLane }>
+  | Readonly<{ kind: 'loop-edge'; edge: 'start' | 'end'; tick: Tick }>
   | Readonly<{ kind: 'velocity-stem'; id: NoteId }>;
 
 export type { Project, Tick, TickDuration, NoteId };

@@ -288,6 +288,8 @@ describe('C12 runtime', () => {
     expect(editor.getSnapshot().scene.ruler.loop).toEqual({
       x: start.x,
       width: end.x - start.x,
+      startTick: 240,
+      endTick: 960,
       enabled: true,
     });
     dispatch(editor, { type: 'pointer-up', pointerId: 41, point: end });
@@ -596,6 +598,8 @@ describe('C12 runtime', () => {
     expect(preview.scene.ruler.loop).toEqual({
       x: start.x,
       width: end.x - start.x,
+      startTick: 240,
+      endTick: 960,
       enabled: true,
     });
 

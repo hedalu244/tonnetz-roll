@@ -10,6 +10,100 @@ import { createRuntime, dispatch, noteFor } from '../fixtures/c12-runtime';
 import { mapGestureScope, mapPointerContext } from '../fixtures/mouse-bindings';
 
 describe('C12 runtime', () => {
+  test('resizes a loop from its endpoint, seeks to its exact tick, and clears it', () => {
+    const project = createDefaultProject();
+    const baseSession = createDefaultSession(project);
+    const editor = createRuntime({
+      project,
+      session: {
+        ...baseSession,
+        loop: { start: 970 as Tick, end: 2880 as Tick },
+        loopEnabled: true,
+        viewport: { ...baseSession.viewport, pixelsPerTick: 0.1 },
+      },
+    });
+    const initialScene = editor.getSnapshot().scene;
+    const bars = initialScene.geometry.layout.rulerRows.bars;
+    const y = bars.y + bars.height / 2;
+    const start = {
+      x: tickToX(initialScene.geometry.timeAxis, 970 as Tick),
+      y,
+    };
+    const end = {
+      x: tickToX(initialScene.geometry.timeAxis, 2880 as Tick),
+      y,
+    };
+
+    dispatch(editor, {
+      type: 'pointer-down',
+      area: 'ruler',
+      point: start,
+      pointerId: 251,
+      button: 'left',
+      buttons: 1,
+    });
+    dispatch(editor, {
+      type: 'pointer-up',
+      point: start,
+      pointerId: 251,
+      buttons: 0,
+    });
+    expect(editor.getSnapshot().editor.session.editHead).toBe(970);
+
+    const extended = {
+      x: tickToX(initialScene.geometry.timeAxis, 3360 as Tick),
+      y,
+    };
+    dispatch(editor, {
+      type: 'pointer-down',
+      area: 'ruler',
+      point: end,
+      pointerId: 252,
+      button: 'left',
+      buttons: 1,
+    });
+    dispatch(editor, {
+      type: 'pointer-move',
+      point: extended,
+      pointerId: 252,
+      buttons: 1,
+    });
+    dispatch(editor, {
+      type: 'pointer-up',
+      point: extended,
+      pointerId: 252,
+      buttons: 0,
+    });
+    expect(editor.getSnapshot().editor.session.loop).toEqual({
+      start: 970,
+      end: 3360,
+    });
+
+    const currentScene = editor.getSnapshot().scene;
+    const loop = currentScene.ruler.loop;
+    if (loop === null) throw new Error('Loop range is missing');
+    const loopStart = {
+      x: tickToX(currentScene.geometry.timeAxis, 970 as Tick),
+      y,
+    };
+    dispatch(editor, {
+      type: 'pointer-down',
+      area: 'ruler',
+      point: loopStart,
+      pointerId: 253,
+      button: 'right',
+      buttons: 2,
+    });
+    dispatch(editor, {
+      type: 'pointer-up',
+      point: loopStart,
+      pointerId: 253,
+      buttons: 0,
+    });
+    expect(editor.getSnapshot().editor.session.loop).toBeNull();
+    editor.dispose();
+  });
+
   test('re-evaluates an active note preview when modifiers change without pointer motion', () => {
     const project = createDefaultProject();
     const session = createDefaultSession(project);

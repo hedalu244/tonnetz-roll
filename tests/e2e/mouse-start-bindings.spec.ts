@@ -18,6 +18,29 @@ import {
 
 const defaults = createDefaultAppConfig();
 
+test('shows the loop-edge column and its default loop-range assignment', async ({
+  page,
+}) => {
+  await page.goto('/');
+  const dialog = await openOperationSettings(page, 'マウス割当');
+  const surface = dialog.getByRole('table', { name: SURFACE_TABLE });
+  await expect(
+    surface.locator('thead th[data-context="time-marker"]'),
+  ).toHaveText('変化点');
+  await expect(
+    surface.locator('thead th[data-context="loop-edge"]'),
+  ).toHaveText('ループの端');
+  const defaultLoopRange = surface
+    .locator('tbody')
+    .filter({ hasText: 'ループ範囲選択' })
+    .first()
+    .locator('tr')
+    .first();
+  await expect(
+    defaultLoopRange.locator('td[data-context="loop-edge"]'),
+  ).toHaveAttribute('data-state', 'used');
+});
+
 test('shows, edits, and adds exact start bindings', async ({ page }) => {
   await page.goto('/');
   const dialog = await openOperationSettings(page, 'マウス割当');
@@ -754,7 +777,7 @@ test('shows used, available, and unavailable places in start assignment cells', 
     await expect(
       pitchWheel.locator(`td[data-context="${context}"]`),
     ).toHaveAttribute('data-state', 'used');
-  for (const context of ['time-axis', 'time-marker'])
+  for (const context of ['time-axis', 'time-marker', 'loop-edge'])
     await expect(
       pitchWheel.locator(`td[data-context="${context}"]`),
     ).toHaveAttribute('data-state', 'unavailable');
@@ -787,6 +810,7 @@ test('shows used, available, and unavailable places in start assignment cells', 
     'velocity-background',
     'time-axis',
     'time-marker',
+    'loop-edge',
     'keyboard',
     'tonnetz-node',
   ])
@@ -1072,7 +1096,7 @@ test('edits an input and locations together for a supported operation', async ({
   await choosePointerInput(editor, 'ダブルクリック');
   await captureInputButton(page, editor, 'left', ['Shift']);
   await editor.getByRole('checkbox', { name: '時間軸', exact: true }).check();
-  await editor.getByRole('checkbox', { name: '時間軸の印' }).check();
+  await editor.getByRole('checkbox', { name: '時間軸の変化点' }).check();
   await editor.getByRole('button', { name: '追加', exact: true }).click();
   await expect
     .poll(async () => {
@@ -1112,16 +1136,16 @@ test('edits an input and locations together for a supported operation', async ({
     editor.getByRole('checkbox', { name: '時間軸', exact: true }),
   ).toBeChecked();
   await expect(
-    editor.getByRole('checkbox', { name: '時間軸の印' }),
+    editor.getByRole('checkbox', { name: '時間軸の変化点' }),
   ).toBeChecked();
   await choosePointerInput(editor, 'クリック');
   await expect(
-    editor.getByRole('checkbox', { name: '時間軸の印' }),
+    editor.getByRole('checkbox', { name: '時間軸の変化点' }),
   ).toBeChecked();
   await expect(
     editor.getByRole('checkbox', { name: '時間軸', exact: true }),
   ).toBeChecked();
-  await editor.getByRole('checkbox', { name: '時間軸の印' }).uncheck();
+  await editor.getByRole('checkbox', { name: '時間軸の変化点' }).uncheck();
   await captureInputButton(page, editor, 'middle', ['Shift']);
   await expect(
     selectionTable.locator(
@@ -1327,7 +1351,7 @@ test('aligns start and helper columns and captures wide and narrow layouts', asy
   await expect(surface).not.toContainText('編集対象トラックを選択');
   await expect(tracks.locator('tbody tr')).toHaveCount(7);
   await expect(tracks.locator('thead')).not.toContainText('ノート');
-  await expect(surface.locator('thead th[data-place="true"]')).toHaveCount(10);
+  await expect(surface.locator('thead th[data-place="true"]')).toHaveCount(11);
   await expect(
     pointerSection.locator('.mouse-binding-table input[type="checkbox"]'),
   ).toHaveCount(0);

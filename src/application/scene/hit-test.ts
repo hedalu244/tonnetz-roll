@@ -63,8 +63,33 @@ function hitTestRuler(
     RULER_ROWS.find((candidate) =>
       contains(geometry.layout.rulerRows[candidate], point),
     ) ?? 'bars';
-  if (row === 'bars')
+  if (row === 'bars') {
+    const loop = scene.loop;
+    if (loop !== null) {
+      const hitWidth = geometry.loopEdgeHitPx / 2;
+      const edge = [
+        { edge: 'start' as const, x: loop.x, tick: loop.startTick },
+        {
+          edge: 'end' as const,
+          x: loop.x + loop.width,
+          tick: loop.endTick,
+        },
+      ]
+        .filter(({ x }) => Math.abs(point.x - x) <= hitWidth)
+        .sort(
+          (left, right) =>
+            Math.abs(point.x - left.x) - Math.abs(point.x - right.x) ||
+            Number(left.edge !== 'end') - Number(right.edge !== 'end'),
+        )[0];
+      if (edge !== undefined)
+        return Object.freeze({
+          kind: 'loop-edge',
+          edge: edge.edge,
+          tick: edge.tick,
+        });
+    }
     return Object.freeze({ kind: 'timeline', x: point.x, row });
+  }
 
   const lane: TimelineLane = row;
   const laneScene = scene.lanes[lane];

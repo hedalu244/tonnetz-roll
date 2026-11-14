@@ -79,16 +79,36 @@ export const TimeAxisRegion = memo(function TimeAxisRegion({
         />
       ))}
       {data.loop !== null && (
-        <rect
-          className={`time-axis-loop ${data.loop.enabled ? 'time-axis-loop--enabled' : ''}`}
-          data-testid="loop-range"
-          data-enabled={data.loop.enabled}
-          x={data.loop.x}
-          y={rows.bars.y}
-          width={data.loop.width}
-          height={rows.bars.height}
-          pointerEvents="none"
-        />
+        <g
+          className={`time-axis-loop-group ${data.loop.enabled ? 'time-axis-loop-group--enabled' : ''}`}
+        >
+          <rect
+            className="time-axis-loop"
+            data-testid="loop-range"
+            data-enabled={data.loop.enabled}
+            x={data.loop.x}
+            y={rows.bars.y}
+            width={data.loop.width}
+            height={rows.bars.height}
+            pointerEvents="none"
+          />
+          <line
+            className="time-axis-loop-edge"
+            data-testid="loop-range-start"
+            x1={data.loop.x}
+            x2={data.loop.x}
+            y1={rows.bars.y}
+            y2={rows.bars.y + rows.bars.height}
+          />
+          <line
+            className="time-axis-loop-edge"
+            data-testid="loop-range-end"
+            x1={data.loop.x + data.loop.width}
+            x2={data.loop.x + data.loop.width}
+            y1={rows.bars.y}
+            y2={rows.bars.y + rows.bars.height}
+          />
+        </g>
       )}
       {RULER_ROWS.map((row) => (
         <line

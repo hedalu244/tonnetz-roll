@@ -646,6 +646,8 @@ export function createPointerGestureStart(
   }
 
   function beginLoopRange(press: PointerPress): void {
+    const hit = press.hit?.kind === 'loop-edge' ? press.hit : null;
+    const loop = press.scene.ruler.loop;
     const gestureContext: LoopRangeStart = Object.freeze({
       kind: 'loop-range',
       pointerId: press.pointerId,
@@ -654,6 +656,12 @@ export function createPointerGestureStart(
       snap: snapPolicy('nearest'),
       bounds: press.scene.geometry.layout.ruler,
       dragThresholdPx: context.initial.interaction.dragThresholdPx,
+      fixedTick:
+        hit === null || loop === null
+          ? null
+          : hit.edge === 'start'
+            ? loop.endTick
+            : loop.startTick,
     });
     dependencies.gesture.begin({ type: 'begin', context: gestureContext });
   }

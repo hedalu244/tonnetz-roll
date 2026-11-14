@@ -405,7 +405,7 @@ dialog h2 {
   width: 25%;
 }
 .mouse-binding-table--surface col[data-place-column] {
-  width: 3.5556%;
+  width: 3.2%;
 }
 .mouse-binding-table--surface
   col[data-place-column][data-context='roll-empty'] {
@@ -477,7 +477,7 @@ dialog h2 {
 }
 .mouse-binding-table--selector.mouse-binding-table--surface
   col[data-place-column] {
-  width: 6.2222%;
+  width: 5.6%;
 }
 .mouse-binding-table--selector.mouse-binding-table--surface
   col[data-place-column][data-context='roll-empty'] {
@@ -2830,15 +2830,26 @@ dialog h2 {
   fill: var(--color-surface);
 }
 
+.time-axis-loop-group {
+  --time-axis-loop-fill: oklch(0.7 0.16 145 / 18%);
+  --time-axis-loop-stroke: oklch(0.78 0.16 145 / 55%);
+}
+
+.time-axis-loop-group--enabled {
+  --time-axis-loop-fill: oklch(0.7 0.16 145 / 30%);
+  --time-axis-loop-stroke: oklch(0.82 0.18 145);
+}
+
 .time-axis-loop {
-  fill: oklch(0.7 0.16 145 / 18%);
-  stroke: oklch(0.78 0.16 145 / 55%);
+  fill: var(--time-axis-loop-fill);
+  stroke: var(--time-axis-loop-stroke);
   stroke-width: 1;
 }
 
-.time-axis-loop--enabled {
-  fill: oklch(0.7 0.16 145 / 30%);
-  stroke: oklch(0.82 0.18 145);
+.time-axis-loop-edge {
+  stroke: var(--time-axis-loop-stroke);
+  stroke-width: 2;
+  pointer-events: none;
 }
 
 .time-axis-region {

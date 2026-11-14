@@ -176,7 +176,8 @@ export function createPointerPressLifecycle(
       action.kind === 'head-scrub' &&
       !press.dragged &&
       (press.click?.action.kind !== 'head-scrub' ||
-        press.hit?.kind === 'timeline-mark')
+        press.hit?.kind === 'timeline-mark' ||
+        press.hit?.kind === 'loop-edge')
     )
       return false;
     if (
@@ -197,10 +198,13 @@ export function createPointerPressLifecycle(
     } else if (action.kind === 'head-scrub') {
       if (
         press.hit?.kind === 'timeline' ||
-        press.hit?.kind === 'timeline-mark'
+        press.hit?.kind === 'timeline-mark' ||
+        press.hit?.kind === 'loop-edge'
       ) {
         const startX =
-          press.dragged || press.hit.kind === 'timeline-mark'
+          press.dragged ||
+          press.hit.kind === 'timeline-mark' ||
+          press.hit.kind === 'loop-edge'
             ? press.point.x
             : press.hit.x;
         dependencies.head.beginScrub(press.pointerId, startX, press.scene);

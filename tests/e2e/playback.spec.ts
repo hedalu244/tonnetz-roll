@@ -188,6 +188,73 @@ test('sets a loop with a ruler right-drag and toggles it with L', async ({
   await expect(loop).toHaveAttribute('data-enabled', 'false');
 });
 
+test('resizes the loop end with a left drag while keeping its start fixed', async ({
+  page,
+}) => {
+  await page.goto('/');
+  const ruler = await page.getByTestId('time-axis-area').boundingBox();
+  if (ruler === null) throw new Error('時間軸の座標を取得できません。');
+  const createY = ruler.y + ruler.height / 2;
+  const bars = await page
+    .getByTestId('time-axis-area')
+    .locator('rect.time-axis-background')
+    .first()
+    .boundingBox();
+  if (bars === null) throw new Error('小節の行の座標を取得できません。');
+  const edgeY = bars.y + bars.height / 2;
+  const startX = ruler.x + 12;
+  const endX = ruler.x + 180;
+
+  await page.mouse.move(startX, createY);
+  await page.mouse.down({ button: 'right' });
+  await page.mouse.move(endX, createY, { steps: 5 });
+  await page.mouse.up({ button: 'right' });
+
+  const loop = page.getByTestId('loop-range');
+  await expect(loop).toBeVisible();
+  const loopStart = page.getByTestId('loop-range-start');
+  const loopEnd = page.getByTestId('loop-range-end');
+  await expect(loopStart).toHaveCount(1);
+  await expect(loopEnd).toHaveCount(1);
+  expect(
+    await loopStart.evaluate(
+      (element) => getComputedStyle(element).strokeWidth,
+    ),
+  ).toBe('2px');
+  expect(
+    await loopEnd.evaluate((element) => getComputedStyle(element).strokeWidth),
+  ).toBe('2px');
+  const initial = await loop.evaluate((element) => ({
+    x: Number(element.getAttribute('x')),
+    width: Number(element.getAttribute('width')),
+  }));
+  const svg = await page.locator('.editor-svg').boundingBox();
+  if (svg === null) throw new Error('エディターの座標を取得できません。');
+
+  await page.mouse.move(svg.x + initial.x + initial.width, edgeY);
+  await expect
+    .poll(() =>
+      page
+        .locator('.editor-svg')
+        .evaluate((element) => getComputedStyle(element).cursor),
+    )
+    .toBe('col-resize');
+  await page.mouse.down({ button: 'left' });
+  await page.mouse.move(svg.x + initial.x + initial.width + 80, edgeY, {
+    steps: 5,
+  });
+  await page.mouse.up({ button: 'left' });
+
+  await expect
+    .poll(async () => Number(await loop.getAttribute('width')))
+    .not.toBe(initial.width);
+  const resized = await loop.evaluate((element) => ({
+    x: Number(element.getAttribute('x')),
+    width: Number(element.getAttribute('width')),
+  }));
+  expect(resized.x).toBe(initial.x);
+});
+
 test('keeps the loop on when the range is cleared', async ({ page }) => {
   await page.goto('/');
   const ruler = await page.getByTestId('time-axis-area').boundingBox();

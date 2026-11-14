@@ -29,6 +29,26 @@ import {
 } from './config';
 import { deepFreeze } from './deep-freeze';
 import { normalizeBindingKey } from './key-chord';
+
+const TIME_AXIS_ACTIONS: readonly PointerAction['kind'][] = [
+  'head-scrub',
+  'time-range',
+  'loop-range',
+  'loop-clear',
+  'pan',
+  'zoom',
+  'menu',
+  'command',
+];
+const TIME_AXIS_TRIGGERS: readonly PointerTrigger['kind'][] = [
+  'click',
+  'double-click',
+  'drag',
+  'wheel',
+];
+const TIME_AXIS_PAN_AXES: readonly PointerPanAxis[] = ['time'];
+const TIME_AXIS_ZOOM_AXES: readonly PointerZoomAxis[] = ['time'];
+
 const allowedActions: Readonly<
   Record<PointerContext, readonly PointerAction['kind'][]>
 > = {
@@ -99,26 +119,9 @@ const allowedActions: Readonly<
     'menu',
     'command',
   ],
-  'time-axis': [
-    'head-scrub',
-    'time-range',
-    'loop-range',
-    'loop-clear',
-    'pan',
-    'zoom',
-    'menu',
-    'command',
-  ],
-  'time-marker': [
-    'head-scrub',
-    'time-range',
-    'loop-range',
-    'loop-clear',
-    'pan',
-    'zoom',
-    'menu',
-    'command',
-  ],
+  'time-axis': TIME_AXIS_ACTIONS,
+  'time-marker': TIME_AXIS_ACTIONS,
+  'loop-edge': TIME_AXIS_ACTIONS,
   keyboard: ['input-note', 'select', 'pan', 'zoom', 'menu', 'command'],
   'tonnetz-node': ['input-note', 'select', 'pan', 'zoom', 'menu', 'command'],
   'track-row': [
@@ -144,8 +147,9 @@ const allowedTriggers: Readonly<
   'note-right-edge': ['click', 'double-click', 'drag', 'wheel'],
   'velocity-tip': ['click', 'double-click', 'drag', 'wheel'],
   'velocity-background': ['click', 'double-click', 'drag', 'wheel'],
-  'time-axis': ['click', 'double-click', 'drag', 'wheel'],
-  'time-marker': ['click', 'double-click', 'drag', 'wheel'],
+  'time-axis': TIME_AXIS_TRIGGERS,
+  'time-marker': TIME_AXIS_TRIGGERS,
+  'loop-edge': TIME_AXIS_TRIGGERS,
   keyboard: ['click', 'double-click', 'drag', 'wheel'],
   'tonnetz-node': ['click', 'double-click', 'drag', 'wheel'],
   'track-row': ['click', 'double-click', 'drag'],
@@ -194,8 +198,9 @@ const PAN_AXES_AT: Readonly<Record<PointerContext, readonly PointerPanAxis[]>> =
     'note-right-edge': ['time', 'pitch', 'both'],
     'velocity-tip': ['time', 'pitch'],
     'velocity-background': ['time', 'pitch'],
-    'time-axis': ['time'],
-    'time-marker': ['time'],
+    'time-axis': TIME_AXIS_PAN_AXES,
+    'time-marker': TIME_AXIS_PAN_AXES,
+    'loop-edge': TIME_AXIS_PAN_AXES,
     keyboard: ['pitch'],
     'tonnetz-node': ['pitch', 'tonnetz-x'],
     'track-row': [],
@@ -213,8 +218,9 @@ const ZOOM_AXES_AT: Readonly<
   'note-right-edge': ['time', 'pitch'],
   'velocity-tip': ['time', 'pitch'],
   'velocity-background': ['time', 'pitch'],
-  'time-axis': ['time'],
-  'time-marker': ['time'],
+  'time-axis': TIME_AXIS_ZOOM_AXES,
+  'time-marker': TIME_AXIS_ZOOM_AXES,
+  'loop-edge': TIME_AXIS_ZOOM_AXES,
   keyboard: ['pitch'],
   'tonnetz-node': ['pitch'],
   'track-row': [],

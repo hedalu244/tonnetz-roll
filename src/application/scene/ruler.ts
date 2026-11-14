@@ -231,7 +231,13 @@ export function buildLoop(
   loop: EditorSession['loop'],
   enabled: boolean,
   geometry: ViewGeometry,
-): Readonly<{ x: number; width: number; enabled: boolean }> | null {
+): Readonly<{
+  x: number;
+  width: number;
+  startTick: NonNullable<EditorSession['loop']>['start'];
+  endTick: NonNullable<EditorSession['loop']>['end'];
+  enabled: boolean;
+}> | null {
   return loop === null
     ? null
     : Object.freeze({
@@ -239,6 +245,8 @@ export function buildLoop(
         width:
           tickToX(geometry.timeAxis, loop.end) -
           tickToX(geometry.timeAxis, loop.start),
+        startTick: loop.start,
+        endTick: loop.end,
         enabled,
       });
 }

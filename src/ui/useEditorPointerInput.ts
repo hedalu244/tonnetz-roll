@@ -231,17 +231,19 @@ export function useEditorPointerInput({
       if (!gestureActive) {
         const area = areaAtPoint(scene, point);
         const hit =
-          area === 'roll' || area === 'velocity'
+          area === 'roll' || area === 'velocity' || area === 'ruler'
             ? hitTest(scene, area, point)
             : null;
         event.currentTarget.style.cursor =
-          hit?.kind === 'velocity-stem'
-            ? 'ns-resize'
-            : hit?.kind !== 'note'
-              ? ''
-              : hit.zone === 'body'
-                ? 'move'
-                : 'ew-resize';
+          hit?.kind === 'loop-edge'
+            ? 'col-resize'
+            : hit?.kind === 'velocity-stem'
+              ? 'ns-resize'
+              : hit?.kind !== 'note'
+                ? ''
+                : hit.zone === 'body'
+                  ? 'move'
+                  : 'ew-resize';
       }
       onIntent({
         type: 'pointer-move',

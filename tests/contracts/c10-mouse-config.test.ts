@@ -32,7 +32,7 @@ describe('C10 mouse configuration', () => {
       timeRange: true,
       input: false,
     });
-    expect(current.config.mouse.bindings).toHaveLength(46);
+    expect(current.config.mouse.bindings).toHaveLength(47);
     expect(
       current.config.mouse.bindings.filter(({ exact }) => exact === true),
     ).toHaveLength(3);
@@ -45,6 +45,68 @@ describe('C10 mouse configuration', () => {
     const legacy = resolveConfig(defaults, deepFreeze({ version: 0 }));
     expect(legacy.diagnostics).toEqual([]);
     expect(legacy.config.mouse).toBe(defaults.mouse);
+  });
+
+  test('adds loop-edge defaults and rejects note input there', () => {
+    const defaults = deepFreeze(createDefaultAppConfig());
+    const edgeBindings = defaults.mouse.bindings.filter(({ contexts }) =>
+      contexts.includes('loop-edge'),
+    );
+    expect(edgeBindings).toContainEqual(
+      expect.objectContaining({
+        trigger: { kind: 'drag', button: 'left' },
+        action: { kind: 'loop-range' },
+      }),
+    );
+    expect(
+      inspectMouseBindings(
+        defaults.mouse.bindings,
+        defaults.mouse.gestureModifiers,
+      ).conflicts,
+    ).toEqual([]);
+
+    const rejected = applyConfigPatch(
+      defaults,
+      deepFreeze({
+        mouse: {
+          bindings: [
+            {
+              contexts: ['loop-edge'],
+              trigger: { kind: 'click', button: 'left' },
+              modifiers: [],
+              action: { kind: 'input-note' },
+            },
+          ],
+        },
+      }),
+    );
+    expect(rejected.ok).toBe(false);
+
+    const previousBindings = defaults.mouse.bindings
+      .filter(
+        ({ contexts, trigger, action }) =>
+          !(
+            contexts.includes('loop-edge') &&
+            trigger.kind === 'drag' &&
+            trigger.button === 'left' &&
+            action.kind === 'loop-range'
+          ),
+      )
+      .map((binding) => ({
+        ...binding,
+        contexts: binding.contexts.filter((context) => context !== 'loop-edge'),
+      }));
+    const previousSaved = resolveConfig(
+      defaults,
+      deepFreeze({ version: 0, mouse: { bindings: previousBindings } }),
+    );
+    expect(previousSaved.config.mouse.bindings).toHaveLength(46);
+    expect(
+      previousSaved.config.mouse.bindings.some(({ contexts }) =>
+        contexts.includes('loop-edge'),
+      ),
+    ).toBe(false);
+    expect(previousSaved.diagnostics).toEqual([]);
   });
 
   test('repairs an invalid binding pair while retaining valid editing leaves', () => {

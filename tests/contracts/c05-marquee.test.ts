@@ -197,7 +197,7 @@ describe('C05 marquee gesture', () => {
     expect(gestureSelection(ended.state)).toBeNull();
   });
 
-  test('tracks a snapped loop range, clears it on click, and cancels on Escape', () => {
+  test('tracks a snapped loop range, ignores a click, and cancels on Escape', () => {
     const project = createProject();
     const loopRange: LoopRangeStart = {
       kind: 'loop-range',
@@ -215,6 +215,7 @@ describe('C05 marquee gesture', () => {
       },
       bounds: { x: 0, y: 0, width: 100, height: 28 },
       dragThresholdPx: 4,
+      fixedTick: null,
     };
     const begun = begin(loopRange);
     const moved = move(begun.state, { x: 73, y: 10 });
@@ -230,10 +231,7 @@ describe('C05 marquee gesture', () => {
       start: tick(240),
       end: tick(720),
     });
-    expect(
-      expectLoopRangeGestureCommit(end(begun.state, { x: 20, y: 10 }).commit)
-        .loopRange,
-    ).toBeNull();
+    expect(end(begun.state, { x: 20, y: 10 }).commit).toBeNull();
 
     const canceled = reduceGesture(moved.state, {
       type: 'cancel',

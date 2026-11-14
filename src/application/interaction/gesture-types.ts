@@ -91,6 +91,7 @@ export type LoopRangeStart = Readonly<{
   snap: SnapPolicy;
   bounds: Rect;
   dragThresholdPx: number;
+  fixedTick: Tick | null;
 }>;
 
 export type NoteEditStartBase = Readonly<{

@@ -122,7 +122,8 @@ export function createPointerActions(
       return;
     }
     if (action.kind === 'head-scrub') {
-      if (hit?.kind === 'timeline-mark') dependencies.head.moveHead(hit.tick);
+      if (hit?.kind === 'timeline-mark' || hit?.kind === 'loop-edge')
+        dependencies.head.moveHead(hit.tick);
       else if (hit?.kind === 'timeline')
         dependencies.head.moveHead(
           xToTick(

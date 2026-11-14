@@ -108,6 +108,7 @@ export function makeViewGeometry(
     noteEdgeHandlePx: finiteNonNegative(noteEditing.noteEdgeHandlePx),
     resizeLeftEnabled: noteEditing.resizeLeftEnabled,
     velocityTipHandlePx: finiteNonNegative(view.velocityTipHandlePx),
+    loopEdgeHitPx: finiteNonNegative(view.loopEdgeHitPx),
     velocityValueArea,
   });
 }

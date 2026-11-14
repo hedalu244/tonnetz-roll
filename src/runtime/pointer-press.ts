@@ -71,6 +71,7 @@ export function pointerContextFor(
         : 'note-body';
   if (hit?.kind === 'velocity-stem') return 'velocity-tip';
   if (area === 'velocity') return 'velocity-background';
+  if (hit?.kind === 'loop-edge') return 'loop-edge';
   if (hit?.kind === 'timeline-mark') return 'time-marker';
   if (hit?.kind === 'timeline' || area === 'ruler') return 'time-axis';
   if (hit?.kind === 'key' || area === 'keyboard') return 'keyboard';

@@ -1617,4 +1617,61 @@ describe('C06 scene', () => {
       closeMarks[1]!.x,
     );
   });
+
+  test('hits loop endpoints within their configured width only on the bar row', () => {
+    const project = createDefaultProject();
+    const baseSession = createDefaultSession(project);
+    const session = deepFreeze({
+      ...baseSession,
+      loop: { start: 960 as Tick, end: 2880 as Tick },
+      viewport: { ...baseSession.viewport, pixelsPerTick: 0.075 },
+    });
+    const input = deepFreeze(makeInput(project, { session }));
+    const before = structuredClone(input);
+    const scene = buildScene(input);
+    const loop = scene.ruler.loop;
+    if (loop === null) throw new Error('Loop range is missing');
+    const y = scene.geometry.layout.rulerRows.bars.y + 5;
+    const startX = loop.x;
+    const endX = loop.x + loop.width;
+    expect(hitTest(scene, 'ruler', { x: startX + 3, y })).toEqual({
+      kind: 'loop-edge',
+      edge: 'start',
+      tick: 960,
+    });
+    expect(hitTest(scene, 'ruler', { x: endX - 3, y })).toEqual({
+      kind: 'loop-edge',
+      edge: 'end',
+      tick: 2880,
+    });
+    expect(
+      hitTest(scene, 'ruler', {
+        x: startX + scene.geometry.loopEdgeHitPx / 2 + 0.01,
+        y,
+      }),
+    ).toMatchObject({ kind: 'timeline', row: 'bars' });
+    expect(
+      hitTest(scene, 'ruler', {
+        x: startX,
+        y: scene.geometry.layout.rulerRows.tempo.y + 5,
+      })?.kind,
+    ).not.toBe('loop-edge');
+    expect(input).toEqual(before);
+
+    const closeBase = createDefaultSession(project);
+    const closeSession = deepFreeze({
+      ...closeBase,
+      loop: { start: 0 as Tick, end: 4 as Tick },
+      viewport: { ...closeBase.viewport, pixelsPerTick: 1 },
+    });
+    const closeScene = sceneWith(makeInput(project, { session: closeSession }));
+    const closeLoop = closeScene.ruler.loop;
+    if (closeLoop === null) throw new Error('Close loop range is missing');
+    expect(
+      hitTest(closeScene, 'ruler', {
+        x: closeLoop.x + closeLoop.width / 2,
+        y: closeScene.geometry.layout.rulerRows.bars.y + 5,
+      }),
+    ).toEqual({ kind: 'loop-edge', edge: 'end', tick: 4 });
+  });
 });

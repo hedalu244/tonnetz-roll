@@ -54,6 +54,7 @@ describe('composition defaults', () => {
   test('sets the default layout splitter hit size and velocity lane margin', () => {
     const view = deepFreeze(createDefaultViewConfig());
     expect(view.layoutSplitterHitPx).toBe(6);
+    expect(view.loopEdgeHitPx).toBe(view.layoutSplitterHitPx);
     expect(view.minimizedAreaSizePx).toBe(24);
     expect(view.velocityLaneTopMarginPx).toBe(9);
   });

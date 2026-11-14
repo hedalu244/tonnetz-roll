@@ -36,8 +36,16 @@ function moveLoopRange(
 
   const startX = boundedX(context.startPoint.x, context.bounds);
   const endX = boundedX(point.x, context.bounds);
-  const first = xToTick(context.timeAxis, Math.min(startX, endX), context.snap);
-  const last = xToTick(context.timeAxis, Math.max(startX, endX), context.snap);
+  let first: ReturnType<typeof xToTick>;
+  let last: ReturnType<typeof xToTick>;
+  if (context.fixedTick === null) {
+    first = xToTick(context.timeAxis, Math.min(startX, endX), context.snap);
+    last = xToTick(context.timeAxis, Math.max(startX, endX), context.snap);
+  } else {
+    const movingTick = xToTick(context.timeAxis, endX, context.snap);
+    first = context.fixedTick < movingTick ? context.fixedTick : movingTick;
+    last = context.fixedTick < movingTick ? movingTick : context.fixedTick;
+  }
   if (first === last)
     return Object.freeze({
       rect: Object.freeze({
@@ -90,6 +98,7 @@ export function reduceLoopRange(
         ...next,
       }),
     );
+  if (next.rect === null) return transition(IDLE_STATE);
   return transition(
     IDLE_STATE,
     Object.freeze({

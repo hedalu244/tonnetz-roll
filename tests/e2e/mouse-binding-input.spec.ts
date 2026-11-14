@@ -427,7 +427,7 @@ test('supports keyboard operation setup and returns focus after cancellation', a
   await page.keyboard.press('Space');
   await expect(noteBody).toBeChecked();
   await expect(addCandidate).toBeEnabled();
-  for (let index = 0; index < 12; index += 1) await page.keyboard.press('Tab');
+  for (let index = 0; index < 13; index += 1) await page.keyboard.press('Tab');
   await expect(addCandidate).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(candidate).toHaveCount(0);
