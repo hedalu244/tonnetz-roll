@@ -131,8 +131,10 @@ const DEFAULT_TONNETZ_LABEL_FONT_RATIO = 0.8125 satisfies number;
 const DEFAULT_TONNETZ_LABEL_MIN_FONT_PX = 9 satisfies number;
 export const DEFAULT_NOTE_EDGE_HANDLE_PX = 6 satisfies number;
 const DEFAULT_VELOCITY_TIP_HANDLE_PX = 6 satisfies number;
-// 127の先端の当たり判定(半径6 px)を境界の当たり幅のレーン側3 pxと重ねないため。
-const DEFAULT_VELOCITY_LANE_TOP_MARGIN_PX = 9 satisfies number;
+const DEFAULT_LAYOUT_SPLITTER_HIT_PX = 6 satisfies number;
+// 127の先端の当たり判定を、境界の当たり幅のレーン側の半分と重ねないため。
+const DEFAULT_VELOCITY_LANE_TOP_MARGIN_PX =
+  DEFAULT_VELOCITY_TIP_HANDLE_PX + DEFAULT_LAYOUT_SPLITTER_HIT_PX / 2;
 const DEFAULT_TONNETZ_WIDTH_PX = 440 satisfies number;
 const DEFAULT_KEYBOARD_WIDTH_PX = 96 satisfies number;
 // 鍵盤を広げても見える情報は増えないため。
@@ -1114,6 +1116,7 @@ export function createDefaultViewConfig(): ViewConfig {
     tonnetzLabelMinFontPx: DEFAULT_TONNETZ_LABEL_MIN_FONT_PX,
     velocityTipHandlePx: DEFAULT_VELOCITY_TIP_HANDLE_PX,
     velocityLaneTopMarginPx: DEFAULT_VELOCITY_LANE_TOP_MARGIN_PX,
+    layoutSplitterHitPx: DEFAULT_LAYOUT_SPLITTER_HIT_PX,
     rulerHeightPx: DEFAULT_RULER_HEIGHT_PX,
     trackPanelMinWidthPx: DEFAULT_TRACK_PANEL_MIN_WIDTH_PX,
     tonnetzMinWidthPx: DEFAULT_TONNETZ_MIN_WIDTH_PX,

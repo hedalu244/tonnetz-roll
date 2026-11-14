@@ -29,7 +29,11 @@ export {
   zoomPitch,
   zoomTime,
 } from './viewport';
-export { editorAreaLayout, editorMinimumWidth } from './layout';
+export {
+  editorAreaLayout,
+  editorMinimumWidth,
+  layoutResizeRange,
+} from './layout';
 export {
   audibleTrackIds,
   DEFAULT_TRACK_VIEW,
@@ -42,4 +46,4 @@ export {
 } from './tracks';
 export type { TrackRow, TrackView } from './tracks';
 export type { ScrollExtent, ViewportContext, ViewportError } from './viewport';
-export type { EditorAreaLayout } from './layout';
+export type { EditorAreaLayout, LayoutResizeRange } from './layout';

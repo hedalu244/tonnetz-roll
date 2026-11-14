@@ -2285,12 +2285,10 @@ dialog h2 {
 }
 
 .layout-splitter {
+  --layout-splitter-line-size: 2px;
+
   position: absolute;
   z-index: 3;
-  top: 0;
-  bottom: 0;
-  width: 6px;
-  transform: translateX(-50%);
   padding: 0;
   background: transparent;
   cursor: col-resize;
@@ -2298,14 +2296,7 @@ dialog h2 {
   outline: none;
 }
 
-.layout-splitter[data-area='trackPanel'] {
-  left: 100%;
-}
-
 .layout-splitter[aria-orientation='horizontal'] {
-  bottom: auto;
-  height: 6px;
-  transform: translateY(-50%);
   cursor: row-resize;
 }
 
@@ -2313,20 +2304,22 @@ dialog h2 {
   position: absolute;
   top: 0;
   bottom: 0;
-  left: 2px;
-  width: 2px;
+  left: 50%;
+  width: var(--layout-splitter-line-size);
+  transform: translateX(-50%);
   background: transparent;
   content: '';
   pointer-events: none;
 }
 
 .layout-splitter[aria-orientation='horizontal']::before {
-  top: 2px;
+  top: 50%;
   right: 0;
   bottom: auto;
   left: 0;
   width: auto;
-  height: 2px;
+  height: var(--layout-splitter-line-size);
+  transform: translateY(-50%);
 }
 
 .layout-splitter:hover::before,

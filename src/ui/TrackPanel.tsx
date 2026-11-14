@@ -3,6 +3,7 @@ import type {
   ButtonHTMLAttributes,
   MouseEvent as ReactMouseEvent,
   PointerEvent as ReactPointerEvent,
+  ReactNode,
 } from 'react';
 import type { TrackRow as TrackRowDto } from '../application/editor';
 import type { PointerButton, PointerModifiers } from '../application/config';
@@ -12,7 +13,6 @@ import type {
   TrackPointerContext,
 } from '../application/interaction';
 import type { ColorPickerRanges } from './ColorField.types';
-import { LayoutSplitter } from './LayoutSplitter';
 import { pointerModifiersFromEvent } from './pointerModifiers';
 import { pointerButtonFromDom } from './pointerButtons';
 import { TrackRow } from './TrackRow';
@@ -25,9 +25,9 @@ export type TrackPanelProps = Readonly<{
   width: number;
   minWidth: number;
   collapsedWidth: number;
-  growLimitPx: number;
-  keyboardStepPx: number;
-  gestureActive: boolean;
+  widthSplitter: (
+    panelSize: Readonly<{ width: number; height: number }>,
+  ) => ReactNode;
   colorPickerRanges: ColorPickerRanges;
   pasteToSourceTrack: boolean;
   getPointerKeys: () => readonly string[];
@@ -42,9 +42,7 @@ export function TrackPanel({
   width,
   minWidth,
   collapsedWidth,
-  growLimitPx,
-  keyboardStepPx,
-  gestureActive,
+  widthSplitter,
   colorPickerRanges,
   pasteToSourceTrack,
   getPointerKeys,
@@ -263,18 +261,8 @@ export function TrackPanel({
       aria-label="トラック一覧"
       onWheel={onPointerInputUsed}
     >
-      {!collapsed && (
-        <LayoutSplitter
-          area="trackPanel"
-          placement={null}
-          displaySize={size.width || width}
-          minSize={minWidth}
-          growLimitPx={growLimitPx}
-          keyboardStepPx={keyboardStepPx}
-          gestureActive={gestureActive}
-          onIntent={onIntent}
-        />
-      )}
+      {!collapsed &&
+        widthSplitter({ width: size.width || width, height: size.height })}
       <header className="track-panel-header">
         <div className="track-panel-header-main">
           {!collapsed && <h2>トラック</h2>}

@@ -3,53 +3,44 @@ import type {
   KeyboardEvent as ReactKeyboardEvent,
   PointerEvent as ReactPointerEvent,
 } from 'react';
+import type { LayoutSizeKey } from '../application/config';
+import type { LayoutResizeRange } from '../application/editor';
 import type { EditorIntent } from '../application/interaction';
 
-type LayoutArea = 'trackPanel' | 'tonnetz' | 'keyboard' | 'velocity';
-type LayoutSizeKey =
-  | 'trackPanelWidthPx'
-  | 'tonnetzWidthPx'
-  | 'keyboardWidthPx'
-  | 'velocityLaneHeightPx';
 type SplitterOrientation = 'vertical' | 'horizontal';
 
-type SplitterPlacement = Readonly<{
-  left: number;
-  top?: number;
-  width?: number;
+export type SplitterLine = Readonly<{
+  position: number;
+  start: number;
+  length: number;
 }>;
 
-const AREA_CONFIG: Readonly<
+const SPLITTER_CONFIG: Readonly<
   Record<
-    LayoutArea,
+    LayoutSizeKey,
     Readonly<{
-      sizeKey: LayoutSizeKey;
       label: string;
       testId: string;
       orientation: SplitterOrientation;
     }>
   >
 > = Object.freeze({
-  trackPanel: Object.freeze({
-    sizeKey: 'trackPanelWidthPx',
+  trackPanelWidthPx: Object.freeze({
     label: 'トラック一覧の幅',
     testId: 'layout-splitter-trackPanel',
     orientation: 'vertical',
   }),
-  tonnetz: Object.freeze({
-    sizeKey: 'tonnetzWidthPx',
+  tonnetzWidthPx: Object.freeze({
     label: 'トネッツ図の幅',
     testId: 'layout-splitter-tonnetz',
     orientation: 'vertical',
   }),
-  keyboard: Object.freeze({
-    sizeKey: 'keyboardWidthPx',
+  keyboardWidthPx: Object.freeze({
     label: '鍵盤の幅',
     testId: 'layout-splitter-keyboard',
     orientation: 'vertical',
   }),
-  velocity: Object.freeze({
-    sizeKey: 'velocityLaneHeightPx',
+  velocityLaneHeightPx: Object.freeze({
     label: 'ベロシティレーンの高さ',
     testId: 'layout-splitter-velocity',
     orientation: 'horizontal',
@@ -57,11 +48,11 @@ const AREA_CONFIG: Readonly<
 });
 
 type LayoutSplitterProps = Readonly<{
-  area: LayoutArea;
-  placement: SplitterPlacement | null;
+  sizeKey: LayoutSizeKey;
+  line: SplitterLine;
   displaySize: number;
-  minSize: number;
-  growLimitPx: number;
+  range: LayoutResizeRange;
+  hitSizePx: number;
   keyboardStepPx: number;
   gestureActive: boolean;
   onIntent: (intent: EditorIntent) => void;
@@ -89,19 +80,32 @@ function pointerCoordinate(
 }
 
 export function LayoutSplitter({
-  area,
-  placement,
+  sizeKey,
+  line,
   displaySize,
-  minSize,
-  growLimitPx,
+  range,
+  hitSizePx,
   keyboardStepPx,
   gestureActive,
   onIntent,
 }: LayoutSplitterProps) {
-  const config = AREA_CONFIG[area];
+  const config = SPLITTER_CONFIG[sizeKey];
   const drag = useRef<ActiveDrag | null>(null);
   const [dragging, setDragging] = useState(false);
-  const maxSize = Math.max(minSize, displaySize + growLimitPx);
+  const style =
+    config.orientation === 'vertical'
+      ? {
+          left: line.position - hitSizePx / 2,
+          top: line.start,
+          width: hitSizePx,
+          height: line.length,
+        }
+      : {
+          left: line.start,
+          top: line.position - hitSizePx / 2,
+          width: line.length,
+          height: hitSizePx,
+        };
 
   const cancelDrag = useCallback(() => {
     const active = drag.current;
@@ -128,8 +132,8 @@ export function LayoutSplitter({
       pointerId: event.pointerId,
       startCoordinate: pointerCoordinate(event, config.orientation),
       startSize: displaySize,
-      minSize,
-      maxSize,
+      minSize: range.min,
+      maxSize: range.max,
       lastSize: displaySize,
       element: event.currentTarget,
     };
@@ -150,7 +154,7 @@ export function LayoutSplitter({
     active.lastSize = size;
     onIntent({
       type: 'preview-layout',
-      patch: { [config.sizeKey]: size },
+      patch: { [sizeKey]: size },
     });
   }
 
@@ -165,7 +169,7 @@ export function LayoutSplitter({
     }
     onIntent({
       type: 'update-layout',
-      patch: { [config.sizeKey]: active.lastSize },
+      patch: { [sizeKey]: active.lastSize },
     });
   }
 
@@ -198,11 +202,11 @@ export function LayoutSplitter({
     const size = constrainedSize(
       displaySize +
         (event.key === increasingKey ? keyboardStepPx : -keyboardStepPx),
-      minSize,
-      maxSize,
+      range.min,
+      range.max,
     );
     if (size === Math.round(displaySize)) return;
-    onIntent({ type: 'update-layout', patch: { [config.sizeKey]: size } });
+    onIntent({ type: 'update-layout', patch: { [sizeKey]: size } });
   }
 
   return (
@@ -212,13 +216,12 @@ export function LayoutSplitter({
       aria-orientation={config.orientation}
       aria-label={config.label}
       aria-valuenow={Math.round(displaySize)}
-      aria-valuemin={minSize}
-      aria-valuemax={Math.round(maxSize)}
+      aria-valuemin={range.min}
+      aria-valuemax={Math.round(range.max)}
       tabIndex={0}
       data-testid={config.testId}
-      data-area={area}
       data-dragging={dragging ? 'true' : undefined}
-      style={placement ?? undefined}
+      style={style}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}

@@ -2,6 +2,7 @@ import { describe, expect, test } from 'vitest';
 import {
   editorAreaLayout,
   editorMinimumWidth,
+  layoutResizeRange,
 } from '../../src/application/editor';
 import { buildScene } from '../../src/application/scene';
 import type { LayoutPreferences } from '../../src/application/config';
@@ -223,5 +224,67 @@ describe('C06 editor area layout', () => {
     expect(hidden.geometry.timeAxis.originX).toBe(
       hidden.geometry.layout.roll.x,
     );
+  });
+});
+
+describe('C06 layout resize range', () => {
+  const view = deepFreeze(VERTICAL_VIEW);
+  const areas = deepFreeze(editorAreaLayout(view, LAYOUT, SIZE, true));
+
+  test.each([
+    ['trackPanelWidthPx', 200, 160, 660],
+    ['tonnetzWidthPx', 300, 100, 760],
+    ['keyboardWidthPx', 80, 40, 120],
+    ['velocityLaneHeightPx', 120, 40, 170],
+  ] as const)(
+    'uses the configured minimum and available range for %s',
+    (key, displaySize, min, max) => {
+      const input = deepFreeze({ view, areas, key, displaySize });
+      const original = structuredClone(input);
+
+      expect(layoutResizeRange(view, areas, key, displaySize)).toEqual({
+        min,
+        max,
+      });
+      expect(input).toEqual(original);
+    },
+  );
+
+  test('does not grow when the roll is already at its minimum size', () => {
+    const minimumRollAreas = deepFreeze({
+      ...areas,
+      roll: {
+        ...areas.roll,
+        width: view.rollMinWidthPx,
+        height: view.rollMinHeightPx,
+      },
+    });
+
+    for (const [key, displaySize] of [
+      ['trackPanelWidthPx', 200],
+      ['tonnetzWidthPx', 300],
+      ['keyboardWidthPx', 80],
+      ['velocityLaneHeightPx', 120],
+    ] as const) {
+      expect(
+        layoutResizeRange(view, minimumRollAreas, key, displaySize).max,
+      ).toBe(displaySize);
+    }
+  });
+
+  test('keeps the maximum at or above the minimum in a narrow window', () => {
+    const narrowAreas = deepFreeze(
+      editorAreaLayout(view, LAYOUT, { width: 110, height: 70 }, true),
+    );
+
+    for (const key of [
+      'trackPanelWidthPx',
+      'tonnetzWidthPx',
+      'keyboardWidthPx',
+      'velocityLaneHeightPx',
+    ] as const) {
+      const range = layoutResizeRange(view, narrowAreas, key, 0);
+      expect(range.max).toBeGreaterThanOrEqual(range.min);
+    }
   });
 });

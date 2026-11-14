@@ -11,6 +11,7 @@ import type {
   Keymap,
   MousePreferences,
   LayoutPreferences,
+  LayoutSizeKey,
   PitchClassPreset,
   PitchClassPresetParams,
   PointerClickLengthVariants,
@@ -18,10 +19,11 @@ import type {
   ViewConfig,
 } from '../application/config';
 import { pointerBindingKeys as getPointerBindingKeys } from '../application/config';
-import { editorMinimumWidth } from '../application/editor';
+import { editorMinimumWidth, layoutResizeRange } from '../application/editor';
 import { EditorView } from './EditorView';
 import { TrackPanel } from './TrackPanel';
 import { LayoutSplitter } from './LayoutSplitter';
+import type { SplitterLine } from './LayoutSplitter';
 import { ScrollBar } from './ScrollBar';
 import { useElementSize } from './useElementSize';
 import { useShortcuts } from './useShortcuts';
@@ -79,15 +81,28 @@ export function App({ controller, settings }: AppProps) {
       ),
     [snapshot.mouse.bindings, snapshot.mouse.gestureModifiers],
   );
-  const growLimitPx = Math.max(
-    0,
-    snapshot.scene.geometry.layout.roll.width -
-      settings.viewConfig.rollMinWidthPx,
-  );
-  const velocityGrowLimitPx = Math.max(
-    0,
-    snapshot.scene.geometry.layout.roll.height -
-      settings.viewConfig.rollMinHeightPx,
+  const areas = snapshot.scene.geometry.layout;
+  const splitter = (
+    sizeKey: LayoutSizeKey,
+    displaySize: number,
+    line: SplitterLine,
+  ) => (
+    <LayoutSplitter
+      key={sizeKey}
+      sizeKey={sizeKey}
+      line={line}
+      displaySize={displaySize}
+      range={layoutResizeRange(
+        settings.viewConfig,
+        areas,
+        sizeKey,
+        displaySize,
+      )}
+      hitSizePx={settings.viewConfig.layoutSplitterHitPx}
+      keyboardStepPx={settings.viewConfig.layoutKeyboardStepPx}
+      gestureActive={snapshot.gestureActive}
+      onIntent={onIntent}
+    />
   );
   const frameMinimumWidth = editorMinimumWidth(
     settings.viewConfig,
@@ -220,9 +235,13 @@ export function App({ controller, settings }: AppProps) {
           width={snapshot.layoutPreferences.trackPanelWidthPx}
           minWidth={settings.viewConfig.trackPanelMinWidthPx}
           collapsedWidth={settings.viewConfig.trackPanelCollapsedWidthPx}
-          growLimitPx={growLimitPx}
-          keyboardStepPx={settings.viewConfig.layoutKeyboardStepPx}
-          gestureActive={snapshot.gestureActive}
+          widthSplitter={({ width, height }) =>
+            splitter('trackPanelWidthPx', width, {
+              position: width,
+              start: 0,
+              length: height,
+            })
+          }
           colorPickerRanges={settings.appearanceUiRanges}
           pasteToSourceTrack={snapshot.editor.session.pasteToSourceTrack}
           getPointerKeys={getPointerKeys}
@@ -245,61 +264,24 @@ export function App({ controller, settings }: AppProps) {
             selectionCount={snapshot.editor.session.selection.length}
             canPaste={snapshot.canPaste}
           />
-          {snapshot.layoutPreferences.tonnetzVisible && (
-            <LayoutSplitter
-              area="tonnetz"
-              placement={{
-                left:
-                  snapshot.scene.geometry.layout.tonnetz.x +
-                  snapshot.scene.geometry.layout.tonnetz.width,
-              }}
-              displaySize={snapshot.scene.geometry.layout.tonnetz.width}
-              minSize={settings.viewConfig.tonnetzMinWidthPx}
-              growLimitPx={growLimitPx}
-              keyboardStepPx={settings.viewConfig.layoutKeyboardStepPx}
-              gestureActive={snapshot.gestureActive}
-              onIntent={onIntent}
-            />
-          )}
-          {snapshot.layoutPreferences.keyboardVisible && (
-            <LayoutSplitter
-              area="keyboard"
-              placement={{
-                left:
-                  snapshot.scene.geometry.layout.keyboard.x +
-                  snapshot.scene.geometry.layout.keyboard.width,
-              }}
-              displaySize={snapshot.scene.geometry.layout.keyboard.width}
-              minSize={settings.viewConfig.keyboardMinWidthPx}
-              growLimitPx={Math.min(
-                growLimitPx,
-                Math.max(
-                  0,
-                  settings.viewConfig.keyboardMaxWidthPx -
-                    snapshot.scene.geometry.layout.keyboard.width,
-                ),
-              )}
-              keyboardStepPx={settings.viewConfig.layoutKeyboardStepPx}
-              gestureActive={snapshot.gestureActive}
-              onIntent={onIntent}
-            />
-          )}
-          {snapshot.editor.session.velocityLaneVisible && (
-            <LayoutSplitter
-              area="velocity"
-              placement={{
-                left: snapshot.scene.geometry.layout.velocity.x,
-                top: snapshot.scene.geometry.layout.velocity.y,
-                width: snapshot.scene.geometry.layout.velocity.width,
-              }}
-              displaySize={snapshot.scene.geometry.layout.velocity.height}
-              minSize={settings.viewConfig.velocityLaneMinHeightPx}
-              growLimitPx={velocityGrowLimitPx}
-              keyboardStepPx={settings.viewConfig.layoutKeyboardStepPx}
-              gestureActive={snapshot.gestureActive}
-              onIntent={onIntent}
-            />
-          )}
+          {snapshot.layoutPreferences.tonnetzVisible &&
+            splitter('tonnetzWidthPx', areas.tonnetz.width, {
+              position: areas.tonnetz.x + areas.tonnetz.width,
+              start: 0,
+              length: size.height,
+            })}
+          {snapshot.layoutPreferences.keyboardVisible &&
+            splitter('keyboardWidthPx', areas.keyboard.width, {
+              position: areas.keyboard.x + areas.keyboard.width,
+              start: 0,
+              length: size.height,
+            })}
+          {snapshot.editor.session.velocityLaneVisible &&
+            splitter('velocityLaneHeightPx', areas.velocity.height, {
+              position: areas.velocity.y,
+              start: areas.velocity.x,
+              length: areas.velocity.width,
+            })}
           {snapshot.scene.scroll !== null && (
             <>
               <ScrollBar

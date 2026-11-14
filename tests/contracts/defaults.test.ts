@@ -53,6 +53,12 @@ describe('composition defaults', () => {
     expect(createDefaultViewConfig().trackPanelCollapsedWidthPx).toBe(44);
   });
 
+  test('sets the default layout splitter hit size and velocity lane margin', () => {
+    const view = deepFreeze(createDefaultViewConfig());
+    expect(view.layoutSplitterHitPx).toBe(6);
+    expect(view.velocityLaneTopMarginPx).toBe(9);
+  });
+
   test('keeps default layout widths above their minimums and within 960 pixels', () => {
     const layout = deepFreeze(createDefaultLayoutPreferences());
     const view = deepFreeze(createDefaultViewConfig());

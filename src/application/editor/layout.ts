@@ -1,5 +1,5 @@
 import type { Rect } from '../../core/geometry';
-import type { LayoutPreferences, ViewConfig } from '../config';
+import type { LayoutPreferences, LayoutSizeKey, ViewConfig } from '../config';
 import type { SceneSize } from './editor';
 
 export type EditorAreaLayout = Readonly<{
@@ -13,6 +13,19 @@ export type EditorAreaLayout = Readonly<{
 }>;
 
 type VisibleAreaSize = Readonly<{ minimum: number; preferred: number }>;
+
+export type LayoutResizeRange = Readonly<{ min: number; max: number }>;
+
+function layoutMinimums(
+  view: ViewConfig,
+): Readonly<Record<LayoutSizeKey, number>> {
+  return {
+    trackPanelWidthPx: view.trackPanelMinWidthPx,
+    tonnetzWidthPx: view.tonnetzMinWidthPx,
+    keyboardWidthPx: view.keyboardMinWidthPx,
+    velocityLaneHeightPx: view.velocityLaneMinHeightPx,
+  };
+}
 
 function nonNegativeSize(value: number): number {
   return Number.isFinite(value) && value >= 0 ? value : 0;
@@ -49,6 +62,7 @@ export function editorAreaLayout(
   size: SceneSize,
   velocityLaneVisible: boolean,
 ): EditorAreaLayout {
+  const minimums = layoutMinimums(view);
   const width = nonNegativeSize(size.width);
   const height = nonNegativeSize(size.height);
   const scrollbarSize = Math.min(view.scrollbarSizePx, width, height);
@@ -57,10 +71,10 @@ export function editorAreaLayout(
   const rulerHeight = Math.min(view.rulerHeightPx, contentHeight);
   const tonnetz = visibleAreaSize(
     preferences.tonnetzVisible,
-    view.tonnetzMinWidthPx,
+    minimums.tonnetzWidthPx,
     preferences.tonnetzWidthPx,
   );
-  const keyboardMinimum = view.keyboardMinWidthPx;
+  const keyboardMinimum = minimums.keyboardWidthPx;
   const keyboard = visibleAreaSize(
     preferences.keyboardVisible,
     keyboardMinimum,
@@ -82,7 +96,7 @@ export function editorAreaLayout(
   const availablePitchHeight = Math.max(0, contentHeight - rulerHeight);
   const velocity = visibleAreaSize(
     velocityLaneVisible,
-    view.velocityLaneMinHeightPx,
+    minimums.velocityLaneHeightPx,
     preferences.velocityLaneHeightPx,
   );
   const velocitySpace = availablePitchHeight - view.rollMinHeightPx;
@@ -124,10 +138,33 @@ export function editorMinimumWidth(
   view: ViewConfig,
   preferences: LayoutPreferences,
 ): number {
+  const minimums = layoutMinimums(view);
   return (
-    visibleMinimum(preferences.tonnetzVisible, view.tonnetzMinWidthPx) +
-    visibleMinimum(preferences.keyboardVisible, view.keyboardMinWidthPx) +
+    visibleMinimum(preferences.tonnetzVisible, minimums.tonnetzWidthPx) +
+    visibleMinimum(preferences.keyboardVisible, minimums.keyboardWidthPx) +
     view.rollMinWidthPx +
     view.scrollbarSizePx
   );
+}
+
+export function layoutResizeRange(
+  view: ViewConfig,
+  areas: Pick<EditorAreaLayout, 'roll'>,
+  key: LayoutSizeKey,
+  displaySize: number,
+): LayoutResizeRange {
+  const minimum = layoutMinimums(view)[key];
+  const rollRemainder =
+    key === 'velocityLaneHeightPx'
+      ? Math.max(0, areas.roll.height - view.rollMinHeightPx)
+      : Math.max(0, areas.roll.width - view.rollMinWidthPx);
+  const upperLimit =
+    key === 'keyboardWidthPx'
+      ? view.keyboardMaxWidthPx
+      : Number.POSITIVE_INFINITY;
+
+  return Object.freeze({
+    min: minimum,
+    max: Math.max(minimum, Math.min(displaySize + rollRemainder, upperLimit)),
+  });
 }
