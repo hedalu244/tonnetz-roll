@@ -10,6 +10,7 @@ import type {
   PitchClassPalette,
 } from '../../src/application/config';
 import { createDefaultAppConfig } from '../../src/composition/defaults';
+import { startupConfigNotices } from '../../src/composition/startup-notices';
 import { deepFreeze } from '../fixtures/project';
 
 const defaults = createDefaultAppConfig();
@@ -528,6 +529,25 @@ describe('C10 config resolution', () => {
     expect(invalid.config.preferences.grid).toEqual(defaults.preferences.grid);
     expect(invalid.diagnostics).toMatchObject([
       { path: 'preferences.grid', code: 'InvalidValue' },
+    ]);
+
+    const invalidKind = resolveConfig(
+      defaults,
+      deepFreeze({
+        version: 0,
+        preferences: {
+          grid: { noteQuarters: 0.5, kind: 'dotted', swing: 0.75 },
+        },
+      }),
+    );
+    expect(invalidKind.config.preferences.grid).toEqual(
+      defaults.preferences.grid,
+    );
+    expect(invalidKind.diagnostics).toMatchObject([
+      { path: 'preferences.grid', code: 'InvalidValue' },
+    ]);
+    expect(startupConfigNotices(invalidKind.diagnostics)).toEqual([
+      '保存した設定のグリッドを既定値に戻しました。 グリッド設定が不正です。',
     ]);
   });
 

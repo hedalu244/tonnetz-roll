@@ -1096,6 +1096,29 @@ describe('C12 runtime', () => {
     editor.dispose();
   });
 
+  test('uses swing lines for seeking and click length', () => {
+    const editor = createRuntime();
+    dispatch(editor, {
+      type: 'set-grid',
+      value: { noteQuarters: 0.25, kind: 'swing', swing: 0.75 },
+    });
+
+    dispatch(editor, { type: 'shortcut', command: 'seek-next-grid' });
+    expect(editor.getSnapshot().editor.session.editHead).toBe(360);
+    const key = editor
+      .getSnapshot()
+      .scene.keyboard.keys.find(({ midi }) => midi === 60)!;
+    finishPointer(editor, 'keyboard', {
+      x: key.rect.x + key.rect.width / 2,
+      y: key.centerY,
+    });
+    expect(editor.getSnapshot().editor.project.notes[0]).toMatchObject({
+      start: 360,
+      duration: 120,
+    });
+    editor.dispose();
+  });
+
   test('rejects invalid grids with a notice and toggles snapping by shortcut', () => {
     const editor = createRuntime();
     const originalGrid = editor.getSnapshot().editor.session.grid;

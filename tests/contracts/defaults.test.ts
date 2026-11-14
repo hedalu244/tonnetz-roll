@@ -120,7 +120,7 @@ describe('composition defaults', () => {
     expect(session.grid).toEqual({
       noteQuarters: 0.25,
       kind: 'straight',
-      swing: 0,
+      swing: 2 / 3,
     });
     expect(session.viewport.pixelsPerTick).toBe(120 / project.ppq);
     expect(session.viewport.scrollY).toBe((127 - 72) * 16);

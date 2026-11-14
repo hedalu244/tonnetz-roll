@@ -17,7 +17,7 @@ export function gridCellTicks(
   noteQuarters: number,
   kind: GridMap['kind'],
 ): number {
-  const factor = kind === 'triplet' ? 2 / 3 : kind === 'dotted' ? 3 / 2 : 1;
+  const factor = kind === 'triplet' ? 2 / 3 : 1;
   return ppq * noteQuarters * factor;
 }
 
@@ -26,15 +26,8 @@ function lineCount(
   length: number,
 ): number {
   let count = Math.max(1, Math.ceil(length / map.cell));
-  while (count > 1 && (count - 1) * map.cell >= length) count -= 1;
-  while (count * map.cell < length) count += 1;
-  if (
-    map.kind === 'swing' &&
-    count % 2 === 0 &&
-    lineExact(map, 0, count - 1) >= length
-  ) {
-    count -= 1;
-  }
+  while (count > 1 && lineExact(map, 0, count - 1) >= length) count -= 1;
+  while (lineExact(map, 0, count) < length) count += 1;
   return count;
 }
 
@@ -44,7 +37,9 @@ function lineExact(
   index: number,
 ): number {
   const swingOffset =
-    map.kind === 'swing' && index % 2 === 1 ? map.cell * map.swing : 0;
+    map.kind === 'swing' && index % 2 === 1
+      ? map.cell * (2 * map.swing - 1)
+      : 0;
   return barStart + index * map.cell + swingOffset;
 }
 
@@ -178,12 +173,11 @@ export function isValidGridSpec(grid: unknown): grid is GridSpec {
     grid.noteQuarters > 0 &&
     (grid.kind === 'straight' ||
       grid.kind === 'triplet' ||
-      grid.kind === 'dotted' ||
       grid.kind === 'swing') &&
     typeof grid.swing === 'number' &&
     Number.isFinite(grid.swing) &&
     grid.swing >= 0 &&
-    grid.swing <= 0.75
+    grid.swing <= 1
   );
 }
 
@@ -192,8 +186,13 @@ export function gridMap(
   grid: GridSpec,
   defaults: TimelineDefaults,
 ): GridMap {
-  const kind = grid.kind;
-  const cell = gridCellTicks(project.ppq, grid.noteQuarters, kind);
+  const collapsedSwing =
+    grid.kind === 'swing' && (grid.swing === 0 || grid.swing === 1);
+  // 裏線が表線に重なる端点は、2セル間隔の等間隔として表す。
+  const kind = collapsedSwing ? 'straight' : grid.kind;
+  const cell =
+    gridCellTicks(project.ppq, grid.noteQuarters, grid.kind) *
+    (collapsedSwing ? 2 : 1);
   let firstLine = 0;
   const meterMap = effectiveMeterMap(project, defaults);
   const segments = meterMap.map((point, index, points) => {

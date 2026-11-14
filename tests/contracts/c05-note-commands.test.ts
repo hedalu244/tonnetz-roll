@@ -112,7 +112,7 @@ function target(value: Note, midi: number) {
 describe('C05 note commands', () => {
   test('quantizes starts to the current swing grid and preserves duration', () => {
     const source = deepFreeze([note('swing-note', 60, 300, 240)]);
-    const result = quantizeNotes(source, context('drag-end', 1, 'swing', 0.5));
+    const result = quantizeNotes(source, context('drag-end', 1, 'swing', 0.75));
 
     expect(expectEditGestureCommit(result).command).toMatchObject({
       type: 'replace-notes',

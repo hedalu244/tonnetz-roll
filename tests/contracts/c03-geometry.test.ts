@@ -455,7 +455,7 @@ describe('C03 geometry', () => {
           deepFreeze({
             noteQuarters: 120 / gridProject.ppq,
             kind: 'swing' as const,
-            swing: 0.5,
+            swing: 0.75,
           }),
         ),
       },

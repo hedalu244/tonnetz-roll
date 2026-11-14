@@ -254,6 +254,11 @@ body {
   width: 140px;
 }
 
+.swing-control button {
+  flex: none;
+  white-space: nowrap;
+}
+
 .swing-control output {
   min-width: 4ch;
   font-variant-numeric: tabular-nums;

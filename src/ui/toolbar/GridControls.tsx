@@ -3,6 +3,7 @@ import type { JSX } from 'react';
 import { Icon } from '../Icon';
 import { shortcutTitle } from '../keyLabel';
 import { SNAP_VALUE_OPTIONS } from '../snapValueOptions';
+import { SWING_VALUE_OPTIONS } from '../swingValueOptions';
 
 export function GridControls({
   snapshot,
@@ -56,12 +57,7 @@ export function GridControls({
           value={snapshot.editor.session.grid.kind}
           onChange={(event) => {
             const kind = event.currentTarget.value;
-            if (
-              kind !== 'straight' &&
-              kind !== 'triplet' &&
-              kind !== 'dotted' &&
-              kind !== 'swing'
-            )
+            if (kind !== 'straight' && kind !== 'triplet' && kind !== 'swing')
               return;
             onIntent({
               type: 'set-grid',
@@ -75,7 +71,6 @@ export function GridControls({
         >
           <option value="straight">等間隔</option>
           <option value="triplet">3連</option>
-          <option value="dotted">付点</option>
           <option value="swing">スウィング</option>
         </select>
       </div>
@@ -85,7 +80,7 @@ export function GridControls({
             aria-label="スウィング"
             type="range"
             min={0}
-            max={75}
+            max={100}
             step={1}
             value={Math.round(snapshot.editor.session.grid.swing * 100)}
             onChange={(event) => {
@@ -102,8 +97,28 @@ export function GridControls({
             }}
           />
           <output>
-            {Math.round(snapshot.editor.session.grid.swing * 100)}%
+            {Math.round(snapshot.editor.session.grid.swing * 1000) / 10}%
           </output>
+          {SWING_VALUE_OPTIONS.map(({ value, label, meaning }) => (
+            <button
+              key={value}
+              type="button"
+              title={meaning}
+              aria-label={`スウィング ${label}(${meaning})`}
+              aria-pressed={snapshot.editor.session.grid.swing === value}
+              onClick={() =>
+                onIntent({
+                  type: 'set-grid',
+                  value: {
+                    ...snapshot.editor.session.grid,
+                    swing: value,
+                  },
+                })
+              }
+            >
+              {label}
+            </button>
+          ))}
         </div>
       )}
     </>

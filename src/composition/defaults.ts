@@ -89,7 +89,7 @@ export const DEFAULT_TONNETZ_HORIZONTAL = Object.freeze([
 const DEFAULT_GRID = Object.freeze({
   noteQuarters: 0.25,
   kind: 'straight',
-  swing: 0,
+  swing: 2 / 3,
 } as const satisfies GridSpec);
 const MIN_NOTE_DURATION_TICKS = 1 satisfies number;
 const DEFAULT_VELOCITY = 96 as const satisfies number;

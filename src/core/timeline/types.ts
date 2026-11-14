@@ -25,7 +25,7 @@ export type TimeGridLine = Readonly<{
   beat: number;
 }>;
 
-export type GridKind = 'straight' | 'triplet' | 'dotted' | 'swing';
+export type GridKind = 'straight' | 'triplet' | 'swing';
 
 export type GridSpec = Readonly<{
   noteQuarters: number;

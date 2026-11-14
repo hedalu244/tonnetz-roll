@@ -55,7 +55,7 @@ function lines(project: Project, grid: GridSpec, toTick: number) {
 describe('timeline grid', () => {
   const fourFour = projectWith(960, [{ at: 0, numerator: 4, denominator: 4 }]);
 
-  test('builds straight, triplet, dotted, and swing grids from bar starts', () => {
+  test('builds straight, triplet, and swing grids from bar starts', () => {
     expect(lines(fourFour, spec(0.25), 3841)).toEqual([
       0, 240, 480, 720, 960, 1200, 1440, 1680, 1920, 2160, 2400, 2640, 2880,
       3120, 3360, 3600, 3840,
@@ -63,12 +63,64 @@ describe('timeline grid', () => {
     expect(lines(fourFour, spec(0.5, 'triplet'), 3841)).toEqual([
       0, 320, 640, 960, 1280, 1600, 1920, 2240, 2560, 2880, 3200, 3520, 3840,
     ]);
-    expect(lines(fourFour, spec(0.5, 'dotted'), 3841)).toEqual([
-      0, 720, 1440, 2160, 2880, 3600, 3840,
-    ]);
-    expect(lines(fourFour, spec(0.5, 'swing', 1 / 3), 1921)).toEqual([
+    expect(lines(fourFour, spec(0.5, 'swing', 2 / 3), 1921)).toEqual([
       0, 640, 960, 1600, 1920,
     ]);
+  });
+
+  test('places swing lines by their ratio within each two-cell pair', () => {
+    const ppq480 = projectWith(480, [{ at: 0, numerator: 4, denominator: 4 }]);
+
+    expect(lines(ppq480, spec(0.5, 'swing', 0.5), 721)).toEqual([
+      0, 240, 480, 720,
+    ]);
+    expect(lines(ppq480, spec(0.5, 'swing', 2 / 3), 801)).toEqual([
+      0, 320, 480, 800,
+    ]);
+    expect(lines(ppq480, spec(0.5, 'swing', 0.75), 841)).toEqual([
+      0, 360, 480, 840,
+    ]);
+  });
+
+  test('counts overlapping swing lines once and keeps endpoint cells positive', () => {
+    const ppq480 = projectWith(480, [{ at: 0, numerator: 4, denominator: 4 }]);
+    for (const swing of [0, 1]) {
+      const map = gridMap(ppq480, spec(0.5, 'swing', swing));
+      expect(lines(ppq480, spec(0.5, 'swing', swing), 961)).toEqual([
+        0, 480, 960,
+      ]);
+      expect(gridLineAt(map, 1, 'nearest')).toBe(0);
+      expect(gridLineBefore(map, 480 as Tick)).toBe(0);
+      expect(gridLineAfter(map, 0 as Tick)).toBe(480);
+      expect(gridLineAfter(map, 480 as Tick)).toBe(960);
+      expect(gridCellAt(map, 0 as Tick)).toBe(480);
+      expect(gridSteps(map, 0 as Tick, 1)).toBe(480);
+      expect(gridSteps(map, 480 as Tick, 1)).toBe(960);
+      expect(gridShiftAtLeast(map, 0 as Tick, 1)).toBe(480);
+      expect(gridShiftNear(map, 0 as Tick, 300, 1)).toBe(480);
+      expect(gridSpanNear(map, 0 as Tick, 0, 1)).toBe(480);
+    }
+  });
+
+  test('omits a swing line that lands on a partial-bar boundary', () => {
+    const sevenSixteenths = projectWith(480, [
+      { at: 0, numerator: 7, denominator: 16 },
+    ]);
+    const map = gridMap(sevenSixteenths, spec(0.5, 'swing', 0.75));
+
+    expect(gridLinesIn(map, 0, 840)).toEqual([0, 360, 480]);
+    expect(gridLinesIn(map, 840, 841)).toEqual([840]);
+  });
+
+  test('includes an early swing line near a partial-bar end', () => {
+    const changedMeter = projectWith(480, [
+      { at: 0, numerator: 4, denominator: 4 },
+      { at: 700, numerator: 3, denominator: 4 },
+    ]);
+    const map = gridMap(changedMeter, spec(0.5, 'swing', 0.25));
+
+    expect(gridLinesIn(map, 0, 700)).toEqual([0, 120, 480, 600]);
+    expect(gridLinesIn(map, 700, 701)).toEqual([700]);
   });
 
   test('uses each meter segment as the origin for bars and partial bars', () => {
@@ -115,8 +167,6 @@ describe('timeline grid', () => {
 
   test('finds rounded, preceding, following, and containing grid lines', () => {
     const map = gridMap(fourFour, spec(0.25));
-    const dotted = gridMap(fourFour, spec(0.5, 'dotted'));
-
     expect(gridLineAt(map, 239, 'floor')).toBe(0);
     expect(gridLineAt(map, 239, 'nearest')).toBe(240);
     expect(gridLineAt(map, 120, 'nearest')).toBe(240);
@@ -124,7 +174,6 @@ describe('timeline grid', () => {
     expect(gridLineBefore(map, 0 as Tick)).toBe(0);
     expect(gridLineBefore(map, 240 as Tick)).toBe(0);
     expect(gridLineAfter(map, 240 as Tick)).toBe(480);
-    expect(gridCellAt(dotted, 3600 as Tick)).toBe(240);
   });
 
   test('compares triplet lines by their rounded tick positions', () => {
@@ -161,7 +210,7 @@ describe('timeline grid', () => {
     expect(gridShiftNear(map, 510 as Tick, -240, -50)).toBe(0);
     expect(gridShiftNear(map, 30 as Tick, -240, -30)).toBe(0);
 
-    const swing = gridMap(fourFour, spec(0.5, 'swing', 1 / 3));
+    const swing = gridMap(fourFour, spec(0.5, 'swing', 2 / 3));
     expect(gridShiftNear(swing, 100 as Tick, 800, -100)).toBe(960);
   });
 
@@ -175,6 +224,14 @@ describe('timeline grid', () => {
   test('validates grid specs', () => {
     expect(isValidGridSpec(spec(0.25))).toBe(true);
     expect(isValidGridSpec(spec(0, 'straight'))).toBe(false);
-    expect(isValidGridSpec(spec(0.25, 'swing', 0.76))).toBe(false);
+    expect(
+      isValidGridSpec(
+        deepFreeze({ noteQuarters: 0.25, kind: 'dotted', swing: 0 }),
+      ),
+    ).toBe(false);
+    expect(isValidGridSpec(spec(0.25, 'swing', -0.01))).toBe(false);
+    expect(isValidGridSpec(spec(0.25, 'swing', 1.01))).toBe(false);
+    expect(isValidGridSpec(spec(0.25, 'swing', 0))).toBe(true);
+    expect(isValidGridSpec(spec(0.25, 'swing', 1))).toBe(true);
   });
 });

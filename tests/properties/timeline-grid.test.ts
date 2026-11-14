@@ -18,9 +18,9 @@ describe('timeline grid properties', () => {
     fc.assert(
       fc.property(
         fc.constantFrom(0.0625, 0.125, 0.25, 0.5, 1, 2),
-        fc.constantFrom('straight', 'triplet', 'dotted', 'swing'),
+        fc.constantFrom('straight', 'triplet', 'swing'),
         fc.integer({ min: 0, max: 10_000 }),
-        fc.integer({ min: 0, max: 75 }),
+        fc.integer({ min: 0, max: 100 }),
         (noteQuarters, kind, tick, swingPercent) => {
           const spec = deepFreeze({
             noteQuarters,

@@ -195,13 +195,86 @@ test('swing slider keeps keyboard focus and blurs after pointer release', async 
   await ready(page);
   await page.getByLabel('グリッドの種類').selectOption('swing');
 
-  const swing = page.getByLabel('スウィング');
+  const swing = page.getByRole('slider', { name: 'スウィング' });
   await swing.focus();
   await page.keyboard.press('ArrowRight');
   await expect(swing).toBeFocused();
 
   await swing.click({ position: { x: 1, y: 10 } });
   await expect(swing).not.toBeFocused();
+});
+
+test('swing presets snap a piano-roll note to the dotted rhythm', async ({
+  page,
+}) => {
+  await ready(page);
+
+  const gridKind = page.getByLabel('グリッドの種類');
+  await expect(gridKind.locator('option')).toHaveText([
+    '等間隔',
+    '3連',
+    'スウィング',
+  ]);
+  await expect(
+    page.getByRole('option', { name: '付点', exact: true }),
+  ).toHaveCount(0);
+  await gridKind.selectOption('swing');
+
+  const slider = page.getByRole('slider', { name: 'スウィング' });
+  await expect(slider).toHaveAttribute('max', '100');
+  const evenRhythm = page.getByRole('button', {
+    name: 'スウィング 50%(等間隔と同じ)',
+    exact: true,
+  });
+  await expect(evenRhythm).toHaveAttribute('title', '等間隔と同じ');
+  await evenRhythm.click();
+  await expect(page.locator('.swing-control output')).toHaveText('50%');
+  await expect(evenRhythm).toHaveAttribute('aria-pressed', 'true');
+
+  const tripletShuffle = page.getByRole('button', {
+    name: 'スウィング 66.7%(3連のシャッフル)',
+    exact: true,
+  });
+  await expect(tripletShuffle).toHaveAttribute('title', '3連のシャッフル');
+  await tripletShuffle.click();
+  await expect(page.locator('.swing-control output')).toHaveText('66.7%');
+  await expect(tripletShuffle).toHaveAttribute('aria-pressed', 'true');
+
+  const dottedRhythm = page.getByRole('button', {
+    name: 'スウィング 75%(付点のリズム)',
+    exact: true,
+  });
+  await expect(dottedRhythm).toHaveAttribute('title', '付点のリズム');
+  await dottedRhythm.click();
+  await expect(page.locator('.swing-control output')).toHaveText('75%');
+  await expect(dottedRhythm).toHaveAttribute('aria-pressed', 'true');
+
+  await page.getByLabel('スナップ間隔').selectOption('0.25');
+  const row = page.locator('.piano-row[data-midi="48"]');
+  const rowBounds = await row.boundingBox();
+  const roll = await page.getByTestId('piano-roll-area').boundingBox();
+  const svg = await page.locator('.editor-svg').boundingBox();
+  if (rowBounds === null || roll === null || svg === null)
+    throw new Error('ピアノロールのセル座標を取得できません。');
+  const swingLineXs = await page
+    .locator('.roll-grid-line--grid')
+    .evaluateAll((lines) =>
+      lines
+        .map((line) => Number(line.getAttribute('x1')))
+        .filter(Number.isFinite)
+        .sort((left, right) => left - right),
+    );
+  const secondSwingLineX = swingLineXs.find((x) => x >= roll.x - svg.x + 24);
+  if (secondSwingLineX === undefined)
+    throw new Error('付点のリズムの裏線を取得できません。');
+
+  await page.mouse.click(
+    svg.x + secondSwingLineX + 1,
+    rowBounds.y + rowBounds.height / 2,
+  );
+
+  await expect(page.locator('.piano-note[data-midi="48"]')).toHaveCount(1);
+  await expect(page.locator('.head-status output')).toHaveText('1.1.360');
 });
 
 test('wraps toolbar groups without horizontal overflow at 1280 pixels', async ({
