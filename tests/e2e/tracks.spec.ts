@@ -69,29 +69,21 @@ test('switches track, unlocks notes, toggles visibility, and collapses the list'
   const melodyVisibility = page.getByRole('button', {
     name: 'Melody を表示',
   });
-  await expect(melodyLock).toBeDisabled();
-  await expect(melodyLock).toHaveAttribute('aria-pressed', 'false');
-  await expect(melodyLock.locator('[data-icon]')).toHaveAttribute(
-    'data-icon',
-    'unlock',
-  );
-  await expect(melodyLock).toHaveAttribute(
-    'title',
-    '編集対象は常に編集できます',
-  );
-  await expect(melodyVisibility).toBeDisabled();
-  await expect(melodyVisibility).toHaveAttribute('aria-pressed', 'true');
-  await expect(melodyVisibility.locator('[data-icon]')).toHaveAttribute(
-    'data-icon',
-    'eye',
-  );
-  await expect(melodyVisibility).toHaveAttribute(
-    'title',
-    '編集対象は常に表示されます',
-  );
+  await expect(melodyLock).toBeHidden();
+  await expect(melodyVisibility).toBeHidden();
+
+  const melodyMuteX = await page
+    .getByRole('button', { name: 'Melody をミュート' })
+    .evaluate((button) => button.getBoundingClientRect().x);
+  const harmonyMuteX = await page
+    .getByRole('button', { name: 'Harmony をミュート' })
+    .evaluate((button) => button.getBoundingClientRect().x);
+  expect(melodyMuteX).toBe(harmonyMuteX);
 
   await harmonyName.click();
   await expect(harmonyName).toHaveAttribute('aria-pressed', 'true');
+  await expect(melodyLock).toBeVisible();
+  await expect(melodyVisibility).toBeVisible();
   await expect(melodyLock).toBeEnabled();
   await expect(melodyLock).toHaveAttribute('aria-pressed', 'true');
   await expect(melodyLock.locator('[data-icon]')).toHaveAttribute(
@@ -103,12 +95,7 @@ test('switches track, unlocks notes, toggles visibility, and collapses the list'
   await expect(melodyVisibility).toHaveAttribute('aria-pressed', 'false');
   await expect(page.locator('.piano-note')).toHaveCount(1);
   await melodyName.click();
-  await expect(melodyVisibility).toBeDisabled();
-  await expect(melodyVisibility).toHaveAttribute('aria-pressed', 'true');
-  await expect(melodyVisibility.locator('[data-icon]')).toHaveAttribute(
-    'data-icon',
-    'eye',
-  );
+  await expect(melodyVisibility).toBeHidden();
   await expect(page.locator('.piano-note')).toHaveCount(2);
   await harmonyName.click();
   await expect(melodyVisibility).toBeEnabled();
@@ -130,12 +117,7 @@ test('switches track, unlocks notes, toggles visibility, and collapses the list'
   await harmonyLock.click();
   await expect(harmonyLock).toHaveAttribute('aria-pressed', 'false');
   await harmonyName.click();
-  await expect(harmonyLock).toBeDisabled();
-  await expect(harmonyLock).toHaveAttribute('aria-pressed', 'false');
-  await expect(harmonyLock.locator('[data-icon]')).toHaveAttribute(
-    'data-icon',
-    'unlock',
-  );
+  await expect(harmonyLock).toBeHidden();
   await expect(page.locator('.piano-note[data-midi="64"]')).toHaveAttribute(
     'data-editable',
     'true',
@@ -148,6 +130,9 @@ test('switches track, unlocks notes, toggles visibility, and collapses the list'
   );
   await melodyName.click();
   await expect(harmonyLock).toBeEnabled();
+  await expect(
+    page.getByRole('button', { name: 'Harmony を表示' }),
+  ).toBeVisible();
   await harmonyLock.click();
   await expect(page.locator('.piano-note[data-midi="64"]')).toHaveAttribute(
     'data-selected',

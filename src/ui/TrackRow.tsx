@@ -141,14 +141,10 @@ export function TrackRow({
         <button
           className="icon-button"
           type="button"
-          aria-pressed={row.editTarget ? false : row.locked}
+          aria-pressed={row.locked}
           aria-label={`${row.name} をロック`}
-          title={
-            row.editTarget
-              ? '編集対象は常に編集できます'
-              : `${row.name} をロック`
-          }
-          disabled={row.percussion || row.editTarget}
+          title={`${row.name} をロック`}
+          disabled={row.percussion}
           onClick={() =>
             onIntent({
               type: 'set-track-view',
@@ -162,15 +158,13 @@ export function TrackRow({
         <button
           className="icon-button"
           type="button"
-          aria-pressed={row.editTarget ? true : row.visible}
+          aria-pressed={row.visible}
           aria-label={`${row.name} を表示`}
-          title={
-            row.editTarget ? '編集対象は常に表示されます' : `${row.name} を表示`
-          }
-          disabled={row.percussion || row.editTarget}
+          title={`${row.name} を表示`}
+          disabled={row.percussion}
           {...pointerHandlers('track-visibility')}
         >
-          <Icon name={row.editTarget || row.visible ? 'eye' : 'eye-off'} />
+          <Icon name={row.visible ? 'eye' : 'eye-off'} />
         </button>
         <button
           className="icon-button"

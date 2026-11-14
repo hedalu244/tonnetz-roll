@@ -48,6 +48,14 @@ function speakerDrawing(): JSX.Element {
   );
 }
 
+function lockShackleDrawing(): JSX.Element {
+  return <path d="M5 7V5a3 3 0 0 1 6 0v2" />;
+}
+
+function lockBodyDrawing(): JSX.Element {
+  return <rect x="3" y="7" width="10" height="7" rx="1" />;
+}
+
 export function Icon({ name }: Readonly<{ name: IconName }>): JSX.Element {
   let drawing: JSX.Element;
   switch (name) {
@@ -189,16 +197,16 @@ export function Icon({ name }: Readonly<{ name: IconName }>): JSX.Element {
     case 'lock':
       drawing = (
         <>
-          <path d="M5 7V5a3 3 0 0 1 6 0v2" />
-          <rect x="3" y="7" width="10" height="7" rx="1" />
+          {lockShackleDrawing()}
+          {lockBodyDrawing()}
         </>
       );
       break;
     case 'unlock':
       drawing = (
         <>
-          <path d="M5 7V5a3 3 0 0 1 5.5-1.7M11 5v2" />
-          <rect x="3" y="7" width="10" height="7" rx="1" />
+          <g transform="translate(4 -1)">{lockShackleDrawing()}</g>
+          {lockBodyDrawing()}
         </>
       );
       break;

@@ -2343,11 +2343,8 @@ dialog h2 {
   color: var(--color-head);
 }
 
-.track-row--edit-target .track-row-controls button:disabled {
-  color: var(--color-text);
-  background: var(--color-background);
-  opacity: 1;
-  cursor: default;
+.track-row--edit-target .track-row-controls button:nth-child(-n + 2) {
+  visibility: hidden;
 }
 
 .track-panel .icon-button[aria-pressed='true'] .icon {
