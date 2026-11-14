@@ -2,7 +2,7 @@ import type { EditorSession, EditorState } from '../application/editor';
 import { createEditorState } from '../application/editor';
 import type { GestureState } from '../application/interaction';
 import type { AppSnapshot } from '../application/interaction';
-import type { Project } from '../core/model';
+import type { Project, Tick } from '../core/model';
 import type { SceneSize } from '../application/scene';
 import type { TimelineDefaults } from '../core/timeline';
 import type { TimelineLane } from '../application/editor';
@@ -72,7 +72,7 @@ export type EditorRuntimeState = {
   recoveredRecord: AutosaveRecord | null;
   gesture: GestureState;
   contextMenu: AppSnapshot['contextMenu'];
-  timelineEditor: TimelineLane | null;
+  timelineEditor: Readonly<{ lane: TimelineLane; at: Tick }> | null;
   inputMemory: InputMemory;
 };
 

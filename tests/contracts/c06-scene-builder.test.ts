@@ -135,6 +135,7 @@ describe('C06 scene builder', () => {
   const base = frozenInput({
     project,
     timelineDefaults,
+    timelineEditor: null,
     appearance: APPEARANCE,
     session: {
       ...baseSession,
@@ -479,5 +480,23 @@ describe('C06 scene builder', () => {
     expect(unchangedNode).toBe(
       firstNodes.get(`${unchangedNode!.coord.u},${unchangedNode!.coord.v}`),
     );
+  });
+
+  test('reuses the ruler while the edit head moves with a fixed dialog target', () => {
+    const builder = createSceneBuilder();
+    const target = Object.freeze({ lane: 'tempo' as const, at: 480 as Tick });
+    const input = frozenInput({ ...base, timelineEditor: target });
+    const first = builder(input);
+    const movedHead = builder(
+      frozenInput({
+        ...input,
+        session: { ...input.session, editHead: 960 as Tick },
+      }),
+    );
+    expect(movedHead.editHead.x).not.toBe(first.editHead.x);
+    expect(movedHead.ruler).toBe(first.ruler);
+    const closed = builder(frozenInput({ ...input, timelineEditor: null }));
+    expect(closed.ruler.editorTarget).toBeNull();
+    expect(closed.ruler).not.toBe(first.ruler);
   });
 });

@@ -115,15 +115,8 @@ export function createIntentRouter(dependencies: IntentRouterDependencies) {
       case 'set-grid':
         dependencies.settings.handleIntent(intent);
         return;
-      case 'set-tempo-at-head':
-      case 'delete-tempo-at-head':
-      case 'set-meter-at-head':
-      case 'delete-meter-at-head':
-      case 'add-tempo-point-at-head':
-      case 'add-meter-point-at-head':
-      case 'set-scale-at-head':
-      case 'delete-scale-at-head':
-      case 'add-scale-point-at-head':
+      case 'set-timeline-point':
+      case 'delete-timeline-point':
         dependencies.timeMap.handleIntent(intent);
         return;
       case 'pointer-down':
@@ -143,10 +136,6 @@ export function createIntentRouter(dependencies: IntentRouterDependencies) {
         return;
       case 'close-context-menu':
         dependencies.context.state.contextMenu = null;
-        return;
-      case 'open-timeline-editor':
-        if (!dependencies.context.isGestureActive())
-          dependencies.context.state.timelineEditor = intent.lane;
         return;
       case 'close-timeline-editor':
         dependencies.context.state.timelineEditor = null;

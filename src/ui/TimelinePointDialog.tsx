@@ -1,7 +1,13 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { JSX, KeyboardEvent } from 'react';
-import type { AppSnapshot, EditorIntent } from '../application/interaction';
+import type {
+  AppSnapshot,
+  EditorIntent,
+  TimelineEditorSnapshot,
+  TimelinePointValue,
+} from '../application/interaction';
 import type { TimelineLane } from '../application/editor';
+import type { RulerEditorTarget } from '../application/scene';
 import { formatBpm, SCALE_OPTIONS, scaleName } from '../application/scene';
 
 const LANE_LABELS: Readonly<Record<TimelineLane, string>> = Object.freeze({
@@ -19,48 +25,47 @@ const minorScales = SCALE_OPTIONS.map((scale, index) => ({
 })).filter(({ scale }) => scale.mode === 'minor');
 
 type TimelinePointDialogProps = Readonly<{
-  lane: TimelineLane;
+  timelineEditor: TimelineEditorSnapshot;
+  editorTarget: RulerEditorTarget;
   snapshot: AppSnapshot;
   meterDenominators: readonly number[];
   onIntent: (intent: EditorIntent) => void;
 }>;
 
 export function TimelinePointDialog({
-  lane,
+  timelineEditor,
+  editorTarget,
   snapshot,
   meterDenominators,
   onIntent,
 }: TimelinePointDialogProps): JSX.Element {
+  const { at, hasPoint, value } = timelineEditor;
+  const lane = value.lane;
   const tempoInput = useRef<HTMLInputElement>(null);
   const meterNumeratorInput = useRef<HTMLInputElement>(null);
+  const meterDenominatorSelect = useRef<HTMLSelectElement>(null);
   const scaleSelect = useRef<HTMLSelectElement>(null);
   const dialog = useRef<HTMLDivElement>(null);
-  const openedHead = useRef(snapshot.editor.session.editHead);
   const [tempoDraft, setTempoDraft] = useState(() =>
-    formatBpm(snapshot.headTempo.bpm),
+    formatBpm(value.lane === 'tempo' ? value.bpm : 120),
   );
   const [meterNumeratorDraft, setMeterNumeratorDraft] = useState(() =>
-    String(snapshot.headMeter.numerator),
+    String(value.lane === 'meter' ? value.numerator : 4),
   );
   const [meterDenominatorDraft, setMeterDenominatorDraft] = useState(
-    snapshot.headMeter.denominator,
+    value.lane === 'meter' ? value.denominator : 4,
   );
   const [scaleDraftIndex, setScaleDraftIndex] = useState(() =>
-    SCALE_OPTIONS.findIndex(
-      ({ fifths, mode }) =>
-        fifths === snapshot.headScale.scale.fifths &&
-        mode === snapshot.headScale.scale.mode,
-    ),
+    value.lane === 'scale'
+      ? SCALE_OPTIONS.findIndex(
+          ({ fifths, mode }) =>
+            fifths === value.scale.fifths && mode === value.scale.mode,
+        )
+      : 0,
   );
-  const [left, setLeft] = useState(snapshot.scene.editHead.x);
+  const [left, setLeft] = useState(editorTarget.x);
   const { layout } = snapshot.scene.geometry;
-  const hasPoint =
-    lane === 'tempo'
-      ? snapshot.headTempo.hasPoint
-      : lane === 'meter'
-        ? snapshot.headMeter.hasPoint
-        : snapshot.headScale.hasPoint;
-  const title = `${LANE_LABELS[lane]}の変化点${hasPoint ? '' : 'を追加'}（${snapshot.scene.editHead.label}）`;
+  const title = `${LANE_LABELS[lane]}の変化点${hasPoint ? '' : 'を追加'}（${editorTarget.label}）`;
 
   useEffect(() => {
     if (lane === 'tempo') tempoInput.current?.focus();
@@ -70,23 +75,15 @@ export function TimelinePointDialog({
 
   useLayoutEffect(() => {
     const element = dialog.current;
-    const frame = element?.parentElement;
-    if (element === null || frame === null || frame === undefined) return;
+    if (element === null) return;
+    const ruler = layout.ruler;
+    const maximumLeft = ruler.x + ruler.width - element.offsetWidth;
     setLeft(
-      Math.max(
-        0,
-        Math.min(
-          snapshot.scene.editHead.x,
-          frame.clientWidth - element.offsetWidth,
-        ),
-      ),
+      ruler.width < element.offsetWidth
+        ? ruler.x
+        : Math.max(ruler.x, Math.min(editorTarget.x, maximumLeft)),
     );
-  }, [snapshot.scene.editHead.x, layout.ruler.width]);
-
-  useEffect(() => {
-    if (snapshot.editor.session.editHead !== openedHead.current)
-      onIntent({ type: 'close-timeline-editor' });
-  }, [onIntent, snapshot.editor.session.editHead]);
+  }, [editorTarget.label, editorTarget.x, hasPoint, layout.ruler]);
 
   useEffect(() => {
     const closeOutside = (event: PointerEvent) => {
@@ -110,54 +107,79 @@ export function TimelinePointDialog({
   }, [onIntent]);
 
   useEffect(() => {
-    if (document.activeElement !== tempoInput.current)
-      setTempoDraft(formatBpm(snapshot.headTempo.bpm));
-  }, [snapshot.headTempo.bpm]);
+    if (value.lane === 'tempo' && document.activeElement !== tempoInput.current)
+      setTempoDraft(formatBpm(value.bpm));
+  }, [value]);
 
   useEffect(() => {
+    if (value.lane !== 'meter') return;
     if (document.activeElement !== meterNumeratorInput.current)
-      setMeterNumeratorDraft(String(snapshot.headMeter.numerator));
-    setMeterDenominatorDraft(snapshot.headMeter.denominator);
-  }, [snapshot.headMeter.numerator, snapshot.headMeter.denominator]);
+      setMeterNumeratorDraft(String(value.numerator));
+    if (document.activeElement !== meterDenominatorSelect.current)
+      setMeterDenominatorDraft(value.denominator);
+  }, [value]);
 
   useEffect(() => {
+    if (
+      value.lane !== 'scale' ||
+      document.activeElement === scaleSelect.current
+    )
+      return;
     setScaleDraftIndex(
       SCALE_OPTIONS.findIndex(
         ({ fifths, mode }) =>
-          fifths === snapshot.headScale.scale.fifths &&
-          mode === snapshot.headScale.scale.mode,
+          fifths === value.scale.fifths && mode === value.scale.mode,
       ),
     );
-  }, [snapshot.headScale.scale]);
+  }, [value]);
 
   function close(): void {
     onIntent({ type: 'close-timeline-editor' });
   }
 
-  function addPoint(): void {
+  function valueFromDraft(): TimelinePointValue | null {
     if (lane === 'tempo')
-      onIntent({
-        type: 'add-tempo-point-at-head',
-        bpm: Number(tempoDraft),
-      });
+      return Object.freeze({ lane, bpm: Number(tempoDraft) });
     if (lane === 'meter')
-      onIntent({
-        type: 'add-meter-point-at-head',
+      return Object.freeze({
+        lane,
         numerator: Number(meterNumeratorDraft),
         denominator: meterDenominatorDraft,
       });
-    if (lane === 'scale') {
-      const scale = SCALE_OPTIONS[scaleDraftIndex];
-      if (scale !== undefined)
-        onIntent({ type: 'add-scale-point-at-head', scale });
-    }
+    const scale = SCALE_OPTIONS[scaleDraftIndex];
+    return scale === undefined ? null : Object.freeze({ lane, scale });
+  }
+
+  function sameValue(next: TimelinePointValue): boolean {
+    if (value.lane !== next.lane) return false;
+    if (value.lane === 'tempo' && next.lane === 'tempo')
+      return value.bpm === next.bpm;
+    if (value.lane === 'meter' && next.lane === 'meter')
+      return (
+        value.numerator === next.numerator &&
+        value.denominator === next.denominator
+      );
+    if (value.lane === 'scale' && next.lane === 'scale')
+      return (
+        value.scale.fifths === next.scale.fifths &&
+        value.scale.mode === next.scale.mode
+      );
+    return false;
+  }
+
+  function setPoint(): void {
+    const nextValue = valueFromDraft();
+    if (nextValue === null || (hasPoint && sameValue(nextValue))) return;
+    onIntent({ type: 'set-timeline-point', at, value: nextValue });
+  }
+
+  function addPoint(): void {
+    setPoint();
     close();
   }
 
   function deletePoint(): void {
-    if (lane === 'tempo') onIntent({ type: 'delete-tempo-at-head' });
-    if (lane === 'meter') onIntent({ type: 'delete-meter-at-head' });
-    if (lane === 'scale') onIntent({ type: 'delete-scale-at-head' });
+    onIntent({ type: 'delete-timeline-point', lane, at });
     close();
   }
 
@@ -174,22 +196,14 @@ export function TimelinePointDialog({
     addPoint();
   }
 
-  function commitTempo(): void {
-    if (Number(tempoDraft) !== snapshot.headTempo.bpm)
-      onIntent({ type: 'set-tempo-at-head', bpm: Number(tempoDraft) });
+  function commitValue(): void {
+    if (hasPoint) setPoint();
   }
 
-  function commitMeter(): void {
-    if (
-      Number(meterNumeratorDraft) !== snapshot.headMeter.numerator ||
-      meterDenominatorDraft !== snapshot.headMeter.denominator
-    )
-      onIntent({
-        type: 'set-meter-at-head',
-        numerator: Number(meterNumeratorDraft),
-        denominator: meterDenominatorDraft,
-      });
-  }
+  const tempoValue = value.lane === 'tempo' ? value.bpm : 120;
+  const meterValue =
+    value.lane === 'meter' ? value : { numerator: 4, denominator: 4 };
+  const scaleValue = value.lane === 'scale' ? value.scale : SCALE_OPTIONS[0]!;
 
   return (
     <div
@@ -200,7 +214,7 @@ export function TimelinePointDialog({
       aria-labelledby="timeline-point-dialog-title"
       style={{
         left,
-        top: layout.ruler.y + layout.ruler.height + 2,
+        top: layout.rulerRows[lane].y + layout.rulerRows[lane].height + 2,
       }}
     >
       <h2 id="timeline-point-dialog-title">{title}</h2>
@@ -215,8 +229,8 @@ export function TimelinePointDialog({
             onChange={(event) => setTempoDraft(event.currentTarget.value)}
             onBlur={() => {
               if (hasPoint) {
-                commitTempo();
-                setTempoDraft(formatBpm(snapshot.headTempo.bpm));
+                commitValue();
+                setTempoDraft(formatBpm(tempoValue));
               }
             }}
             onKeyDown={handleEnter}
@@ -235,27 +249,30 @@ export function TimelinePointDialog({
               }
               onBlur={() => {
                 if (hasPoint) {
-                  commitMeter();
-                  setMeterNumeratorDraft(String(snapshot.headMeter.numerator));
+                  commitValue();
+                  setMeterNumeratorDraft(String(meterValue.numerator));
                 }
               }}
               onKeyDown={handleEnter}
             />
             <select
+              ref={meterDenominatorSelect}
               aria-label="拍子の分母"
-              value={
-                hasPoint
-                  ? snapshot.headMeter.denominator
-                  : meterDenominatorDraft
-              }
+              value={hasPoint ? meterValue.denominator : meterDenominatorDraft}
               onChange={(event) => {
                 const denominator = Number(event.currentTarget.value);
                 if (hasPoint) {
-                  onIntent({
-                    type: 'set-meter-at-head',
+                  const nextValue: TimelinePointValue = Object.freeze({
+                    lane,
                     numerator: Number(meterNumeratorDraft),
                     denominator,
                   });
+                  if (!sameValue(nextValue))
+                    onIntent({
+                      type: 'set-timeline-point',
+                      at,
+                      value: nextValue,
+                    });
                   event.currentTarget.blur();
                 } else {
                   setMeterDenominatorDraft(denominator);
@@ -279,8 +296,7 @@ export function TimelinePointDialog({
               hasPoint
                 ? SCALE_OPTIONS.findIndex(
                     ({ fifths, mode }) =>
-                      fifths === snapshot.headScale.scale.fifths &&
-                      mode === snapshot.headScale.scale.mode,
+                      fifths === scaleValue.fifths && mode === scaleValue.mode,
                   )
                 : scaleDraftIndex
             }
@@ -289,8 +305,20 @@ export function TimelinePointDialog({
               if (!Number.isInteger(scaleIndex)) return;
               const scale = SCALE_OPTIONS[scaleIndex];
               if (scale === undefined) return;
-              if (hasPoint) onIntent({ type: 'set-scale-at-head', scale });
-              else setScaleDraftIndex(scaleIndex);
+              if (hasPoint) {
+                const nextValue: TimelinePointValue = Object.freeze({
+                  lane,
+                  scale,
+                });
+                if (!sameValue(nextValue))
+                  onIntent({
+                    type: 'set-timeline-point',
+                    at,
+                    value: nextValue,
+                  });
+              } else {
+                setScaleDraftIndex(scaleIndex);
+              }
             }}
             onKeyDown={handleEnter}
           >

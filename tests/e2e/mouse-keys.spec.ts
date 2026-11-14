@@ -4,6 +4,7 @@ import {
   installSavedSettings,
   expectSavedSettingsAccepted,
 } from './saved-settings';
+import { openTimelineDialogAtHead } from './timeline-dialog';
 import type {
   KeyChord,
   Keymap,
@@ -192,9 +193,7 @@ test('clears held keys on blur and does not track keys typed in an input', async
   await page.mouse.up();
   await expect(page.locator('.piano-note')).toHaveCount(1);
 
-  await page
-    .getByRole('button', { name: '編集ヘッドの位置でテンポを編集' })
-    .click();
+  await openTimelineDialogAtHead(page, 'tempo');
   await expect(page.getByRole('spinbutton', { name: 'テンポ' })).toBeFocused();
   await page.keyboard.down('Space');
   const inputStart = { x: roll.x + roll.width - 96, y: start.y };

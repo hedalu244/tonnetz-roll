@@ -3,6 +3,7 @@ import { openAppearanceDialog } from './toolbar';
 import { expectWarningColor } from './warning-color';
 import { openOperationSettings } from './operation-settings';
 import { installSavedSettings } from './saved-settings';
+import { openTimelineDialogAtHead } from './timeline-dialog';
 
 test('opens key bindings and assigns Escape from immediate capture', async ({
   page,
@@ -483,9 +484,7 @@ test('ignores shortcut input in fields and suppresses repeat without repeating a
   });
   await page.goto('/');
   const snap = page.getByRole('button', { name: 'スナップ', exact: true });
-  await page
-    .getByRole('button', { name: '編集ヘッドの位置でテンポを編集' })
-    .click();
+  await openTimelineDialogAtHead(page, 'tempo');
   await expect(page.getByRole('spinbutton', { name: 'テンポ' })).toBeFocused();
   await page.keyboard.press('x');
   await expect(snap).toHaveAttribute('aria-pressed', 'true');

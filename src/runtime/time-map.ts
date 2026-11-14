@@ -1,18 +1,16 @@
 import { commitEdit } from '../application/editor';
-import type { EditorIntent } from '../application/interaction';
+import type {
+  EditorIntent,
+  TimelinePointValue,
+} from '../application/interaction';
 import { isValidScale } from '../core/model';
 import type {
   MeterPoint,
   ScaleDefinition,
   ScalePoint,
   TempoPoint,
-  Tick,
 } from '../core/model';
 import {
-  lastChangePointAtOrBefore,
-  meterAt,
-  scaleAt,
-  tempoAt,
   withMeterPoint,
   withScalePoint,
   withTempoPoint,
@@ -32,6 +30,14 @@ export function createTimeMap(
       return;
     }
     context.state.editor = result.value;
+  }
+
+  function validAt(at: number): boolean {
+    if (!Number.isSafeInteger(at) || at < 0) {
+      context.addNotice('変化点の位置が不正です。');
+      return false;
+    }
+    return true;
   }
 
   function validTempoBpm(bpm: number): boolean {
@@ -69,209 +75,111 @@ export function createTimeMap(
     return true;
   }
 
-  function setTempoAtHead(bpm: number): void {
-    if (context.isGestureActive()) return;
-    if (!validTempoBpm(bpm)) return;
-    const currentBpm =
-      60_000_000 /
-      tempoAt(
-        context.state.editor.project,
-        context.state.editor.session.editHead,
-        context.initial.timelineDefaults,
-      ).microsecondsPerQuarter;
-    if (currentBpm === bpm) return;
-    const previous = lastChangePointAtOrBefore(
-      context.state.editor.project.tempoMap,
-      context.state.editor.session.editHead,
-    );
-    const point: TempoPoint = Object.freeze({
-      at: previous?.at ?? (0 as Tick),
-      microsecondsPerQuarter: 60_000_000 / bpm,
-    });
-    commitTimeMap({
-      type: 'set-tempo-map',
-      tempoMap: withTempoPoint(context.state.editor.project.tempoMap, point),
-    });
-  }
-
-  function deleteTempoAtHead(): void {
-    if (context.isGestureActive()) return;
-    const point = lastChangePointAtOrBefore(
-      context.state.editor.project.tempoMap,
-      context.state.editor.session.editHead,
-    );
-    if (point === undefined) return;
-    commitTimeMap({
-      type: 'set-tempo-map',
-      tempoMap: withoutTempoPoint(
-        context.state.editor.project.tempoMap,
-        point.at,
-      ),
-    });
-  }
-
-  function setMeterAtHead(numerator: number, denominator: number): void {
-    if (context.isGestureActive()) return;
-    if (!validMeter(numerator, denominator)) return;
-    const at =
-      lastChangePointAtOrBefore(
-        context.state.editor.project.meterMap,
-        context.state.editor.session.editHead,
-      )?.at ?? (0 as Tick);
-    const current = meterAt(
-      context.state.editor.project,
-      at,
-      context.initial.timelineDefaults,
-    );
-    if (current.numerator === numerator && current.denominator === denominator)
-      return;
-    const point: MeterPoint = Object.freeze({ at, numerator, denominator });
-    commitTimeMap({
-      type: 'set-meter-map',
-      meterMap: withMeterPoint(context.state.editor.project.meterMap, point),
-    });
-  }
-
-  function deleteMeterAtHead(): void {
-    if (context.isGestureActive()) return;
-    const point = lastChangePointAtOrBefore(
-      context.state.editor.project.meterMap,
-      context.state.editor.session.editHead,
-    );
-    if (point === undefined) return;
-    commitTimeMap({
-      type: 'set-meter-map',
-      meterMap: withoutMeterPoint(
-        context.state.editor.project.meterMap,
-        point.at,
-      ),
-    });
-  }
-
-  function addTempoPointAtHead(bpm: number): void {
-    if (context.isGestureActive()) return;
-    if (!validTempoBpm(bpm)) return;
-    const at = context.state.editor.session.editHead;
-    if (context.state.editor.project.tempoMap.some((point) => point.at === at))
-      return;
-    const point: TempoPoint = Object.freeze({
-      at,
-      microsecondsPerQuarter: 60_000_000 / bpm,
-    });
-    commitTimeMap({
-      type: 'set-tempo-map',
-      tempoMap: withTempoPoint(context.state.editor.project.tempoMap, point),
-    });
-  }
-
-  function addMeterPointAtHead(numerator: number, denominator: number): void {
-    if (context.isGestureActive()) return;
-    if (!validMeter(numerator, denominator)) return;
-    const at = context.state.editor.session.editHead;
-    if (context.state.editor.project.meterMap.some((point) => point.at === at))
-      return;
-    const point: MeterPoint = Object.freeze({ at, numerator, denominator });
-    commitTimeMap({
-      type: 'set-meter-map',
-      meterMap: withMeterPoint(context.state.editor.project.meterMap, point),
-    });
-  }
-
-  function setScaleAtHead(scale: unknown): void {
-    if (context.isGestureActive()) return;
-    if (!validScale(scale)) return;
-    const at =
-      lastChangePointAtOrBefore(
-        context.state.editor.project.scaleMap,
-        context.state.editor.session.editHead,
-      )?.at ?? (0 as Tick);
-    const current = scaleAt(
-      context.state.editor.project,
-      at,
-      context.initial.timelineDefaults,
-    );
-    if (!current.ok) {
-      context.addNotice(current.error.message);
-      return;
+  function setTimelinePoint(at: number, value: TimelinePointValue): void {
+    if (context.isGestureActive() || !validAt(at)) return;
+    const project = context.state.editor.project;
+    switch (value.lane) {
+      case 'tempo': {
+        if (!validTempoBpm(value.bpm)) return;
+        const current = project.tempoMap.find((point) => point.at === at);
+        if (
+          current !== undefined &&
+          60_000_000 / current.microsecondsPerQuarter === value.bpm
+        )
+          return;
+        const point: TempoPoint = Object.freeze({
+          at: at as TempoPoint['at'],
+          microsecondsPerQuarter: 60_000_000 / value.bpm,
+        });
+        commitTimeMap({
+          type: 'set-tempo-map',
+          tempoMap: withTempoPoint(project.tempoMap, point),
+        });
+        return;
+      }
+      case 'meter': {
+        if (!validMeter(value.numerator, value.denominator)) return;
+        const current = project.meterMap.find((point) => point.at === at);
+        if (
+          current !== undefined &&
+          current.numerator === value.numerator &&
+          current.denominator === value.denominator
+        )
+          return;
+        const point: MeterPoint = Object.freeze({
+          at: at as MeterPoint['at'],
+          numerator: value.numerator,
+          denominator: value.denominator,
+        });
+        commitTimeMap({
+          type: 'set-meter-map',
+          meterMap: withMeterPoint(project.meterMap, point),
+        });
+        return;
+      }
+      case 'scale': {
+        if (!validScale(value.scale)) return;
+        const current = project.scaleMap.find((point) => point.at === at);
+        if (
+          current !== undefined &&
+          current.scale.fifths === value.scale.fifths &&
+          current.scale.mode === value.scale.mode
+        )
+          return;
+        const point: ScalePoint = Object.freeze({
+          at: at as ScalePoint['at'],
+          scale: Object.freeze({
+            fifths: value.scale.fifths,
+            mode: value.scale.mode,
+          }),
+        });
+        commitTimeMap({
+          type: 'set-scale-map',
+          scaleMap: withScalePoint(project.scaleMap, point),
+        });
+        return;
+      }
     }
-    if (
-      current.value.fifths === scale.fifths &&
-      current.value.mode === scale.mode
-    )
-      return;
-    const point: ScalePoint = Object.freeze({
-      at,
-      scale: Object.freeze({ fifths: scale.fifths, mode: scale.mode }),
-    });
-    commitTimeMap({
-      type: 'set-scale-map',
-      scaleMap: withScalePoint(context.state.editor.project.scaleMap, point),
-    });
   }
 
-  function deleteScaleAtHead(): void {
-    if (context.isGestureActive()) return;
-    const point = lastChangePointAtOrBefore(
-      context.state.editor.project.scaleMap,
-      context.state.editor.session.editHead,
-    );
-    if (point === undefined) return;
-    commitTimeMap({
-      type: 'set-scale-map',
-      scaleMap: withoutScalePoint(
-        context.state.editor.project.scaleMap,
-        point.at,
-      ),
-    });
-  }
-
-  function addScalePointAtHead(scale: ScaleDefinition): void {
-    if (context.isGestureActive()) return;
-    if (!validScale(scale)) return;
-    const at = context.state.editor.session.editHead;
-    if (context.state.editor.project.scaleMap.some((point) => point.at === at))
-      return;
-    const point: ScalePoint = Object.freeze({
-      at,
-      scale: Object.freeze({
-        fifths: scale.fifths,
-        mode: scale.mode,
-      }),
-    });
-    commitTimeMap({
-      type: 'set-scale-map',
-      scaleMap: withScalePoint(context.state.editor.project.scaleMap, point),
-    });
+  function deleteTimelinePoint(
+    lane: 'tempo' | 'meter' | 'scale',
+    at: number,
+  ): void {
+    if (context.isGestureActive() || !validAt(at)) return;
+    const project = context.state.editor.project;
+    switch (lane) {
+      case 'tempo':
+        if (!project.tempoMap.some((point) => point.at === at)) return;
+        commitTimeMap({
+          type: 'set-tempo-map',
+          tempoMap: withoutTempoPoint(project.tempoMap, at as TempoPoint['at']),
+        });
+        return;
+      case 'meter':
+        if (!project.meterMap.some((point) => point.at === at)) return;
+        commitTimeMap({
+          type: 'set-meter-map',
+          meterMap: withoutMeterPoint(project.meterMap, at as MeterPoint['at']),
+        });
+        return;
+      case 'scale':
+        if (!project.scaleMap.some((point) => point.at === at)) return;
+        commitTimeMap({
+          type: 'set-scale-map',
+          scaleMap: withoutScalePoint(project.scaleMap, at as ScalePoint['at']),
+        });
+        return;
+    }
   }
 
   function handleIntent(intent: EditorIntent): boolean {
     switch (intent.type) {
-      case 'set-tempo-at-head':
-        setTempoAtHead(intent.bpm);
+      case 'set-timeline-point':
+        setTimelinePoint(intent.at, intent.value);
         return true;
-      case 'delete-tempo-at-head':
-        deleteTempoAtHead();
-        return true;
-      case 'add-tempo-point-at-head':
-        addTempoPointAtHead(intent.bpm);
-        return true;
-      case 'set-meter-at-head':
-        setMeterAtHead(intent.numerator, intent.denominator);
-        return true;
-      case 'delete-meter-at-head':
-        deleteMeterAtHead();
-        return true;
-      case 'add-meter-point-at-head':
-        addMeterPointAtHead(intent.numerator, intent.denominator);
-        return true;
-      case 'set-scale-at-head':
-        setScaleAtHead(intent.scale);
-        return true;
-      case 'delete-scale-at-head':
-        deleteScaleAtHead();
-        return true;
-      case 'add-scale-point-at-head':
-        addScalePointAtHead(intent.scale);
+      case 'delete-timeline-point':
+        deleteTimelinePoint(intent.lane, intent.at);
         return true;
       default:
         return false;

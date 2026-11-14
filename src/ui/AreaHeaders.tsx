@@ -1,18 +1,9 @@
 import type { EditorAreaLayout, AreaDisplay } from '../application/editor';
 import type { LayoutFlagKey } from '../application/config';
 import type { EditorIntent } from '../application/interaction';
-import { TIMELINE_LANES } from '../application/editor';
-import type { TimelineLane } from '../application/editor';
 import type { CSSProperties, JSX } from 'react';
 import { Icon } from './Icon';
 import { AREA_LABELS } from './areaLabels';
-
-const TIMELINE_LANE_LABELS: Readonly<Record<TimelineLane, string>> =
-  Object.freeze({
-    tempo: 'テンポ',
-    meter: '拍子',
-    scale: '調',
-  });
 
 type AreaHeadersProps = Readonly<{
   layout: EditorAreaLayout;
@@ -157,23 +148,6 @@ export function AreaHeaders({
 
   return (
     <>
-      {TIMELINE_LANES.map((lane) => (
-        <div
-          key={lane}
-          className="ruler-lane-header"
-          style={rectStyle(layout.rulerLaneHeaders[lane])}
-        >
-          <button
-            className="ruler-lane-header-button"
-            type="button"
-            aria-label={`編集ヘッドの位置で${TIMELINE_LANE_LABELS[lane]}を編集`}
-            title={`編集ヘッドの位置で${TIMELINE_LANE_LABELS[lane]}を編集`}
-            onClick={() => onIntent({ type: 'open-timeline-editor', lane })}
-          >
-            {TIMELINE_LANE_LABELS[lane]}
-          </button>
-        </div>
-      ))}
       {column('tonnetz', tonnetz, 'tonnetzMinimized')}
       {column('keyboard', keyboard, 'keyboardMinimized')}
       {velocityArea()}

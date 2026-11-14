@@ -6,7 +6,7 @@ import type { EditorScene } from '../../application/scene';
 
 type RulerLabelProps = Readonly<{
   rect: Rect;
-  className: 'time-axis-mark' | 'time-axis-carried';
+  className: string;
   testId: 'time-axis-mark' | 'time-axis-carried';
   lane: TimelineLane;
   tick: number | null;
@@ -66,12 +66,14 @@ export const TimeAxisRegion = memo(function TimeAxisRegion({
   editHead,
   playHeadX,
 }: TimeAxisProps) {
+  const editorTarget = data.editorTarget;
   return (
     <g className="time-axis-region" data-testid="time-axis-area">
       {RULER_ROWS.map((row) => (
         <rect
           key={`background-${row}`}
           className="time-axis-background"
+          data-row={row}
           x={rows[row].x}
           y={rows[row].y}
           width={rows[row].width}
@@ -154,7 +156,7 @@ export const TimeAxisRegion = memo(function TimeAxisRegion({
           {data.lanes[lane].marks.map((mark) => (
             <g key={`${lane}-${mark.tick}`}>
               <line
-                className="time-axis-mark-line"
+                className={`time-axis-mark-line${editorTarget?.lane === lane && editorTarget.tick === mark.tick ? ' time-axis-mark-line--active' : ''}`}
                 x1={mark.x}
                 x2={mark.x}
                 y1={mark.labelRect.y}
@@ -175,7 +177,7 @@ export const TimeAxisRegion = memo(function TimeAxisRegion({
           {data.lanes[lane].carried !== null && (
             <RulerLabel
               rect={data.lanes[lane].carried.labelRect}
-              className="time-axis-carried"
+              className={`time-axis-carried${editorTarget?.lane === lane && editorTarget.tick === data.lanes[lane].carried.tick ? ' time-axis-carried--active' : ''}`}
               testId="time-axis-carried"
               lane={lane}
               tick={data.lanes[lane].carried.tick}
@@ -184,6 +186,22 @@ export const TimeAxisRegion = memo(function TimeAxisRegion({
               paddingPx={data.labelPaddingPx}
             />
           )}
+          {editorTarget !== null &&
+            editorTarget.lane === lane &&
+            !data.lanes[lane].marks.some(
+              ({ tick }) => tick === editorTarget.tick,
+            ) &&
+            data.lanes[lane].carried?.tick !== editorTarget.tick &&
+            editorTarget.x >= area.x &&
+            editorTarget.x < area.x + area.width && (
+              <line
+                className="time-axis-pending-line"
+                x1={editorTarget.x}
+                x2={editorTarget.x}
+                y1={rows[lane].y}
+                y2={rows[lane].y + rows[lane].height}
+              />
+            )}
         </g>
       ))}
       <line

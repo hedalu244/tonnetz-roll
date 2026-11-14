@@ -10,6 +10,7 @@ export type {
   RulerCarried,
   RulerLaneScene,
   RulerBar,
+  RulerEditorTarget,
   RulerMark,
   SceneGlow,
   SceneGridLine,

@@ -21,6 +21,7 @@ describe('C06 appearance-driven scene values', () => {
     const baseInput = {
       project,
       timelineDefaults,
+      timelineEditor: null,
       appearance: resolveAppearance(config.appearance, createThemePresets()),
       session,
       previews: [],
@@ -75,6 +76,7 @@ describe('C06 appearance-driven scene values', () => {
     const baseInput = {
       project,
       timelineDefaults,
+      timelineEditor: null,
       appearance: resolveAppearance(config.appearance, createThemePresets()),
       session: createDefaultSession(project),
       previews: [],

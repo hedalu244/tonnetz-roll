@@ -63,6 +63,7 @@ function makeInput(
   return {
     project,
     timelineDefaults,
+    timelineEditor: null,
     appearance: APPEARANCE,
     session: createDefaultSession(project),
     previews: [],

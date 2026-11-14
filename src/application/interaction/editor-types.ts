@@ -1,5 +1,10 @@
 import type { GridSpec } from '../../core/timeline';
-import type { OklchColor, ScaleDefinition, TrackId } from '../../core/model';
+import type {
+  OklchColor,
+  ScaleDefinition,
+  Tick,
+  TrackId,
+} from '../../core/model';
 import type {
   AppearancePatch,
   ConfigPatch,
@@ -22,6 +27,16 @@ import type { EditorArea, EditorScene, SceneSize } from '../scene';
 import type { MidiDeviceInfo } from '../../ports';
 import type { Point } from '../../core/geometry';
 import type { TimelineLane } from '../editor';
+
+export type TimelinePointValue =
+  | Readonly<{ lane: 'tempo'; bpm: number }>
+  | Readonly<{ lane: 'meter'; numerator: number; denominator: number }>
+  | Readonly<{ lane: 'scale'; scale: ScaleDefinition }>;
+export type TimelineEditorSnapshot = Readonly<{
+  at: Tick;
+  hasPoint: boolean;
+  value: TimelinePointValue;
+}>;
 
 export type CancelReason =
   'escape' | 'pointer-cancel' | 'capture-lost' | 'window-blur' | 'right-button';
@@ -46,23 +61,12 @@ export type EditorIntent =
       patch: Partial<LayoutPreferences>;
     }>
   | Readonly<{ type: 'cancel-layout-preview' }>
-  | Readonly<{ type: 'set-tempo-at-head'; bpm: number }>
-  | Readonly<{ type: 'delete-tempo-at-head' }>
-  | Readonly<{ type: 'add-tempo-point-at-head'; bpm: number }>
   | Readonly<{
-      type: 'set-meter-at-head';
-      numerator: number;
-      denominator: number;
+      type: 'set-timeline-point';
+      at: Tick;
+      value: TimelinePointValue;
     }>
-  | Readonly<{ type: 'delete-meter-at-head' }>
-  | Readonly<{
-      type: 'add-meter-point-at-head';
-      numerator: number;
-      denominator: number;
-    }>
-  | Readonly<{ type: 'set-scale-at-head'; scale: ScaleDefinition }>
-  | Readonly<{ type: 'delete-scale-at-head' }>
-  | Readonly<{ type: 'add-scale-point-at-head'; scale: ScaleDefinition }>
+  | Readonly<{ type: 'delete-timeline-point'; lane: TimelineLane; at: Tick }>
   | Readonly<{
       type: 'pointer-down';
       area: EditorArea;
@@ -144,7 +148,6 @@ export type EditorIntent =
     }>
   | Readonly<{ type: 'cancel-track-rename' }>
   | Readonly<{ type: 'close-context-menu' }>
-  | Readonly<{ type: 'open-timeline-editor'; lane: TimelineLane }>
   | Readonly<{ type: 'close-timeline-editor' }>
   | Readonly<{ type: 'cancel-gesture'; reason: CancelReason }>
   | Readonly<{ type: 'app-hidden' }>
@@ -228,7 +231,7 @@ export type AppSnapshot = Readonly<{
     point: Point;
     targetId: import('../../core/model').NoteId | null;
   }> | null;
-  timelineEditor: TimelineLane | null;
+  timelineEditor: TimelineEditorSnapshot | null;
   gestureActive: boolean;
   trackDrag: Readonly<{ trackId: TrackId; toIndex: number }> | null;
   renamingTrackId: TrackId | null;
@@ -245,22 +248,6 @@ export type AppSnapshot = Readonly<{
   notices: readonly Notice[];
   midiInput: MidiInputSnapshot;
   trackRows: readonly TrackRow[];
-  headTempo: Readonly<{
-    bpm: number;
-    hasPoint: boolean;
-    isChangePoint: boolean;
-  }>;
-  headMeter: Readonly<{
-    numerator: number;
-    denominator: number;
-    hasPoint: boolean;
-    isChangePoint: boolean;
-  }>;
-  headScale: Readonly<{
-    scale: ScaleDefinition;
-    hasPoint: boolean;
-    isChangePoint: boolean;
-  }>;
 }>;
 
 export interface EditorController {

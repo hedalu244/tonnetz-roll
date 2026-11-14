@@ -1,26 +1,18 @@
 import { expect, test } from '@playwright/test';
+import {
+  openTimelineDialogAt,
+  openTimelineDialogAtHead,
+} from './timeline-dialog';
 
 function keyboardKey(page: import('@playwright/test').Page, midi: number) {
   return page.locator(`.keyboard-key[data-midi="${midi}"]`).first();
-}
-
-async function openLaneEditor(
-  page: import('@playwright/test').Page,
-  lane: 'テンポ' | '拍子' | '調',
-) {
-  await page
-    .getByRole('button', { name: `編集ヘッドの位置で${lane}を編集` })
-    .click();
-  const dialog = page.getByRole('dialog');
-  await expect(dialog).toBeVisible();
-  return dialog;
 }
 
 async function selectScaleAtHead(
   page: import('@playwright/test').Page,
   label: string,
 ): Promise<void> {
-  const dialog = await openLaneEditor(page, '調');
+  const dialog = await openTimelineDialogAtHead(page, 'scale');
   await dialog.getByLabel('調', { exact: true }).selectOption({ label });
   if ((await dialog.getAttribute('aria-label'))?.includes('を追加'))
     await dialog.getByRole('button', { name: '追加' }).click();
@@ -31,13 +23,13 @@ async function rightClickMark(
   page: import('@playwright/test').Page,
   selector: string,
 ): Promise<void> {
-  const bounds = await page.locator(selector).boundingBox();
+  const mark = page.locator(selector);
+  const bounds = await mark.boundingBox();
   if (bounds === null) throw new Error('時間軸の印が見つかりません。');
-  await page.mouse.click(
-    bounds.x + bounds.width / 2,
-    bounds.y + bounds.height / 2,
-    { button: 'right' },
-  );
+  const lane = await mark.getAttribute('data-kind');
+  if (lane !== 'tempo' && lane !== 'meter' && lane !== 'scale')
+    throw new Error('時間軸の印の種類が不正です。');
+  await openTimelineDialogAt(page, lane, bounds.x + bounds.width / 2);
 }
 
 test('edits the key signature from its lane and supports undo and redo', async ({
@@ -76,7 +68,7 @@ test('renders time-split roll backgrounds, display-tick Tonnetz rows, and matchi
   await page.setViewportSize({ width: 1600, height: 720 });
   await page.goto('/');
   await page.getByRole('button', { name: '次の小節へ' }).click();
-  const scaleDialog = await openLaneEditor(page, '調');
+  const scaleDialog = await openTimelineDialogAtHead(page, 'scale');
   await scaleDialog.getByLabel('調', { exact: true }).selectOption({
     label: 'Fメジャー',
   });
@@ -139,7 +131,7 @@ test('deletes a tick-zero key point and undo restores it', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.goto('/');
 
-  const addScale = await openLaneEditor(page, '調');
+  const addScale = await openTimelineDialogAtHead(page, 'scale');
   await addScale.getByLabel('調', { exact: true }).selectOption({
     label: 'Gメジャー',
   });
@@ -149,12 +141,12 @@ test('deletes a tick-zero key point and undo restores it', async ({ page }) => {
       '[data-testid="time-axis-mark"][data-kind="scale"][data-tick="0"]',
     ),
   ).toHaveText('Gメジャー');
-  const deletePoint = await openLaneEditor(page, '調');
+  const deletePoint = await openTimelineDialogAtHead(page, 'scale');
   await deletePoint.getByRole('button', { name: '削除' }).click();
   await expect(
     page.locator('[data-testid="time-axis-mark"][data-kind="scale"]'),
   ).toHaveCount(0);
-  const resetScale = await openLaneEditor(page, '調');
+  const resetScale = await openTimelineDialogAtHead(page, 'scale');
   await expect(
     resetScale.getByLabel('調', { exact: true }).locator('option:checked'),
   ).toHaveText('Cメジャー');
@@ -176,7 +168,7 @@ test('adds a key point at the head and edits that event without moving it', asyn
   await page.getByRole('button', { name: '次の小節へ' }).click();
   await expect(page.locator('.head-status output')).toHaveText('2.1.0');
 
-  const addScale = await openLaneEditor(page, '調');
+  const addScale = await openTimelineDialogAtHead(page, 'scale');
   await addScale.getByRole('button', { name: '追加' }).click();
   const point = page.locator(
     '[data-testid="time-axis-mark"][data-kind="scale"][data-tick="3840"]',
@@ -221,7 +213,7 @@ test('blurring an unchanged meter value does not create an edit', async ({
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.goto('/');
   const undo = page.getByRole('button', { name: '元に戻す', exact: true });
-  const meterDialog = await openLaneEditor(page, '拍子');
+  const meterDialog = await openTimelineDialogAtHead(page, 'meter');
   const numerator = meterDialog.getByRole('spinbutton', { name: '拍子の分子' });
   await numerator.fill('4');
   await numerator.press('Tab');
@@ -236,7 +228,7 @@ test('edits marked tempo and key points, deletes them, and adds at the exact hea
   await page.goto('/');
   await page.getByRole('button', { name: '次の小節へ' }).click();
   await page.getByRole('button', { name: '曲の先頭へ' }).click();
-  const tempoDialog = await openLaneEditor(page, 'テンポ');
+  const tempoDialog = await openTimelineDialogAtHead(page, 'tempo');
   const tempo = tempoDialog.getByRole('spinbutton', { name: 'テンポ' });
   await tempo.fill('90');
   await tempo.press('Enter');
@@ -258,7 +250,7 @@ test('edits marked tempo and key points, deletes them, and adds at the exact hea
   await expect(
     page.locator('[data-testid="time-axis-mark"][data-kind="tempo"]'),
   ).toHaveCount(0);
-  const resetTempo = await openLaneEditor(page, 'テンポ');
+  const resetTempo = await openTimelineDialogAtHead(page, 'tempo');
   await expect(
     resetTempo.getByRole('spinbutton', { name: 'テンポ' }),
   ).toHaveValue('120');
@@ -283,7 +275,7 @@ test('edits marked tempo and key points, deletes them, and adds at the exact hea
   await expect(
     page.locator('[data-testid="time-axis-mark"][data-kind="scale"]'),
   ).toHaveCount(0);
-  const resetScale = await openLaneEditor(page, '調');
+  const resetScale = await openTimelineDialogAtHead(page, 'scale');
   await expect(
     resetScale.getByLabel('調', { exact: true }).locator('option:checked'),
   ).toHaveText('Cメジャー');
@@ -314,9 +306,9 @@ test('edits marked tempo and key points, deletes them, and adds at the exact hea
   if (bar === undefined || beat === undefined || subTick === undefined)
     throw new Error('編集ヘッドの位置を取得できません。');
   const tick = (bar - 1) * 3840 + (beat - 1) * 960 + subTick;
-  const addTempoAtHead = await openLaneEditor(page, 'テンポ');
+  const addTempoAtHead = await openTimelineDialogAtHead(page, 'tempo');
   await addTempoAtHead.getByRole('button', { name: '追加' }).click();
-  const addScaleAtHead = await openLaneEditor(page, '調');
+  const addScaleAtHead = await openTimelineDialogAtHead(page, 'scale');
   await addScaleAtHead.getByRole('button', { name: '追加' }).click();
   const tempoPoint = page.locator(
     `[data-testid="time-axis-mark"][data-kind="tempo"][data-tick="${tick}"]`,

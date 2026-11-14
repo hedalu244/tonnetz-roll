@@ -16,7 +16,6 @@ export type EditorAreaLayout = Readonly<{
   timeScrollbar: Rect;
   pitchScrollbar: Rect;
   rulerRows: Readonly<Record<RulerRow, Rect>>;
-  rulerLaneHeaders: Readonly<Record<TimelineLane, Rect>>;
   columnHeaders: Readonly<{ tonnetz: Rect; keyboard: Rect }>;
   minimizedStrips: Readonly<{
     tonnetz: Rect;
@@ -207,13 +206,6 @@ export function editorAreaLayout(
       return [row, rowRect];
     }),
   ) as Record<RulerRow, Rect>;
-  const rulerLaneHeaders = Object.fromEntries(
-    TIMELINE_LANES.map((lane) => {
-      const rulerRow = rulerRows[lane];
-      return [lane, rect(0, rulerRow.y, rollX, rulerRow.height)];
-    }),
-  ) as Record<TimelineLane, Rect>;
-
   return Object.freeze({
     tonnetz: rect(
       0,
@@ -236,7 +228,6 @@ export function editorAreaLayout(
     ),
     ruler: rect(rollX, 0, rollWidth, rulerHeight),
     rulerRows: Object.freeze(rulerRows),
-    rulerLaneHeaders: Object.freeze(rulerLaneHeaders),
     timeScrollbar: rect(
       rollX,
       velocityY + velocityHeight,

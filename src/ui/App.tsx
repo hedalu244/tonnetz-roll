@@ -287,15 +287,17 @@ export function App({ controller, settings }: AppProps) {
             selectionCount={snapshot.editor.session.selection.length}
             canPaste={snapshot.canPaste}
           />
-          {snapshot.timelineEditor !== null && (
-            <TimelinePointDialog
-              key={snapshot.timelineEditor}
-              lane={snapshot.timelineEditor}
-              snapshot={snapshot}
-              meterDenominators={settings.meterDenominators}
-              onIntent={onIntent}
-            />
-          )}
+          {snapshot.timelineEditor !== null &&
+            snapshot.scene.ruler.editorTarget !== null && (
+              <TimelinePointDialog
+                key={`${snapshot.timelineEditor.value.lane}:${snapshot.timelineEditor.at}`}
+                timelineEditor={snapshot.timelineEditor}
+                editorTarget={snapshot.scene.ruler.editorTarget}
+                snapshot={snapshot}
+                meterDenominators={settings.meterDenominators}
+                onIntent={onIntent}
+              />
+            )}
           <AreaHeaders
             layout={areas}
             tonnetz={columns.tonnetz}

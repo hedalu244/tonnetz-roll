@@ -12,14 +12,11 @@ import type {
   AppSnapshot,
   GestureState,
   Notice,
+  TimelineEditorSnapshot,
 } from '../application/interaction';
 import type { Note, Tick, TrackId } from '../core/model';
-import {
-  lastChangePointAtOrBefore,
-  meterAt,
-  scaleAt,
-  tempoAt,
-} from '../core/timeline';
+import { meterAt, scaleAt, tempoAt } from '../core/timeline';
+import type { TimelineLane } from '../application/editor';
 import type { MidiDeviceInfo } from '../ports';
 import type { EditorRuntimeContext } from './context';
 import type { FollowResumeRule } from './follow';
@@ -42,7 +39,7 @@ export type RuntimeChangeCheckpoint = Readonly<{
   keymap: AppSnapshot['keymap'];
   mouse: AppSnapshot['mouse'];
   contextMenu: AppSnapshot['contextMenu'];
-  timelineEditor: AppSnapshot['timelineEditor'];
+  timelineEditor: Readonly<{ lane: TimelineLane; at: Tick }> | null;
   gesture: GestureState;
   headScrub: ReturnType<ReturnType<typeof createHead>['headScrubState']>;
   navigationActive: boolean;
@@ -80,15 +77,48 @@ type SnapshotDependencies = Readonly<{
   listeners: ReadonlySet<() => void>;
 }>;
 
-function changePointStatus(
-  points: readonly Readonly<{ at: Tick }>[],
-  head: Tick,
-): Readonly<{ hasPoint: boolean; isChangePoint: boolean }> {
-  const changePoint = lastChangePointAtOrBefore(points, head);
-  return Object.freeze({
-    hasPoint: changePoint?.at === head,
-    isChangePoint: changePoint !== undefined,
-  });
+function timelineEditorSnapshot(
+  project: EditorState['project'],
+  target: Readonly<{ lane: TimelineLane; at: Tick }>,
+  defaults: EditorRuntimeContext['initial']['timelineDefaults'],
+): TimelineEditorSnapshot {
+  switch (target.lane) {
+    case 'tempo':
+      return Object.freeze({
+        at: target.at,
+        hasPoint: project.tempoMap.some(({ at }) => at === target.at),
+        value: Object.freeze({
+          lane: 'tempo',
+          bpm:
+            60_000_000 /
+            tempoAt(project, target.at, defaults).microsecondsPerQuarter,
+        }),
+      });
+    case 'meter': {
+      const meter = meterAt(project, target.at, defaults);
+      return Object.freeze({
+        at: target.at,
+        hasPoint: project.meterMap.some(({ at }) => at === target.at),
+        value: Object.freeze({
+          lane: 'meter',
+          numerator: meter.numerator,
+          denominator: meter.denominator,
+        }),
+      });
+    }
+    case 'scale': {
+      const result = scaleAt(project, target.at, defaults);
+      const scale = result.ok ? result.value : defaults.scale;
+      return Object.freeze({
+        at: target.at,
+        hasPoint: project.scaleMap.some(({ at }) => at === target.at),
+        value: Object.freeze({
+          lane: 'scale',
+          scale: Object.freeze({ fifths: scale.fifths, mode: scale.mode }),
+        }),
+      });
+    }
+  }
 }
 
 export function createSnapshotBuilder(dependencies: SnapshotDependencies) {
@@ -134,6 +164,7 @@ export function createSnapshotBuilder(dependencies: SnapshotDependencies) {
     return buildFrameScene({
       project: state.editor.project,
       timelineDefaults: initial.timelineDefaults,
+      timelineEditor: state.timelineEditor,
       appearance: dependencies.settings.appearance,
       session,
       previews: Object.freeze([...overlapPreview.previews, ...stepPreviews]),
@@ -154,25 +185,14 @@ export function createSnapshotBuilder(dependencies: SnapshotDependencies) {
   }
 
   function makeSnapshot(): AppSnapshot {
-    const head = state.editor.session.editHead;
-    const headTempo = tempoAt(
-      state.editor.project,
-      head,
-      initial.timelineDefaults,
-    );
-    const headMeter = meterAt(
-      state.editor.project,
-      head,
-      initial.timelineDefaults,
-    );
-    const headScaleResult = scaleAt(
-      state.editor.project,
-      head,
-      initial.timelineDefaults,
-    );
-    const tempoStatus = changePointStatus(state.editor.project.tempoMap, head);
-    const meterStatus = changePointStatus(state.editor.project.meterMap, head);
-    const scaleStatus = changePointStatus(state.editor.project.scaleMap, head);
+    const timelineEditor =
+      state.timelineEditor === null
+        ? null
+        : timelineEditorSnapshot(
+            state.editor.project,
+            state.timelineEditor,
+            initial.timelineDefaults,
+          );
     const pendingPasteUnlock = dependencies.clipboard.pendingPasteUnlock();
     return Object.freeze({
       editor: state.editor,
@@ -182,7 +202,7 @@ export function createSnapshotBuilder(dependencies: SnapshotDependencies) {
       mouse: dependencies.settings.mouse,
       layoutPreferences: dependencies.settings.layoutPreferences,
       contextMenu: state.contextMenu,
-      timelineEditor: state.timelineEditor,
+      timelineEditor,
       trackRows: trackRows(
         state.editor.project,
         state.editor.session,
@@ -217,21 +237,6 @@ export function createSnapshotBuilder(dependencies: SnapshotDependencies) {
       loading: dependencies.projectFile.loading,
       notices: dependencies.notices(),
       midiInput: dependencies.stepInput.midiInputSnapshot(),
-      headTempo: Object.freeze({
-        bpm: 60_000_000 / headTempo.microsecondsPerQuarter,
-        ...tempoStatus,
-      }),
-      headMeter: Object.freeze({
-        numerator: headMeter.numerator,
-        denominator: headMeter.denominator,
-        ...meterStatus,
-      }),
-      headScale: Object.freeze({
-        scale: headScaleResult.ok
-          ? headScaleResult.value
-          : initial.timelineDefaults.scale,
-        ...scaleStatus,
-      }),
     });
   }
 

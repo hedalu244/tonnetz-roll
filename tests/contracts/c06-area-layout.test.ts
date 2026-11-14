@@ -62,11 +62,6 @@ describe('C06 editor area layout', () => {
       bars: { x: areas.roll.x, y: 36, width: areas.roll.width, height: 16 },
     });
     expect(areas.roll.y).toBe(52);
-    expect(areas.rulerLaneHeaders).toEqual({
-      tempo: { x: 0, y: 0, width: areas.roll.x, height: 12 },
-      meter: { x: 0, y: 12, width: areas.roll.x, height: 12 },
-      scale: { x: 0, y: 24, width: areas.roll.x, height: 12 },
-    });
     expect(areas.columnHeaders.tonnetz.y).toBe(areas.rulerRows.bars.y);
     expect(areas.columnHeaders.tonnetz.height).toBe(
       areas.rulerRows.bars.height,
@@ -570,6 +565,7 @@ describe('C06 editor area layout', () => {
     const input = deepFreeze({
       project,
       timelineDefaults,
+      timelineEditor: null,
       appearance: resolveAppearance(config.appearance, createThemePresets()),
       session: createDefaultSession(project),
       previews: [],

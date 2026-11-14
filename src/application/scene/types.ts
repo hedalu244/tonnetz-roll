@@ -58,6 +58,7 @@ export type NotePreview = Readonly<{
 export type SceneInput = Readonly<{
   project: Project;
   timelineDefaults: TimelineDefaults;
+  timelineEditor: Readonly<{ lane: TimelineLane; at: Tick }> | null;
   appearance: ResolvedAppearance;
   session: EditorSession;
   previews: readonly NotePreview[];
@@ -237,6 +238,13 @@ export type RulerCarried = Readonly<{
   labelRect: Rect;
 }>;
 
+export type RulerEditorTarget = Readonly<{
+  lane: TimelineLane;
+  tick: Tick;
+  x: number;
+  label: string;
+}>;
+
 export type RulerLaneScene = Readonly<{
   marks: readonly RulerMark[];
   carried: RulerCarried | null;
@@ -268,6 +276,7 @@ export type EditorScene = Readonly<{
   ruler: Readonly<{
     bars: readonly RulerBar[];
     lanes: Readonly<Record<TimelineLane, RulerLaneScene>>;
+    editorTarget: RulerEditorTarget | null;
     loop: Readonly<{
       x: number;
       width: number;

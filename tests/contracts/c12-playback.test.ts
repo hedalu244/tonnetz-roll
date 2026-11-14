@@ -3231,9 +3231,13 @@ describe('C12 editing during playback', () => {
   });
 
   test('tempo edits keep the playhead tick and replan future voices', async () => {
-    const project = projectWithNotes([
+    const base = projectWithNotes([
       { id: 'tempo-future', start: 240, duration: 480 },
     ]);
+    const project = deepFreeze({
+      ...base,
+      tempoMap: [{ at: 0 as Tick, microsecondsPerQuarter: 500_000 }],
+    });
     const audio = new ManualAudioPort();
     const timers = new ManualTimerPort();
     const editor = await startPlaying(
@@ -3249,7 +3253,11 @@ describe('C12 editing during playback', () => {
     timers.fireFrames();
     const playHeadX = editor.getSnapshot().scene.playHeadX;
 
-    dispatch(editor, { type: 'set-tempo-at-head', bpm: 60 });
+    dispatch(editor, {
+      type: 'set-timeline-point',
+      at: 0 as Tick,
+      value: { lane: 'tempo', bpm: 60 },
+    });
 
     const replacement = scheduledNoteVoices(audio, 'tempo-future', run).at(-1);
     expect(editor.getSnapshot().scene.playHeadX).toBeCloseTo(playHeadX ?? 0);
@@ -3265,9 +3273,15 @@ describe('C12 editing during playback', () => {
   });
 
   test('scale edits during playback update scene membership without replanning audio', async () => {
-    const project = projectWithNotes([
+    const base = projectWithNotes([
       { id: 'scale-playback', start: 0, duration: 1920 },
     ]);
+    const project = deepFreeze({
+      ...base,
+      scaleMap: [
+        { at: 0 as Tick, scale: { fifths: 0, mode: 'major' as const } },
+      ],
+    });
     const audio = new ManualAudioPort();
     const editor = await startPlaying(audio, new ManualTimerPort(), project);
     const run = playbackRun(audio);
@@ -3286,8 +3300,9 @@ describe('C12 editing during playback', () => {
     expect(fs.inScale).toBe(false);
 
     dispatch(editor, {
-      type: 'set-scale-at-head',
-      scale: { fifths: 1, mode: 'major' },
+      type: 'set-timeline-point',
+      at: 0 as Tick,
+      value: { lane: 'scale', scale: { fifths: 1, mode: 'major' } },
     });
 
     const afterSnapshot = editor.getSnapshot();
@@ -3309,9 +3324,13 @@ describe('C12 editing during playback', () => {
   });
 
   test('metronome and meter changes replace planned clicks', async () => {
-    const project = projectWithNotes([
+    const base = projectWithNotes([
       { id: 'meter-long', start: 0, duration: 6000 },
     ]);
+    const project = deepFreeze({
+      ...base,
+      meterMap: [{ at: 0 as Tick, numerator: 4, denominator: 4 }],
+    });
     const audio = new ManualAudioPort();
     const audioConfig = {
       ...createDefaultAudioConfig(),
@@ -3333,9 +3352,9 @@ describe('C12 editing during playback', () => {
     if (firstClick === undefined) throw new Error('metronome click is missing');
 
     dispatch(editor, {
-      type: 'set-meter-at-head',
-      numerator: 3,
-      denominator: 4,
+      type: 'set-timeline-point',
+      at: 0 as Tick,
+      value: { lane: 'meter', numerator: 3, denominator: 4 },
     });
 
     expect(

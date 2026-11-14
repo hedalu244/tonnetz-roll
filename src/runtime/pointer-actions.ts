@@ -54,7 +54,7 @@ export function createPointerActions(
     });
   }
 
-  function headScrubTick(press: PointerPress): Tick | null {
+  function pressedTick(press: PointerPress): Tick | null {
     const hit = press.hit;
     if (hit?.kind === 'timeline-mark' || hit?.kind === 'loop-edge')
       return hit.tick;
@@ -136,7 +136,7 @@ export function createPointerActions(
       return;
     }
     if (action.kind === 'head-scrub') {
-      const tick = headScrubTick(press);
+      const tick = pressedTick(press);
       if (tick !== null) dependencies.head.moveHead(tick);
       return;
     }
@@ -148,10 +148,9 @@ export function createPointerActions(
             ? hit.row
             : null;
       if (lane === null) return;
-      const tick = headScrubTick(press);
+      const tick = pressedTick(press);
       if (tick === null) return;
-      dependencies.head.moveHead(tick);
-      context.state.timelineEditor = lane;
+      context.state.timelineEditor = Object.freeze({ lane, at: tick });
       return;
     }
     if (action.kind === 'loop-clear') {

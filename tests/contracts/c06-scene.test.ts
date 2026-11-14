@@ -71,6 +71,7 @@ function makeInput(
   return {
     project,
     timelineDefaults,
+    timelineEditor: null,
     appearance: APPEARANCE,
     session: {
       ...createDefaultSession(project),
@@ -173,7 +174,6 @@ describe('C06 scene', () => {
         'keyboard',
         'minimizedStrips',
         'pitchScrollbar',
-        'rulerLaneHeaders',
         'rulerRows',
         'roll',
         'ruler',
@@ -1673,5 +1673,31 @@ describe('C06 scene', () => {
         y: closeScene.geometry.layout.rulerRows.bars.y + 5,
       }),
     ).toEqual({ kind: 'loop-edge', edge: 'end', tick: 4 });
+  });
+
+  test('builds an unclipped editor target with the edit head label format', () => {
+    const project = createDefaultProject();
+    const baseSession = createDefaultSession(project);
+    const session = deepFreeze({
+      ...baseSession,
+      editHead: 1920 as Tick,
+      viewport: { ...baseSession.viewport, scrollTick: 1920 as Tick },
+    });
+    const scene = sceneWith(
+      makeInput(project, {
+        session,
+        timelineEditor: { lane: 'tempo', at: 0 as Tick },
+      }),
+    );
+    const target = scene.ruler.editorTarget;
+    if (target === null) throw new Error('Timeline editor target is missing');
+    expect(target).toEqual({
+      lane: 'tempo',
+      tick: 0,
+      x: tickToX(scene.geometry.timeAxis, 0 as Tick),
+      label: '1.1.0',
+    });
+    expect(target.x).toBeLessThan(scene.geometry.layout.ruler.x);
+    expect(scene.editHead.label).toBe('1.3.0');
   });
 });

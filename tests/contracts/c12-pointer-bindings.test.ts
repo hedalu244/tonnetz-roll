@@ -57,8 +57,12 @@ describe('C12 runtime', () => {
       },
       'right',
     );
-    expect(editor.getSnapshot().editor.session.editHead).toBe(960);
-    expect(editor.getSnapshot().timelineEditor).toBe('tempo');
+    expect(editor.getSnapshot().editor.session.editHead).toBe(0);
+    expect(editor.getSnapshot().timelineEditor).toEqual({
+      at: 960,
+      hasPoint: true,
+      value: { lane: 'tempo', bpm: 120 },
+    });
 
     dispatch(editor, { type: 'close-timeline-editor' });
     const laneScene = editor.getSnapshot().scene;
@@ -70,8 +74,12 @@ describe('C12 runtime', () => {
       },
       'right',
     );
-    expect(editor.getSnapshot().editor.session.editHead).toBe(1440);
-    expect(editor.getSnapshot().timelineEditor).toBe('tempo');
+    expect(editor.getSnapshot().editor.session.editHead).toBe(0);
+    expect(editor.getSnapshot().timelineEditor).toEqual({
+      at: 1440,
+      hasPoint: false,
+      value: { lane: 'tempo', bpm: 120 },
+    });
 
     dispatch(editor, { type: 'close-timeline-editor' });
     const laneForLoop = editor.getSnapshot().scene;
@@ -130,6 +138,14 @@ describe('C12 runtime', () => {
     expect(editor.getSnapshot().editor.session.loop).toBeNull();
     expect(editor.getSnapshot().timelineEditor).toBeNull();
 
+    const laneForGesture = editor.getSnapshot().scene;
+    click(
+      {
+        x: tickToX(laneForGesture.geometry.timeAxis, 2000 as Tick),
+        y: laneForGesture.geometry.layout.rulerRows.tempo.y + 5,
+      },
+      'right',
+    );
     const keyboardKey = editor
       .getSnapshot()
       .scene.keyboard.keys.find(({ midi }) => midi === 60);
@@ -144,11 +160,19 @@ describe('C12 runtime', () => {
       pointerId: 273,
     });
     expect(editor.getSnapshot().gestureActive).toBe(true);
-    dispatch(editor, { type: 'open-timeline-editor', lane: 'tempo' });
-    expect(editor.getSnapshot().timelineEditor).toBeNull();
+    expect(editor.getSnapshot().timelineEditor).not.toBeNull();
     dispatch(editor, { type: 'cancel-gesture', reason: 'escape' });
+    expect(editor.getSnapshot().timelineEditor).toBeNull();
 
-    dispatch(editor, { type: 'open-timeline-editor', lane: 'scale' });
+    const sceneForReplacement = editor.getSnapshot().scene;
+    click(
+      {
+        x: tickToX(sceneForReplacement.geometry.timeAxis, 2200 as Tick),
+        y: sceneForReplacement.geometry.layout.rulerRows.scale.y + 5,
+      },
+      'right',
+    );
+    expect(editor.getSnapshot().timelineEditor).not.toBeNull();
     dispatch(editor, { type: 'new-project' });
     expect(editor.getSnapshot().timelineEditor).toBeNull();
     editor.dispose();

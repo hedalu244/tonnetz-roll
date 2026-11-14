@@ -2960,13 +2960,29 @@ dialog h2 {
 }
 
 .time-axis-mark-line {
-  stroke: color-mix(in srgb, var(--color-grid-line) 90%, black);
+  stroke: var(--color-text);
+  stroke-opacity: 0.6;
   stroke-width: 1;
+}
+
+.time-axis-mark-line--active {
+  stroke-opacity: 1;
+  stroke-width: 2;
+}
+
+.time-axis-pending-line {
+  stroke: var(--color-text);
+  stroke-width: 1.5;
+  stroke-dasharray: 3 2;
 }
 
 .time-axis-carried {
   fill: var(--color-muted-text);
   font-variant-numeric: tabular-nums;
+}
+
+.time-axis-carried--active {
+  fill: var(--color-text);
 }
 
 .time-axis-row-boundary {
@@ -2977,40 +2993,6 @@ dialog h2 {
 .edit-head-handle {
   fill: var(--color-head);
   pointer-events: none;
-}
-
-.ruler-lane-header {
-  position: absolute;
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  overflow: hidden;
-  color: var(--color-muted-text);
-  font-size: 12px;
-  padding-right: 6px;
-  box-sizing: border-box;
-  pointer-events: none;
-}
-
-.ruler-lane-header-button {
-  min-width: 0;
-  width: 100%;
-  height: 100%;
-  padding: 0 6px;
-  overflow: hidden;
-  color: inherit;
-  background: transparent;
-  border: 0;
-  border-radius: 0;
-  font: inherit;
-  text-align: right;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  pointer-events: auto;
-}
-
-.ruler-lane-header-button:hover:not(:disabled) {
-  text-decoration: underline;
 }
 
 .edit-head-line {

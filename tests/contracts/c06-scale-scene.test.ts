@@ -130,6 +130,7 @@ function input(
   return {
     project,
     timelineDefaults,
+    timelineEditor: null,
     appearance: DEFAULT_APPEARANCE,
     session: {
       ...createDefaultSession(project),

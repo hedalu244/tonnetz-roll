@@ -2,7 +2,6 @@ import type { MidiNote, Note, NoteId, Project, Tick } from '../../core/model';
 import type { TimelineDefaults } from '../../core/timeline';
 import {
   activeNotesAt,
-  barBeatAt,
   createActiveNoteIndex,
   effectiveMeterMap,
 } from '../../core/timeline';
@@ -50,6 +49,7 @@ import { buildPitchRowsAndKeys, buildPitchBands } from './pitch-layout';
 import { buildGridLines, buildBaseSceneNotes, buildPreview } from './roll';
 import { buildVelocityStems } from './velocity';
 import { buildRulerBars, buildRulerLanes, buildLoop } from './ruler';
+import { timeLabel } from './labels';
 
 function memoizeLast<Args extends readonly unknown[], Value>(
   compute: (...args: Args) => Value,
@@ -314,10 +314,35 @@ export function createSceneBuilder(): (input: SceneInput) => EditorScene {
     (
       bars: readonly RulerBar[],
       lanes: Readonly<Record<TimelineLane, RulerLaneScene>>,
+      editorTarget: EditorScene['ruler']['editorTarget'],
       loop: ReturnType<typeof buildLoop>,
       labelFontPx: number,
       labelPaddingPx: number,
-    ) => Object.freeze({ bars, lanes, loop, labelFontPx, labelPaddingPx }),
+    ) =>
+      Object.freeze({
+        bars,
+        lanes,
+        editorTarget,
+        loop,
+        labelFontPx,
+        labelPaddingPx,
+      }),
+  );
+  const editorTargetFor = memoizeLast(
+    (
+      target: SceneInput['timelineEditor'],
+      project: Project,
+      geometry: ViewGeometry,
+      defaults: TimelineDefaults,
+    ): EditorScene['ruler']['editorTarget'] =>
+      target === null
+        ? null
+        : Object.freeze({
+            lane: target.lane,
+            tick: target.at,
+            x: tickToX(geometry.timeAxis, target.at),
+            label: timeLabel(project, target.at, defaults),
+          }),
   );
   const rollFor = memoizeLast(
     (
@@ -547,17 +572,19 @@ export function createSceneBuilder(): (input: SceneInput) => EditorScene {
       input.view,
     );
     const loop = loopFor(session.loop, session.loopEnabled, geometry);
+    const editorTarget = editorTargetFor(
+      input.timelineEditor,
+      project,
+      geometry,
+      input.timelineDefaults,
+    );
     const ruler = rulerFor(
       bars,
       lanes,
+      editorTarget,
       loop,
       input.view.rulerLabelFontPx,
       input.view.rulerLabelPaddingPx,
-    );
-    const editPosition = barBeatAt(
-      project,
-      session.editHead,
-      input.timelineDefaults,
     );
     const viewportContext = {
       project,
@@ -587,7 +614,7 @@ export function createSceneBuilder(): (input: SceneInput) => EditorScene {
         : null,
       editHead: Object.freeze({
         x: tickToX(geometry.timeAxis, session.editHead),
-        label: `${editPosition.bar}.${editPosition.beat}.${Math.floor(editPosition.tickInBeat)}`,
+        label: timeLabel(project, session.editHead, input.timelineDefaults),
       }),
       playHeadX:
         input.playHead === null

@@ -4,6 +4,7 @@ import { colorHueDifference } from './color-hue';
 import { restoreVelocityLane } from './areas';
 import { openAppearanceDialog } from './toolbar';
 import { openFile } from './files';
+import { openTimelineDialogAtHead } from './timeline-dialog';
 import { smfBytes, smfEvent, smfTrack } from '../fixtures/smf';
 
 function reviewMidi(): Uint8Array {
@@ -263,9 +264,7 @@ test('note modulation dims out-of-scale segments and stays independent from the 
   await dialog.getByRole('button', { name: '閉じる' }).click();
 
   await page.getByRole('button', { name: '次の小節へ' }).click();
-  await page
-    .getByRole('button', { name: '編集ヘッドの位置で調を編集' })
-    .click();
+  await openTimelineDialogAtHead(page, 'scale');
   const scaleDialog = page.getByRole('dialog', { name: /調の変化点を追加/ });
   await scaleDialog.getByLabel('調', { exact: true }).selectOption({
     label: 'Gメジャー',
