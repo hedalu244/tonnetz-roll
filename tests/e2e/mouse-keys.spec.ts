@@ -194,6 +194,8 @@ test('clears held keys on blur and does not track keys typed in an input', async
   await expect(page.locator('.piano-note')).toHaveCount(1);
 
   await openTimelineDialogAtHead(page, 'tempo');
+  await page.getByRole('button', { name: '追加', exact: true }).click();
+  await openTimelineDialogAtHead(page, 'tempo');
   await expect(page.getByRole('spinbutton', { name: 'テンポ' })).toBeFocused();
   await page.keyboard.down('Space');
   const inputStart = { x: roll.x + roll.width - 96, y: start.y };

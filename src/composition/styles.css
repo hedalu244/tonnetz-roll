@@ -293,7 +293,7 @@ body {
   font-weight: 600;
 }
 
-.timeline-point-dialog-fields,
+.timeline-point-fields,
 .timeline-point-dialog-actions {
   display: flex;
   align-items: center;
@@ -304,8 +304,8 @@ body {
   justify-content: flex-end;
 }
 
-.timeline-point-dialog input[type='number'],
-.timeline-point-dialog select {
+.timeline-point-fields input[type='number'],
+.timeline-point-fields select {
   height: 28px;
   min-height: 28px;
   padding: 0 6px;
@@ -317,7 +317,7 @@ body {
   font-size: 12px;
 }
 
-.timeline-point-dialog input[type='number'] {
+.timeline-point-fields input[type='number'] {
   width: 68px;
 }
 

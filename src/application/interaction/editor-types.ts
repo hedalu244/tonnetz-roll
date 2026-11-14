@@ -33,8 +33,8 @@ export type TimelinePointValue =
   | Readonly<{ lane: 'meter'; numerator: number; denominator: number }>
   | Readonly<{ lane: 'scale'; scale: ScaleDefinition }>;
 export type TimelineEditorSnapshot = Readonly<{
+  mode: 'edit' | 'add';
   at: Tick;
-  hasPoint: boolean;
   value: TimelinePointValue;
 }>;
 
@@ -61,6 +61,11 @@ export type EditorIntent =
       patch: Partial<LayoutPreferences>;
     }>
   | Readonly<{ type: 'cancel-layout-preview' }>
+  | Readonly<{
+      type: 'add-timeline-point';
+      at: Tick;
+      value: TimelinePointValue;
+    }>
   | Readonly<{
       type: 'set-timeline-point';
       at: Tick;

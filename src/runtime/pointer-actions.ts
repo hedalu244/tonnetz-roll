@@ -150,7 +150,18 @@ export function createPointerActions(
       if (lane === null) return;
       const tick = pressedTick(press);
       if (tick === null) return;
-      context.state.timelineEditor = Object.freeze({ lane, at: tick });
+      const project = context.state.editor.project;
+      const hasPoint =
+        lane === 'tempo'
+          ? project.tempoMap.some((point) => point.at === tick)
+          : lane === 'meter'
+            ? project.meterMap.some((point) => point.at === tick)
+            : project.scaleMap.some((point) => point.at === tick);
+      context.state.timelineEditor = Object.freeze({
+        lane,
+        at: tick,
+        mode: hasPoint ? 'edit' : 'add',
+      });
       return;
     }
     if (action.kind === 'loop-clear') {

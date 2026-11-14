@@ -59,8 +59,8 @@ describe('C12 runtime', () => {
     );
     expect(editor.getSnapshot().editor.session.editHead).toBe(0);
     expect(editor.getSnapshot().timelineEditor).toEqual({
+      mode: 'edit',
       at: 960,
-      hasPoint: true,
       value: { lane: 'tempo', bpm: 120 },
     });
 
@@ -76,8 +76,8 @@ describe('C12 runtime', () => {
     );
     expect(editor.getSnapshot().editor.session.editHead).toBe(0);
     expect(editor.getSnapshot().timelineEditor).toEqual({
+      mode: 'add',
       at: 1440,
-      hasPoint: false,
       value: { lane: 'tempo', bpm: 120 },
     });
 

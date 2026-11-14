@@ -488,6 +488,7 @@ test('ignores shortcut input in fields and suppresses repeat without repeating a
   await expect(page.getByRole('spinbutton', { name: 'テンポ' })).toBeFocused();
   await page.keyboard.press('x');
   await expect(snap).toHaveAttribute('aria-pressed', 'true');
+  await page.keyboard.press('Escape');
 
   const editor = page.getByRole('img', { name: 'Tonnetz Roll エディタ' });
   await editor.focus();

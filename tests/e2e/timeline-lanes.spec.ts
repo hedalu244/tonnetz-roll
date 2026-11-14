@@ -235,24 +235,25 @@ test('adds a tempo point with a lane right-click, Enter, and one undo', async ({
   const headBefore = await page.locator('.head-status output').innerText();
   const dialog = await openTimelineDialogAt(page, 'tempo', point.x);
 
-  await expect(dialog).toHaveAttribute(
-    'aria-label',
-    /テンポの変化点を追加（1\./,
-  );
+  await expect(dialog).toHaveAttribute('open', '');
+  await expect(dialog.locator('h2')).toHaveText('テンポの変化点を追加');
   const pending = page.locator('.time-axis-pending-line');
   await expect(pending).toHaveCount(1);
   const pendingBounds = await pending.boundingBox();
   if (pendingBounds === null) throw new Error('追加位置の縦線がありません。');
   const dialogBounds = await dialog.boundingBox();
-  const rowBounds = await timelineLaneBounds(page, 'tempo');
+  const viewport = page.viewportSize();
   if (dialogBounds === null) throw new Error('ダイアログの座標がありません。');
-  expect(Math.abs(dialogBounds.x - pendingBounds.x)).toBeLessThanOrEqual(2);
+  if (viewport === null) throw new Error('表示領域の大きさがありません。');
   expect(
-    dialogBounds.y - (rowBounds.y + rowBounds.height),
-  ).toBeGreaterThanOrEqual(0);
-  expect(dialogBounds.y - (rowBounds.y + rowBounds.height)).toBeLessThanOrEqual(
-    8,
-  );
+    Math.abs(dialogBounds.x + dialogBounds.width / 2 - viewport.width / 2),
+  ).toBeLessThanOrEqual(5);
+  expect(
+    Math.abs(dialogBounds.y + dialogBounds.height / 2 - viewport.height / 2),
+  ).toBeLessThanOrEqual(5);
+  await expect
+    .poll(() => dialog.evaluate((element) => element.matches(':modal')))
+    .toBe(true);
   await expect(page.locator('.head-status output')).toHaveText('1.1.0');
   const tempo = dialog.getByRole('spinbutton', { name: 'テンポ' });
   await tempo.fill('100');
@@ -346,23 +347,21 @@ test('snaps a lane addition, edits and deletes an off-grid mark without moving t
   const x = await timeAxisXAtTick(page, 850);
 
   const snappedDialog = await openTimelineDialogAt(page, 'tempo', x);
-  await expect(snappedDialog).toHaveAttribute(
-    'aria-label',
-    /テンポの変化点を追加（1\.2\./,
-  );
+  await expect(snappedDialog.locator('h2')).toHaveText('テンポの変化点を追加');
   await snappedDialog.getByRole('button', { name: '追加' }).click();
   const snappedMark = page.locator(
     '[data-testid="time-axis-mark"][data-kind="tempo"][data-tick="960"]',
   );
   await expect(snappedMark).toHaveCount(1);
   await expect(headStatus).toHaveText('1.1.0');
+  await page.getByRole('button', { name: '元に戻す', exact: true }).click();
+  await expect(snappedMark).toHaveCount(0);
 
   await snap.click();
   await expect(snap).toHaveAttribute('aria-pressed', 'false');
   const unsnappedDialog = await openTimelineDialogAt(page, 'tempo', x);
-  await expect(unsnappedDialog).toHaveAttribute(
-    'aria-label',
-    /テンポの変化点を追加（1\.1\./,
+  await expect(unsnappedDialog.locator('h2')).toHaveText(
+    'テンポの変化点を追加',
   );
   await unsnappedDialog.getByRole('spinbutton', { name: 'テンポ' }).fill('110');
   await unsnappedDialog.getByRole('button', { name: '追加' }).click();
@@ -413,14 +412,19 @@ test('captures change and addition dialogs in both themes', async ({
     if (ruler === null) throw new Error('時間軸の座標がありません。');
     const addX = await timeAxisXAtTick(page, 1920);
     const addDialog = await openTimelineDialogAt(page, 'tempo', addX);
-    await expect(addDialog).toHaveAttribute('aria-label', /を追加/);
+    await expect(addDialog.locator('h2')).toHaveText('テンポの変化点を追加');
     const addBounds = await addDialog.boundingBox();
     const pendingBounds = await page
       .locator('.time-axis-pending-line')
       .boundingBox();
     if (addBounds === null || pendingBounds === null)
       throw new Error('追加ダイアログまたは位置線の座標がありません。');
-    expect(Math.abs(addBounds.x - pendingBounds.x)).toBeLessThanOrEqual(2);
+    expect(
+      Math.abs(addBounds.x + addBounds.width / 2 - 640),
+    ).toBeLessThanOrEqual(5);
+    await expect
+      .poll(() => addDialog.evaluate((element) => element.matches(':modal')))
+      .toBe(true);
     await page.screenshot({
       path: `test-results/timeline-dialog-${theme}-add.png`,
     });
@@ -444,7 +448,20 @@ test('captures change and addition dialogs in both themes', async ({
       'tempo',
       markBounds.x + markBounds.width / 2,
     );
-    await expect(changeDialog).not.toHaveAttribute('aria-label', /を追加/);
+    await expect(changeDialog).toHaveAttribute(
+      'aria-label',
+      /テンポの変化点（/,
+    );
+    await expect
+      .poll(() =>
+        changeDialog.evaluate(
+          (element) =>
+            !(
+              element instanceof HTMLDialogElement && element.matches(':modal')
+            ),
+        ),
+      )
+      .toBe(true);
     const changeBounds = await changeDialog.boundingBox();
     if (changeBounds === null)
       throw new Error('変更ダイアログの座標がありません。');
@@ -469,9 +486,12 @@ test('opens the scale editor at the edit head with Escape', async ({
   await expect(dialog.getByLabel('調', { exact: true })).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
+  await expect(
+    page.locator('[data-testid="time-axis-mark"][data-kind="scale"]'),
+  ).toHaveCount(0);
 });
 
-test('closes on an outside timeline pointerdown and lets that click move the head', async ({
+test('add modal stays open on the backdrop, while edit dialog closes on an outside timeline click', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 720 });
@@ -479,8 +499,57 @@ test('closes on an outside timeline pointerdown and lets that click move the hea
   const firstPoint = await lanePoint(page, 'tempo', 0.2);
   const dialog = await openTimelineDialogAt(page, 'tempo', firstPoint.x);
   const before = await page.locator('.head-status output').innerText();
+  const titleBefore = await page.title();
   const nextPoint = await lanePoint(page, 'tempo', 0.7);
   await page.mouse.click(nextPoint.x, nextPoint.y);
+  await expect(dialog).toHaveCount(1);
+  await expect(page.locator('.head-status output')).toHaveText(before);
+  await expect(page).toHaveTitle(titleBefore);
+  await expect(
+    page.locator('[data-testid="time-axis-mark"][data-kind="tempo"]'),
+  ).toHaveCount(0);
+
+  await dialog.getByRole('button', { name: 'キャンセル' }).click();
   await expect(dialog).toHaveCount(0);
+  const laneMarkX = await lanePoint(page, 'tempo', 0.2);
+  const addDialog = await openTimelineDialogAt(page, 'tempo', laneMarkX.x);
+  await page.keyboard.press('Escape');
+  await expect(addDialog).toHaveCount(0);
+  await expect(
+    page.locator('[data-testid="time-axis-mark"][data-kind="tempo"]'),
+  ).toHaveCount(0);
+
+  const pointDialog = await openTimelineDialogAt(page, 'tempo', laneMarkX.x);
+  await pointDialog.getByRole('button', { name: '追加' }).click();
+  const mark = page.locator(
+    '[data-testid="time-axis-mark"][data-kind="tempo"]',
+  );
+  await expect(mark).toHaveCount(1);
+  const markBounds = await mark.first().boundingBox();
+  if (markBounds === null) throw new Error('テンポの印がありません。');
+  const editDialog = await openTimelineDialogAt(
+    page,
+    'tempo',
+    markBounds.x + markBounds.width / 2,
+  );
+  await page.mouse.click(nextPoint.x, nextPoint.y);
+  await expect(editDialog).toHaveCount(0);
   await expect(page.locator('.head-status output')).not.toHaveText(before);
+});
+
+test('invalid tempo stays in the add modal and does not add a point', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto('/');
+  const point = await lanePoint(page, 'tempo', 0.2);
+  const dialog = await openTimelineDialogAt(page, 'tempo', point.x);
+  await dialog.getByRole('spinbutton', { name: 'テンポ' }).fill('19');
+  await dialog.getByRole('button', { name: '追加' }).click();
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toHaveAttribute('open', '');
+  await expect(page.locator('.notice-list')).toContainText('テンポは');
+  await expect(
+    page.locator('[data-testid="time-axis-mark"][data-kind="tempo"]'),
+  ).toHaveCount(0);
 });

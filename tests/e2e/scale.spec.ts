@@ -14,7 +14,7 @@ async function selectScaleAtHead(
 ): Promise<void> {
   const dialog = await openTimelineDialogAtHead(page, 'scale');
   await dialog.getByLabel('調', { exact: true }).selectOption({ label });
-  if ((await dialog.getAttribute('aria-label'))?.includes('を追加'))
+  if ((await dialog.locator('h2').innerText()).endsWith('を追加'))
     await dialog.getByRole('button', { name: '追加' }).click();
   else await page.keyboard.press('Escape');
 }

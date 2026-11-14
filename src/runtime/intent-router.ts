@@ -115,6 +115,7 @@ export function createIntentRouter(dependencies: IntentRouterDependencies) {
       case 'set-grid':
         dependencies.settings.handleIntent(intent);
         return;
+      case 'add-timeline-point':
       case 'set-timeline-point':
       case 'delete-timeline-point':
         dependencies.timeMap.handleIntent(intent);

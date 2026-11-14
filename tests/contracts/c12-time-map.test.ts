@@ -166,7 +166,7 @@ function leftClickAt(
 }
 
 describe('C12 time-map editing', () => {
-  test('adds explicit values at the requested tick without changing the head, notes, or selection', () => {
+  test('adds explicit values in one edit and closes the add editor', () => {
     const base = createDefaultProject();
     const note = makeNote(base);
     const project = deepFreeze({ ...base, notes: [note] });
@@ -185,13 +185,21 @@ describe('C12 time-map editing', () => {
       { lane: 'scale', scale: { fifths: 0, mode: 'major' } },
     ];
 
+    dispatch(editor, { type: 'set-snap-enabled', value: false });
     for (const [index, value] of values.entries()) {
+      rightClickAt(editor, value.lane, 7);
+      expect(editor.getSnapshot().timelineEditor).toEqual({
+        mode: 'add',
+        at: 7,
+        value,
+      });
       dispatch(editor, {
-        type: 'set-timeline-point',
+        type: 'add-timeline-point',
         at: 7 as Tick,
         value,
       });
       const current = editor.getSnapshot();
+      expect(current.timelineEditor).toBeNull();
       expect(current.editor.history.past).toHaveLength(index + 1);
       expect(current.editor.session.editHead).toBe(1920);
       expect(current.editor.session.selection).toEqual([note.id]);
@@ -227,6 +235,36 @@ describe('C12 time-map editing', () => {
     ]);
     expect(before.editor.project.notes).toEqual([note]);
     expect(before.editor.project.tempoMap).toEqual([]);
+    editor.dispose();
+  });
+
+  test('add leaves an existing point and its editor unchanged, while set ignores a blank tick', () => {
+    const base = createDefaultProject();
+    const project = deepFreeze({
+      ...base,
+      tempoMap: [{ at: 960 as Tick, microsecondsPerQuarter: 600_000 }],
+    });
+    const editor = createRuntime({ project });
+    rightClickAt(editor, 'tempo', 960);
+    const before = editor.getSnapshot();
+
+    dispatch(editor, {
+      type: 'add-timeline-point',
+      at: 960 as Tick,
+      value: { lane: 'tempo', bpm: 90 },
+    });
+    expect(editor.getSnapshot()).toBe(before);
+    expect(editor.getSnapshot().timelineEditor?.mode).toBe('edit');
+
+    dispatch(editor, {
+      type: 'set-timeline-point',
+      at: 1200 as Tick,
+      value: { lane: 'tempo', bpm: 90 },
+    });
+    expect(editor.getSnapshot()).toBe(before);
+    expect(editor.getSnapshot().editor.project.tempoMap).toEqual([
+      { at: 960, microsecondsPerQuarter: 600_000 },
+    ]);
     editor.dispose();
   });
 
@@ -428,6 +466,11 @@ describe('C12 time-map editing', () => {
         at: 1.5 as Tick,
         value: { lane: 'tempo', bpm: 90 },
       },
+      {
+        type: 'add-timeline-point',
+        at: -1 as Tick,
+        value: { lane: 'tempo', bpm: 90 },
+      },
       { type: 'delete-timeline-point', lane: 'tempo', at: -1 as Tick },
       { type: 'delete-timeline-point', lane: 'tempo', at: 1.5 as Tick },
     ];
@@ -442,7 +485,24 @@ describe('C12 time-map editing', () => {
     editor.dispose();
   });
 
-  test('ignores both timeline intents during a gesture', () => {
+  test('keeps the add editor open when its value is invalid', () => {
+    const editor = createRuntime();
+    dispatch(editor, { type: 'set-snap-enabled', value: false });
+    rightClickAt(editor, 'tempo', 7);
+    const before = editor.getSnapshot();
+    dispatch(editor, {
+      type: 'add-timeline-point',
+      at: 7 as Tick,
+      value: { lane: 'tempo', bpm: 19 },
+    });
+    expect(editor.getSnapshot().editor.project).toBe(before.editor.project);
+    expect(editor.getSnapshot().editor.history).toBe(before.editor.history);
+    expect(editor.getSnapshot().timelineEditor).toEqual(before.timelineEditor);
+    expect(editor.getSnapshot().notices).toHaveLength(1);
+    editor.dispose();
+  });
+
+  test('ignores timeline point intents during a gesture', () => {
     const project = deepFreeze(createDefaultProject());
     const editor = createRuntime({ project });
     const key = editor
@@ -460,6 +520,11 @@ describe('C12 time-map editing', () => {
     });
     expect(editor.getSnapshot().gestureActive).toBe(true);
     const before = editor.getSnapshot();
+    dispatch(editor, {
+      type: 'add-timeline-point',
+      at: 7 as Tick,
+      value: { lane: 'tempo', bpm: 90 },
+    });
     dispatch(editor, {
       type: 'set-timeline-point',
       at: 7 as Tick,
@@ -480,7 +545,10 @@ describe('C12 time-map editing', () => {
     const base = createDefaultProject();
     const project = deepFreeze({
       ...base,
-      tempoMap: [{ at: 7 as Tick, microsecondsPerQuarter: 600_000 }],
+      tempoMap: [
+        { at: 7 as Tick, microsecondsPerQuarter: 600_000 },
+        { at: 960 as Tick, microsecondsPerQuarter: 450_000 },
+      ],
     });
     const editor = createRuntime({
       project,
@@ -489,8 +557,8 @@ describe('C12 time-map editing', () => {
 
     rightClickAt(editor, 'tempo', 7);
     expect(editor.getSnapshot().timelineEditor).toEqual({
+      mode: 'edit',
       at: 7,
-      hasPoint: true,
       value: { lane: 'tempo', bpm: 100 },
     });
     expect(editor.getSnapshot().editor.session.editHead).toBe(0);
@@ -498,9 +566,9 @@ describe('C12 time-map editing', () => {
     dispatch(editor, { type: 'close-timeline-editor' });
     rightClickAt(editor, 'tempo', 850);
     expect(editor.getSnapshot().timelineEditor).toEqual({
+      mode: 'edit',
       at: 960,
-      hasPoint: false,
-      value: { lane: 'tempo', bpm: 100 },
+      value: { lane: 'tempo', bpm: 133.33333333333334 },
     });
     expect(editor.getSnapshot().editor.session.editHead).toBe(0);
 
@@ -508,30 +576,22 @@ describe('C12 time-map editing', () => {
     dispatch(editor, { type: 'set-snap-enabled', value: false });
     rightClickAt(editor, 'tempo', 850);
     expect(editor.getSnapshot().timelineEditor).toEqual({
+      mode: 'add',
       at: 850,
-      hasPoint: false,
       value: { lane: 'tempo', bpm: 100 },
     });
     dispatch(editor, {
-      type: 'set-timeline-point',
+      type: 'add-timeline-point',
       at: 850 as Tick,
       value: { lane: 'tempo', bpm: 90 },
     });
-    expect(editor.getSnapshot().timelineEditor).toEqual({
-      at: 850,
-      hasPoint: true,
-      value: { lane: 'tempo', bpm: 90 },
-    });
+    expect(editor.getSnapshot().timelineEditor).toBeNull();
     dispatch(editor, {
       type: 'delete-timeline-point',
       lane: 'tempo',
       at: 850 as Tick,
     });
-    expect(editor.getSnapshot().timelineEditor).toEqual({
-      at: 850,
-      hasPoint: false,
-      value: { lane: 'tempo', bpm: 100 },
-    });
+    expect(editor.getSnapshot().timelineEditor).toBeNull();
     expect(editor.getSnapshot().editor.session.editHead).toBe(0);
     editor.dispose();
   });
@@ -597,13 +657,13 @@ describe('C12 time-map editing', () => {
     });
     const after = editor.getSnapshot();
     expect(before.timelineEditor).toEqual({
+      mode: 'edit',
       at: 7,
-      hasPoint: true,
       value: { lane: 'tempo', bpm: 100 },
     });
     expect(after.timelineEditor).toEqual({
+      mode: 'edit',
       at: 7,
-      hasPoint: true,
       value: { lane: 'tempo', bpm: 90 },
     });
     expect(Object.isFrozen(before.timelineEditor)).toBe(true);
@@ -611,6 +671,21 @@ describe('C12 time-map editing', () => {
     expect(before.editor.project.tempoMap[0]?.microsecondsPerQuarter).toBe(
       600_000,
     );
+    editor.dispose();
+  });
+
+  test('closes an edit editor when undo removes its target point', () => {
+    const editor = createRuntime();
+    dispatch(editor, {
+      type: 'add-timeline-point',
+      at: 960 as Tick,
+      value: { lane: 'tempo', bpm: 90 },
+    });
+    rightClickAt(editor, 'tempo', 960);
+    expect(editor.getSnapshot().timelineEditor?.mode).toBe('edit');
+    dispatch(editor, { type: 'shortcut', command: 'undo' });
+    expect(editor.getSnapshot().editor.project.tempoMap).toEqual([]);
+    expect(editor.getSnapshot().timelineEditor).toBeNull();
     editor.dispose();
   });
 });

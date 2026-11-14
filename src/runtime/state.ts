@@ -72,7 +72,11 @@ export type EditorRuntimeState = {
   recoveredRecord: AutosaveRecord | null;
   gesture: GestureState;
   contextMenu: AppSnapshot['contextMenu'];
-  timelineEditor: Readonly<{ lane: TimelineLane; at: Tick }> | null;
+  timelineEditor: Readonly<{
+    lane: TimelineLane;
+    at: Tick;
+    mode: 'edit' | 'add';
+  }> | null;
   inputMemory: InputMemory;
 };
 

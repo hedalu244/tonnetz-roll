@@ -41,26 +41,17 @@ export async function openTimelineDialogAtHead(
     .locator('.time-axis-region > .edit-head-line')
     .boundingBox();
   if (bounds === null) throw new Error('編集ヘッドの線がありません。');
-  const x = bounds.x + bounds.width / 2;
+  let x = bounds.x + bounds.width / 2;
   const y = await timelineLaneCenterY(page, lane);
-  const splitter = await page.evaluate(
+  const splitterRightEdge = await page.evaluate(
     ({ x: clientX, y: clientY }) => {
-      const target = document.elementFromPoint(clientX, clientY);
-      if (!(target instanceof HTMLElement)) return false;
-      if (!target.classList.contains('layout-splitter')) return false;
-      target.style.pointerEvents = 'none';
-      return true;
+      const splitter = document
+        .elementFromPoint(clientX, clientY)
+        ?.closest('.layout-splitter');
+      return splitter?.getBoundingClientRect().right ?? null;
     },
     { x, y },
   );
-  try {
-    return await openTimelineDialogAt(page, lane, x);
-  } finally {
-    if (splitter)
-      await page.evaluate(() =>
-        document
-          .querySelectorAll<HTMLElement>('.layout-splitter')
-          .forEach((element) => element.style.removeProperty('pointer-events')),
-      );
-  }
+  if (splitterRightEdge !== null) x = splitterRightEdge + 1;
+  return openTimelineDialogAt(page, lane, x);
 }

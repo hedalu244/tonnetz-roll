@@ -39,7 +39,11 @@ export type RuntimeChangeCheckpoint = Readonly<{
   keymap: AppSnapshot['keymap'];
   mouse: AppSnapshot['mouse'];
   contextMenu: AppSnapshot['contextMenu'];
-  timelineEditor: Readonly<{ lane: TimelineLane; at: Tick }> | null;
+  timelineEditor: Readonly<{
+    lane: TimelineLane;
+    at: Tick;
+    mode: 'edit' | 'add';
+  }> | null;
   gesture: GestureState;
   headScrub: ReturnType<ReturnType<typeof createHead>['headScrubState']>;
   navigationActive: boolean;
@@ -79,14 +83,18 @@ type SnapshotDependencies = Readonly<{
 
 function timelineEditorSnapshot(
   project: EditorState['project'],
-  target: Readonly<{ lane: TimelineLane; at: Tick }>,
+  target: Readonly<{
+    lane: TimelineLane;
+    at: Tick;
+    mode: 'edit' | 'add';
+  }>,
   defaults: EditorRuntimeContext['initial']['timelineDefaults'],
 ): TimelineEditorSnapshot {
   switch (target.lane) {
     case 'tempo':
       return Object.freeze({
+        mode: target.mode,
         at: target.at,
-        hasPoint: project.tempoMap.some(({ at }) => at === target.at),
         value: Object.freeze({
           lane: 'tempo',
           bpm:
@@ -97,8 +105,8 @@ function timelineEditorSnapshot(
     case 'meter': {
       const meter = meterAt(project, target.at, defaults);
       return Object.freeze({
+        mode: target.mode,
         at: target.at,
-        hasPoint: project.meterMap.some(({ at }) => at === target.at),
         value: Object.freeze({
           lane: 'meter',
           numerator: meter.numerator,
@@ -110,8 +118,8 @@ function timelineEditorSnapshot(
       const result = scaleAt(project, target.at, defaults);
       const scale = result.ok ? result.value : defaults.scale;
       return Object.freeze({
+        mode: target.mode,
         at: target.at,
-        hasPoint: project.scaleMap.some(({ at }) => at === target.at),
         value: Object.freeze({
           lane: 'scale',
           scale: Object.freeze({ fifths: scale.fifths, mode: scale.mode }),
@@ -268,6 +276,17 @@ export function createSnapshotBuilder(dependencies: SnapshotDependencies) {
   }
 
   function publishIfChanged(previous: RuntimeChangeCheckpoint): void {
+    const timelineEditor = state.timelineEditor;
+    if (timelineEditor?.mode === 'edit') {
+      const points =
+        timelineEditor.lane === 'tempo'
+          ? state.editor.project.tempoMap
+          : timelineEditor.lane === 'meter'
+            ? state.editor.project.meterMap
+            : state.editor.project.scaleMap;
+      if (!points.some(({ at }) => at === timelineEditor.at))
+        state.timelineEditor = null;
+    }
     dependencies.autosave.onProjectChanged(
       previous.editor.project,
       state.editor.project,

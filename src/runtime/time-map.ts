@@ -10,6 +10,7 @@ import type {
   ScalePoint,
   TempoPoint,
 } from '../core/model';
+import type { TimelineLane } from '../application/editor';
 import {
   withMeterPoint,
   withScalePoint,
@@ -23,13 +24,14 @@ import type { EditorRuntimeContext } from './context';
 export function createTimeMap(
   context: EditorRuntimeContext,
 ): Readonly<{ handleIntent(intent: EditorIntent): boolean }> {
-  function commitTimeMap(command: Parameters<typeof commitEdit>[1]): void {
+  function commitTimeMap(command: Parameters<typeof commitEdit>[1]): boolean {
     const result = commitEdit(context.state.editor, command, {});
     if (!result.ok) {
       context.addNotice(result.error.message);
-      return;
+      return false;
     }
     context.state.editor = result.value;
+    return true;
   }
 
   function validAt(at: number): boolean {
@@ -75,57 +77,65 @@ export function createTimeMap(
     return true;
   }
 
-  function setTimelinePoint(at: number, value: TimelinePointValue): void {
-    if (context.isGestureActive() || !validAt(at)) return;
+  function updateTimelinePoint(
+    at: number,
+    value: TimelinePointValue,
+    mode: 'add' | 'set',
+  ): boolean {
+    if (context.isGestureActive() || !validAt(at)) return false;
     const project = context.state.editor.project;
     switch (value.lane) {
       case 'tempo': {
-        if (!validTempoBpm(value.bpm)) return;
+        if (!validTempoBpm(value.bpm)) return false;
         const current = project.tempoMap.find((point) => point.at === at);
+        if (mode === 'add' && current !== undefined) return false;
         if (
-          current !== undefined &&
-          60_000_000 / current.microsecondsPerQuarter === value.bpm
+          mode === 'set' &&
+          (current === undefined ||
+            60_000_000 / current.microsecondsPerQuarter === value.bpm)
         )
-          return;
+          return false;
         const point: TempoPoint = Object.freeze({
           at: at as TempoPoint['at'],
           microsecondsPerQuarter: 60_000_000 / value.bpm,
         });
-        commitTimeMap({
+        return commitTimeMap({
           type: 'set-tempo-map',
           tempoMap: withTempoPoint(project.tempoMap, point),
         });
-        return;
       }
       case 'meter': {
-        if (!validMeter(value.numerator, value.denominator)) return;
+        if (!validMeter(value.numerator, value.denominator)) return false;
         const current = project.meterMap.find((point) => point.at === at);
+        if (mode === 'add' && current !== undefined) return false;
         if (
-          current !== undefined &&
-          current.numerator === value.numerator &&
-          current.denominator === value.denominator
+          mode === 'set' &&
+          (current === undefined ||
+            (current.numerator === value.numerator &&
+              current.denominator === value.denominator))
         )
-          return;
+          return false;
         const point: MeterPoint = Object.freeze({
           at: at as MeterPoint['at'],
           numerator: value.numerator,
           denominator: value.denominator,
         });
-        commitTimeMap({
+        return commitTimeMap({
           type: 'set-meter-map',
           meterMap: withMeterPoint(project.meterMap, point),
         });
-        return;
       }
       case 'scale': {
-        if (!validScale(value.scale)) return;
+        if (!validScale(value.scale)) return false;
         const current = project.scaleMap.find((point) => point.at === at);
+        if (mode === 'add' && current !== undefined) return false;
         if (
-          current !== undefined &&
-          current.scale.fifths === value.scale.fifths &&
-          current.scale.mode === value.scale.mode
+          mode === 'set' &&
+          (current === undefined ||
+            (current.scale.fifths === value.scale.fifths &&
+              current.scale.mode === value.scale.mode))
         )
-          return;
+          return false;
         const point: ScalePoint = Object.freeze({
           at: at as ScalePoint['at'],
           scale: Object.freeze({
@@ -133,19 +143,15 @@ export function createTimeMap(
             mode: value.scale.mode,
           }),
         });
-        commitTimeMap({
+        return commitTimeMap({
           type: 'set-scale-map',
           scaleMap: withScalePoint(project.scaleMap, point),
         });
-        return;
       }
     }
   }
 
-  function deleteTimelinePoint(
-    lane: 'tempo' | 'meter' | 'scale',
-    at: number,
-  ): void {
+  function deleteTimelinePoint(lane: TimelineLane, at: number): void {
     if (context.isGestureActive() || !validAt(at)) return;
     const project = context.state.editor.project;
     switch (lane) {
@@ -175,8 +181,12 @@ export function createTimeMap(
 
   function handleIntent(intent: EditorIntent): boolean {
     switch (intent.type) {
+      case 'add-timeline-point':
+        if (updateTimelinePoint(intent.at, intent.value, 'add'))
+          context.state.timelineEditor = null;
+        return true;
       case 'set-timeline-point':
-        setTimelinePoint(intent.at, intent.value);
+        updateTimelinePoint(intent.at, intent.value, 'set');
         return true;
       case 'delete-timeline-point':
         deleteTimelinePoint(intent.lane, intent.at);
