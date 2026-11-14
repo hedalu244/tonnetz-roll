@@ -195,13 +195,13 @@ test('shows and seeks to a carried tempo after scrolling past its event', async 
   await expect(page.locator('.head-status output')).toHaveText('1.1.0');
 });
 
-test('adds a tempo point with a lane double-click, Enter, and one undo', async ({
+test('adds a tempo point with a lane right-click, Enter, and one undo', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.goto('/');
   const point = await lanePoint(page, 'テンポ', 0.2);
-  await page.mouse.dblclick(point.x, point.y);
+  await page.mouse.click(point.x, point.y, { button: 'right' });
 
   const dialog = page.getByRole('dialog', {
     name: /テンポの変化点を追加/,
@@ -231,7 +231,7 @@ test('edits a meter mark from its lane and deletes it', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.goto('/');
   const point = await lanePoint(page, '拍子', 0.16);
-  await page.mouse.dblclick(point.x, point.y);
+  await page.mouse.click(point.x, point.y, { button: 'right' });
   const addDialog = page.getByRole('dialog', {
     name: /拍子の変化点を追加/,
   });
@@ -247,9 +247,10 @@ test('edits a meter mark from its lane and deletes it', async ({ page }) => {
   await expect(mark).toHaveText('3/4');
   const bounds = await mark.boundingBox();
   if (bounds === null) throw new Error('拍子の印が見つかりません。');
-  await page.mouse.dblclick(
+  await page.mouse.click(
     bounds.x + bounds.width / 2,
     bounds.y + bounds.height / 2,
+    { button: 'right' },
   );
   const editDialog = page.getByRole('dialog', { name: /拍子の変化点（/ });
   await expect(editDialog).toBeVisible();
@@ -292,7 +293,7 @@ test('closes on an outside timeline pointerdown and lets that click move the hea
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.goto('/');
   const firstPoint = await lanePoint(page, 'テンポ', 0.2);
-  await page.mouse.dblclick(firstPoint.x, firstPoint.y);
+  await page.mouse.click(firstPoint.x, firstPoint.y, { button: 'right' });
   const dialog = page.getByRole('dialog', { name: /テンポの変化点を追加/ });
   await expect(dialog).toBeVisible();
   const before = await page.locator('.head-status output').innerText();

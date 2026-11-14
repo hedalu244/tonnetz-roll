@@ -10,7 +10,7 @@ import { createRuntime, dispatch, noteFor } from '../fixtures/c12-runtime';
 import { mapGestureScope, mapPointerContext } from '../fixtures/mouse-bindings';
 
 describe('C12 runtime', () => {
-  test('edits a timeline mark or lane with a double-click and leaves the bar row alone', () => {
+  test('edits timeline marks and lanes with right-click while the bar row clears loops', () => {
     const base = createDefaultProject();
     const project = {
       ...base,
@@ -21,63 +21,113 @@ describe('C12 runtime', () => {
       session: {
         ...createDefaultSession(project),
         editHead: 0 as Tick,
+        loop: { start: 480 as Tick, end: 1920 as Tick },
       },
     });
 
-    function doubleClick(point: Readonly<{ x: number; y: number }>): void {
-      for (const detail of [1, 2] as const) {
-        const pointerId = 271;
-        dispatch(editor, {
-          type: 'pointer-down',
-          area: 'ruler',
-          point,
-          pointerId,
-          button: 'left',
-          buttons: 1,
-        });
-        dispatch(editor, {
-          type: 'pointer-up',
-          point,
-          pointerId,
-          buttons: 0,
-        });
-        dispatch(editor, {
-          type: 'pointer-click-count',
-          area: 'ruler',
-          point,
-          pointerId,
-          button: 'left',
-          detail,
-        });
-      }
+    let pointerId = 271;
+    function click(
+      point: Readonly<{ x: number; y: number }>,
+      button: 'left' | 'right',
+    ): void {
+      const currentPointerId = pointerId++;
+      dispatch(editor, {
+        type: 'pointer-down',
+        area: 'ruler',
+        point,
+        pointerId: currentPointerId,
+        button,
+        buttons: button === 'left' ? 1 : 2,
+      });
+      dispatch(editor, {
+        type: 'pointer-up',
+        point,
+        pointerId: currentPointerId,
+        buttons: 0,
+      });
     }
 
     const markScene = editor.getSnapshot().scene;
     const mark = markScene.ruler.lanes.tempo.marks[0];
     if (mark === undefined) throw new Error('Tempo mark is missing');
-    doubleClick({
-      x: mark.x,
-      y: markScene.geometry.layout.rulerRows.tempo.y + 5,
-    });
+    click(
+      {
+        x: mark.x,
+        y: markScene.geometry.layout.rulerRows.tempo.y + 5,
+      },
+      'right',
+    );
     expect(editor.getSnapshot().editor.session.editHead).toBe(960);
     expect(editor.getSnapshot().timelineEditor).toBe('tempo');
 
     dispatch(editor, { type: 'close-timeline-editor' });
     const laneScene = editor.getSnapshot().scene;
     const emptyLaneTick = 1470 as Tick;
-    doubleClick({
-      x: tickToX(laneScene.geometry.timeAxis, emptyLaneTick),
-      y: laneScene.geometry.layout.rulerRows.tempo.y + 5,
-    });
+    click(
+      {
+        x: tickToX(laneScene.geometry.timeAxis, emptyLaneTick),
+        y: laneScene.geometry.layout.rulerRows.tempo.y + 5,
+      },
+      'right',
+    );
     expect(editor.getSnapshot().editor.session.editHead).toBe(1440);
     expect(editor.getSnapshot().timelineEditor).toBe('tempo');
 
     dispatch(editor, { type: 'close-timeline-editor' });
-    const barScene = editor.getSnapshot().scene;
-    doubleClick({
-      x: tickToX(barScene.geometry.timeAxis, 1920 as Tick),
-      y: barScene.geometry.layout.rulerRows.bars.y + 5,
+    const laneForLoop = editor.getSnapshot().scene;
+    const loopStart = {
+      x: tickToX(laneForLoop.geometry.timeAxis, 240 as Tick),
+      y: laneForLoop.geometry.layout.rulerRows.tempo.y + 5,
+    };
+    const loopEnd = {
+      x: tickToX(laneForLoop.geometry.timeAxis, 720 as Tick),
+      y: loopStart.y,
+    };
+    const loopPointerId = pointerId++;
+    dispatch(editor, {
+      type: 'pointer-down',
+      area: 'ruler',
+      point: loopStart,
+      pointerId: loopPointerId,
+      button: 'right',
+      buttons: 2,
     });
+    dispatch(editor, {
+      type: 'pointer-move',
+      point: loopEnd,
+      pointerId: loopPointerId,
+      buttons: 2,
+    });
+    dispatch(editor, {
+      type: 'pointer-up',
+      point: loopEnd,
+      pointerId: loopPointerId,
+      buttons: 0,
+    });
+    expect(editor.getSnapshot().editor.session.loop).toEqual({
+      start: 240,
+      end: 720,
+    });
+
+    const laneForHead = editor.getSnapshot().scene;
+    click(
+      {
+        x: tickToX(laneForHead.geometry.timeAxis, 2100 as Tick),
+        y: laneForHead.geometry.layout.rulerRows.tempo.y + 5,
+      },
+      'left',
+    );
+    expect(editor.getSnapshot().editor.session.editHead).toBe(2160);
+
+    const barScene = editor.getSnapshot().scene;
+    click(
+      {
+        x: tickToX(barScene.geometry.timeAxis, 1920 as Tick),
+        y: barScene.geometry.layout.rulerRows.bars.y + 5,
+      },
+      'right',
+    );
+    expect(editor.getSnapshot().editor.session.loop).toBeNull();
     expect(editor.getSnapshot().timelineEditor).toBeNull();
 
     const keyboardKey = editor
@@ -359,7 +409,7 @@ describe('C12 runtime', () => {
     const project = createDefaultProject();
     const bindings = mapPointerContext(
       DEFAULT_APP_CONFIG.mouse.bindings,
-      'time-axis',
+      'bar-row',
       (binding) => {
         const trigger = binding.trigger;
         if (trigger.kind !== 'click' || trigger.button !== 'left')
@@ -382,9 +432,10 @@ describe('C12 runtime', () => {
       },
     });
     const scene = editor.getSnapshot().scene;
+    const barRow = scene.geometry.layout.rulerRows.bars;
     const pointAt = (tick: number) => ({
       x: tickToX(scene.geometry.timeAxis, tick as Tick),
-      y: scene.geometry.layout.ruler.y + scene.geometry.layout.ruler.height / 2,
+      y: barRow.y + barRow.height / 2,
     });
     dispatch(editor, {
       type: 'pointer-down',

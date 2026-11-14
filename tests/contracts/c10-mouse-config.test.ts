@@ -3,6 +3,7 @@ import {
   applyConfigPatch,
   inspectMouseBindings,
   isButtonPointerInput,
+  resolvePointerBinding,
   resolveConfig,
 } from '../../src/application/config';
 import type { ConfigPatch } from '../../src/application/config';
@@ -124,6 +125,84 @@ describe('C10 mouse configuration', () => {
       ),
     ).toBe(false);
     expect(previousSaved.diagnostics).toEqual([]);
+  });
+
+  test('uses timeline defaults by location and resets saved time-axis bindings', () => {
+    const defaults = deepFreeze(createDefaultAppConfig());
+    const resolve = (
+      context: 'timeline-lane' | 'time-marker' | 'bar-row' | 'loop-edge',
+      trigger: Readonly<{
+        kind: 'click' | 'double-click' | 'drag';
+        button: 'left' | 'right';
+      }>,
+    ) =>
+      resolvePointerBinding(
+        defaults.mouse,
+        deepFreeze({
+          context,
+          trigger,
+          modifiers: { ctrl: false, shift: false, alt: false, meta: false },
+        }),
+      );
+
+    for (const context of [
+      'timeline-lane',
+      'time-marker',
+      'bar-row',
+      'loop-edge',
+    ] as const)
+      expect(
+        resolve(context, { kind: 'double-click', button: 'left' }),
+      ).toMatchObject({ ok: true, value: null });
+    for (const context of ['timeline-lane', 'time-marker'] as const)
+      expect(
+        resolve(context, { kind: 'click', button: 'right' }),
+      ).toMatchObject({
+        ok: true,
+        value: { action: { kind: 'edit-timeline-point' } },
+      });
+    for (const context of ['bar-row', 'loop-edge'] as const)
+      expect(
+        resolve(context, { kind: 'click', button: 'right' }),
+      ).toMatchObject({ ok: true, value: { action: { kind: 'loop-clear' } } });
+    expect(
+      resolve('timeline-lane', { kind: 'drag', button: 'left' }),
+    ).toMatchObject({ ok: true, value: { action: { kind: 'head-scrub' } } });
+    expect(resolve('bar-row', { kind: 'drag', button: 'left' })).toMatchObject({
+      ok: true,
+      value: { action: { kind: 'head-scrub' } },
+    });
+    expect(
+      resolve('time-marker', { kind: 'drag', button: 'left' }),
+    ).toMatchObject({ ok: true, value: null });
+    expect(
+      resolve('loop-edge', { kind: 'drag', button: 'left' }),
+    ).toMatchObject({ ok: true, value: { action: { kind: 'loop-range' } } });
+
+    const saved = resolveConfig(
+      defaults,
+      deepFreeze({
+        version: 0,
+        mouse: {
+          bindings: [
+            {
+              contexts: ['time-axis'],
+              trigger: { kind: 'click', button: 'left' },
+              modifiers: [],
+              action: { kind: 'head-scrub' },
+            },
+          ],
+          gestureModifiers: defaults.mouse.gestureModifiers.slice(1),
+        },
+      }),
+    );
+    expect(saved.diagnostics).toContainEqual(
+      expect.objectContaining({ path: 'mouse.bindings', code: 'InvalidValue' }),
+    );
+    expect(saved.config.mouse.bindings).toEqual(defaults.mouse.bindings);
+    expect(saved.config.mouse.gestureModifiers).toEqual(
+      defaults.mouse.gestureModifiers,
+    );
   });
 
   test('repairs an invalid binding pair while retaining valid editing leaves', () => {

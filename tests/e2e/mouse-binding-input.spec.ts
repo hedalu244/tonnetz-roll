@@ -151,16 +151,19 @@ test('groups zoom inputs and replaces a drag direction within the operation', as
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
-  const bindings = withoutPointerContext(defaults.mouse.bindings, 'time-axis');
+  const bindings = withoutPointerContext(
+    withoutPointerContext(defaults.mouse.bindings, 'timeline-lane'),
+    'bar-row',
+  );
   bindings.push(
     {
-      contexts: ['time-axis'],
+      contexts: ['timeline-lane', 'bar-row'],
       trigger: { kind: 'wheel', source: 'y' },
       modifiers: [],
       action: { kind: 'zoom', axis: 'time' },
     },
     {
-      contexts: ['time-axis'],
+      contexts: ['timeline-lane', 'bar-row'],
       trigger: { kind: 'drag', button: 'middle' },
       modifiers: ['ctrl', 'alt'],
       action: { kind: 'zoom', axis: 'time', inputAxis: 'x' },
@@ -174,6 +177,7 @@ test('groups zoom inputs and replaces a drag direction within the operation', as
     keymap: defaults.keymap,
   });
   await page.goto('/');
+  await expectSavedSettingsAccepted(page);
   const dialog = await openOperationSettings(page, 'マウス割当');
   const zoom = dialog
     .getByRole('table', { name: SURFACE_TABLE })
@@ -236,19 +240,22 @@ test('groups zoom inputs and replaces a drag direction within the operation', as
       const saved = await page.evaluate(() =>
         JSON.parse(localStorage.getItem('tonnetz-roll.settings') ?? 'null'),
       );
-      return saved?.mouse?.bindings.filter((binding: PointerBinding) =>
-        binding.contexts.includes('time-axis'),
+      return saved?.mouse?.bindings.filter(
+        (binding: PointerBinding) =>
+          binding.action.kind === 'zoom' &&
+          binding.action.axis === 'time' &&
+          binding.contexts.includes('timeline-lane'),
       );
     })
     .toEqual([
       {
-        contexts: ['time-axis'],
+        contexts: ['timeline-lane', 'bar-row'],
         trigger: { kind: 'wheel', source: 'y' },
         modifiers: [],
         action: { kind: 'zoom', axis: 'time' },
       },
       {
-        contexts: ['time-axis'],
+        contexts: ['timeline-lane', 'bar-row'],
         trigger: { kind: 'drag', button: 'middle' },
         modifiers: ['ctrl', 'alt'],
         action: { kind: 'zoom', axis: 'time', inputAxis: 'y' },
@@ -427,7 +434,7 @@ test('supports keyboard operation setup and returns focus after cancellation', a
   await page.keyboard.press('Space');
   await expect(noteBody).toBeChecked();
   await expect(addCandidate).toBeEnabled();
-  for (let index = 0; index < 13; index += 1) await page.keyboard.press('Tab');
+  for (let index = 0; index < 14; index += 1) await page.keyboard.press('Tab');
   await expect(addCandidate).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(candidate).toHaveCount(0);

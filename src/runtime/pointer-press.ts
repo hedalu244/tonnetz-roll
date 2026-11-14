@@ -73,7 +73,9 @@ export function pointerContextFor(
   if (area === 'velocity') return 'velocity-background';
   if (hit?.kind === 'loop-edge') return 'loop-edge';
   if (hit?.kind === 'timeline-mark') return 'time-marker';
-  if (hit?.kind === 'timeline' || area === 'ruler') return 'time-axis';
+  if (hit?.kind === 'timeline')
+    return hit.row === 'bars' ? 'bar-row' : 'timeline-lane';
+  if (area === 'ruler') return 'bar-row';
   if (hit?.kind === 'key' || area === 'keyboard') return 'keyboard';
   if (hit?.kind === 'tonnetz-node' || area === 'tonnetz') return 'tonnetz-node';
   return 'roll-empty';

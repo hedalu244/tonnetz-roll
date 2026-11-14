@@ -259,7 +259,13 @@ test('keeps the loop on when the range is cleared', async ({ page }) => {
   await page.goto('/');
   const ruler = await page.getByTestId('time-axis-area').boundingBox();
   if (ruler === null) throw new Error('時間軸の座標を取得できません。');
-  const start = { x: ruler.x + 12, y: ruler.y + ruler.height / 2 };
+  const barRow = await page
+    .getByTestId('time-axis-area')
+    .locator('rect.time-axis-background')
+    .last()
+    .boundingBox();
+  if (barRow === null) throw new Error('小節の行の座標を取得できません。');
+  const start = { x: ruler.x + 12, y: barRow.y + barRow.height / 2 };
   const end = { x: ruler.x + 160, y: start.y };
 
   await page.mouse.move(start.x, start.y);

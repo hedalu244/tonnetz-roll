@@ -710,7 +710,13 @@ describe('C12 playback runtime', () => {
     });
 
     audio.time = 0.1;
-    const click = rulerPointAt(editor, 240 as Tick);
+    const scene = editor.getSnapshot().scene;
+    const click = {
+      ...rulerPointAt(editor, 240 as Tick),
+      y:
+        scene.geometry.layout.rulerRows.bars.y +
+        scene.geometry.layout.rulerRows.bars.height / 2,
+    };
     dispatch(editor, {
       type: 'pointer-down',
       area: 'ruler',

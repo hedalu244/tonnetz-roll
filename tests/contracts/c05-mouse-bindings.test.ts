@@ -254,7 +254,11 @@ describe('C05 mouse binding resolution', () => {
       resolve('keyboard', { kind: 'drag', button: 'left' }, { meta: true }),
     ).toMatchObject({ ok: true, value: { action: { kind: 'input-note' } } });
     expect(
-      resolve('time-axis', { kind: 'drag', button: 'left' }, { ctrl: true }),
+      resolve(
+        'timeline-lane',
+        { kind: 'drag', button: 'left' },
+        { ctrl: true },
+      ),
     ).toMatchObject({ ok: true, value: { action: { kind: 'time-range' } } });
     expect(
       resolve('track-solo', { kind: 'click', button: 'left' }, { alt: true }),

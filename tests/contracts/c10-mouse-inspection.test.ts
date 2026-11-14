@@ -5,6 +5,7 @@ import {
 } from '../../src/composition/defaults';
 import {
   inspectMouseBindings,
+  allowedPointerContexts,
   isAllowedGestureModifierBinding,
   isAllowedPointerBinding,
   normalizeGestureModifierBindings,
@@ -95,9 +96,29 @@ describe('C10 mouse binding inspection', () => {
       (binding) => binding.action.kind === 'edit-timeline-point',
     );
     expect(timelineEdit).toMatchObject({
-      contexts: ['time-axis', 'time-marker'],
-      trigger: { kind: 'double-click', button: 'left' },
+      contexts: ['timeline-lane', 'time-marker'],
+      trigger: { kind: 'click', button: 'right' },
     });
+    for (const trigger of [
+      { kind: 'click', button: 'right' },
+      { kind: 'double-click', button: 'right' },
+    ] as const)
+      expect(
+        allowedPointerContexts(
+          deepFreeze({
+            trigger,
+            action: { kind: 'edit-timeline-point' },
+          }),
+        ),
+      ).toEqual(['timeline-lane', 'time-marker']);
+    expect(
+      allowedPointerContexts(
+        deepFreeze({
+          trigger: { kind: 'click', button: 'right' },
+          action: { kind: 'loop-clear' },
+        }),
+      ),
+    ).toEqual(['timeline-lane', 'time-marker', 'bar-row', 'loop-edge']);
   });
 
   test('shares the existing location, trigger, and action allow table', () => {
@@ -358,13 +379,13 @@ describe('C10 mouse binding inspection', () => {
           { kind: 'click', button: 'left' },
           { kind: 'edit-timeline-point' },
           [],
-          'time-axis',
+          'timeline-lane',
         ),
         pointer(
           { kind: 'double-click', button: 'left' },
           { kind: 'head-scrub' },
           [],
-          'time-axis',
+          'timeline-lane',
         ),
       ] satisfies readonly PointerBinding[]),
     );

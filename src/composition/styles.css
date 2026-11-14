@@ -432,26 +432,52 @@ dialog h2 {
   border-collapse: collapse;
   font-size: var(--type-control-label);
 }
+.mouse-binding-table--surface {
+  --surface-column-operation: 12.5;
+  --surface-column-input: 22;
+  --surface-column-roll-empty: 8;
+  --surface-column-place: 3.2;
+  --surface-column-timeline-place: 5.7;
+  --surface-column-edit-delete: 8.2;
+  --surface-column-add: 4;
+  --surface-column-selector-label: 5;
+  --surface-place-columns-total: calc(
+    var(--surface-column-roll-empty) + 7 * var(--surface-column-place) + 4 *
+      var(--surface-column-timeline-place)
+  );
+  --surface-selector-columns-total: calc(
+    var(--surface-column-selector-label) + var(--surface-column-input) +
+      var(--surface-place-columns-total)
+  );
+}
 .mouse-binding-table--surface col:nth-child(1) {
-  width: 16%;
+  width: calc(var(--surface-column-operation) * 1%);
 }
 .mouse-binding-table--surface col:nth-child(2) {
-  width: 25%;
+  width: calc(var(--surface-column-input) * 1%);
 }
 .mouse-binding-table--surface col[data-place-column] {
-  width: 3.2%;
+  width: calc(var(--surface-column-place) * 1%);
 }
 .mouse-binding-table--surface
   col[data-place-column][data-context='roll-empty'] {
-  width: 8%;
+  width: calc(var(--surface-column-roll-empty) * 1%);
+}
+.mouse-binding-table--surface
+  col[data-place-column][data-context='timeline-lane'],
+.mouse-binding-table--surface
+  col[data-place-column][data-context='time-marker'],
+.mouse-binding-table--surface col[data-place-column][data-context='bar-row'],
+.mouse-binding-table--surface col[data-place-column][data-context='loop-edge'] {
+  width: calc(var(--surface-column-timeline-place) * 1%);
 }
 .mouse-binding-table--surface:not(.mouse-binding-table--selector)
   col:nth-last-child(2) {
-  width: 14%;
+  width: calc(var(--surface-column-edit-delete) * 1%);
 }
 .mouse-binding-table--surface:not(.mouse-binding-table--selector)
   col:last-child {
-  width: 5%;
+  width: calc(var(--surface-column-add) * 1%);
 }
 .mouse-binding-table--tracks col:nth-child(1) {
   width: 20%;
@@ -504,18 +530,44 @@ dialog h2 {
   width: 9%;
 }
 .mouse-binding-table--selector.mouse-binding-table--surface col:nth-child(1) {
-  width: 5%;
+  width: calc(
+    var(--surface-column-selector-label) * 100% /
+      var(--surface-selector-columns-total)
+  );
 }
 .mouse-binding-table--selector.mouse-binding-table--surface col:nth-child(2) {
-  width: 25%;
+  width: calc(
+    var(--surface-column-input) * 100% / var(--surface-selector-columns-total)
+  );
 }
 .mouse-binding-table--selector.mouse-binding-table--surface
   col[data-place-column] {
-  width: 5.6%;
+  width: calc(
+    var(--surface-column-place) * 100% / var(--surface-selector-columns-total)
+  );
 }
 .mouse-binding-table--selector.mouse-binding-table--surface
   col[data-place-column][data-context='roll-empty'] {
-  width: 14%;
+  width: calc(
+    var(--surface-column-roll-empty) * 100% /
+      var(--surface-selector-columns-total)
+  );
+}
+.mouse-binding-table--selector.mouse-binding-table--surface
+  col[data-place-column][data-context='timeline-lane'],
+.mouse-binding-table--selector.mouse-binding-table--surface
+  col[data-place-column][data-context='time-marker'],
+.mouse-binding-table--selector.mouse-binding-table--surface
+  col[data-place-column][data-context='bar-row'],
+.mouse-binding-table--selector.mouse-binding-table--surface
+  col[data-place-column][data-context='loop-edge'] {
+  width: calc(
+    var(--surface-column-timeline-place) * 100% /
+      var(--surface-selector-columns-total)
+  );
+}
+.mouse-binding-table--selector.mouse-binding-table--surface {
+  width: calc(var(--surface-selector-columns-total) * 1%);
 }
 .mouse-binding-table--selector.mouse-binding-table--tracks col:nth-child(1) {
   width: 5%;
@@ -569,6 +621,9 @@ dialog h2 {
   border-bottom: 1px solid var(--color-grid-line);
   font-size: 12px;
   text-align: center;
+}
+.mouse-binding-table--surface thead th[data-place='true'] {
+  white-space: nowrap;
 }
 .mouse-binding-table--gesture thead th[data-scope] {
   overflow-wrap: normal;
@@ -787,7 +842,7 @@ dialog h2 {
   white-space: nowrap;
   border: 0;
 }
-@media (max-width: 900px) {
+@media (max-width: 1152px) {
   .mouse-binding-table [data-place='true'],
   .mouse-binding-table [data-scope],
   .mouse-binding-table thead th[scope='colgroup'],

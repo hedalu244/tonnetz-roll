@@ -27,15 +27,16 @@ async function selectScaleAtHead(
   else await page.keyboard.press('Escape');
 }
 
-async function doubleClickMark(
+async function rightClickMark(
   page: import('@playwright/test').Page,
   selector: string,
 ): Promise<void> {
   const bounds = await page.locator(selector).boundingBox();
   if (bounds === null) throw new Error('時間軸の印が見つかりません。');
-  await page.mouse.dblclick(
+  await page.mouse.click(
     bounds.x + bounds.width / 2,
     bounds.y + bounds.height / 2,
+    { button: 'right' },
   );
 }
 
@@ -245,7 +246,7 @@ test('edits marked tempo and key points, deletes them, and adds at the exact hea
     ),
   ).toHaveText('♩=90');
   await page.getByRole('button', { name: '次の小節へ' }).click();
-  await doubleClickMark(
+  await rightClickMark(
     page,
     '[data-testid="time-axis-mark"][data-kind="tempo"][data-tick="0"]',
   );
@@ -270,7 +271,7 @@ test('edits marked tempo and key points, deletes them, and adds at the exact hea
       '[data-testid="time-axis-mark"][data-kind="scale"][data-tick="0"]',
     ),
   ).toHaveText('Gメジャー');
-  await doubleClickMark(
+  await rightClickMark(
     page,
     '[data-testid="time-axis-mark"][data-kind="scale"][data-tick="0"]',
   );

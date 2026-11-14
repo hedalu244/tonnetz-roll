@@ -325,7 +325,10 @@ describe('C12 runtime', () => {
     dispatch(editor, { type: 'shortcut', command: 'toggle-loop' });
     expect(editor.getSnapshot().editor.session.loopEnabled).toBe(true);
 
-    const click = { x: tickToX(timeAxis, 480 as Tick), y };
+    const click = {
+      x: tickToX(timeAxis, 480 as Tick),
+      y: layout.rulerRows.bars.y + layout.rulerRows.bars.height / 2,
+    };
     dispatch(editor, {
       type: 'pointer-down',
       area: 'ruler',
@@ -448,7 +451,9 @@ describe('C12 runtime', () => {
     const scene = editor.getSnapshot().scene;
     const click = {
       x: tickToX(scene.geometry.timeAxis, 480 as Tick),
-      y: scene.geometry.layout.ruler.y + scene.geometry.layout.ruler.height / 2,
+      y:
+        scene.geometry.layout.rulerRows.bars.y +
+        scene.geometry.layout.rulerRows.bars.height / 2,
     };
 
     dispatch(editor, {
@@ -487,7 +492,9 @@ describe('C12 runtime', () => {
     const scene = editor.getSnapshot().scene;
     const click = {
       x: tickToX(scene.geometry.timeAxis, 480 as Tick),
-      y: scene.geometry.layout.ruler.y + scene.geometry.layout.ruler.height / 2,
+      y:
+        scene.geometry.layout.rulerRows.bars.y +
+        scene.geometry.layout.rulerRows.bars.height / 2,
     };
 
     dispatch(editor, {
@@ -671,7 +678,9 @@ describe('C12 runtime', () => {
     const scene = editor.getSnapshot().scene;
     const click = {
       x: tickToX(scene.geometry.timeAxis, 480 as Tick),
-      y: scene.geometry.layout.ruler.y + scene.geometry.layout.ruler.height / 2,
+      y:
+        scene.geometry.layout.rulerRows.bars.y +
+        scene.geometry.layout.rulerRows.bars.height / 2,
     };
     dispatch(editor, {
       type: 'pointer-down',

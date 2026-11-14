@@ -676,6 +676,12 @@ export function createDefaultClickLengthVariants(): PointerClickLengthVariants {
 }
 
 export function createDefaultMousePreferences(): MousePreferences {
+  const timelineContexts = [
+    'timeline-lane',
+    'time-marker',
+    'bar-row',
+    'loop-edge',
+  ] as const;
   const bindings: PointerBinding[] = [
     buttonPointerBinding(['roll-empty', 'keyboard', 'tonnetz-node'], 'click', {
       kind: 'input-note',
@@ -766,34 +772,34 @@ export function createDefaultMousePreferences(): MousePreferences {
       'left',
       true,
     ),
-    buttonPointerBinding(['time-axis', 'time-marker', 'loop-edge'], 'click', {
+    buttonPointerBinding(timelineContexts, 'click', { kind: 'head-scrub' }),
+    buttonPointerBinding(
+      ['timeline-lane', 'time-marker'],
+      'click',
+      {
+        kind: 'edit-timeline-point',
+      },
+      [],
+      'right',
+    ),
+    buttonPointerBinding(['timeline-lane', 'bar-row'], 'drag', {
       kind: 'head-scrub',
     }),
-    buttonPointerBinding(['time-axis', 'time-marker'], 'double-click', {
-      kind: 'edit-timeline-point',
-    }),
-    buttonPointerBinding(['time-axis'], 'drag', { kind: 'head-scrub' }),
+    buttonPointerBinding(timelineContexts, 'drag', { kind: 'time-range' }, [
+      'ctrl',
+    ]),
+    buttonPointerBinding(timelineContexts, 'drag', { kind: 'time-range' }, [
+      'meta',
+    ]),
     buttonPointerBinding(
-      ['time-axis', 'time-marker', 'loop-edge'],
-      'drag',
-      { kind: 'time-range' },
-      ['ctrl'],
-    ),
-    buttonPointerBinding(
-      ['time-axis', 'time-marker', 'loop-edge'],
-      'drag',
-      { kind: 'time-range' },
-      ['meta'],
-    ),
-    buttonPointerBinding(
-      ['time-axis', 'time-marker', 'loop-edge'],
+      timelineContexts,
       'drag',
       { kind: 'loop-range' },
       [],
       'right',
     ),
     buttonPointerBinding(
-      ['time-axis', 'time-marker', 'loop-edge'],
+      ['bar-row', 'loop-edge'],
       'click',
       { kind: 'loop-clear' },
       [],

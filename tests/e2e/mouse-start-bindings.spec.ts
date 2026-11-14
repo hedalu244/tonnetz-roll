@@ -18,18 +18,61 @@ import {
 
 const defaults = createDefaultAppConfig();
 
-test('shows the loop-edge column and its default loop-range assignment', async ({
+test('shows the timeline columns and their default right-click assignments', async ({
   page,
 }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto('/');
   const dialog = await openOperationSettings(page, 'マウス割当');
   const surface = dialog.getByRole('table', { name: SURFACE_TABLE });
+  await page.screenshot({ path: 'test-results/assignment-list-1280.png' });
+  await page.setViewportSize({ width: 960, height: 900 });
+  await page.screenshot({ path: 'test-results/assignment-list-960.png' });
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await expect(
+    surface.locator('thead th[data-context="timeline-lane"]'),
+  ).toHaveText('レーン');
   await expect(
     surface.locator('thead th[data-context="time-marker"]'),
   ).toHaveText('変化点');
+  await expect(surface.locator('thead th[data-context="bar-row"]')).toHaveText(
+    '小節の行',
+  );
   await expect(
     surface.locator('thead th[data-context="loop-edge"]'),
   ).toHaveText('ループの端');
+  const timelineEdit = surface
+    .locator('tbody')
+    .filter({ hasText: 'テンポ・拍子・調の編集' })
+    .locator('tr')
+    .filter({ hasText: '右クリック' });
+  await expect(
+    timelineEdit.locator('td[data-context="timeline-lane"]'),
+  ).toHaveAttribute('data-state', 'used');
+  await expect(
+    timelineEdit.locator('td[data-context="time-marker"]'),
+  ).toHaveAttribute('data-state', 'used');
+  await expect(
+    timelineEdit.locator('td[data-context="bar-row"]'),
+  ).toHaveAttribute('data-state', 'unavailable');
+  const clearLoop = surface
+    .locator('tbody')
+    .filter({ hasText: 'ループ解除' })
+    .locator('tr')
+    .filter({ hasText: '右クリック' });
+  await expect(
+    clearLoop.locator('td[data-context="timeline-lane"]'),
+  ).toHaveAttribute('data-state', 'available');
+  await expect(
+    clearLoop.locator('td[data-context="time-marker"]'),
+  ).toHaveAttribute('data-state', 'available');
+  await expect(clearLoop.locator('td[data-context="bar-row"]')).toHaveAttribute(
+    'data-state',
+    'used',
+  );
+  await expect(
+    clearLoop.locator('td[data-context="loop-edge"]'),
+  ).toHaveAttribute('data-state', 'used');
   const defaultLoopRange = surface
     .locator('tbody')
     .filter({ hasText: 'ループ範囲選択' })
@@ -39,6 +82,48 @@ test('shows the loop-edge column and its default loop-range assignment', async (
   await expect(
     defaultLoopRange.locator('td[data-context="loop-edge"]'),
   ).toHaveAttribute('data-state', 'used');
+});
+
+test('resets saved time-axis bindings and helper bindings with a notice', async ({
+  page,
+}) => {
+  await page.addInitScript(
+    (saved) => {
+      localStorage.setItem('tonnetz-roll.settings', JSON.stringify(saved));
+    },
+    {
+      version: 0,
+      mouse: {
+        bindings: [
+          {
+            contexts: ['time-axis'],
+            trigger: { kind: 'click', button: 'left' },
+            modifiers: [],
+            action: { kind: 'head-scrub' },
+          },
+        ],
+        gestureModifiers: defaults.mouse.gestureModifiers.slice(1),
+      },
+    },
+  );
+  await page.goto('/');
+  await expect(page.locator('.notice--warning')).toContainText(
+    'マウス割当を既定値に戻しました。',
+  );
+
+  const dialog = await openOperationSettings(page, 'マウス割当');
+  const surface = dialog.getByRole('table', { name: SURFACE_TABLE });
+  const timelineEdit = surface
+    .locator('tbody')
+    .filter({ hasText: 'テンポ・拍子・調の編集' })
+    .locator('tr')
+    .filter({ hasText: '右クリック' });
+  await expect(
+    timelineEdit.locator('td[data-context="timeline-lane"]'),
+  ).toHaveAttribute('data-state', 'used');
+  await expect(
+    dialog.getByRole('button', { name: '補助割当を既定に戻す' }),
+  ).toBeDisabled();
 });
 
 test('shows, edits, and adds exact start bindings', async ({ page }) => {
@@ -365,16 +450,18 @@ test('lists start bindings by operation and edits their input and places togethe
       'tbody[data-action="candidate"] td[data-context="roll-empty"]',
     ),
   ).toHaveAttribute('data-state', 'used');
-  await expect(
-    selectionTable.locator(
-      'tbody[data-action="candidate"] td[data-context="time-axis"]',
-    ),
-  ).toHaveAttribute('data-state', 'unavailable');
-  await expect(
-    selectionTable.locator(
-      'tbody[data-action="candidate"] td[data-context="time-axis"] input',
-    ),
-  ).toBeDisabled();
+  for (const context of [
+    'timeline-lane',
+    'time-marker',
+    'bar-row',
+    'loop-edge',
+  ]) {
+    const unavailablePlace = selectionTable.locator(
+      `tbody[data-action="candidate"] td[data-context="${context}"]`,
+    );
+    await expect(unavailablePlace).toHaveAttribute('data-state', 'unavailable');
+    await expect(unavailablePlace.locator('input')).toBeDisabled();
+  }
   await expect(editor.locator('.mouse-binding-original')).toHaveCount(0);
   await expect(editor.locator('.mouse-binding-candidate-row')).toHaveCount(0);
   await expect(
@@ -777,12 +864,17 @@ test('shows used, available, and unavailable places in start assignment cells', 
     await expect(
       pitchWheel.locator(`td[data-context="${context}"]`),
     ).toHaveAttribute('data-state', 'used');
-  for (const context of ['time-axis', 'time-marker', 'loop-edge'])
+  for (const context of [
+    'timeline-lane',
+    'time-marker',
+    'bar-row',
+    'loop-edge',
+  ])
     await expect(
       pitchWheel.locator(`td[data-context="${context}"]`),
     ).toHaveAttribute('data-state', 'unavailable');
   await expect(
-    pitchWheel.locator('td[data-context="time-axis"]'),
+    pitchWheel.locator('td[data-context="timeline-lane"]'),
   ).toHaveAttribute('aria-hidden', 'true');
   await expect(
     pitchWheel.getByRole('cell', { name: '時間軸', exact: true }),
@@ -808,7 +900,8 @@ test('shows used, available, and unavailable places in start assignment cells', 
   for (const context of [
     'velocity-tip',
     'velocity-background',
-    'time-axis',
+    'timeline-lane',
+    'bar-row',
     'time-marker',
     'loop-edge',
     'keyboard',
@@ -1095,7 +1188,9 @@ test('edits an input and locations together for a supported operation', async ({
   await editor.getByLabel('操作').selectOption({ label: '再生位置を移動' });
   await choosePointerInput(editor, 'ダブルクリック');
   await captureInputButton(page, editor, 'left', ['Shift']);
-  await editor.getByRole('checkbox', { name: '時間軸', exact: true }).check();
+  await editor
+    .getByRole('checkbox', { name: '時間軸のレーンの空白', exact: true })
+    .check();
   await editor.getByRole('checkbox', { name: '時間軸の変化点' }).check();
   await editor.getByRole('button', { name: '追加', exact: true }).click();
   await expect
@@ -1110,7 +1205,7 @@ test('edits an input and locations together for a supported operation', async ({
           binding.trigger.button === 'left' &&
           binding.modifiers.length === 1 &&
           binding.modifiers[0] === 'shift' &&
-          binding.contexts.includes('time-axis') &&
+          binding.contexts.includes('timeline-lane') &&
           binding.contexts.includes('time-marker'),
       );
     })
@@ -1133,7 +1228,10 @@ test('edits an input and locations together for a supported operation', async ({
   ).toHaveText('Shift+左ダブルクリック');
   await expect(editor.locator('.mouse-binding-original')).toHaveCount(0);
   await expect(
-    editor.getByRole('checkbox', { name: '時間軸', exact: true }),
+    editor.getByRole('checkbox', {
+      name: '時間軸のレーンの空白',
+      exact: true,
+    }),
   ).toBeChecked();
   await expect(
     editor.getByRole('checkbox', { name: '時間軸の変化点' }),
@@ -1143,7 +1241,10 @@ test('edits an input and locations together for a supported operation', async ({
     editor.getByRole('checkbox', { name: '時間軸の変化点' }),
   ).toBeChecked();
   await expect(
-    editor.getByRole('checkbox', { name: '時間軸', exact: true }),
+    editor.getByRole('checkbox', {
+      name: '時間軸のレーンの空白',
+      exact: true,
+    }),
   ).toBeChecked();
   await editor.getByRole('checkbox', { name: '時間軸の変化点' }).uncheck();
   await captureInputButton(page, editor, 'middle', ['Shift']);
@@ -1169,7 +1270,7 @@ test('edits an input and locations together for a supported operation', async ({
         )
         .map((binding: PointerBinding) => binding.contexts);
     })
-    .toEqual([['time-axis']]);
+    .toEqual([['timeline-lane']]);
 });
 
 test('keeps press cancellations in a location-free list', async ({ page }) => {
@@ -1351,7 +1452,7 @@ test('aligns start and helper columns and captures wide and narrow layouts', asy
   await expect(surface).not.toContainText('編集対象トラックを選択');
   await expect(tracks.locator('tbody tr')).toHaveCount(7);
   await expect(tracks.locator('thead')).not.toContainText('ノート');
-  await expect(surface.locator('thead th[data-place="true"]')).toHaveCount(11);
+  await expect(surface.locator('thead th[data-place="true"]')).toHaveCount(12);
   await expect(
     pointerSection.locator('.mouse-binding-table input[type="checkbox"]'),
   ).toHaveCount(0);
@@ -1697,11 +1798,21 @@ test('uses shared assignment tables in child editors at wide and narrow widths',
       'tbody[data-action="original"] td[data-context="roll-empty"]',
     ),
   ).toHaveAttribute('data-state', 'used');
+  for (const context of [
+    'timeline-lane',
+    'time-marker',
+    'bar-row',
+    'loop-edge',
+  ]) {
+    const unavailablePlace = startTable.locator(
+      `tbody[data-action="candidate"] td[data-context="${context}"]`,
+    );
+    await expect(unavailablePlace).toHaveAttribute('data-state', 'unavailable');
+    await expect(unavailablePlace.locator('input')).toBeDisabled();
+  }
   const unavailablePlace = startTable.locator(
-    'tbody[data-action="candidate"] td[data-context="time-axis"]',
+    'tbody[data-action="candidate"] td[data-context="timeline-lane"]',
   );
-  await expect(unavailablePlace).toHaveAttribute('data-state', 'unavailable');
-  await expect(unavailablePlace.locator('input')).toBeDisabled();
   const candidateUsedPlace = startTable.locator(
     'tbody[data-action="candidate"] td[data-context="roll-empty"]',
   );
@@ -1803,6 +1914,9 @@ test('uses shared assignment tables in child editors at wide and narrow widths',
     ),
   ).toBe(true);
   await page.screenshot({ path: 'test-results/child-start-edit-1280.png' });
+
+  await page.setViewportSize({ width: 960, height: 900 });
+  await page.screenshot({ path: 'test-results/child-start-edit-960.png' });
 
   await page.setViewportSize({ width: 480, height: 900 });
   await expect(
