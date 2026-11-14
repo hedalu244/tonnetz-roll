@@ -1,7 +1,6 @@
 import type { EditorIntent } from '../application/interaction';
 import type { EditorRuntimeContext } from './context';
 import type { createAudition } from './audition';
-import type { createAutosave } from './autosave';
 import type { createClipboard } from './clipboard';
 import type { createFollow } from './follow';
 import type { createHead } from './head';
@@ -26,7 +25,6 @@ type IntentRouterDependencies = Readonly<{
   trackPointer: ReturnType<typeof createTrackPointer>;
   stepInput: ReturnType<typeof createStepInput>;
   projectFile: ReturnType<typeof createProjectFile>;
-  autosave: ReturnType<typeof createAutosave>;
   clipboard: ReturnType<typeof createClipboard>;
   tracks: ReturnType<typeof createTracks>;
   follow: ReturnType<typeof createFollow>;
@@ -67,8 +65,8 @@ export function createIntentRouter(dependencies: IntentRouterDependencies) {
       case 'save-project-as':
         dependencies.projectFile.saveProjectAs();
         return;
-      case 'open-project':
-        dependencies.projectFile.requestReplacement('open-project');
+      case 'open-file':
+        dependencies.projectFile.requestReplacement('open');
         return;
       case 'fit-song':
         dependencies.viewport.fitSong();
@@ -171,17 +169,14 @@ export function createIntentRouter(dependencies: IntentRouterDependencies) {
       case 'new-project':
         dependencies.projectFile.requestReplacement('new');
         return;
-      case 'open-project':
-        dependencies.projectFile.requestReplacement('open-project');
+      case 'open-file':
+        dependencies.projectFile.requestReplacement('open');
         return;
       case 'save-project':
         dependencies.projectFile.saveProject();
         return;
       case 'save-project-as':
         dependencies.projectFile.saveProjectAs();
-        return;
-      case 'open-midi':
-        dependencies.projectFile.requestReplacement('open-midi');
         return;
       case 'export-midi':
         dependencies.projectFile.exportProjectMidi();
@@ -191,12 +186,6 @@ export function createIntentRouter(dependencies: IntentRouterDependencies) {
         return;
       case 'cancel-replace':
         dependencies.projectFile.cancelReplacement();
-        return;
-      case 'restore-autosave':
-        dependencies.autosave.restore(dependencies.projectFile.replaceProject);
-        return;
-      case 'discard-autosave':
-        dependencies.autosave.discard();
         return;
       case 'set-paste-to-source-track':
       case 'confirm-paste-unlock':

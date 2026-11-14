@@ -1,29 +1,15 @@
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { parseMidi } from 'midi-file';
+import { createDefaultProject } from '../../src/composition/defaults';
+import { encodeProject } from '../../src/adapters/project-json';
 import { smfBytes, smfEvent, smfTrack } from '../fixtures/smf';
+import { openFile } from './files';
+import { waitForAutosave } from './autosave-recovery';
 
 async function chooseFileMenuItem(page: Page, name: string): Promise<void> {
   await page.getByText('ファイル', { exact: true }).click();
   await page.getByRole('button', { name: new RegExp(`^${name}`) }).click();
-}
-
-async function openMidi(page: Page, bytes: Uint8Array): Promise<void> {
-  await page.evaluate(() => {
-    Object.defineProperty(window, 'showOpenFilePicker', {
-      value: undefined,
-      configurable: true,
-    });
-  });
-  await page.getByText('ファイル', { exact: true }).click();
-  const chooserPromise = page.waitForEvent('filechooser');
-  await page.getByRole('button', { name: 'MIDI読み込み' }).click();
-  const chooser = await chooserPromise;
-  await chooser.setFiles({
-    name: 'No-meta.mid',
-    mimeType: 'audio/midi',
-    buffer: Buffer.from(bytes),
-  });
 }
 
 test('saves, opens, and confirms replacing unsaved project edits', async ({
@@ -172,15 +158,9 @@ test('recovers an autosaved note after reload', async ({ page }) => {
   await page.mouse.click(roll.x + 16, row.y + row.height / 2);
   await expect(page.locator('.piano-note')).toHaveCount(1);
 
-  await page.waitForTimeout(3500);
+  await waitForAutosave(page);
   await page.reload();
-
-  const recoveryDialog = page.getByRole('dialog');
-  await expect(recoveryDialog).toContainText('保存していない内容があります');
-  await expect(recoveryDialog).toContainText(
-    '前回の編集内容(Untitled)を復元しますか？',
-  );
-  await page.getByRole('button', { name: '復元', exact: true }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(page.locator('.piano-note')).toHaveCount(1);
   await expect(page).toHaveTitle('Untitled * - Tonnetz Roll');
 });
@@ -266,7 +246,7 @@ test('keeps unspecified MIDI timeline metadata absent through playback and maste
       smfEvent.noteOff(960, 0, 60),
     ),
   ]);
-  await openMidi(page, source);
+  await openFile(page, 'No-meta.mid', source);
   await expect(page.locator('.piano-note')).toHaveCount(1);
   await expect(page.locator('.notice')).toHaveCount(0);
 
@@ -316,4 +296,43 @@ test('keeps unspecified MIDI timeline metadata absent through playback and maste
       )
       .map(({ type }) => type),
   ).toEqual([]);
+});
+
+test('opens MIDI and master files from Open and restores autosave without asking', async ({
+  page,
+}) => {
+  await page.goto('/');
+  const midi = smfBytes([
+    smfTrack(
+      smfEvent.trackName(0, 'Imported'),
+      smfEvent.noteOn(0, 0, 60, 96),
+      smfEvent.noteOff(960, 0, 60),
+    ),
+  ]);
+  await openFile(page, 'Imported.mid', midi);
+  await expect(page.locator('.piano-note')).toHaveCount(1);
+
+  const encoded = encodeProject(createDefaultProject(), {});
+  if (!encoded.ok) throw new Error(encoded.error.message);
+  await openFile(
+    page,
+    'Master.tonnetz.json',
+    new TextEncoder().encode(encoded.value),
+  );
+  await expect(page.locator('.piano-note')).toHaveCount(0);
+  await expect(page).toHaveTitle('Master - Tonnetz Roll');
+
+  const roll = await page.getByTestId('piano-roll-area').boundingBox();
+  const row = await page.locator('.piano-row[data-midi="60"]').boundingBox();
+  if (roll === null || row === null)
+    throw new Error('編集入力の座標を取得できません。');
+  await page.mouse.click(roll.x + 16, row.y + row.height / 2);
+  await expect(page.locator('.piano-note')).toHaveCount(1);
+  await expect(page).toHaveTitle('Master * - Tonnetz Roll');
+  await waitForAutosave(page);
+  await page.reload();
+
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.locator('.piano-note')).toHaveCount(1);
+  await expect(page).toHaveTitle('Master * - Tonnetz Roll');
 });

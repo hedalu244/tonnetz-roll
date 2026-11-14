@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import { openAppearanceDialog } from './toolbar';
 import { createDefaultAppConfig } from '../../src/composition/defaults';
 import type { PointerBinding } from '../../src/application/config';
+import { openFile } from './files';
 import { smfBytes, smfEvent, smfTrack } from '../fixtures/smf';
 
 import { mapPointerContext } from '../fixtures/mouse-bindings';
@@ -33,27 +34,6 @@ function tracksMidi(duration = 960): Uint8Array {
   );
 }
 
-async function openMidi(
-  page: import('@playwright/test').Page,
-  bytes = tracksMidi(),
-): Promise<void> {
-  await page.evaluate(() => {
-    Object.defineProperty(window, 'showOpenFilePicker', {
-      value: undefined,
-      configurable: true,
-    });
-  });
-  await page.getByText('ファイル', { exact: true }).click();
-  const chooserPromise = page.waitForEvent('filechooser');
-  await page.getByRole('button', { name: 'MIDI読み込み' }).click();
-  const chooser = await chooserPromise;
-  await chooser.setFiles({
-    name: 'tracks.mid',
-    mimeType: 'audio/midi',
-    buffer: Buffer.from(bytes),
-  });
-}
-
 async function readSoundSource(
   page: import('@playwright/test').Page,
   targetName: 'keyboard' | 'tonnetz' | 'background' | 'notes' | 'glow',
@@ -77,7 +57,7 @@ test('switches track, unlocks notes, toggles visibility, and collapses the list'
   page,
 }) => {
   await page.goto('/');
-  await openMidi(page);
+  await openFile(page, 'tracks.mid', tracksMidi());
   await expect(page.locator('.piano-note')).toHaveCount(2);
 
   const melodyName = page.getByRole('button', { name: 'Melody', exact: true });
@@ -921,7 +901,7 @@ test('keeps playback scene unchanged during a range draft and follows theme only
   await expect.poll(() => readSoundSource(page, 'notes')).toBe('track');
   await expect.poll(() => readSoundSource(page, 'glow')).toBe('track');
   await appearance.getByRole('button', { name: '閉じる' }).click();
-  await openMidi(page, tracksMidi(19200));
+  await openFile(page, 'tracks.mid', tracksMidi(19200));
 
   const melodyRow = page.locator('.track-row').filter({
     has: page.getByRole('button', { name: 'Melody', exact: true }),
@@ -1019,7 +999,7 @@ test('manages tracks during playback while percussion controls stay disabled', a
   page,
 }) => {
   await page.goto('/');
-  await openMidi(page, tracksMidi(19200));
+  await openFile(page, 'tracks.mid', tracksMidi(19200));
   const playButton = page.getByRole('button', { name: '再生', exact: true });
   await playButton.click();
   const stopButton = page.getByRole('button', { name: '停止', exact: true });

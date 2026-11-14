@@ -145,16 +145,13 @@ export type EditorIntent =
   | Readonly<{ type: 'connect-midi-device'; deviceId: string }>
   | Readonly<{ type: 'disconnect-midi-device' }>
   | Readonly<{ type: 'new-project' }>
-  | Readonly<{ type: 'open-project' }>
+  | Readonly<{ type: 'open-file' }>
   | Readonly<{ type: 'save-project' }>
   | Readonly<{ type: 'save-project-as' }>
-  | Readonly<{ type: 'open-midi' }>
   | Readonly<{ type: 'open-dropped-file'; name: string; bytes: Uint8Array }>
   | Readonly<{ type: 'export-midi' }>
   | Readonly<{ type: 'confirm-replace' }>
   | Readonly<{ type: 'cancel-replace' }>
-  | Readonly<{ type: 'restore-autosave' }>
-  | Readonly<{ type: 'discard-autosave' }>
   | Readonly<{ type: 'set-edit-track'; trackId: TrackId }>
   | Readonly<{ type: 'add-track' }>
   | Readonly<{ type: 'delete-track'; trackId: TrackId }>
@@ -232,7 +229,6 @@ export type AppSnapshot = Readonly<{
   canUndo: boolean;
   canRedo: boolean;
   pendingReplace: boolean;
-  pendingRecovery: string | null;
   dirty: boolean;
   fileName: string;
   canPaste: boolean;

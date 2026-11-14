@@ -241,8 +241,8 @@ describe('C05 shortcuts', () => {
       [chord('s', { meta: true }), 'save-project'],
       [chord('s', { ctrl: true, shift: true }), 'save-project-as'],
       [chord('s', { meta: true, shift: true }), 'save-project-as'],
-      [chord('o', { ctrl: true }), 'open-project'],
-      [chord('o', { meta: true }), 'open-project'],
+      [chord('o', { ctrl: true }), 'open-file'],
+      [chord('o', { meta: true }), 'open-file'],
     ] as const;
 
     for (const [keyChord, command] of fileShortcuts) {

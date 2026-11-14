@@ -16,6 +16,11 @@ export function createEditor(
   const state = createEditorRuntimeState(initial);
   const listeners = new Set<() => void>();
   const modules = createEditorRuntimeModules(initial, ports, state, listeners);
+  if (initial.recovered !== null) {
+    const previousCheckpoint = modules.snapshot.captureRuntimeCheckpoint();
+    modules.autosave.restore(modules.projectFile.replaceProject);
+    modules.snapshot.publishIfChanged(previousCheckpoint);
+  }
   const unsubscribeMidi = ports.midiInput.subscribe((event) =>
     modules.stepInput.handleMidiInput(event),
   );

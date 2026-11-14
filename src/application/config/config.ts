@@ -4,7 +4,7 @@ import type { OklchColor } from '../../core/model';
 export const SHORTCUT_COMMAND_IDS = [
   'save-project',
   'save-project-as',
-  'open-project',
+  'open-file',
   'delete-selection',
   'select-all',
   'undo',

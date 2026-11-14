@@ -10,6 +10,7 @@ import {
   createDefaultMousePreferences,
   createDefaultViewConfig,
 } from '../../src/composition/defaults';
+import { openFile } from './files';
 
 function noteEditMidi(): Uint8Array {
   return smfBytes(
@@ -42,26 +43,6 @@ function noteOverlapMidi(): Uint8Array {
     ],
     { format: 0, ppq: 480 },
   );
-}
-
-async function openNoteOverlapMidi(
-  page: import('@playwright/test').Page,
-): Promise<void> {
-  await page.evaluate(() => {
-    Object.defineProperty(window, 'showOpenFilePicker', {
-      value: undefined,
-      configurable: true,
-    });
-  });
-  await page.getByText('ファイル', { exact: true }).click();
-  const chooserPromise = page.waitForEvent('filechooser');
-  await page.getByRole('button', { name: 'MIDI読み込み' }).click();
-  const chooser = await chooserPromise;
-  await chooser.setFiles({
-    name: 'note-overlap.mid',
-    mimeType: 'audio/midi',
-    buffer: Buffer.from(noteOverlapMidi()),
-  });
 }
 
 async function beginEarlierOverlapInput(
@@ -97,24 +78,6 @@ async function beginEarlierOverlapInput(
     expect(preview.x + preview.width).toBeCloseTo(existing.x, 0);
   else expect(preview.x + preview.width).toBeGreaterThan(existing.x);
   return { existing, startX, y };
-}
-
-async function openNoteEditMidi(page: import('@playwright/test').Page) {
-  await page.evaluate(() => {
-    Object.defineProperty(window, 'showOpenFilePicker', {
-      value: undefined,
-      configurable: true,
-    });
-  });
-  await page.getByText('ファイル', { exact: true }).click();
-  const chooserPromise = page.waitForEvent('filechooser');
-  await page.getByRole('button', { name: 'MIDI読み込み' }).click();
-  const chooser = await chooserPromise;
-  await chooser.setFiles({
-    name: 'note-edit.mid',
-    mimeType: 'audio/midi',
-    buffer: Buffer.from(noteEditMidi()),
-  });
 }
 
 test('quantizes a selected note with Q and splits it at the edit head', async ({
@@ -163,7 +126,7 @@ test('previews and commits overlap correction, cancellation, rear overlap, undo 
   });
   await page.goto('/');
   await expectSavedSettingsAccepted(page);
-  await openNoteOverlapMidi(page);
+  await openFile(page, 'note-overlap.mid', noteOverlapMidi());
   const note = page.locator('.piano-note[data-midi="60"]');
   await expect(note).toHaveCount(1);
 
@@ -258,7 +221,7 @@ test('replace-existing removes an overlapped note and keeps the new input', asyn
   });
   await page.goto('/');
   await expectSavedSettingsAccepted(page);
-  await openNoteOverlapMidi(page);
+  await openFile(page, 'note-overlap.mid', noteOverlapMidi());
   const note = page.locator('.piano-note[data-midi="60"]');
   await expect(note).toHaveCount(1);
   await beginEarlierOverlapInput(page, false);
@@ -429,7 +392,7 @@ test('commits a single-note resize after the dragged right edge crosses the left
 
 test('duplicates a note from the right-click menu', async ({ page }) => {
   await page.goto('/');
-  await openNoteEditMidi(page);
+  await openFile(page, 'note-edit.mid', noteEditMidi());
   const note = page
     .locator('.piano-note[data-midi="60"] .piano-note-shape')
     .first();
@@ -452,7 +415,7 @@ test('keeps a note drag active while the pointer passes the roll edge', async ({
 }) => {
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.goto('/');
-  await openNoteEditMidi(page);
+  await openFile(page, 'note-edit.mid', noteEditMidi());
   const roll = await page.getByTestId('piano-roll-area').boundingBox();
   const note = await page
     .locator('.piano-note[data-midi="60"] .piano-note-shape')
@@ -511,7 +474,7 @@ test('edits notes with shortcuts, copies and duplicates, and confirms source-tra
   await expect(page.locator('.piano-note')).toHaveCount(3);
 
   await page.goto('/');
-  await openNoteEditMidi(page);
+  await openFile(page, 'note-edit.mid', noteEditMidi());
   await expect(page.locator('.piano-note[data-midi="64"]')).toHaveCount(1);
   const harmonyLock = page.getByRole('button', { name: 'Harmony をロック' });
   await harmonyLock.click();

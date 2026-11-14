@@ -1037,7 +1037,7 @@ test('restoring a command reports every conflict and can be cancelled or resolve
         { key: 's', ctrl: true, shift: false, alt: false, meta: false },
         { key: 't', ctrl: true, shift: false, alt: false, meta: false },
       ],
-      'open-project': [
+      'open-file': [
         { key: 's', ctrl: false, shift: false, alt: false, meta: true },
         { key: 'o', ctrl: true, shift: false, alt: false, meta: false },
       ],
@@ -1051,7 +1051,7 @@ test('restoring a command reports every conflict and can be cancelled or resolve
   await expect(conflict).toContainText('Ctrl+S');
   await expect(conflict).toContainText('Meta+S');
   await expect(conflict).toContainText('名前を付けて保存');
-  await expect(conflict).toContainText('プロジェクトを開く');
+  await expect(conflict).toContainText('開く');
   await expectWarningColor(
     conflict.locator('.key-binding-capture-conflict-message'),
   );
@@ -1073,7 +1073,7 @@ test('restoring a command reports every conflict and can be cancelled or resolve
   await expect(
     dialog.locator('[data-command="save-project-as"] kbd'),
   ).toHaveText(['Ctrl+T']);
-  await expect(dialog.locator('[data-command="open-project"] kbd')).toHaveText([
+  await expect(dialog.locator('[data-command="open-file"] kbd')).toHaveText([
     'Ctrl+O',
   ]);
   await expect(dialog.locator('[data-command="toggle-snap"] kbd')).toHaveText(

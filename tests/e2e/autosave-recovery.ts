@@ -55,21 +55,30 @@ async function readAutosaveRecord(page: Page): Promise<unknown> {
   );
 }
 
-export async function reloadDiscardingRecovery(page: Page): Promise<void> {
+export async function waitForAutosave(page: Page): Promise<void> {
   await expect
     .poll(() => readAutosaveRecord(page), { timeout: 15_000 })
     .not.toBeNull();
-  await page.reload();
+}
 
-  const recoveryDialog = page.getByRole('dialog', {
-    name: '保存していない内容があります',
+export async function reloadAndStartNew(page: Page): Promise<void> {
+  await waitForAutosave(page);
+  await page.reload();
+  await expect(page.getByTestId('piano-roll-area')).toBeVisible();
+  await expect(page).toHaveTitle(/\* - Tonnetz Roll$/);
+  await page.getByText('ファイル', { exact: true }).click();
+  await page.getByRole('button', { name: /^新規/ }).click();
+  const replaceDialog = page.getByRole('dialog', {
+    name: '保存していない変更があります',
   });
-  await expect(recoveryDialog).toContainText('前回の編集内容(');
-  await recoveryDialog
-    .getByRole('button', { name: '破棄', exact: true })
-    .click();
-  await expect(recoveryDialog).not.toBeVisible();
+  await expect(replaceDialog).toBeVisible();
+  await replaceDialog.getByRole('button', { name: '続行' }).click();
+  await expect(replaceDialog).not.toBeVisible();
+  await expect(page.locator('.piano-note')).toHaveCount(0);
   await expect
     .poll(() => readAutosaveRecord(page), { timeout: 15_000 })
     .toBeNull();
+  await page.reload();
+  await expect(page.getByTestId('piano-roll-area')).toBeVisible();
+  await expect(page.locator('.piano-note')).toHaveCount(0);
 }

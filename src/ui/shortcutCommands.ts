@@ -5,7 +5,7 @@ export const SHORTCUT_COMMANDS: Readonly<
 > = Object.freeze({
   'save-project': { label: 'プロジェクトを保存', repeat: false },
   'save-project-as': { label: '名前を付けて保存', repeat: false },
-  'open-project': { label: 'プロジェクトを開く', repeat: false },
+  'open-file': { label: '開く', repeat: false },
   'delete-selection': { label: '選択を削除', repeat: false },
   'select-all': { label: 'すべて選択', repeat: false },
   undo: { label: '元に戻す', repeat: true },

@@ -39,6 +39,14 @@ export interface AutosavePort {
 
 export type OpenedFile = Readonly<{ name: string; bytes: Uint8Array }>;
 
+export function openedFileKind(name: string): 'project' | 'midi' | null {
+  const match = /\.([^.]+)$/.exec(name);
+  const extension = match?.[1]?.toLowerCase();
+  if (extension === 'mid' || extension === 'midi') return 'midi';
+  if (extension === 'json') return 'project';
+  return null;
+}
+
 export type FileError = Readonly<{
   code: 'ReadFailed' | 'WriteFailed';
   message: string;
@@ -77,7 +85,7 @@ export type SaveFile = Readonly<{
 export type SaveTarget = 'current' | 'new' | 'export';
 
 export interface FilePort {
-  open(kind: 'project' | 'midi'): Promise<Result<OpenedFile | null, FileError>>;
+  open(): Promise<Result<OpenedFile | null, FileError>>;
   save(
     file: SaveFile,
     target: SaveTarget,

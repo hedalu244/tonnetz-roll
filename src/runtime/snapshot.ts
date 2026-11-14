@@ -199,7 +199,6 @@ export function createSnapshotBuilder(dependencies: SnapshotDependencies) {
       canRedo: canRedo(state.editor),
       pendingReplace:
         dependencies.projectFile.comparisonState().pendingReplacement !== null,
-      pendingRecovery: state.recoveredRecord?.fileName ?? null,
       dirty: state.editor.project !== state.savedProject,
       fileName: state.fileName,
       canPaste: dependencies.clipboard.canPaste(),
@@ -290,8 +289,6 @@ export function createSnapshotBuilder(dependencies: SnapshotDependencies) {
       previous.followSuspension === dependencies.followSuspension() &&
       previous.projectFile.pendingReplacement ===
         currentProjectFile.pendingReplacement &&
-      previous.projectFile.pendingRecovery ===
-        currentProjectFile.pendingRecovery &&
       previous.projectFile.savedProject === currentProjectFile.savedProject &&
       previous.projectFile.fileName === currentProjectFile.fileName &&
       previous.projectFile.loading === currentProjectFile.loading &&

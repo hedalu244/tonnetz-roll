@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import { openAppearanceDialog } from './toolbar';
 import type { Locator, Page } from '@playwright/test';
 import { colorHueDifference } from './color-hue';
+import { openFile } from './files';
 import { smfBytes, smfEvent, smfTrack } from '../fixtures/smf';
 
 type Point = Readonly<{ x: number; y: number }>;
@@ -76,25 +77,6 @@ function multiTrackMidi(): Uint8Array {
     ],
     { format: 1, ppq: 480 },
   );
-}
-
-async function openMidi(page: Page, bytes: Uint8Array): Promise<void> {
-  await page.evaluate(() => {
-    Object.defineProperty(window, 'showOpenFilePicker', {
-      value: undefined,
-      configurable: true,
-    });
-  });
-  await page.getByText('ファイル', { exact: true }).click();
-  const chooserPromise = page.waitForEvent('filechooser');
-  await page.getByRole('button', { name: 'MIDI読み込み' }).click();
-  const chooser = await chooserPromise;
-  await chooser.setFiles({
-    name: 'glow-tracks.mid',
-    mimeType: 'audio/midi',
-    buffer: Buffer.from(bytes),
-  });
-  await expect(page.locator('.piano-note')).toHaveCount(2);
 }
 
 async function dragRollPreview(
@@ -415,7 +397,7 @@ test('keeps track glow colors independent while previewing another track pitch',
   page,
 }) => {
   await ready(page);
-  await openMidi(page, multiTrackMidi());
+  await openFile(page, 'glow-tracks.mid', multiTrackMidi());
   await dragKeyboardPreview(page, 64);
 
   const node = page
@@ -610,7 +592,7 @@ test('selecting an active note changes only its piano body and keeps every share
   page,
 }) => {
   await ready(page);
-  await openMidi(page, multiTrackMidi());
+  await openFile(page, 'glow-tracks.mid', multiTrackMidi());
 
   const appearance = await openAppearanceDialog(page);
   await appearance.getByLabel('音の配色').selectOption('custom');
@@ -722,7 +704,7 @@ test('uses matching per-track colors for node glow and notes', async ({
   page,
 }) => {
   await ready(page);
-  await openMidi(page, multiTrackMidi());
+  await openFile(page, 'glow-tracks.mid', multiTrackMidi());
 
   const fills = await Promise.all(
     [60, 64].map(async (midi) => {

@@ -338,7 +338,7 @@ describe('C12 clipboard runtime', () => {
       },
     );
     dispatch(original, { type: 'shortcut', command: 'copy' });
-    dispatch(original, { type: 'open-midi' });
+    dispatch(original, { type: 'open-file' });
     await flush();
     expect(original.getSnapshot().canPaste).toBe(true);
     dispatch(original, { type: 'set-paste-to-source-track', value: true });

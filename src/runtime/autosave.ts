@@ -182,11 +182,6 @@ export function createAutosave(context: EditorRuntimeContext) {
     }
   }
 
-  function discard(): void {
-    context.state.recoveredRecord = null;
-    queueClear();
-  }
-
   return {
     schedule,
     stopTimer,
@@ -197,7 +192,6 @@ export function createAutosave(context: EditorRuntimeContext) {
     },
     clearForReplacement,
     restore,
-    discard,
     dispose: stopTimer,
   };
 }

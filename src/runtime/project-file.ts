@@ -23,6 +23,7 @@ import type {
   ProjectSaveError,
   SaveFile,
 } from '../ports';
+import { openedFileKind } from '../ports';
 import type { EditorRuntimeContext } from './context';
 import { validateEditableProject } from './project-compatibility';
 
@@ -67,7 +68,7 @@ type OpenedFileRequest =
 type PendingReplacement =
   | null
   | Readonly<{ kind: 'new' }>
-  | Readonly<{ kind: 'open'; fileKind: 'project' | 'midi' }>
+  | Readonly<{ kind: 'open' }>
   | Readonly<{ kind: 'drop'; request: OpenedFileRequest }>;
 
 type ProjectFileDependencies = Readonly<{
@@ -169,32 +170,24 @@ export function createProjectFile(
     }
   }
 
-  function fileOpenFailureMessage(kind: 'project' | 'midi'): string {
-    return kind === 'project'
-      ? 'プロジェクトファイルを読み込めませんでした。'
-      : 'MIDI ファイルを読み込めませんでした。';
-  }
-
-  function startFileOpen(kind: 'project' | 'midi'): void {
+  function startFileOpen(): void {
     const operation = ++fileOpenOperation;
-    let projection: RepresentativeProjection | null = null;
-    if (kind === 'midi') {
-      const tonnetz = deps.getSnapshot().scene.geometry.tonnetz;
-      projection = tonnetz === null ? null : representativeProjection(tonnetz);
-    }
+    const tonnetz = deps.getSnapshot().scene.geometry.tonnetz;
+    const projection =
+      tonnetz === null ? null : representativeProjection(tonnetz);
     pendingReplacement = null;
     stopForFileOpen();
 
     void (async () => {
       let opened: Result<OpenedFile | null, FileError>;
       try {
-        opened = await context.ports.files.open(kind);
+        opened = await context.ports.files.open();
       } catch {
         opened = {
           ok: false,
           error: {
             code: 'ReadFailed',
-            message: fileOpenFailureMessage(kind),
+            message: 'ファイルを開けませんでした。',
           },
         };
       }
@@ -207,6 +200,13 @@ export function createProjectFile(
       }
       if (opened.value === null) {
         loading = false;
+        context.publishSnapshot();
+        return;
+      }
+      const kind = openedFileKind(opened.value.name);
+      if (kind === null) {
+        loading = false;
+        context.addNotice('対応していないファイル形式です。');
         context.publishSnapshot();
         return;
       }
@@ -329,14 +329,7 @@ export function createProjectFile(
   }
 
   function requestDroppedFile(name: string, bytes: Uint8Array): void {
-    const match = /\.([^.]+)$/.exec(name);
-    const extension = match?.[1]?.toLowerCase();
-    const kind =
-      extension === 'mid' || extension === 'midi'
-        ? 'midi'
-        : extension === 'json'
-          ? 'project'
-          : null;
+    const kind = openedFileKind(name);
     if (kind === null) {
       context.addNotice('対応していないファイル形式です。');
       return;
@@ -365,9 +358,7 @@ export function createProjectFile(
     applyOpenedFile(request, operation);
   }
 
-  function requestReplacement(
-    action: 'new' | 'open-project' | 'open-midi',
-  ): void {
+  function requestReplacement(action: 'new' | 'open'): void {
     deps.cancelHeadScrub();
     if (deps.getSnapshot().dirty) {
       fileOpenOperation += 1;
@@ -375,10 +366,7 @@ export function createProjectFile(
       pendingReplacement =
         action === 'new'
           ? Object.freeze({ kind: 'new' })
-          : Object.freeze({
-              kind: 'open',
-              fileKind: action === 'open-project' ? 'project' : 'midi',
-            });
+          : Object.freeze({ kind: 'open' });
       return;
     }
     if (action === 'new') {
@@ -387,7 +375,7 @@ export function createProjectFile(
       replaceProject(project, Object.freeze({}), project.title, false);
       return;
     }
-    startFileOpen(action === 'open-project' ? 'project' : 'midi');
+    startFileOpen();
   }
 
   function confirmReplacement(): void {
@@ -402,7 +390,7 @@ export function createProjectFile(
         break;
       }
       case 'open':
-        startFileOpen(replacement.fileKind);
+        startFileOpen();
         break;
       case 'drop':
         applyOpenedFile(replacement.request, ++fileOpenOperation);
@@ -511,7 +499,6 @@ export function createProjectFile(
     },
     comparisonState: () => ({
       pendingReplacement,
-      pendingRecovery: context.state.recoveredRecord?.fileName ?? null,
       savedProject: context.state.savedProject,
       fileName: context.state.fileName,
       loading,

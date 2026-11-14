@@ -223,7 +223,7 @@ async function load(
   editor: EditorController,
   files: DeferredFilePort,
 ): Promise<void> {
-  dispatch(editor, { type: 'open-midi' });
+  dispatch(editor, { type: 'open-file' });
   expect(editor.getSnapshot().loading).toBe(true);
   files.resolve(0, ok({ name: 'Loaded.mid', bytes: midiBytes() }));
   await flush();
@@ -256,7 +256,7 @@ describe('C12 MIDI load runtime', () => {
       notifications += 1;
     });
 
-    dispatch(editor, { type: 'open-midi' });
+    dispatch(editor, { type: 'open-file' });
     expect(editor.getSnapshot().pendingReplace).toBe(true);
     dispatch(editor, { type: 'confirm-replace' });
     expect(editor.getSnapshot().loading).toBe(true);
@@ -310,7 +310,7 @@ describe('C12 MIDI load runtime', () => {
       const editor = createRuntime({ filePort: files });
       addSelectedNote(editor);
       const before = editor.getSnapshot().editor;
-      dispatch(editor, { type: 'open-midi' });
+      dispatch(editor, { type: 'open-file' });
       dispatch(editor, { type: 'confirm-replace' });
       files.resolve(0, result);
       await flush();
@@ -333,7 +333,7 @@ describe('C12 MIDI load runtime', () => {
     addSelectedNote(editor);
     const before = editor.getSnapshot().editor;
 
-    dispatch(editor, { type: 'open-midi' });
+    dispatch(editor, { type: 'open-file' });
     expect(editor.getSnapshot().pendingReplace).toBe(true);
     expect(files.resolvers).toHaveLength(0);
     dispatch(editor, { type: 'cancel-replace' });
@@ -351,7 +351,7 @@ describe('C12 MIDI load runtime', () => {
     const disposedFiles = new DeferredFilePort();
     const disposedEditor = createRuntime({ filePort: disposedFiles });
     const disposedProject = disposedEditor.getSnapshot().editor.project;
-    dispatch(disposedEditor, { type: 'open-midi' });
+    dispatch(disposedEditor, { type: 'open-file' });
     disposedEditor.dispose();
     disposedFiles.resolve(0, ok({ name: 'Disposed.mid', bytes: midiBytes() }));
     await flush();
@@ -359,8 +359,8 @@ describe('C12 MIDI load runtime', () => {
 
     const files = new DeferredFilePort();
     const editor = createRuntime({ filePort: files });
-    dispatch(editor, { type: 'open-midi' });
-    dispatch(editor, { type: 'open-midi' });
+    dispatch(editor, { type: 'open-file' });
+    dispatch(editor, { type: 'open-file' });
     expect(files.resolvers).toHaveLength(2);
     files.resolve(1, ok({ name: 'Newer.mid', bytes: midiBytes() }));
     await flush();
@@ -384,7 +384,7 @@ describe('C12 MIDI load runtime', () => {
       pointerId: 5,
     });
     expect(editor.getSnapshot().gestureActive).toBe(true);
-    dispatch(editor, { type: 'open-midi' });
+    dispatch(editor, { type: 'open-file' });
     expect(editor.getSnapshot().gestureActive).toBe(false);
     expect(editor.getSnapshot().playing).toBe(false);
     editor.dispose();
@@ -401,7 +401,7 @@ describe('C12 MIDI load runtime', () => {
     dispatch(playbackEditor, { type: 'shortcut', command: 'toggle-playback' });
     await flush();
     expect(playbackEditor.getSnapshot().playing).toBe(true);
-    dispatch(playbackEditor, { type: 'open-midi' });
+    dispatch(playbackEditor, { type: 'open-file' });
     expect(playbackEditor.getSnapshot().playing).toBe(false);
     expect(audio.cancelled).toContain('load-run');
     playbackEditor.dispose();
@@ -420,7 +420,7 @@ describe('C12 MIDI load runtime', () => {
     const beforeProjection = representativeProjection(
       editor.getSnapshot().scene.geometry.tonnetz!,
     );
-    dispatch(editor, { type: 'open-midi' });
+    dispatch(editor, { type: 'open-file' });
     dispatch(editor, { type: 'pan-tonnetz', deltaX: 20 });
     expect(editor.getSnapshot().scene.geometry.tonnetz?.projection).not.toBe(
       beforeProjection,
@@ -494,7 +494,7 @@ describe('C12 MIDI load runtime', () => {
     const audio = new TestAudioPort();
     const timers = new TestTimerPort();
     const editor = createRuntime({ filePort: files, audio, timers });
-    dispatch(editor, { type: 'open-midi' });
+    dispatch(editor, { type: 'open-file' });
     const bytes = smfBytes(
       [
         smfTrack(

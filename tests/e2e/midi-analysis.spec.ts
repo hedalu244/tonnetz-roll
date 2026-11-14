@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { smfBytes, smfEvent, smfTrack } from '../fixtures/smf';
+import { openFile } from './files';
 
 function analysisMidi(): Uint8Array {
   return smfBytes(
@@ -35,35 +36,12 @@ function analysisMidi(): Uint8Array {
   );
 }
 
-async function openMidi(
-  page: import('@playwright/test').Page,
-  name: string,
-  bytes: Uint8Array,
-): Promise<void> {
-  await page.evaluate(() => {
-    Object.defineProperty(window, 'showOpenFilePicker', {
-      value: undefined,
-      configurable: true,
-    });
-  });
-  await page.getByText('ファイル', { exact: true }).click();
-  const chooserPromise = page.waitForEvent('filechooser');
-  const openButton = page.getByRole('button', { name: 'MIDI読み込み' });
-  await openButton.click();
-  const chooser = await chooserPromise;
-  await chooser.setFiles({
-    name,
-    mimeType: 'audio/midi',
-    buffer: Buffer.from(bytes),
-  });
-}
-
 test('opens a multi-track MIDI and shows track and import diagnostics', async ({
   page,
 }) => {
   await page.goto('/');
   await expect(page.locator('.tonnetz-node').first()).toBeVisible();
-  await openMidi(page, 'analysis.mid', analysisMidi());
+  await openFile(page, 'analysis.mid', analysisMidi());
 
   await expect(page.locator('.piano-note')).toHaveCount(2);
   await page.getByRole('button', { name: 'Harmony', exact: true }).click();
@@ -90,7 +68,7 @@ test('opens a multi-track MIDI and shows track and import diagnostics', async ({
 
 test('dismisses all import diagnostics together', async ({ page }) => {
   await page.goto('/');
-  await openMidi(page, 'analysis.mid', analysisMidi());
+  await openFile(page, 'analysis.mid', analysisMidi());
   await expect(page.locator('.notice')).toHaveCount(2);
   await page.getByRole('button', { name: 'すべて閉じる' }).click();
   await expect(page.locator('.notice')).toHaveCount(0);
@@ -98,18 +76,11 @@ test('dismisses all import diagnostics together', async ({ page }) => {
 
 test('keeps every file menu item above import notices', async ({ page }) => {
   await page.goto('/');
-  await openMidi(page, 'analysis.mid', analysisMidi());
+  await openFile(page, 'analysis.mid', analysisMidi());
   await expect(page.locator('.notice')).toHaveCount(2);
   await page.getByText('ファイル', { exact: true }).click();
 
-  for (const name of [
-    '新規',
-    '開く',
-    '保存',
-    '別名で保存',
-    'MIDI読み込み',
-    'MIDI書き出し',
-  ]) {
+  for (const name of ['新規', '開く', '保存', '別名で保存', 'MIDI書き出し']) {
     await page
       .getByRole('button', { name: new RegExp(`^${name}`) })
       .click({ trial: true, timeout: 2000 });
@@ -120,7 +91,7 @@ test('seeks, filters, scrolls, and returns playback to the edit head', async ({
   page,
 }) => {
   await page.goto('/');
-  await openMidi(page, 'analysis.mid', analysisMidi());
+  await openFile(page, 'analysis.mid', analysisMidi());
 
   const ruler = await page.getByTestId('time-axis-area').boundingBox();
   if (ruler === null) throw new Error('時間軸の座標を取得できません。');
@@ -222,10 +193,10 @@ test('keeps the loaded song after malformed input and file-picker cancellation',
   page,
 }) => {
   await page.goto('/');
-  await openMidi(page, 'analysis.mid', analysisMidi());
+  await openFile(page, 'analysis.mid', analysisMidi());
   await expect(page.locator('.piano-note')).toHaveCount(2);
 
-  await openMidi(page, 'broken.mid', new Uint8Array([0x4d, 0x54]));
+  await openFile(page, 'broken.mid', new Uint8Array([0x4d, 0x54]));
   await expect(
     page.locator('.notice').filter({ hasText: 'MIDI 構文を解析できません' }),
   ).toBeVisible();
@@ -239,13 +210,11 @@ test('keeps the loaded song after malformed input and file-picker cancellation',
     });
   });
   await page.getByText('ファイル', { exact: true }).click();
-  await page.getByRole('button', { name: 'MIDI読み込み' }).click();
+  await page.getByRole('button', { name: /^開く/ }).click();
   const chooser = await chooserPromise;
   await chooser.setFiles([]);
   await page.getByText('ファイル', { exact: true }).click();
-  await expect(
-    page.getByRole('button', { name: 'MIDI読み込み' }),
-  ).toBeEnabled();
+  await expect(page.getByRole('button', { name: /^開く/ })).toBeEnabled();
   await page.getByText('ファイル', { exact: true }).click();
   await expect(page.locator('.piano-note')).toHaveCount(2);
 });
@@ -261,7 +230,7 @@ test('opens a MIDI with an unterminated note and shows its repair notice', async
       { deltaTime: 480, type: 'endOfTrack' },
     ],
   ]);
-  await openMidi(page, 'open-note.mid', bytes);
+  await openFile(page, 'open-note.mid', bytes);
 
   await expect(page.locator('.piano-note[data-midi="60"]')).toHaveCount(1);
   await expect(
@@ -273,7 +242,7 @@ test('asks before replacing edits and Escape cancels the replacement', async ({
   page,
 }) => {
   await page.goto('/');
-  await openMidi(page, 'analysis.mid', analysisMidi());
+  await openFile(page, 'analysis.mid', analysisMidi());
   await expect(page.locator('.piano-note')).toHaveCount(2);
   const initialNotes = await page.locator('.piano-note').count();
   const roll = await page.getByTestId('piano-roll-area').boundingBox();
@@ -284,7 +253,7 @@ test('asks before replacing edits and Escape cancels the replacement', async ({
   await expect(page.locator('.piano-note')).toHaveCount(initialNotes + 1);
 
   await page.getByText('ファイル', { exact: true }).click();
-  await page.getByRole('button', { name: 'MIDI読み込み' }).click();
+  await page.getByRole('button', { name: /^開く/ }).click();
   const dialog = page.getByRole('dialog');
   await expect(dialog).toContainText('保存していない変更があります');
   await page.keyboard.press('Escape');

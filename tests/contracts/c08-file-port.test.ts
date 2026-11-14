@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { createBrowserFilePort } from '../../src/adapters/browser-files';
+import { openedFileKind } from '../../src/ports';
 import type { SaveFile } from '../../src/ports';
 
 function fileHandle(
@@ -38,6 +39,15 @@ afterEach(() => {
 });
 
 describe('C08 browser FilePort', () => {
+  test('classifies supported opened file extensions', () => {
+    expect(openedFileKind('a.mid')).toBe('midi');
+    expect(openedFileKind('A.MIDI')).toBe('midi');
+    expect(openedFileKind('a.tonnetz.json')).toBe('project');
+    expect(openedFileKind('a.json')).toBe('project');
+    expect(openedFileKind('a.txt')).toBeNull();
+    expect(openedFileKind('a')).toBeNull();
+  });
+
   test('uses picker handles for current, new, and export targets', async () => {
     const opened = fileHandle('Opened.tonnetz.json');
     const newTarget = fileHandle('New.tonnetz.json');
@@ -50,7 +60,7 @@ describe('C08 browser FilePort', () => {
     vi.stubGlobal('window', { showOpenFilePicker, showSaveFilePicker });
     const files = createBrowserFilePort();
 
-    const open = await files.open('project');
+    const open = await files.open();
     const currentWrite = await files.save(SAVE_FILE, 'current');
     const newWrite = await files.save(SAVE_FILE, 'new');
     const exportWrite = await files.save(SAVE_FILE, 'export');
@@ -61,8 +71,11 @@ describe('C08 browser FilePort', () => {
       multiple: false,
       types: [
         {
-          description: 'Tonnetz Roll プロジェクト',
-          accept: { 'application/json': ['.tonnetz.json', '.json'] },
+          description: 'MIDI ファイルと Tonnetz Roll プロジェクト',
+          accept: {
+            'audio/midi': ['.mid', '.midi'],
+            'application/json': ['.tonnetz.json', '.json'],
+          },
         },
       ],
     });
@@ -76,37 +89,45 @@ describe('C08 browser FilePort', () => {
     expect(exported.savedBytes).toEqual(SAVE_FILE.bytes);
   });
 
-  test('remembers the handle from a new save but not an exported file or MIDI open', async () => {
+  test('clears current handle after MIDI or unknown open', async () => {
     const projectHandle = fileHandle('Project.tonnetz.json');
     const midiHandle = fileHandle('Song.mid');
     const newTarget = fileHandle('New.tonnetz.json');
     const exportedTarget = fileHandle('Export.tonnetz.json');
     const afterMidiTarget = fileHandle('After MIDI.tonnetz.json');
+    const afterUnknownTarget = fileHandle('After unknown.tonnetz.json');
     const showOpenFilePicker = vi
       .fn()
       .mockResolvedValueOnce([projectHandle])
-      .mockResolvedValueOnce([midiHandle]);
+      .mockResolvedValueOnce([midiHandle])
+      .mockResolvedValueOnce([fileHandle('Notes.txt')]);
     const showSaveFilePicker = vi
       .fn()
       .mockResolvedValueOnce(newTarget)
       .mockResolvedValueOnce(exportedTarget)
-      .mockResolvedValueOnce(afterMidiTarget);
+      .mockResolvedValueOnce(afterMidiTarget)
+      .mockResolvedValueOnce(afterUnknownTarget);
     vi.stubGlobal('window', { showOpenFilePicker, showSaveFilePicker });
     const files = createBrowserFilePort();
 
-    await files.open('project');
+    await files.open();
     await files.save(SAVE_FILE, 'new');
     await files.save(SAVE_FILE, 'export');
     await files.save(SAVE_FILE, 'current');
-    await files.open('midi');
+    await files.open();
+    await files.save(SAVE_FILE, 'current');
+    await files.open();
     await files.save(SAVE_FILE, 'current');
 
     expect(showOpenFilePicker).toHaveBeenNthCalledWith(2, {
       multiple: false,
       types: [
         {
-          description: 'MIDI ファイル',
-          accept: { 'audio/midi': ['.mid', '.midi'] },
+          description: 'MIDI ファイルと Tonnetz Roll プロジェクト',
+          accept: {
+            'audio/midi': ['.mid', '.midi'],
+            'application/json': ['.tonnetz.json', '.json'],
+          },
         },
       ],
     });
@@ -115,7 +136,8 @@ describe('C08 browser FilePort', () => {
     expect(newTarget.savedBytes).toEqual(SAVE_FILE.bytes);
     expect(exportedTarget.savedBytes).toEqual(SAVE_FILE.bytes);
     expect(afterMidiTarget.savedBytes).toEqual(SAVE_FILE.bytes);
-    expect(showSaveFilePicker).toHaveBeenCalledTimes(3);
+    expect(afterUnknownTarget.savedBytes).toEqual(SAVE_FILE.bytes);
+    expect(showSaveFilePicker).toHaveBeenCalledTimes(4);
   });
 
   test('maps picker aborts to cancellation', async () => {
@@ -129,7 +151,7 @@ describe('C08 browser FilePort', () => {
     vi.stubGlobal('window', { showOpenFilePicker, showSaveFilePicker });
     const files = createBrowserFilePort();
 
-    const opened = await files.open('project');
+    const opened = await files.open();
     const saved = await files.save(SAVE_FILE, 'new');
 
     expect(opened).toEqual({ ok: true, value: null });
@@ -144,7 +166,7 @@ describe('C08 browser FilePort', () => {
     vi.stubGlobal('window', { showOpenFilePicker, showSaveFilePicker });
     const files = createBrowserFilePort();
 
-    await files.open('project');
+    await files.open();
     const saved = await files.save(SAVE_FILE, 'current');
 
     expect(saved.ok).toBe(true);
@@ -190,11 +212,11 @@ describe('C08 browser FilePort', () => {
     vi.stubGlobal('URL', { createObjectURL, revokeObjectURL });
     const files = createBrowserFilePort();
 
-    const opened = await files.open('midi');
+    const opened = await files.open();
     const saved = await files.save(SAVE_FILE, 'new');
 
     expect(opened).toEqual({ ok: true, value: null });
-    expect(input.accept).toBe('.mid,.midi');
+    expect(input.accept).toBe('.mid,.midi,.tonnetz.json,.json');
     expect(saved.ok).toBe(true);
     expect(link.download).toBe(SAVE_FILE.name);
     expect(link.click).toHaveBeenCalledOnce();

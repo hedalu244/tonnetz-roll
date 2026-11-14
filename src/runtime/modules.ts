@@ -207,7 +207,6 @@ export function createEditorRuntimeModules(
     trackPointer: trackPointerActions,
     stepInput: stepInputActions,
     projectFile,
-    autosave,
     clipboard,
     tracks,
     follow,

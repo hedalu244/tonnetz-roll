@@ -188,7 +188,7 @@ export function createDefaultKeymap(): Keymap {
       chord('s', { ctrl: true, shift: true }),
       chord('s', { meta: true, shift: true }),
     ]),
-    'open-project': Object.freeze([
+    'open-file': Object.freeze([
       chord('o', { ctrl: true }),
       chord('o', { meta: true }),
     ]),

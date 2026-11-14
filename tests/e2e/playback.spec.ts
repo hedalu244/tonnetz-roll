@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { smfBytes, smfEvent, smfTrack } from '../fixtures/smf';
 import { createDefaultAppConfig } from '../../src/composition/defaults';
+import { openFile } from './files';
 import {
   installSavedSettings,
   expectSavedSettingsAccepted,
@@ -34,28 +35,6 @@ function sustainedNoteMidi(): Uint8Array {
     ],
     { format: 0, ppq: 480 },
   );
-}
-
-async function openMidi(
-  page: import('@playwright/test').Page,
-  name: string,
-  bytes: Uint8Array,
-): Promise<void> {
-  await page.evaluate(() => {
-    Object.defineProperty(window, 'showOpenFilePicker', {
-      value: undefined,
-      configurable: true,
-    });
-  });
-  await page.getByText('ファイル', { exact: true }).click();
-  const chooserPromise = page.waitForEvent('filechooser');
-  await page.getByRole('button', { name: 'MIDI読み込み' }).click();
-  const chooser = await chooserPromise;
-  await chooser.setFiles({
-    name,
-    mimeType: 'audio/midi',
-    buffer: Buffer.from(bytes),
-  });
 }
 
 async function waitForLoopWrap(
@@ -234,7 +213,7 @@ test('keeps the loop on when the range is cleared', async ({ page }) => {
 
 test('applies loop changes during playback', async ({ page }) => {
   await page.goto('/');
-  await openMidi(page, 'long.mid', longNoteMidi());
+  await openFile(page, 'long.mid', longNoteMidi());
   await expect(page.locator('.piano-note')).toHaveCount(1);
   await page.getByRole('button', { name: '全体表示', exact: true }).click();
 
@@ -302,7 +281,7 @@ test('turns the loop on with the button when no range is set', async ({
   page,
 }) => {
   await page.goto('/');
-  await openMidi(page, 'long.mid', longNoteMidi());
+  await openFile(page, 'long.mid', longNoteMidi());
   await expect(page.locator('.piano-note')).toHaveCount(1);
   await page.getByRole('button', { name: '全体表示', exact: true }).click();
 
@@ -333,7 +312,7 @@ test('extends an unranged whole-song loop when a note is added after its old end
   page,
 }) => {
   await page.goto('/');
-  await openMidi(page, 'long.mid', longNoteMidi());
+  await openFile(page, 'long.mid', longNoteMidi());
   await expect(page.locator('.piano-note')).toHaveCount(1);
   await page.getByRole('button', { name: '全体表示', exact: true }).click();
   for (let zoomOut = 0; zoomOut < 6; zoomOut += 1)
@@ -455,7 +434,7 @@ test('keeps playback running when timeline and Home move the edit head', async (
   page,
 }) => {
   await page.goto('/');
-  await openMidi(page, 'long.mid', longNoteMidi());
+  await openFile(page, 'long.mid', longNoteMidi());
   await expect(page.locator('.piano-note')).toHaveCount(1);
 
   const playButton = page.getByRole('button', { name: '再生', exact: true });
@@ -509,7 +488,7 @@ test('pauses playback follow during pan and resumes it from the toolbar', async 
     mouse: mouse,
   });
   await page.goto('/');
-  await openMidi(page, 'sustained.mid', sustainedNoteMidi());
+  await openFile(page, 'sustained.mid', sustainedNoteMidi());
   await expectSavedSettingsAccepted(page);
   await expect(page.locator('.piano-note')).toHaveCount(1);
 
@@ -554,7 +533,7 @@ test('edits with the keyboard during playback and undoes without stopping', asyn
   page,
 }) => {
   await page.goto('/');
-  await openMidi(page, 'long.mid', longNoteMidi());
+  await openFile(page, 'long.mid', longNoteMidi());
   await expect(page.locator('.piano-note')).toHaveCount(1);
 
   await page.getByRole('button', { name: '再生', exact: true }).click();
@@ -588,7 +567,7 @@ test('keeps context-menu focus on the second item during playback', async ({
   page,
 }) => {
   await page.goto('/');
-  await openMidi(page, 'long.mid', longNoteMidi());
+  await openFile(page, 'long.mid', longNoteMidi());
   const note = page.locator('.piano-note[data-midi="60"] .piano-note-shape');
   await expect(note).toBeVisible();
   await note.click();
@@ -643,7 +622,7 @@ test('continues playback when the main thread stalls beyond the scheduling horiz
 }) => {
   await page.goto('/');
   await expect(page.locator('.tonnetz-node').first()).toBeVisible();
-  await openMidi(page, 'long-note.mid', longNoteMidi());
+  await openFile(page, 'long-note.mid', longNoteMidi());
   await expect(page.locator('.piano-note')).toHaveCount(1);
   await expect(page.locator('.notice')).toHaveCount(0);
 

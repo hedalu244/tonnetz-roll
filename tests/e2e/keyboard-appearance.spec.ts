@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import type { Locator, Page } from '@playwright/test';
 import { smfBytes, smfEvent, smfTrack } from '../fixtures/smf';
+import { openFile } from './files';
 
 async function centerOf(locator: Locator): Promise<{ x: number; y: number }> {
   const bounds = await locator.boundingBox();
@@ -8,8 +9,8 @@ async function centerOf(locator: Locator): Promise<{ x: number; y: number }> {
   return { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 };
 }
 
-async function openMidi(page: Page): Promise<void> {
-  const bytes = smfBytes(
+function keyboardAppearanceMidi(): Uint8Array {
+  return smfBytes(
     [
       smfTrack(
         smfEvent.trackName(0, 'Melody'),
@@ -23,22 +24,6 @@ async function openMidi(page: Page): Promise<void> {
     ],
     { format: 0, ppq: 480 },
   );
-  await page.evaluate(() => {
-    Object.defineProperty(window, 'showOpenFilePicker', {
-      value: undefined,
-      configurable: true,
-    });
-  });
-  await page.getByText('ファイル', { exact: true }).click();
-  const chooserPromise = page.waitForEvent('filechooser');
-  await page.getByRole('button', { name: 'MIDI読み込み' }).click();
-  const chooser = await chooserPromise;
-  await chooser.setFiles({
-    name: 'keyboard-appearance.mid',
-    mimeType: 'audio/midi',
-    buffer: Buffer.from(bytes),
-  });
-  await expect(page.locator('.piano-note')).toHaveCount(2);
 }
 
 async function previewKeyboardMidi(page: Page, midi: number): Promise<void> {
@@ -89,7 +74,8 @@ test('鍵盤の境界と黒鍵発光の幅を鍵の形に合わせる', async ({
       .evaluate((element) => getComputedStyle(element).stroke),
   ).toBe('none');
 
-  await openMidi(page);
+  await openFile(page, 'keyboard-appearance.mid', keyboardAppearanceMidi());
+  await expect(page.locator('.piano-note')).toHaveCount(2);
   const activeGlow = page
     .locator(
       `[data-testid="tonnetz-area"] .tonnetz-node[data-midi="61"][data-glow="active"] .tonnetz-node-active-glow`,

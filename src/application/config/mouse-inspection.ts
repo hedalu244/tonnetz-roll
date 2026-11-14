@@ -176,7 +176,7 @@ function inspectPointerConflicts(
     'show-only-track',
   ]);
   const mutatingCommands = new Set<ShortcutCommand>([
-    'open-project',
+    'open-file',
     'delete-selection',
     'undo',
     'redo',
@@ -250,7 +250,7 @@ function inspectPointerConflicts(
         const requiresImmediateRelease =
           clickAction.kind === 'menu' ||
           (clickAction.kind === 'command' &&
-            ['save-project', 'save-project-as', 'open-project'].includes(
+            ['save-project', 'save-project-as', 'open-file'].includes(
               clickAction.command,
             ));
         if (!mutatesProjectOrTrack && !requiresImmediateRelease) continue;

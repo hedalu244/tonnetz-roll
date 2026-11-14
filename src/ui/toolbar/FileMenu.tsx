@@ -9,7 +9,7 @@ type FileMenuProps = Readonly<{
 }>;
 
 export function FileMenu({ snapshot, onIntent }: FileMenuProps): JSX.Element {
-  const openShortcut = shortcutLabel(snapshot.keymap, 'open-project');
+  const openShortcut = shortcutLabel(snapshot.keymap, 'open-file');
   const saveShortcut = shortcutLabel(snapshot.keymap, 'save-project');
   const saveAsShortcut = shortcutLabel(snapshot.keymap, 'save-project-as');
 
@@ -22,7 +22,8 @@ export function FileMenu({ snapshot, onIntent }: FileMenuProps): JSX.Element {
       <MenuItem
         label="開く"
         shortcut={openShortcut}
-        onSelect={() => onIntent({ type: 'open-project' })}
+        disabled={snapshot.loading}
+        onSelect={() => onIntent({ type: 'open-file' })}
       />
       <MenuItem
         label="保存"
@@ -35,11 +36,6 @@ export function FileMenu({ snapshot, onIntent }: FileMenuProps): JSX.Element {
         onSelect={() => onIntent({ type: 'save-project-as' })}
       />
       <MenuSeparator />
-      <MenuItem
-        label="MIDI読み込み"
-        disabled={snapshot.loading}
-        onSelect={() => onIntent({ type: 'open-midi' })}
-      />
       <MenuItem
         label="MIDI書き出し"
         onSelect={() => onIntent({ type: 'export-midi' })}

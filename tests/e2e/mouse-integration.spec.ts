@@ -9,33 +9,12 @@ import {
   SURFACE_TABLE,
 } from './mouse-bindings';
 import { openOperationSettings } from './operation-settings';
-import { reloadDiscardingRecovery } from './autosave-recovery';
+import { reloadAndStartNew } from './autosave-recovery';
+import { openFile } from './files';
 import {
   installSavedSettings,
   expectSavedSettingsAccepted,
 } from './saved-settings';
-
-async function openMidi(
-  page: Page,
-  name: string,
-  bytes: Uint8Array,
-): Promise<void> {
-  await page.evaluate(() => {
-    Object.defineProperty(window, 'showOpenFilePicker', {
-      value: undefined,
-      configurable: true,
-    });
-  });
-  await page.getByText('ファイル', { exact: true }).click();
-  const chooserPromise = page.waitForEvent('filechooser');
-  await page.getByRole('button', { name: 'MIDI読み込み' }).click();
-  const chooser = await chooserPromise;
-  await chooser.setFiles({
-    name,
-    mimeType: 'audio/midi',
-    buffer: Buffer.from(bytes),
-  });
-}
 
 function overlapMidi(): Uint8Array {
   return smfBytes(
@@ -302,7 +281,7 @@ test('applies operation settings to editing and keeps them after reload', async 
   expect(earlier.width).toBeCloseTo(gridWidth * 2, 0);
   expect(earlier.x + earlier.width).toBeCloseTo(later.x, 0);
 
-  await reloadDiscardingRecovery(page);
+  await reloadAndStartNew(page);
   await expectSavedSettingsAccepted(page);
   const restored = await openOperationSettings(page, '編集動作');
   await expect(
@@ -342,7 +321,7 @@ test('edits selection onto the keyboard after resolving its click conflict', asy
   page,
 }) => {
   await page.goto('/');
-  await openMidi(page, 'keyboard-selection.mid', overlapMidi());
+  await openFile(page, 'keyboard-selection.mid', overlapMidi());
   await expect(page.locator('.piano-note[data-midi="60"]')).toHaveCount(2);
   const dialog = await openOperationSettings(page, 'マウス割当');
   const initial = await page.evaluate(() =>
@@ -615,7 +594,7 @@ test('moves the view and zoom by the edited places with real drag gestures', asy
     })
     .toEqual(['roll-empty', 'note-left-edge', 'note-right-edge']);
 
-  await reloadDiscardingRecovery(page);
+  await reloadAndStartNew(page);
   await expectSavedSettingsAccepted(page);
   await drawCanvasNote(page);
 
@@ -683,7 +662,7 @@ test('moves the view and zoom by the edited places with real drag gestures', asy
     })
     .toBe(true);
   await dialog.getByRole('button', { name: '閉じる' }).click();
-  await reloadDiscardingRecovery(page);
+  await reloadAndStartNew(page);
   await expectSavedSettingsAccepted(page);
   const zoomRoll = await page.getByTestId('piano-roll-area').boundingBox();
   const zoomRow = await page
@@ -840,7 +819,7 @@ test('cancels overlap movement and replaces only the overlapped note without shi
   });
   await page.goto('/');
   await expectSavedSettingsAccepted(page);
-  await openMidi(page, 'mouse-overlap.mid', overlapMidi());
+  await openFile(page, 'mouse-overlap.mid', overlapMidi());
   await expect(page.locator('.piano-note')).toHaveCount(3);
   const original = await readNoteStates(page);
 
@@ -966,7 +945,7 @@ test('suspends playback follow while moving a note and resumes after one undo', 
     mouse: config.mouse,
   });
   await page.goto('/');
-  await openMidi(
+  await openFile(
     page,
     'sustained-note.mid',
     smfBytes(

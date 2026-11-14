@@ -660,7 +660,7 @@ describe('C10 mouse configuration', () => {
       { kind: 'menu' as const },
       { kind: 'command' as const, command: 'save-project' as const },
       { kind: 'command' as const, command: 'save-project-as' as const },
-      { kind: 'command' as const, command: 'open-project' as const },
+      { kind: 'command' as const, command: 'open-file' as const },
     ]) {
       const bindings: PointerBinding[] = [
         {

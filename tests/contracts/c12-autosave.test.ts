@@ -17,6 +17,7 @@ import type {
   AutosavePort,
   AutosaveRecord,
   FilePort,
+  SaveTarget,
   TimerPort,
 } from '../../src/ports';
 import {
@@ -346,23 +347,36 @@ describe('C12 autosave runtime', () => {
     editor.dispose();
   });
 
-  test('restores the recovered project as dirty and preserves its file name', async () => {
+  test('restores the recovered project on startup as dirty without a save target', async () => {
     const recoveredProject = {
       ...createDefaultProject(),
       title: 'Recovered song',
     };
     const recovered = autosaveRecord(recoveredProject);
-    const { editor, autosave } = runtime({ recovered });
+    const saveTargets: SaveTarget[] = [];
+    const files: FilePort = {
+      open: async () => ok(null),
+      save: async (_file, target) => {
+        saveTargets.push(target);
+        return ok('saved');
+      },
+    };
+    const { editor, autosave, timers } = runtime({ recovered, files });
 
-    expect(editor.getSnapshot().pendingRecovery).toBe(recovered.fileName);
-    dispatchEditorIntent(editor, { type: 'restore-autosave' });
     await flush();
 
-    expect(editor.getSnapshot().pendingRecovery).toBeNull();
     expect(editor.getSnapshot().fileName).toBe(recovered.fileName);
     expect(editor.getSnapshot().editor.project.title).toBe('Recovered song');
     expect(editor.getSnapshot().dirty).toBe(true);
+    expect(editor.getSnapshot().notices).toEqual([]);
+    expect(timers.activeTasks.map(({ delayMs }) => delayMs)).toEqual([
+      TEST_AUTOSAVE_DELAY_MS,
+    ]);
     expect(autosave.actions).toEqual(['clear']);
+
+    dispatchEditorIntent(editor, { type: 'save-project' });
+    await flush();
+    expect(saveTargets).toEqual(['new']);
     editor.dispose();
   });
 
@@ -379,14 +393,40 @@ describe('C12 autosave runtime', () => {
     const { editor, autosave } = runtime({ recovered });
     const currentProject = editor.getSnapshot().editor.project;
 
-    dispatchEditorIntent(editor, { type: 'restore-autosave' });
     await flush();
 
     expect(editor.getSnapshot().editor.project).toBe(currentProject);
     expect(editor.getSnapshot().editor.project.title).toBe('Untitled');
-    expect(editor.getSnapshot().pendingRecovery).toBeNull();
     expect(editor.getSnapshot().notices.length).toBeGreaterThan(0);
     expect(autosave.actions).toEqual(['clear']);
+    editor.dispose();
+  });
+
+  test('keeps an autosave whose project is not editable by this version', async () => {
+    const project = createDefaultProject();
+    const unsupportedProject = {
+      ...project,
+      space: {
+        ...project.space,
+        tuning: {
+          kind: 'equal-step' as const,
+          originHz: 440,
+          periodRatio: { numerator: 2, denominator: 1 },
+          stepsPerPeriod: 19,
+          generatorSteps: [11, 7] as const,
+        },
+      },
+    };
+    const recovered = autosaveRecord(unsupportedProject);
+    const { editor, autosave } = runtime({ recovered });
+    await flush();
+
+    expect(editor.getSnapshot().editor.project.title).toBe('Untitled');
+    expect(editor.getSnapshot().dirty).toBe(false);
+    expect(editor.getSnapshot().notices.at(-1)?.message).toContain(
+      'キーボード表示',
+    );
+    expect(autosave.actions).toEqual([]);
     editor.dispose();
   });
 
@@ -394,23 +434,9 @@ describe('C12 autosave runtime', () => {
     const recovered = autosaveRecord(createDefaultProject());
     const { editor } = runtime({ recovered });
 
-    dispatchEditorIntent(editor, { type: 'restore-autosave' });
-    await flush();
-
     expect(editor.getSnapshot().editor.project.tempoMap).toEqual([]);
     expect(editor.getSnapshot().editor.project.meterMap).toEqual([]);
     expect(editor.getSnapshot().editor.project.scaleMap).toEqual([]);
-    editor.dispose();
-  });
-
-  test('discards recovery data', async () => {
-    const recovered = autosaveRecord();
-    const { editor, autosave } = runtime({ recovered });
-    dispatchEditorIntent(editor, { type: 'discard-autosave' });
-    await flush();
-
-    expect(editor.getSnapshot().pendingRecovery).toBeNull();
-    expect(autosave.actions).toEqual(['clear']);
     editor.dispose();
   });
 
@@ -420,10 +446,8 @@ describe('C12 autosave runtime', () => {
       text: '{',
     });
     const { editor, autosave } = runtime({ recovered });
-    dispatchEditorIntent(editor, { type: 'restore-autosave' });
     await flush();
 
-    expect(editor.getSnapshot().pendingRecovery).toBeNull();
     expect(editor.getSnapshot().notices.length).toBeGreaterThan(0);
     expect(autosave.actions).toEqual(['clear']);
     editor.dispose();

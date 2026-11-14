@@ -3,6 +3,7 @@ import type { Page } from '@playwright/test';
 import { colorHueDifference } from './color-hue';
 import { restoreVelocityLane } from './areas';
 import { openAppearanceDialog } from './toolbar';
+import { openFile } from './files';
 import { smfBytes, smfEvent, smfTrack } from '../fixtures/smf';
 
 function reviewMidi(): Uint8Array {
@@ -21,25 +22,6 @@ function reviewMidi(): Uint8Array {
     ],
     { format: 1, ppq: 480 },
   );
-}
-
-async function openReviewMidi(page: Page): Promise<void> {
-  await page.evaluate(() => {
-    Object.defineProperty(window, 'showOpenFilePicker', {
-      value: undefined,
-      configurable: true,
-    });
-  });
-  await page.getByText('ファイル', { exact: true }).click();
-  const chooserPromise = page.waitForEvent('filechooser');
-  await page.getByRole('button', { name: 'MIDI読み込み' }).click();
-  const chooser = await chooserPromise;
-  await chooser.setFiles({
-    name: 'review.mid',
-    mimeType: 'audio/midi',
-    buffer: Buffer.from(reviewMidi()),
-  });
-  await expect(page.locator('.piano-note')).toHaveCount(2);
 }
 
 async function openRawAppearance(page: import('@playwright/test').Page) {
@@ -1111,7 +1093,8 @@ test('note selection mix ratio changes selected note bodies without changing glo
   page,
 }) => {
   await page.goto('/');
-  await openReviewMidi(page);
+  await openFile(page, 'review.mid', reviewMidi());
+  await expect(page.locator('.piano-note')).toHaveCount(2);
   const selectedNote = page.locator('.piano-note[data-midi="60"]');
   const selectedShape = selectedNote.locator('.piano-note-shape');
   const selectedBounds = await selectedShape.boundingBox();
@@ -1314,7 +1297,8 @@ test('profiles apply together while preserving the selected theme', async ({
   page,
 }, testInfo) => {
   await page.goto('/');
-  await openReviewMidi(page);
+  await openFile(page, 'review.mid', reviewMidi());
+  await expect(page.locator('.piano-note')).toHaveCount(2);
   let dialog = await openAppearance(page);
   await dialog.getByRole('button', { name: '閉じる' }).click();
   await page.screenshot({

@@ -39,7 +39,6 @@ const SIZE = Object.freeze({ width: 1100, height: 640 });
 
 class DeferredFilePort implements FilePort {
   readonly opens: Array<{
-    kind: 'project' | 'midi';
     resolve: (result: Awaited<ReturnType<FilePort['open']>>) => void;
     reject: () => void;
   }> = [];
@@ -50,11 +49,10 @@ class DeferredFilePort implements FilePort {
     (result: Awaited<ReturnType<FilePort['save']>>) => void
   > = [];
 
-  open(kind: 'project' | 'midi') {
+  open() {
     return new Promise<Awaited<ReturnType<FilePort['open']>>>(
       (resolve, reject) => {
         this.opens.push({
-          kind,
           resolve,
           reject: () => reject(new Error('file open failed')),
         });
@@ -257,7 +255,7 @@ describe('C12 project file runtime', () => {
   test('exports MIDI using the opened master file name', async () => {
     const files = new DeferredFilePort();
     const editor = createRuntime(files);
-    dispatchEditorIntent(editor, { type: 'open-project' });
+    dispatchEditorIntent(editor, { type: 'open-file' });
     files.resolveOpen(
       0,
       ok({
@@ -288,8 +286,7 @@ describe('C12 project file runtime', () => {
     ]);
     const originalBytes = sourceBytes.slice();
 
-    dispatchEditorIntent(editor, { type: 'open-midi' });
-    expect(files.opens[0]?.kind).toBe('midi');
+    dispatchEditorIntent(editor, { type: 'open-file' });
     files.resolveOpen(0, ok({ name: 'No-meta.mid', bytes: sourceBytes }));
     await flush();
 
@@ -305,7 +302,7 @@ describe('C12 project file runtime', () => {
     expect(master?.name).toBe('No-meta.tonnetz.json');
     if (master === undefined) throw new Error('master project was not saved');
 
-    dispatchEditorIntent(editor, { type: 'open-project' });
+    dispatchEditorIntent(editor, { type: 'open-file' });
     files.resolveOpen(1, ok({ name: master.name, bytes: master.bytes }));
     await flush();
     expect(editor.getSnapshot().editor.project.tempoMap).toEqual([]);
@@ -424,7 +421,7 @@ describe('C12 project file runtime', () => {
     const contents = encodedProject(loaded, {
       [loaded.tracks[0]!.id]: loadedTrackView,
     });
-    dispatchEditorIntent(editor, { type: 'open-project' });
+    dispatchEditorIntent(editor, { type: 'open-file' });
     files.resolveOpen(0, ok({ name: 'My Song.tonnetz.json', bytes: contents }));
     await flush();
     expect(editor.getSnapshot().fileName).toBe('My Song');
@@ -434,7 +431,7 @@ describe('C12 project file runtime', () => {
       editor.getSnapshot().editor.session.trackViews[loaded.tracks[0]!.id],
     ).toEqual(loadedTrackView);
     addNote(editor, 60);
-    dispatchEditorIntent(editor, { type: 'open-project' });
+    dispatchEditorIntent(editor, { type: 'open-file' });
     expect(editor.getSnapshot().pendingReplace).toBe(true);
     expect(files.opens).toHaveLength(1);
     dispatchEditorIntent(editor, { type: 'confirm-replace' });
@@ -447,18 +444,18 @@ describe('C12 project file runtime', () => {
     expect(editor.getSnapshot().dirty).toBe(false);
     const loadedProject = editor.getSnapshot().editor.project;
 
-    dispatchEditorIntent(editor, { type: 'open-project' });
+    dispatchEditorIntent(editor, { type: 'open-file' });
     files.resolveOpen(2, err({ code: 'ReadFailed', message: 'read failed' }));
     await flush();
     expect(editor.getSnapshot().editor.project).toBe(loadedProject);
 
-    dispatchEditorIntent(editor, { type: 'open-project' });
+    dispatchEditorIntent(editor, { type: 'open-file' });
     files.resolveOpen(3, ok(null));
     await flush();
     expect(editor.getSnapshot().editor.project).toBe(loadedProject);
 
-    dispatchEditorIntent(editor, { type: 'open-project' });
-    dispatchEditorIntent(editor, { type: 'open-project' });
+    dispatchEditorIntent(editor, { type: 'open-file' });
+    dispatchEditorIntent(editor, { type: 'open-file' });
     files.resolveOpen(5, ok({ name: 'New.tonnetz.json', bytes: contents }));
     await flush();
     files.resolveOpen(4, ok({ name: 'Old.tonnetz.json', bytes: contents }));
@@ -481,7 +478,7 @@ describe('C12 project file runtime', () => {
     };
     const unsupportedContents = encodedProject(unsupported);
     const beforeUnsupported = editor.getSnapshot().editor;
-    dispatchEditorIntent(editor, { type: 'open-project' });
+    dispatchEditorIntent(editor, { type: 'open-file' });
     files.resolveOpen(
       6,
       ok({ name: 'Unsupported.tonnetz.json', bytes: unsupportedContents }),
@@ -494,16 +491,16 @@ describe('C12 project file runtime', () => {
     editor.dispose();
   });
 
-  test('reports a project-specific notice when opening a project rejects', async () => {
+  test('reports a generic notice when opening a file rejects', async () => {
     const files = new DeferredFilePort();
     const editor = createRuntime(files);
 
-    dispatchEditorIntent(editor, { type: 'open-project' });
+    dispatchEditorIntent(editor, { type: 'open-file' });
     files.rejectOpen(0);
     await flush();
 
     expect(editor.getSnapshot().notices.map(({ message }) => message)).toEqual([
-      'プロジェクトファイルを読み込めませんでした。',
+      'ファイルを開けませんでした。',
     ]);
     expect(editor.getSnapshot().loading).toBe(false);
     editor.dispose();
@@ -513,7 +510,7 @@ describe('C12 project file runtime', () => {
     const editor = createRuntime();
     addNote(editor, 60);
     const before = editor.getSnapshot().editor;
-    dispatchEditorIntent(editor, { type: 'open-project' });
+    dispatchEditorIntent(editor, { type: 'open-file' });
     expect(editor.getSnapshot().pendingReplace).toBe(true);
     dispatchEditorIntent(editor, { type: 'cancel-replace' });
     expect(editor.getSnapshot().editor).toBe(before);
@@ -641,5 +638,58 @@ describe('C12 project file runtime', () => {
     expect(dirtyEditor.getSnapshot().editor).not.toBe(dirtyBefore);
     editor.dispose();
     dirtyEditor.dispose();
+  });
+
+  test('opens selected MIDI and master files by extension and rejects others', async () => {
+    const files = new DeferredFilePort();
+    const midiProject = { ...createDefaultProject(), title: 'Imported MIDI' };
+    const masterProject = { ...createDefaultProject(), title: 'Master data' };
+    const midiTitles: string[] = [];
+    const projectTexts: string[] = [];
+    const editor = createRuntime(files, createDefaultProject(), undefined, {
+      decodeMidi: (_bytes, options) => {
+        midiTitles.push(options.title);
+        return ok({ project: midiProject, diagnostics: [] });
+      },
+      decodeProject: (text) => {
+        projectTexts.push(text);
+        return ok({
+          project: masterProject,
+          trackViews: Object.freeze({}),
+          diagnostics: [],
+        });
+      },
+    });
+
+    dispatchEditorIntent(editor, { type: 'open-file' });
+    files.resolveOpen(0, ok({ name: 'Song.MID', bytes: new Uint8Array([1]) }));
+    await flush();
+    expect(midiTitles).toEqual(['Song']);
+    expect(editor.getSnapshot().editor.project).toBe(midiProject);
+    expect(editor.getSnapshot().fileName).toBe('Song');
+
+    dispatchEditorIntent(editor, { type: 'open-file' });
+    files.resolveOpen(
+      1,
+      ok({
+        name: 'Master.tonnetz.json',
+        bytes: new TextEncoder().encode('master data'),
+      }),
+    );
+    await flush();
+    expect(projectTexts).toEqual(['master data']);
+    expect(editor.getSnapshot().editor.project).toBe(masterProject);
+    expect(editor.getSnapshot().fileName).toBe('Master');
+
+    const beforeUnsupported = editor.getSnapshot().editor;
+    dispatchEditorIntent(editor, { type: 'open-file' });
+    files.resolveOpen(2, ok({ name: 'notes.txt', bytes: new Uint8Array([1]) }));
+    await flush();
+    expect(editor.getSnapshot().editor).toBe(beforeUnsupported);
+    expect(editor.getSnapshot().notices.at(-1)?.message).toBe(
+      '対応していないファイル形式です。',
+    );
+    expect(editor.getSnapshot().loading).toBe(false);
+    editor.dispose();
   });
 });

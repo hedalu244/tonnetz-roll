@@ -1,5 +1,6 @@
 import { err, ok } from '../../core/model';
 import type { Result } from '../../core/model';
+import { openedFileKind } from '../../ports';
 import type {
   FileError,
   FilePort,
@@ -50,28 +51,16 @@ function isAbortError(error: unknown): boolean {
   );
 }
 
-function extensions(kind: 'project' | 'midi'): readonly string[] {
-  return kind === 'project'
-    ? Object.freeze(['.tonnetz.json', '.json'])
-    : Object.freeze(['.mid', '.midi']);
-}
-
-function pickerTypes(
-  kind: 'project' | 'midi',
-): NonNullable<PickerOptions['types']> {
-  return kind === 'project'
-    ? [
-        {
-          description: 'Tonnetz Roll プロジェクト',
-          accept: { 'application/json': extensions(kind) },
-        },
-      ]
-    : [
-        {
-          description: 'MIDI ファイル',
-          accept: { 'audio/midi': extensions(kind) },
-        },
-      ];
+function pickerTypes(): NonNullable<PickerOptions['types']> {
+  return [
+    {
+      description: 'MIDI ファイルと Tonnetz Roll プロジェクト',
+      accept: {
+        'audio/midi': ['.mid', '.midi'],
+        'application/json': ['.tonnetz.json', '.json'],
+      },
+    },
+  ];
 }
 
 async function readHandle(
@@ -82,18 +71,17 @@ async function readHandle(
     const buffer = await file.arrayBuffer();
     return ok({ name: file.name, bytes: new Uint8Array(buffer) });
   } catch {
-    return err(fileError('ReadFailed', 'ファイルを読み込めませんでした。'));
+    return err(fileError('ReadFailed', 'ファイルを開けませんでした。'));
   }
 }
 
 function openWithInput(
-  kind: 'project' | 'midi',
   selectHandle: (handle: BrowserFileHandle | null) => void,
 ): Promise<Result<OpenedFile | null, FileError>> {
   return new Promise((resolve) => {
     const input = document.createElement('input');
     input.type = 'file';
-    input.accept = extensions(kind).join(',');
+    input.accept = '.mid,.midi,.tonnetz.json,.json';
 
     let settled = false;
     const finish = (result: Result<OpenedFile | null, FileError>): void => {
@@ -117,9 +105,7 @@ function openWithInput(
           finish(ok({ name: file.name, bytes: new Uint8Array(buffer) })),
         )
         .catch(() =>
-          finish(
-            err(fileError('ReadFailed', 'ファイルを読み込めませんでした。')),
-          ),
+          finish(err(fileError('ReadFailed', 'ファイルを開けませんでした。'))),
         );
     };
     const onCancel = () => finish(ok(null));
@@ -128,15 +114,13 @@ function openWithInput(
     input.addEventListener('cancel', onCancel);
     try {
       if (document.body === null) {
-        finish(
-          err(fileError('ReadFailed', 'ファイルを読み込めませんでした。')),
-        );
+        finish(err(fileError('ReadFailed', 'ファイルを開けませんでした。')));
         return;
       }
       document.body.append(input);
       input.click();
     } catch {
-      finish(err(fileError('ReadFailed', 'ファイルを読み込めませんでした。')));
+      finish(err(fileError('ReadFailed', 'ファイルを開けませんでした。')));
     }
   });
 }
@@ -211,25 +195,27 @@ export function createBrowserFilePort(): FilePort {
   }
 
   return {
-    async open(kind) {
+    async open() {
       if (browserWindow.showOpenFilePicker === undefined) {
-        return openWithInput(kind, (handle) => {
+        return openWithInput((handle) => {
           currentHandle = handle;
         });
       }
       try {
         const handles = await browserWindow.showOpenFilePicker({
           multiple: false,
-          types: pickerTypes(kind),
+          types: pickerTypes(),
         });
         const handle = handles[0];
         if (handle === undefined) return ok(null);
         const opened = await readHandle(handle);
-        if (opened.ok) currentHandle = kind === 'project' ? handle : null;
+        if (opened.ok)
+          currentHandle =
+            openedFileKind(opened.value.name) === 'project' ? handle : null;
         return opened;
       } catch (error) {
         if (isAbortError(error)) return ok(null);
-        return err(fileError('ReadFailed', 'ファイルを読み込めませんでした。'));
+        return err(fileError('ReadFailed', 'ファイルを開けませんでした。'));
       }
     },
 
