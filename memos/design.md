@@ -415,13 +415,14 @@ Enter・Tab・Space・Escapeと修飾キー付きEscapeも、候補の有無に�
 <a id="section-8-6"></a>
 ### 8.6 領域リサイズ(P3C、実装済み)
 
-レイアウトは `AppConfig.layout: LayoutPreferences` として保存し、版の運用は[第1.1節](spec.md#section-1-1)に従う。トラック一覧・トネッツ図・鍵盤の希望幅とベロシティレーンの希望の高さをCSSピクセルで保持し、ピアノロールには残りの幅と高さを割り当てる。トラック一覧・トネッツ図・鍵盤は表示(`trackPanelVisible`・`tonnetzVisible`・`keyboardVisible`)と最小化(`trackPanelMinimized`・`tonnetzMinimized`・`keyboardMinimized`)の2つのフラグを `layout` に持つ(P3D、U169)。ベロシティレーンの2つのフラグは、従来の表示と並べて `UserPreferences.velocityLaneVisible`・`velocityLaneMinimized` に置く(U165)。画面の操作は[spec 第3.17節](spec.md#section-3-17)。最小幅・刻み・当たり幅はU164、ベロシティレーンの高さの最小値はU165、レーン上端の余白はU167。検証単位は項目ごとで、幅と高さは有限・正の数、フラグは真偽値だけを受理する。P3Dより前の保存値にない項目は、既定値で補って通知しない。鍵盤だけは最大幅を既定幅の1.5倍(144 px)とする。鍵盤を広げても見える情報は増えないためである(利用者の指示)。最大幅は `ViewConfig` の制約として配置で適用し、保存値の検証では拒否しない。最大幅より広い保存値は最大幅で表示し、次に幅を変えるまで保存値を保つ。ほかの領域には上限を設けず、窓に収まらない分は表示の大きさで縮める。
+レイアウトは `AppConfig.layout: LayoutPreferences` として保存し、版の運用は[第1.1節](spec.md#section-1-1)に従う。トラック一覧・トネッツ図・鍵盤の希望幅とベロシティレーンの希望の高さをCSSピクセルで保持し、ピアノロールには残りの幅と高さを割り当てる。トラック一覧・トネッツ図・鍵盤は表示(`trackPanelVisible`・`tonnetzVisible`・`keyboardVisible`)と最小化(`trackPanelMinimized`・`tonnetzMinimized`・`keyboardMinimized`)の2つのフラグを `layout` に持つ(P3D、U169)。ベロシティレーンの2つのフラグは、従来の表示と並べて `UserPreferences.velocityLaneVisible`・`velocityLaneMinimized` に置く(U165)。時間軸のテンポ・拍子・調のレーンは表示のフラグ(`tempoLaneVisible`・`meterLaneVisible`・`scaleLaneVisible`、既定は真)だけを `layout` に持ち、最小化のフラグは持たない(U199)。画面の操作は[spec 第3.17節](spec.md#section-3-17)。最小幅・刻み・当たり幅はU164、ベロシティレーンの高さの最小値はU165、レーン上端の余白はU167。検証単位は項目ごとで、幅と高さは有限・正の数、フラグは真偽値だけを受理する。P3Dより前の保存値にない項目は、既定値で補って通知しない。鍵盤だけは最大幅を既定幅の1.5倍(144 px)とする。鍵盤を広げても見える情報は増えないためである(利用者の指示)。最大幅は `ViewConfig` の制約として配置で適用し、保存値の検証では拒否しない。最大幅より広い保存値は最大幅で表示し、次に幅を変えるまで保存値を保つ。ほかの領域には上限を設けず、窓に収まらない分は表示の大きさで縮める。
 
-境界ドラッグはその左側領域の希望幅を変え、右側全体を再配置する。ベロシティレーンの境界はレーンの希望の高さを変え、ピアノロール・トネッツ図・鍵盤の高さを揃えたまま変える。非表示の領域とその境界は幅を占めず、再表示では直前の希望幅に戻す。最小化した領域は希望の大きさによらず `ViewConfig.minimizedAreaSizePx` の帯になり、窓が狭くても縮めず、境界を置かない。ツールバーの「表示」メニューに、4つの領域の表示の切り替えと、3つの領域の幅とベロシティレーンの高さを既定に戻す操作(「領域の大きさを既定に戻す」、U166)を置く。既定化は表示と最小化を変えない。非表示中・最小化中の領域は描画・当たり判定から外す。そのときもトネッツの表示変換を作り、第4.4節の代表選択用射影を保つ。
+境界ドラッグはその左側領域の希望幅を変え、右側全体を再配置する。ベロシティレーンの境界はレーンの希望の高さを変え、ピアノロール・トネッツ図・鍵盤の高さを揃えたまま変える。非表示の領域とその境界は幅を占めず、再表示では直前の希望幅に戻す。最小化した領域は希望の大きさによらず `ViewConfig.minimizedAreaSizePx` の帯になり、窓が狭くても縮めず、境界を置かない。ツールバーの「表示」メニューに、4つの領域の表示の切り替え、時間軸の3つのレーンの表示の切り替えと、3つの領域の幅とベロシティレーンの高さを既定に戻す操作(「領域の大きさを既定に戻す」、U166)を置く。既定化は表示と最小化を変えない。非表示中・最小化中の領域は描画・当たり判定から外す。そのときもトネッツの表示変換を作り、第4.4節の代表選択用射影を保つ。
 
 **見出しと時間軸の配置:** `editorAreaLayout` は、描画する4領域と時間軸に加えて、見出しと帯の矩形も返す。UIはこれらの矩形にHTMLの部品を置き、自分で配置を計算しない。
 
-- 時間軸は上からテンポ・拍子・調のレーン(各 `rulerLaneHeightPx`)と小節の行(`ViewConfig.rulerBarRowHeightPx`)で、横はピアノロールと同じである。
+- 時間軸は上からテンポ・拍子・調のレーン(各 `rulerLaneHeightPx`)と小節の行(`ViewConfig.rulerBarRowHeightPx`)で、横はピアノロールと同じである。隠したレーンは高さ0の行になり、その下の行を詰める。時間軸の高さは小節の行と表示中のレーンの高さの和で、ピアノロールの高さはその残りなので、viewportの縦スクロールの範囲もこの配置から決まる。高さ0の行は当たり判定に掛からず、Sceneはその行の変化点の印と左端の薄い値を作らず、UIはその行の背景と境界線を描かない。
+- 表示中のレーンは `application/editor/layout.ts` の `visibleTimelineLanes(preferences)` が上からの順で返す。レーンとフラグの対応(`TIMELINE_LANE_VISIBILITY_KEYS`)もそこに1つだけ置き、配置、選択の候補と整理、「表示」メニューが同じものを使う。「すべて選択」と時間範囲選択の変化点の候補は表示中のレーンに限る(U200)。runtimeはsnapshotを出す前に、存在しない変化点と同じ所で、隠したレーンの変化点を選択から外し(`reconcileTimelineSelection` にレーンを渡す)、隠したレーンの変更のダイアログ・追加のモーダル(`timelineEditor`)を閉じる。Undo・Redoで戻した選択も、ここで表示中のレーンに絞られる。履歴の項目は書き換えない。
 - 列の見出し: トネッツ図と鍵盤の列の上の、小節の行と同じ高さの矩形。最小化中は帯の幅になり、復元のボタンを置く。非表示では幅0。
 - ベロシティレーンの最小化ボタン: レーンの右上の、`minimizedAreaSizePx` の正方形(レーンが低ければ高さを詰める)。表示中だけ大きさを持つ。
 - 最小化の帯: トネッツ図と鍵盤は列の幅で音高の領域の高さ、ベロシティレーンはピアノロールの幅で `minimizedAreaSizePx` の高さ。最小化していない領域では大きさ0。
@@ -594,7 +595,7 @@ P3Dで場所「ループの端」(`loop-edge`)と操作「テンポ・拍子・�
 
 テンポ・拍子・調の編集はレーンの空白と変化点でだけ働く。変化点では押した変化点(左端の薄い値ではその変化点)を、レーンの空白では押した位置を時間軸のクリックのヘッド移動と同じスナップの規則(`snapPolicy('nearest')`)でtickにしたものを対象にし、`state.timelineEditor` に種類・tick・形(`edit` か `add`。開いた時点で対象のtickに同じ種類の変化点があれば `edit`)を置く。対象はヘッドと独立で、開いた後にヘッドが動いても変わらない。`edit` で開くと対象の変化点を選ぶ(下記)。開いた編集のダイアログは局所のUIなので、単クリックにこの操作を割り当てたときは、メニューと同じく同じ場所・ボタンの別のダブルクリック操作と併用しない(U104)。
 
-**変化点の選択:** `EditorSession` に `timelineSelection: readonly TimelinePointRef[]`(`TimelinePointRef = Readonly<{ lane: TimelineLane; at: Tick }>`、レーンの定義順・tickの昇順で重複なし)を置く。ノートの `selection` とは独立で、両方が空でなくてよい(利用者の指示。前の排他はなくした)。存在しない変化点を除いて並べ直すことは、`application/editor` の純粋な関数 `reconcileTimelineSelection(session, project)` 1つで行い、runtimeは1つの意図を処理し終えて公開する前に1回だけ呼ぶ。
+**変化点の選択:** `EditorSession` に `timelineSelection: readonly TimelinePointRef[]`(`TimelinePointRef = Readonly<{ lane: TimelineLane; at: Tick }>`、レーンの定義順・tickの昇順で重複なし)を置く。ノートの `selection` とは独立で、両方が空でなくてよい(利用者の指示。前の排他はなくした)。存在しない変化点と隠したレーン(第8.6節)の変化点を除いて並べ直すことは、`application/editor` の純粋な関数 `reconcileTimelineSelection(session, project, lanes)` 1つで行い、runtimeは1つの意図を処理し終えて公開する前に1回だけ呼ぶ。`lanes` は表示中のレーン(`visibleTimelineLanes`)である。
 
 選択の演算は、ノートと変化点の組 `EditorSelection = Readonly<{ notes: readonly NoteId[]; timelinePoints: readonly TimelinePointRef[] }>` に対する `applyEditorSelectionOperation(base, matches, operation)` 1つで行う(`application/interaction` の `applySelectionOperation` の隣に置く)。ノートと変化点のそれぞれに `applySelectionOperation` を使い、変化点の同値は `sameTimelinePoint` とする。置換は一致のない側を空にし、追加・除外・反転は一致のない側を変えない。クリックの選択(ノート、鍵盤・ノードの音高、変化点)、ノートの押下時と解放時のクリックの選択、矩形選択(変化点の一致はいつも空)、時間範囲選択がこの関数を使い、置換で反対側を外す規則を呼び出し側ごとに書かない。「選択済みノートのクリック」の `preserve` で選択中のノートを押したときは、両側の元の選択をそのまま返す。この設定は変化点には使わず、変化点の置換はいつもその変化点だけにする。
 
