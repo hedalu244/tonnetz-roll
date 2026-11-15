@@ -10,7 +10,6 @@ import { hitTest } from '../application/scene';
 import type { EditorArea, EditorScene } from '../application/scene';
 import { pointerModifiersFromEvent } from './pointerModifiers';
 import { pointerButtonFromDom } from './pointerButtons';
-import { MOUSE_BINDING_SURFACE } from './mouseBindingSurface';
 
 type Point = Readonly<{ x: number; y: number }>;
 type PointerRecord = Readonly<{
@@ -36,8 +35,7 @@ type EditorSvgHandlers = Pick<
   | 'onAuxClick'
   | 'onPointerCancel'
   | 'onLostPointerCapture'
-> &
-  typeof MOUSE_BINDING_SURFACE;
+>;
 
 type UseEditorPointerInputProps = Readonly<{
   scene: EditorScene;
@@ -176,7 +174,6 @@ export function useEditorPointerInput({
   };
 
   const svgHandlers: EditorSvgHandlers = {
-    ...MOUSE_BINDING_SURFACE,
     onPointerDown: (event) => {
       if (
         ownerPointerId.current !== null &&

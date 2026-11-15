@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import type { Locator } from '@playwright/test';
 import { createDefaultAppConfig } from '../../src/composition/defaults';
 import {
   installSavedSettings,
@@ -453,6 +454,101 @@ test('suppresses the browser menu when a right press leaves the editor or a trac
     x: track.x + track.width / 2,
     y: track.y + track.height / 2,
   });
+});
+
+test('suppresses the browser menu outside text fields for any press and timing', async ({
+  page,
+}) => {
+  await page.goto('/');
+  const play = page.getByRole('button', { name: '再生', exact: true });
+  await recordContextMenus(page);
+  await play.click({ button: 'right' });
+  expect(await recordedContextMenus(page)).toEqual([true]);
+
+  const outside = await play.boundingBox();
+  const roll = await page.getByTestId('piano-roll-area').boundingBox();
+  if (outside === null || roll === null)
+    throw new Error('右ボタンを押す位置を取得できません。');
+  await recordContextMenus(page);
+  await page.mouse.move(roll.x + roll.width / 2, roll.y + roll.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(
+    outside.x + outside.width / 2,
+    outside.y + outside.height / 2,
+    { steps: 4 },
+  );
+  await page.mouse.down({ button: 'right' });
+  await page.mouse.up({ button: 'right' });
+  await page.mouse.up();
+  expect(await recordedContextMenus(page)).toEqual([true]);
+
+  const dialog = await openTimelineDialogAtHead(page, 'tempo');
+  const title = dialog.getByRole('heading', { name: 'テンポの変化点を追加' });
+  const field = dialog.getByRole('spinbutton', { name: 'テンポ' });
+  // Windows の Chromium では contextmenu が離した後に来るので、押した直後に来る
+  // macOS の順序は合成イベントで再現する。
+  type Press = Readonly<{
+    type: 'pointerdown' | 'pointermove';
+    button: number;
+    buttons: number;
+    ctrlKey: boolean;
+  }>;
+  const right: Press = {
+    type: 'pointerdown',
+    button: 2,
+    buttons: 2,
+    ctrlKey: false,
+  };
+  const ctrlLeft: Press = {
+    type: 'pointerdown',
+    button: 0,
+    buttons: 1,
+    ctrlKey: true,
+  };
+  const chordRight: Press = {
+    type: 'pointermove',
+    button: 2,
+    buttons: 3,
+    ctrlKey: false,
+  };
+  const menuPrevented = async (
+    pressed: Locator,
+    press: Press,
+    menuTarget: Locator,
+  ): Promise<boolean> => {
+    const target = await menuTarget.elementHandle();
+    if (target === null) throw new Error('contextmenu の対象がありません。');
+    return pressed.evaluate(
+      (element, { press: init, menuTarget: menuElement }) => {
+        const eventInit = {
+          bubbles: true,
+          cancelable: true,
+          composed: true,
+          button: init.button,
+          buttons: init.buttons,
+          ctrlKey: init.ctrlKey,
+        };
+        element.dispatchEvent(
+          new PointerEvent(init.type, {
+            ...eventInit,
+            pointerType: 'mouse',
+            isPrimary: true,
+          }),
+        );
+        const menu = new MouseEvent('contextmenu', eventInit);
+        menuElement.dispatchEvent(menu);
+        return menu.defaultPrevented;
+      },
+      { press, menuTarget: target },
+    );
+  };
+
+  expect(await menuPrevented(title, right, title)).toBe(true);
+  expect(await menuPrevented(title, ctrlLeft, title)).toBe(true);
+  expect(await menuPrevented(field, right, field)).toBe(false);
+  expect(await menuPrevented(field, ctrlLeft, field)).toBe(false);
+  expect(await menuPrevented(title, chordRight, field)).toBe(true);
+  expect(await menuPrevented(title, right, field)).toBe(true);
 });
 
 test('loads a custom Ctrl-left drag pan binding from saved mouse preferences', async ({

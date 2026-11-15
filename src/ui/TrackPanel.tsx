@@ -16,7 +16,6 @@ import type {
 import type { ColorPickerRanges } from './ColorField.types';
 import { pointerModifiersFromEvent } from './pointerModifiers';
 import { pointerButtonFromDom } from './pointerButtons';
-import { MOUSE_BINDING_SURFACE } from './mouseBindingSurface';
 import { Icon } from './Icon';
 import { Menu, MenuCheckItem, MenuItem } from './Menu';
 import { TrackRow, trackRowName } from './TrackRow';
@@ -123,8 +122,7 @@ export function TrackPanel({
     | 'onLostPointerCapture'
     | 'onClick'
     | 'onAuxClick'
-  > &
-    typeof MOUSE_BINDING_SURFACE {
+  > {
     function modifiersFromEvent(
       event:
         | ReactPointerEvent<HTMLButtonElement>
@@ -174,7 +172,6 @@ export function TrackPanel({
     }
 
     return {
-      ...MOUSE_BINDING_SURFACE,
       onPointerDown: (event) => {
         const button = pointerButtonFromDom(event.button);
         if (button === null) return;

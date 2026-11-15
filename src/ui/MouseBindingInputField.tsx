@@ -8,7 +8,6 @@ import type {
 import type { ModifierKey, PointerButton } from '../application/config';
 import { normalizeBindingKey } from '../application/config';
 import { pointerButtonFromDom } from './pointerButtons';
-import { MOUSE_BINDING_SURFACE } from './mouseBindingSurface';
 
 export type CapturedChord = Readonly<{
   modifiers: readonly ModifierKey[];
@@ -159,7 +158,6 @@ export function MouseBindingInputField({
         aria-labelledby={labelId}
         aria-describedby={descriptionId}
         tabIndex={0}
-        {...MOUSE_BINDING_SURFACE}
         onPointerDown={onPointerDown}
         onAuxClick={onAuxClick}
         onMouseDown={(event) => {
