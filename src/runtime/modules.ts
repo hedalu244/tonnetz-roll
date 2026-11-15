@@ -26,7 +26,6 @@ import { createSettings } from './settings';
 import { createSnapshotBuilder } from './snapshot';
 import { createStepInput } from './step-input';
 import { createTimeMap } from './time-map';
-import { createTimelinePointHead } from './timeline-point-head';
 import { createTrackPointer } from './track-pointer';
 import { createTracks } from './tracks';
 import { createViewportCommands } from './viewport-commands';
@@ -142,11 +141,7 @@ export function createEditorRuntimeModules(
     },
     onPlaybackStopped: follow.onPlaybackStopped,
   });
-  const moveTimelinePointHead = createTimelinePointHead(context, {
-    head: headActions,
-    mouse: () => settings.mouse,
-  });
-  const timeMap = createTimeMap(context, moveTimelinePointHead);
+  const timeMap = createTimeMap(context, { mouse: () => settings.mouse });
   const tracks = createTracks(context, playback);
 
   function stopForReplacement(): void {
@@ -185,7 +180,6 @@ export function createEditorRuntimeModules(
     handleAudition: audition.handleAudition,
     viewportContext: viewport.viewportContext,
     mouse: () => settings.mouse,
-    moveTimelinePointHead,
     openContextMenu(point, targetId): void {
       state.contextMenu = Object.freeze({
         point: Object.freeze({ ...point }),

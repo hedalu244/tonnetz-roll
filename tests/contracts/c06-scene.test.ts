@@ -1420,6 +1420,7 @@ describe('C06 scene', () => {
           }),
           dragThresholdPx: 0,
           headAfterInsert: 'drag-end',
+          headAfterEdit: 'position',
           velocity: target.velocity,
           resizeSnap: 'absolute',
           resizeCrossing: 'reverse',

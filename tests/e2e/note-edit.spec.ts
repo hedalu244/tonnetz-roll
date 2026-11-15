@@ -13,6 +13,25 @@ import {
 import { openFile } from './files';
 import { openTrackPanelMenu } from './toolbar';
 
+async function timeAxisXAtTick(
+  page: import('@playwright/test').Page,
+  tick: number,
+): Promise<number> {
+  const bars = await page.locator('.time-axis-bar').evaluateAll((elements) =>
+    elements
+      .map((element) => {
+        const bounds = element.getBoundingClientRect();
+        return bounds.x + bounds.width / 2;
+      })
+      .sort((left, right) => left - right),
+  );
+  const first = bars[0];
+  const second = bars[1];
+  if (first === undefined || second === undefined)
+    throw new Error('小節線からtickの座標を求められません。');
+  return first + ((second - first) * tick) / 3840;
+}
+
 function noteEditMidi(): Uint8Array {
   return smfBytes(
     [
@@ -331,6 +350,30 @@ test('moves, resizes, copies, and deletes piano-roll notes', async ({
     duplicateBounds.y + duplicateBounds.height / 2,
   );
   await expect(page.locator('.piano-note')).toHaveCount(1);
+});
+
+test('moves the edit head to the nearest grid after moving an off-grid note', async ({
+  page,
+}) => {
+  await page.goto('/');
+  const snap = page.getByRole('button', { name: 'スナップ', exact: true });
+  await expect(snap).toHaveAttribute('aria-pressed', 'true');
+  await snap.click();
+  await expect(snap).toHaveAttribute('aria-pressed', 'false');
+
+  const x = await timeAxisXAtTick(page, 850);
+  const row = await page.locator('.piano-row[data-midi="48"]').boundingBox();
+  if (row === null) throw new Error('ノート入力先の音高行がありません。');
+  await page.mouse.click(x, row.y + row.height / 2);
+  const note = page.locator('.piano-note[data-midi="48"]');
+  await expect(note).toHaveCount(1);
+  const headStatus = page.locator('.head-status output');
+  await expect(headStatus).toHaveText('1.1.850');
+
+  await snap.click();
+  await expect(snap).toHaveAttribute('aria-pressed', 'true');
+  await page.keyboard.press('Shift+ArrowRight');
+  await expect(headStatus).toHaveText('1.2.240');
 });
 
 test('moves a note when dragging its left edge with left resizing disabled', async ({

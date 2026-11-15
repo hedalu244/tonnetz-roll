@@ -3,13 +3,14 @@ import type {
   EditorIntent,
   TimelinePointValue,
 } from '../application/interaction';
+import { headAfterEditTick } from '../application/interaction';
+import type { MousePreferences } from '../application/config';
 import { isValidScale } from '../core/model';
 import type {
   MeterPoint,
   ScaleDefinition,
   ScalePoint,
   TempoPoint,
-  Tick,
 } from '../core/model';
 import type { TimelineLane } from '../application/editor';
 import {
@@ -21,10 +22,15 @@ import {
   withoutTempoPoint,
 } from '../core/timeline';
 import type { EditorRuntimeContext } from './context';
+import { currentSnapPolicy } from './snap-policy';
+
+type TimeMapDependencies = Readonly<{
+  mouse(): MousePreferences;
+}>;
 
 export function createTimeMap(
   context: EditorRuntimeContext,
-  moveTimelinePointHead: (at: Tick) => void,
+  dependencies: TimeMapDependencies,
 ): Readonly<{
   handleIntent(intent: EditorIntent): boolean;
 }> {
@@ -205,15 +211,24 @@ export function createTimeMap(
             timelineSelection: Object.freeze([
               Object.freeze({ lane: intent.value.lane, at: intent.at }),
             ]),
+            editHead: intent.at,
           })
         ) {
           context.state.timelineEditor = null;
-          moveTimelinePointHead(intent.at);
         }
         return true;
-      case 'set-timeline-point':
-        updateTimelinePoint(intent.at, intent.value, 'set');
+      case 'set-timeline-point': {
+        const editHead = headAfterEditTick(
+          intent.at,
+          dependencies.mouse().editing.headAfterEdit,
+          currentSnapPolicy(context, 'nearest').grid,
+          context.state.editor.session.snapEnabled,
+        );
+        updateTimelinePoint(intent.at, intent.value, 'set', {
+          ...(editHead === null ? {} : { editHead }),
+        });
         return true;
+      }
       case 'delete-timeline-point':
         deleteTimelinePoint(intent.lane, intent.at);
         return true;

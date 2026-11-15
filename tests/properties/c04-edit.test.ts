@@ -171,6 +171,8 @@ describe('C04 edit properties', () => {
           }),
           minDuration: note.duration,
           headAfterInsert: 'drag-start' as const,
+          headAfterEdit: 'position' as const,
+          snapEnabled: true,
         });
         const offset = pitchOffset(project.space, semitones, projection);
         if (!offset.ok) throw new Error('pitch offset is unavailable');

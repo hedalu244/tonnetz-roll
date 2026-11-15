@@ -115,6 +115,7 @@ describe('C05 note edit properties', () => {
             moveSnap,
             dragThresholdPx: 0,
             headAfterInsert: 'drag-start',
+            headAfterEdit: 'position',
             space,
             projection,
             velocity: notes[0]!.velocity,
@@ -215,6 +216,7 @@ describe('C05 note edit properties', () => {
             minDuration: required(makeDuration(1)),
             dragThresholdPx: 0,
             headAfterInsert: 'drag-start',
+            headAfterEdit: 'position',
             velocity: notes[0]!.velocity,
           });
           const begun = reduceGesture(

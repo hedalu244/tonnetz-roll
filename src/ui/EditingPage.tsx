@@ -135,12 +135,15 @@ const OVERLAP = [
   { value: 'truncate-earlier', label: '前のノートを短くする' },
   { value: 'replace-existing', label: '既存のノートを置き換える' },
 ] as const satisfies readonly Choice<PointerEditingPreferences['overlap']>[];
-const TIMELINE_POINT_HEAD = [
-  { value: 'point', label: '変化点へ動かす' },
-  { value: 'nearest-grid', label: '変化点に最も近いグリッド線へ動かす' },
+const HEAD_AFTER_EDIT = [
+  { value: 'position', label: '編集した位置へ動かす' },
+  {
+    value: 'nearest-grid',
+    label: '編集した位置に最も近いグリッド線へ動かす',
+  },
   { value: 'preserve', label: '動かさない' },
 ] as const satisfies readonly Choice<
-  PointerEditingPreferences['timelinePointHead']
+  PointerEditingPreferences['headAfterEdit']
 >[];
 
 export function EditingPage({
@@ -409,21 +412,15 @@ export function EditingPage({
       </section>
 
       <section className="operation-settings-section">
-        <h3>テンポ・拍子・調</h3>
+        <h3>編集ヘッド</h3>
         <div className="operation-settings-rows">
-          <SettingRow
-            label="変化点を選んだときの編集ヘッド"
-            description="クリックで選んだとき、変更のダイアログを開いたとき、追加したときに働きます。"
-          >
-            <ChoiceSelect
-              label="変化点を選んだときの編集ヘッド"
-              value={editing.timelinePointHead}
-              options={TIMELINE_POINT_HEAD}
-              onChange={(timelinePointHead) =>
-                updateEditing({ timelinePointHead })
-              }
-            />
-          </SettingRow>
+          <SelectControl
+            label="既にあるノートや変化点を編集した後の編集ヘッド"
+            value={editing.headAfterEdit}
+            options={HEAD_AFTER_EDIT}
+            description="ノートの移動・リサイズ・キーボードでの編集と、変化点の値の変更・移動に働きます。編集した位置は、「入力後の編集ヘッド」に従って編集した範囲の始点か終点です。グリッド線へは、スナップがONのときだけ寄せます。"
+            onChange={(headAfterEdit) => updateEditing({ headAfterEdit })}
+          />
         </div>
       </section>
     </div>

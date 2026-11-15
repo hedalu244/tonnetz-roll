@@ -31,7 +31,7 @@ import {
   POINTER_SELECTION_HITS,
   POINTER_SELECTION_OPERATIONS,
   POINTER_SIMPLE_ACTION_KINDS,
-  POINTER_TIMELINE_POINT_HEAD_POLICIES,
+  POINTER_HEAD_AFTER_EDIT_POLICIES,
   POINTER_TIME_ZOOM_ANCHORS,
   POINTER_ZOOM_AXES,
   SHORTCUT_COMMAND_IDS,
@@ -222,7 +222,7 @@ export const mouseSchema = z
         afterInputSelection: z.enum(POINTER_AFTER_INPUT_SELECTIONS),
         resizeMinimum: z.enum(POINTER_RESIZE_MINIMUMS),
         overlap: z.enum(POINTER_OVERLAP_POLICIES),
-        timelinePointHead: z.enum(POINTER_TIMELINE_POINT_HEAD_POLICIES),
+        headAfterEdit: z.enum(POINTER_HEAD_AFTER_EDIT_POLICIES),
       })
       .strict(),
     navigation: z

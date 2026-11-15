@@ -52,6 +52,8 @@ function context(): NoteCommandContext {
     }),
     minDuration: required(makeDuration(1)),
     headAfterInsert: 'drag-start',
+    headAfterEdit: 'position',
+    snapEnabled: true,
   });
 }
 

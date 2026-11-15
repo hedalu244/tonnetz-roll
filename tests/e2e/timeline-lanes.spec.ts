@@ -20,6 +20,9 @@ async function lanePoint(
   lane: LaneName,
   fraction: number,
 ) {
+  await expect(
+    page.locator(`.time-axis-background[data-row="${lane}"]`),
+  ).toBeVisible();
   const axis = await page
     .locator('.time-axis-background[data-row="bars"]')
     .boundingBox();
@@ -257,6 +260,7 @@ test('selects timeline marks, deletes them together, and restores them with undo
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.goto('/');
   const point = await lanePoint(page, 'tempo', 0.24);
+  const headStatus = page.locator('.head-status output');
   const tempoDialog = await openTimelineDialogAt(page, 'tempo', point.x);
   await tempoDialog.getByRole('button', { name: '追加' }).click();
   const meterDialog = await openTimelineDialogAt(page, 'meter', point.x);
@@ -276,13 +280,11 @@ test('selects timeline marks, deletes them together, and restores them with undo
   await clickRulerLabel(page, meterMark, ['Shift']);
   await expect(page.locator('.time-axis-mark-line--selected')).toHaveCount(2);
   await expect(page.locator('.time-axis-mark-selection')).toHaveCount(2);
-  const head = await page.locator('.head-status output').innerText();
-
   await page.keyboard.press('Delete');
   await expect(tempoMark).toHaveCount(0);
   await expect(meterMark).toHaveCount(0);
   await expect(page.locator('.time-axis-mark-selection')).toHaveCount(0);
-  await expect(page.locator('.head-status output')).toHaveText(head);
+  await expect(headStatus).toHaveText('1.2.0');
 
   await page.keyboard.press('Control+z');
   await expect(tempoMark).toHaveCount(1);
@@ -441,10 +443,11 @@ test('adds a tempo point with a lane right-click, Enter, and one undo', async ({
     '[data-testid="time-axis-mark"][data-kind="tempo"]',
   );
   await expect(mark).toHaveText('♩=100');
-  await expect(page.locator('.head-status output')).toHaveText(headBefore);
+  await expect(page.locator('.head-status output')).toHaveText('1.2.0');
   await expect(page.locator('.time-axis-pending-line')).toHaveCount(0);
   await page.getByRole('button', { name: '元に戻す', exact: true }).click();
   await expect(mark).toHaveCount(0);
+  await expect(page.locator('.head-status output')).toHaveText(headBefore);
 });
 
 test('edits a meter mark from its lane and deletes it', async ({ page }) => {
@@ -513,7 +516,7 @@ test('has no lane headings when the Tonnetz and keyboard are hidden', async ({
   }
 });
 
-test('snaps a lane addition, edits and deletes an off-grid mark without moving the head', async ({
+test('moves the head for additions and snaps it after editing an off-grid mark', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 720 });
@@ -531,7 +534,7 @@ test('snaps a lane addition, edits and deletes an off-grid mark without moving t
     '[data-testid="time-axis-mark"][data-kind="tempo"][data-tick="960"]',
   );
   await expect(snappedMark).toHaveCount(1);
-  await expect(headStatus).toHaveText('1.1.0');
+  await expect(headStatus).toHaveText('1.2.0');
   await page.getByRole('button', { name: '元に戻す', exact: true }).click();
   await expect(snappedMark).toHaveCount(0);
 
@@ -547,7 +550,7 @@ test('snaps a lane addition, edits and deletes an off-grid mark without moving t
     '[data-testid="time-axis-mark"][data-kind="tempo"][data-tick="850"]',
   );
   await expect(mark).toHaveText('♩=110');
-  await expect(headStatus).toHaveText('1.1.0');
+  await expect(headStatus).toHaveText('1.1.850');
 
   await snap.click();
   await expect(snap).toHaveAttribute('aria-pressed', 'true');
@@ -564,30 +567,18 @@ test('snaps a lane addition, edits and deletes an off-grid mark without moving t
   await editDialog.getByRole('spinbutton', { name: 'テンポ' }).fill('100');
   await editDialog.getByRole('spinbutton', { name: 'テンポ' }).press('Tab');
   await expect(mark).toHaveText('♩=100');
+  await expect(headStatus).toHaveText('1.2.0');
   await editDialog.getByRole('button', { name: '削除' }).click();
   await expect(mark).toHaveCount(0);
   await expect(page.locator('.time-axis-mark-line--selected')).toHaveCount(0);
-  await expect(headStatus).toHaveText('1.1.0');
+  await expect(headStatus).toHaveText('1.2.0');
 });
 
-test('moves the edit head to an off-grid mark according to the editing preference', async ({
+test('selection leaves the head alone and edits use the configured head-after-edit policy', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.goto('/');
-
-  const settings = await openOperationSettings(page, '編集動作');
-  await settings
-    .getByLabel('変化点を選んだときの編集ヘッド', { exact: true })
-    .selectOption('point');
-  await expect
-    .poll(
-      async () =>
-        (await readSavedSettings(page))?.mouse?.editing.timelinePointHead,
-    )
-    .toBe('point');
-  await settings.getByRole('button', { name: '閉じる' }).click();
-
   const headStatus = page.locator('.head-status output');
   const snap = page.getByRole('button', { name: 'スナップ', exact: true });
   await expect(snap).toHaveAttribute('aria-pressed', 'true');
@@ -607,23 +598,74 @@ test('moves the edit head to an off-grid mark according to the editing preferenc
   await page.getByRole('button', { name: '曲の先頭へ', exact: true }).click();
   await expect(headStatus).toHaveText('1.1.0');
   await clickRulerLabel(page, mark);
-  await expect(headStatus).toHaveText('1.1.850');
+  await expect(headStatus).toHaveText('1.1.0');
+  await snap.click();
+  await expect(snap).toHaveAttribute('aria-pressed', 'true');
+  const editDialog = await openTimelineDialogAt(
+    page,
+    'tempo',
+    await timeAxisXAtTick(page, 850),
+  );
+  await expect(headStatus).toHaveText('1.1.0');
+  await editDialog.getByRole('spinbutton', { name: 'テンポ' }).fill('100');
+  await editDialog.getByRole('spinbutton', { name: 'テンポ' }).press('Tab');
+  await expect(mark).toHaveText('♩=100');
+  await expect(headStatus).toHaveText('1.2.0');
 
-  const nearestSettings = await openOperationSettings(page, '編集動作');
-  await nearestSettings
-    .getByLabel('変化点を選んだときの編集ヘッド', { exact: true })
-    .selectOption('nearest-grid');
+  const positionSettings = await openOperationSettings(page, '編集動作');
+  await positionSettings
+    .getByLabel('既にあるノートや変化点を編集した後の編集ヘッド', {
+      exact: true,
+    })
+    .selectOption('position');
   await expect
     .poll(
-      async () =>
-        (await readSavedSettings(page))?.mouse?.editing.timelinePointHead,
+      async () => (await readSavedSettings(page))?.mouse?.editing.headAfterEdit,
     )
-    .toBe('nearest-grid');
-  await nearestSettings.getByRole('button', { name: '閉じる' }).click();
+    .toBe('position');
+  await positionSettings.getByRole('button', { name: '閉じる' }).click();
   await page.getByRole('button', { name: '曲の先頭へ', exact: true }).click();
   await expect(headStatus).toHaveText('1.1.0');
-  await clickRulerLabel(page, mark);
-  await expect(headStatus).toHaveText('1.2.0');
+  const positionDialog = await openTimelineDialogAt(
+    page,
+    'tempo',
+    await timeAxisXAtTick(page, 850),
+  );
+  await positionDialog.getByRole('spinbutton', { name: 'テンポ' }).fill('90');
+  await positionDialog.getByRole('spinbutton', { name: 'テンポ' }).press('Tab');
+  await expect(mark).toHaveText('♩=90');
+  await expect(headStatus).toHaveText('1.1.850');
+
+  const preserveSettings = await openOperationSettings(page, '編集動作');
+  await preserveSettings
+    .getByLabel('既にあるノートや変化点を編集した後の編集ヘッド', {
+      exact: true,
+    })
+    .selectOption('preserve');
+  await expect
+    .poll(
+      async () => (await readSavedSettings(page))?.mouse?.editing.headAfterEdit,
+    )
+    .toBe('preserve');
+  await preserveSettings.getByRole('button', { name: '閉じる' }).click();
+  await page.getByRole('button', { name: '曲の先頭へ', exact: true }).click();
+  await snap.click();
+  await expect(snap).toHaveAttribute('aria-pressed', 'false');
+  const addDialog = await openTimelineDialogAt(
+    page,
+    'tempo',
+    await timeAxisXAtTick(page, 1920),
+  );
+  await addDialog.getByRole('spinbutton', { name: 'テンポ' }).fill('120');
+  await addDialog.getByRole('button', { name: '追加' }).click();
+  const addedMark = page.locator(
+    '[data-testid="time-axis-mark"][data-kind="tempo"][data-tick="1920"]',
+  );
+  await expect(addedMark).toHaveCount(1);
+  await expect(headStatus).toHaveText('1.3.0');
+  await page.getByRole('button', { name: '元に戻す', exact: true }).click();
+  await expect(addedMark).toHaveCount(0);
+  await expect(headStatus).toHaveText('1.1.0');
 });
 
 test('captures change and addition dialogs in both themes', async ({

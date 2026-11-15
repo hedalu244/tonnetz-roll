@@ -1276,6 +1276,28 @@ describe('C12 note edit runtime', () => {
     editor.dispose();
   });
 
+  test('moves the edit head to the nearest grid after a snapped keyboard move', () => {
+    const base = createDefaultProject();
+    const source = note(base, 'off-grid-keyboard', base.tracks[0]!.id, 60, 850);
+    const project = deepFreeze({ ...base, notes: [source] });
+    const editor = runtime(project, [source.id], {
+      session: {
+        ...createDefaultSession(project),
+        editHead: 0 as Tick,
+        grid: { noteQuarters: 0.25, kind: 'straight', swing: 0 },
+        snapEnabled: true,
+      },
+    });
+
+    dispatchEditorIntent(editor, {
+      type: 'shortcut',
+      command: 'move-selection-right',
+    });
+    expect(editor.getSnapshot().editor.project.notes[0]?.start).toBe(1090);
+    expect(editor.getSnapshot().editor.session.editHead).toBe(1200);
+    editor.dispose();
+  });
+
   test('commits a drag as one undoable edit and Escape leaves history and head alone', () => {
     const project = noteProject();
     const session = {

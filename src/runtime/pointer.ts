@@ -8,7 +8,7 @@ import type {
 import type { MousePreferences, ShortcutCommand } from '../application/config';
 import type { EditorScene } from '../application/scene';
 import type { Point, Rect } from '../core/geometry';
-import type { NoteId, Tick } from '../core/model';
+import type { NoteId } from '../core/model';
 import { createPointerActions } from './pointer-actions';
 import { createPointerAutoScroll } from './pointer-auto-scroll';
 import { createPointerGesture } from './pointer-gesture';
@@ -42,7 +42,6 @@ type PointerDependencies = Readonly<{
   handleAudition(request: AuditionRequest | null): void;
   viewportContext(): Parameters<typeof scrollExtents>[1];
   mouse(): MousePreferences;
-  moveTimelinePointHead(at: Tick): void;
   openContextMenu(point: Point, targetId: NoteId | null): void;
   runShortcut(command: ShortcutCommand): void;
   suspendFollowPlayback(): void;
@@ -98,7 +97,6 @@ export function createPointer(
     openContextMenu: dependencies.openContextMenu,
     runShortcut: dependencies.runShortcut,
     snapPolicy: gestureStart.snapPolicy,
-    moveTimelinePointHead: dependencies.moveTimelinePointHead,
     beginInputAndEnd: gestureStart.beginInputAndEnd,
   });
   const pressLifecycle = createPointerPressLifecycle({

@@ -17,6 +17,7 @@ import type {
   RepresentativeProjection,
   Velocity,
 } from '../../core/model';
+import type { PointerHeadAfterEdit } from '../config';
 import type { GestureOptions, MousePreferences } from '../config';
 import type { LoopRange, HeadAfterInsert, TimelinePointRef } from '../editor';
 import type { NotePreview } from '../scene';
@@ -110,6 +111,7 @@ export type NoteEditStartBase = Readonly<{
   grid: import('../../core/timeline').GridMap;
   dragThresholdPx: number;
   headAfterInsert: HeadAfterInsert;
+  headAfterEdit: PointerHeadAfterEdit;
   velocity: Velocity;
 }>;
 
@@ -144,6 +146,7 @@ export type NoteMoveGestureState = Readonly<{
   initialAxis: 'time' | 'pitch' | null;
   semitones: number;
   results: readonly Note[];
+  head: Tick | null;
 }>;
 
 export type NoteResizeGestureState = Readonly<{
@@ -154,6 +157,7 @@ export type NoteResizeGestureState = Readonly<{
   resizeSide: 'left' | 'right';
   resizeNext: Tick | null;
   results: readonly Note[];
+  head: Tick | null;
 }>;
 
 export type NoteEditGestureState =

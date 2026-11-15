@@ -69,6 +69,7 @@ export { resolveShortcut } from './shortcut';
 export {
   duplicateNotes,
   changeNoteVelocity,
+  headAfterEditTick,
   joinNotes,
   moveNotesToTrack,
   notesCrossingHead,

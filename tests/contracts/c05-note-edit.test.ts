@@ -88,6 +88,7 @@ type SharedNoteEditStart = Pick<
   | 'grid'
   | 'dragThresholdPx'
   | 'headAfterInsert'
+  | 'headAfterEdit'
   | 'velocity'
 >;
 
@@ -102,6 +103,7 @@ function sharedStart(target: Note): SharedNoteEditStart {
     grid,
     dragThresholdPx: 4,
     headAfterInsert: 'drag-start',
+    headAfterEdit: 'position',
     velocity: target.velocity,
   };
 }
@@ -770,6 +772,102 @@ describe('C05 note edit', () => {
       const commit = expectEditGestureCommit(end(moved.state, 30, 20).commit);
       expect(commit.after.editHead).toBe(expected);
     }
+  });
+
+  test.each(['position', 'nearest-grid', 'preserve'] as const)(
+    'uses %s for off-grid move and resize heads at both endpoints',
+    (headAfterEdit) => {
+      const source = note('off-grid', 60, 100, 100);
+      const midi = required(makeMidiNote(60));
+      const target = { note: source, midi };
+      for (const headAfterInsert of ['drag-start', 'drag-end'] as const) {
+        const context = moveStart({
+          targets: [target],
+          grabbedId: source.id,
+          startPoint: { x: 0, y: 0 },
+          grid: grid120,
+          headAfterInsert,
+          headAfterEdit,
+        });
+        const begun = begin(context);
+        expect(gestureHead(begun.state)).toBeNull();
+        const moved = move(begun.state, 37, 0, gestureOptions({ snap: false }));
+        const movedState = active(moved.state);
+        const movePosition = headAfterInsert === 'drag-start' ? 137 : 237;
+        const moveHead = headAfterEdit === 'preserve' ? null : movePosition;
+        expect(gestureHead(movedState)).toBe(moveHead);
+        const moveCommit = expectEditGestureCommit(
+          end(movedState, 37, 0, gestureOptions({ snap: false })).commit,
+        );
+        if (headAfterEdit === 'preserve')
+          expect(moveCommit.after).not.toHaveProperty('editHead');
+        else expect(moveCommit.after.editHead).toBe(movePosition);
+
+        const resizeContext = resizeNoteStart({
+          targets: [target],
+          grabbedId: source.id,
+          startPoint: { x: 0, y: 0 },
+          grid: grid120,
+          headAfterInsert,
+          headAfterEdit,
+        });
+        const resizeBegun = begin(resizeContext);
+        expect(gestureHead(resizeBegun.state)).toBeNull();
+        const resized = move(
+          resizeBegun.state,
+          37,
+          0,
+          gestureOptions({ snap: false }),
+        );
+        const resizedState = active(resized.state);
+        const resizePosition = headAfterInsert === 'drag-start' ? 100 : 237;
+        const resizeHead = headAfterEdit === 'preserve' ? null : resizePosition;
+        expect(gestureHead(resizedState)).toBe(resizeHead);
+        const resizeCommit = expectEditGestureCommit(
+          end(resizedState, 37, 0, gestureOptions({ snap: false })).commit,
+        );
+        if (headAfterEdit === 'preserve')
+          expect(resizeCommit.after).not.toHaveProperty('editHead');
+        else expect(resizeCommit.after.editHead).toBe(resizePosition);
+      }
+    },
+  );
+
+  test('snaps nearest-grid gesture heads only when the gesture snap option is on', () => {
+    const source = note('off-grid-snap', 60, 100, 100);
+    const target = { note: source, midi: required(makeMidiNote(60)) };
+    const moveContext = moveStart({
+      targets: [target],
+      grabbedId: source.id,
+      startPoint: { x: 0, y: 0 },
+      grid: grid120,
+      headAfterInsert: 'drag-start',
+      headAfterEdit: 'nearest-grid',
+    });
+    const moved = move(begin(moveContext).state, 120, 0);
+    expect(active(moved.state).results[0]?.start).toBe(220);
+    expect(gestureHead(moved.state)).toBe(240);
+    expect(
+      expectEditGestureCommit(end(moved.state, 120, 0).commit).after.editHead,
+    ).toBe(240);
+
+    const resizeContext = resizeNoteStart({
+      targets: [target],
+      grabbedId: source.id,
+      startPoint: { x: 0, y: 0 },
+      grid: grid120,
+      headAfterInsert: 'drag-end',
+      headAfterEdit: 'nearest-grid',
+    });
+    const resized = move(begin(resizeContext).state, 50, 0);
+    expect(active(resized.state).results[0]).toMatchObject({
+      start: 100,
+      duration: 140,
+    });
+    expect(gestureHead(resized.state)).toBe(240);
+    expect(
+      expectEditGestureCommit(end(resized.state, 50, 0).commit).after.editHead,
+    ).toBe(240);
   });
 
   test('clamps moves to MIDI and tick bounds and reports head endpoints', () => {

@@ -21,6 +21,7 @@ import {
 import type { GridMap } from '../../core/timeline';
 import { gridLineAt, gridShiftAtLeast, gridSteps } from '../../core/timeline';
 import type { EditCommand } from '../../core/edit';
+import type { PointerHeadAfterEdit } from '../config';
 import type { EditSessionPatch, HeadAfterInsert, LoopRange } from '../editor';
 
 export type NoteEditTarget = Readonly<{ note: Note; midi: MidiNote }>;
@@ -34,6 +35,8 @@ export type NoteCommandContext = Readonly<{
   grid: GridMap;
   minDuration: TickDuration;
   headAfterInsert: HeadAfterInsert;
+  headAfterEdit: PointerHeadAfterEdit;
+  snapEnabled: boolean;
 }>;
 
 export function withVelocity(note: Note, value: number): Note {
@@ -100,6 +103,38 @@ export function noteRangeHead(
     : latestEnd(notes);
 }
 
+export function headAfterEditTick(
+  position: Tick | null,
+  policy: PointerHeadAfterEdit,
+  grid: GridMap,
+  snap: boolean,
+): Tick | null {
+  if (position === null) return null;
+  switch (policy) {
+    case 'position':
+      return position;
+    case 'nearest-grid':
+      return snap ? gridLineAt(grid, position, 'nearest') : position;
+    case 'preserve':
+      return null;
+  }
+}
+
+function editHeadPatch(
+  notes: readonly Note[],
+  context: NoteCommandContext,
+): Readonly<{ editHead?: Tick }> | null {
+  const position = noteRangeHead(notes, context.headAfterInsert);
+  if (position === null) return null;
+  const editHead = headAfterEditTick(
+    position,
+    context.headAfterEdit,
+    context.grid,
+    context.snapEnabled,
+  );
+  return editHead === null ? Object.freeze({}) : Object.freeze({ editHead });
+}
+
 export function notesCrossingHead(
   notes: readonly Note[],
   head: Tick,
@@ -133,8 +168,8 @@ function replaceCommit(
   notes: readonly Note[],
   context: NoteCommandContext,
 ): GestureCommit | null {
-  const editHead = noteRangeHead(notes, context.headAfterInsert);
-  if (editHead === null) return null;
+  const head = editHeadPatch(notes, context);
+  if (head === null) return null;
   return Object.freeze({
     kind: 'edit',
     command: Object.freeze({
@@ -143,7 +178,7 @@ function replaceCommit(
     }),
     after: Object.freeze({
       selection: Object.freeze(notes.map(({ id }) => id)),
-      editHead,
+      ...head,
     }),
   });
 }
@@ -161,13 +196,6 @@ function insertCommit(
     }),
     after: Object.freeze({ selection: 'affected', editHead }),
   });
-}
-
-function rangeHead(
-  notes: readonly Note[],
-  context: NoteCommandContext,
-): Tick | null {
-  return noteRangeHead(notes, context.headAfterInsert);
 }
 
 function uniqueIds(ids: readonly NoteId[]): readonly NoteId[] {
@@ -322,8 +350,8 @@ export function quantizeNotes(
   );
   if (results.every((note, index) => sameNote(note, notes[index]!)))
     return null;
-  const editHead = rangeHead(results, context);
-  if (editHead === null) return null;
+  const head = editHeadPatch(results, context);
+  if (head === null) return null;
   return Object.freeze({
     kind: 'edit',
     command: Object.freeze({
@@ -332,7 +360,7 @@ export function quantizeNotes(
     }),
     after: Object.freeze({
       selection: Object.freeze(results.map(({ id }) => id)),
-      editHead,
+      ...head,
     }),
   });
 }
@@ -464,8 +492,8 @@ export function joinNotes(
     .map(({ note }) => note)
     .filter(({ id }) => !uniqueDeleted.includes(id))
     .map((note) => replacementById.get(note.id) ?? note);
-  const editHead = rangeHead(joined, context);
-  if (editHead === null) return null;
+  const head = editHeadPatch(joined, context);
+  if (head === null) return null;
   return Object.freeze({
     kind: 'edit',
     command: Object.freeze({
@@ -480,7 +508,7 @@ export function joinNotes(
     }),
     after: Object.freeze({
       selection: Object.freeze(joined.map(({ id }) => id)),
-      editHead,
+      ...head,
     }),
   });
 }

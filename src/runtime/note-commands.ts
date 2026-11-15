@@ -132,6 +132,8 @@ export function createNoteCommands(
       ),
       minDuration: minDuration.value,
       headAfterInsert: context.state.editor.session.headAfterInsert,
+      headAfterEdit: dependencies.mouse().editing.headAfterEdit,
+      snapEnabled: context.state.editor.session.snapEnabled,
     });
   }
 

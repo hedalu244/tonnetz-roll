@@ -8,36 +8,42 @@ import { installSavedSettings, readSavedSettings } from './saved-settings';
 
 const defaults = createDefaultAppConfig();
 
-test('persists the change point edit head preference across reloads', async ({
+test('persists the head-after-edit preference across reloads', async ({
   page,
 }) => {
   await page.goto('/');
   const dialog = await openOperationSettings(page, '編集動作');
   await expect(
-    dialog.getByRole('heading', { name: 'テンポ・拍子・調' }),
+    dialog.getByRole('heading', { name: '編集ヘッド' }),
   ).toBeVisible();
-  const preference = dialog.getByLabel('変化点を選んだときの編集ヘッド', {
-    exact: true,
-  });
-  await expect(preference).toHaveValue('preserve');
-  await expect(dialog).toContainText(
-    'クリックで選んだとき、変更のダイアログを開いたとき、追加したときに働きます。',
+  const preference = dialog.getByLabel(
+    '既にあるノートや変化点を編集した後の編集ヘッド',
+    { exact: true },
   );
-  await preference.selectOption('point');
+  await expect(preference).toHaveValue('nearest-grid');
+  await expect(preference.locator('option')).toHaveText([
+    '編集した位置へ動かす',
+    '編集した位置に最も近いグリッド線へ動かす',
+    '動かさない',
+  ]);
+  await expect(dialog).toContainText(
+    'ノートの移動・リサイズ・キーボードでの編集と、変化点の値の変更・移動に働きます。',
+  );
+  await preference.selectOption('position');
   await expect
     .poll(
-      async () =>
-        (await readSavedSettings(page))?.mouse?.editing.timelinePointHead,
+      async () => (await readSavedSettings(page))?.mouse?.editing.headAfterEdit,
     )
-    .toBe('point');
+    .toBe('position');
 
   await page.reload();
   const reloadedDialog = await openOperationSettings(page, '編集動作');
   await expect(
-    reloadedDialog.getByLabel('変化点を選んだときの編集ヘッド', {
-      exact: true,
-    }),
-  ).toHaveValue('point');
+    reloadedDialog.getByLabel(
+      '既にあるノートや変化点を編集した後の編集ヘッド',
+      { exact: true },
+    ),
+  ).toHaveValue('position');
 });
 
 test('opens four pages, applies click length, and returns focus on close', async ({

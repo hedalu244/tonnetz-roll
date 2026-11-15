@@ -327,6 +327,7 @@ export function createPointerGestureStart(
       ),
       dragThresholdPx: context.initial.interaction.dragThresholdPx,
       headAfterInsert: context.state.editor.session.headAfterInsert,
+      headAfterEdit: mousePreferences.editing.headAfterEdit,
       velocity: grabbed.note.velocity,
     };
     const gestureContext: NoteEditStart =

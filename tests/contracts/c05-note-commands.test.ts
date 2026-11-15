@@ -2,6 +2,7 @@ import { describe, expect, test } from 'vitest';
 import {
   duplicateNotes,
   changeNoteVelocity,
+  headAfterEditTick,
   joinNotes,
   moveNotesToTrack,
   notesCrossingHead,
@@ -97,11 +98,15 @@ function context(
   minDuration = 1,
   kind: 'straight' | 'triplet' | 'swing' = 'straight',
   swing = 0,
+  headAfterEdit: NoteCommandContext['headAfterEdit'] = 'position',
+  snapEnabled = true,
 ): NoteCommandContext {
   return deepFreeze({
     grid: gridMap(project, { noteQuarters: 0.25, kind, swing }),
     minDuration: required(makeDuration(minDuration)),
     headAfterInsert,
+    headAfterEdit,
+    snapEnabled,
   });
 }
 
@@ -110,6 +115,74 @@ function target(value: Note, midi: number) {
 }
 
 describe('C05 note commands', () => {
+  test('computes the head after edit for each policy and snap state', () => {
+    const grid = context().grid;
+    const position = 500 as Tick;
+
+    expect(headAfterEditTick(position, 'position', grid, true)).toBe(500);
+    expect(headAfterEditTick(position, 'nearest-grid', grid, true)).toBe(480);
+    expect(headAfterEditTick(position, 'nearest-grid', grid, false)).toBe(500);
+    expect(headAfterEditTick(position, 'preserve', grid, true)).toBeNull();
+    for (const policy of ['position', 'nearest-grid', 'preserve'] as const)
+      expect(headAfterEditTick(null, policy, grid, true)).toBeNull();
+  });
+
+  test.each(['position', 'nearest-grid', 'preserve'] as const)(
+    'uses %s for keyboard edits while keeping insertion head behavior',
+    (policy) => {
+      const first = note('head-first', 60, 500, 80);
+      const second = note('head-second', 60, 580, 80);
+      const firstTarget = target(first, 60);
+      const contextFor = (headAfterInsert: 'drag-start' | 'drag-end') =>
+        context(headAfterInsert, 1, 'straight', 0, policy, true);
+      const results = [
+        [
+          transposeNotes(
+            [firstTarget],
+            1,
+            { u: 1, v: 0 },
+            contextFor('drag-start'),
+          ),
+          500,
+          480,
+        ],
+        [shiftNotes([first], 1, contextFor('drag-start')), 740, 720],
+        [resizeNoteEnds([first], 1, contextFor('drag-end')), 820, 720],
+        [quantizeNotes([first], contextFor('drag-start')), 480, 480],
+        [
+          joinNotes([firstTarget, target(second, 60)], contextFor('drag-end')),
+          660,
+          720,
+        ],
+      ] as const;
+
+      for (const [result, position, nearestGrid] of results) {
+        const after = expectEditGestureCommit(result).after;
+        if (policy === 'preserve') expect(after).not.toHaveProperty('editHead');
+        else
+          expect(after.editHead).toBe(
+            policy === 'position' ? position : nearestGrid,
+          );
+      }
+
+      const preservedInsertContext = contextFor('drag-end');
+      const duplicate = duplicateNotes(
+        [first],
+        [required(makeNoteId('preserved-copy'))],
+        preservedInsertContext,
+      );
+      expect(expectEditGestureCommit(duplicate).after.editHead).toBe(820);
+      const pasted = pasteNotes(
+        [first],
+        [required(makeNoteId('preserved-paste'))],
+        800 as Tick,
+        () => project.tracks[0]!.id,
+        preservedInsertContext,
+      );
+      expect(expectEditGestureCommit(pasted).after.editHead).toBe(880);
+    },
+  );
+
   test('quantizes starts to the current swing grid and preserves duration', () => {
     const source = deepFreeze([note('swing-note', 60, 300, 240)]);
     const result = quantizeNotes(source, context('drag-end', 1, 'swing', 0.75));

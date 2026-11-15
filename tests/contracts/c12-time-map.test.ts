@@ -116,15 +116,15 @@ function createRuntime(
   });
 }
 
-function configWithTimelinePointHead(
-  timelinePointHead: MousePreferences['editing']['timelinePointHead'],
+function configWithHeadAfterEdit(
+  headAfterEdit: MousePreferences['editing']['headAfterEdit'],
 ): EditorInitialState['config'] {
   const base = DEFAULT_APP_CONFIG;
   return deepFreeze({
     ...base,
     mouse: {
       ...base.mouse,
-      editing: { ...base.mouse.editing, timelinePointHead },
+      editing: { ...base.mouse.editing, headAfterEdit },
     },
   });
 }
@@ -471,7 +471,7 @@ describe('C12 time-map editing', () => {
       const current = editor.getSnapshot();
       expect(current.timelineEditor).toBeNull();
       expect(current.editor.history.past).toHaveLength(index + 1);
-      expect(current.editor.session.editHead).toBe(1920);
+      expect(current.editor.session.editHead).toBe(7);
       expect(current.editor.session.selection).toEqual([]);
       expect(current.editor.session.timelineSelection).toEqual([
         { lane: value.lane, at: 7 },
@@ -603,7 +603,7 @@ describe('C12 time-map editing', () => {
     editor.dispose();
   });
 
-  test('changes and deletes off-grid points while the edit head stays elsewhere', () => {
+  test('changes points move the edit head to the nearest grid and deletion keeps it there', () => {
     const base = createDefaultProject();
     const project = deepFreeze({
       ...base,
@@ -651,7 +651,7 @@ describe('C12 time-map editing', () => {
     expect(
       editor.getSnapshot().editor.project.scaleMap.map(({ at }) => at),
     ).toEqual([1920]);
-    expect(editor.getSnapshot().editor.session.editHead).toBe(0);
+    expect(editor.getSnapshot().editor.session.editHead).toBe(7);
     editor.dispose();
   });
 
@@ -830,7 +830,7 @@ describe('C12 time-map editing', () => {
     editor.dispose();
   });
 
-  test('opens on a right-clicked mark or rounded blank position without moving the head', () => {
+  test('opening a dialog leaves the head alone and adding a point moves it', () => {
     const base = createDefaultProject();
     const project = deepFreeze({
       ...base,
@@ -881,7 +881,7 @@ describe('C12 time-map editing', () => {
       at: 850 as Tick,
     });
     expect(editor.getSnapshot().timelineEditor).toBeNull();
-    expect(editor.getSnapshot().editor.session.editHead).toBe(0);
+    expect(editor.getSnapshot().editor.session.editHead).toBe(850);
     editor.dispose();
   });
 
@@ -978,13 +978,9 @@ describe('C12 time-map editing', () => {
     editor.dispose();
   });
 
-  test.each([
-    ['point', 7],
-    ['nearest-grid', 0],
-    ['preserve', 600],
-  ] as const)(
-    'moves the edit head by %s when a selected mark is clicked and preserves it when deselected',
-    (timelinePointHead, expectedHead) => {
+  test.each(['position', 'nearest-grid', 'preserve'] as const)(
+    'does not move the edit head when a change point is selected with %s',
+    (headAfterEdit) => {
       const base = createDefaultProject();
       const project = deepFreeze({
         ...base,
@@ -1001,14 +997,14 @@ describe('C12 time-map editing', () => {
           editHead: 600 as Tick,
           grid: GRID_16TH,
         },
-        config: configWithTimelinePointHead(timelinePointHead),
+        config: configWithHeadAfterEdit(headAfterEdit),
       });
 
       leftClickAt(editor, 'tempo', 7);
       expect(editor.getSnapshot().editor.session.timelineSelection).toEqual([
         { lane: 'tempo', at: 7 },
       ]);
-      expect(editor.getSnapshot().editor.session.editHead).toBe(expectedHead);
+      expect(editor.getSnapshot().editor.session.editHead).toBe(600);
 
       const beforeDeselect = editor.getSnapshot().editor.session.editHead;
       leftClickAt(editor, 'tempo', 7, { ...NO_MODIFIERS, shift: true });
@@ -1016,18 +1012,14 @@ describe('C12 time-map editing', () => {
       expect(editor.getSnapshot().editor.session.editHead).toBe(beforeDeselect);
 
       leftClickAt(editor, 'tempo', 7, { ...NO_MODIFIERS, shift: true });
-      expect(editor.getSnapshot().editor.session.editHead).toBe(expectedHead);
+      expect(editor.getSnapshot().editor.session.editHead).toBe(600);
       editor.dispose();
     },
   );
 
-  test.each([
-    ['point', 100],
-    ['nearest-grid', 120],
-    ['preserve', 600],
-  ] as const)(
-    'moves the edit head by %s when opening an already-selected change point',
-    (timelinePointHead, expectedHead) => {
+  test.each(['position', 'nearest-grid', 'preserve'] as const)(
+    'does not move the edit head when opening a change point with %s',
+    (headAfterEdit) => {
       const base = createDefaultProject();
       const project = deepFreeze({
         ...base,
@@ -1042,7 +1034,7 @@ describe('C12 time-map editing', () => {
           timelineSelection: [{ lane: 'tempo', at: 100 as Tick }],
           grid: GRID_16TH,
         },
-        config: configWithTimelinePointHead(timelinePointHead),
+        config: configWithHeadAfterEdit(headAfterEdit),
       });
 
       rightClickAt(editor, 'tempo', 100);
@@ -1050,18 +1042,14 @@ describe('C12 time-map editing', () => {
       expect(editor.getSnapshot().editor.session.timelineSelection).toEqual([
         { lane: 'tempo', at: 100 },
       ]);
-      expect(editor.getSnapshot().editor.session.editHead).toBe(expectedHead);
+      expect(editor.getSnapshot().editor.session.editHead).toBe(600);
       editor.dispose();
     },
   );
 
-  test.each([
-    ['point', 100],
-    ['nearest-grid', 120],
-    ['preserve', 600],
-  ] as const)(
-    'moves the edit head by %s only after an off-grid point is added with snapping off',
-    (timelinePointHead, expectedHead) => {
+  test.each(['position', 'nearest-grid', 'preserve'] as const)(
+    'moves the edit head to an added change point with %s',
+    (headAfterEdit) => {
       const base = createDefaultProject();
       const project = deepFreeze({ ...base, ppq: 480 });
       const editor = createRuntime({
@@ -1072,7 +1060,7 @@ describe('C12 time-map editing', () => {
           snapEnabled: false,
           grid: GRID_16TH,
         },
-        config: configWithTimelinePointHead(timelinePointHead),
+        config: configWithHeadAfterEdit(headAfterEdit),
       });
 
       rightClickAt(editor, 'tempo', 100);
@@ -1088,8 +1076,80 @@ describe('C12 time-map editing', () => {
       expect(editor.getSnapshot().editor.session.timelineSelection).toEqual([
         { lane: 'tempo', at: 100 },
       ]);
-      expect(editor.getSnapshot().editor.session.editHead).toBe(expectedHead);
+      expect(editor.getSnapshot().editor.session.editHead).toBe(100);
+      dispatch(editor, { type: 'shortcut', command: 'undo' });
+      expect(editor.getSnapshot().editor.session.editHead).toBe(600);
+      expect(editor.getSnapshot().editor.project.tempoMap).toEqual([]);
       editor.dispose();
     },
   );
+
+  test.each([
+    ['position', true, 100],
+    ['nearest-grid', true, 120],
+    ['nearest-grid', false, 100],
+    ['preserve', true, 600],
+  ] as const)(
+    'moves the edit head after a changed off-grid value with %s and snap %s',
+    (headAfterEdit, snapEnabled, expectedHead) => {
+      const base = createDefaultProject();
+      const project = deepFreeze({
+        ...base,
+        ppq: 480,
+        tempoMap: [{ at: 100 as Tick, microsecondsPerQuarter: 600_000 }],
+      });
+      const editor = createRuntime({
+        project,
+        session: {
+          ...createDefaultSession(project),
+          editHead: 600 as Tick,
+          snapEnabled,
+          grid: GRID_16TH,
+        },
+        config: configWithHeadAfterEdit(headAfterEdit),
+      });
+
+      dispatch(editor, {
+        type: 'set-timeline-point',
+        at: 100 as Tick,
+        value: { lane: 'tempo', bpm: 90 },
+      });
+      expect(editor.getSnapshot().editor.session.editHead).toBe(expectedHead);
+      expect(
+        editor.getSnapshot().editor.project.tempoMap[0]?.microsecondsPerQuarter,
+      ).toBe(60_000_000 / 90);
+      dispatch(editor, { type: 'shortcut', command: 'undo' });
+      expect(editor.getSnapshot().editor.session.editHead).toBe(600);
+      expect(
+        editor.getSnapshot().editor.project.tempoMap[0]?.microsecondsPerQuarter,
+      ).toBe(600_000);
+      editor.dispose();
+    },
+  );
+
+  test('does not move the edit head when a change-point value is unchanged', () => {
+    const base = createDefaultProject();
+    const project = deepFreeze({
+      ...base,
+      ppq: 480,
+      tempoMap: [{ at: 100 as Tick, microsecondsPerQuarter: 600_000 }],
+    });
+    const editor = createRuntime({
+      project,
+      session: {
+        ...createDefaultSession(project),
+        editHead: 600 as Tick,
+        grid: GRID_16TH,
+      },
+    });
+
+    dispatch(editor, {
+      type: 'set-timeline-point',
+      at: 100 as Tick,
+      value: { lane: 'tempo', bpm: 100 },
+    });
+    expect(editor.getSnapshot().editor.session.editHead).toBe(600);
+    expect(editor.getSnapshot().editor.history.past).toHaveLength(0);
+    editor.dispose();
+  });
 });

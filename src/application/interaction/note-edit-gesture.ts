@@ -23,10 +23,19 @@ import type {
 } from './gesture-types';
 import { FINISH_AUDITION, IDLE_STATE, transition } from './gesture-transition';
 import type { GestureCommit } from './note-commands';
-import { addNoteOffset, noteRangeHead } from './note-commands';
+import {
+  addNoteOffset,
+  headAfterEditTick,
+  noteRangeHead,
+} from './note-commands';
 import { snapshotEditorSelection } from './selection-gesture';
 
 export const EMPTY_HIDDEN_NOTE_IDS: readonly NoteId[] = Object.freeze([]);
+
+type NoteMoveGestureStateWithoutHead = Omit<NoteMoveGestureState, 'head'>;
+type NoteResizeGestureStateWithoutHead = Omit<NoteResizeGestureState, 'head'>;
+type NoteEditGestureStateWithoutHead =
+  NoteMoveGestureStateWithoutHead | NoteResizeGestureStateWithoutHead;
 
 function snapshotNoteEditContext(context: NoteEditStart): NoteEditStart {
   const snapshot = {
@@ -325,14 +334,14 @@ export function isNoteMoveGesture(
   );
 }
 
-function noteEditHead(state: NoteEditGestureState): Tick | null {
+function noteEditPosition(state: NoteEditGestureStateWithoutHead): Tick | null {
   if (!state.dragged || state.results.length === 0) return null;
   const grabbedIndex = state.context.targets.findIndex(
     ({ note }) => note.id === state.context.grabbedId,
   );
   const grabbed = state.results[grabbedIndex];
   if (grabbed === undefined) return null;
-  if (isNoteMoveGesture(state))
+  if ('copy' in state)
     return noteRangeHead(
       state.results,
       state.context.headAfterInsert === 'drag-start'
@@ -372,6 +381,30 @@ function noteEditHead(state: NoteEditGestureState): Tick | null {
   ) as Tick;
 }
 
+function withEditHead(
+  state: NoteMoveGestureStateWithoutHead,
+  snap: boolean,
+): NoteMoveGestureState;
+function withEditHead(
+  state: NoteResizeGestureStateWithoutHead,
+  snap: boolean,
+): NoteResizeGestureState;
+function withEditHead(
+  state: NoteEditGestureStateWithoutHead,
+  snap: boolean,
+): NoteEditGestureState {
+  const head = state.dragged
+    ? headAfterEditTick(
+        noteEditPosition(state),
+        state.context.headAfterEdit,
+        state.context.grid,
+        snap,
+      )
+    : null;
+  if ('copy' in state) return Object.freeze({ ...state, head });
+  return Object.freeze({ ...state, head });
+}
+
 function commitNoteEdit(state: NoteEditGestureState): GestureCommit | null {
   if (!state.dragged) {
     return state.context.clickSelection === null
@@ -386,8 +419,8 @@ function commitNoteEdit(state: NoteEditGestureState): GestureCommit | null {
   }
   if (unchangedNoteEdit(state)) return null;
 
-  const head = noteEditHead(state);
-  if (head === null) return null;
+  if (noteEditPosition(state) === null) return null;
+  const head = state.head;
   if (isNoteMoveGesture(state) && state.copy) {
     const notes = state.results.map((note, index) => {
       const id = state.context.copyIds[index];
@@ -399,7 +432,10 @@ function commitNoteEdit(state: NoteEditGestureState): GestureCommit | null {
         type: 'insert-notes',
         notes: Object.freeze(notes),
       }),
-      after: Object.freeze({ selection: 'affected', editHead: head }),
+      after: Object.freeze({
+        selection: 'affected',
+        ...(head === null ? {} : { editHead: head }),
+      }),
     });
   }
   return Object.freeze({
@@ -409,7 +445,7 @@ function commitNoteEdit(state: NoteEditGestureState): GestureCommit | null {
       selection: Object.freeze(
         state.context.targets.map(({ note }) => note.id),
       ),
-      editHead: head,
+      ...(head === null ? {} : { editHead: head }),
     }),
   });
 }
@@ -427,6 +463,7 @@ export function beginNoteEdit(context: NoteEditStart): GestureTransition {
           initialAxis: null,
           semitones: 0,
           results: unchangedNoteResults(context),
+          head: null,
         })
       : Object.freeze({
           status: 'active',
@@ -436,6 +473,7 @@ export function beginNoteEdit(context: NoteEditStart): GestureTransition {
           resizeSide: context.kind === 'resize-end' ? 'right' : 'left',
           resizeNext: null,
           results: unchangedNoteResults(context),
+          head: null,
         });
   const grabbed = context.targets.find(
     ({ note }) => note.id === context.grabbedId,
@@ -472,16 +510,19 @@ function reduceNoteMove(
   const updated = dragged
     ? moveNoteResults(context, dx, dy, input.options, initialAxis)
     : { results: state.results, semitones: state.semitones };
-  const nextState: NoteMoveGestureState = Object.freeze({
-    status: 'active',
-    kind: 'note-edit',
-    context,
-    dragged,
-    copy: input.options.duplicate,
-    initialAxis,
-    semitones: updated.semitones,
-    results: updated.results,
-  });
+  const nextState = withEditHead(
+    {
+      status: 'active',
+      kind: 'note-edit',
+      context,
+      dragged,
+      copy: input.options.duplicate,
+      initialAxis,
+      semitones: updated.semitones,
+      results: updated.results,
+    },
+    input.options.snap,
+  );
   if (input.type === 'move') {
     let audition = null;
     if (nextState.semitones !== state.semitones) {
@@ -528,15 +569,18 @@ function reduceNoteResize(
         resizeSide: state.resizeSide,
         resizeNext: state.resizeNext,
       };
-  const nextState: NoteResizeGestureState = Object.freeze({
-    status: 'active',
-    kind: 'note-edit',
-    context,
-    dragged,
-    resizeSide: updated.resizeSide,
-    resizeNext: updated.resizeNext,
-    results: updated.results,
-  });
+  const nextState = withEditHead(
+    {
+      status: 'active',
+      kind: 'note-edit',
+      context,
+      dragged,
+      resizeSide: updated.resizeSide,
+      resizeNext: updated.resizeNext,
+      results: updated.results,
+    },
+    input.options.snap,
+  );
   if (input.type === 'move') return transition(nextState);
   return transition(IDLE_STATE, noteEditEndCommit(nextState), FINISH_AUDITION);
 }
@@ -566,7 +610,7 @@ export function noteEditEndCommit(
 }
 
 export function noteEditGestureHead(state: NoteEditGestureState): Tick | null {
-  return noteEditHead(state);
+  return state.head;
 }
 
 export function noteEditGesturePreviews(
