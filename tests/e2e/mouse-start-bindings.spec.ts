@@ -1652,7 +1652,7 @@ test('aligns start and helper columns and captures wide and narrow layouts', asy
   ).toBeVisible();
   await expect(
     helperAltOff.locator('.mouse-binding-places-summary'),
-  ).toHaveText('ノートの入力、ノートの移動、ノートのリサイズ');
+  ).toHaveText('ノートの入力、ノート・変化点の移動、ノートのリサイズ');
   await expect(
     helperAltOff.locator('.mouse-binding-places-summary'),
   ).toBeVisible();
@@ -2052,7 +2052,7 @@ test('uses shared assignment tables in child editors at wide and narrow widths',
     scopeTable.locator(
       'tbody[data-effect="original"] .mouse-binding-places-summary',
     ),
-  ).toHaveText('ノートの入力、ノートの移動、ノートのリサイズ');
+  ).toHaveText('ノートの入力、ノート・変化点の移動、ノートのリサイズ');
   await expect(
     scopeTable.locator(
       'tbody[data-effect="candidate"] .mouse-binding-selector-compact',

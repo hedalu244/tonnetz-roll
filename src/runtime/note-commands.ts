@@ -23,7 +23,7 @@ import {
   quantizeNotes,
   resizeNoteEnds,
   splitNotesAt,
-  shiftNotes,
+  shiftSelection,
   transposeNotes,
 } from '../application/interaction';
 import { representativeProjection } from '../core/geometry';
@@ -232,7 +232,9 @@ export function createNoteCommands(
   function editSelectedNotes(command: NoteEditCommand): void {
     if (context.isGestureActive()) return;
     const notes = selectedNotesInSelectionOrder();
-    if (notes.length === 0) return;
+    const movesSelection =
+      command === 'move-selection-left' || command === 'move-selection-right';
+    if (notes.length === 0 && !movesSelection) return;
     const commandContext = noteCommandContext();
     if (commandContext === null) return;
     if (command === 'quantize-selection') {
@@ -274,13 +276,14 @@ export function createNoteCommands(
       );
       return;
     }
-    if (
-      command === 'move-selection-left' ||
-      command === 'move-selection-right'
-    ) {
+    if (movesSelection) {
       commitNoteCommand(
-        shiftNotes(
-          notes,
+        shiftSelection(
+          {
+            notes,
+            timelinePoints: context.state.editor.session.timelineSelection,
+            timelineMaps: context.state.editor.project,
+          },
           command === 'move-selection-left' ? -1 : 1,
           commandContext,
         ),

@@ -140,6 +140,8 @@ function sameGesturePreview(left: GestureState, right: GestureState): boolean {
         left.copy === right.copy &&
         left.initialAxis === right.initialAxis &&
         left.semitones === right.semitones &&
+        left.tickDelta === right.tickDelta &&
+        left.head === right.head &&
         sameNoteEditResults(left, right)
       );
     return (
@@ -147,6 +149,7 @@ function sameGesturePreview(left: GestureState, right: GestureState): boolean {
       left.dragged === right.dragged &&
       left.resizeSide === right.resizeSide &&
       left.resizeNext === right.resizeNext &&
+      left.head === right.head &&
       sameNoteEditResults(left, right)
     );
   }

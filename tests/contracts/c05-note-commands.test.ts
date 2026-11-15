@@ -11,7 +11,7 @@ import {
   resolvePasteDestinations,
   resizeNoteEnds,
   splitNotesAt,
-  shiftNotes,
+  shiftSelection,
   transposeNotes,
   type NoteCommandContext,
 } from '../../src/application/interaction';
@@ -24,6 +24,10 @@ import {
   makeVelocity,
 } from '../../src/core/model';
 import type { Note, Project, Tick, Track, TrackId } from '../../src/core/model';
+import type {
+  TimelinePointRef,
+  TimelineMaps,
+} from '../../src/application/editor';
 import { pitchFromMidi } from '../../src/core/pitch';
 import { gridMapWithDefaults as gridMap } from '../fixtures/timeline';
 import {
@@ -114,6 +118,29 @@ function target(value: Note, midi: number) {
   return deepFreeze({ note: value, midi: required(makeMidiNote(midi)) });
 }
 
+function shiftInput(
+  notes: readonly Note[],
+  timelinePoints: readonly TimelinePointRef[] = [],
+): Readonly<{
+  notes: readonly Note[];
+  timelinePoints: readonly TimelinePointRef[];
+  timelineMaps: TimelineMaps;
+}> {
+  return deepFreeze({
+    notes,
+    timelinePoints,
+    timelineMaps: {
+      tempoMap: timelinePoints.flatMap((point) =>
+        point.lane === 'tempo'
+          ? [{ at: point.at, microsecondsPerQuarter: 500_000 }]
+          : [],
+      ),
+      meterMap: project.meterMap,
+      scaleMap: project.scaleMap,
+    },
+  });
+}
+
 describe('C05 note commands', () => {
   test('computes the head after edit for each policy and snap state', () => {
     const grid = context().grid;
@@ -146,7 +173,11 @@ describe('C05 note commands', () => {
           500,
           480,
         ],
-        [shiftNotes([first], 1, contextFor('drag-start')), 740, 720],
+        [
+          shiftSelection(shiftInput([first]), 1, contextFor('drag-start')),
+          740,
+          720,
+        ],
         [resizeNoteEnds([first], 1, contextFor('drag-end')), 820, 720],
         [quantizeNotes([first], contextFor('drag-start')), 480, 480],
         [
@@ -421,9 +452,13 @@ describe('C05 note commands', () => {
   test('moves by one grid cell, preserves offsets, and stops at time zero', () => {
     const first = note('first', 60, 500, 120);
     const second = note('second', 64, 740, 120);
-    const moved = shiftNotes(deepFreeze([first, second]), -1, context());
-    const movedEnd = shiftNotes(
-      deepFreeze([first, second]),
+    const moved = shiftSelection(
+      shiftInput(deepFreeze([first, second])),
+      -1,
+      context(),
+    );
+    const movedEnd = shiftSelection(
+      shiftInput(deepFreeze([first, second])),
       1,
       context('drag-end'),
     );
@@ -437,10 +472,54 @@ describe('C05 note commands', () => {
       740, 980,
     ]);
     expect(movedEnd.after.editHead).toBe(1100);
-    expect(shiftNotes([note('at-zero', 60, 0, 120)], -1, context())).toBeNull();
     expect(
-      shiftNotes([note('near-zero', 60, 120, 120)], -1, context()),
+      shiftSelection(shiftInput([note('at-zero', 60, 0, 120)]), -1, context()),
     ).toBeNull();
+    expect(
+      shiftSelection(
+        shiftInput([note('near-zero', 60, 120, 120)]),
+        -1,
+        context(),
+      ),
+    ).toBeNull();
+  });
+
+  test('moves selected notes and timeline points by one shared grid step', () => {
+    const first = note('with-point', 60, 500, 120);
+    const point = { lane: 'tempo', at: 260 as Tick } as const;
+    const moved = shiftSelection(shiftInput([first], [point]), 1, context());
+    if (moved?.kind !== 'edit' || moved.command.type !== 'compound')
+      throw new Error('expected a combined move');
+    expect(moved.command.commands).toEqual([
+      { type: 'replace-notes', notes: [{ ...first, start: 740 }] },
+      {
+        type: 'set-tempo-map',
+        tempoMap: [{ at: 500, microsecondsPerQuarter: 500_000 }],
+      },
+    ]);
+    expect(moved.after.timelineSelection).toEqual([{ lane: 'tempo', at: 500 }]);
+
+    const earlier = shiftSelection(
+      shiftInput([first], [{ lane: 'tempo', at: 20 as Tick }]),
+      -1,
+      context(),
+    );
+    expect(earlier).toBeNull();
+
+    const pointOnly = shiftSelection(
+      shiftInput([], [{ lane: 'tempo', at: 260 as Tick }]),
+      1,
+      context(),
+    );
+    if (
+      pointOnly?.kind !== 'edit' ||
+      pointOnly.command.type !== 'set-tempo-map'
+    )
+      throw new Error('expected a timeline-only move');
+    expect(pointOnly.command).toEqual({
+      type: 'set-tempo-map',
+      tempoMap: [{ at: 500, microsecondsPerQuarter: 500_000 }],
+    });
   });
 
   test('resizes each end independently, honors minimum length, and steps triplets', () => {

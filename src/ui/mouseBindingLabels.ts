@@ -121,7 +121,7 @@ export const POINTER_CONTEXT_HEADERS: Readonly<
 };
 const SCOPE_LABELS: Readonly<Record<GestureModifierScope, string>> = {
   input: 'ノートの入力',
-  move: 'ノートの移動',
+  move: 'ノート・変化点の移動',
   resize: 'ノートのリサイズ',
   marquee: '矩形選択',
   'time-range': '時間範囲選択',
@@ -197,7 +197,7 @@ const SIMPLE_ACTION_LABELS: Readonly<Record<SimplePointerActionKind, string>> =
     'input-note': 'ノート入力',
     'clear-selection': '選択解除',
     marquee: '矩形選択',
-    'move-note': 'ノート移動',
+    'move-note': 'ノート・変化点の移動',
     'resize-left': '左端リサイズ',
     'resize-right': '右端リサイズ',
     'delete-note': 'ノート削除',

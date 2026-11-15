@@ -193,6 +193,51 @@ function leftClickAt(
   dispatch(editor, { type: 'pointer-up', point, pointerId, modifiers });
 }
 
+function beginTimelinePointDrag(
+  editor: EditorController,
+  lane: 'tempo' | 'meter' | 'scale',
+  from: number,
+  to: number,
+  pointerId: number,
+): Readonly<{ x: number; y: number }> {
+  const scene = editor.getSnapshot().scene;
+  const row = scene.geometry.layout.rulerRows[lane];
+  const y = row.y + row.height / 2;
+  const start = { x: tickToX(scene.geometry.timeAxis, from as Tick), y };
+  const end = { x: tickToX(scene.geometry.timeAxis, to as Tick), y };
+  dispatch(editor, {
+    type: 'pointer-down',
+    area: 'ruler',
+    point: start,
+    pointerId,
+    button: 'left',
+    modifiers: NO_MODIFIERS,
+  });
+  dispatch(editor, {
+    type: 'pointer-move',
+    point: end,
+    pointerId,
+    modifiers: NO_MODIFIERS,
+  });
+  return end;
+}
+
+function dragTimelinePoint(
+  editor: EditorController,
+  lane: 'tempo' | 'meter' | 'scale',
+  from: number,
+  to: number,
+  pointerId = 510,
+): void {
+  const end = beginTimelinePointDrag(editor, lane, from, to, pointerId);
+  dispatch(editor, {
+    type: 'pointer-up',
+    point: end,
+    pointerId,
+    modifiers: NO_MODIFIERS,
+  });
+}
+
 function leftClickNote(editor: EditorController, noteId: NoteId): void {
   const note = editor
     .getSnapshot()
@@ -219,6 +264,447 @@ function leftClickNote(editor: EditorController, noteId: NoteId): void {
 }
 
 describe('C12 time-map editing', () => {
+  test('moves an unselected point alone, replaces a destination and undoes the move', () => {
+    const base = createDefaultProject();
+    const note = makeNote(base);
+    const project = deepFreeze({
+      ...base,
+      notes: [note],
+      tempoMap: [
+        { at: 960 as Tick, microsecondsPerQuarter: 400_000 },
+        { at: 1920 as Tick, microsecondsPerQuarter: 300_000 },
+      ],
+    });
+    const editor = createRuntime({
+      project,
+      session: {
+        ...createDefaultSession(project),
+        editHead: 480 as Tick,
+        selection: [note.id],
+      },
+      config: configWithHeadAfterEdit('preserve'),
+    });
+
+    const previewEnd = beginTimelinePointDrag(editor, 'tempo', 960, 1920, 511);
+    const during = editor.getSnapshot();
+    expect(during.editor.project).toBe(project);
+    expect(during.editor.session.selection).toEqual([]);
+    expect(during.editor.session.timelineSelection).toEqual([
+      { lane: 'tempo', at: 960 },
+    ]);
+    expect(
+      during.scene.ruler.lanes.tempo.marks.map(({ tick }) => tick),
+    ).toContain(1920);
+    expect(during.editor.project.notes[0]?.start).toBe(note.start);
+    dispatch(editor, {
+      type: 'pointer-up',
+      point: previewEnd,
+      pointerId: 511,
+      modifiers: NO_MODIFIERS,
+    });
+
+    const moved = editor.getSnapshot();
+    expect(moved.editor.project.tempoMap).toEqual([
+      { at: 1920, microsecondsPerQuarter: 400_000 },
+    ]);
+    expect(moved.editor.session.selection).toEqual([]);
+    expect(moved.editor.session.timelineSelection).toEqual([
+      { lane: 'tempo', at: 1920 },
+    ]);
+    expect(moved.editor.session.editHead).toBe(480);
+    expect(moved.editor.history.past).toHaveLength(1);
+
+    dispatch(editor, { type: 'shortcut', command: 'undo' });
+    const restored = editor.getSnapshot();
+    expect(restored.editor.project).toEqual(project);
+    expect(restored.editor.session.selection).toEqual([]);
+    expect(restored.editor.session.timelineSelection).toEqual([
+      { lane: 'tempo', at: 960 },
+    ]);
+    expect(restored.editor.session.editHead).toBe(480);
+    editor.dispose();
+  });
+
+  test('updates a point-only move preview and edit head on every pointer move', () => {
+    const base = createDefaultProject();
+    const project = deepFreeze({
+      ...base,
+      tempoMap: [{ at: 960 as Tick, microsecondsPerQuarter: 400_000 }],
+    });
+    const editor = createRuntime({
+      project,
+      session: {
+        ...createDefaultSession(project),
+        grid: GRID_16TH,
+      },
+      config: configWithHeadAfterEdit('position'),
+    });
+    const scene = editor.getSnapshot().scene;
+    const row = scene.geometry.layout.rulerRows.tempo;
+    const start = {
+      x: tickToX(scene.geometry.timeAxis, 960 as Tick),
+      y: row.y + row.height / 2,
+    };
+    dispatch(editor, {
+      type: 'pointer-down',
+      area: 'ruler',
+      point: start,
+      pointerId: 517,
+      button: 'left',
+      modifiers: NO_MODIFIERS,
+    });
+
+    for (const tick of [1440, 1920] as const) {
+      const point = {
+        x: tickToX(scene.geometry.timeAxis, tick as Tick),
+        y: start.y,
+      };
+      dispatch(editor, {
+        type: 'pointer-move',
+        point,
+        pointerId: 517,
+        modifiers: NO_MODIFIERS,
+      });
+      const snapshot = editor.getSnapshot();
+      expect(
+        snapshot.scene.ruler.lanes.tempo.marks.map(({ tick: at }) => at),
+      ).toEqual([tick]);
+      expect(snapshot.scene.editHead.x).toBe(
+        tickToX(snapshot.scene.geometry.timeAxis, tick as Tick),
+      );
+    }
+
+    dispatch(editor, { type: 'cancel-gesture', reason: 'escape' });
+    expect(editor.getSnapshot().editor.project).toBe(project);
+    editor.dispose();
+  });
+
+  test('updates the edit head when the snap helper changes without changing the point delta', () => {
+    const base = createDefaultProject();
+    const project = deepFreeze({
+      ...base,
+      tempoMap: [{ at: 100 as Tick, microsecondsPerQuarter: 400_000 }],
+    });
+    const editor = createRuntime({
+      project,
+      session: {
+        ...createDefaultSession(project),
+        grid: GRID_16TH,
+      },
+      config: configWithHeadAfterEdit('nearest-grid'),
+    });
+
+    const scene = editor.getSnapshot().scene;
+    const row = scene.geometry.layout.rulerRows.tempo;
+    const start = {
+      x: tickToX(scene.geometry.timeAxis, 100 as Tick),
+      y: row.y + row.height / 2,
+    };
+    const end = {
+      x: tickToX(scene.geometry.timeAxis, 580 as Tick),
+      y: start.y,
+    };
+    dispatch(editor, {
+      type: 'pointer-down',
+      area: 'ruler',
+      point: start,
+      pointerId: 518,
+      button: 'left',
+      modifiers: NO_MODIFIERS,
+    });
+    dispatch(editor, {
+      type: 'pointer-move',
+      point: end,
+      pointerId: 518,
+      modifiers: Object.freeze({ ...NO_MODIFIERS, alt: true }),
+    });
+    const unsnapped = editor.getSnapshot();
+    expect(unsnapped.mouse.editing.headAfterEdit).toBe('nearest-grid');
+    expect(unsnapped.editor.session.snapEnabled).toBe(true);
+    expect(
+      unsnapped.scene.ruler.lanes.tempo.marks.map(({ tick }) => tick),
+    ).toEqual([580]);
+    const unsnappedHeadX = unsnapped.scene.editHead.x;
+    expect(unsnappedHeadX).toBe(
+      tickToX(unsnapped.scene.geometry.timeAxis, 580 as Tick),
+    );
+
+    dispatch(editor, {
+      type: 'pointer-modifiers',
+      modifiers: NO_MODIFIERS,
+    });
+    const snapped = editor.getSnapshot();
+    expect(
+      snapped.scene.ruler.lanes.tempo.marks.map(({ tick }) => tick),
+    ).toEqual([580]);
+    expect(snapped.scene.editHead.x).not.toBe(unsnappedHeadX);
+    dispatch(editor, { type: 'cancel-gesture', reason: 'escape' });
+    editor.dispose();
+  });
+
+  test('a click below the drag threshold selects without moving, and cancel leaves the point unchanged', () => {
+    const base = createDefaultProject();
+    const note = makeNote(base);
+    const project = deepFreeze({
+      ...base,
+      notes: [note],
+      tempoMap: [{ at: 960 as Tick, microsecondsPerQuarter: 400_000 }],
+    });
+    const editor = createRuntime({
+      project,
+      session: {
+        ...createDefaultSession(project),
+        selection: [note.id],
+      },
+    });
+    const scene = editor.getSnapshot().scene;
+    const row = scene.geometry.layout.rulerRows.tempo;
+    const point = {
+      x: tickToX(scene.geometry.timeAxis, 960 as Tick),
+      y: row.y + row.height / 2,
+    };
+    dispatch(editor, {
+      type: 'pointer-down',
+      area: 'ruler',
+      point,
+      pointerId: 512,
+      button: 'left',
+      modifiers: NO_MODIFIERS,
+    });
+    dispatch(editor, {
+      type: 'pointer-up',
+      point,
+      pointerId: 512,
+      modifiers: NO_MODIFIERS,
+    });
+    expect(editor.getSnapshot().editor.project).toBe(project);
+    expect(editor.getSnapshot().editor.session.selection).toEqual([]);
+    expect(editor.getSnapshot().editor.session.timelineSelection).toEqual([
+      { lane: 'tempo', at: 960 },
+    ]);
+    expect(editor.getSnapshot().editor.history.past).toHaveLength(0);
+
+    const beforeCancel = editor.getSnapshot();
+    beginTimelinePointDrag(editor, 'tempo', 960, 1920, 513);
+    expect(
+      editor
+        .getSnapshot()
+        .scene.ruler.lanes.tempo.marks.map(({ tick }) => tick),
+    ).toContain(1920);
+    dispatch(editor, { type: 'cancel-gesture', reason: 'escape' });
+    const canceled = editor.getSnapshot();
+    expect(canceled.editor.project).toBe(beforeCancel.editor.project);
+    expect(canceled.editor.history).toBe(beforeCancel.editor.history);
+    expect(canceled.editor.session.selection).toEqual(
+      beforeCancel.editor.session.selection,
+    );
+    expect(canceled.editor.session.timelineSelection).toEqual(
+      beforeCancel.editor.session.timelineSelection,
+    );
+    expect(
+      canceled.scene.ruler.lanes.tempo.marks.map(({ tick }) => tick),
+    ).toContain(960);
+    editor.dispose();
+  });
+
+  test('moves a selected note and selected tempo and meter points together during playback', () => {
+    const base = createDefaultProject();
+    const note = makeNote(base);
+    const project = deepFreeze({
+      ...base,
+      notes: [note],
+      tempoMap: [{ at: 960 as Tick, microsecondsPerQuarter: 400_000 }],
+      meterMap: [{ at: 960 as Tick, numerator: 3, denominator: 4 }],
+    });
+    const editor = createRuntime({
+      project,
+      session: {
+        ...createDefaultSession(project),
+        editHead: 480 as Tick,
+        selection: [note.id],
+      },
+      config: configWithHeadAfterEdit('preserve'),
+    });
+    leftClickAt(editor, 'tempo', 960, { ...NO_MODIFIERS, shift: true });
+    leftClickAt(editor, 'meter', 960, { ...NO_MODIFIERS, shift: true });
+    const before = editor.getSnapshot();
+    expect(before.editor.session.selection).toEqual([note.id]);
+    expect(before.editor.session.timelineSelection).toEqual([
+      { lane: 'tempo', at: 960 },
+      { lane: 'meter', at: 960 },
+    ]);
+    dispatch(editor, { type: 'shortcut', command: 'toggle-playback' });
+    expect(editor.getSnapshot().playing).toBe(true);
+
+    const previewEnd = beginTimelinePointDrag(editor, 'tempo', 960, 1920, 514);
+    const during = editor.getSnapshot();
+    expect(during.editor.project).toBe(project);
+    expect(
+      during.scene.ruler.lanes.tempo.marks.map(({ tick }) => tick),
+    ).toContain(1920);
+    dispatch(editor, {
+      type: 'pointer-up',
+      point: previewEnd,
+      pointerId: 514,
+      modifiers: NO_MODIFIERS,
+    });
+
+    const moved = editor.getSnapshot();
+    expect(moved.editor.project.notes[0]?.start).toBe(960);
+    expect(moved.editor.project.notes[0]?.pitch).toEqual(note.pitch);
+    expect(moved.editor.project.tempoMap).toEqual([
+      { at: 1920, microsecondsPerQuarter: 400_000 },
+    ]);
+    expect(moved.editor.project.meterMap).toEqual([
+      { at: 1920, numerator: 3, denominator: 4 },
+    ]);
+    expect(moved.editor.session.selection).toEqual([note.id]);
+    expect(moved.editor.session.timelineSelection).toEqual([
+      { lane: 'tempo', at: 1920 },
+      { lane: 'meter', at: 1920 },
+    ]);
+    expect(moved.editor.session.editHead).toBe(480);
+    expect(moved.editor.history.past).toHaveLength(1);
+    expect(moved.playing).toBe(true);
+
+    dispatch(editor, { type: 'shortcut', command: 'toggle-playback' });
+    dispatch(editor, { type: 'shortcut', command: 'undo' });
+    const restored = editor.getSnapshot();
+    expect(restored.editor.project).toEqual(project);
+    expect(restored.editor.session.selection).toEqual([note.id]);
+    expect(restored.editor.session.timelineSelection).toEqual(
+      before.editor.session.timelineSelection,
+    );
+    expect(restored.editor.session.editHead).toBe(480);
+
+    const noteRect = editor
+      .getSnapshot()
+      .scene.roll.notes.find(({ id }) => id === note.id);
+    if (noteRect === undefined) throw new Error('note rectangle is missing');
+    const notePoint = {
+      x: noteRect.rect.x + noteRect.rect.width / 2,
+      y: noteRect.rect.y + noteRect.rect.height / 2,
+    };
+    const timeAxis = editor.getSnapshot().scene.geometry.timeAxis;
+    const destination = {
+      x:
+        notePoint.x +
+        tickToX(timeAxis, 960 as Tick) -
+        tickToX(timeAxis, 0 as Tick),
+      y: notePoint.y,
+    };
+    dispatch(editor, {
+      type: 'pointer-down',
+      area: 'roll',
+      point: notePoint,
+      pointerId: 516,
+      button: 'left',
+      modifiers: NO_MODIFIERS,
+    });
+    dispatch(editor, {
+      type: 'pointer-move',
+      point: destination,
+      pointerId: 516,
+      modifiers: NO_MODIFIERS,
+    });
+    dispatch(editor, {
+      type: 'pointer-up',
+      point: destination,
+      pointerId: 516,
+      modifiers: NO_MODIFIERS,
+    });
+    const noteDragged = editor.getSnapshot();
+    expect(noteDragged.editor.project.notes[0]?.start).toBe(960);
+    expect(noteDragged.editor.project.notes[0]?.pitch).toEqual(note.pitch);
+    expect(noteDragged.editor.project.tempoMap).toEqual([
+      { at: 1920, microsecondsPerQuarter: 400_000 },
+    ]);
+    expect(noteDragged.editor.project.meterMap).toEqual([
+      { at: 1920, numerator: 3, denominator: 4 },
+    ]);
+    expect(noteDragged.editor.session.timelineSelection).toEqual([
+      { lane: 'tempo', at: 1920 },
+      { lane: 'meter', at: 1920 },
+    ]);
+    editor.dispose();
+  });
+
+  test('moves a point from tick zero and removes the old tick-zero event', () => {
+    const base = createDefaultProject();
+    const project = deepFreeze({
+      ...base,
+      tempoMap: [{ at: 0 as Tick, microsecondsPerQuarter: 500_000 }],
+    });
+    const editor = createRuntime({ project });
+    leftClickAt(editor, 'tempo', 0);
+    dragTimelinePoint(editor, 'tempo', 0, 480, 515);
+    expect(editor.getSnapshot().editor.project.tempoMap).toEqual([
+      { at: 480, microsecondsPerQuarter: 500_000 },
+    ]);
+    expect(editor.getSnapshot().editor.session.timelineSelection).toEqual([
+      { lane: 'tempo', at: 480 },
+    ]);
+    editor.dispose();
+  });
+
+  test('moves timeline points by one grid cell from the earliest selected item', () => {
+    const base = createDefaultProject();
+    const pointOnlyProject = deepFreeze({
+      ...base,
+      tempoMap: [{ at: 960 as Tick, microsecondsPerQuarter: 400_000 }],
+    });
+    const pointOnly = createRuntime({
+      project: pointOnlyProject,
+      session: {
+        ...createDefaultSession(pointOnlyProject),
+        timelineSelection: [{ lane: 'tempo', at: 960 as Tick }],
+        grid: GRID_16TH,
+      },
+    });
+    dispatch(pointOnly, {
+      type: 'shortcut',
+      command: 'move-selection-right',
+    });
+    expect(pointOnly.getSnapshot().editor.project.tempoMap).toEqual([
+      { at: 1200, microsecondsPerQuarter: 400_000 },
+    ]);
+    expect(pointOnly.getSnapshot().editor.session.timelineSelection).toEqual([
+      { lane: 'tempo', at: 1200 },
+    ]);
+    pointOnly.dispose();
+
+    const note = makeNote(base);
+    const mixedProject = deepFreeze({
+      ...base,
+      notes: [note],
+      tempoMap: [{ at: 960 as Tick, microsecondsPerQuarter: 400_000 }],
+    });
+    const mixed = createRuntime({
+      project: mixedProject,
+      session: {
+        ...createDefaultSession(mixedProject),
+        selection: [note.id],
+        timelineSelection: [{ lane: 'tempo', at: 960 as Tick }],
+        grid: GRID_16TH,
+      },
+    });
+    dispatch(mixed, {
+      type: 'shortcut',
+      command: 'move-selection-right',
+    });
+    const shifted = mixed.getSnapshot();
+    expect(shifted.editor.project.notes[0]?.start).toBe(240);
+    expect(shifted.editor.project.notes[0]?.pitch).toEqual(note.pitch);
+    expect(shifted.editor.project.tempoMap).toEqual([
+      { at: 1200, microsecondsPerQuarter: 400_000 },
+    ]);
+    expect(shifted.editor.session.timelineSelection).toEqual([
+      { lane: 'tempo', at: 1200 },
+    ]);
+    expect(shifted.editor.history.past).toHaveLength(1);
+    mixed.dispose();
+  });
+
   test('selects marks with click modifiers, deletes three lanes in one edit, and undoes them together', () => {
     const base = createDefaultProject();
     const note = makeNote(base);

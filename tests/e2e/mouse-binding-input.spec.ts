@@ -93,7 +93,7 @@ test('lists allowed pointer inputs as ordered radio choices', async ({
   ]);
   await action.selectOption({ label: '元に戻す' });
   await expect(choices).toHaveText(['クリック', 'ダブルクリック']);
-  await action.selectOption({ label: 'ノート移動' });
+  await action.selectOption({ label: 'ノート・変化点の移動' });
   await expect(inputType).toHaveCount(0);
   await action.selectOption({ label: 'メニュー' });
   await expect(inputType).toHaveCount(0);
@@ -543,9 +543,9 @@ test('captures Space with a note drag and saves the normalized key', async ({
   const dialog = await openOperationSettings(page, 'マウス割当');
   await dialog
     .getByRole('table', { name: SURFACE_TABLE })
-    .getByRole('button', { name: 'ノート移動の左ドラッグを編集' })
+    .getByRole('button', { name: 'ノート・変化点の移動の左ドラッグを編集' })
     .click();
-  const editor = page.getByRole('dialog', { name: 'ノート移動' });
+  const editor = page.getByRole('dialog', { name: 'ノート・変化点の移動' });
   await editor.screenshot({
     path: 'test-results/start-note-move-edit-1280.png',
   });
@@ -1153,13 +1153,17 @@ test('uses Tab and Ctrl+R to capture a key and finish an assignment', async ({
   const noteMoveIndex = await action
     .locator('option')
     .evaluateAll((options) =>
-      options.findIndex((option) => option.textContent === 'ノート移動'),
+      options.findIndex(
+        (option) => option.textContent === 'ノート・変化点の移動',
+      ),
     );
   expect(noteMoveIndex).toBeGreaterThanOrEqual(0);
   await action.press('Home');
   for (let index = 0; index < noteMoveIndex; index += 1)
     await action.press('ArrowDown');
-  await expect(action.locator('option:checked')).toHaveText('ノート移動');
+  await expect(action.locator('option:checked')).toHaveText(
+    'ノート・変化点の移動',
+  );
 
   await page.keyboard.press('Tab');
   const capture = editor.getByRole('group', { name: '入力', exact: true });
@@ -1173,9 +1177,20 @@ test('uses Tab and Ctrl+R to capture a key and finish an assignment', async ({
   const noteBody = editor.getByRole('checkbox', { name: 'ノート本体' });
   await expect(noteBody).toBeFocused();
   await page.keyboard.press('Space');
+  await page.keyboard.press('Tab');
+  const noteLeftEdge = editor.getByRole('checkbox', { name: 'ノートの左端' });
+  await expect(noteLeftEdge).toBeFocused();
+  await page.keyboard.press('Tab');
+  const noteRightEdge = editor.getByRole('checkbox', {
+    name: 'ノートの右端',
+  });
+  await expect(noteRightEdge).toBeFocused();
+  await page.keyboard.press('Tab');
+  const timeMarker = editor.getByRole('checkbox', {
+    name: '時間軸の変化点',
+  });
+  await expect(timeMarker).toBeFocused();
   const add = editor.getByRole('button', { name: '追加', exact: true });
-  await page.keyboard.press('Tab');
-  await page.keyboard.press('Tab');
   await page.keyboard.press('Tab');
   await expect(add).toBeFocused();
   await expect(add).toBeEnabled();

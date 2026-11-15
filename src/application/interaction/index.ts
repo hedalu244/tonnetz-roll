@@ -21,6 +21,8 @@ export type {
   MarqueeCandidate,
   MarqueeStart,
   NoteEditStart,
+  NoteEditMoveStart,
+  MoveGrab,
   NoteInputStart,
   TimeRangeCandidate,
   TimeRangeStart,
@@ -56,6 +58,7 @@ export {
   gestureHiddenNoteIds,
   gestureSelection,
   gestureTimelineSelection,
+  gestureTimelineMaps,
   gestureVelocities,
   reduceGesture,
 } from './gesture';
@@ -79,7 +82,7 @@ export {
   withVelocity,
   pasteNotes,
   resizeNoteEnds,
-  shiftNotes,
+  shiftSelection,
   transposeNotes,
 } from './note-commands';
 export {

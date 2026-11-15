@@ -1,11 +1,13 @@
 import {
   allTimelinePoints,
   isTrackEditable,
+  sameTimelinePoint,
   scrollExtents,
 } from '../application/editor';
 import type {
   AuditionRequest,
   EditorSelection,
+  MoveGrab,
 } from '../application/interaction';
 import type {
   GestureOptions,
@@ -30,6 +32,7 @@ import type {
   NoteEditStart,
   NoteInputStart,
   TimeRangeStart,
+  NoteEditMoveStart,
   VelocityCurveStart,
   VelocityEditStart,
 } from '../application/interaction';
@@ -54,6 +57,24 @@ type ResolvedInputStart = Readonly<{
   anchorOffsetPx: number;
   options: GestureOptions;
   pitchTracking: NoteInputStart['pitchTracking'];
+}>;
+
+type NoteEditStartFields = Pick<
+  NoteEditMoveStart,
+  | 'pointerId'
+  | 'startPoint'
+  | 'targets'
+  | 'clickSelection'
+  | 'pixelsPerTick'
+  | 'grid'
+  | 'dragThresholdPx'
+  | 'headAfterInsert'
+  | 'headAfterEdit'
+>;
+
+type ConsumedPointerInput = Readonly<{
+  consumedModifiers: readonly ModifierKey[];
+  consumedKeys: readonly string[];
 }>;
 
 type GestureStartDependencies = Readonly<{
@@ -90,6 +111,10 @@ export function createPointerGestureStart(
   dependencies: GestureStartDependencies,
 ): Readonly<{
   beginNoteEdit(press: PointerPress, hit: Extract<Hit, { kind: 'note' }>): void;
+  beginTimelinePointMove(
+    press: PointerPress,
+    hit: Extract<Hit, { kind: 'timeline-mark' }>,
+  ): void;
   beginVelocityEdit(
     press: PointerPress,
     hit: Extract<Hit, { kind: 'velocity-stem' }>,
@@ -132,6 +157,64 @@ export function createPointerGestureStart(
     dependencies.autoScroll.start(
       { pointerId, point, modifiers, mouse, scope, scrollPitch },
       dependencies.gesture.apply,
+    );
+  }
+
+  function noteEditStartFields(
+    press: PointerPress,
+    targets: NoteEditMoveStart['targets'],
+    clickSelection: EditorSelection | null,
+  ): NoteEditStartFields {
+    const project = context.state.editor.project;
+    const session = context.state.editor.session;
+    return Object.freeze({
+      pointerId: press.pointerId,
+      startPoint: press.point,
+      targets,
+      clickSelection,
+      pixelsPerTick: press.scene.geometry.timeAxis.pixelsPerTick,
+      grid: gridMap(project, session.grid, context.initial.timelineDefaults),
+      dragThresholdPx: context.initial.interaction.dragThresholdPx,
+      headAfterInsert: session.headAfterInsert,
+      headAfterEdit: press.mouse.editing.headAfterEdit,
+    });
+  }
+
+  function consumedPointerInput(press: PointerPress): ConsumedPointerInput {
+    return Object.freeze({
+      consumedModifiers: press.drag?.consumedModifiers ?? Object.freeze([]),
+      consumedKeys: press.drag?.consumedKeys ?? Object.freeze([]),
+    });
+  }
+
+  function beginNoteEditGesture(
+    input: Readonly<{
+      press: PointerPress;
+      gestureContext: NoteEditStart;
+      scope: GestureModifierScope;
+      scrollPitch: boolean;
+      consumedInput: ConsumedPointerInput;
+    }>,
+  ): void {
+    const { press, gestureContext, scope, scrollPitch, consumedInput } = input;
+    const mousePreferences = press.mouse;
+    setGestureSettings(
+      mousePreferences,
+      consumedInput.consumedModifiers,
+      consumedInput.consumedKeys,
+    );
+    const transition = dependencies.gesture.begin({
+      type: 'begin',
+      context: gestureContext,
+    });
+    dependencies.handleAudition(transition.audition);
+    startAutoScroll(
+      press.pointerId,
+      press.point,
+      press.modifiers,
+      mousePreferences,
+      scope,
+      scrollPitch,
     );
   }
 
@@ -284,15 +367,6 @@ export function createPointerGestureStart(
     const orderedIds = [hit.id, ...targetIds.filter((id) => id !== hit.id)];
     const targets = dependencies.notes.noteEditTargets(orderedIds);
     if (targets === null) return;
-    const grabbed = targets.find(({ note }) => note.id === hit.id);
-    if (grabbed === undefined) return;
-    const minDuration = makeDuration(
-      context.initial.interaction.minDurationTicks,
-    );
-    if (!minDuration.ok) {
-      context.addNotice(minDuration.error.message);
-      return;
-    }
     const kind =
       dragAction?.kind === 'resize-left'
         ? 'resize-start'
@@ -306,70 +380,112 @@ export function createPointerGestureStart(
       return;
     }
     if (kind === null) return;
-    const copyIds =
-      kind === 'move' ? dependencies.notes.makeNoteIds(targets.length) : [];
-    if (copyIds === null) return;
-    const consumedModifiers =
-      press.drag?.consumedModifiers ?? Object.freeze([]);
-    const consumedKeys = press.drag?.consumedKeys ?? Object.freeze([]);
-    setGestureSettings(mousePreferences, consumedModifiers, consumedKeys);
-    const sharedContext = {
-      pointerId: press.pointerId,
-      startPoint: press.point,
-      grabbedId: hit.id,
-      targets,
-      clickSelection,
-      pixelsPerTick: scene.geometry.timeAxis.pixelsPerTick,
-      grid: gridMap(
-        context.state.editor.project,
-        context.state.editor.session.grid,
-        context.initial.timelineDefaults,
-      ),
-      dragThresholdPx: context.initial.interaction.dragThresholdPx,
-      headAfterInsert: context.state.editor.session.headAfterInsert,
-      headAfterEdit: mousePreferences.editing.headAfterEdit,
-      velocity: grabbed.note.velocity,
-    };
-    const gestureContext: NoteEditStart =
-      kind === 'move'
-        ? Object.freeze({
-            ...sharedContext,
-            kind,
-            copyIds: Object.freeze(copyIds),
-            rowHeight: scene.geometry.pitchAxis.pixelsPerOctave / 12,
-            moveSnap: mousePreferences.editing.moveSnap,
-            space: context.state.editor.project.space,
-            projection: representativeProjection(transform),
-            options: dependencies.gesture.options(
-              mousePreferences,
-              'move',
-              press.modifiers,
-              context.state.editor.session.snapEnabled,
-              consumedModifiers,
-              consumedKeys,
-            ),
-          })
-        : Object.freeze({
-            ...sharedContext,
-            kind,
-            resizeSnap: mousePreferences.editing.resizeSnap,
-            resizeCrossing: mousePreferences.editing.singleNoteResizeCrossing,
-            resizeMinimum: mousePreferences.editing.resizeMinimum,
-            minDuration: minDuration.value,
-          });
-    const transition = dependencies.gesture.begin({
-      type: 'begin',
-      context: gestureContext,
-    });
-    dependencies.handleAudition(transition.audition);
-    startAutoScroll(
-      press.pointerId,
-      press.point,
-      press.modifiers,
-      mousePreferences,
-      kind === 'move' ? 'move' : 'resize',
-      true,
+    const timelinePoints = selected ? press.timelineSelection : [];
+    if (kind === 'move') {
+      beginMoveEdit({
+        press,
+        targets,
+        grab: Object.freeze({ kind: 'note', id: hit.id }),
+        timelinePoints,
+        pitch: Object.freeze({
+          rowHeight: scene.geometry.pitchAxis.pixelsPerOctave / 12,
+          space: context.state.editor.project.space,
+          projection: representativeProjection(transform),
+        }),
+        clickSelection,
+      });
+      return;
+    }
+    const minDuration = makeDuration(
+      context.initial.interaction.minDurationTicks,
     );
+    if (!minDuration.ok) {
+      context.addNotice(minDuration.error.message);
+      return;
+    }
+    const consumedInput = consumedPointerInput(press);
+    const gestureContext: NoteEditStart = Object.freeze({
+      ...noteEditStartFields(press, targets, clickSelection),
+      kind,
+      grabbedId: hit.id,
+      resizeSnap: mousePreferences.editing.resizeSnap,
+      resizeCrossing: mousePreferences.editing.singleNoteResizeCrossing,
+      resizeMinimum: mousePreferences.editing.resizeMinimum,
+      minDuration: minDuration.value,
+    });
+    beginNoteEditGesture({
+      press,
+      gestureContext,
+      scope: 'resize',
+      scrollPitch: true,
+      consumedInput,
+    });
+  }
+
+  function beginMoveEdit(
+    input: Readonly<{
+      press: PointerPress;
+      targets: NoteEditStart['targets'];
+      grab: MoveGrab;
+      timelinePoints: NoteEditMoveStart['timelinePoints'];
+      pitch: NoteEditMoveStart['pitch'];
+      clickSelection: EditorSelection | null;
+    }>,
+  ): void {
+    const { press, targets } = input;
+    const mousePreferences = press.mouse;
+    const consumedInput = consumedPointerInput(press);
+    const copyIds = dependencies.notes.makeNoteIds(targets.length);
+    if (copyIds === null) return;
+    const gestureContext: NoteEditMoveStart = Object.freeze({
+      ...noteEditStartFields(press, input.targets, input.clickSelection),
+      kind: 'move',
+      timelineMaps: context.state.editor.project,
+      grab: input.grab,
+      timelinePoints: Object.freeze([...input.timelinePoints]),
+      pitch: input.pitch,
+      copyIds,
+      moveSnap: mousePreferences.editing.moveSnap,
+      options: dependencies.gesture.options(
+        mousePreferences,
+        'move',
+        press.modifiers,
+        context.state.editor.session.snapEnabled,
+        consumedInput.consumedModifiers,
+        consumedInput.consumedKeys,
+      ),
+    });
+    beginNoteEditGesture({
+      press,
+      gestureContext,
+      scope: 'move',
+      scrollPitch: input.pitch !== null,
+      consumedInput,
+    });
+  }
+
+  function beginTimelinePointMove(
+    press: PointerPress,
+    hit: Extract<Hit, { kind: 'timeline-mark' }>,
+  ): void {
+    const point = Object.freeze({ lane: hit.lane, at: hit.tick });
+    const selected = press.timelineSelection.some((reference) =>
+      sameTimelinePoint(reference, point),
+    );
+    if (!selected)
+      context.updateSession({ selection: [], timelineSelection: [point] });
+    const targets = selected
+      ? dependencies.notes.noteEditTargets(press.selection)
+      : Object.freeze([]);
+    if (targets === null) return;
+    beginMoveEdit({
+      press,
+      targets,
+      grab: Object.freeze({ kind: 'timeline-point', point }),
+      timelinePoints: selected ? press.timelineSelection : [point],
+      pitch: null,
+      clickSelection: null,
+    });
   }
 
   function beginVelocityEdit(
@@ -681,6 +797,7 @@ export function createPointerGestureStart(
 
   return Object.freeze({
     beginNoteEdit,
+    beginTimelinePointMove,
     beginVelocityEdit,
     beginVelocityCurve,
     beginInput,

@@ -2,6 +2,7 @@ import { describe, expect, test } from 'vitest';
 import { createDefaultMousePreferences } from '../../src/composition/defaults';
 import {
   isAllowedGestureModifierBinding,
+  isAllowedPointerBinding,
   normalizeBindingKey,
   pointerButtonMask,
   resolveGestureOptions as resolveGestureOptionsFromMouse,
@@ -151,6 +152,24 @@ describe('C05 mouse binding resolution', () => {
       if (result.ok) expect(result.value?.action.kind).toBe(kind);
     },
   );
+
+  test('allows move-note on time markers and resolves the default left drag there', () => {
+    const binding = defaultMouse.bindings.find(
+      ({ action }) => action.kind === 'move-note',
+    );
+    expect(binding?.contexts).toEqual(['note-body', 'time-marker']);
+    expect(
+      binding === undefined ? false : isAllowedPointerBinding(binding),
+    ).toBe(true);
+    const result = resolve('time-marker', {
+      kind: 'drag',
+      button: 'left',
+    });
+    expect(result).toMatchObject({
+      ok: true,
+      value: { action: { kind: 'move-note' } },
+    });
+  });
 
   test.each([
     ['roll-empty', {}, 0, 1, 'pan', 'pitch', 'y'],

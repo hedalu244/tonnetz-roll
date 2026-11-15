@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import {
   allTimelinePoints,
+  moveTimelinePoints,
   reconcileTimelineSelection,
   timelinePointDeletionCommands,
 } from '../../src/application/editor';
@@ -103,6 +104,59 @@ describe('C04 timeline selection reconciliation', () => {
       point('meter', 30),
       point('scale', 15),
     ]);
+  });
+
+  test('moves and copies selected values while replacing destination ticks', () => {
+    const maps = deepFreeze({
+      tempoMap: [
+        { at: 0 as Tick, microsecondsPerQuarter: 500_000 },
+        { at: 120 as Tick, microsecondsPerQuarter: 400_000 },
+        { at: 240 as Tick, microsecondsPerQuarter: 300_000 },
+      ],
+      meterMap: [
+        { at: 0 as Tick, numerator: 4, denominator: 4 },
+        { at: 120 as Tick, numerator: 3, denominator: 4 },
+      ],
+      scaleMap: [
+        { at: 30 as Tick, scale: { fifths: 0, mode: 'major' as const } },
+      ],
+    });
+    const selected = [point('tempo', 120), point('meter', 0)];
+    const moved = moveTimelinePoints(maps, selected, 120, false);
+
+    expect(moved.tempoMap).toEqual([
+      { at: 0, microsecondsPerQuarter: 500_000 },
+      { at: 240, microsecondsPerQuarter: 400_000 },
+    ]);
+    expect(moved.meterMap).toEqual([{ at: 120, numerator: 4, denominator: 4 }]);
+    expect(moved.scaleMap).toBe(maps.scaleMap);
+    expect(maps.tempoMap[1]?.at).toBe(120);
+
+    const copied = moveTimelinePoints(maps, selected, 120, true);
+    expect(copied.tempoMap).toEqual([
+      { at: 0, microsecondsPerQuarter: 500_000 },
+      { at: 120, microsecondsPerQuarter: 400_000 },
+      { at: 240, microsecondsPerQuarter: 400_000 },
+    ]);
+    expect(copied.meterMap).toEqual([
+      { at: 0, numerator: 4, denominator: 4 },
+      { at: 120, numerator: 4, denominator: 4 },
+    ]);
+    expect(copied.scaleMap).toBe(maps.scaleMap);
+
+    const sourceWinsCopyCollision = moveTimelinePoints(
+      maps,
+      [point('tempo', 120)],
+      0,
+      true,
+    );
+    expect(sourceWinsCopyCollision.tempoMap).toEqual([
+      { at: 0, microsecondsPerQuarter: 500_000 },
+      { at: 120, microsecondsPerQuarter: 400_000 },
+      { at: 240, microsecondsPerQuarter: 300_000 },
+    ]);
+    expect(sourceWinsCopyCollision).not.toBe(maps);
+    expect(moveTimelinePoints(maps, selected, 0, false)).toBe(maps);
   });
 
   test('builds deletion commands only for lanes with selected points', () => {

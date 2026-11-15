@@ -748,7 +748,9 @@ export function createDefaultMousePreferences(): MousePreferences {
       { kind: 'select', operation: 'toggle' },
       ['shift', 'meta'],
     ),
-    buttonPointerBinding(['note-body'], 'drag', { kind: 'move-note' }),
+    buttonPointerBinding(['note-body', 'time-marker'], 'drag', {
+      kind: 'move-note',
+    }),
     buttonPointerBinding(
       ['note-left-edge'],
       'drag',

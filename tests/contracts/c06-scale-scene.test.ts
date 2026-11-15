@@ -129,6 +129,7 @@ function input(
 ): SceneInput {
   return {
     project,
+    timelineMaps: null,
     timelineDefaults,
     timelineEditor: null,
     appearance: DEFAULT_APPEARANCE,

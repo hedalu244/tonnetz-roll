@@ -2943,10 +2943,6 @@ dialog h2 {
   pointer-events: none;
 }
 
-.time-axis-region {
-  cursor: ew-resize;
-}
-
 .time-axis-label {
   fill: var(--color-text);
   font-variant-numeric: tabular-nums;

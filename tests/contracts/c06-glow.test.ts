@@ -54,6 +54,7 @@ function makeInput(
 ): SceneInput {
   return {
     project,
+    timelineMaps: null,
     timelineDefaults,
     timelineEditor: null,
     appearance: APPEARANCE,

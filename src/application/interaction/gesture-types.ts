@@ -19,7 +19,12 @@ import type {
 } from '../../core/model';
 import type { PointerHeadAfterEdit } from '../config';
 import type { GestureOptions, MousePreferences } from '../config';
-import type { LoopRange, HeadAfterInsert, TimelinePointRef } from '../editor';
+import type {
+  LoopRange,
+  HeadAfterInsert,
+  TimelineMaps,
+  TimelinePointRef,
+} from '../editor';
 import type { NotePreview } from '../scene';
 import type { PointerButton } from './editor-types';
 import type { GestureCommit, NoteEditTarget } from './note-commands';
@@ -104,7 +109,6 @@ export type LoopRangeStart = Readonly<{
 export type NoteEditStartBase = Readonly<{
   pointerId: number;
   startPoint: Point;
-  grabbedId: NoteId;
   targets: readonly NoteEditTarget[];
   clickSelection: EditorSelection | null;
   pixelsPerTick: number;
@@ -112,23 +116,32 @@ export type NoteEditStartBase = Readonly<{
   dragThresholdPx: number;
   headAfterInsert: HeadAfterInsert;
   headAfterEdit: PointerHeadAfterEdit;
-  velocity: Velocity;
 }>;
+
+export type MoveGrab =
+  | Readonly<{ kind: 'note'; id: NoteId }>
+  | Readonly<{ kind: 'timeline-point'; point: TimelinePointRef }>;
 
 export type NoteEditMoveStart = NoteEditStartBase &
   Readonly<{
     kind: 'move';
+    timelineMaps: TimelineMaps;
+    grab: MoveGrab;
+    timelinePoints: readonly TimelinePointRef[];
+    pitch: Readonly<{
+      rowHeight: number;
+      space: MusicalSpace;
+      projection: RepresentativeProjection;
+    }> | null;
     copyIds: readonly NoteId[];
-    rowHeight: number;
     moveSnap: 'relative' | 'absolute';
-    space: MusicalSpace;
-    projection: RepresentativeProjection;
     options: GestureOptions;
   }>;
 
 export type NoteEditResizeStart = NoteEditStartBase &
   Readonly<{
     kind: 'resize-start' | 'resize-end';
+    grabbedId: NoteId;
     resizeSnap: 'relative' | 'absolute';
     resizeCrossing: 'stop' | 'reverse';
     resizeMinimum: 'individual' | 'group';
@@ -145,6 +158,8 @@ export type NoteMoveGestureState = Readonly<{
   copy: boolean;
   initialAxis: 'time' | 'pitch' | null;
   semitones: number;
+  tickDelta: number;
+  timelineMaps: TimelineMaps;
   results: readonly Note[];
   head: Tick | null;
 }>;

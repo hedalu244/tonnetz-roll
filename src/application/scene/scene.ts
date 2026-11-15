@@ -10,6 +10,7 @@ import type { Rect } from '../../core/geometry';
 import { scrollExtents } from '../editor';
 import { velocityLaneDisplay } from '../editor';
 import type { AreaDisplay, EditorSession, TimelineLane } from '../editor';
+import type { TimelineMaps } from '../editor';
 import type { ResolvedAppearance, ViewConfig } from '../config';
 import type {
   EditorScene,
@@ -296,12 +297,12 @@ export function createSceneBuilder(): (input: SceneInput) => EditorScene {
   );
   const rulerLanesFor = memoizeLast(
     (
-      project: Project,
+      maps: TimelineMaps,
       geometry: ViewGeometry,
       defaults: TimelineDefaults,
       view: ViewConfig,
       timelineSelection: EditorSession['timelineSelection'],
-    ) => buildRulerLanes(project, geometry, defaults, view, timelineSelection),
+    ) => buildRulerLanes(maps, geometry, defaults, view, timelineSelection),
   );
   const loopFor = memoizeLast(buildLoop);
   const tonnetzFor = memoizeLast(
@@ -567,7 +568,7 @@ export function createSceneBuilder(): (input: SceneInput) => EditorScene {
       meterMap,
     );
     const lanes = rulerLanesFor(
-      project,
+      input.timelineMaps ?? project,
       geometry,
       input.timelineDefaults,
       input.view,

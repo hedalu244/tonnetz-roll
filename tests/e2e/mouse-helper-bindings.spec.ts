@@ -66,7 +66,7 @@ test('edits a helper modifier and scopes together without moving its saved row',
     editor.getByRole('checkbox', { name: 'ノートの入力' }),
   ).toBeChecked();
   await expect(
-    editor.getByRole('checkbox', { name: 'ノートの移動' }),
+    editor.getByRole('checkbox', { name: 'ノート・変化点の移動' }),
   ).toBeChecked();
   await expect(
     editor.getByRole('checkbox', { name: 'ノートのリサイズ' }),
@@ -193,7 +193,7 @@ test('adds an effect with scope choices after the key field', async ({
     editor.getByRole('checkbox', { name: 'ノートの入力' }),
   ).not.toBeChecked();
   await expect(
-    editor.getByRole('checkbox', { name: 'ノートの移動' }),
+    editor.getByRole('checkbox', { name: 'ノート・変化点の移動' }),
   ).not.toBeChecked();
   await expect(
     editor.getByRole('checkbox', { name: 'ノートのリサイズ' }),
@@ -227,7 +227,7 @@ test('preselects only note move when duplicate effect is chosen', async ({
     scopes.locator('td.mouse-binding-selector-cell input:not(:disabled)'),
   ).toHaveCount(1);
   await expect(
-    scopes.getByRole('checkbox', { name: 'ノートの移動' }),
+    scopes.getByRole('checkbox', { name: 'ノート・変化点の移動' }),
   ).toBeChecked();
 });
 
@@ -267,7 +267,11 @@ test('closes unchanged helper additions and edits without saving', async ({
     .getByLabel('効果')
     .selectOption({ label: '一時スナップ: OFF' });
   await captureKeys(page, candidate, ['Alt']);
-  for (const scope of ['ノートのリサイズ', 'ノートの移動', 'ノートの入力'])
+  for (const scope of [
+    'ノートのリサイズ',
+    'ノート・変化点の移動',
+    'ノートの入力',
+  ])
     await candidate.getByRole('checkbox', { name: scope }).check();
   const addConfirm = candidate.getByRole('button', {
     name: '追加',

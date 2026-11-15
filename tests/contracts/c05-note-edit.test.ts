@@ -14,6 +14,8 @@ import {
   gestureHead,
   gestureHiddenNoteIds,
   gesturePreviews,
+  gestureTimelineMaps,
+  gestureTimelineSelection,
   isNoteMoveGesture,
   reduceGesture,
   type GestureState,
@@ -81,7 +83,6 @@ type SharedNoteEditStart = Pick<
   MoveNoteEditStart,
   | 'pointerId'
   | 'startPoint'
-  | 'grabbedId'
   | 'targets'
   | 'clickSelection'
   | 'pixelsPerTick'
@@ -89,14 +90,13 @@ type SharedNoteEditStart = Pick<
   | 'dragThresholdPx'
   | 'headAfterInsert'
   | 'headAfterEdit'
-  | 'velocity'
+  | 'timelineMaps'
 >;
 
 function sharedStart(target: Note): SharedNoteEditStart {
   return {
     pointerId: 7,
     startPoint: { x: 10, y: 20 },
-    grabbedId: target.id,
     targets: [{ note: target, midi: required(makeMidiNote(60)) }],
     clickSelection: null,
     pixelsPerTick: 1,
@@ -104,7 +104,11 @@ function sharedStart(target: Note): SharedNoteEditStart {
     dragThresholdPx: 4,
     headAfterInsert: 'drag-start',
     headAfterEdit: 'position',
-    velocity: target.velocity,
+    timelineMaps: {
+      tempoMap: project.tempoMap,
+      meterMap: project.meterMap,
+      scaleMap: project.scaleMap,
+    },
   };
 }
 
@@ -115,11 +119,11 @@ function moveStart(
   return deepFreeze({
     ...sharedStart(target),
     kind: 'move',
+    grab: { kind: 'note', id: target.id },
+    timelinePoints: [],
+    pitch: { rowHeight: 10, space: project.space, projection },
     copyIds: [required(makeNoteId('copy'))],
-    rowHeight: 10,
     moveSnap: 'relative',
-    space: project.space,
-    projection,
     options: gestureOptions({ snap: true }),
     ...overrides,
   });
@@ -132,6 +136,7 @@ function resizeNoteStart(
   return deepFreeze({
     ...sharedStart(target),
     kind: 'resize-end',
+    grabbedId: target.id,
     resizeSnap: 'absolute',
     resizeCrossing: 'stop',
     resizeMinimum: 'individual',
@@ -413,7 +418,6 @@ describe('C05 note edit', () => {
       resizeNoteStart({
         kind: 'resize-end',
         targets: [{ note: target, midi: required(makeMidiNote(60)) }],
-        velocity: target.velocity,
       }),
     );
     const endState = active(move(resizeEnd.state, 30, 20).state);
@@ -423,7 +427,6 @@ describe('C05 note edit', () => {
       resizeNoteStart({
         kind: 'resize-start',
         targets: [{ note: target, midi: required(makeMidiNote(60)) }],
-        velocity: target.velocity,
       }),
     );
     const startState = active(move(resizeStart.state, 30, 20).state);
@@ -448,7 +451,7 @@ describe('C05 note edit', () => {
             moveStart({
               kind: 'move',
               targets,
-              grabbedId: grabbed.id,
+              grab: { kind: 'note', id: grabbed.id },
               startPoint: { x: 0, y: 0 },
               grid: grid120,
               moveSnap,
@@ -477,7 +480,7 @@ describe('C05 note edit', () => {
               { note: boundaryOther, midi: required(makeMidiNote(64)) },
               { note: boundaryGrabbed, midi: required(makeMidiNote(60)) },
             ],
-            grabbedId: boundaryGrabbed.id,
+            grab: { kind: 'note', id: boundaryGrabbed.id },
             startPoint: { x: 0, y: 0 },
             grid: grid120,
             moveSnap: 'absolute',
@@ -490,6 +493,234 @@ describe('C05 note edit', () => {
     expect(boundary.results.map(({ start }) => start)).toEqual([0, 140]);
     expect(boundary.results[1]!.start - boundary.results[0]!.start).toBe(140);
     expect(boundary.results.map(({ duration }) => duration)).toEqual([40, 30]);
+  });
+
+  test('moves timeline points from the grabbed point anchor without pitch movement', () => {
+    const maps = deepFreeze({
+      tempoMap: [
+        { at: 33 as Tick, microsecondsPerQuarter: 400_000 },
+        { at: 120 as Tick, microsecondsPerQuarter: 500_000 },
+      ],
+      meterMap: [],
+      scaleMap: [],
+    });
+    const point = Object.freeze({ lane: 'tempo' as const, at: 33 as Tick });
+    const run = (moveSnap: MoveNoteEditStart['moveSnap']) =>
+      activeMove(
+        move(
+          begin(
+            moveStart({
+              targets: [],
+              grab: { kind: 'timeline-point', point },
+              timelinePoints: [point],
+              timelineMaps: maps,
+              pitch: null,
+              moveSnap,
+              grid: grid120,
+              pixelsPerTick: 1,
+              startPoint: { x: 0, y: 0 },
+            }),
+          ).state,
+          120,
+          -500,
+          gestureOptions({ snap: true, axis: 'pitch' }),
+        ).state,
+      );
+
+    const relative = run('relative');
+    const absolute = run('absolute');
+    expect(relative.tickDelta).toBe(120);
+    expect(absolute.tickDelta).toBe(87);
+    expect(relative.semitones).toBe(0);
+    expect(relative.results).toEqual([]);
+    expect(relative.timelineMaps.tempoMap).toEqual([
+      { at: 120, microsecondsPerQuarter: 500_000 },
+      { at: 153, microsecondsPerQuarter: 400_000 },
+    ]);
+    expect(absolute.timelineMaps.tempoMap[0]?.at).toBe(120);
+    expect(gesturePreviews(relative)).toEqual([]);
+    expect(gestureTimelineSelection(relative)).toEqual([
+      { lane: 'tempo', at: 153 },
+    ]);
+    expect(gestureTimelineMaps(relative)).toBe(relative.timelineMaps);
+  });
+
+  test('moves notes and selected timeline lanes together, replacing destinations in changed lanes', () => {
+    const target = note('mixed-source', 60, 120, 30);
+    const tempoPoint = { lane: 'tempo', at: 120 as Tick } as const;
+    const meterPoint = { lane: 'meter', at: 0 as Tick } as const;
+    const maps = deepFreeze({
+      tempoMap: [
+        { at: 0 as Tick, microsecondsPerQuarter: 500_000 },
+        { at: 120 as Tick, microsecondsPerQuarter: 400_000 },
+        { at: 180 as Tick, microsecondsPerQuarter: 300_000 },
+      ],
+      meterMap: [
+        { at: 0 as Tick, numerator: 4, denominator: 4 },
+        { at: 60 as Tick, numerator: 3, denominator: 4 },
+      ],
+      scaleMap: [
+        { at: 0 as Tick, scale: { fifths: 0, mode: 'major' as const } },
+      ],
+    });
+    const begun = begin(
+      moveStart({
+        targets: [{ note: target, midi: required(makeMidiNote(60)) }],
+        grab: { kind: 'note', id: target.id },
+        timelinePoints: [tempoPoint, meterPoint],
+        timelineMaps: maps,
+        grid: grid120,
+        pixelsPerTick: 1,
+        startPoint: { x: 0, y: 0 },
+      }),
+    );
+    expect(gestureTimelineMaps(begun.state)).toBeNull();
+    const moved = activeMove(
+      move(begun.state, 60, 0, gestureOptions({ snap: false })).state,
+    );
+    expect(moved.results[0]?.pitch).toEqual(target.pitch);
+    expect(moved.results[0]?.start).toBe(180);
+    expect(moved.tickDelta).toBe(60);
+    expect(moved.timelineMaps.tempoMap).toEqual([
+      { at: 0, microsecondsPerQuarter: 500_000 },
+      { at: 180, microsecondsPerQuarter: 400_000 },
+    ]);
+    expect(moved.timelineMaps.meterMap).toEqual([
+      { at: 60, numerator: 4, denominator: 4 },
+    ]);
+    expect(moved.timelineMaps.scaleMap).toBe(maps.scaleMap);
+    expect(gestureTimelineSelection(moved)).toEqual([
+      { lane: 'tempo', at: 180 },
+      { lane: 'meter', at: 60 },
+    ]);
+
+    const commit = expectEditGestureCommit(
+      end(moved, 60, 0, gestureOptions({ snap: false })).commit,
+    );
+    expect(commit.command).toEqual({
+      type: 'compound',
+      commands: [
+        { type: 'replace-notes', notes: [{ ...target, start: 180 }] },
+        {
+          type: 'set-tempo-map',
+          tempoMap: [
+            { at: 0, microsecondsPerQuarter: 500_000 },
+            { at: 180, microsecondsPerQuarter: 400_000 },
+          ],
+        },
+        {
+          type: 'set-meter-map',
+          meterMap: [{ at: 60, numerator: 4, denominator: 4 }],
+        },
+      ],
+    });
+    expect(commit.after.timelineSelection).toEqual([
+      { lane: 'tempo', at: 180 },
+      { lane: 'meter', at: 60 },
+    ]);
+  });
+
+  test('copies points and clamps point-only and mixed moves at tick zero', () => {
+    const point = { lane: 'tempo' as const, at: 0 as Tick };
+    const maps = deepFreeze({
+      tempoMap: [{ at: 0 as Tick, microsecondsPerQuarter: 500_000 }],
+      meterMap: [],
+      scaleMap: [],
+    });
+    const pointOnly = moveStart({
+      targets: [],
+      grab: { kind: 'timeline-point', point },
+      timelinePoints: [point],
+      timelineMaps: maps,
+      pitch: null,
+      startPoint: { x: 0, y: 0 },
+    });
+    const pointAtZero = activeMove(
+      move(begin(pointOnly).state, -20, 300, gestureOptions({ snap: false }))
+        .state,
+    );
+    expect(pointAtZero.tickDelta).toBe(0);
+    expect(pointAtZero.results).toEqual([]);
+    expect(
+      end(pointAtZero, -20, 300, gestureOptions({ snap: false })).commit,
+    ).toBeNull();
+
+    const mixedTarget = note('zero-mixed', 60, 120, 20);
+    const mixed = activeMove(
+      move(
+        begin(
+          moveStart({
+            targets: [{ note: mixedTarget, midi: required(makeMidiNote(60)) }],
+            timelinePoints: [point],
+            timelineMaps: maps,
+            grid: grid120,
+            pixelsPerTick: 1,
+            startPoint: { x: 0, y: 0 },
+          }),
+        ).state,
+        -20,
+        400,
+        gestureOptions({ snap: false }),
+      ).state,
+    );
+    expect(mixed.tickDelta).toBe(0);
+    expect(mixed.results[0]).toEqual(mixedTarget);
+
+    const copied = activeMove(
+      move(
+        begin(pointOnly).state,
+        60,
+        0,
+        gestureOptions({ snap: false, duplicate: true }),
+      ).state,
+    );
+    expect(copied.timelineMaps.tempoMap).toEqual([
+      { at: 0, microsecondsPerQuarter: 500_000 },
+      { at: 60, microsecondsPerQuarter: 500_000 },
+    ]);
+    const copiedCommit = expectEditGestureCommit(
+      end(copied, 60, 0, gestureOptions({ snap: false, duplicate: true }))
+        .commit,
+    );
+    expect(copiedCommit.command).toEqual({
+      type: 'set-tempo-map',
+      tempoMap: [
+        { at: 0, microsecondsPerQuarter: 500_000 },
+        { at: 60, microsecondsPerQuarter: 500_000 },
+      ],
+    });
+    expect(copiedCommit.after.timelineSelection).toEqual([
+      { lane: 'tempo', at: 60 },
+    ]);
+  });
+
+  test('retains timeline map references before the threshold and on zero movement', () => {
+    const point = { lane: 'tempo' as const, at: 0 as Tick };
+    const maps = deepFreeze({
+      tempoMap: [{ at: 0 as Tick, microsecondsPerQuarter: 500_000 }],
+      meterMap: [],
+      scaleMap: [],
+    });
+    const begun = begin(
+      moveStart({
+        targets: [],
+        grab: { kind: 'timeline-point', point },
+        timelinePoints: [point],
+        timelineMaps: maps,
+        pitch: null,
+        grid: grid120,
+        startPoint: { x: 0, y: 0 },
+      }),
+    );
+    const beforeThreshold = activeMove(move(begun.state, 2, 2).state);
+    expect(beforeThreshold.timelineMaps).toBe(maps);
+    expect(gestureTimelineMaps(beforeThreshold)).toBeNull();
+    const unchangedMove = activeMove(move(begun.state, 5, 0).state);
+    expect(unchangedMove.dragged).toBe(true);
+    expect(unchangedMove.tickDelta).toBe(0);
+    expect(unchangedMove.timelineMaps).toBe(maps);
+    expect(gestureTimelineMaps(unchangedMove)).toBe(maps);
+    expect(gestureTimelineSelection(unchangedMove)).toEqual([point]);
   });
 
   test('uses the configured snap mode for right-edge resizing across targets', () => {
@@ -674,7 +905,7 @@ describe('C05 note edit', () => {
       { note: second, midi: required(makeMidiNote(64)) },
     ];
     const resizeEnd = (
-      grabbedId: NoteEditStart['grabbedId'],
+      grabbedId: ResizeNoteEditStart['grabbedId'],
       resizeMinimum: ResizeNoteEditStart['resizeMinimum'],
       moveX: number,
     ) =>
@@ -783,7 +1014,7 @@ describe('C05 note edit', () => {
       for (const headAfterInsert of ['drag-start', 'drag-end'] as const) {
         const context = moveStart({
           targets: [target],
-          grabbedId: source.id,
+          grab: { kind: 'note', id: source.id },
           startPoint: { x: 0, y: 0 },
           grid: grid120,
           headAfterInsert,
@@ -838,7 +1069,7 @@ describe('C05 note edit', () => {
     const target = { note: source, midi: required(makeMidiNote(60)) };
     const moveContext = moveStart({
       targets: [target],
-      grabbedId: source.id,
+      grab: { kind: 'note', id: source.id },
       startPoint: { x: 0, y: 0 },
       grid: grid120,
       headAfterInsert: 'drag-start',
@@ -879,7 +1110,7 @@ describe('C05 note edit', () => {
     ];
     const context = moveStart({
       targets: pair,
-      grabbedId: low.id,
+      grab: { kind: 'note', id: low.id },
       startPoint: { x: 0, y: 0 },
     });
     const moved = active(move(begin(context).state, -1000, -1000).state);

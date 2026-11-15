@@ -120,7 +120,12 @@ const allowedActions: Readonly<
     'command',
   ],
   'timeline-lane': [...TIME_AXIS_ACTIONS, 'edit-timeline-point'],
-  'time-marker': [...TIME_AXIS_ACTIONS, 'edit-timeline-point', 'select'],
+  'time-marker': [
+    ...TIME_AXIS_ACTIONS,
+    'edit-timeline-point',
+    'select',
+    'move-note',
+  ],
   'bar-row': TIME_AXIS_ACTIONS,
   'loop-edge': TIME_AXIS_ACTIONS,
   keyboard: ['input-note', 'select', 'pan', 'zoom', 'menu', 'command'],

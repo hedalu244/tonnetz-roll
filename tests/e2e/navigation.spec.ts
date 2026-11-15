@@ -541,10 +541,15 @@ test('timeline dragging moves the edit head before pointer up', async ({
   };
   const target = { x: start.x + 120, y: start.y };
 
-  expect(
-    await ruler.evaluate((element) => getComputedStyle(element).cursor),
-  ).toBe('ew-resize');
   await page.mouse.move(start.x, start.y);
+  await expect
+    .poll(() =>
+      page.evaluate(({ x, y }) => {
+        const element = document.elementFromPoint(x, y);
+        return element === null ? null : getComputedStyle(element).cursor;
+      }, start),
+    )
+    .toBe('ew-resize');
   await page.mouse.down();
   await page.mouse.move(target.x, target.y, { steps: 3 });
   await expect.poll(() => head.getAttribute('x1')).not.toBe(initialX);

@@ -7,6 +7,7 @@ import {
 } from '../../core/timeline';
 import { tickToX } from '../../core/geometry';
 import type { EditorSession, TimelineLane, TimelinePointRef } from '../editor';
+import type { TimelineMaps } from '../editor';
 import { sameTimelinePoint } from '../editor';
 import type { ViewConfig } from '../config';
 import type { RulerBar, RulerLaneScene, ViewGeometry } from './types';
@@ -47,7 +48,7 @@ export function buildRulerBars(
 }
 
 export function buildRulerLanes(
-  project: Project,
+  maps: TimelineMaps,
   geometry: ViewGeometry,
   defaults: TimelineDefaults,
   view: ViewConfig,
@@ -59,19 +60,15 @@ export function buildRulerLanes(
   const labelFontPx = finiteNonNegative(view.rulerLabelFontPx);
   const labelPaddingPx = finiteNonNegative(view.rulerLabelPaddingPx);
   const visibleTicks = Object.freeze({ from: fromTick, to: toTick });
-  const tempoPoints = project.tempoMap.map(
-    ({ at, microsecondsPerQuarter }) => ({
-      at,
-      value: { microsecondsPerQuarter },
-    }),
-  );
-  const meterPoints = project.meterMap.map(
-    ({ at, numerator, denominator }) => ({
-      at,
-      value: { numerator, denominator },
-    }),
-  );
-  const scalePoints = project.scaleMap.map(({ at, scale }) => ({
+  const tempoPoints = maps.tempoMap.map(({ at, microsecondsPerQuarter }) => ({
+    at,
+    value: { microsecondsPerQuarter },
+  }));
+  const meterPoints = maps.meterMap.map(({ at, numerator, denominator }) => ({
+    at,
+    value: { numerator, denominator },
+  }));
+  const scalePoints = maps.scaleMap.map(({ at, scale }) => ({
     at,
     value: scale,
   }));

@@ -1,7 +1,8 @@
 import type { Rect } from '../../core/geometry';
 import type { Note, NoteId, Tick, Velocity } from '../../core/model';
 import type { NotePreview } from '../scene';
-import type { LoopRange, TimelinePointRef } from '../editor';
+import type { LoopRange, TimelineMaps, TimelinePointRef } from '../editor';
+import { shiftTimelinePoints } from '../editor';
 import type {
   GestureInput,
   GestureStart,
@@ -19,6 +20,7 @@ import {
   noteEditGesturePreviews,
   noteEditHiddenNoteIds,
   reduceNoteEdit,
+  isNoteMoveGesture,
 } from './note-edit-gesture';
 import {
   beginNoteInput,
@@ -43,6 +45,26 @@ import {
 
 function assertNever(value: never): never {
   throw new Error(`Unhandled gesture variant: ${String(value)}`);
+}
+
+function moveTimelinePreview(state: GestureState): Readonly<{
+  selection: readonly TimelinePointRef[];
+  maps: TimelineMaps;
+}> | null {
+  if (
+    state.status !== 'active' ||
+    !isNoteMoveGesture(state) ||
+    !state.dragged ||
+    state.context.timelinePoints.length === 0
+  )
+    return null;
+  return Object.freeze({
+    selection: shiftTimelinePoints(
+      state.context.timelinePoints,
+      state.tickDelta,
+    ),
+    maps: state.timelineMaps,
+  });
 }
 
 function beginGesture(context: GestureStart): GestureTransition {
@@ -228,8 +250,9 @@ export function gestureTimelineSelection(
     case 'marquee':
     case 'time-range':
       return state.rect === null ? null : state.selection.timelinePoints;
-    case 'input':
     case 'note-edit':
+      return moveTimelinePreview(state)?.selection ?? null;
+    case 'input':
     case 'loop-range':
     case 'velocity-edit':
     case 'velocity-curve':
@@ -237,4 +260,8 @@ export function gestureTimelineSelection(
     default:
       return assertNever(state);
   }
+}
+
+export function gestureTimelineMaps(state: GestureState): TimelineMaps | null {
+  return moveTimelinePreview(state)?.maps ?? null;
 }

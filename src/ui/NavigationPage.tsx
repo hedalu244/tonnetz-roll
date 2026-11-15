@@ -107,7 +107,7 @@ export function NavigationPage({ mouse, defaultMouse, onIntent }: Props) {
   const defaultAutoScroll = defaultNavigation.autoScroll;
   const autoScrollOptions = [
     {
-      label: 'ノートの移動',
+      label: 'ノート・変化点の移動',
       value: autoScroll.move,
       onChange: (move: boolean) => updateNavigation({ autoScroll: { move } }),
     },

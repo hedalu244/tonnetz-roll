@@ -20,6 +20,7 @@ describe('C06 appearance-driven scene values', () => {
     const builder = createSceneBuilder();
     const baseInput = {
       project,
+      timelineMaps: null,
       timelineDefaults,
       timelineEditor: null,
       appearance: resolveAppearance(config.appearance, createThemePresets()),
@@ -75,6 +76,7 @@ describe('C06 appearance-driven scene values', () => {
     const config = createDefaultAppConfig();
     const baseInput = {
       project,
+      timelineMaps: null,
       timelineDefaults,
       timelineEditor: null,
       appearance: resolveAppearance(config.appearance, createThemePresets()),

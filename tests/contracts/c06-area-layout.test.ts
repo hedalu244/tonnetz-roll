@@ -564,6 +564,7 @@ describe('C06 editor area layout', () => {
     const config = createDefaultAppConfig();
     const input = deepFreeze({
       project,
+      timelineMaps: null,
       timelineDefaults,
       timelineEditor: null,
       appearance: resolveAppearance(config.appearance, createThemePresets()),

@@ -56,6 +56,7 @@ type PointerPressLifecycleDependencies = Readonly<{
     | 'beginInput'
     | 'beginInputAndEnd'
     | 'beginNoteEdit'
+    | 'beginTimelinePointMove'
     | 'beginVelocityEdit'
     | 'beginVelocityCurve'
     | 'beginMarquee'
@@ -186,6 +187,12 @@ export function createPointerPressLifecycle(
     )
       return false;
     if (
+      action.kind === 'move-note' &&
+      press.hit?.kind === 'timeline-mark' &&
+      !press.dragged
+    )
+      return false;
+    if (
       press.dragged &&
       press.click?.action.kind === 'input-note' &&
       context.state.gesture.status === 'active' &&
@@ -228,6 +235,13 @@ export function createPointerPressLifecycle(
         action.kind === 'velocity-drag')
     ) {
       dependencies.gestureStart.beginNoteEdit(press, press.hit);
+      started = context.state.gesture.status === 'active';
+    } else if (
+      press.area === 'ruler' &&
+      press.hit?.kind === 'timeline-mark' &&
+      action.kind === 'move-note'
+    ) {
+      dependencies.gestureStart.beginTimelinePointMove(press, press.hit);
       started = context.state.gesture.status === 'active';
     } else if (press.area === 'ruler' && action.kind === 'loop-range') {
       dependencies.gestureStart.beginLoopRange(press);

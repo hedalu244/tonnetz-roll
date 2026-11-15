@@ -23,8 +23,12 @@ export {
   sameTimelinePoint,
   sameTimelinePoints,
   allTimelinePoints,
+  moveTimelinePoints,
+  shiftTimelinePoints,
   timelinePointDeletionCommands,
+  timelineMapCommands,
 } from './timeline-selection';
+export type { TimelineMaps } from './timeline-selection';
 export {
   clampViewport,
   fitViewportToSong,

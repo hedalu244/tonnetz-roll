@@ -701,7 +701,11 @@ test('deletes an existing helper row when every conflicting scope is selected', 
   const editor = page.getByRole('dialog', { name: '効果を追加' });
   await editor.getByLabel('効果').selectOption({ label: '一時スナップ: ON' });
   await captureKeys(page, editor, ['Alt']);
-  for (const scope of ['ノートのリサイズ', 'ノートの移動', 'ノートの入力'])
+  for (const scope of [
+    'ノートのリサイズ',
+    'ノート・変化点の移動',
+    'ノートの入力',
+  ])
     await editor.getByRole('checkbox', { name: scope }).check();
   await expect(
     editor
@@ -715,7 +719,7 @@ test('deletes an existing helper row when every conflicting scope is selected', 
   await expect(
     conflict.first().locator('.mouse-binding-conflict-name'),
   ).toHaveText(
-    '一時スナップ: OFFのAlt（ノートの入力、ノートの移動、ノートのリサイズ）',
+    '一時スナップ: OFFのAlt（ノートの入力、ノート・変化点の移動、ノートのリサイズ）',
   );
   await expect(
     conflict.first().locator('.mouse-binding-conflict-note'),

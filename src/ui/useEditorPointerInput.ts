@@ -241,11 +241,15 @@ export function useEditorPointerInput({
             ? 'col-resize'
             : hit?.kind === 'velocity-stem'
               ? 'ns-resize'
-              : hit?.kind !== 'note'
-                ? ''
-                : hit.zone === 'body'
-                  ? 'move'
-                  : 'ew-resize';
+              : hit?.kind === 'timeline-mark'
+                ? 'move'
+                : hit?.kind === 'timeline'
+                  ? 'ew-resize'
+                  : hit?.kind === 'note'
+                    ? hit.zone === 'body'
+                      ? 'move'
+                      : 'ew-resize'
+                    : '';
       }
       onIntent({
         type: 'pointer-move',

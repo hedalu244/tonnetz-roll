@@ -22,7 +22,18 @@ import type { GridMap } from '../../core/timeline';
 import { gridLineAt, gridShiftAtLeast, gridSteps } from '../../core/timeline';
 import type { EditCommand } from '../../core/edit';
 import type { PointerHeadAfterEdit } from '../config';
-import type { EditSessionPatch, HeadAfterInsert, LoopRange } from '../editor';
+import type {
+  EditSessionPatch,
+  HeadAfterInsert,
+  LoopRange,
+  TimelineMaps,
+  TimelinePointRef,
+} from '../editor';
+import {
+  moveTimelinePoints,
+  shiftTimelinePoints,
+  timelineMapCommands,
+} from '../editor';
 
 export type NoteEditTarget = Readonly<{ note: Note; midi: MidiNote }>;
 
@@ -97,10 +108,25 @@ function latestEnd(notes: readonly Note[]): Tick | null {
 export function noteRangeHead(
   notes: readonly Note[],
   headAfterInsert: HeadAfterInsert,
+  timelinePoints: readonly TimelinePointRef[] = [],
 ): Tick | null {
-  return headAfterInsert === 'drag-start'
-    ? earliestStart(notes)
-    : latestEnd(notes);
+  const notePositions = notes.flatMap((note) => {
+    if (headAfterInsert === 'drag-start') return [note.start];
+    const end = makeTick(note.start + note.duration);
+    return end.ok ? [end.value] : [];
+  });
+  const positions = [...notePositions, ...timelinePoints.map(({ at }) => at)];
+  const first = positions[0];
+  if (first === undefined) return null;
+  if (headAfterInsert === 'drag-start')
+    return positions.reduce(
+      (earliest, position) => Math.min(earliest, position) as Tick,
+      first,
+    );
+  return positions.reduce(
+    (latest, position) => Math.max(latest, position) as Tick,
+    first,
+  );
 }
 
 export function headAfterEditTick(
@@ -123,8 +149,14 @@ export function headAfterEditTick(
 function editHeadPatch(
   notes: readonly Note[],
   context: NoteCommandContext,
+  timelinePoints: readonly TimelinePointRef[] = [],
+  tickDelta = 0,
 ): Readonly<{ editHead?: Tick }> | null {
-  const position = noteRangeHead(notes, context.headAfterInsert);
+  const position = noteRangeHead(
+    notes,
+    context.headAfterInsert,
+    shiftTimelinePoints(timelinePoints, tickDelta),
+  );
   if (position === null) return null;
   const editHead = headAfterEditTick(
     position,
@@ -247,25 +279,123 @@ export function changeNoteVelocity(
   });
 }
 
-export function shiftNotes(
-  notes: readonly Note[],
+export function moveSelectionCommit(
+  input: Readonly<{
+    notes: readonly Note[];
+    results: readonly Note[];
+    timelinePoints: readonly TimelinePointRef[];
+    timelineMapsBefore: TimelineMaps;
+    timelineMapsAfter: TimelineMaps;
+    tickDelta: number;
+    copy: boolean;
+    copyIds: readonly NoteId[];
+    editHead: Tick | null;
+  }>,
+): GestureCommit | null {
+  if (
+    input.tickDelta === 0 &&
+    input.results.length === input.notes.length &&
+    input.results.every((note, index) => sameNote(note, input.notes[index]!))
+  )
+    return null;
+
+  const timelineSelection = shiftTimelinePoints(
+    input.timelinePoints,
+    input.tickDelta,
+  );
+  const movedNotes = input.copy
+    ? input.results.map((note, index) => {
+        const id = input.copyIds[index];
+        return id === undefined ? note : Object.freeze({ ...note, id });
+      })
+    : input.results;
+  const commands: Extract<
+    EditCommand,
+    { type: 'compound' }
+  >['commands'][number][] = [];
+  if (movedNotes.length > 0)
+    commands.push(
+      input.copy
+        ? Object.freeze({
+            type: 'insert-notes',
+            notes: Object.freeze(movedNotes),
+          })
+        : Object.freeze({
+            type: 'replace-notes',
+            notes: Object.freeze(movedNotes),
+          }),
+    );
+  commands.push(
+    ...timelineMapCommands(input.timelineMapsBefore, input.timelineMapsAfter),
+  );
+  if (commands.length === 0) return null;
+  const command =
+    commands.length === 1
+      ? commands[0]!
+      : Object.freeze({
+          type: 'compound' as const,
+          commands: Object.freeze(commands),
+        });
+  const after = {
+    selection: input.copy
+      ? ('affected' as const)
+      : Object.freeze(movedNotes.map(({ id }) => id)),
+    ...(input.timelinePoints.length === 0 ? {} : { timelineSelection }),
+    ...(input.editHead === null ? {} : { editHead: input.editHead }),
+  };
+  return Object.freeze({
+    kind: 'edit',
+    command,
+    after: Object.freeze(after),
+  });
+}
+
+export function shiftSelection(
+  input: Readonly<{
+    notes: readonly Note[];
+    timelinePoints: readonly TimelinePointRef[];
+    timelineMaps: TimelineMaps;
+  }>,
   direction: -1 | 1,
   context: NoteCommandContext,
 ): GestureCommit | null {
-  if (notes.length === 0) return null;
-  const earliest = earliestStart(notes);
+  const earliest = noteRangeHead(
+    input.notes,
+    'drag-start',
+    input.timelinePoints,
+  );
   if (earliest === null) return null;
   const moved = gridSteps(context.grid, earliest, direction);
   if (moved === null) return null;
   const delta = moved - earliest;
-  const results = notes.map((note) =>
+  if (
+    delta > 0 &&
+    input.timelinePoints.some(({ at }) => Number.MAX_SAFE_INTEGER - at < delta)
+  )
+    return null;
+  const results = input.notes.map((note) =>
     addNoteOffset(note, { u: 0, v: 0 }, delta),
   );
   const shifted = results.filter((note): note is Note => note !== null);
   if (shifted.length !== results.length) return null;
-  if (shifted.every((note, index) => sameNote(note, notes[index]!)))
-    return null;
-  return replaceCommit(shifted, context);
+  const head = editHeadPatch(shifted, context, input.timelinePoints, delta);
+  if (head === null) return null;
+  return moveSelectionCommit({
+    notes: input.notes,
+    results: shifted,
+    timelinePoints: input.timelinePoints,
+    timelineMapsBefore: input.timelineMaps,
+    timelineMapsAfter: moveTimelinePoints(
+      input.timelineMaps,
+      input.timelinePoints,
+      delta,
+      false,
+    ),
+    tickDelta: delta,
+    copy: false,
+    copyIds: Object.freeze([]),
+    editHead: head.editHead ?? null,
+  });
 }
 
 export function resizeNoteEnds(

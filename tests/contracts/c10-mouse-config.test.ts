@@ -197,7 +197,10 @@ describe('C10 mouse configuration', () => {
     });
     expect(
       resolve('time-marker', { kind: 'drag', button: 'left' }),
-    ).toMatchObject({ ok: true, value: null });
+    ).toMatchObject({
+      ok: true,
+      value: { action: { kind: 'move-note' } },
+    });
     expect(
       resolve('loop-edge', { kind: 'drag', button: 'left' }),
     ).toMatchObject({ ok: true, value: { action: { kind: 'loop-range' } } });

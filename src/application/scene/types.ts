@@ -23,6 +23,7 @@ import type {
   SceneSize,
   ScrollExtent,
   TimelineLane,
+  TimelineMaps,
 } from '../editor';
 import type { MidiPitchReference } from '../../core/pitch';
 import type {
@@ -57,6 +58,7 @@ export type NotePreview = Readonly<{
 
 export type SceneInput = Readonly<{
   project: Project;
+  timelineMaps: TimelineMaps | null;
   timelineDefaults: TimelineDefaults;
   timelineEditor: Readonly<{ lane: TimelineLane; at: Tick }> | null;
   appearance: ResolvedAppearance;

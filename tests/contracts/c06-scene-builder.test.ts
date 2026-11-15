@@ -91,6 +91,67 @@ function withSession(
 }
 
 describe('C06 scene builder', () => {
+  test('uses gesture maps for ruler marks and carried values while bars use the project map', () => {
+    const projectWithMaps = deepFreeze({
+      ...project,
+      tempoMap: [
+        { at: 0 as Tick, microsecondsPerQuarter: 500_000 },
+        { at: 480 as Tick, microsecondsPerQuarter: 400_000 },
+      ],
+      meterMap: [
+        { at: 0 as Tick, numerator: 4, denominator: 4 },
+        { at: 480 as Tick, numerator: 3, denominator: 4 },
+      ],
+      scaleMap: [
+        { at: 0 as Tick, scale: { fifths: 0, mode: 'major' as const } },
+        { at: 480 as Tick, scale: { fifths: 2, mode: 'minor' as const } },
+      ],
+    });
+    const session = {
+      ...createDefaultSession(projectWithMaps),
+      viewport: {
+        ...createDefaultSession(projectWithMaps).viewport,
+        scrollTick: 480 as Tick,
+      },
+    };
+    const input = frozenInput({ ...base, project: projectWithMaps, session });
+    const original = buildScene(input);
+    const timelineMaps = deepFreeze({
+      tempoMap: [
+        { at: 0 as Tick, microsecondsPerQuarter: 600_000 },
+        { at: 600 as Tick, microsecondsPerQuarter: 300_000 },
+      ],
+      meterMap: [
+        { at: 0 as Tick, numerator: 2, denominator: 4 },
+        { at: 600 as Tick, numerator: 5, denominator: 8 },
+      ],
+      scaleMap: [
+        { at: 0 as Tick, scale: { fifths: -2, mode: 'minor' as const } },
+        { at: 600 as Tick, scale: { fifths: 3, mode: 'major' as const } },
+      ],
+    });
+    const moving = buildScene({ ...input, timelineMaps });
+
+    expect(original.ruler.lanes.tempo.marks.map(({ tick }) => tick)).toEqual([
+      480,
+    ]);
+    expect(moving.ruler.lanes.tempo.marks.map(({ tick }) => tick)).toEqual([
+      600,
+    ]);
+    expect(moving.ruler.lanes.tempo.carried?.label).toBe('♩=100');
+    expect(moving.ruler.lanes.meter.marks.map(({ tick }) => tick)).toEqual([
+      600,
+    ]);
+    expect(moving.ruler.lanes.meter.carried?.label).toBe('2/4');
+    expect(moving.ruler.lanes.scale.marks.map(({ tick }) => tick)).toEqual([
+      600,
+    ]);
+    expect(moving.ruler.lanes.scale.carried?.label).not.toBe(
+      original.ruler.lanes.scale.carried?.label,
+    );
+    expect(moving.ruler.bars).toEqual(original.ruler.bars);
+  });
+
   const initialProject = createDefaultProject();
   const firstTrack = initialProject.tracks[0]!;
   const secondTrack: Track = {
@@ -134,6 +195,7 @@ describe('C06 scene builder', () => {
   const baseSession = createDefaultSession(project);
   const base = frozenInput({
     project,
+    timelineMaps: null,
     timelineDefaults,
     timelineEditor: null,
     appearance: APPEARANCE,

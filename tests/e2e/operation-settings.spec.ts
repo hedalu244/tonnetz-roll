@@ -960,7 +960,7 @@ test('restores automatic scrolling as one group and changes velocity child label
   ).toBe(true);
   await expect(restore).toBeDisabled();
   const targets = [
-    'ノートの移動',
+    'ノート・変化点の移動',
     'ノートのリサイズ',
     '矩形選択',
     '時間範囲選択',
@@ -984,7 +984,7 @@ test('restores automatic scrolling as one group and changes velocity child label
   await expect(restore).toBeEnabled();
   await restore.click();
   for (const [target, key] of [
-    ['ノートの移動', 'move'],
+    ['ノート・変化点の移動', 'move'],
     ['ノートのリサイズ', 'resize'],
     ['矩形選択', 'marquee'],
     ['時間範囲選択', 'timeRange'],

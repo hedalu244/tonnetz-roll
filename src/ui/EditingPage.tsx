@@ -105,7 +105,10 @@ const AFTER_INPUT_SELECTION = [
 >[];
 const MOVE_SNAP = [
   { value: 'relative', label: 'グリッド線からのずれを保つ' },
-  { value: 'absolute', label: '掴んだノートの開始をグリッド線に合わせる' },
+  {
+    value: 'absolute',
+    label: '掴んだノートの開始か変化点をグリッド線に合わせる',
+  },
 ] as const satisfies readonly Choice<PointerEditingPreferences['moveSnap']>[];
 const MOVE_AXIS = [
   { value: 'free', label: '制限しない' },
@@ -332,10 +335,10 @@ export function EditingPage({
       </section>
 
       <section className="operation-settings-section">
-        <h3>ノートの移動</h3>
+        <h3>ノート・変化点の移動</h3>
         <div className="operation-settings-rows">
           <SelectControl
-            label="移動するノートのスナップ"
+            label="移動のスナップ"
             value={editing.moveSnap}
             options={MOVE_SNAP}
             onChange={(moveSnap) => updateEditing({ moveSnap })}

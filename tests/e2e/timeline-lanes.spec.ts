@@ -77,6 +77,22 @@ async function clickRulerLabel(
   }
 }
 
+async function expectCursorAt(
+  page: Page,
+  point: Readonly<{ x: number; y: number }>,
+  cursor: string,
+): Promise<void> {
+  await page.mouse.move(point.x, point.y);
+  await expect
+    .poll(() =>
+      page.evaluate(({ x, y }) => {
+        const element = document.elementFromPoint(x, y);
+        return element === null ? null : getComputedStyle(element).cursor;
+      }, point),
+    )
+    .toBe(cursor);
+}
+
 test('renders tempo, meter and scale marks on aligned separate lanes', async ({
   page,
 }) => {
@@ -214,6 +230,206 @@ test('draws a draggable-looking edit head handle on the bar row', async ({
     Number(await rollHead.getAttribute('x1')),
     5,
   );
+});
+
+test('moves a tempo point with a left drag, shows its preview, and undoes it', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto('/');
+  const dialog = await openTimelineDialogAtHead(page, 'tempo');
+  await dialog.getByRole('spinbutton', { name: 'テンポ' }).fill('100');
+  await dialog.getByRole('button', { name: '追加' }).click();
+
+  const initial = page.locator(
+    '[data-testid="time-axis-mark"][data-kind="tempo"][data-tick="0"]',
+  );
+  await expect(initial).toHaveText('♩=100');
+  const bounds = await initial.boundingBox();
+  const bars = await page
+    .locator('.time-axis-bar')
+    .evaluateAll((elements) =>
+      elements
+        .map((element) => element.getBoundingClientRect().x)
+        .sort((left, right) => left - right),
+    );
+  const firstBar = bars[0];
+  const secondBar = bars[1];
+  if (bounds === null || firstBar === undefined || secondBar === undefined)
+    throw new Error('テンポの印または小節線の座標がありません。');
+  const deltaX = secondBar - firstBar;
+  const start = {
+    x: bounds.x + bounds.width / 2,
+    y: bounds.y + bounds.height / 2,
+  };
+  await page.mouse.move(start.x, start.y);
+  await page.mouse.down();
+  await page.mouse.move(start.x + deltaX, start.y, { steps: 5 });
+
+  const preview = page.locator(
+    '[data-testid="time-axis-mark"][data-kind="tempo"]',
+  );
+  await expect(preview).toHaveCount(1);
+  await expect(preview).toHaveAttribute('data-tick', '3840');
+  await expect(preview).toHaveText('♩=100');
+  await expect(page.locator('.time-axis-mark-line--selected')).toHaveCount(1);
+  await page.screenshot({ path: 'test-results/tempo-drag-preview.png' });
+  await page.mouse.up();
+  await expect(preview).toHaveText('♩=100');
+  await page.screenshot({ path: 'test-results/tempo-drag-committed.png' });
+
+  await page.keyboard.press('Control+z');
+  await expect(initial).toHaveText('♩=100');
+  await expect(preview).toHaveAttribute('data-tick', '0');
+});
+
+test('shows move, timeline and loop-edge cursors on the time axis', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto('/');
+  const dialog = await openTimelineDialogAtHead(page, 'tempo');
+  await dialog.getByRole('spinbutton', { name: 'テンポ' }).fill('100');
+  await dialog.getByRole('button', { name: '追加' }).click();
+
+  const mark = page.locator(
+    '[data-testid="time-axis-mark"][data-kind="tempo"][data-tick="0"]',
+  );
+  const markBounds = await mark.boundingBox();
+  if (markBounds === null) throw new Error('テンポの印が見つかりません。');
+  await expectCursorAt(
+    page,
+    {
+      x: markBounds.x + markBounds.width / 2,
+      y: markBounds.y + markBounds.height / 2,
+    },
+    'move',
+  );
+
+  await expectCursorAt(page, await lanePoint(page, 'tempo', 0.75), 'ew-resize');
+
+  const bars = await page
+    .locator('.time-axis-background[data-row="bars"]')
+    .boundingBox();
+  if (bars === null) throw new Error('小節行が見つかりません。');
+  const start = { x: bars.x + bars.width * 0.2, y: bars.y + bars.height / 2 };
+  const end = { x: bars.x + bars.width * 0.4, y: start.y };
+  await page.mouse.move(start.x, start.y);
+  await page.mouse.down({ button: 'right' });
+  await page.mouse.move(end.x, end.y, { steps: 5 });
+  await page.mouse.up({ button: 'right' });
+  await expect(page.getByTestId('loop-range')).toBeVisible();
+
+  const loopEndBounds = await page.getByTestId('loop-range-end').boundingBox();
+  if (loopEndBounds === null) throw new Error('ループの端が見つかりません。');
+  await expectCursorAt(
+    page,
+    {
+      x: loopEndBounds.x + loopEndBounds.width / 2,
+      y: bars.y + bars.height / 2,
+    },
+    'col-resize',
+  );
+});
+
+test('moves selected notes and tempo and meter points together and redraws bars in the new meter', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto('/');
+
+  const tempoDialog = await openTimelineDialogAtHead(page, 'tempo');
+  await tempoDialog.getByRole('spinbutton', { name: 'テンポ' }).fill('100');
+  await tempoDialog.getByRole('button', { name: '追加' }).click();
+  const meterDialog = await openTimelineDialogAt(
+    page,
+    'meter',
+    await timeAxisXAtTick(page, 960),
+  );
+  await meterDialog.getByRole('spinbutton', { name: '拍子の分子' }).fill('3');
+  await meterDialog.getByRole('button', { name: '追加' }).click();
+
+  const roll = await page.getByTestId('piano-roll-area').boundingBox();
+  const row = await page.locator('.piano-row[data-midi="48"]').boundingBox();
+  if (roll === null || row === null)
+    throw new Error('ノートを追加する座標がありません。');
+  const noteY = row.y + row.height / 2;
+  for (const offset of [45, 105])
+    await page.mouse.click(roll.x + offset, noteY);
+  await expect(page.locator('.piano-note')).toHaveCount(2);
+  await page.keyboard.press('Control+a');
+  await expect(page.locator('.piano-note[data-selected="true"]')).toHaveCount(
+    2,
+  );
+  await expect(page.locator('.time-axis-mark-line--selected')).toHaveCount(2);
+
+  const marks = {
+    tempo: page.locator(
+      '[data-testid="time-axis-mark"][data-kind="tempo"][data-tick="0"]',
+    ),
+    meter: page.locator(
+      '[data-testid="time-axis-mark"][data-kind="meter"][data-tick="960"]',
+    ),
+  };
+  await expect(marks.tempo).toHaveText('♩=100');
+  await expect(marks.meter).toHaveText('3/4');
+  const barLinesBefore = await page
+    .locator('.time-axis-bar')
+    .evaluateAll((elements) =>
+      elements
+        .map((element) => element.getBoundingClientRect().x)
+        .sort((left, right) => left - right),
+    );
+  const firstBar = barLinesBefore[0];
+  const secondBar = barLinesBefore[1];
+  if (firstBar === undefined || secondBar === undefined)
+    throw new Error('拍子に沿った小節線がありません。');
+  const fourFourBar = secondBar - firstBar;
+  const deltaX = fourFourBar / 4;
+  const firstNote = await page
+    .locator('.piano-note .piano-note-shape')
+    .first()
+    .boundingBox();
+  if (firstNote === null) throw new Error('移動するノートがありません。');
+  const start = {
+    x: firstNote.x + firstNote.width / 2,
+    y: firstNote.y + firstNote.height / 2,
+  };
+  await page.mouse.move(start.x, start.y);
+  await page.mouse.down();
+  await page.mouse.move(start.x + deltaX, start.y, { steps: 4 });
+  await expect(
+    page.locator(
+      '[data-testid="time-axis-mark"][data-kind="tempo"][data-tick="240"]',
+    ),
+  ).toHaveText('♩=100');
+  await expect(
+    page.locator(
+      '[data-testid="time-axis-mark"][data-kind="meter"][data-tick="1200"]',
+    ),
+  ).toHaveText('3/4');
+  await page.mouse.up();
+  await expect(page.locator('.piano-note[data-selected="true"]')).toHaveCount(
+    2,
+  );
+  await expect(
+    page.locator(
+      '[data-testid="time-axis-mark"][data-kind="tempo"][data-tick="240"]',
+    ),
+  ).toHaveText('♩=100');
+  await expect(
+    page.locator(
+      '[data-testid="time-axis-mark"][data-kind="meter"][data-tick="1200"]',
+    ),
+  ).toHaveText('3/4');
+
+  const barXsAfter = await page
+    .locator('.time-axis-bar')
+    .evaluateAll((elements) =>
+      elements.map((element) => element.getBoundingClientRect().x),
+    );
+  const expectedThirdBar = firstBar + (fourFourBar * 4080) / 960;
+  expect(barXsAfter.some((x) => Math.abs(x - expectedThirdBar) < 1)).toBe(true);
 });
 
 test('selects a carried tempo without seeking after scrolling past its event', async ({

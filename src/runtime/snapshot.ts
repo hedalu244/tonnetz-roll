@@ -12,6 +12,7 @@ import {
   gestureHead,
   gestureLoopRange,
   gestureSelection,
+  gestureTimelineMaps,
   gestureTimelineSelection,
   gestureVelocities,
 } from '../application/interaction';
@@ -172,6 +173,7 @@ export function createSnapshotBuilder(dependencies: SnapshotDependencies) {
     );
     return buildFrameScene({
       project: state.editor.project,
+      timelineMaps: gestureTimelineMaps(state.gesture),
       timelineDefaults: initial.timelineDefaults,
       timelineEditor: state.timelineEditor,
       appearance: dependencies.settings.appearance,

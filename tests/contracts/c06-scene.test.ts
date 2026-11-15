@@ -70,6 +70,7 @@ function makeInput(
 ): SceneInput {
   return {
     project,
+    timelineMaps: null,
     timelineDefaults,
     timelineEditor: null,
     appearance: APPEARANCE,
@@ -1407,6 +1408,11 @@ describe('C06 scene', () => {
         type: 'begin',
         context: {
           kind: 'resize-end',
+          timelineMaps: {
+            tempoMap: project.tempoMap,
+            meterMap: project.meterMap,
+            scaleMap: project.scaleMap,
+          },
           pointerId: 1,
           startPoint: { x: 0, y: 0 },
           grabbedId: target.id,
@@ -1421,7 +1427,6 @@ describe('C06 scene', () => {
           dragThresholdPx: 0,
           headAfterInsert: 'drag-end',
           headAfterEdit: 'position',
-          velocity: target.velocity,
           resizeSnap: 'absolute',
           resizeCrossing: 'reverse',
           resizeMinimum: 'individual',

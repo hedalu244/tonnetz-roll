@@ -99,14 +99,20 @@ describe('C05 note edit properties', () => {
             kind: 'move',
             pointerId: 1,
             startPoint: { x: 0, y: 0 },
-            grabbedId: notes[0]!.id,
+            grab: { kind: 'note', id: notes[0]!.id },
+            timelinePoints: [],
+            timelineMaps: {
+              tempoMap: project.tempoMap,
+              meterMap: project.meterMap,
+              scaleMap: project.scaleMap,
+            },
+            pitch: { rowHeight: 1, space, projection },
             targets,
             copyIds: notes.map((_, index) =>
               required(makeNoteId(`copy-${index}`)),
             ),
             clickSelection: null,
             pixelsPerTick: 1,
-            rowHeight: 1,
             grid: gridMap(project, {
               noteQuarters: 0.25,
               kind: 'straight',
@@ -116,9 +122,6 @@ describe('C05 note edit properties', () => {
             dragThresholdPx: 0,
             headAfterInsert: 'drag-start',
             headAfterEdit: 'position',
-            space,
-            projection,
-            velocity: notes[0]!.velocity,
             options: gestureOptions({ snap }),
           });
           const transition = reduceGesture(
@@ -196,6 +199,11 @@ describe('C05 note edit properties', () => {
           );
           const context: NoteEditStart = deepFreeze({
             kind,
+            timelineMaps: {
+              tempoMap: project.tempoMap,
+              meterMap: project.meterMap,
+              scaleMap: project.scaleMap,
+            },
             pointerId: 1,
             startPoint: { x: 0, y: 0 },
             grabbedId: notes[0]!.id,
@@ -217,7 +225,6 @@ describe('C05 note edit properties', () => {
             dragThresholdPx: 0,
             headAfterInsert: 'drag-start',
             headAfterEdit: 'position',
-            velocity: notes[0]!.velocity,
           });
           const begun = reduceGesture(
             Object.freeze({ status: 'idle' }),
