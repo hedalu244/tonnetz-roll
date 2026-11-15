@@ -151,6 +151,8 @@ declare function redo(state: EditorState): EditorState;
 
 `EditSessionPatch` は編集に付随する選択、編集ヘッド、編集対象トラックの更新だけを表す。`commitEdit` はProject、選択、ヘッド、履歴を原子的に更新する。coreの編集関数は再生状態・DOM・キーボードを知らない。
 
+P3Dのフィードバックで、`EditSessionPatch` に `timelineSelection?: readonly TimelinePointRef[]` を足した。`commitEdit` は、これがあればその値、なくて `selection` が `'affected'` なら空、それ以外なら編集前の値を変化点の選択にする。履歴の項目は編集前後の変化点の選択を持ち、Undo・Redoで戻す。
+
 削除対象・置換対象IDの不在は `UnknownNote` エラーとして全体を拒否する。`replace-notes` は既存IDを保持し、新規作成とは区別する。移動、リサイズ、ベロシティ、クォンタイズ、キーボードでの編集はすべて `replace-notes` で表す。貼り付けと複製は `insert-notes` で表す。`compound` は分割や結合のように複数のコマンドを1件の履歴にまとめ、途中で失敗したら全体を拒否する。入れ子は型で作れず、型を持たない呼び出しの入れ子は `NestedCompound` で拒否する。`set-tracks` で消すトラックのノートも一緒に消す。
 
 表示設定の変更はProjectの編集コマンドにしない。新規入力で選ばれる代表元には影響するが、保存済みノートは書き換えない。
@@ -206,19 +208,36 @@ declare function gestureHiddenNoteIds(state: GestureState): readonly NoteId[];
 declare function gestureMarquee(state: GestureState): Rect | null;
 declare function gestureLoopRange(state: GestureState): LoopRange | null;
 declare function gestureSelection(state: GestureState): readonly NoteId[] | null;
+declare function gestureTimelineSelection(state: GestureState): readonly TimelinePointRef[] | null;
+declare function gestureTimelineMaps(state: GestureState): TimelineMaps | null;
 declare function gestureVelocities(state: GestureState): ReadonlyMap<NoteId, Velocity>;
+declare function applyEditorSelectionOperation(
+  base: EditorSelection,
+  matches: EditorSelection,
+  operation: GestureOptions['selectionOperation'],
+): EditorSelection;
+declare function headAfterEditTick(
+  position: Tick | null,
+  policy: PointerHeadAfterEdit,
+  grid: GridMap,
+  snap: boolean,
+): Tick | null;
+type EditorSelection = Readonly<{
+  notes: readonly NoteId[];
+  timelinePoints: readonly TimelinePointRef[];
+}>;
 declare function resolveShortcut(chord: KeyChord, context: ShortcutContext, keymap: Keymap): ShortcutCommand | null;
 ```
 
 `GestureStart` はpointer ID、開始点と、押した時点で固定する倍率・設定・対象を持つ。入力、ノート編集、矩形・時間範囲の開始DTOは初期 `options` も持つ。開始DTOはoptionsを含め入力から独立して保持する。途中で設定や表示が変わっても対象と座標変換は変えず、補助操作だけを最新の意味的optionsから反映する。mouse全体・通常のsnap基準・消費した開始修飾はruntimeに保持する。ノートIDは外から供給する。`VelocityCurveStart` の棒の列は押した時点の選択とロックで決めるので、ジェスチャはマスクを知らない。
 
-ジェスチャ中に表示する編集ヘッドは `gestureHead` が `GestureState` から純粋に求め、ジェスチャ中でなければ `null` を返す。ランタイムはこの値をSceneにだけ渡す。確定までセッションの編集ヘッドは変えないので、キャンセルでは元の位置に戻り、Undoでも押す前の位置へ戻る。範囲選択の `gestureHead` は常に `null` である。`NotePreview` は確定前のトラック・音高・向き・開始・長さ・押した点で、無効なプレビューでは長さが `null` になる。`gesturePreviews` の先頭がラベルの対象で、`gestureHiddenNoteIds` は確定するまで隠す元のノート、`gestureSelection` は範囲選択の途中の結果である。`GestureCommit` は `kind` で3つに分かれる。`edit` は編集コマンドとセッションの更新、`selection` は範囲選択などの選択だけのセッションの更新、`loop-range` はループの範囲(消すときは `null`)を持つ。`AuditionRequest` は開始・終了を識別する試聴要求である。
+ジェスチャ中に表示する編集ヘッドは `gestureHead` が `GestureState` から純粋に求め、ジェスチャ中でなければ `null` を返す。ランタイムはこの値をSceneにだけ渡す。確定までセッションの編集ヘッドは変えないので、キャンセルでは元の位置に戻り、Undoでも押す前の位置へ戻る。範囲選択の `gestureHead` は常に `null` である。`NotePreview` は確定前のトラック・音高・向き・開始・長さ・押した点で、無効なプレビューでは長さが `null` になる。`gesturePreviews` の先頭がラベルの対象で、`gestureHiddenNoteIds` は確定するまで隠す元のノート、`gestureSelection` は範囲選択の途中の結果である。`gestureTimelineSelection` は範囲選択の途中の変化点の選択と、移動の閾値を越えた後の動かした後(複製では複製)の変化点の参照、`gestureTimelineMaps` は移動の閾値を越えた後の、変化点を動かした後のテンポ・拍子・調のマップで、どちらもほかの状態では `null` である。ノートの移動の開始値は、掴んだもの(`grab`: ノートか変化点)、動かす変化点、押した時点の3つのマップ、変化点を掴んだときは `null` になる音高の移動の値(行の高さ・音楽空間・代表射影)を持つ([design 第8.7節](design.md#section-8-7))。`applyEditorSelectionOperation` はノートと変化点の選択に同じ演算を当て、置換では一致のない側を空にする。`headAfterEditTick` は、既にあるノート・変化点を編集した位置から、編集動作の設定 `headAfterEdit` とスナップの状態でヘッドの行き先を求め、動かさないときは `null` を返す([spec 第3.3節](spec.md#section-3-3))。`GestureCommit` は `kind` で3つに分かれる。`edit` は編集コマンドとセッションの更新、`selection` は範囲選択などの選択だけのセッションの更新、`loop-range` はループの範囲(消すときは `null`)を持つ。`AuditionRequest` は開始・終了を識別する試聴要求である。
 
 生のDOMイベントはUIでDTOへ正規化する。実際のcapture取得・解放と試聴は外側で行う。`end` の座標で最終長を計算し、最後の `move` が届かない場合も正しく確定する。同じ `end` の再送は2回目の編集を発生させない。
 
 時間軸のドラッグはノートのジェスチャとは別の小さな遷移(`reduceHeadScrub`)とする。押した時点のヘッドを保持し、キャンセルで元の位置へ戻す。ドラッグ中はノートのジェスチャと同じく、ズーム・スクロール・別ポインタの編集を開始しない。
 
-ノートのコマンド(`transposeNotes`、`shiftNotes`、`resizeNoteEnds`、`duplicateNotes`、`pasteNotes`、`quantizeNotes`、`splitNotesAt`、`joinNotes`、`moveNotesToTrack`、`changeNoteVelocity`)は純粋関数で、`GestureCommit` を返す。変化がなければ `null` を返す。分割の対象(`notesCrossingHead`、ヘッドをまたぐノート)と貼り付け先(`resolvePasteDestinations`、ノートごとの行き先とコピー元が消えているかの印)も純粋関数として公開し、ランタイムはIDの数と貼り付けのロック解除の確認をこれらの結果から決める。
+ノートのコマンド(`transposeNotes`、`shiftSelection`(ノートと変化点の時間の移動)、`resizeNoteEnds`、`duplicateNotes`、`pasteNotes`、`quantizeNotes`、`splitNotesAt`、`joinNotes`、`moveNotesToTrack`、`changeNoteVelocity`)は純粋関数で、`GestureCommit` を返す。変化がなければ `null` を返す。分割の対象(`notesCrossingHead`、ヘッドをまたぐノート)と貼り付け先(`resolvePasteDestinations`、ノートごとの行き先とコピー元が消えているかの印)も純粋関数として公開し、ランタイムはIDの数と貼り付けのロック解除の確認をこれらの結果から決める。
 
 キーバインドはキーから直接ノートを操作せず、`delete-selection`、`undo`、`seek-next-grid` 等の `ShortcutCommand` へ変換する。[第3.6節](spec.md#section-3-6)のキーをそれぞれコマンドにする。コマンドの解決は再生状態を見ない。テキスト入力・IME変換中は編集ショートカットを実行しない。ダイアログが開いている間も実行せず、操作後に焦点がbodyへ戻った場合も同じように抑止する。ダイアログのボタンでSpaceを押したり、キーの候補を確定したりした後に背後の編集や再生が動くことを防ぐためである。
 
@@ -319,7 +338,7 @@ P3Cの `editorAreaLayout` はSVGの内側の領域を[design 第8.6節](design.m
 
 P3Dで、表示状態は表示のフラグが偽なら `hidden`、真で最小化のフラグが真なら `minimized`、それ以外は `shown` とした。`minimized` の列とベロシティの行は `minimizedAreaSizePx` の固定の大きさで、ほかの領域の使える幅・高さから引き、縮めない。描画する矩形(`tonnetz`・`keyboard`・`velocity`)は `shown` のときだけ大きさを持つ。`EditorAreaLayout` は、時間軸の行 `rulerRows`(上からテンポ・拍子・調のレーンと小節の行。高さが足りなければレーンから詰め、小節の行を保つ)、列の見出し `columnHeaders`(小節の行の高さ)、最小化の帯 `minimizedStrips`、ベロシティレーンの最小化ボタン `velocityMinimizeButton`(レーンの右上)も返し、UIはこれらに部品を置く。`editorMinimumWidth` は `minimized` の列を帯の幅で数える。
 
-Sceneの `ruler` は小節の列、レーンごとの `marks`(表示範囲の明示した変化点。文字の矩形は次の印の手前で切る)と `carried`(表示範囲の左端で効いている値。変化点がなければ `tick: null` の既定値)、ループ範囲(端のtickを含む)、文字の大きさと余白、変化点のダイアログの対象 `editorTarget`(`lane`・`tick`・`x`・位置の表記 `label`。ダイアログを閉じていれば `null`)を持つ。`editorTarget.x` は表示範囲の外でも切り詰めない。`SceneInput.timelineEditor`(`lane`・`at`)から作り、Sceneの再利用の判定に含める。当たり判定は小節の行で `timeline`(`row`)とループの端 `loop-edge`(`edge`・`tick`)、レーンで `timeline-mark`(`tick`・`lane`。`carried` の変化点も同じ)と `timeline`(`row`)を返す。マウスの割当の場所は、`row` が `bars` の `timeline` が「小節の行」(`bar-row`)、レーンの `timeline` が「レーンの空白」(`timeline-lane`)、`timeline-mark` が「変化点」(`time-marker`)である。
+Sceneの `ruler` は小節の列、レーンごとの `marks`(表示範囲の明示した変化点。文字の矩形は次の印の手前で切る)と `carried`(表示範囲の左端で効いている値。変化点がなければ `tick: null` の既定値)、ループ範囲(端のtickを含む)、文字の大きさと余白、変化点のダイアログの対象 `editorTarget`(`lane`・`tick`・`x`・位置の表記 `label`。ダイアログを閉じていれば `null`)を持つ。`editorTarget.x` は表示範囲の外でも切り詰めない。`SceneInput.timelineEditor`(`lane`・`at`)から作り、Sceneの再利用の判定に含める。`SceneInput.timelineMaps`(`TimelineMaps | null`、P3Dのフィードバック)は、変化点を動かしている間のテンポ・拍子・調のマップで、`null` でなければレーンの `marks`・`carried` とその当たり判定をこのマップから作る。小節の列・グリッド・ノートの色は `project` のマップで作る。当たり判定は小節の行で `timeline`(`row`)とループの端 `loop-edge`(`edge`・`tick`)、レーンで `timeline-mark`(`tick`・`lane`。`carried` の変化点も同じ)と `timeline`(`row`)を返す。マウスの割当の場所は、`row` が `bars` の `timeline` が「小節の行」(`bar-row`)、レーンの `timeline` が「レーンの空白」(`timeline-lane`)、`timeline-mark` が「変化点」(`time-marker`)である。
 
 発光は[第3.4節](spec.md#section-3-4)の断面の規則で求める。半発光は発光の段階に含めず、別の層として持ち、複数のプレビューがあれば音高ごとに持つ。表示中のトラックをノート表示と本発光へ一貫して適用し、編集対象トラックは常に表示に含める。編集対象トラックのノートを最前面に描き、発光の採用も同じ順で行う。
 
@@ -651,7 +670,7 @@ timelineSelection: readonly TimelinePointRef[];
 
 `add-timeline-point` は `at` に同じ種類の変化点がなければ加え(その位置で有効な値や既定値と同じ値でも明示した変化点として加える。[spec 第5.4節](spec.md#section-5-4))、加えた変化点を選んで、開いている追加のダイアログを閉じる。既にあれば何もしない。`set-timeline-point` は `at` の同じ種類の変化点の値を置き換え、なければ、または同じ値なら何もしない。`delete-timeline-point` は `at` の同じ種類の変化点を消し、なければ何もしない。どれも1回の編集で、ジェスチャ中は無視し、`at` をグリッドへ丸めない。値の範囲(テンポのBPM、拍子の分子と分母、標準調号)と `at`(0以上の安全な整数)が不正なら、通知して何もしない。ダイアログはこの3つの意図だけでProjectを変える。`edit` の対象の変化点がなくなれば(Undo等)、runtimeがダイアログを閉じる。
 
-`EditorSession.timelineSelection` はノートの `selection` とどちらか一方だけが空でなく、存在する変化点だけを持つ([design 第8.7節](design.md#section-8-7)の `reconcileSelections`)。Sceneの時間軸の印と左端の値(`carried`)は、選ばれているかを `selected` で持つ。キー割当の「選択を削除」は変化点を選んでいれば選んだ変化点を1回の編集で消し、「キャンセル」は取り消す操作がなければ両方の選択を空にする。
+`EditorSession.timelineSelection` はノートの `selection` と独立で(P3Dのフィードバックで排他をなくした)、存在する変化点だけを持つ([design 第8.7節](design.md#section-8-7)の `reconcileTimelineSelection`)。Sceneの時間軸の印と左端の値(`carried`)は、選ばれているかを `selected` で持つ。キー割当の「選択を削除」は選んだノートと変化点を1回の編集で消し、「すべて選択」は編集できるトラックの全ノートとすべての変化点を選び、「キャンセル」は取り消す操作がなければ両方の選択を空にする。`add-timeline-point` は加えた変化点だけを選び、ノートの選択を空にし、編集ヘッドを加えた位置へ動かす(1回の編集で、Undoで戻る)。`set-timeline-point` は編集動作の設定 `headAfterEdit` に従ってヘッドを動かす。`AppConfig.mouse.editing` の `timelinePointHead` は `headAfterEdit`(`position / nearest-grid / preserve`、既定は `nearest-grid`)に置き換えた。
 
 ループ範囲のジェスチャ(`LoopRangeStart.fixedTick` を持つ)は、閾値を越えずに終わったら確定を出さず、ループの端で始めたときは反対の端のtickを丸めずに固定する。
 
@@ -659,7 +678,7 @@ timelineSelection: readonly TimelinePointRef[];
 
 ランタイムは可変の現在値を所有するが、過去のsnapshotを書き換えない。UIの再マウントやReact Strict Modeで音源・購読が二重起動しないライフサイクルにする。
 
-**契約テスト C12:** subscribe/unsubscribe、snapshot参照の安定、失敗通知、dispose後の無通知・無発音、古い非同期結果の破棄、連続する再生・停止・読込の順序をfake portで検証する。試聴、ジェスチャ中のヘッド、再生中の編集([第3.12節](spec.md#section-3-12)の表の各行)、トラックの切替([第3.9節](spec.md#section-3-9))、クリップボード、キーボードでの編集、未保存の判定を、ランタイムの操作列で確認する。テンポ・拍子・調号について、[第3.14節](spec.md#section-3-14)の変更・削除・追加と、ダイアログの対象(押した変化点、スナップに従って丸めた押した位置)・表示値・変化点の有無の一致、グリッドに乗っていない変化点の変更・削除、変化点の選択とノートの選択の排他、選んだ変化点の削除、表示値を変えない操作の無変更、入力・過去snapshotの不変性とUndo/Redoを保証する。配色の更新・保存・失敗時の継続・連続更新の保存順、配色と調号の更新で再生の予約を作り直さないことも確認する。
+**契約テスト C12:** subscribe/unsubscribe、snapshot参照の安定、失敗通知、dispose後の無通知・無発音、古い非同期結果の破棄、連続する再生・停止・読込の順序をfake portで検証する。試聴、ジェスチャ中のヘッド、再生中の編集([第3.12節](spec.md#section-3-12)の表の各行)、トラックの切替([第3.9節](spec.md#section-3-9))、クリップボード、キーボードでの編集、未保存の判定を、ランタイムの操作列で確認する。テンポ・拍子・調号について、[第3.14節](spec.md#section-3-14)の変更・削除・追加と、ダイアログの対象(押した変化点、スナップに従って丸めた押した位置)・表示値・変化点の有無の一致、グリッドに乗っていない変化点の変更・削除、ノートと変化点のまとめた選択(置換・追加・除外・反転、時間範囲選択、すべて選択、Undo・Redoでの復元)、選んだノートと変化点の削除と移動(ドラッグとキーボード、重なった変化点の置き換え、複製、確定前の表示とキャンセル)、既にあるノート・変化点を編集した後の編集ヘッドの3つの方式、表示値を変えない操作の無変更、入力・過去snapshotの不変性とUndo/Redoを保証する。配色の更新・保存・失敗時の継続・連続更新の保存順、配色と調号の更新で再生の予約を作り直さないことも確認する。
 
 配色の更新要求とスケールの編集要求は別の意図にする。compositionから `TimelineDefaults` を注入し、照会・Scene・編集・transportへ同じ値を渡す。編集のダイアログの表示値と実際の変化点の有無を区別し、表示・シーク・再生・ダイアログの開閉・無変更の失焦ではProject・履歴・未保存状態を変えない。ダイアログの対象と値は `AppSnapshot.timelineEditor` で公開し、値は対象のtickで照会して小節線へ丸めない。配色の更新は `applyConfigPatch` を通して保存し、Projectと履歴に触れない。P3B・P3Cも同じ設定の検証・保存経路へ接続し、書込失敗時の編集継続、連続更新の保存順、再起動後の復元を検証する。
 
