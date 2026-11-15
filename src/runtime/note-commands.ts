@@ -1,10 +1,13 @@
 import {
+  allTimelinePoints,
   commitEdit,
   editableSelection,
   isTrackEditable,
   redo,
+  timelinePointDeletionCommands,
   undo,
 } from '../application/editor';
+import type { EditCommand } from '../core/edit';
 import type {
   EditorIntent,
   GestureCommit,
@@ -46,7 +49,6 @@ type NoteCommandDependencies = Readonly<{
   ): void;
   mouse(): MousePreferences;
   cancelGesture(): void;
-  deleteTimelineSelection(): boolean;
 }>;
 
 type NoteCommandOptions = Readonly<{ overlap?: boolean }>;
@@ -357,15 +359,28 @@ export function createNoteCommands(
     const command = intent.command;
     if (dependencies.head.isScrubbing() && command !== 'cancel') return true;
     if (command === 'delete-selection') {
-      if (context.state.editor.session.timelineSelection.length > 0) {
-        dependencies.deleteTimelineSelection();
+      if (context.isGestureActive()) return true;
+      const { project, session } = context.state.editor;
+      const timelineCommands = timelinePointDeletionCommands(
+        project,
+        session.timelineSelection,
+      );
+      if (session.selection.length === 0 && timelineCommands.length === 0)
         return true;
-      }
-      if (context.state.editor.session.selection.length === 0) return true;
+      const commands: Extract<
+        EditCommand,
+        { type: 'compound' }
+      >['commands'][number][] = [];
+      if (session.selection.length > 0)
+        commands.push({
+          type: 'delete-notes',
+          ids: session.selection,
+        });
+      commands.push(...timelineCommands);
       const result = commitEdit(
         context.state.editor,
-        { type: 'delete-notes', ids: context.state.editor.session.selection },
-        { selection: [] },
+        { type: 'compound', commands: Object.freeze(commands) },
+        { selection: [], timelineSelection: [] },
       );
       if (result.ok) context.state.editor = result.value;
       else context.addNotice(result.error.message);
@@ -378,6 +393,7 @@ export function createNoteCommands(
           context.state.editor.session,
           context.state.editor.project.notes.map(({ id }) => id),
         ),
+        timelineSelection: allTimelinePoints(context.state.editor.project),
       });
       return true;
     }

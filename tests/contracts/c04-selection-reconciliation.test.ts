@@ -1,5 +1,9 @@
 import { describe, expect, test } from 'vitest';
-import { reconcileSelections } from '../../src/application/editor';
+import {
+  allTimelinePoints,
+  reconcileTimelineSelection,
+  timelinePointDeletionCommands,
+} from '../../src/application/editor';
 import type {
   EditorSession,
   TimelinePointRef,
@@ -28,12 +32,13 @@ function session(
   };
 }
 
-describe('C04 editor selection reconciliation', () => {
+describe('C04 timeline selection reconciliation', () => {
   test('removes missing references and orders and deduplicates existing ones', () => {
     const project = deepFreeze(projectWithTimelinePoints());
-    const previous = deepFreeze(session(project));
+    const noteSelection = [project.notes[0]!.id];
     const next = deepFreeze(
       session(project, {
+        selection: noteSelection,
         timelineSelection: [
           point('scale', 30),
           point('tempo', 0),
@@ -44,22 +49,19 @@ describe('C04 editor selection reconciliation', () => {
       }),
     );
 
-    const result = reconcileSelections(previous, next, project);
+    const result = reconcileTimelineSelection(next, project);
 
+    expect(result.selection).toBe(next.selection);
     expect(result.timelineSelection).toEqual([
       point('tempo', 0),
       point('meter', 0),
       point('scale', 30),
     ]);
-    expect(Object.isFrozen(previous.timelineSelection)).toBe(true);
     expect(Object.isFrozen(next.timelineSelection)).toBe(true);
   });
 
-  test('clears timeline selection when note selection changes to nonempty', () => {
+  test('retains both selections and returns the same session reference', () => {
     const project = deepFreeze(projectWithTimelinePoints());
-    const previous = deepFreeze(
-      session(project, { timelineSelection: [point('tempo', 0)] }),
-    );
     const next = deepFreeze(
       session(project, {
         selection: [project.notes[0]!.id],
@@ -67,55 +69,72 @@ describe('C04 editor selection reconciliation', () => {
       }),
     );
 
-    expect(reconcileSelections(previous, next, project)).toMatchObject({
-      selection: [project.notes[0]!.id],
-      timelineSelection: [],
-    });
-  });
-
-  test('clears note selection when timeline selection changes to nonempty', () => {
-    const project = deepFreeze(projectWithTimelinePoints());
-    const previous = deepFreeze(
-      session(project, { selection: [project.notes[0]!.id] }),
-    );
-    const next = deepFreeze(
-      session(project, {
-        selection: [project.notes[0]!.id],
-        timelineSelection: [point('meter', 0)],
-      }),
-    );
-
-    expect(reconcileSelections(previous, next, project)).toMatchObject({
-      selection: [],
-      timelineSelection: [point('meter', 0)],
-    });
-  });
-
-  test('clearing either selection alone preserves the other selection', () => {
-    const project = deepFreeze(projectWithTimelinePoints());
-    const noteId = project.notes[0]!.id;
-    const previousNotes = deepFreeze(session(project, { selection: [noteId] }));
-    const clearedNotes = deepFreeze(session(project));
-    expect(reconcileSelections(previousNotes, clearedNotes, project)).toBe(
-      clearedNotes,
-    );
-
-    const previousTimeline = deepFreeze(
-      session(project, { timelineSelection: [point('tempo', 0)] }),
-    );
-    const clearedTimeline = deepFreeze(session(project));
-    expect(
-      reconcileSelections(previousTimeline, clearedTimeline, project),
-    ).toBe(clearedTimeline);
+    expect(reconcileTimelineSelection(next, project)).toBe(next);
+    expect(next.selection).toEqual([project.notes[0]!.id]);
+    expect(next.timelineSelection).toEqual([point('tempo', 0)]);
   });
 
   test('returns the same reference when reconciliation changes nothing', () => {
     const project = deepFreeze(projectWithTimelinePoints());
-    const previous = deepFreeze(session(project));
-    const next = deepFreeze(
-      session(project, { timelineSelection: [point('tempo', 0)] }),
+    const next = deepFreeze(session(project));
+
+    expect(reconcileTimelineSelection(next, project)).toBe(next);
+  });
+
+  test('lists all points in lane order and ascending tick order', () => {
+    const project = deepFreeze(
+      createProject({
+        tempoMap: [
+          { at: 0 as Tick, microsecondsPerQuarter: 500_000 },
+          { at: 20 as Tick, microsecondsPerQuarter: 400_000 },
+        ],
+        meterMap: [
+          { at: 0 as Tick, numerator: 4, denominator: 4 },
+          { at: 30 as Tick, numerator: 3, denominator: 4 },
+        ],
+        scaleMap: [{ at: 15 as Tick, scale: { fifths: 2, mode: 'minor' } }],
+      }),
     );
 
-    expect(reconcileSelections(previous, next, project)).toBe(next);
+    expect(allTimelinePoints(project)).toEqual([
+      point('tempo', 0),
+      point('tempo', 20),
+      point('meter', 0),
+      point('meter', 30),
+      point('scale', 15),
+    ]);
+  });
+
+  test('builds deletion commands only for lanes with selected points', () => {
+    const project = deepFreeze(
+      createProject({
+        tempoMap: [
+          { at: 0 as Tick, microsecondsPerQuarter: 500_000 },
+          { at: 20 as Tick, microsecondsPerQuarter: 400_000 },
+        ],
+        meterMap: [{ at: 0 as Tick, numerator: 4, denominator: 4 }],
+        scaleMap: [
+          { at: 10 as Tick, scale: { fifths: 1, mode: 'major' } },
+          { at: 20 as Tick, scale: { fifths: 2, mode: 'minor' } },
+        ],
+      }),
+    );
+
+    expect(
+      timelinePointDeletionCommands(project, [
+        point('tempo', 20),
+        point('scale', 10),
+        point('meter', 100),
+      ]),
+    ).toEqual([
+      {
+        type: 'set-tempo-map',
+        tempoMap: [{ at: 0, microsecondsPerQuarter: 500_000 }],
+      },
+      {
+        type: 'set-scale-map',
+        scaleMap: [{ at: 20, scale: { fifths: 2, mode: 'minor' } }],
+      },
+    ]);
   });
 });

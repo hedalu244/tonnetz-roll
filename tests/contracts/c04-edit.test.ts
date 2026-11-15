@@ -21,6 +21,7 @@ import {
   redo,
   undo,
   type EditorSession,
+  type TimelinePointRef,
 } from '../../src/application/editor';
 import { createProject, deepFreeze } from '../fixtures/project';
 
@@ -34,6 +35,13 @@ function brandedTick(value: number): Tick {
   const result = makeTick(value);
   if (!result.ok) throw new Error('fixture tick is invalid');
   return result.value;
+}
+
+function timelinePoint(
+  lane: TimelinePointRef['lane'],
+  at: number,
+): TimelinePointRef {
+  return Object.freeze({ lane, at: brandedTick(at) });
 }
 
 function brandedDuration(value: number): Note['duration'] {
@@ -1040,6 +1048,131 @@ describe('C04 edit and editor', () => {
     expect(replayed.project.scaleMap).toEqual(scaleMap);
     expect(replayed.project.notes).toBe(project.notes);
     expect(replayed.session).toEqual(initialSession);
+  });
+
+  test('commitEdit applies explicit, affected, and preserved timeline selections', () => {
+    const project = deepFreeze(
+      createProject({
+        tempoMap: [
+          { at: brandedTick(0), microsecondsPerQuarter: 500_000 },
+          { at: brandedTick(120), microsecondsPerQuarter: 400_000 },
+          { at: brandedTick(240), microsecondsPerQuarter: 600_000 },
+        ],
+      }),
+    );
+    const initial = createEditorState(
+      project,
+      deepFreeze(session({ timelineSelection: [timelinePoint('tempo', 120)] })),
+    );
+    const explicit = commitEdit(
+      initial,
+      deepFreeze({ type: 'set-tempo-map', tempoMap: project.tempoMap }),
+      deepFreeze({
+        selection: [],
+        timelineSelection: [timelinePoint('tempo', 240)],
+      }),
+    );
+    const affected = commitEdit(
+      initial,
+      deepFreeze({
+        type: 'insert-notes',
+        notes: [note({ id: brandedId('timeline-affected-note') })],
+      }),
+      deepFreeze({ selection: 'affected' }),
+    );
+    const preserved = commitEdit(
+      initial,
+      deepFreeze({
+        type: 'insert-notes',
+        notes: [note({ id: brandedId('timeline-preserved-note') })],
+      }),
+      deepFreeze({ selection: 'add-affected' }),
+    );
+
+    expect(explicit.ok && explicit.value.session.timelineSelection).toEqual([
+      timelinePoint('tempo', 240),
+    ]);
+    expect(affected.ok && affected.value.session.timelineSelection).toEqual([]);
+    expect(preserved.ok && preserved.value.session.timelineSelection).toEqual([
+      timelinePoint('tempo', 120),
+    ]);
+  });
+
+  test('commitEdit removes timeline references deleted by a time-map edit', () => {
+    const project = deepFreeze(
+      createProject({
+        tempoMap: [
+          { at: brandedTick(0), microsecondsPerQuarter: 500_000 },
+          { at: brandedTick(120), microsecondsPerQuarter: 400_000 },
+        ],
+      }),
+    );
+    const initial = createEditorState(
+      project,
+      deepFreeze(session({ timelineSelection: [timelinePoint('tempo', 120)] })),
+    );
+    const committed = commitEdit(
+      initial,
+      deepFreeze({
+        type: 'set-tempo-map',
+        tempoMap: [project.tempoMap[0]!],
+      }),
+      deepFreeze({}),
+    );
+
+    expect(committed.ok && committed.value.session.timelineSelection).toEqual(
+      [],
+    );
+  });
+
+  test('undo and redo restore timeline selection before and after the edit', () => {
+    const project = deepFreeze(createProject());
+    const before = timelinePoint('tempo', 0);
+    const after = timelinePoint('meter', 120);
+    const initial = createEditorState(
+      project,
+      deepFreeze(session({ timelineSelection: [before] })),
+    );
+    const committed = commitEdit(
+      initial,
+      deepFreeze({
+        type: 'set-meter-map',
+        meterMap: [
+          ...project.meterMap,
+          { at: brandedTick(120), numerator: 3, denominator: 4 },
+        ],
+      }),
+      deepFreeze({ timelineSelection: [after] }),
+    );
+
+    expect(committed.ok).toBe(true);
+    if (!committed.ok) return;
+    expect(committed.value.session.timelineSelection).toEqual([after]);
+    expect(undo(committed.value).session.timelineSelection).toEqual([before]);
+    expect(redo(undo(committed.value)).session.timelineSelection).toEqual([
+      after,
+    ]);
+  });
+
+  test('a selection-only commit does not add edit history', () => {
+    const project = deepFreeze(createProject());
+    const initial = createEditorState(
+      project,
+      deepFreeze(session({ timelineSelection: [timelinePoint('tempo', 0)] })),
+    );
+    const selected = commitEdit(
+      initial,
+      deepFreeze({ type: 'set-tempo-map', tempoMap: project.tempoMap }),
+      deepFreeze({ timelineSelection: [timelinePoint('meter', 0)] }),
+    );
+
+    expect(selected.ok).toBe(true);
+    if (!selected.ok) return;
+    expect(selected.value.session.timelineSelection).toEqual([
+      timelinePoint('meter', 0),
+    ]);
+    expect(selected.value.history).toBe(initial.history);
+    expect(canUndo(selected.value)).toBe(false);
   });
 
   test('applies scale-map commands inside a compound edit', () => {

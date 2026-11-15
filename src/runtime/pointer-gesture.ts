@@ -1,6 +1,6 @@
 import { commitEditWithOverlap } from './note-overlap';
 import { rememberGestureCommit } from './input-memory';
-import { sameOrderedIds } from '../application/editor';
+import { sameOrderedIds, sameTimelinePoints } from '../application/editor';
 import type { EditorRuntimeContext } from './context';
 import type {
   AuditionRequest,
@@ -107,13 +107,21 @@ function sameGesturePreview(left: GestureState, right: GestureState): boolean {
   if (left.kind === 'marquee' && right.kind === 'marquee') {
     return (
       sameOptionalRect(left.rect, right.rect) &&
-      sameOrderedIds(left.selection, right.selection)
+      sameOrderedIds(left.selection.notes, right.selection.notes) &&
+      sameTimelinePoints(
+        left.selection.timelinePoints,
+        right.selection.timelinePoints,
+      )
     );
   }
   if (left.kind === 'time-range' && right.kind === 'time-range') {
     return (
       sameOptionalRect(left.rect, right.rect) &&
-      sameOrderedIds(left.selection, right.selection)
+      sameOrderedIds(left.selection.notes, right.selection.notes) &&
+      sameTimelinePoints(
+        left.selection.timelinePoints,
+        right.selection.timelinePoints,
+      )
     );
   }
   if (left.kind === 'loop-range' && right.kind === 'loop-range') {
@@ -272,12 +280,17 @@ export function createPointerGesture(
       else context.updateSession({ loop: commit.loopRange, loopEnabled: true });
     } else if (commit.kind === 'selection') {
       const selection = commit.after.selection;
-      if (
-        selection !== undefined &&
+      const changes = {
+        ...(selection !== undefined &&
         selection !== 'affected' &&
         selection !== 'add-affected'
-      )
-        context.updateSession({ selection });
+          ? { selection }
+          : {}),
+        ...(commit.after.timelineSelection === undefined
+          ? {}
+          : { timelineSelection: commit.after.timelineSelection }),
+      };
+      if (Object.keys(changes).length > 0) context.updateSession(changes);
     } else {
       const before = context.state.editor.project;
       const overlapPolicy =

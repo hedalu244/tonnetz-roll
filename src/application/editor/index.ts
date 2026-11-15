@@ -19,9 +19,11 @@ export {
 } from './editor';
 export {
   hasTimelinePoint,
-  reconcileSelections,
+  reconcileTimelineSelection,
   sameTimelinePoint,
   sameTimelinePoints,
+  allTimelinePoints,
+  timelinePointDeletionCommands,
 } from './timeline-selection';
 export {
   clampViewport,

@@ -24,6 +24,7 @@ import type {
 import { FINISH_AUDITION, IDLE_STATE, transition } from './gesture-transition';
 import type { GestureCommit } from './note-commands';
 import { addNoteOffset, noteRangeHead } from './note-commands';
+import { snapshotEditorSelection } from './selection-gesture';
 
 export const EMPTY_HIDDEN_NOTE_IDS: readonly NoteId[] = Object.freeze([]);
 
@@ -35,7 +36,7 @@ function snapshotNoteEditContext(context: NoteEditStart): NoteEditStart {
     clickSelection:
       context.clickSelection === null
         ? null
-        : Object.freeze([...context.clickSelection]),
+        : snapshotEditorSelection(context.clickSelection),
   };
   return context.kind === 'move'
     ? Object.freeze({
@@ -377,7 +378,10 @@ function commitNoteEdit(state: NoteEditGestureState): GestureCommit | null {
       ? null
       : Object.freeze({
           kind: 'selection',
-          after: Object.freeze({ selection: state.context.clickSelection }),
+          after: Object.freeze({
+            selection: state.context.clickSelection.notes,
+            timelineSelection: state.context.clickSelection.timelinePoints,
+          }),
         });
   }
   if (unchangedNoteEdit(state)) return null;

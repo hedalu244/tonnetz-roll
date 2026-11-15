@@ -13,6 +13,7 @@ import type {
 import type { Point } from '../core/geometry';
 import type { NoteId } from '../core/model';
 import type { TimelinePointRef } from '../application/editor';
+import type { EditorSelection } from '../application/interaction';
 import type { EditorArea, EditorScene, Hit } from '../application/scene';
 
 export type PointerPress = Readonly<{
@@ -35,6 +36,13 @@ export type PointerPress = Readonly<{
   click: ResolvedPointerBinding | null;
   drag: ResolvedPointerBinding | null;
 }>;
+
+export function pressSelection(press: PointerPress): EditorSelection {
+  return Object.freeze({
+    notes: press.selection,
+    timelinePoints: press.timelineSelection,
+  });
+}
 
 export type CancelledPointerPress = Readonly<{
   status: 'cancelled';

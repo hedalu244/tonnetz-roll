@@ -314,11 +314,16 @@ describe('C05 note edit', () => {
     expect(plainClick.audition).toEqual({ type: 'stop', mode: 'finish' });
 
     const selecting = begin(
-      moveStart({ clickSelection: [required(makeNoteId('source'))] }),
+      moveStart({
+        clickSelection: {
+          notes: [required(makeNoteId('source'))],
+          timelinePoints: [],
+        },
+      }),
     );
     expect(end(selecting.state, 10, 20).commit).toEqual({
       kind: 'selection',
-      after: { selection: ['source'] },
+      after: { selection: ['source'], timelineSelection: [] },
     });
   });
 

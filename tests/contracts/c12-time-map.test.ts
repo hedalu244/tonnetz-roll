@@ -193,12 +193,43 @@ function leftClickAt(
   dispatch(editor, { type: 'pointer-up', point, pointerId, modifiers });
 }
 
+function leftClickNote(editor: EditorController, noteId: NoteId): void {
+  const note = editor
+    .getSnapshot()
+    .scene.roll.notes.find(({ id }) => id === noteId);
+  if (note === undefined) throw new Error('note rectangle is missing');
+  const point = {
+    x: note.rect.x + note.rect.width / 2,
+    y: note.rect.y + note.rect.height / 2,
+  };
+  dispatch(editor, {
+    type: 'pointer-down',
+    area: 'roll',
+    point,
+    pointerId: 503,
+    button: 'left',
+    modifiers: NO_MODIFIERS,
+  });
+  dispatch(editor, {
+    type: 'pointer-up',
+    point,
+    pointerId: 503,
+    modifiers: NO_MODIFIERS,
+  });
+}
+
 describe('C12 time-map editing', () => {
   test('selects marks with click modifiers, deletes three lanes in one edit, and undoes them together', () => {
     const base = createDefaultProject();
     const note = makeNote(base);
     const project = deepFreeze({ ...base, notes: [note] });
-    const editor = createRuntime({ project });
+    const editor = createRuntime({
+      project,
+      session: {
+        ...createDefaultSession(project),
+        selection: [note.id],
+      },
+    });
     const values: readonly TimelinePointValue[] = [
       { lane: 'tempo', bpm: 120 },
       { lane: 'meter', numerator: 3, denominator: 4 },
@@ -213,6 +244,14 @@ describe('C12 time-map editing', () => {
 
     const head = editor.getSnapshot().editor.session.editHead;
     leftClickAt(editor, 'tempo', 960);
+    expect(editor.getSnapshot().editor.session.timelineSelection).toEqual([
+      { lane: 'tempo', at: 960 },
+    ]);
+    expect(editor.getSnapshot().editor.session.selection).toEqual([]);
+    leftClickNote(editor, note.id);
+    expect(editor.getSnapshot().editor.session.timelineSelection).toEqual([]);
+    leftClickAt(editor, 'tempo', 960, { ...NO_MODIFIERS, shift: true });
+    expect(editor.getSnapshot().editor.session.selection).toEqual([note.id]);
     expect(editor.getSnapshot().editor.session.timelineSelection).toEqual([
       { lane: 'tempo', at: 960 },
     ]);
@@ -235,10 +274,15 @@ describe('C12 time-map editing', () => {
       { lane: 'scale', at: 960 },
     ]);
     expect(selected.editor.session.editHead).toBe(head);
-    expect(selected.editor.session.selection).toEqual([]);
+    expect(selected.editor.session.selection).toEqual([note.id]);
     const historyLength = selected.editor.history.past.length;
     dispatch(editor, { type: 'shortcut', command: 'transpose-up' });
-    expect(editor.getSnapshot().editor.project).toBe(selected.editor.project);
+    expect(editor.getSnapshot().editor.project).not.toBe(
+      selected.editor.project,
+    );
+    expect(editor.getSnapshot().editor.history.past).toHaveLength(
+      historyLength + 1,
+    );
     expect(editor.getSnapshot().editor.session.timelineSelection).toEqual(
       selected.editor.session.timelineSelection,
     );
@@ -248,9 +292,9 @@ describe('C12 time-map editing', () => {
     expect(deleted.editor.project.tempoMap).toEqual([]);
     expect(deleted.editor.project.meterMap).toEqual([]);
     expect(deleted.editor.project.scaleMap).toEqual([]);
-    expect(deleted.editor.project.notes).toEqual([note]);
+    expect(deleted.editor.project.notes).toEqual([]);
     expect(deleted.editor.session.timelineSelection).toEqual([]);
-    expect(deleted.editor.history.past).toHaveLength(historyLength + 1);
+    expect(deleted.editor.history.past).toHaveLength(historyLength + 2);
 
     dispatch(editor, { type: 'shortcut', command: 'undo' });
     const restored = editor.getSnapshot();
@@ -263,7 +307,12 @@ describe('C12 time-map editing', () => {
     expect(restored.editor.project.scaleMap).toEqual([
       { at: 960, scale: { fifths: 1, mode: 'major' } },
     ]);
-    expect(restored.editor.session.timelineSelection).toEqual([]);
+    expect(restored.editor.session.selection).toEqual([note.id]);
+    expect(restored.editor.session.timelineSelection).toEqual([
+      { lane: 'tempo', at: 960 },
+      { lane: 'meter', at: 960 },
+      { lane: 'scale', at: 960 },
+    ]);
     editor.dispose();
   });
 
@@ -279,7 +328,13 @@ describe('C12 time-map editing', () => {
         { at: 960 as Tick, scale: { fifths: 0, mode: 'major' as const } },
       ],
     });
-    const editor = createRuntime({ project });
+    const editor = createRuntime({
+      project,
+      session: {
+        ...createDefaultSession(project),
+        selection: [note.id],
+      },
+    });
     leftClickAt(editor, 'tempo', 960);
     leftClickAt(editor, 'meter', 960, { ...NO_MODIFIERS, shift: true });
     const beforeDialogHead = editor.getSnapshot().editor.session.editHead;
@@ -291,10 +346,14 @@ describe('C12 time-map editing', () => {
     ]);
     expect(editor.getSnapshot().editor.session.editHead).toBe(beforeDialogHead);
     dispatch(editor, { type: 'close-timeline-editor' });
+    leftClickNote(editor, note.id);
+    expect(editor.getSnapshot().editor.session.selection).toEqual([note.id]);
+    expect(editor.getSnapshot().editor.session.timelineSelection).toEqual([]);
     rightClickAt(editor, 'scale', 960);
     expect(editor.getSnapshot().editor.session.timelineSelection).toEqual([
       { lane: 'scale', at: 960 },
     ]);
+    expect(editor.getSnapshot().editor.session.selection).toEqual([]);
     dispatch(editor, { type: 'close-timeline-editor' });
 
     leftClickAt(editor, 'tempo', 960);
@@ -302,7 +361,11 @@ describe('C12 time-map editing', () => {
     expect(editor.getSnapshot().editor.session.timelineSelection).toEqual([]);
     leftClickAt(editor, 'tempo', 960);
     dispatch(editor, { type: 'shortcut', command: 'select-all' });
-    expect(editor.getSnapshot().editor.session.timelineSelection).toEqual([]);
+    expect(editor.getSnapshot().editor.session.timelineSelection).toEqual([
+      { lane: 'tempo', at: 960 },
+      { lane: 'meter', at: 960 },
+      { lane: 'scale', at: 960 },
+    ]);
     expect(editor.getSnapshot().editor.session.selection).toEqual([note.id]);
 
     leftClickAt(editor, 'tempo', 960);
@@ -319,12 +382,30 @@ describe('C12 time-map editing', () => {
       point: notePoint,
       pointerId: 503,
       button: 'left',
-      modifiers: NO_MODIFIERS,
+      modifiers: { ...NO_MODIFIERS, shift: true },
     });
     dispatch(editor, {
       type: 'pointer-up',
       point: notePoint,
       pointerId: 503,
+      modifiers: { ...NO_MODIFIERS, shift: true },
+    });
+    expect(editor.getSnapshot().editor.session.timelineSelection).toEqual([
+      { lane: 'tempo', at: 960 },
+    ]);
+    expect(editor.getSnapshot().editor.session.selection).toEqual([note.id]);
+    dispatch(editor, {
+      type: 'pointer-down',
+      area: 'roll',
+      point: notePoint,
+      pointerId: 505,
+      button: 'left',
+      modifiers: NO_MODIFIERS,
+    });
+    dispatch(editor, {
+      type: 'pointer-up',
+      point: notePoint,
+      pointerId: 505,
       modifiers: NO_MODIFIERS,
     });
     expect(editor.getSnapshot().editor.session.selection).toEqual([note.id]);
@@ -395,6 +476,12 @@ describe('C12 time-map editing', () => {
       expect(current.editor.session.timelineSelection).toEqual([
         { lane: value.lane, at: 7 },
       ]);
+      expect(current.editor.history.past.at(-1)?.beforeSelection).toEqual(
+        index === 0 ? [note.id] : [],
+      );
+      expect(
+        current.editor.history.past.at(-1)?.beforeTimelineSelection,
+      ).toEqual(index === 0 ? [] : [{ lane: values[index - 1]!.lane, at: 7 }]);
       expect(current.editor.project.notes).toEqual([note]);
     }
     expect(editor.getSnapshot().editor.project.tempoMap).toEqual([
@@ -406,6 +493,10 @@ describe('C12 time-map editing', () => {
     expect(editor.getSnapshot().editor.project.scaleMap).toEqual([
       { at: 7, scale: { fifths: 0, mode: 'major' } },
     ]);
+    expect(editor.getSnapshot().editor.session.selection).toEqual([]);
+    expect(editor.getSnapshot().editor.session.timelineSelection).toEqual([
+      { lane: 'scale', at: 7 },
+    ]);
 
     dispatch(editor, { type: 'shortcut', command: 'undo' });
     dispatch(editor, { type: 'shortcut', command: 'undo' });
@@ -413,6 +504,8 @@ describe('C12 time-map editing', () => {
     expect(editor.getSnapshot().editor.project.tempoMap).toEqual([]);
     expect(editor.getSnapshot().editor.project.meterMap).toEqual([]);
     expect(editor.getSnapshot().editor.project.scaleMap).toEqual([]);
+    expect(editor.getSnapshot().editor.session.selection).toEqual([note.id]);
+    expect(editor.getSnapshot().editor.session.timelineSelection).toEqual([]);
     dispatch(editor, { type: 'shortcut', command: 'redo' });
     dispatch(editor, { type: 'shortcut', command: 'redo' });
     dispatch(editor, { type: 'shortcut', command: 'redo' });
@@ -424,6 +517,10 @@ describe('C12 time-map editing', () => {
     ]);
     expect(editor.getSnapshot().editor.project.scaleMap).toEqual([
       { at: 7, scale: { fifths: 0, mode: 'major' } },
+    ]);
+    expect(editor.getSnapshot().editor.session.selection).toEqual([]);
+    expect(editor.getSnapshot().editor.session.timelineSelection).toEqual([
+      { lane: 'scale', at: 7 },
     ]);
     expect(before.editor.project.notes).toEqual([note]);
     expect(before.editor.project.tempoMap).toEqual([]);

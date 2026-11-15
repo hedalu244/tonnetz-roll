@@ -2,7 +2,7 @@ import {
   canRedo,
   canUndo,
   hasTimelinePoint,
-  reconcileSelections,
+  reconcileTimelineSelection,
   trackRows,
 } from '../application/editor';
 import type { EditorState } from '../application/editor';
@@ -12,6 +12,7 @@ import {
   gestureHead,
   gestureLoopRange,
   gestureSelection,
+  gestureTimelineSelection,
   gestureVelocities,
 } from '../application/interaction';
 import type {
@@ -136,6 +137,7 @@ export function createSnapshotBuilder(dependencies: SnapshotDependencies) {
   function makeScene(): EditorScene {
     const movingHead = gestureHead(state.gesture);
     const selection = gestureSelection(state.gesture);
+    const timelineSelection = gestureTimelineSelection(state.gesture);
     const gestureLoop = gestureLoopRange(state.gesture);
     const loopGestureActive =
       state.gesture.status === 'active' && state.gesture.kind === 'loop-range';
@@ -147,6 +149,7 @@ export function createSnapshotBuilder(dependencies: SnapshotDependencies) {
         : state.editor.session.loopEnabled,
       ...(movingHead === null ? {} : { editHead: movingHead }),
       ...(selection === null ? {} : { selection }),
+      ...(timelineSelection === null ? {} : { timelineSelection }),
     };
     const layoutPreferences = dependencies.settings.layoutPreferences;
     const geometry = buildViewGeometry(
@@ -274,8 +277,7 @@ export function createSnapshotBuilder(dependencies: SnapshotDependencies) {
   }
 
   function publishIfChanged(previous: RuntimeChangeCheckpoint): void {
-    const reconciled = reconcileSelections(
-      previous.editor.session,
+    const reconciled = reconcileTimelineSelection(
       state.editor.session,
       state.editor.project,
     );

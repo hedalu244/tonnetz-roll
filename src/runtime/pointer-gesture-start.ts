@@ -1,5 +1,12 @@
-import { isTrackEditable, scrollExtents } from '../application/editor';
-import type { AuditionRequest } from '../application/interaction';
+import {
+  allTimelinePoints,
+  isTrackEditable,
+  scrollExtents,
+} from '../application/editor';
+import type {
+  AuditionRequest,
+  EditorSelection,
+} from '../application/interaction';
 import type {
   GestureOptions,
   GestureModifierScope,
@@ -28,11 +35,12 @@ import type {
 } from '../application/interaction';
 import type { EditorRuntimeContext } from './context';
 import { currentSnapPolicy } from './snap-policy';
-import { applySelectionOperation } from '../application/interaction';
+import { applyEditorSelectionOperation } from '../application/interaction';
 import type { createNoteCommands } from './note-commands';
 import type { createTracks } from './tracks';
 import type { createPointerGesture } from './pointer-gesture';
 import type { createPointerAutoScroll } from './pointer-auto-scroll';
+import { pressSelection } from './pointer-press';
 import type { PointerPress } from './pointer-press';
 
 type SelectionOperation = Extract<
@@ -61,20 +69,20 @@ type GestureStartDependencies = Readonly<{
 }>;
 
 export function selectionForOperation(
-  selection: readonly NoteId[],
-  targets: readonly NoteId[],
+  base: EditorSelection,
+  matches: EditorSelection,
   operation: SelectionOperation,
   selectedNoteClick: MousePreferences['editing']['selectedNoteClick'],
   clickedNoteId: NoteId | null,
-): readonly NoteId[] {
+): EditorSelection {
   if (
     operation === 'replace' &&
     clickedNoteId !== null &&
     selectedNoteClick === 'preserve' &&
-    selection.includes(clickedNoteId)
+    base.notes.includes(clickedNoteId)
   )
-    return selection;
-  return applySelectionOperation(selection, targets, operation);
+    return base;
+  return applyEditorSelectionOperation(base, matches, operation);
 }
 
 export function createPointerGestureStart(
@@ -249,11 +257,11 @@ export function createPointerGestureStart(
     const dragAction = press.drag?.action;
     const currentSelection = press.selection;
     const selected = currentSelection.includes(hit.id);
-    let clickSelection: readonly NoteId[] | null = null;
+    let clickSelection: EditorSelection | null = null;
     if (clickAction?.kind === 'select') {
       clickSelection = selectionForOperation(
-        currentSelection,
-        [hit.id],
+        pressSelection(press),
+        Object.freeze({ notes: [hit.id], timelinePoints: [] }),
         clickAction.operation,
         mousePreferences.editing.selectedNoteClick,
         hit.id,
@@ -262,7 +270,10 @@ export function createPointerGestureStart(
         !selected &&
         (clickAction.operation === 'replace' || clickAction.operation === 'add')
       )
-        context.updateSession({ selection: clickSelection });
+        context.updateSession({
+          selection: clickSelection.notes,
+          timelineSelection: clickSelection.timelinePoints,
+        });
     }
     const transform = scene.geometry.tonnetz;
     if (transform === null) {
@@ -368,7 +379,7 @@ export function createPointerGestureStart(
     const currentSelection = context.state.editor.session.selection;
     const selected = currentSelection.includes(hit.id);
     if (!selected && currentSelection.length > 0)
-      context.updateSession({ selection: [hit.id] });
+      context.updateSession({ selection: [hit.id], timelineSelection: [] });
     const ids = selected
       ? [hit.id, ...currentSelection.filter((id) => id !== hit.id)]
       : [hit.id];
@@ -545,7 +556,7 @@ export function createPointerGestureStart(
         startPoint: point,
         button: press.button,
         selectionHit: mousePreferences.editing.selectionHit,
-        baseSelection: press.selection,
+        baseSelection: pressSelection(press),
         candidates: editableNoteRects({
           project: context.state.editor.project,
           session: context.state.editor.session,
@@ -605,7 +616,7 @@ export function createPointerGestureStart(
       pointerId,
       startPoint: point,
       selectionHit: mousePreferences.editing.selectionHit,
-      baseSelection: press.selection,
+      baseSelection: pressSelection(press),
       candidates: Object.freeze(
         context.state.editor.project.notes.flatMap((note) => {
           const track = dependencies.tracks.trackOf(note.trackId);
@@ -621,6 +632,7 @@ export function createPointerGestureStart(
             : [];
         }),
       ),
+      timelineCandidates: allTimelinePoints(context.state.editor.project),
       bounds,
       originTick: extent.ok ? (0 as Tick) : scene.geometry.timeAxis.originTick,
       pixelsPerTick: scene.geometry.timeAxis.pixelsPerTick,

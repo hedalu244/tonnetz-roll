@@ -1,5 +1,5 @@
 import type { Point, Rect } from '../../core/geometry';
-import type { NoteId } from '../../core/model';
+import { sameTimelinePoint } from '../editor';
 import type { GestureOptions, MousePreferences } from '../config';
 import type {
   GestureInput,
@@ -7,16 +7,28 @@ import type {
   GestureTransition,
   MarqueeStart,
   TimeRangeStart,
+  EditorSelection,
 } from './gesture-types';
 import { IDLE_STATE, transition } from './gesture-transition';
 import { boundedX } from './gesture-geometry';
+
+export function snapshotEditorSelection(
+  selection: EditorSelection,
+): EditorSelection {
+  return Object.freeze({
+    notes: Object.freeze([...selection.notes]),
+    timelinePoints: Object.freeze(
+      selection.timelinePoints.map((point) => Object.freeze({ ...point })),
+    ),
+  });
+}
 
 function snapshotMarqueeContext(context: MarqueeStart): MarqueeStart {
   return Object.freeze({
     ...context,
     startPoint: Object.freeze({ ...context.startPoint }),
     selectionHit: context.selectionHit,
-    baseSelection: Object.freeze([...context.baseSelection]),
+    baseSelection: snapshotEditorSelection(context.baseSelection),
     candidates: Object.freeze(
       context.candidates.map((candidate) =>
         Object.freeze({
@@ -35,9 +47,12 @@ function snapshotTimeRangeContext(context: TimeRangeStart): TimeRangeStart {
     ...context,
     startPoint: Object.freeze({ ...context.startPoint }),
     selectionHit: context.selectionHit,
-    baseSelection: Object.freeze([...context.baseSelection]),
+    baseSelection: snapshotEditorSelection(context.baseSelection),
     candidates: Object.freeze(
       context.candidates.map((candidate) => Object.freeze({ ...candidate })),
+    ),
+    timelineCandidates: Object.freeze(
+      context.timelineCandidates.map((point) => Object.freeze({ ...point })),
     ),
     bounds: Object.freeze({ ...context.bounds }),
     options: Object.freeze({ ...context.options }),
@@ -136,19 +151,35 @@ export function applySelectionOperation<T>(
   return Object.freeze(selected);
 }
 
+export function applyEditorSelectionOperation(
+  base: EditorSelection,
+  matches: EditorSelection,
+  operation: GestureOptions['selectionOperation'],
+): EditorSelection {
+  return Object.freeze({
+    notes: applySelectionOperation(base.notes, matches.notes, operation),
+    timelinePoints: applySelectionOperation(
+      base.timelinePoints,
+      matches.timelinePoints,
+      operation,
+      sameTimelinePoint,
+    ),
+  });
+}
+
 function marqueeSelection(
   context: MarqueeStart,
   rect: Rect,
   options: GestureOptions,
-): readonly NoteId[] {
+): EditorSelection {
   const selectedCandidates = context.candidates
     .filter(({ rect: candidateRect }) =>
       rectangleSelectionHit(context.selectionHit, rect, candidateRect),
     )
     .map(({ id }) => id);
-  return applySelectionOperation(
+  return applyEditorSelectionOperation(
     context.baseSelection,
-    selectedCandidates,
+    Object.freeze({ notes: selectedCandidates, timelinePoints: [] }),
     options.selectionOperation,
   );
 }
@@ -158,7 +189,7 @@ function moveMarquee(
   previousRect: Rect | null,
   point: Point,
   options: GestureOptions,
-): Readonly<{ rect: Rect | null; selection: readonly NoteId[] }> {
+): Readonly<{ rect: Rect | null; selection: EditorSelection }> {
   const dx = point.x - context.startPoint.x;
   const dy = point.y - context.startPoint.y;
   if (previousRect === null && Math.hypot(dx, dy) <= context.dragThresholdPx)
@@ -177,7 +208,7 @@ function moveTimeRange(
   previousRect: Rect | null,
   point: Point,
   options: GestureOptions,
-): Readonly<{ rect: Rect | null; selection: readonly NoteId[] }> {
+): Readonly<{ rect: Rect | null; selection: EditorSelection }> {
   const dx = point.x - context.startPoint.x;
   if (previousRect === null && Math.abs(dx) <= context.dragThresholdPx)
     return Object.freeze({ rect: null, selection: context.baseSelection });
@@ -208,9 +239,14 @@ function moveTimeRange(
     .map(({ id }) => id);
   return Object.freeze({
     rect,
-    selection: applySelectionOperation(
+    selection: applyEditorSelectionOperation(
       context.baseSelection,
-      overlapping,
+      Object.freeze({
+        notes: overlapping,
+        timelinePoints: context.timelineCandidates.filter(
+          ({ at }) => startTick <= at && at < endTick,
+        ),
+      }),
       options.selectionOperation,
     ),
   });
@@ -249,11 +285,14 @@ export function reduceMarquee(
     );
   return transition(
     IDLE_STATE,
-    next.rect === null
+    next.rect === null || next.rect.width === 0 || next.rect.height === 0
       ? null
       : Object.freeze({
           kind: 'selection',
-          after: Object.freeze({ selection: next.selection }),
+          after: Object.freeze({
+            selection: next.selection.notes,
+            timelineSelection: next.selection.timelinePoints,
+          }),
         }),
   );
 }
@@ -291,11 +330,14 @@ export function reduceTimeRange(
     );
   return transition(
     IDLE_STATE,
-    next.rect === null
+    next.rect === null || next.rect.width === 0
       ? null
       : Object.freeze({
           kind: 'selection',
-          after: Object.freeze({ selection: next.selection }),
+          after: Object.freeze({
+            selection: next.selection.notes,
+            timelineSelection: next.selection.timelinePoints,
+          }),
         }),
   );
 }

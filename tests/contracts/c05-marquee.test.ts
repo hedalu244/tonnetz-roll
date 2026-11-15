@@ -8,13 +8,17 @@ import {
   gestureLoopRange,
   gestureMarquee,
   gestureSelection,
+  gestureTimelineSelection,
+  applyEditorSelectionOperation,
   reduceGesture,
   type GestureStart,
   type GestureState,
   type MarqueeStart,
   type TimeRangeStart,
   type LoopRangeStart,
+  type EditorSelection,
 } from '../../src/application/interaction';
+import type { TimelinePointRef } from '../../src/application/editor';
 import { createProject, deepFreeze } from '../fixtures/project';
 import {
   expectLoopRangeGestureCommit,
@@ -30,6 +34,17 @@ function required<T>(result: { ok: true; value: T } | { ok: false }): T {
 
 function tick(value: number): Tick {
   return required(makeTick(value));
+}
+
+function editorSelection(
+  notes: readonly NoteId[] = [],
+  timelinePoints: readonly TimelinePointRef[] = [],
+): EditorSelection {
+  return Object.freeze({ notes, timelinePoints });
+}
+
+function timelinePoint(at: number): TimelinePointRef {
+  return Object.freeze({ lane: 'tempo', at: tick(at) });
 }
 
 const ids = Object.freeze({
@@ -53,7 +68,7 @@ function context(overrides: Partial<MarqueeStart> = {}): MarqueeStart {
     startPoint: { x: 10, y: 10 },
     button: 'right',
     selectionHit: 'intersect',
-    baseSelection: [ids.first],
+    baseSelection: editorSelection([ids.first]),
     candidates: [
       { id: ids.first, rect: rects.first },
       { id: ids.second, rect: rects.second },
@@ -98,6 +113,28 @@ function end(
 }
 
 describe('C05 marquee gesture', () => {
+  test('applies selection operations to both sets with replacement clearing the unmatched side', () => {
+    const base = editorSelection([ids.first], [timelinePoint(0)]);
+    const noteMatches = editorSelection([ids.second], []);
+    const pointMatches = editorSelection([], [timelinePoint(120)]);
+
+    expect(applyEditorSelectionOperation(base, noteMatches, 'replace')).toEqual(
+      editorSelection([ids.second], []),
+    );
+    expect(
+      applyEditorSelectionOperation(base, pointMatches, 'replace'),
+    ).toEqual(editorSelection([], [timelinePoint(120)]));
+    expect(applyEditorSelectionOperation(base, noteMatches, 'add')).toEqual(
+      editorSelection([ids.first, ids.second], [timelinePoint(0)]),
+    );
+    expect(applyEditorSelectionOperation(base, noteMatches, 'remove')).toEqual(
+      editorSelection([ids.first], [timelinePoint(0)]),
+    );
+    expect(applyEditorSelectionOperation(base, noteMatches, 'toggle')).toEqual(
+      editorSelection([ids.first, ids.second], [timelinePoint(0)]),
+    );
+  });
+
   test('copies and freezes options for marquee and time-range starts', () => {
     const marqueeStart = deepFreeze(context());
     const marquee = begin(marqueeStart);
@@ -113,8 +150,9 @@ describe('C05 marquee gesture', () => {
       pointerId: 9,
       startPoint: { x: 20, y: 20 },
       selectionHit: 'intersect',
-      baseSelection: [],
+      baseSelection: editorSelection(),
       candidates: [],
+      timelineCandidates: [],
       bounds: { x: 0, y: 10, width: 100, height: 20 },
       originTick: 0,
       pixelsPerTick: 1,
@@ -141,11 +179,16 @@ describe('C05 marquee gesture', () => {
       pointerId: 9,
       startPoint: { x: 20, y: 20 },
       selectionHit: 'intersect',
-      baseSelection: [ids.outside],
+      baseSelection: editorSelection([ids.outside]),
       candidates: [
         { id: ids.first, start: tick(100), end: tick(200) },
         { id: ids.second, start: tick(200), end: tick(300) },
         { id: ids.edge, start: tick(300), end: tick(400) },
+      ],
+      timelineCandidates: [
+        timelinePoint(110),
+        timelinePoint(180),
+        timelinePoint(250),
       ],
       bounds: { x: 10, y: 100, width: 100, height: 40 },
       originTick: 90,
@@ -166,6 +209,10 @@ describe('C05 marquee gesture', () => {
       height: 40,
     });
     expect(gestureSelection(moved.state)).toEqual([ids.first, ids.second]);
+    expect(gestureTimelineSelection(moved.state)).toEqual([
+      timelinePoint(110),
+      timelinePoint(180),
+    ]);
     expect(gestureHead(moved.state)).toBeNull();
 
     const committed = end(begun.state, { x: 90, y: 80 });
@@ -268,7 +315,7 @@ describe('C05 marquee gesture', () => {
           context({
             startPoint: { x: 10, y: 10 },
             selectionHit,
-            baseSelection: [],
+            baseSelection: editorSelection(),
             candidates,
           }),
         ),
@@ -302,8 +349,9 @@ describe('C05 marquee gesture', () => {
           pointerId: 9,
           startPoint: { x: 20, y: 20 },
           selectionHit,
-          baseSelection: [],
+          baseSelection: editorSelection(),
           candidates: timeCandidates,
+          timelineCandidates: [timelinePoint(110), timelinePoint(250)],
           bounds: { x: 10, y: 100, width: 100, height: 40 },
           originTick: 90,
           pixelsPerTick: 0.5,
@@ -315,15 +363,82 @@ describe('C05 marquee gesture', () => {
         gestureSelection(move(started.state, { x: 90, y: 80 }).state) ?? []
       );
     };
+    const timelineResults = (
+      selectionHit: TimeRangeStart['selectionHit'],
+    ): readonly TimelinePointRef[] => {
+      const started = begin(
+        deepFreeze({
+          kind: 'time-range' as const,
+          pointerId: 9,
+          startPoint: { x: 20, y: 20 },
+          selectionHit,
+          baseSelection: editorSelection(),
+          candidates: timeCandidates,
+          timelineCandidates: [timelinePoint(110), timelinePoint(250)],
+          bounds: { x: 10, y: 100, width: 100, height: 40 },
+          originTick: 90,
+          pixelsPerTick: 0.5,
+          dragThresholdPx: 4,
+          options: gestureOptions(),
+        }),
+      );
+      return (
+        gestureTimelineSelection(move(started.state, { x: 90, y: 80 }).state) ??
+        []
+      );
+    };
 
     expect(timeResults('intersect')).toEqual([ids.first, ids.second, ids.edge]);
     expect(timeResults('contain')).toEqual([ids.second]);
     expect(timeResults('onset')).toEqual([ids.second]);
     expect(timeResults('onset')).not.toContain(ids.outside);
+    expect(timelineResults('intersect')).toEqual([timelinePoint(110)]);
+    expect(timelineResults('contain')).toEqual([timelinePoint(110)]);
+    expect(timelineResults('onset')).toEqual([timelinePoint(110)]);
+  });
+
+  test('time-range add and toggle operate on the existing timeline-point selection', () => {
+    const start: TimeRangeStart = {
+      kind: 'time-range',
+      pointerId: 9,
+      startPoint: { x: 20, y: 20 },
+      selectionHit: 'intersect',
+      baseSelection: editorSelection([ids.outside], [timelinePoint(180)]),
+      candidates: [{ id: ids.first, start: tick(100), end: tick(200) }],
+      timelineCandidates: [timelinePoint(110), timelinePoint(180)],
+      bounds: { x: 10, y: 100, width: 100, height: 40 },
+      originTick: 90,
+      pixelsPerTick: 0.5,
+      dragThresholdPx: 4,
+      options: gestureOptions(),
+    };
+    const begun = begin(start);
+    const added = move(
+      begun.state,
+      { x: 90, y: 20 },
+      gestureOptions({ selectionOperation: 'add' }),
+    );
+    expect(gestureTimelineSelection(added.state)).toEqual([
+      timelinePoint(180),
+      timelinePoint(110),
+    ]);
+    expect(gestureSelection(added.state)).toEqual([ids.outside, ids.first]);
+
+    const toggled = move(
+      begun.state,
+      { x: 90, y: 20 },
+      gestureOptions({ selectionOperation: 'toggle' }),
+    );
+    expect(gestureTimelineSelection(toggled.state)).toEqual([
+      timelinePoint(110),
+    ]);
   });
 
   test('zero-area marquee and zero-width time-range keep the start selection through end', () => {
-    const baseSelection = [ids.outside, ids.edge] as const;
+    const baseSelection = editorSelection(
+      [ids.outside, ids.edge],
+      [timelinePoint(180)],
+    );
     const marqueeStart = deepFreeze(
       context({
         baseSelection,
@@ -333,11 +448,14 @@ describe('C05 marquee gesture', () => {
     const marquee = begin(marqueeStart);
     const marqueeMoved = move(marquee.state, { x: 40, y: 40 });
     const marqueeCollapsed = move(marqueeMoved.state, { x: 40, y: 10 });
-    expect(gestureSelection(marqueeCollapsed.state)).toEqual(baseSelection);
+    expect(gestureSelection(marqueeCollapsed.state)).toEqual(
+      baseSelection.notes,
+    );
+    expect(gestureTimelineSelection(marqueeCollapsed.state)).toEqual(
+      baseSelection.timelinePoints,
+    );
     const marqueeEnd = end(marqueeCollapsed.state, { x: 40, y: 10 });
-    expect(
-      expectSelectionGestureCommit(marqueeEnd.commit).after.selection,
-    ).toEqual(baseSelection);
+    expect(marqueeEnd.commit).toBeNull();
 
     const timeRangeStart: TimeRangeStart = deepFreeze({
       kind: 'time-range',
@@ -346,6 +464,7 @@ describe('C05 marquee gesture', () => {
       selectionHit: 'intersect',
       baseSelection,
       candidates: [{ id: ids.first, start: tick(100), end: tick(200) }],
+      timelineCandidates: [],
       bounds: { x: 10, y: 100, width: 100, height: 40 },
       originTick: 90,
       pixelsPerTick: 0.5,
@@ -355,16 +474,20 @@ describe('C05 marquee gesture', () => {
     const timeRange = begin(timeRangeStart);
     const timeMoved = move(timeRange.state, { x: 90, y: 20 });
     const timeCollapsed = move(timeMoved.state, { x: 20, y: 20 });
-    expect(gestureSelection(timeCollapsed.state)).toEqual(baseSelection);
+    expect(gestureSelection(timeCollapsed.state)).toEqual(baseSelection.notes);
+    expect(gestureTimelineSelection(timeCollapsed.state)).toEqual(
+      baseSelection.timelinePoints,
+    );
     const timeEnd = end(timeCollapsed.state, { x: 20, y: 20 });
-    expect(
-      expectSelectionGestureCommit(timeEnd.commit).after.selection,
-    ).toEqual(baseSelection);
+    expect(timeEnd.commit).toBeNull();
   });
 
   test('replaces, adds, and toggles selection using button and current modifiers', () => {
     const start = context({
-      baseSelection: [ids.first, ids.second],
+      baseSelection: editorSelection(
+        [ids.first, ids.second],
+        [timelinePoint(180)],
+      ),
       candidates: [
         { id: ids.first, rect: rects.first },
         { id: ids.second, rect: rects.second },
@@ -372,6 +495,7 @@ describe('C05 marquee gesture', () => {
     });
     const replace = move(begin(start).state, { x: 30, y: 30 });
     expect(gestureSelection(replace.state)).toEqual([ids.first]);
+    expect(gestureTimelineSelection(replace.state)).toEqual([]);
 
     const add = move(
       begin(start).state,
@@ -379,6 +503,7 @@ describe('C05 marquee gesture', () => {
       gestureOptions({ selectionOperation: 'add' }),
     );
     expect(gestureSelection(add.state)).toEqual([ids.first, ids.second]);
+    expect(gestureTimelineSelection(add.state)).toEqual([timelinePoint(180)]);
 
     const toggleRight = move(
       begin(start).state,
@@ -436,7 +561,9 @@ describe('C05 marquee gesture', () => {
   });
 
   test('applies remove and toggle against the start selection on every update', () => {
-    const start = context({ baseSelection: [ids.first, ids.second] });
+    const start = context({
+      baseSelection: editorSelection([ids.first, ids.second]),
+    });
     const begun = begin(start);
     const removed = move(
       begun.state,
@@ -501,14 +628,16 @@ describe('C05 marquee gesture', () => {
   });
 
   test('keeps the base selection in frozen input without changing it', () => {
-    const baseSelection: NoteId[] = [ids.first];
+    const baseSelection = editorSelection([ids.first], [timelinePoint(120)]);
     const start = { ...context(), baseSelection };
     const begun = reduceGesture(
       idle,
       deepFreeze({ type: 'begin', context: start }),
     );
 
-    expect(baseSelection).toEqual([ids.first]);
+    expect(baseSelection).toEqual(
+      editorSelection([ids.first], [timelinePoint(120)]),
+    );
     if (begun.state.status !== 'active' || begun.state.kind !== 'marquee')
       throw new Error('marquee should be active');
     expect(Object.isFrozen(begun.state.context.baseSelection)).toBe(true);

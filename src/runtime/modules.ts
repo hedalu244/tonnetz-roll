@@ -170,7 +170,6 @@ export function createEditorRuntimeModules(
     makeSnapshot: () => snapshotBuilder.getSnapshot(),
     handleAudition: audition.handleAudition,
     mouse: () => settings.mouse,
-    deleteTimelineSelection: timeMap.deleteSelection,
     cancelGesture(): void {
       if (state.gesture.status === 'active')
         pointerActions.applyGestureInput({ type: 'cancel', reason: 'escape' });

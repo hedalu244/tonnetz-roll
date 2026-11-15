@@ -1,30 +1,28 @@
+import type { EditCommand } from '../../core/edit';
 import type { Project, Tick } from '../../core/model';
 import type { EditorSession, TimelinePointRef } from './session';
 import { TIMELINE_LANES } from './timeline-lanes';
+
+function lanePoints(
+  project: Project,
+  lane: TimelinePointRef['lane'],
+): readonly Readonly<{ at: Tick }>[] {
+  switch (lane) {
+    case 'tempo':
+      return project.tempoMap;
+    case 'meter':
+      return project.meterMap;
+    case 'scale':
+      return project.scaleMap;
+  }
+}
 
 export function hasTimelinePoint(
   project: Project,
   lane: TimelinePointRef['lane'],
   at: Tick,
 ): boolean {
-  switch (lane) {
-    case 'tempo':
-      return project.tempoMap.some((point) => point.at === at);
-    case 'meter':
-      return project.meterMap.some((point) => point.at === at);
-    case 'scale':
-      return project.scaleMap.some((point) => point.at === at);
-  }
-}
-
-function sameNoteSelection(
-  left: EditorSession['selection'],
-  right: EditorSession['selection'],
-): boolean {
-  return (
-    left.length === right.length &&
-    left.every((id, index) => id === right[index])
-  );
+  return lanePoints(project, lane).some((point) => point.at === at);
 }
 
 export function sameTimelinePoint(
@@ -47,12 +45,12 @@ export function sameTimelinePoints(
   );
 }
 
-function orderedExistingSelection(
-  selection: readonly TimelinePointRef[],
+export function existingTimelinePoints(
+  points: readonly TimelinePointRef[],
   project: Project,
 ): readonly TimelinePointRef[] {
   const unique = new Map<string, TimelinePointRef>();
-  for (const reference of selection) {
+  for (const reference of points) {
     if (hasTimelinePoint(project, reference.lane, reference.at))
       unique.set(`${reference.lane}:${reference.at}`, reference);
   }
@@ -65,33 +63,65 @@ function orderedExistingSelection(
   );
 }
 
-export function reconcileSelections(
-  previous: EditorSession,
-  next: EditorSession,
+export function reconcileTimelineSelection(
+  session: EditorSession,
   project: Project,
 ): EditorSession {
-  let selection = next.selection;
-  let timelineSelection = orderedExistingSelection(
-    next.timelineSelection,
+  const timelineSelection = existingTimelinePoints(
+    session.timelineSelection,
     project,
   );
-  if (
-    !sameNoteSelection(previous.selection, next.selection) &&
-    next.selection.length > 0 &&
-    timelineSelection.length > 0
-  )
-    timelineSelection = Object.freeze([]);
-  else if (
-    !sameTimelinePoints(previous.timelineSelection, timelineSelection) &&
-    timelineSelection.length > 0 &&
-    selection.length > 0
-  )
-    selection = Object.freeze([]);
+  return sameTimelinePoints(session.timelineSelection, timelineSelection)
+    ? session
+    : Object.freeze({ ...session, timelineSelection });
+}
 
-  if (
-    selection === next.selection &&
-    sameTimelinePoints(next.timelineSelection, timelineSelection)
-  )
-    return next;
-  return Object.freeze({ ...next, selection, timelineSelection });
+export function allTimelinePoints(
+  project: Project,
+): readonly TimelinePointRef[] {
+  return Object.freeze(
+    TIMELINE_LANES.flatMap((lane) => {
+      return lanePoints(project, lane).map(({ at }) =>
+        Object.freeze({ lane, at }),
+      );
+    }),
+  );
+}
+
+type TimelinePointDeletionCommand = Extract<
+  EditCommand,
+  { type: 'compound' }
+>['commands'][number];
+
+export function timelinePointDeletionCommands(
+  project: Project,
+  points: readonly TimelinePointRef[],
+): readonly TimelinePointDeletionCommand[] {
+  const commands: TimelinePointDeletionCommand[] = [];
+  for (const lane of TIMELINE_LANES) {
+    const selectedTicks = new Set(
+      points.filter((point) => point.lane === lane).map(({ at }) => at),
+    );
+    if (selectedTicks.size === 0) continue;
+    if (lane === 'tempo') {
+      const tempoMap = Object.freeze(
+        project.tempoMap.filter(({ at }) => !selectedTicks.has(at)),
+      );
+      if (tempoMap.length !== project.tempoMap.length)
+        commands.push({ type: 'set-tempo-map', tempoMap });
+    } else if (lane === 'meter') {
+      const meterMap = Object.freeze(
+        project.meterMap.filter(({ at }) => !selectedTicks.has(at)),
+      );
+      if (meterMap.length !== project.meterMap.length)
+        commands.push({ type: 'set-meter-map', meterMap });
+    } else {
+      const scaleMap = Object.freeze(
+        project.scaleMap.filter(({ at }) => !selectedTicks.has(at)),
+      );
+      if (scaleMap.length !== project.scaleMap.length)
+        commands.push({ type: 'set-scale-map', scaleMap });
+    }
+  }
+  return Object.freeze(commands);
 }

@@ -13,9 +13,9 @@ import type { Point, SnapPolicy } from '../core/geometry';
 import { xToTick } from '../core/geometry';
 import type { NoteId } from '../core/model';
 import type { Tick } from '../core/model';
-import { applySelectionOperation } from '../application/interaction';
 import { pitchToMidi } from '../core/pitch';
 import type { EditorRuntimeContext } from './context';
+import { pressSelection } from './pointer-press';
 import type { PointerPress } from './pointer-press';
 import type { createHead } from './head';
 import type { createTracks } from './tracks';
@@ -99,7 +99,7 @@ export function createPointerActions(
         targetId !== null &&
         !context.state.editor.session.selection.includes(targetId)
       )
-        context.updateSession({ selection: [targetId] });
+        context.updateSession({ selection: [targetId], timelineSelection: [] });
       dependencies.openContextMenu(press.lastPoint, targetId);
       return;
     }
@@ -116,27 +116,31 @@ export function createPointerActions(
       return;
     }
     if (action.kind === 'select') {
+      const base = pressSelection(press);
       if (hit?.kind === 'timeline-mark') {
         const target: TimelinePointRef = Object.freeze({
           lane: hit.lane,
           at: hit.tick,
         });
-        const timelineSelection = applySelectionOperation(
-          press.timelineSelection,
-          [target],
+        const next = selectionForOperation(
+          base,
+          Object.freeze({ notes: [], timelinePoints: [target] }),
           action.operation,
-          sameTimelinePoint,
+          press.mouse.editing.selectedNoteClick,
+          null,
         );
-        context.updateSession({ timelineSelection });
+        context.updateSession({
+          selection: next.notes,
+          timelineSelection: next.timelinePoints,
+        });
         if (
-          timelineSelection.some((reference) =>
+          next.timelinePoints.some((reference) =>
             sameTimelinePoint(reference, target),
           )
         )
           dependencies.moveTimelinePointHead(hit.tick);
         return;
       }
-      const selection = press.selection;
       const targetNote =
         targetId === null
           ? undefined
@@ -157,13 +161,16 @@ export function createPointerActions(
             ? editableNotesAtMidi(hit.midi)
             : [];
       const next = selectionForOperation(
-        selection,
-        targets,
+        base,
+        Object.freeze({ notes: targets, timelinePoints: [] }),
         action.operation,
         press.mouse.editing.selectedNoteClick,
         targetId,
       );
-      context.updateSession({ selection: next });
+      context.updateSession({
+        selection: next.notes,
+        timelineSelection: next.timelinePoints,
+      });
       return;
     }
     if (action.kind === 'head-scrub') {
@@ -195,6 +202,7 @@ export function createPointerActions(
         )
       )
         context.updateSession({
+          selection: Object.freeze([]),
           timelineSelection: Object.freeze([Object.freeze({ lane, at: tick })]),
         });
       if (hasPoint) dependencies.moveTimelinePointHead(tick);

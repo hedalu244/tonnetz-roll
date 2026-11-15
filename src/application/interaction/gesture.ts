@@ -1,7 +1,7 @@
 import type { Rect } from '../../core/geometry';
 import type { Note, NoteId, Tick, Velocity } from '../../core/model';
 import type { NotePreview } from '../scene';
-import type { LoopRange } from '../editor';
+import type { LoopRange, TimelinePointRef } from '../editor';
 import type {
   GestureInput,
   GestureStart,
@@ -208,7 +208,26 @@ export function gestureSelection(
   switch (state.kind) {
     case 'marquee':
     case 'time-range':
-      return state.rect === null ? null : state.selection;
+      return state.rect === null ? null : state.selection.notes;
+    case 'input':
+    case 'note-edit':
+    case 'loop-range':
+    case 'velocity-edit':
+    case 'velocity-curve':
+      return null;
+    default:
+      return assertNever(state);
+  }
+}
+
+export function gestureTimelineSelection(
+  state: GestureState,
+): readonly TimelinePointRef[] | null {
+  if (state.status !== 'active') return null;
+  switch (state.kind) {
+    case 'marquee':
+    case 'time-range':
+      return state.rect === null ? null : state.selection.timelinePoints;
     case 'input':
     case 'note-edit':
     case 'loop-range':

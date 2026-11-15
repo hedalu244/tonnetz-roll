@@ -3,6 +3,11 @@ import type { EditCommand, EditError } from '../../core/edit';
 import type { NoteId, Project, Tick } from '../../core/model';
 import { editableSelection, validEditTrackId } from './tracks';
 import type { EditorSession } from './session';
+import type { TimelinePointRef } from './session';
+import {
+  existingTimelinePoints,
+  sameTimelinePoints,
+} from './timeline-selection';
 
 export type {
   EditorSession,
@@ -15,6 +20,7 @@ export type SceneSize = Readonly<{ width: number; height: number }>;
 
 export type EditSessionPatch = Readonly<{
   selection?: 'affected' | 'add-affected' | readonly NoteId[];
+  timelineSelection?: readonly TimelinePointRef[];
   editHead?: Tick;
   editTrackId?: EditorSession['editTrackId'];
 }>;
@@ -24,6 +30,8 @@ type EditHistoryEntry = Readonly<{
   afterProject: Project;
   beforeSelection: readonly NoteId[];
   afterSelection: readonly NoteId[];
+  beforeTimelineSelection: readonly TimelinePointRef[];
+  afterTimelineSelection: readonly TimelinePointRef[];
   beforeEditHead: Tick;
   afterEditHead: Tick;
 }>;
@@ -151,8 +159,18 @@ export function commitEdit(
     result.value.project,
     after.editTrackId ?? state.session.editTrackId,
   );
+  const requestedTimelineSelection =
+    after.timelineSelection ??
+    (after.selection === 'affected'
+      ? Object.freeze([])
+      : state.session.timelineSelection);
+  const timelineSelection = existingTimelinePoints(
+    requestedTimelineSelection,
+    result.value.project,
+  );
   const sessionChanged =
     !sameSelection(selection, state.session.selection) ||
+    !sameTimelinePoints(timelineSelection, state.session.timelineSelection) ||
     editHead !== state.session.editHead ||
     editTrackId !== state.session.editTrackId;
 
@@ -162,6 +180,7 @@ export function commitEdit(
   const nextSession: EditorSession = {
     ...state.session,
     selection,
+    timelineSelection,
     editHead,
     editTrackId,
   };
@@ -172,6 +191,14 @@ export function commitEdit(
       afterProject: result.value.project,
       beforeSelection: Object.freeze([...state.session.selection]),
       afterSelection: Object.freeze([...selection]),
+      beforeTimelineSelection: Object.freeze(
+        state.session.timelineSelection.map((reference) =>
+          Object.freeze({ ...reference }),
+        ),
+      ),
+      afterTimelineSelection: Object.freeze(
+        timelineSelection.map((reference) => Object.freeze({ ...reference })),
+      ),
       beforeEditHead: state.session.editHead,
       afterEditHead: editHead,
     });
@@ -196,6 +223,7 @@ export function undo(state: EditorState): EditorState {
         state.session,
         entry.beforeSelection,
       ),
+      timelineSelection: entry.beforeTimelineSelection,
       editHead: entry.beforeEditHead,
     },
     createHistory(state.history.past.slice(0, -1), [
@@ -217,6 +245,7 @@ export function redo(state: EditorState): EditorState {
         state.session,
         entry.afterSelection,
       ),
+      timelineSelection: entry.afterTimelineSelection,
       editHead: entry.afterEditHead,
     },
     createHistory(

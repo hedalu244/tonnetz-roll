@@ -18,7 +18,7 @@ import type {
   Velocity,
 } from '../../core/model';
 import type { GestureOptions, MousePreferences } from '../config';
-import type { LoopRange, HeadAfterInsert } from '../editor';
+import type { LoopRange, HeadAfterInsert, TimelinePointRef } from '../editor';
 import type { NotePreview } from '../scene';
 import type { PointerButton } from './editor-types';
 import type { GestureCommit, NoteEditTarget } from './note-commands';
@@ -50,13 +50,18 @@ export type NoteInputStart = Readonly<{
 
 export type MarqueeCandidate = Readonly<{ id: NoteId; rect: Rect }>;
 
+export type EditorSelection = Readonly<{
+  notes: readonly NoteId[];
+  timelinePoints: readonly TimelinePointRef[];
+}>;
+
 export type MarqueeStart = Readonly<{
   kind: 'marquee';
   pointerId: number;
   startPoint: Point;
   button: PointerButton;
   selectionHit: MousePreferences['editing']['selectionHit'];
-  baseSelection: readonly NoteId[];
+  baseSelection: EditorSelection;
   candidates: readonly MarqueeCandidate[];
   bounds: Rect;
   dragThresholdPx: number;
@@ -74,8 +79,9 @@ export type TimeRangeStart = Readonly<{
   pointerId: number;
   startPoint: Point;
   selectionHit: MousePreferences['editing']['selectionHit'];
-  baseSelection: readonly NoteId[];
+  baseSelection: EditorSelection;
   candidates: readonly TimeRangeCandidate[];
+  timelineCandidates: readonly TimelinePointRef[];
   bounds: Rect;
   originTick: number;
   pixelsPerTick: number;
@@ -99,7 +105,7 @@ export type NoteEditStartBase = Readonly<{
   startPoint: Point;
   grabbedId: NoteId;
   targets: readonly NoteEditTarget[];
-  clickSelection: readonly NoteId[] | null;
+  clickSelection: EditorSelection | null;
   pixelsPerTick: number;
   grid: import('../../core/timeline').GridMap;
   dragThresholdPx: number;
@@ -197,14 +203,14 @@ export type GestureState =
       kind: 'marquee';
       context: MarqueeStart;
       rect: Rect | null;
-      selection: readonly NoteId[];
+      selection: EditorSelection;
     }>
   | Readonly<{
       status: 'active';
       kind: 'time-range';
       context: TimeRangeStart;
       rect: Rect | null;
-      selection: readonly NoteId[];
+      selection: EditorSelection;
     }>
   | Readonly<{
       status: 'active';

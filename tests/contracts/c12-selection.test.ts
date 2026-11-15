@@ -276,6 +276,10 @@ describe('C12 selection runtime', () => {
       const editor = createRuntime({
         config: configWithEditing({ selectedNoteClick }),
         selection,
+        timelineSelection:
+          selectedNoteClick === 'preserve'
+            ? [{ lane: 'tempo', at: 0 as Tick }]
+            : [],
       });
       const point = center(noteFor(editor, 'selection-first').rect);
 
@@ -296,6 +300,9 @@ describe('C12 selection runtime', () => {
       });
       expect(editor.getSnapshot().editor.session.selection).toEqual(
         selectedNoteClick === 'collapse' ? ['selection-first'] : selection,
+      );
+      expect(editor.getSnapshot().editor.session.timelineSelection).toEqual(
+        selectedNoteClick === 'preserve' ? [{ lane: 'tempo', at: 0 }] : [],
       );
       editor.dispose();
 
@@ -346,6 +353,7 @@ describe('C12 selection runtime', () => {
       const editor = createRuntime({
         config: configWithEditing({ afterInputSelection }),
         selection: beforeSelection,
+        timelineSelection: [{ lane: 'tempo', at: 0 as Tick }],
       });
       const point = keyPoint(editor, 60);
       dispatchEditorIntent(editor, {
@@ -372,6 +380,9 @@ describe('C12 selection runtime', () => {
       expect(editor.getSnapshot().editor.session.selection).toEqual(
         expectedSelection,
       );
+      expect(editor.getSnapshot().editor.session.timelineSelection).toEqual(
+        afterInputSelection === 'replace' ? [] : [{ lane: 'tempo', at: 0 }],
+      );
       expect(editor.getSnapshot().editor.project.notes).toHaveLength(4);
       expect(editor.getSnapshot().editor.history.past).toHaveLength(1);
       const undone = editor.getSnapshot().editor;
@@ -379,9 +390,15 @@ describe('C12 selection runtime', () => {
       expect(editor.getSnapshot().editor.session.selection).toEqual(
         beforeSelection,
       );
+      expect(editor.getSnapshot().editor.session.timelineSelection).toEqual([
+        { lane: 'tempo', at: 0 },
+      ]);
       dispatchEditorIntent(editor, { type: 'shortcut', command: 'redo' });
       expect(editor.getSnapshot().editor.session.selection).toEqual(
         expectedSelection,
+      );
+      expect(editor.getSnapshot().editor.session.timelineSelection).toEqual(
+        afterInputSelection === 'replace' ? [] : [{ lane: 'tempo', at: 0 }],
       );
       expect(editor.getSnapshot().editor.project).toEqual(undone.project);
       editor.dispose();
@@ -418,6 +435,100 @@ describe('C12 selection runtime', () => {
     ]);
     expect(editor.getSnapshot().editor.history.past).toHaveLength(0);
     editor.dispose();
+  });
+
+  test('copy and transpose preserve timeline selection', () => {
+    const timelineSelection: readonly TimelinePointRef[] = [
+      { lane: 'tempo', at: 0 as Tick },
+    ];
+    const editor = createRuntime({
+      selection: ['selection-first'] as NoteId[],
+      timelineSelection,
+      editHead: 4000 as Tick,
+    });
+    dispatchEditorIntent(editor, { type: 'shortcut', command: 'copy' });
+    expect(editor.getSnapshot().canPaste).toBe(true);
+    expect(editor.getSnapshot().editor.session.timelineSelection).toEqual(
+      timelineSelection,
+    );
+    dispatchEditorIntent(editor, { type: 'shortcut', command: 'transpose-up' });
+    expect(editor.getSnapshot().editor.session.timelineSelection).toEqual(
+      timelineSelection,
+    );
+    editor.dispose();
+
+    const pasteEditor = createRuntime({
+      selection: ['selection-first'] as NoteId[],
+      timelineSelection,
+      editHead: 4000 as Tick,
+    });
+    dispatchEditorIntent(pasteEditor, { type: 'shortcut', command: 'copy' });
+    expect(pasteEditor.getSnapshot().canPaste).toBe(true);
+    expect(pasteEditor.getSnapshot().editor.session.timelineSelection).toEqual(
+      timelineSelection,
+    );
+    dispatchEditorIntent(pasteEditor, { type: 'shortcut', command: 'paste' });
+    expect(pasteEditor.getSnapshot().editor.session.selection).toEqual([
+      'unused-selection-note',
+    ]);
+    expect(pasteEditor.getSnapshot().editor.session.timelineSelection).toEqual(
+      [],
+    );
+    pasteEditor.dispose();
+  });
+
+  test('menu and velocity selection replacement clear timeline selection', () => {
+    const timelineSelection: readonly TimelinePointRef[] = [
+      { lane: 'tempo', at: 0 as Tick },
+    ];
+    const menuEditor = createRuntime({ timelineSelection });
+    const menuPoint = center(noteFor(menuEditor, 'selection-second').rect);
+    dispatchEditorIntent(menuEditor, {
+      type: 'pointer-down',
+      area: 'roll',
+      point: menuPoint,
+      pointerId: 41,
+      button: 'right',
+      modifiers: NO_MODIFIERS,
+    });
+    dispatchEditorIntent(menuEditor, {
+      type: 'pointer-up',
+      point: menuPoint,
+      pointerId: 41,
+      modifiers: NO_MODIFIERS,
+    });
+    expect(menuEditor.getSnapshot().editor.session.selection).toEqual([
+      'selection-second',
+    ]);
+    expect(menuEditor.getSnapshot().editor.session.timelineSelection).toEqual(
+      [],
+    );
+    menuEditor.dispose();
+
+    const velocityEditor = createRuntime({
+      selection: ['selection-first'] as NoteId[],
+      timelineSelection,
+      velocityLaneVisible: true,
+    });
+    const stem = velocityEditor
+      .getSnapshot()
+      .scene.velocity?.stems.find(({ id }) => id === 'selection-second');
+    if (stem === undefined) throw new Error('velocity stem is missing');
+    const velocityPoint = { x: stem.x, y: stem.y };
+    dispatchEditorIntent(velocityEditor, {
+      type: 'pointer-down',
+      area: 'velocity',
+      point: velocityPoint,
+      pointerId: 42,
+      modifiers: NO_MODIFIERS,
+    });
+    expect(velocityEditor.getSnapshot().editor.session.selection).toEqual([
+      'selection-second',
+    ]);
+    expect(
+      velocityEditor.getSnapshot().editor.session.timelineSelection,
+    ).toEqual([]);
+    velocityEditor.dispose();
   });
 
   test('direct input drag adds the new note to the starting selection', () => {
@@ -510,6 +621,9 @@ describe('C12 selection runtime', () => {
       'selection-first',
       'selection-second',
     ]);
+    expect(editor.getSnapshot().editor.session.timelineSelection).toEqual([
+      { lane: 'tempo', at: 0 },
+    ]);
     const curveStart = { x: lane.area.x + 5, y: lane.area.y + 5 };
     const curveEnd = { x: lane.area.x + 35, y: lane.area.y + 15 };
     dispatchEditorIntent(editor, {
@@ -534,6 +648,9 @@ describe('C12 selection runtime', () => {
     expect(editor.getSnapshot().editor.session.selection).toEqual([
       'selection-first',
       'selection-second',
+    ]);
+    expect(editor.getSnapshot().editor.session.timelineSelection).toEqual([
+      { lane: 'tempo', at: 0 },
     ]);
     editor.dispose();
   });

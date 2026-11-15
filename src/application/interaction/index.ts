@@ -24,6 +24,7 @@ export type {
   NoteInputStart,
   TimeRangeCandidate,
   TimeRangeStart,
+  EditorSelection,
   VelocityCurveStart,
   VelocityCurveStem,
   VelocityEditStart,
@@ -54,10 +55,14 @@ export {
   gesturePreviews,
   gestureHiddenNoteIds,
   gestureSelection,
+  gestureTimelineSelection,
   gestureVelocities,
   reduceGesture,
 } from './gesture';
-export { applySelectionOperation } from './selection-gesture';
+export {
+  applyEditorSelectionOperation,
+  applySelectionOperation,
+} from './selection-gesture';
 export { isNoteMoveGesture } from './note-edit-gesture';
 export { reduceHeadScrub } from './head-scrub';
 export { resolveShortcut } from './shortcut';

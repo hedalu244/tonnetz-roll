@@ -287,7 +287,7 @@ test('selects timeline marks, deletes them together, and restores them with undo
   await page.keyboard.press('Control+z');
   await expect(tempoMark).toHaveCount(1);
   await expect(meterMark).toHaveCount(1);
-  await expect(page.locator('.time-axis-mark-line--selected')).toHaveCount(0);
+  await expect(page.locator('.time-axis-mark-line--selected')).toHaveCount(2);
 
   await clickRulerLabel(page, tempoMark);
   await expect(page.locator('.time-axis-mark-line--selected')).toHaveCount(1);
@@ -311,6 +311,97 @@ test('selects timeline marks, deletes them together, and restores them with undo
   await page.keyboard.press('Escape');
   await expect(page.locator('.time-axis-mark-line--selected')).toHaveCount(0);
   await expect(page.locator('.time-axis-mark-selection')).toHaveCount(0);
+});
+
+test('time-range selects notes and timeline points together during the drag and restores them with undo', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto('/');
+  await expect(page.locator('.head-status output')).toHaveText('1.1.0');
+  const tempoX = await timeAxisXAtTick(page, 1200);
+  const meterX = await timeAxisXAtTick(page, 3000);
+  await (
+    await openTimelineDialogAt(page, 'tempo', tempoX)
+  )
+    .getByRole('button', { name: '追加' })
+    .click();
+  await (
+    await openTimelineDialogAt(page, 'meter', meterX)
+  )
+    .getByRole('button', { name: '追加' })
+    .click();
+
+  const roll = await page.getByTestId('piano-roll-area').boundingBox();
+  const firstRow = await page
+    .locator('.piano-row[data-midi="48"]')
+    .boundingBox();
+  const secondRow = await page
+    .locator('.piano-row[data-midi="52"]')
+    .boundingBox();
+  if (roll === null || firstRow === null || secondRow === null)
+    throw new Error('ノートの入力位置がありません。');
+  await page.mouse.click(
+    await timeAxisXAtTick(page, 960),
+    firstRow.y + firstRow.height / 2,
+  );
+  await page.mouse.click(
+    await timeAxisXAtTick(page, 3200),
+    secondRow.y + secondRow.height / 2,
+  );
+  await expect(page.locator('.piano-note')).toHaveCount(2);
+
+  const tempoMark = page.locator(
+    '[data-testid="time-axis-mark"][data-kind="tempo"]',
+  );
+  const meterMark = page.locator(
+    '[data-testid="time-axis-mark"][data-kind="meter"]',
+  );
+  await expect(tempoMark).toHaveCount(1);
+  await expect(meterMark).toHaveCount(1);
+  await page.keyboard.down('Control');
+  await page.mouse.move(
+    await timeAxisXAtTick(page, 900),
+    (await timelineLaneBounds(page, 'tempo')).y + 10,
+  );
+  await page.mouse.down();
+  await page.mouse.move(
+    await timeAxisXAtTick(page, 1800),
+    (await timelineLaneBounds(page, 'tempo')).y + 10,
+    { steps: 4 },
+  );
+  await expect(page.locator('.piano-note[data-selected="true"]')).toHaveCount(
+    1,
+  );
+  await expect(page.locator('.time-axis-mark-line--selected')).toHaveCount(1);
+  await expect(page.locator('.piano-note[data-midi="52"]')).toHaveAttribute(
+    'data-selected',
+    'false',
+  );
+  await expect(
+    meterMark.locator('xpath=..').locator('.time-axis-mark-line--selected'),
+  ).toHaveCount(0);
+  await page.mouse.up();
+  await page.keyboard.up('Control');
+
+  await expect(page.locator('.piano-note[data-selected="true"]')).toHaveCount(
+    1,
+  );
+  await expect(page.locator('.time-axis-mark-line--selected')).toHaveCount(1);
+  await page.keyboard.press('Delete');
+  await expect(page.locator('.piano-note')).toHaveCount(1);
+  await expect(tempoMark).toHaveCount(0);
+  await expect(meterMark).toHaveCount(1);
+  await expect(page.locator('.time-axis-mark-line--selected')).toHaveCount(0);
+
+  await page.keyboard.press('Control+z');
+  await expect(page.locator('.piano-note')).toHaveCount(2);
+  await expect(page.locator('.piano-note[data-selected="true"]')).toHaveCount(
+    1,
+  );
+  await expect(page.locator('.time-axis-mark-line--selected')).toHaveCount(1);
+  await expect(tempoMark).toHaveCount(1);
+  await expect(meterMark).toHaveCount(1);
 });
 
 test('adds a tempo point with a lane right-click, Enter, and one undo', async ({

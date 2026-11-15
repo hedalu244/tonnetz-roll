@@ -1354,6 +1354,56 @@ describe('C12 note edit runtime', () => {
     editor.dispose();
   });
 
+  test('ignores delete-selection during a note move and commits the move on release', () => {
+    const project = noteProject();
+    const selection = [required(makeNoteId('move-me'))];
+    const editor = runtime(project, selection);
+    const point = center(rectangle(editor, 'move-me'));
+    const destination = { x: point.x + 48, y: point.y };
+
+    dispatchEditorIntent(editor, {
+      type: 'pointer-down',
+      area: 'roll',
+      point,
+      pointerId: 27,
+      modifiers: NO_MODIFIERS,
+    });
+    dispatchEditorIntent(editor, {
+      type: 'pointer-move',
+      point: destination,
+      pointerId: 27,
+      modifiers: NO_MODIFIERS,
+    });
+    expect(editor.getSnapshot().gestureActive).toBe(true);
+
+    dispatchEditorIntent(editor, {
+      type: 'shortcut',
+      command: 'delete-selection',
+    });
+    const during = editor.getSnapshot();
+    expect(during.editor.project.notes).toEqual(project.notes);
+    expect(during.editor.project.tempoMap).toEqual(project.tempoMap);
+    expect(during.editor.project.meterMap).toEqual(project.meterMap);
+    expect(during.editor.project.scaleMap).toEqual(project.scaleMap);
+
+    dispatchEditorIntent(editor, {
+      type: 'pointer-up',
+      point: destination,
+      pointerId: 27,
+      modifiers: NO_MODIFIERS,
+    });
+    const after = editor.getSnapshot();
+    expect(after.editor.project.notes).toHaveLength(project.notes.length);
+    expect(
+      after.editor.project.notes.find(({ id }) => id === 'move-me')?.start,
+    ).not.toBe(project.notes[0]!.start);
+    expect(after.editor.project.tempoMap).toEqual(project.tempoMap);
+    expect(after.editor.project.meterMap).toEqual(project.meterMap);
+    expect(after.editor.project.scaleMap).toEqual(project.scaleMap);
+    expect(after.editor.history.past).toHaveLength(1);
+    editor.dispose();
+  });
+
   test('copies a multi-track selection onto each source track', () => {
     const project = noteProject();
     const selection = [
