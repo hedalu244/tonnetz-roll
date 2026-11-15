@@ -11,6 +11,7 @@ import { ColorField } from './ColorField';
 import type { ColorPickerRanges } from './ColorField.types';
 import { Icon } from './Icon';
 import { sameOklchColor } from './sameOklchColor';
+import type { MOUSE_BINDING_SURFACE } from './mouseBindingSurface';
 
 type ColorDraft = Readonly<{
   color: OklchValue;
@@ -28,8 +29,8 @@ type PointerHandlers = Pick<
   | 'onLostPointerCapture'
   | 'onClick'
   | 'onAuxClick'
-  | 'onContextMenu'
->;
+> &
+  typeof MOUSE_BINDING_SURFACE;
 
 export function TrackRow({
   row,

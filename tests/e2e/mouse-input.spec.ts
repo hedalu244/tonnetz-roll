@@ -13,6 +13,8 @@ import {
   mapPointerContext,
   withoutPointerContext,
 } from '../fixtures/mouse-bindings';
+import { recordContextMenus, recordedContextMenus } from './context-menu';
+import { openTimelineDialogAtHead } from './timeline-dialog';
 
 const mouse = createDefaultAppConfig().mouse;
 const nonNoteBindings = withoutPointerContext(
@@ -377,6 +379,80 @@ test('owner release ends once when a non-cancelling chord button remains held', 
   await page.mouse.up({ button: 'right' });
   await expect(page.locator('.piano-note-shape')).toHaveCount(1);
   await expect(page.locator('.context-menu')).toHaveCount(0);
+});
+
+test('suppresses the browser menu when a lane right click opens the add dialog', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await recordContextMenus(page);
+  const dialog = await openTimelineDialogAtHead(page, 'tempo');
+  await expect(
+    dialog.getByRole('heading', { name: 'テンポの変化点を追加' }),
+  ).toBeVisible();
+  expect(await recordedContextMenus(page)).toEqual([true]);
+
+  await recordContextMenus(page);
+  await dialog
+    .getByRole('spinbutton', { name: 'テンポ' })
+    .click({ button: 'right' });
+  expect(await recordedContextMenus(page)).toEqual([false]);
+});
+
+test('suppresses the browser menu over the edit menu opened by a right click', async ({
+  page,
+}) => {
+  await page.goto('/');
+  const roll = await page.getByTestId('piano-roll-area').boundingBox();
+  if (roll === null) throw new Error('ピアノロールの座標がありません。');
+  await recordContextMenus(page);
+  await page.mouse.click(roll.x + roll.width / 2, roll.y + roll.height / 2, {
+    button: 'right',
+  });
+  const menu = page.getByRole('menu', { name: '編集メニュー' });
+  await expect(menu).toBeVisible();
+  expect(await recordedContextMenus(page)).toEqual([true]);
+
+  await recordContextMenus(page);
+  await menu
+    .getByRole('menuitem', { name: 'すべて選択' })
+    .click({ button: 'right' });
+  expect(await recordedContextMenus(page)).toEqual([true]);
+  await expect(menu).toBeVisible();
+});
+
+test('suppresses the browser menu when a right press leaves the editor or a track row', async ({
+  page,
+}) => {
+  await page.goto('/');
+  const outside = await page
+    .getByRole('heading', { name: 'Tonnetz Roll' })
+    .boundingBox();
+  const roll = await page.getByTestId('piano-roll-area').boundingBox();
+  const track = await page.locator('.track-row-color').first().boundingBox();
+  if (outside === null || roll === null || track === null)
+    throw new Error('右ボタンを押す位置を取得できません。');
+  const pressAndLeave = async (start: Readonly<{ x: number; y: number }>) => {
+    await recordContextMenus(page);
+    await page.mouse.move(start.x, start.y);
+    await page.mouse.down({ button: 'right' });
+    await page.mouse.move(
+      outside.x + outside.width / 2,
+      outside.y + outside.height / 2,
+      { steps: 4 },
+    );
+    await page.mouse.up({ button: 'right' });
+    expect(await recordedContextMenus(page)).toEqual([true]);
+  };
+
+  await pressAndLeave({
+    x: roll.x + roll.width / 2,
+    y: roll.y + roll.height / 2,
+  });
+  await pressAndLeave({
+    x: track.x + track.width / 2,
+    y: track.y + track.height / 2,
+  });
 });
 
 test('loads a custom Ctrl-left drag pan binding from saved mouse preferences', async ({

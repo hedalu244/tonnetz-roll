@@ -53,6 +53,7 @@ import { TimelinePointDialog } from './TimelinePointDialog';
 import { Notices } from './Notices';
 import { ConfirmationDialogs } from './ConfirmationDialogs';
 import { useFileDrop } from './useFileDrop';
+import { useMouseBindingContextMenuGuard } from './mouseBindingSurface';
 
 export type AppSettings = Readonly<{
   viewConfig: ViewConfig;
@@ -86,6 +87,7 @@ export function App({ controller, settings }: AppProps) {
   const onIntent = controller.dispatch;
   const { fileDragActive, onDragEnter, onDragOver, onDragLeave, onDrop } =
     useFileDrop(onIntent);
+  useMouseBindingContextMenuGuard();
   const mouseBindingKeys = useMemo(
     () =>
       getPointerBindingKeys(

@@ -8,6 +8,7 @@ import type {
 import type { ModifierKey, PointerButton } from '../application/config';
 import { normalizeBindingKey } from '../application/config';
 import { pointerButtonFromDom } from './pointerButtons';
+import { MOUSE_BINDING_SURFACE } from './mouseBindingSurface';
 
 export type CapturedChord = Readonly<{
   modifiers: readonly ModifierKey[];
@@ -64,7 +65,6 @@ export function MouseBindingInputField({
 }>) {
   const field = useRef<HTMLDivElement>(null);
   const heldKeys = useRef<HeldCaptureKey[]>([]);
-  const contextMenuCleanup = useRef<(() => void) | null>(null);
   const id = useId();
   const labelId = `mouse-binding-input-label-${id}`;
   const descriptionId = `mouse-binding-input-description-${id}`;
@@ -104,7 +104,6 @@ export function MouseBindingInputField({
       dialog.removeEventListener('keyup', onKeyUp, true);
       window.removeEventListener('blur', clearHeldKeys);
       element.removeEventListener('wheel', preventWheelDefault);
-      contextMenuCleanup.current?.();
       clearHeldKeys();
     };
   }, []);
@@ -120,22 +119,6 @@ export function MouseBindingInputField({
     event.stopPropagation();
     const button = pointerButtonFromDom(event.button);
     if (event.pointerType !== 'mouse' || button === null) return;
-    if (event.button === 2) {
-      contextMenuCleanup.current?.();
-      const prevent = (contextMenuEvent: MouseEvent) => {
-        contextMenuEvent.preventDefault();
-        release();
-      };
-      const release = () => {
-        window.removeEventListener('contextmenu', prevent, true);
-        window.removeEventListener('pointerdown', release, true);
-        if (contextMenuCleanup.current === release)
-          contextMenuCleanup.current = null;
-      };
-      window.addEventListener('contextmenu', prevent, true);
-      window.addEventListener('pointerdown', release, true);
-      contextMenuCleanup.current = release;
-    }
     event.currentTarget.focus({ preventScroll: true });
     if (accepts === 'button') onButton?.(button, chordFromEvent(event));
   };
@@ -176,12 +159,9 @@ export function MouseBindingInputField({
         aria-labelledby={labelId}
         aria-describedby={descriptionId}
         tabIndex={0}
+        {...MOUSE_BINDING_SURFACE}
         onPointerDown={onPointerDown}
         onAuxClick={onAuxClick}
-        onContextMenu={(event) => {
-          event.preventDefault();
-          event.stopPropagation();
-        }}
         onMouseDown={(event) => {
           event.stopPropagation();
           if (event.button === 1) event.preventDefault();

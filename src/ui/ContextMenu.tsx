@@ -82,6 +82,7 @@ export function ContextMenu({
       aria-label="編集メニュー"
       style={{ left: adjustedPosition.x, top: adjustedPosition.y }}
       onPointerDown={(event) => event.stopPropagation()}
+      onContextMenu={(event) => event.preventDefault()}
       onKeyDown={(event) => {
         if (event.key !== 'Escape') return;
         event.preventDefault();

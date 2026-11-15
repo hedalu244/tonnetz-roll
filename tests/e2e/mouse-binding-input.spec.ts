@@ -7,6 +7,7 @@ import {
 } from '../../src/application/config';
 import { withoutPointerContext } from '../fixtures/mouse-bindings';
 import { expectWarningColor } from './warning-color';
+import { recordContextMenus, recordedContextMenus } from './context-menu';
 import {
   choosePointerInput,
   captureInputButton,
@@ -279,21 +280,7 @@ test('keeps the mouse input fixed and suppresses the context menu on conflict', 
     const input = editor.getByRole('group', { name: '入力', exact: true });
     const before = await input.boundingBox();
     if (before === null) throw new Error('入力欄の位置を取得できません。');
-    await page.evaluate(() => {
-      document.body.dataset.contextmenuResults = '';
-      window.addEventListener(
-        'contextmenu',
-        (event) => {
-          setTimeout(() => {
-            const current = document.body.dataset.contextmenuResults;
-            document.body.dataset.contextmenuResults = current
-              ? `${current},${event.defaultPrevented}`
-              : String(event.defaultPrevented);
-          }, 0);
-        },
-        true,
-      );
-    });
+    await recordContextMenus(page);
     const x = before.x + before.width / 2;
     const y = before.y + before.height / 2;
     await page.mouse.move(x, y);
@@ -313,13 +300,7 @@ test('keeps the mouse input fixed and suppresses the context menu on conflict', 
     const after = await input.boundingBox();
     if (after === null) throw new Error('入力欄の位置を取得できません。');
     expect(Math.abs(after.y - before.y)).toBeLessThanOrEqual(0.5);
-    await expect
-      .poll(() => page.locator('body').getAttribute('data-contextmenu-results'))
-      .not.toBe('');
-    const prevented = await page
-      .locator('body')
-      .getAttribute('data-contextmenu-results');
-    expect(prevented?.split(',').every((value) => value === 'true')).toBe(true);
+    expect(await recordedContextMenus(page)).not.toContain(false);
     await expectWarningColor(conflicts.locator('[role="status"]'));
   };
 
