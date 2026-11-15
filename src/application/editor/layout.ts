@@ -1,8 +1,29 @@
 import type { Rect } from '../../core/geometry';
-import type { LayoutPreferences, LayoutSizeKey, ViewConfig } from '../config';
+import type {
+  LayoutFlagKey,
+  LayoutPreferences,
+  LayoutSizeKey,
+  ViewConfig,
+} from '../config';
 import type { EditorSession, SceneSize } from './editor';
-import { RULER_ROWS } from './timeline-lanes';
-import type { RulerRow } from './timeline-lanes';
+import { RULER_ROWS, TIMELINE_LANES } from './timeline-lanes';
+import type { RulerRow, TimelineLane } from './timeline-lanes';
+
+export const TIMELINE_LANE_VISIBILITY_KEYS = Object.freeze({
+  tempo: 'tempoLaneVisible',
+  meter: 'meterLaneVisible',
+  scale: 'scaleLaneVisible',
+} as const satisfies Readonly<Record<TimelineLane, LayoutFlagKey>>);
+
+export function visibleTimelineLanes(
+  preferences: LayoutPreferences,
+): readonly TimelineLane[] {
+  return Object.freeze(
+    TIMELINE_LANES.filter(
+      (lane) => preferences[TIMELINE_LANE_VISIBILITY_KEYS[lane]],
+    ),
+  );
+}
 
 export type EditorAreaLayout = Readonly<{
   tonnetz: Rect;
@@ -123,7 +144,11 @@ export function editorAreaLayout(
   const contentHeight = Math.max(0, height - scrollbarSize);
   const barRowHeight = Math.max(0, view.rulerBarRowHeightPx);
   const laneHeight = Math.max(0, view.rulerLaneHeightPx);
-  const rulerHeight = Math.min(barRowHeight + laneHeight * 3, contentHeight);
+  const visibleLanes = visibleTimelineLanes(preferences);
+  const rulerHeight = Math.min(
+    barRowHeight + laneHeight * visibleLanes.length,
+    contentHeight,
+  );
   const displays = columnDisplays(preferences);
   const minimizedWidth = view.minimizedAreaSizePx;
   const tonnetz = areaSize(
@@ -194,7 +219,9 @@ export function editorAreaLayout(
               rollX,
               rulerLaneY,
               rollWidth,
-              Math.min(laneHeight, rulerLaneSpace),
+              visibleLanes.includes(row)
+                ? Math.min(laneHeight, rulerLaneSpace)
+                : 0,
             );
       if (row !== 'bars') {
         rulerLaneY += rowRect.height;

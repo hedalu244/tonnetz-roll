@@ -78,9 +78,10 @@ export const TimeAxisRegion = memo(function TimeAxisRegion({
   playHeadX,
 }: TimeAxisProps) {
   const editorTarget = data.editorTarget;
+  const visibleRows = RULER_ROWS.filter((row) => rows[row].height > 0);
   return (
     <g className="time-axis-region" data-testid="time-axis-area">
-      {RULER_ROWS.map((row) => (
+      {visibleRows.map((row) => (
         <rect
           key={`background-${row}`}
           className="time-axis-background"
@@ -123,7 +124,7 @@ export const TimeAxisRegion = memo(function TimeAxisRegion({
           />
         </g>
       )}
-      {RULER_ROWS.map((row) => (
+      {visibleRows.map((row) => (
         <line
           key={`row-boundary-${row}`}
           className="time-axis-row-boundary"

@@ -194,6 +194,45 @@ test('renders tempo, meter and scale marks on aligned separate lanes', async ({
   ).toBeLessThanOrEqual(1);
 });
 
+test('select all and delete leave a hidden timeline lane unchanged', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto('/');
+  await addPointAtHead(page, 'tempo');
+  await addPointAtHead(page, 'meter');
+  const tempoMark = page.locator(
+    '[data-testid="time-axis-mark"][data-kind="tempo"]',
+  );
+  const meterMark = page.locator(
+    '[data-testid="time-axis-mark"][data-kind="meter"]',
+  );
+  await expect(tempoMark).toHaveCount(1);
+  await expect(meterMark).toHaveCount(1);
+
+  await toggleViewMenuItem(page, 'テンポのレーン');
+  await expect(
+    page.locator('.time-axis-background[data-row="tempo"]'),
+  ).toHaveCount(0);
+  const roll = await page.getByTestId('piano-roll-area').boundingBox();
+  if (roll === null) throw new Error('ピアノロールの座標がありません。');
+  await page.mouse.click(roll.x + roll.width / 2, roll.y + roll.height / 2, {
+    button: 'right',
+  });
+  await page
+    .getByRole('menu', { name: '編集メニュー' })
+    .getByRole('menuitem', { name: 'すべて選択' })
+    .click();
+  await expect(meterMark).toHaveCount(1);
+  await expect(page.locator('.time-axis-mark-line--selected')).toHaveCount(1);
+  await page.keyboard.press('Delete');
+  await expect(meterMark).toHaveCount(0);
+
+  await toggleViewMenuItem(page, 'テンポのレーン');
+  await expect(tempoMark).toHaveCount(1);
+  await expect(meterMark).toHaveCount(0);
+});
+
 test('draws a draggable-looking edit head handle on the bar row', async ({
   page,
 }) => {

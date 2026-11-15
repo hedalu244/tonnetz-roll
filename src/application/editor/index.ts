@@ -47,7 +47,9 @@ export {
   editorAreaLayout,
   editorMinimumWidth,
   layoutResizeRange,
+  TIMELINE_LANE_VISIBILITY_KEYS,
   velocityLaneDisplay,
+  visibleTimelineLanes,
 } from './layout';
 export { RULER_ROWS, TIMELINE_LANES } from './timeline-lanes';
 export {

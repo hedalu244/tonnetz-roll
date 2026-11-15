@@ -4,6 +4,7 @@ import {
   editorAreaLayout,
   editorMinimumWidth,
   layoutResizeRange,
+  visibleTimelineLanes,
   velocityLaneDisplay,
 } from '../../src/application/editor';
 import { buildScene } from '../../src/application/scene';
@@ -43,6 +44,9 @@ const LAYOUT: LayoutPreferences = deepFreeze({
   tonnetzMinimized: false,
   keyboardVisible: true,
   keyboardMinimized: false,
+  tempoLaneVisible: true,
+  meterLaneVisible: true,
+  scaleLaneVisible: true,
 });
 const VERTICAL_VIEW = deepFreeze({
   ...VIEW,
@@ -125,6 +129,105 @@ describe('C06 editor area layout', () => {
     });
     expect(exhausted.ruler.height).toBe(40);
     expect(exhausted.roll.y).toBe(40);
+  });
+
+  test('omits hidden timeline lanes without reserving height', () => {
+    const cases = [
+      {
+        preferences: LAYOUT,
+        rows: {
+          tempo: [0, 12],
+          meter: [12, 12],
+          scale: [24, 12],
+          bars: [36, 16],
+        },
+        rollY: 52,
+      },
+      {
+        preferences: deepFreeze({ ...LAYOUT, tempoLaneVisible: false }),
+        rows: {
+          tempo: [0, 0],
+          meter: [0, 12],
+          scale: [12, 12],
+          bars: [24, 16],
+        },
+        rollY: 40,
+      },
+      {
+        preferences: deepFreeze({ ...LAYOUT, meterLaneVisible: false }),
+        rows: {
+          tempo: [0, 12],
+          meter: [12, 0],
+          scale: [12, 12],
+          bars: [24, 16],
+        },
+        rollY: 40,
+      },
+      {
+        preferences: deepFreeze({
+          ...LAYOUT,
+          tempoLaneVisible: false,
+          meterLaneVisible: false,
+          scaleLaneVisible: false,
+        }),
+        rows: {
+          tempo: [0, 0],
+          meter: [0, 0],
+          scale: [0, 0],
+          bars: [0, 16],
+        },
+        rollY: 16,
+      },
+    ] as const;
+
+    for (const { preferences, rows, rollY } of cases) {
+      const areas = editorAreaLayout(VIEW, preferences, SIZE, 'hidden');
+      for (const row of ['tempo', 'meter', 'scale', 'bars'] as const) {
+        expect(areas.rulerRows[row]).toEqual({
+          x: areas.roll.x,
+          y: rows[row][0],
+          width: areas.roll.width,
+          height: rows[row][1],
+        });
+      }
+      expect(areas.roll.y).toBe(rollY);
+      expect(areas.ruler.height).toBe(rollY);
+      expect(areas.columnHeaders.tonnetz.y).toBe(areas.rulerRows.bars.y);
+      expect(areas.columnHeaders.keyboard.y).toBe(areas.rulerRows.bars.y);
+    }
+
+    const allVisible = editorAreaLayout(VIEW, LAYOUT, SIZE, 'hidden');
+    const noneVisible = editorAreaLayout(
+      VIEW,
+      deepFreeze({
+        ...LAYOUT,
+        tempoLaneVisible: false,
+        meterLaneVisible: false,
+        scaleLaneVisible: false,
+      }),
+      SIZE,
+      'hidden',
+    );
+    expect(noneVisible.roll.height).toBe(allVisible.roll.height + 36);
+  });
+
+  test('lists visible timeline lanes in display order and freezes the list', () => {
+    expect(visibleTimelineLanes(LAYOUT)).toEqual(['tempo', 'meter', 'scale']);
+    const meterHidden = visibleTimelineLanes(
+      deepFreeze({ ...LAYOUT, meterLaneVisible: false }),
+    );
+    expect(meterHidden).toEqual(['tempo', 'scale']);
+    expect(Object.isFrozen(meterHidden)).toBe(true);
+    expect(
+      visibleTimelineLanes(
+        deepFreeze({
+          ...LAYOUT,
+          tempoLaneVisible: false,
+          meterLaneVisible: false,
+          scaleLaneVisible: false,
+        }),
+      ),
+    ).toEqual([]);
   });
 
   test('resolves area displays with visibility taking precedence', () => {

@@ -103,15 +103,32 @@ function createRuntime(
     timelineSelection?: readonly TimelinePointRef[];
     editHead?: Tick;
     velocityLaneVisible?: boolean;
+    timelineMaps?: boolean;
   } = {},
 ): EditorController {
   const baseProject = createProjectWithNotes();
-  const project = options.timelineSelection?.length
+  const project = options.timelineMaps
     ? deepFreeze({
         ...baseProject,
-        tempoMap: [{ at: 0 as Tick, microsecondsPerQuarter: 500_000 }],
+        tempoMap: [
+          { at: 0 as Tick, microsecondsPerQuarter: 500_000 },
+          { at: 480 as Tick, microsecondsPerQuarter: 400_000 },
+        ],
+        meterMap: [
+          { at: 0 as Tick, numerator: 4, denominator: 4 },
+          { at: 480 as Tick, numerator: 3, denominator: 4 },
+        ],
+        scaleMap: [
+          { at: 0 as Tick, scale: { fifths: 0, mode: 'major' as const } },
+          { at: 480 as Tick, scale: { fifths: 1, mode: 'major' as const } },
+        ],
       })
-    : baseProject;
+    : options.timelineSelection?.length
+      ? deepFreeze({
+          ...baseProject,
+          tempoMap: [{ at: 0 as Tick, microsecondsPerQuarter: 500_000 }],
+        })
+      : baseProject;
   const baseSession = createDefaultSession(project);
   const initial: EditorInitialState = deepFreeze({
     project,
@@ -260,6 +277,13 @@ function configWithEditing(
   });
 }
 
+function configWithLayout(layout: Partial<AppConfig['layout']>): AppConfig {
+  return deepFreeze({
+    ...DEFAULT_APP_CONFIG,
+    layout: { ...DEFAULT_APP_CONFIG.layout, ...layout },
+  });
+}
+
 function keyPoint(editor: EditorController, midi: number) {
   const key = editor
     .getSnapshot()
@@ -269,6 +293,197 @@ function keyPoint(editor: EditorController, midi: number) {
 }
 
 describe('C12 selection runtime', () => {
+  test('select-all includes only visible timeline lanes', () => {
+    const editor = createRuntime({
+      config: configWithLayout({ scaleLaneVisible: false }),
+      timelineMaps: true,
+    });
+
+    dispatchEditorIntent(editor, { type: 'shortcut', command: 'select-all' });
+    expect(editor.getSnapshot().editor.session.timelineSelection).toEqual([
+      { lane: 'tempo', at: 0 },
+      { lane: 'tempo', at: 480 },
+      { lane: 'meter', at: 0 },
+      { lane: 'meter', at: 480 },
+    ]);
+    editor.dispose();
+  });
+
+  test('hiding a selected lane removes its selection and deletion leaves it intact', () => {
+    const editor = createRuntime({ timelineMaps: true });
+    const originalTempo = editor.getSnapshot().editor.project.tempoMap;
+    dispatchEditorIntent(editor, { type: 'shortcut', command: 'select-all' });
+    dispatchEditorIntent(editor, {
+      type: 'update-layout',
+      patch: { tempoLaneVisible: false },
+    });
+    expect(editor.getSnapshot().editor.session.timelineSelection).toEqual([
+      { lane: 'meter', at: 0 },
+      { lane: 'meter', at: 480 },
+      { lane: 'scale', at: 0 },
+      { lane: 'scale', at: 480 },
+    ]);
+
+    dispatchEditorIntent(editor, {
+      type: 'update-layout',
+      patch: { tempoLaneVisible: true },
+    });
+    expect(editor.getSnapshot().editor.session.timelineSelection).toEqual([
+      { lane: 'meter', at: 0 },
+      { lane: 'meter', at: 480 },
+      { lane: 'scale', at: 0 },
+      { lane: 'scale', at: 480 },
+    ]);
+    dispatchEditorIntent(editor, {
+      type: 'shortcut',
+      command: 'delete-selection',
+    });
+    expect(editor.getSnapshot().editor.project.tempoMap).toEqual(originalTempo);
+    expect(editor.getSnapshot().editor.project.meterMap).toEqual([]);
+    expect(editor.getSnapshot().editor.project.scaleMap).toEqual([]);
+    expect(editor.getSnapshot().editor.session.timelineSelection).toEqual([]);
+    editor.dispose();
+  });
+
+  test('Undo restores a hidden lane point but reconciliation drops its selection', () => {
+    const editor = createRuntime({
+      timelineMaps: true,
+      timelineSelection: [{ lane: 'tempo', at: 480 as Tick }],
+    });
+    const originalTempo = editor.getSnapshot().editor.project.tempoMap;
+    dispatchEditorIntent(editor, {
+      type: 'shortcut',
+      command: 'move-selection-right',
+    });
+    expect(editor.getSnapshot().editor.project.tempoMap).not.toEqual(
+      originalTempo,
+    );
+    dispatchEditorIntent(editor, {
+      type: 'update-layout',
+      patch: { tempoLaneVisible: false },
+    });
+    dispatchEditorIntent(editor, { type: 'shortcut', command: 'undo' });
+
+    expect(editor.getSnapshot().editor.project.tempoMap).toEqual(originalTempo);
+    expect(
+      editor
+        .getSnapshot()
+        .editor.session.timelineSelection.some(({ lane }) => lane === 'tempo'),
+    ).toBe(false);
+    editor.dispose();
+  });
+
+  test('time range selects only visible lanes during the drag and after release', () => {
+    const editor = createRuntime({
+      config: configWithLayout({ meterLaneVisible: false }),
+      timelineMaps: true,
+    });
+    const before = editor.getSnapshot();
+    const axis = before.scene.geometry.timeAxis;
+    const start = {
+      x: tickToX(axis, 0 as Tick),
+      y: before.scene.geometry.layout.ruler.y + 4,
+    };
+    const end = { x: tickToX(axis, 700 as Tick), y: start.y };
+    const modifiers = { ...NO_MODIFIERS, ctrl: true };
+    dispatchEditorIntent(editor, {
+      type: 'pointer-down',
+      area: 'ruler',
+      point: start,
+      pointerId: 80,
+      modifiers,
+    });
+    dispatchEditorIntent(editor, {
+      type: 'pointer-move',
+      point: end,
+      pointerId: 80,
+      modifiers,
+    });
+
+    const lanes = editor.getSnapshot().scene.ruler.lanes;
+    expect(
+      lanes.tempo.marks
+        .filter(({ tick }) => tick === 0 || tick === 480)
+        .map(({ tick, selected }) => ({ tick, selected })),
+    ).toEqual([
+      { tick: 0, selected: true },
+      { tick: 480, selected: true },
+    ]);
+    expect(
+      lanes.scale.marks
+        .filter(({ tick }) => tick === 0 || tick === 480)
+        .map(({ tick, selected }) => ({ tick, selected })),
+    ).toEqual([
+      { tick: 0, selected: true },
+      { tick: 480, selected: true },
+    ]);
+    dispatchEditorIntent(editor, {
+      type: 'pointer-up',
+      point: end,
+      pointerId: 80,
+      modifiers,
+    });
+    expect(editor.getSnapshot().editor.session.timelineSelection).toEqual([
+      { lane: 'tempo', at: 0 },
+      { lane: 'tempo', at: 480 },
+      { lane: 'scale', at: 0 },
+      { lane: 'scale', at: 480 },
+    ]);
+    editor.dispose();
+  });
+
+  test('hiding the dialog lane closes edit and add dialogs but preserves other lanes', () => {
+    const editor = createRuntime({ timelineMaps: true });
+    const openTimelineTarget = (tick: number) => {
+      const scene = editor.getSnapshot().scene;
+      const row = scene.geometry.layout.rulerRows.tempo;
+      const point = {
+        x: tickToX(scene.geometry.timeAxis, tick as Tick),
+        y: row.y + row.height / 2,
+      };
+      dispatchEditorIntent(editor, {
+        type: 'pointer-down',
+        area: 'ruler',
+        point,
+        pointerId: 81,
+        button: 'right',
+        modifiers: NO_MODIFIERS,
+      });
+      dispatchEditorIntent(editor, {
+        type: 'pointer-up',
+        point,
+        pointerId: 81,
+        modifiers: NO_MODIFIERS,
+      });
+    };
+
+    openTimelineTarget(0);
+    expect(editor.getSnapshot().timelineEditor?.mode).toBe('edit');
+    dispatchEditorIntent(editor, {
+      type: 'update-layout',
+      patch: { meterLaneVisible: false },
+    });
+    expect(editor.getSnapshot().timelineEditor?.mode).toBe('edit');
+    dispatchEditorIntent(editor, {
+      type: 'update-layout',
+      patch: { tempoLaneVisible: false },
+    });
+    expect(editor.getSnapshot().timelineEditor).toBeNull();
+
+    dispatchEditorIntent(editor, {
+      type: 'update-layout',
+      patch: { tempoLaneVisible: true },
+    });
+    openTimelineTarget(900);
+    expect(editor.getSnapshot().timelineEditor?.mode).toBe('add');
+    dispatchEditorIntent(editor, {
+      type: 'update-layout',
+      patch: { tempoLaneVisible: false },
+    });
+    expect(editor.getSnapshot().timelineEditor).toBeNull();
+    editor.dispose();
+  });
+
   test.each(['collapse', 'preserve'] as const)(
     'selected note click uses %s for the click path and keeps the full group on drag',
     (selectedNoteClick) => {

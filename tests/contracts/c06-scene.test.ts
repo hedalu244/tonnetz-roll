@@ -159,6 +159,73 @@ describe('C06 scene', () => {
     ).toEqual([3840]);
   });
 
+  test('hides marks, carried labels and hit targets for a hidden lane', () => {
+    const project = deepFreeze({
+      ...createDefaultProject(),
+      tempoMap: [
+        { at: 0 as Tick, microsecondsPerQuarter: 500_000 },
+        { at: 480 as Tick, microsecondsPerQuarter: 400_000 },
+      ],
+      meterMap: [
+        { at: 0 as Tick, numerator: 4, denominator: 4 },
+        { at: 480 as Tick, numerator: 3, denominator: 4 },
+      ],
+      scaleMap: [
+        { at: 0 as Tick, scale: { fifths: 0, mode: 'major' as const } },
+        { at: 480 as Tick, scale: { fifths: 2, mode: 'minor' as const } },
+      ],
+    });
+    const config = createDefaultAppConfig();
+    const visibleScene = sceneWith(makeInput(project));
+    const scene = sceneWith(
+      makeInput(project, {
+        layoutPreferences: {
+          ...config.layout,
+          tempoLaneVisible: false,
+        },
+      }),
+    );
+
+    expect(scene.ruler.lanes.tempo).toEqual({ marks: [], carried: null });
+    expect(
+      scene.ruler.lanes.meter.marks.map(({ tick, label }) => ({ tick, label })),
+    ).toEqual(
+      visibleScene.ruler.lanes.meter.marks.map(({ tick, label }) => ({
+        tick,
+        label,
+      })),
+    );
+    expect(
+      scene.ruler.lanes.scale.marks.map(({ tick, label }) => ({ tick, label })),
+    ).toEqual(
+      visibleScene.ruler.lanes.scale.marks.map(({ tick, label }) => ({
+        tick,
+        label,
+      })),
+    );
+    for (let y = 0; y < scene.geometry.layout.ruler.height; y += 1) {
+      const hit = hitTest(scene, 'ruler', {
+        x: scene.geometry.layout.ruler.x + 10,
+        y,
+      });
+      expect(
+        hit?.kind === 'timeline-mark'
+          ? hit.lane === 'tempo'
+          : hit?.kind === 'timeline' && hit.row === 'tempo',
+      ).toBe(false);
+    }
+
+    const meterHit = hitTest(scene, 'ruler', {
+      x: scene.geometry.layout.ruler.x + 10,
+      y: 6,
+    });
+    expect(
+      meterHit?.kind === 'timeline-mark'
+        ? meterHit.lane === 'meter'
+        : meterHit?.kind === 'timeline' && meterHit.row === 'meter',
+    ).toBe(true);
+  });
+
   test('keeps scrollbar rectangles in view geometry', () => {
     const input = deepFreeze(makeInput());
     const scene = buildScene(input);

@@ -139,6 +139,8 @@ function scaleLabel(value: ScaleDefinition): string {
 function buildRulerLane<Value>(input: RulerLaneInput<Value>): RulerLaneScene {
   const area = input.geometry.layout.ruler;
   const row = input.geometry.layout.rulerRows[input.lane];
+  if (row.height <= 0)
+    return Object.freeze({ marks: Object.freeze([]), carried: null });
   const { from: fromTick, to: toTick } = input.visibleTicks;
   const previousPoint = lastChangePointAtOrBefore(input.points, fromTick);
   const visible =

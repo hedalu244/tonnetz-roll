@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import { restoreVelocityLane } from './areas';
 import { installSavedSettings, readSavedSettings } from './saved-settings';
 import { openAppearanceDialog, toggleViewMenuItem } from './toolbar';
+import { openTimelineDialogAtHead } from './timeline-dialog';
 
 async function bounds(locator: import('@playwright/test').Locator) {
   const rect = await locator.boundingBox();
@@ -218,8 +219,133 @@ test('display menu shows all areas in the specified order', async ({
     'トネッツ図',
     '鍵盤',
     'ベロシティレーン',
+    'テンポのレーン',
+    '拍子のレーン',
+    '調のレーン',
     '領域の大きさを既定に戻す',
   ]);
+  const menuStructure = await page
+    .locator('.menu[open] .menu-items')
+    .evaluate((element) =>
+      [...element.children].map((child) =>
+        child.classList.contains('menu-separator')
+          ? '|'
+          : child.textContent?.trim(),
+      ),
+    );
+  expect(menuStructure).toEqual([
+    'トラック一覧',
+    'トネッツ図',
+    '鍵盤',
+    'ベロシティレーン',
+    '|',
+    'テンポのレーン',
+    '拍子のレーン',
+    '調のレーン',
+    '|',
+    '領域の大きさを既定に戻す',
+  ]);
+});
+
+test('timeline lane visibility changes layout, saves, and restores after reload', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto('/');
+  const tempoRow = page.locator('.time-axis-background[data-row="tempo"]');
+  await expect(tempoRow).toBeVisible();
+  await expect(
+    page.locator('[data-testid="time-axis-carried"][data-kind="tempo"]'),
+  ).toHaveCount(1);
+  const firstPoint = await openTimelineDialogAtHead(page, 'tempo');
+  await firstPoint.getByRole('button', { name: '追加' }).click();
+  await page.getByRole('button', { name: '次の小節へ' }).click();
+  const secondPoint = await openTimelineDialogAtHead(page, 'tempo');
+  await secondPoint.getByRole('button', { name: '追加' }).click();
+
+  const tempoMarks = page.locator(
+    '[data-testid="time-axis-mark"][data-kind="tempo"]',
+  );
+  const tempoCarried = page.locator(
+    '[data-testid="time-axis-carried"][data-kind="tempo"]',
+  );
+  await expect(tempoMarks).toHaveCount(2);
+  await expect(tempoCarried).toHaveCount(0);
+  const initialTempo = await bounds(tempoRow);
+  const initialMeter = await bounds(
+    page.locator('.time-axis-background[data-row="meter"]'),
+  );
+  const initialBars = await bounds(
+    page.locator('.time-axis-background[data-row="bars"]'),
+  );
+  const initialRoll = await bounds(page.getByTestId('piano-roll-area'));
+
+  await toggleViewMenuItem(page, 'テンポのレーン');
+  await expect(tempoRow).toHaveCount(0);
+  await expect(tempoMarks).toHaveCount(0);
+  await expect(tempoCarried).toHaveCount(0);
+  await expect(page.locator('.time-axis-row-boundary')).toHaveCount(4);
+  await expect
+    .poll(
+      async () =>
+        (await bounds(page.locator('.time-axis-background[data-row="meter"]')))
+          .y,
+    )
+    .toBe(initialTempo.y);
+  await expect
+    .poll(async () => (await bounds(page.getByTestId('piano-roll-area'))).y)
+    .toBe(initialRoll.y - 16);
+  await page.getByText('表示', { exact: true }).click();
+  await expect(
+    page.getByRole('button', { name: 'テンポのレーン', exact: true }),
+  ).toHaveAttribute('aria-pressed', 'false');
+  await page.getByText('表示', { exact: true }).click();
+
+  await toggleViewMenuItem(page, '拍子のレーン');
+  await toggleViewMenuItem(page, '調のレーン');
+  await expect
+    .poll(
+      async () =>
+        (await bounds(page.locator('.time-axis-background[data-row="bars"]')))
+          .y,
+    )
+    .toBe(initialTempo.y);
+  await expect
+    .poll(async () => (await bounds(page.getByTestId('piano-roll-area'))).y)
+    .toBe(initialRoll.y - 48);
+  await expect
+    .poll(() => readSavedSettings(page))
+    .toMatchObject({
+      layout: {
+        tempoLaneVisible: false,
+        meterLaneVisible: false,
+        scaleLaneVisible: false,
+      },
+    });
+
+  await page.reload();
+  await expect(tempoRow).toHaveCount(0);
+  await expect(
+    page.locator('.time-axis-background[data-row="meter"]'),
+  ).toHaveCount(0);
+  await expect(
+    page.locator('.time-axis-background[data-row="scale"]'),
+  ).toHaveCount(0);
+  await page.getByText('表示', { exact: true }).click();
+  await expect(
+    page.getByRole('button', { name: 'テンポのレーン', exact: true }),
+  ).toHaveAttribute('aria-pressed', 'false');
+  await page.getByText('表示', { exact: true }).click();
+  await toggleViewMenuItem(page, 'テンポのレーン');
+  await expect(tempoRow).toBeVisible();
+  await expect(
+    page.locator('.time-axis-background[data-row="meter"]'),
+  ).toHaveCount(0);
+  await expect(
+    page.locator('.time-axis-background[data-row="scale"]'),
+  ).toHaveCount(0);
+  expect(initialMeter.y).toBe(initialTempo.y + initialTempo.height);
+  expect(initialBars.y).toBe(initialTempo.y + 3 * initialTempo.height);
 });
 
 for (const theme of ['dark', 'light'] as const) {

@@ -3,9 +3,13 @@ import type {
   LayoutPreferences,
   LayoutSizeKey,
 } from '../../application/config';
+import {
+  TIMELINE_LANE_VISIBILITY_KEYS,
+  TIMELINE_LANES,
+} from '../../application/editor';
 import type { JSX } from 'react';
 import { Menu, MenuCheckItem, MenuItem, MenuSeparator } from '../Menu';
-import { AREA_LABELS } from '../areaLabels';
+import { AREA_LABELS, TIMELINE_LANE_LABELS } from '../areaLabels';
 
 type LayoutMenuProps = Readonly<{
   snapshot: AppSnapshot;
@@ -78,6 +82,23 @@ export function LayoutMenu({
           })
         }
       />
+      <MenuSeparator />
+      {TIMELINE_LANES.map((lane) => {
+        const key = TIMELINE_LANE_VISIBILITY_KEYS[lane];
+        return (
+          <MenuCheckItem
+            key={lane}
+            label={`${TIMELINE_LANE_LABELS[lane]}のレーン`}
+            checked={snapshot.layoutPreferences[key]}
+            onToggle={() =>
+              onIntent({
+                type: 'update-layout',
+                patch: { [key]: !snapshot.layoutPreferences[key] },
+              })
+            }
+          />
+        );
+      })}
       <MenuSeparator />
       <MenuItem label="領域の大きさを既定に戻す" onSelect={restoreSizes} />
     </Menu>

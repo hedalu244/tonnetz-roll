@@ -20,6 +20,9 @@ describe('C10 layout configuration', () => {
       tonnetzMinimized: false,
       keyboardVisible: true,
       keyboardMinimized: false,
+      tempoLaneVisible: true,
+      meterLaneVisible: true,
+      scaleLaneVisible: true,
     });
     expect(DEFAULTS.preferences).toMatchObject({
       velocityLaneVisible: true,
@@ -71,6 +74,57 @@ describe('C10 layout configuration', () => {
     expect(resolved.diagnostics).toEqual([]);
     expect(resolved.config.layout.velocityLaneHeightPx).toBe(96);
     expect(resolved.config.layout).toEqual(DEFAULTS.layout);
+  });
+
+  test('fills all absent timeline lane visibility flags without diagnostics', () => {
+    const resolved = resolveConfig(
+      DEFAULTS,
+      deepFreeze({
+        version: 0,
+        layout: {
+          trackPanelWidthPx: DEFAULTS.layout.trackPanelWidthPx,
+          tonnetzWidthPx: DEFAULTS.layout.tonnetzWidthPx,
+          keyboardWidthPx: DEFAULTS.layout.keyboardWidthPx,
+          velocityLaneHeightPx: DEFAULTS.layout.velocityLaneHeightPx,
+          trackPanelVisible: DEFAULTS.layout.trackPanelVisible,
+          trackPanelMinimized: DEFAULTS.layout.trackPanelMinimized,
+          tonnetzVisible: DEFAULTS.layout.tonnetzVisible,
+          tonnetzMinimized: DEFAULTS.layout.tonnetzMinimized,
+          keyboardVisible: DEFAULTS.layout.keyboardVisible,
+          keyboardMinimized: DEFAULTS.layout.keyboardMinimized,
+        },
+      }),
+    );
+    expect(resolved.diagnostics).toEqual([]);
+    expect(resolved.config.layout).toMatchObject({
+      tempoLaneVisible: true,
+      meterLaneVisible: true,
+      scaleLaneVisible: true,
+    });
+  });
+
+  test('repairs an invalid timeline lane visibility flag independently', () => {
+    const resolved = resolveConfig(
+      DEFAULTS,
+      deepFreeze({
+        version: 0,
+        layout: {
+          tempoLaneVisible: 'no',
+          meterLaneVisible: false,
+          scaleLaneVisible: false,
+        },
+      }),
+    );
+    expect(resolved.config.layout.tempoLaneVisible).toBe(true);
+    expect(resolved.config.layout.meterLaneVisible).toBe(false);
+    expect(resolved.config.layout.scaleLaneVisible).toBe(false);
+    expect(resolved.diagnostics).toEqual([
+      {
+        path: 'layout.tempoLaneVisible',
+        code: 'InvalidValue',
+        message: DIAGNOSTIC_MESSAGE,
+      },
+    ]);
   });
 
   test('fills new layout and velocity flags without diagnostics', () => {
@@ -208,6 +262,7 @@ describe('C10 layout configuration', () => {
     ['Tonnetz minimized state', { tonnetzMinimized: true }],
     ['keyboard visibility', { keyboardVisible: false }],
     ['keyboard minimized state', { keyboardMinimized: true }],
+    ['meter lane visibility', { meterLaneVisible: false }],
   ] as const)('patches only %s', (_name, layoutPatch) => {
     const patched = applyConfigPatch(
       DEFAULTS,
@@ -240,6 +295,7 @@ describe('C10 layout configuration', () => {
       { layout: { trackPanelMinimized: 'yes' } },
       { layout: { tonnetzMinimized: 1 } },
       { layout: { keyboardMinimized: 'no' } },
+      { layout: { meterLaneVisible: 'false' } },
       { preferences: { velocityLaneMinimized: 1 } },
       { layout: { futureWidth: 500 } },
       { layout: null },

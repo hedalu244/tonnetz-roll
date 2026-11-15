@@ -5,15 +5,9 @@ import type {
   EditorIntent,
   TimelineEditorSnapshot,
 } from '../application/interaction';
-import type { TimelineLane } from '../application/editor';
 import type { RulerEditorTarget } from '../application/scene';
 import { TimelinePointFields } from './TimelinePointFields';
-
-const LANE_LABELS: Readonly<Record<TimelineLane, string>> = Object.freeze({
-  tempo: 'テンポ',
-  meter: '拍子',
-  scale: '調',
-});
+import { TIMELINE_LANE_LABELS } from './areaLabels';
 
 type TimelinePointDialogProps = Readonly<{
   timelineEditor: TimelineEditorSnapshot;
@@ -45,7 +39,7 @@ function TimelinePointEditDialog({
   const dialog = useRef<HTMLDivElement>(null);
   const [left, setLeft] = useState(editorTarget.x);
   const { layout } = snapshot.scene.geometry;
-  const title = `${LANE_LABELS[lane]}の変化点（${editorTarget.label}）`;
+  const title = `${TIMELINE_LANE_LABELS[lane]}の変化点（${editorTarget.label}）`;
 
   useLayoutEffect(() => {
     const element = dialog.current;
@@ -126,7 +120,7 @@ function TimelinePointAddDialog({
   const dialog = useRef<HTMLDialogElement>(null);
   const { at, value } = timelineEditor;
   const lane = value.lane;
-  const title = `${LANE_LABELS[lane]}の変化点を追加`;
+  const title = `${TIMELINE_LANE_LABELS[lane]}の変化点を追加`;
 
   useEffect(() => {
     const element = dialog.current;

@@ -50,7 +50,11 @@ describe('C04 timeline selection reconciliation', () => {
       }),
     );
 
-    const result = reconcileTimelineSelection(next, project);
+    const result = reconcileTimelineSelection(
+      next,
+      project,
+      deepFreeze(['tempo', 'meter', 'scale'] as const),
+    );
 
     expect(result.selection).toBe(next.selection);
     expect(result.timelineSelection).toEqual([
@@ -70,7 +74,13 @@ describe('C04 timeline selection reconciliation', () => {
       }),
     );
 
-    expect(reconcileTimelineSelection(next, project)).toBe(next);
+    expect(
+      reconcileTimelineSelection(
+        next,
+        project,
+        deepFreeze(['tempo', 'meter', 'scale']),
+      ),
+    ).toBe(next);
     expect(next.selection).toEqual([project.notes[0]!.id]);
     expect(next.timelineSelection).toEqual([point('tempo', 0)]);
   });
@@ -79,7 +89,36 @@ describe('C04 timeline selection reconciliation', () => {
     const project = deepFreeze(projectWithTimelinePoints());
     const next = deepFreeze(session(project));
 
-    expect(reconcileTimelineSelection(next, project)).toBe(next);
+    expect(
+      reconcileTimelineSelection(
+        next,
+        project,
+        deepFreeze(['tempo', 'meter', 'scale']),
+      ),
+    ).toBe(next);
+  });
+
+  test('removes references in hidden lanes and preserves same reference when visible', () => {
+    const project = deepFreeze(projectWithTimelinePoints());
+    const withHiddenPoints = deepFreeze(
+      session(project, {
+        timelineSelection: [point('tempo', 0), point('scale', 30)],
+      }),
+    );
+    const meterOnly = deepFreeze(
+      session(project, { timelineSelection: [point('meter', 0)] }),
+    );
+
+    expect(
+      reconcileTimelineSelection(
+        withHiddenPoints,
+        project,
+        deepFreeze(['meter']),
+      ).timelineSelection,
+    ).toEqual([]);
+    expect(
+      reconcileTimelineSelection(meterOnly, project, deepFreeze(['meter'])),
+    ).toBe(meterOnly);
   });
 
   test('lists all points in lane order and ascending tick order', () => {
@@ -97,11 +136,18 @@ describe('C04 timeline selection reconciliation', () => {
       }),
     );
 
-    expect(allTimelinePoints(project)).toEqual([
+    expect(
+      allTimelinePoints(project, deepFreeze(['tempo', 'meter', 'scale'])),
+    ).toEqual([
       point('tempo', 0),
       point('tempo', 20),
       point('meter', 0),
       point('meter', 30),
+      point('scale', 15),
+    ]);
+    expect(allTimelinePoints(project, deepFreeze(['scale', 'tempo']))).toEqual([
+      point('tempo', 0),
+      point('tempo', 20),
       point('scale', 15),
     ]);
   });

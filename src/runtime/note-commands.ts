@@ -6,6 +6,7 @@ import {
   redo,
   timelinePointDeletionCommands,
   undo,
+  visibleTimelineLanes,
 } from '../application/editor';
 import type { EditCommand } from '../core/edit';
 import type {
@@ -398,7 +399,10 @@ export function createNoteCommands(
           context.state.editor.session,
           context.state.editor.project.notes.map(({ id }) => id),
         ),
-        timelineSelection: allTimelinePoints(context.state.editor.project),
+        timelineSelection: allTimelinePoints(
+          context.state.editor.project,
+          visibleTimelineLanes(context.layoutPreferences()),
+        ),
       });
       return true;
     }

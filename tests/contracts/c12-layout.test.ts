@@ -87,6 +87,50 @@ function addKeyboardNote(editor: EditorController): void {
 }
 
 describe('C12 layout runtime', () => {
+  test('persists timeline lane visibility independently from area sizes', async () => {
+    const { editor, settings } = runtime();
+    const initial = editor.getSnapshot();
+    dispatch(editor, {
+      type: 'update-layout',
+      patch: { tempoLaneVisible: false },
+    });
+    expect(editor.getSnapshot().layoutPreferences.tempoLaneVisible).toBe(false);
+    expect(editor.getSnapshot().scene.geometry.layout.ruler.height).toBe(
+      initial.scene.geometry.layout.ruler.height - 16,
+    );
+    dispatch(editor, {
+      type: 'update-layout',
+      patch: { meterLaneVisible: false },
+    });
+    dispatch(editor, {
+      type: 'update-layout',
+      patch: { scaleLaneVisible: false },
+    });
+    expect(editor.getSnapshot().scene.geometry.layout.ruler.height).toBe(
+      initial.scene.geometry.layout.ruler.height - 48,
+    );
+    await flush();
+    expect(settings.writes.at(-1)).toMatchObject({
+      layout: {
+        tempoLaneVisible: false,
+        meterLaneVisible: false,
+        scaleLaneVisible: false,
+      },
+    });
+
+    dispatch(editor, {
+      type: 'update-layout',
+      patch: { tonnetzWidthPx: 500 },
+    });
+    expect(editor.getSnapshot().layoutPreferences).toMatchObject({
+      tonnetzWidthPx: 500,
+      tempoLaneVisible: false,
+      meterLaneVisible: false,
+      scaleLaneVisible: false,
+    });
+    editor.dispose();
+  });
+
   test('previews layout in scene geometry and persists the confirmed value once', async () => {
     const { editor, settings } = runtime();
     const initial = editor.getSnapshot();

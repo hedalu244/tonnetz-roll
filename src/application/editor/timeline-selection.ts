@@ -176,10 +176,13 @@ export function existingTimelinePoints(
 export function reconcileTimelineSelection(
   session: EditorSession,
   project: Project,
+  lanes: readonly TimelinePointRef['lane'][],
 ): EditorSession {
-  const timelineSelection = existingTimelinePoints(
-    session.timelineSelection,
-    project,
+  const visibleLanes = new Set(lanes);
+  const timelineSelection = Object.freeze(
+    existingTimelinePoints(session.timelineSelection, project).filter(
+      ({ lane }) => visibleLanes.has(lane),
+    ),
   );
   return sameTimelinePoints(session.timelineSelection, timelineSelection)
     ? session
@@ -188,9 +191,11 @@ export function reconcileTimelineSelection(
 
 export function allTimelinePoints(
   project: Project,
+  lanes: readonly TimelinePointRef['lane'][],
 ): readonly TimelinePointRef[] {
+  const visibleLanes = new Set(lanes);
   return Object.freeze(
-    TIMELINE_LANES.flatMap((lane) => {
+    TIMELINE_LANES.filter((lane) => visibleLanes.has(lane)).flatMap((lane) => {
       return lanePoints(project, lane).map(({ at }) =>
         Object.freeze({ lane, at }),
       );

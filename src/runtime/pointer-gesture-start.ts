@@ -3,6 +3,7 @@ import {
   isTrackEditable,
   sameTimelinePoint,
   scrollExtents,
+  visibleTimelineLanes,
 } from '../application/editor';
 import type {
   AuditionRequest,
@@ -749,7 +750,10 @@ export function createPointerGestureStart(
             : [];
         }),
       ),
-      timelineCandidates: allTimelinePoints(context.state.editor.project),
+      timelineCandidates: allTimelinePoints(
+        context.state.editor.project,
+        visibleTimelineLanes(context.layoutPreferences()),
+      ),
       bounds,
       originTick: extent.ok ? (0 as Tick) : scene.geometry.timeAxis.originTick,
       pixelsPerTick: scene.geometry.timeAxis.pixelsPerTick,

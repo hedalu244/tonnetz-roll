@@ -281,7 +281,10 @@ export type LayoutFlagKey =
   | 'tonnetzVisible'
   | 'tonnetzMinimized'
   | 'keyboardVisible'
-  | 'keyboardMinimized';
+  | 'keyboardMinimized'
+  | 'tempoLaneVisible'
+  | 'meterLaneVisible'
+  | 'scaleLaneVisible';
 
 export type LayoutPreferences = Readonly<
   Record<LayoutSizeKey, number> & Record<LayoutFlagKey, boolean>

@@ -4,6 +4,7 @@ import {
   hasTimelinePoint,
   reconcileTimelineSelection,
   trackRows,
+  visibleTimelineLanes,
 } from '../application/editor';
 import type { EditorState } from '../application/editor';
 import { buildViewGeometry, createSceneBuilder } from '../application/scene';
@@ -279,24 +280,29 @@ export function createSnapshotBuilder(dependencies: SnapshotDependencies) {
   }
 
   function publishIfChanged(previous: RuntimeChangeCheckpoint): void {
+    const visibleLanes = visibleTimelineLanes(
+      dependencies.settings.layoutPreferences,
+    );
     const reconciled = reconcileTimelineSelection(
       state.editor.session,
       state.editor.project,
+      visibleLanes,
     );
     if (reconciled !== state.editor.session)
       state.editor = Object.freeze({ ...state.editor, session: reconciled });
 
     const timelineEditor = state.timelineEditor;
-    if (timelineEditor?.mode === 'edit') {
-      if (
-        !hasTimelinePoint(
-          state.editor.project,
-          timelineEditor.lane,
-          timelineEditor.at,
-        )
-      )
-        state.timelineEditor = null;
-    }
+    if (
+      timelineEditor !== null &&
+      (!visibleLanes.includes(timelineEditor.lane) ||
+        (timelineEditor.mode === 'edit' &&
+          !hasTimelinePoint(
+            state.editor.project,
+            timelineEditor.lane,
+            timelineEditor.at,
+          )))
+    )
+      state.timelineEditor = null;
     dependencies.autosave.onProjectChanged(
       previous.editor.project,
       state.editor.project,

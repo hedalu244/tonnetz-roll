@@ -567,6 +567,9 @@ function layoutFrom(
     tonnetzMinimized: flag('tonnetzMinimized'),
     keyboardVisible: flag('keyboardVisible'),
     keyboardMinimized: flag('keyboardMinimized'),
+    tempoLaneVisible: flag('tempoLaneVisible'),
+    meterLaneVisible: flag('meterLaneVisible'),
+    scaleLaneVisible: flag('scaleLaneVisible'),
   });
 }
 
