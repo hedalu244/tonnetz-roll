@@ -605,10 +605,10 @@ P3Dで場所「ループの端」(`loop-edge`)と操作「テンポ・拍子・�
 **既にあるノート・変化点を編集した後の編集ヘッド:** 編集した位置からヘッドの行き先を求めることは、`application/interaction` の純粋な関数 `headAfterEditTick(position: Tick | null, policy: PointerHeadAfterEdit, grid: GridMap, snap: boolean): Tick | null` 1つで行う。`null` はヘッドを動かさないことを表す。`position` はそのまま、`nearest-grid` は `snap` が真なら `gridLineAt(grid, position, 'nearest')`、偽なら `position`、`preserve` は `null` を返す。使うのは次の3つで、どれも結果が `null` なら `EditSessionPatch.editHead` を省く。
 
 - ノートの移動・複製・リサイズのジェスチャ。状態に、各move・endの時点の補助の `options.snap` で求めた `head: Tick | null` を持ち、`gestureHead` と確定の両方がこれを使う。押した時点の `mouse.editing.headAfterEdit` を開始の値に持つ。
-- キーボードでのノート編集。`NoteCommandContext` に `headAfterEdit` と `snapEnabled`(セッションのスナップ)を持ち、移調・移動・長さの変更・クォンタイズ・結合の確定が使う。貼り付けとCtrl+Dの複製は使わず、従来どおり `headAfterInsert` の位置へ動かす。
+- キーボードでのノート編集。`NoteCommandContext` に `headAfterEdit` と `snapEnabled`(セッションのスナップ)を持ち、移調・移動・長さの変更・クォンタイズ・結合の確定が使う。貼り付けとCtrl+Dの複製は使わず、`headAfterInsert` の位置へ動かす。
 - `set-timeline-point`。変化点のtickを位置とし、セッションのスナップと現在のグリッドで求める。表示はページ送りしない(ダイアログが対象に付いているため)。
 
-変化点の選択とダイアログを開くことではヘッドを動かさない。前の `timelinePointHead` とruntimeの `timeline-point-head.ts` はなくした。
+変化点の選択とダイアログを開くことではヘッドを動かさない。
 
 **変化点の移動:** 許可の表で、操作 `move-note` を場所 `time-marker` でも許す。既定は、ノートの本体の左ドラッグの `move-note` の割当に場所 `time-marker` を加える。操作のIDと保存値は変えず、画面の名前を「ノート・変化点の移動」にする(補助割当のscope `move` と自動スクロールの対象の名前も同じ)。
 
@@ -616,13 +616,13 @@ P3Dで場所「ループの端」(`loop-edge`)と操作「テンポ・拍子・�
 
 移動のジェスチャはノートと変化点で1つとし、ノートの移動の規則(スナップ、境界、複製、閾値、キャンセル、重なり補正)を変化点に書き直さない。
 
-- `NoteEditMoveStart` は `grabbedId` の代わりに `grab: MoveGrab`(`Readonly<{ kind: 'note'; id: NoteId }> | Readonly<{ kind: 'timeline-point'; point: TimelinePointRef }>`)を持ち、動かす変化点の元の位置 `timelinePoints: readonly TimelinePointRef[]` と、押した時点の3つのマップ `timelineMaps: TimelineMaps`(`Readonly<{ tempoMap; meterMap; scaleMap }>`)を持つ。音高の移動に使う行の高さ・音楽空間・代表射影は `pitch: Readonly<{ rowHeight; space; projection }> | null` にまとめ、変化点を掴んだときは `null` とする。そのときは縦の動きを使わず、音高は変えない。`grabbedId` はリサイズの開始値だけが持つ。
-- 移動の状態は、適用した時間の量 `tickDelta` と上記の `head` を持つ。時間の量は、掴んだノートの開始か掴んだ変化点の位置を基準に、従来の `moveSnap` の規則で求める。下限は動かすノートの開始と変化点の位置の最小値を0に止める量、上限は安全な整数を越えない量とする。
-- 動かした後のマップは、`application/editor` の純粋な関数 `moveTimelinePoints(maps, points, delta, copy): TimelineMaps` 1つで求める。複製でなければ元の位置の変化点を消し、移動先と同じtickにある同じ種類の変化点(動かしていないもの)を消し、動かした変化点を値ごと移動先に置く。動かす変化点のないレーンは同じ参照のマップを返す。ドラッグ中の表示と確定とキーボードの移動がこの関数を共有する。
-- 確定は、ノートの部分(移動は `replace-notes`、複製は `insert-notes`)と、変わったレーンの `set-*-map` を1つの `compound` にした1回の編集とする。動かすノートがなければノートの部分を含めない。`EditSessionPatch` の `timelineSelection` に動かした後(複製では複製)の参照を入れる。時間の量が0で音高も変わらなければ確定しない。
+- `NoteEditMoveStart` は、掴んだもの `grab: MoveGrab`(`Readonly<{ kind: 'note'; id: NoteId }> | Readonly<{ kind: 'timeline-point'; point: TimelinePointRef }>`)、動かす変化点の元の位置 `timelinePoints: readonly TimelinePointRef[]`、押した時点の3つのマップ `timelineMaps: TimelineMaps`(`Pick<Project, 'tempoMap' | 'meterMap' | 'scaleMap'>`。Projectをそのまま渡せる)を持つ。音高の移動に使う行の高さ・音楽空間・代表射影は `pitch: Readonly<{ rowHeight; space; projection }> | null` にまとめ、変化点を掴んだときは `null` とする。そのときは縦の動きを使わず、音高は変えない。`grabbedId` はリサイズの開始値だけが持つ。
+- 移動の状態は、適用した時間の量 `tickDelta` と上記の `head` を持つ。時間の量は、掴んだノートの開始か掴んだ変化点の位置を基準に、ノートの移動の `moveSnap` の規則で求める。下限は動かすノートの開始と変化点の位置の最小値を0に止める量、上限は安全な整数を越えない量とする。
+- 動かした後のマップは、`application/editor` の純粋な関数 `moveTimelinePoints(maps, points, delta, copy): TimelineMaps` 1つで求める。複製でなければ元の位置の変化点を消し、移動先と同じtickにある同じ種類の変化点(動かしていないもの)を消し、動かした変化点を値ごと移動先に置く。動かす変化点のないレーンは同じ参照のマップを返す。ドラッグ中の表示と確定とキーボードの移動がこの関数を共有する。変化点の削除も同じ形でマップを変え、確定の命令は、前後のマップで参照の変わったレーンの `set-*-map` として作る。
+- 確定は、ノートの部分(移動は `replace-notes`、複製は `insert-notes`)と、変わったレーンの `set-*-map` による1回の編集とする(命令が1つならそれだけ、複数なら `compound`)。動かすノートがなければノートの部分を含めない。`EditSessionPatch` の `timelineSelection` に動かした後(複製では複製)の参照を入れる。時間の量が0で音高も変わらなければ確定しない。
 - 公開の照会関数 `gestureTimelineSelection(state)` は、矩形選択と時間範囲選択では途中の変化点の選択を、移動では閾値を越えた後の動かした後の参照を返し、それ以外は `null` を返す。`gestureTimelineMaps(state)` は、移動の閾値を越えた後だけ動かした後のマップを返す。runtimeはSceneの `session.timelineSelection` を前者で上書きし、`SceneInput.timelineMaps` に後者を渡す。Sceneは `timelineMaps` を時間軸のレーンの描画と当たり判定にだけ使い、小節線・グリッド・ノートの色は `project` のマップで描く。
 
-キーボードの「選択を左へ移動」「選択を右へ移動」は、ノートと変化点の選択をまとめて動かす。従来の `shiftNotes` を、ノートと変化点の参照と3つのマップを受け取る1つの関数にし、選択の最も早い位置(ノートの開始と変化点の位置の最小値)から `gridSteps` で1セルの量を求め、ノートと変化点に同じ量を使って、ジェスチャと同じ `compound` で確定する。変化点だけを選んでいるときも動かす。
+キーボードの「選択を左へ移動」「選択を右へ移動」は、ノートと変化点の選択をまとめて動かす。`shiftSelection` は、ノートと変化点の参照と3つのマップを受け取り、選択の最も早い位置(ノートの開始と変化点の位置の最小値)から `gridSteps` で1セルの量を求め、ノートと変化点に同じ量を使って、ジェスチャと同じ組み立てで確定する。変化点だけを選んでいるときも動かす。
 
 既定の割当は、左クリックの編集ヘッドの移動をレーンの空白・小節の行・ループの端に、変化点の左クリックを選択の置換、Shift・Ctrl・Metaの左クリックを選択の反転に(ノートの本体・端の同じ割当に場所 `time-marker` を加える)、変化点の左ドラッグをノート・変化点の移動に(ノートの本体の割当に場所 `time-marker` を加える)、左ドラッグの編集ヘッドの移動をレーンの空白・小節の行に、Ctrl・Metaの左ドラッグの時間範囲選択と右ドラッグのループ範囲選択を4つの場所すべてに、右クリックのテンポ・拍子・調の編集をレーンの空白・変化点に、右クリックのループ解除を小節の行・ループの端に置く。P3Dの左ダブルクリックの編集は既定から外す。
 
