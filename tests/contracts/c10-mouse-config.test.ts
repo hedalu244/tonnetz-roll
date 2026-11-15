@@ -26,6 +26,7 @@ describe('C10 mouse configuration', () => {
       DEFAULT_NOTE_EDGE_HANDLE_PX,
     );
     expect(current.config.mouse.editing.inputDirection).toBe('both');
+    expect(current.config.mouse.editing.timelinePointHead).toBe('preserve');
     expect(current.config.mouse.navigation.autoScroll).toMatchObject({
       move: true,
       resize: true,
@@ -283,6 +284,45 @@ describe('C10 mouse configuration', () => {
       gain: defaults.mouse.navigation.scroll.time.gain,
       reverse: true,
     });
+  });
+
+  test.each([
+    ['missing', { inputPitch: 'end' }],
+    ['invalid', { inputPitch: 'end', timelinePointHead: 'unknown' }],
+  ] as const)(
+    'repairs a %s timeline point head leaf while retaining sibling settings',
+    (_name, editing) => {
+      const defaults = deepFreeze(createDefaultAppConfig());
+      const result = resolveConfig(
+        defaults,
+        deepFreeze({ version: 0, mouse: { editing } }),
+      );
+      expect(result.config.mouse.editing.timelinePointHead).toBe('preserve');
+      expect(result.config.mouse.editing.inputPitch).toBe('end');
+      expect(
+        result.diagnostics.some(
+          ({ path }) => path === 'mouse.editing.timelinePointHead',
+        ),
+      ).toBe(_name === 'invalid');
+    },
+  );
+
+  test('updates only the timeline point head editing leaf', () => {
+    const defaults = deepFreeze(createDefaultAppConfig());
+    const changed = applyConfigPatch(
+      defaults,
+      deepFreeze({ mouse: { editing: { timelinePointHead: 'nearest-grid' } } }),
+    );
+    expect(changed.ok).toBe(true);
+    if (!changed.ok)
+      throw new Error('valid timeline point head patch rejected');
+    expect(changed.value.mouse.editing.timelinePointHead).toBe('nearest-grid');
+    expect(changed.value.mouse.editing.inputPitch).toBe(
+      defaults.mouse.editing.inputPitch,
+    );
+    expect(changed.value.mouse.editing.overlap).toBe(
+      defaults.mouse.editing.overlap,
+    );
   });
 
   test.each([

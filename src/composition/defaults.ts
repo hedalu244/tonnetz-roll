@@ -1034,6 +1034,7 @@ export function createDefaultMousePreferences(): MousePreferences {
       afterInputSelection: 'replace',
       resizeMinimum: 'individual',
       overlap: 'preserve',
+      timelinePointHead: 'preserve',
     }),
     navigation: Object.freeze({
       scroll: Object.freeze({

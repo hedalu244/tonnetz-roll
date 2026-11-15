@@ -4,9 +4,41 @@ import { createDefaultAppConfig } from '../../src/composition/defaults';
 import type { MousePreferences } from '../../src/application/config';
 import { openOperationSettings } from './operation-settings';
 import { openAppearanceDialog } from './toolbar';
-import { installSavedSettings } from './saved-settings';
+import { installSavedSettings, readSavedSettings } from './saved-settings';
 
 const defaults = createDefaultAppConfig();
+
+test('persists the change point edit head preference across reloads', async ({
+  page,
+}) => {
+  await page.goto('/');
+  const dialog = await openOperationSettings(page, '編集動作');
+  await expect(
+    dialog.getByRole('heading', { name: 'テンポ・拍子・調' }),
+  ).toBeVisible();
+  const preference = dialog.getByLabel('変化点を選んだときの編集ヘッド', {
+    exact: true,
+  });
+  await expect(preference).toHaveValue('preserve');
+  await expect(dialog).toContainText(
+    'クリックで選んだとき、変更のダイアログを開いたとき、追加したときに働きます。',
+  );
+  await preference.selectOption('point');
+  await expect
+    .poll(
+      async () =>
+        (await readSavedSettings(page))?.mouse?.editing.timelinePointHead,
+    )
+    .toBe('point');
+
+  await page.reload();
+  const reloadedDialog = await openOperationSettings(page, '編集動作');
+  await expect(
+    reloadedDialog.getByLabel('変化点を選んだときの編集ヘッド', {
+      exact: true,
+    }),
+  ).toHaveValue('point');
+});
 
 test('opens four pages, applies click length, and returns focus on close', async ({
   page,

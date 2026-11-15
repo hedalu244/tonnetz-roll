@@ -135,6 +135,13 @@ const OVERLAP = [
   { value: 'truncate-earlier', label: '前のノートを短くする' },
   { value: 'replace-existing', label: '既存のノートを置き換える' },
 ] as const satisfies readonly Choice<PointerEditingPreferences['overlap']>[];
+const TIMELINE_POINT_HEAD = [
+  { value: 'point', label: '変化点へ動かす' },
+  { value: 'nearest-grid', label: '変化点に最も近いグリッド線へ動かす' },
+  { value: 'preserve', label: '動かさない' },
+] as const satisfies readonly Choice<
+  PointerEditingPreferences['timelinePointHead']
+>[];
 
 export function EditingPage({
   mouse,
@@ -396,6 +403,25 @@ export function EditingPage({
               appearance={appearance}
               trackColor={trackColor}
               velocity={editing.inputVelocity}
+            />
+          </SettingRow>
+        </div>
+      </section>
+
+      <section className="operation-settings-section">
+        <h3>テンポ・拍子・調</h3>
+        <div className="operation-settings-rows">
+          <SettingRow
+            label="変化点を選んだときの編集ヘッド"
+            description="クリックで選んだとき、変更のダイアログを開いたとき、追加したときに働きます。"
+          >
+            <ChoiceSelect
+              label="変化点を選んだときの編集ヘッド"
+              value={editing.timelinePointHead}
+              options={TIMELINE_POINT_HEAD}
+              onChange={(timelinePointHead) =>
+                updateEditing({ timelinePointHead })
+              }
             />
           </SettingRow>
         </div>

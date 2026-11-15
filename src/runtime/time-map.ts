@@ -10,6 +10,7 @@ import type {
   ScaleDefinition,
   ScalePoint,
   TempoPoint,
+  Tick,
 } from '../core/model';
 import type { TimelineLane, TimelinePointRef } from '../application/editor';
 import {
@@ -33,7 +34,10 @@ function withoutSelection<T extends Pick<TimelinePointRef, 'at'>>(
   return points.filter(({ at }) => !selectedTicks.has(at));
 }
 
-export function createTimeMap(context: EditorRuntimeContext): Readonly<{
+export function createTimeMap(
+  context: EditorRuntimeContext,
+  moveTimelinePointHead: (at: Tick) => void,
+): Readonly<{
   deleteSelection(): boolean;
   handleIntent(intent: EditorIntent): boolean;
 }> {
@@ -226,6 +230,7 @@ export function createTimeMap(context: EditorRuntimeContext): Readonly<{
               Object.freeze({ lane: intent.value.lane, at: intent.at }),
             ]),
           });
+          moveTimelinePointHead(intent.at);
         }
         return true;
       case 'set-timeline-point':

@@ -21,6 +21,7 @@ export type {
   PointerClickLength,
   PointerClickLengthVariants,
   PointerEditingPreferences,
+  PointerTimelinePointHead,
   PointerNavigationPreferences,
   GestureModifierBinding,
   GestureModifierEffect,
@@ -78,6 +79,7 @@ export {
   POINTER_PAN_AXES,
   POINTER_SELECTION_OPERATIONS,
   POINTER_SIMPLE_ACTION_KINDS,
+  POINTER_TIMELINE_POINT_HEAD_POLICIES,
   SHORTCUT_COMMAND_IDS,
   pointerButtonMask,
 } from './config';

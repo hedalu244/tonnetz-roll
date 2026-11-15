@@ -150,6 +150,11 @@ export const POINTER_OVERLAP_POLICIES = [
   'truncate-earlier',
   'replace-existing',
 ] as const;
+export const POINTER_TIMELINE_POINT_HEAD_POLICIES = [
+  'point',
+  'nearest-grid',
+  'preserve',
+] as const;
 export const POINTER_TIME_ZOOM_ANCHORS = [
   'pointer',
   'edit-head',
@@ -191,6 +196,8 @@ export type PointerAfterInputSelection =
   (typeof POINTER_AFTER_INPUT_SELECTIONS)[number];
 export type PointerResizeMinimum = (typeof POINTER_RESIZE_MINIMUMS)[number];
 export type PointerOverlapPolicy = (typeof POINTER_OVERLAP_POLICIES)[number];
+export type PointerTimelinePointHead =
+  (typeof POINTER_TIMELINE_POINT_HEAD_POLICIES)[number];
 export type PointerTimeZoomAnchor = (typeof POINTER_TIME_ZOOM_ANCHORS)[number];
 export type PointerPitchZoomAnchor =
   (typeof POINTER_PITCH_ZOOM_ANCHORS)[number];
@@ -427,6 +434,7 @@ export type PointerEditingPreferences = Readonly<{
   afterInputSelection: PointerAfterInputSelection;
   resizeMinimum: PointerResizeMinimum;
   overlap: PointerOverlapPolicy;
+  timelinePointHead: PointerTimelinePointHead;
 }>;
 export type PointerAxisResponse = Readonly<{ gain: number; reverse: boolean }>;
 export type PointerNavigationPreferences = Readonly<{

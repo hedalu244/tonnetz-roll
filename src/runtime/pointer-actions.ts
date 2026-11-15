@@ -29,6 +29,7 @@ type PointerActionDependencies = Readonly<{
   openContextMenu(point: Point, targetId: NoteId | null): void;
   runShortcut(command: ShortcutCommand): void;
   snapPolicy(rounding: SnapPolicy['rounding']): SnapPolicy;
+  moveTimelinePointHead(at: Tick): void;
   beginInputAndEnd(press: PointerPress, binding: ResolvedPointerBinding): void;
 }>;
 
@@ -120,14 +121,19 @@ export function createPointerActions(
           lane: hit.lane,
           at: hit.tick,
         });
-        context.updateSession({
-          timelineSelection: applySelectionOperation(
-            press.timelineSelection,
-            [target],
-            action.operation,
-            sameTimelinePoint,
-          ),
-        });
+        const timelineSelection = applySelectionOperation(
+          press.timelineSelection,
+          [target],
+          action.operation,
+          sameTimelinePoint,
+        );
+        context.updateSession({ timelineSelection });
+        if (
+          timelineSelection.some((reference) =>
+            sameTimelinePoint(reference, target),
+          )
+        )
+          dependencies.moveTimelinePointHead(hit.tick);
         return;
       }
       const selection = press.selection;
@@ -191,6 +197,7 @@ export function createPointerActions(
         context.updateSession({
           timelineSelection: Object.freeze([Object.freeze({ lane, at: tick })]),
         });
+      if (hasPoint) dependencies.moveTimelinePointHead(tick);
       return;
     }
     if (action.kind === 'loop-clear') {

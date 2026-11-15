@@ -1,6 +1,8 @@
 import { expect, test } from '@playwright/test';
 import type { Locator, Page } from '@playwright/test';
+import { openOperationSettings } from './operation-settings';
 import { openAppearanceDialog, toggleViewMenuItem } from './toolbar';
+import { readSavedSettings } from './saved-settings';
 import {
   openTimelineDialogAt,
   openTimelineDialogAtHead,
@@ -475,6 +477,62 @@ test('snaps a lane addition, edits and deletes an off-grid mark without moving t
   await expect(mark).toHaveCount(0);
   await expect(page.locator('.time-axis-mark-line--selected')).toHaveCount(0);
   await expect(headStatus).toHaveText('1.1.0');
+});
+
+test('moves the edit head to an off-grid mark according to the editing preference', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto('/');
+
+  const settings = await openOperationSettings(page, '編集動作');
+  await settings
+    .getByLabel('変化点を選んだときの編集ヘッド', { exact: true })
+    .selectOption('point');
+  await expect
+    .poll(
+      async () =>
+        (await readSavedSettings(page))?.mouse?.editing.timelinePointHead,
+    )
+    .toBe('point');
+  await settings.getByRole('button', { name: '閉じる' }).click();
+
+  const headStatus = page.locator('.head-status output');
+  const snap = page.getByRole('button', { name: 'スナップ', exact: true });
+  await expect(snap).toHaveAttribute('aria-pressed', 'true');
+  await snap.click();
+  await expect(snap).toHaveAttribute('aria-pressed', 'false');
+  const pointX = await timeAxisXAtTick(page, 850);
+  const dialog = await openTimelineDialogAt(page, 'tempo', pointX);
+  await expect(dialog.locator('h2')).toHaveText('テンポの変化点を追加');
+  await expect(headStatus).toHaveText('1.1.0');
+  await dialog.getByRole('button', { name: '追加' }).click();
+  const mark = page.locator(
+    '[data-testid="time-axis-mark"][data-kind="tempo"][data-tick="850"]',
+  );
+  await expect(mark).toHaveCount(1);
+  await expect(headStatus).toHaveText('1.1.850');
+
+  await page.getByRole('button', { name: '曲の先頭へ', exact: true }).click();
+  await expect(headStatus).toHaveText('1.1.0');
+  await clickRulerLabel(page, mark);
+  await expect(headStatus).toHaveText('1.1.850');
+
+  const nearestSettings = await openOperationSettings(page, '編集動作');
+  await nearestSettings
+    .getByLabel('変化点を選んだときの編集ヘッド', { exact: true })
+    .selectOption('nearest-grid');
+  await expect
+    .poll(
+      async () =>
+        (await readSavedSettings(page))?.mouse?.editing.timelinePointHead,
+    )
+    .toBe('nearest-grid');
+  await nearestSettings.getByRole('button', { name: '閉じる' }).click();
+  await page.getByRole('button', { name: '曲の先頭へ', exact: true }).click();
+  await expect(headStatus).toHaveText('1.1.0');
+  await clickRulerLabel(page, mark);
+  await expect(headStatus).toHaveText('1.2.0');
 });
 
 test('captures change and addition dialogs in both themes', async ({
