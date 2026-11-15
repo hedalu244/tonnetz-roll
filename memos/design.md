@@ -222,7 +222,7 @@ Sceneと編集面のUIは描画の領域ごとに分ける。1つの領域を直
 | 時間軸 | `ruler.ts` | `TimeAxisRegion.tsx` |
 | 当たり判定 | `hit-test.ts`(領域ごとの判定とノートの端) | なし(`EditorView.tsx` がポインタ入力とメニューを統合する) |
 
-アプリの外枠(`ui/App.tsx`)は、購読と全体のeffect、レイアウト、ダイアログの開閉だけを持つ。ツールバーの部品(`ui/toolbar/` のファイルメニュー・領域の表示メニュー・MIDI入力・再生・テンポ/拍子/調・表示)と、領域の境界(`LayoutSplitter.tsx`。ドラッグとキー操作の状態を持つ)と、通知(`Notices.tsx`)、確認ダイアログ(`ConfirmationDialogs.tsx`)、ファイルのドロップ(`useFileDrop.ts`)は、それぞれ自分の状態と処理を持ち、snapshotと意図の送り先だけを受け取る。compositionからUIへの静的な設定は1つの `AppSettings` で渡す。トラック一覧は、行をまたぐ押下・クリック回数・並べ替えの状態を `TrackPanel.tsx` が持ち、1行の描画と色の下書き・改名の入力を `TrackRow.tsx` が持つ。最小化した一覧の色見本は `TrackPanel.tsx` が描き、行と同じ押下の処理を通す。
+アプリの外枠(`ui/App.tsx`)は、購読と全体のeffect、レイアウト、ダイアログの開閉だけを持つ。ツールバーの部品(`ui/toolbar/` のファイルメニュー・領域の表示メニュー・MIDI入力・再生・テンポ/拍子/調・表示)と、領域の境界(`LayoutSplitter.tsx`。ドラッグとキー操作の状態を持つ)と、通知(`Notices.tsx`)、確認ダイアログ(`ConfirmationDialogs.tsx`)、ファイルのドロップ(`useFileDrop.ts`)は、それぞれ自分の状態と処理を持ち、snapshotと意図の送り先だけを受け取る。compositionからUIへの静的な設定は1つの `AppSettings` で渡す。トラック一覧は、行をまたぐ押下・クリック回数・並べ替えの状態を `TrackPanel.tsx` が持ち、1行の描画と色の下書き・改名の入力を `TrackRow.tsx` が持つ。最小化した一覧の色見本は `TrackPanel.tsx` が描き、行と同じ押下の処理を通す。色見本は行と同じスクロールの容器(同じDOM要素)に並べてスクロール位置を引き継ぎ、行と色見本の高さはCSSの1つの値で揃える。
 
 coreとadapterの大きなモジュールも、変更の単位で分ける。
 
