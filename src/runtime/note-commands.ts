@@ -46,6 +46,7 @@ type NoteCommandDependencies = Readonly<{
   ): void;
   mouse(): MousePreferences;
   cancelGesture(): void;
+  deleteTimelineSelection(): boolean;
 }>;
 
 type NoteCommandOptions = Readonly<{ overlap?: boolean }>;
@@ -343,8 +344,11 @@ export function createNoteCommands(
       dependencies.head.cancelHeadScrub();
       return;
     }
-    if (context.state.editor.session.selection.length > 0)
-      context.updateSession({ selection: [] });
+    if (
+      context.state.editor.session.selection.length > 0 ||
+      context.state.editor.session.timelineSelection.length > 0
+    )
+      context.updateSession({ selection: [], timelineSelection: [] });
   }
 
   function handleShortcut(
@@ -353,6 +357,10 @@ export function createNoteCommands(
     const command = intent.command;
     if (dependencies.head.isScrubbing() && command !== 'cancel') return true;
     if (command === 'delete-selection') {
+      if (context.state.editor.session.timelineSelection.length > 0) {
+        dependencies.deleteTimelineSelection();
+        return true;
+      }
       if (context.state.editor.session.selection.length === 0) return true;
       const result = commitEdit(
         context.state.editor,

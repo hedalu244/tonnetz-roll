@@ -300,7 +300,8 @@ export function createSceneBuilder(): (input: SceneInput) => EditorScene {
       geometry: ViewGeometry,
       defaults: TimelineDefaults,
       view: ViewConfig,
-    ) => buildRulerLanes(project, geometry, defaults, view),
+      timelineSelection: EditorSession['timelineSelection'],
+    ) => buildRulerLanes(project, geometry, defaults, view, timelineSelection),
   );
   const loopFor = memoizeLast(buildLoop);
   const tonnetzFor = memoizeLast(
@@ -570,6 +571,7 @@ export function createSceneBuilder(): (input: SceneInput) => EditorScene {
       geometry,
       input.timelineDefaults,
       input.view,
+      session.timelineSelection,
     );
     const loop = loopFor(session.loop, session.loopEnabled, geometry);
     const editorTarget = editorTargetFor(

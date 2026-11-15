@@ -1,6 +1,7 @@
 import type { NoteId, Tick, TrackId, TrackView } from '../../core/model';
 import type { GridSpec } from '../../core/timeline';
 import type { HeadAfterInsert } from '../config';
+import type { TimelineLane } from './timeline-lanes';
 
 export type { HeadAfterInsert } from '../config';
 
@@ -16,9 +17,12 @@ export type EditorViewport = Readonly<{
 
 export type LoopRange = Readonly<{ start: Tick; end: Tick }>;
 
+export type TimelinePointRef = Readonly<{ lane: TimelineLane; at: Tick }>;
+
 export type EditorSession = Readonly<{
   editHead: Tick;
   selection: readonly NoteId[];
+  timelineSelection: readonly TimelinePointRef[];
   editTrackId: TrackId;
   trackViews: Readonly<Record<TrackId, TrackView>>;
   headAfterInsert: HeadAfterInsert;

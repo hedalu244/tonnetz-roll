@@ -6,6 +6,7 @@ export type {
   SceneSize,
   HeadAfterInsert,
   LoopRange,
+  TimelinePointRef,
 } from './editor';
 export {
   canRedo,
@@ -16,6 +17,12 @@ export {
   sameOrderedIds,
   undo,
 } from './editor';
+export {
+  hasTimelinePoint,
+  reconcileSelections,
+  sameTimelinePoint,
+  sameTimelinePoints,
+} from './timeline-selection';
 export {
   clampViewport,
   fitViewportToSong,
@@ -34,10 +41,9 @@ export {
   editorAreaLayout,
   editorMinimumWidth,
   layoutResizeRange,
-  RULER_ROWS,
-  TIMELINE_LANES,
   velocityLaneDisplay,
 } from './layout';
+export { RULER_ROWS, TIMELINE_LANES } from './timeline-lanes';
 export {
   audibleTrackIds,
   DEFAULT_TRACK_VIEW,
@@ -54,6 +60,5 @@ export type {
   AreaDisplay,
   EditorAreaLayout,
   LayoutResizeRange,
-  RulerRow,
-  TimelineLane,
 } from './layout';
+export type { RulerRow, TimelineLane } from './timeline-lanes';

@@ -106,28 +106,31 @@ function timeSelectionHit(
   return note.start >= region.start && note.start < region.end;
 }
 
-export function applySelectionOperation(
-  base: readonly NoteId[],
-  matches: readonly NoteId[],
+export function applySelectionOperation<T>(
+  base: readonly T[],
+  matches: readonly T[],
   operation: GestureOptions['selectionOperation'],
-): readonly NoteId[] {
+  equals: (left: T, right: T) => boolean = Object.is,
+): readonly T[] {
   if (operation === 'replace') return Object.freeze([...matches]);
   if (operation === 'add') {
     const selected = [...base];
-    for (const id of matches) {
-      if (!selected.includes(id)) selected.push(id);
+    for (const item of matches) {
+      if (!selected.some((current) => equals(current, item)))
+        selected.push(item);
     }
     return Object.freeze(selected);
   }
   if (operation === 'remove') {
-    const matchedIds = new Set(matches);
-    return Object.freeze(base.filter((id) => !matchedIds.has(id)));
+    return Object.freeze(
+      base.filter((item) => !matches.some((match) => equals(item, match))),
+    );
   }
 
   const selected = [...base];
-  for (const id of matches) {
-    const index = selected.indexOf(id);
-    if (index < 0) selected.push(id);
+  for (const item of matches) {
+    const index = selected.findIndex((current) => equals(current, item));
+    if (index < 0) selected.push(item);
     else selected.splice(index, 1);
   }
   return Object.freeze(selected);

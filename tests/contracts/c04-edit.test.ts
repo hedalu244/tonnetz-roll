@@ -54,6 +54,7 @@ function session(overrides: Partial<EditorSession> = {}): EditorSession {
   return {
     editHead: brandedTick(10),
     selection: [brandedId('note-1')],
+    timelineSelection: [],
     editTrackId: 'track-1' as EditorSession['editTrackId'],
     trackViews: {},
     headAfterInsert: 'drag-start',

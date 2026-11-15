@@ -2479,7 +2479,7 @@ describe('C12 editing during playback', () => {
     });
   }
 
-  test('moves the edit head on a timeline mark click during playback', async () => {
+  test('selects a timeline mark without moving the edit head during playback', async () => {
     const project = projectWithNotes([
       { id: 'timeline-mark-head', start: 0, duration: 3840 },
     ]);
@@ -2516,8 +2516,11 @@ describe('C12 editing during playback', () => {
       buttons: 0,
     });
 
-    expect(editor.getSnapshot().editor.session.editHead).toBe(0);
-    expect(editor.getSnapshot().scene.editHead.x).not.toBe(scene.editHead.x);
+    expect(editor.getSnapshot().editor.session.editHead).toBe(960);
+    expect(editor.getSnapshot().scene.editHead.x).toBe(scene.editHead.x);
+    expect(editor.getSnapshot().editor.session.timelineSelection).toEqual([
+      { lane: 'tempo', at: 0 },
+    ]);
     expect(editor.getSnapshot().scene.playHeadX).toBe(scene.playHeadX);
     expect(editor.getSnapshot().playing).toBe(true);
     expect(audio.cancelCalls).toEqual([]);

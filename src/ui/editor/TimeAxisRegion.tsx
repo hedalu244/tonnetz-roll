@@ -13,6 +13,7 @@ type RulerLabelProps = Readonly<{
   label: string;
   fontSize: number;
   paddingPx: number;
+  selected: boolean;
 }>;
 
 function RulerLabel({
@@ -24,6 +25,7 @@ function RulerLabel({
   label,
   fontSize,
   paddingPx,
+  selected,
 }: RulerLabelProps) {
   return (
     <svg
@@ -35,6 +37,15 @@ function RulerLabel({
       overflow="hidden"
       pointerEvents="none"
     >
+      {selected && (
+        <rect
+          className="time-axis-mark-selection"
+          x={0}
+          y={0}
+          width={rect.width}
+          height={rect.height}
+        />
+      )}
       <text
         className={className}
         data-testid={testId}
@@ -156,7 +167,7 @@ export const TimeAxisRegion = memo(function TimeAxisRegion({
           {data.lanes[lane].marks.map((mark) => (
             <g key={`${lane}-${mark.tick}`}>
               <line
-                className={`time-axis-mark-line${editorTarget?.lane === lane && editorTarget.tick === mark.tick ? ' time-axis-mark-line--active' : ''}`}
+                className={`time-axis-mark-line${mark.selected ? ' time-axis-mark-line--selected' : ''}`}
                 x1={mark.x}
                 x2={mark.x}
                 y1={mark.labelRect.y}
@@ -171,19 +182,21 @@ export const TimeAxisRegion = memo(function TimeAxisRegion({
                 label={mark.label}
                 fontSize={data.labelFontPx}
                 paddingPx={data.labelPaddingPx}
+                selected={mark.selected}
               />
             </g>
           ))}
           {data.lanes[lane].carried !== null && (
             <RulerLabel
               rect={data.lanes[lane].carried.labelRect}
-              className={`time-axis-carried${editorTarget?.lane === lane && editorTarget.tick === data.lanes[lane].carried.tick ? ' time-axis-carried--active' : ''}`}
+              className="time-axis-carried"
               testId="time-axis-carried"
               lane={lane}
               tick={data.lanes[lane].carried.tick}
               label={data.lanes[lane].carried.label}
               fontSize={data.labelFontPx}
               paddingPx={data.labelPaddingPx}
+              selected={data.lanes[lane].carried.selected}
             />
           )}
           {editorTarget !== null &&

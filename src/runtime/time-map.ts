@@ -1,4 +1,5 @@
-import { commitEdit } from '../application/editor';
+import { commitEdit, hasTimelinePoint } from '../application/editor';
+import type { EditCommand } from '../core/edit';
 import type {
   EditorIntent,
   TimelinePointValue,
@@ -10,7 +11,7 @@ import type {
   ScalePoint,
   TempoPoint,
 } from '../core/model';
-import type { TimelineLane } from '../application/editor';
+import type { TimelineLane, TimelinePointRef } from '../application/editor';
 import {
   withMeterPoint,
   withScalePoint,
@@ -21,9 +22,21 @@ import {
 } from '../core/timeline';
 import type { EditorRuntimeContext } from './context';
 
-export function createTimeMap(
-  context: EditorRuntimeContext,
-): Readonly<{ handleIntent(intent: EditorIntent): boolean }> {
+function withoutSelection<T extends Pick<TimelinePointRef, 'at'>>(
+  lane: TimelineLane,
+  points: readonly T[],
+  selection: readonly TimelinePointRef[],
+): readonly T[] {
+  const selectedTicks = new Set(
+    selection.filter((point) => point.lane === lane).map(({ at }) => at),
+  );
+  return points.filter(({ at }) => !selectedTicks.has(at));
+}
+
+export function createTimeMap(context: EditorRuntimeContext): Readonly<{
+  deleteSelection(): boolean;
+  handleIntent(intent: EditorIntent): boolean;
+}> {
   function commitTimeMap(command: Parameters<typeof commitEdit>[1]): boolean {
     const result = commitEdit(context.state.editor, command, {});
     if (!result.ok) {
@@ -156,21 +169,21 @@ export function createTimeMap(
     const project = context.state.editor.project;
     switch (lane) {
       case 'tempo':
-        if (!project.tempoMap.some((point) => point.at === at)) return;
+        if (!hasTimelinePoint(project, lane, at as TempoPoint['at'])) return;
         commitTimeMap({
           type: 'set-tempo-map',
           tempoMap: withoutTempoPoint(project.tempoMap, at as TempoPoint['at']),
         });
         return;
       case 'meter':
-        if (!project.meterMap.some((point) => point.at === at)) return;
+        if (!hasTimelinePoint(project, lane, at as MeterPoint['at'])) return;
         commitTimeMap({
           type: 'set-meter-map',
           meterMap: withoutMeterPoint(project.meterMap, at as MeterPoint['at']),
         });
         return;
       case 'scale':
-        if (!project.scaleMap.some((point) => point.at === at)) return;
+        if (!hasTimelinePoint(project, lane, at as ScalePoint['at'])) return;
         commitTimeMap({
           type: 'set-scale-map',
           scaleMap: withoutScalePoint(project.scaleMap, at as ScalePoint['at']),
@@ -179,11 +192,41 @@ export function createTimeMap(
     }
   }
 
+  function deleteSelection(): boolean {
+    const selection = context.state.editor.session.timelineSelection;
+    if (selection.length === 0 || context.isGestureActive()) return false;
+    const project = context.state.editor.project;
+    const commands: Extract<
+      EditCommand,
+      { type: 'compound' }
+    >['commands'][number][] = [];
+    const tempoMap = withoutSelection('tempo', project.tempoMap, selection);
+    if (tempoMap.length !== project.tempoMap.length)
+      commands.push({ type: 'set-tempo-map', tempoMap });
+    const meterMap = withoutSelection('meter', project.meterMap, selection);
+    if (meterMap.length !== project.meterMap.length)
+      commands.push({ type: 'set-meter-map', meterMap });
+    const scaleMap = withoutSelection('scale', project.scaleMap, selection);
+    if (scaleMap.length !== project.scaleMap.length)
+      commands.push({ type: 'set-scale-map', scaleMap });
+    if (commands.length === 0) return false;
+    return commitTimeMap({
+      type: 'compound',
+      commands: Object.freeze(commands),
+    });
+  }
+
   function handleIntent(intent: EditorIntent): boolean {
     switch (intent.type) {
       case 'add-timeline-point':
-        if (updateTimelinePoint(intent.at, intent.value, 'add'))
+        if (updateTimelinePoint(intent.at, intent.value, 'add')) {
           context.state.timelineEditor = null;
+          context.updateSession({
+            timelineSelection: Object.freeze([
+              Object.freeze({ lane: intent.value.lane, at: intent.at }),
+            ]),
+          });
+        }
         return true;
       case 'set-timeline-point':
         updateTimelinePoint(intent.at, intent.value, 'set');
@@ -196,5 +239,5 @@ export function createTimeMap(
     }
   }
 
-  return Object.freeze({ handleIntent });
+  return Object.freeze({ deleteSelection, handleIntent });
 }

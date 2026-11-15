@@ -401,7 +401,13 @@ test('edits selection onto the keyboard after resolving its click conflict', asy
       };
     })
     .toEqual({
-      selection: ['note-body', 'note-left-edge', 'note-right-edge', 'keyboard'],
+      selection: [
+        'note-body',
+        'note-left-edge',
+        'note-right-edge',
+        'time-marker',
+        'keyboard',
+      ],
       noteInput: ['roll-empty', 'tonnetz-node'],
     });
 

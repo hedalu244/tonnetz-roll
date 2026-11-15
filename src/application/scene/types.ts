@@ -230,12 +230,14 @@ export type RulerMark = Readonly<{
   x: number;
   label: string;
   labelRect: Rect;
+  selected: boolean;
 }>;
 
 export type RulerCarried = Readonly<{
   tick: Tick | null;
   label: string;
   labelRect: Rect;
+  selected: boolean;
 }>;
 
 export type RulerEditorTarget = Readonly<{

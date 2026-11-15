@@ -6,7 +6,8 @@ import {
   timeGridLines,
 } from '../../core/timeline';
 import { tickToX } from '../../core/geometry';
-import type { EditorSession, TimelineLane } from '../editor';
+import type { EditorSession, TimelineLane, TimelinePointRef } from '../editor';
+import { sameTimelinePoint } from '../editor';
 import type { ViewConfig } from '../config';
 import type { RulerBar, RulerLaneScene, ViewGeometry } from './types';
 import { finiteNonNegative } from './geometry';
@@ -50,6 +51,7 @@ export function buildRulerLanes(
   geometry: ViewGeometry,
   defaults: TimelineDefaults,
   view: ViewConfig,
+  timelineSelection: EditorSession['timelineSelection'],
 ): Readonly<Record<TimelineLane, RulerLaneScene>> {
   const area = geometry.layout.ruler;
   const fromTick = Math.max(0, geometry.timeAxis.originTick);
@@ -80,6 +82,7 @@ export function buildRulerLanes(
       format: tempoLabel,
       defaultValue: defaults.tempo,
       lane: 'tempo',
+      timelineSelection,
       geometry,
       visibleTicks,
       labelFontPx,
@@ -90,6 +93,7 @@ export function buildRulerLanes(
       format: meterLabel,
       defaultValue: defaults.meter,
       lane: 'meter',
+      timelineSelection,
       geometry,
       visibleTicks,
       labelFontPx,
@@ -100,6 +104,7 @@ export function buildRulerLanes(
       format: scaleLabel,
       defaultValue: defaults.scale,
       lane: 'scale',
+      timelineSelection,
       geometry,
       visibleTicks,
       labelFontPx,
@@ -115,6 +120,7 @@ type RulerLaneInput<Value> = Readonly<{
   format: (value: Value) => string;
   defaultValue: Value;
   lane: TimelineLane;
+  timelineSelection: readonly TimelinePointRef[];
   geometry: ViewGeometry;
   visibleTicks: Readonly<{ from: number; to: number }>;
   labelFontPx: number;
@@ -164,6 +170,9 @@ function buildRulerLane<Value>(input: RulerLaneInput<Value>): RulerLaneScene {
     const nextX = next?.x ?? area.x + area.width;
     return Object.freeze({
       ...mark,
+      selected: input.timelineSelection.some((reference) =>
+        sameTimelinePoint(reference, { lane: input.lane, at: mark.tick }),
+      ),
       labelRect: Object.freeze({
         x: mark.x,
         y: row.y,
@@ -191,6 +200,14 @@ function buildRulerLane<Value>(input: RulerLaneInput<Value>): RulerLaneScene {
       : Object.freeze({
           tick: previousPoint?.at ?? null,
           label: carriedLabel,
+          selected:
+            previousPoint !== undefined &&
+            input.timelineSelection.some((reference) =>
+              sameTimelinePoint(reference, {
+                lane: input.lane,
+                at: previousPoint.at,
+              }),
+            ),
           labelRect: Object.freeze({
             x: area.x,
             y: row.y,

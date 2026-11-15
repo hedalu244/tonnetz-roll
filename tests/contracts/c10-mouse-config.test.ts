@@ -135,13 +135,14 @@ describe('C10 mouse configuration', () => {
         kind: 'click' | 'double-click' | 'drag';
         button: 'left' | 'right';
       }>,
+      modifiers = { ctrl: false, shift: false, alt: false, meta: false },
     ) =>
       resolvePointerBinding(
         defaults.mouse,
         deepFreeze({
           context,
           trigger,
-          modifiers: { ctrl: false, shift: false, alt: false, meta: false },
+          modifiers,
         }),
       );
 
@@ -165,6 +166,27 @@ describe('C10 mouse configuration', () => {
       expect(
         resolve(context, { kind: 'click', button: 'right' }),
       ).toMatchObject({ ok: true, value: { action: { kind: 'loop-clear' } } });
+    expect(
+      resolve('time-marker', { kind: 'click', button: 'left' }),
+    ).toMatchObject({
+      ok: true,
+      value: { action: { kind: 'select', operation: 'replace' } },
+    });
+    for (const modifiers of [
+      { ctrl: false, shift: true, alt: false, meta: false },
+      { ctrl: true, shift: false, alt: false, meta: false },
+      { ctrl: false, shift: false, alt: false, meta: true },
+    ])
+      expect(
+        resolve('time-marker', { kind: 'click', button: 'left' }, modifiers),
+      ).toMatchObject({
+        ok: true,
+        value: { action: { kind: 'select', operation: 'toggle' } },
+      });
+    for (const context of ['timeline-lane', 'bar-row', 'loop-edge'] as const)
+      expect(resolve(context, { kind: 'click', button: 'left' })).toMatchObject(
+        { ok: true, value: { action: { kind: 'head-scrub' } } },
+      );
     expect(
       resolve('timeline-lane', { kind: 'drag', button: 'left' }),
     ).toMatchObject({ ok: true, value: { action: { kind: 'head-scrub' } } });

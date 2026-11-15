@@ -9,6 +9,7 @@ export type {
   EditorViewport,
   HeadAfterInsert,
   LoopRange,
+  TimelinePointRef,
 } from './session';
 export type SceneSize = Readonly<{ width: number; height: number }>;
 
@@ -52,6 +53,11 @@ function createSession(session: EditorSession): EditorSession {
   return Object.freeze({
     ...session,
     selection: Object.freeze([...session.selection]),
+    timelineSelection: Object.freeze(
+      session.timelineSelection.map((reference) =>
+        Object.freeze({ ...reference }),
+      ),
+    ),
     trackViews: Object.freeze(
       Object.fromEntries(
         Object.entries(session.trackViews).map(([id, view]) => [

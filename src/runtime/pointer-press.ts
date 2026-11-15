@@ -12,6 +12,7 @@ import type {
 } from '../application/config';
 import type { Point } from '../core/geometry';
 import type { NoteId } from '../core/model';
+import type { TimelinePointRef } from '../application/editor';
 import type { EditorArea, EditorScene, Hit } from '../application/scene';
 
 export type PointerPress = Readonly<{
@@ -28,6 +29,7 @@ export type PointerPress = Readonly<{
   hit: Hit | null;
   context: PointerContext;
   selection: readonly NoteId[];
+  timelineSelection: readonly TimelinePointRef[];
   mouse: MousePreferences;
   modifiers: PointerModifiers;
   click: ResolvedPointerBinding | null;

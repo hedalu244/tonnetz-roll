@@ -63,6 +63,12 @@ export type EditorInitialState = Readonly<{
   recovered: AutosaveRecord | null;
 }>;
 
+export type TimelineEditorTarget = Readonly<{
+  lane: TimelineLane;
+  at: Tick;
+  mode: 'edit' | 'add';
+}>;
+
 export type EditorRuntimeState = {
   editor: EditorState;
   size: SceneSize;
@@ -72,11 +78,7 @@ export type EditorRuntimeState = {
   recoveredRecord: AutosaveRecord | null;
   gesture: GestureState;
   contextMenu: AppSnapshot['contextMenu'];
-  timelineEditor: Readonly<{
-    lane: TimelineLane;
-    at: Tick;
-    mode: 'edit' | 'add';
-  }> | null;
+  timelineEditor: TimelineEditorTarget | null;
   inputMemory: InputMemory;
 };
 

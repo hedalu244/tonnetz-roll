@@ -10,6 +10,7 @@ export type {
   Notice,
   PointerButton,
 } from './editor-types';
+export type { TimelinePointRef } from '../editor';
 export type {
   AuditionRequest,
   GestureInput,

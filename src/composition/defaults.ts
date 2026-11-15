@@ -682,6 +682,7 @@ export function createDefaultMousePreferences(): MousePreferences {
     'bar-row',
     'loop-edge',
   ] as const;
+  const headScrubContexts = ['timeline-lane', 'bar-row', 'loop-edge'] as const;
   const bindings: PointerBinding[] = [
     buttonPointerBinding(['roll-empty', 'keyboard', 'tonnetz-node'], 'click', {
       kind: 'input-note',
@@ -713,24 +714,24 @@ export function createDefaultMousePreferences(): MousePreferences {
       'middle',
     ),
     buttonPointerBinding(
-      ['note-body', 'note-left-edge', 'note-right-edge'],
+      ['note-body', 'note-left-edge', 'note-right-edge', 'time-marker'],
       'click',
       { kind: 'select', operation: 'replace' },
     ),
     buttonPointerBinding(
-      ['note-body', 'note-left-edge', 'note-right-edge'],
+      ['note-body', 'note-left-edge', 'note-right-edge', 'time-marker'],
       'click',
       { kind: 'select', operation: 'toggle' },
       ['shift'],
     ),
     buttonPointerBinding(
-      ['note-body', 'note-left-edge', 'note-right-edge'],
+      ['note-body', 'note-left-edge', 'note-right-edge', 'time-marker'],
       'click',
       { kind: 'select', operation: 'toggle' },
       ['ctrl'],
     ),
     buttonPointerBinding(
-      ['note-body', 'note-left-edge', 'note-right-edge'],
+      ['note-body', 'note-left-edge', 'note-right-edge', 'time-marker'],
       'click',
       { kind: 'select', operation: 'toggle' },
       ['meta'],
@@ -772,7 +773,7 @@ export function createDefaultMousePreferences(): MousePreferences {
       'left',
       true,
     ),
-    buttonPointerBinding(timelineContexts, 'click', { kind: 'head-scrub' }),
+    buttonPointerBinding(headScrubContexts, 'click', { kind: 'head-scrub' }),
     buttonPointerBinding(
       ['timeline-lane', 'time-marker'],
       'click',
@@ -1220,6 +1221,7 @@ export function createDefaultSession(project: Project): EditorSession {
   return {
     editHead: 0 as EditorSession['editHead'],
     selection: [],
+    timelineSelection: [],
     editTrackId,
     trackViews: Object.freeze({}),
     headAfterInsert: DEFAULT_HEAD_AFTER_INSERT,

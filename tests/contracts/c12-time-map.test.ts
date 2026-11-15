@@ -4,6 +4,7 @@ import { NOOP_MIDI_INPUT_PORT } from '../fixtures/midi-input';
 import type { AudioPort, TimerPort } from '../../src/ports';
 import type {
   EditorController,
+  GestureModifiers,
   TimelinePointValue,
 } from '../../src/application/interaction';
 import {
@@ -46,6 +47,12 @@ import {
 } from '../fixtures/project-file';
 
 const SIZE = Object.freeze({ width: 1100, height: 640 });
+const NO_MODIFIERS: GestureModifiers = Object.freeze({
+  ctrl: false,
+  shift: false,
+  alt: false,
+  meta: false,
+});
 
 function createRuntime(
   overrides: Partial<EditorInitialState> = {},
@@ -147,6 +154,7 @@ function leftClickAt(
   editor: EditorController,
   lane: 'tempo' | 'meter' | 'scale',
   tick: number,
+  modifiers: GestureModifiers = NO_MODIFIERS,
 ): void {
   const scene = editor.getSnapshot().scene;
   const row = scene.geometry.layout.rulerRows[lane];
@@ -161,11 +169,173 @@ function leftClickAt(
     point,
     pointerId,
     button: 'left',
+    modifiers,
   });
-  dispatch(editor, { type: 'pointer-up', point, pointerId });
+  dispatch(editor, { type: 'pointer-up', point, pointerId, modifiers });
 }
 
 describe('C12 time-map editing', () => {
+  test('selects marks with click modifiers, deletes three lanes in one edit, and undoes them together', () => {
+    const base = createDefaultProject();
+    const note = makeNote(base);
+    const project = deepFreeze({ ...base, notes: [note] });
+    const editor = createRuntime({ project });
+    const values: readonly TimelinePointValue[] = [
+      { lane: 'tempo', bpm: 120 },
+      { lane: 'meter', numerator: 3, denominator: 4 },
+      { lane: 'scale', scale: { fifths: 1, mode: 'major' } },
+    ];
+    for (const value of values)
+      dispatch(editor, {
+        type: 'add-timeline-point',
+        at: 960 as Tick,
+        value,
+      });
+
+    const head = editor.getSnapshot().editor.session.editHead;
+    leftClickAt(editor, 'tempo', 960);
+    expect(editor.getSnapshot().editor.session.timelineSelection).toEqual([
+      { lane: 'tempo', at: 960 },
+    ]);
+    leftClickAt(editor, 'meter', 960, { ...NO_MODIFIERS, shift: true });
+    expect(editor.getSnapshot().editor.session.timelineSelection).toEqual([
+      { lane: 'tempo', at: 960 },
+      { lane: 'meter', at: 960 },
+    ]);
+    leftClickAt(editor, 'meter', 960, { ...NO_MODIFIERS, shift: true });
+    expect(editor.getSnapshot().editor.session.timelineSelection).toEqual([
+      { lane: 'tempo', at: 960 },
+    ]);
+    leftClickAt(editor, 'meter', 960, { ...NO_MODIFIERS, ctrl: true });
+    leftClickAt(editor, 'scale', 960, { ...NO_MODIFIERS, meta: true });
+
+    const selected = editor.getSnapshot();
+    expect(selected.editor.session.timelineSelection).toEqual([
+      { lane: 'tempo', at: 960 },
+      { lane: 'meter', at: 960 },
+      { lane: 'scale', at: 960 },
+    ]);
+    expect(selected.editor.session.editHead).toBe(head);
+    expect(selected.editor.session.selection).toEqual([]);
+    const historyLength = selected.editor.history.past.length;
+    dispatch(editor, { type: 'shortcut', command: 'transpose-up' });
+    expect(editor.getSnapshot().editor.project).toBe(selected.editor.project);
+    expect(editor.getSnapshot().editor.session.timelineSelection).toEqual(
+      selected.editor.session.timelineSelection,
+    );
+
+    dispatch(editor, { type: 'shortcut', command: 'delete-selection' });
+    const deleted = editor.getSnapshot();
+    expect(deleted.editor.project.tempoMap).toEqual([]);
+    expect(deleted.editor.project.meterMap).toEqual([]);
+    expect(deleted.editor.project.scaleMap).toEqual([]);
+    expect(deleted.editor.project.notes).toEqual([note]);
+    expect(deleted.editor.session.timelineSelection).toEqual([]);
+    expect(deleted.editor.history.past).toHaveLength(historyLength + 1);
+
+    dispatch(editor, { type: 'shortcut', command: 'undo' });
+    const restored = editor.getSnapshot();
+    expect(restored.editor.project.tempoMap).toEqual([
+      { at: 960, microsecondsPerQuarter: 500_000 },
+    ]);
+    expect(restored.editor.project.meterMap).toEqual([
+      { at: 960, numerator: 3, denominator: 4 },
+    ]);
+    expect(restored.editor.project.scaleMap).toEqual([
+      { at: 960, scale: { fifths: 1, mode: 'major' } },
+    ]);
+    expect(restored.editor.session.timelineSelection).toEqual([]);
+    editor.dispose();
+  });
+
+  test('selects dialog targets without moving the head and reconciles note and timeline selection', () => {
+    const base = createDefaultProject();
+    const note = makeNote(base);
+    const project = deepFreeze({
+      ...base,
+      notes: [note],
+      tempoMap: [{ at: 960 as Tick, microsecondsPerQuarter: 500_000 }],
+      meterMap: [{ at: 960 as Tick, numerator: 4, denominator: 4 }],
+      scaleMap: [
+        { at: 960 as Tick, scale: { fifths: 0, mode: 'major' as const } },
+      ],
+    });
+    const editor = createRuntime({ project });
+    leftClickAt(editor, 'tempo', 960);
+    leftClickAt(editor, 'meter', 960, { ...NO_MODIFIERS, shift: true });
+    const beforeDialogHead = editor.getSnapshot().editor.session.editHead;
+    rightClickAt(editor, 'meter', 960);
+    expect(editor.getSnapshot().timelineEditor?.mode).toBe('edit');
+    expect(editor.getSnapshot().editor.session.timelineSelection).toEqual([
+      { lane: 'tempo', at: 960 },
+      { lane: 'meter', at: 960 },
+    ]);
+    expect(editor.getSnapshot().editor.session.editHead).toBe(beforeDialogHead);
+    dispatch(editor, { type: 'close-timeline-editor' });
+    rightClickAt(editor, 'scale', 960);
+    expect(editor.getSnapshot().editor.session.timelineSelection).toEqual([
+      { lane: 'scale', at: 960 },
+    ]);
+    dispatch(editor, { type: 'close-timeline-editor' });
+
+    leftClickAt(editor, 'tempo', 960);
+    dispatch(editor, { type: 'shortcut', command: 'cancel' });
+    expect(editor.getSnapshot().editor.session.timelineSelection).toEqual([]);
+    leftClickAt(editor, 'tempo', 960);
+    dispatch(editor, { type: 'shortcut', command: 'select-all' });
+    expect(editor.getSnapshot().editor.session.timelineSelection).toEqual([]);
+    expect(editor.getSnapshot().editor.session.selection).toEqual([note.id]);
+
+    leftClickAt(editor, 'tempo', 960);
+    const scene = editor.getSnapshot().scene;
+    const noteRect = scene.roll.notes.find(({ id }) => id === note.id);
+    if (noteRect === undefined) throw new Error('note rectangle is missing');
+    const notePoint = {
+      x: noteRect.rect.x + noteRect.rect.width / 2,
+      y: noteRect.rect.y + noteRect.rect.height / 2,
+    };
+    dispatch(editor, {
+      type: 'pointer-down',
+      area: 'roll',
+      point: notePoint,
+      pointerId: 503,
+      button: 'left',
+      modifiers: NO_MODIFIERS,
+    });
+    dispatch(editor, {
+      type: 'pointer-up',
+      point: notePoint,
+      pointerId: 503,
+      modifiers: NO_MODIFIERS,
+    });
+    expect(editor.getSnapshot().editor.session.selection).toEqual([note.id]);
+    expect(editor.getSnapshot().editor.session.timelineSelection).toEqual([]);
+
+    leftClickAt(editor, 'tempo', 960);
+    const inputScene = editor.getSnapshot().scene;
+    const inputPoint = {
+      x: tickToX(inputScene.geometry.timeAxis, 1200 as Tick),
+      y: noteRect.rect.y + noteRect.rect.height / 2,
+    };
+    dispatch(editor, {
+      type: 'pointer-down',
+      area: 'roll',
+      point: inputPoint,
+      pointerId: 504,
+      button: 'left',
+      modifiers: NO_MODIFIERS,
+    });
+    dispatch(editor, {
+      type: 'pointer-up',
+      point: inputPoint,
+      pointerId: 504,
+      modifiers: NO_MODIFIERS,
+    });
+    expect(editor.getSnapshot().editor.session.timelineSelection).toEqual([]);
+    expect(editor.getSnapshot().editor.session.selection).toHaveLength(1);
+    editor.dispose();
+  });
+
   test('adds explicit values in one edit and closes the add editor', () => {
     const base = createDefaultProject();
     const note = makeNote(base);
@@ -202,7 +372,10 @@ describe('C12 time-map editing', () => {
       expect(current.timelineEditor).toBeNull();
       expect(current.editor.history.past).toHaveLength(index + 1);
       expect(current.editor.session.editHead).toBe(1920);
-      expect(current.editor.session.selection).toEqual([note.id]);
+      expect(current.editor.session.selection).toEqual([]);
+      expect(current.editor.session.timelineSelection).toEqual([
+        { lane: value.lane, at: 7 },
+      ]);
       expect(current.editor.project.notes).toEqual([note]);
     }
     expect(editor.getSnapshot().editor.project.tempoMap).toEqual([

@@ -1,4 +1,10 @@
-import { commitEdit, isTrackEditable } from '../application/editor';
+import {
+  commitEdit,
+  hasTimelinePoint,
+  isTrackEditable,
+  sameTimelinePoint,
+} from '../application/editor';
+import type { TimelinePointRef } from '../application/editor';
 import type {
   ResolvedPointerBinding,
   ShortcutCommand,
@@ -7,6 +13,7 @@ import type { Point, SnapPolicy } from '../core/geometry';
 import { xToTick } from '../core/geometry';
 import type { NoteId } from '../core/model';
 import type { Tick } from '../core/model';
+import { applySelectionOperation } from '../application/interaction';
 import { pitchToMidi } from '../core/pitch';
 import type { EditorRuntimeContext } from './context';
 import type { PointerPress } from './pointer-press';
@@ -101,10 +108,28 @@ export function createPointerActions(
       return;
     }
     if (action.kind === 'clear-selection') {
-      context.updateSession({ selection: Object.freeze([]) });
+      context.updateSession({
+        selection: Object.freeze([]),
+        timelineSelection: Object.freeze([]),
+      });
       return;
     }
     if (action.kind === 'select') {
+      if (hit?.kind === 'timeline-mark') {
+        const target: TimelinePointRef = Object.freeze({
+          lane: hit.lane,
+          at: hit.tick,
+        });
+        context.updateSession({
+          timelineSelection: applySelectionOperation(
+            press.timelineSelection,
+            [target],
+            action.operation,
+            sameTimelinePoint,
+          ),
+        });
+        return;
+      }
       const selection = press.selection;
       const targetNote =
         targetId === null
@@ -151,17 +176,21 @@ export function createPointerActions(
       const tick = pressedTick(press);
       if (tick === null) return;
       const project = context.state.editor.project;
-      const hasPoint =
-        lane === 'tempo'
-          ? project.tempoMap.some((point) => point.at === tick)
-          : lane === 'meter'
-            ? project.meterMap.some((point) => point.at === tick)
-            : project.scaleMap.some((point) => point.at === tick);
+      const hasPoint = hasTimelinePoint(project, lane, tick);
       context.state.timelineEditor = Object.freeze({
         lane,
         at: tick,
         mode: hasPoint ? 'edit' : 'add',
       });
+      if (
+        hasPoint &&
+        !context.state.editor.session.timelineSelection.some((reference) =>
+          sameTimelinePoint(reference, { lane, at: tick }),
+        )
+      )
+        context.updateSession({
+          timelineSelection: Object.freeze([Object.freeze({ lane, at: tick })]),
+        });
       return;
     }
     if (action.kind === 'loop-clear') {

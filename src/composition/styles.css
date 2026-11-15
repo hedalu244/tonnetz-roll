@@ -2965,9 +2965,15 @@ dialog h2 {
   stroke-width: 1;
 }
 
-.time-axis-mark-line--active {
+.time-axis-mark-line--selected {
+  stroke: var(--color-selection-outline);
   stroke-opacity: 1;
   stroke-width: 2;
+}
+
+.time-axis-mark-selection {
+  fill: var(--color-selection-outline);
+  fill-opacity: 0.2;
 }
 
 .time-axis-pending-line {
@@ -2979,10 +2985,6 @@ dialog h2 {
 .time-axis-carried {
   fill: var(--color-muted-text);
   font-variant-numeric: tabular-nums;
-}
-
-.time-axis-carried--active {
-  fill: var(--color-text);
 }
 
 .time-axis-row-boundary {

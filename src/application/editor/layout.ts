@@ -1,11 +1,8 @@
 import type { Rect } from '../../core/geometry';
 import type { LayoutPreferences, LayoutSizeKey, ViewConfig } from '../config';
 import type { EditorSession, SceneSize } from './editor';
-
-export const TIMELINE_LANES = ['tempo', 'meter', 'scale'] as const;
-export const RULER_ROWS = [...TIMELINE_LANES, 'bars'] as const;
-export type RulerRow = (typeof RULER_ROWS)[number];
-export type TimelineLane = (typeof TIMELINE_LANES)[number];
+import { RULER_ROWS } from './timeline-lanes';
+import type { RulerRow } from './timeline-lanes';
 
 export type EditorAreaLayout = Readonly<{
   tonnetz: Rect;

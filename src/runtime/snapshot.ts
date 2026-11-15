@@ -1,4 +1,10 @@
-import { canRedo, canUndo, trackRows } from '../application/editor';
+import {
+  canRedo,
+  canUndo,
+  hasTimelinePoint,
+  reconcileSelections,
+  trackRows,
+} from '../application/editor';
 import type { EditorState } from '../application/editor';
 import { buildViewGeometry, createSceneBuilder } from '../application/scene';
 import type { EditorScene, SceneSize } from '../application/scene';
@@ -14,11 +20,11 @@ import type {
   Notice,
   TimelineEditorSnapshot,
 } from '../application/interaction';
-import type { Note, Tick, TrackId } from '../core/model';
+import type { Note, TrackId } from '../core/model';
 import { meterAt, scaleAt, tempoAt } from '../core/timeline';
-import type { TimelineLane } from '../application/editor';
 import type { MidiDeviceInfo } from '../ports';
 import type { EditorRuntimeContext } from './context';
+import type { TimelineEditorTarget } from './state';
 import type { FollowResumeRule } from './follow';
 import type { createAutosave } from './autosave';
 import type { createClipboard } from './clipboard';
@@ -39,11 +45,7 @@ export type RuntimeChangeCheckpoint = Readonly<{
   keymap: AppSnapshot['keymap'];
   mouse: AppSnapshot['mouse'];
   contextMenu: AppSnapshot['contextMenu'];
-  timelineEditor: Readonly<{
-    lane: TimelineLane;
-    at: Tick;
-    mode: 'edit' | 'add';
-  }> | null;
+  timelineEditor: TimelineEditorTarget | null;
   gesture: GestureState;
   headScrub: ReturnType<ReturnType<typeof createHead>['headScrubState']>;
   navigationActive: boolean;
@@ -83,11 +85,7 @@ type SnapshotDependencies = Readonly<{
 
 function timelineEditorSnapshot(
   project: EditorState['project'],
-  target: Readonly<{
-    lane: TimelineLane;
-    at: Tick;
-    mode: 'edit' | 'add';
-  }>,
+  target: TimelineEditorTarget,
   defaults: EditorRuntimeContext['initial']['timelineDefaults'],
 ): TimelineEditorSnapshot {
   switch (target.lane) {
@@ -276,15 +274,23 @@ export function createSnapshotBuilder(dependencies: SnapshotDependencies) {
   }
 
   function publishIfChanged(previous: RuntimeChangeCheckpoint): void {
+    const reconciled = reconcileSelections(
+      previous.editor.session,
+      state.editor.session,
+      state.editor.project,
+    );
+    if (reconciled !== state.editor.session)
+      state.editor = Object.freeze({ ...state.editor, session: reconciled });
+
     const timelineEditor = state.timelineEditor;
     if (timelineEditor?.mode === 'edit') {
-      const points =
-        timelineEditor.lane === 'tempo'
-          ? state.editor.project.tempoMap
-          : timelineEditor.lane === 'meter'
-            ? state.editor.project.meterMap
-            : state.editor.project.scaleMap;
-      if (!points.some(({ at }) => at === timelineEditor.at))
+      if (
+        !hasTimelinePoint(
+          state.editor.project,
+          timelineEditor.lane,
+          timelineEditor.at,
+        )
+      )
         state.timelineEditor = null;
     }
     dependencies.autosave.onProjectChanged(

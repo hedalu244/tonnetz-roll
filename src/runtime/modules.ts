@@ -1,4 +1,8 @@
-import { editableSelection, sameOrderedIds } from '../application/editor';
+import {
+  editableSelection,
+  sameOrderedIds,
+  sameTimelinePoints,
+} from '../application/editor';
 import type { EditorSession } from '../application/editor';
 import type { ShortcutCommand } from '../application/config';
 import type {
@@ -54,10 +58,23 @@ export function createEditorRuntimeModules(
           changes.selection ?? state.editor.session.selection,
         )
       : state.editor.session.selection;
+    const timelineSelection =
+      changes.timelineSelection === undefined
+        ? state.editor.session.timelineSelection
+        : Object.freeze(
+            changes.timelineSelection.map((reference) =>
+              Object.freeze({ ...reference }),
+            ),
+          );
     const sessionChanged =
       Object.entries(changes).some(([key, value]) => {
         if (key === 'selection')
           return !sameOrderedIds(state.editor.session.selection, nextSelection);
+        if (key === 'timelineSelection')
+          return !sameTimelinePoints(
+            state.editor.session.timelineSelection,
+            timelineSelection,
+          );
         return state.editor.session[key as keyof EditorSession] !== value;
       }) || !sameOrderedIds(state.editor.session.selection, nextSelection);
     if (!sessionChanged) return;
@@ -73,6 +90,7 @@ export function createEditorRuntimeModules(
         ),
       ),
       selection: nextSelection,
+      timelineSelection,
     });
     state.editor = Object.freeze({ ...state.editor, session });
 
@@ -147,6 +165,7 @@ export function createEditorRuntimeModules(
     makeSnapshot: () => snapshotBuilder.getSnapshot(),
     handleAudition: audition.handleAudition,
     mouse: () => settings.mouse,
+    deleteTimelineSelection: timeMap.deleteSelection,
     cancelGesture(): void {
       if (state.gesture.status === 'active')
         pointerActions.applyGestureInput({ type: 'cancel', reason: 'escape' });

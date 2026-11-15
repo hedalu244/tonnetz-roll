@@ -118,6 +118,7 @@ export function createProjectFile(
       loop: null,
       loopEnabled: false,
       selection: [],
+      timelineSelection: [],
       editTrackId: editTrack.id,
       trackViews,
       viewport: {

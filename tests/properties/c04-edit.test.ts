@@ -41,6 +41,7 @@ function editorSession(): EditorSession {
   return {
     editHead: tick(0),
     selection: [],
+    timelineSelection: [],
     editTrackId: 'track-1' as EditorSession['editTrackId'],
     trackViews: {},
     headAfterInsert: 'drag-start',

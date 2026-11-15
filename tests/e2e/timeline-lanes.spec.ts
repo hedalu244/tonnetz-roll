@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { openAppearanceDialog, toggleViewMenuItem } from './toolbar';
 import {
   openTimelineDialogAt,
@@ -17,7 +18,9 @@ async function lanePoint(
   lane: LaneName,
   fraction: number,
 ) {
-  const axis = await page.getByTestId('time-axis-area').boundingBox();
+  const axis = await page
+    .locator('.time-axis-background[data-row="bars"]')
+    .boundingBox();
   const row = await timelineLaneBounds(page, lane);
   if (axis === null) throw new Error('時間軸レーンの座標を取得できません。');
   return { x: axis.x + axis.width * fraction, y: row.y + row.height / 2 };
@@ -48,6 +51,25 @@ async function addPointAtHead(
 ): Promise<void> {
   const dialog = await openTimelineDialogAtHead(page, lane);
   await dialog.getByRole('button', { name: '追加' }).click();
+}
+
+async function clickRulerLabel(
+  page: Page,
+  label: Locator,
+  modifiers: ('Shift' | 'Control' | 'Alt' | 'Meta')[] = [],
+): Promise<void> {
+  const bounds = await label.boundingBox();
+  if (bounds === null) throw new Error('時間軸の値の座標がありません。');
+  for (const modifier of modifiers) await page.keyboard.down(modifier);
+  try {
+    await page.mouse.click(
+      bounds.x + bounds.width / 2,
+      bounds.y + bounds.height / 2,
+    );
+  } finally {
+    for (const modifier of [...modifiers].reverse())
+      await page.keyboard.up(modifier);
+  }
 }
 
 test('renders tempo, meter and scale marks on aligned separate lanes', async ({
@@ -189,7 +211,7 @@ test('draws a draggable-looking edit head handle on the bar row', async ({
   );
 });
 
-test('shows and seeks to a carried tempo after scrolling past its event', async ({
+test('selects a carried tempo without seeking after scrolling past its event', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 720 });
@@ -199,6 +221,7 @@ test('shows and seeks to a carried tempo after scrolling past its event', async 
   const tempo = tempoDialog.getByRole('spinbutton', { name: 'テンポ' });
   await tempo.fill('90');
   await tempo.press('Enter');
+  await expect(page.locator('.time-axis-mark-line--selected')).toHaveCount(1);
   const scrollbar = page.getByRole('scrollbar', { name: '時間のスクロール' });
   const scrollbarBounds = await scrollbar.boundingBox();
   if (scrollbarBounds === null)
@@ -216,14 +239,76 @@ test('shows and seeks to a carried tempo after scrolling past its event', async 
   );
   await expect(carried).toHaveText('♩=90');
   await expect(carried).toHaveAttribute('data-tick', '0');
-  const carriedBounds = await carried.boundingBox();
-  if (carriedBounds === null)
-    throw new Error('引き継がれたテンポの座標がありません。');
-  await page.mouse.click(
-    carriedBounds.x + carriedBounds.width / 2,
-    carriedBounds.y + carriedBounds.height / 2,
-  );
+  await expect(
+    carried.locator('xpath=..').locator('.time-axis-mark-selection'),
+  ).toHaveCount(1);
+  await clickRulerLabel(page, carried);
   await expect(page.locator('.head-status output')).toHaveText('1.1.0');
+  await expect(
+    carried.locator('xpath=..').locator('.time-axis-mark-selection'),
+  ).toHaveCount(1);
+});
+
+test('selects timeline marks, deletes them together, and restores them with undo', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto('/');
+  const point = await lanePoint(page, 'tempo', 0.24);
+  const tempoDialog = await openTimelineDialogAt(page, 'tempo', point.x);
+  await tempoDialog.getByRole('button', { name: '追加' }).click();
+  const meterDialog = await openTimelineDialogAt(page, 'meter', point.x);
+  await meterDialog.getByRole('button', { name: '追加' }).click();
+
+  const tempoMark = page.locator(
+    '[data-testid="time-axis-mark"][data-kind="tempo"]',
+  );
+  const meterMark = page.locator(
+    '[data-testid="time-axis-mark"][data-kind="meter"]',
+  );
+  await expect(tempoMark).toHaveCount(1);
+  await expect(meterMark).toHaveCount(1);
+  await page.keyboard.press('Escape');
+  await clickRulerLabel(page, tempoMark);
+  await expect(page.locator('.time-axis-mark-line--selected')).toHaveCount(1);
+  await clickRulerLabel(page, meterMark, ['Shift']);
+  await expect(page.locator('.time-axis-mark-line--selected')).toHaveCount(2);
+  await expect(page.locator('.time-axis-mark-selection')).toHaveCount(2);
+  const head = await page.locator('.head-status output').innerText();
+
+  await page.keyboard.press('Delete');
+  await expect(tempoMark).toHaveCount(0);
+  await expect(meterMark).toHaveCount(0);
+  await expect(page.locator('.time-axis-mark-selection')).toHaveCount(0);
+  await expect(page.locator('.head-status output')).toHaveText(head);
+
+  await page.keyboard.press('Control+z');
+  await expect(tempoMark).toHaveCount(1);
+  await expect(meterMark).toHaveCount(1);
+  await expect(page.locator('.time-axis-mark-line--selected')).toHaveCount(0);
+
+  await clickRulerLabel(page, tempoMark);
+  await expect(page.locator('.time-axis-mark-line--selected')).toHaveCount(1);
+  const roll = await page.getByTestId('piano-roll-area').boundingBox();
+  const row = await page.locator('.piano-row[data-midi="60"]').boundingBox();
+  if (roll === null || row === null)
+    throw new Error('ピアノロールの入力位置がありません。');
+  await page.mouse.click(roll.x + roll.width * 0.35, row.y + row.height / 2);
+  const note = page.locator('.piano-note-shape').first();
+  await expect(note).toHaveCount(1);
+  const noteBounds = await note.boundingBox();
+  if (noteBounds === null)
+    throw new Error('入力したノートの座標がありません。');
+  await page.mouse.click(
+    noteBounds.x + noteBounds.width / 2,
+    noteBounds.y + noteBounds.height / 2,
+  );
+  await expect(page.locator('.time-axis-mark-line--selected')).toHaveCount(0);
+  await clickRulerLabel(page, tempoMark);
+  await expect(page.locator('.time-axis-mark-line--selected')).toHaveCount(1);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.time-axis-mark-line--selected')).toHaveCount(0);
+  await expect(page.locator('.time-axis-mark-selection')).toHaveCount(0);
 });
 
 test('adds a tempo point with a lane right-click, Enter, and one undo', async ({
@@ -291,13 +376,13 @@ test('edits a meter mark from its lane and deletes it', async ({ page }) => {
     bounds.x + bounds.width / 2,
   );
   await expect(editDialog).toHaveAttribute('aria-label', /拍子の変化点（/);
-  await expect(page.locator('.time-axis-mark-line--active')).toHaveCount(1);
+  await expect(page.locator('.time-axis-mark-line--selected')).toHaveCount(1);
   await expect(page.locator('.time-axis-pending-line')).toHaveCount(0);
   await editDialog.getByLabel('拍子の分母').selectOption('8');
   await expect(mark).toHaveText('3/8');
   await editDialog.getByRole('button', { name: '削除' }).click();
   await expect(mark).toHaveCount(0);
-  await expect(page.locator('.time-axis-mark-line--active')).toHaveCount(0);
+  await expect(page.locator('.time-axis-mark-line--selected')).toHaveCount(0);
 });
 
 test('has no lane headings when the Tonnetz and keyboard are hidden', async ({
@@ -382,13 +467,13 @@ test('snaps a lane addition, edits and deletes an off-grid mark without moving t
     'aria-label',
     /テンポの変化点（1\.1\./,
   );
-  await expect(page.locator('.time-axis-mark-line--active')).toHaveCount(1);
+  await expect(page.locator('.time-axis-mark-line--selected')).toHaveCount(1);
   await editDialog.getByRole('spinbutton', { name: 'テンポ' }).fill('100');
   await editDialog.getByRole('spinbutton', { name: 'テンポ' }).press('Tab');
   await expect(mark).toHaveText('♩=100');
   await editDialog.getByRole('button', { name: '削除' }).click();
   await expect(mark).toHaveCount(0);
-  await expect(page.locator('.time-axis-mark-line--active')).toHaveCount(0);
+  await expect(page.locator('.time-axis-mark-line--selected')).toHaveCount(0);
   await expect(headStatus).toHaveText('1.1.0');
 });
 
@@ -473,7 +558,57 @@ test('captures change and addition dialogs in both themes', async ({
       path: `test-results/timeline-dialog-${theme}-change.png`,
     });
     await page.keyboard.press('Escape');
-    await expect(page.locator('.time-axis-mark-line--active')).toHaveCount(0);
+    await expect(page.locator('.time-axis-mark-line--selected')).toHaveCount(1);
+  }
+});
+
+test('captures selected and unselected ruler marks in both themes', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  for (const theme of ['light', 'dark'] as const) {
+    await page.goto('/');
+    const appearance = await openAppearanceDialog(page);
+    await appearance.getByLabel('テーマ', { exact: true }).selectOption(theme);
+    await appearance.getByRole('button', { name: '閉じる' }).click();
+
+    const initialDialog = await openLane(page, 'tempo');
+    await initialDialog.getByRole('button', { name: '追加' }).click();
+    const scrollbar = page.getByRole('scrollbar', { name: '時間のスクロール' });
+    const scrollbarBounds = await scrollbar.boundingBox();
+    if (scrollbarBounds === null)
+      throw new Error('時間スクロールバーの座標がありません。');
+    await page.mouse.click(
+      scrollbarBounds.x + scrollbarBounds.width - 2,
+      scrollbarBounds.y + scrollbarBounds.height / 2,
+    );
+    await expect
+      .poll(async () => Number(await scrollbar.getAttribute('aria-valuenow')))
+      .toBeGreaterThan(0);
+
+    for (const fraction of [0.38, 0.72]) {
+      const point = await lanePoint(page, 'tempo', fraction);
+      const dialog = await openTimelineDialogAt(page, 'tempo', point.x);
+      await dialog.getByRole('button', { name: '追加' }).click();
+    }
+
+    const carried = page.locator(
+      '[data-testid="time-axis-carried"][data-kind="tempo"][data-tick="0"]',
+    );
+    await expect(carried).toHaveCount(1);
+    const marks = page.locator(
+      '[data-testid="time-axis-mark"][data-kind="tempo"]',
+    );
+    await expect(marks).toHaveCount(2);
+    await clickRulerLabel(page, carried);
+    await clickRulerLabel(page, marks.first(), ['Shift']);
+    await expect(page.locator('.time-axis-mark-line')).toHaveCount(2);
+    await expect(page.locator('.time-axis-mark-line--selected')).toHaveCount(1);
+    await expect(
+      carried.locator('xpath=..').locator('.time-axis-mark-selection'),
+    ).toHaveCount(1);
+    await expect(page.locator('.time-axis-mark-selection')).toHaveCount(2);
+    await page.screenshot({ path: `test-results/ruler-${theme}.png` });
   }
 });
 
@@ -519,7 +654,8 @@ test('add modal stays open on the backdrop, while edit dialog closes on an outsi
     page.locator('[data-testid="time-axis-mark"][data-kind="tempo"]'),
   ).toHaveCount(0);
 
-  const pointDialog = await openTimelineDialogAt(page, 'tempo', laneMarkX.x);
+  const addPoint = await lanePoint(page, 'tempo', 0.35);
+  const pointDialog = await openTimelineDialogAt(page, 'tempo', addPoint.x);
   await pointDialog.getByRole('button', { name: '追加' }).click();
   const mark = page.locator(
     '[data-testid="time-axis-mark"][data-kind="tempo"]',

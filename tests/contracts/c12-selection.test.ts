@@ -5,6 +5,7 @@ import type {
   EditorController,
   GestureModifiers,
 } from '../../src/application/interaction';
+import type { TimelinePointRef } from '../../src/application/editor';
 import type { AppConfig, PointerBinding } from '../../src/application/config';
 import { makeAudioSeconds, ok } from '../../src/core/model';
 import type {
@@ -99,11 +100,18 @@ function createRuntime(
   options: {
     config?: AppConfig;
     selection?: readonly NoteId[];
+    timelineSelection?: readonly TimelinePointRef[];
     editHead?: Tick;
     velocityLaneVisible?: boolean;
   } = {},
 ): EditorController {
-  const project = createProjectWithNotes();
+  const baseProject = createProjectWithNotes();
+  const project = options.timelineSelection?.length
+    ? deepFreeze({
+        ...baseProject,
+        tempoMap: [{ at: 0 as Tick, microsecondsPerQuarter: 500_000 }],
+      })
+    : baseProject;
   const baseSession = createDefaultSession(project);
   const initial: EditorInitialState = deepFreeze({
     project,
@@ -114,6 +122,7 @@ function createRuntime(
       ...baseSession,
       editHead: options.editHead ?? (900 as Tick),
       selection: options.selection ?? [],
+      timelineSelection: options.timelineSelection ?? [],
       velocityLaneVisible: options.velocityLaneVisible ?? false,
       velocityLaneMinimized:
         options.velocityLaneVisible === true
@@ -462,6 +471,7 @@ describe('C12 selection runtime', () => {
   test('velocity background click clears selection while a curve drag preserves it', () => {
     const editor = createRuntime({
       selection: ['selection-first'] as NoteId[],
+      timelineSelection: [{ lane: 'tempo', at: 0 as Tick }],
       velocityLaneVisible: true,
     });
     const clearSelectionBinding: PointerBinding = {
@@ -493,6 +503,7 @@ describe('C12 selection runtime', () => {
       modifiers: NO_MODIFIERS,
     });
     expect(editor.getSnapshot().editor.session.selection).toEqual([]);
+    expect(editor.getSnapshot().editor.session.timelineSelection).toEqual([]);
 
     dispatchEditorIntent(editor, { type: 'shortcut', command: 'select-all' });
     expect(editor.getSnapshot().editor.session.selection).toEqual([
