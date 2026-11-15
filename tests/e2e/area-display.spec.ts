@@ -97,7 +97,7 @@ test('keyboard minimizes to a 24-pixel strip and restores from the strip body', 
   await expect(keyboardHeader).toHaveText('');
 });
 
-test('track list minimizes to a clean 24-pixel restore button', async ({
+test('track list minimizes to a 24-pixel strip with a restore button and track colors', async ({
   page,
 }) => {
   await page.goto('/');
@@ -108,6 +108,10 @@ test('track list minimizes to a clean 24-pixel restore button', async ({
   });
   await expect(restoreButton).toBeVisible();
   expect((await bounds(restoreButton)).width).toBe(24);
+  expect((await bounds(restoreButton)).height).toBe(24);
+  expect((await bounds(page.locator('.track-panel'))).width).toBe(24);
+  await expect(page.locator('.track-panel-chip')).toHaveCount(1);
+  await expect(page.locator('.track-panel')).toHaveText('');
   await expect(page.locator('.track-row-color')).toHaveCount(0);
   await expect(page.getByText('全', { exact: true })).toHaveCount(0);
 
@@ -246,17 +250,19 @@ for (const theme of ['dark', 'light'] as const) {
       page.getByTestId('area-strip-keyboard'),
       page.getByTestId('area-strip-velocity'),
     ];
-    const trackLabelBounds = await bounds(trackRestoreButton.locator('span'));
-    const trackIconBounds = await bounds(trackRestoreButton.locator('svg'));
-    const trackIconNameGap =
-      trackLabelBounds.y - (trackIconBounds.y + trackIconBounds.height);
-    for (const columnStrip of areaStrips.slice(1, 3)) {
-      const stripBounds = await bounds(columnStrip);
-      const labelBounds = await bounds(columnStrip.locator('span'));
-      expect(
-        Math.abs(labelBounds.y - stripBounds.y - trackIconNameGap),
-      ).toBeLessThanOrEqual(1);
-    }
+    const tonnetzStrip = page.getByTestId('area-strip-tonnetz');
+    const keyboardStrip = page.getByTestId('area-strip-keyboard');
+    const tonnetzBounds = await bounds(tonnetzStrip);
+    const keyboardBounds = await bounds(keyboardStrip);
+    const tonnetzLabelBounds = await bounds(tonnetzStrip.locator('span'));
+    const keyboardLabelBounds = await bounds(keyboardStrip.locator('span'));
+    expect(
+      Math.abs(
+        tonnetzLabelBounds.y -
+          tonnetzBounds.y -
+          (keyboardLabelBounds.y - keyboardBounds.y),
+      ),
+    ).toBeLessThanOrEqual(1);
     for (const strip of areaStrips) {
       await expect(strip).toBeVisible();
       const baseColor = await strip.evaluate(

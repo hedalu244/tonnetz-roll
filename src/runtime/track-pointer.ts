@@ -34,6 +34,7 @@ type TrackPress = Readonly<{
   lastPoint: Point;
   modifiers: PointerModifiers;
   mouse: MousePreferences;
+  minimized: boolean;
   click: ResolvedPointerBinding | null;
   drag: ResolvedPointerBinding | null;
   dragged: boolean;
@@ -47,6 +48,7 @@ type TrackPointerDependencies = Readonly<{
   context: EditorRuntimeContext;
   tracks: ReturnType<typeof createTracks>;
   mouse(): MousePreferences;
+  trackPanelMinimized(): boolean;
   runShortcut(command: ShortcutCommand): void;
 }>;
 
@@ -99,18 +101,26 @@ export function createTrackPointer(
   }
 
   function resolve(
-    mouse: MousePreferences,
-    trackContext: TrackPress['context'],
-    kind: 'click' | 'drag',
-    button: PointerButton,
-    modifiers: PointerModifiers,
+    source: Pick<
+      TrackPress,
+      'mouse' | 'context' | 'button' | 'modifiers' | 'minimized'
+    >,
+    kind: 'click' | 'double-click' | 'drag',
   ): ResolvedPointerBinding | null {
-    const result = resolvePointerBinding(mouse, {
-      context: trackContext,
-      trigger: { kind, button },
-      modifiers,
+    const result = resolvePointerBinding(source.mouse, {
+      context: source.context,
+      trigger: { kind, button: source.button },
+      modifiers: source.modifiers,
     });
-    return result.ok ? result.value : null;
+    if (!result.ok || result.value === null) return null;
+    const binding = result.value;
+    if (
+      source.minimized &&
+      (binding.action.kind === 'reorder-track' ||
+        binding.action.kind === 'rename-track')
+    )
+      return null;
+    return binding;
   }
 
   function executeClickAction(
@@ -235,36 +245,28 @@ export function createTrackPointer(
     if (dependencies.context.isGestureActive()) return;
 
     const mouse = dependencies.mouse();
-    press = Object.freeze({
-      status: 'active',
-      trackId: intent.trackId,
+    const source = Object.freeze({
+      mouse,
       context: intent.context,
-      pointerId: intent.pointerId,
       button: intent.button,
-      buttons: intent.buttons,
-      point: Object.freeze({ ...intent.point }),
-      lastPoint: Object.freeze({ ...intent.point }),
       modifiers: Object.freeze({
         ...intent.modifiers,
         ...(intent.modifiers.keys === undefined
           ? {}
           : { keys: Object.freeze([...intent.modifiers.keys]) }),
       }),
-      mouse,
-      click: resolve(
-        mouse,
-        intent.context,
-        'click',
-        intent.button,
-        intent.modifiers,
-      ),
-      drag: resolve(
-        mouse,
-        intent.context,
-        'drag',
-        intent.button,
-        intent.modifiers,
-      ),
+      minimized: dependencies.trackPanelMinimized(),
+    });
+    press = Object.freeze({
+      status: 'active',
+      trackId: intent.trackId,
+      pointerId: intent.pointerId,
+      buttons: intent.buttons,
+      point: Object.freeze({ ...intent.point }),
+      lastPoint: Object.freeze({ ...intent.point }),
+      ...source,
+      click: resolve(source, 'click'),
+      drag: resolve(source, 'drag'),
       dragged: false,
       toIndex: 0,
     });
@@ -389,12 +391,7 @@ export function createTrackPointer(
     previousClick = pair.previous;
     const first = pair.doubleClick;
     if (first === null) return;
-    const result = resolvePointerBinding(first.mouse, {
-      context: first.context,
-      trigger: { kind: 'double-click', button: first.button },
-      modifiers: first.modifiers,
-    });
-    if (result.ok) executeClickAction(result.value, first);
+    executeClickAction(resolve(first, 'double-click'), first);
   }
 
   function handleIntent(intent: EditorIntent): boolean {

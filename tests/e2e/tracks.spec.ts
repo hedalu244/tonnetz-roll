@@ -1,7 +1,10 @@
 import { expect, test } from '@playwright/test';
 import { openAppearanceDialog, openTrackPanelMenu } from './toolbar';
 import { createDefaultAppConfig } from '../../src/composition/defaults';
-import type { PointerBinding } from '../../src/application/config';
+import {
+  isButtonPointerInput,
+  type PointerBinding,
+} from '../../src/application/config';
 import { openFile } from './files';
 import { smfBytes, smfEvent, smfTrack } from '../fixtures/smf';
 
@@ -1206,4 +1209,225 @@ test('manages tracks during playback while percussion controls stay disabled', a
     page.getByRole('button', { name: '再生', exact: true }),
   ).toBeVisible();
   await expect(melodyMute).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('minimized track list shows track colors aligned with the rows and switches the edit target', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await openFile(page, 'tracks.mid', tracksMidi());
+
+  const rowLayout = await page.locator('.track-row').evaluateAll((rows) =>
+    rows.map((row) => {
+      const rect = row.getBoundingClientRect();
+      const colorHandle = row.querySelector('.track-row-color');
+      if (colorHandle === null) throw new Error('色の取っ手がありません。');
+      return {
+        id: row.getAttribute('data-track-id'),
+        y: rect.y,
+        height: rect.height,
+        color: getComputedStyle(colorHandle).backgroundColor,
+      };
+    }),
+  );
+  await page.getByRole('button', { name: 'トラック一覧を最小化' }).click();
+
+  const chips = page.locator('.track-panel-chip');
+  await expect(chips).toHaveCount(3);
+  const chipLayout = await chips.evaluateAll((elements) =>
+    elements.map((element) => {
+      const rect = element.getBoundingClientRect();
+      return {
+        id: element.getAttribute('data-track-id'),
+        y: rect.y,
+        height: rect.height,
+        color: getComputedStyle(element, '::before').backgroundColor,
+      };
+    }),
+  );
+  expect(chipLayout.map(({ id }) => id)).toEqual(rowLayout.map(({ id }) => id));
+  for (const [index, chip] of chipLayout.entries()) {
+    const row = rowLayout[index];
+    if (row === undefined) throw new Error('対応するトラック行がありません。');
+    expect(Math.abs(chip.y - row.y)).toBeLessThanOrEqual(0.5);
+    expect(Math.abs(chip.height - row.height)).toBeLessThanOrEqual(0.5);
+    expect(chip.color).toBe(row.color);
+  }
+
+  const melodyChip = page.getByRole('button', {
+    name: 'Melody を編集対象にする',
+  });
+  const harmonyChip = page.getByRole('button', {
+    name: 'Harmony を編集対象にする',
+  });
+  const drumsChip = page.getByRole('button', {
+    name: 'Drums を編集対象にする',
+  });
+  await expect(melodyChip).toHaveAttribute('aria-pressed', 'true');
+  await expect(harmonyChip).toHaveAttribute('aria-pressed', 'false');
+  await expect(drumsChip).toHaveAttribute('aria-pressed', 'false');
+  await expect(drumsChip).toBeDisabled();
+  await expect(harmonyChip).toHaveAttribute('title', 'Harmony');
+  await expect(drumsChip).toHaveAttribute(
+    'title',
+    'Drums (打楽器: 分析対象外)',
+  );
+  await expect(page.locator('.track-panel')).toHaveText('');
+
+  await harmonyChip.click();
+  await expect(harmonyChip).toHaveAttribute('aria-pressed', 'true');
+  await expect(melodyChip).toHaveAttribute('aria-pressed', 'false');
+  const chipOrderBeforeDrag = await chips.evaluateAll((elements) =>
+    elements.map((element) => element.getAttribute('data-track-id')),
+  );
+  await harmonyChip.dragTo(drumsChip, { steps: 6 });
+  await expect
+    .poll(() =>
+      chips.evaluateAll((elements) =>
+        elements.map((element) => element.getAttribute('data-track-id')),
+      ),
+    )
+    .toEqual(chipOrderBeforeDrag);
+
+  await melodyChip.dblclick({ steps: 2 });
+  await page.getByRole('button', { name: 'トラック一覧を元に戻す' }).click();
+  await expect(page.locator('.track-row-name-input')).toHaveCount(0);
+  await expect
+    .poll(() =>
+      page
+        .locator('.track-row')
+        .evaluateAll((rows) =>
+          rows.map((row) => row.getAttribute('data-track-id')),
+        ),
+    )
+    .toEqual(rowLayout.map(({ id }) => id));
+  await expect(
+    page.locator('.track-row[data-edit-target="true"] .track-row-name'),
+  ).toHaveText('Melody');
+
+  await page.getByRole('button', { name: 'トラック一覧を最小化' }).click();
+  let harmonyFocused = false;
+  for (let tab = 0; tab < 80; tab += 1) {
+    harmonyFocused = await harmonyChip.evaluate(
+      (element) => element === document.activeElement,
+    );
+    if (harmonyFocused) break;
+    await page.keyboard.press('Tab');
+  }
+  expect(harmonyFocused).toBe(true);
+  await expect(harmonyChip).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(harmonyChip).toHaveAttribute('aria-pressed', 'true');
+  await expect(melodyChip).toHaveAttribute('aria-pressed', 'false');
+  await page.screenshot({
+    path: 'test-results/track-strip-chips.png',
+    fullPage: true,
+  });
+
+  const restoreButton = page.getByRole('button', {
+    name: 'トラック一覧を元に戻す',
+  });
+  let restoreFocused = false;
+  for (let tab = 0; tab < 80; tab += 1) {
+    restoreFocused = await restoreButton.evaluate(
+      (element) => element === document.activeElement,
+    );
+    if (restoreFocused) break;
+    await page.keyboard.press('Shift+Tab');
+  }
+  expect(restoreFocused).toBe(true);
+  await expect(restoreButton).toBeFocused();
+  await page.screenshot({
+    path: 'test-results/track-strip-restore-focus.png',
+    fullPage: true,
+  });
+});
+
+test('minimized track list keeps the vertical position of a scrolled list', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 600 });
+  await page.goto('/');
+  const addTrack = page.getByRole('button', { name: 'トラックを追加' });
+  for (let track = 0; track < 12; track += 1) await addTrack.click();
+
+  const rows = page.locator('.track-panel-rows');
+  await rows.hover();
+  await page.mouse.wheel(0, 280);
+  await expect
+    .poll(() => rows.evaluate((element) => element.scrollTop))
+    .toBeGreaterThan(0);
+
+  const track8Row = page.locator('.track-row').filter({
+    has: page.getByRole('button', { name: 'Track 8', exact: true }),
+  });
+  const track8Name = track8Row.getByRole('button', {
+    name: 'Track 8',
+    exact: true,
+  });
+  await expect(track8Name).toBeVisible();
+  await track8Name.click();
+  const track8Id = await track8Row.getAttribute('data-track-id');
+  const rowBounds = await track8Row.boundingBox();
+  if (track8Id === null || rowBounds === null)
+    throw new Error('Track 8 の位置を取得できません。');
+  const track8Chip = page.locator(
+    `.track-panel-chip[data-track-id="${track8Id}"]`,
+  );
+
+  await page.getByRole('button', { name: 'トラック一覧を最小化' }).click();
+  const chipBounds = await track8Chip.boundingBox();
+  if (chipBounds === null) throw new Error('Track 8 の色見本がありません。');
+  expect(Math.abs(chipBounds.y - rowBounds.y)).toBeLessThanOrEqual(0.5);
+  await expect(track8Chip).toHaveAttribute('aria-pressed', 'true');
+  await page.screenshot({
+    path: 'test-results/track-strip-scrolled.png',
+    fullPage: true,
+  });
+
+  await page.getByRole('button', { name: 'トラック一覧を元に戻す' }).click();
+  const restoredRowBounds = await track8Row.boundingBox();
+  if (restoredRowBounds === null)
+    throw new Error('復元後の Track 8 の位置がありません。');
+  expect(Math.abs(restoredRowBounds.y - rowBounds.y)).toBeLessThanOrEqual(0.5);
+});
+
+test('minimized track colors follow the track-row bindings', async ({
+  page,
+}) => {
+  const defaults = createDefaultAppConfig();
+  const bindings = mapPointerContext(
+    defaults.mouse.bindings,
+    'track-row',
+    (binding) =>
+      isButtonPointerInput(binding) &&
+      binding.trigger.kind === 'click' &&
+      binding.action.kind === 'select-track'
+        ? { ...binding, trigger: { kind: 'click', button: 'middle' } }
+        : binding,
+  );
+  await installSavedSettings(page, {
+    preferences: defaults.preferences,
+    mouse: { ...defaults.mouse, bindings },
+  });
+  await page.goto('/');
+  await expectSavedSettingsAccepted(page);
+  await page.getByRole('button', { name: 'トラックを追加' }).click();
+  await page
+    .getByRole('button', { name: 'Track 1', exact: true })
+    .click({ button: 'middle' });
+  await page.getByRole('button', { name: 'トラック一覧を最小化' }).click();
+
+  const firstChip = page.getByRole('button', {
+    name: 'Track 1 を編集対象にする',
+  });
+  const secondChip = page.getByRole('button', {
+    name: 'Track 2 を編集対象にする',
+  });
+  await secondChip.click();
+  await expect(firstChip).toHaveAttribute('aria-pressed', 'true');
+  await expect(secondChip).toHaveAttribute('aria-pressed', 'false');
+  await secondChip.click({ button: 'middle' });
+  await expect(firstChip).toHaveAttribute('aria-pressed', 'false');
+  await expect(secondChip).toHaveAttribute('aria-pressed', 'true');
 });

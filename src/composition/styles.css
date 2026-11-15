@@ -2229,6 +2229,8 @@ dialog h2 {
 }
 
 .track-panel {
+  --track-row-height: 64px;
+
   position: relative;
   display: flex;
   min-height: 0;
@@ -2243,33 +2245,17 @@ dialog h2 {
   flex: none;
 }
 
-.track-panel-minimized-button {
-  display: flex;
+.track-panel .track-panel-restore {
+  display: grid;
   width: 100%;
-  height: 100%;
   min-width: 0;
-  min-height: 0;
-  flex-direction: column;
-  align-items: center;
-  justify-content: flex-start;
-  gap: 2px;
-  padding: 2px 0;
-  color: var(--color-text);
-  background: var(--color-surface);
+  flex: none;
+  place-items: center;
+  padding: 0;
+  background: transparent;
   border: 0;
-  border-right: 1px solid var(--color-grid-line);
+  border-bottom: 1px solid var(--color-grid-line);
   border-radius: 0;
-}
-
-.track-panel-minimized-button span {
-  writing-mode: vertical-rl;
-  color: var(--color-muted-text);
-  font-size: 12px;
-  line-height: 1;
-}
-
-.track-panel-minimized-button:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--color-surface) 88%, white);
 }
 
 .track-panel-header {
@@ -2327,14 +2313,6 @@ dialog h2 {
   font-size: 11px;
 }
 
-.track-panel .track-panel-minimized-button {
-  width: 100%;
-  min-width: 0;
-  height: 100%;
-  min-height: 0;
-  padding: 2px 0;
-}
-
 .track-panel-rows {
   min-height: 0;
   flex: 1;
@@ -2342,10 +2320,14 @@ dialog h2 {
   overscroll-behavior: contain;
 }
 
+.track-panel--minimized .track-panel-rows {
+  scrollbar-width: none;
+}
+
 .track-row {
   position: relative;
   display: grid;
-  min-height: 64px;
+  height: var(--track-row-height);
   grid-template-columns: 7px minmax(0, 1fr) auto;
   align-items: center;
   gap: 4px;
@@ -2353,8 +2335,40 @@ dialog h2 {
   border-bottom: 1px solid var(--color-grid-line);
 }
 
-.track-row--edit-target {
+.track-row--edit-target,
+.track-panel .track-panel-chip[aria-pressed='true'] {
   background: color-mix(in oklab, var(--color-text) 10%, var(--color-surface));
+}
+
+.track-panel .track-panel-chip {
+  display: flex;
+  width: 100%;
+  height: var(--track-row-height);
+  min-width: 0;
+  min-height: 0;
+  justify-content: center;
+  padding: 4px 0;
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--color-grid-line);
+  border-radius: 0;
+}
+
+.track-panel-chip::before {
+  width: 12px;
+  background: var(--note-color);
+  border-radius: 2px;
+  content: '';
+}
+
+.track-panel-chip[aria-pressed='true']::before {
+  outline: 2px solid var(--color-text);
+  outline-offset: 1px;
+}
+
+.track-panel .track-panel-chip:focus-visible:not(:disabled),
+.track-panel .track-panel-restore:focus-visible:not(:disabled) {
+  outline-offset: -2px;
 }
 
 .track-row-color {
@@ -2598,7 +2612,9 @@ dialog h2 {
   font-size: 12px;
 }
 
-.editor-area-strip:hover:not(:disabled) {
+.editor-area-strip:hover:not(:disabled),
+.track-panel .track-panel-restore:hover,
+.track-panel .track-panel-chip:hover:not(:disabled) {
   background: color-mix(in srgb, var(--color-surface) 88%, white);
 }
 

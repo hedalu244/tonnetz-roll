@@ -9,7 +9,10 @@ import type {
   PointerButton,
   PointerModifiers,
 } from '../../src/application/config';
-import { applyConfigPatch } from '../../src/application/config';
+import {
+  applyConfigPatch,
+  isButtonPointerInput,
+} from '../../src/application/config';
 import type { Project, TrackId } from '../../src/core/model';
 import { makeAudioSeconds, ok } from '../../src/core/model';
 import type { AudioPort, TimerPort } from '../../src/ports';
@@ -638,6 +641,132 @@ describe('C12 track pointer', () => {
     expect(previous.renamingTrackId).toBeNull();
     expect(previous.editor.session.editTrackId).toBe(track1);
     expect(Object.isFrozen(previous)).toBe(true);
+    editor.dispose();
+  });
+
+  test('minimized track rows skip reorder and rename bindings', () => {
+    const editor = createRuntime();
+    const [track1, track2, track3] = order(editor);
+    if (track1 === undefined || track2 === undefined || track3 === undefined)
+      throw new Error('test tracks are missing');
+    const history = editor.getSnapshot().editor.history;
+    const threshold = createDefaultInteractionConfig().dragThresholdPx;
+
+    send(editor, {
+      type: 'update-layout',
+      patch: { trackPanelMinimized: true },
+    });
+    trackDown(editor, track2);
+    trackMove(editor, POINTER_ID, { x: threshold + 1, y: POINT.y }, 2);
+    expect(editor.getSnapshot().trackDrag).toBeNull();
+    trackUp(editor, POINTER_ID, { x: threshold + 1, y: POINT.y }, 2);
+    expect(order(editor)).toEqual([track1, track2, track3]);
+    expect(editor.getSnapshot().editor.history).toBe(history);
+
+    trackDown(editor, track3);
+    trackUp(editor);
+    clickCount(editor, track3, 'track-row', 1);
+    trackDown(editor, track3);
+    trackUp(editor);
+    clickCount(editor, track3, 'track-row', 2);
+    expect(editor.getSnapshot().renamingTrackId).toBeNull();
+    expect(editor.getSnapshot().editor.session.editTrackId).toBe(track3);
+
+    send(editor, {
+      type: 'update-layout',
+      patch: { trackPanelMinimized: false },
+    });
+    trackDown(editor, track2);
+    trackMove(editor, POINTER_ID, { x: threshold + 1, y: POINT.y }, 2);
+    expect(editor.getSnapshot().trackDrag).toEqual({
+      trackId: track2,
+      toIndex: 2,
+    });
+    trackUp(editor, POINTER_ID, { x: threshold + 1, y: POINT.y }, 2);
+    expect(order(editor)).toEqual([track1, track3, track2]);
+    send(editor, { type: 'shortcut', command: 'undo' });
+    expect(order(editor)).toEqual([track1, track2, track3]);
+
+    trackDown(editor, track3);
+    trackUp(editor);
+    clickCount(editor, track3, 'track-row', 1);
+    trackDown(editor, track3);
+    trackUp(editor);
+    clickCount(editor, track3, 'track-row', 2);
+    expect(editor.getSnapshot().renamingTrackId).toBe(track3);
+    editor.dispose();
+  });
+
+  test('track pointer uses minimized state from pointer down', () => {
+    const editor = createRuntime();
+    const [track1, track2, track3] = order(editor);
+    if (track1 === undefined || track2 === undefined || track3 === undefined)
+      throw new Error('test tracks are missing');
+    const threshold = createDefaultInteractionConfig().dragThresholdPx;
+
+    trackDown(editor, track2);
+    send(editor, {
+      type: 'update-layout',
+      patch: { trackPanelMinimized: true },
+    });
+    trackMove(editor, POINTER_ID, { x: threshold + 1, y: POINT.y }, 2);
+    trackUp(editor, POINTER_ID, { x: threshold + 1, y: POINT.y }, 2);
+    expect(order(editor)).toEqual([track1, track3, track2]);
+
+    send(editor, {
+      type: 'update-layout',
+      patch: { trackPanelMinimized: true },
+    });
+    trackDown(editor, track2);
+    send(editor, {
+      type: 'update-layout',
+      patch: { trackPanelMinimized: false },
+    });
+    trackMove(editor, POINTER_ID, { x: threshold + 1, y: POINT.y }, 0);
+    expect(editor.getSnapshot().trackDrag).toBeNull();
+    trackUp(editor, POINTER_ID, { x: threshold + 1, y: POINT.y }, 0);
+    expect(order(editor)).toEqual([track1, track3, track2]);
+    editor.dispose();
+  });
+
+  test('minimized track rows keep other configured click actions', () => {
+    const defaults = createDefaultAppConfig().mouse.bindings;
+    const soloBindings = mapPointerContext(defaults, 'track-row', (binding) => {
+      if (!isButtonPointerInput(binding)) return binding;
+      if (binding.trigger.kind === 'double-click') return null;
+      return binding.trigger.kind === 'click' &&
+        binding.action.kind === 'select-track'
+        ? { ...binding, action: { kind: 'toggle-track-solo' } }
+        : binding;
+    });
+    const editor = createRuntime();
+    const [track1, track2] = order(editor);
+    if (track1 === undefined || track2 === undefined)
+      throw new Error('test tracks are missing');
+    updateMouseBindings(editor, soloBindings);
+    send(editor, {
+      type: 'update-layout',
+      patch: { trackPanelMinimized: true },
+    });
+    clickTrack(editor, track2);
+    expect(
+      editor.getSnapshot().trackRows.find(({ id }) => id === track2)?.soloed,
+    ).toBe(true);
+    expect(editor.getSnapshot().editor.session.editTrackId).toBe(track1);
+
+    const renameBindings = mapPointerContext(
+      soloBindings,
+      'track-row',
+      (binding) =>
+        isButtonPointerInput(binding) &&
+        binding.trigger.kind === 'click' &&
+        binding.action.kind === 'toggle-track-solo'
+          ? { ...binding, action: { kind: 'rename-track' } }
+          : binding,
+    );
+    updateMouseBindings(editor, renameBindings);
+    clickTrack(editor, track2);
+    expect(editor.getSnapshot().renamingTrackId).toBeNull();
     editor.dispose();
   });
 });

@@ -32,6 +32,10 @@ type PointerHandlers = Pick<
 > &
   typeof MOUSE_BINDING_SURFACE;
 
+export function trackRowName(row: TrackRowDto): string {
+  return row.percussion ? `${row.name} (打楽器: 分析対象外)` : row.name;
+}
+
 export function TrackRow({
   row,
   dropBefore,
@@ -53,9 +57,7 @@ export function TrackRow({
   const [editingName, setEditingName] = useState<string | null>(null);
   const editingActive = useRef(false);
   const color = colorDraft?.color ?? row.resolvedColor;
-  const rowName = row.percussion
-    ? `${row.name} (打楽器: 分析対象外)`
-    : row.name;
+  const rowName = trackRowName(row);
 
   useLayoutEffect(() => {
     setColorDraft((draft) => {

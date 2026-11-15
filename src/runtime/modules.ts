@@ -193,6 +193,7 @@ export function createEditorRuntimeModules(
     context,
     tracks,
     mouse: () => settings.mouse,
+    trackPanelMinimized: () => settings.layoutPreferences.trackPanelMinimized,
     runShortcut,
   });
   const stepInputActions = createStepInput(context, {

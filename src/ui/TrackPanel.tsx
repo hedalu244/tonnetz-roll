@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import type {
   ButtonHTMLAttributes,
+  CSSProperties,
   MouseEvent as ReactMouseEvent,
   PointerEvent as ReactPointerEvent,
   ReactNode,
@@ -18,9 +19,10 @@ import { pointerButtonFromDom } from './pointerButtons';
 import { MOUSE_BINDING_SURFACE } from './mouseBindingSurface';
 import { Icon } from './Icon';
 import { Menu, MenuCheckItem, MenuItem } from './Menu';
-import { TrackRow } from './TrackRow';
+import { TrackRow, trackRowName } from './TrackRow';
 import { useElementSize } from './useElementSize';
 import { AREA_LABELS } from './areaLabels';
+import { oklchCss } from './theme';
 
 export type TrackPanelProps = Readonly<{
   rows: readonly TrackRowDto[];
@@ -270,10 +272,11 @@ export function TrackPanel({
     >
       {minimized ? (
         <button
-          className="track-panel-minimized-button"
+          className="track-panel-restore"
           type="button"
           aria-label={`${AREA_LABELS.trackPanel}を元に戻す`}
           title={`${AREA_LABELS.trackPanel}を元に戻す`}
+          style={{ height: headerHeightPx, minHeight: headerHeightPx }}
           onClick={() =>
             onIntent({
               type: 'update-layout',
@@ -282,7 +285,6 @@ export function TrackPanel({
           }
         >
           <Icon name="chevron-right" />
-          <span>{AREA_LABELS.trackPanel}</span>
         </button>
       ) : (
         <>
@@ -339,12 +341,29 @@ export function TrackPanel({
               </div>
             </div>
           </header>
-          <div
-            className="track-panel-rows"
-            aria-label="トラック"
-            ref={rowsElement}
-          >
-            {rows.map((row, index) => (
+        </>
+      )}
+      <div className="track-panel-rows" aria-label="トラック" ref={rowsElement}>
+        {minimized
+          ? rows.map((row) => (
+              <button
+                key={row.id}
+                className="track-panel-chip"
+                type="button"
+                data-track-id={row.id}
+                aria-label={`${row.name} を編集対象にする`}
+                aria-pressed={row.editTarget}
+                title={trackRowName(row)}
+                disabled={row.percussion}
+                style={
+                  {
+                    '--note-color': oklchCss(row.resolvedColor),
+                  } as CSSProperties
+                }
+                {...pointerHandlers(row, 'track-row')}
+              />
+            ))
+          : rows.map((row, index) => (
               <TrackRow
                 key={row.id}
                 row={row}
@@ -356,9 +375,7 @@ export function TrackPanel({
                 onIntent={onIntent}
               />
             ))}
-          </div>
-        </>
-      )}
+      </div>
     </aside>
   );
 }
