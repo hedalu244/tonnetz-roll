@@ -633,6 +633,45 @@ describe('C06 scene builder', () => {
     );
   });
 
+  test('shares decorated items while a stopped display head stays in one active set', () => {
+    const builder = createSceneBuilder();
+    const first = builder(
+      frozenInput({ ...base, displayHead: 10, playHead: null }),
+    );
+    const movedHead = builder(
+      frozenInput({ ...base, displayHead: 20, playHead: null }),
+    );
+
+    expect(movedHead.roll.notes).toBe(first.roll.notes);
+    expect(movedHead.tonnetz.nodes).toBe(first.tonnetz.nodes);
+  });
+
+  test('changes only the note that becomes active while stopped', () => {
+    const builder = createSceneBuilder();
+    const noActiveNote = builder(
+      frozenInput({ ...base, displayHead: 450, playHead: null }),
+    );
+    const oneActiveNote = builder(
+      frozenInput({ ...base, displayHead: 520, playHead: null }),
+    );
+    const beforeById = new Map(
+      noActiveNote.roll.notes.map((note) => [note.id, note]),
+    );
+    const afterById = new Map(
+      oneActiveNote.roll.notes.map((note) => [note.id, note]),
+    );
+    const activeNoteId = project.notes[3]!.id;
+
+    for (const note of noActiveNote.roll.notes) {
+      const next = afterById.get(note.id);
+      expect(next).toBeDefined();
+      if (note.id === activeNoteId) expect(next).not.toBe(note);
+      else expect(next).toBe(note);
+    }
+    expect(afterById.get(activeNoteId)?.active).toBe(true);
+    expect(beforeById.get(activeNoteId)?.active).toBe(false);
+  });
+
   test('reuses the ruler while the edit head moves with a fixed dialog target', () => {
     const builder = createSceneBuilder();
     const target = Object.freeze({ lane: 'tempo' as const, at: 480 as Tick });
@@ -902,6 +941,7 @@ describe('C06 scene builder', () => {
         },
       }),
     );
+    expect(velocityResize.ruler.bars).toBe(velocityFirst.ruler.bars);
     const nodesAfter = new Map(
       velocityResize.tonnetz.nodes.map((node) => [
         `${node.coord.u},${node.coord.v}`,

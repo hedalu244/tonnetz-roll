@@ -300,7 +300,7 @@ export function timelineValueAt(
 }
 
 export function scaleAtOrDefault(
-  project: Project,
+  project: Pick<Project, 'scaleMap'>,
   tick: number,
   defaults: TimelineDefaults,
 ): ScaleDefinition {

@@ -182,7 +182,7 @@ export function isValidGridSpec(grid: unknown): grid is GridSpec {
 }
 
 export function gridMap(
-  project: Project,
+  project: Pick<Project, 'ppq' | 'meterMap'>,
   grid: GridSpec,
   defaults: TimelineDefaults,
 ): GridMap {

@@ -88,8 +88,8 @@ export function effectiveTempoMap(
 }
 
 export function effectiveMeterMap(
-  project: Project,
-  defaults: TimelineDefaults,
+  project: Pick<Project, 'meterMap'>,
+  defaults: Pick<TimelineDefaults, 'meter'>,
 ): readonly MeterPoint[] {
   return effectiveMap(
     project.meterMap,

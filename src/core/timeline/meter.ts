@@ -1,6 +1,5 @@
 import type { MeterPoint, Project, Tick } from '../model';
-import { nonNegative } from './change-points';
-import { effectiveMeterMap } from './change-points';
+import { effectiveMeterMap, nonNegative } from './change-points';
 import type { BarBeat, TimeGridLine, TimelineDefaults } from './types';
 
 type MeterSegment = Readonly<{
@@ -30,8 +29,8 @@ export function longestBarTicks(
 }
 
 function meterSegments(
-  project: Project,
-  defaults: TimelineDefaults,
+  project: Pick<Project, 'ppq' | 'meterMap'>,
+  defaults: Pick<TimelineDefaults, 'meter'>,
 ): readonly MeterSegment[] {
   let firstBar = 1;
   const meterMap = effectiveMeterMap(project, defaults);
@@ -72,10 +71,10 @@ function meterSegmentAt(
 }
 
 function barLine(
-  project: Project,
+  project: Pick<Project, 'ppq' | 'meterMap'>,
   tick: Tick,
   inclusive: boolean,
-  defaults: TimelineDefaults,
+  defaults: Pick<TimelineDefaults, 'meter'>,
 ): Tick {
   const target = nonNegative(tick);
   if (target === 0) return 0 as Tick;
@@ -101,25 +100,25 @@ function barLine(
 }
 
 export function barLineAtOrBefore(
-  project: Project,
+  project: Pick<Project, 'ppq' | 'meterMap'>,
   tick: Tick,
-  defaults: TimelineDefaults,
+  defaults: Pick<TimelineDefaults, 'meter'>,
 ): Tick {
   return barLine(project, tick, true, defaults);
 }
 
 export function barLineBefore(
-  project: Project,
+  project: Pick<Project, 'ppq' | 'meterMap'>,
   tick: Tick,
-  defaults: TimelineDefaults,
+  defaults: Pick<TimelineDefaults, 'meter'>,
 ): Tick {
   return barLine(project, tick, false, defaults);
 }
 
 export function barLineAfter(
-  project: Project,
+  project: Pick<Project, 'ppq' | 'meterMap'>,
   tick: Tick,
-  defaults: TimelineDefaults,
+  defaults: Pick<TimelineDefaults, 'meter'>,
 ): Tick {
   const target = nonNegative(tick);
   const segment = meterSegmentAt(meterSegments(project, defaults), target);
@@ -144,9 +143,9 @@ function barBeatAtSegment(segment: MeterSegment, tick: number): BarBeat {
 }
 
 export function barBeatAt(
-  project: Project,
+  project: Pick<Project, 'ppq' | 'meterMap'>,
   tick: number,
-  defaults: TimelineDefaults,
+  defaults: Pick<TimelineDefaults, 'meter'>,
 ): BarBeat {
   const target = nonNegative(tick);
   return barBeatAtSegment(
@@ -156,7 +155,7 @@ export function barBeatAt(
 }
 
 export function timeGridLines(
-  project: Project,
+  project: Pick<Project, 'ppq' | 'meterMap'>,
   fromTick: number,
   toTick: number,
   defaults: TimelineDefaults,

@@ -29,30 +29,38 @@ export function midiForPitch(
   return result.ok ? result.value : null;
 }
 
-export function getEligibleNotes(
-  notes: readonly Note[],
-  tracks: Project['tracks'],
-  trackViews: EditorSession['trackViews'],
-  editTrackId: EditorSession['editTrackId'],
-  hiddenIds: readonly NoteId[],
-): readonly Note[] {
-  const hiddenNoteIds = new Set(hiddenIds);
-  const tracksById = new Map(tracks.map((track) => [track.id, track]));
-  const eligible = notes.filter((note) => {
+export type EligibleNotesInput = Readonly<{
+  notes: readonly Note[];
+  tracks: Project['tracks'];
+  trackViews: EditorSession['trackViews'];
+  editTrackId: EditorSession['editTrackId'];
+  hiddenNoteIds: readonly NoteId[];
+}>;
+
+export function getEligibleNotes(input: EligibleNotesInput): readonly Note[] {
+  const hiddenNoteIds = new Set(input.hiddenNoteIds);
+  const tracksById = new Map(input.tracks.map((track) => [track.id, track]));
+  const eligible = input.notes.filter((note) => {
     const track = tracksById.get(note.trackId);
     return (
       !hiddenNoteIds.has(note.id) &&
       track !== undefined &&
-      isTrackShown({ trackViews, editTrackId }, track)
+      isTrackShown(
+        { trackViews: input.trackViews, editTrackId: input.editTrackId },
+        track,
+      )
     );
   });
   return Object.freeze([
-    ...eligible.filter((note) => note.trackId !== editTrackId),
-    ...eligible.filter((note) => note.trackId === editTrackId),
+    ...eligible.filter((note) => note.trackId !== input.editTrackId),
+    ...eligible.filter((note) => note.trackId === input.editTrackId),
   ]);
 }
 
-export function noteColor(project: Project, trackId: Note['trackId']) {
+export function noteColor(
+  project: Pick<Project, 'tracks'>,
+  trackId: Note['trackId'],
+) {
   const track = project.tracks.find((candidate) => candidate.id === trackId);
   return track?.color ?? null;
 }

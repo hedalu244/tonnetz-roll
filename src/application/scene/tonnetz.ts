@@ -1,21 +1,17 @@
 import type { LatticeCoord, MidiNote, Project } from '../../core/model';
 import { coordToPoint, pointToLattice } from '../../core/geometry';
 import type { Point, Rect, TonnetzTransform } from '../../core/geometry';
-import type { ViewConfig } from '../config';
 import type {
-  SceneGlow,
   SceneInput,
   TonnetzEdge,
   TonnetzEdgeKind,
   TonnetzMetrics,
   TonnetzNode,
-  ViewGeometry,
 } from './types';
 import type { SceneStyleResolver } from './style-resolver';
 import { pitchClass, midiForPitch } from './scene-common';
 import { finiteNonNegative } from './geometry';
 import { NOTE_NAMES } from './labels';
-import { makePreviewGlow } from './glow';
 
 const LATTICE_EDGES: readonly Readonly<{
   du: number;
@@ -57,42 +53,50 @@ function latticeRange(
   return { minU, maxU, minV, maxV };
 }
 
-export function tonnetzMetrics(
-  pitchRowHeight: number,
-  view: ViewConfig,
-): TonnetzMetrics {
-  const rowHeight = finiteNonNegative(pitchRowHeight);
+export type TonnetzMetricsInput = Readonly<{
+  pitchRowHeight: number;
+  edgeWidthRatio: number;
+  nodeBorderWidthRatio: number;
+  ringWidthRatio: number;
+  labelFontRatio: number;
+}>;
+
+export function tonnetzMetrics(input: TonnetzMetricsInput): TonnetzMetrics {
+  const rowHeight = finiteNonNegative(input.pitchRowHeight);
   return Object.freeze({
-    edgeWidth: rowHeight * finiteNonNegative(view.tonnetzEdgeWidthRatio),
-    nodeBorderWidth:
-      rowHeight * finiteNonNegative(view.tonnetzNodeBorderWidthRatio),
-    ringWidth: rowHeight * finiteNonNegative(view.tonnetzRingWidthRatio),
-    labelFontSize: rowHeight * finiteNonNegative(view.tonnetzLabelFontRatio),
+    edgeWidth: rowHeight * finiteNonNegative(input.edgeWidthRatio),
+    nodeBorderWidth: rowHeight * finiteNonNegative(input.nodeBorderWidthRatio),
+    ringWidth: rowHeight * finiteNonNegative(input.ringWidthRatio),
+    labelFontSize: rowHeight * finiteNonNegative(input.labelFontRatio),
   });
 }
 
+export type TonnetzNodesInput = Readonly<{
+  space: Project['space'];
+  area: Rect;
+  transform: TonnetzTransform | null;
+  pitchRowHeight: number;
+  nodeRadiusRatio: number;
+  ringGapRatio: number;
+  labelMinFontPx: number;
+  metrics: TonnetzMetrics;
+  midiReference: SceneInput['midiReference'];
+  scalePitchClasses: ReadonlySet<number>;
+  styles: SceneStyleResolver;
+}>;
+
 export function buildTonnetzNodes(
-  space: Project['space'],
-  geometry: ViewGeometry,
-  pitchRowHeight: number,
-  view: ViewConfig,
-  midiReference: SceneInput['midiReference'],
-  glowByMidi: ReadonlyMap<MidiNote, SceneGlow>,
-  glowByPitchClass: ReadonlyMap<number, SceneGlow>,
-  previewGlow: ReturnType<typeof makePreviewGlow>,
-  scalePitchClasses: ReadonlySet<number>,
-  styles: SceneStyleResolver,
+  input: TonnetzNodesInput,
 ): readonly TonnetzNode[] {
-  const transform = geometry.tonnetz;
-  const area = geometry.layout.tonnetz;
+  const { space, area, transform, midiReference, scalePitchClasses, styles } =
+    input;
   if (transform === null || area.width <= 0 || area.height <= 0) return [];
-  const rowHeight = finiteNonNegative(pitchRowHeight);
-  const radius = rowHeight * finiteNonNegative(view.tonnetzNodeRadiusRatio);
-  const ringRadius =
-    radius + rowHeight * finiteNonNegative(view.tonnetzRingGapRatio);
-  const metrics = tonnetzMetrics(pitchRowHeight, view);
+  const rowHeight = finiteNonNegative(input.pitchRowHeight);
+  const radius = rowHeight * finiteNonNegative(input.nodeRadiusRatio);
+  const ringRadius = radius + rowHeight * finiteNonNegative(input.ringGapRatio);
+  const metrics = input.metrics;
   const drawnRadius = ringRadius + metrics.ringWidth / 2;
-  const showLabel = metrics.labelFontSize >= view.tonnetzLabelMinFontPx;
+  const showLabel = metrics.labelFontSize >= input.labelMinFontPx;
   const range = latticeRange(transform, area, drawnRadius);
   if (range === null) return [];
   const nodes: TonnetzNode[] = [];
@@ -126,8 +130,6 @@ export function buildTonnetzNodes(
       if (midi === null) continue;
       const pc = pitchClass(midi);
       const inScale = scalePitchClasses.has(pc);
-      const glow = glowByMidi.get(midi) ?? null;
-      const subGlow = glowByPitchClass.get(pc) ?? null;
       nodes.push(
         Object.freeze({
           coord,
@@ -140,11 +142,10 @@ export function buildTonnetzNodes(
           label: showLabel ? (NOTE_NAMES[pc] ?? 'C') : null,
           inScale,
           style: styles.surface({ pitchClass: pc, inScale }, 'tonnetz'),
-          glow,
-          previewGlow: previewGlow.byMidi.get(midi) ?? null,
-          subGlow:
-            subGlow === null ? null : Object.freeze({ style: subGlow.style }),
-          previewSubGlow: previewGlow.byPitchClass.get(pc) ?? null,
+          glow: null,
+          previewGlow: null,
+          subGlow: null,
+          previewSubGlow: null,
         }),
       );
     }
@@ -166,12 +167,17 @@ function edgeEndpoint(
   return Object.freeze({ midi, point: coordToPoint(transform, coord) });
 }
 
+export type TonnetzEdgesInput = Readonly<{
+  space: Project['space'];
+  transform: TonnetzTransform | null;
+  nodes: readonly TonnetzNode[];
+  midiReference: SceneInput['midiReference'];
+}>;
+
 export function buildTonnetzEdges(
-  space: Project['space'],
-  transform: TonnetzTransform | null,
-  nodes: readonly TonnetzNode[],
-  midiReference: SceneInput['midiReference'],
+  input: TonnetzEdgesInput,
 ): readonly TonnetzEdge[] {
+  const { space, transform, nodes, midiReference } = input;
   if (transform === null || nodes.length === 0) return [];
   const edges = new Map<string, TonnetzEdge>();
   for (const node of nodes) {

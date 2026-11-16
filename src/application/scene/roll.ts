@@ -18,10 +18,10 @@ import {
 } from '../../core/timeline';
 import type { EditorSession } from '../editor';
 import { log2HzToY, tickToX } from '../../core/geometry';
-import type { Rect } from '../../core/geometry';
+import type { PitchAxis, Rect, TimeAxis } from '../../core/geometry';
 import { resolvePitch } from '../../core/pitch';
 import { isTrackEditable } from '../editor';
-import type { NoteStyleInput, ResolvedAppearance, ViewConfig } from '../config';
+import type { NoteStyleInput, OklchValue, ViewConfig } from '../config';
 import type {
   SceneGridLine,
   SceneInput,
@@ -63,33 +63,31 @@ function minimumVisibleSpacing(
 }
 
 export function buildGridLines(
-  project: Project,
-  gridSpec: EditorSession['grid'],
-  view: ViewConfig,
-  geometry: ViewGeometry,
-  defaults: TimelineDefaults,
-  meterMap: Project['meterMap'],
+  input: GridLinesInput,
 ): readonly SceneGridLine[] {
-  const area = geometry.layout.roll;
+  const { ppq, meterMap, rollArea: area, timeAxis } = input;
   if (area.width <= 0) return [];
-  const { timeAxis } = geometry;
   const fromTick = Math.max(0, timeAxis.originTick);
   const toTick = fromTick + area.width / timeAxis.pixelsPerTick;
-  const minSpacing = finiteNonNegative(view.minGridLineSpacingPx);
+  const minSpacing = finiteNonNegative(input.minGridLineSpacingPx);
   const barSpacing =
-    minimumVisibleSpacing(project.ppq, meterMap, fromTick, toTick, 'bar') *
+    minimumVisibleSpacing(ppq, meterMap, fromTick, toTick, 'bar') *
     timeAxis.pixelsPerTick;
   const beatSpacing =
-    minimumVisibleSpacing(project.ppq, meterMap, fromTick, toTick, 'beat') *
+    minimumVisibleSpacing(ppq, meterMap, fromTick, toTick, 'beat') *
     timeAxis.pixelsPerTick;
-  const meterLength = longestBarTicks(project.ppq, meterMap);
+  const meterLength = longestBarTicks(ppq, meterMap);
   const gridStart = Math.max(0, fromTick - meterLength);
-  const candidates = timeGridLines(project, gridStart, toTick, defaults).filter(
-    ({ tick }) => {
-      const x = tickToX(timeAxis, tick as Tick);
-      return x >= area.x && x < area.x + area.width;
-    },
-  );
+  const project = { ppq, meterMap };
+  const candidates = timeGridLines(
+    project,
+    gridStart,
+    toTick,
+    input.defaults,
+  ).filter(({ tick }) => {
+    const x = tickToX(timeAxis, tick as Tick);
+    return x >= area.x && x < area.x + area.width;
+  });
   const lines: SceneGridLine[] = [];
   for (const line of candidates) {
     const spacing = line.kind === 'bar' ? barSpacing : beatSpacing;
@@ -105,7 +103,7 @@ export function buildGridLines(
     );
   }
 
-  const grid = gridMap(project, gridSpec, defaults);
+  const grid = gridMap(project, input.gridSpec, input.defaults);
   if (grid.cell * timeAxis.pixelsPerTick >= minSpacing) {
     for (const tick of gridLinesIn(grid, fromTick, toTick)) {
       const x = tickToX(timeAxis, tick);
@@ -129,8 +127,18 @@ export function buildGridLines(
   );
 }
 
+export type GridLinesInput = Readonly<{
+  ppq: Project['ppq'];
+  meterMap: Project['meterMap'];
+  gridSpec: EditorSession['grid'];
+  minGridLineSpacingPx: ViewConfig['minGridLineSpacingPx'];
+  rollArea: Rect;
+  timeAxis: TimeAxis;
+  defaults: TimelineDefaults;
+}>;
+
 function buildColorSegments(
-  project: Project,
+  project: Pick<Project, 'scaleMap'>,
   from: Tick,
   to: Tick,
   rect: Rect,
@@ -179,59 +187,76 @@ function buildColorSegments(
   return Object.freeze(output);
 }
 
+export type BaseSceneNotesInput = Readonly<{
+  space: Project['space'];
+  tracks: Project['tracks'];
+  ppq: Project['ppq'];
+  meterMap: Project['meterMap'];
+  scaleMap: Project['scaleMap'];
+  selection: EditorSession['selection'];
+  trackViews: EditorSession['trackViews'];
+  editTrackId: EditorSession['editTrackId'];
+  rollArea: Rect;
+  pitchAxis: PitchAxis;
+  timeAxis: TimeAxis;
+  pitchRowHeight: number;
+  eligibleNotes: readonly Note[];
+  midiReference: SceneInput['midiReference'];
+  defaults: TimelineDefaults;
+  textColor: OklchValue;
+  pitchClassesForScale: (scale: ScaleDefinition) => ReadonlySet<number>;
+  styles: SceneStyleResolver;
+}>;
+
 export function buildBaseSceneNotes(
-  project: Project,
-  selection: EditorSession['selection'],
-  trackViews: EditorSession['trackViews'],
-  editTrackId: EditorSession['editTrackId'],
-  geometry: ViewGeometry,
-  pitchRowHeight: number,
-  eligibleNotes: readonly Note[],
-  midiReference: SceneInput['midiReference'],
-  defaults: TimelineDefaults,
-  appearance: ResolvedAppearance,
-  pitchClassesForScale: (scale: ScaleDefinition) => ReadonlySet<number>,
-  styles: SceneStyleResolver,
+  input: BaseSceneNotesInput,
 ): readonly SceneNoteRect[] {
-  const area = geometry.layout.roll;
+  const { rollArea: area, timeAxis, pitchAxis } = input;
   if (area.width <= 0 || area.height <= 0) return [];
-  const { timeAxis } = geometry;
   const visibleStart = Math.max(0, timeAxis.originTick);
   const visibleEnd = visibleStart + area.width / timeAxis.pixelsPerTick;
-  const selected = new Set(selection);
-  const tracksById = new Map(project.tracks.map((track) => [track.id, track]));
+  const selected = new Set(input.selection);
+  const tracksById = new Map(input.tracks.map((track) => [track.id, track]));
   const notes: SceneNoteRect[] = [];
 
-  for (const note of eligibleNotes) {
+  for (const note of input.eligibleNotes) {
     const track = tracksById.get(note.trackId);
     if (track === undefined) continue;
     const endTick = (note.start + note.duration) as Tick;
     if (note.start >= visibleEnd || endTick <= visibleStart) continue;
-    const midi = midiForPitch(project.space, note.pitch, midiReference);
-    const rect = noteRect(project.space, geometry, note, pitchRowHeight);
+    const midi = midiForPitch(input.space, note.pitch, input.midiReference);
+    const rect = noteRect(
+      input.space,
+      { pitchAxis, timeAxis },
+      note,
+      input.pitchRowHeight,
+    );
     if (midi === null || rect === null) continue;
     if (!intersecting(rect, area)) continue;
-    const position = barBeatAt(project, note.start, defaults);
-    const label = `${noteName(midi)}、${position.bar}.${position.beat}、${readableLength(note.duration, project.ppq)}`;
+    const position = barBeatAt(
+      { ppq: input.ppq, meterMap: input.meterMap },
+      note.start,
+      input.defaults,
+    );
+    const label = `${noteName(midi)}、${position.bar}.${position.beat}、${readableLength(note.duration, input.ppq)}`;
     const colorSegments = buildColorSegments(
-      project,
+      { scaleMap: input.scaleMap },
       note.start,
       endTick,
       rect,
-      geometry.timeAxis,
+      timeAxis,
       midi,
-      noteColor(project, note.trackId),
+      noteColor({ tracks: input.tracks }, note.trackId),
       note.velocity,
       selected.has(note.id),
       false,
       visibleStart,
       visibleEnd,
-      defaults,
-      pitchClassesForScale,
-      styles,
+      input.defaults,
+      input.pitchClassesForScale,
+      input.styles,
     );
-    const outline =
-      colorSegments[0]?.style.outline ?? appearance.theme.colors.text;
+    const outline = colorSegments[0]?.style.outline ?? input.textColor;
     notes.push(
       Object.freeze({
         id: note.id,
@@ -241,7 +266,10 @@ export function buildBaseSceneNotes(
         outline,
         selected: selected.has(note.id),
         active: false,
-        editable: isTrackEditable({ trackViews, editTrackId }, track),
+        editable: isTrackEditable(
+          { trackViews: input.trackViews, editTrackId: input.editTrackId },
+          track,
+        ),
         label,
       }),
     );
@@ -251,7 +279,7 @@ export function buildBaseSceneNotes(
 
 function noteRect(
   space: Project['space'],
-  geometry: ViewGeometry,
+  geometry: Readonly<{ pitchAxis: PitchAxis; timeAxis: TimeAxis }>,
   note: Note,
   pitchRowHeight: number,
 ): Rect | null {

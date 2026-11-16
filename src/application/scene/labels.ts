@@ -81,9 +81,9 @@ export function readableLength(duration: number, ppq: number): string {
 }
 
 export function timeLabel(
-  project: Project,
+  project: Pick<Project, 'ppq' | 'meterMap'>,
   tick: number,
-  defaults: TimelineDefaults,
+  defaults: Pick<TimelineDefaults, 'meter'>,
 ): string {
   const position = barBeatAt(project, tick, defaults);
   return `${position.bar}.${position.beat}.${Math.floor(position.tickInBeat)}`;

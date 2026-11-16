@@ -35,21 +35,20 @@ export const PitchBands = memo(function PitchBands({
   name,
   keyboardKeys,
 }: PitchBandsProps) {
+  const keyboardKeysByMidi = new Map(
+    keyboardKeys?.map((key) => [key.midi, key] as const) ?? [],
+  );
   const orderedBands =
     name === 'keyboard' && keyboardKeys !== undefined
       ? [...bands].sort((left, right) => {
-          const leftBlack =
-            keyboardKeys.find((key) => key.midi === left.midi)?.black ?? false;
-          const rightBlack =
-            keyboardKeys.find((key) => key.midi === right.midi)?.black ?? false;
+          const leftBlack = keyboardKeysByMidi.get(left.midi)?.black ?? false;
+          const rightBlack = keyboardKeysByMidi.get(right.midi)?.black ?? false;
           return Number(leftBlack) - Number(rightBlack);
         })
       : bands;
   return orderedBands.map((band) => {
     const keyboardKey =
-      name === 'keyboard'
-        ? keyboardKeys?.find((key) => key.midi === band.midi)
-        : undefined;
+      name === 'keyboard' ? keyboardKeysByMidi.get(band.midi) : undefined;
     const bandX = keyboardKey?.black ? keyboardKey.rect.x : area.x;
     const bandWidth = keyboardKey?.black ? keyboardKey.rect.width : area.width;
     return (

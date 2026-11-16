@@ -60,17 +60,30 @@ export function contains(rect: Rect, point: Point): boolean {
   );
 }
 
-export function makeViewGeometry(
-  space: Project['space'],
-  viewport: EditorSession['viewport'],
-  velocityLane: AreaDisplay,
-  view: ViewConfig,
-  noteEditing: SceneNoteEditing,
-  size: Readonly<{ width: number; height: number }>,
-  layoutPreferences: LayoutPreferences,
-  midiReference: Readonly<{ note: number; hz: number }>,
-  layoutAnchor: LayoutAnchor | null,
-): ViewGeometry {
+export type MakeViewGeometryInput = Readonly<{
+  space: Project['space'];
+  viewport: EditorSession['viewport'];
+  velocityLane: AreaDisplay;
+  view: ViewConfig;
+  noteEditing: SceneNoteEditing;
+  size: Readonly<{ width: number; height: number }>;
+  layoutPreferences: LayoutPreferences;
+  midiReference: Readonly<{ note: number; hz: number }>;
+  layoutAnchor: LayoutAnchor | null;
+}>;
+
+export function makeViewGeometry(input: MakeViewGeometryInput): ViewGeometry {
+  const {
+    space,
+    viewport,
+    velocityLane,
+    view,
+    noteEditing,
+    size,
+    layoutPreferences,
+    midiReference,
+    layoutAnchor,
+  } = input;
   const layout = editorAreaLayout(view, layoutPreferences, size, velocityLane);
   const anchorLayout =
     layoutAnchor === null
@@ -131,29 +144,31 @@ export function makeViewGeometry(
   return Object.freeze({ ...geometry, contentLayout, contentOffsets });
 }
 
-export function drawingGeometry(
-  geometry: ViewGeometry,
-  space: Project['space'],
-  viewport: EditorSession['viewport'],
-  view: ViewConfig,
-  noteEditing: SceneNoteEditing,
-  midiReference: Readonly<{ note: number; hz: number }>,
-): ViewGeometry {
-  if (geometry.contentLayout === geometry.layout) return geometry;
-  const offsets = geometry.contentOffsets;
+export type DrawingGeometryInput = Readonly<{
+  space: Project['space'];
+  viewport: EditorSession['viewport'];
+  view: ViewConfig;
+  noteEditing: SceneNoteEditing;
+  midiReference: Readonly<{ note: number; hz: number }>;
+  layout: ViewGeometry['contentLayout'];
+  contentOffsets: ViewGeometry['contentOffsets'];
+  velocityValueArea: Rect;
+}>;
+
+export function drawingGeometry(input: DrawingGeometryInput): ViewGeometry {
   const content = geometryForLayout(
-    space,
-    viewport,
-    view,
-    noteEditing,
-    geometry.contentLayout,
-    translateRect(geometry.velocityValueArea, offsets.velocity),
-    midiReference,
+    input.space,
+    input.viewport,
+    input.view,
+    input.noteEditing,
+    input.layout,
+    toDrawingRect(input.velocityValueArea, input.contentOffsets.velocity),
+    input.midiReference,
   );
   return Object.freeze({
     ...content,
-    contentLayout: geometry.contentLayout,
-    contentOffsets: geometry.contentOffsets,
+    contentLayout: input.layout,
+    contentOffsets: input.contentOffsets,
   });
 }
 
@@ -239,22 +254,22 @@ function makeContentLayout(
           Object.fromEntries(
             Object.entries(layout.rulerRows).map(([row, rect]) => [
               row,
-              translateRect(rect, offsets.ruler),
+              toDrawingRect(rect, offsets.ruler),
             ]),
           ) as ViewGeometry['layout']['rulerRows'],
         );
   return Object.freeze({
     ...layout,
-    tonnetz: translateRect(layout.tonnetz, offsets.tonnetz),
-    keyboard: translateRect(layout.keyboard, offsets.keyboard),
-    roll: translateRect(layout.roll, offsets.roll),
-    ruler: translateRect(layout.ruler, offsets.ruler),
+    tonnetz: toDrawingRect(layout.tonnetz, offsets.tonnetz),
+    keyboard: toDrawingRect(layout.keyboard, offsets.keyboard),
+    roll: toDrawingRect(layout.roll, offsets.roll),
+    ruler: toDrawingRect(layout.ruler, offsets.ruler),
     rulerRows,
-    velocity: translateRect(layout.velocity, offsets.velocity),
+    velocity: toDrawingRect(layout.velocity, offsets.velocity),
   });
 }
 
-function translateRect(rect: Rect, offset: Point): Rect {
+function toDrawingRect(rect: Rect, offset: Point): Rect {
   if (offset.x === 0 && offset.y === 0) return rect;
   return Object.freeze({
     x: rect.x - offset.x,
@@ -283,15 +298,15 @@ export function buildViewGeometry(
   layoutPreferences: LayoutPreferences,
   midiReference: SceneInput['midiReference'],
 ): ViewGeometry {
-  return makeViewGeometry(
-    project.space,
-    session.viewport,
-    velocityLaneDisplay(session),
+  return makeViewGeometry({
+    space: project.space,
+    viewport: session.viewport,
+    velocityLane: velocityLaneDisplay(session),
     view,
     noteEditing,
     size,
     layoutPreferences,
     midiReference,
-    null,
-  );
+    layoutAnchor: null,
+  });
 }

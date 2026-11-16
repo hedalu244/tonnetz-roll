@@ -47,6 +47,7 @@ const KeyboardLabels = memo(function KeyboardLabels({
   keys,
   bands,
 }: KeyboardLabelsProps) {
+  const bandsByMidi = new Map(bands.map((band) => [band.midi, band] as const));
   return keys.map(
     (key) =>
       key.label !== null && (
@@ -58,12 +59,8 @@ const KeyboardLabels = memo(function KeyboardLabels({
           y={key.centerY}
           style={{
             fill: oklchCss(
-              visibleGlowLabel(
-                bands.find((band) => band.midi === key.midi)?.glow,
-              ) ??
-                visibleGlowLabel(
-                  bands.find((band) => band.midi === key.midi)?.previewGlow,
-                ) ??
+              visibleGlowLabel(bandsByMidi.get(key.midi)?.glow) ??
+                visibleGlowLabel(bandsByMidi.get(key.midi)?.previewGlow) ??
                 key.style.label,
             ),
           }}

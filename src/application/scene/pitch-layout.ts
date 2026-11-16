@@ -8,7 +8,7 @@ import type {
 import type { ScaleSegment, TimelineDefaults } from '../../core/timeline';
 import { scaleSegments } from '../../core/timeline';
 import { log2HzToY, midiLog2, tickToX } from '../../core/geometry';
-import type { Rect } from '../../core/geometry';
+import type { PitchAxis, Rect, TimeAxis } from '../../core/geometry';
 import type {
   PitchBand,
   PitchRow,
@@ -16,7 +16,6 @@ import type {
   SceneGlow,
   SceneInput,
   SceneRowSegment,
-  ViewGeometry,
 } from './types';
 import type { SceneStyleResolver } from './style-resolver';
 import { pitchClass, isBlackKey } from './scene-common';
@@ -24,30 +23,35 @@ import { finitePositive, intersecting } from './geometry';
 import { noteName } from './labels';
 import { makePreviewGlow } from './glow';
 
+export type PitchRowsAndKeysInput = Readonly<{
+  rollArea: Rect;
+  keyboardArea: Rect;
+  pitchAxis: PitchAxis;
+  timeAxis: TimeAxis;
+  pitchRowHeight: number;
+  midiReference: SceneInput['midiReference'];
+  scalePitchClasses: ReadonlySet<number>;
+  scaleMap: Project['scaleMap'];
+  timelineDefaults: TimelineDefaults;
+  pitchClassesForScale: (scale: ScaleDefinition) => ReadonlySet<number>;
+  styles: SceneStyleResolver;
+}>;
+
 export function buildPitchRowsAndKeys(
-  geometry: ViewGeometry,
-  pitchRowHeight: number,
-  midiReference: SceneInput['midiReference'],
-  scalePitchClasses: ReadonlySet<number>,
-  scaleMap: Project['scaleMap'],
-  timelineDefaults: TimelineDefaults,
-  pitchClassesForScale: (scale: ScaleDefinition) => ReadonlySet<number>,
-  styles: SceneStyleResolver,
+  input: PitchRowsAndKeysInput,
 ): Readonly<{ pitchRows: readonly PitchRow[]; keys: readonly KeyboardKey[] }> {
-  const area = geometry.layout.roll;
-  const keyboardArea = geometry.layout.keyboard;
-  const height = finitePositive(pitchRowHeight, 1);
+  const { rollArea: area, keyboardArea, pitchAxis, timeAxis } = input;
+  const height = finitePositive(input.pitchRowHeight, 1);
   const whiteKeys: KeyboardKey[] = [];
   const blackKeys: KeyboardKey[] = [];
   const pitchRows: PitchRow[] = [];
-  const visibleStart = Math.max(0, geometry.timeAxis.originTick);
-  const visibleEnd =
-    visibleStart + area.width / geometry.timeAxis.pixelsPerTick;
+  const visibleStart = Math.max(0, timeAxis.originTick);
+  const visibleEnd = visibleStart + area.width / timeAxis.pixelsPerTick;
   const scaleResult = scaleSegments(
-    { scaleMap },
+    { scaleMap: input.scaleMap },
     visibleStart as Tick,
     visibleEnd as Tick,
-    timelineDefaults,
+    input.timelineDefaults,
   );
   const timelineScales: readonly ScaleSegment[] = scaleResult.ok
     ? scaleResult.value
@@ -55,15 +59,15 @@ export function buildPitchRowsAndKeys(
         Object.freeze({
           from: visibleStart as Tick,
           to: visibleEnd as Tick,
-          scale: timelineDefaults.scale,
+          scale: input.timelineDefaults.scale,
         }),
       ]);
 
   for (let midiNumber = MIDI_NOTE_MAX; midiNumber >= 0; midiNumber -= 1) {
     const midi = midiNumber as MidiNote;
     const centerY = log2HzToY(
-      geometry.pitchAxis,
-      midiLog2(midiReference, midiNumber),
+      pitchAxis,
+      midiLog2(input.midiReference, midiNumber),
     );
     const black = isBlackKey(midiNumber);
     const rowRect = Object.freeze({
@@ -72,16 +76,16 @@ export function buildPitchRowsAndKeys(
       width: area.width,
       height,
     });
-    const inScale = scalePitchClasses.has(pitchClass(midiNumber));
+    const inScale = input.scalePitchClasses.has(pitchClass(midiNumber));
     if (intersecting(rowRect, area)) {
       const colorSegments: SceneRowSegment[] = timelineScales.flatMap(
         (segment) => {
           const from = Math.max(visibleStart, segment.from);
           const to = Math.min(visibleEnd, segment.to);
           if (to <= from) return [];
-          const segmentInScale = pitchClassesForScale(segment.scale).has(
-            pitchClass(midiNumber),
-          );
+          const segmentInScale = input
+            .pitchClassesForScale(segment.scale)
+            .has(pitchClass(midiNumber));
           const clippedFrom = from as Tick;
           const clippedTo = to as Tick;
           return [
@@ -89,13 +93,13 @@ export function buildPitchRowsAndKeys(
               from: clippedFrom,
               to: clippedTo,
               rect: Object.freeze({
-                x: tickToX(geometry.timeAxis, clippedFrom),
+                x: tickToX(timeAxis, clippedFrom),
                 y: rowRect.y,
-                width: (to - from) * geometry.timeAxis.pixelsPerTick,
+                width: (to - from) * timeAxis.pixelsPerTick,
                 height: rowRect.height,
               }),
               inScale: segmentInScale,
-              style: styles.row({
+              style: input.styles.row({
                 pitchClass: pitchClass(midiNumber),
                 inScale: segmentInScale,
               }),
@@ -111,7 +115,10 @@ export function buildPitchRowsAndKeys(
           black,
           rect: rowRect,
           inScale,
-          style: styles.row({ pitchClass: pitchClass(midiNumber), inScale }),
+          style: input.styles.row({
+            pitchClass: pitchClass(midiNumber),
+            inScale,
+          }),
           colorSegments: Object.freeze(colorSegments),
         }),
       );
@@ -130,8 +137,8 @@ export function buildPitchRowsAndKeys(
       const cde = pc === 0 || pc === 2 || pc === 4;
       const anchorMidi = cde ? midiNumber - pc : midiNumber - (pc - 5);
       const anchorY = log2HzToY(
-        geometry.pitchAxis,
-        midiLog2(midiReference, anchorMidi),
+        pitchAxis,
+        midiLog2(input.midiReference, anchorMidi),
       );
       const index = cde ? pc / 2 : (pc - 5) / 2;
       const keyHeight = height * (cde ? 5 / 3 : 7 / 4);
@@ -156,11 +163,11 @@ export function buildPitchRowsAndKeys(
       rect,
       centerRect,
       black,
-      inScale: scalePitchClasses.has(pitchClass(midiNumber)),
-      style: styles.surface(
+      inScale: input.scalePitchClasses.has(pitchClass(midiNumber)),
+      style: input.styles.surface(
         {
           pitchClass: pitchClass(midiNumber),
-          inScale: scalePitchClasses.has(pitchClass(midiNumber)),
+          inScale: input.scalePitchClasses.has(pitchClass(midiNumber)),
         },
         'keyboard',
       ),
