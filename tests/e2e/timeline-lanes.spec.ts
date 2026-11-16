@@ -216,11 +216,8 @@ test('select all and delete leave a hidden timeline lane unchanged', async ({
   await expect(
     page.locator('.time-axis-background[data-row="tempo"]'),
   ).toHaveCount(0);
-  const roll = await page.getByTestId('piano-roll-area').boundingBox();
-  if (roll === null) throw new Error('ピアノロールの座標がありません。');
-  await page.mouse.click(roll.x + roll.width / 2, roll.y + roll.height / 2, {
-    button: 'right',
-  });
+  const rollCenter = await centerOf(page.getByTestId('piano-roll-area'));
+  await page.mouse.click(rollCenter.x, rollCenter.y, { button: 'right' });
   await page
     .getByRole('menu', { name: '編集メニュー' })
     .getByRole('menuitem', { name: 'すべて選択' })
@@ -248,11 +245,8 @@ test('deletes a selected timeline point from the piano roll context menu', async
   await clickRulerLabel(page, mark);
   await expect(page.locator('.time-axis-mark-line--selected')).toHaveCount(1);
 
-  const roll = await page.getByTestId('piano-roll-area').boundingBox();
-  if (roll === null) throw new Error('ピアノロールの座標がありません。');
-  await page.mouse.click(roll.x + roll.width / 2, roll.y + roll.height / 2, {
-    button: 'right',
-  });
+  const rollCenter = await centerOf(page.getByTestId('piano-roll-area'));
+  await page.mouse.click(rollCenter.x, rollCenter.y, { button: 'right' });
   const menu = page.getByRole('menu', { name: '編集メニュー' });
   const deleteItem = menu.getByRole('menuitem', { name: '削除' });
   await expect(deleteItem).toBeEnabled();
