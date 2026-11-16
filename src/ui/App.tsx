@@ -134,7 +134,8 @@ export function App({ controller, settings }: AppProps) {
     }
   }, [snapshot.appearance]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
+    // resizeの再描画をブラウザの描画前に済ませる。
     onIntent({ type: 'resize', size });
   }, [onIntent, size]);
 

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import type { RefObject } from 'react';
 import type { SceneSize } from '../application/scene';
 
@@ -17,9 +18,12 @@ export function useElementSize<T extends HTMLElement>(): ElementSize<T> {
 
     const observer = new ResizeObserver(([entry]) => {
       if (entry === undefined) return;
-      setSize({
-        width: entry.contentRect.width,
-        height: entry.contentRect.height,
+      // 寸法が変わったのと同じフレームの描画に間に合わせる。
+      flushSync(() => {
+        setSize({
+          width: entry.contentRect.width,
+          height: entry.contentRect.height,
+        });
       });
     });
     observer.observe(element);

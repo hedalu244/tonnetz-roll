@@ -6,6 +6,23 @@ import { createDefaultViewConfig } from '../../src/composition/defaults';
 import { restoreVelocityLane } from './areas';
 import { toggleViewMenuItem } from './toolbar';
 
+type ResizeFrameSample = Readonly<{
+  frameRight: number;
+  scrollbarRight: number;
+  trackPanelRight: number;
+  splitterCenterX: number;
+}>;
+
+type ResizeFrameSamplerWindow = Window & {
+  __resizeFrameSampler?: Readonly<{
+    peek: () => Readonly<{
+      sampleCount: number;
+      trackPanelRightCount: number;
+    }>;
+    stop: () => readonly ResizeFrameSample[];
+  }>;
+};
+
 async function readSettings(page: Page): Promise<string | null> {
   return page.evaluate(() => localStorage.getItem('tonnetz-roll.settings'));
 }
@@ -183,6 +200,156 @@ test('Tonnetz splitter previews, preserves row alignment, and saves its width', 
     'aria-valuenow',
     '500',
   );
+});
+
+test('track panel boundary drag keeps the right-edge controls on the editor frame in every frame', async ({
+  page,
+}) => {
+  await ready(page, 1600, 900);
+  const boundary = splitter(page, 'trackPanel');
+  await dragBy(page, boundary, 200);
+  await expect
+    .poll(async () => (await readLayout(page))?.trackPanelWidthPx)
+    .toBe(400);
+
+  const baselineGap = await page.evaluate(() => {
+    const frame = document
+      .querySelector('.editor-frame')
+      ?.getBoundingClientRect();
+    const scrollbar = document
+      .querySelector('.editor-scrollbar--pitch')
+      ?.getBoundingClientRect();
+    if (frame === undefined || scrollbar === undefined)
+      throw new Error('編集面または音高スクロールバーがありません。');
+    return frame.right - scrollbar.right;
+  });
+
+  await page.evaluate(() => {
+    const samples: ResizeFrameSample[] = [];
+    const channel = new MessageChannel();
+    let animationFrame = 0;
+    let active = true;
+    let pointerMoveCount = 0;
+    const countPointerMove = () => {
+      pointerMoveCount += 1;
+    };
+    window.addEventListener('pointermove', countPointerMove, true);
+    channel.port1.onmessage = (event) => {
+      const capturedPointerMoveCount = event.data as number;
+      // 描画の後で標本の前に処理された移動は、まだ描かれていない状態を作るため。
+      if (capturedPointerMoveCount !== pointerMoveCount) return;
+      const frame = document
+        .querySelector('.editor-frame')
+        ?.getBoundingClientRect();
+      const scrollbar = document
+        .querySelector('.editor-scrollbar--pitch')
+        ?.getBoundingClientRect();
+      const trackPanel = document
+        .querySelector('.track-panel')
+        ?.getBoundingClientRect();
+      const splitterRect = document
+        .querySelector('[data-testid="layout-splitter-trackPanel"]')
+        ?.getBoundingClientRect();
+      if (
+        frame === undefined ||
+        scrollbar === undefined ||
+        trackPanel === undefined ||
+        splitterRect === undefined
+      )
+        return;
+      samples.push({
+        frameRight: frame.right,
+        scrollbarRight: scrollbar.right,
+        trackPanelRight: trackPanel.right,
+        splitterCenterX: splitterRect.left + splitterRect.width / 2,
+      });
+    };
+    const sampleAfterFrame = () => {
+      if (!active) return;
+      const capturedPointerMoveCount = pointerMoveCount;
+      channel.port2.postMessage(capturedPointerMoveCount);
+      animationFrame = requestAnimationFrame(sampleAfterFrame);
+    };
+    animationFrame = requestAnimationFrame(sampleAfterFrame);
+    (window as ResizeFrameSamplerWindow).__resizeFrameSampler = {
+      peek: () => ({
+        sampleCount: samples.length,
+        trackPanelRightCount: new Set(
+          samples.map(({ trackPanelRight }) => trackPanelRight),
+        ).size,
+      }),
+      stop: () => {
+        active = false;
+        cancelAnimationFrame(animationFrame);
+        window.removeEventListener('pointermove', countPointerMove, true);
+        channel.port1.close();
+        channel.port2.close();
+        return samples;
+      },
+    };
+  });
+
+  const rect = await bounds(boundary);
+  const x = rect.x + rect.width / 2;
+  const y = rect.y + rect.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  const session = await page.context().newCDPSession(page);
+  const dispatches: Promise<unknown>[] = [];
+  for (let moveCount = 0; moveCount < 400; moveCount += 1) {
+    const cyclePosition = moveCount % 80;
+    const targetX =
+      cyclePosition < 40
+        ? x - 3 * (cyclePosition + 1)
+        : x - 120 + 3 * (cyclePosition - 39);
+    dispatches.push(
+      session.send('Input.dispatchMouseEvent', {
+        type: 'mouseMoved',
+        x: targetX,
+        y,
+        button: 'left',
+        buttons: 1,
+      }),
+    );
+    await new Promise<void>((resolve) => setTimeout(resolve, 30));
+    if ((moveCount + 1) % 20 !== 0) continue;
+    await Promise.all(dispatches);
+    dispatches.length = 0;
+    const progress = await page.evaluate(() => {
+      const sampler = (window as ResizeFrameSamplerWindow).__resizeFrameSampler;
+      if (sampler === undefined)
+        throw new Error('描画計測が開始されていません。');
+      return sampler.peek();
+    });
+    if (
+      moveCount + 1 >= 80 &&
+      progress.sampleCount >= 10 &&
+      progress.trackPanelRightCount >= 5
+    )
+      break;
+  }
+  await page.mouse.up();
+  const samples = await page.evaluate(() => {
+    const sampler = (window as ResizeFrameSamplerWindow).__resizeFrameSampler;
+    if (sampler === undefined)
+      throw new Error('描画計測が開始されていません。');
+    const collected = sampler.stop();
+    delete (window as ResizeFrameSamplerWindow).__resizeFrameSampler;
+    return collected;
+  });
+
+  expect(samples.length).toBeGreaterThanOrEqual(10);
+  expect(
+    new Set(samples.map(({ trackPanelRight }) => trackPanelRight)).size,
+  ).toBeGreaterThanOrEqual(5);
+  for (const sample of samples) {
+    expect(
+      Math.abs(sample.frameRight - sample.scrollbarRight - baselineGap),
+    ).toBeLessThanOrEqual(0.5);
+    expect(
+      Math.abs(sample.splitterCenterX - sample.trackPanelRight),
+    ).toBeLessThanOrEqual(0.5);
+  }
 });
 
 test('Escape and window blur cancel a layout preview without saving it', async ({
