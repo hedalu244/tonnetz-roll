@@ -17,9 +17,10 @@ declare function validateProject(input: unknown): Result<Project, readonly Valid
 declare function makeNote(input: NoteInput, project: Project): Result<Note, NoteError>;
 declare function makeTick(input: number): Result<Tick, ValueError>;
 declare function makeDuration(input: number): Result<TickDuration, ValueError>;
+declare function nextTrackColor(tracks: readonly Pick<Track, 'color'>[], palette: TrackPalette): OklchColor;
 ```
 
-`NoteInput` は `Note` と同じフィールドを持つ未検証の値、`ValidationIssue` は `path/code/message`。Projectの参照整合性まで検証する。音律の数学的妥当性と、現在のUIでその音律を編集できるかは区別する。想定内の不正データで例外を送出しない。
+`NoteInput` は `Note` と同じフィールドを持つ未検証の値、`ValidationIssue` は `path/code/message`。`TrackPalette` は `readonly [OklchColor, ...OklchColor[]]` で、新しいトラックに与える既定の色の並びである。`nextTrackColor` は並びのうち `tracks` が使っている数の最も少ない色(同数なら並びの先の色)を返す。色は4成分の完全一致で数える([spec 第3.9節](spec.md#section-3-9))。Projectの参照整合性まで検証する。音律の数学的妥当性と、現在のUIでその音律を編集できるかは区別する。想定内の不正データで例外を送出しない。
 
 **契約テスト C01:** 負の時刻、長さ0、非有限値、安全整数超過、重複ID、存在しないトラック・基底、生成元定義の退化、無効な比・テンポを拒否する。音楽データの妥当性と表示射影の妥当性は別に検証する。正常値は検証しても意味が変わらず、入力を変更しない。[第5.4節](spec.md#section-5-4)の3つのマップの不変条件も検証し、空配列と途中から始まるマップを受理し、未指定区間へイベントを補わない。調号の余分なフィールドや未対応のスケール種別は受け付けない。
 
@@ -486,7 +487,7 @@ interface AutosavePort {
 
 マスターの拡張子は `.tonnetz.json`。[第5節](spec.md#section-5)のProjectと `TrackView` を保存し、ノートの座標、基底と生成元の定義、音律、PPQ、トラック、ベロシティ、テンポ・拍子・調号を保持する。3つのマップは空配列と途中からの初指定をそのまま保存し、未指定区間へイベントを補わない。既定値の計算をしないので、`decodeProject` は初期値を受け取らない。描画設定と `TimelineDefaults` はマスターや自動保存のProjectへ格納しない。`TrackView` がないトラックは表示ON、ロックON、ミュートとソロOFFとして読む。周波数・ピッチクラス・描画座標・強調は再計算する。読込時に現在の表示Xからノートの代表元を取り直さず、保存された座標をそのまま復元する。形式のバージョンは必須とする。
 
-デコードは構文解析、バージョン判定、構造・参照整合性の検証を終えてからProjectを返す。現在のマスターは `formatVersion` と `schemaVersion` がともに `0` の形式だけを扱う([第1.1節](spec.md#section-1-1))。異なる `formatVersion` はUnknownVersion、現在の形式に合わないProjectはInvalidProjectとして拒否する。トラック色の有限値・範囲・読み取り専用の所有権も検証する。codecが扱える有効な音律と現在のUIが編集できる音律は別であり、applicationは編集能力を確認してから状態を置き換える。途中まで読み込んだProjectを現在の編集状態へ反映しない。
+デコードは構文解析、バージョン判定、構造・参照整合性の検証を終えてからProjectを返す。現在のマスターは `formatVersion` と `schemaVersion` がともに `0` の形式だけを扱う([第1.1節](spec.md#section-1-1))。異なる `formatVersion` はUnknownVersion、現在の形式に合わないProjectはInvalidProjectとして拒否する。トラック色は必須で、nullや欠損を拒否し、有限値・範囲・読み取り専用の所有権も検証する。codecが扱える有効な音律と現在のUIが編集できる音律は別であり、applicationは編集能力を確認してから状態を置き換える。途中まで読み込んだProjectを現在の編集状態へ反映しない。
 
 読込成功時は新しいProjectとして置き換え、再生・ジェスチャを終了し、選択・履歴をリセットする。未保存の音楽編集があるときの置換はアプリ内で確認する。キャンセル・失敗時は現在のProjectを保持する。
 
@@ -500,7 +501,7 @@ declare function importMidi(bytes: Uint8Array, options: MidiImportOptions): Resu
 declare function exportMidi(project: Project, options: MidiExportOptions): Result<MidiExport, MidiExportError>;
 ```
 
-`MidiImport` は新しいProjectとdiagnostics、`MidiExport` はbytesとdiagnostics。`MidiImportOptions` には採用する音楽空間、読込開始時にその基底と現在の表示設定から作った `RepresentativeProjection`、MIDIの基準、ID生成用の決定的なprefix、題名を明示的に渡す。音高の逆写像はpitchモジュールへ委譲する。同じbytes・optionsからは同じProjectを返すが、表示射影が変われば座標の異なる結果になり得る。`exportMidi` は非対応音高をエラーとする。`MidiExportOptions` は同音の重なりの方針 `overlap: 'reject' | 'truncate'` を持つ。ファイルメニューの書き出しは `truncate` を渡す。
+`MidiImport` は新しいProjectとdiagnostics、`MidiExport` はbytesとdiagnostics。`MidiImportOptions` には採用する音楽空間、読込開始時にその基底と現在の表示設定から作った `RepresentativeProjection`、MIDIの基準、ID生成用の決定的なprefix、題名、作るトラックに `nextTrackColor` で順に与える既定の色の並び `trackPalette` を明示的に渡す。音高の逆写像はpitchモジュールへ委譲する。同じbytes・optionsからは同じProjectを返すが、表示射影が変われば座標の異なる結果になり得る。`exportMidi` は非対応音高をエラーとする。`MidiExportOptions` は同音の重なりの方針 `overlap: 'reject' | 'truncate'` を持つ。ファイルメニューの書き出しは `truncate` を渡す。
 
 対応範囲は次のとおりである。
 
@@ -521,7 +522,7 @@ SMFトラックとチャンネルの組を編集トラックへ割り当て、�
 
 **調号とテンポ・拍子の交換:** 標準調号はKey Signatureメタイベント(`FF 59 02 sf mi`)で読み書きする。`sf` は−7〜7、`mi` は長調0・短調1とし、短調は自然短音階の所属音へ解釈する。テンポ・拍子と同じく曲全体で1本の `scaleMap` にし、format 1の書き出しではconductorトラックに置く。[SMF仕様の配布元](https://midi.org/standard-midi-files)、[採用ライブラリのイベント型](https://github.com/carter-thaxton/midi-file/blob/master/index.d.ts)
 
-SMFの読込・書出しはテンポ・拍子・調号の明示イベントだけを扱う。未指定時の値を導出する `TimelineDefaults` や、表示用のパレット・テーマをMIDI入出力へ渡さない。
+SMFの読込・書出しはテンポ・拍子・調号の明示イベントだけを扱う。未指定時の値を導出する `TimelineDefaults` や、配色の設定・テーマをMIDI入出力へ渡さない。
 
 - 読込は全SMFトラックから集め、同tickならSMFトラック番号、トラック内イベント順の順に見て最後の有効値を採る。異なる値が競合したら件数と位置を通知する。tick 0にイベントがなくても補わない。指定がないマップは空配列、初指定が曲途中ならそのtickを先頭にする。未指定は不正データや読込補正ではないので通知しない。
 - 解釈済みの調号はpassthroughへ重複保持しない。不正な調号は元のイベントを保持して警告し、有効なスケールを置き換えない。
@@ -546,7 +547,6 @@ declare function resolveSurfaceStyle(input: SurfaceStyleInput, target: 'keyboard
 declare function resolveNoteStyle(input: NoteStyleInput, appearance: ResolvedAppearance): Result<NoteStyle, StyleError>;
 declare function resolveGlowStyle(input: GlowStyleInput, appearance: ResolvedAppearance): Result<GlowStyle, StyleError>;
 declare function resolveRowStyle(input: SurfaceStyleInput, appearance: ResolvedAppearance): Result<RowStyle, StyleError>;
-declare function resolveTrackColor(track: Pick<Track, 'colorIndex' | 'color'>, theme: ThemeConfig): Result<OklchValue, StyleError>;
 declare function resolveAppearanceProfile(
   id: AppearanceProfileId,
   profiles: AppearanceProfiles,
@@ -556,7 +556,7 @@ declare function resolveAppearanceProfile(
 
 AppConfigは版、UserPreferences、AppearancePreferences、キー割当を持ち、P3B追加で `mouse: MousePreferences`、P3Cで `layout: LayoutPreferences`(`trackPanelWidthPx`・`tonnetzWidthPx`・`keyboardWidthPx`・`velocityLaneHeightPx`・`tonnetzVisible`・`keyboardVisible`)を加える。`ConfigPatch.layout` は `Partial<LayoutPreferences>` で、指定した項目だけを置き換える。P3Dで `layout` に `trackPanelVisible`・`trackPanelMinimized`・`tonnetzMinimized`・`keyboardMinimized`・`tempoLaneVisible`・`meterLaneVisible`・`scaleLaneVisible`、`UserPreferences` に `velocityLaneMinimized` を加え、前の保存値にない項目は既定で補い通知しない。`GridSpec.kind` から `dotted` を除き、`swing` を裏の線の位置の2セルの組に対する割合(0..1、0.5で等間隔)とした([spec 第3.7節](spec.md#section-3-7))。キー割当のコマンドID `open-project` は `open-file` に改め、古いIDは読み替えない。マウスの割当に場所 `loop-edge` と操作 `edit-timeline-point`(click・double-click、場所は `time-axis`・`time-marker`)を加え、単クリックの `edit-timeline-point` は `menu` と同じく同じ場所・ボタンの別のダブルクリック操作と併用できない。起動は不正項目を既定へ補完して通知し、更新はパッチ全体を原子的に検証する。保存失敗でも現在の有効な設定で編集できる。配色はapplication/config、スケールの意味はcore/pitch・timelineに置き、配色の設定からProjectを変えない。
 
-対象別の設定と計算順は[第8.4節](design.md#section-8-4)。`SurfaceStyleInput` はピッチクラスと所属、NoteStyleInputはそれらに解決済みtrackColor・velocity・selected・previewを加える。GlowStyleInputはピッチクラス・所属・解決済みtrackColor・velocity・level(preview/active/selected)を持つ。velocityは1〜127の入力とし、鍵盤・トネッツ・通常背景には渡さない。NoteStyleはfill/outline/label/opacity、GlowStyleはfill/label/opacity/backgroundOpacity、SurfaceStyleはfill/label/opacity、RowStyleはfill/opacityを持つ。塗りのalphaはfillに含め、opacity DTOへ重ねて計上しない。描画時にfill.alphaと対象opacity、さらにpreview/発光段階opacityを各1回適用する。StyleError.codeはInvalidPitchClass/InvalidColor/InvalidStyleInputを区別する。色計算は純粋でDOM・SVG・CSSに依存しない。D/Fは計算上の中間色で、DOM/SVG層は追加しない。
+対象別の設定と計算順は[第8.4節](design.md#section-8-4)。`SurfaceStyleInput` はピッチクラスと所属、NoteStyleInputはそれらにtrackColor・velocity・selected・previewを加える。GlowStyleInputはピッチクラス・所属・trackColor・velocity・level(preview/active/selected)を持つ。trackColorはノートのトラックの `Track.color` である。velocityは1〜127の入力とし、鍵盤・トネッツ・通常背景には渡さない。NoteStyleはfill/outline/label/opacity、GlowStyleはfill/label/opacity/backgroundOpacity、SurfaceStyleはfill/label/opacity、RowStyleはfill/opacityを持つ。塗りのalphaはfillに含め、opacity DTOへ重ねて計上しない。描画時にfill.alphaと対象opacity、さらにpreview/発光段階opacityを各1回適用する。StyleError.codeはInvalidPitchClass/InvalidColor/InvalidStyleInputを区別する。色計算は純粋でDOM・SVG・CSSに依存しない。D/Fは計算上の中間色で、DOM/SVG層は追加しない。
 
 設定の保存版は `0` とし、版の運用は[第1.1節](spec.md#section-1-1)に従う。`version: 0` の現在のフィールドだけを読み、欠損項目は既定値で補う。不正項目は該当する検証単位を既定値へ戻し、未知キーは無視してdiagnosticsへ記録する。版が欠けている場合や `0` 以外の場合は設定全体を既定値へ戻し、UnknownVersionを通知する。更新パッチは現在の型で検証し、不正値や未知キーがあれば全体を拒否する。ThemeOverrides.partColorsなどの部分パッチは指定した葉だけを更新して兄弟を保ち、VelocityPreferencesのbaseまたはsound片方だけの更新も他方を保つ。P3B・P3Cも同じ版の運用と検証経路を使う。
 
@@ -646,6 +646,8 @@ P3Bで追加した公開DTO: `EditorIntent` は `Readonly<{ type: 'update-keymap
 P3Cで追加した公開DTO: `EditorIntent` は `Readonly<{ type: 'preview-layout'; patch: Partial<LayoutPreferences> }>`、`Readonly<{ type: 'update-layout'; patch: Partial<LayoutPreferences> }>`、`Readonly<{ type: 'cancel-layout-preview' }>` を受け取り、`AppSnapshot` は表示中の `layoutPreferences: LayoutPreferences` を公開する(保存形式の `AppConfig.layout` と同じ型。Sceneの配置済みの矩形 `geometry.layout` と区別するため、名前を変えている)。`preview-layout` は保存済みのlayoutへパッチを当てて検証した値を表示用状態に置き、保存しない。不正なパッチは無視する。`update-layout` は `applyConfigPatch` で検証して保存し、表示用状態を捨てる。不正なら通知して有効値を保ち、同値なら保存を省く。`cancel-layout-preview` と `app-hidden` は表示用状態を捨てる。`preview-layout` と `update-layout` はジェスチャ中(`gestureActive`)は無視する。表示用状態がある間は `pointer-down`・`pointer-click-count`・`pointer-wheel`・`track-pointer-down`・`track-click-count` を無視する。表示中のlayoutが変わるたびに、Scene・当たり判定・viewportの範囲制限へ同じ値を使い、範囲を超えたviewportだけを窓のリサイズと同じく詰める。表示用状態はジェスチャに数えない。
 
 P3Dで変えた公開DTO: `EditorIntent` は `set-velocity-lane-minimized`(`value`)、`close-timeline-editor`、`open-file` を受け取る。`open-project`・`open-midi`・`restore-autosave`・`discard-autosave` はなくした。トラック一覧・トネッツ図・鍵盤の最小化は `update-layout` のフラグで変える。`AppSnapshot` は下記の `timelineEditor` を公開し、`gridRounded` と `pendingRecovery` はなくした。起動時に自動保存の記録があれば、最初のsnapshotを返す前に確認なしで復元し、復元したProjectは未保存で保存先を持たない。変化点のダイアログはマウスの割当の操作「テンポ・拍子・調の編集」で開き、Projectの置き換え・`cancel-gesture`・`app-hidden`・`close-timeline-editor` で閉じる。
+
+P3Dのフィードバックで、トラック色の未指定の状態をなくした([spec 第3.9節](spec.md#section-3-9))。`Track.color` は必須で、`Track.colorIndex`、`ThemeConfig.trackPalette`・`ThemeOverrides.trackPalette`、`resolveTrackColor` はない。保存した設定に残る `themeOverrides.trackPalette` は未知キーとして扱う。`EditorInitialState.trackPalette` に既定のトラック色の並びを注入し、ランタイムはトラックの追加で `nextTrackColor` を使う。`set-track-color` の `color` はnullを取らない。`AppSnapshot.trackRows` の行は `color` だけを持ち、`colorIndex`・`resolvedColor` はない。
 
 P3Dのフィードバックで、テンポ・拍子・調の変化点の意図を、編集ヘッドではなくtickで対象を指す3つにし、変化点の選択を足した(U185・U188)。ヘッドを使う `set-*-at-head`・`add-*-point-at-head`・`delete-*-at-head` の9つと `open-timeline-editor` はなくし、`AppSnapshot` の `headTempo`・`headMeter`・`headScale` もなくした。
 
