@@ -436,6 +436,13 @@ Enter・Tab・Space・Escapeと修飾キー付きEscapeも、候補の有無に�
 
 ノート等のジェスチャ中は境界の操作を始めない。表示用状態がある間、ランタイムは編集面とトラック一覧のポインタの押下・クリック回数・ホイールを無視し、ノート入力を始めない。境界の操作はジェスチャに数えず、再生の追従を一時停止しない。Project・履歴・未保存状態・発音を変えない。
 
+**ドラッグ中の描画:** 境界のドラッグはポインタの移動ごとに描き直すので、1回の移動の処理を、変わった領域の描き直しに絞る。
+
+- `preview-layout` はlayoutだけを `applyLayoutPatch` で検証し、設定全体(キー割当・マウス割当・配色)を解決し直さない。離したときの `update-layout` は従来どおり `applyConfigPatch` で検証して保存する。
+- 編集面の配置はトラック一覧の3項目(`trackPanelWidthPx`・`trackPanelVisible`・`trackPanelMinimized`)を読まない。Sceneはこの3項目だけが異なる `layoutPreferences` を前と同じ入力として扱い、前のフレームの部分の参照を返す。この項目の一覧は `application/editor/layout.ts` に `editorAreaLayout` と並べて1つだけ置く。
+- `AppSnapshot.trackRows` はProjectとsessionが変わらない間は同じ参照を保ち、UIはトラック一覧の行を配置の変更だけでは描き直さない。
+- UIは計測した編集面とトラック一覧の大きさを、大きさが変わったのと同じフレームの描画に反映する。ResizeObserverの通知の中で同期的に描き直し、編集面の大きさの `resize` を描画の確定(`useLayoutEffect`)から送る。トラック一覧の幅を変えた描画と、広がった編集面のSceneの描画が別のフレームになると、右端のスクロールバーやベロシティレーンのボタンが1フレームずれて見え、トラック一覧の境界線も一覧の端から遅れるためである。
+
 <a id="section-8-7"></a>
 ### 8.7 マウス設定(P3B追加、実装済み)
 

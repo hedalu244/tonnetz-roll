@@ -325,7 +325,7 @@ timelineはこのほかに、前後のグリッド線、範囲内の線の列挙
 
 スケール照会に必要な曲情報は `scaleMap` だけとし、Project全体もそのまま渡せる。背景の再利用はスケールマップと表示範囲・配色・既定値に依存し、ノートだけの編集で背景の区間を作り直さない。
 
-`SceneInput` はProject、`TimelineDefaults`、解決済みの配色、セッション、プレビューの列、隠すノート、編集中のベロシティ、範囲選択の矩形、表示ヘッド、再生ヘッド、表示設定、MIDIの基準、表示領域の寸法、領域の大きさと表示(`layoutPreferences: LayoutPreferences`、P3C)を持つ。プレビューは実ノートまたは入力既定値のベロシティを持つ。`EditorScene` はReactやSVGの型を含まない描画DTOである。`createSceneBuilder` は `buildScene` と同じ結果を返し、前回と同じ入力の部分を再利用する。
+`SceneInput` はProject、`TimelineDefaults`、解決済みの配色、セッション、プレビューの列、隠すノート、編集中のベロシティ、範囲選択の矩形、表示ヘッド、再生ヘッド、表示設定、MIDIの基準、表示領域の寸法、領域の大きさと表示(`layoutPreferences: LayoutPreferences`、P3C)を持つ。プレビューは実ノートまたは入力既定値のベロシティを持つ。`EditorScene` はReactやSVGの型を含まない描画DTOである。`createSceneBuilder` は `buildScene` と同じ結果を返し、前回と同じ入力の部分を再利用する。編集面の配置が読まないトラック一覧の3項目(`trackPanelWidthPx`・`trackPanelVisible`・`trackPanelMinimized`)だけが異なる `layoutPreferences` は前回と同じ入力として扱い、`geometry` とその他の部分の参照を保つ。
 
 ```ts
 declare function editorAreaLayout(view: ViewConfig, preferences: LayoutPreferences, size: SceneSize, velocityLane: AreaDisplay): EditorAreaLayout;
@@ -535,6 +535,7 @@ SMFの読込・書出しはテンポ・拍子・調号の明示イベントだ�
 ```ts
 declare function resolveConfig(defaults: AppConfig, userInput: unknown): ConfigResolution;
 declare function applyConfigPatch(config: AppConfig, patch: ConfigPatch): Result<AppConfig, readonly ConfigIssue[]>;
+declare function applyLayoutPatch(layout: LayoutPreferences, patch: Partial<LayoutPreferences>): Result<LayoutPreferences, readonly ConfigIssue[]>;
 declare function normalizeKeyChord(chord: KeyChord): Result<KeyChord, ConfigIssue>;
 declare function sameKeyChord(left: KeyChord, right: KeyChord): boolean;
 interface ConfigStoragePort {
@@ -554,7 +555,7 @@ declare function resolveAppearanceProfile(
 ): Result<AppearanceProfile, readonly ConfigIssue[]>;
 ```
 
-AppConfigは版、UserPreferences、AppearancePreferences、キー割当を持ち、P3B追加で `mouse: MousePreferences`、P3Cで `layout: LayoutPreferences`(`trackPanelWidthPx`・`tonnetzWidthPx`・`keyboardWidthPx`・`velocityLaneHeightPx`・`tonnetzVisible`・`keyboardVisible`)を加える。`ConfigPatch.layout` は `Partial<LayoutPreferences>` で、指定した項目だけを置き換える。P3Dで `layout` に `trackPanelVisible`・`trackPanelMinimized`・`tonnetzMinimized`・`keyboardMinimized`・`tempoLaneVisible`・`meterLaneVisible`・`scaleLaneVisible`、`UserPreferences` に `velocityLaneMinimized` を加え、前の保存値にない項目は既定で補い通知しない。`GridSpec.kind` から `dotted` を除き、`swing` を裏の線の位置の2セルの組に対する割合(0..1、0.5で等間隔)とした([spec 第3.7節](spec.md#section-3-7))。キー割当のコマンドID `open-project` は `open-file` に改め、古いIDは読み替えない。マウスの割当に場所 `loop-edge` と操作 `edit-timeline-point`(click・double-click、場所は `time-axis`・`time-marker`)を加え、単クリックの `edit-timeline-point` は `menu` と同じく同じ場所・ボタンの別のダブルクリック操作と併用できない。起動は不正項目を既定へ補完して通知し、更新はパッチ全体を原子的に検証する。保存失敗でも現在の有効な設定で編集できる。配色はapplication/config、スケールの意味はcore/pitch・timelineに置き、配色の設定からProjectを変えない。
+AppConfigは版、UserPreferences、AppearancePreferences、キー割当を持ち、P3B追加で `mouse: MousePreferences`、P3Cで `layout: LayoutPreferences`(`trackPanelWidthPx`・`tonnetzWidthPx`・`keyboardWidthPx`・`velocityLaneHeightPx`・`tonnetzVisible`・`keyboardVisible`)を加える。`ConfigPatch.layout` は `Partial<LayoutPreferences>` で、指定した項目だけを置き換える。`applyLayoutPatch` はlayoutだけに同じパッチを当て、`applyConfigPatch` のlayoutと同じ規則(未知キー、項目ごとの値の検証)で検証する。不正なら元のlayoutを変えずにissueを返し、同値なら元の参照を返す。境界のドラッグ中の表示用状態の検証に使い、設定全体を解決し直さない([design 第8.6節](design.md#section-8-6))。P3Dで `layout` に `trackPanelVisible`・`trackPanelMinimized`・`tonnetzMinimized`・`keyboardMinimized`・`tempoLaneVisible`・`meterLaneVisible`・`scaleLaneVisible`、`UserPreferences` に `velocityLaneMinimized` を加え、前の保存値にない項目は既定で補い通知しない。`GridSpec.kind` から `dotted` を除き、`swing` を裏の線の位置の2セルの組に対する割合(0..1、0.5で等間隔)とした([spec 第3.7節](spec.md#section-3-7))。キー割当のコマンドID `open-project` は `open-file` に改め、古いIDは読み替えない。マウスの割当に場所 `loop-edge` と操作 `edit-timeline-point`(click・double-click、場所は `time-axis`・`time-marker`)を加え、単クリックの `edit-timeline-point` は `menu` と同じく同じ場所・ボタンの別のダブルクリック操作と併用できない。起動は不正項目を既定へ補完して通知し、更新はパッチ全体を原子的に検証する。保存失敗でも現在の有効な設定で編集できる。配色はapplication/config、スケールの意味はcore/pitch・timelineに置き、配色の設定からProjectを変えない。
 
 対象別の設定と計算順は[第8.4節](design.md#section-8-4)。`SurfaceStyleInput` はピッチクラスと所属、NoteStyleInputはそれらにtrackColor・velocity・selected・previewを加える。GlowStyleInputはピッチクラス・所属・trackColor・velocity・level(preview/active/selected)を持つ。trackColorはノートのトラックの `Track.color` である。velocityは1〜127の入力とし、鍵盤・トネッツ・通常背景には渡さない。NoteStyleはfill/outline/label/opacity、GlowStyleはfill/label/opacity/backgroundOpacity、SurfaceStyleはfill/label/opacity、RowStyleはfill/opacityを持つ。塗りのalphaはfillに含め、opacity DTOへ重ねて計上しない。描画時にfill.alphaと対象opacity、さらにpreview/発光段階opacityを各1回適用する。StyleError.codeはInvalidPitchClass/InvalidColor/InvalidStyleInputを区別する。色計算は純粋でDOM・SVG・CSSに依存しない。D/Fは計算上の中間色で、DOM/SVG層は追加しない。
 
@@ -643,7 +644,7 @@ declare function createEditor(initial: EditorInitialState, ports: EditorPorts): 
 
 P3Bで追加した公開DTO: `EditorIntent` は `Readonly<{ type: 'update-keymap'; patch: Partial<Keymap> }>` を受け取り、`AppSnapshot` は `keymap: Keymap` を公開する。重複した `InteractionConfig.keymap` はなく、ランタイムが設定を検証・反映し、UIはsnapshotの現在値で表示とショートカット解決を行う。`resolveShortcut` と設定保存portのシグネチャは変更しない。組込み既定値はcompositionから復帰操作用に注入する。
 
-P3Cで追加した公開DTO: `EditorIntent` は `Readonly<{ type: 'preview-layout'; patch: Partial<LayoutPreferences> }>`、`Readonly<{ type: 'update-layout'; patch: Partial<LayoutPreferences> }>`、`Readonly<{ type: 'cancel-layout-preview' }>` を受け取り、`AppSnapshot` は表示中の `layoutPreferences: LayoutPreferences` を公開する(保存形式の `AppConfig.layout` と同じ型。Sceneの配置済みの矩形 `geometry.layout` と区別するため、名前を変えている)。`preview-layout` は保存済みのlayoutへパッチを当てて検証した値を表示用状態に置き、保存しない。不正なパッチは無視する。`update-layout` は `applyConfigPatch` で検証して保存し、表示用状態を捨てる。不正なら通知して有効値を保ち、同値なら保存を省く。`cancel-layout-preview` と `app-hidden` は表示用状態を捨てる。`preview-layout` と `update-layout` はジェスチャ中(`gestureActive`)は無視する。表示用状態がある間は `pointer-down`・`pointer-click-count`・`pointer-wheel`・`track-pointer-down`・`track-click-count` を無視する。表示中のlayoutが変わるたびに、Scene・当たり判定・viewportの範囲制限へ同じ値を使い、範囲を超えたviewportだけを窓のリサイズと同じく詰める。表示用状態はジェスチャに数えない。
+P3Cで追加した公開DTO: `EditorIntent` は `Readonly<{ type: 'preview-layout'; patch: Partial<LayoutPreferences> }>`、`Readonly<{ type: 'update-layout'; patch: Partial<LayoutPreferences> }>`、`Readonly<{ type: 'cancel-layout-preview' }>` を受け取り、`AppSnapshot` は表示中の `layoutPreferences: LayoutPreferences` を公開する(保存形式の `AppConfig.layout` と同じ型。Sceneの配置済みの矩形 `geometry.layout` と区別するため、名前を変えている)。`preview-layout` は保存済みのlayoutへ `applyLayoutPatch` でパッチを当てて検証した値を表示用状態に置き、保存しない。不正なパッチは無視する。`update-layout` は `applyConfigPatch` で検証して保存し、表示用状態を捨てる。不正なら通知して有効値を保ち、同値なら保存を省く。`cancel-layout-preview` と `app-hidden` は表示用状態を捨てる。`preview-layout` と `update-layout` はジェスチャ中(`gestureActive`)は無視する。表示用状態がある間は `pointer-down`・`pointer-click-count`・`pointer-wheel`・`track-pointer-down`・`track-click-count` を無視する。表示中のlayoutが変わるたびに、Scene・当たり判定・viewportの範囲制限へ同じ値を使い、範囲を超えたviewportだけを窓のリサイズと同じく詰める。表示用状態はジェスチャに数えない。
 
 P3Dで変えた公開DTO: `EditorIntent` は `set-velocity-lane-minimized`(`value`)、`close-timeline-editor`、`open-file` を受け取る。`open-project`・`open-midi`・`restore-autosave`・`discard-autosave` はなくした。トラック一覧・トネッツ図・鍵盤の最小化は `update-layout` のフラグで変える。`AppSnapshot` は下記の `timelineEditor` を公開し、`gridRounded` と `pendingRecovery` はなくした。起動時に自動保存の記録があれば、最初のsnapshotを返す前に確認なしで復元し、復元したProjectは未保存で保存先を持たない。変化点のダイアログはマウスの割当の操作「テンポ・拍子・調の編集」で開き、Projectの置き換え・`cancel-gesture`・`app-hidden`・`close-timeline-editor` で閉じる。
 
@@ -678,7 +679,7 @@ timelineSelection: readonly TimelinePointRef[];
 
 ループ範囲のジェスチャ(`LoopRangeStart.fixedTick` を持つ)は、閾値を越えずに終わったら確定を出さず、ループの端で始めたときは反対の端のtickを丸めずに固定する。
 
-`getSnapshot` は更新がない間は同じ参照を返す。購読解除は以後の通知を止める。`dispose` はタイマー・購読・予約音・試聴をすべて解除し、冪等とする。古い読込結果や再生開始結果で新しい状態を上書きしない。
+`getSnapshot` は更新がない間は同じ参照を返す。`AppSnapshot.trackRows` は、Projectとセッションが変わらない間は、ほかの理由でsnapshotを作り直しても同じ参照を返す。購読解除は以後の通知を止める。`dispose` はタイマー・購読・予約音・試聴をすべて解除し、冪等とする。古い読込結果や再生開始結果で新しい状態を上書きしない。
 
 ランタイムは可変の現在値を所有するが、過去のsnapshotを書き換えない。UIの再マウントやReact Strict Modeで音源・購読が二重起動しないライフサイクルにする。
 
