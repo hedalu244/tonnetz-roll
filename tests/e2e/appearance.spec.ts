@@ -4,7 +4,11 @@ import { colorHueDifference } from './color-hue';
 import { restoreVelocityLane } from './areas';
 import { openAppearanceDialog } from './toolbar';
 import { openFile } from './files';
-import { openTimelineDialogAtHead } from './timeline-dialog';
+import {
+  openTimelineDialogAtHead,
+  TICKS_PER_FOUR_FOUR_BAR,
+} from './timeline-dialog';
+import { centerOf } from './layout-geometry';
 import { smfBytes, smfEvent, smfTrack } from '../fixtures/smf';
 
 function reviewMidi(): Uint8Array {
@@ -272,7 +276,7 @@ test('note modulation dims out-of-scale segments and stays independent from the 
   await scaleDialog.getByRole('button', { name: '追加' }).click();
   await page.getByRole('button', { name: '曲の先頭へ' }).click();
   const mark = page.locator(
-    '[data-testid="time-axis-mark"][data-kind="scale"][data-tick="3840"]',
+    `[data-testid="time-axis-mark"][data-kind="scale"][data-tick="${TICKS_PER_FOUR_FOUR_BAR}"]`,
   );
   const markBounds = await mark.boundingBox();
   const row = await page.locator('.piano-row[data-midi="65"]').boundingBox();
@@ -396,18 +400,10 @@ test('note opacity applies once to ordinary notes, previews, and velocity stems'
   const key = page.locator(
     '[data-testid="keyboard-area"] .keyboard-key-center[data-midi="48"]',
   );
-  const keyBounds = await key.boundingBox();
-  if (keyBounds === null) throw new Error('プレビュー位置を取得できません。');
-  await page.mouse.move(
-    keyBounds.x + keyBounds.width / 2,
-    keyBounds.y + keyBounds.height / 2,
-  );
+  const keyCenter = await centerOf(key);
+  await page.mouse.move(keyCenter.x, keyCenter.y);
   await page.mouse.down();
-  await page.mouse.move(
-    keyBounds.x + keyBounds.width / 2 + 40,
-    keyBounds.y + keyBounds.height / 2,
-    { steps: 3 },
-  );
+  await page.mouse.move(keyCenter.x + 40, keyCenter.y, { steps: 3 });
   const preview = page.locator('.piano-preview-shape').first();
   await expect(preview).toBeVisible();
   await expect(preview).toHaveCSS('fill-opacity', '0.08');
@@ -1008,12 +1004,8 @@ test('glow surface and background opacity render separately without changing the
   const keyboardCenter = page.locator(
     '[data-testid="keyboard-area"] .keyboard-key-center[data-midi="60"]',
   );
-  const bounds = await keyboardCenter.boundingBox();
-  if (bounds === null) throw new Error('鍵盤の位置がありません。');
-  await page.mouse.click(
-    bounds.x + bounds.width / 2,
-    bounds.y + bounds.height / 2,
-  );
+  const center = await centerOf(keyboardCenter);
+  await page.mouse.click(center.x, center.y);
   await expect(page.locator('.tonnetz-node[data-midi="60"]')).toHaveAttribute(
     'data-glow',
     'selected',
@@ -1102,13 +1094,8 @@ test('note selection mix ratio changes selected note bodies without changing glo
   await expect(page.locator('.piano-note')).toHaveCount(2);
   const selectedNote = page.locator('.piano-note[data-midi="60"]');
   const selectedShape = selectedNote.locator('.piano-note-shape');
-  const selectedBounds = await selectedShape.boundingBox();
-  if (selectedBounds === null)
-    throw new Error('選択ノートの位置がありません。');
-  await page.mouse.click(
-    selectedBounds.x + selectedBounds.width / 2,
-    selectedBounds.y + selectedBounds.height / 2,
-  );
+  const selectedCenter = await centerOf(selectedShape);
+  await page.mouse.click(selectedCenter.x, selectedCenter.y);
   await expect(selectedNote).toHaveAttribute('data-selected', 'true');
 
   const ordinaryShape = page.locator(

@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import type { Locator, Page } from '@playwright/test';
-import { centerY } from './layout-geometry';
+import { boundsOf, centerOf, centerY } from './layout-geometry';
 import { installSavedSettings, readSavedSettings } from './saved-settings';
 import { createDefaultViewConfig } from '../../src/composition/defaults';
 import { restoreVelocityLane } from './areas';
@@ -44,12 +44,6 @@ function splitter(
   return page.getByTestId(`layout-splitter-${area}`);
 }
 
-async function bounds(locator: Locator) {
-  const rect = await locator.boundingBox();
-  if (rect === null) throw new Error('対象要素の座標を取得できません。');
-  return rect;
-}
-
 async function rollAreaWidth(page: Page): Promise<number> {
   const width = await page.locator('.piano-row').first().getAttribute('width');
   if (width === null) throw new Error('ピアノロールの幅を取得できません。');
@@ -63,8 +57,8 @@ async function rollAreaLeft(page: Page): Promise<number> {
 }
 
 async function clickAtCenter(page: Page, locator: Locator): Promise<void> {
-  const rect = await bounds(locator);
-  await page.mouse.click(rect.x + rect.width / 2, rect.y + rect.height / 2);
+  const point = await centerOf(locator);
+  await page.mouse.click(point.x, point.y);
 }
 
 async function dragBy(
@@ -73,9 +67,8 @@ async function dragBy(
   dx: number,
   dy = 0,
 ): Promise<void> {
-  const rect = await bounds(locator);
-  const x = rect.x + rect.width / 2;
-  const y = rect.y + rect.height / 2;
+  const point = await centerOf(locator);
+  const { x, y } = point;
   await page.mouse.move(x, y);
   await page.mouse.down();
   await page.mouse.move(x + dx, y + dy, { steps: 5 });
@@ -199,6 +192,11 @@ test('content stays at its final position while a boundary is held', async ({
     page.locator('.velocity-stem-cap').first(),
     page.locator('.edit-head-handle'),
   ];
+  const targetBounds = async (target: Locator) => {
+    const bounds = await target.boundingBox();
+    if (bounds === null) throw new Error('対象要素の座標を取得できません。');
+    return bounds;
+  };
 
   for (const sample of samples) {
     const boundary =
@@ -207,7 +205,7 @@ test('content stays at its final position while a boundary is held', async ({
         : splitter(page, sample.area);
     const currentValue = Number(await boundary.getAttribute('aria-valuenow'));
     const expectedValue = currentValue + sample.delta;
-    const rect = await bounds(boundary);
+    const rect = await boundsOf(boundary);
     const x = rect.x + rect.width / 2;
     const y = rect.y + rect.height / 2;
     await page.mouse.move(x, y);
@@ -219,7 +217,7 @@ test('content stays at its final position while a boundary is held', async ({
     );
     await page.screenshot({ path: sample.screenshot });
     const heldBounds = await Promise.all(
-      targets.map((target) => bounds(target)),
+      targets.map((target) => targetBounds(target)),
     );
 
     await page.mouse.up();
@@ -231,7 +229,7 @@ test('content stays at its final position while a boundary is held', async ({
       .poll(async () => (await readLayout(page))?.[sample.layoutKey])
       .toBe(expectedValue);
     const settledBounds = await Promise.all(
-      targets.map((target) => bounds(target)),
+      targets.map((target) => targetBounds(target)),
     );
 
     heldBounds.forEach((held, index) => {
@@ -250,7 +248,7 @@ test('Tonnetz splitter previews, preserves row alignment, and saves its width', 
   await ready(page);
   const tonnetzSplitter = splitter(page, 'tonnetz');
   const keyboardSplitter = splitter(page, 'keyboard');
-  const keyboardX = (await bounds(keyboardSplitter)).x;
+  const keyboardX = (await boundsOf(keyboardSplitter)).x;
   const rollWidth = await rollAreaWidth(page);
 
   await tonnetzSplitter.hover();
@@ -260,7 +258,7 @@ test('Tonnetz splitter previews, preserves row alignment, and saves its width', 
   await expect(tonnetzSplitter).toHaveAttribute('aria-valuenow', '500');
   await expect(keyboardSplitter).toHaveAttribute('aria-valuenow', '96');
   await expect
-    .poll(async () => (await bounds(keyboardSplitter)).x)
+    .poll(async () => (await boundsOf(keyboardSplitter)).x)
     .toBeCloseTo(keyboardX + 60, 1);
   await expect.poll(() => rollAreaWidth(page)).toBe(rollWidth - 60);
 
@@ -381,9 +379,8 @@ test('track panel boundary drag keeps the right-edge controls on the editor fram
     };
   });
 
-  const rect = await bounds(boundary);
-  const x = rect.x + rect.width / 2;
-  const y = rect.y + rect.height / 2;
+  const center = await centerOf(boundary);
+  const { x, y } = center;
   await page.mouse.move(x, y);
   await page.mouse.down();
   const session = await page.context().newCDPSession(page);
@@ -450,9 +447,9 @@ test('Escape and window blur cancel a layout preview without saving it', async (
   await ready(page);
   const savedBefore = await readSettings(page);
   const boundary = splitter(page, 'tonnetz');
-  let rect = await bounds(boundary);
-  let x = rect.x + rect.width / 2;
-  let y = rect.y + rect.height / 2;
+  let center = await centerOf(boundary);
+  let x = center.x;
+  let y = center.y;
   await page.mouse.move(x, y);
   await page.mouse.down();
   await page.mouse.move(x + 80, y, { steps: 4 });
@@ -463,9 +460,9 @@ test('Escape and window blur cancel a layout preview without saving it', async (
   await expect(boundary).toHaveAttribute('aria-valuenow', '440');
   await expect.poll(() => readSettings(page)).toBe(savedBefore);
 
-  rect = await bounds(boundary);
-  x = rect.x + rect.width / 2;
-  y = rect.y + rect.height / 2;
+  center = await centerOf(boundary);
+  x = center.x;
+  y = center.y;
   await page.mouse.move(x, y);
   await page.mouse.down();
   await page.mouse.move(x + 80, y, { steps: 4 });
@@ -583,11 +580,11 @@ test('track panel boundary resizes, disappears when collapsed, and restores its 
 }) => {
   await ready(page);
   const boundary = splitter(page, 'trackPanel');
-  const svgWidth = (await bounds(page.locator('.editor-svg'))).width;
+  const svgWidth = (await boundsOf(page.locator('.editor-svg'))).width;
   await dragBy(page, boundary, 40);
   await expect(boundary).toHaveAttribute('aria-valuenow', '240');
   await expect
-    .poll(async () => (await bounds(page.locator('.editor-svg'))).width)
+    .poll(async () => (await boundsOf(page.locator('.editor-svg'))).width)
     .toBeCloseTo(svgWidth - 40, 1);
   await expect
     .poll(async () => (await readLayout(page))?.trackPanelWidthPx)
@@ -612,8 +609,8 @@ test('visibility menu removes regions and boundaries while retaining widths', as
   await expect(page.getByTestId('tonnetz-area')).toHaveCount(0);
   await expect(splitter(page, 'tonnetz')).toHaveCount(0);
   await expect.poll(() => rollAreaWidth(page)).toBe(rollWidth + 440);
-  const svg = await bounds(page.locator('.editor-svg'));
-  const keyboardKey = await bounds(
+  const svg = await boundsOf(page.locator('.editor-svg'));
+  const keyboardKey = await boundsOf(
     page.getByTestId('keyboard-area').locator('.keyboard-key-center').first(),
   );
   expect(keyboardKey.x).toBeCloseTo(svg.x, 1);
@@ -754,9 +751,8 @@ test('velocity boundary previews, preserves scroll position, and saves its heigh
   await page.screenshot({
     path: 'test-results/area-resize-velocity-boundary.png',
   });
-  const rect = await bounds(boundary);
-  const x = rect.x + rect.width / 2;
-  const y = rect.y + rect.height / 2;
+  const center = await centerOf(boundary);
+  const { x, y } = center;
   await page.mouse.move(x, y);
   await page.mouse.down();
   await page.mouse.move(x, y - 20, { steps: 2 });
@@ -792,9 +788,8 @@ test('velocity boundary cancels with Escape and respects both size limits', asyn
 }) => {
   await ready(page);
   const boundary = await showVelocityLane(page);
-  const rect = await bounds(boundary);
-  const x = rect.x + rect.width / 2;
-  const y = rect.y + rect.height / 2;
+  const center = await centerOf(boundary);
+  const { x, y } = center;
   await page.mouse.move(x, y);
   await page.mouse.down();
   await page.mouse.move(x, y - 20, { steps: 2 });
@@ -809,8 +804,7 @@ test('velocity boundary cancels with Escape and respects both size limits', asyn
 
   await dragBy(page, boundary, 0, 200);
   await expect(boundary).toHaveAttribute('aria-valuenow', '48');
-  const minBounds = await bounds(boundary);
-  const minCenterY = minBounds.y + minBounds.height / 2;
+  const minCenterY = (await centerOf(boundary)).y;
   const maxHeight = await boundary.getAttribute('aria-valuemax');
   if (maxHeight === null) throw new Error('境界の上限を取得できません。');
   await dragBy(page, boundary, 0, 5 - minCenterY);
@@ -867,7 +861,7 @@ test('centers the velocity splitter on the lane top', async ({ page }) => {
   const { boundary, stem, middleStem, lane } = await prepareVelocityStems(page);
   await expect(stem).toHaveAttribute('data-velocity', '96');
   await expect(middleStem).toHaveAttribute('data-velocity', '96');
-  const rect = await bounds(boundary);
+  const rect = await boundsOf(boundary);
   expect(Math.abs(rect.y + rect.height / 2 - lane.y)).toBeLessThanOrEqual(1);
   expect(rect.height).toBe(6);
 });
@@ -926,7 +920,9 @@ test('extends roll grid lines and velocity value lines through the lane', async 
   );
   expect(valueLineValues).toEqual(['31', '63', '95', '127']);
   const line127 = page.locator('.velocity-value-line[data-value="127"]');
-  const line127Bounds = await bounds(line127);
+  const line127Bounds = await line127.boundingBox();
+  if (line127Bounds === null)
+    throw new Error('ベロシティの値線の座標を取得できません。');
   expect(
     Math.abs(
       line127Bounds.y +
@@ -952,30 +948,21 @@ test('keeps maximum tips below the velocity splitter', async ({ page }) => {
     createDefaultViewConfig().velocityLaneTopMarginPx;
 
   const cap = stem.locator('.velocity-stem-cap');
-  const capBounds = await cap.boundingBox();
-  if (capBounds === null) throw new Error('ベロシティの先端がありません。');
-  let x = capBounds.x + capBounds.width / 2;
-  let y = capBounds.y + capBounds.height / 2;
+  const capCenter = await centerOf(cap);
+  let x = capCenter.x;
+  let y = capCenter.y;
   await page.mouse.move(x, y);
   await page.mouse.down();
   await page.mouse.move(x, lane.y - 10, { steps: 5 });
   await page.mouse.up();
   await expect(stem).toHaveAttribute('data-velocity', '127');
 
-  const topCapBounds = await cap.boundingBox();
-  if (topCapBounds === null) throw new Error('ベロシティの先端がありません。');
+  const topCapCenter = await centerOf(cap);
   expect(
-    Math.abs(
-      topCapBounds.y +
-        topCapBounds.height / 2 -
-        (lane.y + velocityLaneTopMarginPx),
-    ),
+    Math.abs(topCapCenter.y - (lane.y + velocityLaneTopMarginPx)),
   ).toBeLessThanOrEqual(1);
-  const hoverRect = await bounds(boundary);
-  await page.mouse.move(
-    hoverRect.x + hoverRect.width / 2,
-    hoverRect.y + hoverRect.height / 2,
-  );
+  const boundaryCenter = await centerOf(boundary);
+  await page.mouse.move(boundaryCenter.x, boundaryCenter.y);
   await page.screenshot({ path: 'test-results/velocity-lane-margin.png' });
 
   const savedHeight = await boundary.getAttribute('aria-valuenow');
@@ -986,11 +973,9 @@ test('keeps maximum tips below the velocity splitter', async ({ page }) => {
     .poll(async () => (await readLayout(page))?.velocityLaneHeightPx)
     .toBe(savedHeightValue);
 
-  const settledCapBounds = await cap.boundingBox();
-  if (settledCapBounds === null)
-    throw new Error('ベロシティの先端がありません。');
-  x = settledCapBounds.x + settledCapBounds.width / 2;
-  y = settledCapBounds.y + settledCapBounds.height / 2;
+  const settledCapCenter = await centerOf(cap);
+  x = settledCapCenter.x;
+  y = settledCapCenter.y;
   await page.mouse.move(x, y);
   await page.mouse.down();
   await page.mouse.move(x, y + 30, { steps: 4 });
@@ -1014,11 +999,9 @@ test('maps tip drags through the velocity value area', async ({ page }) => {
   const velocityLaneTopMarginPx =
     createDefaultViewConfig().velocityLaneTopMarginPx;
   const middleCap = middleStem.locator('.velocity-stem-cap');
-  const middleCapBounds = await middleCap.boundingBox();
-  if (middleCapBounds === null)
-    throw new Error('ベロシティの先端がありません。');
-  const x = middleCapBounds.x + middleCapBounds.width / 2;
-  const y = middleCapBounds.y + middleCapBounds.height / 2;
+  const middleCapCenter = await centerOf(middleCap);
+  const x = middleCapCenter.x;
+  const y = middleCapCenter.y;
   const valueAreaHeight = lane.height - velocityLaneTopMarginPx;
   await page.mouse.move(x, y);
   await page.mouse.down();
@@ -1037,12 +1020,12 @@ test('resizes the lane from just below its top and keeps velocities', async ({
     await middleStem.getAttribute('data-velocity');
   if (stemVelocityBeforeResize === null || middleVelocityBeforeResize === null)
     throw new Error('ベロシティ値を取得できません。');
-  const resizeStart = await bounds(boundary);
+  const resizeStart = await centerOf(boundary);
   const previousHeightAttribute = await boundary.getAttribute('aria-valuenow');
   if (previousHeightAttribute === null)
     throw new Error('ベロシティレーン境界の値を取得できません。');
   const previousHeight = Number(previousHeightAttribute);
-  const resizeX = resizeStart.x + resizeStart.width / 2;
+  const resizeX = resizeStart.x;
   const resizeY = lane.y + 2;
   await page.mouse.move(resizeX, resizeY);
   await page.mouse.down();
@@ -1120,7 +1103,7 @@ test('700 pixel window shrinks display widths first and keeps the saved widths',
   const tonnetzBoundary = splitter(page, 'tonnetz');
   await dragBy(page, tonnetzBoundary, 50);
   await expect(tonnetzBoundary).toHaveAttribute('aria-valuenow', '280');
-  const beforeDragX = (await bounds(tonnetzBoundary)).x;
+  const beforeDragX = (await boundsOf(tonnetzBoundary)).x;
   await dragBy(page, tonnetzBoundary, -40);
   await expect(tonnetzBoundary).toHaveAttribute('aria-valuenow', '240');
   await expect(splitter(page, 'keyboard')).toHaveAttribute(
@@ -1128,7 +1111,7 @@ test('700 pixel window shrinks display widths first and keeps the saved widths',
     '88',
   );
   await expect
-    .poll(async () => (await bounds(tonnetzBoundary)).x)
+    .poll(async () => (await boundsOf(tonnetzBoundary)).x)
     .toBeCloseTo(beforeDragX - 40, 1);
   await expect
     .poll(async () => (await readLayout(page))?.tonnetzWidthPx)
@@ -1179,7 +1162,7 @@ test('400 pixel window scrolls the workspace to reveal the piano-roll end', asyn
   await workspace.evaluate((element) => {
     element.scrollLeft = element.scrollWidth;
   });
-  const roll = await bounds(page.getByTestId('piano-roll-area'));
+  const roll = await boundsOf(page.getByTestId('piano-roll-area'));
   const rightEdge = await workspace.evaluate(
     (element) => element.getBoundingClientRect().right,
   );
@@ -1227,8 +1210,8 @@ test('tonnetz width changes keep ruler timing and roll input aligned to a bar', 
   );
   expect(resizedSecondBar - resizedRollLeft).toBeCloseTo(initialDistance, 5);
 
-  const row = await bounds(page.locator('.piano-row[data-midi="48"]'));
-  const svg = await bounds(page.locator('.editor-svg'));
+  const row = await boundsOf(page.locator('.piano-row[data-midi="48"]'));
+  const svg = await boundsOf(page.locator('.editor-svg'));
   await page.mouse.click(svg.x + resizedSecondBar + 1, row.y + row.height / 2);
   const noteShape = page.locator(
     '.piano-note[data-midi="48"] .piano-note-shape',

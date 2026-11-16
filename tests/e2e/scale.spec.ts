@@ -1,8 +1,11 @@
 import { expect, test } from '@playwright/test';
 import {
-  openTimelineDialogAt,
   openTimelineDialogAtHead,
+  openTimelineDialogAtMark,
+  TICKS_PER_FOUR_FOUR_BAR,
+  TICKS_PER_QUARTER,
 } from './timeline-dialog';
+import { centerOf } from './layout-geometry';
 
 function keyboardKey(page: import('@playwright/test').Page, midi: number) {
   return page.locator(`.keyboard-key[data-midi="${midi}"]`).first();
@@ -17,19 +20,6 @@ async function selectScaleAtHead(
   if ((await dialog.locator('h2').innerText()).endsWith('を追加'))
     await dialog.getByRole('button', { name: '追加' }).click();
   else await page.keyboard.press('Escape');
-}
-
-async function rightClickMark(
-  page: import('@playwright/test').Page,
-  selector: string,
-): Promise<void> {
-  const mark = page.locator(selector);
-  const bounds = await mark.boundingBox();
-  if (bounds === null) throw new Error('時間軸の印が見つかりません。');
-  const lane = await mark.getAttribute('data-kind');
-  if (lane !== 'tempo' && lane !== 'meter' && lane !== 'scale')
-    throw new Error('時間軸の印の種類が不正です。');
-  await openTimelineDialogAt(page, lane, bounds.x + bounds.width / 2);
 }
 
 test('edits the key signature from its lane and supports undo and redo', async ({
@@ -96,18 +86,10 @@ test('renders time-split roll backgrounds, display-tick Tonnetz rows, and matchi
   const cKey = page.locator(
     '.keyboard-key--white[data-midi="60"] .keyboard-key-center',
   );
-  const keyBounds = await cKey.boundingBox();
-  if (keyBounds === null) throw new Error('鍵盤の位置を取得できません。');
-  await page.mouse.move(
-    keyBounds.x + keyBounds.width / 2,
-    keyBounds.y + keyBounds.height / 2,
-  );
+  const keyCenter = await centerOf(cKey);
+  await page.mouse.move(keyCenter.x, keyCenter.y);
   await page.mouse.down();
-  await page.mouse.move(
-    keyBounds.x + keyBounds.width / 2 + 40,
-    keyBounds.y + keyBounds.height / 2,
-    { steps: 3 },
-  );
+  await page.mouse.move(keyCenter.x + 40, keyCenter.y, { steps: 3 });
   await expect(page.locator('.piano-preview')).toBeVisible();
   await expect(
     page.locator(
@@ -171,7 +153,7 @@ test('adds a key point at the head and edits that event without moving it', asyn
   const addScale = await openTimelineDialogAtHead(page, 'scale');
   await addScale.getByRole('button', { name: '追加' }).click();
   const point = page.locator(
-    '[data-testid="time-axis-mark"][data-kind="scale"][data-tick="3840"]',
+    `[data-testid="time-axis-mark"][data-kind="scale"][data-tick="${TICKS_PER_FOUR_FOUR_BAR}"]`,
   );
   await expect(point).toHaveText('Cメジャー');
   await expect(
@@ -202,7 +184,7 @@ test('adds a key point at the head and edits that event without moving it', asyn
   await selectScaleAtHead(page, 'Dメジャー');
   await expect(
     page.locator(
-      '[data-testid="time-axis-mark"][data-kind="scale"][data-tick="3840"]',
+      `[data-testid="time-axis-mark"][data-kind="scale"][data-tick="${TICKS_PER_FOUR_FOUR_BAR}"]`,
     ),
   ).toHaveText('Dメジャー');
 });
@@ -238,9 +220,12 @@ test('edits marked tempo and key points, deletes them, and adds at the exact hea
     ),
   ).toHaveText('♩=90');
   await page.getByRole('button', { name: '次の小節へ' }).click();
-  await rightClickMark(
+  await openTimelineDialogAtMark(
     page,
-    '[data-testid="time-axis-mark"][data-kind="tempo"][data-tick="0"]',
+    'tempo',
+    page.locator(
+      '[data-testid="time-axis-mark"][data-kind="tempo"][data-tick="0"]',
+    ),
   );
   const tempoEdit = page.getByRole('dialog', {
     name: 'テンポの変化点（1.1.0）',
@@ -263,9 +248,12 @@ test('edits marked tempo and key points, deletes them, and adds at the exact hea
       '[data-testid="time-axis-mark"][data-kind="scale"][data-tick="0"]',
     ),
   ).toHaveText('Gメジャー');
-  await rightClickMark(
+  await openTimelineDialogAtMark(
     page,
-    '[data-testid="time-axis-mark"][data-kind="scale"][data-tick="0"]',
+    'scale',
+    page.locator(
+      '[data-testid="time-axis-mark"][data-kind="scale"][data-tick="0"]',
+    ),
   );
   const scaleEdit = page.getByRole('dialog', {
     name: '調の変化点（1.1.0）',
@@ -305,7 +293,10 @@ test('edits marked tempo and key points, deletes them, and adds at the exact hea
     .map(Number);
   if (bar === undefined || beat === undefined || subTick === undefined)
     throw new Error('編集ヘッドの位置を取得できません。');
-  const tick = (bar - 1) * 3840 + (beat - 1) * 960 + subTick;
+  const tick =
+    (bar - 1) * TICKS_PER_FOUR_FOUR_BAR +
+    (beat - 1) * TICKS_PER_QUARTER +
+    subTick;
   const addTempoAtHead = await openTimelineDialogAtHead(page, 'tempo');
   await addTempoAtHead.getByRole('button', { name: '追加' }).click();
   const addScaleAtHead = await openTimelineDialogAtHead(page, 'scale');
@@ -330,7 +321,7 @@ test('keeps a note whole while drawing and editing its scale-split segments', as
   await page.getByRole('button', { name: '曲の先頭へ' }).click();
 
   const mark = page.locator(
-    '[data-testid="time-axis-mark"][data-kind="scale"][data-tick="3840"]',
+    `[data-testid="time-axis-mark"][data-kind="scale"][data-tick="${TICKS_PER_FOUR_FOUR_BAR}"]`,
   );
   const markBounds = await mark.boundingBox();
   const row = await page.locator('.piano-row[data-midi="65"]').boundingBox();

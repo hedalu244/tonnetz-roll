@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import type { Locator } from '@playwright/test';
+import { centerOf } from './layout-geometry';
 import { createDefaultAppConfig } from '../../src/composition/defaults';
 import {
   installSavedSettings,
@@ -197,15 +198,8 @@ for (const button of ['left', 'middle', 'right'] as const) {
     await page.mouse.click(point.x, point.y);
     const note = page.locator('.piano-note-shape').first();
     await expect(note).toBeVisible();
-    const bounds = await note.boundingBox();
-    if (bounds === null)
-      throw new Error('Created note geometry is unavailable');
-
-    await page.mouse.dblclick(
-      bounds.x + bounds.width / 2,
-      bounds.y + bounds.height / 2,
-      { button },
-    );
+    const center = await centerOf(note);
+    await page.mouse.dblclick(center.x, center.y, { button });
     await expect(page.locator('.piano-note-shape')).toHaveCount(0);
   });
 }
@@ -228,14 +222,10 @@ test('does not delete a note on Alt double-click with the default exact binding'
   await page.mouse.click(roll.x + 64, row.y + row.height / 2);
   const note = page.locator('.piano-note-shape').first();
   await expect(note).toBeVisible();
-  const bounds = await note.boundingBox();
-  if (bounds === null) throw new Error('Created note geometry is unavailable');
+  const center = await centerOf(note);
 
   await page.keyboard.down('Alt');
-  await page.mouse.dblclick(
-    bounds.x + bounds.width / 2,
-    bounds.y + bounds.height / 2,
-  );
+  await page.mouse.dblclick(center.x, center.y);
   await page.keyboard.up('Alt');
   await expect(page.locator('.piano-note-shape')).toHaveCount(1);
 });
@@ -275,14 +265,10 @@ test('deletes a note on Alt double-click when exact is disabled', async ({
   await page.mouse.click(roll.x + 64, row.y + row.height / 2);
   const note = page.locator('.piano-note-shape').first();
   await expect(note).toBeVisible();
-  const bounds = await note.boundingBox();
-  if (bounds === null) throw new Error('Created note geometry is unavailable');
+  const center = await centerOf(note);
 
   await page.keyboard.down('Alt');
-  await page.mouse.dblclick(
-    bounds.x + bounds.width / 2,
-    bounds.y + bounds.height / 2,
-  );
+  await page.mouse.dblclick(center.x, center.y);
   await page.keyboard.up('Alt');
   await expect(page.locator('.piano-note-shape')).toHaveCount(0);
 });

@@ -1,24 +1,13 @@
 import { expect, test } from '@playwright/test';
-import type { Locator, Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
+import { boundsOf } from './layout-geometry';
+import type { Bounds } from './layout-geometry';
 import type { PointerBinding } from '../../src/application/config';
 import { createDefaultAppConfig } from '../../src/composition/defaults';
 import {
   installSavedSettings,
   expectSavedSettingsAccepted,
 } from './saved-settings';
-
-type Bounds = Readonly<{
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-}>;
-
-async function boundsOf(locator: Locator): Promise<Bounds> {
-  const bounds = await locator.boundingBox();
-  if (bounds === null) throw new Error('対象要素の座標を取得できません。');
-  return bounds;
-}
 
 async function noteBounds(page: Page, index: number): Promise<Bounds> {
   return boundsOf(

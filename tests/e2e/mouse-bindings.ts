@@ -1,5 +1,6 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 import { openAppearanceDialog } from './toolbar';
+import { centerOf } from './layout-geometry';
 
 export const SURFACE_TABLE = 'ピアノロール・鍵盤・トネッツ図の開始割当';
 
@@ -62,14 +63,10 @@ export async function captureInputButton(
   keys: readonly string[] = [],
 ): Promise<void> {
   const field = dialog.getByRole('group', { name: '入力', exact: true });
-  const bounds = await field.boundingBox();
-  if (bounds === null) throw new Error('入力欄の位置を取得できません。');
+  const center = await centerOf(field);
   for (const key of keys) await page.keyboard.down(key);
   try {
-    await page.mouse.move(
-      bounds.x + bounds.width / 2,
-      bounds.y + bounds.height / 2,
-    );
+    await page.mouse.move(center.x, center.y);
     await page.mouse.down({ button });
     await page.mouse.up({ button });
   } finally {

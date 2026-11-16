@@ -1,25 +1,20 @@
 import { expect, test } from '@playwright/test';
+import { boundsOf } from './layout-geometry';
 import { restoreVelocityLane } from './areas';
 import { installSavedSettings, readSavedSettings } from './saved-settings';
 import { openAppearanceDialog, toggleViewMenuItem } from './toolbar';
 import { openTimelineDialogAtHead } from './timeline-dialog';
-
-async function bounds(locator: import('@playwright/test').Locator) {
-  const rect = await locator.boundingBox();
-  if (rect === null) throw new Error('領域の座標を取得できません。');
-  return rect;
-}
 
 test('the default velocity strip restores the lane and its header minimizes it', async ({
   page,
 }) => {
   await page.goto('/');
   const velocityStrip = page.getByTestId('area-strip-velocity');
-  const roll = await bounds(page.getByTestId('piano-roll-area'));
+  const roll = await boundsOf(page.getByTestId('piano-roll-area'));
   await expect(velocityStrip).toBeVisible();
   await expect(page.getByTestId('layout-splitter-velocity')).toHaveCount(0);
-  const velocityStripBounds = await bounds(velocityStrip);
-  const velocityStripIcon = await bounds(velocityStrip.locator('svg'));
+  const velocityStripBounds = await boundsOf(velocityStrip);
+  const velocityStripIcon = await boundsOf(velocityStrip.locator('svg'));
   expect(Math.abs(velocityStripBounds.x - roll.x)).toBeLessThanOrEqual(1);
   expect(Math.abs(velocityStripBounds.width - roll.width)).toBeLessThanOrEqual(
     1,
@@ -36,8 +31,8 @@ test('the default velocity strip restores the lane and its header minimizes it',
   await expect(velocityMinimizeButton).toBeVisible();
   await expect(velocityMinimizeButton).toHaveText('');
   await expect(page.getByTestId('velocity-lane-area')).toBeVisible();
-  const buttonBounds = await bounds(velocityMinimizeButton);
-  const buttonIcon = await bounds(velocityMinimizeButton.locator('svg'));
+  const buttonBounds = await boundsOf(velocityMinimizeButton);
+  const buttonIcon = await boundsOf(velocityMinimizeButton.locator('svg'));
   expect(buttonBounds.x + buttonBounds.width).toBeCloseTo(
     roll.x + roll.width,
     0,
@@ -55,22 +50,24 @@ test('Tonnetz minimizes to a 24-pixel strip and restores from the strip body', a
 }) => {
   await page.goto('/');
   const keyboardHeader = page.getByTestId('area-header-keyboard');
-  const initialKeyboard = await bounds(keyboardHeader);
-  const initialTonnetz = await bounds(page.getByTestId('area-header-tonnetz'));
+  const initialKeyboard = await boundsOf(keyboardHeader);
+  const initialTonnetz = await boundsOf(
+    page.getByTestId('area-header-tonnetz'),
+  );
   await page.getByRole('button', { name: 'トネッツ図を最小化' }).click();
 
   const strip = page.getByTestId('area-strip-tonnetz');
   await expect(strip).toBeVisible();
-  const stripBounds = await bounds(strip);
+  const stripBounds = await boundsOf(strip);
   expect(stripBounds.width).toBe(24);
   await expect
-    .poll(async () => (await bounds(keyboardHeader)).x)
+    .poll(async () => (await boundsOf(keyboardHeader)).x)
     .toBe(initialKeyboard.x - initialTonnetz.width + 24);
 
   await strip.click({ position: { x: 12, y: 100 } });
   await expect(page.getByTestId('area-strip-tonnetz')).toHaveCount(0);
   await expect
-    .poll(async () => (await bounds(keyboardHeader)).x)
+    .poll(async () => (await boundsOf(keyboardHeader)).x)
     .toBe(initialKeyboard.x);
 });
 
@@ -79,21 +76,21 @@ test('keyboard minimizes to a 24-pixel strip and restores from the strip body', 
 }) => {
   await page.goto('/');
   const keyboardHeader = page.getByTestId('area-header-keyboard');
-  const initialKeyboard = await bounds(keyboardHeader);
-  const initialRoll = await bounds(page.getByTestId('piano-roll-area'));
+  const initialKeyboard = await boundsOf(keyboardHeader);
+  const initialRoll = await boundsOf(page.getByTestId('piano-roll-area'));
   await page.getByRole('button', { name: '鍵盤を最小化' }).click();
 
   const strip = page.getByTestId('area-strip-keyboard');
   await expect(strip).toBeVisible();
-  expect((await bounds(strip)).width).toBe(24);
+  expect((await boundsOf(strip)).width).toBe(24);
   await expect
-    .poll(async () => (await bounds(page.getByTestId('piano-roll-area'))).x)
+    .poll(async () => (await boundsOf(page.getByTestId('piano-roll-area'))).x)
     .toBe(initialRoll.x - initialKeyboard.width + 24);
 
   await strip.click({ position: { x: 12, y: 100 } });
   await expect(page.getByTestId('area-strip-keyboard')).toHaveCount(0);
   await expect
-    .poll(async () => (await bounds(page.getByTestId('piano-roll-area'))).x)
+    .poll(async () => (await boundsOf(page.getByTestId('piano-roll-area'))).x)
     .toBe(initialRoll.x);
   await expect(keyboardHeader).toHaveText('');
 });
@@ -108,9 +105,9 @@ test('track list minimizes to a 24-pixel strip with a restore button and track c
     name: 'トラック一覧を元に戻す',
   });
   await expect(restoreButton).toBeVisible();
-  expect((await bounds(restoreButton)).width).toBe(24);
-  expect((await bounds(restoreButton)).height).toBe(24);
-  expect((await bounds(page.locator('.track-panel'))).width).toBe(24);
+  expect((await boundsOf(restoreButton)).width).toBe(24);
+  expect((await boundsOf(restoreButton)).height).toBe(24);
+  expect((await boundsOf(page.locator('.track-panel'))).width).toBe(24);
   await expect(page.locator('.track-panel-chip')).toHaveCount(1);
   await expect(page.locator('.track-panel')).toHaveText('');
   await expect(page.locator('.track-row-color')).toHaveCount(0);
@@ -271,14 +268,14 @@ test('timeline lane visibility changes layout, saves, and restores after reload'
   );
   await expect(tempoMarks).toHaveCount(2);
   await expect(tempoCarried).toHaveCount(0);
-  const initialTempo = await bounds(tempoRow);
-  const initialMeter = await bounds(
+  const initialTempo = await boundsOf(tempoRow);
+  const initialMeter = await boundsOf(
     page.locator('.time-axis-background[data-row="meter"]'),
   );
-  const initialBars = await bounds(
+  const initialBars = await boundsOf(
     page.locator('.time-axis-background[data-row="bars"]'),
   );
-  const initialRoll = await bounds(page.getByTestId('piano-roll-area'));
+  const initialRoll = await boundsOf(page.getByTestId('piano-roll-area'));
 
   await toggleViewMenuItem(page, 'テンポのレーン');
   await expect(tempoRow).toHaveCount(0);
@@ -288,12 +285,15 @@ test('timeline lane visibility changes layout, saves, and restores after reload'
   await expect
     .poll(
       async () =>
-        (await bounds(page.locator('.time-axis-background[data-row="meter"]')))
-          .y,
+        (
+          await boundsOf(
+            page.locator('.time-axis-background[data-row="meter"]'),
+          )
+        ).y,
     )
     .toBe(initialTempo.y);
   await expect
-    .poll(async () => (await bounds(page.getByTestId('piano-roll-area'))).y)
+    .poll(async () => (await boundsOf(page.getByTestId('piano-roll-area'))).y)
     .toBe(initialRoll.y - 16);
   await page.getByText('表示', { exact: true }).click();
   await expect(
@@ -306,12 +306,12 @@ test('timeline lane visibility changes layout, saves, and restores after reload'
   await expect
     .poll(
       async () =>
-        (await bounds(page.locator('.time-axis-background[data-row="bars"]')))
+        (await boundsOf(page.locator('.time-axis-background[data-row="bars"]')))
           .y,
     )
     .toBe(initialTempo.y);
   await expect
-    .poll(async () => (await bounds(page.getByTestId('piano-roll-area'))).y)
+    .poll(async () => (await boundsOf(page.getByTestId('piano-roll-area'))).y)
     .toBe(initialRoll.y - 48);
   await expect
     .poll(() => readSavedSettings(page))
@@ -378,10 +378,10 @@ for (const theme of ['dark', 'light'] as const) {
     ];
     const tonnetzStrip = page.getByTestId('area-strip-tonnetz');
     const keyboardStrip = page.getByTestId('area-strip-keyboard');
-    const tonnetzBounds = await bounds(tonnetzStrip);
-    const keyboardBounds = await bounds(keyboardStrip);
-    const tonnetzLabelBounds = await bounds(tonnetzStrip.locator('span'));
-    const keyboardLabelBounds = await bounds(keyboardStrip.locator('span'));
+    const tonnetzBounds = await boundsOf(tonnetzStrip);
+    const keyboardBounds = await boundsOf(keyboardStrip);
+    const tonnetzLabelBounds = await boundsOf(tonnetzStrip.locator('span'));
+    const keyboardLabelBounds = await boundsOf(keyboardStrip.locator('span'));
     expect(
       Math.abs(
         tonnetzLabelBounds.y -

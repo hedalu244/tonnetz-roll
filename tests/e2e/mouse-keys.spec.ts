@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { createDefaultAppConfig } from '../../src/composition/defaults';
+import { centerOf } from './layout-geometry';
 import {
   installSavedSettings,
   expectSavedSettingsAccepted,
@@ -231,12 +232,7 @@ test('updates a keyed gesture while moving without running its shortcut', async 
   await createRollNote(page, 60);
   const note = page.locator('.piano-note[data-midi="60"]');
   await expect(note).toHaveCount(1);
-  const bounds = await note.boundingBox();
-  if (bounds === null) throw new Error('ノートの位置を取得できません。');
-  const center = {
-    x: bounds.x + bounds.width / 2,
-    y: bounds.y + bounds.height / 2,
-  };
+  const center = await centerOf(note);
   await page.mouse.move(center.x, center.y);
   await page.mouse.down();
   await page.mouse.move(center.x + 30, center.y, { steps: 3 });

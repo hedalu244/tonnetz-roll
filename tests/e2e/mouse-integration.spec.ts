@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { createDefaultAppConfig } from '../../src/composition/defaults';
+import { centerOf } from './layout-geometry';
 import type { MousePreferences } from '../../src/application/config';
 import { smfBytes, smfEvent, smfTrack } from '../fixtures/smf';
 import {
@@ -413,12 +414,8 @@ test('edits selection onto the keyboard after resolving its click conflict', asy
 
   await dialog.getByRole('button', { name: '閉じる' }).click();
   const key = page.locator('.keyboard-key-center[data-midi="60"]');
-  const bounds = await key.boundingBox();
-  if (bounds === null) throw new Error('C4鍵盤の位置を取得できません。');
-  await page.mouse.click(
-    bounds.x + bounds.width / 2,
-    bounds.y + bounds.height / 2,
-  );
+  const center = await centerOf(key);
+  await page.mouse.click(center.x, center.y);
   await expect(
     page.locator('.piano-note[data-midi="60"][data-selected="true"]'),
   ).toHaveCount(2);

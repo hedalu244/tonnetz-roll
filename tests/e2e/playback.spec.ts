@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { centerOf } from './layout-geometry';
 import { smfBytes, smfEvent, smfTrack } from '../fixtures/smf';
 import { createDefaultAppConfig } from '../../src/composition/defaults';
 import { openFile } from './files';
@@ -449,12 +450,7 @@ test('plays notes with a moving playhead, stops by Space, and stops at the natur
   const key = page.locator(
     '[data-testid="keyboard-area"] .keyboard-key-center[data-midi="60"]',
   );
-  const bounds = await key.boundingBox();
-  if (bounds === null) throw new Error('鍵盤の座標を取得できません。');
-  const start = {
-    x: bounds.x + bounds.width / 2,
-    y: bounds.y + bounds.height / 2,
-  };
+  const start = await centerOf(key);
   await page.mouse.move(start.x, start.y);
   await page.mouse.down();
   await page.mouse.move(start.x + 300, start.y, { steps: 8 });
@@ -618,12 +614,7 @@ test('edits with the keyboard during playback and undoes without stopping', asyn
   const key = page.locator(
     '[data-testid="keyboard-area"] .keyboard-key-center[data-midi="64"]',
   );
-  const bounds = await key.boundingBox();
-  if (bounds === null) throw new Error('鍵盤の座標を取得できません。');
-  const start = {
-    x: bounds.x + bounds.width / 2,
-    y: bounds.y + bounds.height / 2,
-  };
+  const start = await centerOf(key);
   await page.mouse.move(start.x, start.y);
   await page.mouse.down();
   await page.mouse.move(start.x + 120, start.y, { steps: 5 });
@@ -652,13 +643,8 @@ test('keeps context-menu focus on the second item during playback', async ({
   await expect(
     page.getByRole('button', { name: '停止', exact: true }),
   ).toBeVisible();
-  const bounds = await note.boundingBox();
-  if (bounds === null) throw new Error('ノートの座標を取得できません。');
-  await page.mouse.click(
-    bounds.x + bounds.width / 2,
-    bounds.y + bounds.height / 2,
-    { button: 'right' },
-  );
+  const center = await centerOf(note);
+  await page.mouse.click(center.x, center.y, { button: 'right' });
 
   const menu = page.getByRole('menu', { name: '編集メニュー' });
   const secondItem = menu.getByRole('menuitem', { name: 'コピー' });
@@ -750,12 +736,7 @@ test('shows preview glow, keeps audition separate, and seeks to active notes', a
   const key = page.locator(
     '[data-testid="keyboard-area"] .keyboard-key-center[data-midi="60"]',
   );
-  const keyBounds = await key.boundingBox();
-  if (keyBounds === null) throw new Error('鍵盤の座標を取得できません。');
-  const keyPoint = {
-    x: keyBounds.x + keyBounds.width / 2,
-    y: keyBounds.y + keyBounds.height / 2,
-  };
+  const keyPoint = await centerOf(key);
   await page.mouse.move(keyPoint.x, keyPoint.y);
   await page.mouse.down();
   await expect(

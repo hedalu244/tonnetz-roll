@@ -1,4 +1,5 @@
 import { expect, test, type Locator } from '@playwright/test';
+import { boundsOf, centerOf } from './layout-geometry';
 import { createDefaultAppConfig } from '../../src/composition/defaults';
 import {
   inspectMouseBindings,
@@ -278,11 +279,10 @@ test('keeps the mouse input fixed and suppresses the context menu on conflict', 
   };
   const createConflict = async (editor: Locator) => {
     const input = editor.getByRole('group', { name: '入力', exact: true });
-    const before = await input.boundingBox();
-    if (before === null) throw new Error('入力欄の位置を取得できません。');
+    const before = await boundsOf(input);
+    const center = await centerOf(input);
     await recordContextMenus(page);
-    const x = before.x + before.width / 2;
-    const y = before.y + before.height / 2;
+    const { x, y } = center;
     await page.mouse.move(x, y);
     await page.mouse.down({ button: 'right' });
     await page.mouse.move(x, before.y - 40);
@@ -297,8 +297,7 @@ test('keeps the mouse input fixed and suppresses the context menu on conflict', 
     );
     await expect(conflicts.locator('h3')).toHaveCount(0);
     await expect(conflicts).not.toContainText('競合先を残すには');
-    const after = await input.boundingBox();
-    if (after === null) throw new Error('入力欄の位置を取得できません。');
+    const after = await boundsOf(input);
     expect(Math.abs(after.y - before.y)).toBeLessThanOrEqual(0.5);
     expect(await recordedContextMenus(page)).not.toContain(false);
     await expectWarningColor(conflicts.locator('[role="status"]'));
@@ -641,10 +640,7 @@ test('records button presses without inferring click count and prevents defaults
       'tbody[data-action="candidate"] .mouse-binding-input-cell > span:first-child',
     );
   await expect(candidateRow).toHaveText('左クリック');
-  const bounds = await capture.boundingBox();
-  if (bounds === null) throw new Error('取得領域の位置を取得できません。');
-  const x = bounds.x + bounds.width / 2;
-  const y = bounds.y + bounds.height / 2;
+  const { x, y } = await centerOf(capture);
 
   await page.keyboard.down('Control');
   await page.keyboard.down('r');
@@ -928,12 +924,8 @@ test('changes the input field only by mouse input', async ({ page }) => {
   await expect(wheelCapture).toHaveText('Shift+ホイール');
   await expect(wheelCandidateRow).toHaveText('Shift+ホイール縦か横');
 
-  const wheelBounds = await wheelCapture.boundingBox();
-  if (wheelBounds === null) throw new Error('入力欄の位置を取得できません。');
-  await page.mouse.move(
-    wheelBounds.x + wheelBounds.width / 2,
-    wheelBounds.y + wheelBounds.height / 2,
-  );
+  const center = await centerOf(wheelCapture);
+  await page.mouse.move(center.x, center.y);
   await page.keyboard.down('Control');
   await page.mouse.wheel(100, 0);
   await page.keyboard.up('Control');
@@ -1015,10 +1007,7 @@ test('captures wheel axes and shows the selected direction meaning', async ({
       exact: true,
     }),
   ).toHaveCount(0);
-  const bounds = await capture.boundingBox();
-  if (bounds === null) throw new Error('取得領域の位置を取得できません。');
-  const x = bounds.x + bounds.width / 2;
-  const y = bounds.y + bounds.height / 2;
+  const { x, y } = await centerOf(capture);
   await page.mouse.move(x, y);
   const wheelPrevented = page.evaluate(
     () =>
@@ -1077,12 +1066,8 @@ test('does not infer a wheel input or show a rejection state', async ({
   const editor = page.getByRole('dialog', { name: 'ノート入力' });
   const capture = editor.getByRole('group', { name: '入力', exact: true });
   await expect(capture).toHaveText('左ボタン');
-  const bounds = await capture.boundingBox();
-  if (bounds === null) throw new Error('取得領域の位置を取得できません。');
-  await page.mouse.move(
-    bounds.x + bounds.width / 2,
-    bounds.y + bounds.height / 2,
-  );
+  const center = await centerOf(capture);
+  await page.mouse.move(center.x, center.y);
   const wheelPrevented = page.evaluate(
     () =>
       new Promise<boolean>((resolve) => {

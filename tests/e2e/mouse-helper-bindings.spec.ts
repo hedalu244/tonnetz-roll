@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { centerOf } from './layout-geometry';
 import { createDefaultAppConfig } from '../../src/composition/defaults';
 import {
   type MousePreferences,
@@ -561,12 +562,8 @@ test('captures helper keys without changing them on mouse input', async ({
   await expect(add).toBeEnabled();
   await editor.screenshot({ path: 'test-results/mouse-helper-value.png' });
 
-  const bounds = await keyField.boundingBox();
-  if (bounds === null) throw new Error('キー欄の位置を取得できません。');
-  await page.mouse.click(
-    bounds.x + bounds.width / 2,
-    bounds.y + bounds.height / 2,
-  );
+  const center = await centerOf(keyField);
+  await page.mouse.click(center.x, center.y);
   await expect(keyField).toHaveText('R');
   await captureKeys(page, editor, ['Control', 'Shift']);
   await expect(keyField).toHaveText('Ctrl+Shift');

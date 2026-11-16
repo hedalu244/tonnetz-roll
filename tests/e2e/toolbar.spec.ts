@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { boundsOf } from './layout-geometry';
 
 test('toolbar groups appear in order and align at desktop width', async ({
   page,
@@ -126,10 +127,9 @@ test('playback controls follow sequence order and toggle to Stop', async ({
   ];
   const xPositions = await Promise.all(
     names.map(async (name) => {
-      const box = await playback
-        .getByRole('button', { name, exact: true })
-        .boundingBox();
-      if (box === null) throw new Error(`${name} の位置を取得できません。`);
+      const box = await boundsOf(
+        playback.getByRole('button', { name, exact: true }),
+      );
       return box.x;
     }),
   );
@@ -138,8 +138,7 @@ test('playback controls follow sequence order and toggle to Stop', async ({
   );
 
   const play = playback.getByRole('button', { name: '再生', exact: true });
-  const playBox = await play.boundingBox();
-  if (playBox === null) throw new Error('再生ボタンの位置を取得できません。');
+  const playBox = await boundsOf(play);
   const loop = playback.getByRole('button', { name: 'ループ', exact: true });
   await loop.click();
   await expect(loop).toHaveAttribute('aria-pressed', 'true');
@@ -147,8 +146,7 @@ test('playback controls follow sequence order and toggle to Stop', async ({
   const stop = playback.getByRole('button', { name: '停止', exact: true });
   await expect(stop).toBeVisible();
   await expect(stop).not.toHaveAttribute('aria-pressed', 'true');
-  const stopBox = await stop.boundingBox();
-  if (stopBox === null) throw new Error('停止ボタンの位置を取得できません。');
+  const stopBox = await boundsOf(stop);
   expect(stopBox.x).toBe(playBox.x);
   await stop.click();
 });

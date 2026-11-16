@@ -1,17 +1,10 @@
 import { expect, test } from '@playwright/test';
 import { openAppearanceDialog } from './toolbar';
 import type { Locator, Page } from '@playwright/test';
+import { centerOf } from './layout-geometry';
 import { colorHueDifference } from './color-hue';
 import { openFile } from './files';
 import { smfBytes, smfEvent, smfTrack } from '../fixtures/smf';
-
-type Point = Readonly<{ x: number; y: number }>;
-
-async function centerOf(locator: Locator): Promise<Point> {
-  const bounds = await locator.boundingBox();
-  if (bounds === null) throw new Error('対象要素の座標を取得できません。');
-  return { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 };
-}
 
 async function clickCenter(page: Page, locator: Locator): Promise<void> {
   const point = await centerOf(locator);

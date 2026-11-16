@@ -1,13 +1,6 @@
 import { expect, test } from '@playwright/test';
 import type { Locator, Page } from '@playwright/test';
-
-type Point = Readonly<{ x: number; y: number }>;
-
-async function centerOf(locator: Locator): Promise<Point> {
-  const bounds = await locator.boundingBox();
-  if (bounds === null) throw new Error('対象要素の座標を取得できません。');
-  return { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 };
-}
+import { centerOf } from './layout-geometry';
 
 async function clickCenter(page: Page, locator: Locator): Promise<void> {
   const point = await centerOf(locator);

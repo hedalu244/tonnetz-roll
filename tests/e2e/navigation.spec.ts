@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
-import type { Locator, Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
 import { createDefaultAppConfig } from '../../src/composition/defaults';
+import { boundsOf, centerOf } from './layout-geometry';
 
 import { mapPointerContext } from '../fixtures/mouse-bindings';
 import {
@@ -27,12 +28,6 @@ async function installMouse(
     },
     mouse: mouse,
   });
-}
-
-async function centerOf(locator: Locator) {
-  const bounds = await locator.boundingBox();
-  if (bounds === null) throw new Error('対象領域の座標を取得できません。');
-  return { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 };
 }
 
 test('edits tempo and meter from their lanes and undoes the meter change', async ({
@@ -139,14 +134,8 @@ test('zooms pitch and drags the time and pitch scrollbars', async ({
 
   const dragScrollbar = async (name: string, dx: number, dy: number) => {
     const scrollbar = page.getByRole('scrollbar', { name });
-    const bounds = await scrollbar.boundingBox();
-    if (bounds === null)
-      throw new Error('スクロールバーの座標を取得できません。');
+    const point = await centerOf(scrollbar);
     const before = Number(await scrollbar.getAttribute('aria-valuenow'));
-    const point = {
-      x: bounds.x + bounds.width / 2,
-      y: bounds.y + bounds.height / 2,
-    };
     await page.mouse.move(point.x, point.y);
     await page.mouse.down();
     await page.mouse.move(point.x + dx, point.y + dy, { steps: 3 });
@@ -415,8 +404,7 @@ test('changes a note velocity from its configured wheel binding', async ({
   const stem = page.locator(`.velocity-stem[data-note-id="${noteId}"]`);
   await expect(stem).toHaveAttribute('data-velocity', '96');
   const initialVelocity = await stem.getAttribute('data-velocity');
-  const bounds = await page.locator('.piano-note-shape').first().boundingBox();
-  if (bounds === null) throw new Error('Created note geometry is unavailable');
+  const bounds = await boundsOf(page.locator('.piano-note-shape').first());
   await page.mouse.move(
     bounds.x + bounds.width / 2,
     bounds.y + bounds.height / 2,

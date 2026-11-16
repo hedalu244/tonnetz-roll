@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { centerOf } from './layout-geometry';
 import { restoreVelocityLane } from './areas';
 import { smfBytes, smfEvent, smfTrack } from '../fixtures/smf';
 import {
@@ -12,6 +13,7 @@ import {
 } from '../../src/composition/defaults';
 import { openFile } from './files';
 import { openTrackPanelMenu } from './toolbar';
+import { TICKS_PER_FOUR_FOUR_BAR } from './timeline-dialog';
 
 async function timeAxisXAtTick(
   page: import('@playwright/test').Page,
@@ -29,7 +31,7 @@ async function timeAxisXAtTick(
   const second = bars[1];
   if (first === undefined || second === undefined)
     throw new Error('小節線からtickの座標を求められません。');
-  return first + ((second - first) * tick) / 3840;
+  return first + ((second - first) * tick) / TICKS_PER_FOUR_FOUR_BAR;
 }
 
 function noteEditMidi(): Uint8Array {
@@ -449,13 +451,8 @@ test('duplicates a note from the right-click menu', async ({ page }) => {
   const note = page
     .locator('.piano-note[data-midi="60"] .piano-note-shape')
     .first();
-  const bounds = await note.boundingBox();
-  if (bounds === null) throw new Error('右クリックするノートがありません。');
-  await page.mouse.click(
-    bounds.x + bounds.width / 2,
-    bounds.y + bounds.height / 2,
-    { button: 'right' },
-  );
+  const center = await centerOf(note);
+  await page.mouse.click(center.x, center.y, { button: 'right' });
   const menu = page.getByRole('menu', { name: '編集メニュー' });
   await expect(menu).toBeVisible();
   await menu.getByRole('menuitem', { name: '複製' }).click();

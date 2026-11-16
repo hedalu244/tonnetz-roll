@@ -1,13 +1,8 @@
 import { expect, test } from '@playwright/test';
 import type { Locator, Page } from '@playwright/test';
+import { centerOf } from './layout-geometry';
 import { smfBytes, smfEvent, smfTrack } from '../fixtures/smf';
 import { openFile } from './files';
-
-async function centerOf(locator: Locator): Promise<{ x: number; y: number }> {
-  const bounds = await locator.boundingBox();
-  if (bounds === null) throw new Error('対象要素の位置を取得できません。');
-  return { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 };
-}
 
 function keyboardAppearanceMidi(): Uint8Array {
   return smfBytes(
