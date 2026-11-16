@@ -8,6 +8,7 @@ import type {
   GestureStart,
   GestureState,
   GestureTransition,
+  NoteMoveGestureState,
 } from './gesture-types';
 import type { GestureCommit } from './note-commands';
 import { CUT_AUDITION, IDLE_STATE, transition } from './gesture-transition';
@@ -47,24 +48,15 @@ function assertNever(value: never): never {
   throw new Error(`Unhandled gesture variant: ${String(value)}`);
 }
 
-function moveTimelinePreview(state: GestureState): Readonly<{
-  selection: readonly TimelinePointRef[];
-  maps: TimelineMaps;
-}> | null {
-  if (
-    state.status !== 'active' ||
-    !isNoteMoveGesture(state) ||
-    !state.dragged ||
-    state.context.timelinePoints.length === 0
-  )
-    return null;
-  return Object.freeze({
-    selection: shiftTimelinePoints(
-      state.context.timelinePoints,
-      state.tickDelta,
-    ),
-    maps: state.timelineMaps,
-  });
+function movesTimelinePoints(
+  state: GestureState,
+): state is NoteMoveGestureState {
+  return (
+    state.status === 'active' &&
+    isNoteMoveGesture(state) &&
+    state.dragged &&
+    state.context.timelinePoints.length > 0
+  );
 }
 
 function beginGesture(context: GestureStart): GestureTransition {
@@ -251,7 +243,9 @@ export function gestureTimelineSelection(
     case 'time-range':
       return state.rect === null ? null : state.selection.timelinePoints;
     case 'note-edit':
-      return moveTimelinePreview(state)?.selection ?? null;
+      return movesTimelinePoints(state)
+        ? shiftTimelinePoints(state.context.timelinePoints, state.tickDelta)
+        : null;
     case 'input':
     case 'loop-range':
     case 'velocity-edit':
@@ -263,5 +257,5 @@ export function gestureTimelineSelection(
 }
 
 export function gestureTimelineMaps(state: GestureState): TimelineMaps | null {
-  return moveTimelinePreview(state)?.maps ?? null;
+  return movesTimelinePoints(state) ? state.timelineMaps : null;
 }

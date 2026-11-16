@@ -29,6 +29,7 @@ import type { NotePreview } from '../scene';
 import type { PointerButton } from './editor-types';
 import type { GestureCommit, NoteEditTarget } from './note-commands';
 import type { MidiPitchReference } from '../../core/pitch';
+import type { GridMap } from '../../core/timeline';
 
 export type NoteInputStart = Readonly<{
   kind: 'input';
@@ -112,7 +113,7 @@ export type NoteEditStartBase = Readonly<{
   targets: readonly NoteEditTarget[];
   clickSelection: EditorSelection | null;
   pixelsPerTick: number;
-  grid: import('../../core/timeline').GridMap;
+  grid: GridMap;
   dragThresholdPx: number;
   headAfterInsert: HeadAfterInsert;
   headAfterEdit: PointerHeadAfterEdit;

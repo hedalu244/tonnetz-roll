@@ -171,6 +171,10 @@ export function sameTimelinePoint(
   return left.lane === right.lane && left.at === right.at;
 }
 
+export function timelinePointKey(point: TimelinePointRef): string {
+  return `${point.lane}:${point.at}`;
+}
+
 export function sameTimelinePoints(
   left: readonly TimelinePointRef[],
   right: readonly TimelinePointRef[],
@@ -197,7 +201,7 @@ export function existingTimelinePoints(
   const unique = new Map<string, TimelinePointRef>();
   for (const reference of points) {
     if (ticksByLane.get(reference.lane)?.has(reference.at))
-      unique.set(`${reference.lane}:${reference.at}`, reference);
+      unique.set(timelinePointKey(reference), reference);
   }
   return Object.freeze(
     [...unique.values()].sort(

@@ -1,5 +1,6 @@
 import type { Point, Rect } from '../../core/geometry';
-import { sameTimelinePoint } from '../editor';
+import type { NoteId } from '../../core/model';
+import { timelinePointKey } from '../editor';
 import type { GestureOptions, MousePreferences } from '../config';
 import type {
   GestureInput,
@@ -125,28 +126,36 @@ export function applySelectionOperation<T>(
   base: readonly T[],
   matches: readonly T[],
   operation: GestureOptions['selectionOperation'],
-  equals: (left: T, right: T) => boolean = Object.is,
+  keyOf: (item: T) => unknown = (item) => item,
 ): readonly T[] {
   if (operation === 'replace') return Object.freeze([...matches]);
   if (operation === 'add') {
     const selected = [...base];
+    const keys = new Set(base.map(keyOf));
     for (const item of matches) {
-      if (!selected.some((current) => equals(current, item)))
+      const key = keyOf(item);
+      if (!keys.has(key)) {
         selected.push(item);
+        keys.add(key);
+      }
     }
     return Object.freeze(selected);
   }
   if (operation === 'remove') {
-    return Object.freeze(
-      base.filter((item) => !matches.some((match) => equals(item, match))),
-    );
+    const keys = new Set(matches.map(keyOf));
+    return Object.freeze(base.filter((item) => !keys.has(keyOf(item))));
   }
 
-  const selected = [...base];
+  const baseKeys = new Set(base.map(keyOf));
+  const matchKeys = new Set(matches.map(keyOf));
+  const addedKeys = new Set<unknown>();
+  const selected = base.filter((item) => !matchKeys.has(keyOf(item)));
   for (const item of matches) {
-    const index = selected.findIndex((current) => equals(current, item));
-    if (index < 0) selected.push(item);
-    else selected.splice(index, 1);
+    const key = keyOf(item);
+    if (!baseKeys.has(key) && !addedKeys.has(key)) {
+      selected.push(item);
+      addedKeys.add(key);
+    }
   }
   return Object.freeze(selected);
 }
@@ -162,9 +171,26 @@ export function applyEditorSelectionOperation(
       base.timelinePoints,
       matches.timelinePoints,
       operation,
-      sameTimelinePoint,
+      timelinePointKey,
     ),
   });
+}
+
+export function selectionForOperation(
+  base: EditorSelection,
+  matches: EditorSelection,
+  operation: GestureOptions['selectionOperation'],
+  selectedNoteClick: MousePreferences['editing']['selectedNoteClick'],
+  clickedNoteId: NoteId | null,
+): EditorSelection {
+  if (
+    operation === 'replace' &&
+    clickedNoteId !== null &&
+    selectedNoteClick === 'preserve' &&
+    base.notes.includes(clickedNoteId)
+  )
+    return base;
+  return applyEditorSelectionOperation(base, matches, operation);
 }
 
 function marqueeSelection(

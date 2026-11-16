@@ -1,6 +1,6 @@
 import { sameNote } from '../../core/edit';
 import { makeDuration, makeTick, MIDI_NOTE_MAX } from '../../core/model';
-import type { Note, NoteId, Tick } from '../../core/model';
+import type { LatticeCoord, Note, NoteId, Tick } from '../../core/model';
 import {
   gridLineAfter,
   gridLineAt,
@@ -24,12 +24,8 @@ import type {
 } from './gesture-types';
 import { FINISH_AUDITION, IDLE_STATE, transition } from './gesture-transition';
 import type { GestureCommit } from './note-commands';
-import {
-  addNoteOffset,
-  headAfterEditTick,
-  moveSelectionCommit,
-  noteRangeHead,
-} from './note-commands';
+import { addNoteOffset, moveSelectionCommit } from './note-commands';
+import { headAfterEditTick, selectionRangeHead } from './edit-head';
 import { snapshotEditorSelection } from './selection-gesture';
 
 export const EMPTY_HIDDEN_NOTE_IDS: readonly NoteId[] = Object.freeze([]);
@@ -66,29 +62,30 @@ function unchangedNoteEdit(state: NoteEditGestureState): boolean {
   });
 }
 
-function unchangedNoteResults(
-  context: Pick<NoteEditStart, 'targets'>,
-): readonly Note[] {
+function unchangedNoteResults(context: NoteEditStart): readonly Note[] {
   return Object.freeze(context.targets.map(({ note }) => note));
 }
 
-function moveNoteResults(
+type MoveTransform = Readonly<{
+  semitones: number;
+  tickDelta: number;
+  offset: LatticeCoord;
+}>;
+
+const NO_MOVE: MoveTransform = Object.freeze({
+  semitones: 0,
+  tickDelta: 0,
+  offset: Object.freeze({ u: 0, v: 0 }),
+});
+
+function moveTransform(
   context: NoteEditMoveStart,
   dx: number,
   dy: number,
   options: GestureOptions,
   initialAxis: 'time' | 'pitch' | null,
-): Readonly<{
-  results: readonly Note[];
-  semitones: number;
-  tickDelta: number;
-}> {
-  if (!Number.isFinite(dx) || !Number.isFinite(dy))
-    return Object.freeze({
-      results: unchangedNoteResults(context),
-      semitones: 0,
-      tickDelta: 0,
-    });
+): MoveTransform | null {
+  if (!Number.isFinite(dx) || !Number.isFinite(dy)) return null;
 
   let moveX = dx;
   let moveY = 0;
@@ -141,12 +138,7 @@ function moveNoteResults(
     pitch === null
       ? { ok: true as const, value: Object.freeze({ u: 0, v: 0 }) }
       : pitchOffset(pitch.space, semitones, pitch.projection);
-  if (!offset.ok)
-    return Object.freeze({
-      results: unchangedNoteResults(context),
-      semitones: 0,
-      tickDelta: 0,
-    });
+  if (!offset.ok) return null;
 
   const minDelta = Number.isFinite(minimumStart) ? -minimumStart : 0;
   const snap = options.snap;
@@ -157,12 +149,7 @@ function moveNoteResults(
     grabbedTick = context.targets.find(({ note }) => note.id === grabbedId)
       ?.note.start;
   } else grabbedTick = context.grab.point.at;
-  if (grabbedTick === undefined)
-    return Object.freeze({
-      results: unchangedNoteResults(context),
-      semitones: 0,
-      tickDelta: 0,
-    });
+  if (grabbedTick === undefined) return null;
   const rawDelta = snap
     ? context.moveSnap === 'relative'
       ? gridShiftNear(context.grid, grabbedTick, requestedDelta, minDelta)
@@ -171,14 +158,18 @@ function moveNoteResults(
     : Math.floor(requestedDelta + 0.5);
   const boundedDelta = Math.max(minDelta, Math.min(maxDelta, rawDelta));
   const delta = boundedDelta === 0 ? 0 : boundedDelta;
+  return Object.freeze({ semitones, tickDelta: delta, offset: offset.value });
+}
+
+function movedNotes(
+  context: NoteEditMoveStart,
+  transform: MoveTransform,
+): readonly Note[] {
   const results = context.targets.map(
-    ({ note }) => addNoteOffset(note, offset.value, delta) ?? note,
+    ({ note }) =>
+      addNoteOffset(note, transform.offset, transform.tickDelta) ?? note,
   );
-  return Object.freeze({
-    results: Object.freeze(results),
-    semitones,
-    tickDelta: delta,
-  });
+  return Object.freeze(results);
 }
 
 function resizeNoteResults(
@@ -360,17 +351,15 @@ export function isNoteMoveGesture(
   );
 }
 
-function noteEditPosition(state: NoteEditGestureStateWithoutHead): Tick | null {
+function editPosition(state: NoteEditGestureStateWithoutHead): Tick | null {
   if (!state.dragged) return null;
-  if ('copy' in state) {
-    return noteRangeHead(
+  if ('copy' in state)
+    return selectionRangeHead(
       state.results,
-      state.context.headAfterInsert === 'drag-start'
-        ? 'drag-start'
-        : 'drag-end',
+      state.context.headAfterInsert,
       shiftTimelinePoints(state.context.timelinePoints, state.tickDelta),
     );
-  }
+
   const grabbedIndex = state.context.targets.findIndex(
     ({ note }) => note.id === state.context.grabbedId,
   );
@@ -382,10 +371,11 @@ function noteEditPosition(state: NoteEditGestureStateWithoutHead): Tick | null {
     if (
       state.context.resizeCrossing === 'reverse' &&
       state.context.targets.length === 1
-    )
-      return state.context.headAfterInsert === 'drag-start'
-        ? (original?.start ?? null)
-        : state.resizeNext;
+    ) {
+      if (state.context.headAfterInsert === 'drag-start')
+        return original?.start ?? null;
+      return state.resizeNext;
+    }
     return (
       state.context.headAfterInsert === 'drag-start'
         ? grabbed.start
@@ -396,12 +386,13 @@ function noteEditPosition(state: NoteEditGestureStateWithoutHead): Tick | null {
   if (
     state.context.resizeCrossing === 'reverse' &&
     state.context.targets.length === 1
-  )
-    return state.context.headAfterInsert === 'drag-start'
-      ? original === undefined
-        ? null
-        : ((original.start + original.duration) as Tick)
-      : state.resizeNext;
+  ) {
+    if (state.context.headAfterInsert === 'drag-start') {
+      if (original === undefined) return null;
+      return (original.start + original.duration) as Tick;
+    }
+    return state.resizeNext;
+  }
   return (
     state.context.headAfterInsert === 'drag-start'
       ? grabbed.start + grabbed.duration
@@ -421,15 +412,12 @@ function withEditHead(
   state: NoteEditGestureStateWithoutHead,
   snap: boolean,
 ): NoteEditGestureState {
-  const head = state.dragged
-    ? headAfterEditTick(
-        noteEditPosition(state),
-        state.context.headAfterEdit,
-        state.context.grid,
-        snap,
-      )
-    : null;
-  if ('copy' in state) return Object.freeze({ ...state, head });
+  const head = headAfterEditTick(
+    editPosition(state),
+    state.context.headAfterEdit,
+    state.context.grid,
+    snap,
+  );
   return Object.freeze({ ...state, head });
 }
 
@@ -446,7 +434,8 @@ function commitNoteEdit(state: NoteEditGestureState): GestureCommit | null {
         });
   }
   if (!isNoteMoveGesture(state) && unchangedNoteEdit(state)) return null;
-  if (noteEditPosition(state) === null) return null;
+  const position = editPosition(state);
+  if (position === null) return null;
   const head = state.head;
   if (isNoteMoveGesture(state))
     return moveSelectionCommit({
@@ -531,27 +520,29 @@ function reduceNoteMove(
     Math.abs(dx) > context.dragThresholdPx ||
     Math.abs(dy) > context.dragThresholdPx;
   const dragged = state.dragged || crossedThreshold;
-  const initialAxis =
-    state.initialAxis ??
-    (crossedThreshold
-      ? Math.abs(dx) >= Math.abs(dy)
-        ? 'time'
-        : 'pitch'
-      : null);
-  const updated = dragged
-    ? moveNoteResults(context, dx, dy, input.options, initialAxis)
-    : {
-        results: state.results,
-        semitones: state.semitones,
-        tickDelta: state.tickDelta,
-      };
+  let initialAxis = state.initialAxis;
+  if (initialAxis === null && crossedThreshold)
+    initialAxis = Math.abs(dx) >= Math.abs(dy) ? 'time' : 'pitch';
+  const transform = dragged
+    ? (moveTransform(context, dx, dy, input.options, initialAxis) ?? NO_MOVE)
+    : null;
   const copy = input.options.duplicate;
+  const semitones = transform?.semitones ?? state.semitones;
+  const tickDelta = transform?.tickDelta ?? state.tickDelta;
+  const moved =
+    dragged !== state.dragged ||
+    semitones !== state.semitones ||
+    tickDelta !== state.tickDelta;
+  const results =
+    moved && transform !== null
+      ? movedNotes(context, transform)
+      : state.results;
   const timelineMaps =
-    dragged && (updated.tickDelta !== state.tickDelta || copy !== state.copy)
+    dragged && (tickDelta !== state.tickDelta || copy !== state.copy)
       ? moveTimelinePoints(
           context.timelineMaps,
           context.timelinePoints,
-          updated.tickDelta,
+          tickDelta,
           copy,
         )
       : state.timelineMaps;
@@ -563,13 +554,15 @@ function reduceNoteMove(
       dragged,
       copy,
       initialAxis,
-      semitones: updated.semitones,
-      tickDelta: updated.tickDelta,
+      semitones,
+      tickDelta,
       timelineMaps,
-      results: updated.results,
+      results,
     },
     input.options.snap,
   );
+  if (input.type === 'move' && sameMoveState(state, nextState))
+    return transition(state);
   if (input.type === 'move') {
     let audition = null;
     if (
@@ -601,6 +594,22 @@ function reduceNoteMove(
     return transition(nextState, null, audition);
   }
   return transition(IDLE_STATE, noteEditEndCommit(nextState), FINISH_AUDITION);
+}
+
+function sameMoveState(
+  left: NoteMoveGestureState,
+  right: NoteMoveGestureState,
+): boolean {
+  return (
+    left.dragged === right.dragged &&
+    left.copy === right.copy &&
+    left.initialAxis === right.initialAxis &&
+    left.semitones === right.semitones &&
+    left.tickDelta === right.tickDelta &&
+    left.timelineMaps === right.timelineMaps &&
+    left.results === right.results &&
+    left.head === right.head
+  );
 }
 
 function reduceNoteResize(

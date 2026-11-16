@@ -65,14 +65,15 @@ export {
 export {
   applyEditorSelectionOperation,
   applySelectionOperation,
+  selectionForOperation,
 } from './selection-gesture';
+export { headAfterEditTick } from './edit-head';
 export { isNoteMoveGesture } from './note-edit-gesture';
 export { reduceHeadScrub } from './head-scrub';
 export { resolveShortcut } from './shortcut';
 export {
   duplicateNotes,
   changeNoteVelocity,
-  headAfterEditTick,
   joinNotes,
   moveNotesToTrack,
   notesCrossingHead,

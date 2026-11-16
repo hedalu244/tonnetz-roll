@@ -25,7 +25,7 @@ import {
 import type { Point, SnapPolicy } from '../core/geometry';
 import { representativeProjection, tickToX, xToTick } from '../core/geometry';
 import { makeDuration, makeNoteId, makeVelocity } from '../core/model';
-import type { LatticePitch, MidiNote, NoteId, Tick } from '../core/model';
+import type { LatticePitch, MidiNote, Tick } from '../core/model';
 import { pitchFromMidi } from '../core/pitch';
 import { gridCellAt, gridMap } from '../core/timeline';
 import type {
@@ -39,18 +39,13 @@ import type {
 } from '../application/interaction';
 import type { EditorRuntimeContext } from './context';
 import { currentSnapPolicy } from './snap-policy';
-import { applyEditorSelectionOperation } from '../application/interaction';
+import { selectionForOperation } from '../application/interaction';
 import type { createNoteCommands } from './note-commands';
 import type { createTracks } from './tracks';
 import type { createPointerGesture } from './pointer-gesture';
 import type { createPointerAutoScroll } from './pointer-auto-scroll';
 import { pressSelection } from './pointer-press';
 import type { PointerPress } from './pointer-press';
-
-type SelectionOperation = Extract<
-  ResolvedPointerBinding['action'],
-  { kind: 'select' }
->['operation'];
 
 type ResolvedInputStart = Readonly<{
   pitch: LatticePitch;
@@ -90,21 +85,19 @@ type GestureStartDependencies = Readonly<{
   viewportContext(): Parameters<typeof scrollExtents>[1];
 }>;
 
-export function selectionForOperation(
-  base: EditorSelection,
-  matches: EditorSelection,
-  operation: SelectionOperation,
-  selectedNoteClick: MousePreferences['editing']['selectedNoteClick'],
-  clickedNoteId: NoteId | null,
-): EditorSelection {
-  if (
-    operation === 'replace' &&
-    clickedNoteId !== null &&
-    selectedNoteClick === 'preserve' &&
-    base.notes.includes(clickedNoteId)
-  )
-    return base;
-  return applyEditorSelectionOperation(base, matches, operation);
+function noteEditKind(
+  action: ResolvedPointerBinding['action'] | undefined,
+): 'resize-start' | 'resize-end' | 'move' | null {
+  switch (action?.kind) {
+    case 'resize-left':
+      return 'resize-start';
+    case 'resize-right':
+      return 'resize-end';
+    case 'move-note':
+      return 'move';
+    default:
+      return null;
+  }
 }
 
 export function createPointerGestureStart(
@@ -368,14 +361,7 @@ export function createPointerGestureStart(
     const orderedIds = [hit.id, ...targetIds.filter((id) => id !== hit.id)];
     const targets = dependencies.notes.noteEditTargets(orderedIds);
     if (targets === null) return;
-    const kind =
-      dragAction?.kind === 'resize-left'
-        ? 'resize-start'
-        : dragAction?.kind === 'resize-right'
-          ? 'resize-end'
-          : dragAction?.kind === 'move-note'
-            ? 'move'
-            : null;
+    const kind = noteEditKind(dragAction);
     if (dragAction?.kind === 'velocity-drag') {
       beginVelocityEdit(press, { kind: 'velocity-stem', id: hit.id });
       return;

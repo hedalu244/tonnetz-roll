@@ -26,6 +26,7 @@ export {
   sameTimelinePoint,
   sameTimelinePoints,
   sameTimelinePointValue,
+  timelinePointKey,
   scaleAtOrDefault,
   shiftTimelinePoints,
   timelineLaneCommand,

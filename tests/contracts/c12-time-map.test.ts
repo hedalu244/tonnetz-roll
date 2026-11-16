@@ -689,6 +689,100 @@ describe('C12 time-map editing', () => {
     editor.dispose();
   });
 
+  test('reuses a mixed note and timeline preview while movement stays on one grid point', () => {
+    const base = createDefaultProject();
+    const note = makeNote(base);
+    const project = deepFreeze({
+      ...base,
+      notes: [note],
+      tempoMap: [{ at: 960 as Tick, microsecondsPerQuarter: 400_000 }],
+    });
+    const editor = createRuntime({
+      project,
+      session: {
+        ...createDefaultSession(project),
+        selection: [note.id],
+        timelineSelection: [{ lane: 'tempo', at: 960 as Tick }],
+        grid: GRID_16TH,
+      },
+      config: configWithHeadAfterEdit('preserve'),
+    });
+    const initial = editor.getSnapshot();
+    const noteRect = initial.scene.roll.notes.find(({ id }) => id === note.id);
+    if (noteRect === undefined) throw new Error('note rectangle is missing');
+    const start = {
+      x: noteRect.rect.x + noteRect.rect.width / 2,
+      y: noteRect.rect.y + noteRect.rect.height / 2,
+    };
+    const timeAxis = initial.scene.geometry.timeAxis;
+    const destination = (delta: number) => ({
+      x:
+        start.x +
+        tickToX(timeAxis, delta as Tick) -
+        tickToX(timeAxis, 0 as Tick),
+      y: start.y,
+    });
+    dispatch(editor, {
+      type: 'pointer-down',
+      area: 'roll',
+      point: start,
+      pointerId: 519,
+      button: 'left',
+      modifiers: NO_MODIFIERS,
+    });
+    dispatch(editor, {
+      type: 'pointer-move',
+      point: destination(240),
+      pointerId: 519,
+      modifiers: NO_MODIFIERS,
+    });
+    const first = editor.getSnapshot();
+    const firstPreviewX = first.scene.roll.previews[0]?.rect.x;
+    if (firstPreviewX === undefined)
+      throw new Error('note move preview is missing');
+    expect(
+      first.scene.ruler.lanes.tempo.marks.map(({ tick: at }) => at),
+    ).toContain(1200);
+
+    dispatch(editor, {
+      type: 'pointer-move',
+      point: destination(241),
+      pointerId: 519,
+      modifiers: NO_MODIFIERS,
+    });
+    expect(editor.getSnapshot()).toBe(first);
+
+    dispatch(editor, {
+      type: 'pointer-move',
+      point: destination(480),
+      pointerId: 519,
+      modifiers: NO_MODIFIERS,
+    });
+    const moved = editor.getSnapshot();
+    expect(
+      moved.scene.ruler.lanes.tempo.marks.map(({ tick: at }) => at),
+    ).toContain(1440);
+    const movedPreviewX = moved.scene.roll.previews[0]?.rect.x;
+    if (movedPreviewX === undefined)
+      throw new Error('note move preview is missing');
+    expect(movedPreviewX).toBeGreaterThan(firstPreviewX);
+    dispatch(editor, {
+      type: 'pointer-move',
+      point: destination(720),
+      pointerId: 519,
+      modifiers: NO_MODIFIERS,
+    });
+    const movedAgain = editor.getSnapshot();
+    expect(
+      movedAgain.scene.ruler.lanes.tempo.marks.map(({ tick: at }) => at),
+    ).toContain(1680);
+    expect(movedAgain.scene.roll.previews[0]?.rect.x).toBeGreaterThan(
+      movedPreviewX,
+    );
+    dispatch(editor, { type: 'cancel-gesture', reason: 'escape' });
+    editor.dispose();
+  });
+
   test('moves timeline points by one grid cell from the earliest selected item', () => {
     const base = createDefaultProject();
     const pointOnlyProject = deepFreeze({

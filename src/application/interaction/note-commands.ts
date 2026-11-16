@@ -34,6 +34,7 @@ import {
   shiftTimelinePoints,
   timelineMapCommands,
 } from '../editor';
+import { headAfterEditTick, selectionRangeHead } from './edit-head';
 
 export type NoteEditTarget = Readonly<{ note: Note; midi: MidiNote }>;
 
@@ -105,54 +106,13 @@ function latestEnd(notes: readonly Note[]): Tick | null {
   return latest;
 }
 
-export function noteRangeHead(
-  notes: readonly Note[],
-  headAfterInsert: HeadAfterInsert,
-  timelinePoints: readonly TimelinePointRef[] = [],
-): Tick | null {
-  const notePositions = notes.flatMap((note) => {
-    if (headAfterInsert === 'drag-start') return [note.start];
-    const end = makeTick(note.start + note.duration);
-    return end.ok ? [end.value] : [];
-  });
-  const positions = [...notePositions, ...timelinePoints.map(({ at }) => at)];
-  const first = positions[0];
-  if (first === undefined) return null;
-  if (headAfterInsert === 'drag-start')
-    return positions.reduce(
-      (earliest, position) => Math.min(earliest, position) as Tick,
-      first,
-    );
-  return positions.reduce(
-    (latest, position) => Math.max(latest, position) as Tick,
-    first,
-  );
-}
-
-export function headAfterEditTick(
-  position: Tick | null,
-  policy: PointerHeadAfterEdit,
-  grid: GridMap,
-  snap: boolean,
-): Tick | null {
-  if (position === null) return null;
-  switch (policy) {
-    case 'position':
-      return position;
-    case 'nearest-grid':
-      return snap ? gridLineAt(grid, position, 'nearest') : position;
-    case 'preserve':
-      return null;
-  }
-}
-
 function editHeadPatch(
   notes: readonly Note[],
   context: NoteCommandContext,
   timelinePoints: readonly TimelinePointRef[] = [],
   tickDelta = 0,
 ): Readonly<{ editHead?: Tick }> | null {
-  const position = noteRangeHead(
+  const position = selectionRangeHead(
     notes,
     context.headAfterInsert,
     shiftTimelinePoints(timelinePoints, tickDelta),
@@ -359,7 +319,7 @@ export function shiftSelection(
   direction: -1 | 1,
   context: NoteCommandContext,
 ): GestureCommit | null {
-  const earliest = noteRangeHead(
+  const earliest = selectionRangeHead(
     input.notes,
     'drag-start',
     input.timelinePoints,
@@ -438,7 +398,7 @@ export function duplicateNotes(
   });
   const results = copies.filter((note): note is Note => note !== null);
   if (results.length !== copies.length) return null;
-  const editHead = noteRangeHead(results, context.headAfterInsert);
+  const editHead = selectionRangeHead(results, context.headAfterInsert);
   return editHead === null ? null : insertCommit(results, editHead);
 }
 

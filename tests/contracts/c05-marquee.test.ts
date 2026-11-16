@@ -520,6 +520,44 @@ describe('C05 marquee gesture', () => {
     expect(gestureSelection(toggleLeft.state)).toEqual([ids.first]);
   });
 
+  test('applies add, remove, and toggle in order across notes and timeline points', () => {
+    const base = deepFreeze(
+      editorSelection(
+        [ids.first, ids.second],
+        [timelinePoint(180), { lane: 'meter', at: tick(180) }],
+      ),
+    );
+    const matches = deepFreeze(
+      editorSelection(
+        [ids.second, ids.edge],
+        [
+          { lane: 'meter', at: tick(180) },
+          { lane: 'scale', at: tick(250) },
+        ],
+      ),
+    );
+
+    expect(applyEditorSelectionOperation(base, matches, 'add')).toEqual(
+      editorSelection(
+        [ids.first, ids.second, ids.edge],
+        [
+          timelinePoint(180),
+          { lane: 'meter', at: tick(180) },
+          { lane: 'scale', at: tick(250) },
+        ],
+      ),
+    );
+    expect(applyEditorSelectionOperation(base, matches, 'remove')).toEqual(
+      editorSelection([ids.first], [timelinePoint(180)]),
+    );
+    expect(applyEditorSelectionOperation(base, matches, 'toggle')).toEqual(
+      editorSelection(
+        [ids.first, ids.edge],
+        [timelinePoint(180), { lane: 'scale', at: tick(250) }],
+      ),
+    );
+  });
+
   test('uses the latest modifiers during movement and at end', () => {
     const start = context({
       startPoint: { x: 40, y: 40 },

@@ -9,6 +9,7 @@ import type {
   ResolvedPointerBinding,
   ShortcutCommand,
 } from '../application/config';
+import { selectionForOperation } from '../application/interaction';
 import type { Point, SnapPolicy } from '../core/geometry';
 import { xToTick } from '../core/geometry';
 import type { NoteId } from '../core/model';
@@ -19,7 +20,6 @@ import { pressSelection } from './pointer-press';
 import type { PointerPress } from './pointer-press';
 import type { createHead } from './head';
 import type { createTracks } from './tracks';
-import { selectionForOperation } from './pointer-gesture-start';
 
 type ActionPhase = 'release' | 'double-click';
 

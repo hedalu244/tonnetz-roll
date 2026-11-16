@@ -545,6 +545,20 @@ describe('C05 note edit', () => {
     expect(gestureTimelineMaps(relative)).toBe(relative.timelineMaps);
   });
 
+  test('reuses note results while consecutive moves stay on the same grid point', () => {
+    const begun = begin(moveStart({ grid: grid120 }));
+    const first = activeMove(move(begun.state, 130, 20).state);
+    const sameGrid = activeMove(move(first, 131, 20).state);
+    expect(first.tickDelta).toBe(120);
+    expect(sameGrid).toBe(first);
+    expect(sameGrid.results).toBe(first.results);
+
+    const nextGrid = activeMove(move(sameGrid, 250, 20).state);
+    expect(nextGrid.tickDelta).toBe(240);
+    expect(nextGrid.results).not.toBe(first.results);
+    expect(nextGrid.results[0]?.start).toBe(360);
+  });
+
   test('moves notes and selected timeline lanes together, replacing destinations in changed lanes', () => {
     const target = note('mixed-source', 60, 120, 30);
     const tempoPoint = { lane: 'tempo', at: 120 as Tick } as const;
