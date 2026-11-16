@@ -567,6 +567,28 @@ describe('C12 viewport', () => {
     editor.dispose();
   });
 
+  test('reuses track rows while panning and refreshes them when track views change', () => {
+    const editor = createRuntime();
+    const initialRows = editor.getSnapshot().trackRows;
+    const initialViewport = editor.getSnapshot().editor.session.viewport;
+    dispatch(editor, { type: 'scroll-time', deltaX: 100 });
+    const pannedRows = editor.getSnapshot().trackRows;
+    expect(editor.getSnapshot().editor.session.viewport).not.toBe(
+      initialViewport,
+    );
+    expect(pannedRows).toBe(initialRows);
+
+    const track = editor.getSnapshot().editor.project.tracks[0];
+    if (track === undefined) throw new Error('default track is missing');
+    dispatch(editor, {
+      type: 'set-track-view',
+      trackId: track.id,
+      changes: { visible: false },
+    });
+    expect(editor.getSnapshot().trackRows).not.toBe(pannedRows);
+    editor.dispose();
+  });
+
   test('ignores zoom and scrolling during a gesture and dismisses notices', () => {
     const editor = createRuntime();
     const point = keyboardPoint(editor, 60);

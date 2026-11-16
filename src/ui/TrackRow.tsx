@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { ButtonHTMLAttributes, CSSProperties } from 'react';
 import type { TrackRow as TrackRowDto } from '../application/editor';
 import type { OklchValue } from '../application/config';
@@ -17,7 +17,7 @@ type ColorDraft = Readonly<{
   sourceColor: OklchValue;
 }>;
 
-type PointerHandlers = Pick<
+export type PointerHandlers = Pick<
   ButtonHTMLAttributes<HTMLButtonElement>,
   | 'onPointerDown'
   | 'onPointerMove'
@@ -32,7 +32,7 @@ export function trackRowName(row: TrackRowDto): string {
   return row.percussion ? `${row.name} (打楽器: 分析対象外)` : row.name;
 }
 
-export function TrackRow({
+export const TrackRow = memo(function TrackRow({
   row,
   dropBefore,
   renaming,
@@ -46,7 +46,10 @@ export function TrackRow({
   renaming: boolean;
   pitchedCount: number;
   colorPickerRanges: ColorPickerRanges;
-  pointerHandlers: (context: TrackPointerContext) => PointerHandlers;
+  pointerHandlers: (
+    row: TrackRowDto,
+    context: TrackPointerContext,
+  ) => PointerHandlers;
   onIntent: (intent: EditorIntent) => void;
 }>) {
   const [colorDraft, setColorDraft] = useState<ColorDraft | null>(null);
@@ -100,7 +103,7 @@ export function TrackRow({
         type="button"
         aria-label={`${row.name} を編集対象にする（ドラッグで並べ替え）`}
         aria-pressed={row.editTarget}
-        {...pointerHandlers('track-row')}
+        {...pointerHandlers(row, 'track-row')}
       />
       {renaming ? (
         <input
@@ -125,7 +128,7 @@ export function TrackRow({
           type="button"
           aria-pressed={row.editTarget}
           disabled={row.percussion}
-          {...pointerHandlers('track-row')}
+          {...pointerHandlers(row, 'track-row')}
           title={rowName}
         >
           {rowName}
@@ -156,7 +159,7 @@ export function TrackRow({
           aria-label={`${row.name} を表示`}
           title={`${row.name} を表示`}
           disabled={row.percussion}
-          {...pointerHandlers('track-visibility')}
+          {...pointerHandlers(row, 'track-visibility')}
         >
           <Icon name={row.visible ? 'eye' : 'eye-off'} />
         </button>
@@ -184,7 +187,7 @@ export function TrackRow({
           aria-label={`${row.name} をソロ`}
           title={`${row.name} をソロ`}
           disabled={row.percussion}
-          {...pointerHandlers('track-solo')}
+          {...pointerHandlers(row, 'track-solo')}
         >
           S
         </button>
@@ -246,4 +249,4 @@ export function TrackRow({
       </div>
     </div>
   );
-}
+});

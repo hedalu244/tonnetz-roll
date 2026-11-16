@@ -106,7 +106,6 @@ export function TimelinePointFields({
   const form = useRef<HTMLFormElement>(null);
   const tempoInput = useRef<HTMLInputElement>(null);
   const meterNumeratorInput = useRef<HTMLInputElement>(null);
-  const meterDenominatorSelect = useRef<HTMLSelectElement>(null);
   const scaleSelect = useRef<HTMLSelectElement>(null);
   const [draft, setDraft] = useState(() => draftForValue(value));
   const lane: TimelineLane = value.lane;
@@ -202,7 +201,6 @@ export function TimelinePointFields({
               onBlur={commitDraft}
             />
             <select
-              ref={meterDenominatorSelect}
               aria-label="拍子の分母"
               value={
                 mode === 'edit' && value.lane === 'meter'

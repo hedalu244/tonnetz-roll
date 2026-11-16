@@ -102,8 +102,11 @@ export function createSnapshotBuilder(dependencies: SnapshotDependencies) {
   const { context } = dependencies;
   const { initial, state } = context;
   const buildFrameScene = createSceneBuilder();
-  let trackRowsProject: EditorState['project'] | null = null;
-  let trackRowsSession: EditorState['session'] | null = null;
+  let trackRowsDependencies: Readonly<{
+    tracks: EditorState['project']['tracks'];
+    trackViews: EditorState['session']['trackViews'];
+    editTrackId: EditorState['session']['editTrackId'];
+  }> | null = null;
   let snapshotTrackRows: ReturnType<typeof trackRows> = Object.freeze([]);
   let snapshot: AppSnapshot;
   let reconciledTimelineState: Readonly<{
@@ -153,13 +156,20 @@ export function createSnapshotBuilder(dependencies: SnapshotDependencies) {
   }
 
   function rowsForSnapshot(): ReturnType<typeof trackRows> {
+    const { project, session } = state.editor;
+    const previous = trackRowsDependencies;
     if (
-      trackRowsProject !== state.editor.project ||
-      trackRowsSession !== state.editor.session
+      previous === null ||
+      previous.tracks !== project.tracks ||
+      previous.trackViews !== session.trackViews ||
+      previous.editTrackId !== session.editTrackId
     ) {
-      trackRowsProject = state.editor.project;
-      trackRowsSession = state.editor.session;
-      snapshotTrackRows = trackRows(state.editor.project, state.editor.session);
+      trackRowsDependencies = Object.freeze({
+        tracks: project.tracks,
+        trackViews: session.trackViews,
+        editTrackId: session.editTrackId,
+      });
+      snapshotTrackRows = trackRows(project, session);
     }
     return snapshotTrackRows;
   }

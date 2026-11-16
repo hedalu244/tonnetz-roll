@@ -22,7 +22,8 @@ export type EditorViewProps = Readonly<{
   getPointerKeys: () => readonly string[];
   onPointerInputUsed: () => void;
   onIntent: (intent: EditorIntent) => void;
-  selectionCount: number;
+  noteSelectionCount: number;
+  timelinePointSelectionCount: number;
   canPaste: boolean;
 }>;
 
@@ -34,7 +35,8 @@ export const EditorView = memo(function EditorView({
   getPointerKeys,
   onPointerInputUsed,
   onIntent,
-  selectionCount,
+  noteSelectionCount,
+  timelinePointSelectionCount,
   canPaste,
 }: EditorViewProps) {
   const { layout, contentLayout, contentOffsets } = scene.geometry;
@@ -158,7 +160,10 @@ export const EditorView = memo(function EditorView({
         createPortal(
           <ContextMenu
             position={contextMenu}
-            selectionCount={selectionCount}
+            selection={{
+              notes: noteSelectionCount,
+              timelinePoints: timelinePointSelectionCount,
+            }}
             canPaste={canPaste}
             onIntent={onIntent}
             onClose={closeContextMenu}

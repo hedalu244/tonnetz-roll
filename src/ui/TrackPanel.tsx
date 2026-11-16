@@ -1,6 +1,5 @@
 import { memo, useCallback, useEffect, useRef } from 'react';
 import type {
-  ButtonHTMLAttributes,
   CSSProperties,
   MouseEvent as ReactMouseEvent,
   PointerEvent as ReactPointerEvent,
@@ -20,20 +19,10 @@ import { pointerButtonFromDom } from './pointerButtons';
 import { Icon } from './Icon';
 import { Menu, MenuCheckItem, MenuItem } from './Menu';
 import { TrackRow, trackRowName } from './TrackRow';
+import type { PointerHandlers } from './TrackRow';
 import { useElementSize } from './useElementSize';
 import { AREA_LABELS } from './areaLabels';
 import { oklchCss } from './theme';
-
-type PointerHandlers = Pick<
-  ButtonHTMLAttributes<HTMLButtonElement>,
-  | 'onPointerDown'
-  | 'onPointerMove'
-  | 'onPointerUp'
-  | 'onPointerCancel'
-  | 'onLostPointerCapture'
-  | 'onClick'
-  | 'onAuxClick'
->;
 
 type TrackPanelRowsProps = Readonly<{
   rows: readonly TrackRowDto[];
@@ -90,7 +79,7 @@ const TrackPanelRows = memo(function TrackPanelRows({
               renaming={renamingTrackId === row.id}
               pitchedCount={pitchedCount}
               colorPickerRanges={colorPickerRanges}
-              pointerHandlers={(context) => pointerHandlers(row, context)}
+              pointerHandlers={pointerHandlers}
               onIntent={onIntent}
             />
           ))}

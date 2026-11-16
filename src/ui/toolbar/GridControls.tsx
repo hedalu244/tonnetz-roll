@@ -6,6 +6,17 @@ import { shortcutTitle } from '../keyLabel';
 import { SNAP_VALUE_OPTIONS } from '../snapValueOptions';
 import { SWING_VALUE_OPTIONS } from '../swingValueOptions';
 
+type GridKind = AppSnapshot['editor']['session']['grid']['kind'];
+
+const GRID_KIND_OPTIONS: readonly Readonly<{
+  value: GridKind;
+  label: string;
+}>[] = Object.freeze([
+  Object.freeze({ value: 'straight', label: '等間隔' }),
+  Object.freeze({ value: 'triplet', label: '3連' }),
+  Object.freeze({ value: 'swing', label: 'スウィング' }),
+]);
+
 export const GridControls = memo(function GridControls({
   keymap,
   snapEnabled,
@@ -62,21 +73,25 @@ export const GridControls = memo(function GridControls({
           value={grid.kind}
           onChange={(event) => {
             const kind = event.currentTarget.value;
-            if (kind !== 'straight' && kind !== 'triplet' && kind !== 'swing')
-              return;
+            const option = GRID_KIND_OPTIONS.find(
+              ({ value }) => value === kind,
+            );
+            if (option === undefined) return;
             onIntent({
               type: 'set-grid',
               value: {
                 ...grid,
-                kind,
+                kind: option.value,
               },
             });
             event.currentTarget.blur();
           }}
         >
-          <option value="straight">等間隔</option>
-          <option value="triplet">3連</option>
-          <option value="swing">スウィング</option>
+          {GRID_KIND_OPTIONS.map(({ value, label }) => (
+            <option key={value} value={value}>
+              {label}
+            </option>
+          ))}
         </select>
       </div>
       {grid.kind === 'swing' && (

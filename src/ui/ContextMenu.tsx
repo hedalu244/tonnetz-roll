@@ -2,9 +2,14 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { EditorIntent } from '../application/interaction';
 import type { ShortcutCommand } from '../application/config';
 
+export type ContextMenuSelection = Readonly<{
+  notes: number;
+  timelinePoints: number;
+}>;
+
 export type ContextMenuProps = Readonly<{
   position: Readonly<{ x: number; y: number }>;
-  selectionCount: number;
+  selection: ContextMenuSelection;
   canPaste: boolean;
   onIntent: (intent: EditorIntent) => void;
   onClose: () => void;
@@ -29,9 +34,34 @@ const MENU_ITEMS: readonly Readonly<{
   Object.freeze({ command: 'select-all', label: 'すべて選択' }),
 ]);
 
+function commandEnabled(
+  command: ShortcutCommand,
+  selection: ContextMenuSelection,
+  canPaste: boolean,
+): boolean {
+  switch (command) {
+    case 'cut':
+    case 'copy':
+    case 'duplicate':
+    case 'quantize-selection':
+    case 'split-at-head':
+    case 'join-selection':
+    case 'move-selection-to-edit-track':
+      return selection.notes > 0;
+    case 'delete-selection':
+      return selection.notes > 0 || selection.timelinePoints > 0;
+    case 'paste':
+      return canPaste;
+    case 'select-all':
+      return true;
+    default:
+      return false;
+  }
+}
+
 export function ContextMenu({
   position,
-  selectionCount,
+  selection,
   canPaste,
   onIntent,
   onClose,
@@ -39,7 +69,6 @@ export function ContextMenu({
   const menuRef = useRef<HTMLDivElement>(null);
   const firstItemRef = useRef<HTMLButtonElement>(null);
   const [adjustedPosition, setAdjustedPosition] = useState(position);
-  const selected = selectionCount > 0;
 
   useLayoutEffect(() => {
     const menu = menuRef.current;
@@ -90,22 +119,7 @@ export function ContextMenu({
       }}
     >
       {MENU_ITEMS.map(({ command, label }, index) => {
-        const disabled =
-          command === 'copy'
-            ? !selected
-            : command === 'paste'
-              ? !canPaste
-              : command === 'select-all'
-                ? false
-                : command === 'cut' ||
-                    command === 'duplicate' ||
-                    command === 'delete-selection' ||
-                    command === 'quantize-selection' ||
-                    command === 'split-at-head' ||
-                    command === 'join-selection' ||
-                    command === 'move-selection-to-edit-track'
-                  ? !selected
-                  : false;
+        const disabled = !commandEnabled(command, selection, canPaste);
         return (
           <button
             key={command}

@@ -81,14 +81,17 @@ export function createEditorRuntimeModules(
 
     const session: EditorSession = Object.freeze({
       ...candidate,
-      trackViews: Object.freeze(
-        Object.fromEntries(
-          Object.entries(candidate.trackViews).map(([id, view]) => [
-            id,
-            Object.freeze({ ...view }),
-          ]),
-        ),
-      ),
+      trackViews:
+        'trackViews' in changes
+          ? Object.freeze(
+              Object.fromEntries(
+                Object.entries(candidate.trackViews).map(([id, view]) => [
+                  id,
+                  Object.freeze({ ...view }),
+                ]),
+              ),
+            )
+          : previousSession.trackViews,
       selection: nextSelection,
       timelineSelection,
     });

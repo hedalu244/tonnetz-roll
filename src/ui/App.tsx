@@ -343,7 +343,10 @@ export function App({ controller, settings }: AppProps) {
             getPointerKeys={getPointerKeys}
             onPointerInputUsed={discardDeferredShortcuts}
             onIntent={onIntent}
-            selectionCount={snapshot.editor.session.selection.length}
+            noteSelectionCount={snapshot.editor.session.selection.length}
+            timelinePointSelectionCount={
+              snapshot.editor.session.timelineSelection.length
+            }
             canPaste={snapshot.canPaste}
           />
           {snapshot.timelineEditor !== null &&

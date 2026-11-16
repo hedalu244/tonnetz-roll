@@ -233,6 +233,32 @@ test('select all and delete leave a hidden timeline lane unchanged', async ({
   await expect(meterMark).toHaveCount(0);
 });
 
+test('deletes a selected timeline point from the piano roll context menu', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto('/');
+  await addPointAtHead(page, 'tempo');
+  const mark = page.locator(
+    '[data-testid="time-axis-mark"][data-kind="tempo"]',
+  );
+  await expect(mark).toHaveCount(1);
+  await clickRulerLabel(page, mark);
+  await expect(page.locator('.time-axis-mark-line--selected')).toHaveCount(1);
+
+  const roll = await page.getByTestId('piano-roll-area').boundingBox();
+  if (roll === null) throw new Error('ピアノロールの座標がありません。');
+  await page.mouse.click(roll.x + roll.width / 2, roll.y + roll.height / 2, {
+    button: 'right',
+  });
+  const menu = page.getByRole('menu', { name: '編集メニュー' });
+  const deleteItem = menu.getByRole('menuitem', { name: '削除' });
+  await expect(deleteItem).toBeEnabled();
+  await deleteItem.click();
+  await expect(mark).toHaveCount(0);
+  await expect(page.locator('.time-axis-mark-line--selected')).toHaveCount(0);
+});
+
 test('draws a draggable-looking edit head handle on the bar row', async ({
   page,
 }) => {
