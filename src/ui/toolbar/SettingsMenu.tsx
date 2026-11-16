@@ -1,3 +1,4 @@
+import { memo } from 'react';
 import type { JSX } from 'react';
 import { Menu, MenuItem } from '../Menu';
 
@@ -7,7 +8,7 @@ type SettingsMenuProps = Readonly<{
   onOperationSettingsOpen: () => void;
 }>;
 
-export function SettingsMenu({
+export const SettingsMenu = memo(function SettingsMenu({
   gestureActive,
   onAppearanceOpen,
   onOperationSettingsOpen,
@@ -24,4 +25,4 @@ export function SettingsMenu({
       />
     </Menu>
   );
-}
+});

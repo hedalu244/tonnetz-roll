@@ -1,4 +1,5 @@
-import type { AppSnapshot, EditorIntent } from '../../application/interaction';
+import { memo } from 'react';
+import type { EditorIntent } from '../../application/interaction';
 import type {
   LayoutPreferences,
   LayoutSizeKey,
@@ -7,21 +8,40 @@ import {
   TIMELINE_LANE_VISIBILITY_KEYS,
   TIMELINE_LANES,
 } from '../../application/editor';
+import type { TimelineLane } from '../../application/editor';
 import type { JSX } from 'react';
 import { Menu, MenuCheckItem, MenuItem, MenuSeparator } from '../Menu';
 import { AREA_LABELS, TIMELINE_LANE_LABELS } from '../areaLabels';
 
 type LayoutMenuProps = Readonly<{
-  snapshot: AppSnapshot;
+  trackPanelVisible: boolean;
+  tonnetzVisible: boolean;
+  keyboardVisible: boolean;
+  velocityLaneVisible: boolean;
+  tempoLaneVisible: boolean;
+  meterLaneVisible: boolean;
+  scaleLaneVisible: boolean;
   defaultLayout: LayoutPreferences;
   onIntent: (intent: EditorIntent) => void;
 }>;
 
-export function LayoutMenu({
-  snapshot,
+export const LayoutMenu = memo(function LayoutMenu({
+  trackPanelVisible,
+  tonnetzVisible,
+  keyboardVisible,
+  velocityLaneVisible,
+  tempoLaneVisible,
+  meterLaneVisible,
+  scaleLaneVisible,
   defaultLayout,
   onIntent,
 }: LayoutMenuProps): JSX.Element {
+  const laneVisible: Readonly<Record<TimelineLane, boolean>> = {
+    tempo: tempoLaneVisible,
+    meter: meterLaneVisible,
+    scale: scaleLaneVisible,
+  };
+
   function restoreSizes() {
     onIntent({
       type: 'update-layout',
@@ -38,47 +58,47 @@ export function LayoutMenu({
     <Menu label="表示">
       <MenuCheckItem
         label={AREA_LABELS.trackPanel}
-        checked={snapshot.layoutPreferences.trackPanelVisible}
+        checked={trackPanelVisible}
         onToggle={() =>
           onIntent({
             type: 'update-layout',
             patch: {
-              trackPanelVisible: !snapshot.layoutPreferences.trackPanelVisible,
+              trackPanelVisible: !trackPanelVisible,
             },
           })
         }
       />
       <MenuCheckItem
         label={AREA_LABELS.tonnetz}
-        checked={snapshot.layoutPreferences.tonnetzVisible}
+        checked={tonnetzVisible}
         onToggle={() =>
           onIntent({
             type: 'update-layout',
             patch: {
-              tonnetzVisible: !snapshot.layoutPreferences.tonnetzVisible,
+              tonnetzVisible: !tonnetzVisible,
             },
           })
         }
       />
       <MenuCheckItem
         label={AREA_LABELS.keyboard}
-        checked={snapshot.layoutPreferences.keyboardVisible}
+        checked={keyboardVisible}
         onToggle={() =>
           onIntent({
             type: 'update-layout',
             patch: {
-              keyboardVisible: !snapshot.layoutPreferences.keyboardVisible,
+              keyboardVisible: !keyboardVisible,
             },
           })
         }
       />
       <MenuCheckItem
         label={AREA_LABELS.velocity}
-        checked={snapshot.editor.session.velocityLaneVisible}
+        checked={velocityLaneVisible}
         onToggle={() =>
           onIntent({
             type: 'set-velocity-lane-visible',
-            value: !snapshot.editor.session.velocityLaneVisible,
+            value: !velocityLaneVisible,
           })
         }
       />
@@ -89,11 +109,11 @@ export function LayoutMenu({
           <MenuCheckItem
             key={lane}
             label={`${TIMELINE_LANE_LABELS[lane]}のレーン`}
-            checked={snapshot.layoutPreferences[key]}
+            checked={laneVisible[lane]}
             onToggle={() =>
               onIntent({
                 type: 'update-layout',
-                patch: { [key]: !snapshot.layoutPreferences[key] },
+                patch: { [key]: !laneVisible[lane] },
               })
             }
           />
@@ -103,4 +123,4 @@ export function LayoutMenu({
       <MenuItem label="領域の大きさを既定に戻す" onSelect={restoreSizes} />
     </Menu>
   );
-}
+});

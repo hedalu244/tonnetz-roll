@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import type { KeyboardEvent as ReactKeyboardEvent } from 'react';
 import type {
   Keymap,
@@ -40,7 +40,7 @@ const PAGES: readonly Readonly<{
   { id: 'navigation', label: '視点操作' },
 ];
 
-export function OperationSettingsDialog({
+export const OperationSettingsDialog = memo(function OperationSettingsDialog({
   open,
   keymap,
   defaultKeymap,
@@ -260,4 +260,4 @@ export function OperationSettingsDialog({
       />
     </dialog>
   );
-}
+});

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 import type { ResolvedAppearance, ThemePresets } from '../application/config';
 import type { EditorIntent } from '../application/interaction';
 import { AppearanceProfileSection } from './appearance/AppearanceProfileSection';
@@ -25,7 +25,7 @@ type Props = Readonly<{
   onClose: () => void;
 }>;
 
-export function AppearanceDialog({
+export const AppearanceDialog = memo(function AppearanceDialog({
   open,
   appearance,
   defaultPitchClassPreset,
@@ -122,4 +122,4 @@ export function AppearanceDialog({
       )}
     </dialog>
   );
-}
+});

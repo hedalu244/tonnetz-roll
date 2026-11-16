@@ -1,13 +1,15 @@
-import { useEffect, useRef } from 'react';
-import type { AppSnapshot, EditorIntent } from '../application/interaction';
+import { memo, useEffect, useRef } from 'react';
+import type { EditorIntent } from '../application/interaction';
 
 type ConfirmationDialogsProps = Readonly<{
-  snapshot: AppSnapshot;
+  pendingReplace: boolean;
+  pendingPasteUnlock: readonly string[] | null;
   onIntent: (intent: EditorIntent) => void;
 }>;
 
-export function ConfirmationDialogs({
-  snapshot,
+export const ConfirmationDialogs = memo(function ConfirmationDialogs({
+  pendingReplace,
+  pendingPasteUnlock,
   onIntent,
 }: ConfirmationDialogsProps) {
   const replaceDialog = useRef<HTMLDialogElement>(null);
@@ -16,17 +18,16 @@ export function ConfirmationDialogs({
   useEffect(() => {
     const dialog = replaceDialog.current;
     if (dialog === null) return;
-    if (snapshot.pendingReplace && !dialog.open) dialog.showModal();
-    if (!snapshot.pendingReplace && dialog.open) dialog.close();
-  }, [snapshot.pendingReplace]);
+    if (pendingReplace && !dialog.open) dialog.showModal();
+    if (!pendingReplace && dialog.open) dialog.close();
+  }, [pendingReplace]);
 
   useEffect(() => {
     const dialog = pasteUnlockDialog.current;
     if (dialog === null) return;
-    if (snapshot.pendingPasteUnlock !== null && !dialog.open)
-      dialog.showModal();
-    if (snapshot.pendingPasteUnlock === null && dialog.open) dialog.close();
-  }, [snapshot.pendingPasteUnlock]);
+    if (pendingPasteUnlock !== null && !dialog.open) dialog.showModal();
+    if (pendingPasteUnlock === null && dialog.open) dialog.close();
+  }, [pendingPasteUnlock]);
 
   return (
     <>
@@ -65,7 +66,7 @@ export function ConfirmationDialogs({
       >
         <h2 id="paste-unlock-dialog-title">ロックを解除して貼り付けますか？</h2>
         <p>
-          {snapshot.pendingPasteUnlock?.join('、')}
+          {pendingPasteUnlock?.join('、')}
           のロックと非表示を解除して貼り付けます。
         </p>
         <div className="dialog-actions">
@@ -85,4 +86,4 @@ export function ConfirmationDialogs({
       </dialog>
     </>
   );
-}
+});

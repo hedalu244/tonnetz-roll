@@ -1,17 +1,24 @@
+import { memo } from 'react';
 import type { JSX } from 'react';
-import type { AppSnapshot, EditorIntent } from '../../application/interaction';
+import type { Keymap } from '../../application/config';
+import type { EditorIntent } from '../../application/interaction';
 import { Menu, MenuItem, MenuSeparator } from '../Menu';
 import { shortcutLabel } from '../keyLabel';
 
 type FileMenuProps = Readonly<{
-  snapshot: AppSnapshot;
+  keymap: Keymap;
+  loading: boolean;
   onIntent: (intent: EditorIntent) => void;
 }>;
 
-export function FileMenu({ snapshot, onIntent }: FileMenuProps): JSX.Element {
-  const openShortcut = shortcutLabel(snapshot.keymap, 'open-file');
-  const saveShortcut = shortcutLabel(snapshot.keymap, 'save-project');
-  const saveAsShortcut = shortcutLabel(snapshot.keymap, 'save-project-as');
+export const FileMenu = memo(function FileMenu({
+  keymap,
+  loading,
+  onIntent,
+}: FileMenuProps): JSX.Element {
+  const openShortcut = shortcutLabel(keymap, 'open-file');
+  const saveShortcut = shortcutLabel(keymap, 'save-project');
+  const saveAsShortcut = shortcutLabel(keymap, 'save-project-as');
 
   return (
     <Menu label="ファイル">
@@ -22,7 +29,7 @@ export function FileMenu({ snapshot, onIntent }: FileMenuProps): JSX.Element {
       <MenuItem
         label="開く"
         shortcut={openShortcut}
-        disabled={snapshot.loading}
+        disabled={loading}
         onSelect={() => onIntent({ type: 'open-file' })}
       />
       <MenuItem
@@ -42,4 +49,4 @@ export function FileMenu({ snapshot, onIntent }: FileMenuProps): JSX.Element {
       />
     </Menu>
   );
-}
+});

@@ -1,14 +1,22 @@
-import type { AppSnapshot, EditorIntent } from '../../application/interaction';
+import { memo } from 'react';
+import type { Keymap } from '../../application/config';
+import type { EditorIntent } from '../../application/interaction';
 import type { JSX } from 'react';
 import { Icon } from '../Icon';
 import { shortcutTitle } from '../keyLabel';
 
-export function ZoomControls({
-  snapshot,
+export const ZoomControls = memo(function ZoomControls({
+  keymap,
+  editHeadX,
+  rollY,
+  rollHeight,
   zoomButtonFactor,
   onIntent,
 }: Readonly<{
-  snapshot: AppSnapshot;
+  keymap: Keymap;
+  editHeadX: number;
+  rollY: number;
+  rollHeight: number;
   zoomButtonFactor: number;
   onIntent: (intent: EditorIntent) => void;
 }>): JSX.Element {
@@ -24,7 +32,7 @@ export function ZoomControls({
           onIntent({
             type: 'zoom-time',
             factor: 1 / zoomButtonFactor,
-            anchorX: snapshot.scene.editHead.x,
+            anchorX: editHeadX,
           })
         }
       >
@@ -39,7 +47,7 @@ export function ZoomControls({
           onIntent({
             type: 'zoom-time',
             factor: zoomButtonFactor,
-            anchorX: snapshot.scene.editHead.x,
+            anchorX: editHeadX,
           })
         }
       >
@@ -55,9 +63,7 @@ export function ZoomControls({
           onIntent({
             type: 'zoom-pitch',
             factor: 1 / zoomButtonFactor,
-            anchorY:
-              snapshot.scene.geometry.layout.roll.y +
-              snapshot.scene.geometry.layout.roll.height / 2,
+            anchorY: rollY + rollHeight / 2,
           })
         }
       >
@@ -72,9 +78,7 @@ export function ZoomControls({
           onIntent({
             type: 'zoom-pitch',
             factor: zoomButtonFactor,
-            anchorY:
-              snapshot.scene.geometry.layout.roll.y +
-              snapshot.scene.geometry.layout.roll.height / 2,
+            anchorY: rollY + rollHeight / 2,
           })
         }
       >
@@ -82,11 +86,11 @@ export function ZoomControls({
       </button>
       <button
         type="button"
-        title={shortcutTitle('全体表示', snapshot.keymap, 'fit-song')}
+        title={shortcutTitle('全体表示', keymap, 'fit-song')}
         onClick={() => onIntent({ type: 'shortcut', command: 'fit-song' })}
       >
         全体表示
       </button>
     </>
   );
-}
+});

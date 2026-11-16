@@ -1,15 +1,21 @@
-import type { AppSnapshot, EditorIntent } from '../../application/interaction';
+import { memo } from 'react';
+import type { Keymap } from '../../application/config';
+import type { EditorIntent } from '../../application/interaction';
 import type { JSX } from 'react';
 import { Icon } from '../Icon';
 import { shortcutTitle } from '../keyLabel';
 
 type EditControlsProps = Readonly<{
-  snapshot: AppSnapshot;
+  keymap: Keymap;
+  canUndo: boolean;
+  canRedo: boolean;
   onIntent: (intent: EditorIntent) => void;
 }>;
 
-export function EditControls({
-  snapshot,
+export const EditControls = memo(function EditControls({
+  keymap,
+  canUndo,
+  canRedo,
   onIntent,
 }: EditControlsProps): JSX.Element {
   return (
@@ -18,8 +24,8 @@ export function EditControls({
         type="button"
         className="icon-button"
         aria-label="元に戻す"
-        title={shortcutTitle('元に戻す', snapshot.keymap, 'undo')}
-        disabled={!snapshot.canUndo}
+        title={shortcutTitle('元に戻す', keymap, 'undo')}
+        disabled={!canUndo}
         onClick={() => onIntent({ type: 'shortcut', command: 'undo' })}
       >
         <Icon name="undo" />
@@ -28,12 +34,12 @@ export function EditControls({
         type="button"
         className="icon-button"
         aria-label="やり直す"
-        title={shortcutTitle('やり直す', snapshot.keymap, 'redo')}
-        disabled={!snapshot.canRedo}
+        title={shortcutTitle('やり直す', keymap, 'redo')}
+        disabled={!canRedo}
         onClick={() => onIntent({ type: 'shortcut', command: 'redo' })}
       >
         <Icon name="redo" />
       </button>
     </>
   );
-}
+});

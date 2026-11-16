@@ -1,4 +1,5 @@
 import {
+  useCallback,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -84,6 +85,19 @@ export function App({ controller, settings }: AppProps) {
   const { ref, size } = useElementSize<HTMLDivElement>();
   const [appearanceDialogOpen, setAppearanceDialogOpen] = useState(false);
   const [operationSettingsOpen, setOperationSettingsOpen] = useState(false);
+  const onAppearanceOpen = useCallback(() => setAppearanceDialogOpen(true), []);
+  const onOperationSettingsOpen = useCallback(
+    () => setOperationSettingsOpen(true),
+    [],
+  );
+  const onAppearanceClose = useCallback(
+    () => setAppearanceDialogOpen(false),
+    [],
+  );
+  const onOperationSettingsClose = useCallback(
+    () => setOperationSettingsOpen(false),
+    [],
+  );
   const onIntent = controller.dispatch;
   const { fileDragActive, onDragEnter, onDragOver, onDragLeave, onDrop } =
     useFileDrop(onIntent);
@@ -184,42 +198,85 @@ export function App({ controller, settings }: AppProps) {
       <header className="toolbar">
         <h1 className="visually-hidden">Tonnetz Roll</h1>
         <div className="toolbar-group" role="group" aria-label="メニュー">
-          <FileMenu snapshot={snapshot} onIntent={onIntent} />
-          <DeviceMenu snapshot={snapshot} onIntent={onIntent} />
+          <FileMenu
+            keymap={snapshot.keymap}
+            loading={snapshot.loading}
+            onIntent={onIntent}
+          />
+          <DeviceMenu
+            status={snapshot.midiInput.status}
+            devices={snapshot.midiInput.devices}
+            deviceId={snapshot.midiInput.deviceId}
+            onIntent={onIntent}
+          />
           <LayoutMenu
-            snapshot={snapshot}
+            trackPanelVisible={snapshot.layoutPreferences.trackPanelVisible}
+            tonnetzVisible={snapshot.layoutPreferences.tonnetzVisible}
+            keyboardVisible={snapshot.layoutPreferences.keyboardVisible}
+            velocityLaneVisible={snapshot.editor.session.velocityLaneVisible}
+            tempoLaneVisible={snapshot.layoutPreferences.tempoLaneVisible}
+            meterLaneVisible={snapshot.layoutPreferences.meterLaneVisible}
+            scaleLaneVisible={snapshot.layoutPreferences.scaleLaneVisible}
             defaultLayout={settings.defaultLayout}
             onIntent={onIntent}
           />
           <SettingsMenu
             gestureActive={snapshot.gestureActive}
-            onAppearanceOpen={() => setAppearanceDialogOpen(true)}
-            onOperationSettingsOpen={() => setOperationSettingsOpen(true)}
+            onAppearanceOpen={onAppearanceOpen}
+            onOperationSettingsOpen={onOperationSettingsOpen}
           />
         </div>
         <div className="toolbar-group" role="group" aria-label="編集">
-          <EditControls snapshot={snapshot} onIntent={onIntent} />
+          <EditControls
+            keymap={snapshot.keymap}
+            canUndo={snapshot.canUndo}
+            canRedo={snapshot.canRedo}
+            onIntent={onIntent}
+          />
         </div>
         <div className="toolbar-group" role="group" aria-label="再生">
-          <TransportControls snapshot={snapshot} onIntent={onIntent} />
+          <TransportControls
+            keymap={snapshot.keymap}
+            playing={snapshot.playing}
+            loopEnabled={snapshot.editor.session.loopEnabled}
+            metronomeEnabled={snapshot.editor.session.metronomeEnabled}
+            followPlayback={snapshot.followPlayback}
+            followPlaybackPreference={snapshot.editor.session.followPlayback}
+            onIntent={onIntent}
+          />
         </div>
         <div className="toolbar-group" role="group" aria-label="入力">
           <div className="toolbar-cluster">
-            <EditHeadStatus snapshot={snapshot} />
-            <HeadAfterInsertControl snapshot={snapshot} onIntent={onIntent} />
+            <EditHeadStatus label={snapshot.scene.editHead.label} />
+            <HeadAfterInsertControl
+              headAfterInsert={snapshot.editor.session.headAfterInsert}
+              onIntent={onIntent}
+            />
           </div>
-          <GridControls snapshot={snapshot} onIntent={onIntent} />
+          <GridControls
+            keymap={snapshot.keymap}
+            snapEnabled={snapshot.editor.session.snapEnabled}
+            grid={snapshot.editor.session.grid}
+            onIntent={onIntent}
+          />
         </div>
         <div className="toolbar-group" role="group" aria-label="ズーム">
           <ZoomControls
-            snapshot={snapshot}
+            keymap={snapshot.keymap}
+            editHeadX={snapshot.scene.editHead.x}
+            rollY={snapshot.scene.geometry.layout.roll.y}
+            rollHeight={snapshot.scene.geometry.layout.roll.height}
             zoomButtonFactor={settings.viewConfig.zoomButtonFactor}
             onIntent={onIntent}
           />
         </div>
       </header>
-      <Notices snapshot={snapshot} onIntent={onIntent} />
-      <ConfirmationDialogs snapshot={snapshot} onIntent={onIntent} />
+      <Notices notices={snapshot.notices} onIntent={onIntent} />
+      <ConfirmationDialogs
+        pendingReplace={snapshot.pendingReplace}
+        pendingPasteUnlock={snapshot.pendingPasteUnlock}
+        onIntent={onIntent}
+      />
       <AppearanceDialog
         open={appearanceDialogOpen}
         appearance={snapshot.appearance}
@@ -229,7 +286,7 @@ export function App({ controller, settings }: AppProps) {
         themePresets={settings.themePresets}
         appearanceUiRanges={settings.appearanceUiRanges}
         onIntent={onIntent}
-        onClose={() => setAppearanceDialogOpen(false)}
+        onClose={onAppearanceClose}
       />
       <OperationSettingsDialog
         open={operationSettingsOpen}
@@ -244,7 +301,7 @@ export function App({ controller, settings }: AppProps) {
         defaultClickLengths={settings.defaultClickLengths}
         gestureActive={snapshot.gestureActive}
         onIntent={onIntent}
-        onClose={() => setOperationSettingsOpen(false)}
+        onClose={onOperationSettingsClose}
       />
       <div className="editor-workspace">
         {columns.trackPanel !== 'hidden' && (

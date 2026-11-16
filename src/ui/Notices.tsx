@@ -1,15 +1,19 @@
-import type { AppSnapshot, EditorIntent } from '../application/interaction';
+import { memo } from 'react';
+import type { EditorIntent, Notice } from '../application/interaction';
 
 type NoticesProps = Readonly<{
-  snapshot: AppSnapshot;
+  notices: readonly Notice[];
   onIntent: (intent: EditorIntent) => void;
 }>;
 
-export function Notices({ snapshot, onIntent }: NoticesProps) {
+export const Notices = memo(function Notices({
+  notices,
+  onIntent,
+}: NoticesProps) {
   return (
-    snapshot.notices.length > 0 && (
+    notices.length > 0 && (
       <div className="notice-region">
-        {snapshot.notices.length >= 2 && (
+        {notices.length >= 2 && (
           <div className="notice-list-actions">
             <button
               type="button"
@@ -20,7 +24,7 @@ export function Notices({ snapshot, onIntent }: NoticesProps) {
           </div>
         )}
         <div className="notice-list" aria-live="polite">
-          {snapshot.notices.map((notice) => (
+          {notices.map((notice) => (
             <div
               className={`notice notice--${notice.severity}`}
               key={notice.id}
@@ -42,4 +46,4 @@ export function Notices({ snapshot, onIntent }: NoticesProps) {
       </div>
     )
   );
-}
+});

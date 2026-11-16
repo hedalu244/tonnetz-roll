@@ -1,21 +1,27 @@
-import type { AppSnapshot, EditorIntent } from '../../application/interaction';
+import { memo } from 'react';
 import type { JSX } from 'react';
+import type {
+  EditorIntent,
+  MidiInputSnapshot,
+} from '../../application/interaction';
 import { Menu, MenuCheckItem, MenuItem, MenuSeparator } from '../Menu';
 
 type DeviceMenuProps = Readonly<{
-  snapshot: AppSnapshot;
+  status: MidiInputSnapshot['status'];
+  devices: MidiInputSnapshot['devices'];
+  deviceId: string | null;
   onIntent: (intent: EditorIntent) => void;
 }>;
 
-export function DeviceMenu({
-  snapshot,
+export const DeviceMenu = memo(function DeviceMenu({
+  status,
+  devices,
+  deviceId,
   onIntent,
 }: DeviceMenuProps): JSX.Element {
-  const connected = snapshot.midiInput.status === 'connected';
+  const connected = status === 'connected';
   const deviceName = connected
-    ? (snapshot.midiInput.devices.find(
-        ({ id }) => id === snapshot.midiInput.deviceId,
-      )?.name ?? snapshot.midiInput.deviceId)
+    ? (devices.find(({ id }) => id === deviceId)?.name ?? deviceId)
     : null;
   const label = connected ? `接続中: ${deviceName}` : '機器を接続';
 
@@ -32,17 +38,16 @@ export function DeviceMenu({
       pressed={connected}
       onOpen={() => onIntent({ type: 'refresh-midi-devices' })}
     >
-      {snapshot.midiInput.devices.length === 0 ? (
+      {devices.length === 0 ? (
         <span className="menu-empty">機器が見つかりません</span>
       ) : (
-        snapshot.midiInput.devices.map((device) => (
+        devices.map((device) => (
           <MenuCheckItem
             key={device.id}
             label={device.name}
-            checked={connected && snapshot.midiInput.deviceId === device.id}
+            checked={connected && deviceId === device.id}
             onToggle={() => {
-              if (connected && snapshot.midiInput.deviceId === device.id)
-                return;
+              if (connected && deviceId === device.id) return;
               onIntent({
                 type: 'connect-midi-device',
                 deviceId: device.id,
@@ -62,4 +67,4 @@ export function DeviceMenu({
       )}
     </Menu>
   );
-}
+});

@@ -1,3 +1,4 @@
+import { memo } from 'react';
 import type { AppSnapshot, EditorIntent } from '../../application/interaction';
 import type { JSX } from 'react';
 import { Icon } from '../Icon';
@@ -5,11 +6,15 @@ import { shortcutTitle } from '../keyLabel';
 import { SNAP_VALUE_OPTIONS } from '../snapValueOptions';
 import { SWING_VALUE_OPTIONS } from '../swingValueOptions';
 
-export function GridControls({
-  snapshot,
+export const GridControls = memo(function GridControls({
+  keymap,
+  snapEnabled,
+  grid,
   onIntent,
 }: Readonly<{
-  snapshot: AppSnapshot;
+  keymap: AppSnapshot['keymap'];
+  snapEnabled: boolean;
+  grid: AppSnapshot['editor']['session']['grid'];
   onIntent: (intent: EditorIntent) => void;
 }>): JSX.Element {
   return (
@@ -19,12 +24,12 @@ export function GridControls({
           type="button"
           className="icon-button"
           aria-label="スナップ"
-          title={shortcutTitle('スナップ', snapshot.keymap, 'toggle-snap')}
-          aria-pressed={snapshot.editor.session.snapEnabled}
+          title={shortcutTitle('スナップ', keymap, 'toggle-snap')}
+          aria-pressed={snapEnabled}
           onClick={() =>
             onIntent({
               type: 'set-snap-enabled',
-              value: !snapshot.editor.session.snapEnabled,
+              value: !snapEnabled,
             })
           }
         >
@@ -33,12 +38,12 @@ export function GridControls({
         <select
           aria-label="スナップ間隔"
           title="スナップ間隔"
-          value={snapshot.editor.session.grid.noteQuarters}
+          value={grid.noteQuarters}
           onChange={(event) => {
             onIntent({
               type: 'set-grid',
               value: {
-                ...snapshot.editor.session.grid,
+                ...grid,
                 noteQuarters: Number(event.currentTarget.value),
               },
             });
@@ -54,7 +59,7 @@ export function GridControls({
         <select
           aria-label="グリッドの種類"
           title="グリッドの種類"
-          value={snapshot.editor.session.grid.kind}
+          value={grid.kind}
           onChange={(event) => {
             const kind = event.currentTarget.value;
             if (kind !== 'straight' && kind !== 'triplet' && kind !== 'swing')
@@ -62,7 +67,7 @@ export function GridControls({
             onIntent({
               type: 'set-grid',
               value: {
-                ...snapshot.editor.session.grid,
+                ...grid,
                 kind,
               },
             });
@@ -74,7 +79,7 @@ export function GridControls({
           <option value="swing">スウィング</option>
         </select>
       </div>
-      {snapshot.editor.session.grid.kind === 'swing' && (
+      {grid.kind === 'swing' && (
         <div className="toolbar-cluster swing-control">
           <input
             aria-label="スウィング"
@@ -82,12 +87,12 @@ export function GridControls({
             min={0}
             max={100}
             step={1}
-            value={Math.round(snapshot.editor.session.grid.swing * 100)}
+            value={Math.round(grid.swing * 100)}
             onChange={(event) => {
               onIntent({
                 type: 'set-grid',
                 value: {
-                  ...snapshot.editor.session.grid,
+                  ...grid,
                   swing: Number(event.currentTarget.value) / 100,
                 },
               });
@@ -96,21 +101,19 @@ export function GridControls({
               event.currentTarget.blur();
             }}
           />
-          <output>
-            {Math.round(snapshot.editor.session.grid.swing * 1000) / 10}%
-          </output>
+          <output>{Math.round(grid.swing * 1000) / 10}%</output>
           {SWING_VALUE_OPTIONS.map(({ value, label, meaning }) => (
             <button
               key={value}
               type="button"
               title={meaning}
               aria-label={`スウィング ${label}(${meaning})`}
-              aria-pressed={snapshot.editor.session.grid.swing === value}
+              aria-pressed={grid.swing === value}
               onClick={() =>
                 onIntent({
                   type: 'set-grid',
                   value: {
-                    ...snapshot.editor.session.grid,
+                    ...grid,
                     swing: value,
                   },
                 })
@@ -123,4 +126,4 @@ export function GridControls({
       )}
     </>
   );
-}
+});
