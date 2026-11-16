@@ -218,6 +218,7 @@ export type ViewConfig = Readonly<{
   tonnetzLabelMinFontPx: number;
   velocityTipHandlePx: number;
   velocityLaneTopMarginPx: number;
+  velocityLaneValueLines: readonly number[];
   layoutSplitterHitPx: number;
   loopEdgeHitPx: number;
   rulerBarRowHeightPx: number;

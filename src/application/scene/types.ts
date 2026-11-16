@@ -204,6 +204,8 @@ export type VelocityStem = Readonly<{
   previewLabelPosition: Point | null;
 }>;
 
+export type VelocityValueLine = Readonly<{ value: number; y: number }>;
+
 export type ScenePreview = Readonly<{
   trackId: Project['tracks'][number]['id'];
   pitch: LatticePitch;
@@ -276,6 +278,7 @@ export type EditorScene = Readonly<{
   velocity: Readonly<{
     stems: readonly VelocityStem[];
     area: Rect;
+    valueLines: readonly VelocityValueLine[];
   }> | null;
   ruler: Readonly<{
     bars: readonly RulerBar[];

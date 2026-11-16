@@ -2,17 +2,32 @@ import { memo } from 'react';
 import type { CSSProperties } from 'react';
 import type { EditorScene } from '../../application/scene';
 import { oklchCss } from '../theme';
+import { TimeGridLines } from './TimeGridLines';
 
 type VelocityProps = Readonly<{
   data: NonNullable<EditorScene['velocity']>;
+  gridLines: EditorScene['roll']['gridLines'];
 }>;
 
 export const VelocityRegion = memo(function VelocityRegion({
   data,
+  gridLines,
 }: VelocityProps) {
   return (
     <g className="velocity-lane" data-testid="velocity-lane-area">
       <rect className="velocity-lane-background" {...data.area} />
+      {data.valueLines.map((line) => (
+        <line
+          key={line.value}
+          className="velocity-value-line"
+          data-value={line.value}
+          x1={data.area.x}
+          x2={data.area.x + data.area.width}
+          y1={line.y}
+          y2={line.y}
+        />
+      ))}
+      <TimeGridLines lines={gridLines} area={data.area} name="velocity" />
       {data.stems.map((stem) => (
         <g
           key={stem.id}

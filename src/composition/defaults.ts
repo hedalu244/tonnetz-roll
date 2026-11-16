@@ -136,6 +136,10 @@ const DEFAULT_LAYOUT_SPLITTER_HIT_PX = 6 satisfies number;
 // 127の先端の当たり判定を、境界の当たり幅のレーン側の半分と重ねないため。
 const DEFAULT_VELOCITY_LANE_TOP_MARGIN_PX =
   DEFAULT_VELOCITY_TIP_HANDLE_PX + DEFAULT_LAYOUT_SPLITTER_HIT_PX / 2;
+// 127を値の領域の上端にして、値の領域をほぼ4等分するため。
+const DEFAULT_VELOCITY_LANE_VALUE_LINES = Object.freeze([
+  31, 63, 95, 127,
+] as const satisfies readonly number[]);
 const DEFAULT_TONNETZ_WIDTH_PX = 440 satisfies number;
 const DEFAULT_KEYBOARD_WIDTH_PX = 96 satisfies number;
 // 鍵盤を広げても見える情報は増えないため。
@@ -1142,6 +1146,7 @@ export function createDefaultViewConfig(): ViewConfig {
     tonnetzLabelMinFontPx: DEFAULT_TONNETZ_LABEL_MIN_FONT_PX,
     velocityTipHandlePx: DEFAULT_VELOCITY_TIP_HANDLE_PX,
     velocityLaneTopMarginPx: DEFAULT_VELOCITY_LANE_TOP_MARGIN_PX,
+    velocityLaneValueLines: DEFAULT_VELOCITY_LANE_VALUE_LINES,
     layoutSplitterHitPx: DEFAULT_LAYOUT_SPLITTER_HIT_PX,
     loopEdgeHitPx: DEFAULT_LAYOUT_SPLITTER_HIT_PX,
     rulerBarRowHeightPx: DEFAULT_RULER_BAR_ROW_HEIGHT_PX,

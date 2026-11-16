@@ -117,7 +117,10 @@ export const EditorView = memo(function EditorView({
       </g>
       {scene.velocity !== null && (
         <g clipPath="url(#velocity-clip)">
-          <VelocityRegion data={scene.velocity} />
+          <VelocityRegion
+            data={scene.velocity}
+            gridLines={scene.roll.gridLines}
+          />
         </g>
       )}
       <g clipPath="url(#ruler-clip)">

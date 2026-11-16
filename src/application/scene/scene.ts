@@ -29,6 +29,7 @@ import type {
   TonnetzEdge,
   TonnetzMetrics,
   TonnetzNode,
+  VelocityValueLine,
   ViewGeometry,
 } from './types';
 import { createSceneStyleResolver } from './style-resolver';
@@ -48,7 +49,7 @@ import {
 } from './tonnetz';
 import { buildPitchRowsAndKeys, buildPitchBands } from './pitch-layout';
 import { buildGridLines, buildBaseSceneNotes, buildPreview } from './roll';
-import { buildVelocityStems } from './velocity';
+import { buildVelocityStems, buildVelocityValueLines } from './velocity';
 import { buildRulerBars, buildRulerLanes, buildLoop } from './ruler';
 import { timeLabel } from './labels';
 
@@ -274,6 +275,14 @@ export function createSceneBuilder(): (input: SceneInput) => EditorScene {
         scaleLookup,
         styles,
       ),
+  );
+  const velocityValueLinesFor = memoizeLast(buildVelocityValueLines);
+  const velocityLaneFor = memoizeLast(
+    (
+      lane: ReturnType<typeof velocityFor>,
+      valueLines: readonly VelocityValueLine[],
+    ): EditorScene['velocity'] =>
+      lane === null ? null : Object.freeze({ ...lane, valueLines }),
   );
   const gridLinesFor = memoizeLast(
     (
@@ -545,20 +554,26 @@ export function createSceneBuilder(): (input: SceneInput) => EditorScene {
       previewLabel,
       marquee,
     );
-    const velocity = velocityFor(
-      project,
-      velocityLaneDisplay(session),
-      session.selection,
-      input.velocityPreview,
-      session.trackViews,
-      session.editTrackId,
-      geometry,
-      eligibleNotes,
-      input.midiReference,
-      input.timelineDefaults,
-      input.appearance,
-      styles,
-      pitchClassesForScale,
+    const velocity = velocityLaneFor(
+      velocityFor(
+        project,
+        velocityLaneDisplay(session),
+        session.selection,
+        input.velocityPreview,
+        session.trackViews,
+        session.editTrackId,
+        geometry,
+        eligibleNotes,
+        input.midiReference,
+        input.timelineDefaults,
+        input.appearance,
+        styles,
+        pitchClassesForScale,
+      ),
+      velocityValueLinesFor(
+        geometry.velocityValueArea,
+        input.view.velocityLaneValueLines,
+      ),
     );
     const bars = rulerBarsFor(
       project,

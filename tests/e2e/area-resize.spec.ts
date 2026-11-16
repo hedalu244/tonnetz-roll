@@ -613,6 +613,79 @@ test('centers the velocity splitter on the lane top', async ({ page }) => {
   expect(rect.height).toBe(6);
 });
 
+test('extends roll grid lines and velocity value lines through the lane', async ({
+  page,
+}) => {
+  await ready(page);
+  const { lane } = await prepareVelocityStems(page);
+  const velocityLaneTopMarginPx =
+    createDefaultViewConfig().velocityLaneTopMarginPx;
+  const rollGridLines = await page
+    .locator('[data-testid="piano-roll-area"] .roll-grid-line')
+    .evaluateAll((lines) =>
+      lines.map((line) => {
+        const kind = Array.from(line.classList).find((name) =>
+          name.startsWith('roll-grid-line--'),
+        );
+        return `${kind?.slice('roll-grid-line--'.length)}:${Number(
+          line.getAttribute('x1'),
+        )}`;
+      }),
+    );
+  const velocityLines = page.locator('.velocity-grid-line');
+  await expect(velocityLines).not.toHaveCount(0);
+  const velocityGridLines = await velocityLines.evaluateAll((lines) =>
+    lines.map((line) => {
+      const kind = Array.from(line.classList).find((name) =>
+        name.startsWith('velocity-grid-line--'),
+      );
+      return `${kind?.slice('velocity-grid-line--'.length)}:${Number(
+        line.getAttribute('x1'),
+      )}`;
+    }),
+  );
+  expect(velocityGridLines).toEqual(rollGridLines);
+  expect(velocityGridLines.some((line) => line.startsWith('bar:'))).toBe(true);
+
+  const velocityGridBounds = await velocityLines.evaluateAll((lines) =>
+    lines.map((line) => {
+      const rect = line.getBoundingClientRect();
+      return { top: rect.top, bottom: rect.bottom };
+    }),
+  );
+  for (const rect of velocityGridBounds) {
+    expect(Math.abs(rect.top - lane.y)).toBeLessThanOrEqual(1);
+    expect(Math.abs(rect.bottom - (lane.y + lane.height))).toBeLessThanOrEqual(
+      1,
+    );
+  }
+
+  const valueLines = page.locator('.velocity-value-line');
+  await expect(valueLines).toHaveCount(4);
+  const valueLineValues = await valueLines.evaluateAll((lines) =>
+    lines.map((line) => line.getAttribute('data-value')),
+  );
+  expect(valueLineValues).toEqual(['31', '63', '95', '127']);
+  const line127 = page.locator('.velocity-value-line[data-value="127"]');
+  const line127Bounds = await bounds(line127);
+  expect(
+    Math.abs(
+      line127Bounds.y +
+        line127Bounds.height / 2 -
+        (lane.y + velocityLaneTopMarginPx),
+    ),
+  ).toBeLessThanOrEqual(1);
+  expect(Math.abs(line127Bounds.x - lane.x)).toBeLessThanOrEqual(1);
+  expect(
+    Math.abs(line127Bounds.x + line127Bounds.width - (lane.x + lane.width)),
+  ).toBeLessThanOrEqual(1);
+
+  await page.screenshot({
+    path: 'test-results/velocity-lane-lines.png',
+    fullPage: true,
+  });
+});
+
 test('keeps maximum tips below the velocity splitter', async ({ page }) => {
   await ready(page);
   const { boundary, stem, lane } = await prepareVelocityStems(page);

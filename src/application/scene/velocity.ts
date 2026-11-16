@@ -7,7 +7,12 @@ import type { AreaDisplay } from '../editor';
 import { isTrackEditable } from '../editor';
 import type { TimelineDefaults } from '../../core/timeline';
 import type { ResolvedAppearance } from '../config';
-import type { SceneInput, VelocityStem, ViewGeometry } from './types';
+import type {
+  SceneInput,
+  VelocityStem,
+  VelocityValueLine,
+  ViewGeometry,
+} from './types';
 import type { SceneStyleResolver } from './style-resolver';
 import {
   pitchClass,
@@ -15,6 +20,21 @@ import {
   noteColor,
   scaleAtOrDefault,
 } from './scene-common';
+
+function velocityY(valueArea: Rect, velocity: number): number {
+  return valueArea.y + valueArea.height * (1 - velocity / VELOCITY_MAX);
+}
+
+export function buildVelocityValueLines(
+  valueArea: Rect,
+  values: readonly number[],
+): readonly VelocityValueLine[] {
+  return Object.freeze(
+    values.map((value) =>
+      Object.freeze({ value, y: velocityY(valueArea, value) }),
+    ),
+  );
+}
 
 export function buildVelocityStems(
   project: Project,
@@ -50,7 +70,7 @@ export function buildVelocityStems(
     const midiPitchClass = pitchClass(midi);
     const scale = scaleAtOrDefault(project, note.start, defaults);
     const inScale = pitchClassesForScale(scale).has(midiPitchClass);
-    const y = valueArea.y + valueArea.height * (1 - velocity / VELOCITY_MAX);
+    const y = velocityY(valueArea, velocity);
     return [
       Object.freeze({
         id: note.id,

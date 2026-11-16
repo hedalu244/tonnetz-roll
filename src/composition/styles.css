@@ -2821,6 +2821,11 @@ dialog h2 {
   stroke-width: 0.75;
 }
 
+.velocity-value-line {
+  stroke: var(--color-grid-line);
+  stroke-width: 0.5;
+}
+
 .velocity-stem--locked {
   opacity: 0.45;
 }
@@ -2856,20 +2861,24 @@ dialog h2 {
 }
 
 .roll-grid-line,
+.velocity-grid-line,
 .time-axis-bar {
   stroke: var(--color-grid-line);
 }
 
 .roll-grid-line--bar,
+.velocity-grid-line--bar,
 .time-axis-bar {
   stroke-width: 1;
 }
 
-.roll-grid-line--beat {
+.roll-grid-line--beat,
+.velocity-grid-line--beat {
   stroke-width: 0.65;
 }
 
-.roll-grid-line--grid {
+.roll-grid-line--grid,
+.velocity-grid-line--grid {
   stroke-dasharray: 2 4;
   stroke-width: 0.5;
 }

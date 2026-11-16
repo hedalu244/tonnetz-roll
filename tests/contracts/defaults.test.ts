@@ -59,6 +59,11 @@ describe('composition defaults', () => {
     expect(view.velocityLaneTopMarginPx).toBe(9);
   });
 
+  test('sets the default velocity lane value lines', () => {
+    const view = deepFreeze(createDefaultViewConfig());
+    expect(view.velocityLaneValueLines).toEqual([31, 63, 95, 127]);
+  });
+
   test('keeps default layout widths above their minimums and within 960 pixels', () => {
     const layout = deepFreeze(createDefaultLayoutPreferences());
     const view = deepFreeze(createDefaultViewConfig());

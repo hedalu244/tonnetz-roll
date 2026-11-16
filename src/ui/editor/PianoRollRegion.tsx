@@ -2,6 +2,7 @@ import { memo } from 'react';
 import type { EditorScene } from '../../application/scene';
 import { noteColorStyle, oklchCss } from '../theme';
 import { PitchBands } from './PitchBands';
+import { TimeGridLines } from './TimeGridLines';
 
 type PianoRowsProps = Readonly<{
   rows: EditorScene['pitchRows'];
@@ -39,31 +40,6 @@ const PianoRows = memo(function PianoRows({ rows }: PianoRowsProps) {
       />,
     ]),
   ]);
-});
-
-type RollGridLinesProps = Readonly<{
-  lines: EditorScene['roll']['gridLines'];
-  area: EditorScene['geometry']['layout']['roll'];
-}>;
-
-const RollGridLines = memo(function RollGridLines({
-  lines,
-  area,
-}: RollGridLinesProps) {
-  return (
-    <g transform={`translate(0 ${area.y})`}>
-      {lines.map((line) => (
-        <line
-          key={`${line.kind}-${line.tick}`}
-          className={`roll-grid-line roll-grid-line--${line.kind}`}
-          x1={line.x}
-          x2={line.x}
-          y1={0}
-          y2={area.height}
-        />
-      ))}
-    </g>
-  );
 });
 
 type PianoNoteProps = Readonly<{
@@ -139,7 +115,7 @@ export const PianoRollRegion = memo(function PianoRollRegion({
     <g className="piano-roll-region" data-testid="piano-roll-area">
       <PianoRows rows={pitchRows} />
       <PitchBands bands={pitchBands} area={area} name="roll" />
-      <RollGridLines lines={data.gridLines} area={area} />
+      <TimeGridLines lines={data.gridLines} area={area} name="roll" />
       {data.notes.map((note) => (
         <PianoNote key={note.id} note={note} />
       ))}

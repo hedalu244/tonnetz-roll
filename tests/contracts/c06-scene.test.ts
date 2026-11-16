@@ -317,6 +317,21 @@ describe('C06 scene', () => {
     expect(hiddenScene.velocity).toBeNull();
   });
 
+  test('does not publish velocity scene data while the lane is minimized', () => {
+    const project = createDefaultProject();
+    const scene = sceneWith(
+      makeInput(project, {
+        session: {
+          ...createDefaultSession(project),
+          velocityLaneVisible: true,
+          velocityLaneMinimized: true,
+        },
+      }),
+    );
+
+    expect(scene.velocity).toBeNull();
+  });
+
   test('keeps velocity values below the lane boundary hit area', () => {
     const project = createDefaultProject();
     const view = createDefaultViewConfig();
@@ -369,6 +384,91 @@ describe('C06 scene', () => {
     expect(
       hitTest(scene, 'velocity', { x: highStem.x, y: highStem.y }),
     ).toEqual({ kind: 'velocity-stem', id: 'high' });
+  });
+
+  test('publishes default velocity value lines at the stem positions', () => {
+    const project = createDefaultProject();
+    const notes = [
+      {
+        ...makeNote(project, 'velocity-31', { u: 0, v: 0 }),
+        velocity: 31 as Note['velocity'],
+      },
+      {
+        ...makeNote(project, 'velocity-63', { u: 0, v: 0 }, 240),
+        velocity: 63 as Note['velocity'],
+      },
+    ];
+    const scene = sceneWith(
+      makeInput(
+        { ...project, notes },
+        {
+          session: {
+            ...createDefaultSession(project),
+            velocityLaneVisible: true,
+            velocityLaneMinimized: false,
+          },
+        },
+      ),
+    );
+    const velocity = scene.velocity;
+    if (velocity === null) throw new Error('velocity lane fixture is missing');
+    const line31 = velocity.valueLines.find(({ value }) => value === 31);
+    const line63 = velocity.valueLines.find(({ value }) => value === 63);
+    const stem31 = velocity.stems.find(({ id }) => id === 'velocity-31');
+    const stem63 = velocity.stems.find(({ id }) => id === 'velocity-63');
+    if (
+      line31 === undefined ||
+      line63 === undefined ||
+      stem31 === undefined ||
+      stem63 === undefined
+    ) {
+      throw new Error('velocity value line fixture is missing');
+    }
+
+    expect(velocity.valueLines.map(({ value }) => value)).toEqual([
+      31, 63, 95, 127,
+    ]);
+    expect(Object.isFrozen(velocity.valueLines)).toBe(true);
+    expect(velocity.valueLines.every((line) => Object.isFrozen(line))).toBe(
+      true,
+    );
+    expect(velocity.valueLines.find(({ value }) => value === 127)?.y).toBe(
+      scene.geometry.velocityValueArea.y,
+    );
+    expect(line31.y).toBe(stem31.y);
+    expect(line63.y).toBe(stem63.y);
+  });
+
+  test('uses the configured velocity lane value lines', () => {
+    const project = createDefaultProject();
+    const note = {
+      ...makeNote(project, 'velocity-50', { u: 0, v: 0 }),
+      velocity: 50 as Note['velocity'],
+    };
+    const scene = sceneWith(
+      makeInput(
+        { ...project, notes: [note] },
+        {
+          session: {
+            ...createDefaultSession(project),
+            velocityLaneVisible: true,
+            velocityLaneMinimized: false,
+          },
+          view: {
+            ...createDefaultViewConfig(),
+            velocityLaneValueLines: [50],
+          },
+        },
+      ),
+    );
+    const velocity = scene.velocity;
+    const stem = velocity?.stems.find(({ id }) => id === 'velocity-50');
+    if (velocity === null || stem === undefined)
+      throw new Error('velocity stem fixture is missing');
+
+    expect(velocity.valueLines).toHaveLength(1);
+    expect(velocity.valueLines[0]?.value).toBe(50);
+    expect(velocity.valueLines[0]?.y).toBe(stem.y);
   });
 
   test('hits only the velocity tip circle and prioritizes distance, selection, then front', () => {
