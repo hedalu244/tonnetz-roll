@@ -134,7 +134,22 @@ export function createSnapshotBuilder(dependencies: SnapshotDependencies) {
   const { context } = dependencies;
   const { initial, state } = context;
   const buildFrameScene = createSceneBuilder();
+  let trackRowsProject: EditorState['project'] | null = null;
+  let trackRowsSession: EditorState['session'] | null = null;
+  let snapshotTrackRows: ReturnType<typeof trackRows> = Object.freeze([]);
   let snapshot: AppSnapshot;
+
+  function rowsForSnapshot(): ReturnType<typeof trackRows> {
+    if (
+      trackRowsProject !== state.editor.project ||
+      trackRowsSession !== state.editor.session
+    ) {
+      trackRowsProject = state.editor.project;
+      trackRowsSession = state.editor.session;
+      snapshotTrackRows = trackRows(state.editor.project, state.editor.session);
+    }
+    return snapshotTrackRows;
+  }
 
   function makeScene(): EditorScene {
     const movingHead = gestureHead(state.gesture);
@@ -215,7 +230,7 @@ export function createSnapshotBuilder(dependencies: SnapshotDependencies) {
       layoutPreferences: dependencies.settings.layoutPreferences,
       contextMenu: state.contextMenu,
       timelineEditor,
-      trackRows: trackRows(state.editor.project, state.editor.session),
+      trackRows: rowsForSnapshot(),
       gestureActive: context.isGestureActive(),
       trackDrag: dependencies.trackPointer.trackDrag(),
       renamingTrackId: dependencies.trackPointer.renamingTrackId(),

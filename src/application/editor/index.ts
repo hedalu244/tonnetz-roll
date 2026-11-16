@@ -47,6 +47,7 @@ export {
   editorAreaLayout,
   editorMinimumWidth,
   layoutResizeRange,
+  sameEditorAreaPreferences,
   TIMELINE_LANE_VISIBILITY_KEYS,
   velocityLaneDisplay,
   visibleTimelineLanes,

@@ -1,6 +1,13 @@
 import { describe, expect, test } from 'vitest';
-import { applyConfigPatch, resolveConfig } from '../../src/application/config';
-import type { ConfigPatch } from '../../src/application/config';
+import {
+  applyConfigPatch,
+  applyLayoutPatch,
+  resolveConfig,
+} from '../../src/application/config';
+import type {
+  ConfigPatch,
+  LayoutPreferences,
+} from '../../src/application/config';
 import { createDefaultAppConfig } from '../../src/composition/defaults';
 import { deepFreeze } from '../fixtures/project';
 
@@ -9,6 +16,10 @@ const DIAGNOSTIC_MESSAGE = '設定値が不正です。';
 
 function applyRawPatch(patch: unknown) {
   return applyConfigPatch(DEFAULTS, patch as ConfigPatch);
+}
+
+function applyRawLayoutPatch(layout: LayoutPreferences, patch: unknown) {
+  return applyLayoutPatch(layout, patch as Partial<LayoutPreferences>);
 }
 
 describe('C10 layout configuration', () => {
@@ -350,4 +361,42 @@ describe('C10 layout configuration', () => {
     if (!patched.ok) return;
     expect(patched.value.layout).toBe(DEFAULTS.layout);
   });
+
+  test.each([
+    { patch: { tonnetzWidthPx: 300 }, ok: true },
+    { patch: {}, ok: true, same: true },
+    { patch: { ...DEFAULTS.layout }, ok: true, same: true },
+    { patch: { trackPanelWidthPx: 0 }, ok: false },
+    { patch: { tonnetzWidthPx: -1 }, ok: false },
+    { patch: { keyboardWidthPx: Number.NaN }, ok: false },
+    { patch: { velocityLaneHeightPx: Number.POSITIVE_INFINITY }, ok: false },
+    { patch: { trackPanelWidthPx: 'wide' }, ok: false },
+    { patch: { keyboardVisible: 1 }, ok: false },
+    { patch: { futureWidthPx: 500 }, ok: false },
+    { patch: null, ok: false },
+    { patch: [], ok: false },
+    { patch: 10, ok: false },
+  ] as const)(
+    'validates layout-only patch $patch',
+    ({ patch, ok: expectedOk, ...expectations }) => {
+      const frozenPatch = deepFreeze(patch);
+      const before = structuredClone(DEFAULTS.layout);
+      const layoutResult = applyRawLayoutPatch(DEFAULTS.layout, frozenPatch);
+      const configResult = applyRawPatch(deepFreeze({ layout: frozenPatch }));
+
+      expect(layoutResult.ok).toBe(expectedOk);
+      expect(configResult.ok).toBe(expectedOk);
+      expect(configResult.ok).toBe(layoutResult.ok);
+      expect(DEFAULTS.layout).toEqual(before);
+
+      if (!layoutResult.ok || !configResult.ok) return;
+      expect(configResult.value.layout).toEqual(layoutResult.value);
+      expect(layoutResult.value).toEqual({
+        ...DEFAULTS.layout,
+        ...(frozenPatch as Partial<LayoutPreferences>),
+      });
+      expect(Object.isFrozen(layoutResult.value)).toBe(true);
+      if (expectations.same) expect(layoutResult.value).toBe(DEFAULTS.layout);
+    },
+  );
 });

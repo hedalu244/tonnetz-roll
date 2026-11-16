@@ -361,6 +361,51 @@ describe('C06 scene builder', () => {
     expect(second.ruler).toBe(first.ruler);
   });
 
+  test('reuses editor scene sections when only track panel layout changes', () => {
+    const builder = createSceneBuilder();
+    let input = base;
+    let previous = builder(input);
+    const trackPanelChanges = [
+      { trackPanelWidthPx: base.layoutPreferences.trackPanelWidthPx + 20 },
+      { trackPanelVisible: false },
+      { trackPanelMinimized: !base.layoutPreferences.trackPanelMinimized },
+    ] as const;
+
+    for (const change of trackPanelChanges) {
+      input = frozenInput({
+        ...input,
+        layoutPreferences: {
+          ...input.layoutPreferences,
+          ...change,
+        },
+      });
+      const next = builder(input);
+      expect(next.geometry).toBe(previous.geometry);
+      expect(next.tonnetz).toBe(previous.tonnetz);
+      expect(next.keyboard).toBe(previous.keyboard);
+      expect(next.pitchRows).toBe(previous.pitchRows);
+      expect(next.pitchBands).toBe(previous.pitchBands);
+      expect(next.roll).toBe(previous.roll);
+      expect(next.velocity).toBe(previous.velocity);
+      expect(next.ruler).toBe(previous.ruler);
+      expect(next).toEqual(buildScene(input));
+      previous = next;
+    }
+
+    input = frozenInput({
+      ...input,
+      layoutPreferences: {
+        ...input.layoutPreferences,
+        tonnetzWidthPx: input.layoutPreferences.tonnetzWidthPx + 40,
+      },
+    });
+    const resized = builder(input);
+    expect(resized.geometry).not.toBe(previous.geometry);
+    expect(resized.geometry.layout.tonnetz.width).toBe(
+      input.layoutPreferences.tonnetzWidthPx,
+    );
+  });
+
   test('keeps pitch rows when only notes change', () => {
     const builder = createSceneBuilder();
     const first = builder(base);

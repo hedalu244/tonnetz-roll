@@ -88,7 +88,7 @@ export type {
   PitchClassPreset,
   PitchClassPresetParams,
 } from './appearance-presets';
-export { applyConfigPatch, resolveConfig } from './resolve';
+export { applyConfigPatch, applyLayoutPatch, resolveConfig } from './resolve';
 export {
   normalizeBindingKey,
   normalizeKeyChord,

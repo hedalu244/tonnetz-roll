@@ -2,6 +2,7 @@ import type { EditorSession } from '../application/editor';
 import type { EditorIntent } from '../application/interaction';
 import {
   applyConfigPatch,
+  applyLayoutPatch,
   resolveAppearance,
   sameConfigValue,
 } from '../application/config';
@@ -165,10 +166,10 @@ export function createSettings(context: EditorRuntimeContext) {
 
   function previewLayout(patch: Partial<LayoutPreferences>): boolean {
     if (context.isGestureActive()) return false;
-    const updatedConfig = applyConfigPatch(config, { layout: patch });
-    if (!updatedConfig.ok) return false;
+    const updatedLayout = applyLayoutPatch(config.layout, patch);
+    if (!updatedLayout.ok) return false;
     return layoutChangedBy(() => {
-      layoutPreview = updatedConfig.value.layout;
+      layoutPreview = updatedLayout.value;
     });
   }
 

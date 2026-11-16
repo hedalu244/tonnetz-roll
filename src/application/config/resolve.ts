@@ -749,6 +749,23 @@ export function resolveConfig(
   return Object.freeze({ config, diagnostics: Object.freeze(diagnostics) });
 }
 
+export function applyLayoutPatch(
+  layout: LayoutPreferences,
+  patch: Partial<LayoutPreferences>,
+): Result<LayoutPreferences, readonly ConfigIssue[]> {
+  if (!isRecord(patch))
+    return err(
+      Object.freeze([
+        issue('layout', 'InvalidValue', '設定の更新内容が不正です。'),
+      ]),
+    );
+
+  const diagnostics: ConfigIssue[] = [];
+  const nextLayout = layoutFrom(layout, { ...layout, ...patch }, diagnostics);
+  if (diagnostics.length > 0) return err(Object.freeze(diagnostics));
+  return ok(sameConfigValue(nextLayout, layout) ? layout : nextLayout);
+}
+
 function patchShapeIssues(
   patch: unknown,
   preferences: UserPreferences,

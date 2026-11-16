@@ -49,6 +49,23 @@ type AreaSize = Readonly<{ minimum: number; preferred: number }>;
 
 export type LayoutResizeRange = Readonly<{ min: number; max: number }>;
 
+const TRACK_PANEL_LAYOUT_KEYS: ReadonlySet<keyof LayoutPreferences> = new Set([
+  'trackPanelWidthPx',
+  'trackPanelVisible',
+  'trackPanelMinimized',
+]);
+
+// 編集面の配置はトラック一覧の項目を読まないため。
+export function sameEditorAreaPreferences(
+  left: LayoutPreferences,
+  right: LayoutPreferences,
+): boolean {
+  return (Object.keys(left) as (keyof LayoutPreferences)[]).every(
+    (key) =>
+      TRACK_PANEL_LAYOUT_KEYS.has(key) || Object.is(left[key], right[key]),
+  );
+}
+
 function layoutMinimums(
   view: ViewConfig,
 ): Readonly<Record<LayoutSizeKey, number>> {

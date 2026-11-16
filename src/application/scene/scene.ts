@@ -7,8 +7,11 @@ import {
 } from '../../core/timeline';
 import { tickToX } from '../../core/geometry';
 import type { Rect } from '../../core/geometry';
-import { scrollExtents } from '../editor';
-import { velocityLaneDisplay } from '../editor';
+import {
+  sameEditorAreaPreferences,
+  scrollExtents,
+  velocityLaneDisplay,
+} from '../editor';
 import type { AreaDisplay, EditorSession, TimelineLane } from '../editor';
 import type { TimelineMaps } from '../editor';
 import type { ResolvedAppearance, ViewConfig } from '../config';
@@ -122,6 +125,7 @@ export function createSceneBuilder(): (input: SceneInput) => EditorScene {
   const stylesFor = memoizeLast(createSceneStyleResolver);
   const meterMapFor = memoizeLast(effectiveMeterMap);
   const pitchClassesForScale = scaleClassLookup();
+  let previousLayoutPreferences: SceneInput['layoutPreferences'] | null = null;
   const geometryFor = memoizeLast(
     (
       space: Project['space'],
@@ -373,6 +377,15 @@ export function createSceneBuilder(): (input: SceneInput) => EditorScene {
 
   return (input) => {
     const { project, session } = input;
+    const layoutPreferences =
+      previousLayoutPreferences !== null &&
+      sameEditorAreaPreferences(
+        previousLayoutPreferences,
+        input.layoutPreferences,
+      )
+        ? previousLayoutPreferences
+        : input.layoutPreferences;
+    previousLayoutPreferences = layoutPreferences;
     const meterMap = meterMapFor(project, input.timelineDefaults);
     const styles = stylesFor(input.appearance);
     const displayScale = scaleAtOrDefault(
@@ -388,7 +401,7 @@ export function createSceneBuilder(): (input: SceneInput) => EditorScene {
       input.view,
       input.noteEditing,
       input.size,
-      input.layoutPreferences,
+      layoutPreferences,
       input.midiReference,
     );
     const eligibleNotes = eligibleNotesFor(
@@ -609,7 +622,7 @@ export function createSceneBuilder(): (input: SceneInput) => EditorScene {
       timelineDefaults: input.timelineDefaults,
       editHead: session.editHead,
       view: input.view,
-      layoutPreferences: input.layoutPreferences,
+      layoutPreferences,
       size: input.size,
       velocityLane: velocityLaneDisplay(session),
     } as const;

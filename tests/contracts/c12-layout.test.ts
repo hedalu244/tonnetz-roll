@@ -87,6 +87,41 @@ function addKeyboardNote(editor: EditorController): void {
 }
 
 describe('C12 layout runtime', () => {
+  test('reuses track rows through layout previews and resize only', () => {
+    const { editor } = runtime();
+    const initial = editor.getSnapshot();
+
+    dispatch(editor, {
+      type: 'preview-layout',
+      patch: {
+        trackPanelWidthPx: initial.layoutPreferences.trackPanelWidthPx + 20,
+      },
+    });
+    const preview = editor.getSnapshot();
+    expect(preview).not.toBe(initial);
+    expect(preview.trackRows).toBe(initial.trackRows);
+
+    dispatch(editor, {
+      type: 'resize',
+      size: { width: 1234, height: 789 },
+    });
+    const resized = editor.getSnapshot();
+    expect(resized).not.toBe(preview);
+    expect(resized.trackRows).toBe(initial.trackRows);
+
+    const firstRow = resized.trackRows[0];
+    if (firstRow === undefined) throw new Error('First track row is missing');
+    dispatch(editor, {
+      type: 'set-track-view',
+      trackId: firstRow.id,
+      changes: { visible: !firstRow.visible },
+    });
+    const changed = editor.getSnapshot();
+    expect(changed.trackRows).not.toBe(resized.trackRows);
+    expect(changed.trackRows[0]?.visible).toBe(!firstRow.visible);
+    editor.dispose();
+  });
+
   test('persists timeline lane visibility independently from area sizes', async () => {
     const { editor, settings } = runtime();
     const initial = editor.getSnapshot();
