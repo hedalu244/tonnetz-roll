@@ -100,6 +100,9 @@ describe('C12 layout runtime', () => {
     const preview = editor.getSnapshot();
     expect(preview).not.toBe(initial);
     expect(preview.trackRows).toBe(initial.trackRows);
+    expect(preview.scene.geometry.contentLayout.roll.x).toBe(
+      initial.scene.geometry.layout.roll.x,
+    );
 
     dispatch(editor, {
       type: 'resize',
@@ -108,6 +111,9 @@ describe('C12 layout runtime', () => {
     const resized = editor.getSnapshot();
     expect(resized).not.toBe(preview);
     expect(resized.trackRows).toBe(initial.trackRows);
+    expect(resized.scene.geometry.contentLayout.roll.x).toBe(
+      initial.scene.geometry.layout.roll.x,
+    );
 
     const firstRow = resized.trackRows[0];
     if (firstRow === undefined) throw new Error('First track row is missing');
@@ -177,10 +183,21 @@ describe('C12 layout runtime', () => {
     const preview = editor.getSnapshot();
     expect(preview.layoutPreferences.tonnetzWidthPx).toBe(500);
     expect(preview.scene.geometry.layout.keyboard.x).toBe(500);
+    expect(preview.scene.geometry.contentOffsets.keyboard.x).toBe(60);
+    expect(preview.scene.geometry.contentLayout.keyboard.x).toBe(440);
     expect(preview.editor).toBe(initial.editor);
     expect(preview.dirty).toBe(initial.dirty);
     expect(preview.canUndo).toBe(initial.canUndo);
     expect(settings.writes).toHaveLength(0);
+
+    dispatch(editor, {
+      type: 'preview-layout',
+      patch: { tonnetzWidthPx: 550 },
+    });
+    const continuedPreview = editor.getSnapshot();
+    expect(continuedPreview.scene.keyboard.keys).toBe(
+      preview.scene.keyboard.keys,
+    );
 
     dispatch(editor, {
       type: 'update-layout',
@@ -194,6 +211,10 @@ describe('C12 layout runtime', () => {
     });
     expect(confirmed.layoutPreferences.tonnetzWidthPx).toBe(500);
     expect(confirmed.scene.geometry.layout.keyboard.x).toBe(500);
+    expect(confirmed.scene.geometry.contentOffsets.keyboard.x).toBe(0);
+    expect(confirmed.scene.geometry.contentLayout).toBe(
+      confirmed.scene.geometry.layout,
+    );
     expect(confirmed.editor).toBe(initial.editor);
     expect(confirmed.dirty).toBe(initial.dirty);
     expect(confirmed.canUndo).toBe(initial.canUndo);
@@ -212,6 +233,12 @@ describe('C12 layout runtime', () => {
       initial.layoutPreferences,
     );
     expect(editor.getSnapshot().scene.geometry.layout.keyboard.x).toBe(440);
+    expect(editor.getSnapshot().scene.geometry.contentOffsets.keyboard.x).toBe(
+      0,
+    );
+    expect(editor.getSnapshot().scene.geometry.contentLayout).toBe(
+      editor.getSnapshot().scene.geometry.layout,
+    );
 
     dispatch(editor, {
       type: 'preview-layout',
@@ -223,6 +250,12 @@ describe('C12 layout runtime', () => {
       initial.layoutPreferences,
     );
     expect(editor.getSnapshot().scene.geometry.layout.keyboard.x).toBe(440);
+    expect(editor.getSnapshot().scene.geometry.contentOffsets.keyboard.x).toBe(
+      0,
+    );
+    expect(editor.getSnapshot().scene.geometry.contentLayout).toBe(
+      editor.getSnapshot().scene.geometry.layout,
+    );
     expect(settings.writes).toHaveLength(0);
     editor.dispose();
   });

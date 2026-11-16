@@ -46,6 +46,19 @@ export type SceneNoteEditing = Pick<
   'noteEdgeHandlePx' | 'resizeLeftEnabled'
 >;
 
+export type ContentOffsets = Readonly<{
+  tonnetz: Point;
+  keyboard: Point;
+  roll: Point;
+  ruler: Point;
+  velocity: Point;
+}>;
+
+export type LayoutAnchor = Readonly<{
+  layoutPreferences: LayoutPreferences;
+  size: SceneSize;
+}>;
+
 export type NotePreview = Readonly<{
   trackId: Project['tracks'][number]['id'];
   pitch: LatticePitch;
@@ -74,10 +87,13 @@ export type SceneInput = Readonly<{
   midiReference: MidiPitchReference;
   size: SceneSize;
   layoutPreferences: LayoutPreferences;
+  layoutAnchor: LayoutAnchor | null;
 }>;
 
 export type ViewGeometry = Readonly<{
   layout: EditorAreaLayout;
+  contentLayout: EditorAreaLayout;
+  contentOffsets: ContentOffsets;
   pitchAxis: PitchAxis;
   timeAxis: TimeAxis;
   tonnetz: TonnetzTransform | null;

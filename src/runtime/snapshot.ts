@@ -208,6 +208,7 @@ export function createSnapshotBuilder(dependencies: SnapshotDependencies) {
       midiReference: initial.midiReference,
       size: state.size,
       layoutPreferences,
+      layoutAnchor: dependencies.settings.layoutAnchor,
     });
   }
 

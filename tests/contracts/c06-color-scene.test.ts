@@ -36,6 +36,7 @@ describe('C06 appearance-driven scene values', () => {
       midiReference: DEFAULT_MIDI_REFERENCE,
       size: { width: 1000, height: 600 },
       layoutPreferences: config.layout,
+      layoutAnchor: null,
     } as const;
     const first = builder(deepFreeze(baseInput));
     const palette = config.appearance.pitchClassColors.map((color) => ({
@@ -92,6 +93,7 @@ describe('C06 appearance-driven scene values', () => {
       midiReference: DEFAULT_MIDI_REFERENCE,
       size: { width: 1000, height: 600 },
       layoutPreferences: config.layout,
+      layoutAnchor: null,
     } as const;
     const builder = createSceneBuilder();
     const first = builder(deepFreeze(baseInput));

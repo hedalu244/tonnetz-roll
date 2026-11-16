@@ -683,6 +683,7 @@ describe('C06 editor area layout', () => {
       midiReference: DEFAULT_MIDI_REFERENCE,
       size: SIZE,
       layoutPreferences: config.layout,
+      layoutAnchor: null,
     });
     const visible = buildScene(input);
     const hidden = buildScene(

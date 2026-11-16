@@ -78,6 +78,7 @@ function makeInput(
     midiReference: DEFAULT_MIDI_REFERENCE,
     size: SIZE,
     layoutPreferences: createDefaultAppConfig().layout,
+    layoutAnchor: null,
     ...overrides,
   };
 }

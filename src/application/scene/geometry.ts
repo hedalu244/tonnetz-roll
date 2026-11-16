@@ -6,7 +6,21 @@ import { editorAreaLayout, velocityLaneDisplay } from '../editor';
 import type { EditorSession } from '../editor';
 import type { AreaDisplay } from '../editor';
 import type { LayoutPreferences, ViewConfig } from '../config';
-import type { SceneInput, SceneNoteEditing, ViewGeometry } from './types';
+import type {
+  LayoutAnchor,
+  SceneInput,
+  SceneNoteEditing,
+  ViewGeometry,
+} from './types';
+
+const ZERO_POINT = Object.freeze({ x: 0, y: 0 });
+const ZERO_CONTENT_OFFSETS = Object.freeze({
+  tonnetz: ZERO_POINT,
+  keyboard: ZERO_POINT,
+  roll: ZERO_POINT,
+  ruler: ZERO_POINT,
+  velocity: ZERO_POINT,
+});
 
 export function finitePositive(value: number, fallback: number): number {
   return Number.isFinite(value) && value > 0 ? value : fallback;
@@ -55,8 +69,47 @@ export function makeViewGeometry(
   size: Readonly<{ width: number; height: number }>,
   layoutPreferences: LayoutPreferences,
   midiReference: Readonly<{ note: number; hz: number }>,
+  layoutAnchor: LayoutAnchor | null,
 ): ViewGeometry {
   const layout = editorAreaLayout(view, layoutPreferences, size, velocityLane);
+  const anchorLayout =
+    layoutAnchor === null
+      ? layout
+      : editorAreaLayout(
+          view,
+          layoutAnchor.layoutPreferences,
+          layoutAnchor.size,
+          velocityLane,
+        );
+  const contentOffsets =
+    layoutAnchor === null
+      ? ZERO_CONTENT_OFFSETS
+      : Object.freeze({
+          tonnetz: Object.freeze({
+            x:
+              layout.tonnetz.x +
+              layout.tonnetz.width / 2 -
+              (anchorLayout.tonnetz.x + anchorLayout.tonnetz.width / 2),
+            y: 0,
+          }),
+          keyboard: Object.freeze({
+            x: layout.keyboard.x - anchorLayout.keyboard.x,
+            y: 0,
+          }),
+          roll: Object.freeze({ x: layout.roll.x - anchorLayout.roll.x, y: 0 }),
+          ruler: Object.freeze({
+            x: layout.roll.x - anchorLayout.roll.x,
+            y: 0,
+          }),
+          velocity: Object.freeze({
+            x: layout.roll.x - anchorLayout.roll.x,
+            y:
+              velocityLane === 'shown'
+                ? layout.velocity.y - anchorLayout.velocity.y
+                : 0,
+          }),
+        });
+  const contentLayout = makeContentLayout(layout, contentOffsets);
   // ノート本体のベロシティドラッグをレーン表示状態によらず同じ換算にする。
   const valueLayout =
     velocityLane === 'shown'
@@ -66,6 +119,53 @@ export function makeViewGeometry(
     valueLayout.velocity,
     view.velocityLaneTopMarginPx,
   );
+  const geometry = geometryForLayout(
+    space,
+    viewport,
+    view,
+    noteEditing,
+    layout,
+    velocityValueArea,
+    midiReference,
+  );
+  return Object.freeze({ ...geometry, contentLayout, contentOffsets });
+}
+
+export function drawingGeometry(
+  geometry: ViewGeometry,
+  space: Project['space'],
+  viewport: EditorSession['viewport'],
+  view: ViewConfig,
+  noteEditing: SceneNoteEditing,
+  midiReference: Readonly<{ note: number; hz: number }>,
+): ViewGeometry {
+  if (geometry.contentLayout === geometry.layout) return geometry;
+  const offsets = geometry.contentOffsets;
+  const content = geometryForLayout(
+    space,
+    viewport,
+    view,
+    noteEditing,
+    geometry.contentLayout,
+    translateRect(geometry.velocityValueArea, offsets.velocity),
+    midiReference,
+  );
+  return Object.freeze({
+    ...content,
+    contentLayout: geometry.contentLayout,
+    contentOffsets: geometry.contentOffsets,
+  });
+}
+
+function geometryForLayout(
+  space: Project['space'],
+  viewport: EditorSession['viewport'],
+  view: ViewConfig,
+  noteEditing: SceneNoteEditing,
+  layout: ViewGeometry['layout'],
+  velocityValueArea: Rect,
+  midiReference: Readonly<{ note: number; hz: number }>,
+): ViewGeometry {
   const rulerHeight = layout.roll.y;
   const rollX = layout.roll.x;
 
@@ -102,6 +202,8 @@ export function makeViewGeometry(
 
   return Object.freeze({
     layout,
+    contentLayout: layout,
+    contentOffsets: ZERO_CONTENT_OFFSETS,
     pitchAxis,
     timeAxis,
     tonnetz: transformResult.ok ? transformResult.value : null,
@@ -110,6 +212,55 @@ export function makeViewGeometry(
     velocityTipHandlePx: finiteNonNegative(view.velocityTipHandlePx),
     loopEdgeHitPx: finiteNonNegative(view.loopEdgeHitPx),
     velocityValueArea,
+  });
+}
+
+function makeContentLayout(
+  layout: ViewGeometry['layout'],
+  offsets: ViewGeometry['contentOffsets'],
+): ViewGeometry['layout'] {
+  if (
+    offsets.tonnetz.x === 0 &&
+    offsets.tonnetz.y === 0 &&
+    offsets.keyboard.x === 0 &&
+    offsets.keyboard.y === 0 &&
+    offsets.roll.x === 0 &&
+    offsets.roll.y === 0 &&
+    offsets.ruler.x === 0 &&
+    offsets.ruler.y === 0 &&
+    offsets.velocity.x === 0 &&
+    offsets.velocity.y === 0
+  )
+    return layout;
+  const rulerRows =
+    offsets.ruler.x === 0 && offsets.ruler.y === 0
+      ? layout.rulerRows
+      : Object.freeze(
+          Object.fromEntries(
+            Object.entries(layout.rulerRows).map(([row, rect]) => [
+              row,
+              translateRect(rect, offsets.ruler),
+            ]),
+          ) as ViewGeometry['layout']['rulerRows'],
+        );
+  return Object.freeze({
+    ...layout,
+    tonnetz: translateRect(layout.tonnetz, offsets.tonnetz),
+    keyboard: translateRect(layout.keyboard, offsets.keyboard),
+    roll: translateRect(layout.roll, offsets.roll),
+    ruler: translateRect(layout.ruler, offsets.ruler),
+    rulerRows,
+    velocity: translateRect(layout.velocity, offsets.velocity),
+  });
+}
+
+function translateRect(rect: Rect, offset: Point): Rect {
+  if (offset.x === 0 && offset.y === 0) return rect;
+  return Object.freeze({
+    x: rect.x - offset.x,
+    y: rect.y - offset.y,
+    width: rect.width,
+    height: rect.height,
   });
 }
 
@@ -141,5 +292,6 @@ export function buildViewGeometry(
     size,
     layoutPreferences,
     midiReference,
+    null,
   );
 }

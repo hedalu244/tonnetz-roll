@@ -1,8 +1,10 @@
 export type {
   EditorArea,
+  ContentOffsets,
   EditorScene,
   GlowLevel,
   Hit,
+  LayoutAnchor,
   KeyboardKey,
   NotePreview,
   PitchBand,

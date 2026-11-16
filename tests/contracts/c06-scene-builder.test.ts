@@ -14,6 +14,7 @@ import {
   type SceneInput,
 } from '../../src/application/scene';
 import type { EditorSession } from '../../src/application/editor';
+import type { Point } from '../../src/core/geometry';
 import {
   createDefaultAppConfig,
   createDefaultProject,
@@ -223,6 +224,7 @@ describe('C06 scene builder', () => {
     midiReference: DEFAULT_MIDI_REFERENCE,
     size: SIZE,
     layoutPreferences: createDefaultAppConfig().layout,
+    layoutAnchor: null,
   });
 
   test('reuses calculations without changing the Scene result', () => {
@@ -359,6 +361,48 @@ describe('C06 scene builder', () => {
     expect(second.pitchBands).toBe(first.pitchBands);
     expect(second.tonnetz).toBe(first.tonnetz);
     expect(second.ruler).toBe(first.ruler);
+  });
+
+  test('keeps the velocity scene while playback head moves', () => {
+    const builder = createSceneBuilder();
+    const input = withSession(base, {
+      velocityLaneVisible: true,
+      velocityLaneMinimized: false,
+    });
+    const first = builder(input);
+    const repeated = builder(input);
+    const movedHead = builder(
+      frozenInput({ ...input, displayHead: 20, playHead: 20 }),
+    );
+
+    expect(first.velocity).not.toBeNull();
+    expect(repeated.velocity).toBe(first.velocity);
+    expect(movedHead.velocity).toBe(first.velocity);
+  });
+
+  test('keeps the velocity scene after an anchored preview repeats', () => {
+    const builder = createSceneBuilder();
+    const inputA = withSession(base, {
+      velocityLaneVisible: true,
+      velocityLaneMinimized: false,
+    });
+    builder(inputA);
+    const inputB = frozenInput({
+      ...inputA,
+      layoutPreferences: {
+        ...inputA.layoutPreferences,
+        tonnetzWidthPx: inputA.layoutPreferences.tonnetzWidthPx + 40,
+      },
+      layoutAnchor: {
+        layoutPreferences: inputA.layoutPreferences,
+        size: inputA.size,
+      },
+    });
+    const firstPreview = builder(inputB);
+    const repeatedPreview = builder(inputB);
+
+    expect(firstPreview.velocity).not.toBeNull();
+    expect(repeatedPreview.velocity).toBe(firstPreview.velocity);
   });
 
   test('reuses editor scene sections when only track panel layout changes', () => {
@@ -605,5 +649,275 @@ describe('C06 scene builder', () => {
     const closed = builder(frozenInput({ ...input, timelineEditor: null }));
     expect(closed.ruler.editorTarget).toBeNull();
     expect(closed.ruler).not.toBe(first.ruler);
+  });
+
+  test('anchors drawing coordinates while keeping display geometry unchanged', () => {
+    const noAnchor = buildScene(base);
+    expect(noAnchor.geometry.contentOffsets).toEqual({
+      tonnetz: { x: 0, y: 0 },
+      keyboard: { x: 0, y: 0 },
+      roll: { x: 0, y: 0 },
+      ruler: { x: 0, y: 0 },
+      velocity: { x: 0, y: 0 },
+    });
+    expect(noAnchor.geometry.contentLayout).toBe(noAnchor.geometry.layout);
+
+    const shownVelocity = withSession(base, {
+      velocityLaneVisible: true,
+      velocityLaneMinimized: false,
+    });
+    const cases = [
+      {
+        input: base,
+        preferences: {
+          ...base.layoutPreferences,
+          tonnetzWidthPx: base.layoutPreferences.tonnetzWidthPx + 40,
+        },
+        offsets: {
+          tonnetz: { x: 20, y: 0 },
+          keyboard: { x: 40, y: 0 },
+          roll: { x: 40, y: 0 },
+          ruler: { x: 40, y: 0 },
+          velocity: { x: 40, y: 0 },
+        },
+      },
+      {
+        input: base,
+        preferences: {
+          ...base.layoutPreferences,
+          keyboardWidthPx: base.layoutPreferences.keyboardWidthPx + 40,
+        },
+        offsets: {
+          tonnetz: { x: 0, y: 0 },
+          keyboard: { x: 0, y: 0 },
+          roll: { x: 40, y: 0 },
+          ruler: { x: 40, y: 0 },
+          velocity: { x: 40, y: 0 },
+        },
+      },
+      {
+        input: shownVelocity,
+        preferences: {
+          ...shownVelocity.layoutPreferences,
+          velocityLaneHeightPx:
+            shownVelocity.layoutPreferences.velocityLaneHeightPx + 40,
+        },
+        offsets: {
+          tonnetz: { x: 0, y: 0 },
+          keyboard: { x: 0, y: 0 },
+          roll: { x: 0, y: 0 },
+          ruler: { x: 0, y: 0 },
+          velocity: { x: 0, y: -40 },
+        },
+      },
+    ] as const;
+
+    function expectTranslation<Item, Key>(
+      anchored: readonly Item[],
+      displayed: readonly Item[],
+      keyOf: (item: Item) => Key,
+      pointOf: (item: Item) => Point,
+      offset: Point,
+    ): void {
+      const displayedByKey = new Map(
+        displayed.map((item) => [keyOf(item), item]),
+      );
+      for (const item of anchored) {
+        const displayedItem = displayedByKey.get(keyOf(item));
+        expect(displayedItem).toBeDefined();
+        if (displayedItem === undefined)
+          throw new Error('Displayed scene item is missing');
+        expect(pointOf(item).x + offset.x).toBe(pointOf(displayedItem).x);
+        expect(pointOf(item).y + offset.y).toBe(pointOf(displayedItem).y);
+      }
+    }
+
+    for (const scenario of cases) {
+      const anchor = Object.freeze({
+        layoutPreferences: scenario.input.layoutPreferences,
+        size: scenario.input.size,
+      });
+      const display = buildScene(
+        frozenInput({
+          ...scenario.input,
+          layoutPreferences: scenario.preferences,
+        }),
+      );
+      const anchored = buildScene(
+        frozenInput({
+          ...scenario.input,
+          layoutPreferences: scenario.preferences,
+          layoutAnchor: anchor,
+        }),
+      );
+      expect(anchored.geometry.contentOffsets).toEqual(scenario.offsets);
+      expect(anchored.geometry.layout).toEqual(display.geometry.layout);
+      expect(anchored.geometry.pitchAxis).toEqual(display.geometry.pitchAxis);
+      expect(anchored.geometry.timeAxis).toEqual(display.geometry.timeAxis);
+      expect(anchored.geometry.tonnetz).toEqual(display.geometry.tonnetz);
+      expect(anchored.geometry.velocityValueArea).toEqual(
+        display.geometry.velocityValueArea,
+      );
+      expect(anchored.geometry.contentLayout.keyboard.x).toBe(
+        buildScene(scenario.input).geometry.layout.keyboard.x,
+      );
+      expectTranslation(
+        anchored.tonnetz.nodes,
+        display.tonnetz.nodes,
+        ({ coord }) => `${coord.u},${coord.v}`,
+        ({ center }) => center,
+        scenario.offsets.tonnetz,
+      );
+      expectTranslation(
+        anchored.keyboard.keys,
+        display.keyboard.keys,
+        ({ midi }) => midi,
+        ({ rect }) => ({ x: rect.x, y: rect.y }),
+        scenario.offsets.keyboard,
+      );
+      expectTranslation(
+        anchored.pitchRows,
+        display.pitchRows,
+        ({ midi }) => midi,
+        ({ rect }) => ({ x: rect.x, y: rect.y }),
+        scenario.offsets.roll,
+      );
+      expectTranslation(
+        anchored.roll.notes,
+        display.roll.notes,
+        ({ id }) => id,
+        ({ rect }) => ({ x: rect.x, y: rect.y }),
+        scenario.offsets.roll,
+      );
+      expectTranslation(
+        anchored.roll.gridLines,
+        display.roll.gridLines,
+        ({ kind, tick }) => `${kind}:${tick}`,
+        ({ x }) => ({ x, y: 0 }),
+        scenario.offsets.roll,
+      );
+      expectTranslation(
+        anchored.ruler.bars,
+        display.ruler.bars,
+        ({ tick }) => tick,
+        ({ x }) => ({ x, y: 0 }),
+        scenario.offsets.ruler,
+      );
+      for (const lane of ['tempo', 'meter', 'scale'] as const)
+        expectTranslation(
+          anchored.ruler.lanes[lane].marks,
+          display.ruler.lanes[lane].marks,
+          ({ tick }) => tick,
+          ({ x }) => ({ x, y: 0 }),
+          scenario.offsets.ruler,
+        );
+      if (anchored.velocity !== null && display.velocity !== null)
+        expectTranslation(
+          anchored.velocity.stems,
+          display.velocity.stems,
+          ({ id }) => id,
+          ({ x, y }) => ({ x, y }),
+          scenario.offsets.velocity,
+        );
+    }
+  });
+
+  test('reuses equal scene items across anchored layout previews', () => {
+    const builder = createSceneBuilder();
+    const first = builder(base);
+    const tonnetzResize = frozenInput({
+      ...base,
+      layoutPreferences: {
+        ...base.layoutPreferences,
+        tonnetzWidthPx: base.layoutPreferences.tonnetzWidthPx + 40,
+      },
+      layoutAnchor: {
+        layoutPreferences: base.layoutPreferences,
+        size: base.size,
+      },
+    });
+    const movedTonnetz = builder(tonnetzResize);
+    expect(movedTonnetz.keyboard.keys).toBe(first.keyboard.keys);
+    const initialNodes = new Map(
+      first.tonnetz.nodes.map((node) => [
+        `${node.coord.u},${node.coord.v}`,
+        node,
+      ]),
+    );
+    const sameNode = movedTonnetz.tonnetz.nodes.find(({ coord }) =>
+      initialNodes.has(`${coord.u},${coord.v}`),
+    );
+    expect(sameNode).toBeDefined();
+    if (sameNode === undefined)
+      throw new Error('A shared Tonnetz node is missing');
+    expect(sameNode).toBe(
+      initialNodes.get(`${sameNode.coord.u},${sameNode.coord.v}`),
+    );
+    const movedNotes = new Map(
+      movedTonnetz.roll.notes.map((note) => [note.id, note]),
+    );
+    for (const note of first.roll.notes) {
+      const movedNote = movedNotes.get(note.id);
+      if (movedNote !== undefined) expect(movedNote).toBe(note);
+    }
+
+    const keyboardBuilder = createSceneBuilder();
+    const keyboardFirst = keyboardBuilder(base);
+    const keyboardResize = keyboardBuilder(
+      frozenInput({
+        ...base,
+        layoutPreferences: {
+          ...base.layoutPreferences,
+          keyboardWidthPx: base.layoutPreferences.keyboardWidthPx + 40,
+        },
+        layoutAnchor: {
+          layoutPreferences: base.layoutPreferences,
+          size: base.size,
+        },
+      }),
+    );
+    const oldKey = keyboardFirst.keyboard.keys.find(({ midi }) => midi === 60);
+    const newKey = keyboardResize.keyboard.keys.find(({ midi }) => midi === 60);
+    expect(oldKey).toBeDefined();
+    expect(newKey).toBeDefined();
+    expect(newKey).not.toBe(oldKey);
+
+    const velocityBase = withSession(base, {
+      velocityLaneVisible: true,
+      velocityLaneMinimized: false,
+    });
+    const velocityBuilder = createSceneBuilder();
+    const velocityFirst = velocityBuilder(velocityBase);
+    const velocityResize = velocityBuilder(
+      frozenInput({
+        ...velocityBase,
+        layoutPreferences: {
+          ...velocityBase.layoutPreferences,
+          velocityLaneHeightPx:
+            velocityBase.layoutPreferences.velocityLaneHeightPx + 40,
+        },
+        layoutAnchor: {
+          layoutPreferences: velocityBase.layoutPreferences,
+          size: velocityBase.size,
+        },
+      }),
+    );
+    const nodesAfter = new Map(
+      velocityResize.tonnetz.nodes.map((node) => [
+        `${node.coord.u},${node.coord.v}`,
+        node,
+      ]),
+    );
+    const rowsAfter = new Map(
+      velocityResize.pitchRows.map((row) => [row.midi, row]),
+    );
+    for (const node of velocityFirst.tonnetz.nodes) {
+      const matchingNode = nodesAfter.get(`${node.coord.u},${node.coord.v}`);
+      if (matchingNode !== undefined) expect(matchingNode).toBe(node);
+    }
+    for (const row of velocityFirst.pitchRows) {
+      const matchingRow = rowsAfter.get(row.midi);
+      if (matchingRow !== undefined) expect(matchingRow).toBe(row);
+    }
   });
 });

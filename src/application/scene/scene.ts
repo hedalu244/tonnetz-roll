@@ -33,6 +33,7 @@ import type {
   TonnetzMetrics,
   TonnetzNode,
   VelocityValueLine,
+  VelocityStem,
   ViewGeometry,
 } from './types';
 import { createSceneStyleResolver } from './style-resolver';
@@ -43,7 +44,8 @@ import {
   scaleClassLookup,
   scaleAtOrDefault,
 } from './scene-common';
-import { intersectRect, makeViewGeometry } from './geometry';
+import { drawingGeometry, intersectRect, makeViewGeometry } from './geometry';
+import { reuseEqualItems, sameSceneValue } from './scene-value';
 import { makeActiveSceneState, makePreviewGlow } from './glow';
 import {
   tonnetzMetrics,
@@ -121,6 +123,37 @@ function samePitchBands(
   );
 }
 
+function reuseRulerLane(
+  previous: RulerLaneScene | null,
+  next: RulerLaneScene,
+): RulerLaneScene {
+  const marks = reuseEqualItems(
+    previous?.marks ?? null,
+    next.marks,
+    (mark) => mark.tick,
+  );
+  const carried =
+    previous !== null && sameSceneValue(previous.carried, next.carried)
+      ? previous.carried
+      : next.carried;
+  return previous !== null &&
+    marks === previous.marks &&
+    carried === previous.carried
+    ? previous
+    : Object.freeze({ marks, carried });
+}
+
+function sameRulerLanes(
+  left: EditorScene['ruler']['lanes'],
+  right: EditorScene['ruler']['lanes'],
+): boolean {
+  return (
+    left.tempo === right.tempo &&
+    left.meter === right.meter &&
+    left.scale === right.scale
+  );
+}
+
 export function createSceneBuilder(): (input: SceneInput) => EditorScene {
   const stylesFor = memoizeLast(createSceneStyleResolver);
   const meterMapFor = memoizeLast(effectiveMeterMap);
@@ -136,6 +169,7 @@ export function createSceneBuilder(): (input: SceneInput) => EditorScene {
       size: SceneInput['size'],
       layoutPreferences: SceneInput['layoutPreferences'],
       midiReference: SceneInput['midiReference'],
+      layoutAnchor: SceneInput['layoutAnchor'],
     ) =>
       makeViewGeometry(
         space,
@@ -146,8 +180,10 @@ export function createSceneBuilder(): (input: SceneInput) => EditorScene {
         size,
         layoutPreferences,
         midiReference,
+        layoutAnchor,
       ),
   );
+  const contentGeometryFor = memoizeLast(drawingGeometry);
   const eligibleNotesFor = memoizeLast(
     (
       notes: Project['notes'],
@@ -369,11 +405,30 @@ export function createSceneBuilder(): (input: SceneInput) => EditorScene {
     ) => Object.freeze({ gridLines, notes, previews, previewLabel, marquee }),
   );
 
-  let markedNotesFrom: readonly SceneNoteRect[] | null = null;
-  let markedNotes: readonly SceneNoteRect[] = Object.freeze([]);
-  let markedNodesFrom: readonly TonnetzNode[] | null = null;
-  let markedNodes: readonly TonnetzNode[] = Object.freeze([]);
   let previousPitchBands: readonly PitchBand[] = Object.freeze([]);
+  let previousNodes: readonly TonnetzNode[] | null = null;
+  let previousEdges: readonly TonnetzEdge[] | null = null;
+  let previousKeys: readonly KeyboardKey[] | null = null;
+  let previousPitchRows: EditorScene['pitchRows'] | null = null;
+  let previousNotes: readonly SceneNoteRect[] | null = null;
+  let previousGridLines: readonly SceneGridLine[] | null = null;
+  let previousBars: readonly RulerBar[] | null = null;
+  let previousRulerLanes: EditorScene['ruler']['lanes'] | null = null;
+  let previousVelocityStems: readonly VelocityStem[] | null = null;
+  const stableVelocityFor = memoizeLast(
+    (content: ReturnType<typeof velocityFor>) => {
+      if (content === null) return null;
+      const stems = reuseEqualItems(
+        previousVelocityStems,
+        content.stems,
+        (stem) => stem.id,
+      );
+      previousVelocityStems = stems;
+      return stems === content.stems
+        ? content
+        : Object.freeze({ ...content, stems });
+    },
+  );
 
   return (input) => {
     const { project, session } = input;
@@ -403,6 +458,15 @@ export function createSceneBuilder(): (input: SceneInput) => EditorScene {
       input.size,
       layoutPreferences,
       input.midiReference,
+      input.layoutAnchor,
+    );
+    const contentGeometry = contentGeometryFor(
+      geometry,
+      project.space,
+      session.viewport,
+      input.view,
+      input.noteEditing,
+      input.midiReference,
     );
     const eligibleNotes = eligibleNotesFor(
       project.notes,
@@ -426,16 +490,14 @@ export function createSceneBuilder(): (input: SceneInput) => EditorScene {
 
     const baseNodes = staticNodesFor(
       project.space,
-      geometry,
+      contentGeometry,
       session.viewport.pitchRowHeight,
       input.view,
       input.midiReference,
       displayPitchClasses,
       styles,
     );
-    const nodesCandidate = baseNodes.map((node, index) => {
-      const previous =
-        markedNodesFrom === baseNodes ? (markedNodes[index] ?? node) : node;
+    const nodesCandidate = baseNodes.map((node) => {
       const glow = active.glowByMidi.get(node.midi) ?? null;
       const previewTint = previewGlow.byMidi.get(node.midi) ?? null;
       const pitchClassGlow = active.glowByPitchClass.get(pitchClass(node.midi));
@@ -445,42 +507,41 @@ export function createSceneBuilder(): (input: SceneInput) => EditorScene {
           : Object.freeze({ style: pitchClassGlow.style });
       const previewSubGlow =
         previewGlow.byPitchClass.get(pitchClass(node.midi)) ?? null;
-      if (
-        sameGlow(previous.glow, glow) &&
-        sameTint(previous.previewGlow, previewTint) &&
-        sameTint(previous.subGlow, subGlow) &&
-        sameTint(previous.previewSubGlow, previewSubGlow)
-      ) {
-        return previous;
-      }
       return Object.freeze({
-        ...previous,
+        ...node,
         glow,
         previewGlow: previewTint,
         subGlow,
         previewSubGlow,
       });
     });
-    const nodesChanged =
-      markedNodesFrom !== baseNodes ||
-      nodesCandidate.some((node, index) => node !== markedNodes[index]);
-    const nodes = nodesChanged ? Object.freeze(nodesCandidate) : markedNodes;
-    markedNodesFrom = baseNodes;
-    markedNodes = nodes;
+    const nodes = reuseEqualItems(
+      previousNodes,
+      nodesCandidate,
+      (node) => `${node.coord.u},${node.coord.v}`,
+    );
+    previousNodes = nodes;
 
-    const edges = edgesFor(
+    const edgesCandidate = edgesFor(
       project.space,
-      geometry.tonnetz,
+      contentGeometry.tonnetz,
       baseNodes,
       input.midiReference,
     );
+    const edges = reuseEqualItems(
+      previousEdges,
+      edgesCandidate,
+      (edge) =>
+        `${edge.kind}:${edge.fromCoord.u},${edge.fromCoord.v}:${edge.toCoord.u},${edge.toCoord.v}`,
+    );
+    previousEdges = edges;
     const tonnetz = tonnetzFor(
       nodes,
       edges,
       metricsFor(session.viewport.pitchRowHeight, input.view),
     );
     const pitch = pitchFor(
-      geometry,
+      contentGeometry,
       session.viewport.pitchRowHeight,
       input.midiReference,
       displayPitchClasses,
@@ -489,9 +550,17 @@ export function createSceneBuilder(): (input: SceneInput) => EditorScene {
       pitchClassesForScale,
       styles,
     );
-    const keyboard = keyboardFor(pitch.keys);
-    const pitchBandsCandidate = buildPitchBands(
+    const keys = reuseEqualItems(previousKeys, pitch.keys, (key) => key.midi);
+    previousKeys = keys;
+    const pitchRows = reuseEqualItems(
+      previousPitchRows,
       pitch.pitchRows,
+      (row) => row.midi,
+    );
+    previousPitchRows = pitchRows;
+    const keyboard = keyboardFor(keys);
+    const pitchBandsCandidate = buildPitchBands(
+      pitchRows,
       active.glowByMidi,
       previewGlow,
     );
@@ -502,7 +571,13 @@ export function createSceneBuilder(): (input: SceneInput) => EditorScene {
 
     const builtPreviews = input.previews
       .map((preview) =>
-        buildPreview(input, geometry, preview, pitchClassesForScale, styles),
+        buildPreview(
+          input,
+          contentGeometry,
+          preview,
+          pitchClassesForScale,
+          styles,
+        ),
       )
       .filter((preview) => preview !== null);
     const previews =
@@ -517,7 +592,7 @@ export function createSceneBuilder(): (input: SceneInput) => EditorScene {
       session.selection,
       session.trackViews,
       session.editTrackId,
-      geometry,
+      contentGeometry,
       session.viewport.pitchRowHeight,
       eligibleNotes,
       input.midiReference,
@@ -526,9 +601,7 @@ export function createSceneBuilder(): (input: SceneInput) => EditorScene {
       styles,
       pitchClassesForScale,
     );
-    const notesCandidate = baseNotes.map((note, index) => {
-      const previous =
-        markedNotesFrom === baseNotes ? (markedNotes[index] ?? note) : note;
+    const notesCandidate = baseNotes.map((note) => {
       const activeNote = activeIds.has(note.id);
       const displaySegment = note.colorSegments.find(
         ({ from, to }) => from <= input.displayHead && input.displayHead < to,
@@ -538,36 +611,35 @@ export function createSceneBuilder(): (input: SceneInput) => EditorScene {
           note.colorSegments[0]?.style.outline ??
           note.outline)
         : (note.colorSegments[0]?.style.outline ?? note.outline);
-      return previous.active === activeNote && previous.outline === outline
-        ? previous
-        : Object.freeze({ ...previous, active: activeNote, outline });
+      return Object.freeze({ ...note, active: activeNote, outline });
     });
-    const notesChanged =
-      markedNotesFrom !== baseNotes ||
-      notesCandidate.some((note, index) => note !== markedNotes[index]);
-    const notes = notesChanged ? Object.freeze(notesCandidate) : markedNotes;
-    markedNotesFrom = baseNotes;
-    markedNotes = notes;
+    const notes = reuseEqualItems(
+      previousNotes,
+      notesCandidate,
+      (note) => note.id,
+    );
+    previousNotes = notes;
 
     const marquee =
       input.marquee === null
         ? null
         : intersectRect(input.marquee, geometry.layout.roll);
-    const roll = rollFor(
-      gridLinesFor(
-        project,
-        session.grid,
-        input.view,
-        geometry,
-        input.timelineDefaults,
-        meterMap,
-      ),
-      notes,
-      previews,
-      previewLabel,
-      marquee,
+    const gridLinesCandidate = gridLinesFor(
+      project,
+      session.grid,
+      input.view,
+      contentGeometry,
+      input.timelineDefaults,
+      meterMap,
     );
-    const velocity = velocityLaneFor(
+    const gridLines = reuseEqualItems(
+      previousGridLines,
+      gridLinesCandidate,
+      (line) => `${line.kind}:${line.tick}`,
+    );
+    previousGridLines = gridLines;
+    const roll = rollFor(gridLines, notes, previews, previewLabel, marquee);
+    const velocityContent = stableVelocityFor(
       velocityFor(
         project,
         velocityLaneDisplay(session),
@@ -575,7 +647,7 @@ export function createSceneBuilder(): (input: SceneInput) => EditorScene {
         input.velocityPreview,
         session.trackViews,
         session.editTrackId,
-        geometry,
+        contentGeometry,
         eligibleNotes,
         input.midiReference,
         input.timelineDefaults,
@@ -583,26 +655,55 @@ export function createSceneBuilder(): (input: SceneInput) => EditorScene {
         styles,
         pitchClassesForScale,
       ),
+    );
+    const velocity = velocityLaneFor(
+      velocityContent,
       velocityValueLinesFor(
-        geometry.velocityValueArea,
+        contentGeometry.velocityValueArea,
         input.view.velocityLaneValueLines,
       ),
     );
-    const bars = rulerBarsFor(
+    const barsCandidate = rulerBarsFor(
       project,
       input.view,
-      geometry,
+      contentGeometry,
       input.timelineDefaults,
       meterMap,
     );
-    const lanes = rulerLanesFor(
+    const bars = reuseEqualItems(
+      previousBars,
+      barsCandidate,
+      (bar) => bar.tick,
+    );
+    previousBars = bars;
+    const builtLanes = rulerLanesFor(
       input.timelineMaps ?? project,
-      geometry,
+      contentGeometry,
       input.timelineDefaults,
       input.view,
       session.timelineSelection,
     );
-    const loop = loopFor(session.loop, session.loopEnabled, geometry);
+    const lanesCandidate = Object.freeze({
+      tempo: reuseRulerLane(
+        previousRulerLanes?.tempo ?? null,
+        builtLanes.tempo,
+      ),
+      meter: reuseRulerLane(
+        previousRulerLanes?.meter ?? null,
+        builtLanes.meter,
+      ),
+      scale: reuseRulerLane(
+        previousRulerLanes?.scale ?? null,
+        builtLanes.scale,
+      ),
+    });
+    const lanes =
+      previousRulerLanes !== null &&
+      sameRulerLanes(previousRulerLanes, lanesCandidate)
+        ? previousRulerLanes
+        : lanesCandidate;
+    previousRulerLanes = lanes;
+    const loop = loopFor(session.loop, session.loopEnabled, contentGeometry);
     const editorTarget = editorTargetFor(
       input.timelineEditor,
       project,
@@ -631,7 +732,7 @@ export function createSceneBuilder(): (input: SceneInput) => EditorScene {
       geometry,
       tonnetz,
       keyboard,
-      pitchRows: pitch.pitchRows,
+      pitchRows,
       pitchBands,
       roll,
       velocity,

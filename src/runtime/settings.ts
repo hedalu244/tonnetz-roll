@@ -16,11 +16,13 @@ import type {
 } from '../application/config';
 import { isValidGridSpec } from '../core/timeline';
 import { sameKeyChord } from '../application/config';
+import type { LayoutAnchor } from '../application/scene';
 import type { EditorRuntimeContext } from './context';
 
 export function createSettings(context: EditorRuntimeContext) {
   let config = context.initial.config;
   let layoutPreview: LayoutPreferences | null = null;
+  let layoutAnchor: LayoutAnchor | null = null;
   let appearance = resolveAppearance(
     config.appearance,
     context.initial.themePresets,
@@ -169,6 +171,11 @@ export function createSettings(context: EditorRuntimeContext) {
     const updatedLayout = applyLayoutPatch(config.layout, patch);
     if (!updatedLayout.ok) return false;
     return layoutChangedBy(() => {
+      if (layoutPreview === null)
+        layoutAnchor = Object.freeze({
+          layoutPreferences: config.layout,
+          size: context.state.size,
+        });
       layoutPreview = updatedLayout.value;
     });
   }
@@ -184,12 +191,14 @@ export function createSettings(context: EditorRuntimeContext) {
         persistConfig(config);
       }
       layoutPreview = null;
+      layoutAnchor = null;
     });
   }
 
   function cancelLayoutPreview(): boolean {
     return layoutChangedBy(() => {
       layoutPreview = null;
+      layoutAnchor = null;
     });
   }
 
@@ -266,6 +275,9 @@ export function createSettings(context: EditorRuntimeContext) {
     },
     get layoutPreferences() {
       return currentLayoutPreferences();
+    },
+    get layoutAnchor() {
+      return layoutAnchor;
     },
     isLayoutPreviewing: () => layoutPreview !== null,
     previewLayout,
