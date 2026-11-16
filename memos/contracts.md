@@ -315,7 +315,7 @@ declare function hitTest(scene: EditorScene, area: EditorArea, point: Point): Hi
 declare function EditorView(props: EditorViewProps): React.ReactElement;
 ```
 
-timelineはこのほかに、前後のグリッド線、範囲内の線の列挙、移動量の丸め、位置のテンポと拍子、tick以前の最後の変化点(`lastChangePointAtOrBefore`)、拍子からの拍と小節の長さ(`meterLengths`)、小節・拍の表記、最後のノートの終端、変化点の追加と削除、ヘッドとの交差の索引を公開する。
+timelineはこのほかに、前後のグリッド線、範囲内の線の列挙、移動量の丸め、位置のテンポと拍子、tick以前の最後の変化点(`lastChangePointAtOrBefore`)、拍子からの拍と小節の長さ(`meterLengths`)、小節・拍の表記、最後のノートの終端、変化点の追加(マップへの挿入と同じtickの置き換え)、BPMと四分音符のマイクロ秒の換算(`bpmFromMicrosecondsPerQuarter`・`microsecondsPerQuarterFromBpm`)、ヘッドとの交差の索引を公開する。変化点の削除と移動は、選択と同じ単位で扱うため `application/editor` が持つ。
 
 `GridMap` は小節と `GridSpec` から作るグリッド線の計算用DTOで、計算量は線の本数に比例させない。線はtickへ丸めた位置で比較するので、整数で表せないグリッドでも線の上のノートはそのセルに入る。`gridSteps` はグリッド線からの位置を保ったままセルの整数個分動かした時刻を返し、0より前なら `null` を返す。等間隔のグリッドでは `tick + cells * セルの長さ` になる。`gridSpanNear` は基準時刻からセルの整数個分の長さのうち、指定の距離に最も近いものを返す。線の表示、スナップ、ヘッドの移動は同じ関数を使う。
 

@@ -185,9 +185,10 @@ memos/
 | `gesture-types.ts` | ジェスチャの開始値・状態・入力・遷移の型 |
 | `gesture-transition.ts`・`gesture-geometry.ts` | 遷移の組み立てと共通の値、範囲のジェスチャが共有する境界の制限 |
 | `note-input-gesture.ts` | ノートの入力(プレビュー、確定) |
-| `note-edit-gesture.ts` | ノートの移動とリサイズ |
+| `note-edit-gesture.ts` | ノートと変化点の移動、ノートのリサイズ |
+| `edit-head.ts` | 編集した選択の範囲の位置と、編集した後の編集ヘッドの行き先(`headAfterEditTick`) |
 | `velocity-gesture.ts` | ベロシティの値ドラッグとカーブ |
-| `selection-gesture.ts` | 矩形の選択と時間範囲の選択、選択の演算 |
+| `selection-gesture.ts` | 矩形の選択と時間範囲の選択、選択の演算、クリックの選択の規則(`selectionForOperation`) |
 | `loop-range-gesture.ts` | ループ範囲 |
 | `head-scrub.ts` | ヘッドのscrub |
 | `editor-types.ts` | アプリ全体の意図・snapshot・controllerの型 |
@@ -210,11 +211,11 @@ runtimeは、1つの意図の経路を「振り分け」と「担当の部品」
 | `project-file.ts`・`project-compatibility.ts`・`autosave.ts` | ファイルの読込・保存・置き換えの確認、編集できる音律の検査、自動保存と復元 |
 | `pointer*.ts`・`track-pointer.ts` | 編集面とトラック一覧のポインタ([第8.7節](#section-8-7)) |
 
-Sceneと編集面のUIは描画の領域ごとに分ける。1つの領域を直すときは、その領域の `application/scene` のファイルと `ui/editor` のファイルと、共有の型・座標のファイルを読めば足りる。フレーム間の参照の再利用は `scene.ts` の `createSceneBuilder` だけが持ち、領域のファイルは純粋な生成だけを持つ。
+Sceneと編集面のUIは描画の領域ごとに分ける。1つの領域を直すときは、その領域の `application/scene` のファイルと `ui/editor` のファイルと、共有の型・座標のファイルを読めば足りる。フレーム間の参照の再利用は `scene.ts` の `createSceneBuilder` が組み立て、前の値は再利用の補助(`scene-value.ts` の入力のmemo・部分の共有・項目の再利用と、`glow.ts` の毎フレームの装飾)が自分で持つ。領域のファイルは、読む値だけを名前つきの入力に持つ純粋な生成だけを持つ。
 
 | 領域 | `application/scene` | `ui/editor` |
 | --- | --- | --- |
-| 共有 | `types.ts`、`geometry.ts`(座標と領域の配置)、`scene-common.ts`(音高・ノート・尺度の導出)、`labels.ts`(音名・長さ・BPM・調の表記)、`glow.ts`(発光と半発光) | `PitchBands.tsx`(音高の帯) |
+| 共有 | `types.ts`、`geometry.ts`(座標と領域の配置)、`scene-common.ts`(音高・ノート・尺度の導出)、`labels.ts`(音名・長さ・BPM・調の表記)、`glow.ts`(発光と半発光、ノードとノートの毎フレームの装飾)、`scene-value.ts`(フレーム間の再利用の補助) | `PitchBands.tsx`(音高の帯) |
 | トネッツ図 | `tonnetz.ts` | `TonnetzRegion.tsx` |
 | 鍵盤と音高の行 | `pitch-layout.ts` | `KeyboardRegion.tsx` |
 | ピアノロール | `roll.ts`(グリッド・ノート・プレビュー) | `PianoRollRegion.tsx` |
@@ -422,7 +423,7 @@ Enter・Tab・Space・Escapeと修飾キー付きEscapeも、候補の有無に�
 **見出しと時間軸の配置:** `editorAreaLayout` は、描画する4領域と時間軸に加えて、見出しと帯の矩形も返す。UIはこれらの矩形にHTMLの部品を置き、自分で配置を計算しない。
 
 - 時間軸は上からテンポ・拍子・調のレーン(各 `rulerLaneHeightPx`)と小節の行(`ViewConfig.rulerBarRowHeightPx`)で、横はピアノロールと同じである。隠したレーンは高さ0の行になり、その下の行を詰める。時間軸の高さは小節の行と表示中のレーンの高さの和で、ピアノロールの高さはその残りなので、viewportの縦スクロールの範囲もこの配置から決まる。高さ0の行は当たり判定に掛からず、Sceneはその行の変化点の印と左端の薄い値を作らず、UIはその行の背景と境界線を描かない。
-- 表示中のレーンは `application/editor/layout.ts` の `visibleTimelineLanes(preferences)` が上からの順で返す。レーンとフラグの対応(`TIMELINE_LANE_VISIBILITY_KEYS`)もそこに1つだけ置き、配置、選択の候補と整理、「表示」メニューが同じものを使う。「すべて選択」と時間範囲選択の変化点の候補は表示中のレーンに限る(U200)。runtimeはsnapshotを出す前に、存在しない変化点と同じ所で、隠したレーンの変化点を選択から外し(`reconcileTimelineSelection` にレーンを渡す)、隠したレーンの変更のダイアログ・追加のモーダル(`timelineEditor`)を閉じる。Undo・Redoで戻した選択も、ここで表示中のレーンに絞られる。履歴の項目は書き換えない。
+- 表示中のレーンは `application/editor/layout.ts` の `visibleTimelineLanes(preferences)` が上からの順で返す。レーンとフラグの対応(`TIMELINE_LANE_VISIBILITY_KEYS`)もそこに1つだけ置き、配置、選択の候補と整理、「表示」メニューが同じものを使う。「すべて選択」と時間範囲選択の変化点の候補は表示中のレーンに限る(U200)。runtimeはsnapshotを出す前に、存在しない変化点と同じ所で、隠したレーンの変化点を選択から外し(`reconcileTimelineSelection` にレーンを渡す)、隠したレーンの変更のダイアログ・追加のモーダル(`timelineEditor`)を閉じる。この整合は、Project・変化点の選択・layout・`timelineEditor` のどれかの参照が前の整合から変わったときだけ行い、ポインタの移動だけの意図では走らせない。Undo・Redoで戻した選択も、ここで表示中のレーンに絞られる。履歴の項目は書き換えない。
 - 列の見出し: トネッツ図と鍵盤の列の上の、小節の行と同じ高さの矩形。最小化中は帯の幅になり、復元のボタンを置く。非表示では幅0。
 - ベロシティレーンの最小化ボタン: レーンの右上の、`minimizedAreaSizePx` の正方形(レーンが低ければ高さを詰める)。表示中だけ大きさを持つ。
 - 最小化の帯: トネッツ図と鍵盤は列の幅で音高の領域の高さ、ベロシティレーンはピアノロールの幅で `minimizedAreaSizePx` の高さ。最小化していない領域では大きさ0。
@@ -440,9 +441,11 @@ Enter・Tab・Space・Escapeと修飾キー付きEscapeも、候補の有無に�
 
 - `preview-layout` はlayoutだけを `applyLayoutPatch` で検証し、設定全体(キー割当・マウス割当・配色)を解決し直さない。離したときの `update-layout` は従来どおり `applyConfigPatch` で検証して保存する。
 - 編集面の配置はトラック一覧の3項目(`trackPanelWidthPx`・`trackPanelVisible`・`trackPanelMinimized`)を読まない。Sceneはこの3項目だけが異なる `layoutPreferences` を前と同じ入力として扱い、前のフレームの部分の参照を返す。この項目の一覧は `application/editor/layout.ts` に `editorAreaLayout` と並べて1つだけ置く。
-- `AppSnapshot.trackRows` はProjectとsessionが変わらない間は同じ参照を保ち、UIはトラック一覧の行を配置の変更だけでは描き直さない。
+- `AppSnapshot.trackRows` は、トラックの列(`Project.tracks`)・トラックの表示の状態(`EditorSession.trackViews`)・編集対象が変わらない間は同じ参照を保つ。視点・ヘッド・ノートの変更では作り直さない。UIは行(`TrackRow`)ごとにmemoし、配置の変更や並べ替えの挿入先の変化では変わらない行を描き直さない。
 - 表示用状態の間は、各領域の中身を動かした分だけ平行移動して描き、中身を作り直さない(U205)。runtimeは最初の `preview-layout` の時点の保存済みのlayoutと編集面の大きさを起点(`SceneInput.layoutAnchor`)として持ち、表示用状態を捨てるか確定するまで変えない。Sceneは、表示の配置から各領域の描画の原点を起点の配置の原点へ戻した平行移動(`geometry.contentOffsets`)と、その分だけ戻した矩形(`geometry.contentLayout`)を求め、各部分(ノード・辺・鍵・行・ノート・グリッド線・小節線・変化点・ベロシティの棒)を `contentLayout` から作った描画用の配置と軸で作る。編集ヘッド・再生ヘッド・変更のダイアログの対象の位置(`editHead`・`playHeadX`・`ruler.editorTarget`)とスクロールバーは表示の座標のままとし、UIは平行移動の外に描く。原点は、トネッツ図は中央(中央に寄せて描くため)、鍵盤は左端、ピアノロール・時間軸・ベロシティレーンはピアノロールの左端(横)とベロシティレーンの上端(ベロシティレーンの縦)とする。大きさは表示のものを使うので、広がった所の中身も作る。UIは各領域を表示の矩形で切り抜き、その中を `contentOffsets` だけ平行移動して描く。`geometry.layout`・`timeAxis`・`tonnetz` などの公開の配置と軸は表示のままで、入力と当たり判定とruntimeはこれを使う(表示用状態の間は入力を受けない)。起点がないときは平行移動が0で、`contentLayout` は `layout` と同じ参照である。
 - Sceneは、前のフレームの部分の列(ノード・辺・鍵・行・ノート・グリッド線・小節線・変化点・ベロシティの棒)のうち値が等しい項目の参照を返し、すべて等しければ列の参照も返す。UIの項目ごとのmemoが働き、平行移動だけの領域と、縦の配置の変わらないベロシティレーンの境界で、変わらない項目を描き直さないためである。
+- 部分を作る関数はそれぞれ読む値だけ(描画用の配置のうちその領域の矩形と軸など)を入力に持ち、memoは入力の各欄の参照で判定する。描画用の配置・軸と時間軸のレーンは、値の等しい部分の参照を前のフレームから引き継ぐ。大きさの変わらない領域の部分は作り直されず、値の比較は小さな配置の値だけに掛かる。項目の値の比較は、部分を作り直したときにだけ行う。
+- 発光・再生中の印・輪郭は、元の項目ごとに変わる欄だけを比べて付け直し、同じなら前の装飾した項目を返す。再生中のフレームごとに全項目を作り直して深く比べると、表示中のノート数に比例して重くなるためである(計測は[plan.md 第10.2節](plan.md#section-10-2))。
 - ツールバー・閉じたダイアログ・通知は、使う値が変わったときだけ描き直す。snapshot全体を受け取らず、使う値だけを受け取る。
 - UIは計測した編集面とトラック一覧の大きさを、大きさが変わったのと同じフレームの描画に反映する。ResizeObserverの通知の中で同期的に描き直し、編集面の大きさの `resize` を描画の確定(`useLayoutEffect`)から送る。トラック一覧の幅を変えた描画と、広がった編集面のSceneの描画が別のフレームになると、右端のスクロールバーやベロシティレーンのボタンが1フレームずれて見え、トラック一覧の境界線も一覧の端から遅れるためである。
 
@@ -605,9 +608,9 @@ P3Dで場所「ループの端」(`loop-edge`)と操作「テンポ・拍子・�
 
 テンポ・拍子・調の編集はレーンの空白と変化点でだけ働く。変化点では押した変化点(左端の薄い値ではその変化点)を、レーンの空白では押した位置を時間軸のクリックのヘッド移動と同じスナップの規則(`snapPolicy('nearest')`)でtickにしたものを対象にし、`state.timelineEditor` に種類・tick・形(`edit` か `add`。開いた時点で対象のtickに同じ種類の変化点があれば `edit`)を置く。対象はヘッドと独立で、開いた後にヘッドが動いても変わらない。`edit` で開くと対象の変化点を選ぶ(下記)。開いた編集のダイアログは局所のUIなので、単クリックにこの操作を割り当てたときは、メニューと同じく同じ場所・ボタンの別のダブルクリック操作と併用しない(U104)。
 
-**変化点の選択:** `EditorSession` に `timelineSelection: readonly TimelinePointRef[]`(`TimelinePointRef = Readonly<{ lane: TimelineLane; at: Tick }>`、レーンの定義順・tickの昇順で重複なし)を置く。ノートの `selection` とは独立で、両方が空でなくてよい(利用者の指示。前の排他はなくした)。存在しない変化点と隠したレーン(第8.6節)の変化点を除いて並べ直すことは、`application/editor` の純粋な関数 `reconcileTimelineSelection(session, project, lanes)` 1つで行い、runtimeは1つの意図を処理し終えて公開する前に1回だけ呼ぶ。`lanes` は表示中のレーン(`visibleTimelineLanes`)である。
+**変化点の選択:** `EditorSession` に `timelineSelection: readonly TimelinePointRef[]`(`TimelinePointRef = Readonly<{ lane: TimelineLane; at: Tick }>`、レーンの定義順・tickの昇順で重複なし)を置く。ノートの `selection` とは独立で、両方が空でなくてよい(利用者の指示。前の排他はなくした)。存在しない変化点と隠したレーン(第8.6節)の変化点を除いて並べ直すことは、`application/editor` の純粋な関数 `reconcileTimelineSelection(session, project, lanes)` 1つで行い、runtimeは1つの意図を処理し終えて公開する前に、入力が前の整合から変わったときだけ呼ぶ(第8.6節)。変化点の読み書き(位置の有効な値、値の書き込み、点の削除と移動、レーンごとのマップのコマンド)も同じ `application/editor/timeline-points.ts` に置き、レーンとProjectのマップの対応はそこにだけ書く。runtimeの `time-map.ts` は値の検証と通知と確定だけを持つ。`lanes` は表示中のレーン(`visibleTimelineLanes`)である。
 
-選択の演算は、ノートと変化点の組 `EditorSelection = Readonly<{ notes: readonly NoteId[]; timelinePoints: readonly TimelinePointRef[] }>` に対する `applyEditorSelectionOperation(base, matches, operation)` 1つで行う(`application/interaction` の `applySelectionOperation` の隣に置く)。ノートと変化点のそれぞれに `applySelectionOperation` を使い、変化点の同値は `sameTimelinePoint` とする。置換は一致のない側を空にし、追加・除外・反転は一致のない側を変えない。クリックの選択(ノート、鍵盤・ノードの音高、変化点)、ノートの押下時と解放時のクリックの選択、矩形選択(変化点の一致はいつも空)、時間範囲選択がこの関数を使い、置換で反対側を外す規則を呼び出し側ごとに書かない。「選択済みノートのクリック」の `preserve` で選択中のノートを押したときは、両側の元の選択をそのまま返す。この設定は変化点には使わず、変化点の置換はいつもその変化点だけにする。
+選択の演算は、ノートと変化点の組 `EditorSelection = Readonly<{ notes: readonly NoteId[]; timelinePoints: readonly TimelinePointRef[] }>` に対する `applyEditorSelectionOperation(base, matches, operation)` 1つで行う(`application/interaction` の `applySelectionOperation` の隣に置く)。ノートと変化点のそれぞれに `applySelectionOperation` を使い、項目は鍵(ノートはID、変化点は `timelinePointKey` のレーンとtick)の集合で照合する。マーキーと時間範囲選択の移動ごとに、選択数と候補数の積で照合しないためである。置換は一致のない側を空にし、追加・除外・反転は一致のない側を変えない。クリックの選択(ノート、鍵盤・ノードの音高、変化点)、ノートの押下時と解放時のクリックの選択、矩形選択(変化点の一致はいつも空)、時間範囲選択がこの関数を使い、置換で反対側を外す規則を呼び出し側ごとに書かない。「選択済みノートのクリック」の `preserve` で選択中のノートを押したときは、両側の元の選択をそのまま返す。この設定は変化点には使わず、変化点の置換はいつもその変化点だけにする。
 
 `EditSessionPatch` は `timelineSelection?: readonly TimelinePointRef[]` を持つ。`commitEdit` は、これがあればそれを、なくて `selection` が `'affected'` なら空を、それ以外なら編集前の変化点の選択を使う。`'affected'` は入力・貼り付け・複製・ステップ入力の結果で選択全体を置き換えるためである。`'add-affected'` と明示したIDの配列は変化点の選択を保つ。履歴の項目は編集前後の変化点の選択も持ち、Undo・Redoで戻す(ノートの選択と同じ)。選択だけの `GestureCommit`(`kind: 'selection'`)も同じ `EditSessionPatch` を持ち、runtimeは両方の選択を1回の `updateSession` で反映する。
 
