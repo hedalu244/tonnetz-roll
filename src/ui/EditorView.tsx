@@ -12,7 +12,7 @@ import {
   HeadOverlay,
 } from './editor/PianoRollRegion';
 import { VelocityRegion } from './editor/VelocityRegion';
-import { TimeAxisRegion } from './editor/TimeAxisRegion';
+import { TimeAxisHeads, TimeAxisRegion } from './editor/TimeAxisRegion';
 
 export type EditorViewProps = Readonly<{
   scene: EditorScene;
@@ -37,7 +37,7 @@ export const EditorView = memo(function EditorView({
   selectionCount,
   canPaste,
 }: EditorViewProps) {
-  const { layout } = scene.geometry;
+  const { layout, contentLayout, contentOffsets } = scene.geometry;
   const { svgRef, svgHandlers, contextMenu, closeContextMenu } =
     useEditorPointerInput({
       scene,
@@ -85,30 +85,36 @@ export const EditorView = memo(function EditorView({
       />
       {layout.tonnetz.width > 0 && (
         <g clipPath="url(#tonnetz-clip)">
-          <TonnetzRegion
-            data={scene.tonnetz}
-            pitchRows={scene.pitchRows}
-            pitchBands={scene.pitchBands}
-            area={layout.tonnetz}
-          />
+          <g transform={contentTransform(contentOffsets.tonnetz)}>
+            <TonnetzRegion
+              data={scene.tonnetz}
+              pitchRows={scene.pitchRows}
+              pitchBands={scene.pitchBands}
+              area={contentLayout.tonnetz}
+            />
+          </g>
         </g>
       )}
       {layout.keyboard.width > 0 && (
         <g clipPath="url(#keyboard-clip)">
-          <KeyboardRegion
-            data={scene.keyboard}
-            pitchBands={scene.pitchBands}
-            area={layout.keyboard}
-          />
+          <g transform={contentTransform(contentOffsets.keyboard)}>
+            <KeyboardRegion
+              data={scene.keyboard}
+              pitchBands={scene.pitchBands}
+              area={contentLayout.keyboard}
+            />
+          </g>
         </g>
       )}
       <g clipPath="url(#roll-clip)">
-        <PianoRollRegion
-          data={scene.roll}
-          pitchRows={scene.pitchRows}
-          pitchBands={scene.pitchBands}
-          area={layout.roll}
-        />
+        <g transform={contentTransform(contentOffsets.roll)}>
+          <PianoRollRegion
+            data={scene.roll}
+            pitchRows={scene.pitchRows}
+            pitchBands={scene.pitchBands}
+            area={contentLayout.roll}
+          />
+        </g>
         <HeadOverlay
           editHead={scene.editHead}
           playHeadX={scene.playHeadX}
@@ -117,23 +123,36 @@ export const EditorView = memo(function EditorView({
       </g>
       {scene.velocity !== null && (
         <g clipPath="url(#velocity-clip)">
-          <VelocityRegion
-            data={scene.velocity}
-            gridLines={scene.roll.gridLines}
-          />
+          <g transform={contentTransform(contentOffsets.velocity)}>
+            <VelocityRegion
+              data={scene.velocity}
+              gridLines={scene.roll.gridLines}
+            />
+          </g>
         </g>
       )}
       <g clipPath="url(#ruler-clip)">
-        <TimeAxisRegion
-          data={scene.ruler}
-          area={layout.ruler}
-          rows={layout.rulerRows}
-          editHead={scene.editHead}
-          playHeadX={scene.playHeadX}
-        />
+        <g className="time-axis-region" data-testid="time-axis-area">
+          <g transform={contentTransform(contentOffsets.ruler)}>
+            <TimeAxisRegion
+              data={scene.ruler}
+              area={contentLayout.ruler}
+              rows={contentLayout.rulerRows}
+            />
+          </g>
+          <TimeAxisHeads
+            data={scene.ruler}
+            area={layout.ruler}
+            rows={layout.rulerRows}
+            editHead={scene.editHead}
+            playHeadX={scene.playHeadX}
+          />
+        </g>
       </g>
       {scene.roll.previewLabel !== null && (
-        <PianoPreviewLabel label={scene.roll.previewLabel} />
+        <g transform={contentTransform(contentOffsets.roll)}>
+          <PianoPreviewLabel label={scene.roll.previewLabel} />
+        </g>
       )}
       {contextMenu !== null &&
         createPortal(
@@ -149,3 +168,9 @@ export const EditorView = memo(function EditorView({
     </svg>
   );
 });
+
+function contentTransform(
+  offset: EditorScene['geometry']['contentOffsets']['roll'],
+): string {
+  return `translate(${offset.x} ${offset.y})`;
+}

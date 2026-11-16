@@ -152,6 +152,98 @@ async function ready(page: Page, width = 1280, height = 720): Promise<void> {
   await expect.poll(() => rollAreaWidth(page)).toBeGreaterThan(0);
 }
 
+test('content stays at its final position while a boundary is held', async ({
+  page,
+}) => {
+  await ready(page, 1600, 900);
+  const { boundary: velocityBoundary } = await prepareVelocityStems(page);
+  const samples = [
+    {
+      area: 'trackPanel',
+      dx: -40,
+      dy: 0,
+      delta: -40,
+      layoutKey: 'trackPanelWidthPx',
+      screenshot: 'test-results/track-panel-held.png',
+    },
+    {
+      area: 'tonnetz',
+      dx: 40,
+      dy: 0,
+      delta: 40,
+      layoutKey: 'tonnetzWidthPx',
+      screenshot: 'test-results/tonnetz-held.png',
+    },
+    {
+      area: 'keyboard',
+      dx: 40,
+      dy: 0,
+      delta: 40,
+      layoutKey: 'keyboardWidthPx',
+      screenshot: 'test-results/keyboard-held.png',
+    },
+    {
+      area: 'velocity',
+      dx: 0,
+      dy: -40,
+      delta: 40,
+      layoutKey: 'velocityLaneHeightPx',
+      screenshot: 'test-results/velocity-held.png',
+    },
+  ] as const;
+  const targets = [
+    page.locator('.tonnetz-node-base[data-midi="60"]').first(),
+    page.locator('.keyboard-key-shape[data-midi="60"]'),
+    page.locator('.piano-note-shape').first(),
+    page.locator('.time-axis-bar').nth(1),
+    page.locator('.velocity-stem-cap').first(),
+    page.locator('.edit-head-handle'),
+  ];
+
+  for (const sample of samples) {
+    const boundary =
+      sample.area === 'velocity'
+        ? velocityBoundary
+        : splitter(page, sample.area);
+    const currentValue = Number(await boundary.getAttribute('aria-valuenow'));
+    const expectedValue = currentValue + sample.delta;
+    const rect = await bounds(boundary);
+    const x = rect.x + rect.width / 2;
+    const y = rect.y + rect.height / 2;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + sample.dx, y + sample.dy, { steps: 4 });
+    await expect(boundary).toHaveAttribute(
+      'aria-valuenow',
+      String(expectedValue),
+    );
+    await page.screenshot({ path: sample.screenshot });
+    const heldBounds = await Promise.all(
+      targets.map((target) => bounds(target)),
+    );
+
+    await page.mouse.up();
+    await expect(boundary).toHaveAttribute(
+      'aria-valuenow',
+      String(expectedValue),
+    );
+    await expect
+      .poll(async () => (await readLayout(page))?.[sample.layoutKey])
+      .toBe(expectedValue);
+    const settledBounds = await Promise.all(
+      targets.map((target) => bounds(target)),
+    );
+
+    heldBounds.forEach((held, index) => {
+      const settled = settledBounds[index];
+      if (settled === undefined) throw new Error('描画位置を取得できません。');
+      for (const key of ['x', 'y', 'width', 'height'] as const) {
+        expect(Math.abs(held[key] - settled[key])).toBeLessThanOrEqual(0.5);
+      }
+    });
+  }
+});
+
 test('Tonnetz splitter previews, preserves row alignment, and saves its width', async ({
   page,
 }) => {

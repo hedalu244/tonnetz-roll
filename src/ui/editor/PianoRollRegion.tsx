@@ -102,7 +102,7 @@ type PianoRollProps = Readonly<{
   data: EditorScene['roll'];
   pitchRows: EditorScene['pitchRows'];
   pitchBands: EditorScene['pitchBands'];
-  area: EditorScene['geometry']['layout']['roll'];
+  area: EditorScene['geometry']['contentLayout']['roll'];
 }>;
 
 export const PianoRollRegion = memo(function PianoRollRegion({

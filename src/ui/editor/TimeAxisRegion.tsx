@@ -64,23 +64,18 @@ function RulerLabel({
 
 type TimeAxisProps = Readonly<{
   data: EditorScene['ruler'];
-  area: EditorScene['geometry']['layout']['ruler'];
-  rows: EditorScene['geometry']['layout']['rulerRows'];
-  editHead: EditorScene['editHead'];
-  playHeadX: EditorScene['playHeadX'];
+  area: EditorScene['geometry']['contentLayout']['ruler'];
+  rows: EditorScene['geometry']['contentLayout']['rulerRows'];
 }>;
 
 export const TimeAxisRegion = memo(function TimeAxisRegion({
   data,
   area,
   rows,
-  editHead,
-  playHeadX,
 }: TimeAxisProps) {
-  const editorTarget = data.editorTarget;
   const visibleRows = RULER_ROWS.filter((row) => rows[row].height > 0);
   return (
-    <g className="time-axis-region" data-testid="time-axis-area">
+    <>
       {visibleRows.map((row) => (
         <rect
           key={`background-${row}`}
@@ -200,24 +195,51 @@ export const TimeAxisRegion = memo(function TimeAxisRegion({
               selected={data.lanes[lane].carried.selected}
             />
           )}
-          {editorTarget !== null &&
-            editorTarget.lane === lane &&
-            !data.lanes[lane].marks.some(
-              ({ tick }) => tick === editorTarget.tick,
-            ) &&
-            data.lanes[lane].carried?.tick !== editorTarget.tick &&
-            editorTarget.x >= area.x &&
-            editorTarget.x < area.x + area.width && (
-              <line
-                className="time-axis-pending-line"
-                x1={editorTarget.x}
-                x2={editorTarget.x}
-                y1={rows[lane].y}
-                y2={rows[lane].y + rows[lane].height}
-              />
-            )}
         </g>
       ))}
+    </>
+  );
+});
+
+type TimeAxisHeadsProps = Readonly<{
+  data: EditorScene['ruler'];
+  area: EditorScene['geometry']['layout']['ruler'];
+  rows: EditorScene['geometry']['layout']['rulerRows'];
+  editHead: EditorScene['editHead'];
+  playHeadX: EditorScene['playHeadX'];
+}>;
+
+export const TimeAxisHeads = memo(function TimeAxisHeads({
+  data,
+  area,
+  rows,
+  editHead,
+  playHeadX,
+}: TimeAxisHeadsProps) {
+  const editorTarget = data.editorTarget;
+  return (
+    <>
+      <g>
+        {TIMELINE_LANES.map((lane) =>
+          editorTarget !== null &&
+          editorTarget.lane === lane &&
+          !data.lanes[lane].marks.some(
+            ({ tick }) => tick === editorTarget.tick,
+          ) &&
+          data.lanes[lane].carried?.tick !== editorTarget.tick &&
+          editorTarget.x >= area.x &&
+          editorTarget.x < area.x + area.width ? (
+            <line
+              key={lane}
+              className="time-axis-pending-line"
+              x1={editorTarget.x}
+              x2={editorTarget.x}
+              y1={rows[lane].y}
+              y2={rows[lane].y + rows[lane].height}
+            />
+          ) : null,
+        )}
+      </g>
       <line
         className="edit-head-line"
         x1={editHead.x}
@@ -239,6 +261,6 @@ export const TimeAxisRegion = memo(function TimeAxisRegion({
         data-testid="edit-head-handle"
         points={`${editHead.x - 5},${rows.bars.y} ${editHead.x + 5},${rows.bars.y} ${editHead.x},${rows.bars.y + 6}`}
       />
-    </g>
+    </>
   );
 });

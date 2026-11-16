@@ -24,7 +24,7 @@ type PitchBandArea = 'tonnetz' | 'keyboard' | 'roll';
 
 type PitchBandsProps = Readonly<{
   bands: EditorScene['pitchBands'];
-  area: EditorScene['geometry']['layout'][PitchBandArea];
+  area: EditorScene['geometry']['contentLayout'][PitchBandArea];
   name: PitchBandArea;
   keyboardKeys?: EditorScene['keyboard']['keys'];
 }>;

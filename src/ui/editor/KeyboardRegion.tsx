@@ -77,7 +77,7 @@ const KeyboardLabels = memo(function KeyboardLabels({
 type KeyboardProps = Readonly<{
   data: EditorScene['keyboard'];
   pitchBands: EditorScene['pitchBands'];
-  area: EditorScene['geometry']['layout']['keyboard'];
+  area: EditorScene['geometry']['contentLayout']['keyboard'];
 }>;
 
 export const KeyboardRegion = memo(function KeyboardRegion({

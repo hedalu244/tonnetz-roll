@@ -17,7 +17,7 @@ function tonnetzMetricsStyle(
 
 type TonnetzRowsProps = Readonly<{
   rows: EditorScene['pitchRows'];
-  area: EditorScene['geometry']['layout']['tonnetz'];
+  area: EditorScene['geometry']['contentLayout']['tonnetz'];
 }>;
 
 const TonnetzRows = memo(function TonnetzRows({
@@ -160,7 +160,7 @@ type TonnetzProps = Readonly<{
   data: EditorScene['tonnetz'];
   pitchRows: EditorScene['pitchRows'];
   pitchBands: EditorScene['pitchBands'];
-  area: EditorScene['geometry']['layout']['tonnetz'];
+  area: EditorScene['geometry']['contentLayout']['tonnetz'];
 }>;
 
 export const TonnetzRegion = memo(function TonnetzRegion({
