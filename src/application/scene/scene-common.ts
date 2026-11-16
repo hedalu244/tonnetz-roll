@@ -11,8 +11,6 @@ import { scaleAt } from '../../core/timeline';
 import { pitchToMidi, scalePitchClasses } from '../../core/pitch';
 import { isTrackShown } from '../editor';
 import type { EditorSession } from '../editor';
-import { resolveTrackColor } from '../config';
-import type { ResolvedAppearance } from '../config';
 import type { SceneInput } from './types';
 
 const BLACK_PITCH_CLASSES = new Set([1, 3, 6, 8, 10]);
@@ -56,15 +54,9 @@ export function getEligibleNotes(
   ]);
 }
 
-export function noteColor(
-  project: Project,
-  trackId: Note['trackId'],
-  appearance: ResolvedAppearance,
-) {
+export function noteColor(project: Project, trackId: Note['trackId']) {
   const track = project.tracks.find((candidate) => candidate.id === trackId);
-  if (track === undefined) return null;
-  const resolved = resolveTrackColor(track, appearance.theme);
-  return resolved.ok ? resolved.value : null;
+  return track?.color ?? null;
 }
 
 export function scaleClassLookup(): (

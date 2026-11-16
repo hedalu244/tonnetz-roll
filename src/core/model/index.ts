@@ -39,7 +39,7 @@ export type {
   Velocity,
   VoiceId,
 } from './types';
-export { makeOklchColor } from './color';
+export { makeOklchColor, sameOklchColor } from './color';
 export type { ColorError } from './color';
 export {
   err,
@@ -73,4 +73,5 @@ export {
   DEFAULT_TRACK_VIEW,
   GM_PERCUSSION_CHANNEL,
   isPercussionTrack,
+  nextTrackColor,
 } from './track';

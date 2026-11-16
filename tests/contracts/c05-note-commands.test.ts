@@ -43,8 +43,7 @@ const secondTrack = Object.freeze({
   id: 'track-2' as TrackId,
   name: 'Track 2',
   midiChannel: 1,
-  colorIndex: 1,
-  color: null,
+  color: { l: 0.72, c: 0.16, h: 195, alpha: 1 },
   passthrough: [],
 });
 const percussionTrack: Track = Object.freeze({

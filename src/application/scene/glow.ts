@@ -30,7 +30,7 @@ export function makeActiveSceneState(
         style: styles.glow({
           pitchClass: pitchClass(value),
           inScale: noteInScale,
-          trackColor: noteColor(input.project, note.trackId, input.appearance),
+          trackColor: noteColor(input.project, note.trackId),
           velocity,
           level,
         }),
@@ -86,7 +86,7 @@ export function makePreviewGlow(
       style: styles.glow({
         pitchClass: pitchClass(midi),
         inScale: inScale.has(pitchClass(midi)),
-        trackColor: noteColor(input.project, preview.trackId, input.appearance),
+        trackColor: noteColor(input.project, preview.trackId),
         velocity: preview.velocity,
         level: 'preview',
       }),

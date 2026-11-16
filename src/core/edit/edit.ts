@@ -2,6 +2,7 @@ import {
   err,
   makeNote,
   makeOklchColor,
+  sameOklchColor,
   MIDI_CHANNEL_MAX,
   ok,
   validateProject,
@@ -223,14 +224,7 @@ function sameTrack(left: Track, right: Track): boolean {
     left.id === right.id &&
     left.name === right.name &&
     left.midiChannel === right.midiChannel &&
-    left.colorIndex === right.colorIndex &&
-    ((left.color === null && right.color === null) ||
-      (left.color !== null &&
-        right.color !== null &&
-        left.color.l === right.color.l &&
-        left.color.c === right.color.c &&
-        left.color.h === right.color.h &&
-        left.color.alpha === right.color.alpha)) &&
+    sameOklchColor(left.color, right.color) &&
     left.passthrough === right.passthrough
   );
 }
@@ -264,18 +258,15 @@ function applyTracks(
       typeof track.name !== 'string' ||
       !Number.isInteger(track.midiChannel) ||
       track.midiChannel < 0 ||
-      track.midiChannel > MIDI_CHANNEL_MAX ||
-      !Number.isSafeInteger(track.colorIndex) ||
-      track.colorIndex < 0
+      track.midiChannel > MIDI_CHANNEL_MAX
     ) {
       return err(trackError('トラックの内容が不正です。'));
     }
-    const color = track.color === null ? null : makeOklchColor(track.color);
-    if (color !== null && !color.ok)
-      return err(trackError('トラックの色が不正です。'));
+    const color = makeOklchColor(track.color);
+    if (!color.ok) return err(trackError('トラックの色が不正です。'));
     normalizedTracks.push({
       ...track,
-      color: color === null ? null : color.value,
+      color: color.value,
     });
     if (deleted.has(track.id))
       return err(trackError('削除対象のトラックが変更後にも存在します。'));
@@ -299,7 +290,7 @@ function applyTracks(
     normalizedTracks.map((track) =>
       Object.freeze({
         ...track,
-        color: track.color === null ? null : Object.freeze({ ...track.color }),
+        color: Object.freeze({ ...track.color }),
       }),
     ),
   );

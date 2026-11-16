@@ -625,8 +625,7 @@ describe('C06 scene', () => {
       id: 'locked-track' as TrackId,
       name: 'Locked Track',
       midiChannel: 1,
-      colorIndex: 1,
-      color: null,
+      color: { l: 0.72, c: 0.16, h: 195, alpha: 1 },
       passthrough: [],
     };
     const lockedProject = {
@@ -1371,16 +1370,14 @@ describe('C06 scene', () => {
       id: 'track-2' as TrackId,
       name: 'Other',
       midiChannel: 1,
-      colorIndex: 1,
-      color: null,
+      color: { l: 0.72, c: 0.16, h: 195, alpha: 1 },
       passthrough: [],
     };
     const drums = {
       id: 'drums' as TrackId,
       name: 'Drums',
       midiChannel: 9,
-      colorIndex: 1,
-      color: null,
+      color: { l: 0.72, c: 0.16, h: 195, alpha: 1 },
       passthrough: [],
     };
     const tracks: readonly Track[] = [...base.tracks, selectedTrack, drums];
@@ -1428,7 +1425,7 @@ describe('C06 scene', () => {
     expect(scene.roll.notes.map(({ id }) => id)).toEqual(['selected-track']);
     expect(scene.roll.notes[0]?.editable).toBe(true);
     expect(scene.roll.notes[0]?.colorSegments[0]?.style.fill).toEqual(
-      APPEARANCE.theme.trackPalette[1],
+      selectedTrack.color,
     );
     expect(scene.roll.notes.every(({ id }) => id !== 'drums-note')).toBe(true);
     expect(
@@ -1450,8 +1447,7 @@ describe('C06 scene', () => {
       id: 'other' as TrackId,
       name: 'Other',
       midiChannel: 1,
-      colorIndex: 1,
-      color: null,
+      color: { l: 0.72, c: 0.16, h: 195, alpha: 1 },
       passthrough: [],
     };
     const note = makeNote(

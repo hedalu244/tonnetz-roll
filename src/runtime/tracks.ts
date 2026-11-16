@@ -5,10 +5,12 @@ import {
 } from '../application/editor';
 import type { TrackView } from '../application/editor';
 import type { EditorIntent } from '../application/interaction';
-import type { ShortcutCommand } from '../application/config';
+import type { ShortcutCommand, TrackPalette } from '../application/config';
 import {
   makeTrackId,
   makeOklchColor,
+  nextTrackColor,
+  sameOklchColor,
   GM_PERCUSSION_CHANNEL,
   MIDI_CHANNEL_MAX,
   isPercussionTrack,
@@ -26,6 +28,7 @@ type PlaybackTrackActions = Readonly<{
 export function createTracks(
   context: EditorRuntimeContext,
   playback: PlaybackTrackActions,
+  trackPalette: () => TrackPalette,
 ): Readonly<{
   trackOf(id: TrackId): Track | undefined;
   updateTrackViews(update: (views: Record<TrackId, TrackView>) => void): void;
@@ -126,18 +129,14 @@ export function createTracks(
     )
       channel += 1;
     if (channel > MIDI_CHANNEL_MAX) channel = 0;
-    const colors = new Set(
-      context.state.editor.project.tracks.map(({ colorIndex }) => colorIndex),
-    );
-    let colorIndex = 0;
-    while (colors.has(colorIndex)) colorIndex += 1;
-
     const track: Track = Object.freeze({
       id: trackId.value,
       name: `Track ${nameIndex}`,
       midiChannel: channel,
-      colorIndex,
-      color: null,
+      color: nextTrackColor(
+        context.state.editor.project.tracks,
+        trackPalette(),
+      ),
       passthrough: [],
     });
     const targetIndex = context.state.editor.project.tracks.findIndex(
@@ -240,31 +239,21 @@ export function createTracks(
     );
   }
 
-  function setTrackColor(trackId: TrackId, color: OklchColor | null): void {
+  function setTrackColor(trackId: TrackId, color: OklchColor): void {
     if (context.isGestureActive()) return;
     const track = trackOf(trackId);
     if (track === undefined) return;
-    if (color !== null) {
-      const validated = makeOklchColor(color);
-      if (!validated.ok) {
-        context.addNotice('トラックの色が不正です。');
-        return;
-      }
-      if (
-        track.color !== null &&
-        track.color.l === validated.value.l &&
-        track.color.c === validated.value.c &&
-        track.color.h === validated.value.h &&
-        track.color.alpha === validated.value.alpha
-      )
-        return;
-      color = validated.value;
-    } else if (track.color === null) {
+    const validated = makeOklchColor(color);
+    if (!validated.ok) {
+      context.addNotice('トラックの色が不正です。');
       return;
     }
+    if (sameOklchColor(track.color, validated.value)) return;
     commitTracks(
       context.state.editor.project.tracks.map((item) =>
-        item.id === trackId ? Object.freeze({ ...item, color }) : item,
+        item.id === trackId
+          ? Object.freeze({ ...item, color: validated.value })
+          : item,
       ),
     );
   }

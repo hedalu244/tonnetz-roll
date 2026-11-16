@@ -8,7 +8,7 @@ import type {
   TrackId,
 } from '../core/model';
 import type { TimelineDefaults } from '../core/timeline';
-import { MIDI_NOTE_MAX, validateProject } from '../core/model';
+import { MIDI_NOTE_MAX, nextTrackColor, validateProject } from '../core/model';
 import { MODIFIER_KEYS } from '../application/config';
 import type { MidiPitchReference } from '../core/pitch';
 import type { EditorSession } from '../application/editor';
@@ -1197,7 +1197,10 @@ export function createDefaultSpace(): MusicalSpace {
   };
 }
 
-export function createDefaultProject(): Project {
+export function createDefaultProject(
+  // 省略は既定設定(ダークテーマ)の並び。起動と新規作成は有効なテーマの並びを渡す。
+  trackPalette: TrackPalette = DEFAULT_DARK_TRACK_PALETTE,
+): Project {
   const project: Project = {
     schemaVersion: 0,
     title: 'Untitled',
@@ -1208,8 +1211,7 @@ export function createDefaultProject(): Project {
         id: DEFAULT_TRACK_ID,
         name: 'Track 1',
         midiChannel: 0,
-        colorIndex: 0,
-        color: null,
+        color: nextTrackColor([], trackPalette),
         passthrough: [],
       },
     ],

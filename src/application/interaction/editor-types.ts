@@ -180,7 +180,7 @@ export type EditorIntent =
   | Readonly<{
       type: 'set-track-color';
       trackId: TrackId;
-      color: OklchColor | null;
+      color: OklchColor;
     }>
   | Readonly<{
       type: 'set-track-view';

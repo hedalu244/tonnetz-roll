@@ -20,7 +20,7 @@ import {
 } from '../../src/composition/defaults';
 import { dispatchEditorIntent } from '../fixtures/editor-intent';
 import { makeAudioSeconds, ok } from '../../src/core/model';
-import type { Project, Track, TrackId } from '../../src/core/model';
+import type { OklchColor, Project, Track, TrackId } from '../../src/core/model';
 import type { AudioPort, TimerPort } from '../../src/ports';
 import { createEditor, type EditorInitialState } from '../../src/runtime';
 import {
@@ -46,14 +46,13 @@ function track(
   id: string,
   name: string,
   midiChannel: number,
-  colorIndex: number,
+  color: OklchColor,
 ): Track {
   return {
     id: id as TrackId,
     name,
     midiChannel,
-    colorIndex,
-    color: null,
+    color,
     passthrough: [],
   };
 }
@@ -131,8 +130,18 @@ describe('C12 track management', () => {
       ...base,
       tracks: [
         base.tracks[0]!,
-        track('track-three', 'Track 3', 1, 4),
-        track('track-four', 'Track 4', 2, 7),
+        track(
+          'track-three',
+          'Track 3',
+          1,
+          DEFAULT_THEME_PRESETS.dark.trackPalette[4],
+        ),
+        track(
+          'track-four',
+          'Track 4',
+          2,
+          DEFAULT_THEME_PRESETS.dark.trackPalette[7],
+        ),
       ],
     });
     const editor = makeEditor(project);
@@ -144,8 +153,7 @@ describe('C12 track management', () => {
       id: 'track-management-1',
       name: 'Track 2',
       midiChannel: 3,
-      colorIndex: 1,
-      color: null,
+      color: DEFAULT_THEME_PRESETS.dark.trackPalette[1],
       passthrough: [],
     });
     expect(snapshot.editor.session.editTrackId).toBe(added.id);
@@ -176,9 +184,12 @@ describe('C12 track management', () => {
       project.tracks[2]!.id,
       added.id,
     ]);
-    expect(
-      snapshot.editor.project.tracks.map(({ colorIndex }) => colorIndex),
-    ).toEqual([0, 4, 7, 1]);
+    expect(snapshot.editor.project.tracks.map(({ color }) => color)).toEqual([
+      DEFAULT_THEME_PRESETS.dark.trackPalette[0],
+      DEFAULT_THEME_PRESETS.dark.trackPalette[4],
+      DEFAULT_THEME_PRESETS.dark.trackPalette[7],
+      DEFAULT_THEME_PRESETS.dark.trackPalette[1],
+    ]);
     dispatch(editor, 'shortcut', { command: 'undo' });
     expect(editor.getSnapshot().editor.project.tracks[1]?.id).toBe(added.id);
     dispatch(editor, 'shortcut', { command: 'redo' });
@@ -206,9 +217,11 @@ describe('C12 track management', () => {
       project.tracks[1]!.id,
       project.tracks[2]!.id,
     ]);
-    expect(
-      snapshot.editor.project.tracks.map(({ colorIndex }) => colorIndex),
-    ).toEqual([0, 4, 7]);
+    expect(snapshot.editor.project.tracks.map(({ color }) => color)).toEqual([
+      DEFAULT_THEME_PRESETS.dark.trackPalette[0],
+      DEFAULT_THEME_PRESETS.dark.trackPalette[4],
+      DEFAULT_THEME_PRESETS.dark.trackPalette[7],
+    ]);
     expect(snapshot.editor.session.editTrackId).toBe(project.tracks[0]!.id);
     dispatch(editor, 'shortcut', { command: 'undo' });
     expect(editor.getSnapshot().editor.project.tracks.at(-1)?.id).toBe(
@@ -221,10 +234,74 @@ describe('C12 track management', () => {
     editor.dispose();
   });
 
+  test('reuses the least-used palette color and fills freed colors after recoloring', () => {
+    const base = createDefaultProject();
+    const palette = DEFAULT_THEME_PRESETS.dark.trackPalette;
+    const allColorsProject = deepFreeze({
+      ...base,
+      tracks: [
+        base.tracks[0]!,
+        ...Array.from({ length: 7 }, (_, index) =>
+          track(
+            `palette-${index + 1}`,
+            `Palette ${index + 1}`,
+            index + 1,
+            palette[index + 1]!,
+          ),
+        ),
+      ],
+    });
+
+    const fullEditor = makeEditor(allColorsProject);
+    dispatch(fullEditor, 'add-track', {});
+    expect(fullEditor.getSnapshot().editor.project.tracks[1]?.color).toEqual(
+      palette[0],
+    );
+    fullEditor.dispose();
+
+    const recoloredEditor = makeEditor(allColorsProject);
+    dispatch(recoloredEditor, 'set-track-color', {
+      trackId: allColorsProject.tracks[3]!.id,
+      color: deepFreeze({ l: 0.4, c: 0.1, h: 15, alpha: 1 }),
+    });
+    dispatch(recoloredEditor, 'add-track', {});
+    expect(
+      recoloredEditor.getSnapshot().editor.project.tracks[1]?.color,
+    ).toEqual(palette[3]);
+    recoloredEditor.dispose();
+  });
+
+  test('uses the active theme palette for new tracks and preserves existing colors', () => {
+    const project = deepFreeze(createDefaultProject());
+    const existingColor = project.tracks[0]!.color;
+    const editor = makeEditor(project);
+
+    dispatch(editor, 'update-appearance', { patch: { themePreset: 'light' } });
+    dispatch(editor, 'add-track', {});
+
+    expect(editor.getSnapshot().editor.project.tracks[0]?.color).toEqual(
+      existingColor,
+    );
+    expect(editor.getSnapshot().editor.project.tracks[1]?.color).toEqual(
+      DEFAULT_THEME_PRESETS.light.trackPalette[0],
+    );
+    editor.dispose();
+  });
+
   test('deletes the next pitched track, then the previous one, skipping percussion', () => {
     const base = createDefaultProject();
-    const drums = track('drums', 'Drums', 9, 8);
-    const next = track('next', 'Next', 1, 5);
+    const drums = track(
+      'drums',
+      'Drums',
+      9,
+      DEFAULT_THEME_PRESETS.dark.trackPalette[0],
+    );
+    const next = track(
+      'next',
+      'Next',
+      1,
+      DEFAULT_THEME_PRESETS.dark.trackPalette[5],
+    );
     const project = deepFreeze({
       ...base,
       tracks: [base.tracks[0]!, drums, next],
@@ -240,16 +317,22 @@ describe('C12 track management', () => {
       project.tracks[0]!.id,
     );
     expect(
-      editor
-        .getSnapshot()
-        .editor.project.tracks.map(({ colorIndex }) => colorIndex),
-    ).toEqual([0, 8]);
+      editor.getSnapshot().editor.project.tracks.map(({ color }) => color),
+    ).toEqual([
+      DEFAULT_THEME_PRESETS.dark.trackPalette[0],
+      DEFAULT_THEME_PRESETS.dark.trackPalette[0],
+    ]);
     editor.dispose();
   });
 
   test('keeps the last pitched track and ignores percussion channel edits', () => {
     const base = createDefaultProject();
-    const drums = track('drums', 'Drums', 9, 1);
+    const drums = track(
+      'drums',
+      'Drums',
+      9,
+      DEFAULT_THEME_PRESETS.dark.trackPalette[1],
+    );
     const project = deepFreeze({
       ...base,
       tracks: [base.tracks[0]!, drums],
@@ -272,7 +355,15 @@ describe('C12 track management', () => {
     const base = createProject();
     const project = deepFreeze({
       ...base,
-      tracks: [...base.tracks, track('second', 'Second', 1, 1)],
+      tracks: [
+        ...base.tracks,
+        track(
+          'second',
+          'Second',
+          1,
+          DEFAULT_THEME_PRESETS.dark.trackPalette[1],
+        ),
+      ],
     });
     const editor = makeEditor(project);
     const noteId = project.notes[0]!.id;
@@ -296,7 +387,15 @@ describe('C12 track management', () => {
     const base = createProject();
     const project = deepFreeze({
       ...base,
-      tracks: [...base.tracks, track('second', 'Second', 1, 1)],
+      tracks: [
+        ...base.tracks,
+        track(
+          'second',
+          'Second',
+          1,
+          DEFAULT_THEME_PRESETS.dark.trackPalette[1],
+        ),
+      ],
     });
     const playing = makeEditor(project, makeAudio(true));
     dispatch(playing, 'shortcut', { command: 'toggle-playback' });
@@ -365,7 +464,12 @@ describe('C12 track management', () => {
 
   test('edits color metadata on percussion tracks through undo and redo', () => {
     const base = createProject();
-    const drums = track('drums-color', 'Drums', 9, 7);
+    const drums = track(
+      'drums-color',
+      'Drums',
+      9,
+      DEFAULT_THEME_PRESETS.dark.trackPalette[7],
+    );
     const project = deepFreeze({ ...base, tracks: [...base.tracks, drums] });
     const editor = makeEditor(project);
     const color = deepFreeze({ l: 0.66, c: 0.21, h: 390, alpha: 0.8 });
@@ -380,15 +484,14 @@ describe('C12 track management', () => {
       editor.getSnapshot().trackRows.find(({ id }) => id === drums.id)?.color,
     ).toEqual({ l: 0.66, c: 0.21, h: 30, alpha: 0.8 });
     expect(
-      editor.getSnapshot().trackRows.find(({ id }) => id === drums.id)
-        ?.resolvedColor,
+      editor.getSnapshot().trackRows.find(({ id }) => id === drums.id)?.color,
     ).toEqual({ l: 0.66, c: 0.21, h: 30, alpha: 0.8 });
     dispatch(editor, 'shortcut', { command: 'undo' });
     expect(
       editor
         .getSnapshot()
         .editor.project.tracks.find(({ id }) => id === drums.id)?.color,
-    ).toBeNull();
+    ).toEqual(drums.color);
     dispatch(editor, 'shortcut', { command: 'redo' });
     expect(
       editor
@@ -451,7 +554,7 @@ describe('C12 track management', () => {
     });
     dispatch(editor, 'set-track-color', {
       trackId: 'unknown-track' as TrackId,
-      color: null,
+      color: deepFreeze({ l: 0.3, c: 0.1, h: 10, alpha: 1 }),
     });
     expect(editor.getSnapshot().editor.project).toBe(changedProject);
     expect(editor.getSnapshot().editor.history).toBe(changedHistory);

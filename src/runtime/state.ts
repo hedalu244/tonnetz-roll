@@ -11,6 +11,7 @@ import type {
   AppConfig,
   AudioConfig,
   InteractionConfig,
+  TrackPalette,
   ThemePresets,
   ViewConfig,
 } from '../application/config';
@@ -50,7 +51,7 @@ export type EditorInitialState = Readonly<{
   project: Project;
   timelineDefaults: TimelineDefaults;
   themePresets: ThemePresets;
-  createNewProject: () => Project;
+  createNewProject: (trackPalette: TrackPalette) => Project;
   session: EditorSession;
   view: ViewConfig;
   interaction: InteractionConfig;

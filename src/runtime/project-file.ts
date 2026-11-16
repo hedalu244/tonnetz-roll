@@ -24,6 +24,7 @@ import type {
   SaveFile,
 } from '../ports';
 import { openedFileKind } from '../ports';
+import type { TrackPalette } from '../application/config';
 import type { EditorRuntimeContext } from './context';
 import { validateEditableProject } from './project-compatibility';
 
@@ -79,6 +80,7 @@ type ProjectFileDependencies = Readonly<{
     project: Project,
     trackViews: Readonly<Record<TrackId, TrackView>>,
   ): number;
+  trackPalette(): TrackPalette;
   autosave: Readonly<{
     stopTimer(): void;
     queueClear(): void;
@@ -260,6 +262,7 @@ export function createProjectFile(
         midiReference: context.initial.midiReference,
         idPrefix,
         title,
+        trackPalette: deps.trackPalette(),
       });
     } catch {
       decoded = {
@@ -372,7 +375,7 @@ export function createProjectFile(
     }
     if (action === 'new') {
       fileOpenOperation += 1;
-      const project = context.initial.createNewProject();
+      const project = context.initial.createNewProject(deps.trackPalette());
       replaceProject(project, Object.freeze({}), project.title, false);
       return;
     }
@@ -386,7 +389,7 @@ export function createProjectFile(
     switch (replacement.kind) {
       case 'new': {
         fileOpenOperation += 1;
-        const project = context.initial.createNewProject();
+        const project = context.initial.createNewProject(deps.trackPalette());
         replaceProject(project, Object.freeze({}), project.title, false);
         break;
       }

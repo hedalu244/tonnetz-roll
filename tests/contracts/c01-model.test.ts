@@ -7,6 +7,7 @@ import {
   makeNote,
   makeNoteId,
   makeOklchColor,
+  nextTrackColor,
   makeRatio,
   makeTick,
   makeTrackId,
@@ -21,7 +22,11 @@ import {
   VELOCITY_MAX,
   VELOCITY_MIN,
 } from '../../src/core/model';
-import type { NoteInput, ValidationIssueCode } from '../../src/core/model';
+import type {
+  NoteInput,
+  OklchColor,
+  ValidationIssueCode,
+} from '../../src/core/model';
 import { createProject, deepFreeze } from '../fixtures/project';
 
 type RawRatio = { numerator: number; denominator: number };
@@ -57,7 +62,7 @@ type RawProject = {
     id: string;
     name: string;
     midiChannel: number;
-    colorIndex: number;
+    colorIndex?: number;
     color: unknown;
     passthrough: { tick: number; event: unknown }[];
   }[];
@@ -130,22 +135,6 @@ const rejectedProjects: ReadonlyArray<{
     },
     path: 'ppq',
     code: 'invalid-ppq',
-  },
-  {
-    name: 'rejects negative track color indexes',
-    change: (project) => {
-      project.tracks[0]!.colorIndex = -1;
-    },
-    path: 'tracks[0].colorIndex',
-    code: 'invalid-track',
-  },
-  {
-    name: 'rejects fractional track color indexes',
-    change: (project) => {
-      project.tracks[0]!.colorIndex = 0.5;
-    },
-    path: 'tracks[0].colorIndex',
-    code: 'invalid-track',
   },
   {
     name: 'rejects negative note starts',
@@ -1006,6 +995,39 @@ describe('core/model C01', () => {
     expect(SMF_MAX_PPQ).toBe(32767);
   });
 
+  test('chooses the least-used palette color and returns its palette reference', () => {
+    const a: OklchColor = deepFreeze({ l: 0.7, c: 0.1, h: 10, alpha: 1 });
+    const b: OklchColor = deepFreeze({ l: 0.6, c: 0.2, h: 120, alpha: 1 });
+    const c: OklchColor = deepFreeze({ l: 0.8, c: 0.3, h: 240, alpha: 1 });
+    const x: OklchColor = deepFreeze({ l: 0.5, c: 0.1, h: 300, alpha: 1 });
+    const palette = deepFreeze([a, b, c] as const);
+    const tracks = (colors: readonly OklchColor[]) =>
+      deepFreeze(colors.map((color) => ({ color })));
+
+    expect(nextTrackColor(tracks([]), palette)).toBe(a);
+    expect(nextTrackColor(tracks([a]), palette)).toBe(b);
+    expect(nextTrackColor(tracks([a, b, c]), palette)).toBe(a);
+    expect(nextTrackColor(tracks([a, a, b, c]), palette)).toBe(b);
+    expect(nextTrackColor(tracks([x]), palette)).toBe(a);
+    expect(nextTrackColor(tracks([c]), palette)).toBe(a);
+    expect(
+      nextTrackColor(
+        tracks([{ ...a, alpha: 0.5 }]),
+        deepFreeze([a, b] as const),
+      ),
+    ).toBe(a);
+  });
+
+  test('accepts obsolete colorIndex as unknown input and removes it from Track', () => {
+    const input = mutableProject();
+    input.tracks[0]!.colorIndex = -1;
+    const result = validateProject(deepFreeze(input));
+
+    expect(result.ok).toBe(true);
+    if (result.ok)
+      expect(result.value.tracks[0]).not.toHaveProperty('colorIndex');
+  });
+
   test('validates, normalizes, and owns track colors', () => {
     const project = mutableProject();
     const inputColor = { l: 0.5, c: 0.2, h: 390, alpha: 1 };
@@ -1023,17 +1045,25 @@ describe('core/model C01', () => {
     expect(result.value.tracks[0]?.color).not.toBe(inputColor);
     expect(Object.isFrozen(result.value.tracks[0]?.color)).toBe(true);
 
-    const missing = mutableProject();
-    delete (missing.tracks[0] as Partial<(typeof missing.tracks)[number]>)
-      .color;
-    expect(validateProject(deepFreeze(missing))).toMatchObject({
-      ok: false,
-      error: expect.arrayContaining([
-        expect.objectContaining({
-          path: 'tracks[0].color',
-          code: 'invalid-track-color',
-        }),
-      ]),
-    });
+    for (const invalidColor of [
+      null,
+      undefined,
+      { l: 2, c: 0.2, h: 30, alpha: 1 },
+    ]) {
+      const invalid = mutableProject();
+      if (invalidColor === undefined)
+        delete (invalid.tracks[0] as Partial<(typeof invalid.tracks)[number]>)
+          .color;
+      else invalid.tracks[0]!.color = invalidColor;
+      expect(validateProject(deepFreeze(invalid))).toMatchObject({
+        ok: false,
+        error: expect.arrayContaining([
+          expect.objectContaining({
+            path: 'tracks[0].color',
+            code: 'invalid-track-color',
+          }),
+        ]),
+      });
+    }
   });
 });

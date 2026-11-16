@@ -134,7 +134,7 @@ describe('C06 sub-glow', () => {
     ).toBe(true);
     expectColors(
       nodesAt(scene, 48).map(({ subGlow }) => subGlow?.style.fill),
-      APPEARANCE.theme.trackPalette[0]!,
+      project.tracks[0]!.color,
     );
   });
 
@@ -144,8 +144,7 @@ describe('C06 sub-glow', () => {
       id: 'track-2' as TrackId,
       name: 'Track 2',
       midiChannel: 1,
-      colorIndex: 1,
-      color: null,
+      color: { l: 0.72, c: 0.16, h: 195, alpha: 1 },
       passthrough: [],
     };
     const project: Project = {
@@ -163,11 +162,11 @@ describe('C06 sub-glow', () => {
 
     expectColors(
       nodesAt(scene, 60).map(({ glow }) => glow?.style.fill),
-      APPEARANCE.theme.trackPalette[0]!,
+      base.tracks[0]!.color,
     );
     expectColors(
       nodesAt(scene, 72).map(({ glow }) => glow?.style.fill),
-      APPEARANCE.theme.trackPalette[1]!,
+      secondTrack.color,
     );
     expect(
       nodesAt(scene, 60).every(
@@ -177,7 +176,7 @@ describe('C06 sub-glow', () => {
     expect(unlitOctaves.length).toBeGreaterThan(0);
     expectColors(
       unlitOctaves.map(({ subGlow }) => subGlow?.style.fill),
-      APPEARANCE.theme.trackPalette[0]!,
+      base.tracks[0]!.color,
     );
   });
 
@@ -187,8 +186,7 @@ describe('C06 sub-glow', () => {
       id: 'track-2' as TrackId,
       name: 'Track 2',
       midiChannel: 1,
-      colorIndex: 1,
-      color: null,
+      color: { l: 0.72, c: 0.16, h: 195, alpha: 1 },
       passthrough: [],
     };
     const project: Project = {
@@ -299,16 +297,14 @@ describe('C06 sub-glow', () => {
       id: 'hidden-track' as TrackId,
       name: 'Hidden',
       midiChannel: 1,
-      colorIndex: 1,
-      color: null,
+      color: { l: 0.72, c: 0.16, h: 195, alpha: 1 },
       passthrough: [],
     };
     const drums: Track = {
       id: 'drums' as TrackId,
       name: 'Drums',
       midiChannel: 9,
-      colorIndex: 2,
-      color: null,
+      color: { l: 0.73, c: 0.17, h: 265, alpha: 1 },
       passthrough: [],
     };
     const project: Project = {

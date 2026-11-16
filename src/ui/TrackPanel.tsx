@@ -354,7 +354,7 @@ export function TrackPanel({
                 disabled={row.percussion}
                 style={
                   {
-                    '--note-color': oklchCss(row.resolvedColor),
+                    '--note-color': oklchCss(row.color),
                   } as CSSProperties
                 }
                 {...pointerHandlers(row, 'track-row')}

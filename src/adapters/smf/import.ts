@@ -4,6 +4,7 @@ import { classifyUnsupportedEvent } from './passthrough';
 import {
   err,
   makeMidiNote,
+  nextTrackColor,
   MIDI_CHANNEL_MAX,
   MIDI_NOTE_MAX,
   ok,
@@ -15,6 +16,7 @@ import {
 import type {
   Diagnostic,
   LatticePitch,
+  OklchColor,
   PassthroughEvent,
   Result,
   ScaleDefinition,
@@ -73,8 +75,7 @@ type ImportedTrack = {
   id: string;
   name: string;
   midiChannel: number;
-  colorIndex: number;
-  color: null;
+  color: OklchColor;
   passthrough: PassthroughEvent[];
 };
 type SortedNoteGroups = readonly (readonly [string, NoteGroup])[];
@@ -748,29 +749,28 @@ function buildImportedTracks(
       leftGroup.firstNoteOrder - rightGroup.firstNoteOrder
     );
   });
-  const outputTracks = sortedGroups.map(([key, group], colorIndex) => {
+  const outputTracks: ImportedTrack[] = [];
+  for (const [key, group] of sortedGroups) {
     const source = tracks[group.trackIndex];
     const channels = channelSets.get(group.trackIndex);
     const name =
       source === undefined
         ? `Track ${group.trackIndex + 1}`
         : `${source.name}${(channels?.size ?? 0) > 1 ? ` Ch ${group.channel + 1}` : ''}`;
-    return {
+    outputTracks.push({
       id: `${options.idPrefix}-track-${key.replace(':', '-')}`,
       name,
       midiChannel: group.channel,
-      colorIndex,
-      color: null,
+      color: nextTrackColor(outputTracks, options.trackPalette),
       passthrough: [],
-    };
-  });
+    });
+  }
   if (outputTracks.length === 0) {
     outputTracks.push({
       id: `${options.idPrefix}-track-0-0`,
       name: 'Track 1',
       midiChannel: 0,
-      colorIndex: 0,
-      color: null,
+      color: nextTrackColor(outputTracks, options.trackPalette),
       passthrough: [],
     });
   }

@@ -586,8 +586,7 @@ describe('C04 edit and editor', () => {
       id: 'replacement' as TrackId,
       name: 'Replacement',
       midiChannel: 1,
-      colorIndex: 1,
-      color: null,
+      color: { l: 0.72, c: 0.16, h: 195, alpha: 1 },
       passthrough: [],
     };
     const invalidTracks: readonly (readonly Track[])[] = [
@@ -596,7 +595,7 @@ describe('C04 edit and editor', () => {
       [replacement],
       [original],
       [{ ...original, midiChannel: 16 }],
-      [{ ...original, colorIndex: -1 }],
+      [{ ...original, color: null } as unknown as Track],
     ];
     const deletedIds = [[], [], [], [original.id], [], []] as const;
 
@@ -636,8 +635,7 @@ describe('C04 edit and editor', () => {
       id: 'track-2' as TrackId,
       name: 'Track 2',
       midiChannel: 1,
-      colorIndex: 1,
-      color: null,
+      color: { l: 0.72, c: 0.16, h: 195, alpha: 1 },
       passthrough: [],
     };
     const project = deepFreeze(
@@ -668,8 +666,7 @@ describe('C04 edit and editor', () => {
           id: 'replacement' as TrackId,
           name: 'Replacement',
           midiChannel: 1,
-          colorIndex: 1,
-          color: null,
+          color: { l: 0.72, c: 0.16, h: 195, alpha: 1 },
           passthrough: [],
         },
       ],
@@ -696,8 +693,7 @@ describe('C04 edit and editor', () => {
       id: 'track-2' as TrackId,
       name: 'Second',
       midiChannel: 1,
-      colorIndex: 1,
-      color: null,
+      color: { l: 0.72, c: 0.16, h: 195, alpha: 1 },
       passthrough: [
         {
           tick: brandedTick(120),

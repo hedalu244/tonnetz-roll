@@ -10,7 +10,7 @@ import { createWebAudioPort } from '../adapters/web-audio';
 import { createWebMidiInputPort } from '../adapters/web-midi';
 import { createBrowserSettingsPort } from '../adapters/browser-settings';
 import { createBrowserAutosavePort } from '../adapters/browser-autosave';
-import { resolveConfig } from '../application/config';
+import { resolveAppearance, resolveConfig } from '../application/config';
 import type { AutosaveRecord } from '../ports';
 import { startupConfigNotices } from './startup-notices';
 import {
@@ -69,7 +69,9 @@ async function startApplication(): Promise<void> {
   const themePresets = createThemePresets();
   initialNotices.push(...startupConfigNotices(resolution.diagnostics));
 
-  const project = createDefaultProject();
+  const project = createDefaultProject(
+    resolveAppearance(config.appearance, themePresets).theme.trackPalette,
+  );
   const timelineDefaults = createDefaultTimelineDefaults();
   const session = Object.freeze({
     ...createDefaultSession(project),

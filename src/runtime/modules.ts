@@ -142,7 +142,11 @@ export function createEditorRuntimeModules(
     onPlaybackStopped: follow.onPlaybackStopped,
   });
   const timeMap = createTimeMap(context, { mouse: () => settings.mouse });
-  const tracks = createTracks(context, playback);
+  const tracks = createTracks(
+    context,
+    playback,
+    () => settings.appearance.theme.trackPalette,
+  );
 
   function stopForReplacement(): void {
     intentRouter.stopForReplacement();
@@ -158,6 +162,7 @@ export function createEditorRuntimeModules(
     stopForReplacement,
     centeredScrollY: viewport.centeredScrollY,
     autosave,
+    trackPalette: () => settings.appearance.theme.trackPalette,
   });
   const noteCommands = createNoteCommands(context, {
     head: headActions,

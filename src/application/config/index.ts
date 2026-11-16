@@ -124,7 +124,6 @@ export {
   resolveSurfaceStyle,
   resolveGlowStyle,
   resolveNoteStyle,
-  resolveTrackColor,
   resolveRowStyle,
 } from './style';
 export { sameConfigValue } from './same-config-value';

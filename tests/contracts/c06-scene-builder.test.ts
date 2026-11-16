@@ -158,7 +158,7 @@ describe('C06 scene builder', () => {
     ...firstTrack,
     id: 'track-2' as TrackId,
     name: 'Track 2',
-    colorIndex: 1,
+    color: { l: 0.72, c: 0.16, h: 195, alpha: 1 },
     midiChannel: 1,
   };
   const project = deepFreeze({

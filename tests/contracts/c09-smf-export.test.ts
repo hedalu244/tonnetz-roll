@@ -20,6 +20,11 @@ const projection = {
   basisId: createProject().space.basis.id,
   horizontalForm: [4, -3] as const,
 };
+const trackPalette = deepFreeze([
+  { l: 0.72, c: 0.17, h: 145, alpha: 1 },
+  { l: 0.72, c: 0.16, h: 195, alpha: 1 },
+  { l: 0.73, c: 0.17, h: 265, alpha: 1 },
+] as const);
 
 function exportOptions(
   overrides: Partial<MidiExportOptions> = {},
@@ -34,6 +39,7 @@ function importOptions(project: Project): MidiImportOptions {
     midiReference,
     idPrefix: 'export-round-trip',
     title: 'Round trip',
+    trackPalette,
   });
 }
 
@@ -378,8 +384,7 @@ describe('C09 SMF export', () => {
               id: 'track-2' as Note['trackId'],
               name: 'Bass',
               midiChannel: 1,
-              colorIndex: 1,
-              color: null,
+              color: { l: 0.72, c: 0.16, h: 195, alpha: 1 },
               passthrough: [],
             },
           ],
@@ -651,16 +656,14 @@ describe('C09 SMF export', () => {
             id: 'empty-track' as Note['trackId'],
             name: 'Empty',
             midiChannel: 1,
-            colorIndex: 1,
-            color: null,
+            color: { l: 0.72, c: 0.16, h: 195, alpha: 1 },
             passthrough: [],
           },
           {
             id: 'drums' as Note['trackId'],
             name: 'Drums',
             midiChannel: 9,
-            colorIndex: 2,
-            color: null,
+            color: { l: 0.73, c: 0.17, h: 265, alpha: 1 },
             passthrough: [],
           },
         ],
@@ -701,8 +704,7 @@ describe('C09 SMF export', () => {
             id: 'track-2' as Note['trackId'],
             name: 'Other',
             midiChannel: 0,
-            colorIndex: 1,
-            color: null,
+            color: { l: 0.72, c: 0.16, h: 195, alpha: 1 },
             passthrough: [],
           },
         ],

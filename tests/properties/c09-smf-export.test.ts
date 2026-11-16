@@ -16,6 +16,7 @@ const projection = {
   basisId: base.space.basis.id,
   horizontalForm: [4, -3] as const,
 };
+const trackPalette = deepFreeze([base.tracks[0]!.color] as const);
 
 test('round trips pitch, time, duration, and velocity for non-overlapping notes', () => {
   fc.assert(
@@ -61,6 +62,7 @@ test('round trips pitch, time, duration, and velocity for non-overlapping notes'
           midiReference,
           idPrefix: 'property-import',
           title: 'Property import',
+          trackPalette,
         });
         expect(imported.ok).toBe(true);
         if (!imported.ok) return;

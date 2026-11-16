@@ -89,8 +89,7 @@ export type Track = Readonly<{
   id: TrackId;
   name: string;
   midiChannel: number;
-  colorIndex: number;
-  color: OklchColor | null;
+  color: OklchColor;
   passthrough: readonly PassthroughEvent[];
 }>;
 export type TrackView = Readonly<{

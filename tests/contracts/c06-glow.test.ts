@@ -151,8 +151,7 @@ describe('C06 scene glow', () => {
       id: 'track-2' as TrackId,
       name: 'Track 2',
       midiChannel: 1,
-      colorIndex: 1,
-      color: null,
+      color: { l: 0.72, c: 0.16, h: 195, alpha: 1 },
       passthrough: [],
     };
     const project: Project = {
@@ -177,7 +176,7 @@ describe('C06 scene glow', () => {
     )?.colorSegments[0]?.style.fill;
 
     expect(glow?.level).toBe('selected');
-    expect(glow?.style.fill).toEqual(APPEARANCE.theme.trackPalette[0]);
+    expect(glow?.style.fill).toEqual(base.tracks[0]!.color);
     expect(glow?.style.fill).not.toEqual(selectedNoteFill);
   });
 
@@ -187,8 +186,7 @@ describe('C06 scene glow', () => {
       id: 'track-2' as TrackId,
       name: 'Track 2',
       midiChannel: 1,
-      colorIndex: 1,
-      color: null,
+      color: { l: 0.72, c: 0.16, h: 195, alpha: 1 },
       passthrough: [],
     };
     const project: Project = {
@@ -209,8 +207,8 @@ describe('C06 scene glow', () => {
         colorSegments[0]?.style.fill,
       ]),
     ).toEqual([
-      ['later', APPEARANCE.theme.trackPalette[1]],
-      ['first', APPEARANCE.theme.trackPalette[0]],
+      ['later', secondTrack.color],
+      ['first', base.tracks[0]!.color],
     ]);
     expect(glow?.style.fill).toEqual(
       scene.roll.notes.find(({ id }) => id === 'first')?.colorSegments[0]?.style
@@ -224,8 +222,7 @@ describe('C06 scene glow', () => {
       id: 'track-2' as TrackId,
       name: 'Track 2',
       midiChannel: 1,
-      colorIndex: 1,
-      color: null,
+      color: { l: 0.72, c: 0.16, h: 195, alpha: 1 },
       passthrough: [],
     };
     const project = {
@@ -249,18 +246,16 @@ describe('C06 scene glow', () => {
     expect(nodes.length).toBeGreaterThan(0);
     expect(nodes.every(({ glow }) => glow === null)).toBe(true);
     expect(nodes.map(({ previewGlow }) => previewGlow?.style.fill)).toEqual(
-      nodes.map(() => APPEARANCE.theme.trackPalette[1]),
+      nodes.map(() => secondTrack.color),
     );
     expect(
       nodes.map(({ previewSubGlow }) => previewSubGlow?.style.fill),
-    ).toEqual(nodes.map(() => APPEARANCE.theme.trackPalette[1]));
+    ).toEqual(nodes.map(() => secondTrack.color));
     expect(band).toBeDefined();
     expect(band?.glow).toBeNull();
-    expect(band?.previewGlow?.style.fill).toEqual(
-      APPEARANCE.theme.trackPalette[1],
-    );
+    expect(band?.previewGlow?.style.fill).toEqual(secondTrack.color);
     expect(scene.roll.previews[0]?.colorSegments[0]?.style.fill).toEqual(
-      APPEARANCE.theme.trackPalette[1],
+      secondTrack.color,
     );
   });
 
@@ -270,8 +265,7 @@ describe('C06 scene glow', () => {
       id: 'track-2' as TrackId,
       name: 'Track 2',
       midiChannel: 1,
-      colorIndex: 1,
-      color: null,
+      color: { l: 0.72, c: 0.16, h: 195, alpha: 1 },
       passthrough: [],
     };
     const project = {
@@ -294,16 +288,14 @@ describe('C06 scene glow', () => {
 
     expect(nodes.every(({ glow }) => glow?.level === 'active')).toBe(true);
     expect(nodes.map(({ glow }) => glow?.style.fill)).toEqual(
-      nodes.map(() => APPEARANCE.theme.trackPalette[0]),
+      nodes.map(() => base.tracks[0]!.color),
     );
     expect(nodes.map(({ previewGlow }) => previewGlow?.style.fill)).toEqual(
-      nodes.map(() => APPEARANCE.theme.trackPalette[1]),
+      nodes.map(() => secondTrack.color),
     );
     expect(band?.glow?.level).toBe('active');
-    expect(band?.glow?.style.fill).toEqual(APPEARANCE.theme.trackPalette[0]);
-    expect(band?.previewGlow?.style.fill).toEqual(
-      APPEARANCE.theme.trackPalette[1],
-    );
+    expect(band?.glow?.style.fill).toEqual(base.tracks[0]!.color);
+    expect(band?.previewGlow?.style.fill).toEqual(secondTrack.color);
   });
 
   test('uses the first preview column when several notes share a pitch', () => {
@@ -312,8 +304,7 @@ describe('C06 scene glow', () => {
       id: 'track-2' as TrackId,
       name: 'Track 2',
       midiChannel: 1,
-      colorIndex: 1,
-      color: null,
+      color: { l: 0.72, c: 0.16, h: 195, alpha: 1 },
       passthrough: [],
     };
     const project = {
@@ -335,22 +326,14 @@ describe('C06 scene glow', () => {
       scene.roll.previews.map(
         ({ colorSegments }) => colorSegments[0]?.style.fill,
       ),
-    ).toEqual([
-      APPEARANCE.theme.trackPalette[1],
-      APPEARANCE.theme.trackPalette[0],
-    ]);
+    ).toEqual([secondTrack.color, base.tracks[0]!.color]);
     const c4Nodes = scene.tonnetz.nodes.filter(({ midi }) => midi === 60);
     expect(
       c4Nodes.map(({ previewGlow, previewSubGlow }) => [
         previewGlow?.style.fill,
         previewSubGlow?.style.fill,
       ]),
-    ).toEqual(
-      c4Nodes.map(() => [
-        APPEARANCE.theme.trackPalette[1],
-        APPEARANCE.theme.trackPalette[1],
-      ]),
-    );
+    ).toEqual(c4Nodes.map(() => [secondTrack.color, secondTrack.color]));
   });
 
   test('shows a preview with null duration when its pitch is known', () => {
@@ -365,11 +348,11 @@ describe('C06 scene glow', () => {
 
     expect(nodes.length).toBeGreaterThan(0);
     expect(nodes.map(({ previewGlow }) => previewGlow?.style.fill)).toEqual(
-      nodes.map(() => APPEARANCE.theme.trackPalette[0]),
+      nodes.map(() => project.tracks[0]!.color),
     );
     expect(
       scene.pitchBands.find(({ midi }) => midi === 60)?.previewGlow?.style.fill,
-    ).toEqual(APPEARANCE.theme.trackPalette[0]);
+    ).toEqual(project.tracks[0]!.color);
   });
 
   test('applies the same absolute-pitch glow to every equivalent node only', () => {
@@ -422,16 +405,14 @@ describe('C06 scene glow', () => {
       id: 'track-2' as TrackId,
       name: 'Track 2',
       midiChannel: 1,
-      colorIndex: 1,
-      color: null,
+      color: { l: 0.72, c: 0.16, h: 195, alpha: 1 },
       passthrough: [],
     };
     const drums: Track = {
       id: 'drums' as TrackId,
       name: 'Drums',
       midiChannel: 9,
-      colorIndex: 2,
-      color: null,
+      color: { l: 0.73, c: 0.17, h: 265, alpha: 1 },
       passthrough: [],
     };
     const project: Project = {

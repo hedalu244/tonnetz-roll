@@ -215,11 +215,7 @@ export function createSnapshotBuilder(dependencies: SnapshotDependencies) {
       layoutPreferences: dependencies.settings.layoutPreferences,
       contextMenu: state.contextMenu,
       timelineEditor,
-      trackRows: trackRows(
-        state.editor.project,
-        state.editor.session,
-        dependencies.settings.appearance.theme,
-      ),
+      trackRows: trackRows(state.editor.project, state.editor.session),
       gestureActive: context.isGestureActive(),
       trackDrag: dependencies.trackPointer.trackDrag(),
       renamingTrackId: dependencies.trackPointer.renamingTrackId(),

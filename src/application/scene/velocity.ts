@@ -79,7 +79,7 @@ export function buildVelocityStems(
         style: styles.note({
           pitchClass: midiPitchClass,
           inScale,
-          trackColor: noteColor(project, note.trackId, appearance),
+          trackColor: noteColor(project, note.trackId),
           velocity,
           selected: false,
           preview: false,

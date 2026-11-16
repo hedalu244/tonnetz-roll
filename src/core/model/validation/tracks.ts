@@ -1,6 +1,7 @@
 import { MIDI_CHANNEL_MAX } from '../values';
 import { makeOklchColor } from '../color';
 import type {
+  OklchColor,
   PassthroughEvent,
   Tick,
   Track,
@@ -76,33 +77,18 @@ export function readTracks(
         'midiChannel は 0..15 の整数である必要があります。',
       );
     }
-    const colorIndex = record.colorIndex;
-    if (
-      typeof colorIndex !== 'number' ||
-      !Number.isSafeInteger(colorIndex) ||
-      colorIndex < 0
-    ) {
+    const rawColor = record.color;
+    const parsedColor = makeOklchColor(rawColor);
+    const color: OklchColor = parsedColor.ok
+      ? parsedColor.value
+      : { l: 0, c: 0, h: 0, alpha: 1 };
+    if (!parsedColor.ok) {
       addIssue(
         issues,
-        `${path}.colorIndex`,
-        'invalid-track',
-        'colorIndex は 0 以上の安全な整数である必要があります。',
+        `${path}.color`,
+        'invalid-track-color',
+        parsedColor.error.message,
       );
-    }
-    const rawColor = record.color;
-    let color = null;
-    if (rawColor !== null) {
-      const parsedColor = makeOklchColor(rawColor);
-      if (!parsedColor.ok) {
-        addIssue(
-          issues,
-          `${path}.color`,
-          'invalid-track-color',
-          parsedColor.error.message,
-        );
-      } else {
-        color = parsedColor.value;
-      }
     }
 
     const passthrough = readPassthroughEvents(
@@ -117,10 +103,6 @@ export function readTracks(
       midiChannel:
         typeof midiChannel === 'number' && Number.isInteger(midiChannel)
           ? midiChannel
-          : 0,
-      colorIndex:
-        typeof colorIndex === 'number' && Number.isSafeInteger(colorIndex)
-          ? colorIndex
           : 0,
       color,
       passthrough,

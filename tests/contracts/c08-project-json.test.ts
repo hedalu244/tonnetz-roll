@@ -39,7 +39,6 @@ describe('C08 project JSON', () => {
             id: 'track-2' as TrackId,
             name: 'Second',
             midiChannel: 2,
-            colorIndex: 1,
             color: { l: 0.72, c: 0.18, h: 315, alpha: 0.9 },
             passthrough: [],
           },
@@ -160,8 +159,7 @@ describe('C08 project JSON', () => {
           id: 'track-2' as TrackId,
           name: 'Second',
           midiChannel: 1,
-          colorIndex: 1,
-          color: null,
+          color: { l: 0.72, c: 0.16, h: 195, alpha: 1 },
           passthrough: [],
         },
       ],
@@ -202,6 +200,23 @@ describe('C08 project JSON', () => {
       DEFAULT_TRACK_VIEW,
     );
     expect(result.value.diagnostics).toEqual([]);
+  });
+
+  test('rejects a master project with a null track color', () => {
+    const project = createProject();
+    const invalid = {
+      ...project,
+      tracks: project.tracks.map((track) => ({ ...track, color: null })),
+    };
+
+    expect(
+      decodeProject(
+        JSON.stringify({ formatVersion: 0, project: invalid, trackViews: {} }),
+      ),
+    ).toMatchObject({
+      ok: false,
+      error: { code: 'InvalidProject' },
+    });
   });
 
   test('keeps current passthrough key signatures without moving them to scaleMap', () => {

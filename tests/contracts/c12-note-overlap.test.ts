@@ -86,8 +86,7 @@ function track(id: TrackId): Track {
     id,
     name: String(id),
     midiChannel: 1,
-    colorIndex: 1,
-    color: null,
+    color: { l: 0.72, c: 0.16, h: 195, alpha: 1 },
     passthrough: [],
   };
 }

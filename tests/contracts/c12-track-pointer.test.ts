@@ -73,16 +73,14 @@ function projectWithTracks(includePercussion = false): Project {
         id: 'track-2' as TrackId,
         name: 'Track 2',
         midiChannel: 1,
-        colorIndex: 1,
-        color: null,
+        color: { l: 0.72, c: 0.16, h: 195, alpha: 1 },
         passthrough: [],
       },
       {
         id: 'track-3' as TrackId,
         name: 'Track 3',
         midiChannel: 2,
-        colorIndex: 2,
-        color: null,
+        color: { l: 0.73, c: 0.17, h: 265, alpha: 1 },
         passthrough: [],
       },
       ...(includePercussion
@@ -91,8 +89,7 @@ function projectWithTracks(includePercussion = false): Project {
               id: 'track-drums' as TrackId,
               name: 'Drums',
               midiChannel: 9,
-              colorIndex: 3,
-              color: null,
+              color: { l: 0.76, c: 0.16, h: 315, alpha: 1 },
               passthrough: [],
             },
           ]

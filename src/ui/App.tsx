@@ -237,8 +237,7 @@ export function App({ controller, settings }: AppProps) {
         mouse={snapshot.mouse}
         appearance={snapshot.appearance}
         trackColor={
-          snapshot.trackRows.find(({ editTarget }) => editTarget)
-            ?.resolvedColor ?? null
+          snapshot.trackRows.find(({ editTarget }) => editTarget)?.color ?? null
         }
         defaultMouse={settings.defaultMouse}
         defaultClickLengths={settings.defaultClickLengths}

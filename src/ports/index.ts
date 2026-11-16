@@ -4,6 +4,7 @@ import type {
   MusicalSpace,
   MidiNote,
   NoteId,
+  OklchColor,
   Project,
   RepresentativeProjection,
   Result,
@@ -98,6 +99,7 @@ export type MidiImportOptions = Readonly<{
   midiReference: MidiPitchReference;
   idPrefix: string;
   title: string;
+  trackPalette: readonly [OklchColor, ...OklchColor[]];
 }>;
 
 export type MidiImport = Readonly<{

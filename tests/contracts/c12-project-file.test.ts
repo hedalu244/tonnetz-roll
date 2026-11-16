@@ -408,6 +408,20 @@ describe('C12 project file runtime', () => {
     editor.dispose();
   });
 
+  test('creates a new project with the active theme track palette', () => {
+    const editor = createRuntime();
+    dispatchEditorIntent(editor, {
+      type: 'update-appearance',
+      patch: { themePreset: 'light' },
+    });
+    dispatchEditorIntent(editor, { type: 'new-project' });
+
+    expect(editor.getSnapshot().editor.project.tracks[0]?.color).toEqual(
+      DEFAULT_THEME_PRESETS.light.trackPalette[0],
+    );
+    editor.dispose();
+  });
+
   test('opens projects with track views and rejects failed, cancelled, stale, and unsupported loads', async () => {
     const files = new DeferredFilePort();
     const editor = createRuntime(files);

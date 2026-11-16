@@ -63,3 +63,12 @@ export function makeOklchColor(input: unknown): Result<OklchColor, ColorError> {
     }),
   );
 }
+
+export function sameOklchColor(left: OklchColor, right: OklchColor): boolean {
+  return (
+    left.l === right.l &&
+    left.c === right.c &&
+    left.h === right.h &&
+    left.alpha === right.alpha
+  );
+}

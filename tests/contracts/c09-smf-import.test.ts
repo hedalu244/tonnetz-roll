@@ -28,6 +28,11 @@ const midiReference: MidiPitchReference = {
   hz: 261.625565,
   toleranceSemitones: 1e-9,
 };
+const trackPalette = deepFreeze([
+  { l: 0.72, c: 0.17, h: 145, alpha: 1 },
+  { l: 0.72, c: 0.16, h: 195, alpha: 1 },
+  { l: 0.73, c: 0.17, h: 265, alpha: 1 },
+] as const);
 
 function options(
   overrides: Partial<MidiImportOptions> = {},
@@ -38,6 +43,7 @@ function options(
     midiReference,
     idPrefix: 'import-test',
     title: 'Imported song',
+    trackPalette,
     ...overrides,
   });
 }
@@ -78,8 +84,7 @@ describe('C09 SMF import', () => {
         id: 'import-test-track-0-0',
         name: 'Piano',
         midiChannel: 0,
-        colorIndex: 0,
-        color: null,
+        color: trackPalette[0],
         passthrough: [],
       },
     ]);
@@ -118,10 +123,10 @@ describe('C09 SMF import', () => {
 
       expect(result.project.ppq).toBe(ppq);
       expect(
-        result.project.tracks.map(({ name, colorIndex }) => [name, colorIndex]),
+        result.project.tracks.map(({ name, color }) => [name, color]),
       ).toEqual([
-        ['Lead', 0],
-        ['Bass', 1],
+        ['Lead', trackPalette[0]],
+        ['Bass', trackPalette[1]],
       ]);
       expect(result.project.notes.map((note) => note.duration)).toEqual([
         ppq,
@@ -178,20 +183,41 @@ describe('C09 SMF import', () => {
     );
 
     expect(
-      result.project.tracks.map(({ name, midiChannel, colorIndex }) => [
+      result.project.tracks.map(({ name, midiChannel, color }) => [
         name,
         midiChannel,
-        colorIndex,
+        color,
       ]),
     ).toEqual([
-      ['Combo Ch 3', 2, 0],
-      ['Later', 0, 1],
-      ['Combo Ch 2', 1, 2],
+      ['Combo Ch 3', 2, trackPalette[0]],
+      ['Later', 0, trackPalette[1]],
+      ['Combo Ch 2', 1, trackPalette[2]],
     ]);
     expect(result.project.notes.map((note) => note.trackId)).toEqual([
       'import-test-track-0-2',
       'import-test-track-1-0',
       'import-test-track-0-1',
+    ]);
+  });
+
+  test('cycles imported track colors through the least-used palette', () => {
+    const result = mustImport(
+      importTracks(
+        Array.from({ length: 4 }, (_, index) =>
+          smfTrack(
+            smfEvent.trackName(0, `Track ${index + 1}`),
+            smfEvent.noteOn(0, index, 60 + index, 90),
+            smfEvent.noteOff(24, index, 60 + index),
+          ),
+        ),
+      ),
+    );
+
+    expect(result.project.tracks.map(({ color }) => color)).toEqual([
+      trackPalette[0],
+      trackPalette[1],
+      trackPalette[2],
+      trackPalette[0],
     ]);
   });
 
@@ -926,8 +952,7 @@ describe('C09 SMF import', () => {
         id: 'import-test-track-0-0',
         name: 'Track 1',
         midiChannel: 0,
-        colorIndex: 0,
-        color: null,
+        color: trackPalette[0],
         passthrough: [],
       },
     ]);
@@ -945,8 +970,7 @@ describe('C09 SMF import', () => {
         id: 'import-test-track-0-0',
         name: 'Track 1',
         midiChannel: 0,
-        colorIndex: 0,
-        color: null,
+        color: trackPalette[0],
         passthrough: [],
       },
     ]);

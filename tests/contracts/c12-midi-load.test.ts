@@ -410,12 +410,18 @@ describe('C12 MIDI load runtime', () => {
   test('uses the projection captured when opening began', async () => {
     const files = new DeferredFilePort();
     let usedProjection: unknown;
+    let usedTrackPalette: unknown;
     const editor = createRuntime({
       filePort: files,
       decodeMidi: (bytes, options) => {
         usedProjection = options.projection;
+        usedTrackPalette = options.trackPalette;
         return importMidi(bytes, options);
       },
+    });
+    dispatch(editor, {
+      type: 'update-appearance',
+      patch: { themePreset: 'light' },
     });
     const beforeProjection = representativeProjection(
       editor.getSnapshot().scene.geometry.tonnetz!,
@@ -429,6 +435,7 @@ describe('C12 MIDI load runtime', () => {
     await flush();
 
     expect(usedProjection).toBe(beforeProjection);
+    expect(usedTrackPalette).toEqual(DEFAULT_THEME_PRESETS.light.trackPalette);
     editor.dispose();
   });
 

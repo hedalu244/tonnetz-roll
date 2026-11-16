@@ -1,11 +1,5 @@
-import {
-  err,
-  makeOklchColor,
-  ok,
-  VELOCITY_MAX,
-  VELOCITY_MIN,
-} from '../../core/model';
-import type { Result, Track } from '../../core/model';
+import { err, ok, VELOCITY_MAX, VELOCITY_MIN } from '../../core/model';
+import type { Result } from '../../core/model';
 import { cloneColor, parseOklchValue } from './color-values';
 import { mixOklabPremultiplied } from './color-mix';
 import { fromOklab, toOklab } from './oklab';
@@ -488,22 +482,4 @@ export function resolveGlowStyle(
         appearance.glow.backgroundOpacity[input.level],
     }),
   );
-}
-export function resolveTrackColor(
-  track: Pick<Track, 'colorIndex' | 'color'>,
-  theme: ResolvedAppearance['theme'],
-): Result<OklchValue, StyleError> {
-  if (
-    !Number.isSafeInteger(track.colorIndex) ||
-    track.colorIndex < 0 ||
-    !Array.isArray(theme.trackPalette)
-  )
-    return err(failure('InvalidStyleInput', 'トラックの配色設定が不正です。'));
-  const color =
-    track.color ??
-    theme.trackPalette[track.colorIndex % theme.trackPalette.length];
-  const parsed = color ? makeOklchColor(color) : null;
-  return parsed?.ok
-    ? ok(cloneColor(parsed.value))
-    : err(failure('InvalidColor', 'トラックの色が不正です。'));
 }

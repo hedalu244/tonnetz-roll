@@ -420,7 +420,7 @@ describe('C06 Scene scale-aware drawing DTOs', () => {
     const segments = result.roll.notes[0]!.colorSegments;
     expect(segments[0]).toMatchObject({ from: 1920, to: 2880 });
     expect(segments[0]!.style.fill.l).toBeCloseTo(
-      DIMMED_APPEARANCE.theme.trackPalette[0]!.l *
+      project.tracks[0]!.color.l *
         DIMMED_APPEARANCE.notes.outsideScale.modulation.lightnessScale,
     );
     expect(segments.every(({ rect }) => rect.width > 0)).toBe(true);
@@ -449,7 +449,7 @@ describe('C06 Scene scale-aware drawing DTOs', () => {
     const band = result.pitchBands.find((item) => item.midi === 65);
     expect(node.glow?.style.fill).toEqual(band?.glow?.style.fill);
     expect(node.previewGlow?.style.fill.l).toBeLessThan(
-      DIMMED_APPEARANCE.theme.trackPalette[0]!.l,
+      project.tracks[0]!.color.l,
     );
     expect(node.subGlow?.style).toEqual(node.glow?.style);
     expect(band?.glow?.style).toEqual(node.glow?.style);

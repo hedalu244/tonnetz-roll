@@ -532,22 +532,24 @@ test('edits track color through the shared picker with one undo step', async ({
     });
   });
   await page.goto('/');
-  await page.getByRole('button', { name: 'トラックを追加' }).click();
   const row = page.locator('.track-row').filter({
-    has: page.getByRole('button', { name: 'Track 2 の色を選ぶ' }),
+    has: page.getByRole('button', { name: 'Track 1 の色を選ぶ' }),
   });
-  const swatch = row.getByRole('button', { name: 'Track 2 の色を選ぶ' });
-  const automatic = row.getByRole('button', {
-    name: 'Track 2 の色を既定に戻す',
-  });
+  const swatch = row.getByRole('button', { name: 'Track 1 の色を選ぶ' });
+  await expect(swatch).toBeVisible();
+  await expect(
+    page.getByRole('button', { name: /の色を既定に戻す$/ }),
+  ).toHaveCount(0);
+  const undo = page.getByRole('button', { name: '元に戻す', exact: true });
+  await expect(undo).toBeDisabled();
   const before = await row.evaluate((element) =>
     getComputedStyle(element).getPropertyValue('--note-color'),
   );
 
   await swatch.click();
-  const picker = page.getByRole('dialog', { name: 'Track 2 の色選択' });
+  const picker = page.getByRole('dialog', { name: 'Track 1 の色選択' });
   const chroma = picker.getByRole('spinbutton', {
-    name: 'Track 2 の C 数値',
+    name: 'Track 1 の C 数値',
   });
   await expect(picker).toBeVisible();
   await page.screenshot({
@@ -560,9 +562,9 @@ test('edits track color through the shared picker with one undo step', async ({
     fullPage: true,
   });
   await chroma.press('Enter');
-  await expect(automatic).toBeDisabled();
+  await expect(undo).toBeDisabled();
   const hue = picker.getByRole('slider', {
-    name: 'Track 2 の H スライダー',
+    name: 'Track 1 の H スライダー',
   });
   const hueValue = Number(await hue.inputValue());
   await hue.evaluate((element, value) => {
@@ -574,9 +576,9 @@ test('edits track color through the shared picker with one undo step', async ({
     setter.call(element, String(value));
     element.dispatchEvent(new Event('input', { bubbles: true }));
   }, hueValue + 1);
-  await expect(automatic).toBeDisabled();
+  await expect(undo).toBeDisabled();
   await page.getByText('ファイル', { exact: true }).click();
-  await expect(automatic).toBeEnabled();
+  await expect(undo).toBeEnabled();
   await expect
     .poll(() =>
       row.evaluate((element) =>
@@ -592,37 +594,36 @@ test('edits track color through the shared picker with one undo step', async ({
   expect(serialized).not.toBeNull();
   const savedProject = JSON.parse(serialized ?? 'null') as {
     project: {
-      tracks: readonly { name: string; color: { c: number } | null }[];
+      tracks: readonly { name: string; color: { c: number } }[];
     };
   };
   expect(
-    savedProject.project.tracks.find(({ name }) => name === 'Track 2')?.color
-      ?.c,
+    savedProject.project.tracks.find(({ name }) => name === 'Track 1')?.color.c,
   ).toBe(0.55);
 
-  await page.getByRole('button', { name: '元に戻す', exact: true }).click();
-  await expect(automatic).toBeDisabled();
+  await undo.click();
+  await expect(undo).toBeDisabled();
   expect(
     await row.evaluate((element) =>
       getComputedStyle(element).getPropertyValue('--note-color'),
     ),
   ).toBe(before);
   await page.getByRole('button', { name: 'やり直す', exact: true }).click();
-  await expect(automatic).toBeEnabled();
+  await expect(undo).toBeEnabled();
   const redoneColor = await row.evaluate((element) =>
     getComputedStyle(element).getPropertyValue('--note-color'),
   );
   expect(redoneColor).not.toBe(before);
   await swatch.click();
   const updatedChroma = page.getByRole('spinbutton', {
-    name: 'Track 2 の C 数値',
+    name: 'Track 1 の C 数値',
   });
   await updatedChroma.fill('0.56');
   await updatedChroma.press('Enter');
   await page
     .locator('.track-panel-header')
     .click({ position: { x: 40, y: 12 } });
-  await expect(automatic).toBeEnabled();
+  await expect(undo).toBeEnabled();
   const autosavedColor = await row.evaluate((element) =>
     getComputedStyle(element).getPropertyValue('--note-color'),
   );
@@ -654,14 +655,14 @@ test('edits track color through the shared picker with one undo step', async ({
               project: {
                 tracks: readonly {
                   name: string;
-                  color: { c: number } | null;
+                  color: { c: number };
                 }[];
               };
             };
             database.close();
             resolve(
               saved.project.tracks.some(
-                ({ name, color }) => name === 'Track 2' && color?.c === 0.56,
+                ({ name, color }) => name === 'Track 1' && color.c === 0.56,
               ),
             );
           };
@@ -685,27 +686,24 @@ test('edits track color through the shared picker with one undo step', async ({
       ),
     )
     .toBe(redoneColor);
-  await page.getByRole('button', { name: 'Track 2 の色を既定に戻す' }).click();
-  await expect(
-    page.getByRole('button', { name: 'Track 2 の色を既定に戻す' }),
-  ).toBeDisabled();
 });
 
 test('commits one track color edit when the picker closes', async ({
   page,
 }) => {
   await page.goto('/');
-  await page.getByRole('button', { name: 'トラックを追加' }).click();
   const row = page.locator('.track-row').filter({
-    has: page.getByRole('button', { name: 'Track 2 の色を選ぶ' }),
+    has: page.getByRole('button', { name: 'Track 1 の色を選ぶ' }),
   });
-  const swatch = row.getByRole('button', { name: 'Track 2 の色を選ぶ' });
+  const swatch = row.getByRole('button', { name: 'Track 1 の色を選ぶ' });
+  const undo = page.getByRole('button', { name: '元に戻す', exact: true });
+  await expect(undo).toBeDisabled();
   const before = await row.evaluate((element) =>
     getComputedStyle(element).getPropertyValue('--note-color'),
   );
   await swatch.click();
   const slider = page.getByRole('slider', {
-    name: 'Track 2 の L スライダー',
+    name: 'Track 1 の L スライダー',
   });
   const bounds = await slider.boundingBox();
   if (bounds === null) throw new Error('track lightness range is not visible');
@@ -725,7 +723,7 @@ test('commits one track color edit when the picker closes', async ({
   await page.keyboard.press('Escape');
   await page.mouse.up();
   await expect(
-    page.getByRole('dialog', { name: 'Track 2 の色選択' }),
+    page.getByRole('dialog', { name: 'Track 1 の色選択' }),
   ).toHaveCount(0);
   await expect(swatch).toBeFocused();
   await expect
@@ -735,13 +733,9 @@ test('commits one track color edit when the picker closes', async ({
       ),
     )
     .not.toBe(before);
-  await expect(
-    page.getByRole('button', { name: 'Track 2 の色を既定に戻す' }),
-  ).toBeEnabled();
-  await page.getByRole('button', { name: '元に戻す', exact: true }).click();
-  await expect(
-    page.getByRole('button', { name: 'Track 2 の色を既定に戻す' }),
-  ).toBeDisabled();
+  await expect(undo).toBeEnabled();
+  await undo.click();
+  await expect(undo).toBeDisabled();
   await expect
     .poll(() =>
       row.evaluate((element) =>
@@ -751,7 +745,7 @@ test('commits one track color edit when the picker closes', async ({
     .toBe(before);
   await swatch.click();
   const directSlider = page.getByRole('slider', {
-    name: 'Track 2 の H スライダー',
+    name: 'Track 1 の H スライダー',
   });
   const directValue = Number(await directSlider.inputValue()) + 1;
   await directSlider.evaluate((element, value) => {
@@ -763,35 +757,28 @@ test('commits one track color edit when the picker closes', async ({
     setter.call(element, String(value));
     element.dispatchEvent(new Event('input', { bubbles: true }));
   }, directValue);
-  const automaticButton = page.getByRole('button', {
-    name: 'Track 2 の色を既定に戻す',
-  });
-  await expect(automaticButton).toBeDisabled();
+  await expect(undo).toBeDisabled();
   await swatch.click();
-  await expect(automaticButton).toBeEnabled();
-  await page.getByRole('button', { name: '元に戻す', exact: true }).click();
-  await expect(automaticButton).toBeDisabled();
+  await expect(undo).toBeEnabled();
+  await undo.click();
+  await expect(undo).toBeDisabled();
 
   await swatch.click();
   const lightnessNumber = page.getByRole('spinbutton', {
-    name: 'Track 2 の L 数値',
+    name: 'Track 1 の L 数値',
   });
   await lightnessNumber.focus();
   await lightnessNumber.fill('0.63');
   await page
     .locator('.track-panel-header')
     .click({ position: { x: 40, y: 12 } });
-  await expect(
-    page.getByRole('button', { name: 'Track 2 の色を既定に戻す' }),
-  ).toBeEnabled();
-  await page.getByRole('button', { name: '元に戻す', exact: true }).click();
-  await expect(
-    page.getByRole('button', { name: 'Track 2 の色を既定に戻す' }),
-  ).toBeDisabled();
+  await expect(undo).toBeEnabled();
+  await undo.click();
+  await expect(undo).toBeDisabled();
 
   await swatch.click();
   const keyboardSlider = page.getByRole('slider', {
-    name: 'Track 2 の L スライダー',
+    name: 'Track 1 の L スライダー',
   });
   await keyboardSlider.focus();
   await page.keyboard.down('ArrowRight');
@@ -807,7 +794,7 @@ test('commits one track color edit when the picker closes', async ({
     .click({ position: { x: 40, y: 12 } });
   await page.keyboard.up('ArrowRight');
   await expect(
-    page.getByRole('dialog', { name: 'Track 2 の色選択' }),
+    page.getByRole('dialog', { name: 'Track 1 の色選択' }),
   ).toHaveCount(0);
   await expect
     .poll(() =>
@@ -816,13 +803,11 @@ test('commits one track color edit when the picker closes', async ({
       ),
     )
     .not.toBe(before);
-  await expect(
-    page.getByRole('button', { name: 'Track 2 の色を既定に戻す' }),
-  ).toBeEnabled();
-  await page.getByRole('button', { name: '元に戻す', exact: true }).click();
+  await expect(undo).toBeEnabled();
+  await undo.click();
   await swatch.click();
   const committedSlider = page.getByRole('slider', {
-    name: 'Track 2 の L スライダー',
+    name: 'Track 1 の L スライダー',
   });
   const committedBounds = await committedSlider.boundingBox();
   if (committedBounds === null)
@@ -841,71 +826,62 @@ test('commits one track color edit when the picker closes', async ({
   await page
     .locator('.track-panel-header')
     .click({ position: { x: 40, y: 12 } });
-  const automatic = page.getByRole('button', {
-    name: 'Track 2 の色を既定に戻す',
-  });
-  await expect(automatic).toBeEnabled();
-  await page.getByRole('button', { name: '元に戻す', exact: true }).click();
-  await expect(automatic).toBeDisabled();
+  await expect(undo).toBeEnabled();
+  await undo.click();
+  await expect(undo).toBeDisabled();
   await page.getByRole('button', { name: 'やり直す', exact: true }).click();
-  await expect(automatic).toBeEnabled();
-  await page.getByRole('button', { name: '元に戻す', exact: true }).click();
-  await expect(automatic).toBeDisabled();
-  await expect(
-    page.getByRole('button', { name: 'Track 2 の色を既定に戻す' }),
-  ).toBeDisabled();
+  await expect(undo).toBeEnabled();
+  await undo.click();
+  await expect(undo).toBeDisabled();
   await swatch.focus();
   await page.keyboard.press('Space');
   await expect(
     page.getByRole('button', { name: '再生', exact: true }),
   ).toBeVisible();
-  await page.getByRole('button', { name: '元に戻す', exact: true }).click();
-  await expect(page.locator('.track-row')).toHaveCount(1);
+  await expect(undo).toBeDisabled();
 });
 
 test('groups slider and numeric changes into one color history entry', async ({
   page,
 }) => {
   await page.goto('/');
-  await page.getByRole('button', { name: 'トラックを追加' }).click();
   const row = page.locator('.track-row').filter({
-    has: page.getByRole('button', { name: 'Track 2 の色を選ぶ' }),
+    has: page.getByRole('button', { name: 'Track 1 の色を選ぶ' }),
   });
-  const swatch = row.getByRole('button', { name: 'Track 2 の色を選ぶ' });
-  const automatic = row.getByRole('button', {
-    name: 'Track 2 の色を既定に戻す',
-  });
+  const swatch = row.getByRole('button', { name: 'Track 1 の色を選ぶ' });
+  const undo = page.getByRole('button', { name: '元に戻す', exact: true });
+  await expect(undo).toBeDisabled();
   const before = await row.evaluate((element) =>
     getComputedStyle(element).getPropertyValue('--note-color'),
   );
 
   await swatch.click();
-  const picker = page.getByRole('dialog', { name: 'Track 2 の色選択' });
+  const picker = page.getByRole('dialog', { name: 'Track 1 の色選択' });
   const chroma = picker.getByRole('spinbutton', {
-    name: 'Track 2 の C 数値',
+    name: 'Track 1 の C 数値',
   });
   await chroma.fill('0.55');
   await chroma.press('Enter');
   const hue = picker.getByRole('slider', {
-    name: 'Track 2 の H スライダー',
+    name: 'Track 1 の H スライダー',
   });
   const hueValue = Number(await hue.inputValue());
   await hue.focus();
   await hue.press('ArrowRight');
   const lightness = picker.getByRole('slider', {
-    name: 'Track 2 の L スライダー',
+    name: 'Track 1 の L スライダー',
   });
   await lightness.focus();
   await lightness.press('ArrowRight');
   expect(Number(await hue.inputValue())).toBe(hueValue + 1);
-  await expect(automatic).toBeDisabled();
+  await expect(undo).toBeDisabled();
   await page
     .locator('.track-panel-header')
     .click({ position: { x: 40, y: 12 } });
-  await expect(automatic).toBeEnabled();
+  await expect(undo).toBeEnabled();
 
-  await page.getByRole('button', { name: '元に戻す', exact: true }).click();
-  await expect(automatic).toBeDisabled();
+  await undo.click();
+  await expect(undo).toBeDisabled();
   await expect
     .poll(() =>
       row.evaluate((element) =>
@@ -913,91 +889,75 @@ test('groups slider and numeric changes into one color history entry', async ({
       ),
     )
     .toBe(before);
-  await page.getByRole('button', { name: '元に戻す', exact: true }).click();
-  await expect(page.locator('.track-row')).toHaveCount(1);
+  await expect(undo).toBeDisabled();
 });
 
 test('separate picker sessions create separate history entries', async ({
   page,
 }) => {
   await page.goto('/');
-  await page.getByRole('button', { name: 'トラックを追加' }).click();
   const row = page.locator('.track-row').filter({
-    has: page.getByRole('button', { name: 'Track 2 の色を選ぶ' }),
+    has: page.getByRole('button', { name: 'Track 1 の色を選ぶ' }),
   });
-  const swatch = row.getByRole('button', { name: 'Track 2 の色を選ぶ' });
-  const automatic = row.getByRole('button', {
-    name: 'Track 2 の色を既定に戻す',
-  });
+  const swatch = row.getByRole('button', { name: 'Track 1 の色を選ぶ' });
+  const undo = page.getByRole('button', { name: '元に戻す', exact: true });
+  await expect(undo).toBeDisabled();
   const chroma = page.getByRole('spinbutton', {
-    name: 'Track 2 の C 数値',
+    name: 'Track 1 の C 数値',
   });
 
   await swatch.click();
   await chroma.fill('0.4');
   await swatch.click();
-  await expect(automatic).toBeEnabled();
+  await expect(undo).toBeEnabled();
   await swatch.click();
   await chroma.fill('0.5');
   await page.keyboard.press('Escape');
-  await expect(automatic).toBeEnabled();
+  await expect(undo).toBeEnabled();
 
-  await page.getByRole('button', { name: '元に戻す', exact: true }).click();
+  await undo.click();
   await swatch.click();
   await expect(chroma).toHaveValue('0.4');
   await page.keyboard.press('Escape');
-  await page.getByRole('button', { name: '元に戻す', exact: true }).click();
-  await expect(automatic).toBeDisabled();
-  await page.getByRole('button', { name: '元に戻す', exact: true }).click();
-  await expect(page.locator('.track-row')).toHaveCount(1);
+  await undo.click();
+  await expect(undo).toBeDisabled();
 });
 
 test('unchanged and restored track colors do not create history', async ({
   page,
 }) => {
   await page.goto('/');
-  await page.getByRole('button', { name: 'トラックを追加' }).click();
   const row = page.locator('.track-row').filter({
-    has: page.getByRole('button', { name: 'Track 2 の色を選ぶ' }),
+    has: page.getByRole('button', { name: 'Track 1 の色を選ぶ' }),
   });
-  const swatch = row.getByRole('button', { name: 'Track 2 の色を選ぶ' });
+  const swatch = row.getByRole('button', { name: 'Track 1 の色を選ぶ' });
+  const undo = page.getByRole('button', { name: '元に戻す', exact: true });
+  await expect(undo).toBeDisabled();
 
   await swatch.click();
   await swatch.click();
-  await page.getByRole('button', { name: '元に戻す', exact: true }).click();
-  await expect(page.locator('.track-row')).toHaveCount(1);
+  await expect(undo).toBeDisabled();
 
-  await page.getByRole('button', { name: 'トラックを追加' }).click();
-  const restoredRow = page.locator('.track-row').filter({
-    has: page.getByRole('button', { name: 'Track 2 の色を選ぶ' }),
-  });
-  const restoredSwatch = restoredRow.getByRole('button', {
-    name: 'Track 2 の色を選ぶ',
-  });
-  await restoredSwatch.click();
+  await swatch.click();
   const chroma = page.getByRole('spinbutton', {
-    name: 'Track 2 の C 数値',
+    name: 'Track 1 の C 数値',
   });
   const originalChroma = await chroma.inputValue();
   await chroma.fill('0.55');
   await chroma.press('Enter');
   await chroma.fill(originalChroma);
   await page.keyboard.press('Escape');
-  await restoredSwatch.click();
+  await swatch.click();
   const hue = page.getByRole('spinbutton', {
-    name: 'Track 2 の H 数値',
+    name: 'Track 1 の H 数値',
   });
   const originalHue = Number(await hue.inputValue());
   await hue.fill(String(originalHue + 360));
   await page.keyboard.press('Escape');
-  await expect(
-    restoredRow.getByRole('button', { name: 'Track 2 の色を既定に戻す' }),
-  ).toBeDisabled();
-  await page.getByRole('button', { name: '元に戻す', exact: true }).click();
-  await expect(page.locator('.track-row')).toHaveCount(1);
+  await expect(undo).toBeDisabled();
 });
 
-test('keeps playback scene unchanged during a range draft and follows theme only for automatic colors', async ({
+test('keeps playback scene unchanged during a range draft and keeps track colors across theme changes', async ({
   page,
 }) => {
   await page.goto('/');
@@ -1086,7 +1046,7 @@ test('keeps playback scene unchanged during a range draft and follows theme only
   const customColor = await harmonyRow.evaluate((row) =>
     getComputedStyle(row).getPropertyValue('--note-color'),
   );
-  const automaticColor = await melodyRow.evaluate((row) =>
+  const melodyColor = await melodyRow.evaluate((row) =>
     getComputedStyle(row).getPropertyValue('--note-color'),
   );
 
@@ -1106,7 +1066,7 @@ test('keeps playback scene unchanged during a range draft and follows theme only
         getComputedStyle(row).getPropertyValue('--note-color'),
       ),
     )
-    .not.toBe(automaticColor);
+    .toBe(melodyColor);
   await stop.click();
 });
 

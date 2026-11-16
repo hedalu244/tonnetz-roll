@@ -19,11 +19,7 @@ import {
   DEFAULT_PITCH_CLASS_COLORS,
   DEFAULT_PITCH_CLASS_PRESET_PARAMS,
 } from '../../src/composition/defaults';
-import {
-  resolveAppearance,
-  resolveConfig,
-  resolveTrackColor,
-} from '../../src/application/config';
+import { resolveAppearance, resolveConfig } from '../../src/application/config';
 import { makeMidiNote, validateProject } from '../../src/core/model';
 import { pitchFromMidi } from '../../src/core/pitch';
 import { oklchCss, themeToCssVariables } from '../../src/ui';
@@ -256,24 +252,12 @@ describe('composition defaults', () => {
       h: 145,
       alpha: 1,
     });
-    const track = deepFreeze({
-      colorIndex: 0,
-      color: { l: 0.4, c: 0.08, h: 30, alpha: 0.7 },
-    });
-    const originalTrack = structuredClone(track);
-    for (const themePreset of ['dark', 'light'] as const) {
-      const resolved = resolveAppearance(
-        deepFreeze({ ...config.appearance, themePreset }),
-        presets,
-      );
-      expect(resolveTrackColor(track, resolved.theme)).toEqual({
-        ok: true,
-        value: { l: 0.4, c: 0.08, h: 30, alpha: 0.7 },
-      });
-    }
-    expect(track).toEqual(originalTrack);
-    expect(Object.isFrozen(track)).toBe(true);
-    expect(Object.isFrozen(track.color)).toBe(true);
+    expect(createDefaultProject().tracks[0]?.color).toEqual(
+      presets.dark.trackPalette[0],
+    );
+    expect(
+      createDefaultProject(presets.light.trackPalette).tracks[0]?.color,
+    ).toEqual(presets.light.trackPalette[0]);
     expect(config.appearance.notes.selectionMixRatio).toBe(0.4);
     expect(
       createAppearanceProfiles()['pitch-class'].tonnetz.baseIntensity,

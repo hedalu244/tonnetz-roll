@@ -14,9 +14,7 @@ import { sameOklchColor } from './sameOklchColor';
 
 type ColorDraft = Readonly<{
   color: OklchValue;
-  colorIndex: number;
-  sourceColor: OklchValue | null;
-  sourceResolvedColor: OklchValue;
+  sourceColor: OklchValue;
 }>;
 
 type PointerHandlers = Pick<
@@ -54,17 +52,12 @@ export function TrackRow({
   const [colorDraft, setColorDraft] = useState<ColorDraft | null>(null);
   const [editingName, setEditingName] = useState<string | null>(null);
   const editingActive = useRef(false);
-  const color = colorDraft?.color ?? row.resolvedColor;
+  const color = colorDraft?.color ?? row.color;
   const rowName = trackRowName(row);
 
   useLayoutEffect(() => {
     setColorDraft((draft) => {
-      if (
-        draft === null ||
-        row.colorIndex !== draft.colorIndex ||
-        !sameOklchColor(row.color, draft.sourceColor) ||
-        !sameOklchColor(row.resolvedColor, draft.sourceResolvedColor)
-      )
+      if (draft === null || !sameOklchColor(row.color, draft.sourceColor))
         return null;
       return draft;
     });
@@ -206,13 +199,11 @@ export function TrackRow({
           onChange={(nextColor) =>
             setColorDraft({
               color: nextColor,
-              colorIndex: row.colorIndex,
               sourceColor: row.color,
-              sourceResolvedColor: row.resolvedColor,
             })
           }
           onCommit={(nextColor) => {
-            if (!sameOklchColor(row.resolvedColor, nextColor))
+            if (!sameOklchColor(row.color, nextColor))
               onIntent({
                 type: 'set-track-color',
                 trackId: row.id,
@@ -221,23 +212,6 @@ export function TrackRow({
             setColorDraft(null);
           }}
         />
-        <button
-          className="icon-button"
-          type="button"
-          aria-label={`${row.name} の色を既定に戻す`}
-          title={`${row.name} の色を既定に戻す`}
-          disabled={row.color === null}
-          onClick={() => {
-            setColorDraft(null);
-            onIntent({
-              type: 'set-track-color',
-              trackId: row.id,
-              color: null,
-            });
-          }}
-        >
-          <Icon name="reset" />
-        </button>
         <select
           aria-label={`${row.name} のチャンネル`}
           title="MIDIチャンネル"

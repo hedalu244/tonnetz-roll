@@ -7,7 +7,6 @@ import {
   resolveNoteStyle,
   resolveRowStyle,
   resolveSurfaceStyle,
-  resolveTrackColor,
 } from '../../src/application/config';
 import type {
   AppearancePatch,
@@ -55,30 +54,6 @@ function glow(overrides: Partial<GlowStyleInput> = {}): GlowStyleInput {
 }
 
 describe('C10 target-specific pure style resolution', () => {
-  test('uses explicit track color before the indexed track palette and normalizes hue', () => {
-    const appearance = configured();
-    const explicit = deepFreeze({ l: 0.61, c: 0.17, h: 390, alpha: 0.75 });
-    expect(
-      resolveTrackColor(
-        deepFreeze({ colorIndex: 3, color: explicit }),
-        appearance.theme,
-      ),
-    ).toEqual({
-      ok: true,
-      value: { l: 0.61, c: 0.17, h: 30, alpha: 0.75 },
-    });
-    expect(
-      resolveTrackColor(
-        deepFreeze({ colorIndex: 3, color: null }),
-        appearance.theme,
-      ),
-    ).toEqual({
-      ok: true,
-      value: appearance.theme.trackPalette[3],
-    });
-    expect(Object.isFrozen(explicit)).toBe(true);
-  });
-
   test('uses the selected pitch-class sound color and ignores unrelated entries', () => {
     const appearance = configured({
       notes: {

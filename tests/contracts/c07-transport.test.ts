@@ -80,8 +80,7 @@ function makeTrack(id: string, midiChannel = 0): Track {
     id: id as TrackId,
     name: id,
     midiChannel,
-    colorIndex: 0,
-    color: null,
+    color: { l: 0.72, c: 0.17, h: 145, alpha: 1 },
     passthrough: [],
   };
 }
@@ -175,12 +174,6 @@ describe('C07 transport', () => {
       {
         ...project,
         tracks: [{ ...originalTrack, name: 'Renamed' }],
-      },
-      {
-        ...project,
-        tracks: [
-          { ...originalTrack, colorIndex: originalTrack.colorIndex + 1 },
-        ],
       },
       {
         ...project,
