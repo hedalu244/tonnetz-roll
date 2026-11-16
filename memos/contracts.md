@@ -17,10 +17,10 @@ declare function validateProject(input: unknown): Result<Project, readonly Valid
 declare function makeNote(input: NoteInput, project: Project): Result<Note, NoteError>;
 declare function makeTick(input: number): Result<Tick, ValueError>;
 declare function makeDuration(input: number): Result<TickDuration, ValueError>;
-declare function nextTrackColor(tracks: readonly Pick<Track, 'color'>[], palette: TrackPalette): OklchColor;
+declare function nextTrackColor(tracks: readonly Pick<Track, 'color'>[], palette: readonly [OklchColor, ...OklchColor[]]): OklchColor;
 ```
 
-`NoteInput` は `Note` と同じフィールドを持つ未検証の値、`ValidationIssue` は `path/code/message`。`TrackPalette` は `readonly [OklchColor, ...OklchColor[]]` で、新しいトラックに与える既定の色の並びである。`nextTrackColor` は並びのうち `tracks` が使っている数の最も少ない色(同数なら並びの先の色)を返す。色は4成分の完全一致で数える([spec 第3.9節](spec.md#section-3-9))。Projectの参照整合性まで検証する。音律の数学的妥当性と、現在のUIでその音律を編集できるかは区別する。想定内の不正データで例外を送出しない。
+`NoteInput` は `Note` と同じフィールドを持つ未検証の値、`ValidationIssue` は `path/code/message`。`nextTrackColor` は新しいトラックに与える色を、既定の色の並び(テーマの `trackPalette`)のうち `tracks` が使っている数の最も少ない色(同数なら並びの先の色)として返す。色は4成分の完全一致で数える([spec 第3.9節](spec.md#section-3-9))。Projectの参照整合性まで検証する。音律の数学的妥当性と、現在のUIでその音律を編集できるかは区別する。想定内の不正データで例外を送出しない。
 
 **契約テスト C01:** 負の時刻、長さ0、非有限値、安全整数超過、重複ID、存在しないトラック・基底、生成元定義の退化、無効な比・テンポを拒否する。音楽データの妥当性と表示射影の妥当性は別に検証する。正常値は検証しても意味が変わらず、入力を変更しない。[第5.4節](spec.md#section-5-4)の3つのマップの不変条件も検証し、空配列と途中から始まるマップを受理し、未指定区間へイベントを補わない。調号の余分なフィールドや未対応のスケール種別は受け付けない。
 
@@ -501,7 +501,7 @@ declare function importMidi(bytes: Uint8Array, options: MidiImportOptions): Resu
 declare function exportMidi(project: Project, options: MidiExportOptions): Result<MidiExport, MidiExportError>;
 ```
 
-`MidiImport` は新しいProjectとdiagnostics、`MidiExport` はbytesとdiagnostics。`MidiImportOptions` には採用する音楽空間、読込開始時にその基底と現在の表示設定から作った `RepresentativeProjection`、MIDIの基準、ID生成用の決定的なprefix、題名、作るトラックに `nextTrackColor` で順に与える既定の色の並び `trackPalette` を明示的に渡す。音高の逆写像はpitchモジュールへ委譲する。同じbytes・optionsからは同じProjectを返すが、表示射影が変われば座標の異なる結果になり得る。`exportMidi` は非対応音高をエラーとする。`MidiExportOptions` は同音の重なりの方針 `overlap: 'reject' | 'truncate'` を持つ。ファイルメニューの書き出しは `truncate` を渡す。
+`MidiImport` は新しいProjectとdiagnostics、`MidiExport` はbytesとdiagnostics。`MidiImportOptions` には採用する音楽空間、読込開始時にその基底と現在の表示設定から作った `RepresentativeProjection`、MIDIの基準、ID生成用の決定的なprefix、題名、作るトラックに `nextTrackColor` で順に与える既定の色の並び `trackPalette`(読込を始めた時点のテーマの並び)を明示的に渡す。音高の逆写像はpitchモジュールへ委譲する。同じbytes・optionsからは同じProjectを返すが、表示射影が変われば座標の異なる結果になり得る。`exportMidi` は非対応音高をエラーとする。`MidiExportOptions` は同音の重なりの方針 `overlap: 'reject' | 'truncate'` を持つ。ファイルメニューの書き出しは `truncate` を渡す。
 
 対応範囲は次のとおりである。
 
@@ -522,7 +522,7 @@ SMFトラックとチャンネルの組を編集トラックへ割り当て、�
 
 **調号とテンポ・拍子の交換:** 標準調号はKey Signatureメタイベント(`FF 59 02 sf mi`)で読み書きする。`sf` は−7〜7、`mi` は長調0・短調1とし、短調は自然短音階の所属音へ解釈する。テンポ・拍子と同じく曲全体で1本の `scaleMap` にし、format 1の書き出しではconductorトラックに置く。[SMF仕様の配布元](https://midi.org/standard-midi-files)、[採用ライブラリのイベント型](https://github.com/carter-thaxton/midi-file/blob/master/index.d.ts)
 
-SMFの読込・書出しはテンポ・拍子・調号の明示イベントだけを扱う。未指定時の値を導出する `TimelineDefaults` や、配色の設定・テーマをMIDI入出力へ渡さない。
+SMFの読込・書出しはテンポ・拍子・調号の明示イベントだけを扱う。未指定時の値を導出する `TimelineDefaults` や、配色の設定・テーマをMIDI入出力へ渡さない。例外として、作るトラックの色を決めるテーマの `trackPalette` だけを読込へ渡す。
 
 - 読込は全SMFトラックから集め、同tickならSMFトラック番号、トラック内イベント順の順に見て最後の有効値を採る。異なる値が競合したら件数と位置を通知する。tick 0にイベントがなくても補わない。指定がないマップは空配列、初指定が曲途中ならそのtickを先頭にする。未指定は不正データや読込補正ではないので通知しない。
 - 解釈済みの調号はpassthroughへ重複保持しない。不正な調号は元のイベントを保持して警告し、有効なスケールを置き換えない。
@@ -647,7 +647,7 @@ P3Cで追加した公開DTO: `EditorIntent` は `Readonly<{ type: 'preview-layou
 
 P3Dで変えた公開DTO: `EditorIntent` は `set-velocity-lane-minimized`(`value`)、`close-timeline-editor`、`open-file` を受け取る。`open-project`・`open-midi`・`restore-autosave`・`discard-autosave` はなくした。トラック一覧・トネッツ図・鍵盤の最小化は `update-layout` のフラグで変える。`AppSnapshot` は下記の `timelineEditor` を公開し、`gridRounded` と `pendingRecovery` はなくした。起動時に自動保存の記録があれば、最初のsnapshotを返す前に確認なしで復元し、復元したProjectは未保存で保存先を持たない。変化点のダイアログはマウスの割当の操作「テンポ・拍子・調の編集」で開き、Projectの置き換え・`cancel-gesture`・`app-hidden`・`close-timeline-editor` で閉じる。
 
-P3Dのフィードバックで、トラック色の未指定の状態をなくした([spec 第3.9節](spec.md#section-3-9))。`Track.color` は必須で、`Track.colorIndex`、`ThemeConfig.trackPalette`・`ThemeOverrides.trackPalette`、`resolveTrackColor` はない。保存した設定に残る `themeOverrides.trackPalette` は未知キーとして扱う。`EditorInitialState.trackPalette` に既定のトラック色の並びを注入し、ランタイムはトラックの追加で `nextTrackColor` を使う。`set-track-color` の `color` はnullを取らない。`AppSnapshot.trackRows` の行は `color` だけを持ち、`colorIndex`・`resolvedColor` はない。
+P3Dのフィードバックで、トラック色の未指定の状態をなくした([spec 第3.9節](spec.md#section-3-9))。`Track.color` は必須で、`Track.colorIndex` と `resolveTrackColor` はない。テーマの `trackPalette` は新しいトラックに与える色の並びとして残す。ランタイムはトラックの追加、新規作成、MIDIの読込で、その時点の有効な配色のテーマの `trackPalette` を使う。`EditorInitialState.createNewProject` はその並びを引数に受け取る。`set-track-color` の `color` はnullを取らない。`AppSnapshot.trackRows` の行は `color` だけを持ち、`colorIndex`・`resolvedColor` はない。
 
 P3Dのフィードバックで、テンポ・拍子・調の変化点の意図を、編集ヘッドではなくtickで対象を指す3つにし、変化点の選択を足した(U185・U188)。ヘッドを使う `set-*-at-head`・`add-*-point-at-head`・`delete-*-at-head` の9つと `open-timeline-editor` はなくし、`AppSnapshot` の `headTempo`・`headMeter`・`headScale` もなくした。
 
