@@ -736,6 +736,45 @@ test('edits a meter mark from its lane and deletes it', async ({ page }) => {
   await expect(page.locator('.time-axis-mark-line--selected')).toHaveCount(0);
 });
 
+test('keeps the delete row of the change dialog apart from the value row', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto('/');
+
+  for (const lane of ['tempo', 'meter', 'scale'] as const) {
+    await addPointAtHead(page, lane);
+    const mark = page.locator(
+      `[data-testid="time-axis-mark"][data-kind="${lane}"]`,
+    );
+    await expect(mark).toHaveCount(1);
+    const bounds = await mark.boundingBox();
+    if (bounds === null) throw new Error('変化点の印が見つかりません。');
+    const dialog = await openTimelineDialogAt(
+      page,
+      lane,
+      bounds.x + bounds.width / 2,
+    );
+    const spacing = await dialog.evaluate((element) => {
+      const fields = element.querySelector('.timeline-point-fields');
+      const actions = element.querySelector('.timeline-point-dialog-actions');
+      if (fields === null || actions === null)
+        throw new Error('入力行または削除行が見つかりません。');
+      return {
+        distance:
+          actions.getBoundingClientRect().top -
+          fields.getBoundingClientRect().bottom,
+        rowGap: Number.parseFloat(getComputedStyle(element).rowGap),
+      };
+    });
+    expect(Math.abs(spacing.distance - spacing.rowGap)).toBeLessThanOrEqual(
+      0.5,
+    );
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
+  }
+});
+
 test('has no lane headings when the Tonnetz and keyboard are hidden', async ({
   page,
 }) => {

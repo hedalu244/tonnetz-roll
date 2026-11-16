@@ -293,6 +293,11 @@ body {
   font-weight: 600;
 }
 
+.timeline-point-dialog form {
+  display: grid;
+  gap: var(--space-control-tight);
+}
+
 .timeline-point-fields,
 .timeline-point-dialog-actions {
   display: flex;
