@@ -16,8 +16,6 @@ import {
   meterLengths,
   withMeterPoint,
   withTempoPoint,
-  withoutMeterPoint,
-  withoutTempoPoint,
 } from '../../src/core/timeline';
 import { createProject, deepFreeze } from '../fixtures/project';
 import { timelineDefaults } from '../fixtures/timeline';
@@ -129,7 +127,7 @@ describe('timeline meter positions', () => {
     expect(barLineAtOrBefore(project, tick(5000))).toBe(3840);
   });
 
-  test('inserts, replaces and removes map points without changing frozen input', () => {
+  test('inserts and replaces map points without changing frozen input', () => {
     const tempoMap = deepFreeze([
       { at: tick(0), microsecondsPerQuarter: 500_000 },
       { at: tick(3840), microsecondsPerQuarter: 400_000 },
@@ -161,28 +159,12 @@ describe('timeline meter positions', () => {
 
     expect(tempoReplaced.map(({ at }) => at)).toEqual([0, 1920, 3840]);
     expect(tempoReplaced[2]?.microsecondsPerQuarter).toBe(300_000);
-    expect(withoutTempoPoint(tempoReplaced, tick(1920))).toEqual([
-      tempoMap[0],
-      { at: tick(3840), microsecondsPerQuarter: 300_000 },
-    ]);
     expect(meterReplaced.map(({ at }) => at)).toEqual([0, 1920, 3840]);
     expect(meterReplaced[2]).toEqual({
       at: tick(3840),
       numerator: 6,
       denominator: 8,
     });
-    expect(withoutMeterPoint(meterReplaced, tick(1920))).toEqual([
-      meterMap[0],
-      { at: tick(3840), numerator: 6, denominator: 8 },
-    ]);
-    expect(withoutTempoPoint(tempoMap, tick(0))).toEqual([
-      { at: tick(3840), microsecondsPerQuarter: 400_000 },
-    ]);
-    expect(withoutMeterPoint(meterMap, tick(0))).toEqual([
-      { at: tick(3840), numerator: 3, denominator: 4 },
-    ]);
-    expect(withoutTempoPoint(deepFreeze([tempoMap[0]!]), tick(0))).toEqual([]);
-    expect(withoutMeterPoint(deepFreeze([meterMap[0]!]), tick(0))).toEqual([]);
     expect(tempoMap).toEqual(originalTempo);
     expect(meterMap).toEqual(originalMeter);
     expect(Object.isFrozen(tempoReplaced)).toBe(true);
@@ -190,7 +172,7 @@ describe('timeline meter positions', () => {
     expect(Object.isFrozen(meterReplaced)).toBe(true);
   });
 
-  test('adds and removes points from empty maps', () => {
+  test('adds points to empty maps', () => {
     const tempoAdded = withTempoPoint([], {
       at: tick(480),
       microsecondsPerQuarter: 400_000,
@@ -202,8 +184,6 @@ describe('timeline meter positions', () => {
     });
     expect(tempoAdded).toEqual([{ at: 480, microsecondsPerQuarter: 400_000 }]);
     expect(meterAdded).toEqual([{ at: 480, numerator: 3, denominator: 4 }]);
-    expect(withoutTempoPoint(tempoAdded, tick(480))).toEqual([]);
-    expect(withoutMeterPoint(meterAdded, tick(480))).toEqual([]);
   });
 
   test('finds the strict previous and next bar lines across meter changes', () => {

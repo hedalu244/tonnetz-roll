@@ -8,6 +8,7 @@ import type {
   TrackId,
 } from '../core/model';
 import type { TimelineDefaults } from '../core/timeline';
+import { microsecondsPerQuarterFromBpm } from '../core/timeline';
 import { MIDI_NOTE_MAX, nextTrackColor, validateProject } from '../core/model';
 import { MODIFIER_KEYS } from '../application/config';
 import type { MidiPitchReference } from '../core/pitch';
@@ -69,7 +70,7 @@ const DEFAULT_SCALE: ScaleDefinition = Object.freeze({
 export function createDefaultTimelineDefaults(): TimelineDefaults {
   return Object.freeze({
     tempo: Object.freeze({
-      microsecondsPerQuarter: 60_000_000 / DEFAULT_TEMPO_BPM,
+      microsecondsPerQuarter: microsecondsPerQuarterFromBpm(DEFAULT_TEMPO_BPM),
     }),
     meter: Object.freeze({ ...DEFAULT_METER }),
     scale: DEFAULT_SCALE,

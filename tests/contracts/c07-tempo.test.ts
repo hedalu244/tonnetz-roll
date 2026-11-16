@@ -1,10 +1,31 @@
 import { describe, expect, test } from 'vitest';
 import type { Tick } from '../../src/core/model';
-import { secondsToTick, tempoAt, tickToSeconds } from '../../src/core/timeline';
+import {
+  bpmFromMicrosecondsPerQuarter,
+  microsecondsPerQuarterFromBpm,
+  secondsToTick,
+  tempoAt,
+  tickToSeconds,
+} from '../../src/core/timeline';
 import { createProject, deepFreeze } from '../fixtures/project';
 import { timelineDefaults } from '../fixtures/timeline';
 
 describe('C07 tempo conversion', () => {
+  test('converts between BPM and quarter-note microseconds', () => {
+    expect(bpmFromMicrosecondsPerQuarter(500_000)).toBe(120);
+    expect(bpmFromMicrosecondsPerQuarter(1_000_000)).toBe(60);
+    expect(bpmFromMicrosecondsPerQuarter(400_000)).toBe(150);
+    expect(microsecondsPerQuarterFromBpm(120)).toBe(500_000);
+    expect(microsecondsPerQuarterFromBpm(60)).toBe(1_000_000);
+    expect(microsecondsPerQuarterFromBpm(150)).toBe(400_000);
+    expect(
+      bpmFromMicrosecondsPerQuarter(microsecondsPerQuarterFromBpm(137.5)),
+    ).toBeCloseTo(137.5, 12);
+    expect(
+      microsecondsPerQuarterFromBpm(bpmFromMicrosecondsPerQuarter(480_000)),
+    ).toBeCloseTo(480_000, 12);
+  });
+
   test('converts a quarter note at 120 BPM to half a second', () => {
     const project = deepFreeze(createProject());
 

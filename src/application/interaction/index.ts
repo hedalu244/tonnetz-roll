@@ -3,13 +3,13 @@ export type {
   MidiInputSnapshot,
   TrackPointerContext,
   TimelineEditorSnapshot,
-  TimelinePointValue,
   EditorController,
   EditorIntent,
   GestureModifiers,
   Notice,
   PointerButton,
 } from './editor-types';
+export type { TimelinePointValue } from '../editor';
 export type { TimelinePointRef } from '../editor';
 export type {
   AuditionRequest,

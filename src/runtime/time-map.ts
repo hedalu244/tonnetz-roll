@@ -1,26 +1,18 @@
-import { commitEdit, hasTimelinePoint } from '../application/editor';
-import type {
-  EditorIntent,
-  TimelinePointValue,
-} from '../application/interaction';
+import {
+  commitEdit,
+  hasTimelinePoint,
+  removeTimelinePoints,
+  sameTimelinePointValue,
+  timelineLaneCommand,
+  timelineValueAt,
+  withTimelinePointValue,
+} from '../application/editor';
+import type { TimelineLane, TimelinePointValue } from '../application/editor';
+import type { EditorIntent } from '../application/interaction';
 import { headAfterEditTick } from '../application/interaction';
 import type { MousePreferences } from '../application/config';
-import { isValidScale } from '../core/model';
-import type {
-  MeterPoint,
-  ScaleDefinition,
-  ScalePoint,
-  TempoPoint,
-} from '../core/model';
-import type { TimelineLane } from '../application/editor';
-import {
-  withMeterPoint,
-  withScalePoint,
-  withTempoPoint,
-  withoutMeterPoint,
-  withoutScalePoint,
-  withoutTempoPoint,
-} from '../core/timeline';
+import { isValidScale, makeTick } from '../core/model';
+import type { Tick } from '../core/model';
 import type { EditorRuntimeContext } from './context';
 import { currentSnapPolicy } from './snap-policy';
 
@@ -47,12 +39,13 @@ export function createTimeMap(
     return true;
   }
 
-  function validAt(at: number): boolean {
-    if (!Number.isSafeInteger(at) || at < 0) {
+  function validAt(at: number): Tick | null {
+    const result = makeTick(at);
+    if (!result.ok) {
       context.addNotice('変化点の位置が不正です。');
-      return false;
+      return null;
     }
-    return true;
+    return result.value;
   }
 
   function validTempoBpm(bpm: number): boolean {
@@ -82,12 +75,23 @@ export function createTimeMap(
     return true;
   }
 
-  function validScale(scale: unknown): scale is ScaleDefinition {
+  function validScale(scale: unknown): boolean {
     if (!isValidScale(scale)) {
       context.addNotice('調号の値が不正です。');
       return false;
     }
     return true;
+  }
+
+  function validTimelinePointValue(value: TimelinePointValue): boolean {
+    switch (value.lane) {
+      case 'tempo':
+        return validTempoBpm(value.bpm);
+      case 'meter':
+        return validMeter(value.numerator, value.denominator);
+      case 'scale':
+        return validScale(value.scale);
+    }
   }
 
   function updateTimelinePoint(
@@ -96,110 +100,47 @@ export function createTimeMap(
     mode: 'add' | 'set',
     after: Parameters<typeof commitEdit>[2] = {},
   ): boolean {
-    if (context.isGestureActive() || !validAt(at)) return false;
+    if (context.isGestureActive()) return false;
+    const tick = validAt(at);
+    if (tick === null || !validTimelinePointValue(value)) return false;
     const project = context.state.editor.project;
-    switch (value.lane) {
-      case 'tempo': {
-        if (!validTempoBpm(value.bpm)) return false;
-        const current = project.tempoMap.find((point) => point.at === at);
-        if (mode === 'add' && current !== undefined) return false;
-        if (
-          mode === 'set' &&
-          (current === undefined ||
-            60_000_000 / current.microsecondsPerQuarter === value.bpm)
-        )
-          return false;
-        const point: TempoPoint = Object.freeze({
-          at: at as TempoPoint['at'],
-          microsecondsPerQuarter: 60_000_000 / value.bpm,
-        });
-        return commitTimeMap(
-          {
-            type: 'set-tempo-map',
-            tempoMap: withTempoPoint(project.tempoMap, point),
-          },
-          after,
-        );
-      }
-      case 'meter': {
-        if (!validMeter(value.numerator, value.denominator)) return false;
-        const current = project.meterMap.find((point) => point.at === at);
-        if (mode === 'add' && current !== undefined) return false;
-        if (
-          mode === 'set' &&
-          (current === undefined ||
-            (current.numerator === value.numerator &&
-              current.denominator === value.denominator))
-        )
-          return false;
-        const point: MeterPoint = Object.freeze({
-          at: at as MeterPoint['at'],
-          numerator: value.numerator,
-          denominator: value.denominator,
-        });
-        return commitTimeMap(
-          {
-            type: 'set-meter-map',
-            meterMap: withMeterPoint(project.meterMap, point),
-          },
-          after,
-        );
-      }
-      case 'scale': {
-        if (!validScale(value.scale)) return false;
-        const current = project.scaleMap.find((point) => point.at === at);
-        if (mode === 'add' && current !== undefined) return false;
-        if (
-          mode === 'set' &&
-          (current === undefined ||
-            (current.scale.fifths === value.scale.fifths &&
-              current.scale.mode === value.scale.mode))
-        )
-          return false;
-        const point: ScalePoint = Object.freeze({
-          at: at as ScalePoint['at'],
-          scale: Object.freeze({
-            fifths: value.scale.fifths,
-            mode: value.scale.mode,
-          }),
-        });
-        return commitTimeMap(
-          {
-            type: 'set-scale-map',
-            scaleMap: withScalePoint(project.scaleMap, point),
-          },
-          after,
-        );
-      }
-    }
+    const exists = hasTimelinePoint(project, value.lane, tick);
+    if (mode === 'add' && exists) return false;
+    if (
+      mode === 'set' &&
+      (!exists ||
+        sameTimelinePointValue(
+          timelineValueAt(
+            project,
+            value.lane,
+            tick,
+            context.initial.timelineDefaults,
+          ),
+          value,
+        ))
+    )
+      return false;
+    return commitTimeMap(
+      timelineLaneCommand(
+        value.lane,
+        withTimelinePointValue(project, tick, value),
+      ),
+      after,
+    );
   }
 
   function deleteTimelinePoint(lane: TimelineLane, at: number): void {
-    if (context.isGestureActive() || !validAt(at)) return;
+    if (context.isGestureActive()) return;
+    const tick = validAt(at);
+    if (tick === null) return;
     const project = context.state.editor.project;
-    switch (lane) {
-      case 'tempo':
-        if (!hasTimelinePoint(project, lane, at as TempoPoint['at'])) return;
-        commitTimeMap({
-          type: 'set-tempo-map',
-          tempoMap: withoutTempoPoint(project.tempoMap, at as TempoPoint['at']),
-        });
-        return;
-      case 'meter':
-        if (!hasTimelinePoint(project, lane, at as MeterPoint['at'])) return;
-        commitTimeMap({
-          type: 'set-meter-map',
-          meterMap: withoutMeterPoint(project.meterMap, at as MeterPoint['at']),
-        });
-        return;
-      case 'scale':
-        if (!hasTimelinePoint(project, lane, at as ScalePoint['at'])) return;
-        commitTimeMap({
-          type: 'set-scale-map',
-          scaleMap: withoutScalePoint(project.scaleMap, at as ScalePoint['at']),
-        });
-        return;
-    }
+    if (!hasTimelinePoint(project, lane, tick)) return;
+    commitTimeMap(
+      timelineLaneCommand(
+        lane,
+        removeTimelinePoints(project, [{ lane, at: tick }]),
+      ),
+    );
   }
 
   function handleIntent(intent: EditorIntent): boolean {

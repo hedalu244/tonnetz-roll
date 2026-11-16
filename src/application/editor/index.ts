@@ -18,17 +18,23 @@ export {
   undo,
 } from './editor';
 export {
+  allTimelinePoints,
   hasTimelinePoint,
+  moveTimelinePoints,
   reconcileTimelineSelection,
+  removeTimelinePoints,
   sameTimelinePoint,
   sameTimelinePoints,
-  allTimelinePoints,
-  moveTimelinePoints,
+  sameTimelinePointValue,
+  scaleAtOrDefault,
   shiftTimelinePoints,
-  timelinePointDeletionCommands,
+  timelineLaneCommand,
   timelineMapCommands,
-} from './timeline-selection';
-export type { TimelineMaps } from './timeline-selection';
+  timelinePointDeletionCommands,
+  timelineValueAt,
+  withTimelinePointValue,
+} from './timeline-points';
+export type { TimelineMapEditCommand, TimelineMaps } from './timeline-points';
 export {
   clampViewport,
   fitViewportToSong,
@@ -71,3 +77,4 @@ export type {
   LayoutResizeRange,
 } from './layout';
 export type { RulerRow, TimelineLane } from './timeline-lanes';
+export type { TimelinePointValue } from './timeline-lanes';

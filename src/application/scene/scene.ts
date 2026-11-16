@@ -9,6 +9,7 @@ import { tickToX } from '../../core/geometry';
 import type { Rect } from '../../core/geometry';
 import {
   sameEditorAreaPreferences,
+  scaleAtOrDefault,
   scrollExtents,
   velocityLaneDisplay,
 } from '../editor';
@@ -38,12 +39,7 @@ import type {
 } from './types';
 import { createSceneStyleResolver } from './style-resolver';
 import type { SceneStyleResolver } from './style-resolver';
-import {
-  pitchClass,
-  getEligibleNotes,
-  scaleClassLookup,
-  scaleAtOrDefault,
-} from './scene-common';
+import { pitchClass, getEligibleNotes, scaleClassLookup } from './scene-common';
 import { drawingGeometry, intersectRect, makeViewGeometry } from './geometry';
 import { reuseEqualItems, sameSceneValue } from './scene-value';
 import { makeActiveSceneState, makePreviewGlow } from './glow';

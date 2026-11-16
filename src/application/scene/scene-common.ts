@@ -6,8 +6,6 @@ import type {
   Project,
   ScaleDefinition,
 } from '../../core/model';
-import type { TimelineDefaults } from '../../core/timeline';
-import { scaleAt } from '../../core/timeline';
 import { pitchToMidi, scalePitchClasses } from '../../core/pitch';
 import { isTrackShown } from '../editor';
 import type { EditorSession } from '../editor';
@@ -71,13 +69,4 @@ export function scaleClassLookup(): (
     byFifths.set(scale.fifths, pitchClasses);
     return pitchClasses;
   };
-}
-
-export function scaleAtOrDefault(
-  project: Project,
-  tick: number,
-  defaults: TimelineDefaults,
-): ScaleDefinition {
-  const result = scaleAt(project, tick, defaults);
-  return result.ok ? result.value : defaults.scale;
 }

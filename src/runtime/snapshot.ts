@@ -3,6 +3,7 @@ import {
   canUndo,
   hasTimelinePoint,
   reconcileTimelineSelection,
+  timelineValueAt,
   trackRows,
   visibleTimelineLanes,
 } from '../application/editor';
@@ -24,7 +25,6 @@ import type {
   TimelineEditorSnapshot,
 } from '../application/interaction';
 import type { Note, TrackId } from '../core/model';
-import { meterAt, scaleAt, tempoAt } from '../core/timeline';
 import type { MidiDeviceInfo } from '../ports';
 import type { EditorRuntimeContext } from './context';
 import type { TimelineEditorTarget } from './state';
@@ -91,43 +91,11 @@ function timelineEditorSnapshot(
   target: TimelineEditorTarget,
   defaults: EditorRuntimeContext['initial']['timelineDefaults'],
 ): TimelineEditorSnapshot {
-  switch (target.lane) {
-    case 'tempo':
-      return Object.freeze({
-        mode: target.mode,
-        at: target.at,
-        value: Object.freeze({
-          lane: 'tempo',
-          bpm:
-            60_000_000 /
-            tempoAt(project, target.at, defaults).microsecondsPerQuarter,
-        }),
-      });
-    case 'meter': {
-      const meter = meterAt(project, target.at, defaults);
-      return Object.freeze({
-        mode: target.mode,
-        at: target.at,
-        value: Object.freeze({
-          lane: 'meter',
-          numerator: meter.numerator,
-          denominator: meter.denominator,
-        }),
-      });
-    }
-    case 'scale': {
-      const result = scaleAt(project, target.at, defaults);
-      const scale = result.ok ? result.value : defaults.scale;
-      return Object.freeze({
-        mode: target.mode,
-        at: target.at,
-        value: Object.freeze({
-          lane: 'scale',
-          scale: Object.freeze({ fifths: scale.fifths, mode: scale.mode }),
-        }),
-      });
-    }
-  }
+  return Object.freeze({
+    mode: target.mode,
+    at: target.at,
+    value: timelineValueAt(project, target.lane, target.at, defaults),
+  });
 }
 
 export function createSnapshotBuilder(dependencies: SnapshotDependencies) {
@@ -138,6 +106,51 @@ export function createSnapshotBuilder(dependencies: SnapshotDependencies) {
   let trackRowsSession: EditorState['session'] | null = null;
   let snapshotTrackRows: ReturnType<typeof trackRows> = Object.freeze([]);
   let snapshot: AppSnapshot;
+  let reconciledTimelineState: Readonly<{
+    project: EditorState['project'];
+    timelineSelection: EditorState['session']['timelineSelection'];
+    layoutPreferences: AppSnapshot['layoutPreferences'];
+    timelineEditor: TimelineEditorTarget | null;
+  }> | null = null;
+
+  function reconcileTimelineState(): void {
+    const project = state.editor.project;
+    const timelineSelection = state.editor.session.timelineSelection;
+    const layoutPreferences = dependencies.settings.layoutPreferences;
+    const timelineEditor = state.timelineEditor;
+    if (
+      reconciledTimelineState !== null &&
+      reconciledTimelineState.project === project &&
+      reconciledTimelineState.timelineSelection === timelineSelection &&
+      reconciledTimelineState.layoutPreferences === layoutPreferences &&
+      reconciledTimelineState.timelineEditor === timelineEditor
+    )
+      return;
+
+    const visibleLanes = visibleTimelineLanes(layoutPreferences);
+    const reconciled = reconcileTimelineSelection(
+      state.editor.session,
+      project,
+      visibleLanes,
+    );
+    if (reconciled !== state.editor.session)
+      state.editor = Object.freeze({ ...state.editor, session: reconciled });
+
+    if (
+      timelineEditor !== null &&
+      (!visibleLanes.includes(timelineEditor.lane) ||
+        (timelineEditor.mode === 'edit' &&
+          !hasTimelinePoint(project, timelineEditor.lane, timelineEditor.at)))
+    )
+      state.timelineEditor = null;
+
+    reconciledTimelineState = Object.freeze({
+      project: state.editor.project,
+      timelineSelection: state.editor.session.timelineSelection,
+      layoutPreferences: dependencies.settings.layoutPreferences,
+      timelineEditor: state.timelineEditor,
+    });
+  }
 
   function rowsForSnapshot(): ReturnType<typeof trackRows> {
     if (
@@ -292,29 +305,7 @@ export function createSnapshotBuilder(dependencies: SnapshotDependencies) {
   }
 
   function publishIfChanged(previous: RuntimeChangeCheckpoint): void {
-    const visibleLanes = visibleTimelineLanes(
-      dependencies.settings.layoutPreferences,
-    );
-    const reconciled = reconcileTimelineSelection(
-      state.editor.session,
-      state.editor.project,
-      visibleLanes,
-    );
-    if (reconciled !== state.editor.session)
-      state.editor = Object.freeze({ ...state.editor, session: reconciled });
-
-    const timelineEditor = state.timelineEditor;
-    if (
-      timelineEditor !== null &&
-      (!visibleLanes.includes(timelineEditor.lane) ||
-        (timelineEditor.mode === 'edit' &&
-          !hasTimelinePoint(
-            state.editor.project,
-            timelineEditor.lane,
-            timelineEditor.at,
-          )))
-    )
-      state.timelineEditor = null;
+    reconcileTimelineState();
     dependencies.autosave.onProjectChanged(
       previous.editor.project,
       state.editor.project,

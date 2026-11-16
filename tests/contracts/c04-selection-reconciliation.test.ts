@@ -3,7 +3,12 @@ import {
   allTimelinePoints,
   moveTimelinePoints,
   reconcileTimelineSelection,
+  removeTimelinePoints,
+  sameTimelinePointValue,
+  timelineLaneCommand,
   timelinePointDeletionCommands,
+  timelineValueAt,
+  withTimelinePointValue,
 } from '../../src/application/editor';
 import type {
   EditorSession,
@@ -12,6 +17,7 @@ import type {
 import type { Project, Tick } from '../../src/core/model';
 import { createDefaultSession } from '../../src/composition/defaults';
 import { createProject, deepFreeze } from '../fixtures/project';
+import { timelineDefaults } from '../fixtures/timeline';
 
 function point(lane: TimelinePointRef['lane'], at: number): TimelinePointRef {
   return Object.freeze({ lane, at: at as Tick });
@@ -236,5 +242,192 @@ describe('C04 timeline selection reconciliation', () => {
         scaleMap: [{ at: 20, scale: { fifths: 2, mode: 'minor' } }],
       },
     ]);
+  });
+
+  test('removes interior, tick-zero, and final points without mutating maps', () => {
+    const maps = deepFreeze({
+      tempoMap: [
+        { at: 0 as Tick, microsecondsPerQuarter: 500_000 },
+        { at: 10 as Tick, microsecondsPerQuarter: 400_000 },
+        { at: 20 as Tick, microsecondsPerQuarter: 300_000 },
+      ],
+      meterMap: [
+        { at: 0 as Tick, numerator: 4, denominator: 4 },
+        { at: 10 as Tick, numerator: 3, denominator: 4 },
+        { at: 20 as Tick, numerator: 5, denominator: 8 },
+      ],
+      scaleMap: [
+        { at: 0 as Tick, scale: { fifths: 0, mode: 'major' as const } },
+        { at: 10 as Tick, scale: { fifths: 1, mode: 'major' as const } },
+        { at: 20 as Tick, scale: { fifths: -1, mode: 'minor' as const } },
+      ],
+    });
+    const original = structuredClone(maps);
+
+    const withoutInterior = removeTimelinePoints(
+      maps,
+      deepFreeze([point('tempo', 10), point('meter', 10), point('scale', 10)]),
+    );
+    expect(withoutInterior.tempoMap.map(({ at }) => at)).toEqual([0, 20]);
+    expect(withoutInterior.meterMap.map(({ at }) => at)).toEqual([0, 20]);
+    expect(withoutInterior.scaleMap.map(({ at }) => at)).toEqual([0, 20]);
+
+    const withoutZero = removeTimelinePoints(
+      deepFreeze(withoutInterior),
+      deepFreeze([point('tempo', 0), point('meter', 0), point('scale', 0)]),
+    );
+    expect(withoutZero.tempoMap.map(({ at }) => at)).toEqual([20]);
+    expect(withoutZero.meterMap.map(({ at }) => at)).toEqual([20]);
+    expect(withoutZero.scaleMap.map(({ at }) => at)).toEqual([20]);
+
+    const empty = removeTimelinePoints(
+      deepFreeze(withoutZero),
+      deepFreeze([point('tempo', 20), point('meter', 20), point('scale', 20)]),
+    );
+    expect(empty.tempoMap).toEqual([]);
+    expect(empty.meterMap).toEqual([]);
+    expect(empty.scaleMap).toEqual([]);
+    expect(Object.isFrozen(empty.tempoMap)).toBe(true);
+    expect(maps).toEqual(original);
+  });
+
+  test('reads explicit, inherited, and default timeline values', () => {
+    const project = deepFreeze(
+      createProject({
+        tempoMap: [{ at: 20 as Tick, microsecondsPerQuarter: 400_000 }],
+        meterMap: [{ at: 20 as Tick, numerator: 3, denominator: 4 }],
+        scaleMap: [{ at: 20 as Tick, scale: { fifths: 2, mode: 'minor' } }],
+      }),
+    );
+    const defaults = deepFreeze(timelineDefaults);
+
+    expect(timelineValueAt(project, 'tempo', 20 as Tick, defaults)).toEqual({
+      lane: 'tempo',
+      bpm: 150,
+    });
+    expect(timelineValueAt(project, 'tempo', 30 as Tick, defaults)).toEqual({
+      lane: 'tempo',
+      bpm: 150,
+    });
+    expect(timelineValueAt(project, 'tempo', 10 as Tick, defaults)).toEqual({
+      lane: 'tempo',
+      bpm: 120,
+    });
+    expect(timelineValueAt(project, 'meter', 20 as Tick, defaults)).toEqual({
+      lane: 'meter',
+      numerator: 3,
+      denominator: 4,
+    });
+    expect(timelineValueAt(project, 'meter', 30 as Tick, defaults)).toEqual({
+      lane: 'meter',
+      numerator: 3,
+      denominator: 4,
+    });
+    expect(timelineValueAt(project, 'meter', 10 as Tick, defaults)).toEqual({
+      lane: 'meter',
+      numerator: 4,
+      denominator: 4,
+    });
+    expect(timelineValueAt(project, 'scale', 20 as Tick, defaults)).toEqual({
+      lane: 'scale',
+      scale: { fifths: 2, mode: 'minor' },
+    });
+    expect(timelineValueAt(project, 'scale', 30 as Tick, defaults)).toEqual({
+      lane: 'scale',
+      scale: { fifths: 2, mode: 'minor' },
+    });
+    expect(timelineValueAt(project, 'scale', 10 as Tick, defaults)).toEqual({
+      lane: 'scale',
+      scale: { fifths: 0, mode: 'major' },
+    });
+  });
+
+  test('adds and replaces a point while preserving the other lane maps', () => {
+    const maps = deepFreeze({
+      tempoMap: [
+        { at: 0 as Tick, microsecondsPerQuarter: 500_000 },
+        { at: 30 as Tick, microsecondsPerQuarter: 400_000 },
+      ],
+      meterMap: [{ at: 0 as Tick, numerator: 4, denominator: 4 }],
+      scaleMap: [
+        { at: 0 as Tick, scale: { fifths: 0, mode: 'major' as const } },
+      ],
+    });
+
+    const added = withTimelinePointValue(
+      maps,
+      20 as Tick,
+      deepFreeze({ lane: 'tempo', bpm: 120 }),
+    );
+    expect(added.tempoMap).toEqual([
+      { at: 0, microsecondsPerQuarter: 500_000 },
+      { at: 20, microsecondsPerQuarter: 500_000 },
+      { at: 30, microsecondsPerQuarter: 400_000 },
+    ]);
+    expect(added.meterMap).toBe(maps.meterMap);
+    expect(added.scaleMap).toBe(maps.scaleMap);
+
+    const replaced = withTimelinePointValue(
+      maps,
+      30 as Tick,
+      deepFreeze({ lane: 'tempo', bpm: 60 }),
+    );
+    expect(replaced.tempoMap).toEqual([
+      { at: 0, microsecondsPerQuarter: 500_000 },
+      { at: 30, microsecondsPerQuarter: 1_000_000 },
+    ]);
+    expect(replaced.meterMap).toBe(maps.meterMap);
+    expect(replaced.scaleMap).toBe(maps.scaleMap);
+    expect(maps.tempoMap[1]?.microsecondsPerQuarter).toBe(400_000);
+  });
+
+  test('compares timeline values by lane and value', () => {
+    expect(
+      sameTimelinePointValue(
+        deepFreeze({ lane: 'tempo', bpm: 120 }),
+        deepFreeze({ lane: 'tempo', bpm: 120 }),
+      ),
+    ).toBe(true);
+    expect(
+      sameTimelinePointValue(
+        deepFreeze({ lane: 'meter', numerator: 3, denominator: 4 }),
+        deepFreeze({ lane: 'meter', numerator: 3, denominator: 8 }),
+      ),
+    ).toBe(false);
+    expect(
+      sameTimelinePointValue(
+        deepFreeze({ lane: 'scale', scale: { fifths: 2, mode: 'minor' } }),
+        deepFreeze({ lane: 'scale', scale: { fifths: 2, mode: 'major' } }),
+      ),
+    ).toBe(false);
+    expect(
+      sameTimelinePointValue(
+        deepFreeze({ lane: 'tempo', bpm: 120 }),
+        deepFreeze({ lane: 'meter', numerator: 4, denominator: 4 }),
+      ),
+    ).toBe(false);
+  });
+
+  test('builds map commands for each timeline lane', () => {
+    const maps = deepFreeze({
+      tempoMap: [{ at: 12 as Tick, microsecondsPerQuarter: 400_000 }],
+      meterMap: [{ at: 24 as Tick, numerator: 3, denominator: 4 }],
+      scaleMap: [
+        { at: 36 as Tick, scale: { fifths: -2, mode: 'minor' as const } },
+      ],
+    });
+
+    expect(timelineLaneCommand('tempo', maps)).toEqual({
+      type: 'set-tempo-map',
+      tempoMap: maps.tempoMap,
+    });
+    expect(timelineLaneCommand('meter', maps)).toEqual({
+      type: 'set-meter-map',
+      meterMap: maps.meterMap,
+    });
+    expect(timelineLaneCommand('scale', maps)).toEqual({
+      type: 'set-scale-map',
+      scaleMap: maps.scaleMap,
+    });
   });
 });

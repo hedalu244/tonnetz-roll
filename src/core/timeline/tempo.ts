@@ -3,6 +3,19 @@ import { nonNegative } from './change-points';
 import type { TimelineDefaults } from './types';
 import { effectiveTempoMap } from './change-points';
 
+const MICROSECONDS_PER_SECOND = 1_000_000;
+const MICROSECONDS_PER_MINUTE = 60 * MICROSECONDS_PER_SECOND;
+
+export function bpmFromMicrosecondsPerQuarter(
+  microsecondsPerQuarter: number,
+): number {
+  return MICROSECONDS_PER_MINUTE / microsecondsPerQuarter;
+}
+
+export function microsecondsPerQuarterFromBpm(bpm: number): number {
+  return MICROSECONDS_PER_MINUTE / bpm;
+}
+
 export function tickToSeconds(
   project: Project,
   tick: number,
@@ -19,7 +32,8 @@ export function tickToSeconds(
     const segmentEnd = Math.min(target, next.at);
     const segmentTicks = Math.max(0, segmentEnd - point.at);
     elapsed +=
-      (segmentTicks * point.microsecondsPerQuarter) / (project.ppq * 1_000_000);
+      (segmentTicks * point.microsecondsPerQuarter) /
+      (project.ppq * MICROSECONDS_PER_SECOND);
     if (target <= next.at) return elapsed;
   }
 
@@ -28,7 +42,7 @@ export function tickToSeconds(
   return (
     elapsed +
     (segmentTicks * lastPoint.microsecondsPerQuarter) /
-      (project.ppq * 1_000_000)
+      (project.ppq * MICROSECONDS_PER_SECOND)
   );
 }
 
@@ -46,7 +60,7 @@ export function secondsToTick(
     const point = tempoMap[index]!;
     const next = tempoMap[index + 1]!;
     const secondsPerTick =
-      point.microsecondsPerQuarter / (project.ppq * 1_000_000);
+      point.microsecondsPerQuarter / (project.ppq * MICROSECONDS_PER_SECOND);
     const segmentSeconds = (next.at - point.at) * secondsPerTick;
     if (target <= elapsed + segmentSeconds) {
       return point.at + (target - elapsed) / secondsPerTick;
@@ -56,6 +70,6 @@ export function secondsToTick(
 
   const lastPoint = tempoMap[lastIndex]!;
   const secondsPerTick =
-    lastPoint.microsecondsPerQuarter / (project.ppq * 1_000_000);
+    lastPoint.microsecondsPerQuarter / (project.ppq * MICROSECONDS_PER_SECOND);
   return lastPoint.at + (target - elapsed) / secondsPerTick;
 }

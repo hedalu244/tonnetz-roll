@@ -1,10 +1,5 @@
 import type { GridSpec } from '../../core/timeline';
-import type {
-  OklchColor,
-  ScaleDefinition,
-  Tick,
-  TrackId,
-} from '../../core/model';
+import type { OklchColor, Tick, TrackId } from '../../core/model';
 import type {
   AppearancePatch,
   ConfigPatch,
@@ -22,16 +17,13 @@ import type {
   HeadAfterInsert,
   TrackRow,
   TrackView,
+  TimelinePointValue,
 } from '../editor';
 import type { EditorArea, EditorScene, SceneSize } from '../scene';
 import type { MidiDeviceInfo } from '../../ports';
 import type { Point } from '../../core/geometry';
 import type { TimelineLane } from '../editor';
 
-export type TimelinePointValue =
-  | Readonly<{ lane: 'tempo'; bpm: number }>
-  | Readonly<{ lane: 'meter'; numerator: number; denominator: number }>
-  | Readonly<{ lane: 'scale'; scale: ScaleDefinition }>;
 export type TimelineEditorSnapshot = Readonly<{
   mode: 'edit' | 'add';
   at: Tick;

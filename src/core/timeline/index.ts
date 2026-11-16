@@ -36,9 +36,6 @@ export {
   withMeterPoint,
   withScalePoint,
   withTempoPoint,
-  withoutMeterPoint,
-  withoutScalePoint,
-  withoutTempoPoint,
 } from './change-points';
 export {
   barLineAfter,
@@ -49,4 +46,9 @@ export {
   meterLengths,
   timeGridLines,
 } from './meter';
-export { secondsToTick, tickToSeconds } from './tempo';
+export {
+  bpmFromMicrosecondsPerQuarter,
+  microsecondsPerQuarterFromBpm,
+  secondsToTick,
+  tickToSeconds,
+} from './tempo';

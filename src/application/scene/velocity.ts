@@ -4,7 +4,7 @@ import { tickToX } from '../../core/geometry';
 import type { Rect } from '../../core/geometry';
 import type { EditorSession } from '../editor';
 import type { AreaDisplay } from '../editor';
-import { isTrackEditable } from '../editor';
+import { isTrackEditable, scaleAtOrDefault } from '../editor';
 import type { TimelineDefaults } from '../../core/timeline';
 import type { ResolvedAppearance } from '../config';
 import type {
@@ -14,12 +14,7 @@ import type {
   ViewGeometry,
 } from './types';
 import type { SceneStyleResolver } from './style-resolver';
-import {
-  pitchClass,
-  midiForPitch,
-  noteColor,
-  scaleAtOrDefault,
-} from './scene-common';
+import { pitchClass, midiForPitch, noteColor } from './scene-common';
 
 function velocityY(valueArea: Rect, velocity: number): number {
   return valueArea.y + valueArea.height * (1 - velocity / VELOCITY_MAX);

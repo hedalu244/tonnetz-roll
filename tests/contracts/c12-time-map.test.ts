@@ -264,6 +264,48 @@ function leftClickNote(editor: EditorController, noteId: NoteId): void {
 }
 
 describe('C12 time-map editing', () => {
+  test('keeps timeline selection references during pointer-only dispatches', () => {
+    const base = createDefaultProject();
+    const project = deepFreeze({
+      ...base,
+      tempoMap: [{ at: 0 as Tick, microsecondsPerQuarter: 500_000 }],
+    });
+    const session = deepFreeze({
+      ...createDefaultSession(project),
+      timelineSelection: [{ lane: 'tempo' as const, at: 0 as Tick }],
+    });
+    const editor = createRuntime({ project, session });
+    const selected = editor.getSnapshot().editor.session.timelineSelection;
+
+    dispatch(editor, {
+      type: 'pointer-move',
+      pointerId: 81,
+      point: { x: 12, y: 20 },
+      buttons: 0,
+      modifiers: NO_MODIFIERS,
+    });
+    expect(editor.getSnapshot().editor.session.timelineSelection).toBe(
+      selected,
+    );
+    dispatch(editor, {
+      type: 'pointer-move',
+      pointerId: 81,
+      point: { x: 28, y: 34 },
+      buttons: 0,
+      modifiers: NO_MODIFIERS,
+    });
+    expect(editor.getSnapshot().editor.session.timelineSelection).toBe(
+      selected,
+    );
+
+    dispatch(editor, {
+      type: 'update-layout',
+      patch: { tempoLaneVisible: false },
+    });
+    expect(editor.getSnapshot().editor.session.timelineSelection).toEqual([]);
+    editor.dispose();
+  });
+
   test('moves an unselected point alone, replaces a destination and undoes the move', () => {
     const base = createDefaultProject();
     const note = makeNote(base);

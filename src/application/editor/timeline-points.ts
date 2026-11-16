@@ -1,14 +1,66 @@
 import type { EditCommand } from '../../core/edit';
-import type { Project, Tick } from '../../core/model';
+import type { Project, ScaleDefinition, Tick } from '../../core/model';
+import {
+  meterAt,
+  scaleAt,
+  tempoAt,
+  withMeterPoint,
+  withScalePoint,
+  withTempoPoint,
+} from '../../core/timeline';
+import type { TimelineDefaults } from '../../core/timeline';
+import {
+  bpmFromMicrosecondsPerQuarter,
+  microsecondsPerQuarterFromBpm,
+} from '../../core/timeline';
 import type { EditorSession, TimelinePointRef } from './session';
 import { TIMELINE_LANES } from './timeline-lanes';
+import type { TimelineLane, TimelinePointValue } from './timeline-lanes';
 
 export type TimelineMaps = Pick<Project, 'tempoMap' | 'meterMap' | 'scaleMap'>;
+export type TimelineMapEditCommand = Extract<
+  EditCommand,
+  { type: 'compound' }
+>['commands'][number];
+
+const TIMELINE_LANE_MAPS = {
+  tempo: 'tempoMap',
+  meter: 'meterMap',
+  scale: 'scaleMap',
+} as const satisfies Readonly<Record<TimelineLane, keyof TimelineMaps>>;
 
 type UpdateTimelineLane = <Point extends Readonly<{ at: Tick }>>(
   points: readonly Point[],
   selectedTicks: ReadonlySet<Tick>,
 ) => readonly Point[];
+
+function updateLaneMap(
+  maps: TimelineMaps,
+  lane: TimelineLane,
+  selectedTicks: ReadonlySet<Tick>,
+  update: UpdateTimelineLane,
+): TimelineMaps {
+  switch (lane) {
+    case 'tempo': {
+      const tempoMap = update(maps.tempoMap, selectedTicks);
+      return tempoMap === maps.tempoMap
+        ? maps
+        : Object.freeze({ ...maps, tempoMap });
+    }
+    case 'meter': {
+      const meterMap = update(maps.meterMap, selectedTicks);
+      return meterMap === maps.meterMap
+        ? maps
+        : Object.freeze({ ...maps, meterMap });
+    }
+    case 'scale': {
+      const scaleMap = update(maps.scaleMap, selectedTicks);
+      return scaleMap === maps.scaleMap
+        ? maps
+        : Object.freeze({ ...maps, scaleMap });
+    }
+  }
+}
 
 function updateSelectedLanes(
   maps: TimelineMaps,
@@ -25,29 +77,13 @@ function updateSelectedLanes(
     selectedTicks.add(point.at);
   }
 
-  let tempoMap = maps.tempoMap;
-  let meterMap = maps.meterMap;
-  let scaleMap = maps.scaleMap;
+  let updatedMaps = maps;
   for (const lane of TIMELINE_LANES) {
     const selectedTicks = selectedTicksByLane.get(lane);
     if (selectedTicks === undefined) continue;
-    switch (lane) {
-      case 'tempo':
-        tempoMap = update(maps.tempoMap, selectedTicks);
-        break;
-      case 'meter':
-        meterMap = update(maps.meterMap, selectedTicks);
-        break;
-      case 'scale':
-        scaleMap = update(maps.scaleMap, selectedTicks);
-        break;
-    }
+    updatedMaps = updateLaneMap(updatedMaps, lane, selectedTicks, update);
   }
-  return tempoMap === maps.tempoMap &&
-    meterMap === maps.meterMap &&
-    scaleMap === maps.scaleMap
-    ? maps
-    : Object.freeze({ tempoMap, meterMap, scaleMap });
+  return updatedMaps;
 }
 
 function moveLanePoints<Point extends Readonly<{ at: Tick }>>(
@@ -115,16 +151,9 @@ export function shiftTimelinePoints(
 
 function lanePoints(
   project: Project,
-  lane: TimelinePointRef['lane'],
+  lane: TimelineLane,
 ): readonly Readonly<{ at: Tick }>[] {
-  switch (lane) {
-    case 'tempo':
-      return project.tempoMap;
-    case 'meter':
-      return project.meterMap;
-    case 'scale':
-      return project.scaleMap;
-  }
+  return project[TIMELINE_LANE_MAPS[lane]];
 }
 
 export function hasTimelinePoint(
@@ -159,9 +188,15 @@ export function existingTimelinePoints(
   points: readonly TimelinePointRef[],
   project: Project,
 ): readonly TimelinePointRef[] {
+  const ticksByLane = new Map<TimelineLane, ReadonlySet<Tick>>();
+  for (const lane of TIMELINE_LANES)
+    ticksByLane.set(
+      lane,
+      new Set(lanePoints(project, lane).map(({ at }) => at)),
+    );
   const unique = new Map<string, TimelinePointRef>();
   for (const reference of points) {
-    if (hasTimelinePoint(project, reference.lane, reference.at))
+    if (ticksByLane.get(reference.lane)?.has(reference.at))
       unique.set(`${reference.lane}:${reference.at}`, reference);
   }
   return Object.freeze(
@@ -203,34 +238,134 @@ export function allTimelinePoints(
   );
 }
 
-type TimelinePointDeletionCommand = Extract<
-  EditCommand,
-  { type: 'compound' }
->['commands'][number];
+export function timelineLaneCommand(
+  lane: TimelineLane,
+  maps: TimelineMaps,
+): TimelineMapEditCommand {
+  switch (lane) {
+    case 'tempo':
+      return Object.freeze({ type: 'set-tempo-map', tempoMap: maps.tempoMap });
+    case 'meter':
+      return Object.freeze({ type: 'set-meter-map', meterMap: maps.meterMap });
+    case 'scale':
+      return Object.freeze({ type: 'set-scale-map', scaleMap: maps.scaleMap });
+  }
+}
 
 export function timelineMapCommands(
   before: TimelineMaps,
   after: TimelineMaps,
-): readonly TimelinePointDeletionCommand[] {
-  const commands: TimelinePointDeletionCommand[] = [];
-  if (before.tempoMap !== after.tempoMap)
-    commands.push(
-      Object.freeze({ type: 'set-tempo-map', tempoMap: after.tempoMap }),
-    );
-  if (before.meterMap !== after.meterMap)
-    commands.push(
-      Object.freeze({ type: 'set-meter-map', meterMap: after.meterMap }),
-    );
-  if (before.scaleMap !== after.scaleMap)
-    commands.push(
-      Object.freeze({ type: 'set-scale-map', scaleMap: after.scaleMap }),
-    );
+): readonly TimelineMapEditCommand[] {
+  const commands: TimelineMapEditCommand[] = [];
+  for (const lane of TIMELINE_LANES) {
+    const mapKey = TIMELINE_LANE_MAPS[lane];
+    if (before[mapKey] !== after[mapKey])
+      commands.push(timelineLaneCommand(lane, after));
+  }
   return Object.freeze(commands);
+}
+
+export function timelineValueAt(
+  project: Project,
+  lane: TimelineLane,
+  at: Tick,
+  defaults: TimelineDefaults,
+): TimelinePointValue {
+  switch (lane) {
+    case 'tempo':
+      return Object.freeze({
+        lane,
+        bpm: bpmFromMicrosecondsPerQuarter(
+          tempoAt(project, at, defaults).microsecondsPerQuarter,
+        ),
+      });
+    case 'meter': {
+      const meter = meterAt(project, at, defaults);
+      return Object.freeze({
+        lane,
+        numerator: meter.numerator,
+        denominator: meter.denominator,
+      });
+    }
+    case 'scale':
+      return Object.freeze({
+        lane,
+        scale: scaleAtOrDefault(project, at, defaults),
+      });
+  }
+}
+
+export function scaleAtOrDefault(
+  project: Project,
+  tick: number,
+  defaults: TimelineDefaults,
+): ScaleDefinition {
+  const result = scaleAt(project, tick, defaults);
+  return result.ok ? result.value : defaults.scale;
+}
+
+export function sameTimelinePointValue(
+  left: TimelinePointValue,
+  right: TimelinePointValue,
+): boolean {
+  switch (left.lane) {
+    case 'tempo':
+      return right.lane === 'tempo' && left.bpm === right.bpm;
+    case 'meter':
+      return (
+        right.lane === 'meter' &&
+        left.numerator === right.numerator &&
+        left.denominator === right.denominator
+      );
+    case 'scale':
+      return (
+        right.lane === 'scale' &&
+        left.scale.fifths === right.scale.fifths &&
+        left.scale.mode === right.scale.mode
+      );
+  }
+}
+
+export function withTimelinePointValue(
+  maps: TimelineMaps,
+  at: Tick,
+  value: TimelinePointValue,
+): TimelineMaps {
+  switch (value.lane) {
+    case 'tempo':
+      return Object.freeze({
+        ...maps,
+        tempoMap: withTempoPoint(maps.tempoMap, {
+          at,
+          microsecondsPerQuarter: microsecondsPerQuarterFromBpm(value.bpm),
+        }),
+      });
+    case 'meter':
+      return Object.freeze({
+        ...maps,
+        meterMap: withMeterPoint(maps.meterMap, {
+          at,
+          numerator: value.numerator,
+          denominator: value.denominator,
+        }),
+      });
+    case 'scale':
+      return Object.freeze({
+        ...maps,
+        scaleMap: withScalePoint(maps.scaleMap, {
+          at,
+          scale: Object.freeze({
+            fifths: value.scale.fifths,
+            mode: value.scale.mode,
+          }),
+        }),
+      });
+  }
 }
 
 export function timelinePointDeletionCommands(
   project: Project,
   points: readonly TimelinePointRef[],
-): readonly TimelinePointDeletionCommand[] {
+): readonly TimelineMapEditCommand[] {
   return timelineMapCommands(project, removeTimelinePoints(project, points));
 }

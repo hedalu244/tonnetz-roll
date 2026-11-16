@@ -4,10 +4,7 @@ import type { NoteId, Project, Tick } from '../../core/model';
 import { editableSelection, validEditTrackId } from './tracks';
 import type { EditorSession } from './session';
 import type { TimelinePointRef } from './session';
-import {
-  existingTimelinePoints,
-  sameTimelinePoints,
-} from './timeline-selection';
+import { existingTimelinePoints, sameTimelinePoints } from './timeline-points';
 
 export type {
   EditorSession,

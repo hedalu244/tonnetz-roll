@@ -1,6 +1,7 @@
 import type { Project, ScaleDefinition, Tick } from '../../core/model';
 import type { TimelineDefaults } from '../../core/timeline';
 import {
+  bpmFromMicrosecondsPerQuarter,
   lastChangePointAtOrBefore,
   longestBarTicks,
   timeGridLines,
@@ -125,7 +126,7 @@ type RulerLaneInput<Value> = Readonly<{
 }>;
 
 function tempoLabel(value: TimelineDefaults['tempo']): string {
-  return `♩=${formatBpm(60_000_000 / value.microsecondsPerQuarter)}`;
+  return `♩=${formatBpm(bpmFromMicrosecondsPerQuarter(value.microsecondsPerQuarter))}`;
 }
 
 function meterLabel(value: TimelineDefaults['meter']): string {

@@ -186,29 +186,11 @@ function withPoint<Point extends Readonly<{ at: Tick }>>(
   return Object.freeze(points);
 }
 
-function withoutPoint<Point extends Readonly<{ at: Tick }>>(
-  map: readonly Point[],
-  at: Tick,
-): readonly Point[] {
-  return Object.freeze(
-    map
-      .filter((point) => point.at !== at)
-      .map((point) => Object.freeze({ ...point })),
-  );
-}
-
 export function withTempoPoint(
   map: readonly TempoPoint[],
   point: TempoPoint,
 ): readonly TempoPoint[] {
   return withPoint(map, point);
-}
-
-export function withoutTempoPoint(
-  map: readonly TempoPoint[],
-  at: Tick,
-): readonly TempoPoint[] {
-  return withoutPoint(map, at);
 }
 
 export function withMeterPoint(
@@ -218,23 +200,9 @@ export function withMeterPoint(
   return withPoint(map, point);
 }
 
-export function withoutMeterPoint(
-  map: readonly MeterPoint[],
-  at: Tick,
-): readonly MeterPoint[] {
-  return withoutPoint(map, at);
-}
-
 export function withScalePoint(
   map: readonly ScalePoint[],
   point: ScalePoint,
 ): readonly ScalePoint[] {
   return withPoint(map, point);
-}
-
-export function withoutScalePoint(
-  map: readonly ScalePoint[],
-  at: Tick,
-): readonly ScalePoint[] {
-  return withoutPoint(map, at);
 }
