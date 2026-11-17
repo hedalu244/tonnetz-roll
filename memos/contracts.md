@@ -656,7 +656,7 @@ declare function createEditor(initial: EditorInitialState, ports: EditorPorts): 
 
 `Track.color` は必須である([spec 第3.9節](spec.md#section-3-9))。テーマの `trackPalette` は新しいトラックに与える色の並びで、ランタイムはトラックの追加、新規作成、MIDIの読込で、その時点の有効な配色のテーマの `trackPalette` を使う。`EditorInitialState.createNewProject` はその並びを引数に受け取る。`set-track-color` の `color` はnullを取らない。`AppSnapshot.trackRows` の行は表示色 `color` を持つ。
 
-テンポ・拍子・調の変化点の意図は、編集ヘッドではなくtickで対象を指す次の3つである(U185)。変化点の選択はセッションに持つ。
+テンポ・拍子・調の変化点の意図は、編集ヘッドではなくtickで対象を指す次の3つである。変化点の選択はセッションに持つ。
 
 ```ts
 type TimelinePointValue =
