@@ -4,9 +4,10 @@
 
 - 要件の正本: `memos/concept.md`
 - 仕様: `memos/spec.md` (旧 plan.md 第1・3・5節)
-- 基本設計: `memos/design.md` (旧 plan.md 第2・4・6・8節)
+- 基本設計: `memos/design.md` (旧 plan.md 第2・4・6・8節と、発音とMIDI機器の第13節)
 - 公開 API 契約: `memos/contracts.md` (旧 plan.md 第7節)
-- 状況・将来計画・判断: `memos/plan.md` (旧 plan.md 第9〜12節)。節番号は旧番号を維持する。
+- 状況・作業順・作業の原則・未合意の判断: `memos/plan.md` (旧 plan.md 第9〜12節)。節番号は旧番号を維持する。P4以降の作業は通し番号(P4〜P11)で、未実装の設計には各文書で番号を付ける。
+- リファクタリングの候補: `memos/refactoring-todo.md`
 - 指示に含まれない仕様変更はしない。`concept.md` はユーザー管理文書であり編集しない。`memos/tonality.md` は不採用案の記録で、実装根拠にしない。
 
 ## 進め方

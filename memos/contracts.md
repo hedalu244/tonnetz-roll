@@ -77,6 +77,8 @@ declare function scalePitchClasses(scale: ScaleDefinition): Result<readonly Pitc
 
 `scalePitchClasses` は標準調号を検証し、[第5.4節](spec.md#section-5-4)の規則で所属音を昇順・重複なしで返す。
 
+P6でこの節を組み替える([design 第4.5節](design.md#section-4-5))。`pitchOffset` は `stepOffset` に改め、`pitchToMidi`・`pitchFromMidi` とMIDIの基準はMIDIの境界の公開エントリへ移し、音名・鍵の形・所属音・ピッチクラスは音律から作る音高の体系の問い合わせにする。
+
 **契約テスト C02:** 周波数比の乗法的な合成、全MIDIノートの `pitchToMidi(pitchFromMidi(n)) = n`、代表元の最小性と決定性、パンと正の横倍率変更での不変性、行列式±1の基底変換での同値性、表示変更で保存済み座標・Undo履歴を書き換えないこと、退化射影と到達不能な音高の拒否、`pitchOffset` の差分の正確さと符号反転を保証する。回帰例は初期基底の `(4,-3)`、全整数ステップを覆わない基底 `(5,10)`、純正律の生成元比 `2,3`、参照実装の `(12,19)` と `(19,30)` である。所属音は既知の調号と異名同音の調号で検証し、長調と自然短調の一致、スケールが代表座標を変えないことも保証する。
 
 <a id="section-7-3"></a>
@@ -108,7 +110,7 @@ declare function spanFromDrag(
 
 `TonnetzLayout` は表示用横方向と原点、`TonnetzTransform` は検証済み可逆変換。縦方向は `referenceY - pixelsPerOctave * log2(f/referenceHz)` で拘束する。`pointToLattice` は実数の逆座標を返し、近傍の整数座標へ入力するかどうかは当たり判定の責務とする。
 
-`representativeProjection` は現在の表示の横方向を取り出し、格子原点からのX差を求める不変DTOを返す。画面内の平行移動成分を含めず、表示の傾き・シアーは含める。applicationが入力開始時に取得してpitchへ渡す。
+`representativeProjection` は現在の表示の横方向を取り出し、格子原点からのX差を求める不変DTOを返す。画面内の平行移動成分を含めず、表示の傾き・シアーは含める。applicationが入力開始時に取得してpitchへ渡す。P4で、`TonnetzLayout` の横方向の形式を形の設定(プリセット・シアー・左右反転)から求める関数と、プリセットの辺を足す([design 第4.6節](design.md#section-4-6))。
 
 `SnapPolicy` の丸め方は `nearest`(中点は未来側)と `floor` で、時間軸のシークは `nearest`、ピアノロールの入力の基準時刻は既定で `floor` を使う。`spanFromDrag` は[第3.2節](spec.md#section-3-2)の規則で長さと向きを求める。`alreadyDragged` がtrueなら閾値以内の `dx` もドラッグとして扱い、`reach = dx + anchorOffsetPx` とする。`anchorOffsetPx` は押した点のXから基準時刻のXを引いた値で、ピアノロールの入力だけが渡す。クリックの長さはランタイムが基準時刻のセルまたは[第3.16節](spec.md#section-3-16)の入力設定と記憶から求めて渡す。時刻の0による打ち切りは押した時刻を知る `reduceGesture` の責務とする。数値的に不安定な行列は、名前付きの最小正則性基準で拒否する。
 
@@ -152,7 +154,7 @@ declare function redo(state: EditorState): EditorState;
 
 `EditSessionPatch` は編集に付随する選択、編集ヘッド、編集対象トラックの更新だけを表す。`commitEdit` はProject、選択、ヘッド、履歴を原子的に更新する。coreの編集関数は再生状態・DOM・キーボードを知らない。
 
-P3Dのフィードバックで、`EditSessionPatch` に `timelineSelection?: readonly TimelinePointRef[]` を足した。`commitEdit` は、これがあればその値、なくて `selection` が `'affected'` なら空、それ以外なら編集前の値を変化点の選択にする。履歴の項目は編集前後の変化点の選択を持ち、Undo・Redoで戻す。
+`EditSessionPatch` は `timelineSelection?: readonly TimelinePointRef[]` も持つ。`commitEdit` は、これがあればその値、なくて `selection` が `'affected'` なら空、それ以外なら編集前の値を変化点の選択にする。履歴の項目は編集前後の変化点の選択を持ち、Undo・Redoで戻す。
 
 削除対象・置換対象IDの不在は `UnknownNote` エラーとして全体を拒否する。`replace-notes` は既存IDを保持し、新規作成とは区別する。移動、リサイズ、ベロシティ、クォンタイズ、キーボードでの編集はすべて `replace-notes` で表す。貼り付けと複製は `insert-notes` で表す。`compound` は分割や結合のように複数のコマンドを1件の履歴にまとめ、途中で失敗したら全体を拒否する。入れ子は型で作れず、型を持たない呼び出しの入れ子は `NestedCompound` で拒否する。`set-tracks` で消すトラックのノートも一緒に消す。
 
@@ -242,13 +244,13 @@ declare function resolveShortcut(chord: KeyChord, context: ShortcutContext, keym
 
 キーバインドはキーから直接ノートを操作せず、`delete-selection`、`undo`、`seek-next-grid` 等の `ShortcutCommand` へ変換する。[第3.6節](spec.md#section-3-6)のキーをそれぞれコマンドにする。コマンドの解決は再生状態を見ない。テキスト入力・IME変換中は編集ショートカットを実行しない。ダイアログが開いている間も実行せず、操作後に焦点がbodyへ戻った場合も同じように抑止する。ダイアログのボタンでSpaceを押したり、キーの候補を確定したりした後に背後の編集や再生が動くことを防ぐためである。
 
-P3Bでの補足: `KeyChord` の意味と同値判定、キー収集、ローカルなUI操作の優先、コマンド単位のキーリピート方針は[第8.5節](design.md#section-8-5)に従う。設定と解決で同じ正規化を使い、割当を変えても `ShortcutContext` による抑止を迂回しない。ジェスチャ中に許すコマンドは既存どおり `cancel` と `toggle-playback` だけで、ヘッドのスクラブ中はランタイムの既存制約も保つ。
+`KeyChord` の意味と同値判定、キー収集、ローカルなUI操作の優先、コマンド単位のキーリピート方針は[第8.5節](design.md#section-8-5)に従う。設定と解決で同じ正規化を使い、割当を変えても `ShortcutContext` による抑止を迂回しない。ジェスチャ中に許すコマンドは既存どおり `cancel` と `toggle-playback` だけで、ヘッドのスクラブ中はランタイムの既存制約も保つ。
 
 **契約テスト C05:** 操作列で、入力後の編集ヘッドの2つの設定と入力元の組み合わせ、座標とヘッドの固定、領域外へのドラッグ、最後のmove欠落、縦ずれ、別pointerの無視、二重end、全キャンセル経路を確認する。move回数にかかわらず確定は最大1回、キャンセルは0回とする。入力元が異なっても同じ音高・ヘッド・長さなら音高・時間の編集結果は一致し、トネッツ入力固有の座標は保持する。ノートの編集、範囲選択、時間軸のドラッグ、ベロシティの先端とカーブは[第3.3節](spec.md#section-3-3)、[第3.6節](spec.md#section-3-6)、[第3.13節](spec.md#section-3-13)のとおりに確認する。性質テストでは、カーブの線分を途中で分割しても結果が1以内で一致すること、跨いでいない棒の値が変わらないことを確認する。
 
-P3Bではカスタム割当・空配列・複数割当、英字大小・Space・Shift付き記号と4修飾キーの照合、フォーカス・IME・ジェスチャによる抑止もC05で保証する。DOM固有の収集・AltGraph・キーリピート・ローカル操作の優先はE2Eで確認する。UX改修では、追加／置換からの即時収集、開始キーの解放待ち、候補取得後も続く入力と競合表示の更新、確定前の無変更をE2Eで保証する。候補の有無によらずEnter・Tab・Space・Escapeと修飾キー付きEscapeを収集し、ボタン操作・フォーカス移動・閉鎖を起こさないこと、確定・取消はマウス操作だけであること、外側クリック・失焦で取り消さず復帰で収集を再開することも確認する。
+キー割当のカスタム割当・空配列・複数割当、英字大小・Space・Shift付き記号と4修飾キーの照合、フォーカス・IME・ジェスチャによる抑止もC05で保証する。DOM固有の収集・AltGraph・キーリピート・ローカル操作の優先はE2Eで確認する。E2Eでは、追加／置換からの即時収集、開始キーの解放待ち、候補取得後も続く入力と競合表示の更新、確定前の無変更をE2Eで保証する。候補の有無によらずEnter・Tab・Space・Escapeと修飾キー付きEscapeを収集し、ボタン操作・フォーカス移動・閉鎖を起こさないこと、確定・取消はマウス操作だけであること、外側クリック・失焦で取り消さず復帰で収集を再開することも確認する。
 
-**P3B追加のマウスAPI:** [第8.7節](design.md#section-8-7)の型を使う。runtimeの共通の確定へ接続するため、進行中のジェスチャが解放時に確定する主編集を返す `gestureNoteCommit` と、`gesturePreviews` のIDごとの置き換え(省略可能な第2引数)も公開する。
+**マウスAPI:** [第8.7節](design.md#section-8-7)の型を使う。runtimeの共通の確定へ接続するため、進行中のジェスチャが解放時に確定する主編集を返す `gestureNoteCommit` と、`gesturePreviews` のIDごとの置き換え(省略可能な第2引数)も公開する。
 
 ```ts
 declare function resolvePointerBinding(
@@ -279,7 +281,7 @@ declare function pointerBindingKeys(
 
 `NoteOverlapInput` は変更前と主編集検証後のProject、補正を起こす変更済みID、主編集の全対象ID、補正方針を持つ。全対象IDによる保護は置換だけに使い、短縮では編集対象自身もNoteOnの時刻順で補正する。`NoteOverlapPlan` は補正なし(`none`)、短縮(`truncate`、短縮後のノート)、置換(`replace`、削除する既存ID)の判別可能なunionで、ID・時刻を内部で生成しない。短縮も削除も生じなければ `none` を返す。短縮は候補Projectの全NoteOnとIDを維持し、削除・分割を行わない。同時刻のNoteOnは両方を残す。Projectの音楽空間の相違や主対象の不在は `InvalidOverlapInput`、対象外音律は `UnsupportedPitchSpace` として拒否する。runtimeは主編集→補正の平らなcompoundを作り、`applyEdit` と `commitEdit` のシグネチャは変更せず、補正を含めて1回の原子的な確定にする。
 
-**追加実装時のC05・性質の検証:** 割当と補助の合成、開始修飾キーの消費、Ctrl/Metaの独立、配列順によらない決定、動的な複製・軸・スナップ・選択演算、入力設定と記憶、直接入力の音高追従、選択判定3方式、選択維持、単ノートの端反転と複数での非反転、複数リサイズの境界を保証する。移動本体は両スナップ方式と境界で開始差・音程差・長さを保ち、重なり保持なら確定後も保つ性質を検証する。既知の例としてグリッド120 tick、開始30と170の2音を使い、相対移動120なら150と290、掴んだ30を絶対位置120へ合わせる移動なら120と260になることを確認する。
+**マウスの設定のC05・性質の検証:** 割当と補助の合成、開始修飾キーの消費、Ctrl/Metaの独立、配列順によらない決定、動的な複製・軸・スナップ・選択演算、入力設定と記憶、直接入力の音高追従、選択判定3方式、選択維持、単ノートの端反転と複数での非反転、複数リサイズの境界を保証する。移動本体は両スナップ方式と境界で開始差・音程差・長さを保ち、重なり保持なら確定後も保つ性質を検証する。既知の例としてグリッド120 tick、開始30と170の2音を使い、相対移動120なら150と290、掴んだ30を絶対位置120へ合わせる移動なら120と260になることを確認する。
 
 重なりは[第3.16節](spec.md#section-3-16)の前後両方向・包含・同時刻・隣接の既知の区間例、複数の後続NoteOn、変更された主対象同士、完全重複・無変更で検証する。短縮は候補Projectの全NoteOn・ID・座標・ベロシティ・ノート数を保ち、対象となった異なるNoteOnの組が補正後に重ならず、無関係な既存ノート同士を一括補正しない性質を確認する。既存ノートと編集対象のラベルを入れ替えても、補正対象の同じ時間区間に対して同じ結果となること、入力のfreeze、候補の処理順によらない決定性も保証する。置換だけは主編集の全対象を保護する。実装の手順を期待値側へ写さない。
 
@@ -325,7 +327,7 @@ timelineはこのほかに、前後のグリッド線、範囲内の線の列挙
 
 スケール照会に必要な曲情報は `scaleMap` だけとし、Project全体もそのまま渡せる。背景の再利用はスケールマップと表示範囲・配色・既定値に依存し、ノートだけの編集で背景の区間を作り直さない。
 
-`SceneInput` はProject、`TimelineDefaults`、解決済みの配色、セッション、プレビューの列、隠すノート、編集中のベロシティ、範囲選択の矩形、表示ヘッド、再生ヘッド、表示設定、MIDIの基準、表示領域の寸法、領域の大きさと表示(`layoutPreferences: LayoutPreferences`、P3C)を持つ。プレビューは実ノートまたは入力既定値のベロシティを持つ。`EditorScene` はReactやSVGの型を含まない描画DTOである。`createSceneBuilder` は `buildScene` と同じ結果を返し、前回と同じ入力の部分を再利用する。編集面の配置が読まないトラック一覧の3項目(`trackPanelWidthPx`・`trackPanelVisible`・`trackPanelMinimized`)だけが異なる `layoutPreferences` は前回と同じ入力として扱い、`geometry` とその他の部分の参照を保つ。部分の列(ノード・辺・鍵・行・ノート・グリッド線・小節線・変化点・ベロシティの棒)は、前回と値の等しい項目の参照を保ち、すべて等しければ列の参照も保つ。`SceneInput.layoutAnchor: Readonly<{ layoutPreferences: LayoutPreferences; size: SceneSize }> | null` は境界のドラッグの起点で、`null` でなければ部分の座標を起点の配置の領域の原点から描く座標で作り、`geometry.contentOffsets`(領域ごとの描画の座標から表示への平行移動。`tonnetz`・`keyboard`・`roll`・`ruler`・`velocity`)と `geometry.contentLayout`(描画の座標での領域の矩形)を返す。`geometry.layout` と軸は表示のままである。`null` なら平行移動は0、`contentLayout` は `layout` と同じ参照になる([design 第8.6節](design.md#section-8-6))。
+`SceneInput` はProject、`TimelineDefaults`、解決済みの配色、セッション、プレビューの列、隠すノート、編集中のベロシティ、範囲選択の矩形、表示ヘッド、再生ヘッド、表示設定、MIDIの基準、表示領域の寸法、領域の大きさと表示(`layoutPreferences: LayoutPreferences`)を持つ。プレビューは実ノートまたは入力既定値のベロシティを持つ。`EditorScene` はReactやSVGの型を含まない描画DTOである。`createSceneBuilder` は `buildScene` と同じ結果を返し、前回と同じ入力の部分を再利用する。編集面の配置が読まないトラック一覧の3項目(`trackPanelWidthPx`・`trackPanelVisible`・`trackPanelMinimized`)だけが異なる `layoutPreferences` は前回と同じ入力として扱い、`geometry` とその他の部分の参照を保つ。部分の列(ノード・辺・鍵・行・ノート・グリッド線・小節線・変化点・ベロシティの棒)は、前回と値の等しい項目の参照を保ち、すべて等しければ列の参照も保つ。`SceneInput.layoutAnchor: Readonly<{ layoutPreferences: LayoutPreferences; size: SceneSize }> | null` は境界のドラッグの起点で、`null` でなければ部分の座標を起点の配置の領域の原点から描く座標で作り、`geometry.contentOffsets`(領域ごとの描画の座標から表示への平行移動。`tonnetz`・`keyboard`・`roll`・`ruler`・`velocity`)と `geometry.contentLayout`(描画の座標での領域の矩形)を返す。`geometry.layout` と軸は表示のままである。`null` なら平行移動は0、`contentLayout` は `layout` と同じ参照になる([design 第8.6節](design.md#section-8-6))。
 
 ```ts
 declare function editorAreaLayout(view: ViewConfig, preferences: LayoutPreferences, size: SceneSize, velocityLane: AreaDisplay): EditorAreaLayout;
@@ -337,11 +339,11 @@ declare function visibleTimelineLanes(preferences: LayoutPreferences): readonly 
 declare function layoutResizeRange(view: ViewConfig, areas: Pick<EditorAreaLayout, 'roll'>, key: LayoutSizeKey, displaySize: number): LayoutResizeRange;
 ```
 
-P3Cの `editorAreaLayout` はSVGの内側の領域を[design 第8.6節](design.md#section-8-6)の順で配置する。ピアノロールの最小幅を先に確保し、表示中のトネッツ図・鍵盤の順に希望幅(最小幅未満なら最小幅、鍵盤は最大幅を超えれば最大幅)まで割り当て、残りをピアノロールに渡す。非表示の領域は幅0で、最小幅も数えない。最小幅の合計も置けない寸法では、右から削って負の幅を作らない。`editorMinimumWidth` は表示中の領域の最小幅、ピアノロールの最小幅、スクロールバーの幅の和を返す。縦は、ルーラーとスクロールバーを除いた高さから、表示中のベロシティレーンへ、ピアノロールの最小の高さを先に確保したうえで希望の高さ(最小の高さ未満なら最小の高さ)まで割り当て、残りをピアノロール・トネッツ図・鍵盤の共通の高さにする。最小の高さの合計も置けない寸法では、ベロシティレーンに最小の高さ(それも置けなければ全部)を渡し、ピアノロールの高さを0まで減らして負にしない。非表示のレーンは高さ0である。Scene・viewport・当たり判定は同じ `layoutPreferences` から同じ配置を得る。Sceneの `geometry.layout` は `editorAreaLayout` の結果(スクロールバーの矩形を含む)をそのまま持つ。`layoutResizeRange` は境界のドラッグと矢印キーの範囲を返す。下限はその領域の最小の大きさ、上限は表示の大きさにピアノロールが最小の大きさを超える分(幅の境界では幅、ベロシティレーンでは高さ)を足した値で、鍵盤はさらに最大幅を超えず、上限は下限を下回らない。トラック一覧の表示の幅は画面の計測から渡す。
+`editorAreaLayout` はSVGの内側の領域を[design 第8.6節](design.md#section-8-6)の順で配置する。ピアノロールの最小幅を先に確保し、表示中のトネッツ図・鍵盤の順に希望幅(最小幅未満なら最小幅、鍵盤は最大幅を超えれば最大幅)まで割り当て、残りをピアノロールに渡す。非表示の領域は幅0で、最小幅も数えない。最小幅の合計も置けない寸法では、右から削って負の幅を作らない。`editorMinimumWidth` は表示中の領域の最小幅、ピアノロールの最小幅、スクロールバーの幅の和を返す。縦は、ルーラーとスクロールバーを除いた高さから、表示中のベロシティレーンへ、ピアノロールの最小の高さを先に確保したうえで希望の高さ(最小の高さ未満なら最小の高さ)まで割り当て、残りをピアノロール・トネッツ図・鍵盤の共通の高さにする。最小の高さの合計も置けない寸法では、ベロシティレーンに最小の高さ(それも置けなければ全部)を渡し、ピアノロールの高さを0まで減らして負にしない。非表示のレーンは高さ0である。Scene・viewport・当たり判定は同じ `layoutPreferences` から同じ配置を得る。Sceneの `geometry.layout` は `editorAreaLayout` の結果(スクロールバーの矩形を含む)をそのまま持つ。`layoutResizeRange` は境界のドラッグと矢印キーの範囲を返す。下限はその領域の最小の大きさ、上限は表示の大きさにピアノロールが最小の大きさを超える分(幅の境界では幅、ベロシティレーンでは高さ)を足した値で、鍵盤はさらに最大幅を超えず、上限は下限を下回らない。トラック一覧の表示の幅は画面の計測から渡す。
 
-P3Dで、表示状態は表示のフラグが偽なら `hidden`、真で最小化のフラグが真なら `minimized`、それ以外は `shown` とした。`minimized` の列とベロシティの行は `minimizedAreaSizePx` の固定の大きさで、ほかの領域の使える幅・高さから引き、縮めない。描画する矩形(`tonnetz`・`keyboard`・`velocity`)は `shown` のときだけ大きさを持つ。`EditorAreaLayout` は、時間軸の行 `rulerRows`(上からテンポ・拍子・調のレーンと小節の行。高さが足りなければレーンから詰め、小節の行を保つ)、列の見出し `columnHeaders`(小節の行の高さ)、最小化の帯 `minimizedStrips`、ベロシティレーンの最小化ボタン `velocityMinimizeButton`(レーンの右上)も返し、UIはこれらに部品を置く。`editorMinimumWidth` は `minimized` の列を帯の幅で数える。
+表示状態は、表示のフラグが偽なら `hidden`、真で最小化のフラグが真なら `minimized`、それ以外は `shown` とする。`minimized` の列とベロシティの行は `minimizedAreaSizePx` の固定の大きさで、ほかの領域の使える幅・高さから引き、縮めない。描画する矩形(`tonnetz`・`keyboard`・`velocity`)は `shown` のときだけ大きさを持つ。`EditorAreaLayout` は、時間軸の行 `rulerRows`(上からテンポ・拍子・調のレーンと小節の行。高さが足りなければレーンから詰め、小節の行を保つ)、列の見出し `columnHeaders`(小節の行の高さ)、最小化の帯 `minimizedStrips`、ベロシティレーンの最小化ボタン `velocityMinimizeButton`(レーンの右上)も返し、UIはこれらに部品を置く。`editorMinimumWidth` は `minimized` の列を帯の幅で数える。
 
-Sceneの `ruler` は小節の列、レーンごとの `marks`(表示範囲の明示した変化点。文字の矩形は次の印の手前で切る)と `carried`(表示範囲の左端で効いている値。変化点がなければ `tick: null` の既定値)、ループ範囲(端のtickを含む)、文字の大きさと余白、変化点のダイアログの対象 `editorTarget`(`lane`・`tick`・`x`・位置の表記 `label`。ダイアログを閉じていれば `null`)を持つ。`editorTarget.x` は表示範囲の外でも切り詰めない。`SceneInput.timelineEditor`(`lane`・`at`)から作り、Sceneの再利用の判定に含める。`SceneInput.timelineMaps`(`TimelineMaps | null`、P3Dのフィードバック)は、変化点を動かしている間のテンポ・拍子・調のマップで、`null` でなければレーンの `marks`・`carried` とその当たり判定をこのマップから作る。小節の列・グリッド・ノートの色は `project` のマップで作る。当たり判定は小節の行で `timeline`(`row`)とループの端 `loop-edge`(`edge`・`tick`)、レーンで `timeline-mark`(`tick`・`lane`。`carried` の変化点も同じ)と `timeline`(`row`)を返す。マウスの割当の場所は、`row` が `bars` の `timeline` が「小節の行」(`bar-row`)、レーンの `timeline` が「レーンの空白」(`timeline-lane`)、`timeline-mark` が「変化点」(`time-marker`)である。
+Sceneの `ruler` は小節の列、レーンごとの `marks`(表示範囲の明示した変化点。文字の矩形は次の印の手前で切る)と `carried`(表示範囲の左端で効いている値。変化点がなければ `tick: null` の既定値)、ループ範囲(端のtickを含む)、文字の大きさと余白、変化点のダイアログの対象 `editorTarget`(`lane`・`tick`・`x`・位置の表記 `label`。ダイアログを閉じていれば `null`)を持つ。`editorTarget.x` は表示範囲の外でも切り詰めない。`SceneInput.timelineEditor`(`lane`・`at`)から作り、Sceneの再利用の判定に含める。`SceneInput.timelineMaps`(`TimelineMaps | null`)は、変化点を動かしている間のテンポ・拍子・調のマップで、`null` でなければレーンの `marks`・`carried` とその当たり判定をこのマップから作る。小節の列・グリッド・ノートの色は `project` のマップで作る。当たり判定は小節の行で `timeline`(`row`)とループの端 `loop-edge`(`edge`・`tick`)、レーンで `timeline-mark`(`tick`・`lane`。`carried` の変化点も同じ)と `timeline`(`row`)を返す。マウスの割当の場所は、`row` が `bars` の `timeline` が「小節の行」(`bar-row`)、レーンの `timeline` が「レーンの空白」(`timeline-lane`)、`timeline-mark` が「変化点」(`time-marker`)である。
 
 発光は[第3.4節](spec.md#section-3-4)の断面の規則で求める。半発光は発光の段階に含めず、別の層として持ち、複数のプレビューがあれば音高ごとに持つ。表示中のトラックをノート表示と本発光へ一貫して適用し、編集対象トラックは常に表示に含める。編集対象トラックのノートを最前面に描き、発光の採用も同じ順で行う。
 
@@ -359,7 +361,7 @@ Sceneは断面の表示tickと、ノート・ゴースト・背景の各描画�
 
 UIは描画と正規化した操作意図の通知を担当する。音高変換、編集確定、音源の起動、ファイル読込をコンポーネントから直接行わない。音高ラベル・長さ・選択状態を読み上げ可能にし、主要コマンドはボタンとキーボードからも操作できるようにする。
 
-**契約テスト C06:** 開始を含み終端を含まない交差、同音複数ノートの削除後も残る発光、同音全ノードの発光、オクターブサブ発光との区別、3領域のY一致、可視領域境界、ノード外のnull、重複ノートの選択順を検証する。[第3.4節](spec.md#section-3-4)の発光の規則、[第3.8節](spec.md#section-3-8)の図形の比例とラベルの省略、[第3.13節](spec.md#section-3-13)の棒の当たり判定、グリッド線と拍子の変化をまたぐ小節線も確認する。表示対象トラックの切替はProjectを変更しない。UI統合テストでは表示されたIDに対する選択・削除を確認し、SVGの要素構造そのものを契約にしない。空のマップと途中から始まるマップの時間計算と印、スケール変化点の前後と境界での断面、色分割(可視範囲の左端より前から続く音、変化点と一致する端、減光OFF)、色分割したノートの当たり判定、配色が発光の代表ノートと幾何を変えないことも確認する。P3Cでは非表示領域の要素と当たり判定をなくし、残った領域のY一致・横ドラッグの時間換算を保つことを加える。配置は、十分な幅、鍵盤だけを縮める幅、トネッツ図も縮める幅、最小幅の合計に満たない幅、トネッツ図・鍵盤の一方と両方の非表示、最大幅より広い鍵盤の希望幅を、独立に求めた値で確かめる。ベロシティの棒は、縦のスクロールで音高の行が外れたノートにも、開始位置がレーンの横幅に入れば描き、当たり判定を持つことを確かめる。Sceneの `velocity` は描くレーンの `area` を持ち、`geometry.velocityValueArea` はレーンから上端の余白(`ViewConfig.velocityLaneTopMarginPx`)を除いた値の領域を持つ。棒の先端は値の領域で値に線形に置く(127が上端、0が下端)。P3Dで、`velocity` に値の横線 `valueLines`(値と、棒の先端と同じ換算のY)を加えた。値は `ViewConfig.velocityLaneValueLines` から取り、その値の棒の先端と同じYになることを確かめる。レーンの縦線はピアノロールと横の範囲が同じなので `roll.gridLines` を使い、`velocity` には持たない。ランタイムは先端のドラッグ、カーブ、ノート本体に割り当てたベロシティのドラッグの開始に値の領域を渡し、ジェスチャは同じ領域で換算する。レーンを隠しているときの値の領域は、表示したときと同じ矩形とし、ノート本体のドラッグをレーンの表示によらず同じ換算にする。値127の先端の当たり判定がレーンの上端から余白の分だけ離れることも確かめる。境界の範囲は、4つの境界の下限と上限、ピアノロールが最小の大きさのときに広げられないこと、鍵盤の最大幅、狭い窓でも上限が下限を下回らないことを、既知の値で確かめる。トネッツ図を隠しても表示変換が残り、鍵盤からの入力の代表選択が変わらないことも確認する。縦の配置は、十分な高さ、ピアノロールだけを縮める高さ、ベロシティレーンも縮める高さ、最小の高さの合計に満たない高さ、ルーラーの下に最小の高さも残らない高さ、レーンの非表示、希望の高さが最小未満の場合を、独立に求めた値で確かめる。
+**契約テスト C06:** 開始を含み終端を含まない交差、同音複数ノートの削除後も残る発光、同音全ノードの発光、オクターブサブ発光との区別、3領域のY一致、可視領域境界、ノード外のnull、重複ノートの選択順を検証する。[第3.4節](spec.md#section-3-4)の発光の規則、[第3.8節](spec.md#section-3-8)の図形の比例とラベルの省略、[第3.13節](spec.md#section-3-13)の棒の当たり判定、グリッド線と拍子の変化をまたぐ小節線も確認する。表示対象トラックの切替はProjectを変更しない。UI統合テストでは表示されたIDに対する選択・削除を確認し、SVGの要素構造そのものを契約にしない。空のマップと途中から始まるマップの時間計算と印、スケール変化点の前後と境界での断面、色分割(可視範囲の左端より前から続く音、変化点と一致する端、減光OFF)、色分割したノートの当たり判定、配色が発光の代表ノートと幾何を変えないことも確認する。非表示の領域の要素と当たり判定がなく、残った領域のY一致・横ドラッグの時間換算を保つことも確かめる。配置は、十分な幅、鍵盤だけを縮める幅、トネッツ図も縮める幅、最小幅の合計に満たない幅、トネッツ図・鍵盤の一方と両方の非表示、最大幅より広い鍵盤の希望幅を、独立に求めた値で確かめる。ベロシティの棒は、縦のスクロールで音高の行が外れたノートにも、開始位置がレーンの横幅に入れば描き、当たり判定を持つことを確かめる。Sceneの `velocity` は描くレーンの `area` を持ち、`geometry.velocityValueArea` はレーンから上端の余白(`ViewConfig.velocityLaneTopMarginPx`)を除いた値の領域を持つ。棒の先端は値の領域で値に線形に置く(127が上端、0が下端)。`velocity` は値の横線 `valueLines`(値と、棒の先端と同じ換算のY)を持つ。値は `ViewConfig.velocityLaneValueLines` から取り、その値の棒の先端と同じYになることを確かめる。レーンの縦線はピアノロールと横の範囲が同じなので `roll.gridLines` を使い、`velocity` には持たない。ランタイムは先端のドラッグ、カーブ、ノート本体に割り当てたベロシティのドラッグの開始に値の領域を渡し、ジェスチャは同じ領域で換算する。レーンを隠しているときの値の領域は、表示したときと同じ矩形とし、ノート本体のドラッグをレーンの表示によらず同じ換算にする。値127の先端の当たり判定がレーンの上端から余白の分だけ離れることも確かめる。境界の範囲は、4つの境界の下限と上限、ピアノロールが最小の大きさのときに広げられないこと、鍵盤の最大幅、狭い窓でも上限が下限を下回らないことを、既知の値で確かめる。トネッツ図を隠しても表示変換が残り、鍵盤からの入力の代表選択が変わらないことも確認する。縦の配置は、十分な高さ、ピアノロールだけを縮める高さ、ベロシティレーンも縮める高さ、最小の高さの合計に満たない高さ、ルーラーの下に最小の高さも残らない高さ、レーンの非表示、希望の高さが最小未満の場合を、独立に求めた値で確かめる。
 
 <a id="section-7-7"></a>
 ### 7.7 transport / AudioPort: 時間と発音を扱う
@@ -456,6 +458,8 @@ interface AudioPort {
 **AudioPort:** `schedule` は同じRun/Voice IDの再送で多重発音しない。`cancelVoices` で開始前に切ったvoiceは、同じIDで予約し直せる。`cancelRun`、`stopAll`、`dispose` は冪等とする。`cancelRun` に未来の時刻を渡した後でも、より早い時刻で切り直せる。
 
 **試聴:** 独立Runのvoiceとして予約し、押している間鳴らす。長い上限の長さで予約し、離したときに止める。離した時点で下限の長さに達していなければ、達するまで鳴らす(`AuditionRequest` の `stop.mode = 'finish'`)。素早いクリックでも音高を確認できるようにするためである。キャンセルでは直ちに切る(`'cut'`)。下限まで鳴らしている音も、次の試聴・解放で切る。
+
+P5で予約の安全幅と滑らかな開始・取消、多声の試聴を、P8で発音の計画と発音先の分離(`VoicePlan` へのトラックと音高の追加、`MidiOutputPort`)を足す([design 第13節](design.md#section-13))。
 
 **契約テスト C07:** fake clockで、テンポの相互変換、持続音、区間境界、同時和音・同音重複、予約の重複防止、停止後の未来音の不発、再生初期化失敗、古いRunの無視、ミュートとソロ、先読みの停滞、ループ、`retargetTransport` の保証、`staleVoiceCuts` の全行を検証する。実ブラウザでは開始・終了・停止を短い音で確認し、メインスレッドを先読み幅より長く止めても再生が続くことを確認する。
 
@@ -555,21 +559,21 @@ declare function resolveAppearanceProfile(
 ): Result<AppearanceProfile, readonly ConfigIssue[]>;
 ```
 
-AppConfigは版、UserPreferences、AppearancePreferences、キー割当を持ち、P3B追加で `mouse: MousePreferences`、P3Cで `layout: LayoutPreferences`(`trackPanelWidthPx`・`tonnetzWidthPx`・`keyboardWidthPx`・`velocityLaneHeightPx`・`tonnetzVisible`・`keyboardVisible`)を加える。`ConfigPatch.layout` は `Partial<LayoutPreferences>` で、指定した項目だけを置き換える。`applyLayoutPatch` はlayoutだけに同じパッチを当て、`applyConfigPatch` のlayoutと同じ規則(未知キー、項目ごとの値の検証)で検証する。不正なら元のlayoutを変えずにissueを返し、同値なら元の参照を返す。境界のドラッグ中の表示用状態の検証に使い、設定全体を解決し直さない([design 第8.6節](design.md#section-8-6))。P3Dで `layout` に `trackPanelVisible`・`trackPanelMinimized`・`tonnetzMinimized`・`keyboardMinimized`・`tempoLaneVisible`・`meterLaneVisible`・`scaleLaneVisible`、`UserPreferences` に `velocityLaneMinimized` を加え、前の保存値にない項目は既定で補い通知しない。`GridSpec.kind` から `dotted` を除き、`swing` を裏の線の位置の2セルの組に対する割合(0..1、0.5で等間隔)とした([spec 第3.7節](spec.md#section-3-7))。キー割当のコマンドID `open-project` は `open-file` に改め、古いIDは読み替えない。マウスの割当に場所 `loop-edge` と操作 `edit-timeline-point`(click・double-click、場所は `time-axis`・`time-marker`)を加え、単クリックの `edit-timeline-point` は `menu` と同じく同じ場所・ボタンの別のダブルクリック操作と併用できない。起動は不正項目を既定へ補完して通知し、更新はパッチ全体を原子的に検証する。保存失敗でも現在の有効な設定で編集できる。配色はapplication/config、スケールの意味はcore/pitch・timelineに置き、配色の設定からProjectを変えない。
+AppConfigは版、UserPreferences(`velocityLaneVisible`・`velocityLaneMinimized` を含む)、AppearancePreferences、キー割当、`mouse: MousePreferences`、`layout: LayoutPreferences`(3つの領域の幅、ベロシティレーンの高さ、トラック一覧・トネッツ図・鍵盤の表示と最小化、時間軸の3つのレーンの表示)を持つ。保存値にない項目は既定で補い、通知しない。P4でトネッツ図の形、P7・P8で発音先と遅延の補正を足す([design 第4.6節](design.md#section-4-6)・[第13節](design.md#section-13))。`ConfigPatch.layout` は `Partial<LayoutPreferences>` で、指定した項目だけを置き換える。`applyLayoutPatch` はlayoutだけに同じパッチを当て、`applyConfigPatch` のlayoutと同じ規則(未知キー、項目ごとの値の検証)で検証する。不正なら元のlayoutを変えずにissueを返し、同値なら元の参照を返す。境界のドラッグ中の表示用状態の検証に使い、設定全体を解決し直さない([design 第8.6節](design.md#section-8-6))。`GridSpec.kind` は `straight`・`triplet`・`swing` で、`swing` は裏の線の位置の2セルの組に対する割合(0..1、0.5で等間隔)とする([spec 第3.7節](spec.md#section-3-7))。マウスの割当の操作 `edit-timeline-point`(click・double-click、場所は `timeline-lane`・`time-marker`)のうち、単クリックの `edit-timeline-point` は `menu` と同じく同じ場所・ボタンの別のダブルクリック操作と併用できない。起動は不正項目を既定へ補完して通知し、更新はパッチ全体を原子的に検証する。保存失敗でも現在の有効な設定で編集できる。配色はapplication/config、スケールの意味はcore/pitch・timelineに置き、配色の設定からProjectを変えない。
 
 対象別の設定と計算順は[第8.4節](design.md#section-8-4)。`SurfaceStyleInput` はピッチクラスと所属、NoteStyleInputはそれらにtrackColor・velocity・selected・previewを加える。GlowStyleInputはピッチクラス・所属・trackColor・velocity・level(preview/active/selected)を持つ。trackColorはノートのトラックの `Track.color` である。velocityは1〜127の入力とし、鍵盤・トネッツ・通常背景には渡さない。NoteStyleはfill/outline/label/opacity、GlowStyleはfill/label/opacity/backgroundOpacity、SurfaceStyleはfill/label/opacity、RowStyleはfill/opacityを持つ。塗りのalphaはfillに含め、opacity DTOへ重ねて計上しない。描画時にfill.alphaと対象opacity、さらにpreview/発光段階opacityを各1回適用する。StyleError.codeはInvalidPitchClass/InvalidColor/InvalidStyleInputを区別する。色計算は純粋でDOM・SVG・CSSに依存しない。D/Fは計算上の中間色で、DOM/SVG層は追加しない。
 
-設定の保存版は `0` とし、版の運用は[第1.1節](spec.md#section-1-1)に従う。`version: 0` の現在のフィールドだけを読み、欠損項目は既定値で補う。不正項目は該当する検証単位を既定値へ戻し、未知キーは無視してdiagnosticsへ記録する。版が欠けている場合や `0` 以外の場合は設定全体を既定値へ戻し、UnknownVersionを通知する。更新パッチは現在の型で検証し、不正値や未知キーがあれば全体を拒否する。ThemeOverrides.partColorsなどの部分パッチは指定した葉だけを更新して兄弟を保ち、VelocityPreferencesのbaseまたはsound片方だけの更新も他方を保つ。P3B・P3Cも同じ版の運用と検証経路を使う。
+設定の保存版は `0` とし、版の運用は[第1.1節](spec.md#section-1-1)に従う。`version: 0` の現在のフィールドだけを読み、欠損項目は既定値で補う。不正項目は該当する検証単位を既定値へ戻し、未知キーは無視してdiagnosticsへ記録する。版が欠けている場合や `0` 以外の場合は設定全体を既定値へ戻し、UnknownVersionを通知する。更新パッチは現在の型で検証し、不正値や未知キーがあれば全体を拒否する。ThemeOverrides.partColorsなどの部分パッチは指定した葉だけを更新して兄弟を保ち、VelocityPreferencesのbaseまたはsound片方だけの更新も他方を保つ。キー割当・マウス・layoutも同じ版の運用と検証経路を使う。
 
-P3Bのキー割当の契約: `Keymap` は `Readonly<Record<ShortcutCommand, readonly KeyChord[]>>` を保ち、`ConfigPatch.keymap` は指定したコマンドの配列だけを置き換える。空配列を欠損として補完しない。同一コマンド内の同値なキーは重複を除き、異なるコマンド間の同値なキーは `ConflictingKey`、登録できないキーや不正な形は `InvalidValue` とする。未知項目は既存の `UnknownKey` で扱う。読込時は不正なコマンドの割当を組込み既定へ補完し、補完で生じた競合も解消して通知する。更新時は競合の解除・再割当・既定値復帰をパッチ全体の最終形で検証し、失敗なら有効値を保つ。競合先の表示には同じ同値判定で得たキーとすべての競合コマンドを使う。
+キー割当の契約: `Keymap` は `Readonly<Record<ShortcutCommand, readonly KeyChord[]>>` を保ち、`ConfigPatch.keymap` は指定したコマンドの配列だけを置き換える。空配列を欠損として補完しない。同一コマンド内の同値なキーは重複を除き、異なるコマンド間の同値なキーは `ConflictingKey`、登録できないキーや不正な形は `InvalidValue` とする。未知項目は既存の `UnknownKey` で扱う。読込時は不正なコマンドの割当を組込み既定へ補完し、補完で生じた競合も解消して通知する。更新時は競合の解除・再割当・既定値復帰をパッチ全体の最終形で検証し、失敗なら有効値を保つ。競合先の表示には同じ同値判定で得たキーとすべての競合コマンドを使う。
 
-UX改修でもC10の公開型・検証規則・保存形式は変更しない。入力モーダル内で競合を先に表示し、利用者の確定時だけ競合キーの解除と割当を1パッチで検証する。全体の既定値復帰はUIの確認を経て同じパッチ経路を使う。
+キー割当のUIは、入力モーダル内で競合を先に表示し、利用者の確定時だけ競合キーの解除と割当を1パッチで検証する。全体の既定値復帰はUIの確認を経て同じパッチ経路を使う。
 
 **契約テスト C10:** 対象別の独立性、未参照12色の描画不変、基調色・カスタム単色・none/track/PCの色源、4通りのvelocity checkbox状態、各強度の端点と2段混色・両テーマへの追随、none選択時の音強度とcheckbox保持、対象別の所属変調、alpha混色と透明色の非漏出・透明端点、共通発光の色と面/背景の不透明度、欠損項目の補完、非有限値・不正な形・未知キー・パッチ原子性と兄弟保持、対応しない版の既定値復帰、全体/単体プリセットの範囲、再起動後の復元、深くfreezeした入力の不変を保証する。独立した数学的期待値で検証し、2段の合成済み色を背景フェードへ変換しないことも確認する。既存のキー割当・一般設定の契約を保つ。
 
-P3CのC10では、`layout` の欠損と項目ごとの補完(`velocityLaneHeightPx` だけを欠く保存値を含む)、幅と高さの非有限値・0以下・数以外と表示の真偽値以外を該当項目だけ既定へ戻すこと(診断のpathは `layout.<項目>`)、未知キーの無視と記録、`layout` が物でない場合の全体の既定化、パッチの不正値・未知キーによる全体の拒否、兄弟の項目と他の設定の保持、深い不変性を保証する。
+layoutのC10では、`layout` の欠損と項目ごとの補完(`velocityLaneHeightPx` だけを欠く保存値を含む)、幅と高さの非有限値・0以下・数以外と表示の真偽値以外を該当項目だけ既定へ戻すこと(診断のpathは `layout.<項目>`)、未知キーの無視と記録、`layout` が物でない場合の全体の既定化、パッチの不正値・未知キーによる全体の拒否、兄弟の項目と他の設定の保持、深い不変性を保証する。
 
-P3BのC10では、キーの正規化と不正値、重複の除去、欠損と割当解除の区別、競合パッチの拒否、原子的な割当交換と競合キーだけの解除、コマンド単位/全体の既定値復帰、配色・一般設定の保持を保証する。
+キー割当のC10では、キーの正規化と不正値、重複の除去、欠損と割当解除の区別、競合パッチの拒否、原子的な割当交換と競合キーだけの解除、コマンド単位/全体の既定値復帰、配色・一般設定の保持を保証する。
 
 **割当の型と許可:** `PointerBinding` は入力の系統(ボタン、ホイール、操作中の押下)ごとの組のunionで、系統の違う入力と操作の組(ホイールの矩形選択、入力軸のないドラッグのズーム等)は型と保存値のschemaで拒否する([第8.7節](design.md#section-8-7))。`PointerTriggerAction` はその系統ごとの `{ trigger, action }` の組である。開始割当は `contexts` に1つ以上の場所を、補助割当は `scopes` に1つ以上のscopeを持つ。
 
@@ -596,7 +600,7 @@ declare function normalizeGestureModifierBindings(
 
 2つの関数は、各割当の場所またはscopeと修飾キーの重複を除いて定義順に並べる。割当の数と順は変えず、同じ入力(修飾キー)と操作(効果)の割当もまとめない。許可は検証せず、入力を変えず、深く凍結した配列を返す。正規化済みの配列に適用しても変わらない。設定の読込・更新はschemaの検証の後にこれらで正規化してから検査する。C10では、空の `contexts`・`scopes`、未知の場所・scope、許さない場所・scopeを含む割当を拒否することと、読込とパッチが同じ入力と操作(効果)の割当やすべてが同じ割当をまとめずに保つことと、正規形で同値なパッチがmouseの参照を保つことを保証する。
 
-**P3B追加のC10:** `ConfigPatch.mouse` の形と検証単位は[第8.7節](design.md#section-8-7)に従う。4修飾キーの全16状態とほかのキーの組で開始割当と補助を検証する。schemaを通らない値と許可されない割当は `InvalidValue`(「開始割当または補助割当に使えない値があります。」)、異なる操作(効果)へ解決される競合と単クリック・ダブルクリックの併用不能な編集は `ConflictingPointerBinding`(「開始割当または補助割当が競合しています。」)とし、パッチ全体を拒否する。読込ではどちらも割当と補助割当の2配列を既定へ戻す。診断の文に場所のIDや修飾キーの符号を入れない。候補7の方向は `forward / both` だけを受理し、見送った方式や設定項目を受理しない。欠損補完、空配列、未知キー、非有限値、負の幅・0以下の感度、不正な列挙値、全体と単体の復帰、兄弟保持、深い不変性と同値更新を保証する。`clickLength` は方式別の判別可能なunionで、固定音価の分子・分母は1以上の安全な整数だけを受理し、方式と合わない子のキーを拒否する。パッチはunionの値全体を置き換える。保存値は方針と割当だけとし、記憶値・追従の一時停止・DOMの状態を含めない。
+**マウスの設定のC10:** `ConfigPatch.mouse` の形と検証単位は[第8.7節](design.md#section-8-7)に従う。4修飾キーの全16状態とほかのキーの組で開始割当と補助を検証する。schemaを通らない値と許可されない割当は `InvalidValue`(「開始割当または補助割当に使えない値があります。」)、異なる操作(効果)へ解決される競合と単クリック・ダブルクリックの併用不能な編集は `ConflictingPointerBinding`(「開始割当または補助割当が競合しています。」)とし、パッチ全体を拒否する。読込ではどちらも割当と補助割当の2配列を既定へ戻す。診断の文に場所のIDや修飾キーの符号を入れない。候補7の方向は `forward / both` だけを受理し、見送った方式や設定項目を受理しない。欠損補完、空配列、未知キー、非有限値、負の幅・0以下の感度、不正な列挙値、全体と単体の復帰、兄弟保持、深い不変性と同値更新を保証する。`clickLength` は方式別の判別可能なunionで、固定音価の分子・分母は1以上の安全な整数だけを受理し、方式と合わない子のキーを拒否する。パッチはunionの値全体を置き換える。保存値は方針と割当だけとし、記憶値・追従の一時停止・DOMの状態を含めない。
 
 <a id="section-7-11"></a>
 ### 7.11 MidiInputPort / step-input: 外部デバイスから入力する
@@ -620,6 +624,8 @@ declare function stepInputCommitSize(state: StepInputState, event: MidiInputEven
 
 `StepInputContext` に対象トラック・編集ヘッド・音律・設定・ID供給値を渡す。受信時刻を楽曲のtickへ暗黙に変換しない。接続喪失・切断・入力後の編集ヘッドの設定変更では保持状態と試聴を解除する。再生の開始と停止では解除しない。生MIDIバイトをapplicationへ漏らさない。
 
+P7でリアルタイム録音の遷移(`reduceRecording`)と、受信時刻を音声時刻へ直す対応を、P8で出力の `MidiOutputPort` を足す([design 第13.3節](design.md#section-13-3)・[第13.4節](design.md#section-13-4))。録音中は受信したノートをステップ入力に使わない。
+
 **契約テスト C11:** velocity 0、和音、同音再打鍵、チャンネル分離、接続喪失、全鍵解放時の一度だけの前進、許可拒否・未対応をfake入力で検証する。実機接続は別途手動チェックとして残す。
 
 <a id="section-7-12"></a>
@@ -642,15 +648,15 @@ declare function createEditor(initial: EditorInitialState, ports: EditorPorts): 
 
 `EditorPorts` は音声・タイマー・ファイル・自動保存・設定・MIDI入力のport、JSONとSMFのcodec、ID生成をまとめた注入対象。`EditorIntent` はジェスチャ、編集、シーク、再生・停止、Undo/Redo、表示・設定変更、読込・保存を区別した意味的な要求で、ポインタの要求はボタンと修飾キーも持つ。`AppSnapshot` は不変のEditorState、描画用のScene、有効な配色、開いている変化点のダイアログの対象と値、再生・ジェスチャ・読込の状態、Undo/Redoの可否、未保存の有無、確認待ち、通知を持つ。ジェスチャ中はSceneのヘッドだけが動き、EditorStateの編集ヘッドは確定まで変わらない。クリップボードはランタイムの状態で、スナップショットには貼り付けの可否と、ロックの解除の確認待ちだけを出す。確認の結果は意図として受け取る。
 
-P3Bで追加した公開DTO: `EditorIntent` は `Readonly<{ type: 'update-keymap'; patch: Partial<Keymap> }>` を受け取り、`AppSnapshot` は `keymap: Keymap` を公開する。重複した `InteractionConfig.keymap` はなく、ランタイムが設定を検証・反映し、UIはsnapshotの現在値で表示とショートカット解決を行う。`resolveShortcut` と設定保存portのシグネチャは変更しない。組込み既定値はcompositionから復帰操作用に注入する。
+`EditorIntent` は `Readonly<{ type: 'update-keymap'; patch: Partial<Keymap> }>` を受け取り、`AppSnapshot` は `keymap: Keymap` を公開する。`InteractionConfig` にキー割当を重ねて持たず、ランタイムが設定を検証・反映し、UIはsnapshotの現在値で表示とショートカット解決を行う。組込み既定値はcompositionから復帰操作用に注入する。
 
-P3Cで追加した公開DTO: `EditorIntent` は `Readonly<{ type: 'preview-layout'; patch: Partial<LayoutPreferences> }>`、`Readonly<{ type: 'update-layout'; patch: Partial<LayoutPreferences> }>`、`Readonly<{ type: 'cancel-layout-preview' }>` を受け取り、`AppSnapshot` は表示中の `layoutPreferences: LayoutPreferences` を公開する(保存形式の `AppConfig.layout` と同じ型。Sceneの配置済みの矩形 `geometry.layout` と区別するため、名前を変えている)。`preview-layout` は保存済みのlayoutへ `applyLayoutPatch` でパッチを当てて検証した値を表示用状態に置き、保存しない。表示用状態がなかったときは、その時点の保存済みのlayoutと編集面の大きさをSceneの `layoutAnchor` とし、表示用状態を捨てるか確定するまで保つ。不正なパッチは無視する。`update-layout` は `applyConfigPatch` で検証して保存し、表示用状態を捨てる。不正なら通知して有効値を保ち、同値なら保存を省く。`cancel-layout-preview` と `app-hidden` は表示用状態を捨てる。`preview-layout` と `update-layout` はジェスチャ中(`gestureActive`)は無視する。表示用状態がある間は `pointer-down`・`pointer-click-count`・`pointer-wheel`・`track-pointer-down`・`track-click-count` を無視する。表示中のlayoutが変わるたびに、Scene・当たり判定・viewportの範囲制限へ同じ値を使い、範囲を超えたviewportだけを窓のリサイズと同じく詰める。表示用状態はジェスチャに数えない。
+`EditorIntent` は `Readonly<{ type: 'preview-layout'; patch: Partial<LayoutPreferences> }>`、`Readonly<{ type: 'update-layout'; patch: Partial<LayoutPreferences> }>`、`Readonly<{ type: 'cancel-layout-preview' }>` を受け取り、`AppSnapshot` は表示中の `layoutPreferences: LayoutPreferences` を公開する(保存形式の `AppConfig.layout` と同じ型。Sceneの配置済みの矩形 `geometry.layout` と区別するため、名前を変えている)。`preview-layout` は保存済みのlayoutへ `applyLayoutPatch` でパッチを当てて検証した値を表示用状態に置き、保存しない。表示用状態がなかったときは、その時点の保存済みのlayoutと編集面の大きさをSceneの `layoutAnchor` とし、表示用状態を捨てるか確定するまで保つ。不正なパッチは無視する。`update-layout` は `applyConfigPatch` で検証して保存し、表示用状態を捨てる。不正なら通知して有効値を保ち、同値なら保存を省く。`cancel-layout-preview` と `app-hidden` は表示用状態を捨てる。`preview-layout` と `update-layout` はジェスチャ中(`gestureActive`)は無視する。表示用状態がある間は `pointer-down`・`pointer-click-count`・`pointer-wheel`・`track-pointer-down`・`track-click-count` を無視する。表示中のlayoutが変わるたびに、Scene・当たり判定・viewportの範囲制限へ同じ値を使い、範囲を超えたviewportだけを窓のリサイズと同じく詰める。表示用状態はジェスチャに数えない。
 
-P3Dで変えた公開DTO: `EditorIntent` は `set-velocity-lane-minimized`(`value`)、`close-timeline-editor`、`open-file` を受け取る。`open-project`・`open-midi`・`restore-autosave`・`discard-autosave` はなくした。トラック一覧・トネッツ図・鍵盤の最小化は `update-layout` のフラグで変える。`AppSnapshot` は下記の `timelineEditor` を公開し、`gridRounded` と `pendingRecovery` はなくした。起動時に自動保存の記録があれば、最初のsnapshotを返す前に確認なしで復元し、復元したProjectは未保存で保存先を持たない。変化点のダイアログはマウスの割当の操作「テンポ・拍子・調の編集」で開き、Projectの置き換え・`cancel-gesture`・`app-hidden`・`close-timeline-editor` で閉じる。
+`EditorIntent` は `set-velocity-lane-minimized`(`value`)、`close-timeline-editor`、`open-file`(MIDIとマスターを1つの選択で開く)も受け取る。トラック一覧・トネッツ図・鍵盤の最小化は `update-layout` のフラグで変える。`AppSnapshot` は下記の `timelineEditor` を公開する。起動時に自動保存の記録があれば、最初のsnapshotを返す前に確認なしで復元し、復元したProjectは未保存で保存先を持たない。変化点のダイアログはマウスの割当の操作「テンポ・拍子・調の編集」で開き、Projectの置き換え・`cancel-gesture`・`app-hidden`・`close-timeline-editor` で閉じる。
 
-P3Dのフィードバックで、トラック色の未指定の状態をなくした([spec 第3.9節](spec.md#section-3-9))。`Track.color` は必須で、`Track.colorIndex` と `resolveTrackColor` はない。テーマの `trackPalette` は新しいトラックに与える色の並びとして残す。ランタイムはトラックの追加、新規作成、MIDIの読込で、その時点の有効な配色のテーマの `trackPalette` を使う。`EditorInitialState.createNewProject` はその並びを引数に受け取る。`set-track-color` の `color` はnullを取らない。`AppSnapshot.trackRows` の行は `color` だけを持ち、`colorIndex`・`resolvedColor` はない。
+`Track.color` は必須である([spec 第3.9節](spec.md#section-3-9))。テーマの `trackPalette` は新しいトラックに与える色の並びで、ランタイムはトラックの追加、新規作成、MIDIの読込で、その時点の有効な配色のテーマの `trackPalette` を使う。`EditorInitialState.createNewProject` はその並びを引数に受け取る。`set-track-color` の `color` はnullを取らない。`AppSnapshot.trackRows` の行は表示色 `color` を持つ。
 
-P3Dのフィードバックで、テンポ・拍子・調の変化点の意図を、編集ヘッドではなくtickで対象を指す3つにし、変化点の選択を足した(U185・U188)。ヘッドを使う `set-*-at-head`・`add-*-point-at-head`・`delete-*-at-head` の9つと `open-timeline-editor` はなくし、`AppSnapshot` の `headTempo`・`headMeter`・`headScale` もなくした。
+テンポ・拍子・調の変化点の意図は、編集ヘッドではなくtickで対象を指す次の3つである(U185)。変化点の選択はセッションに持つ。
 
 ```ts
 type TimelinePointValue =
@@ -675,7 +681,7 @@ timelineSelection: readonly TimelinePointRef[];
 
 `add-timeline-point` は `at` に同じ種類の変化点がなければ加え(その位置で有効な値や既定値と同じ値でも明示した変化点として加える。[spec 第5.4節](spec.md#section-5-4))、加えた変化点を選んで、開いている追加のダイアログを閉じる。既にあれば何もしない。`set-timeline-point` は `at` の同じ種類の変化点の値を置き換え、なければ、または同じ値なら何もしない。`delete-timeline-point` は `at` の同じ種類の変化点を消し、なければ何もしない。どれも1回の編集で、ジェスチャ中は無視し、`at` をグリッドへ丸めない。値の範囲(テンポのBPM、拍子の分子と分母、標準調号)と `at`(0以上の安全な整数)が不正なら、通知して何もしない。ダイアログはこの3つの意図だけでProjectを変える。`edit` の対象の変化点がなくなれば(Undo等)、runtimeがダイアログを閉じる。
 
-`EditorSession.timelineSelection` はノートの `selection` と独立で(P3Dのフィードバックで排他をなくした)、存在し、表示中のレーンにある変化点だけを持つ([design 第8.7節](design.md#section-8-7)の `reconcileTimelineSelection`)。Sceneの時間軸の印と左端の値(`carried`)は、選ばれているかを `selected` で持つ。キー割当の「選択を削除」は選んだノートと変化点を1回の編集で消し、「すべて選択」は編集できるトラックの全ノートと表示中のレーンのすべての変化点を選び、「キャンセル」は取り消す操作がなければ両方の選択を空にする。`add-timeline-point` は加えた変化点だけを選び、ノートの選択を空にし、編集ヘッドを加えた位置へ動かす(1回の編集で、Undoで戻る)。`set-timeline-point` は編集動作の設定 `headAfterEdit` に従ってヘッドを動かす。`AppConfig.mouse.editing` の `timelinePointHead` は `headAfterEdit`(`position / nearest-grid / preserve`、既定は `nearest-grid`)に置き換えた。
+`EditorSession.timelineSelection` はノートの `selection` と独立で、存在し、表示中のレーンにある変化点だけを持つ([design 第8.7節](design.md#section-8-7)の `reconcileTimelineSelection`)。Sceneの時間軸の印と左端の値(`carried`)は、選ばれているかを `selected` で持つ。キー割当の「選択を削除」は選んだノートと変化点を1回の編集で消し、「すべて選択」は編集できるトラックの全ノートと表示中のレーンのすべての変化点を選び、「キャンセル」は取り消す操作がなければ両方の選択を空にする。`add-timeline-point` は加えた変化点だけを選び、ノートの選択を空にし、編集ヘッドを加えた位置へ動かす(1回の編集で、Undoで戻る)。`set-timeline-point` は編集動作の設定 `AppConfig.mouse.editing.headAfterEdit`(`position / nearest-grid / preserve`、既定は `nearest-grid`)に従ってヘッドを動かす。
 
 ループ範囲のジェスチャ(`LoopRangeStart.fixedTick` を持つ)は、閾値を越えずに終わったら確定を出さず、ループの端で始めたときは反対の端のtickを丸めずに固定する。
 
@@ -685,15 +691,15 @@ timelineSelection: readonly TimelinePointRef[];
 
 **契約テスト C12:** subscribe/unsubscribe、snapshot参照の安定、失敗通知、dispose後の無通知・無発音、古い非同期結果の破棄、連続する再生・停止・読込の順序をfake portで検証する。試聴、ジェスチャ中のヘッド、再生中の編集([第3.12節](spec.md#section-3-12)の表の各行)、トラックの切替([第3.9節](spec.md#section-3-9))、クリップボード、キーボードでの編集、未保存の判定を、ランタイムの操作列で確認する。テンポ・拍子・調号について、[第3.14節](spec.md#section-3-14)の変更・削除・追加と、ダイアログの対象(押した変化点、スナップに従って丸めた押した位置)・表示値・変化点の有無の一致、グリッドに乗っていない変化点の変更・削除、ノートと変化点のまとめた選択(置換・追加・除外・反転、時間範囲選択、すべて選択、Undo・Redoでの復元)、選んだノートと変化点の削除と移動(ドラッグとキーボード、重なった変化点の置き換え、複製、確定前の表示とキャンセル)、既にあるノート・変化点を編集した後の編集ヘッドの3つの方式、表示値を変えない操作の無変更、入力・過去snapshotの不変性とUndo/Redoを保証する。配色の更新・保存・失敗時の継続・連続更新の保存順、配色と調号の更新で再生の予約を作り直さないことも確認する。
 
-配色の更新要求とスケールの編集要求は別の意図にする。compositionから `TimelineDefaults` を注入し、照会・Scene・編集・transportへ同じ値を渡す。編集のダイアログの表示値と実際の変化点の有無を区別し、表示・シーク・再生・ダイアログの開閉・無変更の失焦ではProject・履歴・未保存状態を変えない。ダイアログの対象と値は `AppSnapshot.timelineEditor` で公開し、値は対象のtickで照会して小節線へ丸めない。配色の更新は `applyConfigPatch` を通して保存し、Projectと履歴に触れない。P3B・P3Cも同じ設定の検証・保存経路へ接続し、書込失敗時の編集継続、連続更新の保存順、再起動後の復元を検証する。
+配色の更新要求とスケールの編集要求は別の意図にする。compositionから `TimelineDefaults` を注入し、照会・Scene・編集・transportへ同じ値を渡す。編集のダイアログの表示値と実際の変化点の有無を区別し、表示・シーク・再生・ダイアログの開閉・無変更の失焦ではProject・履歴・未保存状態を変えない。ダイアログの対象と値は `AppSnapshot.timelineEditor` で公開し、値は対象のtickで照会して小節線へ丸めない。配色の更新は `applyConfigPatch` を通して保存し、Projectと履歴に触れない。キー割当・マウス・layoutの設定も同じ検証・保存経路へ接続し、書込失敗時の編集継続、連続更新の保存順、再起動後の復元を検証する。
 
-P3Bでは、初期値と更新後のキー割当の公開、同値更新での参照保持・保存省略、不正パッチでの無変更、一般設定・配色と交互に更新した際の保持と保存順、保存失敗後も新しい割当を使えること、Project・履歴・未保存状態・過去snapshotの不変をC12で確認する。再生中の更新で再生状態と音声予約を変えないことも保証する。
+キー割当では、初期値と更新後のキー割当の公開、同値更新での参照保持・保存省略、不正パッチでの無変更、一般設定・配色と交互に更新した際の保持と保存順、保存失敗後も新しい割当を使えること、Project・履歴・未保存状態・過去snapshotの不変をC12で確認する。再生中の更新で再生状態と音声予約を変えないことも保証する。
 
-UX改修は `update-keymap` と `AppSnapshot.keymap` をそのまま使い、新しい公開APIを追加しない。UIのE2Eでは、入力・候補更新・取消・全体復帰の確認表示だけでは有効値と保存内容が変わらず、確定時だけ更新することを確認する。子モーダルによる一覧操作の遮断、起点へのフォーカス復帰、KeyChordごとの行表示と読みやすさ、単体復帰の競合確認と全体復帰の承認／取消、閉じた後の実行と再起動後の復元も検証する。
+キー割当のUIのE2Eでは、入力・候補更新・取消・全体復帰の確認表示だけでは有効値と保存内容が変わらず、確定時だけ更新することを確認する。子モーダルによる一覧操作の遮断、起点へのフォーカス復帰、KeyChordごとの行表示と読みやすさ、単体復帰の競合確認と全体復帰の承認／取消、閉じた後の実行と再起動後の復元も検証する。
 
-**P3B追加のC12:** `AppSnapshot.mouse` と `EditorIntent` の `update-mouse` は現在のAppConfigを唯一の有効値として公開・保存する。同値更新の省略、他設定との交互更新と保存順、保存失敗後の継続、過去snapshotの不変、Project・履歴・音声予約の無変更を保証する。更新をジェスチャ中に受けても進行中のmouseと開始用修飾の消費集合は保持し、次の操作から新しい設定を使う。`GestureInput.options` はruntimeが生の4修飾キーから解決する。
+**マウスの設定のC12:** `AppSnapshot.mouse` と `EditorIntent` の `update-mouse` は現在のAppConfigを唯一の有効値として公開・保存する。同値更新の省略、他設定との交互更新と保存順、保存失敗後の継続、過去snapshotの不変、Project・履歴・音声予約の無変更を保証する。更新をジェスチャ中に受けても進行中のmouseと開始用修飾の消費集合は保持し、次の操作から新しい設定を使う。`GestureInput.options` はruntimeが生の4修飾キーから解決する。
 
-**P3CのC12:** 表示用状態でsnapshotの `layoutPreferences` とSceneの配置が変わって保存されないこと、確定で1回だけ保存されること、取消・`app-hidden` で保存済みの値へ戻ること、不正なパッチと同値の確定、ジェスチャ中の無視、表示用状態の間の押下でノートもジェスチャも始まらないこと、保存失敗後の継続と再起動後の復元を確認する。どの操作でもProject・履歴・未保存状態・音声予約・追従の一時停止・過去snapshotを変えず、縦倍率・時間倍率と、範囲内のscrollY・scrollTickを保つことも保証する。ベロシティレーンの高さを下げてピアノロールが高くなり、下端までスクロールしていたscrollYが範囲を超える場合は、範囲の端へ詰めることを確かめる。
+**領域の大きさのC12:** 表示用状態でsnapshotの `layoutPreferences` とSceneの配置が変わって保存されないこと、確定で1回だけ保存されること、取消・`app-hidden` で保存済みの値へ戻ること、不正なパッチと同値の確定、ジェスチャ中の無視、表示用状態の間の押下でノートもジェスチャも始まらないこと、保存失敗後の継続と再起動後の復元を確認する。どの操作でもProject・履歴・未保存状態・音声予約・追従の一時停止・過去snapshotを変えず、縦倍率・時間倍率と、範囲内のscrollY・scrollTickを保つことも保証する。ベロシティレーンの高さを下げてピアノロールが高くなり、下端までスクロールしていたscrollYが範囲を超える場合は、範囲の端へ詰めることを確かめる。
 
 **ポインタの入力接続:** `pointer-down` は `area / point / pointerId / button / buttons / modifiers`、`pointer-move` と `pointer-up` は `point / pointerId / buttons / modifiers` を受ける。buttonはleft/middle/right、buttonsはDOMのビット集合(left=1、right=2、middle=4)、modifiersは独立した4フラグである。`pointer-wheel` は `area / point / deltaX / deltaY / modifiers` を受け、deltaはUIでCSSpxへ換算する。`pointer-click-count` は `area / point / pointerId / button / detail / modifiers` を受け、click/auxclickのdetailだけを使う。
 
