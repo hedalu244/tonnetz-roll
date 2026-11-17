@@ -473,7 +473,7 @@ interface AudioPort {
 
 **試聴:** 独立Runのvoiceとして予約し、押している間鳴らす。長い上限の長さで予約し、離したときに止める。離した時点で下限の長さに達していなければ、達するまで鳴らす(`AuditionRequest` の `stop.mode = 'finish'`)。素早いクリックでも音高を確認できるようにするためである。キャンセルでは直ちに切る(`'cut'`)。下限まで鳴らしている音も、次の試聴・解放で切る。
 
-P5で予約の安全幅と滑らかな開始・取消、多声の試聴を、P8で発音の計画と発音先の分離(`VoicePlan` へのトラックと音高の追加、`MidiOutputPort`)を足す([design 第13節](design.md#section-13))。
+内蔵音源は `AudioConfig.safetySeconds` 以降に開始・取消を予約し、`minEnvelopeSeconds` 以上の直線で立ち上げ・減衰する。`voiceGain` と `limiter` は和音の余裕を決める。取消は早い時刻を優先し、減衰後に停止する。`AuditionRequest` の `start`・`stop` はポインタの単音、`start-voice`・`stop-voice` はキーで識別する多声、`stop-all` は全試聴の取消を表す。各voiceは再生と独立し、非同期の初期化中に解放や取消が来ても別の鍵を失わない。C07は予定の安全幅と連続性、C11・C12は鍵ごとの試聴と最小時間、波形E2Eは開始・取消・停止の連続性と和音の音量を保証する。P8で発音の計画と発音先の分離(`VoicePlan` へのトラックと音高の追加、`MidiOutputPort`)を足す([design 第13節](design.md#section-13))。
 
 **契約テスト C07:** fake clockで、テンポの相互変換、持続音、区間境界、同時和音・同音重複、予約の重複防止、停止後の未来音の不発、再生初期化失敗、古いRunの無視、ミュートとソロ、先読みの停滞、ループ、`retargetTransport` の保証、`staleVoiceCuts` の全行を検証する。実ブラウザでは開始・終了・停止を短い音で確認し、メインスレッドを先読み幅より長く止めても再生が続くことを確認する。
 
