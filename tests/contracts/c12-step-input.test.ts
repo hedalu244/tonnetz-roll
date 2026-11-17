@@ -38,6 +38,7 @@ import {
   UNUSED_PROJECT_DECODER,
   UNUSED_PROJECT_ENCODER,
 } from '../fixtures/project-file';
+import { dispatchEditorIntent } from '../fixtures/editor-intent';
 
 const SIZE = Object.freeze({ width: 1100, height: 640 });
 const TIMERS: TimerPort = Object.freeze({
@@ -112,18 +113,25 @@ class RecordingAudioPort implements AudioPort {
   > = [];
   readonly cancelCalls: Array<Readonly<{ run: string; at: number }>> = [];
   readonly zero = makeAudioSeconds(0);
+  time = 0;
+  deferReady = false;
+  readyResolvers: Array<() => void> = [];
 
   constructor() {
     if (!this.zero.ok) throw new Error('zero is a valid audio time');
   }
 
   ensureReady() {
-    return Promise.resolve(ok(undefined));
+    if (!this.deferReady) return Promise.resolve(ok(undefined));
+    return new Promise<void>((resolve) =>
+      this.readyResolvers.push(resolve),
+    ).then(() => ok(undefined));
   }
 
   now() {
-    if (!this.zero.ok) throw new Error('zero is a valid audio time');
-    return this.zero.value;
+    const result = makeAudioSeconds(this.time);
+    if (!result.ok) throw new Error('audio time fixture is valid');
+    return result.value;
   }
 
   schedule(
@@ -146,6 +154,10 @@ class RecordingAudioPort implements AudioPort {
   stopAll(): void {}
 
   dispose(): void {}
+
+  resolveReady(index: number): void {
+    this.readyResolvers[index]?.();
+  }
 }
 
 function createRuntime(
@@ -200,6 +212,7 @@ function midiEvent(
   type: 'note-on' | 'note-off',
   noteNumber: number,
   velocityNumber = 96,
+  channel = 0,
 ): MidiInputEvent {
   const note = makeMidiNote(noteNumber);
   const velocity = makeVelocity(velocityNumber);
@@ -209,7 +222,7 @@ function midiEvent(
     ? {
         type,
         deviceId: 'device-a',
-        channel: 0,
+        channel,
         note: note.value,
         velocity: velocity.value,
         receivedAt: 10,
@@ -217,7 +230,7 @@ function midiEvent(
     : {
         type,
         deviceId: 'device-a',
-        channel: 0,
+        channel,
         note: note.value,
         receivedAt: 20,
       };
@@ -238,6 +251,191 @@ async function connect(
 }
 
 describe('C12 runtime step input', () => {
+  test('schedules a chord as independent voices and releases only the matching MIDI key', async () => {
+    const midi = new FakeMidiInput();
+    const audio = new RecordingAudioPort();
+    const editor = createRuntime(midi, createProject(), 'drag-end', audio);
+    await connect(editor);
+    editor.dispatch({ type: 'shortcut', command: 'toggle-playback' });
+    await flushMicrotasks();
+    const playbackRun = audio.scheduleCalls[0]?.run;
+    if (playbackRun === undefined) throw new Error('playback did not schedule');
+
+    midi.emit(midiEvent('note-on', 60));
+    midi.emit(midiEvent('note-on', 64));
+    midi.emit(midiEvent('note-on', 67));
+    await flushMicrotasks();
+    const auditions = audio.scheduleCalls.filter(
+      ({ run }) => run !== playbackRun,
+    );
+    expect(auditions).toHaveLength(3);
+    expect(auditions.every(({ voices }) => voices.length === 1)).toBe(true);
+    const runFor64 = auditions[1]?.run;
+    expect(
+      new Set(auditions.map(({ voices }) => voices[0]?.voiceId)).size,
+    ).toBe(3);
+
+    midi.emit(midiEvent('note-off', 64));
+    const audioConfig = createDefaultAudioConfig();
+    const minimumEnd =
+      audioConfig.safetySeconds + audioConfig.auditionMinSeconds;
+    expect(audio.cancelCalls).toEqual([{ run: runFor64, at: minimumEnd }]);
+    expect(audio.cancelCalls.some(({ run }) => run === playbackRun)).toBe(
+      false,
+    );
+    expect(editor.getSnapshot().playing).toBe(true);
+    midi.emit(midiEvent('note-off', 60));
+    midi.emit(midiEvent('note-off', 67));
+    editor.dispose();
+  });
+
+  test('keeps same-pitch voices on separate channels and treats duplicate key-down as one voice', async () => {
+    const midi = new FakeMidiInput();
+    const audio = new RecordingAudioPort();
+    const editor = createRuntime(midi, createProject(), 'drag-start', audio);
+    await connect(editor);
+
+    midi.emit(midiEvent('note-on', 60, 96, 0));
+    midi.emit(midiEvent('note-on', 60, 70, 1));
+    midi.emit(midiEvent('note-on', 60, 80, 0));
+    await flushMicrotasks();
+    expect(audio.scheduleCalls).toHaveLength(2);
+    const [channelZero, channelOne] = audio.scheduleCalls;
+    if (channelZero === undefined || channelOne === undefined)
+      throw new Error('both channel voices should be scheduled');
+    expect(channelZero.voices[0]?.voiceId).not.toBe(
+      channelOne.voices[0]?.voiceId,
+    );
+
+    midi.emit(midiEvent('note-off', 60, 96, 0));
+    expect(audio.cancelCalls.map(({ run }) => run)).toEqual([channelZero.run]);
+    expect(audio.cancelCalls.some(({ run }) => run === channelOne.run)).toBe(
+      false,
+    );
+    midi.emit(midiEvent('note-off', 60, 96, 1));
+    editor.dispose();
+  });
+
+  test('keeps unrelated pending voices, finishes a released pending voice at the minimum, and cuts all on disconnect', async () => {
+    const midi = new FakeMidiInput();
+    const audio = new RecordingAudioPort();
+    audio.deferReady = true;
+    const editor = createRuntime(midi, createProject(), 'drag-start', audio);
+    await connect(editor);
+
+    midi.emit(midiEvent('note-on', 60));
+    midi.emit(midiEvent('note-on', 64));
+    midi.emit(midiEvent('note-on', 64, 55));
+    midi.emit(midiEvent('note-off', 60));
+    expect(audio.readyResolvers).toHaveLength(2);
+    expect(audio.scheduleCalls).toHaveLength(0);
+    audio.resolveReady(0);
+    audio.resolveReady(1);
+    await flushMicrotasks();
+    expect(audio.scheduleCalls).toHaveLength(2);
+    const audioConfig = createDefaultAudioConfig();
+    const minimum = audioConfig.safetySeconds + audioConfig.auditionMinSeconds;
+    const releasedVoice = audio.scheduleCalls[0];
+    const heldVoice = audio.scheduleCalls[1];
+    if (releasedVoice === undefined || heldVoice === undefined)
+      throw new Error('pending voices should be scheduled independently');
+    expect(releasedVoice.voices[0]?.endsAt).toBe(minimum);
+    expect(heldVoice.voices[0]?.endsAt).toBe(
+      audioConfig.safetySeconds + audioConfig.auditionMaxSeconds,
+    );
+    expect(audio.cancelCalls).toEqual([]);
+
+    midi.emit(midiEvent('note-on', 67));
+    midi.emit({ type: 'disconnected', deviceId: 'device-a' });
+    expect(audio.cancelCalls.map(({ run }) => run)).toEqual([
+      releasedVoice.run,
+      heldVoice.run,
+      'midi-run-3',
+    ]);
+    audio.resolveReady(2);
+    await flushMicrotasks();
+    expect(audio.scheduleCalls).toHaveLength(2);
+    expect(
+      audio.cancelCalls.filter(({ run }) => run === heldVoice.run),
+    ).toHaveLength(1);
+    editor.dispose();
+  });
+
+  test('re-pressing a released key gets a new voice and pointer audition replacement preserves MIDI voices', async () => {
+    const midi = new FakeMidiInput();
+    const audio = new RecordingAudioPort();
+    const editor = createRuntime(midi, createProject(), 'drag-start', audio);
+    await connect(editor);
+    midi.emit(midiEvent('note-on', 60));
+    await flushMicrotasks();
+    const firstMidi = audio.scheduleCalls[0];
+    if (firstMidi === undefined) throw new Error('MIDI voice did not schedule');
+    midi.emit(midiEvent('note-off', 60));
+    midi.emit(midiEvent('note-on', 60));
+    await flushMicrotasks();
+    const secondMidi = audio.scheduleCalls[1];
+    if (secondMidi === undefined)
+      throw new Error('re-pressed voice did not schedule');
+    expect(secondMidi.voices[0]?.voiceId).not.toBe(
+      firstMidi.voices[0]?.voiceId,
+    );
+
+    const keyboardKey = editor
+      .getSnapshot()
+      .scene.keyboard.keys.find(({ midi: note }) => note === 62);
+    if (keyboardKey === undefined)
+      throw new Error('MIDI 62 key is not visible');
+    const point = { x: keyboardKey.rect.x + 4, y: keyboardKey.centerY };
+    dispatchEditorIntent(editor, {
+      type: 'pointer-down',
+      area: 'keyboard',
+      point,
+      pointerId: 12,
+    });
+    await flushMicrotasks();
+    const pointerRun = audio.scheduleCalls[2]?.run;
+    if (pointerRun === undefined)
+      throw new Error('pointer voice did not schedule');
+    expect(audio.cancelCalls.some(({ run }) => run === secondMidi.run)).toBe(
+      false,
+    );
+
+    dispatchEditorIntent(editor, { type: 'pointer-up', pointerId: 12, point });
+    expect(audio.cancelCalls.some(({ run }) => run === pointerRun)).toBe(true);
+    expect(audio.cancelCalls.some(({ run }) => run === secondMidi.run)).toBe(
+      false,
+    );
+    const nextKey = editor
+      .getSnapshot()
+      .scene.keyboard.keys.find(({ midi: note }) => note === 65);
+    if (nextKey === undefined) throw new Error('MIDI 65 key is not visible');
+    const nextPoint = { x: nextKey.rect.x + 4, y: nextKey.centerY };
+    dispatchEditorIntent(editor, {
+      type: 'pointer-down',
+      area: 'keyboard',
+      point: nextPoint,
+      pointerId: 13,
+    });
+    await flushMicrotasks();
+    const replacementPointerRun = audio.scheduleCalls[3]?.run;
+    if (replacementPointerRun === undefined)
+      throw new Error('replacement pointer voice did not schedule');
+    expect(
+      audio.cancelCalls.filter(({ run }) => run === pointerRun),
+    ).toHaveLength(2);
+    expect(audio.cancelCalls.some(({ run }) => run === secondMidi.run)).toBe(
+      false,
+    );
+    midi.emit({ type: 'disconnected', deviceId: 'device-a' });
+    expect(
+      audio.cancelCalls.some(({ run }) => run === replacementPointerRun),
+    ).toBe(true);
+    expect(audio.cancelCalls.some(({ run }) => run === secondMidi.run)).toBe(
+      true,
+    );
+    editor.dispose();
+  });
+
   test('does not request devices at startup; a MIDI note commits and Undo restores the head', async () => {
     const midi = new FakeMidiInput();
     const editor = createRuntime(midi);

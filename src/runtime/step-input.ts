@@ -23,6 +23,11 @@ import {
   resetInputMemory,
 } from './input-memory';
 
+const STOP_ALL_AUDITION: AuditionRequest = Object.freeze({
+  type: 'stop-all',
+  mode: 'cut',
+});
+
 type StepInputDependencies = Readonly<{
   getSnapshot(): AppSnapshot;
   makeNoteIds(count: number): readonly NoteId[] | null;
@@ -61,7 +66,7 @@ export function createStepInput(
 
   function clearStepInput(): void {
     stepInput = emptyStepInputState();
-    dependencies.handleAudition({ type: 'stop', mode: 'cut' });
+    dependencies.handleAudition(STOP_ALL_AUDITION);
   }
 
   function handleMidiInput(event: MidiInputEvent): void {

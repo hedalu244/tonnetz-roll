@@ -18,7 +18,11 @@ import type { HeadAfterInsert } from '../editor';
 import type { AuditionRequest } from './gesture-types';
 import type { GestureCommit } from './note-commands';
 import type { NotePreview } from '../scene';
-import { CUT_AUDITION, FINISH_AUDITION } from './gesture-transition';
+
+const STOP_ALL_AUDITION: AuditionRequest = Object.freeze({
+  type: 'stop-all',
+  mode: 'cut',
+});
 
 export type StepHeldNote = Readonly<{
   channel: number;
@@ -64,6 +68,10 @@ function transition(
 
 function heldKey(channel: number, note: MidiNote): string {
   return `${channel}:${note}`;
+}
+
+function auditionKey(channel: number, note: MidiNote): string {
+  return `step:${heldKey(channel, note)}`;
 }
 
 export function stepInputCommitSize(
@@ -170,7 +178,7 @@ export function reduceStepInput(
   context: StepInputContext,
 ): StepInputTransition {
   if (event.type === 'disconnected')
-    return transition(emptyStepInputState(), null, CUT_AUDITION);
+    return transition(emptyStepInputState(), null, STOP_ALL_AUDITION);
 
   const key = heldKey(event.channel, event.note);
   if (event.type === 'note-on') {
@@ -191,7 +199,8 @@ export function reduceStepInput(
       null,
       pitch.ok
         ? Object.freeze({
-            type: 'start',
+            type: 'start-voice',
+            key: auditionKey(event.channel, event.note),
             pitch: pitch.value,
             velocity: event.velocity,
           })
@@ -205,13 +214,18 @@ export function reduceStepInput(
   held.delete(key);
   const nextState = Object.freeze({ held, chord: state.chord });
   const commitSize = stepInputCommitSize(state, event);
-  if (commitSize === null) return transition(nextState, null, FINISH_AUDITION);
+  const audition: AuditionRequest = Object.freeze({
+    type: 'stop-voice',
+    key: auditionKey(event.channel, event.note),
+    mode: 'finish',
+  });
+  if (commitSize === null) return transition(nextState, null, audition);
 
   const result = commitChord(state.chord, context);
   return transition(
     emptyStepInputState(),
     result.commit,
-    FINISH_AUDITION,
+    audition,
     result.error,
   );
 }

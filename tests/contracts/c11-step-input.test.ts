@@ -135,10 +135,30 @@ describe('C11 step input', () => {
     const firstRelease = apply(second.state, noteOff(60), inputContext);
     const finalRelease = apply(firstRelease.state, noteOff(64), inputContext);
 
-    expect(first.audition?.type).toBe('start');
-    expect(second.audition?.type).toBe('start');
+    expect(first.audition).toEqual({
+      type: 'start-voice',
+      key: 'step:0:60',
+      pitch: { basisId: inputContext.space.basis.id, coord: { u: 0, v: 0 } },
+      velocity: 72,
+    });
+    expect(second.audition).toEqual({
+      type: 'start-voice',
+      key: 'step:0:64',
+      pitch: { basisId: inputContext.space.basis.id, coord: { u: 0, v: 1 } },
+      velocity: 111,
+    });
     expect(firstRelease.commit).toBeNull();
+    expect(firstRelease.audition).toEqual({
+      type: 'stop-voice',
+      key: 'step:0:60',
+      mode: 'finish',
+    });
     expect(Object.isFrozen(firstRelease.audition)).toBe(true);
+    expect(finalRelease.audition).toEqual({
+      type: 'stop-voice',
+      key: 'step:0:64',
+      mode: 'finish',
+    });
     const commit = expectEditGestureCommit(finalRelease.commit);
     expect(commit.command.type).toBe('insert-notes');
     if (commit.command.type !== 'insert-notes')
@@ -188,6 +208,33 @@ describe('C11 step input', () => {
     expect(commit.command.notes).toHaveLength(1);
   });
 
+  test('identifies same-pitch voices by MIDI channel and releases only that key', () => {
+    const inputContext = context();
+    const channelZero = apply(
+      emptyStepInputState(),
+      noteOn(60, 0),
+      inputContext,
+    );
+    const channelOne = apply(channelZero.state, noteOn(60, 1), inputContext);
+
+    expect(channelZero.audition).toMatchObject({
+      type: 'start-voice',
+      key: 'step:0:60',
+    });
+    expect(channelOne.audition).toMatchObject({
+      type: 'start-voice',
+      key: 'step:1:60',
+    });
+    const releasedZero = apply(channelOne.state, noteOff(60, 0), inputContext);
+    expect(releasedZero.audition).toEqual({
+      type: 'stop-voice',
+      key: 'step:0:60',
+      mode: 'finish',
+    });
+    expect(releasedZero.commit).toBeNull();
+    expect(releasedZero.state.held.has('1:60')).toBe(true);
+  });
+
   test('separates identical pitches by channel while inserting one pitch', () => {
     const inputContext = context();
     const first = apply(emptyStepInputState(), noteOn(60, 0), inputContext);
@@ -215,7 +262,7 @@ describe('C11 step input', () => {
     });
 
     expect(disconnected.commit).toBeNull();
-    expect(disconnected.audition).toEqual({ type: 'stop', mode: 'cut' });
+    expect(disconnected.audition).toEqual({ type: 'stop-all', mode: 'cut' });
     expect(Object.isFrozen(disconnected.audition)).toBe(true);
     expect(disconnected.state).toEqual(emptyStepInputState());
   });

@@ -275,6 +275,18 @@ export type AuditionRequest =
       pitch: LatticePitch;
       velocity: Velocity;
     }>
+  | Readonly<{
+      type: 'start-voice';
+      key: string;
+      pitch: LatticePitch;
+      velocity: Velocity;
+    }>
+  | Readonly<{
+      type: 'stop-voice';
+      key: string;
+      mode: 'finish' | 'cut';
+    }>
+  | Readonly<{ type: 'stop-all'; mode: 'cut' }>
   | Readonly<{ type: 'stop'; mode: 'finish' | 'cut' }>;
 
 export type GestureTransition = Readonly<{

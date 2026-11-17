@@ -1852,10 +1852,16 @@ describe('C12 playback runtime', () => {
     audio.resolveReady(0);
     await flushMicrotasks();
 
+    const audioConfig = createDefaultAudioConfig();
+    const startsAt = 0.2 + audioConfig.safetySeconds;
     expect(audio.scheduleCalls).toHaveLength(1);
     expect(audio.scheduleCalls[0]?.voices).toHaveLength(1);
-    expect(audio.scheduleCalls[0]?.voices[0]?.startsAt).toBe(audioTime(0.2));
-    expect(audio.scheduleCalls[0]?.voices[0]?.endsAt).toBe(audioTime(0.5));
+    expect(audio.scheduleCalls[0]?.voices[0]?.startsAt).toBe(
+      audioTime(startsAt),
+    );
+    expect(audio.scheduleCalls[0]?.voices[0]?.endsAt).toBe(
+      audioTime(startsAt + audioConfig.auditionMinSeconds),
+    );
     expect(audio.cancelCalls).toHaveLength(0);
     editor.dispose();
   });
@@ -1874,7 +1880,13 @@ describe('C12 playback runtime', () => {
     });
     await flushMicrotasks();
 
-    expect(audio.scheduleCalls[0]?.voices[0]?.endsAt).toBe(audioTime(60));
+    const audioConfig = createDefaultAudioConfig();
+    expect(audio.scheduleCalls[0]?.voices[0]?.startsAt).toBe(
+      audioTime(audioConfig.safetySeconds),
+    );
+    expect(audio.scheduleCalls[0]?.voices[0]?.endsAt).toBe(
+      audioTime(audioConfig.safetySeconds + audioConfig.auditionMaxSeconds),
+    );
     expect(audio.cancelCalls).toHaveLength(0);
     editor.dispose();
   });
@@ -1897,7 +1909,10 @@ describe('C12 playback runtime', () => {
     audio.time = 0.5;
     dispatch(editor, { type: 'pointer-up', pointerId: 21, point });
 
-    expect(audio.scheduleCalls[0]?.voices[0]?.endsAt).toBe(audioTime(60));
+    const audioConfig = createDefaultAudioConfig();
+    expect(audio.scheduleCalls[0]?.voices[0]?.endsAt).toBe(
+      audioTime(audioConfig.safetySeconds + audioConfig.auditionMaxSeconds),
+    );
     expect(audio.cancelCalls).toEqual([
       { run: auditionRun, at: audioTime(0.5) },
     ]);
@@ -1923,7 +1938,13 @@ describe('C12 playback runtime', () => {
     dispatch(editor, { type: 'pointer-up', pointerId: 22, point });
 
     expect(audio.cancelCalls).toEqual([
-      { run: auditionRun, at: audioTime(0.3) },
+      {
+        run: auditionRun,
+        at: audioTime(
+          createDefaultAudioConfig().safetySeconds +
+            createDefaultAudioConfig().auditionMinSeconds,
+        ),
+      },
     ]);
     editor.dispose();
   });
@@ -1977,7 +1998,13 @@ describe('C12 playback runtime', () => {
     await flushMicrotasks();
 
     expect(audio.cancelCalls).toEqual([
-      { run: firstRun, at: audioTime(0.3) },
+      {
+        run: firstRun,
+        at: audioTime(
+          createDefaultAudioConfig().safetySeconds +
+            createDefaultAudioConfig().auditionMinSeconds,
+        ),
+      },
       { run: firstRun, at: audioTime(0.1) },
     ]);
     expect(audio.scheduleCalls).toHaveLength(2);
@@ -2006,7 +2033,13 @@ describe('C12 playback runtime', () => {
 
     expect(editor.getSnapshot().playing).toBe(true);
     expect(audio.cancelCalls).toEqual([
-      { run: auditionRun, at: audioTime(0.3) },
+      {
+        run: auditionRun,
+        at: audioTime(
+          createDefaultAudioConfig().safetySeconds +
+            createDefaultAudioConfig().auditionMinSeconds,
+        ),
+      },
     ]);
     editor.dispose();
   });
@@ -2031,7 +2064,13 @@ describe('C12 playback runtime', () => {
     editor.dispose();
 
     expect(audio.cancelCalls).toEqual([
-      { run: auditionRun, at: audioTime(0.3) },
+      {
+        run: auditionRun,
+        at: audioTime(
+          createDefaultAudioConfig().safetySeconds +
+            createDefaultAudioConfig().auditionMinSeconds,
+        ),
+      },
       { run: auditionRun, at: audioTime(0.1) },
     ]);
   });
@@ -2061,7 +2100,13 @@ describe('C12 playback runtime', () => {
 
     expect(editor.getSnapshot().editor.project.notes).toBe(notesBefore);
     expect(audio.cancelCalls).toEqual([
-      { run: auditionRun, at: audioTime(0.3) },
+      {
+        run: auditionRun,
+        at: audioTime(
+          createDefaultAudioConfig().safetySeconds +
+            createDefaultAudioConfig().auditionMinSeconds,
+        ),
+      },
     ]);
     editor.dispose();
   });
@@ -2086,7 +2131,13 @@ describe('C12 playback runtime', () => {
     dispatch(editor, { type: 'pointer-up', pointerId: 13, point });
 
     expect(audio.cancelCalls).toEqual([
-      { run: auditionRun, at: audioTime(0.3) },
+      {
+        run: auditionRun,
+        at: audioTime(
+          createDefaultAudioConfig().safetySeconds +
+            createDefaultAudioConfig().auditionMinSeconds,
+        ),
+      },
     ]);
     expect(
       editor
