@@ -4,6 +4,60 @@ export type ResolvedPitch = Readonly<{
   stepFromOrigin: number | null;
 }>;
 
+export type PitchSystemDefinition = Readonly<{
+  nameReference: Readonly<{
+    frequencyHz: number;
+    classInPeriod: number;
+    octave: number;
+  }>;
+  editableFrequencyRange: Readonly<{
+    minHz: number;
+    maxHz: number;
+  }>;
+}>;
+
+export type PitchSystem = Readonly<{
+  originHz: number;
+  log2HzPerStep: number | null;
+  stepsPerPeriod: number | null;
+  editableStepRange: Readonly<{ min: number; max: number }> | null;
+  standardOrigin: Readonly<{
+    classInPeriod: number;
+    octave: number;
+  }> | null;
+  periodClasses: readonly PitchClassInfo[] | null;
+  definition: PitchSystemDefinition;
+}>;
+
+export type PitchClassInfo = Readonly<{
+  name: string;
+  keyShape: 'white' | 'black';
+  colorIndex: number;
+}>;
+
+export type StepInfo = Readonly<{
+  step: number;
+  periodIndex: number;
+  stepInPeriod: number;
+  pitchClassName: string | null;
+  noteName: string | null;
+  keyShape: 'white' | 'black' | null;
+  colorIndex: number | null;
+  inScale: boolean | null;
+}>;
+
+export type PitchSystemErrorCode =
+  | 'InvalidSpace'
+  | 'InvalidDefinition'
+  | 'OutOfRange'
+  | 'InvalidScale'
+  | 'NonDiscreteSystem';
+
+export type PitchSystemError = Readonly<{
+  code: PitchSystemErrorCode;
+  message: string;
+}>;
+
 export type PitchCapabilities = Readonly<{
   hasDiscreteSteps: boolean;
   coversAllIntegerSteps: boolean;

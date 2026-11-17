@@ -14,8 +14,19 @@ import {
   representGridStep,
   resolvePitch,
   scalePitchClasses,
+  buildPitchSystem,
+  describeStep,
+  standardPitchClassInfo,
+  standardScaleName,
+  stepOffset,
   type MidiPitchReference,
 } from '../../src/core/pitch';
+import {
+  createDefaultPitchSystem,
+  createDefaultSpace,
+  DEFAULT_PITCH_SYSTEM_DEFINITION,
+} from '../../src/composition/defaults';
+import { createPitchSystemFixture } from '../fixtures/pitch';
 import { createProject, deepFreeze } from '../fixtures/project';
 
 const basisId = makeBasisId('initial-basis');
@@ -183,6 +194,308 @@ describe('C02 pitch', () => {
       ok: false,
       error: { code: 'UnreachableStep' },
     });
+  });
+
+  test('describes C-based 12-tone pitch labels around the origin', () => {
+    const system = createDefaultPitchSystem();
+    const c4 = describeStep(system, 0, null);
+    const e4 = describeStep(system, 4, null);
+    const b3 = describeStep(system, -1, null);
+    const c3 = describeStep(system, -12, null);
+
+    expect(c4).toMatchObject({
+      ok: true,
+      value: {
+        step: 0,
+        periodIndex: 4,
+        stepInPeriod: 0,
+        pitchClassName: 'C',
+        noteName: 'C4',
+        keyShape: 'white',
+        colorIndex: 0,
+      },
+    });
+    expect(e4).toMatchObject({
+      ok: true,
+      value: {
+        step: 4,
+        periodIndex: 4,
+        stepInPeriod: 4,
+        pitchClassName: 'E',
+        noteName: 'E4',
+        keyShape: 'white',
+        colorIndex: 4,
+      },
+    });
+    expect(b3).toMatchObject({
+      ok: true,
+      value: {
+        periodIndex: 3,
+        stepInPeriod: 11,
+        noteName: 'B3',
+      },
+    });
+    expect(c3).toMatchObject({
+      ok: true,
+      value: {
+        periodIndex: 3,
+        stepInPeriod: 0,
+        noteName: 'C3',
+      },
+    });
+
+    const cMajor = describeStep(
+      system,
+      4,
+      deepFreeze({ fifths: 0, mode: 'major' }),
+    );
+    expect(cMajor).toMatchObject({ ok: true, value: { inScale: true } });
+    const cSharp = describeStep(
+      system,
+      1,
+      deepFreeze({ fifths: 0, mode: 'major' }),
+    );
+    expect(cSharp).toMatchObject({
+      ok: true,
+      value: { keyShape: 'black', inScale: false },
+    });
+    expect(describeStep(system, Number.MAX_SAFE_INTEGER)).toMatchObject({
+      ok: false,
+      error: { code: 'OutOfRange' },
+    });
+  });
+
+  test('provides periodic steps without 12-tone labels for 19 equal steps', () => {
+    const fixture = createPitchSystemFixture({ stepsPerPeriod: 19 });
+    const system = buildPitchSystem(
+      deepFreeze(fixture.space),
+      DEFAULT_PITCH_SYSTEM_DEFINITION,
+    );
+    expect(system).toMatchObject({
+      ok: true,
+      value: {
+        stepsPerPeriod: 19,
+        periodClasses: null,
+        standardOrigin: null,
+      },
+    });
+    if (system.ok) {
+      expect(
+        describeStep(
+          system.value,
+          -1,
+          deepFreeze({ fifths: 0, mode: 'major' }),
+        ),
+      ).toMatchObject({
+        ok: true,
+        value: {
+          step: -1,
+          periodIndex: -1,
+          stepInPeriod: 18,
+          pitchClassName: null,
+          noteName: null,
+          keyShape: null,
+          colorIndex: null,
+          inScale: null,
+        },
+      });
+    }
+  });
+
+  test('does not provide discrete labels for a ratio-based tuning', () => {
+    const space: MusicalSpace = {
+      ...createDefaultSpace(),
+      tuning: {
+        kind: 'generator-ratios',
+        originHz: 440,
+        generators: [
+          { numerator: 2, denominator: 1 },
+          { numerator: 3, denominator: 2 },
+        ],
+      },
+    };
+    const built = buildPitchSystem(
+      deepFreeze(space),
+      DEFAULT_PITCH_SYSTEM_DEFINITION,
+    );
+    expect(built).toMatchObject({
+      ok: true,
+      value: {
+        log2HzPerStep: null,
+        stepsPerPeriod: null,
+        editableStepRange: null,
+      },
+    });
+    if (built.ok)
+      expect(describeStep(built.value, 0)).toMatchObject({
+        ok: false,
+        error: { code: 'NonDiscreteSystem' },
+      });
+  });
+
+  test('keeps generic steps when a 12-tone origin does not align with a name', () => {
+    const defaultSpace = deepFreeze(createDefaultSpace());
+    const space: MusicalSpace = {
+      basis: defaultSpace.basis,
+      tuning: {
+        kind: 'equal-step',
+        originHz: defaultSpace.tuning.originHz * 2 ** (0.1 / 12),
+        periodRatio: { numerator: 2, denominator: 1 },
+        stepsPerPeriod: 12,
+        generatorSteps: [3, 4],
+      },
+    };
+    const system = buildPitchSystem(
+      deepFreeze(space),
+      DEFAULT_PITCH_SYSTEM_DEFINITION,
+    );
+    expect(system).toMatchObject({
+      ok: true,
+      value: { stepsPerPeriod: 12, standardOrigin: null, periodClasses: null },
+    });
+    if (system.ok)
+      expect(describeStep(system.value, 0)).toMatchObject({
+        ok: true,
+        value: {
+          step: 0,
+          stepInPeriod: 0,
+          pitchClassName: null,
+          noteName: null,
+          keyShape: null,
+          colorIndex: null,
+          inScale: null,
+        },
+      });
+  });
+
+  test('exposes the standard class and scale names through the pitch system', () => {
+    expect(standardPitchClassInfo(1)).toEqual({
+      ok: true,
+      value: { name: 'C#', keyShape: 'black', colorIndex: 1 },
+    });
+    expect(standardPitchClassInfo(12)).toMatchObject({
+      ok: false,
+      error: { code: 'OutOfRange' },
+    });
+    expect(standardScaleName(deepFreeze({ fifths: 0, mode: 'major' }))).toEqual(
+      {
+        ok: true,
+        value: 'Cメジャー',
+      },
+    );
+    expect(
+      standardScaleName(deepFreeze({ fifths: -7, mode: 'minor' })),
+    ).toEqual({
+      ok: true,
+      value: 'A♭マイナー',
+    });
+  });
+
+  test('derives the editable step range from configured frequency bounds', () => {
+    const system = createDefaultPitchSystem();
+    expect(system.editableStepRange).toEqual({ min: -60, max: 67 });
+  });
+
+  test('normalizes a zero frequency bound to positive step zero', () => {
+    const space = deepFreeze(createDefaultSpace());
+    const definition = deepFreeze({
+      nameReference: { frequencyHz: 440, classInPeriod: 9, octave: 4 },
+      editableFrequencyRange: {
+        minHz: space.tuning.originHz,
+        maxHz: space.tuning.originHz * 2,
+      },
+    });
+    const built = buildPitchSystem(space, definition);
+    expect(built).toMatchObject({
+      ok: true,
+      value: { editableStepRange: { min: 0, max: 12 } },
+    });
+    if (built.ok && built.value.editableStepRange)
+      expect(Object.is(built.value.editableStepRange.min, -0)).toBe(false);
+  });
+
+  test('rejects malformed definitions and owns frozen copies of valid inputs', () => {
+    const space = createDefaultSpace();
+    const badDefinition = {
+      ...DEFAULT_PITCH_SYSTEM_DEFINITION,
+      editableFrequencyRange: { minHz: 440, maxHz: 100 },
+    };
+    expect(
+      buildPitchSystem(deepFreeze(space), deepFreeze(badDefinition)),
+    ).toMatchObject({ ok: false, error: { code: 'InvalidDefinition' } });
+    const unknownDefinition = {
+      ...DEFAULT_PITCH_SYSTEM_DEFINITION,
+      unexpected: true,
+    };
+    expect(
+      buildPitchSystem(deepFreeze(space), deepFreeze(unknownDefinition)),
+    ).toMatchObject({
+      ok: false,
+      error: { code: 'InvalidDefinition' },
+    });
+
+    const malformedSpace = {
+      basis: space.basis,
+      tuning: { kind: 'equal-step', originHz: 440 },
+    } as unknown as MusicalSpace;
+    expect(
+      buildPitchSystem(
+        deepFreeze(malformedSpace),
+        DEFAULT_PITCH_SYSTEM_DEFINITION,
+      ),
+    ).toMatchObject({ ok: false, error: { code: 'InvalidSpace' } });
+
+    const mutableDefinition = {
+      nameReference: { frequencyHz: 440, classInPeriod: 9, octave: 4 },
+      editableFrequencyRange: { minHz: 8, maxHz: 13000 },
+    };
+    const built = buildPitchSystem(deepFreeze(space), mutableDefinition);
+    expect(built.ok).toBe(true);
+    mutableDefinition.nameReference.frequencyHz = 1;
+    if (built.ok) {
+      expect(built.value.definition.nameReference.frequencyHz).toBe(440);
+      expect(Object.isFrozen(built.value)).toBe(true);
+      expect(Object.isFrozen(built.value.definition)).toBe(true);
+      expect(Object.isFrozen(built.value.definition.nameReference)).toBe(true);
+      expect(Object.isFrozen(built.value.editableStepRange)).toBe(true);
+      expect(Object.isFrozen(built.value.periodClasses)).toBe(true);
+      expect(Object.isFrozen(built.value.periodClasses?.[0])).toBe(true);
+    }
+  });
+
+  test('moves by exact lattice steps for 12-tone and 19-tone systems', () => {
+    const projection = deepFreeze({
+      basisId: createDefaultSpace().basis.id,
+      horizontalForm: [4, -3] as const,
+    });
+    const space12 = deepFreeze(createDefaultSpace());
+    const legacy = pitchOffset(space12, 12, projection);
+    const offset12 = stepOffset(space12, 12, projection);
+    expect(offset12).toEqual(legacy);
+    expect(offset12).toEqual({ ok: true, value: { u: 0, v: 3 } });
+    const reverse12 = stepOffset(space12, -12, projection);
+    expect(reverse12.ok && reverse12.value.u === 0).toBe(true);
+    expect(reverse12.ok && reverse12.value.v).toBe(-3);
+
+    const fixture = createPitchSystemFixture({ stepsPerPeriod: 19 });
+    const offset19 = stepOffset(
+      deepFreeze(fixture.space),
+      19,
+      deepFreeze(fixture.projection),
+    );
+    expect(offset19.ok).toBe(true);
+    if (offset19.ok) {
+      const pitch = {
+        basisId: fixture.space.basis.id,
+        coord: offset19.value,
+      };
+      expect(
+        resolvePitch(deepFreeze(fixture.space), deepFreeze(pitch)),
+      ).toMatchObject({
+        ok: true,
+        value: { stepFromOrigin: 19 },
+      });
+    }
   });
 
   test('supports negative and one-sided generator steps', () => {

@@ -13,7 +13,12 @@ import { MIDI_NOTE_MAX, nextTrackColor, validateProject } from '../core/model';
 import { MODIFIER_KEYS } from '../application/config';
 import { buildTonnetzShape } from '../core/geometry';
 import type { TonnetzShapePreferences } from '../core/geometry';
-import type { MidiPitchReference } from '../core/pitch';
+import {
+  buildPitchSystem,
+  type MidiPitchReference,
+  type PitchSystem,
+  type PitchSystemDefinition,
+} from '../core/pitch';
 import type { EditorSession } from '../application/editor';
 import type {
   AppConfig,
@@ -1166,6 +1171,23 @@ export const DEFAULT_MIDI_REFERENCE: MidiPitchReference = Object.freeze({
   toleranceSemitones: 1e-6,
 });
 
+export const DEFAULT_PITCH_SYSTEM_DEFINITION: PitchSystemDefinition =
+  Object.freeze({
+    nameReference: Object.freeze({
+      frequencyHz: DEFAULT_MIDI_REFERENCE.hz,
+      classInPeriod: 9,
+      octave: 4,
+    }),
+    editableFrequencyRange: Object.freeze({
+      minHz:
+        DEFAULT_MIDI_REFERENCE.hz *
+        2 ** ((0 - DEFAULT_MIDI_REFERENCE.note) / 12),
+      maxHz:
+        DEFAULT_MIDI_REFERENCE.hz *
+        2 ** ((MIDI_NOTE_MAX - DEFAULT_MIDI_REFERENCE.note) / 12),
+    }),
+  });
+
 export function createDefaultViewConfig(): ViewConfig {
   const shape = buildTonnetzShape(createDefaultSpace(), DEFAULT_TONNETZ_SHAPE);
   if (!shape.ok) throw new Error('既定のトネッツ図の形が不正です。');
@@ -1234,6 +1256,14 @@ export function createDefaultSpace(): MusicalSpace {
   };
 }
 
+export function createDefaultPitchSystem(
+  space: MusicalSpace = createDefaultSpace(),
+): PitchSystem {
+  const result = buildPitchSystem(space, DEFAULT_PITCH_SYSTEM_DEFINITION);
+  if (!result.ok) throw new Error('既定音高体系の設定が不正です。');
+  return result.value;
+}
+
 export function createDefaultProject(
   // 省略は既定設定(ダークテーマ)の並び。起動と新規作成は有効なテーマの並びを渡す。
   trackPalette: TrackPalette = DEFAULT_DARK_TRACK_PALETTE,
@@ -1267,6 +1297,12 @@ export function createDefaultSession(project: Project): EditorSession {
   const editTrackId = project.tracks[0]?.id;
   if (editTrackId === undefined)
     throw new Error('既定セッションには track が必要です。');
+  const pitchSystem = createDefaultPitchSystem(project.space);
+  const stepRange = pitchSystem.editableStepRange;
+  const stepsPerPeriod = pitchSystem.stepsPerPeriod;
+  if (stepRange === null || stepsPerPeriod === null) {
+    throw new Error('既定セッションには離散音高体系が必要です。');
+  }
 
   return {
     editHead: 0 as EditorSession['editHead'],
@@ -1288,9 +1324,7 @@ export function createDefaultSession(project: Project): EditorSession {
       scrollTick: 0 as EditorSession['viewport']['scrollTick'],
       pixelsPerTick: DEFAULT_PIXELS_PER_QUARTER / project.ppq,
       pitchRowHeight: DEFAULT_PITCH_ROW_HEIGHT_PX,
-      scrollY:
-        (MIDI_NOTE_MAX - DEFAULT_ORIGIN_MIDI_NOTE - 12) *
-        DEFAULT_PITCH_ROW_HEIGHT_PX,
+      scrollY: (stepRange.max - stepsPerPeriod) * DEFAULT_PITCH_ROW_HEIGHT_PX,
       tonnetzPanX: 0,
     },
   };

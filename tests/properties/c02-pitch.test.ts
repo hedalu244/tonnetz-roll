@@ -14,8 +14,10 @@ import {
   pitchToMidi,
   representGridStep,
   resolvePitch,
+  stepOffset,
 } from '../../src/core/pitch';
 import { deepFreeze } from '../fixtures/project';
+import { createPitchSystemFixture } from '../fixtures/pitch';
 
 function requireBasisId(value: string): BasisId {
   const result = makeBasisId(value);
@@ -125,6 +127,33 @@ function inverseTransform(matrix: Matrix, coord: LatticeCoord): LatticeCoord {
 }
 
 describe('C02 pitch properties', () => {
+  test('step offsets resolve to the requested equal-step interval', () => {
+    const fixture = createPitchSystemFixture({ stepsPerPeriod: 19 });
+    fc.assert(
+      fc.property(fc.integer({ min: -200, max: 200 }), (steps) => {
+        const offset = stepOffset(
+          deepFreeze(fixture.space),
+          steps,
+          deepFreeze(fixture.projection),
+        );
+        expect(offset.ok).toBe(true);
+        if (!offset.ok) return;
+        const pitch = {
+          basisId: fixture.space.basis.id,
+          coord: offset.value,
+        };
+        const resolved = resolvePitch(
+          deepFreeze(fixture.space),
+          deepFreeze(pitch),
+        );
+        expect(resolved).toMatchObject({
+          ok: true,
+          value: { stepFromOrigin: steps },
+        });
+      }),
+    );
+  });
+
   test('pitch offsets reverse to the exact negative lattice vector', () => {
     fc.assert(
       fc.property(fc.integer({ min: 1, max: 127 }), (semitones) => {

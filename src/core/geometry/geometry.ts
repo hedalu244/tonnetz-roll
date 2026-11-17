@@ -13,6 +13,7 @@ import {
 } from '../model';
 import { gridLineAt, gridSpanNear } from '../timeline';
 import { generatorLog2s } from '../pitch';
+import type { PitchSystem } from '../pitch';
 import type {
   DurationPolicy,
   DragSpan,
@@ -24,9 +25,11 @@ import type {
   TonnetzLayout,
   TonnetzTransform,
   MidiNoteAtYError,
+  StepAtYError,
 } from './types';
 
 const MIN_TRANSFORM_CONDITION = 1e-9;
+const STEP_AT_Y_BOUNDARY_TOLERANCE = 1e-9;
 
 function geometryError(
   code: GeometryError['code'],
@@ -146,6 +149,82 @@ export function midiNoteAtY(
       }),
     );
   return ok(midi as MidiNote);
+}
+
+export function stepAtY(
+  axis: PitchAxis,
+  system: PitchSystem,
+  y: number,
+): Result<number, StepAtYError> {
+  if (!isValidAxis(axis)) {
+    return err(
+      Object.freeze({ code: 'InvalidAxis', message: '音高軸が不正です。' }),
+    );
+  }
+  if (!Number.isFinite(y)) {
+    return err(
+      Object.freeze({
+        code: 'InvalidCoordinate',
+        message: 'Y 座標が有限値ではありません。',
+      }),
+    );
+  }
+  if (
+    system.log2HzPerStep === null ||
+    system.stepsPerPeriod === null ||
+    system.editableStepRange === null
+  ) {
+    return err(
+      Object.freeze({
+        code: 'NonDiscreteSystem',
+        message: 'この音律には離散ステップがありません。',
+      }),
+    );
+  }
+  if (
+    !Number.isFinite(system.originHz) ||
+    system.originHz <= 0 ||
+    !Number.isFinite(system.log2HzPerStep) ||
+    system.log2HzPerStep <= 0 ||
+    !Number.isSafeInteger(system.stepsPerPeriod) ||
+    system.stepsPerPeriod <= 0 ||
+    !Number.isSafeInteger(system.editableStepRange.min) ||
+    !Number.isSafeInteger(system.editableStepRange.max) ||
+    system.editableStepRange.min > system.editableStepRange.max
+  ) {
+    return err(
+      Object.freeze({
+        code: 'InvalidSystem',
+        message: '音高体系のステップ設定が不正です。',
+      }),
+    );
+  }
+
+  const position =
+    (yToLog2Hz(axis, y) - Math.log2(system.originHz)) / system.log2HzPerStep;
+  if (!Number.isFinite(position)) {
+    return err(
+      Object.freeze({
+        code: 'OutOfRange',
+        message: 'Y 座標を安全な音高ステップに対応づけられません。',
+      }),
+    );
+  }
+  const roundedStep = Math.ceil(position - 0.5 - STEP_AT_Y_BOUNDARY_TOLERANCE);
+  const step = roundedStep === 0 ? 0 : roundedStep;
+  if (
+    !Number.isSafeInteger(step) ||
+    step < system.editableStepRange.min ||
+    step > system.editableStepRange.max
+  ) {
+    return err(
+      Object.freeze({
+        code: 'OutOfRange',
+        message: 'Y 座標が編集できる音高の範囲外です。',
+      }),
+    );
+  }
+  return ok(step);
 }
 
 export function buildTonnetzTransform(

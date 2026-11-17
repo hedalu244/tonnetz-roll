@@ -498,22 +498,22 @@ export function representGridStep(
   );
 }
 
-export function pitchOffset(
+export function stepOffset(
   space: MusicalSpace,
-  semitones: number,
+  steps: number,
   projection: RepresentativeProjection,
 ): Result<LatticeCoord, PitchMappingError> {
-  if (!Number.isSafeInteger(semitones)) {
+  if (!Number.isSafeInteger(steps)) {
     return err(
       mappingError('UnreachableStep', '目標ステップを整数座標で表せません。'),
     );
   }
-  if (semitones === 0) return ok(Object.freeze({ u: 0, v: 0 }));
+  if (steps === 0) return ok(Object.freeze({ u: 0, v: 0 }));
 
-  const magnitude = Math.abs(semitones);
+  const magnitude = Math.abs(steps);
   const represented = representGridStep(space, magnitude, projection);
   if (!represented.ok) return represented;
-  const sign = semitones < 0 ? -1 : 1;
+  const sign = steps < 0 ? -1 : 1;
   const u = represented.value.coord.u * sign;
   const v = represented.value.coord.v * sign;
   if (!Number.isSafeInteger(u) || !Number.isSafeInteger(v)) {
@@ -522,6 +522,14 @@ export function pitchOffset(
     );
   }
   return ok(Object.freeze({ u, v }));
+}
+
+export function pitchOffset(
+  space: MusicalSpace,
+  semitones: number,
+  projection: RepresentativeProjection,
+): Result<LatticeCoord, PitchMappingError> {
+  return stepOffset(space, semitones, projection);
 }
 
 function originMidiNote(

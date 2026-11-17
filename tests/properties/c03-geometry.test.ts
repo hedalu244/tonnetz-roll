@@ -14,6 +14,7 @@ import {
   tickToX,
   xToTick,
   spanFromDrag,
+  stepAtY,
   type DurationPolicy,
   type PitchAxis,
   type TimeAxis,
@@ -21,7 +22,10 @@ import {
 } from '../../src/core/geometry';
 import { resolvePitch } from '../../src/core/pitch';
 import { gridMapWithDefaults as gridMap } from '../fixtures/timeline';
-import { createDefaultProject } from '../../src/composition/defaults';
+import {
+  createDefaultPitchSystem,
+  createDefaultProject,
+} from '../../src/composition/defaults';
 import { deepFreeze } from '../fixtures/project';
 
 const basisResult = makeBasisId('geometry-properties-basis');
@@ -99,6 +103,66 @@ function durationPolicy(cell: number): DurationPolicy {
 }
 
 describe('C03 geometry properties', () => {
+  test('stepAtY returns each editable row from its center', () => {
+    const system = createDefaultPitchSystem();
+    const pitchAxis = deepFreeze(axis);
+    const log2HzPerStep = system.log2HzPerStep;
+    const stepRange = system.editableStepRange;
+    if (log2HzPerStep === null || stepRange === null)
+      throw new Error('default pitch system is not discrete');
+    fc.assert(
+      fc.property(
+        fc.integer({ min: stepRange.min, max: stepRange.max }),
+        (step) => {
+          const log2Hz = Math.log2(system.originHz) + step * log2HzPerStep;
+          const y = log2HzToY(pitchAxis, log2Hz);
+          expect(stepAtY(pitchAxis, system, y)).toEqual({
+            ok: true,
+            value: step,
+          });
+        },
+      ),
+    );
+  });
+
+  test('stepAtY assigns every half-step boundary to the lower row', () => {
+    const system = createDefaultPitchSystem();
+    const pitchAxis = deepFreeze({
+      referenceHz: 440,
+      referenceY: 1000,
+      pixelsPerOctave: 192,
+    });
+    const log2HzPerStep = system.log2HzPerStep;
+    const stepRange = system.editableStepRange;
+    if (log2HzPerStep === null || stepRange === null)
+      throw new Error('default pitch system is not discrete');
+
+    for (
+      let lowerStep = stepRange.min;
+      lowerStep < stepRange.max;
+      lowerStep++
+    ) {
+      const boundaryLog2Hz =
+        Math.log2(system.originHz) + (lowerStep + 0.5) * log2HzPerStep;
+      const boundaryY =
+        pitchAxis.referenceY -
+        pitchAxis.pixelsPerOctave *
+          (boundaryLog2Hz - Math.log2(pitchAxis.referenceHz));
+      expect(stepAtY(pitchAxis, system, boundaryY)).toEqual({
+        ok: true,
+        value: lowerStep,
+      });
+      expect(stepAtY(pitchAxis, system, boundaryY - 0.001)).toEqual({
+        ok: true,
+        value: lowerStep + 1,
+      });
+      expect(stepAtY(pitchAxis, system, boundaryY + 0.001)).toEqual({
+        ok: true,
+        value: lowerStep,
+      });
+    }
+  });
+
   test('direct piano-roll spans follow the pointer and ignore the pressed offset', () => {
     const inputArbitrary = fc
       .record({

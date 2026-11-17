@@ -7,11 +7,17 @@ import {
   type Tick,
 } from '../../src/core/model';
 import {
+  buildPitchSystem,
+  resolvePitch,
+  type PitchSystemDefinition,
+} from '../../src/core/pitch';
+import {
   buildTonnetzTransform,
   coordToPoint,
   log2HzToY,
   midiLog2,
   midiNoteAtY,
+  stepAtY,
   pointToLattice,
   representativeProjection,
   spanFromDrag,
@@ -24,9 +30,11 @@ import {
   type TimeAxis,
   type TonnetzLayout,
 } from '../../src/core/geometry';
-import { resolvePitch } from '../../src/core/pitch';
 import { gridMapWithDefaults as gridMap } from '../fixtures/timeline';
-import { createDefaultProject } from '../../src/composition/defaults';
+import {
+  createDefaultPitchSystem,
+  createDefaultProject,
+} from '../../src/composition/defaults';
 import { deepFreeze } from '../fixtures/project';
 
 const basisResult = makeBasisId('geometry-basis');
@@ -110,6 +118,74 @@ function requireTransform(
 }
 
 describe('C03 geometry', () => {
+  test('maps Y coordinates to the nearest system step and keeps ties on the lower row', () => {
+    const system = createDefaultPitchSystem();
+    const originY = log2HzToY(axis, Math.log2(system.originHz));
+    const rowHeight = (axis.pixelsPerOctave * Math.log2(2)) / 12;
+    const boundaryY = originY - rowHeight / 2;
+
+    expect(stepAtY(deepFreeze(axis), system, originY)).toEqual({
+      ok: true,
+      value: 0,
+    });
+    expect(stepAtY(deepFreeze(axis), system, boundaryY)).toEqual({
+      ok: true,
+      value: 0,
+    });
+    expect(stepAtY(deepFreeze(axis), system, boundaryY - 0.001)).toEqual({
+      ok: true,
+      value: 1,
+    });
+  });
+
+  test('rejects invalid axes, non-discrete systems, and steps outside the editable range', () => {
+    const system = createDefaultPitchSystem();
+    const stepRange = system.editableStepRange;
+    const log2HzPerStep = system.log2HzPerStep;
+    if (stepRange === null || log2HzPerStep === null)
+      throw new Error('default pitch system is not discrete');
+    const below = log2HzToY(
+      axis,
+      Math.log2(system.originHz) + (stepRange.min - 1) * log2HzPerStep,
+    );
+    expect(
+      stepAtY(deepFreeze({ ...axis, pixelsPerOctave: 0 }), system, 0),
+    ).toMatchObject({
+      ok: false,
+      error: { code: 'InvalidAxis' },
+    });
+    expect(stepAtY(deepFreeze(axis), system, below)).toMatchObject({
+      ok: false,
+      error: { code: 'OutOfRange' },
+    });
+    const nonDiscreteSpace: MusicalSpace = {
+      ...space,
+      tuning: {
+        kind: 'generator-ratios',
+        originHz: 440,
+        generators: [
+          { numerator: 2, denominator: 1 },
+          { numerator: 3, denominator: 2 },
+        ],
+      },
+    };
+    const definition: PitchSystemDefinition = {
+      nameReference: { frequencyHz: 440, classInPeriod: 9, octave: 4 },
+      editableFrequencyRange: { minHz: 8, maxHz: 13000 },
+    };
+    const nonDiscrete = buildPitchSystem(
+      deepFreeze(nonDiscreteSpace),
+      deepFreeze(definition),
+    );
+    expect(nonDiscrete.ok).toBe(true);
+    if (nonDiscrete.ok)
+      expect(
+        stepAtY(deepFreeze(axis), nonDiscrete.value, axis.referenceY),
+      ).toMatchObject({
+        ok: false,
+        error: { code: 'NonDiscreteSystem' },
+      });
+  });
   test('maps pitch rows by their centers and assigns boundaries to the lower MIDI row', () => {
     const reference = deepFreeze({
       note: 69,

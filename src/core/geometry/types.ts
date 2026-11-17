@@ -96,3 +96,15 @@ export type MidiNoteAtYError = Readonly<{
   code: MidiNoteAtYErrorCode;
   message: string;
 }>;
+
+export type StepAtYErrorCode =
+  | 'InvalidAxis'
+  | 'InvalidCoordinate'
+  | 'InvalidSystem'
+  | 'NonDiscreteSystem'
+  | 'OutOfRange';
+
+export type StepAtYError = Readonly<{
+  code: StepAtYErrorCode;
+  message: string;
+}>;
