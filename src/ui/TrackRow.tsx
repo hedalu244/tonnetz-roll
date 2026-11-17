@@ -136,7 +136,7 @@ export const TrackRow = memo(function TrackRow({
       )}
       <div className="track-row-controls">
         <button
-          className="icon-button"
+          className="icon-button toggle-button"
           type="button"
           aria-pressed={row.locked}
           aria-label={`${row.name} をロック`}
@@ -153,7 +153,7 @@ export const TrackRow = memo(function TrackRow({
           <Icon name={row.editTarget || !row.locked ? 'unlock' : 'lock'} />
         </button>
         <button
-          className="icon-button"
+          className="icon-button toggle-button"
           type="button"
           aria-pressed={row.visible}
           aria-label={`${row.name} を表示`}
@@ -164,7 +164,7 @@ export const TrackRow = memo(function TrackRow({
           <Icon name={row.visible ? 'eye' : 'eye-off'} />
         </button>
         <button
-          className="icon-button"
+          className="icon-button toggle-button"
           type="button"
           aria-pressed={row.muted}
           aria-label={`${row.name} をミュート`}
@@ -181,7 +181,7 @@ export const TrackRow = memo(function TrackRow({
           <Icon name={row.muted ? 'speaker-off' : 'speaker'} />
         </button>
         <button
-          className="icon-button"
+          className="icon-button toggle-button"
           type="button"
           aria-pressed={row.soloed}
           aria-label={`${row.name} をソロ`}
@@ -189,7 +189,7 @@ export const TrackRow = memo(function TrackRow({
           disabled={row.percussion}
           {...pointerHandlers(row, 'track-solo')}
         >
-          S
+          <Icon name="solo" />
         </button>
       </div>
       <div className="track-row-management">

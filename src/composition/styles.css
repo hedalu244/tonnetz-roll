@@ -48,6 +48,11 @@ button[aria-pressed='true'] {
   border-color: var(--color-head);
 }
 
+/* 選んだ値やモードを示すボタンと分け、オンオフのトグルだけ内容の色を変える */
+.toggle-button[aria-pressed='true'] {
+  color: var(--color-head);
+}
+
 html,
 body,
 #root {
@@ -223,10 +228,6 @@ body {
   min-width: 28px;
   place-items: center;
   padding: 0;
-}
-
-.toolbar .icon-button[aria-pressed='true'] .icon {
-  color: var(--color-head);
 }
 
 .toolbar select {
@@ -2447,16 +2448,8 @@ dialog h2 {
   font-size: 12px;
 }
 
-.track-panel .track-row-controls button[aria-pressed='true'] {
-  color: var(--color-head);
-}
-
 .track-row--edit-target .track-row-controls button:nth-child(-n + 2) {
   visibility: hidden;
-}
-
-.track-panel .icon-button[aria-pressed='true'] .icon {
-  color: var(--color-head);
 }
 
 .track-row-management {

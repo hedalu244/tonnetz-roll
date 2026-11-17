@@ -27,6 +27,7 @@ export type IconName =
   | 'eye-off'
   | 'speaker'
   | 'speaker-off'
+  | 'solo'
   | 'trash';
 
 function eyeDrawing(): JSX.Element {
@@ -237,6 +238,11 @@ export function Icon({ name }: Readonly<{ name: IconName }>): JSX.Element {
           {speakerBodyDrawing()}
           {offSlashDrawing()}
         </>
+      );
+      break;
+    case 'solo':
+      drawing = (
+        <path d="M11.5 4.8C10.9 3.7 9.6 3 8 3 6 3 4.5 4 4.5 5.5S6 7.6 8 8s3.5 1 3.5 2.5S10 13 8 13c-1.6 0-2.9-.7-3.5-1.8" />
       );
       break;
     case 'trash':
