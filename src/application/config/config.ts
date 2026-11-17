@@ -1,5 +1,9 @@
 import type { GridSpec } from '../../core/timeline';
 import type { OklchColor } from '../../core/model';
+import type {
+  TonnetzShape,
+  TonnetzShapePreferences,
+} from '../../core/geometry';
 
 export const SHORTCUT_COMMAND_IDS = [
   'save-project',
@@ -206,8 +210,15 @@ export type PointerFollowResumePolicy =
 
 export type HeadAfterInsert = 'drag-start' | 'drag-end';
 
+export type {
+  TonnetzPreset,
+  TonnetzShapePreferences,
+} from '../../core/geometry';
+
 export type ViewConfig = Readonly<{
   tonnetzHorizontalForm: readonly [number, number];
+  tonnetzEdgeVectors: TonnetzShape['edges'];
+  tonnetzSizeScale: number;
   tonnetzHorizontalRatio: number;
   tonnetzNodeRadiusRatio: number;
   tonnetzRingGapRatio: number;
@@ -484,6 +495,7 @@ export type AppConfig = Readonly<{
   appearance: AppearancePreferences;
   mouse: MousePreferences;
   layout: LayoutPreferences;
+  tonnetzShape: TonnetzShapePreferences;
 }>;
 
 export type ConfigIssue = Readonly<{
@@ -504,6 +516,7 @@ export type ConfigResolution = Readonly<{
 }>;
 
 export type ConfigPatch = Readonly<{
+  tonnetzShape?: Partial<TonnetzShapePreferences>;
   preferences?: Partial<UserPreferences>;
   keymap?: Partial<Keymap>;
   appearance?: AppearancePatch;

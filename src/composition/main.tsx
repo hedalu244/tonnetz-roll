@@ -33,6 +33,8 @@ import {
   createDefaultMousePreferences,
   createDefaultClickLengthVariants,
   createDefaultLayoutPreferences,
+  DEFAULT_TONNETZ_SHAPE,
+  DEFAULT_TONNETZ_SHEAR_RANGE,
 } from './defaults';
 import './styles.css';
 
@@ -131,6 +133,8 @@ async function startApplication(): Promise<void> {
           defaultMouse: createDefaultMousePreferences(),
           defaultClickLengths: createDefaultClickLengthVariants(),
           defaultLayout: createDefaultLayoutPreferences(),
+          defaultTonnetzShape: DEFAULT_TONNETZ_SHAPE,
+          tonnetzShearRange: DEFAULT_TONNETZ_SHEAR_RANGE,
         }}
       />
     </StrictMode>,

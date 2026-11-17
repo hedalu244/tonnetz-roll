@@ -11,6 +11,8 @@ import type { TimelineDefaults } from '../core/timeline';
 import { microsecondsPerQuarterFromBpm } from '../core/timeline';
 import { MIDI_NOTE_MAX, nextTrackColor, validateProject } from '../core/model';
 import { MODIFIER_KEYS } from '../application/config';
+import { buildTonnetzShape } from '../core/geometry';
+import type { TonnetzShapePreferences } from '../core/geometry';
 import type { MidiPitchReference } from '../core/pitch';
 import type { EditorSession } from '../application/editor';
 import type {
@@ -1072,6 +1074,17 @@ export function createDefaultMousePreferences(): MousePreferences {
   }) as MousePreferences;
 }
 
+export const DEFAULT_TONNETZ_SHAPE: TonnetzShapePreferences = Object.freeze({
+  preset: 'orthogonal',
+  shear: 0,
+  mirrored: false,
+});
+export const DEFAULT_TONNETZ_SHEAR_RANGE = Object.freeze({
+  min: -2,
+  max: 2,
+  step: 0.01,
+});
+
 export function createDefaultAppConfig(): AppConfig {
   return Object.freeze({
     version: 0,
@@ -1089,6 +1102,7 @@ export function createDefaultAppConfig(): AppConfig {
     appearance: createDefaultAppearance(),
     mouse: createDefaultMousePreferences(),
     layout: createDefaultLayoutPreferences(),
+    tonnetzShape: DEFAULT_TONNETZ_SHAPE,
   });
 }
 
@@ -1135,8 +1149,12 @@ export const DEFAULT_MIDI_REFERENCE: MidiPitchReference = Object.freeze({
 });
 
 export function createDefaultViewConfig(): ViewConfig {
+  const shape = buildTonnetzShape(createDefaultSpace(), DEFAULT_TONNETZ_SHAPE);
+  if (!shape.ok) throw new Error('既定のトネッツ図の形が不正です。');
   return Object.freeze({
-    tonnetzHorizontalForm: DEFAULT_TONNETZ_HORIZONTAL,
+    tonnetzHorizontalForm: shape.value.horizontalForm,
+    tonnetzEdgeVectors: shape.value.edges,
+    tonnetzSizeScale: shape.value.sizeScale,
     tonnetzHorizontalRatio: DEFAULT_TONNETZ_HORIZONTAL_RATIO,
     tonnetzNodeRadiusRatio: DEFAULT_TONNETZ_NODE_RADIUS_RATIO,
     tonnetzRingGapRatio: DEFAULT_TONNETZ_RING_GAP_RATIO,

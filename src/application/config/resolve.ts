@@ -22,6 +22,8 @@ import type {
   MousePreferences,
   PointerAxisResponse,
   PointerEditingPreferences,
+  TonnetzShapePreferences,
+  TonnetzPreset,
 } from './config';
 import { normalizeKeyChord, sameKeyChord } from './key-chord';
 import { sameConfigValue } from './same-config-value';
@@ -43,10 +45,57 @@ const CONFIG_SECTIONS = [
   'appearance',
   'mouse',
   'layout',
+  'tonnetzShape',
 ] as const satisfies readonly (keyof ConfigPatch)[];
 
 function isBoolean(value: unknown): value is boolean {
   return typeof value === 'boolean';
+}
+
+function tonnetzShapeFrom(
+  defaults: TonnetzShapePreferences,
+  input: unknown,
+  diagnostics: ConfigIssue[],
+): TonnetzShapePreferences {
+  if (input === undefined) return defaults;
+  if (!isRecord(input)) {
+    diagnostics.push(
+      issue('tonnetzShape', 'InvalidValue', 'トネッツ図の形の設定が不正です。'),
+    );
+    return defaults;
+  }
+  unknownKeys(input, Object.keys(defaults), 'tonnetzShape', diagnostics);
+  return Object.freeze({
+    preset: fieldOrDefault(
+      input,
+      'preset',
+      defaults.preset,
+      (value): value is TonnetzPreset =>
+        value === 'orthogonal' ||
+        value === 'triangular' ||
+        value === 'wicki-hayden' ||
+        value === 'janko',
+      'tonnetzShape.preset',
+      diagnostics,
+    ),
+    shear: fieldOrDefault(
+      input,
+      'shear',
+      defaults.shear,
+      (value): value is number =>
+        typeof value === 'number' && Number.isFinite(value),
+      'tonnetzShape.shear',
+      diagnostics,
+    ),
+    mirrored: fieldOrDefault(
+      input,
+      'mirrored',
+      defaults.mirrored,
+      isBoolean,
+      'tonnetzShape.mirrored',
+      diagnostics,
+    ),
+  });
 }
 
 function isPositiveFinite(value: unknown): value is number {
@@ -745,6 +794,11 @@ export function resolveConfig(
     ),
     mouse: mouseFrom(defaults.mouse, userInput.mouse, diagnostics),
     layout: layoutFrom(defaults.layout, userInput.layout, diagnostics),
+    tonnetzShape: tonnetzShapeFrom(
+      defaults.tonnetzShape,
+      userInput.tonnetzShape,
+      diagnostics,
+    ),
   });
   return Object.freeze({ config, diagnostics: Object.freeze(diagnostics) });
 }
@@ -770,6 +824,7 @@ function patchShapeIssues(
   patch: unknown,
   preferences: UserPreferences,
   layout: LayoutPreferences,
+  tonnetzShape: TonnetzShapePreferences,
 ): readonly ConfigIssue[] {
   const diagnostics: ConfigIssue[] = [];
   if (!isRecord(patch))
@@ -791,6 +846,13 @@ function patchShapeIssues(
       diagnostics.push(...validateAppearancePatch(patch.appearance));
     if (key === 'layout' && isRecord(patch.layout))
       unknownKeys(patch.layout, Object.keys(layout), key, diagnostics);
+    if (key === 'tonnetzShape' && isRecord(patch.tonnetzShape))
+      unknownKeys(
+        patch.tonnetzShape,
+        Object.keys(tonnetzShape),
+        key,
+        diagnostics,
+      );
     if (key === 'mouse' && isRecord(patch.mouse))
       if (!mousePatchSchema.safeParse(patch.mouse).success)
         diagnostics.push(
@@ -808,6 +870,7 @@ export function applyConfigPatch(
     patch,
     config.preferences,
     config.layout,
+    config.tonnetzShape,
   );
   if (shapeIssues.length > 0) return err(shapeIssues);
 
@@ -833,12 +896,19 @@ export function applyConfigPatch(
     keymap: { ...config.keymap, ...patch.keymap },
     appearance: mergeAppearancePatch(config.appearance, patch.appearance),
     layout: { ...config.layout, ...patch.layout },
+    tonnetzShape: { ...config.tonnetzShape, ...patch.tonnetzShape },
     ...(hasMouseChange ? { mouse: patchedMouse } : {}),
   });
   if (resolved.diagnostics.length > 0) return err(resolved.diagnostics);
   return ok(
     Object.freeze({
       ...resolved.config,
+      tonnetzShape: sameConfigValue(
+        resolved.config.tonnetzShape,
+        config.tonnetzShape,
+      )
+        ? config.tonnetzShape
+        : resolved.config.tonnetzShape,
       mouse: sameConfigValue(resolved.config.mouse, config.mouse)
         ? config.mouse
         : resolved.config.mouse,

@@ -664,7 +664,7 @@ export function createPointerGestureStart(
         candidates: editableNoteRects({
           project: context.state.editor.project,
           session: context.state.editor.session,
-          view: context.initial.view,
+          view: context.viewConfig(),
           noteEditing: mousePreferences.editing,
           midiReference: context.initial.midiReference,
           size: context.state.size,

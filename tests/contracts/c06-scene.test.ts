@@ -1623,9 +1623,9 @@ describe('C06 scene', () => {
   test('includes edge kinds with their default semitone intervals', () => {
     const scene = sceneWith(makeInput(createDefaultProject()));
     const expected = new Map([
-      ['minor-third', 3],
-      ['major-third', 4],
-      ['fifth', 7],
+      [0, 3],
+      [1, 4],
+      [2, 7],
     ]);
 
     for (const edge of scene.tonnetz.edges) {
@@ -1633,7 +1633,7 @@ describe('C06 scene', () => {
       expect(edge.toMidi - edge.fromMidi).toBe(expected.get(edge.kind));
     }
     expect(new Set(scene.tonnetz.edges.map(({ kind }) => kind))).toEqual(
-      new Set(['minor-third', 'major-third', 'fifth']),
+      new Set([0, 1, 2]),
     );
   });
 

@@ -22,6 +22,7 @@ type LayoutMenuProps = Readonly<{
   meterLaneVisible: boolean;
   scaleLaneVisible: boolean;
   defaultLayout: LayoutPreferences;
+  onShapeOpen: () => void;
   onIntent: (intent: EditorIntent) => void;
 }>;
 
@@ -34,6 +35,7 @@ export const LayoutMenu = memo(function LayoutMenu({
   meterLaneVisible,
   scaleLaneVisible,
   defaultLayout,
+  onShapeOpen,
   onIntent,
 }: LayoutMenuProps): JSX.Element {
   const laneVisible: Readonly<Record<TimelineLane, boolean>> = {
@@ -56,6 +58,8 @@ export const LayoutMenu = memo(function LayoutMenu({
 
   return (
     <Menu label="表示">
+      <MenuItem label="トネッツ図の形…" onSelect={onShapeOpen} />
+      <MenuSeparator />
       <MenuCheckItem
         label={AREA_LABELS.trackPanel}
         checked={trackPanelVisible}

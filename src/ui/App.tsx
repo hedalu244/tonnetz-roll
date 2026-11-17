@@ -18,6 +18,7 @@ import type {
   PointerClickLengthVariants,
   ThemePresets,
   ViewConfig,
+  TonnetzShapePreferences,
 } from '../application/config';
 import { pointerBindingKeys as getPointerBindingKeys } from '../application/config';
 import {
@@ -35,6 +36,8 @@ import { ScrollBar } from './ScrollBar';
 import { useElementSize } from './useElementSize';
 import { useShortcuts } from './useShortcuts';
 import { AppearanceDialog } from './AppearanceDialog';
+import { TonnetzShapeDialog } from './TonnetzShapeDialog';
+import type { TonnetzShapeUiRange } from './TonnetzShapeDialog';
 import type { AppearanceUiRanges } from './AppearanceDialog';
 import { themeToCssVariables } from './theme';
 import { OperationSettingsDialog } from './OperationSettingsDialog';
@@ -69,6 +72,8 @@ export type AppSettings = Readonly<{
   defaultMouse: MousePreferences;
   defaultClickLengths: PointerClickLengthVariants;
   defaultLayout: LayoutPreferences;
+  defaultTonnetzShape: TonnetzShapePreferences;
+  tonnetzShearRange: TonnetzShapeUiRange;
 }>;
 
 export type AppProps = Readonly<{
@@ -84,6 +89,9 @@ export function App({ controller, settings }: AppProps) {
   );
   const { ref, size } = useElementSize<HTMLDivElement>();
   const [appearanceDialogOpen, setAppearanceDialogOpen] = useState(false);
+  const [shapeDialogOpen, setShapeDialogOpen] = useState(false);
+  const onShapeOpen = useCallback(() => setShapeDialogOpen(true), []);
+  const onShapeClose = useCallback(() => setShapeDialogOpen(false), []);
   const [operationSettingsOpen, setOperationSettingsOpen] = useState(false);
   const onAppearanceOpen = useCallback(() => setAppearanceDialogOpen(true), []);
   const onOperationSettingsOpen = useCallback(
@@ -218,6 +226,7 @@ export function App({ controller, settings }: AppProps) {
             meterLaneVisible={snapshot.layoutPreferences.meterLaneVisible}
             scaleLaneVisible={snapshot.layoutPreferences.scaleLaneVisible}
             defaultLayout={settings.defaultLayout}
+            onShapeOpen={onShapeOpen}
             onIntent={onIntent}
           />
           <SettingsMenu
@@ -367,6 +376,18 @@ export function App({ controller, settings }: AppProps) {
             velocity={velocityLane}
             onIntent={onIntent}
           />
+          {shapeDialogOpen && (
+            <TonnetzShapeDialog
+              shape={snapshot.tonnetzShape}
+              defaultShape={settings.defaultTonnetzShape}
+              shearRange={settings.tonnetzShearRange}
+              left={areas.roll.x + 8}
+              top={areas.roll.y + 8}
+              maxWidth={areas.roll.width - 16}
+              onIntent={onIntent}
+              onClose={onShapeClose}
+            />
+          )}
           {columns.tonnetz === 'shown' &&
             splitter('tonnetzWidthPx', areas.tonnetz.width, {
               position: areas.tonnetz.x + areas.tonnetz.width,

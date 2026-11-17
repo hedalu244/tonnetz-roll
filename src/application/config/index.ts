@@ -1,5 +1,7 @@
 export type {
   AppConfig,
+  TonnetzPreset,
+  TonnetzShapePreferences,
   MousePreferences,
   ButtonPointerAction,
   ButtonPointerBinding,

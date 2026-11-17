@@ -11,6 +11,7 @@ import type {
   PointerModifiers,
   ResolvedAppearance,
   ShortcutCommand,
+  TonnetzShapePreferences,
 } from '../config';
 import type {
   EditorState,
@@ -42,6 +43,10 @@ export type TrackPointerContext = Extract<
 
 export type EditorIntent =
   | Readonly<{ type: 'update-appearance'; patch: AppearancePatch }>
+  | Readonly<{
+      type: 'update-tonnetz-shape';
+      patch: NonNullable<ConfigPatch['tonnetzShape']>;
+    }>
   | Readonly<{ type: 'update-keymap'; patch: Partial<Keymap> }>
   | Readonly<{ type: 'update-mouse'; patch: NonNullable<ConfigPatch['mouse']> }>
   | Readonly<{
@@ -218,6 +223,7 @@ export type MidiInputSnapshot = Readonly<{
   );
 
 export type AppSnapshot = Readonly<{
+  tonnetzShape: TonnetzShapePreferences;
   editor: EditorState;
   scene: EditorScene;
   appearance: ResolvedAppearance;

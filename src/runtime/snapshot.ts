@@ -47,6 +47,7 @@ export type RuntimeChangeCheckpoint = Readonly<{
   layoutPreferences: AppSnapshot['layoutPreferences'];
   keymap: AppSnapshot['keymap'];
   mouse: AppSnapshot['mouse'];
+  tonnetzShape: AppSnapshot['tonnetzShape'];
   contextMenu: AppSnapshot['contextMenu'];
   timelineEditor: TimelineEditorTarget | null;
   gesture: GestureState;
@@ -195,7 +196,7 @@ export function createSnapshotBuilder(dependencies: SnapshotDependencies) {
     const geometry = buildViewGeometry(
       state.editor.project,
       session,
-      initial.view,
+      dependencies.settings.viewConfig,
       dependencies.settings.mouse.editing,
       state.size,
       layoutPreferences,
@@ -226,7 +227,7 @@ export function createSnapshotBuilder(dependencies: SnapshotDependencies) {
         movingHead ??
         state.editor.session.editHead,
       playHead: dependencies.playback.getPlayHead(),
-      view: initial.view,
+      view: dependencies.settings.viewConfig,
       noteEditing: dependencies.settings.mouse.editing,
       midiReference: initial.midiReference,
       size: state.size,
@@ -251,6 +252,7 @@ export function createSnapshotBuilder(dependencies: SnapshotDependencies) {
       appearance: dependencies.settings.appearance,
       keymap: dependencies.settings.keymap,
       mouse: dependencies.settings.mouse,
+      tonnetzShape: dependencies.settings.tonnetzShape,
       layoutPreferences: dependencies.settings.layoutPreferences,
       contextMenu: state.contextMenu,
       timelineEditor,
@@ -295,6 +297,7 @@ export function createSnapshotBuilder(dependencies: SnapshotDependencies) {
       layoutPreferences: dependencies.settings.layoutPreferences,
       keymap: dependencies.settings.keymap,
       mouse: dependencies.settings.mouse,
+      tonnetzShape: dependencies.settings.tonnetzShape,
       contextMenu: state.contextMenu,
       timelineEditor: state.timelineEditor,
       gesture: state.gesture,
@@ -328,6 +331,7 @@ export function createSnapshotBuilder(dependencies: SnapshotDependencies) {
       previous.layoutPreferences === dependencies.settings.layoutPreferences &&
       previous.keymap === dependencies.settings.keymap &&
       previous.mouse === dependencies.settings.mouse &&
+      previous.tonnetzShape === dependencies.settings.tonnetzShape &&
       previous.contextMenu === state.contextMenu &&
       previous.timelineEditor === state.timelineEditor &&
       previous.gesture === state.gesture &&

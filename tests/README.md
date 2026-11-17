@@ -24,7 +24,7 @@
 
 | E2E コマンド                  | 対象ファイル                                                                                                                                                              |
 | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `npm run test:e2e:appearance` | appearance, appearance-layout, appearance-mixing, keyboard-appearance, glow, toolbar                                                                                      |
+| `npm run test:e2e:appearance` | appearance, appearance-layout, appearance-mixing, keyboard-appearance, glow, toolbar, tonnetz-shape                                                                       |
 | `npm run test:e2e:editing`    | indirect-input, note-edit, selection, navigation, scale, tracks, layout, area-resize, mouse-input, mouse-integration, timeline-lanes, area-display, mouse-keys            |
 | `npm run test:e2e:playback`   | playback, step-input                                                                                                                                                      |
 | `npm run test:e2e:files`      | project-file, midi-analysis, settings, key-bindings, mouse-start-bindings, mouse-helper-bindings, mouse-binding-conflicts, mouse-binding-input, operation-settings, smoke |

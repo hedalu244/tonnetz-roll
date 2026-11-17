@@ -88,6 +88,18 @@ P6でこの節を組み替える([design 第4.5節](design.md#section-4-5))。`p
 type PitchAxis = Readonly<{ referenceHz: number; referenceY: number; pixelsPerOctave: number }>;
 type TimeAxis = Readonly<{ originTick: Tick; originX: number; pixelsPerTick: number }>;
 
+type TonnetzPreset = 'orthogonal' | 'triangular' | 'wicki-hayden' | 'janko';
+type TonnetzShapePreferences = Readonly<{ preset: TonnetzPreset; shear: number; mirrored: boolean }>;
+type TonnetzShape = Readonly<{
+  horizontalForm: readonly [number, number];
+  edges: readonly [LatticeCoord, LatticeCoord, LatticeCoord];
+  sizeScale: number;
+}>;
+declare function buildTonnetzShape(
+  space: MusicalSpace,
+  preferences: TonnetzShapePreferences
+): Result<TonnetzShape, TonnetzShapeError>;
+
 declare function buildTonnetzTransform(
   space: MusicalSpace,
   layout: TonnetzLayout,
@@ -110,7 +122,9 @@ declare function spanFromDrag(
 
 `TonnetzLayout` は表示用横方向と原点、`TonnetzTransform` は検証済み可逆変換。縦方向は `referenceY - pixelsPerOctave * log2(f/referenceHz)` で拘束する。`pointToLattice` は実数の逆座標を返し、近傍の整数座標へ入力するかどうかは当たり判定の責務とする。
 
-`representativeProjection` は現在の表示の横方向を取り出し、格子原点からのX差を求める不変DTOを返す。画面内の平行移動成分を含めず、表示の傾き・シアーは含める。applicationが入力開始時に取得してpitchへ渡す。P4で、`TonnetzLayout` の横方向の形式を形の設定(プリセット・シアー・左右反転)から求める関数と、プリセットの辺を足す([design 第4.6節](design.md#section-4-6))。
+`representativeProjection` は現在の表示の横方向を取り出し、格子原点からのX差を求める不変DTOを返す。画面内の平行移動成分を含めず、表示の傾き・シアーは含める。applicationが入力開始時に取得してpitchへ渡す。
+
+`buildTonnetzShape` は[design 第4.6節](design.md#section-4-6)の4つのプリセットを、全半音に届く12平均律の基底へ決定的に写す。シアーは音高の縦軸と同音周期の横幅を保ち、左右反転は横の符号だけを変える。辺の順序はプリセットの辺の番号(`TonnetzEdgeKind = 0 | 1 | 2`)に対応し、シアーで辺を選び直さない。大きさの倍率は最短の辺から求め、直交トネッツを上限にする。結果は深く読み取り専用で、入力を変更しない。設定の不正は `InvalidShape`、非対応音律や全半音に届かない基底は `UnsupportedSpace`、数値の範囲外は `OutOfRange` とする。C03は既定配置の再現、プリセットの角度と辺の長さの比、シアー・左右反転、逆変換を、C02は変更後の代表の最小性と決定性を保証する。
 
 `SnapPolicy` の丸め方は `nearest`(中点は未来側)と `floor` で、時間軸のシークは `nearest`、ピアノロールの入力の基準時刻は既定で `floor` を使う。`spanFromDrag` は[第3.2節](spec.md#section-3-2)の規則で長さと向きを求める。`alreadyDragged` がtrueなら閾値以内の `dx` もドラッグとして扱い、`reach = dx + anchorOffsetPx` とする。`anchorOffsetPx` は押した点のXから基準時刻のXを引いた値で、ピアノロールの入力だけが渡す。クリックの長さはランタイムが基準時刻のセルまたは[第3.16節](spec.md#section-3-16)の入力設定と記憶から求めて渡す。時刻の0による打ち切りは押した時刻を知る `reduceGesture` の責務とする。数値的に不安定な行列は、名前付きの最小正則性基準で拒否する。
 
@@ -559,7 +573,7 @@ declare function resolveAppearanceProfile(
 ): Result<AppearanceProfile, readonly ConfigIssue[]>;
 ```
 
-AppConfigは版、UserPreferences(`velocityLaneVisible`・`velocityLaneMinimized` を含む)、AppearancePreferences、キー割当、`mouse: MousePreferences`、`layout: LayoutPreferences`(3つの領域の幅、ベロシティレーンの高さ、トラック一覧・トネッツ図・鍵盤の表示と最小化、時間軸の3つのレーンの表示)を持つ。保存値にない項目は既定で補い、通知しない。P4でトネッツ図の形、P7・P8で発音先と遅延の補正を足す([design 第4.6節](design.md#section-4-6)・[第13節](design.md#section-13))。`ConfigPatch.layout` は `Partial<LayoutPreferences>` で、指定した項目だけを置き換える。`applyLayoutPatch` はlayoutだけに同じパッチを当て、`applyConfigPatch` のlayoutと同じ規則(未知キー、項目ごとの値の検証)で検証する。不正なら元のlayoutを変えずにissueを返し、同値なら元の参照を返す。境界のドラッグ中の表示用状態の検証に使い、設定全体を解決し直さない([design 第8.6節](design.md#section-8-6))。`GridSpec.kind` は `straight`・`triplet`・`swing` で、`swing` は裏の線の位置の2セルの組に対する割合(0..1、0.5で等間隔)とする([spec 第3.7節](spec.md#section-3-7))。マウスの割当の操作 `edit-timeline-point`(click・double-click、場所は `timeline-lane`・`time-marker`)のうち、単クリックの `edit-timeline-point` は `menu` と同じく同じ場所・ボタンの別のダブルクリック操作と併用できない。起動は不正項目を既定へ補完して通知し、更新はパッチ全体を原子的に検証する。保存失敗でも現在の有効な設定で編集できる。配色はapplication/config、スケールの意味はcore/pitch・timelineに置き、配色の設定からProjectを変えない。
+AppConfigは版、UserPreferences(`velocityLaneVisible`・`velocityLaneMinimized` を含む)、AppearancePreferences、キー割当、`mouse: MousePreferences`、`layout: LayoutPreferences`(3つの領域の幅、ベロシティレーンの高さ、トラック一覧・トネッツ図・鍵盤の表示と最小化、時間軸の3つのレーンの表示)を持つ。保存値にない項目は既定で補い、通知しない。形は tonnetzShape: TonnetzShapePreferences に保存する。P7・P8で発音先と遅延の補正を足す([design 第4.6節](design.md#section-4-6)・[第13節](design.md#section-13))。`ConfigPatch.layout` は `Partial<LayoutPreferences>` で、指定した項目だけを置き換える。`applyLayoutPatch` はlayoutだけに同じパッチを当て、`applyConfigPatch` のlayoutと同じ規則(未知キー、項目ごとの値の検証)で検証する。不正なら元のlayoutを変えずにissueを返し、同値なら元の参照を返す。境界のドラッグ中の表示用状態の検証に使い、設定全体を解決し直さない([design 第8.6節](design.md#section-8-6))。`GridSpec.kind` は `straight`・`triplet`・`swing` で、`swing` は裏の線の位置の2セルの組に対する割合(0..1、0.5で等間隔)とする([spec 第3.7節](spec.md#section-3-7))。マウスの割当の操作 `edit-timeline-point`(click・double-click、場所は `timeline-lane`・`time-marker`)のうち、単クリックの `edit-timeline-point` は `menu` と同じく同じ場所・ボタンの別のダブルクリック操作と併用できない。起動は不正項目を既定へ補完して通知し、更新はパッチ全体を原子的に検証する。保存失敗でも現在の有効な設定で編集できる。配色はapplication/config、スケールの意味はcore/pitch・timelineに置き、配色の設定からProjectを変えない。
 
 対象別の設定と計算順は[第8.4節](design.md#section-8-4)。`SurfaceStyleInput` はピッチクラスと所属、NoteStyleInputはそれらにtrackColor・velocity・selected・previewを加える。GlowStyleInputはピッチクラス・所属・trackColor・velocity・level(preview/active/selected)を持つ。trackColorはノートのトラックの `Track.color` である。velocityは1〜127の入力とし、鍵盤・トネッツ・通常背景には渡さない。NoteStyleはfill/outline/label/opacity、GlowStyleはfill/label/opacity/backgroundOpacity、SurfaceStyleはfill/label/opacity、RowStyleはfill/opacityを持つ。塗りのalphaはfillに含め、opacity DTOへ重ねて計上しない。描画時にfill.alphaと対象opacity、さらにpreview/発光段階opacityを各1回適用する。StyleError.codeはInvalidPitchClass/InvalidColor/InvalidStyleInputを区別する。色計算は純粋でDOM・SVG・CSSに依存しない。D/Fは計算上の中間色で、DOM/SVG層は追加しない。
 
@@ -601,6 +615,8 @@ declare function normalizeGestureModifierBindings(
 2つの関数は、各割当の場所またはscopeと修飾キーの重複を除いて定義順に並べる。割当の数と順は変えず、同じ入力(修飾キー)と操作(効果)の割当もまとめない。許可は検証せず、入力を変えず、深く凍結した配列を返す。正規化済みの配列に適用しても変わらない。設定の読込・更新はschemaの検証の後にこれらで正規化してから検査する。C10では、空の `contexts`・`scopes`、未知の場所・scope、許さない場所・scopeを含む割当を拒否することと、読込とパッチが同じ入力と操作(効果)の割当やすべてが同じ割当をまとめずに保つことと、正規形で同値なパッチがmouseの参照を保つことを保証する。
 
 **マウスの設定のC10:** `ConfigPatch.mouse` の形と検証単位は[第8.7節](design.md#section-8-7)に従う。4修飾キーの全16状態とほかのキーの組で開始割当と補助を検証する。schemaを通らない値と許可されない割当は `InvalidValue`(「開始割当または補助割当に使えない値があります。」)、異なる操作(効果)へ解決される競合と単クリック・ダブルクリックの併用不能な編集は `ConflictingPointerBinding`(「開始割当または補助割当が競合しています。」)とし、パッチ全体を拒否する。読込ではどちらも割当と補助割当の2配列を既定へ戻す。診断の文に場所のIDや修飾キーの符号を入れない。候補7の方向は `forward / both` だけを受理し、見送った方式や設定項目を受理しない。欠損補完、空配列、未知キー、非有限値、負の幅・0以下の感度、不正な列挙値、全体と単体の復帰、兄弟保持、深い不変性と同値更新を保証する。`clickLength` は方式別の判別可能なunionで、固定音価の分子・分母は1以上の安全な整数だけを受理し、方式と合わない子のキーを拒否する。パッチはunionの値全体を置き換える。保存値は方針と割当だけとし、記憶値・追従の一時停止・DOMの状態を含めない。
+
+`ConfigPatch.tonnetzShape` は `Partial<TonnetzShapePreferences>` で、指定した葉だけを更新し、ほかの設定を保つ。読込時の欠損は既定値で補い、不正なプリセット・非有限のシアー・真偽値以外の左右反転はその項目だけを既定へ戻す。パッチでは不正値や未知キーがあれば全体を拒否する。C10はこの検証と深い不変性、C12は反映と保存、既存ノート・履歴・未保存判定の不変、入力開始時の射影の保持を保証する。
 
 <a id="section-7-11"></a>
 ### 7.11 MidiInputPort / step-input: 外部デバイスから入力する

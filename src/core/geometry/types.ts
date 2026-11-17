@@ -1,5 +1,6 @@
 import type {
   BasisId,
+  LatticeCoord,
   RepresentativeProjection,
   Tick,
   TickDuration,
@@ -30,6 +31,23 @@ export type TonnetzLayout = Readonly<{
   horizontalForm: readonly [number, number];
   horizontalScale: number;
   originX: number;
+}>;
+
+export type TonnetzPreset =
+  'orthogonal' | 'triangular' | 'wicki-hayden' | 'janko';
+export type TonnetzShapePreferences = Readonly<{
+  preset: TonnetzPreset;
+  shear: number;
+  mirrored: boolean;
+}>;
+export type TonnetzShape = Readonly<{
+  horizontalForm: readonly [number, number];
+  edges: readonly [LatticeCoord, LatticeCoord, LatticeCoord];
+  sizeScale: number;
+}>;
+export type TonnetzShapeError = Readonly<{
+  code: 'InvalidShape' | 'UnsupportedSpace' | 'OutOfRange';
+  message: string;
 }>;
 
 export type TonnetzTransform = Readonly<{

@@ -108,6 +108,7 @@ export function createIntentRouter(dependencies: IntentRouterDependencies) {
         clampIfLayoutChanged(dependencies.settings.cancelLayoutPreview());
         return;
       case 'update-appearance':
+      case 'update-tonnetz-shape':
       case 'update-keymap':
       case 'update-mouse':
       case 'set-head-after-insert':

@@ -12,7 +12,12 @@ export type {
   TimeAxis,
   TonnetzLayout,
   TonnetzTransform,
+  TonnetzPreset,
+  TonnetzShapePreferences,
+  TonnetzShape,
+  TonnetzShapeError,
 } from './types';
+export { buildTonnetzShape } from './tonnetz-shape';
 export {
   buildTonnetzTransform,
   coordToPoint,

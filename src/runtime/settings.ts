@@ -15,12 +15,42 @@ import type {
   ShortcutCommand,
 } from '../application/config';
 import { isValidGridSpec } from '../core/timeline';
+import { buildTonnetzShape } from '../core/geometry';
 import { sameKeyChord } from '../application/config';
 import type { LayoutAnchor } from '../application/scene';
 import type { EditorRuntimeContext } from './context';
 
 export function createSettings(context: EditorRuntimeContext) {
   let config = context.initial.config;
+  let viewSpace = context.state.editor.project.space;
+  let viewShape = config.tonnetzShape;
+  let view = shapeView();
+
+  function shapeView() {
+    const resolved = buildTonnetzShape(
+      context.state.editor.project.space,
+      config.tonnetzShape,
+    );
+    if (!resolved.ok) return context.initial.view;
+    return Object.freeze({
+      ...context.initial.view,
+      tonnetzHorizontalForm: resolved.value.horizontalForm,
+      tonnetzEdgeVectors: resolved.value.edges,
+      tonnetzSizeScale: resolved.value.sizeScale,
+    });
+  }
+
+  function currentView() {
+    if (
+      viewSpace !== context.state.editor.project.space ||
+      viewShape !== config.tonnetzShape
+    ) {
+      viewSpace = context.state.editor.project.space;
+      viewShape = config.tonnetzShape;
+      view = shapeView();
+    }
+    return view;
+  }
   let layoutPreview: LayoutPreferences | null = null;
   let layoutAnchor: LayoutAnchor | null = null;
   let appearance = resolveAppearance(
@@ -155,6 +185,25 @@ export function createSettings(context: EditorRuntimeContext) {
     persistConfig(config);
   }
 
+  function updateTonnetzShape(
+    patch: NonNullable<ConfigPatch['tonnetzShape']>,
+  ): void {
+    const updated = applyConfigPatch(config, { tonnetzShape: patch });
+    if (
+      !updated.ok ||
+      !buildTonnetzShape(
+        context.state.editor.project.space,
+        updated.value.tonnetzShape,
+      ).ok
+    ) {
+      context.addNotice('トネッツ図の形の設定が無効です。');
+      return;
+    }
+    if (updated.value.tonnetzShape === config.tonnetzShape) return;
+    config = retainKeymapReference(updated.value);
+    persistConfig(config);
+  }
+
   function updateMouse(patch: NonNullable<ConfigPatch['mouse']>): void {
     const updatedConfig = applyConfigPatch(config, { mouse: patch });
     if (!updatedConfig.ok) {
@@ -204,6 +253,9 @@ export function createSettings(context: EditorRuntimeContext) {
 
   function handleIntent(intent: EditorIntent): boolean {
     switch (intent.type) {
+      case 'update-tonnetz-shape':
+        updateTonnetzShape(intent.patch);
+        return true;
       case 'update-appearance':
         updateAppearance(intent.patch);
         return true;
@@ -266,6 +318,12 @@ export function createSettings(context: EditorRuntimeContext) {
     handleShortcut,
     get appearance() {
       return appearance;
+    },
+    get tonnetzShape() {
+      return config.tonnetzShape;
+    },
+    get viewConfig() {
+      return currentView();
     },
     get keymap() {
       return config.keymap;

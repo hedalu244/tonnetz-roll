@@ -133,7 +133,7 @@ export type TonnetzNode = Readonly<{
   previewSubGlow: SceneTint | null;
 }>;
 
-export type TonnetzEdgeKind = 'minor-third' | 'major-third' | 'fifth';
+export type TonnetzEdgeKind = 0 | 1 | 2;
 
 export type TonnetzMetrics = Readonly<{
   edgeWidth: number;

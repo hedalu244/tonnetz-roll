@@ -38,7 +38,7 @@ export function createViewportCommands(dependencies: ViewportDependencies) {
       project: state.editor.project,
       timelineDefaults: initial.timelineDefaults,
       editHead: state.editor.session.editHead,
-      view: initial.view,
+      view: context.viewConfig(),
       layoutPreferences: context.layoutPreferences(),
       size: state.size,
       velocityLane: velocityLaneDisplay(state.editor.session),

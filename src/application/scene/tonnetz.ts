@@ -1,10 +1,21 @@
 import type { LatticeCoord, MidiNote, Project } from '../../core/model';
-import { coordToPoint, pointToLattice } from '../../core/geometry';
-import type { Point, Rect, TonnetzTransform } from '../../core/geometry';
+import { MIDI_NOTE_MAX } from '../../core/model';
+import {
+  coordToPoint,
+  log2HzToY,
+  midiLog2,
+  representativeProjection,
+} from '../../core/geometry';
+import { pitchFromMidi } from '../../core/pitch';
+import type {
+  Point,
+  Rect,
+  TonnetzTransform,
+  TonnetzShape,
+} from '../../core/geometry';
 import type {
   SceneInput,
   TonnetzEdge,
-  TonnetzEdgeKind,
   TonnetzMetrics,
   TonnetzNode,
 } from './types';
@@ -13,44 +24,8 @@ import { pitchClass, midiForPitch } from './scene-common';
 import { finiteNonNegative } from './geometry';
 import { NOTE_NAMES } from './labels';
 
-const LATTICE_EDGES: readonly Readonly<{
-  du: number;
-  dv: number;
-  kind: TonnetzEdgeKind;
-}>[] = Object.freeze([
-  Object.freeze({ du: 1, dv: 0, kind: 'minor-third' }),
-  Object.freeze({ du: 0, dv: 1, kind: 'major-third' }),
-  Object.freeze({ du: 1, dv: 1, kind: 'fifth' }),
-]);
-
 function pointKey(coord: LatticeCoord): string {
   return `${coord.u},${coord.v}`;
-}
-
-function latticeRange(
-  transform: TonnetzTransform,
-  rect: Rect,
-  margin: number,
-): Readonly<{ minU: number; maxU: number; minV: number; maxV: number }> | null {
-  const left = rect.x - margin;
-  const right = rect.x + rect.width + margin;
-  const top = rect.y - margin;
-  const bottom = rect.y + rect.height + margin;
-  const corners = [
-    { x: left, y: top },
-    { x: right, y: top },
-    { x: left, y: bottom },
-    { x: right, y: bottom },
-  ].map((point) => pointToLattice(transform, point));
-  const uValues = corners.map(({ u }) => u);
-  const vValues = corners.map(({ v }) => v);
-  if (![...uValues, ...vValues].every(Number.isFinite)) return null;
-  const minU = Math.ceil(Math.min(...uValues));
-  const maxU = Math.floor(Math.max(...uValues));
-  const minV = Math.ceil(Math.min(...vValues));
-  const maxV = Math.floor(Math.max(...vValues));
-  if (![minU, maxU, minV, maxV].every(Number.isSafeInteger)) return null;
-  return { minU, maxU, minV, maxV };
 }
 
 export type TonnetzMetricsInput = Readonly<{
@@ -91,18 +66,44 @@ export function buildTonnetzNodes(
   const { space, area, transform, midiReference, scalePitchClasses, styles } =
     input;
   if (transform === null || area.width <= 0 || area.height <= 0) return [];
+  if (space.tuning.kind !== 'equal-step') return [];
   const rowHeight = finiteNonNegative(input.pitchRowHeight);
   const radius = rowHeight * finiteNonNegative(input.nodeRadiusRatio);
   const ringRadius = radius + rowHeight * finiteNonNegative(input.ringGapRatio);
   const metrics = input.metrics;
   const drawnRadius = ringRadius + metrics.ringWidth / 2;
   const showLabel = metrics.labelFontSize >= input.labelMinFontPx;
-  const range = latticeRange(transform, area, drawnRadius);
-  if (range === null) return [];
+  const [a, b] = space.tuning.generatorSteps;
+  const periodX = transform.uVector.x * b - transform.vVector.x * a;
+  if (!Number.isFinite(periodX) || periodX === 0) return [];
+  const projection = representativeProjection(transform);
   const nodes: TonnetzNode[] = [];
 
-  for (let u = range.minU; u <= range.maxU; u += 1) {
-    for (let v = range.minV; v <= range.maxV; v += 1) {
+  // 同音の横の列を走査し、大きいシアーで格子の外接矩形が膨らむのを避ける。
+  for (let midiNumber = 0; midiNumber <= MIDI_NOTE_MAX; midiNumber += 1) {
+    const midi = midiNumber as MidiNote;
+    const y = log2HzToY(transform.pitchAxis, midiLog2(midiReference, midi));
+    if (y < area.y - drawnRadius || y > area.y + area.height + drawnRadius)
+      continue;
+    const representative = pitchFromMidi(
+      space,
+      midi,
+      midiReference,
+      projection,
+    );
+    if (!representative.ok) continue;
+    const base = representative.value.coord;
+    const baseX = coordToPoint(transform, base).x;
+    const first = (area.x - drawnRadius - baseX) / periodX;
+    const last = (area.x + area.width + drawnRadius - baseX) / periodX;
+    const minPeriod = Math.ceil(Math.min(first, last));
+    const maxPeriod = Math.floor(Math.max(first, last));
+    if (!Number.isSafeInteger(minPeriod) || !Number.isSafeInteger(maxPeriod))
+      continue;
+    for (let period = minPeriod; period <= maxPeriod; period += 1) {
+      const u = base.u + period * b;
+      const v = base.v - period * a;
+      if (!Number.isSafeInteger(u) || !Number.isSafeInteger(v)) continue;
       const coord = Object.freeze({ u, v });
       const center = coordToPoint(transform, coord);
       const nearestX = Math.max(
@@ -122,12 +123,6 @@ export function buildTonnetzNodes(
       ) {
         continue;
       }
-      const midi = midiForPitch(
-        space,
-        { basisId: space.basis.id, coord },
-        midiReference,
-      );
-      if (midi === null) continue;
       const pc = pitchClass(midi);
       const inScale = scalePitchClasses.has(pc);
       nodes.push(
@@ -150,7 +145,12 @@ export function buildTonnetzNodes(
       );
     }
   }
-  return Object.freeze(nodes);
+  return Object.freeze(
+    nodes.sort(
+      (left, right) =>
+        left.coord.u - right.coord.u || left.coord.v - right.coord.v,
+    ),
+  );
 }
 
 function edgeEndpoint(
@@ -168,6 +168,7 @@ function edgeEndpoint(
 }
 
 export type TonnetzEdgesInput = Readonly<{
+  edgeVectors: TonnetzShape['edges'];
   space: Project['space'];
   transform: TonnetzTransform | null;
   nodes: readonly TonnetzNode[];
@@ -181,15 +182,16 @@ export function buildTonnetzEdges(
   if (transform === null || nodes.length === 0) return [];
   const edges = new Map<string, TonnetzEdge>();
   for (const node of nodes) {
-    for (const direction of LATTICE_EDGES) {
+    for (const kind of [0, 1, 2] as const) {
+      const direction = input.edgeVectors[kind];
       for (const offset of [0, -1]) {
         const fromCoord = Object.freeze({
-          u: node.coord.u + offset * direction.du,
-          v: node.coord.v + offset * direction.dv,
+          u: node.coord.u + offset * direction.u,
+          v: node.coord.v + offset * direction.v,
         });
         const toCoord = Object.freeze({
-          u: fromCoord.u + direction.du,
-          v: fromCoord.v + direction.dv,
+          u: fromCoord.u + direction.u,
+          v: fromCoord.v + direction.v,
         });
         if (
           !Number.isSafeInteger(fromCoord.u) ||
@@ -206,7 +208,7 @@ export function buildTonnetzEdges(
         edges.set(
           key,
           Object.freeze({
-            kind: direction.kind,
+            kind,
             fromCoord,
             toCoord,
             from: from.point,
