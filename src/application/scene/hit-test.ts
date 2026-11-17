@@ -37,6 +37,7 @@ function hitTestTonnetz(
     : Object.freeze({
         kind: 'tonnetz-node',
         coord: nearest.coord,
+        step: nearest.step,
         midi: nearest.midi,
       });
 }
@@ -47,11 +48,19 @@ function hitTestKeyboard(
 ): Hit | null {
   const blackKey = keys.find((key) => key.black && contains(key.rect, point));
   if (blackKey !== undefined)
-    return Object.freeze({ kind: 'key', midi: blackKey.midi });
+    return Object.freeze({
+      kind: 'key',
+      step: blackKey.step,
+      midi: blackKey.midi,
+    });
   const whiteKey = keys.find((key) => !key.black && contains(key.rect, point));
   return whiteKey === undefined
     ? null
-    : Object.freeze({ kind: 'key', midi: whiteKey.midi });
+    : Object.freeze({
+        kind: 'key',
+        step: whiteKey.step,
+        midi: whiteKey.midi,
+      });
 }
 
 function hitTestRuler(
@@ -171,6 +180,7 @@ function hitTestRoll(
     return Object.freeze({
       kind: 'note',
       id: front.id,
+      step: front.step,
       candidates: Object.freeze(candidates.map(({ id }) => id)),
       zone: noteZoneAtX(front.rect, point.x, geometry),
     });
@@ -180,7 +190,12 @@ function hitTestRoll(
   );
   return row === undefined
     ? null
-    : Object.freeze({ kind: 'roll-background', midi: row.midi, x: point.x });
+    : Object.freeze({
+        kind: 'roll-background',
+        step: row.step,
+        midi: row.midi,
+        x: point.x,
+      });
 }
 
 export function hitTest(

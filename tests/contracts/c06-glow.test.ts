@@ -81,9 +81,9 @@ function makeScene(input: SceneInput) {
   return buildScene(deepFreeze(input));
 }
 
-function glowsAt(scene: ReturnType<typeof buildScene>, midi: number) {
+function glowsAt(scene: ReturnType<typeof buildScene>, step: number) {
   return scene.tonnetz.nodes
-    .filter((node) => node.midi === midi)
+    .filter((node) => node.step === step)
     .map((node) => node.glow);
 }
 
@@ -121,10 +121,10 @@ describe('C06 scene glow', () => {
       ),
     );
 
-    expect(glowsAt(scene, 60).every((glow) => glow?.level === 'active')).toBe(
+    expect(glowsAt(scene, 0).every((glow) => glow?.level === 'active')).toBe(
       true,
     );
-    expect(glowsAt(scene, 64).every((glow) => glow?.level === 'selected')).toBe(
+    expect(glowsAt(scene, 4).every((glow) => glow?.level === 'selected')).toBe(
       true,
     );
   });
@@ -144,7 +144,7 @@ describe('C06 scene glow', () => {
       ),
     );
 
-    expect(glowsAt(scene, 60).every((glow) => glow === null)).toBe(true);
+    expect(glowsAt(scene, 0).every((glow) => glow === null)).toBe(true);
     expect(scene.pitchBands).toEqual([]);
   });
 
@@ -173,7 +173,7 @@ describe('C06 scene glow', () => {
         },
       }),
     );
-    const glow = glowsAt(scene, 60)[0];
+    const glow = glowsAt(scene, 0)[0];
     const selectedNoteFill = scene.roll.notes.find(
       ({ id }) => id === 'selected',
     )?.colorSegments[0]?.style.fill;
@@ -201,7 +201,7 @@ describe('C06 scene glow', () => {
       ],
     };
     const scene = makeScene(makeInput(project));
-    const glow = glowsAt(scene, 60)[0];
+    const glow = glowsAt(scene, 0)[0];
 
     expect(glow?.level).toBe('active');
     expect(
@@ -243,8 +243,8 @@ describe('C06 scene glow', () => {
         },
       }),
     );
-    const nodes = scene.tonnetz.nodes.filter(({ midi }) => midi === 60);
-    const band = scene.pitchBands.find(({ midi }) => midi === 60);
+    const nodes = scene.tonnetz.nodes.filter(({ step }) => step === 0);
+    const band = scene.pitchBands.find(({ step }) => step === 0);
 
     expect(nodes.length).toBeGreaterThan(0);
     expect(nodes.every(({ glow }) => glow === null)).toBe(true);
@@ -286,8 +286,8 @@ describe('C06 scene glow', () => {
         },
       }),
     );
-    const nodes = scene.tonnetz.nodes.filter(({ midi }) => midi === 60);
-    const band = scene.pitchBands.find(({ midi }) => midi === 60);
+    const nodes = scene.tonnetz.nodes.filter(({ step }) => step === 0);
+    const band = scene.pitchBands.find(({ step }) => step === 0);
 
     expect(nodes.every(({ glow }) => glow?.level === 'active')).toBe(true);
     expect(nodes.map(({ glow }) => glow?.style.fill)).toEqual(
@@ -330,7 +330,7 @@ describe('C06 scene glow', () => {
         ({ colorSegments }) => colorSegments[0]?.style.fill,
       ),
     ).toEqual([secondTrack.color, base.tracks[0]!.color]);
-    const c4Nodes = scene.tonnetz.nodes.filter(({ midi }) => midi === 60);
+    const c4Nodes = scene.tonnetz.nodes.filter(({ step }) => step === 0);
     expect(
       c4Nodes.map(({ previewGlow, previewSubGlow }) => [
         previewGlow?.style.fill,
@@ -347,14 +347,14 @@ describe('C06 scene glow', () => {
         displayHead: 1000,
       }),
     );
-    const nodes = scene.tonnetz.nodes.filter(({ midi }) => midi === 60);
+    const nodes = scene.tonnetz.nodes.filter(({ step }) => step === 0);
 
     expect(nodes.length).toBeGreaterThan(0);
     expect(nodes.map(({ previewGlow }) => previewGlow?.style.fill)).toEqual(
       nodes.map(() => project.tracks[0]!.color),
     );
     expect(
-      scene.pitchBands.find(({ midi }) => midi === 60)?.previewGlow?.style.fill,
+      scene.pitchBands.find(({ step }) => step === 0)?.previewGlow?.style.fill,
     ).toEqual(project.tracks[0]!.color);
   });
 
@@ -368,13 +368,13 @@ describe('C06 scene glow', () => {
         },
       ),
     );
-    const c4Nodes = scene.tonnetz.nodes.filter(({ midi }) => midi === 60);
+    const c4Nodes = scene.tonnetz.nodes.filter(({ step }) => step === 0);
 
     expect(c4Nodes.length).toBeGreaterThan(1);
     expect(c4Nodes.every(({ glow }) => glow?.level === 'active')).toBe(true);
     expect(
       scene.tonnetz.nodes
-        .filter(({ midi }) => midi === 72)
+        .filter(({ step }) => step === 12)
         .every(({ glow }) => glow === null),
     ).toBe(true);
   });
@@ -391,15 +391,15 @@ describe('C06 scene glow', () => {
       }),
       displayHead: 120,
     });
-    const row = scene.pitchRows.find(({ midi }) => midi === 60);
+    const row = scene.pitchRows.find(({ step }) => step === 0);
 
     expect(row).toBeDefined();
     expect(scene.pitchBands).toHaveLength(1);
-    expect(scene.pitchBands[0]?.midi).toBe(60);
+    expect(scene.pitchBands[0]?.step).toBe(0);
     expect(scene.pitchBands[0]?.y).toBe(row!.rect.y);
     expect(scene.pitchBands[0]?.height).toBe(row!.height);
     expect(scene.pitchBands[0]?.glow?.level).toBe('active');
-    expect(scene.pitchBands.some(({ midi }) => midi === 84)).toBe(false);
+    expect(scene.pitchBands.some(({ step }) => step === 24)).toBe(false);
   });
 
   test('filters hidden tracks and percussion from glow and pitch bands', () => {
@@ -444,18 +444,18 @@ describe('C06 scene glow', () => {
       }),
     );
 
-    expect(glowsAt(scene, 60).every((glow) => glow?.level === 'active')).toBe(
+    expect(glowsAt(scene, 0).every((glow) => glow?.level === 'active')).toBe(
       true,
     );
-    expect(glowsAt(scene, 64).every((glow) => glow === null)).toBe(true);
-    expect(scene.pitchBands.map(({ midi }) => midi)).toEqual([60]);
+    expect(glowsAt(scene, 4).every((glow) => glow === null)).toBe(true);
+    expect(scene.pitchBands.map(({ step }) => step)).toEqual([0]);
 
     const allTracksScene = makeScene(
       makeInput(project, {
         view: { ...createDefaultViewConfig(), tonnetzHorizontalRatio: 0.2 },
       }),
     );
-    expect(glowsAt(allTracksScene, 64).every((glow) => glow === null)).toBe(
+    expect(glowsAt(allTracksScene, 4).every((glow) => glow === null)).toBe(
       true,
     );
   });
@@ -470,7 +470,7 @@ describe('C06 scene glow', () => {
       ),
     );
 
-    expect(glowsAt(scene, 60).every((glow) => glow?.level === 'active')).toBe(
+    expect(glowsAt(scene, 0).every((glow) => glow?.level === 'active')).toBe(
       true,
     );
   });
@@ -482,7 +482,7 @@ describe('C06 scene glow', () => {
     );
 
     expect(Object.isFrozen(input.project.notes[0])).toBe(true);
-    expect(glowsAt(buildScene(input), 60).every((glow) => glow !== null)).toBe(
+    expect(glowsAt(buildScene(input), 0).every((glow) => glow !== null)).toBe(
       true,
     );
   });

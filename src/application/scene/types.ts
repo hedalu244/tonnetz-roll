@@ -112,7 +112,8 @@ export type SceneGlow = Readonly<{ level: GlowLevel; style: GlowStyle }>;
 export type SceneTint = Readonly<{ style: GlowStyle }>;
 
 export type PitchBand = Readonly<{
-  midi: MidiNote;
+  step: number;
+  midi: MidiNote | null;
   y: number;
   height: number;
   glow: SceneGlow | null;
@@ -121,12 +122,17 @@ export type PitchBand = Readonly<{
 
 export type TonnetzNode = Readonly<{
   coord: LatticeCoord;
-  midi: MidiNote;
+  step: number;
+  stepInPeriod: number;
+  colorIndex: number | null;
+  keyShape: 'white' | 'black' | null;
+  noteName: string | null;
+  midi: MidiNote | null;
   center: Point;
   radius: number;
   emphasisRadii: Readonly<{ ringRadius: number }>;
   label: string | null;
-  inScale: boolean;
+  inScale: boolean | null;
   style: SurfaceStyle;
   glow: SceneGlow | null;
   previewGlow: SceneTint | null;
@@ -149,28 +155,36 @@ export type TonnetzEdge = Readonly<{
   toCoord: LatticeCoord;
   from: Point;
   to: Point;
+  fromStep: number | null;
+  toStep: number | null;
   fromMidi: MidiNote | null;
   toMidi: MidiNote | null;
 }>;
 
 export type KeyboardKey = Readonly<{
-  midi: MidiNote;
+  step: number;
+  stepInPeriod: number;
+  colorIndex: number | null;
+  keyShape: 'white' | 'black' | null;
+  noteName: string | null;
+  midi: MidiNote | null;
   centerY: number;
   rect: Rect;
   centerRect: Rect;
   black: boolean;
-  inScale: boolean;
+  inScale: boolean | null;
   style: SurfaceStyle;
   label: string | null;
 }>;
 
 export type PitchRow = Readonly<{
-  midi: MidiNote;
+  step: number;
+  midi: MidiNote | null;
   y: number;
   height: number;
   black: boolean;
   rect: Rect;
-  inScale: boolean;
+  inScale: boolean | null;
   style: RowStyle;
   colorSegments: readonly SceneRowSegment[];
 }>;
@@ -194,13 +208,14 @@ export type SceneRowSegment = Readonly<{
   from: Tick;
   to: Tick;
   rect: Rect;
-  inScale: boolean;
+  inScale: boolean | null;
   style: RowStyle;
 }>;
 
 export type SceneNoteRect = Readonly<{
   id: NoteId;
-  midi: MidiNote;
+  step: number;
+  midi: MidiNote | null;
   rect: Rect;
   colorSegments: readonly SceneColorSegment[];
   outline: OklchValue;
@@ -226,6 +241,7 @@ export type VelocityValueLine = Readonly<{ value: number; y: number }>;
 export type ScenePreview = Readonly<{
   trackId: Project['tracks'][number]['id'];
   pitch: LatticePitch;
+  step: number | null;
   midi: MidiNote | null;
   rect: Rect;
   colorSegments: readonly SceneColorSegment[];
@@ -322,15 +338,26 @@ export type EditorScene = Readonly<{
 }>;
 
 export type Hit =
-  | Readonly<{ kind: 'tonnetz-node'; coord: LatticeCoord; midi: MidiNote }>
-  | Readonly<{ kind: 'key'; midi: MidiNote }>
+  | Readonly<{
+      kind: 'tonnetz-node';
+      coord: LatticeCoord;
+      step: number;
+      midi: MidiNote | null;
+    }>
+  | Readonly<{ kind: 'key'; step: number; midi: MidiNote | null }>
   | Readonly<{
       kind: 'note';
       id: NoteId;
+      step: number;
       candidates: readonly NoteId[];
       zone: 'body' | 'start' | 'end';
     }>
-  | Readonly<{ kind: 'roll-background'; midi: MidiNote; x: number }>
+  | Readonly<{
+      kind: 'roll-background';
+      step: number;
+      midi: MidiNote | null;
+      x: number;
+    }>
   | Readonly<{ kind: 'timeline'; x: number; row: RulerRow }>
   | Readonly<{ kind: 'timeline-mark'; tick: Tick; lane: TimelineLane }>
   | Readonly<{ kind: 'loop-edge'; edge: 'start' | 'end'; tick: Tick }>

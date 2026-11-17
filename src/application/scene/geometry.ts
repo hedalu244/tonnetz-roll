@@ -1,7 +1,7 @@
-import { MIDI_NOTE_MAX } from '../../core/model';
 import type { Project } from '../../core/model';
 import { buildTonnetzTransform } from '../../core/geometry';
 import type { Point, Rect } from '../../core/geometry';
+import type { PitchSystem } from '../../core/pitch';
 import { editorAreaLayout, velocityLaneDisplay } from '../editor';
 import type { EditorSession } from '../editor';
 import type { AreaDisplay } from '../editor';
@@ -69,6 +69,7 @@ export type MakeViewGeometryInput = Readonly<{
   size: Readonly<{ width: number; height: number }>;
   layoutPreferences: LayoutPreferences;
   midiReference: Readonly<{ note: number; hz: number }>;
+  pitchSystem: PitchSystem;
   layoutAnchor: LayoutAnchor | null;
 }>;
 
@@ -81,7 +82,7 @@ export function makeViewGeometry(input: MakeViewGeometryInput): ViewGeometry {
     noteEditing,
     size,
     layoutPreferences,
-    midiReference,
+    pitchSystem,
     layoutAnchor,
   } = input;
   const layout = editorAreaLayout(view, layoutPreferences, size, velocityLane);
@@ -139,7 +140,7 @@ export function makeViewGeometry(input: MakeViewGeometryInput): ViewGeometry {
     noteEditing,
     layout,
     velocityValueArea,
-    midiReference,
+    pitchSystem,
   );
   return Object.freeze({ ...geometry, contentLayout, contentOffsets });
 }
@@ -150,6 +151,7 @@ export type DrawingGeometryInput = Readonly<{
   view: ViewConfig;
   noteEditing: SceneNoteEditing;
   midiReference: Readonly<{ note: number; hz: number }>;
+  pitchSystem: PitchSystem;
   layout: ViewGeometry['contentLayout'];
   contentOffsets: ViewGeometry['contentOffsets'];
   velocityValueArea: Rect;
@@ -163,7 +165,7 @@ export function drawingGeometry(input: DrawingGeometryInput): ViewGeometry {
     input.noteEditing,
     input.layout,
     toDrawingRect(input.velocityValueArea, input.contentOffsets.velocity),
-    input.midiReference,
+    input.pitchSystem,
   );
   return Object.freeze({
     ...content,
@@ -179,20 +181,28 @@ function geometryForLayout(
   noteEditing: SceneNoteEditing,
   layout: ViewGeometry['layout'],
   velocityValueArea: Rect,
-  midiReference: Readonly<{ note: number; hz: number }>,
+  pitchSystem: PitchSystem,
 ): ViewGeometry {
   const rulerHeight = layout.roll.y;
   const rollX = layout.roll.x;
 
   const rowHeight = finitePositive(viewport.pitchRowHeight, 1);
-  const referenceHz = finitePositive(midiReference.hz, space.tuning.originHz);
-  const referenceNote = midiReference.note;
+  const referenceHz = finitePositive(
+    pitchSystem.originHz,
+    space.tuning.originHz,
+  );
   const scrollY = Number.isFinite(viewport.scrollY) ? viewport.scrollY : 0;
+  const pixelsPerOctave =
+    pitchSystem.log2HzPerStep === null
+      ? 1
+      : finitePositive(rowHeight / pitchSystem.log2HzPerStep, 1);
   const pitchAxis = Object.freeze({
     referenceHz,
     referenceY:
-      rulerHeight + (MIDI_NOTE_MAX - referenceNote) * rowHeight - scrollY,
-    pixelsPerOctave: rowHeight * 12,
+      rulerHeight +
+      (pitchSystem.editableStepRange?.max ?? 0) * rowHeight -
+      scrollY,
+    pixelsPerOctave,
   });
   const pixelsPerTick = finitePositive(viewport.pixelsPerTick, 1);
   const timeAxis = Object.freeze({
@@ -297,6 +307,7 @@ export function buildViewGeometry(
   size: Readonly<{ width: number; height: number }>,
   layoutPreferences: LayoutPreferences,
   midiReference: SceneInput['midiReference'],
+  pitchSystem: SceneInput['pitchSystem'],
 ): ViewGeometry {
   return makeViewGeometry({
     space: project.space,
@@ -307,6 +318,7 @@ export function buildViewGeometry(
     size,
     layoutPreferences,
     midiReference,
+    pitchSystem,
     layoutAnchor: null,
   });
 }

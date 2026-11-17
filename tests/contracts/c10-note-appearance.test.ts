@@ -72,17 +72,17 @@ describe('C10 note appearance presets', () => {
       createThemePresets(),
     );
     const keyboard = resolveSurfaceStyle(
-      deepFreeze({ pitchClass: 0, inScale: true }),
+      deepFreeze({ colorIndex: 0, inScale: true }),
       'keyboard',
       appearance,
     );
     const standardKeyboard = resolveSurfaceStyle(
-      deepFreeze({ pitchClass: 0, inScale: true }),
+      deepFreeze({ colorIndex: 0, inScale: true }),
       'keyboard',
       standardAppearance,
     );
     const tonnetz = resolveSurfaceStyle(
-      deepFreeze({ pitchClass: 0, inScale: false }),
+      deepFreeze({ colorIndex: 0, inScale: false }),
       'tonnetz',
       appearance,
     );

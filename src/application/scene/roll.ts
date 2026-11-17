@@ -1,11 +1,4 @@
-import type {
-  MidiNote,
-  Note,
-  NoteId,
-  Project,
-  ScaleDefinition,
-  Tick,
-} from '../../core/model';
+import type { Note, NoteId, Project, Tick } from '../../core/model';
 import type { ScaleSegment, TimelineDefaults } from '../../core/timeline';
 import {
   barBeatAt,
@@ -20,6 +13,7 @@ import type { EditorSession } from '../editor';
 import { log2HzToY, tickToX } from '../../core/geometry';
 import type { PitchAxis, Rect, TimeAxis } from '../../core/geometry';
 import { resolvePitch } from '../../core/pitch';
+import type { PitchSystem } from '../../core/pitch';
 import { isTrackEditable } from '../editor';
 import type { NoteStyleInput, OklchValue, ViewConfig } from '../config';
 import type {
@@ -32,14 +26,14 @@ import type {
   ViewGeometry,
 } from './types';
 import type { SceneStyleResolver } from './style-resolver';
-import { pitchClass, midiForPitch, noteColor } from './scene-common';
+import { midiForPitch, noteColor, stepInfo } from './scene-common';
 import {
   finitePositive,
   finiteNonNegative,
   intersecting,
   buildViewGeometry,
 } from './geometry';
-import { noteName, readableLength, timeLabel } from './labels';
+import { readableLength, timeLabel } from './labels';
 
 function minimumVisibleSpacing(
   ppq: Project['ppq'],
@@ -143,7 +137,8 @@ function buildColorSegments(
   to: Tick,
   rect: Rect,
   timeAxis: ViewGeometry['timeAxis'],
-  midi: MidiNote,
+  step: number,
+  pitchSystem: PitchSystem,
   trackColor: NoteStyleInput['trackColor'],
   velocity: Note['velocity'],
   selected: boolean,
@@ -151,20 +146,18 @@ function buildColorSegments(
   visibleStart: number,
   visibleEnd: number,
   defaults: TimelineDefaults,
-  pitchClassesForScale: (scale: ScaleDefinition) => ReadonlySet<number>,
   styles: SceneStyleResolver,
 ): readonly SceneColorSegment[] {
   const result = scaleSegments(project, from, to, defaults);
   const segments: readonly ScaleSegment[] = result.ok
     ? result.value
     : Object.freeze([Object.freeze({ from, to, scale: defaults.scale })]);
-  const pc = pitchClass(midi);
   const output = segments.flatMap((segment) => {
     if (segment.from >= visibleEnd || segment.to <= visibleStart) return [];
-    const inScale = pitchClassesForScale(segment.scale).has(pc);
+    const info = stepInfo(pitchSystem, step, segment.scale);
     const style = styles.note({
-      pitchClass: pc,
-      inScale,
+      colorIndex: info?.colorIndex ?? null,
+      inScale: info?.inScale ?? null,
       trackColor,
       velocity,
       selected,
@@ -202,9 +195,9 @@ export type BaseSceneNotesInput = Readonly<{
   pitchRowHeight: number;
   eligibleNotes: readonly Note[];
   midiReference: SceneInput['midiReference'];
+  pitchSystem: PitchSystem;
   defaults: TimelineDefaults;
   textColor: OklchValue;
-  pitchClassesForScale: (scale: ScaleDefinition) => ReadonlySet<number>;
   styles: SceneStyleResolver;
 }>;
 
@@ -225,27 +218,33 @@ export function buildBaseSceneNotes(
     const endTick = (note.start + note.duration) as Tick;
     if (note.start >= visibleEnd || endTick <= visibleStart) continue;
     const midi = midiForPitch(input.space, note.pitch, input.midiReference);
+    const resolved = resolvePitch(input.space, note.pitch);
+    const step = resolved.ok ? resolved.value.stepFromOrigin : null;
     const rect = noteRect(
       input.space,
       { pitchAxis, timeAxis },
       note,
       input.pitchRowHeight,
+      input.pitchSystem,
     );
-    if (midi === null || rect === null) continue;
+    if (step === null || rect === null) continue;
+    const info = stepInfo(input.pitchSystem, step);
+    if (info === null) continue;
     if (!intersecting(rect, area)) continue;
     const position = barBeatAt(
       { ppq: input.ppq, meterMap: input.meterMap },
       note.start,
       input.defaults,
     );
-    const label = `${noteName(midi)}、${position.bar}.${position.beat}、${readableLength(note.duration, input.ppq)}`;
+    const label = `${info.noteName ?? step}、${position.bar}.${position.beat}、${readableLength(note.duration, input.ppq)}`;
     const colorSegments = buildColorSegments(
       { scaleMap: input.scaleMap },
       note.start,
       endTick,
       rect,
       timeAxis,
-      midi,
+      step,
+      input.pitchSystem,
       noteColor({ tracks: input.tracks }, note.trackId),
       note.velocity,
       selected.has(note.id),
@@ -253,13 +252,13 @@ export function buildBaseSceneNotes(
       visibleStart,
       visibleEnd,
       input.defaults,
-      input.pitchClassesForScale,
       input.styles,
     );
     const outline = colorSegments[0]?.style.outline ?? input.textColor;
     notes.push(
       Object.freeze({
         id: note.id,
+        step,
         midi,
         rect,
         colorSegments,
@@ -282,9 +281,20 @@ function noteRect(
   geometry: Readonly<{ pitchAxis: PitchAxis; timeAxis: TimeAxis }>,
   note: Note,
   pitchRowHeight: number,
+  pitchSystem: PitchSystem,
 ): Rect | null {
   const resolved = resolvePitch(space, note.pitch);
-  if (!resolved.ok) return null;
+  const step = resolved.ok ? resolved.value.stepFromOrigin : null;
+  const range = pitchSystem.editableStepRange;
+  if (
+    !resolved.ok ||
+    step === null ||
+    range === null ||
+    step < range.min ||
+    step > range.max ||
+    pitchSystem.log2HzPerStep === null
+  )
+    return null;
   const centerY = log2HzToY(geometry.pitchAxis, resolved.value.log2Hz);
   const noteHeight = finitePositive(pitchRowHeight, 1);
   return Object.freeze({
@@ -303,6 +313,7 @@ export function editableNoteRects(
     | 'view'
     | 'noteEditing'
     | 'midiReference'
+    | 'pitchSystem'
     | 'size'
     | 'layoutPreferences'
   >,
@@ -315,6 +326,7 @@ export function editableNoteRects(
     input.size,
     input.layoutPreferences,
     input.midiReference,
+    input.pitchSystem,
   );
   return Object.freeze(
     input.project.notes.flatMap((note) => {
@@ -326,6 +338,7 @@ export function editableNoteRects(
         geometry,
         note,
         input.session.viewport.pitchRowHeight,
+        input.pitchSystem,
       );
       return rect === null ? [] : [Object.freeze({ id: note.id, rect })];
     }),
@@ -376,7 +389,6 @@ export function buildPreview(
   input: SceneInput,
   geometry: ViewGeometry,
   preview: SceneInput['previews'][number],
-  pitchClassesForScale: (scale: ScaleDefinition) => ReadonlySet<number>,
   styles: SceneStyleResolver,
 ): Readonly<{ preview: ScenePreview; label: ScenePreviewLabel | null }> | null {
   const midi = midiForPitch(
@@ -385,10 +397,19 @@ export function buildPreview(
     input.midiReference,
   );
   const resolved = resolvePitch(input.project.space, preview.pitch);
+  const step = resolved.ok ? resolved.value.stepFromOrigin : null;
+  const range = input.pitchSystem.editableStepRange;
+  const info = step === null ? null : stepInfo(input.pitchSystem, step);
   const centerY = resolved.ok
     ? log2HzToY(geometry.pitchAxis, resolved.value.log2Hz)
     : geometry.layout.roll.y;
-  const valid = midi !== null && preview.duration !== null;
+  const valid =
+    step !== null &&
+    range !== null &&
+    step >= range.min &&
+    step <= range.max &&
+    info !== null &&
+    preview.duration !== null;
   const duration = preview.duration;
   const endpointTick =
     duration === null
@@ -432,14 +453,15 @@ export function buildPreview(
   const visibleEnd =
     visibleStart + roll.width / geometry.timeAxis.pixelsPerTick;
   const colorSegments =
-    valid && duration !== null && midi !== null
+    valid && duration !== null && step !== null
       ? buildColorSegments(
           input.project,
           preview.start,
           (preview.start + duration) as Tick,
           rect,
           geometry.timeAxis,
-          midi,
+          step,
+          input.pitchSystem,
           noteColor(input.project, preview.trackId),
           preview.velocity,
           false,
@@ -447,7 +469,6 @@ export function buildPreview(
           visibleStart,
           visibleEnd,
           input.timelineDefaults,
-          pitchClassesForScale,
           styles,
         )
       : Object.freeze([]);
@@ -455,6 +476,7 @@ export function buildPreview(
     preview: Object.freeze({
       trackId: preview.trackId,
       pitch: preview.pitch,
+      step,
       midi,
       rect,
       colorSegments,

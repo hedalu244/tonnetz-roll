@@ -11,9 +11,9 @@ type PianoRowsProps = Readonly<{
 const PianoRows = memo(function PianoRows({ rows }: PianoRowsProps) {
   return rows.flatMap((row) => [
     <rect
-      key={`row-${row.midi}`}
+      key={`row-${row.step}`}
       className="piano-row"
-      data-midi={row.midi}
+      data-midi={row.midi ?? undefined}
       x={row.rect.x}
       y={row.rect.y}
       width={row.rect.width}
@@ -22,11 +22,11 @@ const PianoRows = memo(function PianoRows({ rows }: PianoRowsProps) {
     />,
     ...row.colorSegments.flatMap((segment) => [
       <rect
-        key={`row-fill-${row.midi}-${segment.from}-${segment.to}`}
+        key={`row-fill-${row.step}-${segment.from}-${segment.to}`}
         className={`piano-row-segment ${
           segment.inScale ? 'piano-row--light' : 'piano-row--dark'
         }`}
-        data-midi={row.midi}
+        data-midi={row.midi ?? undefined}
         data-in-scale={segment.inScale}
         x={segment.rect.x}
         y={segment.rect.y}
@@ -57,7 +57,7 @@ const PianoNote = memo(function PianoNote({ note }: PianoNoteProps) {
       className={`piano-note ${note.active ? 'piano-note--active' : ''} ${
         note.selected ? 'piano-note--selected' : ''
       }`}
-      data-midi={note.midi}
+      data-midi={note.midi ?? undefined}
       data-editable={note.editable}
       data-note-id={note.id}
       data-selected={note.selected}
@@ -82,7 +82,7 @@ const PianoNote = memo(function PianoNote({ note }: PianoNoteProps) {
         ))}
       <rect
         className="piano-note-shape"
-        data-midi={note.midi}
+        data-midi={note.midi ?? undefined}
         data-note-id={note.id}
         x={note.rect.x}
         y={note.rect.y}

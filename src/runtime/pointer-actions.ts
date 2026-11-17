@@ -151,7 +151,9 @@ export function createPointerActions(
             ? [targetId]
             : []
           : hit?.kind === 'key' || hit?.kind === 'tonnetz-node'
-            ? editableNotesAtMidi(hit.midi)
+            ? hit.midi === null
+              ? []
+              : editableNotesAtMidi(hit.midi)
             : [];
       const next = selectionForOperation(
         base,

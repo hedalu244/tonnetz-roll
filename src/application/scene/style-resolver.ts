@@ -15,6 +15,19 @@ import type {
   SurfaceStyleInput,
 } from '../config';
 
+function colorIndexKey(colorIndex: number | null): string {
+  return colorIndex === null ? 'null' : String(colorIndex);
+}
+
+function scaleKey(inScale: boolean | null): string {
+  return inScale === null ? 'null' : String(inScale);
+}
+
+function keyShapeKey(input: SurfaceStyleInput): string {
+  if (!('keyShape' in input)) return 'standard';
+  return input.keyShape === null ? 'null' : input.keyShape;
+}
+
 export type SceneStyleResolver = Readonly<{
   note(input: NoteStyleInput): NoteStyle;
   glow(input: GlowStyleInput): GlowStyle;
@@ -52,8 +65,8 @@ export function createSceneStyleResolver(
 
   const note = (input: NoteStyleInput): NoteStyle => {
     const key = [
-      input.pitchClass,
-      Number(input.inScale),
+      colorIndexKey(input.colorIndex),
+      scaleKey(input.inScale),
       input.trackColor === null || input.trackColor === undefined
         ? ''
         : `${input.trackColor.l},${input.trackColor.c},${input.trackColor.h},${input.trackColor.alpha}`,
@@ -70,8 +83,8 @@ export function createSceneStyleResolver(
   };
   const glow = (input: GlowStyleInput): GlowStyle => {
     const key = [
-      input.pitchClass,
-      Number(input.inScale),
+      colorIndexKey(input.colorIndex),
+      scaleKey(input.inScale),
       input.trackColor
         ? `${input.trackColor.l},${input.trackColor.c},${input.trackColor.h},${input.trackColor.alpha}`
         : '',
@@ -89,7 +102,7 @@ export function createSceneStyleResolver(
     input: SurfaceStyleInput,
     target: 'keyboard' | 'tonnetz',
   ): SurfaceStyle => {
-    const key = `${target}:${input.pitchClass}:${Number(input.inScale)}`;
+    const key = `${target}:${colorIndexKey(input.colorIndex)}:${scaleKey(input.inScale)}:${keyShapeKey(input)}`;
     const cached = surfaceStyles.get(key);
     if (cached !== undefined) return cached;
     const resolved = resolveSurfaceStyle(input, target, appearance);
@@ -98,7 +111,7 @@ export function createSceneStyleResolver(
     return style;
   };
   const row = (input: SurfaceStyleInput): RowStyle => {
-    const key = `${input.pitchClass}:${Number(input.inScale)}`;
+    const key = `${colorIndexKey(input.colorIndex)}:${scaleKey(input.inScale)}`;
     const cached = rowStyles.get(key);
     if (cached !== undefined) return cached;
     const resolved = resolveRowStyle(input, appearance);

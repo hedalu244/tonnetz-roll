@@ -769,8 +769,9 @@ export type ResolvedAppearance = Readonly<{
 }>;
 
 export type SurfaceStyleInput = Readonly<{
-  pitchClass: number;
-  inScale: boolean;
+  colorIndex: number | null;
+  inScale: boolean | null;
+  keyShape?: 'white' | 'black' | null;
 }>;
 export type SurfaceStyle = Readonly<{
   fill: OklchValue;
@@ -783,8 +784,8 @@ export type RowStyle = Readonly<{
 }>;
 export type GlowStyleLevel = 'preview' | 'active' | 'selected';
 export type NoteStyleInput = Readonly<{
-  pitchClass: number;
-  inScale: boolean;
+  colorIndex: number | null;
+  inScale: boolean | null;
   trackColor?: OklchValue | null | undefined;
   velocity: number;
   selected: boolean;
@@ -797,8 +798,8 @@ export type NoteStyle = Readonly<{
   opacity: number;
 }>;
 export type GlowStyleInput = Readonly<{
-  pitchClass: number;
-  inScale: boolean;
+  colorIndex: number | null;
+  inScale: boolean | null;
   trackColor?: OklchValue | null | undefined;
   velocity: number;
   level: GlowStyleLevel;
@@ -810,6 +811,6 @@ export type GlowStyle = Readonly<{
   backgroundOpacity: number;
 }>;
 export type StyleError = Readonly<{
-  code: 'InvalidPitchClass' | 'InvalidColor' | 'InvalidStyleInput';
+  code: 'InvalidColorIndex' | 'InvalidColor' | 'InvalidStyleInput';
   message: string;
 }>;

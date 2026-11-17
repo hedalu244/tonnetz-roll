@@ -1,5 +1,6 @@
 import { err, ok, VELOCITY_MAX, VELOCITY_MIN } from '../../core/model';
 import type { Result } from '../../core/model';
+import { standardPitchClassInfo } from '../../core/pitch';
 import { cloneColor, parseOklchValue } from './color-values';
 import { mixOklabPremultiplied } from './color-mix';
 import { fromOklab, toOklab } from './oklab';
@@ -22,8 +23,11 @@ import type {
 function failure(code: StyleError['code'], message: string): StyleError {
   return Object.freeze({ code, message });
 }
-function validPc(pc: number): boolean {
-  return Number.isInteger(pc) && pc >= 0 && pc < 12;
+function validColorIndex(colorIndex: number | null): boolean {
+  return (
+    colorIndex === null ||
+    (Number.isInteger(colorIndex) && colorIndex >= 0 && colorIndex < 12)
+  );
 }
 function validModulation(value: unknown): boolean {
   if (value === null || typeof value !== 'object') return false;
@@ -164,18 +168,21 @@ function modulate(
     : null;
 }
 function sourceColor(
-  pc: number,
+  colorIndex: number | null,
   source: 'none' | 'pitch-class' | 'track',
   appearance: ResolvedAppearance,
   trackColor?: OklchValue | null,
 ): OklchValue | null {
   if (source === 'none') return null;
-  if (source === 'pitch-class') return appearance.pitchClassColors[pc] ?? null;
+  if (source === 'pitch-class')
+    return colorIndex === null
+      ? null
+      : (appearance.pitchClassColors[colorIndex] ?? null);
   return trackColor ?? null;
 }
 function mixedTargetColor(
   target: AppearanceTarget,
-  pitchClass: number,
+  colorIndex: number | null,
   trackColor: OklchValue | null | undefined,
   velocity: number | undefined,
   appearance: ResolvedAppearance,
@@ -198,12 +205,16 @@ function mixedTargetColor(
   );
   if (base === null || preferences.soundSource === 'none') return base;
   const sound = sourceColor(
-    pitchClass,
+    colorIndex,
     preferences.soundSource,
     appearance,
     trackColor,
   );
-  if (sound === null) return null;
+  if (sound === null) {
+    return preferences.soundSource === 'pitch-class' && colorIndex === null
+      ? base
+      : null;
+  }
   const soundWeight =
     preferences.soundIntensity *
     (velocity !== undefined &&
@@ -253,22 +264,35 @@ function emphasize(
 }
 function applyOutside(
   color: OklchValue,
-  inScale: boolean,
+  inScale: boolean | null,
   prefs: Readonly<{ outsideScale: ScaleColorAdjustment }>,
 ): OklchValue | null {
-  return !inScale && prefs.outsideScale.enabled
+  return inScale === false && prefs.outsideScale.enabled
     ? modulate(color, prefs.outsideScale.modulation)
     : color;
 }
 function validateSurfaceInput(input: SurfaceStyleInput): StyleError | null {
-  if (!validPc(input.pitchClass))
+  if (!validColorIndex(input.colorIndex))
     return failure(
-      'InvalidPitchClass',
-      'ピッチクラスは0から11で指定してください。',
+      'InvalidColorIndex',
+      '色添字は0から11または未対応値で指定してください。',
     );
-  if (typeof input.inScale !== 'boolean')
+  if (typeof input.inScale !== 'boolean' && input.inScale !== null)
     return failure('InvalidStyleInput', 'スケール判定が不正です。');
+  if (
+    'keyShape' in input &&
+    input.keyShape !== null &&
+    input.keyShape !== 'white' &&
+    input.keyShape !== 'black'
+  )
+    return failure('InvalidStyleInput', '鍵の形が不正です。');
   return null;
+}
+function surfaceKeyShape(input: SurfaceStyleInput): 'white' | 'black' | null {
+  if ('keyShape' in input) return input.keyShape ?? null;
+  if (input.colorIndex === null) return null;
+  const info = standardPitchClassInfo(input.colorIndex);
+  return info.ok ? info.value.keyShape : null;
 }
 export function resolveSurfaceStyle(
   input: SurfaceStyleInput,
@@ -292,7 +316,7 @@ export function resolveSurfaceStyle(
     return err(failure('InvalidColor', '文字色が不正です。'));
   const base = mixedTargetColor(
     target,
-    input.pitchClass,
+    input.colorIndex,
     undefined,
     undefined,
     appearance,
@@ -307,7 +331,7 @@ export function resolveSurfaceStyle(
     return err(failure('InvalidColor', '基準色または配色設定が不正です。'));
   const outside = applyOutside(base, input.inScale, prefs);
   const fill = outside
-    ? prefs.blackKey.enabled && [1, 3, 6, 8, 10].includes(input.pitchClass)
+    ? prefs.blackKey.enabled && surfaceKeyShape(input) === 'black'
       ? modulate(outside, prefs.blackKey.modulation)
       : outside
     : null;
@@ -333,7 +357,7 @@ export function resolveRowStyle(
     return err(failure('InvalidStyleInput', '背景配色設定が不正です。'));
   const base = mixedTargetColor(
     'background',
-    input.pitchClass,
+    input.colorIndex,
     undefined,
     undefined,
     appearance,
@@ -354,13 +378,13 @@ export function resolveRowStyle(
 function validateColorInput(
   input: NoteStyleInput | GlowStyleInput,
 ): StyleError | null {
-  if (!validPc(input.pitchClass))
+  if (!validColorIndex(input.colorIndex))
     return failure(
-      'InvalidPitchClass',
-      'ピッチクラスは0から11で指定してください。',
+      'InvalidColorIndex',
+      '色添字は0から11または未対応値で指定してください。',
     );
   if (
-    typeof input.inScale !== 'boolean' ||
+    (typeof input.inScale !== 'boolean' && input.inScale !== null) ||
     !Number.isInteger(input.velocity) ||
     input.velocity < VELOCITY_MIN ||
     input.velocity > VELOCITY_MAX
@@ -386,7 +410,7 @@ function resolveColor(
     return err(failure('InvalidStyleInput', '対象別配色設定が不正です。'));
   const base = mixedTargetColor(
     target,
-    input.pitchClass,
+    input.colorIndex,
     input.trackColor,
     input.velocity,
     appearance,

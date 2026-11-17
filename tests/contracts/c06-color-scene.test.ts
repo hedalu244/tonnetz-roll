@@ -64,9 +64,9 @@ describe('C06 appearance-driven scene values', () => {
       first.keyboard.keys.map(({ style }) => style),
     );
     expect(
-      second.tonnetz.nodes.map(({ center, midi }) => ({ center, midi })),
+      second.tonnetz.nodes.map(({ center, step }) => ({ center, step })),
     ).toEqual(
-      first.tonnetz.nodes.map(({ center, midi }) => ({ center, midi })),
+      first.tonnetz.nodes.map(({ center, step }) => ({ center, step })),
     );
     expect(second.roll.notes.map(({ id, rect }) => ({ id, rect }))).toEqual(
       first.roll.notes.map(({ id, rect }) => ({ id, rect })),

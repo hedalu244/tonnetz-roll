@@ -171,15 +171,15 @@ function scaledProject(notes: readonly Note[] = []): Project {
   });
 }
 
-function keyAt(value: ReturnType<typeof buildScene>, midi: number) {
-  const found = value.keyboard.keys.find((key) => key.midi === midi);
-  if (found === undefined) throw new Error(`MIDI ${midi} key is not visible`);
+function keyAt(value: ReturnType<typeof buildScene>, step: number) {
+  const found = value.keyboard.keys.find((key) => key.step === step);
+  if (found === undefined) throw new Error(`Step ${step} key is not visible`);
   return found;
 }
 
-function nodeAt(value: ReturnType<typeof buildScene>, midi: number) {
-  const found = value.tonnetz.nodes.find((node) => node.midi === midi);
-  if (found === undefined) throw new Error(`MIDI ${midi} node is not visible`);
+function nodeAt(value: ReturnType<typeof buildScene>, step: number) {
+  const found = value.tonnetz.nodes.find((node) => node.step === step);
+  if (found === undefined) throw new Error(`Step ${step} node is not visible`);
   return found;
 }
 
@@ -193,18 +193,18 @@ describe('C06 Scene scale-aware drawing DTOs', () => {
       input(project, { displayHead: 1920, appearance: PITCH_CLASS_APPEARANCE }),
     );
 
-    expect(keyAt(before, 65).inScale).toBe(true);
-    expect(nodeAt(before, 65).inScale).toBe(true);
-    expect(keyAt(before, 66).inScale).toBe(false);
-    expect(nodeAt(before, 66).inScale).toBe(false);
-    expect(keyAt(boundary, 65).inScale).toBe(false);
-    expect(nodeAt(boundary, 65).inScale).toBe(false);
-    expect(keyAt(boundary, 66).inScale).toBe(true);
-    expect(nodeAt(boundary, 66).inScale).toBe(true);
-    expect(keyAt(boundary, 65).style.fill.l).toBeCloseTo(
+    expect(keyAt(before, 5).inScale).toBe(true);
+    expect(nodeAt(before, 5).inScale).toBe(true);
+    expect(keyAt(before, 6).inScale).toBe(false);
+    expect(nodeAt(before, 6).inScale).toBe(false);
+    expect(keyAt(boundary, 5).inScale).toBe(false);
+    expect(nodeAt(boundary, 5).inScale).toBe(false);
+    expect(keyAt(boundary, 6).inScale).toBe(true);
+    expect(nodeAt(boundary, 6).inScale).toBe(true);
+    expect(keyAt(boundary, 5).style.fill.l).toBeCloseTo(
       DEFAULT_APPEARANCE.pitchClassColors[5]!.l * 0.45,
     );
-    expect(keyAt(boundary, 65).style).toEqual(nodeAt(boundary, 65).style);
+    expect(keyAt(boundary, 5).style).toEqual(nodeAt(boundary, 5).style);
   });
 
   test('splits visible row backgrounds at scale changes and clips their rectangles', () => {
@@ -215,8 +215,8 @@ describe('C06 Scene scale-aware drawing DTOs', () => {
       ],
     });
     const first = scene(input(project));
-    const b = first.pitchRows.find((row) => row.midi === 71);
-    const bb = first.pitchRows.find((row) => row.midi === 70);
+    const b = first.pitchRows.find((row) => row.step === 11);
+    const bb = first.pitchRows.find((row) => row.step === 10);
     if (b === undefined || bb === undefined)
       throw new Error('visible B rows are missing');
     const visibleEnd =
@@ -268,7 +268,7 @@ describe('C06 Scene scale-aware drawing DTOs', () => {
         },
       }),
     );
-    const b = scrolled.pitchRows.find((row) => row.midi === 71);
+    const b = scrolled.pitchRows.find((row) => row.step === 11);
     if (b === undefined) throw new Error('visible B row is missing');
     expect(
       b.colorSegments.map(({ from, to, inScale }) => [from, to, inScale]),
@@ -295,7 +295,7 @@ describe('C06 Scene scale-aware drawing DTOs', () => {
         },
       }),
     );
-    const zoomedB = zoomed.pitchRows.find((row) => row.midi === 71);
+    const zoomedB = zoomed.pitchRows.find((row) => row.step === 11);
     if (zoomedB === undefined) throw new Error('visible B row is missing');
     expect(zoomedB.colorSegments.map(({ inScale }) => inScale)).toEqual([
       false,
@@ -316,14 +316,14 @@ describe('C06 Scene scale-aware drawing DTOs', () => {
         },
       }),
     );
-    const exactB = exactBoundary.pitchRows.find((row) => row.midi === 71);
+    const exactB = exactBoundary.pitchRows.find((row) => row.step === 11);
     if (exactB === undefined) throw new Error('visible B row is missing');
     expect(exactB.colorSegments[0]?.from).toBe(4000);
     expect(exactB.colorSegments[0]?.inScale).toBe(true);
     expect(exactB.colorSegments.every(({ to, from }) => to > from)).toBe(true);
 
     const empty = scene(input(base));
-    const defaultB = empty.pitchRows.find((row) => row.midi === 71);
+    const defaultB = empty.pitchRows.find((row) => row.step === 11);
     if (defaultB === undefined) throw new Error('visible B row is missing');
     expect(defaultB.colorSegments).toHaveLength(1);
     expect(defaultB.colorSegments[0]?.inScale).toBe(true);
@@ -448,8 +448,8 @@ describe('C06 Scene scale-aware drawing DTOs', () => {
         previews: [preview],
       }),
     );
-    const node = nodeAt(result, 65);
-    const band = result.pitchBands.find((item) => item.midi === 65);
+    const node = nodeAt(result, 5);
+    const band = result.pitchBands.find((item) => item.step === 5);
     expect(node.glow?.style.fill).toEqual(band?.glow?.style.fill);
     expect(node.previewGlow?.style.fill.l).toBeLessThan(
       project.tracks[0]!.color.l,
@@ -602,11 +602,11 @@ describe('C06 Scene scale-aware drawing DTOs', () => {
     const pitchClassScene = scene(
       input(project, { appearance: pitchClassAppearance }),
     );
-    const trackNode = nodeAt(trackScene, 60);
-    const pitchClassNode = nodeAt(pitchClassScene, 60);
-    const trackBand = trackScene.pitchBands.find(({ midi }) => midi === 60);
+    const trackNode = nodeAt(trackScene, 0);
+    const pitchClassNode = nodeAt(pitchClassScene, 0);
+    const trackBand = trackScene.pitchBands.find(({ step }) => step === 0);
     const pitchClassBand = pitchClassScene.pitchBands.find(
-      ({ midi }) => midi === 60,
+      ({ step }) => step === 0,
     );
 
     expect(pitchClassNode.center).toEqual(trackNode.center);

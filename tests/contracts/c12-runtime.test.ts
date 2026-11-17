@@ -1464,6 +1464,8 @@ describe('C12 runtime', () => {
     const key = before.scene.keyboard.keys.find(
       (candidate) => candidate.midi === 60,
     )!;
+    if (key.midi === null)
+      throw new Error('default keyboard key has a MIDI alias');
     const projection = representativeProjection(before.scene.geometry.tonnetz!);
     const expected = pitchFromMidi(
       before.editor.project.space,

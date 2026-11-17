@@ -1,14 +1,16 @@
 import { VELOCITY_MAX } from '../../core/model';
-import type { Note, Project, ScaleDefinition } from '../../core/model';
+import type { Note, Project } from '../../core/model';
 import { tickToX } from '../../core/geometry';
 import type { Rect, TimeAxis } from '../../core/geometry';
+import { resolvePitch } from '../../core/pitch';
+import type { PitchSystem } from '../../core/pitch';
 import type { EditorSession } from '../editor';
 import type { AreaDisplay } from '../editor';
 import { isTrackEditable, scaleAtOrDefault } from '../editor';
 import type { TimelineDefaults } from '../../core/timeline';
 import type { SceneInput, VelocityStem, VelocityValueLine } from './types';
 import type { SceneStyleResolver } from './style-resolver';
-import { pitchClass, midiForPitch, noteColor } from './scene-common';
+import { noteColor, stepInfo } from './scene-common';
 
 function velocityY(valueArea: Rect, velocity: number): number {
   return valueArea.y + valueArea.height * (1 - velocity / VELOCITY_MAX);
@@ -42,9 +44,8 @@ export type VelocityStemsInput = Readonly<{
   valueArea: Rect;
   timeAxis: TimeAxis;
   eligibleNotes: readonly Note[];
-  midiReference: SceneInput['midiReference'];
+  pitchSystem: PitchSystem;
   defaults: TimelineDefaults;
-  pitchClassesForScale: (scale: ScaleDefinition) => ReadonlySet<number>;
   styles: SceneStyleResolver;
 }>;
 
@@ -61,12 +62,13 @@ export function buildVelocityStems(input: VelocityStemsInput): Readonly<{
     if (track === undefined) return [];
     const x = tickToX(input.timeAxis, note.start);
     if (x < area.x || x > area.x + area.width) return [];
-    const midi = midiForPitch(input.space, note.pitch, input.midiReference);
-    if (midi === null) return [];
+    const resolved = resolvePitch(input.space, note.pitch);
+    const step = resolved.ok ? resolved.value.stepFromOrigin : null;
+    if (step === null) return [];
     const velocity = input.velocityPreview.get(note.id) ?? note.velocity;
-    const midiPitchClass = pitchClass(midi);
     const scale = scaleAtOrDefault(input, note.start, input.defaults);
-    const inScale = input.pitchClassesForScale(scale).has(midiPitchClass);
+    const info = stepInfo(input.pitchSystem, step, scale);
+    if (info === null) return [];
     const y = velocityY(input.valueArea, velocity);
     return [
       Object.freeze({
@@ -74,8 +76,8 @@ export function buildVelocityStems(input: VelocityStemsInput): Readonly<{
         x,
         y,
         style: input.styles.note({
-          pitchClass: midiPitchClass,
-          inScale,
+          colorIndex: info.colorIndex,
+          inScale: info.inScale,
           trackColor: noteColor({ tracks: input.tracks }, note.trackId),
           velocity,
           selected: false,

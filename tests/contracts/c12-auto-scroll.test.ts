@@ -10,6 +10,7 @@ import {
   createDefaultViewConfig,
   DEFAULT_MIDI_REFERENCE,
   DEFAULT_PITCH_SYSTEM_DEFINITION,
+  createDefaultPitchSystem,
 } from '../../src/composition/defaults';
 import { makeAudioSeconds, ok } from '../../src/core/model';
 import { pitchToMidi } from '../../src/core/pitch';
@@ -395,6 +396,9 @@ describe('C12 auto-scroll', () => {
       view: createDefaultViewConfig(),
       noteEditing: DEFAULT_APP_CONFIG.mouse.editing,
       midiReference: DEFAULT_MIDI_REFERENCE,
+      pitchSystem: createDefaultPitchSystem(
+        editor.getSnapshot().editor.project.space,
+      ),
       size: SIZE,
       layoutPreferences: DEFAULT_APP_CONFIG.layout,
     }).find(({ id }) => id === 'auto-note-0');

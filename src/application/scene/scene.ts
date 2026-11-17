@@ -1,4 +1,4 @@
-import type { MidiNote, Note, Project, Tick } from '../../core/model';
+import type { Note, Project, Tick } from '../../core/model';
 import type { TimelineDefaults } from '../../core/timeline';
 import { createActiveNoteIndex, effectiveMeterMap } from '../../core/timeline';
 import { tickToX } from '../../core/geometry';
@@ -25,7 +25,7 @@ import type {
   ViewGeometry,
 } from './types';
 import { createSceneStyleResolver } from './style-resolver';
-import { getEligibleNotes, scaleClassLookup } from './scene-common';
+import { getEligibleNotes } from './scene-common';
 import type { EligibleNotesInput } from './scene-common';
 import { drawingGeometry, intersectRect, makeViewGeometry } from './geometry';
 import {
@@ -77,7 +77,6 @@ export function createSceneBuilder(): (input: SceneInput) => EditorScene {
   const meterMapFor = memoizeInput(({ meterMap, defaults }: MeterMapInput) =>
     effectiveMeterMap({ meterMap }, defaults),
   );
-  const pitchClassesForScale = scaleClassLookup();
   const geometryFor = memoizeInput(makeViewGeometry);
   const contentGeometryFor = memoizeInput(drawingGeometry);
   const eligibleNotesFor = memoizeInput(getEligibleNotes);
@@ -127,8 +126,8 @@ export function createSceneBuilder(): (input: SceneInput) => EditorScene {
     (edge) =>
       `${edge.kind}:${edge.fromCoord.u},${edge.fromCoord.v}:${edge.toCoord.u},${edge.toCoord.v}`,
   );
-  const reuseKeys = createItemReuse<KeyboardKey, MidiNote>((key) => key.midi);
-  const reusePitchRows = createItemReuse<PitchRow, MidiNote>((row) => row.midi);
+  const reuseKeys = createItemReuse<KeyboardKey, number>((key) => key.step);
+  const reusePitchRows = createItemReuse<PitchRow, number>((row) => row.step);
   const reuseBaseNotes = createItemReuse<SceneNoteRect, SceneNoteRect['id']>(
     (note) => note.id,
   );
@@ -168,7 +167,6 @@ export function createSceneBuilder(): (input: SceneInput) => EditorScene {
       input.displayHead,
       input.timelineDefaults,
     );
-    const displayPitchClasses = pitchClassesForScale(displayScale);
     const geometry = geometryFor({
       space: project.space,
       viewport: session.viewport,
@@ -178,6 +176,7 @@ export function createSceneBuilder(): (input: SceneInput) => EditorScene {
       size: input.size,
       layoutPreferences,
       midiReference: input.midiReference,
+      pitchSystem: input.pitchSystem,
       layoutAnchor: input.layoutAnchor,
     });
     const contentGeometryCandidate = contentGeometryFor({
@@ -186,6 +185,7 @@ export function createSceneBuilder(): (input: SceneInput) => EditorScene {
       view: input.view,
       noteEditing: input.noteEditing,
       midiReference: input.midiReference,
+      pitchSystem: input.pitchSystem,
       layout: geometry.contentLayout,
       contentOffsets: geometry.contentOffsets,
       velocityValueArea: geometry.velocityValueArea,
@@ -206,10 +206,10 @@ export function createSceneBuilder(): (input: SceneInput) => EditorScene {
     const active = makeActiveSceneState(
       input,
       activeNotes,
-      displayPitchClasses,
+      displayScale,
       styles,
     );
-    const previewGlow = makePreviewGlow(input, displayPitchClasses, styles);
+    const previewGlow = makePreviewGlow(input, displayScale, styles);
 
     const metrics = metricsFor({
       pitchRowHeight:
@@ -222,6 +222,7 @@ export function createSceneBuilder(): (input: SceneInput) => EditorScene {
     const baseNodes = reuseBaseNodes(
       staticNodesFor({
         space: project.space,
+        pitchSystem: input.pitchSystem,
         area: contentGeometry.layout.tonnetz,
         transform: contentGeometry.tonnetz,
         pitchRowHeight:
@@ -231,7 +232,7 @@ export function createSceneBuilder(): (input: SceneInput) => EditorScene {
         labelMinFontPx: input.view.tonnetzLabelMinFontPx,
         metrics,
         midiReference: input.midiReference,
-        scalePitchClasses: displayPitchClasses,
+        scale: displayScale,
         styles,
       }),
     );
@@ -258,10 +259,17 @@ export function createSceneBuilder(): (input: SceneInput) => EditorScene {
       timeAxis: contentGeometry.timeAxis,
       pitchRowHeight: session.viewport.pitchRowHeight,
       midiReference: input.midiReference,
-      scalePitchClasses: displayPitchClasses,
+      space: project.space,
+      projection:
+        contentGeometry.tonnetz?.projection ??
+        Object.freeze({
+          basisId: project.space.basis.id,
+          horizontalForm: input.view.tonnetzHorizontalForm,
+        }),
+      pitchSystem: input.pitchSystem,
+      scale: displayScale,
       scaleMap: project.scaleMap,
       timelineDefaults: input.timelineDefaults,
-      pitchClassesForScale,
       styles,
     });
     const keys = reuseKeys(pitch.keys);
@@ -269,7 +277,7 @@ export function createSceneBuilder(): (input: SceneInput) => EditorScene {
     const keyboard = keyboardFor({ keys });
     const pitchBandsCandidate = buildPitchBands(
       pitchRows,
-      active.glowByMidi,
+      active.glowByStep,
       previewGlow,
     );
     const pitchBands = samePitchBands(previousPitchBands, pitchBandsCandidate)
@@ -278,15 +286,7 @@ export function createSceneBuilder(): (input: SceneInput) => EditorScene {
     previousPitchBands = pitchBands;
 
     const builtPreviews = input.previews
-      .map((preview) =>
-        buildPreview(
-          input,
-          contentGeometry,
-          preview,
-          pitchClassesForScale,
-          styles,
-        ),
-      )
+      .map((preview) => buildPreview(input, contentGeometry, preview, styles))
       .filter((preview) => preview !== null);
     const previews =
       builtPreviews.length === 0
@@ -311,9 +311,9 @@ export function createSceneBuilder(): (input: SceneInput) => EditorScene {
         pitchRowHeight: session.viewport.pitchRowHeight,
         eligibleNotes,
         midiReference: input.midiReference,
+        pitchSystem: input.pitchSystem,
         defaults: input.timelineDefaults,
         textColor: input.appearance.theme.colors.text,
-        pitchClassesForScale,
         styles,
       }),
     );
@@ -354,9 +354,8 @@ export function createSceneBuilder(): (input: SceneInput) => EditorScene {
         valueArea: contentGeometry.velocityValueArea,
         timeAxis: contentGeometry.timeAxis,
         eligibleNotes,
-        midiReference: input.midiReference,
+        pitchSystem: input.pitchSystem,
         defaults: input.timelineDefaults,
-        pitchClassesForScale,
         styles,
       }),
     });

@@ -6,19 +6,11 @@ import type {
   Project,
   ScaleDefinition,
 } from '../../core/model';
-import { pitchToMidi, scalePitchClasses } from '../../core/pitch';
+import { describeStep, pitchToMidi } from '../../core/pitch';
+import type { PitchSystem, StepInfo } from '../../core/pitch';
 import { isTrackShown } from '../editor';
 import type { EditorSession } from '../editor';
 import type { SceneInput } from './types';
-
-const BLACK_PITCH_CLASSES = new Set([1, 3, 6, 8, 10]);
-export function pitchClass(midi: number): number {
-  return ((midi % 12) + 12) % 12;
-}
-
-export function isBlackKey(midi: number): boolean {
-  return BLACK_PITCH_CLASSES.has(pitchClass(midi));
-}
 
 export function midiForPitch(
   space: Project['space'],
@@ -26,6 +18,15 @@ export function midiForPitch(
   reference: SceneInput['midiReference'],
 ): MidiNote | null {
   const result = pitchToMidi(space, pitch, reference);
+  return result.ok ? result.value : null;
+}
+
+export function stepInfo(
+  system: PitchSystem,
+  step: number,
+  scale: ScaleDefinition | null = null,
+): StepInfo | null {
+  const result = describeStep(system, step, scale);
   return result.ok ? result.value : null;
 }
 
@@ -63,18 +64,4 @@ export function noteColor(
 ) {
   const track = project.tracks.find((candidate) => candidate.id === trackId);
   return track?.color ?? null;
-}
-
-export function scaleClassLookup(): (
-  scale: ScaleDefinition,
-) => ReadonlySet<number> {
-  const byFifths = new Map<number, ReadonlySet<number>>();
-  return (scale) => {
-    const cached = byFifths.get(scale.fifths);
-    if (cached !== undefined) return cached;
-    const result = scalePitchClasses(scale);
-    const pitchClasses = new Set<number>(result.ok ? result.value : []);
-    byFifths.set(scale.fifths, pitchClasses);
-    return pitchClasses;
-  };
 }

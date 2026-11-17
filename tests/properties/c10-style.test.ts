@@ -30,7 +30,7 @@ function appearanceWith(patch: AppearancePatch): ResolvedAppearance {
 
 function surfaceFor(appearance: ResolvedAppearance) {
   const result = resolveSurfaceStyle(
-    deepFreeze({ pitchClass: 0, inScale: true }) satisfies SurfaceStyleInput,
+    deepFreeze({ colorIndex: 0, inScale: true }) satisfies SurfaceStyleInput,
     'keyboard',
     appearance,
   );
@@ -62,10 +62,10 @@ test('enabled base velocity is monotone and disabled velocity leaves note styles
       fc.integer({ min: 1, max: 127 }),
       fc.integer({ min: 1, max: 127 }),
       fc.integer({ min: 0, max: 11 }),
-      (firstVelocity, secondVelocity, pitchClass) => {
+      (firstVelocity, secondVelocity, colorIndex) => {
         const noteFor = (appearance: ResolvedAppearance, velocity: number) => {
           const input: NoteStyleInput = deepFreeze({
-            pitchClass,
+            colorIndex,
             inScale: true,
             trackColor: null,
             velocity,
@@ -102,11 +102,11 @@ test('disabled outside-scale adjustment preserves styles across scale membership
     fc.property(
       fc.integer({ min: 0, max: 11 }),
       fc.integer({ min: 1, max: 127 }),
-      (pitchClass, velocity) => {
+      (colorIndex, velocity) => {
         const noteFor = (inScale: boolean) =>
           resolveNoteStyle(
             deepFreeze({
-              pitchClass,
+              colorIndex,
               inScale,
               trackColor: null,
               velocity,
@@ -122,12 +122,12 @@ test('disabled outside-scale adjustment preserves styles across scale membership
           expect(outsideScale.value.fill).toEqual(inScale.value.fill);
 
         const insideSurface = resolveSurfaceStyle(
-          deepFreeze({ pitchClass, inScale: true }),
+          deepFreeze({ colorIndex, inScale: true }),
           'keyboard',
           appearance,
         );
         const outsideSurface = resolveSurfaceStyle(
-          deepFreeze({ pitchClass, inScale: false }),
+          deepFreeze({ colorIndex, inScale: false }),
           'keyboard',
           appearance,
         );

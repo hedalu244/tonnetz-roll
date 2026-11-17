@@ -201,6 +201,7 @@ export function createSnapshotBuilder(dependencies: SnapshotDependencies) {
       state.size,
       layoutPreferences,
       initial.midiReference,
+      dependencies.settings.pitchSystem,
     );
     const stepPreviews = dependencies.stepInput.previews(
       dependencies.stepInput.stepInputState(),

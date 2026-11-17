@@ -560,9 +560,9 @@ export function createPointerGestureStart(
         coord: hit.coord,
       };
     } else if (hit.kind === 'key') {
-      pitch = pitchForMidi(press.scene, hit.midi);
+      pitch = hit.midi === null ? null : pitchForMidi(press.scene, hit.midi);
     } else {
-      pitch = pitchForMidi(press.scene, hit.midi);
+      pitch = hit.midi === null ? null : pitchForMidi(press.scene, hit.midi);
       anchor = xToTick(press.scene.geometry.timeAxis, hit.x, {
         ...snapPolicy(press.mouse.editing.inputStartSnap),
         enabled: options.snap,
@@ -667,6 +667,7 @@ export function createPointerGestureStart(
           view: context.viewConfig(),
           noteEditing: mousePreferences.editing,
           midiReference: context.initial.midiReference,
+          pitchSystem: context.pitchSystem(),
           size: context.state.size,
           layoutPreferences: context.layoutPreferences(),
         }),

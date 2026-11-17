@@ -24,11 +24,11 @@ import { deepFreeze } from '../fixtures/project';
 
 const themes = createThemePresets();
 const defaults = createDefaultAppConfig();
-const input = deepFreeze({ pitchClass: 4, inScale: true });
+const input = deepFreeze({ colorIndex: 4, inScale: true });
 
 function noteInput(overrides: Partial<NoteStyleInput> = {}): NoteStyleInput {
   return deepFreeze({
-    pitchClass: 4,
+    colorIndex: 4,
     inScale: true,
     trackColor: { l: 0.72, c: 0.17, h: 145, alpha: 1 },
     velocity: 96,
@@ -99,7 +99,7 @@ describe('C10対象別の配色契約', () => {
         themes,
       );
       const tonnetz = resolveSurfaceStyle(
-        deepFreeze({ pitchClass: 0, inScale: true }),
+        deepFreeze({ colorIndex: 0, inScale: true }),
         'tonnetz',
         analysis,
       );
@@ -110,9 +110,9 @@ describe('C10対象別の配色契約', () => {
         expect(tonnetz.value.fill.h).toBeCloseTo(354.7039628374694, 12);
         expect(tonnetz.value.fill.alpha).toBe(1);
       }
-      const note = resolveNoteStyle(noteInput({ pitchClass: 0 }), analysis);
+      const note = resolveNoteStyle(noteInput({ colorIndex: 0 }), analysis);
       const glow = resolveGlowStyle(
-        deepFreeze({ ...noteInput({ pitchClass: 0 }), level: 'active' }),
+        deepFreeze({ ...noteInput({ colorIndex: 0 }), level: 'active' }),
         analysis,
       );
       expect(note.ok && glow.ok).toBe(true);
@@ -131,7 +131,7 @@ describe('C10対象別の配色契約', () => {
     expect(update.ok).toBe(true);
     if (!update.ok) return;
     const changed = resolveAppearance(update.value.appearance, themes);
-    const keyboardInput = deepFreeze({ pitchClass: 0, inScale: true });
+    const keyboardInput = deepFreeze({ colorIndex: 0, inScale: true });
     const before = resolveSurfaceStyle(keyboardInput, 'keyboard', unchanged);
     const after = resolveSurfaceStyle(keyboardInput, 'keyboard', changed);
     expect(before.ok && after.ok).toBe(true);
@@ -235,28 +235,55 @@ describe('C10対象別の配色契約', () => {
     const appearance = resolveAppearance(base, themes);
     for (const target of ['keyboard', 'tonnetz'] as const) {
       const blackInScale = resolveSurfaceStyle(
-        deepFreeze({ pitchClass: 1, inScale: true }),
+        deepFreeze({ colorIndex: 1, inScale: true }),
         target,
         appearance,
       );
       const blackOutOfScale = resolveSurfaceStyle(
-        deepFreeze({ pitchClass: 1, inScale: false }),
+        deepFreeze({ colorIndex: 1, inScale: false }),
         target,
         appearance,
       );
       const white = resolveSurfaceStyle(
-        deepFreeze({ pitchClass: 0, inScale: false }),
+        deepFreeze({ colorIndex: 0, inScale: false }),
         target,
         appearance,
       );
-      expect(blackInScale.ok && blackOutOfScale.ok && white.ok).toBe(true);
-      if (!blackInScale.ok || !blackOutOfScale.ok || !white.ok) continue;
+      const explicitNoKeyShape = resolveSurfaceStyle(
+        deepFreeze({ colorIndex: 1, inScale: true, keyShape: null }),
+        target,
+        appearance,
+      );
+      const whiteInScale = resolveSurfaceStyle(
+        deepFreeze({ colorIndex: 0, inScale: true }),
+        target,
+        appearance,
+      );
+      expect(
+        blackInScale.ok &&
+          blackOutOfScale.ok &&
+          white.ok &&
+          explicitNoKeyShape.ok &&
+          whiteInScale.ok,
+      ).toBe(true);
+      if (
+        !blackInScale.ok ||
+        !blackOutOfScale.ok ||
+        !white.ok ||
+        !explicitNoKeyShape.ok ||
+        !whiteInScale.ok
+      )
+        continue;
       expect(blackInScale.value.fill.l).toBeCloseTo(0.4);
       expect(blackOutOfScale.value.fill.l).toBeCloseTo(0.32);
       expect(white.value.fill.l).toBeCloseTo(0.64);
-      for (const pitchClass of [1, 3, 6, 8, 10]) {
+      expect(explicitNoKeyShape.value.fill).toEqual(whiteInScale.value.fill);
+      expect(explicitNoKeyShape.value.fill).not.toEqual(
+        blackInScale.value.fill,
+      );
+      for (const colorIndex of [1, 3, 6, 8, 10]) {
         const style = resolveSurfaceStyle(
-          deepFreeze({ pitchClass, inScale: true }),
+          deepFreeze({ colorIndex, inScale: true }),
           target,
           appearance,
         );
@@ -273,12 +300,12 @@ describe('C10対象別の配色契約', () => {
         themes,
       );
       const blackIn = resolveSurfaceStyle(
-        deepFreeze({ pitchClass: 1, inScale: true }),
+        deepFreeze({ colorIndex: 1, inScale: true }),
         target,
         withoutScaleAdjustment,
       );
       const blackOut = resolveSurfaceStyle(
-        deepFreeze({ pitchClass: 1, inScale: false }),
+        deepFreeze({ colorIndex: 1, inScale: false }),
         target,
         withoutScaleAdjustment,
       );
@@ -477,7 +504,7 @@ describe('C10対象別の配色契約', () => {
     expect(initial.ok).toBe(true);
     if (!initial.ok) return;
     const base = resolveAppearance(initial.value.appearance, themes);
-    const outside = deepFreeze({ pitchClass: 4, inScale: false });
+    const outside = deepFreeze({ colorIndex: 4, inScale: false });
     const outsideNote = noteInput({ inScale: false });
     const styleFor = (
       target: keyof typeof sourcePrefs,

@@ -499,17 +499,17 @@ describe('C06 scene builder', () => {
     );
 
     expect(
-      changedScale.keyboard.keys.find(({ midi }) => midi === 60)?.inScale,
+      changedScale.keyboard.keys.find(({ step }) => step === 0)?.inScale,
     ).toBe(false);
     expect(
-      changedScale.keyboard.keys.find(({ midi }) => midi === 60)?.style.fill,
+      changedScale.keyboard.keys.find(({ step }) => step === 0)?.style.fill,
     ).not.toEqual(
-      baseline.keyboard.keys.find(({ midi }) => midi === 60)?.style.fill,
+      baseline.keyboard.keys.find(({ step }) => step === 0)?.style.fill,
     );
     expect(
-      changedScale.tonnetz.nodes.find(({ midi }) => midi === 60)?.style.fill,
+      changedScale.tonnetz.nodes.find(({ step }) => step === 0)?.style.fill,
     ).not.toEqual(
-      baseline.tonnetz.nodes.find(({ midi }) => midi === 60)?.style.fill,
+      baseline.tonnetz.nodes.find(({ step }) => step === 0)?.style.fill,
     );
     expect(
       changedScale.roll.notes[0]?.colorSegments[0]?.style.fill,
@@ -518,9 +518,9 @@ describe('C06 scene builder', () => {
       changedScale.roll.previews[0]?.colorSegments[0]?.style.fill,
     ).not.toEqual(baseline.roll.previews[0]?.colorSegments[0]?.style.fill);
     expect(
-      changedScale.pitchBands.find(({ midi }) => midi === 60)?.glow?.style.fill,
+      changedScale.pitchBands.find(({ step }) => step === 0)?.glow?.style.fill,
     ).not.toEqual(
-      baseline.pitchBands.find(({ midi }) => midi === 60)?.glow?.style.fill,
+      baseline.pitchBands.find(({ step }) => step === 0)?.glow?.style.fill,
     );
     expect(changedScale.velocity?.stems[0]?.style.fill).not.toEqual(
       baseline.velocity?.stems[0]?.style.fill,
@@ -559,16 +559,16 @@ describe('C06 scene builder', () => {
       frozenInput({ ...visibleBase, appearance: changedAppearance }),
     );
     expect(
-      appearanceChanged.keyboard.keys.find(({ midi }) => midi === 60)?.style
+      appearanceChanged.keyboard.keys.find(({ step }) => step === 0)?.style
         .fill,
     ).not.toEqual(
-      baseline.keyboard.keys.find(({ midi }) => midi === 60)?.style.fill,
+      baseline.keyboard.keys.find(({ step }) => step === 0)?.style.fill,
     );
     expect(
-      appearanceChanged.tonnetz.nodes.find(({ midi }) => midi === 60)?.style
+      appearanceChanged.tonnetz.nodes.find(({ step }) => step === 0)?.style
         .fill,
     ).not.toEqual(
-      baseline.tonnetz.nodes.find(({ midi }) => midi === 60)?.style.fill,
+      baseline.tonnetz.nodes.find(({ step }) => step === 0)?.style.fill,
     );
     expect(
       appearanceChanged.roll.notes[0]?.colorSegments[0]?.style.fill,
@@ -577,10 +577,10 @@ describe('C06 scene builder', () => {
       appearanceChanged.roll.previews[0]?.colorSegments[0]?.style.fill,
     ).not.toEqual(baseline.roll.previews[0]?.colorSegments[0]?.style.fill);
     expect(
-      appearanceChanged.pitchBands.find(({ midi }) => midi === 60)?.glow?.style
+      appearanceChanged.pitchBands.find(({ step }) => step === 0)?.glow?.style
         .fill,
     ).not.toEqual(
-      baseline.pitchBands.find(({ midi }) => midi === 60)?.glow?.style.fill,
+      baseline.pitchBands.find(({ step }) => step === 0)?.glow?.style.fill,
     );
     expect(appearanceChanged.velocity?.stems[0]?.style.fill).not.toEqual(
       baseline.velocity?.stems[0]?.style.fill,
@@ -812,14 +812,14 @@ describe('C06 scene builder', () => {
       expectTranslation(
         anchored.keyboard.keys,
         display.keyboard.keys,
-        ({ midi }) => midi,
+        ({ step }) => step,
         ({ rect }) => ({ x: rect.x, y: rect.y }),
         scenario.offsets.keyboard,
       );
       expectTranslation(
         anchored.pitchRows,
         display.pitchRows,
-        ({ midi }) => midi,
+        ({ step }) => step,
         ({ rect }) => ({ x: rect.x, y: rect.y }),
         scenario.offsets.roll,
       );
@@ -917,8 +917,8 @@ describe('C06 scene builder', () => {
         },
       }),
     );
-    const oldKey = keyboardFirst.keyboard.keys.find(({ midi }) => midi === 60);
-    const newKey = keyboardResize.keyboard.keys.find(({ midi }) => midi === 60);
+    const oldKey = keyboardFirst.keyboard.keys.find(({ step }) => step === 0);
+    const newKey = keyboardResize.keyboard.keys.find(({ step }) => step === 0);
     expect(oldKey).toBeDefined();
     expect(newKey).toBeDefined();
     expect(newKey).not.toBe(oldKey);
@@ -951,14 +951,14 @@ describe('C06 scene builder', () => {
       ]),
     );
     const rowsAfter = new Map(
-      velocityResize.pitchRows.map((row) => [row.midi, row]),
+      velocityResize.pitchRows.map((row) => [row.step, row]),
     );
     for (const node of velocityFirst.tonnetz.nodes) {
       const matchingNode = nodesAfter.get(`${node.coord.u},${node.coord.v}`);
       if (matchingNode !== undefined) expect(matchingNode).toBe(node);
     }
     for (const row of velocityFirst.pitchRows) {
-      const matchingRow = rowsAfter.get(row.midi);
+      const matchingRow = rowsAfter.get(row.step);
       if (matchingRow !== undefined) expect(matchingRow).toBe(row);
     }
   });

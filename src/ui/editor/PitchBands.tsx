@@ -35,28 +35,28 @@ export const PitchBands = memo(function PitchBands({
   name,
   keyboardKeys,
 }: PitchBandsProps) {
-  const keyboardKeysByMidi = new Map(
-    keyboardKeys?.map((key) => [key.midi, key] as const) ?? [],
+  const keyboardKeysByStep = new Map(
+    keyboardKeys?.map((key) => [key.step, key] as const) ?? [],
   );
   const orderedBands =
     name === 'keyboard' && keyboardKeys !== undefined
       ? [...bands].sort((left, right) => {
-          const leftBlack = keyboardKeysByMidi.get(left.midi)?.black ?? false;
-          const rightBlack = keyboardKeysByMidi.get(right.midi)?.black ?? false;
+          const leftBlack = keyboardKeysByStep.get(left.step)?.black ?? false;
+          const rightBlack = keyboardKeysByStep.get(right.step)?.black ?? false;
           return Number(leftBlack) - Number(rightBlack);
         })
       : bands;
   return orderedBands.map((band) => {
     const keyboardKey =
-      name === 'keyboard' ? keyboardKeysByMidi.get(band.midi) : undefined;
+      name === 'keyboard' ? keyboardKeysByStep.get(band.step) : undefined;
     const bandX = keyboardKey?.black ? keyboardKey.rect.x : area.x;
     const bandWidth = keyboardKey?.black ? keyboardKey.rect.width : area.width;
     return (
-      <g key={`band-${band.midi}`}>
+      <g key={`band-${band.step}`}>
         {band.glow !== null && (
           <rect
             className={`pitch-band pitch-band--${name}${keyboardKey?.black ? ' pitch-band--keyboard-black' : ''}`}
-            data-band-midi={band.midi}
+            data-band-midi={band.midi ?? undefined}
             data-band-area={name}
             data-glow={band.glow.level}
             x={bandX}
@@ -75,7 +75,7 @@ export const PitchBands = memo(function PitchBands({
         {band.previewGlow !== null && (
           <rect
             className={`pitch-band pitch-band--${name}${keyboardKey?.black ? ' pitch-band--keyboard-black' : ''}`}
-            data-band-midi={band.midi}
+            data-band-midi={band.midi ?? undefined}
             data-band-area={name}
             data-glow="preview"
             x={bandX}

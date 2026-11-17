@@ -26,11 +26,11 @@ const TonnetzRows = memo(function TonnetzRows({
 }: TonnetzRowsProps) {
   return rows.flatMap((row) => [
     <rect
-      key={`row-${row.midi}`}
+      key={`row-${row.step}`}
       className={`tonnetz-row ${
         row.inScale ? 'piano-row--light' : 'piano-row--dark'
       }`}
-      data-midi={row.midi}
+      data-midi={row.midi ?? undefined}
       x={area.x}
       y={row.rect.y}
       width={area.width}
@@ -67,9 +67,9 @@ const TonnetzNodeShape = memo(function TonnetzNodeShape({
   return (
     <g
       role="group"
-      aria-label={`MIDI ${node.midi} のノード、座標 ${node.coord.u},${node.coord.v}`}
+      aria-label={`${node.noteName ?? `音高 ${node.step}`} のノード、座標 ${node.coord.u},${node.coord.v}`}
       className="tonnetz-node"
-      data-midi={node.midi}
+      data-midi={node.midi ?? undefined}
       data-in-scale={node.inScale}
       data-coord={`${node.coord.u},${node.coord.v}`}
       data-glow={node.glow?.level}
@@ -79,7 +79,7 @@ const TonnetzNodeShape = memo(function TonnetzNodeShape({
     >
       <circle
         className="tonnetz-node-base"
-        data-midi={node.midi}
+        data-midi={node.midi ?? undefined}
         cx={node.center.x}
         cy={node.center.y}
         r={node.radius}

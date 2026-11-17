@@ -59,7 +59,7 @@ function styleFor(base: boolean, sound: boolean) {
   expect(preferences).toEqual(before);
   const result = resolveNoteStyle(
     deepFreeze({
-      pitchClass: 0,
+      colorIndex: 0,
       inScale: true,
       trackColor: null,
       velocity: 64,
@@ -120,7 +120,7 @@ describe('C10 two-stage color mixing', () => {
     );
     const result = resolveNoteStyle(
       deepFreeze({
-        pitchClass: 0,
+        colorIndex: 0,
         inScale: true,
         trackColor: null,
         velocity: 64,

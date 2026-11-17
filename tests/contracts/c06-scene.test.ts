@@ -101,9 +101,9 @@ function sceneWith(input: SceneInput) {
   return buildScene(deepFreeze(input));
 }
 
-function keyFor(scene: ReturnType<typeof buildScene>, midi: number) {
-  const key = scene.keyboard.keys.find((item) => item.midi === midi);
-  if (key === undefined) throw new Error(`MIDI ${midi} key is not visible`);
+function keyFor(scene: ReturnType<typeof buildScene>, step: number) {
+  const key = scene.keyboard.keys.find((item) => item.step === step);
+  if (key === undefined) throw new Error(`Step ${step} key is not visible`);
   return key;
 }
 
@@ -737,6 +737,7 @@ describe('C06 scene', () => {
       input.size,
       input.layoutPreferences,
       input.midiReference,
+      input.pitchSystem,
     ).layout.roll;
     const marquee = {
       x: roll.x - 10,
@@ -779,58 +780,198 @@ describe('C06 scene', () => {
     );
   });
 
-  test('keeps a MIDI row aligned across Tonnetz, keyboard, roll, and notes', () => {
+  test('keeps a step row aligned across Tonnetz, keyboard, roll, and notes', () => {
     const project = createDefaultProject();
     const note = makeNote(project, 'c4', { u: 0, v: 0 });
-    const input = makeInput({ ...project, notes: [note] });
+    const e4 = makeNote(project, 'e4', { u: 0, v: 1 });
+    const input = makeInput({ ...project, notes: [note, e4] });
     const scene = sceneWith(input);
     const node = scene.tonnetz.nodes.find(
-      ({ midi, coord }) => midi === 60 && coord.u === 0 && coord.v === 0,
+      ({ step, coord }) => step === 0 && coord.u === 0 && coord.v === 0,
     );
-    const row = scene.pitchRows.find(({ midi }) => midi === 60);
-    const rect = scene.roll.notes[0]?.rect;
+    const e4Node = scene.tonnetz.nodes.find(
+      ({ step, coord }) => step === 4 && coord.u === 0 && coord.v === 1,
+    );
+    const row = scene.pitchRows.find(({ step }) => step === 0);
+    const e4Row = scene.pitchRows.find(({ step }) => step === 4);
+    const rect = scene.roll.notes.find(({ id }) => id === note.id)?.rect;
+    const e4Note = scene.roll.notes.find(({ id }) => id === e4.id);
 
     expect(node).toBeDefined();
     expect(row).toBeDefined();
+    expect(e4Row).toBeDefined();
     expect(rect).toBeDefined();
-    expect(node!.center.y).toBeCloseTo(keyFor(scene, 60).centerY, 10);
+    expect(node!.step).toBe(0);
+    expect(row!.step).toBe(0);
+    expect(e4Note?.step).toBe(4);
+    expect(keyFor(scene, 4).noteName).toBe('E4');
+    expect(e4Node?.noteName).toBe('E4');
+    expect(node!.center.y).toBeCloseTo(keyFor(scene, 0).centerY, 10);
     expect(
-      keyFor(scene, 60).centerRect.y + keyFor(scene, 60).centerRect.height / 2,
-    ).toBeCloseTo(keyFor(scene, 60).centerY, 10);
+      keyFor(scene, 0).centerRect.y + keyFor(scene, 0).centerRect.height / 2,
+    ).toBeCloseTo(keyFor(scene, 0).centerY, 10);
     expect(node!.center.y).toBeCloseTo(row!.y, 10);
     expect(row!.rect.y + row!.rect.height / 2).toBeCloseTo(row!.y, 10);
     expect(node!.center.y).toBeCloseTo(rect!.y + rect!.height / 2, 10);
 
-    const c5 = scene.pitchRows.find(({ midi }) => midi === 72);
+    const c5 = scene.pitchRows.find(({ step }) => step === 12);
     expect(c5).toBeDefined();
     expect(row!.y - c5!.y).toBeCloseTo(192, 10);
   });
 
+  test('builds generic step rows without requiring a MIDI alias', () => {
+    const base = createDefaultProject();
+    const space: Project['space'] = {
+      ...base.space,
+      tuning: {
+        kind: 'equal-step',
+        originHz: base.space.tuning.originHz,
+        periodRatio: { numerator: 2, denominator: 1 },
+        stepsPerPeriod: 19,
+        generatorSteps: [7, 12],
+      },
+    };
+    const note = makeNote(base, 'step-zero', { u: 0, v: 0 });
+    const project = { ...base, space, notes: [note] };
+    const step19Pitch = Object.freeze({ u: 1, v: 1 });
+    const preview = {
+      trackId: project.tracks[0]!.id,
+      pitch: {
+        basisId: project.space.basis.id,
+        coord: step19Pitch,
+      },
+      direction: 'forward' as const,
+      start: 0 as Tick,
+      duration: 480 as TickDuration,
+      velocity: 96 as Note['velocity'],
+      sourcePoint: null,
+    };
+    const scene = sceneWith(
+      makeInput(project, {
+        previews: [preview],
+        view: { ...createDefaultViewConfig(), tonnetzHorizontalRatio: 0.1 },
+      }),
+    );
+    const row = scene.pitchRows.find(({ step }) => step === 0);
+    const row19 = scene.pitchRows.find(({ step }) => step === 19);
+    const noteRect = scene.roll.notes.find(({ id }) => id === note.id);
+    const node = scene.tonnetz.nodes.find(
+      ({ step, coord }) => step === 0 && coord.u === 0 && coord.v === 0,
+    );
+    const node19 = scene.tonnetz.nodes.find(
+      ({ step, coord }) => step === 19 && coord.u === 1 && coord.v === 1,
+    );
+
+    expect(row).toMatchObject({
+      step: 0,
+      midi: null,
+      inScale: null,
+    });
+    expect(row19).toMatchObject({ step: 19, midi: null, inScale: null });
+    expect(noteRect).toMatchObject({ step: 0, midi: null });
+    expect(node).toMatchObject({
+      step: 0,
+      midi: null,
+      colorIndex: null,
+      noteName: null,
+      keyShape: null,
+      inScale: null,
+    });
+    expect(node19).toMatchObject({
+      step: 19,
+      midi: null,
+      stepInPeriod: 0,
+      colorIndex: null,
+      noteName: null,
+      keyShape: null,
+      inScale: null,
+    });
+    expect(node19!.center.y - node!.center.y).toBeCloseTo(
+      -19 * createDefaultSession(project).viewport.pitchRowHeight,
+      10,
+    );
+    expect(node!.glow?.level).toBe('active');
+    expect(node19!.subGlow).not.toBeNull();
+    expect(node19!.previewGlow).not.toBeNull();
+    expect(node!.previewSubGlow).not.toBeNull();
+    expect(scene.roll.previews[0]).toMatchObject({ step: 19, midi: null });
+    expect(scene.keyboard.keys).toEqual([]);
+    expect(
+      scene.tonnetz.nodes.some(
+        ({ step, colorIndex, noteName, keyShape, inScale }) =>
+          step === 0 &&
+          colorIndex === null &&
+          noteName === null &&
+          keyShape === null &&
+          inScale === null,
+      ),
+    ).toBe(true);
+    const backgroundHit = hitTest(scene, 'roll', {
+      x: scene.geometry.layout.roll.x + scene.geometry.layout.roll.width - 1,
+      y: row!.y,
+    });
+    expect(backgroundHit).toMatchObject({
+      kind: 'roll-background',
+      step: 0,
+      midi: null,
+    });
+  });
+
+  test('enumerates the primitive unison cycle when generator steps share a gcd', () => {
+    const base = createDefaultProject();
+    const space: Project['space'] = {
+      ...base.space,
+      tuning: {
+        kind: 'equal-step',
+        originHz: base.space.tuning.originHz,
+        periodRatio: { numerator: 2, denominator: 1 },
+        stepsPerPeriod: 24,
+        generatorSteps: [6, 8],
+      },
+    };
+    const project = { ...base, space };
+    const scene = sceneWith(
+      makeInput(project, {
+        view: { ...createDefaultViewConfig(), tonnetzHorizontalRatio: 0.1 },
+      }),
+    );
+    const origin = scene.tonnetz.nodes.find(
+      ({ step, coord }) => step === 0 && coord.u === 0 && coord.v === 0,
+    );
+    const primitiveUnison = scene.tonnetz.nodes.find(
+      ({ step, coord }) => step === 0 && coord.u === 4 && coord.v === -3,
+    );
+
+    expect(origin).toBeDefined();
+    expect(primitiveUnison).toBeDefined();
+    expect(primitiveUnison?.center.y).toBeCloseTo(origin?.center.y ?? 0, 10);
+  });
+
   test('divides white key heights evenly within the CDE and FGAB groups', () => {
     const scene = sceneWith(makeInput());
-    const semitoneHeight = keyFor(scene, 60).centerRect.height;
+    const semitoneHeight = keyFor(scene, 0).centerRect.height;
 
-    for (const midi of [60, 62, 64]) {
-      expect(keyFor(scene, midi).rect.height).toBeCloseTo(
+    for (const step of [0, 2, 4]) {
+      expect(keyFor(scene, step).rect.height).toBeCloseTo(
         (5 / 3) * semitoneHeight,
         10,
       );
     }
-    for (const midi of [65, 67, 69, 71]) {
-      expect(keyFor(scene, midi).rect.height).toBeCloseTo(
+    for (const step of [5, 7, 9, 11]) {
+      expect(keyFor(scene, step).rect.height).toBeCloseTo(
         (7 / 4) * semitoneHeight,
         10,
       );
     }
 
-    const c = keyFor(scene, 60);
-    const d = keyFor(scene, 62);
-    const e = keyFor(scene, 64);
-    const f = keyFor(scene, 65);
-    const g = keyFor(scene, 67);
-    const a = keyFor(scene, 69);
-    const b = keyFor(scene, 71);
-    const nextC = keyFor(scene, 72);
+    const c = keyFor(scene, 0);
+    const d = keyFor(scene, 2);
+    const e = keyFor(scene, 4);
+    const f = keyFor(scene, 5);
+    const g = keyFor(scene, 7);
+    const a = keyFor(scene, 9);
+    const b = keyFor(scene, 11);
+    const nextC = keyFor(scene, 12);
     expect(c.rect.y).toBeCloseTo(d.rect.y + d.rect.height, 10);
     expect(d.rect.y).toBeCloseTo(e.rect.y + e.rect.height, 10);
     expect(e.rect.y).toBeCloseTo(f.rect.y + f.rect.height, 10);
@@ -843,48 +984,52 @@ describe('C06 scene', () => {
       x: c.rect.x + c.rect.width * 0.9,
       y: c.rect.y + c.rect.height / 2,
     };
-    expect(hitTest(scene, 'keyboard', whitePoint)).toEqual({
+    expect(hitTest(scene, 'keyboard', whitePoint)).toMatchObject({
       kind: 'key',
-      midi: 60,
+      step: 0,
     });
     expect(
       hitTest(scene, 'keyboard', {
         x: c.rect.x + c.rect.width * 0.9,
         y: c.centerY - semitoneHeight * 1.1,
       }),
-    ).toEqual({ kind: 'key', midi: 60 });
+    ).toMatchObject({ kind: 'key', step: 0 });
     expect(
       hitTest(scene, 'keyboard', {
         x: c.rect.x + c.rect.width * 0.9,
         y: c.centerY - semitoneHeight * 1.2,
       }),
-    ).toEqual({ kind: 'key', midi: 62 });
+    ).toMatchObject({ kind: 'key', step: 2 });
 
-    const black = keyFor(scene, 61);
+    const black = keyFor(scene, 1);
     expect(black.rect.height).toBe(black.centerRect.height);
     expect(
       hitTest(scene, 'keyboard', {
         x: black.rect.x + black.rect.width * 0.9,
         y: black.centerY,
       }),
-    ).toEqual({ kind: 'key', midi: 61 });
+    ).toMatchObject({ kind: 'key', step: 1 });
   });
 
   test('keeps the endpoint white keys valid when scrolled into view', () => {
     const project = createDefaultProject();
     const session = createDefaultSession(project);
     const referenceScene = sceneWith(makeInput(project));
-    const referenceKey = keyFor(referenceScene, 69);
+    const referenceKey = keyFor(referenceScene, 9);
     const rowHeight = referenceKey.centerRect.height;
     const targetY =
       referenceScene.geometry.layout.keyboard.y +
       referenceScene.geometry.layout.keyboard.height / 2;
 
-    for (const midi of [0, 127]) {
+    const minStep = createDefaultPitchSystem(project.space).editableStepRange!
+      .min;
+    const maxStep = createDefaultPitchSystem(project.space).editableStepRange!
+      .max;
+    for (const step of [minStep, maxStep]) {
       const scrollY =
         session.viewport.scrollY +
         referenceKey.centerY +
-        (69 - midi) * rowHeight -
+        (9 - step) * rowHeight -
         targetY;
       const scene = sceneWith(
         makeInput(project, {
@@ -894,7 +1039,7 @@ describe('C06 scene', () => {
           },
         }),
       );
-      const key = keyFor(scene, midi);
+      const key = keyFor(scene, step);
 
       expect(Number.isFinite(key.rect.y)).toBe(true);
       expect(Number.isFinite(key.rect.height)).toBe(true);
@@ -905,7 +1050,7 @@ describe('C06 scene', () => {
       );
       expect(
         scene.keyboard.keys.every(
-          ({ midi: value }) => value >= 0 && value <= 127,
+          ({ step: value }) => value >= minStep && value <= maxStep,
         ),
       ).toBe(true);
     }
@@ -1119,12 +1264,12 @@ describe('C06 scene', () => {
     ).toBe(false);
   });
 
-  test('uses the supplied MIDI reference for view geometry', () => {
+  test('uses the supplied pitch system for view geometry', () => {
     const project = createDefaultProject();
     const reference = Object.freeze({
-      note: 60,
-      hz: project.space.tuning.originHz,
-      toleranceSemitones: 0,
+      note: 69,
+      hz: 440,
+      toleranceSemitones: 1e-6,
     });
     const input = deepFreeze(makeInput(project, { midiReference: reference }));
     const geometry = buildViewGeometry(
@@ -1135,10 +1280,11 @@ describe('C06 scene', () => {
       input.size,
       input.layoutPreferences,
       input.midiReference,
+      input.pitchSystem,
     );
     const scene = buildScene(input);
 
-    expect(geometry.pitchAxis.referenceHz).toBe(reference.hz);
+    expect(geometry.pitchAxis.referenceHz).toBe(input.pitchSystem.originHz);
     expect(geometry.pitchAxis.referenceY).toBeCloseTo(264, 10);
     expect(scene.geometry.pitchAxis).toEqual(geometry.pitchAxis);
   });
@@ -1154,13 +1300,13 @@ describe('C06 scene', () => {
       },
     );
     const scene = sceneWith(input);
-    const equivalent = scene.tonnetz.nodes.filter(({ midi }) => midi === 60);
+    const equivalent = scene.tonnetz.nodes.filter(({ step }) => step === 0);
 
     expect(equivalent.length).toBeGreaterThan(1);
     expect(equivalent.every(({ glow }) => glow?.level === 'active')).toBe(true);
     expect(
       scene.tonnetz.nodes
-        .filter(({ midi }) => midi === 72)
+        .filter(({ step }) => step === 12)
         .every(({ glow }) => glow === null),
     ).toBe(true);
 
@@ -1199,14 +1345,22 @@ describe('C06 scene', () => {
     const scene = sceneWith(input);
 
     expect(scene.roll.notes).toEqual([]);
-    expect(scene.pitchRows.every(({ midi }) => midi >= 0 && midi <= 127)).toBe(
-      true,
-    );
+    const range = input.pitchSystem.editableStepRange;
+    expect(range).not.toBeNull();
     expect(
-      scene.tonnetz.nodes.every(({ midi }) => midi >= 0 && midi <= 127),
+      scene.pitchRows.every(
+        ({ step }) => range !== null && step >= range.min && step <= range.max,
+      ),
     ).toBe(true);
     expect(
-      scene.keyboard.keys.every(({ midi }) => midi >= 0 && midi <= 127),
+      scene.tonnetz.nodes.every(
+        ({ step }) => range !== null && step >= range.min && step <= range.max,
+      ),
+    ).toBe(true);
+    expect(
+      scene.keyboard.keys.every(
+        ({ step }) => range !== null && step >= range.min && step <= range.max,
+      ),
     ).toBe(true);
 
     const unscrolled = sceneWith(makeInput(project));
@@ -1222,8 +1376,8 @@ describe('C06 scene', () => {
         },
       }),
     );
-    expect(scrolled.pitchRows.map(({ midi }) => midi)).not.toEqual(
-      unscrolled.pitchRows.map(({ midi }) => midi),
+    expect(scrolled.pitchRows.map(({ step }) => step)).not.toEqual(
+      unscrolled.pitchRows.map(({ step }) => step),
     );
     expect(
       scrolled.tonnetz.nodes.map(({ coord }) => `${coord.u},${coord.v}`),
@@ -1238,7 +1392,7 @@ describe('C06 scene', () => {
     const second = makeNote(project, 'second', { u: 0, v: 0 });
     const scene = sceneWith(makeInput({ ...project, notes: [first, second] }));
     const node = scene.tonnetz.nodes.find(
-      ({ midi, coord }) => midi === 60 && coord.u === 0 && coord.v === 0,
+      ({ step, coord }) => step === 0 && coord.u === 0 && coord.v === 0,
     )!;
     const outsideNode = hitTest(scene, 'tonnetz', {
       x: node.center.x + node.radius + 1,
@@ -1246,20 +1400,21 @@ describe('C06 scene', () => {
     });
     expect(outsideNode).toBeNull();
 
-    const blackKey = keyFor(scene, 61);
+    const blackKey = keyFor(scene, 1);
     const rightSide = hitTest(scene, 'keyboard', {
       x: blackKey.rect.x + blackKey.rect.width + 1,
       y: blackKey.centerY,
     });
     expect(rightSide).toMatchObject({ kind: 'key' });
-    if (rightSide?.kind === 'key') expect(rightSide.midi).not.toBe(61);
+    if (rightSide?.kind === 'key') expect(rightSide.step).not.toBe(1);
 
     const noteHit = hitTest(scene, 'roll', {
       x: scene.roll.notes[0]!.rect.x + 1,
       y: scene.roll.notes[0]!.rect.y + 1,
     });
-    expect(noteHit).toEqual({
+    expect(noteHit).toMatchObject({
       kind: 'note',
+      step: 0,
       id: 'second',
       candidates: ['second', 'first'],
       zone: 'start',
@@ -1362,7 +1517,7 @@ describe('C06 scene', () => {
     expect(scene.roll.notes).toHaveLength(0);
     expect(
       scene.tonnetz.nodes
-        .filter(({ midi }) => midi === 60)
+        .filter(({ step }) => step === 0)
         .every(({ glow }) => glow === null),
     ).toBe(true);
   });
@@ -1433,12 +1588,12 @@ describe('C06 scene', () => {
     expect(scene.roll.notes.every(({ id }) => id !== 'drums-note')).toBe(true);
     expect(
       scene.tonnetz.nodes
-        .filter(({ midi }) => midi === 60)
+        .filter(({ step }) => step === 0)
         .every(({ glow }) => glow?.level === 'active'),
     ).toBe(true);
     expect(
       scene.tonnetz.nodes
-        .filter(({ midi }) => midi === 72)
+        .filter(({ step }) => step === 12)
         .every(({ glow }) => glow === null),
     ).toBe(true);
     expect(input.project).toBe(project);
@@ -1622,7 +1777,7 @@ describe('C06 scene', () => {
     expect(scene.roll.previewLabel?.endLabel).toBe('開始 1.1.120');
   });
 
-  test('includes edge kinds with their default semitone intervals', () => {
+  test('includes edge kinds with their default step intervals', () => {
     const scene = sceneWith(makeInput(createDefaultProject()));
     const expected = new Map([
       [0, 3],
@@ -1631,12 +1786,25 @@ describe('C06 scene', () => {
     ]);
 
     for (const edge of scene.tonnetz.edges) {
-      if (edge.fromMidi === null || edge.toMidi === null) continue;
-      expect(edge.toMidi - edge.fromMidi).toBe(expected.get(edge.kind));
+      if (edge.fromStep === null || edge.toStep === null) continue;
+      expect(edge.toStep - edge.fromStep).toBe(expected.get(edge.kind));
     }
     expect(new Set(scene.tonnetz.edges.map(({ kind }) => kind))).toEqual(
       new Set([0, 1, 2]),
     );
+  });
+
+  test('attaches legacy MIDI aliases for the existing 12-tone callers', () => {
+    const scene = sceneWith(makeInput());
+    const row = scene.pitchRows.find(({ step }) => step === 0);
+    const key = scene.keyboard.keys.find(({ step }) => step === 4);
+    const node = scene.tonnetz.nodes.find(
+      ({ step, coord }) => step === 0 && coord.u === 0 && coord.v === 0,
+    );
+
+    expect(row?.midi).toBe(60);
+    expect(key?.midi).toBe(64);
+    expect(node?.midi).toBe(60);
   });
 
   test('keeps frozen inputs unchanged and marks degenerate Tonnetz geometry', () => {
@@ -1654,14 +1822,37 @@ describe('C06 scene', () => {
       input.size,
       input.layoutPreferences,
       input.midiReference,
+      input.pitchSystem,
     );
     const scene = buildScene(input);
 
     expect(geometry.tonnetz).toBeNull();
     expect(scene.tonnetz.nodes).toEqual([]);
+    expect(scene.pitchRows.length).toBeGreaterThan(0);
+    expect(scene.keyboard.keys.length).toBeGreaterThan(0);
     expect(Object.isFrozen(input.project)).toBe(true);
     expect(Object.isFrozen(input.session.viewport)).toBe(true);
     expect(Object.isFrozen(input.view)).toBe(true);
+  });
+
+  test('keeps pitch rows and keys when the representative projection cannot resolve MIDI aliases', () => {
+    const project = createDefaultProject();
+    const input = deepFreeze(
+      makeInput(project, {
+        view: {
+          ...createDefaultViewConfig(),
+          tonnetzHorizontalForm: [3, 4],
+        },
+      }),
+    );
+    const scene = buildScene(input);
+    const row = scene.pitchRows.find(({ step }) => step === 0);
+    const key = scene.keyboard.keys.find(({ step }) => step === 0);
+
+    expect(scene.geometry.tonnetz).toBeNull();
+    expect(scene.tonnetz.nodes).toEqual([]);
+    expect(row).toMatchObject({ step: 0, midi: null });
+    expect(key).toMatchObject({ step: 0, midi: null });
   });
 
   test('builds lane marks, carried values, labels and row-aware ruler hits', () => {

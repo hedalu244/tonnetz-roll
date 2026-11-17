@@ -32,7 +32,7 @@ function resolveDiagramNoteStyle(
 ): NoteStyle {
   const resolved = resolveNoteStyle(
     {
-      pitchClass: 0,
+      colorIndex: 0,
       inScale: true,
       trackColor,
       velocity,

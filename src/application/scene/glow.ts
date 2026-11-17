@@ -1,4 +1,5 @@
-import type { MidiNote, Note } from '../../core/model';
+import type { Note, ScaleDefinition } from '../../core/model';
+import { resolvePitch } from '../../core/pitch';
 import type {
   PitchBand,
   SceneGlow,
@@ -8,7 +9,7 @@ import type {
   TonnetzNode,
 } from './types';
 import type { SceneStyleResolver } from './style-resolver';
-import { pitchClass, midiForPitch, noteColor } from './scene-common';
+import { noteColor, stepInfo } from './scene-common';
 import { reuseItemReferences } from './scene-value';
 
 function sameGlow(left: SceneGlow | null, right: SceneGlow | null): boolean {
@@ -38,7 +39,7 @@ export function samePitchBands(
       const candidate = right[index];
       return (
         candidate !== undefined &&
-        band.midi === candidate.midi &&
+        band.step === candidate.step &&
         band.y === candidate.y &&
         band.height === candidate.height &&
         sameGlow(band.glow, candidate.glow) &&
@@ -62,17 +63,15 @@ export function createNodeDecoration(): (
   return (input) => {
     const candidate = input.baseNodes.map((node) => {
       const previous = decoratedBySource.get(node) ?? node;
-      const glow = input.active.glowByMidi.get(node.midi) ?? null;
-      const previewTint = input.previewGlow.byMidi.get(node.midi) ?? null;
-      const pitchClassGlow = input.active.glowByPitchClass.get(
-        pitchClass(node.midi),
-      );
+      const glow = input.active.glowByStep.get(node.step) ?? null;
+      const previewTint = input.previewGlow.byStep.get(node.step) ?? null;
+      const periodGlow = input.active.glowByStepInPeriod.get(node.stepInPeriod);
       const subGlow =
-        pitchClassGlow === undefined
+        periodGlow === undefined
           ? null
-          : Object.freeze({ style: pitchClassGlow.style });
+          : Object.freeze({ style: periodGlow.style });
       const previewSubGlow =
-        input.previewGlow.byPitchClass.get(pitchClass(node.midi)) ?? null;
+        input.previewGlow.byStepInPeriod.get(node.stepInPeriod) ?? null;
       if (
         sameGlow(previous.glow, glow) &&
         sameTint(previous.previewGlow, previewTint) &&
@@ -137,40 +136,37 @@ export function createNoteDecoration(): (
 export function makeActiveSceneState(
   input: SceneInput,
   activeNotes: readonly Note[],
-  inScale: ReadonlySet<number>,
+  scale: ScaleDefinition,
   styles: SceneStyleResolver,
 ): Readonly<{
-  glowByMidi: Map<MidiNote, SceneGlow>;
-  glowByPitchClass: Map<number, SceneGlow>;
+  glowByStep: Map<number, SceneGlow>;
+  glowByStepInPeriod: Map<number, SceneGlow>;
 }> {
-  const glowByMidi = new Map<MidiNote, SceneGlow>();
-  const glowByPitchClass = new Map<number, SceneGlow>();
+  const glowByStep = new Map<number, SceneGlow>();
+  const glowByStepInPeriod = new Map<number, SceneGlow>();
   const selectedIds = new Set(input.session.selection);
   for (const note of activeNotes) {
-    const value = midiForPitch(
-      input.project.space,
-      note.pitch,
-      input.midiReference,
-    );
-    if (value !== null) {
-      const noteInScale = inScale.has(pitchClass(value));
-      const velocity = input.velocityPreview.get(note.id) ?? note.velocity;
-      const level = selectedIds.has(note.id) ? 'selected' : 'active';
-      const glow = Object.freeze({
+    const resolved = resolvePitch(input.project.space, note.pitch);
+    const step = resolved.ok ? resolved.value.stepFromOrigin : null;
+    if (step === null) continue;
+    const info = stepInfo(input.pitchSystem, step, scale);
+    if (info === null) continue;
+    const velocity = input.velocityPreview.get(note.id) ?? note.velocity;
+    const level = selectedIds.has(note.id) ? 'selected' : 'active';
+    const glow = Object.freeze({
+      level,
+      style: styles.glow({
+        colorIndex: info.colorIndex,
+        inScale: info.inScale,
+        trackColor: noteColor(input.project, note.trackId),
+        velocity,
         level,
-        style: styles.glow({
-          pitchClass: pitchClass(value),
-          inScale: noteInScale,
-          trackColor: noteColor(input.project, note.trackId),
-          velocity,
-          level,
-        }),
-      }) satisfies SceneGlow;
-      keepStrongerGlow(glowByMidi, value, glow);
-      keepStrongerGlow(glowByPitchClass, pitchClass(value), glow);
-    }
+      }),
+    }) satisfies SceneGlow;
+    keepStrongerGlow(glowByStep, step, glow);
+    keepStrongerGlow(glowByStepInPeriod, info.stepInPeriod, glow);
   }
-  return Object.freeze({ glowByMidi, glowByPitchClass });
+  return Object.freeze({ glowByStep, glowByStepInPeriod });
 }
 
 function keepStrongerGlow<Key>(
@@ -198,33 +194,32 @@ function glowPriority(level: SceneGlow['level']): number {
 
 export function makePreviewGlow(
   input: SceneInput,
-  inScale: ReadonlySet<number>,
+  scale: ScaleDefinition,
   styles: SceneStyleResolver,
 ): Readonly<{
-  byMidi: ReadonlyMap<MidiNote, SceneTint>;
-  byPitchClass: ReadonlyMap<number, SceneTint>;
+  byStep: ReadonlyMap<number, SceneTint>;
+  byStepInPeriod: ReadonlyMap<number, SceneTint>;
 }> {
-  const byMidi = new Map<MidiNote, SceneTint>();
-  const byPitchClass = new Map<number, SceneTint>();
+  const byStep = new Map<number, SceneTint>();
+  const byStepInPeriod = new Map<number, SceneTint>();
   for (const preview of input.previews) {
-    const midi = midiForPitch(
-      input.project.space,
-      preview.pitch,
-      input.midiReference,
-    );
-    if (midi === null) continue;
+    const resolved = resolvePitch(input.project.space, preview.pitch);
+    const step = resolved.ok ? resolved.value.stepFromOrigin : null;
+    if (step === null) continue;
+    const info = stepInfo(input.pitchSystem, step, scale);
+    if (info === null) continue;
     const tint = Object.freeze({
       style: styles.glow({
-        pitchClass: pitchClass(midi),
-        inScale: inScale.has(pitchClass(midi)),
+        colorIndex: info.colorIndex,
+        inScale: info.inScale,
         trackColor: noteColor(input.project, preview.trackId),
         velocity: preview.velocity,
         level: 'preview',
       }),
     });
-    if (!byMidi.has(midi)) byMidi.set(midi, tint);
-    const pc = pitchClass(midi);
-    if (!byPitchClass.has(pc)) byPitchClass.set(pc, tint);
+    if (!byStep.has(step)) byStep.set(step, tint);
+    if (!byStepInPeriod.has(info.stepInPeriod))
+      byStepInPeriod.set(info.stepInPeriod, tint);
   }
-  return Object.freeze({ byMidi, byPitchClass });
+  return Object.freeze({ byStep, byStepInPeriod });
 }

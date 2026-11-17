@@ -32,7 +32,7 @@ function configured(patch: AppearancePatch = {}): ResolvedAppearance {
 
 function note(overrides: Partial<NoteStyleInput> = {}): NoteStyleInput {
   return deepFreeze({
-    pitchClass: 0,
+    colorIndex: 0,
     inScale: true,
     trackColor: null,
     velocity: 96,
@@ -44,7 +44,7 @@ function note(overrides: Partial<NoteStyleInput> = {}): NoteStyleInput {
 
 function glow(overrides: Partial<GlowStyleInput> = {}): GlowStyleInput {
   return deepFreeze({
-    pitchClass: 0,
+    colorIndex: 0,
     inScale: true,
     trackColor: null,
     velocity: 96,
@@ -63,7 +63,7 @@ describe('C10 target-specific pure style resolution', () => {
       },
     });
     const input = note({
-      pitchClass: 4,
+      colorIndex: 4,
       trackColor: deepFreeze({ l: 0.2, c: 0.1, h: 20, alpha: 1 }),
     });
     const before = structuredClone(input);
@@ -116,7 +116,7 @@ describe('C10 target-specific pure style resolution', () => {
       },
     });
     const result = resolveSurfaceStyle(
-      deepFreeze({ pitchClass: 0, inScale: true }),
+      deepFreeze({ colorIndex: 0, inScale: true }),
       'keyboard',
       appearance,
     );
@@ -157,7 +157,7 @@ describe('C10 target-specific pure style resolution', () => {
         },
       });
       const result = resolveSurfaceStyle(
-        deepFreeze({ pitchClass: 0, inScale: true }),
+        deepFreeze({ colorIndex: 0, inScale: true }),
         'keyboard',
         appearance,
       );
@@ -183,11 +183,11 @@ describe('C10 target-specific pure style resolution', () => {
       },
     });
     const outside = resolveRowStyle(
-      deepFreeze({ pitchClass: 3, inScale: false }),
+      deepFreeze({ colorIndex: 3, inScale: false }),
       appearance,
     );
     const inside = resolveRowStyle(
-      deepFreeze({ pitchClass: 3, inScale: true }),
+      deepFreeze({ colorIndex: 3, inScale: true }),
       appearance,
     );
     expect(outside.ok && inside.ok).toBe(true);
@@ -229,17 +229,17 @@ describe('C10 target-specific pure style resolution', () => {
       },
     });
     const keyboard = resolveSurfaceStyle(
-      deepFreeze({ pitchClass: 0, inScale: true }),
+      deepFreeze({ colorIndex: 0, inScale: true }),
       'keyboard',
       appearance,
     );
     const tonnetz = resolveSurfaceStyle(
-      deepFreeze({ pitchClass: 0, inScale: true }),
+      deepFreeze({ colorIndex: 0, inScale: true }),
       'tonnetz',
       appearance,
     );
     const background = resolveRowStyle(
-      deepFreeze({ pitchClass: 0, inScale: true }),
+      deepFreeze({ colorIndex: 0, inScale: true }),
       appearance,
     );
     const noteStyle = resolveNoteStyle(note(), appearance);
@@ -283,14 +283,14 @@ describe('C10 target-specific pure style resolution', () => {
       },
     });
     const result = resolveSurfaceStyle(
-      deepFreeze({ pitchClass: 0, inScale: false }),
+      deepFreeze({ colorIndex: 0, inScale: false }),
       'keyboard',
       appearance,
     );
     expect(result.ok).toBe(true);
     if (result.ok) {
       const inside = resolveSurfaceStyle(
-        deepFreeze({ pitchClass: 0, inScale: true }),
+        deepFreeze({ colorIndex: 0, inScale: true }),
         'keyboard',
         appearance,
       );
@@ -343,22 +343,22 @@ describe('C10 target-specific pure style resolution', () => {
     });
 
     const keyboard = resolveSurfaceStyle(
-      deepFreeze({ pitchClass: 0, inScale: true }),
+      deepFreeze({ colorIndex: 0, inScale: true }),
       'keyboard',
       appearance,
     );
     const outsideKeyboard = resolveSurfaceStyle(
-      deepFreeze({ pitchClass: 0, inScale: false }),
+      deepFreeze({ colorIndex: 0, inScale: false }),
       'keyboard',
       appearance,
     );
     const tonnetz = resolveSurfaceStyle(
-      deepFreeze({ pitchClass: 0, inScale: true }),
+      deepFreeze({ colorIndex: 0, inScale: true }),
       'tonnetz',
       appearance,
     );
     const background = resolveRowStyle(
-      deepFreeze({ pitchClass: 0, inScale: true }),
+      deepFreeze({ colorIndex: 0, inScale: true }),
       appearance,
     );
     const noteStyle = resolveNoteStyle(
@@ -371,7 +371,7 @@ describe('C10 target-specific pure style resolution', () => {
     );
     const glowStyle = resolveGlowStyle(
       deepFreeze({
-        pitchClass: 0,
+        colorIndex: 0,
         inScale: true,
         velocity: 90,
         level: 'active',
@@ -404,7 +404,7 @@ describe('C10 target-specific pure style resolution', () => {
       },
     });
     const result = resolveSurfaceStyle(
-      deepFreeze({ pitchClass: 0, inScale: true }),
+      deepFreeze({ colorIndex: 0, inScale: true }),
       'keyboard',
       appearance,
     );
@@ -676,27 +676,27 @@ describe('C10 target-specific pure style resolution', () => {
       for (const inScale of [true, false]) {
         for (const velocity of [1, 127]) {
           const keyboard = resolveSurfaceStyle(
-            deepFreeze({ pitchClass: 0, inScale }),
+            deepFreeze({ colorIndex: 0, inScale }),
             'keyboard',
             appearance,
           );
           const standardKeyboard = resolveSurfaceStyle(
-            deepFreeze({ pitchClass: 0, inScale }),
+            deepFreeze({ colorIndex: 0, inScale }),
             'keyboard',
             standardAppearance,
           );
           const tonnetz = resolveSurfaceStyle(
-            deepFreeze({ pitchClass: 0, inScale }),
+            deepFreeze({ colorIndex: 0, inScale }),
             'tonnetz',
             appearance,
           );
           const glowing = resolveGlowStyle(
-            glow({ pitchClass: 0, inScale, velocity, level: 'active' }),
+            glow({ colorIndex: 0, inScale, velocity, level: 'active' }),
             appearance,
           );
           const noteStyle = resolveNoteStyle(
             note({
-              pitchClass: 0,
+              colorIndex: 0,
               inScale,
               velocity,
               trackColor: appearance.theme.trackPalette[0],
@@ -751,7 +751,7 @@ describe('C10 target-specific pure style resolution', () => {
       const appearance = resolveAppearance(applied.value.appearance, themes);
       for (const inScale of [true, false]) {
         const surface = resolveSurfaceStyle(
-          deepFreeze({ pitchClass: 0, inScale }),
+          deepFreeze({ colorIndex: 0, inScale }),
           'keyboard',
           appearance,
         );
@@ -831,19 +831,119 @@ describe('C10 target-specific pure style resolution', () => {
     });
   });
 
-  test('rejects invalid pitch classes, velocities, flags, and glow levels', () => {
+  test('uses ordinary colors for unknown color classes and skips unknown adjustments', () => {
+    const appearance = configured({
+      keyboard: {
+        baseIntensity: 0,
+        soundSource: 'pitch-class',
+        soundIntensity: 1,
+        outsideScale: {
+          enabled: true,
+          modulation: { lightnessScale: 0, chromaScale: 0 },
+        },
+        blackKey: {
+          enabled: true,
+          modulation: { lightnessScale: 0, chromaScale: 0 },
+        },
+      },
+      notes: {
+        baseIntensity: 0,
+        soundSource: 'pitch-class',
+        soundIntensity: 1,
+        outsideScale: {
+          enabled: true,
+          modulation: { lightnessScale: 0, chromaScale: 0 },
+        },
+      },
+      glow: {
+        baseIntensity: 0,
+        soundSource: 'pitch-class',
+        soundIntensity: 1,
+        outsideScale: {
+          enabled: true,
+          modulation: { lightnessScale: 0, chromaScale: 0 },
+        },
+      },
+    });
+    const normalAppearance = deepFreeze({
+      ...appearance,
+      keyboard: { ...appearance.keyboard, soundSource: 'none' },
+      notes: { ...appearance.notes, soundSource: 'none' },
+      glow: { ...appearance.glow, soundSource: 'none' },
+    }) as ResolvedAppearance;
+    const unknownSurface = resolveSurfaceStyle(
+      deepFreeze({ colorIndex: null, inScale: null, keyShape: null }),
+      'keyboard',
+      appearance,
+    );
+    const normalSurface = resolveSurfaceStyle(
+      deepFreeze({ colorIndex: null, inScale: true, keyShape: 'white' }),
+      'keyboard',
+      normalAppearance,
+    );
+    const insideSurface = resolveSurfaceStyle(
+      deepFreeze({ colorIndex: null, inScale: true, keyShape: 'white' }),
+      'keyboard',
+      appearance,
+    );
+    expect(unknownSurface.ok && insideSurface.ok && normalSurface.ok).toBe(
+      true,
+    );
+    if (unknownSurface.ok && insideSurface.ok && normalSurface.ok) {
+      expect(unknownSurface.value.fill).toEqual(insideSurface.value.fill);
+      expect(unknownSurface.value.fill).toEqual(normalSurface.value.fill);
+    }
+
+    const unknownNote = resolveNoteStyle(
+      note({ colorIndex: null, inScale: null }),
+      appearance,
+    );
+    const insideNote = resolveNoteStyle(
+      note({ colorIndex: null, inScale: true }),
+      appearance,
+    );
+    const normalNote = resolveNoteStyle(
+      note({ colorIndex: null, inScale: true }),
+      normalAppearance,
+    );
+    expect(unknownNote.ok && insideNote.ok && normalNote.ok).toBe(true);
+    if (unknownNote.ok && insideNote.ok && normalNote.ok) {
+      expect(unknownNote.value.fill).toEqual(insideNote.value.fill);
+      expect(unknownNote.value.fill).toEqual(normalNote.value.fill);
+    }
+
+    const unknownGlow = resolveGlowStyle(
+      glow({ colorIndex: null, inScale: null }),
+      appearance,
+    );
+    const insideGlow = resolveGlowStyle(
+      glow({ colorIndex: null, inScale: true }),
+      appearance,
+    );
+    const normalGlow = resolveGlowStyle(
+      glow({ colorIndex: null, inScale: true }),
+      normalAppearance,
+    );
+    expect(unknownGlow.ok && insideGlow.ok && normalGlow.ok).toBe(true);
+    if (unknownGlow.ok && insideGlow.ok && normalGlow.ok) {
+      expect(unknownGlow.value.fill).toEqual(insideGlow.value.fill);
+      expect(unknownGlow.value.fill).toEqual(normalGlow.value.fill);
+    }
+  });
+
+  test('rejects invalid color indexes, velocities, flags, and glow levels', () => {
     const appearance = configured();
-    for (const pitchClass of [-1, 12, 0.5]) {
+    for (const colorIndex of [-1, 12, 0.5]) {
       expect(
         resolveSurfaceStyle(
-          deepFreeze({ pitchClass, inScale: true }),
+          deepFreeze({ colorIndex, inScale: true }),
           'keyboard',
           appearance,
         ),
-      ).toMatchObject({ ok: false, error: { code: 'InvalidPitchClass' } });
+      ).toMatchObject({ ok: false, error: { code: 'InvalidColorIndex' } });
       expect(
-        resolveNoteStyle(deepFreeze({ ...note(), pitchClass }), appearance),
-      ).toMatchObject({ ok: false, error: { code: 'InvalidPitchClass' } });
+        resolveNoteStyle(deepFreeze({ ...note(), colorIndex }), appearance),
+      ).toMatchObject({ ok: false, error: { code: 'InvalidColorIndex' } });
     }
     for (const velocity of [0, 128, 1.5])
       expect(resolveNoteStyle(note({ velocity }), appearance)).toMatchObject({
@@ -869,7 +969,7 @@ describe('C10 target-specific pure style resolution', () => {
       ),
     ).toMatchObject({ ok: false, error: { code: 'InvalidStyleInput' } });
     const missingNoteFlags = deepFreeze({
-      pitchClass: 0,
+      colorIndex: 0,
       inScale: true,
       trackColor: { l: 0.72, c: 0.17, h: 145, alpha: 1 },
       velocity: 96,
@@ -881,7 +981,7 @@ describe('C10 target-specific pure style resolution', () => {
       ),
     ).toMatchObject({ ok: false, error: { code: 'InvalidStyleInput' } });
     const missingGlowLevel = deepFreeze({
-      pitchClass: 0,
+      colorIndex: 0,
       inScale: true,
       trackColor: { l: 0.72, c: 0.17, h: 145, alpha: 1 },
       velocity: 96,
@@ -1029,7 +1129,7 @@ describe('C10 target-specific pure style resolution', () => {
 
   test('returns frozen DTOs and keeps caller-owned input unchanged', () => {
     const input = deepFreeze({
-      pitchClass: 0,
+      colorIndex: 0,
       inScale: true,
       trackColor: { l: 0.72, c: 0.17, h: 145, alpha: 1 },
       velocity: 80,
@@ -1062,7 +1162,7 @@ describe('C10 target-specific pure style resolution', () => {
     }) as unknown as ResolvedAppearance;
     expect(
       resolveSurfaceStyle(
-        deepFreeze({ pitchClass: 0, inScale: true }),
+        deepFreeze({ colorIndex: 0, inScale: true }),
         'keyboard',
         invalid,
       ),
