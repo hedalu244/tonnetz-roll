@@ -33,6 +33,8 @@ import {
   createDefaultSession,
   createDefaultViewConfig,
   DEFAULT_MIDI_REFERENCE,
+  DEFAULT_PITCH_SYSTEM_DEFINITION,
+  createDefaultPitchSystem,
 } from '../../src/composition/defaults';
 import { makeAudioSeconds, ok } from '../../src/core/model';
 import {
@@ -50,8 +52,10 @@ import type {
 } from '../../src/core/model';
 import { tickToX } from '../../src/core/geometry';
 import type { Point } from '../../src/core/geometry';
+import { buildPitchSystem } from '../../src/core/pitch';
 import type { AudioError, VoicePlan } from '../../src/ports';
 import { deepFreeze } from '../fixtures/project';
+import { createPitchSystemFixture } from '../fixtures/pitch';
 import { mapPointerContext } from '../fixtures/mouse-bindings';
 import {
   DEFAULT_APP_CONFIG,
@@ -183,6 +187,7 @@ function context(project = createDefaultProject()) {
     layoutPreferences: DEFAULT_APP_CONFIG.layout,
     size: SIZE,
     velocityLane: 'hidden' as const,
+    pitchSystem: createDefaultPitchSystem(project.space),
   });
 }
 
@@ -263,6 +268,8 @@ function createRuntime(
     interaction: overrides.interaction ?? createDefaultInteractionConfig(),
     audio: overrides.audio ?? createDefaultAudioConfig(),
     midiReference: overrides.midiReference ?? DEFAULT_MIDI_REFERENCE,
+    pitchSystemDefinition:
+      overrides.pitchSystemDefinition ?? DEFAULT_PITCH_SYSTEM_DEFINITION,
     size: overrides.size ?? SIZE,
     config: overrides.config ?? DEFAULT_APP_CONFIG,
     initialNotices: overrides.initialNotices ?? [],
@@ -755,7 +762,7 @@ describe('C12 viewport', () => {
     });
     const input = context(song);
     const viewport = createDefaultSession(song).viewport;
-    const result = fitViewportToSong(viewport, input, { min: 60, max: 72 });
+    const result = fitViewportToSong(viewport, input, { min: 0, max: 12 });
     const roll = editorAreaLayout(
       input.view,
       input.layoutPreferences,
@@ -769,7 +776,7 @@ describe('C12 viewport', () => {
     expect(result.value.pixelsPerTick).toBeCloseTo(roll.width / 1920, 12);
     expect(result.value.pitchRowHeight).toBeCloseTo(roll.height / 37, 12);
     expect(
-      (127 - 66) * result.value.pitchRowHeight - roll.height / 2,
+      (67 - 6) * result.value.pitchRowHeight - roll.height / 2,
     ).toBeCloseTo(result.value.scrollY, 10);
   });
 
@@ -783,18 +790,29 @@ describe('C12 viewport', () => {
       input.size,
       'hidden',
     ).roll;
-    const lowerBound = fitViewportToSong(viewport, input, { min: 0, max: 127 });
+    const lowerBound = fitViewportToSong(viewport, input, {
+      min: -60,
+      max: 67,
+    });
     const upperBound = fitViewportToSong(
       viewport,
       {
         ...input,
         size: { width: 1100, height: 5000 },
       },
-      { min: 60, max: 60 },
+      { min: 0, max: 0 },
     );
     const empty = fitViewportToSong(viewport, input, null);
     expect(lowerBound.ok && lowerBound.value.pitchRowHeight).toBe(
       input.view.minPitchRowHeightPx,
+    );
+    expect(input.pitchSystem.editableStepRange).toEqual({ min: -60, max: 67 });
+    if (!lowerBound.ok) throw new Error('default pitch range fit failed');
+    const lowerExtent = scrollExtents(lowerBound.value, input);
+    expect(lowerExtent.ok).toBe(true);
+    if (!lowerExtent.ok) throw new Error('default pitch extent failed');
+    expect(lowerExtent.value.pitch.total).toBe(
+      128 * input.view.minPitchRowHeightPx,
     );
     expect(upperBound.ok && upperBound.value.pitchRowHeight).toBe(
       input.view.maxPitchRowHeightPx,
@@ -807,6 +825,87 @@ describe('C12 viewport', () => {
         12,
       );
     }
+  });
+
+  test('fits a nineteen-step period with one full-period margin', () => {
+    const { space, system } = createPitchSystemFixture({ stepsPerPeriod: 19 });
+    const project = deepFreeze({ ...createDefaultProject(), space });
+    const input = deepFreeze({ ...context(project), pitchSystem: system });
+    const viewport = createDefaultSession(createDefaultProject()).viewport;
+    const roll = editorAreaLayout(
+      input.view,
+      input.layoutPreferences,
+      input.size,
+      'hidden',
+    ).roll;
+    const result = fitViewportToSong(viewport, input, { min: 0, max: 19 });
+
+    expect(system.editableStepRange).toEqual({ min: -95, max: 106 });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.pitchRowHeight).toBeCloseTo(roll.height / 58, 12);
+    expect(result.value.scrollY).toBeCloseTo(
+      (106 - 9.5) * result.value.pitchRowHeight - roll.height / 2,
+      10,
+    );
+  });
+
+  test('validates fit ranges against the injected editable step range', () => {
+    const project = createDefaultProject();
+    const input = context(project);
+    const viewport = deepFreeze(createDefaultSession(project).viewport);
+    const belowRange = fitViewportToSong(viewport, input, { min: -61, max: 0 });
+    const aboveRange = fitViewportToSong(viewport, input, { min: 0, max: 68 });
+    const negativeStep = fitViewportToSong(viewport, input, {
+      min: -1,
+      max: 0,
+    });
+
+    expect(belowRange).toMatchObject({
+      ok: false,
+      error: { code: 'InvalidViewportInput' },
+    });
+    expect(aboveRange).toMatchObject({
+      ok: false,
+      error: { code: 'InvalidViewportInput' },
+    });
+    expect(negativeStep.ok).toBe(true);
+    expect(viewport).toEqual(createDefaultSession(project).viewport);
+  });
+
+  test('returns a viewport error for a non-discrete pitch system', () => {
+    const baseProject = createDefaultProject();
+    const project = deepFreeze({
+      ...baseProject,
+      space: {
+        ...baseProject.space,
+        tuning: {
+          kind: 'generator-ratios' as const,
+          originHz: baseProject.space.tuning.originHz,
+          generators: [
+            { numerator: 3, denominator: 2 },
+            { numerator: 5, denominator: 4 },
+          ] as const,
+        },
+      },
+    });
+    const built = buildPitchSystem(
+      project.space,
+      DEFAULT_PITCH_SYSTEM_DEFINITION,
+    );
+    expect(built.ok).toBe(true);
+    if (!built.ok) return;
+    const input = deepFreeze({ ...context(project), pitchSystem: built.value });
+    const viewport = createDefaultSession(baseProject).viewport;
+
+    expect(clampViewport(viewport, input)).toMatchObject({
+      ok: false,
+      error: { code: 'InvalidViewportInput' },
+    });
+    expect(fitViewportToSong(viewport, input, null)).toMatchObject({
+      ok: false,
+      error: { code: 'InvalidViewportInput' },
+    });
   });
 
   test('pages the head from either side and keeps Tonnetz pan pure', () => {

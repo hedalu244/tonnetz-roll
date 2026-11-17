@@ -9,6 +9,7 @@ import {
   createDefaultInteractionConfig,
   createDefaultViewConfig,
   DEFAULT_MIDI_REFERENCE,
+  DEFAULT_PITCH_SYSTEM_DEFINITION,
 } from '../../src/composition/defaults';
 import { decodeProject, encodeProject } from '../../src/adapters/project-json';
 import { err, makeAudioSeconds, ok } from '../../src/core/model';
@@ -138,6 +139,7 @@ function runtime(options: RuntimeOptions = {}): {
     interaction: createDefaultInteractionConfig(),
     audio: createDefaultAudioConfig(),
     midiReference: DEFAULT_MIDI_REFERENCE,
+    pitchSystemDefinition: DEFAULT_PITCH_SYSTEM_DEFINITION,
     size: SIZE,
     config: DEFAULT_APP_CONFIG,
     initialNotices: [],

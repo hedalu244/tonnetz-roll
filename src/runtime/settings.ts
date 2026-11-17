@@ -16,6 +16,8 @@ import type {
 } from '../application/config';
 import { isValidGridSpec } from '../core/timeline';
 import { buildTonnetzShape } from '../core/geometry';
+import { buildPitchSystem } from '../core/pitch';
+import type { PitchSystem, PitchSystemDefinition } from '../core/pitch';
 import { sameKeyChord } from '../application/config';
 import type { LayoutAnchor } from '../application/scene';
 import type { EditorRuntimeContext } from './context';
@@ -25,6 +27,28 @@ export function createSettings(context: EditorRuntimeContext) {
   let viewSpace = context.state.editor.project.space;
   let viewShape = config.tonnetzShape;
   let view = shapeView();
+  let pitchSpace: typeof context.state.editor.project.space | null = null;
+  let pitchDefinition: PitchSystemDefinition | null = null;
+  let pitchSystem: PitchSystem | undefined;
+
+  function currentPitchSystem(): PitchSystem {
+    const space = context.state.editor.project.space;
+    const definition = context.initial.pitchSystemDefinition;
+    if (pitchSpace !== space || pitchDefinition !== definition) {
+      const resolved = buildPitchSystem(space, definition);
+      if (!resolved.ok) {
+        throw new Error(
+          `音高の体系を構築できません (${resolved.error.code}): ${resolved.error.message}`,
+        );
+      }
+      pitchSpace = space;
+      pitchDefinition = definition;
+      pitchSystem = resolved.value;
+    }
+    if (pitchSystem === undefined)
+      throw new Error('音高の体系が初期化されていません。');
+    return pitchSystem;
+  }
 
   function shapeView() {
     const resolved = buildTonnetzShape(
@@ -324,6 +348,9 @@ export function createSettings(context: EditorRuntimeContext) {
     },
     get viewConfig() {
       return currentView();
+    },
+    get pitchSystem() {
+      return currentPitchSystem();
     },
     get keymap() {
       return config.keymap;

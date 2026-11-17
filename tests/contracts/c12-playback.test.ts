@@ -9,6 +9,7 @@ import {
   createThemePresets,
   createDefaultViewConfig,
   DEFAULT_MIDI_REFERENCE,
+  DEFAULT_PITCH_SYSTEM_DEFINITION,
 } from '../../src/composition/defaults';
 import {
   err,
@@ -188,6 +189,7 @@ function createRuntime(
     interaction: createDefaultInteractionConfig(),
     audio: options.audioConfig ?? createDefaultAudioConfig(),
     midiReference: DEFAULT_MIDI_REFERENCE,
+    pitchSystemDefinition: DEFAULT_PITCH_SYSTEM_DEFINITION,
     size: SIZE,
     config: options.config ?? DEFAULT_APP_CONFIG,
     initialNotices: [],

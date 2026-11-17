@@ -118,6 +118,7 @@ export function createEditorRuntimeModules(
     state,
     layoutPreferences: () => settings.layoutPreferences,
     viewConfig: () => settings.viewConfig,
+    pitchSystem: () => settings.pitchSystem,
     addNotice: notices.addNotice,
     publishSnapshot,
     updateSession,
@@ -165,6 +166,7 @@ export function createEditorRuntimeModules(
     cancelHeadScrub: headActions.cancelHeadScrub,
     stopForReplacement,
     centeredScrollY: viewport.centeredScrollY,
+    viewportContext: viewport.viewportContext,
     autosave,
     trackPalette: () => settings.appearance.theme.trackPalette,
   });

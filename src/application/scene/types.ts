@@ -25,7 +25,7 @@ import type {
   TimelineLane,
   TimelineMaps,
 } from '../editor';
-import type { MidiPitchReference } from '../../core/pitch';
+import type { MidiPitchReference, PitchSystem } from '../../core/pitch';
 import type {
   NoteStyle,
   GlowStyle,
@@ -85,6 +85,7 @@ export type SceneInput = Readonly<{
   view: ViewConfig;
   noteEditing: SceneNoteEditing;
   midiReference: MidiPitchReference;
+  pitchSystem: PitchSystem;
   size: SceneSize;
   layoutPreferences: LayoutPreferences;
   layoutAnchor: LayoutAnchor | null;

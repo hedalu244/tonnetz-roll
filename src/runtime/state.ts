@@ -7,6 +7,7 @@ import type { SceneSize } from '../application/scene';
 import type { TimelineDefaults } from '../core/timeline';
 import type { TimelineLane } from '../application/editor';
 import type { MidiPitchReference } from '../core/pitch';
+import type { PitchSystemDefinition } from '../core/pitch';
 import type {
   AppConfig,
   AudioConfig,
@@ -57,6 +58,7 @@ export type EditorInitialState = Readonly<{
   interaction: InteractionConfig;
   audio: AudioConfig;
   midiReference: MidiPitchReference;
+  pitchSystemDefinition: PitchSystemDefinition;
   size: SceneSize;
   config: AppConfig;
   initialNotices: readonly string[];

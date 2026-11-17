@@ -25,6 +25,7 @@ import {
   createDefaultSession,
   createDefaultViewConfig,
   DEFAULT_MIDI_REFERENCE,
+  DEFAULT_PITCH_SYSTEM_DEFINITION,
 } from '../../src/composition/defaults';
 import { deepFreeze } from '../fixtures/project';
 import {
@@ -113,6 +114,7 @@ function createRuntime(
     interaction: createDefaultInteractionConfig(),
     audio: createDefaultAudioConfig(),
     midiReference: DEFAULT_MIDI_REFERENCE,
+    pitchSystemDefinition: DEFAULT_PITCH_SYSTEM_DEFINITION,
     size: Object.freeze({ width: 1100, height: 640 }),
     config,
     initialNotices: [],

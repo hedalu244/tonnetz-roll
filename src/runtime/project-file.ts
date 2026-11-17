@@ -1,9 +1,9 @@
-import {
-  createEditorState,
-  clampViewport,
-  velocityLaneDisplay,
+import { createEditorState, clampViewport } from '../application/editor';
+import type {
+  EditorSession,
+  TrackView,
+  ViewportContext,
 } from '../application/editor';
-import type { TrackView } from '../application/editor';
 import type { AppSnapshot } from '../application/interaction';
 import { err, isPercussionTrack, ok } from '../core/model';
 import type {
@@ -80,6 +80,7 @@ type ProjectFileDependencies = Readonly<{
     project: Project,
     trackViews: Readonly<Record<TrackId, TrackView>>,
   ): number;
+  viewportContext(project: Project, session: EditorSession): ViewportContext;
   trackPalette(): TrackPalette;
   autosave: Readonly<{
     stopTimer(): void;
@@ -114,7 +115,7 @@ export function createProjectFile(
     }
 
     const editHead = 0 as Tick;
-    const session = {
+    const session: EditorSession = {
       ...context.state.editor.session,
       editHead,
       loop: null,
@@ -133,15 +134,10 @@ export function createProjectFile(
         scrollY: deps.centeredScrollY(project, trackViews),
       },
     };
-    const viewport = clampViewport(session.viewport, {
-      project,
-      timelineDefaults: context.initial.timelineDefaults,
-      editHead,
-      view: context.initial.view,
-      layoutPreferences: context.layoutPreferences(),
-      size: context.state.size,
-      velocityLane: velocityLaneDisplay(session),
-    });
+    const viewport = clampViewport(
+      session.viewport,
+      deps.viewportContext(project, session),
+    );
     deps.autosave.clearForReplacement();
     context.state.recoveredRecord = null;
     context.state.editor = createEditorState(

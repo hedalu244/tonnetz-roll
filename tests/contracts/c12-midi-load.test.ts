@@ -16,6 +16,7 @@ import {
   createDefaultSession,
   createDefaultViewConfig,
   DEFAULT_MIDI_REFERENCE,
+  DEFAULT_PITCH_SYSTEM_DEFINITION,
 } from '../../src/composition/defaults';
 import type { AudioSeconds, Result, Tick } from '../../src/core/model';
 import { makeAudioSeconds, ok } from '../../src/core/model';
@@ -186,6 +187,8 @@ function createRuntime(
       options.initial?.interaction ?? createDefaultInteractionConfig(),
     audio: options.initial?.audio ?? createDefaultAudioConfig(),
     midiReference: options.initial?.midiReference ?? DEFAULT_MIDI_REFERENCE,
+    pitchSystemDefinition:
+      options.initial?.pitchSystemDefinition ?? DEFAULT_PITCH_SYSTEM_DEFINITION,
     size: options.initial?.size ?? SIZE,
     config: options.initial?.config ?? DEFAULT_APP_CONFIG,
     initialNotices: options.initial?.initialNotices ?? [],

@@ -11,6 +11,8 @@ import {
   createDefaultSession,
   createDefaultViewConfig,
   DEFAULT_MIDI_REFERENCE,
+  DEFAULT_PITCH_SYSTEM_DEFINITION,
+  createDefaultPitchSystem,
 } from '../../src/composition/defaults';
 import { err, makeAudioSeconds, ok } from '../../src/core/model';
 import type { TrackId, TrackView } from '../../src/core/model';
@@ -103,6 +105,7 @@ function createRuntime(
     interaction: createDefaultInteractionConfig(),
     audio: createDefaultAudioConfig(),
     midiReference: DEFAULT_MIDI_REFERENCE,
+    pitchSystemDefinition: DEFAULT_PITCH_SYSTEM_DEFINITION,
     size: SIZE,
     config: DEFAULT_APP_CONFIG,
     initialNotices: [],
@@ -162,6 +165,16 @@ async function flush(): Promise<void> {
   await Promise.resolve();
   await Promise.resolve();
   await Promise.resolve();
+}
+
+function expectEmptyProjectCenteredAtA4(editor: EditorController): void {
+  const snapshot = editor.getSnapshot();
+  const viewport = snapshot.editor.session.viewport;
+  const roll = snapshot.scene.geometry.layout.roll;
+  expect(viewport.scrollY).toBeCloseTo(
+    (67 - 9) * viewport.pitchRowHeight - roll.height / 2,
+    10,
+  );
 }
 
 function encodedProject(
@@ -405,6 +418,7 @@ describe('C12 project file runtime', () => {
     expect(editor.getSnapshot().editor.project.notes).toEqual([]);
     expect(editor.getSnapshot().editor.session.selection).toEqual([]);
     expect(editor.getSnapshot().canUndo).toBe(false);
+    expectEmptyProjectCenteredAtA4(editor);
     editor.dispose();
   });
 
@@ -440,6 +454,7 @@ describe('C12 project file runtime', () => {
     await flush();
     expect(editor.getSnapshot().fileName).toBe('My Song');
     expect(editor.getSnapshot().editor.project).toEqual(loaded);
+    expectEmptyProjectCenteredAtA4(editor);
     expect(editor.getSnapshot().dirty).toBe(false);
     expect(
       editor.getSnapshot().editor.session.trackViews[loaded.tracks[0]!.id],
@@ -501,6 +516,59 @@ describe('C12 project file runtime', () => {
     expect(editor.getSnapshot().editor).toBe(beforeUnsupported);
     expect(editor.getSnapshot().notices.at(-1)?.message).toContain(
       'キーボード表示',
+    );
+    editor.dispose();
+  });
+
+  test('rebuilds the viewport pitch system when a project space is replaced', async () => {
+    const baseProject = createDefaultProject();
+    const space = {
+      ...baseProject.space,
+      tuning: {
+        ...baseProject.space.tuning,
+        originHz: baseProject.space.tuning.originHz * 2 ** (0.1 / 12),
+      },
+    };
+    const loaded = deepFreeze({ ...baseProject, space });
+    const system = createDefaultPitchSystem(space);
+    const editableStepRange = system.editableStepRange;
+    if (editableStepRange === null)
+      throw new Error('replacement system has no editable step range');
+    expect(editableStepRange).toEqual({ min: -60, max: 66 });
+    const files = new DeferredFilePort();
+    const editor = createRuntime(files, baseProject, undefined, {
+      decodeProject: () =>
+        ok({ project: loaded, trackViews: Object.freeze({}), diagnostics: [] }),
+    });
+
+    dispatchEditorIntent(editor, { type: 'open-file' });
+    files.resolveOpen(
+      0,
+      ok({
+        name: 'shifted-origin.tonnetz.json',
+        bytes: new Uint8Array([1]),
+      }),
+    );
+    await flush();
+
+    const snapshot = editor.getSnapshot();
+    expect(snapshot.editor.project.space.tuning).toMatchObject({
+      originHz: baseProject.space.tuning.originHz * 2 ** (0.1 / 12),
+    });
+    if (snapshot.scene.scroll === null)
+      throw new Error('replacement project has no viewport extents');
+    expect(snapshot.scene.scroll.pitch.total).toBe(
+      (editableStepRange.max - editableStepRange.min + 1) *
+        snapshot.editor.session.viewport.pitchRowHeight,
+    );
+    expect(snapshot.scene.scroll.pitch.total).toBe(
+      127 * snapshot.editor.session.viewport.pitchRowHeight,
+    );
+    const roll = snapshot.scene.geometry.layout.roll;
+    expect(snapshot.editor.session.viewport.scrollY).toBeCloseTo(
+      (66 - 8.9) * snapshot.editor.session.viewport.pitchRowHeight -
+        roll.height / 2,
+      10,
     );
     editor.dispose();
   });

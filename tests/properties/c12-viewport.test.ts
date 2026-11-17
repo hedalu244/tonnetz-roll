@@ -6,6 +6,7 @@ import {
   createDefaultSession,
   createDefaultViewConfig,
   createDefaultAppConfig,
+  createDefaultPitchSystem,
 } from '../../src/composition/defaults';
 import type { Tick } from '../../src/core/model';
 import { deepFreeze } from '../fixtures/project';
@@ -25,7 +26,11 @@ describe('C12 viewport properties', () => {
       layoutPreferences: createDefaultAppConfig().layout,
       size,
       velocityLane: 'hidden' as const,
+      pitchSystem: createDefaultPitchSystem(project.space),
     });
+    const editableStepRange = context.pitchSystem.editableStepRange;
+    if (editableStepRange === null)
+      throw new Error('default pitch system has no discrete edit range');
     const viewport = deepFreeze(session.viewport);
 
     fc.assert(
@@ -56,7 +61,8 @@ describe('C12 viewport properties', () => {
           expect(result.value.scrollY).toBeLessThanOrEqual(
             Math.max(
               0,
-              128 * result.value.pitchRowHeight -
+              (editableStepRange.max - editableStepRange.min + 1) *
+                result.value.pitchRowHeight -
                 (size.height -
                   view.scrollbarSizePx -
                   Math.min(

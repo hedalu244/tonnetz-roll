@@ -7,6 +7,7 @@ import {
   createDefaultInteractionConfig,
   createDefaultViewConfig,
   DEFAULT_MIDI_REFERENCE,
+  DEFAULT_PITCH_SYSTEM_DEFINITION,
 } from '../../src/composition/defaults';
 import {
   makeAudioSeconds,
@@ -180,6 +181,7 @@ function createRuntime(
     interaction: createDefaultInteractionConfig(),
     audio: createDefaultAudioConfig(),
     midiReference: DEFAULT_MIDI_REFERENCE,
+    pitchSystemDefinition: DEFAULT_PITCH_SYSTEM_DEFINITION,
     size: SIZE,
     config: DEFAULT_APP_CONFIG,
     initialNotices: [],

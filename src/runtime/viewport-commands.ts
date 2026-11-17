@@ -17,7 +17,8 @@ import type { EditorIntent } from '../application/interaction';
 import type { SceneSize } from '../application/scene';
 import { isPercussionTrack } from '../core/model';
 import type { Project, TrackId } from '../core/model';
-import { pitchToMidi } from '../core/pitch';
+import { buildPitchSystem, resolvePitch } from '../core/pitch';
+import type { PitchSystem } from '../core/pitch';
 import type { EditorRuntimeContext } from './context';
 
 type ViewportDependencies = Readonly<{
@@ -33,15 +34,33 @@ export function createViewportCommands(dependencies: ViewportDependencies) {
   const { context } = dependencies;
   const { initial, state } = context;
 
-  function viewportContext() {
+  function pitchSystemFor(project: Project): PitchSystem {
+    if (project === state.editor.project) return context.pitchSystem();
+    const result = buildPitchSystem(
+      project.space,
+      initial.pitchSystemDefinition,
+    );
+    if (!result.ok) {
+      throw new Error(
+        `音高の体系を構築できません (${result.error.code}): ${result.error.message}`,
+      );
+    }
+    return result.value;
+  }
+
+  function viewportContext(
+    project: Project = state.editor.project,
+    session: EditorSession = state.editor.session,
+  ) {
     return {
-      project: state.editor.project,
+      project,
       timelineDefaults: initial.timelineDefaults,
-      editHead: state.editor.session.editHead,
+      editHead: session.editHead,
       view: context.viewConfig(),
       layoutPreferences: context.layoutPreferences(),
       size: state.size,
-      velocityLane: velocityLaneDisplay(state.editor.session),
+      velocityLane: velocityLaneDisplay(session),
+      pitchSystem: pitchSystemFor(project),
     } as const;
   }
 
@@ -86,6 +105,8 @@ export function createViewportCommands(dependencies: ViewportDependencies) {
     project: Project,
     session: EditorSession,
   ): Readonly<{ min: number; max: number }> | null {
+    const editableStepRange = pitchSystemFor(project).editableStepRange;
+    if (editableStepRange === null) return null;
     const visiblePitchTrackIds = new Set(
       project.tracks
         .filter(
@@ -93,21 +114,22 @@ export function createViewportCommands(dependencies: ViewportDependencies) {
         )
         .map(({ id }) => id),
     );
-    let minMidi = Number.POSITIVE_INFINITY;
-    let maxMidi = Number.NEGATIVE_INFINITY;
+    let minStep = Number.POSITIVE_INFINITY;
+    let maxStep = Number.NEGATIVE_INFINITY;
     for (const note of project.notes) {
       if (!visiblePitchTrackIds.has(note.trackId)) continue;
-      const result = pitchToMidi(
-        project.space,
-        note.pitch,
-        initial.midiReference,
-      );
-      if (!result.ok) continue;
-      minMidi = Math.min(minMidi, result.value);
-      maxMidi = Math.max(maxMidi, result.value);
+      const result = resolvePitch(project.space, note.pitch);
+      if (!result.ok || result.value.stepFromOrigin === null) continue;
+      if (
+        result.value.stepFromOrigin < editableStepRange.min ||
+        result.value.stepFromOrigin > editableStepRange.max
+      )
+        continue;
+      minStep = Math.min(minStep, result.value.stepFromOrigin);
+      maxStep = Math.max(maxStep, result.value.stepFromOrigin);
     }
-    return Number.isFinite(minMidi)
-      ? Object.freeze({ min: minMidi, max: maxMidi })
+    return Number.isFinite(minStep)
+      ? Object.freeze({ min: minStep, max: maxStep })
       : null;
   }
 
@@ -115,12 +137,26 @@ export function createViewportCommands(dependencies: ViewportDependencies) {
     project: Project,
     trackViews: Readonly<Record<TrackId, TrackView>>,
   ): number {
+    const pitchSystem = pitchSystemFor(project);
+    const editableStepRange = pitchSystem.editableStepRange;
+    if (
+      editableStepRange === null ||
+      pitchSystem.stepsPerPeriod === null ||
+      pitchSystem.log2HzPerStep === null
+    )
+      return state.editor.session.viewport.scrollY;
     const range = pitchRangeOfVisibleTracks(project, {
       ...state.editor.session,
       trackViews,
     });
+    const referenceStep =
+      (Math.log2(pitchSystem.definition.nameReference.frequencyHz) -
+        Math.log2(pitchSystem.originHz)) /
+      pitchSystem.log2HzPerStep;
+    if (!Number.isFinite(referenceStep))
+      return state.editor.session.viewport.scrollY;
     const pitchCenter =
-      range === null ? initial.midiReference.note : (range.min + range.max) / 2;
+      range === null ? referenceStep : (range.min + range.max) / 2;
     const rowHeight = state.editor.session.viewport.pitchRowHeight;
     const pitchHeight = editorAreaLayout(
       initial.view,
@@ -128,7 +164,12 @@ export function createViewportCommands(dependencies: ViewportDependencies) {
       state.size,
       velocityLaneDisplay(state.editor.session),
     ).roll.height;
-    return pitchScrollForCenter(pitchCenter, rowHeight, pitchHeight);
+    return pitchScrollForCenter(
+      pitchCenter,
+      editableStepRange,
+      rowHeight,
+      pitchHeight,
+    );
   }
 
   function fitSong(): void {

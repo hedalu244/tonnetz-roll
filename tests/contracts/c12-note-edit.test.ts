@@ -30,6 +30,7 @@ import {
   createDefaultSession,
   createDefaultViewConfig,
   DEFAULT_MIDI_REFERENCE,
+  DEFAULT_PITCH_SYSTEM_DEFINITION,
 } from '../../src/composition/defaults';
 import { dispatchEditorIntent } from '../fixtures/editor-intent';
 import { deepFreeze } from '../fixtures/project';
@@ -145,6 +146,8 @@ function runtime(
     interaction: overrides.interaction ?? createDefaultInteractionConfig(),
     audio: overrides.audio ?? createDefaultAudioConfig(),
     midiReference: overrides.midiReference ?? DEFAULT_MIDI_REFERENCE,
+    pitchSystemDefinition:
+      overrides.pitchSystemDefinition ?? DEFAULT_PITCH_SYSTEM_DEFINITION,
     size: overrides.size ?? SIZE,
     config: overrides.config ?? DEFAULT_APP_CONFIG,
     initialNotices: overrides.initialNotices ?? [],

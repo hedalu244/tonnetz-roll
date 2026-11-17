@@ -17,6 +17,7 @@ import {
   createDefaultSession,
   createDefaultViewConfig,
   DEFAULT_MIDI_REFERENCE,
+  DEFAULT_PITCH_SYSTEM_DEFINITION,
 } from '../../src/composition/defaults';
 import { dispatchEditorIntent } from '../fixtures/editor-intent';
 import { makeAudioSeconds, ok } from '../../src/core/model';
@@ -86,6 +87,7 @@ function makeEditor(project: Project, audio = makeAudio()): EditorController {
     interaction: createDefaultInteractionConfig(),
     audio: createDefaultAudioConfig(),
     midiReference: DEFAULT_MIDI_REFERENCE,
+    pitchSystemDefinition: DEFAULT_PITCH_SYSTEM_DEFINITION,
     size: SIZE,
     config: DEFAULT_APP_CONFIG,
     initialNotices: [],

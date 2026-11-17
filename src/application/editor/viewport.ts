@@ -1,7 +1,8 @@
-import { err, makeTick, ok, MIDI_NOTE_MAX } from '../../core/model';
+import { err, makeTick, ok } from '../../core/model';
 import type { Project, Result, Tick } from '../../core/model';
 import { lastNoteEnd, meterAt, meterLengths } from '../../core/timeline';
 import type { TimelineDefaults } from '../../core/timeline';
+import type { PitchSystem } from '../../core/pitch';
 import type { LayoutPreferences, ViewConfig } from '../config';
 import type { AreaDisplay } from './layout';
 import type { EditorViewport, SceneSize } from './editor';
@@ -21,6 +22,7 @@ export type ViewportContext = Readonly<{
   layoutPreferences: LayoutPreferences;
   size: SceneSize;
   velocityLane: AreaDisplay;
+  pitchSystem: PitchSystem;
 }>;
 
 export type ViewportError = Readonly<{
@@ -38,6 +40,8 @@ type ViewportMetrics = Readonly<{
   minPitchRowHeight: number;
   maxPitchRowHeight: number;
   maxScrollTick: number;
+  editableStepRange: Readonly<{ min: number; max: number }>;
+  stepsPerPeriod: number;
 }>;
 
 function viewportError(message: string): ViewportError {
@@ -56,8 +60,16 @@ function clamp(value: number, minimum: number, maximum: number): number {
   return Math.max(minimum, Math.min(maximum, value));
 }
 
-function maxPitchScroll(rowHeight: number, pitchHeight: number): number {
-  return Math.max(0, (MIDI_NOTE_MAX + 1) * rowHeight - pitchHeight);
+function maxPitchScroll(
+  rowHeight: number,
+  pitchHeight: number,
+  editableStepRange: Readonly<{ min: number; max: number }>,
+): number {
+  return Math.max(
+    0,
+    (editableStepRange.max - editableStepRange.min + 1) * rowHeight -
+      pitchHeight,
+  );
 }
 
 function makeMetrics(
@@ -65,6 +77,22 @@ function makeMetrics(
   context: ViewportContext,
 ): Result<ViewportMetrics, ViewportError> {
   const { project, view, size } = context;
+  const editableStepRange = context.pitchSystem.editableStepRange;
+  const stepsPerPeriod = context.pitchSystem.stepsPerPeriod;
+  if (
+    editableStepRange === null ||
+    stepsPerPeriod === null ||
+    context.pitchSystem.log2HzPerStep === null ||
+    !Number.isSafeInteger(editableStepRange.min) ||
+    !Number.isSafeInteger(editableStepRange.max) ||
+    editableStepRange.min > editableStepRange.max ||
+    !Number.isSafeInteger(stepsPerPeriod) ||
+    stepsPerPeriod <= 0 ||
+    !finite(context.pitchSystem.log2HzPerStep) ||
+    context.pitchSystem.log2HzPerStep <= 0
+  ) {
+    return err(viewportError('この音律では音高の表示範囲を計算できません。'));
+  }
   const values = [
     project.ppq,
     size.width,
@@ -140,6 +168,8 @@ function makeMetrics(
       minPitchRowHeight: view.minPitchRowHeightPx,
       maxPitchRowHeight: view.maxPitchRowHeightPx,
       maxScrollTick,
+      editableStepRange,
+      stepsPerPeriod,
     }),
   );
 }
@@ -204,7 +234,11 @@ export function clampViewport(
     metrics.value.minPitchRowHeight,
     metrics.value.maxPitchRowHeight,
   );
-  const maxScrollY = maxPitchScroll(pitchRowHeight, metrics.value.pitchHeight);
+  const maxScrollY = maxPitchScroll(
+    pitchRowHeight,
+    metrics.value.pitchHeight,
+    metrics.value.editableStepRange,
+  );
   return makeViewport(
     viewport,
     clamp(viewport.scrollTick, 0, metrics.value.maxScrollTick),
@@ -219,14 +253,15 @@ export function clampViewport(
 }
 
 export function pitchScrollForCenter(
-  pitchCenter: number,
+  centerStep: number,
+  editableStepRange: Readonly<{ min: number; max: number }>,
   rowHeight: number,
   pitchHeight: number,
 ): number {
   return clamp(
-    (MIDI_NOTE_MAX - pitchCenter) * rowHeight - pitchHeight / 2,
+    (editableStepRange.max - centerStep) * rowHeight - pitchHeight / 2,
     0,
-    maxPitchScroll(rowHeight, pitchHeight),
+    maxPitchScroll(rowHeight, pitchHeight, editableStepRange),
   );
 }
 
@@ -235,18 +270,21 @@ export function fitViewportToSong(
   context: ViewportContext,
   pitchRange: Readonly<{ min: number; max: number }> | null,
 ): Result<EditorViewport, ViewportError> {
+  const metrics = makeMetrics(viewport, context);
+  if (!metrics.ok) return metrics;
+  const { editableStepRange, stepsPerPeriod } = metrics.value;
   if (
     pitchRange !== null &&
     (!finite(pitchRange.min) ||
       !finite(pitchRange.max) ||
-      pitchRange.min < 0 ||
-      pitchRange.max > MIDI_NOTE_MAX ||
+      !Number.isSafeInteger(pitchRange.min) ||
+      !Number.isSafeInteger(pitchRange.max) ||
+      pitchRange.min < editableStepRange.min ||
+      pitchRange.max > editableStepRange.max ||
       pitchRange.min > pitchRange.max)
   ) {
     return err(viewportError('音高の表示範囲が無効です。'));
   }
-  const metrics = makeMetrics(viewport, context);
-  if (!metrics.ok) return metrics;
   const { project, view } = context;
   const firstMeter = meterAt(project, 0, context.timelineDefaults);
   const { barTicks } = meterLengths(project.ppq, firstMeter);
@@ -262,8 +300,14 @@ export function fitViewportToSong(
   );
   let scrollY = viewport.scrollY;
   if (pitchRange !== null) {
-    const minimumPitch = Math.max(0, pitchRange.min - 12);
-    const maximumPitch = Math.min(MIDI_NOTE_MAX, pitchRange.max + 12);
+    const minimumPitch = Math.max(
+      editableStepRange.min,
+      pitchRange.min - stepsPerPeriod,
+    );
+    const maximumPitch = Math.min(
+      editableStepRange.max,
+      pitchRange.max + stepsPerPeriod,
+    );
     const rows = maximumPitch - minimumPitch + 1;
     pitchRowHeight = clamp(
       metrics.value.pitchHeight / rows,
@@ -272,6 +316,7 @@ export function fitViewportToSong(
     );
     scrollY = pitchScrollForCenter(
       (pitchRange.min + pitchRange.max) / 2,
+      editableStepRange,
       pitchRowHeight,
       metrics.value.pitchHeight,
     );
@@ -360,6 +405,7 @@ export function scrollPitch(
   const maxScrollY = maxPitchScroll(
     clamped.value.pitchRowHeight,
     metrics.value.pitchHeight,
+    metrics.value.editableStepRange,
   );
   return makeViewport(
     clamped.value,
@@ -411,7 +457,9 @@ function scrollExtentsFor(
 > {
   const visibleTicks = metrics.rollWidth / viewport.pixelsPerTick;
   const timeTotal = metrics.maxScrollTick + visibleTicks;
-  const pitchTotal = (MIDI_NOTE_MAX + 1) * viewport.pitchRowHeight;
+  const pitchTotal =
+    (metrics.editableStepRange.max - metrics.editableStepRange.min + 1) *
+    viewport.pitchRowHeight;
   if (![visibleTicks, timeTotal, pitchTotal].every(finite)) {
     return err(viewportError('スクロール範囲を計算できません。'));
   }

@@ -230,6 +230,7 @@ export function createSnapshotBuilder(dependencies: SnapshotDependencies) {
       view: dependencies.settings.viewConfig,
       noteEditing: dependencies.settings.mouse.editing,
       midiReference: initial.midiReference,
+      pitchSystem: dependencies.settings.pitchSystem,
       size: state.size,
       layoutPreferences,
       layoutAnchor: dependencies.settings.layoutAnchor,

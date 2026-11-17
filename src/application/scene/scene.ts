@@ -417,6 +417,7 @@ export function createSceneBuilder(): (input: SceneInput) => EditorScene {
       layoutPreferences,
       size: input.size,
       velocityLane,
+      pitchSystem: input.pitchSystem,
     } as const;
     const extents = scrollExtents(session.viewport, viewportContext);
     return Object.freeze({

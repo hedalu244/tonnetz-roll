@@ -8,6 +8,7 @@ import {
   createDefaultSession,
   createDefaultViewConfig,
   DEFAULT_MIDI_REFERENCE,
+  DEFAULT_PITCH_SYSTEM_DEFINITION,
 } from '../../src/composition/defaults';
 import { makeAudioSeconds, makeNoteId, ok } from '../../src/core/model';
 import type {
@@ -105,6 +106,7 @@ function editorFor(project = projectWithTracks()): EditorController {
     interaction: createDefaultInteractionConfig(),
     audio: createDefaultAudioConfig(),
     midiReference: DEFAULT_MIDI_REFERENCE,
+    pitchSystemDefinition: DEFAULT_PITCH_SYSTEM_DEFINITION,
     size: SIZE,
     config: DEFAULT_APP_CONFIG,
     initialNotices: [],

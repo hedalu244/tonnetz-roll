@@ -33,6 +33,7 @@ import {
   createDefaultSession,
   createDefaultViewConfig,
   DEFAULT_MIDI_REFERENCE,
+  DEFAULT_PITCH_SYSTEM_DEFINITION,
 } from '../../src/composition/defaults';
 import { pitchFromMidi } from '../../src/core/pitch';
 import { createEditor, type EditorInitialState } from '../../src/runtime';
@@ -151,6 +152,7 @@ function runtime(
     selection?: readonly NoteId[];
     config?: ReturnType<typeof createDefaultAppConfig>;
     session?: Partial<EditorInitialState['session']>;
+    sessionProject?: Project;
     audio?: AudioPort;
     midiInput?: MidiInputPort;
     nextNoteId?: () => string;
@@ -162,7 +164,7 @@ function runtime(
     themePresets: DEFAULT_THEME_PRESETS,
     createNewProject: createDefaultProject,
     session: {
-      ...createDefaultSession(project),
+      ...createDefaultSession(options.sessionProject ?? project),
       snapEnabled: false,
       ...options.session,
       selection: options.selection ?? [],
@@ -171,6 +173,7 @@ function runtime(
     interaction: createDefaultInteractionConfig(),
     audio: createDefaultAudioConfig(),
     midiReference: DEFAULT_MIDI_REFERENCE,
+    pitchSystemDefinition: DEFAULT_PITCH_SYSTEM_DEFINITION,
     size: SIZE,
     config: options.config ?? createDefaultAppConfig(),
     initialNotices: [],
@@ -790,15 +793,18 @@ describe('C12 note overlap runtime', () => {
     const editor = runtime(project, {
       selection: [required(makeNoteId('selected'))],
       config: configWithOverlap('truncate-earlier'),
+      sessionProject: base,
     });
     editor.dispatch({ type: 'shortcut', command: 'move-selection-right' });
     expect(noteById(editor, 'selected').start).toBe(240);
     expect(noteById(editor, 'target').start).toBe(100);
     expect(noteById(editor, 'target').duration).toBe(200);
     expect(editor.getSnapshot().editor.history.past).toHaveLength(1);
-    expect(editor.getSnapshot().notices.at(-1)?.message).toContain(
-      '重なり補正',
+    const notices = editor.getSnapshot().notices.map(({ message }) => message);
+    expect(notices.some((message) => message.includes('重なり補正'))).toBe(
+      true,
     );
+    expect(notices).toContain('この音律では音高の表示範囲を計算できません。');
     editor.dispose();
   });
 

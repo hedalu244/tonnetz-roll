@@ -12,6 +12,7 @@ import {
   createThemePresets,
   createDefaultViewConfig,
   DEFAULT_MIDI_REFERENCE,
+  DEFAULT_PITCH_SYSTEM_DEFINITION,
 } from '../../src/composition/defaults';
 import { makeAudioSeconds, ok } from '../../src/core/model';
 import type { EditorController } from '../../src/application/interaction';
@@ -52,6 +53,7 @@ function createRuntime(
     interaction: createDefaultInteractionConfig(),
     audio: createDefaultAudioConfig(),
     midiReference: DEFAULT_MIDI_REFERENCE,
+    pitchSystemDefinition: DEFAULT_PITCH_SYSTEM_DEFINITION,
     size: SIZE,
     config,
     initialNotices,
@@ -721,6 +723,7 @@ describe('C12 settings runtime', () => {
       interaction: createDefaultInteractionConfig(),
       audio: createDefaultAudioConfig(),
       midiReference: DEFAULT_MIDI_REFERENCE,
+      pitchSystemDefinition: DEFAULT_PITCH_SYSTEM_DEFINITION,
       size: SIZE,
       config,
       initialNotices: [],

@@ -22,6 +22,7 @@ import {
   createThemePresets,
   DEFAULT_MIDI_REFERENCE,
   DEFAULT_TONNETZ_HORIZONTAL,
+  createDefaultPitchSystem,
 } from '../../src/composition/defaults';
 import {
   expandPitchClassPreset,
@@ -147,6 +148,7 @@ function input(
     view: createDefaultViewConfig(),
     noteEditing: createDefaultAppConfig().mouse.editing,
     midiReference: DEFAULT_MIDI_REFERENCE,
+    pitchSystem: createDefaultPitchSystem(project.space),
     size: SIZE,
     layoutPreferences: createDefaultAppConfig().layout,
     layoutAnchor: null,
