@@ -103,7 +103,7 @@ X = 4u - 3v = -7d + 25k
 | MIDI機器の入力(ステップ入力、録音) | 受信したノート番号から代表座標 |
 | MIDI機器への出力(P8、第13.3節) | 発音の音高からノート番号 |
 
-内蔵音源は周波数で鳴らし、MIDIノート番号を経由しない(今も `VoicePlan.frequencyHz`)。変換の関数はcore/pitchの1つの公開エントリにまとめ、dependency-cruiserで、それをimportできるモジュールを上の境界(adapters/smf、adapters/web-midi、applicationとruntimeのMIDI機器の入出力の部品)に限る。Scene・editor・UIは使えない。
+内蔵音源は周波数で鳴らし、MIDIノート番号を経由しない(`VoicePlan.frequencyHz`)。変換の関数は独立した `core/midi` の公開エントリにまとめ、dependency-cruiserで、それをimportできるモジュールを上の境界(adapters/smf、adapters/web-midi、applicationとruntimeのMIDI機器の入出力の部品)とport・compositionの構成の境界に限る。Scene・editor・UIは使えない。MIDI固有の型と値のimportもESLintで検査する(U227)。
 
 **音高の体系:** 12平均律に固有の知識を、音律とMIDIの基準から作る「音高の体系」1つに集める。呼び手は体系に問い合わせ、12の剰余やMIDIノート番号を書かない。
 
