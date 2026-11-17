@@ -128,7 +128,7 @@ X = 4u - 3v = -7d + 25k
 
 **編集できる音高の範囲:** 周波数の下限と上限で持ち、既定はMIDIのノート0と127の周波数とする(U224)。音律のステップへ直して、入力・移動・スクロールの上下限に使う。12平均律では今と同じ範囲になり、MIDIへ書き出せない音高を作らない。
 
-`pitchOffset` は名前と挙動を `stepOffset(space, steps, projection)` にそろえる([refactoring-todo](refactoring-todo.md))。12平均律ではステップが半音なので結果は変わらない。「半音」「オクターブ」の語は、12平均律の画面の文言にだけ残す。
+`pitchOffset` は名前と挙動を `stepOffset(space, steps, projection)` にそろえる([refactoring-todo](refactoring-todo.md))。12平均律ではステップが半音なので結果は変わらない。「半音」「オクターブ」の語は、12平均律の画面の文言に残す。保存される操作IDは既存の契約を維持し、`transpose-octave-up/down` の内部の移動量は体系の周期から求める(U229)。
 
 **検証:** 既存の契約・性質・E2Eが変わらず通ることを主な保証にする。加えて、12平均律で `stepOffset` が今の `pitchOffset` と同じ差分を返すこと、19平均律の音律で体系がステップと類を返し、音名・鍵の形・調号を未対応として返すこと、境界の外からの変換の関数のimportをlintが拒むことを確かめる。
 
