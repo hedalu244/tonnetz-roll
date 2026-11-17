@@ -679,7 +679,7 @@ test('restore sizes resets widths and velocity height without hiding the lane', 
   await dragBy(page, keyboardBoundary, 16);
   await expect(keyboardBoundary).toHaveAttribute('aria-valuenow', '112');
   const menu = await openLayoutMenu(page);
-  await menu.getByRole('button', { name: 'トネッツ図' }).click();
+  await menu.getByRole('button', { name: 'トネッツ図', exact: true }).click();
   await expect(page.getByTestId('tonnetz-area')).toHaveCount(0);
   await openLayoutMenu(page);
   await menu.getByRole('button', { name: '領域の大きさを既定に戻す' }).click();
