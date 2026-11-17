@@ -568,6 +568,16 @@ export type AudioConfig = Readonly<{
   volume: number;
   attackSeconds: number;
   releaseSeconds: number;
+  safetySeconds: number;
+  minEnvelopeSeconds: number;
+  voiceGain: number;
+  limiter: Readonly<{
+    thresholdDb: number;
+    kneeDb: number;
+    ratio: number;
+    attackSeconds: number;
+    releaseSeconds: number;
+  }>;
   auditionMinSeconds: number;
   auditionMaxSeconds: number;
   scheduleAheadSeconds: number;

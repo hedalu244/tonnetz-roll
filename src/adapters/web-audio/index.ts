@@ -7,6 +7,16 @@ type WebAudioConfig = Readonly<{
   volume: number;
   attackSeconds: number;
   releaseSeconds: number;
+  safetySeconds: number;
+  minEnvelopeSeconds: number;
+  voiceGain: number;
+  limiter: Readonly<{
+    thresholdDb: number;
+    kneeDb: number;
+    ratio: number;
+    attackSeconds: number;
+    releaseSeconds: number;
+  }>;
 }>;
 
 export type AudioContextConstructor = new () => AudioContext;
@@ -15,7 +25,11 @@ type Voice = {
   oscillator: OscillatorNode;
   gain: GainNode;
   startsAt: number;
-  cancelAt: AudioSeconds | null;
+  peak: number;
+  attackEnd: number;
+  normalReleaseStart: number;
+  normalReleaseEnd: number;
+  cancelAt: number | null;
 };
 
 function audioError(code: AudioError['code'], message: string): AudioError {
@@ -58,10 +72,15 @@ export function createWebAudioPort(
     try {
       const created = new Constructor();
       const gain = created.createGain();
-      const compressor = created.createDynamicsCompressor();
+      const limiter = created.createDynamicsCompressor();
       gain.gain.setValueAtTime(config.volume, created.currentTime);
-      gain.connect(compressor);
-      compressor.connect(created.destination);
+      limiter.threshold.value = config.limiter.thresholdDb;
+      limiter.knee.value = config.limiter.kneeDb;
+      limiter.ratio.value = config.limiter.ratio;
+      limiter.attack.value = config.limiter.attackSeconds;
+      limiter.release.value = config.limiter.releaseSeconds;
+      gain.connect(limiter);
+      limiter.connect(created.destination);
       context = created;
       masterGain = gain;
       return null;
@@ -79,32 +98,77 @@ export function createWebAudioPort(
     throw new Error('audio clock must accept zero');
   }
 
-  function cancelVoice(voice: Voice, at: AudioSeconds): void {
-    if (voice.cancelAt !== null && at >= voice.cancelAt) return;
-    voice.cancelAt = at;
+  function safeCutTime(requestedAt: AudioSeconds): number {
+    return Math.max(
+      requestedAt,
+      (context?.currentTime ?? 0) + config.safetySeconds,
+    );
+  }
+
+  function envelopeValueAt(voice: Voice, at: number): number {
+    if (at <= voice.startsAt) return 0;
+    if (at < voice.attackEnd) {
+      return (
+        (voice.peak * (at - voice.startsAt)) /
+        (voice.attackEnd - voice.startsAt)
+      );
+    }
+    if (at < voice.normalReleaseStart) return voice.peak;
+    if (at < voice.normalReleaseEnd) {
+      return (
+        (voice.peak * (voice.normalReleaseEnd - at)) /
+        (voice.normalReleaseEnd - voice.normalReleaseStart)
+      );
+    }
+    return 0;
+  }
+
+  function restoreEnvelopeThrough(voice: Voice, cutAt: number): void {
+    const gain = voice.gain.gain;
+    if (cutAt <= voice.startsAt) {
+      gain.setValueAtTime(0, cutAt);
+      return;
+    }
+
+    gain.linearRampToValueAtTime(envelopeValueAt(voice, cutAt), cutAt);
+  }
+
+  function cancelVoice(voice: Voice, requestedAt: AudioSeconds): number | null {
+    const cutAt = safeCutTime(requestedAt);
+    if (voice.cancelAt !== null && cutAt >= voice.cancelAt) return null;
+    if (cutAt >= voice.normalReleaseEnd) return null;
+    voice.cancelAt = cutAt;
+
+    const fadeSeconds = Math.max(
+      config.releaseSeconds,
+      config.minEnvelopeSeconds,
+    );
+    const fadeEnd = cutAt + fadeSeconds;
+    const stopAt =
+      cutAt <= voice.startsAt ? Math.min(fadeEnd, voice.startsAt) : fadeEnd;
+
     try {
-      const fade = Math.min(Math.max(config.releaseSeconds, 0), 0.02);
-      voice.gain.gain.cancelAndHoldAtTime(at);
-      voice.gain.gain.linearRampToValueAtTime(0, at + fade);
-      voice.oscillator.stop(at + fade);
+      voice.gain.gain.cancelAndHoldAtTime(cutAt);
+      if (cutAt <= voice.startsAt) voice.gain.gain.setValueAtTime(0, cutAt);
+      voice.gain.gain.linearRampToValueAtTime(0, fadeEnd);
+      voice.oscillator.stop(stopAt);
     } catch {
       try {
-        const fade = Math.min(Math.max(config.releaseSeconds, 0), 0.02);
-        voice.gain.gain.cancelScheduledValues(at);
-        voice.gain.gain.setValueAtTime(voice.gain.gain.value, at);
-        voice.gain.gain.linearRampToValueAtTime(0, at + fade);
-        voice.oscillator.stop(at + fade);
+        voice.gain.gain.cancelScheduledValues(cutAt);
+        restoreEnvelopeThrough(voice, cutAt);
+        voice.gain.gain.linearRampToValueAtTime(0, fadeEnd);
+        voice.oscillator.stop(stopAt);
       } catch {
         // 停止済みvoiceの操作は無視する。
       }
     }
+    return cutAt;
   }
 
   function cancelRun(run: RunId, at: AudioSeconds): void {
     const runVoices = voices.get(run);
     if (runVoices === undefined) return;
     for (const voice of runVoices.values()) cancelVoice(voice, at);
-    if (at <= (context?.currentTime ?? 0)) voices.delete(run);
   }
 
   function scheduleVoice(
@@ -117,36 +181,46 @@ export function createWebAudioPort(
     if (activeContext === null || output === null) {
       throw new Error('audio context is not ready');
     }
-    const startAt = Math.max(plan.startsAt, activeContext.currentTime);
+    const startAt = Math.max(
+      plan.startsAt,
+      activeContext.currentTime + config.safetySeconds,
+    );
     if (plan.endsAt <= startAt) return;
 
     const oscillator = activeContext.createOscillator();
     const gain = activeContext.createGain();
+    const attackSeconds = Math.max(
+      config.attackSeconds,
+      config.minEnvelopeSeconds,
+    );
+    const attackEnd = startAt + attackSeconds;
+    const normalReleaseStart = Math.max(plan.endsAt, attackEnd);
+    const normalReleaseEnd =
+      normalReleaseStart +
+      Math.max(config.releaseSeconds, config.minEnvelopeSeconds);
     const voice: Voice = {
       oscillator,
       gain,
       startsAt: startAt,
+      peak: (plan.velocity / VELOCITY_MAX) * config.voiceGain,
+      attackEnd,
+      normalReleaseStart,
+      normalReleaseEnd,
       cancelAt: null,
     };
-    const peak = plan.velocity / VELOCITY_MAX;
-    const attackEnd = Math.min(
-      startAt + Math.max(config.attackSeconds, 0),
-      plan.endsAt,
-    );
-    const releaseEnd = plan.endsAt + Math.max(config.releaseSeconds, 0);
 
     oscillator.type = config.waveform;
     oscillator.frequency.setValueAtTime(plan.frequencyHz, startAt);
     gain.gain.setValueAtTime(0, startAt);
-    gain.gain.linearRampToValueAtTime(peak, attackEnd);
-    gain.gain.setValueAtTime(peak, plan.endsAt);
-    gain.gain.linearRampToValueAtTime(0, releaseEnd);
+    gain.gain.linearRampToValueAtTime(voice.peak, attackEnd);
+    gain.gain.setValueAtTime(voice.peak, normalReleaseStart);
+    gain.gain.linearRampToValueAtTime(0, normalReleaseEnd);
     oscillator.connect(gain);
     gain.connect(output);
     oscillator.onended = () => removeVoice(run, plan.voiceId, voice);
     runVoices.set(plan.voiceId, voice);
     oscillator.start(startAt);
-    oscillator.stop(releaseEnd);
+    oscillator.stop(normalReleaseEnd);
   }
 
   return {
@@ -215,10 +289,10 @@ export function createWebAudioPort(
       if (runVoices === undefined) return;
       for (const voiceId of voiceIds) {
         const voice = runVoices.get(voiceId);
-        if (voice !== undefined) {
-          cancelVoice(voice, at);
-          if (voice.startsAt >= at) removeVoice(run, voiceId, voice);
-        }
+        if (voice === undefined) continue;
+        const cutAt = cancelVoice(voice, at);
+        if (cutAt !== null && cutAt <= voice.startsAt)
+          removeVoice(run, voiceId, voice);
       }
     },
     stopAll(at) {

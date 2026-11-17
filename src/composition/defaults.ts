@@ -115,6 +115,14 @@ const DEFAULT_AUDIO_WAVEFORM = 'triangle' satisfies AudioConfig['waveform'];
 const DEFAULT_AUDIO_VOLUME = 0.2 satisfies number;
 const DEFAULT_AUDIO_ATTACK_SECONDS = 0.01 satisfies number;
 const DEFAULT_AUDIO_RELEASE_SECONDS = 0.05 satisfies number;
+const DEFAULT_AUDIO_SAFETY_SECONDS = 0.01 satisfies number;
+const DEFAULT_AUDIO_MIN_ENVELOPE_SECONDS = 0.005 satisfies number;
+const DEFAULT_AUDIO_VOICE_GAIN = 0.125 satisfies number;
+const DEFAULT_AUDIO_LIMITER_THRESHOLD_DB = -1 satisfies number;
+const DEFAULT_AUDIO_LIMITER_KNEE_DB = 0 satisfies number;
+const DEFAULT_AUDIO_LIMITER_RATIO = 20 satisfies number;
+const DEFAULT_AUDIO_LIMITER_ATTACK_SECONDS = 0.003 satisfies number;
+const DEFAULT_AUDIO_LIMITER_RELEASE_SECONDS = 0.25 satisfies number;
 export const DEFAULT_AUDITION_MIN_SECONDS = 0.3 satisfies number;
 export const DEFAULT_AUDITION_MAX_SECONDS = 60 satisfies number;
 const DEFAULT_SCHEDULE_AHEAD_SECONDS = 0.5 satisfies number;
@@ -1130,6 +1138,16 @@ export function createDefaultAudioConfig(): AudioConfig {
     volume: DEFAULT_AUDIO_VOLUME,
     attackSeconds: DEFAULT_AUDIO_ATTACK_SECONDS,
     releaseSeconds: DEFAULT_AUDIO_RELEASE_SECONDS,
+    safetySeconds: DEFAULT_AUDIO_SAFETY_SECONDS,
+    minEnvelopeSeconds: DEFAULT_AUDIO_MIN_ENVELOPE_SECONDS,
+    voiceGain: DEFAULT_AUDIO_VOICE_GAIN,
+    limiter: Object.freeze({
+      thresholdDb: DEFAULT_AUDIO_LIMITER_THRESHOLD_DB,
+      kneeDb: DEFAULT_AUDIO_LIMITER_KNEE_DB,
+      ratio: DEFAULT_AUDIO_LIMITER_RATIO,
+      attackSeconds: DEFAULT_AUDIO_LIMITER_ATTACK_SECONDS,
+      releaseSeconds: DEFAULT_AUDIO_LIMITER_RELEASE_SECONDS,
+    }),
     auditionMinSeconds: DEFAULT_AUDITION_MIN_SECONDS,
     auditionMaxSeconds: DEFAULT_AUDITION_MAX_SECONDS,
     scheduleAheadSeconds: DEFAULT_SCHEDULE_AHEAD_SECONDS,

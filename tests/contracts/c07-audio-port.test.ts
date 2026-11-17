@@ -14,24 +14,33 @@ import type { VoicePlan } from '../../src/ports';
 import { createDefaultAudioConfig } from '../../src/composition/defaults';
 import { deepFreeze } from '../fixtures/project';
 
+type Automation = Readonly<{
+  kind: 'set' | 'ramp';
+  value: number;
+  time: number;
+}>;
+
 class FakeParam {
   value = 0;
-  setValues: number[] = [];
-  ramps: number[] = [];
-  held: number[] = [];
-  cancelled: number[] = [];
+  readonly events: Automation[] = [];
+  readonly setValues: number[] = [];
+  readonly ramps: number[] = [];
+  readonly held: number[] = [];
+  readonly cancelled: number[] = [];
   cancelAndHoldAtTime: ((time: number) => void) | undefined = (time) => {
     this.held.push(time);
   };
 
-  setValueAtTime(value: number): void {
+  setValueAtTime(value: number, time: number): void {
     this.value = value;
     this.setValues.push(value);
+    this.events.push({ kind: 'set', value, time });
   }
 
-  linearRampToValueAtTime(value: number): void {
+  linearRampToValueAtTime(value: number, time: number): void {
     this.value = value;
     this.ramps.push(value);
+    this.events.push({ kind: 'ramp', value, time });
   }
 
   cancelScheduledValues(time: number): void {
@@ -46,6 +55,14 @@ class FakeNode {
 
 class FakeGain extends FakeNode {
   readonly gain = new FakeParam();
+}
+
+class FakeCompressor extends FakeNode {
+  readonly threshold = new FakeParam();
+  readonly knee = new FakeParam();
+  readonly ratio = new FakeParam();
+  readonly attack = new FakeParam();
+  readonly release = new FakeParam();
 }
 
 class FakeOscillator extends FakeNode {
@@ -71,7 +88,7 @@ class FakeAudioContext {
   readonly destination = {};
   readonly oscillators: FakeOscillator[] = [];
   readonly gains: FakeGain[] = [];
-  readonly compressors: FakeNode[] = [];
+  readonly compressors: FakeCompressor[] = [];
   resumeCalls = 0;
   closeCalls = 0;
 
@@ -85,8 +102,8 @@ class FakeAudioContext {
     return gain;
   }
 
-  createDynamicsCompressor(): FakeNode {
-    const compressor = new FakeNode();
+  createDynamicsCompressor(): FakeCompressor {
+    const compressor = new FakeCompressor();
     this.compressors.push(compressor);
     return compressor;
   }
@@ -144,8 +161,14 @@ function voicePlan(voice: string, startsAt: number, endsAt: number): VoicePlan {
   });
 }
 
+function config(
+  overrides: Partial<ReturnType<typeof createDefaultAudioConfig>> = {},
+) {
+  return Object.freeze({ ...createDefaultAudioConfig(), ...overrides });
+}
+
 describe('C07 Web Audio port', () => {
-  test('creates its context on demand and ignores duplicate run/voice reservations', async () => {
+  test('creates its context on demand, applies limiter settings, and deduplicates reservations', async () => {
     FakeAudioContext.latest = null;
     const audio = createWebAudioPort(createDefaultAudioConfig(), FAKE_CONTEXT);
     expect(currentFakeContext()).toBeNull();
@@ -156,79 +179,214 @@ describe('C07 Web Audio port', () => {
     expect(context).not.toBeNull();
     expect(context?.gains).toHaveLength(1);
     expect(context?.compressors).toHaveLength(1);
+    expect(context?.compressors[0]?.threshold.value).toBe(-1);
+    expect(context?.compressors[0]?.knee.value).toBe(0);
+    expect(context?.compressors[0]?.ratio.value).toBe(20);
+    expect(context?.compressors[0]?.attack.value).toBe(0.003);
+    expect(context?.compressors[0]?.release.value).toBe(0.25);
 
     if (context !== null) context.state = 'suspended';
     expect((await audio.ensureReady()).ok).toBe(true);
     expect(context?.resumeCalls).toBe(1);
 
     const run = runId('run-a');
-    const plans = deepFreeze([voicePlan('voice-a', 1, 2)]);
+    const plans = deepFreeze([voicePlan('voice-a', 0, 0.5)]);
     expect(audio.schedule(run, plans).ok).toBe(true);
     expect(audio.schedule(run, plans).ok).toBe(true);
     expect(context?.oscillators).toHaveLength(1);
-    expect(context?.oscillators[0]?.starts).toEqual([1]);
+    expect(context?.oscillators[0]?.starts).toEqual([0.01]);
+    expect(context?.gains[1]?.gain.events.slice(0, 3)).toEqual([
+      { kind: 'set', value: 0, time: 0.01 },
+      { kind: 'ramp', value: (96 / 127) * 0.125, time: 0.02 },
+      { kind: 'set', value: (96 / 127) * 0.125, time: 0.5 },
+    ]);
 
     audio.dispose();
   });
 
-  test('cancels future voices with a short fade and makes cancelRun idempotent', async () => {
+  test('starts from zero after the safety window and keeps a minimum attack and release', async () => {
+    FakeAudioContext.latest = null;
+    const audio = createWebAudioPort(
+      config({ attackSeconds: 0.001, releaseSeconds: 0.001 }),
+      FAKE_CONTEXT,
+    );
+    await audio.ensureReady();
+    const context = currentFakeContext();
+    const run = runId('run-envelope');
+    expect(
+      audio.schedule(run, deepFreeze([voicePlan('voice-envelope', 0, 0.2)])).ok,
+    ).toBe(true);
+
+    expect(context?.oscillators[0]?.starts).toEqual([0.01]);
+    expect(context?.gains[1]?.gain.events).toEqual([
+      { kind: 'set', value: 0, time: 0.01 },
+      { kind: 'ramp', value: (96 / 127) * 0.125, time: 0.015 },
+      { kind: 'set', value: (96 / 127) * 0.125, time: 0.2 },
+      { kind: 'ramp', value: 0, time: 0.2 + 0.005 },
+    ]);
+    expect(context?.oscillators[0]?.stops).toEqual([0.2 + 0.005]);
+    audio.dispose();
+  });
+
+  test('skips voices whose end is at or before the safe start', async () => {
     FakeAudioContext.latest = null;
     const audio = createWebAudioPort(createDefaultAudioConfig(), FAKE_CONTEXT);
     await audio.ensureReady();
     const context = currentFakeContext();
-    const run = runId('run-future');
-    const plan = deepFreeze([voicePlan('voice-future', 3, 4)]);
-    expect(audio.schedule(run, plan).ok).toBe(true);
+    if (context === null) throw new Error('audio context fixture is missing');
+    context.currentTime = 2;
 
-    audio.cancelRun(run, audioTime(0));
-    const stopsAfterFirstCancel = [...(context?.oscillators[0]?.stops ?? [])];
-    audio.cancelRun(run, audioTime(0));
-
-    expect(stopsAfterFirstCancel).toEqual([4.05, 0.02]);
-    expect(context?.oscillators[0]?.stops).toEqual(stopsAfterFirstCancel);
-    expect(context?.gains[1]?.gain.held).toEqual([0]);
+    expect(
+      audio.schedule(
+        runId('run-ended'),
+        deepFreeze([
+          voicePlan('voice-ended', 1, 2.009),
+          voicePlan('voice-finished', 1, 1.9),
+        ]),
+      ).ok,
+    ).toBe(true);
+    expect(context.oscillators).toHaveLength(0);
     audio.dispose();
   });
 
-  test('cancels only the requested voices and ignores unknown IDs', async () => {
+  test('holds and fades an attack-phase voice from a safe future time', async () => {
+    FakeAudioContext.latest = null;
+    const audio = createWebAudioPort(createDefaultAudioConfig(), FAKE_CONTEXT);
+    await audio.ensureReady();
+    const context = currentFakeContext();
+    const run = runId('run-attack-cancel');
+    expect(
+      audio.schedule(run, deepFreeze([voicePlan('voice-attack-cancel', 0, 1)]))
+        .ok,
+    ).toBe(true);
+    if (context === null) throw new Error('audio context fixture is missing');
+    context.currentTime = 0.002;
+
+    audio.cancelVoices(
+      run,
+      deepFreeze([voiceId('voice-attack-cancel')]),
+      audioTime(0),
+    );
+
+    expect(context.gains[1]?.gain.held).toEqual([0.012]);
+    expect(context.gains[1]?.gain.events.at(-1)).toEqual({
+      kind: 'ramp',
+      value: 0,
+      time: 0.062,
+    });
+    expect(context.oscillators[0]?.stops).toEqual([1.05, 0.062]);
+    audio.dispose();
+  });
+
+  test('fades a release-phase voice from the held release level', async () => {
+    FakeAudioContext.latest = null;
+    const audio = createWebAudioPort(createDefaultAudioConfig(), FAKE_CONTEXT);
+    await audio.ensureReady();
+    const context = currentFakeContext();
+    const run = runId('run-release-cancel');
+    expect(
+      audio.schedule(
+        run,
+        deepFreeze([voicePlan('voice-release-cancel', 0, 0.3)]),
+      ).ok,
+    ).toBe(true);
+    if (context === null) throw new Error('audio context fixture is missing');
+    context.currentTime = 0.32;
+
+    audio.cancelRun(run, audioTime(0.3));
+
+    expect(context.gains[1]?.gain.held).toEqual([0.33]);
+    expect(context.gains[1]?.gain.events.at(-1)).toEqual({
+      kind: 'ramp',
+      value: 0,
+      time: 0.38,
+    });
+    expect(context.oscillators[0]?.stops).toEqual([0.35, 0.38]);
+    audio.dispose();
+  });
+
+  test('uses the minimum fade length and accepts only an earlier cancellation', async () => {
+    FakeAudioContext.latest = null;
+    const audio = createWebAudioPort(
+      config({ releaseSeconds: 0.001 }),
+      FAKE_CONTEXT,
+    );
+    await audio.ensureReady();
+    const context = currentFakeContext();
+    const run = runId('run-early-cancel');
+    expect(
+      audio.schedule(run, deepFreeze([voicePlan('voice-early-cancel', 1, 2)]))
+        .ok,
+    ).toBe(true);
+    if (context === null) throw new Error('audio context fixture is missing');
+
+    audio.cancelRun(run, audioTime(0.5));
+    context.currentTime = 0.2;
+    audio.cancelVoices(
+      run,
+      deepFreeze([voiceId('voice-early-cancel')]),
+      audioTime(0.6),
+    );
+    audio.cancelRun(run, audioTime(0.1));
+    audio.cancelRun(run, audioTime(0.1));
+
+    expect(context.oscillators[0]?.stops).toEqual([
+      2.005,
+      0.505,
+      0.2 + 0.01 + 0.005,
+    ]);
+    expect(context.gains[1]?.gain.held).toEqual([0.5, 0.2 + 0.01]);
+    expect(context.gains[1]?.gain.events.at(-1)).toEqual({
+      kind: 'ramp',
+      value: 0,
+      time: 0.2 + 0.01 + 0.005,
+    });
+    audio.dispose();
+  });
+
+  test('cancels only requested voices and ignores unknown IDs', async () => {
     FakeAudioContext.latest = null;
     const audio = createWebAudioPort(createDefaultAudioConfig(), FAKE_CONTEXT);
     await audio.ensureReady();
     const context = currentFakeContext();
     const run = runId('run-selective-cancel');
     expect(
-      audio.schedule(run, [
-        voicePlan('voice-cancelled', 1, 2),
-        voicePlan('voice-kept', 1, 3),
-      ]).ok,
+      audio.schedule(
+        run,
+        deepFreeze([
+          voicePlan('voice-cancelled', 1, 2),
+          voicePlan('voice-kept', 1, 3),
+        ]),
+      ).ok,
     ).toBe(true);
 
     audio.cancelVoices(
       run,
-      [voiceId('voice-cancelled'), voiceId('unknown-voice')],
+      deepFreeze([voiceId('voice-cancelled'), voiceId('unknown-voice')]),
       audioTime(0),
     );
 
-    expect(context?.oscillators[0]?.stops).toEqual([2.05, 0.02]);
+    expect(context?.oscillators[0]?.stops).toEqual([2.05, 0.01 + 0.05]);
     expect(context?.oscillators[1]?.stops).toEqual([3.05]);
     audio.dispose();
   });
 
-  test('allows a cancelled voice that has not started to be scheduled again', async () => {
+  test('does not start a future voice after cancellation and permits a fresh reservation', async () => {
     FakeAudioContext.latest = null;
     const audio = createWebAudioPort(createDefaultAudioConfig(), FAKE_CONTEXT);
     await audio.ensureReady();
     const context = currentFakeContext();
     const run = runId('run-reschedule-cancelled');
     const plan = voicePlan('voice-reschedule-cancelled', 3, 4);
-    expect(audio.schedule(run, [plan]).ok).toBe(true);
+    expect(audio.schedule(run, deepFreeze([plan])).ok).toBe(true);
 
-    audio.cancelVoices(run, [plan.voiceId], audioTime(0));
-    expect(audio.schedule(run, [plan]).ok).toBe(true);
+    audio.cancelVoices(run, deepFreeze([plan.voiceId]), audioTime(0));
+    expect(audio.schedule(run, deepFreeze([plan])).ok).toBe(true);
     context?.oscillators[0]?.onended?.();
-    expect(audio.schedule(run, [plan]).ok).toBe(true);
+    expect(audio.schedule(run, deepFreeze([plan])).ok).toBe(true);
 
     expect(context?.oscillators).toHaveLength(2);
+    expect(context?.oscillators[0]?.stops).toEqual([4.05, 0.01 + 0.05]);
     expect(context?.oscillators[1]?.starts).toEqual([3]);
     audio.dispose();
   });
@@ -239,82 +397,84 @@ describe('C07 Web Audio port', () => {
     await audio.ensureReady();
     const context = currentFakeContext();
     const run = runId('run-no-reschedule-started');
-    const plan = voicePlan('voice-no-reschedule-started', 1, 3);
-    expect(audio.schedule(run, [plan]).ok).toBe(true);
+    const plan = voicePlan('voice-no-reschedule-started', 0, 3);
+    expect(audio.schedule(run, deepFreeze([plan])).ok).toBe(true);
 
     if (context === null) throw new Error('audio context fixture is missing');
-    context.currentTime = 1.1;
-    audio.cancelVoices(run, [plan.voiceId], audioTime(1.1));
-    expect(audio.schedule(run, [plan]).ok).toBe(true);
+    context.currentTime = 0.2;
+    audio.cancelVoices(run, deepFreeze([plan.voiceId]), audioTime(0.2));
+    expect(audio.schedule(run, deepFreeze([plan])).ok).toBe(true);
 
     expect(context.oscillators).toHaveLength(1);
     audio.dispose();
   });
 
-  test('starts a late voice now and skips one whose end has passed', async () => {
+  test('reconstructs an interrupted fallback ramp without reading AudioParam.value', async () => {
+    FakeAudioContext.latest = null;
+    const audio = createWebAudioPort(
+      config({ attackSeconds: 0.2 }),
+      FAKE_CONTEXT,
+    );
+    await audio.ensureReady();
+    const context = currentFakeContext();
+    const run = runId('run-fallback-ramp');
+    expect(
+      audio.schedule(run, deepFreeze([voicePlan('voice-fallback-ramp', 0, 1)]))
+        .ok,
+    ).toBe(true);
+    if (context === null) throw new Error('audio context fixture is missing');
+    context.currentTime = 0.04;
+    const gain = context.gains[1]?.gain;
+    if (gain === undefined) throw new Error('voice gain fixture is missing');
+    gain.cancelAndHoldAtTime = undefined;
+    gain.value = 0.875;
+
+    audio.cancelRun(run, audioTime(0.04));
+
+    const peak = (96 / 127) * 0.125;
+    expect(gain.cancelled).toEqual([0.05]);
+    expect(gain.events.slice(-2)).toEqual([
+      { kind: 'ramp', value: peak * 0.2, time: 0.05 },
+      { kind: 'ramp', value: 0, time: 0.1 },
+    ]);
+    expect(context.oscillators[0]?.stops).toEqual([1.05, 0.1]);
+    audio.dispose();
+  });
+
+  test('keeps late live voices and reports initialization failures as Results', async () => {
     FakeAudioContext.latest = null;
     const audio = createWebAudioPort(createDefaultAudioConfig(), FAKE_CONTEXT);
     await audio.ensureReady();
     const context = currentFakeContext();
-    const run = runId('run-late-window');
     if (context === null) throw new Error('audio context fixture is missing');
     context.currentTime = 2;
 
     expect(
-      audio.schedule(run, [
-        voicePlan('voice-late-but-live', 1, 3),
-        voicePlan('voice-late-and-ended', 1, 1.9),
-      ]).ok,
+      audio.schedule(
+        runId('run-late-window'),
+        deepFreeze([voicePlan('voice-late-but-live', 1, 3)]),
+      ).ok,
     ).toBe(true);
-
-    expect(context.oscillators).toHaveLength(1);
-    expect(context.oscillators[0]?.starts).toEqual([2]);
+    expect(context.oscillators[0]?.starts).toEqual([2.01]);
     audio.dispose();
-  });
 
-  test('keeps future cancellations registered so an earlier time can shorten them', async () => {
-    FakeAudioContext.latest = null;
-    const audio = createWebAudioPort(createDefaultAudioConfig(), FAKE_CONTEXT);
-    await audio.ensureReady();
-    const context = currentFakeContext();
-    const run = runId('run-shorter-cancel');
-    expect(
-      audio.schedule(run, [voicePlan('voice-shorter-cancel', 3, 4)]).ok,
-    ).toBe(true);
-
-    audio.cancelRun(run, audioTime(1));
-    audio.cancelRun(run, audioTime(0.5));
-    audio.cancelRun(run, audioTime(0.5));
-    audio.cancelRun(run, audioTime(0.75));
-
-    expect(context?.oscillators[0]?.stops).toEqual([4.05, 1.02, 0.52]);
-    expect(context?.gains[1]?.gain.held).toEqual([1, 0.5]);
-    context?.oscillators[0]?.onended?.();
-    audio.cancelRun(run, audioTime(0.25));
-    expect(context?.oscillators[0]?.stops).toEqual([4.05, 1.02, 0.52]);
-    audio.dispose();
-  });
-
-  test('shortens future cancellation in environments without cancelAndHoldAtTime', async () => {
-    FakeAudioContext.latest = null;
-    const audio = createWebAudioPort(createDefaultAudioConfig(), FAKE_CONTEXT);
-    await audio.ensureReady();
-    const context = currentFakeContext();
-    const run = runId('run-fallback-cancel');
-    expect(
-      audio.schedule(run, [voicePlan('voice-fallback-cancel', 3, 4)]).ok,
-    ).toBe(true);
-    const gain = context?.gains[1]?.gain;
-    if (gain === undefined) throw new Error('voice gain fixture is missing');
-    gain.cancelAndHoldAtTime = undefined;
-
-    audio.cancelRun(run, audioTime(1));
-    audio.cancelRun(run, audioTime(0.5));
-
-    expect(context?.oscillators[0]?.stops).toEqual([4.05, 1.02, 0.52]);
-    expect(gain.cancelled).toEqual([1, 0.5]);
-    expect(gain.ramps.slice(-2)).toEqual([0, 0]);
-    audio.dispose();
+    const FailingContext = class {
+      constructor() {
+        throw new Error('context unavailable');
+      }
+    } as unknown as AudioContextConstructor;
+    const broken = createWebAudioPort(
+      createDefaultAudioConfig(),
+      FailingContext,
+    );
+    const result = await broken.ensureReady();
+    expect(result).toMatchObject({
+      ok: false,
+      error: { code: 'AudioUnavailable' },
+    });
+    expect(broken.schedule(runId('run-failed'), []).ok).toBe(false);
+    broken.dispose();
+    broken.dispose();
   });
 
   test('makes stopAll and dispose idempotent', async () => {
@@ -323,9 +483,9 @@ describe('C07 Web Audio port', () => {
     await audio.ensureReady();
     const context = currentFakeContext();
     const run = runId('run-stop-all');
-    expect(audio.schedule(run, [voicePlan('voice-stop-all', 1, 2)]).ok).toBe(
-      true,
-    );
+    expect(
+      audio.schedule(run, deepFreeze([voicePlan('voice-stop-all', 1, 2)])).ok,
+    ).toBe(true);
 
     audio.stopAll(audioTime(0));
     const stopsAfterFirstStop = [...(context?.oscillators[0]?.stops ?? [])];
