@@ -31,7 +31,6 @@ import {
   createDefaultSession,
   createDefaultViewConfig,
   createThemePresets,
-  DEFAULT_MIDI_REFERENCE,
   createDefaultPitchSystem,
 } from '../../src/composition/defaults';
 import { resolveAppearance } from '../../src/application/config';
@@ -89,7 +88,6 @@ function makeInput(
     playHead: null,
     view: createDefaultViewConfig(),
     noteEditing: createDefaultAppConfig().mouse.editing,
-    midiReference: DEFAULT_MIDI_REFERENCE,
     pitchSystem: createDefaultPitchSystem(project.space),
     size: SIZE,
     layoutPreferences: createDefaultAppConfig().layout,
@@ -737,7 +735,6 @@ describe('C06 scene', () => {
       input.noteEditing,
       input.size,
       input.layoutPreferences,
-      input.midiReference,
       input.pitchSystem,
     ).layout.roll;
     const marquee = {
@@ -865,14 +862,12 @@ describe('C06 scene', () => {
 
     expect(row).toMatchObject({
       step: 0,
-      midi: null,
       inScale: null,
     });
-    expect(row19).toMatchObject({ step: 19, midi: null, inScale: null });
-    expect(noteRect).toMatchObject({ step: 0, midi: null });
+    expect(row19).toMatchObject({ step: 19, inScale: null });
+    expect(noteRect).toMatchObject({ step: 0 });
     expect(node).toMatchObject({
       step: 0,
-      midi: null,
       colorIndex: null,
       noteName: null,
       keyShape: null,
@@ -880,7 +875,6 @@ describe('C06 scene', () => {
     });
     expect(node19).toMatchObject({
       step: 19,
-      midi: null,
       stepInPeriod: 0,
       colorIndex: null,
       noteName: null,
@@ -895,7 +889,7 @@ describe('C06 scene', () => {
     expect(node19!.subGlow).not.toBeNull();
     expect(node19!.previewGlow).not.toBeNull();
     expect(node!.previewSubGlow).not.toBeNull();
-    expect(scene.roll.previews[0]).toMatchObject({ step: 19, midi: null });
+    expect(scene.roll.previews[0]).toMatchObject({ step: 19 });
     expect(scene.keyboard.keys).toEqual([]);
     expect(
       scene.tonnetz.nodes.some(
@@ -914,7 +908,6 @@ describe('C06 scene', () => {
     expect(backgroundHit).toMatchObject({
       kind: 'roll-background',
       step: 0,
-      midi: null,
     });
   });
 
@@ -1267,12 +1260,7 @@ describe('C06 scene', () => {
 
   test('uses the supplied pitch system for view geometry', () => {
     const project = createDefaultProject();
-    const reference = Object.freeze({
-      note: 69,
-      hz: 440,
-      toleranceSemitones: 1e-6,
-    });
-    const input = deepFreeze(makeInput(project, { midiReference: reference }));
+    const input = deepFreeze(makeInput(project));
     const geometry = buildViewGeometry(
       input.project,
       input.session,
@@ -1280,7 +1268,6 @@ describe('C06 scene', () => {
       input.noteEditing,
       input.size,
       input.layoutPreferences,
-      input.midiReference,
       input.pitchSystem,
     );
     const scene = buildScene(input);
@@ -1796,19 +1783,6 @@ describe('C06 scene', () => {
     );
   });
 
-  test('attaches legacy MIDI aliases for the existing 12-tone callers', () => {
-    const scene = sceneWith(makeInput());
-    const row = scene.pitchRows.find(({ step }) => step === 0);
-    const key = scene.keyboard.keys.find(({ step }) => step === 4);
-    const node = scene.tonnetz.nodes.find(
-      ({ step, coord }) => step === 0 && coord.u === 0 && coord.v === 0,
-    );
-
-    expect(row?.midi).toBe(60);
-    expect(key?.midi).toBe(64);
-    expect(node?.midi).toBe(60);
-  });
-
   test('keeps frozen inputs unchanged and marks degenerate Tonnetz geometry', () => {
     const project = createDefaultProject();
     const input = deepFreeze(
@@ -1823,7 +1797,6 @@ describe('C06 scene', () => {
       input.noteEditing,
       input.size,
       input.layoutPreferences,
-      input.midiReference,
       input.pitchSystem,
     );
     const scene = buildScene(input);
@@ -1837,7 +1810,7 @@ describe('C06 scene', () => {
     expect(Object.isFrozen(input.view)).toBe(true);
   });
 
-  test('keeps pitch rows and keys when the representative projection cannot resolve MIDI aliases', () => {
+  test('keeps pitch rows and keys when the Tonnetz projection is degenerate', () => {
     const project = createDefaultProject();
     const input = deepFreeze(
       makeInput(project, {
@@ -1853,8 +1826,8 @@ describe('C06 scene', () => {
 
     expect(scene.geometry.tonnetz).toBeNull();
     expect(scene.tonnetz.nodes).toEqual([]);
-    expect(row).toMatchObject({ step: 0, midi: null });
-    expect(key).toMatchObject({ step: 0, midi: null });
+    expect(row).toMatchObject({ step: 0 });
+    expect(key).toMatchObject({ step: 0 });
   });
 
   test('builds lane marks, carried values, labels and row-aware ruler hits', () => {

@@ -18,7 +18,6 @@ import {
   createDefaultSession,
   createDefaultViewConfig,
   createThemePresets,
-  DEFAULT_MIDI_REFERENCE,
   createDefaultPitchSystem,
 } from '../../src/composition/defaults';
 import { deepFreeze } from '../fixtures/project';
@@ -76,7 +75,6 @@ function makeInput(
     playHead: null,
     view: createDefaultViewConfig(),
     noteEditing: createDefaultAppConfig().mouse.editing,
-    midiReference: DEFAULT_MIDI_REFERENCE,
     pitchSystem: createDefaultPitchSystem(project.space),
     size: SIZE,
     layoutPreferences: createDefaultAppConfig().layout,

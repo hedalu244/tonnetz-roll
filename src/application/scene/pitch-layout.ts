@@ -1,21 +1,14 @@
-import type {
-  Project,
-  RepresentativeProjection,
-  ScaleDefinition,
-  Tick,
-} from '../../core/model';
+import type { Project, ScaleDefinition, Tick } from '../../core/model';
 import { scaleSegments } from '../../core/timeline';
 import type { ScaleSegment, TimelineDefaults } from '../../core/timeline';
 import { log2HzToY, tickToX } from '../../core/geometry';
 import type { PitchAxis, Rect, TimeAxis } from '../../core/geometry';
-import { representGridStep, pitchToMidi } from '../../core/pitch';
 import type { PitchSystem } from '../../core/pitch';
 import type {
   PitchBand,
   PitchRow,
   KeyboardKey,
   SceneGlow,
-  SceneInput,
   SceneRowSegment,
 } from './types';
 import type { SceneStyleResolver } from './style-resolver';
@@ -30,14 +23,11 @@ type WhiteKeyGroup = Readonly<{
 }>;
 
 export type PitchRowsAndKeysInput = Readonly<{
-  space: Project['space'];
-  projection: RepresentativeProjection;
   rollArea: Rect;
   keyboardArea: Rect;
   pitchAxis: PitchAxis;
   timeAxis: TimeAxis;
   pitchRowHeight: number;
-  midiReference: SceneInput['midiReference'];
   pitchSystem: PitchSystem;
   scale: ScaleDefinition;
   scaleMap: Project['scaleMap'];
@@ -195,15 +185,6 @@ export function buildPitchRowsAndKeys(
   for (let step = range.max; step >= range.min; step -= 1) {
     const info = stepInfo(pitchSystem, step, input.scale);
     if (info === null) continue;
-    const representative = representGridStep(
-      input.space,
-      step,
-      input.projection,
-    );
-    const mappedMidi = representative.ok
-      ? pitchToMidi(input.space, representative.value, input.midiReference)
-      : null;
-    const midi = mappedMidi?.ok ? mappedMidi.value : null;
     const centerY = centerYForStep(pitchAxis, pitchSystem, step);
     const black = info.keyShape === 'black';
     const rowRect = Object.freeze({
@@ -244,7 +225,6 @@ export function buildPitchRowsAndKeys(
       pitchRows.push(
         Object.freeze({
           step,
-          midi,
           y: centerY,
           height,
           black,
@@ -276,7 +256,6 @@ export function buildPitchRowsAndKeys(
       colorIndex: info.colorIndex,
       keyShape: info.keyShape,
       noteName: info.noteName,
-      midi,
       centerY,
       rect: keyboard.rect,
       centerRect: Object.freeze({
@@ -325,7 +304,6 @@ export function buildPitchBands(
     bands.push(
       Object.freeze({
         step: row.step,
-        midi: row.midi,
         y: row.rect.y,
         height: row.height,
         glow,

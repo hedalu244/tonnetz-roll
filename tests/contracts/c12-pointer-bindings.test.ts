@@ -148,7 +148,7 @@ describe('C12 runtime', () => {
     );
     const keyboardKey = editor
       .getSnapshot()
-      .scene.keyboard.keys.find(({ midi }) => midi === 60);
+      .scene.keyboard.keys.find(({ step }) => step === 0);
     if (keyboardKey === undefined) throw new Error('Keyboard key is missing');
     dispatch(editor, {
       type: 'pointer-down',
@@ -283,7 +283,7 @@ describe('C12 runtime', () => {
       },
     });
     const scene = editor.getSnapshot().scene;
-    const row = scene.pitchRows.find(({ midi }) => midi === 60)!;
+    const row = scene.pitchRows.find(({ step }) => step === 0)!;
     const point = {
       x: tickToX(scene.geometry.timeAxis, 243 as Tick),
       y: row.y,
@@ -683,7 +683,7 @@ describe('C12 runtime', () => {
 
     const key = editor
       .getSnapshot()
-      .scene.keyboard.keys.find(({ midi }) => midi === 60);
+      .scene.keyboard.keys.find(({ step }) => step === 0);
     if (key === undefined) throw new Error('Keyboard key is missing');
     dispatch(editor, {
       type: 'pointer-down',
@@ -1066,7 +1066,7 @@ describe('C12 runtime', () => {
       },
     });
     const scene = editor.getSnapshot().scene;
-    const row = scene.pitchRows.find(({ midi }) => midi === 60);
+    const row = scene.pitchRows.find(({ step }) => step === 0);
     if (row === undefined) throw new Error('MIDI 60 row is not visible');
     const point = {
       x: tickToX(scene.geometry.timeAxis, 243 as Tick),
@@ -1132,7 +1132,7 @@ describe('C12 runtime', () => {
       },
     });
     const scene = editor.getSnapshot().scene;
-    const row = scene.pitchRows.find(({ midi }) => midi === 60);
+    const row = scene.pitchRows.find(({ step }) => step === 0);
     if (row === undefined) throw new Error('MIDI 60 row is not visible');
     const point = {
       x: tickToX(scene.geometry.timeAxis, 243 as Tick),
@@ -1995,7 +1995,7 @@ describe('C12 runtime', () => {
     const editor = createRuntime();
     const key = editor
       .getSnapshot()
-      .scene.keyboard.keys.find(({ midi }) => midi === 60);
+      .scene.keyboard.keys.find(({ step }) => step === 0);
     if (key === undefined) throw new Error('Keyboard key is missing');
     const point = { x: key.rect.x + 2, y: key.centerY };
     dispatch(editor, {
@@ -2051,7 +2051,7 @@ describe('C12 runtime', () => {
     const node = editor
       .getSnapshot()
       .scene.tonnetz.nodes.find(
-        ({ midi, coord }) => midi === 60 && coord.u === 0 && coord.v === 0,
+        ({ step, coord }) => step === 0 && coord.u === 0 && coord.v === 0,
       );
     if (node === undefined) throw new Error('Target Tonnetz node is missing');
     dispatch(editor, {

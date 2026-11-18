@@ -200,7 +200,6 @@ export function createSnapshotBuilder(dependencies: SnapshotDependencies) {
       dependencies.settings.mouse.editing,
       state.size,
       layoutPreferences,
-      initial.midiReference,
       dependencies.settings.pitchSystem,
     );
     const stepPreviews = dependencies.stepInput.previews(
@@ -230,7 +229,6 @@ export function createSnapshotBuilder(dependencies: SnapshotDependencies) {
       playHead: dependencies.playback.getPlayHead(),
       view: dependencies.settings.viewConfig,
       noteEditing: dependencies.settings.mouse.editing,
-      midiReference: initial.midiReference,
       pitchSystem: dependencies.settings.pitchSystem,
       size: state.size,
       layoutPreferences,

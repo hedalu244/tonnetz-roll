@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import type { Tick, TickDuration } from '../../src/core/model';
 import { representativeProjection, tickToX } from '../../src/core/geometry';
-import { pitchFromMidi } from '../../src/core/pitch';
+import { representGridStep } from '../../src/core/pitch';
 import { hitTest } from '../../src/application/scene';
 import type { EditorController } from '../../src/application/interaction';
 import { dispatchEditorIntent } from '../fixtures/editor-intent';
@@ -9,7 +9,6 @@ import {
   createDefaultProject,
   createDefaultSession,
   createDefaultViewConfig,
-  DEFAULT_MIDI_REFERENCE,
 } from '../../src/composition/defaults';
 import { createRuntime, dispatch, noteFor } from '../fixtures/c12-runtime';
 
@@ -40,7 +39,7 @@ describe('C12 runtime', () => {
       },
     });
     const scene = editor.getSnapshot().scene;
-    const row = scene.pitchRows.find(({ midi }) => midi === 60)!;
+    const row = scene.pitchRows.find(({ step }) => step === 0)!;
     const firstPoint = {
       x: tickToX(scene.geometry.timeAxis, 243 as Tick),
       y: row.y,
@@ -820,7 +819,7 @@ describe('C12 runtime', () => {
     dispatch(editor, { type: 'pan-tonnetz', deltaX: 80 });
     expect(editor.getSnapshot().editor.session.viewport).toBe(viewport);
 
-    const key = scene.keyboard.keys.find(({ midi }) => midi === 64)!;
+    const key = scene.keyboard.keys.find(({ step }) => step === 4)!;
     dispatch(editor, {
       type: 'pointer-down',
       area: 'keyboard',
@@ -937,7 +936,7 @@ describe('C12 runtime', () => {
     const tonnetzScene = tonnetz.getSnapshot().scene;
     const node = tonnetzScene.tonnetz.nodes.find(
       (candidate) =>
-        candidate.midi === 60 &&
+        candidate.step === 0 &&
         candidate.coord.u === 0 &&
         candidate.coord.v === 0,
     )!;
@@ -949,7 +948,7 @@ describe('C12 runtime', () => {
     const keyboard = createRuntime();
     const keyboardScene = keyboard.getSnapshot().scene;
     const key = keyboardScene.keyboard.keys.find(
-      (candidate) => candidate.midi === 60,
+      (candidate) => candidate.step === 0,
     )!;
     const keyPoint = {
       x: key.rect.x + key.rect.width / 2,
@@ -962,7 +961,7 @@ describe('C12 runtime', () => {
 
     const roll = createRuntime();
     const rollScene = roll.getSnapshot().scene;
-    const row = rollScene.pitchRows.find((candidate) => candidate.midi === 60)!;
+    const row = rollScene.pitchRows.find((candidate) => candidate.step === 0)!;
     const cellLine = rollScene.roll.gridLines.find(
       (candidate) => candidate.kind === 'grid' && candidate.tick === 240,
     )!;
@@ -982,7 +981,7 @@ describe('C12 runtime', () => {
       value: { noteQuarters: 1, kind: 'straight', swing: 0 },
     });
     const rollScene = quarterRoll.getSnapshot().scene;
-    const rollRow = rollScene.pitchRows.find(({ midi }) => midi === 60)!;
+    const rollRow = rollScene.pitchRows.find(({ step }) => step === 0)!;
     const rollPoint = {
       x: tickToX(rollScene.geometry.timeAxis, 100 as Tick),
       y: rollRow.y,
@@ -1000,7 +999,7 @@ describe('C12 runtime', () => {
     });
     const key = quarterKeyboard
       .getSnapshot()
-      .scene.keyboard.keys.find(({ midi }) => midi === 60)!;
+      .scene.keyboard.keys.find(({ step }) => step === 0)!;
     finishPointer(quarterKeyboard, 'keyboard', {
       x: key.rect.x + key.rect.width / 2,
       y: key.centerY,
@@ -1018,7 +1017,7 @@ describe('C12 runtime', () => {
     const node = quarterTonnetz
       .getSnapshot()
       .scene.tonnetz.nodes.find(
-        ({ midi, coord }) => midi === 60 && coord.u === 0 && coord.v === 0,
+        ({ step, coord }) => step === 0 && coord.u === 0 && coord.v === 0,
       )!;
     finishPointer(quarterTonnetz, 'tonnetz', node.center);
     expect(quarterTonnetz.getSnapshot().editor.project.notes[0]?.duration).toBe(
@@ -1034,7 +1033,7 @@ describe('C12 runtime', () => {
     dispatch(unsnapped, { type: 'set-snap-enabled', value: false });
     const unsnappedKey = unsnapped
       .getSnapshot()
-      .scene.keyboard.keys.find(({ midi }) => midi === 60)!;
+      .scene.keyboard.keys.find(({ step }) => step === 0)!;
     finishPointer(unsnapped, 'keyboard', {
       x: unsnappedKey.rect.x + unsnappedKey.rect.width / 2,
       y: unsnappedKey.centerY,
@@ -1053,7 +1052,7 @@ describe('C12 runtime', () => {
     });
     const dragKey = returnedDrag
       .getSnapshot()
-      .scene.keyboard.keys.find(({ midi }) => midi === 60)!;
+      .scene.keyboard.keys.find(({ step }) => step === 0)!;
     const start = {
       x: dragKey.rect.x + dragKey.rect.width / 2,
       y: dragKey.centerY,
@@ -1097,7 +1096,7 @@ describe('C12 runtime', () => {
     expect(editor.getSnapshot().editor.session.editHead).toBe(320);
     const key = editor
       .getSnapshot()
-      .scene.keyboard.keys.find(({ midi }) => midi === 60)!;
+      .scene.keyboard.keys.find(({ step }) => step === 0)!;
     finishPointer(editor, 'keyboard', {
       x: key.rect.x + key.rect.width / 2,
       y: key.centerY,
@@ -1120,7 +1119,7 @@ describe('C12 runtime', () => {
     expect(editor.getSnapshot().editor.session.editHead).toBe(360);
     const key = editor
       .getSnapshot()
-      .scene.keyboard.keys.find(({ midi }) => midi === 60)!;
+      .scene.keyboard.keys.find(({ step }) => step === 0)!;
     finishPointer(editor, 'keyboard', {
       x: key.rect.x + key.rect.width / 2,
       y: key.centerY,
@@ -1162,7 +1161,7 @@ describe('C12 runtime', () => {
       .getSnapshot()
       .scene.tonnetz.nodes.find(
         (candidate) =>
-          candidate.midi === 60 &&
+          candidate.step === 0 &&
           candidate.coord.u === 0 &&
           candidate.coord.v === 0,
       )!;
@@ -1184,7 +1183,7 @@ describe('C12 runtime', () => {
 
     const rollRight = createRuntime({ project });
     const rightScene = rollRight.getSnapshot().scene;
-    const rightRow = rightScene.pitchRows.find(({ midi }) => midi === 60)!;
+    const rightRow = rightScene.pitchRows.find(({ step }) => step === 0)!;
     const rightPoint = {
       x: tickToX(rightScene.geometry.timeAxis, 400 as Tick),
       y: rightRow.y,
@@ -1211,7 +1210,7 @@ describe('C12 runtime', () => {
 
     const rollLeft = createRuntime({ project });
     const leftScene = rollLeft.getSnapshot().scene;
-    const leftRow = leftScene.pitchRows.find(({ midi }) => midi === 60)!;
+    const leftRow = leftScene.pitchRows.find(({ step }) => step === 0)!;
     const leftPoint = {
       x: tickToX(leftScene.geometry.timeAxis, 400 as Tick),
       y: leftRow.y,
@@ -1242,7 +1241,7 @@ describe('C12 runtime', () => {
     for (const pressedTick of [250, 470]) {
       const editor = createRuntime({ project });
       const scene = editor.getSnapshot().scene;
-      const row = scene.pitchRows.find(({ midi }) => midi === 60)!;
+      const row = scene.pitchRows.find(({ step }) => step === 0)!;
       const start = {
         x: tickToX(scene.geometry.timeAxis, pressedTick as Tick),
         y: row.y,
@@ -1270,7 +1269,7 @@ describe('C12 runtime', () => {
 
     const sameCellLeft = createRuntime({ project });
     const leftScene = sameCellLeft.getSnapshot().scene;
-    const leftRow = leftScene.pitchRows.find(({ midi }) => midi === 60)!;
+    const leftRow = leftScene.pitchRows.find(({ step }) => step === 0)!;
     const leftStart = {
       x: tickToX(leftScene.geometry.timeAxis, 470 as Tick),
       y: leftRow.y,
@@ -1304,9 +1303,7 @@ describe('C12 runtime', () => {
       },
     });
     const scrolledScene = scrolled.getSnapshot().scene;
-    const scrolledRow = scrolledScene.pitchRows.find(
-      ({ midi }) => midi === 60,
-    )!;
+    const scrolledRow = scrolledScene.pitchRows.find(({ step }) => step === 0)!;
     const scrolledStart = {
       x: tickToX(scrolledScene.geometry.timeAxis, 1600 as Tick),
       y: scrolledRow.y,
@@ -1343,7 +1340,7 @@ describe('C12 runtime', () => {
       session: { ...createDefaultSession(project), editHead: previousHead },
     });
     const initial = editor.getSnapshot();
-    const row = initial.scene.pitchRows.find(({ midi }) => midi === 60)!;
+    const row = initial.scene.pitchRows.find(({ step }) => step === 0)!;
     const point = {
       x: tickToX(initial.scene.geometry.timeAxis, 400 as Tick),
       y: row.y,
@@ -1400,7 +1397,7 @@ describe('C12 runtime', () => {
       },
     });
     const initial = editor.getSnapshot();
-    const row = initial.scene.pitchRows.find(({ midi }) => midi === 60)!;
+    const row = initial.scene.pitchRows.find(({ step }) => step === 0)!;
     const start = {
       x: tickToX(initial.scene.geometry.timeAxis, 400 as Tick),
       y: row.y,
@@ -1426,7 +1423,7 @@ describe('C12 runtime', () => {
     );
     expect(moving.editor.session.editHead).toBe(0);
     const activeGlow = moving.scene.pitchBands.find(
-      ({ midi }) => midi === 60,
+      ({ step }) => step === 0,
     )?.glow;
     const displayedActiveNote = moving.scene.roll.notes.find(
       ({ active }) => active,
@@ -1437,7 +1434,7 @@ describe('C12 runtime', () => {
     );
     dispatch(editor, { type: 'cancel-gesture', reason: 'escape' });
     expect(
-      editor.getSnapshot().scene.pitchBands.find(({ midi }) => midi === 60)
+      editor.getSnapshot().scene.pitchBands.find(({ step }) => step === 0)
         ?.glow ?? null,
     ).toBeNull();
     editor.dispose();
@@ -1449,7 +1446,7 @@ describe('C12 runtime', () => {
       .getSnapshot()
       .scene.tonnetz.nodes.find(
         (candidate) =>
-          candidate.midi === 60 &&
+          candidate.step === 0 &&
           candidate.coord.u === 0 &&
           candidate.coord.v === 0,
       )!;
@@ -1462,15 +1459,12 @@ describe('C12 runtime', () => {
     const keyboard = createRuntime();
     const before = keyboard.getSnapshot();
     const key = before.scene.keyboard.keys.find(
-      (candidate) => candidate.midi === 60,
+      (candidate) => candidate.step === 0,
     )!;
-    if (key.midi === null)
-      throw new Error('default keyboard key has a MIDI alias');
     const projection = representativeProjection(before.scene.geometry.tonnetz!);
-    const expected = pitchFromMidi(
+    const expected = representGridStep(
       before.editor.project.space,
-      key.midi,
-      DEFAULT_MIDI_REFERENCE,
+      key.step,
       projection,
     );
     expect(expected.ok).toBe(true);
@@ -1489,7 +1483,7 @@ describe('C12 runtime', () => {
     const before = editor.getSnapshot();
     const node = before.scene.tonnetz.nodes.find(
       (candidate) =>
-        candidate.midi === 60 &&
+        candidate.step === 0 &&
         candidate.coord.u === 0 &&
         candidate.coord.v === 0,
     )!;
@@ -1520,7 +1514,7 @@ describe('C12 runtime', () => {
     const scene = editor.getSnapshot().scene;
     const node = scene.tonnetz.nodes.find(
       (candidate) =>
-        candidate.midi === 60 &&
+        candidate.step === 0 &&
         candidate.coord.u === 0 &&
         candidate.coord.v === 0,
     )!;
@@ -1543,7 +1537,7 @@ describe('C12 runtime', () => {
       },
     });
     const scene = editor.getSnapshot().scene;
-    const row = scene.pitchRows.find(({ midi }) => midi === 60)!;
+    const row = scene.pitchRows.find(({ step }) => step === 0)!;
     const start = {
       x: tickToX(scene.geometry.timeAxis, 400 as Tick),
       y: row.y,
@@ -1658,7 +1652,7 @@ describe('C12 runtime', () => {
     const scene = editor.getSnapshot().scene;
     const node = scene.tonnetz.nodes.find(
       (candidate) =>
-        candidate.midi === 60 &&
+        candidate.step === 0 &&
         candidate.coord.u === 0 &&
         candidate.coord.v === 0,
     )!;
@@ -1678,7 +1672,7 @@ describe('C12 runtime', () => {
     });
     const key = editor
       .getSnapshot()
-      .scene.keyboard.keys.find((candidate) => candidate.midi === 60)!;
+      .scene.keyboard.keys.find((candidate) => candidate.step === 0)!;
     finishPointer(editor, 'keyboard', {
       x: key.rect.x + key.rect.width / 2,
       y: key.centerY,
@@ -1702,7 +1696,7 @@ describe('C12 runtime', () => {
       .getSnapshot()
       .scene.tonnetz.nodes.find(
         (candidate) =>
-          candidate.midi === 60 &&
+          candidate.step === 0 &&
           candidate.coord.u === 0 &&
           candidate.coord.v === 0,
       )!;

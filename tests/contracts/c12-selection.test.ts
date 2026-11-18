@@ -285,11 +285,11 @@ function configWithLayout(layout: Partial<AppConfig['layout']>): AppConfig {
   });
 }
 
-function keyPoint(editor: EditorController, midi: number) {
+function keyPoint(editor: EditorController, step: number) {
   const key = editor
     .getSnapshot()
-    .scene.keyboard.keys.find((candidate) => candidate.midi === midi);
-  if (key === undefined) throw new Error(`MIDI ${midi} key is not visible`);
+    .scene.keyboard.keys.find((candidate) => candidate.step === step);
+  if (key === undefined) throw new Error(`Step ${step} key is not visible`);
   return center(key.rect);
 }
 
@@ -571,7 +571,7 @@ describe('C12 selection runtime', () => {
         selection: beforeSelection,
         timelineSelection: [{ lane: 'tempo', at: 0 as Tick }],
       });
-      const point = keyPoint(editor, 60);
+      const point = keyPoint(editor, 0);
       dispatchEditorIntent(editor, {
         type: 'pointer-down',
         area: 'keyboard',
@@ -629,7 +629,7 @@ describe('C12 selection runtime', () => {
       editHead: 240 as Tick,
     });
     const originalProject = editor.getSnapshot().editor.project;
-    const point = keyPoint(editor, 60);
+    const point = keyPoint(editor, 0);
     dispatchEditorIntent(editor, {
       type: 'pointer-down',
       area: 'keyboard',
@@ -871,12 +871,12 @@ describe('C12 selection runtime', () => {
     editor.dispose();
   });
 
-  test('Ctrl-clicking the keyboard selects editable notes at that MIDI pitch and Shift adds them', () => {
+  test('Ctrl-clicking the keyboard selects editable notes at that step and Shift adds them', () => {
     const editor = createRuntime();
     clickNote(editor, 'selection-second');
     const before = editor.getSnapshot();
-    const key = before.scene.keyboard.keys.find(({ midi }) => midi === 60);
-    if (key === undefined) throw new Error('MIDI 60 key is not visible');
+    const key = before.scene.keyboard.keys.find(({ step }) => step === 0);
+    if (key === undefined) throw new Error('Step 0 key is not visible');
     const point = center(key.rect);
 
     dispatchEditorIntent(editor, {

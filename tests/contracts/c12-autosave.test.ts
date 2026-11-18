@@ -189,7 +189,7 @@ function runtime(options: RuntimeOptions = {}): {
 function addNote(editor: EditorController, midi: number): void {
   const key = editor
     .getSnapshot()
-    .scene.keyboard.keys.find((candidate) => candidate.midi === midi);
+    .scene.keyboard.keys.find((candidate) => candidate.step === midi - 60);
   if (key === undefined) throw new Error('keyboard fixture is missing');
   const point = { x: key.rect.x + key.rect.width / 2, y: key.centerY };
   dispatchEditorIntent(editor, {

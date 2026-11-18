@@ -235,7 +235,7 @@ async function load(
 function addSelectedNote(editor: EditorController): void {
   const key = editor
     .getSnapshot()
-    .scene.keyboard.keys.find((candidate) => candidate.midi === 60);
+    .scene.keyboard.keys.find((candidate) => candidate.step === 0);
   if (key === undefined) throw new Error('keyboard fixture is missing');
   const point = { x: key.rect.x + key.rect.width / 2, y: key.centerY };
   dispatch(editor, {
@@ -379,7 +379,7 @@ describe('C12 MIDI load runtime', () => {
     const editor = createRuntime({ filePort: files });
     const key = editor
       .getSnapshot()
-      .scene.keyboard.keys.find((candidate) => candidate.midi === 60)!;
+      .scene.keyboard.keys.find((candidate) => candidate.step === 0)!;
     dispatch(editor, {
       type: 'pointer-down',
       area: 'keyboard',
@@ -451,7 +451,7 @@ describe('C12 MIDI load runtime', () => {
     expect(before.scene.roll.notes).toHaveLength(2);
     expect(
       before.scene.tonnetz.nodes.some(
-        (node) => node.midi === 64 && node.glow !== null,
+        (node) => node.step === 4 && node.glow !== null,
       ),
     ).toBe(true);
 
@@ -471,14 +471,14 @@ describe('C12 MIDI load runtime', () => {
     expect(after.scene.roll.notes).toHaveLength(1);
     expect(
       after.scene.tonnetz.nodes.some(
-        (node) => node.midi === 64 && node.glow !== null,
+        (node) => node.step === 4 && node.glow !== null,
       ),
     ).toBe(false);
     expect(
       after.scene.keyboard.keys.some(
         (key) =>
-          key.midi === 64 &&
-          after.scene.pitchBands.some(({ midi }) => midi === key.midi),
+          key.step === 4 &&
+          after.scene.pitchBands.some(({ step }) => step === key.step),
       ),
     ).toBe(false);
     expect(audio.scheduled).toEqual(scheduled);

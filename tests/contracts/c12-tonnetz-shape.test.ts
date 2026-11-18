@@ -25,8 +25,8 @@ describe('C12 Tonnetz shape runtime', () => {
       expect(scene.tonnetz.nodes.length).toBeGreaterThan(0);
       let alignedNodes = 0;
       for (const node of scene.tonnetz.nodes) {
-        const key = scene.keyboard.keys.find(({ midi }) => midi === node.midi);
-        const row = scene.pitchRows.find(({ midi }) => midi === node.midi);
+        const key = scene.keyboard.keys.find(({ step }) => step === node.step);
+        const row = scene.pitchRows.find(({ step }) => step === node.step);
         if (key !== undefined && row !== undefined) {
           expect(node.center.y).toBeCloseTo(key.centerY, 8);
           expect(node.center.y).toBeCloseTo(row.y, 8);
@@ -38,8 +38,8 @@ describe('C12 Tonnetz shape runtime', () => {
         new Set([0, 1, 2]),
       );
       for (const edge of scene.tonnetz.edges) {
-        if (edge.fromMidi !== null && edge.toMidi !== null)
-          expect(edge.toMidi - edge.fromMidi).toBe(intervals[edge.kind]);
+        if (edge.fromStep !== null && edge.toStep !== null)
+          expect(edge.toStep - edge.fromStep).toBe(intervals[edge.kind]);
       }
       editor.dispose();
     },
@@ -53,8 +53,8 @@ describe('C12 Tonnetz shape runtime', () => {
     );
     const after = editor.getSnapshot().scene.tonnetz.nodes;
     expect(after.length).toBeGreaterThan(0);
-    expect(new Set(after.map(({ midi }) => midi))).toEqual(
-      new Set(before.map(({ midi }) => midi)),
+    expect(new Set(after.map(({ step }) => step))).toEqual(
+      new Set(before.map(({ step }) => step)),
     );
     expect(
       new Set(after.map(({ coord }) => `${coord.u},${coord.v}`)).size,
@@ -65,7 +65,7 @@ describe('C12 Tonnetz shape runtime', () => {
     const editor = createRuntime();
     const key = editor
       .getSnapshot()
-      .scene.keyboard.keys.find(({ midi }) => midi === 64)!;
+      .scene.keyboard.keys.find(({ step }) => step === 4)!;
     const point = deepFreeze({
       x: key.rect.x + key.rect.width / 2,
       y: key.centerY,

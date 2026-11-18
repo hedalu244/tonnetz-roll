@@ -175,7 +175,6 @@ export function createSceneBuilder(): (input: SceneInput) => EditorScene {
       noteEditing: input.noteEditing,
       size: input.size,
       layoutPreferences,
-      midiReference: input.midiReference,
       pitchSystem: input.pitchSystem,
       layoutAnchor: input.layoutAnchor,
     });
@@ -184,7 +183,6 @@ export function createSceneBuilder(): (input: SceneInput) => EditorScene {
       viewport: session.viewport,
       view: input.view,
       noteEditing: input.noteEditing,
-      midiReference: input.midiReference,
       pitchSystem: input.pitchSystem,
       layout: geometry.contentLayout,
       contentOffsets: geometry.contentOffsets,
@@ -231,7 +229,6 @@ export function createSceneBuilder(): (input: SceneInput) => EditorScene {
         ringGapRatio: input.view.tonnetzRingGapRatio,
         labelMinFontPx: input.view.tonnetzLabelMinFontPx,
         metrics,
-        midiReference: input.midiReference,
         scale: displayScale,
         styles,
       }),
@@ -248,7 +245,6 @@ export function createSceneBuilder(): (input: SceneInput) => EditorScene {
         space: project.space,
         transform: contentGeometry.tonnetz,
         nodes: baseNodes,
-        midiReference: input.midiReference,
       }),
     );
     const tonnetz = tonnetzFor({ nodes, edges, metrics });
@@ -258,14 +254,6 @@ export function createSceneBuilder(): (input: SceneInput) => EditorScene {
       pitchAxis: contentGeometry.pitchAxis,
       timeAxis: contentGeometry.timeAxis,
       pitchRowHeight: session.viewport.pitchRowHeight,
-      midiReference: input.midiReference,
-      space: project.space,
-      projection:
-        contentGeometry.tonnetz?.projection ??
-        Object.freeze({
-          basisId: project.space.basis.id,
-          horizontalForm: input.view.tonnetzHorizontalForm,
-        }),
       pitchSystem: input.pitchSystem,
       scale: displayScale,
       scaleMap: project.scaleMap,
@@ -310,7 +298,6 @@ export function createSceneBuilder(): (input: SceneInput) => EditorScene {
         timeAxis: contentGeometry.timeAxis,
         pitchRowHeight: session.viewport.pitchRowHeight,
         eligibleNotes,
-        midiReference: input.midiReference,
         pitchSystem: input.pitchSystem,
         defaults: input.timelineDefaults,
         textColor: input.appearance.theme.colors.text,

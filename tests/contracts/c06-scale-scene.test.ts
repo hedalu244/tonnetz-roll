@@ -8,7 +8,7 @@ import type {
   TickDuration,
   Velocity,
 } from '../../src/core/model';
-import { pitchFromMidi } from '../../src/core/pitch';
+import { pitchFromMidi } from '../../src/core/midi';
 import {
   hitTest,
   buildScene,
@@ -147,7 +147,6 @@ function input(
     playHead: null,
     view: createDefaultViewConfig(),
     noteEditing: createDefaultAppConfig().mouse.editing,
-    midiReference: DEFAULT_MIDI_REFERENCE,
     pitchSystem: createDefaultPitchSystem(project.space),
     size: SIZE,
     layoutPreferences: createDefaultAppConfig().layout,

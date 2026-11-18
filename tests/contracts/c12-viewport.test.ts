@@ -301,10 +301,10 @@ function dispatch(editor: EditorController, intent: EditorIntentInput): void {
   dispatchEditorIntent(editor, intent);
 }
 
-function keyboardPoint(editor: EditorController, midi: number) {
+function keyboardPoint(editor: EditorController, step: number) {
   const key = editor
     .getSnapshot()
-    .scene.keyboard.keys.find((candidate) => candidate.midi === midi);
+    .scene.keyboard.keys.find((candidate) => candidate.step === step);
   if (key === undefined) throw new Error('keyboard fixture is missing');
   return { x: key.rect.x + key.rect.width / 2, y: key.centerY };
 }
@@ -598,7 +598,7 @@ describe('C12 viewport', () => {
 
   test('ignores zoom and scrolling during a gesture and dismisses notices', () => {
     const editor = createRuntime();
-    const point = keyboardPoint(editor, 60);
+    const point = keyboardPoint(editor, 0);
     dispatch(editor, {
       type: 'pointer-down',
       area: 'keyboard',
@@ -620,7 +620,7 @@ describe('C12 viewport', () => {
     const noticeEditor = createRuntime({
       view: { ...createDefaultViewConfig(), tonnetzHorizontalRatio: 0 },
     });
-    const invalidPoint = keyboardPoint(noticeEditor, 60);
+    const invalidPoint = keyboardPoint(noticeEditor, 0);
     dispatch(noticeEditor, {
       type: 'pointer-down',
       area: 'keyboard',
@@ -639,7 +639,7 @@ describe('C12 viewport', () => {
   test('zoom preserves existing note ticks and the same drag becomes shorter in ticks', () => {
     const editor = createRuntime();
     dispatch(editor, { type: 'set-snap-enabled', value: false });
-    const firstStart = keyboardPoint(editor, 60);
+    const firstStart = keyboardPoint(editor, 0);
     dispatch(editor, {
       type: 'pointer-down',
       area: 'keyboard',
@@ -670,7 +670,7 @@ describe('C12 viewport', () => {
       first?.duration,
     );
 
-    const secondStart = keyboardPoint(editor, 64);
+    const secondStart = keyboardPoint(editor, 4);
     dispatch(editor, {
       type: 'pointer-down',
       area: 'keyboard',

@@ -15,7 +15,6 @@ import {
   createDefaultSession,
   createDefaultViewConfig,
   createThemePresets,
-  DEFAULT_MIDI_REFERENCE,
   createDefaultPitchSystem,
 } from '../../src/composition/defaults';
 import { resolveAppearance } from '../../src/application/config';
@@ -681,7 +680,6 @@ describe('C06 editor area layout', () => {
       playHead: null,
       view: createDefaultViewConfig(),
       noteEditing: config.mouse.editing,
-      midiReference: DEFAULT_MIDI_REFERENCE,
       pitchSystem: createDefaultPitchSystem(project.space),
       size: SIZE,
       layoutPreferences: config.layout,

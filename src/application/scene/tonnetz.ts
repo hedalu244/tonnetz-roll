@@ -1,4 +1,4 @@
-import type { LatticeCoord, MidiNote, Project } from '../../core/model';
+import type { LatticeCoord, Project } from '../../core/model';
 import { coordToPoint, representativeProjection } from '../../core/geometry';
 import type {
   Point,
@@ -9,14 +9,9 @@ import type {
 import { log2HzToY } from '../../core/geometry';
 import { representGridStep, resolvePitch } from '../../core/pitch';
 import type { PitchSystem } from '../../core/pitch';
-import type {
-  SceneInput,
-  TonnetzEdge,
-  TonnetzMetrics,
-  TonnetzNode,
-} from './types';
+import type { TonnetzEdge, TonnetzMetrics, TonnetzNode } from './types';
 import type { SceneStyleResolver } from './style-resolver';
-import { midiForPitch, stepInfo } from './scene-common';
+import { stepInfo } from './scene-common';
 import { finiteNonNegative } from './geometry';
 
 function pointKey(coord: LatticeCoord): string {
@@ -62,7 +57,6 @@ export type TonnetzNodesInput = Readonly<{
   ringGapRatio: number;
   labelMinFontPx: number;
   metrics: TonnetzMetrics;
-  midiReference: SceneInput['midiReference'];
   scale: Project['scaleMap'][number]['scale'];
   styles: SceneStyleResolver;
 }>;
@@ -70,8 +64,7 @@ export type TonnetzNodesInput = Readonly<{
 export function buildTonnetzNodes(
   input: TonnetzNodesInput,
 ): readonly TonnetzNode[] {
-  const { space, pitchSystem, area, transform, midiReference, scale, styles } =
-    input;
+  const { space, pitchSystem, area, transform, scale, styles } = input;
   const range = pitchSystem.editableStepRange;
   const log2HzPerStep = pitchSystem.log2HzPerStep;
   if (
@@ -123,7 +116,6 @@ export function buildTonnetzNodes(
     const maxPeriod = Math.floor(Math.max(first, last));
     if (!Number.isSafeInteger(minPeriod) || !Number.isSafeInteger(maxPeriod))
       continue;
-    const midi = midiForPitch(space, representative.value, midiReference);
     for (let period = minPeriod; period <= maxPeriod; period += 1) {
       const u = base.u + period * cycleU;
       const v = base.v + period * cycleV;
@@ -155,7 +147,6 @@ export function buildTonnetzNodes(
           colorIndex: info.colorIndex,
           keyShape: info.keyShape,
           noteName: info.noteName,
-          midi,
           center,
           radius,
           emphasisRadii: Object.freeze({ ringRadius }),
@@ -189,14 +180,11 @@ function edgeEndpoint(
   space: Project['space'],
   transform: TonnetzTransform,
   coord: LatticeCoord,
-  reference: SceneInput['midiReference'],
-): Readonly<{ step: number | null; midi: MidiNote | null; point: Point }> {
+): Readonly<{ step: number | null; point: Point }> {
   const pitch = { basisId: transform.basisId, coord };
   const resolved = resolvePitch(space, pitch);
-  const midi = midiForPitch(space, pitch, reference);
   return Object.freeze({
     step: resolved.ok ? resolved.value.stepFromOrigin : null,
-    midi,
     point: coordToPoint(transform, coord),
   });
 }
@@ -206,13 +194,12 @@ export type TonnetzEdgesInput = Readonly<{
   space: Project['space'];
   transform: TonnetzTransform | null;
   nodes: readonly TonnetzNode[];
-  midiReference: SceneInput['midiReference'];
 }>;
 
 export function buildTonnetzEdges(
   input: TonnetzEdgesInput,
 ): readonly TonnetzEdge[] {
-  const { space, transform, nodes, midiReference } = input;
+  const { space, transform, nodes } = input;
   if (transform === null || nodes.length === 0) return Object.freeze([]);
   const edges = new Map<string, TonnetzEdge>();
   for (const node of nodes) {
@@ -237,8 +224,8 @@ export function buildTonnetzEdges(
         }
         const key = `${pointKey(fromCoord)}>${pointKey(toCoord)}`;
         if (edges.has(key)) continue;
-        const from = edgeEndpoint(space, transform, fromCoord, midiReference);
-        const to = edgeEndpoint(space, transform, toCoord, midiReference);
+        const from = edgeEndpoint(space, transform, fromCoord);
+        const to = edgeEndpoint(space, transform, toCoord);
         edges.set(
           key,
           Object.freeze({
@@ -249,8 +236,6 @@ export function buildTonnetzEdges(
             to: to.point,
             fromStep: from.step,
             toStep: to.step,
-            fromMidi: from.midi,
-            toMidi: to.midi,
           }),
         );
       }

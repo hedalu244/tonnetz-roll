@@ -1,25 +1,8 @@
-import type {
-  LatticePitch,
-  MidiNote,
-  Note,
-  NoteId,
-  Project,
-  ScaleDefinition,
-} from '../../core/model';
-import { describeStep, pitchToMidi } from '../../core/pitch';
+import type { Note, NoteId, Project, ScaleDefinition } from '../../core/model';
+import { describeStep } from '../../core/pitch';
 import type { PitchSystem, StepInfo } from '../../core/pitch';
 import { isTrackShown } from '../editor';
 import type { EditorSession } from '../editor';
-import type { SceneInput } from './types';
-
-export function midiForPitch(
-  space: Project['space'],
-  pitch: LatticePitch,
-  reference: SceneInput['midiReference'],
-): MidiNote | null {
-  const result = pitchToMidi(space, pitch, reference);
-  return result.ok ? result.value : null;
-}
 
 export function stepInfo(
   system: PitchSystem,

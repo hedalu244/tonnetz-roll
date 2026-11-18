@@ -1421,7 +1421,7 @@ describe('C12 time-map editing', () => {
     const editor = createRuntime({ project });
     const key = editor
       .getSnapshot()
-      .scene.keyboard.keys.find(({ midi }) => midi === 60);
+      .scene.keyboard.keys.find(({ step }) => step === 0);
     if (key === undefined) throw new Error('keyboard key is not visible');
     dispatch(editor, {
       type: 'pointer-down',

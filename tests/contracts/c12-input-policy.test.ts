@@ -250,10 +250,10 @@ function updateEditing(
 function pointAt(
   editor: EditorController,
   tick: number,
-  midi = 60,
+  step = 0,
 ): Readonly<{ x: number; y: number }> {
   const scene = editor.getSnapshot().scene;
-  const row = scene.pitchRows.find((candidate) => candidate.midi === midi);
+  const row = scene.pitchRows.find((candidate) => candidate.step === step);
   if (row === undefined) throw new Error('pitch row is unavailable');
   return Object.freeze({
     x: tickToX(scene.geometry.timeAxis, tick as Tick),
@@ -261,8 +261,8 @@ function pointAt(
   });
 }
 
-function clickAt(editor: EditorController, tick: number, midi = 60): void {
-  const point = pointAt(editor, tick, midi);
+function clickAt(editor: EditorController, tick: number, step = 0): void {
+  const point = pointAt(editor, tick, step);
   dispatch(editor, {
     type: 'pointer-down',
     area: 'roll',
@@ -276,11 +276,11 @@ function dragAt(
   editor: EditorController,
   startTick: number,
   endTick: number,
-  startMidi = 60,
-  endMidi = startMidi,
+  startStep = 0,
+  endStep = startStep,
 ): void {
-  const start = pointAt(editor, startTick, startMidi);
-  const end = pointAt(editor, endTick, endMidi);
+  const start = pointAt(editor, startTick, startStep);
+  const end = pointAt(editor, endTick, endStep);
   dispatch(editor, {
     type: 'pointer-down',
     area: 'roll',
@@ -448,7 +448,7 @@ describe('C12 input policy and memory', () => {
     updateEditing(indirect, { inputStartSnap: 'nearest' });
     const key = indirect
       .getSnapshot()
-      .scene.keyboard.keys.find((candidate) => candidate.midi === 60)!;
+      .scene.keyboard.keys.find((candidate) => candidate.step === 0)!;
     const keyPoint = { x: key.rect.x + key.rect.width / 2, y: key.centerY };
     dispatch(indirect, {
       type: 'pointer-down',
@@ -488,7 +488,7 @@ describe('C12 input policy and memory', () => {
     dispatch(editor, {
       type: 'pointer-down',
       area: 'roll',
-      point: pointAt(editor, 240, 72),
+      point: pointAt(editor, 240, 12),
       pointerId: 74,
     });
     dispatch(editor, { type: 'cancel-gesture', reason: 'pointer-cancel' });
@@ -496,7 +496,7 @@ describe('C12 input policy and memory', () => {
       clickLength: { kind: 'remember', from: 'input' },
       inputVelocity: 91,
     });
-    clickAt(editor, 120, 72);
+    clickAt(editor, 120, 12);
     expect(editor.getSnapshot().editor.project.notes[2]).toMatchObject({
       duration: 480,
       velocity: 73,
@@ -510,7 +510,7 @@ describe('C12 input policy and memory', () => {
       inputVelocityMode: 'fixed',
       inputVelocity: 80,
     });
-    clickAt(editor, 0, 64);
+    clickAt(editor, 0, 4);
     expect(editor.getSnapshot().editor.project.notes[3]).toMatchObject({
       duration: 120,
       velocity: 80,
@@ -521,7 +521,7 @@ describe('C12 input policy and memory', () => {
       clickLength: { kind: 'remember', from: 'input' },
       inputVelocityMode: 'remember',
     });
-    clickAt(editor, 480, 64);
+    clickAt(editor, 480, 4);
     expect(editor.getSnapshot().editor.project.notes.at(-1)).toMatchObject({
       duration: 120,
       velocity: 80,
@@ -591,7 +591,7 @@ describe('C12 input policy and memory', () => {
       updateEditing(editor, {
         clickLength: { kind: 'remember', from },
       });
-      clickAt(editor, 0, 64);
+      clickAt(editor, 0, 4);
       const scene = editor.getSnapshot().scene;
       const rect = scene.roll.notes.find(({ id }) => id === original.id)!;
       const start = {
@@ -612,7 +612,7 @@ describe('C12 input policy and memory', () => {
           .getSnapshot()
           .editor.project.notes.find(({ id }) => id === original.id)?.duration,
       ).toBe(480);
-      clickAt(editor, 120, 72);
+      clickAt(editor, 120, 12);
       expect(editor.getSnapshot().editor.project.notes.at(-1)?.duration).toBe(
         expected,
       );
@@ -636,7 +636,7 @@ describe('C12 input policy and memory', () => {
       project: { ...initial, notes: [original] },
     });
     updateEditing(editor, { clickLength });
-    clickAt(editor, 0, 64);
+    clickAt(editor, 0, 4);
 
     const scene = editor.getSnapshot().scene;
     const rect = scene.roll.notes.find(({ id }) => id === original.id)!;
@@ -669,7 +669,7 @@ describe('C12 input policy and memory', () => {
     updateEditing(editor, {
       clickLength: { kind: 'remember', from: 'input' },
     });
-    clickAt(editor, 480, 64);
+    clickAt(editor, 480, 4);
     expect(editor.getSnapshot().editor.project.notes.at(-1)?.duration).toBe(
       240,
     );
@@ -692,7 +692,7 @@ describe('C12 input policy and memory', () => {
       project: { ...initial, notes: [original] },
     });
     updateEditing(editor, { clickLength });
-    clickAt(editor, 0, 64);
+    clickAt(editor, 0, 4);
 
     const rect = editor
       .getSnapshot()
@@ -715,7 +715,7 @@ describe('C12 input policy and memory', () => {
     updateEditing(editor, {
       clickLength: { kind: 'remember', from: 'input' },
     });
-    clickAt(editor, 480, 64);
+    clickAt(editor, 480, 4);
     expect(editor.getSnapshot().editor.project.notes.at(-1)?.duration).toBe(
       240,
     );
@@ -836,7 +836,7 @@ describe('C12 input policy and memory', () => {
       clickLength: { kind: 'remember', from: 'input' },
       inputVelocityMode: 'remember',
     });
-    clickAt(editor, 360, 72);
+    clickAt(editor, 360, 12);
     expect(editor.getSnapshot().editor.project.notes.at(-1)).toMatchObject({
       duration: 240,
       velocity: first.velocity,

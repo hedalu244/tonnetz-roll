@@ -44,7 +44,7 @@ function runtime(
 
 function rollPoint(editor: EditorController) {
   const scene = editor.getSnapshot().scene;
-  const row = scene.pitchRows.find(({ midi }) => midi === 60);
+  const row = scene.pitchRows.find(({ step }) => step === 0);
   if (row === undefined) throw new Error('C4 row is missing');
   return { x: scene.geometry.layout.roll.x + 80, y: row.y };
 }
@@ -53,7 +53,7 @@ function addKeyboardNote(editor: EditorController): void {
   const beforeNoteCount = editor.getSnapshot().editor.project.notes.length;
   const key = editor
     .getSnapshot()
-    .scene.keyboard.keys.find(({ midi }) => midi === 60);
+    .scene.keyboard.keys.find(({ step }) => step === 0);
   if (key === undefined) throw new Error('C4 key is missing');
   const point = {
     x: key.rect.x + key.rect.width / 2,

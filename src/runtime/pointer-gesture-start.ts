@@ -689,7 +689,6 @@ export function createPointerGestureStart(
           session: context.state.editor.session,
           view: context.viewConfig(),
           noteEditing: mousePreferences.editing,
-          midiReference: context.initial.midiReference,
           pitchSystem: context.pitchSystem(),
           size: context.state.size,
           layoutPreferences: context.layoutPreferences(),

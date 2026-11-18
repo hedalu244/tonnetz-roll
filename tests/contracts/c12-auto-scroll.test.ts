@@ -395,7 +395,6 @@ describe('C12 auto-scroll', () => {
       session: editor.getSnapshot().editor.session,
       view: createDefaultViewConfig(),
       noteEditing: DEFAULT_APP_CONFIG.mouse.editing,
-      midiReference: DEFAULT_MIDI_REFERENCE,
       pitchSystem: createDefaultPitchSystem(
         editor.getSnapshot().editor.project.space,
       ),
@@ -454,7 +453,7 @@ describe('C12 auto-scroll', () => {
     );
     const inputKey = inputEditor
       .getSnapshot()
-      .scene.keyboard.keys.find((candidate) => candidate.midi === 60);
+      .scene.keyboard.keys.find((candidate) => candidate.step === 0);
     if (inputKey === undefined)
       throw new Error('auto-scroll keyboard fixture is missing');
     const inputPoint = {
@@ -487,7 +486,7 @@ describe('C12 auto-scroll', () => {
     const disabledScene = disabled.getSnapshot().scene;
     const disabledRoll = disabledScene.geometry.layout.roll;
     const disabledKey = disabledScene.keyboard.keys.find(
-      (candidate) => candidate.midi === 60,
+      (candidate) => candidate.step === 0,
     );
     if (disabledKey === undefined)
       throw new Error('MIDI 60 row is not visible');
@@ -589,7 +588,7 @@ describe('C12 auto-scroll', () => {
     const fixedScene = fixedEditor.getSnapshot().scene;
     const fixedRoll = fixedScene.geometry.layout.roll;
     const fixedKey = fixedScene.keyboard.keys.find(
-      (candidate) => candidate.midi === 60,
+      (candidate) => candidate.step === 0,
     );
     if (fixedKey === undefined) throw new Error('MIDI 60 row is not visible');
     const fixedStart = {
@@ -657,7 +656,7 @@ describe('C12 auto-scroll', () => {
     const editor = runtime(projectWithNotes([15_000]), timers, mouse);
     const scene = editor.getSnapshot().scene;
     const roll = scene.geometry.layout.roll;
-    const key = scene.keyboard.keys.find((candidate) => candidate.midi === 60);
+    const key = scene.keyboard.keys.find((candidate) => candidate.step === 0);
     if (key === undefined) throw new Error('MIDI 60 row is not visible');
     const startAtEdge = {
       x: roll.x + roll.width - 100,

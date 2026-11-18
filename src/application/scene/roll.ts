@@ -26,7 +26,7 @@ import type {
   ViewGeometry,
 } from './types';
 import type { SceneStyleResolver } from './style-resolver';
-import { midiForPitch, noteColor, stepInfo } from './scene-common';
+import { noteColor, stepInfo } from './scene-common';
 import {
   finitePositive,
   finiteNonNegative,
@@ -194,7 +194,6 @@ export type BaseSceneNotesInput = Readonly<{
   timeAxis: TimeAxis;
   pitchRowHeight: number;
   eligibleNotes: readonly Note[];
-  midiReference: SceneInput['midiReference'];
   pitchSystem: PitchSystem;
   defaults: TimelineDefaults;
   textColor: OklchValue;
@@ -217,7 +216,6 @@ export function buildBaseSceneNotes(
     if (track === undefined) continue;
     const endTick = (note.start + note.duration) as Tick;
     if (note.start >= visibleEnd || endTick <= visibleStart) continue;
-    const midi = midiForPitch(input.space, note.pitch, input.midiReference);
     const resolved = resolvePitch(input.space, note.pitch);
     const step = resolved.ok ? resolved.value.stepFromOrigin : null;
     const rect = noteRect(
@@ -259,7 +257,6 @@ export function buildBaseSceneNotes(
       Object.freeze({
         id: note.id,
         step,
-        midi,
         rect,
         colorSegments,
         outline,
@@ -312,7 +309,6 @@ export function editableNoteRects(
     | 'session'
     | 'view'
     | 'noteEditing'
-    | 'midiReference'
     | 'pitchSystem'
     | 'size'
     | 'layoutPreferences'
@@ -325,7 +321,6 @@ export function editableNoteRects(
     input.noteEditing,
     input.size,
     input.layoutPreferences,
-    input.midiReference,
     input.pitchSystem,
   );
   return Object.freeze(
@@ -391,11 +386,6 @@ export function buildPreview(
   preview: SceneInput['previews'][number],
   styles: SceneStyleResolver,
 ): Readonly<{ preview: ScenePreview; label: ScenePreviewLabel | null }> | null {
-  const midi = midiForPitch(
-    input.project.space,
-    preview.pitch,
-    input.midiReference,
-  );
   const resolved = resolvePitch(input.project.space, preview.pitch);
   const step = resolved.ok ? resolved.value.stepFromOrigin : null;
   const range = input.pitchSystem.editableStepRange;
@@ -477,7 +467,6 @@ export function buildPreview(
       trackId: preview.trackId,
       pitch: preview.pitch,
       step,
-      midi,
       rect,
       colorSegments,
       valid,

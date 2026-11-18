@@ -38,7 +38,6 @@ function hitTestTonnetz(
         kind: 'tonnetz-node',
         coord: nearest.coord,
         step: nearest.step,
-        midi: nearest.midi,
       });
 }
 
@@ -51,7 +50,6 @@ function hitTestKeyboard(
     return Object.freeze({
       kind: 'key',
       step: blackKey.step,
-      midi: blackKey.midi,
     });
   const whiteKey = keys.find((key) => !key.black && contains(key.rect, point));
   return whiteKey === undefined
@@ -59,7 +57,6 @@ function hitTestKeyboard(
     : Object.freeze({
         kind: 'key',
         step: whiteKey.step,
-        midi: whiteKey.midi,
       });
 }
 
@@ -193,7 +190,6 @@ function hitTestRoll(
     : Object.freeze({
         kind: 'roll-background',
         step: row.step,
-        midi: row.midi,
         x: point.x,
       });
 }

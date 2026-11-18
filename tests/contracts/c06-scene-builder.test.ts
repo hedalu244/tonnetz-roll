@@ -21,7 +21,6 @@ import {
   createDefaultSession,
   createDefaultViewConfig,
   createThemePresets,
-  DEFAULT_MIDI_REFERENCE,
   createDefaultPitchSystem,
 } from '../../src/composition/defaults';
 import {
@@ -222,7 +221,6 @@ describe('C06 scene builder', () => {
     playHead: 10,
     view: createDefaultViewConfig(),
     noteEditing: createDefaultAppConfig().mouse.editing,
-    midiReference: DEFAULT_MIDI_REFERENCE,
     pitchSystem: createDefaultPitchSystem(project.space),
     size: SIZE,
     layoutPreferences: createDefaultAppConfig().layout,

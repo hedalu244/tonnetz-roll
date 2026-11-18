@@ -68,7 +68,6 @@ export type MakeViewGeometryInput = Readonly<{
   noteEditing: SceneNoteEditing;
   size: Readonly<{ width: number; height: number }>;
   layoutPreferences: LayoutPreferences;
-  midiReference: Readonly<{ note: number; hz: number }>;
   pitchSystem: PitchSystem;
   layoutAnchor: LayoutAnchor | null;
 }>;
@@ -150,7 +149,6 @@ export type DrawingGeometryInput = Readonly<{
   viewport: EditorSession['viewport'];
   view: ViewConfig;
   noteEditing: SceneNoteEditing;
-  midiReference: Readonly<{ note: number; hz: number }>;
   pitchSystem: PitchSystem;
   layout: ViewGeometry['contentLayout'];
   contentOffsets: ViewGeometry['contentOffsets'];
@@ -306,7 +304,6 @@ export function buildViewGeometry(
   noteEditing: SceneNoteEditing,
   size: Readonly<{ width: number; height: number }>,
   layoutPreferences: LayoutPreferences,
-  midiReference: SceneInput['midiReference'],
   pitchSystem: SceneInput['pitchSystem'],
 ): ViewGeometry {
   return makeViewGeometry({
@@ -317,7 +314,6 @@ export function buildViewGeometry(
     noteEditing,
     size,
     layoutPreferences,
-    midiReference,
     pitchSystem,
     layoutAnchor: null,
   });

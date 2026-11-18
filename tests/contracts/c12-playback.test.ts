@@ -1586,7 +1586,7 @@ describe('C12 playback runtime', () => {
     expect(editor.getSnapshot().editor.project.notes).toHaveLength(0);
     const noteCountBeforeKeyboard =
       editor.getSnapshot().editor.project.notes.length;
-    const key = playingScene.keyboard.keys.find(({ midi }) => midi === 60)!;
+    const key = playingScene.keyboard.keys.find(({ step }) => step === 0)!;
     const keyPoint = { x: key.rect.x + 4, y: key.centerY };
     dispatch(editor, {
       type: 'pointer-down',
@@ -1632,7 +1632,7 @@ describe('C12 playback runtime', () => {
     const projectBefore = editor.getSnapshot().editor.project;
     const key = editor
       .getSnapshot()
-      .scene.keyboard.keys.find(({ midi }) => midi === 60)!;
+      .scene.keyboard.keys.find(({ step }) => step === 0)!;
 
     dispatch(editor, { type: 'shortcut', command: 'toggle-playback' });
     expect(editor.getSnapshot().playing).toBe(true);
@@ -1676,7 +1676,7 @@ describe('C12 playback runtime', () => {
     const originalNoteCount = editor.getSnapshot().editor.project.notes.length;
     const key = editor
       .getSnapshot()
-      .scene.keyboard.keys.find(({ midi }) => midi === 60)!;
+      .scene.keyboard.keys.find(({ step }) => step === 0)!;
     dispatch(editor, {
       type: 'pointer-down',
       area: 'keyboard',
@@ -1812,7 +1812,7 @@ describe('C12 playback runtime', () => {
     const editor = createRuntime(audio, new ManualTimerPort());
     const key = editor
       .getSnapshot()
-      .scene.keyboard.keys.find(({ midi }) => midi === 62)!;
+      .scene.keyboard.keys.find(({ step }) => step === 2)!;
     dispatch(editor, {
       type: 'pointer-down',
       area: 'keyboard',
@@ -1828,10 +1828,10 @@ describe('C12 playback runtime', () => {
     const scene = editor.getSnapshot().scene;
     expect(
       scene.tonnetz.nodes
-        .filter(({ midi }) => midi === 62)
+        .filter(({ step }) => step === 2)
         .every(({ glow }) => glow === null),
     ).toBe(true);
-    expect(scene.pitchBands.some(({ midi }) => midi === 62)).toBe(false);
+    expect(scene.pitchBands.some(({ step }) => step === 2)).toBe(false);
     editor.dispose();
   });
 
@@ -1841,7 +1841,7 @@ describe('C12 playback runtime', () => {
     const editor = createRuntime(audio, new ManualTimerPort());
     const key = editor
       .getSnapshot()
-      .scene.keyboard.keys.find(({ midi }) => midi === 60)!;
+      .scene.keyboard.keys.find(({ step }) => step === 0)!;
     const point = { x: key.rect.x + 4, y: key.centerY };
     dispatch(editor, {
       type: 'pointer-down',
@@ -1873,7 +1873,7 @@ describe('C12 playback runtime', () => {
     const editor = createRuntime(audio, new ManualTimerPort());
     const key = editor
       .getSnapshot()
-      .scene.keyboard.keys.find(({ midi }) => midi === 60)!;
+      .scene.keyboard.keys.find(({ step }) => step === 0)!;
     dispatch(editor, {
       type: 'pointer-down',
       area: 'keyboard',
@@ -1898,7 +1898,7 @@ describe('C12 playback runtime', () => {
     const editor = createRuntime(audio, new ManualTimerPort());
     const key = editor
       .getSnapshot()
-      .scene.keyboard.keys.find(({ midi }) => midi === 60)!;
+      .scene.keyboard.keys.find(({ step }) => step === 0)!;
     const point = { x: key.rect.x + 4, y: key.centerY };
     dispatch(editor, {
       type: 'pointer-down',
@@ -1926,7 +1926,7 @@ describe('C12 playback runtime', () => {
     const editor = createRuntime(audio, new ManualTimerPort());
     const key = editor
       .getSnapshot()
-      .scene.keyboard.keys.find(({ midi }) => midi === 60)!;
+      .scene.keyboard.keys.find(({ step }) => step === 0)!;
     const point = { x: key.rect.x + 4, y: key.centerY };
     dispatch(editor, {
       type: 'pointer-down',
@@ -1956,7 +1956,7 @@ describe('C12 playback runtime', () => {
     const editor = createRuntime(audio, new ManualTimerPort());
     const key = editor
       .getSnapshot()
-      .scene.keyboard.keys.find(({ midi }) => midi === 60)!;
+      .scene.keyboard.keys.find(({ step }) => step === 0)!;
     dispatch(editor, {
       type: 'pointer-down',
       area: 'keyboard',
@@ -1979,7 +1979,7 @@ describe('C12 playback runtime', () => {
     const editor = createRuntime(audio, new ManualTimerPort());
     const key = editor
       .getSnapshot()
-      .scene.keyboard.keys.find(({ midi }) => midi === 60)!;
+      .scene.keyboard.keys.find(({ step }) => step === 0)!;
     const point = { x: key.rect.x + 4, y: key.centerY };
     dispatch(editor, {
       type: 'pointer-down',
@@ -2018,7 +2018,7 @@ describe('C12 playback runtime', () => {
     const editor = createRuntime(audio, new ManualTimerPort());
     const key = editor
       .getSnapshot()
-      .scene.keyboard.keys.find(({ midi }) => midi === 60)!;
+      .scene.keyboard.keys.find(({ step }) => step === 0)!;
     const point = { x: key.rect.x + 4, y: key.centerY };
     dispatch(editor, {
       type: 'pointer-down',
@@ -2051,7 +2051,7 @@ describe('C12 playback runtime', () => {
     const editor = createRuntime(audio, new ManualTimerPort());
     const key = editor
       .getSnapshot()
-      .scene.keyboard.keys.find(({ midi }) => midi === 60)!;
+      .scene.keyboard.keys.find(({ step }) => step === 0)!;
     const point = { x: key.rect.x + 4, y: key.centerY };
     dispatch(editor, {
       type: 'pointer-down',
@@ -2082,7 +2082,7 @@ describe('C12 playback runtime', () => {
     const editor = createRuntime(audio, new ManualTimerPort());
     const key = editor
       .getSnapshot()
-      .scene.keyboard.keys.find(({ midi }) => midi === 60)!;
+      .scene.keyboard.keys.find(({ step }) => step === 0)!;
     const point = { x: key.rect.x + 4, y: key.centerY };
     const notesBefore = editor.getSnapshot().editor.project.notes;
     dispatch(editor, {
@@ -2118,7 +2118,7 @@ describe('C12 playback runtime', () => {
     const editor = createRuntime(audio, new ManualTimerPort());
     const key = editor
       .getSnapshot()
-      .scene.keyboard.keys.find(({ midi }) => midi === 60)!;
+      .scene.keyboard.keys.find(({ step }) => step === 0)!;
     const point = { x: key.rect.x + 4, y: key.centerY };
     dispatch(editor, {
       type: 'pointer-down',
@@ -2144,7 +2144,7 @@ describe('C12 playback runtime', () => {
     expect(
       editor
         .getSnapshot()
-        .scene.tonnetz.nodes.filter(({ midi }) => midi === 60)
+        .scene.tonnetz.nodes.filter(({ step }) => step === 0)
         .every(({ glow }) => glow?.level === 'selected'),
     ).toBe(true);
     editor.dispose();
@@ -2194,7 +2194,7 @@ describe('C12 playback follow suspension', () => {
 
     const key = editor
       .getSnapshot()
-      .scene.keyboard.keys.find(({ midi }) => midi === 64);
+      .scene.keyboard.keys.find(({ step }) => step === 4);
     if (key === undefined) throw new Error('MIDI 64 key is not visible');
     const start = { x: key.rect.x + 4, y: key.centerY };
     dispatch(editor, {
@@ -2425,7 +2425,7 @@ describe('C12 editing during playback', () => {
     const initialScene = editor.getSnapshot().scene;
     const initialPlayHeadX = initialScene.playHeadX;
     const initialGlow = initialScene.tonnetz.nodes
-      .filter(({ midi }) => midi === 60)
+      .filter(({ step }) => step === 0)
       .map(({ glow }) => glow);
     expect(initialGlow.length).toBeGreaterThan(0);
     expect(initialGlow.every((glow) => glow?.level === 'active')).toBe(true);
@@ -2449,7 +2449,7 @@ describe('C12 editing during playback', () => {
     expect(draggedScene.playHeadX).toBe(initialPlayHeadX);
     expect(
       draggedScene.tonnetz.nodes
-        .filter(({ midi }) => midi === 60)
+        .filter(({ step }) => step === 0)
         .map(({ glow }) => glow),
     ).toEqual(initialGlow);
     expect(editor.getSnapshot().playing).toBe(true);
@@ -3342,11 +3342,9 @@ describe('C12 editing during playback', () => {
     const beforeSnapshot = editor.getSnapshot();
     const scheduleCount = audio.scheduleCalls.length;
     const cancelVoiceCount = audio.cancelVoiceCalls.length;
-    const f = beforeSnapshot.scene.keyboard.keys.find(
-      ({ midi }) => midi === 65,
-    );
+    const f = beforeSnapshot.scene.keyboard.keys.find(({ step }) => step === 5);
     const fs = beforeSnapshot.scene.keyboard.keys.find(
-      ({ midi }) => midi === 66,
+      ({ step }) => step === 6,
     );
     if (f === undefined || fs === undefined)
       throw new Error('F keys are not visible');
@@ -3361,10 +3359,10 @@ describe('C12 editing during playback', () => {
 
     const afterSnapshot = editor.getSnapshot();
     const afterF = afterSnapshot.scene.keyboard.keys.find(
-      ({ midi }) => midi === 65,
+      ({ step }) => step === 5,
     );
     const afterFs = afterSnapshot.scene.keyboard.keys.find(
-      ({ midi }) => midi === 66,
+      ({ step }) => step === 6,
     );
     expect(afterF?.inScale).toBe(false);
     expect(afterFs?.inScale).toBe(true);
@@ -3598,7 +3596,7 @@ describe('C12 editing during playback', () => {
     const run = playbackRun(audio);
     const key = editor
       .getSnapshot()
-      .scene.keyboard.keys.find(({ midi }) => midi === 64);
+      .scene.keyboard.keys.find(({ step }) => step === 4);
     if (key === undefined) throw new Error('MIDI 64 key is not visible');
     dispatch(editor, {
       type: 'pointer-down',
@@ -3634,7 +3632,7 @@ describe('C12 editing during playback', () => {
     const editor = await startPlaying(audio, new ManualTimerPort(), project);
     const key = editor
       .getSnapshot()
-      .scene.keyboard.keys.find(({ midi }) => midi === 60);
+      .scene.keyboard.keys.find(({ step }) => step === 0);
     if (key === undefined) throw new Error('MIDI 60 key is not visible');
     const point = { x: key.rect.x + 4, y: key.centerY };
     dispatch(editor, {
@@ -3682,7 +3680,7 @@ describe('C12 editing during playback', () => {
     const editor = await startPlaying(audio, timers, project, session);
     const key = editor
       .getSnapshot()
-      .scene.keyboard.keys.find(({ midi }) => midi === 64);
+      .scene.keyboard.keys.find(({ step }) => step === 4);
     if (key === undefined) throw new Error('MIDI 64 key is not visible');
     const point = { x: key.rect.x + 4, y: key.centerY };
     dispatch(editor, {

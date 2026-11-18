@@ -239,9 +239,9 @@ function noteById(editor: EditorController, id: string): Note {
   return note;
 }
 
-function pointAt(editor: EditorController, tick: number, midi: number) {
+function pointAt(editor: EditorController, tick: number, step: number) {
   const scene = editor.getSnapshot().scene;
-  const row = scene.pitchRows.find((candidate) => candidate.midi === midi);
+  const row = scene.pitchRows.find((candidate) => candidate.step === step);
   if (row === undefined) throw new Error('pitch row is not visible');
   return Object.freeze({
     x: tickToX(scene.geometry.timeAxis, tick as Note['start']),
@@ -253,11 +253,11 @@ function insertByDrag(
   editor: EditorController,
   start: number,
   end: number,
-  midi = 60,
+  step = 0,
   pointerId = 1,
 ): void {
-  const from = pointAt(editor, start, midi);
-  const to = pointAt(editor, end, midi);
+  const from = pointAt(editor, start, step);
+  const to = pointAt(editor, end, step);
   dispatchEditorIntent(editor, {
     type: 'pointer-down',
     area: 'roll',
@@ -343,8 +343,8 @@ describe('C12 note overlap runtime', () => {
         session: { editHead: required(makeTick(777)) },
       });
       const before = editor.getSnapshot().editor.project;
-      const from = pointAt(editor, 20, 60);
-      const to = pointAt(editor, 220, 60);
+      const from = pointAt(editor, 20, 0);
+      const to = pointAt(editor, 220, 0);
       dispatchEditorIntent(editor, {
         type: 'pointer-down',
         area: 'roll',
@@ -394,7 +394,7 @@ describe('C12 note overlap runtime', () => {
       dispatchEditorIntent(editor, { type: 'shortcut', command: 'redo' });
       expect(noteById(editor, 'overlap-issued-1').duration).toBe(100);
 
-      const rememberedInput = pointAt(editor, 400, 60);
+      const rememberedInput = pointAt(editor, 400, 0);
       dispatchEditorIntent(editor, {
         type: 'pointer-down',
         area: 'roll',
@@ -423,8 +423,8 @@ describe('C12 note overlap runtime', () => {
     const editor = runtime(project, {
       config: configWithOverlap('truncate-earlier'),
     });
-    const from = pointAt(editor, 20, 60);
-    const to = pointAt(editor, 220, 60);
+    const from = pointAt(editor, 20, 0);
+    const to = pointAt(editor, 220, 0);
     dispatchEditorIntent(editor, {
       type: 'pointer-down',
       area: 'roll',
@@ -556,7 +556,7 @@ describe('C12 note overlap runtime', () => {
     const editor = runtime(project, {
       config: configWithOverlap('replace-existing'),
     });
-    insertByDrag(editor, 20, 220, 60, 17);
+    insertByDrag(editor, 20, 220, 0, 17);
     expect(editor.getSnapshot().editor.project.notes).toHaveLength(1);
     expect(noteById(editor, 'overlap-issued-1')).toMatchObject({
       start: 20,
@@ -576,7 +576,7 @@ describe('C12 note overlap runtime', () => {
     const editor = runtime(project, {
       config: configWithOverlap('preserve'),
     });
-    insertByDrag(editor, 20, 220, 60, 18);
+    insertByDrag(editor, 20, 220, 0, 18);
     expect(noteById(editor, 'existing').duration).toBe(200);
     expect(noteById(editor, 'overlap-issued-1').duration).toBe(200);
     expect(editor.getSnapshot().editor.history.past).toHaveLength(1);
@@ -823,7 +823,7 @@ describe('C12 note overlap runtime', () => {
     await Promise.resolve();
     await Promise.resolve();
     const before = schedules;
-    insertByDrag(editor, 20, 220, 60, 20);
+    insertByDrag(editor, 20, 220, 0, 20);
     expect(schedules - before).toBe(1);
     expect(editor.getSnapshot().playing).toBe(true);
     expect(noteById(editor, 'overlap-issued-1').duration).toBe(100);
