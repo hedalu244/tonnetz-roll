@@ -97,22 +97,22 @@ test('seeks, filters, scrolls, and returns playback to the edit head', async ({
   const ruler = await page.getByTestId('time-axis-area').boundingBox();
   if (ruler === null) throw new Error('時間軸の座標を取得できません。');
   await page.mouse.click(ruler.x + 120, ruler.y + ruler.height / 2);
-  await expect(page.locator('.piano-note--active[data-midi="60"]')).toHaveCount(
+  await expect(page.locator('.piano-note--active[data-step="0"]')).toHaveCount(
     1,
   );
-  await expect(page.locator('.piano-note--active[data-midi="64"]')).toHaveCount(
+  await expect(page.locator('.piano-note--active[data-step="4"]')).toHaveCount(
     1,
   );
   await expect(
     page
       .locator(
-        '[data-testid="tonnetz-area"] .tonnetz-node[data-glow="active"][data-midi="60"]',
+        '[data-testid="tonnetz-area"] .tonnetz-node[data-glow="active"][data-step="0"]',
       )
       .first(),
   ).toBeVisible();
   await expect(
     page.locator(
-      '[data-testid="keyboard-area"] [data-band-midi="64"][data-glow="active"]',
+      '[data-testid="keyboard-area"] [data-band-step="4"][data-glow="active"]',
     ),
   ).toBeVisible();
 
@@ -121,10 +121,10 @@ test('seeks, filters, scrolls, and returns playback to the edit head', async ({
     .getByRole('button', { name: 'Melody を表示' })
     .click({ modifiers: ['Shift'] });
   await expect(page.locator('.piano-note')).toHaveCount(1);
-  await expect(page.locator('.piano-note[data-midi="64"]')).toHaveCount(0);
+  await expect(page.locator('.piano-note[data-step="4"]')).toHaveCount(0);
   await expect(
     page.locator(
-      '[data-testid="keyboard-area"] [data-band-midi="64"][data-glow="active"]',
+      '[data-testid="keyboard-area"] [data-band-step="4"][data-glow="active"]',
     ),
   ).toHaveCount(0);
   await openTrackPanelMenu(page);
@@ -132,9 +132,9 @@ test('seeks, filters, scrolls, and returns playback to the edit head', async ({
   await expect(page.locator('.piano-note')).toHaveCount(2);
 
   const pitchSelectors = [
-    '[data-testid="tonnetz-area"] .tonnetz-node-base[data-midi="60"]',
-    '[data-testid="keyboard-area"] .keyboard-key-center[data-midi="60"]',
-    '[data-testid="piano-roll-area"] .piano-row[data-midi="60"]',
+    '[data-testid="tonnetz-area"] .tonnetz-node-base[data-step="0"]',
+    '[data-testid="keyboard-area"] .keyboard-key-center[data-step="0"]',
+    '[data-testid="piano-roll-area"] .piano-row[data-step="0"]',
   ];
   const pitchCenters = () =>
     Promise.all(
@@ -235,7 +235,7 @@ test('opens a MIDI with an unterminated note and shows its repair notice', async
   ]);
   await openFile(page, 'open-note.mid', bytes);
 
-  await expect(page.locator('.piano-note[data-midi="60"]')).toHaveCount(1);
+  await expect(page.locator('.piano-note[data-step="0"]')).toHaveCount(1);
   await expect(
     page.locator('.notice').filter({ hasText: 'note-off がないノートを 1 件' }),
   ).toBeVisible();
@@ -249,7 +249,7 @@ test('asks before replacing edits and Escape cancels the replacement', async ({
   await expect(page.locator('.piano-note')).toHaveCount(2);
   const initialNotes = await page.locator('.piano-note').count();
   const roll = await page.getByTestId('piano-roll-area').boundingBox();
-  const row = await page.locator('.piano-row[data-midi="62"]').boundingBox();
+  const row = await page.locator('.piano-row[data-step="2"]').boundingBox();
   if (roll === null || row === null)
     throw new Error('編集入力の座標を取得できません。');
   await page.mouse.click(roll.x + 10, row.y + row.height / 2);

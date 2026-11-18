@@ -46,7 +46,7 @@ async function readNoteStates(page: Page) {
         const shape = note.querySelector('.piano-note-shape');
         return {
           id: note.getAttribute('data-note-id'),
-          midi: note.getAttribute('data-midi'),
+          step: note.getAttribute('data-step'),
           x: shape?.getAttribute('x') ?? null,
           width: shape?.getAttribute('width') ?? null,
         };
@@ -94,7 +94,7 @@ async function emptyRollPoint(
 
 async function drawCanvasNote(page: Page): Promise<void> {
   const roll = await page.getByTestId('piano-roll-area').boundingBox();
-  const row = await page.locator('.piano-row[data-midi="48"]').boundingBox();
+  const row = await page.locator('.piano-row[data-step="-12"]').boundingBox();
   if (roll === null || row === null)
     throw new Error('ノートを入力する位置を取得できません。');
   const start = { x: roll.x + 64, y: row.y + row.height / 2 };
@@ -103,7 +103,7 @@ async function drawCanvasNote(page: Page): Promise<void> {
   await page.mouse.move(start.x + 80, start.y, { steps: 5 });
   await page.mouse.up({ button: 'left' });
   await expect(
-    page.locator('.piano-note[data-midi="48"] .piano-note-shape'),
+    page.locator('.piano-note[data-step="-12"] .piano-note-shape'),
   ).toHaveCount(1);
 }
 
@@ -174,15 +174,15 @@ async function drawNoteAtGrid(
 }
 
 async function startOverlapMove(page: Page) {
-  const notes = page.locator('.piano-note[data-midi="60"] .piano-note-shape');
+  const notes = page.locator('.piano-note[data-step="0"] .piano-note-shape');
   const source = await notes.nth(0).boundingBox();
   const later = await notes.nth(1).boundingBox();
   const sourceId = await page
-    .locator('.piano-note[data-midi="60"]')
+    .locator('.piano-note[data-step="0"]')
     .nth(0)
     .getAttribute('data-note-id');
   const laterId = await page
-    .locator('.piano-note[data-midi="60"]')
+    .locator('.piano-note[data-step="0"]')
     .nth(1)
     .getAttribute('data-note-id');
   if (source === null || later === null)
@@ -232,7 +232,7 @@ test('applies operation settings to editing and keeps them after reload', async 
 
   const roll = await page.getByTestId('piano-roll-area').boundingBox();
   const svg = await page.locator('.editor-svg').boundingBox();
-  const row = await page.locator('.piano-row[data-midi="60"]').boundingBox();
+  const row = await page.locator('.piano-row[data-step="0"]').boundingBox();
   if (roll === null || svg === null || row === null)
     throw new Error('ノート入力の位置を取得できません。');
   const gridXs = await page
@@ -257,7 +257,7 @@ test('applies operation settings to editing and keeps them after reload', async 
   await page.mouse.move(firstStartX + gridWidth * 4 + 2, y, { steps: 5 });
   await page.mouse.up();
   const firstNote = page.locator(
-    '.piano-note[data-midi="60"] .piano-note-shape',
+    '.piano-note[data-step="0"] .piano-note-shape',
   );
   await expect(firstNote).toHaveCount(1);
   const first = await firstNote.boundingBox();
@@ -265,7 +265,7 @@ test('applies operation settings to editing and keeps them after reload', async 
   expect(first.width).toBeGreaterThan(gridWidth * 3);
 
   await page.mouse.click(first.x - gridWidth * 2 + 1, y);
-  const shapes = page.locator('.piano-note[data-midi="60"] .piano-note-shape');
+  const shapes = page.locator('.piano-note[data-step="0"] .piano-note-shape');
   await expect(shapes).toHaveCount(2);
   const geometry = await shapes.evaluateAll((items) =>
     items
@@ -296,7 +296,9 @@ test('applies operation settings to editing and keeps them after reload', async 
   await restored.getByRole('button', { name: '閉じる' }).click();
 
   const panRoll = await page.getByTestId('piano-roll-area').boundingBox();
-  const panRow = await page.locator('.piano-row[data-midi="48"]').boundingBox();
+  const panRow = await page
+    .locator('.piano-row[data-step="-12"]')
+    .boundingBox();
   const timeScrollbar = page.getByRole('scrollbar', {
     name: '時間のスクロール',
   });
@@ -323,7 +325,7 @@ test('edits selection onto the keyboard after resolving its click conflict', asy
 }) => {
   await page.goto('/');
   await openFile(page, 'keyboard-selection.mid', overlapMidi());
-  await expect(page.locator('.piano-note[data-midi="60"]')).toHaveCount(2);
+  await expect(page.locator('.piano-note[data-step="0"]')).toHaveCount(2);
   const dialog = await openOperationSettings(page, 'マウス割当');
   const initial = await page.evaluate(() =>
     localStorage.getItem('tonnetz-roll.settings'),
@@ -413,11 +415,11 @@ test('edits selection onto the keyboard after resolving its click conflict', asy
     });
 
   await dialog.getByRole('button', { name: '閉じる' }).click();
-  const key = page.locator('.keyboard-key-center[data-midi="60"]');
+  const key = page.locator('.keyboard-key-center[data-step="0"]');
   const center = await centerOf(key);
   await page.mouse.click(center.x, center.y);
   await expect(
-    page.locator('.piano-note[data-midi="60"][data-selected="true"]'),
+    page.locator('.piano-note[data-step="0"][data-selected="true"]'),
   ).toHaveCount(2);
   await expect(page.locator('.piano-note')).toHaveCount(3);
 });
@@ -669,7 +671,7 @@ test('moves the view and zoom by the edited places with real drag gestures', asy
   await expectSavedSettingsAccepted(page);
   const zoomRoll = await page.getByTestId('piano-roll-area').boundingBox();
   const zoomRow = await page
-    .locator('.piano-row[data-midi="48"]')
+    .locator('.piano-row[data-step="-12"]')
     .boundingBox();
   if (zoomRoll === null || zoomRow === null)
     throw new Error('ズーム確認用のノート入力位置を取得できません。');
@@ -741,7 +743,7 @@ test('keeps input pitch and all three pitch areas aligned during vertical auto-s
 
   const roll = await page.getByTestId('piano-roll-area').boundingBox();
   const startRow = await page
-    .locator('.piano-row[data-midi="60"]')
+    .locator('.piano-row[data-step="0"]')
     .boundingBox();
   const pitchScrollbar = page.getByRole('scrollbar', {
     name: '音高のスクロール',
@@ -774,25 +776,25 @@ test('keeps input pitch and all three pitch areas aligned during vertical auto-s
     )
     .not.toBe(beforeScroll);
   await expect
-    .poll(async () => Number(await preview.getAttribute('data-midi')))
-    .not.toBe(60);
+    .poll(async () => Number(await preview.getAttribute('data-step')))
+    .not.toBe(0);
   const previewIsAligned = async () =>
     page.locator('body').evaluate((body) => {
-      const previewMidi = body
+      const previewStep = body
         .querySelector('.piano-preview')
-        ?.getAttribute('data-midi');
-      if (previewMidi === undefined || previewMidi === null) return false;
+        ?.getAttribute('data-step');
+      if (previewStep === undefined || previewStep === null) return false;
       const areas = ['tonnetz', 'keyboard', 'roll'];
       return (
-        previewMidi !== '60' &&
+        previewStep !== '0' &&
         areas.every(
           (area) =>
             body.querySelector(
-              `.pitch-band[data-band-area="${area}"][data-band-midi="${previewMidi}"][data-glow="preview"]`,
+              `.pitch-band[data-band-area="${area}"][data-band-step="${previewStep}"][data-glow="preview"]`,
             ) !== null,
         ) &&
         body.querySelector(
-          `.tonnetz-node[data-midi="${previewMidi}"][data-preview-glow="true"]`,
+          `.tonnetz-node[data-step="${previewStep}"][data-preview-glow="true"]`,
         ) !== null
       );
     });
@@ -801,19 +803,19 @@ test('keeps input pitch and all three pitch areas aligned during vertical auto-s
   await page.mouse.up();
   const note = page.locator('.piano-note');
   await expect(note).toHaveCount(1);
-  const inputMidi = Number(await note.getAttribute('data-midi'));
-  expect(Number.isInteger(inputMidi)).toBe(true);
+  const inputStep = Number(await note.getAttribute('data-step'));
+  expect(Number.isInteger(inputStep)).toBe(true);
   await expect(
-    page.locator(`.piano-row[data-midi="${inputMidi}"]`),
+    page.locator(`.piano-row[data-step="${inputStep}"]`),
   ).toBeVisible();
   await expect(
     page.locator(
-      `.pitch-band[data-band-area="keyboard"][data-band-midi="${inputMidi}"][data-glow="selected"]`,
+      `.pitch-band[data-band-area="keyboard"][data-band-step="${inputStep}"][data-glow="selected"]`,
     ),
   ).toBeVisible();
   await expect(
     page
-      .locator(`.tonnetz-node[data-midi="${inputMidi}"][data-glow="selected"]`)
+      .locator(`.tonnetz-node[data-step="${inputStep}"][data-glow="selected"]`)
       .first(),
   ).toBeVisible();
 });
@@ -860,14 +862,14 @@ test('cancels overlap movement and replaces only the overlapped note without shi
 
   const replacedMove = await startOverlapMove(page);
   const unrelatedBefore = (await readNoteStates(page)).find(
-    (note) => note.midi === '64',
+    (note) => note.step === '4',
   );
   await expect(
     page.locator(`.piano-note[data-note-id="${replacedMove.laterId}"]`),
   ).toHaveCount(0);
   await expect(page.locator('.piano-preview')).toBeVisible();
   await page.mouse.up();
-  await expect(page.locator('.piano-note[data-midi="60"]')).toHaveCount(1);
+  await expect(page.locator('.piano-note[data-step="0"]')).toHaveCount(1);
   const afterReplace = await readNoteStates(page);
   expect(afterReplace).toHaveLength(2);
   expect(afterReplace.some((note) => note.id === replacedMove.sourceId)).toBe(
@@ -876,7 +878,7 @@ test('cancels overlap movement and replaces only the overlapped note without shi
   expect(afterReplace.some((note) => note.id === replacedMove.laterId)).toBe(
     false,
   );
-  expect(afterReplace.find((note) => note.midi === '64')).toEqual(
+  expect(afterReplace.find((note) => note.step === '4')).toEqual(
     unrelatedBefore,
   );
 
@@ -890,7 +892,7 @@ test('keeps editing assignments behind dialogs and text inputs', async ({
 }) => {
   await page.goto('/');
   const roll = await page.getByTestId('piano-roll-area').boundingBox();
-  const row = await page.locator('.piano-row[data-midi="60"]').boundingBox();
+  const row = await page.locator('.piano-row[data-step="0"]').boundingBox();
   const pitchScrollbar = page.getByRole('scrollbar', {
     name: '音高のスクロール',
   });
@@ -976,7 +978,7 @@ test('suspends playback follow while moving a note and resumes after one undo', 
   );
   await expectSavedSettingsAccepted(page);
   expect(config.mouse.navigation.followResume).toBe('operation');
-  const note = page.locator('.piano-note[data-midi="60"] .piano-note-shape');
+  const note = page.locator('.piano-note[data-step="0"] .piano-note-shape');
   await expect(note).toHaveCount(1);
   const original = await note.boundingBox();
   if (original === null)
@@ -1044,10 +1046,12 @@ test('applies temporary snap off only to selected move and input scopes', async 
   await expect(dialog).toBeHidden();
   const points = await visibleGridPoints(page);
   const snapStep = await snapGridStep(page);
-  const row = await page.locator('.piano-row[data-midi="48"]').boundingBox();
+  const row = await page.locator('.piano-row[data-step="-12"]').boundingBox();
   if (row === null || points.length < 8)
     throw new Error('ノートの入力位置を取得できません。');
-  const initial = page.locator('.piano-note[data-midi="48"] .piano-note-shape');
+  const initial = page.locator(
+    '.piano-note[data-step="-12"] .piano-note-shape',
+  );
   await expect(initial).toHaveCount(0);
   await drawNoteAtGrid(
     page,
@@ -1112,7 +1116,6 @@ test('applies temporary snap off only to selected move and input scopes', async 
   expect(movedBy).toBeGreaterThan(snapStep * 0.2);
   expect(movedBy).toBeLessThan(snapStep * 0.45);
 });
-
 test('requires Shift with Alt to turn snap off during note input', async ({
   page,
 }) => {
@@ -1142,11 +1145,11 @@ test('requires Shift with Alt to turn snap off during note input', async ({
   await expect(dialog).toBeHidden();
   const points = await visibleGridPoints(page);
   const snapStep = await snapGridStep(page);
-  const row = await page.locator('.piano-row[data-midi="48"]').boundingBox();
+  const row = await page.locator('.piano-row[data-step="-12"]').boundingBox();
   if (row === null || points.length < 16)
     throw new Error('ノートの入力位置を取得できません。');
   const y = row.y + row.height / 2;
-  const notes = page.locator('.piano-note[data-midi="48"] .piano-note-shape');
+  const notes = page.locator('.piano-note[data-step="-12"] .piano-note-shape');
   await expect(notes).toHaveCount(0);
   await drawNoteAtGrid(page, points[4]!, y, snapStep * 2.35, ['Alt']);
   await expect(notes).toHaveCount(1);

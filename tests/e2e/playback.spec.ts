@@ -448,14 +448,14 @@ test('plays notes with a moving playhead, stops by Space, and stops at the natur
   await expect(page.locator('.tonnetz-node').first()).toBeVisible();
 
   const key = page.locator(
-    '[data-testid="keyboard-area"] .keyboard-key-center[data-midi="60"]',
+    '[data-testid="keyboard-area"] .keyboard-key-center[data-step="0"]',
   );
   const start = await centerOf(key);
   await page.mouse.move(start.x, start.y);
   await page.mouse.down();
   await page.mouse.move(start.x + 300, start.y, { steps: 8 });
   await page.mouse.up();
-  await expect(page.locator('.piano-note[data-midi="60"]')).toHaveCount(1);
+  await expect(page.locator('.piano-note[data-step="0"]')).toHaveCount(1);
 
   const editHeadX = await page
     .locator('.head-overlay .edit-head-line')
@@ -566,7 +566,7 @@ test('pauses playback follow during pan and resumes it from the toolbar', async 
   await page.getByRole('button', { name: '再生', exact: true }).click();
   const stopButton = page.getByRole('button', { name: '停止', exact: true });
   await expect(stopButton).toBeVisible();
-  const row = await page.locator('.piano-row[data-midi="61"]').boundingBox();
+  const row = await page.locator('.piano-row[data-step="1"]').boundingBox();
   if (row === null) throw new Error('ピアノロールの座標を取得できません。');
   const scrollbar = page.getByRole('scrollbar', { name: '時間のスクロール' });
   const initialPosition = Number(await scrollbar.getAttribute('aria-valuenow'));
@@ -612,7 +612,7 @@ test('edits with the keyboard during playback and undoes without stopping', asyn
   await expect(stopButton).toBeVisible();
 
   const key = page.locator(
-    '[data-testid="keyboard-area"] .keyboard-key-center[data-midi="64"]',
+    '[data-testid="keyboard-area"] .keyboard-key-center[data-step="4"]',
   );
   const start = await centerOf(key);
   await page.mouse.move(start.x, start.y);
@@ -634,7 +634,7 @@ test('keeps context-menu focus on the second item during playback', async ({
 }) => {
   await page.goto('/');
   await openFile(page, 'long.mid', longNoteMidi());
-  const note = page.locator('.piano-note[data-midi="60"] .piano-note-shape');
+  const note = page.locator('.piano-note[data-step="0"] .piano-note-shape');
   await expect(note).toBeVisible();
   await note.click();
   await expect(page.locator('.piano-note--selected')).toHaveCount(1);
@@ -734,14 +734,14 @@ test('shows preview glow, keeps audition separate, and seeks to active notes', a
   await expect(page.locator('.tonnetz-node').first()).toBeVisible();
 
   const key = page.locator(
-    '[data-testid="keyboard-area"] .keyboard-key-center[data-midi="60"]',
+    '[data-testid="keyboard-area"] .keyboard-key-center[data-step="0"]',
   );
   const keyPoint = await centerOf(key);
   await page.mouse.move(keyPoint.x, keyPoint.y);
   await page.mouse.down();
   await expect(
     page.locator(
-      '[data-testid="keyboard-area"] [data-band-midi="60"][data-glow="preview"]',
+      '[data-testid="keyboard-area"] [data-band-step="0"][data-glow="preview"]',
     ),
   ).toBeVisible();
   await expect
@@ -759,13 +759,13 @@ test('shows preview glow, keeps audition separate, and seeks to active notes', a
   expect(pageErrors).toEqual([]);
 
   const roll = await page.getByTestId('piano-roll-area').boundingBox();
-  const row = await page.locator('.piano-row[data-midi="60"]').boundingBox();
+  const row = await page.locator('.piano-row[data-step="0"]').boundingBox();
   const ruler = await page.getByTestId('time-axis-area').boundingBox();
   if (roll === null || row === null || ruler === null)
     throw new Error('シーク位置の座標を取得できません。');
   const notePoint = { x: roll.x + 80, y: row.y + row.height / 2 };
   await page.mouse.click(notePoint.x, notePoint.y);
-  await expect(page.locator('.piano-note[data-midi="60"]')).toHaveCount(2);
+  await expect(page.locator('.piano-note[data-step="0"]')).toHaveCount(2);
 
   await page.mouse.click(roll.x + 60, ruler.y + ruler.height / 2);
   await expect(page.locator('.head-status output')).toHaveText('1.1.480');
@@ -775,7 +775,7 @@ test('shows preview glow, keeps audition separate, and seeks to active notes', a
   await page.getByRole('button', { name: '再生' }).click();
   const stopButton = page.getByRole('button', { name: '停止' });
   await expect(stopButton).toBeVisible();
-  await expect(page.locator('.piano-note--active[data-midi="60"]')).toHaveCount(
+  await expect(page.locator('.piano-note--active[data-step="0"]')).toHaveCount(
     1,
   );
   await stopButton.click();

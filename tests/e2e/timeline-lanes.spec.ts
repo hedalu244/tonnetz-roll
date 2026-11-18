@@ -41,6 +41,7 @@ async function timeAxisXAtTick(
   page: import('@playwright/test').Page,
   tick: number,
 ): Promise<number> {
+  await expect(page.locator('.time-axis-bar').nth(1)).toBeAttached();
   const bars = await page.locator('.time-axis-bar').evaluateAll((elements) =>
     elements
       .map((element) => {
@@ -405,7 +406,7 @@ test('moves selected notes and tempo and meter points together and redraws bars 
   await meterDialog.getByRole('button', { name: '追加' }).click();
 
   const roll = await page.getByTestId('piano-roll-area').boundingBox();
-  const row = await page.locator('.piano-row[data-midi="48"]').boundingBox();
+  const row = await page.locator('.piano-row[data-step="-12"]').boundingBox();
   if (roll === null || row === null)
     throw new Error('ノートを追加する座標がありません。');
   const noteY = row.y + row.height / 2;
@@ -559,7 +560,7 @@ test('selects timeline marks, deletes them together, and restores them with undo
   await clickRulerLabel(page, tempoMark);
   await expect(page.locator('.time-axis-mark-line--selected')).toHaveCount(1);
   const roll = await page.getByTestId('piano-roll-area').boundingBox();
-  const row = await page.locator('.piano-row[data-midi="60"]').boundingBox();
+  const row = await page.locator('.piano-row[data-step="0"]').boundingBox();
   if (roll === null || row === null)
     throw new Error('ピアノロールの入力位置がありません。');
   await page.mouse.click(roll.x + roll.width * 0.35, row.y + row.height / 2);
@@ -596,10 +597,10 @@ test('time-range selects notes and timeline points together during the drag and 
 
   const roll = await page.getByTestId('piano-roll-area').boundingBox();
   const firstRow = await page
-    .locator('.piano-row[data-midi="48"]')
+    .locator('.piano-row[data-step="-12"]')
     .boundingBox();
   const secondRow = await page
-    .locator('.piano-row[data-midi="52"]')
+    .locator('.piano-row[data-step="-8"]')
     .boundingBox();
   if (roll === null || firstRow === null || secondRow === null)
     throw new Error('ノートの入力位置がありません。');
@@ -636,7 +637,7 @@ test('time-range selects notes and timeline points together during the drag and 
     1,
   );
   await expect(page.locator('.time-axis-mark-line--selected')).toHaveCount(1);
-  await expect(page.locator('.piano-note[data-midi="52"]')).toHaveAttribute(
+  await expect(page.locator('.piano-note[data-step="-8"]')).toHaveAttribute(
     'data-selected',
     'false',
   );

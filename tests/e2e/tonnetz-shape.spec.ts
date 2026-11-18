@@ -81,7 +81,7 @@ test('keeps existing note coordinates while keyboard input uses the selected sha
     });
   });
   await page.goto('/');
-  const key = page.locator('.keyboard-key-center[data-midi="64"]');
+  const key = page.locator('.keyboard-key-center[data-step="4"]');
   const point = await centerOf(key);
   await page.mouse.click(point.x, point.y);
   await expect(page.locator('.piano-note')).toHaveCount(1);
@@ -125,7 +125,7 @@ test('keeps the nonmodal panel beside the diagram at a narrow width and supports
   await expect(dialog).toHaveCount(0);
   await openShape(page);
   const key = await centerOf(
-    page.locator('.keyboard-key-center[data-midi="60"]'),
+    page.locator('.keyboard-key-center[data-step="0"]'),
   );
   await page.mouse.click(key.x, key.y);
   await expect(dialog).toHaveCount(0);

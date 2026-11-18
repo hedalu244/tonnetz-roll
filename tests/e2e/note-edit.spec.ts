@@ -81,7 +81,7 @@ async function beginEarlierOverlapInput(
 > {
   const roll = await page.getByTestId('piano-roll-area').boundingBox();
   const existingLocator = page.locator(
-    '.piano-note[data-midi="60"] .piano-note-shape',
+    '.piano-note[data-step="0"] .piano-note-shape',
   );
   const existing = await existingLocator.boundingBox();
   if (roll === null || existing === null)
@@ -107,7 +107,7 @@ test('quantizes a selected note with Q and splits it at the edit head', async ({
 }) => {
   await page.goto('/');
   const roll = await page.getByTestId('piano-roll-area').boundingBox();
-  const row = await page.locator('.piano-row[data-midi="48"]').boundingBox();
+  const row = await page.locator('.piano-row[data-step="-12"]').boundingBox();
   if (roll === null || row === null)
     throw new Error('ピアノロールの座標を取得できません。');
 
@@ -149,7 +149,7 @@ test('previews and commits overlap correction, cancellation, rear overlap, undo 
   await page.goto('/');
   await expectSavedSettingsAccepted(page);
   await openFile(page, 'note-overlap.mid', noteOverlapMidi());
-  const note = page.locator('.piano-note[data-midi="60"]');
+  const note = page.locator('.piano-note[data-step="0"]');
   await expect(note).toHaveCount(1);
 
   await beginEarlierOverlapInput(page);
@@ -181,7 +181,7 @@ test('previews and commits overlap correction, cancellation, rear overlap, undo 
   await expect(note).toHaveCount(2);
 
   const restoredExisting = await page
-    .locator('.piano-note[data-midi="60"] .piano-note-shape')
+    .locator('.piano-note[data-step="0"] .piano-note-shape')
     .evaluateAll(
       (items) =>
         items
@@ -200,7 +200,7 @@ test('previews and commits overlap correction, cancellation, rear overlap, undo 
     .boundingBox();
   const keyboardKey = await page
     .locator(
-      '[data-testid="keyboard-area"] .keyboard-key-center[data-midi="60"]',
+      '[data-testid="keyboard-area"] .keyboard-key-center[data-step="0"]',
     )
     .boundingBox();
   const svgBounds = await page.locator('.editor-svg').boundingBox();
@@ -253,7 +253,7 @@ test('replace-existing removes an overlapped note and keeps the new input', asyn
   await page.goto('/');
   await expectSavedSettingsAccepted(page);
   await openFile(page, 'note-overlap.mid', noteOverlapMidi());
-  const note = page.locator('.piano-note[data-midi="60"]');
+  const note = page.locator('.piano-note[data-step="0"]');
   await expect(note).toHaveCount(1);
   await beginEarlierOverlapInput(page, false);
   await expect(note).toHaveCount(0);
@@ -273,7 +273,7 @@ test('moves, resizes, copies, and deletes piano-roll notes', async ({
   await expect(page.locator('.tonnetz-node').first()).toBeVisible();
 
   const roll = await page.getByTestId('piano-roll-area').boundingBox();
-  const row = await page.locator('.piano-row[data-midi="48"]').boundingBox();
+  const row = await page.locator('.piano-row[data-step="-12"]').boundingBox();
   if (roll === null || row === null)
     throw new Error('ピアノロールの座標を取得できません。');
   const y = row.y + row.height / 2;
@@ -364,10 +364,10 @@ test('moves the edit head to the nearest grid after moving an off-grid note', as
   await expect(snap).toHaveAttribute('aria-pressed', 'false');
 
   const x = await timeAxisXAtTick(page, 850);
-  const row = await page.locator('.piano-row[data-midi="48"]').boundingBox();
+  const row = await page.locator('.piano-row[data-step="-12"]').boundingBox();
   if (row === null) throw new Error('ノート入力先の音高行がありません。');
   await page.mouse.click(x, row.y + row.height / 2);
-  const note = page.locator('.piano-note[data-midi="48"]');
+  const note = page.locator('.piano-note[data-step="-12"]');
   await expect(note).toHaveCount(1);
   const headStatus = page.locator('.head-status output');
   await expect(headStatus).toHaveText('1.1.850');
@@ -393,7 +393,7 @@ test('moves a note when dragging its left edge with left resizing disabled', asy
   await page.goto('/');
   await expectSavedSettingsAccepted(page);
   const roll = await page.getByTestId('piano-roll-area').boundingBox();
-  const row = await page.locator('.piano-row[data-midi="48"]').boundingBox();
+  const row = await page.locator('.piano-row[data-step="-12"]').boundingBox();
   if (roll === null || row === null)
     throw new Error('ピアノロールの座標を取得できません。');
   await page.mouse.click(roll.x + 60, row.y + row.height / 2);
@@ -426,7 +426,7 @@ test('commits a single-note resize after the dragged right edge crosses the left
   await page.goto('/');
   await expectSavedSettingsAccepted(page);
   const roll = await page.getByTestId('piano-roll-area').boundingBox();
-  const row = await page.locator('.piano-row[data-midi="48"]').boundingBox();
+  const row = await page.locator('.piano-row[data-step="-12"]').boundingBox();
   if (roll === null || row === null)
     throw new Error('ピアノロールの座標を取得できません。');
   await page.mouse.click(roll.x + 60, row.y + row.height / 2);
@@ -449,14 +449,14 @@ test('duplicates a note from the right-click menu', async ({ page }) => {
   await page.goto('/');
   await openFile(page, 'note-edit.mid', noteEditMidi());
   const note = page
-    .locator('.piano-note[data-midi="60"] .piano-note-shape')
+    .locator('.piano-note[data-step="0"] .piano-note-shape')
     .first();
   const center = await centerOf(note);
   await page.mouse.click(center.x, center.y, { button: 'right' });
   const menu = page.getByRole('menu', { name: '編集メニュー' });
   await expect(menu).toBeVisible();
   await menu.getByRole('menuitem', { name: '複製' }).click();
-  await expect(page.locator('.piano-note[data-midi="60"]')).toHaveCount(2);
+  await expect(page.locator('.piano-note[data-step="0"]')).toHaveCount(2);
   await expect(menu).toBeHidden();
 });
 
@@ -468,7 +468,7 @@ test('keeps a note drag active while the pointer passes the roll edge', async ({
   await openFile(page, 'note-edit.mid', noteEditMidi());
   const roll = await page.getByTestId('piano-roll-area').boundingBox();
   const note = await page
-    .locator('.piano-note[data-midi="60"] .piano-note-shape')
+    .locator('.piano-note[data-step="0"] .piano-note-shape')
     .boundingBox();
   const scrollbar = page.getByRole('scrollbar', { name: '時間のスクロール' });
   if (roll === null || note === null)
@@ -494,7 +494,7 @@ test('keeps a note drag active while the pointer passes the roll edge', async ({
   await expect
     .poll(async () => Number(await scrollbar.getAttribute('aria-valuenow')))
     .toBe(0);
-  await expect(page.locator('.piano-note[data-midi="60"]')).toHaveCount(1);
+  await expect(page.locator('.piano-note[data-step="0"]')).toHaveCount(1);
 });
 
 test('edits notes with shortcuts, copies and duplicates, and confirms source-track unlock', async ({
@@ -502,7 +502,7 @@ test('edits notes with shortcuts, copies and duplicates, and confirms source-tra
 }) => {
   await page.goto('/');
   const roll = await page.getByTestId('piano-roll-area').boundingBox();
-  const row = await page.locator('.piano-row[data-midi="48"]').boundingBox();
+  const row = await page.locator('.piano-row[data-step="-12"]').boundingBox();
   if (roll === null || row === null)
     throw new Error('ピアノロールの座標を取得できません。');
   await page.mouse.click(roll.x + 60, row.y + row.height / 2);
@@ -511,9 +511,11 @@ test('edits notes with shortcuts, copies and duplicates, and confirms source-tra
   if (original === null) throw new Error('入力したノートがありません。');
 
   await page.keyboard.press('ArrowUp');
-  await expect(page.locator('.piano-note[data-midi="49"]')).toHaveCount(1);
+  await expect(page.locator('.piano-note[data-step="-11"]')).toHaveCount(1);
   await page.keyboard.press('Shift+ArrowLeft');
-  const moved = await page.locator('.piano-note[data-midi="49"]').boundingBox();
+  const moved = await page
+    .locator('.piano-note[data-step="-11"]')
+    .boundingBox();
   if (moved === null) throw new Error('移動後のノートがありません。');
   expect(moved.x).toBeCloseTo(original.x - 30, 0);
   await page.getByRole('button', { name: '曲の末尾へ' }).click();
@@ -525,11 +527,11 @@ test('edits notes with shortcuts, copies and duplicates, and confirms source-tra
 
   await page.goto('/');
   await openFile(page, 'note-edit.mid', noteEditMidi());
-  await expect(page.locator('.piano-note[data-midi="64"]')).toHaveCount(1);
+  await expect(page.locator('.piano-note[data-step="4"]')).toHaveCount(1);
   const harmonyLock = page.getByRole('button', { name: 'Harmony をロック' });
   await harmonyLock.click();
-  await page.locator('.piano-note[data-midi="64"]').click();
-  await expect(page.locator('.piano-note[data-midi="64"]')).toHaveAttribute(
+  await page.locator('.piano-note[data-step="4"]').click();
+  await expect(page.locator('.piano-note[data-step="4"]')).toHaveAttribute(
     'data-selected',
     'true',
   );
@@ -568,13 +570,12 @@ test('edits notes with shortcuts, copies and duplicates, and confirms source-tra
     page.getByRole('button', { name: 'Harmony を表示' }),
   ).toHaveAttribute('aria-pressed', 'true');
 });
-
 test('edits velocity by dragging a stem and with Ctrl+ArrowUp', async ({
   page,
 }) => {
   await page.goto('/');
   const roll = await page.getByTestId('piano-roll-area').boundingBox();
-  const row = await page.locator('.piano-row[data-midi="48"]').boundingBox();
+  const row = await page.locator('.piano-row[data-step="-12"]').boundingBox();
   if (roll === null || row === null)
     throw new Error('ピアノロールの座標を取得できません。');
   await page.mouse.click(roll.x + 60, row.y + row.height / 2);
@@ -604,7 +605,7 @@ test('edits velocity for a note outside the visible pitch rows', async ({
 }) => {
   await page.goto('/');
   const roll = await page.getByTestId('piano-roll-area').boundingBox();
-  const row = await page.locator('.piano-row[data-midi="48"]').boundingBox();
+  const row = await page.locator('.piano-row[data-step="-12"]').boundingBox();
   if (roll === null || row === null)
     throw new Error('ピアノロールの座標を取得できません。');
   await page.mouse.click(roll.x + 60, row.y + row.height / 2);
@@ -657,7 +658,7 @@ test('draws a velocity curve across stems and masks it to selected notes', async
 }) => {
   await page.goto('/');
   const roll = await page.getByTestId('piano-roll-area').boundingBox();
-  const row = await page.locator('.piano-row[data-midi="48"]').boundingBox();
+  const row = await page.locator('.piano-row[data-step="-12"]').boundingBox();
   if (roll === null || row === null)
     throw new Error('ピアノロールの座標を取得できません。');
   for (const offset of [70, 180, 290])

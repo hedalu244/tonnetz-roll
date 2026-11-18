@@ -56,7 +56,7 @@ export const PitchBands = memo(function PitchBands({
         {band.glow !== null && (
           <rect
             className={`pitch-band pitch-band--${name}${keyboardKey?.black ? ' pitch-band--keyboard-black' : ''}`}
-            data-band-midi={band.midi ?? undefined}
+            data-band-step={band.step}
             data-band-area={name}
             data-glow={band.glow.level}
             x={bandX}
@@ -75,7 +75,7 @@ export const PitchBands = memo(function PitchBands({
         {band.previewGlow !== null && (
           <rect
             className={`pitch-band pitch-band--${name}${keyboardKey?.black ? ' pitch-band--keyboard-black' : ''}`}
-            data-band-midi={band.midi ?? undefined}
+            data-band-step={band.step}
             data-band-area={name}
             data-glow="preview"
             x={bandX}

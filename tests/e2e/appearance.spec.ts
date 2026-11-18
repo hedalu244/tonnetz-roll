@@ -188,10 +188,10 @@ test('applies fifths pitch-class colors to the keyboard and restores them', asyn
   await presetDialog.getByLabel('色の生成方式').selectOption('fifths-hues');
   await presetDialog.getByRole('button', { name: '適用', exact: true }).click();
   const cFill = await page
-    .locator('.keyboard-key-shape[data-midi="60"]')
+    .locator('.keyboard-key-shape[data-step="0"]')
     .evaluate((element) => getComputedStyle(element).fill);
   const gFill = await page
-    .locator('.keyboard-key-shape[data-midi="67"]')
+    .locator('.keyboard-key-shape[data-step="7"]')
     .evaluate((element) => getComputedStyle(element).fill);
   expect(colorHueDifference(cFill, gFill)).toBeGreaterThan(1);
   await expect
@@ -202,12 +202,12 @@ test('applies fifths pitch-class colors to the keyboard and restores them', asyn
   await page.reload();
   expect(
     await page
-      .locator('.keyboard-key-shape[data-midi="60"]')
+      .locator('.keyboard-key-shape[data-step="0"]')
       .evaluate((element) => getComputedStyle(element).fill),
   ).toBe(cFill);
   expect(
     await page
-      .locator('.keyboard-key-shape[data-midi="67"]')
+      .locator('.keyboard-key-shape[data-step="7"]')
       .evaluate((element) => getComputedStyle(element).fill),
   ).toBe(gFill);
 });
@@ -216,9 +216,9 @@ test('a pitch-class source change affects only the selected surface', async ({
   page,
 }) => {
   await page.goto('/');
-  const keyboard = page.locator('.keyboard-key-shape[data-midi="60"]');
+  const keyboard = page.locator('.keyboard-key-shape[data-step="0"]');
   const node = page
-    .locator('.tonnetz-node[data-midi="60"] .tonnetz-node-base')
+    .locator('.tonnetz-node[data-step="0"] .tonnetz-node-base')
     .first();
   const keyboardBefore = await keyboard.evaluate(
     (element) => getComputedStyle(element).fill,
@@ -279,7 +279,7 @@ test('note modulation dims out-of-scale segments and stays independent from the 
     `[data-testid="time-axis-mark"][data-kind="scale"][data-tick="${TICKS_PER_FOUR_FOUR_BAR}"]`,
   );
   const markBounds = await mark.boundingBox();
-  const row = await page.locator('.piano-row[data-midi="65"]').boundingBox();
+  const row = await page.locator('.piano-row[data-step="5"]').boundingBox();
   if (markBounds === null || row === null)
     throw new Error('調号または音高の位置を取得できません。');
   await page.mouse.move(markBounds.x - 80, row.y + row.height / 2);
@@ -372,7 +372,7 @@ test('note opacity applies once to ordinary notes, previews, and velocity stems'
   await page.setViewportSize({ width: 1600, height: 900 });
   await page.goto('/');
   const roll = await page.getByTestId('piano-roll-area').boundingBox();
-  const row = await page.locator('.piano-row[data-midi="48"]').boundingBox();
+  const row = await page.locator('.piano-row[data-step="-12"]').boundingBox();
   if (roll === null || row === null)
     throw new Error('ノート入力の位置を取得できません。');
   await page.mouse.click(roll.x + 60, row.y + row.height / 2);
@@ -398,7 +398,7 @@ test('note opacity applies once to ordinary notes, previews, and velocity stems'
   await expect(stem).toHaveCSS('opacity', '0.4');
 
   const key = page.locator(
-    '[data-testid="keyboard-area"] .keyboard-key-center[data-midi="48"]',
+    '[data-testid="keyboard-area"] .keyboard-key-center[data-step="-12"]',
   );
   const keyCenter = await centerOf(key);
   await page.mouse.move(keyCenter.x, keyCenter.y);
@@ -414,7 +414,7 @@ test('the shared color picker edits a pitch-class color and restores invalid inp
   page,
 }) => {
   await page.goto('/');
-  const keyboard = page.locator('.keyboard-key-shape[data-midi="60"]');
+  const keyboard = page.locator('.keyboard-key-shape[data-step="0"]');
   const original = await keyboard.evaluate(
     (element) => getComputedStyle(element).fill,
   );
@@ -556,7 +556,7 @@ test('reducing intensity approaches each theme background and theme changes reta
   const intensity = keyboard.getByRole('slider', {
     name: '鍵盤の基調色の強度',
   });
-  const key = page.locator('.keyboard-key-shape[data-midi="60"]');
+  const key = page.locator('.keyboard-key-shape[data-step="0"]');
   const distanceAt = async (
     slider: import('@playwright/test').Locator,
     value: number,
@@ -1002,11 +1002,11 @@ test('glow surface and background opacity render separately without changing the
 }) => {
   await page.goto('/');
   const keyboardCenter = page.locator(
-    '[data-testid="keyboard-area"] .keyboard-key-center[data-midi="60"]',
+    '[data-testid="keyboard-area"] .keyboard-key-center[data-step="0"]',
   );
   const center = await centerOf(keyboardCenter);
   await page.mouse.click(center.x, center.y);
-  await expect(page.locator('.tonnetz-node[data-midi="60"]')).toHaveAttribute(
+  await expect(page.locator('.tonnetz-node[data-step="0"]')).toHaveAttribute(
     'data-glow',
     'selected',
   );
@@ -1023,13 +1023,13 @@ test('glow surface and background opacity render separately without changing the
     0.12,
   );
   const nodeGlow = page
-    .locator('.tonnetz-node[data-midi="60"] .tonnetz-node-active-glow')
+    .locator('.tonnetz-node[data-step="0"] .tonnetz-node-active-glow')
     .first();
   const keyboardBand = page
-    .locator('[data-band-area="keyboard"][data-band-midi="60"]')
+    .locator('[data-band-area="keyboard"][data-band-step="0"]')
     .first();
   const backgroundBand = page
-    .locator('[data-band-area="roll"][data-band-midi="60"]')
+    .locator('[data-band-area="roll"][data-band-step="0"]')
     .first();
   await expect(nodeGlow).toHaveCSS('fill-opacity', '0.35');
   await expect(keyboardBand).toHaveCSS('opacity', '0.35');
@@ -1042,10 +1042,10 @@ test('glow surface and background opacity render separately without changing the
   expect(fills[0]).toBe(fills[1]);
   expect(fills[1]).toBe(fills[2]);
   const baseNode = page
-    .locator('.tonnetz-node[data-midi="60"] .tonnetz-node-base')
+    .locator('.tonnetz-node[data-step="0"] .tonnetz-node-base')
     .first();
   const label = page
-    .locator('.tonnetz-node[data-midi="60"] .tonnetz-node-label')
+    .locator('.tonnetz-node[data-step="0"] .tonnetz-node-label')
     .first();
   const baseFill = await baseNode.evaluate(
     (shape) => getComputedStyle(shape).fill,
@@ -1077,7 +1077,7 @@ test('glow surface and background opacity render separately without changing the
     glow.getByRole('slider', { name: '共通発光 面 選択中の不透明度' }),
     0,
   );
-  await expect(page.locator('.tonnetz-node[data-midi="60"]')).toHaveAttribute(
+  await expect(page.locator('.tonnetz-node[data-step="0"]')).toHaveAttribute(
     'data-glow',
     'selected',
   );
@@ -1092,21 +1092,21 @@ test('note selection mix ratio changes selected note bodies without changing glo
   await page.goto('/');
   await openFile(page, 'review.mid', reviewMidi());
   await expect(page.locator('.piano-note')).toHaveCount(2);
-  const selectedNote = page.locator('.piano-note[data-midi="60"]');
+  const selectedNote = page.locator('.piano-note[data-step="0"]');
   const selectedShape = selectedNote.locator('.piano-note-shape');
   const selectedCenter = await centerOf(selectedShape);
   await page.mouse.click(selectedCenter.x, selectedCenter.y);
   await expect(selectedNote).toHaveAttribute('data-selected', 'true');
 
   const ordinaryShape = page.locator(
-    '.piano-note[data-midi="64"] .piano-note-shape',
+    '.piano-note[data-step="4"] .piano-note-shape',
   );
   const ordinaryFill = await ordinaryShape.evaluate(
     (shape) => getComputedStyle(shape).fill,
   );
   const sharedGlow = page
     .locator(
-      '.tonnetz-node[data-midi="60"][data-glow] .tonnetz-node-active-glow',
+      '.tonnetz-node[data-step="0"][data-glow] .tonnetz-node-active-glow',
     )
     .first();
   const glowFill = await sharedGlow.evaluate(
@@ -1182,13 +1182,13 @@ test('both intensities are retained when changing the sound color source', async
     name: '鍵盤の音の色の強度',
   });
   const before = await page
-    .locator('.keyboard-key-shape[data-midi="60"]')
+    .locator('.keyboard-key-shape[data-step="0"]')
     .evaluate((element) => getComputedStyle(element).fill);
   await setSliderValue(intensity, 0.8);
   await setSliderValue(soundIntensity, 0.35);
   await expect(intensity).toHaveValue('0.8');
   const after = await page
-    .locator('.keyboard-key-shape[data-midi="60"]')
+    .locator('.keyboard-key-shape[data-step="0"]')
     .evaluate((element) => getComputedStyle(element).fill);
   expect(after).not.toBe(before);
   await page.screenshot({

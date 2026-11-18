@@ -58,7 +58,7 @@ test('saves, opens, and confirms replacing unsaved project edits', async ({
   expect(JSON.parse(serialized ?? 'null')).toMatchObject({ formatVersion: 0 });
 
   const roll = await page.getByTestId('piano-roll-area').boundingBox();
-  const row = await page.locator('.piano-row[data-midi="60"]').boundingBox();
+  const row = await page.locator('.piano-row[data-step="0"]').boundingBox();
   if (roll === null || row === null)
     throw new Error('編集入力の座標を取得できません。');
   await page.mouse.click(roll.x + 16, row.y + row.height / 2);
@@ -128,7 +128,7 @@ test('keeps unsaved edits when opening a project with an unsupported version', a
   });
 
   const roll = await page.getByTestId('piano-roll-area').boundingBox();
-  const row = await page.locator('.piano-row[data-midi="60"]').boundingBox();
+  const row = await page.locator('.piano-row[data-step="0"]').boundingBox();
   if (roll === null || row === null)
     throw new Error('編集入力の座標を取得できません。');
   await page.mouse.click(roll.x + 16, row.y + row.height / 2);
@@ -152,7 +152,7 @@ test('keeps unsaved edits when opening a project with an unsupported version', a
 test('recovers an autosaved note after reload', async ({ page }) => {
   await page.goto('/');
   const roll = await page.getByTestId('piano-roll-area').boundingBox();
-  const row = await page.locator('.piano-row[data-midi="60"]').boundingBox();
+  const row = await page.locator('.piano-row[data-step="0"]').boundingBox();
   if (roll === null || row === null)
     throw new Error('編集入力の座標を取得できません。');
   await page.mouse.click(roll.x + 16, row.y + row.height / 2);
@@ -323,7 +323,7 @@ test('opens MIDI and master files from Open and restores autosave without asking
   await expect(page).toHaveTitle('Master - Tonnetz Roll');
 
   const roll = await page.getByTestId('piano-roll-area').boundingBox();
-  const row = await page.locator('.piano-row[data-midi="60"]').boundingBox();
+  const row = await page.locator('.piano-row[data-step="0"]').boundingBox();
   if (roll === null || row === null)
     throw new Error('編集入力の座標を取得できません。');
   await page.mouse.click(roll.x + 16, row.y + row.height / 2);

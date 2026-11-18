@@ -56,5 +56,5 @@ test('connects a fake MIDI keyboard and creates a note on key release', async ({
   await page.evaluate(() => window.__tonnetzMidi?.send([0x90, 60, 100]));
   await page.evaluate(() => window.__tonnetzMidi?.send([0x80, 60, 0]));
 
-  await expect(page.locator('.piano-note[data-midi="60"]')).toHaveCount(1);
+  await expect(page.locator('.piano-note[data-step="0"]')).toHaveCount(1);
 });

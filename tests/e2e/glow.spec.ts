@@ -30,24 +30,24 @@ async function ready(page: Page): Promise<void> {
   await expect(page.locator('.tonnetz-node').first()).toBeVisible();
 }
 
-function keyboardMidi(page: Page, midi: number): Locator {
+function keyboardStep(page: Page, step: number): Locator {
   return page.locator(
-    `[data-testid="keyboard-area"] .keyboard-key-center[data-midi="${midi}"]`,
+    `[data-testid="keyboard-area"] .keyboard-key-center[data-step="${step}"]`,
   );
 }
 
-async function dragKeyboardPreview(page: Page, midi: number): Promise<void> {
-  const start = await centerOf(keyboardMidi(page, midi));
+async function dragKeyboardPreview(page: Page, step: number): Promise<void> {
+  const start = await centerOf(keyboardStep(page, step));
   await page.mouse.move(start.x, start.y);
   await page.mouse.down();
   await page.mouse.move(start.x + 40, start.y, { steps: 3 });
   await expect(page.locator('.piano-preview')).toBeVisible();
 }
 
-function tonnetzMidi(page: Page, midi: number): Locator {
+function tonnetzStep(page: Page, step: number): Locator {
   return page
     .locator(
-      `[data-testid="tonnetz-area"] .tonnetz-node-base[data-midi="${midi}"]`,
+      `[data-testid="tonnetz-area"] .tonnetz-node-base[data-step="${step}"]`,
     )
     .first();
 }
@@ -74,12 +74,12 @@ function multiTrackMidi(): Uint8Array {
 
 async function dragRollPreview(
   page: Page,
-  midi: number,
+  step: number,
   position: number,
 ): Promise<void> {
   const roll = await page.getByTestId('piano-roll-area').boundingBox();
   const row = await page
-    .locator(`.piano-row[data-midi="${midi}"]`)
+    .locator(`.piano-row[data-step="${step}"]`)
     .boundingBox();
   if (roll === null || row === null)
     throw new Error('ピアノロールのセル座標を取得できません。');
@@ -103,12 +103,12 @@ test('draws matching pitch bands across all regions without changing white keys'
   page,
 }) => {
   await ready(page);
-  await clickCenter(page, keyboardMidi(page, 60));
+  await clickCenter(page, keyboardStep(page, 0));
 
   const bandGeometry = await Promise.all(
     ['tonnetz', 'keyboard', 'roll'].map(async (area) => {
       const band = page.locator(
-        `[data-band-area="${area}"][data-band-midi="60"]`,
+        `[data-band-area="${area}"][data-band-step="0"]`,
       );
       await expect(band).toHaveAttribute('data-glow', 'selected');
       return band.evaluate((element) => ({
@@ -128,14 +128,14 @@ test('draws matching pitch bands across all regions without changing white keys'
   expect(bandGeometry.map(({ opacity }) => opacity)).toEqual([0.34, 1, 0.34]);
   const selectedNodeFill = await page
     .locator(
-      '.tonnetz-node[data-midi="60"][data-glow="selected"] .tonnetz-node-active-glow',
+      '.tonnetz-node[data-step="0"][data-glow="selected"] .tonnetz-node-active-glow',
     )
     .first()
     .evaluate((shape) => getComputedStyle(shape).fill);
   const selectedBandFills = await Promise.all(
     ['tonnetz', 'keyboard', 'roll'].map((area) =>
       page
-        .locator(`[data-band-area="${area}"][data-band-midi="60"]`)
+        .locator(`[data-band-area="${area}"][data-band-step="0"]`)
         .evaluate((band) => getComputedStyle(band).fill),
     ),
   );
@@ -145,10 +145,10 @@ test('draws matching pitch bands across all regions without changing white keys'
     selectedNodeFill,
   ]);
 
-  const row = page.locator('.piano-row[data-midi="60"]');
+  const row = page.locator('.piano-row[data-step="0"]');
   const rowHeight = Number(await row.getAttribute('height'));
   const whiteKey = await page
-    .locator('.keyboard-key--white[data-midi="60"] .keyboard-key-shape')
+    .locator('.keyboard-key--white[data-step="0"] .keyboard-key-shape')
     .boundingBox();
   if (whiteKey === null || !Number.isFinite(rowHeight))
     throw new Error('鍵盤とピアノロールの高さを取得できません。');
@@ -166,20 +166,20 @@ test('paints matching pitch classes from the Scene styles', async ({
       .first()
       .evaluate((shape) => getComputedStyle(shape).fill);
   const cColors = await Promise.all([
-    fill('.keyboard-key[data-midi="60"] .keyboard-key-shape'),
-    fill('.tonnetz-node[data-midi="60"] .tonnetz-node-base'),
+    fill('.keyboard-key[data-step="0"] .keyboard-key-shape'),
+    fill('.tonnetz-node[data-step="0"] .tonnetz-node-base'),
   ]);
   const csColors = await Promise.all([
-    fill('.keyboard-key[data-midi="61"] .keyboard-key-shape'),
-    fill('.tonnetz-node[data-midi="61"] .tonnetz-node-base'),
+    fill('.keyboard-key[data-step="1"] .keyboard-key-shape'),
+    fill('.tonnetz-node[data-step="1"] .tonnetz-node-base'),
   ]);
   const csScaleFlags = await Promise.all([
     page
-      .locator('.keyboard-key[data-midi="61"]')
+      .locator('.keyboard-key[data-step="1"]')
       .first()
       .getAttribute('data-in-scale'),
     page
-      .locator('.tonnetz-node[data-midi="61"]')
+      .locator('.tonnetz-node[data-step="1"]')
       .first()
       .getAttribute('data-in-scale'),
   ]);
@@ -196,12 +196,12 @@ test('rings every visible same-pitch node in a single-note section', async ({
   page,
 }) => {
   await ready(page);
-  await clickCenter(page, keyboardMidi(page, 51));
+  await clickCenter(page, keyboardStep(page, -9));
   await seekToStart(page);
   await page.keyboard.press('Escape');
 
   const notes = page.locator(
-    '.tonnetz-node[data-midi="51"][data-glow="active"][data-sub-glow="true"]',
+    '.tonnetz-node[data-step="-9"][data-glow="active"][data-sub-glow="true"]',
   );
   expect(await notes.count()).toBeGreaterThan(1);
   await expect(
@@ -214,7 +214,7 @@ test('scales Tonnetz rings, strokes, and labels with the pitch zoom and hides sm
   page,
 }) => {
   await ready(page);
-  await clickCenter(page, keyboardMidi(page, 51));
+  await clickCenter(page, keyboardStep(page, -9));
   await seekToStart(page);
   await page.keyboard.press('Escape');
 
@@ -249,7 +249,7 @@ test('scales Tonnetz rings, strokes, and labels with the pitch zoom and hides sm
   });
 
   await page.getByRole('button', { name: '音高を拡大' }).click();
-  const pitchRow = page.locator('.piano-row[data-midi="51"]');
+  const pitchRow = page.locator('.piano-row[data-step="-9"]');
   await expect
     .poll(async () => Number(await pitchRow.getAttribute('height')))
     .toBeCloseTo(20);
@@ -281,19 +281,19 @@ test('shows an unlit pitch preview in every region while dragging in the roll', 
   page,
 }) => {
   await ready(page);
-  await dragRollPreview(page, 51, 0.22);
+  await dragRollPreview(page, -9, 0.22);
 
   await expect(
     page
       .locator(
-        '.tonnetz-node[data-midi="51"][data-preview-glow="true"]:not([data-glow])',
+        '.tonnetz-node[data-step="-9"][data-preview-glow="true"]:not([data-glow])',
       )
       .first(),
   ).toBeVisible();
   for (const area of ['tonnetz', 'keyboard', 'roll']) {
     await expect(
       page.locator(
-        `.pitch-band[data-band-area="${area}"][data-band-midi="51"][data-glow="preview"]`,
+        `.pitch-band[data-band-area="${area}"][data-band-step="-9"][data-glow="preview"]`,
       ),
     ).toBeVisible();
   }
@@ -305,22 +305,22 @@ test('keeps same-color preview over a lit pitch as a separate layer', async ({
   page,
 }) => {
   await ready(page);
-  await clickCenter(page, keyboardMidi(page, 51));
+  await clickCenter(page, keyboardStep(page, -9));
   await seekToStart(page);
   await page.keyboard.press('Escape');
   await expect(
-    page.locator('.tonnetz-node[data-midi="51"][data-glow="active"]').first(),
+    page.locator('.tonnetz-node[data-step="-9"][data-glow="active"]').first(),
   ).toBeVisible();
-  await dragKeyboardPreview(page, 51);
+  await dragKeyboardPreview(page, -9);
 
   const node = page
     .locator(
-      '.tonnetz-node[data-midi="51"][data-glow="active"][data-preview-glow="true"]',
+      '.tonnetz-node[data-step="-9"][data-glow="active"][data-preview-glow="true"]',
     )
     .first();
   await expect(node).toBeVisible();
   await expect(
-    page.locator('.pitch-band[data-band-area="tonnetz"][data-band-midi="51"]'),
+    page.locator('.pitch-band[data-band-area="tonnetz"][data-band-step="-9"]'),
   ).toHaveCount(2);
   const opacities = await node.evaluate((element) => {
     const base = element.querySelector('.tonnetz-node-base');
@@ -359,7 +359,7 @@ test('shows the roll input anchor and preview bands while nodes glow', async ({
   page,
 }) => {
   await ready(page);
-  await dragRollPreview(page, 51, 0.72);
+  await dragRollPreview(page, -9, 0.72);
 
   const headX = await page
     .locator('.head-overlay .edit-head-line')
@@ -373,14 +373,14 @@ test('shows the roll input anchor and preview bands while nodes glow', async ({
   ] as const) {
     await expect(
       page.locator(
-        `[data-testid="${testId}"] [data-band-area="${area}"][data-band-midi="51"][data-glow="preview"]`,
+        `[data-testid="${testId}"] [data-band-area="${area}"][data-band-step="-9"][data-glow="preview"]`,
       ),
     ).toBeVisible();
   }
   await expect(
     page
       .locator(
-        '[data-testid="tonnetz-area"] .tonnetz-node[data-midi="51"][data-preview-glow="true"]',
+        '[data-testid="tonnetz-area"] .tonnetz-node[data-step="-9"][data-preview-glow="true"]',
       )
       .first(),
   ).toBeVisible();
@@ -393,11 +393,11 @@ test('keeps track glow colors independent while previewing another track pitch',
 }) => {
   await ready(page);
   await openFile(page, 'glow-tracks.mid', multiTrackMidi());
-  await dragKeyboardPreview(page, 64);
+  await dragKeyboardPreview(page, 4);
 
   const node = page
     .locator(
-      '.tonnetz-node[data-midi="64"][data-glow="active"][data-preview-glow="true"]',
+      '.tonnetz-node[data-step="4"][data-glow="active"][data-preview-glow="true"]',
     )
     .first();
   await expect(node).toBeVisible();
@@ -432,38 +432,36 @@ test('shows octave sub-glow only on Tonnetz nodes and preserves their fill', asy
   page,
 }) => {
   await ready(page);
-  for (const midi of [60, 64, 67]) {
-    await clickCenter(page, keyboardMidi(page, midi));
+  for (const step of [0, 4, 7]) {
+    await clickCenter(page, keyboardStep(page, step));
   }
 
-  const lowerOctaveMidis = [48, 52, 55];
-  for (const lowerMidi of lowerOctaveMidis) {
+  const lowerOctaveSteps = [-12, -8, -5];
+  for (const lowerStep of lowerOctaveSteps) {
     await expect(
       page
         .locator(
-          `.tonnetz-node[data-midi="${lowerMidi}"][data-sub-glow="true"]`,
+          `.tonnetz-node[data-step="${lowerStep}"][data-sub-glow="true"]`,
         )
         .first(),
     ).toBeVisible();
     for (const area of ['keyboard', 'roll']) {
       await expect(
         page.locator(
-          `[data-band-area="${area}"][data-band-midi="${lowerMidi}"]`,
+          `[data-band-area="${area}"][data-band-step="${lowerStep}"]`,
         ),
       ).toHaveCount(0);
     }
   }
 
   const subGlowNode = page
-    .locator('.tonnetz-node[data-midi="48"][data-sub-glow="true"]')
+    .locator('.tonnetz-node[data-step="-12"][data-sub-glow="true"]')
     .first();
   const subGlowFill = await subGlowNode
     .locator('.tonnetz-node-base')
     .evaluate((shape) => getComputedStyle(shape).fill);
   const unlitFill = await page
-    .locator(
-      '.tonnetz-node[data-midi="62"]:not([data-glow]) .tonnetz-node-base',
-    )
+    .locator('.tonnetz-node[data-step="2"]:not([data-glow]) .tonnetz-node-base')
     .first()
     .evaluate((shape) => getComputedStyle(shape).fill);
   expect(subGlowFill).toBe(unlitFill);
@@ -472,7 +470,7 @@ test('shows octave sub-glow only on Tonnetz nodes and preserves their fill', asy
     .locator('.tonnetz-node-sub-glow-outline')
     .evaluate((ring) => getComputedStyle(ring).stroke);
   const noteColor = await page
-    .locator('.piano-note[data-midi="60"]')
+    .locator('.piano-note[data-step="0"]')
     .locator('.piano-note-shape')
     .evaluate((shape) => getComputedStyle(shape).fill);
   expect(ringColor).toBe(noteColor);
@@ -481,7 +479,7 @@ test('shows octave sub-glow only on Tonnetz nodes and preserves their fill', asy
   const start = await centerOf(
     page
       .locator(
-        '.tonnetz-node[data-midi="48"][data-sub-glow="true"] .tonnetz-node-base',
+        '.tonnetz-node[data-step="-12"][data-sub-glow="true"] .tonnetz-node-base',
       )
       .first(),
   );
@@ -492,7 +490,7 @@ test('shows octave sub-glow only on Tonnetz nodes and preserves their fill', asy
   await page.mouse.move(roll.x + 80, roll.y + roll.height / 2, { steps: 5 });
   await expect(page.locator('.piano-preview')).toBeVisible();
   const previewNode = page.locator(
-    '.tonnetz-node[data-in-scale="true"][data-preview-glow="true"][data-midi="48"]',
+    '.tonnetz-node[data-in-scale="true"][data-preview-glow="true"][data-step="-12"]',
   );
   await expect(previewNode).toBeVisible();
   const previewNodeStyle = await previewNode.evaluate((node) => {
@@ -513,32 +511,31 @@ test('shows octave sub-glow only on Tonnetz nodes and preserves their fill', asy
   expect(previewNodeStyle.previewOpacity).toBe('0.45');
   expect(previewNodeStyle.labelFill).not.toBe('none');
   await expect(
-    page.locator('.tonnetz-node[data-midi="52"][data-sub-glow="true"]'),
+    page.locator('.tonnetz-node[data-step="-8"][data-sub-glow="true"]'),
   ).toBeVisible();
   await page.screenshot({ path: 'test-results/g1-sub-glow-drag.png' });
   await page.mouse.up();
 });
-
 test('keeps selected piano notes selected away from the head and clears scene glow', async ({
   page,
 }) => {
   await ready(page);
-  for (const midi of [60, 64, 67]) {
-    await clickCenter(page, keyboardMidi(page, midi));
+  for (const step of [0, 4, 7]) {
+    await clickCenter(page, keyboardStep(page, step));
   }
 
-  const selectedNote = page.locator('.piano-note[data-midi="60"]');
+  const selectedNote = page.locator('.piano-note[data-step="0"]');
   await clickCenter(page, selectedNote.locator('.piano-note-shape'));
   await expect(selectedNote).toHaveAttribute('data-selected', 'true');
   await expect(
-    page.locator('.tonnetz-node[data-midi="60"][data-glow="selected"]').first(),
+    page.locator('.tonnetz-node[data-step="0"][data-glow="selected"]').first(),
   ).toBeVisible();
   await page.screenshot({ path: 'test-results/f2-selected.png' });
   const selectedFill = await selectedNote
     .locator('.piano-note-shape')
     .evaluate((shape) => getComputedStyle(shape).fill);
   const ordinaryNote = page.locator(
-    '.piano-note[data-midi="64"] .piano-note-shape',
+    '.piano-note[data-step="4"] .piano-note-shape',
   );
   await expect(ordinaryNote).toBeVisible();
   const ordinaryFill = await ordinaryNote.evaluate(
@@ -552,9 +549,9 @@ test('keeps selected piano notes selected away from the head and clears scene gl
   if (ruler === null) throw new Error('時間軸の座標を取得できません。');
   await page.mouse.click(ruler.x + 100, ruler.y + ruler.height / 2);
   await expect(
-    page.locator('.tonnetz-node[data-midi="60"][data-glow]'),
+    page.locator('.tonnetz-node[data-step="0"][data-glow]'),
   ).toHaveCount(0);
-  await expect(page.locator('[data-band-midi="60"]')).toHaveCount(0);
+  await expect(page.locator('[data-band-step="0"]')).toHaveCount(0);
   await expect(selectedNote).toHaveAttribute('data-selected', 'true');
   await expect
     .poll(() =>
@@ -574,12 +571,12 @@ test('keeps selected piano notes selected away from the head and clears scene gl
   await page.mouse.click(ruler.x + 10, ruler.y + ruler.height / 2);
   await expect(page.locator('.head-status output')).toHaveText('1.1.0');
   await expect(
-    page.locator('.tonnetz-node[data-midi="60"][data-glow="selected"]').first(),
+    page.locator('.tonnetz-node[data-step="0"][data-glow="selected"]').first(),
   ).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(selectedNote).toHaveAttribute('data-selected', 'false');
   await expect(
-    page.locator('.tonnetz-node[data-midi="60"][data-glow="active"]').first(),
+    page.locator('.tonnetz-node[data-step="0"][data-glow="active"]').first(),
   ).toBeVisible();
 });
 
@@ -609,7 +606,7 @@ test('selecting an active note changes only its piano body and keeps every share
   }
   await appearance.getByRole('button', { name: '閉じる' }).click();
 
-  const note = page.locator('.piano-note[data-midi="60"]');
+  const note = page.locator('.piano-note[data-step="0"]');
   const noteShape = note.locator('.piano-note-shape');
   const noteBounds = await noteShape.boundingBox();
   if (noteBounds === null) throw new Error('ノートの位置がありません。');
@@ -617,7 +614,7 @@ test('selecting an active note changes only its piano body and keeps every share
     page.evaluate(() => {
       const elements = [
         ...document.querySelectorAll(
-          '.tonnetz-node[data-midi="60"][data-glow] .tonnetz-node-active-glow, [data-band-area="keyboard"][data-band-midi="60"], [data-band-area="roll"][data-band-midi="60"]',
+          '.tonnetz-node[data-step="0"][data-glow] .tonnetz-node-active-glow, [data-band-area="keyboard"][data-band-step="0"], [data-band-area="roll"][data-band-step="0"]',
         ),
       ];
       const rings = [
@@ -651,7 +648,7 @@ test('keeps preview bands and the piano ghost translucent while dragging from To
   page,
 }) => {
   await ready(page);
-  const start = await centerOf(tonnetzMidi(page, 64));
+  const start = await centerOf(tonnetzStep(page, 4));
   const roll = await page.getByTestId('piano-roll-area').boundingBox();
   if (roll === null) throw new Error('ピアノロールの座標を取得できません。');
   const end = { x: roll.x + 80, y: roll.y + roll.height / 2 };
@@ -666,16 +663,16 @@ test('keeps preview bands and the piano ghost translucent while dragging from To
   expect(previewLabelX).toBeLessThan(start.x);
   await expect(
     page
-      .locator('.tonnetz-node[data-midi="64"][data-preview-glow="true"]')
+      .locator('.tonnetz-node[data-step="4"][data-preview-glow="true"]')
       .first(),
   ).toBeVisible();
   await expect(
-    page.locator('[data-band-area="tonnetz"][data-band-midi="64"]'),
+    page.locator('[data-band-area="tonnetz"][data-band-step="4"]'),
   ).toHaveAttribute('data-glow', 'preview');
   const previewOpacities = await Promise.all(
     ['tonnetz', 'keyboard', 'roll'].map((area) =>
       page
-        .locator(`[data-band-area="${area}"][data-band-midi="64"]`)
+        .locator(`[data-band-area="${area}"][data-band-step="4"]`)
         .evaluate((band) => Number(getComputedStyle(band).opacity)),
     ),
   );
@@ -702,14 +699,14 @@ test('uses matching per-track colors for node glow and notes', async ({
   await openFile(page, 'glow-tracks.mid', multiTrackMidi());
 
   const fills = await Promise.all(
-    [60, 64].map(async (midi) => {
+    [0, 4].map(async (step) => {
       const node = page
         .locator(
-          `.tonnetz-node[data-midi="${midi}"][data-glow="active"] .tonnetz-node-active-glow`,
+          `.tonnetz-node[data-step="${step}"][data-glow="active"] .tonnetz-node-active-glow`,
         )
         .first();
       const note = page.locator(
-        `.piano-note[data-midi="${midi}"] .piano-note-shape`,
+        `.piano-note[data-step="${step}"] .piano-note-shape`,
       );
       await expect(node).toBeVisible();
       await expect(note).toBeVisible();
@@ -725,7 +722,7 @@ test('uses matching per-track colors for node glow and notes', async ({
   const activeOpacities = await Promise.all(
     ['tonnetz', 'keyboard', 'roll'].map((area) =>
       page
-        .locator(`[data-band-area="${area}"][data-band-midi="60"]`)
+        .locator(`[data-band-area="${area}"][data-band-step="0"]`)
         .evaluate((band) => Number(getComputedStyle(band).opacity)),
     ),
   );

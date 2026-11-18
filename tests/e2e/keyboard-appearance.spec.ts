@@ -21,9 +21,9 @@ function keyboardAppearanceMidi(): Uint8Array {
   );
 }
 
-async function previewKeyboardMidi(page: Page, midi: number): Promise<void> {
+async function previewKeyboardStep(page: Page, step: number): Promise<void> {
   const key = page.locator(
-    `[data-testid="keyboard-area"] .keyboard-key-center[data-midi="${midi}"]`,
+    `[data-testid="keyboard-area"] .keyboard-key-center[data-step="${step}"]`,
   );
   const point = await centerOf(key);
   await page.mouse.move(point.x, point.y);
@@ -57,10 +57,10 @@ async function expectBlackKeyBand(
 test('鍵盤の境界と黒鍵発光の幅を鍵の形に合わせる', async ({ page }) => {
   await page.goto('/');
   const blackKey = page.locator(
-    '[data-testid="keyboard-area"] .keyboard-key--black[data-midi="61"]',
+    '[data-testid="keyboard-area"] .keyboard-key--black[data-step="1"]',
   );
   await expect(blackKey).toBeVisible();
-  const midi = 61;
+  const step = 1;
   const keyShape = blackKey.locator('.keyboard-key-shape');
 
   expect(
@@ -73,7 +73,7 @@ test('鍵盤の境界と黒鍵発光の幅を鍵の形に合わせる', async ({
   await expect(page.locator('.piano-note')).toHaveCount(2);
   const activeGlow = page
     .locator(
-      `[data-testid="tonnetz-area"] .tonnetz-node[data-midi="61"][data-glow="active"] .tonnetz-node-active-glow`,
+      `[data-testid="tonnetz-area"] .tonnetz-node[data-step="1"][data-glow="active"] .tonnetz-node-active-glow`,
     )
     .first();
   await expect(activeGlow).toBeVisible();
@@ -92,19 +92,19 @@ test('鍵盤の境界と黒鍵発光の幅を鍵の形に合わせる', async ({
   expect(activeOutline[1]).toBe(activeOutline[3]);
 
   const activeBand = page.locator(
-    `[data-testid="keyboard-area"] .pitch-band[data-band-midi="${midi}"][data-glow="active"]`,
+    `[data-testid="keyboard-area"] .pitch-band[data-band-step="${step}"][data-glow="active"]`,
   );
-  const pitchRow = page.locator(`.piano-row[data-midi="${midi}"]`);
+  const pitchRow = page.locator(`.piano-row[data-step="${step}"]`);
   await expectBlackKeyBand(activeBand, keyShape, pitchRow);
 
-  await previewKeyboardMidi(page, midi);
+  await previewKeyboardStep(page, step);
 
   const blackBand = page.locator(
-    `[data-testid="keyboard-area"] .pitch-band[data-band-midi="${midi}"][data-glow="preview"]`,
+    `[data-testid="keyboard-area"] .pitch-band[data-band-step="${step}"][data-glow="preview"]`,
   );
   await expectBlackKeyBand(blackBand, keyShape, pitchRow);
   const whiteActiveBand = page.locator(
-    '[data-testid="keyboard-area"] .pitch-band[data-band-midi="60"][data-glow="active"]',
+    '[data-testid="keyboard-area"] .pitch-band[data-band-step="0"][data-glow="active"]',
   );
   await expect(whiteActiveBand).toHaveCount(1);
   expect(
@@ -115,7 +115,7 @@ test('鍵盤の境界と黒鍵発光の幅を鍵の形に合わせる', async ({
   expect(
     await whiteActiveBand.evaluate((whiteBand) => {
       const blackBand = document.querySelector(
-        '[data-testid="keyboard-area"] .pitch-band[data-band-midi="61"][data-glow="preview"]',
+        '[data-testid="keyboard-area"] .pitch-band[data-band-step="1"][data-glow="preview"]',
       );
       return (
         blackBand !== null &&
@@ -128,7 +128,7 @@ test('鍵盤の境界と黒鍵発光の幅を鍵の形に合わせる', async ({
   ).toBe(true);
 
   const nodeGlow = page
-    .locator(`[data-testid="tonnetz-area"] .tonnetz-node[data-midi="${midi}"]`)
+    .locator(`[data-testid="tonnetz-area"] .tonnetz-node[data-step="${step}"]`)
     .first()
     .locator('.tonnetz-node-preview-glow');
   await expect(nodeGlow).toBeVisible();
@@ -152,13 +152,13 @@ test('鍵盤の境界と黒鍵発光の幅を鍵の形に合わせる', async ({
   expect(outline.glowWidth).toBe(outline.baseWidth);
 
   const whiteKey = page.locator(
-    '[data-testid="keyboard-area"] .keyboard-key--white[data-midi="60"]',
+    '[data-testid="keyboard-area"] .keyboard-key--white[data-step="0"]',
   );
-  const whiteMidi = 60;
+  const whiteStep = 0;
   await page.mouse.up();
-  await previewKeyboardMidi(page, whiteMidi);
+  await previewKeyboardStep(page, whiteStep);
   const whiteBand = page.locator(
-    `[data-testid="keyboard-area"] .pitch-band[data-band-midi="${whiteMidi}"][data-glow="preview"]`,
+    `[data-testid="keyboard-area"] .pitch-band[data-band-step="${whiteStep}"][data-glow="preview"]`,
   );
   const whiteKeyWidth = await whiteKey
     .locator('.keyboard-key-shape')
@@ -167,13 +167,13 @@ test('鍵盤の境界と黒鍵発光の幅を鍵の形に合わせる', async ({
   await page.mouse.up();
 
   const noteShape = page
-    .locator('.piano-note[data-midi="61"] .piano-note-shape')
+    .locator('.piano-note[data-step="1"] .piano-note-shape')
     .first();
   const notePoint = await centerOf(noteShape);
   await page.mouse.click(notePoint.x, notePoint.y);
   const selectedGlow = page
     .locator(
-      '[data-testid="tonnetz-area"] .tonnetz-node[data-midi="61"][data-glow="selected"] .tonnetz-node-active-glow',
+      '[data-testid="tonnetz-area"] .tonnetz-node[data-step="1"][data-glow="selected"] .tonnetz-node-active-glow',
     )
     .first();
   await expect(selectedGlow).toBeVisible();
@@ -191,7 +191,7 @@ test('鍵盤の境界と黒鍵発光の幅を鍵の形に合わせる', async ({
   expect(selectedOutline[0]).toBe(selectedOutline[2]);
   expect(selectedOutline[1]).toBe(selectedOutline[3]);
   const selectedBand = page.locator(
-    `[data-testid="keyboard-area"] .pitch-band[data-band-midi="${midi}"][data-glow="selected"]`,
+    `[data-testid="keyboard-area"] .pitch-band[data-band-step="${step}"][data-glow="selected"]`,
   );
   await expectBlackKeyBand(selectedBand, keyShape, pitchRow);
 });

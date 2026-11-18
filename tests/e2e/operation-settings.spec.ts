@@ -178,10 +178,10 @@ test('opens four pages, applies click length, and returns focus on close', async
 
   await expect(page.getByTestId('piano-roll-area')).toBeVisible();
   await expect(page.locator('.editor-svg')).toBeVisible();
-  await expect(page.locator('.piano-row[data-midi="48"]')).toBeVisible();
+  await expect(page.locator('.piano-row[data-step="-12"]')).toBeVisible();
   const roll = await page.getByTestId('piano-roll-area').boundingBox();
   const svg = await page.locator('.editor-svg').boundingBox();
-  const row = await page.locator('.piano-row[data-midi="48"]').boundingBox();
+  const row = await page.locator('.piano-row[data-step="-12"]').boundingBox();
   if (roll === null || svg === null || row === null)
     throw new Error('ノート入力の位置を取得できません。');
   const snapXs = await page
@@ -198,7 +198,7 @@ test('opens four pages, applies click length, and returns focus on close', async
   if (startX === undefined || nextX === undefined)
     throw new Error('グリッド位置を取得できません。');
   await page.mouse.click(svg.x + startX + 1, row.y + row.height / 2);
-  const note = page.locator('.piano-note[data-midi="48"] .piano-note-shape');
+  const note = page.locator('.piano-note[data-step="-12"] .piano-note-shape');
   await expect(note).toHaveCount(1);
   await expect
     .poll(async () => Number(await note.getAttribute('width')))
@@ -233,7 +233,7 @@ test('draws compact selection and overlap examples with note colors', async ({
   await expect(page.getByTestId('piano-roll-area')).toBeVisible();
   const roll = await page.getByTestId('piano-roll-area').boundingBox();
   const svg = await page.locator('.editor-svg').boundingBox();
-  const row = await page.locator('.piano-row[data-midi="60"]').boundingBox();
+  const row = await page.locator('.piano-row[data-step="0"]').boundingBox();
   if (roll === null || svg === null || row === null)
     throw new Error('C4のノート入力位置を取得できません。');
   const snapXs = await page
@@ -252,7 +252,7 @@ test('draws compact selection and overlap examples with note colors', async ({
   await page.mouse.click(svg.x + firstX + 1, row.y + row.height / 2);
   await page.mouse.click(svg.x + secondX + 1, row.y + row.height / 2);
 
-  const noteGroups = page.locator('.piano-note[data-midi="60"]');
+  const noteGroups = page.locator('.piano-note[data-step="0"]');
   await expect(noteGroups).toHaveCount(2);
   const secondNote = await noteGroups.nth(1).boundingBox();
   if (secondNote === null) throw new Error('C4ノートの位置がありません。');
@@ -315,10 +315,10 @@ test('draws compact selection and overlap examples with note colors', async ({
       };
     });
   const actualNormal = page.locator(
-    '.piano-note[data-midi="60"][data-selected="false"]',
+    '.piano-note[data-step="0"][data-selected="false"]',
   );
   const actualSelected = page.locator(
-    '.piano-note[data-midi="60"][data-selected="true"]',
+    '.piano-note[data-step="0"][data-selected="true"]',
   );
   const diagramNormal = selectionDiagram.locator('[data-note-name="B"]');
   const diagramSelected = selectionDiagram.locator('[data-note-name="A"]');
@@ -455,9 +455,9 @@ test('draws compact selection and overlap examples with note colors', async ({
 test('does not open during a pointer gesture', async ({ page }) => {
   await page.goto('/');
   await expect(page.getByTestId('piano-roll-area')).toBeVisible();
-  await expect(page.locator('.piano-row[data-midi="48"]')).toBeVisible();
+  await expect(page.locator('.piano-row[data-step="-12"]')).toBeVisible();
   const roll = await page.getByTestId('piano-roll-area').boundingBox();
-  const row = await page.locator('.piano-row[data-midi="48"]').boundingBox();
+  const row = await page.locator('.piano-row[data-step="-12"]').boundingBox();
   if (roll === null || row === null)
     throw new Error('ノート入力の位置を取得できません。');
   const opener = page.getByTestId('operation-settings-open');

@@ -115,12 +115,12 @@ test('zooms pitch and drags the time and pitch scrollbars', async ({
   const pitchSpacing = async () => {
     const c4 = await page
       .locator(
-        '[data-testid="keyboard-area"] .keyboard-key-center[data-midi="60"]',
+        '[data-testid="keyboard-area"] .keyboard-key-center[data-step="0"]',
       )
       .boundingBox();
     const c5 = await page
       .locator(
-        '[data-testid="keyboard-area"] .keyboard-key-center[data-midi="67"]',
+        '[data-testid="keyboard-area"] .keyboard-key-center[data-step="7"]',
       )
       .boundingBox();
     if (c4 === null || c5 === null)
@@ -231,7 +231,7 @@ test('loads direct-input auto-scroll settings and extends a note at the roll edg
   await expectSavedSettingsAccepted(page);
 
   const roll = await page.getByTestId('piano-roll-area').boundingBox();
-  const row = await page.locator('.piano-row[data-midi="60"]').boundingBox();
+  const row = await page.locator('.piano-row[data-step="0"]').boundingBox();
   if (roll === null || row === null)
     throw new Error('ピアノロールの座標を取得できません。');
   const before = Number(
@@ -256,8 +256,8 @@ test('loads direct-input auto-scroll settings and extends a note at the roll edg
     )
     .toBeGreaterThan(before);
   await page.mouse.up();
-  await expect(page.locator('.piano-note[data-midi="60"]')).toHaveCount(1);
-  const note = await page.locator('.piano-note[data-midi="60"]').boundingBox();
+  await expect(page.locator('.piano-note[data-step="0"]')).toHaveCount(1);
+  const note = await page.locator('.piano-note[data-step="0"]').boundingBox();
   if (note === null) throw new Error('入力したノートの座標がありません。');
   expect(note.width).toBeGreaterThan(100);
 });
@@ -269,9 +269,9 @@ test('wheel pitch scrolling moves C4 equally in all three pitch areas', async ({
   await page.goto('/');
 
   const selectors = [
-    '[data-testid="tonnetz-area"] .tonnetz-node-base[data-midi="60"]',
-    '[data-testid="keyboard-area"] .keyboard-key-center[data-midi="60"]',
-    '[data-testid="piano-roll-area"] .piano-row[data-midi="60"]',
+    '[data-testid="tonnetz-area"] .tonnetz-node-base[data-step="0"]',
+    '[data-testid="keyboard-area"] .keyboard-key-center[data-step="0"]',
+    '[data-testid="piano-roll-area"] .piano-row[data-step="0"]',
   ];
   const initialY = await Promise.all(
     selectors.map((selector) =>
@@ -347,7 +347,7 @@ test('uses the roll center as the saved wheel zoom anchor', async ({
   });
   await page.goto('/');
   const roll = await page.getByTestId('piano-roll-area').boundingBox();
-  const row = await page.locator('.piano-row[data-midi="60"]').boundingBox();
+  const row = await page.locator('.piano-row[data-step="0"]').boundingBox();
   if (roll === null || row === null)
     throw new Error('Piano roll geometry is unavailable');
   await page.mouse.click(roll.x + 120, row.y + row.height / 2);
@@ -394,7 +394,7 @@ test('changes a note velocity from its configured wheel binding', async ({
   await installMouse(page, { ...config.mouse, bindings }, true);
   await page.goto('/');
   const roll = await page.getByTestId('piano-roll-area').boundingBox();
-  const row = await page.locator('.piano-row[data-midi="60"]').boundingBox();
+  const row = await page.locator('.piano-row[data-step="0"]').boundingBox();
   if (roll === null || row === null)
     throw new Error('Piano roll geometry is unavailable');
   await page.mouse.click(roll.x + 120, row.y + row.height / 2);
@@ -473,9 +473,9 @@ test('same unsnapped drag creates a shorter note in ticks after zooming in', asy
   await page.goto('/');
   await page.getByRole('button', { name: 'スナップ', exact: true }).click();
 
-  const dragKey = async (midi: number) => {
+  const dragKey = async (step: number) => {
     const key = page.locator(
-      `[data-testid="keyboard-area"] .keyboard-key-center[data-midi="${midi}"]`,
+      `[data-testid="keyboard-area"] .keyboard-key-center[data-step="${step}"]`,
     );
     const point = await centerOf(key);
     await page.mouse.move(point.x, point.y);
@@ -484,15 +484,15 @@ test('same unsnapped drag creates a shorter note in ticks after zooming in', asy
     await page.mouse.up();
   };
 
-  await dragKey(60);
-  const firstNote = page.locator('.piano-note[data-midi="60"]');
+  await dragKey(0);
+  const firstNote = page.locator('.piano-note[data-step="0"]');
   await expect(firstNote).toHaveCount(1);
   const firstLabel = await firstNote.getAttribute('aria-label');
   expect(firstLabel).toContain('0.5拍');
 
   await page.getByRole('button', { name: '時間を拡大' }).click();
-  await dragKey(64);
-  const secondNote = page.locator('.piano-note[data-midi="64"]');
+  await dragKey(4);
+  const secondNote = page.locator('.piano-note[data-step="4"]');
   await expect(secondNote).toHaveCount(1);
   const secondLabel = await secondNote.getAttribute('aria-label');
   expect(secondLabel).toContain('0.4拍');
@@ -501,14 +501,14 @@ test('same unsnapped drag creates a shorter note in ticks after zooming in', asy
 
 async function createLongNote(page: Page, dragDistance = 240) {
   const key = page.locator(
-    '[data-testid="keyboard-area"] .keyboard-key-center[data-midi="60"]',
+    '[data-testid="keyboard-area"] .keyboard-key-center[data-step="0"]',
   );
   const point = await centerOf(key);
   await page.mouse.move(point.x, point.y);
   await page.mouse.down();
   await page.mouse.move(point.x + dragDistance, point.y, { steps: 5 });
   await page.mouse.up();
-  const note = page.locator('.piano-note[data-midi="60"]');
+  const note = page.locator('.piano-note[data-step="0"]');
   await expect(note).toHaveCount(1);
   return note;
 }
@@ -555,7 +555,7 @@ test('moving the head across a note turns its glow on and off during the drag', 
   if (noteBounds === null || rulerBounds === null)
     throw new Error('ノートまたは時間軸の座標を取得できません。');
 
-  const activeGlow = page.locator('.tonnetz-node[data-midi="60"][data-glow]');
+  const activeGlow = page.locator('.tonnetz-node[data-step="0"][data-glow]');
   const point = {
     x: noteBounds.x + noteBounds.width / 2,
     y: rulerBounds.y + rulerBounds.height / 2,

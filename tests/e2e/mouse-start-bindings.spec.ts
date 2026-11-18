@@ -751,9 +751,9 @@ test('adds Alt-right-drag time pan and uses it after reload', async ({
 
   await page.reload();
   await expect(page.getByTestId('piano-roll-area')).toBeVisible();
-  await expect(page.locator('.piano-row[data-midi="48"]')).toBeVisible();
+  await expect(page.locator('.piano-row[data-step="-12"]')).toBeVisible();
   const roll = await page.getByTestId('piano-roll-area').boundingBox();
-  const row = await page.locator('.piano-row[data-midi="48"]').boundingBox();
+  const row = await page.locator('.piano-row[data-step="-12"]').boundingBox();
   if (roll === null || row === null)
     throw new Error('ピアノロールの位置を取得できません。');
   const notePoint = { x: roll.x + 64, y: row.y + row.height / 2 };

@@ -7,8 +7,8 @@ import {
 } from './timeline-dialog';
 import { centerOf } from './layout-geometry';
 
-function keyboardKey(page: import('@playwright/test').Page, midi: number) {
-  return page.locator(`.keyboard-key[data-midi="${midi}"]`).first();
+function keyboardKey(page: import('@playwright/test').Page, step: number) {
+  return page.locator(`.keyboard-key[data-step="${step}"]`).first();
 }
 
 async function selectScaleAtHead(
@@ -29,8 +29,8 @@ test('edits the key signature from its lane and supports undo and redo', async (
   await page.goto('/');
 
   await selectScaleAtHead(page, 'Gメジャー');
-  await expect(keyboardKey(page, 65)).toHaveAttribute('data-in-scale', 'false');
-  await expect(keyboardKey(page, 66)).toHaveAttribute('data-in-scale', 'true');
+  await expect(keyboardKey(page, 5)).toHaveAttribute('data-in-scale', 'false');
+  await expect(keyboardKey(page, 6)).toHaveAttribute('data-in-scale', 'true');
   await expect(
     page.locator(
       '[data-testid="time-axis-mark"][data-kind="scale"][data-tick="0"]',
@@ -38,8 +38,8 @@ test('edits the key signature from its lane and supports undo and redo', async (
   ).toHaveText('Gメジャー');
 
   await page.getByRole('button', { name: '元に戻す', exact: true }).click();
-  await expect(keyboardKey(page, 65)).toHaveAttribute('data-in-scale', 'true');
-  await expect(keyboardKey(page, 66)).toHaveAttribute('data-in-scale', 'false');
+  await expect(keyboardKey(page, 5)).toHaveAttribute('data-in-scale', 'true');
+  await expect(keyboardKey(page, 6)).toHaveAttribute('data-in-scale', 'false');
   await expect(
     page.locator('[data-testid="time-axis-mark"][data-kind="scale"]'),
   ).toHaveCount(0);
@@ -64,7 +64,7 @@ test('renders time-split roll backgrounds, display-tick Tonnetz rows, and matchi
   });
   await scaleDialog.getByRole('button', { name: '追加' }).click();
 
-  const bSegments = page.locator('.piano-row-segment[data-midi="71"]');
+  const bSegments = page.locator('.piano-row-segment[data-step="11"]');
   await expect(bSegments).toHaveCount(2);
   await expect(bSegments.nth(0)).toHaveAttribute('data-in-scale', 'true');
   await expect(bSegments.nth(1)).toHaveAttribute('data-in-scale', 'false');
@@ -76,15 +76,15 @@ test('renders time-split roll backgrounds, display-tick Tonnetz rows, and matchi
     elements.map((element) => Number(getComputedStyle(element).fillOpacity)),
   );
   expect(backgroundOpacities).toEqual([1, 1]);
-  await expect(page.locator('.piano-row[data-midi="71"]')).toHaveCount(1);
+  await expect(page.locator('.piano-row[data-step="11"]')).toHaveCount(1);
 
-  const tonnetzB = page.locator('.tonnetz-row[data-midi="71"]');
+  const tonnetzB = page.locator('.tonnetz-row[data-step="11"]');
   await expect(tonnetzB).toHaveClass(/piano-row--dark/);
   await page.getByRole('button', { name: '曲の先頭へ' }).click();
   await expect(tonnetzB).toHaveClass(/piano-row--light/);
 
   const cKey = page.locator(
-    '.keyboard-key--white[data-midi="60"] .keyboard-key-center',
+    '.keyboard-key--white[data-step="0"] .keyboard-key-center',
   );
   const keyCenter = await centerOf(cKey);
   await page.mouse.move(keyCenter.x, keyCenter.y);
@@ -93,12 +93,12 @@ test('renders time-split roll backgrounds, display-tick Tonnetz rows, and matchi
   await expect(page.locator('.piano-preview')).toBeVisible();
   await expect(
     page.locator(
-      '.pitch-band--keyboard[data-band-midi="60"][data-glow="preview"]',
+      '.pitch-band--keyboard[data-band-step="0"][data-glow="preview"]',
     ),
   ).toBeVisible();
-  const keyboardLabel = page.locator('.keyboard-key-label[data-midi="60"]');
+  const keyboardLabel = page.locator('.keyboard-key-label[data-step="0"]');
   const tonnetzLabel = page
-    .locator('.tonnetz-node[data-midi="60"] .tonnetz-node-label')
+    .locator('.tonnetz-node[data-step="0"] .tonnetz-node-label')
     .first();
   await expect(keyboardLabel).toBeVisible();
   await expect(tonnetzLabel).toBeVisible();
@@ -324,7 +324,7 @@ test('keeps a note whole while drawing and editing its scale-split segments', as
     `[data-testid="time-axis-mark"][data-kind="scale"][data-tick="${TICKS_PER_FOUR_FOUR_BAR}"]`,
   );
   const markBounds = await mark.boundingBox();
-  const row = await page.locator('.piano-row[data-midi="65"]').boundingBox();
+  const row = await page.locator('.piano-row[data-step="5"]').boundingBox();
   if (markBounds === null || row === null)
     throw new Error('調号または音高の位置を取得できません。');
   const startX = markBounds.x - 80;
@@ -343,9 +343,9 @@ test('keeps a note whole while drawing and editing its scale-split segments', as
   const noteId = await note.getAttribute('data-note-id');
   if (noteId === null) throw new Error('ノートIDを取得できません。');
   await page.getByRole('button', { name: '曲の先頭へ' }).click();
-  await expect(keyboardKey(page, 65)).toHaveAttribute('data-in-scale', 'true');
-  await expect(keyboardKey(page, 66)).toHaveAttribute('data-in-scale', 'false');
-  const fNode = page.locator('.tonnetz-node[data-midi="65"]').first();
+  await expect(keyboardKey(page, 5)).toHaveAttribute('data-in-scale', 'true');
+  await expect(keyboardKey(page, 6)).toHaveAttribute('data-in-scale', 'false');
+  const fNode = page.locator('.tonnetz-node[data-step="5"]').first();
   await expect(fNode).toHaveAttribute('data-in-scale', 'true');
 
   const shape = note.locator('.piano-note-shape');
@@ -387,8 +387,8 @@ test('keeps a note whole while drawing and editing its scale-split segments', as
 
   await page.getByRole('button', { name: '曲の先頭へ' }).click();
   await page.getByRole('button', { name: '次の小節へ' }).click();
-  await expect(keyboardKey(page, 65)).toHaveAttribute('data-in-scale', 'false');
-  await expect(keyboardKey(page, 66)).toHaveAttribute('data-in-scale', 'true');
+  await expect(keyboardKey(page, 5)).toHaveAttribute('data-in-scale', 'false');
+  await expect(keyboardKey(page, 6)).toHaveAttribute('data-in-scale', 'true');
   await expect(fNode).toHaveAttribute('data-in-scale', 'false');
   await expect(page.locator('.piano-note')).toHaveCount(1);
 });

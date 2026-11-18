@@ -13,7 +13,7 @@ const PianoRows = memo(function PianoRows({ rows }: PianoRowsProps) {
     <rect
       key={`row-${row.step}`}
       className="piano-row"
-      data-midi={row.midi ?? undefined}
+      data-step={row.step}
       x={row.rect.x}
       y={row.rect.y}
       width={row.rect.width}
@@ -26,7 +26,7 @@ const PianoRows = memo(function PianoRows({ rows }: PianoRowsProps) {
         className={`piano-row-segment ${
           segment.inScale ? 'piano-row--light' : 'piano-row--dark'
         }`}
-        data-midi={row.midi ?? undefined}
+        data-step={row.step}
         data-in-scale={segment.inScale}
         x={segment.rect.x}
         y={segment.rect.y}
@@ -57,7 +57,7 @@ const PianoNote = memo(function PianoNote({ note }: PianoNoteProps) {
       className={`piano-note ${note.active ? 'piano-note--active' : ''} ${
         note.selected ? 'piano-note--selected' : ''
       }`}
-      data-midi={note.midi ?? undefined}
+      data-step={note.step}
       data-editable={note.editable}
       data-note-id={note.id}
       data-selected={note.selected}
@@ -82,7 +82,7 @@ const PianoNote = memo(function PianoNote({ note }: PianoNoteProps) {
         ))}
       <rect
         className="piano-note-shape"
-        data-midi={note.midi ?? undefined}
+        data-step={note.step}
         data-note-id={note.id}
         x={note.rect.x}
         y={note.rect.y}
@@ -126,7 +126,7 @@ export const PianoRollRegion = memo(function PianoRollRegion({
         <g
           key={`preview-${index}`}
           className={`piano-preview ${preview.valid ? '' : 'piano-preview--invalid'}`}
-          data-midi={preview.midi ?? undefined}
+          data-step={preview.step ?? undefined}
           data-track-id={preview.trackId}
         >
           {preview.colorSegments.length === 0 ? (

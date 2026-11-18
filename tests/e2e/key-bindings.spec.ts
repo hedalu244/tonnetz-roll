@@ -276,7 +276,7 @@ test('input modal blocks background pointer actions and returns focus to the too
 test('input cancellation leaves active playback running', async ({ page }) => {
   await page.goto('/');
   const key = page.locator(
-    '[data-testid="keyboard-area"] .keyboard-key-center[data-midi="60"]',
+    '[data-testid="keyboard-area"] .keyboard-key-center[data-step="0"]',
   );
   const bounds = await key.boundingBox();
   if (!bounds) throw new Error('鍵盤の座標を取得できません');
@@ -291,7 +291,7 @@ test('input cancellation leaves active playback running', async ({ page }) => {
     { steps: 8 },
   );
   await page.mouse.up();
-  await expect(page.locator('.piano-note[data-midi="60"]')).toHaveCount(1);
+  await expect(page.locator('.piano-note[data-step="0"]')).toHaveCount(1);
   const loop = page.getByRole('button', { name: 'ループ', exact: true });
   await loop.click();
   await expect(loop).toHaveAttribute('aria-pressed', 'true');

@@ -113,7 +113,7 @@ test('playback controls follow sequence order and toggle to Stop', async ({
   await page.goto('/');
   const playback = page.getByRole('group', { name: '再生' });
   const roll = await page.getByTestId('piano-roll-area').boundingBox();
-  const row = await page.locator('.piano-row[data-midi="60"]').boundingBox();
+  const row = await page.locator('.piano-row[data-step="0"]').boundingBox();
   if (roll === null || row === null)
     throw new Error('再生用のノート入力位置を取得できません。');
   await page.mouse.click(roll.x + 60, row.y + row.height / 2);

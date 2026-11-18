@@ -22,16 +22,16 @@ async function ready(page: Page): Promise<void> {
   await expect(page.locator('.tonnetz-node').first()).toBeVisible();
 }
 
-function keyboardMidi(page: Page, midi: number): Locator {
+function keyboardStep(page: Page, step: number): Locator {
   return page.locator(
-    `[data-testid="keyboard-area"] .keyboard-key-center[data-midi="${midi}"]`,
+    `[data-testid="keyboard-area"] .keyboard-key-center[data-step="${step}"]`,
   );
 }
 
-function tonnetzMidi(page: Page, midi: number): Locator {
+function tonnetzStep(page: Page, step: number): Locator {
   return page
     .locator(
-      `[data-testid="tonnetz-area"] .tonnetz-node-base[data-midi="${midi}"]`,
+      `[data-testid="tonnetz-area"] .tonnetz-node-base[data-step="${step}"]`,
     )
     .first();
 }
@@ -41,16 +41,16 @@ test('keyboard input creates a note and highlights its pitch', async ({
 }) => {
   await ready(page);
 
-  await clickCenter(page, keyboardMidi(page, 60));
+  await clickCenter(page, keyboardStep(page, 0));
 
-  await expect(page.locator('.piano-note[data-midi="60"]')).toHaveCount(1);
+  await expect(page.locator('.piano-note[data-step="0"]')).toHaveCount(1);
   await expect(
     page.locator(
-      '[data-testid="keyboard-area"] [data-band-midi="60"][data-glow="selected"]',
+      '[data-testid="keyboard-area"] [data-band-step="0"][data-glow="selected"]',
     ),
   ).toBeVisible();
   await expect(
-    page.locator('.tonnetz-node[data-glow="selected"][data-midi="60"]').first(),
+    page.locator('.tonnetz-node[data-glow="selected"][data-step="0"]').first(),
   ).toBeVisible();
   await expect(page.locator('.head-status output')).toHaveText('1.1.0');
 });
@@ -59,7 +59,7 @@ test('piano-roll click moves the edit head to the note and lights its pitch', as
   page,
 }) => {
   await ready(page);
-  const row = page.locator('.piano-row[data-midi="48"]');
+  const row = page.locator('.piano-row[data-step="-12"]');
   const rowBounds = await row.boundingBox();
   const roll = await page.getByTestId('piano-roll-area').boundingBox();
   if (rowBounds === null || roll === null)
@@ -67,12 +67,12 @@ test('piano-roll click moves the edit head to the note and lights its pitch', as
 
   await page.mouse.click(roll.x + 80, rowBounds.y + rowBounds.height / 2);
 
-  const note = page.locator('.piano-note[data-midi="48"]');
+  const note = page.locator('.piano-note[data-step="-12"]');
   await expect(note).toHaveCount(1);
   await expect(page.locator('.head-status output')).toHaveText('1.1.480');
   await expect(
     page.locator(
-      '[data-band-area="roll"][data-band-midi="48"][data-glow="selected"]',
+      '[data-band-area="roll"][data-band-step="-12"][data-glow="selected"]',
     ),
   ).toBeVisible();
 });
@@ -83,7 +83,7 @@ test('piano-roll click creates a note one selected quarter-note grid cell wide',
   await ready(page);
   await page.getByLabel('スナップ間隔').selectOption('1');
 
-  const row = page.locator('.piano-row[data-midi="48"]');
+  const row = page.locator('.piano-row[data-step="-12"]');
   const rowBounds = await row.boundingBox();
   const roll = await page.getByTestId('piano-roll-area').boundingBox();
   if (rowBounds === null || roll === null)
@@ -104,7 +104,7 @@ test('piano-roll click creates a note one selected quarter-note grid cell wide',
 
   await page.mouse.click(startX + 1, rowBounds.y + rowBounds.height / 2);
 
-  const shape = page.locator('.piano-note[data-midi="48"] .piano-note-shape');
+  const shape = page.locator('.piano-note[data-step="-12"] .piano-note-shape');
   await expect(shape).toHaveCount(1);
   const width = Number(await shape.getAttribute('width'));
   expect(width).toBeCloseTo(nextX - startX, 5);
@@ -114,8 +114,8 @@ test('piano-roll drag ends on the grid line nearest the pointer', async ({
   page,
 }) => {
   await ready(page);
-  const firstRow = page.locator('.piano-row[data-midi="48"]');
-  const secondRow = page.locator('.piano-row[data-midi="50"]');
+  const firstRow = page.locator('.piano-row[data-step="-12"]');
+  const secondRow = page.locator('.piano-row[data-step="-10"]');
   const firstBounds = await firstRow.boundingBox();
   const secondBounds = await secondRow.boundingBox();
   const roll = await page.getByTestId('piano-roll-area').boundingBox();
@@ -148,7 +148,7 @@ test('piano-roll drag ends on the grid line nearest the pointer', async ({
   await page.mouse.up();
 
   const firstShape = page.locator(
-    '.piano-note[data-midi="48"] .piano-note-shape',
+    '.piano-note[data-step="-12"] .piano-note-shape',
   );
   await expect(firstShape).toHaveCount(1);
   expect(Number(await firstShape.getAttribute('x'))).toBeCloseTo(startX, 5);
@@ -161,7 +161,7 @@ test('piano-roll drag ends on the grid line nearest the pointer', async ({
   await page.mouse.up();
 
   const secondShape = page.locator(
-    '.piano-note[data-midi="50"] .piano-note-shape',
+    '.piano-note[data-step="-10"] .piano-note-shape',
   );
   await expect(secondShape).toHaveCount(1);
   expect(Number(await secondShape.getAttribute('x'))).toBeCloseTo(startX, 5);
@@ -172,7 +172,7 @@ test('changing the snap interval blurs its select so Space starts playback', asy
   page,
 }) => {
   await ready(page);
-  await clickCenter(page, keyboardMidi(page, 60));
+  await clickCenter(page, keyboardStep(page, 0));
 
   const snapSelect = page.getByLabel('スナップ間隔');
   await snapSelect.selectOption('0.5');
@@ -245,7 +245,7 @@ test('swing presets snap a piano-roll note to the dotted rhythm', async ({
   await expect(dottedRhythm).toHaveAttribute('aria-pressed', 'true');
 
   await page.getByLabel('スナップ間隔').selectOption('0.25');
-  const row = page.locator('.piano-row[data-midi="48"]');
+  const row = page.locator('.piano-row[data-step="-12"]');
   const rowBounds = await row.boundingBox();
   const roll = await page.getByTestId('piano-roll-area').boundingBox();
   const svg = await page.locator('.editor-svg').boundingBox();
@@ -268,7 +268,7 @@ test('swing presets snap a piano-roll note to the dotted rhythm', async ({
     rowBounds.y + rowBounds.height / 2,
   );
 
-  await expect(page.locator('.piano-note[data-midi="48"]')).toHaveCount(1);
+  await expect(page.locator('.piano-note[data-step="-12"]')).toHaveCount(1);
   await expect(page.locator('.head-status output')).toHaveText('1.1.360');
 });
 
@@ -291,7 +291,7 @@ test('tonnetz drag previews outside its region and commits snapped length', asyn
   page,
 }) => {
   await ready(page);
-  const start = await centerOf(tonnetzMidi(page, 64));
+  const start = await centerOf(tonnetzStep(page, 4));
   const roll = await page.getByTestId('piano-roll-area').boundingBox();
   if (roll === null) throw new Error('ピアノロールの座標を取得できません。');
   const end = { x: roll.x + 12, y: roll.y - 8 };
@@ -307,7 +307,7 @@ test('tonnetz drag previews outside its region and commits snapped length', asyn
 
   await page.mouse.up();
 
-  const note = page.locator('.piano-note[data-midi="64"]');
+  const note = page.locator('.piano-note[data-step="4"]');
   await expect(note).toHaveCount(1);
   const expectedTicks = Math.max(240, Math.round(dx / 0.125 / 240) * 240);
   const shape = note.locator('.piano-note-shape');
@@ -321,7 +321,7 @@ test('Escape cancels a preview without creating undo history', async ({
   page,
 }) => {
   await ready(page);
-  const start = await centerOf(tonnetzMidi(page, 64));
+  const start = await centerOf(tonnetzStep(page, 4));
 
   await page.mouse.move(start.x, start.y);
   await page.mouse.down();
@@ -341,7 +341,7 @@ test('leftward drag at edit head zero does not create a note', async ({
   page,
 }) => {
   await ready(page);
-  const start = await centerOf(tonnetzMidi(page, 64));
+  const start = await centerOf(tonnetzStep(page, 4));
 
   await page.mouse.move(start.x, start.y);
   await page.mouse.down();
@@ -359,13 +359,13 @@ test('the end-position setting moves the head and undo restores it', async ({
   page,
 }) => {
   await ready(page);
-  await clickCenter(page, keyboardMidi(page, 60));
+  await clickCenter(page, keyboardStep(page, 0));
   await expect(page.locator('.head-status output')).toHaveText('1.1.0');
 
   await page
     .getByRole('button', { name: '入力後の編集ヘッド: 始点に残す' })
     .click();
-  await clickCenter(page, keyboardMidi(page, 64));
+  await clickCenter(page, keyboardStep(page, 4));
   await expect(page.locator('.head-status output')).toHaveText('1.1.240');
   await expect(page.locator('.piano-note[data-note-id]')).toHaveCount(2);
 
@@ -381,11 +381,11 @@ test('keyboard left drags show a leftward ghost and create adjacent notes', asyn
   await page
     .getByRole('button', { name: '入力後の編集ヘッド: 始点に残す' })
     .click();
-  await clickCenter(page, keyboardMidi(page, 60));
-  await clickCenter(page, keyboardMidi(page, 62));
+  await clickCenter(page, keyboardStep(page, 0));
+  await clickCenter(page, keyboardStep(page, 2));
   await expect(page.locator('.head-status output')).toHaveText('1.1.480');
 
-  const firstStart = await centerOf(keyboardMidi(page, 64));
+  const firstStart = await centerOf(keyboardStep(page, 4));
   const anchorX = Number(
     await page.locator('.head-overlay .edit-head-line').getAttribute('x1'),
   );
@@ -404,7 +404,7 @@ test('keyboard left drags show a leftward ghost and create adjacent notes', asyn
   await page.mouse.up();
   await expect(page.locator('.head-status output')).toHaveText('1.1.240');
 
-  const secondStart = await centerOf(keyboardMidi(page, 67));
+  const secondStart = await centerOf(keyboardStep(page, 7));
   await page.mouse.move(secondStart.x, secondStart.y);
   await page.mouse.down();
   await page.mouse.move(secondStart.x - 30, secondStart.y, { steps: 3 });
@@ -414,8 +414,8 @@ test('keyboard left drags show a leftward ghost and create adjacent notes', asyn
   await page.mouse.up();
 
   await expect(page.locator('.head-status output')).toHaveText('1.1.0');
-  const earlier = page.locator('.piano-note[data-midi="67"] .piano-note-shape');
-  const later = page.locator('.piano-note[data-midi="64"] .piano-note-shape');
+  const earlier = page.locator('.piano-note[data-step="7"] .piano-note-shape');
+  const later = page.locator('.piano-note[data-step="4"] .piano-note-shape');
   const earlierX = Number(await earlier.getAttribute('x'));
   const earlierWidth = Number(await earlier.getAttribute('width'));
   const laterX = Number(await later.getAttribute('x'));
@@ -426,7 +426,7 @@ test('piano roll left drag uses the pressed cell start as note off and Escape re
   page,
 }) => {
   await ready(page);
-  const row = page.locator('.piano-row[data-midi="48"]');
+  const row = page.locator('.piano-row[data-step="-12"]');
   const rowBounds = await row.boundingBox();
   const svg = await page.locator('.editor-svg').boundingBox();
   if (rowBounds === null || svg === null)
@@ -470,8 +470,8 @@ test('piano roll left drag uses the pressed cell start as note off and Escape re
   await page.mouse.move(point.x - 30, point.y, { steps: 3 });
   await page.mouse.up();
 
-  await expect(page.locator('.piano-note[data-midi="48"]')).toHaveCount(1);
-  const shape = page.locator('.piano-note[data-midi="48"] .piano-note-shape');
+  await expect(page.locator('.piano-note[data-step="-12"]')).toHaveCount(1);
+  const shape = page.locator('.piano-note[data-step="-12"] .piano-note-shape');
   const noteX = Number(await shape.getAttribute('x'));
   const noteWidth = Number(await shape.getAttribute('width'));
   expect(noteX + noteWidth).toBeCloseTo(cellStart, 5);
@@ -484,7 +484,7 @@ test('drag-end keeps the head line on the note endpoint for direct and indirect 
   await page
     .getByRole('button', { name: '入力後の編集ヘッド: 始点に残す' })
     .click();
-  const row = page.locator('.piano-row[data-midi="48"]');
+  const row = page.locator('.piano-row[data-step="-12"]');
   const rowBounds = await row.boundingBox();
   const roll = await page.getByTestId('piano-roll-area').boundingBox();
   const svg = await page.locator('.editor-svg').boundingBox();
@@ -511,7 +511,7 @@ test('drag-end keeps the head line on the note endpoint for direct and indirect 
   await page.mouse.up();
 
   const anchorX = await editHeadX(page);
-  const keyboardPoint = await centerOf(keyboardMidi(page, 60));
+  const keyboardPoint = await centerOf(keyboardStep(page, 0));
   await page.mouse.move(keyboardPoint.x, keyboardPoint.y);
   await page.mouse.down();
   await page.mouse.move(keyboardPoint.x + 30, keyboardPoint.y, { steps: 3 });
@@ -523,14 +523,14 @@ test('roll input, selection, deletion, undo and redo work from buttons and keys'
   page,
 }) => {
   await ready(page);
-  const row = page.locator('.piano-row[data-midi="48"]');
+  const row = page.locator('.piano-row[data-step="-12"]');
   const rowBounds = await row.boundingBox();
   const roll = await page.getByTestId('piano-roll-area').boundingBox();
   if (rowBounds === null || roll === null)
     throw new Error('ピアノロールのセル座標を取得できません。');
   await page.mouse.click(roll.x + 80, rowBounds.y + rowBounds.height / 2);
 
-  const note = page.locator('.piano-note[data-midi="48"]');
+  const note = page.locator('.piano-note[data-step="-12"]');
   await expect(note).toHaveCount(1);
   await clickCenter(page, note.locator('.piano-note-shape'));
   await expect(note).toHaveAttribute('data-selected', 'true');
@@ -538,24 +538,24 @@ test('roll input, selection, deletion, undo and redo work from buttons and keys'
   await expect(note).toHaveCount(0);
 
   await page.getByRole('button', { name: '元に戻す', exact: true }).click();
-  await expect(page.locator('.piano-note[data-midi="48"]')).toHaveCount(1);
+  await expect(page.locator('.piano-note[data-step="-12"]')).toHaveCount(1);
   await page.getByRole('button', { name: 'やり直す' }).click();
-  await expect(page.locator('.piano-note[data-midi="48"]')).toHaveCount(0);
+  await expect(page.locator('.piano-note[data-step="-12"]')).toHaveCount(0);
 
   await page.keyboard.press('Control+z');
-  await expect(page.locator('.piano-note[data-midi="48"]')).toHaveCount(1);
+  await expect(page.locator('.piano-note[data-step="-12"]')).toHaveCount(1);
   await page.keyboard.press('Control+Shift+z');
-  await expect(page.locator('.piano-note[data-midi="48"]')).toHaveCount(0);
+  await expect(page.locator('.piano-note[data-step="-12"]')).toHaveCount(0);
 });
 
 test('repeating the same input creates no duplicate history entry', async ({
   page,
 }) => {
   await ready(page);
-  await clickCenter(page, keyboardMidi(page, 60));
-  await clickCenter(page, keyboardMidi(page, 60));
+  await clickCenter(page, keyboardStep(page, 0));
+  await clickCenter(page, keyboardStep(page, 0));
 
-  await expect(page.locator('.piano-note[data-midi="60"]')).toHaveCount(1);
+  await expect(page.locator('.piano-note[data-step="0"]')).toHaveCount(1);
   await page.keyboard.press('Control+z');
   await expect(page.locator('.piano-note[data-note-id]')).toHaveCount(0);
   await expect(
@@ -565,7 +565,7 @@ test('repeating the same input creates no duplicate history entry', async ({
 
 test('window blur cancels an active drag', async ({ page }) => {
   await ready(page);
-  const start = await centerOf(tonnetzMidi(page, 64));
+  const start = await centerOf(tonnetzStep(page, 4));
 
   await page.mouse.move(start.x, start.y);
   await page.mouse.down();

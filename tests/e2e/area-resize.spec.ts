@@ -85,7 +85,7 @@ async function showVelocityLane(page: Page): Promise<Locator> {
 
 async function prepareVelocityStems(page: Page) {
   const roll = await page.getByTestId('piano-roll-area').boundingBox();
-  const row = await page.locator('.piano-row[data-midi="48"]').boundingBox();
+  const row = await page.locator('.piano-row[data-step="-12"]').boundingBox();
   if (roll === null || row === null)
     throw new Error('ノートを入力する位置を取得できません。');
   await page.mouse.click(roll.x + 60, row.y + row.height / 2);
@@ -185,8 +185,8 @@ test('content stays at its final position while a boundary is held', async ({
     },
   ] as const;
   const targets = [
-    page.locator('.tonnetz-node-base[data-midi="60"]').first(),
-    page.locator('.keyboard-key-shape[data-midi="60"]'),
+    page.locator('.tonnetz-node-base[data-step="0"]').first(),
+    page.locator('.keyboard-key-shape[data-step="0"]'),
     page.locator('.piano-note-shape').first(),
     page.locator('.time-axis-bar').nth(1),
     page.locator('.velocity-stem-cap').first(),
@@ -262,17 +262,17 @@ test('Tonnetz splitter previews, preserves row alignment, and saves its width', 
     .toBeCloseTo(keyboardX + 60, 1);
   await expect.poll(() => rollAreaWidth(page)).toBe(rollWidth - 60);
 
-  for (const midi of [60, 64, 67]) {
+  for (const step of [0, 4, 7]) {
     const node = page
       .locator(
-        `[data-testid="tonnetz-area"] .tonnetz-node-base[data-midi="${midi}"]`,
+        `[data-testid="tonnetz-area"] .tonnetz-node-base[data-step="${step}"]`,
       )
       .first();
     const key = page.locator(
-      `[data-testid="keyboard-area"] .keyboard-key-center[data-midi="${midi}"]`,
+      `[data-testid="keyboard-area"] .keyboard-key-center[data-step="${step}"]`,
     );
     const row = page.locator(
-      `[data-testid="piano-roll-area"] .piano-row[data-midi="${midi}"]`,
+      `[data-testid="piano-roll-area"] .piano-row[data-step="${step}"]`,
     );
     const centers = await Promise.all([
       centerY(node),
@@ -547,9 +547,9 @@ test('splitter keyboard steps save widths and do not move a selected note', asyn
     page,
     page
       .getByTestId('keyboard-area')
-      .locator('.keyboard-key-shape[data-midi="60"]'),
+      .locator('.keyboard-key-shape[data-step="0"]'),
   );
-  const note = page.locator('.piano-note[data-midi="60"]');
+  const note = page.locator('.piano-note[data-step="0"]');
   await expect(note).toHaveAttribute('data-selected', 'true');
   const shape = note.locator('.piano-note-shape');
   const initialX = await shape.getAttribute('x');
@@ -642,9 +642,9 @@ test('visibility menu removes regions and boundaries while retaining widths', as
     page,
     page
       .getByTestId('keyboard-area')
-      .locator('.keyboard-key-shape[data-midi="64"]'),
+      .locator('.keyboard-key-shape[data-step="4"]'),
   );
-  await expect(page.locator('.piano-note[data-midi="64"]')).toHaveCount(1);
+  await expect(page.locator('.piano-note[data-step="4"]')).toHaveCount(1);
   await page.keyboard.press('Control+z');
   await expect(page.locator('.piano-note[data-note-id]')).toHaveCount(0);
 
@@ -817,11 +817,11 @@ test('velocity boundary arrow keys save height without moving the selected note'
 }) => {
   await ready(page);
   const roll = await page.getByTestId('piano-roll-area').boundingBox();
-  const row = await page.locator('.piano-row[data-midi="48"]').boundingBox();
+  const row = await page.locator('.piano-row[data-step="-12"]').boundingBox();
   if (roll === null || row === null)
     throw new Error('ノートを入力する位置を取得できません。');
   await page.mouse.click(roll.x + 60, row.y + row.height / 2);
-  const note = page.locator('.piano-note[data-midi="48"]');
+  const note = page.locator('.piano-note[data-step="-12"]');
   await expect(note).toHaveCount(1);
   await expect(note).toHaveAttribute('data-selected', 'true');
   const shape = note.locator('.piano-note-shape');
@@ -1210,11 +1210,11 @@ test('tonnetz width changes keep ruler timing and roll input aligned to a bar', 
   );
   expect(resizedSecondBar - resizedRollLeft).toBeCloseTo(initialDistance, 5);
 
-  const row = await boundsOf(page.locator('.piano-row[data-midi="48"]'));
+  const row = await boundsOf(page.locator('.piano-row[data-step="-12"]'));
   const svg = await boundsOf(page.locator('.editor-svg'));
   await page.mouse.click(svg.x + resizedSecondBar + 1, row.y + row.height / 2);
   const noteShape = page.locator(
-    '.piano-note[data-midi="48"] .piano-note-shape',
+    '.piano-note[data-step="-12"] .piano-note-shape',
   );
   await expect(noteShape).toHaveCount(1);
   await expect(noteShape).toHaveAttribute('x', String(resizedSecondBar));

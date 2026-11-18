@@ -121,13 +121,13 @@ test('switches track, unlocks notes, toggles visibility, and collapses the list'
   await expect(harmonyLock).toHaveAttribute('aria-pressed', 'false');
   await harmonyName.click();
   await expect(harmonyLock).toBeHidden();
-  await expect(page.locator('.piano-note[data-midi="64"]')).toHaveAttribute(
+  await expect(page.locator('.piano-note[data-step="4"]')).toHaveAttribute(
     'data-editable',
     'true',
   );
 
-  await page.locator('.piano-note[data-midi="64"]').click();
-  await expect(page.locator('.piano-note[data-midi="64"]')).toHaveAttribute(
+  await page.locator('.piano-note[data-step="4"]').click();
+  await expect(page.locator('.piano-note[data-step="4"]')).toHaveAttribute(
     'data-selected',
     'true',
   );
@@ -137,7 +137,7 @@ test('switches track, unlocks notes, toggles visibility, and collapses the list'
     page.getByRole('button', { name: 'Harmony を表示' }),
   ).toBeVisible();
   await harmonyLock.click();
-  await expect(page.locator('.piano-note[data-midi="64"]')).toHaveAttribute(
+  await expect(page.locator('.piano-note[data-step="4"]')).toHaveAttribute(
     'data-selected',
     'false',
   );
@@ -147,7 +147,7 @@ test('switches track, unlocks notes, toggles visibility, and collapses the list'
   });
   await harmonyVisibility.click();
   await expect(page.locator('.piano-note')).toHaveCount(1);
-  await expect(page.locator('.piano-note[data-midi="64"]')).toHaveCount(0);
+  await expect(page.locator('.piano-note[data-step="4"]')).toHaveCount(0);
   await harmonyVisibility.click();
   await expect(page.locator('.piano-note')).toHaveCount(2);
 
@@ -987,7 +987,7 @@ test('keeps playback scene unchanged during a range draft and keeps track colors
   const harmonySwatch = harmonyRow.getByRole('button', {
     name: 'Harmony の色を選ぶ',
   });
-  const note = page.locator('.piano-note[data-midi="64"] .piano-note-shape');
+  const note = page.locator('.piano-note[data-step="4"] .piano-note-shape');
   const beforeNote = await note.evaluate(
     (shape) => getComputedStyle(shape).fill,
   );

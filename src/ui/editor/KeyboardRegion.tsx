@@ -14,12 +14,12 @@ const KeyboardKeys = memo(function KeyboardKeys({ keys }: KeyboardKeysProps) {
       role="group"
       aria-label={`${key.noteName ?? `音高 ${key.step}`} の鍵盤`}
       className={`keyboard-key ${key.black ? 'keyboard-key--black' : 'keyboard-key--white'}`}
-      data-midi={key.midi ?? undefined}
+      data-step={key.step}
       data-in-scale={key.inScale}
     >
       <rect
         className="keyboard-key-shape"
-        data-midi={key.midi ?? undefined}
+        data-step={key.step}
         x={key.rect.x}
         y={key.rect.y}
         width={key.rect.width}
@@ -31,7 +31,7 @@ const KeyboardKeys = memo(function KeyboardKeys({ keys }: KeyboardKeysProps) {
       />
       <rect
         className="keyboard-key-center"
-        data-midi={key.midi ?? undefined}
+        data-step={key.step}
         {...key.centerRect}
       />
     </g>
@@ -54,7 +54,7 @@ const KeyboardLabels = memo(function KeyboardLabels({
         <text
           key={`label-${key.step}`}
           className="keyboard-key-label"
-          data-midi={key.midi ?? undefined}
+          data-step={key.step}
           x={key.rect.x}
           y={key.centerY}
           style={{

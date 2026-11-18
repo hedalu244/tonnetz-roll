@@ -20,17 +20,17 @@ test('three pitch regions share rows and resize without page scrolling', async (
   await expect(trackMinimizeButton).toBeVisible();
   expect((await trackMinimizeButton.boundingBox())?.height).toBe(20);
 
-  for (const midi of [60, 64, 67]) {
+  for (const step of [0, 4, 7]) {
     const node = page
       .locator(
-        `[data-testid="tonnetz-area"] .tonnetz-node-base[data-midi="${midi}"]`,
+        `[data-testid="tonnetz-area"] .tonnetz-node-base[data-step="${step}"]`,
       )
       .first();
     const key = page.locator(
-      `[data-testid="keyboard-area"] .keyboard-key-center[data-midi="${midi}"]`,
+      `[data-testid="keyboard-area"] .keyboard-key-center[data-step="${step}"]`,
     );
     const row = page.locator(
-      `[data-testid="piano-roll-area"] .piano-row[data-midi="${midi}"]`,
+      `[data-testid="piano-roll-area"] .piano-row[data-step="${step}"]`,
     );
     await expect(node).toBeVisible();
     await expect(key).toBeVisible();

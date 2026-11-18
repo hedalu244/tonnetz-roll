@@ -33,11 +33,11 @@ function chord(key: string): KeyChord {
 
 async function createRollNote(
   page: import('@playwright/test').Page,
-  midi: number,
+  step: number,
 ): Promise<void> {
   const roll = await page.getByTestId('piano-roll-area').boundingBox();
   const row = await page
-    .locator(`.piano-row[data-midi="${midi}"]`)
+    .locator(`.piano-row[data-step="${step}"]`)
     .boundingBox();
   if (roll === null || row === null)
     throw new Error('ピアノロールの位置を取得できません。');
@@ -61,14 +61,14 @@ test('defers Space playback for a keyed pan and wheel, then runs on keyup alone'
   await expectSavedSettingsAccepted(page);
 
   const roll = await page.getByTestId('piano-roll-area').boundingBox();
-  const row = await page.locator('.piano-row[data-midi="48"]').boundingBox();
+  const row = await page.locator('.piano-row[data-step="-12"]').boundingBox();
   if (roll === null || row === null)
     throw new Error('ピアノロールの位置を取得できません。');
   const loopButton = page.getByRole('button', { name: 'ループ', exact: true });
   await loopButton.click();
   await expect(loopButton).toHaveAttribute('aria-pressed', 'true');
   await page.mouse.click(roll.x + 64, row.y + row.height / 2);
-  const note = page.locator('.piano-note[data-midi="48"] .piano-note-shape');
+  const note = page.locator('.piano-note[data-step="-12"] .piano-note-shape');
   await expect(note).toHaveCount(1);
   const before = await note.boundingBox();
   if (before === null) throw new Error('ノートの位置を取得できません。');
@@ -134,11 +134,11 @@ test('defers Escape deselection for a keyed pan, then runs on keyup alone', asyn
   await expectSavedSettingsAccepted(page);
 
   const roll = await page.getByTestId('piano-roll-area').boundingBox();
-  const row = await page.locator('.piano-row[data-midi="48"]').boundingBox();
+  const row = await page.locator('.piano-row[data-step="-12"]').boundingBox();
   if (roll === null || row === null)
     throw new Error('ピアノロールの位置を取得できません。');
-  await createRollNote(page, 48);
-  const note = page.locator('.piano-note[data-midi="48"]');
+  await createRollNote(page, -12);
+  const note = page.locator('.piano-note[data-step="-12"]');
   const noteShape = note.locator('.piano-note-shape');
   await expect(note).toHaveAttribute('data-selected', 'true');
   const before = await noteShape.boundingBox();
@@ -180,7 +180,7 @@ test('clears held keys on blur and does not track keys typed in an input', async
   await expectSavedSettingsAccepted(page);
 
   const roll = await page.getByTestId('piano-roll-area').boundingBox();
-  const row = await page.locator('.piano-row[data-midi="48"]').boundingBox();
+  const row = await page.locator('.piano-row[data-step="-12"]').boundingBox();
   if (roll === null || row === null)
     throw new Error('ピアノロールの位置を取得できません。');
   const start = { x: roll.x + 240, y: row.y + row.height / 2 };
@@ -229,8 +229,8 @@ test('updates a keyed gesture while moving without running its shortcut', async 
   await page.goto('/');
   await expectSavedSettingsAccepted(page);
 
-  await createRollNote(page, 60);
-  const note = page.locator('.piano-note[data-midi="60"]');
+  await createRollNote(page, 0);
+  const note = page.locator('.piano-note[data-step="0"]');
   await expect(note).toHaveCount(1);
   const center = await centerOf(note);
   await page.mouse.move(center.x, center.y);
@@ -244,7 +244,7 @@ test('updates a keyed gesture while moving without running its shortcut', async 
   await expect(note).toHaveCount(0);
   await page.mouse.move(center.x + 60, center.y, { steps: 3 });
   await page.mouse.up();
-  await expect(page.locator('.piano-note[data-midi="60"]')).toHaveCount(1);
+  await expect(page.locator('.piano-note[data-step="0"]')).toHaveCount(1);
 });
 
 test('uses an assigned key in the track list and cancels its held shortcut', async ({
@@ -267,7 +267,7 @@ test('uses an assigned key in the track list and cancels its held shortcut', asy
   await page.goto('/');
   await expectSavedSettingsAccepted(page);
 
-  await createRollNote(page, 60);
+  await createRollNote(page, 0);
   await expect(page.locator('.piano-note')).toHaveCount(1);
   await page.getByRole('button', { name: 'トラックを追加' }).click();
   const rows = page.locator('.track-row');
@@ -290,7 +290,7 @@ test('keeps the default Space shortcut on keydown when no mouse binding uses it'
   page,
 }) => {
   await page.goto('/');
-  await createRollNote(page, 60);
+  await createRollNote(page, 0);
   const loopButton = page.getByRole('button', { name: 'ループ', exact: true });
   await loopButton.click();
   await expect(loopButton).toHaveAttribute('aria-pressed', 'true');

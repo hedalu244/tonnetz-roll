@@ -111,7 +111,7 @@ test('uses the configured fixed length for a piano-roll click', async ({
   await page.goto('/');
   const roll = await page.getByTestId('piano-roll-area').boundingBox();
   const svg = await page.locator('.editor-svg').boundingBox();
-  const row = await page.locator('.piano-row[data-midi="48"]').boundingBox();
+  const row = await page.locator('.piano-row[data-step="-12"]').boundingBox();
   if (roll === null || svg === null || row === null)
     throw new Error('ノート入力の位置を取得できません。');
   const snapXs = await page
@@ -129,7 +129,7 @@ test('uses the configured fixed length for a piano-roll click', async ({
     throw new Error('グリッド位置を取得できません。');
 
   await page.mouse.click(svg.x + startX + 1, row.y + row.height / 2);
-  const shape = page.locator('.piano-note[data-midi="48"] .piano-note-shape');
+  const shape = page.locator('.piano-note[data-step="-12"] .piano-note-shape');
   await expect(shape).toHaveCount(1);
   expect(Number(await shape.getAttribute('width'))).toBeCloseTo(
     (nextX - startX) * 2,
@@ -144,9 +144,11 @@ test('commits the pitch under the release point when inputPitch is end', async (
   await page.goto('/');
   const roll = await page.getByTestId('piano-roll-area').boundingBox();
   const startRow = await page
-    .locator('.piano-row[data-midi="48"]')
+    .locator('.piano-row[data-step="-12"]')
     .boundingBox();
-  const endRow = await page.locator('.piano-row[data-midi="50"]').boundingBox();
+  const endRow = await page
+    .locator('.piano-row[data-step="-10"]')
+    .boundingBox();
   if (roll === null || startRow === null || endRow === null)
     throw new Error('ピアノロールの行を取得できません。');
   const start = { x: roll.x + 64, y: startRow.y + startRow.height / 2 };
@@ -156,10 +158,9 @@ test('commits the pitch under the release point when inputPitch is end', async (
   await page.mouse.move(end.x, end.y, { steps: 5 });
   await page.mouse.up();
 
-  await expect(page.locator('.piano-note[data-midi="50"]')).toHaveCount(1);
-  await expect(page.locator('.piano-note[data-midi="48"]')).toHaveCount(0);
+  await expect(page.locator('.piano-note[data-step="-10"]')).toHaveCount(1);
+  await expect(page.locator('.piano-note[data-step="-12"]')).toHaveCount(0);
 });
-
 test('does not commit a backward roll drag when inputDirection is forward', async ({
   page,
 }) => {
@@ -168,7 +169,7 @@ test('does not commit a backward roll drag when inputDirection is forward', asyn
   });
   await page.goto('/');
   const roll = await page.getByTestId('piano-roll-area').boundingBox();
-  const row = await page.locator('.piano-row[data-midi="48"]').boundingBox();
+  const row = await page.locator('.piano-row[data-step="-12"]').boundingBox();
   if (roll === null || row === null)
     throw new Error('ピアノロールの位置を取得できません。');
   const start = { x: roll.x + 160, y: row.y + row.height / 2 };
@@ -188,7 +189,7 @@ for (const button of ['left', 'middle', 'right'] as const) {
     await page.goto('/');
 
     const roll = await page.getByTestId('piano-roll-area').boundingBox();
-    const row = await page.locator('.piano-row[data-midi="48"]').boundingBox();
+    const row = await page.locator('.piano-row[data-step="-12"]').boundingBox();
     if (roll === null || row === null)
       throw new Error('Piano roll geometry is unavailable');
     const point = {
@@ -216,7 +217,7 @@ test('does not delete a note on Alt double-click with the default exact binding'
   await expectSavedSettingsAccepted(page);
 
   const roll = await page.getByTestId('piano-roll-area').boundingBox();
-  const row = await page.locator('.piano-row[data-midi="48"]').boundingBox();
+  const row = await page.locator('.piano-row[data-step="-12"]').boundingBox();
   if (roll === null || row === null)
     throw new Error('Piano roll geometry is unavailable');
   await page.mouse.click(roll.x + 64, row.y + row.height / 2);
@@ -259,7 +260,7 @@ test('deletes a note on Alt double-click when exact is disabled', async ({
   await expectSavedSettingsAccepted(page);
 
   const roll = await page.getByTestId('piano-roll-area').boundingBox();
-  const row = await page.locator('.piano-row[data-midi="48"]').boundingBox();
+  const row = await page.locator('.piano-row[data-step="-12"]').boundingBox();
   if (roll === null || row === null)
     throw new Error('Piano roll geometry is unavailable');
   await page.mouse.click(roll.x + 64, row.y + row.height / 2);
@@ -279,7 +280,7 @@ test('re-evaluates an active preview from Alt keydown and keyup without pointer 
   await installMousePreferences(page);
   await page.goto('/');
   const roll = await page.getByTestId('piano-roll-area').boundingBox();
-  const row = await page.locator('.piano-row[data-midi="48"]').boundingBox();
+  const row = await page.locator('.piano-row[data-step="-12"]').boundingBox();
   if (roll === null || row === null)
     throw new Error('Piano roll geometry is unavailable');
   const point = { x: roll.x + 64, y: row.y + row.height / 2 };
@@ -309,7 +310,7 @@ test('does not update the background preview when a range control owns modifier 
   await page.goto('/');
   await page.getByLabel('グリッドの種類').selectOption('swing');
   const roll = await page.getByTestId('piano-roll-area').boundingBox();
-  const row = await page.locator('.piano-row[data-midi="48"]').boundingBox();
+  const row = await page.locator('.piano-row[data-step="-12"]').boundingBox();
   if (roll === null || row === null)
     throw new Error('Piano roll geometry is unavailable');
   const point = { x: roll.x + 64, y: row.y + row.height / 2 };
@@ -336,7 +337,7 @@ test('a native right-button chord cancels the active left gesture', async ({
   await installMousePreferences(page);
   await page.goto('/');
   const roll = await page.getByTestId('piano-roll-area').boundingBox();
-  const row = await page.locator('.piano-row[data-midi="48"]').boundingBox();
+  const row = await page.locator('.piano-row[data-step="-12"]').boundingBox();
   if (roll === null || row === null)
     throw new Error('Piano roll geometry is unavailable');
   const point = { x: roll.x + 64, y: row.y + row.height / 2 };
@@ -354,7 +355,7 @@ test('owner release ends once when a non-cancelling chord button remains held', 
   await installMousePreferences(page, false);
   await page.goto('/');
   const roll = await page.getByTestId('piano-roll-area').boundingBox();
-  const row = await page.locator('.piano-row[data-midi="48"]').boundingBox();
+  const row = await page.locator('.piano-row[data-step="-12"]').boundingBox();
   if (roll === null || row === null)
     throw new Error('Piano roll geometry is unavailable');
   const point = { x: roll.x + 64, y: row.y + row.height / 2 };
@@ -556,7 +557,7 @@ test('loads a custom Ctrl-left drag pan binding from saved mouse preferences', a
   ]);
   await page.goto('/');
   const roll = await page.getByTestId('piano-roll-area').boundingBox();
-  const row = await page.locator('.piano-row[data-midi="48"]').boundingBox();
+  const row = await page.locator('.piano-row[data-step="-12"]').boundingBox();
   if (roll === null || row === null)
     throw new Error('Piano roll geometry is unavailable');
   const notePoint = { x: roll.x + 64, y: row.y + row.height / 2 };
@@ -600,7 +601,7 @@ test('loads a custom Meta-left drag zoom binding from saved mouse preferences', 
   ]);
   await page.goto('/');
   const roll = await page.getByTestId('piano-roll-area').boundingBox();
-  const row = await page.locator('.piano-row[data-midi="48"]').boundingBox();
+  const row = await page.locator('.piano-row[data-step="-12"]').boundingBox();
   if (roll === null || row === null)
     throw new Error('Piano roll geometry is unavailable');
   const notePoint = { x: roll.x + 64, y: row.y + row.height / 2 };
@@ -638,7 +639,7 @@ test('loads a custom note-body resize binding from saved mouse preferences', asy
   ]);
   await page.goto('/');
   const roll = await page.getByTestId('piano-roll-area').boundingBox();
-  const row = await page.locator('.piano-row[data-midi="48"]').boundingBox();
+  const row = await page.locator('.piano-row[data-step="-12"]').boundingBox();
   if (roll === null || row === null)
     throw new Error('Piano roll geometry is unavailable');
   await page.mouse.click(roll.x + 64, row.y + row.height / 2);
@@ -680,7 +681,7 @@ test('loads a custom velocity drag binding from saved mouse preferences', async 
   );
   await page.goto('/');
   const roll = await page.getByTestId('piano-roll-area').boundingBox();
-  const row = await page.locator('.piano-row[data-midi="48"]').boundingBox();
+  const row = await page.locator('.piano-row[data-step="-12"]').boundingBox();
   if (roll === null || row === null)
     throw new Error('Piano roll geometry is unavailable');
   await page.mouse.click(roll.x + 64, row.y + row.height / 2);
@@ -720,7 +721,7 @@ test('normalizes wheel line and page deltas to CSS pixels', async ({
   await installMousePreferences(page);
   await page.goto('/');
   const roll = await page.getByTestId('piano-roll-area').boundingBox();
-  const row = page.locator('.piano-row[data-midi="48"]');
+  const row = page.locator('.piano-row[data-step="-12"]');
   const before = await row.boundingBox();
   const svg = await page.locator('.editor-svg').boundingBox();
   if (roll === null || before === null || svg === null)
@@ -766,7 +767,7 @@ test('ignores a foreign pointer cancel and cancels on actual lost capture', asyn
   await installMousePreferences(page);
   await page.goto('/');
   const roll = await page.getByTestId('piano-roll-area').boundingBox();
-  const row = await page.locator('.piano-row[data-midi="48"]').boundingBox();
+  const row = await page.locator('.piano-row[data-step="-12"]').boundingBox();
   if (roll === null || row === null)
     throw new Error('Piano roll geometry is unavailable');
   const point = { x: roll.x + 64, y: row.y + row.height / 2 };
@@ -807,7 +808,7 @@ test('a fresh down recovers after lost capture and an outside captured drag comm
   await installMousePreferences(page);
   await page.goto('/');
   const roll = await page.getByTestId('piano-roll-area').boundingBox();
-  const row = await page.locator('.piano-row[data-midi="48"]').boundingBox();
+  const row = await page.locator('.piano-row[data-step="-12"]').boundingBox();
   if (roll === null || row === null)
     throw new Error('Piano roll geometry is unavailable');
   const point = { x: roll.x + 64, y: row.y + row.height / 2 };

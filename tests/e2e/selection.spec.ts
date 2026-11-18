@@ -22,7 +22,7 @@ test('selects note ranges, extends selection, selects all, and deletes them toge
   await expect(page.locator('.tonnetz-node').first()).toBeVisible();
 
   const roll = await boundsOf(page.getByTestId('piano-roll-area'));
-  const row = await boundsOf(page.locator('.piano-row[data-midi="48"]'));
+  const row = await boundsOf(page.locator('.piano-row[data-step="-12"]'));
   const y = row.y + row.height / 2;
   for (const offset of [45, 105, 165])
     await page.mouse.click(roll.x + offset, y);
@@ -91,7 +91,7 @@ test('uses contain for marquee selection', async ({ page }) => {
   await page.goto('/');
   await expectSavedSettingsAccepted(page);
   const roll = await boundsOf(page.getByTestId('piano-roll-area'));
-  const row = await boundsOf(page.locator('.piano-row[data-midi="48"]'));
+  const row = await boundsOf(page.locator('.piano-row[data-step="-12"]'));
   const y = row.y + row.height / 2;
   await page.mouse.click(roll.x + 45, y);
   await page.mouse.click(roll.x + 105, y);
@@ -136,7 +136,7 @@ test('preserves a multi-selection when clicking one of its selected notes', asyn
   await page.goto('/');
   await expectSavedSettingsAccepted(page);
   const roll = await boundsOf(page.getByTestId('piano-roll-area'));
-  const row = await boundsOf(page.locator('.piano-row[data-midi="48"]'));
+  const row = await boundsOf(page.locator('.piano-row[data-step="-12"]'));
   const y = row.y + row.height / 2;
   await page.mouse.click(roll.x + 45, y);
   await page.mouse.click(roll.x + 105, y);
@@ -174,7 +174,7 @@ test('adds a pointer input note to the existing selection', async ({
   await page.goto('/');
   await expectSavedSettingsAccepted(page);
   const roll = await boundsOf(page.getByTestId('piano-roll-area'));
-  const row = await boundsOf(page.locator('.piano-row[data-midi="48"]'));
+  const row = await boundsOf(page.locator('.piano-row[data-step="-12"]'));
   const y = row.y + row.height / 2;
   await page.mouse.click(roll.x + 45, y);
   const first = await noteBounds(page, 0);
@@ -211,7 +211,7 @@ test('clears selection on a configured velocity background click but not a curve
   await page.goto('/');
   await expectSavedSettingsAccepted(page);
   const roll = await boundsOf(page.getByTestId('piano-roll-area'));
-  const row = await boundsOf(page.locator('.piano-row[data-midi="48"]'));
+  const row = await boundsOf(page.locator('.piano-row[data-step="-12"]'));
   const y = row.y + row.height / 2;
   await page.mouse.click(roll.x + 45, y);
   await page.mouse.click(roll.x + 105, y);
