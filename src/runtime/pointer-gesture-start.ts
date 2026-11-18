@@ -25,8 +25,8 @@ import {
 import type { Point, SnapPolicy } from '../core/geometry';
 import { representativeProjection, tickToX, xToTick } from '../core/geometry';
 import { makeDuration, makeNoteId, makeVelocity } from '../core/model';
-import type { LatticePitch, MidiNote, Tick } from '../core/model';
-import { pitchFromMidi } from '../core/pitch';
+import type { LatticePitch, Tick } from '../core/model';
+import { representGridStep } from '../core/pitch';
 import { gridCellAt, gridMap } from '../core/timeline';
 import type {
   LoopRangeStart,
@@ -302,19 +302,25 @@ export function createPointerGestureStart(
     return input;
   }
 
-  function pitchForMidi(
-    scene: EditorScene,
-    midi: MidiNote,
-  ): LatticePitch | null {
+  function pitchForStep(scene: EditorScene, step: number): LatticePitch | null {
     const transform = scene.geometry.tonnetz;
     if (transform === null) {
       context.addNotice('現在の表示設定では音高の代表座標を求められません。');
       return null;
     }
-    const result = pitchFromMidi(
+    const pitchSystem = context.pitchSystem();
+    const range = pitchSystem.editableStepRange;
+    if (
+      pitchSystem.log2HzPerStep === null ||
+      range === null ||
+      !Number.isSafeInteger(step) ||
+      step < range.min ||
+      step > range.max
+    )
+      return null;
+    const result = representGridStep(
       context.state.editor.project.space,
-      midi,
-      context.initial.midiReference,
+      step,
       representativeProjection(transform),
     );
     if (!result.ok) {
@@ -353,10 +359,7 @@ export function createPointerGestureStart(
         });
     }
     const transform = scene.geometry.tonnetz;
-    if (transform === null) {
-      context.addNotice('現在の表示設定では音高の代表座標を求められません。');
-      return;
-    }
+    const pitchSystem = context.pitchSystem();
     const targetIds = selected ? currentSelection : [hit.id];
     const orderedIds = [hit.id, ...targetIds.filter((id) => id !== hit.id)];
     const targets = dependencies.notes.noteEditTargets(orderedIds);
@@ -374,11 +377,22 @@ export function createPointerGestureStart(
         targets,
         grab: Object.freeze({ kind: 'note', id: hit.id }),
         timelinePoints,
-        pitch: Object.freeze({
-          rowHeight: scene.geometry.pitchAxis.pixelsPerOctave / 12,
-          space: context.state.editor.project.space,
-          projection: representativeProjection(transform),
-        }),
+        pitch:
+          transform !== null &&
+          pitchSystem.log2HzPerStep !== null &&
+          pitchSystem.editableStepRange !== null &&
+          targets.every(
+            ({ step }) => step !== null && Number.isSafeInteger(step),
+          )
+            ? Object.freeze({
+                rowHeight:
+                  scene.geometry.pitchAxis.pixelsPerOctave *
+                  pitchSystem.log2HzPerStep,
+                space: context.state.editor.project.space,
+                projection: representativeProjection(transform),
+                pitchSystem,
+              })
+            : null,
         clickSelection,
       });
       return;
@@ -555,14 +569,23 @@ export function createPointerGestureStart(
       binding.consumedKeys,
     );
     if (hit.kind === 'tonnetz-node') {
-      pitch = {
-        basisId: context.state.editor.project.space.basis.id,
-        coord: hit.coord,
-      };
+      const pitchSystem = context.pitchSystem();
+      const range = pitchSystem.editableStepRange;
+      pitch =
+        pitchSystem.log2HzPerStep !== null &&
+        range !== null &&
+        Number.isSafeInteger(hit.step) &&
+        hit.step >= range.min &&
+        hit.step <= range.max
+          ? {
+              basisId: context.state.editor.project.space.basis.id,
+              coord: hit.coord,
+            }
+          : null;
     } else if (hit.kind === 'key') {
-      pitch = hit.midi === null ? null : pitchForMidi(press.scene, hit.midi);
+      pitch = pitchForStep(press.scene, hit.step);
     } else {
-      pitch = hit.midi === null ? null : pitchForMidi(press.scene, hit.midi);
+      pitch = pitchForStep(press.scene, hit.step);
       anchor = xToTick(press.scene.geometry.timeAxis, hit.x, {
         ...snapPolicy(press.mouse.editing.inputStartSnap),
         enabled: options.snap,
@@ -580,7 +603,7 @@ export function createPointerGestureStart(
       if (transform === null) return null;
       pitchTracking = Object.freeze({
         pitchAxis: press.scene.geometry.pitchAxis,
-        midiReference: context.initial.midiReference,
+        pitchSystem: context.pitchSystem(),
         space: context.state.editor.project.space,
         projection: representativeProjection(transform),
       });

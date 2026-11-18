@@ -14,7 +14,7 @@ import type { Point, SnapPolicy } from '../core/geometry';
 import { xToTick } from '../core/geometry';
 import type { NoteId } from '../core/model';
 import type { Tick } from '../core/model';
-import { pitchToMidi } from '../core/pitch';
+import { resolvePitch } from '../core/pitch';
 import type { EditorRuntimeContext } from './context';
 import { pressSelection } from './pointer-press';
 import type { PointerPress } from './pointer-press';
@@ -44,7 +44,7 @@ export function createPointerActions(
   ): void;
   afterRelease(press: PointerPress): void;
 }> {
-  function editableNotesAtMidi(midi: number): readonly NoteId[] {
+  function editableNotesAtStep(step: number): readonly NoteId[] {
     return context.state.editor.project.notes.flatMap((note) => {
       const track = dependencies.tracks.trackOf(note.trackId);
       if (
@@ -52,12 +52,11 @@ export function createPointerActions(
         !isTrackEditable(context.state.editor.session, track)
       )
         return [];
-      const noteMidi = pitchToMidi(
+      const pitch = resolvePitch(
         context.state.editor.project.space,
         note.pitch,
-        context.initial.midiReference,
       );
-      return noteMidi.ok && noteMidi.value === midi ? [note.id] : [];
+      return pitch.ok && pitch.value.stepFromOrigin === step ? [note.id] : [];
     });
   }
 
@@ -151,9 +150,7 @@ export function createPointerActions(
             ? [targetId]
             : []
           : hit?.kind === 'key' || hit?.kind === 'tonnetz-node'
-            ? hit.midi === null
-              ? []
-              : editableNotesAtMidi(hit.midi)
+            ? editableNotesAtStep(hit.step)
             : [];
       const next = selectionForOperation(
         base,

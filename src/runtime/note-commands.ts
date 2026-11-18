@@ -30,7 +30,7 @@ import {
 import { representativeProjection } from '../core/geometry';
 import { makeDuration, makeNoteId } from '../core/model';
 import type { Note, NoteId } from '../core/model';
-import { pitchOffset, pitchToMidi } from '../core/pitch';
+import { resolvePitch, stepOffset } from '../core/pitch';
 import { gridMap } from '../core/timeline';
 import type { MousePreferences } from '../application/config';
 import type { EditorRuntimeContext } from './context';
@@ -103,16 +103,15 @@ export function createNoteCommands(
     for (const id of ids) {
       const note = notesById.get(id);
       if (note === undefined) continue;
-      const midi = pitchToMidi(
+      const pitch = resolvePitch(
         context.state.editor.project.space,
         note.pitch,
-        context.initial.midiReference,
       );
-      if (!midi.ok) {
-        context.addNotice(midi.error.message);
+      if (!pitch.ok) {
+        context.addNotice(pitch.error.message);
         return null;
       }
-      targets.push(Object.freeze({ note, midi: midi.value }));
+      targets.push(Object.freeze({ note, step: pitch.value.stepFromOrigin }));
     }
     return Object.freeze(targets);
   }
@@ -126,6 +125,7 @@ export function createNoteCommands(
       return null;
     }
     return Object.freeze({
+      pitchSystem: context.pitchSystem(),
       grid: gridMap(
         context.state.editor.project,
         context.state.editor.session.grid,
@@ -309,17 +309,33 @@ export function createNoteCommands(
       context.addNotice('現在の表示設定では音高の代表座標を求められません。');
       return;
     }
-    const semitones =
+    const pitchSystem = commandContext.pitchSystem;
+    const periodSteps = pitchSystem.stepsPerPeriod;
+    if (
+      pitchSystem.log2HzPerStep === null ||
+      pitchSystem.editableStepRange === null ||
+      ((command === 'transpose-octave-up' ||
+        command === 'transpose-octave-down') &&
+        periodSteps === null)
+    ) {
+      context.addNotice('現在の音律では音高のステップ移動ができません。');
+      return;
+    }
+    if (targets.some(({ step }) => step === null)) {
+      context.addNotice('選択中の音高をステップへ変換できません。');
+      return;
+    }
+    const steps =
       command === 'transpose-up'
         ? 1
         : command === 'transpose-down'
           ? -1
           : command === 'transpose-octave-up'
-            ? 12
-            : -12;
-    const offset = pitchOffset(
+            ? (periodSteps ?? 0)
+            : -(periodSteps ?? 0);
+    const offset = stepOffset(
       context.state.editor.project.space,
-      semitones,
+      steps,
       representativeProjection(transform),
     );
     if (!offset.ok) {
@@ -327,7 +343,7 @@ export function createNoteCommands(
       return;
     }
     commitNoteCommand(
-      transposeNotes(targets, semitones, offset.value, commandContext),
+      transposeNotes(targets, steps, offset.value, commandContext),
       targets[0]?.note.id,
     );
   }

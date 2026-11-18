@@ -28,12 +28,17 @@ import type {
   TimelinePointRef,
   TimelineMaps,
 } from '../../src/application/editor';
-import { pitchFromMidi } from '../../src/core/pitch';
+import {
+  pitchFromMidi,
+  representGridStep,
+  resolvePitch,
+} from '../../src/core/pitch';
 import { gridMapWithDefaults as gridMap } from '../fixtures/timeline';
 import {
   createDefaultProject,
   DEFAULT_MIDI_REFERENCE,
   DEFAULT_TONNETZ_HORIZONTAL,
+  createDefaultPitchSystem,
 } from '../../src/composition/defaults';
 import { deepFreeze } from '../fixtures/project';
 import { expectEditGestureCommit } from '../fixtures/gesture';
@@ -60,6 +65,7 @@ const projection = deepFreeze({
   basisId: project.space.basis.id,
   horizontalForm: DEFAULT_TONNETZ_HORIZONTAL,
 });
+const pitchSystem = createDefaultPitchSystem(project.space);
 
 function required<T>(result: { ok: true; value: T } | { ok: false }): T {
   if (!result.ok) throw new Error('note command fixture is invalid');
@@ -96,6 +102,28 @@ function note(
   );
 }
 
+function noteAtStep(
+  id: string,
+  step: number,
+  start: number,
+  duration: number,
+): Note {
+  const pitch = required(representGridStep(project.space, step, projection));
+  return required(
+    makeNote(
+      {
+        id: required(makeNoteId(id)),
+        trackId: project.tracks[0]!.id,
+        pitch,
+        start: required(makeTick(start)),
+        duration: required(makeDuration(duration)),
+        velocity: required(makeVelocity(96)),
+      },
+      project,
+    ),
+  );
+}
+
 function context(
   headAfterInsert: NoteCommandContext['headAfterInsert'] = 'drag-start',
   minDuration = 1,
@@ -105,6 +133,7 @@ function context(
   snapEnabled = true,
 ): NoteCommandContext {
   return deepFreeze({
+    pitchSystem,
     grid: gridMap(project, { noteQuarters: 0.25, kind, swing }),
     minDuration: required(makeDuration(minDuration)),
     headAfterInsert,
@@ -113,8 +142,11 @@ function context(
   });
 }
 
-function target(value: Note, midi: number) {
-  return deepFreeze({ note: value, midi: required(makeMidiNote(midi)) });
+function target(note: Note) {
+  const resolved = required(resolvePitch(project.space, note.pitch));
+  if (resolved.stepFromOrigin === null)
+    throw new Error('note command fixture has no discrete step');
+  return deepFreeze({ note, step: resolved.stepFromOrigin });
 }
 
 function shiftInput(
@@ -158,7 +190,7 @@ describe('C05 note commands', () => {
     (policy) => {
       const first = note('head-first', 60, 500, 80);
       const second = note('head-second', 60, 580, 80);
-      const firstTarget = target(first, 60);
+      const firstTarget = target(first);
       const contextFor = (headAfterInsert: 'drag-start' | 'drag-end') =>
         context(headAfterInsert, 1, 'straight', 0, policy, true);
       const results = [
@@ -180,7 +212,7 @@ describe('C05 note commands', () => {
         [resizeNoteEnds([first], 1, contextFor('drag-end')), 820, 720],
         [quantizeNotes([first], contextFor('drag-start')), 480, 480],
         [
-          joinNotes([firstTarget, target(second, 60)], contextFor('drag-end')),
+          joinNotes([firstTarget, target(second)], contextFor('drag-end')),
           660,
           720,
         ],
@@ -300,7 +332,7 @@ describe('C05 note commands', () => {
     const first = note('join-head-first', 60, 0, 240);
     const second = note('join-head-second', 60, 240, 240);
     const result = joinNotes(
-      deepFreeze([target(first, 60), target(second, 60)]),
+      deepFreeze([target(first), target(second)]),
       context('drag-end'),
     );
 
@@ -337,7 +369,7 @@ describe('C05 note commands', () => {
           otherTrack,
           otherPitch,
           alternateCoordinate,
-        ].map((item) => target(item, item.id === otherPitch.id ? 61 : 60)),
+        ].map((item) => target(item)),
       ),
       context('drag-end'),
     );
@@ -370,7 +402,7 @@ describe('C05 note commands', () => {
       otherPitch.id,
     ]);
     expect(expectEditGestureCommit(result).after.editHead).toBe(530);
-    expect(joinNotes([target(first, 60)], context())).toBeNull();
+    expect(joinNotes([target(first)], context())).toBeNull();
   });
 
   test('moves selected notes to the edit track without changing other fields', () => {
@@ -396,7 +428,7 @@ describe('C05 note commands', () => {
   test('transposes selected notes and places the head at either range edge', () => {
     const first = note('first', 60, 240, 240);
     const second = note('second', 64, 480, 120);
-    const targets = deepFreeze([target(first, 60), target(second, 64)]);
+    const targets = deepFreeze([target(first), target(second)]);
     const original = structuredClone(targets);
 
     const startResult = transposeNotes(
@@ -423,10 +455,7 @@ describe('C05 note commands', () => {
     const changed = startCommit.command;
     if (changed?.type !== 'replace-notes') throw new Error('expected replace');
     const reversed = transposeNotes(
-      deepFreeze([
-        target(changed.notes[0]!, 61),
-        target(changed.notes[1]!, 65),
-      ]),
+      deepFreeze([target(changed.notes[0]!), target(changed.notes[1]!)]),
       -1,
       { u: -1, v: 0 },
       context(),
@@ -437,13 +466,46 @@ describe('C05 note commands', () => {
     expect(targets).toEqual(original);
   });
 
-  test('rejects transposition outside MIDI range', () => {
+  test('rejects transposition outside the editable step range', () => {
+    const range = pitchSystem.editableStepRange;
+    if (range === null) throw new Error('fixture pitch range is unavailable');
     expect(
       transposeNotes(
-        [target(note('top', 127, 0, 240), 127)],
+        [target(noteAtStep('top', range.max, 0, 240))],
         1,
         { u: 1, v: 0 },
         context(),
+      ),
+    ).toBeNull();
+  });
+
+  test('rejects joining invalid or unsupported pitch steps', () => {
+    const first = note('invalid-step-first', 60, 0, 120);
+    const second = note('invalid-step-second', 60, 120, 120);
+    for (const step of [Number.NaN, 0.5])
+      expect(
+        joinNotes(
+          deepFreeze([
+            { note: first, step },
+            { note: second, step },
+          ]),
+          context(),
+        ),
+      ).toBeNull();
+
+    const unsupportedContext = deepFreeze({
+      ...context(),
+      pitchSystem: {
+        ...pitchSystem,
+        editableStepRange: null,
+        log2HzPerStep: null,
+        stepsPerPeriod: null,
+      },
+    });
+    expect(
+      joinNotes(
+        deepFreeze([target(first), target(second)]),
+        unsupportedContext,
       ),
     ).toBeNull();
   });

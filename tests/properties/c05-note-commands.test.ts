@@ -3,13 +3,12 @@ import fc from 'fast-check';
 import { applyEdit } from '../../src/core/edit';
 import {
   makeDuration,
-  makeMidiNote,
   makeNote,
   makeNoteId,
   makeTick,
   makeVelocity,
 } from '../../src/core/model';
-import { pitchFromMidi } from '../../src/core/pitch';
+import { representGridStep } from '../../src/core/pitch';
 import { gridMapWithDefaults as gridMap } from '../fixtures/timeline';
 import {
   joinNotes,
@@ -19,23 +18,17 @@ import {
 import {
   createDefaultProject,
   createDefaultViewConfig,
-  DEFAULT_MIDI_REFERENCE,
+  createDefaultPitchSystem,
 } from '../../src/composition/defaults';
 import { deepFreeze } from '../fixtures/project';
 
 const project = deepFreeze(createDefaultProject());
-const midi = makeMidiNote(60);
-if (!midi.ok) throw new Error('fixture MIDI note is invalid');
+const pitchSystem = createDefaultPitchSystem(project.space);
 const projection = {
   basisId: project.space.basis.id,
   horizontalForm: createDefaultViewConfig().tonnetzHorizontalForm,
 };
-const pitch = pitchFromMidi(
-  project.space,
-  midi.value,
-  DEFAULT_MIDI_REFERENCE,
-  projection,
-);
+const pitch = representGridStep(project.space, 0, projection);
 if (!pitch.ok) throw new Error('fixture pitch is invalid');
 
 function required<T>(result: { ok: true; value: T } | { ok: false }): T {
@@ -45,6 +38,7 @@ function required<T>(result: { ok: true; value: T } | { ok: false }): T {
 
 function context(): NoteCommandContext {
   return deepFreeze({
+    pitchSystem,
     grid: gridMap(project, {
       noteQuarters: 0.25,
       kind: 'straight',
@@ -106,7 +100,7 @@ describe('C05 note command properties', () => {
             ({ id }) => id === original.id || id === splitId,
           );
           const joined = joinNotes(
-            deepFreeze(pieces.map((note) => ({ note, midi: midi.value }))),
+            deepFreeze(pieces.map((note) => ({ note, step: 0 }))),
             context(),
           );
           if (joined === null || joined.kind !== 'edit') return false;

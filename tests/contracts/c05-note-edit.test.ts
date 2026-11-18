@@ -8,7 +8,11 @@ import {
   makeVelocity,
 } from '../../src/core/model';
 import type { Note, Tick } from '../../src/core/model';
-import { pitchFromMidi } from '../../src/core/pitch';
+import {
+  pitchFromMidi,
+  representGridStep,
+  resolvePitch,
+} from '../../src/core/pitch';
 import { gridMapWithDefaults as gridMap } from '../fixtures/timeline';
 import {
   gestureHead,
@@ -26,9 +30,11 @@ import {
   createDefaultProject,
   DEFAULT_MIDI_REFERENCE,
   DEFAULT_TONNETZ_HORIZONTAL,
+  createDefaultPitchSystem,
 } from '../../src/composition/defaults';
 import { deepFreeze } from '../fixtures/project';
 import { expectEditGestureCommit, gestureOptions } from '../fixtures/gesture';
+import { createPitchSystemFixture } from '../fixtures/pitch';
 
 const project = deepFreeze(createDefaultProject());
 const trackId = project.tracks[0]!.id;
@@ -36,6 +42,7 @@ const projection = deepFreeze({
   basisId: project.space.basis.id,
   horizontalForm: DEFAULT_TONNETZ_HORIZONTAL,
 });
+const pitchSystem = createDefaultPitchSystem(project.space);
 const grid = gridMap(
   project,
   deepFreeze({ noteQuarters: 10 / project.ppq, kind: 'straight', swing: 0 }),
@@ -74,6 +81,33 @@ function note(id: string, midiNumber = 60, start = 120, duration = 120): Note {
   );
 }
 
+function noteAtStep(
+  id: string,
+  step: number,
+  start = 120,
+  duration = 120,
+): Note {
+  const pitch = required(representGridStep(project.space, step, projection));
+  return required(
+    makeNote(
+      {
+        id: required(makeNoteId(id)),
+        trackId,
+        pitch,
+        start: required(makeTick(start)),
+        duration: required(makeDuration(duration)),
+        velocity: required(makeVelocity(96)),
+      },
+      project,
+    ),
+  );
+}
+
+function editTarget(note: Note) {
+  const resolved = required(resolvePitch(project.space, note.pitch));
+  return { note, step: resolved.stepFromOrigin };
+}
+
 type MoveNoteEditStart = Extract<NoteEditStart, { kind: 'move' }>;
 type ResizeNoteEditStart = Extract<
   NoteEditStart,
@@ -97,7 +131,7 @@ function sharedStart(target: Note): SharedNoteEditStart {
   return {
     pointerId: 7,
     startPoint: { x: 10, y: 20 },
-    targets: [{ note: target, midi: required(makeMidiNote(60)) }],
+    targets: [editTarget(target)],
     clickSelection: null,
     pixelsPerTick: 1,
     grid,
@@ -121,7 +155,7 @@ function moveStart(
     kind: 'move',
     grab: { kind: 'note', id: target.id },
     timelinePoints: [],
-    pitch: { rowHeight: 10, space: project.space, projection },
+    pitch: { rowHeight: 10, space: project.space, projection, pitchSystem },
     copyIds: [required(makeNoteId('copy'))],
     moveSnap: 'relative',
     options: gestureOptions({ snap: true }),
@@ -344,7 +378,7 @@ describe('C05 note edit', () => {
       gestureOptions({ axis: 'dominant', snap: true }),
     );
     expect(active(crossed.state).dragged).toBe(true);
-    expect(activeMove(crossed.state).semitones).toBe(-2);
+    expect(activeMove(crossed.state).steps).toBe(-2);
     expect(active(move(crossed.state, 10, 20).state).dragged).toBe(true);
   });
 
@@ -353,7 +387,7 @@ describe('C05 note edit', () => {
     const moved = move(begun.state, 30, 10);
     const state = active(moved.state);
     expect(state.results[0]).toMatchObject({ start: 140, duration: 120 });
-    expect(activeMove(state).semitones).toBe(1);
+    expect(activeMove(state).steps).toBe(1);
     expect(gesturePreviews(state)).toHaveLength(1);
     expect(gestureHiddenNoteIds(state)).toEqual(['source']);
 
@@ -417,7 +451,7 @@ describe('C05 note edit', () => {
     const resizeEnd = begin(
       resizeNoteStart({
         kind: 'resize-end',
-        targets: [{ note: target, midi: required(makeMidiNote(60)) }],
+        targets: [editTarget(target)],
       }),
     );
     const endState = active(move(resizeEnd.state, 30, 20).state);
@@ -426,7 +460,7 @@ describe('C05 note edit', () => {
     const resizeStart = begin(
       resizeNoteStart({
         kind: 'resize-start',
-        targets: [{ note: target, midi: required(makeMidiNote(60)) }],
+        targets: [editTarget(target)],
       }),
     );
     const startState = active(move(resizeStart.state, 30, 20).state);
@@ -440,10 +474,7 @@ describe('C05 note edit', () => {
   test('uses relative or absolute snapping for a common move delta', () => {
     const grabbed = note('grabbed', 60, 30, 40);
     const other = note('other', 64, 170, 70);
-    const targets = [
-      { note: other, midi: required(makeMidiNote(64)) },
-      { note: grabbed, midi: required(makeMidiNote(60)) },
-    ];
+    const targets = [editTarget(other), editTarget(grabbed)];
     const run = (moveSnap: MoveNoteEditStart['moveSnap']) =>
       active(
         move(
@@ -476,10 +507,7 @@ describe('C05 note edit', () => {
         begin(
           moveStart({
             kind: 'move',
-            targets: [
-              { note: boundaryOther, midi: required(makeMidiNote(64)) },
-              { note: boundaryGrabbed, midi: required(makeMidiNote(60)) },
-            ],
+            targets: [editTarget(boundaryOther), editTarget(boundaryGrabbed)],
             grab: { kind: 'note', id: boundaryGrabbed.id },
             startPoint: { x: 0, y: 0 },
             grid: grid120,
@@ -531,7 +559,7 @@ describe('C05 note edit', () => {
     const absolute = run('absolute');
     expect(relative.tickDelta).toBe(120);
     expect(absolute.tickDelta).toBe(87);
-    expect(relative.semitones).toBe(0);
+    expect(relative.steps).toBe(0);
     expect(relative.results).toEqual([]);
     expect(relative.timelineMaps.tempoMap).toEqual([
       { at: 120, microsecondsPerQuarter: 500_000 },
@@ -579,7 +607,7 @@ describe('C05 note edit', () => {
     });
     const begun = begin(
       moveStart({
-        targets: [{ note: target, midi: required(makeMidiNote(60)) }],
+        targets: [editTarget(target)],
         grab: { kind: 'note', id: target.id },
         timelinePoints: [tempoPoint, meterPoint],
         timelineMaps: maps,
@@ -664,7 +692,7 @@ describe('C05 note edit', () => {
       move(
         begin(
           moveStart({
-            targets: [{ note: mixedTarget, midi: required(makeMidiNote(60)) }],
+            targets: [editTarget(mixedTarget)],
             timelinePoints: [point],
             timelineMaps: maps,
             grid: grid120,
@@ -740,10 +768,7 @@ describe('C05 note edit', () => {
   test('uses the configured snap mode for right-edge resizing across targets', () => {
     const grabbed = note('resize-grabbed', 60, 30, 120);
     const other = note('resize-other', 64, 200, 300);
-    const targets = [
-      { note: other, midi: required(makeMidiNote(64)) },
-      { note: grabbed, midi: required(makeMidiNote(60)) },
-    ];
+    const targets = [editTarget(other), editTarget(grabbed)];
     const run = (resizeSnap: ResizeNoteEditStart['resizeSnap']) =>
       active(
         move(
@@ -781,7 +806,7 @@ describe('C05 note edit', () => {
     const context = (headAfterInsert: NoteEditStart['headAfterInsert']) =>
       resizeNoteStart({
         kind: 'resize-end',
-        targets: [{ note: target, midi: required(makeMidiNote(60)) }],
+        targets: [editTarget(target)],
         grabbedId: target.id,
         startPoint: { x: 0, y: 0 },
         grid: grid120,
@@ -816,7 +841,7 @@ describe('C05 note edit', () => {
         begin(
           resizeNoteStart({
             kind: 'resize-end',
-            targets: [{ note: atZero, midi: required(makeMidiNote(60)) }],
+            targets: [editTarget(atZero)],
             grabbedId: atZero.id,
             startPoint: { x: 0, y: 0 },
             grid: grid120,
@@ -834,7 +859,7 @@ describe('C05 note edit', () => {
         begin(
           resizeNoteStart({
             kind: 'resize-end',
-            targets: [{ note: target, midi: required(makeMidiNote(60)) }],
+            targets: [editTarget(target)],
             grabbedId: target.id,
             startPoint: { x: 0, y: 0 },
             grid: grid120,
@@ -856,7 +881,7 @@ describe('C05 note edit', () => {
         begin(
           resizeNoteStart({
             kind: 'resize-start',
-            targets: [{ note: target, midi: required(makeMidiNote(60)) }],
+            targets: [editTarget(target)],
             grabbedId: target.id,
             startPoint: { x: 0, y: 0 },
             grid: grid120,
@@ -874,7 +899,7 @@ describe('C05 note edit', () => {
         begin(
           resizeNoteStart({
             kind: 'resize-end',
-            targets: [{ note: target, midi: required(makeMidiNote(60)) }],
+            targets: [editTarget(target)],
             grabbedId: target.id,
             startPoint: { x: 0, y: 0 },
             grid: grid120,
@@ -893,10 +918,7 @@ describe('C05 note edit', () => {
         begin(
           resizeNoteStart({
             kind: 'resize-end',
-            targets: [
-              { note: target, midi: required(makeMidiNote(60)) },
-              { note: other, midi: required(makeMidiNote(64)) },
-            ],
+            targets: [editTarget(target), editTarget(other)],
             grabbedId: target.id,
             startPoint: { x: 0, y: 0 },
             grid: grid120,
@@ -914,10 +936,7 @@ describe('C05 note edit', () => {
   test('uses individual and shared minimum durations when resizing multiple notes', () => {
     const first = note('minimum-first', 60, 0, 100);
     const second = note('minimum-second', 64, 200, 300);
-    const targets = [
-      { note: first, midi: required(makeMidiNote(60)) },
-      { note: second, midi: required(makeMidiNote(64)) },
-    ];
+    const targets = [editTarget(first), editTarget(second)];
     const resizeEnd = (
       grabbedId: ResizeNoteEditStart['grabbedId'],
       resizeMinimum: ResizeNoteEditStart['resizeMinimum'],
@@ -973,10 +992,7 @@ describe('C05 note edit', () => {
         begin(
           resizeNoteStart({
             kind: 'resize-start',
-            targets: [
-              { note: leftFirst, midi: required(makeMidiNote(60)) },
-              { note: leftSecond, midi: required(makeMidiNote(64)) },
-            ],
+            targets: [editTarget(leftFirst), editTarget(leftSecond)],
             grabbedId: leftFirst.id,
             startPoint: { x: 0, y: 0 },
             grid: grid120,
@@ -1023,8 +1039,7 @@ describe('C05 note edit', () => {
     'uses %s for off-grid move and resize heads at both endpoints',
     (headAfterEdit) => {
       const source = note('off-grid', 60, 100, 100);
-      const midi = required(makeMidiNote(60));
-      const target = { note: source, midi };
+      const target = editTarget(source);
       for (const headAfterInsert of ['drag-start', 'drag-end'] as const) {
         const context = moveStart({
           targets: [target],
@@ -1080,7 +1095,7 @@ describe('C05 note edit', () => {
 
   test('snaps nearest-grid gesture heads only when the gesture snap option is on', () => {
     const source = note('off-grid-snap', 60, 100, 100);
-    const target = { note: source, midi: required(makeMidiNote(60)) };
+    const target = editTarget(source);
     const moveContext = moveStart({
       targets: [target],
       grab: { kind: 'note', id: source.id },
@@ -1115,13 +1130,12 @@ describe('C05 note edit', () => {
     ).toBe(240);
   });
 
-  test('clamps moves to MIDI and tick bounds and reports head endpoints', () => {
-    const low = note('low', 2, 10, 20);
-    const high = note('high', 126, 20, 30);
-    const pair = [
-      { note: low, midi: required(makeMidiNote(2)) },
-      { note: high, midi: required(makeMidiNote(126)) },
-    ];
+  test('clamps moves to editable step and tick bounds and reports head endpoints', () => {
+    const range = pitchSystem.editableStepRange;
+    if (range === null) throw new Error('fixture pitch range is unavailable');
+    const low = noteAtStep('low', range.min + 2, 10, 20);
+    const high = noteAtStep('high', range.max - 1, 20, 30);
+    const pair = [editTarget(low), editTarget(high)];
     const context = moveStart({
       targets: pair,
       grab: { kind: 'note', id: low.id },
@@ -1129,14 +1143,98 @@ describe('C05 note edit', () => {
     });
     const moved = active(move(begin(context).state, -1000, -1000).state);
     expect(moved.results.map(({ start }) => start)).toEqual([0, 10]);
-    expect(activeMove(moved).semitones).toBe(1);
+    expect(activeMove(moved).steps).toBe(1);
     expect(gestureHead(moved)).toBe(0 as Tick);
 
     const same = end(move(begin(moveStart()).state, 30, 20).state, 30, 20);
     expect(expectEditGestureCommit(same.commit).after.editHead).toBe(140);
   });
 
-  test('starts audition at the grabbed pitch, switches on semitone changes, then finishes or cuts', () => {
+  test('keeps horizontal movement available when pitch steps are unsupported', () => {
+    const source = note('continuous-pitch');
+    const unsupportedPitchSystem = {
+      ...pitchSystem,
+      log2HzPerStep: null,
+      stepsPerPeriod: null,
+      editableStepRange: null,
+    };
+    const context = moveStart({
+      targets: [{ ...editTarget(source), step: null }],
+      grab: { kind: 'note', id: source.id },
+      pitch: {
+        rowHeight: 10,
+        space: project.space,
+        projection,
+        pitchSystem: unsupportedPitchSystem,
+      },
+    });
+    const moved = active(move(begin(context).state, 30, 40).state);
+    expect(moved.results[0]?.start).toBe(140);
+    expect(moved.results[0]?.pitch).toEqual(source.pitch);
+    expect(activeMove(moved).steps).toBe(0);
+  });
+
+  test('does not treat invalid discrete pitch geometry as a time-only move', () => {
+    const source = note('invalid-pitch-geometry');
+    const context = moveStart({
+      targets: [editTarget(source)],
+      grab: { kind: 'note', id: source.id },
+      pitch: {
+        rowHeight: 0,
+        space: project.space,
+        projection,
+        pitchSystem,
+      },
+      options: gestureOptions({ axis: 'free', snap: false }),
+    });
+    const moved = active(move(begin(context).state, 30, 0).state);
+    expect(moved.results[0]).toEqual(source);
+    expect(activeMove(moved).tickDelta).toBe(0);
+  });
+
+  test('moves a note by one step in a 19 equal-step pitch system', () => {
+    const {
+      space,
+      projection: projection19,
+      system,
+    } = createPitchSystemFixture({ stepsPerPeriod: 19 });
+    if (system.log2HzPerStep === null)
+      throw new Error('19 equal-step fixture must have a row size');
+    const pitch = required(representGridStep(space, 0, projection19));
+    const source = required(
+      makeNote(
+        {
+          id: required(makeNoteId('nineteen-step-drag')),
+          trackId,
+          pitch,
+          start: required(makeTick(120)),
+          duration: required(makeDuration(120)),
+          velocity: required(makeVelocity(96)),
+        },
+        { ...project, space },
+      ),
+    );
+    const rowHeight = 120 * system.log2HzPerStep;
+    const context = moveStart({
+      targets: [{ note: source, step: 0 }],
+      grab: { kind: 'note', id: source.id },
+      pitch: {
+        rowHeight,
+        space,
+        projection: projection19,
+        pitchSystem: system,
+      },
+      startPoint: { x: 0, y: 0 },
+    });
+    const moved = active(move(begin(context).state, 0, -rowHeight).state);
+    expect(activeMove(moved).steps).toBe(1);
+    expect(resolvePitch(space, moved.results[0]!.pitch)).toMatchObject({
+      ok: true,
+      value: { stepFromOrigin: 1 },
+    });
+  });
+
+  test('starts audition at the grabbed pitch, switches on step changes, then finishes or cuts', () => {
     const begun = begin();
     expect(begun.audition).toMatchObject({
       type: 'start',
@@ -1144,7 +1242,7 @@ describe('C05 note edit', () => {
     });
     const moved = move(begun.state, 10, 10);
     expect(moved.audition).toMatchObject({ type: 'start' });
-    expect(activeMove(moved.state).semitones).toBe(1);
+    expect(activeMove(moved.state).steps).toBe(1);
     expect(end(moved.state, 10, 10).audition).toEqual({
       type: 'stop',
       mode: 'finish',

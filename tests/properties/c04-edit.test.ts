@@ -2,7 +2,6 @@ import { describe, expect, test } from 'vitest';
 import fc from 'fast-check';
 import { transposeNotes } from '../../src/application/interaction';
 import {
-  makeMidiNote,
   makeNoteId,
   makeTick,
   validateProject,
@@ -10,9 +9,9 @@ import {
   type NoteId,
   type Tick,
 } from '../../src/core/model';
-import { pitchOffset } from '../../src/core/pitch';
+import { representGridStep, stepOffset } from '../../src/core/pitch';
 import { gridMapWithDefaults as gridMap } from '../fixtures/timeline';
-import { DEFAULT_TONNETZ_HORIZONTAL } from '../../src/composition/defaults';
+import { createPitchSystemFixture } from '../fixtures/pitch';
 import {
   canUndo,
   commitEdit,
@@ -151,68 +150,91 @@ describe('C04 edit properties', () => {
     );
   });
 
-  test('transposing by any supported semitone offset and back restores coordinates', () => {
+  test('transposing by any supported step offset and back restores coordinates', () => {
+    const pitchFixture = createPitchSystemFixture({ stepsPerPeriod: 19 });
+    const range = pitchFixture.system.editableStepRange;
+    if (range === null) throw new Error('pitch fixture has no editable range');
     fc.assert(
-      fc.property(fc.integer({ min: -12, max: 12 }), (semitones) => {
-        const project = deepFreeze(createProject());
-        const note = project.notes[0]!;
-        const projection = {
-          basisId: project.space.basis.id,
-          horizontalForm: DEFAULT_TONNETZ_HORIZONTAL,
-        };
-        const midi = makeMidiNote(60);
-        if (!midi.ok) throw new Error('generated MIDI note is invalid');
-        const target = deepFreeze({ note, midi: midi.value });
-        const context = deepFreeze({
-          grid: gridMap(project, {
-            noteQuarters: 0.25,
-            kind: 'straight',
-            swing: 0,
-          }),
-          minDuration: note.duration,
-          headAfterInsert: 'drag-start' as const,
-          headAfterEdit: 'position' as const,
-          snapEnabled: true,
-        });
-        const offset = pitchOffset(project.space, semitones, projection);
-        if (!offset.ok) throw new Error('pitch offset is unavailable');
-        const moved = transposeNotes(
-          [target],
-          semitones,
-          offset.value,
-          context,
-        );
-        if (semitones === 0) {
-          expect(moved).toBeNull();
-          return;
-        }
-        if (moved?.kind !== 'edit' || moved.command.type !== 'replace-notes')
-          throw new Error('transposed note was not produced');
-        const reverseOffset = pitchOffset(
-          project.space,
-          -semitones,
-          projection,
-        );
-        if (!reverseOffset.ok)
-          throw new Error('reverse pitch offset is unavailable');
-        const changedMidi = makeMidiNote(60 + semitones);
-        if (!changedMidi.ok) throw new Error('transposed MIDI note is invalid');
-        const restored = transposeNotes(
-          [
-            {
-              note: moved.command.notes[0]!,
-              midi: changedMidi.value,
-            },
-          ],
-          -semitones,
-          reverseOffset.value,
-          context,
-        );
-        expect(expectEditGestureCommit(restored).command).toMatchObject({
-          type: 'replace-notes',
-          notes: [note],
-        });
-      }),
+      fc.property(
+        fc.integer({ min: range.min, max: range.max }).chain((startStep) =>
+          fc
+            .integer({
+              min: range.min - startStep,
+              max: range.max - startStep,
+            })
+            .map((steps) => ({ startStep, steps })),
+        ),
+        ({ startStep, steps }) => {
+          const base = createProject();
+          const sourcePitch = representGridStep(
+            pitchFixture.space,
+            startStep,
+            pitchFixture.projection,
+          );
+          if (!sourcePitch.ok) throw new Error('source step is unreachable');
+          const note = deepFreeze({
+            ...base.notes[0]!,
+            pitch: sourcePitch.value,
+          });
+          const project = deepFreeze({
+            ...base,
+            space: pitchFixture.space,
+            notes: [note],
+          });
+          const validation = validateProject(project);
+          expect(validation.ok).toBe(true);
+          if (!validation.ok)
+            throw new Error('19-step property project fixture is invalid');
+          const target = deepFreeze({ note, step: startStep });
+          const context = deepFreeze({
+            pitchSystem: pitchFixture.system,
+            grid: gridMap(project, {
+              noteQuarters: 0.25,
+              kind: 'straight',
+              swing: 0,
+            }),
+            minDuration: note.duration,
+            headAfterInsert: 'drag-start' as const,
+            headAfterEdit: 'position' as const,
+            snapEnabled: true,
+          });
+          const offset = stepOffset(
+            project.space,
+            steps,
+            pitchFixture.projection,
+          );
+          if (!offset.ok) throw new Error('pitch offset is unavailable');
+          const moved = transposeNotes([target], steps, offset.value, context);
+          if (steps === 0) {
+            expect(moved).toBeNull();
+            return;
+          }
+          if (moved?.kind !== 'edit' || moved.command.type !== 'replace-notes')
+            throw new Error('transposed note was not produced');
+          const reverseOffset = stepOffset(
+            project.space,
+            -steps,
+            pitchFixture.projection,
+          );
+          if (!reverseOffset.ok)
+            throw new Error('reverse pitch offset is unavailable');
+          const restored = transposeNotes(
+            [
+              {
+                note: moved.command.notes[0]!,
+                step: startStep + steps,
+              },
+            ],
+            -steps,
+            reverseOffset.value,
+            context,
+          );
+          expect(expectEditGestureCommit(restored).command).toMatchObject({
+            type: 'replace-notes',
+            notes: [note],
+          });
+        },
+      ),
       { numRuns: 50 },
     );
   });

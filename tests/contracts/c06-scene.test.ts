@@ -9,7 +9,8 @@ import type {
   Track,
   TrackId,
 } from '../../src/core/model';
-import { makeMidiNote, VELOCITY_MAX } from '../../src/core/model';
+import { VELOCITY_MAX } from '../../src/core/model';
+import { resolvePitch } from '../../src/core/pitch';
 import {
   gesturePreviews,
   reduceGesture,
@@ -1721,8 +1722,9 @@ describe('C06 scene', () => {
   test('labels the moving edge after a reversed right-edge resize', () => {
     const project = createDefaultProject();
     const target = makeNote(project, 'reversed-edge', { u: 0, v: 0 }, 240, 240);
-    const midi = makeMidiNote(60);
-    if (!midi.ok) throw new Error('scene note MIDI fixture is invalid');
+    const resolved = resolvePitch(project.space, target.pitch);
+    if (!resolved.ok || resolved.value.stepFromOrigin === null)
+      throw new Error('scene note step fixture is invalid');
     const begun = reduceGesture(
       { status: 'idle' },
       deepFreeze({
@@ -1737,7 +1739,7 @@ describe('C06 scene', () => {
           pointerId: 1,
           startPoint: { x: 0, y: 0 },
           grabbedId: target.id,
-          targets: [{ note: target, midi: midi.value }],
+          targets: [{ note: target, step: resolved.value.stepFromOrigin }],
           clickSelection: null,
           pixelsPerTick: 1,
           grid: gridMap(project, {

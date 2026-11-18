@@ -1,5 +1,5 @@
-import { pitchFromMidi } from '../../core/pitch';
-import type { MidiPitchReference, PitchMappingError } from '../../core/pitch';
+import { pitchFromMidi } from '../../core/midi';
+import type { MidiPitchReference, PitchMappingError } from '../../core/midi';
 import { makeDuration, makeTick } from '../../core/model';
 import type {
   MidiNote,

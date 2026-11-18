@@ -1,5 +1,5 @@
 import { sameNote } from '../../core/edit';
-import { makeDuration, makeTick, MIDI_NOTE_MAX } from '../../core/model';
+import { makeDuration, makeTick } from '../../core/model';
 import type { LatticeCoord, Note, NoteId, Tick } from '../../core/model';
 import {
   gridLineAfter,
@@ -7,7 +7,7 @@ import {
   gridLineBefore,
   gridShiftNear,
 } from '../../core/timeline';
-import { pitchOffset } from '../../core/pitch';
+import { stepOffset } from '../../core/pitch';
 import type { GestureOptions } from '../config';
 import { moveTimelinePoints, shiftTimelinePoints } from '../editor';
 import type { NotePreview } from '../scene';
@@ -67,15 +67,16 @@ function unchangedNoteResults(context: NoteEditStart): readonly Note[] {
 }
 
 type MoveTransform = Readonly<{
-  semitones: number;
+  steps: number;
   tickDelta: number;
   offset: LatticeCoord;
 }>;
 
+const ZERO_LATTICE_COORD: LatticeCoord = Object.freeze({ u: 0, v: 0 });
 const NO_MOVE: MoveTransform = Object.freeze({
-  semitones: 0,
+  steps: 0,
   tickDelta: 0,
-  offset: Object.freeze({ u: 0, v: 0 }),
+  offset: ZERO_LATTICE_COORD,
 });
 
 function moveTransform(
@@ -87,9 +88,25 @@ function moveTransform(
 ): MoveTransform | null {
   if (!Number.isFinite(dx) || !Number.isFinite(dy)) return null;
 
+  const pitch = context.pitch;
+  const range = pitch?.pitchSystem.editableStepRange ?? null;
+  const canMovePitch =
+    pitch !== null &&
+    pitch.pitchSystem.log2HzPerStep !== null &&
+    range !== null &&
+    context.targets.length > 0 &&
+    context.targets.every(
+      ({ step }) => step !== null && Number.isSafeInteger(step),
+    );
+  if (
+    pitch !== null &&
+    (!Number.isFinite(pitch.rowHeight) || pitch.rowHeight <= 0)
+  )
+    return null;
+
   let moveX = dx;
   let moveY = 0;
-  if (context.pitch !== null) {
+  if (canMovePitch && pitch !== null) {
     moveY = dy;
     if (
       options.axis === 'time' ||
@@ -106,13 +123,15 @@ function moveTransform(
       else moveX = 0;
     }
   }
-  let lowestMidi = Number.POSITIVE_INFINITY;
-  let highestMidi = Number.NEGATIVE_INFINITY;
+  let lowestStep = Number.POSITIVE_INFINITY;
+  let highestStep = Number.NEGATIVE_INFINITY;
   let minimumStart = Number.POSITIVE_INFINITY;
   let maxDelta = Number.POSITIVE_INFINITY;
-  for (const { midi, note } of context.targets) {
-    lowestMidi = Math.min(lowestMidi, midi);
-    highestMidi = Math.max(highestMidi, midi);
+  for (const { step, note } of context.targets) {
+    if (step !== null) {
+      lowestStep = Math.min(lowestStep, step);
+      highestStep = Math.max(highestStep, step);
+    }
     minimumStart = Math.min(minimumStart, note.start);
     maxDelta = Math.min(
       maxDelta,
@@ -123,22 +142,22 @@ function moveTransform(
     minimumStart = Math.min(minimumStart, at);
     maxDelta = Math.min(maxDelta, Number.MAX_SAFE_INTEGER - at);
   }
-  const pitch = context.pitch;
-  const semitones =
-    pitch === null
+  const steps =
+    !canMovePitch || pitch === null || range === null
       ? 0
       : Math.max(
-          -lowestMidi,
+          range.min - lowestStep,
           Math.min(
-            MIDI_NOTE_MAX - highestMidi,
+            range.max - highestStep,
             -Math.round(moveY / pitch.rowHeight),
           ),
         );
-  const offset =
-    pitch === null
-      ? { ok: true as const, value: Object.freeze({ u: 0, v: 0 }) }
-      : pitchOffset(pitch.space, semitones, pitch.projection);
-  if (!offset.ok) return null;
+  let offset = ZERO_LATTICE_COORD;
+  if (steps !== 0 && canMovePitch && pitch !== null) {
+    const result = stepOffset(pitch.space, steps, pitch.projection);
+    if (result.ok) offset = result.value;
+    else return null;
+  }
 
   const minDelta = Number.isFinite(minimumStart) ? -minimumStart : 0;
   const snap = options.snap;
@@ -158,7 +177,7 @@ function moveTransform(
     : Math.floor(requestedDelta + 0.5);
   const boundedDelta = Math.max(minDelta, Math.min(maxDelta, rawDelta));
   const delta = boundedDelta === 0 ? 0 : boundedDelta;
-  return Object.freeze({ semitones, tickDelta: delta, offset: offset.value });
+  return Object.freeze({ steps, tickDelta: delta, offset });
 }
 
 function movedNotes(
@@ -472,7 +491,7 @@ export function beginNoteEdit(context: NoteEditStart): GestureTransition {
           dragged: false,
           copy: context.options.duplicate,
           initialAxis: null,
-          semitones: 0,
+          steps: 0,
           tickDelta: 0,
           timelineMaps: context.timelineMaps,
           results: unchangedNoteResults(context),
@@ -527,11 +546,11 @@ function reduceNoteMove(
     ? (moveTransform(context, dx, dy, input.options, initialAxis) ?? NO_MOVE)
     : null;
   const copy = input.options.duplicate;
-  const semitones = transform?.semitones ?? state.semitones;
+  const steps = transform?.steps ?? state.steps;
   const tickDelta = transform?.tickDelta ?? state.tickDelta;
   const moved =
     dragged !== state.dragged ||
-    semitones !== state.semitones ||
+    steps !== state.steps ||
     tickDelta !== state.tickDelta;
   const results =
     moved && transform !== null
@@ -554,7 +573,7 @@ function reduceNoteMove(
       dragged,
       copy,
       initialAxis,
-      semitones,
+      steps,
       tickDelta,
       timelineMaps,
       results,
@@ -566,15 +585,15 @@ function reduceNoteMove(
   if (input.type === 'move') {
     let audition = null;
     if (
-      nextState.semitones !== state.semitones &&
+      nextState.steps !== state.steps &&
       context.grab.kind === 'note' &&
       context.pitch !== null
     ) {
       const grabbedId = context.grab.id;
       const grabbed = context.targets.find(({ note }) => note.id === grabbedId);
-      const offset = pitchOffset(
+      const offset = stepOffset(
         context.pitch.space,
-        nextState.semitones,
+        nextState.steps,
         context.pitch.projection,
       );
       if (grabbed !== undefined && offset.ok) {
@@ -604,7 +623,7 @@ function sameMoveState(
     left.dragged === right.dragged &&
     left.copy === right.copy &&
     left.initialAxis === right.initialAxis &&
-    left.semitones === right.semitones &&
+    left.steps === right.steps &&
     left.tickDelta === right.tickDelta &&
     left.timelineMaps === right.timelineMaps &&
     left.results === right.results &&

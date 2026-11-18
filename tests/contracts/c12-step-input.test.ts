@@ -384,9 +384,8 @@ describe('C12 runtime step input', () => {
 
     const keyboardKey = editor
       .getSnapshot()
-      .scene.keyboard.keys.find(({ midi: note }) => note === 62);
-    if (keyboardKey === undefined)
-      throw new Error('MIDI 62 key is not visible');
+      .scene.keyboard.keys.find(({ step }) => step === 2);
+    if (keyboardKey === undefined) throw new Error('step 2 key is not visible');
     const point = { x: keyboardKey.rect.x + 4, y: keyboardKey.centerY };
     dispatchEditorIntent(editor, {
       type: 'pointer-down',
@@ -409,8 +408,8 @@ describe('C12 runtime step input', () => {
     );
     const nextKey = editor
       .getSnapshot()
-      .scene.keyboard.keys.find(({ midi: note }) => note === 65);
-    if (nextKey === undefined) throw new Error('MIDI 65 key is not visible');
+      .scene.keyboard.keys.find(({ step }) => step === 5);
+    if (nextKey === undefined) throw new Error('step 5 key is not visible');
     const nextPoint = { x: nextKey.rect.x + 4, y: nextKey.centerY };
     dispatchEditorIntent(editor, {
       type: 'pointer-down',
@@ -456,8 +455,7 @@ describe('C12 runtime step input', () => {
     expect(pressedScene.roll.previews).toHaveLength(1);
     expect(pressedScene.roll.previewLabel).toBeNull();
     expect(
-      pressedScene.tonnetz.nodes.find(({ midi: note }) => note === 60)
-        ?.previewGlow,
+      pressedScene.tonnetz.nodes.find(({ step }) => step === 0)?.previewGlow,
     ).not.toBeNull();
     midi.emit(midiEvent('note-off', 60));
 
@@ -465,9 +463,8 @@ describe('C12 runtime step input', () => {
     expect(editor.getSnapshot().editor.session.editHead).toBe(240);
     expect(editor.getSnapshot().scene.roll.previews).toHaveLength(0);
     expect(
-      editor
-        .getSnapshot()
-        .scene.tonnetz.nodes.find(({ midi: note }) => note === 60)?.previewGlow,
+      editor.getSnapshot().scene.tonnetz.nodes.find(({ step }) => step === 0)
+        ?.previewGlow,
     ).toBeNull();
     editor.dispatch({ type: 'shortcut', command: 'undo' });
     expect(editor.getSnapshot().editor.project.notes).toHaveLength(0);

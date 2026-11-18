@@ -1,9 +1,10 @@
-import { midiNoteAtY, spanFromDrag } from '../../core/geometry';
+import { spanFromDrag, stepAtY } from '../../core/geometry';
 import type { DragSpan, Point } from '../../core/geometry';
 import type { EditCommand } from '../../core/edit';
 import { makeDuration } from '../../core/model';
 import type { LatticePitch, Note, NoteId, Tick } from '../../core/model';
-import { pitchFromMidi } from '../../core/pitch';
+import { representGridStep } from '../../core/pitch';
+import type { PitchSystem } from '../../core/pitch';
 import type { GestureOptions } from '../config';
 import type { EditSessionPatch } from '../editor';
 import type { NotePreview } from '../scene';
@@ -17,6 +18,34 @@ import type {
 import { FINISH_AUDITION, IDLE_STATE, transition } from './gesture-transition';
 import type { GestureCommit } from './note-commands';
 
+function snapshotPitchSystem(system: PitchSystem): PitchSystem {
+  return Object.freeze({
+    ...system,
+    editableStepRange:
+      system.editableStepRange === null
+        ? null
+        : Object.freeze({ ...system.editableStepRange }),
+    standardOrigin:
+      system.standardOrigin === null
+        ? null
+        : Object.freeze({ ...system.standardOrigin }),
+    periodClasses:
+      system.periodClasses === null
+        ? null
+        : Object.freeze(
+            system.periodClasses.map((pitchClass) =>
+              Object.freeze({ ...pitchClass }),
+            ),
+          ),
+    definition: Object.freeze({
+      nameReference: Object.freeze({ ...system.definition.nameReference }),
+      editableFrequencyRange: Object.freeze({
+        ...system.definition.editableFrequencyRange,
+      }),
+    }),
+  });
+}
+
 function snapshotNoteInputContext(context: NoteInputStart): NoteInputStart {
   const tracking = context.pitchTracking;
   const pitchTracking =
@@ -25,7 +54,7 @@ function snapshotNoteInputContext(context: NoteInputStart): NoteInputStart {
       : Object.freeze({
           ...tracking,
           pitchAxis: Object.freeze({ ...tracking.pitchAxis }),
-          midiReference: Object.freeze({ ...tracking.midiReference }),
+          pitchSystem: snapshotPitchSystem(tracking.pitchSystem),
         });
   return Object.freeze({
     ...context,
@@ -114,16 +143,15 @@ function previewAt(
   );
   let pitch = previousPitch;
   if (context.pitchTracking !== null) {
-    const midi = midiNoteAtY(
+    const step = stepAtY(
       context.pitchTracking.pitchAxis,
-      context.pitchTracking.midiReference,
+      context.pitchTracking.pitchSystem,
       point.y,
     );
-    if (midi.ok) {
-      const result = pitchFromMidi(
+    if (step.ok) {
+      const result = representGridStep(
         context.pitchTracking.space,
-        midi.value,
-        context.pitchTracking.midiReference,
+        step.value,
         context.pitchTracking.projection,
       );
       if (result.ok) pitch = result.value;

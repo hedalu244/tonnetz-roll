@@ -1,7 +1,6 @@
 import { sameNote } from '../../core/edit';
 import type {
   LatticeCoord,
-  MidiNote,
   Note,
   NoteId,
   Tick,
@@ -14,10 +13,10 @@ import {
   makeDuration,
   makeTick,
   makeVelocity,
-  MIDI_NOTE_MAX,
   VELOCITY_MAX,
   VELOCITY_MIN,
 } from '../../core/model';
+import type { PitchSystem } from '../../core/pitch';
 import type { GridMap } from '../../core/timeline';
 import { gridLineAt, gridShiftAtLeast, gridSteps } from '../../core/timeline';
 import type { EditCommand } from '../../core/edit';
@@ -36,7 +35,7 @@ import {
 } from '../editor';
 import { headAfterEditTick, selectionRangeHead } from './edit-head';
 
-export type NoteEditTarget = Readonly<{ note: Note; midi: MidiNote }>;
+export type NoteEditTarget = Readonly<{ note: Note; step: number | null }>;
 
 export type GestureCommit =
   | Readonly<{ kind: 'edit'; command: EditCommand; after: EditSessionPatch }>
@@ -44,6 +43,7 @@ export type GestureCommit =
   | Readonly<{ kind: 'loop-range'; loopRange: LoopRange | null }>;
 
 export type NoteCommandContext = Readonly<{
+  pitchSystem: PitchSystem;
   grid: GridMap;
   minDuration: TickDuration;
   headAfterInsert: HeadAfterInsert;
@@ -196,18 +196,22 @@ function uniqueIds(ids: readonly NoteId[]): readonly NoteId[] {
 
 export function transposeNotes(
   targets: readonly NoteEditTarget[],
-  semitones: number,
+  steps: number,
   offset: LatticeCoord,
   context: NoteCommandContext,
 ): GestureCommit | null {
-  if (
-    targets.length === 0 ||
-    !Number.isSafeInteger(semitones) ||
-    targets.some(
-      ({ midi }) => midi + semitones < 0 || midi + semitones > MIDI_NOTE_MAX,
-    )
-  ) {
+  const range = context.pitchSystem.editableStepRange;
+  if (targets.length === 0 || !Number.isSafeInteger(steps) || range === null) {
     return null;
+  }
+  for (const { step } of targets) {
+    if (
+      step === null ||
+      !Number.isSafeInteger(step) ||
+      step + steps < range.min ||
+      step + steps > range.max
+    )
+      return null;
   }
   const notes = targets.map(({ note }) => addNoteOffset(note, offset, 0));
   const results = notes.filter((note): note is Note => note !== null);
@@ -548,16 +552,30 @@ export function joinNotes(
   targets: readonly NoteEditTarget[],
   context: NoteCommandContext,
 ): GestureCommit | null {
-  if (targets.length < 2) return null;
-  const groups = new Map<TrackId, Map<MidiNote, NoteEditTarget[]>>();
+  const range = context.pitchSystem.editableStepRange;
+  if (
+    targets.length < 2 ||
+    range === null ||
+    targets.some(
+      ({ step }) =>
+        step === null ||
+        !Number.isSafeInteger(step) ||
+        step < range.min ||
+        step > range.max,
+    )
+  )
+    return null;
+  const groups = new Map<TrackId, Map<number, NoteEditTarget[]>>();
   for (const target of targets) {
     let pitchGroups = groups.get(target.note.trackId);
     if (pitchGroups === undefined) {
       pitchGroups = new Map();
       groups.set(target.note.trackId, pitchGroups);
     }
-    const group = pitchGroups.get(target.midi);
-    if (group === undefined) pitchGroups.set(target.midi, [target]);
+    const step = target.step;
+    if (step === null) return null;
+    const group = pitchGroups.get(step);
+    if (group === undefined) pitchGroups.set(step, [target]);
     else group.push(target);
   }
 

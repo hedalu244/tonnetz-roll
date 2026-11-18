@@ -1,15 +1,14 @@
 import { describe, expect, test } from 'vitest';
 import {
   makeDuration,
-  makeMidiNote,
   makeNoteId,
   makeTick,
   makeVelocity,
   type Tick,
 } from '../../src/core/model';
 import { type DurationPolicy } from '../../src/core/geometry';
-import { pitchToMidi } from '../../src/core/pitch';
-import type { MidiPitchReference } from '../../src/core/pitch';
+import { representGridStep, resolvePitch } from '../../src/core/pitch';
+import { createDefaultPitchSystem } from '../../src/composition/defaults';
 import { gridMapWithDefaults as gridMap } from '../fixtures/timeline';
 import {
   gestureHead,
@@ -20,6 +19,7 @@ import {
   type GestureState,
 } from '../../src/application/interaction';
 import { createProject, deepFreeze } from '../fixtures/project';
+import { createPitchSystemFixture } from '../fixtures/pitch';
 import { expectEditGestureCommit, gestureOptions } from '../fixtures/gesture';
 import type { GestureOptions } from '../../src/application/config';
 
@@ -82,19 +82,14 @@ function start(overrides: Partial<NoteInputStart> = {}): NoteInputStart {
 
 function inputPitchTracking(): NonNullable<NoteInputStart['pitchTracking']> {
   const project = createProject();
-  const frequency = project.space.tuning.originHz;
-  const reference: MidiPitchReference = {
-    note: 60,
-    hz: frequency,
-    toleranceSemitones: 1e-9,
-  };
+  const pitchSystem = createDefaultPitchSystem(project.space);
   return {
     pitchAxis: {
-      referenceHz: frequency,
+      referenceHz: pitchSystem.originHz,
       referenceY: 100,
       pixelsPerOctave: 120,
     },
-    midiReference: reference,
+    pitchSystem,
     space: project.space,
     projection: {
       basisId: project.space.basis.id,
@@ -195,11 +190,16 @@ describe('C05 gesture', () => {
   test('copies input tracking coordinates and freezes the snapshot', () => {
     const baseTracking = inputPitchTracking();
     const pitchAxis = { ...baseTracking.pitchAxis };
-    const midiReference = { ...baseTracking.midiReference };
+    const pitchSystem = {
+      ...baseTracking.pitchSystem,
+      editableStepRange: {
+        ...baseTracking.pitchSystem.editableStepRange!,
+      },
+    };
     const tracking = {
       ...baseTracking,
       pitchAxis,
-      midiReference,
+      pitchSystem,
     };
     const source = start({
       options: gestureOptions({ snap: true }),
@@ -217,8 +217,8 @@ describe('C05 gesture', () => {
     expect(begun.state.context.pitchTracking?.pitchAxis).not.toBe(
       tracking.pitchAxis,
     );
-    expect(begun.state.context.pitchTracking?.midiReference).not.toBe(
-      tracking.midiReference,
+    expect(begun.state.context.pitchTracking?.pitchSystem).not.toBe(
+      tracking.pitchSystem,
     );
     expect(begun.state.context.pitchTracking?.space).toBe(tracking.space);
     expect(begun.state.context.pitchTracking?.projection).toBe(
@@ -229,14 +229,14 @@ describe('C05 gesture', () => {
       true,
     );
     expect(
-      Object.isFrozen(begun.state.context.pitchTracking?.midiReference),
+      Object.isFrozen(begun.state.context.pitchTracking?.pitchSystem),
     ).toBe(true);
 
     const snapshot = begun.state.context.pitchTracking;
     pitchAxis.referenceY += 10;
-    midiReference.note += 1;
+    pitchSystem.editableStepRange.max += 1;
     expect(snapshot?.pitchAxis.referenceY).toBe(100);
-    expect(snapshot?.midiReference.note).toBe(60);
+    expect(snapshot?.pitchSystem.editableStepRange?.max).toBe(67);
   });
 
   test('tracks direct input pitch, auditions only changes, and resolves release coordinates', () => {
@@ -258,15 +258,9 @@ describe('C05 gesture', () => {
     expect(moved.audition).toMatchObject({ type: 'start', velocity: 96 });
     if (moved.state.status !== 'active' || moved.state.kind !== 'input')
       throw new Error('input gesture should remain active');
-    const movedMidi = pitchToMidi(
-      tracking.space,
-      moved.state.preview.pitch,
-      tracking.midiReference,
-    );
-    expect(movedMidi).toEqual({
-      ok: true,
-      value: required(makeMidiNote(61)),
-    });
+    expect(
+      resolvePitch(tracking.space, moved.state.preview.pitch),
+    ).toMatchObject({ ok: true, value: { stepFromOrigin: 1 } });
 
     const samePitch = reduceGesture(moved.state, {
       type: 'move',
@@ -282,12 +276,8 @@ describe('C05 gesture', () => {
     if (boundary.state.status !== 'active' || boundary.state.kind !== 'input')
       throw new Error('input gesture should remain active');
     expect(
-      pitchToMidi(
-        tracking.space,
-        boundary.state.preview.pitch,
-        tracking.midiReference,
-      ),
-    ).toEqual({ ok: true, value: required(makeMidiNote(60)) });
+      resolvePitch(tracking.space, boundary.state.preview.pitch),
+    ).toMatchObject({ ok: true, value: { stepFromOrigin: 0 } });
     expect(boundary.audition).toMatchObject({ type: 'start' });
 
     const outside = reduceGesture(boundary.state, {
@@ -309,13 +299,40 @@ describe('C05 gesture', () => {
     if (releasedCommit.command.type !== 'insert-notes')
       throw new Error('release should commit a note');
     expect(
-      pitchToMidi(
-        tracking.space,
-        releasedCommit.command.notes[0]!.pitch,
-        tracking.midiReference,
-      ),
-    ).toEqual({ ok: true, value: required(makeMidiNote(62)) });
+      resolvePitch(tracking.space, releasedCommit.command.notes[0]!.pitch),
+    ).toMatchObject({ ok: true, value: { stepFromOrigin: 2 } });
     expect(released.audition).toEqual({ type: 'stop', mode: 'finish' });
+  });
+
+  test('tracks a 19 equal-step pitch row through the captured pitch system', () => {
+    const { space, projection, system } = createPitchSystemFixture({
+      stepsPerPeriod: 19,
+    });
+    if (system.log2HzPerStep === null)
+      throw new Error('19 equal-step fixture must have a row size');
+    const tracking = deepFreeze({
+      pitchAxis: {
+        referenceHz: system.originHz,
+        referenceY: 100,
+        pixelsPerOctave: 120,
+      },
+      pitchSystem: system,
+      space,
+      projection,
+    });
+    const origin = required(representGridStep(space, 0, projection));
+    const begun = begin(start({ pitch: origin, pitchTracking: tracking }));
+    const moved = reduceGesture(begun.state, {
+      type: 'move',
+      pointerId: 7,
+      point: { x: 60, y: 100 - 120 * system.log2HzPerStep },
+    });
+    if (moved.state.status !== 'active' || moved.state.kind !== 'input')
+      throw new Error('input gesture should remain active');
+    expect(resolvePitch(space, moved.state.preview.pitch)).toMatchObject({
+      ok: true,
+      value: { stepFromOrigin: 1 },
+    });
   });
 
   test('captures begin values and starts audition with a default length preview', () => {

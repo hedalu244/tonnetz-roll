@@ -28,7 +28,7 @@ import type {
 import type { NotePreview } from '../scene';
 import type { PointerButton } from './editor-types';
 import type { GestureCommit, NoteEditTarget } from './note-commands';
-import type { MidiPitchReference } from '../../core/pitch';
+import type { PitchSystem } from '../../core/pitch';
 import type { GridMap } from '../../core/timeline';
 
 export type NoteInputStart = Readonly<{
@@ -48,7 +48,7 @@ export type NoteInputStart = Readonly<{
   direction: 'forward' | 'both';
   pitchTracking: Readonly<{
     pitchAxis: PitchAxis;
-    midiReference: MidiPitchReference;
+    pitchSystem: PitchSystem;
     space: MusicalSpace;
     projection: RepresentativeProjection;
   }> | null;
@@ -133,6 +133,7 @@ export type NoteEditMoveStart = NoteEditStartBase &
       rowHeight: number;
       space: MusicalSpace;
       projection: RepresentativeProjection;
+      pitchSystem: PitchSystem;
     }> | null;
     copyIds: readonly NoteId[];
     moveSnap: 'relative' | 'absolute';
@@ -158,7 +159,7 @@ export type NoteMoveGestureState = Readonly<{
   dragged: boolean;
   copy: boolean;
   initialAxis: 'time' | 'pitch' | null;
-  semitones: number;
+  steps: number;
   tickDelta: number;
   timelineMaps: TimelineMaps;
   results: readonly Note[];

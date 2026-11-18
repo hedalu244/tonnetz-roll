@@ -20,7 +20,11 @@ import type {
   Tick,
   TrackId,
 } from '../../src/core/model';
-import { pitchFromMidi } from '../../src/core/pitch';
+import {
+  pitchFromMidi,
+  representGridStep,
+  resolvePitch,
+} from '../../src/core/pitch';
 import { tickToX, xToTick } from '../../src/core/geometry';
 import type { AudioPort, TimerPort } from '../../src/ports';
 import {
@@ -34,6 +38,7 @@ import {
 } from '../../src/composition/defaults';
 import { dispatchEditorIntent } from '../fixtures/editor-intent';
 import { deepFreeze } from '../fixtures/project';
+import { createPitchSystemFixture } from '../fixtures/pitch';
 import { mapPointerContext } from '../fixtures/mouse-bindings';
 import {
   NOOP_AUTOSAVE_PORT,
@@ -242,6 +247,114 @@ function velocityProject(starts: readonly number[]): Project {
 }
 
 describe('C12 note edit runtime', () => {
+  test('keeps note movement, resizing, and velocity editing when Tonnetz transform is unavailable', () => {
+    const project = noteProject();
+    const view = deepFreeze({
+      ...createDefaultViewConfig(),
+      tonnetzHorizontalRatio: 0,
+    });
+
+    const moveEditor = runtime(project, [], { view });
+    expect(moveEditor.getSnapshot().scene.geometry.tonnetz).toBeNull();
+    const movePoint = center(rectangle(moveEditor, 'move-me'));
+    dispatchEditorIntent(moveEditor, {
+      type: 'pointer-down',
+      area: 'roll',
+      point: movePoint,
+      pointerId: 84,
+    });
+    dispatchEditorIntent(moveEditor, {
+      type: 'pointer-move',
+      point: { x: movePoint.x + 40, y: movePoint.y },
+      pointerId: 84,
+    });
+    dispatchEditorIntent(moveEditor, {
+      type: 'pointer-up',
+      point: { x: movePoint.x + 40, y: movePoint.y },
+      pointerId: 84,
+    });
+    expect(
+      moveEditor
+        .getSnapshot()
+        .editor.project.notes.find(({ id }) => id === 'move-me')?.start,
+    ).not.toBe(project.notes.find(({ id }) => id === 'move-me')?.start);
+    moveEditor.dispose();
+
+    const withDragAction = (action: 'resize-left' | 'velocity-drag') => {
+      const bindings = mapPointerContext(
+        DEFAULT_APP_CONFIG.mouse.bindings,
+        'note-body',
+        (binding) => (binding.trigger.kind === 'drag' ? null : binding),
+      ).concat([
+        {
+          contexts: ['note-body'],
+          trigger: { kind: 'drag' as const, button: 'left' as const },
+          modifiers: [],
+          action: { kind: action },
+        },
+      ]);
+      return runtime(project, [], {
+        view,
+        config: {
+          ...DEFAULT_APP_CONFIG,
+          mouse: { ...DEFAULT_APP_CONFIG.mouse, bindings },
+        },
+      });
+    };
+
+    const resizeEditor = withDragAction('resize-left');
+    const resizePoint = center(rectangle(resizeEditor, 'move-me'));
+    dispatchEditorIntent(resizeEditor, {
+      type: 'pointer-down',
+      area: 'roll',
+      point: resizePoint,
+      pointerId: 85,
+    });
+    dispatchEditorIntent(resizeEditor, {
+      type: 'pointer-move',
+      point: { x: resizePoint.x - 40, y: resizePoint.y },
+      pointerId: 85,
+    });
+    dispatchEditorIntent(resizeEditor, {
+      type: 'pointer-up',
+      point: { x: resizePoint.x - 40, y: resizePoint.y },
+      pointerId: 85,
+    });
+    const resized = resizeEditor
+      .getSnapshot()
+      .editor.project.notes.find(({ id }) => id === 'move-me');
+    expect(resized?.start).toBeLessThan(project.notes[0]!.start);
+    expect(resized!.start + resized!.duration).toBe(
+      project.notes[0]!.start + project.notes[0]!.duration,
+    );
+    resizeEditor.dispose();
+
+    const velocityEditor = withDragAction('velocity-drag');
+    const velocityPoint = center(rectangle(velocityEditor, 'move-me'));
+    dispatchEditorIntent(velocityEditor, {
+      type: 'pointer-down',
+      area: 'roll',
+      point: velocityPoint,
+      pointerId: 86,
+    });
+    dispatchEditorIntent(velocityEditor, {
+      type: 'pointer-move',
+      point: { x: velocityPoint.x, y: velocityPoint.y - 20 },
+      pointerId: 86,
+    });
+    dispatchEditorIntent(velocityEditor, {
+      type: 'pointer-up',
+      point: { x: velocityPoint.x, y: velocityPoint.y - 20 },
+      pointerId: 86,
+    });
+    expect(
+      velocityEditor
+        .getSnapshot()
+        .editor.project.notes.find(({ id }) => id === 'move-me')?.velocity,
+    ).not.toBe(96);
+    velocityEditor.dispose();
+  });
+
   test('resolves a configured body drag to left resize', () => {
     const project = noteProject();
     const bindings = mapPointerContext(
@@ -1278,6 +1391,45 @@ describe('C12 note edit runtime', () => {
     editor.dispose();
   });
 
+  test('Shift+Up transposes by the current pitch system period', () => {
+    const base = createDefaultProject();
+    const { space, projection, system } = createPitchSystemFixture({
+      stepsPerPeriod: 19,
+    });
+    if (system.stepsPerPeriod !== 19)
+      throw new Error('19-tone fixture must expose its period');
+    const pitch = required(representGridStep(space, 0, projection));
+    const source = required(
+      makeNote(
+        {
+          id: required(makeNoteId('period-transpose')),
+          trackId: base.tracks[0]!.id,
+          pitch,
+          start: required(makeTick(0)),
+          duration: required(makeDuration(240)),
+          velocity: required(makeVelocity(96)),
+        },
+        { ...base, space },
+      ),
+    );
+    const project = deepFreeze({ ...base, space, notes: [source] });
+    const editor = runtime(project, [source.id]);
+
+    dispatchEditorIntent(editor, {
+      type: 'shortcut',
+      command: 'transpose-octave-up',
+    });
+
+    const transposed = editor.getSnapshot().editor.project.notes[0];
+    if (transposed === undefined) throw new Error('transposed note is missing');
+    expect(resolvePitch(space, transposed.pitch)).toMatchObject({
+      ok: true,
+      value: { stepFromOrigin: 19 },
+    });
+    expect(transposed.pitch.coord).toEqual({ u: 1, v: 1 });
+    editor.dispose();
+  });
+
   test('moves the edit head to the nearest grid after a snapped keyboard move', () => {
     const base = createDefaultProject();
     const source = note(base, 'off-grid-keyboard', base.tracks[0]!.id, 60, 850);
@@ -1577,8 +1729,8 @@ describe('C12 note edit runtime', () => {
     const roll = editor.getSnapshot().scene.geometry.layout.roll;
     const midiRow = editor
       .getSnapshot()
-      .scene.pitchRows.find(({ midi }) => midi === 60);
-    if (midiRow === undefined) throw new Error('MIDI 60 row is not visible');
+      .scene.pitchRows.find(({ step }) => step === 0);
+    if (midiRow === undefined) throw new Error('step 0 row is not visible');
     const emptyPoint = { x: roll.x + 100, y: midiRow.y };
     dispatchEditorIntent(editor, {
       type: 'pointer-down',

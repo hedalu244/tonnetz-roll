@@ -139,7 +139,7 @@ function sameGesturePreview(left: GestureState, right: GestureState): boolean {
         left.dragged === right.dragged &&
         left.copy === right.copy &&
         left.initialAxis === right.initialAxis &&
-        left.semitones === right.semitones &&
+        left.steps === right.steps &&
         left.tickDelta === right.tickDelta &&
         left.head === right.head &&
         sameNoteEditResults(left, right)

@@ -2,35 +2,37 @@ import { describe, expect, test } from 'vitest';
 import fc from 'fast-check';
 import {
   makeDuration,
-  makeMidiNote,
   makeNote,
   makeNoteId,
   makeTick,
   makeVelocity,
 } from '../../src/core/model';
 import type { Note } from '../../src/core/model';
-import { pitchFromMidi, pitchToMidi } from '../../src/core/pitch';
+import { representGridStep, resolvePitch } from '../../src/core/pitch';
 import { gridMapWithDefaults as gridMap } from '../fixtures/timeline';
 import {
   isNoteMoveGesture,
   reduceGesture,
   type NoteEditStart,
 } from '../../src/application/interaction';
-import {
-  createDefaultProject,
-  createDefaultViewConfig,
-  DEFAULT_MIDI_REFERENCE,
-} from '../../src/composition/defaults';
+import { createDefaultProject } from '../../src/composition/defaults';
 import { deepFreeze } from '../fixtures/project';
 import { gestureOptions } from '../fixtures/gesture';
+import { createPitchSystemFixture } from '../fixtures/pitch';
 
-const project = deepFreeze(createDefaultProject());
-const trackId = project.tracks[0]!.id;
-const projection = deepFreeze({
-  basisId: project.space.basis.id,
-  horizontalForm: createDefaultViewConfig().tonnetzHorizontalForm,
+const pitchFixture = createPitchSystemFixture({ stepsPerPeriod: 19 });
+const project = deepFreeze({
+  ...createDefaultProject(),
+  space: pitchFixture.space,
 });
-const space = project.space;
+const trackId = project.tracks[0]!.id;
+const projection = deepFreeze(pitchFixture.projection);
+const space = pitchFixture.space;
+const pitchSystem = pitchFixture.system;
+const editableStepRange = pitchSystem.editableStepRange;
+const log2HzPerStep = pitchSystem.log2HzPerStep;
+if (editableStepRange === null || log2HzPerStep === null)
+  throw new Error('19 equal-step property fixture must have editable steps');
 
 function required<T>(result: { ok: true; value: T } | { ok: false }): T {
   if (!result.ok) throw new Error('note edit property fixture is invalid');
@@ -39,18 +41,11 @@ function required<T>(result: { ok: true; value: T } | { ok: false }): T {
 
 function makeTestNote(
   id: string,
-  midiNumber: number,
+  step: number,
   start: number,
   duration: number,
 ): Note {
-  const pitch = required(
-    pitchFromMidi(
-      space,
-      required(makeMidiNote(midiNumber)),
-      DEFAULT_MIDI_REFERENCE,
-      projection,
-    ),
-  );
+  const pitch = required(representGridStep(space, step, projection));
   return required(
     makeNote(
       {
@@ -67,12 +62,15 @@ function makeTestNote(
 }
 
 describe('C05 note edit properties', () => {
-  test('keeps every note difference and valid MIDI and tick ranges during movement', () => {
+  test('keeps every note difference and editable step and tick ranges during movement', () => {
     fc.assert(
       fc.property(
         fc.array(
           fc.record({
-            midi: fc.integer({ min: 0, max: 127 }),
+            step: fc.integer({
+              min: editableStepRange.min,
+              max: editableStepRange.max,
+            }),
             start: fc.integer({ min: 0, max: 20_000 }),
             duration: fc.integer({ min: 1, max: 960 }),
           }),
@@ -86,14 +84,14 @@ describe('C05 note edit properties', () => {
           const notes = values.map((value, index) =>
             makeTestNote(
               `property-${index}`,
-              value.midi,
+              value.step,
               value.start,
               value.duration,
             ),
           );
           const targets = notes.map((note, index) => ({
             note,
-            midi: required(makeMidiNote(values[index]!.midi)),
+            step: values[index]!.step,
           }));
           const context: NoteEditStart = deepFreeze({
             kind: 'move',
@@ -106,7 +104,12 @@ describe('C05 note edit properties', () => {
               meterMap: project.meterMap,
               scaleMap: project.scaleMap,
             },
-            pitch: { rowHeight: 1, space, projection },
+            pitch: {
+              rowHeight: 120 * log2HzPerStep,
+              space,
+              projection,
+              pitchSystem,
+            },
             targets,
             copyIds: notes.map((_, index) =>
               required(makeNoteId(`copy-${index}`)),
@@ -142,21 +145,13 @@ describe('C05 note edit properties', () => {
 
           const firstOriginal = notes[0]!;
           const firstResult = moved.state.results[0]!;
-          const firstMidi = pitchToMidi(
-            space,
-            firstResult.pitch,
-            DEFAULT_MIDI_REFERENCE,
-          );
-          expect(firstMidi.ok).toBe(true);
+          const firstPitch = resolvePitch(space, firstResult.pitch);
+          expect(firstPitch).toMatchObject({ ok: true });
           for (let index = 0; index < notes.length; index += 1) {
             const original = notes[index]!;
             const result = moved.state.results[index]!;
-            const midi = pitchToMidi(
-              space,
-              result.pitch,
-              DEFAULT_MIDI_REFERENCE,
-            );
-            expect(midi.ok).toBe(true);
+            const pitch = resolvePitch(space, result.pitch);
+            expect(pitch).toMatchObject({ ok: true });
             expect(result.start).toBeGreaterThanOrEqual(0);
             expect(result.start + result.duration).toBeLessThanOrEqual(
               Number.MAX_SAFE_INTEGER,
@@ -165,10 +160,15 @@ describe('C05 note edit properties', () => {
             expect(result.start - firstResult.start).toBe(
               original.start - firstOriginal.start,
             );
-            if (midi.ok && firstMidi.ok)
-              expect(midi.value - firstMidi.value).toBe(
-                values[index]!.midi - values[0]!.midi,
-              );
+            if (
+              pitch.ok &&
+              firstPitch.ok &&
+              pitch.value.stepFromOrigin !== null &&
+              firstPitch.value.stepFromOrigin !== null
+            )
+              expect(
+                pitch.value.stepFromOrigin - firstPitch.value.stepFromOrigin,
+              ).toBe(values[index]!.step - values[0]!.step);
           }
         },
       ),
@@ -180,7 +180,10 @@ describe('C05 note edit properties', () => {
       fc.property(
         fc.array(
           fc.record({
-            midi: fc.integer({ min: 0, max: 127 }),
+            step: fc.integer({
+              min: editableStepRange.min,
+              max: editableStepRange.max,
+            }),
             start: fc.integer({ min: 0, max: 20_000 }),
             duration: fc.integer({ min: 1, max: 960 }),
           }),
@@ -192,7 +195,7 @@ describe('C05 note edit properties', () => {
           const notes = values.map((value, index) =>
             makeTestNote(
               `group-resize-${index}`,
-              value.midi,
+              value.step,
               value.start,
               value.duration,
             ),
@@ -209,7 +212,7 @@ describe('C05 note edit properties', () => {
             grabbedId: notes[0]!.id,
             targets: notes.map((note, index) => ({
               note,
-              midi: required(makeMidiNote(values[index]!.midi)),
+              step: values[index]!.step,
             })),
             clickSelection: null,
             pixelsPerTick: 1,
