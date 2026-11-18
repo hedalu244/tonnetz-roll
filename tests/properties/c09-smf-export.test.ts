@@ -2,8 +2,8 @@ import fc from 'fast-check';
 import { expect, test } from 'vitest';
 import { exportMidi, importMidi } from '../../src/adapters/smf';
 import { makeMidiNote } from '../../src/core/model';
-import { pitchFromMidi, pitchToMidi } from '../../src/core/pitch';
-import type { MidiPitchReference } from '../../src/core/pitch';
+import { pitchFromMidi, pitchToMidi } from '../../src/core/midi';
+import type { MidiPitchReference } from '../../src/core/midi';
 import { createProject, deepFreeze } from '../fixtures/project';
 
 const base = createProject();

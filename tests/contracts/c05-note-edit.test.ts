@@ -8,11 +8,8 @@ import {
   makeVelocity,
 } from '../../src/core/model';
 import type { Note, Tick } from '../../src/core/model';
-import {
-  pitchFromMidi,
-  representGridStep,
-  resolvePitch,
-} from '../../src/core/pitch';
+import { representGridStep, resolvePitch } from '../../src/core/pitch';
+import { pitchFromMidi } from '../../src/core/midi';
 import { gridMapWithDefaults as gridMap } from '../fixtures/timeline';
 import {
   gestureHead,

@@ -9,7 +9,7 @@ import {
   makeVelocity,
 } from '../../src/core/model';
 import type { Note, NoteId, Project } from '../../src/core/model';
-import { pitchFromMidi } from '../../src/core/pitch';
+import { pitchFromMidi } from '../../src/core/midi';
 import {
   createDefaultProject,
   DEFAULT_MIDI_REFERENCE,

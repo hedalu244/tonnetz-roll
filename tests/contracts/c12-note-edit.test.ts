@@ -20,11 +20,8 @@ import type {
   Tick,
   TrackId,
 } from '../../src/core/model';
-import {
-  pitchFromMidi,
-  representGridStep,
-  resolvePitch,
-} from '../../src/core/pitch';
+import { representGridStep, resolvePitch } from '../../src/core/pitch';
+import { pitchFromMidi } from '../../src/core/midi';
 import { tickToX, xToTick } from '../../src/core/geometry';
 import type { AudioPort, TimerPort } from '../../src/ports';
 import {

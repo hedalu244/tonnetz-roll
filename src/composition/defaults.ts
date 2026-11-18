@@ -15,10 +15,10 @@ import { buildTonnetzShape } from '../core/geometry';
 import type { TonnetzShapePreferences } from '../core/geometry';
 import {
   buildPitchSystem,
-  type MidiPitchReference,
   type PitchSystem,
   type PitchSystemDefinition,
 } from '../core/pitch';
+import type { MidiPitchReference } from '../core/midi';
 import type { EditorSession } from '../application/editor';
 import type {
   AppConfig,

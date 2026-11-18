@@ -13,7 +13,7 @@ import {
   DEFAULT_MIDI_REFERENCE,
 } from '../../src/composition/defaults';
 import { makeAudioSeconds, ok } from '../../src/core/model';
-import { pitchToMidi } from '../../src/core/pitch';
+import { pitchToMidi } from '../../src/core/midi';
 import type { AudioPort } from '../../src/ports';
 import {
   DEFAULT_APP_CONFIG,

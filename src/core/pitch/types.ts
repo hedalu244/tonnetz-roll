@@ -64,12 +64,6 @@ export type PitchCapabilities = Readonly<{
   supportsStandardKeyboard: boolean;
 }>;
 
-export type MidiPitchReference = Readonly<{
-  note: number;
-  hz: number;
-  toleranceSemitones: number;
-}>;
-
 export type PitchErrorCode = 'BasisMismatch' | 'OutOfRange';
 
 export type PitchError = Readonly<{
@@ -81,9 +75,7 @@ export type PitchMappingErrorCode =
   | 'BasisMismatch'
   | 'NoDiscreteSteps'
   | 'UnreachableStep'
-  | 'DegenerateProjection'
-  | 'UnsupportedTuning'
-  | 'OutOfMidiRange';
+  | 'DegenerateProjection';
 
 export type PitchMappingError = Readonly<{
   code: PitchMappingErrorCode;

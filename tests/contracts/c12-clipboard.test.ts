@@ -17,7 +17,7 @@ import {
   ok,
 } from '../../src/core/model';
 import type { Note, NoteId, Project, TrackId } from '../../src/core/model';
-import { pitchFromMidi } from '../../src/core/pitch';
+import { pitchFromMidi } from '../../src/core/midi';
 import type {
   AudioPort,
   FilePort,

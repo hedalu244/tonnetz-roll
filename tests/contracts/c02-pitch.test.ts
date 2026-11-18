@@ -8,9 +8,6 @@ import {
 } from '../../src/core/model';
 import {
   inspectPitchSpace,
-  pitchFromMidi,
-  pitchOffset,
-  pitchToMidi,
   representGridStep,
   resolvePitch,
   scalePitchClasses,
@@ -19,8 +16,12 @@ import {
   standardPitchClassInfo,
   standardScaleName,
   stepOffset,
-  type MidiPitchReference,
 } from '../../src/core/pitch';
+import {
+  pitchFromMidi,
+  pitchToMidi,
+  type MidiPitchReference,
+} from '../../src/core/midi';
 import {
   createDefaultPitchSystem,
   createDefaultSpace,
@@ -152,12 +153,12 @@ describe('C02 pitch', () => {
       5,
       deepFreeze(initialProjection),
     );
-    const offset = pitchOffset(
+    const offset = stepOffset(
       deepFreeze(initialSpace),
       7,
       deepFreeze(initialProjection),
     );
-    const reverse = pitchOffset(
+    const reverse = stepOffset(
       deepFreeze(initialSpace),
       -7,
       deepFreeze(initialProjection),
@@ -186,11 +187,11 @@ describe('C02 pitch', () => {
     if (originalMidi.ok && movedMidi.ok)
       expect(movedMidi.value - originalMidi.value).toBe(7);
     expect(reverse.value).toEqual({ u: -offset.value.u, v: -offset.value.v });
-    expect(pitchOffset(initialSpace, 0, initialProjection)).toMatchObject({
+    expect(stepOffset(initialSpace, 0, initialProjection)).toMatchObject({
       ok: true,
       value: { u: 0, v: 0 },
     });
-    expect(pitchOffset(initialSpace, 1.5, initialProjection)).toMatchObject({
+    expect(stepOffset(initialSpace, 1.5, initialProjection)).toMatchObject({
       ok: false,
       error: { code: 'UnreachableStep' },
     });
@@ -489,9 +490,7 @@ describe('C02 pitch', () => {
       horizontalForm: [4, -3] as const,
     });
     const space12 = deepFreeze(createDefaultSpace());
-    const legacy = pitchOffset(space12, 12, projection);
     const offset12 = stepOffset(space12, 12, projection);
-    expect(offset12).toEqual(legacy);
     expect(offset12).toEqual({ ok: true, value: { u: 0, v: 3 } });
     const reverse12 = stepOffset(space12, -12, projection);
     expect(reverse12.ok && reverse12.value.u === 0).toBe(true);

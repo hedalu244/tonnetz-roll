@@ -18,7 +18,7 @@ import {
   makeVelocity,
 } from '../../src/core/model';
 import type { Note } from '../../src/core/model';
-import { pitchFromMidi } from '../../src/core/pitch';
+import { pitchFromMidi } from '../../src/core/midi';
 import {
   createDefaultProject,
   createDefaultViewConfig,

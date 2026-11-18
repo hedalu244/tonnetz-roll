@@ -21,7 +21,7 @@ import {
 } from '../../src/composition/defaults';
 import { resolveAppearance, resolveConfig } from '../../src/application/config';
 import { makeMidiNote, validateProject } from '../../src/core/model';
-import { pitchFromMidi } from '../../src/core/pitch';
+import { pitchFromMidi } from '../../src/core/midi';
 import { oklchCss, themeToCssVariables } from '../../src/ui';
 import { deepFreeze } from '../fixtures/project';
 

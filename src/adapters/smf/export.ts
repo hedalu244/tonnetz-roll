@@ -10,7 +10,7 @@ import type {
   Result,
 } from '../../core/model';
 import { exportablePassthrough } from './passthrough';
-import { pitchToMidi } from '../../core/pitch';
+import { pitchToMidi } from '../../core/midi';
 import type {
   MidiExport,
   MidiExportError,

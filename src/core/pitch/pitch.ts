@@ -1,12 +1,9 @@
 import {
   err,
   isValidScale,
-  makeMidiNote,
-  MIDI_NOTE_MAX,
   ok,
   type LatticeCoord,
   type LatticePitch,
-  type MidiNote,
   type MusicalSpace,
   type PitchClass,
   type Ratio,
@@ -16,7 +13,6 @@ import {
   type ScaleError,
 } from '../model';
 import type {
-  MidiPitchReference,
   PitchCapabilities,
   PitchError,
   PitchMappingError,
@@ -522,134 +518,4 @@ export function stepOffset(
     );
   }
   return ok(Object.freeze({ u, v }));
-}
-
-export function pitchOffset(
-  space: MusicalSpace,
-  semitones: number,
-  projection: RepresentativeProjection,
-): Result<LatticeCoord, PitchMappingError> {
-  return stepOffset(space, semitones, projection);
-}
-
-function originMidiNote(
-  space: MusicalSpace,
-  reference: MidiPitchReference,
-): number | null {
-  if (
-    !Number.isInteger(reference.note) ||
-    reference.note < 0 ||
-    reference.note > MIDI_NOTE_MAX ||
-    !isValidOrigin(reference.hz) ||
-    !Number.isFinite(reference.toleranceSemitones) ||
-    reference.toleranceSemitones < 0
-  ) {
-    return null;
-  }
-  const originNote =
-    reference.note +
-    12 * (Math.log2(space.tuning.originHz) - Math.log2(reference.hz));
-  if (!Number.isFinite(originNote)) return null;
-  const nearestNote = Math.round(originNote);
-  if (
-    !Number.isSafeInteger(nearestNote) ||
-    Math.abs(originNote - nearestNote) > reference.toleranceSemitones
-  ) {
-    return null;
-  }
-  return nearestNote;
-}
-
-function supportsMidiMapping(space: MusicalSpace): boolean {
-  const inspected = inspectPitchSpace(space);
-  return inspected.ok && inspected.value.supportsStandardKeyboard;
-}
-
-function mappingOriginMidiNote(
-  space: MusicalSpace,
-  reference: MidiPitchReference,
-): number | null {
-  if (!supportsMidiMapping(space)) return null;
-  return originMidiNote(space, reference);
-}
-
-export function pitchFromMidi(
-  space: MusicalSpace,
-  note: MidiNote,
-  reference: MidiPitchReference,
-  projection: RepresentativeProjection,
-): Result<LatticePitch, PitchMappingError> {
-  if (!Number.isInteger(note) || note < 0 || note > MIDI_NOTE_MAX) {
-    return err(
-      mappingError('OutOfMidiRange', 'MIDI ノートが 0..127 の範囲外です。'),
-    );
-  }
-  const originNote = mappingOriginMidiNote(space, reference);
-  if (originNote === null) {
-    return err(
-      mappingError(
-        'UnsupportedTuning',
-        '音律または基準音は標準鍵盤に対応しません。',
-      ),
-    );
-  }
-  const step = note - originNote;
-  if (!Number.isSafeInteger(step)) {
-    return err(
-      mappingError('OutOfMidiRange', 'MIDI 音高差が安全な整数の範囲外です。'),
-    );
-  }
-  return representGridStep(space, step, projection);
-}
-
-export function pitchToMidi(
-  space: MusicalSpace,
-  pitch: LatticePitch,
-  reference: MidiPitchReference,
-): Result<MidiNote, PitchMappingError> {
-  if (pitch.basisId !== space.basis.id) {
-    return err(
-      mappingError('BasisMismatch', '音高と音律の基底 ID が一致しません。'),
-    );
-  }
-  const originNote = mappingOriginMidiNote(space, reference);
-  if (originNote === null || space.tuning.kind !== 'equal-step') {
-    return err(
-      mappingError(
-        'UnsupportedTuning',
-        '音律または基準音は標準鍵盤に対応しません。',
-      ),
-    );
-  }
-
-  const { u, v } = pitch.coord;
-  const [a, b] = space.tuning.generatorSteps;
-  if (
-    !Number.isSafeInteger(u) ||
-    !Number.isSafeInteger(v) ||
-    !Number.isSafeInteger(a) ||
-    !Number.isSafeInteger(b)
-  ) {
-    return err(
-      mappingError(
-        'OutOfMidiRange',
-        '格子座標または生成元ステップが範囲外です。',
-      ),
-    );
-  }
-
-  const step = BigInt(a) * BigInt(u) + BigInt(b) * BigInt(v);
-  const noteNumber = BigInt(originNote) + step;
-  if (noteNumber < 0n || noteNumber > 127n) {
-    return err(
-      mappingError('OutOfMidiRange', '音高が MIDI の 0..127 の範囲外です。'),
-    );
-  }
-  const note = makeMidiNote(Number(noteNumber));
-  if (!note.ok) {
-    return err(
-      mappingError('OutOfMidiRange', '音高が MIDI の 0..127 の範囲外です。'),
-    );
-  }
-  return ok(note.value);
 }

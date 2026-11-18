@@ -28,11 +28,8 @@ import type {
   TimelinePointRef,
   TimelineMaps,
 } from '../../src/application/editor';
-import {
-  pitchFromMidi,
-  representGridStep,
-  resolvePitch,
-} from '../../src/core/pitch';
+import { representGridStep, resolvePitch } from '../../src/core/pitch';
+import { pitchFromMidi } from '../../src/core/midi';
 import { gridMapWithDefaults as gridMap } from '../fixtures/timeline';
 import {
   createDefaultProject,

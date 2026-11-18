@@ -24,7 +24,7 @@ import {
 } from '../../src/core/model';
 import type { Note, Project, Tick } from '../../src/core/model';
 import { tickToX } from '../../src/core/geometry';
-import { pitchFromMidi } from '../../src/core/pitch';
+import { pitchFromMidi } from '../../src/core/midi';
 import type {
   MidiInputEvent,
   MidiInputPort,

@@ -35,7 +35,7 @@ import {
   DEFAULT_MIDI_REFERENCE,
   DEFAULT_PITCH_SYSTEM_DEFINITION,
 } from '../../src/composition/defaults';
-import { pitchFromMidi } from '../../src/core/pitch';
+import { pitchFromMidi } from '../../src/core/midi';
 import { createEditor, type EditorInitialState } from '../../src/runtime';
 import { dispatchEditorIntent } from '../fixtures/editor-intent';
 import { deepFreeze } from '../fixtures/project';

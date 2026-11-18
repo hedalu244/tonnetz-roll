@@ -1,5 +1,4 @@
 export type {
-  MidiPitchReference,
   PitchSystem,
   PitchSystemDefinition,
   PitchSystemError,
@@ -22,10 +21,7 @@ export {
 export {
   generatorLog2s,
   inspectPitchSpace,
-  pitchFromMidi,
-  pitchOffset,
   stepOffset,
-  pitchToMidi,
   representGridStep,
   resolvePitch,
   scalePitchClasses,

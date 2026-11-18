@@ -14,6 +14,22 @@ const forbidden = [
     to: { path: '^src/(?!core/)' },
   },
   {
+    name: 'core-midi-importers-are-boundary-only',
+    severity: 'error',
+    from: {
+      path: '^src/',
+      pathNot: [
+        '^src/core/midi/',
+        '^src/adapters/(smf|web-midi)/',
+        '^src/application/interaction/step-input\\.ts$',
+        '^src/runtime/(step-input|state)\\.ts$',
+        '^src/ports/',
+        '^src/composition/',
+      ],
+    },
+    to: { path: '^src/core/midi/' },
+  },
+  {
     name: 'core-no-runtime-dependencies',
     severity: 'error',
     from: { path: '^src/core/' },

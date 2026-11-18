@@ -4,8 +4,8 @@ import type {
   MusicalSpace,
   RepresentativeProjection,
 } from '../../src/core/model';
-import { pitchToMidi } from '../../src/core/pitch';
-import type { MidiPitchReference } from '../../src/core/pitch';
+import { pitchToMidi } from '../../src/core/midi';
+import type { MidiPitchReference } from '../../src/core/midi';
 import { importMidi } from '../../src/adapters/smf';
 import type { MidiImportOptions } from '../../src/ports';
 import { createProject, deepFreeze } from '../fixtures/project';

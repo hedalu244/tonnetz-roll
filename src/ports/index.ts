@@ -14,7 +14,7 @@ import type {
   Velocity,
   VoiceId,
 } from '../core/model';
-import type { MidiPitchReference } from '../core/pitch';
+import type { MidiPitchReference } from '../core/midi';
 
 export type StorageError = Readonly<{
   code: 'StorageUnavailable' | 'ReadFailed' | 'WriteFailed';

@@ -15,8 +15,6 @@ import {
   buildTonnetzTransform,
   coordToPoint,
   log2HzToY,
-  midiLog2,
-  midiNoteAtY,
   stepAtY,
   pointToLattice,
   representativeProjection,
@@ -186,42 +184,67 @@ describe('C03 geometry', () => {
         error: { code: 'NonDiscreteSystem' },
       });
   });
-  test('maps pitch rows by their centers and assigns boundaries to the lower MIDI row', () => {
-    const reference = deepFreeze({
-      note: 69,
-      hz: 440,
-      toleranceSemitones: 1e-9,
-    });
+  test('maps editable system steps by their centers and assigns ties to the lower row', () => {
+    const system = createDefaultPitchSystem();
     const frozenAxis = deepFreeze({ ...axis });
-    const center69 = log2HzToY(frozenAxis, midiLog2(reference, 69));
-    const boundary = center69 + 8;
+    const frozenSystem = deepFreeze(system);
+    const originY = log2HzToY(frozenAxis, Math.log2(system.originHz));
+    const rowHeight = frozenAxis.pixelsPerOctave * (system.log2HzPerStep ?? 0);
+    const boundary = originY + rowHeight / 2;
 
-    expect(midiNoteAtY(frozenAxis, reference, center69)).toEqual({
+    expect(stepAtY(frozenAxis, frozenSystem, originY)).toEqual({
       ok: true,
-      value: 69,
+      value: 0,
     });
-    expect(midiNoteAtY(frozenAxis, reference, boundary - 0.001)).toEqual({
+    expect(stepAtY(frozenAxis, frozenSystem, boundary - 0.001)).toEqual({
       ok: true,
-      value: 69,
+      value: 0,
     });
-    expect(midiNoteAtY(frozenAxis, reference, boundary)).toEqual({
+    expect(stepAtY(frozenAxis, frozenSystem, boundary)).toEqual({
       ok: true,
-      value: 68,
+      value: -1,
     });
-    expect(midiNoteAtY(frozenAxis, reference, boundary + 0.001)).toEqual({
+    expect(stepAtY(frozenAxis, frozenSystem, boundary + 0.001)).toEqual({
       ok: true,
-      value: 68,
+      value: -1,
     });
-    expect(midiNoteAtY(frozenAxis, reference, -816)).toEqual({
+    const range = system.editableStepRange;
+    if (range === null || system.log2HzPerStep === null)
+      throw new Error('default pitch system is not discrete');
+    const minimumY = log2HzToY(
+      frozenAxis,
+      Math.log2(system.originHz) + range.min * system.log2HzPerStep,
+    );
+    expect(stepAtY(frozenAxis, frozenSystem, minimumY)).toEqual({
       ok: true,
-      value: 127,
+      value: range.min,
     });
-    expect(midiNoteAtY(frozenAxis, reference, 1232)).toMatchObject({
+    const maximumY = log2HzToY(
+      frozenAxis,
+      Math.log2(system.originHz) + range.max * system.log2HzPerStep,
+    );
+    expect(stepAtY(frozenAxis, frozenSystem, maximumY)).toEqual({
+      ok: true,
+      value: range.max,
+    });
+    const outsideRangeY = log2HzToY(
+      frozenAxis,
+      Math.log2(system.originHz) + (range.min - 1) * system.log2HzPerStep,
+    );
+    expect(stepAtY(frozenAxis, frozenSystem, outsideRangeY)).toMatchObject({
       ok: false,
-      error: { code: 'OutOfMidiRange' },
+      error: { code: 'OutOfRange' },
+    });
+    const aboveRangeY = log2HzToY(
+      frozenAxis,
+      Math.log2(system.originHz) + (range.max + 1) * system.log2HzPerStep,
+    );
+    expect(stepAtY(frozenAxis, frozenSystem, aboveRangeY)).toMatchObject({
+      ok: false,
+      error: { code: 'OutOfRange' },
     });
     expect(Object.isFrozen(frozenAxis)).toBe(true);
-    expect(Object.isFrozen(reference)).toBe(true);
+    expect(Object.isFrozen(frozenSystem)).toBe(true);
   });
 
   test('builds the initial screen basis vectors and matches equal-pitch Y coordinates', () => {

@@ -9,13 +9,11 @@ import {
   type RepresentativeProjection,
 } from '../../src/core/model';
 import {
-  pitchFromMidi,
-  pitchOffset,
-  pitchToMidi,
   representGridStep,
   resolvePitch,
   stepOffset,
 } from '../../src/core/pitch';
+import { pitchFromMidi, pitchToMidi } from '../../src/core/midi';
 import { deepFreeze } from '../fixtures/project';
 import { createPitchSystemFixture } from '../fixtures/pitch';
 
@@ -157,12 +155,12 @@ describe('C02 pitch properties', () => {
   test('pitch offsets reverse to the exact negative lattice vector', () => {
     fc.assert(
       fc.property(fc.integer({ min: 1, max: 127 }), (semitones) => {
-        const positive = pitchOffset(
+        const positive = stepOffset(
           deepFreeze(initialSpace),
           semitones,
           deepFreeze(initialProjection),
         );
-        const negative = pitchOffset(
+        const negative = stepOffset(
           deepFreeze(initialSpace),
           -semitones,
           deepFreeze(initialProjection),

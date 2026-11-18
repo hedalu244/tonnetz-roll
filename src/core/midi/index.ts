@@ -1,6 +1,6 @@
 export type {
+  MidiPitchMappingError,
+  MidiPitchMappingErrorCode,
   MidiPitchReference,
-  PitchMappingError,
-  PitchMappingErrorCode,
-} from '../pitch';
-export { pitchFromMidi, pitchToMidi } from '../pitch';
+} from './midi';
+export { pitchFromMidi, pitchToMidi } from './midi';

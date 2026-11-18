@@ -1,5 +1,8 @@
 import { pitchFromMidi } from '../../core/midi';
-import type { MidiPitchReference, PitchMappingError } from '../../core/midi';
+import type {
+  MidiPitchMappingError,
+  MidiPitchReference,
+} from '../../core/midi';
 import { makeDuration, makeTick } from '../../core/model';
 import type {
   MidiNote,
@@ -50,7 +53,7 @@ export type StepInputTransition = Readonly<{
   state: StepInputState;
   commit: GestureCommit | null;
   audition: AuditionRequest | null;
-  error: PitchMappingError | null;
+  error: MidiPitchMappingError | null;
 }>;
 
 export function emptyStepInputState(): StepInputState {
@@ -61,7 +64,7 @@ function transition(
   state: StepInputState,
   commit: GestureCommit | null = null,
   audition: AuditionRequest | null = null,
-  error: PitchMappingError | null = null,
+  error: MidiPitchMappingError | null = null,
 ): StepInputTransition {
   return Object.freeze({ state, commit, audition, error });
 }
@@ -130,7 +133,10 @@ export function stepInputPreviews(
 function commitChord(
   chord: readonly StepHeldNote[],
   context: StepInputContext,
-): Readonly<{ commit: GestureCommit | null; error: PitchMappingError | null }> {
+): Readonly<{
+  commit: GestureCommit | null;
+  error: MidiPitchMappingError | null;
+}> {
   if (chord.length === 0 || context.ids.length < chord.length)
     return { commit: null, error: null };
   const duration = makeDuration(gridCellAt(context.grid, context.head));

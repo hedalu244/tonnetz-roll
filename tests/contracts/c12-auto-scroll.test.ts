@@ -13,7 +13,7 @@ import {
   createDefaultPitchSystem,
 } from '../../src/composition/defaults';
 import { makeAudioSeconds, ok } from '../../src/core/model';
-import { pitchToMidi } from '../../src/core/pitch';
+import { pitchToMidi } from '../../src/core/midi';
 import type { Note, Project, Tick, TickDuration } from '../../src/core/model';
 import type { AudioPort, TimerPort } from '../../src/ports';
 import { createEditor, type EditorInitialState } from '../../src/runtime';

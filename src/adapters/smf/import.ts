@@ -21,8 +21,8 @@ import type {
   Result,
   ScaleDefinition,
 } from '../../core/model';
-import { pitchFromMidi } from '../../core/pitch';
-import type { PitchMappingError } from '../../core/pitch';
+import { pitchFromMidi } from '../../core/midi';
+import type { MidiPitchMappingError } from '../../core/midi';
 import type {
   MidiImport,
   MidiImportError,
@@ -106,7 +106,7 @@ type TimelineState = Readonly<{
 type NoteImportState = Readonly<{
   noteGroups: Map<string, NoteGroup>;
   channelSets: Map<number, Set<number>>;
-  pitchCache: Map<number, Result<LatticePitch, PitchMappingError>>;
+  pitchCache: Map<number, Result<LatticePitch, MidiPitchMappingError>>;
   openNotes: Map<string, OpenNote[]>;
   importedNotes: ImportedNote[];
   noteOrder: number;
@@ -566,7 +566,10 @@ function importNotes(
 ): Result<NoteImportState, MidiImportError> {
   const noteGroups = new Map<string, NoteGroup>();
   const channelSets = new Map<number, Set<number>>();
-  const pitchCache = new Map<number, Result<LatticePitch, PitchMappingError>>();
+  const pitchCache = new Map<
+    number,
+    Result<LatticePitch, MidiPitchMappingError>
+  >();
   const openNotes = new Map<string, OpenNote[]>();
   const importedNotes: ImportedNote[] = [];
   let noteOrder = 0;

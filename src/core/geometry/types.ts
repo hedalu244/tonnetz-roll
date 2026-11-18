@@ -89,14 +89,6 @@ export type GeometryError = Readonly<{
   message: string;
 }>;
 
-export type MidiNoteAtYErrorCode =
-  'InvalidAxis' | 'InvalidReference' | 'OutOfMidiRange';
-
-export type MidiNoteAtYError = Readonly<{
-  code: MidiNoteAtYErrorCode;
-  message: string;
-}>;
-
 export type StepAtYErrorCode =
   | 'InvalidAxis'
   | 'InvalidCoordinate'
