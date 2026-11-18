@@ -396,6 +396,26 @@ describe('C02 pitch', () => {
     expect(system.editableStepRange).toEqual({ min: -60, max: 67 });
   });
 
+  test('preserves editable boundary steps for rounded origins without admitting detuned steps', () => {
+    const roundedSpace = deepFreeze(createProject().space);
+    expect(createDefaultPitchSystem(roundedSpace).editableStepRange).toEqual({
+      min: -60,
+      max: 67,
+    });
+
+    const detunedSpace = deepFreeze({
+      ...roundedSpace,
+      tuning: {
+        ...roundedSpace.tuning,
+        originHz: roundedSpace.tuning.originHz * 2 ** (0.1 / 12),
+      },
+    });
+    expect(createDefaultPitchSystem(detunedSpace).editableStepRange).toEqual({
+      min: -60,
+      max: 66,
+    });
+  });
+
   test('normalizes a zero frequency bound to positive step zero', () => {
     const space = deepFreeze(createDefaultSpace());
     const definition = deepFreeze({

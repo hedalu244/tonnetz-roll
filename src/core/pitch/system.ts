@@ -15,7 +15,7 @@ import type {
 } from './types';
 
 const STANDARD_NAME_ALIGNMENT_TOLERANCE_STEPS = 1e-6;
-const EDITABLE_STEP_BOUNDARY_TOLERANCE = 1e-9;
+const STEP_BOUNDARY_TOLERANCE_STEPS = 1e-6;
 
 const TWELVE_TONE_CLASSES: readonly PitchClassInfo[] = Object.freeze([
   Object.freeze({ name: 'C', keyShape: 'white', colorIndex: 0 }),
@@ -255,12 +255,8 @@ export function buildPitchSystem(
       (Math.log2(ownedDefinition.editableFrequencyRange.maxHz) -
         Math.log2(space.tuning.originHz)) /
       log2HzPerStep;
-    const roundedMin = Math.ceil(
-      minPosition - EDITABLE_STEP_BOUNDARY_TOLERANCE,
-    );
-    const roundedMax = Math.floor(
-      maxPosition + EDITABLE_STEP_BOUNDARY_TOLERANCE,
-    );
+    const roundedMin = Math.ceil(minPosition - STEP_BOUNDARY_TOLERANCE_STEPS);
+    const roundedMax = Math.floor(maxPosition + STEP_BOUNDARY_TOLERANCE_STEPS);
     const min = roundedMin === 0 ? 0 : roundedMin;
     const max = roundedMax === 0 ? 0 : roundedMax;
     if (
