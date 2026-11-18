@@ -46,40 +46,38 @@ declare function representGridStep(
   stepFromOrigin: number,
   projection: RepresentativeProjection
 ): Result<LatticePitch, PitchMappingError>;
-declare function pitchFromMidi(
+declare function stepOffset(
   space: MusicalSpace,
-  note: MidiNote,
-  reference: MidiPitchReference,
-  projection: RepresentativeProjection
-): Result<LatticePitch, PitchMappingError>;
-declare function pitchToMidi(
-  space: MusicalSpace,
-  pitch: LatticePitch,
-  reference: MidiPitchReference
-): Result<MidiNote, PitchMappingError>;
-declare function pitchOffset(
-  space: MusicalSpace,
-  semitones: number,
+  steps: number,
   projection: RepresentativeProjection
 ): Result<LatticeCoord, PitchMappingError>;
+declare function buildPitchSystem(space: MusicalSpace, definition: PitchSystemDefinition): Result<PitchSystem, PitchSystemError>;
+declare function describeStep(system: PitchSystem, step: number, scale?: ScaleDefinition | null): Result<StepInfo, PitchSystemError>;
+declare function standardPitchClassInfo(pitchClass: number): Result<PitchClassInfo, PitchSystemError>;
+declare function standardScaleName(scale: ScaleDefinition): Result<string, ScaleError>;
 declare function scalePitchClasses(scale: ScaleDefinition): Result<readonly PitchClass[], ScaleError>;
 ```
 
-`MidiPitchReference` は基準ノート番号・周波数と数値計算誤差用の許容差を持つ。初期値はA4=69、440Hz。許容差は浮動小数点誤差用であり、微分音を勝手に半音へ丸めるためには使わない。
+`PitchSystemDefinition` は音名の基準(周波数・周期内の類・オクターブ)と編集可能な周波数範囲を持つ。`PitchSystem` は1stepの対数周波数、周期のstep数、編集可能な整数step範囲を返す。離散stepのない音律ではこれらをnullとする。`describeStep` は周期番号・周期内のstep・音名・鍵の形・色の添字・スケールの所属を返す。未対応の命名や配色の情報はnullとし、音律を12平均律へ丸めない。原点が基準の整数stepに一致しない12等分律でも体系の生成は成功する。
 
 `resolvePitch` はharmonic-matrixと同じ乗法モデルを対数領域で解釈する。等分律のステップは整数演算で求める。純正律では `stepFromOrigin = null`。基底不一致、計算範囲外、逆写像不能、標準鍵盤非対応はそれぞれ区別する。
 
 `representGridStep` は整数の目標ステップを保ちながら、与えられた表示射影で原点とのX差が最小の座標を返す。同距離では小さい表示Xを選ぶ。射影の基底IDの不一致、同音周期のX差が0または数値的に判別不能になる射影、到達不能な音高は型付きエラーとする。浮動小数点の境界判定には、横倍率で規則が変わらないよう正規化した名前付きの数値許容差を使う。
 
-`pitchFromMidi` の対応は12平均律かつ全半音へ到達可能な基底に限定する。MIDI音高を目標ステップへ変換した後、表示射影を明示的に渡して `representGridStep` を使用する。未対応音律、到達不能、無効な表示射影を区別する。`pitchToMidi` は任意の保存済み座標を音高へ変換し、表示上の代表へ書き換えない。
-
-`pitchOffset` は音高を `semitones` だけ動かす座標の差分を返す。正の値は `representGridStep` の結果を差分として使い、負の値は正の値の差分の符号を反転する。`0` は零ベクトルを返す。ジェスチャ中はジェスチャ開始時の射影を使う。
+`stepOffset` は音高を整数の `steps` だけ動かす座標の差分を返す。正の値は `representGridStep` の結果を差分として使い、負の値は正の値の差分の符号を反転する。`0` は零ベクトルを返す。ジェスチャ中はジェスチャ開始時の射影を使う。
 
 `scalePitchClasses` は標準調号を検証し、[第5.4節](spec.md#section-5-4)の規則で所属音を昇順・重複なしで返す。
 
-P6でこの節を組み替える([design 第4.5節](design.md#section-4-5))。`pitchOffset` は `stepOffset` に改め、`pitchToMidi`・`pitchFromMidi` とMIDIの基準はMIDIの境界の公開エントリへ移し、音名・鍵の形・所属音・ピッチクラスは音律から作る音高の体系の問い合わせにする。
+MIDIの変換は独立した `core/midi` から公開し、使用箇所を[design 第4.5節](design.md#section-4-5)の境界に限る。
 
-**契約テスト C02:** 周波数比の乗法的な合成、全MIDIノートの `pitchToMidi(pitchFromMidi(n)) = n`、代表元の最小性と決定性、パンと正の横倍率変更での不変性、行列式±1の基底変換での同値性、表示変更で保存済み座標・Undo履歴を書き換えないこと、退化射影と到達不能な音高の拒否、`pitchOffset` の差分の正確さと符号反転を保証する。回帰例は初期基底の `(4,-3)`、全整数ステップを覆わない基底 `(5,10)`、純正律の生成元比 `2,3`、参照実装の `(12,19)` と `(19,30)` である。所属音は既知の調号と異名同音の調号で検証し、長調と自然短調の一致、スケールが代表座標を変えないことも保証する。
+```ts
+declare function pitchFromMidi(space: MusicalSpace, note: MidiNote, reference: MidiPitchReference, projection: RepresentativeProjection): Result<LatticePitch, MidiPitchMappingError>;
+declare function pitchToMidi(space: MusicalSpace, pitch: LatticePitch, reference: MidiPitchReference): Result<MidiNote, MidiPitchMappingError>;
+```
+
+`MidiPitchReference` は基準ノート番号・周波数と数値計算誤差用の許容差を持つ。初期値はA4=69、440Hz。許容差は浮動小数点誤差用であり、微分音を勝手に半音へ丸めるためには使わない。対応は12平均律かつ全半音へ到達可能な基底に限定する。`pitchFromMidi` はMIDI音高を目標stepへ変換し、表示射影を明示的に渡して `representGridStep` を使用する。未対応音律、到達不能、無効な表示射影を区別する。`pitchToMidi` は任意の保存済み座標を変換し、表示上の代表へ書き換えない。
+
+**契約テスト C02:** 周波数比の乗法的な合成、全MIDIノートの `pitchToMidi(pitchFromMidi(n)) = n`、代表元の最小性と決定性、パンと正の横倍率変更での不変性、行列式±1の基底変換での同値性、表示変更で保存済み座標・Undo履歴を書き換えないこと、退化射影と到達不能な音高の拒否、`stepOffset` の差分の正確さと符号反転を保証する。回帰例は初期基底の `(4,-3)`、全整数ステップを覆わない基底 `(5,10)`、純正律の生成元比 `2,3`、参照実装の `(12,19)` と `(19,30)` である。12等分・19等分・非離散の体系と整数境界を検証する。所属音は既知の調号と異名同音の調号で検証し、長調と自然短調の一致、スケールが代表座標を変えないことも保証する。
 
 <a id="section-7-3"></a>
 ### 7.3 geometry: 音楽と画面の座標を対応させる
@@ -110,6 +108,7 @@ declare function representativeProjection(transform: TonnetzTransform): Represen
 declare function pointToLattice(transform: TonnetzTransform, point: Point): Readonly<{ u: number; v: number }>;
 declare function tickToX(axis: TimeAxis, tick: Tick): number;
 declare function xToTick(axis: TimeAxis, x: number, snap: SnapPolicy): Tick;
+declare function stepAtY(axis: PitchAxis, system: PitchSystem, y: number): Result<number, StepAtYError>;
 declare function spanFromDrag(
   dx: number,
   scale: number,
@@ -121,6 +120,8 @@ declare function spanFromDrag(
 ```
 
 `TonnetzLayout` は表示用横方向と原点、`TonnetzTransform` は検証済み可逆変換。縦方向は `referenceY - pixelsPerOctave * log2(f/referenceHz)` で拘束する。`pointToLattice` は実数の逆座標を返し、近傍の整数座標へ入力するかどうかは当たり判定の責務とする。
+
+`stepAtY` はYに最も近いstepを返し、ちょうど2行の境界では低い音高の行を選ぶ。無効な軸・体系・座標、非離散の体系、編集可能範囲の外は型付きエラーとする。`pixelsPerOctave` は対数周波数1あたりの画素数であり、音律の周期をオクターブに限定しない。
 
 `representativeProjection` は現在の表示の横方向を取り出し、格子原点からのX差を求める不変DTOを返す。画面内の平行移動成分を含めず、表示の傾き・シアーは含める。applicationが入力開始時に取得してpitchへ渡す。
 

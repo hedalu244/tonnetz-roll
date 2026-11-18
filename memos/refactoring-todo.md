@@ -5,7 +5,6 @@
 | 場所 | 問題 | 案 |
 | --- | --- | --- |
 | `src/core/model` の `ScaleDefinition.fifths` | `number` なので、-7〜7 以外の値を型で禁じない。pitch・timeline・runtime がそれぞれ実行時に範囲を確かめている | -7〜7 の literal union にし、計算で作る箇所は1つの型ガードを通す。音高・場面・runtime へ波及するので、単独のタスクで扱う |
-| `src/core/pitch` の `pitchOffset` | 契約の引数は半音だが、実装は格子の整数ステップとして扱うので、非12平均律では半音にならない。いまの編集は12平均律だけなので表に出ない | P6で格子のステップに決め、`stepOffset` に改める([design 第4.5節](design.md#section-4-5))。12平均律の境界の整理の一部として扱う |
 | ベロシティの棒の描画の数値 | `src/ui/editor/VelocityRegion.tsx` の先端の円 `r={3}`、`src/application/scene/velocity.ts` のプレビューラベルの `x + 4`・`area.y + 11`・`y - 4` が直書き。ラベルの位置は文字の大きさに依存する | `ViewConfig` の描画の値にするか、ラベルの文字の大きさから式で導く。ロールのプレビューラベルの置き方と揃える |
 | `src/application/interaction/gesture-types.ts` のノートの編集の開始値 | リサイズの `targets` が空でもよく、`grabbedId` が `targets` に含まれることも型で保証しない。移動の `grab` の対象も `targets`・`timelinePoints` に含まれるとは型から分からない。reducer は毎回 `find` し、見つからなければ何もしない | リサイズは空でない組(`readonly [NoteEditTarget, ...NoteEditTarget[]]`)と掴んだ対象そのものを持つ。移動のノートの掴みも ID ではなく対象を持つ。変化点だけの移動は空のノートの列を許す。runtime の開始と契約テストに及ぶので、単独のタスクで扱う |
 | `src/application/scene/scene.ts` の `sameEditorAreaPreferences` による正規化 | 描画用の配置は部分の共有(`createPartSharing`)で前の参照を引き継ぐのに、公開の `geometry`(表示)は、トラック一覧の3項目だけが違う layout を同じとみなす正規化で参照を保っている。同じ目的の仕組みが2つある | 公開の `geometry` も部分の共有に通し、正規化と `application/editor/layout.ts` の `sameEditorAreaPreferences` を消す。`c06-scene-builder.test.ts` の `reuses editor scene sections when only track panel layout changes` が確かめる参照の維持を保つ |
