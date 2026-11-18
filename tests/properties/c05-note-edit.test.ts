@@ -147,11 +147,15 @@ describe('C05 note edit properties', () => {
           const firstResult = moved.state.results[0]!;
           const firstPitch = resolvePitch(space, firstResult.pitch);
           expect(firstPitch).toMatchObject({ ok: true });
+          if (!firstPitch.ok || firstPitch.value.stepFromOrigin === null)
+            throw new Error('first moved pitch has no discrete step');
           for (let index = 0; index < notes.length; index += 1) {
             const original = notes[index]!;
             const result = moved.state.results[index]!;
             const pitch = resolvePitch(space, result.pitch);
             expect(pitch).toMatchObject({ ok: true });
+            if (!pitch.ok || pitch.value.stepFromOrigin === null)
+              throw new Error('moved pitch has no discrete step');
             expect(result.start).toBeGreaterThanOrEqual(0);
             expect(result.start + result.duration).toBeLessThanOrEqual(
               Number.MAX_SAFE_INTEGER,
@@ -160,15 +164,9 @@ describe('C05 note edit properties', () => {
             expect(result.start - firstResult.start).toBe(
               original.start - firstOriginal.start,
             );
-            if (
-              pitch.ok &&
-              firstPitch.ok &&
-              pitch.value.stepFromOrigin !== null &&
-              firstPitch.value.stepFromOrigin !== null
-            )
-              expect(
-                pitch.value.stepFromOrigin - firstPitch.value.stepFromOrigin,
-              ).toBe(values[index]!.step - values[0]!.step);
+            expect(
+              pitch.value.stepFromOrigin - firstPitch.value.stepFromOrigin,
+            ).toBe(values[index]!.step - values[0]!.step);
           }
         },
       ),

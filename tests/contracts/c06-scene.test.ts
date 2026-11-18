@@ -978,7 +978,7 @@ describe('C06 scene', () => {
       x: c.rect.x + c.rect.width * 0.9,
       y: c.rect.y + c.rect.height / 2,
     };
-    expect(hitTest(scene, 'keyboard', whitePoint)).toMatchObject({
+    expect(hitTest(scene, 'keyboard', whitePoint)).toEqual({
       kind: 'key',
       step: 0,
     });
@@ -987,13 +987,13 @@ describe('C06 scene', () => {
         x: c.rect.x + c.rect.width * 0.9,
         y: c.centerY - semitoneHeight * 1.1,
       }),
-    ).toMatchObject({ kind: 'key', step: 0 });
+    ).toEqual({ kind: 'key', step: 0 });
     expect(
       hitTest(scene, 'keyboard', {
         x: c.rect.x + c.rect.width * 0.9,
         y: c.centerY - semitoneHeight * 1.2,
       }),
-    ).toMatchObject({ kind: 'key', step: 2 });
+    ).toEqual({ kind: 'key', step: 2 });
 
     const black = keyFor(scene, 1);
     expect(black.rect.height).toBe(black.centerRect.height);
@@ -1002,7 +1002,7 @@ describe('C06 scene', () => {
         x: black.rect.x + black.rect.width * 0.9,
         y: black.centerY,
       }),
-    ).toMatchObject({ kind: 'key', step: 1 });
+    ).toEqual({ kind: 'key', step: 1 });
   });
 
   test('keeps the endpoint white keys valid when scrolled into view', () => {
@@ -1400,7 +1400,7 @@ describe('C06 scene', () => {
       x: scene.roll.notes[0]!.rect.x + 1,
       y: scene.roll.notes[0]!.rect.y + 1,
     });
-    expect(noteHit).toMatchObject({
+    expect(noteHit).toEqual({
       kind: 'note',
       step: 0,
       id: 'second',
