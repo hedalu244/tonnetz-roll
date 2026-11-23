@@ -140,7 +140,10 @@ function createRecordingEditor(
   const project = options.project ?? emptyProject();
   const config = deepFreeze({
     ...DEFAULT_APP_CONFIG,
-    sound: { recordingLatencyMs: options.latencyMs ?? 0 },
+    sound: {
+      ...DEFAULT_APP_CONFIG.sound,
+      recordingLatencyMs: options.latencyMs ?? 0,
+    },
   });
   let nextId = 0;
   const editor = createRuntime(

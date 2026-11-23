@@ -24,9 +24,10 @@ import type {
   PointerEditingPreferences,
   TonnetzShapePreferences,
   TonnetzPreset,
+  SoundOutput,
   SoundPreferences,
 } from './config';
-import { RECORDING_LATENCY_MS_MAX } from './config';
+import { LATENCY_COMPENSATION_MS_MAX, SOUND_OUTPUTS } from './config';
 import { normalizeKeyChord, sameKeyChord } from './key-chord';
 import { sameConfigValue } from './same-config-value';
 import { deepFreeze } from './deep-freeze';
@@ -55,13 +56,17 @@ function isBoolean(value: unknown): value is boolean {
   return typeof value === 'boolean';
 }
 
-function isRecordingLatencyMs(value: unknown): value is number {
+function isLatencyCompensationMs(value: unknown): value is number {
   return (
     typeof value === 'number' &&
     Number.isInteger(value) &&
     value >= 0 &&
-    value <= RECORDING_LATENCY_MS_MAX
+    value <= LATENCY_COMPENSATION_MS_MAX
   );
+}
+
+function isSoundOutput(value: unknown): value is SoundOutput {
+  return SOUND_OUTPUTS.some((output) => output === value);
 }
 
 function soundFrom(
@@ -78,11 +83,36 @@ function soundFrom(
   }
   unknownKeys(input, Object.keys(defaults), 'sound', diagnostics);
   return Object.freeze({
+    output: fieldOrDefault(
+      input,
+      'output',
+      defaults.output,
+      isSoundOutput,
+      'sound.output',
+      diagnostics,
+    ),
+    outputLatencyMs: fieldOrDefault(
+      input,
+      'outputLatencyMs',
+      defaults.outputLatencyMs,
+      isLatencyCompensationMs,
+      'sound.outputLatencyMs',
+      diagnostics,
+    ),
+    outputDeviceName: fieldOrDefault(
+      input,
+      'outputDeviceName',
+      defaults.outputDeviceName,
+      (value): value is string | null =>
+        value === null || (typeof value === 'string' && value.length > 0),
+      'sound.outputDeviceName',
+      diagnostics,
+    ),
     recordingLatencyMs: fieldOrDefault(
       input,
       'recordingLatencyMs',
       defaults.recordingLatencyMs,
-      isRecordingLatencyMs,
+      isLatencyCompensationMs,
       'sound.recordingLatencyMs',
       diagnostics,
     ),

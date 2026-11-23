@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import type { SoundPreferences } from '../application/config';
-import { RECORDING_LATENCY_MS_MAX } from '../application/config';
+import { LATENCY_COMPENSATION_MS_MAX } from '../application/config';
 import type { EditorIntent } from '../application/interaction';
 import { NumericField } from './NumericField';
 import { ResetButton } from './SettingControls';
@@ -49,7 +49,7 @@ export function SoundDialog({
             label="録音の遅延の補正"
             value={sound.recordingLatencyMs}
             min={0}
-            max={RECORDING_LATENCY_MS_MAX}
+            max={LATENCY_COMPENSATION_MS_MAX}
             integer
             onCommit={(recordingLatencyMs) =>
               onIntent({

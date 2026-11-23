@@ -45,6 +45,7 @@ import type {
   PitchClassPalette,
   PitchClassPreset,
   PitchClassPresetParams,
+  SoundPreferences,
   AppearancePreferences,
   AppearanceProfile,
   AppearanceProfiles,
@@ -60,6 +61,13 @@ import type {
 import type { GridSpec } from '../core/timeline';
 
 const DEFAULT_PPQ = 960 satisfies number;
+export const DEFAULT_SOUND_PREFERENCES: SoundPreferences = Object.freeze({
+  output: 'built-in',
+  outputLatencyMs: 0,
+  outputDeviceName: null,
+  recordingLatencyMs: 0,
+});
+
 const DEFAULT_TEMPO_BPM = 120 satisfies number;
 const DEFAULT_MIN_TEMPO_BPM = 20 satisfies number;
 const DEFAULT_MAX_TEMPO_BPM = 300 satisfies number;
@@ -1119,7 +1127,7 @@ export function createDefaultAppConfig(): AppConfig {
     mouse: createDefaultMousePreferences(),
     layout: createDefaultLayoutPreferences(),
     tonnetzShape: DEFAULT_TONNETZ_SHAPE,
-    sound: Object.freeze({ recordingLatencyMs: 0 }),
+    sound: DEFAULT_SOUND_PREFERENCES,
   });
 }
 

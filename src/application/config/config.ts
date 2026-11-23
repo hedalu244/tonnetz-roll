@@ -211,11 +211,17 @@ export type PointerFollowResumePolicy =
 
 export type HeadAfterInsert = 'drag-start' | 'drag-end';
 
+export const SOUND_OUTPUTS = ['built-in', 'midi-device'] as const;
+export type SoundOutput = (typeof SOUND_OUTPUTS)[number];
+
 export type SoundPreferences = Readonly<{
+  output: SoundOutput;
+  outputLatencyMs: number;
+  outputDeviceName: string | null;
   recordingLatencyMs: number;
 }>;
 
-export const RECORDING_LATENCY_MS_MAX = 1000;
+export const LATENCY_COMPENSATION_MS_MAX = 1000;
 
 export type {
   TonnetzPreset,

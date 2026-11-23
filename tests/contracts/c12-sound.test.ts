@@ -12,11 +12,20 @@ describe('C12 sound settings runtime', () => {
     const before = editor.getSnapshot();
     const intent = deepFreeze({
       type: 'update-sound',
-      patch: { recordingLatencyMs: 250 },
+      patch: {
+        output: 'midi-device',
+        outputLatencyMs: 125,
+        outputDeviceName: 'USB MIDI',
+      },
     } as const);
     dispatch(editor, intent);
     const after = editor.getSnapshot();
-    expect(after.sound).toEqual({ recordingLatencyMs: 250 });
+    expect(after.sound).toEqual({
+      output: 'midi-device',
+      outputLatencyMs: 125,
+      outputDeviceName: 'USB MIDI',
+      recordingLatencyMs: 0,
+    });
     expect(after.editor).toBe(before.editor);
     expect(after.keymap).toBe(before.keymap);
     expect(after.tonnetzShape).toBe(before.tonnetzShape);
@@ -34,7 +43,12 @@ describe('C12 sound settings runtime', () => {
       patch: { recordingLatencyMs: -1 },
     } as const);
     dispatch(editor, intent);
-    expect(editor.getSnapshot().sound).toEqual({ recordingLatencyMs: 0 });
+    expect(editor.getSnapshot().sound).toEqual({
+      output: 'built-in',
+      outputLatencyMs: 0,
+      outputDeviceName: null,
+      recordingLatencyMs: 0,
+    });
     expect(
       editor.getSnapshot().notices.map(({ message }) => message),
     ).toContain('音とMIDI機器の設定が無効です。');
