@@ -50,8 +50,8 @@ test('connects a fake MIDI keyboard and creates a note on key release', async ({
   await page
     .getByRole('button', { name: 'Fake Keyboard', exact: true })
     .click();
-  const midiMenu = page.getByText('接続中: Fake Keyboard', { exact: true });
-  await expect(midiMenu).toBeVisible();
+  const midiMenu = page.locator('.device-menu-summary').locator('..');
+  await expect(midiMenu).toHaveAttribute('aria-label', '入力: Fake Keyboard');
 
   await page.evaluate(() => window.__tonnetzMidi?.send([0x90, 60, 100]));
   await page.evaluate(() => window.__tonnetzMidi?.send([0x80, 60, 0]));

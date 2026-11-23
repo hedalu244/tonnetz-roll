@@ -167,3 +167,13 @@ export function MenuCheckItem({
 export function MenuSeparator(): JSX.Element {
   return <hr className="menu-separator" role="separator" />;
 }
+
+export function MenuHeading({
+  label,
+}: Readonly<{ label: string }>): JSX.Element {
+  return (
+    <div className="menu-heading" role="heading" aria-level={3}>
+      {label}
+    </div>
+  );
+}

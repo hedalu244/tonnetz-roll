@@ -79,8 +79,8 @@ test('records MIDI notes and undoes the take as one edit', async ({ page }) => {
     .getByRole('button', { name: 'Fake Keyboard', exact: true })
     .click();
   await expect(
-    page.getByText('接続中: Fake Keyboard', { exact: true }),
-  ).toBeVisible();
+    page.locator('.device-menu-summary').locator('..'),
+  ).toHaveAttribute('aria-label', '入力: Fake Keyboard');
 
   const idleColor = await record.evaluate(
     (button) => getComputedStyle(button).color,

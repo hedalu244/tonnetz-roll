@@ -91,11 +91,16 @@ export function createTracks(
     changes: Partial<TrackView>,
   ): void {
     const track = trackOf(trackId);
-    if (
-      track === undefined ||
-      (isPercussionTrack(track) && playback.destination() !== 'midi-device')
-    )
-      return;
+    if (track === undefined) return;
+    if (isPercussionTrack(track)) {
+      const changeKeys = Object.keys(changes);
+      if (
+        playback.destination() !== 'midi-device' ||
+        changeKeys.length === 0 ||
+        changeKeys.some((key) => key !== 'muted' && key !== 'soloed')
+      )
+        return;
+    }
     const current = trackViewOf(context.state.editor.session, trackId);
     const next = {
       ...current,

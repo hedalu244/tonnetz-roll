@@ -167,7 +167,6 @@ export function createTrackPointer(
         });
         return;
       case 'toggle-track-solo':
-        if (isPercussionTrack(track)) return;
         dependencies.tracks.handleIntent({
           type: 'set-track-view',
           trackId: target.trackId,

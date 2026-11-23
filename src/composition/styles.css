@@ -164,12 +164,57 @@ body {
   box-shadow: 0 8px 24px rgb(0 0 0 / 28%);
 }
 
+.device-menu-section {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+}
+
+.device-menu-summary {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 4px;
+}
+
 .device-menu-label {
-  display: block;
+  display: flex;
   max-width: 160px;
+  min-width: 0;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+.device-menu-device {
+  display: inline-flex;
+  min-width: 0;
+  flex: 0 1 auto;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+.device-menu-prefix,
+.device-menu-separator {
+  flex: none;
+}
+
+.device-menu-name {
+  display: block;
+  flex: 0 1 auto;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.device-menu-summary > .device-menu-warning {
+  flex: none;
+  white-space: nowrap;
+}
+
+.device-menu-warning {
+  color: var(--color-warning);
 }
 
 .menu-item {
@@ -209,6 +254,14 @@ body {
   padding: 6px 8px;
   color: var(--color-muted-text);
   font-size: 12px;
+}
+
+.menu-heading {
+  grid-column: 1 / -1;
+  padding: 6px 8px 2px;
+  color: var(--color-muted-text);
+  font-size: 12px;
+  font-weight: 600;
 }
 
 .menu-separator {
@@ -1680,6 +1733,41 @@ dialog h2 {
   gap: var(--space-control);
 }
 
+.sound-dialog-output {
+  display: grid;
+  gap: var(--space-control-tight);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.sound-dialog-section-title,
+.sound-dialog-output legend {
+  color: var(--color-muted-text);
+  font-size: var(--type-control-label);
+  font-weight: 400;
+}
+
+.sound-dialog-section-title {
+  min-width: 0;
+}
+
+.sound-dialog-output legend {
+  margin-bottom: var(--space-control-tight);
+  padding: 0;
+}
+
+.sound-dialog-output label {
+  display: flex;
+  align-items: center;
+  gap: var(--space-control-tight);
+  font-size: var(--type-control-label);
+}
+
+.sound-dialog-output input {
+  margin: 0;
+}
+
 .sound-dialog-controls {
   display: flex;
   align-items: flex-end;
@@ -1688,6 +1776,10 @@ dialog h2 {
 
 .sound-dialog-controls .appearance-number-field {
   width: 112px;
+}
+
+.sound-dialog-controls .appearance-number-field > span {
+  display: none;
 }
 
 .sound-dialog-unit {

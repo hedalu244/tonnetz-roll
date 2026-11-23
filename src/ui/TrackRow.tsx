@@ -2,6 +2,7 @@ import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { ButtonHTMLAttributes, CSSProperties } from 'react';
 import type { TrackRow as TrackRowDto } from '../application/editor';
 import type { OklchValue } from '../application/config';
+import type { SoundOutput } from '../application/config';
 import type {
   EditorIntent,
   TrackPointerContext,
@@ -37,6 +38,7 @@ export const TrackRow = memo(function TrackRow({
   dropBefore,
   renaming,
   pitchedCount,
+  soundDestination,
   colorPickerRanges,
   pointerHandlers,
   onIntent,
@@ -45,6 +47,7 @@ export const TrackRow = memo(function TrackRow({
   dropBefore: boolean;
   renaming: boolean;
   pitchedCount: number;
+  soundDestination: SoundOutput;
   colorPickerRanges: ColorPickerRanges;
   pointerHandlers: (
     row: TrackRowDto,
@@ -57,6 +60,8 @@ export const TrackRow = memo(function TrackRow({
   const editingActive = useRef(false);
   const color = colorDraft?.color ?? row.color;
   const rowName = trackRowName(row);
+  const percussionPlaybackDisabled =
+    row.percussion && soundDestination !== 'midi-device';
 
   useLayoutEffect(() => {
     setColorDraft((draft) => {
@@ -169,7 +174,7 @@ export const TrackRow = memo(function TrackRow({
           aria-pressed={row.muted}
           aria-label={`${row.name} をミュート`}
           title={`${row.name} をミュート`}
-          disabled={row.percussion}
+          disabled={percussionPlaybackDisabled}
           onClick={() =>
             onIntent({
               type: 'set-track-view',
@@ -186,7 +191,7 @@ export const TrackRow = memo(function TrackRow({
           aria-pressed={row.soloed}
           aria-label={`${row.name} をソロ`}
           title={`${row.name} をソロ`}
-          disabled={row.percussion}
+          disabled={percussionPlaybackDisabled}
           {...pointerHandlers(row, 'track-solo')}
         >
           <Icon name="solo" />

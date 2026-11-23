@@ -8,6 +8,7 @@ import type {
 } from 'react';
 import type { TrackRow as TrackRowDto } from '../application/editor';
 import type { PointerButton, PointerModifiers } from '../application/config';
+import type { SoundOutput } from '../application/config';
 import { pointerButtonMask } from '../application/config';
 import type {
   EditorIntent,
@@ -29,6 +30,7 @@ type TrackPanelRowsProps = Readonly<{
   trackDrag: Readonly<{ trackId: TrackRowDto['id']; toIndex: number }> | null;
   renamingTrackId: TrackRowDto['id'] | null;
   minimized: boolean;
+  soundDestination: SoundOutput;
   colorPickerRanges: ColorPickerRanges;
   pointerHandlers: (
     row: TrackRowDto,
@@ -43,6 +45,7 @@ const TrackPanelRows = memo(function TrackPanelRows({
   trackDrag,
   renamingTrackId,
   minimized,
+  soundDestination,
   colorPickerRanges,
   pointerHandlers,
   onIntent,
@@ -78,6 +81,7 @@ const TrackPanelRows = memo(function TrackPanelRows({
               dropBefore={trackDrag?.toIndex === index}
               renaming={renamingTrackId === row.id}
               pitchedCount={pitchedCount}
+              soundDestination={soundDestination}
               colorPickerRanges={colorPickerRanges}
               pointerHandlers={pointerHandlers}
               onIntent={onIntent}
@@ -92,6 +96,7 @@ export type TrackPanelProps = Readonly<{
   trackDrag: Readonly<{ trackId: TrackRowDto['id']; toIndex: number }> | null;
   renamingTrackId: TrackRowDto['id'] | null;
   minimized: boolean;
+  soundDestination: SoundOutput;
   width: number;
   headerHeightPx: number;
   minWidth: number;
@@ -111,6 +116,7 @@ export function TrackPanel({
   trackDrag,
   renamingTrackId,
   minimized,
+  soundDestination,
   width,
   headerHeightPx,
   minWidth,
@@ -410,6 +416,7 @@ export function TrackPanel({
         trackDrag={trackDrag}
         renamingTrackId={renamingTrackId}
         minimized={minimized}
+        soundDestination={soundDestination}
         colorPickerRanges={colorPickerRanges}
         pointerHandlers={pointerHandlers}
         onIntent={onIntent}

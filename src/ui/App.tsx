@@ -218,9 +218,10 @@ export function App({ controller, settings }: AppProps) {
             onIntent={onIntent}
           />
           <DeviceMenu
-            status={snapshot.midiInput.status}
-            devices={snapshot.midiInput.devices}
-            deviceId={snapshot.midiInput.deviceId}
+            input={snapshot.midiInput}
+            output={snapshot.midiOutput}
+            sound={snapshot.sound}
+            soundDestination={snapshot.soundDestination}
             onIntent={onIntent}
           />
           <LayoutMenu
@@ -334,6 +335,7 @@ export function App({ controller, settings }: AppProps) {
             trackDrag={snapshot.trackDrag}
             renamingTrackId={snapshot.renamingTrackId}
             minimized={columns.trackPanel === 'minimized'}
+            soundDestination={snapshot.soundDestination}
             width={snapshot.layoutPreferences.trackPanelWidthPx}
             headerHeightPx={settings.viewConfig.rulerBarRowHeightPx}
             minWidth={settings.viewConfig.trackPanelMinWidthPx}
