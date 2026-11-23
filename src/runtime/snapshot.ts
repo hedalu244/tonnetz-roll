@@ -48,6 +48,7 @@ export type RuntimeChangeCheckpoint = Readonly<{
   keymap: AppSnapshot['keymap'];
   mouse: AppSnapshot['mouse'];
   tonnetzShape: AppSnapshot['tonnetzShape'];
+  sound: AppSnapshot['sound'];
   contextMenu: AppSnapshot['contextMenu'];
   timelineEditor: TimelineEditorTarget | null;
   gesture: GestureState;
@@ -253,6 +254,7 @@ export function createSnapshotBuilder(dependencies: SnapshotDependencies) {
       keymap: dependencies.settings.keymap,
       mouse: dependencies.settings.mouse,
       tonnetzShape: dependencies.settings.tonnetzShape,
+      sound: dependencies.settings.sound,
       layoutPreferences: dependencies.settings.layoutPreferences,
       contextMenu: state.contextMenu,
       timelineEditor,
@@ -298,6 +300,7 @@ export function createSnapshotBuilder(dependencies: SnapshotDependencies) {
       keymap: dependencies.settings.keymap,
       mouse: dependencies.settings.mouse,
       tonnetzShape: dependencies.settings.tonnetzShape,
+      sound: dependencies.settings.sound,
       contextMenu: state.contextMenu,
       timelineEditor: state.timelineEditor,
       gesture: state.gesture,
@@ -332,6 +335,7 @@ export function createSnapshotBuilder(dependencies: SnapshotDependencies) {
       previous.keymap === dependencies.settings.keymap &&
       previous.mouse === dependencies.settings.mouse &&
       previous.tonnetzShape === dependencies.settings.tonnetzShape &&
+      previous.sound === dependencies.settings.sound &&
       previous.contextMenu === state.contextMenu &&
       previous.timelineEditor === state.timelineEditor &&
       previous.gesture === state.gesture &&

@@ -230,6 +230,7 @@ export function createDefaultKeymap(): Keymap {
       chord('z', { meta: true, shift: true }),
     ]),
     'toggle-playback': Object.freeze([chord('Space')]),
+    'toggle-recording': Object.freeze([chord('r')]),
     'toggle-loop': Object.freeze([chord('l')]),
     'toggle-metronome': Object.freeze([chord('c')]),
     'toggle-snap': Object.freeze([chord('n')]),
@@ -1116,6 +1117,7 @@ export function createDefaultAppConfig(): AppConfig {
     mouse: createDefaultMousePreferences(),
     layout: createDefaultLayoutPreferences(),
     tonnetzShape: DEFAULT_TONNETZ_SHAPE,
+    sound: Object.freeze({ recordingLatencyMs: 0 }),
   });
 }
 

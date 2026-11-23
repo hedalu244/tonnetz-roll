@@ -109,6 +109,7 @@ export function createIntentRouter(dependencies: IntentRouterDependencies) {
         return;
       case 'update-appearance':
       case 'update-tonnetz-shape':
+      case 'update-sound':
       case 'update-keymap':
       case 'update-mouse':
       case 'set-head-after-insert':

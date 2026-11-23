@@ -10,6 +10,7 @@ import type {
   PointerContext,
   PointerModifiers,
   ResolvedAppearance,
+  SoundPreferences,
   ShortcutCommand,
   TonnetzShapePreferences,
 } from '../config';
@@ -46,6 +47,10 @@ export type EditorIntent =
   | Readonly<{
       type: 'update-tonnetz-shape';
       patch: NonNullable<ConfigPatch['tonnetzShape']>;
+    }>
+  | Readonly<{
+      type: 'update-sound';
+      patch: Partial<SoundPreferences>;
     }>
   | Readonly<{ type: 'update-keymap'; patch: Partial<Keymap> }>
   | Readonly<{ type: 'update-mouse'; patch: NonNullable<ConfigPatch['mouse']> }>
@@ -224,6 +229,7 @@ export type MidiInputSnapshot = Readonly<{
 
 export type AppSnapshot = Readonly<{
   tonnetzShape: TonnetzShapePreferences;
+  sound: SoundPreferences;
   editor: EditorState;
   scene: EditorScene;
   appearance: ResolvedAppearance;

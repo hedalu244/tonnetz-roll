@@ -2,6 +2,7 @@ export type {
   AppConfig,
   TonnetzPreset,
   TonnetzShapePreferences,
+  SoundPreferences,
   MousePreferences,
   ButtonPointerAction,
   ButtonPointerBinding,
@@ -83,6 +84,7 @@ export {
   POINTER_SIMPLE_ACTION_KINDS,
   POINTER_HEAD_AFTER_EDIT_POLICIES,
   SHORTCUT_COMMAND_IDS,
+  RECORDING_LATENCY_MS_MAX,
   pointerButtonMask,
 } from './config';
 export { isButtonPointerInput } from './config';

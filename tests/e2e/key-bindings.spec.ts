@@ -643,7 +643,7 @@ test('restores one command and all key bindings without overwriting unrelated bi
     )
     .toEqual(['drag-end', 0.5, 'pitch-class']);
   const dialog = await openOperationSettings(page, 'キー割当');
-  await expect(dialog.locator('[data-command]')).toHaveCount(43);
+  await expect(dialog.locator('[data-command]')).toHaveCount(44);
   await expect(
     dialog.locator('[data-command="move-selection-to-edit-track"]'),
   ).toContainText('割当なし');

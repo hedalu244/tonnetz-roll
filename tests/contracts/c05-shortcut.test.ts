@@ -53,6 +53,7 @@ describe('C05 shortcuts', () => {
     expect(resolveShortcut(chord('Space'), idle, keymap)).toBe(
       'toggle-playback',
     );
+    expect(resolveShortcut(chord('r'), idle, keymap)).toBe('toggle-recording');
     expect(resolveShortcut(chord('f'), idle, keymap)).toBe('fit-song');
     expect(resolveShortcut(chord('q'), idle, keymap)).toBe(
       'quantize-selection',

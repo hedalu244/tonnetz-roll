@@ -11,6 +11,7 @@ export const SHORTCUT_COMMANDS: Readonly<
   undo: { label: '元に戻す', repeat: true },
   redo: { label: 'やり直す', repeat: true },
   'toggle-playback': { label: '再生/停止', repeat: false },
+  'toggle-recording': { label: '録音', repeat: false },
   'toggle-loop': { label: 'ループ切替', repeat: false },
   'toggle-metronome': { label: 'メトロノーム切替', repeat: false },
   'toggle-snap': { label: 'スナップ切替', repeat: false },

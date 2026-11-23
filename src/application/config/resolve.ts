@@ -24,7 +24,9 @@ import type {
   PointerEditingPreferences,
   TonnetzShapePreferences,
   TonnetzPreset,
+  SoundPreferences,
 } from './config';
+import { RECORDING_LATENCY_MS_MAX } from './config';
 import { normalizeKeyChord, sameKeyChord } from './key-chord';
 import { sameConfigValue } from './same-config-value';
 import { deepFreeze } from './deep-freeze';
@@ -46,10 +48,45 @@ const CONFIG_SECTIONS = [
   'mouse',
   'layout',
   'tonnetzShape',
+  'sound',
 ] as const satisfies readonly (keyof ConfigPatch)[];
 
 function isBoolean(value: unknown): value is boolean {
   return typeof value === 'boolean';
+}
+
+function isRecordingLatencyMs(value: unknown): value is number {
+  return (
+    typeof value === 'number' &&
+    Number.isInteger(value) &&
+    value >= 0 &&
+    value <= RECORDING_LATENCY_MS_MAX
+  );
+}
+
+function soundFrom(
+  defaults: SoundPreferences,
+  input: unknown,
+  diagnostics: ConfigIssue[],
+): SoundPreferences {
+  if (input === undefined) return defaults;
+  if (!isRecord(input)) {
+    diagnostics.push(
+      issue('sound', 'InvalidValue', '音とMIDI機器の設定が不正です。'),
+    );
+    return defaults;
+  }
+  unknownKeys(input, Object.keys(defaults), 'sound', diagnostics);
+  return Object.freeze({
+    recordingLatencyMs: fieldOrDefault(
+      input,
+      'recordingLatencyMs',
+      defaults.recordingLatencyMs,
+      isRecordingLatencyMs,
+      'sound.recordingLatencyMs',
+      diagnostics,
+    ),
+  });
 }
 
 function tonnetzShapeFrom(
@@ -799,6 +836,7 @@ export function resolveConfig(
       userInput.tonnetzShape,
       diagnostics,
     ),
+    sound: soundFrom(defaults.sound, userInput.sound, diagnostics),
   });
   return Object.freeze({ config, diagnostics: Object.freeze(diagnostics) });
 }
@@ -825,6 +863,7 @@ function patchShapeIssues(
   preferences: UserPreferences,
   layout: LayoutPreferences,
   tonnetzShape: TonnetzShapePreferences,
+  sound: SoundPreferences,
 ): readonly ConfigIssue[] {
   const diagnostics: ConfigIssue[] = [];
   if (!isRecord(patch))
@@ -853,6 +892,8 @@ function patchShapeIssues(
         key,
         diagnostics,
       );
+    if (key === 'sound' && isRecord(patch.sound))
+      unknownKeys(patch.sound, Object.keys(sound), key, diagnostics);
     if (key === 'mouse' && isRecord(patch.mouse))
       if (!mousePatchSchema.safeParse(patch.mouse).success)
         diagnostics.push(
@@ -871,6 +912,7 @@ export function applyConfigPatch(
     config.preferences,
     config.layout,
     config.tonnetzShape,
+    config.sound,
   );
   if (shapeIssues.length > 0) return err(shapeIssues);
 
@@ -897,6 +939,7 @@ export function applyConfigPatch(
     appearance: mergeAppearancePatch(config.appearance, patch.appearance),
     layout: { ...config.layout, ...patch.layout },
     tonnetzShape: { ...config.tonnetzShape, ...patch.tonnetzShape },
+    sound: { ...config.sound, ...patch.sound },
     ...(hasMouseChange ? { mouse: patchedMouse } : {}),
   });
   if (resolved.diagnostics.length > 0) return err(resolved.diagnostics);
@@ -909,6 +952,9 @@ export function applyConfigPatch(
       )
         ? config.tonnetzShape
         : resolved.config.tonnetzShape,
+      sound: sameConfigValue(resolved.config.sound, config.sound)
+        ? config.sound
+        : resolved.config.sound,
       mouse: sameConfigValue(resolved.config.mouse, config.mouse)
         ? config.mouse
         : resolved.config.mouse,

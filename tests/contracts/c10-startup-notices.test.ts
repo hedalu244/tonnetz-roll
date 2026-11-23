@@ -4,6 +4,18 @@ import { startupConfigNotices } from '../../src/composition/startup-notices';
 import { deepFreeze } from '../fixtures/project';
 
 describe('C10 startup configuration notices', () => {
+  test('names sound and MIDI devices when restoring an invalid saved field', () => {
+    const issues = deepFreeze([
+      {
+        path: 'sound.recordingLatencyMs',
+        code: 'InvalidValue',
+        message: '設定値が不正です。',
+      },
+    ] satisfies readonly ConfigIssue[]);
+    expect(startupConfigNotices(issues)).toEqual([
+      '保存した設定の音とMIDI機器の一部を既定値に戻しました。 設定値が不正です。',
+    ]);
+  });
   test('names the Tonnetz shape when restoring an invalid saved field', () => {
     const issues = deepFreeze([
       {

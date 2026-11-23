@@ -14,6 +14,7 @@ export const SHORTCUT_COMMAND_IDS = [
   'undo',
   'redo',
   'toggle-playback',
+  'toggle-recording',
   'toggle-loop',
   'toggle-metronome',
   'toggle-snap',
@@ -209,6 +210,12 @@ export type PointerFollowResumePolicy =
   (typeof POINTER_FOLLOW_RESUME_POLICIES)[number];
 
 export type HeadAfterInsert = 'drag-start' | 'drag-end';
+
+export type SoundPreferences = Readonly<{
+  recordingLatencyMs: number;
+}>;
+
+export const RECORDING_LATENCY_MS_MAX = 1000;
 
 export type {
   TonnetzPreset,
@@ -496,6 +503,7 @@ export type AppConfig = Readonly<{
   mouse: MousePreferences;
   layout: LayoutPreferences;
   tonnetzShape: TonnetzShapePreferences;
+  sound: SoundPreferences;
 }>;
 
 export type ConfigIssue = Readonly<{
@@ -517,6 +525,7 @@ export type ConfigResolution = Readonly<{
 
 export type ConfigPatch = Readonly<{
   tonnetzShape?: Partial<TonnetzShapePreferences>;
+  sound?: Partial<SoundPreferences>;
   preferences?: Partial<UserPreferences>;
   keymap?: Partial<Keymap>;
   appearance?: AppearancePatch;

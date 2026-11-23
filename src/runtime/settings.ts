@@ -11,6 +11,7 @@ import type {
   Keymap,
   ConfigPatch,
   LayoutPreferences,
+  SoundPreferences,
   UserPreferences,
   ShortcutCommand,
 } from '../application/config';
@@ -228,6 +229,17 @@ export function createSettings(context: EditorRuntimeContext) {
     persistConfig(config);
   }
 
+  function updateSound(patch: Partial<SoundPreferences>): void {
+    const updated = applyConfigPatch(config, { sound: patch });
+    if (!updated.ok) {
+      context.addNotice('音とMIDI機器の設定が無効です。');
+      return;
+    }
+    if (updated.value.sound === config.sound) return;
+    config = retainKeymapReference(updated.value);
+    persistConfig(config);
+  }
+
   function updateMouse(patch: NonNullable<ConfigPatch['mouse']>): void {
     const updatedConfig = applyConfigPatch(config, { mouse: patch });
     if (!updatedConfig.ok) {
@@ -279,6 +291,9 @@ export function createSettings(context: EditorRuntimeContext) {
     switch (intent.type) {
       case 'update-tonnetz-shape':
         updateTonnetzShape(intent.patch);
+        return true;
+      case 'update-sound':
+        updateSound(intent.patch);
         return true;
       case 'update-appearance':
         updateAppearance(intent.patch);
@@ -345,6 +360,9 @@ export function createSettings(context: EditorRuntimeContext) {
     },
     get tonnetzShape() {
       return config.tonnetzShape;
+    },
+    get sound() {
+      return config.sound;
     },
     get viewConfig() {
       return currentView();
