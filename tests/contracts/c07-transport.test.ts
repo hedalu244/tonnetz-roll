@@ -18,6 +18,8 @@ import {
   type Velocity,
 } from '../../src/core/model';
 import {
+  continuePastSongEnd,
+  playbackPosition,
   playbackTick,
   planWindow,
   metronomeVoices,
@@ -30,6 +32,7 @@ import {
   transportEndsAt,
   type LoopRequest,
   type PlayingState,
+  type TransportEndMode,
 } from '../../src/application/transport';
 import type { VoicePlan } from '../../src/ports';
 import { audibleTrackIds } from '../../src/application/editor';
@@ -43,6 +46,7 @@ function startTransport(
   run: RunId,
   startedAt: AudioSeconds,
   loop: LoopRequest,
+  endMode: TransportEndMode = 'song',
 ) {
   return startTransportApi(
     project,
@@ -51,6 +55,7 @@ function startTransport(
     startedAt,
     loop,
     timelineDefaults,
+    endMode,
   );
 }
 
@@ -1834,5 +1839,233 @@ describe('C07 transport follows the project', () => {
 
     expect(state.loop).toBeNull();
     expect(state.startTick).toBe(1200);
+  });
+
+  test('keeps song mode as the default and lets manual mode continue without notes', () => {
+    const empty = deepFreeze(createProject({ ppq: 480, notes: [] }));
+    const song = startTransport(
+      empty,
+      0 as Tick,
+      runId('empty-song-default'),
+      audioSeconds(0),
+      null,
+    );
+    const manual = startTransport(
+      empty,
+      0 as Tick,
+      runId('empty-manual'),
+      audioSeconds(0),
+      null,
+      'manual',
+    );
+
+    expect(song).toBeNull();
+    expect(manual).toMatchObject({
+      mode: 'manual',
+      loop: null,
+      transportEnd: null,
+      plan: [],
+    });
+    expect(
+      manual === null ? null : playbackPosition(manual, audioSeconds(0.5)),
+    ).toEqual({
+      ok: true,
+      value: { tick: 480, pass: 0 },
+    });
+  });
+
+  test('starts manual mode after the song end and keeps it through retargeting', () => {
+    const project = deepFreeze(
+      createProject({
+        ppq: 480,
+        notes: [makeNote('manual-past-end', 0, 120)],
+      }),
+    );
+    const state = startTransport(
+      project,
+      240 as Tick,
+      runId('manual-past-end'),
+      audioSeconds(1),
+      null,
+      'manual',
+    );
+    if (state === null) throw new Error('manual transport did not start');
+    const empty = deepFreeze({ ...project, notes: [] });
+    const next = retargetTransportApi(
+      state,
+      empty,
+      audioSeconds(1.125),
+      null,
+      timelineDefaults,
+    );
+
+    expect(state.plan).toEqual([]);
+    expect(transportEndsAt(state)).toBeNull();
+    expect(playbackPosition(state, audioSeconds(1.125))).toEqual({
+      ok: true,
+      value: { tick: 360, pass: 0 },
+    });
+    expect(next.mode).toBe('manual');
+    expect(transportEndsAt(next)).toBeNull();
+    expect(playbackPosition(next, audioSeconds(1.25))).toEqual({
+      ok: true,
+      value: { tick: 480, pass: 0 },
+    });
+  });
+
+  test('continues past the song end without stopping playback or resetting the plan', () => {
+    const project = deepFreeze(
+      createProject({
+        ppq: 480,
+        notes: [makeNote('continue-past-end', 0, 120)],
+      }),
+    );
+    const song = startTransport(
+      project,
+      0 as Tick,
+      runId('continue-past-end'),
+      audioSeconds(0),
+      null,
+    );
+    if (song === null) throw new Error('song transport did not start');
+    const before = structuredClone(song);
+    const continued = continuePastSongEnd(song);
+
+    expect(song).toEqual(before);
+    expect(continued.mode).toBe('manual');
+    expect(transportEndsAt(continued)).toBeNull();
+    expect(continued.plan).toBe(song.plan);
+    expect(playbackPosition(continued, audioSeconds(0.5))).toEqual({
+      ok: true,
+      value: { tick: 480, pass: 0 },
+    });
+
+    const manual = startTransport(
+      project,
+      0 as Tick,
+      runId('continue-manual'),
+      audioSeconds(0),
+      null,
+      'manual',
+    );
+    if (manual === null) throw new Error('manual transport did not start');
+    expect(continuePastSongEnd(manual)).toBe(manual);
+  });
+
+  test('allows manual mode to keep an empty loop running', () => {
+    const empty = deepFreeze(createProject({ ppq: 480, notes: [] }));
+    const state = startTransport(
+      empty,
+      0 as Tick,
+      runId('empty-manual-loop'),
+      audioSeconds(0),
+      { start: 0 as Tick, end: 960 as Tick },
+      'manual',
+    );
+    if (state === null) throw new Error('manual loop did not start');
+
+    expect(state.plan).toEqual([]);
+    expect(state.loop?.endTick).toBe(960);
+    expect(transportEndsAt(state)).toBeNull();
+    expect(playbackPosition(state, audioSeconds(1))).toEqual({
+      ok: true,
+      value: { tick: 0, pass: 1 },
+    });
+    expect(playbackPosition(state, audioSeconds(1.25))).toEqual({
+      ok: true,
+      value: { tick: 240, pass: 1 },
+    });
+  });
+
+  test('returns fractional ticks and absolute pass numbers from playback position', () => {
+    const project = deepFreeze(
+      createProject({
+        ppq: 480,
+        notes: [makeNote('position-note', 0, 1920)],
+      }),
+    );
+    const state = makePlaying(project, 0, 0, 'position-run', {
+      start: 0 as Tick,
+      end: 960 as Tick,
+    });
+    const first = playbackPosition(state, audioSeconds(0.125));
+    const fractional = playbackPosition(state, audioSeconds(0.123));
+    const boundary = playbackPosition(state, audioSeconds(1));
+    const later = playbackPosition(state, audioSeconds(1.125));
+    const retargeted = retargetTransport(
+      state,
+      deepFreeze({
+        ...project,
+        tempoMap: [{ at: 0 as Tick, microsecondsPerQuarter: 1_000_000 }],
+      }),
+      audioSeconds(2.25),
+      { start: 0 as Tick, end: 960 as Tick },
+    );
+    const afterRetarget = playbackPosition(retargeted, audioSeconds(2.25));
+
+    expect(first).toEqual({ ok: true, value: { tick: 120, pass: 0 } });
+    expect(fractional).toEqual({
+      ok: true,
+      value: { tick: 118.08, pass: 0 },
+    });
+    expect(boundary).toEqual({ ok: true, value: { tick: 0, pass: 1 } });
+    expect(later).toEqual({ ok: true, value: { tick: 120, pass: 1 } });
+    expect(afterRetarget).toEqual({ ok: true, value: { tick: 240, pass: 2 } });
+    expect(playbackTick(state, audioSeconds(1.125))).toBe(120);
+    expect(
+      playbackPosition(deepFreeze({ status: 'stopped' }), audioSeconds(0)),
+    ).toEqual({
+      ok: true,
+      value: null,
+    });
+  });
+
+  test('returns typed errors for invalid times and unsafe positions', () => {
+    const project = deepFreeze(
+      createProject({
+        ppq: 480,
+        notes: [makeNote('position-range', 0, 480)],
+      }),
+    );
+    const state = makePlaying(project);
+    const invalidTimes = [Number.NaN, Number.POSITIVE_INFINITY, -1];
+
+    for (const value of invalidTimes) {
+      expect(playbackPosition(state, value as AudioSeconds)).toMatchObject({
+        ok: false,
+        error: { code: 'InvalidAudioTime' },
+      });
+    }
+    expect(
+      playbackPosition(state, audioSeconds(Number.MAX_VALUE)),
+    ).toMatchObject({
+      ok: false,
+      error: { code: 'OutOfRange' },
+    });
+    expect(playbackTick(state, audioSeconds(Number.MAX_VALUE))).toBeNull();
+    expect(playbackPosition(state, audioSeconds(0))).toMatchObject({
+      ok: true,
+      value: { tick: 0, pass: 0 },
+    });
+  });
+
+  test('freezes returned positions without mutating inputs', () => {
+    const project = deepFreeze(
+      createProject({
+        ppq: 480,
+        notes: [makeNote('frozen-span', 0, 960)],
+      }),
+    );
+    const state = makePlaying(project, 0, 0, 'frozen-span-run', {
+      start: 0 as Tick,
+      end: 960 as Tick,
+    });
+    const before = structuredClone({ project, state });
+    const position = playbackPosition(state, audioSeconds(0.25));
+
+    expect(project).toEqual(before.project);
+    expect(state).toEqual(before.state);
+    expect(position.ok && Object.isFrozen(position)).toBe(true);
+    expect(position.ok && Object.isFrozen(position.value)).toBe(true);
   });
 });

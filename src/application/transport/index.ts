@@ -2,12 +2,17 @@ export type {
   AudioTimeRange,
   PlaybackOptions,
   PlaybackPlanEntry,
+  PlaybackPosition,
+  PlaybackPositionError,
   PlayingState,
   LoopRequest,
   LoopRange,
+  TransportEndMode,
   TransportState,
 } from './types';
 export {
+  continuePastSongEnd,
+  playbackPosition,
   playbackTick,
   planWindow,
   metronomeVoices,

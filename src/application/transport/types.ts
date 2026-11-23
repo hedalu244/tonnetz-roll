@@ -26,6 +26,7 @@ export type LoopSeconds = Readonly<{
 
 type PlayingTransportFields = Readonly<{
   status: 'playing';
+  mode: TransportEndMode;
   runId: RunId;
   startTick: Tick;
   audioStartedAt: AudioSeconds;
@@ -40,9 +41,27 @@ export type TransportState =
   | Readonly<{ status: 'stopped' }>
   | (PlayingTransportFields &
       (
-        | Readonly<{ loop: null; transportEnd: AudioSeconds }>
+        | Readonly<{
+            mode: 'song';
+            loop: null;
+            transportEnd: AudioSeconds;
+          }>
         | Readonly<{ loop: LoopSeconds; transportEnd: null }>
+        | Readonly<{
+            mode: 'manual';
+            loop: null;
+            transportEnd: null;
+          }>
       ));
+
+export type TransportEndMode = 'song' | 'manual';
+
+export type PlaybackPosition = Readonly<{ tick: number; pass: number }>;
+
+export type PlaybackPositionError = Readonly<{
+  code: 'InvalidAudioTime' | 'OutOfRange';
+  message: string;
+}>;
 
 export type AudioTimeRange = Readonly<{
   from: AudioSeconds;

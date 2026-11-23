@@ -4,9 +4,12 @@ import {
   makeTick,
   makeVelocity,
   makeVoiceId,
+  err,
+  ok,
   type AudioSeconds,
   type Note,
   type Project,
+  type Result,
   type RunId,
   type Tick,
   type TrackId,
@@ -32,8 +35,11 @@ import type {
   LoopRequest,
   PlaybackOptions,
   PlaybackPlanEntry,
+  PlaybackPosition,
+  PlaybackPositionError,
   PlayingState,
   TransportState,
+  TransportEndMode,
 } from './types';
 
 type PendingVoice = Readonly<{ plan: VoicePlan; order: number }>;
@@ -310,6 +316,7 @@ export function startTransport(
   audioStartedAt: AudioSeconds,
   requestedLoop: LoopRequest,
   defaults: TimelineDefaults,
+  endMode: TransportEndMode = 'song',
 ): PlayingState | null {
   const range = requestedRange(project, requestedLoop, defaults);
   const actualStartTick =
@@ -318,8 +325,10 @@ export function startTransport(
   const loop = engagedLoop(project, range, actualStartTick, defaults);
   const built = buildPlan(project, actualStartTick, loop, defaults);
 
-  if (loop === null && built.lastEndSeconds === null) return null;
-  if (loop !== null && project.notes.length === 0) return null;
+  if (endMode === 'song') {
+    if (loop === null && built.lastEndSeconds === null) return null;
+    if (loop !== null && project.notes.length === 0) return null;
+  }
   const common = {
     status: 'playing' as const,
     runId,
@@ -332,6 +341,13 @@ export function startTransport(
     plan: built.plan,
   };
   if (loop === null) {
+    if (endMode === 'manual')
+      return Object.freeze({
+        ...common,
+        mode: 'manual',
+        transportEnd: null,
+        loop: null,
+      });
     if (built.lastEndSeconds === null) return null;
     const madeEnd = makeAudioSeconds(
       audioStartedAt + built.lastEndSeconds - startSeconds,
@@ -339,6 +355,7 @@ export function startTransport(
     if (!madeEnd.ok) return null;
     return Object.freeze({
       ...common,
+      mode: 'song',
       transportEnd: madeEnd.value,
       loop: null,
     });
@@ -346,21 +363,31 @@ export function startTransport(
 
   return Object.freeze({
     ...common,
+    mode: endMode,
     loop,
     transportEnd: null,
   });
 }
 
-export function playbackTick(
+export function playbackPosition(
   state: TransportState,
-  now: AudioSeconds,
-): number | null {
-  if (state.status === 'stopped') return null;
+  at: AudioSeconds,
+): Result<PlaybackPosition | null, PlaybackPositionError> {
+  if (state.status === 'stopped') return ok(null);
+  if (!Number.isFinite(at) || at < 0)
+    return err(
+      Object.freeze({
+        code: 'InvalidAudioTime',
+        message: '音声時刻は有限の非負値である必要があります。',
+      }),
+    );
 
-  const elapsed = now - state.audioStartedAt + state.startSeconds;
+  const elapsed = at - state.audioStartedAt + state.startSeconds;
   const loop = state.loop;
-  if (loop === null || elapsed < loop.endSeconds)
-    return Math.max(
+  let tick: number;
+  let relativePass = 0;
+  if (loop === null || elapsed < loop.endSeconds) {
+    tick = Math.max(
       state.startTick,
       secondsToTick(
         state.project,
@@ -368,14 +395,41 @@ export function playbackTick(
         state.timelineDefaults,
       ),
     );
+  } else {
+    relativePass = relativeLoopPass(state, at);
+    const audioOrigin = passAudioStart(state, relativePass);
+    const chartSeconds = loop.startSeconds + (at - audioOrigin);
+    tick = Math.max(
+      loop.startTick,
+      secondsToTick(state.project, chartSeconds, state.timelineDefaults),
+    );
+  }
+  const pass = state.firstPass + relativePass;
+  if (
+    !Number.isFinite(tick) ||
+    tick > Number.MAX_SAFE_INTEGER ||
+    !Number.isSafeInteger(pass)
+  )
+    return err(
+      Object.freeze({
+        code: 'OutOfRange',
+        message: '再生位置が安全な範囲を超えています。',
+      }),
+    );
+  return ok(Object.freeze({ tick, pass }));
+}
 
-  const pass = relativeLoopPass(state, now);
-  const audioOrigin = passAudioStart(state, pass);
-  const chartSeconds = loop.startSeconds + (now - audioOrigin);
-  return Math.max(
-    loop.startTick,
-    secondsToTick(state.project, chartSeconds, state.timelineDefaults),
-  );
+export function playbackTick(
+  state: TransportState,
+  now: AudioSeconds,
+): number | null {
+  const position = playbackPosition(state, now);
+  return position.ok ? (position.value?.tick ?? null) : null;
+}
+
+export function continuePastSongEnd(state: PlayingState): PlayingState {
+  if (state.mode === 'manual') return state;
+  return Object.freeze({ ...state, mode: 'manual', transportEnd: null });
 }
 
 function noteVoice(
@@ -740,7 +794,15 @@ export function retargetTransport(
   if (loop !== null)
     return Object.freeze({
       ...common,
+      mode: state.mode,
       loop,
+      transportEnd: null,
+    });
+  if (state.mode === 'manual')
+    return Object.freeze({
+      ...common,
+      mode: 'manual',
+      loop: null,
       transportEnd: null,
     });
   const requestedEnd =
@@ -750,6 +812,7 @@ export function retargetTransport(
   const madeEnd = makeAudioSeconds(requestedEnd);
   return Object.freeze({
     ...common,
+    mode: 'song',
     loop: null,
     transportEnd: madeEnd.ok ? madeEnd.value : now,
   });
