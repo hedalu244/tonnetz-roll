@@ -33,6 +33,12 @@ export const MIDI_OUTPUT_DEVICES = deepFreeze([
 
 export class FakeMidiOutputPort implements MidiOutputPort {
   readonly sent: TimedMidiOutputMessage[] = [];
+  readonly transmissions: Array<
+    Readonly<{
+      deviceId: string | null;
+      messages: readonly TimedMidiOutputMessage[];
+    }>
+  > = [];
   readonly actions: string[] = [];
   readonly listeners = new Set<(event: MidiOutputEvent) => void>();
   listCalls = 0;
@@ -55,7 +61,11 @@ export class FakeMidiOutputPort implements MidiOutputPort {
 
   send(messages: readonly TimedMidiOutputMessage[]): void {
     this.actions.push('send');
-    this.sent.push(...messages.map((message) => deepFreeze({ ...message })));
+    const copied = messages.map((message) => deepFreeze({ ...message }));
+    this.sent.push(...copied);
+    this.transmissions.push(
+      deepFreeze({ deviceId: this.connectedId, messages: copied }),
+    );
   }
 
   subscribe(listener: (event: MidiOutputEvent) => void): () => void {

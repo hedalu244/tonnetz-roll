@@ -11,7 +11,7 @@ import type { SoundOutput } from '../application/config';
 import { resolvePitch } from '../core/pitch';
 import type { AudioError, NoteVoicePlan } from '../ports';
 import type { EditorRuntimeContext } from './context';
-import type { createVoiceRouting } from './voice-routing';
+import type { createVoiceRouting, VoiceDestinationKey } from './voice-routing';
 
 const POINTER_VOICE_KEY = 'pointer';
 
@@ -27,6 +27,7 @@ type AuditionVoice = Readonly<{
   startedAt: AudioSeconds | null;
   released: boolean;
   destination: SoundOutput;
+  destinationKey: VoiceDestinationKey;
 }>;
 
 export function createAudition(
@@ -85,10 +86,10 @@ export function createAudition(
   }
 
   function syncDestination(): void {
-    const destination = routing.destination();
+    const destinationKey = routing.destinationKey();
     const now = context.ports.audio.now();
     for (const [key, voice] of voices) {
-      if (voice.destination === destination) continue;
+      if (voice.destinationKey === destinationKey) continue;
       voices.delete(key);
       routing.outputFor(voice.destination).cancelRun(voice.runId, now);
     }
@@ -108,6 +109,7 @@ export function createAudition(
 
     const token = ++nextToken;
     const destination = routing.destination();
+    const destinationKey = routing.destinationKey();
     const madeRunId = makeRunId(context.ports.nextRunId());
     if (!madeRunId.ok) {
       context.addNotice(madeRunId.error.message);
@@ -142,6 +144,7 @@ export function createAudition(
         startedAt: null,
         released: false,
         destination,
+        destinationKey,
       }),
     );
 

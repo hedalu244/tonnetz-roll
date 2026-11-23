@@ -29,7 +29,6 @@ type ScheduledVoice = {
   startsAt: AudioSeconds;
   offAt: AudioSeconds;
   offSentAt: AudioSeconds | null;
-  removeAfterOffSent: boolean;
 };
 
 export function createMidiOutput(
@@ -105,7 +104,7 @@ export function createMidiOutput(
   }
 
   function syncScheduler(): void {
-    const hasPending = allVoices().some(({ offSentAt }) => offSentAt === null);
+    const hasPending = allVoices().length > 0;
     if (hasPending && stopScheduler === null) {
       stopScheduler = context.ports.timers.every(
         context.initial.audio.schedulerIntervalMs,
@@ -123,9 +122,8 @@ export function createMidiOutput(
       clearVoices();
       return;
     }
-    const dueAtOrBefore =
-      context.ports.audio.now() +
-      context.initial.audio.midiScheduleAheadSeconds;
+    const now = context.ports.audio.now();
+    const dueAtOrBefore = now + context.initial.audio.midiScheduleAheadSeconds;
     const due = allVoices()
       .filter((voice) => {
         if (voice.offSentAt !== null) return false;
@@ -148,9 +146,11 @@ export function createMidiOutput(
       );
       for (const voice of due) {
         voice.offSentAt = voice.offAt;
-        if (voice.removeAfterOffSent) removeVoice(voice);
+        if (voice.offSentAt < now) removeVoice(voice);
       }
     }
+    for (const voice of allVoices())
+      if (voice.offSentAt !== null && voice.offSentAt < now) removeVoice(voice);
     syncScheduler();
   }
 
@@ -166,6 +166,7 @@ export function createMidiOutput(
     plannedVoices: readonly NoteVoicePlan[],
   ): Result<void, AudioError> {
     if (connectedDeviceId === null) return ok(undefined);
+    flushDueNoteOffs();
     for (const planned of plannedVoices) {
       if (voices.get(run)?.has(planned.voiceId)) continue;
       const target = voiceMidiNote(
@@ -183,7 +184,6 @@ export function createMidiOutput(
         startsAt: planned.startsAt,
         offAt: planned.endsAt,
         offSentAt: null,
-        removeAfterOffSent: false,
       };
       for (const previous of allVoices()) {
         if (
@@ -218,7 +218,6 @@ export function createMidiOutput(
     run: RunId,
     voiceIds: readonly VoiceId[],
     at: AudioSeconds,
-    removeAfterOffSent: boolean,
   ): void {
     if (connectedDeviceId === null) return;
     const runVoices = voices.get(run);
@@ -226,8 +225,21 @@ export function createMidiOutput(
     for (const voiceId of new Set(voiceIds)) {
       const voice = runVoices.get(voiceId);
       if (voice === undefined) continue;
+      if (at < voice.startsAt) {
+        sendTimed([
+          Object.freeze({
+            at: voice.startsAt,
+            message: Object.freeze({
+              type: 'note-off',
+              channel: voice.channel,
+              note: voice.note,
+            }),
+          }),
+        ]);
+        removeVoice(voice);
+        continue;
+      }
       const cutAt = at > voice.startsAt ? at : voice.startsAt;
-      if (removeAfterOffSent) voice.removeAfterOffSent = true;
       if (voice.offSentAt === null) {
         if (cutAt < voice.offAt) voice.offAt = cutAt;
       } else if (cutAt < voice.offSentAt) {
@@ -245,12 +257,6 @@ export function createMidiOutput(
       }
     }
     flushDueNoteOffs();
-    if (removeAfterOffSent) {
-      for (const voiceId of voiceIds) {
-        const voice = runVoices.get(voiceId);
-        if (voice !== undefined && voice.offSentAt !== null) removeVoice(voice);
-      }
-    }
     syncScheduler();
   }
 
@@ -259,13 +265,13 @@ export function createMidiOutput(
     voiceIds: readonly VoiceId[],
     at: AudioSeconds,
   ): void {
-    cancelSelectedVoices(run, voiceIds, at, false);
+    cancelSelectedVoices(run, voiceIds, at);
   }
 
   function cancelRun(run: RunId, at: AudioSeconds): void {
     const runVoices = voices.get(run);
     if (runVoices === undefined) return;
-    cancelSelectedVoices(run, [...runVoices.keys()], at, true);
+    cancelSelectedVoices(run, [...runVoices.keys()], at);
   }
 
   function silence(at: AudioSeconds): void {
@@ -342,6 +348,7 @@ export function createMidiOutput(
       else if (!result.ok) context.addNotice(result.error.message);
       else {
         connectedDeviceId = deviceId;
+        sendTimed(silenceMessages(context.ports.audio.now()));
         const device = midiDevices.find(({ id }) => id === deviceId);
         dependencies.updateSound({
           outputDeviceName: device?.name ?? deviceId,

@@ -32,10 +32,12 @@ type VoiceRoutingDependencies = Readonly<{
   audio: AudioPort;
   midiOutput: MidiVoiceOutput;
   getSound(): SoundPreferences;
-  isMidiConnected(): boolean;
+  midiDeviceId(): string | null;
   audioScheduleAheadSeconds: number;
   midiScheduleAheadSeconds: number;
 }>;
+
+export type VoiceDestinationKey = 'built-in' | `midi:${string}`;
 
 function resolveSoundDestination(
   output: SoundOutput,
@@ -48,8 +50,14 @@ export function createVoiceRouting(dependencies: VoiceRoutingDependencies) {
   function destination(): SoundOutput {
     return resolveSoundDestination(
       dependencies.getSound().output,
-      dependencies.isMidiConnected(),
+      dependencies.midiDeviceId() !== null,
     );
+  }
+
+  function destinationKey(): VoiceDestinationKey {
+    if (destination() === 'built-in') return 'built-in';
+    const deviceId = dependencies.midiDeviceId();
+    return deviceId === null ? 'built-in' : `midi:${deviceId}`;
   }
 
   function outputFor(destination: SoundOutput): VoiceOutput {
@@ -126,6 +134,7 @@ export function createVoiceRouting(dependencies: VoiceRoutingDependencies) {
 
   return Object.freeze({
     destination,
+    destinationKey,
     outputFor,
     scheduleAheadSeconds,
     schedulePlayback,

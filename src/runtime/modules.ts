@@ -137,7 +137,7 @@ export function createEditorRuntimeModules(
     audio: ports.audio,
     midiOutput: midiOutputActions,
     getSound: () => settings.sound,
-    isMidiConnected: () => midiOutputActions.midiState().deviceId !== null,
+    midiDeviceId: () => midiOutputActions.midiState().deviceId,
     audioScheduleAheadSeconds: initial.audio.scheduleAheadSeconds,
     midiScheduleAheadSeconds: initial.audio.midiScheduleAheadSeconds,
   });

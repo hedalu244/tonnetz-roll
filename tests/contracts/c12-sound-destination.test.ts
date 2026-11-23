@@ -314,7 +314,9 @@ describe('C12 sound destination runtime', () => {
     const controllerMessages = () =>
       runtime.midiOutput.sent.filter(
         ({ message }) =>
-          message.type === 'control-change' && message.channel === 3,
+          message.type === 'control-change' &&
+          message.channel === 3 &&
+          message.controller === 7,
       );
     expect(controllerMessages()).toEqual([
       {
@@ -418,8 +420,9 @@ describe('C12 sound destination runtime', () => {
     const track = baseProject.tracks[0]!;
     const tick0 = makeTick(0);
     const tick240 = makeTick(240);
-    const tick720 = makeTick(720);
-    if (!tick0.ok || !tick240.ok || !tick720.ok)
+    // 切替時の再生位置から、新しいMIDI先読み区間に入るtickを使う。
+    const tick600 = makeTick(600);
+    if (!tick0.ok || !tick240.ok || !tick600.ok)
       throw new Error('fixture event timing is valid');
     const project = deepFreeze({
       ...baseProject,
@@ -445,7 +448,7 @@ describe('C12 sound destination runtime', () => {
               },
             },
             {
-              tick: tick720.value,
+              tick: tick600.value,
               event: {
                 type: 'controller',
                 channel: 15,
@@ -468,7 +471,9 @@ describe('C12 sound destination runtime', () => {
       runtime.midiOutput.sent.filter(
         ({ message }) =>
           message.type === 'program-change' ||
-          message.type === 'control-change',
+          (message.type === 'control-change' &&
+            message.channel === 3 &&
+            message.controller === 7),
       ),
     ).toEqual([
       {
@@ -484,10 +489,136 @@ describe('C12 sound destination runtime', () => {
           value: 22,
         },
       },
+      {
+        at: 100.0625,
+        message: {
+          type: 'control-change',
+          channel: 3,
+          controller: 7,
+          value: 33,
+        },
+      },
     ]);
     expect(
       runtime.midiOutput.sent.some(({ message }) => message.type === 'note-on'),
     ).toBe(false);
+    runtime.editor.dispose();
+  });
+
+  test('switching MIDI devices chases state and sends future notes to the new device', async () => {
+    const baseProject = projectWithNotes([
+      { id: 'already-on-a', start: 480, duration: 960 },
+      { id: 'future-on-b', start: 640, duration: 240 },
+    ]);
+    const track = baseProject.tracks[0]!;
+    const tick0 = makeTick(0);
+    const tick240 = makeTick(240);
+    const tick600 = makeTick(600);
+    const start = makeTick(480);
+    if (!tick0.ok || !tick240.ok || !tick600.ok || !start.ok)
+      throw new Error('fixture event timing is valid');
+    const project = deepFreeze({
+      ...baseProject,
+      tracks: [
+        {
+          ...track,
+          passthrough: [
+            {
+              tick: tick0.value,
+              event: {
+                type: 'programChange',
+                channel: 15,
+                programNumber: 8,
+              },
+            },
+            {
+              tick: tick240.value,
+              event: {
+                type: 'controller',
+                channel: 15,
+                controllerType: 7,
+                value: 22,
+              },
+            },
+            {
+              tick: tick600.value,
+              event: {
+                type: 'controller',
+                channel: 15,
+                controllerType: 7,
+                value: 33,
+              },
+            },
+          ],
+        },
+      ],
+    });
+    const session = deepFreeze({
+      ...createDefaultSession(project),
+      editHead: start.value,
+    });
+    const runtime = createMidiRuntimeHarness({ project, session });
+    await connectMidiOutput(runtime.editor);
+    await startRuntimePlayback(runtime.editor);
+    runtime.audio.time = 100.05;
+    runtime.editor.dispatch(
+      deepFreeze({ type: 'connect-midi-output', deviceId: 'output-b' }),
+    );
+    await flushMidiMicrotasks();
+
+    expect(runtime.editor.getSnapshot().midiOutput.deviceId).toBe('output-b');
+    const sentToB = runtime.midiOutput.transmissions
+      .filter(({ deviceId }) => deviceId === 'output-b')
+      .flatMap(({ messages }) => messages);
+    expect(
+      sentToB.filter(
+        ({ message }) =>
+          message.type === 'control-change' &&
+          (message.controller === 123 || message.controller === 64),
+      ),
+    ).toHaveLength(32);
+    expect(
+      sentToB
+        .filter(
+          ({ message }) =>
+            message.type === 'program-change' ||
+            (message.type === 'control-change' &&
+              message.channel === 3 &&
+              message.controller === 7),
+        )
+        .map(({ at, message }) => ({ at, message })),
+    ).toEqual([
+      {
+        at: 100.05,
+        message: { type: 'program-change', channel: 3, program: 8 },
+      },
+      {
+        at: 100.05,
+        message: {
+          type: 'control-change',
+          channel: 3,
+          controller: 7,
+          value: 22,
+        },
+      },
+      {
+        at: 100.0625,
+        message: {
+          type: 'control-change',
+          channel: 3,
+          controller: 7,
+          value: 33,
+        },
+      },
+    ]);
+    expect(
+      sentToB.some(
+        ({ message }) =>
+          message.type === 'note-on' &&
+          message.channel === 3 &&
+          message.note === 60,
+      ),
+    ).toBe(true);
     runtime.editor.dispose();
   });
 

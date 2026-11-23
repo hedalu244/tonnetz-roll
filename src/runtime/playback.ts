@@ -35,7 +35,7 @@ import type {
 import type { SoundOutput } from '../application/config';
 import type { AudioError, VoicePlan } from '../ports';
 import type { EditorRuntimeContext } from './context';
-import type { createVoiceRouting } from './voice-routing';
+import type { createVoiceRouting, VoiceDestinationKey } from './voice-routing';
 
 type PlaybackDependencies = Readonly<{
   routing: ReturnType<typeof createVoiceRouting>;
@@ -58,7 +58,7 @@ export function createPlayback(
   let requestedLoop: LoopRequest = null;
   let playHead: number | null = null;
   let plannedUntil = 0;
-  let plannedDestination: SoundOutput | null = null;
+  let plannedDestination: VoiceDestinationKey | null = null;
   let cleanups: (() => void)[] = [];
 
   function isPlaying(): boolean {
@@ -261,7 +261,7 @@ export function createPlayback(
     const range = scheduleWindow(state, state.audioStartedAt, initialTo, true);
     if (range === null) return;
     plannedUntil = initialTo;
-    plannedDestination = deps.routing.destination();
+    plannedDestination = deps.routing.destinationKey();
     sendForwardPassthrough(state, range);
     const nextCleanups: (() => void)[] = [];
     try {
@@ -432,13 +432,15 @@ export function createPlayback(
     if (phase.kind !== 'playing') return;
     const transport = phase.transport;
     const destination = deps.routing.destination();
+    const destinationKey = deps.routing.destinationKey();
     const destinationChanged =
-      plannedDestination !== null && plannedDestination !== destination;
+      plannedDestination !== null && plannedDestination !== destinationKey;
     const now = context.ports.audio.now();
     if (destinationChanged) {
       deps.routing.cancelRun(transport.runId, now);
-      if (plannedDestination === 'midi-device') deps.routing.silenceMidi(now);
-      plannedDestination = destination;
+      if (plannedDestination !== 'built-in' && destinationKey === 'built-in')
+        deps.routing.silenceMidi(now);
+      plannedDestination = destinationKey;
       plannedUntil = now;
     }
     const project = context.state.editor.project;
@@ -498,8 +500,11 @@ export function createPlayback(
       deps.routing.sendPassthroughChase(destination, next, now, audible);
       const to = makeAudioSeconds(horizon);
       if (to.ok && to.value > now) {
-        if (scheduleWindow(next, now, to.value, false, audible) !== null)
+        const range = scheduleWindow(next, now, to.value, false, audible);
+        if (range !== null) {
           plannedUntil = to.value;
+          sendForwardPassthrough(next, range);
+        }
       }
     } else if (now < plannedUntil) {
       scheduleWindow(next, now, plannedUntil, false);

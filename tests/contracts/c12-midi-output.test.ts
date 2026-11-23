@@ -1,5 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import type { SoundOutput } from '../../src/application/config';
+import { createDefaultSession } from '../../src/composition/defaults';
+import { makeTick } from '../../src/core/model';
 import { createRuntime } from '../fixtures/c12-runtime';
 import { deepFreeze } from '../fixtures/project';
 import { DEFAULT_APP_CONFIG } from '../fixtures/settings';
@@ -111,6 +113,31 @@ describe('C12 MIDI output runtime', () => {
     editor.dispose();
   });
 
+  test('silences every channel on the newly connected output', async () => {
+    const runtime = createMidiRuntimeHarness({ output: 'built-in' });
+    await connectMidiOutput(runtime.editor);
+
+    const silence = runtime.midiOutput.sent.filter(
+      ({ message }) =>
+        message.type === 'control-change' &&
+        (message.controller === 123 || message.controller === 64),
+    );
+    expect(silence).toHaveLength(32);
+    expect(
+      silence.map(({ message }) =>
+        message.type === 'control-change'
+          ? [message.channel, message.controller, message.value]
+          : null,
+      ),
+    ).toEqual(
+      Array.from({ length: 16 }, (_, channel) => [channel, 123, 0]).flatMap(
+        (allNotesOff) => [allNotesOff, [allNotesOff[0], 64, 0]],
+      ),
+    );
+    expect(silence.every(({ at }) => at === 100)).toBe(true);
+    runtime.editor.dispose();
+  });
+
   test('routes notes to the connected output with latency correction and sends note-off within the lead window', async () => {
     const runtime = createMidiRuntimeHarness({ latencyMs: 100 });
     await connectMidiOutput(runtime.editor);
@@ -215,6 +242,84 @@ describe('C12 MIDI output runtime', () => {
     runtime.editor.dispose();
   });
 
+  test('replans a canceled pre-start voice after pitch edits and mute changes', async () => {
+    const project = projectWithNotes([
+      { id: 'note-prestart-pitch', start: 24, duration: 480 },
+    ]);
+    const session = deepFreeze({
+      ...createDefaultSession(project),
+      selection: [project.notes[0]!.id],
+    });
+    const pitched = createMidiRuntimeHarness({ project, session });
+    await connectMidiOutput(pitched.editor);
+    await startRuntimePlayback(pitched.editor);
+
+    const originalOn = midiNoteMessages(pitched.midiOutput).find(
+      ({ message }) => message.type === 'note-on',
+    );
+    if (originalOn?.message.type !== 'note-on')
+      throw new Error('the pre-start note should be scheduled');
+    pitched.editor.dispatch(
+      deepFreeze({ type: 'shortcut', command: 'transpose-up' }),
+    );
+
+    const editedMessages = midiNoteMessages(pitched.midiOutput);
+    expect(editedMessages.map(({ message }) => message.type)).toEqual([
+      'note-on',
+      'note-off',
+      'note-on',
+    ]);
+    const editedOn = editedMessages[2];
+    if (editedOn?.message.type !== 'note-on')
+      throw new Error('the edited note should be rescheduled');
+    expect(editedMessages[1]?.at).toBe(originalOn.at);
+    expect(editedOn.message.note).not.toBe(originalOn.message.note);
+
+    pitched.audio.time = 100.22;
+    pitched.timers.fireIntervals();
+    const completedMessages = midiNoteMessages(pitched.midiOutput);
+    expect(completedMessages.map(({ message }) => message.type)).toEqual([
+      'note-on',
+      'note-off',
+      'note-on',
+      'note-off',
+    ]);
+    expect(completedMessages[3]?.at).toBeGreaterThan(editedOn.at);
+    pitched.editor.dispose();
+
+    const muted = createMidiRuntimeHarness({
+      project: projectWithNotes([
+        { id: 'note-prestart-mute', start: 24, duration: 480 },
+      ]),
+    });
+    await connectMidiOutput(muted.editor);
+    await startRuntimePlayback(muted.editor);
+    const trackId = muted.editor.getSnapshot().editor.project.tracks[0]!.id;
+    muted.editor.dispatch(
+      deepFreeze({
+        type: 'set-track-view',
+        trackId,
+        changes: { muted: true },
+      }),
+    );
+    muted.editor.dispatch(
+      deepFreeze({
+        type: 'set-track-view',
+        trackId,
+        changes: { muted: false },
+      }),
+    );
+    expect(
+      midiNoteMessages(muted.midiOutput).map(({ message }) => message.type),
+    ).toEqual(['note-on', 'note-off', 'note-on']);
+    muted.audio.time = 100.22;
+    muted.timers.fireIntervals();
+    expect(
+      midiNoteMessages(muted.midiOutput).map(({ message }) => message.type),
+    ).toEqual(['note-on', 'note-off', 'note-on', 'note-off']);
+    muted.editor.dispose();
+  });
+
   test('deleting a scheduled note sends note-off, including correction after an earlier off was sent', async () => {
     const project = projectWithNotes([
       { id: 'note-cancel', start: 0, duration: 960 },
@@ -275,16 +380,24 @@ describe('C12 MIDI output runtime', () => {
     await connectMidiOutput(runtime.editor);
     await startRuntimePlayback(runtime.editor);
     expect(runtime.timers.activeIntervals).toBeGreaterThan(0);
+    // 接続時の初期化分とは分けて、停止時に送る無音を数える。
+    const silenceBeforeStop = runtime.midiOutput.sent.filter(
+      ({ message }) =>
+        message.type === 'control-change' &&
+        (message.controller === 123 || message.controller === 64),
+    ).length;
 
     runtime.editor.dispatch(
       deepFreeze({ type: 'shortcut', command: 'toggle-playback' }),
     );
 
-    const silence = runtime.midiOutput.sent.filter(
-      ({ message }) =>
-        message.type === 'control-change' &&
-        (message.controller === 123 || message.controller === 64),
-    );
+    const silence = runtime.midiOutput.sent
+      .filter(
+        ({ message }) =>
+          message.type === 'control-change' &&
+          (message.controller === 123 || message.controller === 64),
+      )
+      .slice(silenceBeforeStop);
     expect(silence).toHaveLength(32);
     for (let channel = 0; channel < 16; channel += 1) {
       expect(
@@ -302,6 +415,58 @@ describe('C12 MIDI output runtime', () => {
     }
     expect(runtime.timers.activeIntervals).toBe(0);
     expect(runtime.audio.canceledRuns.length).toBeGreaterThan(0);
+    runtime.editor.dispose();
+  });
+
+  test('keeps scheduling note-offs across loop passes and clears silence once on stop', async () => {
+    const project = projectWithNotes([
+      { id: 'loop-note', start: 0, duration: 96 },
+    ]);
+    const loopStart = makeTick(0);
+    const loopEnd = makeTick(240);
+    if (!loopStart.ok || !loopEnd.ok)
+      throw new Error('fixture loop timing is valid');
+    const session = deepFreeze({
+      ...createDefaultSession(project),
+      loop: { start: loopStart.value, end: loopEnd.value },
+      loopEnabled: true,
+    });
+    const runtime = createMidiRuntimeHarness({ project, session });
+    await connectMidiOutput(runtime.editor);
+    await startRuntimePlayback(runtime.editor);
+    expect(runtime.timers.activeIntervals).toBe(3);
+
+    for (let step = 1; step <= 20; step += 1) {
+      runtime.audio.time = 100 + step * 0.025;
+      runtime.timers.fireIntervals();
+      if (step === 1) expect(runtime.timers.activeIntervals).toBe(3);
+    }
+    expect(
+      midiNoteMessages(runtime.midiOutput).filter(
+        ({ message }) => message.type === 'note-on',
+      ).length,
+    ).toBeGreaterThanOrEqual(5);
+    expect(
+      midiNoteMessages(runtime.midiOutput).filter(
+        ({ message }) => message.type === 'note-off',
+      ).length,
+    ).toBeGreaterThanOrEqual(4);
+
+    const silenceBeforeStop = runtime.midiOutput.sent.filter(
+      ({ message }) =>
+        message.type === 'control-change' &&
+        (message.controller === 123 || message.controller === 64),
+    ).length;
+    runtime.editor.dispatch(
+      deepFreeze({ type: 'shortcut', command: 'toggle-playback' }),
+    );
+    const silenceAfterStop = runtime.midiOutput.sent.filter(
+      ({ message }) =>
+        message.type === 'control-change' &&
+        (message.controller === 123 || message.controller === 64),
+    ).length;
+    expect(silenceAfterStop - silenceBeforeStop).toBe(32);
+    expect(runtime.timers.activeIntervals).toBe(0);
     runtime.editor.dispose();
   });
 
