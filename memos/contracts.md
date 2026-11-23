@@ -505,9 +505,14 @@ declare function voiceMidiNote(
   reference: MidiPitchReference
 ): Result<Readonly<{ channel: number; note: MidiNote }>, MidiNoteTargetError>;
 declare function silenceMessages(at: AudioSeconds): readonly TimedMidiOutputMessage[];
+declare function passthroughChase(
+  state: PlayingState,
+  at: AudioSeconds,
+  tracks: ReadonlySet<TrackId>
+): readonly TimedMidiOutputMessage[];
 ```
 
-`passthroughMessages` は、区間に入る保持イベント(コントロールチェンジ・プログラムチェンジ・ピッチベンド)を、その音声時刻とトラックの `midiChannel` で返し、開始の区間とループの始端から始まる区間では、その位置より前の最後の値を区間の開始の時刻で返す。`voiceMidiNote` はトラックがなければ `UnknownTrack`、音高を変換できなければ `pitchToMidi` のエラーを返す。`silenceMessages` は全チャンネルのAll Notes Offとペダルオフを返す。`transport/midi-output.ts` はMIDIの境界に置く。
+`passthroughMessages` は、区間に入る保持イベント(コントロールチェンジ・プログラムチェンジ・ピッチベンド)を、その音声時刻とトラックの `midiChannel` で返し、開始の区間とループの始端から始まる区間では、その位置より前の最後の値を区間の開始の時刻で返す。`voiceMidiNote` はトラックがなければ `UnknownTrack`、音高を変換できなければ `pitchToMidi` のエラーを返す。`silenceMessages` は全チャンネルのAll Notes Offとペダルオフを返す。`passthroughChase` は、音声時刻 `at` の再生位置より前の最後の値を、追いかけと同じ順で `at` の時刻に返す(再生中にMIDI機器へ切り替えたときに使う)。`transport/midi-output.ts` はMIDIの境界に置く。
 
 **契約テスト C07:** fake clockで、テンポの相互変換、持続音、区間境界、同時和音・同音重複、予約の重複防止、停止後の未来音の不発、再生初期化失敗、古いRunの無視、ミュートとソロ、先読みの停滞、ループ、`retargetTransport` の保証、`staleVoiceCuts` の全行を検証する。`'manual'` の終わり方(空の曲、曲末の先、張り直しで保つこと、空のループ)、`continuePastSongEnd`、`playbackPosition` の小数のtickと通し番号の周、時刻の不正と範囲外も検証する。実ブラウザでは開始・終了・停止を短い音で確認し、メインスレッドを先読み幅より長く止めても再生が続くことを確認する。
 
