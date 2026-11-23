@@ -9,7 +9,13 @@ import type {
 } from '../../src/core/model';
 import { makeAudioSeconds, ok } from '../../src/core/model';
 import type { EditorController } from '../../src/application/interaction';
-import type { AudioPort, ConfigStoragePort, TimerPort } from '../../src/ports';
+import type {
+  AudioPort,
+  ConfigStoragePort,
+  MidiInputEvent,
+  MidiInputPort,
+  TimerPort,
+} from '../../src/ports';
 import { dispatchEditorIntent, type EditorIntentInput } from './editor-intent';
 import { createEditor, type EditorInitialState } from '../../src/runtime';
 import {
@@ -59,13 +65,50 @@ const IDLE_TIMERS: TimerPort = Object.freeze({
 
 const SIZE = Object.freeze({ width: 1100, height: 640 });
 
+export class FakeMidiInputPort implements MidiInputPort {
+  readonly listeners = new Set<(event: MidiInputEvent) => void>();
+  time = 0;
+
+  async listDevices() {
+    return ok(
+      Object.freeze([Object.freeze({ id: 'device-a', name: 'Keyboard A' })]),
+    );
+  }
+
+  async connect() {
+    return ok(undefined);
+  }
+
+  audioNow() {
+    const current = makeAudioSeconds(this.time);
+    if (!current.ok) throw new Error('fake MIDI audio clock is valid');
+    return current.value;
+  }
+
+  subscribe(listener: (event: MidiInputEvent) => void): () => void {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  }
+
+  disconnect(): void {}
+
+  emit(event: MidiInputEvent): void {
+    for (const listener of [...this.listeners]) listener(deepFreeze(event));
+  }
+}
+
 export function createRuntime(
   overrides: Partial<EditorInitialState> = {},
   idFactory: () => string = (() => {
     let next = 0;
     return () => `runtime-note-${++next}`;
   })(),
-  ports: Readonly<{ audio?: AudioPort; config?: ConfigStoragePort }> = {},
+  ports: Readonly<{
+    audio?: AudioPort;
+    config?: ConfigStoragePort;
+    midiInput?: MidiInputPort;
+    timers?: TimerPort;
+  }> = {},
 ): EditorController {
   const project = overrides.project ?? createDefaultProject();
   const initial: EditorInitialState = deepFreeze({
@@ -91,7 +134,7 @@ export function createRuntime(
     nextTrackId: () => 'unused-track-id',
     nextRunId: () => 'runtime-run',
     audio: ports.audio ?? idleAudioPort(),
-    timers: IDLE_TIMERS,
+    timers: ports.timers ?? IDLE_TIMERS,
     autosave: NOOP_AUTOSAVE_PORT,
     files: DEFAULT_TEST_FILE_PORT,
     decodeMidi: () => ({
@@ -102,7 +145,7 @@ export function createRuntime(
     encodeProject: UNUSED_PROJECT_ENCODER,
     encodeMidi: UNUSED_MIDI_ENCODER,
     config: ports.config ?? NOOP_CONFIG_STORAGE,
-    midiInput: NOOP_MIDI_INPUT_PORT,
+    midiInput: ports.midiInput ?? NOOP_MIDI_INPUT_PORT,
   });
 }
 

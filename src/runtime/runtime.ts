@@ -21,9 +21,10 @@ export function createEditor(
     modules.autosave.restore(modules.projectFile.replaceProject);
     modules.snapshot.publishIfChanged(previousCheckpoint);
   }
-  const unsubscribeMidi = ports.midiInput.subscribe((event) =>
-    modules.stepInput.handleMidiInput(event),
-  );
+  const unsubscribeMidi = ports.midiInput.subscribe((event) => {
+    if (!modules.recording.handleMidiInput(event))
+      modules.stepInput.handleMidiInput(event);
+  });
 
   return {
     getSnapshot(): AppSnapshot {

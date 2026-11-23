@@ -35,6 +35,7 @@ import type { createHead } from './head';
 import type { createPlayback } from './playback';
 import type { createPointer } from './pointer';
 import type { createProjectFile } from './project-file';
+import type { createRecording } from './recording';
 import type { createSettings } from './settings';
 import type { createStepInput } from './step-input';
 import type { createTrackPointer } from './track-pointer';
@@ -67,6 +68,7 @@ export type RuntimeChangeCheckpoint = Readonly<{
   pendingPasteUnlock: readonly TrackId[] | null;
   midiDeviceId: string | null;
   midiDevices: readonly MidiDeviceInfo[];
+  recording: boolean;
 }>;
 
 type SnapshotDependencies = Readonly<{
@@ -83,6 +85,7 @@ type SnapshotDependencies = Readonly<{
   head: ReturnType<typeof createHead>;
   trackPointer: ReturnType<typeof createTrackPointer>;
   stepInput: ReturnType<typeof createStepInput>;
+  recording: ReturnType<typeof createRecording>;
   followSuspension(): FollowResumeRule | null;
   notices(): readonly Notice[];
   listeners: ReadonlySet<() => void>;
@@ -207,6 +210,7 @@ export function createSnapshotBuilder(dependencies: SnapshotDependencies) {
       dependencies.stepInput.stepInputState(),
       geometry.tonnetz,
     );
+    const recordingPreviews = dependencies.recording.previews();
     const overlapPreview = gestureOverlapPreviews(
       state.editor.project,
       state.gesture,
@@ -219,7 +223,11 @@ export function createSnapshotBuilder(dependencies: SnapshotDependencies) {
       timelineEditor: state.timelineEditor,
       appearance: dependencies.settings.appearance,
       session,
-      previews: Object.freeze([...overlapPreview.previews, ...stepPreviews]),
+      previews: Object.freeze([
+        ...overlapPreview.previews,
+        ...stepPreviews,
+        ...recordingPreviews,
+      ]),
       hiddenNoteIds: overlapPreview.hiddenNoteIds,
       velocityPreview: gestureVelocities(state.gesture),
       marquee: dependencies.pointer.marquee(),
@@ -263,13 +271,14 @@ export function createSnapshotBuilder(dependencies: SnapshotDependencies) {
       trackDrag: dependencies.trackPointer.trackDrag(),
       renamingTrackId: dependencies.trackPointer.renamingTrackId(),
       playing: dependencies.playback.isPlaying(),
+      recording: dependencies.recording.isRecording(),
       followPlayback: !state.editor.session.followPlayback
         ? 'off'
         : dependencies.followSuspension() === null
           ? 'on'
           : 'suspended',
-      canUndo: canUndo(state.editor),
-      canRedo: canRedo(state.editor),
+      canUndo: !dependencies.recording.isRecording() && canUndo(state.editor),
+      canRedo: !dependencies.recording.isRecording() && canRedo(state.editor),
       pendingReplace:
         dependencies.projectFile.comparisonState().pendingReplacement !== null,
       dirty: state.editor.project !== state.savedProject,
@@ -317,6 +326,7 @@ export function createSnapshotBuilder(dependencies: SnapshotDependencies) {
       pendingPasteUnlock: dependencies.clipboard.pendingPasteUnlock(),
       midiDeviceId: midi.deviceId,
       midiDevices: midi.devices,
+      recording: dependencies.recording.isRecording(),
     });
   }
 
@@ -361,7 +371,8 @@ export function createSnapshotBuilder(dependencies: SnapshotDependencies) {
       previous.pendingPasteUnlock ===
         dependencies.clipboard.pendingPasteUnlock() &&
       previous.midiDeviceId === dependencies.stepInput.midiState().deviceId &&
-      previous.midiDevices === dependencies.stepInput.midiState().devices
+      previous.midiDevices === dependencies.stepInput.midiState().devices &&
+      previous.recording === dependencies.recording.isRecording()
     )
       return;
     publishSnapshot();

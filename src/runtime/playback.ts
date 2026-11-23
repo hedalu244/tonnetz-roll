@@ -1,5 +1,6 @@
 import { audibleTrackIds } from '../application/editor';
 import {
+  continuePastSongEnd as continuePastSongEndTransport,
   playbackTick,
   planWindow,
   metronomeVoices,
@@ -11,7 +12,11 @@ import {
   sustainedVoiceIds,
   transportEndsAt,
 } from '../application/transport';
-import type { LoopRequest, PlayingState } from '../application/transport';
+import type {
+  LoopRequest,
+  PlayingState,
+  TransportEndMode,
+} from '../application/transport';
 import {
   makeAudioSeconds,
   makeRunId,
@@ -32,6 +37,7 @@ import type { EditorRuntimeContext } from './context';
 type PlaybackDependencies = Readonly<{
   pagePlaybackHead(head: Tick): void;
   onPlaybackStopped(): void;
+  beforePlaybackStop(transport: PlayingState | null): void;
 }>;
 
 type PlaybackPhase =
@@ -101,6 +107,10 @@ export function createPlayback(
 
   function stopPlayback(publish = true): void {
     const current = phase;
+    if (current.kind === 'stopped') return;
+    deps.beforePlaybackStop(
+      current.kind === 'playing' ? current.transport : null,
+    );
     phase = STOPPED_PHASE;
     const wasPlaying = current.kind === 'playing';
     if (wasPlaying) {
@@ -240,13 +250,13 @@ export function createPlayback(
     context.publishSnapshot();
   }
 
-  function startPlayback(): void {
+  function startPlayback(endMode: TransportEndMode = 'song'): void {
     if (isPlaying() || context.state.disposed) return;
     const startingPhase: PlaybackPhase = Object.freeze({ kind: 'starting' });
     phase = startingPhase;
     const madeRunId = makeRunId(context.ports.nextRunId());
     if (!madeRunId.ok) {
-      phase = STOPPED_PHASE;
+      stopPlayback(false);
       context.addNotice(madeRunId.error.message);
       context.publishSnapshot();
       return;
@@ -261,7 +271,7 @@ export function createPlayback(
       }
       if (context.state.disposed || phase !== startingPhase) return;
       if (ready === null || !ready.ok) {
-        phase = STOPPED_PHASE;
+        stopPlayback(false);
         context.addNotice(
           ready?.error.message ?? '音声を初期化できませんでした。',
         );
@@ -273,7 +283,7 @@ export function createPlayback(
         now + context.initial.audio.startLeadSeconds,
       );
       if (!startTime.ok) {
-        phase = STOPPED_PHASE;
+        stopPlayback(false);
         context.addNotice(startTime.error.message);
         context.publishSnapshot();
         return;
@@ -286,9 +296,10 @@ export function createPlayback(
         startTime.value,
         loop,
         context.initial.timelineDefaults,
+        endMode,
       );
       if (state === null) {
-        phase = STOPPED_PHASE;
+        stopPlayback(false);
         context.publishSnapshot();
         return;
       }
@@ -309,6 +320,18 @@ export function createPlayback(
     stopPlayback(false);
     playHead = null;
     plannedUntil = 0;
+  }
+
+  function continuePastSongEnd(): void {
+    if (phase.kind !== 'playing') return;
+    phase = Object.freeze({
+      kind: 'playing',
+      transport: continuePastSongEndTransport(phase.transport),
+    });
+  }
+
+  function transport(): PlayingState | null {
+    return phase.kind === 'playing' ? phase.transport : null;
   }
 
   function updateAudibleTracks(
@@ -434,10 +457,12 @@ export function createPlayback(
 
   return {
     isPlaying,
+    transport,
     getPlayHead: () => playHead,
     comparisonState: () => ({ phase, playHead }),
     stopPlayback,
     startPlayback,
+    continuePastSongEnd,
     togglePlayback,
     stopForReplacement,
     updateAudibleTracks,

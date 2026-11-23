@@ -20,6 +20,7 @@ import { createIntentRouter } from './intent-router';
 import { createNoteCommands } from './note-commands';
 import { createNotices } from './notices';
 import { createPlayback } from './playback';
+import { createRecording } from './recording';
 import { createPointer } from './pointer';
 import { createProjectFile } from './project-file';
 import { createSettings } from './settings';
@@ -145,6 +146,9 @@ export function createEditorRuntimeModules(
       headActions.pagePlaybackHead(head);
     },
     onPlaybackStopped: follow.onPlaybackStopped,
+    beforePlaybackStop(transport): void {
+      recording.finish(transport);
+    },
   });
   const timeMap = createTimeMap(context, { mouse: () => settings.mouse });
   const tracks = createTracks(
@@ -213,6 +217,16 @@ export function createEditorRuntimeModules(
     commitNoteCommand: noteCommands.commitNoteCommand,
     handleAudition: audition.handleAudition,
   });
+  const recording = createRecording(context, {
+    getSnapshot: () => snapshotBuilder.getSnapshot(),
+    playback,
+    midiDeviceId: () => stepInputActions.midiState().deviceId,
+    clearStepInput: stepInputActions.clearStepInput,
+    sound: () => settings.sound,
+    makeNoteIds: noteCommands.makeNoteIds,
+    commitNoteCommand: noteCommands.commitNoteCommand,
+    handleAudition: audition.handleAudition,
+  });
   const snapshotBuilder = createSnapshotBuilder({
     context,
     settings,
@@ -224,6 +238,7 @@ export function createEditorRuntimeModules(
     head: headActions,
     trackPointer: trackPointerActions,
     stepInput: stepInputActions,
+    recording,
     followSuspension: follow.suspension,
     notices: notices.notices,
     listeners,
@@ -236,6 +251,7 @@ export function createEditorRuntimeModules(
     pointer: pointerActions,
     trackPointer: trackPointerActions,
     stepInput: stepInputActions,
+    recording,
     projectFile,
     clipboard,
     tracks,
@@ -264,6 +280,7 @@ export function createEditorRuntimeModules(
     pointer: pointerActions,
     trackPointer: trackPointerActions,
     stepInput: stepInputActions,
+    recording,
     notices,
     snapshot: snapshotBuilder,
     router: intentRouter,

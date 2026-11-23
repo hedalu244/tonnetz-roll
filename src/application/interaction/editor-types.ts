@@ -245,6 +245,7 @@ export type AppSnapshot = Readonly<{
   trackDrag: Readonly<{ trackId: TrackId; toIndex: number }> | null;
   renamingTrackId: TrackId | null;
   playing: boolean;
+  recording: boolean;
   followPlayback: 'on' | 'suspended' | 'off';
   canUndo: boolean;
   canRedo: boolean;

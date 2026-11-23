@@ -6,6 +6,7 @@ import type { createFollow } from './follow';
 import type { createHead } from './head';
 import type { createNoteCommands } from './note-commands';
 import type { createPlayback } from './playback';
+import type { createRecording } from './recording';
 import type { createPointer } from './pointer';
 import type { createProjectFile } from './project-file';
 import type { createSettings } from './settings';
@@ -30,6 +31,7 @@ type IntentRouterDependencies = Readonly<{
   follow: ReturnType<typeof createFollow>;
   viewport: ReturnType<typeof createViewportCommands>;
   playback: ReturnType<typeof createPlayback>;
+  recording: ReturnType<typeof createRecording>;
   head: ReturnType<typeof createHead>;
   notes: ReturnType<typeof createNoteCommands>;
   audition: ReturnType<typeof createAudition>;
@@ -44,6 +46,11 @@ export function createIntentRouter(dependencies: IntentRouterDependencies) {
     intent: Extract<EditorIntent, { type: 'shortcut' }>,
   ): void {
     const command = intent.command;
+    if (
+      dependencies.recording.isRecording() &&
+      (command === 'undo' || command === 'redo')
+    )
+      return;
     if (command === 'cancel') dependencies.trackPointer.clear();
     if (dependencies.head.isScrubbing() && command !== 'cancel') return;
     if (dependencies.head.handleShortcut(command)) {
@@ -73,6 +80,9 @@ export function createIntentRouter(dependencies: IntentRouterDependencies) {
         return;
       case 'toggle-playback':
         dependencies.playback.togglePlayback(false);
+        return;
+      case 'toggle-recording':
+        dependencies.recording.toggle();
         return;
       case 'toggle-loop':
       case 'toggle-metronome':
@@ -163,8 +173,11 @@ export function createIntentRouter(dependencies: IntentRouterDependencies) {
         dependencies.playback.stopPlayback(false);
         return;
       case 'refresh-midi-devices':
+        dependencies.stepInput.handleIntent(intent);
+        return;
       case 'connect-midi-device':
       case 'disconnect-midi-device':
+        dependencies.recording.finish(null);
         dependencies.stepInput.handleIntent(intent);
         return;
       case 'new-project':
