@@ -9,7 +9,12 @@ import type {
   StepInputContext,
   StepInputState,
 } from '../../src/application/interaction';
-import { makeMidiNote, makeNoteId, makeVelocity } from '../../src/core/model';
+import {
+  makeAudioSeconds,
+  makeMidiNote,
+  makeNoteId,
+  makeVelocity,
+} from '../../src/core/model';
 import type { Project, Tick } from '../../src/core/model';
 import {
   createDefaultProject,
@@ -24,6 +29,12 @@ const projection = Object.freeze({
   basisId: createDefaultProject().space.basis.id,
   horizontalForm: Object.freeze([1, 0]) as readonly [number, number],
 });
+
+function audioTime(seconds: number) {
+  const result = makeAudioSeconds(seconds);
+  if (!result.ok) throw new Error('audio time fixture is invalid');
+  return result.value;
+}
 
 function context(
   project: Project = createDefaultProject(),
@@ -63,7 +74,7 @@ function noteOn(
     channel,
     note: note.value,
     velocity: velocity.value,
-    receivedAt: 100,
+    receivedAt: audioTime(100),
   });
 }
 
@@ -78,7 +89,7 @@ function noteOff(
     deviceId: 'device-1',
     channel,
     note: note.value,
-    receivedAt: 200,
+    receivedAt: audioTime(200),
   });
 }
 

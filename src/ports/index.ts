@@ -170,6 +170,15 @@ export interface AudioPort {
   dispose(): void;
 }
 
+export type ClockSample = Readonly<{
+  audioTime: AudioSeconds;
+  deviceMilliseconds: number;
+}>;
+
+export interface AudioClockPort {
+  sampleClock(): ClockSample;
+}
+
 export interface TimerPort {
   every(intervalMs: number, callback: () => void): () => void;
   after(delayMs: number, callback: () => void): () => void;
@@ -190,20 +199,21 @@ export type MidiInputEvent =
       channel: number;
       note: MidiNote;
       velocity: Velocity;
-      receivedAt: number;
+      receivedAt: AudioSeconds;
     }>
   | Readonly<{
       type: 'note-off';
       deviceId: string;
       channel: number;
       note: MidiNote;
-      receivedAt: number;
+      receivedAt: AudioSeconds;
     }>
   | Readonly<{ type: 'disconnected'; deviceId: string }>;
 
 export interface MidiInputPort {
   listDevices(): Promise<Result<readonly MidiDeviceInfo[], MidiDeviceError>>;
   connect(deviceId: string): Promise<Result<void, MidiDeviceError>>;
+  audioNow(): AudioSeconds;
   subscribe(listener: (event: MidiInputEvent) => void): () => void;
   disconnect(): void;
 }

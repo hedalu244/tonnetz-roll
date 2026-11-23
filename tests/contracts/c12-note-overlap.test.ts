@@ -223,6 +223,7 @@ function midiInputPort(): MidiInputPort {
   return {
     listDevices: async () => ok([]),
     connect: async () => ok(undefined),
+    audioNow: () => required(makeAudioSeconds(0)),
     disconnect: () => undefined,
     subscribe(listener) {
       listeners.add(listener);
@@ -835,6 +836,7 @@ describe('C12 note overlap runtime', () => {
     const midi: MidiInputPort = {
       listDevices: async () => ok([{ id: 'keyboard', name: 'Keyboard' }]),
       connect: async () => ok(undefined),
+      audioNow: () => required(makeAudioSeconds(0)),
       disconnect: () => undefined,
       subscribe(listener) {
         listeners.add(listener);
@@ -868,14 +870,14 @@ describe('C12 note overlap runtime', () => {
               channel: 0,
               note: pitch,
               velocity,
-              receivedAt,
+              receivedAt: required(makeAudioSeconds(receivedAt)),
             }
           : {
               type,
               deviceId: 'keyboard',
               channel: 0,
               note: pitch,
-              receivedAt,
+              receivedAt: required(makeAudioSeconds(receivedAt)),
             };
       for (const listener of listeners) listener(deepFreeze(event));
     }

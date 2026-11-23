@@ -1,9 +1,13 @@
 import type { MidiInputPort } from '../../src/ports';
-import { ok } from '../../src/core/model';
+import { makeAudioSeconds, ok } from '../../src/core/model';
+
+const ZERO_AUDIO_TIME = makeAudioSeconds(0);
+if (!ZERO_AUDIO_TIME.ok) throw new Error('zero is a valid audio time');
 
 export const NOOP_MIDI_INPUT_PORT: MidiInputPort = Object.freeze({
   listDevices: async () => ok(Object.freeze([])),
   connect: async () => ok(undefined),
+  audioNow: () => ZERO_AUDIO_TIME.value,
   subscribe: () => () => undefined,
   disconnect: () => undefined,
 });

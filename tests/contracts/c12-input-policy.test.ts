@@ -90,6 +90,10 @@ class FakeMidiInput implements MidiInputPort {
     };
   }
 
+  audioNow() {
+    return required(makeAudioSeconds(0));
+  }
+
   disconnect(): void {
     // Device disconnect does not remove the runtime's event subscription.
   }
@@ -327,6 +331,7 @@ function midiEvent(
   velocityNumber = 96,
 ): MidiInputEvent {
   const note = required(makeMidiNote(noteNumber));
+  const receivedAt = required(makeAudioSeconds(type === 'note-on' ? 10 : 20));
   if (type === 'note-on')
     return {
       type,
@@ -334,14 +339,14 @@ function midiEvent(
       channel: 0,
       note,
       velocity: required(makeVelocity(velocityNumber)),
-      receivedAt: 10,
+      receivedAt,
     };
   return {
     type,
     deviceId: 'device-a',
     channel: 0,
     note,
-    receivedAt: 20,
+    receivedAt,
   };
 }
 

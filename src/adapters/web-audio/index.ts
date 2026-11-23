@@ -1,6 +1,12 @@
 import { err, makeAudioSeconds, ok, VELOCITY_MAX } from '../../core/model';
 import type { AudioSeconds, RunId, VoiceId } from '../../core/model';
-import type { AudioError, AudioPort, VoicePlan } from '../../ports';
+import type {
+  AudioClockPort,
+  AudioError,
+  AudioPort,
+  ClockSample,
+  VoicePlan,
+} from '../../ports';
 
 type WebAudioConfig = Readonly<{
   waveform: OscillatorType;
@@ -43,7 +49,8 @@ function contextState(context: AudioContext): AudioContextState {
 export function createWebAudioPort(
   config: WebAudioConfig,
   ContextConstructor?: AudioContextConstructor,
-): AudioPort {
+  deviceNow: () => number = () => performance.now(),
+): AudioPort & AudioClockPort {
   let context: AudioContext | null = null;
   let masterGain: GainNode | null = null;
   let disposed = false;
@@ -96,6 +103,42 @@ export function createWebAudioPort(
     const fallback = makeAudioSeconds(0);
     if (fallback.ok) return fallback.value;
     throw new Error('audio clock must accept zero');
+  }
+
+  function sampleClock(): ClockSample {
+    if (context === null)
+      return Object.freeze({
+        audioTime: now(),
+        deviceMilliseconds: deviceNow(),
+      });
+
+    try {
+      const timestamp = context.getOutputTimestamp?.();
+      const contextTime = timestamp?.contextTime;
+      const performanceTime = timestamp?.performanceTime;
+      if (
+        typeof contextTime === 'number' &&
+        Number.isFinite(contextTime) &&
+        contextTime >= 0 &&
+        typeof performanceTime === 'number' &&
+        Number.isFinite(performanceTime) &&
+        performanceTime > 0
+      ) {
+        const result = makeAudioSeconds(contextTime);
+        if (result.ok)
+          return Object.freeze({
+            audioTime: result.value,
+            deviceMilliseconds: performanceTime,
+          });
+      }
+    } catch {
+      // 出力時刻を取得できない間はAudioContextの時計を使う。
+    }
+
+    return Object.freeze({
+      audioTime: now(),
+      deviceMilliseconds: deviceNow(),
+    });
   }
 
   function safeCutTime(requestedAt: AudioSeconds): number {
@@ -253,6 +296,7 @@ export function createWebAudioPort(
       return ok(undefined);
     },
     now,
+    sampleClock,
     schedule(run, plans) {
       if (disposed)
         return err(

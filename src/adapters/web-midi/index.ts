@@ -1,10 +1,24 @@
-import { err, makeMidiNote, makeVelocity, ok } from '../../core/model';
+import {
+  err,
+  makeAudioSeconds,
+  makeMidiNote,
+  makeVelocity,
+  ok,
+} from '../../core/model';
+import type { AudioSeconds } from '../../core/model';
 import type {
+  AudioClockPort,
   MidiDeviceError,
   MidiDeviceInfo,
   MidiInputEvent,
   MidiInputPort,
 } from '../../ports';
+
+const ZERO_AUDIO_TIME: AudioSeconds = (() => {
+  const result = makeAudioSeconds(0);
+  if (!result.ok) throw new Error('zero is a valid audio time');
+  return result.value;
+})();
 
 function deviceError(
   code: MidiDeviceError['code'],
@@ -23,7 +37,9 @@ function accessRequest(): Promise<MIDIAccess> {
 }
 
 export function createWebMidiInputPort(
+  clock: AudioClockPort,
   access: () => Promise<MIDIAccess> = accessRequest,
+  deviceNow: () => number = () => performance.now(),
 ): MidiInputPort {
   let midiAccess: MIDIAccess | null = null;
   let accessPromise: Promise<MIDIAccess> | null = null;
@@ -32,6 +48,17 @@ export function createWebMidiInputPort(
   let stateChangeListener: ((event: MIDIConnectionEvent) => void) | null = null;
   let connectionOperation = 0;
   const listeners = new Set<(event: MidiInputEvent) => void>();
+
+  function audioTimeFor(deviceMilliseconds: number): AudioSeconds {
+    const sample = clock.sampleClock();
+    const seconds =
+      sample.audioTime +
+      (deviceMilliseconds - sample.deviceMilliseconds) / 1000;
+    const result = makeAudioSeconds(
+      Number.isFinite(seconds) ? Math.max(0, seconds) : 0,
+    );
+    return result.ok ? result.value : ZERO_AUDIO_TIME;
+  }
 
   function publish(event: MidiInputEvent): void {
     for (const listener of [...listeners]) listener(event);
@@ -166,7 +193,7 @@ export function createWebMidiInputPort(
               channel,
               note: note.value,
               velocity: checkedVelocity.value,
-              receivedAt: event.timeStamp,
+              receivedAt: audioTimeFor(event.timeStamp),
             }),
           );
         } else if (kind === 0x80 || (kind === 0x90 && velocity === 0)) {
@@ -176,13 +203,16 @@ export function createWebMidiInputPort(
               deviceId: input.id,
               channel,
               note: note.value,
-              receivedAt: event.timeStamp,
+              receivedAt: audioTimeFor(event.timeStamp),
             }),
           );
         }
       };
       input.addEventListener('midimessage', messageListener);
       return ok(undefined);
+    },
+    audioNow() {
+      return audioTimeFor(deviceNow());
     },
     subscribe(listener) {
       listeners.add(listener);

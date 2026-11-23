@@ -92,6 +92,12 @@ class FakeMidiInput implements MidiInputPort {
     this.disconnectCalls += 1;
   }
 
+  audioNow() {
+    const result = makeAudioSeconds(0);
+    if (!result.ok) throw new Error('zero is a valid audio time');
+    return result.value;
+  }
+
   emit(event: MidiInputEvent): void {
     for (const listener of [...this.listeners]) listener(deepFreeze(event));
   }
@@ -220,6 +226,8 @@ function midiEvent(
   const velocity = makeVelocity(velocityNumber);
   if (!note.ok || !velocity.ok)
     throw new Error('fixture MIDI data must be valid');
+  const receivedAt = makeAudioSeconds(type === 'note-on' ? 10 : 20);
+  if (!receivedAt.ok) throw new Error('audio time fixture is invalid');
   return type === 'note-on'
     ? {
         type,
@@ -227,14 +235,14 @@ function midiEvent(
         channel,
         note: note.value,
         velocity: velocity.value,
-        receivedAt: 10,
+        receivedAt: receivedAt.value,
       }
     : {
         type,
         deviceId: 'device-a',
         channel,
         note: note.value,
-        receivedAt: 20,
+        receivedAt: receivedAt.value,
       };
 }
 

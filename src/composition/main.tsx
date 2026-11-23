@@ -83,6 +83,7 @@ async function startApplication(): Promise<void> {
   const view = createDefaultViewConfig();
   const interaction = createDefaultInteractionConfig();
   const audio = createDefaultAudioConfig();
+  const audioPort = createWebAudioPort(audio);
   const controller = createEditor(
     {
       project,
@@ -105,7 +106,7 @@ async function startApplication(): Promise<void> {
       nextNoteId: () => crypto.randomUUID(),
       nextTrackId: () => crypto.randomUUID(),
       nextRunId: () => crypto.randomUUID(),
-      audio: createWebAudioPort(audio),
+      audio: audioPort,
       timers: createBrowserTimerPort(),
       files: createBrowserFilePort(),
       decodeMidi: importMidi,
@@ -114,7 +115,7 @@ async function startApplication(): Promise<void> {
       encodeProject,
       config: settings,
       autosave,
-      midiInput: createWebMidiInputPort(),
+      midiInput: createWebMidiInputPort(audioPort),
     },
   );
 
