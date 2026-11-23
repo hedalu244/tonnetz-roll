@@ -801,6 +801,39 @@ function chasedMessages(
   );
 }
 
+function orderedPassthroughMessages(
+  messages: TimedPassthroughMessage[],
+): readonly TimedMidiOutputMessage[] {
+  messages.sort(
+    (left, right) =>
+      left.at - right.at ||
+      left.messageOrder - right.messageOrder ||
+      left.trackOrder - right.trackOrder ||
+      left.eventOrder - right.eventOrder,
+  );
+  return Object.freeze(
+    messages.map(({ at, message }) => Object.freeze({ at, message })),
+  );
+}
+
+export function passthroughChase(
+  state: PlayingState,
+  at: AudioSeconds,
+  tracks: ReadonlySet<TrackId>,
+): readonly TimedMidiOutputMessage[] {
+  const position = playbackPosition(state, at);
+  if (!position.ok || position.value === null) return Object.freeze([]);
+  const startTick = makeTick(Math.floor(position.value.tick));
+  if (!startTick.ok) return Object.freeze([]);
+
+  const messages: TimedPassthroughMessage[] = [];
+  state.project.tracks.forEach((track, trackOrder) => {
+    if (tracks.has(track.id))
+      messages.push(...chasedMessages(track, trackOrder, startTick.value, at));
+  });
+  return orderedPassthroughMessages(messages);
+}
+
 export function passthroughMessages(
   state: PlayingState,
   range: AudioTimeRange,
@@ -857,16 +890,7 @@ export function passthroughMessages(
     });
   }
 
-  messages.sort(
-    (left, right) =>
-      left.at - right.at ||
-      left.messageOrder - right.messageOrder ||
-      left.trackOrder - right.trackOrder ||
-      left.eventOrder - right.eventOrder,
-  );
-  return Object.freeze(
-    messages.map(({ at, message }) => Object.freeze({ at, message })),
-  );
+  return orderedPassthroughMessages(messages);
 }
 
 export type VoiceCut = Readonly<{ voiceId: VoiceId; at: AudioSeconds }>;

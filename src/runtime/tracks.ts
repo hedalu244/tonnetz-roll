@@ -6,6 +6,7 @@ import {
 import type { TrackView } from '../application/editor';
 import type { EditorIntent } from '../application/interaction';
 import type { ShortcutCommand, TrackPalette } from '../application/config';
+import type { SoundOutput } from '../application/config';
 import {
   makeTrackId,
   makeOklchColor,
@@ -23,6 +24,7 @@ type PlaybackTrackActions = Readonly<{
     previous: ReadonlySet<TrackId>,
     current: ReadonlySet<TrackId>,
   ): void;
+  destination(): SoundOutput;
 }>;
 
 export function createTracks(
@@ -67,7 +69,7 @@ export function createTracks(
     const previousAudible = audibleTrackIds(
       context.state.editor.project,
       context.state.editor.session,
-      'built-in',
+      playback.destination(),
     );
     const views: Record<TrackId, TrackView> = {
       ...context.state.editor.session.trackViews,
@@ -79,7 +81,7 @@ export function createTracks(
       audibleTrackIds(
         context.state.editor.project,
         context.state.editor.session,
-        'built-in',
+        playback.destination(),
       ),
     );
   }
@@ -89,7 +91,11 @@ export function createTracks(
     changes: Partial<TrackView>,
   ): void {
     const track = trackOf(trackId);
-    if (track === undefined || isPercussionTrack(track)) return;
+    if (
+      track === undefined ||
+      (isPercussionTrack(track) && playback.destination() !== 'midi-device')
+    )
+      return;
     const current = trackViewOf(context.state.editor.session, trackId);
     const next = {
       ...current,
@@ -288,23 +294,24 @@ export function createTracks(
     const target = trackOf(trackId);
     if (
       target === undefined ||
-      isPercussionTrack(target) ||
+      (isPercussionTrack(target) && playback.destination() !== 'midi-device') ||
       context.isGestureActive()
     )
       return;
-    const pitchedTracks = context.state.editor.project.tracks.filter(
-      (track) => !isPercussionTrack(track),
+    const soloTracks = context.state.editor.project.tracks.filter(
+      (track) =>
+        playback.destination() === 'midi-device' || !isPercussionTrack(track),
     );
     const targetView = trackViewOf(context.state.editor.session, trackId);
     const isOnlySolo =
       targetView.soloed &&
-      pitchedTracks.every(
+      soloTracks.every(
         ({ id }) =>
           id === trackId ||
           !trackViewOf(context.state.editor.session, id).soloed,
       );
     updateTrackViews((views) => {
-      for (const track of context.state.editor.project.tracks) {
+      for (const track of soloTracks) {
         const current = trackViewOf(context.state.editor.session, track.id);
         views[track.id] = Object.freeze({
           ...current,

@@ -3,38 +3,18 @@ import type {
   MidiOutputSnapshot,
 } from '../application/interaction';
 import type { SoundPreferences } from '../application/config';
-import { makeAudioSeconds } from '../core/model';
-import type { AudioSeconds, RunId, VoiceId } from '../core/model';
+import { makeAudioSeconds, ok } from '../core/model';
+import type { AudioSeconds, Result, RunId, VoiceId } from '../core/model';
 import { silenceMessages, voiceMidiNote } from '../application/transport';
-import type { EditorInitialState } from './state';
 import type {
-  AudioPort,
+  AudioError,
   MidiDeviceInfo,
   MidiOutputMessage,
   MidiOutputEvent,
-  MidiOutputPort,
   NoteVoicePlan,
   TimedMidiOutputMessage,
-  TimerPort,
 } from '../ports';
-import type { Project } from '../core/model';
 import type { EditorRuntimeContext } from './context';
-
-type MidiOutputContext = Pick<
-  EditorRuntimeContext,
-  'addNotice' | 'publishSnapshot'
-> & {
-  readonly initial: Pick<EditorInitialState, 'audio' | 'midiReference'>;
-  readonly ports: Readonly<{
-    audio: Pick<AudioPort, 'now'>;
-    midiOutput: MidiOutputPort;
-    timers: TimerPort;
-  }>;
-  readonly state: Readonly<{
-    disposed: boolean;
-    editor: Readonly<{ project: Project }>;
-  }>;
-};
 
 type MidiOutputDependencies = Readonly<{
   getSound(): SoundPreferences;
@@ -53,10 +33,13 @@ type ScheduledVoice = {
 };
 
 export function createMidiOutput(
-  context: MidiOutputContext,
+  context: EditorRuntimeContext,
   dependencies: MidiOutputDependencies,
 ): Readonly<{
-  schedule(run: RunId, voices: readonly NoteVoicePlan[]): void;
+  schedule(
+    run: RunId,
+    voices: readonly NoteVoicePlan[],
+  ): Result<void, AudioError>;
   cancelVoices(
     run: RunId,
     voiceIds: readonly VoiceId[],
@@ -178,8 +161,11 @@ export function createMidiOutput(
     voices.clear();
   }
 
-  function schedule(run: RunId, plannedVoices: readonly NoteVoicePlan[]): void {
-    if (connectedDeviceId === null) return;
+  function schedule(
+    run: RunId,
+    plannedVoices: readonly NoteVoicePlan[],
+  ): Result<void, AudioError> {
+    if (connectedDeviceId === null) return ok(undefined);
     for (const planned of plannedVoices) {
       if (voices.get(run)?.has(planned.voiceId)) continue;
       const target = voiceMidiNote(
@@ -225,6 +211,7 @@ export function createMidiOutput(
     }
     syncScheduler();
     flushDueNoteOffs();
+    return ok(undefined);
   }
 
   function cancelSelectedVoices(
@@ -383,11 +370,11 @@ export function createMidiOutput(
   function handlePortEvent(event: MidiOutputEvent): void {
     if (event.type !== 'disconnected' || event.deviceId !== connectedDeviceId)
       return;
+    silence(context.ports.audio.now());
     connectedDeviceId = null;
     midiDevices = Object.freeze(
       midiDevices.filter(({ id }) => id !== event.deviceId),
     );
-    clearVoices();
     context.publishSnapshot();
   }
 

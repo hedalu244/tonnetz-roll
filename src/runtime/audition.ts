@@ -7,9 +7,11 @@ import type {
   RunId,
   TrackId,
 } from '../core/model';
+import type { SoundOutput } from '../application/config';
 import { resolvePitch } from '../core/pitch';
 import type { AudioError, NoteVoicePlan } from '../ports';
 import type { EditorRuntimeContext } from './context';
+import type { createVoiceRouting } from './voice-routing';
 
 const POINTER_VOICE_KEY = 'pointer';
 
@@ -24,9 +26,13 @@ type AuditionVoice = Readonly<{
   phase: 'starting' | 'sounding';
   startedAt: AudioSeconds | null;
   released: boolean;
+  destination: SoundOutput;
 }>;
 
-export function createAudition(context: EditorRuntimeContext) {
+export function createAudition(
+  context: EditorRuntimeContext,
+  routing: ReturnType<typeof createVoiceRouting>,
+) {
   const voices = new Map<string, AuditionVoice>();
   let nextToken = 0;
 
@@ -38,7 +44,9 @@ export function createAudition(context: EditorRuntimeContext) {
     const current = voices.get(key);
     if (current === undefined) return;
     voices.delete(key);
-    context.ports.audio.cancelRun(current.runId, context.ports.audio.now());
+    routing
+      .outputFor(current.destination)
+      .cancelRun(current.runId, context.ports.audio.now());
   }
 
   function stopVoice(key: string, mode: 'finish' | 'cut'): void {
@@ -62,10 +70,9 @@ export function createAudition(context: EditorRuntimeContext) {
       return;
     }
     const now = context.ports.audio.now();
-    context.ports.audio.cancelRun(
-      current.runId,
-      now > minEnd.value ? now : minEnd.value,
-    );
+    routing
+      .outputFor(current.destination)
+      .cancelRun(current.runId, now > minEnd.value ? now : minEnd.value);
   }
 
   function stopAllVoices(): void {
@@ -74,7 +81,17 @@ export function createAudition(context: EditorRuntimeContext) {
     if (current.length === 0) return;
     const now = context.ports.audio.now();
     for (const voice of current)
-      context.ports.audio.cancelRun(voice.runId, now);
+      routing.outputFor(voice.destination).cancelRun(voice.runId, now);
+  }
+
+  function syncDestination(): void {
+    const destination = routing.destination();
+    const now = context.ports.audio.now();
+    for (const [key, voice] of voices) {
+      if (voice.destination === destination) continue;
+      voices.delete(key);
+      routing.outputFor(voice.destination).cancelRun(voice.runId, now);
+    }
   }
 
   function startVoice(
@@ -90,6 +107,7 @@ export function createAudition(context: EditorRuntimeContext) {
     if (existing !== undefined) cancelVoice(key);
 
     const token = ++nextToken;
+    const destination = routing.destination();
     const madeRunId = makeRunId(context.ports.nextRunId());
     if (!madeRunId.ok) {
       context.addNotice(madeRunId.error.message);
@@ -123,6 +141,7 @@ export function createAudition(context: EditorRuntimeContext) {
         phase: 'starting',
         startedAt: null,
         released: false,
+        destination,
       }),
     );
 
@@ -182,10 +201,14 @@ export function createAudition(context: EditorRuntimeContext) {
         trackId: sounding.trackId,
         pitch: sounding.pitch,
       });
-      const result = context.ports.audio.schedule(runId, [voice]);
+      const result = routing
+        .outputFor(sounding.destination)
+        .schedule(runId, [voice]);
       if (!result.ok) {
         if (isCurrent(key, token)) voices.delete(key);
-        context.ports.audio.cancelRun(runId, context.ports.audio.now());
+        routing
+          .outputFor(sounding.destination)
+          .cancelRun(runId, context.ports.audio.now());
         context.addNotice(result.error.message);
         context.publishSnapshot();
         return;
@@ -226,5 +249,9 @@ export function createAudition(context: EditorRuntimeContext) {
     }
   }
 
-  return { handleAudition, stopAudition: stopAllVoices };
+  return {
+    handleAudition,
+    stopAudition: stopAllVoices,
+    syncDestination,
+  };
 }

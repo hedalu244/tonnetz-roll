@@ -10,6 +10,7 @@ import type {
   PointerContext,
   PointerModifiers,
   ResolvedAppearance,
+  SoundOutput,
   SoundPreferences,
   ShortcutCommand,
   TonnetzShapePreferences,
@@ -235,6 +236,7 @@ export type MidiOutputSnapshot = MidiDeviceSnapshot;
 export type AppSnapshot = Readonly<{
   tonnetzShape: TonnetzShapePreferences;
   sound: SoundPreferences;
+  soundDestination: SoundOutput;
   editor: EditorState;
   scene: EditorScene;
   appearance: ResolvedAppearance;

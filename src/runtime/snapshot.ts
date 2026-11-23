@@ -25,6 +25,7 @@ import type {
   TimelineEditorSnapshot,
 } from '../application/interaction';
 import type { Note, TrackId } from '../core/model';
+import type { SoundOutput } from '../application/config';
 import type { MidiDeviceInfo } from '../ports';
 import type { EditorRuntimeContext } from './context';
 import type { TimelineEditorTarget } from './state';
@@ -37,6 +38,7 @@ import type { createPointer } from './pointer';
 import type { createProjectFile } from './project-file';
 import type { createRecording } from './recording';
 import type { createSettings } from './settings';
+import type { createAudition } from './audition';
 import type { createStepInput } from './step-input';
 import type { createMidiOutput } from './midi-output';
 import type { createTrackPointer } from './track-pointer';
@@ -89,6 +91,8 @@ type SnapshotDependencies = Readonly<{
   trackPointer: ReturnType<typeof createTrackPointer>;
   stepInput: ReturnType<typeof createStepInput>;
   midiOutput: ReturnType<typeof createMidiOutput>;
+  audition: ReturnType<typeof createAudition>;
+  soundDestination(): SoundOutput;
   recording: ReturnType<typeof createRecording>;
   followSuspension(): FollowResumeRule | null;
   notices(): readonly Notice[];
@@ -267,6 +271,7 @@ export function createSnapshotBuilder(dependencies: SnapshotDependencies) {
       mouse: dependencies.settings.mouse,
       tonnetzShape: dependencies.settings.tonnetzShape,
       sound: dependencies.settings.sound,
+      soundDestination: dependencies.soundDestination(),
       layoutPreferences: dependencies.settings.layoutPreferences,
       contextMenu: state.contextMenu,
       timelineEditor,
@@ -393,6 +398,7 @@ export function createSnapshotBuilder(dependencies: SnapshotDependencies) {
   function publishSnapshot(): void {
     if (state.disposed) return;
     dependencies.playback.syncTransport();
+    dependencies.audition.syncDestination();
     dependencies.autosave.onSnapshotPublished();
     snapshot = makeSnapshot();
     for (const listener of [...dependencies.listeners]) {

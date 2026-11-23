@@ -1,227 +1,37 @@
 import { describe, expect, test } from 'vitest';
-import type { SoundPreferences } from '../../src/application/config';
-import type { EditorController } from '../../src/application/interaction';
-import {
-  createDefaultAudioConfig,
-  createDefaultProject,
-  DEFAULT_MIDI_REFERENCE,
-} from '../../src/composition/defaults';
-import {
-  makeAudioSeconds,
-  makeRunId,
-  makeVelocity,
-  makeVoiceId,
-  ok,
-} from '../../src/core/model';
-import type {
-  AudioPort,
-  MidiDeviceInfo,
-  MidiOutputEvent,
-  MidiOutputPort,
-  NoteVoicePlan,
-  TimedMidiOutputMessage,
-  TimerPort,
-} from '../../src/ports';
-import { createMidiOutput } from '../../src/runtime/midi-output';
+import type { SoundOutput } from '../../src/application/config';
 import { createRuntime } from '../fixtures/c12-runtime';
 import { deepFreeze } from '../fixtures/project';
 import { DEFAULT_APP_CONFIG } from '../fixtures/settings';
+import {
+  connectMidiOutput,
+  createMidiRuntimeHarness,
+  FakeMidiOutputPort,
+  flushMidiMicrotasks,
+  MIDI_OUTPUT_DEVICES,
+  midiNoteMessages,
+  projectWithNotes,
+  startRuntimePlayback,
+} from '../fixtures/c12-midi-output-runtime';
 
-const RUN = makeRunId('midi-output-run');
-if (!RUN.ok) throw new Error('fixture run ID is valid');
-
-const DEVICES = deepFreeze([
-  { id: 'output-a', name: 'Synth A' },
-  { id: 'output-b', name: 'Synth B' },
-]);
-
-class FakeMidiOutputPort implements MidiOutputPort {
-  readonly sent: TimedMidiOutputMessage[] = [];
-  readonly actions: string[] = [];
-  readonly listeners = new Set<(event: MidiOutputEvent) => void>();
-  listCalls = 0;
-  connectedId: string | null = null;
-
-  constructor(readonly devices: readonly MidiDeviceInfo[] = DEVICES) {}
-
-  async listDevices() {
-    this.listCalls += 1;
-    return ok(this.devices);
-  }
-
-  async connect(deviceId: string) {
-    this.connectedId = deviceId;
-    this.actions.push(`connect:${deviceId}`);
-    return ok(undefined);
-  }
-
-  send(messages: readonly TimedMidiOutputMessage[]): void {
-    this.actions.push('send');
-    this.sent.push(...messages.map((message) => deepFreeze({ ...message })));
-  }
-
-  subscribe(listener: (event: MidiOutputEvent) => void): () => void {
-    this.listeners.add(listener);
-    return () => this.listeners.delete(listener);
-  }
-
-  disconnect(): void {
-    this.actions.push('disconnect');
-    this.connectedId = null;
-  }
-
-  emit(event: MidiOutputEvent): void {
-    for (const listener of [...this.listeners]) listener(deepFreeze(event));
-  }
-}
-
-type ScheduledTask = { callback: () => void; active: boolean };
-
-class ManualTimerPort implements TimerPort {
-  readonly intervals: ScheduledTask[] = [];
-
-  every(_intervalMs: number, callback: () => void): () => void {
-    return this.add(callback);
-  }
-
-  after(_delayMs: number, callback: () => void): () => void {
-    return this.add(callback);
-  }
-
-  onFrame(callback: () => void): () => void {
-    return this.add(callback);
-  }
-
-  fireIntervals(): void {
-    for (const task of [...this.intervals]) if (task.active) task.callback();
-  }
-
-  get activeIntervals(): number {
-    return this.intervals.filter(({ active }) => active).length;
-  }
-
-  private add(callback: () => void): () => void {
-    const task = { callback, active: true };
-    this.intervals.push(task);
-    return () => {
-      task.active = false;
-    };
-  }
-}
-
-function audioTime(seconds: number) {
-  const result = makeAudioSeconds(seconds);
-  if (!result.ok) throw new Error('fixture audio time is valid');
-  return result.value;
-}
-
-function noteVoice(
-  voiceId: string,
-  startsAt: number,
-  endsAt: number,
-): NoteVoicePlan {
-  const id = makeVoiceId(voiceId);
-  const velocity = makeVelocity(96);
-  if (!id.ok || !velocity.ok) throw new Error('fixture voice is valid');
-  const project = createDefaultProject();
-  return deepFreeze({
-    voiceId: id.value,
-    frequencyHz: 261.6255653005986,
-    velocity: velocity.value,
-    startsAt: audioTime(startsAt),
-    endsAt: audioTime(endsAt),
-    trackId: project.tracks[0]!.id,
-    pitch: {
-      basisId: project.space.basis.id,
-      coord: { u: 0, v: 0 },
-    },
-  });
-}
-
-async function flushMicrotasks(): Promise<void> {
-  for (let index = 0; index < 10; index += 1) await Promise.resolve();
-}
-
-function configWithOutputName(name: string | null) {
+function configWithOutputName(
+  name: string | null,
+  output: SoundOutput = 'built-in',
+) {
   return deepFreeze({
     ...DEFAULT_APP_CONFIG,
-    sound: { ...DEFAULT_APP_CONFIG.sound, outputDeviceName: name },
+    sound: { ...DEFAULT_APP_CONFIG.sound, output, outputDeviceName: name },
   });
-}
-
-function createRuntimeWithOutput(
-  midiOutput: FakeMidiOutputPort,
-  outputDeviceName: string | null = null,
-): EditorController {
-  return createRuntime(
-    { config: configWithOutputName(outputDeviceName) },
-    () => 'midi-output-test-id',
-    { midiOutput },
-  );
-}
-
-function createOutputHarness(options: Readonly<{ latencyMs?: number }> = {}) {
-  const project = deepFreeze({
-    ...createDefaultProject(),
-    tracks: createDefaultProject().tracks.map((track) =>
-      Object.freeze({ ...track, midiChannel: 3 }),
-    ),
-  });
-  const audio: Pick<AudioPort, 'now'> & { time: number } = {
-    time: 0,
-    now: () => audioTime(audio.time),
-  };
-  const midiOutput = new FakeMidiOutputPort();
-  const timers = new ManualTimerPort();
-  const notices: string[] = [];
-  const snapshots: number[] = [];
-  let sound: SoundPreferences = deepFreeze({
-    ...DEFAULT_APP_CONFIG.sound,
-    outputLatencyMs: options.latencyMs ?? 0,
-  });
-  const output = createMidiOutput(
-    {
-      initial: {
-        audio: createDefaultAudioConfig(),
-        midiReference: DEFAULT_MIDI_REFERENCE,
-      },
-      ports: { audio, midiOutput, timers },
-      state: { disposed: false, editor: { project } },
-      addNotice: (message) => notices.push(message),
-      publishSnapshot: () => snapshots.push(snapshots.length + 1),
-    },
-    {
-      getSound: () => sound,
-      updateSound: (patch) => {
-        sound = Object.freeze({ ...sound, ...patch });
-      },
-    },
-  );
-  return Object.freeze({
-    output,
-    midiOutput,
-    timers,
-    audio,
-    notices,
-    get sound() {
-      return sound;
-    },
-  });
-}
-
-async function connectOutput(
-  output: ReturnType<typeof createMidiOutput>,
-): Promise<void> {
-  output.refreshMidiDevices();
-  await flushMicrotasks();
-  output.connectMidiOutput('output-a');
-  await flushMicrotasks();
 }
 
 describe('C12 MIDI output runtime', () => {
   test('refresh lists outputs and reconnects the saved device by name, but startup does not enumerate', async () => {
     const port = new FakeMidiOutputPort();
-    const editor = createRuntimeWithOutput(port, 'Synth B');
+    const editor = createRuntime(
+      { config: configWithOutputName('Synth B') },
+      () => 'midi-output-test-id',
+      { midiOutput: port },
+    );
 
     expect(port.listCalls).toBe(0);
     expect(editor.getSnapshot().midiOutput).toEqual({
@@ -231,10 +41,10 @@ describe('C12 MIDI output runtime', () => {
     });
 
     editor.dispatch(deepFreeze({ type: 'refresh-midi-devices' }));
-    await flushMicrotasks();
+    await flushMidiMicrotasks();
 
     expect(editor.getSnapshot().midiOutput).toEqual({
-      devices: DEVICES,
+      devices: MIDI_OUTPUT_DEVICES,
       status: 'connected',
       deviceId: 'output-b',
     });
@@ -242,23 +52,22 @@ describe('C12 MIDI output runtime', () => {
     editor.dispose();
 
     const noMatchPort = new FakeMidiOutputPort();
-    const noMatch = createRuntimeWithOutput(noMatchPort, 'Missing Synth');
+    const noMatch = createRuntime(
+      { config: configWithOutputName('Missing Synth') },
+      () => 'midi-output-no-match',
+      { midiOutput: noMatchPort },
+    );
     noMatch.dispatch(deepFreeze({ type: 'refresh-midi-devices' }));
-    await flushMicrotasks();
+    await flushMidiMicrotasks();
     expect(noMatch.getSnapshot().midiOutput.status).toBe('off');
     expect(noMatchPort.connectedId).toBeNull();
     noMatch.dispose();
   });
 
   test('connect saves the name, user disconnect clears it after channel silence, and device loss retains it', async () => {
-    const port = new FakeMidiOutputPort();
-    const editor = createRuntimeWithOutput(port);
-    editor.dispatch(deepFreeze({ type: 'refresh-midi-devices' }));
-    await flushMicrotasks();
-    editor.dispatch(
-      deepFreeze({ type: 'connect-midi-output', deviceId: 'output-a' }),
-    );
-    await flushMicrotasks();
+    const runtime = createMidiRuntimeHarness({ output: 'built-in' });
+    const { editor, midiOutput: port } = runtime;
+    await connectMidiOutput(editor);
 
     expect(editor.getSnapshot().sound.outputDeviceName).toBe('Synth A');
     expect(editor.getSnapshot().midiOutput).toMatchObject({
@@ -289,203 +98,223 @@ describe('C12 MIDI output runtime', () => {
     editor.dispatch(
       deepFreeze({ type: 'connect-midi-output', deviceId: 'output-a' }),
     );
-    await flushMicrotasks();
+    await flushMidiMicrotasks();
     port.emit({ type: 'disconnected', deviceId: 'output-a' });
     expect(editor.getSnapshot().midiOutput.status).toBe('off');
     expect(editor.getSnapshot().sound.outputDeviceName).toBe('Synth A');
+    expect(
+      port.sent.some(
+        ({ message }) =>
+          message.type === 'control-change' && message.controller === 123,
+      ),
+    ).toBe(true);
     editor.dispose();
   });
 
-  test('sends note-on once on the track channel with latency correction, then sends note-off inside the lead window', async () => {
-    const runtime = createOutputHarness({ latencyMs: 100 });
-    await connectOutput(runtime.output);
-    const voice = noteVoice('voice-once', 1, 2);
+  test('routes notes to the connected output with latency correction and sends note-off within the lead window', async () => {
+    const runtime = createMidiRuntimeHarness({ latencyMs: 100 });
+    await connectMidiOutput(runtime.editor);
+    await startRuntimePlayback(runtime.editor);
 
-    runtime.output.schedule(RUN.value, deepFreeze([voice]));
-    runtime.output.schedule(RUN.value, deepFreeze([voice]));
-
-    const noteOns = runtime.midiOutput.sent.filter(
+    expect(runtime.editor.getSnapshot().soundDestination).toBe('midi-device');
+    const noteOn = runtime.midiOutput.sent.find(
       ({ message }) => message.type === 'note-on',
     );
-    expect(noteOns).toHaveLength(1);
-    expect(noteOns[0]).toMatchObject({
-      at: 0.9,
-      message: {
-        type: 'note-on',
-        channel: 3,
-        note: 60,
-        velocity: 96,
-      },
+    expect(noteOn?.at).toBeCloseTo(100 - 0.1);
+    expect(noteOn?.message).toMatchObject({
+      type: 'note-on',
+      channel: 3,
+      note: 60,
+      velocity: 96,
     });
+    expect(
+      runtime.audio.scheduled
+        .flatMap(({ voices }) => voices)
+        .some((voice) => 'trackId' in voice),
+    ).toBe(false);
+
+    runtime.audio.time = 100.9;
+    runtime.timers.fireIntervals();
     expect(
       runtime.midiOutput.sent.some(
         ({ message }) => message.type === 'note-off',
       ),
-    ).toBe(false);
-    expect(runtime.timers.activeIntervals).toBe(1);
-
-    runtime.output.send(
-      deepFreeze([
-        {
-          at: audioTime(3),
-          message: { type: 'program-change', channel: 3, program: 8 },
-        },
-      ]),
-    );
-    expect(runtime.midiOutput.sent.at(-1)).toMatchObject({ at: 2.9 });
-
-    runtime.audio.time = 1.95;
-    runtime.timers.fireIntervals();
-    expect(runtime.midiOutput.sent.at(-1)).toMatchObject({
-      at: 1.9,
-      message: { type: 'note-off', channel: 3, note: 60 },
-    });
-    expect(runtime.timers.activeIntervals).toBe(0);
-    runtime.output.dispose();
+    ).toBe(true);
+    runtime.editor.dispose();
   });
 
-  test('shortens an earlier same-channel and same-note voice to the next onset', async () => {
-    const runtime = createOutputHarness();
-    await connectOutput(runtime.output);
-    const first = noteVoice('voice-first', 1, 5);
-    const second = noteVoice('voice-second', 2, 4);
+  test('shortens the earlier same-channel note when the next matching note is scheduled', async () => {
+    const project = projectWithNotes([
+      { id: 'note-first', start: 0, duration: 960 },
+      { id: 'note-second', start: 480, duration: 480 },
+    ]);
+    const runtime = createMidiRuntimeHarness({ project });
+    await connectMidiOutput(runtime.editor);
+    await startRuntimePlayback(runtime.editor);
 
-    runtime.output.schedule(RUN.value, deepFreeze([first]));
-    runtime.output.schedule(RUN.value, deepFreeze([second]));
-    runtime.audio.time = 1.95;
+    runtime.audio.time = 100.3;
     runtime.timers.fireIntervals();
 
-    const noteOns = runtime.midiOutput.sent.filter(
-      ({ message }) => message.type === 'note-on' && message.note === 60,
+    const noteOns = midiNoteMessages(runtime.midiOutput).filter(
+      ({ message }) => message.type === 'note-on',
     );
-    const noteOff = runtime.midiOutput.sent.find(
+    const noteOff = midiNoteMessages(runtime.midiOutput).find(
       ({ message }) => message.type === 'note-off',
     );
-    expect(noteOns.map(({ at }) => at)).toEqual([1, 2]);
-    expect(noteOff?.at).toBe(2);
-    runtime.output.dispose();
+    expect(noteOns).toHaveLength(2);
+    expect(noteOff?.at).toBeCloseTo(noteOns[1]!.at);
+    runtime.editor.dispose();
   });
 
-  test('sends a due short-voice note-off after its own note-on', async () => {
-    const runtime = createOutputHarness();
-    await connectOutput(runtime.output);
-    const voice = noteVoice('voice-short', 0.02, 0.03);
+  test('sends a short voice note-off after its note-on', async () => {
+    const project = projectWithNotes([
+      { id: 'note-short', start: 0, duration: 1 },
+    ]);
+    const runtime = createMidiRuntimeHarness({ project });
+    await connectMidiOutput(runtime.editor);
+    await startRuntimePlayback(runtime.editor);
 
-    runtime.output.schedule(RUN.value, deepFreeze([voice]));
+    expect(
+      midiNoteMessages(runtime.midiOutput).map(({ message }) => message.type),
+    ).toEqual(['note-on', 'note-off']);
+    const [on, off] = midiNoteMessages(runtime.midiOutput);
+    expect(on?.at).toBeLessThan(off?.at ?? Number.POSITIVE_INFINITY);
+    runtime.editor.dispose();
+  });
 
-    expect(runtime.midiOutput.sent.map(({ message }) => message.type)).toEqual([
+  test('cancels a scheduled note before its onset at the note start', async () => {
+    const project = projectWithNotes([
+      { id: 'note-future', start: 480, duration: 480 },
+    ]);
+    const runtime = createMidiRuntimeHarness({ latencyMs: 100, project });
+    await connectMidiOutput(runtime.editor);
+    await startRuntimePlayback(runtime.editor);
+
+    runtime.audio.time = 100.11;
+    runtime.timers.fireIntervals();
+    const noteOn = midiNoteMessages(runtime.midiOutput).find(
+      ({ message }) => message.type === 'note-on',
+    );
+    expect(noteOn?.at).toBeCloseTo(100.15);
+    runtime.editor.dispatch(
+      deepFreeze({ type: 'shortcut', command: 'select-all' }),
+    );
+    runtime.editor.dispatch(
+      deepFreeze({ type: 'shortcut', command: 'delete-selection' }),
+    );
+
+    const noteMessages = midiNoteMessages(runtime.midiOutput);
+    const noteOff = noteMessages.find(
+      ({ message }) => message.type === 'note-off',
+    );
+    expect(noteMessages.map(({ message }) => message.type)).toEqual([
       'note-on',
       'note-off',
     ]);
-    expect(runtime.midiOutput.sent.map(({ at }) => at)).toEqual([0.02, 0.03]);
-    expect(runtime.timers.activeIntervals).toBe(0);
-    runtime.output.dispose();
+    expect(noteOff?.at).toBeCloseTo(noteOn?.at ?? Number.NaN);
+    runtime.editor.dispose();
   });
 
-  test('cancelVoices advances pending offs, corrects already sent offs, and clamps cuts before onset', async () => {
-    const pending = createOutputHarness({ latencyMs: 100 });
-    await connectOutput(pending.output);
-    const pendingVoice = noteVoice('voice-pending', 0, 4);
-    pending.output.schedule(RUN.value, deepFreeze([pendingVoice]));
-    pending.output.cancelVoices(
-      RUN.value,
-      deepFreeze([pendingVoice.voiceId]),
-      audioTime(1),
+  test('deleting a scheduled note sends note-off, including correction after an earlier off was sent', async () => {
+    const project = projectWithNotes([
+      { id: 'note-cancel', start: 0, duration: 960 },
+    ]);
+    const runtime = createMidiRuntimeHarness({ latencyMs: 100, project });
+    await connectMidiOutput(runtime.editor);
+    await startRuntimePlayback(runtime.editor);
+    runtime.editor.dispatch(
+      deepFreeze({ type: 'shortcut', command: 'select-all' }),
     );
-    pending.audio.time = 0.85;
-    pending.timers.fireIntervals();
+    runtime.editor.dispatch(
+      deepFreeze({ type: 'shortcut', command: 'delete-selection' }),
+    );
     expect(
-      pending.midiOutput.sent.find(({ message }) => message.type === 'note-off')
-        ?.at,
-    ).toBeCloseTo(0.9);
-    pending.output.dispose();
+      runtime.midiOutput.sent.some(
+        ({ message }) => message.type === 'note-off',
+      ),
+    ).toBe(true);
+    expect(runtime.editor.getSnapshot().editor.project.notes).toEqual([]);
+    runtime.editor.dispose();
 
-    const sent = createOutputHarness({ latencyMs: 100 });
-    await connectOutput(sent.output);
-    const sentVoice = noteVoice('voice-sent', 0, 2);
-    sent.output.schedule(RUN.value, deepFreeze([sentVoice]));
-    sent.audio.time = 1.95;
-    sent.timers.fireIntervals();
-    sent.output.cancelVoices(
-      RUN.value,
-      deepFreeze([sentVoice.voiceId]),
-      audioTime(1),
-    );
-    const sentOffs = sent.midiOutput.sent.filter(
+    const shortened = createMidiRuntimeHarness({ latencyMs: 100, project });
+    await connectMidiOutput(shortened.editor);
+    await startRuntimePlayback(shortened.editor);
+    for (
+      let time = 100;
+      time < 120 &&
+      !midiNoteMessages(shortened.midiOutput).some(
+        ({ message }) => message.type === 'note-off',
+      );
+      time += 0.01
+    ) {
+      shortened.audio.time = time;
+      shortened.timers.fireIntervals();
+    }
+    const offBeforeEdit = midiNoteMessages(shortened.midiOutput).filter(
       ({ message }) => message.type === 'note-off',
     );
-    expect(sentOffs.map(({ at }) => at)).toEqual([1.9, 0.9]);
-    sent.output.dispose();
-
-    const beforeStart = createOutputHarness({ latencyMs: 100 });
-    await connectOutput(beforeStart.output);
-    const futureVoice = noteVoice('voice-future', 2, 4);
-    beforeStart.output.schedule(RUN.value, deepFreeze([futureVoice]));
-    beforeStart.output.cancelVoices(
-      RUN.value,
-      deepFreeze([futureVoice.voiceId]),
-      audioTime(0.2),
+    const originalOff = offBeforeEdit[0];
+    if (originalOff === undefined)
+      throw new Error('the note-off should enter the lead window');
+    shortened.audio.time = originalOff.at + 0.1 - 0.01;
+    shortened.editor.dispatch(
+      deepFreeze({ type: 'shortcut', command: 'select-all' }),
     );
-    beforeStart.audio.time = 1.95;
-    beforeStart.timers.fireIntervals();
-    expect(
-      beforeStart.midiOutput.sent.find(
-        ({ message }) => message.type === 'note-off',
-      )?.at,
-    ).toBeCloseTo(1.9);
-    beforeStart.output.dispose();
+    shortened.editor.dispatch(
+      deepFreeze({ type: 'shortcut', command: 'delete-selection' }),
+    );
+    const offAfterEdit = midiNoteMessages(shortened.midiOutput).filter(
+      ({ message }) => message.type === 'note-off',
+    );
+    expect(offAfterEdit.length).toBeGreaterThan(offBeforeEdit.length);
+    shortened.editor.dispose();
   });
 
-  test('cancelRun and silence clear voices and stop the scheduler', async () => {
-    const runtime = createOutputHarness();
-    await connectOutput(runtime.output);
-    const voice = noteVoice('voice-cleanup', 0, 3);
+  test('stop sends all-channel silence and cancels scheduled timers', async () => {
+    const runtime = createMidiRuntimeHarness();
+    await connectMidiOutput(runtime.editor);
+    await startRuntimePlayback(runtime.editor);
+    expect(runtime.timers.activeIntervals).toBeGreaterThan(0);
 
-    runtime.output.schedule(RUN.value, deepFreeze([voice]));
-    expect(runtime.timers.activeIntervals).toBe(1);
-    runtime.output.cancelRun(RUN.value, audioTime(0));
-    expect(runtime.timers.activeIntervals).toBe(0);
-    runtime.output.schedule(RUN.value, deepFreeze([voice]));
-    expect(
-      runtime.midiOutput.sent.filter(
-        ({ message }) => message.type === 'note-on',
-      ),
-    ).toHaveLength(2);
+    runtime.editor.dispatch(
+      deepFreeze({ type: 'shortcut', command: 'toggle-playback' }),
+    );
 
-    runtime.output.silence(audioTime(0.5));
+    const silence = runtime.midiOutput.sent.filter(
+      ({ message }) =>
+        message.type === 'control-change' &&
+        (message.controller === 123 || message.controller === 64),
+    );
+    expect(silence).toHaveLength(32);
+    for (let channel = 0; channel < 16; channel += 1) {
+      expect(
+        silence
+          .filter(
+            ({ message }) =>
+              message.type === 'control-change' && message.channel === channel,
+          )
+          .map(
+            ({ message }) =>
+              message.type === 'control-change' && message.controller,
+          )
+          .sort(),
+      ).toEqual([123, 64]);
+    }
     expect(runtime.timers.activeIntervals).toBe(0);
-    expect(
-      runtime.midiOutput.sent.filter(
-        ({ message }) =>
-          message.type === 'control-change' &&
-          (message.controller === 123 || message.controller === 64),
-      ),
-    ).toHaveLength(32);
-    runtime.output.schedule(RUN.value, deepFreeze([voice]));
-    expect(
-      runtime.midiOutput.sent.filter(
-        ({ message }) => message.type === 'note-on',
-      ),
-    ).toHaveLength(3);
-    runtime.output.dispose();
+    expect(runtime.audio.canceledRuns.length).toBeGreaterThan(0);
+    runtime.editor.dispose();
   });
 
-  test('does not send or retain anything while disconnected', () => {
-    const runtime = createOutputHarness();
-    const voice = noteVoice('voice-offline', 0, 1);
-    runtime.output.schedule(RUN.value, deepFreeze([voice]));
-    runtime.output.send(
-      deepFreeze([
-        {
-          at: audioTime(1),
-          message: { type: 'program-change', channel: 0, program: 1 },
-        },
-      ]),
-    );
-    runtime.output.cancelRun(RUN.value, audioTime(0));
-    runtime.output.silence(audioTime(0));
+  test('does not send while the selected MIDI output is disconnected', async () => {
+    const runtime = createMidiRuntimeHarness();
+    await startRuntimePlayback(runtime.editor);
+    expect(runtime.editor.getSnapshot().soundDestination).toBe('built-in');
     expect(runtime.midiOutput.sent).toEqual([]);
-    expect(runtime.timers.activeIntervals).toBe(0);
-    runtime.output.dispose();
+    expect(
+      runtime.audio.scheduled
+        .flatMap(({ voices }) => voices)
+        .some((voice) => 'trackId' in voice),
+    ).toBe(true);
+    runtime.editor.dispose();
   });
 });

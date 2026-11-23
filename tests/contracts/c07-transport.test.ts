@@ -22,6 +22,7 @@ import {
   playbackPosition,
   playbackTick,
   planWindow,
+  passthroughChase,
   passthroughMessages,
   metronomeVoices,
   overlappingVoices,
@@ -1074,6 +1075,150 @@ describe('C07 transport', () => {
         message: { type: 'pitch-bend', channel: 5, value: 8192 },
       },
     ]);
+  });
+
+  test('chases the current position inside a loop and only selected tracks', () => {
+    const loopTrack = {
+      ...makeTrack('loop-current', 4),
+      passthrough: [
+        {
+          tick: 0 as Tick,
+          event: { type: 'programChange', channel: 4, programNumber: 8 },
+        },
+        {
+          tick: 480 as Tick,
+          event: {
+            type: 'controller',
+            channel: 4,
+            controllerType: 7,
+            value: 10,
+          },
+        },
+        {
+          tick: 960 as Tick,
+          event: {
+            type: 'controller',
+            channel: 4,
+            controllerType: 7,
+            value: 20,
+          },
+        },
+        {
+          tick: 1200 as Tick,
+          event: { type: 'programChange', channel: 4, programNumber: 12 },
+        },
+      ],
+    };
+    const otherTrack = {
+      ...makeTrack('loop-other', 6),
+      passthrough: [
+        {
+          tick: 0 as Tick,
+          event: { type: 'programChange', channel: 6, programNumber: 2 },
+        },
+      ],
+    };
+    const project = deepFreeze(
+      createProject({
+        tracks: [loopTrack, otherTrack],
+        notes: [makeNote('loop-chase-span', 0, 2880, loopTrack.id)],
+      }),
+    );
+    const state = makePlaying(project, 0, 0, 'loop-current-run', {
+      start: 960 as Tick,
+      end: 1920 as Tick,
+    });
+    const at = audioSeconds(1.125);
+    const tracks = deepFreeze(new Set([loopTrack.id]));
+    const before = structuredClone({ project, state, tracks });
+
+    expect(playbackPosition(state, at)).toEqual({
+      ok: true,
+      value: { tick: 1200, pass: 1 },
+    });
+    const messages = passthroughChase(state, at, tracks);
+    expect(messages).toEqual([
+      {
+        at,
+        message: { type: 'program-change', channel: 4, program: 8 },
+      },
+      {
+        at,
+        message: {
+          type: 'control-change',
+          channel: 4,
+          controller: 7,
+          value: 20,
+        },
+      },
+    ]);
+    expect({ project, state, tracks }).toEqual(before);
+    expect(Object.isFrozen(messages)).toBe(true);
+  });
+
+  test('chases the last values before the playback tick after a tempo change', () => {
+    const track = {
+      ...makeTrack('tempo-chase', 3),
+      passthrough: [
+        {
+          tick: 240 as Tick,
+          event: { type: 'programChange', channel: 3, programNumber: 9 },
+        },
+        {
+          tick: 480 as Tick,
+          event: {
+            type: 'controller',
+            channel: 3,
+            controllerType: 7,
+            value: 51,
+          },
+        },
+        {
+          tick: 720 as Tick,
+          event: {
+            type: 'controller',
+            channel: 3,
+            controllerType: 7,
+            value: 52,
+          },
+        },
+      ],
+    };
+    const project = deepFreeze(
+      createProject({
+        tracks: [track],
+        notes: [makeNote('tempo-chase-span', 0, 1920, track.id)],
+        tempoMap: [
+          { at: 0 as Tick, microsecondsPerQuarter: 500_000 },
+          { at: 480 as Tick, microsecondsPerQuarter: 1_000_000 },
+        ],
+      }),
+    );
+    const state = makePlaying(project);
+    const at = audioSeconds(0.5);
+    const tracks = deepFreeze(new Set([track.id]));
+    const before = structuredClone({ project, state, tracks });
+
+    expect(playbackPosition(state, at)).toEqual({
+      ok: true,
+      value: { tick: 720, pass: 0 },
+    });
+    expect(passthroughChase(state, at, tracks)).toEqual([
+      {
+        at,
+        message: { type: 'program-change', channel: 3, program: 9 },
+      },
+      {
+        at,
+        message: {
+          type: 'control-change',
+          channel: 3,
+          controller: 7,
+          value: 51,
+        },
+      },
+    ]);
+    expect({ project, state, tracks }).toEqual(before);
   });
 
   test('repeats loop events and chase state at segment starts without sending the end tick', () => {

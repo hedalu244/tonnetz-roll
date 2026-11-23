@@ -30,6 +30,7 @@ import { createStepInput } from './step-input';
 import { createTimeMap } from './time-map';
 import { createTrackPointer } from './track-pointer';
 import { createTracks } from './tracks';
+import { createVoiceRouting } from './voice-routing';
 import { createViewportCommands } from './viewport-commands';
 
 export function createEditorRuntimeModules(
@@ -132,8 +133,16 @@ export function createEditorRuntimeModules(
     updateSound: (patch) =>
       settings.handleIntent({ type: 'update-sound', patch }),
   });
+  const voiceRouting = createVoiceRouting({
+    audio: ports.audio,
+    midiOutput: midiOutputActions,
+    getSound: () => settings.sound,
+    isMidiConnected: () => midiOutputActions.midiState().deviceId !== null,
+    audioScheduleAheadSeconds: initial.audio.scheduleAheadSeconds,
+    midiScheduleAheadSeconds: initial.audio.midiScheduleAheadSeconds,
+  });
   const autosave = createAutosave(context);
-  const audition = createAudition(context);
+  const audition = createAudition(context, voiceRouting);
   const follow = createFollow({
     context,
     isPlaying: () => playback.isPlaying(),
@@ -148,6 +157,7 @@ export function createEditorRuntimeModules(
     isGestureActive,
   });
   const playback = createPlayback(context, {
+    routing: voiceRouting,
     pagePlaybackHead(head): void {
       headActions.pagePlaybackHead(head);
     },
@@ -159,7 +169,10 @@ export function createEditorRuntimeModules(
   const timeMap = createTimeMap(context, { mouse: () => settings.mouse });
   const tracks = createTracks(
     context,
-    playback,
+    {
+      updateAudibleTracks: playback.updateAudibleTracks,
+      destination: voiceRouting.destination,
+    },
     () => settings.appearance.theme.trackPalette,
   );
 
@@ -246,6 +259,8 @@ export function createEditorRuntimeModules(
     stepInput: stepInputActions,
     midiOutput: midiOutputActions,
     recording,
+    audition,
+    soundDestination: voiceRouting.destination,
     followSuspension: follow.suspension,
     notices: notices.notices,
     listeners,

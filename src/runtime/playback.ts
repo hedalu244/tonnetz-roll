@@ -13,6 +13,7 @@ import {
   transportEndsAt,
 } from '../application/transport';
 import type {
+  AudioTimeRange,
   LoopRequest,
   PlayingState,
   TransportEndMode,
@@ -31,10 +32,13 @@ import type {
   TrackId,
   VoiceId,
 } from '../core/model';
+import type { SoundOutput } from '../application/config';
 import type { AudioError, VoicePlan } from '../ports';
 import type { EditorRuntimeContext } from './context';
+import type { createVoiceRouting } from './voice-routing';
 
 type PlaybackDependencies = Readonly<{
+  routing: ReturnType<typeof createVoiceRouting>;
   pagePlaybackHead(head: Tick): void;
   onPlaybackStopped(): void;
   beforePlaybackStop(transport: PlayingState | null): void;
@@ -54,6 +58,7 @@ export function createPlayback(
   let requestedLoop: LoopRequest = null;
   let playHead: number | null = null;
   let plannedUntil = 0;
+  let plannedDestination: SoundOutput | null = null;
   let cleanups: (() => void)[] = [];
 
   function isPlaying(): boolean {
@@ -117,7 +122,10 @@ export function createPlayback(
       const transport = current.transport;
       playHead = null;
       clearTimers();
-      context.ports.audio.cancelRun(transport.runId, context.ports.audio.now());
+      const now = context.ports.audio.now();
+      deps.routing.cancelRun(transport.runId, now);
+      deps.routing.silenceMidi(now);
+      plannedDestination = null;
       deps.onPlaybackStopped();
     }
     if (wasPlaying && publish) context.publishSnapshot();
@@ -129,22 +137,41 @@ export function createPlayback(
     context.publishSnapshot();
   }
 
+  function audibleTracks(
+    destination: SoundOutput = deps.routing.destination(),
+  ): ReadonlySet<TrackId> {
+    return audibleTrackIds(
+      context.state.editor.project,
+      context.state.editor.session,
+      destination,
+    );
+  }
+
+  function sendForwardPassthrough(
+    state: PlayingState,
+    range: AudioTimeRange,
+  ): void {
+    const destination = deps.routing.destination();
+    deps.routing.sendPassthrough(
+      destination,
+      state,
+      range,
+      audibleTracks(destination),
+    );
+  }
+
   function scheduleWindow(
     state: PlayingState,
     from: number,
     to: number,
     isInitial: boolean,
-    audible: ReadonlySet<TrackId> = audibleTrackIds(
-      context.state.editor.project,
-      context.state.editor.session,
-      'built-in',
-    ),
-  ): boolean {
+    audible: ReadonlySet<TrackId> = audibleTracks(),
+  ): AudioTimeRange | null {
     const fromTime = makeAudioSeconds(from);
     const toTime = makeAudioSeconds(to);
     if (!fromTime.ok || !toTime.ok) {
       stopWithNotice('再生時刻を計算できません。');
-      return false;
+      return null;
     }
     const options = {
       includeSustainedAtStart: true,
@@ -158,18 +185,19 @@ export function createPlayback(
     } as const;
     const noteVoices = planWindow(state, range, options);
     const clicks = clickVoices(state, range, metronomeEnabled);
-    const voices = Object.freeze(
-      [...noteVoices, ...clicks].sort(
-        (left, right) => left.startsAt - right.startsAt,
-      ),
+    const destination = deps.routing.destination();
+    const result = deps.routing.schedulePlayback(
+      state.runId,
+      destination,
+      noteVoices,
+      clicks,
     );
-    const result = context.ports.audio.schedule(state.runId, voices);
     if (!result.ok) {
-      context.ports.audio.cancelRun(state.runId, context.ports.audio.now());
+      deps.routing.cancelRun(state.runId, context.ports.audio.now());
       stopWithNotice(result.error.message);
-      return false;
+      return null;
     }
-    return true;
+    return range;
   }
 
   function scheduleNextWindow(runId: RunId): void {
@@ -186,7 +214,7 @@ export function createPlayback(
       stopPlayback();
       return;
     }
-    const ahead = context.initial.audio.scheduleAheadSeconds;
+    const ahead = deps.routing.scheduleAheadSeconds();
     const to = end === null ? now + ahead : Math.min(now + ahead, end);
     if (to <= plannedUntil) {
       const readiness = context.ports.audio.schedule(runId, []);
@@ -194,8 +222,10 @@ export function createPlayback(
       return;
     }
     const from = plannedUntil;
-    if (!scheduleWindow(state, from, to, false)) return;
+    const range = scheduleWindow(state, from, to, false);
+    if (range === null) return;
     plannedUntil = to;
+    sendForwardPassthrough(state, range);
   }
 
   function updatePlaybackHead(runId: RunId): void {
@@ -226,11 +256,13 @@ export function createPlayback(
     playHead = state.startTick;
     deps.pagePlaybackHead(state.startTick);
     const end = transportEndsAt(state);
-    const horizon =
-      state.audioStartedAt + context.initial.audio.scheduleAheadSeconds;
+    const horizon = state.audioStartedAt + deps.routing.scheduleAheadSeconds();
     const initialTo = end === null ? horizon : Math.min(horizon, end);
-    if (!scheduleWindow(state, state.audioStartedAt, initialTo, true)) return;
+    const range = scheduleWindow(state, state.audioStartedAt, initialTo, true);
+    if (range === null) return;
     plannedUntil = initialTo;
+    plannedDestination = deps.routing.destination();
+    sendForwardPassthrough(state, range);
     const nextCleanups: (() => void)[] = [];
     try {
       nextCleanups.push(
@@ -351,12 +383,12 @@ export function createPlayback(
       const to = makeAudioSeconds(
         plannedUntil > now
           ? plannedUntil
-          : now + context.initial.audio.scheduleAheadSeconds,
+          : now + deps.routing.scheduleAheadSeconds(),
       );
       if (to.ok) {
         // 先読みを使い切っていても、発音中のvoiceは現在時刻に重なる。
         const voiceIds = sustainedVoiceIds(transport, silenced, now, to.value);
-        context.ports.audio.cancelVoices(transport.runId, voiceIds, now);
+        deps.routing.cancelVoices(transport.runId, voiceIds, now);
       }
     }
     if (enabled) {
@@ -365,7 +397,7 @@ export function createPlayback(
           [...previousAudible].filter((id) => nextAudible.has(id)),
         );
         // 解除より前に開始したノートを停滞の取り戻しで鳴らさない。
-        if (scheduleWindow(transport, plannedUntil, now, false, kept))
+        if (scheduleWindow(transport, plannedUntil, now, false, kept) !== null)
           plannedUntil = now;
       }
       replanAhead(transport);
@@ -393,12 +425,22 @@ export function createPlayback(
       true,
     );
     const voiceIds = clicks.map(({ voiceId }) => voiceId);
-    context.ports.audio.cancelVoices(transport.runId, voiceIds, from.value);
+    deps.routing.cancelVoices(transport.runId, voiceIds, from.value);
   }
 
   function syncTransport(): void {
     if (phase.kind !== 'playing') return;
     const transport = phase.transport;
+    const destination = deps.routing.destination();
+    const destinationChanged =
+      plannedDestination !== null && plannedDestination !== destination;
+    const now = context.ports.audio.now();
+    if (destinationChanged) {
+      deps.routing.cancelRun(transport.runId, now);
+      if (plannedDestination === 'midi-device') deps.routing.silenceMidi(now);
+      plannedDestination = destination;
+      plannedUntil = now;
+    }
     const project = context.state.editor.project;
     const loop = activeLoop();
     if (
@@ -411,10 +453,9 @@ export function createPlayback(
           kind: 'playing',
           transport: Object.freeze({ ...transport, project }),
         });
-      return;
+      if (!destinationChanged) return;
     }
     const previous = transport;
-    const now = context.ports.audio.now();
     requestedLoop = loop;
     const next = retargetTransport(
       previous,
@@ -427,18 +468,14 @@ export function createPlayback(
     const horizon =
       plannedUntil > now
         ? plannedUntil
-        : now + context.initial.audio.scheduleAheadSeconds;
+        : now + deps.routing.scheduleAheadSeconds(destination);
     const to = makeAudioSeconds(horizon);
     if (!to.ok) {
       stopWithNotice('再生時刻を計算できません。');
       return;
     }
     const range = { from: now, to: to.value, initial: false } as const;
-    const audible = audibleTrackIds(
-      project,
-      context.state.editor.session,
-      'built-in',
-    );
+    const audible = audibleTracks(destination);
     const metronomeEnabled = context.state.editor.session.metronomeEnabled;
     const before = Object.freeze([
       ...overlappingVoices(previous, null, now, to.value),
@@ -456,8 +493,17 @@ export function createPlayback(
       cutsByTime.set(cut.at, ids);
     }
     for (const [at, ids] of cutsByTime)
-      context.ports.audio.cancelVoices(next.runId, ids, at);
-    if (now < plannedUntil) scheduleWindow(next, now, plannedUntil, false);
+      deps.routing.cancelVoices(next.runId, ids, at);
+    if (destinationChanged) {
+      deps.routing.sendPassthroughChase(destination, next, now, audible);
+      const to = makeAudioSeconds(horizon);
+      if (to.ok && to.value > now) {
+        if (scheduleWindow(next, now, to.value, false, audible) !== null)
+          plannedUntil = to.value;
+      }
+    } else if (now < plannedUntil) {
+      scheduleWindow(next, now, plannedUntil, false);
+    }
   }
 
   return {

@@ -15,6 +15,7 @@ export {
   playbackPosition,
   playbackTick,
   planWindow,
+  passthroughChase,
   passthroughMessages,
   metronomeVoices,
   overlappingVoices,
