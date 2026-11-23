@@ -217,3 +217,38 @@ export interface MidiInputPort {
   subscribe(listener: (event: MidiInputEvent) => void): () => void;
   disconnect(): void;
 }
+
+export type MidiOutputMessage =
+  | Readonly<{
+      type: 'note-on';
+      channel: number;
+      note: MidiNote;
+      velocity: Velocity;
+    }>
+  | Readonly<{ type: 'note-off'; channel: number; note: MidiNote }>
+  | Readonly<{
+      type: 'control-change';
+      channel: number;
+      controller: number;
+      value: number;
+    }>
+  | Readonly<{ type: 'program-change'; channel: number; program: number }>
+  | Readonly<{ type: 'pitch-bend'; channel: number; value: number }>;
+
+export type TimedMidiOutputMessage = Readonly<{
+  at: AudioSeconds;
+  message: MidiOutputMessage;
+}>;
+
+export type MidiOutputEvent = Readonly<{
+  type: 'disconnected';
+  deviceId: string;
+}>;
+
+export interface MidiOutputPort {
+  listDevices(): Promise<Result<readonly MidiDeviceInfo[], MidiDeviceError>>;
+  connect(deviceId: string): Promise<Result<void, MidiDeviceError>>;
+  send(messages: readonly TimedMidiOutputMessage[]): void;
+  subscribe(listener: (event: MidiOutputEvent) => void): () => void;
+  disconnect(): void;
+}

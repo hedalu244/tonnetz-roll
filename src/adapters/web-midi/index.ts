@@ -8,11 +8,25 @@ import {
 import type { AudioSeconds } from '../../core/model';
 import type {
   AudioClockPort,
-  MidiDeviceError,
   MidiDeviceInfo,
   MidiInputEvent,
   MidiInputPort,
+  MidiOutputEvent,
+  MidiOutputMessage,
+  MidiOutputPort,
+  TimedMidiOutputMessage,
 } from '../../ports';
+import {
+  createConnectionOperation,
+  createDisconnectionMonitor,
+  createMidiAccessManager,
+  mapMidiRequestError,
+  midiConnectFailedError,
+  midiConnectionCancelledError,
+  missingMidiDeviceError,
+  openMidiPort,
+  requestWebMidiAccess,
+} from './shared';
 
 const ZERO_AUDIO_TIME: AudioSeconds = (() => {
   const result = makeAudioSeconds(0);
@@ -20,87 +34,46 @@ const ZERO_AUDIO_TIME: AudioSeconds = (() => {
   return result.value;
 })();
 
-function deviceError(
-  code: MidiDeviceError['code'],
-  message: string,
-): MidiDeviceError {
-  return Object.freeze({ code, message });
+function audioTimeFor(
+  clock: AudioClockPort,
+  deviceMilliseconds: number,
+): AudioSeconds {
+  const sample = clock.sampleClock();
+  const seconds =
+    sample.audioTime + (deviceMilliseconds - sample.deviceMilliseconds) / 1000;
+  const result = makeAudioSeconds(
+    Number.isFinite(seconds) ? Math.max(0, seconds) : 0,
+  );
+  return result.ok ? result.value : ZERO_AUDIO_TIME;
 }
 
-function accessRequest(): Promise<MIDIAccess> {
-  if (
-    typeof navigator === 'undefined' ||
-    navigator.requestMIDIAccess === undefined
-  )
-    return Promise.reject(new Error('Unsupported'));
-  return navigator.requestMIDIAccess();
+function deviceMillisecondsFor(
+  audioTime: AudioSeconds,
+  sample: ReturnType<AudioClockPort['sampleClock']>,
+): number {
+  return sample.deviceMilliseconds + (audioTime - sample.audioTime) * 1000;
 }
 
 export function createWebMidiInputPort(
   clock: AudioClockPort,
-  access: () => Promise<MIDIAccess> = accessRequest,
+  access: () => Promise<MIDIAccess> = requestWebMidiAccess,
   deviceNow: () => number = () => performance.now(),
 ): MidiInputPort {
-  let midiAccess: MIDIAccess | null = null;
-  let accessPromise: Promise<MIDIAccess> | null = null;
+  const accessManager = createMidiAccessManager(access);
+  const connectionOperation = createConnectionOperation();
   let connectedInput: MIDIInput | null = null;
   let messageListener: ((event: MIDIMessageEvent) => void) | null = null;
-  let stateChangeListener: ((event: MIDIConnectionEvent) => void) | null = null;
-  let connectionOperation = 0;
   const listeners = new Set<(event: MidiInputEvent) => void>();
-
-  function audioTimeFor(deviceMilliseconds: number): AudioSeconds {
-    const sample = clock.sampleClock();
-    const seconds =
-      sample.audioTime +
-      (deviceMilliseconds - sample.deviceMilliseconds) / 1000;
-    const result = makeAudioSeconds(
-      Number.isFinite(seconds) ? Math.max(0, seconds) : 0,
-    );
-    return result.ok ? result.value : ZERO_AUDIO_TIME;
-  }
+  const disconnectionMonitor = createDisconnectionMonitor(
+    () => connectedInput?.id ?? null,
+    (deviceId) => {
+      closeInput();
+      publish(Object.freeze({ type: 'disconnected', deviceId }));
+    },
+  );
 
   function publish(event: MidiInputEvent): void {
     for (const listener of [...listeners]) listener(event);
-  }
-
-  async function ensureAccess(): Promise<MIDIAccess> {
-    if (midiAccess !== null) return midiAccess;
-    if (accessPromise === null) {
-      accessPromise = access()
-        .then((result) => {
-          midiAccess = result;
-          return result;
-        })
-        .catch((error: unknown) => {
-          accessPromise = null;
-          throw error;
-        });
-    }
-    return accessPromise;
-  }
-
-  function listenForDisconnection(accessResult: MIDIAccess): void {
-    if (stateChangeListener !== null) return;
-    stateChangeListener = (event) => {
-      const port = event.port;
-      if (
-        connectedInput !== null &&
-        port?.id === connectedInput.id &&
-        port.state === 'disconnected'
-      ) {
-        const deviceId = connectedInput.id;
-        closeInput();
-        publish(Object.freeze({ type: 'disconnected', deviceId }));
-      }
-    };
-    accessResult.addEventListener('statechange', stateChangeListener);
-  }
-
-  function stopListeningForDisconnection(): void {
-    if (midiAccess !== null && stateChangeListener !== null)
-      midiAccess.removeEventListener('statechange', stateChangeListener);
-    stateChangeListener = null;
   }
 
   function closeInput(): void {
@@ -110,34 +83,14 @@ export function createWebMidiInputPort(
     if (messageListener !== null)
       input.removeEventListener('midimessage', messageListener);
     messageListener = null;
-    stopListeningForDisconnection();
+    disconnectionMonitor.stop();
     void input.close().catch(() => undefined);
-  }
-
-  function mapRequestError(error: unknown): MidiDeviceError {
-    if (error instanceof Error && error.message === 'Unsupported')
-      return deviceError(
-        'Unsupported',
-        'この環境ではMIDI入力を利用できません。',
-      );
-    if (
-      typeof error === 'object' &&
-      error !== null &&
-      'name' in error &&
-      error.name === 'NotAllowedError'
-    ) {
-      return deviceError(
-        'PermissionDenied',
-        'MIDI入力の使用が許可されませんでした。',
-      );
-    }
-    return deviceError('ConnectFailed', 'MIDI入力に接続できませんでした。');
   }
 
   return {
     async listDevices() {
       try {
-        const result = await ensureAccess();
+        const result = await accessManager.ensure();
         const devices: MidiDeviceInfo[] = [];
         result.inputs.forEach((input) => {
           if (input.state === 'connected')
@@ -147,33 +100,25 @@ export function createWebMidiInputPort(
         });
         return ok(Object.freeze(devices));
       } catch (error) {
-        return err(mapRequestError(error));
+        return err(mapMidiRequestError(error, 'input'));
       }
     },
     async connect(deviceId) {
-      const operation = ++connectionOperation;
-      const result = midiAccess;
-      if (result === null)
-        return err(deviceError('DeviceNotFound', 'MIDI機器が見つかりません。'));
+      const operation = connectionOperation.begin();
+      const result = accessManager.current();
+      if (result === null) return err(missingMidiDeviceError('input'));
       const input = result.inputs.get(deviceId);
       if (input === undefined || input.state !== 'connected')
-        return err(deviceError('DeviceNotFound', 'MIDI機器が見つかりません。'));
+        return err(missingMidiDeviceError('input'));
       closeInput();
-      try {
-        await input.open();
-      } catch {
-        return err(
-          deviceError('ConnectFailed', 'MIDI機器に接続できませんでした。'),
-        );
-      }
-      if (operation !== connectionOperation) {
-        void input.close().catch(() => undefined);
-        return err(
-          deviceError('ConnectFailed', 'MIDI接続が取り消されました。'),
-        );
-      }
+      const opened = await openMidiPort(input, () =>
+        connectionOperation.isCurrent(operation),
+      );
+      if (opened === 'failed') return err(midiConnectFailedError('input'));
+      if (opened === 'cancelled')
+        return err(midiConnectionCancelledError('input'));
       connectedInput = input;
-      listenForDisconnection(result);
+      disconnectionMonitor.listen(result);
       messageListener = (event) => {
         const bytes = event.data;
         if (bytes === null || bytes.length < 3) return;
@@ -193,7 +138,7 @@ export function createWebMidiInputPort(
               channel,
               note: note.value,
               velocity: checkedVelocity.value,
-              receivedAt: audioTimeFor(event.timeStamp),
+              receivedAt: audioTimeFor(clock, event.timeStamp),
             }),
           );
         } else if (kind === 0x80 || (kind === 0x90 && velocity === 0)) {
@@ -203,7 +148,7 @@ export function createWebMidiInputPort(
               deviceId: input.id,
               channel,
               note: note.value,
-              receivedAt: audioTimeFor(event.timeStamp),
+              receivedAt: audioTimeFor(clock, event.timeStamp),
             }),
           );
         }
@@ -212,7 +157,7 @@ export function createWebMidiInputPort(
       return ok(undefined);
     },
     audioNow() {
-      return audioTimeFor(deviceNow());
+      return audioTimeFor(clock, deviceNow());
     },
     subscribe(listener) {
       listeners.add(listener);
@@ -224,8 +169,151 @@ export function createWebMidiInputPort(
       };
     },
     disconnect() {
-      connectionOperation += 1;
+      connectionOperation.cancel();
       closeInput();
+    },
+  };
+}
+
+function isIntegerInRange(
+  value: number,
+  minimum: number,
+  maximum: number,
+): boolean {
+  return Number.isInteger(value) && value >= minimum && value <= maximum;
+}
+
+function outputMessageBytes(message: MidiOutputMessage): number[] | null {
+  if (!isIntegerInRange(message.channel, 0, 15)) return null;
+  const channel = message.channel;
+  switch (message.type) {
+    case 'note-on':
+      if (
+        !isIntegerInRange(message.note, 0, 127) ||
+        !isIntegerInRange(message.velocity, 1, 127)
+      )
+        return null;
+      return [0x90 | channel, message.note, message.velocity];
+    case 'note-off':
+      if (!isIntegerInRange(message.note, 0, 127)) return null;
+      return [0x80 | channel, message.note, 0];
+    case 'control-change':
+      if (
+        !isIntegerInRange(message.controller, 0, 127) ||
+        !isIntegerInRange(message.value, 0, 127)
+      )
+        return null;
+      return [0xb0 | channel, message.controller, message.value];
+    case 'program-change':
+      if (!isIntegerInRange(message.program, 0, 127)) return null;
+      return [0xc0 | channel, message.program];
+    case 'pitch-bend':
+      if (!isIntegerInRange(message.value, 0, 16383)) return null;
+      return [0xe0 | channel, message.value & 0x7f, message.value >> 7];
+    default:
+      return null;
+  }
+}
+
+export function createWebMidiOutputPort(
+  clock: AudioClockPort,
+  access: () => Promise<MIDIAccess> = requestWebMidiAccess,
+  deviceNow: () => number = () => performance.now(),
+): MidiOutputPort {
+  const accessManager = createMidiAccessManager(access);
+  const connectionOperation = createConnectionOperation();
+  let connectedOutput: MIDIOutput | null = null;
+  const listeners = new Set<(event: MidiOutputEvent) => void>();
+  const disconnectionMonitor = createDisconnectionMonitor(
+    () => connectedOutput?.id ?? null,
+    (deviceId) => {
+      closeOutput();
+      publish(Object.freeze({ type: 'disconnected', deviceId }));
+    },
+  );
+
+  function publish(event: MidiOutputEvent): void {
+    for (const listener of [...listeners]) listener(event);
+  }
+
+  function closeOutput(): void {
+    const output = connectedOutput;
+    connectedOutput = null;
+    if (output === null) return;
+    disconnectionMonitor.stop();
+    void output.close().catch(() => undefined);
+  }
+
+  return {
+    async listDevices() {
+      try {
+        const result = await accessManager.ensure();
+        const devices: MidiDeviceInfo[] = [];
+        result.outputs.forEach((output) => {
+          if (output.state === 'connected')
+            devices.push(
+              Object.freeze({ id: output.id, name: output.name ?? output.id }),
+            );
+        });
+        return ok(Object.freeze(devices));
+      } catch (error) {
+        return err(mapMidiRequestError(error, 'output'));
+      }
+    },
+    async connect(deviceId) {
+      const operation = connectionOperation.begin();
+      const result = accessManager.current();
+      if (result === null) return err(missingMidiDeviceError('output'));
+      const output = result.outputs.get(deviceId);
+      if (output === undefined || output.state !== 'connected')
+        return err(missingMidiDeviceError('output'));
+      closeOutput();
+      const opened = await openMidiPort(output, () =>
+        connectionOperation.isCurrent(operation),
+      );
+      if (opened === 'failed') return err(midiConnectFailedError('output'));
+      if (opened === 'cancelled')
+        return err(midiConnectionCancelledError('output'));
+      connectedOutput = output;
+      disconnectionMonitor.listen(result);
+      return ok(undefined);
+    },
+    send(messages: readonly TimedMidiOutputMessage[]) {
+      const output = connectedOutput;
+      if (output === null) return;
+      const prepared: Readonly<{
+        bytes: number[];
+        at: AudioSeconds;
+      }>[] = [];
+      for (const timedMessage of messages) {
+        const bytes = outputMessageBytes(timedMessage.message);
+        if (bytes !== null) prepared.push({ bytes, at: timedMessage.at });
+      }
+      if (prepared.length === 0) return;
+      const sample = clock.sampleClock();
+      const now = deviceNow();
+      for (const message of prepared) {
+        const timestamp = deviceMillisecondsFor(message.at, sample);
+        try {
+          if (timestamp < now) output.send(message.bytes);
+          else output.send(message.bytes, timestamp);
+        } catch {
+          // 接続の確認後、送信前に機器が消える場合がある。
+        }
+      }
+    },
+    subscribe(listener) {
+      listeners.add(listener);
+      let subscribed = true;
+      return () => {
+        if (!subscribed) return;
+        subscribed = false;
+        listeners.delete(listener);
+      };
+    },
+    disconnect() {
+      connectionOperation.cancel();
+      closeOutput();
     },
   };
 }
