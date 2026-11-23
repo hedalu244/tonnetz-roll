@@ -395,6 +395,7 @@ type VoicePlan = Readonly<{
   startsAt: AudioSeconds;
   endsAt: AudioSeconds;
 }>;
+type NoteVoicePlan = VoicePlan & Readonly<{ trackId: TrackId; pitch: LatticePitch }>;
 type VoiceCut = Readonly<{ voiceId: VoiceId; at: AudioSeconds }>;
 type LoopRequest = LoopRange | 'whole-song' | null;  // 範囲、曲全体、OFF
 
@@ -488,7 +489,25 @@ interface AudioPort {
 
 **試聴:** 独立Runのvoiceとして予約し、押している間鳴らす。長い上限の長さで予約し、離したときに止める。離した時点で下限の長さに達していなければ、達するまで鳴らす(`AuditionRequest` の `stop.mode = 'finish'`)。素早いクリックでも音高を確認できるようにするためである。キャンセルでは直ちに切る(`'cut'`)。下限まで鳴らしている音も、次の試聴・解放で切る。
 
-内蔵音源は `AudioConfig.safetySeconds` 以降に開始・取消を予約し、`minEnvelopeSeconds` 以上の直線で立ち上げ・減衰する。`voiceGain` と `limiter` は和音の余裕を決める。取消は早い時刻を優先し、減衰後に停止する。`AuditionRequest` の `start`・`stop` はポインタの単音、`start-voice`・`stop-voice` はキーで識別する多声、`stop-all` は全試聴の取消を表す。各voiceは再生と独立し、非同期の初期化中に解放や取消が来ても別の鍵を失わない。C07は予定の安全幅と連続性、C11・C12は鍵ごとの試聴と最小時間、波形E2Eは開始・取消・停止の連続性と和音の音量を保証する。P8で発音の計画と発音先の分離(`VoicePlan` へのトラックと音高の追加、`MidiOutputPort`)を足す([design 第13節](design.md#section-13))。
+内蔵音源は `AudioConfig.safetySeconds` 以降に開始・取消を予約し、`minEnvelopeSeconds` 以上の直線で立ち上げ・減衰する。`voiceGain` と `limiter` は和音の余裕を決める。取消は早い時刻を優先し、減衰後に停止する。`AuditionRequest` の `start`・`stop` はポインタの単音、`start-voice`・`stop-voice` はキーで識別する多声、`stop-all` は全試聴の取消を表す。各voiceは再生と独立し、非同期の初期化中に解放や取消が来ても別の鍵を失わない。C07は予定の安全幅と連続性、C11・C12は鍵ごとの試聴と最小時間、波形E2Eは開始・取消・停止の連続性と和音の音量を保証する。
+
+**発音先:** `planWindow`・`overlappingVoices` が返すノートのvoiceは `NoteVoicePlan`(トラックと音高を持つ)で、メトロノームのvoiceは `VoicePlan` のままである。計画は打楽器トラックのノートも含み、鳴らすかどうかは `audibleTrackIds(project, session, destination)` が決める(`'built-in'` では打楽器を除き、`'midi-device'` では含める)。試聴の `start-voice` は行き先の `trackId` を持つ。MIDIへの変換は次の関数で行う([design 第13.3節](design.md#section-13-3))。
+
+```ts
+declare function passthroughMessages(
+  state: PlayingState,
+  range: AudioTimeRange,
+  tracks: ReadonlySet<TrackId>
+): readonly TimedMidiOutputMessage[];
+declare function voiceMidiNote(
+  project: Project,
+  voice: Pick<NoteVoicePlan, 'trackId' | 'pitch'>,
+  reference: MidiPitchReference
+): Result<Readonly<{ channel: number; note: MidiNote }>, MidiNoteTargetError>;
+declare function silenceMessages(at: AudioSeconds): readonly TimedMidiOutputMessage[];
+```
+
+`passthroughMessages` は、区間に入る保持イベント(コントロールチェンジ・プログラムチェンジ・ピッチベンド)を、その音声時刻とトラックの `midiChannel` で返し、開始の区間とループの始端から始まる区間では、その位置より前の最後の値を区間の開始の時刻で返す。`voiceMidiNote` はトラックがなければ `UnknownTrack`、音高を変換できなければ `pitchToMidi` のエラーを返す。`silenceMessages` は全チャンネルのAll Notes Offとペダルオフを返す。`transport/midi-output.ts` はMIDIの境界に置く。
 
 **契約テスト C07:** fake clockで、テンポの相互変換、持続音、区間境界、同時和音・同音重複、予約の重複防止、停止後の未来音の不発、再生初期化失敗、古いRunの無視、ミュートとソロ、先読みの停滞、ループ、`retargetTransport` の保証、`staleVoiceCuts` の全行を検証する。`'manual'` の終わり方(空の曲、曲末の先、張り直しで保つこと、空のループ)、`continuePastSongEnd`、`playbackPosition` の小数のtickと通し番号の周、時刻の不正と範囲外も検証する。実ブラウザでは開始・終了・停止を短い音で確認し、メインスレッドを先読み幅より長く止めても再生が続くことを確認する。
 
@@ -670,7 +689,21 @@ declare function recordingPreviews(state: RecordingState, context: RecordingCloc
 
 `StepInputContext` に対象トラック・編集ヘッド・音律・設定・ID供給値を渡す。受信時刻を楽曲のtickへ暗黙に変換しない。接続喪失・切断・入力後の編集ヘッドの設定変更では保持状態と試聴を解除する。再生の開始と停止では解除しない。生MIDIバイトをapplicationへ漏らさない。
 
-録音中は受信したノートをステップ入力に使わない。P8で出力の `MidiOutputPort` を足す([design 第13.3節](design.md#section-13-3))。
+録音中は受信したノートをステップ入力に使わない。
+
+**出力:** `MidiOutputPort` は入力と同じ形で、正規化したメッセージを音声時刻つきで送る([design 第13.3節](design.md#section-13-3))。
+
+```ts
+interface MidiOutputPort {
+  listDevices(): Promise<Result<readonly MidiDeviceInfo[], MidiDeviceError>>;
+  connect(deviceId: string): Promise<Result<void, MidiDeviceError>>;
+  send(messages: readonly TimedMidiOutputMessage[]): void;  // { at: AudioSeconds; message: MidiOutputMessage }
+  subscribe(listener: (event: MidiOutputEvent) => void): () => void;  // 接続中の機器の喪失
+  disconnect(): void;
+}
+```
+
+`MidiOutputMessage` はノートオン・ノートオフ・コントロールチェンジ・プログラムチェンジ・ピッチベンド(0〜16383、8192が中央)で、範囲外のメッセージは送らずに捨てる。`send` は1回の呼び出しで時計の対応を1回取り、機器の時刻が今より前のメッセージは時刻なしで送る。接続していなければ何もしない。機器の送信の例外は外へ出さない。
 
 **契約テスト C11:** velocity 0、和音、同音再打鍵、チャンネル分離、接続喪失、全鍵解放時の一度だけの前進、許可拒否・未対応をfake入力で検証する。時計の対応(出力の時刻の組、取れないときの代わり、負の時刻の0への丸め)と、録音の遷移(丸め、最短1 tick、和音、再打鍵、チャンネルを見ないこと、ループの周をまたぐ鍵、終了、音高のエラー、プレビュー)も検証する。実機接続は別途手動チェックとして残す。
 
@@ -692,7 +725,7 @@ interface TimerPort {
 declare function createEditor(initial: EditorInitialState, ports: EditorPorts): EditorController;
 ```
 
-`EditorPorts` は音声・タイマー・ファイル・自動保存・設定・MIDI入力のport、JSONとSMFのcodec、ID生成をまとめた注入対象。`EditorIntent` はジェスチャ、編集、シーク、再生・停止、Undo/Redo、表示・設定変更、読込・保存を区別した意味的な要求で、ポインタの要求はボタンと修飾キーも持つ。`AppSnapshot` は不変のEditorState、描画用のScene、有効な配色、開いている変化点のダイアログの対象と値、再生・ジェスチャ・読込の状態、Undo/Redoの可否、未保存の有無、確認待ち、通知を持つ。ジェスチャ中はSceneのヘッドだけが動き、EditorStateの編集ヘッドは確定まで変わらない。クリップボードはランタイムの状態で、スナップショットには貼り付けの可否と、ロックの解除の確認待ちだけを出す。確認の結果は意図として受け取る。
+`EditorPorts` は音声・タイマー・ファイル・自動保存・設定・MIDI入力・MIDI出力のport、JSONとSMFのcodec、ID生成をまとめた注入対象。`EditorIntent` はジェスチャ、編集、シーク、再生・停止、Undo/Redo、表示・設定変更、読込・保存を区別した意味的な要求で、ポインタの要求はボタンと修飾キーも持つ。`AppSnapshot` は不変のEditorState、描画用のScene、有効な配色、開いている変化点のダイアログの対象と値、再生・ジェスチャ・読込の状態、Undo/Redoの可否、未保存の有無、確認待ち、通知を持つ。ジェスチャ中はSceneのヘッドだけが動き、EditorStateの編集ヘッドは確定まで変わらない。クリップボードはランタイムの状態で、スナップショットには貼り付けの可否と、ロックの解除の確認待ちだけを出す。確認の結果は意図として受け取る。
 
 `EditorIntent` は `Readonly<{ type: 'update-keymap'; patch: Partial<Keymap> }>` を受け取り、`AppSnapshot` は `keymap: Keymap` を公開する。`InteractionConfig` にキー割当を重ねて持たず、ランタイムが設定を検証・反映し、UIはsnapshotの現在値で表示とショートカット解決を行う。組込み既定値はcompositionから復帰操作用に注入する。
 
@@ -701,6 +734,8 @@ declare function createEditor(initial: EditorInitialState, ports: EditorPorts): 
 `EditorIntent` は `set-velocity-lane-minimized`(`value`)、`close-timeline-editor`、`open-file`(MIDIとマスターを1つの選択で開く)も受け取る。トラック一覧・トネッツ図・鍵盤の最小化は `update-layout` のフラグで変える。`AppSnapshot` は下記の `timelineEditor` を公開する。起動時に自動保存の記録があれば、最初のsnapshotを返す前に確認なしで復元し、復元したProjectは未保存で保存先を持たない。変化点のダイアログはマウスの割当の操作「テンポ・拍子・調の編集」で開き、Projectの置き換え・`cancel-gesture`・`app-hidden`・`close-timeline-editor` で閉じる。
 
 `AppSnapshot` は `recording: boolean`(録音中)と `sound: SoundPreferences` を公開し、`EditorIntent` は `update-sound`(`patch`)を受け取る。キー割当のコマンド `toggle-recording` で録音を切り替える。録音中は `canUndo`・`canRedo` を偽にし、`undo`・`redo` を無視する。再生の停止(ページの非表示、Projectの置き換え、`dispose` を含む)の前に録音を終える([design 第13.4節](design.md#section-13-4))。
+
+`AppSnapshot` は出力機器の状態 `midiOutput`(入力の `midiInput` と同じ形)と、今の発音先 `soundDestination: SoundOutput`(設定がMIDI機器で出力機器に接続しているときだけ `'midi-device'`)を公開し、`EditorIntent` は `connect-midi-output`(`deviceId`)と `disconnect-midi-output` を受け取る。`refresh-midi-devices` は入力と出力の一覧を更新し、覚えた名前の出力機器があれば接続する([design 第13.3節](design.md#section-13-3))。
 
 `Track.color` は必須である([spec 第3.9節](spec.md#section-3-9))。テーマの `trackPalette` は新しいトラックに与える色の並びで、ランタイムはトラックの追加、新規作成、MIDIの読込で、その時点の有効な配色のテーマの `trackPalette` を使う。`EditorInitialState.createNewProject` はその並びを引数に受け取る。`set-track-color` の `color` はnullを取らない。`AppSnapshot.trackRows` の行は表示色 `color` を持つ。
 
