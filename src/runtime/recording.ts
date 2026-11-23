@@ -63,6 +63,7 @@ export function createRecording(
   isRecording(): boolean;
   toggle(): void;
   finish(transport: PlayingState | null): void;
+  endIfTargetTrackMissing(): void;
   handleMidiInput(event: MidiInputEvent): boolean;
   previews(): readonly NotePreview[];
 }> {
@@ -107,14 +108,8 @@ export function createRecording(
   function commitNotes(
     active: ActiveRecording,
     drafts: ReturnType<typeof reduceRecording>['notes'],
-  ): readonly NoteId[] | null {
+  ): readonly NoteId[] {
     if (drafts.length === 0) return Object.freeze([]);
-    if (
-      !context.state.editor.project.tracks.some(
-        ({ id }) => id === active.trackId,
-      )
-    )
-      return null;
 
     const ids = dependencies.makeNoteIds(drafts.length);
     if (ids === null) return Object.freeze([]);
@@ -155,11 +150,28 @@ export function createRecording(
     finalize(active, active.recordedIds);
   }
 
+  function endIfTargetTrackMissing(): void {
+    const active = recording;
+    if (
+      active === null ||
+      context.state.editor.project.tracks.some(
+        ({ id }) => id === active.trackId,
+      )
+    )
+      return;
+    finishForDeletedTrack(active);
+  }
+
   function finish(transport: PlayingState | null): void {
     const active = recording;
     if (active === null) return;
+    if (context.state.disposed) {
+      recording = null;
+      return;
+    }
+    endIfTargetTrackMissing();
+    if (recording === null) return;
     recording = null;
-    if (context.state.disposed) return;
 
     const clock = recordingClock(
       transport ?? dependencies.playback.transport(),
@@ -176,10 +188,6 @@ export function createRecording(
       for (const request of transition.auditions)
         dependencies.handleAudition(request);
       const addedIds = commitNotes(active, transition.notes);
-      if (addedIds === null) {
-        finishForDeletedTrack(active);
-        return;
-      }
       recordedIds = Object.freeze([...recordedIds, ...addedIds]);
     }
 
@@ -188,11 +196,11 @@ export function createRecording(
 
   function toggle(): void {
     const transport = dependencies.playback.transport();
-    if (dependencies.playback.isPlaying() && transport === null) return;
     if (recording !== null) {
       finish(transport);
       return;
     }
+    if (dependencies.playback.isPlaying() && transport === null) return;
 
     if (dependencies.midiDeviceId() === null) {
       context.addNotice('MIDI入力機器に接続してから録音してください。');
@@ -243,15 +251,16 @@ export function createRecording(
       dependencies.handleAudition(request);
     if (transition.error !== null) context.addNotice(transition.error.message);
 
-    const addedIds = commitNotes(recording, transition.notes);
-    if (addedIds === null) {
-      const activeRecording = recording;
-      finishForDeletedTrack(activeRecording);
-    } else if (addedIds.length > 0 && recording !== null) {
-      recording = Object.freeze({
-        ...recording,
-        recordedIds: Object.freeze([...recording.recordedIds, ...addedIds]),
-      });
+    endIfTargetTrackMissing();
+    const activeRecording = recording;
+    if (activeRecording !== null) {
+      const addedIds = commitNotes(activeRecording, transition.notes);
+      if (addedIds.length > 0 && recording !== null) {
+        recording = Object.freeze({
+          ...recording,
+          recordedIds: Object.freeze([...recording.recordedIds, ...addedIds]),
+        });
+      }
     }
     context.publishSnapshot();
     return true;
@@ -273,6 +282,7 @@ export function createRecording(
     isRecording,
     toggle,
     finish,
+    endIfTargetTrackMissing,
     handleMidiInput,
     previews,
   });

@@ -47,6 +47,7 @@ export function createEditor(
       modules.follow.beforeIntent(intent);
       modules.router.handleIntent(intent);
       modules.follow.afterDispatch(wasGestureActive);
+      modules.recording.endIfTargetTrackMissing();
       modules.snapshot.publishIfChanged(previousCheckpoint);
     },
     dispose(): void {

@@ -512,30 +512,82 @@ describe('C12 realtime recording runtime', () => {
     runtime.editor.dispatch({ type: 'shortcut', command: 'toggle-recording' });
     runtime.editor.dispose();
 
-    const deleted = createRecordingEditor({ project: twoTracks });
-    await startRecording(deleted.editor);
-    deleted.midi.emit(midiEvent('note-on', 60, 0.1));
-    deleted.editor.dispatch({
-      type: 'delete-track',
-      trackId: project.tracks[0]!.id,
-    });
-    deleted.midi.emit(midiEvent('note-off', 60, 0.2));
-    expect(deleted.editor.getSnapshot().recording).toBe(false);
-    expect(deleted.editor.getSnapshot().editor.project.notes).toHaveLength(0);
-    expect(deleted.editor.getSnapshot().notices.at(-1)?.message).toBe(
+    const deletedWithoutKeys = createRecordingEditor({ project: twoTracks });
+    await startRecording(deletedWithoutKeys.editor);
+    deletedWithoutKeys.editor.dispatch(
+      deepFreeze({
+        type: 'delete-track',
+        trackId: project.tracks[0]!.id,
+      }),
+    );
+    expect(deletedWithoutKeys.editor.getSnapshot().recording).toBe(false);
+    expect(
+      deletedWithoutKeys.editor.getSnapshot().editor.project.notes,
+    ).toHaveLength(0);
+    expect(
+      deletedWithoutKeys.editor.getSnapshot().notices.at(-1)?.message,
+    ).toBe('録音先のトラックが削除されたため、録音を終えました。');
+    deletedWithoutKeys.editor.dispose();
+
+    const deletedWithKey = createRecordingEditor({ project: twoTracks });
+    await startRecording(deletedWithKey.editor);
+    deletedWithKey.midi.emit(midiEvent('note-on', 60, 0.1));
+    deletedWithKey.editor.dispatch(
+      deepFreeze({
+        type: 'delete-track',
+        trackId: project.tracks[0]!.id,
+      }),
+    );
+    expect(deletedWithKey.editor.getSnapshot().recording).toBe(false);
+    expect(
+      deletedWithKey.editor.getSnapshot().editor.project.notes,
+    ).toHaveLength(0);
+    expect(deletedWithKey.editor.getSnapshot().notices.at(-1)?.message).toBe(
       '録音先のトラックが削除されたため、録音を終えました。',
     );
-    deleted.editor.dispose();
+    deletedWithKey.midi.emit(midiEvent('note-off', 60, 0.2));
+    expect(deletedWithKey.editor.getSnapshot().recording).toBe(false);
+    expect(
+      deletedWithKey.editor.getSnapshot().editor.project.notes,
+    ).toHaveLength(0);
+    deletedWithKey.editor.dispose();
   });
 
-  test('ignores the recording command while playback is starting', async () => {
+  test('finishes recording while playback is starting and lets playback continue', async () => {
+    const audio = new ManualAudioPort();
+    audio.deferReady = true;
+    const runtime = createRecordingEditor({ audio });
+    await connect(runtime.editor);
+    runtime.editor.dispatch({
+      type: 'shortcut',
+      command: 'toggle-recording',
+    });
+    expect(runtime.editor.getSnapshot().playing).toBe(true);
+    expect(runtime.editor.getSnapshot().recording).toBe(true);
+    runtime.editor.dispatch({
+      type: 'shortcut',
+      command: 'toggle-recording',
+    });
+    expect(runtime.editor.getSnapshot().recording).toBe(false);
+    expect(runtime.editor.getSnapshot().notices).toHaveLength(0);
+    audio.resolveReady();
+    await flushMicrotasks();
+    expect(runtime.editor.getSnapshot().playing).toBe(true);
+    expect(runtime.editor.getSnapshot().recording).toBe(false);
+    runtime.editor.dispose();
+  });
+
+  test('ignores the recording command while playback is starting without recording', async () => {
     const audio = new ManualAudioPort();
     audio.deferReady = true;
     const runtime = createRecordingEditor({ audio });
     await connect(runtime.editor);
     runtime.editor.dispatch({ type: 'shortcut', command: 'toggle-playback' });
     expect(runtime.editor.getSnapshot().playing).toBe(true);
-    runtime.editor.dispatch({ type: 'shortcut', command: 'toggle-recording' });
+    runtime.editor.dispatch({
+      type: 'shortcut',
+      command: 'toggle-recording',
+    });
     expect(runtime.editor.getSnapshot().recording).toBe(false);
     expect(runtime.editor.getSnapshot().notices).toHaveLength(0);
     audio.resolveReady();
