@@ -165,7 +165,13 @@ declare function commitEdit(
 ): Result<EditorState, EditError>;
 declare function undo(state: EditorState): EditorState;
 declare function redo(state: EditorState): EditorState;
+declare function collapseEditsSince(
+  current: EditorState,
+  checkpoint: EditorState
+): Result<EditorState, HistoryError>;
 ```
+
+`collapseEditsSince` は、基準(`checkpoint`)より後に積んだ履歴の項目を1件に畳む。項目は基準のProject・選択・ヘッドから現在のものへの変化を表し、Redoの列は空にする。基準の履歴が現在の履歴の先頭と一致しない、または最初に積んだ項目の変更前のProjectが基準のProjectでないときは `InvalidHistoryCheckpoint` を返す。項目が増えていなければ現在の状態をそのまま返す。録音の終了で使う([design 第13.4節](design.md#section-13-4))。
 
 `EditSessionPatch` は編集に付随する選択、編集ヘッド、編集対象トラックの更新だけを表す。`commitEdit` はProject、選択、ヘッド、履歴を原子的に更新する。coreの編集関数は再生状態・DOM・キーボードを知らない。
 
@@ -179,7 +185,7 @@ declare function redo(state: EditorState): EditorState;
 
 `application/editor` はこのほかに、viewportの計算(ズーム、スクロール、パン、ページ送り、曲全体への調整、領域の配置)と、トラックの状態の判定([第3.9節](spec.md#section-3-9)の `shown`、`editable`、`audible`、選択の絞り込み)を公開する。
 
-**契約テスト C04:** 作成・削除・変更の結果、失敗時の無変更、確定1回につき履歴1件、Undo/Redoによる座標・ID・選択・ヘッドの厳密な復元、Undo後の新規編集によるRedoの破棄、完全重複入力の無変更を保証する。元のスナップショットは以後も変化しない。移調は符号反転した座標差分を逆操作とし、音高を戻しても別の同音座標へすり替わらない。3つのマップの追加・置換・削除と、空のマップを含むUndo/Redoの厳密な復元も保証する。
+**契約テスト C04:** 作成・削除・変更の結果、失敗時の無変更、確定1回につき履歴1件、Undo/Redoによる座標・ID・選択・ヘッドの厳密な復元、Undo後の新規編集によるRedoの破棄、完全重複入力の無変更を保証する。元のスナップショットは以後も変化しない。移調は符号反転した座標差分を逆操作とし、音高を戻しても別の同音座標へすり替わらない。3つのマップの追加・置換・削除と、空のマップを含むUndo/Redoの厳密な復元も保証する。履歴の畳み込みは、基準より前の項目を保ち、1回のUndo/Redoで基準と現在のProject・選択・ヘッドを往復し、関係のない基準を拒否する。
 
 <a id="section-7-5"></a>
 ### 7.5 interaction: 操作から編集意図を作る
@@ -398,9 +404,15 @@ declare function startTransport(
   runId: RunId,
   audioStartedAt: AudioSeconds,
   requestedLoop: LoopRequest,
-  defaults: TimelineDefaults
+  defaults: TimelineDefaults,
+  endMode?: TransportEndMode  // 'song'(既定)| 'manual'
 ): PlayingState | null;
+declare function continuePastSongEnd(state: PlayingState): PlayingState;
 declare function playbackTick(state: TransportState, now: AudioSeconds): number | null;
+declare function playbackPosition(
+  state: TransportState,
+  at: AudioSeconds
+): Result<PlaybackPosition | null, PlaybackPositionError>;  // { tick: 小数, pass: 通し番号 }
 declare function planWindow(
   state: PlayingState,
   range: AudioTimeRange,
@@ -437,7 +449,9 @@ interface AudioPort {
 }
 ```
 
-`TransportState` は停止か再生中で、再生中の `PlayingState` はRun、tickと音声時刻の対応の基準、基準の時点のループの周(`firstPass`)、計画の元にしたスナップショット、計画に用いた `TimelineDefaults`、計画を持つ。ループなしでは自然終端の音声時刻を持ち、ループ中はループの範囲を持って終端を持たない(`transportEnd` が `null`)。既定値はその再生Runのtick・秒変換、小節、メトロノーム、ループの計算で共有し、マップがない場合も第7.6節の計算経路を使う。transportはイベントを追加しない。
+`TransportState` は停止か再生中で、再生中の `PlayingState` はRun、tickと音声時刻の対応の基準、基準の時点のループの周(`firstPass`)、計画の元にしたスナップショット、計画に用いた `TimelineDefaults`、計画を持つ。ループなしでは自然終端の音声時刻を持ち、ループ中はループの範囲を持って終端を持たない(`transportEnd` が `null`)。終わり方(`mode`)は、曲末で止まる `'song'` と、停止の操作まで続く `'manual'`(録音で使う)がある。`'manual'` はループがなくても終端を持たず、空の曲でも始められる。`retargetTransport` は終わり方を保ち、`continuePastSongEnd` は再生中の `'song'` を `'manual'` に変える(計画は同じ参照のまま)。
+
+`playbackPosition` は音声時刻の再生位置を、丸めない tick と、張り直しをまたいで数えるループの周(`firstPass` を足した通し番号)で返す。`playbackTick` はその tick と同じ値である。音声時刻が有限の非負でなければ `InvalidAudioTime`、位置が安全な整数の範囲を超えれば `OutOfRange` を返す。停止中は `null`。既定値はその再生Runのtick・秒変換、小節、メトロノーム、ループの計算で共有し、マップがない場合も第7.6節の計算経路を使う。transportはイベントを追加しない。
 
 **時刻:** 音声の正本クロックは `AudioContext.currentTime`。tickと秒の変換はテンポマップを用い、最後のテンポを後続時刻へ適用する。再生ヘッドと発音計画はこのクロックから求め、描画の `requestAnimationFrame` は時刻の通知だけに使う。[Web Audioの時刻定義](https://www.w3.org/TR/webaudio/#dom-baseaudiocontext-currenttime)
 
@@ -476,7 +490,7 @@ interface AudioPort {
 
 内蔵音源は `AudioConfig.safetySeconds` 以降に開始・取消を予約し、`minEnvelopeSeconds` 以上の直線で立ち上げ・減衰する。`voiceGain` と `limiter` は和音の余裕を決める。取消は早い時刻を優先し、減衰後に停止する。`AuditionRequest` の `start`・`stop` はポインタの単音、`start-voice`・`stop-voice` はキーで識別する多声、`stop-all` は全試聴の取消を表す。各voiceは再生と独立し、非同期の初期化中に解放や取消が来ても別の鍵を失わない。C07は予定の安全幅と連続性、C11・C12は鍵ごとの試聴と最小時間、波形E2Eは開始・取消・停止の連続性と和音の音量を保証する。P8で発音の計画と発音先の分離(`VoicePlan` へのトラックと音高の追加、`MidiOutputPort`)を足す([design 第13節](design.md#section-13))。
 
-**契約テスト C07:** fake clockで、テンポの相互変換、持続音、区間境界、同時和音・同音重複、予約の重複防止、停止後の未来音の不発、再生初期化失敗、古いRunの無視、ミュートとソロ、先読みの停滞、ループ、`retargetTransport` の保証、`staleVoiceCuts` の全行を検証する。実ブラウザでは開始・終了・停止を短い音で確認し、メインスレッドを先読み幅より長く止めても再生が続くことを確認する。
+**契約テスト C07:** fake clockで、テンポの相互変換、持続音、区間境界、同時和音・同音重複、予約の重複防止、停止後の未来音の不発、再生初期化失敗、古いRunの無視、ミュートとソロ、先読みの停滞、ループ、`retargetTransport` の保証、`staleVoiceCuts` の全行を検証する。`'manual'` の終わり方(空の曲、曲末の先、張り直しで保つこと、空のループ)、`continuePastSongEnd`、`playbackPosition` の小数のtickと通し番号の周、時刻の不正と範囲外も検証する。実ブラウザでは開始・終了・停止を短い音で確認し、メインスレッドを先読み幅より長く止めても再生が続くことを確認する。
 
 <a id="section-7-8"></a>
 ### 7.8 project-json / FilePort: 情報を失わず保存する
@@ -620,18 +634,33 @@ declare function normalizeGestureModifierBindings(
 `ConfigPatch.tonnetzShape` は `Partial<TonnetzShapePreferences>` で、指定した葉だけを更新し、ほかの設定を保つ。読込時の欠損は既定値で補い、不正なプリセット・非有限のシアー・真偽値以外の左右反転はその項目だけを既定へ戻す。パッチでは不正値や未知キーがあれば全体を拒否する。C10はこの検証と深い不変性、C12は反映と保存、既存ノート・履歴・未保存判定の不変、入力開始時の射影の保持を保証する。
 
 <a id="section-7-11"></a>
-### 7.11 MidiInputPort / step-input: 外部デバイスから入力する
+### 7.11 MidiInputPort / step-input / recording: 外部デバイスから入力する
 
 ```ts
+interface AudioClockPort {
+  sampleClock(): ClockSample;  // { audioTime: AudioSeconds; deviceMilliseconds: number }
+}
 interface MidiInputPort {
   listDevices(): Promise<Result<readonly MidiDeviceInfo[], MidiDeviceError>>;
   connect(deviceId: string): Promise<Result<void, MidiDeviceError>>;
+  audioNow(): AudioSeconds;
   subscribe(listener: (event: MidiInputEvent) => void): () => void;
   disconnect(): void;
 }
 declare function reduceStepInput(state: StepInputState, event: MidiInputEvent, context: StepInputContext): StepInputTransition;
 declare function stepInputCommitSize(state: StepInputState, event: MidiInputEvent): number | null;
+declare function reduceRecording(
+  state: RecordingState,
+  event: Extract<MidiInputEvent, { type: 'note-on' | 'note-off' }>,
+  context: RecordingContext
+): RecordingTransition;
+declare function finishRecording(state: RecordingState, context: RecordingClock & { trackId: TrackId }): RecordingTransition;
+declare function recordingPreviews(state: RecordingState, context: RecordingClock & { trackId: TrackId }): readonly NotePreview[];
 ```
+
+**時計:** `MidiInputEvent` の `receivedAt` は、portが機器の受信時刻を音声時刻へ直した値である。portは時計のport(`AudioClockPort`)からイベントごとに新しい対応の組を取る。`audioNow()` は「今」を同じ対応で返し、MIDIの許可を求めない。Web Audioのportが時計のportも兼ねる([design 第13.1節](design.md#section-13-1))。
+
+**録音:** `RecordingContext` は受信時刻の再生位置(`PlaybackPosition`)、ループの範囲、行き先のトラック、音楽空間、代表射影、MIDIの基準を持つ。遷移はノート番号で鍵を区別してチャンネルを見ず、離したときにIDのないノート(`RecordedNoteDraft`)を返す。ループの周をまたいだ鍵は周ごとのノートに分ける。試聴の要求(キー `record:<ノート番号>`)とエラーも返す。runtimeがIDを与えて確定する([design 第13.4節](design.md#section-13-4))。
 
 `stepInputCommitSize` は、そのイベントで和音を確定するときの確定するノートの数を返し、確定しないときは `null` を返す。ランタイムはこの数だけノートIDを用意してから `reduceStepInput` を呼ぶ。
 
@@ -641,9 +670,9 @@ declare function stepInputCommitSize(state: StepInputState, event: MidiInputEven
 
 `StepInputContext` に対象トラック・編集ヘッド・音律・設定・ID供給値を渡す。受信時刻を楽曲のtickへ暗黙に変換しない。接続喪失・切断・入力後の編集ヘッドの設定変更では保持状態と試聴を解除する。再生の開始と停止では解除しない。生MIDIバイトをapplicationへ漏らさない。
 
-P7でリアルタイム録音の遷移(`reduceRecording`)と、受信時刻を音声時刻へ直す対応を、P8で出力の `MidiOutputPort` を足す([design 第13.3節](design.md#section-13-3)・[第13.4節](design.md#section-13-4))。録音中は受信したノートをステップ入力に使わない。
+録音中は受信したノートをステップ入力に使わない。P8で出力の `MidiOutputPort` を足す([design 第13.3節](design.md#section-13-3))。
 
-**契約テスト C11:** velocity 0、和音、同音再打鍵、チャンネル分離、接続喪失、全鍵解放時の一度だけの前進、許可拒否・未対応をfake入力で検証する。実機接続は別途手動チェックとして残す。
+**契約テスト C11:** velocity 0、和音、同音再打鍵、チャンネル分離、接続喪失、全鍵解放時の一度だけの前進、許可拒否・未対応をfake入力で検証する。時計の対応(出力の時刻の組、取れないときの代わり、負の時刻の0への丸め)と、録音の遷移(丸め、最短1 tick、和音、再打鍵、チャンネルを見ないこと、ループの周をまたぐ鍵、終了、音高のエラー、プレビュー)も検証する。実機接続は別途手動チェックとして残す。
 
 <a id="section-7-12"></a>
 ### 7.12 runtime: 組み立てとライフサイクル
@@ -670,6 +699,8 @@ declare function createEditor(initial: EditorInitialState, ports: EditorPorts): 
 `EditorIntent` は `Readonly<{ type: 'preview-layout'; patch: Partial<LayoutPreferences> }>`、`Readonly<{ type: 'update-layout'; patch: Partial<LayoutPreferences> }>`、`Readonly<{ type: 'cancel-layout-preview' }>` を受け取り、`AppSnapshot` は表示中の `layoutPreferences: LayoutPreferences` を公開する(保存形式の `AppConfig.layout` と同じ型。Sceneの配置済みの矩形 `geometry.layout` と区別するため、名前を変えている)。`preview-layout` は保存済みのlayoutへ `applyLayoutPatch` でパッチを当てて検証した値を表示用状態に置き、保存しない。表示用状態がなかったときは、その時点の保存済みのlayoutと編集面の大きさをSceneの `layoutAnchor` とし、表示用状態を捨てるか確定するまで保つ。不正なパッチは無視する。`update-layout` は `applyConfigPatch` で検証して保存し、表示用状態を捨てる。不正なら通知して有効値を保ち、同値なら保存を省く。`cancel-layout-preview` と `app-hidden` は表示用状態を捨てる。`preview-layout` と `update-layout` はジェスチャ中(`gestureActive`)は無視する。表示用状態がある間は `pointer-down`・`pointer-click-count`・`pointer-wheel`・`track-pointer-down`・`track-click-count` を無視する。表示中のlayoutが変わるたびに、Scene・当たり判定・viewportの範囲制限へ同じ値を使い、範囲を超えたviewportだけを窓のリサイズと同じく詰める。表示用状態はジェスチャに数えない。
 
 `EditorIntent` は `set-velocity-lane-minimized`(`value`)、`close-timeline-editor`、`open-file`(MIDIとマスターを1つの選択で開く)も受け取る。トラック一覧・トネッツ図・鍵盤の最小化は `update-layout` のフラグで変える。`AppSnapshot` は下記の `timelineEditor` を公開する。起動時に自動保存の記録があれば、最初のsnapshotを返す前に確認なしで復元し、復元したProjectは未保存で保存先を持たない。変化点のダイアログはマウスの割当の操作「テンポ・拍子・調の編集」で開き、Projectの置き換え・`cancel-gesture`・`app-hidden`・`close-timeline-editor` で閉じる。
+
+`AppSnapshot` は `recording: boolean`(録音中)と `sound: SoundPreferences` を公開し、`EditorIntent` は `update-sound`(`patch`)を受け取る。キー割当のコマンド `toggle-recording` で録音を切り替える。録音中は `canUndo`・`canRedo` を偽にし、`undo`・`redo` を無視する。再生の停止(ページの非表示、Projectの置き換え、`dispose` を含む)の前に録音を終える([design 第13.4節](design.md#section-13-4))。
 
 `Track.color` は必須である([spec 第3.9節](spec.md#section-3-9))。テーマの `trackPalette` は新しいトラックに与える色の並びで、ランタイムはトラックの追加、新規作成、MIDIの読込で、その時点の有効な配色のテーマの `trackPalette` を使う。`EditorInitialState.createNewProject` はその並びを引数に受け取る。`set-track-color` の `color` はnullを取らない。`AppSnapshot.trackRows` の行は表示色 `color` を持つ。
 
