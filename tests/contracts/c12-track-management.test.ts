@@ -1,6 +1,9 @@
 import { describe, expect, test } from 'vitest';
 import { timelineDefaults } from '../fixtures/timeline';
-import { NOOP_MIDI_INPUT_PORT } from '../fixtures/midi-input';
+import {
+  NOOP_MIDI_INPUT_PORT,
+  NOOP_MIDI_OUTPUT_PORT,
+} from '../fixtures/midi-input';
 import type {
   EditorController,
   EditorIntent,
@@ -111,6 +114,7 @@ function makeEditor(project: Project, audio = makeAudio()): EditorController {
     encodeMidi: UNUSED_MIDI_ENCODER,
     config: NOOP_CONFIG_STORAGE,
     midiInput: NOOP_MIDI_INPUT_PORT,
+    midiOutput: NOOP_MIDI_OUTPUT_PORT,
   });
 }
 

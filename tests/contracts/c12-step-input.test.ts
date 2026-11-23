@@ -40,6 +40,7 @@ import {
   UNUSED_PROJECT_ENCODER,
 } from '../fixtures/project-file';
 import { dispatchEditorIntent } from '../fixtures/editor-intent';
+import { NOOP_MIDI_OUTPUT_PORT } from '../fixtures/midi-input';
 
 const SIZE = Object.freeze({ width: 1100, height: 640 });
 const TIMERS: TimerPort = Object.freeze({
@@ -213,6 +214,7 @@ function createRuntime(
     encodeMidi: UNUSED_MIDI_ENCODER,
     config: NOOP_CONFIG_STORAGE,
     midiInput,
+    midiOutput: NOOP_MIDI_OUTPUT_PORT,
   });
 }
 

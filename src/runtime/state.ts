@@ -27,6 +27,7 @@ import type {
   MidiDecoder,
   MidiEncoder,
   MidiInputPort,
+  MidiOutputPort,
   ProjectDecoder,
   ProjectEncoder,
   TimerPort,
@@ -46,6 +47,7 @@ export type EditorPorts = Readonly<{
   encodeMidi: MidiEncoder;
   config: ConfigStoragePort;
   midiInput: MidiInputPort;
+  midiOutput: MidiOutputPort;
 }>;
 
 export type EditorInitialState = Readonly<{

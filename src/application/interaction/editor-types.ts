@@ -161,6 +161,8 @@ export type EditorIntent =
   | Readonly<{ type: 'refresh-midi-devices' }>
   | Readonly<{ type: 'connect-midi-device'; deviceId: string }>
   | Readonly<{ type: 'disconnect-midi-device' }>
+  | Readonly<{ type: 'connect-midi-output'; deviceId: string }>
+  | Readonly<{ type: 'disconnect-midi-output' }>
   | Readonly<{ type: 'new-project' }>
   | Readonly<{ type: 'open-file' }>
   | Readonly<{ type: 'save-project' }>
@@ -219,13 +221,16 @@ export type Notice = Readonly<{
   message: string;
 }>;
 
-export type MidiInputSnapshot = Readonly<{
+export type MidiDeviceSnapshot = Readonly<{
   devices: readonly MidiDeviceInfo[];
 }> &
   (
     | Readonly<{ status: 'off'; deviceId: null }>
     | Readonly<{ status: 'connected'; deviceId: string }>
   );
+
+export type MidiInputSnapshot = MidiDeviceSnapshot;
+export type MidiOutputSnapshot = MidiDeviceSnapshot;
 
 export type AppSnapshot = Readonly<{
   tonnetzShape: TonnetzShapePreferences;
@@ -257,6 +262,7 @@ export type AppSnapshot = Readonly<{
   loading: boolean;
   notices: readonly Notice[];
   midiInput: MidiInputSnapshot;
+  midiOutput: MidiOutputSnapshot;
   trackRows: readonly TrackRow[];
 }>;
 

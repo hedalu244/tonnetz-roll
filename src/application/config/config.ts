@@ -596,6 +596,7 @@ export type AudioConfig = Readonly<{
   auditionMinSeconds: number;
   auditionMaxSeconds: number;
   scheduleAheadSeconds: number;
+  midiScheduleAheadSeconds: number;
   schedulerIntervalMs: number;
   startLeadSeconds: number;
   metronomeBarHz: number;

@@ -38,6 +38,7 @@ import type { createProjectFile } from './project-file';
 import type { createRecording } from './recording';
 import type { createSettings } from './settings';
 import type { createStepInput } from './step-input';
+import type { createMidiOutput } from './midi-output';
 import type { createTrackPointer } from './track-pointer';
 import { sameSize } from './viewport-commands';
 import { gestureOverlapPreviews } from './note-overlap';
@@ -68,6 +69,8 @@ export type RuntimeChangeCheckpoint = Readonly<{
   pendingPasteUnlock: readonly TrackId[] | null;
   midiDeviceId: string | null;
   midiDevices: readonly MidiDeviceInfo[];
+  midiOutputDeviceId: string | null;
+  midiOutputDevices: readonly MidiDeviceInfo[];
   recording: boolean;
 }>;
 
@@ -85,6 +88,7 @@ type SnapshotDependencies = Readonly<{
   head: ReturnType<typeof createHead>;
   trackPointer: ReturnType<typeof createTrackPointer>;
   stepInput: ReturnType<typeof createStepInput>;
+  midiOutput: ReturnType<typeof createMidiOutput>;
   recording: ReturnType<typeof createRecording>;
   followSuspension(): FollowResumeRule | null;
   notices(): readonly Notice[];
@@ -297,11 +301,13 @@ export function createSnapshotBuilder(dependencies: SnapshotDependencies) {
       loading: dependencies.projectFile.loading,
       notices: dependencies.notices(),
       midiInput: dependencies.stepInput.midiInputSnapshot(),
+      midiOutput: dependencies.midiOutput.midiOutputSnapshot(),
     });
   }
 
   function captureRuntimeCheckpoint(): RuntimeChangeCheckpoint {
     const midi = dependencies.stepInput.midiState();
+    const midiOutput = dependencies.midiOutput.midiState();
     return Object.freeze({
       editor: state.editor,
       appearance: dependencies.settings.appearance,
@@ -326,6 +332,8 @@ export function createSnapshotBuilder(dependencies: SnapshotDependencies) {
       pendingPasteUnlock: dependencies.clipboard.pendingPasteUnlock(),
       midiDeviceId: midi.deviceId,
       midiDevices: midi.devices,
+      midiOutputDeviceId: midiOutput.deviceId,
+      midiOutputDevices: midiOutput.devices,
       recording: dependencies.recording.isRecording(),
     });
   }
@@ -372,6 +380,10 @@ export function createSnapshotBuilder(dependencies: SnapshotDependencies) {
         dependencies.clipboard.pendingPasteUnlock() &&
       previous.midiDeviceId === dependencies.stepInput.midiState().deviceId &&
       previous.midiDevices === dependencies.stepInput.midiState().devices &&
+      previous.midiOutputDeviceId ===
+        dependencies.midiOutput.midiState().deviceId &&
+      previous.midiOutputDevices ===
+        dependencies.midiOutput.midiState().devices &&
       previous.recording === dependencies.recording.isRecording()
     )
       return;

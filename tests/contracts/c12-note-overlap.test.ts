@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { tickToX } from '../../src/core/geometry';
+import { NOOP_MIDI_OUTPUT_PORT } from '../fixtures/midi-input';
 import {
   makeAudioSeconds,
   makeDuration,
@@ -199,6 +200,7 @@ function runtime(
     encodeMidi: UNUSED_MIDI_ENCODER,
     config: NOOP_CONFIG_STORAGE,
     midiInput: options.midiInput ?? midiInputPort(),
+    midiOutput: NOOP_MIDI_OUTPUT_PORT,
   });
 }
 

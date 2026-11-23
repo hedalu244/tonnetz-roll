@@ -1,7 +1,10 @@
 import { describe, expect, test } from 'vitest';
 import { parseMidi } from 'midi-file';
 import { timelineDefaults } from '../fixtures/timeline';
-import { NOOP_MIDI_INPUT_PORT } from '../fixtures/midi-input';
+import {
+  NOOP_MIDI_INPUT_PORT,
+  NOOP_MIDI_OUTPUT_PORT,
+} from '../fixtures/midi-input';
 import { decodeProject, encodeProject } from '../../src/adapters/project-json';
 import { exportMidi, importMidi } from '../../src/adapters/smf';
 import {
@@ -143,6 +146,7 @@ function createRuntime(
     encodeMidi,
     config: NOOP_CONFIG_STORAGE,
     midiInput: NOOP_MIDI_INPUT_PORT,
+    midiOutput: NOOP_MIDI_OUTPUT_PORT,
   });
 }
 

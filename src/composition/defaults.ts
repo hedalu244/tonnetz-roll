@@ -139,6 +139,7 @@ const DEFAULT_AUDIO_LIMITER_RELEASE_SECONDS = 0.25 satisfies number;
 export const DEFAULT_AUDITION_MIN_SECONDS = 0.3 satisfies number;
 export const DEFAULT_AUDITION_MAX_SECONDS = 60 satisfies number;
 const DEFAULT_SCHEDULE_AHEAD_SECONDS = 0.5 satisfies number;
+const DEFAULT_MIDI_SCHEDULE_AHEAD_SECONDS = 0.05 satisfies number;
 const DEFAULT_SCHEDULER_INTERVAL_MS = 25 satisfies number;
 export const DEFAULT_AUTOSAVE_DELAY_MS = 3000 satisfies number;
 const DEFAULT_PLAYBACK_START_LEAD_SECONDS = 0.05 satisfies number;
@@ -1168,6 +1169,7 @@ export function createDefaultAudioConfig(): AudioConfig {
     auditionMinSeconds: DEFAULT_AUDITION_MIN_SECONDS,
     auditionMaxSeconds: DEFAULT_AUDITION_MAX_SECONDS,
     scheduleAheadSeconds: DEFAULT_SCHEDULE_AHEAD_SECONDS,
+    midiScheduleAheadSeconds: DEFAULT_MIDI_SCHEDULE_AHEAD_SECONDS,
     schedulerIntervalMs: DEFAULT_SCHEDULER_INTERVAL_MS,
     startLeadSeconds: DEFAULT_PLAYBACK_START_LEAD_SECONDS,
     metronomeBarHz: DEFAULT_METRONOME_BAR_HZ,

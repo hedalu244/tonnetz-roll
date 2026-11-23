@@ -17,6 +17,7 @@ import { createClipboard } from './clipboard';
 import { createFollow } from './follow';
 import { createHead } from './head';
 import { createIntentRouter } from './intent-router';
+import { createMidiOutput } from './midi-output';
 import { createNoteCommands } from './note-commands';
 import { createNotices } from './notices';
 import { createPlayback } from './playback';
@@ -126,6 +127,11 @@ export function createEditorRuntimeModules(
     isGestureActive,
   };
   const settings = createSettings(context);
+  const midiOutputActions = createMidiOutput(context, {
+    getSound: () => settings.sound,
+    updateSound: (patch) =>
+      settings.handleIntent({ type: 'update-sound', patch }),
+  });
   const autosave = createAutosave(context);
   const audition = createAudition(context);
   const follow = createFollow({
@@ -238,6 +244,7 @@ export function createEditorRuntimeModules(
     head: headActions,
     trackPointer: trackPointerActions,
     stepInput: stepInputActions,
+    midiOutput: midiOutputActions,
     recording,
     followSuspension: follow.suspension,
     notices: notices.notices,
@@ -251,6 +258,7 @@ export function createEditorRuntimeModules(
     pointer: pointerActions,
     trackPointer: trackPointerActions,
     stepInput: stepInputActions,
+    midiOutput: midiOutputActions,
     recording,
     projectFile,
     clipboard,
@@ -280,6 +288,7 @@ export function createEditorRuntimeModules(
     pointer: pointerActions,
     trackPointer: trackPointerActions,
     stepInput: stepInputActions,
+    midiOutput: midiOutputActions,
     recording,
     notices,
     snapshot: snapshotBuilder,

@@ -1,6 +1,8 @@
 export type {
   AppSnapshot,
+  MidiDeviceSnapshot,
   MidiInputSnapshot,
+  MidiOutputSnapshot,
   TrackPointerContext,
   TimelineEditorSnapshot,
   EditorController,

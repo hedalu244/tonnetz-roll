@@ -48,7 +48,10 @@ import {
   UNUSED_PROJECT_DECODER,
   UNUSED_PROJECT_ENCODER,
 } from '../fixtures/project-file';
-import { NOOP_MIDI_INPUT_PORT } from '../fixtures/midi-input';
+import {
+  NOOP_MIDI_INPUT_PORT,
+  NOOP_MIDI_OUTPUT_PORT,
+} from '../fixtures/midi-input';
 import { timelineDefaults } from '../fixtures/timeline';
 import { deepFreeze } from '../fixtures/project';
 import { dispatchEditorIntent } from '../fixtures/editor-intent';
@@ -171,6 +174,7 @@ function createRuntime(
     encodeMidi: UNUSED_MIDI_ENCODER,
     config: NOOP_CONFIG_STORAGE,
     midiInput: options.midiInput ?? NOOP_MIDI_INPUT_PORT,
+    midiOutput: NOOP_MIDI_OUTPUT_PORT,
   });
 }
 

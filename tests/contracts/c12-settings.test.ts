@@ -1,6 +1,9 @@
 import { describe, expect, test } from 'vitest';
 import { timelineDefaults } from '../fixtures/timeline';
-import { NOOP_MIDI_INPUT_PORT } from '../fixtures/midi-input';
+import {
+  NOOP_MIDI_INPUT_PORT,
+  NOOP_MIDI_OUTPUT_PORT,
+} from '../fixtures/midi-input';
 import { createDefaultAppConfig } from '../../src/composition/defaults';
 import { resolveConfig } from '../../src/application/config';
 import type { AppConfig } from '../../src/application/config';
@@ -112,6 +115,7 @@ function createRuntime(
     }),
     config: settings,
     midiInput: NOOP_MIDI_INPUT_PORT,
+    midiOutput: NOOP_MIDI_OUTPUT_PORT,
   });
 }
 
@@ -775,6 +779,7 @@ describe('C12 settings runtime', () => {
       }),
       config: settings,
       midiInput: NOOP_MIDI_INPUT_PORT,
+      midiOutput: NOOP_MIDI_OUTPUT_PORT,
     });
 
     expect(editor.getSnapshot().appearance.themePreset).toBe('light');

@@ -11,6 +11,7 @@ import type { createPointer } from './pointer';
 import type { createProjectFile } from './project-file';
 import type { createSettings } from './settings';
 import type { createStepInput } from './step-input';
+import type { createMidiOutput } from './midi-output';
 import type { createTimeMap } from './time-map';
 import type { createTrackPointer } from './track-pointer';
 import type { createTracks } from './tracks';
@@ -25,6 +26,7 @@ type IntentRouterDependencies = Readonly<{
   pointer: ReturnType<typeof createPointer>;
   trackPointer: ReturnType<typeof createTrackPointer>;
   stepInput: ReturnType<typeof createStepInput>;
+  midiOutput: ReturnType<typeof createMidiOutput>;
   projectFile: ReturnType<typeof createProjectFile>;
   clipboard: ReturnType<typeof createClipboard>;
   tracks: ReturnType<typeof createTracks>;
@@ -174,11 +176,16 @@ export function createIntentRouter(dependencies: IntentRouterDependencies) {
         return;
       case 'refresh-midi-devices':
         dependencies.stepInput.handleIntent(intent);
+        dependencies.midiOutput.handleIntent(intent);
         return;
       case 'connect-midi-device':
       case 'disconnect-midi-device':
         dependencies.recording.finish(null);
         dependencies.stepInput.handleIntent(intent);
+        return;
+      case 'connect-midi-output':
+      case 'disconnect-midi-output':
+        dependencies.midiOutput.handleIntent(intent);
         return;
       case 'new-project':
         dependencies.projectFile.requestReplacement('new');

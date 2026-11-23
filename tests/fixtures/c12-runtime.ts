@@ -14,6 +14,7 @@ import type {
   ConfigStoragePort,
   MidiInputEvent,
   MidiInputPort,
+  MidiOutputPort,
   TimerPort,
 } from '../../src/ports';
 import { dispatchEditorIntent, type EditorIntentInput } from './editor-intent';
@@ -34,7 +35,7 @@ import {
   DEFAULT_THEME_PRESETS,
   NOOP_CONFIG_STORAGE,
 } from './settings';
-import { NOOP_MIDI_INPUT_PORT } from './midi-input';
+import { NOOP_MIDI_INPUT_PORT, NOOP_MIDI_OUTPUT_PORT } from './midi-input';
 import {
   DEFAULT_TEST_FILE_PORT,
   UNUSED_PROJECT_DECODER,
@@ -107,6 +108,7 @@ export function createRuntime(
     audio?: AudioPort;
     config?: ConfigStoragePort;
     midiInput?: MidiInputPort;
+    midiOutput?: MidiOutputPort;
     timers?: TimerPort;
   }> = {},
 ): EditorController {
@@ -146,6 +148,7 @@ export function createRuntime(
     encodeMidi: UNUSED_MIDI_ENCODER,
     config: ports.config ?? NOOP_CONFIG_STORAGE,
     midiInput: ports.midiInput ?? NOOP_MIDI_INPUT_PORT,
+    midiOutput: ports.midiOutput ?? NOOP_MIDI_OUTPUT_PORT,
   });
 }
 
