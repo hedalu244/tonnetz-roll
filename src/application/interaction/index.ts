@@ -92,6 +92,20 @@ export {
   stepInputCommitSize,
   stepInputPreviews,
 } from './step-input';
+export {
+  emptyRecordingState,
+  finishRecording,
+  recordingPreviews,
+  reduceRecording,
+} from './recording';
+export type {
+  RecordedNoteDraft,
+  RecordingClock,
+  RecordingContext,
+  RecordingHeldKey,
+  RecordingState,
+  RecordingTransition,
+} from './recording';
 export { planNoteOverlap } from './note-overlap';
 export type {
   NoteOverlapError,

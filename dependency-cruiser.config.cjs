@@ -22,6 +22,7 @@ const forbidden = [
         '^src/core/midi/',
         '^src/adapters/(smf|web-midi)/',
         '^src/application/interaction/step-input\\.ts$',
+        '^src/application/interaction/recording\\.ts$',
         '^src/runtime/(step-input|state)\\.ts$',
         '^src/ports/',
         '^src/composition/',

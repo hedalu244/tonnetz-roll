@@ -105,6 +105,7 @@ export default tseslint.config(
       'src/adapters/smf/**',
       'src/adapters/web-midi/**',
       'src/application/interaction/step-input.ts',
+      'src/application/interaction/recording.ts',
       'src/ports/**',
       'src/composition/**',
     ],
