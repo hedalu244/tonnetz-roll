@@ -53,6 +53,10 @@ button[aria-pressed='true'] {
   color: var(--color-head);
 }
 
+.record-button[aria-pressed='true'] {
+  color: var(--color-recording);
+}
+
 html,
 body,
 #root {
@@ -1666,6 +1670,39 @@ dialog h2 {
   padding: 16px;
 }
 
+.sound-dialog {
+  width: min(520px, calc(100vw - 32px));
+  max-width: min(520px, calc(100vw - 32px));
+}
+
+.sound-dialog-section {
+  display: grid;
+  gap: var(--space-control);
+}
+
+.sound-dialog-controls {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--space-control);
+}
+
+.sound-dialog-controls .appearance-number-field {
+  width: 112px;
+}
+
+.sound-dialog-unit {
+  padding-bottom: 6px;
+  color: var(--color-muted-text);
+  font-size: var(--type-control-label);
+}
+
+.sound-dialog-description {
+  margin: 0;
+  color: var(--color-muted-text);
+  font-size: var(--type-control-label);
+  line-height: 1.5;
+}
+
 .appearance-dialog-header {
   position: sticky;
   z-index: 1;
@@ -1704,7 +1741,7 @@ dialog h2 {
   font: inherit;
 }
 
-.appearance-dialog button {
+.appearance-dialog button:not(.operation-settings-row-reset) {
   min-height: 30px;
   padding: 0 10px;
 }

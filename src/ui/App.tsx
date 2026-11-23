@@ -19,6 +19,7 @@ import type {
   ThemePresets,
   ViewConfig,
   TonnetzShapePreferences,
+  SoundPreferences,
 } from '../application/config';
 import { pointerBindingKeys as getPointerBindingKeys } from '../application/config';
 import {
@@ -36,6 +37,7 @@ import { ScrollBar } from './ScrollBar';
 import { useElementSize } from './useElementSize';
 import { useShortcuts } from './useShortcuts';
 import { AppearanceDialog } from './AppearanceDialog';
+import { SoundDialog } from './SoundDialog';
 import { TonnetzShapeDialog } from './TonnetzShapeDialog';
 import type { TonnetzShapeUiRange } from './TonnetzShapeDialog';
 import type { AppearanceUiRanges } from './AppearanceDialog';
@@ -73,6 +75,7 @@ export type AppSettings = Readonly<{
   defaultClickLengths: PointerClickLengthVariants;
   defaultLayout: LayoutPreferences;
   defaultTonnetzShape: TonnetzShapePreferences;
+  defaultSound: SoundPreferences;
   tonnetzShearRange: TonnetzShapeUiRange;
 }>;
 
@@ -93,11 +96,13 @@ export function App({ controller, settings }: AppProps) {
   const onShapeOpen = useCallback(() => setShapeDialogOpen(true), []);
   const onShapeClose = useCallback(() => setShapeDialogOpen(false), []);
   const [operationSettingsOpen, setOperationSettingsOpen] = useState(false);
+  const [soundDialogOpen, setSoundDialogOpen] = useState(false);
   const onAppearanceOpen = useCallback(() => setAppearanceDialogOpen(true), []);
   const onOperationSettingsOpen = useCallback(
     () => setOperationSettingsOpen(true),
     [],
   );
+  const onSoundOpen = useCallback(() => setSoundDialogOpen(true), []);
   const onAppearanceClose = useCallback(
     () => setAppearanceDialogOpen(false),
     [],
@@ -106,6 +111,7 @@ export function App({ controller, settings }: AppProps) {
     () => setOperationSettingsOpen(false),
     [],
   );
+  const onSoundClose = useCallback(() => setSoundDialogOpen(false), []);
   const onIntent = controller.dispatch;
   const { fileDragActive, onDragEnter, onDragOver, onDragLeave, onDrop } =
     useFileDrop(onIntent);
@@ -233,6 +239,7 @@ export function App({ controller, settings }: AppProps) {
             gestureActive={snapshot.gestureActive}
             onAppearanceOpen={onAppearanceOpen}
             onOperationSettingsOpen={onOperationSettingsOpen}
+            onSoundOpen={onSoundOpen}
           />
         </div>
         <div className="toolbar-group" role="group" aria-label="編集">
@@ -247,6 +254,7 @@ export function App({ controller, settings }: AppProps) {
           <TransportControls
             keymap={snapshot.keymap}
             playing={snapshot.playing}
+            recording={snapshot.recording}
             loopEnabled={snapshot.editor.session.loopEnabled}
             metronomeEnabled={snapshot.editor.session.metronomeEnabled}
             followPlayback={snapshot.followPlayback}
@@ -311,6 +319,13 @@ export function App({ controller, settings }: AppProps) {
         gestureActive={snapshot.gestureActive}
         onIntent={onIntent}
         onClose={onOperationSettingsClose}
+      />
+      <SoundDialog
+        open={soundDialogOpen}
+        sound={snapshot.sound}
+        defaultSound={settings.defaultSound}
+        onIntent={onIntent}
+        onClose={onSoundClose}
       />
       <div className="editor-workspace">
         {columns.trackPanel !== 'hidden' && (

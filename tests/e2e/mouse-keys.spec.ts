@@ -216,14 +216,14 @@ test('updates a keyed gesture while moving without running its shortcut', async 
     {
       scopes: ['move'],
       modifiers: [],
-      key: 'r',
+      key: 'g',
       effect: { kind: 'duplicate' },
     },
   ];
   const mouse = mouseWithBindings([], gestureModifiers);
   const keymap: Keymap = {
     ...defaults.keymap,
-    undo: [...defaults.keymap.undo, chord('r')],
+    undo: [...defaults.keymap.undo, chord('g')],
   };
   await installSavedSettings(page, { mouse: mouse, keymap: keymap });
   await page.goto('/');
@@ -238,9 +238,9 @@ test('updates a keyed gesture while moving without running its shortcut', async 
   await page.mouse.move(center.x + 30, center.y, { steps: 3 });
   await expect(note).toHaveCount(0);
 
-  await page.keyboard.down('r');
+  await page.keyboard.down('g');
   await expect(note).toHaveCount(1);
-  await page.keyboard.up('r');
+  await page.keyboard.up('g');
   await expect(note).toHaveCount(0);
   await page.mouse.move(center.x + 60, center.y, { steps: 3 });
   await page.mouse.up();
@@ -255,13 +255,13 @@ test('uses an assigned key in the track list and cancels its held shortcut', asy
       contexts: ['track-solo'],
       trigger: { kind: 'click', button: 'left' },
       modifiers: [],
-      key: 'r',
+      key: 'g',
       action: { kind: 'solo-track' },
     },
   ]);
   const keymap: Keymap = {
     ...defaults.keymap,
-    undo: [...defaults.keymap.undo, chord('r')],
+    undo: [...defaults.keymap.undo, chord('g')],
   };
   await installSavedSettings(page, { mouse: mouse, keymap: keymap });
   await page.goto('/');
@@ -277,10 +277,10 @@ test('uses an assigned key in the track list and cancels its held shortcut', asy
   await firstSolo.click();
   await expect(firstSolo).toHaveAttribute('aria-pressed', 'true');
 
-  await page.keyboard.down('r');
+  await page.keyboard.down('g');
   await expect(page.locator('.piano-note')).toHaveCount(1);
   await secondSolo.click();
-  await page.keyboard.up('r');
+  await page.keyboard.up('g');
   await expect(secondSolo).toHaveAttribute('aria-pressed', 'true');
   await expect(firstSolo).toHaveAttribute('aria-pressed', 'false');
   await expect(page.locator('.piano-note')).toHaveCount(1);

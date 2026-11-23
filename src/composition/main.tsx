@@ -137,6 +137,7 @@ async function startApplication(): Promise<void> {
           defaultClickLengths: createDefaultClickLengthVariants(),
           defaultLayout: createDefaultLayoutPreferences(),
           defaultTonnetzShape: DEFAULT_TONNETZ_SHAPE,
+          defaultSound: defaultConfig.sound,
           tonnetzShearRange: DEFAULT_TONNETZ_SHEAR_RANGE,
         }}
       />

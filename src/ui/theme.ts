@@ -31,6 +31,7 @@ export function themeToCssVariables(
     '--color-selection-outline': oklchCss(theme.colors.selectionOutline),
     '--color-head': oklchCss(theme.colors.head),
     '--color-play-head': oklchCss(theme.colors.playHead),
+    '--color-recording': oklchCss(theme.colors.recording),
     '--color-warning': oklchCss(theme.colors.warning),
     '--color-dialog-backdrop': oklchCss(theme.colors.dialogBackdrop),
   };

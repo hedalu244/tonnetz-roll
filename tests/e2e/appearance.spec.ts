@@ -1407,6 +1407,9 @@ test('theme custom mode opens theme colors without changing the sound profile', 
   await expect(
     dialog.getByRole('heading', { name: 'テーマの設定' }),
   ).toBeVisible();
+  await expect(
+    dialog.getByRole('button', { name: '録音 の色を選ぶ', exact: true }),
+  ).toBeVisible();
   const color = dialog.getByRole('button', {
     name: '背景 の色を選ぶ',
     exact: true,

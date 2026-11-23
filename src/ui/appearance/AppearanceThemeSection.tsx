@@ -29,6 +29,7 @@ const TOKENS: readonly Readonly<{ token: ThemeColorToken; label: string }>[] =
     { token: 'selectionOutline', label: '選択の輪郭' },
     { token: 'head', label: '編集ヘッド' },
     { token: 'playHead', label: '再生ヘッド' },
+    { token: 'recording', label: '録音' },
     { token: 'warning', label: '警告' },
     { token: 'dialogBackdrop', label: 'ダイアログ背景' },
   ]);

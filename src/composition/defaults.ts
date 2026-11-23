@@ -408,6 +408,7 @@ export function createThemePresets(): ThemePresets {
     selectionOutline: oklch(1, 0, 0),
     head: oklch(0.82, 0.17, 35),
     playHead: oklch(0.93, 0.015, 260),
+    recording: oklch(0.68, 0.19, 25),
     warning: oklch(0.83, 0.14, 35),
     dialogBackdrop: oklch(0, 0, 0, 0.55),
   });
@@ -424,6 +425,7 @@ export function createThemePresets(): ThemePresets {
     selectionOutline: oklch(0.25, 0.03, 260),
     head: oklch(0.62, 0.19, 35),
     playHead: oklch(0.3, 0.02, 260),
+    recording: oklch(0.55, 0.2, 25),
     warning: oklch(0.6, 0.17, 35),
     dialogBackdrop: oklch(0, 0, 0, 0.35),
   });

@@ -198,11 +198,26 @@ describe('composition defaults', () => {
     expect(oklchCss(presets.dark.colors.background)).toBe(
       'oklch(0.17 0.02 260 / 1)',
     );
+    expect(presets.dark.colors.recording).toEqual({
+      l: 0.68,
+      c: 0.19,
+      h: 25,
+      alpha: 1,
+    });
+    expect(presets.light.colors.recording).toEqual({
+      l: 0.55,
+      c: 0.2,
+      h: 25,
+      alpha: 1,
+    });
     expect(variables['--color-background']).toBe(
       oklchCss(resolved.theme.colors.background),
     );
     expect(variables['--color-warning']).toBe(
       oklchCss(resolved.theme.colors.warning),
+    );
+    expect(variables['--color-recording']).toBe(
+      oklchCss(resolved.theme.colors.recording),
     );
     expect(variables['--color-dialog-backdrop']).toBe(
       oklchCss(resolved.theme.colors.dialogBackdrop),

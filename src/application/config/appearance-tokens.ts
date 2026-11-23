@@ -13,6 +13,7 @@ export const THEME_TOKENS: readonly ThemeColorToken[] = Object.freeze([
   'selectionOutline',
   'head',
   'playHead',
+  'recording',
   'warning',
   'dialogBackdrop',
 ]);

@@ -5,6 +5,7 @@ export type IconName =
   | 'previous-bar'
   | 'play'
   | 'stop'
+  | 'record'
   | 'next-bar'
   | 'skip-end'
   | 'loop'
@@ -92,6 +93,11 @@ export function Icon({ name }: Readonly<{ name: IconName }>): JSX.Element {
           fill="currentColor"
           stroke="none"
         />
+      );
+      break;
+    case 'record':
+      drawing = (
+        <circle cx="8" cy="8" r="4.5" fill="currentColor" stroke="none" />
       );
       break;
     case 'next-bar':

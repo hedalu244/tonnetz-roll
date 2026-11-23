@@ -640,6 +640,7 @@ export type ThemeColorToken =
   | 'selectionOutline'
   | 'head'
   | 'playHead'
+  | 'recording'
   | 'warning'
   | 'dialogBackdrop';
 export type ThemeColors = Readonly<Record<ThemeColorToken, OklchValue>>;

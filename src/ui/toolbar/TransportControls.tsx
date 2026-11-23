@@ -8,6 +8,7 @@ import { shortcutTitle } from '../keyLabel';
 type TransportControlsProps = Readonly<{
   keymap: Keymap;
   playing: boolean;
+  recording: boolean;
   loopEnabled: boolean;
   metronomeEnabled: boolean;
   followPlayback: 'on' | 'suspended' | 'off';
@@ -18,6 +19,7 @@ type TransportControlsProps = Readonly<{
 export const TransportControls = memo(function TransportControls({
   keymap,
   playing,
+  recording,
   loopEnabled,
   metronomeEnabled,
   followPlayback,
@@ -57,6 +59,18 @@ export const TransportControls = memo(function TransportControls({
         }
       >
         <Icon name={playing ? 'stop' : 'play'} />
+      </button>
+      <button
+        type="button"
+        className="icon-button toggle-button record-button"
+        aria-label="録音"
+        title={shortcutTitle('録音', keymap, 'toggle-recording')}
+        aria-pressed={recording}
+        onClick={() =>
+          onIntent({ type: 'shortcut', command: 'toggle-recording' })
+        }
+      >
+        <Icon name="record" />
       </button>
       <button
         type="button"

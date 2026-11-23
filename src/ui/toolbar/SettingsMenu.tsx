@@ -6,12 +6,14 @@ type SettingsMenuProps = Readonly<{
   gestureActive: boolean;
   onAppearanceOpen: () => void;
   onOperationSettingsOpen: () => void;
+  onSoundOpen: () => void;
 }>;
 
 export const SettingsMenu = memo(function SettingsMenu({
   gestureActive,
   onAppearanceOpen,
   onOperationSettingsOpen,
+  onSoundOpen,
 }: SettingsMenuProps): JSX.Element {
   return (
     <Menu label="設定">
@@ -21,6 +23,12 @@ export const SettingsMenu = memo(function SettingsMenu({
         testId="operation-settings-open"
         onSelect={() => {
           if (!gestureActive) onOperationSettingsOpen();
+        }}
+      />
+      <MenuItem
+        label="音とMIDI機器"
+        onSelect={() => {
+          if (!gestureActive) onSoundOpen();
         }}
       />
     </Menu>
