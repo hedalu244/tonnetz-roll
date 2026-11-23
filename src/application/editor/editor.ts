@@ -1,3 +1,5 @@
+import { err, ok } from '../../core/model';
+import type { Result } from '../../core/model';
 import { applyEdit } from '../../core/edit';
 import type { EditCommand, EditError } from '../../core/edit';
 import type { NoteId, Project, Tick } from '../../core/model';
@@ -42,6 +44,11 @@ export type EditorState = Readonly<{
   project: Project;
   session: EditorSession;
   history: EditHistory;
+}>;
+
+export type HistoryError = Readonly<{
+  code: 'InvalidHistoryCheckpoint';
+  message: string;
 }>;
 
 function createHistory(
@@ -206,6 +213,60 @@ export function commitEdit(
     ok: true,
     value: createState(result.value.project, nextSession, history),
   };
+}
+
+export function collapseEditsSince(
+  current: EditorState,
+  checkpoint: EditorState,
+): Result<EditorState, HistoryError> {
+  const prefixLength = checkpoint.history.past.length;
+  const prefixMatches = checkpoint.history.past.every(
+    (entry, index) => current.history.past[index] === entry,
+  );
+  const addedEntries = current.history.past.slice(prefixLength);
+  const validCheckpoint =
+    prefixMatches &&
+    current.history.past.length >= prefixLength &&
+    (addedEntries.length === 0
+      ? current.project === checkpoint.project
+      : addedEntries[0]?.beforeProject === checkpoint.project);
+
+  if (!validCheckpoint) {
+    return err(
+      Object.freeze({
+        code: 'InvalidHistoryCheckpoint',
+        message: '履歴の基準状態が現在の履歴にありません。',
+      }),
+    );
+  }
+  if (addedEntries.length === 0) return ok(current);
+
+  const entry: EditHistoryEntry = Object.freeze({
+    beforeProject: checkpoint.project,
+    afterProject: current.project,
+    beforeSelection: Object.freeze([...checkpoint.session.selection]),
+    afterSelection: Object.freeze([...current.session.selection]),
+    beforeTimelineSelection: Object.freeze(
+      checkpoint.session.timelineSelection.map((reference) =>
+        Object.freeze({ ...reference }),
+      ),
+    ),
+    afterTimelineSelection: Object.freeze(
+      current.session.timelineSelection.map((reference) =>
+        Object.freeze({ ...reference }),
+      ),
+    ),
+    beforeEditHead: checkpoint.session.editHead,
+    afterEditHead: current.session.editHead,
+  });
+
+  return ok(
+    createState(
+      current.project,
+      current.session,
+      createHistory([...checkpoint.history.past, entry]),
+    ),
+  );
 }
 
 export function undo(state: EditorState): EditorState {

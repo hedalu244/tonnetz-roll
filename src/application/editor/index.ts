@@ -5,12 +5,14 @@ export type {
   EditorViewport,
   SceneSize,
   HeadAfterInsert,
+  HistoryError,
   LoopRange,
   TimelinePointRef,
 } from './editor';
 export {
   canRedo,
   canUndo,
+  collapseEditsSince,
   commitEdit,
   createEditorState,
   redo,
