@@ -15,6 +15,7 @@ export {
   playbackPosition,
   playbackTick,
   planWindow,
+  passthroughMessages,
   metronomeVoices,
   overlappingVoices,
   retargetTransport,
@@ -25,3 +26,5 @@ export {
   transportEndsAt,
 } from './transport';
 export type { VoiceCut } from './transport';
+export { silenceMessages, voiceMidiNote } from './midi-output';
+export type { MidiNoteTargetError } from './midi-output';

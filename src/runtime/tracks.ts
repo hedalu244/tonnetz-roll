@@ -67,6 +67,7 @@ export function createTracks(
     const previousAudible = audibleTrackIds(
       context.state.editor.project,
       context.state.editor.session,
+      'built-in',
     );
     const views: Record<TrackId, TrackView> = {
       ...context.state.editor.session.trackViews,
@@ -78,6 +79,7 @@ export function createTracks(
       audibleTrackIds(
         context.state.editor.project,
         context.state.editor.session,
+        'built-in',
       ),
     );
   }

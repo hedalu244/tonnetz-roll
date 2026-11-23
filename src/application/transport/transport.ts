@@ -1,5 +1,4 @@
 import {
-  isPercussionTrack as isPercussionModelTrack,
   makeAudioSeconds,
   makeTick,
   makeVelocity,
@@ -15,6 +14,7 @@ import {
   type TrackId,
   type VoiceId,
   type Track,
+  type PassthroughEvent,
   type Velocity,
 } from '../../core/model';
 import type { TimelineDefaults } from '../../core/timeline';
@@ -27,7 +27,12 @@ import {
   tickToSeconds,
   timeGridLines,
 } from '../../core/timeline';
-import type { VoicePlan } from '../../ports';
+import type {
+  MidiOutputMessage,
+  NoteVoicePlan,
+  TimedMidiOutputMessage,
+  VoicePlan,
+} from '../../ports';
 import type { LoopRange } from '../editor';
 import type {
   AudioTimeRange,
@@ -42,7 +47,7 @@ import type {
   TransportEndMode,
 } from './types';
 
-type PendingVoice = Readonly<{ plan: VoicePlan; order: number }>;
+type PendingVoice = Readonly<{ plan: NoteVoicePlan; order: number }>;
 type PlaybackSegment = Readonly<{
   pass: number;
   repeated: boolean;
@@ -285,7 +290,7 @@ function buildPlan(
     if (!canReachOnFirstPass && !intersectsLoop) return;
 
     const track = tracks.get(note.trackId);
-    if (track === undefined || isPercussionModelTrack(track)) return;
+    if (track === undefined) return;
 
     const resolved = resolvePitch(project.space, note.pitch);
     if (!resolved.ok) return;
@@ -451,6 +456,8 @@ function noteVoice(
       velocity: entry.note.velocity,
       startsAt: start.value,
       endsAt: end.value,
+      trackId: entry.note.trackId,
+      pitch: entry.note.pitch,
     }),
   });
 }
@@ -459,7 +466,7 @@ export function planWindow(
   state: PlayingState,
   range: AudioTimeRange,
   options: PlaybackOptions,
-): readonly VoicePlan[] {
+): readonly NoteVoicePlan[] {
   const candidates: PendingVoice[] = [];
   if (state.loop === null) {
     const first = lowerBound(state.plan, range.from, state);
@@ -629,7 +636,7 @@ export function overlappingVoices(
   trackIds: ReadonlySet<TrackId> | null,
   from: AudioSeconds,
   to: AudioSeconds,
-): readonly VoicePlan[] {
+): readonly NoteVoicePlan[] {
   const voices: PendingVoice[] = [];
   for (const segment of playbackSegments(state, { from, to, initial: false })) {
     for (const entry of state.plan) {
@@ -669,6 +676,197 @@ export function overlappingVoices(
       left.plan.startsAt - right.plan.startsAt || left.order - right.order,
   );
   return Object.freeze(voices.map(({ plan }) => plan));
+}
+
+type ValidPassthroughMessage = Readonly<{
+  message: MidiOutputMessage;
+  order: number;
+}>;
+
+type TimedPassthroughMessage = Readonly<{
+  at: AudioSeconds;
+  message: MidiOutputMessage;
+  messageOrder: number;
+  trackOrder: number;
+  eventOrder: number;
+}>;
+
+function integerInRange(
+  value: unknown,
+  minimum: number,
+  maximum: number,
+): number | null {
+  return typeof value === 'number' &&
+    Number.isInteger(value) &&
+    value >= minimum &&
+    value <= maximum
+    ? value
+    : null;
+}
+
+function passthroughMessage(
+  event: PassthroughEvent['event'],
+  channel: number,
+): ValidPassthroughMessage | null {
+  if (event.type === 'controller') {
+    const controller = integerInRange(event.controllerType, 0, 127);
+    const value = integerInRange(event.value, 0, 127);
+    if (controller === null || value === null) return null;
+    return Object.freeze({
+      order: controller === 0 ? 0 : controller === 32 ? 1 : 3 + controller,
+      message: Object.freeze({
+        type: 'control-change',
+        channel,
+        controller,
+        value,
+      }),
+    });
+  }
+  if (event.type === 'programChange') {
+    const program = integerInRange(event.programNumber, 0, 127);
+    if (program === null) return null;
+    return Object.freeze({
+      order: 2,
+      message: Object.freeze({ type: 'program-change', channel, program }),
+    });
+  }
+  if (event.type === 'pitchBend') {
+    const value = integerInRange(event.value, -8192, 8191);
+    if (value === null) return null;
+    return Object.freeze({
+      order: 131,
+      message: Object.freeze({
+        type: 'pitch-bend',
+        channel,
+        value: value + 8192,
+      }),
+    });
+  }
+  return null;
+}
+
+function isLoopStartSegment(
+  segment: PlaybackSegment,
+  loop: LoopSeconds,
+): boolean {
+  return (
+    segment.repeated &&
+    segment.from === segment.audioOrigin &&
+    segment.chartFrom === loop.startSeconds
+  );
+}
+
+function chasedMessages(
+  track: Track,
+  trackOrder: number,
+  startTick: Tick,
+  at: AudioSeconds,
+): readonly TimedPassthroughMessage[] {
+  const latest = new Map<
+    string,
+    Readonly<{
+      tick: number;
+      eventOrder: number;
+      parsed: ValidPassthroughMessage;
+    }>
+  >();
+  track.passthrough.forEach((event, eventOrder) => {
+    if (event.tick >= startTick) return;
+    const parsed = passthroughMessage(event.event, track.midiChannel);
+    if (parsed === null) return;
+    const key =
+      parsed.message.type === 'control-change'
+        ? `controller:${parsed.message.controller}`
+        : parsed.message.type;
+    const previous = latest.get(key);
+    if (
+      previous === undefined ||
+      event.tick > previous.tick ||
+      (event.tick === previous.tick && eventOrder > previous.eventOrder)
+    )
+      latest.set(key, Object.freeze({ tick: event.tick, eventOrder, parsed }));
+  });
+  return Object.freeze(
+    [...latest.values()]
+      .sort((left, right) => left.parsed.order - right.parsed.order)
+      .map(({ parsed, eventOrder }) =>
+        Object.freeze({
+          at,
+          message: parsed.message,
+          messageOrder: parsed.order,
+          trackOrder,
+          eventOrder,
+        }),
+      ),
+  );
+}
+
+export function passthroughMessages(
+  state: PlayingState,
+  range: AudioTimeRange,
+  tracks: ReadonlySet<TrackId>,
+): readonly TimedMidiOutputMessage[] {
+  const messages: TimedPassthroughMessage[] = [];
+  for (const segment of playbackSegments(state, range)) {
+    const initialStart = !segment.repeated && range.initial;
+    const loopStart =
+      state.loop !== null && isLoopStartSegment(segment, state.loop);
+    const chaseTick: Tick | null = initialStart
+      ? state.startTick
+      : loopStart && state.loop !== null
+        ? state.loop.startTick
+        : null;
+    if (chaseTick !== null) {
+      const chaseAt = makeAudioSeconds(segment.audioOrigin);
+      if (chaseAt.ok) {
+        state.project.tracks.forEach((track, trackOrder) => {
+          if (tracks.has(track.id))
+            messages.push(
+              ...chasedMessages(track, trackOrder, chaseTick, chaseAt.value),
+            );
+        });
+      }
+    }
+
+    state.project.tracks.forEach((track, trackOrder) => {
+      if (!tracks.has(track.id)) return;
+      track.passthrough.forEach((event, eventOrder) => {
+        const chartSeconds = tickToSeconds(
+          state.project,
+          event.tick,
+          state.timelineDefaults,
+        );
+        if (chartSeconds < segment.chartFrom || chartSeconds >= segment.chartTo)
+          return;
+        const at = makeAudioSeconds(
+          segment.audioOrigin + (chartSeconds - segment.chartOrigin),
+        );
+        if (!at.ok) return;
+        const parsed = passthroughMessage(event.event, track.midiChannel);
+        if (parsed === null) return;
+        messages.push(
+          Object.freeze({
+            at: at.value,
+            message: parsed.message,
+            messageOrder: parsed.order,
+            trackOrder,
+            eventOrder,
+          }),
+        );
+      });
+    });
+  }
+
+  messages.sort(
+    (left, right) =>
+      left.at - right.at ||
+      left.messageOrder - right.messageOrder ||
+      left.trackOrder - right.trackOrder ||
+      left.eventOrder - right.eventOrder,
+  );
+  return Object.freeze(
+    messages.map(({ at, message }) => Object.freeze({ at, message })),
+  );
 }
 
 export type VoiceCut = Readonly<{ voiceId: VoiceId; at: AudioSeconds }>;

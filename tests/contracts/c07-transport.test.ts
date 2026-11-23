@@ -22,6 +22,7 @@ import {
   playbackPosition,
   playbackTick,
   planWindow,
+  passthroughMessages,
   metronomeVoices,
   overlappingVoices,
   retargetTransport as retargetTransportApi,
@@ -319,7 +320,7 @@ describe('C07 transport', () => {
         ...createDefaultSession(project),
         trackViews,
       });
-      expect([...audibleTrackIds(project, session)].sort()).toEqual(
+      expect([...audibleTrackIds(project, session, 'built-in')].sort()).toEqual(
         [...expected].sort(),
       );
     }
@@ -766,7 +767,7 @@ describe('C07 transport', () => {
     expect(transportEndsAt(state)).toBe(audioSeconds(0.625));
   });
 
-  test('excludes percussion tracks and shares the model classification', () => {
+  test('plans percussion notes but only includes them for MIDI output', () => {
     const melody = makeTrack('melody');
     const drums = makeTrack('drums', 9);
     const project = deepFreeze(
@@ -782,12 +783,483 @@ describe('C07 transport', () => {
 
     expect(isPercussionTrack(drums)).toBe(true);
     expect(isPercussionTrack(melody)).toBe(false);
+    const session = deepFreeze(createDefaultSession(project));
+    const builtInTracks = audibleTrackIds(project, session, 'built-in');
+    const midiTracks = audibleTrackIds(project, session, 'midi-device');
+    const builtInVoices = planWindow(state, window(0, 1), {
+      includeSustainedAtStart: false,
+      audibleTrackIds: builtInTracks,
+    });
+    const midiVoices = planWindow(state, window(0, 1), {
+      includeSustainedAtStart: false,
+      audibleTrackIds: midiTracks,
+    });
+
+    expect(state.plan.map(({ note }) => note.trackId)).toEqual([
+      melody.id,
+      drums.id,
+    ]);
+    expect(builtInVoices.map(({ trackId }) => trackId)).toEqual([melody.id]);
+    expect(midiVoices.map(({ trackId }) => trackId)).toEqual([
+      melody.id,
+      drums.id,
+    ]);
+    expect(transportEndsAt(state)).toBe(audioSeconds(0.25));
+  });
+
+  test('maps supported passthrough events using the track channel', () => {
+    const track = {
+      ...makeTrack('source', 4),
+      passthrough: [
+        {
+          tick: 192 as Tick,
+          event: {
+            type: 'controller',
+            channel: 15,
+            controllerType: 7,
+            value: 99,
+          },
+        },
+        {
+          tick: 384 as Tick,
+          event: { type: 'programChange', channel: 15, programNumber: 10 },
+        },
+        {
+          tick: 576 as Tick,
+          event: { type: 'pitchBend', channel: 15, value: -8192 },
+        },
+        {
+          tick: 600 as Tick,
+          event: { type: 'pitchBend', channel: 15, value: 0 },
+        },
+        {
+          tick: 624 as Tick,
+          event: { type: 'pitchBend', channel: 15, value: 8191 },
+        },
+        { tick: 648 as Tick, event: { type: 'sysex', data: [1, 2, 3] } },
+        {
+          tick: 672 as Tick,
+          event: {
+            type: 'controller',
+            channel: 4,
+            controllerType: 7,
+            value: 128,
+          },
+        },
+        {
+          tick: 696 as Tick,
+          event: { type: 'programChange', channel: 4, programNumber: -1 },
+        },
+        {
+          tick: 720 as Tick,
+          event: { type: 'pitchBend', channel: 4, value: 8192 },
+        },
+        {
+          tick: 744 as Tick,
+          event: {
+            type: 'controller',
+            channel: 4,
+            controllerType: 7,
+            value: 'not-a-number',
+          },
+        },
+      ],
+    };
+    const other = {
+      ...makeTrack('other', 6),
+      passthrough: [
+        {
+          tick: 192 as Tick,
+          event: {
+            type: 'controller',
+            channel: 6,
+            controllerType: 7,
+            value: 1,
+          },
+        },
+      ],
+    };
+    const project = deepFreeze(
+      createProject({
+        tracks: [track, other],
+        notes: [makeNote('passthrough-span', 0, 1920, 'source')],
+      }),
+    );
+    const state = makePlaying(project);
+    const before = structuredClone({ project, state });
+    const selected = deepFreeze(new Set([track.id]));
+    const messages = passthroughMessages(state, window(0, 0.5), selected);
+
+    expect(messages).toEqual([
+      {
+        at: audioSeconds(0.1),
+        message: {
+          type: 'control-change',
+          channel: 4,
+          controller: 7,
+          value: 99,
+        },
+      },
+      {
+        at: audioSeconds(0.2),
+        message: { type: 'program-change', channel: 4, program: 10 },
+      },
+      {
+        at: audioSeconds(0.3),
+        message: { type: 'pitch-bend', channel: 4, value: 0 },
+      },
+      {
+        at: audioSeconds(0.3125),
+        message: { type: 'pitch-bend', channel: 4, value: 8192 },
+      },
+      {
+        at: audioSeconds(0.325),
+        message: { type: 'pitch-bend', channel: 4, value: 16383 },
+      },
+    ]);
+    expect(passthroughMessages(state, window(0, 0.5), selected)).toEqual(
+      messages,
+    );
+    expect(project).toEqual(before.project);
+    expect(state).toEqual(before.state);
+    expect(Object.isFrozen(messages)).toBe(true);
     expect(
-      planWindow(state, window(0, 1), options(state, false)).map(
-        ({ voiceId }) => voiceId,
+      messages.every(
+        (entry) => Object.isFrozen(entry) && Object.isFrozen(entry.message),
       ),
-    ).toHaveLength(1);
-    expect(transportEndsAt(state)).toBe(audioSeconds(0.125));
+    ).toBe(true);
+  });
+
+  test('chases the last state before an initial start in MIDI order', () => {
+    const track = {
+      ...makeTrack('chase', 5),
+      passthrough: [
+        {
+          tick: 0 as Tick,
+          event: {
+            type: 'controller',
+            channel: 12,
+            controllerType: 0,
+            value: 4,
+          },
+        },
+        {
+          tick: 10 as Tick,
+          event: {
+            type: 'controller',
+            channel: 12,
+            controllerType: 32,
+            value: 5,
+          },
+        },
+        {
+          tick: 20 as Tick,
+          event: { type: 'programChange', channel: 12, programNumber: 10 },
+        },
+        {
+          tick: 30 as Tick,
+          event: {
+            type: 'controller',
+            channel: 12,
+            controllerType: 7,
+            value: 12,
+          },
+        },
+        {
+          tick: 40 as Tick,
+          event: {
+            type: 'controller',
+            channel: 12,
+            controllerType: 1,
+            value: 21,
+          },
+        },
+        {
+          tick: 480 as Tick,
+          event: {
+            type: 'controller',
+            channel: 12,
+            controllerType: 7,
+            value: 13,
+          },
+        },
+        {
+          tick: 600 as Tick,
+          event: { type: 'pitchBend', channel: 12, value: -8192 },
+        },
+        {
+          tick: 700 as Tick,
+          event: { type: 'pitchBend', channel: 12, value: 0 },
+        },
+        {
+          tick: 800 as Tick,
+          event: { type: 'programChange', channel: 12, programNumber: 22 },
+        },
+        {
+          tick: 960 as Tick,
+          event: {
+            type: 'controller',
+            channel: 12,
+            controllerType: 7,
+            value: 99,
+          },
+        },
+      ],
+    };
+    const project = deepFreeze(
+      createProject({
+        tracks: [track],
+        notes: [makeNote('chase-span', 0, 1920, 'chase')],
+      }),
+    );
+    const state = makePlaying(project, 960, 2);
+    const messages = passthroughMessages(
+      state,
+      window(2, 2.1, true),
+      deepFreeze(new Set([track.id])),
+    );
+
+    expect(messages).toEqual([
+      {
+        at: audioSeconds(2),
+        message: {
+          type: 'control-change',
+          channel: 5,
+          controller: 0,
+          value: 4,
+        },
+      },
+      {
+        at: audioSeconds(2),
+        message: {
+          type: 'control-change',
+          channel: 5,
+          controller: 32,
+          value: 5,
+        },
+      },
+      {
+        at: audioSeconds(2),
+        message: { type: 'program-change', channel: 5, program: 22 },
+      },
+      {
+        at: audioSeconds(2),
+        message: {
+          type: 'control-change',
+          channel: 5,
+          controller: 1,
+          value: 21,
+        },
+      },
+      {
+        at: audioSeconds(2),
+        message: {
+          type: 'control-change',
+          channel: 5,
+          controller: 7,
+          value: 13,
+        },
+      },
+      {
+        at: audioSeconds(2),
+        message: {
+          type: 'control-change',
+          channel: 5,
+          controller: 7,
+          value: 99,
+        },
+      },
+      {
+        at: audioSeconds(2),
+        message: { type: 'pitch-bend', channel: 5, value: 8192 },
+      },
+    ]);
+  });
+
+  test('repeats loop events and chase state at segment starts without sending the end tick', () => {
+    const track = {
+      ...makeTrack('loop-midi', 3),
+      passthrough: [
+        {
+          tick: 0 as Tick,
+          event: { type: 'programChange', channel: 3, programNumber: 8 },
+        },
+        {
+          tick: 960 as Tick,
+          event: {
+            type: 'controller',
+            channel: 3,
+            controllerType: 1,
+            value: 9,
+          },
+        },
+      ],
+    };
+    const project = deepFreeze(
+      createProject({
+        tracks: [track],
+        notes: [makeNote('loop-midi-span', 0, 1920, 'loop-midi')],
+      }),
+    );
+    const state = makePlaying(project, 0, 0, 'loop-midi-run', {
+      start: 0 as Tick,
+      end: 960 as Tick,
+    });
+    const repeated = passthroughMessages(
+      state,
+      window(0.5, 1),
+      deepFreeze(new Set([track.id])),
+    );
+
+    expect(repeated).toEqual([
+      {
+        at: audioSeconds(0.5),
+        message: { type: 'program-change', channel: 3, program: 8 },
+      },
+    ]);
+
+    const chaseTrack = {
+      ...makeTrack('loop-chase', 2),
+      passthrough: [
+        {
+          tick: 480 as Tick,
+          event: {
+            type: 'controller',
+            channel: 2,
+            controllerType: 7,
+            value: 11,
+          },
+        },
+        {
+          tick: 960 as Tick,
+          event: {
+            type: 'controller',
+            channel: 2,
+            controllerType: 7,
+            value: 12,
+          },
+        },
+      ],
+    };
+    const chaseProject = deepFreeze(
+      createProject({
+        tracks: [chaseTrack],
+        notes: [makeNote('loop-chase-span', 0, 2880, 'loop-chase')],
+      }),
+    );
+    const chaseState = makePlaying(chaseProject, 0, 0, 'loop-chase-run', {
+      start: 960 as Tick,
+      end: 1920 as Tick,
+    });
+    expect(
+      passthroughMessages(
+        chaseState,
+        window(1, 1.1),
+        deepFreeze(new Set([chaseTrack.id])),
+      ),
+    ).toEqual([
+      {
+        at: audioSeconds(1),
+        message: {
+          type: 'control-change',
+          channel: 2,
+          controller: 7,
+          value: 11,
+        },
+      },
+      {
+        at: audioSeconds(1),
+        message: {
+          type: 'control-change',
+          channel: 2,
+          controller: 7,
+          value: 12,
+        },
+      },
+    ]);
+  });
+
+  test('converts passthrough event ticks through tempo changes', () => {
+    const track = {
+      ...makeTrack('tempo-midi', 1),
+      passthrough: [
+        {
+          tick: 480 as Tick,
+          event: { type: 'programChange', channel: 1, programNumber: 3 },
+        },
+        {
+          tick: 720 as Tick,
+          event: { type: 'programChange', channel: 1, programNumber: 4 },
+        },
+        {
+          tick: 960 as Tick,
+          event: { type: 'programChange', channel: 1, programNumber: 5 },
+        },
+      ],
+    };
+    const project = deepFreeze(
+      createProject({
+        tracks: [track],
+        notes: [makeNote('tempo-midi-span', 0, 1920, 'tempo-midi')],
+        tempoMap: [
+          { at: 0 as Tick, microsecondsPerQuarter: 500_000 },
+          { at: 480 as Tick, microsecondsPerQuarter: 1_000_000 },
+        ],
+      }),
+    );
+    const state = makePlaying(project);
+
+    expect(
+      passthroughMessages(state, window(0, 1), deepFreeze(new Set([track.id]))),
+    ).toEqual([
+      {
+        at: audioSeconds(0.25),
+        message: { type: 'program-change', channel: 1, program: 3 },
+      },
+      {
+        at: audioSeconds(0.5),
+        message: { type: 'program-change', channel: 1, program: 4 },
+      },
+      {
+        at: audioSeconds(0.75),
+        message: { type: 'program-change', channel: 1, program: 5 },
+      },
+    ]);
+  });
+
+  test('applies percussion solo only for MIDI output', () => {
+    const melody = makeTrack('melody');
+    const drums = makeTrack('drums', 9);
+    const project = deepFreeze(createProject({ tracks: [melody, drums] }));
+    const session = deepFreeze({
+      ...createDefaultSession(project),
+      trackViews: {
+        [drums.id]: {
+          visible: false,
+          locked: true,
+          muted: false,
+          soloed: true,
+        },
+      },
+    });
+
+    expect([...audibleTrackIds(project, session, 'built-in')]).toEqual([
+      melody.id,
+    ]);
+    expect([...audibleTrackIds(project, session, 'midi-device')]).toEqual([
+      drums.id,
+    ]);
+  });
+
+  test('returns note voice track and pitch with the audio plan', () => {
+    const project = deepFreeze(createProject());
+    const state = makePlaying(project);
+    const [voice] = planWindow(state, window(0, 0.1), options(state, false));
+
+    expect(voice).toMatchObject({
+      trackId: project.notes[0]!.trackId,
+      pitch: project.notes[0]!.pitch,
+    });
   });
 
   test('does not start an empty project or a project after its final note', () => {

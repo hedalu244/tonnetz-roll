@@ -279,6 +279,7 @@ export type AuditionRequest =
   | Readonly<{
       type: 'start-voice';
       key: string;
+      trackId: TrackId;
       pitch: LatticePitch;
       velocity: Velocity;
     }>

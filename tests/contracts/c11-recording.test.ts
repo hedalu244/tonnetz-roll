@@ -196,6 +196,7 @@ describe('C11 recording', () => {
       {
         type: 'start-voice',
         key: 'record:60',
+        trackId: context().trackId,
         pitch: {
           basisId: context().space.basis.id,
           coord: { u: 0, v: 0 },

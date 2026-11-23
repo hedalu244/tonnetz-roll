@@ -207,6 +207,7 @@ export function reduceStepInput(
         ? Object.freeze({
             type: 'start-voice',
             key: auditionKey(event.channel, event.note),
+            trackId: context.trackId,
             pitch: pitch.value,
             velocity: event.velocity,
           })

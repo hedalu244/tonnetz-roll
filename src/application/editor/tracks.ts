@@ -7,6 +7,7 @@ import type {
   TrackView,
 } from '../../core/model';
 import { DEFAULT_TRACK_VIEW, isPercussionTrack } from '../../core/model';
+import type { SoundOutput } from '../config';
 import type { EditorSession } from './session';
 
 export type { TrackView } from './session';
@@ -42,8 +43,11 @@ export function isTrackEditable(
 export function audibleTrackIds(
   project: Project,
   session: EditorSession,
+  destination: SoundOutput,
 ): ReadonlySet<TrackId> {
-  const tracks = project.tracks.filter((track) => !isPercussionTrack(track));
+  const tracks = project.tracks.filter(
+    (track) => destination === 'midi-device' || !isPercussionTrack(track),
+  );
   const hasSolo = tracks.some((track) => trackViewOf(session, track.id).soloed);
   return new Set(
     tracks

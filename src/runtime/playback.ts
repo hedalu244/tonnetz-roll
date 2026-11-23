@@ -137,6 +137,7 @@ export function createPlayback(
     audible: ReadonlySet<TrackId> = audibleTrackIds(
       context.state.editor.project,
       context.state.editor.session,
+      'built-in',
     ),
   ): boolean {
     const fromTime = makeAudioSeconds(from);
@@ -433,7 +434,11 @@ export function createPlayback(
       return;
     }
     const range = { from: now, to: to.value, initial: false } as const;
-    const audible = audibleTrackIds(project, context.state.editor.session);
+    const audible = audibleTrackIds(
+      project,
+      context.state.editor.session,
+      'built-in',
+    );
     const metronomeEnabled = context.state.editor.session.metronomeEnabled;
     const before = Object.freeze([
       ...overlappingVoices(previous, null, now, to.value),

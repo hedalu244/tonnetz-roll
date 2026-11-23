@@ -1,8 +1,14 @@
 import type { AuditionRequest } from '../application/interaction';
 import { makeAudioSeconds, makeRunId, makeVoiceId } from '../core/model';
-import type { AudioSeconds, Result, RunId } from '../core/model';
+import type {
+  AudioSeconds,
+  LatticePitch,
+  Result,
+  RunId,
+  TrackId,
+} from '../core/model';
 import { resolvePitch } from '../core/pitch';
-import type { AudioError, VoicePlan } from '../ports';
+import type { AudioError, NoteVoicePlan } from '../ports';
 import type { EditorRuntimeContext } from './context';
 
 const POINTER_VOICE_KEY = 'pointer';
@@ -10,9 +16,11 @@ const POINTER_VOICE_KEY = 'pointer';
 type AuditionVoice = Readonly<{
   token: number;
   runId: RunId;
-  voiceId: VoicePlan['voiceId'];
+  voiceId: NoteVoicePlan['voiceId'];
+  trackId: TrackId;
+  pitch: LatticePitch;
   frequencyHz: number;
-  velocity: VoicePlan['velocity'];
+  velocity: NoteVoicePlan['velocity'];
   phase: 'starting' | 'sounding';
   startedAt: AudioSeconds | null;
   released: boolean;
@@ -71,10 +79,9 @@ export function createAudition(context: EditorRuntimeContext) {
 
   function startVoice(
     key: string,
-    request: Readonly<{
-      pitch: Extract<AuditionRequest, { type: 'start' }>['pitch'];
-      velocity: Extract<AuditionRequest, { type: 'start' }>['velocity'];
-    }>,
+    pitch: LatticePitch,
+    velocity: Extract<AuditionRequest, { type: 'start' }>['velocity'],
+    trackId: TrackId,
     ignoreDuplicate: boolean,
   ): void {
     if (context.state.disposed) return;
@@ -88,12 +95,12 @@ export function createAudition(context: EditorRuntimeContext) {
       context.addNotice(madeRunId.error.message);
       return;
     }
-    const pitch = resolvePitch(
+    const resolvedPitch = resolvePitch(
       context.state.editor.project.space,
-      request.pitch,
+      pitch,
     );
-    if (!pitch.ok) {
-      context.addNotice(pitch.error.message);
+    if (!resolvedPitch.ok) {
+      context.addNotice(resolvedPitch.error.message);
       return;
     }
     const voiceId = makeVoiceId(`audition:${token}`);
@@ -109,8 +116,10 @@ export function createAudition(context: EditorRuntimeContext) {
         token,
         runId,
         voiceId: voiceId.value,
-        frequencyHz: pitch.value.frequencyHz,
-        velocity: request.velocity,
+        trackId,
+        pitch,
+        frequencyHz: resolvedPitch.value.frequencyHz,
+        velocity,
         phase: 'starting',
         startedAt: null,
         released: false,
@@ -164,12 +173,14 @@ export function createAudition(context: EditorRuntimeContext) {
         startedAt: startsAt.value,
       });
       voices.set(key, sounding);
-      const voice: VoicePlan = Object.freeze({
+      const voice: NoteVoicePlan = Object.freeze({
         voiceId: sounding.voiceId,
         frequencyHz: sounding.frequencyHz,
         velocity: sounding.velocity,
         startsAt: startsAt.value,
         endsAt: endsAt.value,
+        trackId: sounding.trackId,
+        pitch: sounding.pitch,
       });
       const result = context.ports.audio.schedule(runId, [voice]);
       if (!result.ok) {
@@ -195,10 +206,22 @@ export function createAudition(context: EditorRuntimeContext) {
         stopVoice(request.key, request.mode);
         return;
       case 'start':
-        startVoice(POINTER_VOICE_KEY, request, false);
+        startVoice(
+          POINTER_VOICE_KEY,
+          request.pitch,
+          request.velocity,
+          context.state.editor.session.editTrackId,
+          false,
+        );
         return;
       case 'start-voice':
-        startVoice(request.key, request, true);
+        startVoice(
+          request.key,
+          request.pitch,
+          request.velocity,
+          request.trackId,
+          true,
+        );
         return;
     }
   }

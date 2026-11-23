@@ -175,10 +175,15 @@ function stopVoice(note: MidiNote, mode: 'finish' | 'cut'): AuditionRequest {
   return Object.freeze({ type: 'stop-voice', key: auditionKey(note), mode });
 }
 
-function startVoice(note: MidiNote, held: RecordingHeldKey): AuditionRequest {
+function startVoice(
+  note: MidiNote,
+  held: RecordingHeldKey,
+  trackId: TrackId,
+): AuditionRequest {
   return Object.freeze({
     type: 'start-voice',
     key: auditionKey(note),
+    trackId,
     pitch: held.pitch,
     velocity: held.velocity,
   });
@@ -216,8 +221,11 @@ export function reduceRecording(
     held.set(event.note, key);
     const notes = previous ? notesForHeldKey(previous, context) : EMPTY_NOTES;
     const auditions = previous
-      ? [stopVoice(event.note, 'cut'), startVoice(event.note, key)]
-      : [startVoice(event.note, key)];
+      ? [
+          stopVoice(event.note, 'cut'),
+          startVoice(event.note, key, context.trackId),
+        ]
+      : [startVoice(event.note, key, context.trackId)];
     return transition(recordingState(held), notes, auditions);
   }
 

@@ -149,12 +149,14 @@ describe('C11 step input', () => {
     expect(first.audition).toEqual({
       type: 'start-voice',
       key: 'step:0:60',
+      trackId: inputContext.trackId,
       pitch: { basisId: inputContext.space.basis.id, coord: { u: 0, v: 0 } },
       velocity: 72,
     });
     expect(second.audition).toEqual({
       type: 'start-voice',
       key: 'step:0:64',
+      trackId: inputContext.trackId,
       pitch: { basisId: inputContext.space.basis.id, coord: { u: 0, v: 1 } },
       velocity: 111,
     });
@@ -231,10 +233,12 @@ describe('C11 step input', () => {
     expect(channelZero.audition).toMatchObject({
       type: 'start-voice',
       key: 'step:0:60',
+      trackId: inputContext.trackId,
     });
     expect(channelOne.audition).toMatchObject({
       type: 'start-voice',
       key: 'step:1:60',
+      trackId: inputContext.trackId,
     });
     const releasedZero = apply(channelOne.state, noteOff(60, 0), inputContext);
     expect(releasedZero.audition).toEqual({
