@@ -39,6 +39,7 @@ import {
   createDefaultLayoutPreferences,
   DEFAULT_TONNETZ_SHAPE,
   DEFAULT_TONNETZ_SHAPE_PRESETS,
+  DEFAULT_TONNETZ_NODE_SCALE_RANGE,
 } from './defaults';
 import './styles.css';
 
@@ -142,6 +143,7 @@ async function startApplication(): Promise<void> {
           defaultLayout: createDefaultLayoutPreferences(),
           defaultTonnetzShape: DEFAULT_TONNETZ_SHAPE,
           tonnetzShapePresets: DEFAULT_TONNETZ_SHAPE_PRESETS,
+          tonnetzNodeScaleRange: DEFAULT_TONNETZ_NODE_SCALE_RANGE,
           defaultSound: defaultConfig.sound,
         }}
       />

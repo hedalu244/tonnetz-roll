@@ -2866,6 +2866,7 @@ dialog h2 {
 .tonnetz-shape-dialog {
   position: absolute;
   z-index: 20;
+  box-sizing: border-box;
   width: 320px;
   padding: 16px;
   border: 1px solid var(--color-grid-line);
@@ -2875,15 +2876,21 @@ dialog h2 {
   box-shadow: 0 8px 24px rgb(0 0 0 / 25%);
   display: grid;
   gap: 16px;
-  max-height: calc(100% - 120px);
-  overflow: auto;
+  overflow-y: auto;
 }
 
 .tonnetz-shape-header {
+  position: sticky;
+  z-index: 1;
+  top: -16px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+  margin: -16px -16px 0;
+  padding: 12px 16px;
+  background: var(--color-surface);
+  border-bottom: 1px solid var(--color-grid-line);
 }
 
 .tonnetz-shape-header h2 {
@@ -2899,6 +2906,69 @@ dialog h2 {
 .tonnetz-shape-preset select {
   width: 100%;
   min-width: 0;
+}
+
+.tonnetz-shape-custom {
+  display: grid;
+  gap: 12px;
+}
+
+.tonnetz-shape-section {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.tonnetz-shape-section h3 {
+  margin: 0;
+  font-size: 14px;
+}
+
+.tonnetz-shape-axis,
+.tonnetz-shape-edge-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 42px minmax(0, 1fr);
+  gap: 6px;
+  align-items: end;
+  min-width: 0;
+}
+
+.tonnetz-shape-ratio-field,
+.tonnetz-shape-value {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  font-size: 12px;
+}
+
+.tonnetz-shape-value output {
+  min-height: 22px;
+  display: flex;
+  align-items: center;
+}
+
+.tonnetz-shape-edge-row {
+  grid-template-columns: minmax(0, 1fr) 38px minmax(0, 1.2fr) auto;
+}
+
+.tonnetz-shape-edge-row > button {
+  min-height: 24px;
+}
+
+.tonnetz-shape-direction output {
+  white-space: nowrap;
+  font-size: 11px;
+}
+
+.tonnetz-shape-add-edge {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: end;
+}
+
+.tonnetz-shape-node-scale input[type='range'] {
+  width: 100%;
 }
 
 .tonnetz-shape-mirror {

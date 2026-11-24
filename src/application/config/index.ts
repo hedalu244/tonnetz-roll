@@ -136,3 +136,7 @@ export {
   resolveRowStyle,
 } from './style';
 export { sameConfigValue } from './same-config-value';
+export type { MonzoRatioError } from './monzo-ratio';
+export { formatMonzoRatio, parseMonzoRatio } from './monzo-ratio';
+export type { TonnetzIntervalView } from './tonnetz-shape-view';
+export { describeTonnetzShape } from './tonnetz-shape-view';

@@ -76,6 +76,7 @@ export type AppSettings = Readonly<{
   defaultLayout: LayoutPreferences;
   defaultTonnetzShape: TonnetzShape;
   tonnetzShapePresets: TonnetzShapePresets;
+  tonnetzNodeScaleRange: Readonly<{ min: number; max: number; step: number }>;
   defaultSound: SoundPreferences;
 }>;
 
@@ -399,11 +400,14 @@ export function App({ controller, settings }: AppProps) {
           {shapeDialogOpen && (
             <TonnetzShapeDialog
               shape={snapshot.tonnetzShape}
+              space={snapshot.editor.project.space}
               defaultShape={settings.defaultTonnetzShape}
               presets={settings.tonnetzShapePresets}
+              nodeScaleRange={settings.tonnetzNodeScaleRange}
               left={areas.roll.x + 8}
               top={areas.roll.y + 8}
               maxWidth={areas.roll.width - 16}
+              maxHeight={areas.roll.height - 16}
               onIntent={onIntent}
               onClose={onShapeClose}
             />

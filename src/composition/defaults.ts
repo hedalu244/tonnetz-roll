@@ -1190,6 +1190,11 @@ export const DEFAULT_TONNETZ_SHAPE_PRESETS: TonnetzShapePresets = Object.freeze(
 );
 
 export const DEFAULT_TONNETZ_SHAPE = DEFAULT_TONNETZ_SHAPE_PRESETS.orthogonal;
+export const DEFAULT_TONNETZ_NODE_SCALE_RANGE = Object.freeze({
+  min: 0.1,
+  max: 1.5,
+  step: 0.05,
+});
 
 export function createDefaultAppConfig(): AppConfig {
   return Object.freeze({
