@@ -24,11 +24,9 @@ import {
 } from '../../src/composition/defaults';
 import { deepFreeze } from '../fixtures/project';
 
-const projectionFor = (project: Project) =>
-  Object.freeze({
-    basisId: project.space.basis.id,
-    horizontalForm: Object.freeze([1, 0]) as readonly [number, number],
-  });
+const projectionFor = Object.freeze({
+  horizontalForm: Object.freeze({ two: 1, three: 0 }),
+});
 
 function audioTime(seconds: number) {
   const result = makeAudioSeconds(seconds);
@@ -50,7 +48,7 @@ function context(
     loop,
     trackId: project.tracks[0]!.id,
     space: project.space,
-    projection: projectionFor(project),
+    projection: projectionFor,
     midiReference: DEFAULT_MIDI_REFERENCE,
   });
 }
@@ -124,10 +122,7 @@ describe('C11 recording', () => {
     expect(released.notes).toHaveLength(1);
     expect(released.notes[0]).toMatchObject({
       trackId: project.tracks[0]!.id,
-      pitch: {
-        basisId: project.space.basis.id,
-        coord: { u: 0, v: 0 },
-      },
+      pitch: { two: 0, three: 0 },
       start: 100,
       duration: 241,
       velocity: 103,
@@ -197,10 +192,7 @@ describe('C11 recording', () => {
         type: 'start-voice',
         key: 'record:60',
         trackId: context().trackId,
-        pitch: {
-          basisId: context().space.basis.id,
-          coord: { u: 0, v: 0 },
-        },
+        pitch: { two: 0, three: 0 },
         velocity: 72,
       },
     ]);
@@ -423,7 +415,7 @@ describe('C11 recording', () => {
     expect(Object.isFrozen(result.state.held)).toBe(true);
     expect(Object.isFrozen(held)).toBe(true);
     expect(Object.isFrozen(held?.pitch)).toBe(true);
-    expect(Object.isFrozen(held?.pitch.coord)).toBe(true);
+    expect(Object.isFrozen(held?.pitch)).toBe(true);
     expect(Object.isFrozen(result.notes)).toBe(true);
     expect(Object.isFrozen(result.auditions)).toBe(true);
     expect(Object.isFrozen(result.auditions[0])).toBe(true);

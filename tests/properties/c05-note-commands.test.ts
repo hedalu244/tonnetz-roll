@@ -25,7 +25,6 @@ import { deepFreeze } from '../fixtures/project';
 const project = deepFreeze(createDefaultProject());
 const pitchSystem = createDefaultPitchSystem(project.space);
 const projection = {
-  basisId: project.space.basis.id,
   horizontalForm: createDefaultViewConfig().tonnetzHorizontalForm,
 };
 const pitch = representGridStep(project.space, 0, projection);
@@ -112,7 +111,7 @@ describe('C05 note command properties', () => {
           expect(result).toMatchObject({
             start: original.start,
             duration: original.duration,
-            pitch: { coord: original.pitch.coord },
+            pitch: original.pitch,
           });
           expect(restored.value.project.notes).toHaveLength(1);
           expect(Object.isFrozen(original)).toBe(true);

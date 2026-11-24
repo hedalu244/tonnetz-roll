@@ -54,8 +54,8 @@ const projectArbitrary = fc
       fc.record({
         start: fc.integer({ min: 0, max: 1000000000 }),
         duration: fc.integer({ min: 1, max: 10000 }),
-        u: fc.integer({ min: -100000, max: 100000 }),
-        v: fc.integer({ min: -100000, max: 100000 }),
+        two: fc.integer({ min: -100000, max: 100000 }),
+        three: fc.integer({ min: -100000, max: 100000 }),
         velocity: fc.integer({ min: 1, max: 127 }),
       }),
       { maxLength: 8 },
@@ -66,13 +66,6 @@ const projectArbitrary = fc
     title,
     ppq,
     space: {
-      basis: {
-        id: 'basis-property',
-        generators: [
-          { two: 1, three: 0 },
-          { two: 0, three: 1 },
-        ],
-      },
       tuning,
     },
     tracks: [
@@ -88,10 +81,7 @@ const projectArbitrary = fc
     notes: noteValues.map((value, index) => ({
       id: `note-${index}`,
       trackId: 'track-property',
-      pitch: {
-        basisId: 'basis-property',
-        coord: { u: value.u, v: value.v },
-      },
+      pitch: { two: value.two, three: value.three },
       start: value.start,
       duration: value.duration,
       velocity: value.velocity,

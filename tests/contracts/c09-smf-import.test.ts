@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { makeBasisId, validateProject } from '../../src/core/model';
+import { validateProject } from '../../src/core/model';
 import type {
   MusicalSpace,
   RepresentativeProjection,
@@ -12,16 +12,11 @@ import { createProject, deepFreeze } from '../fixtures/project';
 import { rmidBytes, smfBytes, smfEvent, smfTrack } from '../fixtures/smf';
 
 const space: MusicalSpace = createProject().space;
-const basisId = makeBasisId('basis-1');
-if (!basisId.ok) throw new Error('fixture basis ID is invalid');
-
 const projection: RepresentativeProjection = {
-  basisId: basisId.value,
-  horizontalForm: [4, -3],
+  horizontalForm: { two: 3.5, three: 4.5 },
 };
 const alternateProjection: RepresentativeProjection = {
-  basisId: basisId.value,
-  horizontalForm: [2, 1],
+  horizontalForm: { two: 5.5, three: 8.5 },
 };
 const midiReference: MidiPitchReference = {
   note: 60,

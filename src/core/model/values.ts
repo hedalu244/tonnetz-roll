@@ -1,8 +1,8 @@
 import type {
   AudioSeconds,
-  BasisId,
   MidiNote,
   NoteId,
+  PythagoreanMonzo,
   Ratio,
   Result,
   RunId,
@@ -20,6 +20,13 @@ export const MIDI_CHANNEL_MAX = 15;
 export const VELOCITY_MIN = 1;
 export const VELOCITY_MAX = 127;
 export const SMF_MAX_PPQ = 32767;
+
+export function samePythagoreanMonzo(
+  left: PythagoreanMonzo,
+  right: PythagoreanMonzo,
+): boolean {
+  return left.two === right.two && left.three === right.three;
+}
 
 export function ok<T, E = never>(value: T): Result<T, E> {
   return Object.freeze({ ok: true, value });
@@ -103,14 +110,6 @@ export function makeTrackId(input: string): Result<TrackId, ValueError> {
   }
 
   return ok(input as TrackId);
-}
-
-export function makeBasisId(input: string): Result<BasisId, ValueError> {
-  if (input.length === 0) {
-    return err(valueError('empty-basis-id', 'basis ID は空にできません。'));
-  }
-
-  return ok(input as BasisId);
 }
 
 export function makeVoiceId(input: string): Result<VoiceId, ValueError> {

@@ -3,14 +3,14 @@ import {
   makeDuration,
   makeTick,
   ok,
-  type LatticeCoord,
   type MusicalSpace,
+  type PythagoreanMonzo,
   type RepresentativeProjection,
   type Result,
   type Tick,
 } from '../model';
 import { gridLineAt, gridSpanNear } from '../timeline';
-import { generatorLog2s } from '../pitch';
+import { monzoLog2Sizes } from '../pitch';
 import type { PitchSystem } from '../pitch';
 import type {
   DurationPolicy,
@@ -47,8 +47,8 @@ function isValidAxis(axis: PitchAxis): boolean {
 
 function isValidLayout(layout: TonnetzLayout): boolean {
   return (
-    Number.isFinite(layout.horizontalForm[0]) &&
-    Number.isFinite(layout.horizontalForm[1]) &&
+    Number.isFinite(layout.horizontalForm.two) &&
+    Number.isFinite(layout.horizontalForm.three) &&
     Number.isFinite(layout.horizontalScale) &&
     layout.horizontalScale > 0 &&
     Number.isFinite(layout.originX)
@@ -192,8 +192,8 @@ export function buildTonnetzTransform(
     );
   }
 
-  const generatorLogs = generatorLog2s(space);
-  if (!generatorLogs.ok) {
+  const log2Sizes = monzoLog2Sizes(space);
+  if (!log2Sizes.ok) {
     return err(
       geometryError(
         'InvalidLayout',
@@ -203,35 +203,34 @@ export function buildTonnetzTransform(
   }
 
   const originLog2Hz = Math.log2(space.tuning.originHz);
-  const horizontalForm = Object.freeze([
-    layout.horizontalForm[0] * layout.horizontalScale,
-    layout.horizontalForm[1] * layout.horizontalScale,
-  ] as const);
+  const horizontalForm = Object.freeze({
+    two: layout.horizontalForm.two * layout.horizontalScale,
+    three: layout.horizontalForm.three * layout.horizontalScale,
+  });
   const projection: RepresentativeProjection = Object.freeze({
-    basisId: space.basis.id,
     horizontalForm,
   });
-  const uVector = Object.freeze({
-    x: horizontalForm[0],
-    y: -axis.pixelsPerOctave * generatorLogs.value[0],
+  const twoVector = Object.freeze({
+    x: horizontalForm.two,
+    y: -axis.pixelsPerOctave * log2Sizes.value.two,
   });
-  const vVector = Object.freeze({
-    x: horizontalForm[1],
-    y: -axis.pixelsPerOctave * generatorLogs.value[1],
+  const threeVector = Object.freeze({
+    x: horizontalForm.three,
+    y: -axis.pixelsPerOctave * log2Sizes.value.three,
   });
   if (
     !Number.isFinite(originLog2Hz) ||
-    !Number.isFinite(uVector.x) ||
-    !Number.isFinite(uVector.y) ||
-    !Number.isFinite(vVector.x) ||
-    !Number.isFinite(vVector.y)
+    !Number.isFinite(twoVector.x) ||
+    !Number.isFinite(twoVector.y) ||
+    !Number.isFinite(threeVector.x) ||
+    !Number.isFinite(threeVector.y)
   ) {
     return err(
       geometryError('InvalidLayout', '変換の画面座標が有限値ではありません。'),
     );
   }
 
-  const normalizedDeterminant = conditionDeterminant(uVector, vVector);
+  const normalizedDeterminant = conditionDeterminant(twoVector, threeVector);
   if (
     normalizedDeterminant === null ||
     Math.abs(normalizedDeterminant) < MIN_TRANSFORM_CONDITION
@@ -240,29 +239,6 @@ export function buildTonnetzTransform(
       geometryError(
         'DegenerateTransform',
         '音楽座標と画面座標の変換が数値的に退化しています。',
-      ),
-    );
-  }
-
-  const uLength = Math.hypot(uVector.x, uVector.y);
-  const vLength = Math.hypot(vVector.x, vVector.y);
-  const normalizedUX = uVector.x / uLength;
-  const normalizedUY = uVector.y / uLength;
-  const normalizedVX = vVector.x / vLength;
-  const normalizedVY = vVector.y / vLength;
-  const inverseDenominatorU = normalizedDeterminant * uLength;
-  const inverseDenominatorV = normalizedDeterminant * vLength;
-  const inverseMatrix = Object.freeze([
-    normalizedVY / inverseDenominatorU,
-    -normalizedVX / inverseDenominatorU,
-    -normalizedUY / inverseDenominatorV,
-    normalizedUX / inverseDenominatorV,
-  ] as const);
-  if (!inverseMatrix.every(Number.isFinite)) {
-    return err(
-      geometryError(
-        'DegenerateTransform',
-        '変換の逆行列を有限な精度で計算できません。',
       ),
     );
   }
@@ -283,35 +259,30 @@ export function buildTonnetzTransform(
 
   return ok(
     Object.freeze({
-      basisId: space.basis.id,
       origin,
-      uVector,
-      vVector,
-      inverseMatrix,
+      twoVector,
+      threeVector,
       projection,
       pitchAxis,
       originLog2Hz,
-      generatorLog2s: Object.freeze([
-        generatorLogs.value[0],
-        generatorLogs.value[1],
-      ] as const),
+      log2Sizes: log2Sizes.value,
     }),
   );
 }
 
-export function coordToPoint(
+export function pitchToPoint(
   transform: TonnetzTransform,
-  coord: LatticeCoord,
+  pitch: PythagoreanMonzo,
 ): Point {
   const log2Hz =
     transform.originLog2Hz +
-    coord.u * transform.generatorLog2s[0] +
-    coord.v * transform.generatorLog2s[1];
+    pitch.two * transform.log2Sizes.two +
+    pitch.three * transform.log2Sizes.three;
   return Object.freeze({
     x:
       transform.origin.x +
-      coord.u * transform.uVector.x +
-      coord.v * transform.vVector.x,
+      pitch.two * transform.twoVector.x +
+      pitch.three * transform.threeVector.x,
     y: log2HzToY(transform.pitchAxis, log2Hz),
   });
 }
@@ -320,19 +291,6 @@ export function representativeProjection(
   transform: TonnetzTransform,
 ): RepresentativeProjection {
   return transform.projection;
-}
-
-export function pointToLattice(
-  transform: TonnetzTransform,
-  point: Point,
-): LatticeCoord {
-  const deltaX = point.x - transform.origin.x;
-  const deltaY = point.y - transform.origin.y;
-  const [uX, uY, vX, vY] = transform.inverseMatrix;
-  return Object.freeze({
-    u: uX * deltaX + uY * deltaY,
-    v: vX * deltaX + vY * deltaY,
-  });
 }
 
 export function tickToX(axis: TimeAxis, tick: Tick): number {

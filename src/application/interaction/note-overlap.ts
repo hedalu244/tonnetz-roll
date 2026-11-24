@@ -1,3 +1,4 @@
+import { samePythagoreanMonzo } from '../../core/model';
 import { resolvePitch } from '../../core/pitch';
 import type {
   MusicalSpace,
@@ -89,17 +90,11 @@ function sameTuning(
 }
 
 function sameMusicalSpace(left: MusicalSpace, right: MusicalSpace): boolean {
-  return (
-    left.basis.id === right.basis.id && sameTuning(left.tuning, right.tuning)
-  );
+  return sameTuning(left.tuning, right.tuning);
 }
 
 function notePitchChanged(left: Note, right: Note): boolean {
-  return (
-    left.pitch.basisId !== right.pitch.basisId ||
-    left.pitch.coord.u !== right.pitch.coord.u ||
-    left.pitch.coord.v !== right.pitch.coord.v
-  );
+  return !samePythagoreanMonzo(left.pitch, right.pitch);
 }
 
 function resolveNote(

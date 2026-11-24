@@ -13,7 +13,6 @@ export type Tick = Brand<number, 'Tick'>;
 export type TickDuration = Brand<number, 'TickDuration'>;
 export type NoteId = Brand<string, 'NoteId'>;
 export type TrackId = Brand<string, 'TrackId'>;
-export type BasisId = Brand<string, 'BasisId'>;
 export type VoiceId = Brand<string, 'VoiceId'>;
 export type RunId = Brand<string, 'RunId'>;
 export type AudioSeconds = Brand<number, 'AudioSeconds'>;
@@ -41,17 +40,13 @@ export type Diagnostic = Readonly<{
   noteIds: readonly NoteId[];
 }>;
 
-export type LatticeCoord = Readonly<{ u: number; v: number }>;
 export type Ratio = Readonly<{ numerator: number; denominator: number }>;
 export type PythagoreanMonzo = Readonly<{ two: number; three: number }>;
-export type BasisDefinition = Readonly<{
-  id: BasisId;
-  generators: readonly [PythagoreanMonzo, PythagoreanMonzo];
-}>;
+export type MonzoForm = Readonly<{ two: number; three: number }>;
 export type RepresentativeProjection = Readonly<{
-  basisId: BasisId;
-  horizontalForm: readonly [number, number];
+  horizontalForm: MonzoForm;
 }>;
+// 音律の生成元は常に2と3ごとに定義する。
 export type Tuning =
   | Readonly<{
       kind: 'equal-step';
@@ -66,17 +61,12 @@ export type Tuning =
       generators: readonly [Ratio, Ratio];
     }>;
 export type MusicalSpace = Readonly<{
-  basis: BasisDefinition;
   tuning: Tuning;
-}>;
-export type LatticePitch = Readonly<{
-  basisId: BasisId;
-  coord: LatticeCoord;
 }>;
 export type Note = Readonly<{
   id: NoteId;
   trackId: TrackId;
-  pitch: LatticePitch;
+  pitch: PythagoreanMonzo;
   start: Tick;
   duration: TickDuration;
   velocity: Velocity;
@@ -127,7 +117,6 @@ export type ValueErrorCode =
   | 'invalid-midi-note'
   | 'empty-note-id'
   | 'empty-track-id'
-  | 'empty-basis-id'
   | 'empty-voice-id'
   | 'empty-run-id'
   | 'invalid-audio-seconds'
@@ -144,9 +133,6 @@ export type NoteErrorCode =
   | 'invalid-track-id'
   | 'empty-track-id'
   | 'track-not-found'
-  | 'invalid-basis-id'
-  | 'empty-basis-id'
-  | 'basis-mismatch'
   | 'invalid-coordinate'
   | 'invalid-start'
   | 'invalid-duration'
@@ -164,13 +150,6 @@ export type ValidationIssueCode =
   | 'invalid-title'
   | 'invalid-ppq'
   | 'invalid-space'
-  | 'invalid-basis'
-  | 'invalid-basis-id'
-  | 'empty-basis-id'
-  | 'invalid-basis-generators'
-  | 'invalid-generator'
-  | 'invalid-generator-exponent'
-  | 'degenerate-basis'
   | 'invalid-tuning'
   | 'invalid-tuning-kind'
   | 'invalid-origin-hz'
@@ -205,8 +184,6 @@ export type ValidationIssueCode =
   | 'empty-note-track-id'
   | 'unknown-track-id'
   | 'invalid-pitch'
-  | 'invalid-pitch-basis-id'
-  | 'basis-mismatch'
   | 'invalid-coordinate'
   | 'invalid-start'
   | 'invalid-duration'
@@ -235,10 +212,7 @@ export type ValidationIssue = Readonly<{
 export type NoteInput = Readonly<{
   id: string;
   trackId: string;
-  pitch: Readonly<{
-    basisId: string;
-    coord: Readonly<{ u: number; v: number }>;
-  }>;
+  pitch: Readonly<{ two: number; three: number }>;
   start: number;
   duration: number;
   velocity: number;

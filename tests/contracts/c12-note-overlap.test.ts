@@ -100,7 +100,6 @@ function makeNoteValue(project: Project, seed: NoteSeed): Note {
       required(makeMidiNote(seed.midi)),
       DEFAULT_MIDI_REFERENCE,
       {
-        basisId: project.space.basis.id,
         horizontalForm: createDefaultViewConfig().tonnetzHorizontalForm,
       },
     ),

@@ -180,14 +180,11 @@ describe('C04 edit and editor', () => {
     const project = deepFreeze(createProject());
     const first = note({
       id: brandedId('first'),
-      pitch: {
-        basisId: 'basis-1' as Note['pitch']['basisId'],
-        coord: { u: 2, v: 0 },
-      },
+      pitch: { two: 5 * 2 - 6 * 0, three: -3 * 2 + 4 * 0 },
     });
     const otherCoordinate = note({
       id: brandedId('other-coordinate'),
-      pitch: { basisId: first.pitch.basisId, coord: { u: 6, v: -7 } },
+      pitch: { two: 5 * 6 - 6 * -7, three: -3 * 6 + 4 * -7 },
     });
     expect(resolvePitch(project.space, first.pitch)).toMatchObject({
       ok: true,
@@ -316,7 +313,7 @@ describe('C04 edit and editor', () => {
     const replacement = note({
       id: brandedId('note-1'),
       start: brandedTick(50),
-      pitch: { basisId: project.space.basis.id, coord: { u: 3, v: -2 } },
+      pitch: { two: 5 * 3 - 6 * -2, three: -3 * 3 + 4 * -2 },
     });
     const replaced = applyEdit(
       project,
@@ -379,7 +376,7 @@ describe('C04 edit and editor', () => {
       id: brandedId('added'),
       start: brandedTick(20),
       duration: brandedDuration(30),
-      pitch: { basisId: initial.project.space.basis.id, coord: { u: 2, v: 1 } },
+      pitch: { two: 5 * 2 - 6 * 1, three: -3 * 2 + 4 * 1 },
     });
     const committed = commitEdit(
       initial,
@@ -406,7 +403,10 @@ describe('C04 edit and editor', () => {
     const redone = redo(undone);
     expect(redone.project).toEqual(committed.value.project);
     expect(redone.project.notes[1]?.id).toBe(added.id);
-    expect(redone.project.notes[1]?.pitch.coord).toEqual({ u: 2, v: 1 });
+    expect(redone.project.notes[1]?.pitch).toEqual({
+      two: 5 * 2 - 6 * 1,
+      three: -3 * 2 + 4 * 1,
+    });
     expect(redone.session.selection).toEqual(committed.value.session.selection);
     expect(redone.session.editHead).toBe(committed.value.session.editHead);
     expect(canUndo(redone)).toBe(true);

@@ -1,8 +1,8 @@
 import { err, makeMidiNote, MIDI_NOTE_MAX, ok } from '../model';
 import type {
-  LatticePitch,
   MidiNote,
   MusicalSpace,
+  PythagoreanMonzo,
   RepresentativeProjection,
   Result,
 } from '../model';
@@ -76,7 +76,7 @@ export function pitchFromMidi(
   note: MidiNote,
   reference: MidiPitchReference,
   projection: RepresentativeProjection,
-): Result<LatticePitch, MidiPitchMappingError> {
+): Result<PythagoreanMonzo, MidiPitchMappingError> {
   if (!Number.isInteger(note) || note < 0 || note > MIDI_NOTE_MAX) {
     return err(
       mappingError('OutOfMidiRange', 'MIDI ノートが 0..127 の範囲外です。'),
@@ -104,14 +104,9 @@ export function pitchFromMidi(
 
 export function pitchToMidi(
   space: MusicalSpace,
-  pitch: LatticePitch,
+  pitch: PythagoreanMonzo,
   reference: MidiPitchReference,
 ): Result<MidiNote, MidiPitchMappingError> {
-  if (pitch.basisId !== space.basis.id) {
-    return err(
-      mappingError('BasisMismatch', '音高と音律の基底 ID が一致しません。'),
-    );
-  }
   const originNote = mappingOriginMidiNote(space, reference);
   if (originNote === null || space.tuning.kind !== 'equal-step') {
     return err(
@@ -122,23 +117,23 @@ export function pitchToMidi(
     );
   }
 
-  const { u, v } = pitch.coord;
+  const { two, three } = pitch;
   const [a, b] = space.tuning.generatorSteps;
   if (
-    !Number.isSafeInteger(u) ||
-    !Number.isSafeInteger(v) ||
+    !Number.isSafeInteger(two) ||
+    !Number.isSafeInteger(three) ||
     !Number.isSafeInteger(a) ||
     !Number.isSafeInteger(b)
   ) {
     return err(
       mappingError(
         'OutOfMidiRange',
-        '格子座標または生成元ステップが範囲外です。',
+        '2 と 3 の指数または生成元ステップが範囲外です。',
       ),
     );
   }
 
-  const step = BigInt(a) * BigInt(u) + BigInt(b) * BigInt(v);
+  const step = BigInt(a) * BigInt(two) + BigInt(b) * BigInt(three);
   const noteNumber = BigInt(originNote) + step;
   if (noteNumber < 0n || noteNumber > 127n) {
     return err(

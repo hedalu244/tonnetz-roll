@@ -2,9 +2,9 @@ import {
   err,
   isValidScale,
   ok,
-  type LatticeCoord,
-  type LatticePitch,
+  type MonzoForm,
   type MusicalSpace,
+  type PythagoreanMonzo,
   type PitchClass,
   type Ratio,
   type RepresentativeProjection,
@@ -140,9 +140,19 @@ function gcdOfGeneratorSteps(a: number, b: number): number {
   return gcd(a, b);
 }
 
-export function generatorLog2s(
+function pitchPeriod(
+  parameters: Readonly<{ a: number; b: number }>,
+  divisor: number,
+): PythagoreanMonzo {
+  return Object.freeze({
+    two: parameters.b / divisor,
+    three: -parameters.a / divisor,
+  });
+}
+
+export function monzoLog2Sizes(
   space: MusicalSpace,
-): Result<readonly [number, number], PitchError> {
+): Result<MonzoForm, PitchError> {
   if (!isValidOrigin(space.tuning.originHz)) {
     return err(
       pitchError('OutOfRange', '基準周波数が有限の正数ではありません。'),
@@ -167,7 +177,7 @@ export function generatorLog2s(
   if (!logs || !logs.every(Number.isFinite)) {
     return err(pitchError('OutOfRange', '生成元の音高を計算できません。'));
   }
-  return ok(Object.freeze(logs));
+  return ok(Object.freeze({ two: logs[0], three: logs[1] }));
 }
 
 export function inspectPitchSpace(
@@ -216,18 +226,12 @@ export function inspectPitchSpace(
 
 export function resolvePitch(
   space: MusicalSpace,
-  pitch: LatticePitch,
+  pitch: PythagoreanMonzo,
 ): Result<ResolvedPitch, PitchError> {
-  if (pitch.basisId !== space.basis.id) {
+  const { two, three } = pitch;
+  if (!Number.isSafeInteger(two) || !Number.isSafeInteger(three)) {
     return err(
-      pitchError('BasisMismatch', '音高と音律の基底 ID が一致しません。'),
-    );
-  }
-
-  const { u, v } = pitch.coord;
-  if (!Number.isSafeInteger(u) || !Number.isSafeInteger(v)) {
-    return err(
-      pitchError('OutOfRange', '格子座標が安全な整数ではありません。'),
+      pitchError('OutOfRange', '2 と 3 の指数が安全な整数ではありません。'),
     );
   }
   if (!isValidOrigin(space.tuning.originHz)) {
@@ -243,7 +247,7 @@ export function resolvePitch(
       return err(pitchError('OutOfRange', '等分律の設定を計算できません。'));
     }
     const exactStep =
-      BigInt(parameters.a) * BigInt(u) + BigInt(parameters.b) * BigInt(v);
+      BigInt(parameters.a) * BigInt(two) + BigInt(parameters.b) * BigInt(three);
     if (exactStep > MAX_SAFE_BIGINT || exactStep < MIN_SAFE_BIGINT) {
       return err(
         pitchError('OutOfRange', '音高ステップが安全な整数の範囲外です。'),
@@ -252,10 +256,12 @@ export function resolvePitch(
     stepFromOrigin = Number(exactStep);
   }
 
-  const logs = generatorLog2s(space);
+  const logs = monzoLog2Sizes(space);
   if (!logs.ok) return logs;
   const log2Hz =
-    Math.log2(space.tuning.originHz) + u * logs.value[0] + v * logs.value[1];
+    Math.log2(space.tuning.originHz) +
+    two * logs.value.two +
+    three * logs.value.three;
 
   const frequencyHz = 2 ** log2Hz;
   if (
@@ -315,9 +321,9 @@ function binaryInteger(
 }
 
 function exactProjection(
-  horizontalForm: readonly [number, number],
+  horizontalForm: MonzoForm,
 ): Readonly<{ p: bigint; q: bigint; maxMagnitude: bigint }> | null {
-  const [p, q] = horizontalForm;
+  const { two: p, three: q } = horizontalForm;
   if (!Number.isFinite(p) || !Number.isFinite(q)) return null;
   const scale = Math.max(Math.abs(p), Math.abs(q));
   if (scale === 0 || !Number.isFinite(scale)) return null;
@@ -351,7 +357,7 @@ function floorDivide(numerator: bigint, denominator: bigint): bigint {
   return remainder < 0n ? quotient - 1n : quotient;
 }
 
-function safeCoord(value: bigint): boolean {
+function safeExponent(value: bigint): boolean {
   return value >= MIN_SAFE_BIGINT && value <= MAX_SAFE_BIGINT;
 }
 
@@ -359,12 +365,7 @@ export function representGridStep(
   space: MusicalSpace,
   stepFromOrigin: number,
   projection: RepresentativeProjection,
-): Result<LatticePitch, PitchMappingError> {
-  if (projection.basisId !== space.basis.id) {
-    return err(
-      mappingError('BasisMismatch', '射影と音律の基底 ID が一致しません。'),
-    );
-  }
+): Result<PythagoreanMonzo, PitchMappingError> {
   if (space.tuning.kind !== 'equal-step') {
     return err(
       mappingError('NoDiscreteSteps', 'この音律には離散ステップがありません。'),
@@ -397,14 +398,15 @@ export function representGridStep(
   }
 
   const scale = Math.max(
-    Math.abs(projection.horizontalForm[0]),
-    Math.abs(projection.horizontalForm[1]),
+    Math.abs(projection.horizontalForm.two),
+    Math.abs(projection.horizontalForm.three),
   );
-  const normalizedP = projection.horizontalForm[0] / scale;
-  const normalizedQ = projection.horizontalForm[1] / scale;
-  const cycleU = b / divisor;
-  const cycleV = -a / divisor;
-  const normalizedCycleX = normalizedP * cycleU + normalizedQ * cycleV;
+  const period = pitchPeriod(parameters, divisor);
+  const cycleTwo = period.two;
+  const cycleThree = period.three;
+  const normalizedCycleX =
+    (projection.horizontalForm.two / scale) * cycleTwo +
+    (projection.horizontalForm.three / scale) * cycleThree;
   if (
     !Number.isFinite(normalizedCycleX) ||
     Math.abs(normalizedCycleX) <= PROJECTION_RELATIVE_TOLERANCE
@@ -425,10 +427,10 @@ export function representGridStep(
   const multiple = BigInt(stepFromOrigin) / BigInt(divisor);
   const originU = multiple * signedX;
   const originV = multiple * signedY;
-  const cycleBigU = BigInt(cycleU);
-  const cycleBigV = BigInt(cycleV);
+  const cycleBigTwo = BigInt(cycleTwo);
+  const cycleBigThree = BigInt(cycleThree);
 
-  const cycleX = exact.p * cycleBigU + exact.q * cycleBigV;
+  const cycleX = exact.p * cycleBigTwo + exact.q * cycleBigThree;
   const originX = exact.p * originU + exact.q * originV;
   if (cycleX === 0n) {
     return err(
@@ -450,11 +452,11 @@ export function representGridStep(
   const candidates = remainder === 0n ? [floorK] : [floorK, floorK + 1n];
   const candidateCoords = candidates.map((k) => ({
     k,
-    u: originU + k * cycleBigU,
-    v: originV + k * cycleBigV,
+    two: originU + k * cycleBigTwo,
+    three: originV + k * cycleBigThree,
   }));
   const candidateXs = candidateCoords.map(
-    (candidate) => exact.p * candidate.u + exact.q * candidate.v,
+    (candidate) => exact.p * candidate.two + exact.q * candidate.three,
   );
 
   let chosenIndex = 0;
@@ -480,7 +482,7 @@ export function representGridStep(
   }
 
   const chosen = candidateCoords[chosenIndex];
-  if (!chosen || !safeCoord(chosen.u) || !safeCoord(chosen.v)) {
+  if (!chosen || !safeExponent(chosen.two) || !safeExponent(chosen.three)) {
     return err(
       mappingError('UnreachableStep', '代表座標が安全な整数の範囲外です。'),
     );
@@ -488,34 +490,58 @@ export function representGridStep(
 
   return ok(
     Object.freeze({
-      basisId: space.basis.id,
-      coord: Object.freeze({ u: Number(chosen.u), v: Number(chosen.v) }),
+      two: Number(chosen.two),
+      three: Number(chosen.three),
     }),
   );
+}
+
+export function samePitchPeriod(
+  space: MusicalSpace,
+): Result<PythagoreanMonzo, PitchError> {
+  if (space.tuning.kind !== 'equal-step') {
+    return err(
+      pitchError('NoDiscreteSteps', 'この音律には離散ステップがありません。'),
+    );
+  }
+  const parameters = equalStepParameters(space);
+  if (!parameters) {
+    return err(pitchError('OutOfRange', '等分律の設定を計算できません。'));
+  }
+  const divisor = gcdOfGeneratorSteps(parameters.a, parameters.b);
+  if (divisor === 0) {
+    return err(pitchError('OutOfRange', '同音の周期を計算できません。'));
+  }
+  return ok(pitchPeriod(parameters, divisor));
 }
 
 export function stepOffset(
   space: MusicalSpace,
   steps: number,
   projection: RepresentativeProjection,
-): Result<LatticeCoord, PitchMappingError> {
+): Result<PythagoreanMonzo, PitchMappingError> {
   if (!Number.isSafeInteger(steps)) {
     return err(
       mappingError('UnreachableStep', '目標ステップを整数座標で表せません。'),
     );
   }
-  if (steps === 0) return ok(Object.freeze({ u: 0, v: 0 }));
+  if (steps === 0) return ok(Object.freeze({ two: 0, three: 0 }));
 
   const magnitude = Math.abs(steps);
   const represented = representGridStep(space, magnitude, projection);
   if (!represented.ok) return represented;
   const sign = steps < 0 ? -1 : 1;
-  const u = represented.value.coord.u * sign;
-  const v = represented.value.coord.v * sign;
-  if (!Number.isSafeInteger(u) || !Number.isSafeInteger(v)) {
+  const two = represented.value.two * sign;
+  const three = represented.value.three * sign;
+  if (!Number.isSafeInteger(two) || !Number.isSafeInteger(three)) {
     return err(
       mappingError('UnreachableStep', '代表座標が安全な整数の範囲外です。'),
     );
   }
-  return ok(Object.freeze({ u, v }));
+  return ok(
+    Object.freeze({
+      two: two === 0 ? 0 : two,
+      three: three === 0 ? 0 : three,
+    }),
+  );
 }

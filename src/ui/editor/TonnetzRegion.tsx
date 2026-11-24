@@ -47,7 +47,7 @@ type TonnetzEdgesProps = Readonly<{
 const TonnetzEdges = memo(function TonnetzEdges({ edges }: TonnetzEdgesProps) {
   return edges.map((edge) => (
     <line
-      key={`${edge.kind}:${edge.fromCoord.u},${edge.fromCoord.v}:${edge.toCoord.u},${edge.toCoord.v}`}
+      key={`${edge.kind}:${edge.fromPitch.two},${edge.fromPitch.three}:${edge.toPitch.two},${edge.toPitch.three}`}
       className={`tonnetz-edge tonnetz-edge--${edge.kind}`}
       x1={edge.from.x}
       y1={edge.from.y}
@@ -67,11 +67,11 @@ const TonnetzNodeShape = memo(function TonnetzNodeShape({
   return (
     <g
       role="group"
-      aria-label={`${node.noteName ?? `音高 ${node.step}`} のノード、座標 ${node.coord.u},${node.coord.v}`}
+      aria-label={`${node.noteName ?? `音高 ${node.step}`} のノード、2と3の指数 ${node.pitch.two},${node.pitch.three}`}
       className="tonnetz-node"
       data-step={node.step}
       data-in-scale={node.inScale}
-      data-coord={`${node.coord.u},${node.coord.v}`}
+      data-pitch={`${node.pitch.two},${node.pitch.three}`}
       data-glow={node.glow?.level}
       data-preview-glow={node.previewGlow === null ? undefined : 'true'}
       data-sub-glow={node.subGlow === null ? undefined : 'true'}
@@ -179,7 +179,10 @@ export const TonnetzRegion = memo(function TonnetzRegion({
       <PitchBands bands={pitchBands} area={area} name="tonnetz" />
       <TonnetzEdges edges={data.edges} />
       {data.nodes.map((node) => (
-        <TonnetzNodeShape key={`${node.coord.u},${node.coord.v}`} node={node} />
+        <TonnetzNodeShape
+          key={`${node.pitch.two},${node.pitch.three}`}
+          node={node}
+        />
       ))}
     </g>
   );

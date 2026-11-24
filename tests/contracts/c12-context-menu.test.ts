@@ -51,7 +51,7 @@ function projectWithNotes(): Project {
   const makeNote = (id: string, start: number): Note => ({
     id: id as Note['id'],
     trackId,
-    pitch: { basisId: project.space.basis.id, coord: { u: 0, v: 0 } },
+    pitch: { two: 0, three: 0 },
     start: start as Tick,
     duration: 240 as TickDuration,
     velocity: 96 as Note['velocity'],

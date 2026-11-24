@@ -17,8 +17,7 @@ const midiReference: MidiPitchReference = {
   toleranceSemitones: 1e-9,
 };
 const projection = {
-  basisId: createProject().space.basis.id,
-  horizontalForm: [4, -3] as const,
+  horizontalForm: { two: 3.5, three: 4.5 },
 };
 const trackPalette = deepFreeze([
   { l: 0.72, c: 0.17, h: 145, alpha: 1 },
@@ -395,7 +394,7 @@ describe('C09 SMF export', () => {
             }),
             note(base, 'note-bass', {
               trackId: 'track-2' as Note['trackId'],
-              pitch: { basisId: base.space.basis.id, coord: { u: 1, v: 0 } },
+              pitch: { two: 5, three: -3 },
               start: (ppq * 2) as Tick,
               duration: (ppq / 2) as Note['duration'],
               velocity: 70 as Note['velocity'],
@@ -671,7 +670,7 @@ describe('C09 SMF export', () => {
           note(base, 'lead'),
           note(base, 'drum-note', {
             trackId: 'drums' as Note['trackId'],
-            pitch: { basisId: base.space.basis.id, coord: { u: 0, v: 0 } },
+            pitch: { two: 0, three: 0 },
           }),
         ],
       }),

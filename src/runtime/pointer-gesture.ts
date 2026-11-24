@@ -22,6 +22,7 @@ import type {
   PointerModifiers,
 } from '../application/config';
 import { resolveGestureOptions } from '../application/config';
+import { samePythagoreanMonzo } from '../core/model';
 import type { Point, Rect } from '../core/geometry';
 
 export type GestureActionInput =
@@ -167,9 +168,7 @@ function sameGesturePreview(left: GestureState, right: GestureState): boolean {
     left.preview.direction === right.preview.direction &&
     left.preview.start === right.preview.start &&
     left.preview.duration === right.preview.duration &&
-    left.preview.pitch.basisId === right.preview.pitch.basisId &&
-    left.preview.pitch.coord.u === right.preview.pitch.coord.u &&
-    left.preview.pitch.coord.v === right.preview.pitch.coord.v &&
+    samePythagoreanMonzo(left.preview.pitch, right.preview.pitch) &&
     (left.preview.sourcePoint === null
       ? right.preview.sourcePoint === null
       : right.preview.sourcePoint !== null &&

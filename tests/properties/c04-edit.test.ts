@@ -70,8 +70,8 @@ function insertedNote(index: number, coordinate: number): Note {
     id: id(`property-${index}`),
     start: tick(index * 17),
     pitch: {
-      basisId: project.space.basis.id,
-      coord: { u: coordinate, v: -coordinate },
+      two: 5 * coordinate - 6 * -coordinate,
+      three: -3 * coordinate + 4 * -coordinate,
     },
   };
 }
@@ -92,7 +92,10 @@ function commandFor(
         {
           ...current,
           start: tick(index + 1),
-          pitch: { ...current.pitch, coord: { u: index, v: index + 2 } },
+          pitch: {
+            two: 5 * index - 6 * (index + 2),
+            three: -3 * index + 4 * (index + 2),
+          },
         },
       ],
     };

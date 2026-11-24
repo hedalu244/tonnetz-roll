@@ -151,7 +151,6 @@ describe('composition defaults', () => {
     });
 
     const projection = deepFreeze({
-      basisId: space.basis.id,
       horizontalForm: DEFAULT_TONNETZ_HORIZONTAL,
     });
     for (let midiNumber = 0; midiNumber <= 127; midiNumber += 1) {

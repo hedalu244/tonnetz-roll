@@ -1,5 +1,11 @@
 import { err, ok } from '../model';
-import type { LatticeCoord, MusicalSpace, Result } from '../model';
+import { inspectPitchSpace } from '../pitch';
+import type {
+  MonzoForm,
+  MusicalSpace,
+  PythagoreanMonzo,
+  Result,
+} from '../model';
 import { buildTonnetzTransform } from './geometry';
 import type {
   TonnetzPreset,
@@ -9,57 +15,74 @@ import type {
 } from './types';
 
 type PresetDefinition = Readonly<{
-  first: LatticeCoord;
-  second: LatticeCoord;
+  first: PythagoreanMonzo;
+  second: PythagoreanMonzo;
   triangular: boolean;
   third: readonly [number, number];
 }>;
 
 const PRESETS: Readonly<Record<TonnetzPreset, PresetDefinition>> = {
   orthogonal: {
-    first: { u: 1, v: 0 },
-    second: { u: 0, v: 1 },
+    first: { two: 5, three: -3 },
+    second: { two: -6, three: 4 },
     triangular: false,
     third: [1, 1],
   },
   triangular: {
-    first: { u: 1, v: 1 },
-    second: { u: 0, v: 1 },
+    first: { two: -1, three: 1 },
+    second: { two: -6, three: 4 },
     triangular: true,
     third: [1, -1],
   },
   'wicki-hayden': {
-    first: { u: 2, v: -1 },
-    second: { u: 5, v: -2 },
+    first: { two: -3, three: 2 },
+    second: { two: -1, three: 1 },
     triangular: true,
     third: [-1, 1],
   },
   janko: {
-    first: { u: 2, v: -1 },
-    second: { u: -1, v: 1 },
+    first: { two: -3, three: 2 },
+    second: { two: 8, three: -5 },
     triangular: true,
     third: [-1, 1],
   },
 };
 
-function unitStep(a: bigint, b: bigint): readonly [bigint, bigint] | null {
-  let remainder = a;
-  let nextRemainder = b;
-  let u = 1n;
-  let nextU = 0n;
-  let v = 0n;
-  let nextV = 1n;
-  while (nextRemainder !== 0n) {
-    const quotient = remainder / nextRemainder;
-    [remainder, nextRemainder] = [
-      nextRemainder,
-      remainder - quotient * nextRemainder,
-    ];
-    [u, nextU] = [nextU, u - quotient * nextU];
-    [v, nextV] = [nextV, v - quotient * nextV];
+function shortestLatticeVectorLength(
+  first: Readonly<{ x: number; y: number }>,
+  second: Readonly<{ x: number; y: number }>,
+): number | null {
+  let u = first;
+  let v = second;
+  while (true) {
+    let uLengthSquared = u.x * u.x + u.y * u.y;
+    const vLengthSquared = v.x * v.x + v.y * v.y;
+    if (
+      !Number.isFinite(uLengthSquared) ||
+      !Number.isFinite(vLengthSquared) ||
+      uLengthSquared === 0 ||
+      vLengthSquared === 0
+    ) {
+      return null;
+    }
+    if (vLengthSquared < uLengthSquared) {
+      [u, v] = [v, u];
+      uLengthSquared = vLengthSquared;
+    }
+    const quotient = Math.round((u.x * v.x + u.y * v.y) / uLengthSquared);
+    const reduced = {
+      x: v.x - quotient * u.x,
+      y: v.y - quotient * u.y,
+    };
+    const reducedLengthSquared = reduced.x * reduced.x + reduced.y * reduced.y;
+    if (!Number.isFinite(reducedLengthSquared) || reducedLengthSquared === 0) {
+      return null;
+    }
+    if (reducedLengthSquared >= uLengthSquared) {
+      return Math.sqrt(uLengthSquared);
+    }
+    v = reduced;
   }
-  if (remainder === -1n) return [-u, -v];
-  return remainder === 1n ? [u, v] : null;
 }
 
 export function buildTonnetzShape(
@@ -78,13 +101,13 @@ export function buildTonnetzShape(
       }),
     );
   const tuning = space.tuning;
+  const capabilities = inspectPitchSpace(space);
   if (
     tuning.kind !== 'equal-step' ||
     tuning.stepsPerPeriod !== 12 ||
-    !Number.isSafeInteger(tuning.periodRatio.denominator) ||
-    tuning.periodRatio.denominator <= 0 ||
     tuning.periodRatio.numerator !== 2 * tuning.periodRatio.denominator ||
-    !tuning.generatorSteps.every(Number.isSafeInteger)
+    !capabilities.ok ||
+    !capabilities.value.coversAllIntegerSteps
   )
     return err(
       Object.freeze({
@@ -93,34 +116,19 @@ export function buildTonnetzShape(
       }),
     );
   const [a, b] = tuning.generatorSteps;
-  const unit = unitStep(BigInt(a), BigInt(b));
-  if (unit === null)
-    return err(
-      Object.freeze({
-        code: 'UnsupportedSpace',
-        message: 'この基底は全半音に届きません。',
-      }),
-    );
   const definition = PRESETS[preferences.preset];
-  const mapCoord = (coord: LatticeCoord): LatticeCoord => {
-    const step = BigInt(3 * coord.u + 4 * coord.v);
-    const period = BigInt(coord.u + coord.v);
-    return Object.freeze({
-      u: Number(step * unit[0] + period * BigInt(b)),
-      v: Number(step * unit[1] - period * BigInt(a)),
-    });
-  };
-  const first = mapCoord(definition.first);
-  const second = mapCoord(definition.second);
+  const first = Object.freeze({ ...definition.first });
+  const second = Object.freeze({ ...definition.second });
   const [thirdFirst, thirdSecond] = definition.third;
   const third = Object.freeze({
-    u: thirdFirst * first.u + thirdSecond * second.u,
-    v: thirdFirst * first.v + thirdSecond * second.v,
+    two: thirdFirst * first.two + thirdSecond * second.two,
+    three: thirdFirst * first.three + thirdSecond * second.three,
   });
   const edges = Object.freeze([first, second, third] as const);
   if (
     edges.some(
-      ({ u, v }) => !Number.isSafeInteger(u) || !Number.isSafeInteger(v),
+      ({ two, three }) =>
+        !Number.isSafeInteger(two) || !Number.isSafeInteger(three),
     )
   )
     return err(
@@ -130,8 +138,8 @@ export function buildTonnetzShape(
       }),
     );
 
-  const p1 = 3 * definition.first.u + 4 * definition.first.v;
-  const p2 = 3 * definition.second.u + 4 * definition.second.v;
+  const p1 = a * definition.first.two + b * definition.first.three;
+  const p2 = a * definition.second.two + b * definition.second.three;
   const planeX = definition.triangular ? 0.5 : 0;
   const planeY = definition.triangular ? Math.sqrt(3) / 2 : 1;
   const gradientY = (p2 - p1 * planeX) / planeY;
@@ -139,27 +147,39 @@ export function buildTonnetzShape(
   const x2 = gradientY * planeX - p1 * planeY;
   // 基底の大きい整数でも、行列式の桁落ちで射影を退化させない。
   const determinant = Number(
-    BigInt(first.u) * BigInt(second.v) - BigInt(first.v) * BigInt(second.u),
+    BigInt(first.two) * BigInt(second.three) -
+      BigInt(first.three) * BigInt(second.two),
   );
   const sign = preferences.mirrored ? -1 : 1;
-  const horizontalForm = Object.freeze([
-    sign *
-      ((x1 * second.v - x2 * first.v) / determinant + preferences.shear * a),
-    sign *
-      ((x2 * first.u - x1 * second.u) / determinant + preferences.shear * b),
-  ] as const);
-  const edgeSteps = [p1, p2, thirdFirst * p1 + thirdSecond * p2];
-  const edgeXs = [x1, x2, thirdFirst * x1 + thirdSecond * x2];
-  const shortestEdge = Math.min(
-    ...edgeSteps.map((step, index) =>
-      Math.hypot(edgeXs[index]! + preferences.shear * step, step),
-    ),
-  );
-  if (!horizontalForm.every(Number.isFinite) || !Number.isFinite(shortestEdge))
+  const horizontalForm: MonzoForm = Object.freeze({
+    two:
+      sign *
+      ((x1 * second.three - x2 * first.three) / determinant +
+        preferences.shear * a),
+    three:
+      sign *
+      ((x2 * first.two - x1 * second.two) / determinant +
+        preferences.shear * b),
+  });
+  if (
+    !Number.isFinite(horizontalForm.two) ||
+    !Number.isFinite(horizontalForm.three)
+  )
     return err(
       Object.freeze({
         code: 'OutOfRange',
         message: '形の座標が有限の範囲を超えました。',
+      }),
+    );
+  const closestNode = shortestLatticeVectorLength(
+    { x: horizontalForm.two, y: a },
+    { x: horizontalForm.three, y: b },
+  );
+  if (closestNode === null || !Number.isFinite(closestNode))
+    return err(
+      Object.freeze({
+        code: 'OutOfRange',
+        message: '最も近いノード間の距離を有限な精度で計算できません。',
       }),
     );
   const transform = buildTonnetzTransform(
@@ -178,7 +198,7 @@ export function buildTonnetzShape(
     Object.freeze({
       horizontalForm,
       edges,
-      sizeScale: Math.min(1, shortestEdge / 5),
+      sizeScale: Math.min(1, closestNode / 5),
     }),
   );
 }

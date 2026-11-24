@@ -1,6 +1,5 @@
 import type {
-  LatticeCoord,
-  LatticePitch,
+  PythagoreanMonzo,
   NoteId,
   Project,
   Tick,
@@ -60,7 +59,7 @@ export type LayoutAnchor = Readonly<{
 
 export type NotePreview = Readonly<{
   trackId: Project['tracks'][number]['id'];
-  pitch: LatticePitch;
+  pitch: PythagoreanMonzo;
   direction: DragSpan['direction'];
   start: Tick;
   duration: TickDuration | null;
@@ -118,7 +117,7 @@ export type PitchBand = Readonly<{
 }>;
 
 export type TonnetzNode = Readonly<{
-  coord: LatticeCoord;
+  pitch: PythagoreanMonzo;
   step: number;
   stepInPeriod: number;
   colorIndex: number | null;
@@ -147,8 +146,8 @@ export type TonnetzMetrics = Readonly<{
 
 export type TonnetzEdge = Readonly<{
   kind: TonnetzEdgeKind;
-  fromCoord: LatticeCoord;
-  toCoord: LatticeCoord;
+  fromPitch: PythagoreanMonzo;
+  toPitch: PythagoreanMonzo;
   from: Point;
   to: Point;
   fromStep: number | null;
@@ -231,7 +230,7 @@ export type VelocityValueLine = Readonly<{ value: number; y: number }>;
 
 export type ScenePreview = Readonly<{
   trackId: Project['tracks'][number]['id'];
-  pitch: LatticePitch;
+  pitch: PythagoreanMonzo;
   step: number | null;
   rect: Rect;
   colorSegments: readonly SceneColorSegment[];
@@ -330,7 +329,7 @@ export type EditorScene = Readonly<{
 export type Hit =
   | Readonly<{
       kind: 'tonnetz-node';
-      coord: LatticeCoord;
+      pitch: PythagoreanMonzo;
       step: number;
     }>
   | Readonly<{ kind: 'key'; step: number }>

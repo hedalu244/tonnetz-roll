@@ -15,7 +15,7 @@ import {
 } from '../../core/model';
 import type {
   Diagnostic,
-  LatticePitch,
+  PythagoreanMonzo,
   OklchColor,
   PassthroughEvent,
   Result,
@@ -45,7 +45,7 @@ type OpenNote = Readonly<{
   id: string;
   noteNumber: number;
   order: number;
-  pitch: LatticePitch;
+  pitch: PythagoreanMonzo;
   start: number;
   trackIndex: number;
   trackId: string;
@@ -55,7 +55,7 @@ type ImportedNote = Readonly<{
   id: string;
   note: Readonly<{
     duration: number;
-    pitch: LatticePitch;
+    pitch: PythagoreanMonzo;
     start: number;
     trackId: string;
     velocity: number;
@@ -106,7 +106,7 @@ type TimelineState = Readonly<{
 type NoteImportState = Readonly<{
   noteGroups: Map<string, NoteGroup>;
   channelSets: Map<number, Set<number>>;
-  pitchCache: Map<number, Result<LatticePitch, MidiPitchMappingError>>;
+  pitchCache: Map<number, Result<PythagoreanMonzo, MidiPitchMappingError>>;
   openNotes: Map<string, OpenNote[]>;
   importedNotes: ImportedNote[];
   noteOrder: number;
@@ -568,7 +568,7 @@ function importNotes(
   const channelSets = new Map<number, Set<number>>();
   const pitchCache = new Map<
     number,
-    Result<LatticePitch, MidiPitchMappingError>
+    Result<PythagoreanMonzo, MidiPitchMappingError>
   >();
   const openNotes = new Map<string, OpenNote[]>();
   const importedNotes: ImportedNote[] = [];

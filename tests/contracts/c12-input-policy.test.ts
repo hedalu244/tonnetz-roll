@@ -309,8 +309,7 @@ function noteAt(
 ): Note {
   const noteNumber = required(makeMidiNote(midi));
   const projection = {
-    basisId: project.space.basis.id,
-    horizontalForm: [4, -3] as const,
+    horizontalForm: { two: 3.5, three: 4.5 },
   };
   const pitch = pitchFromMidi(
     project.space,

@@ -20,10 +20,9 @@ export type {
 export { buildTonnetzShape } from './tonnetz-shape';
 export {
   buildTonnetzTransform,
-  coordToPoint,
+  pitchToPoint,
   log2HzToY,
   stepAtY,
-  pointToLattice,
   representativeProjection,
   spanFromDrag,
   tickToX,

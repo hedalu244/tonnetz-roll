@@ -57,7 +57,7 @@ describe('C12 Tonnetz shape runtime', () => {
       new Set(before.map(({ step }) => step)),
     );
     expect(
-      new Set(after.map(({ coord }) => `${coord.u},${coord.v}`)).size,
+      new Set(after.map(({ pitch }) => `${pitch.two},${pitch.three}`)).size,
     ).toBe(after.length);
     editor.dispose();
   });
@@ -96,7 +96,7 @@ describe('C12 Tonnetz shape runtime', () => {
       point: { ...point, x: point.x + 60 },
     });
     const first = editor.getSnapshot().editor.project.notes[0]!;
-    expect(first.pitch.coord).toEqual({ u: 0, v: 1 });
+    expect(first.pitch).toEqual({ two: -6, three: 4 });
     dispatch(editor, {
       type: 'pointer-down',
       area: 'keyboard',
@@ -115,7 +115,7 @@ describe('C12 Tonnetz shape runtime', () => {
     });
     const notes = editor.getSnapshot().editor.project.notes;
     expect(notes[0]).toBe(first);
-    expect(notes[1]?.pitch.coord).toEqual({ u: 4, v: -2 });
+    expect(notes[1]?.pitch).toEqual({ two: -6, three: 4 });
     dispatch(editor, { type: 'shortcut', command: 'undo' });
     expect(editor.getSnapshot().editor.project.notes).toEqual([first]);
     expect(editor.getSnapshot().tonnetzShape.preset).toBe('janko');
@@ -157,7 +157,7 @@ describe('C12 Tonnetz shape runtime', () => {
     const base = createDefaultProject();
     const project = deepFreeze({
       ...base,
-      notes: [noteFor(base, 'existing', { u: 0, v: 1 })],
+      notes: [noteFor(base, 'existing', { two: -6, three: 4 })],
     });
     const editor = createRuntime({ project });
     const before = editor.getSnapshot();
@@ -166,15 +166,15 @@ describe('C12 Tonnetz shape runtime', () => {
       deepFreeze({ type: 'update-tonnetz-shape', patch: { preset: 'janko' } }),
     );
     const after = editor.getSnapshot();
-    expect(after.editor.project.notes[0]?.pitch.coord).toEqual({ u: 0, v: 1 });
+    expect(after.editor.project.notes[0]?.pitch).toEqual({ two: -6, three: 4 });
     expect(after.editor.history).toBe(before.editor.history);
     expect(after.scene.tonnetz.nodes.length).toBeGreaterThan(0);
     expect(after.scene.tonnetz.nodes[0]!.radius).toBeCloseTo(
-      before.scene.tonnetz.nodes[0]!.radius * 0.4,
+      before.scene.tonnetz.nodes[0]!.radius * 0.8,
       10,
     );
     expect(after.scene.tonnetz.metrics.labelFontSize).toBeCloseTo(
-      before.scene.tonnetz.metrics.labelFontSize * 0.4,
+      before.scene.tonnetz.metrics.labelFontSize * 0.8,
       10,
     );
     expect(after.scene.tonnetz.nodes.every((node) => node.label === null)).toBe(

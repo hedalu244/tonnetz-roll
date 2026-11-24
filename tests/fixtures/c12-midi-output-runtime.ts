@@ -274,7 +274,7 @@ export function projectWithNotes(
       return noteFor(
         base,
         id,
-        { u: 0, v: 0 },
+        { two: 0, three: 0 },
         {
           trackId: trackId ?? track.id,
           start: startResult.value,

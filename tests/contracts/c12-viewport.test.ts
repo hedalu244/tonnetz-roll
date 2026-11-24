@@ -173,8 +173,8 @@ function twoNoteProject(): Project {
   return deepFreeze({
     ...project,
     notes: [
-      noteAt(project, 'wheel-first', { u: 0, v: 0 }, 240),
-      noteAt(project, 'wheel-second', { u: 0, v: 0 }, 240, 480),
+      noteAt(project, 'wheel-first', { two: 0, three: 0 }, 240),
+      noteAt(project, 'wheel-second', { two: 0, three: 0 }, 240, 480),
     ],
   });
 }
@@ -316,17 +316,14 @@ function keyboardPoint(editor: EditorController, step: number) {
 function noteAt(
   project: Project,
   id: string,
-  midiCoord: Readonly<{ u: number; v: number }>,
+  pitch: Note['pitch'],
   duration: number,
   start = 0,
 ): Note {
   return {
     id: id as Note['id'],
     trackId: project.tracks[0]!.id,
-    pitch: {
-      basisId: project.space.basis.id,
-      coord: midiCoord,
-    },
+    pitch,
     start: start as Tick,
     duration: duration as TickDuration,
     velocity: 96 as Velocity,
@@ -694,7 +691,7 @@ describe('C12 viewport', () => {
     const project = createDefaultProject();
     const longProject = {
       ...project,
-      notes: [noteAt(project, 'long-note', { u: 0, v: 0 }, 40_000)],
+      notes: [noteAt(project, 'long-note', { two: 0, three: 0 }, 40_000)],
     };
     const audio = new IdleAudioPort();
     const timers = new ManualTimerPort();
@@ -721,7 +718,7 @@ describe('C12 viewport', () => {
     const project = createDefaultProject();
     const longProject = {
       ...project,
-      notes: [noteAt(project, 'unfollowed-note', { u: 0, v: 0 }, 40_000)],
+      notes: [noteAt(project, 'unfollowed-note', { two: 0, three: 0 }, 40_000)],
     };
     const audio = new IdleAudioPort();
     const timers = new ManualTimerPort();
@@ -762,7 +759,7 @@ describe('C12 viewport', () => {
     const project = createDefaultProject();
     const song = deepFreeze({
       ...project,
-      notes: [noteAt(project, 'fit-note', { u: 0, v: 0 }, 1920)],
+      notes: [noteAt(project, 'fit-note', { two: 0, three: 0 }, 1920)],
     });
     const input = context(song);
     const viewport = createDefaultSession(song).viewport;

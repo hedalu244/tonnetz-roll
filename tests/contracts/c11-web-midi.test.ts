@@ -139,8 +139,7 @@ describe('C11 Web MIDI input port', () => {
       grid: gridMap(project, createDefaultSession(project).grid),
       space: project.space,
       projection: {
-        basisId: project.space.basis.id,
-        horizontalForm: [1, 0] as const,
+        horizontalForm: { two: 2, three: 3 },
       },
       midiReference: DEFAULT_MIDI_REFERENCE,
       ids: [noteId.value],

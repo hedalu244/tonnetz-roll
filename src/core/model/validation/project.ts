@@ -60,18 +60,7 @@ export function validateProject(
     'conductorEvents',
     issues,
   );
-  const rawSpace = isRecord(input.space) ? input.space : undefined;
-  const rawBasis =
-    rawSpace !== undefined && isRecord(rawSpace.basis)
-      ? rawSpace.basis
-      : undefined;
-  const rawBasisId = rawBasis?.id;
-  const notes = readNotes(
-    input.notes,
-    issues,
-    trackIds,
-    typeof rawBasisId === 'string' ? rawBasisId : undefined,
-  );
+  const notes = readNotes(input.notes, issues, trackIds);
   const tempoMap = readTempoMap(input.tempoMap, issues);
   const meterMap = readMeterMap(input.meterMap, issues);
   const scaleMap = readScaleMap(input.scaleMap, issues);

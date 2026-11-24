@@ -36,7 +36,7 @@ function hitTestTonnetz(
     ? null
     : Object.freeze({
         kind: 'tonnetz-node',
-        coord: nearest.coord,
+        pitch: nearest.pitch,
         step: nearest.step,
       });
 }

@@ -5,6 +5,7 @@ import {
   sameOklchColor,
   MIDI_CHANNEL_MAX,
   ok,
+  samePythagoreanMonzo,
   validateProject,
 } from '../model';
 import type {
@@ -51,9 +52,7 @@ function isCompoundCommand(value: unknown): boolean {
 function sameContent(left: Note, right: Note): boolean {
   return (
     left.trackId === right.trackId &&
-    left.pitch.basisId === right.pitch.basisId &&
-    left.pitch.coord.u === right.pitch.coord.u &&
-    left.pitch.coord.v === right.pitch.coord.v &&
+    samePythagoreanMonzo(left.pitch, right.pitch) &&
     left.start === right.start &&
     left.duration === right.duration &&
     left.velocity === right.velocity

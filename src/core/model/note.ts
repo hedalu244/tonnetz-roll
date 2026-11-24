@@ -7,7 +7,6 @@ import {
   ok,
 } from './values';
 import type {
-  BasisId,
   Note,
   NoteError,
   NoteErrorCode,
@@ -62,33 +61,23 @@ export function makeNote(
   if (!isRecord(pitch)) {
     return err(
       noteError(
-        'invalid-basis-id',
+        'invalid-coordinate',
         'pitch はオブジェクトである必要があります。',
       ),
     );
   }
-  const basisId = pitch.basisId;
-  if (typeof basisId !== 'string') {
-    return err(
-      noteError('invalid-basis-id', 'basis ID は文字列である必要があります。'),
-    );
-  }
-  if (basisId.length === 0) {
-    return err(noteError('empty-basis-id', 'basis ID は空にできません。'));
-  }
-  if (basisId !== project.space.basis.id) {
-    return err(
-      noteError('basis-mismatch', 'pitch basis ID が Project と一致しません。'),
-    );
-  }
-  const coord = pitch.coord;
   if (
-    !isRecord(coord) ||
-    !Number.isSafeInteger(coord.u) ||
-    !Number.isSafeInteger(coord.v)
+    Object.keys(pitch).length !== 2 ||
+    !Object.hasOwn(pitch, 'two') ||
+    !Object.hasOwn(pitch, 'three') ||
+    !Number.isSafeInteger(pitch.two) ||
+    !Number.isSafeInteger(pitch.three)
   ) {
     return err(
-      noteError('invalid-coordinate', '座標は安全な整数である必要があります。'),
+      noteError(
+        'invalid-coordinate',
+        '2 と 3 の指数は安全な整数である必要があります。',
+      ),
     );
   }
 
@@ -134,10 +123,7 @@ export function makeNote(
   return ok({
     id: id as NoteId,
     trackId: trackId as TrackId,
-    pitch: {
-      basisId: basisId as BasisId,
-      coord: { u: coord.u as number, v: coord.v as number },
-    },
+    pitch: { two: pitch.two as number, three: pitch.three as number },
     start: checkedStart.value,
     duration: checkedDuration.value,
     velocity: checkedVelocity.value,

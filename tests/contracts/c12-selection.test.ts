@@ -74,7 +74,7 @@ function createProjectWithNotes(): Project {
   ): Note => ({
     id: id as NoteId,
     trackId,
-    pitch: { basisId: base.space.basis.id, coord: { u: 0, v: 0 } },
+    pitch: { two: 0, three: 0 },
     start: start as Tick,
     duration: 240 as TickDuration,
     velocity: 96 as Note['velocity'],
@@ -1043,7 +1043,7 @@ describe('C12 selection runtime', () => {
       id: 'unused-selection-note',
       start: 480,
       duration: 240,
-      pitch: { basisId: editor.getSnapshot().editor.project.space.basis.id },
+      pitch: { two: 0, three: 0 },
       velocity: 96,
     });
     editor.dispose();

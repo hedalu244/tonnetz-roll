@@ -53,7 +53,7 @@ function multiTrackProject(): Readonly<{
       noteFor(
         base,
         'pitched-note',
-        { u: 0, v: 0 },
+        { two: 0, three: 0 },
         {
           trackId: pitched.id,
           start: start.value,
@@ -63,7 +63,7 @@ function multiTrackProject(): Readonly<{
       noteFor(
         base,
         'percussion-note',
-        { u: 0, v: 0 },
+        { two: 0, three: 0 },
         {
           trackId: percussion.id,
           start: start.value,

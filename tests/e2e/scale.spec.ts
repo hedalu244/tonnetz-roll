@@ -86,6 +86,8 @@ test('renders time-split roll backgrounds, display-tick Tonnetz rows, and matchi
   const cKey = page.locator(
     '.keyboard-key--white[data-step="0"] .keyboard-key-center',
   );
+  await page.getByRole('button', { name: '音高を拡大' }).click();
+  await page.getByRole('button', { name: '音高を拡大' }).click();
   const keyCenter = await centerOf(cKey);
   await page.mouse.move(keyCenter.x, keyCenter.y);
   await page.mouse.down();
@@ -98,7 +100,7 @@ test('renders time-split roll backgrounds, display-tick Tonnetz rows, and matchi
   ).toBeVisible();
   const keyboardLabel = page.locator('.keyboard-key-label[data-step="0"]');
   const tonnetzLabel = page
-    .locator('.tonnetz-node[data-step="0"] .tonnetz-node-label')
+    .locator('.tonnetz-node[data-pitch="0,0"] .tonnetz-node-label')
     .first();
   await expect(keyboardLabel).toBeVisible();
   await expect(tonnetzLabel).toBeVisible();

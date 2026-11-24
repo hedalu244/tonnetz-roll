@@ -2,6 +2,7 @@ import { describe, expect, test } from 'vitest';
 import type {
   Note,
   NoteId,
+  PythagoreanMonzo,
   Project,
   Tick,
   TickDuration,
@@ -67,13 +68,13 @@ function makeNote(
   id: string,
   start: number,
   duration: number,
-  coord: Readonly<{ u: number; v: number }>,
+  pitch: PythagoreanMonzo,
   trackId: TrackId,
 ): Note {
   return {
     id: id as NoteId,
     trackId,
-    pitch: { basisId: project.space.basis.id, coord },
+    pitch,
     start: start as Tick,
     duration: duration as TickDuration,
     velocity: 96 as Note['velocity'],
@@ -166,13 +167,20 @@ describe('C06 scene builder', () => {
     ...initialProject,
     tracks: [firstTrack, secondTrack],
     notes: [
-      makeNote(initialProject, 'first', 0, 96, { u: 0, v: 0 }, firstTrack.id),
+      makeNote(
+        initialProject,
+        'first',
+        0,
+        96,
+        { two: 5 * 0 - 6 * 0, three: -3 * 0 + 4 * 0 },
+        firstTrack.id,
+      ),
       makeNote(
         initialProject,
         'second',
         96,
         300,
-        { u: 1, v: 0 },
+        { two: 5 * 1 - 6 * 0, three: -3 * 1 + 4 * 0 },
         firstTrack.id,
       ),
       makeNote(
@@ -180,7 +188,7 @@ describe('C06 scene builder', () => {
         'third',
         180,
         240,
-        { u: 0, v: 1 },
+        { two: 5 * 0 - 6 * 1, three: -3 * 0 + 4 * 1 },
         secondTrack.id,
       ),
       makeNote(
@@ -188,7 +196,7 @@ describe('C06 scene builder', () => {
         'fourth',
         500,
         120,
-        { u: -1, v: 1 },
+        { two: 5 * -1 - 6 * 1, three: -3 * -1 + 4 * 1 },
         firstTrack.id,
       ),
     ],
@@ -240,7 +248,14 @@ describe('C06 scene builder', () => {
       ...project,
       notes: [
         ...project.notes,
-        makeNote(project, 'added', 720, 180, { u: 2, v: -1 }, secondTrack.id),
+        makeNote(
+          project,
+          'added',
+          720,
+          180,
+          { two: 5 * 2 - 6 * -1, three: -3 * 2 + 4 * -1 },
+          secondTrack.id,
+        ),
       ],
     });
     const tempoProject = deepFreeze({
@@ -613,12 +628,12 @@ describe('C06 scene builder', () => {
 
     const firstNodes = new Map(
       first.tonnetz.nodes.map((node) => [
-        `${node.coord.u},${node.coord.v}`,
+        `${node.pitch.two},${node.pitch.three}`,
         node,
       ]),
     );
     const unchangedNode = second.tonnetz.nodes.find((node) => {
-      const before = firstNodes.get(`${node.coord.u},${node.coord.v}`);
+      const before = firstNodes.get(`${node.pitch.two},${node.pitch.three}`);
       return (
         before !== undefined &&
         before.glow === null &&
@@ -629,7 +644,9 @@ describe('C06 scene builder', () => {
     });
     expect(unchangedNode).toBeDefined();
     expect(unchangedNode).toBe(
-      firstNodes.get(`${unchangedNode!.coord.u},${unchangedNode!.coord.v}`),
+      firstNodes.get(
+        `${unchangedNode!.pitch.two},${unchangedNode!.pitch.three}`,
+      ),
     );
   });
 
@@ -803,7 +820,7 @@ describe('C06 scene builder', () => {
       expectTranslation(
         anchored.tonnetz.nodes,
         display.tonnetz.nodes,
-        ({ coord }) => `${coord.u},${coord.v}`,
+        ({ pitch }) => `${pitch.two},${pitch.three}`,
         ({ center }) => center,
         scenario.offsets.tonnetz,
       );
@@ -879,18 +896,18 @@ describe('C06 scene builder', () => {
     expect(movedTonnetz.keyboard.keys).toBe(first.keyboard.keys);
     const initialNodes = new Map(
       first.tonnetz.nodes.map((node) => [
-        `${node.coord.u},${node.coord.v}`,
+        `${node.pitch.two},${node.pitch.three}`,
         node,
       ]),
     );
-    const sameNode = movedTonnetz.tonnetz.nodes.find(({ coord }) =>
-      initialNodes.has(`${coord.u},${coord.v}`),
+    const sameNode = movedTonnetz.tonnetz.nodes.find(({ pitch }) =>
+      initialNodes.has(`${pitch.two},${pitch.three}`),
     );
     expect(sameNode).toBeDefined();
     if (sameNode === undefined)
       throw new Error('A shared Tonnetz node is missing');
     expect(sameNode).toBe(
-      initialNodes.get(`${sameNode.coord.u},${sameNode.coord.v}`),
+      initialNodes.get(`${sameNode.pitch.two},${sameNode.pitch.three}`),
     );
     const movedNotes = new Map(
       movedTonnetz.roll.notes.map((note) => [note.id, note]),
@@ -944,7 +961,7 @@ describe('C06 scene builder', () => {
     expect(velocityResize.ruler.bars).toBe(velocityFirst.ruler.bars);
     const nodesAfter = new Map(
       velocityResize.tonnetz.nodes.map((node) => [
-        `${node.coord.u},${node.coord.v}`,
+        `${node.pitch.two},${node.pitch.three}`,
         node,
       ]),
     );
@@ -952,7 +969,9 @@ describe('C06 scene builder', () => {
       velocityResize.pitchRows.map((row) => [row.step, row]),
     );
     for (const node of velocityFirst.tonnetz.nodes) {
-      const matchingNode = nodesAfter.get(`${node.coord.u},${node.coord.v}`);
+      const matchingNode = nodesAfter.get(
+        `${node.pitch.two},${node.pitch.three}`,
+      );
       if (matchingNode !== undefined) expect(matchingNode).toBe(node);
     }
     for (const row of velocityFirst.pitchRows) {

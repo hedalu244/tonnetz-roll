@@ -131,27 +131,9 @@ function readDefinition(value: unknown): PitchSystemDefinition | null {
 
 function isValidSpace(space: MusicalSpace): boolean {
   const value: unknown = space;
-  if (!isRecord(value) || !hasExactKeys(value, ['basis', 'tuning']))
-    return false;
-  const basis = value.basis;
+  if (!isRecord(value) || !hasExactKeys(value, ['tuning'])) return false;
   const tuning = value.tuning;
-  if (
-    !isRecord(basis) ||
-    !hasExactKeys(basis, ['id', 'generators']) ||
-    typeof basis.id !== 'string' ||
-    !Array.isArray(basis.generators) ||
-    basis.generators.length !== 2 ||
-    !basis.generators.every(
-      (generator) =>
-        isRecord(generator) &&
-        hasExactKeys(generator, ['two', 'three']) &&
-        typeof generator.two === 'number' &&
-        Number.isSafeInteger(generator.two) &&
-        typeof generator.three === 'number' &&
-        Number.isSafeInteger(generator.three),
-    ) ||
-    !isRecord(tuning)
-  ) {
+  if (!isRecord(tuning)) {
     return false;
   }
   if (tuning.kind === 'equal-step') {
@@ -227,9 +209,7 @@ export function buildPitchSystem(
   definition: PitchSystemDefinition,
 ): Result<PitchSystem, PitchSystemError> {
   if (!isValidSpace(space)) {
-    return err(
-      pitchSystemError('InvalidSpace', '音律または基底の設定が不正です。'),
-    );
+    return err(pitchSystemError('InvalidSpace', '音律の設定が不正です。'));
   }
   const ownedDefinition = readDefinition(definition);
   if (!ownedDefinition) {

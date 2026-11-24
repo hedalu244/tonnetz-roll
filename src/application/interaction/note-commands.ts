@@ -1,6 +1,6 @@
 import { sameNote } from '../../core/edit';
 import type {
-  LatticeCoord,
+  PythagoreanMonzo,
   Note,
   NoteId,
   Tick,
@@ -62,15 +62,15 @@ export function withVelocity(note: Note, value: number): Note {
 
 export function addNoteOffset(
   note: Note,
-  offset: LatticeCoord,
+  offset: PythagoreanMonzo,
   tickDelta: number,
 ): Note | null {
-  const u = note.pitch.coord.u + offset.u;
-  const v = note.pitch.coord.v + offset.v;
+  const two = note.pitch.two + offset.two;
+  const three = note.pitch.three + offset.three;
   const start = makeTick(note.start + tickDelta);
   if (
-    !Number.isSafeInteger(u) ||
-    !Number.isSafeInteger(v) ||
+    !Number.isSafeInteger(two) ||
+    !Number.isSafeInteger(three) ||
     !Number.isFinite(tickDelta) ||
     !start.ok ||
     !Number.isSafeInteger(start.value + note.duration)
@@ -79,10 +79,7 @@ export function addNoteOffset(
   }
   return Object.freeze({
     ...note,
-    pitch: Object.freeze({
-      ...note.pitch,
-      coord: Object.freeze({ u, v }),
-    }),
+    pitch: Object.freeze({ two, three }),
     start: start.value,
   });
 }
@@ -197,7 +194,7 @@ function uniqueIds(ids: readonly NoteId[]): readonly NoteId[] {
 export function transposeNotes(
   targets: readonly NoteEditTarget[],
   steps: number,
-  offset: LatticeCoord,
+  offset: PythagoreanMonzo,
   context: NoteCommandContext,
 ): GestureCommit | null {
   const range = context.pitchSystem.editableStepRange;
@@ -338,7 +335,7 @@ export function shiftSelection(
   )
     return null;
   const results = input.notes.map((note) =>
-    addNoteOffset(note, { u: 0, v: 0 }, delta),
+    addNoteOffset(note, { two: 0, three: 0 }, delta),
   );
   const shifted = results.filter((note): note is Note => note !== null);
   if (shifted.length !== results.length) return null;
@@ -395,7 +392,7 @@ export function duplicateNotes(
   if (delta <= 0) return null;
   const copies = notes.map((note, index) => {
     const id = ids[index];
-    const shifted = addNoteOffset(note, { u: 0, v: 0 }, delta);
+    const shifted = addNoteOffset(note, { two: 0, three: 0 }, delta);
     return id === undefined || shifted === null
       ? null
       : Object.freeze({ ...shifted, id });
@@ -419,7 +416,7 @@ export function pasteNotes(
   const delta = head - minStart;
   const pasted = notes.map((note, index) => {
     const id = ids[index];
-    const shifted = addNoteOffset(note, { u: 0, v: 0 }, delta);
+    const shifted = addNoteOffset(note, { two: 0, three: 0 }, delta);
     return id === undefined || shifted === null
       ? null
       : Object.freeze({ ...shifted, id, trackId: trackIdFor(note) });

@@ -36,7 +36,6 @@ import { createPitchSystemFixture } from '../fixtures/pitch';
 const project = deepFreeze(createDefaultProject());
 const trackId = project.tracks[0]!.id;
 const projection = deepFreeze({
-  basisId: project.space.basis.id,
   horizontalForm: DEFAULT_TONNETZ_HORIZONTAL,
 });
 const pitchSystem = createDefaultPitchSystem(project.space);
@@ -1235,7 +1234,7 @@ describe('C05 note edit', () => {
     const begun = begin();
     expect(begun.audition).toMatchObject({
       type: 'start',
-      pitch: { coord: moveStart().targets[0]!.note.pitch.coord },
+      pitch: moveStart().targets[0]!.note.pitch,
     });
     const moved = move(begun.state, 10, 10);
     expect(moved.audition).toMatchObject({ type: 'start' });

@@ -35,7 +35,6 @@ const project: Project = deepFreeze({
   notes: [],
 });
 const projection = deepFreeze({
-  basisId: project.space.basis.id,
   horizontalForm: DEFAULT_TONNETZ_HORIZONTAL,
 });
 
@@ -105,10 +104,8 @@ function alternateCoordinate(pitch: Note['pitch']): Note['pitch'] {
   const [a, b] = tuning.generatorSteps;
   return deepFreeze({
     ...pitch,
-    coord: {
-      u: pitch.coord.u + b,
-      v: pitch.coord.v - a,
-    },
+    two: pitch.two + b,
+    three: pitch.three - a,
   });
 }
 
@@ -346,7 +343,7 @@ describe('C05 planNoteOverlap', () => {
       ...otherTrackNote,
       pitch: {
         ...otherTrackNote.pitch,
-        coord: { u: Number.MAX_SAFE_INTEGER, v: 0 },
+        two: Number.MAX_SAFE_INTEGER,
       },
     });
     const before = withNotes([existing, invalidOtherTrack]);
@@ -475,16 +472,6 @@ describe('C05 planNoteOverlap', () => {
     const validNote = note('validation-note', 60, 0, 100);
     const before = withNotes([]);
     const candidate = withNotes([validNote]);
-    const otherBasis: Project = deepFreeze({
-      ...candidate,
-      space: {
-        ...candidate.space,
-        basis: {
-          ...candidate.space.basis,
-          id: 'different-basis' as typeof candidate.space.basis.id,
-        },
-      },
-    });
     const otherTuning: Project = deepFreeze({
       ...candidate,
       space: {
@@ -511,9 +498,6 @@ describe('C05 planNoteOverlap', () => {
     });
     const policy: NoteOverlapPolicy = 'invalid-policy' as NoteOverlapPolicy;
 
-    expect(
-      planNoteOverlap(input(before, otherBasis, [], [], 'truncate-earlier')),
-    ).toMatchObject({ ok: false, error: { code: 'InvalidOverlapInput' } });
     expect(
       planNoteOverlap(input(before, otherTuning, [], [], 'truncate-earlier')),
     ).toMatchObject({ ok: false, error: { code: 'InvalidOverlapInput' } });

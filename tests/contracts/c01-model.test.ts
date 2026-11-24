@@ -1,7 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import {
   err,
-  makeBasisId,
   makeDuration,
   makeMidiNote,
   makeNote,
@@ -49,14 +48,8 @@ type RawProject = {
   title: string;
   ppq: number;
   space: {
-    basis: {
-      id: string;
-      generators: [
-        { two: number; three: number },
-        { two: number; three: number },
-      ];
-    };
     tuning: RawTuning;
+    [key: string]: unknown;
   };
   tracks: {
     id: string;
@@ -70,7 +63,7 @@ type RawProject = {
   notes: {
     id: string;
     trackId: string;
-    pitch: { basisId: string; coord: { u: number; v: number } };
+    pitch: Record<string, unknown>;
     start: number;
     duration: number;
     velocity: number;
@@ -186,19 +179,19 @@ const rejectedProjects: ReadonlyArray<{
     code: 'invalid-velocity',
   },
   {
-    name: 'rejects non-integer lattice coordinates',
+    name: 'rejects non-integer monzo exponents',
     change: (project) => {
-      project.notes[0]!.pitch.coord.u = 0.5;
+      project.notes[0]!.pitch.two = 0.5;
     },
-    path: 'notes[0].pitch.coord.u',
+    path: 'notes[0].pitch.two',
     code: 'invalid-coordinate',
   },
   {
-    name: 'rejects unsafe lattice coordinates',
+    name: 'rejects unsafe monzo exponents',
     change: (project) => {
-      project.notes[0]!.pitch.coord.v = Number.MAX_SAFE_INTEGER + 1;
+      project.notes[0]!.pitch.three = Number.MAX_SAFE_INTEGER + 1;
     },
-    path: 'notes[0].pitch.coord.v',
+    path: 'notes[0].pitch.three',
     code: 'invalid-coordinate',
   },
   {
@@ -234,12 +227,18 @@ const rejectedProjects: ReadonlyArray<{
     code: 'empty-track-id',
   },
   {
-    name: 'rejects empty basis IDs',
+    name: 'rejects the obsolete basis space field',
     change: (project) => {
-      project.space.basis.id = '';
+      project.space.basis = {
+        id: 'basis-1',
+        generators: [
+          { two: 5, three: -3 },
+          { two: -6, three: 4 },
+        ],
+      };
     },
-    path: 'space.basis.id',
-    code: 'empty-basis-id',
+    path: 'space',
+    code: 'invalid-space',
   },
   {
     name: 'rejects references to missing tracks',
@@ -258,12 +257,12 @@ const rejectedProjects: ReadonlyArray<{
     code: 'empty-note-track-id',
   },
   {
-    name: 'rejects notes with a different basis ID',
+    name: 'rejects notes in the obsolete pitch format',
     change: (project) => {
-      project.notes[0]!.pitch.basisId = 'other-basis';
+      project.notes[0]!.pitch = { basisId: 'basis-1', coord: { u: 0, v: 0 } };
     },
-    path: 'notes[0].pitch.basisId',
-    code: 'basis-mismatch',
+    path: 'notes[0].pitch',
+    code: 'invalid-pitch',
   },
   {
     name: 'rejects channels outside 0..15',
@@ -304,14 +303,6 @@ const rejectedProjects: ReadonlyArray<{
     },
     path: 'conductorEvents[0].event.type',
     code: 'invalid-passthrough-event-type',
-  },
-  {
-    name: 'rejects a degenerate basis',
-    change: (project) => {
-      project.space.basis.generators[1] = { two: 10, three: -6 };
-    },
-    path: 'space.basis.generators',
-    code: 'degenerate-basis',
   },
   {
     name: 'rejects non-positive or non-finite origin frequencies',
@@ -614,10 +605,6 @@ describe('core/model C01', () => {
       ok: false,
       error: { code: 'empty-track-id' },
     });
-    expect(makeBasisId('')).toMatchObject({
-      ok: false,
-      error: { code: 'empty-basis-id' },
-    });
     expect(makeRatio(12, 8)).toEqual({
       ok: true,
       value: { numerator: 3, denominator: 2 },
@@ -764,7 +751,6 @@ describe('core/model C01', () => {
       expect(result.value).toEqual(input);
       expect(result.value).not.toBe(input);
       expect(result.value.space).not.toBe(input.space);
-      expect(result.value.space.basis).not.toBe(input.space.basis);
       expect(result.value.space.tuning).not.toBe(input.space.tuning);
       expect(result.value.tracks).not.toBe(input.tracks);
       expect(result.value.tracks[0]).not.toBe(input.tracks[0]);
@@ -820,7 +806,6 @@ describe('core/model C01', () => {
   test('copies known project fields and drops unknown fields', () => {
     const input = mutableProject();
     Object.assign(input, { ignored: 'project extension' });
-    Object.assign(input.space.basis, { ignored: 'basis extension' });
     Object.assign(input.tracks[0]!, { ignored: 'track extension' });
     Object.assign(input.notes[0]!, { ignored: 'note extension' });
     const frozen = deepFreeze(input);
@@ -829,7 +814,6 @@ describe('core/model C01', () => {
     expect(result.ok).toBe(true);
     if (result.ok) {
       expect(result.value).not.toHaveProperty('ignored');
-      expect(result.value.space.basis).not.toHaveProperty('ignored');
       expect(result.value.tracks[0]).not.toHaveProperty('ignored');
       expect(result.value.notes[0]).not.toHaveProperty('ignored');
     }
@@ -905,7 +889,7 @@ describe('core/model C01', () => {
     const note: NoteInput = {
       id: 'note-1',
       trackId: 'track-1',
-      pitch: { basisId: 'basis-1', coord: { u: 2, v: -3 } },
+      pitch: { two: 2, three: -3 },
       start: 10,
       duration: 20,
       velocity: 100,
@@ -938,13 +922,6 @@ describe('core/model C01', () => {
       code: 'track-not-found',
     },
     {
-      name: 'rejects mismatched bases',
-      input: {
-        pitch: { basisId: 'other', coord: { u: 0, v: 0 } },
-      },
-      code: 'basis-mismatch',
-    },
-    {
       name: 'rejects invalid starts',
       input: { start: -1 },
       code: 'invalid-start',
@@ -956,7 +933,7 @@ describe('core/model C01', () => {
     },
     {
       name: 'rejects invalid coordinates',
-      input: { pitch: { basisId: 'basis-1', coord: { u: 0.5, v: 0 } } },
+      input: { pitch: { two: 0.5, three: 0 } },
       code: 'invalid-coordinate',
     },
     {
@@ -973,7 +950,7 @@ describe('core/model C01', () => {
     const note = {
       id: 'new-note',
       trackId: 'track-1',
-      pitch: { basisId: 'basis-1', coord: { u: 0, v: 0 } },
+      pitch: { two: 0, three: 0 },
       start: 0,
       duration: 1,
       velocity: 96,

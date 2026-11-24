@@ -1,20 +1,6 @@
 import { greatestCommonDivisor } from '../values';
-import type {
-  BasisDefinition,
-  BasisId,
-  MusicalSpace,
-  PythagoreanMonzo,
-  Ratio,
-  Tuning,
-  ValidationIssue,
-} from '../types';
-import {
-  addIssue,
-  readArray,
-  readRecord,
-  readSafeInteger,
-  readString,
-} from './shared';
+import type { MusicalSpace, Ratio, Tuning, ValidationIssue } from '../types';
+import { addIssue, readArray, readRecord } from './shared';
 
 function readRatio(
   value: unknown,
@@ -75,106 +61,6 @@ function readRatio(
   }
 
   return { numerator: safeNumerator, denominator: safeDenominator };
-}
-
-function readMonzo(
-  value: unknown,
-  path: string,
-  issues: ValidationIssue[],
-): Readonly<{ value: PythagoreanMonzo; valid: boolean }> {
-  const record = readRecord(
-    value,
-    path,
-    'invalid-generator',
-    '基底の生成元はオブジェクトである必要があります。',
-    issues,
-  );
-  const before = issues.length;
-  const two = readSafeInteger(
-    record.two,
-    `${path}.two`,
-    'invalid-generator-exponent',
-    '2 の指数',
-    issues,
-  );
-  const three = readSafeInteger(
-    record.three,
-    `${path}.three`,
-    'invalid-generator-exponent',
-    '3 の指数',
-    issues,
-  );
-
-  return {
-    value: { two, three },
-    valid: issues.length === before,
-  };
-}
-
-function readBasis(value: unknown, issues: ValidationIssue[]): BasisDefinition {
-  const record = readRecord(
-    value,
-    'space.basis',
-    'invalid-basis',
-    'basis はオブジェクトである必要があります。',
-    issues,
-  );
-  const rawId = record.id;
-  const id = readString(
-    rawId,
-    'space.basis.id',
-    'invalid-basis-id',
-    'empty-basis-id',
-    'basis ID',
-    issues,
-  ) as BasisId;
-  const rawGenerators = record.generators;
-  const generatorValues = readArray(
-    rawGenerators,
-    'space.basis.generators',
-    'invalid-basis-generators',
-    '基底には 2 個の生成元が必要です。',
-    issues,
-  );
-  if (generatorValues.length !== 2) {
-    addIssue(
-      issues,
-      'space.basis.generators',
-      'invalid-basis-generators',
-      '基底には 2 個の生成元が必要です。',
-    );
-  }
-
-  const first = readMonzo(
-    generatorValues[0],
-    'space.basis.generators[0]',
-    issues,
-  );
-  const second = readMonzo(
-    generatorValues[1],
-    'space.basis.generators[1]',
-    issues,
-  );
-  if (
-    generatorValues.length === 2 &&
-    first.valid &&
-    second.valid &&
-    BigInt(first.value.two) * BigInt(second.value.three) -
-      BigInt(second.value.two) * BigInt(first.value.three) ===
-      0n
-  ) {
-    addIssue(
-      issues,
-      'space.basis.generators',
-      'degenerate-basis',
-      '基底の 2 つの生成元は一次独立である必要があります。',
-    );
-  }
-
-  return {
-    id,
-    generators: [first.value, second.value],
-  };
 }
 
 function readTuning(value: unknown, issues: ValidationIssue[]): Tuning {
@@ -250,7 +136,7 @@ function readTuning(value: unknown, issues: ValidationIssue[]): Tuning {
     const generatorSteps = Array.from(
       rawGeneratorSteps.slice(0, 2),
       (step, index) => {
-        if (typeof step !== 'number' || !Number.isInteger(step)) {
+        if (typeof step !== 'number' || !Number.isSafeInteger(step)) {
           addIssue(
             issues,
             `space.tuning.generatorSteps[${index}]`,
@@ -333,7 +219,7 @@ function readTuning(value: unknown, issues: ValidationIssue[]): Tuning {
     originHz: validOriginHz,
     periodRatio: { numerator: 2, denominator: 1 },
     stepsPerPeriod: 12,
-    generatorSteps: [7, 4],
+    generatorSteps: [12, 19],
   };
 }
 
@@ -348,8 +234,15 @@ export function readSpace(
     'space はオブジェクトである必要があります。',
     issues,
   );
+  if (Object.keys(record).length !== 1 || !Object.hasOwn(record, 'tuning')) {
+    addIssue(
+      issues,
+      'space',
+      'invalid-space',
+      'space には tuning だけを指定できます。',
+    );
+  }
   return {
-    basis: readBasis(record.basis, issues),
     tuning: readTuning(record.tuning, issues),
   };
 }

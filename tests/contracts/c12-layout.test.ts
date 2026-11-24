@@ -594,9 +594,9 @@ describe('C12 layout runtime', () => {
     expect(hiddenNote).toBeDefined();
     if (visibleNote === undefined || hiddenNote === undefined)
       throw new Error('Keyboard input did not create notes in both editors');
-    expect(visibleNote.pitch.coord).toBeDefined();
-    expect(hiddenNote.pitch.coord).toBeDefined();
-    expect(hiddenNote.pitch.coord).toEqual(visibleNote.pitch.coord);
+    expect(visibleNote.pitch).toBeDefined();
+    expect(hiddenNote.pitch).toBeDefined();
+    expect(hiddenNote.pitch).toEqual(visibleNote.pitch);
     await flush();
     visible.dispose();
     hidden.dispose();

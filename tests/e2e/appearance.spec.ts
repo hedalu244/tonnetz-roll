@@ -1001,12 +1001,14 @@ test('glow surface and background opacity render separately without changing the
   page,
 }) => {
   await page.goto('/');
+  await page.getByRole('button', { name: '音高を拡大' }).click();
+  await page.getByRole('button', { name: '音高を拡大' }).click();
   const keyboardCenter = page.locator(
     '[data-testid="keyboard-area"] .keyboard-key-center[data-step="0"]',
   );
   const center = await centerOf(keyboardCenter);
   await page.mouse.click(center.x, center.y);
-  await expect(page.locator('.tonnetz-node[data-step="0"]')).toHaveAttribute(
+  await expect(page.locator('.tonnetz-node[data-pitch="0,0"]')).toHaveAttribute(
     'data-glow',
     'selected',
   );
@@ -1023,7 +1025,7 @@ test('glow surface and background opacity render separately without changing the
     0.12,
   );
   const nodeGlow = page
-    .locator('.tonnetz-node[data-step="0"] .tonnetz-node-active-glow')
+    .locator('.tonnetz-node[data-pitch="0,0"] .tonnetz-node-active-glow')
     .first();
   const keyboardBand = page
     .locator('[data-band-area="keyboard"][data-band-step="0"]')
@@ -1042,10 +1044,10 @@ test('glow surface and background opacity render separately without changing the
   expect(fills[0]).toBe(fills[1]);
   expect(fills[1]).toBe(fills[2]);
   const baseNode = page
-    .locator('.tonnetz-node[data-step="0"] .tonnetz-node-base')
+    .locator('.tonnetz-node[data-pitch="0,0"] .tonnetz-node-base')
     .first();
   const label = page
-    .locator('.tonnetz-node[data-step="0"] .tonnetz-node-label')
+    .locator('.tonnetz-node[data-pitch="0,0"] .tonnetz-node-label')
     .first();
   const baseFill = await baseNode.evaluate(
     (shape) => getComputedStyle(shape).fill,

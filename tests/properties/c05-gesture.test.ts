@@ -50,10 +50,7 @@ const context: NoteInputStart = {
   kind: 'input',
   pointerId: 1,
   startPoint: { x: 0, y: 0 },
-  pitch: {
-    basisId: project.space.basis.id,
-    coord: { u: 3, v: -2 },
-  },
+  pitch: { two: 27, three: -17 },
   anchor: value(makeTick(30)),
   anchorOffsetPx: 0,
   trackId: project.tracks[0]!.id,

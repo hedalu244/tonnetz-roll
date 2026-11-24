@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import type {
-  LatticeCoord,
+  PythagoreanMonzo,
   Note,
   NoteId,
   Project,
@@ -35,13 +35,13 @@ function expectColors(
 ): void {
   expect(colors).toEqual(colors.map(() => expected));
 }
-const C4 = Object.freeze({ u: 0, v: 0 });
-const C5 = Object.freeze({ u: 4, v: 0 });
+const C4 = Object.freeze({ two: 0, three: 0 });
+const C5 = Object.freeze({ two: 20, three: -12 });
 
 function makeNote(
   project: Project,
   id: string,
-  coord: LatticeCoord,
+  pitch: PythagoreanMonzo,
   start = 0,
   duration = 480,
   trackId: TrackId = project.tracks[0]!.id,
@@ -49,7 +49,7 @@ function makeNote(
   return {
     id: id as NoteId,
     trackId,
-    pitch: { basisId: project.space.basis.id, coord },
+    pitch,
     start: start as Tick,
     duration: duration as TickDuration,
     velocity: 96 as Note['velocity'],
@@ -91,10 +91,10 @@ function nodesAt(scene: ReturnType<typeof buildScene>, step: number) {
   return scene.tonnetz.nodes.filter((node) => node.step === step);
 }
 
-function previewAt(project: Project, coord: LatticeCoord) {
+function previewAt(project: Project, pitch: PythagoreanMonzo) {
   return {
     trackId: project.tracks[0]!.id,
-    pitch: { basisId: project.space.basis.id, coord },
+    pitch,
     direction: 'forward' as const,
     start: 0 as Tick,
     duration: 480 as TickDuration,

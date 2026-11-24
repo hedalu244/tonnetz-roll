@@ -1,12 +1,18 @@
 import { expect, test } from 'vitest';
 import fc from 'fast-check';
 import { buildTonnetzShape } from '../../src/core/geometry';
-import { representGridStep, resolvePitch } from '../../src/core/pitch';
+import {
+  representGridStep,
+  resolvePitch,
+  samePitchPeriod,
+} from '../../src/core/pitch';
 import { createDefaultSpace } from '../../src/composition/defaults';
 import { deepFreeze } from '../fixtures/project';
 
 test('C02 representatives stay deterministic and minimize X for every shape', () => {
   const space = deepFreeze(createDefaultSpace());
+  const period = samePitchPeriod(space);
+  if (!period.ok) throw new Error(period.error.code);
   fc.assert(
     fc.property(
       fc.constantFrom(
@@ -25,7 +31,6 @@ test('C02 representatives stay deterministic and minimize X for every shape', ()
         );
         if (!shape.ok) throw new Error(shape.error.code);
         const projection = deepFreeze({
-          basisId: space.basis.id,
           horizontalForm: shape.value.horizontalForm,
         });
         const result = representGridStep(space, step, projection);
@@ -36,12 +41,12 @@ test('C02 representatives stay deterministic and minimize X for every shape', ()
           ok: true,
           value: { stepFromOrigin: step },
         });
-        const [h0, h1] = projection.horizontalForm;
-        const coord = result.value.coord;
-        const x = h0 * coord.u + h1 * coord.v;
-        for (const period of [-1, 1]) {
+        const { two: h2, three: h3 } = projection.horizontalForm;
+        const x = h2 * result.value.two + h3 * result.value.three;
+        for (let multiple = -5; multiple <= 5; multiple += 1) {
           const neighborX =
-            h0 * (coord.u + 4 * period) + h1 * (coord.v - 3 * period);
+            h2 * (result.value.two + period.value.two * multiple) +
+            h3 * (result.value.three + period.value.three * multiple);
           expect(Math.abs(x)).toBeLessThanOrEqual(Math.abs(neighborX) + 1e-8);
           if (Math.abs(Math.abs(x) - Math.abs(neighborX)) < 1e-8)
             expect(x).toBeLessThanOrEqual(neighborX + 1e-8);

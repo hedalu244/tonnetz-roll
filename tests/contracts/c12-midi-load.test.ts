@@ -547,10 +547,7 @@ function createProjectWithNote(): ReturnType<typeof createDefaultProject> {
   const note = {
     id: 'loaded-note' as (typeof project.notes)[number]['id'],
     trackId: project.tracks[0]!.id,
-    pitch: {
-      basisId: project.space.basis.id,
-      coord: { u: 0, v: 0 },
-    },
+    pitch: { two: 0, three: 0 },
     start: 0 as (typeof project.notes)[number]['start'],
     duration: 960 as (typeof project.notes)[number]['duration'],
     velocity: 96 as (typeof project.notes)[number]['velocity'],

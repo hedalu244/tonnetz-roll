@@ -7,7 +7,7 @@ import type {
   TimeAxis,
 } from '../../core/geometry';
 import type {
-  LatticePitch,
+  PythagoreanMonzo,
   Note,
   NoteId,
   MusicalSpace,
@@ -35,7 +35,7 @@ export type NoteInputStart = Readonly<{
   kind: 'input';
   pointerId: number;
   startPoint: Point;
-  pitch: LatticePitch;
+  pitch: PythagoreanMonzo;
   anchor: Tick;
   anchorOffsetPx: number;
   trackId: TrackId;
@@ -273,14 +273,14 @@ export type GestureInput =
 export type AuditionRequest =
   | Readonly<{
       type: 'start';
-      pitch: LatticePitch;
+      pitch: PythagoreanMonzo;
       velocity: Velocity;
     }>
   | Readonly<{
       type: 'start-voice';
       key: string;
       trackId: TrackId;
-      pitch: LatticePitch;
+      pitch: PythagoreanMonzo;
       velocity: Velocity;
     }>
   | Readonly<{

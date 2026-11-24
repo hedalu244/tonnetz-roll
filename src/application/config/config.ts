@@ -1,5 +1,5 @@
 import type { GridSpec } from '../../core/timeline';
-import type { OklchColor } from '../../core/model';
+import type { MonzoForm, OklchColor } from '../../core/model';
 import type {
   TonnetzShape,
   TonnetzShapePreferences,
@@ -229,7 +229,7 @@ export type {
 } from '../../core/geometry';
 
 export type ViewConfig = Readonly<{
-  tonnetzHorizontalForm: readonly [number, number];
+  tonnetzHorizontalForm: MonzoForm;
   tonnetzEdgeVectors: TonnetzShape['edges'];
   tonnetzSizeScale: number;
   tonnetzHorizontalRatio: number;

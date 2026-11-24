@@ -1,8 +1,8 @@
 import { spanFromDrag, stepAtY } from '../../core/geometry';
 import type { DragSpan, Point } from '../../core/geometry';
 import type { EditCommand } from '../../core/edit';
-import { makeDuration } from '../../core/model';
-import type { LatticePitch, Note, NoteId, Tick } from '../../core/model';
+import { makeDuration, samePythagoreanMonzo } from '../../core/model';
+import type { PythagoreanMonzo, Note, NoteId, Tick } from '../../core/model';
 import { representGridStep } from '../../core/pitch';
 import type { PitchSystem } from '../../core/pitch';
 import type { GestureOptions } from '../config';
@@ -59,10 +59,7 @@ function snapshotNoteInputContext(context: NoteInputStart): NoteInputStart {
   return Object.freeze({
     ...context,
     startPoint: Object.freeze({ ...context.startPoint }),
-    pitch: Object.freeze({
-      ...context.pitch,
-      coord: Object.freeze({ ...context.pitch.coord }),
-    }),
+    pitch: Object.freeze({ ...context.pitch }),
     durationPolicy: Object.freeze({
       ...context.durationPolicy,
       snap: Object.freeze({ ...context.durationPolicy.snap }),
@@ -75,7 +72,7 @@ function snapshotNoteInputContext(context: NoteInputStart): NoteInputStart {
 function previewFor(
   context: NoteInputStart,
   span: DragSpan,
-  pitch: LatticePitch,
+  pitch: PythagoreanMonzo,
 ): NotePreview {
   if (span.direction === 'forward') {
     return Object.freeze({
@@ -125,7 +122,7 @@ function previewAt(
   point: Point,
   alreadyDragged: boolean,
   options: GestureOptions,
-  previousPitch: LatticePitch,
+  previousPitch: PythagoreanMonzo,
 ): Readonly<{
   preview: NotePreview;
   span: DragSpan;
@@ -158,14 +155,6 @@ function previewAt(
     }
   }
   return Object.freeze({ preview: previewFor(context, span, pitch), span });
-}
-
-function sameLatticePitch(left: LatticePitch, right: LatticePitch): boolean {
-  return (
-    left.basisId === right.basisId &&
-    left.coord.u === right.coord.u &&
-    left.coord.v === right.coord.v
-  );
 }
 
 function commitFor(
@@ -247,7 +236,7 @@ export function reduceNoteInput(
       preview,
       dragged: span.dragged,
     });
-    const audition = sameLatticePitch(preview.pitch, state.preview.pitch)
+    const audition = samePythagoreanMonzo(preview.pitch, state.preview.pitch)
       ? null
       : Object.freeze({
           type: 'start' as const,

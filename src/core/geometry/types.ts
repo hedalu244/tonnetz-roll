@@ -1,6 +1,6 @@
 import type {
-  BasisId,
-  LatticeCoord,
+  MonzoForm,
+  PythagoreanMonzo,
   RepresentativeProjection,
   Tick,
   TickDuration,
@@ -28,7 +28,7 @@ export type TimeAxis = Readonly<{
 }>;
 
 export type TonnetzLayout = Readonly<{
-  horizontalForm: readonly [number, number];
+  horizontalForm: MonzoForm;
   horizontalScale: number;
   originX: number;
 }>;
@@ -41,8 +41,8 @@ export type TonnetzShapePreferences = Readonly<{
   mirrored: boolean;
 }>;
 export type TonnetzShape = Readonly<{
-  horizontalForm: readonly [number, number];
-  edges: readonly [LatticeCoord, LatticeCoord, LatticeCoord];
+  horizontalForm: MonzoForm;
+  edges: readonly [PythagoreanMonzo, PythagoreanMonzo, PythagoreanMonzo];
   sizeScale: number;
 }>;
 export type TonnetzShapeError = Readonly<{
@@ -51,15 +51,13 @@ export type TonnetzShapeError = Readonly<{
 }>;
 
 export type TonnetzTransform = Readonly<{
-  basisId: BasisId;
   origin: Point;
-  uVector: Point;
-  vVector: Point;
-  inverseMatrix: readonly [number, number, number, number];
+  twoVector: Point;
+  threeVector: Point;
   projection: RepresentativeProjection;
   pitchAxis: PitchAxis;
   originLog2Hz: number;
-  generatorLog2s: readonly [number, number];
+  log2Sizes: MonzoForm;
 }>;
 
 export type SnapPolicy = Readonly<{

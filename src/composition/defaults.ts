@@ -1,6 +1,4 @@
 import type {
-  BasisDefinition,
-  BasisId,
   MeterPoint,
   MusicalSpace,
   Project,
@@ -93,15 +91,12 @@ export function createDefaultTimelineDefaults(): TimelineDefaults {
 }
 const DEFAULT_ORIGIN_MIDI_NOTE = 60 satisfies number;
 const DEFAULT_GENERATOR_STEPS = Object.freeze([
-  3, 4,
+  12, 19,
 ] as const satisfies readonly [number, number]);
-const DEFAULT_BASIS_GENERATORS = Object.freeze([
-  Object.freeze({ two: 5, three: -3 }),
-  Object.freeze({ two: -6, three: 4 }),
-] as const satisfies BasisDefinition['generators']);
-export const DEFAULT_TONNETZ_HORIZONTAL = Object.freeze([
-  4, -3,
-] as const satisfies readonly [number, number]);
+export const DEFAULT_TONNETZ_HORIZONTAL = Object.freeze({
+  two: 3.5,
+  three: 4.5,
+});
 const DEFAULT_GRID = Object.freeze({
   noteQuarters: 0.25,
   kind: 'straight',
@@ -1249,15 +1244,10 @@ export function createDefaultViewConfig(): ViewConfig {
   });
 }
 
-const DEFAULT_BASIS_ID = 'minor-major-thirds' as BasisId;
 const DEFAULT_TRACK_ID = 'track-1' as TrackId;
 
 export function createDefaultSpace(): MusicalSpace {
   return {
-    basis: {
-      id: DEFAULT_BASIS_ID,
-      generators: DEFAULT_BASIS_GENERATORS,
-    },
     tuning: {
       kind: 'equal-step',
       originHz:

@@ -6,10 +6,10 @@ import {
   makeVelocity,
   makeVoiceId,
   type AudioSeconds,
-  type BasisId,
   type Note,
   type NoteId,
   type Project,
+  type PythagoreanMonzo,
   type RunId,
   type Tick,
   type TickDuration,
@@ -97,7 +97,7 @@ function makeNote(
   start: number,
   duration: number,
   trackId = 'track-1',
-  coord: Readonly<{ u: number; v: number }> = { u: 0, v: 0 },
+  pitch: PythagoreanMonzo = { two: 0, three: 0 },
 ): Note {
   const base = createProject().notes[0]!;
   return {
@@ -106,7 +106,7 @@ function makeNote(
     trackId: trackId as TrackId,
     start: start as Tick,
     duration: duration as TickDuration,
-    pitch: { ...base.pitch, coord },
+    pitch,
   };
 }
 
@@ -739,8 +739,8 @@ describe('C07 transport', () => {
       createProject({
         notes: [
           makeNote('later', 960, 240),
-          makeNote('chord-a', 480, 240, 'track-1', { u: 1, v: 0 }),
-          makeNote('chord-b', 480, 240, 'track-1', { u: 0, v: 1 }),
+          makeNote('chord-a', 480, 240, 'track-1', { two: 5, three: -3 }),
+          makeNote('chord-b', 480, 240, 'track-1', { two: -6, three: 4 }),
           makeNote('first', 0, 240),
         ],
       }),
@@ -1434,7 +1434,7 @@ describe('C07 transport', () => {
         notes: [
           {
             ...unresolved,
-            pitch: { ...unresolved.pitch, basisId: 'unknown-basis' as BasisId },
+            pitch: { ...unresolved.pitch, two: Number.MAX_SAFE_INTEGER },
           },
         ],
       }),
@@ -2053,7 +2053,7 @@ describe('C07 transport follows the project', () => {
     const alteredNote = {
       ...makeNote('identity', 0, 480),
       velocity: 80 as Velocity,
-      pitch: { ...makeNote('identity', 0, 240).pitch, coord: { u: 1, v: 0 } },
+      pitch: { two: 5, three: -3 },
     };
     const altered = deepFreeze(createProject({ notes: [alteredNote] }));
     const ids = (project: Project) =>

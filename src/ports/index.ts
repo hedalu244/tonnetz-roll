@@ -1,7 +1,7 @@
 import type {
   AudioSeconds,
   Diagnostic,
-  LatticePitch,
+  PythagoreanMonzo,
   MusicalSpace,
   MidiNote,
   NoteId,
@@ -157,7 +157,7 @@ export type VoicePlan = Readonly<{
 }>;
 
 export type NoteVoicePlan = VoicePlan &
-  Readonly<{ trackId: TrackId; pitch: LatticePitch }>;
+  Readonly<{ trackId: TrackId; pitch: PythagoreanMonzo }>;
 
 export type AudioError = Readonly<{
   code: 'AudioUnavailable' | 'AudioSuspended' | 'ScheduleFailed';

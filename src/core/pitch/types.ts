@@ -64,7 +64,7 @@ export type PitchCapabilities = Readonly<{
   supportsStandardKeyboard: boolean;
 }>;
 
-export type PitchErrorCode = 'BasisMismatch' | 'OutOfRange';
+export type PitchErrorCode = 'NoDiscreteSteps' | 'OutOfRange';
 
 export type PitchError = Readonly<{
   code: PitchErrorCode;
@@ -72,10 +72,7 @@ export type PitchError = Readonly<{
 }>;
 
 export type PitchMappingErrorCode =
-  | 'BasisMismatch'
-  | 'NoDiscreteSteps'
-  | 'UnreachableStep'
-  | 'DegenerateProjection';
+  'NoDiscreteSteps' | 'UnreachableStep' | 'DegenerateProjection';
 
 export type PitchMappingError = Readonly<{
   code: PitchMappingErrorCode;

@@ -144,10 +144,7 @@ function makeNote(project: ReturnType<typeof createDefaultProject>): Note {
   return Object.freeze({
     id: 'timeline-map-note' as NoteId,
     trackId: project.tracks[0]!.id,
-    pitch: {
-      basisId: project.space.basis.id,
-      coord: Object.freeze({ u: 0, v: 0 }),
-    },
+    pitch: Object.freeze({ two: 0, three: 0 }),
     start: 0 as Tick,
     duration: 480 as TickDuration,
     velocity: 96 as Velocity,

@@ -80,7 +80,7 @@ function projectWithNotes(starts: readonly number[]): Project {
     notes: starts.map((start, index): Note => ({
       id: `auto-note-${index}` as Note['id'],
       trackId,
-      pitch: { basisId: project.space.basis.id, coord: { u: 0, v: 0 } },
+      pitch: { two: 0, three: 0 },
       start: start as Tick,
       duration: 240 as TickDuration,
       velocity: 96 as Note['velocity'],

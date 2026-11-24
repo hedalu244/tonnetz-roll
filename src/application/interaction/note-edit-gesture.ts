@@ -1,6 +1,6 @@
 import { sameNote } from '../../core/edit';
 import { makeDuration, makeTick } from '../../core/model';
-import type { LatticeCoord, Note, NoteId, Tick } from '../../core/model';
+import type { PythagoreanMonzo, Note, NoteId, Tick } from '../../core/model';
 import {
   gridLineAfter,
   gridLineAt,
@@ -69,14 +69,14 @@ function unchangedNoteResults(context: NoteEditStart): readonly Note[] {
 type MoveTransform = Readonly<{
   steps: number;
   tickDelta: number;
-  offset: LatticeCoord;
+  offset: PythagoreanMonzo;
 }>;
 
-const ZERO_LATTICE_COORD: LatticeCoord = Object.freeze({ u: 0, v: 0 });
+const ZERO_MONZO: PythagoreanMonzo = Object.freeze({ two: 0, three: 0 });
 const NO_MOVE: MoveTransform = Object.freeze({
   steps: 0,
   tickDelta: 0,
-  offset: ZERO_LATTICE_COORD,
+  offset: ZERO_MONZO,
 });
 
 function moveTransform(
@@ -152,7 +152,7 @@ function moveTransform(
             -Math.round(moveY / pitch.rowHeight),
           ),
         );
-  let offset = ZERO_LATTICE_COORD;
+  let offset = ZERO_MONZO;
   if (steps !== 0 && canMovePitch && pitch !== null) {
     const result = stepOffset(pitch.space, steps, pitch.projection);
     if (result.ok) offset = result.value;
@@ -600,11 +600,8 @@ function reduceNoteMove(
         audition = Object.freeze({
           type: 'start' as const,
           pitch: Object.freeze({
-            ...grabbed.note.pitch,
-            coord: Object.freeze({
-              u: grabbed.note.pitch.coord.u + offset.value.u,
-              v: grabbed.note.pitch.coord.v + offset.value.v,
-            }),
+            two: grabbed.note.pitch.two + offset.value.two,
+            three: grabbed.note.pitch.three + offset.value.three,
           }),
           velocity: grabbed.note.velocity,
         });

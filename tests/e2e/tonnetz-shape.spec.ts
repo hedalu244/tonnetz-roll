@@ -20,7 +20,7 @@ test('changes geometry immediately, preserves row alignment and restores setting
 }) => {
   await page.goto('/');
   const node = page.locator(
-    '.tonnetz-node[data-coord="0,1"] .tonnetz-node-base',
+    '.tonnetz-node[data-pitch="-6,4"] .tonnetz-node-base',
   );
   const before = await node.getAttribute('cx');
   const y = await node.getAttribute('cy');
@@ -88,7 +88,9 @@ test('keeps existing note coordinates while keyboard input uses the selected sha
   const dialog = await openShape(page);
   await dialog.getByLabel('トネッツ図のプリセット').selectOption('janko');
   await dialog.getByRole('button', { name: '閉じる' }).click();
-  await page.mouse.click(point.x, point.y);
+  const jankoKey = page.locator('.keyboard-key-center[data-step="-1"]');
+  const jankoPoint = await centerOf(jankoKey);
+  await page.mouse.click(jankoPoint.x, jankoPoint.y);
   await expect(page.locator('.piano-note')).toHaveCount(2);
   await page.keyboard.press('Control+s');
   await expect(page.locator('html')).toHaveAttribute(
@@ -100,12 +102,11 @@ test('keeps existing note coordinates while keyboard input uses the selected sha
   );
   expect(
     saved.project.notes.map(
-      (note: { pitch: { coord: { u: number; v: number } } }) =>
-        note.pitch.coord,
+      (note: { pitch: { two: number; three: number } }) => note.pitch,
     ),
   ).toEqual([
-    { u: 0, v: 1 },
-    { u: 4, v: -2 },
+    { two: -6, three: 4 },
+    { two: 11, three: -7 },
   ]);
 });
 

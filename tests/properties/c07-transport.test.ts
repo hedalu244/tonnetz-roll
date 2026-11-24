@@ -211,7 +211,10 @@ describe('C07 transport properties', () => {
             duration: value.duration as TickDuration,
             pitch: {
               ...base.notes[0]!.pitch,
-              coord: { u: value.u, v: value.v },
+              pitch: {
+                two: 5 * value.u - 6 * value.v,
+                three: -3 * value.u + 4 * value.v,
+              },
             },
           }));
           const project = deepFreeze(createProject({ ppq, tempoMap, notes }));

@@ -6,9 +6,6 @@ import {
   makeVelocity,
 } from '../values';
 import type {
-  BasisId,
-  LatticeCoord,
-  LatticePitch,
   Note,
   NoteId,
   Tick,
@@ -29,7 +26,6 @@ export function readNotes(
   value: unknown,
   issues: ValidationIssue[],
   trackIds: ReadonlySet<string>,
-  projectBasisId: string | undefined,
 ): readonly Note[] {
   const notes = readArray(
     value,
@@ -41,25 +37,18 @@ export function readNotes(
   const seenIds = new Set<string>();
 
   return Array.from(notes, (rawNote, index) =>
-    readNote(
-      rawNote,
-      `notes[${index}]`,
-      issues,
-      trackIds,
-      projectBasisId,
-      (id, path) => {
-        if (id.length === 0) return;
-        if (seenIds.has(id)) {
-          addIssue(
-            issues,
-            `${path}.id`,
-            'duplicate-note-id',
-            'note ID が重複しています。',
-          );
-        }
-        seenIds.add(id);
-      },
-    ),
+    readNote(rawNote, `notes[${index}]`, issues, trackIds, (id, path) => {
+      if (id.length === 0) return;
+      if (seenIds.has(id)) {
+        addIssue(
+          issues,
+          `${path}.id`,
+          'duplicate-note-id',
+          'note ID が重複しています。',
+        );
+      }
+      seenIds.add(id);
+    }),
   );
 }
 
@@ -68,7 +57,6 @@ function readNote(
   path: string,
   issues: ValidationIssue[],
   trackIds: ReadonlySet<string>,
-  projectBasisId: string | undefined,
   registerId: (id: string, path: string) => void,
 ): Note {
   const record = readRecord(
@@ -123,52 +111,30 @@ function readNote(
     'pitch はオブジェクトである必要があります。',
     issues,
   );
-  const basisIdValue = pitchRecord.basisId;
-  let basisId = '';
-  if (typeof basisIdValue !== 'string') {
+  if (
+    Object.keys(pitchRecord).length !== 2 ||
+    !Object.hasOwn(pitchRecord, 'two') ||
+    !Object.hasOwn(pitchRecord, 'three')
+  ) {
     addIssue(
       issues,
-      `${path}.pitch.basisId`,
-      'invalid-pitch-basis-id',
-      'pitch basisId は文字列である必要があります。',
+      `${path}.pitch`,
+      'invalid-pitch',
+      'pitch には two と three だけを指定できます。',
     );
-  } else if (basisIdValue.length === 0) {
-    addIssue(
-      issues,
-      `${path}.pitch.basisId`,
-      'empty-basis-id',
-      'pitch basisId は空にできません。',
-    );
-  } else {
-    basisId = basisIdValue;
-    if (projectBasisId !== undefined && basisIdValue !== projectBasisId) {
-      addIssue(
-        issues,
-        `${path}.pitch.basisId`,
-        'basis-mismatch',
-        'note basisId が space の basis ID と一致しません。',
-      );
-    }
   }
-  const coordRecord = readRecord(
-    pitchRecord.coord,
-    `${path}.pitch.coord`,
+  const two = readSafeInteger(
+    pitchRecord.two,
+    `${path}.pitch.two`,
     'invalid-coordinate',
-    'coord はオブジェクトである必要があります。',
+    '2 の指数',
     issues,
   );
-  const u = readSafeInteger(
-    coordRecord.u,
-    `${path}.pitch.coord.u`,
+  const three = readSafeInteger(
+    pitchRecord.three,
+    `${path}.pitch.three`,
     'invalid-coordinate',
-    '座標 u',
-    issues,
-  );
-  const v = readSafeInteger(
-    coordRecord.v,
-    `${path}.pitch.coord.v`,
-    'invalid-coordinate',
-    '座標 v',
+    '3 の指数',
     issues,
   );
 
@@ -221,10 +187,7 @@ function readNote(
   return {
     id: id as NoteId,
     trackId: trackId as TrackId,
-    pitch: {
-      basisId: basisId as BasisId,
-      coord: { u, v } satisfies LatticeCoord,
-    } satisfies LatticePitch,
+    pitch: { two, three },
     start: checkedStart?.ok ? checkedStart.value : (0 as Tick),
     duration: checkedDuration?.ok ? checkedDuration.value : (1 as TickDuration),
     velocity: checkedVelocity?.ok

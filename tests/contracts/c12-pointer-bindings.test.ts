@@ -345,7 +345,7 @@ describe('C12 runtime', () => {
     const base = createDefaultProject();
     const project = {
       ...base,
-      notes: [noteFor(base, 'marker-scrub', { u: 0, v: 0 })],
+      notes: [noteFor(base, 'marker-scrub', { two: 0, three: 0 })],
       tempoMap: [{ at: 0 as Tick, microsecondsPerQuarter: 500_000 }],
     };
     const markerBindings = mapPointerContext(
@@ -716,7 +716,7 @@ describe('C12 runtime', () => {
     const note = noteFor(
       project,
       'double-target',
-      { u: 0, v: 0 },
+      { two: 0, three: 0 },
       {
         start: 480 as Tick,
         duration: 240 as TickDuration,
@@ -725,7 +725,7 @@ describe('C12 runtime', () => {
     const secondNote = noteFor(
       project,
       'second-target',
-      { u: 0, v: 0 },
+      { two: 0, three: 0 },
       {
         start: 960 as Tick,
         duration: 240 as TickDuration,
@@ -881,7 +881,7 @@ describe('C12 runtime', () => {
     const target = noteFor(
       project,
       'first-modifier-target',
-      { u: 0, v: 0 },
+      { two: 0, three: 0 },
       {
         start: 480 as Tick,
       },
@@ -953,7 +953,7 @@ describe('C12 runtime', () => {
     const target = noteFor(
       project,
       'first-key-target',
-      { u: 0, v: 0 },
+      { two: 0, three: 0 },
       { start: 480 as Tick },
     );
     const bindings = mapPointerContext(
@@ -1163,7 +1163,7 @@ describe('C12 runtime', () => {
     const firstNote = noteFor(
       project,
       'click-first',
-      { u: 0, v: 0 },
+      { two: 0, three: 0 },
       {
         start: 480 as Tick,
       },
@@ -1171,7 +1171,7 @@ describe('C12 runtime', () => {
     const secondNote = noteFor(
       project,
       'drag-second',
-      { u: 0, v: 0 },
+      { two: 0, three: 0 },
       {
         start: 960 as Tick,
       },
@@ -1437,7 +1437,7 @@ describe('C12 runtime', () => {
     const note = noteFor(
       project,
       'keyed-move',
-      { u: 0, v: 0 },
+      { two: 0, three: 0 },
       {
         start: 480 as Tick,
       },
@@ -1686,7 +1686,12 @@ describe('C12 runtime', () => {
     const project = {
       ...base,
       notes: [
-        noteFor(base, 'far-note', { u: 0, v: 0 }, { start: 50_000 as Tick }),
+        noteFor(
+          base,
+          'far-note',
+          { two: 0, three: 0 },
+          { start: 50_000 as Tick },
+        ),
       ],
     };
     const bindings = mapPointerContext(
@@ -1863,7 +1868,7 @@ describe('C12 runtime', () => {
     const first = noteFor(
       project,
       'marquee-snapshot-first',
-      { u: 0, v: 0 },
+      { two: 0, three: 0 },
       {
         start: 240 as Tick,
       },
@@ -1871,7 +1876,7 @@ describe('C12 runtime', () => {
     const second = noteFor(
       project,
       'marquee-snapshot-second',
-      { u: 0, v: 0 },
+      { two: 0, three: 0 },
       {
         start: 1_200 as Tick,
       },
@@ -2032,7 +2037,7 @@ describe('C12 runtime', () => {
 
   test('selects the same editable pitches from a Tonnetz node as from a key', () => {
     const project = createDefaultProject();
-    const note = noteFor(project, 'tonnetz-select', { u: 0, v: 0 });
+    const note = noteFor(project, 'tonnetz-select', { two: 0, three: 0 });
     const bindings = DEFAULT_APP_CONFIG.mouse.bindings.concat([
       {
         contexts: ['tonnetz-node'] as const,
@@ -2051,7 +2056,7 @@ describe('C12 runtime', () => {
     const node = editor
       .getSnapshot()
       .scene.tonnetz.nodes.find(
-        ({ step, coord }) => step === 0 && coord.u === 0 && coord.v === 0,
+        ({ step, pitch }) => step === 0 && pitch.two === 0 && pitch.three === 0,
       );
     if (node === undefined) throw new Error('Target Tonnetz node is missing');
     dispatch(editor, {

@@ -57,10 +57,7 @@ function start(overrides: Partial<NoteInputStart> = {}): NoteInputStart {
     kind: 'input' as const,
     pointerId: 7,
     startPoint: { x: 40, y: 50 },
-    pitch: {
-      basisId: project.space.basis.id,
-      coord: { u: 2, v: -1 },
-    },
+    pitch: { two: 16, three: -10 },
     anchor: required(makeTick(100)),
     anchorOffsetPx: 0,
     trackId: project.tracks[0]!.id,
@@ -92,8 +89,7 @@ function inputPitchTracking(): NonNullable<NoteInputStart['pitchTracking']> {
     pitchSystem,
     space: project.space,
     projection: {
-      basisId: project.space.basis.id,
-      horizontalForm: [4, -3],
+      horizontalForm: { two: 2 * 4 + 1.5 * -3, three: 3 * 4 + 2.5 * -3 },
     },
   };
 }
@@ -244,10 +240,7 @@ describe('C05 gesture', () => {
     const begun = begin(
       start({
         pitchTracking: tracking,
-        pitch: {
-          basisId: tracking.space.basis.id,
-          coord: { u: 0, v: 0 },
-        },
+        pitch: { two: 0, three: 0 },
       }),
     );
     const moved = reduceGesture(begun.state, {
@@ -342,16 +335,13 @@ describe('C05 gesture', () => {
 
     firstPoint.x = 900;
     context.anchor = required(makeTick(500));
-    context.pitch = {
-      basisId: context.pitch.basisId,
-      coord: { u: 9, v: 9 },
-    };
+    context.pitch = { two: -9, three: 9 };
     const ended = endAt(begun.state, 80);
 
     expect(begun.state.status).toBe('active');
     expect(gesturePreview(begun.state)).toEqual({
       trackId: 'track-1',
-      pitch: { basisId: 'basis-1', coord: { u: 2, v: -1 } },
+      pitch: { two: 5 * 2 - 6 * -1, three: -3 * 2 + 4 * -1 },
       direction: 'forward',
       start: 100,
       duration: 80,
@@ -360,14 +350,14 @@ describe('C05 gesture', () => {
     });
     expect(begun.audition).toMatchObject({
       type: 'start',
-      pitch: { coord: { u: 2, v: -1 } },
+      pitch: { two: 5 * 2 - 6 * -1, three: -3 * 2 + 4 * -1 },
     });
     expect(begun.commit).toBeNull();
     expect(expectEditGestureCommit(ended.commit).command).toMatchObject({
       type: 'insert-notes',
       notes: [
         {
-          pitch: { basisId: 'basis-1', coord: { u: 2, v: -1 } },
+          pitch: { two: 5 * 2 - 6 * -1, three: -3 * 2 + 4 * -1 },
           start: 100,
           duration: 20,
         },

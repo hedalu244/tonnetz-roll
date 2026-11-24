@@ -90,7 +90,7 @@ describe('C12 runtime', () => {
     const note = noteFor(
       project,
       'head-navigation',
-      { u: 0, v: 0 },
+      { two: 0, three: 0 },
       {
         start: 40_000 as Tick,
         duration: 240 as TickDuration,
@@ -574,7 +574,7 @@ describe('C12 runtime', () => {
 
   test('commits a loop range after previewing it during playback', async () => {
     const project = createDefaultProject();
-    const note = noteFor(project, 'loop-playback-lock', { u: 0, v: 0 });
+    const note = noteFor(project, 'loop-playback-lock', { two: 0, three: 0 });
     const editor = createRuntime({ project: { ...project, notes: [note] } });
     dispatch(editor, { type: 'shortcut', command: 'toggle-playback' });
     await Promise.resolve();
@@ -620,7 +620,7 @@ describe('C12 runtime', () => {
 
   test('cancels a loop-range preview during playback without changing the session', async () => {
     const project = createDefaultProject();
-    const note = noteFor(project, 'loop-cancel-playback', { u: 0, v: 0 });
+    const note = noteFor(project, 'loop-cancel-playback', { two: 0, three: 0 });
     const originalLoop = { start: 240 as Tick, end: 960 as Tick };
     const editor = createRuntime({
       project: { ...project, notes: [note] },
@@ -661,7 +661,7 @@ describe('C12 runtime', () => {
 
   test('clears a loop with a ruler right-click during playback', async () => {
     const project = createDefaultProject();
-    const note = noteFor(project, 'loop-clear-playback', { u: 0, v: 0 });
+    const note = noteFor(project, 'loop-clear-playback', { two: 0, three: 0 });
     const editor = createRuntime({
       project: { ...project, notes: [note] },
       session: {
@@ -789,7 +789,7 @@ describe('C12 runtime', () => {
 
   test('blocks viewport changes, note input, and shortcuts during head scrubbing', () => {
     const project = createDefaultProject();
-    const existing = noteFor(project, 'scrub-block-note', { u: 0, v: 0 });
+    const existing = noteFor(project, 'scrub-block-note', { two: 0, three: 0 });
     const editor = createRuntime({
       project: { ...project, notes: [existing] },
     });
@@ -855,7 +855,7 @@ describe('C12 runtime', () => {
     const note = noteFor(
       project,
       'scrub-playback-note',
-      { u: 0, v: 0 },
+      { two: 0, three: 0 },
       {
         duration: 960 as TickDuration,
       },
@@ -937,8 +937,8 @@ describe('C12 runtime', () => {
     const node = tonnetzScene.tonnetz.nodes.find(
       (candidate) =>
         candidate.step === 0 &&
-        candidate.coord.u === 0 &&
-        candidate.coord.v === 0,
+        candidate.pitch.two === 0 &&
+        candidate.pitch.three === 0,
     )!;
     finishPointer(tonnetz, 'tonnetz', node.center);
     expect(tonnetz.getSnapshot().editor.project.notes).toHaveLength(1);
@@ -1017,7 +1017,7 @@ describe('C12 runtime', () => {
     const node = quarterTonnetz
       .getSnapshot()
       .scene.tonnetz.nodes.find(
-        ({ step, coord }) => step === 0 && coord.u === 0 && coord.v === 0,
+        ({ step, pitch }) => step === 0 && pitch.two === 0 && pitch.three === 0,
       )!;
     finishPointer(quarterTonnetz, 'tonnetz', node.center);
     expect(quarterTonnetz.getSnapshot().editor.project.notes[0]?.duration).toBe(
@@ -1162,8 +1162,8 @@ describe('C12 runtime', () => {
       .scene.tonnetz.nodes.find(
         (candidate) =>
           candidate.step === 0 &&
-          candidate.coord.u === 0 &&
-          candidate.coord.v === 0,
+          candidate.pitch.two === 0 &&
+          candidate.pitch.three === 0,
       )!;
     dispatch(tonnetz, {
       type: 'pointer-down',
@@ -1178,7 +1178,7 @@ describe('C12 runtime', () => {
     });
     const indirectNote = tonnetz.getSnapshot().editor.project.notes[0];
     expect(indirectNote).toMatchObject({ start: 240, duration: 240 });
-    expect(indirectNote?.pitch.coord).toEqual(node.coord);
+    expect(indirectNote?.pitch).toEqual(node.pitch);
     tonnetz.dispose();
 
     const rollRight = createRuntime({ project });
@@ -1384,7 +1384,7 @@ describe('C12 runtime', () => {
     const activeNote = noteFor(
       project,
       'head-cross-section',
-      { u: 0, v: 0 },
+      { two: 0, three: 0 },
       {
         start: 480 as Tick,
       },
@@ -1447,12 +1447,12 @@ describe('C12 runtime', () => {
       .scene.tonnetz.nodes.find(
         (candidate) =>
           candidate.step === 0 &&
-          candidate.coord.u === 0 &&
-          candidate.coord.v === 0,
+          candidate.pitch.two === 0 &&
+          candidate.pitch.three === 0,
       )!;
     finishPointer(tonnetz, 'tonnetz', node.center);
-    expect(tonnetz.getSnapshot().editor.project.notes[0]?.pitch.coord).toEqual(
-      node.coord,
+    expect(tonnetz.getSnapshot().editor.project.notes[0]?.pitch).toEqual(
+      node.pitch,
     );
     tonnetz.dispose();
 
@@ -1484,8 +1484,8 @@ describe('C12 runtime', () => {
     const node = before.scene.tonnetz.nodes.find(
       (candidate) =>
         candidate.step === 0 &&
-        candidate.coord.u === 0 &&
-        candidate.coord.v === 0,
+        candidate.pitch.two === 0 &&
+        candidate.pitch.three === 0,
     )!;
     dispatch(editor, {
       type: 'pointer-down',
@@ -1515,8 +1515,8 @@ describe('C12 runtime', () => {
     const node = scene.tonnetz.nodes.find(
       (candidate) =>
         candidate.step === 0 &&
-        candidate.coord.u === 0 &&
-        candidate.coord.v === 0,
+        candidate.pitch.two === 0 &&
+        candidate.pitch.three === 0,
     )!;
     finishPointer(editor, 'tonnetz', node.center);
     expect(editor.getSnapshot().editor.session.editHead).toBe(240);
@@ -1570,7 +1570,7 @@ describe('C12 runtime', () => {
     const existing = noteFor(
       project,
       'selected',
-      { u: 0, v: 0 },
+      { two: 0, three: 0 },
       {
         start: 240 as Tick,
       },
@@ -1636,7 +1636,7 @@ describe('C12 runtime', () => {
     const existing = noteFor(
       project,
       'existing',
-      { u: 0, v: 0 },
+      { two: 0, three: 0 },
       {
         start: 240 as Tick,
       },
@@ -1653,8 +1653,8 @@ describe('C12 runtime', () => {
     const node = scene.tonnetz.nodes.find(
       (candidate) =>
         candidate.step === 0 &&
-        candidate.coord.u === 0 &&
-        candidate.coord.v === 0,
+        candidate.pitch.two === 0 &&
+        candidate.pitch.three === 0,
     )!;
     finishPointer(editor, 'tonnetz', node.center);
     expect(editor.getSnapshot().editor.project.notes).toHaveLength(1);
@@ -1687,7 +1687,7 @@ describe('C12 runtime', () => {
       {
         project: {
           ...project,
-          notes: [noteFor(project, reusedId, { u: 4, v: -3 })],
+          notes: [noteFor(project, reusedId, { two: 38, three: -24 })],
         },
       },
       () => reusedId,
@@ -1697,8 +1697,8 @@ describe('C12 runtime', () => {
       .scene.tonnetz.nodes.find(
         (candidate) =>
           candidate.step === 0 &&
-          candidate.coord.u === 0 &&
-          candidate.coord.v === 0,
+          candidate.pitch.two === 0 &&
+          candidate.pitch.three === 0,
       )!;
     finishPointer(failed, 'tonnetz', node.center);
     expect(failed.getSnapshot().editor.project.notes).toHaveLength(1);
@@ -1723,7 +1723,7 @@ describe('C12 runtime', () => {
     const source = noteFor(
       project,
       'mouse-settings-note',
-      { u: 0, v: 0 },
+      { two: 0, three: 0 },
       {
         start: 30 as Tick,
         duration: 120 as TickDuration,
@@ -1822,7 +1822,7 @@ describe('C12 runtime', () => {
     const first = noteFor(
       project,
       'click-select-first',
-      { u: 0, v: 0 },
+      { two: 0, three: 0 },
       {
         start: 240 as Tick,
       },
@@ -1830,7 +1830,7 @@ describe('C12 runtime', () => {
     const second = noteFor(
       project,
       'click-select-second',
-      { u: 0, v: 0 },
+      { two: 0, three: 0 },
       {
         start: 720 as Tick,
       },

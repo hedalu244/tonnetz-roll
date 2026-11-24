@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import type {
-  LatticeCoord,
+  PythagoreanMonzo,
   Note,
   NoteId,
   Project,
@@ -27,13 +27,16 @@ const APPEARANCE = resolveAppearance(
   createDefaultAppConfig().appearance,
   createThemePresets(),
 );
-const C4 = Object.freeze({ u: 0, v: 0 });
-const C4_EQUIVALENT = Object.freeze({ u: 4, v: -3 });
+const C4 = Object.freeze({ two: 5 * 0 - 6 * 0, three: -3 * 0 + 4 * 0 });
+const C4_EQUIVALENT = Object.freeze({
+  two: 5 * 4 - 6 * -3,
+  three: -3 * 4 + 4 * -3,
+});
 
 function makeNote(
   project: Project,
   id: string,
-  coord: LatticeCoord,
+  pitch: PythagoreanMonzo,
   start = 0,
   duration = 480,
   trackId: TrackId = project.tracks[0]!.id,
@@ -41,7 +44,7 @@ function makeNote(
   return {
     id: id as NoteId,
     trackId,
-    pitch: { basisId: project.space.basis.id, coord },
+    pitch,
     start: start as Tick,
     duration: duration as TickDuration,
     velocity: 96 as Note['velocity'],
@@ -93,7 +96,7 @@ function previewAt(
 ) {
   return {
     trackId,
-    pitch: { basisId: project.space.basis.id, coord: C4 },
+    pitch: C4,
     direction: 'forward' as const,
     start: start as Tick,
     duration: duration === null ? null : (duration as TickDuration),
@@ -106,7 +109,10 @@ describe('C06 scene glow', () => {
   test('uses active and selected glow levels for notes at the display head', () => {
     const project = createDefaultProject();
     const active = makeNote(project, 'active', C4);
-    const selected = makeNote(project, 'selected', { u: 0, v: 1 });
+    const selected = makeNote(project, 'selected', {
+      two: 5 * 0 - 6 * 1,
+      three: -3 * 0 + 4 * 1,
+    });
     const scene = makeScene(
       makeInput(
         { ...project, notes: [active, selected] },
@@ -384,7 +390,10 @@ describe('C06 scene glow', () => {
         ...project,
         notes: [
           makeNote(project, 'visible', C4),
-          makeNote(project, 'offscreen', { u: 8, v: 0 }),
+          makeNote(project, 'offscreen', {
+            two: 5 * 8 - 6 * 0,
+            three: -3 * 8 + 4 * 0,
+          }),
         ],
       }),
       displayHead: 120,
@@ -422,7 +431,14 @@ describe('C06 scene glow', () => {
       notes: [
         makeNote(base, 'hidden', C4, 0, 480, base.tracks[0]!.id),
         makeNote(base, 'shown', C4_EQUIVALENT, 0, 480, secondTrack.id),
-        makeNote(base, 'percussion', { u: 0, v: 1 }, 0, 480, drums.id),
+        makeNote(
+          base,
+          'percussion',
+          { two: 5 * 0 - 6 * 1, three: -3 * 0 + 4 * 1 },
+          0,
+          480,
+          drums.id,
+        ),
       ],
     };
     const scene = makeScene(

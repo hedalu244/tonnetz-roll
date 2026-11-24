@@ -1,5 +1,5 @@
 import type {
-  LatticeCoord,
+  PythagoreanMonzo,
   Note,
   NoteId,
   Project,
@@ -155,13 +155,13 @@ export function createRuntime(
 export function noteFor(
   project: Project,
   id: string,
-  coord: LatticeCoord,
+  pitch: PythagoreanMonzo,
   overrides: Partial<Note> = {},
 ): Note {
   return {
     id: id as NoteId,
     trackId: project.tracks[0]!.id,
-    pitch: { basisId: project.space.basis.id, coord },
+    pitch,
     start: 0 as Tick,
     duration: 240 as TickDuration,
     velocity: 96 as Velocity,

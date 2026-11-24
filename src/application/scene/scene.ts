@@ -120,11 +120,11 @@ export function createSceneBuilder(): (input: SceneInput) => EditorScene {
   );
 
   const reuseBaseNodes = createItemReuse<TonnetzNode, string>(
-    (node) => `${node.coord.u},${node.coord.v}`,
+    (node) => `${node.pitch.two},${node.pitch.three}`,
   );
   const reuseEdges = createItemReuse<TonnetzEdge, string>(
     (edge) =>
-      `${edge.kind}:${edge.fromCoord.u},${edge.fromCoord.v}:${edge.toCoord.u},${edge.toCoord.v}`,
+      `${edge.kind}:${edge.fromPitch.two},${edge.fromPitch.three}:${edge.toPitch.two},${edge.toPitch.three}`,
   );
   const reuseKeys = createItemReuse<KeyboardKey, number>((key) => key.step);
   const reusePitchRows = createItemReuse<PitchRow, number>((row) => row.step);

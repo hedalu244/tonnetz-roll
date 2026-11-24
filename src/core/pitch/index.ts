@@ -19,10 +19,11 @@ export {
   standardScaleName,
 } from './system';
 export {
-  generatorLog2s,
+  monzoLog2Sizes,
   inspectPitchSpace,
   stepOffset,
   representGridStep,
   resolvePitch,
+  samePitchPeriod,
   scalePitchClasses,
 } from './pitch';

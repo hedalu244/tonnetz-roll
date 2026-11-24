@@ -1,16 +1,14 @@
 import { describe, expect, test } from 'vitest';
 import fc from 'fast-check';
 import {
-  makeBasisId,
   makeDuration,
   makeTick,
   type MusicalSpace,
 } from '../../src/core/model';
 import {
   buildTonnetzTransform,
-  coordToPoint,
+  pitchToPoint,
   log2HzToY,
-  pointToLattice,
   tickToX,
   xToTick,
   spanFromDrag,
@@ -28,31 +26,17 @@ import {
 } from '../../src/composition/defaults';
 import { deepFreeze } from '../fixtures/project';
 
-const basisResult = makeBasisId('geometry-properties-basis');
-if (!basisResult.ok) throw new Error('fixture basis ID is invalid');
-const basisId = basisResult.value;
-
-const basis = {
-  id: basisId,
-  generators: [
-    { two: 0, three: 0 },
-    { two: 1, three: 0 },
-  ] as const,
-};
-
 const spaces: readonly MusicalSpace[] = [
   {
-    basis,
     tuning: {
       kind: 'equal-step',
       originHz: 261.625565,
       periodRatio: { numerator: 2, denominator: 1 },
       stepsPerPeriod: 19,
-      generatorSteps: [7, 11],
+      generatorSteps: [19, 30],
     },
   },
   {
-    basis,
     tuning: {
       kind: 'generator-ratios',
       originHz: 261.625565,
@@ -65,7 +49,7 @@ const spaces: readonly MusicalSpace[] = [
 ];
 
 const layout: TonnetzLayout = {
-  horizontalForm: [4, -3],
+  horizontalForm: { two: 3.5, three: 4.5 },
   horizontalScale: 16,
   originX: 31,
 };
@@ -267,7 +251,7 @@ describe('C03 geometry properties', () => {
     );
   });
 
-  test('round-trips coordinates in 19-EDO and generator-ratio spaces', () => {
+  test('maps monzo pitches to the shared logarithmic pitch axis', () => {
     for (const space of spaces) {
       const result = buildTonnetzTransform(
         deepFreeze(space),
@@ -281,16 +265,10 @@ describe('C03 geometry properties', () => {
         fc.property(
           fc.integer({ min: -100, max: 100 }),
           fc.integer({ min: -100, max: 100 }),
-          (u, v) => {
-            const coord = deepFreeze({ u, v });
-            const point = coordToPoint(result.value, coord);
-            const recovered = pointToLattice(result.value, point);
-            const resolved = resolvePitch(
-              deepFreeze(space),
-              deepFreeze({ basisId, coord }),
-            );
-            expect(recovered.u).toBeCloseTo(u, 9);
-            expect(recovered.v).toBeCloseTo(v, 9);
+          (two, three) => {
+            const pitch = deepFreeze({ two, three });
+            const point = pitchToPoint(result.value, pitch);
+            const resolved = resolvePitch(deepFreeze(space), pitch);
             expect(resolved.ok).toBe(true);
             if (resolved.ok) {
               expect(point.y).toBeCloseTo(

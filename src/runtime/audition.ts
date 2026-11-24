@@ -2,7 +2,7 @@ import type { AuditionRequest } from '../application/interaction';
 import { makeAudioSeconds, makeRunId, makeVoiceId } from '../core/model';
 import type {
   AudioSeconds,
-  LatticePitch,
+  PythagoreanMonzo,
   Result,
   RunId,
   TrackId,
@@ -20,7 +20,7 @@ type AuditionVoice = Readonly<{
   runId: RunId;
   voiceId: NoteVoicePlan['voiceId'];
   trackId: TrackId;
-  pitch: LatticePitch;
+  pitch: PythagoreanMonzo;
   frequencyHz: number;
   velocity: NoteVoicePlan['velocity'];
   phase: 'starting' | 'sounding';
@@ -97,7 +97,7 @@ export function createAudition(
 
   function startVoice(
     key: string,
-    pitch: LatticePitch,
+    pitch: PythagoreanMonzo,
     velocity: Extract<AuditionRequest, { type: 'start' }>['velocity'],
     trackId: TrackId,
     ignoreDuplicate: boolean,

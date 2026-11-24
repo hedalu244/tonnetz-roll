@@ -25,7 +25,7 @@ import {
 import type { Point, SnapPolicy } from '../core/geometry';
 import { representativeProjection, tickToX, xToTick } from '../core/geometry';
 import { makeDuration, makeNoteId, makeVelocity } from '../core/model';
-import type { LatticePitch, Tick } from '../core/model';
+import type { PythagoreanMonzo, Tick } from '../core/model';
 import { representGridStep } from '../core/pitch';
 import { gridCellAt, gridMap } from '../core/timeline';
 import type {
@@ -48,7 +48,7 @@ import { pressSelection } from './pointer-press';
 import type { PointerPress } from './pointer-press';
 
 type ResolvedInputStart = Readonly<{
-  pitch: LatticePitch;
+  pitch: PythagoreanMonzo;
   anchor: Tick;
   anchorOffsetPx: number;
   options: GestureOptions;
@@ -302,7 +302,10 @@ export function createPointerGestureStart(
     return input;
   }
 
-  function pitchForStep(scene: EditorScene, step: number): LatticePitch | null {
+  function pitchForStep(
+    scene: EditorScene,
+    step: number,
+  ): PythagoreanMonzo | null {
     const transform = scene.geometry.tonnetz;
     if (transform === null) {
       context.addNotice('現在の表示設定では音高の代表座標を求められません。');
@@ -557,7 +560,7 @@ export function createPointerGestureStart(
       hit.kind !== 'roll-background'
     )
       return null;
-    let pitch: LatticePitch | null;
+    let pitch: PythagoreanMonzo | null;
     let anchor = context.state.editor.session.editHead;
     let anchorOffsetPx = 0;
     const options = dependencies.gesture.options(
@@ -578,8 +581,7 @@ export function createPointerGestureStart(
         hit.step >= range.min &&
         hit.step <= range.max
           ? {
-              basisId: context.state.editor.project.space.basis.id,
-              coord: hit.coord,
+              ...hit.pitch,
             }
           : null;
     } else if (hit.kind === 'key') {

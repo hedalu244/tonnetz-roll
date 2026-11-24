@@ -79,7 +79,6 @@ function note(
 ): Note {
   const transform = createDefaultViewConfig();
   const spaceProjection = {
-    basisId: project.space.basis.id,
     horizontalForm: transform.tonnetzHorizontalForm,
   };
   const pitch = required(
@@ -1427,7 +1426,7 @@ describe('C12 note edit runtime', () => {
       ok: true,
       value: { stepFromOrigin: 19 },
     });
-    expect(transposed.pitch.coord).toEqual({ u: 1, v: 1 });
+    expect(transposed.pitch).toEqual({ two: 1, three: 0 });
     editor.dispose();
   });
 

@@ -44,7 +44,6 @@ function note(id: string, velocity: number): Note {
       required(makeMidiNote(60)),
       DEFAULT_MIDI_REFERENCE,
       {
-        basisId: project.space.basis.id,
         horizontalForm: view.tonnetzHorizontalForm,
       },
     ),

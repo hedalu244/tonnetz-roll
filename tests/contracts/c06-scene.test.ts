@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import type {
-  LatticeCoord,
+  PythagoreanMonzo,
   Note,
   NoteId,
   Project,
@@ -50,7 +50,7 @@ const APPEARANCE = resolveAppearance(
 function makeNote(
   project: Project,
   id: string,
-  coord: LatticeCoord,
+  pitch: PythagoreanMonzo,
   start = 0,
   duration = 480,
   trackId: TrackId = project.tracks[0]!.id,
@@ -58,7 +58,7 @@ function makeNote(
   return {
     id: id as NoteId,
     trackId,
-    pitch: { basisId: project.space.basis.id, coord },
+    pitch,
     start: start as Tick,
     duration: duration as TickDuration,
     velocity: 96 as Note['velocity'],
@@ -338,11 +338,11 @@ describe('C06 scene', () => {
     const project = createDefaultProject();
     const view = createDefaultViewConfig();
     const high = {
-      ...makeNote(project, 'high', { u: 0, v: 0 }),
+      ...makeNote(project, 'high', { two: 0, three: 0 }),
       velocity: VELOCITY_MAX as Note['velocity'],
     };
     const low = {
-      ...makeNote(project, 'low', { u: 0, v: 0 }, 240),
+      ...makeNote(project, 'low', { two: 0, three: 0 }, 240),
       velocity: 1 as Note['velocity'],
     };
     const scene = sceneWith(
@@ -392,11 +392,11 @@ describe('C06 scene', () => {
     const project = createDefaultProject();
     const notes = [
       {
-        ...makeNote(project, 'velocity-31', { u: 0, v: 0 }),
+        ...makeNote(project, 'velocity-31', { two: 0, three: 0 }),
         velocity: 31 as Note['velocity'],
       },
       {
-        ...makeNote(project, 'velocity-63', { u: 0, v: 0 }, 240),
+        ...makeNote(project, 'velocity-63', { two: 0, three: 0 }, 240),
         velocity: 63 as Note['velocity'],
       },
     ];
@@ -444,7 +444,7 @@ describe('C06 scene', () => {
   test('uses the configured velocity lane value lines', () => {
     const project = createDefaultProject();
     const note = {
-      ...makeNote(project, 'velocity-50', { u: 0, v: 0 }),
+      ...makeNote(project, 'velocity-50', { two: 0, three: 0 }),
       velocity: 50 as Note['velocity'],
     };
     const scene = sceneWith(
@@ -475,8 +475,8 @@ describe('C06 scene', () => {
 
   test('hits only the velocity tip circle and prioritizes distance, selection, then front', () => {
     const project = createDefaultProject();
-    const first = makeNote(project, 'first', { u: 0, v: 0 });
-    const second = makeNote(project, 'second', { u: 0, v: 0 });
+    const first = makeNote(project, 'first', { two: 0, three: 0 });
+    const second = makeNote(project, 'second', { two: 0, three: 0 });
     const faster = { ...first, velocity: 100 as Note['velocity'] };
     const velocityPreview = new Map([
       ['first' as NoteId, 100 as Note['velocity']],
@@ -622,7 +622,7 @@ describe('C06 scene', () => {
 
   test('ignores locked velocity tips and stems that start before the lane', () => {
     const project = createDefaultProject();
-    const first = makeNote(project, 'first', { u: 0, v: 0 });
+    const first = makeNote(project, 'first', { two: 0, three: 0 });
     const lockedTrack: Track = {
       id: 'locked-track' as TrackId,
       name: 'Locked Track',
@@ -688,7 +688,7 @@ describe('C06 scene', () => {
 
   test('keeps velocity stems for notes outside the visible pitch rows', () => {
     const project = createDefaultProject();
-    const note = makeNote(project, 'offscreen-pitch', { u: 0, v: 0 });
+    const note = makeNote(project, 'offscreen-pitch', { two: 0, three: 0 });
     const visibleSession = {
       ...createDefaultSession(project),
       velocityLaneVisible: true,
@@ -780,15 +780,15 @@ describe('C06 scene', () => {
 
   test('keeps a step row aligned across Tonnetz, keyboard, roll, and notes', () => {
     const project = createDefaultProject();
-    const note = makeNote(project, 'c4', { u: 0, v: 0 });
-    const e4 = makeNote(project, 'e4', { u: 0, v: 1 });
+    const note = makeNote(project, 'c4', { two: 0, three: 0 });
+    const e4 = makeNote(project, 'e4', { two: -6, three: 4 });
     const input = makeInput({ ...project, notes: [note, e4] });
     const scene = sceneWith(input);
     const node = scene.tonnetz.nodes.find(
-      ({ step, coord }) => step === 0 && coord.u === 0 && coord.v === 0,
+      ({ step, pitch }) => step === 0 && pitch.two === 0 && pitch.three === 0,
     );
     const e4Node = scene.tonnetz.nodes.find(
-      ({ step, coord }) => step === 4 && coord.u === 0 && coord.v === 1,
+      ({ step, pitch }) => step === 4 && pitch.two === -6 && pitch.three === 4,
     );
     const row = scene.pitchRows.find(({ step }) => step === 0);
     const e4Row = scene.pitchRows.find(({ step }) => step === 4);
@@ -826,18 +826,15 @@ describe('C06 scene', () => {
         originHz: base.space.tuning.originHz,
         periodRatio: { numerator: 2, denominator: 1 },
         stepsPerPeriod: 19,
-        generatorSteps: [7, 12],
+        generatorSteps: [19, 30],
       },
     };
-    const note = makeNote(base, 'step-zero', { u: 0, v: 0 });
+    const note = makeNote(base, 'step-zero', { two: 0, three: 0 });
     const project = { ...base, space, notes: [note] };
-    const step19Pitch = Object.freeze({ u: 1, v: 1 });
+    const step19Pitch = Object.freeze({ two: 1, three: 0 });
     const preview = {
       trackId: project.tracks[0]!.id,
-      pitch: {
-        basisId: project.space.basis.id,
-        coord: step19Pitch,
-      },
+      pitch: step19Pitch,
       direction: 'forward' as const,
       start: 0 as Tick,
       duration: 480 as TickDuration,
@@ -854,10 +851,10 @@ describe('C06 scene', () => {
     const row19 = scene.pitchRows.find(({ step }) => step === 19);
     const noteRect = scene.roll.notes.find(({ id }) => id === note.id);
     const node = scene.tonnetz.nodes.find(
-      ({ step, coord }) => step === 0 && coord.u === 0 && coord.v === 0,
+      ({ step, pitch }) => step === 0 && pitch.two === 0 && pitch.three === 0,
     );
     const node19 = scene.tonnetz.nodes.find(
-      ({ step, coord }) => step === 19 && coord.u === 1 && coord.v === 1,
+      ({ step, pitch }) => step === 19 && pitch.two === 1 && pitch.three === 0,
     );
 
     expect(row).toMatchObject({
@@ -930,10 +927,10 @@ describe('C06 scene', () => {
       }),
     );
     const origin = scene.tonnetz.nodes.find(
-      ({ step, coord }) => step === 0 && coord.u === 0 && coord.v === 0,
+      ({ step, pitch }) => step === 0 && pitch.two === 0 && pitch.three === 0,
     );
     const primitiveUnison = scene.tonnetz.nodes.find(
-      ({ step, coord }) => step === 0 && coord.u === 4 && coord.v === -3,
+      ({ step, pitch }) => step === 0 && pitch.two === 4 && pitch.three === -3,
     );
 
     expect(origin).toBeDefined();
@@ -1067,16 +1064,16 @@ describe('C06 scene', () => {
       }),
     );
     const defaultNode = normal.tonnetz.nodes.find(
-      ({ coord }) => coord.u === 0 && coord.v === 0,
+      ({ pitch }) => pitch.two === 0 && pitch.three === 0,
     );
     const halfNode = halfHeight.tonnetz.nodes.find(
-      ({ coord }) => coord.u === 0 && coord.v === 0,
+      ({ pitch }) => pitch.two === 0 && pitch.three === 0,
     );
     const neighbor = normal.tonnetz.nodes.find(
-      ({ coord }) => coord.u === 1 && coord.v === 0,
+      ({ pitch }) => pitch.two === 5 && pitch.three === -3,
     );
     const halfNeighbor = halfHeight.tonnetz.nodes.find(
-      ({ coord }) => coord.u === 1 && coord.v === 0,
+      ({ pitch }) => pitch.two === 5 && pitch.three === -3,
     );
     expect(defaultNode).toBeDefined();
     expect(halfNode).toBeDefined();
@@ -1116,14 +1113,6 @@ describe('C06 scene', () => {
     const expected = [
       {
         height: 16,
-        ringGap: 3,
-        ringWidth: 2,
-        nodeBorderWidth: 1,
-        edgeWidth: 1,
-        labelFontSize: 13,
-      },
-      {
-        height: 8,
         ringGap: 1.5,
         ringWidth: 1,
         nodeBorderWidth: 0.5,
@@ -1131,19 +1120,27 @@ describe('C06 scene', () => {
         labelFontSize: 6.5,
       },
       {
+        height: 8,
+        ringGap: 0.75,
+        ringWidth: 0.5,
+        nodeBorderWidth: 0.25,
+        edgeWidth: 0.25,
+        labelFontSize: 3.25,
+      },
+      {
         height: 32,
-        ringGap: 6,
-        ringWidth: 4,
-        nodeBorderWidth: 2,
-        edgeWidth: 2,
-        labelFontSize: 26,
+        ringGap: 3,
+        ringWidth: 2,
+        nodeBorderWidth: 1,
+        edgeWidth: 1,
+        labelFontSize: 13,
       },
     ];
 
     for (const values of expected) {
       const scene = sceneAt(values.height);
       const node = scene.tonnetz.nodes.find(
-        ({ coord }) => coord.u === 0 && coord.v === 0,
+        ({ pitch }) => pitch.two === 0 && pitch.three === 0,
       );
       expect(node).toBeDefined();
       expect(node!.emphasisRadii.ringRadius - node!.radius).toBe(
@@ -1183,7 +1180,7 @@ describe('C06 scene', () => {
         }),
       );
 
-    const readable = sceneAt(12);
+    const readable = sceneAt(24);
     expect(readable.tonnetz.nodes.length).toBeGreaterThan(0);
     expect(readable.tonnetz.metrics.labelFontSize).toBe(9.75);
     expect(readable.tonnetz.nodes.every(({ label }) => label !== null)).toBe(
@@ -1198,11 +1195,11 @@ describe('C06 scene', () => {
       );
     }
 
-    const atMinimum = sceneAt(16, 13);
+    const atMinimum = sceneAt(32, 13);
     expect(atMinimum.tonnetz.nodes.every(({ label }) => label !== null)).toBe(
       true,
     );
-    const belowMinimum = sceneAt(16, 13.5);
+    const belowMinimum = sceneAt(32, 13.5);
     expect(
       belowMinimum.tonnetz.nodes.every(({ label }) => label === null),
     ).toBe(true);
@@ -1213,11 +1210,11 @@ describe('C06 scene', () => {
     const session = createDefaultSession(project);
     const baseScene = sceneWith(makeInput(project));
     const baseNode = baseScene.tonnetz.nodes.find(
-      ({ coord }) => coord.u === 0 && coord.v === 0,
+      ({ pitch }) => pitch.two === 0 && pitch.three === 0,
     );
     expect(baseNode).toBeDefined();
-    expect(baseNode!.radius).toBe(28);
-    expect(baseNode!.emphasisRadii.ringRadius + 1).toBe(32);
+    expect(baseNode!.radius).toBe(14);
+    expect(baseNode!.emphasisRadii.ringRadius + 0.5).toBe(16);
     const area = baseScene.geometry.layout.tonnetz;
     const buildWithNodeAboveArea = (distanceAbove: number) => {
       const scrollDelta = baseNode!.center.y - area.y + distanceAbove;
@@ -1234,9 +1231,9 @@ describe('C06 scene', () => {
       );
     };
 
-    const ringOverlapping = buildWithNodeAboveArea(30);
+    const ringOverlapping = buildWithNodeAboveArea(15);
     const ringNode = ringOverlapping.tonnetz.nodes.find(
-      ({ coord }) => coord.u === 0 && coord.v === 0,
+      ({ pitch }) => pitch.two === 0 && pitch.three === 0,
     );
     expect(ringNode).toBeDefined();
     const hit = hitTest(ringOverlapping, 'tonnetz', {
@@ -1246,14 +1243,14 @@ describe('C06 scene', () => {
     expect(hit).not.toEqual(
       expect.objectContaining({
         kind: 'tonnetz-node',
-        coord: { u: 0, v: 0 },
+        pitch: { two: 0, three: 0 },
       }),
     );
 
-    const ringOutside = buildWithNodeAboveArea(33);
+    const ringOutside = buildWithNodeAboveArea(18);
     expect(
       ringOutside.tonnetz.nodes.some(
-        ({ coord }) => coord.u === 0 && coord.v === 0,
+        ({ pitch }) => pitch.two === 0 && pitch.three === 0,
       ),
     ).toBe(false);
   });
@@ -1279,7 +1276,7 @@ describe('C06 scene', () => {
 
   test('glows every visible lattice coordinate of an active absolute pitch', () => {
     const project = createDefaultProject();
-    const note = makeNote(project, 'c4', { u: 0, v: 0 });
+    const note = makeNote(project, 'c4', { two: 0, three: 0 });
     const input = makeInput(
       { ...project, notes: [note] },
       {
@@ -1309,12 +1306,15 @@ describe('C06 scene', () => {
 
   test('limits visible rows, notes, and lattice nodes to their viewports', () => {
     const project = createDefaultProject();
-    const outsideRange = makeNote(project, 'too-high', { u: 1000, v: 0 });
-    const outsideTime = makeNote(project, 'earlier', { u: 0, v: 0 }, 0);
+    const outsideRange = makeNote(project, 'too-high', {
+      two: 5000,
+      three: -3000,
+    });
+    const outsideTime = makeNote(project, 'earlier', { two: 0, three: 0 }, 0);
     const outsidePitch = makeNote(
       project,
       'offscreen-pitch',
-      { u: 0, v: 0 },
+      { two: 0, three: 0 },
       960,
     );
     const input = makeInput(
@@ -1368,19 +1368,21 @@ describe('C06 scene', () => {
       unscrolled.pitchRows.map(({ step }) => step),
     );
     expect(
-      scrolled.tonnetz.nodes.map(({ coord }) => `${coord.u},${coord.v}`),
+      scrolled.tonnetz.nodes.map(({ pitch }) => `${pitch.two},${pitch.three}`),
     ).not.toEqual(
-      unscrolled.tonnetz.nodes.map(({ coord }) => `${coord.u},${coord.v}`),
+      unscrolled.tonnetz.nodes.map(
+        ({ pitch }) => `${pitch.two},${pitch.three}`,
+      ),
     );
   });
 
   test('uses visible key and note shapes for hit testing', () => {
     const project = createDefaultProject();
-    const first = makeNote(project, 'first', { u: 0, v: 0 });
-    const second = makeNote(project, 'second', { u: 0, v: 0 });
+    const first = makeNote(project, 'first', { two: 0, three: 0 });
+    const second = makeNote(project, 'second', { two: 0, three: 0 });
     const scene = sceneWith(makeInput({ ...project, notes: [first, second] }));
     const node = scene.tonnetz.nodes.find(
-      ({ step, coord }) => step === 0 && coord.u === 0 && coord.v === 0,
+      ({ step, pitch }) => step === 0 && pitch.two === 0 && pitch.three === 0,
     )!;
     const outsideNode = hitTest(scene, 'tonnetz', {
       x: node.center.x + node.radius + 1,
@@ -1411,7 +1413,7 @@ describe('C06 scene', () => {
 
   test('uses edge zones while keeping the center of a short note grabbable', () => {
     const project = createDefaultProject();
-    const short = makeNote(project, 'short', { u: 0, v: 0 }, 0, 16);
+    const short = makeNote(project, 'short', { two: 0, three: 0 }, 0, 16);
     const scene = sceneWith(makeInput({ ...project, notes: [short] }));
     const rect = scene.roll.notes[0]!.rect;
     const at = (x: number) =>
@@ -1424,7 +1426,13 @@ describe('C06 scene', () => {
 
   test('uses the configured edge width with a one-third cap and can disable the left edge', () => {
     const project = createDefaultProject();
-    const longNote = makeNote(project, 'wide-handle', { u: 0, v: 0 }, 0, 960);
+    const longNote = makeNote(
+      project,
+      'wide-handle',
+      { two: 0, three: 0 },
+      0,
+      960,
+    );
     const narrowHandleScene = sceneWith(
       makeInput(
         { ...project, notes: [longNote] },
@@ -1446,7 +1454,9 @@ describe('C06 scene', () => {
       makeInput(
         {
           ...project,
-          notes: [makeNote(project, 'short-handle', { u: 0, v: 0 }, 0, 16)],
+          notes: [
+            makeNote(project, 'short-handle', { two: 0, three: 0 }, 0, 16),
+          ],
         },
         {
           noteEditing: {
@@ -1494,7 +1504,7 @@ describe('C06 scene', () => {
 
   test('hides moved source notes before calculating active cross-section glow', () => {
     const project = createDefaultProject();
-    const active = makeNote(project, 'hidden-source', { u: 0, v: 0 });
+    const active = makeNote(project, 'hidden-source', { two: 0, three: 0 });
     const scene = sceneWith(
       makeInput(
         { ...project, notes: [active] },
@@ -1531,16 +1541,16 @@ describe('C06 scene', () => {
       ...base,
       tracks,
       notes: [
-        makeNote(base, 'left-track', { u: 0, v: 0 }),
+        makeNote(base, 'left-track', { two: 0, three: 0 }),
         makeNote(
           base,
           'selected-track',
-          { u: 4, v: -3 },
+          { two: 38, three: -24 },
           0,
           480,
           selectedTrack.id,
         ),
-        makeNote(base, 'drums-note', { u: 0, v: 3 }, 0, 480, drums.id),
+        makeNote(base, 'drums-note', { two: -18, three: 12 }, 0, 480, drums.id),
       ],
     };
     const input = deepFreeze(
@@ -1599,7 +1609,7 @@ describe('C06 scene', () => {
     const note = makeNote(
       base,
       'locked-note',
-      { u: 0, v: 0 },
+      { two: 0, three: 0 },
       0,
       480,
       other.id,
@@ -1652,7 +1662,7 @@ describe('C06 scene', () => {
       previews: [
         {
           trackId: project.tracks[0]!.id,
-          pitch: { basisId: project.space.basis.id, coord: { u: 0, v: 0 } },
+          pitch: { two: 0, three: 0 },
           direction: 'forward',
           start: 0 as Tick,
           duration: null,
@@ -1687,7 +1697,7 @@ describe('C06 scene', () => {
         previews: [
           {
             trackId: project.tracks[0]!.id,
-            pitch: { basisId: project.space.basis.id, coord: { u: 0, v: 0 } },
+            pitch: { two: 0, three: 0 },
             direction: 'backward',
             start: 240 as Tick,
             duration: 120 as TickDuration,
@@ -1708,7 +1718,13 @@ describe('C06 scene', () => {
 
   test('labels the moving edge after a reversed right-edge resize', () => {
     const project = createDefaultProject();
-    const target = makeNote(project, 'reversed-edge', { u: 0, v: 0 }, 240, 240);
+    const target = makeNote(
+      project,
+      'reversed-edge',
+      { two: 0, three: 0 },
+      240,
+      240,
+    );
     const resolved = resolvePitch(project.space, target.pitch);
     if (!resolved.ok || resolved.value.stepFromOrigin === null)
       throw new Error('scene note step fixture is invalid');
@@ -1816,7 +1832,7 @@ describe('C06 scene', () => {
       makeInput(project, {
         view: {
           ...createDefaultViewConfig(),
-          tonnetzHorizontalForm: [3, 4],
+          tonnetzHorizontalForm: { two: 12, three: 19 },
         },
       }),
     );

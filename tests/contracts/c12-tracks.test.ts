@@ -78,10 +78,7 @@ function projectWithTracks(): Project {
   const note = (id: string, trackId: TrackId, start: number): Note => ({
     id: noteId(id),
     trackId,
-    pitch: {
-      basisId: base.space.basis.id,
-      coord: { u: 0, v: 0 },
-    },
+    pitch: { two: 0, three: 0 },
     start: start as Note['start'],
     duration: 240 as Note['duration'],
     velocity: 96 as Note['velocity'],

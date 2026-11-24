@@ -22,10 +22,7 @@ describe('C07 MIDI output', () => {
     });
     const voice = deepFreeze({
       trackId: project.tracks[0]!.id,
-      pitch: {
-        ...project.notes[0]!.pitch,
-        coord: { u: 1, v: 0 },
-      },
+      pitch: { two: 5, three: -3 },
     });
     const before = structuredClone({ project, voice });
 

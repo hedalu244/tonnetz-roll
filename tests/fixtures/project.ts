@@ -1,5 +1,4 @@
 import type {
-  BasisId,
   NoteId,
   Project,
   Tick,
@@ -14,19 +13,12 @@ export function createProject(overrides: Partial<Project> = {}): Project {
     title: 'Fixture project',
     ppq: 960,
     space: {
-      basis: {
-        id: 'basis-1' as BasisId,
-        generators: [
-          { two: 5, three: -3 },
-          { two: -6, three: 4 },
-        ],
-      },
       tuning: {
         kind: 'equal-step',
         originHz: 261.625565,
         periodRatio: { numerator: 2, denominator: 1 },
         stepsPerPeriod: 12,
-        generatorSteps: [7, 4],
+        generatorSteps: [20, 31],
       },
     },
     tracks: [
@@ -43,10 +35,7 @@ export function createProject(overrides: Partial<Project> = {}): Project {
       {
         id: 'note-1' as NoteId,
         trackId: 'track-1' as TrackId,
-        pitch: {
-          basisId: 'basis-1' as BasisId,
-          coord: { u: 0, v: 0 },
-        },
+        pitch: { two: 0, three: 0 },
         start: 0 as Tick,
         duration: 240 as TickDuration,
         velocity: 96 as Velocity,

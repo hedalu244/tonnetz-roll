@@ -26,8 +26,7 @@ import { deepFreeze } from '../fixtures/project';
 import { expectEditGestureCommit } from '../fixtures/gesture';
 
 const projection = Object.freeze({
-  basisId: createDefaultProject().space.basis.id,
-  horizontalForm: Object.freeze([1, 0]) as readonly [number, number],
+  horizontalForm: Object.freeze({ two: 2, three: 3 }),
 });
 
 function audioTime(seconds: number) {
@@ -53,7 +52,7 @@ function context(
     trackId: project.tracks[0]!.id,
     grid: gridMap(project, createDefaultSession(project).grid),
     space: project.space,
-    projection: { ...projection, basisId: project.space.basis.id },
+    projection,
     midiReference: DEFAULT_MIDI_REFERENCE,
     ids: validIds,
   });
@@ -150,14 +149,14 @@ describe('C11 step input', () => {
       type: 'start-voice',
       key: 'step:0:60',
       trackId: inputContext.trackId,
-      pitch: { basisId: inputContext.space.basis.id, coord: { u: 0, v: 0 } },
+      pitch: { two: 0, three: 0 },
       velocity: 72,
     });
     expect(second.audition).toEqual({
       type: 'start-voice',
       key: 'step:0:64',
       trackId: inputContext.trackId,
-      pitch: { basisId: inputContext.space.basis.id, coord: { u: 0, v: 1 } },
+      pitch: { two: -6, three: 4 },
       velocity: 111,
     });
     expect(firstRelease.commit).toBeNull();
@@ -190,9 +189,9 @@ describe('C11 step input', () => {
     const previews = stepInputPreviews(second.state, inputContext);
 
     expect(previews).toHaveLength(2);
-    expect(previews.map(({ pitch }) => pitch.coord)).toEqual([
-      { u: 0, v: 0 },
-      { u: 0, v: 1 },
+    expect(previews.map(({ pitch }) => pitch)).toEqual([
+      { two: 0, three: 0 },
+      { two: -6, three: 4 },
     ]);
     expect(
       previews.every(

@@ -1,11 +1,8 @@
 export type {
   AudioSeconds,
-  BasisDefinition,
-  BasisId,
   Diagnostic,
-  LatticeCoord,
-  LatticePitch,
   MidiNote,
+  MonzoForm,
   MeterPoint,
   MusicalSpace,
   Note,
@@ -44,7 +41,6 @@ export type { ColorError } from './color';
 export {
   err,
   makeAudioSeconds,
-  makeBasisId,
   makeDuration,
   makeMidiNote,
   makeNoteId,
@@ -54,6 +50,7 @@ export {
   makeTrackId,
   makeVelocity,
   makeVoiceId,
+  samePythagoreanMonzo,
   MIDI_CHANNEL_MAX,
   MIDI_NOTE_MAX,
   ok,

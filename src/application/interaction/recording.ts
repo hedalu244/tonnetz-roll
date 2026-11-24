@@ -5,7 +5,7 @@ import type {
 } from '../../core/midi';
 import { makeDuration, makeTick } from '../../core/model';
 import type {
-  LatticePitch,
+  PythagoreanMonzo,
   MidiNote,
   MusicalSpace,
   Note,
@@ -22,7 +22,7 @@ import type { NotePreview } from '../scene';
 import type { AuditionRequest } from './gesture-types';
 
 export type RecordingHeldKey = Readonly<{
-  pitch: LatticePitch;
+  pitch: PythagoreanMonzo;
   velocity: Velocity;
   start: Tick;
   pass: number;
@@ -208,10 +208,7 @@ export function reduceRecording(
     if (start === null) return transition(state);
 
     const key: RecordingHeldKey = Object.freeze({
-      pitch: Object.freeze({
-        basisId: mapped.value.basisId,
-        coord: Object.freeze({ ...mapped.value.coord }),
-      }),
+      pitch: Object.freeze({ ...mapped.value }),
       velocity: event.velocity,
       start,
       pass: context.position.pass,

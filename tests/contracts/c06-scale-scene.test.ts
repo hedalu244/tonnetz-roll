@@ -98,7 +98,6 @@ function pitch(project: Project, midi: number) {
     midi as MidiNote,
     DEFAULT_MIDI_REFERENCE,
     {
-      basisId: project.space.basis.id,
       horizontalForm: DEFAULT_TONNETZ_HORIZONTAL,
     },
   );

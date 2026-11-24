@@ -59,7 +59,6 @@ const project: Project = deepFreeze({
   notes: [],
 });
 const projection = deepFreeze({
-  basisId: project.space.basis.id,
   horizontalForm: DEFAULT_TONNETZ_HORIZONTAL,
 });
 const pitchSystem = createDefaultPitchSystem(project.space);
@@ -195,7 +194,7 @@ describe('C05 note commands', () => {
           transposeNotes(
             [firstTarget],
             1,
-            { u: 1, v: 0 },
+            { two: 5 * 1 - 6 * 0, three: -3 * 1 + 4 * 0 },
             contextFor('drag-start'),
           ),
           500,
@@ -349,11 +348,8 @@ describe('C05 note commands', () => {
     const alternateCoordinate = deepFreeze({
       ...note('join-alt-coordinate', 60, 320, 80),
       pitch: {
-        ...first.pitch,
-        coord: {
-          u: first.pitch.coord.u + 4,
-          v: first.pitch.coord.v - 3,
-        },
+        two: first.pitch.two + 19,
+        three: first.pitch.three - 12,
       },
     });
     const result = joinNotes(
@@ -382,7 +378,7 @@ describe('C05 note commands', () => {
               start: 0,
               duration: 400,
               velocity: 72,
-              pitch: { coord: first.pitch.coord },
+              pitch: first.pitch,
             },
           ],
         },
@@ -431,13 +427,13 @@ describe('C05 note commands', () => {
     const startResult = transposeNotes(
       targets,
       1,
-      { u: 1, v: 0 },
+      { two: 5 * 1 - 6 * 0, three: -3 * 1 + 4 * 0 },
       context('drag-start'),
     );
     const endResult = transposeNotes(
       targets,
       1,
-      { u: 1, v: 0 },
+      { two: 5 * 1 - 6 * 0, three: -3 * 1 + 4 * 0 },
       context('drag-end'),
     );
 
@@ -454,7 +450,7 @@ describe('C05 note commands', () => {
     const reversed = transposeNotes(
       deepFreeze([target(changed.notes[0]!), target(changed.notes[1]!)]),
       -1,
-      { u: -1, v: 0 },
+      { two: 5 * -1 - 6 * 0, three: -3 * -1 + 4 * 0 },
       context(),
     );
     if (reversed?.kind !== 'edit' || reversed.command.type !== 'replace-notes')
@@ -470,7 +466,7 @@ describe('C05 note commands', () => {
       transposeNotes(
         [target(noteAtStep('top', range.max, 0, 240))],
         1,
-        { u: 1, v: 0 },
+        { two: 5 * 1 - 6 * 0, three: -3 * 1 + 4 * 0 },
         context(),
       ),
     ).toBeNull();
@@ -686,9 +682,9 @@ describe('C05 note commands', () => {
       secondTrack.id,
       secondTrack.id,
     ]);
-    expect(pasted.command.notes.map(({ pitch }) => pitch.coord)).toEqual([
-      first.pitch.coord,
-      second.pitch.coord,
+    expect(pasted.command.notes.map(({ pitch }) => pitch)).toEqual([
+      first.pitch,
+      second.pitch,
     ]);
     expect(pasted.after).toEqual({ selection: 'affected', editHead: 1360 });
     expect(pastedStart.after).toEqual({

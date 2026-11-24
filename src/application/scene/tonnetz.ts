@@ -1,5 +1,5 @@
-import type { LatticeCoord, Project } from '../../core/model';
-import { coordToPoint, representativeProjection } from '../../core/geometry';
+import type { PythagoreanMonzo, Project } from '../../core/model';
+import { pitchToPoint, representativeProjection } from '../../core/geometry';
 import type {
   Point,
   Rect,
@@ -7,26 +7,19 @@ import type {
   TonnetzShape,
 } from '../../core/geometry';
 import { log2HzToY } from '../../core/geometry';
-import { representGridStep, resolvePitch } from '../../core/pitch';
+import {
+  representGridStep,
+  resolvePitch,
+  samePitchPeriod,
+} from '../../core/pitch';
 import type { PitchSystem } from '../../core/pitch';
 import type { TonnetzEdge, TonnetzMetrics, TonnetzNode } from './types';
 import type { SceneStyleResolver } from './style-resolver';
 import { stepInfo } from './scene-common';
 import { finiteNonNegative } from './geometry';
 
-function pointKey(coord: LatticeCoord): string {
-  return `${coord.u},${coord.v}`;
-}
-
-function greatestCommonDivisor(left: number, right: number): number {
-  let a = Math.abs(left);
-  let b = Math.abs(right);
-  while (b !== 0) {
-    const remainder = a % b;
-    a = b;
-    b = remainder;
-  }
-  return a;
+function pitchKey(pitch: PythagoreanMonzo): string {
+  return `${pitch.two},${pitch.three}`;
 }
 
 export type TonnetzMetricsInput = Readonly<{
@@ -83,12 +76,11 @@ export function buildTonnetzNodes(
   const metrics = input.metrics;
   const drawnRadius = ringRadius + metrics.ringWidth / 2;
   const showLabel = metrics.labelFontSize >= input.labelMinFontPx;
-  const [a, b] = space.tuning.generatorSteps;
-  const divisor = greatestCommonDivisor(a, b);
-  if (divisor === 0) return Object.freeze([]);
-  const cycleU = b / divisor;
-  const cycleV = -a / divisor;
-  const periodX = transform.uVector.x * cycleU + transform.vVector.x * cycleV;
+  const cycle = samePitchPeriod(space);
+  if (!cycle.ok) return Object.freeze([]);
+  const periodX =
+    transform.twoVector.x * cycle.value.two +
+    transform.threeVector.x * cycle.value.three;
   if (!Number.isFinite(periodX) || periodX === 0) return Object.freeze([]);
   const projection = representativeProjection(transform);
   const nodes: TonnetzNode[] = [];
@@ -107,8 +99,8 @@ export function buildTonnetzNodes(
     if (info === null) continue;
     const representative = representGridStep(space, step, projection);
     if (!representative.ok) continue;
-    const base = representative.value.coord;
-    const baseX = coordToPoint(transform, base).x;
+    const base = representative.value;
+    const baseX = pitchToPoint(transform, base).x;
     // シアー時に領域の軸平行境界を逆変換すると候補が膨らむため、周期列を横方向で絞る。
     const first = (area.x - drawnRadius - baseX) / periodX;
     const last = (area.x + area.width + drawnRadius - baseX) / periodX;
@@ -117,11 +109,11 @@ export function buildTonnetzNodes(
     if (!Number.isSafeInteger(minPeriod) || !Number.isSafeInteger(maxPeriod))
       continue;
     for (let period = minPeriod; period <= maxPeriod; period += 1) {
-      const u = base.u + period * cycleU;
-      const v = base.v + period * cycleV;
-      if (!Number.isSafeInteger(u) || !Number.isSafeInteger(v)) continue;
-      const coord = Object.freeze({ u, v });
-      const center = coordToPoint(transform, coord);
+      const two = base.two + period * cycle.value.two;
+      const three = base.three + period * cycle.value.three;
+      if (!Number.isSafeInteger(two) || !Number.isSafeInteger(three)) continue;
+      const pitch = Object.freeze({ two, three });
+      const center = pitchToPoint(transform, pitch);
       const nearestX = Math.max(
         area.x,
         Math.min(center.x, area.x + area.width),
@@ -141,7 +133,7 @@ export function buildTonnetzNodes(
       }
       nodes.push(
         Object.freeze({
-          coord,
+          pitch,
           step,
           stepInPeriod: info.stepInPeriod,
           colorIndex: info.colorIndex,
@@ -171,7 +163,8 @@ export function buildTonnetzNodes(
   return Object.freeze(
     nodes.sort(
       (left, right) =>
-        left.coord.u - right.coord.u || left.coord.v - right.coord.v,
+        left.pitch.two - right.pitch.two ||
+        left.pitch.three - right.pitch.three,
     ),
   );
 }
@@ -179,13 +172,12 @@ export function buildTonnetzNodes(
 function edgeEndpoint(
   space: Project['space'],
   transform: TonnetzTransform,
-  coord: LatticeCoord,
+  pitch: PythagoreanMonzo,
 ): Readonly<{ step: number | null; point: Point }> {
-  const pitch = { basisId: transform.basisId, coord };
   const resolved = resolvePitch(space, pitch);
   return Object.freeze({
     step: resolved.ok ? resolved.value.stepFromOrigin : null,
-    point: coordToPoint(transform, coord),
+    point: pitchToPoint(transform, pitch),
   });
 }
 
@@ -206,32 +198,32 @@ export function buildTonnetzEdges(
     for (const kind of [0, 1, 2] as const) {
       const direction = input.edgeVectors[kind];
       for (const offset of [0, -1]) {
-        const fromCoord = Object.freeze({
-          u: node.coord.u + offset * direction.u,
-          v: node.coord.v + offset * direction.v,
+        const fromPitch = Object.freeze({
+          two: node.pitch.two + offset * direction.two,
+          three: node.pitch.three + offset * direction.three,
         });
-        const toCoord = Object.freeze({
-          u: fromCoord.u + direction.u,
-          v: fromCoord.v + direction.v,
+        const toPitch = Object.freeze({
+          two: fromPitch.two + direction.two,
+          three: fromPitch.three + direction.three,
         });
         if (
-          !Number.isSafeInteger(fromCoord.u) ||
-          !Number.isSafeInteger(fromCoord.v) ||
-          !Number.isSafeInteger(toCoord.u) ||
-          !Number.isSafeInteger(toCoord.v)
+          !Number.isSafeInteger(fromPitch.two) ||
+          !Number.isSafeInteger(fromPitch.three) ||
+          !Number.isSafeInteger(toPitch.two) ||
+          !Number.isSafeInteger(toPitch.three)
         ) {
           continue;
         }
-        const key = `${pointKey(fromCoord)}>${pointKey(toCoord)}`;
+        const key = `${pitchKey(fromPitch)}>${pitchKey(toPitch)}`;
         if (edges.has(key)) continue;
-        const from = edgeEndpoint(space, transform, fromCoord);
-        const to = edgeEndpoint(space, transform, toCoord);
+        const from = edgeEndpoint(space, transform, fromPitch);
+        const to = edgeEndpoint(space, transform, toPitch);
         edges.set(
           key,
           Object.freeze({
             kind,
-            fromCoord,
-            toCoord,
+            fromPitch,
+            toPitch,
             from: from.point,
             to: to.point,
             fromStep: from.step,

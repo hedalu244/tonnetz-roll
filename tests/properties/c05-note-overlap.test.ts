@@ -23,7 +23,6 @@ import { deepFreeze } from '../fixtures/project';
 
 const project = deepFreeze({ ...createDefaultProject(), notes: [] });
 const projection = {
-  basisId: project.space.basis.id,
   horizontalForm: DEFAULT_TONNETZ_HORIZONTAL,
 };
 const basePitchResult = pitchFromMidi(

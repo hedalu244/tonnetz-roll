@@ -1,15 +1,17 @@
 import { describe, expect, test } from 'vitest';
 import {
-  makeBasisId,
   makeMidiNote,
   type ScaleDefinition,
   type MusicalSpace,
   type RepresentativeProjection,
 } from '../../src/core/model';
+import { buildTonnetzShape } from '../../src/core/geometry';
 import {
   inspectPitchSpace,
+  monzoLog2Sizes,
   representGridStep,
   resolvePitch,
+  samePitchPeriod,
   scalePitchClasses,
   buildPitchSystem,
   describeStep,
@@ -30,31 +32,18 @@ import {
 import { createPitchSystemFixture } from '../fixtures/pitch';
 import { createProject, deepFreeze } from '../fixtures/project';
 
-const basisId = makeBasisId('initial-basis');
-const otherBasisId = makeBasisId('other-basis');
-if (!basisId.ok || !otherBasisId.ok)
-  throw new Error('fixture basis ID is invalid');
-
 const initialSpace: MusicalSpace = {
-  basis: {
-    id: basisId.value,
-    generators: [
-      { two: -2, three: 1 },
-      { two: 2, three: -1 },
-    ],
-  },
   tuning: {
     kind: 'equal-step',
     originHz: 440,
     periodRatio: { numerator: 2, denominator: 1 },
     stepsPerPeriod: 12,
-    generatorSteps: [3, 4],
+    generatorSteps: [12, 19],
   },
 };
 
 const initialProjection: RepresentativeProjection = {
-  basisId: basisId.value,
-  horizontalForm: [4, -3],
+  horizontalForm: { two: 3.5, three: 4.5 },
 };
 
 const midiReference: MidiPitchReference = {
@@ -63,7 +52,12 @@ const midiReference: MidiPitchReference = {
   toleranceSemitones: 1e-9,
 };
 
-function expectCoordinate(step: number, u: number, v: number, x: number): void {
+function expectMonzo(
+  step: number,
+  two: number,
+  three: number,
+  x: number,
+): void {
   const result = representGridStep(
     deepFreeze(initialSpace),
     step,
@@ -71,21 +65,21 @@ function expectCoordinate(step: number, u: number, v: number, x: number): void {
   );
   expect(result.ok).toBe(true);
   if (result.ok) {
-    expect(result.value.coord).toEqual({ u, v });
-    expect(4 * result.value.coord.u - 3 * result.value.coord.v).toBe(x);
+    expect(result.value).toEqual({ two, three });
+    expect(3.5 * result.value.two + 4.5 * result.value.three).toBe(x);
   }
 }
 
 function equalStepSpace(
   generatorSteps: readonly [number, number],
+  stepsPerPeriod = 12,
 ): MusicalSpace {
   return {
-    basis: initialSpace.basis,
     tuning: {
       kind: 'equal-step',
       originHz: 440,
       periodRatio: { numerator: 2, denominator: 1 },
-      stepsPerPeriod: 12,
+      stepsPerPeriod,
       generatorSteps,
     },
   };
@@ -93,18 +87,18 @@ function equalStepSpace(
 
 describe('C02 pitch', () => {
   test('resolves equal-step pitches and selects the expected grid representatives', () => {
-    expectCoordinate(0, 0, 0, 0);
-    expectCoordinate(1, -1, 1, -7);
-    expectCoordinate(-1, 1, -1, 7);
-    expectCoordinate(3, 1, 0, 4);
-    expectCoordinate(4, 0, 1, -3);
-    expectCoordinate(7, 1, 1, 1);
-    expectCoordinate(12, 0, 3, -9);
-    expectCoordinate(24, 4, 3, 7);
+    expectMonzo(0, 0, 0, 0);
+    expectMonzo(1, 8, -5, 5.5);
+    expectMonzo(-1, -8, 5, -5.5);
+    expectMonzo(3, 5, -3, 4);
+    expectMonzo(4, -6, 4, -3);
+    expectMonzo(7, -1, 1, 1);
+    expectMonzo(12, 1, 0, 3.5);
+    expectMonzo(24, -17, 12, -5.5);
 
     const sameSound = resolvePitch(
       deepFreeze(initialSpace),
-      deepFreeze({ basisId: basisId.value, coord: { u: 4, v: -3 } }),
+      deepFreeze({ two: 19, three: -12 }),
     );
     expect(sameSound.ok).toBe(true);
     if (sameSound.ok) expect(sameSound.value.stepFromOrigin).toBe(0);
@@ -174,11 +168,8 @@ describe('C02 pitch', () => {
     const movedMidi = pitchToMidi(
       deepFreeze(initialSpace),
       {
-        basisId: base.value.basisId,
-        coord: {
-          u: base.value.coord.u + offset.value.u,
-          v: base.value.coord.v + offset.value.v,
-        },
+        two: base.value.two + offset.value.two,
+        three: base.value.three + offset.value.three,
       },
       midiReference,
     );
@@ -186,10 +177,13 @@ describe('C02 pitch', () => {
     expect(originalMidi.ok && movedMidi.ok).toBe(true);
     if (originalMidi.ok && movedMidi.ok)
       expect(movedMidi.value - originalMidi.value).toBe(7);
-    expect(reverse.value).toEqual({ u: -offset.value.u, v: -offset.value.v });
+    expect(reverse.value).toEqual({
+      two: -offset.value.two,
+      three: -offset.value.three,
+    });
     expect(stepOffset(initialSpace, 0, initialProjection)).toMatchObject({
       ok: true,
-      value: { u: 0, v: 0 },
+      value: { two: 0, three: 0 },
     });
     expect(stepOffset(initialSpace, 1.5, initialProjection)).toMatchObject({
       ok: false,
@@ -337,13 +331,12 @@ describe('C02 pitch', () => {
   test('keeps generic steps when a 12-tone origin does not align with a name', () => {
     const defaultSpace = deepFreeze(createDefaultSpace());
     const space: MusicalSpace = {
-      basis: defaultSpace.basis,
       tuning: {
         kind: 'equal-step',
         originHz: defaultSpace.tuning.originHz * 2 ** (0.1 / 12),
         periodRatio: { numerator: 2, denominator: 1 },
         stepsPerPeriod: 12,
-        generatorSteps: [3, 4],
+        generatorSteps: [12, 19],
       },
     };
     const system = buildPitchSystem(
@@ -456,7 +449,6 @@ describe('C02 pitch', () => {
     });
 
     const malformedSpace = {
-      basis: space.basis,
       tuning: { kind: 'equal-step', originHz: 440 },
     } as unknown as MusicalSpace;
     expect(
@@ -486,15 +478,13 @@ describe('C02 pitch', () => {
 
   test('moves by exact lattice steps for 12-tone and 19-tone systems', () => {
     const projection = deepFreeze({
-      basisId: createDefaultSpace().basis.id,
-      horizontalForm: [4, -3] as const,
+      horizontalForm: { two: 3.5, three: 4.5 },
     });
     const space12 = deepFreeze(createDefaultSpace());
     const offset12 = stepOffset(space12, 12, projection);
-    expect(offset12).toEqual({ ok: true, value: { u: 0, v: 3 } });
+    expect(offset12).toEqual({ ok: true, value: { two: 1, three: 0 } });
     const reverse12 = stepOffset(space12, -12, projection);
-    expect(reverse12.ok && reverse12.value.u === 0).toBe(true);
-    expect(reverse12.ok && reverse12.value.v).toBe(-3);
+    expect(reverse12).toEqual({ ok: true, value: { two: -1, three: 0 } });
 
     const fixture = createPitchSystemFixture({ stepsPerPeriod: 19 });
     const offset19 = stepOffset(
@@ -504,12 +494,8 @@ describe('C02 pitch', () => {
     );
     expect(offset19.ok).toBe(true);
     if (offset19.ok) {
-      const pitch = {
-        basisId: fixture.space.basis.id,
-        coord: offset19.value,
-      };
       expect(
-        resolvePitch(deepFreeze(fixture.space), deepFreeze(pitch)),
+        resolvePitch(deepFreeze(fixture.space), deepFreeze(offset19.value)),
       ).toMatchObject({
         ok: true,
         value: { stepFromOrigin: 19 },
@@ -541,19 +527,19 @@ describe('C02 pitch', () => {
 
     expect(negativeA).toMatchObject({
       ok: true,
-      value: { coord: { u: 1, v: 1 } },
+      value: { two: 1, three: 1 },
     });
     expect(negativeB).toMatchObject({
       ok: true,
-      value: { coord: { u: -1, v: -1 } },
+      value: { two: -1, three: -1 },
     });
     expect(zeroA).toMatchObject({
       ok: true,
-      value: { coord: { u: 1, v: 1 } },
+      value: { two: -1, three: 1 },
     });
     expect(zeroB).toMatchObject({
       ok: true,
-      value: { coord: { u: 1, v: 1 } },
+      value: { two: 1, three: -1 },
     });
   });
 
@@ -571,22 +557,31 @@ describe('C02 pitch', () => {
     };
     const octave = resolvePitch(
       deepFreeze(justSpace),
-      deepFreeze({ basisId: basisId.value, coord: { u: 1, v: 0 } }),
+      deepFreeze({ two: 1, three: 0 }),
     );
-    const fifthRatio = resolvePitch(
+    const threeRatio = resolvePitch(
       deepFreeze(justSpace),
-      deepFreeze({ basisId: basisId.value, coord: { u: 0, v: 1 } }),
+      deepFreeze({ two: 0, three: 1 }),
+    );
+    const pureFifth = resolvePitch(
+      deepFreeze(justSpace),
+      deepFreeze({ two: -1, three: 1 }),
     );
 
     expect(octave.ok).toBe(true);
-    expect(fifthRatio.ok).toBe(true);
+    expect(threeRatio.ok).toBe(true);
+    expect(pureFifth.ok).toBe(true);
     if (octave.ok) {
       expect(octave.value.frequencyHz).toBeCloseTo(200);
       expect(octave.value.stepFromOrigin).toBeNull();
     }
-    if (fifthRatio.ok) {
-      expect(fifthRatio.value.frequencyHz).toBeCloseTo(300);
-      expect(fifthRatio.value.stepFromOrigin).toBeNull();
+    if (threeRatio.ok) {
+      expect(threeRatio.value.frequencyHz).toBeCloseTo(300);
+      expect(threeRatio.value.stepFromOrigin).toBeNull();
+    }
+    if (pureFifth.ok) {
+      expect(pureFifth.value.frequencyHz).toBeCloseTo(150);
+      expect(pureFifth.value.stepFromOrigin).toBeNull();
     }
     expect(inspectPitchSpace(deepFreeze(justSpace))).toMatchObject({
       ok: true,
@@ -606,14 +601,14 @@ describe('C02 pitch', () => {
   });
 
   test('keeps the 19-EDO and pure-ratio reference differences exact', () => {
-    const difference = { u: 19, v: -12 };
+    const difference = { two: 19, three: -12 };
     const samePitch19 = resolvePitch(
       deepFreeze(equalStepSpace([12, 19])),
-      deepFreeze({ basisId: basisId.value, coord: difference }),
+      deepFreeze(difference),
     );
     const adjacentPitch19 = resolvePitch(
       deepFreeze(equalStepSpace([19, 30])),
-      deepFreeze({ basisId: basisId.value, coord: difference }),
+      deepFreeze(difference),
     );
     const justRatio = resolvePitch(
       deepFreeze({
@@ -627,7 +622,7 @@ describe('C02 pitch', () => {
           ] as const,
         },
       }),
-      deepFreeze({ basisId: basisId.value, coord: difference }),
+      deepFreeze(difference),
     );
 
     expect(samePitch19).toMatchObject({
@@ -644,21 +639,27 @@ describe('C02 pitch', () => {
     }
   });
 
-  test('reports basis mismatch and degenerate cycle projections', () => {
-    const mismatch = resolvePitch(
-      deepFreeze(initialSpace),
-      deepFreeze({ basisId: otherBasisId.value, coord: { u: 0, v: 0 } }),
-    );
+  test('uses 19-average generator steps directly for monzo pitches', () => {
+    const space19 = deepFreeze(equalStepSpace([19, 30], 19));
+    for (const [pitch, step] of [
+      [{ two: -1, three: 1 }, 11],
+      [{ two: -6, three: 4 }, 6],
+      [{ two: 5, three: -3 }, 5],
+    ] as const) {
+      expect(resolvePitch(space19, deepFreeze(pitch))).toMatchObject({
+        ok: true,
+        value: { stepFromOrigin: step },
+      });
+    }
+  });
+
+  test('reports degenerate cycle projections', () => {
     const degenerate = representGridStep(
       deepFreeze(initialSpace),
       1,
-      deepFreeze({ basisId: basisId.value, horizontalForm: [3, 4] as const }),
+      deepFreeze({ horizontalForm: { two: 12, three: 19 } }),
     );
 
-    expect(mismatch).toMatchObject({
-      ok: false,
-      error: { code: 'BasisMismatch' },
-    });
     expect(degenerate).toMatchObject({
       ok: false,
       error: { code: 'DegenerateProjection' },
@@ -669,13 +670,25 @@ describe('C02 pitch', () => {
     const result = resolvePitch(
       deepFreeze(initialSpace),
       deepFreeze({
-        basisId: basisId.value,
-        coord: { u: Number.MAX_SAFE_INTEGER, v: Number.MAX_SAFE_INTEGER },
+        two: Number.MAX_SAFE_INTEGER,
+        three: Number.MAX_SAFE_INTEGER,
       }),
     );
     expect(result).toMatchObject({
       ok: false,
       error: { code: 'OutOfRange' },
+    });
+    expect(
+      resolvePitch(deepFreeze(initialSpace), {
+        two: Number.MAX_SAFE_INTEGER + 1,
+        three: 0,
+      }),
+    ).toMatchObject({
+      ok: false,
+      error: {
+        code: 'OutOfRange',
+        message: '2 と 3 の指数が安全な整数ではありません。',
+      },
     });
   });
 
@@ -711,11 +724,11 @@ describe('C02 pitch', () => {
     const result = representGridStep(
       deepFreeze(initialSpace),
       6,
-      deepFreeze({ basisId: basisId.value, horizontalForm: [2, 0] as const }),
+      deepFreeze({ horizontalForm: { two: 8, three: 13 } }),
     );
     expect(result).toMatchObject({
       ok: true,
-      value: { coord: { u: -2, v: 3 } },
+      value: { two: 29, three: -18 },
     });
   });
 
@@ -757,10 +770,7 @@ describe('C02 pitch', () => {
         originHz: 440 * 2 ** (0.25 / 12),
       },
     });
-    const originPitch = deepFreeze({
-      basisId: basisId.value,
-      coord: { u: 0, v: 0 },
-    });
+    const originPitch = deepFreeze({ two: 0, three: 0 });
     const note = makeMidiNote(69);
     expect(note.ok).toBe(true);
     if (!note.ok) return;
@@ -784,7 +794,7 @@ describe('C02 pitch', () => {
   test('rejects pitches outside the MIDI note range', () => {
     const result = pitchToMidi(
       deepFreeze(initialSpace),
-      deepFreeze({ basisId: basisId.value, coord: { u: 25, v: 0 } }),
+      deepFreeze({ two: 10, three: 0 }),
       deepFreeze(midiReference),
     );
     expect(result).toMatchObject({
@@ -883,7 +893,6 @@ describe('C02 pitch', () => {
   test('scale-map differences do not affect MIDI representative coordinates', () => {
     const base = createProject();
     const projection = deepFreeze({
-      basisId: base.space.basis.id,
       horizontalForm: initialProjection.horizontalForm,
     });
     const reference = deepFreeze({
@@ -918,9 +927,146 @@ describe('C02 pitch', () => {
           throw new Error(
             `fixture MIDI pitch ${midiValue}: ${mapped.error.code}`,
           );
-        return mapped.value.coord;
+        return mapped.value;
       });
       expect(coordinates[0]).toEqual(coordinates[1]);
+    }
+  });
+
+  test.each(['orthogonal', 'triangular', 'wicki-hayden', 'janko'] as const)(
+    'selects the specified monzo representatives for %s',
+    (preset) => {
+      const shape = buildTonnetzShape(
+        deepFreeze(initialSpace),
+        deepFreeze({ preset, shear: 0, mirrored: false }),
+      );
+      expect(shape.ok).toBe(true);
+      if (!shape.ok) return;
+
+      const cases = [
+        {
+          step: -12,
+          defaultPitch: { two: -1, three: 0 },
+          janko: { two: 18, three: -12 },
+        },
+        {
+          step: -1,
+          defaultPitch: { two: -8, three: 5 },
+          janko: { two: 11, three: -7 },
+        },
+        {
+          step: 0,
+          defaultPitch: { two: 0, three: 0 },
+          janko: { two: 0, three: 0 },
+        },
+        {
+          step: 1,
+          defaultPitch: { two: 8, three: -5 },
+          janko: { two: 8, three: -5 },
+        },
+        {
+          step: 2,
+          defaultPitch: { two: -3, three: 2 },
+          janko: { two: -3, three: 2 },
+        },
+        {
+          step: 4,
+          defaultPitch: { two: -6, three: 4 },
+          janko: { two: -6, three: 4 },
+        },
+        {
+          step: 5,
+          defaultPitch: { two: 2, three: -1 },
+          janko: { two: 2, three: -1 },
+        },
+        {
+          step: 7,
+          defaultPitch: { two: -1, three: 1 },
+          janko: { two: -1, three: 1 },
+        },
+        {
+          step: 9,
+          defaultPitch: { two: -4, three: 3 },
+          janko: { two: -4, three: 3 },
+        },
+        {
+          step: 12,
+          defaultPitch: { two: 1, three: 0 },
+          janko: { two: -18, three: 12 },
+        },
+      ] as const;
+      for (const row of cases) {
+        const result = representGridStep(
+          deepFreeze(initialSpace),
+          row.step,
+          deepFreeze({ horizontalForm: shape.value.horizontalForm }),
+        );
+        expect(result).toEqual({
+          ok: true,
+          value: preset === 'janko' ? row.janko : row.defaultPitch,
+        });
+      }
+    },
+  );
+
+  test('derives same-pitch periods and rejects tunings without a discrete period', () => {
+    expect(samePitchPeriod(deepFreeze(initialSpace))).toEqual({
+      ok: true,
+      value: { two: 19, three: -12 },
+    });
+    expect(samePitchPeriod(deepFreeze(equalStepSpace([5, 10])))).toEqual({
+      ok: true,
+      value: { two: 2, three: -1 },
+    });
+    expect(
+      samePitchPeriod(
+        deepFreeze({
+          ...initialSpace,
+          tuning: {
+            kind: 'generator-ratios' as const,
+            originHz: 440,
+            generators: [
+              { numerator: 2, denominator: 1 },
+              { numerator: 3, denominator: 1 },
+            ] as const,
+          },
+        }),
+      ),
+    ).toMatchObject({ ok: false, error: { code: 'NoDiscreteSteps' } });
+    expect(
+      samePitchPeriod(
+        deepFreeze({
+          ...initialSpace,
+          tuning: { ...initialSpace.tuning, originHz: 0 },
+        }),
+      ),
+    ).toMatchObject({ ok: false, error: { code: 'OutOfRange' } });
+  });
+
+  test('reports the logarithmic sizes for equal-step and generator-ratio tunings', () => {
+    expect(monzoLog2Sizes(deepFreeze(initialSpace))).toEqual({
+      ok: true,
+      value: { two: 1, three: 19 / 12 },
+    });
+    expect(monzoLog2Sizes(deepFreeze(equalStepSpace([19, 30], 19)))).toEqual({
+      ok: true,
+      value: { two: 1, three: 30 / 19 },
+    });
+    const justSpace: MusicalSpace = {
+      tuning: {
+        kind: 'generator-ratios',
+        originHz: 100,
+        generators: [
+          { numerator: 2, denominator: 1 },
+          { numerator: 3, denominator: 1 },
+        ],
+      },
+    };
+    const sizes = monzoLog2Sizes(deepFreeze(justSpace));
+    expect(sizes.ok).toBe(true);
+    if (sizes.ok) {
+      expect(sizes.value.two).toBeCloseTo(1, 12);
+      expect(sizes.value.three).toBeCloseTo(Math.log2(3), 12);
     }
   });
 });

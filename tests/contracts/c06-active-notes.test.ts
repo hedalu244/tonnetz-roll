@@ -1,5 +1,11 @@
 import { describe, expect, test } from 'vitest';
-import type { Note, NoteId, Tick, TickDuration } from '../../src/core/model';
+import type {
+  Note,
+  NoteId,
+  PythagoreanMonzo,
+  Tick,
+  TickDuration,
+} from '../../src/core/model';
 import { activeNotesAt, lastNoteEnd } from '../../src/core/timeline';
 import { createProject, deepFreeze } from '../fixtures/project';
 
@@ -7,7 +13,7 @@ function note(
   id: string,
   start: number,
   duration: number,
-  coord: Readonly<{ u: number; v: number }> = { u: 0, v: 0 },
+  pitch: PythagoreanMonzo = { two: 0, three: 0 },
 ): Note {
   const base = createProject().notes[0]!;
   return {
@@ -15,7 +21,7 @@ function note(
     id: id as NoteId,
     start: start as Tick,
     duration: duration as TickDuration,
-    pitch: { ...base.pitch, coord },
+    pitch,
   };
 }
 
@@ -58,9 +64,9 @@ describe('C06 active notes', () => {
     const project = deepFreeze(
       createProject({
         notes: [
-          note('low', 240, 960, { u: -4, v: 3 }),
+          note('low', 240, 960, { two: -4, three: 3 }),
           note('middle', 240, 480),
-          note('high', 240, 720, { u: 4, v: -3 }),
+          note('high', 240, 720, { two: 4, three: -3 }),
         ],
       }),
     );

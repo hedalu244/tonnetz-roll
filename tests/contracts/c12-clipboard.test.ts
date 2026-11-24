@@ -80,7 +80,6 @@ function makeProject(): Project {
   ];
   const project: Project = { ...base, tracks, notes: [] };
   const projection = {
-    basisId: project.space.basis.id,
     horizontalForm: createDefaultViewConfig().tonnetzHorizontalForm,
   };
   const makeProjectNote = (

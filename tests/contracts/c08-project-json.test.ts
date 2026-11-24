@@ -49,7 +49,7 @@ describe('C08 project JSON', () => {
             ...base.notes[0]!,
             id: 'note-2' as NoteId,
             trackId: 'track-2' as TrackId,
-            pitch: { basisId: base.space.basis.id, coord: { u: -7, v: 5 } },
+            pitch: { two: -65, three: 41 },
             start: 480 as Tick,
           },
         ],

@@ -13,8 +13,7 @@ const midiReference: MidiPitchReference = {
   toleranceSemitones: 1e-9,
 };
 const projection = {
-  basisId: base.space.basis.id,
-  horizontalForm: [4, -3] as const,
+  horizontalForm: { two: 3.5, three: 4.5 },
 };
 const trackPalette = deepFreeze([base.tracks[0]!.color] as const);
 

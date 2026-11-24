@@ -158,6 +158,7 @@ test('shows input and output device sections and connects the selected output', 
   await installFakeMidi(page);
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.goto('/');
+  await expect(page.locator('.toolbar-group').first()).toBeVisible();
   const initialRows = await toolbarRowCount(page);
   await openDeviceMenu(page);
 

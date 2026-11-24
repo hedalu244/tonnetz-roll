@@ -1,6 +1,5 @@
 import { describe, expect, test } from 'vitest';
 import {
-  makeBasisId,
   makeDuration,
   makeTick,
   type MusicalSpace,
@@ -13,10 +12,9 @@ import {
 } from '../../src/core/pitch';
 import {
   buildTonnetzTransform,
-  coordToPoint,
+  pitchToPoint,
   log2HzToY,
   stepAtY,
-  pointToLattice,
   representativeProjection,
   spanFromDrag,
   tickToX,
@@ -35,9 +33,6 @@ import {
 } from '../../src/composition/defaults';
 import { deepFreeze } from '../fixtures/project';
 
-const basisResult = makeBasisId('geometry-basis');
-if (!basisResult.ok) throw new Error('fixture basis ID is invalid');
-const basisId = basisResult.value;
 const gridProject = deepFreeze(createDefaultProject());
 const anchor = 0 as Tick;
 
@@ -50,19 +45,12 @@ function gridTicks(ticks: number) {
 }
 
 const space: MusicalSpace = {
-  basis: {
-    id: basisId,
-    generators: [
-      { two: -2, three: 1 },
-      { two: 2, three: -1 },
-    ],
-  },
   tuning: {
     kind: 'equal-step',
     originHz: 440,
     periodRatio: { numerator: 2, denominator: 1 },
     stepsPerPeriod: 12,
-    generatorSteps: [3, 4],
+    generatorSteps: [12, 19],
   },
 };
 
@@ -73,7 +61,7 @@ const axis: PitchAxis = {
 };
 
 const layout: TonnetzLayout = {
-  horizontalForm: [4, -3],
+  horizontalForm: { two: 3.5, three: 4.5 },
   horizontalScale: 16,
   originX: 80,
 };
@@ -249,33 +237,36 @@ describe('C03 geometry', () => {
 
   test('builds the initial screen basis vectors and matches equal-pitch Y coordinates', () => {
     const transform = requireTransform();
-    const origin = coordToPoint(transform, deepFreeze({ u: 0, v: 0 }));
-    const shortThird = coordToPoint(transform, deepFreeze({ u: 1, v: 0 }));
-    const longThird = coordToPoint(transform, deepFreeze({ u: 0, v: 1 }));
-    const samePitch = coordToPoint(transform, deepFreeze({ u: 4, v: -3 }));
+    const origin = pitchToPoint(transform, deepFreeze({ two: 0, three: 0 }));
+    const two = pitchToPoint(transform, deepFreeze({ two: 1, three: 0 }));
+    const three = pitchToPoint(transform, deepFreeze({ two: 0, three: 1 }));
+    const fifth = pitchToPoint(transform, deepFreeze({ two: -1, three: 1 }));
+    const samePitch = pitchToPoint(
+      transform,
+      deepFreeze({ two: 19, three: -12 }),
+    );
 
-    expect(shortThird.x - origin.x).toBeCloseTo(64, 12);
-    expect(shortThird.y - origin.y).toBeCloseTo(-48, 12);
-    expect(longThird.x - origin.x).toBeCloseTo(-48, 12);
-    expect(longThird.y - origin.y).toBeCloseTo(-64, 12);
+    expect(two.x - origin.x).toBeCloseTo(56, 12);
+    expect(two.y - origin.y).toBeCloseTo(-192, 12);
+    expect(three.x - origin.x).toBeCloseTo(72, 12);
+    expect(three.y - origin.y).toBeCloseTo(-304, 12);
+    expect(fifth.x - origin.x).toBeCloseTo(16, 12);
+    expect(fifth.y - origin.y).toBeCloseTo(-112, 12);
     expect(samePitch.y).toBeCloseTo(origin.y, 12);
   });
 
   test('uses the shared logarithmic pitch axis for resolved pitches', () => {
     const transform = requireTransform();
-    for (const coord of [
-      { u: -7, v: 5 },
-      { u: 0, v: 0 },
-      { u: 3, v: 8 },
-      { u: 12, v: -9 },
+    for (const pitch of [
+      { two: -7, three: 5 },
+      { two: 0, three: 0 },
+      { two: 3, three: 8 },
+      { two: 12, three: -9 },
     ]) {
-      const resolved = resolvePitch(
-        deepFreeze(space),
-        deepFreeze({ basisId, coord }),
-      );
+      const resolved = resolvePitch(deepFreeze(space), deepFreeze(pitch));
       expect(resolved.ok).toBe(true);
       if (!resolved.ok) continue;
-      expect(coordToPoint(transform, deepFreeze(coord)).y).toBeCloseTo(
+      expect(pitchToPoint(transform, deepFreeze(pitch)).y).toBeCloseTo(
         log2HzToY(axis, resolved.value.log2Hz),
         11,
       );
@@ -294,17 +285,22 @@ describe('C03 geometry', () => {
         originX: -900,
       }),
     );
-    expect(first).toEqual({ basisId, horizontalForm: [64, -48] });
-    expect(second).toEqual({ basisId, horizontalForm: [128, -96] });
+    expect(first).toEqual({ horizontalForm: { two: 56, three: 72 } });
+    expect(second).toEqual({ horizontalForm: { two: 112, three: 144 } });
   });
 
-  test('round-trips real lattice coordinates through the display transform', () => {
+  test('maps known exponent differences without an inverse coordinate API', () => {
     const transform = requireTransform();
-    const coord = deepFreeze({ u: -17.25, v: 8.5 });
-    const point = coordToPoint(transform, coord);
-    const recovered = pointToLattice(transform, point);
-    expect(recovered.u).toBeCloseTo(coord.u, 11);
-    expect(recovered.v).toBeCloseTo(coord.v, 11);
+    const origin = pitchToPoint(transform, deepFreeze({ two: 0, three: 0 }));
+    const points = [
+      pitchToPoint(transform, deepFreeze({ two: 1, three: 0 })),
+      pitchToPoint(transform, deepFreeze({ two: 0, three: 1 })),
+      pitchToPoint(transform, deepFreeze({ two: -1, three: 1 })),
+    ];
+    expect(points.map(({ x }) => x - origin.x)).toEqual([56, 72, 16]);
+    expect(points[0]!.y - origin.y).toBeCloseTo(-192, 12);
+    expect(points[1]!.y - origin.y).toBeCloseTo(-304, 12);
+    expect(points[2]!.y - origin.y).toBeCloseTo(-112, 12);
   });
 
   test('converts time coordinates independently from Tonnetz horizontal scale', () => {
@@ -662,7 +658,7 @@ describe('C03 geometry', () => {
         deepFreeze(space),
         {
           ...layout,
-          horizontalForm: [3, 4],
+          horizontalForm: { two: 12, three: 19 },
         },
         deepFreeze(axis),
       ),
@@ -672,8 +668,7 @@ describe('C03 geometry', () => {
   test('does not mutate frozen inputs', () => {
     const frozenLayout = deepFreeze({ ...layout });
     const frozenAxis = deepFreeze({ ...axis });
-    const frozenCoord = deepFreeze({ u: 2, v: -5 });
-    const frozenPoint = deepFreeze({ x: 10, y: 20 });
+    const frozenPitch = deepFreeze({ two: 2, three: -5 });
     const frozenSnap = deepFreeze({ ...offSnap });
     const frozenPolicy = deepFreeze(makeDurationPolicy());
     const zeroTick = makeTick(0);
@@ -681,8 +676,7 @@ describe('C03 geometry', () => {
     const transform = requireTransform();
 
     buildTonnetzTransform(deepFreeze(space), frozenLayout, frozenAxis);
-    coordToPoint(transform, frozenCoord);
-    pointToLattice(transform, frozenPoint);
+    pitchToPoint(transform, frozenPitch);
     xToTick(
       deepFreeze({
         originTick: zeroTick.value,
@@ -696,8 +690,7 @@ describe('C03 geometry', () => {
 
     expect(Object.isFrozen(frozenLayout)).toBe(true);
     expect(Object.isFrozen(frozenAxis)).toBe(true);
-    expect(Object.isFrozen(frozenCoord)).toBe(true);
-    expect(Object.isFrozen(frozenPoint)).toBe(true);
+    expect(Object.isFrozen(frozenPitch)).toBe(true);
     expect(Object.isFrozen(frozenPolicy)).toBe(true);
   });
 });
