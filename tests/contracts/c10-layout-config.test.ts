@@ -31,6 +31,7 @@ describe('C10 layout configuration', () => {
       tonnetzMinimized: false,
       keyboardVisible: true,
       keyboardMinimized: false,
+      tonnetzSpelledLabels: false,
       tempoLaneVisible: true,
       meterLaneVisible: true,
       scaleLaneVisible: true,
@@ -111,6 +112,7 @@ describe('C10 layout configuration', () => {
       tempoLaneVisible: true,
       meterLaneVisible: true,
       scaleLaneVisible: true,
+      tonnetzSpelledLabels: false,
     });
   });
 
@@ -268,6 +270,7 @@ describe('C10 layout configuration', () => {
     ['keyboard width', { keyboardWidthPx: 110 }],
     ['velocity lane height', { velocityLaneHeightPx: 150 }],
     ['Tonnetz visibility', { tonnetzVisible: false }],
+    ['Tonnetz spelled labels', { tonnetzSpelledLabels: true }],
     ['track panel visibility', { trackPanelVisible: false }],
     ['track panel minimized state', { trackPanelMinimized: true }],
     ['Tonnetz minimized state', { tonnetzMinimized: true }],
@@ -307,6 +310,7 @@ describe('C10 layout configuration', () => {
       { layout: { tonnetzMinimized: 1 } },
       { layout: { keyboardMinimized: 'no' } },
       { layout: { meterLaneVisible: 'false' } },
+      { layout: { tonnetzSpelledLabels: 1 } },
       { preferences: { velocityLaneMinimized: 1 } },
       { layout: { futureWidth: 500 } },
       { layout: null },

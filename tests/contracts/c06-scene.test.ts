@@ -18,12 +18,13 @@ import {
 import {
   buildScene,
   buildViewGeometry,
+  createSceneBuilder,
   hitTest,
   SCALE_OPTIONS,
   scaleName,
   type SceneInput,
 } from '../../src/application/scene';
-import { tickToX } from '../../src/core/geometry';
+import { buildTonnetzShape, tickToX } from '../../src/core/geometry';
 import { editorAreaLayout } from '../../src/application/editor';
 import {
   createDefaultAppConfig,
@@ -815,6 +816,79 @@ describe('C06 scene', () => {
     const c5 = scene.pitchRows.find(({ step }) => step === 12);
     expect(c5).toBeDefined();
     expect(row!.y - c5!.y).toBeCloseTo(192, 10);
+  });
+
+  test('switches Tonnetz spelling labels without changing other node values', () => {
+    const project = createDefaultProject();
+    const shape = buildTonnetzShape(
+      project.space,
+      deepFreeze({ preset: 'wicki-hayden', shear: 0, mirrored: false }),
+    );
+    if (!shape.ok) throw new Error('Wicki–Hayden fixture shape is invalid');
+    const view = {
+      ...createDefaultViewConfig(),
+      tonnetzHorizontalForm: shape.value.horizontalForm,
+      tonnetzEdgeVectors: shape.value.edges,
+      tonnetzSizeScale: shape.value.sizeScale,
+    };
+    const regularInput = deepFreeze(makeInput(project, { view }));
+    const spelledInput = deepFreeze({
+      ...regularInput,
+      layoutPreferences: {
+        ...regularInput.layoutPreferences,
+        tonnetzSpelledLabels: true,
+      },
+    });
+    const build = createSceneBuilder();
+    const regular = build(regularInput);
+    const spelled = build(spelledInput);
+    const regularNode = regular.tonnetz.nodes.find(
+      ({ pitch }) => pitch.two === 4 && pitch.three === -2,
+    );
+    const spelledNode = spelled.tonnetz.nodes.find(
+      ({ pitch }) => pitch.two === 4 && pitch.three === -2,
+    );
+
+    expect(regularNode?.label).toBe('A#');
+    expect(spelledNode?.label).toBe('B♭');
+    const withoutLabels = (nodes: typeof regular.tonnetz.nodes) =>
+      nodes.map((node) =>
+        Object.fromEntries(
+          Object.entries(node).filter(([key]) => key !== 'label'),
+        ),
+      );
+    expect(withoutLabels(regular.tonnetz.nodes)).toEqual(
+      withoutLabels(spelled.tonnetz.nodes),
+    );
+
+    const smallLabelView = {
+      ...view,
+      tonnetzLabelMinFontPx: Number.MAX_SAFE_INTEGER,
+    };
+    const hiddenRegular = buildScene(
+      deepFreeze(makeInput(project, { view: smallLabelView })),
+    );
+    const hiddenSpelled = buildScene(
+      deepFreeze(
+        makeInput(project, {
+          view: smallLabelView,
+          layoutPreferences: {
+            ...createDefaultAppConfig().layout,
+            tonnetzSpelledLabels: true,
+          },
+        }),
+      ),
+    );
+    expect(
+      hiddenRegular.tonnetz.nodes.find(
+        ({ pitch }) => pitch.two === 4 && pitch.three === -2,
+      )?.label,
+    ).toBeNull();
+    expect(
+      hiddenSpelled.tonnetz.nodes.find(
+        ({ pitch }) => pitch.two === 4 && pitch.three === -2,
+      )?.label,
+    ).toBeNull();
   });
 
   test('builds generic step rows without requiring a MIDI alias', () => {

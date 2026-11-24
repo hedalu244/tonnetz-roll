@@ -11,6 +11,7 @@ import {
   representGridStep,
   resolvePitch,
   samePitchPeriod,
+  spellPitchClass,
 } from '../../core/pitch';
 import type { PitchSystem } from '../../core/pitch';
 import type { TonnetzEdge, TonnetzMetrics, TonnetzNode } from './types';
@@ -49,6 +50,7 @@ export type TonnetzNodesInput = Readonly<{
   nodeRadiusRatio: number;
   ringGapRatio: number;
   labelMinFontPx: number;
+  spelledLabels: boolean;
   metrics: TonnetzMetrics;
   scale: Project['scaleMap'][number]['scale'];
   styles: SceneStyleResolver;
@@ -57,7 +59,8 @@ export type TonnetzNodesInput = Readonly<{
 export function buildTonnetzNodes(
   input: TonnetzNodesInput,
 ): readonly TonnetzNode[] {
-  const { space, pitchSystem, area, transform, scale, styles } = input;
+  const { space, pitchSystem, area, transform, scale, styles, spelledLabels } =
+    input;
   const range = pitchSystem.editableStepRange;
   const log2HzPerStep = pitchSystem.log2HzPerStep;
   if (
@@ -142,7 +145,11 @@ export function buildTonnetzNodes(
           center,
           radius,
           emphasisRadii: Object.freeze({ ringRadius }),
-          label: showLabel ? info.pitchClassName : null,
+          label: showLabel
+            ? spelledLabels
+              ? (spellPitchClass(pitchSystem, pitch) ?? info.pitchClassName)
+              : info.pitchClassName
+            : null,
           inScale: info.inScale,
           style: styles.surface(
             {

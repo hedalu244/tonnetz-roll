@@ -63,6 +63,51 @@ test('changes geometry immediately, preserves row alignment and restores setting
   await expect(restored).toHaveCount(0);
 });
 
+test('switches Tonnetz node labels to spelled pitch classes and restores the setting', async ({
+  page,
+}) => {
+  await page.goto('/');
+  const shape = await openShape(page);
+  await shape.getByLabel('トネッツ図のプリセット').selectOption('wicki-hayden');
+  const label = page.locator(
+    '.tonnetz-node[data-pitch="4,-2"] .tonnetz-node-label',
+  );
+  await expect(label).toHaveText('A#');
+  await shape.getByRole('button', { name: '閉じる' }).click();
+
+  await page.getByText('表示', { exact: true }).click();
+  const spellingCheck = page.getByRole('button', {
+    name: 'トネッツ図の音名で異名同音を区別',
+    exact: true,
+  });
+  await expect(spellingCheck).toHaveAttribute('aria-pressed', 'false');
+  await spellingCheck.click();
+  await expect(label).toHaveText('B♭');
+
+  await page.getByText('表示', { exact: true }).click();
+  await expect(spellingCheck).toHaveAttribute('aria-pressed', 'true');
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () =>
+          JSON.parse(localStorage.getItem('tonnetz-roll.settings') ?? '{}')
+            .layout?.tonnetzSpelledLabels,
+      ),
+    )
+    .toBe(true);
+  await page.reload();
+  await expect(label).toHaveText('B♭');
+
+  await page.getByText('表示', { exact: true }).click();
+  const restoredCheck = page.getByRole('button', {
+    name: 'トネッツ図の音名で異名同音を区別',
+    exact: true,
+  });
+  await expect(restoredCheck).toHaveAttribute('aria-pressed', 'true');
+  await restoredCheck.click();
+  await expect(label).toHaveText('A#');
+});
+
 test('keeps existing note coordinates while keyboard input uses the selected shape', async ({
   page,
 }) => {

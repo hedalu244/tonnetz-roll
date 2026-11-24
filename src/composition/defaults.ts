@@ -1139,6 +1139,7 @@ export function createDefaultLayoutPreferences(): LayoutPreferences {
     tonnetzMinimized: false,
     keyboardVisible: true,
     keyboardMinimized: false,
+    tonnetzSpelledLabels: false,
     tempoLaneVisible: true,
     meterLaneVisible: true,
     scaleLaneVisible: true,

@@ -226,6 +226,9 @@ export function App({ controller, settings }: AppProps) {
           />
           <LayoutMenu
             trackPanelVisible={snapshot.layoutPreferences.trackPanelVisible}
+            tonnetzSpelledLabels={
+              snapshot.layoutPreferences.tonnetzSpelledLabels
+            }
             tonnetzVisible={snapshot.layoutPreferences.tonnetzVisible}
             keyboardVisible={snapshot.layoutPreferences.keyboardVisible}
             velocityLaneVisible={snapshot.editor.session.velocityLaneVisible}

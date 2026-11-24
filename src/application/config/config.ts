@@ -307,6 +307,7 @@ export type LayoutFlagKey =
   | 'tonnetzMinimized'
   | 'keyboardVisible'
   | 'keyboardMinimized'
+  | 'tonnetzSpelledLabels'
   | 'tempoLaneVisible'
   | 'meterLaneVisible'
   | 'scaleLaneVisible';

@@ -15,6 +15,7 @@ export type {
 export {
   buildPitchSystem,
   describeStep,
+  spellPitchClass,
   standardPitchClassInfo,
   standardScaleName,
 } from './system';

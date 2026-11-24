@@ -683,6 +683,7 @@ function layoutFrom(
     tonnetzMinimized: flag('tonnetzMinimized'),
     keyboardVisible: flag('keyboardVisible'),
     keyboardMinimized: flag('keyboardMinimized'),
+    tonnetzSpelledLabels: flag('tonnetzSpelledLabels'),
     tempoLaneVisible: flag('tempoLaneVisible'),
     meterLaneVisible: flag('meterLaneVisible'),
     scaleLaneVisible: flag('scaleLaneVisible'),

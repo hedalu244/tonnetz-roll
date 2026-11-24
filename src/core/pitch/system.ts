@@ -1,6 +1,7 @@
 import { err, isValidScale, ok, SCALE_FIFTHS_MIN } from '../model';
 import type {
   MusicalSpace,
+  PythagoreanMonzo,
   Result,
   ScaleDefinition,
   ScaleError,
@@ -313,6 +314,30 @@ export function standardPitchClassInfo(
     );
   }
   return ok(info);
+}
+
+export function spellPitchClass(
+  system: PitchSystem,
+  pitch: PythagoreanMonzo,
+): string | null {
+  if (
+    system.periodClasses === null ||
+    system.standardOrigin?.classInPeriod !== 0 ||
+    !Number.isSafeInteger(pitch.three)
+  ) {
+    return null;
+  }
+
+  const position = pitch.three + 1;
+  const letterIndex = positiveModulo(position, 7);
+  const letter = 'FCGDAEB'[letterIndex];
+  if (letter === undefined) return null;
+  const accidentalCount = Math.floor(position / 7);
+  if (accidentalCount === 0) return letter;
+
+  const accidental = accidentalCount > 0 ? '♯' : '♭';
+  const count = Math.abs(accidentalCount);
+  return `${letter}${count <= 4 ? accidental.repeat(count) : `${accidental}×${count}`}`;
 }
 
 export function standardScaleName(

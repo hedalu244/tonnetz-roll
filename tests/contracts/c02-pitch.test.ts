@@ -15,6 +15,7 @@ import {
   scalePitchClasses,
   buildPitchSystem,
   describeStep,
+  spellPitchClass,
   standardPitchClassInfo,
   standardScaleName,
   stepOffset,
@@ -258,6 +259,75 @@ describe('C02 pitch', () => {
       ok: false,
       error: { code: 'OutOfRange' },
     });
+  });
+
+  test('spells pitch classes from their fifths position in a C-based system', () => {
+    const system = createDefaultPitchSystem();
+    const examples = [
+      [{ two: 0, three: 0 }, 'C'],
+      [{ two: -1, three: 1 }, 'G'],
+      [{ two: 2, three: -1 }, 'F'],
+      [{ two: -9, three: 6 }, 'F♯'],
+      [{ two: 10, three: -6 }, 'G♭'],
+      [{ two: 8, three: -5 }, 'D♭'],
+      [{ two: -3, three: 2 }, 'D'],
+      [{ two: 16, three: -10 }, 'E♭♭'],
+      [{ two: -17, three: 11 }, 'E♯'],
+      [{ two: -18, three: 12 }, 'B♯'],
+      [{ two: 19, three: -12 }, 'D♭♭'],
+      [{ two: 13, three: -8 }, 'F♭'],
+    ] as const;
+
+    for (const [pitch, expected] of examples) {
+      expect(spellPitchClass(system, deepFreeze(pitch))).toBe(expected);
+    }
+    for (let octave = -20; octave <= 20; octave += 1) {
+      expect(
+        spellPitchClass(system, deepFreeze({ two: -1 + octave, three: 1 })),
+      ).toBe('G');
+    }
+    expect(spellPitchClass(system, deepFreeze({ two: 0, three: 40 }))).toBe(
+      'B♯×5',
+    );
+    expect(spellPitchClass(system, deepFreeze({ two: 0, three: 34 }))).toBe(
+      'F♯×5',
+    );
+    expect(spellPitchClass(system, deepFreeze({ two: 0, three: -36 }))).toBe(
+      'F♭×5',
+    );
+    expect(spellPitchClass(system, deepFreeze({ two: 0, three: 27 }))).toBe(
+      'F♯♯♯♯',
+    );
+    expect(
+      spellPitchClass(system, deepFreeze({ two: 0, three: 1.5 })),
+    ).toBeNull();
+
+    const shifted = buildPitchSystem(
+      deepFreeze(createDefaultSpace()),
+      deepFreeze({
+        ...DEFAULT_PITCH_SYSTEM_DEFINITION,
+        nameReference: {
+          ...DEFAULT_PITCH_SYSTEM_DEFINITION.nameReference,
+          classInPeriod: 8,
+        },
+      }),
+    );
+    expect(shifted.ok).toBe(true);
+    if (shifted.ok)
+      expect(
+        spellPitchClass(shifted.value, deepFreeze({ two: 0, three: 0 })),
+      ).toBeNull();
+
+    const fixture19 = createPitchSystemFixture({ stepsPerPeriod: 19 });
+    const system19 = buildPitchSystem(
+      deepFreeze(fixture19.space),
+      DEFAULT_PITCH_SYSTEM_DEFINITION,
+    );
+    expect(system19.ok).toBe(true);
+    if (system19.ok)
+      expect(
+        spellPitchClass(system19.value, deepFreeze({ two: 0, three: 0 })),
+      ).toBeNull();
   });
 
   test('provides periodic steps without 12-tone labels for 19 equal steps', () => {

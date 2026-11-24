@@ -44,6 +44,7 @@ const LAYOUT: LayoutPreferences = deepFreeze({
   tonnetzMinimized: false,
   keyboardVisible: true,
   keyboardMinimized: false,
+  tonnetzSpelledLabels: false,
   tempoLaneVisible: true,
   meterLaneVisible: true,
   scaleLaneVisible: true,
