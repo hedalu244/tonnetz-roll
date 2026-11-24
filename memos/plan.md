@@ -200,7 +200,7 @@ P9の前の確認(第10.2節)で、利用者がトネッツ図の形の型とメ
 
 #### 音程の選択と軸の辺(単位7)
 
-単位6のダイアログを利用者が触り、次を指摘した。設計は[spec 第3.18節](spec.md#section-3-18)、[design 第4.6節](design.md#section-4-6)、[contracts 第7.3節](contracts.md#section-7-3)・[第7.10節](contracts.md#section-7-10)に書いた。
+単位6のダイアログを利用者が触り、次を指摘した。設計は[spec 第3.18節](spec.md#section-3-18)、[design 第4.6節](design.md#section-4-6)、[contracts 第7.3節](contracts.md#section-7-3)・[第7.10節](contracts.md#section-7-10)に書き、単位7としてLunaへ依頼し、主担当がレビューと検査の後にコミットした。プリセットのノードと辺の座標は変更の前後で一致した。
 
 **指摘(利用者の発言の要約):**
 
