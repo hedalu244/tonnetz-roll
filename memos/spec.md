@@ -768,14 +768,31 @@ audible(track) = !track.muted && (ソロのトラックがない || track.soloed
 
 トネッツ図の形を、縦を音高に保ったまま横方向に変えられるようにする。等音程の鍵盤(Lumatone等のWicki–Hayden配列、Jankó配列)の鍵の並びを、音高が上になるよう回した形で見られる。形は表示の設定で、Projectの音楽データではない。設計は[design 第4.6節](design.md#section-4-6)。
 
-- **開き方:** 「表示」メニューの「トネッツ図の形…」で、背景を覆わない小さなダイアログを開く(U212)。図を見ながら変えられるよう、トネッツ図に重ならない位置に置く。Escape、外側を押す、「閉じる」で閉じる。
-- **項目:** プリセット(選択)、シアー(スライダーと数値)、左右反転(チェックボックス)、「既定に戻す」。変更はすぐ図に反映し、アプリの設定として保存する。Undoの対象にせず、未保存の判定に数えない(U211)。
-- **プリセット:** 直交トネッツ(既定。短3度と長3度が直交する今の図)、正三角形のトネッツ(完全5度・長3度・短3度の正三角形)、Wicki–Hayden(長2度・完全4度・完全5度の正六角形の隣接)、Jankó(長2度と短2度の正六角形の隣接)の4つ(U210)。選ぶと、その配列の鍵の並びを、高い音が上になるよう回した形でノードを並べる。シアーは0に戻す。
-- **シアー:** プリセットの形を、上へ行くほど右(負なら左)へずらす。ずらしても同じ音高は同じ高さのままである。プリセットの辺はそのまま図と一緒に傾く(U209)。
-- **左右反転:** 図を左右に反転する。既定の向きは今の図のまま(U211)。
+- **開き方:** 「表示」メニューの「トネッツ図の形…」で、背景を覆わない小さなダイアログを開く(U212)。図を見ながら変えられるよう、トネッツ図に重ならない位置に置く。ピアノロールの領域に収め、はみ出す分はダイアログの中でスクロールし、題と「閉じる」は見えたままにする。Escape、外側を押す、「閉じる」で閉じる。
+- **項目:** 上から「形」の選択(カスタムと6つのプリセット)、「左右反転」のボタン、「既定に戻す」。選択が「カスタム」のときは、その下に形の定義の編集の欄を出す。変更はすぐ図に反映し、アプリの設定として保存する。Undoの対象にせず、未保存の判定に数えない(U211)。
+- **形の定義:** 2つの軸、辺、ノードの大きさの3つで決める(U247)。軸は音程(2と3だけからなる比。例 `32/27`)とその横の長さ(行)で、2つの軸の横の長さが図の横の向きを決める。縦は音高なので、どの形でも音程の縦の差は変わらない。辺は図に線を引く音程の一覧で、軸とは別に選ぶ。ノードの大きさは、ノード・リング・音名・輪郭と辺の太さの倍率である(U249)。
+- **プリセット:** 次の6つ(U210・U251)。選ぶと定義の全体を置き換える。保存するのは定義で、プリセットの名前ではない。選択の表示は、今の定義がどれかのプリセットと一致すればその名前、しなければ「カスタム」とする(U244)。
+
+  | 名前 | 図 |
+  | --- | --- |
+  | 直交トネッツ(綴りどおり)。既定 | 短3度と長3度が直交し、完全5度の辺を引く。綴りを正しく保つので、長3度の辺が長2度のノードの上を通り、ノードは詰める形の2倍になる |
+  | 直交トネッツ(12平均律で詰める) | 長3度の軸を同じ半音数の減4度に替え、短3度と長3度の今までの図を保つ。鍵盤から入れたEはF♭になる |
+  | 正三角形のトネッツ(綴りどおり) | 完全5度・長3度・短3度の正三角形 |
+  | 正三角形のトネッツ(12平均律で詰める) | 完全5度を減6度に、長3度を減4度に替えて、今までの正三角形の図を保つ |
+  | Wicki–Hayden | 長2度・完全4度・完全5度の正六角形の隣接 |
+  | Jankó | 長2度と短2度の正六角形の隣接 |
+
+  Wicki–HaydenとJankóは、その配列の鍵の並びを、高い音が上になるよう回した形でノードを並べる。
+- **カスタムの編集:**
+  - 軸: 2行。行ごとに音程(比)、半音、横の長さ(数値)。
+  - 辺: 辺ごとに音程(比)、半音、画面上の向き(横と縦の行数)、削除。一覧の下に、追加する辺の比の欄と「辺を追加」(12本まで)。欄でEnterを押しても足す。読めない比は欄に残して示し、足さない。
+  - ノードの大きさ: スライダーと数値。
+  - 比の入力はEnterか入力欄を離れたときに確定し、2と3以外の素因数を含む比や読めない値は元に戻す(U248)。形として使えない定義(2つの軸の音程が同じ向き、零や重複の辺、正でない大きさ、同じ音高の点が横に重なる形)は反映せず、通知する。
+- **左右反転:** 2つの軸の横の長さの符号を変え、図を左右に反転する。既定の向きは今の図のまま(U211)。
 - **変わらないもの:** 3領域の同じ音高の高さ、ノートの長さ(横のドラッグは時間のまま)、保存済みのノートの座標、発光とサブ発光の規則(第3.5節)。
-- **変わるもの:** ノードの位置、辺の向きと組、鍵盤とピアノロールから入れるノートの代表座標([design 第4.4節](design.md#section-4-4))。同じMIDIファイルを形を変えてから読み直すと、保存される座標が変わり得る(今と同じ規則)。ジェスチャ中に形が変わっても、そのジェスチャは開始時の形を使う。
-- 形によってノードの間隔が変わるので、ノードと文字の大きさは最も近いノードの間隔に合わせて小さくし、直交トネッツより大きくはしない(U209)。読めない大きさの文字は第3.8節のとおり省く。
+- **変わるもの:** ノードの位置、辺の向きと組、鍵盤とピアノロールから入れるノートの代表座標([design 第4.4節](design.md#section-4-4))。同じMIDIファイルを形を変えてから読み直すと、保存される座標が変わり得る(今と同じ規則)。ジェスチャ中に形が変わっても、そのジェスチャは開始時の形を使う。代表は原点の列に最も近い点なので、形によっては、原点から離れたオクターブで鍵盤から入れた音の綴りがずれる([design 第4.6節](design.md#section-4-6))。
+- ノードの大きさは定義の値で、自動では合わせない。プリセットの値は最も近いノードの間隔から作った(U249)。読めない大きさの文字は第3.8節のとおり省く。
+- **音名の切り替え:** 「表示」メニューの「トネッツ図の形…」の次のチェック「トネッツ図の音名で異名同音を区別」で、トネッツ図のノードの音名を、12平均律の音名(既定)と綴りの音名(例 `B♭`・`E♭♭`・`B♯`。♯・♭が5つ以上なら `B♯×5`)とで切り替える。鍵盤とピアノロールの音名は変えない。原点がCの12平均律のときだけ綴りを出す。切り替えは保存する(U252)。
 
 <a id="section-3-19"></a>
 ### 3.19 リアルタイム録音
@@ -832,7 +849,6 @@ type Tick = Brand<number, 'Tick'>;           // 非負の安全な整数
 type TickDuration = Brand<number, 'TickDuration'>; // 正の安全な整数
 type NoteId = Brand<string, 'NoteId'>;
 type TrackId = Brand<string, 'TrackId'>;
-type BasisId = Brand<string, 'BasisId'>;
 type VoiceId = Brand<string, 'VoiceId'>;
 type RunId = Brand<string, 'RunId'>;
 type AudioSeconds = Brand<number, 'AudioSeconds'>;
@@ -848,16 +864,11 @@ type Diagnostic = Readonly<{
   noteIds: readonly NoteId[];
 }>;
 
-type LatticeCoord = Readonly<{ u: number; v: number }>; // 安全な整数
 type Ratio = Readonly<{ numerator: number; denominator: number }>;
-type PythagoreanMonzo = Readonly<{ two: number; three: number }>;
-type BasisDefinition = Readonly<{
-  id: BasisId;
-  generators: readonly [PythagoreanMonzo, PythagoreanMonzo];
-}>;
+type PythagoreanMonzo = Readonly<{ two: number; three: number }>; // 2^two·3^three。安全な整数
+type MonzoForm = Readonly<{ two: number; three: number }>;        // 指数の空間の実数の線形形式
 type RepresentativeProjection = Readonly<{
-  basisId: BasisId;
-  horizontalForm: readonly [number, number]; // 格子原点からの表示X差を求める線形形式
+  horizontalForm: MonzoForm; // 曲の原点からの表示X差を求める線形形式
 }>;
 type Tuning =
   | Readonly<{
@@ -865,25 +876,20 @@ type Tuning =
       originHz: number;
       periodRatio: Ratio;
       stepsPerPeriod: number;
-      generatorSteps: readonly [number, number];
+      generatorSteps: readonly [number, number]; // 2と3のステップ数。12平均律は [12, 19]
     }>
   | Readonly<{
       kind: 'generator-ratios';
       originHz: number;
-      generators: readonly [Ratio, Ratio];
+      generators: readonly [Ratio, Ratio]; // 2と3を鳴らす比。純正律は [2/1, 3/1]
     }>;
 type MusicalSpace = Readonly<{
-  basis: BasisDefinition;
   tuning: Tuning;
-}>;
-type LatticePitch = Readonly<{
-  basisId: BasisId;
-  coord: LatticeCoord;
 }>;
 type Note = Readonly<{
   id: NoteId;
   trackId: TrackId;
-  pitch: LatticePitch;
+  pitch: PythagoreanMonzo; // 曲の原点からの音程
   start: Tick;
   duration: TickDuration;
   velocity: Velocity;
@@ -923,13 +929,13 @@ type Project = Readonly<{
 }>;
 ```
 
-`Ratio` は正の安全な整数の分子・分母を既約にしたもの。`originHz`、倍率、計算結果は有限・正とする。基準となる純正律の生成元2・3は固定し、`PythagoreanMonzo` はその指数を表す。音律の比、基準周波数、基底IDと生成元の定義を保存し、ノートの整数座標の意味をファイル単独で復元できるようにする。周波数はノートに保存せず、座標と音律から計算する。
+`Ratio` は正の安全な整数の分子・分母を既約にしたもの。`originHz`、倍率、計算結果は有限・正とする。基準となる純正律の生成元2・3は固定し、ノートの音高 `PythagoreanMonzo` はその指数を表す。格子は常に3-limitの全体で、曲ごとの基底は持たない(短3度・長3度・完全5度のどの2本も全体を張らないため。[design 第4.1節](design.md#section-4-1))。音律の比と基準周波数を保存し、ノートの音高の意味をファイル単独で復元できるようにする。周波数はノートに保存せず、指数と音律から計算する。
 
 `makeOklchColor(value: unknown): Result<OklchColor, ColorError>` は保存できる色を検証・正規化し、deep readonlyな値を返す。L/alphaは0〜1、Cは非負、Hは有限値を[0,360)へ正規化する。不正値・成分の過不足は機械判定可能なcodeで拒否する。表示APIの色もこの値型を使い、coreからapplicationへ依存しない。
 
 `RepresentativeProjection` は音楽データではなく、入力時の表示から作る不変の計算用DTO。Projectへは保存せず、ジェスチャ・MIDI読込の単位で注入する。coreはこの数値DTOだけを受け取る。
 
-1プロジェクトに1つの音律・基底を持つ。将来のトラック別音律や音律変更イベントは第1.1節の方針に従って形式を拡張する。異なる基底の座標を暗黙に混在させない。
+1プロジェクトに1つの音律を持つ。将来のトラック別音律や音律変更イベントは第1.1節の方針に従って形式を拡張する。
 
 <a id="section-5-2"></a>
 ### 5.2 時間と編集の不変条件
@@ -948,7 +954,7 @@ type Project = Readonly<{
 
 | 状態 | 内容 | 保存・履歴 |
 | --- | --- | --- |
-| `Project` | 座標付きノート、音律、基底と生成元の定義、トラック、テンポ・拍子・調号(第5.4節) | マスター保存、Undo/Redo対象 |
+| `Project` | 音高付きノート、音律、トラック、テンポ・拍子・調号(第5.4節) | マスター保存、Undo/Redo対象 |
 | `EditorSession` | 編集ヘッド、選択ID、編集対象トラック、トラックごとの `TrackView`、viewport、入力後の編集ヘッドの設定、グリッドとスナップの設定、貼り付け先の切替、追従、ループ、メトロノーム、ベロシティレーンの表示 | 通常のマスターには含めない。ただし `TrackView` はマスターに保存する。編集トランザクションに付随するヘッド・選択はUndo/Redoで復元。`TrackView` はUndo/Redoの対象にしない |
 | `AppConfig`、`ViewConfig`、`InteractionConfig`、`AudioConfig`、`ThemeConfig` | 利用者の設定とキー割当、表示・操作の係数、音源、テーマ | アプリ設定として別保存([第7.10節](contracts.md#section-7-10))。プロジェクトの音律を上書きしない |
 | Runtime | AudioContext、発音中ノード、DOM、タイマー、購読、ジェスチャ、クリップボード、入力長・ベロシティの記憶、追従の一時停止、ストアの現在値ポインタ | 永続化・Undo対象外。アダプタまたはランタイムに閉じ込める |
