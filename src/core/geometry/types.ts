@@ -33,20 +33,22 @@ export type TonnetzLayout = Readonly<{
   originX: number;
 }>;
 
-export type TonnetzPreset =
-  'orthogonal' | 'triangular' | 'wicki-hayden' | 'janko';
-export type TonnetzShapePreferences = Readonly<{
-  preset: TonnetzPreset;
-  shear: number;
-  mirrored: boolean;
+export type TonnetzAxis = Readonly<{
+  interval: PythagoreanMonzo;
+  horizontalLength: number;
 }>;
 export type TonnetzShape = Readonly<{
+  axes: readonly [TonnetzAxis, TonnetzAxis];
+  edges: readonly PythagoreanMonzo[];
+  nodeScale: number;
+}>;
+export type ResolvedTonnetzShape = Readonly<{
   horizontalForm: MonzoForm;
-  edges: readonly [PythagoreanMonzo, PythagoreanMonzo, PythagoreanMonzo];
-  sizeScale: number;
+  edges: readonly PythagoreanMonzo[];
+  nodeScale: number;
 }>;
 export type TonnetzShapeError = Readonly<{
-  code: 'InvalidShape' | 'UnsupportedSpace' | 'OutOfRange';
+  code: 'InvalidShape' | 'DegenerateShape' | 'OutOfRange';
   message: string;
 }>;
 

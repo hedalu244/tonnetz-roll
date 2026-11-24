@@ -79,7 +79,7 @@ describe('C02 pitch properties', () => {
         expect(negative.ok).toBe(true);
         if (positive.ok && negative.ok)
           expect(negative.value).toEqual({
-            two: -positive.value.two,
+            two: positive.value.two === 0 ? 0 : -positive.value.two,
             three: positive.value.three === 0 ? 0 : -positive.value.three,
           });
       }),

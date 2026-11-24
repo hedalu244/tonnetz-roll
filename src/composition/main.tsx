@@ -38,7 +38,7 @@ import {
   createDefaultClickLengthVariants,
   createDefaultLayoutPreferences,
   DEFAULT_TONNETZ_SHAPE,
-  DEFAULT_TONNETZ_SHEAR_RANGE,
+  DEFAULT_TONNETZ_SHAPE_PRESETS,
 } from './defaults';
 import './styles.css';
 
@@ -141,8 +141,8 @@ async function startApplication(): Promise<void> {
           defaultClickLengths: createDefaultClickLengthVariants(),
           defaultLayout: createDefaultLayoutPreferences(),
           defaultTonnetzShape: DEFAULT_TONNETZ_SHAPE,
+          tonnetzShapePresets: DEFAULT_TONNETZ_SHAPE_PRESETS,
           defaultSound: defaultConfig.sound,
-          tonnetzShearRange: DEFAULT_TONNETZ_SHEAR_RANGE,
         }}
       />
     </StrictMode>,

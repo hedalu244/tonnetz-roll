@@ -25,13 +25,44 @@ test('changes geometry immediately, preserves row alignment and restores setting
   const before = await node.getAttribute('cx');
   const y = await node.getAttribute('cy');
   const dialog = await openShape(page);
-  await dialog.getByLabel('トネッツ図のプリセット').selectOption('triangular');
+  const preset = dialog.getByLabel('トネッツ図のプリセット');
+  for (const id of [
+    'orthogonal',
+    'orthogonal-compact',
+    'triangular',
+    'triangular-compact',
+    'wicki-hayden',
+    'janko',
+  ]) {
+    await preset.selectOption(id);
+    await expect(preset).toHaveValue(id);
+  }
+  await preset.selectOption('triangular');
   await expect(node).not.toHaveAttribute('cx', before!);
   await expect(node).toHaveAttribute('cy', y!);
-  await dialog.getByLabel('トネッツ図のシアー', { exact: true }).fill('0.5');
-  await dialog.getByLabel('トネッツ図のシアー', { exact: true }).press('Enter');
-  await dialog.getByLabel('左右反転').check();
-  const x = await node.getAttribute('cx');
+  const triangularX = await node.getAttribute('cx');
+  const mirror = dialog.getByRole('button', { name: '左右反転' });
+  await mirror.click();
+  await expect(preset).toHaveValue('custom');
+  const mirroredX = await node.getAttribute('cx');
+  const mirroredTriangular = {
+    axes: [
+      {
+        interval: { two: -1, three: 1 },
+        horizontalLength: -1 / Math.sqrt(3),
+      },
+      {
+        interval: { two: -6, three: 4 },
+        horizontalLength: 10 / Math.sqrt(3),
+      },
+    ],
+    edges: [
+      { two: -1, three: 1 },
+      { two: -6, three: 4 },
+      { two: 5, three: -3 },
+    ],
+    nodeScale: Math.sqrt(37 / 3) / 5,
+  };
   await expect
     .poll(() =>
       page.evaluate(
@@ -40,22 +71,19 @@ test('changes geometry immediately, preserves row alignment and restores setting
             .tonnetzShape,
       ),
     )
-    .toEqual({ preset: 'triangular', shear: 0.5, mirrored: true });
+    .toEqual(mirroredTriangular);
   await expect(page).toHaveTitle('Untitled - Tonnetz Roll');
   await page.reload();
-  await expect(node).toHaveAttribute('cx', x!);
+  await expect(node).toHaveAttribute('cx', mirroredX!);
   const restored = await openShape(page);
-  await expect(restored.getByLabel('トネッツ図のプリセット')).toHaveValue(
-    'triangular',
-  );
-  await expect(
-    restored.getByLabel('トネッツ図のシアー', { exact: true }),
-  ).toHaveValue('0.5');
-  await expect(restored.getByLabel('左右反転')).toBeChecked();
-  await restored.getByLabel('トネッツ図のプリセット').selectOption('janko');
-  await expect(
-    restored.getByLabel('トネッツ図のシアー', { exact: true }),
-  ).toHaveValue('0');
+  const restoredPreset = restored.getByLabel('トネッツ図のプリセット');
+  await expect(restoredPreset).toHaveValue('custom');
+  await expect(node).toHaveAttribute('cx', mirroredX!);
+  await restored.getByRole('button', { name: '左右反転' }).click();
+  await expect(restoredPreset).toHaveValue('triangular');
+  await expect(node).toHaveAttribute('cx', triangularX!);
+  await restoredPreset.selectOption('janko');
+  await expect(restoredPreset).toHaveValue('janko');
   await expect(page.locator('.tonnetz-node-label')).toHaveCount(0);
   await restored.getByRole('button', { name: '既定に戻す' }).click();
   await expect(node).toHaveAttribute('cx', before!);
@@ -176,4 +204,33 @@ test('keeps the nonmodal panel beside the diagram at a narrow width and supports
   await page.mouse.click(key.x, key.y);
   await expect(dialog).toHaveCount(0);
   await expect(page.locator('.piano-note')).toHaveCount(1);
+});
+
+test('resets the previous stored shape format and shows a settings notice', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      'tonnetz-roll.settings',
+      JSON.stringify({
+        version: 0,
+        tonnetzShape: {
+          preset: 'triangular',
+          shear: 0.5,
+          mirrored: true,
+        },
+      }),
+    );
+  });
+  await page.goto('/');
+  await expect(page.getByRole('alert')).toContainText(
+    '保存した設定のトネッツ図の形に未知の項目があり、無視しました。',
+  );
+  const dialog = await openShape(page);
+  await expect(dialog.getByLabel('トネッツ図のプリセット')).toHaveValue(
+    'orthogonal',
+  );
+  await expect(
+    dialog.getByLabel('トネッツ図のプリセット').locator('option:checked'),
+  ).toHaveText('直交トネッツ(綴りどおり)');
 });

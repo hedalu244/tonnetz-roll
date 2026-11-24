@@ -1,24 +1,56 @@
 import { describe, expect, test } from 'vitest';
 import { createRuntime, dispatch, noteFor } from '../fixtures/c12-runtime';
-import { createDefaultProject } from '../../src/composition/defaults';
+import {
+  createDefaultProject,
+  DEFAULT_TONNETZ_SHAPE_PRESETS,
+} from '../../src/composition/defaults';
+import type { TonnetzShape } from '../../src/core/geometry';
 import { deepFreeze } from '../fixtures/project';
 import { FakeConfigStorage, flushConfigWrites } from '../fixtures/settings';
 
 describe('C12 Tonnetz shape runtime', () => {
   test.each([
     ['orthogonal', [3, 4, 7]],
+    ['orthogonal-compact', [3, 4, 7]],
     ['triangular', [7, 4, 3]],
+    ['triangular-compact', [7, 4, 3]],
     ['wicki-hayden', [2, 7, 5]],
     ['janko', [2, 1, -1]],
   ] as const)(
-    'draws %s edges and aligns every node with its keyboard row after shear',
-    (preset, intervals) => {
+    '%s draws its edges and aligns nodes with keyboard rows',
+    (id, intervals) => {
       const editor = createRuntime();
+      const preset = DEFAULT_TONNETZ_SHAPE_PRESETS[id];
       dispatch(
         editor,
         deepFreeze({
           type: 'update-tonnetz-shape',
-          patch: { preset, shear: 0.75, mirrored: true },
+          patch: preset,
+        }),
+      );
+      const [firstAxis, secondAxis] = preset.axes;
+      dispatch(
+        editor,
+        deepFreeze({
+          type: 'update-tonnetz-shape',
+          patch: {
+            axes: [
+              {
+                ...firstAxis,
+                horizontalLength:
+                  firstAxis.horizontalLength === 0
+                    ? 0
+                    : -firstAxis.horizontalLength,
+              },
+              {
+                ...secondAxis,
+                horizontalLength:
+                  secondAxis.horizontalLength === 0
+                    ? 0
+                    : -secondAxis.horizontalLength,
+              },
+            ],
+          },
         }),
       );
       const scene = editor.getSnapshot().scene;
@@ -39,28 +71,60 @@ describe('C12 Tonnetz shape runtime', () => {
       );
       for (const edge of scene.tonnetz.edges) {
         if (edge.fromStep !== null && edge.toStep !== null)
-          expect(edge.toStep - edge.fromStep).toBe(intervals[edge.kind]);
+          expect(edge.toStep - edge.fromStep).toBe(intervals.at(edge.kind));
       }
       editor.dispose();
     },
   );
-  test('keeps visible nodes complete with large finite shear', () => {
+
+  test('keeps visible nodes complete with a large finite horizontal length', () => {
     const editor = createRuntime();
     const before = editor.getSnapshot().scene.tonnetz.nodes;
+    const shape: TonnetzShape = {
+      axes: [
+        { interval: { two: 5, three: -3 }, horizontalLength: 3754 },
+        { interval: { two: -6, three: 4 }, horizontalLength: 4997 },
+      ],
+      edges: DEFAULT_TONNETZ_SHAPE_PRESETS.orthogonal.edges,
+      nodeScale: DEFAULT_TONNETZ_SHAPE_PRESETS.orthogonal.nodeScale,
+    };
     dispatch(
       editor,
-      deepFreeze({ type: 'update-tonnetz-shape', patch: { shear: 1000 } }),
+      deepFreeze({ type: 'update-tonnetz-shape', patch: shape }),
     );
-    const after = editor.getSnapshot().scene.tonnetz.nodes;
-    expect(after.length).toBeGreaterThan(0);
-    expect(new Set(after.map(({ step }) => step))).toEqual(
-      new Set(before.map(({ step }) => step)),
+    const scene = editor.getSnapshot().scene;
+    const after = scene.tonnetz.nodes;
+    expect(after.length).toBe(before.length);
+    const visibleSteps = [...new Set(before.map(({ step }) => step))].sort(
+      (left, right) => left - right,
     );
+    expect(
+      [...new Set(after.map(({ step }) => step))].sort((a, b) => a - b),
+    ).toEqual(visibleSteps);
+    for (const step of visibleSteps) {
+      const oldNodes = before
+        .filter((node) => node.step === step)
+        .sort((left, right) => left.center.x - right.center.x);
+      const newNodes = after
+        .filter((node) => node.step === step)
+        .sort((left, right) => left.center.x - right.center.x);
+      expect(newNodes).toHaveLength(oldNodes.length);
+      for (const [index, oldNode] of oldNodes.entries()) {
+        expect(newNodes[index]!.center.x).toBeCloseTo(oldNode.center.x, 8);
+        expect(newNodes[index]!.center.y).toBeCloseTo(oldNode.center.y, 8);
+      }
+    }
     expect(
       new Set(after.map(({ pitch }) => `${pitch.two},${pitch.three}`)).size,
     ).toBe(after.length);
+    expect(
+      after.every(
+        ({ center }) => Number.isFinite(center.x) && Number.isFinite(center.y),
+      ),
+    ).toBe(true);
     editor.dispose();
   });
+
   test('uses the new projection for keyboard input and preserves the projection captured at gesture start', () => {
     const editor = createRuntime();
     const key = editor
@@ -83,7 +147,7 @@ describe('C12 Tonnetz shape runtime', () => {
     });
     dispatch(editor, {
       type: 'update-tonnetz-shape',
-      patch: { preset: 'janko' },
+      patch: DEFAULT_TONNETZ_SHAPE_PRESETS.janko,
     });
     dispatch(editor, {
       type: 'pointer-move',
@@ -118,9 +182,12 @@ describe('C12 Tonnetz shape runtime', () => {
     expect(notes[1]?.pitch).toEqual({ two: -6, three: 4 });
     dispatch(editor, { type: 'shortcut', command: 'undo' });
     expect(editor.getSnapshot().editor.project.notes).toEqual([first]);
-    expect(editor.getSnapshot().tonnetzShape.preset).toBe('janko');
+    expect(editor.getSnapshot().tonnetzShape).toEqual(
+      DEFAULT_TONNETZ_SHAPE_PRESETS.janko,
+    );
     editor.dispose();
   });
+
   test('updates geometry and persists shape without modifying the project, history or adjacent settings', async () => {
     const project = deepFreeze(createDefaultProject());
     const storage = new FakeConfigStorage();
@@ -130,15 +197,11 @@ describe('C12 Tonnetz shape runtime', () => {
       editor,
       deepFreeze({
         type: 'update-tonnetz-shape',
-        patch: { preset: 'janko', shear: 0.5, mirrored: true },
+        patch: DEFAULT_TONNETZ_SHAPE_PRESETS.janko,
       }),
     );
     const after = editor.getSnapshot();
-    expect(after.tonnetzShape).toEqual({
-      preset: 'janko',
-      shear: 0.5,
-      mirrored: true,
-    });
+    expect(after.tonnetzShape).toEqual(DEFAULT_TONNETZ_SHAPE_PRESETS.janko);
     expect(after.scene.geometry.tonnetz?.projection).not.toEqual(
       before.scene.geometry.tonnetz?.projection,
     );
@@ -153,6 +216,30 @@ describe('C12 Tonnetz shape runtime', () => {
     });
     editor.dispose();
   });
+
+  test('rejects degenerate shape updates with a notice and keeps the saved shape', () => {
+    const editor = createRuntime();
+    const before = editor.getSnapshot();
+    const degenerate: TonnetzShape = {
+      axes: [
+        { interval: { two: 1, three: 0 }, horizontalLength: 12 },
+        { interval: { two: 0, three: 1 }, horizontalLength: 19 },
+      ],
+      edges: [],
+      nodeScale: 1,
+    };
+    dispatch(
+      editor,
+      deepFreeze({ type: 'update-tonnetz-shape', patch: degenerate }),
+    );
+    const after = editor.getSnapshot();
+    expect(after.tonnetzShape).toBe(before.tonnetzShape);
+    expect(after.notices.at(-1)?.message).toBe(
+      'トネッツ図の形の設定が無効です。',
+    );
+    editor.dispose();
+  });
+
   test('keeps saved coordinates and Undo history unchanged and shrinks dense nodes and labels', () => {
     const base = createDefaultProject();
     const project = deepFreeze({
@@ -163,7 +250,10 @@ describe('C12 Tonnetz shape runtime', () => {
     const before = editor.getSnapshot();
     dispatch(
       editor,
-      deepFreeze({ type: 'update-tonnetz-shape', patch: { preset: 'janko' } }),
+      deepFreeze({
+        type: 'update-tonnetz-shape',
+        patch: DEFAULT_TONNETZ_SHAPE_PRESETS.janko,
+      }),
     );
     const after = editor.getSnapshot();
     expect(after.editor.project.notes[0]?.pitch).toEqual({ two: -6, three: 4 });

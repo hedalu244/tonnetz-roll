@@ -13,7 +13,7 @@ import type {
   SoundOutput,
   SoundPreferences,
   ShortcutCommand,
-  TonnetzShapePreferences,
+  TonnetzShape,
 } from '../config';
 import type {
   EditorState,
@@ -234,7 +234,7 @@ export type MidiInputSnapshot = MidiDeviceSnapshot;
 export type MidiOutputSnapshot = MidiDeviceSnapshot;
 
 export type AppSnapshot = Readonly<{
-  tonnetzShape: TonnetzShapePreferences;
+  tonnetzShape: TonnetzShape;
   sound: SoundPreferences;
   soundDestination: SoundOutput;
   editor: EditorState;

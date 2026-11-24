@@ -1,9 +1,8 @@
 import type { GridSpec } from '../../core/timeline';
 import type { MonzoForm, OklchColor } from '../../core/model';
-import type {
-  TonnetzShape,
-  TonnetzShapePreferences,
-} from '../../core/geometry';
+import type { TonnetzShape } from '../../core/geometry';
+
+export type { TonnetzAxis, TonnetzShape } from '../../core/geometry';
 
 export const SHORTCUT_COMMAND_IDS = [
   'save-project',
@@ -223,15 +222,23 @@ export type SoundPreferences = Readonly<{
 
 export const LATENCY_COMPENSATION_MS_MAX = 1000;
 
-export type {
-  TonnetzPreset,
-  TonnetzShapePreferences,
-} from '../../core/geometry';
+export type TonnetzShapePresetId =
+  | 'orthogonal'
+  | 'orthogonal-compact'
+  | 'triangular'
+  | 'triangular-compact'
+  | 'wicki-hayden'
+  | 'janko';
+export type TonnetzShapePresets = Readonly<
+  Record<TonnetzShapePresetId, TonnetzShape>
+>;
+
+export const TONNETZ_SHAPE_MAX_EDGES = 12;
 
 export type ViewConfig = Readonly<{
   tonnetzHorizontalForm: MonzoForm;
-  tonnetzEdgeVectors: TonnetzShape['edges'];
-  tonnetzSizeScale: number;
+  tonnetzEdges: TonnetzShape['edges'];
+  tonnetzNodeScale: number;
   tonnetzHorizontalRatio: number;
   tonnetzNodeRadiusRatio: number;
   tonnetzRingGapRatio: number;
@@ -509,7 +516,7 @@ export type AppConfig = Readonly<{
   appearance: AppearancePreferences;
   mouse: MousePreferences;
   layout: LayoutPreferences;
-  tonnetzShape: TonnetzShapePreferences;
+  tonnetzShape: TonnetzShape;
   sound: SoundPreferences;
 }>;
 
@@ -531,7 +538,7 @@ export type ConfigResolution = Readonly<{
 }>;
 
 export type ConfigPatch = Readonly<{
-  tonnetzShape?: Partial<TonnetzShapePreferences>;
+  tonnetzShape?: Partial<TonnetzShape>;
   sound?: Partial<SoundPreferences>;
   preferences?: Partial<UserPreferences>;
   keymap?: Partial<Keymap>;

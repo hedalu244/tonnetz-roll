@@ -1,7 +1,9 @@
 export type {
   AppConfig,
-  TonnetzPreset,
-  TonnetzShapePreferences,
+  TonnetzAxis,
+  TonnetzShape,
+  TonnetzShapePresetId,
+  TonnetzShapePresets,
   SoundOutput,
   SoundPreferences,
   MousePreferences,
@@ -87,6 +89,7 @@ export {
   SHORTCUT_COMMAND_IDS,
   SOUND_OUTPUTS,
   LATENCY_COMPENSATION_MS_MAX,
+  TONNETZ_SHAPE_MAX_EDGES,
   pointerButtonMask,
 } from './config';
 export { isButtonPointerInput } from './config';

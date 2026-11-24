@@ -5,7 +5,8 @@ import {
   type MusicalSpace,
   type RepresentativeProjection,
 } from '../../src/core/model';
-import { buildTonnetzShape } from '../../src/core/geometry';
+import { resolveTonnetzShape } from '../../src/core/geometry';
+import { DEFAULT_TONNETZ_SHAPE_PRESETS } from '../../src/composition/defaults';
 import {
   inspectPitchSpace,
   monzoLog2Sizes,
@@ -1006,9 +1007,9 @@ describe('C02 pitch', () => {
   test.each(['orthogonal', 'triangular', 'wicki-hayden', 'janko'] as const)(
     'selects the specified monzo representatives for %s',
     (preset) => {
-      const shape = buildTonnetzShape(
+      const shape = resolveTonnetzShape(
         deepFreeze(initialSpace),
-        deepFreeze({ preset, shear: 0, mirrored: false }),
+        deepFreeze(DEFAULT_TONNETZ_SHAPE_PRESETS[preset]),
       );
       expect(shape.ok).toBe(true);
       if (!shape.ok) return;

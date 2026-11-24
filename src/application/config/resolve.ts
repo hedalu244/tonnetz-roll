@@ -1,6 +1,12 @@
 import { err, ok } from '../../core/model';
 import type { Result } from '../../core/model';
 import { isValidGridSpec } from '../../core/timeline';
+import {
+  isTonnetzNodeScale,
+  isTonnetzShapeAxes,
+  isTonnetzShapeEdges,
+} from '../../core/geometry';
+import type { TonnetzShape } from '../../core/geometry';
 import { isRecord, issue, unknownKeys } from './config-diagnostics';
 import { parseAppearancePreferences } from './appearance-input';
 import {
@@ -22,12 +28,14 @@ import type {
   MousePreferences,
   PointerAxisResponse,
   PointerEditingPreferences,
-  TonnetzShapePreferences,
-  TonnetzPreset,
   SoundOutput,
   SoundPreferences,
 } from './config';
-import { LATENCY_COMPENSATION_MS_MAX, SOUND_OUTPUTS } from './config';
+import {
+  LATENCY_COMPENSATION_MS_MAX,
+  SOUND_OUTPUTS,
+  TONNETZ_SHAPE_MAX_EDGES,
+} from './config';
 import { normalizeKeyChord, sameKeyChord } from './key-chord';
 import { sameConfigValue } from './same-config-value';
 import { deepFreeze } from './deep-freeze';
@@ -120,10 +128,10 @@ function soundFrom(
 }
 
 function tonnetzShapeFrom(
-  defaults: TonnetzShapePreferences,
+  defaults: TonnetzShape,
   input: unknown,
   diagnostics: ConfigIssue[],
-): TonnetzShapePreferences {
+): TonnetzShape {
   if (input === undefined) return defaults;
   if (!isRecord(input)) {
     diagnostics.push(
@@ -132,36 +140,45 @@ function tonnetzShapeFrom(
     return defaults;
   }
   unknownKeys(input, Object.keys(defaults), 'tonnetzShape', diagnostics);
+  const axes = fieldOrDefault(
+    input,
+    'axes',
+    defaults.axes,
+    isTonnetzShapeAxes,
+    'tonnetzShape.axes',
+    diagnostics,
+  );
+  const edges = fieldOrDefault(
+    input,
+    'edges',
+    defaults.edges,
+    (value): value is TonnetzShape['edges'] =>
+      isTonnetzShapeEdges(value) && value.length <= TONNETZ_SHAPE_MAX_EDGES,
+    'tonnetzShape.edges',
+    diagnostics,
+  );
+  const nodeScale = fieldOrDefault(
+    input,
+    'nodeScale',
+    defaults.nodeScale,
+    isTonnetzNodeScale,
+    'tonnetzShape.nodeScale',
+    diagnostics,
+  );
+  const [firstAxis, secondAxis] = axes;
   return Object.freeze({
-    preset: fieldOrDefault(
-      input,
-      'preset',
-      defaults.preset,
-      (value): value is TonnetzPreset =>
-        value === 'orthogonal' ||
-        value === 'triangular' ||
-        value === 'wicki-hayden' ||
-        value === 'janko',
-      'tonnetzShape.preset',
-      diagnostics,
-    ),
-    shear: fieldOrDefault(
-      input,
-      'shear',
-      defaults.shear,
-      (value): value is number =>
-        typeof value === 'number' && Number.isFinite(value),
-      'tonnetzShape.shear',
-      diagnostics,
-    ),
-    mirrored: fieldOrDefault(
-      input,
-      'mirrored',
-      defaults.mirrored,
-      isBoolean,
-      'tonnetzShape.mirrored',
-      diagnostics,
-    ),
+    axes: Object.freeze([
+      Object.freeze({
+        interval: Object.freeze({ ...firstAxis.interval }),
+        horizontalLength: firstAxis.horizontalLength,
+      }),
+      Object.freeze({
+        interval: Object.freeze({ ...secondAxis.interval }),
+        horizontalLength: secondAxis.horizontalLength,
+      }),
+    ] as const),
+    edges: Object.freeze(edges.map((edge) => Object.freeze({ ...edge }))),
+    nodeScale,
   });
 }
 
@@ -893,7 +910,7 @@ function patchShapeIssues(
   patch: unknown,
   preferences: UserPreferences,
   layout: LayoutPreferences,
-  tonnetzShape: TonnetzShapePreferences,
+  tonnetzShape: TonnetzShape,
   sound: SoundPreferences,
 ): readonly ConfigIssue[] {
   const diagnostics: ConfigIssue[] = [];

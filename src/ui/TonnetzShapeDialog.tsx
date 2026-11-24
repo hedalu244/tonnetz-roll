@@ -1,21 +1,31 @@
 import { useEffect, useRef } from 'react';
+import { sameConfigValue } from '../application/config';
 import type {
-  TonnetzPreset,
-  TonnetzShapePreferences,
+  TonnetzShape,
+  TonnetzShapePresetId,
+  TonnetzShapePresets,
 } from '../application/config';
 import type { EditorIntent } from '../application/interaction';
-import { NumericField } from './NumericField';
 
-export type TonnetzShapeUiRange = Readonly<{
-  min: number;
-  max: number;
-  step: number;
-}>;
+const PRESET_OPTIONS: readonly Readonly<{
+  id: TonnetzShapePresetId;
+  name: string;
+}>[] = [
+  { id: 'orthogonal', name: '直交トネッツ(綴りどおり)' },
+  { id: 'orthogonal-compact', name: '直交トネッツ(12平均律で詰める)' },
+  { id: 'triangular', name: '正三角形のトネッツ(綴りどおり)' },
+  {
+    id: 'triangular-compact',
+    name: '正三角形のトネッツ(12平均律で詰める)',
+  },
+  { id: 'wicki-hayden', name: 'Wicki–Hayden' },
+  { id: 'janko', name: 'Jankó' },
+];
 
 type Props = Readonly<{
-  shape: TonnetzShapePreferences;
-  defaultShape: TonnetzShapePreferences;
-  shearRange: TonnetzShapeUiRange;
+  shape: TonnetzShape;
+  defaultShape: TonnetzShape;
+  presets: TonnetzShapePresets;
   left: number;
   top: number;
   maxWidth: number;
@@ -23,10 +33,14 @@ type Props = Readonly<{
   onClose: () => void;
 }>;
 
+function flippedLength(length: number): number {
+  return length === 0 ? 0 : -length;
+}
+
 export function TonnetzShapeDialog({
   shape,
   defaultShape,
-  shearRange,
+  presets,
   left,
   top,
   maxWidth,
@@ -66,8 +80,22 @@ export function TonnetzShapeDialog({
     };
   }, [onClose]);
 
-  function update(patch: Partial<TonnetzShapePreferences>) {
+  const selectedPreset =
+    PRESET_OPTIONS.find(({ id }) => sameConfigValue(shape, presets[id]))?.id ??
+    'custom';
+
+  function update(patch: Partial<TonnetzShape>) {
     onIntent({ type: 'update-tonnetz-shape', patch });
+  }
+
+  function flipHorizontally() {
+    const [first, second] = shape.axes;
+    update({
+      axes: [
+        { ...first, horizontalLength: flippedLength(first.horizontalLength) },
+        { ...second, horizontalLength: flippedLength(second.horizontalLength) },
+      ],
+    });
   }
 
   return (
@@ -85,56 +113,35 @@ export function TonnetzShapeDialog({
         </button>
       </header>
       <label className="tonnetz-shape-preset">
-        <span>プリセット</span>
+        <span>形</span>
         <select
           ref={presetInput}
           aria-label="トネッツ図のプリセット"
-          value={shape.preset}
-          onChange={(event) =>
-            update({
-              preset: event.currentTarget.value as TonnetzPreset,
-              shear: defaultShape.shear,
-            })
-          }
+          value={selectedPreset}
+          onChange={(event) => {
+            const selected = PRESET_OPTIONS.find(
+              ({ id }) => id === event.currentTarget.value,
+            );
+            if (selected !== undefined) update(presets[selected.id]);
+          }}
         >
-          <option value="orthogonal">直交トネッツ</option>
-          <option value="triangular">正三角形のトネッツ</option>
-          <option value="wicki-hayden">Wicki–Hayden</option>
-          <option value="janko">Jankó</option>
+          <option value="custom" disabled>
+            カスタム
+          </option>
+          {PRESET_OPTIONS.map(({ id, name }) => (
+            <option key={id} value={id}>
+              {name}
+            </option>
+          ))}
         </select>
       </label>
-      <div className="tonnetz-shape-shear">
-        <label>
-          <span>シアー</span>
-          <input
-            type="range"
-            aria-label="トネッツ図のシアー（スライダー）"
-            min={Math.min(shearRange.min, shape.shear)}
-            max={Math.max(shearRange.max, shape.shear)}
-            step={shearRange.step}
-            value={shape.shear}
-            onChange={(event) =>
-              update({ shear: Number(event.currentTarget.value) })
-            }
-          />
-        </label>
-        <NumericField
-          label="トネッツ図のシアー"
-          displayLabel="数値"
-          value={shape.shear}
-          onCommit={(shear) => update({ shear })}
-        />
-      </div>
-      <label className="tonnetz-shape-mirror">
-        <input
-          type="checkbox"
-          checked={shape.mirrored}
-          onChange={(event) =>
-            update({ mirrored: event.currentTarget.checked })
-          }
-        />
+      <button
+        type="button"
+        className="tonnetz-shape-mirror"
+        onClick={flipHorizontally}
+      >
         左右反転
-      </label>
+      </button>
       <button type="button" onClick={() => update(defaultShape)}>
         既定に戻す
       </button>

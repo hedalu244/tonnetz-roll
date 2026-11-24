@@ -1,105 +1,180 @@
 import { describe, expect, test } from 'vitest';
 import {
-  buildTonnetzShape,
   buildTonnetzTransform,
+  isTonnetzNodeScale,
+  isTonnetzShapeAxes,
+  isTonnetzShapeEdges,
   pitchToPoint,
+  resolveTonnetzShape,
 } from '../../src/core/geometry';
-import type {
-  TonnetzPreset,
-  TonnetzShape,
-  TonnetzShapePreferences,
-} from '../../src/core/geometry';
+import type { TonnetzShape } from '../../src/core/geometry';
 import type { MusicalSpace } from '../../src/core/model';
-import { createDefaultSpace } from '../../src/composition/defaults';
+import {
+  createDefaultSpace,
+  DEFAULT_TONNETZ_SHAPE_PRESETS,
+} from '../../src/composition/defaults';
 import { deepFreeze } from '../fixtures/project';
 
 const space = deepFreeze(createDefaultSpace());
-const presets: readonly TonnetzPreset[] = [
+const ids = [
   'orthogonal',
+  'orthogonal-compact',
   'triangular',
+  'triangular-compact',
   'wicki-hayden',
   'janko',
-];
-const expected: Readonly<Record<TonnetzPreset, TonnetzShape>> = {
+] as const;
+
+const expected: Readonly<Record<(typeof ids)[number], TonnetzShape>> = {
   orthogonal: {
-    horizontalForm: { two: 3.5, three: 4.5 },
+    axes: [
+      { interval: { two: 5, three: -3 }, horizontalLength: 4 },
+      { interval: { two: -6, three: 4 }, horizontalLength: -3 },
+    ],
     edges: [
       { two: 5, three: -3 },
       { two: -6, three: 4 },
       { two: -1, three: 1 },
     ],
-    sizeScale: 0.5,
+    nodeScale: 0.5,
+  },
+  'orthogonal-compact': {
+    axes: [
+      { interval: { two: 5, three: -3 }, horizontalLength: 4 },
+      { interval: { two: 13, three: -8 }, horizontalLength: -3 },
+    ],
+    edges: [
+      { two: 5, three: -3 },
+      { two: 13, three: -8 },
+      { two: 18, three: -11 },
+    ],
+    nodeScale: 1,
   },
   triangular: {
-    horizontalForm: { two: 7 / Math.sqrt(3), three: 8 / Math.sqrt(3) },
+    axes: [
+      { interval: { two: -1, three: 1 }, horizontalLength: 1 / Math.sqrt(3) },
+      {
+        interval: { two: -6, three: 4 },
+        horizontalLength: -10 / Math.sqrt(3),
+      },
+    ],
     edges: [
       { two: -1, three: 1 },
       { two: -6, three: 4 },
       { two: 5, three: -3 },
     ],
-    sizeScale: Math.sqrt(37 / 3) / 5,
+    nodeScale: Math.sqrt(37 / 3) / 5,
+  },
+  'triangular-compact': {
+    axes: [
+      {
+        interval: { two: 18, three: -11 },
+        horizontalLength: 1 / Math.sqrt(3),
+      },
+      {
+        interval: { two: 13, three: -8 },
+        horizontalLength: -10 / Math.sqrt(3),
+      },
+    ],
+    edges: [
+      { two: 18, three: -11 },
+      { two: 13, three: -8 },
+      { two: 5, three: -3 },
+    ],
+    nodeScale: 1,
   },
   'wicki-hayden': {
-    horizontalForm: { two: -2 * Math.sqrt(3), three: -Math.sqrt(3) },
+    axes: [
+      { interval: { two: -3, three: 2 }, horizontalLength: 4 * Math.sqrt(3) },
+      { interval: { two: -1, three: 1 }, horizontalLength: Math.sqrt(3) },
+    ],
     edges: [
       { two: -3, three: 2 },
       { two: -1, three: 1 },
       { two: 2, three: -1 },
     ],
-    sizeScale: 1,
+    nodeScale: 1,
   },
   janko: {
-    horizontalForm: { two: -2 * Math.sqrt(3), three: -3 * Math.sqrt(3) },
+    axes: [
+      { interval: { two: -3, three: 2 }, horizontalLength: 0 },
+      { interval: { two: 8, three: -5 }, horizontalLength: -Math.sqrt(3) },
+    ],
     edges: [
       { two: -3, three: 2 },
       { two: 8, three: -5 },
       { two: 11, three: -7 },
     ],
-    sizeScale: 0.4,
+    nodeScale: 0.4,
   },
 };
 
-function shape(
-  preferences: Partial<TonnetzShapePreferences> = {},
-  targetSpace = space,
-): TonnetzShape {
-  const result = buildTonnetzShape(
+function resolve(shape: TonnetzShape, targetSpace: MusicalSpace = space) {
+  const result = resolveTonnetzShape(
     deepFreeze(targetSpace),
-    deepFreeze({
-      preset: 'orthogonal',
-      shear: 0,
-      mirrored: false,
-      ...preferences,
-    }),
+    deepFreeze(shape),
   );
   if (!result.ok) throw new Error(result.error.code);
   return result.value;
 }
 
-describe('C03 Tonnetz shapes', () => {
-  test.each(presets)(
-    '%s has its specified exponent form, edges, and scale',
-    (preset) => {
-      const result = shape({ preset });
-      expect(result.horizontalForm.two).toBeCloseTo(
-        expected[preset].horizontalForm.two,
-        12,
-      );
-      expect(result.horizontalForm.three).toBeCloseTo(
-        expected[preset].horizontalForm.three,
-        12,
-      );
-      expect(result.edges).toEqual(expected[preset].edges);
-      expect(result.sizeScale).toBeCloseTo(expected[preset].sizeScale, 12);
-      expect(Object.isFrozen(result.edges[0])).toBe(true);
-    },
+function dot(
+  horizontalForm: Readonly<{ two: number; three: number }>,
+  interval: Readonly<{ two: number; three: number }>,
+): number {
+  return (
+    horizontalForm.two * interval.two + horizontalForm.three * interval.three
   );
+}
 
-  test.each(presets)(
-    '%s edges match their designed screen angles',
-    (preset) => {
-      const result = shape({ preset });
-      const transform = buildTonnetzTransform(
+describe('C03 Tonnetz shapes', () => {
+  test.each(ids)('%s stores the specified expanded definition', (id) => {
+    expect(DEFAULT_TONNETZ_SHAPE_PRESETS[id]).toEqual(expected[id]);
+    expect(Object.isFrozen(DEFAULT_TONNETZ_SHAPE_PRESETS[id].axes)).toBe(true);
+    expect(Object.isFrozen(DEFAULT_TONNETZ_SHAPE_PRESETS[id].edges[0])).toBe(
+      true,
+    );
+  });
+
+  test.each([
+    ['orthogonal', { two: 3.5, three: 4.5 }],
+    ['triangular', { two: 7 / Math.sqrt(3), three: 8 / Math.sqrt(3) }],
+    ['wicki-hayden', { two: -2 * Math.sqrt(3), three: -Math.sqrt(3) }],
+    ['janko', { two: -2 * Math.sqrt(3), three: -3 * Math.sqrt(3) }],
+  ] as const)('%s resolves its known horizontal form', (id, form) => {
+    const result = resolve(expected[id]);
+    expect(result.horizontalForm.two).toBeCloseTo(form.two, 12);
+    expect(result.horizontalForm.three).toBeCloseTo(form.three, 12);
+    expect(result.edges).toEqual(expected[id].edges);
+    expect(result.nodeScale).toBe(expected[id].nodeScale);
+    expect(Object.isFrozen(result)).toBe(true);
+    expect(Object.isFrozen(result.edges)).toBe(true);
+  });
+
+  test.each(['orthogonal-compact', 'triangular-compact'] as const)(
+    '%s solves its axis lengths and preserves prior axis placement',
+    (id) => {
+      const result = resolve(expected[id]);
+      for (const axis of expected[id].axes)
+        expect(dot(result.horizontalForm, axis.interval)).toBeCloseTo(
+          axis.horizontalLength,
+          12,
+        );
+
+      const priorForm =
+        id === 'orthogonal-compact'
+          ? { two: 3.5, three: 4.5 }
+          : { two: 7 / Math.sqrt(3), three: 8 / Math.sqrt(3) };
+      const previous = buildTonnetzTransform(
+        space,
+        { horizontalForm: priorForm, horizontalScale: 1, originX: 0 },
+        {
+          referenceHz: space.tuning.originHz,
+          referenceY: 0,
+          pixelsPerOctave: 12,
+        },
+      );
+      const compact = buildTonnetzTransform(
         space,
         {
           horizontalForm: result.horizontalForm,
@@ -112,74 +187,208 @@ describe('C03 Tonnetz shapes', () => {
           pixelsPerOctave: 12,
         },
       );
+      if (!previous.ok || !compact.ok) throw new Error('transform is invalid');
+      const previousIntervals =
+        id === 'orthogonal-compact'
+          ? [
+              { two: 5, three: -3 },
+              { two: -6, three: 4 },
+            ]
+          : [
+              { two: -1, three: 1 },
+              { two: -6, three: 4 },
+            ];
+      for (const [index, axis] of expected[id].axes.entries()) {
+        const point = pitchToPoint(compact.value, axis.interval);
+        const previousPoint = pitchToPoint(
+          previous.value,
+          previousIntervals[index]!,
+        );
+        expect(point.x).toBeCloseTo(axis.horizontalLength, 10);
+        expect(previousPoint.x).toBeCloseTo(axis.horizontalLength, 10);
+        expect(point.y).toBeCloseTo(previousPoint.y, 10);
+      }
+      const previousEdges =
+        id === 'orthogonal-compact'
+          ? [
+              { two: 5, three: -3 },
+              { two: -6, three: 4 },
+              { two: -1, three: 1 },
+            ]
+          : [
+              { two: -1, three: 1 },
+              { two: -6, three: 4 },
+              { two: 5, three: -3 },
+            ];
+      for (const [index, edge] of expected[id].edges.entries()) {
+        const point = pitchToPoint(compact.value, edge);
+        const previousPoint = pitchToPoint(
+          previous.value,
+          previousEdges[index]!,
+        );
+        expect(point.x).toBeCloseTo(previousPoint.x, 10);
+        expect(point.y).toBeCloseTo(previousPoint.y, 10);
+      }
+    },
+  );
+
+  test.each(['orthogonal', 'triangular', 'wicki-hayden'] as const)(
+    '%s edge vectors have their designed screen angles',
+    (id) => {
+      const resolved = resolve(expected[id]);
+      const transform = buildTonnetzTransform(
+        space,
+        {
+          horizontalForm: resolved.horizontalForm,
+          horizontalScale: 1,
+          originX: 0,
+        },
+        {
+          referenceHz: space.tuning.originHz,
+          referenceY: 0,
+          pixelsPerOctave: 12,
+        },
+      );
       if (!transform.ok) throw new Error(transform.error.code);
-      const vectors = result.edges.map((pitch) =>
-        pitchToPoint(transform.value, pitch),
+      const vectors = resolved.edges.map((edge) =>
+        pitchToPoint(transform.value, edge),
       );
       const lengths = vectors.map(({ x, y }) => Math.hypot(x, y));
-      const dot = vectors[0]!.x * vectors[1]!.x + vectors[0]!.y * vectors[1]!.y;
-      expect(dot / (lengths[0]! * lengths[1]!)).toBeCloseTo(
-        preset === 'orthogonal' ? 0 : 0.5,
+      const firstTwoDot =
+        vectors[0]!.x * vectors[1]!.x + vectors[0]!.y * vectors[1]!.y;
+      expect(firstTwoDot / (lengths[0]! * lengths[1]!)).toBeCloseTo(
+        id === 'orthogonal' ? 0 : 0.5,
         10,
       );
-      if (preset !== 'orthogonal') {
+      if (id !== 'orthogonal') {
         expect(lengths[0]).toBeCloseTo(lengths[1]!, 10);
         expect(lengths[1]).toBeCloseTo(lengths[2]!, 10);
       }
     },
   );
 
-  test.each(presets)(
-    '%s shear preserves the unison period and mirroring reverses the projection',
-    (preset) => {
-      const base = shape({ preset });
-      const sheared = shape({ preset, shear: 1.25 });
-      const mirrored = shape({ preset, shear: 1.25, mirrored: true });
-      expect(sheared.horizontalForm.two - base.horizontalForm.two).toBeCloseTo(
-        15,
-        12,
-      );
-      expect(
-        sheared.horizontalForm.three - base.horizontalForm.three,
-      ).toBeCloseTo(23.75, 12);
-      expect(mirrored.horizontalForm.two).toBeCloseTo(
-        -sheared.horizontalForm.two,
-        12,
-      );
-      expect(mirrored.horizontalForm.three).toBeCloseTo(
-        -sheared.horizontalForm.three,
-        12,
-      );
-      expect(
-        19 * sheared.horizontalForm.two - 12 * sheared.horizontalForm.three,
-      ).toBeCloseTo(
-        19 * base.horizontalForm.two - 12 * base.horizontalForm.three,
-        12,
-      );
-      expect(sheared.edges).toEqual(base.edges);
-    },
-  );
-
-  test('rejects spaces outside the supported 12-step full integer lattice', () => {
-    const partial: MusicalSpace = {
-      tuning: {
-        kind: 'equal-step',
-        originHz: 440,
-        periodRatio: { numerator: 2, denominator: 1 },
-        stepsPerPeriod: 12,
-        generatorSteps: [5, 10],
-      },
-    };
+  test('validates axes, edges, and node scale as exact values', () => {
+    expect(isTonnetzShapeAxes(expected.orthogonal.axes)).toBe(true);
     expect(
-      buildTonnetzShape(
-        deepFreeze(partial),
+      isTonnetzShapeAxes([
+        { ...expected.orthogonal.axes[0], extra: 1 },
+        expected.orthogonal.axes[1],
+      ]),
+    ).toBe(false);
+    expect(
+      isTonnetzShapeAxes([
+        { interval: { two: 1, three: 0 }, horizontalLength: 0 },
+        { interval: { two: 2, three: 0 }, horizontalLength: 1 },
+      ]),
+    ).toBe(false);
+    expect(
+      isTonnetzShapeAxes([
+        {
+          interval: { two: Number.MAX_SAFE_INTEGER + 1, three: 0 },
+          horizontalLength: 0,
+        },
+        { interval: { two: 0, three: 1 }, horizontalLength: 1 },
+      ]),
+    ).toBe(false);
+    expect(
+      isTonnetzShapeAxes([
+        { interval: { two: 1, three: 0 }, horizontalLength: Infinity },
+        { interval: { two: 0, three: 1 }, horizontalLength: 1 },
+      ]),
+    ).toBe(false);
+    expect(isTonnetzShapeEdges([])).toBe(true);
+    expect(isTonnetzShapeEdges([{ two: 0, three: 0 }])).toBe(false);
+    expect(
+      isTonnetzShapeEdges([
+        { two: 1, three: 2 },
+        { two: -1, three: -2 },
+      ]),
+    ).toBe(false);
+    expect(isTonnetzShapeEdges([{ two: 1, three: 2, extra: 0 }])).toBe(false);
+    expect(isTonnetzNodeScale(1)).toBe(true);
+    expect(isTonnetzNodeScale(0)).toBe(false);
+    expect(isTonnetzNodeScale(-1)).toBe(false);
+    expect(isTonnetzNodeScale(Infinity)).toBe(false);
+  });
+
+  test('rejects invalid, degenerate, and out of range shapes', () => {
+    expect(
+      resolveTonnetzShape(
+        space,
         deepFreeze({
-          preset: 'orthogonal',
-          shear: 0,
-          mirrored: false,
-        }),
+          ...expected.orthogonal,
+          extra: true,
+        }) as unknown as TonnetzShape,
       ),
-    ).toMatchObject({ ok: false, error: { code: 'UnsupportedSpace' } });
+    ).toMatchObject({ ok: false, error: { code: 'InvalidShape' } });
+    const degenerate: TonnetzShape = {
+      axes: [
+        { interval: { two: 1, three: 0 }, horizontalLength: 12 },
+        { interval: { two: 0, three: 1 }, horizontalLength: 19 },
+      ],
+      edges: [],
+      nodeScale: 1,
+    };
+    expect(resolveTonnetzShape(space, deepFreeze(degenerate))).toMatchObject({
+      ok: false,
+      error: { code: 'DegenerateShape' },
+    });
+    const outOfRange: TonnetzShape = {
+      axes: [
+        { interval: { two: 1, three: 0 }, horizontalLength: Number.MAX_VALUE },
+        { interval: { two: 1, three: 1 }, horizontalLength: -Number.MAX_VALUE },
+      ],
+      edges: [],
+      nodeScale: 1,
+    };
+    expect(resolveTonnetzShape(space, deepFreeze(outOfRange))).toMatchObject({
+      ok: false,
+      error: { code: 'OutOfRange' },
+    });
+    const invalidShapes: readonly unknown[] = [
+      {
+        ...expected.orthogonal,
+        axes: [
+          { interval: { two: 1, three: 0 }, horizontalLength: 0 },
+          { interval: { two: 2, three: 0 }, horizontalLength: 1 },
+        ],
+      },
+      {
+        ...expected.orthogonal,
+        axes: [
+          {
+            interval: { two: Number.MAX_SAFE_INTEGER + 1, three: 0 },
+            horizontalLength: 0,
+          },
+          { interval: { two: 0, three: 1 }, horizontalLength: 1 },
+        ],
+      },
+      {
+        ...expected.orthogonal,
+        axes: [
+          { interval: { two: 1, three: 0 }, horizontalLength: NaN },
+          { interval: { two: 0, three: 1 }, horizontalLength: 1 },
+        ],
+      },
+      { ...expected.orthogonal, edges: [{ two: 0, three: 0 }] },
+      {
+        ...expected.orthogonal,
+        edges: [
+          { two: 1, three: 2 },
+          { two: -1, three: -2 },
+        ],
+      },
+      { ...expected.orthogonal, nodeScale: 0 },
+      { ...expected.orthogonal, nodeScale: -1 },
+      { ...expected.orthogonal, nodeScale: Infinity },
+    ];
+    for (const invalidShape of invalidShapes)
+      expect(
+        resolveTonnetzShape(space, deepFreeze(invalidShape) as TonnetzShape),
+      ).toMatchObject({ ok: false, error: { code: 'InvalidShape' } });
+  });
+
+  test('resolves the same definition in 19-EDO and generator-ratio tunings', () => {
     const edo19: MusicalSpace = {
       tuning: {
         kind: 'equal-step',
@@ -189,143 +398,27 @@ describe('C03 Tonnetz shapes', () => {
         generatorSteps: [19, 30],
       },
     };
-    expect(
-      buildTonnetzShape(
-        deepFreeze(edo19),
-        deepFreeze({
-          preset: 'orthogonal',
-          shear: 0,
-          mirrored: false,
-        }),
-      ),
-    ).toMatchObject({ ok: false, error: { code: 'UnsupportedSpace' } });
-    const ratios = {
+    const just: MusicalSpace = {
       tuning: {
-        kind: 'generator-ratios' as const,
+        kind: 'generator-ratios',
         originHz: 440,
         generators: [
           { numerator: 2, denominator: 1 },
           { numerator: 3, denominator: 1 },
-        ] as const,
+        ],
       },
     };
-    expect(
-      buildTonnetzShape(
-        deepFreeze(ratios),
-        deepFreeze({
-          preset: 'orthogonal',
-          shear: 0,
-          mirrored: false,
-        }),
-      ),
-    ).toMatchObject({ ok: false, error: { code: 'UnsupportedSpace' } });
-
-    if (space.tuning.kind !== 'equal-step') throw new Error('fixture tuning');
-    const zeroPeriod: MusicalSpace = {
-      tuning: {
-        ...space.tuning,
-        periodRatio: { numerator: 0, denominator: 0 },
-      },
-    };
-    expect(
-      buildTonnetzShape(
-        deepFreeze(zeroPeriod),
-        deepFreeze({ preset: 'orthogonal', shear: 0, mirrored: false }),
-      ),
-    ).toMatchObject({ ok: false, error: { code: 'UnsupportedSpace' } });
+    const reference = resolve(expected.orthogonal);
+    for (const otherSpace of [edo19, just]) {
+      const result = resolve(expected.orthogonal, otherSpace);
+      expect(result.horizontalForm).toEqual(reference.horizontalForm);
+      expect(result.edges).toEqual(expected.orthogonal.edges);
+    }
   });
 
-  test.each([
-    {
-      generatorSteps: [12, 19] as const,
-      expected: [
-        [3, 4],
-        [7, 4],
-        [2, 7],
-        [2, 1],
-      ] as const,
-    },
-    {
-      generatorSteps: [19, 30] as const,
-      expected: [
-        [5, 6],
-        [11, 6],
-        [3, 11],
-        [3, 2],
-      ] as const,
-    },
-    {
-      generatorSteps: [-3, 4] as const,
-      expected: [
-        [-27, 34],
-        [7, 34],
-        [17, 7],
-        [17, -44],
-      ] as const,
-    },
-    {
-      generatorSteps: [0, 1] as const,
-      expected: [
-        [-3, 4],
-        [1, 4],
-        [2, 1],
-        [2, -5],
-      ] as const,
-    },
-  ])(
-    'maps each preset monzo edge to its configured generator steps',
-    ({ generatorSteps, expected: stepsByPreset }) => {
-      if (space.tuning.kind !== 'equal-step') throw new Error('fixture tuning');
-      const targetSpace: MusicalSpace = {
-        tuning: { ...space.tuning, generatorSteps },
-      };
-      presets.forEach((preset, index) => {
-        const result = shape({ preset }, targetSpace);
-        expect(
-          result.edges
-            .slice(0, 2)
-            .map(
-              ({ two, three }) =>
-                generatorSteps[0] * two + generatorSteps[1] * three,
-            ),
-        ).toEqual(stepsByPreset[index]);
-      });
-    },
-  );
-
-  test('rejects invalid shape settings and nonfinite geometry', () => {
-    const preferences = deepFreeze({
-      preset: 'janko' as const,
-      shear: Infinity,
-      mirrored: false,
-    });
-    expect(buildTonnetzShape(space, preferences)).toMatchObject({
-      ok: false,
-      error: { code: 'InvalidShape' },
-    });
-    expect(preferences.shear).toBe(Infinity);
-    expect(
-      buildTonnetzShape(
-        space,
-        deepFreeze({
-          preset: 'orthogonal',
-          shear: Number.MAX_VALUE,
-          mirrored: false,
-        }),
-      ),
-    ).toMatchObject({ ok: false, error: { code: 'OutOfRange' } });
-    expect(
-      buildTonnetzShape(
-        space,
-        deepFreeze({
-          preset: 'unknown',
-          shear: 0,
-          mirrored: false,
-        }) as unknown as TonnetzShapePreferences,
-      ),
-    ).toMatchObject({
-      ok: false,
-      error: { code: 'InvalidShape' },
-    });
+  test('does not change the frozen input', () => {
+    const input = deepFreeze(expected.orthogonal);
+    expect(resolveTonnetzShape(space, input)).toMatchObject({ ok: true });
+    expect(input).toEqual(expected.orthogonal);
   });
 });

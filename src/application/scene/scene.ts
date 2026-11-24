@@ -211,7 +211,7 @@ export function createSceneBuilder(): (input: SceneInput) => EditorScene {
 
     const metrics = metricsFor({
       pitchRowHeight:
-        session.viewport.pitchRowHeight * input.view.tonnetzSizeScale,
+        session.viewport.pitchRowHeight * input.view.tonnetzNodeScale,
       edgeWidthRatio: input.view.tonnetzEdgeWidthRatio,
       nodeBorderWidthRatio: input.view.tonnetzNodeBorderWidthRatio,
       ringWidthRatio: input.view.tonnetzRingWidthRatio,
@@ -224,7 +224,7 @@ export function createSceneBuilder(): (input: SceneInput) => EditorScene {
         area: contentGeometry.layout.tonnetz,
         transform: contentGeometry.tonnetz,
         pitchRowHeight:
-          session.viewport.pitchRowHeight * input.view.tonnetzSizeScale,
+          session.viewport.pitchRowHeight * input.view.tonnetzNodeScale,
         nodeRadiusRatio: input.view.tonnetzNodeRadiusRatio,
         ringGapRatio: input.view.tonnetzRingGapRatio,
         labelMinFontPx: input.view.tonnetzLabelMinFontPx,
@@ -242,7 +242,7 @@ export function createSceneBuilder(): (input: SceneInput) => EditorScene {
 
     const edges = reuseEdges(
       edgesFor({
-        edgeVectors: input.view.tonnetzEdgeVectors,
+        edges: input.view.tonnetzEdges,
         space: project.space,
         transform: contentGeometry.tonnetz,
         nodes: baseNodes,

@@ -18,7 +18,8 @@ import type {
   PointerClickLengthVariants,
   ThemePresets,
   ViewConfig,
-  TonnetzShapePreferences,
+  TonnetzShape,
+  TonnetzShapePresets,
   SoundPreferences,
 } from '../application/config';
 import { pointerBindingKeys as getPointerBindingKeys } from '../application/config';
@@ -39,7 +40,6 @@ import { useShortcuts } from './useShortcuts';
 import { AppearanceDialog } from './AppearanceDialog';
 import { SoundDialog } from './SoundDialog';
 import { TonnetzShapeDialog } from './TonnetzShapeDialog';
-import type { TonnetzShapeUiRange } from './TonnetzShapeDialog';
 import type { AppearanceUiRanges } from './AppearanceDialog';
 import { themeToCssVariables } from './theme';
 import { OperationSettingsDialog } from './OperationSettingsDialog';
@@ -74,9 +74,9 @@ export type AppSettings = Readonly<{
   defaultMouse: MousePreferences;
   defaultClickLengths: PointerClickLengthVariants;
   defaultLayout: LayoutPreferences;
-  defaultTonnetzShape: TonnetzShapePreferences;
+  defaultTonnetzShape: TonnetzShape;
+  tonnetzShapePresets: TonnetzShapePresets;
   defaultSound: SoundPreferences;
-  tonnetzShearRange: TonnetzShapeUiRange;
 }>;
 
 export type AppProps = Readonly<{
@@ -400,7 +400,7 @@ export function App({ controller, settings }: AppProps) {
             <TonnetzShapeDialog
               shape={snapshot.tonnetzShape}
               defaultShape={settings.defaultTonnetzShape}
-              shearRange={settings.tonnetzShearRange}
+              presets={settings.tonnetzShapePresets}
               left={areas.roll.x + 8}
               top={areas.roll.y + 8}
               maxWidth={areas.roll.width - 16}

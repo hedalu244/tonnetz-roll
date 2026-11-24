@@ -24,7 +24,7 @@ import {
   scaleName,
   type SceneInput,
 } from '../../src/application/scene';
-import { buildTonnetzShape, tickToX } from '../../src/core/geometry';
+import { resolveTonnetzShape, tickToX } from '../../src/core/geometry';
 import { editorAreaLayout } from '../../src/application/editor';
 import {
   createDefaultAppConfig,
@@ -33,6 +33,7 @@ import {
   createDefaultViewConfig,
   createThemePresets,
   createDefaultPitchSystem,
+  DEFAULT_TONNETZ_SHAPE_PRESETS,
 } from '../../src/composition/defaults';
 import { resolveAppearance } from '../../src/application/config';
 import { deepFreeze } from '../fixtures/project';
@@ -820,16 +821,16 @@ describe('C06 scene', () => {
 
   test('switches Tonnetz spelling labels without changing other node values', () => {
     const project = createDefaultProject();
-    const shape = buildTonnetzShape(
+    const shape = resolveTonnetzShape(
       project.space,
-      deepFreeze({ preset: 'wicki-hayden', shear: 0, mirrored: false }),
+      deepFreeze(DEFAULT_TONNETZ_SHAPE_PRESETS['wicki-hayden']),
     );
     if (!shape.ok) throw new Error('Wicki–Hayden fixture shape is invalid');
     const view = {
       ...createDefaultViewConfig(),
       tonnetzHorizontalForm: shape.value.horizontalForm,
-      tonnetzEdgeVectors: shape.value.edges,
-      tonnetzSizeScale: shape.value.sizeScale,
+      tonnetzEdges: shape.value.edges,
+      tonnetzNodeScale: shape.value.nodeScale,
     };
     const regularInput = deepFreeze(makeInput(project, { view }));
     const spelledInput = deepFreeze({
@@ -1870,6 +1871,57 @@ describe('C06 scene', () => {
     }
     expect(new Set(scene.tonnetz.edges.map(({ kind }) => kind))).toEqual(
       new Set([0, 1, 2]),
+    );
+  });
+
+  test('builds the configured number of edges and scales nodes and labels', () => {
+    const project = createDefaultProject();
+    const input = makeInput(project);
+    const build = createSceneBuilder();
+    const noEdges = build(
+      deepFreeze({
+        ...input,
+        view: { ...input.view, tonnetzEdges: [] },
+      }),
+    );
+    expect(noEdges.tonnetz.edges).toEqual([]);
+
+    const fourEdges = build(
+      deepFreeze({
+        ...input,
+        view: {
+          ...input.view,
+          tonnetzEdges: [...input.view.tonnetzEdges, { two: 2, three: 0 }],
+        },
+      }),
+    );
+    expect(new Set(fourEdges.tonnetz.edges.map(({ kind }) => kind))).toEqual(
+      new Set([0, 1, 2, 3]),
+    );
+
+    const small = build(
+      deepFreeze({
+        ...input,
+        view: { ...input.view, tonnetzNodeScale: 0.5 },
+      }),
+    );
+    const large = build(
+      deepFreeze({
+        ...input,
+        view: { ...input.view, tonnetzNodeScale: 1 },
+      }),
+    );
+    const smallNode = small.tonnetz.nodes.find(
+      ({ pitch }) => pitch.two === 0 && pitch.three === 0,
+    );
+    const largeNode = large.tonnetz.nodes.find(
+      ({ pitch }) => pitch.two === 0 && pitch.three === 0,
+    );
+    expect(smallNode).toBeDefined();
+    expect(largeNode?.radius).toBeCloseTo(smallNode!.radius * 2, 10);
+    expect(large.tonnetz.metrics.labelFontSize).toBeCloseTo(
+      small.tonnetz.metrics.labelFontSize * 2,
+      10,
     );
   });
 

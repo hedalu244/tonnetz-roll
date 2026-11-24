@@ -16,7 +16,7 @@ import type {
   ShortcutCommand,
 } from '../application/config';
 import { isValidGridSpec } from '../core/timeline';
-import { buildTonnetzShape } from '../core/geometry';
+import { resolveTonnetzShape } from '../core/geometry';
 import { buildPitchSystem } from '../core/pitch';
 import type { PitchSystem, PitchSystemDefinition } from '../core/pitch';
 import { sameKeyChord } from '../application/config';
@@ -52,7 +52,7 @@ export function createSettings(context: EditorRuntimeContext) {
   }
 
   function shapeView() {
-    const resolved = buildTonnetzShape(
+    const resolved = resolveTonnetzShape(
       context.state.editor.project.space,
       config.tonnetzShape,
     );
@@ -60,8 +60,8 @@ export function createSettings(context: EditorRuntimeContext) {
     return Object.freeze({
       ...context.initial.view,
       tonnetzHorizontalForm: resolved.value.horizontalForm,
-      tonnetzEdgeVectors: resolved.value.edges,
-      tonnetzSizeScale: resolved.value.sizeScale,
+      tonnetzEdges: resolved.value.edges,
+      tonnetzNodeScale: resolved.value.nodeScale,
     });
   }
 
@@ -216,7 +216,7 @@ export function createSettings(context: EditorRuntimeContext) {
     const updated = applyConfigPatch(config, { tonnetzShape: patch });
     if (
       !updated.ok ||
-      !buildTonnetzShape(
+      !resolveTonnetzShape(
         context.state.editor.project.space,
         updated.value.tonnetzShape,
       ).ok

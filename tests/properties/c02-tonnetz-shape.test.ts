@@ -1,15 +1,18 @@
 import { expect, test } from 'vitest';
 import fc from 'fast-check';
-import { buildTonnetzShape } from '../../src/core/geometry';
+import { resolveTonnetzShape } from '../../src/core/geometry';
 import {
   representGridStep,
   resolvePitch,
   samePitchPeriod,
 } from '../../src/core/pitch';
-import { createDefaultSpace } from '../../src/composition/defaults';
+import {
+  createDefaultSpace,
+  DEFAULT_TONNETZ_SHAPE_PRESETS,
+} from '../../src/composition/defaults';
 import { deepFreeze } from '../fixtures/project';
 
-test('C02 representatives stay deterministic and minimize X for every shape', () => {
+test('C02 representatives stay deterministic and minimize X for every shape preset', () => {
   const space = deepFreeze(createDefaultSpace());
   const period = samePitchPeriod(space);
   if (!period.ok) throw new Error(period.error.code);
@@ -17,17 +20,38 @@ test('C02 representatives stay deterministic and minimize X for every shape', ()
     fc.property(
       fc.constantFrom(
         'orthogonal' as const,
+        'orthogonal-compact' as const,
         'triangular' as const,
+        'triangular-compact' as const,
         'wicki-hayden' as const,
         'janko' as const,
       ),
-      fc.integer({ min: -200, max: 200 }),
       fc.integer({ min: -128, max: 128 }),
       fc.boolean(),
-      (preset, shearHundredths, step, mirrored) => {
-        const shape = buildTonnetzShape(
+      (preset, step, mirrored) => {
+        const definition = DEFAULT_TONNETZ_SHAPE_PRESETS[preset];
+        const [firstAxis, secondAxis] = definition.axes;
+        const flippedAxes = [
+          {
+            ...firstAxis,
+            horizontalLength:
+              firstAxis.horizontalLength === 0
+                ? 0
+                : -firstAxis.horizontalLength,
+          },
+          {
+            ...secondAxis,
+            horizontalLength:
+              secondAxis.horizontalLength === 0
+                ? 0
+                : -secondAxis.horizontalLength,
+          },
+        ] as const;
+        const shape = resolveTonnetzShape(
           space,
-          deepFreeze({ preset, shear: shearHundredths / 100, mirrored }),
+          deepFreeze(
+            mirrored ? { ...definition, axes: flippedAxes } : definition,
+          ),
         );
         if (!shape.ok) throw new Error(shape.error.code);
         const projection = deepFreeze({

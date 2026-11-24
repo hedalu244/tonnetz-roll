@@ -1,6 +1,7 @@
 import type {
   MeterPoint,
   MusicalSpace,
+  PythagoreanMonzo,
   Project,
   ScaleDefinition,
   TrackId,
@@ -9,8 +10,8 @@ import type { TimelineDefaults } from '../core/timeline';
 import { microsecondsPerQuarterFromBpm } from '../core/timeline';
 import { MIDI_NOTE_MAX, nextTrackColor, validateProject } from '../core/model';
 import { MODIFIER_KEYS } from '../application/config';
-import { buildTonnetzShape } from '../core/geometry';
-import type { TonnetzShapePreferences } from '../core/geometry';
+import { resolveTonnetzShape } from '../core/geometry';
+import type { TonnetzAxis, TonnetzShape } from '../core/geometry';
 import {
   buildPitchSystem,
   type PitchSystem,
@@ -53,6 +54,7 @@ import type {
   ThemeColorToken,
   ThemePresets,
   ThemeConfig,
+  TonnetzShapePresets,
   TrackPalette,
   ViewConfig,
 } from '../application/config';
@@ -1094,16 +1096,100 @@ export function createDefaultMousePreferences(): MousePreferences {
   }) as MousePreferences;
 }
 
-export const DEFAULT_TONNETZ_SHAPE: TonnetzShapePreferences = Object.freeze({
-  preset: 'orthogonal',
-  shear: 0,
-  mirrored: false,
-});
-export const DEFAULT_TONNETZ_SHEAR_RANGE = Object.freeze({
-  min: -2,
-  max: 2,
-  step: 0.01,
-});
+function makeTonnetzShape(
+  first: TonnetzAxis,
+  second: TonnetzAxis,
+  edges: readonly PythagoreanMonzo[],
+  nodeScale: number,
+): TonnetzShape {
+  return Object.freeze({
+    axes: Object.freeze([
+      Object.freeze({
+        ...first,
+        interval: Object.freeze({ ...first.interval }),
+      }),
+      Object.freeze({
+        ...second,
+        interval: Object.freeze({ ...second.interval }),
+      }),
+    ] as const),
+    edges: Object.freeze(edges.map((edge) => Object.freeze({ ...edge }))),
+    nodeScale,
+  });
+}
+
+export const DEFAULT_TONNETZ_SHAPE_PRESETS: TonnetzShapePresets = Object.freeze(
+  {
+    orthogonal: makeTonnetzShape(
+      { interval: { two: 5, three: -3 }, horizontalLength: 4 },
+      { interval: { two: -6, three: 4 }, horizontalLength: -3 },
+      [
+        { two: 5, three: -3 },
+        { two: -6, three: 4 },
+        { two: -1, three: 1 },
+      ],
+      0.5,
+    ),
+    'orthogonal-compact': makeTonnetzShape(
+      { interval: { two: 5, three: -3 }, horizontalLength: 4 },
+      { interval: { two: 13, three: -8 }, horizontalLength: -3 },
+      [
+        { two: 5, three: -3 },
+        { two: 13, three: -8 },
+        { two: 18, three: -11 },
+      ],
+      1,
+    ),
+    triangular: makeTonnetzShape(
+      { interval: { two: -1, three: 1 }, horizontalLength: 1 / Math.sqrt(3) },
+      {
+        interval: { two: -6, three: 4 },
+        horizontalLength: -10 / Math.sqrt(3),
+      },
+      [
+        { two: -1, three: 1 },
+        { two: -6, three: 4 },
+        { two: 5, three: -3 },
+      ],
+      Math.sqrt(37 / 3) / 5,
+    ),
+    'triangular-compact': makeTonnetzShape(
+      { interval: { two: 18, three: -11 }, horizontalLength: 1 / Math.sqrt(3) },
+      {
+        interval: { two: 13, three: -8 },
+        horizontalLength: -10 / Math.sqrt(3),
+      },
+      [
+        { two: 18, three: -11 },
+        { two: 13, three: -8 },
+        { two: 5, three: -3 },
+      ],
+      1,
+    ),
+    'wicki-hayden': makeTonnetzShape(
+      { interval: { two: -3, three: 2 }, horizontalLength: 4 * Math.sqrt(3) },
+      { interval: { two: -1, three: 1 }, horizontalLength: Math.sqrt(3) },
+      [
+        { two: -3, three: 2 },
+        { two: -1, three: 1 },
+        { two: 2, three: -1 },
+      ],
+      1,
+    ),
+    janko: makeTonnetzShape(
+      { interval: { two: -3, three: 2 }, horizontalLength: 0 },
+      { interval: { two: 8, three: -5 }, horizontalLength: -Math.sqrt(3) },
+      [
+        { two: -3, three: 2 },
+        { two: 8, three: -5 },
+        { two: 11, three: -7 },
+      ],
+      0.4,
+    ),
+  },
+);
+
+export const DEFAULT_TONNETZ_SHAPE = DEFAULT_TONNETZ_SHAPE_PRESETS.orthogonal;
 
 export function createDefaultAppConfig(): AppConfig {
   return Object.freeze({
@@ -1199,12 +1285,15 @@ export const DEFAULT_PITCH_SYSTEM_DEFINITION: PitchSystemDefinition =
   });
 
 export function createDefaultViewConfig(): ViewConfig {
-  const shape = buildTonnetzShape(createDefaultSpace(), DEFAULT_TONNETZ_SHAPE);
+  const shape = resolveTonnetzShape(
+    createDefaultSpace(),
+    DEFAULT_TONNETZ_SHAPE,
+  );
   if (!shape.ok) throw new Error('既定のトネッツ図の形が不正です。');
   return Object.freeze({
     tonnetzHorizontalForm: shape.value.horizontalForm,
-    tonnetzEdgeVectors: shape.value.edges,
-    tonnetzSizeScale: shape.value.sizeScale,
+    tonnetzEdges: shape.value.edges,
+    tonnetzNodeScale: shape.value.nodeScale,
     tonnetzHorizontalRatio: DEFAULT_TONNETZ_HORIZONTAL_RATIO,
     tonnetzNodeRadiusRatio: DEFAULT_TONNETZ_NODE_RADIUS_RATIO,
     tonnetzRingGapRatio: DEFAULT_TONNETZ_RING_GAP_RATIO,

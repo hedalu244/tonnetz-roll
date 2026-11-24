@@ -189,7 +189,7 @@ function edgeEndpoint(
 }
 
 export type TonnetzEdgesInput = Readonly<{
-  edgeVectors: TonnetzShape['edges'];
+  edges: TonnetzShape['edges'];
   space: Project['space'];
   transform: TonnetzTransform | null;
   nodes: readonly TonnetzNode[];
@@ -202,8 +202,8 @@ export function buildTonnetzEdges(
   if (transform === null || nodes.length === 0) return Object.freeze([]);
   const edges = new Map<string, TonnetzEdge>();
   for (const node of nodes) {
-    for (const kind of [0, 1, 2] as const) {
-      const direction = input.edgeVectors[kind];
+    for (let kind = 0; kind < input.edges.length; kind += 1) {
+      const direction = input.edges[kind]!;
       for (const offset of [0, -1]) {
         const fromPitch = Object.freeze({
           two: node.pitch.two + offset * direction.two,
