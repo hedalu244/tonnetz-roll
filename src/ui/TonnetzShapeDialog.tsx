@@ -5,6 +5,7 @@ import {
   TONNETZ_SHAPE_MAX_EDGES,
 } from '../application/config';
 import type {
+  TonnetzDeformation,
   TonnetzShape,
   TonnetzShapePresetId,
   TonnetzShapePresets,
@@ -30,12 +31,22 @@ const PRESET_OPTIONS: readonly Readonly<{
   { id: 'janko', name: 'Jankó' },
 ];
 
+type Range = Readonly<{ min: number; max: number; step: number }>;
+type ControlRanges = Readonly<{
+  axisPosition: Range;
+  nodeSize: Range;
+  stretch: Range;
+  shear: Range;
+}>;
+
 type Props = Readonly<{
   shape: TonnetzShape;
+  deformation: TonnetzDeformation;
   space: MusicalSpace;
   defaultShape: TonnetzShape;
+  defaultDeformation: TonnetzDeformation;
   presets: TonnetzShapePresets;
-  nodeScaleRange: Readonly<{ min: number; max: number; step: number }>;
+  controlRanges: ControlRanges;
   left: number;
   top: number;
   maxWidth: number;
@@ -44,20 +55,45 @@ type Props = Readonly<{
   onClose: () => void;
 }>;
 
-function flippedLength(length: number): number {
-  return length === 0 ? 0 : -length;
+function displayNumber(value: number): string {
+  return String(Number(value.toFixed(2)));
 }
 
-function displayRows(value: number | null): string {
-  return value === null ? '—' : String(Number(value.toFixed(2)));
+function displayPosition(horizontalRows: number | null, steps: number | null) {
+  const position: string[] = [];
+  if (horizontalRows === null) {
+    position.push('横 —');
+  } else if (horizontalRows > 0) {
+    position.push(`右 ${displayNumber(horizontalRows)}`);
+  } else if (horizontalRows < 0) {
+    position.push(`左 ${displayNumber(Math.abs(horizontalRows))}`);
+  }
+  if (steps === null) {
+    position.push('高さ —');
+  } else if (steps > 0) {
+    position.push(`上 ${displayNumber(steps)}`);
+  } else if (steps < 0) {
+    position.push(`下 ${displayNumber(Math.abs(steps))}`);
+  }
+  return position.length === 0 ? '原点' : position.join('・');
+}
+
+function expandedRange(value: number, range: Range): Range {
+  return {
+    min: Math.min(range.min, value),
+    max: Math.max(range.max, value),
+    step: range.step,
+  };
 }
 
 export function TonnetzShapeDialog({
   shape,
+  deformation,
   space,
   defaultShape,
+  defaultDeformation,
   presets,
-  nodeScaleRange,
+  controlRanges,
   left,
   top,
   maxWidth,
@@ -105,25 +141,32 @@ export function TonnetzShapeDialog({
     'custom';
   const selectedPreset = customMode ? 'custom' : matchedPreset;
   const description = describeTonnetzShape(space, shape);
-  const expandedNodeScaleRange = {
-    min: Math.min(nodeScaleRange.min, shape.nodeScale),
-    max: Math.max(nodeScaleRange.max, shape.nodeScale),
-  };
+  const nodeSizeRange = expandedRange(shape.nodeSize, controlRanges.nodeSize);
+  const stretchExponent = Math.log2(deformation.stretch);
+  const stretchRange = expandedRange(stretchExponent, {
+    min: Math.log2(controlRanges.stretch.min),
+    max: Math.log2(controlRanges.stretch.max),
+    step: controlRanges.stretch.step,
+  });
+  const shearRange = expandedRange(deformation.shear, controlRanges.shear);
 
-  function update(patch: Partial<TonnetzShape>) {
+  function updateShape(patch: Partial<TonnetzShape>) {
     setCustomMode(true);
     onIntent({ type: 'update-tonnetz-shape', patch });
+  }
+
+  function updateDeformation(patch: Partial<TonnetzDeformation>) {
+    onIntent({ type: 'update-tonnetz-deformation', patch });
   }
 
   function updateAxis(
     index: 0 | 1,
     patch: Partial<TonnetzShape['axes'][number]>,
   ) {
-    const current = shape.axes[index];
-    const axis = { ...current, ...patch };
+    const axis = { ...shape.axes[index], ...patch };
     const axes: TonnetzShape['axes'] =
       index === 0 ? [axis, shape.axes[1]] : [shape.axes[0], axis];
-    update({ axes });
+    updateShape({ axes });
   }
 
   function updateInterval(index: 0 | 1, interval: PythagoreanMonzo) {
@@ -131,27 +174,21 @@ export function TonnetzShapeDialog({
   }
 
   function updateEdge(index: number, interval: PythagoreanMonzo) {
-    update({
+    updateShape({
       edges: shape.edges.map((edge, edgeIndex) =>
         edgeIndex === index ? interval : edge,
       ),
     });
   }
 
-  function flipHorizontally() {
-    const [first, second] = shape.axes;
-    onIntent({
-      type: 'update-tonnetz-shape',
-      patch: {
-        axes: [
-          { ...first, horizontalLength: flippedLength(first.horizontalLength) },
-          {
-            ...second,
-            horizontalLength: flippedLength(second.horizontalLength),
-          },
-        ],
-      },
-    });
+  function restoreDeformation() {
+    updateDeformation(defaultDeformation);
+  }
+
+  function restoreDefaults() {
+    setCustomMode(false);
+    onIntent({ type: 'update-tonnetz-shape', patch: defaultShape });
+    updateDeformation(defaultDeformation);
   }
 
   return (
@@ -200,12 +237,19 @@ export function TonnetzShapeDialog({
       </label>
       {selectedPreset === 'custom' && (
         <div className="tonnetz-shape-custom">
+          <p className="tonnetz-shape-help">
+            位置は原点のノードからの距離で、1ステップの高さを1とします(変形の前)。
+          </p>
           <section className="tonnetz-shape-section">
             <h3>軸</h3>
             {shape.axes.map((axis, index) => {
               const axisIndex = index as 0 | 1;
               const number = index + 1;
               const view = description.axes[index]!;
+              const axisRange = expandedRange(
+                axis.horizontalLength,
+                controlRanges.axisPosition,
+              );
               return (
                 <div className="tonnetz-shape-axis" key={index}>
                   <MonzoRatioField
@@ -214,18 +258,41 @@ export function TonnetzShapeDialog({
                     value={axis.interval}
                     onCommit={(interval) => updateInterval(axisIndex, interval)}
                   />
-                  <div className="tonnetz-shape-value">
-                    <span>半音</span>
-                    <output>{view.steps ?? '—'}</output>
+                  <div className="tonnetz-shape-position">
+                    <span>位置</span>
+                    <output>
+                      {displayPosition(view.horizontalRows, view.steps)}
+                    </output>
                   </div>
-                  <NumericField
-                    label={`軸${number}の横の長さ`}
-                    displayLabel="横の長さ"
-                    value={axis.horizontalLength}
-                    onCommit={(horizontalLength) =>
-                      updateAxis(axisIndex, { horizontalLength })
-                    }
-                  />
+                  <div className="tonnetz-shape-axis-controls">
+                    <div className="tonnetz-control-row">
+                      <span className="tonnetz-control-label">横の位置</span>
+                      <input
+                        aria-label={`軸${number}の横の位置（スライダー）`}
+                        type="range"
+                        min={axisRange.min}
+                        max={axisRange.max}
+                        step={axisRange.step}
+                        value={axis.horizontalLength}
+                        onChange={(event) =>
+                          updateAxis(axisIndex, {
+                            horizontalLength: Number(event.currentTarget.value),
+                          })
+                        }
+                      />
+                      <div className="tonnetz-control-number">
+                        <NumericField
+                          label={`軸${number}の横の位置`}
+                          displayLabel=""
+                          value={axis.horizontalLength}
+                          live
+                          onCommit={(horizontalLength) =>
+                            updateAxis(axisIndex, { horizontalLength })
+                          }
+                        />
+                      </div>
+                    </div>
+                  </div>
                 </div>
               );
             })}
@@ -243,22 +310,17 @@ export function TonnetzShapeDialog({
                     value={edge}
                     onCommit={(interval) => updateEdge(index, interval)}
                   />
-                  <div className="tonnetz-shape-value">
-                    <span>半音</span>
-                    <output>{view.steps ?? '—'}</output>
-                  </div>
-                  <div className="tonnetz-shape-value tonnetz-shape-direction">
-                    <span>向き</span>
+                  <div className="tonnetz-shape-position">
+                    <span>位置</span>
                     <output>
-                      横 {displayRows(view.horizontalRows)} 行・縦{' '}
-                      {displayRows(view.steps)} 行
+                      {displayPosition(view.horizontalRows, view.steps)}
                     </output>
                   </div>
                   <button
                     type="button"
                     aria-label={`辺${number}を削除`}
                     onClick={() =>
-                      update({
+                      updateShape({
                         edges: shape.edges.filter(
                           (_, edgeIndex) => edgeIndex !== index,
                         ),
@@ -281,7 +343,7 @@ export function TonnetzShapeDialog({
                 ref={addEdgeInput}
                 onCommit={(interval) => {
                   if (shape.edges.length >= TONNETZ_SHAPE_MAX_EDGES) return;
-                  update({ edges: [...shape.edges, interval] });
+                  updateShape({ edges: [...shape.edges, interval] });
                 }}
               />
               <button
@@ -293,45 +355,102 @@ export function TonnetzShapeDialog({
               </button>
             </div>
           </section>
-          <section className="tonnetz-shape-section tonnetz-shape-node-scale">
-            <h3>ノードの大きさ</h3>
-            <input
-              aria-label="ノードの大きさ（スライダー）"
-              type="range"
-              min={expandedNodeScaleRange.min}
-              max={expandedNodeScaleRange.max}
-              step={nodeScaleRange.step}
-              value={shape.nodeScale}
-              onChange={(event) =>
-                update({ nodeScale: Number(event.currentTarget.value) })
-              }
-            />
-            <NumericField
-              label="ノードの大きさ"
-              displayLabel="数値"
-              value={shape.nodeScale}
-              onCommit={(nodeScale) => update({ nodeScale })}
-            />
+          <section className="tonnetz-shape-section">
+            <div className="tonnetz-control-row">
+              <span className="tonnetz-control-label">ノードの大きさ</span>
+              <input
+                aria-label="ノードの大きさ（スライダー）"
+                type="range"
+                min={nodeSizeRange.min}
+                max={nodeSizeRange.max}
+                step={nodeSizeRange.step}
+                value={shape.nodeSize}
+                onChange={(event) =>
+                  updateShape({ nodeSize: Number(event.currentTarget.value) })
+                }
+              />
+              <div className="tonnetz-control-number">
+                <NumericField
+                  label="ノードの大きさ"
+                  displayLabel=""
+                  value={shape.nodeSize}
+                  min={Number.MIN_VALUE}
+                  live
+                  onCommit={(nodeSize) => updateShape({ nodeSize })}
+                />
+              </div>
+            </div>
+            <small>最も近いノードの間隔に対する直径</small>
           </section>
         </div>
       )}
-      <button
-        type="button"
-        className="tonnetz-shape-mirror"
-        onClick={flipHorizontally}
-      >
-        左右反転
-      </button>
-      <button
-        type="button"
-        onClick={() => {
-          setCustomMode(false);
-          onIntent({
-            type: 'update-tonnetz-shape',
-            patch: defaultShape,
-          });
-        }}
-      >
+      <section className="tonnetz-shape-section tonnetz-deformation-section">
+        <h3>変形</h3>
+        <label className="tonnetz-deformation-mirror">
+          <input
+            type="checkbox"
+            aria-label="左右反転"
+            checked={deformation.mirrored}
+            onChange={(event) =>
+              updateDeformation({ mirrored: event.currentTarget.checked })
+            }
+          />
+          左右反転
+        </label>
+        <div className="tonnetz-control-row">
+          <span className="tonnetz-control-label">横の伸縮</span>
+          <input
+            aria-label="横の伸縮（スライダー）"
+            type="range"
+            min={stretchRange.min}
+            max={stretchRange.max}
+            step={stretchRange.step}
+            value={stretchExponent}
+            onChange={(event) =>
+              updateDeformation({
+                stretch: 2 ** Number(event.currentTarget.value),
+              })
+            }
+          />
+          <div className="tonnetz-control-number">
+            <NumericField
+              label="横の伸縮"
+              displayLabel=""
+              value={deformation.stretch}
+              min={Number.MIN_VALUE}
+              live
+              onCommit={(stretch) => updateDeformation({ stretch })}
+            />
+          </div>
+        </div>
+        <div className="tonnetz-control-row">
+          <span className="tonnetz-control-label">シアー</span>
+          <input
+            aria-label="シアー（スライダー）"
+            type="range"
+            min={shearRange.min}
+            max={shearRange.max}
+            step={shearRange.step}
+            value={deformation.shear}
+            onChange={(event) =>
+              updateDeformation({ shear: Number(event.currentTarget.value) })
+            }
+          />
+          <div className="tonnetz-control-number">
+            <NumericField
+              label="シアー"
+              displayLabel=""
+              value={deformation.shear}
+              live
+              onCommit={(shear) => updateDeformation({ shear })}
+            />
+          </div>
+        </div>
+        <button type="button" onClick={restoreDeformation}>
+          変形を戻す
+        </button>
+      </section>
+      <button type="button" onClick={restoreDefaults}>
         既定に戻す
       </button>
     </div>

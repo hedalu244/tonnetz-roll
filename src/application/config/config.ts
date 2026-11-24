@@ -1,8 +1,12 @@
 import type { GridSpec } from '../../core/timeline';
 import type { MonzoForm, OklchColor } from '../../core/model';
-import type { TonnetzShape } from '../../core/geometry';
+import type { TonnetzDeformation, TonnetzShape } from '../../core/geometry';
 
-export type { TonnetzAxis, TonnetzShape } from '../../core/geometry';
+export type {
+  TonnetzAxis,
+  TonnetzDeformation,
+  TonnetzShape,
+} from '../../core/geometry';
 
 export const SHORTCUT_COMMAND_IDS = [
   'save-project',
@@ -238,7 +242,8 @@ export const TONNETZ_SHAPE_MAX_EDGES = 12;
 export type ViewConfig = Readonly<{
   tonnetzHorizontalForm: MonzoForm;
   tonnetzEdges: TonnetzShape['edges'];
-  tonnetzNodeScale: number;
+  tonnetzNodeSize: number;
+  tonnetzDeformation: TonnetzDeformation;
   tonnetzHorizontalRatio: number;
   tonnetzNodeRadiusRatio: number;
   tonnetzRingGapRatio: number;
@@ -517,6 +522,7 @@ export type AppConfig = Readonly<{
   mouse: MousePreferences;
   layout: LayoutPreferences;
   tonnetzShape: TonnetzShape;
+  tonnetzDeformation: TonnetzDeformation;
   sound: SoundPreferences;
 }>;
 
@@ -539,6 +545,7 @@ export type ConfigResolution = Readonly<{
 
 export type ConfigPatch = Readonly<{
   tonnetzShape?: Partial<TonnetzShape>;
+  tonnetzDeformation?: Partial<TonnetzDeformation>;
   sound?: Partial<SoundPreferences>;
   preferences?: Partial<UserPreferences>;
   keymap?: Partial<Keymap>;

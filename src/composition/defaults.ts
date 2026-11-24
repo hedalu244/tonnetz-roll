@@ -11,7 +11,11 @@ import { microsecondsPerQuarterFromBpm } from '../core/timeline';
 import { MIDI_NOTE_MAX, nextTrackColor, validateProject } from '../core/model';
 import { MODIFIER_KEYS } from '../application/config';
 import { resolveTonnetzShape } from '../core/geometry';
-import type { TonnetzAxis, TonnetzShape } from '../core/geometry';
+import type {
+  TonnetzAxis,
+  TonnetzDeformation,
+  TonnetzShape,
+} from '../core/geometry';
 import {
   buildPitchSystem,
   type PitchSystem,
@@ -1100,7 +1104,7 @@ function makeTonnetzShape(
   first: TonnetzAxis,
   second: TonnetzAxis,
   edges: readonly PythagoreanMonzo[],
-  nodeScale: number,
+  nodeSize: number,
 ): TonnetzShape {
   return Object.freeze({
     axes: Object.freeze([
@@ -1114,7 +1118,7 @@ function makeTonnetzShape(
       }),
     ] as const),
     edges: Object.freeze(edges.map((edge) => Object.freeze({ ...edge }))),
-    nodeScale,
+    nodeSize,
   });
 }
 
@@ -1128,7 +1132,7 @@ export const DEFAULT_TONNETZ_SHAPE_PRESETS: TonnetzShapePresets = Object.freeze(
         { two: -6, three: 4 },
         { two: -1, three: 1 },
       ],
-      0.5,
+      0.7,
     ),
     'orthogonal-compact': makeTonnetzShape(
       { interval: { two: 5, three: -3 }, horizontalLength: 4 },
@@ -1138,7 +1142,7 @@ export const DEFAULT_TONNETZ_SHAPE_PRESETS: TonnetzShapePresets = Object.freeze(
         { two: 13, three: -8 },
         { two: 18, three: -11 },
       ],
-      1,
+      0.7,
     ),
     triangular: makeTonnetzShape(
       { interval: { two: -1, three: 1 }, horizontalLength: 1 / Math.sqrt(3) },
@@ -1151,7 +1155,7 @@ export const DEFAULT_TONNETZ_SHAPE_PRESETS: TonnetzShapePresets = Object.freeze(
         { two: -6, three: 4 },
         { two: 5, three: -3 },
       ],
-      Math.sqrt(37 / 3) / 5,
+      0.7,
     ),
     'triangular-compact': makeTonnetzShape(
       { interval: { two: 18, three: -11 }, horizontalLength: 1 / Math.sqrt(3) },
@@ -1164,7 +1168,7 @@ export const DEFAULT_TONNETZ_SHAPE_PRESETS: TonnetzShapePresets = Object.freeze(
         { two: 13, three: -8 },
         { two: 5, three: -3 },
       ],
-      1,
+      0.5,
     ),
     'wicki-hayden': makeTonnetzShape(
       { interval: { two: -3, three: 2 }, horizontalLength: 4 * Math.sqrt(3) },
@@ -1174,7 +1178,7 @@ export const DEFAULT_TONNETZ_SHAPE_PRESETS: TonnetzShapePresets = Object.freeze(
         { two: -1, three: 1 },
         { two: 2, three: -1 },
       ],
-      1,
+      0.5,
     ),
     janko: makeTonnetzShape(
       { interval: { two: -3, three: 2 }, horizontalLength: 0 },
@@ -1182,18 +1186,24 @@ export const DEFAULT_TONNETZ_SHAPE_PRESETS: TonnetzShapePresets = Object.freeze(
       [
         { two: -3, three: 2 },
         { two: 8, three: -5 },
-        { two: 11, three: -7 },
+        { two: -11, three: 7 },
       ],
-      0.4,
+      0.7,
     ),
   },
 );
 
 export const DEFAULT_TONNETZ_SHAPE = DEFAULT_TONNETZ_SHAPE_PRESETS.orthogonal;
-export const DEFAULT_TONNETZ_NODE_SCALE_RANGE = Object.freeze({
-  min: 0.1,
-  max: 1.5,
-  step: 0.05,
+export const DEFAULT_TONNETZ_DEFORMATION: TonnetzDeformation = Object.freeze({
+  mirrored: false,
+  stretch: 1,
+  shear: 0,
+});
+export const DEFAULT_TONNETZ_CONTROL_RANGES = Object.freeze({
+  axisPosition: Object.freeze({ min: -12, max: 12, step: 0.05 }),
+  nodeSize: Object.freeze({ min: 0.1, max: 1, step: 0.05 }),
+  stretch: Object.freeze({ min: 0.25, max: 4, step: 0.05 }),
+  shear: Object.freeze({ min: -2, max: 2, step: 0.05 }),
 });
 
 export function createDefaultAppConfig(): AppConfig {
@@ -1214,6 +1224,7 @@ export function createDefaultAppConfig(): AppConfig {
     mouse: createDefaultMousePreferences(),
     layout: createDefaultLayoutPreferences(),
     tonnetzShape: DEFAULT_TONNETZ_SHAPE,
+    tonnetzDeformation: DEFAULT_TONNETZ_DEFORMATION,
     sound: DEFAULT_SOUND_PREFERENCES,
   });
 }
@@ -1298,7 +1309,8 @@ export function createDefaultViewConfig(): ViewConfig {
   return Object.freeze({
     tonnetzHorizontalForm: shape.value.horizontalForm,
     tonnetzEdges: shape.value.edges,
-    tonnetzNodeScale: shape.value.nodeScale,
+    tonnetzNodeSize: shape.value.nodeSize,
+    tonnetzDeformation: DEFAULT_TONNETZ_DEFORMATION,
     tonnetzHorizontalRatio: DEFAULT_TONNETZ_HORIZONTAL_RATIO,
     tonnetzNodeRadiusRatio: DEFAULT_TONNETZ_NODE_RADIUS_RATIO,
     tonnetzRingGapRatio: DEFAULT_TONNETZ_RING_GAP_RATIO,

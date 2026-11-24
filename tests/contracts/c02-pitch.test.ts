@@ -5,7 +5,10 @@ import {
   type MusicalSpace,
   type RepresentativeProjection,
 } from '../../src/core/model';
-import { resolveTonnetzShape } from '../../src/core/geometry';
+import {
+  buildTonnetzTransform,
+  resolveTonnetzShape,
+} from '../../src/core/geometry';
 import { DEFAULT_TONNETZ_SHAPE_PRESETS } from '../../src/composition/defaults';
 import {
   inspectPitchSpace,
@@ -801,6 +804,91 @@ describe('C02 pitch', () => {
       ok: true,
       value: { two: 29, three: -18 },
     });
+  });
+
+  test('uses deformed projections for representatives while positive stretch preserves them', () => {
+    const shape = resolveTonnetzShape(
+      deepFreeze(initialSpace),
+      deepFreeze(DEFAULT_TONNETZ_SHAPE_PRESETS.orthogonal),
+    );
+    if (!shape.ok) throw new Error('default Tonnetz shape is invalid');
+    const transformFor = (
+      deformation: Readonly<{
+        mirrored: boolean;
+        stretch: number;
+        shear: number;
+      }>,
+      horizontalScale = 1,
+    ) => {
+      const result = buildTonnetzTransform(
+        deepFreeze(initialSpace),
+        deepFreeze({
+          horizontalForm: shape.value.horizontalForm,
+          horizontalScale,
+          originX: 0,
+          deformation,
+        }),
+        deepFreeze({ referenceHz: 440, referenceY: 0, pixelsPerOctave: 12 }),
+      );
+      if (!result.ok) throw new Error(result.error.code);
+      return result.value;
+    };
+    const baseline = transformFor({ mirrored: false, stretch: 1, shear: 0 });
+    const stretched = transformFor(
+      { mirrored: false, stretch: 2, shear: 0 },
+      2,
+    );
+    const baselinePitch = representGridStep(
+      deepFreeze(initialSpace),
+      7,
+      baseline.projection,
+    );
+    const stretchedPitch = representGridStep(
+      deepFreeze(initialSpace),
+      7,
+      stretched.projection,
+    );
+    expect(stretchedPitch).toEqual(baselinePitch);
+
+    const sheared = transformFor({ mirrored: false, stretch: 1, shear: 1 });
+    const stretchedAndSheared = transformFor({
+      mirrored: false,
+      stretch: 2,
+      shear: 1,
+    });
+    expect(sheared.projection.horizontalForm).toEqual({
+      two: 15.5,
+      three: 23.5,
+    });
+    expect(stretchedAndSheared.projection.horizontalForm).toEqual({
+      two: 31,
+      three: 47,
+    });
+    expect(
+      representGridStep(deepFreeze(initialSpace), 7, sheared.projection),
+    ).toEqual({ ok: true, value: { two: -20, three: 13 } });
+    expect(
+      representGridStep(
+        deepFreeze(initialSpace),
+        7,
+        stretchedAndSheared.projection,
+      ),
+    ).toEqual({ ok: true, value: { two: -20, three: 13 } });
+  });
+
+  test('mirroring swaps the selected side of an equal-distance representative pair', () => {
+    const normal = representGridStep(
+      deepFreeze(initialSpace),
+      6,
+      deepFreeze({ horizontalForm: { two: 8, three: 13 } }),
+    );
+    const mirrored = representGridStep(
+      deepFreeze(initialSpace),
+      6,
+      deepFreeze({ horizontalForm: { two: -8, three: -13 } }),
+    );
+    expect(normal).toEqual({ ok: true, value: { two: 29, three: -18 } });
+    expect(mirrored).toEqual({ ok: true, value: { two: 10, three: -6 } });
   });
 
   test('maps an origin at A4 to MIDI 69 and rejects nonstandard tunings', () => {

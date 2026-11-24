@@ -1,6 +1,7 @@
 export type {
   AppConfig,
   TonnetzAxis,
+  TonnetzDeformation,
   TonnetzShape,
   TonnetzShapePresetId,
   TonnetzShapePresets,

@@ -7,6 +7,7 @@ type NumericFieldProps = Readonly<{
   min?: number;
   max?: number;
   integer?: boolean;
+  live?: boolean;
   onCommit: (value: number) => void;
 }>;
 
@@ -17,6 +18,7 @@ export function NumericField({
   min,
   max,
   integer = false,
+  live = false,
   onCommit,
 }: NumericFieldProps) {
   const [draft, setDraft] = useState(() => String(value));
@@ -25,18 +27,23 @@ export function NumericField({
     setDraft(String(value));
   }, [value]);
 
-  function commit(): void {
-    const parsed = draft.trim().length === 0 ? Number.NaN : Number(draft);
+  function parse(valueText: string): number | null {
+    const parsed =
+      valueText.trim().length === 0 ? Number.NaN : Number(valueText);
     if (
       !Number.isFinite(parsed) ||
       (integer && !Number.isSafeInteger(parsed)) ||
       (min !== undefined && parsed < min) ||
       (max !== undefined && parsed > max)
     ) {
-      setDraft(String(value));
-      return;
+      return null;
     }
-    if (parsed !== value) onCommit(parsed);
+    return parsed;
+  }
+
+  function commit(): void {
+    const parsed = parse(draft);
+    if (parsed !== null && parsed !== value) onCommit(parsed);
     setDraft(String(value));
   }
 
@@ -50,7 +57,12 @@ export function NumericField({
         min={min}
         max={max}
         value={draft}
-        onChange={(event) => setDraft(event.currentTarget.value)}
+        onChange={(event) => {
+          const nextDraft = event.currentTarget.value;
+          setDraft(nextDraft);
+          const parsed = parse(nextDraft);
+          if (live && parsed !== null && parsed !== value) onCommit(parsed);
+        }}
         onBlur={commit}
         onKeyDown={(event) => {
           if (event.key !== 'Enter') return;

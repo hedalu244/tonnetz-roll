@@ -1,6 +1,9 @@
 import { expect, test } from 'vitest';
 import fc from 'fast-check';
-import { resolveTonnetzShape } from '../../src/core/geometry';
+import {
+  buildTonnetzTransform,
+  resolveTonnetzShape,
+} from '../../src/core/geometry';
 import {
   representGridStep,
   resolvePitch,
@@ -28,38 +31,51 @@ test('C02 representatives stay deterministic and minimize X for every shape pres
       ),
       fc.integer({ min: -128, max: 128 }),
       fc.boolean(),
-      (preset, step, mirrored) => {
+      fc.double({ min: -2, max: 2, noNaN: true, noDefaultInfinity: true }),
+      fc.double({ min: 0.25, max: 4, noNaN: true, noDefaultInfinity: true }),
+      (preset, step, mirrored, shear, stretch) => {
         const definition = DEFAULT_TONNETZ_SHAPE_PRESETS[preset];
-        const [firstAxis, secondAxis] = definition.axes;
-        const flippedAxes = [
-          {
-            ...firstAxis,
-            horizontalLength:
-              firstAxis.horizontalLength === 0
-                ? 0
-                : -firstAxis.horizontalLength,
-          },
-          {
-            ...secondAxis,
-            horizontalLength:
-              secondAxis.horizontalLength === 0
-                ? 0
-                : -secondAxis.horizontalLength,
-          },
-        ] as const;
-        const shape = resolveTonnetzShape(
-          space,
-          deepFreeze(
-            mirrored ? { ...definition, axes: flippedAxes } : definition,
-          ),
-        );
+        const shape = resolveTonnetzShape(space, deepFreeze(definition));
         if (!shape.ok) throw new Error(shape.error.code);
-        const projection = deepFreeze({
-          horizontalForm: shape.value.horizontalForm,
-        });
+        const projectionFor = (targetStretch: number, targetShear: number) => {
+          const transform = buildTonnetzTransform(
+            space,
+            deepFreeze({
+              horizontalForm: shape.value.horizontalForm,
+              horizontalScale: 1,
+              originX: 0,
+              deformation: {
+                mirrored,
+                stretch: targetStretch,
+                shear: targetShear,
+              },
+            }),
+            deepFreeze({
+              referenceHz: space.tuning.originHz,
+              referenceY: 0,
+              pixelsPerOctave: 12,
+            }),
+          );
+          if (!transform.ok) throw new Error(transform.error.code);
+          return transform.value.projection;
+        };
+        const projection = deepFreeze(projectionFor(stretch, shear));
         const result = representGridStep(space, step, projection);
         if (!result.ok) throw new Error(result.error.code);
         expect(representGridStep(space, step, projection)).toEqual(result);
+        expect(
+          representGridStep(
+            space,
+            step,
+            deepFreeze(projectionFor(stretch, shear)),
+          ),
+        ).toEqual(
+          representGridStep(
+            space,
+            step,
+            deepFreeze(projectionFor(stretch * 2, shear)),
+          ),
+        );
         const pitch = resolvePitch(space, deepFreeze(result.value));
         expect(pitch).toMatchObject({
           ok: true,

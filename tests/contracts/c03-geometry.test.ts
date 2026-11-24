@@ -12,6 +12,7 @@ import {
 } from '../../src/core/pitch';
 import {
   buildTonnetzTransform,
+  nearestNodeDistance,
   pitchToPoint,
   log2HzToY,
   stepAtY,
@@ -64,6 +65,7 @@ const layout: TonnetzLayout = {
   horizontalForm: { two: 3.5, three: 4.5 },
   horizontalScale: 16,
   originX: 80,
+  deformation: { mirrored: false, stretch: 1, shear: 0 },
 };
 
 const offSnap: SnapPolicy = {
@@ -253,6 +255,64 @@ describe('C03 geometry', () => {
     expect(fifth.x - origin.x).toBeCloseTo(16, 12);
     expect(fifth.y - origin.y).toBeCloseTo(-112, 12);
     expect(samePitch.y).toBeCloseTo(origin.y, 12);
+  });
+
+  test('applies mirror, horizontal stretch, and vertical shear to X only', () => {
+    const mirrored = requireTransform(space, {
+      ...layout,
+      deformation: { mirrored: true, stretch: 1, shear: 0 },
+    });
+    const stretched = requireTransform(space, {
+      ...layout,
+      deformation: { mirrored: false, stretch: 2, shear: 0 },
+    });
+    const sheared = requireTransform(space, {
+      ...layout,
+      deformation: { mirrored: false, stretch: 1, shear: 0.5 },
+    });
+    const stretchedAndSheared = requireTransform(space, {
+      ...layout,
+      deformation: { mirrored: false, stretch: 2, shear: 0.5 },
+    });
+    const mirroredAndSheared = requireTransform(space, {
+      ...layout,
+      deformation: { mirrored: true, stretch: 1, shear: 0.5 },
+    });
+    expect(mirrored.twoVector).toEqual({ x: -56, y: -192 });
+    expect(mirrored.threeVector).toEqual({ x: -72, y: -304 });
+    expect(stretched.twoVector).toEqual({ x: 112, y: -192 });
+    expect(stretched.threeVector).toEqual({ x: 144, y: -304 });
+    expect(sheared.twoVector.x).toBeCloseTo(152, 12);
+    expect(sheared.threeVector.x).toBeCloseTo(224, 12);
+    expect(sheared.twoVector.y).toBeCloseTo(-192, 12);
+    expect(sheared.threeVector.y).toBeCloseTo(-304, 12);
+    expect(sheared.projection.horizontalForm).toEqual({
+      two: 152,
+      three: 224,
+    });
+    expect(stretchedAndSheared.twoVector.x).toBeCloseTo(304, 12);
+    expect(stretchedAndSheared.threeVector.x).toBeCloseTo(448, 12);
+    expect(mirroredAndSheared.twoVector.x).toBeCloseTo(40, 12);
+  });
+
+  test('rejects malformed Tonnetz deformation values as invalid layouts', () => {
+    for (const deformation of [
+      { mirrored: 0, stretch: 1, shear: 0 },
+      { mirrored: false, stretch: 0, shear: 0 },
+      { mirrored: false, stretch: 1, shear: Infinity },
+    ]) {
+      expect(
+        buildTonnetzTransform(
+          deepFreeze(space),
+          deepFreeze({ ...layout, deformation }) as unknown as TonnetzLayout,
+          deepFreeze(axis),
+        ),
+      ).toMatchObject({ ok: false, error: { code: 'InvalidLayout' } });
+    }
+  });
+
+  test('measures the nearest lattice node distance from the screen basis', () => {
+    expect(nearestNodeDistance(requireTransform())).toBeCloseTo(40, 12);
   });
 
   test('uses the shared logarithmic pitch axis for resolved pitches', () => {

@@ -21,6 +21,7 @@ import type {
   TonnetzShape,
   TonnetzShapePresets,
   SoundPreferences,
+  TonnetzDeformation,
 } from '../application/config';
 import { pointerBindingKeys as getPointerBindingKeys } from '../application/config';
 import {
@@ -75,8 +76,14 @@ export type AppSettings = Readonly<{
   defaultClickLengths: PointerClickLengthVariants;
   defaultLayout: LayoutPreferences;
   defaultTonnetzShape: TonnetzShape;
+  defaultTonnetzDeformation: TonnetzDeformation;
   tonnetzShapePresets: TonnetzShapePresets;
-  tonnetzNodeScaleRange: Readonly<{ min: number; max: number; step: number }>;
+  tonnetzControlRanges: Readonly<{
+    axisPosition: Readonly<{ min: number; max: number; step: number }>;
+    nodeSize: Readonly<{ min: number; max: number; step: number }>;
+    stretch: Readonly<{ min: number; max: number; step: number }>;
+    shear: Readonly<{ min: number; max: number; step: number }>;
+  }>;
   defaultSound: SoundPreferences;
 }>;
 
@@ -400,10 +407,12 @@ export function App({ controller, settings }: AppProps) {
           {shapeDialogOpen && (
             <TonnetzShapeDialog
               shape={snapshot.tonnetzShape}
+              deformation={snapshot.tonnetzDeformation}
               space={snapshot.editor.project.space}
               defaultShape={settings.defaultTonnetzShape}
+              defaultDeformation={settings.defaultTonnetzDeformation}
               presets={settings.tonnetzShapePresets}
-              nodeScaleRange={settings.tonnetzNodeScaleRange}
+              controlRanges={settings.tonnetzControlRanges}
               left={areas.roll.x + 8}
               top={areas.roll.y + 8}
               maxWidth={areas.roll.width - 16}

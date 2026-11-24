@@ -12,6 +12,7 @@ import {
 import { gridLineAt, gridSpanNear } from '../timeline';
 import { monzoLog2Sizes } from '../pitch';
 import type { PitchSystem } from '../pitch';
+import { isTonnetzShear, isTonnetzStretch } from './tonnetz-deformation';
 import type {
   DurationPolicy,
   DragSpan,
@@ -20,6 +21,7 @@ import type {
   Point,
   SnapPolicy,
   TimeAxis,
+  TonnetzDeformation,
   TonnetzLayout,
   TonnetzTransform,
   StepAtYError,
@@ -46,12 +48,16 @@ function isValidAxis(axis: PitchAxis): boolean {
 }
 
 function isValidLayout(layout: TonnetzLayout): boolean {
+  const deformation = layout.deformation as TonnetzDeformation | undefined;
   return (
     Number.isFinite(layout.horizontalForm.two) &&
     Number.isFinite(layout.horizontalForm.three) &&
     Number.isFinite(layout.horizontalScale) &&
     layout.horizontalScale > 0 &&
-    Number.isFinite(layout.originX)
+    Number.isFinite(layout.originX) &&
+    typeof deformation?.mirrored === 'boolean' &&
+    isTonnetzStretch(deformation.stretch) &&
+    isTonnetzShear(deformation.shear)
   );
 }
 
@@ -203,9 +209,22 @@ export function buildTonnetzTransform(
   }
 
   const originLog2Hz = Math.log2(space.tuning.originHz);
+  const horizontalDirection = layout.deformation.mirrored ? -1 : 1;
   const horizontalForm = Object.freeze({
-    two: layout.horizontalForm.two * layout.horizontalScale,
-    three: layout.horizontalForm.three * layout.horizontalScale,
+    two:
+      layout.deformation.stretch *
+      (horizontalDirection *
+        layout.horizontalForm.two *
+        layout.horizontalScale +
+        layout.deformation.shear * axis.pixelsPerOctave * log2Sizes.value.two),
+    three:
+      layout.deformation.stretch *
+      (horizontalDirection *
+        layout.horizontalForm.three *
+        layout.horizontalScale +
+        layout.deformation.shear *
+          axis.pixelsPerOctave *
+          log2Sizes.value.three),
   });
   const projection: RepresentativeProjection = Object.freeze({
     horizontalForm,
@@ -268,6 +287,42 @@ export function buildTonnetzTransform(
       log2Sizes: log2Sizes.value,
     }),
   );
+}
+
+export function nearestNodeDistance(
+  transform: TonnetzTransform,
+): number | null {
+  let u = transform.twoVector;
+  let v = transform.threeVector;
+  while (true) {
+    let uLengthSquared = u.x * u.x + u.y * u.y;
+    const vLengthSquared = v.x * v.x + v.y * v.y;
+    if (
+      !Number.isFinite(uLengthSquared) ||
+      !Number.isFinite(vLengthSquared) ||
+      uLengthSquared === 0 ||
+      vLengthSquared === 0
+    )
+      return null;
+    if (vLengthSquared < uLengthSquared) {
+      [u, v] = [v, u];
+      uLengthSquared = vLengthSquared;
+    }
+    const quotient = Math.round((u.x * v.x + u.y * v.y) / uLengthSquared);
+    if (!Number.isFinite(quotient)) return null;
+    const reduced = {
+      x: v.x - quotient * u.x,
+      y: v.y - quotient * u.y,
+    };
+    const reducedLengthSquared = reduced.x * reduced.x + reduced.y * reduced.y;
+    if (!Number.isFinite(reducedLengthSquared) || reducedLengthSquared === 0)
+      return null;
+    if (reducedLengthSquared >= uLengthSquared) {
+      const distance = Math.sqrt(uLengthSquared);
+      return Number.isFinite(distance) ? distance : null;
+    }
+    v = reduced;
+  }
 }
 
 export function pitchToPoint(

@@ -27,6 +27,7 @@ export function createSettings(context: EditorRuntimeContext) {
   let config = context.initial.config;
   let viewSpace = context.state.editor.project.space;
   let viewShape = config.tonnetzShape;
+  let viewDeformation = config.tonnetzDeformation;
   let view = shapeView();
   let pitchSpace: typeof context.state.editor.project.space | null = null;
   let pitchDefinition: PitchSystemDefinition | null = null;
@@ -61,17 +62,20 @@ export function createSettings(context: EditorRuntimeContext) {
       ...context.initial.view,
       tonnetzHorizontalForm: resolved.value.horizontalForm,
       tonnetzEdges: resolved.value.edges,
-      tonnetzNodeScale: resolved.value.nodeScale,
+      tonnetzNodeSize: resolved.value.nodeSize,
+      tonnetzDeformation: config.tonnetzDeformation,
     });
   }
 
   function currentView() {
     if (
       viewSpace !== context.state.editor.project.space ||
-      viewShape !== config.tonnetzShape
+      viewShape !== config.tonnetzShape ||
+      viewDeformation !== config.tonnetzDeformation
     ) {
       viewSpace = context.state.editor.project.space;
       viewShape = config.tonnetzShape;
+      viewDeformation = config.tonnetzDeformation;
       view = shapeView();
     }
     return view;
@@ -240,6 +244,19 @@ export function createSettings(context: EditorRuntimeContext) {
     persistConfig(config);
   }
 
+  function updateTonnetzDeformation(
+    patch: NonNullable<ConfigPatch['tonnetzDeformation']>,
+  ): void {
+    const updated = applyConfigPatch(config, { tonnetzDeformation: patch });
+    if (!updated.ok) {
+      context.addNotice('トネッツ図の変形の設定が無効です。');
+      return;
+    }
+    if (updated.value.tonnetzDeformation === config.tonnetzDeformation) return;
+    config = retainKeymapReference(updated.value);
+    persistConfig(config);
+  }
+
   function updateMouse(patch: NonNullable<ConfigPatch['mouse']>): void {
     const updatedConfig = applyConfigPatch(config, { mouse: patch });
     if (!updatedConfig.ok) {
@@ -291,6 +308,9 @@ export function createSettings(context: EditorRuntimeContext) {
     switch (intent.type) {
       case 'update-tonnetz-shape':
         updateTonnetzShape(intent.patch);
+        return true;
+      case 'update-tonnetz-deformation':
+        updateTonnetzDeformation(intent.patch);
         return true;
       case 'update-sound':
         updateSound(intent.patch);
@@ -360,6 +380,9 @@ export function createSettings(context: EditorRuntimeContext) {
     },
     get tonnetzShape() {
       return config.tonnetzShape;
+    },
+    get tonnetzDeformation() {
+      return config.tonnetzDeformation;
     },
     get sound() {
       return config.sound;

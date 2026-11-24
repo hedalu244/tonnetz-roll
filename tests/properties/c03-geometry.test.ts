@@ -52,6 +52,7 @@ const layout: TonnetzLayout = {
   horizontalForm: { two: 3.5, three: 4.5 },
   horizontalScale: 16,
   originX: 31,
+  deformation: { mirrored: false, stretch: 1, shear: 0 },
 };
 
 const axis: PitchAxis = {

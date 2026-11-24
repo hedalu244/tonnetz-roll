@@ -1,10 +1,11 @@
 import { describe, expect, test } from 'vitest';
 import {
   buildTonnetzTransform,
-  isTonnetzNodeScale,
+  isTonnetzNodeSize,
   isTonnetzShapeAxes,
   isTonnetzShapeEdges,
   pitchToPoint,
+  nearestNodeDistance,
   resolveTonnetzShape,
 } from '../../src/core/geometry';
 import type { TonnetzShape } from '../../src/core/geometry';
@@ -36,7 +37,7 @@ const expected: Readonly<Record<(typeof ids)[number], TonnetzShape>> = {
       { two: -6, three: 4 },
       { two: -1, three: 1 },
     ],
-    nodeScale: 0.5,
+    nodeSize: 0.7,
   },
   'orthogonal-compact': {
     axes: [
@@ -48,7 +49,7 @@ const expected: Readonly<Record<(typeof ids)[number], TonnetzShape>> = {
       { two: 13, three: -8 },
       { two: 18, three: -11 },
     ],
-    nodeScale: 1,
+    nodeSize: 0.7,
   },
   triangular: {
     axes: [
@@ -63,7 +64,7 @@ const expected: Readonly<Record<(typeof ids)[number], TonnetzShape>> = {
       { two: -6, three: 4 },
       { two: 5, three: -3 },
     ],
-    nodeScale: Math.sqrt(37 / 3) / 5,
+    nodeSize: 0.7,
   },
   'triangular-compact': {
     axes: [
@@ -81,7 +82,7 @@ const expected: Readonly<Record<(typeof ids)[number], TonnetzShape>> = {
       { two: 13, three: -8 },
       { two: 5, three: -3 },
     ],
-    nodeScale: 1,
+    nodeSize: 0.5,
   },
   'wicki-hayden': {
     axes: [
@@ -93,7 +94,7 @@ const expected: Readonly<Record<(typeof ids)[number], TonnetzShape>> = {
       { two: -1, three: 1 },
       { two: 2, three: -1 },
     ],
-    nodeScale: 1,
+    nodeSize: 0.5,
   },
   janko: {
     axes: [
@@ -103,9 +104,9 @@ const expected: Readonly<Record<(typeof ids)[number], TonnetzShape>> = {
     edges: [
       { two: -3, three: 2 },
       { two: 8, three: -5 },
-      { two: 11, three: -7 },
+      { two: -11, three: 7 },
     ],
-    nodeScale: 0.4,
+    nodeSize: 0.7,
   },
 };
 
@@ -136,6 +137,29 @@ describe('C03 Tonnetz shapes', () => {
     );
   });
 
+  test('measures the 40 px nearest-node interval for the default orthogonal shape', () => {
+    const resolved = resolve(expected.orthogonal);
+    const transform = buildTonnetzTransform(
+      deepFreeze(space),
+      deepFreeze({
+        horizontalForm: resolved.horizontalForm,
+        horizontalScale: 16,
+        originX: 0,
+        deformation: { mirrored: false, stretch: 1, shear: 0 },
+      }),
+      deepFreeze({
+        referenceHz: space.tuning.originHz,
+        referenceY: 0,
+        pixelsPerOctave: 192,
+      }),
+    );
+    expect(transform.ok).toBe(true);
+    if (!transform.ok) return;
+    expect(transform.value.twoVector).toEqual({ x: 56, y: -192 });
+    expect(transform.value.threeVector).toEqual({ x: 72, y: -304 });
+    expect(nearestNodeDistance(transform.value)).toBeCloseTo(40, 12);
+  });
+
   test.each([
     ['orthogonal', { two: 3.5, three: 4.5 }],
     ['triangular', { two: 7 / Math.sqrt(3), three: 8 / Math.sqrt(3) }],
@@ -146,7 +170,7 @@ describe('C03 Tonnetz shapes', () => {
     expect(result.horizontalForm.two).toBeCloseTo(form.two, 12);
     expect(result.horizontalForm.three).toBeCloseTo(form.three, 12);
     expect(result.edges).toEqual(expected[id].edges);
-    expect(result.nodeScale).toBe(expected[id].nodeScale);
+    expect(result.nodeSize).toBe(expected[id].nodeSize);
     expect(Object.isFrozen(result)).toBe(true);
     expect(Object.isFrozen(result.edges)).toBe(true);
   });
@@ -167,7 +191,12 @@ describe('C03 Tonnetz shapes', () => {
           : { two: 7 / Math.sqrt(3), three: 8 / Math.sqrt(3) };
       const previous = buildTonnetzTransform(
         space,
-        { horizontalForm: priorForm, horizontalScale: 1, originX: 0 },
+        {
+          horizontalForm: priorForm,
+          horizontalScale: 1,
+          originX: 0,
+          deformation: { mirrored: false, stretch: 1, shear: 0 },
+        },
         {
           referenceHz: space.tuning.originHz,
           referenceY: 0,
@@ -180,6 +209,7 @@ describe('C03 Tonnetz shapes', () => {
           horizontalForm: result.horizontalForm,
           horizontalScale: 1,
           originX: 0,
+          deformation: { mirrored: false, stretch: 1, shear: 0 },
         },
         {
           referenceHz: space.tuning.originHz,
@@ -242,6 +272,7 @@ describe('C03 Tonnetz shapes', () => {
           horizontalForm: resolved.horizontalForm,
           horizontalScale: 1,
           originX: 0,
+          deformation: { mirrored: false, stretch: 1, shear: 0 },
         },
         {
           referenceHz: space.tuning.originHz,
@@ -267,7 +298,7 @@ describe('C03 Tonnetz shapes', () => {
     },
   );
 
-  test('validates axes, edges, and node scale as exact values', () => {
+  test('validates axes, edges, and node size as exact values', () => {
     expect(isTonnetzShapeAxes(expected.orthogonal.axes)).toBe(true);
     expect(
       isTonnetzShapeAxes([
@@ -305,10 +336,10 @@ describe('C03 Tonnetz shapes', () => {
       ]),
     ).toBe(false);
     expect(isTonnetzShapeEdges([{ two: 1, three: 2, extra: 0 }])).toBe(false);
-    expect(isTonnetzNodeScale(1)).toBe(true);
-    expect(isTonnetzNodeScale(0)).toBe(false);
-    expect(isTonnetzNodeScale(-1)).toBe(false);
-    expect(isTonnetzNodeScale(Infinity)).toBe(false);
+    expect(isTonnetzNodeSize(1)).toBe(true);
+    expect(isTonnetzNodeSize(0)).toBe(false);
+    expect(isTonnetzNodeSize(-1)).toBe(false);
+    expect(isTonnetzNodeSize(Infinity)).toBe(false);
   });
 
   test('rejects invalid, degenerate, and out of range shapes', () => {
@@ -327,7 +358,7 @@ describe('C03 Tonnetz shapes', () => {
         { interval: { two: 0, three: 1 }, horizontalLength: 19 },
       ],
       edges: [],
-      nodeScale: 1,
+      nodeSize: 1,
     };
     expect(resolveTonnetzShape(space, deepFreeze(degenerate))).toMatchObject({
       ok: false,
@@ -339,7 +370,7 @@ describe('C03 Tonnetz shapes', () => {
         { interval: { two: 1, three: 1 }, horizontalLength: -Number.MAX_VALUE },
       ],
       edges: [],
-      nodeScale: 1,
+      nodeSize: 1,
     };
     expect(resolveTonnetzShape(space, deepFreeze(outOfRange))).toMatchObject({
       ok: false,
@@ -378,9 +409,9 @@ describe('C03 Tonnetz shapes', () => {
           { two: -1, three: -2 },
         ],
       },
-      { ...expected.orthogonal, nodeScale: 0 },
-      { ...expected.orthogonal, nodeScale: -1 },
-      { ...expected.orthogonal, nodeScale: Infinity },
+      { ...expected.orthogonal, nodeSize: 0 },
+      { ...expected.orthogonal, nodeSize: -1 },
+      { ...expected.orthogonal, nodeSize: Infinity },
     ];
     for (const invalidShape of invalidShapes)
       expect(

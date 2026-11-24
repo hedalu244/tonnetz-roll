@@ -19,13 +19,25 @@ describe('C10 startup configuration notices', () => {
   test('names the Tonnetz shape when restoring an invalid saved field', () => {
     const issues = deepFreeze([
       {
-        path: 'tonnetzShape.shear',
+        path: 'tonnetzShape.nodeSize',
         code: 'InvalidValue',
         message: '設定値が不正です。',
       },
     ] satisfies readonly ConfigIssue[]);
     expect(startupConfigNotices(issues)).toEqual([
       '保存した設定のトネッツ図の形の一部を既定値に戻しました。 設定値が不正です。',
+    ]);
+  });
+  test('names the Tonnetz deformation when restoring an invalid saved field', () => {
+    const issues = deepFreeze([
+      {
+        path: 'tonnetzDeformation.shear',
+        code: 'InvalidValue',
+        message: '設定値が不正です。',
+      },
+    ] satisfies readonly ConfigIssue[]);
+    expect(startupConfigNotices(issues)).toEqual([
+      '保存した設定のトネッツ図の変形の一部を既定値に戻しました。 設定値が不正です。',
     ]);
   });
   test.each([

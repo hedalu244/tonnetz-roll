@@ -24,7 +24,11 @@ import {
   scaleName,
   type SceneInput,
 } from '../../src/application/scene';
-import { resolveTonnetzShape, tickToX } from '../../src/core/geometry';
+import {
+  nearestNodeDistance,
+  resolveTonnetzShape,
+  tickToX,
+} from '../../src/core/geometry';
 import { editorAreaLayout } from '../../src/application/editor';
 import {
   createDefaultAppConfig,
@@ -830,7 +834,7 @@ describe('C06 scene', () => {
       ...createDefaultViewConfig(),
       tonnetzHorizontalForm: shape.value.horizontalForm,
       tonnetzEdges: shape.value.edges,
-      tonnetzNodeScale: shape.value.nodeScale,
+      tonnetzNodeSize: shape.value.nodeSize,
     };
     const regularInput = deepFreeze(makeInput(project, { view }));
     const spelledInput = deepFreeze({
@@ -1902,13 +1906,13 @@ describe('C06 scene', () => {
     const small = build(
       deepFreeze({
         ...input,
-        view: { ...input.view, tonnetzNodeScale: 0.5 },
+        view: { ...input.view, tonnetzNodeSize: 0.5 },
       }),
     );
     const large = build(
       deepFreeze({
         ...input,
-        view: { ...input.view, tonnetzNodeScale: 1 },
+        view: { ...input.view, tonnetzNodeSize: 1 },
       }),
     );
     const smallNode = small.tonnetz.nodes.find(
@@ -1923,6 +1927,48 @@ describe('C06 scene', () => {
       small.tonnetz.metrics.labelFontSize * 2,
       10,
     );
+  });
+
+  test('sets the node diameter from the nearest lattice interval and scales with zoom', () => {
+    const input = deepFreeze(makeInput());
+    const geometry = buildViewGeometry(
+      input.project,
+      input.session,
+      input.view,
+      input.noteEditing,
+      input.size,
+      input.layoutPreferences,
+      input.pitchSystem,
+    );
+    if (geometry.tonnetz === null)
+      throw new Error('default Tonnetz geometry is unavailable');
+    const distance = nearestNodeDistance(geometry.tonnetz);
+    if (distance === null) throw new Error('nearest node distance is invalid');
+    const node = buildScene(input).tonnetz.nodes.find(
+      ({ pitch }) => pitch.two === 0 && pitch.three === 0,
+    );
+    expect(node).toBeDefined();
+    expect(node!.radius).toBeCloseTo(
+      (input.view.tonnetzNodeSize * distance) / 2,
+      10,
+    );
+    expect(node!.radius).toBeCloseTo(14, 10);
+
+    const zoomed = deepFreeze({
+      ...input,
+      session: {
+        ...input.session,
+        viewport: {
+          ...input.session.viewport,
+          pitchRowHeight: 32,
+          scrollY: input.session.viewport.scrollY * 2,
+        },
+      },
+    });
+    const zoomedNode = buildScene(zoomed).tonnetz.nodes.find(
+      ({ pitch }) => pitch.two === 0 && pitch.three === 0,
+    );
+    expect(zoomedNode?.radius).toBeCloseTo(node!.radius * 2, 10);
   });
 
   test('keeps frozen inputs unchanged and marks degenerate Tonnetz geometry', () => {

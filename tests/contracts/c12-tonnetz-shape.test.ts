@@ -15,7 +15,7 @@ describe('C12 Tonnetz shape runtime', () => {
     ['triangular', [7, 4, 3]],
     ['triangular-compact', [7, 4, 3]],
     ['wicki-hayden', [2, 7, 5]],
-    ['janko', [2, 1, -1]],
+    ['janko', [2, 1, 1]],
   ] as const)(
     '%s draws its edges and aligns nodes with keyboard rows',
     (id, intervals) => {
@@ -86,7 +86,7 @@ describe('C12 Tonnetz shape runtime', () => {
         { interval: { two: -6, three: 4 }, horizontalLength: 4997 },
       ],
       edges: DEFAULT_TONNETZ_SHAPE_PRESETS.orthogonal.edges,
-      nodeScale: DEFAULT_TONNETZ_SHAPE_PRESETS.orthogonal.nodeScale,
+      nodeSize: DEFAULT_TONNETZ_SHAPE_PRESETS.orthogonal.nodeSize,
     };
     dispatch(
       editor,
@@ -217,6 +217,95 @@ describe('C12 Tonnetz shape runtime', () => {
     editor.dispose();
   });
 
+  test('updates and saves deformation without changing shape, project or history', async () => {
+    const storage = new FakeConfigStorage();
+    const editor = createRuntime(undefined, undefined, { config: storage });
+    const before = editor.getSnapshot();
+    dispatch(
+      editor,
+      deepFreeze({
+        type: 'update-tonnetz-deformation',
+        patch: { mirrored: true, stretch: 2, shear: 1 },
+      }),
+    );
+    const after = editor.getSnapshot();
+    expect(after.tonnetzDeformation).toEqual({
+      mirrored: true,
+      stretch: 2,
+      shear: 1,
+    });
+    expect(after.tonnetzShape).toBe(before.tonnetzShape);
+    expect(after.scene.geometry.tonnetz?.projection).not.toEqual(
+      before.scene.geometry.tonnetz?.projection,
+    );
+    expect(after.editor).toBe(before.editor);
+    expect(after.dirty).toBe(false);
+    expect(after.editor.history).toBe(before.editor.history);
+    await flushConfigWrites();
+    expect(storage.writes.at(-1)).toMatchObject({
+      tonnetzShape: before.tonnetzShape,
+      tonnetzDeformation: after.tonnetzDeformation,
+    });
+
+    dispatch(
+      editor,
+      deepFreeze({
+        type: 'update-tonnetz-deformation',
+        patch: { stretch: 0 },
+      }),
+    );
+    const rejected = editor.getSnapshot();
+    expect(rejected.tonnetzDeformation).toBe(after.tonnetzDeformation);
+    expect(rejected.notices.at(-1)?.message).toBe(
+      'トネッツ図の変形の設定が無効です。',
+    );
+    editor.dispose();
+  });
+
+  test('keeps the gesture-start projection when deformation changes mid-gesture', () => {
+    const editor = createRuntime();
+    const key = editor
+      .getSnapshot()
+      .scene.keyboard.keys.find(({ step }) => step === 4)!;
+    const point = deepFreeze({
+      x: key.rect.x + key.rect.width / 2,
+      y: key.centerY,
+    });
+    dispatch(editor, {
+      type: 'pointer-down',
+      area: 'keyboard',
+      pointerId: 1,
+      point,
+    });
+    dispatch(editor, {
+      type: 'pointer-move',
+      pointerId: 1,
+      point: { ...point, x: point.x + 40 },
+    });
+    dispatch(
+      editor,
+      deepFreeze({
+        type: 'update-tonnetz-deformation',
+        patch: { mirrored: true, stretch: 2, shear: 1 },
+      }),
+    );
+    dispatch(editor, {
+      type: 'pointer-move',
+      pointerId: 1,
+      point: { ...point, x: point.x + 60 },
+    });
+    dispatch(editor, {
+      type: 'pointer-up',
+      pointerId: 1,
+      point: { ...point, x: point.x + 60 },
+    });
+    expect(editor.getSnapshot().editor.project.notes[0]?.pitch).toEqual({
+      two: -6,
+      three: 4,
+    });
+    editor.dispose();
+  });
+
   test('rejects degenerate shape updates with a notice and keeps the saved shape', () => {
     const editor = createRuntime();
     const before = editor.getSnapshot();
@@ -226,7 +315,7 @@ describe('C12 Tonnetz shape runtime', () => {
         { interval: { two: 0, three: 1 }, horizontalLength: 19 },
       ],
       edges: [],
-      nodeScale: 1,
+      nodeSize: 1,
     };
     dispatch(
       editor,

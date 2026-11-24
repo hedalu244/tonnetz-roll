@@ -2,11 +2,13 @@ import { err, ok } from '../../core/model';
 import type { Result } from '../../core/model';
 import { isValidGridSpec } from '../../core/timeline';
 import {
-  isTonnetzNodeScale,
+  isTonnetzNodeSize,
+  isTonnetzShear,
+  isTonnetzStretch,
   isTonnetzShapeAxes,
   isTonnetzShapeEdges,
 } from '../../core/geometry';
-import type { TonnetzShape } from '../../core/geometry';
+import type { TonnetzDeformation, TonnetzShape } from '../../core/geometry';
 import { isRecord, issue, unknownKeys } from './config-diagnostics';
 import { parseAppearancePreferences } from './appearance-input';
 import {
@@ -57,6 +59,7 @@ const CONFIG_SECTIONS = [
   'mouse',
   'layout',
   'tonnetzShape',
+  'tonnetzDeformation',
   'sound',
 ] as const satisfies readonly (keyof ConfigPatch)[];
 
@@ -157,12 +160,12 @@ function tonnetzShapeFrom(
     'tonnetzShape.edges',
     diagnostics,
   );
-  const nodeScale = fieldOrDefault(
+  const nodeSize = fieldOrDefault(
     input,
-    'nodeScale',
-    defaults.nodeScale,
-    isTonnetzNodeScale,
-    'tonnetzShape.nodeScale',
+    'nodeSize',
+    defaults.nodeSize,
+    isTonnetzNodeSize,
+    'tonnetzShape.nodeSize',
     diagnostics,
   );
   const [firstAxis, secondAxis] = axes;
@@ -178,7 +181,52 @@ function tonnetzShapeFrom(
       }),
     ] as const),
     edges: Object.freeze(edges.map((edge) => Object.freeze({ ...edge }))),
-    nodeScale,
+    nodeSize,
+  });
+}
+
+function tonnetzDeformationFrom(
+  defaults: TonnetzDeformation,
+  input: unknown,
+  diagnostics: ConfigIssue[],
+): TonnetzDeformation {
+  if (input === undefined) return defaults;
+  if (!isRecord(input)) {
+    diagnostics.push(
+      issue(
+        'tonnetzDeformation',
+        'InvalidValue',
+        'トネッツ図の変形の設定が不正です。',
+      ),
+    );
+    return defaults;
+  }
+  unknownKeys(input, Object.keys(defaults), 'tonnetzDeformation', diagnostics);
+  return Object.freeze({
+    mirrored: fieldOrDefault(
+      input,
+      'mirrored',
+      defaults.mirrored,
+      isBoolean,
+      'tonnetzDeformation.mirrored',
+      diagnostics,
+    ),
+    stretch: fieldOrDefault(
+      input,
+      'stretch',
+      defaults.stretch,
+      isTonnetzStretch,
+      'tonnetzDeformation.stretch',
+      diagnostics,
+    ),
+    shear: fieldOrDefault(
+      input,
+      'shear',
+      defaults.shear,
+      isTonnetzShear,
+      'tonnetzDeformation.shear',
+      diagnostics,
+    ),
   });
 }
 
@@ -884,6 +932,11 @@ export function resolveConfig(
       userInput.tonnetzShape,
       diagnostics,
     ),
+    tonnetzDeformation: tonnetzDeformationFrom(
+      defaults.tonnetzDeformation,
+      userInput.tonnetzDeformation,
+      diagnostics,
+    ),
     sound: soundFrom(defaults.sound, userInput.sound, diagnostics),
   });
   return Object.freeze({ config, diagnostics: Object.freeze(diagnostics) });
@@ -911,6 +964,7 @@ function patchShapeIssues(
   preferences: UserPreferences,
   layout: LayoutPreferences,
   tonnetzShape: TonnetzShape,
+  tonnetzDeformation: TonnetzDeformation,
   sound: SoundPreferences,
 ): readonly ConfigIssue[] {
   const diagnostics: ConfigIssue[] = [];
@@ -940,6 +994,13 @@ function patchShapeIssues(
         key,
         diagnostics,
       );
+    if (key === 'tonnetzDeformation' && isRecord(patch.tonnetzDeformation))
+      unknownKeys(
+        patch.tonnetzDeformation,
+        Object.keys(tonnetzDeformation),
+        key,
+        diagnostics,
+      );
     if (key === 'sound' && isRecord(patch.sound))
       unknownKeys(patch.sound, Object.keys(sound), key, diagnostics);
     if (key === 'mouse' && isRecord(patch.mouse))
@@ -960,6 +1021,7 @@ export function applyConfigPatch(
     config.preferences,
     config.layout,
     config.tonnetzShape,
+    config.tonnetzDeformation,
     config.sound,
   );
   if (shapeIssues.length > 0) return err(shapeIssues);
@@ -987,6 +1049,10 @@ export function applyConfigPatch(
     appearance: mergeAppearancePatch(config.appearance, patch.appearance),
     layout: { ...config.layout, ...patch.layout },
     tonnetzShape: { ...config.tonnetzShape, ...patch.tonnetzShape },
+    tonnetzDeformation: {
+      ...config.tonnetzDeformation,
+      ...patch.tonnetzDeformation,
+    },
     sound: { ...config.sound, ...patch.sound },
     ...(hasMouseChange ? { mouse: patchedMouse } : {}),
   });
@@ -1000,6 +1066,12 @@ export function applyConfigPatch(
       )
         ? config.tonnetzShape
         : resolved.config.tonnetzShape,
+      tonnetzDeformation: sameConfigValue(
+        resolved.config.tonnetzDeformation,
+        config.tonnetzDeformation,
+      )
+        ? config.tonnetzDeformation
+        : resolved.config.tonnetzDeformation,
       sound: sameConfigValue(resolved.config.sound, config.sound)
         ? config.sound
         : resolved.config.sound,

@@ -20,9 +20,12 @@ test('changes geometry immediately, preserves row alignment and restores setting
 }) => {
   await page.goto('/');
   const node = page.locator(
-    '.tonnetz-node[data-pitch="-6,4"] .tonnetz-node-base',
+    '.tonnetz-node[data-pitch="-3,2"] .tonnetz-node-base',
   );
-  const before = await node.getAttribute('cx');
+  const origin = page.locator(
+    '.tonnetz-node[data-pitch="0,0"] .tonnetz-node-base',
+  );
+  const originalX = Number(await node.getAttribute('cx'));
   const y = await node.getAttribute('cy');
   const dialog = await openShape(page);
   const preset = dialog.getByLabel('トネッツ図のプリセット');
@@ -38,55 +41,53 @@ test('changes geometry immediately, preserves row alignment and restores setting
     await expect(preset).toHaveValue(id);
   }
   await preset.selectOption('triangular');
-  await expect(node).not.toHaveAttribute('cx', before!);
+  await expect(node).not.toHaveAttribute('cx', String(originalX));
   await expect(node).toHaveAttribute('cy', y!);
-  const triangularX = await node.getAttribute('cx');
-  const mirror = dialog.getByRole('button', { name: '左右反転' });
-  await mirror.click();
-  await expect(preset).toHaveValue('custom');
+  await preset.selectOption('orthogonal');
+  const shapeBeforeMirror = await page.evaluate(
+    () =>
+      JSON.parse(localStorage.getItem('tonnetz-roll.settings') ?? '{}')
+        .tonnetzShape,
+  );
+  const normalOffset =
+    Number(await node.getAttribute('cx')) -
+    Number(await origin.getAttribute('cx'));
+  await dialog.getByRole('checkbox', { name: '左右反転' }).check();
+  await expect(preset).toHaveValue('orthogonal');
+  await expect(
+    dialog.getByRole('checkbox', { name: '左右反転' }),
+  ).toBeChecked();
   const mirroredX = await node.getAttribute('cx');
-  const mirroredTriangular = {
-    axes: [
-      {
-        interval: { two: -1, three: 1 },
-        horizontalLength: -1 / Math.sqrt(3),
-      },
-      {
-        interval: { two: -6, three: 4 },
-        horizontalLength: 10 / Math.sqrt(3),
-      },
-    ],
-    edges: [
-      { two: -1, three: 1 },
-      { two: -6, three: 4 },
-      { two: 5, three: -3 },
-    ],
-    nodeScale: Math.sqrt(37 / 3) / 5,
-  };
+  const mirroredOffset =
+    Number(mirroredX) - Number(await origin.getAttribute('cx'));
+  expect(mirroredOffset).toBeCloseTo(-normalOffset, 1);
   await expect
     .poll(() =>
-      page.evaluate(
-        () =>
-          JSON.parse(localStorage.getItem('tonnetz-roll.settings') ?? '{}')
-            .tonnetzShape,
+      page.evaluate(() =>
+        JSON.parse(localStorage.getItem('tonnetz-roll.settings') ?? '{}'),
       ),
     )
-    .toEqual(mirroredTriangular);
+    .toMatchObject({
+      tonnetzShape: shapeBeforeMirror,
+      tonnetzDeformation: { mirrored: true },
+    });
   await expect(page).toHaveTitle('Untitled - Tonnetz Roll');
   await page.reload();
   await expect(node).toHaveAttribute('cx', mirroredX!);
   const restored = await openShape(page);
   const restoredPreset = restored.getByLabel('トネッツ図のプリセット');
-  await expect(restoredPreset).toHaveValue('custom');
+  await expect(restoredPreset).toHaveValue('orthogonal');
+  await expect(
+    restored.getByRole('checkbox', { name: '左右反転' }),
+  ).toBeChecked();
   await expect(node).toHaveAttribute('cx', mirroredX!);
-  await restored.getByRole('button', { name: '左右反転' }).click();
-  await expect(restoredPreset).toHaveValue('triangular');
-  await expect(node).toHaveAttribute('cx', triangularX!);
+  await restored.getByRole('checkbox', { name: '左右反転' }).uncheck();
+  await expect(restoredPreset).toHaveValue('orthogonal');
+  await expect(node).toHaveAttribute('cx', String(originalX));
   await restoredPreset.selectOption('janko');
   await expect(restoredPreset).toHaveValue('janko');
-  await expect(page.locator('.tonnetz-node-label')).toHaveCount(0);
   await restored.getByRole('button', { name: '既定に戻す' }).click();
-  await expect(node).toHaveAttribute('cx', before!);
+  await expect(node).toHaveAttribute('cx', String(originalX));
   await restored.getByRole('button', { name: '閉じる' }).click();
   await expect(restored).toHaveCount(0);
 });
@@ -183,7 +184,132 @@ test('keeps existing note coordinates while keyboard input uses the selected sha
   ]);
 });
 
-test('edits a custom axis length, changes new keyboard pitches, and restores the shape', async ({
+test('applies shear and stretch live while keeping the preset and keyboard pitch stable', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.addInitScript(() => {
+    Object.defineProperty(window, 'showSaveFilePicker', {
+      configurable: true,
+      value: async () => ({
+        createWritable: async () => ({
+          write: async (bytes: Uint8Array) => {
+            document.documentElement.dataset.savedProject =
+              new TextDecoder().decode(bytes);
+          },
+          close: async () => undefined,
+        }),
+      }),
+    });
+  });
+  await page.goto('/');
+  const dialog = await openShape(page);
+  const preset = dialog.getByLabel('トネッツ図のプリセット');
+  await expect(preset).toHaveValue('orthogonal');
+  const stepSevenNode = page
+    .locator('.tonnetz-node[data-step="7"] .tonnetz-node-base')
+    .first();
+  const originalX = await stepSevenNode.getAttribute('cx');
+  const shear = dialog.getByRole('spinbutton', { name: 'シアー' });
+  await shear.fill('1');
+  await expect(shear).toBeFocused();
+  await expect(preset).toHaveValue('orthogonal');
+  await expect(stepSevenNode).not.toHaveAttribute('cx', originalX!);
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () =>
+          JSON.parse(localStorage.getItem('tonnetz-roll.settings') ?? '{}')
+            .tonnetzDeformation?.shear,
+      ),
+    )
+    .toBe(1);
+
+  const key = page.locator(
+    '[data-testid="keyboard-area"] .keyboard-key-center[data-step="7"]',
+  );
+  const clickStepSeven = async () => {
+    await expect(key).toBeVisible();
+    const point = await centerOf(key);
+    await page.mouse.click(point.x, point.y);
+  };
+  await dialog.getByRole('button', { name: '閉じる' }).click();
+  await clickStepSeven();
+  await expect(page.locator('.piano-note')).toHaveCount(1);
+  await page.keyboard.press('Control+s');
+  await expect(page.locator('html')).toHaveAttribute(
+    'data-saved-project',
+    /formatVersion/,
+  );
+  const shearedProject = JSON.parse(
+    (await page.locator('html').getAttribute('data-saved-project'))!,
+  ) as {
+    project: {
+      notes: readonly { pitch: Readonly<{ two: number; three: number }> }[];
+    };
+  };
+  expect(shearedProject.project.notes.map(({ pitch }) => pitch)).toEqual([
+    { two: -20, three: 13 },
+  ]);
+
+  await page.keyboard.press('Control+z');
+  await expect(page.locator('.piano-note')).toHaveCount(0);
+
+  const stretchDialog = await openShape(page);
+  await expect(
+    stretchDialog.getByRole('spinbutton', { name: 'シアー' }),
+  ).toHaveValue('1');
+  const stretch = stretchDialog.getByRole('spinbutton', { name: '横の伸縮' });
+  await stretch.fill('2');
+  await expect(stretch).toBeFocused();
+  await expect(stretchDialog.getByLabel('トネッツ図のプリセット')).toHaveValue(
+    'orthogonal',
+  );
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () =>
+          JSON.parse(localStorage.getItem('tonnetz-roll.settings') ?? '{}')
+            .tonnetzDeformation?.stretch,
+      ),
+    )
+    .toBe(2);
+  await stretchDialog.getByRole('button', { name: '閉じる' }).click();
+  await clickStepSeven();
+  await expect(page.locator('.piano-note')).toHaveCount(1);
+  await page.keyboard.press('Control+s');
+  await expect(page.locator('html')).toHaveAttribute(
+    'data-saved-project',
+    /formatVersion/,
+  );
+  const stretchedProject = JSON.parse(
+    (await page.locator('html').getAttribute('data-saved-project'))!,
+  ) as {
+    project: {
+      notes: readonly { pitch: Readonly<{ two: number; three: number }> }[];
+    };
+  };
+  expect(stretchedProject.project.notes.map(({ pitch }) => pitch)).toEqual([
+    { two: -20, three: 13 },
+  ]);
+
+  const resetDialog = await openShape(page);
+  await resetDialog.getByRole('button', { name: '変形を戻す' }).click();
+  await expect(resetDialog.getByLabel('トネッツ図のプリセット')).toHaveValue(
+    'orthogonal',
+  );
+  await expect(
+    resetDialog.getByRole('spinbutton', { name: 'シアー' }),
+  ).toHaveValue('0');
+  await expect(
+    resetDialog.getByRole('spinbutton', { name: '横の伸縮' }),
+  ).toHaveValue('1');
+  await expect(stepSevenNode).toHaveAttribute('cx', originalX!);
+  await resetDialog.getByRole('button', { name: '閉じる' }).click();
+  await expect(page.locator('.piano-note')).toHaveCount(1);
+});
+
+test('edits a custom axis position live, changes new keyboard pitches, and restores the shape', async ({
   page,
 }) => {
   await page.addInitScript(() => {
@@ -216,10 +342,12 @@ test('edits a custom axis length, changes new keyboard pitches, and restores the
   const dialog = await openShape(page);
   const preset = dialog.getByLabel('トネッツ図のプリセット');
   await preset.selectOption('custom');
-  const axisLength = dialog.getByLabel('軸2の横の長さ');
+  const axisLength = dialog.getByRole('spinbutton', {
+    name: '軸2の横の位置',
+  });
   await expect(axisLength).toHaveValue('-3');
   await axisLength.fill('-4');
-  await axisLength.press('Enter');
+  await expect(axisLength).toBeFocused();
   await expect(preset).toHaveValue('custom');
   await expect(node).not.toHaveAttribute('cx', String(beforeX));
   const afterX = Number(await node.getAttribute('cx'));
@@ -266,7 +394,7 @@ test('edits a custom axis length, changes new keyboard pitches, and restores the
       { two: -6, three: 4 },
       { two: -1, three: 1 },
     ],
-    nodeScale: 0.5,
+    nodeSize: 0.7,
   };
   await expect
     .poll(() =>
@@ -282,7 +410,9 @@ test('edits a custom axis length, changes new keyboard pitches, and restores the
   await expect(restored.getByLabel('トネッツ図のプリセット')).toHaveValue(
     'custom',
   );
-  await expect(restored.getByLabel('軸2の横の長さ')).toHaveValue('-4');
+  await expect(
+    restored.getByRole('spinbutton', { name: '軸2の横の位置' }),
+  ).toHaveValue('-4');
 });
 
 test('edits axis intervals and edges, and rejects non-three-limit input', async ({
@@ -347,7 +477,7 @@ test('edits axis intervals and edges, and rejects non-three-limit input', async 
       { two: -6, three: 4 },
       { two: -1, three: 1 },
     ],
-    nodeScale: 0.5,
+    nodeSize: 0.7,
   };
   await expect
     .poll(() =>
@@ -387,7 +517,7 @@ test('edits axis intervals and edges, and rejects non-three-limit input', async 
       { two: -1, three: 1 },
       { two: -3, three: 2 },
     ],
-    nodeScale: 0.5,
+    nodeSize: 0.7,
   };
   await expect
     .poll(() =>
@@ -526,7 +656,9 @@ test('keeps the custom shape editor inside the viewport and allows scrolling to 
   await preset.selectOption('custom');
   await expect(dialog.getByLabel('追加する辺の音程')).toBeVisible();
   const ratioField = dialog.getByLabel('軸1の音程');
-  const numericField = dialog.getByLabel('軸1の横の長さ');
+  const numericField = dialog.getByRole('spinbutton', {
+    name: '軸1の横の位置',
+  });
   const ratioStyle = await ratioField.evaluate((input) => {
     const style = getComputedStyle(input);
     return {
@@ -551,11 +683,44 @@ test('keeps the custom shape editor inside the viewport and allows scrolling to 
   });
   expect(ratioStyle).toEqual(numericStyle);
 
+  const axisRow = dialog.locator('.tonnetz-shape-axis').first();
+  const ratioCellBounds = await axisRow
+    .locator('.tonnetz-shape-ratio-field')
+    .boundingBox();
+  const positionCellBounds = await axisRow
+    .locator('.tonnetz-shape-position')
+    .boundingBox();
+  if (ratioCellBounds === null || positionCellBounds === null)
+    throw new Error('軸の位置表示がありません。');
+  expect(
+    Math.abs(ratioCellBounds.y - positionCellBounds.y),
+  ).toBeLessThanOrEqual(2);
+
+  const positionSlider = dialog.getByLabel('軸1の横の位置（スライダー）');
+  const sliderBounds = await positionSlider.boundingBox();
+  const numberBounds = await numericField.boundingBox();
+  if (sliderBounds === null || numberBounds === null)
+    throw new Error('横の位置コントロールがありません。');
+  expect(Math.abs(sliderBounds.y - numberBounds.y)).toBeLessThanOrEqual(2);
+  expect(sliderBounds.width).toBeGreaterThan(100);
+  await expect(
+    dialog.getByRole('heading', { name: 'ノードの大きさ' }),
+  ).toHaveCount(0);
+
   const bounds = await dialog.boundingBox();
   if (bounds === null) throw new Error('形のパネルがありません。');
   expect(bounds.y + bounds.height).toBeLessThanOrEqual(800);
   await page.screenshot({
-    path: 'test-results/tonnetz-shape-custom-dialog.png',
+    path: 'test-results/custom-dialog-top.png',
+  });
+
+  const deformationSection = dialog.locator('.tonnetz-deformation-section');
+  await deformationSection.scrollIntoViewIfNeeded();
+  await expect(
+    deformationSection.getByRole('button', { name: '変形を戻す' }),
+  ).toBeInViewport();
+  await page.screenshot({
+    path: 'test-results/custom-dialog-deformation.png',
   });
 
   const reset = dialog.getByRole('button', { name: '既定に戻す' });

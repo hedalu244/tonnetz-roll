@@ -65,6 +65,7 @@ export function buildTonnetzNodes(
   const log2HzPerStep = pitchSystem.log2HzPerStep;
   if (
     transform === null ||
+    input.pitchRowHeight <= 0 ||
     area.width <= 0 ||
     area.height <= 0 ||
     range === null ||

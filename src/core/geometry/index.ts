@@ -11,6 +11,7 @@ export type {
   SnapPolicy,
   TimeAxis,
   TonnetzLayout,
+  TonnetzDeformation,
   TonnetzTransform,
   TonnetzAxis,
   TonnetzShape,
@@ -18,12 +19,14 @@ export type {
   TonnetzShapeError,
 } from './types';
 export {
-  isTonnetzNodeScale,
+  isTonnetzNodeSize,
   isTonnetzShapeAxes,
   isTonnetzShapeEdges,
   resolveTonnetzShape,
 } from './tonnetz-shape';
+export { isTonnetzShear, isTonnetzStretch } from './tonnetz-deformation';
 export {
+  nearestNodeDistance,
   buildTonnetzTransform,
   pitchToPoint,
   log2HzToY,

@@ -219,6 +219,7 @@ function geometryForLayout(
         layout.tonnetz.x +
         layout.tonnetz.width / 2 +
         (Number.isFinite(viewport.tonnetzPanX) ? viewport.tonnetzPanX : 0),
+      deformation: view.tonnetzDeformation,
     },
     pitchAxis,
   );

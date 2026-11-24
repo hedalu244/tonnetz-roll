@@ -1,7 +1,7 @@
 import type { Note, Project, Tick } from '../../core/model';
 import type { TimelineDefaults } from '../../core/timeline';
 import { createActiveNoteIndex, effectiveMeterMap } from '../../core/timeline';
-import { tickToX } from '../../core/geometry';
+import { nearestNodeDistance, tickToX } from '../../core/geometry';
 import {
   sameEditorAreaPreferences,
   scaleAtOrDefault,
@@ -209,9 +209,19 @@ export function createSceneBuilder(): (input: SceneInput) => EditorScene {
     );
     const previewGlow = makePreviewGlow(input, displayScale, styles);
 
+    const nearestDistance =
+      contentGeometry.tonnetz === null
+        ? null
+        : nearestNodeDistance(contentGeometry.tonnetz);
+    const nodeSizeBasis =
+      nearestDistance === null
+        ? 0
+        : (input.view.tonnetzNodeSize * nearestDistance) /
+          (2 * input.view.tonnetzNodeRadiusRatio);
+    const renderedNodeSizeBasis =
+      Number.isFinite(nodeSizeBasis) && nodeSizeBasis > 0 ? nodeSizeBasis : 0;
     const metrics = metricsFor({
-      pitchRowHeight:
-        session.viewport.pitchRowHeight * input.view.tonnetzNodeScale,
+      pitchRowHeight: renderedNodeSizeBasis,
       edgeWidthRatio: input.view.tonnetzEdgeWidthRatio,
       nodeBorderWidthRatio: input.view.tonnetzNodeBorderWidthRatio,
       ringWidthRatio: input.view.tonnetzRingWidthRatio,
@@ -223,8 +233,7 @@ export function createSceneBuilder(): (input: SceneInput) => EditorScene {
         pitchSystem: input.pitchSystem,
         area: contentGeometry.layout.tonnetz,
         transform: contentGeometry.tonnetz,
-        pitchRowHeight:
-          session.viewport.pitchRowHeight * input.view.tonnetzNodeScale,
+        pitchRowHeight: renderedNodeSizeBasis,
         nodeRadiusRatio: input.view.tonnetzNodeRadiusRatio,
         ringGapRatio: input.view.tonnetzRingGapRatio,
         labelMinFontPx: input.view.tonnetzLabelMinFontPx,

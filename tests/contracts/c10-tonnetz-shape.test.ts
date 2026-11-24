@@ -13,20 +13,21 @@ describe('C10 Tonnetz shape settings', () => {
     const defaults = deepFreeze(createDefaultAppConfig());
     const input = deepFreeze({
       version: 0,
-      tonnetzShape: { nodeScale: 0.75 },
+      tonnetzShape: { nodeSize: 0.75 },
     });
     const result = resolveConfig(defaults, input);
     expect(result.diagnostics).toEqual([]);
     expect(result.config.tonnetzShape).toEqual({
       ...defaults.tonnetzShape,
-      nodeScale: 0.75,
+      nodeSize: 0.75,
     });
     expect(Object.isFrozen(result.config.tonnetzShape)).toBe(true);
     expect(Object.isFrozen(result.config.tonnetzShape.axes)).toBe(true);
     expect(Object.isFrozen(result.config.tonnetzShape.axes[0]?.interval)).toBe(
       true,
     );
-    expect(input).toEqual({ version: 0, tonnetzShape: { nodeScale: 0.75 } });
+    expect(input).toEqual({ version: 0, tonnetzShape: { nodeSize: 0.75 } });
+    expect(result.config.tonnetzDeformation).toBe(defaults.tonnetzDeformation);
   });
 
   test('restores invalid fields independently and diagnoses unknown keys', () => {
@@ -41,7 +42,7 @@ describe('C10 Tonnetz shape settings', () => {
             { interval: { two: 2, three: 0 }, horizontalLength: 1 },
           ],
           edges: [{ two: 0, three: 0 }],
-          nodeScale: 0,
+          nodeSize: 0,
           extra: 1,
         },
       }),
@@ -51,7 +52,64 @@ describe('C10 Tonnetz shape settings', () => {
       'tonnetzShape.axes',
       'tonnetzShape.edges',
       'tonnetzShape.extra',
-      'tonnetzShape.nodeScale',
+      'tonnetzShape.nodeSize',
+    ]);
+  });
+
+  test('fills and validates deformation fields independently with diagnostics', () => {
+    const defaults = deepFreeze(createDefaultAppConfig());
+    const input = deepFreeze({
+      version: 0,
+      tonnetzDeformation: { mirrored: true, stretch: 1.5, shear: -0.25 },
+    });
+    const valid = resolveConfig(defaults, input);
+    expect(valid.config.tonnetzDeformation).toEqual({
+      mirrored: true,
+      stretch: 1.5,
+      shear: -0.25,
+    });
+    expect(Object.isFrozen(valid.config.tonnetzDeformation)).toBe(true);
+    expect(input).toEqual({
+      version: 0,
+      tonnetzDeformation: { mirrored: true, stretch: 1.5, shear: -0.25 },
+    });
+
+    const invalid = resolveConfig(
+      defaults,
+      deepFreeze({
+        version: 0,
+        tonnetzDeformation: {
+          mirrored: 'yes',
+          stretch: 0,
+          shear: Infinity,
+          extra: true,
+        },
+      }),
+    );
+    expect(invalid.config.tonnetzDeformation).toEqual(
+      defaults.tonnetzDeformation,
+    );
+    expect(invalid.diagnostics.map(({ path }) => path).sort()).toEqual([
+      'tonnetzDeformation.extra',
+      'tonnetzDeformation.mirrored',
+      'tonnetzDeformation.shear',
+      'tonnetzDeformation.stretch',
+    ]);
+
+    const partial = resolveConfig(
+      defaults,
+      deepFreeze({
+        version: 0,
+        tonnetzDeformation: { mirrored: true, stretch: 0, shear: -0.5 },
+      }),
+    );
+    expect(partial.config.tonnetzDeformation).toEqual({
+      mirrored: true,
+      stretch: defaults.tonnetzDeformation.stretch,
+      shear: -0.5,
+    });
+    expect(partial.diagnostics.map(({ path }) => path)).toEqual([
+      'tonnetzDeformation.stretch',
     ]);
   });
 
@@ -135,21 +193,56 @@ describe('C10 Tonnetz shape settings', () => {
     expect(
       applyConfigPatch(
         defaults,
-        deepFreeze({ tonnetzShape: { nodeScale: NaN } }),
+        deepFreeze({ tonnetzShape: { nodeSize: NaN } }),
       ),
     ).toMatchObject({ ok: false });
     expect(
       applyConfigPatch(
         defaults,
         deepFreeze({
-          tonnetzShape: { nodeScale: undefined },
+          tonnetzShape: { nodeSize: undefined },
         }) as unknown as ConfigPatch,
       ),
     ).toMatchObject({ ok: false });
     expect(
       applyConfigPatch(
         defaults,
-        deepFreeze({ tonnetzShape: { unknown: 1 } } as never),
+        deepFreeze({
+          tonnetzShape: { unknown: 1 },
+        }) as unknown as ConfigPatch,
+      ),
+    ).toMatchObject({ ok: false });
+
+    const deformation = applyConfigPatch(
+      defaults,
+      deepFreeze({ tonnetzDeformation: { stretch: 1.5 } }),
+    );
+    if (!deformation.ok) throw new Error('valid deformation patch rejected');
+    expect(deformation.value.tonnetzDeformation).toEqual({
+      ...defaults.tonnetzDeformation,
+      stretch: 1.5,
+    });
+    const sameDeformation = applyConfigPatch(
+      defaults,
+      deepFreeze({ tonnetzDeformation: defaults.tonnetzDeformation }),
+    );
+    if (!sameDeformation.ok)
+      throw new Error('unchanged deformation patch rejected');
+    expect(sameDeformation.value.tonnetzDeformation).toBe(
+      defaults.tonnetzDeformation,
+    );
+    expect(
+      applyConfigPatch(
+        defaults,
+        deepFreeze({ tonnetzDeformation: { stretch: 0 } }),
+      ),
+    ).toMatchObject({ ok: false });
+    expect(
+      applyConfigPatch(
+        defaults,
+        deepFreeze({
+          tonnetzDeformation: { sideways: 1 },
+        }) as unknown as ConfigPatch,
       ),
     ).toMatchObject({ ok: false });
   });

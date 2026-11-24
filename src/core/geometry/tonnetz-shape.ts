@@ -66,7 +66,7 @@ export function isTonnetzShapeEdges(
   return true;
 }
 
-export function isTonnetzNodeScale(value: unknown): value is number {
+export function isTonnetzNodeSize(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value) && value > 0;
 }
 
@@ -84,10 +84,10 @@ export function resolveTonnetzShape(
   if (
     typeof shape !== 'object' ||
     shape === null ||
-    !hasExactKeys(shape, ['axes', 'edges', 'nodeScale']) ||
+    !hasExactKeys(shape, ['axes', 'edges', 'nodeSize']) ||
     !isTonnetzShapeAxes(Reflect.get(shape, 'axes')) ||
     !isTonnetzShapeEdges(Reflect.get(shape, 'edges')) ||
-    !isTonnetzNodeScale(Reflect.get(shape, 'nodeScale'))
+    !isTonnetzNodeSize(Reflect.get(shape, 'nodeSize'))
   )
     return shapeError('InvalidShape', 'トネッツ図の形の設定が不正です。');
 
@@ -114,7 +114,12 @@ export function resolveTonnetzShape(
 
   const transform = buildTonnetzTransform(
     space,
-    { horizontalForm, horizontalScale: 1, originX: 0 },
+    {
+      horizontalForm,
+      horizontalScale: 1,
+      originX: 0,
+      deformation: { mirrored: false, stretch: 1, shear: 0 },
+    },
     {
       referenceHz: space.tuning.originHz,
       referenceY: 0,
@@ -137,7 +142,7 @@ export function resolveTonnetzShape(
       edges: Object.freeze(
         shape.edges.map((edge) => Object.freeze({ ...edge })),
       ),
-      nodeScale: shape.nodeScale,
+      nodeSize: shape.nodeSize,
     }),
   );
 }

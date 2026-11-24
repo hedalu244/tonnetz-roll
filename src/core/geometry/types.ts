@@ -27,10 +27,17 @@ export type TimeAxis = Readonly<{
   pixelsPerTick: number;
 }>;
 
+export type TonnetzDeformation = Readonly<{
+  mirrored: boolean;
+  stretch: number;
+  shear: number;
+}>;
+
 export type TonnetzLayout = Readonly<{
   horizontalForm: MonzoForm;
   horizontalScale: number;
   originX: number;
+  deformation: TonnetzDeformation;
 }>;
 
 export type TonnetzAxis = Readonly<{
@@ -40,12 +47,12 @@ export type TonnetzAxis = Readonly<{
 export type TonnetzShape = Readonly<{
   axes: readonly [TonnetzAxis, TonnetzAxis];
   edges: readonly PythagoreanMonzo[];
-  nodeScale: number;
+  nodeSize: number;
 }>;
 export type ResolvedTonnetzShape = Readonly<{
   horizontalForm: MonzoForm;
   edges: readonly PythagoreanMonzo[];
-  nodeScale: number;
+  nodeSize: number;
 }>;
 export type TonnetzShapeError = Readonly<{
   code: 'InvalidShape' | 'DegenerateShape' | 'OutOfRange';
