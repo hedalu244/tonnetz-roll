@@ -146,6 +146,10 @@ export {
 } from '../../core/pitch';
 export type { TonnetzShapeIssue } from './tonnetz-shape-inspection';
 export { inspectTonnetzShape } from './tonnetz-shape-inspection';
+export {
+  arrangeTonnetzAxes,
+  retargetTonnetzAxis,
+} from './tonnetz-shape-operations';
 export { sameTonnetzEdge } from '../../core/geometry';
 export type {
   TonnetzIntervalChoice,

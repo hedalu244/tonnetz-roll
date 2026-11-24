@@ -6,6 +6,8 @@ import {
   sameTonnetzEdge,
   sameConfigValue,
   TONNETZ_SHAPE_MAX_EXTRA_EDGES,
+  arrangeTonnetzAxes,
+  retargetTonnetzAxis,
 } from '../application/config';
 import type {
   TonnetzDeformation,
@@ -109,6 +111,14 @@ export function TonnetzShapeDialog({
     () => listTonnetzIntervalChoices(space),
     [space],
   );
+  const orthogonalArrangement = useMemo(
+    () => arrangeTonnetzAxes(space, draft, 'orthogonal'),
+    [draft, space],
+  );
+  const triangularArrangement = useMemo(
+    () => arrangeTonnetzAxes(space, draft, 'triangular'),
+    [draft, space],
+  );
 
   useEffect(() => {
     setDraft(shape);
@@ -183,7 +193,7 @@ export function TonnetzShapeDialog({
   }
 
   function updateInterval(index: 0 | 1, interval: PythagoreanMonzo) {
-    updateAxis(index, { interval });
+    updateShape(retargetTonnetzAxis(space, draft, index, interval, shape));
   }
 
   function updateEdge(index: number, interval: PythagoreanMonzo) {
@@ -230,52 +240,52 @@ export function TonnetzShapeDialog({
           閉じる
         </button>
       </header>
-      <label className="tonnetz-shape-preset">
-        <span>形</span>
-        <select
-          ref={presetInput}
-          aria-label="トネッツ図のプリセット"
-          value={selectedPreset}
-          onChange={(event) => {
-            const value = event.currentTarget.value;
-            if (value === 'custom') {
-              setCustomMode(true);
-              return;
-            }
-            const selected = PRESET_OPTIONS.find(({ id }) => id === value);
-            if (selected !== undefined) {
-              const nextShape = presets[selected.id];
-              setCustomMode(false);
-              setDraft(nextShape);
-              setShapeIssue(null);
-              onIntent({
-                type: 'update-tonnetz-shape',
-                patch: nextShape,
-              });
-            }
-          }}
-        >
-          <option value="custom">カスタム</option>
-          {PRESET_OPTIONS.map(({ id, name }) => (
-            <option key={id} value={id}>
-              {name}
-            </option>
-          ))}
-        </select>
-      </label>
-      {selectedPreset === 'custom' && (
-        <>
-          {shapeIssue !== null && (
-            <p className="tonnetz-shape-issue" role="status">
-              反映していません: {ISSUE_MESSAGES[shapeIssue]}
-            </p>
-          )}
+      <section className="tonnetz-shape-major-section">
+        <h3>変形前の形</h3>
+        <span className="tonnetz-shape-item-name tonnetz-shape-indent-1">
+          プリセット
+        </span>
+        <label className="tonnetz-shape-preset">
+          <select
+            ref={presetInput}
+            aria-label="トネッツ図のプリセット"
+            value={selectedPreset}
+            onChange={(event) => {
+              const value = event.currentTarget.value;
+              if (value === 'custom') {
+                setCustomMode(true);
+                return;
+              }
+              const selected = PRESET_OPTIONS.find(({ id }) => id === value);
+              if (selected !== undefined) {
+                const nextShape = presets[selected.id];
+                setCustomMode(false);
+                setDraft(nextShape);
+                setShapeIssue(null);
+                onIntent({
+                  type: 'update-tonnetz-shape',
+                  patch: nextShape,
+                });
+              }
+            }}
+          >
+            <option value="custom">カスタム</option>
+            {PRESET_OPTIONS.map(({ id, name }) => (
+              <option key={id} value={id}>
+                {name}
+              </option>
+            ))}
+          </select>
+        </label>
+        {selectedPreset === 'custom' && shapeIssue !== null && (
+          <p className="tonnetz-shape-issue" role="status">
+            反映していません: {ISSUE_MESSAGES[shapeIssue]}
+          </p>
+        )}
+        {selectedPreset === 'custom' && (
           <div className="tonnetz-shape-custom">
             <section className="tonnetz-shape-section">
-              <h3>軸</h3>
-              <p className="tonnetz-shape-help">
-                横の位置は、原点のノードからの横の距離です。1ステップの高さを1とします(変形の前)。
-              </p>
+              <h4>軸</h4>
               <div className="tonnetz-shape-axis-list">
                 {draft.axes.map((axis, index) => {
                   const axisIndex = index as 0 | 1;
@@ -286,7 +296,7 @@ export function TonnetzShapeDialog({
                   );
                   return (
                     <div className="tonnetz-shape-axis" key={index}>
-                      <span className="tonnetz-shape-item-name">
+                      <span className="tonnetz-shape-item-name tonnetz-shape-indent-2">
                         軸{number}
                       </span>
                       <IntervalField
@@ -298,7 +308,7 @@ export function TonnetzShapeDialog({
                           updateInterval(axisIndex, interval)
                         }
                       />
-                      <span className="tonnetz-shape-item-name tonnetz-shape-child-name">
+                      <span className="tonnetz-shape-item-name tonnetz-shape-indent-3">
                         横の位置
                       </span>
                       <div className="tonnetz-control-row">
@@ -350,15 +360,37 @@ export function TonnetzShapeDialog({
                   );
                 })}
               </div>
+              <div className="tonnetz-axis-arrangements">
+                <button
+                  type="button"
+                  disabled={orthogonalArrangement === null}
+                  onClick={() => {
+                    if (orthogonalArrangement !== null)
+                      updateShape(orthogonalArrangement);
+                  }}
+                >
+                  直交に配置
+                </button>
+                <button
+                  type="button"
+                  disabled={triangularArrangement === null}
+                  onClick={() => {
+                    if (triangularArrangement !== null)
+                      updateShape(triangularArrangement);
+                  }}
+                >
+                  正三角形に配置
+                </button>
+              </div>
             </section>
             <section className="tonnetz-shape-section">
-              <h3>追加の辺</h3>
+              <h4>追加の辺</h4>
               <div className="tonnetz-shape-edge-list">
                 {draft.extraEdges.map((edge, index) => {
                   const number = index + 1;
                   return (
                     <div className="tonnetz-shape-edge-row" key={index}>
-                      <span className="tonnetz-shape-item-name">
+                      <span className="tonnetz-shape-item-name tonnetz-shape-indent-2">
                         辺{number}
                       </span>
                       <div className="tonnetz-shape-edge-controls">
@@ -405,8 +437,10 @@ export function TonnetzShapeDialog({
               </button>
             </section>
             <section className="tonnetz-shape-section">
-              <h3>ノード</h3>
-              <span className="tonnetz-shape-item-name">大きさ</span>
+              <h4>ノード</h4>
+              <span className="tonnetz-shape-item-name tonnetz-shape-indent-2">
+                大きさ
+              </span>
               <div className="tonnetz-node-size-control">
                 <div className="tonnetz-control-row">
                   <input
@@ -440,11 +474,13 @@ export function TonnetzShapeDialog({
               </div>
             </section>
           </div>
-        </>
-      )}
-      <section className="tonnetz-shape-section tonnetz-deformation-section">
+        )}
+      </section>
+      <section className="tonnetz-shape-major-section tonnetz-deformation-section">
         <h3>変形</h3>
-        <span className="tonnetz-shape-item-name">左右反転</span>
+        <span className="tonnetz-shape-item-name tonnetz-shape-indent-1">
+          左右反転
+        </span>
         <div className="tonnetz-shape-component">
           <input
             type="checkbox"
@@ -455,7 +491,9 @@ export function TonnetzShapeDialog({
             }
           />
         </div>
-        <span className="tonnetz-shape-item-name">横の伸縮</span>
+        <span className="tonnetz-shape-item-name tonnetz-shape-indent-1">
+          横の伸縮
+        </span>
         <div className="tonnetz-control-row">
           <input
             aria-label="横の伸縮（スライダー）"
@@ -481,7 +519,9 @@ export function TonnetzShapeDialog({
             />
           </div>
         </div>
-        <span className="tonnetz-shape-item-name">シアー</span>
+        <span className="tonnetz-shape-item-name tonnetz-shape-indent-1">
+          シアー
+        </span>
         <div className="tonnetz-control-row">
           <input
             aria-label="シアー（スライダー）"

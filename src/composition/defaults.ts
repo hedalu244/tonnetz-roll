@@ -1221,7 +1221,7 @@ export const DEFAULT_TONNETZ_DEFORMATION: TonnetzDeformation = Object.freeze({
 });
 export const DEFAULT_TONNETZ_CONTROL_RANGES = Object.freeze({
   axisPosition: Object.freeze({ min: -12, max: 12, step: 0.05 }),
-  nodeSize: Object.freeze({ min: 0.1, max: 1, step: 0.05 }),
+  nodeSize: Object.freeze({ min: 0.1, max: 2, step: 0.05 }),
   stretch: Object.freeze({ min: 0.25, max: 4, step: 0.05 }),
   shear: Object.freeze({ min: -2, max: 2, step: 0.05 }),
 });

@@ -1,7 +1,9 @@
 import { describe, expect, test } from 'vitest';
 import {
+  arrangeTonnetzAxes,
   applyConfigPatch,
   inspectTonnetzShape,
+  retargetTonnetzAxis,
   resolveConfig,
   TONNETZ_SHAPE_MAX_EXTRA_EDGES,
 } from '../../src/application/config';
@@ -10,10 +12,164 @@ import {
   createDefaultAppConfig,
   createDefaultSpace,
   DEFAULT_TONNETZ_SHAPE,
+  DEFAULT_TONNETZ_SHAPE_PRESETS,
 } from '../../src/composition/defaults';
+import { resolveTonnetzShape } from '../../src/core/geometry';
 import { deepFreeze } from '../fixtures/project';
 
 describe('C10 Tonnetz shape settings', () => {
+  test('retargets an axis while preserving the drawn horizontal form', () => {
+    const space = deepFreeze(createDefaultSpace());
+    const shape = deepFreeze(DEFAULT_TONNETZ_SHAPE);
+    const interval = deepFreeze({ two: 13, three: -8 });
+    const result = retargetTonnetzAxis(space, shape, 1, interval, shape);
+
+    expect(result.axes[1]).toEqual({
+      interval,
+      horizontalLength: 9.5,
+      drawEdge: shape.axes[1].drawEdge,
+    });
+    const resolved = resolveTonnetzShape(space, result);
+    if (!resolved.ok) throw new Error('retargeted shape should resolve');
+    expect(resolved.value.horizontalForm).toEqual({ two: 3.5, three: 4.5 });
+    expect(result.axes[0]).toEqual(shape.axes[0]);
+    expect(result.extraEdges).toEqual(shape.extraEdges);
+    expect(result.nodeSize).toBe(shape.nodeSize);
+    expect(shape.axes[1].interval).toEqual({ two: -6, three: 4 });
+    expect(Object.isFrozen(result)).toBe(true);
+    expect(Object.isFrozen(result.axes)).toBe(true);
+    expect(Object.isFrozen(result.axes[1]?.interval)).toBe(true);
+    expect(Object.isFrozen(result.extraEdges)).toBe(true);
+    expect(Object.isFrozen(result.extraEdges[0])).toBe(true);
+  });
+
+  test('keeps the current horizontal position when the drawn shape is unusable', () => {
+    const space = deepFreeze(createDefaultSpace());
+    const shape = deepFreeze(DEFAULT_TONNETZ_SHAPE);
+    const unusableDrawnShape = deepFreeze({
+      ...shape,
+      axes: [shape.axes[0], shape.axes[0]] as const,
+    });
+    const result = retargetTonnetzAxis(
+      space,
+      shape,
+      1,
+      deepFreeze({ two: 13, three: -8 }),
+      unusableDrawnShape,
+    );
+
+    expect(result.axes[1]?.horizontalLength).toBe(
+      shape.axes[1].horizontalLength,
+    );
+    expect(result.axes[1]?.interval).toEqual({ two: 13, three: -8 });
+  });
+
+  test('can return from parallel axes using the drawn shape', () => {
+    const space = deepFreeze(createDefaultSpace());
+    const drawnShape = deepFreeze(DEFAULT_TONNETZ_SHAPE);
+    const unusableShape = deepFreeze({
+      ...drawnShape,
+      axes: [
+        {
+          ...drawnShape.axes[0],
+          interval: { two: -6, three: 4 },
+          horizontalLength: -3,
+        },
+        drawnShape.axes[1],
+      ] as const,
+    });
+    const result = retargetTonnetzAxis(
+      space,
+      unusableShape,
+      0,
+      deepFreeze({ two: 5, three: -3 }),
+      drawnShape,
+    );
+
+    expect(result.axes[0]?.horizontalLength).toBe(4);
+    expect(result.axes[0]?.interval).toEqual({ two: 5, three: -3 });
+    expect(unusableShape.axes[0]?.horizontalLength).toBe(-3);
+  });
+
+  test('arranges every preset from its interval heights', () => {
+    const space = deepFreeze(createDefaultSpace());
+    for (const [presetId, preset] of Object.entries(
+      DEFAULT_TONNETZ_SHAPE_PRESETS,
+    )) {
+      const shifted = deepFreeze({
+        ...preset,
+        axes: [
+          { ...preset.axes[0], horizontalLength: 1 },
+          { ...preset.axes[1], horizontalLength: -5 },
+        ] as const,
+      });
+      const arrangement =
+        presetId === 'orthogonal' || presetId === 'orthogonal-compact'
+          ? 'orthogonal'
+          : 'triangular';
+      const result = arrangeTonnetzAxes(space, shifted, arrangement);
+
+      expect(result).not.toBeNull();
+      expect(result?.axes[0]?.horizontalLength).toBeCloseTo(
+        preset.axes[0].horizontalLength,
+        12,
+      );
+      expect(result?.axes[1]?.horizontalLength).toBeCloseTo(
+        preset.axes[1].horizontalLength,
+        12,
+      );
+      expect(
+        result?.axes.map(({ interval, drawEdge }) => ({ interval, drawEdge })),
+      ).toEqual(
+        preset.axes.map(({ interval, drawEdge }) => ({ interval, drawEdge })),
+      );
+      expect(result?.extraEdges).toEqual(preset.extraEdges);
+      expect(result?.nodeSize).toBe(preset.nodeSize);
+      expect(
+        shifted.axes.map(({ horizontalLength }) => horizontalLength),
+      ).toEqual([1, -5]);
+      expect(Object.isFrozen(result)).toBe(true);
+      expect(Object.isFrozen(result?.axes)).toBe(true);
+      expect(Object.isFrozen(result?.axes[0]?.interval)).toBe(true);
+      expect(Object.isFrozen(result?.extraEdges)).toBe(true);
+      expect(Object.isFrozen(result?.extraEdges[0])).toBe(true);
+      expect(Object.is(result?.axes[0]?.horizontalLength, -0)).toBe(false);
+      expect(Object.is(result?.axes[1]?.horizontalLength, -0)).toBe(false);
+    }
+  });
+
+  test('arranges the default shape as an equilateral triangle', () => {
+    const space = deepFreeze(createDefaultSpace());
+    const result = arrangeTonnetzAxes(
+      space,
+      deepFreeze(DEFAULT_TONNETZ_SHAPE),
+      'triangular',
+    );
+
+    expect(result?.axes[0]?.horizontalLength).toBeCloseTo(5 / Math.sqrt(3), 12);
+    expect(result?.axes[1]?.horizontalLength).toBeCloseTo(
+      -2 / Math.sqrt(3),
+      12,
+    );
+  });
+
+  test('cannot arrange axes without discrete interval steps', () => {
+    const space = deepFreeze({
+      tuning: {
+        kind: 'generator-ratios' as const,
+        originHz: 440,
+        generators: [
+          { numerator: 2, denominator: 1 },
+          { numerator: 3, denominator: 1 },
+        ] as const,
+      },
+    });
+    const shape = deepFreeze(DEFAULT_TONNETZ_SHAPE);
+
+    expect(arrangeTonnetzAxes(space, shape, 'orthogonal')).toBeNull();
+    expect(arrangeTonnetzAxes(space, shape, 'triangular')).toBeNull();
+  });
+
   test('inspects every shape issue and accepts a usable shape', () => {
     const space = deepFreeze(createDefaultSpace());
     const shape = deepFreeze(DEFAULT_TONNETZ_SHAPE);

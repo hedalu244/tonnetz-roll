@@ -2866,7 +2866,9 @@ dialog h2 {
 }
 
 .tonnetz-shape-dialog {
-  --tonnetz-shape-label-width: 7em;
+  --tonnetz-shape-indent: 1em;
+  --tonnetz-shape-subsection-gap: 16px;
+  --tonnetz-shape-label-width: 8em;
   --tonnetz-shape-column-gap: 8px;
   position: absolute;
   z-index: 20;
@@ -2918,13 +2920,9 @@ dialog h2 {
 }
 
 .tonnetz-shape-preset {
-  display: grid;
-  grid-column: 1 / -1;
-  grid-template-columns: var(--tonnetz-shape-label-width) minmax(0, 1fr);
-  column-gap: var(--tonnetz-shape-column-gap);
-  align-items: center;
+  display: block;
+  grid-column: 2;
   min-width: 0;
-  margin-bottom: 4px;
   font-size: var(--type-control-label);
 }
 
@@ -2935,17 +2933,15 @@ dialog h2 {
   min-height: 24px;
 }
 
-.tonnetz-shape-custom {
+.tonnetz-shape-major-section {
   display: grid;
   grid-column: 1 / -1;
   grid-template-columns: var(--tonnetz-shape-label-width) minmax(0, 1fr);
   column-gap: var(--tonnetz-shape-column-gap);
-  row-gap: 18px;
-  margin-top: 14px;
+  row-gap: 0;
   min-width: 0;
 }
 
-.tonnetz-shape-help,
 .tonnetz-interval-view,
 .tonnetz-node-size-control > small,
 .tonnetz-shape-issue {
@@ -2954,20 +2950,28 @@ dialog h2 {
   line-height: 1.4;
 }
 
-.tonnetz-shape-help {
-  grid-column: 2;
-  margin: 0;
+.tonnetz-shape-major-section > h3 {
+  grid-column: 1 / -1;
+  margin: 0 0 4px;
+  font-size: 15px;
+  font-weight: 700;
 }
 
 .tonnetz-shape-issue {
   grid-column: 2;
-  margin: -2px 0 0;
+  margin: 2px 0 0;
   color: var(--color-warning);
   overflow-wrap: anywhere;
 }
 
-.tonnetz-shape-issue + .tonnetz-shape-custom {
-  margin-top: 18px;
+.tonnetz-shape-custom {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: var(--tonnetz-shape-label-width) minmax(0, 1fr);
+  column-gap: var(--tonnetz-shape-column-gap);
+  row-gap: var(--tonnetz-shape-subsection-gap);
+  min-width: 0;
+  margin-top: var(--tonnetz-shape-subsection-gap);
 }
 
 .tonnetz-shape-section {
@@ -2975,14 +2979,17 @@ dialog h2 {
   grid-column: 1 / -1;
   grid-template-columns: var(--tonnetz-shape-label-width) minmax(0, 1fr);
   column-gap: var(--tonnetz-shape-column-gap);
-  row-gap: 8px;
+  row-gap: 4px;
   min-width: 0;
 }
 
-.tonnetz-shape-section h3 {
+.tonnetz-shape-section h4 {
   grid-column: 1 / -1;
-  margin: 0 0 -4px;
-  font-size: 14px;
+  margin: 0;
+  padding-inline-start: var(--tonnetz-shape-indent);
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 16px;
 }
 
 .tonnetz-shape-item-name {
@@ -3005,7 +3012,7 @@ dialog h2 {
 }
 
 .tonnetz-shape-edge-list {
-  row-gap: 8px;
+  row-gap: 10px;
 }
 
 .tonnetz-shape-axis,
@@ -3018,8 +3025,16 @@ dialog h2 {
   min-width: 0;
 }
 
-.tonnetz-shape-child-name {
-  padding-inline-start: 1em;
+.tonnetz-shape-indent-1 {
+  padding-inline-start: var(--tonnetz-shape-indent);
+}
+
+.tonnetz-shape-indent-2 {
+  padding-inline-start: calc(2 * var(--tonnetz-shape-indent));
+}
+
+.tonnetz-shape-indent-3 {
+  padding-inline-start: calc(3 * var(--tonnetz-shape-indent));
 }
 
 .tonnetz-shape-empty-item {
@@ -3106,6 +3121,23 @@ dialog h2 {
   justify-self: start;
 }
 
+.tonnetz-axis-arrangements {
+  display: flex;
+  grid-column: 2;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.tonnetz-axis-arrangements > button {
+  box-sizing: border-box;
+  width: max-content;
+  min-height: 24px;
+  padding: 1px 6px;
+  font-size: var(--type-control-label);
+  white-space: nowrap;
+}
+
 .tonnetz-node-size-control {
   display: grid;
   grid-column: 2;
@@ -3166,19 +3198,13 @@ dialog h2 {
 }
 
 .tonnetz-deformation-section {
-  grid-column: 1 / -1;
-  margin-top: 18px;
-  row-gap: 8px;
+  margin-top: 28px;
 }
 
 .tonnetz-shape-reset {
   grid-column: 2;
   justify-self: end;
   margin-top: 8px;
-}
-
-.tonnetz-shape-section-button {
-  margin-top: -2px;
 }
 
 .tonnetz-shape-header > button {
