@@ -55,7 +55,13 @@ export type ResolvedTonnetzShape = Readonly<{
   nodeSize: number;
 }>;
 export type TonnetzShapeError = Readonly<{
-  code: 'InvalidShape' | 'DegenerateShape' | 'OutOfRange';
+  code:
+    | 'InvalidShape'
+    | 'ParallelAxes'
+    | 'ZeroEdge'
+    | 'DuplicateEdge'
+    | 'DegenerateShape'
+    | 'OutOfRange';
   message: string;
 }>;
 

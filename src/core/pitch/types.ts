@@ -78,3 +78,14 @@ export type PitchMappingError = Readonly<{
   code: PitchMappingErrorCode;
   message: string;
 }>;
+
+export type IntervalName = Readonly<{
+  direction: 'up' | 'down';
+  number: number;
+  alteration: number;
+}>;
+
+export type IntervalNameError = Readonly<{
+  code: 'InvalidIntervalName' | 'OutOfRange';
+  message: string;
+}>;

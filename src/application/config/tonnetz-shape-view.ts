@@ -6,10 +6,8 @@ import type {
 import { resolvePitch } from '../../core/pitch';
 import { resolveTonnetzShape } from '../../core/geometry';
 import type { TonnetzShape } from '../../core/geometry';
-import { formatMonzoRatio } from './monzo-ratio';
 
 export type TonnetzIntervalView = Readonly<{
-  ratio: string;
   steps: number | null;
   horizontalRows: number | null;
 }>;
@@ -26,7 +24,6 @@ function describeInterval(
       : horizontalForm.two * interval.two +
         horizontalForm.three * interval.three;
   return Object.freeze({
-    ratio: formatMonzoRatio(interval),
     steps: pitch.ok ? pitch.value.stepFromOrigin : null,
     horizontalRows:
       horizontalRows !== null && Number.isFinite(horizontalRows)

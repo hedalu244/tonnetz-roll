@@ -9,6 +9,8 @@ export type {
   PitchErrorCode,
   PitchMappingError,
   PitchMappingErrorCode,
+  IntervalName,
+  IntervalNameError,
   ResolvedPitch,
   StepInfo,
 } from './types';
@@ -28,3 +30,8 @@ export {
   samePitchPeriod,
   scalePitchClasses,
 } from './pitch';
+export {
+  intervalFromName,
+  isPerfectIntervalNumber,
+  nameInterval,
+} from './interval';

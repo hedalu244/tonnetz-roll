@@ -6,6 +6,8 @@ import {
   type RepresentativeProjection,
 } from '../../src/core/model';
 import {
+  intervalFromName,
+  nameInterval,
   representGridStep,
   resolvePitch,
   stepOffset,
@@ -38,6 +40,48 @@ function mapPitch(
 }
 
 describe('C02 pitch properties', () => {
+  test('interval names round trip safe monzos from -200 to 200', () => {
+    fc.assert(
+      fc.property(
+        fc.integer({ min: -200, max: 200 }),
+        fc.integer({ min: -200, max: 200 }),
+        (two, three) => {
+          const monzo = deepFreeze({ two, three });
+          const name = nameInterval(monzo);
+          expect(name.ok).toBe(true);
+          if (!name.ok) return;
+          expect(intervalFromName(deepFreeze(name.value))).toEqual({
+            ok: true,
+            value: monzo,
+          });
+        },
+      ),
+    );
+  });
+
+  test('upward interval names from degree two round trip', () => {
+    fc.assert(
+      fc.property(
+        fc.integer({ min: 2, max: 50 }),
+        fc.integer({ min: -100, max: 100 }),
+        (number, alteration) => {
+          const name = deepFreeze({
+            direction: 'up' as const,
+            number,
+            alteration,
+          });
+          const interval = intervalFromName(name);
+          expect(interval.ok).toBe(true);
+          if (!interval.ok) return;
+          expect(nameInterval(deepFreeze(interval.value))).toEqual({
+            ok: true,
+            value: name,
+          });
+        },
+      ),
+    );
+  });
+
   test('step offsets resolve to the requested equal-step interval', () => {
     const fixture = createPitchSystemFixture({ stepsPerPeriod: 19 });
     fc.assert(

@@ -23,6 +23,9 @@ import {
   standardPitchClassInfo,
   standardScaleName,
   stepOffset,
+  intervalFromName,
+  isPerfectIntervalNumber,
+  nameInterval,
 } from '../../src/core/pitch';
 import {
   pitchFromMidi,
@@ -56,6 +59,81 @@ const midiReference: MidiPitchReference = {
   hz: 440,
   toleranceSemitones: 1e-9,
 };
+
+const knownIntervals = [
+  [
+    { two: 0, three: 0 },
+    { direction: 'up', number: 1, alteration: 0 },
+  ],
+  [
+    { two: -3, three: 2 },
+    { direction: 'up', number: 2, alteration: 0 },
+  ],
+  [
+    { two: 8, three: -5 },
+    { direction: 'up', number: 2, alteration: -1 },
+  ],
+  [
+    { two: 5, three: -3 },
+    { direction: 'up', number: 3, alteration: -1 },
+  ],
+  [
+    { two: -6, three: 4 },
+    { direction: 'up', number: 3, alteration: 0 },
+  ],
+  [
+    { two: 13, three: -8 },
+    { direction: 'up', number: 4, alteration: -1 },
+  ],
+  [
+    { two: 2, three: -1 },
+    { direction: 'up', number: 4, alteration: 0 },
+  ],
+  [
+    { two: -9, three: 6 },
+    { direction: 'up', number: 4, alteration: 1 },
+  ],
+  [
+    { two: 10, three: -6 },
+    { direction: 'up', number: 5, alteration: -1 },
+  ],
+  [
+    { two: -1, three: 1 },
+    { direction: 'up', number: 5, alteration: 0 },
+  ],
+  [
+    { two: 18, three: -11 },
+    { direction: 'up', number: 6, alteration: -2 },
+  ],
+  [
+    { two: 1, three: 0 },
+    { direction: 'up', number: 8, alteration: 0 },
+  ],
+  [
+    { two: 6, three: -3 },
+    { direction: 'up', number: 10, alteration: -1 },
+  ],
+  [
+    { two: -11, three: 7 },
+    { direction: 'up', number: 1, alteration: 1 },
+  ],
+  [
+    { two: 11, three: -7 },
+    { direction: 'up', number: 1, alteration: -1 },
+  ],
+  [
+    { two: -22, three: 14 },
+    { direction: 'up', number: 1, alteration: 2 },
+  ],
+  [
+    { two: -19, three: 12 },
+    { direction: 'down', number: 2, alteration: -2 },
+  ],
+  [
+    { two: 19, three: -12 },
+    { direction: 'up', number: 2, alteration: -2 },
+  ],
+] as const;
 
 function expectMonzo(
   step: number,
@@ -91,6 +169,42 @@ function equalStepSpace(
 }
 
 describe('C02 pitch', () => {
+  test.each(knownIntervals)(
+    'converts known interval %j to its name and back',
+    (monzo, name) => {
+      const frozenMonzo = deepFreeze(monzo);
+      const frozenName = deepFreeze(name);
+      expect(nameInterval(frozenMonzo)).toEqual({
+        ok: true,
+        value: frozenName,
+      });
+      expect(intervalFromName(frozenName)).toEqual({
+        ok: true,
+        value: frozenMonzo,
+      });
+      expect(isPerfectIntervalNumber(name.number)).toBe(
+        [1, 4, 5].includes(((name.number - 1) % 7) + 1),
+      );
+    },
+  );
+
+  test('rejects invalid interval names and unsafe monzos', () => {
+    for (const name of [
+      { direction: 'up', number: 0, alteration: 0 },
+      { direction: 'up', number: 1.5, alteration: 0 },
+      { direction: 'up', number: Number.MAX_SAFE_INTEGER + 1, alteration: 0 },
+      { direction: 'up', number: 2, alteration: Number.MAX_SAFE_INTEGER + 1 },
+    ] as const) {
+      expect(intervalFromName(deepFreeze(name))).toMatchObject({
+        ok: false,
+        error: { code: 'InvalidIntervalName' },
+      });
+    }
+    expect(
+      nameInterval(deepFreeze({ two: Number.MAX_SAFE_INTEGER + 1, three: 0 })),
+    ).toMatchObject({ ok: false, error: { code: 'OutOfRange' } });
+  });
+
   test('resolves equal-step pitches and selects the expected grid representatives', () => {
     expectMonzo(0, 0, 0, 0);
     expectMonzo(1, 8, -5, 5.5);

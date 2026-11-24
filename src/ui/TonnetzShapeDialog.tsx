@@ -1,20 +1,22 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   describeTonnetzShape,
+  inspectTonnetzShape,
+  sameTonnetzEdge,
   sameConfigValue,
   TONNETZ_SHAPE_MAX_EDGES,
 } from '../application/config';
 import type {
   TonnetzDeformation,
   TonnetzShape,
+  TonnetzShapeIssue,
   TonnetzShapePresetId,
   TonnetzShapePresets,
 } from '../application/config';
 import type { MusicalSpace, PythagoreanMonzo } from '../core/model';
 import type { EditorIntent } from '../application/interaction';
 import { NumericField } from './NumericField';
-import { MonzoRatioField } from './MonzoRatioField';
-import type { MonzoRatioFieldHandle } from './MonzoRatioField';
+import { IntervalField } from './IntervalField';
 
 const PRESET_OPTIONS: readonly Readonly<{
   id: TonnetzShapePresetId;
@@ -30,6 +32,25 @@ const PRESET_OPTIONS: readonly Readonly<{
   { id: 'wicki-hayden', name: 'Wicki–Hayden' },
   { id: 'janko', name: 'Jankó' },
 ];
+
+const ADD_EDGE_INTERVALS: readonly PythagoreanMonzo[] = [
+  { two: -1, three: 1 },
+  { two: -6, three: 4 },
+  { two: 5, three: -3 },
+  { two: -3, three: 2 },
+  { two: 8, three: -5 },
+  { two: 2, three: -1 },
+];
+
+const ISSUE_MESSAGES: Readonly<Record<TonnetzShapeIssue, string>> = {
+  ParallelAxes: '2つの軸の音程が同じ向きです。',
+  ZeroEdge: '完全1度は辺にできません。',
+  DuplicateEdge: '同じ辺が2本あります。',
+  DegenerateShape: '同じ音高のノードが横に重なります。',
+  OutOfRange: '値が大きすぎます。',
+  TooManyEdges: '辺は12本までです。',
+  InvalidShape: '形の値が正しくありません。',
+};
 
 type Range = Readonly<{ min: number; max: number; step: number }>;
 type ControlRanges = Readonly<{
@@ -103,8 +124,14 @@ export function TonnetzShapeDialog({
 }: Props) {
   const dialog = useRef<HTMLDivElement>(null);
   const presetInput = useRef<HTMLSelectElement>(null);
-  const addEdgeInput = useRef<MonzoRatioFieldHandle>(null);
   const [customMode, setCustomMode] = useState(false);
+  const [draft, setDraft] = useState(shape);
+  const [shapeIssue, setShapeIssue] = useState<TonnetzShapeIssue | null>(null);
+
+  useEffect(() => {
+    setDraft(shape);
+    setShapeIssue(null);
+  }, [shape]);
 
   useEffect(() => {
     const previousFocus = document.activeElement;
@@ -137,11 +164,11 @@ export function TonnetzShapeDialog({
   }, [onClose]);
 
   const matchedPreset =
-    PRESET_OPTIONS.find(({ id }) => sameConfigValue(shape, presets[id]))?.id ??
+    PRESET_OPTIONS.find(({ id }) => sameConfigValue(draft, presets[id]))?.id ??
     'custom';
   const selectedPreset = customMode ? 'custom' : matchedPreset;
-  const description = describeTonnetzShape(space, shape);
-  const nodeSizeRange = expandedRange(shape.nodeSize, controlRanges.nodeSize);
+  const description = describeTonnetzShape(space, draft);
+  const nodeSizeRange = expandedRange(draft.nodeSize, controlRanges.nodeSize);
   const stretchExponent = Math.log2(deformation.stretch);
   const stretchRange = expandedRange(stretchExponent, {
     min: Math.log2(controlRanges.stretch.min),
@@ -150,9 +177,14 @@ export function TonnetzShapeDialog({
   });
   const shearRange = expandedRange(deformation.shear, controlRanges.shear);
 
-  function updateShape(patch: Partial<TonnetzShape>) {
+  function updateShape(next: TonnetzShape) {
     setCustomMode(true);
-    onIntent({ type: 'update-tonnetz-shape', patch });
+    setDraft(next);
+    const issue = inspectTonnetzShape(space, next);
+    setShapeIssue(issue);
+    if (issue === null) {
+      onIntent({ type: 'update-tonnetz-shape', patch: next });
+    }
   }
 
   function updateDeformation(patch: Partial<TonnetzDeformation>) {
@@ -163,10 +195,10 @@ export function TonnetzShapeDialog({
     index: 0 | 1,
     patch: Partial<TonnetzShape['axes'][number]>,
   ) {
-    const axis = { ...shape.axes[index], ...patch };
+    const axis = { ...draft.axes[index], ...patch };
     const axes: TonnetzShape['axes'] =
-      index === 0 ? [axis, shape.axes[1]] : [shape.axes[0], axis];
-    updateShape({ axes });
+      index === 0 ? [axis, draft.axes[1]] : [draft.axes[0], axis];
+    updateShape({ ...draft, axes });
   }
 
   function updateInterval(index: 0 | 1, interval: PythagoreanMonzo) {
@@ -175,10 +207,19 @@ export function TonnetzShapeDialog({
 
   function updateEdge(index: number, interval: PythagoreanMonzo) {
     updateShape({
-      edges: shape.edges.map((edge, edgeIndex) =>
+      ...draft,
+      edges: draft.edges.map((edge, edgeIndex) =>
         edgeIndex === index ? interval : edge,
       ),
     });
+  }
+
+  function availableAddedEdges(): readonly PythagoreanMonzo[] {
+    if (draft.edges.length >= TONNETZ_SHAPE_MAX_EDGES) return [];
+    return ADD_EDGE_INTERVALS.filter(
+      (interval) =>
+        !draft.edges.some((edge) => sameTonnetzEdge(edge, interval)),
+    );
   }
 
   function restoreDeformation() {
@@ -187,6 +228,8 @@ export function TonnetzShapeDialog({
 
   function restoreDefaults() {
     setCustomMode(false);
+    setDraft(defaultShape);
+    setShapeIssue(null);
     onIntent({ type: 'update-tonnetz-shape', patch: defaultShape });
     updateDeformation(defaultDeformation);
   }
@@ -219,10 +262,13 @@ export function TonnetzShapeDialog({
             }
             const selected = PRESET_OPTIONS.find(({ id }) => id === value);
             if (selected !== undefined) {
+              const nextShape = presets[selected.id];
               setCustomMode(false);
+              setDraft(nextShape);
+              setShapeIssue(null);
               onIntent({
                 type: 'update-tonnetz-shape',
-                patch: presets[selected.id],
+                patch: nextShape,
               });
             }
           }}
@@ -240,28 +286,35 @@ export function TonnetzShapeDialog({
           <p className="tonnetz-shape-help">
             位置は原点のノードからの距離で、1ステップの高さを1とします(変形の前)。
           </p>
+          {shapeIssue !== null && (
+            <p className="tonnetz-shape-issue" role="status">
+              反映していません: {ISSUE_MESSAGES[shapeIssue]}
+            </p>
+          )}
           <section className="tonnetz-shape-section">
             <h3>軸</h3>
-            {shape.axes.map((axis, index) => {
+            {draft.axes.map((axis, index) => {
               const axisIndex = index as 0 | 1;
               const number = index + 1;
-              const view = description.axes[index]!;
+              const view = description?.axes[index];
               const axisRange = expandedRange(
                 axis.horizontalLength,
                 controlRanges.axisPosition,
               );
               return (
                 <div className="tonnetz-shape-axis" key={index}>
-                  <MonzoRatioField
-                    label={`軸${number}の音程`}
-                    displayLabel="音程"
+                  <IntervalField
+                    label={`軸${number}`}
                     value={axis.interval}
                     onCommit={(interval) => updateInterval(axisIndex, interval)}
                   />
                   <div className="tonnetz-shape-position">
                     <span>位置</span>
                     <output>
-                      {displayPosition(view.horizontalRows, view.steps)}
+                      {displayPosition(
+                        view?.horizontalRows ?? null,
+                        view?.steps ?? null,
+                      )}
                     </output>
                   </div>
                   <div className="tonnetz-shape-axis-controls">
@@ -299,21 +352,23 @@ export function TonnetzShapeDialog({
           </section>
           <section className="tonnetz-shape-section">
             <h3>辺</h3>
-            {shape.edges.map((edge, index) => {
+            {draft.edges.map((edge, index) => {
               const number = index + 1;
-              const view = description.edges[index]!;
+              const view = description?.edges[index];
               return (
                 <div className="tonnetz-shape-edge-row" key={index}>
-                  <MonzoRatioField
-                    label={`辺${number}の音程`}
-                    displayLabel="音程"
+                  <IntervalField
+                    label={`辺${number}`}
                     value={edge}
                     onCommit={(interval) => updateEdge(index, interval)}
                   />
                   <div className="tonnetz-shape-position">
                     <span>位置</span>
                     <output>
-                      {displayPosition(view.horizontalRows, view.steps)}
+                      {displayPosition(
+                        view?.horizontalRows ?? null,
+                        view?.steps ?? null,
+                      )}
                     </output>
                   </div>
                   <button
@@ -321,7 +376,8 @@ export function TonnetzShapeDialog({
                     aria-label={`辺${number}を削除`}
                     onClick={() =>
                       updateShape({
-                        edges: shape.edges.filter(
+                        ...draft,
+                        edges: draft.edges.filter(
                           (_, edgeIndex) => edgeIndex !== index,
                         ),
                       })
@@ -332,28 +388,20 @@ export function TonnetzShapeDialog({
                 </div>
               );
             })}
-            <div className="tonnetz-shape-add-edge">
-              <MonzoRatioField
-                label="追加する辺の音程"
-                displayLabel="音程"
-                value={null}
-                clearAfterCommit
-                commitOnBlur={false}
-                keepInvalidDraft
-                ref={addEdgeInput}
-                onCommit={(interval) => {
-                  if (shape.edges.length >= TONNETZ_SHAPE_MAX_EDGES) return;
-                  updateShape({ edges: [...shape.edges, interval] });
-                }}
-              />
-              <button
-                type="button"
-                disabled={shape.edges.length >= TONNETZ_SHAPE_MAX_EDGES}
-                onClick={() => addEdgeInput.current?.commit()}
-              >
-                辺を追加
-              </button>
-            </div>
+            <button
+              type="button"
+              disabled={availableAddedEdges().length === 0}
+              onClick={() => {
+                const interval = availableAddedEdges()[0];
+                if (interval !== undefined)
+                  updateShape({
+                    ...draft,
+                    edges: [...draft.edges, interval],
+                  });
+              }}
+            >
+              辺を追加
+            </button>
           </section>
           <section className="tonnetz-shape-section">
             <div className="tonnetz-control-row">
@@ -364,19 +412,22 @@ export function TonnetzShapeDialog({
                 min={nodeSizeRange.min}
                 max={nodeSizeRange.max}
                 step={nodeSizeRange.step}
-                value={shape.nodeSize}
+                value={draft.nodeSize}
                 onChange={(event) =>
-                  updateShape({ nodeSize: Number(event.currentTarget.value) })
+                  updateShape({
+                    ...draft,
+                    nodeSize: Number(event.currentTarget.value),
+                  })
                 }
               />
               <div className="tonnetz-control-number">
                 <NumericField
                   label="ノードの大きさ"
                   displayLabel=""
-                  value={shape.nodeSize}
+                  value={draft.nodeSize}
                   min={Number.MIN_VALUE}
                   live
-                  onCommit={(nodeSize) => updateShape({ nodeSize })}
+                  onCommit={(nodeSize) => updateShape({ ...draft, nodeSize })}
                 />
               </div>
             </div>

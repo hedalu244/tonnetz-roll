@@ -30,10 +30,40 @@ function isMonzo(value: unknown): value is PythagoreanMonzo {
   );
 }
 
-export function isTonnetzShapeAxes(
-  value: unknown,
-): value is TonnetzShape['axes'] {
-  if (!Array.isArray(value) || value.length !== 2) return false;
+function normalizedTonnetzEdgeKey(edge: PythagoreanMonzo): string {
+  const sign = edge.two < 0 || (edge.two === 0 && edge.three < 0) ? -1 : 1;
+  return `${sign * edge.two},${sign * edge.three}`;
+}
+
+export function sameTonnetzEdge(
+  a: PythagoreanMonzo,
+  b: PythagoreanMonzo,
+): boolean {
+  return normalizedTonnetzEdgeKey(a) === normalizedTonnetzEdgeKey(b);
+}
+
+type AxesCheck =
+  | Readonly<{ value: TonnetzShape['axes'] }>
+  | Readonly<{
+      code: 'InvalidShape' | 'ParallelAxes';
+      message: string;
+    }>;
+
+type EdgesCheck =
+  | Readonly<{ value: TonnetzShape['edges'] }>
+  | Readonly<{
+      code: 'InvalidShape' | 'ZeroEdge' | 'DuplicateEdge';
+      message: string;
+    }>;
+
+function inspectAxes(value: unknown): AxesCheck {
+  if (!Array.isArray(value) || value.length !== 2)
+    return {
+      code: 'InvalidShape',
+      message: 'トネッツ図の形の設定が不正です。',
+    };
+  const firstAxis: unknown = value[0];
+  const secondAxis: unknown = value[1];
   const validAxis = (axis: unknown): axis is TonnetzShape['axes'][number] =>
     typeof axis === 'object' &&
     axis !== null &&
@@ -41,29 +71,54 @@ export function isTonnetzShapeAxes(
     isMonzo(Reflect.get(axis, 'interval')) &&
     typeof Reflect.get(axis, 'horizontalLength') === 'number' &&
     Number.isFinite(Reflect.get(axis, 'horizontalLength'));
-  if (!validAxis(value[0]) || !validAxis(value[1])) return false;
-  const first = value[0].interval;
-  const second = value[1].interval;
-  return (
-    BigInt(first.two) * BigInt(second.three) -
-      BigInt(first.three) * BigInt(second.two) !==
-    0n
-  );
+  if (!validAxis(firstAxis) || !validAxis(secondAxis))
+    return {
+      code: 'InvalidShape',
+      message: 'トネッツ図の形の設定が不正です。',
+    };
+  const axes: TonnetzShape['axes'] = [firstAxis, secondAxis];
+  const [first, second] = axes;
+  const determinant =
+    BigInt(first.interval.two) * BigInt(second.interval.three) -
+    BigInt(first.interval.three) * BigInt(second.interval.two);
+  return determinant === 0n
+    ? { code: 'ParallelAxes', message: '2つの軸の音程が平行です。' }
+    : { value: axes };
+}
+
+function inspectEdges(value: unknown): EdgesCheck {
+  if (!Array.isArray(value))
+    return {
+      code: 'InvalidShape',
+      message: 'トネッツ図の形の設定が不正です。',
+    };
+  const seen = new Set<string>();
+  for (const edge of value) {
+    if (!isMonzo(edge))
+      return {
+        code: 'InvalidShape',
+        message: 'トネッツ図の形の設定が不正です。',
+      };
+    if (edge.two === 0 && edge.three === 0)
+      return { code: 'ZeroEdge', message: '零の音程は辺にできません。' };
+    const key = normalizedTonnetzEdgeKey(edge);
+    if (seen.has(key))
+      return { code: 'DuplicateEdge', message: '同じ辺が重複しています。' };
+    seen.add(key);
+  }
+  return { value };
+}
+
+export function isTonnetzShapeAxes(
+  value: unknown,
+): value is TonnetzShape['axes'] {
+  return 'value' in inspectAxes(value);
 }
 
 export function isTonnetzShapeEdges(
   value: unknown,
 ): value is TonnetzShape['edges'] {
-  if (!Array.isArray(value)) return false;
-  const seen = new Set<string>();
-  for (const edge of value) {
-    if (!isMonzo(edge) || (edge.two === 0 && edge.three === 0)) return false;
-    const sign = edge.two < 0 || (edge.two === 0 && edge.three < 0) ? -1 : 1;
-    const key = `${sign * edge.two},${sign * edge.three}`;
-    if (seen.has(key)) return false;
-    seen.add(key);
-  }
-  return true;
+  return 'value' in inspectEdges(value);
 }
 
 export function isTonnetzNodeSize(value: unknown): value is number {
@@ -84,14 +139,21 @@ export function resolveTonnetzShape(
   if (
     typeof shape !== 'object' ||
     shape === null ||
-    !hasExactKeys(shape, ['axes', 'edges', 'nodeSize']) ||
-    !isTonnetzShapeAxes(Reflect.get(shape, 'axes')) ||
-    !isTonnetzShapeEdges(Reflect.get(shape, 'edges')) ||
-    !isTonnetzNodeSize(Reflect.get(shape, 'nodeSize'))
+    !hasExactKeys(shape, ['axes', 'edges', 'nodeSize'])
   )
     return shapeError('InvalidShape', 'トネッツ図の形の設定が不正です。');
 
-  const [first, second] = shape.axes;
+  const axesCheck = inspectAxes(Reflect.get(shape, 'axes'));
+  if (!('value' in axesCheck))
+    return shapeError(axesCheck.code, axesCheck.message);
+  const edgesCheck = inspectEdges(Reflect.get(shape, 'edges'));
+  if (!('value' in edgesCheck))
+    return shapeError(edgesCheck.code, edgesCheck.message);
+  const nodeSize = Reflect.get(shape, 'nodeSize');
+  if (!isTonnetzNodeSize(nodeSize))
+    return shapeError('InvalidShape', 'トネッツ図の形の設定が不正です。');
+
+  const [first, second] = axesCheck.value;
   const determinant = Number(
     BigInt(first.interval.two) * BigInt(second.interval.three) -
       BigInt(first.interval.three) * BigInt(second.interval.two),
@@ -140,9 +202,9 @@ export function resolveTonnetzShape(
     Object.freeze({
       horizontalForm,
       edges: Object.freeze(
-        shape.edges.map((edge) => Object.freeze({ ...edge })),
+        edgesCheck.value.map((edge) => Object.freeze({ ...edge })),
       ),
-      nodeSize: shape.nodeSize,
+      nodeSize,
     }),
   );
 }

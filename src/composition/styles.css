@@ -2129,7 +2129,9 @@ dialog h2 {
   font-size: var(--type-control-label);
 }
 
-.appearance-number-field input {
+.appearance-number-field input,
+.tonnetz-shape-dialog select,
+.tonnetz-interval-exponents input {
   width: 100%;
   min-width: 0;
   color: var(--color-text);
@@ -2903,11 +2905,6 @@ dialog h2 {
   gap: 6px;
 }
 
-.tonnetz-shape-preset select {
-  width: 100%;
-  min-width: 0;
-}
-
 .tonnetz-shape-custom {
   display: grid;
   gap: 12px;
@@ -2932,13 +2929,12 @@ dialog h2 {
 
 .tonnetz-shape-axis {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 2fr) minmax(80px, 1fr);
   gap: 6px;
   align-items: start;
   min-width: 0;
 }
 
-.tonnetz-shape-ratio-field,
 .tonnetz-shape-position {
   display: grid;
   gap: 4px;
@@ -2953,7 +2949,7 @@ dialog h2 {
 
 .tonnetz-shape-edge-row {
   display: grid;
-  grid-template-columns: minmax(95px, 0.8fr) minmax(0, 1.2fr) auto;
+  grid-template-columns: minmax(0, 1fr) minmax(70px, 0.35fr) auto;
   gap: 8px;
   align-items: center;
   min-width: 0;
@@ -2968,6 +2964,64 @@ dialog h2 {
   grid-column: 1 / -1;
   gap: 2px;
   min-width: 0;
+}
+
+.tonnetz-interval-field {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.tonnetz-interval-name-row {
+  display: grid;
+  grid-template-columns: 54px minmax(48px, 1fr) 54px auto;
+  gap: 4px;
+  align-items: center;
+  min-width: 0;
+}
+
+.tonnetz-interval-name-row label,
+.tonnetz-interval-exponents label {
+  min-width: 0;
+}
+
+.tonnetz-interval-name-row select {
+  box-sizing: border-box;
+  padding-inline: 2px;
+}
+
+.tonnetz-interval-ratio {
+  overflow: hidden;
+  color: var(--color-muted-text);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tonnetz-interval-exponents {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  min-width: 0;
+}
+
+.tonnetz-interval-exponents label {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 4px;
+  align-items: center;
+  font-size: 11px;
+}
+
+.tonnetz-interval-exponents input {
+  box-sizing: border-box;
+  padding: 2px 4px;
+}
+
+.tonnetz-shape-issue {
+  margin: 0;
+  color: var(--color-warning);
+  font-size: 12px;
 }
 
 .tonnetz-control-row {
@@ -3009,13 +3063,6 @@ dialog h2 {
   align-items: center;
   gap: 6px;
   font-size: 12px;
-}
-
-.tonnetz-shape-add-edge {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 8px;
-  align-items: end;
 }
 
 .tonnetz-edge {

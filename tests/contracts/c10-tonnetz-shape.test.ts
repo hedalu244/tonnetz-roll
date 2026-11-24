@@ -1,14 +1,95 @@
 import { describe, expect, test } from 'vitest';
 import {
   applyConfigPatch,
+  inspectTonnetzShape,
   resolveConfig,
   TONNETZ_SHAPE_MAX_EDGES,
 } from '../../src/application/config';
 import type { ConfigPatch } from '../../src/application/config';
-import { createDefaultAppConfig } from '../../src/composition/defaults';
+import {
+  createDefaultAppConfig,
+  createDefaultSpace,
+  DEFAULT_TONNETZ_SHAPE,
+} from '../../src/composition/defaults';
 import { deepFreeze } from '../fixtures/project';
 
 describe('C10 Tonnetz shape settings', () => {
+  test('inspects every shape issue and accepts a usable shape', () => {
+    const space = deepFreeze(createDefaultSpace());
+    const shape = deepFreeze(DEFAULT_TONNETZ_SHAPE);
+    expect(inspectTonnetzShape(space, shape)).toBeNull();
+    expect(
+      inspectTonnetzShape(
+        space,
+        deepFreeze({
+          ...shape,
+          axes: [shape.axes[0], shape.axes[0]],
+        }),
+      ),
+    ).toBe('ParallelAxes');
+    expect(
+      inspectTonnetzShape(
+        space,
+        deepFreeze({ ...shape, edges: [{ two: 0, three: 0 }] }),
+      ),
+    ).toBe('ZeroEdge');
+    expect(
+      inspectTonnetzShape(
+        space,
+        deepFreeze({
+          ...shape,
+          edges: [
+            ...shape.edges,
+            { two: -shape.edges[0]!.two, three: -shape.edges[0]!.three },
+          ],
+        }),
+      ),
+    ).toBe('DuplicateEdge');
+    expect(
+      inspectTonnetzShape(
+        space,
+        deepFreeze({
+          ...shape,
+          axes: [
+            { interval: { two: 1, three: 0 }, horizontalLength: 12 },
+            { interval: { two: 0, three: 1 }, horizontalLength: 19 },
+          ],
+        }),
+      ),
+    ).toBe('DegenerateShape');
+    expect(
+      inspectTonnetzShape(
+        space,
+        deepFreeze({
+          ...shape,
+          axes: [
+            {
+              interval: { two: 1, three: 0 },
+              horizontalLength: Number.MAX_VALUE,
+            },
+            {
+              interval: { two: 1, three: 1 },
+              horizontalLength: -Number.MAX_VALUE,
+            },
+          ],
+        }),
+      ),
+    ).toBe('OutOfRange');
+    expect(
+      inspectTonnetzShape(space, deepFreeze({ ...shape, nodeSize: 0 })),
+    ).toBe('InvalidShape');
+    const tooManyEdges = Array.from(
+      { length: TONNETZ_SHAPE_MAX_EDGES + 1 },
+      (_, index) => ({
+        two: index + 100,
+        three: 0,
+      }),
+    );
+    expect(
+      inspectTonnetzShape(space, deepFreeze({ ...shape, edges: tooManyEdges })),
+    ).toBe('TooManyEdges');
+  });
+
   test('fills missing shape fields from defaults and owns frozen DTOs', () => {
     const defaults = deepFreeze(createDefaultAppConfig());
     const input = deepFreeze({

@@ -7,6 +7,7 @@ import {
   pitchToPoint,
   nearestNodeDistance,
   resolveTonnetzShape,
+  sameTonnetzEdge,
 } from '../../src/core/geometry';
 import type { TonnetzShape } from '../../src/core/geometry';
 import type { MusicalSpace } from '../../src/core/model';
@@ -380,13 +381,6 @@ describe('C03 Tonnetz shapes', () => {
       {
         ...expected.orthogonal,
         axes: [
-          { interval: { two: 1, three: 0 }, horizontalLength: 0 },
-          { interval: { two: 2, three: 0 }, horizontalLength: 1 },
-        ],
-      },
-      {
-        ...expected.orthogonal,
-        axes: [
           {
             interval: { two: Number.MAX_SAFE_INTEGER + 1, three: 0 },
             horizontalLength: 0,
@@ -401,14 +395,6 @@ describe('C03 Tonnetz shapes', () => {
           { interval: { two: 0, three: 1 }, horizontalLength: 1 },
         ],
       },
-      { ...expected.orthogonal, edges: [{ two: 0, three: 0 }] },
-      {
-        ...expected.orthogonal,
-        edges: [
-          { two: 1, three: 2 },
-          { two: -1, three: -2 },
-        ],
-      },
       { ...expected.orthogonal, nodeSize: 0 },
       { ...expected.orthogonal, nodeSize: -1 },
       { ...expected.orthogonal, nodeSize: Infinity },
@@ -417,6 +403,65 @@ describe('C03 Tonnetz shapes', () => {
       expect(
         resolveTonnetzShape(space, deepFreeze(invalidShape) as TonnetzShape),
       ).toMatchObject({ ok: false, error: { code: 'InvalidShape' } });
+  });
+
+  test('distinguishes parallel axes, zero edges, and duplicate edges', () => {
+    const parallelAxes: TonnetzShape = {
+      ...expected.orthogonal,
+      axes: [
+        expected.orthogonal.axes[0],
+        {
+          interval: {
+            two: -expected.orthogonal.axes[0].interval.two,
+            three: -expected.orthogonal.axes[0].interval.three,
+          },
+          horizontalLength: 1,
+        },
+      ],
+    };
+    expect(resolveTonnetzShape(space, deepFreeze(parallelAxes))).toMatchObject({
+      ok: false,
+      error: { code: 'ParallelAxes' },
+    });
+    expect(
+      resolveTonnetzShape(
+        space,
+        deepFreeze({ ...expected.orthogonal, edges: [{ two: 0, three: 0 }] }),
+      ),
+    ).toMatchObject({ ok: false, error: { code: 'ZeroEdge' } });
+    expect(
+      resolveTonnetzShape(
+        space,
+        deepFreeze({
+          ...expected.orthogonal,
+          edges: [
+            { two: 1, three: 2 },
+            { two: -1, three: -2 },
+          ],
+        }),
+      ),
+    ).toMatchObject({ ok: false, error: { code: 'DuplicateEdge' } });
+  });
+
+  test('compares Tonnetz edges independent of sign and orientation', () => {
+    expect(
+      sameTonnetzEdge(
+        deepFreeze({ two: 1, three: 2 }),
+        deepFreeze({ two: -1, three: -2 }),
+      ),
+    ).toBe(true);
+    expect(
+      sameTonnetzEdge(
+        deepFreeze({ two: 1, three: 2 }),
+        deepFreeze({ two: 1, three: 2 }),
+      ),
+    ).toBe(true);
+    expect(
+      sameTonnetzEdge(
+        deepFreeze({ two: 1, three: 2 }),
+        deepFreeze({ two: 2, three: 1 }),
+      ),
+    ).toBe(false);
   });
 
   test('resolves the same definition in 19-EDO and generator-ratio tunings', () => {

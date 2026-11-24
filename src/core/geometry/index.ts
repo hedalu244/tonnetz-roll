@@ -23,6 +23,7 @@ export {
   isTonnetzShapeAxes,
   isTonnetzShapeEdges,
   resolveTonnetzShape,
+  sameTonnetzEdge,
 } from './tonnetz-shape';
 export { isTonnetzShear, isTonnetzStretch } from './tonnetz-deformation';
 export {
