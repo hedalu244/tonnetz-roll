@@ -56,6 +56,15 @@ declare function stepOffset(
 declare function buildPitchSystem(space: MusicalSpace, definition: PitchSystemDefinition): Result<PitchSystem, PitchSystemError>;
 declare function describeStep(system: PitchSystem, step: number, scale?: ScaleDefinition | null): Result<StepInfo, PitchSystemError>;
 declare function spellPitchClass(system: PitchSystem, pitch: PythagoreanMonzo): string | null;
+type IntervalName = Readonly<{
+  direction: 'up' | 'down';
+  number: number;     // 度数。1以上の安全な整数(複音程を含む)
+  alteration: number; // 性質。度数の類の基準(完全か長)からのずれ
+}>;
+type IntervalNameError = Readonly<{ code: 'InvalidIntervalName' | 'OutOfRange'; message: string }>;
+declare function nameInterval(interval: PythagoreanMonzo): Result<IntervalName, IntervalNameError>;
+declare function intervalFromName(name: IntervalName): Result<PythagoreanMonzo, IntervalNameError>;
+declare function isPerfectIntervalNumber(number: number): boolean; // 1・4・5度の類
 declare function standardPitchClassInfo(pitchClass: number): Result<PitchClassInfo, PitchSystemError>;
 declare function standardScaleName(scale: ScaleDefinition): Result<string, ScaleError>;
 declare function scalePitchClasses(scale: ScaleDefinition): Result<readonly PitchClass[], ScaleError>;
@@ -71,6 +80,8 @@ declare function scalePitchClasses(scale: ScaleDefinition): Result<readonly Pitc
 
 `spellPitchClass` は、原点がCの12平均律の体系で、音高の五度圏の位置 `three + 1` から綴りの音名(オクターブなし)を返す。文字は `FCGDAEB` の位置を7で割った余り、変化記号の数は7で割った商(正は♯、負は♭)で、4つまでは記号を重ね、5つ以上は `B♯×5` のように書く。ほかの体系では `null` を返す([spec 第3.18節](spec.md#section-3-18))。
 
+`nameInterval` は3-limitの音程を方向・度数・性質に名付け、`intervalFromName` はその逆を返す。規則は[design 第4.6節](design.md#section-4-6)の音程の名前のとおりで、音律によらない(綴りの名前である)。`nameInterval` は1度を常に上行で返し、指数や度数が安全な整数に収まらなければ `OutOfRange` とする。`intervalFromName` は度数が1未満か安全な整数でない、性質が安全な整数でない名前を `InvalidIntervalName`、結果が安全な整数に収まらなければ `OutOfRange` とする。下行の1度は上行の性質を逆にした音程と同じになる。結果は凍結し、入力を変更しない。
+
 `scalePitchClasses` は標準調号を検証し、[第5.4節](spec.md#section-5-4)の規則で所属音を昇順・重複なしで返す。
 
 MIDIの変換は独立した `core/midi` から公開し、使用箇所を[design 第4.5節](design.md#section-4-5)の境界に限る。
@@ -82,7 +93,7 @@ declare function pitchToMidi(space: MusicalSpace, pitch: PythagoreanMonzo, refer
 
 `MidiPitchReference` は基準ノート番号・周波数と数値計算誤差用の許容差を持つ。初期値はA4=69、440Hz。許容差は浮動小数点誤差用であり、微分音を勝手に半音へ丸めるためには使わない。対応は全半音へ到達可能な12平均律に限定する。`pitchFromMidi` はMIDI音高を目標stepへ変換し、表示射影を明示的に渡して `representGridStep` を使用する。未対応音律、到達不能、無効な表示射影を区別する。`pitchToMidi` は任意の保存済み座標を変換し、表示上の代表へ書き換えない。
 
-**契約テスト C02:** 周波数比の乗法的な合成、全MIDIノートの `pitchToMidi(pitchFromMidi(n)) = n`、代表元の最小性と決定性、パンと正の横倍率変更での不変性、表示変更で保存済み座標・Undo履歴を書き換えないこと、退化射影と到達不能な音高の拒否、`stepOffset` の差分の正確さと符号反転を保証する。既定の形とJankóで、鍵盤から入れた音の既知の代表(D・E・F・A・C5は `(-3,2)`・`(-6,4)`・`(2,-1)`・`(-4,3)`・`(1,0)`、JankóのC5は `(-18,12)`)を確かめる。回帰例は同音の周期 `(19,-12)`、全整数ステップを覆わない `generatorSteps` の `(5,10)`、純正律の生成元比 `2/1, 3/1`、参照実装の `(12,19)` と `(19,30)`(19平均律で `(-1,1)` は11ステップ)である。12等分・19等分・非離散の体系と整数境界を検証する。綴りの音名は既知の例(`(16,-10)` E♭♭、`(-18,12)` B♯、`(19,-12)` D♭♭、`(13,-8)` F♭、5つ以上の記号)と、原点がCでない体系・19平均律での `null` を確かめる。所属音は既知の調号と異名同音の調号で検証し、長調と自然短調の一致、スケールが代表座標を変えないことも保証する。
+**契約テスト C02:** 周波数比の乗法的な合成、全MIDIノートの `pitchToMidi(pitchFromMidi(n)) = n`、代表元の最小性と決定性、パンと正の横倍率変更での不変性、表示変更で保存済み座標・Undo履歴を書き換えないこと、退化射影と到達不能な音高の拒否、`stepOffset` の差分の正確さと符号反転を保証する。既定の形とJankóで、鍵盤から入れた音の既知の代表(D・E・F・A・C5は `(-3,2)`・`(-6,4)`・`(2,-1)`・`(-4,3)`・`(1,0)`、JankóのC5は `(-18,12)`)を確かめる。回帰例は同音の周期 `(19,-12)`、全整数ステップを覆わない `generatorSteps` の `(5,10)`、純正律の生成元比 `2/1, 3/1`、参照実装の `(12,19)` と `(19,30)`(19平均律で `(-1,1)` は11ステップ)である。12等分・19等分・非離散の体系と整数境界を検証する。綴りの音名は既知の例(`(16,-10)` E♭♭、`(-18,12)` B♯、`(19,-12)` D♭♭、`(13,-8)` F♭、5つ以上の記号)と、原点がCでない体系・19平均律での `null` を確かめる。音程の名前は既知の例(`(0,0)` 上行の完全1度、`(-3,2)` 長2度、`(8,-5)` 短2度、`(5,-3)` 短3度、`(-6,4)` 長3度、`(13,-8)` 減4度、`(2,-1)` 完全4度、`(-9,6)` 増4度、`(10,-6)` 減5度、`(-1,1)` 完全5度、`(18,-11)` 減6度、`(1,0)` 完全8度、`(6,-3)` 短10度、`(-11,7)` 増1度、`(11,-7)` 上行の減1度、`(-22,14)` 重増1度、`(-19,12)` 下行の減2度、`(19,-12)` 上行の減2度)の往復と不正な名前の拒否を、性質試験で指数±200の音程と上行・2度以上の名前の往復を確かめる。所属音は既知の調号と異名同音の調号で検証し、長調と自然短調の一致、スケールが代表座標を変えないことも保証する。
 
 <a id="section-7-3"></a>
 ### 7.3 geometry: 音楽と画面の座標を対応させる
@@ -91,24 +102,37 @@ declare function pitchToMidi(space: MusicalSpace, pitch: PythagoreanMonzo, refer
 type PitchAxis = Readonly<{ referenceHz: number; referenceY: number; pixelsPerOctave: number }>;
 type TimeAxis = Readonly<{ originTick: Tick; originX: number; pixelsPerTick: number }>;
 
-type TonnetzAxis = Readonly<{ interval: PythagoreanMonzo; horizontalLength: number }>; // 横の長さは行
+type TonnetzAxis = Readonly<{ interval: PythagoreanMonzo; horizontalLength: number }>; // 横の位置。1ステップの高さが単位
 type TonnetzShape = Readonly<{
   axes: readonly [TonnetzAxis, TonnetzAxis];
   edges: readonly PythagoreanMonzo[];
-  nodeScale: number;
+  nodeSize: number; // 最も近いノードの間隔に対する直径の比
 }>;
 type ResolvedTonnetzShape = Readonly<{
   horizontalForm: MonzoForm;
   edges: readonly PythagoreanMonzo[];
-  nodeScale: number;
+  nodeSize: number;
 }>;
-type TonnetzShapeError = Readonly<{ code: 'InvalidShape' | 'DegenerateShape' | 'OutOfRange'; message: string }>;
+type TonnetzShapeError = Readonly<{
+  code: 'InvalidShape' | 'ParallelAxes' | 'ZeroEdge' | 'DuplicateEdge' | 'DegenerateShape' | 'OutOfRange';
+  message: string;
+}>;
 declare function isTonnetzShapeAxes(value: unknown): value is TonnetzShape['axes'];
 declare function isTonnetzShapeEdges(value: unknown): value is TonnetzShape['edges'];
-declare function isTonnetzNodeScale(value: unknown): value is number;
+declare function isTonnetzNodeSize(value: unknown): value is number;
+declare function sameTonnetzEdge(a: PythagoreanMonzo, b: PythagoreanMonzo): boolean; // 同じか符号違い
 declare function resolveTonnetzShape(space: MusicalSpace, shape: TonnetzShape): Result<ResolvedTonnetzShape, TonnetzShapeError>;
 
-type TonnetzLayout = Readonly<{ horizontalForm: MonzoForm; horizontalScale: number; originX: number }>;
+type TonnetzDeformation = Readonly<{ mirrored: boolean; stretch: number; shear: number }>;
+declare function isTonnetzStretch(value: unknown): value is number; // 有限の正数
+declare function isTonnetzShear(value: unknown): value is number;   // 有限の数
+
+type TonnetzLayout = Readonly<{
+  horizontalForm: MonzoForm;
+  horizontalScale: number;
+  originX: number;
+  deformation: TonnetzDeformation;
+}>;
 type TonnetzTransform = Readonly<{
   origin: Point;
   twoVector: Point;   // 2/1 の画面上の差
@@ -125,6 +149,7 @@ declare function buildTonnetzTransform(
 ): Result<TonnetzTransform, GeometryError>;
 declare function pitchToPoint(transform: TonnetzTransform, pitch: PythagoreanMonzo): Point;
 declare function representativeProjection(transform: TonnetzTransform): RepresentativeProjection;
+declare function nearestNodeDistance(transform: TonnetzTransform): number | null; // 画素
 declare function tickToX(axis: TimeAxis, tick: Tick): number;
 declare function xToTick(axis: TimeAxis, x: number, snap: SnapPolicy): Tick;
 declare function stepAtY(axis: PitchAxis, system: PitchSystem, y: number): Result<number, StepAtYError>;
@@ -144,7 +169,11 @@ declare function spanFromDrag(
 
 `representativeProjection` は現在の表示の横方向を取り出し、格子原点からのX差を求める不変DTOを返す。画面内の平行移動成分を含めず、図の形は含める。applicationが入力開始時に取得してpitchへ渡す。
 
-`resolveTonnetzShape` は[design 第4.6節](design.md#section-4-6)の形の定義を検証し、2つの軸の式 `h·interval = horizontalLength` を解いた横の線形形式 `h` と、辺・ノードの大きさを返す。軸・辺・ノードの大きさの判定は3つの述語と同じ規則で、外れたら `InvalidShape`、画面の変換が退化する形(等分律では同音の周期の横の長さ `h·c` が0)は `DegenerateShape`、`h` や変換が有限でなければ `OutOfRange` とする。音律の種類やステップ数では拒まない。辺の順序は形の辺の番号(`TonnetzEdgeKind`)に対応する。結果は深く読み取り専用で、入力を変更しない。C03は6つのプリセットの定義と `h`、詰める2つの絵の一致、辺の角度、拒否の例、19平均律と純正律での解決を、C02は6つの形と左右反転での代表の最小性と決定性を保証する。
+`resolveTonnetzShape` は[design 第4.6節](design.md#section-4-6)の形の定義を検証し、2つの軸の式 `h·interval = horizontalLength` を解いた横の線形形式 `h` と、辺・ノードの大きさを返す。軸・辺・ノードの大きさの判定は3つの述語と同じ規則で、2つの軸の行列式が0なら `ParallelAxes`、零の辺は `ZeroEdge`、同じか符号違いの辺の重複は `DuplicateEdge`、ほかの不正は `InvalidShape`、画面の変換が退化する形(等分律では同音の周期の横の長さ `h·c` が0)は `DegenerateShape`、`h` や変換が有限でなければ `OutOfRange` とする。音律の種類やステップ数では拒まない。辺の順序は形の辺の番号(`TonnetzEdgeKind`)に対応する。結果は深く読み取り専用で、入力を変更しない。`sameTonnetzEdge` は `DuplicateEdge` の判定と同じ規則である。
+
+`buildTonnetzTransform` は `layout.deformation` を、横の形式 `a·(σ·h·horizontalScale + s·pixelsPerOctave·ℓ)`(`σ` は反転の±1、`a` は伸縮、`s` はシアー、`ℓ` は `monzoLog2Sizes`)として `twoVector`・`threeVector` と射影に反映する。縦は変えない。伸縮が有限の正数でない、シアーが有限でない、反転が真偽値でない変形は `GeometryError` とする。伸縮は射影を正の数で倍にするだけなので代表を変えず、反転とシアーは代表を変える。`nearestNodeDistance` は `twoVector`・`threeVector` の張る画面の格子で最も近い2点の距離(画素)をラグランジュ・ガウスの簡約で返し、退化して求められなければ `null` を返す。
+
+C03は6つのプリセットの定義と `h`、詰める2つの絵の一致、辺の角度、誤りの区別と拒否の例、`sameTonnetzEdge` の既知の例、19平均律と純正律での解決、変形の既知の値(反転・伸縮・シアーとその組合せ)、既定の直交の最も近いノードの間隔40 pxを、C02は6つの形と反転・シアーのもとでの代表の最小性と決定性、伸縮での代表の不変を保証する。
 
 `SnapPolicy` の丸め方は `nearest`(中点は未来側)と `floor` で、時間軸のシークは `nearest`、ピアノロールの入力の基準時刻は既定で `floor` を使う。`spanFromDrag` は[第3.2節](spec.md#section-3-2)の規則で長さと向きを求める。`alreadyDragged` がtrueなら閾値以内の `dx` もドラッグとして扱い、`reach = dx + anchorOffsetPx` とする。`anchorOffsetPx` は押した点のXから基準時刻のXを引いた値で、ピアノロールの入力だけが渡す。クリックの長さはランタイムが基準時刻のセルまたは[第3.16節](spec.md#section-3-16)の入力設定と記憶から求めて渡す。時刻の0による打ち切りは押した時刻を知る `reduceGesture` の責務とする。数値的に不安定な行列は、名前付きの最小正則性基準で拒否する。
 
@@ -631,7 +660,7 @@ declare function resolveAppearanceProfile(
 ): Result<AppearanceProfile, readonly ConfigIssue[]>;
 ```
 
-AppConfigは版、UserPreferences(`velocityLaneVisible`・`velocityLaneMinimized` を含む)、AppearancePreferences、キー割当、`mouse: MousePreferences`、`layout: LayoutPreferences`(3つの領域の幅、ベロシティレーンの高さ、トラック一覧・トネッツ図・鍵盤の表示と最小化、時間軸の3つのレーンの表示)を持つ。保存値にない項目は既定で補い、通知しない。トネッツ図の形は `tonnetzShape: TonnetzShape`(展開済みの定義)に、綴りの音名の切り替えは `layout.tonnetzSpelledLabels` に保存する。P7・P8で発音先と遅延の補正を足す([design 第4.6節](design.md#section-4-6)・[第13節](design.md#section-13))。`ConfigPatch.layout` は `Partial<LayoutPreferences>` で、指定した項目だけを置き換える。`applyLayoutPatch` はlayoutだけに同じパッチを当て、`applyConfigPatch` のlayoutと同じ規則(未知キー、項目ごとの値の検証)で検証する。不正なら元のlayoutを変えずにissueを返し、同値なら元の参照を返す。境界のドラッグ中の表示用状態の検証に使い、設定全体を解決し直さない([design 第8.6節](design.md#section-8-6))。`GridSpec.kind` は `straight`・`triplet`・`swing` で、`swing` は裏の線の位置の2セルの組に対する割合(0..1、0.5で等間隔)とする([spec 第3.7節](spec.md#section-3-7))。マウスの割当の操作 `edit-timeline-point`(click・double-click、場所は `timeline-lane`・`time-marker`)のうち、単クリックの `edit-timeline-point` は `menu` と同じく同じ場所・ボタンの別のダブルクリック操作と併用できない。起動は不正項目を既定へ補完して通知し、更新はパッチ全体を原子的に検証する。保存失敗でも現在の有効な設定で編集できる。配色はapplication/config、スケールの意味はcore/pitch・timelineに置き、配色の設定からProjectを変えない。
+AppConfigは版、UserPreferences(`velocityLaneVisible`・`velocityLaneMinimized` を含む)、AppearancePreferences、キー割当、`mouse: MousePreferences`、`layout: LayoutPreferences`(3つの領域の幅、ベロシティレーンの高さ、トラック一覧・トネッツ図・鍵盤の表示と最小化、時間軸の3つのレーンの表示)を持つ。保存値にない項目は既定で補い、通知しない。トネッツ図の形は `tonnetzShape: TonnetzShape`(展開済みの定義)に、その変形は `tonnetzDeformation: TonnetzDeformation` に、綴りの音名の切り替えは `layout.tonnetzSpelledLabels` に保存する。P7・P8で発音先と遅延の補正を足す([design 第4.6節](design.md#section-4-6)・[第13節](design.md#section-13))。`ConfigPatch.layout` は `Partial<LayoutPreferences>` で、指定した項目だけを置き換える。`applyLayoutPatch` はlayoutだけに同じパッチを当て、`applyConfigPatch` のlayoutと同じ規則(未知キー、項目ごとの値の検証)で検証する。不正なら元のlayoutを変えずにissueを返し、同値なら元の参照を返す。境界のドラッグ中の表示用状態の検証に使い、設定全体を解決し直さない([design 第8.6節](design.md#section-8-6))。`GridSpec.kind` は `straight`・`triplet`・`swing` で、`swing` は裏の線の位置の2セルの組に対する割合(0..1、0.5で等間隔)とする([spec 第3.7節](spec.md#section-3-7))。マウスの割当の操作 `edit-timeline-point`(click・double-click、場所は `timeline-lane`・`time-marker`)のうち、単クリックの `edit-timeline-point` は `menu` と同じく同じ場所・ボタンの別のダブルクリック操作と併用できない。起動は不正項目を既定へ補完して通知し、更新はパッチ全体を原子的に検証する。保存失敗でも現在の有効な設定で編集できる。配色はapplication/config、スケールの意味はcore/pitch・timelineに置き、配色の設定からProjectを変えない。
 
 対象別の設定と計算順は[第8.4節](design.md#section-8-4)。`SurfaceStyleInput` はピッチクラスと所属、NoteStyleInputはそれらにtrackColor・velocity・selected・previewを加える。GlowStyleInputはピッチクラス・所属・trackColor・velocity・level(preview/active/selected)を持つ。trackColorはノートのトラックの `Track.color` である。velocityは1〜127の入力とし、鍵盤・トネッツ・通常背景には渡さない。NoteStyleはfill/outline/label/opacity、GlowStyleはfill/label/opacity/backgroundOpacity、SurfaceStyleはfill/label/opacity、RowStyleはfill/opacityを持つ。塗りのalphaはfillに含め、opacity DTOへ重ねて計上しない。描画時にfill.alphaと対象opacity、さらにpreview/発光段階opacityを各1回適用する。StyleError.codeはInvalidPitchClass/InvalidColor/InvalidStyleInputを区別する。色計算は純粋でDOM・SVG・CSSに依存しない。D/Fは計算上の中間色で、DOM/SVG層は追加しない。
 
@@ -678,17 +707,18 @@ declare function normalizeGestureModifierBindings(
 type TonnetzShapePresetId = 'orthogonal' | 'orthogonal-compact' | 'triangular' | 'triangular-compact' | 'wicki-hayden' | 'janko';
 type TonnetzShapePresets = Readonly<Record<TonnetzShapePresetId, TonnetzShape>>; // 値は defaults.ts
 declare const TONNETZ_SHAPE_MAX_EDGES: 12;
-type MonzoRatioError = Readonly<{ code: 'InvalidRatio' | 'NotThreeLimit'; message: string }>;
-declare function formatMonzoRatio(pitch: PythagoreanMonzo): string; // (5,-3) → "32/27"
-declare function parseMonzoRatio(text: string): Result<PythagoreanMonzo, MonzoRatioError>;
-type TonnetzIntervalView = Readonly<{ ratio: string; steps: number | null; horizontalRows: number | null }>;
+declare function formatMonzoRatio(pitch: PythagoreanMonzo): string | null; // (5,-3) → "32/27"。指数の絶対値が256を超えたら null
+type TonnetzIntervalView = Readonly<{ steps: number | null; horizontalRows: number | null }>;
 declare function describeTonnetzShape(space: MusicalSpace, shape: TonnetzShape): Readonly<{
   axes: readonly [TonnetzIntervalView, TonnetzIntervalView];
   edges: readonly TonnetzIntervalView[];
 }>;
+type TonnetzShapeIssue = TonnetzShapeError['code'] | 'TooManyEdges';
+declare function inspectTonnetzShape(space: MusicalSpace, shape: TonnetzShape): TonnetzShapeIssue | null;
+// 再公開: nameInterval・intervalFromName・isPerfectIntervalNumber・IntervalName・IntervalNameError(第7.2節)、sameTonnetzEdge(第7.3節)
 ```
 
-`ConfigPatch.tonnetzShape` は `Partial<TonnetzShape>` で、指定した葉(`axes`・`edges` は配列ごと、`nodeScale`)だけを更新し、ほかの設定を保つ。読込時の欠損は既定値で補い、[第7.3節](#section-7-3)の述語に外れる欄と上限を超える辺はその欄だけを既定へ戻す。前の形式 `{preset, shear, mirrored}` は未知の項目として既定へ戻す。パッチでは不正値や未知キーがあれば全体を拒否する。runtimeは更新後の形を `resolveTonnetzShape` で確かめ、解決できなければ通知して変えない。`formatMonzoRatio` は `2^two·3^three` を既約の `分子/分母` で書き、`parseMonzoRatio` は正の整数か整数の比を受け付けて指数に直す(約分していない比も受け付け、2と3以外の素因数は `NotThreeLimit`)。`describeTonnetzShape` はダイアログの表示のために、各音程の比、曲の音律でのステップ数、画面の横の行数を返す。C10はこの検証と深い不変性、C12は反映と保存、既存ノート・履歴・未保存判定の不変、入力開始時の射影の保持を保証する。
+`ConfigPatch.tonnetzShape` は `Partial<TonnetzShape>` で、指定した葉(`axes`・`edges` は配列ごと、`nodeSize`)だけを更新し、ほかの設定を保つ。`ConfigPatch.tonnetzDeformation` は `Partial<TonnetzDeformation>` で、同じく指定した葉だけを更新する。読込時の欠損は既定値で補い、[第7.3節](#section-7-3)の述語に外れる欄と上限を超える辺はその欄だけを既定へ戻す。前の形式 `{preset, shear, mirrored}` は未知の項目として既定へ戻す。パッチでは不正値や未知キーがあれば全体を拒否する。runtimeは更新後の形を `resolveTonnetzShape` で確かめ、解決できなければ通知して変えない。変形の更新(`update-tonnetz-deformation`)が拒まれたら「トネッツ図の変形の設定が無効です。」と通知する。`inspectTonnetzShape` は編集中の形を、`resolveTonnetzShape` の誤りの種類と辺の上限(`TooManyEdges`)で調べ、使える形なら `null` を返す。読込とパッチの検証と同じ規則を使う。`formatMonzoRatio` は `2^two·3^three` を既約の `分子/分母` で書き、指数の絶対値が256を超えれば `null` を返す。`describeTonnetzShape` はダイアログの表示のために、各音程の曲の音律でのステップ数と定義の横の位置(変形の前)を返す。C10はこの検証と深い不変性、`inspectTonnetzShape` の各理由と `null`、比の既知の値と上限の境界を、C12は形と変形の反映と保存、既存ノート・履歴・未保存判定の不変、入力開始時の射影の保持を保証する。
 
 <a id="section-7-11"></a>
 ### 7.11 MidiInputPort / step-input / recording: 外部デバイスから入力する
