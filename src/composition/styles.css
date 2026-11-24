@@ -2935,6 +2935,15 @@ dialog h2 {
   min-width: 0;
 }
 
+.tonnetz-axis-draw-edge {
+  display: flex;
+  grid-column: 1 / -1;
+  align-items: center;
+  gap: 6px;
+  min-height: 24px;
+  font-size: 12px;
+}
+
 .tonnetz-shape-position {
   display: grid;
   gap: 4px;
@@ -2974,7 +2983,7 @@ dialog h2 {
 
 .tonnetz-interval-name-row {
   display: grid;
-  grid-template-columns: 54px minmax(48px, 1fr) 54px auto;
+  grid-template-columns: 200px minmax(0, 1fr);
   gap: 4px;
   align-items: center;
   min-width: 0;
@@ -2987,10 +2996,13 @@ dialog h2 {
 
 .tonnetz-interval-name-row select {
   box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
   padding-inline: 2px;
 }
 
 .tonnetz-interval-ratio {
+  min-width: 0;
   overflow: hidden;
   color: var(--color-muted-text);
   font-size: 11px;

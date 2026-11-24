@@ -4,7 +4,7 @@ import {
   inspectTonnetzShape,
   sameTonnetzEdge,
   sameConfigValue,
-  TONNETZ_SHAPE_MAX_EDGES,
+  TONNETZ_SHAPE_MAX_EXTRA_EDGES,
 } from '../application/config';
 import type {
   TonnetzDeformation,
@@ -48,7 +48,7 @@ const ISSUE_MESSAGES: Readonly<Record<TonnetzShapeIssue, string>> = {
   DuplicateEdge: '同じ辺が2本あります。',
   DegenerateShape: '同じ音高のノードが横に重なります。',
   OutOfRange: '値が大きすぎます。',
-  TooManyEdges: '辺は12本までです。',
+  TooManyEdges: '追加の辺は12本までです。',
   InvalidShape: '形の値が正しくありません。',
 };
 
@@ -208,17 +208,18 @@ export function TonnetzShapeDialog({
   function updateEdge(index: number, interval: PythagoreanMonzo) {
     updateShape({
       ...draft,
-      edges: draft.edges.map((edge, edgeIndex) =>
+      extraEdges: draft.extraEdges.map((edge, edgeIndex) =>
         edgeIndex === index ? interval : edge,
       ),
     });
   }
 
   function availableAddedEdges(): readonly PythagoreanMonzo[] {
-    if (draft.edges.length >= TONNETZ_SHAPE_MAX_EDGES) return [];
+    if (draft.extraEdges.length >= TONNETZ_SHAPE_MAX_EXTRA_EDGES) return [];
     return ADD_EDGE_INTERVALS.filter(
       (interval) =>
-        !draft.edges.some((edge) => sameTonnetzEdge(edge, interval)),
+        !draft.axes.some((axis) => sameTonnetzEdge(axis.interval, interval)) &&
+        !draft.extraEdges.some((edge) => sameTonnetzEdge(edge, interval)),
     );
   }
 
@@ -317,6 +318,19 @@ export function TonnetzShapeDialog({
                       )}
                     </output>
                   </div>
+                  <label className="tonnetz-axis-draw-edge">
+                    <input
+                      type="checkbox"
+                      aria-label={`軸${number}を辺として描く`}
+                      checked={axis.drawEdge}
+                      onChange={(event) =>
+                        updateAxis(axisIndex, {
+                          drawEdge: event.currentTarget.checked,
+                        })
+                      }
+                    />
+                    辺として描く
+                  </label>
                   <div className="tonnetz-shape-axis-controls">
                     <div className="tonnetz-control-row">
                       <span className="tonnetz-control-label">横の位置</span>
@@ -351,14 +365,14 @@ export function TonnetzShapeDialog({
             })}
           </section>
           <section className="tonnetz-shape-section">
-            <h3>辺</h3>
-            {draft.edges.map((edge, index) => {
+            <h3>追加の辺</h3>
+            {draft.extraEdges.map((edge, index) => {
               const number = index + 1;
-              const view = description?.edges[index];
+              const view = description?.extraEdges[index];
               return (
                 <div className="tonnetz-shape-edge-row" key={index}>
                   <IntervalField
-                    label={`辺${number}`}
+                    label={`追加の辺${number}`}
                     value={edge}
                     onCommit={(interval) => updateEdge(index, interval)}
                   />
@@ -373,11 +387,11 @@ export function TonnetzShapeDialog({
                   </div>
                   <button
                     type="button"
-                    aria-label={`辺${number}を削除`}
+                    aria-label={`追加の辺${number}を削除`}
                     onClick={() =>
                       updateShape({
                         ...draft,
-                        edges: draft.edges.filter(
+                        extraEdges: draft.extraEdges.filter(
                           (_, edgeIndex) => edgeIndex !== index,
                         ),
                       })
@@ -396,7 +410,7 @@ export function TonnetzShapeDialog({
                 if (interval !== undefined)
                   updateShape({
                     ...draft,
-                    edges: [...draft.edges, interval],
+                    extraEdges: [...draft.extraEdges, interval],
                   });
               }}
             >

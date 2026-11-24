@@ -82,10 +82,18 @@ describe('C12 Tonnetz shape runtime', () => {
     const before = editor.getSnapshot().scene.tonnetz.nodes;
     const shape: TonnetzShape = {
       axes: [
-        { interval: { two: 5, three: -3 }, horizontalLength: 3754 },
-        { interval: { two: -6, three: 4 }, horizontalLength: 4997 },
+        {
+          interval: { two: 5, three: -3 },
+          horizontalLength: 3754,
+          drawEdge: true,
+        },
+        {
+          interval: { two: -6, three: 4 },
+          horizontalLength: 4997,
+          drawEdge: true,
+        },
       ],
-      edges: DEFAULT_TONNETZ_SHAPE_PRESETS.orthogonal.edges,
+      extraEdges: DEFAULT_TONNETZ_SHAPE_PRESETS.orthogonal.extraEdges,
       nodeSize: DEFAULT_TONNETZ_SHAPE_PRESETS.orthogonal.nodeSize,
     };
     dispatch(
@@ -311,10 +319,18 @@ describe('C12 Tonnetz shape runtime', () => {
     const before = editor.getSnapshot();
     const degenerate: TonnetzShape = {
       axes: [
-        { interval: { two: 1, three: 0 }, horizontalLength: 12 },
-        { interval: { two: 0, three: 1 }, horizontalLength: 19 },
+        {
+          interval: { two: 1, three: 0 },
+          horizontalLength: 12,
+          drawEdge: true,
+        },
+        {
+          interval: { two: 0, three: 1 },
+          horizontalLength: 19,
+          drawEdge: true,
+        },
       ],
-      edges: [],
+      extraEdges: [],
       nodeSize: 1,
     };
     dispatch(

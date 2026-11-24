@@ -90,7 +90,7 @@ export {
   SHORTCUT_COMMAND_IDS,
   SOUND_OUTPUTS,
   LATENCY_COMPENSATION_MS_MAX,
-  TONNETZ_SHAPE_MAX_EDGES,
+  TONNETZ_SHAPE_MAX_EXTRA_EDGES,
   pointerButtonMask,
 } from './config';
 export { isButtonPointerInput } from './config';

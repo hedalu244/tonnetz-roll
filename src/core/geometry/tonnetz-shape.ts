@@ -50,7 +50,7 @@ type AxesCheck =
     }>;
 
 type EdgesCheck =
-  | Readonly<{ value: TonnetzShape['edges'] }>
+  | Readonly<{ value: TonnetzShape['extraEdges'] }>
   | Readonly<{
       code: 'InvalidShape' | 'ZeroEdge' | 'DuplicateEdge';
       message: string;
@@ -67,10 +67,11 @@ function inspectAxes(value: unknown): AxesCheck {
   const validAxis = (axis: unknown): axis is TonnetzShape['axes'][number] =>
     typeof axis === 'object' &&
     axis !== null &&
-    hasExactKeys(axis, ['interval', 'horizontalLength']) &&
+    hasExactKeys(axis, ['interval', 'horizontalLength', 'drawEdge']) &&
     isMonzo(Reflect.get(axis, 'interval')) &&
     typeof Reflect.get(axis, 'horizontalLength') === 'number' &&
-    Number.isFinite(Reflect.get(axis, 'horizontalLength'));
+    Number.isFinite(Reflect.get(axis, 'horizontalLength')) &&
+    typeof Reflect.get(axis, 'drawEdge') === 'boolean';
   if (!validAxis(firstAxis) || !validAxis(secondAxis))
     return {
       code: 'InvalidShape',
@@ -86,7 +87,7 @@ function inspectAxes(value: unknown): AxesCheck {
     : { value: axes };
 }
 
-function inspectEdges(value: unknown): EdgesCheck {
+function inspectEdgeSequence(value: unknown): EdgesCheck {
   if (!Array.isArray(value))
     return {
       code: 'InvalidShape',
@@ -115,10 +116,10 @@ export function isTonnetzShapeAxes(
   return 'value' in inspectAxes(value);
 }
 
-export function isTonnetzShapeEdges(
+export function isTonnetzExtraEdges(
   value: unknown,
-): value is TonnetzShape['edges'] {
-  return 'value' in inspectEdges(value);
+): value is TonnetzShape['extraEdges'] {
+  return 'value' in inspectEdgeSequence(value);
 }
 
 export function isTonnetzNodeSize(value: unknown): value is number {
@@ -139,14 +140,23 @@ export function resolveTonnetzShape(
   if (
     typeof shape !== 'object' ||
     shape === null ||
-    !hasExactKeys(shape, ['axes', 'edges', 'nodeSize'])
+    !hasExactKeys(shape, ['axes', 'extraEdges', 'nodeSize'])
   )
     return shapeError('InvalidShape', 'トネッツ図の形の設定が不正です。');
 
   const axesCheck = inspectAxes(Reflect.get(shape, 'axes'));
   if (!('value' in axesCheck))
     return shapeError(axesCheck.code, axesCheck.message);
-  const edgesCheck = inspectEdges(Reflect.get(shape, 'edges'));
+  const extraEdgesCheck = inspectEdgeSequence(Reflect.get(shape, 'extraEdges'));
+  if (!('value' in extraEdgesCheck))
+    return shapeError(extraEdgesCheck.code, extraEdgesCheck.message);
+  const edges = Object.freeze([
+    ...axesCheck.value
+      .filter((axis) => axis.drawEdge)
+      .map((axis) => Object.freeze({ ...axis.interval })),
+    ...extraEdgesCheck.value.map((edge) => Object.freeze({ ...edge })),
+  ]);
+  const edgesCheck = inspectEdgeSequence(edges);
   if (!('value' in edgesCheck))
     return shapeError(edgesCheck.code, edgesCheck.message);
   const nodeSize = Reflect.get(shape, 'nodeSize');
@@ -201,9 +211,7 @@ export function resolveTonnetzShape(
   return ok(
     Object.freeze({
       horizontalForm,
-      edges: Object.freeze(
-        edgesCheck.value.map((edge) => Object.freeze({ ...edge })),
-      ),
+      edges,
       nodeSize,
     }),
   );

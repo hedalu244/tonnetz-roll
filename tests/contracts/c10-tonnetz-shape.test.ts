@@ -3,7 +3,7 @@ import {
   applyConfigPatch,
   inspectTonnetzShape,
   resolveConfig,
-  TONNETZ_SHAPE_MAX_EDGES,
+  TONNETZ_SHAPE_MAX_EXTRA_EDGES,
 } from '../../src/application/config';
 import type { ConfigPatch } from '../../src/application/config';
 import {
@@ -30,7 +30,7 @@ describe('C10 Tonnetz shape settings', () => {
     expect(
       inspectTonnetzShape(
         space,
-        deepFreeze({ ...shape, edges: [{ two: 0, three: 0 }] }),
+        deepFreeze({ ...shape, extraEdges: [{ two: 0, three: 0 }] }),
       ),
     ).toBe('ZeroEdge');
     expect(
@@ -38,9 +38,12 @@ describe('C10 Tonnetz shape settings', () => {
         space,
         deepFreeze({
           ...shape,
-          edges: [
-            ...shape.edges,
-            { two: -shape.edges[0]!.two, three: -shape.edges[0]!.three },
+          extraEdges: [
+            ...shape.extraEdges,
+            {
+              two: -shape.extraEdges[0]!.two,
+              three: -shape.extraEdges[0]!.three,
+            },
           ],
         }),
       ),
@@ -51,8 +54,16 @@ describe('C10 Tonnetz shape settings', () => {
         deepFreeze({
           ...shape,
           axes: [
-            { interval: { two: 1, three: 0 }, horizontalLength: 12 },
-            { interval: { two: 0, three: 1 }, horizontalLength: 19 },
+            {
+              interval: { two: 1, three: 0 },
+              horizontalLength: 12,
+              drawEdge: true,
+            },
+            {
+              interval: { two: 0, three: 1 },
+              horizontalLength: 19,
+              drawEdge: true,
+            },
           ],
         }),
       ),
@@ -66,10 +77,12 @@ describe('C10 Tonnetz shape settings', () => {
             {
               interval: { two: 1, three: 0 },
               horizontalLength: Number.MAX_VALUE,
+              drawEdge: true,
             },
             {
               interval: { two: 1, three: 1 },
               horizontalLength: -Number.MAX_VALUE,
+              drawEdge: true,
             },
           ],
         }),
@@ -79,14 +92,17 @@ describe('C10 Tonnetz shape settings', () => {
       inspectTonnetzShape(space, deepFreeze({ ...shape, nodeSize: 0 })),
     ).toBe('InvalidShape');
     const tooManyEdges = Array.from(
-      { length: TONNETZ_SHAPE_MAX_EDGES + 1 },
+      { length: TONNETZ_SHAPE_MAX_EXTRA_EDGES + 1 },
       (_, index) => ({
         two: index + 100,
         three: 0,
       }),
     );
     expect(
-      inspectTonnetzShape(space, deepFreeze({ ...shape, edges: tooManyEdges })),
+      inspectTonnetzShape(
+        space,
+        deepFreeze({ ...shape, extraEdges: tooManyEdges }),
+      ),
     ).toBe('TooManyEdges');
   });
 
@@ -123,8 +139,8 @@ describe('C10 Tonnetz shape settings', () => {
             { interval: { two: 2, three: 0 }, horizontalLength: 1 },
           ],
           edges: [{ two: 0, three: 0 }],
-          nodeSize: 0,
           extra: 1,
+          nodeSize: 0,
         },
       }),
     );
@@ -134,6 +150,38 @@ describe('C10 Tonnetz shape settings', () => {
       'tonnetzShape.edges',
       'tonnetzShape.extra',
       'tonnetzShape.nodeSize',
+    ]);
+  });
+
+  test('resets axes and ignores the old edge list while retaining valid node size', () => {
+    const defaults = deepFreeze(createDefaultAppConfig());
+    const result = resolveConfig(
+      defaults,
+      deepFreeze({
+        version: 0,
+        tonnetzShape: {
+          axes: [
+            { interval: { two: 5, three: -3 }, horizontalLength: 4 },
+            { interval: { two: -6, three: 4 }, horizontalLength: -3 },
+          ],
+          edges: [
+            { two: 5, three: -3 },
+            { two: -6, three: 4 },
+            { two: -1, three: 1 },
+          ],
+          nodeSize: 0.5,
+        },
+      }),
+    );
+
+    expect(result.config.tonnetzShape.axes).toEqual(defaults.tonnetzShape.axes);
+    expect(result.config.tonnetzShape.extraEdges).toEqual(
+      defaults.tonnetzShape.extraEdges,
+    );
+    expect(result.config.tonnetzShape.nodeSize).toBe(0.5);
+    expect(result.diagnostics.map(({ path }) => path).sort()).toEqual([
+      'tonnetzShape.axes',
+      'tonnetzShape.edges',
     ]);
   });
 
@@ -215,32 +263,32 @@ describe('C10 Tonnetz shape settings', () => {
     ]);
   });
 
-  test('rejects more than the configured maximum edge count', () => {
+  test('rejects more than the configured maximum extra edge count', () => {
     const defaults = deepFreeze(createDefaultAppConfig());
-    const edges = Array.from({ length: TONNETZ_SHAPE_MAX_EDGES + 1 }, (_, i) =>
-      i % 2 === 0 ? { two: i + 1, three: 0 } : { two: 0, three: i + 1 },
+    const extraEdges = Array.from(
+      { length: TONNETZ_SHAPE_MAX_EXTRA_EDGES + 1 },
+      (_, i) =>
+        i % 2 === 0 ? { two: i + 1, three: 0 } : { two: 0, three: i + 1 },
     );
     const result = resolveConfig(
       defaults,
-      deepFreeze({ version: 0, tonnetzShape: { edges } }),
+      deepFreeze({ version: 0, tonnetzShape: { extraEdges } }),
     );
-    expect(result.config.tonnetzShape.edges).toEqual(
-      defaults.tonnetzShape.edges,
+    expect(result.config.tonnetzShape.extraEdges).toEqual(
+      defaults.tonnetzShape.extraEdges,
     );
     expect(result.diagnostics.map(({ path }) => path)).toEqual([
-      'tonnetzShape.edges',
+      'tonnetzShape.extraEdges',
     ]);
   });
 
-  test('patches axes and edges by whole value and retains identical references', () => {
+  test('patches axes and extra edges by whole value and retains identical references', () => {
     const defaults = deepFreeze(createDefaultAppConfig());
     const axes = deepFreeze([
-      { interval: { two: 5, three: -3 }, horizontalLength: 2 },
-      { interval: { two: -6, three: 4 }, horizontalLength: -1 },
+      { interval: { two: 5, three: -3 }, horizontalLength: 2, drawEdge: true },
+      { interval: { two: -6, three: 4 }, horizontalLength: -1, drawEdge: true },
     ] as const);
-    const edges = deepFreeze([
-      { two: 5, three: -3 },
-      { two: -6, three: 4 },
+    const extraEdges = deepFreeze([
       { two: -1, three: 1 },
       { two: 2, three: 0 },
     ]);
@@ -250,16 +298,16 @@ describe('C10 Tonnetz shape settings', () => {
     );
     if (!axesOnly.ok) throw new Error('valid axes patch rejected');
     expect(axesOnly.value.tonnetzShape.axes).toEqual(axes);
-    expect(axesOnly.value.tonnetzShape.edges).toEqual(
-      defaults.tonnetzShape.edges,
+    expect(axesOnly.value.tonnetzShape.extraEdges).toEqual(
+      defaults.tonnetzShape.extraEdges,
     );
 
     const edgesOnly = applyConfigPatch(
       defaults,
-      deepFreeze({ tonnetzShape: { edges } }),
+      deepFreeze({ tonnetzShape: { extraEdges } }),
     );
     if (!edgesOnly.ok) throw new Error('valid edges patch rejected');
-    expect(edgesOnly.value.tonnetzShape.edges).toEqual(edges);
+    expect(edgesOnly.value.tonnetzShape.extraEdges).toEqual(extraEdges);
     expect(edgesOnly.value.tonnetzShape.axes).toEqual(
       defaults.tonnetzShape.axes,
     );
@@ -290,6 +338,14 @@ describe('C10 Tonnetz shape settings', () => {
         defaults,
         deepFreeze({
           tonnetzShape: { unknown: 1 },
+        }) as unknown as ConfigPatch,
+      ),
+    ).toMatchObject({ ok: false });
+    expect(
+      applyConfigPatch(
+        defaults,
+        deepFreeze({
+          tonnetzShape: { edges: [] },
         }) as unknown as ConfigPatch,
       ),
     ).toMatchObject({ ok: false });

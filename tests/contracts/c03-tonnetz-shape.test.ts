@@ -3,7 +3,7 @@ import {
   buildTonnetzTransform,
   isTonnetzNodeSize,
   isTonnetzShapeAxes,
-  isTonnetzShapeEdges,
+  isTonnetzExtraEdges,
   pitchToPoint,
   nearestNodeDistance,
   resolveTonnetzShape,
@@ -30,41 +30,50 @@ const ids = [
 const expected: Readonly<Record<(typeof ids)[number], TonnetzShape>> = {
   orthogonal: {
     axes: [
-      { interval: { two: 5, three: -3 }, horizontalLength: 4 },
-      { interval: { two: -6, three: 4 }, horizontalLength: -3 },
+      {
+        interval: { two: 5, three: -3 },
+        horizontalLength: 4,
+        drawEdge: true,
+      },
+      {
+        interval: { two: -6, three: 4 },
+        horizontalLength: -3,
+        drawEdge: true,
+      },
     ],
-    edges: [
-      { two: 5, three: -3 },
-      { two: -6, three: 4 },
-      { two: -1, three: 1 },
-    ],
+    extraEdges: [{ two: -1, three: 1 }],
     nodeSize: 0.7,
   },
   'orthogonal-compact': {
     axes: [
-      { interval: { two: 5, three: -3 }, horizontalLength: 4 },
-      { interval: { two: 13, three: -8 }, horizontalLength: -3 },
+      {
+        interval: { two: 5, three: -3 },
+        horizontalLength: 4,
+        drawEdge: true,
+      },
+      {
+        interval: { two: 13, three: -8 },
+        horizontalLength: -3,
+        drawEdge: true,
+      },
     ],
-    edges: [
-      { two: 5, three: -3 },
-      { two: 13, three: -8 },
-      { two: 18, three: -11 },
-    ],
+    extraEdges: [{ two: 18, three: -11 }],
     nodeSize: 0.7,
   },
   triangular: {
     axes: [
-      { interval: { two: -1, three: 1 }, horizontalLength: 1 / Math.sqrt(3) },
+      {
+        interval: { two: -1, three: 1 },
+        horizontalLength: 1 / Math.sqrt(3),
+        drawEdge: true,
+      },
       {
         interval: { two: -6, three: 4 },
         horizontalLength: -10 / Math.sqrt(3),
+        drawEdge: true,
       },
     ],
-    edges: [
-      { two: -1, three: 1 },
-      { two: -6, three: 4 },
-      { two: 5, three: -3 },
-    ],
+    extraEdges: [{ two: 5, three: -3 }],
     nodeSize: 0.7,
   },
   'triangular-compact': {
@@ -72,43 +81,87 @@ const expected: Readonly<Record<(typeof ids)[number], TonnetzShape>> = {
       {
         interval: { two: 18, three: -11 },
         horizontalLength: 1 / Math.sqrt(3),
+        drawEdge: true,
       },
       {
         interval: { two: 13, three: -8 },
         horizontalLength: -10 / Math.sqrt(3),
+        drawEdge: true,
       },
     ],
-    edges: [
-      { two: 18, three: -11 },
-      { two: 13, three: -8 },
-      { two: 5, three: -3 },
-    ],
+    extraEdges: [{ two: 5, three: -3 }],
     nodeSize: 0.5,
   },
   'wicki-hayden': {
     axes: [
-      { interval: { two: -3, three: 2 }, horizontalLength: 4 * Math.sqrt(3) },
-      { interval: { two: -1, three: 1 }, horizontalLength: Math.sqrt(3) },
+      {
+        interval: { two: -3, three: 2 },
+        horizontalLength: 4 * Math.sqrt(3),
+        drawEdge: true,
+      },
+      {
+        interval: { two: -1, three: 1 },
+        horizontalLength: Math.sqrt(3),
+        drawEdge: true,
+      },
     ],
-    edges: [
-      { two: -3, three: 2 },
-      { two: -1, three: 1 },
-      { two: 2, three: -1 },
-    ],
+    extraEdges: [{ two: 2, three: -1 }],
     nodeSize: 0.5,
   },
   janko: {
     axes: [
-      { interval: { two: -3, three: 2 }, horizontalLength: 0 },
-      { interval: { two: 8, three: -5 }, horizontalLength: -Math.sqrt(3) },
+      {
+        interval: { two: -3, three: 2 },
+        horizontalLength: 0,
+        drawEdge: true,
+      },
+      {
+        interval: { two: 8, three: -5 },
+        horizontalLength: -Math.sqrt(3),
+        drawEdge: true,
+      },
     ],
-    edges: [
-      { two: -3, three: 2 },
-      { two: 8, three: -5 },
-      { two: -11, three: 7 },
-    ],
+    extraEdges: [{ two: -11, three: 7 }],
     nodeSize: 0.7,
   },
+};
+
+const expectedDrawnEdges: Readonly<
+  Record<
+    (typeof ids)[number],
+    readonly Readonly<{ two: number; three: number }>[]
+  >
+> = {
+  orthogonal: [
+    { two: 5, three: -3 },
+    { two: -6, three: 4 },
+    { two: -1, three: 1 },
+  ],
+  'orthogonal-compact': [
+    { two: 5, three: -3 },
+    { two: 13, three: -8 },
+    { two: 18, three: -11 },
+  ],
+  triangular: [
+    { two: -1, three: 1 },
+    { two: -6, three: 4 },
+    { two: 5, three: -3 },
+  ],
+  'triangular-compact': [
+    { two: 18, three: -11 },
+    { two: 13, three: -8 },
+    { two: 5, three: -3 },
+  ],
+  'wicki-hayden': [
+    { two: -3, three: 2 },
+    { two: -1, three: 1 },
+    { two: 2, three: -1 },
+  ],
+  janko: [
+    { two: -3, three: 2 },
+    { two: 8, three: -5 },
+    { two: -11, three: 7 },
+  ],
 };
 
 function resolve(shape: TonnetzShape, targetSpace: MusicalSpace = space) {
@@ -133,9 +186,9 @@ describe('C03 Tonnetz shapes', () => {
   test.each(ids)('%s stores the specified expanded definition', (id) => {
     expect(DEFAULT_TONNETZ_SHAPE_PRESETS[id]).toEqual(expected[id]);
     expect(Object.isFrozen(DEFAULT_TONNETZ_SHAPE_PRESETS[id].axes)).toBe(true);
-    expect(Object.isFrozen(DEFAULT_TONNETZ_SHAPE_PRESETS[id].edges[0])).toBe(
-      true,
-    );
+    expect(
+      Object.isFrozen(DEFAULT_TONNETZ_SHAPE_PRESETS[id].extraEdges[0]),
+    ).toBe(true);
   });
 
   test('measures the 40 px nearest-node interval for the default orthogonal shape', () => {
@@ -170,7 +223,7 @@ describe('C03 Tonnetz shapes', () => {
     const result = resolve(expected[id]);
     expect(result.horizontalForm.two).toBeCloseTo(form.two, 12);
     expect(result.horizontalForm.three).toBeCloseTo(form.three, 12);
-    expect(result.edges).toEqual(expected[id].edges);
+    expect(result.edges).toEqual(expectedDrawnEdges[id]);
     expect(result.nodeSize).toBe(expected[id].nodeSize);
     expect(Object.isFrozen(result)).toBe(true);
     expect(Object.isFrozen(result.edges)).toBe(true);
@@ -251,7 +304,7 @@ describe('C03 Tonnetz shapes', () => {
               { two: -6, three: 4 },
               { two: 5, three: -3 },
             ];
-      for (const [index, edge] of expected[id].edges.entries()) {
+      for (const [index, edge] of expectedDrawnEdges[id].entries()) {
         const point = pitchToPoint(compact.value, edge);
         const previousPoint = pitchToPoint(
           previous.value,
@@ -315,6 +368,18 @@ describe('C03 Tonnetz shapes', () => {
     ).toBe(false);
     expect(
       isTonnetzShapeAxes([
+        { interval: { two: 1, three: 0 }, horizontalLength: 0 },
+        expected.orthogonal.axes[1],
+      ]),
+    ).toBe(false);
+    expect(
+      isTonnetzShapeAxes([
+        { ...expected.orthogonal.axes[0], drawEdge: 'yes' },
+        expected.orthogonal.axes[1],
+      ]),
+    ).toBe(false);
+    expect(
+      isTonnetzShapeAxes([
         {
           interval: { two: Number.MAX_SAFE_INTEGER + 1, three: 0 },
           horizontalLength: 0,
@@ -328,15 +393,15 @@ describe('C03 Tonnetz shapes', () => {
         { interval: { two: 0, three: 1 }, horizontalLength: 1 },
       ]),
     ).toBe(false);
-    expect(isTonnetzShapeEdges([])).toBe(true);
-    expect(isTonnetzShapeEdges([{ two: 0, three: 0 }])).toBe(false);
+    expect(isTonnetzExtraEdges([])).toBe(true);
+    expect(isTonnetzExtraEdges([{ two: 0, three: 0 }])).toBe(false);
     expect(
-      isTonnetzShapeEdges([
+      isTonnetzExtraEdges([
         { two: 1, three: 2 },
         { two: -1, three: -2 },
       ]),
     ).toBe(false);
-    expect(isTonnetzShapeEdges([{ two: 1, three: 2, extra: 0 }])).toBe(false);
+    expect(isTonnetzExtraEdges([{ two: 1, three: 2, extra: 0 }])).toBe(false);
     expect(isTonnetzNodeSize(1)).toBe(true);
     expect(isTonnetzNodeSize(0)).toBe(false);
     expect(isTonnetzNodeSize(-1)).toBe(false);
@@ -355,10 +420,18 @@ describe('C03 Tonnetz shapes', () => {
     ).toMatchObject({ ok: false, error: { code: 'InvalidShape' } });
     const degenerate: TonnetzShape = {
       axes: [
-        { interval: { two: 1, three: 0 }, horizontalLength: 12 },
-        { interval: { two: 0, three: 1 }, horizontalLength: 19 },
+        {
+          interval: { two: 1, three: 0 },
+          horizontalLength: 12,
+          drawEdge: true,
+        },
+        {
+          interval: { two: 0, three: 1 },
+          horizontalLength: 19,
+          drawEdge: true,
+        },
       ],
-      edges: [],
+      extraEdges: [],
       nodeSize: 1,
     };
     expect(resolveTonnetzShape(space, deepFreeze(degenerate))).toMatchObject({
@@ -367,10 +440,18 @@ describe('C03 Tonnetz shapes', () => {
     });
     const outOfRange: TonnetzShape = {
       axes: [
-        { interval: { two: 1, three: 0 }, horizontalLength: Number.MAX_VALUE },
-        { interval: { two: 1, three: 1 }, horizontalLength: -Number.MAX_VALUE },
+        {
+          interval: { two: 1, three: 0 },
+          horizontalLength: Number.MAX_VALUE,
+          drawEdge: true,
+        },
+        {
+          interval: { two: 1, three: 1 },
+          horizontalLength: -Number.MAX_VALUE,
+          drawEdge: true,
+        },
       ],
-      edges: [],
+      extraEdges: [],
       nodeSize: 1,
     };
     expect(resolveTonnetzShape(space, deepFreeze(outOfRange))).toMatchObject({
@@ -416,6 +497,7 @@ describe('C03 Tonnetz shapes', () => {
             three: -expected.orthogonal.axes[0].interval.three,
           },
           horizontalLength: 1,
+          drawEdge: true,
         },
       ],
     };
@@ -426,7 +508,10 @@ describe('C03 Tonnetz shapes', () => {
     expect(
       resolveTonnetzShape(
         space,
-        deepFreeze({ ...expected.orthogonal, edges: [{ two: 0, three: 0 }] }),
+        deepFreeze({
+          ...expected.orthogonal,
+          extraEdges: [{ two: 0, three: 0 }],
+        }),
       ),
     ).toMatchObject({ ok: false, error: { code: 'ZeroEdge' } });
     expect(
@@ -434,13 +519,65 @@ describe('C03 Tonnetz shapes', () => {
         space,
         deepFreeze({
           ...expected.orthogonal,
-          edges: [
+          extraEdges: [
             { two: 1, three: 2 },
             { two: -1, three: -2 },
           ],
         }),
       ),
     ).toMatchObject({ ok: false, error: { code: 'DuplicateEdge' } });
+  });
+
+  test('resolves drawable axes before extra edges and allows an undrawn axis as an extra edge', () => {
+    const firstAxisUndrawn: TonnetzShape = {
+      ...expected.orthogonal,
+      axes: [
+        { ...expected.orthogonal.axes[0], drawEdge: false },
+        expected.orthogonal.axes[1],
+      ],
+    };
+    expect(resolve(firstAxisUndrawn).edges).toEqual([
+      { two: -6, three: 4 },
+      { two: -1, three: 1 },
+    ]);
+
+    const noEdges: TonnetzShape = {
+      ...firstAxisUndrawn,
+      axes: [
+        { ...firstAxisUndrawn.axes[0], drawEdge: false },
+        { ...firstAxisUndrawn.axes[1], drawEdge: false },
+      ],
+      extraEdges: [],
+    };
+    expect(resolve(noEdges).edges).toEqual([]);
+
+    for (const edge of [
+      firstAxisUndrawn.axes[1].interval,
+      {
+        two: -firstAxisUndrawn.axes[1].interval.two,
+        three: -firstAxisUndrawn.axes[1].interval.three,
+      },
+    ])
+      expect(
+        resolveTonnetzShape(
+          space,
+          deepFreeze({ ...expected.orthogonal, extraEdges: [edge] }),
+        ),
+      ).toMatchObject({ ok: false, error: { code: 'DuplicateEdge' } });
+
+    const undrawnAxisAsExtra = deepFreeze({
+      ...firstAxisUndrawn,
+      extraEdges: [firstAxisUndrawn.axes[0].interval],
+    });
+    expect(resolveTonnetzShape(space, undrawnAxisAsExtra)).toMatchObject({
+      ok: true,
+      value: {
+        edges: [
+          { two: -6, three: 4 },
+          { two: 5, three: -3 },
+        ],
+      },
+    });
   });
 
   test('compares Tonnetz edges independent of sign and orientation', () => {
@@ -488,7 +625,7 @@ describe('C03 Tonnetz shapes', () => {
     for (const otherSpace of [edo19, just]) {
       const result = resolve(expected.orthogonal, otherSpace);
       expect(result.horizontalForm).toEqual(reference.horizontalForm);
-      expect(result.edges).toEqual(expected.orthogonal.edges);
+      expect(result.edges).toEqual(expectedDrawnEdges.orthogonal);
     }
   });
 

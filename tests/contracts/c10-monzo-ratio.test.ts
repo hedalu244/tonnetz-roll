@@ -37,11 +37,7 @@ describe('C10 Pythagorean ratios and Tonnetz shape views', () => {
         { steps: 3, horizontalRows: 4 },
         { steps: 4, horizontalRows: -3 },
       ],
-      edges: [
-        { steps: 3, horizontalRows: 4 },
-        { steps: 4, horizontalRows: -3 },
-        { steps: 7, horizontalRows: 1 },
-      ],
+      extraEdges: [{ steps: 7, horizontalRows: 1 }],
     });
   });
 
@@ -50,8 +46,16 @@ describe('C10 Pythagorean ratios and Tonnetz shape views', () => {
     const degenerate = deepFreeze({
       ...DEFAULT_TONNETZ_SHAPE,
       axes: [
-        { interval: { two: 5, three: -3 }, horizontalLength: 3 },
-        { interval: { two: -6, three: 4 }, horizontalLength: 4 },
+        {
+          interval: { two: 5, three: -3 },
+          horizontalLength: 3,
+          drawEdge: true,
+        },
+        {
+          interval: { two: -6, three: 4 },
+          horizontalLength: 4,
+          drawEdge: true,
+        },
       ],
     } as const);
     const view = describeTonnetzShape(space, degenerate);
@@ -59,11 +63,9 @@ describe('C10 Pythagorean ratios and Tonnetz shape views', () => {
       null,
       null,
     ]);
-    expect(view.edges.map(({ horizontalRows }) => horizontalRows)).toEqual([
-      null,
-      null,
-      null,
-    ]);
+    expect(view.extraEdges.map(({ horizontalRows }) => horizontalRows)).toEqual(
+      [null],
+    );
 
     const pureSpace: MusicalSpace = deepFreeze({
       tuning: {

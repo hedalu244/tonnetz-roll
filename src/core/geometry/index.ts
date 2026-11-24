@@ -21,7 +21,7 @@ export type {
 export {
   isTonnetzNodeSize,
   isTonnetzShapeAxes,
-  isTonnetzShapeEdges,
+  isTonnetzExtraEdges,
   resolveTonnetzShape,
   sameTonnetzEdge,
 } from './tonnetz-shape';

@@ -6,7 +6,7 @@ import {
   isTonnetzShear,
   isTonnetzStretch,
   isTonnetzShapeAxes,
-  isTonnetzShapeEdges,
+  isTonnetzExtraEdges,
 } from '../../core/geometry';
 import type { TonnetzDeformation, TonnetzShape } from '../../core/geometry';
 import { isRecord, issue, unknownKeys } from './config-diagnostics';
@@ -36,7 +36,7 @@ import type {
 import {
   LATENCY_COMPENSATION_MS_MAX,
   SOUND_OUTPUTS,
-  TONNETZ_SHAPE_MAX_EDGES,
+  TONNETZ_SHAPE_MAX_EXTRA_EDGES,
 } from './config';
 import { normalizeKeyChord, sameKeyChord } from './key-chord';
 import { sameConfigValue } from './same-config-value';
@@ -151,13 +151,14 @@ function tonnetzShapeFrom(
     'tonnetzShape.axes',
     diagnostics,
   );
-  const edges = fieldOrDefault(
+  const extraEdges = fieldOrDefault(
     input,
-    'edges',
-    defaults.edges,
-    (value): value is TonnetzShape['edges'] =>
-      isTonnetzShapeEdges(value) && value.length <= TONNETZ_SHAPE_MAX_EDGES,
-    'tonnetzShape.edges',
+    'extraEdges',
+    defaults.extraEdges,
+    (value): value is TonnetzShape['extraEdges'] =>
+      isTonnetzExtraEdges(value) &&
+      value.length <= TONNETZ_SHAPE_MAX_EXTRA_EDGES,
+    'tonnetzShape.extraEdges',
     diagnostics,
   );
   const nodeSize = fieldOrDefault(
@@ -174,13 +175,17 @@ function tonnetzShapeFrom(
       Object.freeze({
         interval: Object.freeze({ ...firstAxis.interval }),
         horizontalLength: firstAxis.horizontalLength,
+        drawEdge: firstAxis.drawEdge,
       }),
       Object.freeze({
         interval: Object.freeze({ ...secondAxis.interval }),
         horizontalLength: secondAxis.horizontalLength,
+        drawEdge: secondAxis.drawEdge,
       }),
     ] as const),
-    edges: Object.freeze(edges.map((edge) => Object.freeze({ ...edge }))),
+    extraEdges: Object.freeze(
+      extraEdges.map((edge) => Object.freeze({ ...edge })),
+    ),
     nodeSize,
   });
 }

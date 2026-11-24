@@ -37,7 +37,7 @@ export function describeTonnetzShape(
   shape: TonnetzShape,
 ): Readonly<{
   axes: readonly [TonnetzIntervalView, TonnetzIntervalView];
-  edges: readonly TonnetzIntervalView[];
+  extraEdges: readonly TonnetzIntervalView[];
 }> {
   const resolved = resolveTonnetzShape(space, shape);
   const horizontalForm = resolved.ok ? resolved.value.horizontalForm : null;
@@ -45,8 +45,10 @@ export function describeTonnetzShape(
     describeInterval(space, shape.axes[0].interval, horizontalForm),
     describeInterval(space, shape.axes[1].interval, horizontalForm),
   ] as const);
-  const edges = Object.freeze(
-    shape.edges.map((edge) => describeInterval(space, edge, horizontalForm)),
+  const extraEdges = Object.freeze(
+    shape.extraEdges.map((edge) =>
+      describeInterval(space, edge, horizontalForm),
+    ),
   );
-  return Object.freeze({ axes, edges });
+  return Object.freeze({ axes, extraEdges });
 }

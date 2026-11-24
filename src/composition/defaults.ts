@@ -1103,7 +1103,7 @@ export function createDefaultMousePreferences(): MousePreferences {
 function makeTonnetzShape(
   first: TonnetzAxis,
   second: TonnetzAxis,
-  edges: readonly PythagoreanMonzo[],
+  extraEdges: readonly PythagoreanMonzo[],
   nodeSize: number,
 ): TonnetzShape {
   return Object.freeze({
@@ -1117,7 +1117,9 @@ function makeTonnetzShape(
         interval: Object.freeze({ ...second.interval }),
       }),
     ] as const),
-    edges: Object.freeze(edges.map((edge) => Object.freeze({ ...edge }))),
+    extraEdges: Object.freeze(
+      extraEdges.map((edge) => Object.freeze({ ...edge })),
+    ),
     nodeSize,
   });
 }
@@ -1125,69 +1127,87 @@ function makeTonnetzShape(
 export const DEFAULT_TONNETZ_SHAPE_PRESETS: TonnetzShapePresets = Object.freeze(
   {
     orthogonal: makeTonnetzShape(
-      { interval: { two: 5, three: -3 }, horizontalLength: 4 },
-      { interval: { two: -6, three: 4 }, horizontalLength: -3 },
-      [
-        { two: 5, three: -3 },
-        { two: -6, three: 4 },
-        { two: -1, three: 1 },
-      ],
+      {
+        interval: { two: 5, three: -3 },
+        horizontalLength: 4,
+        drawEdge: true,
+      },
+      {
+        interval: { two: -6, three: 4 },
+        horizontalLength: -3,
+        drawEdge: true,
+      },
+      [{ two: -1, three: 1 }],
       0.7,
     ),
     'orthogonal-compact': makeTonnetzShape(
-      { interval: { two: 5, three: -3 }, horizontalLength: 4 },
-      { interval: { two: 13, three: -8 }, horizontalLength: -3 },
-      [
-        { two: 5, three: -3 },
-        { two: 13, three: -8 },
-        { two: 18, three: -11 },
-      ],
+      {
+        interval: { two: 5, three: -3 },
+        horizontalLength: 4,
+        drawEdge: true,
+      },
+      {
+        interval: { two: 13, three: -8 },
+        horizontalLength: -3,
+        drawEdge: true,
+      },
+      [{ two: 18, three: -11 }],
       0.7,
     ),
     triangular: makeTonnetzShape(
-      { interval: { two: -1, three: 1 }, horizontalLength: 1 / Math.sqrt(3) },
+      {
+        interval: { two: -1, three: 1 },
+        horizontalLength: 1 / Math.sqrt(3),
+        drawEdge: true,
+      },
       {
         interval: { two: -6, three: 4 },
         horizontalLength: -10 / Math.sqrt(3),
+        drawEdge: true,
       },
-      [
-        { two: -1, three: 1 },
-        { two: -6, three: 4 },
-        { two: 5, three: -3 },
-      ],
+      [{ two: 5, three: -3 }],
       0.7,
     ),
     'triangular-compact': makeTonnetzShape(
-      { interval: { two: 18, three: -11 }, horizontalLength: 1 / Math.sqrt(3) },
+      {
+        interval: { two: 18, three: -11 },
+        horizontalLength: 1 / Math.sqrt(3),
+        drawEdge: true,
+      },
       {
         interval: { two: 13, three: -8 },
         horizontalLength: -10 / Math.sqrt(3),
+        drawEdge: true,
       },
-      [
-        { two: 18, three: -11 },
-        { two: 13, three: -8 },
-        { two: 5, three: -3 },
-      ],
+      [{ two: 5, three: -3 }],
       0.5,
     ),
     'wicki-hayden': makeTonnetzShape(
-      { interval: { two: -3, three: 2 }, horizontalLength: 4 * Math.sqrt(3) },
-      { interval: { two: -1, three: 1 }, horizontalLength: Math.sqrt(3) },
-      [
-        { two: -3, three: 2 },
-        { two: -1, three: 1 },
-        { two: 2, three: -1 },
-      ],
+      {
+        interval: { two: -3, three: 2 },
+        horizontalLength: 4 * Math.sqrt(3),
+        drawEdge: true,
+      },
+      {
+        interval: { two: -1, three: 1 },
+        horizontalLength: Math.sqrt(3),
+        drawEdge: true,
+      },
+      [{ two: 2, three: -1 }],
       0.5,
     ),
     janko: makeTonnetzShape(
-      { interval: { two: -3, three: 2 }, horizontalLength: 0 },
-      { interval: { two: 8, three: -5 }, horizontalLength: -Math.sqrt(3) },
-      [
-        { two: -3, three: 2 },
-        { two: 8, three: -5 },
-        { two: -11, three: 7 },
-      ],
+      {
+        interval: { two: -3, three: 2 },
+        horizontalLength: 0,
+        drawEdge: true,
+      },
+      {
+        interval: { two: 8, three: -5 },
+        horizontalLength: -Math.sqrt(3),
+        drawEdge: true,
+      },
+      [{ two: -11, three: 7 }],
       0.7,
     ),
   },

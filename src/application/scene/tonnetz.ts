@@ -1,11 +1,6 @@
 import type { PythagoreanMonzo, Project } from '../../core/model';
 import { pitchToPoint, representativeProjection } from '../../core/geometry';
-import type {
-  Point,
-  Rect,
-  TonnetzTransform,
-  TonnetzShape,
-} from '../../core/geometry';
+import type { Point, Rect, TonnetzTransform } from '../../core/geometry';
 import { log2HzToY } from '../../core/geometry';
 import {
   representGridStep,
@@ -190,7 +185,7 @@ function edgeEndpoint(
 }
 
 export type TonnetzEdgesInput = Readonly<{
-  edges: TonnetzShape['edges'];
+  edges: readonly PythagoreanMonzo[];
   space: Project['space'];
   transform: TonnetzTransform | null;
   nodes: readonly TonnetzNode[];
