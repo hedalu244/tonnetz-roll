@@ -2866,19 +2866,23 @@ dialog h2 {
 }
 
 .tonnetz-shape-dialog {
+  --tonnetz-shape-label-width: 7em;
+  --tonnetz-shape-column-gap: 8px;
   position: absolute;
   z-index: 20;
   box-sizing: border-box;
+  display: grid;
+  grid-template-columns: var(--tonnetz-shape-label-width) minmax(0, 1fr);
+  column-gap: var(--tonnetz-shape-column-gap);
   width: min(420px, 100%);
   padding: 16px;
+  overflow-y: auto;
   border: 1px solid var(--color-grid-line);
   border-radius: 8px;
   background: var(--color-surface);
   color: var(--color-text);
   box-shadow: 0 8px 24px rgb(0 0 0 / 25%);
-  display: grid;
-  gap: 16px;
-  overflow-y: auto;
+  font-size: var(--type-control-label);
 }
 
 .tonnetz-shape-header {
@@ -2886,13 +2890,14 @@ dialog h2 {
   z-index: 1;
   top: -16px;
   display: flex;
+  grid-column: 1 / -1;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  margin: -16px -16px 0;
-  padding: 12px 16px;
+  min-width: 0;
+  margin: -16px -16px 8px;
+  padding: 8px 16px;
   background: var(--color-surface);
-  border-bottom: 1px solid var(--color-grid-line);
 }
 
 .tonnetz-shape-header h2 {
@@ -2900,114 +2905,149 @@ dialog h2 {
   font-size: 16px;
 }
 
+.tonnetz-shape-header > button,
+.tonnetz-shape-section-button,
+.tonnetz-shape-reset,
+.tonnetz-shape-edge-controls > button {
+  box-sizing: border-box;
+  width: max-content;
+  min-height: 24px;
+  padding: 1px 6px;
+  font-size: var(--type-control-label);
+  white-space: nowrap;
+}
+
 .tonnetz-shape-preset {
   display: grid;
-  gap: 6px;
+  grid-column: 1 / -1;
+  grid-template-columns: var(--tonnetz-shape-label-width) minmax(0, 1fr);
+  column-gap: var(--tonnetz-shape-column-gap);
+  align-items: center;
+  min-width: 0;
+  margin-bottom: 4px;
+  font-size: var(--type-control-label);
+}
+
+.tonnetz-shape-preset select {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: 24px;
 }
 
 .tonnetz-shape-custom {
   display: grid;
-  gap: 12px;
+  grid-column: 1 / -1;
+  grid-template-columns: var(--tonnetz-shape-label-width) minmax(0, 1fr);
+  column-gap: var(--tonnetz-shape-column-gap);
+  row-gap: 18px;
+  margin-top: 14px;
+  min-width: 0;
+}
+
+.tonnetz-shape-help,
+.tonnetz-interval-view,
+.tonnetz-node-size-control > small,
+.tonnetz-shape-issue {
+  color: var(--color-muted-text);
+  font-size: 12px;
+  line-height: 1.4;
 }
 
 .tonnetz-shape-help {
+  grid-column: 2;
   margin: 0;
-  color: var(--color-muted-text);
-  font-size: 12px;
+}
+
+.tonnetz-shape-issue {
+  grid-column: 2;
+  margin: -2px 0 0;
+  color: var(--color-warning);
+  overflow-wrap: anywhere;
+}
+
+.tonnetz-shape-issue + .tonnetz-shape-custom {
+  margin-top: 18px;
 }
 
 .tonnetz-shape-section {
   display: grid;
-  gap: 8px;
+  grid-column: 1 / -1;
+  grid-template-columns: var(--tonnetz-shape-label-width) minmax(0, 1fr);
+  column-gap: var(--tonnetz-shape-column-gap);
+  row-gap: 8px;
   min-width: 0;
 }
 
 .tonnetz-shape-section h3 {
-  margin: 0;
+  grid-column: 1 / -1;
+  margin: 0 0 -4px;
   font-size: 14px;
 }
 
-.tonnetz-shape-axis {
-  display: grid;
-  grid-template-columns: minmax(0, 2fr) minmax(80px, 1fr);
-  gap: 6px;
-  align-items: start;
+.tonnetz-shape-item-name {
+  align-self: start;
   min-width: 0;
-}
-
-.tonnetz-axis-draw-edge {
-  display: flex;
-  grid-column: 1 / -1;
-  align-items: center;
-  gap: 6px;
-  min-height: 24px;
-  font-size: 12px;
-}
-
-.tonnetz-shape-position {
-  display: grid;
-  gap: 4px;
-  min-width: 0;
-  font-size: 12px;
-}
-
-.tonnetz-shape-position output {
-  min-height: 18px;
+  font-size: var(--type-control-label);
+  line-height: 24px;
   overflow-wrap: anywhere;
 }
 
+.tonnetz-shape-axis-list,
+.tonnetz-shape-edge-list {
+  display: grid;
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+
+.tonnetz-shape-axis-list {
+  row-gap: 10px;
+}
+
+.tonnetz-shape-edge-list {
+  row-gap: 8px;
+}
+
+.tonnetz-shape-axis,
 .tonnetz-shape-edge-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(70px, 0.35fr) auto;
-  gap: 8px;
+  grid-template-columns: var(--tonnetz-shape-label-width) minmax(0, 1fr);
+  column-gap: var(--tonnetz-shape-column-gap);
+  row-gap: 4px;
   align-items: center;
   min-width: 0;
 }
 
-.tonnetz-shape-edge-row > button {
-  min-height: 24px;
+.tonnetz-shape-child-name {
+  padding-inline-start: 1em;
 }
 
-.tonnetz-shape-axis-controls {
-  display: grid;
-  grid-column: 1 / -1;
-  gap: 2px;
+.tonnetz-shape-empty-item {
+  display: block;
+  grid-column: 1;
   min-width: 0;
 }
 
 .tonnetz-interval-field {
   display: grid;
+  grid-column: 2;
   gap: 4px;
   min-width: 0;
+  font-size: var(--type-control-label);
 }
 
-.tonnetz-interval-name-row {
-  display: grid;
-  grid-template-columns: 200px minmax(0, 1fr);
-  gap: 4px;
-  align-items: center;
+.tonnetz-interval-field > label {
+  display: block;
   min-width: 0;
 }
 
-.tonnetz-interval-name-row label,
-.tonnetz-interval-exponents label {
-  min-width: 0;
-}
-
-.tonnetz-interval-name-row select {
+.tonnetz-shape-dialog .tonnetz-interval-field select {
   box-sizing: border-box;
   width: 100%;
   min-width: 0;
+  min-height: 24px;
   padding-inline: 2px;
-}
-
-.tonnetz-interval-ratio {
-  min-width: 0;
-  overflow: hidden;
-  color: var(--color-muted-text);
-  font-size: 11px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  font-size: var(--type-control-label);
 }
 
 .tonnetz-interval-exponents {
@@ -3017,64 +3057,132 @@ dialog h2 {
   min-width: 0;
 }
 
-.tonnetz-interval-exponents label {
+.tonnetz-interval-exponents .appearance-number-field {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
   gap: 4px;
   align-items: center;
-  font-size: 11px;
+  min-width: 0;
+  margin: 0;
+  font-size: var(--type-control-label);
 }
 
 .tonnetz-interval-exponents input {
   box-sizing: border-box;
+  min-width: 0;
+  min-height: 24px;
   padding: 2px 4px;
 }
 
-.tonnetz-shape-issue {
-  margin: 0;
-  color: var(--color-warning);
-  font-size: 12px;
+.tonnetz-interval-view {
+  margin-top: -2px;
+  overflow-wrap: anywhere;
+}
+
+.tonnetz-axis-draw-edge {
+  display: flex;
+  grid-column: 2;
+  align-items: center;
+  gap: 6px;
+  min-height: 24px;
+  font-size: var(--type-control-label);
+}
+
+.tonnetz-shape-edge-controls {
+  display: grid;
+  grid-column: 2;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 6px;
+  align-items: start;
+  min-width: 0;
+}
+
+.tonnetz-shape-edge-controls > .tonnetz-interval-field {
+  grid-column: 1;
+}
+
+.tonnetz-shape-section-button {
+  grid-column: 2;
+  justify-self: start;
+}
+
+.tonnetz-node-size-control {
+  display: grid;
+  grid-column: 2;
+  gap: 2px;
+  min-width: 0;
+}
+
+.tonnetz-node-size-control > small {
+  overflow-wrap: anywhere;
 }
 
 .tonnetz-control-row {
   display: grid;
-  grid-template-columns: minmax(84px, 1fr) minmax(40px, 1.6fr) 72px;
+  grid-template-columns: minmax(0, 1fr) 64px;
   gap: 6px;
   align-items: center;
   min-width: 0;
 }
 
 .tonnetz-control-row > input[type='range'] {
-  align-self: start;
+  align-self: center;
   width: 100%;
   min-width: 0;
+  min-height: 24px;
   margin: 0;
   accent-color: var(--color-selection-outline);
 }
 
-.tonnetz-control-label {
-  font-size: 12px;
+.tonnetz-control-number {
+  min-width: 0;
 }
 
-.tonnetz-control-number,
 .tonnetz-control-number .appearance-number-field {
-  display: contents;
+  display: block;
+  min-width: 0;
+  margin: 0;
 }
 
 .tonnetz-control-number .appearance-number-field > span {
   display: none;
 }
 
-.tonnetz-shape-section > small {
-  color: var(--color-muted-text);
-  font-size: 11px;
+.tonnetz-control-number input {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 24px;
 }
 
-.tonnetz-deformation-mirror {
+.tonnetz-shape-component {
   display: flex;
+  grid-column: 2;
   align-items: center;
-  gap: 6px;
-  font-size: 12px;
+  min-height: 24px;
+}
+
+.tonnetz-shape-component input[type='checkbox'] {
+  margin: 0;
+}
+
+.tonnetz-deformation-section {
+  grid-column: 1 / -1;
+  margin-top: 18px;
+  row-gap: 8px;
+}
+
+.tonnetz-shape-reset {
+  grid-column: 2;
+  justify-self: end;
+  margin-top: 8px;
+}
+
+.tonnetz-shape-section-button {
+  margin-top: -2px;
+}
+
+.tonnetz-shape-header > button {
+  flex: none;
 }
 
 .tonnetz-edge {

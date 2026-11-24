@@ -445,8 +445,10 @@ test('edits interval names and exponents, then adds the first available edge', a
   );
   const dialog = await openShape(page);
   await dialog.getByLabel('トネッツ図のプリセット').selectOption('custom');
-  await dialog.getByLabel('軸2の音程').selectOption({ label: '減4度' });
-  await expect(dialog.getByText('比 8192/6561', { exact: true })).toBeVisible();
+  await dialog.getByLabel('軸2の音程').selectOption('4:-1');
+  await expect(
+    dialog.getByLabel('軸2の音程').locator('option[value="4:-1"]'),
+  ).toHaveText('減4度（8192/6561、4ステップ）');
 
   const key = page.locator(
     '[data-testid="keyboard-area"] .keyboard-key-center[data-step="4"]',
@@ -502,6 +504,9 @@ test('edits interval names and exponents, then adds the first available edge', a
   await threeExponent.fill('-8');
   await expect(twoExponent).toHaveValue('13');
   await expect(threeExponent).toHaveValue('-8');
+  await expect(
+    exponentDialog.getByText('8192/6561、4ステップ', { exact: true }),
+  ).toBeVisible();
   await expect(exponentDialog.locator('.tonnetz-shape-issue')).toHaveCount(0);
   await expect(exponentDialog.getByLabel('軸2の音程')).toHaveValue('other');
   await expect(twoExponent).toBeVisible();
@@ -537,9 +542,7 @@ test('edits interval names and exponents, then adds the first available edge', a
   ]);
 
   const namedIntervalDialog = await openShape(page);
-  await namedIntervalDialog
-    .getByLabel('軸2の音程')
-    .selectOption({ label: '長3度' });
+  await namedIntervalDialog.getByLabel('軸2の音程').selectOption('3:0');
   await expect(namedIntervalDialog.getByLabel('軸2の2の指数')).toHaveCount(0);
   await expect(namedIntervalDialog.getByLabel('軸2の3の指数')).toHaveCount(0);
   await expect
@@ -598,7 +601,7 @@ test('edits interval names and exponents, then adds the first available edge', a
   await edgeDialog.getByRole('button', { name: '辺を追加' }).click();
   await expect(edgeDialog.getByLabel('追加の辺4の音程')).toHaveValue('4:0');
   await expect(edgeDialog.getByLabel('追加の辺3の音程')).toHaveValue('2:-1');
-  await edgeDialog.getByLabel('軸2の音程').selectOption({ label: '減4度' });
+  await edgeDialog.getByLabel('軸2の音程').selectOption('4:-1');
 
   const shapeBeforeReload = await page.evaluate(
     () =>
@@ -623,8 +626,8 @@ test('edits interval names and exponents, then adds the first available edge', a
   );
   await expect(restored.getByLabel('軸2の音程')).toHaveValue('4:-1');
   await expect(
-    restored.getByText('比 8192/6561', { exact: true }),
-  ).toBeVisible();
+    restored.getByLabel('軸2の音程').locator('option[value="4:-1"]'),
+  ).toHaveText('減4度（8192/6561、4ステップ）');
   await expect(restored.getByLabel('追加の辺2の音程')).toHaveValue('2:0');
   await expect(restored.getByLabel('軸1を辺として描く')).toBeChecked();
   await expect(restored.getByLabel('軸2を辺として描く')).toBeChecked();
@@ -632,23 +635,41 @@ test('edits interval names and exponents, then adds the first available edge', a
     element.scrollTop = 0;
   });
   await page.screenshot({
-    path: 'test-results/tonnetz-shape-top-1280x800.png',
+    path: 'test-results/shape-dialog-top-1280x800.png',
   });
   await restored.getByLabel('軸2の音程').selectOption('other');
   await expect(restored.getByLabel('軸2の2の指数')).toHaveValue('13');
   await expect(restored.getByLabel('軸2の3の指数')).toHaveValue('-8');
   await page.screenshot({
-    path: 'test-results/tonnetz-shape-axis2-other-1280x800.png',
+    path: 'test-results/shape-dialog-axis2-other-1280x800.png',
   });
-  await restored.getByLabel('軸2の音程').selectOption({ label: '減4度' });
+  await restored.getByLabel('軸2の音程').selectOption('4:-1');
 
   const edgeSection = restored
     .locator('.tonnetz-shape-custom .tonnetz-shape-section')
     .nth(1);
-  await edgeSection.scrollIntoViewIfNeeded();
-  await expect(restored.getByLabel('追加の辺2の音程')).toBeVisible();
+  const dialogBounds = await restored.boundingBox();
+  const edgeSectionBounds = await edgeSection.boundingBox();
+  if (dialogBounds === null || edgeSectionBounds === null)
+    throw new Error('追加の辺の配置を取得できません。');
+  await restored.evaluate(
+    (element, scrollBy) => {
+      element.scrollTop += scrollBy;
+    },
+    edgeSectionBounds.y - dialogBounds.y - 20,
+  );
+  await expect(restored.getByLabel('追加の辺1の音程')).toBeInViewport();
+  await expect(restored.getByLabel('追加の辺4の音程')).toBeInViewport();
+  await expect(
+    restored.getByLabel('ノードの大きさ（スライダー）'),
+  ).toBeInViewport();
+  await expect(
+    restored
+      .locator('.tonnetz-deformation-section')
+      .getByRole('heading', { name: '変形' }),
+  ).toBeInViewport();
   await page.screenshot({
-    path: 'test-results/tonnetz-shape-extra-edges-1280x800.png',
+    path: 'test-results/shape-dialog-extra-edges-1280x800.png',
   });
 
   const extraEdgesBeforeMiddleDelete = shapeBeforeReload.extraEdges;
@@ -677,7 +698,9 @@ test('shows Jankó edge intervals by name', async ({ page }) => {
   await preset.selectOption('janko');
   await preset.selectOption('custom');
   await expect(dialog.getByLabel('追加の辺1の音程')).toHaveValue('1:1');
-  await expect(dialog.getByText('比 2187/2048', { exact: true })).toBeVisible();
+  await expect(
+    dialog.getByLabel('追加の辺1の音程').locator('option[value="1:1"]'),
+  ).toHaveText('増1度（2187/2048、1ステップ）');
 });
 
 test('keeps invalid interval geometry in the dialog draft until it is usable', async ({
@@ -691,7 +714,7 @@ test('keeps invalid interval geometry in the dialog draft until it is usable', a
         .tonnetzShape,
   );
   await dialog.getByLabel('トネッツ図のプリセット').selectOption('custom');
-  await dialog.getByLabel('軸1の音程').selectOption({ label: '長3度' });
+  await dialog.getByLabel('軸1の音程').selectOption('3:0');
   const issue = dialog.locator('.tonnetz-shape-issue');
   await expect(issue).toHaveText(
     '反映していません: 2つの軸の音程が同じ向きです。',
@@ -705,7 +728,7 @@ test('keeps invalid interval geometry in the dialog draft until it is usable', a
       ),
     )
     .toEqual(savedShape);
-  await dialog.getByLabel('軸1の音程').selectOption({ label: '短3度' });
+  await dialog.getByLabel('軸1の音程').selectOption('3:-1');
   await expect(issue).toHaveCount(0);
   await expect
     .poll(() =>
@@ -729,7 +752,7 @@ test('allows an extra edge to match an axis only when that axis is not drawn', a
         .tonnetzShape,
   );
   await dialog.getByLabel('トネッツ図のプリセット').selectOption('custom');
-  await dialog.getByLabel('追加の辺1の音程').selectOption({ label: '短3度' });
+  await dialog.getByLabel('追加の辺1の音程').selectOption('3:-1');
   const issue = dialog.locator('.tonnetz-shape-issue');
   await expect(issue).toHaveText('反映していません: 同じ辺が2本あります。');
   await expect
@@ -788,79 +811,199 @@ test('keeps the custom shape editor inside the viewport and allows scrolling to 
   const dialog = await openShape(page);
   const preset = dialog.getByLabel('トネッツ図のプリセット');
   await preset.selectOption('custom');
+  const axisIntervalSelect = dialog.getByLabel('軸1の音程');
   await expect(dialog.getByLabel('追加の辺1の音程')).toBeVisible();
-  await expect(dialog.getByLabel('軸1の音程')).toBeVisible();
-  await dialog.getByLabel('軸1の音程').selectOption('other');
-  const intervalField = dialog
-    .locator('.tonnetz-shape-axis')
-    .first()
-    .locator('.tonnetz-interval-field');
+  await expect(axisIntervalSelect.locator('option[value="4:0"]')).toHaveText(
+    '完全4度（4/3、5ステップ）',
+  );
+  await expect(axisIntervalSelect.locator('option[value="3:-1"]')).toHaveText(
+    '短3度（32/27、3ステップ）',
+  );
+  await axisIntervalSelect.selectOption('other');
   const numericField = dialog.getByRole('spinbutton', {
     name: '軸1の2の指数',
   });
   await expect(numericField).toBeVisible();
-  const axisIntervalSelect = intervalField.getByLabel('軸1の音程');
-  const extraEdgeSelect = dialog.getByLabel('追加の辺1の音程');
-  const axisSelectBounds = await axisIntervalSelect.boundingBox();
-  const extraSelectBounds = await extraEdgeSelect.boundingBox();
-  if (axisSelectBounds === null || extraSelectBounds === null)
-    throw new Error('音程の選択欄がありません。');
-  expect(extraSelectBounds.width).toBe(axisSelectBounds.width);
-  const positionNumber = dialog.getByRole('spinbutton', {
+  await expect(
+    dialog.getByText('32/27、3ステップ', { exact: true }),
+  ).toBeVisible();
+
+  const positionValue = dialog.getByRole('spinbutton', {
     name: '軸1の横の位置',
   });
-  const positionStyles = await positionNumber.evaluate((element) => {
-    const { backgroundColor, borderColor, color } = getComputedStyle(element);
-    return { backgroundColor, borderColor, color };
+  const referenceColors = await positionValue.evaluate((element) => {
+    const style = getComputedStyle(element);
+    return {
+      backgroundColor: style.backgroundColor,
+      borderColor: style.borderColor,
+      color: style.color,
+    };
   });
-  for (const control of [
-    numericField,
-    dialog.getByLabel('軸1の音程'),
-    preset,
-  ]) {
-    const styles = await control.evaluate((element) => {
-      const { backgroundColor, borderColor, color } = getComputedStyle(element);
-      return { backgroundColor, borderColor, color };
+  for (const control of [preset, axisIntervalSelect, numericField]) {
+    const colors = await control.evaluate((element) => {
+      const style = getComputedStyle(element);
+      return {
+        backgroundColor: style.backgroundColor,
+        borderColor: style.borderColor,
+        color: style.color,
+      };
     });
-    expect(styles).toEqual(positionStyles);
+    expect(colors).toEqual(referenceColors);
   }
 
-  const axisRow = dialog.locator('.tonnetz-shape-axis').first();
-  const intervalBounds = await intervalField.boundingBox();
-  const positionCellBounds = await axisRow
-    .locator('.tonnetz-shape-position')
+  const alignedLabelsAndControls = [
+    [dialog.locator('.tonnetz-shape-preset > span'), preset],
+    [
+      dialog.locator('.tonnetz-shape-axis > .tonnetz-shape-item-name').first(),
+      axisIntervalSelect,
+    ],
+    [
+      dialog.locator('.tonnetz-shape-child-name').first(),
+      dialog.getByLabel('軸1の横の位置（スライダー）'),
+    ],
+    [
+      dialog
+        .locator('.tonnetz-shape-edge-row > .tonnetz-shape-item-name')
+        .first(),
+      dialog.getByLabel('追加の辺1の音程'),
+    ],
+    [
+      dialog.getByText('大きさ', { exact: true }),
+      dialog.getByLabel('ノードの大きさ（スライダー）'),
+    ],
+    [
+      dialog.getByText('左右反転', { exact: true }),
+      dialog.getByRole('checkbox', { name: '左右反転' }),
+    ],
+    [
+      dialog.getByText('横の伸縮', { exact: true }),
+      dialog.getByLabel('横の伸縮（スライダー）'),
+    ],
+  ] as const;
+  for (const [label, control] of alignedLabelsAndControls) {
+    const labelBounds = await label.boundingBox();
+    const controlBounds = await control.boundingBox();
+    if (labelBounds === null || controlBounds === null)
+      throw new Error('項目名と部品の配置を取得できません。');
+    const labelCenter = labelBounds.y + labelBounds.height / 2;
+    const controlCenter = controlBounds.y + controlBounds.height / 2;
+    expect(Math.abs(labelCenter - controlCenter)).toBeLessThanOrEqual(2);
+  }
+
+  const axisHeadingBounds = await dialog
+    .locator('.tonnetz-shape-custom .tonnetz-shape-section')
+    .first()
+    .getByRole('heading', { name: '軸' })
     .boundingBox();
-  if (intervalBounds === null || positionCellBounds === null)
-    throw new Error('軸の位置表示がありません。');
-  expect(intervalBounds.x + intervalBounds.width).toBeLessThanOrEqual(
-    positionCellBounds.x,
+  const presetBounds = await preset.boundingBox();
+  const addEdgeButtonBounds = await dialog
+    .getByRole('button', { name: '辺を追加' })
+    .boundingBox();
+  const nodeHeadingBounds = await dialog
+    .locator('.tonnetz-shape-custom .tonnetz-shape-section')
+    .nth(2)
+    .getByRole('heading', { name: 'ノード' })
+    .boundingBox();
+  if (
+    axisHeadingBounds === null ||
+    presetBounds === null ||
+    addEdgeButtonBounds === null ||
+    nodeHeadingBounds === null
+  )
+    throw new Error('節の余白を取得できません。');
+  const presetToAxisGap =
+    axisHeadingBounds.y - (presetBounds.y + presetBounds.height);
+  const addEdgeToNodeGap =
+    nodeHeadingBounds.y - (addEdgeButtonBounds.y + addEdgeButtonBounds.height);
+  expect(Math.abs(presetToAxisGap - addEdgeToNodeGap)).toBeLessThanOrEqual(2);
+
+  const alignedControls = [
+    axisIntervalSelect,
+    dialog.getByLabel('軸1の横の位置（スライダー）'),
+    dialog.getByLabel('ノードの大きさ（スライダー）'),
+    dialog.getByLabel('横の伸縮（スライダー）'),
+  ];
+  const alignedBounds = await Promise.all(
+    alignedControls.map((control) => control.boundingBox()),
   );
-  expect(intervalBounds.y).toBeLessThanOrEqual(positionCellBounds.y + 2);
-  expect(intervalBounds.y + intervalBounds.height).toBeGreaterThan(
-    positionCellBounds.y,
+  if (alignedBounds.some((bounds) => bounds === null))
+    throw new Error('部品の配置を取得できません。');
+  const leftEdges = alignedBounds.map((bounds) => bounds!.x);
+  expect(Math.max(...leftEdges) - Math.min(...leftEdges)).toBeLessThanOrEqual(
+    1,
   );
 
-  const positionSlider = dialog.getByLabel('軸1の横の位置（スライダー）');
-  const sliderBounds = await positionSlider.boundingBox();
-  const numberBounds = await positionNumber.boundingBox();
-  if (sliderBounds === null || numberBounds === null)
-    throw new Error('横の位置コントロールがありません。');
-  expect(Math.abs(sliderBounds.y - numberBounds.y)).toBeLessThanOrEqual(2);
-  expect(sliderBounds.width).toBeGreaterThan(100);
-  await expect(
-    dialog.getByRole('heading', { name: 'ノードの大きさ' }),
-  ).toHaveCount(0);
+  const sliderRows = [
+    [
+      dialog.getByLabel('軸1の横の位置（スライダー）'),
+      dialog.getByRole('spinbutton', { name: '軸1の横の位置' }),
+    ],
+    [
+      dialog.getByLabel('ノードの大きさ（スライダー）'),
+      dialog.getByRole('spinbutton', { name: 'ノードの大きさ' }),
+    ],
+    [
+      dialog.getByLabel('横の伸縮（スライダー）'),
+      dialog.getByRole('spinbutton', { name: '横の伸縮' }),
+    ],
+    [
+      dialog.getByLabel('シアー（スライダー）'),
+      dialog.getByRole('spinbutton', { name: 'シアー' }),
+    ],
+  ] as const;
+  for (const [slider, number] of sliderRows) {
+    const sliderBounds = await slider.boundingBox();
+    const numberBounds = await number.boundingBox();
+    if (sliderBounds === null || numberBounds === null)
+      throw new Error('スライダーと数値欄を取得できません。');
+    const sliderCenter = sliderBounds.y + sliderBounds.height / 2;
+    const numberCenter = numberBounds.y + numberBounds.height / 2;
+    expect(Math.abs(sliderCenter - numberCenter)).toBeLessThanOrEqual(1);
+  }
+
+  const positionSliderBounds = await dialog
+    .getByLabel('軸1の横の位置（スライダー）')
+    .boundingBox();
+  const drawEdgeBounds = await dialog
+    .getByLabel('軸1を辺として描く')
+    .boundingBox();
+  if (positionSliderBounds === null || drawEdgeBounds === null)
+    throw new Error('横の位置と辺の設定を取得できません。');
+  expect(drawEdgeBounds.y).toBeGreaterThan(
+    positionSliderBounds.y + positionSliderBounds.height,
+  );
+
+  const fontSizes = await dialog
+    .locator('*')
+    .evaluateAll((elements) =>
+      elements
+        .filter(
+          (element) =>
+            element.textContent?.trim() &&
+            !element.closest('.visually-hidden') &&
+            getComputedStyle(element).visibility !== 'hidden' &&
+            getComputedStyle(element).display !== 'none',
+        )
+        .map((element) =>
+          Number.parseFloat(getComputedStyle(element).fontSize),
+        ),
+    );
+  expect(fontSizes.length).toBeGreaterThan(0);
+  expect(Math.min(...fontSizes)).toBeGreaterThanOrEqual(12);
+  await expect(dialog.getByRole('heading', { name: 'ノード' })).toBeVisible();
 
   const bounds = await dialog.boundingBox();
   if (bounds === null) throw new Error('形のパネルがありません。');
+  expect(bounds.x).toBeGreaterThanOrEqual(0);
+  expect(bounds.x + bounds.width).toBeLessThanOrEqual(1280);
   expect(bounds.y + bounds.height).toBeLessThanOrEqual(800);
-  await page.screenshot({ path: 'test-results/shape-dialog-top.png' });
+  await page.screenshot({ path: 'test-results/shape-editor-top.png' });
   const deformationSection = dialog.locator('.tonnetz-deformation-section');
   await deformationSection.scrollIntoViewIfNeeded();
   await expect(
     deformationSection.getByRole('button', { name: '変形を戻す' }),
   ).toBeInViewport();
-  await page.screenshot({ path: 'test-results/shape-dialog-deformation.png' });
+  await page.screenshot({ path: 'test-results/shape-editor-deformation.png' });
   const reset = dialog.getByRole('button', { name: '既定に戻す' });
   await reset.scrollIntoViewIfNeeded();
   const headerBounds = await dialog
@@ -875,7 +1018,6 @@ test('keeps the custom shape editor inside the viewport and allows scrolling to 
   await reset.click();
   await expect(preset).toHaveValue('orthogonal');
 });
-
 test('resets the previous stored shape format and shows a settings notice', async ({
   page,
 }) => {

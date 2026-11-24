@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  describeTonnetzShape,
+  describeTonnetzInterval,
   inspectTonnetzShape,
+  listTonnetzIntervalChoices,
   sameTonnetzEdge,
   sameConfigValue,
   TONNETZ_SHAPE_MAX_EXTRA_EDGES,
@@ -76,29 +77,6 @@ type Props = Readonly<{
   onClose: () => void;
 }>;
 
-function displayNumber(value: number): string {
-  return String(Number(value.toFixed(2)));
-}
-
-function displayPosition(horizontalRows: number | null, steps: number | null) {
-  const position: string[] = [];
-  if (horizontalRows === null) {
-    position.push('横 —');
-  } else if (horizontalRows > 0) {
-    position.push(`右 ${displayNumber(horizontalRows)}`);
-  } else if (horizontalRows < 0) {
-    position.push(`左 ${displayNumber(Math.abs(horizontalRows))}`);
-  }
-  if (steps === null) {
-    position.push('高さ —');
-  } else if (steps > 0) {
-    position.push(`上 ${displayNumber(steps)}`);
-  } else if (steps < 0) {
-    position.push(`下 ${displayNumber(Math.abs(steps))}`);
-  }
-  return position.length === 0 ? '原点' : position.join('・');
-}
-
 function expandedRange(value: number, range: Range): Range {
   return {
     min: Math.min(range.min, value),
@@ -127,6 +105,10 @@ export function TonnetzShapeDialog({
   const [customMode, setCustomMode] = useState(false);
   const [draft, setDraft] = useState(shape);
   const [shapeIssue, setShapeIssue] = useState<TonnetzShapeIssue | null>(null);
+  const intervalChoices = useMemo(
+    () => listTonnetzIntervalChoices(space),
+    [space],
+  );
 
   useEffect(() => {
     setDraft(shape);
@@ -167,7 +149,6 @@ export function TonnetzShapeDialog({
     PRESET_OPTIONS.find(({ id }) => sameConfigValue(draft, presets[id]))?.id ??
     'custom';
   const selectedPreset = customMode ? 'custom' : matchedPreset;
-  const description = describeTonnetzShape(space, draft);
   const nodeSizeRange = expandedRange(draft.nodeSize, controlRanges.nodeSize);
   const stretchExponent = Math.log2(deformation.stretch);
   const stretchRange = expandedRange(stretchExponent, {
@@ -283,175 +264,188 @@ export function TonnetzShapeDialog({
         </select>
       </label>
       {selectedPreset === 'custom' && (
-        <div className="tonnetz-shape-custom">
-          <p className="tonnetz-shape-help">
-            位置は原点のノードからの距離で、1ステップの高さを1とします(変形の前)。
-          </p>
+        <>
           {shapeIssue !== null && (
             <p className="tonnetz-shape-issue" role="status">
               反映していません: {ISSUE_MESSAGES[shapeIssue]}
             </p>
           )}
-          <section className="tonnetz-shape-section">
-            <h3>軸</h3>
-            {draft.axes.map((axis, index) => {
-              const axisIndex = index as 0 | 1;
-              const number = index + 1;
-              const view = description?.axes[index];
-              const axisRange = expandedRange(
-                axis.horizontalLength,
-                controlRanges.axisPosition,
-              );
-              return (
-                <div className="tonnetz-shape-axis" key={index}>
-                  <IntervalField
-                    label={`軸${number}`}
-                    value={axis.interval}
-                    onCommit={(interval) => updateInterval(axisIndex, interval)}
-                  />
-                  <div className="tonnetz-shape-position">
-                    <span>位置</span>
-                    <output>
-                      {displayPosition(
-                        view?.horizontalRows ?? null,
-                        view?.steps ?? null,
-                      )}
-                    </output>
-                  </div>
-                  <label className="tonnetz-axis-draw-edge">
-                    <input
-                      type="checkbox"
-                      aria-label={`軸${number}を辺として描く`}
-                      checked={axis.drawEdge}
-                      onChange={(event) =>
-                        updateAxis(axisIndex, {
-                          drawEdge: event.currentTarget.checked,
-                        })
-                      }
-                    />
-                    辺として描く
-                  </label>
-                  <div className="tonnetz-shape-axis-controls">
-                    <div className="tonnetz-control-row">
-                      <span className="tonnetz-control-label">横の位置</span>
-                      <input
-                        aria-label={`軸${number}の横の位置（スライダー）`}
-                        type="range"
-                        min={axisRange.min}
-                        max={axisRange.max}
-                        step={axisRange.step}
-                        value={axis.horizontalLength}
-                        onChange={(event) =>
-                          updateAxis(axisIndex, {
-                            horizontalLength: Number(event.currentTarget.value),
-                          })
+          <div className="tonnetz-shape-custom">
+            <section className="tonnetz-shape-section">
+              <h3>軸</h3>
+              <p className="tonnetz-shape-help">
+                横の位置は、原点のノードからの横の距離です。1ステップの高さを1とします(変形の前)。
+              </p>
+              <div className="tonnetz-shape-axis-list">
+                {draft.axes.map((axis, index) => {
+                  const axisIndex = index as 0 | 1;
+                  const number = index + 1;
+                  const axisRange = expandedRange(
+                    axis.horizontalLength,
+                    controlRanges.axisPosition,
+                  );
+                  return (
+                    <div className="tonnetz-shape-axis" key={index}>
+                      <span className="tonnetz-shape-item-name">
+                        軸{number}
+                      </span>
+                      <IntervalField
+                        label={`軸${number}`}
+                        value={axis.interval}
+                        view={describeTonnetzInterval(space, axis.interval)}
+                        choices={intervalChoices}
+                        onCommit={(interval) =>
+                          updateInterval(axisIndex, interval)
                         }
                       />
-                      <div className="tonnetz-control-number">
-                        <NumericField
-                          label={`軸${number}の横の位置`}
-                          displayLabel=""
+                      <span className="tonnetz-shape-item-name tonnetz-shape-child-name">
+                        横の位置
+                      </span>
+                      <div className="tonnetz-control-row">
+                        <input
+                          aria-label={`軸${number}の横の位置（スライダー）`}
+                          type="range"
+                          min={axisRange.min}
+                          max={axisRange.max}
+                          step={axisRange.step}
                           value={axis.horizontalLength}
-                          live
-                          onCommit={(horizontalLength) =>
-                            updateAxis(axisIndex, { horizontalLength })
+                          onChange={(event) =>
+                            updateAxis(axisIndex, {
+                              horizontalLength: Number(
+                                event.currentTarget.value,
+                              ),
+                            })
                           }
                         />
+                        <div className="tonnetz-control-number">
+                          <NumericField
+                            label={`軸${number}の横の位置`}
+                            displayLabel=""
+                            value={axis.horizontalLength}
+                            live
+                            onCommit={(horizontalLength) =>
+                              updateAxis(axisIndex, { horizontalLength })
+                            }
+                          />
+                        </div>
+                      </div>
+                      <span
+                        className="tonnetz-shape-empty-item"
+                        aria-hidden="true"
+                      />
+                      <label className="tonnetz-axis-draw-edge">
+                        <input
+                          type="checkbox"
+                          aria-label={`軸${number}を辺として描く`}
+                          checked={axis.drawEdge}
+                          onChange={(event) =>
+                            updateAxis(axisIndex, {
+                              drawEdge: event.currentTarget.checked,
+                            })
+                          }
+                        />
+                        辺として描く
+                      </label>
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+            <section className="tonnetz-shape-section">
+              <h3>追加の辺</h3>
+              <div className="tonnetz-shape-edge-list">
+                {draft.extraEdges.map((edge, index) => {
+                  const number = index + 1;
+                  return (
+                    <div className="tonnetz-shape-edge-row" key={index}>
+                      <span className="tonnetz-shape-item-name">
+                        辺{number}
+                      </span>
+                      <div className="tonnetz-shape-edge-controls">
+                        <IntervalField
+                          label={`追加の辺${number}`}
+                          value={edge}
+                          view={describeTonnetzInterval(space, edge)}
+                          choices={intervalChoices}
+                          onCommit={(interval) => updateEdge(index, interval)}
+                        />
+                        <button
+                          type="button"
+                          aria-label={`追加の辺${number}を削除`}
+                          onClick={() =>
+                            updateShape({
+                              ...draft,
+                              extraEdges: draft.extraEdges.filter(
+                                (_, edgeIndex) => edgeIndex !== index,
+                              ),
+                            })
+                          }
+                        >
+                          削除
+                        </button>
                       </div>
                     </div>
-                  </div>
-                </div>
-              );
-            })}
-          </section>
-          <section className="tonnetz-shape-section">
-            <h3>追加の辺</h3>
-            {draft.extraEdges.map((edge, index) => {
-              const number = index + 1;
-              const view = description?.extraEdges[index];
-              return (
-                <div className="tonnetz-shape-edge-row" key={index}>
-                  <IntervalField
-                    label={`追加の辺${number}`}
-                    value={edge}
-                    onCommit={(interval) => updateEdge(index, interval)}
-                  />
-                  <div className="tonnetz-shape-position">
-                    <span>位置</span>
-                    <output>
-                      {displayPosition(
-                        view?.horizontalRows ?? null,
-                        view?.steps ?? null,
-                      )}
-                    </output>
-                  </div>
-                  <button
-                    type="button"
-                    aria-label={`追加の辺${number}を削除`}
-                    onClick={() =>
+                  );
+                })}
+              </div>
+              <button
+                className="tonnetz-shape-section-button"
+                type="button"
+                disabled={availableAddedEdges().length === 0}
+                onClick={() => {
+                  const interval = availableAddedEdges()[0];
+                  if (interval !== undefined)
+                    updateShape({
+                      ...draft,
+                      extraEdges: [...draft.extraEdges, interval],
+                    });
+                }}
+              >
+                辺を追加
+              </button>
+            </section>
+            <section className="tonnetz-shape-section">
+              <h3>ノード</h3>
+              <span className="tonnetz-shape-item-name">大きさ</span>
+              <div className="tonnetz-node-size-control">
+                <div className="tonnetz-control-row">
+                  <input
+                    aria-label="ノードの大きさ（スライダー）"
+                    type="range"
+                    min={nodeSizeRange.min}
+                    max={nodeSizeRange.max}
+                    step={nodeSizeRange.step}
+                    value={draft.nodeSize}
+                    onChange={(event) =>
                       updateShape({
                         ...draft,
-                        extraEdges: draft.extraEdges.filter(
-                          (_, edgeIndex) => edgeIndex !== index,
-                        ),
+                        nodeSize: Number(event.currentTarget.value),
                       })
                     }
-                  >
-                    削除
-                  </button>
+                  />
+                  <div className="tonnetz-control-number">
+                    <NumericField
+                      label="ノードの大きさ"
+                      displayLabel=""
+                      value={draft.nodeSize}
+                      min={Number.MIN_VALUE}
+                      live
+                      onCommit={(nodeSize) =>
+                        updateShape({ ...draft, nodeSize })
+                      }
+                    />
+                  </div>
                 </div>
-              );
-            })}
-            <button
-              type="button"
-              disabled={availableAddedEdges().length === 0}
-              onClick={() => {
-                const interval = availableAddedEdges()[0];
-                if (interval !== undefined)
-                  updateShape({
-                    ...draft,
-                    extraEdges: [...draft.extraEdges, interval],
-                  });
-              }}
-            >
-              辺を追加
-            </button>
-          </section>
-          <section className="tonnetz-shape-section">
-            <div className="tonnetz-control-row">
-              <span className="tonnetz-control-label">ノードの大きさ</span>
-              <input
-                aria-label="ノードの大きさ（スライダー）"
-                type="range"
-                min={nodeSizeRange.min}
-                max={nodeSizeRange.max}
-                step={nodeSizeRange.step}
-                value={draft.nodeSize}
-                onChange={(event) =>
-                  updateShape({
-                    ...draft,
-                    nodeSize: Number(event.currentTarget.value),
-                  })
-                }
-              />
-              <div className="tonnetz-control-number">
-                <NumericField
-                  label="ノードの大きさ"
-                  displayLabel=""
-                  value={draft.nodeSize}
-                  min={Number.MIN_VALUE}
-                  live
-                  onCommit={(nodeSize) => updateShape({ ...draft, nodeSize })}
-                />
+                <small>最も近いノードの間隔に対する直径</small>
               </div>
-            </div>
-            <small>最も近いノードの間隔に対する直径</small>
-          </section>
-        </div>
+            </section>
+          </div>
+        </>
       )}
       <section className="tonnetz-shape-section tonnetz-deformation-section">
         <h3>変形</h3>
-        <label className="tonnetz-deformation-mirror">
+        <span className="tonnetz-shape-item-name">左右反転</span>
+        <div className="tonnetz-shape-component">
           <input
             type="checkbox"
             aria-label="左右反転"
@@ -460,10 +454,9 @@ export function TonnetzShapeDialog({
               updateDeformation({ mirrored: event.currentTarget.checked })
             }
           />
-          左右反転
-        </label>
+        </div>
+        <span className="tonnetz-shape-item-name">横の伸縮</span>
         <div className="tonnetz-control-row">
-          <span className="tonnetz-control-label">横の伸縮</span>
           <input
             aria-label="横の伸縮（スライダー）"
             type="range"
@@ -488,8 +481,8 @@ export function TonnetzShapeDialog({
             />
           </div>
         </div>
+        <span className="tonnetz-shape-item-name">シアー</span>
         <div className="tonnetz-control-row">
-          <span className="tonnetz-control-label">シアー</span>
           <input
             aria-label="シアー（スライダー）"
             type="range"
@@ -511,11 +504,19 @@ export function TonnetzShapeDialog({
             />
           </div>
         </div>
-        <button type="button" onClick={restoreDeformation}>
+        <button
+          className="tonnetz-shape-section-button"
+          type="button"
+          onClick={restoreDeformation}
+        >
           変形を戻す
         </button>
       </section>
-      <button type="button" onClick={restoreDefaults}>
+      <button
+        className="tonnetz-shape-reset"
+        type="button"
+        onClick={restoreDefaults}
+      >
         既定に戻す
       </button>
     </div>

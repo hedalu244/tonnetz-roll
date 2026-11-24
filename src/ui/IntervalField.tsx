@@ -1,24 +1,17 @@
 import { useEffect, useRef, useState } from 'react';
-import {
-  formatMonzoRatio,
-  intervalFromName,
-  isPerfectIntervalNumber,
-  nameInterval,
+import { isPerfectIntervalNumber, nameInterval } from '../application/config';
+import type {
+  TonnetzIntervalChoice,
+  TonnetzIntervalView,
 } from '../application/config';
 import type { PythagoreanMonzo } from '../core/model';
 
 type Props = Readonly<{
   label: string;
   value: PythagoreanMonzo;
+  view: TonnetzIntervalView;
+  choices: readonly TonnetzIntervalChoice[];
   onCommit: (value: PythagoreanMonzo) => void;
-}>;
-
-type IntervalOption = Readonly<{
-  id: string;
-  number: number;
-  alteration: number;
-  interval: PythagoreanMonzo;
-  label: string;
 }>;
 
 const QUALITY_LABELS: Readonly<Record<string, string>> = Object.freeze({
@@ -31,39 +24,37 @@ const QUALITY_LABELS: Readonly<Record<string, string>> = Object.freeze({
   '1:majorMinor': '増',
 });
 
-function qualityLabel(alteration: number, perfect: boolean): string {
-  return QUALITY_LABELS[`${alteration}:${perfect ? 'perfect' : 'majorMinor'}`]!;
+function choiceId(choice: TonnetzIntervalChoice): string {
+  return `${choice.name.number}:${choice.name.alteration}`;
 }
 
-function createIntervalOptions(): readonly IntervalOption[] {
-  const options: IntervalOption[] = [];
-  for (let number = 1; number <= 8; number += 1) {
-    const perfect = isPerfectIntervalNumber(number);
-    const alterations = perfect ? [-1, 0, 1] : [-2, -1, 0, 1];
-    for (const alteration of alterations) {
-      if (number === 1 && alteration === 0) continue;
-      const interval = intervalFromName({
-        direction: 'up',
-        number,
-        alteration,
-      });
-      if (!interval.ok) continue;
-      const quality = qualityLabel(alteration, perfect);
-      options.push(
-        Object.freeze({
-          id: `${number}:${alteration}`,
-          number,
-          alteration,
-          interval: interval.value,
-          label: `${quality}${number}度`,
-        }),
-      );
-    }
-  }
-  return Object.freeze(options);
+function selectionForValue(
+  value: PythagoreanMonzo,
+  choices: readonly TonnetzIntervalChoice[],
+): string {
+  const named = nameInterval(value);
+  if (!named.ok || named.value.direction !== 'up') return 'other';
+  const choice = choices.find(
+    ({ name }) =>
+      name.direction === named.value.direction &&
+      name.number === named.value.number &&
+      name.alteration === named.value.alteration,
+  );
+  return choice === undefined ? 'other' : choiceId(choice);
 }
 
-const INTERVAL_OPTIONS = createIntervalOptions();
+function intervalViewText(view: TonnetzIntervalView): string {
+  const ratio = view.ratio ?? '—';
+  return view.steps === null ? ratio : `${ratio}、${view.steps}ステップ`;
+}
+
+function choiceLabel(choice: TonnetzIntervalChoice): string {
+  const { alteration, number } = choice.name;
+  const perfect = isPerfectIntervalNumber(number);
+  const quality =
+    QUALITY_LABELS[`${alteration}:${perfect ? 'perfect' : 'majorMinor'}`]!;
+  return `${quality}${number}度（${intervalViewText(choice.view)}）`;
+}
 
 function parseSafeInteger(text: string): number | null {
   if (text.trim().length === 0) return null;
@@ -71,25 +62,21 @@ function parseSafeInteger(text: string): number | null {
   return Number.isSafeInteger(parsed) ? parsed : null;
 }
 
-function selectionForValue(value: PythagoreanMonzo): string {
-  const named = nameInterval(value);
-  if (!named.ok || named.value.direction !== 'up') return 'other';
-  return (
-    INTERVAL_OPTIONS.find(
-      (option) =>
-        option.number === named.value.number &&
-        option.alteration === named.value.alteration,
-    )?.id ?? 'other'
-  );
-}
-
 function intervalKey(value: PythagoreanMonzo): string {
   return `${value.two},${value.three}`;
 }
 
-export function IntervalField({ label, value, onCommit }: Props) {
+export function IntervalField({
+  label,
+  value,
+  view,
+  choices,
+  onCommit,
+}: Props) {
   const { two, three } = value;
-  const [selection, setSelection] = useState(() => selectionForValue(value));
+  const [selection, setSelection] = useState(() =>
+    selectionForValue(value, choices),
+  );
   const [twoDraft, setTwoDraft] = useState(() => String(two));
   const [threeDraft, setThreeDraft] = useState(() => String(three));
   const lastCommit = useRef<string | null>(null);
@@ -103,8 +90,8 @@ export function IntervalField({ label, value, onCommit }: Props) {
       return;
     }
     lastCommit.current = null;
-    setSelection(selectionForValue({ two, three }));
-  }, [two, three]);
+    setSelection(selectionForValue({ two, three }, choices));
+  }, [choices, two, three]);
 
   function commit(interval: PythagoreanMonzo): void {
     lastCommit.current = intervalKey(interval);
@@ -124,65 +111,65 @@ export function IntervalField({ label, value, onCommit }: Props) {
     else setThreeDraft(String(value.three));
   }
 
-  const ratio = formatMonzoRatio(value);
-
   return (
     <div className="tonnetz-interval-field">
-      <div className="tonnetz-interval-name-row">
-        <label>
-          <span className="visually-hidden">{label}の音程</span>
-          <select
-            aria-label={`${label}の音程`}
-            value={selection}
-            onChange={(event) => {
-              const nextSelection = event.currentTarget.value;
-              setSelection(nextSelection);
-              if (nextSelection === 'other') return;
-              const option = INTERVAL_OPTIONS.find(
-                ({ id }) => id === nextSelection,
-              );
-              if (option !== undefined) commit(option.interval);
-            }}
-          >
-            {INTERVAL_OPTIONS.map(({ id, label: optionLabel }) => (
-              <option key={id} value={id}>
-                {optionLabel}
-              </option>
-            ))}
-            <option value="other">その他</option>
-          </select>
-        </label>
-        <output className="tonnetz-interval-ratio">比 {ratio ?? '—'}</output>
-      </div>
+      <label>
+        <span className="visually-hidden">{label}の音程</span>
+        <select
+          aria-label={`${label}の音程`}
+          value={selection}
+          onChange={(event) => {
+            const nextSelection = event.currentTarget.value;
+            setSelection(nextSelection);
+            if (nextSelection === 'other') return;
+            const choice = choices.find(
+              (item) => choiceId(item) === nextSelection,
+            );
+            if (choice !== undefined) commit(choice.interval);
+          }}
+        >
+          {choices.map((choice) => (
+            <option key={choiceId(choice)} value={choiceId(choice)}>
+              {choiceLabel(choice)}
+            </option>
+          ))}
+          <option value="other">その他</option>
+        </select>
+      </label>
       {selection === 'other' && (
-        <div className="tonnetz-interval-exponents">
-          <label className="appearance-number-field">
-            <span>2の指数</span>
-            <input
-              aria-label={`${label}の2の指数`}
-              type="number"
-              step={1}
-              value={twoDraft}
-              onChange={(event) =>
-                updateExponent('two', event.currentTarget.value)
-              }
-              onBlur={() => resetExponent('two')}
-            />
-          </label>
-          <label className="appearance-number-field">
-            <span>3の指数</span>
-            <input
-              aria-label={`${label}の3の指数`}
-              type="number"
-              step={1}
-              value={threeDraft}
-              onChange={(event) =>
-                updateExponent('three', event.currentTarget.value)
-              }
-              onBlur={() => resetExponent('three')}
-            />
-          </label>
-        </div>
+        <>
+          <div className="tonnetz-interval-exponents">
+            <label className="appearance-number-field">
+              <span>2の指数</span>
+              <input
+                aria-label={`${label}の2の指数`}
+                type="number"
+                step={1}
+                value={twoDraft}
+                onChange={(event) =>
+                  updateExponent('two', event.currentTarget.value)
+                }
+                onBlur={() => resetExponent('two')}
+              />
+            </label>
+            <label className="appearance-number-field">
+              <span>3の指数</span>
+              <input
+                aria-label={`${label}の3の指数`}
+                type="number"
+                step={1}
+                value={threeDraft}
+                onChange={(event) =>
+                  updateExponent('three', event.currentTarget.value)
+                }
+                onBlur={() => resetExponent('three')}
+              />
+            </label>
+          </div>
+          <small className="tonnetz-interval-view">
+            {intervalViewText(view)}
+          </small>
+        </>
       )}
     </div>
   );

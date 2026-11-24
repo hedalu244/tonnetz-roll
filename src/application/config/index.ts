@@ -147,5 +147,11 @@ export {
 export type { TonnetzShapeIssue } from './tonnetz-shape-inspection';
 export { inspectTonnetzShape } from './tonnetz-shape-inspection';
 export { sameTonnetzEdge } from '../../core/geometry';
-export type { TonnetzIntervalView } from './tonnetz-shape-view';
-export { describeTonnetzShape } from './tonnetz-shape-view';
+export type {
+  TonnetzIntervalChoice,
+  TonnetzIntervalView,
+} from './tonnetz-interval-view';
+export {
+  describeTonnetzInterval,
+  listTonnetzIntervalChoices,
+} from './tonnetz-interval-view';
