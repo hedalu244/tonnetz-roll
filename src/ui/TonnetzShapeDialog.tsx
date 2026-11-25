@@ -2,11 +2,13 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   describeTonnetzInterval,
   inspectTonnetzShape,
+  listRepeatedTonnetzEdges,
   listTonnetzIntervalChoices,
   sameTonnetzEdge,
   sameConfigValue,
   TONNETZ_SHAPE_MAX_EXTRA_EDGES,
   arrangeTonnetzAxes,
+  matchesTonnetzArrangement,
   retargetTonnetzAxis,
 } from '../application/config';
 import type {
@@ -25,13 +27,8 @@ const PRESET_OPTIONS: readonly Readonly<{
   id: TonnetzShapePresetId;
   name: string;
 }>[] = [
-  { id: 'orthogonal', name: '直交トネッツ(綴りどおり)' },
-  { id: 'orthogonal-compact', name: '直交トネッツ(12平均律で詰める)' },
-  { id: 'triangular', name: '正三角形のトネッツ(綴りどおり)' },
-  {
-    id: 'triangular-compact',
-    name: '正三角形のトネッツ(12平均律で詰める)',
-  },
+  { id: 'orthogonal', name: '直交トネッツ' },
+  { id: 'triangular', name: '正三角形のトネッツ' },
   { id: 'wicki-hayden', name: 'Wicki–Hayden' },
   { id: 'janko', name: 'Jankó' },
 ];
@@ -48,7 +45,6 @@ const ADD_EDGE_INTERVALS: readonly PythagoreanMonzo[] = [
 const ISSUE_MESSAGES: Readonly<Record<TonnetzShapeIssue, string>> = {
   ParallelAxes: '2つの軸の音程が同じ向きです。',
   ZeroEdge: '完全1度は辺にできません。',
-  DuplicateEdge: '同じ辺が2本あります。',
   DegenerateShape: '同じ音高のノードが横に重なります。',
   OutOfRange: '値が大きすぎます。',
   TooManyEdges: '追加の辺は12本までです。',
@@ -118,6 +114,18 @@ export function TonnetzShapeDialog({
   const triangularArrangement = useMemo(
     () => arrangeTonnetzAxes(space, draft, 'triangular'),
     [draft, space],
+  );
+  const orthogonalArrangementMatches = useMemo(
+    () => matchesTonnetzArrangement(space, draft, 'orthogonal'),
+    [draft, space],
+  );
+  const triangularArrangementMatches = useMemo(
+    () => matchesTonnetzArrangement(space, draft, 'triangular'),
+    [draft, space],
+  );
+  const repeatedEdges = useMemo(
+    () => new Set(listRepeatedTonnetzEdges(draft)),
+    [draft],
   );
 
   useEffect(() => {
@@ -363,6 +371,7 @@ export function TonnetzShapeDialog({
               <div className="tonnetz-axis-arrangements">
                 <button
                   type="button"
+                  aria-pressed={orthogonalArrangementMatches}
                   disabled={orthogonalArrangement === null}
                   onClick={() => {
                     if (orthogonalArrangement !== null)
@@ -373,6 +382,7 @@ export function TonnetzShapeDialog({
                 </button>
                 <button
                   type="button"
+                  aria-pressed={triangularArrangementMatches}
                   disabled={triangularArrangement === null}
                   onClick={() => {
                     if (triangularArrangement !== null)
@@ -415,6 +425,11 @@ export function TonnetzShapeDialog({
                         >
                           削除
                         </button>
+                        {repeatedEdges.has(index) && (
+                          <small className="tonnetz-shape-edge-warning">
+                            すでに描かれています
+                          </small>
+                        )}
                       </div>
                     </div>
                   );

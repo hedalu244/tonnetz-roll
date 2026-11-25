@@ -14,6 +14,19 @@ import {
   DEFAULT_TONNETZ_SHAPE_PRESETS,
 } from '../../src/composition/defaults';
 import { deepFreeze } from '../fixtures/project';
+import {
+  SPELLED_ORTHOGONAL_SHAPE,
+  SPELLED_TRIANGULAR_SHAPE,
+} from '../fixtures/tonnetz-shapes';
+
+const shapes = [
+  DEFAULT_TONNETZ_SHAPE_PRESETS.orthogonal,
+  DEFAULT_TONNETZ_SHAPE_PRESETS.triangular,
+  DEFAULT_TONNETZ_SHAPE_PRESETS['wicki-hayden'],
+  DEFAULT_TONNETZ_SHAPE_PRESETS.janko,
+  SPELLED_ORTHOGONAL_SHAPE,
+  SPELLED_TRIANGULAR_SHAPE,
+] as const;
 
 test('C02 representatives stay deterministic and minimize X for every shape preset', () => {
   const space = deepFreeze(createDefaultSpace());
@@ -21,20 +34,12 @@ test('C02 representatives stay deterministic and minimize X for every shape pres
   if (!period.ok) throw new Error(period.error.code);
   fc.assert(
     fc.property(
-      fc.constantFrom(
-        'orthogonal' as const,
-        'orthogonal-compact' as const,
-        'triangular' as const,
-        'triangular-compact' as const,
-        'wicki-hayden' as const,
-        'janko' as const,
-      ),
+      fc.constantFrom(...shapes),
       fc.integer({ min: -128, max: 128 }),
       fc.boolean(),
       fc.double({ min: -2, max: 2, noNaN: true, noDefaultInfinity: true }),
       fc.double({ min: 0.25, max: 4, noNaN: true, noDefaultInfinity: true }),
-      (preset, step, mirrored, shear, stretch) => {
-        const definition = DEFAULT_TONNETZ_SHAPE_PRESETS[preset];
+      (definition, step, mirrored, shear, stretch) => {
         const shape = resolveTonnetzShape(space, deepFreeze(definition));
         if (!shape.ok) throw new Error(shape.error.code);
         const projectionFor = (targetStretch: number, targetShear: number) => {

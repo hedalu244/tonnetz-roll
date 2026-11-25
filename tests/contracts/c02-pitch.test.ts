@@ -39,6 +39,10 @@ import {
 } from '../../src/composition/defaults';
 import { createPitchSystemFixture } from '../fixtures/pitch';
 import { createProject, deepFreeze } from '../fixtures/project';
+import {
+  SPELLED_ORTHOGONAL_SHAPE,
+  SPELLED_TRIANGULAR_SHAPE,
+} from '../fixtures/tonnetz-shapes';
 
 const initialSpace: MusicalSpace = {
   tuning: {
@@ -923,7 +927,7 @@ describe('C02 pitch', () => {
   test('uses deformed projections for representatives while positive stretch preserves them', () => {
     const shape = resolveTonnetzShape(
       deepFreeze(initialSpace),
-      deepFreeze(DEFAULT_TONNETZ_SHAPE_PRESETS.orthogonal),
+      deepFreeze(SPELLED_ORTHOGONAL_SHAPE),
     );
     if (!shape.ok) throw new Error('default Tonnetz shape is invalid');
     const transformFor = (
@@ -1206,12 +1210,17 @@ describe('C02 pitch', () => {
     }
   });
 
-  test.each(['orthogonal', 'triangular', 'wicki-hayden', 'janko'] as const)(
+  test.each([
+    ['spelled-orthogonal', SPELLED_ORTHOGONAL_SHAPE],
+    ['spelled-triangular', SPELLED_TRIANGULAR_SHAPE],
+    ['wicki-hayden', DEFAULT_TONNETZ_SHAPE_PRESETS['wicki-hayden']],
+    ['janko', DEFAULT_TONNETZ_SHAPE_PRESETS.janko],
+  ] as const)(
     'selects the specified monzo representatives for %s',
-    (preset) => {
+    (preset, definition) => {
       const shape = resolveTonnetzShape(
         deepFreeze(initialSpace),
-        deepFreeze(DEFAULT_TONNETZ_SHAPE_PRESETS[preset]),
+        deepFreeze(definition),
       );
       expect(shape.ok).toBe(true);
       if (!shape.ok) return;
@@ -1279,6 +1288,39 @@ describe('C02 pitch', () => {
           value: preset === 'janko' ? row.janko : row.defaultPitch,
         });
       }
+    },
+  );
+
+  test.each(['orthogonal', 'triangular'] as const)(
+    'selects the specified compact monzo representatives for %s',
+    (preset) => {
+      const shape = resolveTonnetzShape(
+        deepFreeze(initialSpace),
+        deepFreeze(DEFAULT_TONNETZ_SHAPE_PRESETS[preset]),
+      );
+      expect(shape.ok).toBe(true);
+      if (!shape.ok) return;
+
+      const cases = [
+        [-12, { two: -39, three: 24 }],
+        [-1, { two: -8, three: 5 }],
+        [0, { two: 0, three: 0 }],
+        [1, { two: 8, three: -5 }],
+        [2, { two: -3, three: 2 }],
+        [4, { two: 13, three: -8 }],
+        [5, { two: 21, three: -13 }],
+        [7, { two: 18, three: -11 }],
+        [9, { two: 15, three: -9 }],
+        [12, { two: 39, three: -24 }],
+      ] as const;
+      for (const [step, pitch] of cases)
+        expect(
+          representGridStep(
+            deepFreeze(initialSpace),
+            step,
+            deepFreeze({ horizontalForm: shape.value.horizontalForm }),
+          ),
+        ).toEqual({ ok: true, value: pitch });
     },
   );
 

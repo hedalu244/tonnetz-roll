@@ -60,7 +60,6 @@ export type TonnetzShapeError = Readonly<{
     | 'InvalidShape'
     | 'ParallelAxes'
     | 'ZeroEdge'
-    | 'DuplicateEdge'
     | 'DegenerateShape'
     | 'OutOfRange';
   message: string;

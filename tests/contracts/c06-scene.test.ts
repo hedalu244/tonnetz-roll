@@ -787,14 +787,14 @@ describe('C06 scene', () => {
   test('keeps a step row aligned across Tonnetz, keyboard, roll, and notes', () => {
     const project = createDefaultProject();
     const note = makeNote(project, 'c4', { two: 0, three: 0 });
-    const e4 = makeNote(project, 'e4', { two: -6, three: 4 });
+    const e4 = makeNote(project, 'e4', { two: 13, three: -8 });
     const input = makeInput({ ...project, notes: [note, e4] });
     const scene = sceneWith(input);
     const node = scene.tonnetz.nodes.find(
       ({ step, pitch }) => step === 0 && pitch.two === 0 && pitch.three === 0,
     );
     const e4Node = scene.tonnetz.nodes.find(
-      ({ step, pitch }) => step === 4 && pitch.two === -6 && pitch.three === 4,
+      ({ step, pitch }) => step === 4 && pitch.two === 13 && pitch.three === -8,
     );
     const row = scene.pitchRows.find(({ step }) => step === 0);
     const e4Row = scene.pitchRows.find(({ step }) => step === 4);
@@ -1192,6 +1192,14 @@ describe('C06 scene', () => {
     const expected = [
       {
         height: 16,
+        ringGap: 3,
+        ringWidth: 2,
+        nodeBorderWidth: 1,
+        edgeWidth: 1,
+        labelFontSize: 13,
+      },
+      {
+        height: 8,
         ringGap: 1.5,
         ringWidth: 1,
         nodeBorderWidth: 0.5,
@@ -1199,20 +1207,12 @@ describe('C06 scene', () => {
         labelFontSize: 6.5,
       },
       {
-        height: 8,
-        ringGap: 0.75,
-        ringWidth: 0.5,
-        nodeBorderWidth: 0.25,
-        edgeWidth: 0.25,
-        labelFontSize: 3.25,
-      },
-      {
         height: 32,
-        ringGap: 3,
-        ringWidth: 2,
-        nodeBorderWidth: 1,
-        edgeWidth: 1,
-        labelFontSize: 13,
+        ringGap: 6,
+        ringWidth: 4,
+        nodeBorderWidth: 2,
+        edgeWidth: 2,
+        labelFontSize: 26,
       },
     ];
 
@@ -1261,7 +1261,7 @@ describe('C06 scene', () => {
 
     const readable = sceneAt(24);
     expect(readable.tonnetz.nodes.length).toBeGreaterThan(0);
-    expect(readable.tonnetz.metrics.labelFontSize).toBe(9.75);
+    expect(readable.tonnetz.metrics.labelFontSize).toBe(19.5);
     expect(readable.tonnetz.nodes.every(({ label }) => label !== null)).toBe(
       true,
     );
@@ -1274,11 +1274,11 @@ describe('C06 scene', () => {
       );
     }
 
-    const atMinimum = sceneAt(32, 13);
+    const atMinimum = sceneAt(32, 26);
     expect(atMinimum.tonnetz.nodes.every(({ label }) => label !== null)).toBe(
       true,
     );
-    const belowMinimum = sceneAt(32, 13.5);
+    const belowMinimum = sceneAt(32, 26.5);
     expect(
       belowMinimum.tonnetz.nodes.every(({ label }) => label === null),
     ).toBe(true);
@@ -1292,8 +1292,8 @@ describe('C06 scene', () => {
       ({ pitch }) => pitch.two === 0 && pitch.three === 0,
     );
     expect(baseNode).toBeDefined();
-    expect(baseNode!.radius).toBe(14);
-    expect(baseNode!.emphasisRadii.ringRadius + 0.5).toBe(16);
+    expect(baseNode!.radius).toBe(28);
+    expect(baseNode!.emphasisRadii.ringRadius + 0.5).toBe(31.5);
     const area = baseScene.geometry.layout.tonnetz;
     const buildWithNodeAboveArea = (distanceAbove: number) => {
       const scrollDelta = baseNode!.center.y - area.y + distanceAbove;
@@ -1310,7 +1310,7 @@ describe('C06 scene', () => {
       );
     };
 
-    const ringOverlapping = buildWithNodeAboveArea(15);
+    const ringOverlapping = buildWithNodeAboveArea(30);
     const ringNode = ringOverlapping.tonnetz.nodes.find(
       ({ pitch }) => pitch.two === 0 && pitch.three === 0,
     );
@@ -1326,7 +1326,7 @@ describe('C06 scene', () => {
       }),
     );
 
-    const ringOutside = buildWithNodeAboveArea(18);
+    const ringOutside = buildWithNodeAboveArea(33);
     expect(
       ringOutside.tonnetz.nodes.some(
         ({ pitch }) => pitch.two === 0 && pitch.three === 0,
@@ -1952,7 +1952,7 @@ describe('C06 scene', () => {
       (input.view.tonnetzNodeSize * distance) / 2,
       10,
     );
-    expect(node!.radius).toBeCloseTo(14, 10);
+    expect(node!.radius).toBeCloseTo(28, 10);
 
     const zoomed = deepFreeze({
       ...input,

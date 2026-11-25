@@ -7,6 +7,7 @@ import {
   pitchToPoint,
   nearestNodeDistance,
   resolveTonnetzShape,
+  listRepeatedTonnetzEdges,
   sameTonnetzEdge,
 } from '../../src/core/geometry';
 import type { TonnetzShape } from '../../src/core/geometry';
@@ -16,35 +17,16 @@ import {
   DEFAULT_TONNETZ_SHAPE_PRESETS,
 } from '../../src/composition/defaults';
 import { deepFreeze } from '../fixtures/project';
+import {
+  SPELLED_ORTHOGONAL_SHAPE,
+  SPELLED_TRIANGULAR_SHAPE,
+} from '../fixtures/tonnetz-shapes';
 
 const space = deepFreeze(createDefaultSpace());
-const ids = [
-  'orthogonal',
-  'orthogonal-compact',
-  'triangular',
-  'triangular-compact',
-  'wicki-hayden',
-  'janko',
-] as const;
+const ids = ['orthogonal', 'triangular', 'wicki-hayden', 'janko'] as const;
 
 const expected: Readonly<Record<(typeof ids)[number], TonnetzShape>> = {
   orthogonal: {
-    axes: [
-      {
-        interval: { two: 5, three: -3 },
-        horizontalLength: 4,
-        drawEdge: true,
-      },
-      {
-        interval: { two: -6, three: 4 },
-        horizontalLength: -3,
-        drawEdge: true,
-      },
-    ],
-    extraEdges: [{ two: -1, three: 1 }],
-    nodeSize: 0.7,
-  },
-  'orthogonal-compact': {
     axes: [
       {
         interval: { two: 5, three: -3 },
@@ -61,22 +43,6 @@ const expected: Readonly<Record<(typeof ids)[number], TonnetzShape>> = {
     nodeSize: 0.7,
   },
   triangular: {
-    axes: [
-      {
-        interval: { two: -1, three: 1 },
-        horizontalLength: 1 / Math.sqrt(3),
-        drawEdge: true,
-      },
-      {
-        interval: { two: -6, three: 4 },
-        horizontalLength: -10 / Math.sqrt(3),
-        drawEdge: true,
-      },
-    ],
-    extraEdges: [{ two: 5, three: -3 }],
-    nodeSize: 0.7,
-  },
-  'triangular-compact': {
     axes: [
       {
         interval: { two: 18, three: -11 },
@@ -134,20 +100,10 @@ const expectedDrawnEdges: Readonly<
 > = {
   orthogonal: [
     { two: 5, three: -3 },
-    { two: -6, three: 4 },
-    { two: -1, three: 1 },
-  ],
-  'orthogonal-compact': [
-    { two: 5, three: -3 },
     { two: 13, three: -8 },
     { two: 18, three: -11 },
   ],
   triangular: [
-    { two: -1, three: 1 },
-    { two: -6, three: 4 },
-    { two: 5, three: -3 },
-  ],
-  'triangular-compact': [
     { two: 18, three: -11 },
     { two: 13, three: -8 },
     { two: 5, three: -3 },
@@ -185,13 +141,23 @@ function dot(
 describe('C03 Tonnetz shapes', () => {
   test.each(ids)('%s stores the specified expanded definition', (id) => {
     expect(DEFAULT_TONNETZ_SHAPE_PRESETS[id]).toEqual(expected[id]);
+    expect(Object.isFrozen(DEFAULT_TONNETZ_SHAPE_PRESETS[id])).toBe(true);
     expect(Object.isFrozen(DEFAULT_TONNETZ_SHAPE_PRESETS[id].axes)).toBe(true);
+    expect(Object.isFrozen(DEFAULT_TONNETZ_SHAPE_PRESETS[id].axes[0])).toBe(
+      true,
+    );
+    expect(
+      Object.isFrozen(DEFAULT_TONNETZ_SHAPE_PRESETS[id].axes[0].interval),
+    ).toBe(true);
+    expect(Object.isFrozen(DEFAULT_TONNETZ_SHAPE_PRESETS[id].extraEdges)).toBe(
+      true,
+    );
     expect(
       Object.isFrozen(DEFAULT_TONNETZ_SHAPE_PRESETS[id].extraEdges[0]),
     ).toBe(true);
   });
 
-  test('measures the 40 px nearest-node interval for the default orthogonal shape', () => {
+  test('measures the 80 px nearest-node interval for the default orthogonal shape', () => {
     const resolved = resolve(expected.orthogonal);
     const transform = buildTonnetzTransform(
       deepFreeze(space),
@@ -209,14 +175,14 @@ describe('C03 Tonnetz shapes', () => {
     );
     expect(transform.ok).toBe(true);
     if (!transform.ok) return;
-    expect(transform.value.twoVector).toEqual({ x: 56, y: -192 });
-    expect(transform.value.threeVector).toEqual({ x: 72, y: -304 });
-    expect(nearestNodeDistance(transform.value)).toBeCloseTo(40, 12);
+    expect(transform.value.twoVector).toEqual({ x: 656, y: -192 });
+    expect(transform.value.threeVector).toEqual({ x: 1072, y: -304 });
+    expect(nearestNodeDistance(transform.value)).toBeCloseTo(80, 12);
   });
 
   test.each([
-    ['orthogonal', { two: 3.5, three: 4.5 }],
-    ['triangular', { two: 7 / Math.sqrt(3), three: 8 / Math.sqrt(3) }],
+    ['orthogonal', { two: 41, three: 67 }],
+    ['triangular', { two: 118 / Math.sqrt(3), three: 193 / Math.sqrt(3) }],
     ['wicki-hayden', { two: -2 * Math.sqrt(3), three: -Math.sqrt(3) }],
     ['janko', { two: -2 * Math.sqrt(3), three: -3 * Math.sqrt(3) }],
   ] as const)('%s resolves its known horizontal form', (id, form) => {
@@ -229,9 +195,27 @@ describe('C03 Tonnetz shapes', () => {
     expect(Object.isFrozen(result.edges)).toBe(true);
   });
 
-  test.each(['orthogonal-compact', 'triangular-compact'] as const)(
-    '%s solves its axis lengths and preserves prior axis placement',
-    (id) => {
+  test.each([
+    [SPELLED_ORTHOGONAL_SHAPE, { two: 3.5, three: 4.5 }],
+    [
+      SPELLED_TRIANGULAR_SHAPE,
+      { two: 7 / Math.sqrt(3), three: 8 / Math.sqrt(3) },
+    ],
+  ] as const)(
+    'resolves a spelled shape fixture to its known horizontal form',
+    (shape, form) => {
+      const result = resolve(shape);
+      expect(result.horizontalForm.two).toBeCloseTo(form.two, 12);
+      expect(result.horizontalForm.three).toBeCloseTo(form.three, 12);
+    },
+  );
+
+  test.each([
+    ['orthogonal', SPELLED_ORTHOGONAL_SHAPE],
+    ['triangular', SPELLED_TRIANGULAR_SHAPE],
+  ] as const)(
+    '%s keeps the previous edge vectors after tightening the spelling',
+    (id, spelledShape) => {
       const result = resolve(expected[id]);
       for (const axis of expected[id].axes)
         expect(dot(result.horizontalForm, axis.interval)).toBeCloseTo(
@@ -239,14 +223,10 @@ describe('C03 Tonnetz shapes', () => {
           12,
         );
 
-      const priorForm =
-        id === 'orthogonal-compact'
-          ? { two: 3.5, three: 4.5 }
-          : { two: 7 / Math.sqrt(3), three: 8 / Math.sqrt(3) };
       const previous = buildTonnetzTransform(
         space,
         {
-          horizontalForm: priorForm,
+          horizontalForm: resolve(spelledShape).horizontalForm,
           horizontalScale: 1,
           originX: 0,
           deformation: { mirrored: false, stretch: 1, shear: 0 },
@@ -272,38 +252,20 @@ describe('C03 Tonnetz shapes', () => {
         },
       );
       if (!previous.ok || !compact.ok) throw new Error('transform is invalid');
-      const previousIntervals =
-        id === 'orthogonal-compact'
-          ? [
-              { two: 5, three: -3 },
-              { two: -6, three: 4 },
-            ]
-          : [
-              { two: -1, three: 1 },
-              { two: -6, three: 4 },
-            ];
       for (const [index, axis] of expected[id].axes.entries()) {
         const point = pitchToPoint(compact.value, axis.interval);
         const previousPoint = pitchToPoint(
           previous.value,
-          previousIntervals[index]!,
+          spelledShape.axes[index]!.interval,
         );
         expect(point.x).toBeCloseTo(axis.horizontalLength, 10);
         expect(previousPoint.x).toBeCloseTo(axis.horizontalLength, 10);
         expect(point.y).toBeCloseTo(previousPoint.y, 10);
       }
-      const previousEdges =
-        id === 'orthogonal-compact'
-          ? [
-              { two: 5, three: -3 },
-              { two: -6, three: 4 },
-              { two: -1, three: 1 },
-            ]
-          : [
-              { two: -1, three: 1 },
-              { two: -6, three: 4 },
-              { two: 5, three: -3 },
-            ];
+      const previousEdges = [
+        ...spelledShape.axes.map(({ interval }) => interval),
+        ...spelledShape.extraEdges,
+      ];
       for (const [index, edge] of expectedDrawnEdges[id].entries()) {
         const point = pitchToPoint(compact.value, edge);
         const previousPoint = pitchToPoint(
@@ -400,7 +362,7 @@ describe('C03 Tonnetz shapes', () => {
         { two: 1, three: 2 },
         { two: -1, three: -2 },
       ]),
-    ).toBe(false);
+    ).toBe(true);
     expect(isTonnetzExtraEdges([{ two: 1, three: 2, extra: 0 }])).toBe(false);
     expect(isTonnetzNodeSize(1)).toBe(true);
     expect(isTonnetzNodeSize(0)).toBe(false);
@@ -486,7 +448,7 @@ describe('C03 Tonnetz shapes', () => {
       ).toMatchObject({ ok: false, error: { code: 'InvalidShape' } });
   });
 
-  test('distinguishes parallel axes, zero edges, and duplicate edges', () => {
+  test('distinguishes parallel axes and zero edges from repeated edges', () => {
     const parallelAxes: TonnetzShape = {
       ...expected.orthogonal,
       axes: [
@@ -514,18 +476,46 @@ describe('C03 Tonnetz shapes', () => {
         }),
       ),
     ).toMatchObject({ ok: false, error: { code: 'ZeroEdge' } });
-    expect(
-      resolveTonnetzShape(
-        space,
-        deepFreeze({
-          ...expected.orthogonal,
-          extraEdges: [
-            { two: 1, three: 2 },
-            { two: -1, three: -2 },
-          ],
-        }),
-      ),
-    ).toMatchObject({ ok: false, error: { code: 'DuplicateEdge' } });
+    const repeatedEdges = deepFreeze({
+      axes: [
+        {
+          interval: { two: 5, three: -3 },
+          horizontalLength: 4,
+          drawEdge: true,
+        },
+        {
+          interval: { two: 13, three: -8 },
+          horizontalLength: -3,
+          drawEdge: true,
+        },
+      ] as const,
+      extraEdges: [
+        { two: -5, three: 3 },
+        { two: 18, three: -11 },
+        { two: -18, three: 11 },
+        { two: 13, three: -8 },
+      ],
+      nodeSize: 0.7,
+    });
+    const repeatedEdgeIndices = listRepeatedTonnetzEdges(repeatedEdges);
+    expect(repeatedEdgeIndices).toEqual([0, 2, 3]);
+    expect(Object.isFrozen(repeatedEdgeIndices)).toBe(true);
+    expect(repeatedEdges.extraEdges).toEqual([
+      { two: -5, three: 3 },
+      { two: 18, three: -11 },
+      { two: -18, three: 11 },
+      { two: 13, three: -8 },
+    ]);
+    expect(resolveTonnetzShape(space, repeatedEdges)).toMatchObject({
+      ok: true,
+      value: {
+        edges: [
+          { two: 5, three: -3 },
+          { two: 13, three: -8 },
+          { two: 18, three: -11 },
+        ],
+      },
+    });
   });
 
   test('resolves drawable axes before extra edges and allows an undrawn axis as an extra edge', () => {
@@ -537,8 +527,8 @@ describe('C03 Tonnetz shapes', () => {
       ],
     };
     expect(resolve(firstAxisUndrawn).edges).toEqual([
-      { two: -6, three: 4 },
-      { two: -1, three: 1 },
+      { two: 13, three: -8 },
+      { two: 18, three: -11 },
     ]);
 
     const noEdges: TonnetzShape = {
@@ -551,19 +541,29 @@ describe('C03 Tonnetz shapes', () => {
     };
     expect(resolve(noEdges).edges).toEqual([]);
 
-    for (const edge of [
-      firstAxisUndrawn.axes[1].interval,
-      {
-        two: -firstAxisUndrawn.axes[1].interval.two,
-        three: -firstAxisUndrawn.axes[1].interval.three,
-      },
-    ])
-      expect(
-        resolveTonnetzShape(
-          space,
-          deepFreeze({ ...expected.orthogonal, extraEdges: [edge] }),
-        ),
-      ).toMatchObject({ ok: false, error: { code: 'DuplicateEdge' } });
+    const sameAsDrawnSecondAxis = deepFreeze({
+      ...expected.orthogonal,
+      extraEdges: [{ two: 13, three: -8 }],
+    });
+    expect(listRepeatedTonnetzEdges(sameAsDrawnSecondAxis)).toEqual([0]);
+    expect(resolve(sameAsDrawnSecondAxis).edges).toEqual([
+      { two: 5, three: -3 },
+      { two: 13, three: -8 },
+    ]);
+
+    const undrawnAxisRepeated = deepFreeze({
+      ...expected.orthogonal,
+      axes: [
+        expected.orthogonal.axes[0],
+        { ...expected.orthogonal.axes[1], drawEdge: false },
+      ] as const,
+      extraEdges: [{ two: 13, three: -8 }],
+    });
+    expect(listRepeatedTonnetzEdges(undrawnAxisRepeated)).toEqual([]);
+    expect(resolve(undrawnAxisRepeated).edges).toEqual([
+      { two: 5, three: -3 },
+      { two: 13, three: -8 },
+    ]);
 
     const undrawnAxisAsExtra = deepFreeze({
       ...firstAxisUndrawn,
@@ -573,7 +573,7 @@ describe('C03 Tonnetz shapes', () => {
       ok: true,
       value: {
         edges: [
-          { two: -6, three: 4 },
+          { two: 13, three: -8 },
           { two: 5, three: -3 },
         ],
       },

@@ -1133,20 +1133,6 @@ export const DEFAULT_TONNETZ_SHAPE_PRESETS: TonnetzShapePresets = Object.freeze(
         drawEdge: true,
       },
       {
-        interval: { two: -6, three: 4 },
-        horizontalLength: -3,
-        drawEdge: true,
-      },
-      [{ two: -1, three: 1 }],
-      0.7,
-    ),
-    'orthogonal-compact': makeTonnetzShape(
-      {
-        interval: { two: 5, three: -3 },
-        horizontalLength: 4,
-        drawEdge: true,
-      },
-      {
         interval: { two: 13, three: -8 },
         horizontalLength: -3,
         drawEdge: true,
@@ -1155,20 +1141,6 @@ export const DEFAULT_TONNETZ_SHAPE_PRESETS: TonnetzShapePresets = Object.freeze(
       0.7,
     ),
     triangular: makeTonnetzShape(
-      {
-        interval: { two: -1, three: 1 },
-        horizontalLength: 1 / Math.sqrt(3),
-        drawEdge: true,
-      },
-      {
-        interval: { two: -6, three: 4 },
-        horizontalLength: -10 / Math.sqrt(3),
-        drawEdge: true,
-      },
-      [{ two: 5, three: -3 }],
-      0.7,
-    ),
-    'triangular-compact': makeTonnetzShape(
       {
         interval: { two: 18, three: -11 },
         horizontalLength: 1 / Math.sqrt(3),

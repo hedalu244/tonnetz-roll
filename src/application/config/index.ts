@@ -148,9 +148,10 @@ export type { TonnetzShapeIssue } from './tonnetz-shape-inspection';
 export { inspectTonnetzShape } from './tonnetz-shape-inspection';
 export {
   arrangeTonnetzAxes,
+  matchesTonnetzArrangement,
   retargetTonnetzAxis,
 } from './tonnetz-shape-operations';
-export { sameTonnetzEdge } from '../../core/geometry';
+export { listRepeatedTonnetzEdges, sameTonnetzEdge } from '../../core/geometry';
 export type {
   TonnetzIntervalChoice,
   TonnetzIntervalView,

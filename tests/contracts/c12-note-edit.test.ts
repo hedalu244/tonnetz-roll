@@ -1426,7 +1426,7 @@ describe('C12 note edit runtime', () => {
       ok: true,
       value: { stepFromOrigin: 19 },
     });
-    expect(transposed.pitch).toEqual({ two: 1, three: 0 });
+    expect(transposed.pitch).toEqual({ two: 31, three: -19 });
     editor.dispose();
   });
 

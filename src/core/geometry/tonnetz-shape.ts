@@ -52,7 +52,7 @@ type AxesCheck =
 type EdgesCheck =
   | Readonly<{ value: TonnetzShape['extraEdges'] }>
   | Readonly<{
-      code: 'InvalidShape' | 'ZeroEdge' | 'DuplicateEdge';
+      code: 'InvalidShape' | 'ZeroEdge';
       message: string;
     }>;
 
@@ -93,7 +93,6 @@ function inspectEdgeSequence(value: unknown): EdgesCheck {
       code: 'InvalidShape',
       message: 'トネッツ図の形の設定が不正です。',
     };
-  const seen = new Set<string>();
   for (const edge of value) {
     if (!isMonzo(edge))
       return {
@@ -102,12 +101,46 @@ function inspectEdgeSequence(value: unknown): EdgesCheck {
       };
     if (edge.two === 0 && edge.three === 0)
       return { code: 'ZeroEdge', message: '零の音程は辺にできません。' };
-    const key = normalizedTonnetzEdgeKey(edge);
-    if (seen.has(key))
-      return { code: 'DuplicateEdge', message: '同じ辺が重複しています。' };
-    seen.add(key);
   }
   return { value };
+}
+
+function collectTonnetzEdges(
+  axes: TonnetzShape['axes'],
+  extraEdges: TonnetzShape['extraEdges'],
+): Readonly<{
+  edges: readonly PythagoreanMonzo[];
+  repeatedExtraEdges: readonly number[];
+}> {
+  const seen: PythagoreanMonzo[] = [];
+  const edges: PythagoreanMonzo[] = [];
+  const repeatedExtraEdges: number[] = [];
+  for (const axis of axes) {
+    if (!axis.drawEdge) continue;
+    if (seen.some((edge) => sameTonnetzEdge(edge, axis.interval))) continue;
+    const edge = Object.freeze({ ...axis.interval });
+    seen.push(edge);
+    edges.push(edge);
+  }
+  for (const [index, extraEdge] of extraEdges.entries()) {
+    if (seen.some((edge) => sameTonnetzEdge(edge, extraEdge))) {
+      repeatedExtraEdges.push(index);
+      continue;
+    }
+    const edge = Object.freeze({ ...extraEdge });
+    seen.push(edge);
+    edges.push(edge);
+  }
+  return Object.freeze({
+    edges: Object.freeze(edges),
+    repeatedExtraEdges: Object.freeze(repeatedExtraEdges),
+  });
+}
+
+export function listRepeatedTonnetzEdges(
+  shape: TonnetzShape,
+): readonly number[] {
+  return collectTonnetzEdges(shape.axes, shape.extraEdges).repeatedExtraEdges;
 }
 
 export function isTonnetzShapeAxes(
@@ -150,15 +183,7 @@ export function resolveTonnetzShape(
   const extraEdgesCheck = inspectEdgeSequence(Reflect.get(shape, 'extraEdges'));
   if (!('value' in extraEdgesCheck))
     return shapeError(extraEdgesCheck.code, extraEdgesCheck.message);
-  const edges = Object.freeze([
-    ...axesCheck.value
-      .filter((axis) => axis.drawEdge)
-      .map((axis) => Object.freeze({ ...axis.interval })),
-    ...extraEdgesCheck.value.map((edge) => Object.freeze({ ...edge })),
-  ]);
-  const edgesCheck = inspectEdgeSequence(edges);
-  if (!('value' in edgesCheck))
-    return shapeError(edgesCheck.code, edgesCheck.message);
+  const { edges } = collectTonnetzEdges(axesCheck.value, extraEdgesCheck.value);
   const nodeSize = Reflect.get(shape, 'nodeSize');
   if (!isTonnetzNodeSize(nodeSize))
     return shapeError('InvalidShape', 'トネッツ図の形の設定が不正です。');

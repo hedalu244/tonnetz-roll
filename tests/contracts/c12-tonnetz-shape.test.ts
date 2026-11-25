@@ -7,13 +7,12 @@ import {
 import type { TonnetzShape } from '../../src/core/geometry';
 import { deepFreeze } from '../fixtures/project';
 import { FakeConfigStorage, flushConfigWrites } from '../fixtures/settings';
+import { SPELLED_ORTHOGONAL_SHAPE } from '../fixtures/tonnetz-shapes';
 
 describe('C12 Tonnetz shape runtime', () => {
   test.each([
     ['orthogonal', [3, 4, 7]],
-    ['orthogonal-compact', [3, 4, 7]],
     ['triangular', [7, 4, 3]],
-    ['triangular-compact', [7, 4, 3]],
     ['wicki-hayden', [2, 7, 5]],
     ['janko', [2, 1, 1]],
   ] as const)(
@@ -79,6 +78,13 @@ describe('C12 Tonnetz shape runtime', () => {
 
   test('keeps visible nodes complete with a large finite horizontal length', () => {
     const editor = createRuntime();
+    dispatch(
+      editor,
+      deepFreeze({
+        type: 'update-tonnetz-shape',
+        patch: SPELLED_ORTHOGONAL_SHAPE,
+      }),
+    );
     const before = editor.getSnapshot().scene.tonnetz.nodes;
     const shape: TonnetzShape = {
       axes: [
@@ -93,8 +99,8 @@ describe('C12 Tonnetz shape runtime', () => {
           drawEdge: true,
         },
       ],
-      extraEdges: DEFAULT_TONNETZ_SHAPE_PRESETS.orthogonal.extraEdges,
-      nodeSize: DEFAULT_TONNETZ_SHAPE_PRESETS.orthogonal.nodeSize,
+      extraEdges: SPELLED_ORTHOGONAL_SHAPE.extraEdges,
+      nodeSize: SPELLED_ORTHOGONAL_SHAPE.nodeSize,
     };
     dispatch(
       editor,
@@ -168,7 +174,7 @@ describe('C12 Tonnetz shape runtime', () => {
       point: { ...point, x: point.x + 60 },
     });
     const first = editor.getSnapshot().editor.project.notes[0]!;
-    expect(first.pitch).toEqual({ two: -6, three: 4 });
+    expect(first.pitch).toEqual({ two: 13, three: -8 });
     dispatch(editor, {
       type: 'pointer-down',
       area: 'keyboard',
@@ -308,8 +314,8 @@ describe('C12 Tonnetz shape runtime', () => {
       point: { ...point, x: point.x + 60 },
     });
     expect(editor.getSnapshot().editor.project.notes[0]?.pitch).toEqual({
-      two: -6,
-      three: 4,
+      two: 13,
+      three: -8,
     });
     editor.dispose();
   });
@@ -365,11 +371,11 @@ describe('C12 Tonnetz shape runtime', () => {
     expect(after.editor.history).toBe(before.editor.history);
     expect(after.scene.tonnetz.nodes.length).toBeGreaterThan(0);
     expect(after.scene.tonnetz.nodes[0]!.radius).toBeCloseTo(
-      before.scene.tonnetz.nodes[0]!.radius * 0.8,
+      before.scene.tonnetz.nodes[0]!.radius * 0.4,
       10,
     );
     expect(after.scene.tonnetz.metrics.labelFontSize).toBeCloseTo(
-      before.scene.tonnetz.metrics.labelFontSize * 0.8,
+      before.scene.tonnetz.metrics.labelFontSize * 0.4,
       10,
     );
     expect(after.scene.tonnetz.nodes.every((node) => node.label === null)).toBe(

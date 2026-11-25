@@ -243,12 +243,12 @@ test('scales Tonnetz rings, strokes, and labels with the pitch zoom and hides sm
 
   const defaultShape = await measureTonnetzShape();
   expect(defaultShape).toEqual({
-    radius: 14,
-    nodeBorderWidth: 0.5,
-    ringRadius: 15.5,
-    ringWidth: 1,
-    labelFontSize: null,
-    edgeWidth: 0.5,
+    radius: 28,
+    nodeBorderWidth: 1,
+    ringRadius: 31,
+    ringWidth: 2,
+    labelFontSize: 13,
+    edgeWidth: 1,
   });
 
   await page.getByRole('button', { name: '音高を拡大' }).click();
@@ -257,30 +257,32 @@ test('scales Tonnetz rings, strokes, and labels with the pitch zoom and hides sm
     .poll(async () => Number(await pitchRow.getAttribute('height')))
     .toBeCloseTo(20);
   const compactShape = await measureTonnetzShape();
-  expect(compactShape.radius).toBeCloseTo(17.5);
-  expect(compactShape.ringRadius).toBeCloseTo(19.375);
-  expect(compactShape.ringWidth).toBeCloseTo(1.25);
-  expect(compactShape.nodeBorderWidth).toBeCloseTo(0.625);
-  expect(compactShape.labelFontSize).toBeNull();
-  expect(compactShape.edgeWidth).toBeCloseTo(0.625);
+  expect(compactShape.radius).toBeCloseTo(35);
+  expect(compactShape.ringRadius).toBeCloseTo(38.75);
+  expect(compactShape.ringWidth).toBeCloseTo(2.5);
+  expect(compactShape.nodeBorderWidth).toBeCloseTo(1.25);
+  expect(compactShape.labelFontSize).toBeCloseTo(16.25);
+  expect(compactShape.edgeWidth).toBeCloseTo(1.25);
 
   await page.getByRole('button', { name: '音高を拡大' }).click();
   await expect
     .poll(async () => Number(await pitchRow.getAttribute('height')))
     .toBeCloseTo(25);
   const zoomedShape = await measureTonnetzShape();
-  expect(zoomedShape.radius).toBeCloseTo(21.875);
-  expect(zoomedShape.ringRadius).toBeCloseTo(24.21875);
-  expect(zoomedShape.ringWidth).toBeCloseTo(1.5625);
-  expect(zoomedShape.nodeBorderWidth).toBeCloseTo(0.78125);
-  expect(zoomedShape.labelFontSize).toBeCloseTo(10.15625);
-  expect(zoomedShape.edgeWidth).toBeCloseTo(0.78125);
+  expect(zoomedShape.radius).toBeCloseTo(43.75);
+  expect(zoomedShape.ringRadius).toBeCloseTo(48.4375);
+  expect(zoomedShape.ringWidth).toBeCloseTo(3.125);
+  expect(zoomedShape.nodeBorderWidth).toBeCloseTo(1.5625);
+  expect(zoomedShape.labelFontSize).toBeCloseTo(20.3125);
+  expect(zoomedShape.edgeWidth).toBeCloseTo(1.5625);
 
   const zoomOut = page.getByRole('button', { name: '音高を縮小' });
   await zoomOut.click();
   await expect
     .poll(async () => Number(await pitchRow.getAttribute('height')))
     .toBeCloseTo(20);
+  await expect(page.locator('.tonnetz-node-label')).not.toHaveCount(0);
+  for (let index = 0; index < 4; index += 1) await zoomOut.click();
   await expect(page.locator('.tonnetz-node-label')).toHaveCount(0);
   await expect(page.locator('.tonnetz-node-base').first()).toBeAttached();
 });
@@ -315,22 +317,22 @@ test('keeps same-color preview over a lit pitch as a separate layer', async ({
   await ready(page);
   await page.getByRole('button', { name: '音高を拡大' }).click();
   await page.getByRole('button', { name: '音高を拡大' }).click();
-  await clickCenter(page, keyboardStep(page, -9));
+  await clickCenter(page, keyboardStep(page, 4));
   await seekToStart(page);
   await page.keyboard.press('Escape');
   await expect(
-    page.locator('.tonnetz-node[data-pitch="4,-3"][data-glow="active"]'),
+    page.locator('.tonnetz-node[data-step="4"][data-glow="active"]').first(),
   ).toBeVisible();
-  await dragKeyboardPreview(page, -9);
+  await dragKeyboardPreview(page, 4);
 
   const node = page
     .locator(
-      '.tonnetz-node[data-pitch="4,-3"][data-glow="active"][data-preview-glow="true"]',
+      '.tonnetz-node[data-step="4"][data-glow="active"][data-preview-glow="true"]',
     )
     .first();
   await expect(node).toBeVisible();
   await expect(
-    page.locator('.pitch-band[data-band-area="tonnetz"][data-band-step="-9"]'),
+    page.locator('.pitch-band[data-band-area="tonnetz"][data-band-step="4"]'),
   ).toHaveCount(2);
   const opacities = await node.evaluate((element) => {
     const base = element.querySelector('.tonnetz-node-base');
@@ -473,7 +475,7 @@ test('shows octave sub-glow only on Tonnetz nodes and preserves their fill', asy
     .locator('.tonnetz-node-base')
     .evaluate((shape) => getComputedStyle(shape).fill);
   const unlitFill = await page
-    .locator('.tonnetz-node[data-step="2"]:not([data-glow]) .tonnetz-node-base')
+    .locator('.tonnetz-node:not([data-glow]) .tonnetz-node-base')
     .first()
     .evaluate((shape) => getComputedStyle(shape).fill);
   expect(subGlowFill).toBe(unlitFill);
@@ -502,7 +504,7 @@ test('shows octave sub-glow only on Tonnetz nodes and preserves their fill', asy
   await page.mouse.move(roll.x + 80, roll.y + roll.height / 2, { steps: 5 });
   await expect(page.locator('.piano-preview')).toBeVisible();
   const previewNode = page.locator(
-    '.tonnetz-node[data-in-scale="true"][data-preview-glow="true"][data-pitch="-1,0"]',
+    '.tonnetz-node[data-in-scale="true"][data-preview-glow="true"][data-pitch="-39,24"]',
   );
   await expect(previewNode).toBeVisible();
   const previewNodeStyle = await previewNode.evaluate((node) => {
@@ -523,7 +525,7 @@ test('shows octave sub-glow only on Tonnetz nodes and preserves their fill', asy
   expect(previewNodeStyle.previewOpacity).toBe('0.45');
   expect(previewNodeStyle.labelFill).not.toBe('none');
   await expect(
-    page.locator('.tonnetz-node[data-pitch="12,-8"][data-sub-glow="true"]'),
+    page.locator('.tonnetz-node[data-pitch="-26,16"][data-sub-glow="true"]'),
   ).toBeVisible();
   await page.screenshot({ path: 'test-results/g1-sub-glow-drag.png' });
   await page.mouse.up();

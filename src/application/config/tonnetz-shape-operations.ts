@@ -87,3 +87,19 @@ export function arrangeTonnetzAxes(
   ];
   return copyShape(shape, axes);
 }
+
+export function matchesTonnetzArrangement(
+  space: MusicalSpace,
+  shape: TonnetzShape,
+  arrangement: 'orthogonal' | 'triangular',
+): boolean {
+  const arranged = arrangeTonnetzAxes(space, shape, arrangement);
+  if (arranged === null) return false;
+  return shape.axes.every((axis, index) => {
+    const arrangedAxis = arranged.axes[index];
+    if (arrangedAxis === undefined) return false;
+    const a = axis.horizontalLength;
+    const b = arrangedAxis.horizontalLength;
+    return Math.abs(a - b) <= 1e-9 * Math.max(1, Math.abs(a), Math.abs(b));
+  });
+}
