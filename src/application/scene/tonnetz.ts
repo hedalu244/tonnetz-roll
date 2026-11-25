@@ -19,7 +19,7 @@ function pitchKey(pitch: PythagoreanMonzo): string {
 }
 
 export type TonnetzMetricsInput = Readonly<{
-  pitchRowHeight: number;
+  nodeRadius: number;
   edgeWidthRatio: number;
   nodeBorderWidthRatio: number;
   ringWidthRatio: number;
@@ -27,12 +27,12 @@ export type TonnetzMetricsInput = Readonly<{
 }>;
 
 export function tonnetzMetrics(input: TonnetzMetricsInput): TonnetzMetrics {
-  const rowHeight = finiteNonNegative(input.pitchRowHeight);
+  const nodeRadius = finiteNonNegative(input.nodeRadius);
   return Object.freeze({
-    edgeWidth: rowHeight * finiteNonNegative(input.edgeWidthRatio),
-    nodeBorderWidth: rowHeight * finiteNonNegative(input.nodeBorderWidthRatio),
-    ringWidth: rowHeight * finiteNonNegative(input.ringWidthRatio),
-    labelFontSize: rowHeight * finiteNonNegative(input.labelFontRatio),
+    edgeWidth: nodeRadius * finiteNonNegative(input.edgeWidthRatio),
+    nodeBorderWidth: nodeRadius * finiteNonNegative(input.nodeBorderWidthRatio),
+    ringWidth: nodeRadius * finiteNonNegative(input.ringWidthRatio),
+    labelFontSize: nodeRadius * finiteNonNegative(input.labelFontRatio),
   });
 }
 
@@ -41,8 +41,7 @@ export type TonnetzNodesInput = Readonly<{
   pitchSystem: PitchSystem;
   area: Rect;
   transform: TonnetzTransform | null;
-  pitchRowHeight: number;
-  nodeRadiusRatio: number;
+  nodeRadius: number;
   ringGapRatio: number;
   labelMinFontPx: number;
   spelledLabels: boolean;
@@ -60,7 +59,7 @@ export function buildTonnetzNodes(
   const log2HzPerStep = pitchSystem.log2HzPerStep;
   if (
     transform === null ||
-    input.pitchRowHeight <= 0 ||
+    input.nodeRadius <= 0 ||
     area.width <= 0 ||
     area.height <= 0 ||
     range === null ||
@@ -69,9 +68,8 @@ export function buildTonnetzNodes(
     space.tuning.kind !== 'equal-step'
   )
     return Object.freeze([]);
-  const rowHeight = finiteNonNegative(input.pitchRowHeight);
-  const radius = rowHeight * finiteNonNegative(input.nodeRadiusRatio);
-  const ringRadius = radius + rowHeight * finiteNonNegative(input.ringGapRatio);
+  const radius = finiteNonNegative(input.nodeRadius);
+  const ringRadius = radius + radius * finiteNonNegative(input.ringGapRatio);
   const metrics = input.metrics;
   const drawnRadius = ringRadius + metrics.ringWidth / 2;
   const showLabel = metrics.labelFontSize >= input.labelMinFontPx;

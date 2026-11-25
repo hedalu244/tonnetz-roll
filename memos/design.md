@@ -45,7 +45,7 @@
 ```text
 n = n0 + 12·m.two + 19·m.three
 X = h·m = h.two·m.two + h.three·m.three
-screenX = tonnetzOriginX + pitchRowHeight * tonnetzHorizontalRatio * X
+screenX = tonnetzOriginX + pitchRowHeight * X
 screenY = pitchOriginY - pitchRowHeight * (n - pitchOriginNote)
 ```
 

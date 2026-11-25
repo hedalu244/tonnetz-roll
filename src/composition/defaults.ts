@@ -147,13 +147,11 @@ const DEFAULT_METRONOME_BAR_HZ = 1760 satisfies number;
 const DEFAULT_METRONOME_BEAT_HZ = 880 satisfies number;
 const DEFAULT_METRONOME_CLICK_SECONDS = 0.03 satisfies number;
 const DEFAULT_METRONOME_VELOCITY = 100 satisfies number;
-const DEFAULT_TONNETZ_HORIZONTAL_RATIO = 1 satisfies number;
-const DEFAULT_TONNETZ_NODE_RADIUS_RATIO = 1.75 satisfies number;
-const DEFAULT_TONNETZ_RING_GAP_RATIO = 0.1875 satisfies number;
-const DEFAULT_TONNETZ_RING_WIDTH_RATIO = 0.125 satisfies number;
-const DEFAULT_TONNETZ_NODE_BORDER_WIDTH_RATIO = 0.0625 satisfies number;
-const DEFAULT_TONNETZ_EDGE_WIDTH_RATIO = 0.0625 satisfies number;
-const DEFAULT_TONNETZ_LABEL_FONT_RATIO = 0.8125 satisfies number;
+const DEFAULT_TONNETZ_RING_GAP_RATIO = (3 / 28) satisfies number;
+const DEFAULT_TONNETZ_RING_WIDTH_RATIO = (1 / 14) satisfies number;
+const DEFAULT_TONNETZ_NODE_BORDER_WIDTH_RATIO = (1 / 28) satisfies number;
+const DEFAULT_TONNETZ_EDGE_WIDTH_RATIO = (1 / 28) satisfies number;
+const DEFAULT_TONNETZ_LABEL_FONT_RATIO = (13 / 28) satisfies number;
 const DEFAULT_TONNETZ_LABEL_MIN_FONT_PX = 9 satisfies number;
 export const DEFAULT_NOTE_EDGE_HANDLE_PX = 6 satisfies number;
 const DEFAULT_VELOCITY_TIP_HANDLE_PX = 6 satisfies number;
@@ -1293,8 +1291,6 @@ export const DEFAULT_PITCH_SYSTEM_DEFINITION: PitchSystemDefinition =
 
 export function createDefaultViewConfig(): ViewConfig {
   return Object.freeze({
-    tonnetzHorizontalRatio: DEFAULT_TONNETZ_HORIZONTAL_RATIO,
-    tonnetzNodeRadiusRatio: DEFAULT_TONNETZ_NODE_RADIUS_RATIO,
     tonnetzRingGapRatio: DEFAULT_TONNETZ_RING_GAP_RATIO,
     tonnetzRingWidthRatio: DEFAULT_TONNETZ_RING_WIDTH_RATIO,
     tonnetzNodeBorderWidthRatio: DEFAULT_TONNETZ_NODE_BORDER_WIDTH_RATIO,

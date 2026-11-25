@@ -8,9 +8,10 @@ import { dispatchEditorIntent } from '../fixtures/editor-intent';
 import {
   createDefaultProject,
   createDefaultSession,
-  createDefaultViewConfig,
 } from '../../src/composition/defaults';
 import { createRuntime, dispatch, noteFor } from '../fixtures/c12-runtime';
+import { DEFAULT_APP_CONFIG } from '../fixtures/settings';
+import { DEGENERATE_TONNETZ_DEFORMATION } from '../fixtures/tonnetz-shapes';
 
 function finishPointer(
   editor: EditorController,
@@ -1668,7 +1669,10 @@ describe('C12 runtime', () => {
 
   test('reports unavailable pitch projection and commit errors as notices', () => {
     const editor = createRuntime({
-      view: { ...createDefaultViewConfig(), tonnetzHorizontalRatio: 0 },
+      config: {
+        ...DEFAULT_APP_CONFIG,
+        tonnetzDeformation: DEGENERATE_TONNETZ_DEFORMATION,
+      },
     });
     const key = editor
       .getSnapshot()

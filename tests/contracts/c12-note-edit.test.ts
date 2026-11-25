@@ -39,7 +39,10 @@ import {
 import { dispatchEditorIntent } from '../fixtures/editor-intent';
 import { deepFreeze } from '../fixtures/project';
 import { createPitchSystemFixture } from '../fixtures/pitch';
-import { defaultResolvedTonnetzShape } from '../fixtures/tonnetz-shapes';
+import {
+  DEGENERATE_TONNETZ_DEFORMATION,
+  defaultResolvedTonnetzShape,
+} from '../fixtures/tonnetz-shapes';
 import { mapPointerContext } from '../fixtures/mouse-bindings';
 import {
   NOOP_AUTOSAVE_PORT,
@@ -249,12 +252,12 @@ function velocityProject(starts: readonly number[]): Project {
 describe('C12 note edit runtime', () => {
   test('keeps note movement, resizing, and velocity editing when Tonnetz transform is unavailable', () => {
     const project = noteProject();
-    const view = deepFreeze({
-      ...createDefaultViewConfig(),
-      tonnetzHorizontalRatio: 0,
+    const config = deepFreeze({
+      ...DEFAULT_APP_CONFIG,
+      tonnetzDeformation: DEGENERATE_TONNETZ_DEFORMATION,
     });
 
-    const moveEditor = runtime(project, [], { view });
+    const moveEditor = runtime(project, [], { config });
     expect(moveEditor.getSnapshot().scene.geometry.tonnetz).toBeNull();
     const movePoint = center(rectangle(moveEditor, 'move-me'));
     dispatchEditorIntent(moveEditor, {
@@ -294,11 +297,7 @@ describe('C12 note edit runtime', () => {
         },
       ]);
       return runtime(project, [], {
-        view,
-        config: {
-          ...DEFAULT_APP_CONFIG,
-          mouse: { ...DEFAULT_APP_CONFIG.mouse, bindings },
-        },
+        config: { ...config, mouse: { ...config.mouse, bindings } },
       });
     };
 

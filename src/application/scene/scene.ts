@@ -215,15 +215,16 @@ export function createSceneBuilder(): (input: SceneInput) => EditorScene {
       contentGeometry.tonnetz === null
         ? null
         : nearestNodeDistance(contentGeometry.tonnetz);
-    const nodeSizeBasis =
+    const nodeRadiusCandidate =
       nearestDistance === null
         ? 0
-        : ((input.tonnetzShape?.nodeSize ?? 0) * nearestDistance) /
-          (2 * input.view.tonnetzNodeRadiusRatio);
-    const renderedNodeSizeBasis =
-      Number.isFinite(nodeSizeBasis) && nodeSizeBasis > 0 ? nodeSizeBasis : 0;
+        : ((input.tonnetzShape?.nodeSize ?? 0) * nearestDistance) / 2;
+    const nodeRadius =
+      Number.isFinite(nodeRadiusCandidate) && nodeRadiusCandidate > 0
+        ? nodeRadiusCandidate
+        : 0;
     const metrics = metricsFor({
-      pitchRowHeight: renderedNodeSizeBasis,
+      nodeRadius,
       edgeWidthRatio: input.view.tonnetzEdgeWidthRatio,
       nodeBorderWidthRatio: input.view.tonnetzNodeBorderWidthRatio,
       ringWidthRatio: input.view.tonnetzRingWidthRatio,
@@ -235,8 +236,7 @@ export function createSceneBuilder(): (input: SceneInput) => EditorScene {
         pitchSystem: input.pitchSystem,
         area: contentGeometry.layout.tonnetz,
         transform: contentGeometry.tonnetz,
-        pitchRowHeight: renderedNodeSizeBasis,
-        nodeRadiusRatio: input.view.tonnetzNodeRadiusRatio,
+        nodeRadius,
         ringGapRatio: input.view.tonnetzRingGapRatio,
         labelMinFontPx: input.view.tonnetzLabelMinFontPx,
         spelledLabels: input.layoutPreferences.tonnetzSpelledLabels,

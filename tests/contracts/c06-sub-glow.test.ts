@@ -22,7 +22,10 @@ import {
 } from '../../src/composition/defaults';
 import { deepFreeze } from '../fixtures/project';
 import { timelineDefaults } from '../fixtures/timeline';
-import { defaultResolvedTonnetzShape } from '../fixtures/tonnetz-shapes';
+import {
+  defaultResolvedTonnetzShape,
+  stretchedResolvedTonnetzShape,
+} from '../fixtures/tonnetz-shapes';
 
 const SIZE = Object.freeze({ width: 1000, height: 600 });
 const APPEARANCE = resolveAppearance(
@@ -111,7 +114,9 @@ describe('C06 sub-glow', () => {
     const scene = makeScene(
       makeInput(
         { ...project, notes: [makeNote(project, 'c4', C4)] },
-        { view: { ...createDefaultViewConfig(), tonnetzHorizontalRatio: 0.2 } },
+        {
+          tonnetzShape: stretchedResolvedTonnetzShape(0.2),
+        },
       ),
     );
 

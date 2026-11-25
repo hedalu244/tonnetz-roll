@@ -21,6 +21,7 @@ import {
 } from '../../src/composition/defaults';
 import { deepFreeze } from '../fixtures/project';
 import {
+  DEGENERATE_TONNETZ_DEFORMATION,
   SPELLED_ORTHOGONAL_SHAPE,
   SPELLED_TRIANGULAR_SHAPE,
 } from '../fixtures/tonnetz-shapes';
@@ -177,7 +178,7 @@ describe('C03 Tonnetz shapes', () => {
 
     for (const invalidTransformDeformation of [
       { ...DEFAULT_TONNETZ_DEFORMATION, shear: 1e12 },
-      { ...DEFAULT_TONNETZ_DEFORMATION, stretch: 1e-12 },
+      DEGENERATE_TONNETZ_DEFORMATION,
     ]) {
       expect(
         resolveTonnetzShape(

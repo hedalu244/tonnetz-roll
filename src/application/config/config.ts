@@ -235,8 +235,6 @@ export type TonnetzShapePresets = Readonly<
 export const TONNETZ_SHAPE_MAX_EXTRA_EDGES = 12;
 
 export type ViewConfig = Readonly<{
-  tonnetzHorizontalRatio: number;
-  tonnetzNodeRadiusRatio: number;
   tonnetzRingGapRatio: number;
   tonnetzRingWidthRatio: number;
   tonnetzNodeBorderWidthRatio: number;

@@ -71,6 +71,7 @@ import {
   UNUSED_PROJECT_ENCODER,
   UNUSED_MIDI_ENCODER,
 } from '../fixtures/project-file';
+import { DEGENERATE_TONNETZ_DEFORMATION } from '../fixtures/tonnetz-shapes';
 
 type NavigationOverrides = Readonly<{
   scroll?: Partial<MousePreferences['navigation']['scroll']>;
@@ -619,7 +620,10 @@ describe('C12 viewport', () => {
     editor.dispose();
 
     const noticeEditor = createRuntime({
-      view: { ...createDefaultViewConfig(), tonnetzHorizontalRatio: 0 },
+      config: {
+        ...DEFAULT_APP_CONFIG,
+        tonnetzDeformation: DEGENERATE_TONNETZ_DEFORMATION,
+      },
     });
     const invalidPoint = keyboardPoint(noticeEditor, 0);
     dispatch(noticeEditor, {

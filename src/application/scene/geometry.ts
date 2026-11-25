@@ -230,7 +230,6 @@ function geometryForLayout(input: GeometryForLayoutInput): ViewGeometry {
     pixelsPerTick,
   });
 
-  const tonnetzScale = rowHeight * view.tonnetzHorizontalRatio;
   const transform =
     tonnetzShape === null
       ? null
@@ -238,7 +237,7 @@ function geometryForLayout(input: GeometryForLayoutInput): ViewGeometry {
           space,
           {
             horizontalForm: tonnetzShape.horizontalForm,
-            horizontalScale: tonnetzScale,
+            horizontalScale: rowHeight,
             originX:
               layout.tonnetz.x +
               layout.tonnetz.width / 2 +

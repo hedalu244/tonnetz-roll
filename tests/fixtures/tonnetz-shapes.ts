@@ -9,11 +9,28 @@ import {
   DEFAULT_TONNETZ_SHAPE,
 } from '../../src/composition/defaults';
 
+export const DEGENERATE_TONNETZ_DEFORMATION = Object.freeze({
+  ...DEFAULT_TONNETZ_DEFORMATION,
+  stretch: 1e-12,
+});
+
 export function defaultResolvedTonnetzShape(): ResolvedTonnetzShape {
   const resolved = resolveTonnetzShape(
     createDefaultSpace(),
     DEFAULT_TONNETZ_SHAPE,
     DEFAULT_TONNETZ_DEFORMATION,
+  );
+  if (!resolved.ok) throw new Error(resolved.error.code);
+  return resolved.value;
+}
+
+export function stretchedResolvedTonnetzShape(
+  stretch: number,
+): ResolvedTonnetzShape {
+  const resolved = resolveTonnetzShape(
+    createDefaultSpace(),
+    DEFAULT_TONNETZ_SHAPE,
+    { ...DEFAULT_TONNETZ_DEFORMATION, stretch },
   );
   if (!resolved.ok) throw new Error(resolved.error.code);
   return resolved.value;

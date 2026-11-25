@@ -47,7 +47,10 @@ import {
   timelineDefaults,
 } from '../fixtures/timeline';
 import { gestureOptions } from '../fixtures/gesture';
-import { defaultResolvedTonnetzShape } from '../fixtures/tonnetz-shapes';
+import {
+  defaultResolvedTonnetzShape,
+  stretchedResolvedTonnetzShape,
+} from '../fixtures/tonnetz-shapes';
 
 const SIZE = Object.freeze({ width: 1000, height: 600 });
 const APPEARANCE = resolveAppearance(
@@ -922,7 +925,7 @@ describe('C06 scene', () => {
     const scene = sceneWith(
       makeInput(project, {
         previews: [preview],
-        view: { ...createDefaultViewConfig(), tonnetzHorizontalRatio: 0.1 },
+        tonnetzShape: stretchedResolvedTonnetzShape(0.1),
       }),
     );
     const row = scene.pitchRows.find(({ step }) => step === 0);
@@ -1001,7 +1004,7 @@ describe('C06 scene', () => {
     const project = { ...base, space };
     const scene = sceneWith(
       makeInput(project, {
-        view: { ...createDefaultViewConfig(), tonnetzHorizontalRatio: 0.1 },
+        tonnetzShape: stretchedResolvedTonnetzShape(0.1),
       }),
     );
     const origin = scene.tonnetz.nodes.find(
@@ -1350,7 +1353,7 @@ describe('C06 scene', () => {
     const input = makeInput(
       { ...project, notes: [note] },
       {
-        view: { ...createDefaultViewConfig(), tonnetzHorizontalRatio: 0.2 },
+        tonnetzShape: stretchedResolvedTonnetzShape(0.2),
         displayHead: 120,
       },
     );
@@ -1643,7 +1646,7 @@ describe('C06 scene', () => {
             },
           },
         },
-        view: { ...createDefaultViewConfig(), tonnetzHorizontalRatio: 0.2 },
+        tonnetzShape: stretchedResolvedTonnetzShape(0.2),
       }),
     );
     const scene = buildScene(input);
@@ -1958,7 +1961,7 @@ describe('C06 scene', () => {
     const project = createDefaultProject();
     const input = deepFreeze(
       makeInput(project, {
-        view: { ...createDefaultViewConfig(), tonnetzHorizontalRatio: 0 },
+        tonnetzShape: null,
       }),
     );
     const geometry = buildViewGeometry(input);
