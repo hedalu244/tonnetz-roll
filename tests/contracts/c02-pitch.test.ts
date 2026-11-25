@@ -9,7 +9,10 @@ import {
   buildTonnetzTransform,
   resolveTonnetzShape,
 } from '../../src/core/geometry';
-import { DEFAULT_TONNETZ_SHAPE_PRESETS } from '../../src/composition/defaults';
+import {
+  DEFAULT_TONNETZ_DEFORMATION,
+  DEFAULT_TONNETZ_SHAPE_PRESETS,
+} from '../../src/composition/defaults';
 import {
   inspectPitchSpace,
   monzoLog2Sizes,
@@ -928,6 +931,7 @@ describe('C02 pitch', () => {
     const shape = resolveTonnetzShape(
       deepFreeze(initialSpace),
       deepFreeze(SPELLED_ORTHOGONAL_SHAPE),
+      DEFAULT_TONNETZ_DEFORMATION,
     );
     if (!shape.ok) throw new Error('default Tonnetz shape is invalid');
     const transformFor = (
@@ -1221,6 +1225,7 @@ describe('C02 pitch', () => {
       const shape = resolveTonnetzShape(
         deepFreeze(initialSpace),
         deepFreeze(definition),
+        DEFAULT_TONNETZ_DEFORMATION,
       );
       expect(shape.ok).toBe(true);
       if (!shape.ok) return;
@@ -1297,6 +1302,7 @@ describe('C02 pitch', () => {
       const shape = resolveTonnetzShape(
         deepFreeze(initialSpace),
         deepFreeze(DEFAULT_TONNETZ_SHAPE_PRESETS[preset]),
+        DEFAULT_TONNETZ_DEFORMATION,
       );
       expect(shape.ok).toBe(true);
       if (!shape.ok) return;

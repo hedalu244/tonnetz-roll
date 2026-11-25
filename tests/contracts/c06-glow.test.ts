@@ -21,6 +21,7 @@ import {
 } from '../../src/composition/defaults';
 import { deepFreeze } from '../fixtures/project';
 import { timelineDefaults } from '../fixtures/timeline';
+import { defaultResolvedTonnetzShape } from '../fixtures/tonnetz-shapes';
 
 const SIZE = Object.freeze({ width: 1000, height: 600 });
 const APPEARANCE = resolveAppearance(
@@ -69,6 +70,7 @@ function makeInput(
     displayHead: 0,
     playHead: null,
     view: createDefaultViewConfig(),
+    tonnetzShape: defaultResolvedTonnetzShape(),
     noteEditing: createDefaultAppConfig().mouse.editing,
     pitchSystem: createDefaultPitchSystem(project.space),
     size: SIZE,

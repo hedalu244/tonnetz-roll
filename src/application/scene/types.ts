@@ -6,7 +6,7 @@ import type {
   TickDuration,
   Velocity,
 } from '../../core/model';
-import type { DragSpan } from '../../core/geometry';
+import type { DragSpan, ResolvedTonnetzShape } from '../../core/geometry';
 import type {
   Point,
   PitchAxis,
@@ -81,6 +81,7 @@ export type SceneInput = Readonly<{
   displayHead: number;
   playHead: number | null;
   view: ViewConfig;
+  tonnetzShape: ResolvedTonnetzShape | null;
   noteEditing: SceneNoteEditing;
   pitchSystem: PitchSystem;
   size: SceneSize;

@@ -21,10 +21,10 @@ import type { Note } from '../../src/core/model';
 import { pitchFromMidi } from '../../src/core/midi';
 import {
   createDefaultProject,
-  createDefaultViewConfig,
   DEFAULT_MIDI_REFERENCE,
 } from '../../src/composition/defaults';
 import { deepFreeze } from '../fixtures/project';
+import { defaultResolvedTonnetzShape } from '../fixtures/tonnetz-shapes';
 import { expectEditGestureCommit } from '../fixtures/gesture';
 import { gestureOptions } from '../fixtures/gesture';
 
@@ -38,14 +38,13 @@ function required<T>(result: { ok: true; value: T } | { ok: false }): T {
 }
 
 function note(id: string, velocity: number): Note {
-  const view = createDefaultViewConfig();
   const pitch = required(
     pitchFromMidi(
       project.space,
       required(makeMidiNote(60)),
       DEFAULT_MIDI_REFERENCE,
       {
-        horizontalForm: view.tonnetzHorizontalForm,
+        horizontalForm: defaultResolvedTonnetzShape().horizontalForm,
       },
     ),
   );

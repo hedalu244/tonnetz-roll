@@ -39,6 +39,7 @@ import {
 import { dispatchEditorIntent } from '../fixtures/editor-intent';
 import { deepFreeze } from '../fixtures/project';
 import { createPitchSystemFixture } from '../fixtures/pitch';
+import { defaultResolvedTonnetzShape } from '../fixtures/tonnetz-shapes';
 import { mapPointerContext } from '../fixtures/mouse-bindings';
 import {
   NOOP_AUTOSAVE_PORT,
@@ -77,9 +78,8 @@ function note(
   start: number,
   duration = 240,
 ): Note {
-  const transform = createDefaultViewConfig();
   const spaceProjection = {
-    horizontalForm: transform.tonnetzHorizontalForm,
+    horizontalForm: defaultResolvedTonnetzShape().horizontalForm,
   };
   const pitch = required(
     pitchFromMidi(

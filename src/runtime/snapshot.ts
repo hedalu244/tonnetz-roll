@@ -206,15 +206,16 @@ export function createSnapshotBuilder(dependencies: SnapshotDependencies) {
       ...(timelineSelection === null ? {} : { timelineSelection }),
     };
     const layoutPreferences = dependencies.settings.layoutPreferences;
-    const geometry = buildViewGeometry(
-      state.editor.project,
+    const geometry = buildViewGeometry({
+      project: state.editor.project,
       session,
-      dependencies.settings.viewConfig,
-      dependencies.settings.mouse.editing,
-      state.size,
+      view: dependencies.settings.viewConfig,
+      tonnetzShape: dependencies.settings.resolvedTonnetzShape,
+      noteEditing: dependencies.settings.mouse.editing,
+      size: state.size,
       layoutPreferences,
-      dependencies.settings.pitchSystem,
-    );
+      pitchSystem: dependencies.settings.pitchSystem,
+    });
     const stepPreviews = dependencies.stepInput.previews(
       dependencies.stepInput.stepInputState(),
       geometry.tonnetz,
@@ -246,6 +247,7 @@ export function createSnapshotBuilder(dependencies: SnapshotDependencies) {
         state.editor.session.editHead,
       playHead: dependencies.playback.getPlayHead(),
       view: dependencies.settings.viewConfig,
+      tonnetzShape: dependencies.settings.resolvedTonnetzShape,
       noteEditing: dependencies.settings.mouse.editing,
       pitchSystem: dependencies.settings.pitchSystem,
       size: state.size,

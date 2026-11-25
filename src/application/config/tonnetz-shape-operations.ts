@@ -1,4 +1,4 @@
-import { resolveTonnetzShape } from '../../core/geometry';
+import { solveTonnetzHorizontalForm } from '../../core/geometry';
 import type { MusicalSpace, PythagoreanMonzo } from '../../core/model';
 import type { TonnetzShape } from './config';
 import { deepFreeze } from './deep-freeze';
@@ -28,16 +28,15 @@ function copyShape(
 }
 
 export function retargetTonnetzAxis(
-  space: MusicalSpace,
   shape: TonnetzShape,
   axisIndex: 0 | 1,
   interval: PythagoreanMonzo,
   drawnShape: TonnetzShape,
 ): TonnetzShape {
   let horizontalLength = shape.axes[axisIndex].horizontalLength;
-  const resolved = resolveTonnetzShape(space, drawnShape);
-  if (resolved.ok) {
-    const { two, three } = resolved.value.horizontalForm;
+  const horizontalForm = solveTonnetzHorizontalForm(drawnShape.axes);
+  if (horizontalForm !== null) {
+    const { two, three } = horizontalForm;
     horizontalLength = Number(
       (two * interval.two + three * interval.three).toPrecision(12),
     );

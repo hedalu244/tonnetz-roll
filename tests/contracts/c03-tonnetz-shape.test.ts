@@ -7,6 +7,7 @@ import {
   pitchToPoint,
   nearestNodeDistance,
   resolveTonnetzShape,
+  solveTonnetzHorizontalForm,
   listRepeatedTonnetzEdges,
   sameTonnetzEdge,
 } from '../../src/core/geometry';
@@ -14,6 +15,8 @@ import type { TonnetzShape } from '../../src/core/geometry';
 import type { MusicalSpace } from '../../src/core/model';
 import {
   createDefaultSpace,
+  DEFAULT_TONNETZ_DEFORMATION,
+  DEFAULT_TONNETZ_SHAPE,
   DEFAULT_TONNETZ_SHAPE_PRESETS,
 } from '../../src/composition/defaults';
 import { deepFreeze } from '../fixtures/project';
@@ -124,6 +127,7 @@ function resolve(shape: TonnetzShape, targetSpace: MusicalSpace = space) {
   const result = resolveTonnetzShape(
     deepFreeze(targetSpace),
     deepFreeze(shape),
+    DEFAULT_TONNETZ_DEFORMATION,
   );
   if (!result.ok) throw new Error(result.error.code);
   return result.value;
@@ -139,6 +143,52 @@ function dot(
 }
 
 describe('C03 Tonnetz shapes', () => {
+  test('solves the horizontal form from the two axes', () => {
+    expect(
+      solveTonnetzHorizontalForm(deepFreeze(DEFAULT_TONNETZ_SHAPE.axes)),
+    ).toEqual({ two: 41, three: 67 });
+    expect(
+      solveTonnetzHorizontalForm(deepFreeze(SPELLED_ORTHOGONAL_SHAPE.axes)),
+    ).toEqual({ two: 3.5, three: 4.5 });
+    expect(
+      solveTonnetzHorizontalForm(
+        deepFreeze([
+          DEFAULT_TONNETZ_SHAPE.axes[0],
+          DEFAULT_TONNETZ_SHAPE.axes[0],
+        ] as const),
+      ),
+    ).toBeNull();
+  });
+
+  test('resolves validated deformation and rejects degenerate transforms', () => {
+    const deformation = deepFreeze({
+      mirrored: true,
+      stretch: 1.5,
+      shear: 0.25,
+    });
+    const resolved = resolveTonnetzShape(
+      space,
+      deepFreeze(DEFAULT_TONNETZ_SHAPE),
+      deformation,
+    );
+    expect(resolved).toMatchObject({ ok: true, value: { deformation } });
+    if (!resolved.ok) throw new Error(resolved.error.code);
+    expect(Object.isFrozen(resolved.value.deformation)).toBe(true);
+
+    for (const invalidTransformDeformation of [
+      { ...DEFAULT_TONNETZ_DEFORMATION, shear: 1e12 },
+      { ...DEFAULT_TONNETZ_DEFORMATION, stretch: 1e-12 },
+    ]) {
+      expect(
+        resolveTonnetzShape(
+          space,
+          deepFreeze(DEFAULT_TONNETZ_SHAPE),
+          deepFreeze(invalidTransformDeformation),
+        ),
+      ).toMatchObject({ ok: false, error: { code: 'DegenerateShape' } });
+    }
+  });
+
   test.each(ids)('%s stores the specified expanded definition', (id) => {
     expect(DEFAULT_TONNETZ_SHAPE_PRESETS[id]).toEqual(expected[id]);
     expect(Object.isFrozen(DEFAULT_TONNETZ_SHAPE_PRESETS[id])).toBe(true);
@@ -315,55 +365,71 @@ describe('C03 Tonnetz shapes', () => {
   );
 
   test('validates axes, edges, and node size as exact values', () => {
-    expect(isTonnetzShapeAxes(expected.orthogonal.axes)).toBe(true);
+    expect(isTonnetzShapeAxes(deepFreeze(expected.orthogonal.axes))).toBe(true);
     expect(
-      isTonnetzShapeAxes([
-        { ...expected.orthogonal.axes[0], extra: 1 },
-        expected.orthogonal.axes[1],
-      ]),
+      isTonnetzShapeAxes(
+        deepFreeze([
+          { ...expected.orthogonal.axes[0], extra: 1 },
+          expected.orthogonal.axes[1],
+        ]),
+      ),
     ).toBe(false);
     expect(
-      isTonnetzShapeAxes([
-        { interval: { two: 1, three: 0 }, horizontalLength: 0 },
-        { interval: { two: 2, three: 0 }, horizontalLength: 1 },
-      ]),
+      isTonnetzShapeAxes(
+        deepFreeze([
+          { interval: { two: 1, three: 0 }, horizontalLength: 0 },
+          { interval: { two: 2, three: 0 }, horizontalLength: 1 },
+        ]),
+      ),
     ).toBe(false);
     expect(
-      isTonnetzShapeAxes([
-        { interval: { two: 1, three: 0 }, horizontalLength: 0 },
-        expected.orthogonal.axes[1],
-      ]),
+      isTonnetzShapeAxes(
+        deepFreeze([
+          { interval: { two: 1, three: 0 }, horizontalLength: 0 },
+          expected.orthogonal.axes[1],
+        ]),
+      ),
     ).toBe(false);
     expect(
-      isTonnetzShapeAxes([
-        { ...expected.orthogonal.axes[0], drawEdge: 'yes' },
-        expected.orthogonal.axes[1],
-      ]),
+      isTonnetzShapeAxes(
+        deepFreeze([
+          { ...expected.orthogonal.axes[0], drawEdge: 'yes' },
+          expected.orthogonal.axes[1],
+        ]),
+      ),
     ).toBe(false);
     expect(
-      isTonnetzShapeAxes([
-        {
-          interval: { two: Number.MAX_SAFE_INTEGER + 1, three: 0 },
-          horizontalLength: 0,
-        },
-        { interval: { two: 0, three: 1 }, horizontalLength: 1 },
-      ]),
+      isTonnetzShapeAxes(
+        deepFreeze([
+          {
+            interval: { two: Number.MAX_SAFE_INTEGER + 1, three: 0 },
+            horizontalLength: 0,
+          },
+          { interval: { two: 0, three: 1 }, horizontalLength: 1 },
+        ]),
+      ),
     ).toBe(false);
     expect(
-      isTonnetzShapeAxes([
-        { interval: { two: 1, three: 0 }, horizontalLength: Infinity },
-        { interval: { two: 0, three: 1 }, horizontalLength: 1 },
-      ]),
+      isTonnetzShapeAxes(
+        deepFreeze([
+          { interval: { two: 1, three: 0 }, horizontalLength: Infinity },
+          { interval: { two: 0, three: 1 }, horizontalLength: 1 },
+        ]),
+      ),
     ).toBe(false);
-    expect(isTonnetzExtraEdges([])).toBe(true);
-    expect(isTonnetzExtraEdges([{ two: 0, three: 0 }])).toBe(false);
+    expect(isTonnetzExtraEdges(deepFreeze([]))).toBe(true);
+    expect(isTonnetzExtraEdges(deepFreeze([{ two: 0, three: 0 }]))).toBe(false);
     expect(
-      isTonnetzExtraEdges([
-        { two: 1, three: 2 },
-        { two: -1, three: -2 },
-      ]),
+      isTonnetzExtraEdges(
+        deepFreeze([
+          { two: 1, three: 2 },
+          { two: -1, three: -2 },
+        ]),
+      ),
     ).toBe(true);
-    expect(isTonnetzExtraEdges([{ two: 1, three: 2, extra: 0 }])).toBe(false);
+    expect(
+      isTonnetzExtraEdges(deepFreeze([{ two: 1, three: 2, extra: 0 }])),
+    ).toBe(false);
     expect(isTonnetzNodeSize(1)).toBe(true);
     expect(isTonnetzNodeSize(0)).toBe(false);
     expect(isTonnetzNodeSize(-1)).toBe(false);
@@ -378,6 +444,7 @@ describe('C03 Tonnetz shapes', () => {
           ...expected.orthogonal,
           extra: true,
         }) as unknown as TonnetzShape,
+        DEFAULT_TONNETZ_DEFORMATION,
       ),
     ).toMatchObject({ ok: false, error: { code: 'InvalidShape' } });
     const degenerate: TonnetzShape = {
@@ -396,10 +463,13 @@ describe('C03 Tonnetz shapes', () => {
       extraEdges: [],
       nodeSize: 1,
     };
-    expect(resolveTonnetzShape(space, deepFreeze(degenerate))).toMatchObject({
-      ok: false,
-      error: { code: 'DegenerateShape' },
-    });
+    expect(
+      resolveTonnetzShape(
+        space,
+        deepFreeze(degenerate),
+        DEFAULT_TONNETZ_DEFORMATION,
+      ),
+    ).toMatchObject({ ok: false, error: { code: 'DegenerateShape' } });
     const outOfRange: TonnetzShape = {
       axes: [
         {
@@ -416,10 +486,13 @@ describe('C03 Tonnetz shapes', () => {
       extraEdges: [],
       nodeSize: 1,
     };
-    expect(resolveTonnetzShape(space, deepFreeze(outOfRange))).toMatchObject({
-      ok: false,
-      error: { code: 'OutOfRange' },
-    });
+    expect(
+      resolveTonnetzShape(
+        space,
+        deepFreeze(outOfRange),
+        DEFAULT_TONNETZ_DEFORMATION,
+      ),
+    ).toMatchObject({ ok: false, error: { code: 'OutOfRange' } });
     const invalidShapes: readonly unknown[] = [
       {
         ...expected.orthogonal,
@@ -444,7 +517,11 @@ describe('C03 Tonnetz shapes', () => {
     ];
     for (const invalidShape of invalidShapes)
       expect(
-        resolveTonnetzShape(space, deepFreeze(invalidShape) as TonnetzShape),
+        resolveTonnetzShape(
+          space,
+          deepFreeze(invalidShape) as TonnetzShape,
+          DEFAULT_TONNETZ_DEFORMATION,
+        ),
       ).toMatchObject({ ok: false, error: { code: 'InvalidShape' } });
   });
 
@@ -463,10 +540,13 @@ describe('C03 Tonnetz shapes', () => {
         },
       ],
     };
-    expect(resolveTonnetzShape(space, deepFreeze(parallelAxes))).toMatchObject({
-      ok: false,
-      error: { code: 'ParallelAxes' },
-    });
+    expect(
+      resolveTonnetzShape(
+        space,
+        deepFreeze(parallelAxes),
+        DEFAULT_TONNETZ_DEFORMATION,
+      ),
+    ).toMatchObject({ ok: false, error: { code: 'ParallelAxes' } });
     expect(
       resolveTonnetzShape(
         space,
@@ -474,6 +554,7 @@ describe('C03 Tonnetz shapes', () => {
           ...expected.orthogonal,
           extraEdges: [{ two: 0, three: 0 }],
         }),
+        DEFAULT_TONNETZ_DEFORMATION,
       ),
     ).toMatchObject({ ok: false, error: { code: 'ZeroEdge' } });
     const repeatedEdges = deepFreeze({
@@ -506,7 +587,9 @@ describe('C03 Tonnetz shapes', () => {
       { two: -18, three: 11 },
       { two: 13, three: -8 },
     ]);
-    expect(resolveTonnetzShape(space, repeatedEdges)).toMatchObject({
+    expect(
+      resolveTonnetzShape(space, repeatedEdges, DEFAULT_TONNETZ_DEFORMATION),
+    ).toMatchObject({
       ok: true,
       value: {
         edges: [
@@ -569,7 +652,13 @@ describe('C03 Tonnetz shapes', () => {
       ...firstAxisUndrawn,
       extraEdges: [firstAxisUndrawn.axes[0].interval],
     });
-    expect(resolveTonnetzShape(space, undrawnAxisAsExtra)).toMatchObject({
+    expect(
+      resolveTonnetzShape(
+        space,
+        undrawnAxisAsExtra,
+        DEFAULT_TONNETZ_DEFORMATION,
+      ),
+    ).toMatchObject({
       ok: true,
       value: {
         edges: [
@@ -631,7 +720,9 @@ describe('C03 Tonnetz shapes', () => {
 
   test('does not change the frozen input', () => {
     const input = deepFreeze(expected.orthogonal);
-    expect(resolveTonnetzShape(space, input)).toMatchObject({ ok: true });
+    expect(
+      resolveTonnetzShape(space, input, DEFAULT_TONNETZ_DEFORMATION),
+    ).toMatchObject({ ok: true });
     expect(input).toEqual(expected.orthogonal);
   });
 });

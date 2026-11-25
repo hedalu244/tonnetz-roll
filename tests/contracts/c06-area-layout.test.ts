@@ -20,6 +20,7 @@ import {
 import { resolveAppearance } from '../../src/application/config';
 import { deepFreeze } from '../fixtures/project';
 import { timelineDefaults } from '../fixtures/timeline';
+import { defaultResolvedTonnetzShape } from '../fixtures/tonnetz-shapes';
 
 const SIZE = Object.freeze({ width: 1000, height: 300 });
 const VIEW = deepFreeze({
@@ -680,6 +681,7 @@ describe('C06 editor area layout', () => {
       displayHead: 0,
       playHead: null,
       view: createDefaultViewConfig(),
+      tonnetzShape: defaultResolvedTonnetzShape(),
       noteEditing: config.mouse.editing,
       pitchSystem: createDefaultPitchSystem(project.space),
       size: SIZE,

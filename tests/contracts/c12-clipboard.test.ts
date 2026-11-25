@@ -38,6 +38,7 @@ import {
 } from '../../src/composition/defaults';
 import { dispatchEditorIntent } from '../fixtures/editor-intent';
 import { deepFreeze } from '../fixtures/project';
+import { defaultResolvedTonnetzShape } from '../fixtures/tonnetz-shapes';
 import {
   NOOP_AUTOSAVE_PORT,
   TEST_AUTOSAVE_DELAY_MS,
@@ -80,7 +81,7 @@ function makeProject(): Project {
   ];
   const project: Project = { ...base, tracks, notes: [] };
   const projection = {
-    horizontalForm: createDefaultViewConfig().tonnetzHorizontalForm,
+    horizontalForm: defaultResolvedTonnetzShape().horizontalForm,
   };
   const makeProjectNote = (
     id: string,

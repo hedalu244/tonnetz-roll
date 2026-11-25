@@ -121,6 +121,7 @@ export function createEditorRuntimeModules(
     state,
     layoutPreferences: () => settings.layoutPreferences,
     viewConfig: () => settings.viewConfig,
+    resolvedTonnetzShape: () => settings.resolvedTonnetzShape,
     pitchSystem: () => settings.pitchSystem,
     addNotice: notices.addNotice,
     publishSnapshot,

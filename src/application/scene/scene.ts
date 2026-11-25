@@ -172,6 +172,7 @@ export function createSceneBuilder(): (input: SceneInput) => EditorScene {
       viewport: session.viewport,
       velocityLane,
       view: input.view,
+      tonnetzShape: input.tonnetzShape,
       noteEditing: input.noteEditing,
       size: input.size,
       layoutPreferences,
@@ -182,6 +183,7 @@ export function createSceneBuilder(): (input: SceneInput) => EditorScene {
       space: project.space,
       viewport: session.viewport,
       view: input.view,
+      tonnetzShape: input.tonnetzShape,
       noteEditing: input.noteEditing,
       pitchSystem: input.pitchSystem,
       layout: geometry.contentLayout,
@@ -216,7 +218,7 @@ export function createSceneBuilder(): (input: SceneInput) => EditorScene {
     const nodeSizeBasis =
       nearestDistance === null
         ? 0
-        : (input.view.tonnetzNodeSize * nearestDistance) /
+        : ((input.tonnetzShape?.nodeSize ?? 0) * nearestDistance) /
           (2 * input.view.tonnetzNodeRadiusRatio);
     const renderedNodeSizeBasis =
       Number.isFinite(nodeSizeBasis) && nodeSizeBasis > 0 ? nodeSizeBasis : 0;
@@ -251,7 +253,7 @@ export function createSceneBuilder(): (input: SceneInput) => EditorScene {
 
     const edges = reuseEdges(
       edgesFor({
-        edges: input.view.tonnetzEdges,
+        edges: input.tonnetzShape?.edges ?? Object.freeze([]),
         space: project.space,
         transform: contentGeometry.tonnetz,
         nodes: baseNodes,

@@ -37,6 +37,7 @@ import {
   createDefaultViewConfig,
   createThemePresets,
   createDefaultPitchSystem,
+  DEFAULT_TONNETZ_DEFORMATION,
   DEFAULT_TONNETZ_SHAPE_PRESETS,
 } from '../../src/composition/defaults';
 import { resolveAppearance } from '../../src/application/config';
@@ -46,6 +47,7 @@ import {
   timelineDefaults,
 } from '../fixtures/timeline';
 import { gestureOptions } from '../fixtures/gesture';
+import { defaultResolvedTonnetzShape } from '../fixtures/tonnetz-shapes';
 
 const SIZE = Object.freeze({ width: 1000, height: 600 });
 const APPEARANCE = resolveAppearance(
@@ -93,6 +95,7 @@ function makeInput(
     displayHead: 0,
     playHead: null,
     view: createDefaultViewConfig(),
+    tonnetzShape: defaultResolvedTonnetzShape(),
     noteEditing: createDefaultAppConfig().mouse.editing,
     pitchSystem: createDefaultPitchSystem(project.space),
     size: SIZE,
@@ -734,15 +737,7 @@ describe('C06 scene', () => {
 
   test('clips the marquee rectangle to the roll scene', () => {
     const input = makeInput();
-    const roll = buildViewGeometry(
-      input.project,
-      input.session,
-      input.view,
-      input.noteEditing,
-      input.size,
-      input.layoutPreferences,
-      input.pitchSystem,
-    ).layout.roll;
+    const roll = buildViewGeometry(input).layout.roll;
     const marquee = {
       x: roll.x - 10,
       y: roll.y + 5,
@@ -828,15 +823,13 @@ describe('C06 scene', () => {
     const shape = resolveTonnetzShape(
       project.space,
       deepFreeze(DEFAULT_TONNETZ_SHAPE_PRESETS['wicki-hayden']),
+      DEFAULT_TONNETZ_DEFORMATION,
     );
     if (!shape.ok) throw new Error('Wicki–Hayden fixture shape is invalid');
-    const view = {
-      ...createDefaultViewConfig(),
-      tonnetzHorizontalForm: shape.value.horizontalForm,
-      tonnetzEdges: shape.value.edges,
-      tonnetzNodeSize: shape.value.nodeSize,
-    };
-    const regularInput = deepFreeze(makeInput(project, { view }));
+    const regularInput = deepFreeze(
+      makeInput(project, { tonnetzShape: shape.value }),
+    );
+    const view = createDefaultViewConfig();
     const spelledInput = deepFreeze({
       ...regularInput,
       layoutPreferences: {
@@ -871,12 +864,18 @@ describe('C06 scene', () => {
       tonnetzLabelMinFontPx: Number.MAX_SAFE_INTEGER,
     };
     const hiddenRegular = buildScene(
-      deepFreeze(makeInput(project, { view: smallLabelView })),
+      deepFreeze(
+        makeInput(project, {
+          view: smallLabelView,
+          tonnetzShape: shape.value,
+        }),
+      ),
     );
     const hiddenSpelled = buildScene(
       deepFreeze(
         makeInput(project, {
           view: smallLabelView,
+          tonnetzShape: shape.value,
           layoutPreferences: {
             ...createDefaultAppConfig().layout,
             tonnetzSpelledLabels: true,
@@ -1337,15 +1336,7 @@ describe('C06 scene', () => {
   test('uses the supplied pitch system for view geometry', () => {
     const project = createDefaultProject();
     const input = deepFreeze(makeInput(project));
-    const geometry = buildViewGeometry(
-      input.project,
-      input.session,
-      input.view,
-      input.noteEditing,
-      input.size,
-      input.layoutPreferences,
-      input.pitchSystem,
-    );
+    const geometry = buildViewGeometry(input);
     const scene = buildScene(input);
 
     expect(geometry.pitchAxis.referenceHz).toBe(input.pitchSystem.originHz);
@@ -1885,7 +1876,7 @@ describe('C06 scene', () => {
     const noEdges = build(
       deepFreeze({
         ...input,
-        view: { ...input.view, tonnetzEdges: [] },
+        tonnetzShape: { ...input.tonnetzShape!, edges: [] },
       }),
     );
     expect(noEdges.tonnetz.edges).toEqual([]);
@@ -1893,9 +1884,9 @@ describe('C06 scene', () => {
     const fourEdges = build(
       deepFreeze({
         ...input,
-        view: {
-          ...input.view,
-          tonnetzEdges: [...input.view.tonnetzEdges, { two: 2, three: 0 }],
+        tonnetzShape: {
+          ...input.tonnetzShape!,
+          edges: [...input.tonnetzShape!.edges, { two: 2, three: 0 }],
         },
       }),
     );
@@ -1906,13 +1897,13 @@ describe('C06 scene', () => {
     const small = build(
       deepFreeze({
         ...input,
-        view: { ...input.view, tonnetzNodeSize: 0.5 },
+        tonnetzShape: { ...input.tonnetzShape!, nodeSize: 0.5 },
       }),
     );
     const large = build(
       deepFreeze({
         ...input,
-        view: { ...input.view, tonnetzNodeSize: 1 },
+        tonnetzShape: { ...input.tonnetzShape!, nodeSize: 1 },
       }),
     );
     const smallNode = small.tonnetz.nodes.find(
@@ -1931,15 +1922,7 @@ describe('C06 scene', () => {
 
   test('sets the node diameter from the nearest lattice interval and scales with zoom', () => {
     const input = deepFreeze(makeInput());
-    const geometry = buildViewGeometry(
-      input.project,
-      input.session,
-      input.view,
-      input.noteEditing,
-      input.size,
-      input.layoutPreferences,
-      input.pitchSystem,
-    );
+    const geometry = buildViewGeometry(input);
     if (geometry.tonnetz === null)
       throw new Error('default Tonnetz geometry is unavailable');
     const distance = nearestNodeDistance(geometry.tonnetz);
@@ -1949,7 +1932,7 @@ describe('C06 scene', () => {
     );
     expect(node).toBeDefined();
     expect(node!.radius).toBeCloseTo(
-      (input.view.tonnetzNodeSize * distance) / 2,
+      ((input.tonnetzShape?.nodeSize ?? 0) * distance) / 2,
       10,
     );
     expect(node!.radius).toBeCloseTo(28, 10);
@@ -1978,15 +1961,7 @@ describe('C06 scene', () => {
         view: { ...createDefaultViewConfig(), tonnetzHorizontalRatio: 0 },
       }),
     );
-    const geometry = buildViewGeometry(
-      input.project,
-      input.session,
-      input.view,
-      input.noteEditing,
-      input.size,
-      input.layoutPreferences,
-      input.pitchSystem,
-    );
+    const geometry = buildViewGeometry(input);
     const scene = buildScene(input);
 
     expect(geometry.tonnetz).toBeNull();
@@ -2002,9 +1977,9 @@ describe('C06 scene', () => {
     const project = createDefaultProject();
     const input = deepFreeze(
       makeInput(project, {
-        view: {
-          ...createDefaultViewConfig(),
-          tonnetzHorizontalForm: { two: 12, three: 19 },
+        tonnetzShape: {
+          ...defaultResolvedTonnetzShape(),
+          horizontalForm: { two: 12, three: 19 },
         },
       }),
     );

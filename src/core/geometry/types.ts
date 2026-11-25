@@ -52,6 +52,7 @@ export type TonnetzShape = Readonly<{
 }>;
 export type ResolvedTonnetzShape = Readonly<{
   horizontalForm: MonzoForm;
+  deformation: TonnetzDeformation;
   edges: readonly PythagoreanMonzo[];
   nodeSize: number;
 }>;

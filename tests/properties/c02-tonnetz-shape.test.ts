@@ -11,6 +11,7 @@ import {
 } from '../../src/core/pitch';
 import {
   createDefaultSpace,
+  DEFAULT_TONNETZ_DEFORMATION,
   DEFAULT_TONNETZ_SHAPE_PRESETS,
 } from '../../src/composition/defaults';
 import { deepFreeze } from '../fixtures/project';
@@ -40,7 +41,11 @@ test('C02 representatives stay deterministic and minimize X for every shape pres
       fc.double({ min: -2, max: 2, noNaN: true, noDefaultInfinity: true }),
       fc.double({ min: 0.25, max: 4, noNaN: true, noDefaultInfinity: true }),
       (definition, step, mirrored, shear, stretch) => {
-        const shape = resolveTonnetzShape(space, deepFreeze(definition));
+        const shape = resolveTonnetzShape(
+          space,
+          deepFreeze(definition),
+          DEFAULT_TONNETZ_DEFORMATION,
+        );
         if (!shape.ok) throw new Error(shape.error.code);
         const projectionFor = (targetStretch: number, targetShear: number) => {
           const transform = buildTonnetzTransform(

@@ -179,7 +179,7 @@ export function TonnetzShapeDialog({
   function updateShape(next: TonnetzShape) {
     setCustomMode(true);
     setDraft(next);
-    const issue = inspectTonnetzShape(space, next);
+    const issue = inspectTonnetzShape(space, next, deformation);
     setShapeIssue(issue);
     if (issue === null) {
       onIntent({ type: 'update-tonnetz-shape', patch: next });
@@ -201,7 +201,7 @@ export function TonnetzShapeDialog({
   }
 
   function updateInterval(index: 0 | 1, interval: PythagoreanMonzo) {
-    updateShape(retargetTonnetzAxis(space, draft, index, interval, shape));
+    updateShape(retargetTonnetzAxis(draft, index, interval, shape));
   }
 
   function updateEdge(index: number, interval: PythagoreanMonzo) {

@@ -30,6 +30,7 @@ import {
 } from '../../src/application/config';
 import { deepFreeze } from '../fixtures/project';
 import { timelineDefaults } from '../fixtures/timeline';
+import { defaultResolvedTonnetzShape } from '../fixtures/tonnetz-shapes';
 
 const SIZE = Object.freeze({ width: 1000, height: 600 });
 const APPEARANCE = resolveAppearance(
@@ -228,6 +229,7 @@ describe('C06 scene builder', () => {
     displayHead: 10,
     playHead: 10,
     view: createDefaultViewConfig(),
+    tonnetzShape: defaultResolvedTonnetzShape(),
     noteEditing: createDefaultAppConfig().mouse.editing,
     pitchSystem: createDefaultPitchSystem(project.space),
     size: SIZE,

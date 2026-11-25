@@ -308,21 +308,14 @@ export function editableNoteRects(
     | 'project'
     | 'session'
     | 'view'
+    | 'tonnetzShape'
     | 'noteEditing'
     | 'pitchSystem'
     | 'size'
     | 'layoutPreferences'
   >,
 ): readonly Readonly<{ id: NoteId; rect: Rect }>[] {
-  const geometry = buildViewGeometry(
-    input.project,
-    input.session,
-    input.view,
-    input.noteEditing,
-    input.size,
-    input.layoutPreferences,
-    input.pitchSystem,
-  );
+  const geometry = buildViewGeometry(input);
   return Object.freeze(
     input.project.notes.flatMap((note) => {
       const track = input.project.tracks.find(({ id }) => id === note.trackId);

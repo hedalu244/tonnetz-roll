@@ -10,7 +10,6 @@ import type { TimelineDefaults } from '../core/timeline';
 import { microsecondsPerQuarterFromBpm } from '../core/timeline';
 import { MIDI_NOTE_MAX, nextTrackColor, validateProject } from '../core/model';
 import { MODIFIER_KEYS } from '../application/config';
-import { resolveTonnetzShape } from '../core/geometry';
 import type {
   TonnetzAxis,
   TonnetzDeformation,
@@ -1293,16 +1292,7 @@ export const DEFAULT_PITCH_SYSTEM_DEFINITION: PitchSystemDefinition =
   });
 
 export function createDefaultViewConfig(): ViewConfig {
-  const shape = resolveTonnetzShape(
-    createDefaultSpace(),
-    DEFAULT_TONNETZ_SHAPE,
-  );
-  if (!shape.ok) throw new Error('既定のトネッツ図の形が不正です。');
   return Object.freeze({
-    tonnetzHorizontalForm: shape.value.horizontalForm,
-    tonnetzEdges: shape.value.edges,
-    tonnetzNodeSize: shape.value.nodeSize,
-    tonnetzDeformation: DEFAULT_TONNETZ_DEFORMATION,
     tonnetzHorizontalRatio: DEFAULT_TONNETZ_HORIZONTAL_RATIO,
     tonnetzNodeRadiusRatio: DEFAULT_TONNETZ_NODE_RADIUS_RATIO,
     tonnetzRingGapRatio: DEFAULT_TONNETZ_RING_GAP_RATIO,

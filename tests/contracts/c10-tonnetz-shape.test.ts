@@ -14,6 +14,7 @@ import {
   createDefaultSpace,
   DEFAULT_TONNETZ_SHAPE,
   DEFAULT_TONNETZ_SHAPE_PRESETS,
+  DEFAULT_TONNETZ_DEFORMATION,
 } from '../../src/composition/defaults';
 import { resolveTonnetzShape } from '../../src/core/geometry';
 import { deepFreeze } from '../fixtures/project';
@@ -24,14 +25,18 @@ describe('C10 Tonnetz shape settings', () => {
     const space = deepFreeze(createDefaultSpace());
     const shape = deepFreeze(SPELLED_ORTHOGONAL_SHAPE);
     const interval = deepFreeze({ two: 13, three: -8 });
-    const result = retargetTonnetzAxis(space, shape, 1, interval, shape);
+    const result = retargetTonnetzAxis(shape, 1, interval, shape);
 
     expect(result.axes[1]).toEqual({
       interval,
       horizontalLength: 9.5,
       drawEdge: shape.axes[1].drawEdge,
     });
-    const resolved = resolveTonnetzShape(space, result);
+    const resolved = resolveTonnetzShape(
+      space,
+      result,
+      DEFAULT_TONNETZ_DEFORMATION,
+    );
     if (!resolved.ok) throw new Error('retargeted shape should resolve');
     expect(resolved.value.horizontalForm).toEqual({ two: 3.5, three: 4.5 });
     expect(result.axes[0]).toEqual(shape.axes[0]);
@@ -49,7 +54,6 @@ describe('C10 Tonnetz shape settings', () => {
     const space = deepFreeze(createDefaultSpace());
     const shape = deepFreeze(DEFAULT_TONNETZ_SHAPE);
     const result = retargetTonnetzAxis(
-      space,
       shape,
       1,
       deepFreeze({ two: -6, three: 4 }),
@@ -57,7 +61,11 @@ describe('C10 Tonnetz shape settings', () => {
     );
 
     expect(result.axes[1]?.horizontalLength).toBe(22);
-    const resolved = resolveTonnetzShape(space, result);
+    const resolved = resolveTonnetzShape(
+      space,
+      result,
+      DEFAULT_TONNETZ_DEFORMATION,
+    );
     expect(resolved).toMatchObject({
       ok: true,
       value: { horizontalForm: { two: 41, three: 67 } },
@@ -74,21 +82,21 @@ describe('C10 Tonnetz shape settings', () => {
       ] as const,
     });
 
-    expect(resolveTonnetzShape(space, shape)).toMatchObject({
+    expect(
+      resolveTonnetzShape(space, shape, DEFAULT_TONNETZ_DEFORMATION),
+    ).toMatchObject({
       ok: true,
       value: { horizontalForm: { two: 38, three: 62 } },
     });
   });
 
   test('keeps the current horizontal position when the drawn shape is unusable', () => {
-    const space = deepFreeze(createDefaultSpace());
     const shape = deepFreeze(DEFAULT_TONNETZ_SHAPE);
     const unusableDrawnShape = deepFreeze({
       ...shape,
       axes: [shape.axes[0], shape.axes[0]] as const,
     });
     const result = retargetTonnetzAxis(
-      space,
       shape,
       1,
       deepFreeze({ two: 13, three: -8 }),
@@ -102,7 +110,6 @@ describe('C10 Tonnetz shape settings', () => {
   });
 
   test('can return from parallel axes using the drawn shape', () => {
-    const space = deepFreeze(createDefaultSpace());
     const drawnShape = deepFreeze(DEFAULT_TONNETZ_SHAPE);
     const unusableShape = deepFreeze({
       ...drawnShape,
@@ -116,7 +123,6 @@ describe('C10 Tonnetz shape settings', () => {
       ] as const,
     });
     const result = retargetTonnetzAxis(
-      space,
       unusableShape,
       0,
       deepFreeze({ two: 5, three: -3 }),
@@ -296,7 +302,9 @@ describe('C10 Tonnetz shape settings', () => {
   test('inspects every shape issue and accepts a usable shape', () => {
     const space = deepFreeze(createDefaultSpace());
     const shape = deepFreeze(DEFAULT_TONNETZ_SHAPE);
-    expect(inspectTonnetzShape(space, shape)).toBeNull();
+    expect(
+      inspectTonnetzShape(space, shape, DEFAULT_TONNETZ_DEFORMATION),
+    ).toBeNull();
     expect(
       inspectTonnetzShape(
         space,
@@ -304,12 +312,14 @@ describe('C10 Tonnetz shape settings', () => {
           ...shape,
           axes: [shape.axes[0], shape.axes[0]],
         }),
+        DEFAULT_TONNETZ_DEFORMATION,
       ),
     ).toBe('ParallelAxes');
     expect(
       inspectTonnetzShape(
         space,
         deepFreeze({ ...shape, extraEdges: [{ two: 0, three: 0 }] }),
+        DEFAULT_TONNETZ_DEFORMATION,
       ),
     ).toBe('ZeroEdge');
     expect(
@@ -325,6 +335,7 @@ describe('C10 Tonnetz shape settings', () => {
             },
           ],
         }),
+        DEFAULT_TONNETZ_DEFORMATION,
       ),
     ).toBeNull();
     expect(
@@ -345,6 +356,7 @@ describe('C10 Tonnetz shape settings', () => {
             },
           ],
         }),
+        DEFAULT_TONNETZ_DEFORMATION,
       ),
     ).toBe('DegenerateShape');
     expect(
@@ -365,10 +377,15 @@ describe('C10 Tonnetz shape settings', () => {
             },
           ],
         }),
+        DEFAULT_TONNETZ_DEFORMATION,
       ),
     ).toBe('OutOfRange');
     expect(
-      inspectTonnetzShape(space, deepFreeze({ ...shape, nodeSize: 0 })),
+      inspectTonnetzShape(
+        space,
+        deepFreeze({ ...shape, nodeSize: 0 }),
+        DEFAULT_TONNETZ_DEFORMATION,
+      ),
     ).toBe('InvalidShape');
     const tooManyEdges = Array.from(
       { length: TONNETZ_SHAPE_MAX_EXTRA_EDGES + 1 },
@@ -381,6 +398,7 @@ describe('C10 Tonnetz shape settings', () => {
       inspectTonnetzShape(
         space,
         deepFreeze({ ...shape, extraEdges: tooManyEdges }),
+        DEFAULT_TONNETZ_DEFORMATION,
       ),
     ).toBe('TooManyEdges');
   });
@@ -397,7 +415,9 @@ describe('C10 Tonnetz shape settings', () => {
         { two: -1, three: -2 },
       ],
     });
-    expect(inspectTonnetzShape(space, repeatedShape)).toBeNull();
+    expect(
+      inspectTonnetzShape(space, repeatedShape, DEFAULT_TONNETZ_DEFORMATION),
+    ).toBeNull();
 
     const loaded = resolveConfig(
       defaults,

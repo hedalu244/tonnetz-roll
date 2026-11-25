@@ -690,6 +690,7 @@ export function createPointerGestureStart(
           project: context.state.editor.project,
           session: context.state.editor.session,
           view: context.viewConfig(),
+          tonnetzShape: context.resolvedTonnetzShape(),
           noteEditing: mousePreferences.editing,
           pitchSystem: context.pitchSystem(),
           size: context.state.size,

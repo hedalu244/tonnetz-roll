@@ -1,4 +1,23 @@
-import type { TonnetzShape } from '../../src/core/geometry';
+import {
+  resolveTonnetzShape,
+  type ResolvedTonnetzShape,
+  type TonnetzShape,
+} from '../../src/core/geometry';
+import {
+  createDefaultSpace,
+  DEFAULT_TONNETZ_DEFORMATION,
+  DEFAULT_TONNETZ_SHAPE,
+} from '../../src/composition/defaults';
+
+export function defaultResolvedTonnetzShape(): ResolvedTonnetzShape {
+  const resolved = resolveTonnetzShape(
+    createDefaultSpace(),
+    DEFAULT_TONNETZ_SHAPE,
+    DEFAULT_TONNETZ_DEFORMATION,
+  );
+  if (!resolved.ok) throw new Error(resolved.error.code);
+  return resolved.value;
+}
 
 export const SPELLED_ORTHOGONAL_SHAPE: TonnetzShape = Object.freeze({
   axes: Object.freeze([

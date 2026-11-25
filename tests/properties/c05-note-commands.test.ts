@@ -17,15 +17,15 @@ import {
 } from '../../src/application/interaction';
 import {
   createDefaultProject,
-  createDefaultViewConfig,
   createDefaultPitchSystem,
 } from '../../src/composition/defaults';
 import { deepFreeze } from '../fixtures/project';
+import { defaultResolvedTonnetzShape } from '../fixtures/tonnetz-shapes';
 
 const project = deepFreeze(createDefaultProject());
 const pitchSystem = createDefaultPitchSystem(project.space);
 const projection = {
-  horizontalForm: createDefaultViewConfig().tonnetzHorizontalForm,
+  horizontalForm: defaultResolvedTonnetzShape().horizontalForm,
 };
 const pitch = representGridStep(project.space, 0, projection);
 if (!pitch.ok) throw new Error('fixture pitch is invalid');

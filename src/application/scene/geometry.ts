@@ -1,6 +1,6 @@
 import type { Project } from '../../core/model';
 import { buildTonnetzTransform } from '../../core/geometry';
-import type { Point, Rect } from '../../core/geometry';
+import type { Point, Rect, ResolvedTonnetzShape } from '../../core/geometry';
 import type { PitchSystem } from '../../core/pitch';
 import { editorAreaLayout, velocityLaneDisplay } from '../editor';
 import type { EditorSession } from '../editor';
@@ -65,6 +65,7 @@ export type MakeViewGeometryInput = Readonly<{
   viewport: EditorSession['viewport'];
   velocityLane: AreaDisplay;
   view: ViewConfig;
+  tonnetzShape: ResolvedTonnetzShape | null;
   noteEditing: SceneNoteEditing;
   size: Readonly<{ width: number; height: number }>;
   layoutPreferences: LayoutPreferences;
@@ -78,6 +79,7 @@ export function makeViewGeometry(input: MakeViewGeometryInput): ViewGeometry {
     viewport,
     velocityLane,
     view,
+    tonnetzShape,
     noteEditing,
     size,
     layoutPreferences,
@@ -132,15 +134,16 @@ export function makeViewGeometry(input: MakeViewGeometryInput): ViewGeometry {
     valueLayout.velocity,
     view.velocityLaneTopMarginPx,
   );
-  const geometry = geometryForLayout(
+  const geometry = geometryForLayout({
     space,
     viewport,
     view,
+    tonnetzShape,
     noteEditing,
     layout,
     velocityValueArea,
     pitchSystem,
-  );
+  });
   return Object.freeze({ ...geometry, contentLayout, contentOffsets });
 }
 
@@ -148,6 +151,7 @@ export type DrawingGeometryInput = Readonly<{
   space: Project['space'];
   viewport: EditorSession['viewport'];
   view: ViewConfig;
+  tonnetzShape: ResolvedTonnetzShape | null;
   noteEditing: SceneNoteEditing;
   pitchSystem: PitchSystem;
   layout: ViewGeometry['contentLayout'];
@@ -156,15 +160,19 @@ export type DrawingGeometryInput = Readonly<{
 }>;
 
 export function drawingGeometry(input: DrawingGeometryInput): ViewGeometry {
-  const content = geometryForLayout(
-    input.space,
-    input.viewport,
-    input.view,
-    input.noteEditing,
-    input.layout,
-    toDrawingRect(input.velocityValueArea, input.contentOffsets.velocity),
-    input.pitchSystem,
-  );
+  const content = geometryForLayout({
+    space: input.space,
+    viewport: input.viewport,
+    view: input.view,
+    tonnetzShape: input.tonnetzShape,
+    noteEditing: input.noteEditing,
+    layout: input.layout,
+    velocityValueArea: toDrawingRect(
+      input.velocityValueArea,
+      input.contentOffsets.velocity,
+    ),
+    pitchSystem: input.pitchSystem,
+  });
   return Object.freeze({
     ...content,
     contentLayout: input.layout,
@@ -172,15 +180,28 @@ export function drawingGeometry(input: DrawingGeometryInput): ViewGeometry {
   });
 }
 
-function geometryForLayout(
-  space: Project['space'],
-  viewport: EditorSession['viewport'],
-  view: ViewConfig,
-  noteEditing: SceneNoteEditing,
-  layout: ViewGeometry['layout'],
-  velocityValueArea: Rect,
-  pitchSystem: PitchSystem,
-): ViewGeometry {
+type GeometryForLayoutInput = Readonly<{
+  space: Project['space'];
+  viewport: EditorSession['viewport'];
+  view: ViewConfig;
+  tonnetzShape: ResolvedTonnetzShape | null;
+  noteEditing: SceneNoteEditing;
+  layout: ViewGeometry['layout'];
+  velocityValueArea: Rect;
+  pitchSystem: PitchSystem;
+}>;
+
+function geometryForLayout(input: GeometryForLayoutInput): ViewGeometry {
+  const {
+    space,
+    viewport,
+    view,
+    tonnetzShape,
+    noteEditing,
+    layout,
+    velocityValueArea,
+    pitchSystem,
+  } = input;
   const rulerHeight = layout.roll.y;
   const rollX = layout.roll.x;
 
@@ -210,19 +231,24 @@ function geometryForLayout(
   });
 
   const tonnetzScale = rowHeight * view.tonnetzHorizontalRatio;
-  const transformResult = buildTonnetzTransform(
-    space,
-    {
-      horizontalForm: view.tonnetzHorizontalForm,
-      horizontalScale: tonnetzScale,
-      originX:
-        layout.tonnetz.x +
-        layout.tonnetz.width / 2 +
-        (Number.isFinite(viewport.tonnetzPanX) ? viewport.tonnetzPanX : 0),
-      deformation: view.tonnetzDeformation,
-    },
-    pitchAxis,
-  );
+  const transform =
+    tonnetzShape === null
+      ? null
+      : buildTonnetzTransform(
+          space,
+          {
+            horizontalForm: tonnetzShape.horizontalForm,
+            horizontalScale: tonnetzScale,
+            originX:
+              layout.tonnetz.x +
+              layout.tonnetz.width / 2 +
+              (Number.isFinite(viewport.tonnetzPanX)
+                ? viewport.tonnetzPanX
+                : 0),
+            deformation: tonnetzShape.deformation,
+          },
+          pitchAxis,
+        );
 
   return Object.freeze({
     layout,
@@ -230,7 +256,7 @@ function geometryForLayout(
     contentOffsets: ZERO_CONTENT_OFFSETS,
     pitchAxis,
     timeAxis,
-    tonnetz: transformResult.ok ? transformResult.value : null,
+    tonnetz: transform?.ok ? transform.value : null,
     noteEdgeHandlePx: finiteNonNegative(noteEditing.noteEdgeHandlePx),
     resizeLeftEnabled: noteEditing.resizeLeftEnabled,
     velocityTipHandlePx: finiteNonNegative(view.velocityTipHandlePx),
@@ -299,23 +325,29 @@ function makeVelocityValueArea(area: Rect, topMarginPx: number): Rect {
 }
 
 export function buildViewGeometry(
-  project: Project,
-  session: EditorSession,
-  view: ViewConfig,
-  noteEditing: SceneNoteEditing,
-  size: Readonly<{ width: number; height: number }>,
-  layoutPreferences: LayoutPreferences,
-  pitchSystem: SceneInput['pitchSystem'],
+  input: Pick<
+    SceneInput,
+    | 'project'
+    | 'session'
+    | 'view'
+    | 'tonnetzShape'
+    | 'noteEditing'
+    | 'size'
+    | 'layoutPreferences'
+    | 'pitchSystem'
+  >,
 ): ViewGeometry {
+  const { project, session } = input;
   return makeViewGeometry({
     space: project.space,
     viewport: session.viewport,
     velocityLane: velocityLaneDisplay(session),
-    view,
-    noteEditing,
-    size,
-    layoutPreferences,
-    pitchSystem,
+    view: input.view,
+    tonnetzShape: input.tonnetzShape,
+    noteEditing: input.noteEditing,
+    size: input.size,
+    layoutPreferences: input.layoutPreferences,
+    pitchSystem: input.pitchSystem,
     layoutAnchor: null,
   });
 }

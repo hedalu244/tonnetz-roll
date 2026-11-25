@@ -23,6 +23,7 @@ export {
   isTonnetzShapeAxes,
   isTonnetzExtraEdges,
   listRepeatedTonnetzEdges,
+  solveTonnetzHorizontalForm,
   resolveTonnetzShape,
   sameTonnetzEdge,
 } from './tonnetz-shape';

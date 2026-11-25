@@ -45,6 +45,7 @@ import {
   TEST_AUTOSAVE_DELAY_MS,
 } from '../fixtures/autosave';
 import { timelineDefaults } from '../fixtures/timeline';
+import { defaultResolvedTonnetzShape } from '../fixtures/tonnetz-shapes';
 import {
   DEFAULT_THEME_PRESETS,
   NOOP_CONFIG_STORAGE,
@@ -100,7 +101,7 @@ function makeNoteValue(project: Project, seed: NoteSeed): Note {
       required(makeMidiNote(seed.midi)),
       DEFAULT_MIDI_REFERENCE,
       {
-        horizontalForm: createDefaultViewConfig().tonnetzHorizontalForm,
+        horizontalForm: defaultResolvedTonnetzShape().horizontalForm,
       },
     ),
   );

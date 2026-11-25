@@ -8,6 +8,7 @@ import type {
 import { buildTonnetzTransform } from './geometry';
 import type {
   ResolvedTonnetzShape,
+  TonnetzDeformation,
   TonnetzShape,
   TonnetzShapeError,
 } from './types';
@@ -33,6 +34,14 @@ function isMonzo(value: unknown): value is PythagoreanMonzo {
 function normalizedTonnetzEdgeKey(edge: PythagoreanMonzo): string {
   const sign = edge.two < 0 || (edge.two === 0 && edge.three < 0) ? -1 : 1;
   return `${sign * edge.two},${sign * edge.three}`;
+}
+
+function axesDeterminant(axes: TonnetzShape['axes']): bigint {
+  const [first, second] = axes;
+  return (
+    BigInt(first.interval.two) * BigInt(second.interval.three) -
+    BigInt(first.interval.three) * BigInt(second.interval.two)
+  );
 }
 
 export function sameTonnetzEdge(
@@ -78,11 +87,7 @@ function inspectAxes(value: unknown): AxesCheck {
       message: 'トネッツ図の形の設定が不正です。',
     };
   const axes: TonnetzShape['axes'] = [firstAxis, secondAxis];
-  const [first, second] = axes;
-  const determinant =
-    BigInt(first.interval.two) * BigInt(second.interval.three) -
-    BigInt(first.interval.three) * BigInt(second.interval.two);
-  return determinant === 0n
+  return axesDeterminant(axes) === 0n
     ? { code: 'ParallelAxes', message: '2つの軸の音程が平行です。' }
     : { value: axes };
 }
@@ -166,9 +171,35 @@ function shapeError(
   return err(Object.freeze({ code, message }));
 }
 
+export function solveTonnetzHorizontalForm(
+  axes: TonnetzShape['axes'],
+): MonzoForm | null {
+  const determinant = axesDeterminant(axes);
+  if (determinant === 0n) return null;
+  const [first, second] = axes;
+  const determinantNumber = Number(determinant);
+  const horizontalForm: MonzoForm = {
+    two:
+      (first.horizontalLength * second.interval.three -
+        first.interval.three * second.horizontalLength) /
+      determinantNumber,
+    three:
+      (first.interval.two * second.horizontalLength -
+        first.horizontalLength * second.interval.two) /
+      determinantNumber,
+  };
+  if (
+    !Number.isFinite(horizontalForm.two) ||
+    !Number.isFinite(horizontalForm.three)
+  )
+    return null;
+  return Object.freeze(horizontalForm);
+}
+
 export function resolveTonnetzShape(
   space: MusicalSpace,
   shape: TonnetzShape,
+  deformation: TonnetzDeformation,
 ): Result<ResolvedTonnetzShape, TonnetzShapeError> {
   if (
     typeof shape !== 'object' ||
@@ -188,25 +219,8 @@ export function resolveTonnetzShape(
   if (!isTonnetzNodeSize(nodeSize))
     return shapeError('InvalidShape', 'トネッツ図の形の設定が不正です。');
 
-  const [first, second] = axesCheck.value;
-  const determinant = Number(
-    BigInt(first.interval.two) * BigInt(second.interval.three) -
-      BigInt(first.interval.three) * BigInt(second.interval.two),
-  );
-  const horizontalForm: MonzoForm = Object.freeze({
-    two:
-      (first.horizontalLength * second.interval.three -
-        first.interval.three * second.horizontalLength) /
-      determinant,
-    three:
-      (first.interval.two * second.horizontalLength -
-        first.horizontalLength * second.interval.two) /
-      determinant,
-  });
-  if (
-    !Number.isFinite(horizontalForm.two) ||
-    !Number.isFinite(horizontalForm.three)
-  )
+  const horizontalForm = solveTonnetzHorizontalForm(axesCheck.value);
+  if (horizontalForm === null)
     return shapeError('OutOfRange', '形の座標が有限の範囲を超えました。');
 
   const transform = buildTonnetzTransform(
@@ -215,7 +229,7 @@ export function resolveTonnetzShape(
       horizontalForm,
       horizontalScale: 1,
       originX: 0,
-      deformation: { mirrored: false, stretch: 1, shear: 0 },
+      deformation,
     },
     {
       referenceHz: space.tuning.originHz,
@@ -236,6 +250,7 @@ export function resolveTonnetzShape(
   return ok(
     Object.freeze({
       horizontalForm,
+      deformation: Object.freeze({ ...deformation }),
       edges,
       nodeSize,
     }),

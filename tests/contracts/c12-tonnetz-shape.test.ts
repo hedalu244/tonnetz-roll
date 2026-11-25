@@ -2,8 +2,11 @@ import { describe, expect, test } from 'vitest';
 import { createRuntime, dispatch, noteFor } from '../fixtures/c12-runtime';
 import {
   createDefaultProject,
+  DEFAULT_TONNETZ_DEFORMATION,
+  DEFAULT_TONNETZ_SHAPE,
   DEFAULT_TONNETZ_SHAPE_PRESETS,
 } from '../../src/composition/defaults';
+import { resolveTonnetzShape } from '../../src/core/geometry';
 import type { TonnetzShape } from '../../src/core/geometry';
 import { deepFreeze } from '../fixtures/project';
 import { FakeConfigStorage, flushConfigWrites } from '../fixtures/settings';
@@ -86,6 +89,7 @@ describe('C12 Tonnetz shape runtime', () => {
       }),
     );
     const before = editor.getSnapshot().scene.tonnetz.nodes;
+    expect(before.length).toBeGreaterThan(0);
     const shape: TonnetzShape = {
       axes: [
         {
@@ -273,6 +277,56 @@ describe('C12 Tonnetz shape runtime', () => {
     expect(rejected.notices.at(-1)?.message).toBe(
       'トネッツ図の変形の設定が無効です。',
     );
+    editor.dispose();
+  });
+
+  test('rejects a degenerate deformation and does not save it', async () => {
+    const storage = new FakeConfigStorage();
+    const editor = createRuntime(undefined, undefined, { config: storage });
+    const before = editor.getSnapshot();
+    dispatch(
+      editor,
+      deepFreeze({
+        type: 'update-tonnetz-deformation',
+        patch: { shear: 1e12 },
+      }),
+    );
+    const after = editor.getSnapshot();
+    expect(after.tonnetzDeformation).toBe(before.tonnetzDeformation);
+    expect(after.notices.at(-1)?.message).toBe(
+      'トネッツ図の変形の設定が無効です。',
+    );
+    await flushConfigWrites();
+    expect(storage.writes).toEqual([]);
+    editor.dispose();
+  });
+
+  test('hides the Tonnetz when the current tuning cannot resolve its shape', () => {
+    const base = createDefaultProject();
+    const project = deepFreeze({
+      ...base,
+      space: {
+        tuning: {
+          ...base.space.tuning,
+          generatorSteps: [41, 67] as const,
+        },
+      },
+    });
+    expect(
+      resolveTonnetzShape(
+        project.space,
+        DEFAULT_TONNETZ_SHAPE,
+        DEFAULT_TONNETZ_DEFORMATION,
+      ).ok,
+    ).toBe(false);
+    const editor = createRuntime({ project });
+    const { scene } = editor.getSnapshot();
+    const { nodes, edges } = scene.tonnetz;
+    expect(nodes).toEqual([]);
+    expect(edges).toEqual([]);
+    expect(scene.keyboard.keys.length).toBeGreaterThan(0);
+    expect(scene.pitchRows.length).toBeGreaterThan(0);
+    expect(scene.geometry.tonnetz).toBeNull();
     editor.dispose();
   });
 

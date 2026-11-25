@@ -1,5 +1,5 @@
 import type { GridSpec } from '../../core/timeline';
-import type { MonzoForm, OklchColor, PythagoreanMonzo } from '../../core/model';
+import type { OklchColor } from '../../core/model';
 import type { TonnetzDeformation, TonnetzShape } from '../../core/geometry';
 
 export type {
@@ -235,10 +235,6 @@ export type TonnetzShapePresets = Readonly<
 export const TONNETZ_SHAPE_MAX_EXTRA_EDGES = 12;
 
 export type ViewConfig = Readonly<{
-  tonnetzHorizontalForm: MonzoForm;
-  tonnetzEdges: readonly PythagoreanMonzo[];
-  tonnetzNodeSize: number;
-  tonnetzDeformation: TonnetzDeformation;
   tonnetzHorizontalRatio: number;
   tonnetzNodeRadiusRatio: number;
   tonnetzRingGapRatio: number;

@@ -22,6 +22,7 @@ import type { AudioPort, TimerPort } from '../../src/ports';
 import { createEditor, type EditorInitialState } from '../../src/runtime';
 import { editableNoteRects } from '../../src/application/scene';
 import { dispatchEditorIntent } from '../fixtures/editor-intent';
+import { defaultResolvedTonnetzShape } from '../fixtures/tonnetz-shapes';
 import { deepFreeze } from '../fixtures/project';
 import {
   NOOP_AUTOSAVE_PORT,
@@ -398,6 +399,7 @@ describe('C12 auto-scroll', () => {
       project: editor.getSnapshot().editor.project,
       session: editor.getSnapshot().editor.session,
       view: createDefaultViewConfig(),
+      tonnetzShape: defaultResolvedTonnetzShape(),
       noteEditing: DEFAULT_APP_CONFIG.mouse.editing,
       pitchSystem: createDefaultPitchSystem(
         editor.getSnapshot().editor.project.space,

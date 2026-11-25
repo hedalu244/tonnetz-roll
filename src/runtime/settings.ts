@@ -17,6 +17,7 @@ import type {
 } from '../application/config';
 import { isValidGridSpec } from '../core/timeline';
 import { resolveTonnetzShape } from '../core/geometry';
+import type { ResolvedTonnetzShape } from '../core/geometry';
 import { buildPitchSystem } from '../core/pitch';
 import type { PitchSystem, PitchSystemDefinition } from '../core/pitch';
 import { sameKeyChord } from '../application/config';
@@ -25,10 +26,10 @@ import type { EditorRuntimeContext } from './context';
 
 export function createSettings(context: EditorRuntimeContext) {
   let config = context.initial.config;
-  let viewSpace = context.state.editor.project.space;
-  let viewShape = config.tonnetzShape;
-  let viewDeformation = config.tonnetzDeformation;
-  let view = shapeView();
+  let shapeSpace: typeof context.state.editor.project.space | null = null;
+  let shapeDefinition: typeof config.tonnetzShape | null = null;
+  let shapeDeformation: typeof config.tonnetzDeformation | null = null;
+  let resolvedShape: ResolvedTonnetzShape | null = null;
   let pitchSpace: typeof context.state.editor.project.space | null = null;
   let pitchDefinition: PitchSystemDefinition | null = null;
   let pitchSystem: PitchSystem | undefined;
@@ -52,33 +53,23 @@ export function createSettings(context: EditorRuntimeContext) {
     return pitchSystem;
   }
 
-  function shapeView() {
-    const resolved = resolveTonnetzShape(
-      context.state.editor.project.space,
-      config.tonnetzShape,
-    );
-    if (!resolved.ok) return context.initial.view;
-    return Object.freeze({
-      ...context.initial.view,
-      tonnetzHorizontalForm: resolved.value.horizontalForm,
-      tonnetzEdges: resolved.value.edges,
-      tonnetzNodeSize: resolved.value.nodeSize,
-      tonnetzDeformation: config.tonnetzDeformation,
-    });
-  }
-
-  function currentView() {
+  function currentTonnetzShape(): ResolvedTonnetzShape | null {
     if (
-      viewSpace !== context.state.editor.project.space ||
-      viewShape !== config.tonnetzShape ||
-      viewDeformation !== config.tonnetzDeformation
+      shapeSpace !== context.state.editor.project.space ||
+      shapeDefinition !== config.tonnetzShape ||
+      shapeDeformation !== config.tonnetzDeformation
     ) {
-      viewSpace = context.state.editor.project.space;
-      viewShape = config.tonnetzShape;
-      viewDeformation = config.tonnetzDeformation;
-      view = shapeView();
+      shapeSpace = context.state.editor.project.space;
+      shapeDefinition = config.tonnetzShape;
+      shapeDeformation = config.tonnetzDeformation;
+      const resolved = resolveTonnetzShape(
+        shapeSpace,
+        shapeDefinition,
+        shapeDeformation,
+      );
+      resolvedShape = resolved.ok ? resolved.value : null;
     }
-    return view;
+    return resolvedShape;
   }
   let layoutPreview: LayoutPreferences | null = null;
   let layoutAnchor: LayoutAnchor | null = null;
@@ -214,21 +205,27 @@ export function createSettings(context: EditorRuntimeContext) {
     persistConfig(config);
   }
 
-  function updateTonnetzShape(
-    patch: NonNullable<ConfigPatch['tonnetzShape']>,
+  function updateTonnetz(
+    patch: Pick<ConfigPatch, 'tonnetzShape' | 'tonnetzDeformation'>,
+    notice: string,
   ): void {
-    const updated = applyConfigPatch(config, { tonnetzShape: patch });
+    const updated = applyConfigPatch(config, patch);
     if (
       !updated.ok ||
       !resolveTonnetzShape(
         context.state.editor.project.space,
         updated.value.tonnetzShape,
+        updated.value.tonnetzDeformation,
       ).ok
     ) {
-      context.addNotice('トネッツ図の形の設定が無効です。');
+      context.addNotice(notice);
       return;
     }
-    if (updated.value.tonnetzShape === config.tonnetzShape) return;
+    if (
+      updated.value.tonnetzShape === config.tonnetzShape &&
+      updated.value.tonnetzDeformation === config.tonnetzDeformation
+    )
+      return;
     config = retainKeymapReference(updated.value);
     persistConfig(config);
   }
@@ -240,19 +237,6 @@ export function createSettings(context: EditorRuntimeContext) {
       return;
     }
     if (updated.value.sound === config.sound) return;
-    config = retainKeymapReference(updated.value);
-    persistConfig(config);
-  }
-
-  function updateTonnetzDeformation(
-    patch: NonNullable<ConfigPatch['tonnetzDeformation']>,
-  ): void {
-    const updated = applyConfigPatch(config, { tonnetzDeformation: patch });
-    if (!updated.ok) {
-      context.addNotice('トネッツ図の変形の設定が無効です。');
-      return;
-    }
-    if (updated.value.tonnetzDeformation === config.tonnetzDeformation) return;
     config = retainKeymapReference(updated.value);
     persistConfig(config);
   }
@@ -307,10 +291,16 @@ export function createSettings(context: EditorRuntimeContext) {
   function handleIntent(intent: EditorIntent): boolean {
     switch (intent.type) {
       case 'update-tonnetz-shape':
-        updateTonnetzShape(intent.patch);
+        updateTonnetz(
+          { tonnetzShape: intent.patch },
+          'トネッツ図の形の設定が無効です。',
+        );
         return true;
       case 'update-tonnetz-deformation':
-        updateTonnetzDeformation(intent.patch);
+        updateTonnetz(
+          { tonnetzDeformation: intent.patch },
+          'トネッツ図の変形の設定が無効です。',
+        );
         return true;
       case 'update-sound':
         updateSound(intent.patch);
@@ -388,7 +378,10 @@ export function createSettings(context: EditorRuntimeContext) {
       return config.sound;
     },
     get viewConfig() {
-      return currentView();
+      return context.initial.view;
+    },
+    get resolvedTonnetzShape() {
+      return currentTonnetzShape();
     },
     get pitchSystem() {
       return currentPitchSystem();

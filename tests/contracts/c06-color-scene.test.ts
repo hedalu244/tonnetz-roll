@@ -11,6 +11,7 @@ import {
 import { resolveAppearance } from '../../src/application/config';
 import { deepFreeze } from '../fixtures/project';
 import { timelineDefaults } from '../fixtures/timeline';
+import { defaultResolvedTonnetzShape } from '../fixtures/tonnetz-shapes';
 
 describe('C06 appearance-driven scene values', () => {
   test('builder refreshes affected surface styles without changing other scene data', () => {
@@ -32,6 +33,7 @@ describe('C06 appearance-driven scene values', () => {
       displayHead: 0,
       playHead: null,
       view: createDefaultViewConfig(),
+      tonnetzShape: defaultResolvedTonnetzShape(),
       noteEditing: config.mouse.editing,
       pitchSystem: createDefaultPitchSystem(project.space),
       size: { width: 1000, height: 600 },
@@ -89,6 +91,7 @@ describe('C06 appearance-driven scene values', () => {
       displayHead: 0,
       playHead: null,
       view: createDefaultViewConfig(),
+      tonnetzShape: defaultResolvedTonnetzShape(),
       noteEditing: config.mouse.editing,
       pitchSystem: createDefaultPitchSystem(project.space),
       size: { width: 1000, height: 600 },
