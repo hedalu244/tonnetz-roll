@@ -174,6 +174,100 @@ test('view menu check items expose their checked state and icon', async ({
   );
 });
 
+test('pressed buttons share the head color except check items and track rows', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/');
+  const loop = page.getByRole('button', { name: 'ループ', exact: true });
+  await expect(loop).toBeVisible();
+  const themeColors = await page.evaluate(() => {
+    const probe = document.createElement('span');
+    probe.style.color = 'var(--color-head)';
+    document.body.append(probe);
+    const head = getComputedStyle(probe).color;
+    probe.style.color = 'var(--color-text)';
+    const text = getComputedStyle(probe).color;
+    probe.style.borderBottom = '1px solid var(--color-grid-line)';
+    const gridLine = getComputedStyle(probe).borderBottomColor;
+    probe.remove();
+    return { head, text, gridLine };
+  });
+
+  await loop.click();
+  await expect(loop).toHaveAttribute('aria-pressed', 'true');
+  await loop.evaluate((button) => button.blur());
+  const loopStyle = await loop.evaluate((button) => {
+    const style = getComputedStyle(button);
+    return { color: style.color, borderColor: style.borderColor };
+  });
+  expect(loopStyle.color).toBe(themeColors.head);
+  expect(loopStyle.borderColor).toBe(themeColors.head);
+
+  await page.getByLabel('グリッドの種類').selectOption('swing');
+  const pressedSwing = page.locator(
+    '.swing-control button[aria-pressed="true"]',
+  );
+  await expect(pressedSwing).toHaveCount(1);
+  const pressedSwingStyle = await pressedSwing.evaluate((button) => {
+    const style = getComputedStyle(button);
+    return { color: style.color, borderColor: style.borderColor };
+  });
+  expect(pressedSwingStyle.color).toBe(themeColors.head);
+  expect(pressedSwingStyle.borderColor).toBe(themeColors.head);
+  const unpressedSwing = page
+    .locator('.swing-control button[aria-pressed="false"]')
+    .first();
+  await expect
+    .poll(() =>
+      unpressedSwing.evaluate((button) => getComputedStyle(button).color),
+    )
+    .toBe(themeColors.text);
+
+  await page.getByText('表示', { exact: true }).click();
+  const checkedViewItem = page.getByRole('button', {
+    name: 'トネッツ図',
+    exact: true,
+  });
+  const uncheckedViewItem = page
+    .locator('.menu-items button[aria-pressed="false"]')
+    .first();
+  const checkedViewStyle = await checkedViewItem.evaluate((button) => {
+    const style = getComputedStyle(button);
+    return { color: style.color, borderColor: style.borderColor };
+  });
+  const uncheckedViewBorder = await uncheckedViewItem.evaluate(
+    (button) => getComputedStyle(button).borderColor,
+  );
+  expect(checkedViewStyle.color).toBe(themeColors.text);
+  expect(checkedViewStyle.borderColor).toBe(uncheckedViewBorder);
+  await page.keyboard.press('Escape');
+
+  const editTargetName = page.locator('.track-row-name[aria-pressed="true"]');
+  await expect(editTargetName).toHaveCount(1);
+  await expect
+    .poll(() =>
+      editTargetName.evaluate((button) => getComputedStyle(button).color),
+    )
+    .toBe(themeColors.text);
+
+  await page.getByRole('button', { name: 'トラック一覧を最小化' }).click();
+  const editTargetChip = page.locator('.track-panel-chip[aria-pressed="true"]');
+  await expect(editTargetChip).toHaveCount(1);
+  await expect
+    .poll(() =>
+      editTargetChip.evaluate(
+        (button) => getComputedStyle(button).borderBottomColor,
+      ),
+    )
+    .toBe(themeColors.gridLine);
+
+  const afterInsert = page.getByRole('button', {
+    name: /^入力後の編集ヘッド:/,
+  });
+  await expect(afterInsert).not.toHaveAttribute('aria-pressed');
+});
+
 test('file and view menu items stay on one line', async ({ page }) => {
   await page.goto('/');
   for (const label of ['ファイル', '表示']) {

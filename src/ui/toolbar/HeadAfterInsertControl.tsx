@@ -22,7 +22,6 @@ export const HeadAfterInsertControl = memo(function HeadAfterInsertControl({
   return (
     <button
       type="button"
-      aria-pressed={headAfterInsert === 'drag-end'}
       title="ノートを入力した後の編集ヘッドの位置"
       onClick={() =>
         onIntent({

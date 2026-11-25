@@ -777,12 +777,25 @@ test('arranges the custom axes as an equilateral triangle', async ({
   await triangular.click();
   await expect(triangular).toHaveAttribute('aria-pressed', 'true');
   await expect(orthogonal).toHaveAttribute('aria-pressed', 'false');
+  await triangular.evaluate((button) => button.blur());
+  const headColor = await page.evaluate(() => {
+    const probe = document.createElement('span');
+    probe.style.color = 'var(--color-head)';
+    document.body.append(probe);
+    const color = getComputedStyle(probe).color;
+    probe.remove();
+    return color;
+  });
+  const pressedColor = await triangular.evaluate(
+    (element) => getComputedStyle(element).color,
+  );
   const pressedBorder = await triangular.evaluate(
     (element) => getComputedStyle(element).borderColor,
   );
   const unpressedBorder = await orthogonal.evaluate(
     (element) => getComputedStyle(element).borderColor,
   );
+  expect(pressedColor).toBe(headColor);
   expect(pressedBorder).not.toBe(unpressedBorder);
 
   const axes = await page.evaluate(

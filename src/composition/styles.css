@@ -44,16 +44,21 @@ button:disabled {
   cursor: not-allowed;
 }
 
-button[aria-pressed='true'] {
+/* オンオフ・選んだ値・配置の一致を区別せず、押された状態を同じ見た目で示す */
+/* チェックや行の背景・太字・見本の輪郭で示す部品は、各部品の通常表示を保つ */
+button[aria-pressed='true']:not(
+    :disabled,
+    .menu-item,
+    .track-row-name,
+    .track-row-color,
+    .track-panel-chip
+  ),
+.menu > summary[aria-pressed='true'] {
+  color: var(--color-head);
   border-color: var(--color-head);
 }
 
-/* 選んだ値やモードを示すボタンと分け、オンオフのトグルだけ内容の色を変える */
-.toggle-button[aria-pressed='true'] {
-  color: var(--color-head);
-}
-
-.record-button[aria-pressed='true'] {
+button.record-button[aria-pressed='true']:not(:disabled) {
   color: var(--color-recording);
 }
 
@@ -135,11 +140,6 @@ body {
 
 .menu > summary::-webkit-details-marker {
   display: none;
-}
-
-.menu > summary[aria-pressed='true'] {
-  color: var(--color-head);
-  border-color: var(--color-head);
 }
 
 .menu > summary:focus-visible {
@@ -230,10 +230,6 @@ body {
   border-color: transparent;
   text-align: left;
   white-space: nowrap;
-}
-
-.menu-items button[aria-pressed='true'] {
-  border-color: transparent;
 }
 
 .menu-item-icon {

@@ -33,7 +33,7 @@ export const GridControls = memo(function GridControls({
       <div className="toolbar-cluster">
         <button
           type="button"
-          className="icon-button toggle-button"
+          className="icon-button"
           aria-label="スナップ"
           title={shortcutTitle('スナップ', keymap, 'toggle-snap')}
           aria-pressed={snapEnabled}

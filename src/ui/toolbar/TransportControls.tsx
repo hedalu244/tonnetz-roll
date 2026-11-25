@@ -62,7 +62,7 @@ export const TransportControls = memo(function TransportControls({
       </button>
       <button
         type="button"
-        className="icon-button toggle-button record-button"
+        className="icon-button record-button"
         aria-label="録音"
         title={shortcutTitle('録音', keymap, 'toggle-recording')}
         aria-pressed={recording}
@@ -92,7 +92,7 @@ export const TransportControls = memo(function TransportControls({
       </button>
       <button
         type="button"
-        className="icon-button toggle-button"
+        className="icon-button"
         aria-label="ループ"
         title={shortcutTitle('ループ', keymap, 'toggle-loop')}
         aria-pressed={loopEnabled}
@@ -102,7 +102,7 @@ export const TransportControls = memo(function TransportControls({
       </button>
       <button
         type="button"
-        className="icon-button toggle-button"
+        className="icon-button"
         aria-label="メトロノーム"
         title={shortcutTitle('メトロノーム', keymap, 'toggle-metronome')}
         aria-pressed={metronomeEnabled}
@@ -114,7 +114,6 @@ export const TransportControls = memo(function TransportControls({
       </button>
       <button
         type="button"
-        className="toggle-button"
         aria-pressed={followPlayback !== 'off'}
         data-follow-state={followPlayback}
         title={
