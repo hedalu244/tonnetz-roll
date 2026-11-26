@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 type NumericFieldProps = Readonly<{
   label: string;
@@ -7,63 +7,78 @@ type NumericFieldProps = Readonly<{
   min?: number;
   max?: number;
   integer?: boolean;
-  live?: boolean;
+  disabled?: boolean;
+  format?: (value: number) => string;
   onCommit: (value: number) => void;
 }>;
 
 export function NumericField({
   label,
-  displayLabel = label,
+  displayLabel,
   value,
   min,
   max,
   integer = false,
-  live = false,
+  disabled = false,
+  format = String,
   onCommit,
 }: NumericFieldProps) {
-  const [draft, setDraft] = useState(() => String(value));
+  const input = useRef<HTMLInputElement>(null);
+  const [draft, setDraft] = useState(() => format(value));
+  const draftRef = useRef(draft);
+
+  const parse = useCallback(
+    (valueText: string): number | null => {
+      const parsed =
+        valueText.trim().length === 0 ? Number.NaN : Number(valueText);
+      if (
+        !Number.isFinite(parsed) ||
+        (integer && !Number.isSafeInteger(parsed)) ||
+        (min !== undefined && parsed < min) ||
+        (max !== undefined && parsed > max)
+      ) {
+        return null;
+      }
+      return parsed;
+    },
+    [integer, max, min],
+  );
 
   useEffect(() => {
-    setDraft(String(value));
-  }, [value]);
-
-  function parse(valueText: string): number | null {
-    const parsed =
-      valueText.trim().length === 0 ? Number.NaN : Number(valueText);
     if (
-      !Number.isFinite(parsed) ||
-      (integer && !Number.isSafeInteger(parsed)) ||
-      (min !== undefined && parsed < min) ||
-      (max !== undefined && parsed > max)
-    ) {
-      return null;
-    }
-    return parsed;
-  }
-
-  function commit(): void {
-    const parsed = parse(draft);
-    if (parsed !== null && parsed !== value) onCommit(parsed);
-    setDraft(String(value));
-  }
+      input.current === document.activeElement &&
+      parse(draftRef.current) === value
+    )
+      return;
+    const nextDraft = format(value);
+    draftRef.current = nextDraft;
+    setDraft(nextDraft);
+  }, [format, parse, value]);
 
   return (
-    <label className="appearance-number-field">
-      <span>{displayLabel}</span>
+    <label className="numeric-field">
+      {displayLabel !== undefined && <span>{displayLabel}</span>}
       <input
+        ref={input}
         aria-label={label}
         type="number"
         step={integer ? 1 : 'any'}
-        min={min}
-        max={max}
+        {...(min !== undefined ? { min } : {})}
+        {...(max !== undefined ? { max } : {})}
+        disabled={disabled}
         value={draft}
         onChange={(event) => {
           const nextDraft = event.currentTarget.value;
+          draftRef.current = nextDraft;
           setDraft(nextDraft);
           const parsed = parse(nextDraft);
-          if (live && parsed !== null && parsed !== value) onCommit(parsed);
+          if (parsed !== null && parsed !== value) onCommit(parsed);
         }}
-        onBlur={commit}
+        onBlur={() => {
+          const nextDraft = format(value);
+          draftRef.current = nextDraft;
+          setDraft(nextDraft);
+        }}
         onKeyDown={(event) => {
           if (event.key !== 'Enter') return;
           event.preventDefault();

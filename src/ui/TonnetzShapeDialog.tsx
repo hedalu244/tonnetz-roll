@@ -20,8 +20,8 @@ import type {
 } from '../application/config';
 import type { MusicalSpace, PythagoreanMonzo } from '../core/model';
 import type { EditorIntent } from '../application/interaction';
-import { NumericField } from './NumericField';
 import { IntervalField } from './IntervalField';
+import { SliderNumberField } from './SliderNumberField';
 
 const PRESET_OPTIONS: readonly Readonly<{
   id: TonnetzShapePresetId;
@@ -74,14 +74,6 @@ type Props = Readonly<{
   onIntent: (intent: EditorIntent) => void;
   onClose: () => void;
 }>;
-
-function expandedRange(value: number, range: Range): Range {
-  return {
-    min: Math.min(range.min, value),
-    max: Math.max(range.max, value),
-    step: range.step,
-  };
-}
 
 export function TonnetzShapeDialog({
   shape,
@@ -167,14 +159,6 @@ export function TonnetzShapeDialog({
     PRESET_OPTIONS.find(({ id }) => sameConfigValue(draft, presets[id]))?.id ??
     'custom';
   const selectedPreset = customMode ? 'custom' : matchedPreset;
-  const nodeSizeRange = expandedRange(draft.nodeSize, controlRanges.nodeSize);
-  const stretchExponent = Math.log2(deformation.stretch);
-  const stretchRange = expandedRange(stretchExponent, {
-    min: Math.log2(controlRanges.stretch.min),
-    max: Math.log2(controlRanges.stretch.max),
-    step: controlRanges.stretch.step,
-  });
-  const shearRange = expandedRange(deformation.shear, controlRanges.shear);
 
   function updateShape(next: TonnetzShape) {
     setCustomMode(true);
@@ -298,10 +282,6 @@ export function TonnetzShapeDialog({
                 {draft.axes.map((axis, index) => {
                   const axisIndex = index as 0 | 1;
                   const number = index + 1;
-                  const axisRange = expandedRange(
-                    axis.horizontalLength,
-                    controlRanges.axisPosition,
-                  );
                   return (
                     <div className="tonnetz-shape-axis" key={index}>
                       <span className="tonnetz-shape-item-name tonnetz-shape-indent-2">
@@ -319,34 +299,14 @@ export function TonnetzShapeDialog({
                       <span className="tonnetz-shape-item-name tonnetz-shape-indent-3">
                         横の位置
                       </span>
-                      <div className="tonnetz-control-row">
-                        <input
-                          aria-label={`軸${number}の横の位置（スライダー）`}
-                          type="range"
-                          min={axisRange.min}
-                          max={axisRange.max}
-                          step={axisRange.step}
-                          value={axis.horizontalLength}
-                          onChange={(event) =>
-                            updateAxis(axisIndex, {
-                              horizontalLength: Number(
-                                event.currentTarget.value,
-                              ),
-                            })
-                          }
-                        />
-                        <div className="tonnetz-control-number">
-                          <NumericField
-                            label={`軸${number}の横の位置`}
-                            displayLabel=""
-                            value={axis.horizontalLength}
-                            live
-                            onCommit={(horizontalLength) =>
-                              updateAxis(axisIndex, { horizontalLength })
-                            }
-                          />
-                        </div>
-                      </div>
+                      <SliderNumberField
+                        label={`軸${number}の横の位置`}
+                        value={axis.horizontalLength}
+                        range={controlRanges.axisPosition}
+                        onChange={(horizontalLength) =>
+                          updateAxis(axisIndex, { horizontalLength })
+                        }
+                      />
                       <span
                         className="tonnetz-shape-empty-item"
                         aria-hidden="true"
@@ -457,34 +417,13 @@ export function TonnetzShapeDialog({
                 大きさ
               </span>
               <div className="tonnetz-node-size-control">
-                <div className="tonnetz-control-row">
-                  <input
-                    aria-label="ノードの大きさ（スライダー）"
-                    type="range"
-                    min={nodeSizeRange.min}
-                    max={nodeSizeRange.max}
-                    step={nodeSizeRange.step}
-                    value={draft.nodeSize}
-                    onChange={(event) =>
-                      updateShape({
-                        ...draft,
-                        nodeSize: Number(event.currentTarget.value),
-                      })
-                    }
-                  />
-                  <div className="tonnetz-control-number">
-                    <NumericField
-                      label="ノードの大きさ"
-                      displayLabel=""
-                      value={draft.nodeSize}
-                      min={Number.MIN_VALUE}
-                      live
-                      onCommit={(nodeSize) =>
-                        updateShape({ ...draft, nodeSize })
-                      }
-                    />
-                  </div>
-                </div>
+                <SliderNumberField
+                  label="ノードの大きさ"
+                  value={draft.nodeSize}
+                  range={controlRanges.nodeSize}
+                  min={Number.MIN_VALUE}
+                  onChange={(nodeSize) => updateShape({ ...draft, nodeSize })}
+                />
                 <small>最も近いノードの間隔に対する直径</small>
               </div>
             </section>
@@ -509,56 +448,23 @@ export function TonnetzShapeDialog({
         <span className="tonnetz-shape-item-name tonnetz-shape-indent-1">
           横の伸縮
         </span>
-        <div className="tonnetz-control-row">
-          <input
-            aria-label="横の伸縮（スライダー）"
-            type="range"
-            min={stretchRange.min}
-            max={stretchRange.max}
-            step={stretchRange.step}
-            value={stretchExponent}
-            onChange={(event) =>
-              updateDeformation({
-                stretch: 2 ** Number(event.currentTarget.value),
-              })
-            }
-          />
-          <div className="tonnetz-control-number">
-            <NumericField
-              label="横の伸縮"
-              displayLabel=""
-              value={deformation.stretch}
-              min={Number.MIN_VALUE}
-              live
-              onCommit={(stretch) => updateDeformation({ stretch })}
-            />
-          </div>
-        </div>
+        <SliderNumberField
+          label="横の伸縮"
+          value={deformation.stretch}
+          range={controlRanges.stretch}
+          scale="log2"
+          min={Number.MIN_VALUE}
+          onChange={(stretch) => updateDeformation({ stretch })}
+        />
         <span className="tonnetz-shape-item-name tonnetz-shape-indent-1">
           シアー
         </span>
-        <div className="tonnetz-control-row">
-          <input
-            aria-label="シアー（スライダー）"
-            type="range"
-            min={shearRange.min}
-            max={shearRange.max}
-            step={shearRange.step}
-            value={deformation.shear}
-            onChange={(event) =>
-              updateDeformation({ shear: Number(event.currentTarget.value) })
-            }
-          />
-          <div className="tonnetz-control-number">
-            <NumericField
-              label="シアー"
-              displayLabel=""
-              value={deformation.shear}
-              live
-              onCommit={(shear) => updateDeformation({ shear })}
-            />
-          </div>
-        </div>
+        <SliderNumberField
+          label="シアー"
+          value={deformation.shear}
+          range={controlRanges.shear}
+          onChange={(shear) => updateDeformation({ shear })}
+        />
         <button
           className="tonnetz-shape-section-button"
           type="button"

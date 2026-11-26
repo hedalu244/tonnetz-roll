@@ -549,7 +549,7 @@ test('edits track color through the shared picker with one undo step', async ({
   await swatch.click();
   const picker = page.getByRole('dialog', { name: 'Track 1 の色選択' });
   const chroma = picker.getByRole('spinbutton', {
-    name: 'Track 1 の C 数値',
+    name: 'Track 1 の C',
   });
   await expect(picker).toBeVisible();
   await page.screenshot({
@@ -564,7 +564,7 @@ test('edits track color through the shared picker with one undo step', async ({
   await chroma.press('Enter');
   await expect(undo).toBeDisabled();
   const hue = picker.getByRole('slider', {
-    name: 'Track 1 の H スライダー',
+    name: 'Track 1 の H（スライダー）',
   });
   const hueValue = Number(await hue.inputValue());
   await hue.evaluate((element, value) => {
@@ -616,7 +616,7 @@ test('edits track color through the shared picker with one undo step', async ({
   expect(redoneColor).not.toBe(before);
   await swatch.click();
   const updatedChroma = page.getByRole('spinbutton', {
-    name: 'Track 1 の C 数値',
+    name: 'Track 1 の C',
   });
   await updatedChroma.fill('0.56');
   await updatedChroma.press('Enter');
@@ -703,7 +703,7 @@ test('commits one track color edit when the picker closes', async ({
   );
   await swatch.click();
   const slider = page.getByRole('slider', {
-    name: 'Track 1 の L スライダー',
+    name: 'Track 1 の L（スライダー）',
   });
   const bounds = await slider.boundingBox();
   if (bounds === null) throw new Error('track lightness range is not visible');
@@ -745,7 +745,7 @@ test('commits one track color edit when the picker closes', async ({
     .toBe(before);
   await swatch.click();
   const directSlider = page.getByRole('slider', {
-    name: 'Track 1 の H スライダー',
+    name: 'Track 1 の H（スライダー）',
   });
   const directValue = Number(await directSlider.inputValue()) + 1;
   await directSlider.evaluate((element, value) => {
@@ -765,7 +765,7 @@ test('commits one track color edit when the picker closes', async ({
 
   await swatch.click();
   const lightnessNumber = page.getByRole('spinbutton', {
-    name: 'Track 1 の L 数値',
+    name: 'Track 1 の L',
   });
   await lightnessNumber.focus();
   await lightnessNumber.fill('0.63');
@@ -778,7 +778,7 @@ test('commits one track color edit when the picker closes', async ({
 
   await swatch.click();
   const keyboardSlider = page.getByRole('slider', {
-    name: 'Track 1 の L スライダー',
+    name: 'Track 1 の L（スライダー）',
   });
   await keyboardSlider.focus();
   await page.keyboard.down('ArrowRight');
@@ -807,7 +807,7 @@ test('commits one track color edit when the picker closes', async ({
   await undo.click();
   await swatch.click();
   const committedSlider = page.getByRole('slider', {
-    name: 'Track 1 の L スライダー',
+    name: 'Track 1 の L（スライダー）',
   });
   const committedBounds = await committedSlider.boundingBox();
   if (committedBounds === null)
@@ -858,18 +858,18 @@ test('groups slider and numeric changes into one color history entry', async ({
   await swatch.click();
   const picker = page.getByRole('dialog', { name: 'Track 1 の色選択' });
   const chroma = picker.getByRole('spinbutton', {
-    name: 'Track 1 の C 数値',
+    name: 'Track 1 の C',
   });
   await chroma.fill('0.55');
   await chroma.press('Enter');
   const hue = picker.getByRole('slider', {
-    name: 'Track 1 の H スライダー',
+    name: 'Track 1 の H（スライダー）',
   });
   const hueValue = Number(await hue.inputValue());
   await hue.focus();
   await hue.press('ArrowRight');
   const lightness = picker.getByRole('slider', {
-    name: 'Track 1 の L スライダー',
+    name: 'Track 1 の L（スライダー）',
   });
   await lightness.focus();
   await lightness.press('ArrowRight');
@@ -903,7 +903,7 @@ test('separate picker sessions create separate history entries', async ({
   const undo = page.getByRole('button', { name: '元に戻す', exact: true });
   await expect(undo).toBeDisabled();
   const chroma = page.getByRole('spinbutton', {
-    name: 'Track 1 の C 数値',
+    name: 'Track 1 の C',
   });
 
   await swatch.click();
@@ -940,7 +940,7 @@ test('unchanged and restored track colors do not create history', async ({
 
   await swatch.click();
   const chroma = page.getByRole('spinbutton', {
-    name: 'Track 1 の C 数値',
+    name: 'Track 1 の C',
   });
   const originalChroma = await chroma.inputValue();
   await chroma.fill('0.55');
@@ -949,7 +949,7 @@ test('unchanged and restored track colors do not create history', async ({
   await page.keyboard.press('Escape');
   await swatch.click();
   const hue = page.getByRole('spinbutton', {
-    name: 'Track 1 の H 数値',
+    name: 'Track 1 の H',
   });
   const originalHue = Number(await hue.inputValue());
   await hue.fill(String(originalHue + 360));
@@ -1001,7 +1001,7 @@ test('keeps playback scene unchanged during a range draft and keeps track colors
   await harmonySwatch.click();
   const picker = page.getByRole('dialog', { name: 'Harmony の色選択' });
   const lightness = picker.getByRole('slider', {
-    name: 'Harmony の L スライダー',
+    name: 'Harmony の L（スライダー）',
   });
   await lightness.focus();
   const startValue = Number(await lightness.inputValue());

@@ -4,8 +4,8 @@ import type {
   SurfaceSoundColorSource,
 } from '../../application/config';
 import { ColorField } from '../ColorField';
+import { SliderNumberField } from '../SliderNumberField';
 import { ModulationControls } from './ModulationControls';
-import { RangeControl } from './RangeControl';
 import { appearancePatchForTarget } from './types';
 import type {
   AppearanceTargetCardProps,
@@ -85,11 +85,12 @@ export function AppearanceTargetCard({
           </div>
         </div>
         <div className="appearance-mix-strength">
-          <RangeControl
+          <SliderNumberField
             label={`${label}の基調色の強度`}
             displayLabel="基調色の強度"
             value={prefs.baseIntensity}
             range={appearanceUiRanges.opacity}
+            limitToRange
             onChange={(value) => updateTarget(id, { baseIntensity: value })}
           />
           {velocityPrefs && (
@@ -144,11 +145,12 @@ export function AppearanceTargetCard({
           </label>
         </div>
         <div className="appearance-mix-strength">
-          <RangeControl
+          <SliderNumberField
             label={`${label}の音の色の強度`}
             displayLabel="音の色の強度"
             value={prefs.soundIntensity}
             range={appearanceUiRanges.opacity}
+            limitToRange
             onChange={(value) => updateTarget(id, { soundIntensity: value })}
           />
           {velocityPrefs && (
@@ -233,29 +235,32 @@ export function AppearanceTargetCard({
         <details className="appearance-adjustments appearance-detail-settings">
           <summary>{label}の詳細設定</summary>
           <div className="appearance-adjustment-content appearance-detail-content">
-            <RangeControl
+            <SliderNumberField
               label={`${label}の不透明度`}
               displayLabel="不透明度"
               value={prefs.opacity}
               range={appearanceUiRanges.opacity}
+              limitToRange
               onChange={(value) => updateTarget(id, { opacity: value })}
             />
             {id === 'notes' && (
               <>
-                <RangeControl
+                <SliderNumberField
                   label="プレビューの不透明度"
                   displayLabel="プレビューの不透明度"
                   value={appearance.notes.previewOpacity}
                   range={appearanceUiRanges.opacity}
+                  limitToRange
                   onChange={(value) =>
                     updateTarget('notes', { previewOpacity: value })
                   }
                 />
-                <RangeControl
+                <SliderNumberField
                   label="ノート 選択色の混色率"
                   displayLabel="選択色の混色率"
                   value={appearance.notes.selectionMixRatio}
                   range={appearanceUiRanges.opacity}
+                  limitToRange
                   onChange={(value) =>
                     updateTarget('notes', { selectionMixRatio: value })
                   }
@@ -271,7 +276,7 @@ export function AppearanceTargetCard({
                       <div className="appearance-opacity-levels">
                         {(['preview', 'active', 'selected'] as const).map(
                           (level) => (
-                            <RangeControl
+                            <SliderNumberField
                               key={level}
                               label={`${label} ${kind === 'surfaceOpacity' ? '面' : '背景'} ${level === 'preview' ? 'プレビュー' : level === 'active' ? '発光中' : '選択中'}の不透明度`}
                               displayLabel={
@@ -283,6 +288,7 @@ export function AppearanceTargetCard({
                               }
                               value={appearance.glow[kind][level]}
                               range={appearanceUiRanges.opacity}
+                              limitToRange
                               onChange={(value) =>
                                 updateTarget('glow', {
                                   [kind]: { [level]: value },

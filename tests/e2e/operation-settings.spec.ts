@@ -342,7 +342,7 @@ test('draws compact selection and overlap examples with note colors', async ({
   const colorButton = editTrack.getByRole('button', { name: /色を選ぶ/ });
   await colorButton.click();
   const picker = page.getByRole('dialog', { name: /色選択/ });
-  const hue = picker.locator('input[aria-label$=" の H 数値"]');
+  const hue = picker.locator('input[aria-label$=" の H"]');
   const currentHue = Number(await hue.inputValue());
   const nextHue = (currentHue + 90) % 360;
   await hue.fill(String(nextHue));
@@ -820,6 +820,15 @@ test('commits numbers on Enter or blur, rejects invalid numbers, and restores le
   });
   const defaultEdgeWidth = defaults.mouse.editing.noteEdgeHandlePx;
   await edgeWidth.fill('18');
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () =>
+          JSON.parse(localStorage.getItem('tonnetz-roll.settings') ?? '{}')
+            .mouse.editing.noteEdgeHandlePx,
+      ),
+    )
+    .toBe(18);
   await edgeWidth.press('Enter');
   await expect(edgeWidth).toHaveValue('18');
 

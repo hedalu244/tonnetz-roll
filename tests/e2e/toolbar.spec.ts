@@ -286,18 +286,33 @@ test('file and view menu items stay on one line', async ({ page }) => {
 test('swing value changes do not move the slider', async ({ page }) => {
   await page.goto('/');
   await page.getByLabel('グリッドの種類').selectOption('swing');
-  const slider = page.getByRole('slider', { name: 'スウィング' });
+  const slider = page.getByRole('slider', { name: 'スウィング（スライダー）' });
+  const number = page.getByRole('spinbutton', { name: 'スウィング' });
   await slider.focus();
   await slider.press('Home');
   for (let value = 0; value < 9; value += 1) await slider.press('ArrowRight');
-  await expect(page.locator('.swing-control output')).toHaveText('9%');
+  await expect(number).toHaveValue('9');
   const before = await slider.boundingBox();
   if (before === null) throw new Error('スライダーの位置を取得できません。');
   await slider.press('ArrowRight');
-  await expect(page.locator('.swing-control output')).toHaveText('10%');
+  await expect(number).toHaveValue('10');
   const after = await slider.boundingBox();
   if (after === null) throw new Error('スライダーの位置を取得できません。');
   expect(after.x).toBe(before.x);
+});
+
+test('swing numeric field updates the slider without selecting a preset', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await page.getByLabel('グリッドの種類').selectOption('swing');
+  const slider = page.getByRole('slider', { name: 'スウィング（スライダー）' });
+  const number = page.getByRole('spinbutton', { name: 'スウィング' });
+  await number.fill('60');
+  await expect(slider).toHaveValue('60');
+  await expect(
+    page.locator('.swing-control button[aria-pressed="true"]'),
+  ).toHaveCount(0);
 });
 
 test('file menu shows the default save shortcut', async ({ page }) => {

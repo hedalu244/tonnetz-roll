@@ -8,6 +8,7 @@
   --appearance-color-label-width: 140px;
   --appearance-color-gap: 6px;
   --appearance-color-swatch-size: 28px;
+  --slider-number-field-width: 64px;
   font-family: Inter, 'Yu Gothic UI', 'Meiryo UI', sans-serif;
   color: var(--color-text);
   background: var(--color-background);
@@ -304,8 +305,9 @@ body {
   font-size: 12px;
 }
 
-.swing-control input {
+.swing-control .slider-number-field > input[type='range'] {
   width: 140px;
+  flex: none;
 }
 
 .swing-control button {
@@ -313,9 +315,8 @@ body {
   white-space: nowrap;
 }
 
-.swing-control output {
-  min-width: 4ch;
-  font-variant-numeric: tabular-nums;
+.swing-control .slider-number-field {
+  flex: none;
 }
 
 .toolbar-caption {
@@ -1249,14 +1250,10 @@ dialog h2 {
   min-width: 0;
 }
 
-.operation-settings-row-number .appearance-number-field,
-.editing-fixed-length-ratio .appearance-number-field {
+.operation-settings-row-number .numeric-field,
+.editing-fixed-length-ratio .numeric-field {
   width: 8ch;
   min-width: 0;
-}
-
-.editing-fixed-length-ratio .appearance-number-field > span {
-  display: none;
 }
 
 .operation-settings-row-number .operation-settings-row-reset,
@@ -1488,11 +1485,7 @@ dialog h2 {
   font-weight: 400;
 }
 
-.navigation-axis-table .appearance-number-field > span {
-  display: none;
-}
-
-.navigation-axis-table .appearance-number-field {
+.navigation-axis-table .numeric-field {
   gap: 0;
   width: 7ch;
 }
@@ -1678,7 +1671,7 @@ dialog h2 {
     width: 96px;
   }
 
-  .navigation-axis-table .appearance-number-field {
+  .navigation-axis-table .numeric-field {
     width: 5ch;
   }
 
@@ -1770,12 +1763,8 @@ dialog h2 {
   gap: var(--space-control);
 }
 
-.sound-dialog-controls .appearance-number-field {
+.sound-dialog-controls .numeric-field {
   width: 112px;
-}
-
-.sound-dialog-controls .appearance-number-field > span {
-  display: none;
 }
 
 .sound-dialog-unit {
@@ -1917,6 +1906,7 @@ dialog h2 {
 }
 
 .appearance-mix-strength {
+  --slider-number-field-label-width: 85px;
   display: grid;
   min-width: 0;
   grid-template-columns: minmax(0, 1fr) auto;
@@ -1934,8 +1924,8 @@ dialog h2 {
   white-space: nowrap;
 }
 
-.appearance-mix-strength .appearance-range-control {
-  grid-template-columns: minmax(60px, 1fr) minmax(36px, 2fr) 34px;
+.appearance-mix-strength .slider-number-field {
+  min-width: 0;
 }
 
 .appearance-inline-checkbox input {
@@ -2073,6 +2063,7 @@ dialog h2 {
 }
 
 .appearance-color-picker {
+  --slider-number-field-label-width: 22px;
   /* ダイアログのスクロール領域で切れないようtop-layerへ出す。 */
   position: fixed;
   inset: auto;
@@ -2098,26 +2089,37 @@ dialog h2 {
   border-radius: 4px;
 }
 
-.appearance-range-field {
-  display: grid;
-  grid-template-columns: 22px minmax(0, 1fr) minmax(96px, 1fr);
+.slider-number-field {
+  display: flex;
+  min-width: 0;
   align-items: center;
-  gap: var(--space-control);
-  font-size: 12px;
+  gap: var(--space-control-tight);
 }
 
-.appearance-range-field .appearance-number-field > span {
-  display: none;
+.slider-number-field > span:first-child {
+  flex: 0 0 var(--slider-number-field-label-width);
+  color: var(--color-text);
+  font-size: var(--type-control-label);
 }
 
-.appearance-range-field input[type='range'],
-.appearance-range-control input[type='range'] {
+.slider-number-field > input[type='range'] {
+  flex: 1 1 0;
   width: 100%;
+  min-width: 0;
   min-height: 24px;
+  margin: 0;
   accent-color: var(--color-selection-outline);
 }
 
-.appearance-number-field {
+.slider-number-field .numeric-field {
+  box-sizing: border-box;
+  width: var(--slider-number-field-width, 64px);
+  min-width: 0;
+  flex: 0 0 var(--slider-number-field-width, 64px);
+  margin: 0;
+}
+
+.numeric-field {
   display: grid;
   min-width: 0;
   gap: 3px;
@@ -2125,11 +2127,12 @@ dialog h2 {
   font-size: var(--type-control-label);
 }
 
-.appearance-number-field input,
+.numeric-field input,
 .tonnetz-shape-dialog select,
 .tonnetz-interval-exponents input {
   width: 100%;
   min-width: 0;
+  min-height: 24px;
   color: var(--color-text);
   background: var(--color-background);
   border: 1px solid var(--color-grid-line);
@@ -2139,35 +2142,20 @@ dialog h2 {
   font-variant-numeric: tabular-nums;
 }
 
-.appearance-number-field input:disabled {
+.numeric-field input:disabled {
   color: var(--color-muted-text);
   background: var(--color-surface);
   opacity: 0.62;
   cursor: not-allowed;
 }
 
-.appearance-range-control {
-  display: grid;
-  min-width: 0;
-  grid-template-columns: minmax(85px, 1fr) minmax(60px, 3fr) 38px;
-  align-items: center;
-  gap: var(--appearance-space-item);
-  font-size: var(--type-control-label);
-}
-
-.appearance-range-control > span {
-  color: var(--color-text);
-}
-
-.appearance-range-control output {
-  color: var(--color-muted-text);
-  font-variant-numeric: tabular-nums;
-  text-align: right;
-}
-
-.appearance-range-control:has(input:disabled) {
+.slider-number-field:has(input:disabled) {
   color: var(--color-muted-text);
   opacity: 0.58;
+}
+
+.appearance-modulation-group--outside {
+  --slider-number-field-label-width: 40px;
 }
 
 .appearance-modulation-group {
@@ -2182,11 +2170,8 @@ dialog h2 {
 }
 
 .appearance-detail-content {
+  --slider-number-field-label-width: 130px;
   gap: var(--appearance-space-group);
-}
-
-.appearance-detail-content > .appearance-range-control {
-  grid-template-columns: minmax(130px, 1fr) minmax(90px, 3fr) 42px;
 }
 
 .appearance-opacity-group h4 {
@@ -2322,10 +2307,6 @@ dialog h2 {
 @media (max-width: 700px) {
   .appearance-pitch-classes {
     grid-template-columns: repeat(4, max-content);
-  }
-
-  .appearance-detail-content > .appearance-range-control {
-    grid-template-columns: minmax(85px, 1fr) minmax(60px, 3fr) 38px;
   }
 }
 
@@ -3077,7 +3058,7 @@ dialog h2 {
   min-width: 0;
 }
 
-.tonnetz-interval-exponents .appearance-number-field {
+.tonnetz-interval-exponents .numeric-field {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
   gap: 4px;
@@ -3153,43 +3134,6 @@ dialog h2 {
 
 .tonnetz-node-size-control > small {
   overflow-wrap: anywhere;
-}
-
-.tonnetz-control-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 64px;
-  gap: 6px;
-  align-items: center;
-  min-width: 0;
-}
-
-.tonnetz-control-row > input[type='range'] {
-  align-self: center;
-  width: 100%;
-  min-width: 0;
-  min-height: 24px;
-  margin: 0;
-  accent-color: var(--color-selection-outline);
-}
-
-.tonnetz-control-number {
-  min-width: 0;
-}
-
-.tonnetz-control-number .appearance-number-field {
-  display: block;
-  min-width: 0;
-  margin: 0;
-}
-
-.tonnetz-control-number .appearance-number-field > span {
-  display: none;
-}
-
-.tonnetz-control-number input {
-  box-sizing: border-box;
-  width: 100%;
-  min-height: 24px;
 }
 
 .tonnetz-shape-component {

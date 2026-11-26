@@ -607,13 +607,13 @@ test('selecting an active note changes only its piano body and keeps every share
   for (const kind of ['面', '背景']) {
     await setSliderValue(
       glow.getByRole('slider', {
-        name: `共通発光 ${kind} 発光中の不透明度`,
+        name: `共通発光 ${kind} 発光中の不透明度（スライダー）`,
       }),
       0.42,
     );
     await setSliderValue(
       glow.getByRole('slider', {
-        name: `共通発光 ${kind} 選択中の不透明度`,
+        name: `共通発光 ${kind} 選択中の不透明度（スライダー）`,
       }),
       0.42,
     );

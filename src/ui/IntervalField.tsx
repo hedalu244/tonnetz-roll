@@ -5,6 +5,7 @@ import type {
   TonnetzIntervalView,
 } from '../application/config';
 import type { PythagoreanMonzo } from '../core/model';
+import { NumericField } from './NumericField';
 
 type Props = Readonly<{
   label: string;
@@ -56,12 +57,6 @@ function choiceLabel(choice: TonnetzIntervalChoice): string {
   return `${quality}${number}度（${intervalViewText(choice.view)}）`;
 }
 
-function parseSafeInteger(text: string): number | null {
-  if (text.trim().length === 0) return null;
-  const parsed = Number(text);
-  return Number.isSafeInteger(parsed) ? parsed : null;
-}
-
 function intervalKey(value: PythagoreanMonzo): string {
   return `${value.two},${value.three}`;
 }
@@ -77,14 +72,10 @@ export function IntervalField({
   const [selection, setSelection] = useState(() =>
     selectionForValue(value, choices),
   );
-  const [twoDraft, setTwoDraft] = useState(() => String(two));
-  const [threeDraft, setThreeDraft] = useState(() => String(three));
   const lastCommit = useRef<string | null>(null);
 
   useEffect(() => {
     const currentKey = intervalKey({ two, three });
-    setTwoDraft(String(two));
-    setThreeDraft(String(three));
     if (lastCommit.current === currentKey) {
       lastCommit.current = null;
       return;
@@ -96,19 +87,6 @@ export function IntervalField({
   function commit(interval: PythagoreanMonzo): void {
     lastCommit.current = intervalKey(interval);
     onCommit(Object.freeze({ ...interval }));
-  }
-
-  function updateExponent(which: 'two' | 'three', text: string): void {
-    if (which === 'two') setTwoDraft(text);
-    else setThreeDraft(text);
-    const parsed = parseSafeInteger(text);
-    if (parsed === null || parsed === value[which]) return;
-    commit({ ...value, [which]: parsed });
-  }
-
-  function resetExponent(which: 'two' | 'three'): void {
-    if (which === 'two') setTwoDraft(String(value.two));
-    else setThreeDraft(String(value.three));
   }
 
   return (
@@ -139,32 +117,20 @@ export function IntervalField({
       {selection === 'other' && (
         <>
           <div className="tonnetz-interval-exponents">
-            <label className="appearance-number-field">
-              <span>2の指数</span>
-              <input
-                aria-label={`${label}の2の指数`}
-                type="number"
-                step={1}
-                value={twoDraft}
-                onChange={(event) =>
-                  updateExponent('two', event.currentTarget.value)
-                }
-                onBlur={() => resetExponent('two')}
-              />
-            </label>
-            <label className="appearance-number-field">
-              <span>3の指数</span>
-              <input
-                aria-label={`${label}の3の指数`}
-                type="number"
-                step={1}
-                value={threeDraft}
-                onChange={(event) =>
-                  updateExponent('three', event.currentTarget.value)
-                }
-                onBlur={() => resetExponent('three')}
-              />
-            </label>
+            <NumericField
+              label={`${label}の2の指数`}
+              displayLabel="2の指数"
+              value={two}
+              integer
+              onCommit={(next) => commit({ ...value, two: next })}
+            />
+            <NumericField
+              label={`${label}の3の指数`}
+              displayLabel="3の指数"
+              value={three}
+              integer
+              onCommit={(next) => commit({ ...value, three: next })}
+            />
           </div>
           <small className="tonnetz-interval-view">
             {intervalViewText(view)}

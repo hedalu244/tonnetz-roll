@@ -63,7 +63,6 @@ function AxisResponseControl({
       <div className="navigation-axis-cell">
         <NumericField
           label={`${label}の感度`}
-          displayLabel=""
           value={response.gain}
           onCommit={onGain}
         />

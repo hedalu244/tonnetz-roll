@@ -3,6 +3,7 @@ import type { AppSnapshot, EditorIntent } from '../../application/interaction';
 import type { JSX } from 'react';
 import { Icon } from '../Icon';
 import { shortcutTitle } from '../keyLabel';
+import { SliderNumberField } from '../SliderNumberField';
 import { SNAP_VALUE_OPTIONS } from '../snapValueOptions';
 import { SWING_VALUE_OPTIONS } from '../swingValueOptions';
 
@@ -96,27 +97,23 @@ export const GridControls = memo(function GridControls({
       </div>
       {grid.kind === 'swing' && (
         <div className="toolbar-cluster swing-control">
-          <input
-            aria-label="スウィング"
-            type="range"
-            min={0}
-            max={100}
-            step={1}
-            value={Math.round(grid.swing * 100)}
-            onChange={(event) => {
+          <SliderNumberField
+            label="スウィング"
+            value={grid.swing * 100}
+            range={{ min: 0, max: 100, step: 1 }}
+            limitToRange
+            unit="%"
+            releaseFocusOnPointerUp
+            onChange={(value) => {
               onIntent({
                 type: 'set-grid',
                 value: {
                   ...grid,
-                  swing: Number(event.currentTarget.value) / 100,
+                  swing: value / 100,
                 },
               });
             }}
-            onPointerUp={(event) => {
-              event.currentTarget.blur();
-            }}
           />
-          <output>{Math.round(grid.swing * 1000) / 10}%</output>
           {SWING_VALUE_OPTIONS.map(({ value, label, meaning }) => (
             <button
               key={value}

@@ -55,8 +55,12 @@ test('base and sound intensity are independent, immediate, persistent, and retai
   await keyboard
     .getByLabel('鍵盤の音の色', { exact: true })
     .selectOption('pitch-class');
-  const base = keyboard.getByRole('slider', { name: '鍵盤の基調色の強度' });
-  const sound = keyboard.getByRole('slider', { name: '鍵盤の音の色の強度' });
+  const base = keyboard.getByRole('slider', {
+    name: '鍵盤の基調色の強度（スライダー）',
+  });
+  const sound = keyboard.getByRole('slider', {
+    name: '鍵盤の音の色の強度（スライダー）',
+  });
   await setSliderValue(base, 0.73);
   await setSliderValue(sound, 0.41);
   await expect(base).toHaveValue('0.73');
@@ -82,10 +86,14 @@ test('base and sound intensity are independent, immediate, persistent, and retai
     restoredKeyboard.getByLabel('鍵盤の音の色', { exact: true }),
   ).toHaveValue('pitch-class');
   await expect(
-    restoredKeyboard.getByRole('slider', { name: '鍵盤の基調色の強度' }),
+    restoredKeyboard.getByRole('slider', {
+      name: '鍵盤の基調色の強度（スライダー）',
+    }),
   ).toHaveValue('0');
   await expect(
-    restoredKeyboard.getByRole('slider', { name: '鍵盤の音の色の強度' }),
+    restoredKeyboard.getByRole('slider', {
+      name: '鍵盤の音の色の強度（スライダー）',
+    }),
   ).toHaveValue('0.41');
 });
 
@@ -123,7 +131,7 @@ test('notes and glow persist all four independent velocity checkbox states, incl
       .toContain('"velocity":{"base":false,"sound":true}');
     await sound.uncheck();
     const soundIntensity = card.getByRole('slider', {
-      name: `${label}の音の色の強度`,
+      name: `${label}の音の色の強度（スライダー）`,
     });
     await setSliderValue(soundIntensity, 0.63);
     await card
@@ -181,7 +189,7 @@ test('theme part colors are editable and custom base color stays selected across
     name: '鍵盤のテーマ固有色 の色選択',
   });
   const themeLightness = themePicker.getByRole('spinbutton', {
-    name: '鍵盤のテーマ固有色 の L 数値',
+    name: '鍵盤のテーマ固有色 の L',
   });
   await themeLightness.fill('0.72');
   await themeLightness.press('Enter');
@@ -217,7 +225,7 @@ test('theme part colors are editable and custom base color stays selected across
   });
   await expect(picker).toBeVisible();
   const lightness = picker.getByRole('spinbutton', {
-    name: '鍵盤のカスタム基調色 の L 数値',
+    name: '鍵盤のカスタム基調色 の L',
   });
   await lightness.fill('0.23');
   await lightness.press('Enter');

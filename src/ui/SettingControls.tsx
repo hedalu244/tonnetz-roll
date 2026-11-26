@@ -131,12 +131,7 @@ export function NumberControl({
   return (
     <SettingRow label={label} description={description} child={child}>
       <div className="operation-settings-row-number">
-        <NumericField
-          label={label}
-          displayLabel=""
-          value={value}
-          onCommit={onCommit}
-        />
+        <NumericField label={label} value={value} onCommit={onCommit} />
         {showReset && (
           <ResetButton
             label={label}

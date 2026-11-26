@@ -226,9 +226,18 @@ test('both intensity sliders and outside-scale disclosure fit their rows', async
 
   for (const targetName of targetNames) {
     const card = dialog.getByRole('group', { name: targetName, exact: true });
+    const intensitySliderLefts = await card
+      .locator('.appearance-mix-strength input[type="range"]')
+      .evaluateAll((inputs) =>
+        inputs.map((input) => input.getBoundingClientRect().left),
+      );
+    expect(intensitySliderLefts).toHaveLength(2);
+    expect(
+      Math.max(...intensitySliderLefts) - Math.min(...intensitySliderLefts),
+    ).toBeLessThanOrEqual(1);
     for (const kind of ['基調色', '音の色']) {
       const intensity = card.getByRole('slider', {
-        name: `${targetName}の${kind}の強度`,
+        name: `${targetName}の${kind}の強度（スライダー）`,
       });
       await expect(intensity).toHaveAttribute('min', '0');
       await expect(intensity).toHaveAttribute('max', '1');
@@ -262,11 +271,25 @@ test('both intensity sliders and outside-scale disclosure fit their rows', async
     await expect(checkbox).toHaveJSProperty('checked', !wasChecked);
     await summary.click();
     await expect(details).toHaveAttribute('open', '');
+    if (targetName === 'ノート') {
+      const detailSettings = card.locator('details.appearance-detail-settings');
+      await detailSettings.locator('summary').click();
+      const detailSliderLefts = await detailSettings
+        .locator('input[type="range"]')
+        .evaluateAll((inputs) =>
+          inputs.map((input) => input.getBoundingClientRect().left),
+        );
+      expect(detailSliderLefts).toHaveLength(3);
+      expect(
+        Math.max(...detailSliderLefts) - Math.min(...detailSliderLefts),
+      ).toBeLessThanOrEqual(1);
+      await detailSettings.locator('summary').click();
+    }
     const contentBounds = await details
       .locator('.appearance-adjustment-content')
       .boundingBox();
     const rangeBounds = await details
-      .locator('.appearance-range-control')
+      .locator('.slider-number-field')
       .evaluateAll((elements) =>
         elements.map((element) => {
           const bounds = element.getBoundingClientRect();

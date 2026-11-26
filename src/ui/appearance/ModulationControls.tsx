@@ -1,5 +1,5 @@
 import type { ColorModulation } from '../../application/config';
-import { RangeControl } from './RangeControl';
+import { SliderNumberField } from '../SliderNumberField';
 import type { AppearanceUiRanges } from './types';
 
 export type ColorModulationValues = ColorModulation;
@@ -25,19 +25,21 @@ export function ModulationControls({
       role="group"
       aria-label={label}
     >
-      <RangeControl
+      <SliderNumberField
         label={`${label} 明度倍率`}
         displayLabel="L倍率"
         value={modulation.lightnessScale}
         range={ranges.modulationScale}
+        limitToRange
         disabled={disabled}
         onChange={(value) => onChange({ ...modulation, lightnessScale: value })}
       />
-      <RangeControl
+      <SliderNumberField
         label={`${label} 彩度倍率`}
         displayLabel="C倍率"
         value={modulation.chromaScale}
         range={ranges.modulationScale}
+        limitToRange
         disabled={disabled}
         onChange={(value) => onChange({ ...modulation, chromaScale: value })}
       />

@@ -44,7 +44,6 @@ function SoundLatencyControl({
       <div className="sound-dialog-controls">
         <NumericField
           label={label}
-          displayLabel=""
           value={value}
           min={0}
           max={LATENCY_COMPENSATION_MS_MAX}

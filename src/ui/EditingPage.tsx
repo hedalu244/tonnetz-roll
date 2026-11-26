@@ -207,7 +207,6 @@ export function EditingPage({
                 <div className="editing-fixed-length-ratio">
                   <NumericField
                     label="音価の分子"
-                    displayLabel=""
                     value={fixedClickLength.beats.numerator}
                     min={1}
                     integer
@@ -224,7 +223,6 @@ export function EditingPage({
                   <span aria-hidden="true">/</span>
                   <NumericField
                     label="音価の分母"
-                    displayLabel=""
                     value={fixedClickLength.beats.denominator}
                     min={1}
                     integer

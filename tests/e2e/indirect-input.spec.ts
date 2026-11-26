@@ -190,7 +190,7 @@ test('swing slider keeps keyboard focus and blurs after pointer release', async 
   await ready(page);
   await page.getByLabel('グリッドの種類').selectOption('swing');
 
-  const swing = page.getByRole('slider', { name: 'スウィング' });
+  const swing = page.getByRole('slider', { name: 'スウィング（スライダー）' });
   await swing.focus();
   await page.keyboard.press('ArrowRight');
   await expect(swing).toBeFocused();
@@ -215,7 +215,8 @@ test('swing presets snap a piano-roll note to the dotted rhythm', async ({
   ).toHaveCount(0);
   await gridKind.selectOption('swing');
 
-  const slider = page.getByRole('slider', { name: 'スウィング' });
+  const slider = page.getByRole('slider', { name: 'スウィング（スライダー）' });
+  const number = page.getByRole('spinbutton', { name: 'スウィング' });
   await expect(slider).toHaveAttribute('max', '100');
   const evenRhythm = page.getByRole('button', {
     name: 'スウィング 50%(等間隔と同じ)',
@@ -223,7 +224,7 @@ test('swing presets snap a piano-roll note to the dotted rhythm', async ({
   });
   await expect(evenRhythm).toHaveAttribute('title', '等間隔と同じ');
   await evenRhythm.click();
-  await expect(page.locator('.swing-control output')).toHaveText('50%');
+  await expect(number).toHaveValue('50');
   await expect(evenRhythm).toHaveAttribute('aria-pressed', 'true');
 
   const tripletShuffle = page.getByRole('button', {
@@ -232,7 +233,7 @@ test('swing presets snap a piano-roll note to the dotted rhythm', async ({
   });
   await expect(tripletShuffle).toHaveAttribute('title', '3連のシャッフル');
   await tripletShuffle.click();
-  await expect(page.locator('.swing-control output')).toHaveText('66.7%');
+  await expect(number).toHaveValue('66.7');
   await expect(tripletShuffle).toHaveAttribute('aria-pressed', 'true');
 
   const dottedRhythm = page.getByRole('button', {
@@ -241,7 +242,7 @@ test('swing presets snap a piano-roll note to the dotted rhythm', async ({
   });
   await expect(dottedRhythm).toHaveAttribute('title', '付点のリズム');
   await dottedRhythm.click();
-  await expect(page.locator('.swing-control output')).toHaveText('75%');
+  await expect(number).toHaveValue('75');
   await expect(dottedRhythm).toHaveAttribute('aria-pressed', 'true');
 
   await page.getByLabel('スナップ間隔').selectOption('0.25');

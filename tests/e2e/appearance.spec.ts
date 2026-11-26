@@ -232,7 +232,9 @@ test('a pitch-class source change affects only the selected surface', async ({
   await presetDialog.getByRole('button', { name: '適用', exact: true }).click();
   const tonnetz = target(dialog, 'トネッツ');
   await setSliderValue(
-    tonnetz.getByRole('slider', { name: 'トネッツの音の色の強度' }),
+    tonnetz.getByRole('slider', {
+      name: 'トネッツの音の色の強度（スライダー）',
+    }),
     1,
   );
   await tonnetz
@@ -258,7 +260,7 @@ test('note modulation dims out-of-scale segments and stays independent from the 
   await notes.getByText('スケール外の色を調整', { exact: true }).click();
   await setSliderValue(
     notes.getByRole('slider', {
-      name: 'ノート スケール外の調整 明度倍率',
+      name: 'ノート スケール外の調整 明度倍率（スライダー）',
     }),
     0.45,
   );
@@ -308,7 +310,7 @@ test('note modulation dims out-of-scale segments and stays independent from the 
       (details as HTMLDetailsElement).open = true;
     });
   const disabledOutside = updatedNotes.getByRole('slider', {
-    name: 'ノート スケール外の調整 明度倍率',
+    name: 'ノート スケール外の調整 明度倍率（スライダー）',
   });
   await expect(disabledOutside).toBeDisabled();
   await expect(disabledOutside).toHaveValue('0.45');
@@ -342,7 +344,7 @@ test('black-key adjustment is independent per surface and persists across reload
   await keyboardToggle.uncheck();
   await keyboard.getByText('黒鍵を調整', { exact: true }).click();
   const keyboardMultiplier = keyboard.getByRole('slider', {
-    name: '鍵盤 黒鍵の調整 明度倍率',
+    name: '鍵盤 黒鍵の調整 明度倍率（スライダー）',
   });
   await expect(keyboardMultiplier).toBeDisabled();
   await expect(tonnetzToggle).toBeChecked();
@@ -382,11 +384,13 @@ test('note opacity applies once to ordinary notes, previews, and velocity stems'
   const notes = target(dialog, 'ノート');
   await notes.getByText('ノートの詳細設定', { exact: true }).click();
   await setSliderValue(
-    notes.getByRole('slider', { name: 'ノートの不透明度' }),
+    notes.getByRole('slider', { name: 'ノートの不透明度（スライダー）' }),
     0.4,
   );
   await setSliderValue(
-    notes.getByRole('slider', { name: 'プレビューの不透明度' }),
+    notes.getByRole('slider', {
+      name: 'プレビューの不透明度（スライダー）',
+    }),
     0.2,
   );
   await dialog.getByRole('button', { name: '閉じる' }).click();
@@ -425,8 +429,9 @@ test('the shared color picker edits a pitch-class color and restores invalid inp
   const swatch = dialog.getByRole('button', { name: 'C の色を選ぶ' });
   await swatch.click();
   const picker = dialog.getByRole('dialog', { name: 'C の色選択' });
-  const lightness = picker.getByRole('spinbutton', { name: 'C の L 数値' });
-  await fillAndCommit(lightness, '0.55');
+  const lightness = picker.getByRole('spinbutton', { name: 'C の L' });
+  await lightness.fill('0.55');
+  await expect(lightness).toBeFocused();
   await expect
     .poll(() => keyboard.evaluate((element) => getComputedStyle(element).fill))
     .not.toBe(original);
@@ -440,6 +445,33 @@ test('the shared color picker edits a pitch-class color and restores invalid inp
   ).toBe(edited);
 });
 
+test('the appearance adjustment number updates its slider and saved value while editing', async ({
+  page,
+}) => {
+  await page.goto('/');
+  const dialog = await openAppearance(page);
+  const keyboard = target(dialog, '鍵盤');
+  await keyboard.getByText('鍵盤の詳細設定', { exact: true }).click();
+  const opacity = keyboard.getByRole('spinbutton', {
+    name: '鍵盤の不透明度',
+  });
+  const slider = keyboard.getByRole('slider', {
+    name: '鍵盤の不透明度（スライダー）',
+  });
+  await opacity.fill('0.42');
+  await expect(opacity).toBeFocused();
+  await expect(slider).toHaveValue('0.42');
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () =>
+          JSON.parse(localStorage.getItem('tonnetz-roll.settings') ?? '{}')
+            .appearance.keyboard.opacity,
+      ),
+    )
+    .toBe(0.42);
+});
+
 test('audio profiles preserve independent pitch colors across edits and reload', async ({
   page,
 }) => {
@@ -449,7 +481,7 @@ test('audio profiles preserve independent pitch colors across edits and reload',
   await cSwatch.click();
   const cPicker = dialog.getByRole('dialog', { name: 'C の色選択' });
   await fillAndCommit(
-    cPicker.getByRole('spinbutton', { name: 'C の L 数値' }),
+    cPicker.getByRole('spinbutton', { name: 'C の L' }),
     '0.55',
   );
   await page.keyboard.press('Escape');
@@ -472,7 +504,7 @@ test('audio profiles preserve independent pitch colors across edits and reload',
   await bSwatch.click();
   const bPicker = dialog.getByRole('dialog', { name: 'B の色選択' });
   await fillAndCommit(
-    bPicker.getByRole('spinbutton', { name: 'B の L 数値' }),
+    bPicker.getByRole('spinbutton', { name: 'B の L' }),
     '0.61',
   );
   await expect(profile).toHaveValue('pitch-class');
@@ -497,7 +529,7 @@ test('base and sound intensity sliders are immediate, independent, persistent, a
   const dialog = await openAppearance(page);
   const keyboard = target(dialog, '鍵盤');
   const intensity = keyboard.getByRole('slider', {
-    name: '鍵盤の基調色の強度',
+    name: '鍵盤の基調色の強度（スライダー）',
   });
   await expect(intensity).toHaveAttribute('min', '0');
   await expect(intensity).toHaveAttribute('max', '1');
@@ -513,7 +545,9 @@ test('base and sound intensity sliders are immediate, independent, persistent, a
 
   const notes = target(dialog, 'ノート');
   await setSliderValue(
-    notes.getByRole('slider', { name: 'ノートの基調色の強度' }),
+    notes.getByRole('slider', {
+      name: 'ノートの基調色の強度（スライダー）',
+    }),
     0.41,
   );
   await expect(intensity).toHaveValue('0.73');
@@ -529,12 +563,12 @@ test('base and sound intensity sliders are immediate, independent, persistent, a
   const restored = await openAppearance(page);
   const restoredKeyboard = target(restored, '鍵盤');
   const restoredSlider = restoredKeyboard.getByRole('slider', {
-    name: '鍵盤の基調色の強度',
+    name: '鍵盤の基調色の強度（スライダー）',
   });
   await expect(restoredSlider).toHaveValue('0');
   await expect(
     target(restored, 'ノート').getByRole('slider', {
-      name: 'ノートの基調色の強度',
+      name: 'ノートの基調色の強度（スライダー）',
     }),
   ).toHaveValue('0.41');
 });
@@ -549,12 +583,12 @@ test('reducing intensity approaches each theme background and theme changes reta
     .getByLabel('鍵盤の音の色', { exact: true })
     .selectOption('pitch-class');
   const soundIntensity = keyboard.getByRole('slider', {
-    name: '鍵盤の音の色の強度',
+    name: '鍵盤の音の色の強度（スライダー）',
   });
   await setSliderValue(soundIntensity, 0);
   await expect(soundIntensity).toHaveValue('0');
   const intensity = keyboard.getByRole('slider', {
-    name: '鍵盤の基調色の強度',
+    name: '鍵盤の基調色の強度（スライダー）',
   });
   const key = page.locator('.keyboard-key-shape[data-step="0"]');
   const distanceAt = async (
@@ -598,7 +632,7 @@ test('reducing intensity approaches each theme background and theme changes reta
   const darkDialog = await openAppearance(page);
   await darkDialog.getByLabel('テーマ', { exact: true }).selectOption('dark');
   const darkIntensity = target(darkDialog, '鍵盤').getByRole('slider', {
-    name: '鍵盤の基調色の強度',
+    name: '鍵盤の基調色の強度（スライダー）',
   });
   await expect(darkIntensity).toHaveValue('0');
   const darkFullDistance = await distanceAt(darkIntensity, 1);
@@ -710,19 +744,29 @@ test('Escape closes the shared picker and repeated swatch clicks toggle it', asy
 test('the shared picker keeps a numeric chroma above the slider range', async ({
   page,
 }, testInfo) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto('/');
   const dialog = await openAppearance(page);
   const swatch = dialog.getByRole('button', { name: 'C の色を選ぶ' });
   await swatch.click();
   const picker = dialog.getByRole('dialog', { name: 'C の色選択' });
-  const chroma = picker.getByRole('spinbutton', { name: 'C の C 数値' });
+  const chroma = picker.getByRole('spinbutton', { name: 'C の C' });
   await fillAndCommit(chroma, '0.55');
-  const hue = picker.getByRole('spinbutton', { name: 'C の H 数値' });
+  const colorSliderLefts = await picker
+    .locator('input[type="range"]')
+    .evaluateAll((inputs) =>
+      inputs.slice(0, 3).map((input) => input.getBoundingClientRect().left),
+    );
+  expect(colorSliderLefts).toHaveLength(3);
+  expect(
+    Math.max(...colorSliderLefts) - Math.min(...colorSliderLefts),
+  ).toBeLessThanOrEqual(1);
+  const hue = picker.getByRole('spinbutton', { name: 'C の H' });
   await hue.fill('-30');
   await hue.press('Enter');
   await expect(picker).toBeVisible();
   await expect(hue).toHaveValue('330');
-  const slider = picker.getByRole('slider', { name: 'C の C スライダー' });
+  const slider = picker.getByRole('slider', { name: 'C の C（スライダー）' });
   await expect(slider).toHaveAttribute('max', '0.55');
   await expect(slider).toHaveValue('0.55');
   await slider.press('ArrowLeft');
@@ -741,7 +785,7 @@ test('the shared picker keeps a numeric chroma above the slider range', async ({
   await restoredSwatch.click();
   const restoredPicker = restored.getByRole('dialog', { name: 'C の色選択' });
   const restoredChroma = restoredPicker.getByRole('spinbutton', {
-    name: 'C の C 数値',
+    name: 'C の C',
   });
   await expect(restoredChroma).toHaveValue('0.545');
   await restoredChroma.fill('0.6');
@@ -774,15 +818,15 @@ test('the pitch-class base color generates the selected palette', async ({
     name: '基準色 の色選択',
   });
   await fillAndCommit(
-    picker.getByRole('spinbutton', { name: '基準色 の L 数値' }),
+    picker.getByRole('spinbutton', { name: '基準色 の L' }),
     '0.52',
   );
   await fillAndCommit(
-    picker.getByRole('spinbutton', { name: '基準色 の C 数値' }),
+    picker.getByRole('spinbutton', { name: '基準色 の C' }),
     '0.3',
   );
   await fillAndCommit(
-    picker.getByRole('spinbutton', { name: '基準色 の H 数値' }),
+    picker.getByRole('spinbutton', { name: '基準色 の H' }),
     '35',
   );
   await page.keyboard.press('Escape');
@@ -818,7 +862,7 @@ test('pitch preset drafts cancel without changing colors and reset on each open'
   await swatch.click();
   const picker = preset.getByRole('dialog', { name: '基準色 の色選択' });
   const lightness = picker.getByRole('spinbutton', {
-    name: '基準色 の L 数値',
+    name: '基準色 の L',
   });
   await fillAndCommit(lightness, '0.52');
   await page.keyboard.press('Escape');
@@ -843,13 +887,13 @@ test('pitch preset drafts cancel without changing colors and reset on each open'
     name: '基準色 の色選択',
   });
   await expect(
-    reopenedPicker.getByRole('spinbutton', { name: '基準色 の L 数値' }),
+    reopenedPicker.getByRole('spinbutton', { name: '基準色 の L' }),
   ).toHaveValue('0.75');
   await expect(
-    reopenedPicker.getByRole('spinbutton', { name: '基準色 の C 数値' }),
+    reopenedPicker.getByRole('spinbutton', { name: '基準色 の C' }),
   ).toHaveValue('0.18');
   await expect(
-    reopenedPicker.getByRole('spinbutton', { name: '基準色 の H 数値' }),
+    reopenedPicker.getByRole('spinbutton', { name: '基準色 の H' }),
   ).toHaveValue('30');
   await page.keyboard.press('Escape');
   await reopened.getByRole('button', { name: '閉じる', exact: true }).click();
@@ -925,7 +969,7 @@ test('applying a preset commits a numeric draft on blur and changes only analysi
   await preset.getByRole('button', { name: '基準色 の色を選ぶ' }).click();
   const picker = preset.getByRole('dialog', { name: '基準色 の色選択' });
   const lightness = picker.getByRole('spinbutton', {
-    name: '基準色 の L 数値',
+    name: '基準色 の L',
   });
   await lightness.fill('0.61');
   await preset.getByRole('button', { name: '適用', exact: true }).click();
@@ -962,11 +1006,11 @@ test('the shared color picker edits alpha on theme background and target base co
     fullPage: true,
   });
   await fillAndCommit(
-    picker.getByRole('spinbutton', { name: '背景 の α 数値' }),
+    picker.getByRole('spinbutton', { name: '背景 の α' }),
     '0.7',
   );
   await expect(
-    picker.getByRole('slider', { name: '背景 の α スライダー' }),
+    picker.getByRole('slider', { name: '背景 の α（スライダー）' }),
   ).toHaveValue('0.7');
   await expect
     .poll(() =>
@@ -986,7 +1030,7 @@ test('the shared color picker edits alpha on theme background and target base co
   });
   await fillAndCommit(
     basePicker.getByRole('spinbutton', {
-      name: '鍵盤のカスタム基調色 の L 数値',
+      name: '鍵盤のカスタム基調色 の L',
     }),
     '0.22',
   );
@@ -1017,11 +1061,15 @@ test('glow surface and background opacity render separately without changing the
   const glow = target(dialog, '共通発光');
   await glow.getByText('共通発光の詳細設定', { exact: true }).click();
   await setSliderValue(
-    glow.getByRole('slider', { name: '共通発光 面 選択中の不透明度' }),
+    glow.getByRole('slider', {
+      name: '共通発光 面 選択中の不透明度（スライダー）',
+    }),
     0.35,
   );
   await setSliderValue(
-    glow.getByRole('slider', { name: '共通発光 背景 選択中の不透明度' }),
+    glow.getByRole('slider', {
+      name: '共通発光 背景 選択中の不透明度（スライダー）',
+    }),
     0.12,
   );
   const nodeGlow = page
@@ -1066,17 +1114,21 @@ test('glow surface and background opacity render separately without changing the
   });
   await fillAndCommit(
     picker.getByRole('spinbutton', {
-      name: '共通発光のカスタム基調色 の L 数値',
+      name: '共通発光のカスタム基調色 の L',
     }),
     '0.1',
   );
   await page.keyboard.press('Escape');
   await setSliderValue(
-    glow.getByRole('slider', { name: '共通発光 面 発光中の不透明度' }),
+    glow.getByRole('slider', {
+      name: '共通発光 面 発光中の不透明度（スライダー）',
+    }),
     0,
   );
   await setSliderValue(
-    glow.getByRole('slider', { name: '共通発光 面 選択中の不透明度' }),
+    glow.getByRole('slider', {
+      name: '共通発光 面 選択中の不透明度（スライダー）',
+    }),
     0,
   );
   await expect(page.locator('.tonnetz-node[data-step="0"]')).toHaveAttribute(
@@ -1118,13 +1170,13 @@ test('note selection mix ratio changes selected note bodies without changing glo
   const notes = target(dialog, 'ノート');
   await notes.getByText('ノートの詳細設定', { exact: true }).click();
   const ratio = notes.getByRole('slider', {
-    name: 'ノート 選択色の混色率',
+    name: 'ノート 選択色の混色率（スライダー）',
   });
   await expect(ratio).toHaveAttribute('min', '0');
   await expect(ratio).toHaveAttribute('max', '1');
   await expect(
     target(dialog, '共通発光').getByRole('slider', {
-      name: 'ノート 選択色の混色率',
+      name: 'ノート 選択色の混色率（スライダー）',
     }),
   ).toHaveCount(0);
 
@@ -1158,7 +1210,9 @@ test('note selection mix ratio changes selected note bodies without changing glo
   const restoredNotes = target(restored, 'ノート');
   await restoredNotes.getByText('ノートの詳細設定', { exact: true }).click();
   await expect(
-    restoredNotes.getByRole('slider', { name: 'ノート 選択色の混色率' }),
+    restoredNotes.getByRole('slider', {
+      name: 'ノート 選択色の混色率（スライダー）',
+    }),
   ).toHaveValue('1');
   await expect(restored.getByLabel('テーマ', { exact: true })).toHaveValue(
     'light',
@@ -1178,10 +1232,10 @@ test('both intensities are retained when changing the sound color source', async
     .getByLabel('鍵盤の音の色', { exact: true })
     .selectOption('pitch-class');
   const intensity = keyboard.getByRole('slider', {
-    name: '鍵盤の基調色の強度',
+    name: '鍵盤の基調色の強度（スライダー）',
   });
   const soundIntensity = keyboard.getByRole('slider', {
-    name: '鍵盤の音の色の強度',
+    name: '鍵盤の音の色の強度（スライダー）',
   });
   const before = await page
     .locator('.keyboard-key-shape[data-step="0"]')
@@ -1213,12 +1267,12 @@ test('both intensities are retained when changing the sound color source', async
     .selectOption('pitch-class');
   await expect(
     restoredKeyboard.getByRole('slider', {
-      name: '鍵盤の基調色の強度',
+      name: '鍵盤の基調色の強度（スライダー）',
     }),
   ).toHaveValue('0.8');
   await expect(
     restoredKeyboard.getByRole('slider', {
-      name: '鍵盤の音の色の強度',
+      name: '鍵盤の音の色の強度（スライダー）',
     }),
   ).toHaveValue('0.35');
 });
@@ -1231,10 +1285,10 @@ test('glow keeps one fill with separate surface and background opacity values', 
   const glow = target(dialog, '共通発光');
   await glow.getByText('共通発光の詳細設定', { exact: true }).click();
   const surface = glow.getByRole('slider', {
-    name: '共通発光 面 発光中の不透明度',
+    name: '共通発光 面 発光中の不透明度（スライダー）',
   });
   const background = glow.getByRole('slider', {
-    name: '共通発光 背景 発光中の不透明度',
+    name: '共通発光 背景 発光中の不透明度（スライダー）',
   });
   await setSliderValue(surface, 0.35);
   await setSliderValue(background, 0.12);
@@ -1267,13 +1321,13 @@ test('glow settings keep opacity groups together before velocity controls', asyn
       ),
     );
   expect(labels).toEqual([
-    '共通発光の不透明度',
-    '共通発光 面 プレビューの不透明度',
-    '共通発光 面 発光中の不透明度',
-    '共通発光 面 選択中の不透明度',
-    '共通発光 背景 プレビューの不透明度',
-    '共通発光 背景 発光中の不透明度',
-    '共通発光 背景 選択中の不透明度',
+    '共通発光の不透明度（スライダー）',
+    '共通発光 面 プレビューの不透明度（スライダー）',
+    '共通発光 面 発光中の不透明度（スライダー）',
+    '共通発光 面 選択中の不透明度（スライダー）',
+    '共通発光 背景 プレビューの不透明度（スライダー）',
+    '共通発光 背景 発光中の不透明度（スライダー）',
+    '共通発光 背景 選択中の不透明度（スライダー）',
   ]);
   await expect(
     glow.getByRole('checkbox', {
@@ -1419,7 +1473,7 @@ test('theme custom mode opens theme colors without changing the sound profile', 
   await color.click();
   const picker = dialog.getByRole('dialog', { name: '背景 の色選択' });
   await fillAndCommit(
-    picker.getByRole('spinbutton', { name: '背景 の L 数値' }),
+    picker.getByRole('spinbutton', { name: '背景 の L' }),
     '0.52',
   );
   await expect(profile).toHaveValue('scale');

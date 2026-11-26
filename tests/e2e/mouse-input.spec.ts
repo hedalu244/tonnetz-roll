@@ -321,7 +321,7 @@ test('does not update the background preview when a range control owns modifier 
   const before = await preview.boundingBox();
   if (before === null) throw new Error('Note preview is unavailable');
 
-  await page.getByRole('slider', { name: 'スウィング' }).focus();
+  await page.getByRole('slider', { name: 'スウィング（スライダー）' }).focus();
   await page.keyboard.down('Alt');
   await page.keyboard.up('Alt');
   const after = await preview.boundingBox();

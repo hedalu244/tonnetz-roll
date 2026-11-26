@@ -7,7 +7,7 @@ import {
 } from 'react';
 import type { CSSProperties } from 'react';
 import type { OklchValue } from '../application/config';
-import { NumericField } from './NumericField';
+import { SliderNumberField } from './SliderNumberField';
 import type { ColorFieldProps } from './ColorField.types';
 import { oklchCss } from './theme';
 import { sameOklchColor } from './sameOklchColor';
@@ -36,33 +36,19 @@ export function ColorField({
   const callbacks = useRef({ onChange, onCommit, onPickerStateChange });
   callbacks.current = { onChange, onCommit, onPickerStateChange };
 
-  const commitPendingNumber = useCallback((): void => {
-    const activeElement = document.activeElement;
-    if (
-      activeElement instanceof HTMLInputElement &&
-      activeElement.type === 'number' &&
-      pickerRoot.current?.contains(activeElement)
-    )
-      activeElement.blur();
+  const closePicker = useCallback((restoreFocus: boolean): void => {
+    const start = sessionStart.current;
+    if (start === null) return;
+    const finalColor = latest.current;
+    sessionStart.current = null;
+    if (pickerRoot.current?.matches(':popover-open'))
+      pickerRoot.current.hidePopover();
+    setPickerOpen(false);
+    callbacks.current.onPickerStateChange?.(null);
+    if (restoreFocus) swatch.current?.focus();
+    if (!sameOklchColor(start, finalColor))
+      callbacks.current.onCommit?.(finalColor);
   }, []);
-
-  const closePicker = useCallback(
-    (restoreFocus: boolean): void => {
-      const start = sessionStart.current;
-      if (start === null) return;
-      commitPendingNumber();
-      const finalColor = latest.current;
-      sessionStart.current = null;
-      if (pickerRoot.current?.matches(':popover-open'))
-        pickerRoot.current.hidePopover();
-      setPickerOpen(false);
-      callbacks.current.onPickerStateChange?.(null);
-      if (restoreFocus) swatch.current?.focus();
-      if (!sameOklchColor(start, finalColor))
-        callbacks.current.onCommit?.(finalColor);
-    },
-    [commitPendingNumber],
-  );
 
   const repositionPicker = useCallback((): void => {
     const panel = pickerRoot.current;
@@ -154,11 +140,7 @@ export function ColorField({
   const previewStyle: CSSProperties = { background: oklchCss(color) };
   const colorRanges = [
     { key: 'l' as const, label: 'L', range: ranges.lightness },
-    {
-      key: 'c' as const,
-      label: 'C',
-      range: { ...ranges.chroma, max: Math.max(ranges.chroma.max, color.c) },
-    },
+    { key: 'c' as const, label: 'C', range: ranges.chroma },
     { key: 'h' as const, label: 'H', range: ranges.hue },
     ...(alpha
       ? [{ key: 'alpha' as const, label: 'α', range: ranges.alpha }]
@@ -210,27 +192,18 @@ export function ColorField({
         >
           <div className="appearance-picker-preview" style={previewStyle} />
           {colorRanges.map(({ key, label: axis, range }) => (
-            <div className="appearance-range-field" key={key}>
-              <span>{axis}</span>
-              <input
-                aria-label={`${label} の ${axis} スライダー`}
-                type="range"
-                min={range.min}
-                max={range.max}
-                step={range.step}
-                value={color[key]}
-                onChange={(event) =>
-                  change(key, Number(event.currentTarget.value))
-                }
-              />
-              <NumericField
-                label={`${label} の ${axis} 数値`}
-                value={color[key]}
-                {...(key === 'l' || key === 'alpha' ? { min: 0, max: 1 } : {})}
-                {...(key === 'c' ? { min: 0 } : {})}
-                onCommit={(value) => change(key, value)}
-              />
-            </div>
+            <SliderNumberField
+              key={key}
+              label={`${label} の ${axis}`}
+              displayLabel={axis}
+              value={color[key]}
+              range={range}
+              {...(key === 'l' || key === 'alpha'
+                ? { limitToRange: true }
+                : {})}
+              {...(key === 'c' ? { min: 0 } : {})}
+              onChange={(value) => change(key, value)}
+            />
           ))}
         </div>
       )}

@@ -771,12 +771,47 @@ test('arranges the custom axes as an equilateral triangle', async ({
   const triangular = dialog.getByRole('button', { name: '正三角形に配置' });
   await expect(orthogonal).toHaveAttribute('aria-pressed', 'true');
   await expect(triangular).toHaveAttribute('aria-pressed', 'false');
-  await dialog.getByRole('spinbutton', { name: '軸1の横の位置' }).fill('4.5');
+  const position = dialog.getByRole('spinbutton', { name: '軸1の横の位置' });
+  const positionSlider = dialog.getByRole('slider', {
+    name: '軸1の横の位置（スライダー）',
+  });
+  const node = page.locator(
+    '.tonnetz-node[data-pitch="5,-3"] .tonnetz-node-base',
+  );
+  const originalNodeX = Number(await node.getAttribute('cx'));
+  await position.fill('4.5');
+  await expect(position).toBeFocused();
+  await expect(positionSlider).toHaveValue('4.5');
+  await expect
+    .poll(async () => Number(await node.getAttribute('cx')))
+    .not.toBe(originalNodeX);
+  await positionSlider.focus();
+  await positionSlider.press('ArrowRight');
+  await expect(position).toHaveValue('4.55');
   await expect(orthogonal).toHaveAttribute('aria-pressed', 'false');
   await expect(triangular).toHaveAttribute('aria-pressed', 'false');
   await triangular.click();
   await expect(triangular).toHaveAttribute('aria-pressed', 'true');
   await expect(orthogonal).toHaveAttribute('aria-pressed', 'false');
+  await expect(position).toHaveValue('2.887');
+  const arrangedShape = await page.evaluate(
+    () =>
+      JSON.parse(localStorage.getItem('tonnetz-roll.settings') ?? '{}')
+        .tonnetzShape,
+  );
+  await position.focus();
+  await position.evaluate((input) => input.blur());
+  await expect(position).toHaveValue('2.887');
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () =>
+          JSON.parse(localStorage.getItem('tonnetz-roll.settings') ?? '{}')
+            .tonnetzShape,
+      ),
+    )
+    .toEqual(arrangedShape);
+  await expect(triangular).toHaveAttribute('aria-pressed', 'true');
   await triangular.evaluate((button) => button.blur());
   const headColor = await page.evaluate(() => {
     const probe = document.createElement('span');
@@ -1021,12 +1056,16 @@ test('keeps the nonmodal panel beside the diagram at a narrow width and supports
 
 test('keeps the custom shape editor inside the viewport and allows scrolling to reset', async ({
   page,
-}) => {
+}, testInfo) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto('/');
   const dialog = await openShape(page);
   const preset = dialog.getByLabel('トネッツ図のプリセット');
   await preset.selectOption('custom');
+  await page.screenshot({
+    path: testInfo.outputPath('tonnetz-shape.png'),
+    fullPage: true,
+  });
   const axisIntervalSelect = dialog.getByLabel('軸1の音程');
   await expect(dialog.getByLabel('追加の辺1の音程')).toBeVisible();
   await expect(axisIntervalSelect.locator('option[value="4:0"]')).toHaveText(
