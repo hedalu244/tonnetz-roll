@@ -56,6 +56,9 @@ declare function stepOffset(
 declare function buildPitchSystem(space: MusicalSpace, definition: PitchSystemDefinition): Result<PitchSystem, PitchSystemError>;
 declare function describeStep(system: PitchSystem, step: number, scale?: ScaleDefinition | null): Result<StepInfo, PitchSystemError>;
 declare function spellPitchClass(system: PitchSystem, pitch: PythagoreanMonzo): string | null;
+declare function fifthChainRange(space: MusicalSpace): Result<Readonly<{ length: number; minStart: number; maxStart: number }>, PitchError>;
+declare function closeFifthChain(space: MusicalSpace, pitch: PythagoreanMonzo, start: number): Result<PythagoreanMonzo, PitchError>;
+declare function formatPythagoreanPitchClass(pitch: PythagoreanMonzo): Result<string, PitchError>;
 type IntervalName = Readonly<{
   direction: 'up' | 'down';
   number: number;     // 度数。1以上の安全な整数(複音程を含む)
@@ -79,6 +82,8 @@ declare function scalePitchClasses(scale: ScaleDefinition): Result<readonly Pitc
 `stepOffset` は音高を整数の `steps` だけ動かす指数の差分を返す。正の値は `representGridStep` の結果を差分として使い、負の値は正の値の差分の符号を反転する(`-0` は作らない)。`0` は零ベクトルを返す。ジェスチャ中はジェスチャ開始時の射影を使う。
 
 `spellPitchClass` は、原点がCの12平均律の体系で、音高の五度圏の位置 `three + 1` から綴りの音名(オクターブなし)を返す。文字は `FCGDAEB` の位置を7で割った余り、変化記号の数は7で割った商(正は♯、負は♭)で、4つまでは記号を重ね、5つ以上は `B♯×5` のように書く。ほかの体系では `null` を返す([spec 第3.18節](spec.md#section-3-18))。
+
+`formatPythagoreanPitchClass` は同じ文字と変化記号の規則を、音律によらない原点Cの相対的な綴りとして返す。`fifthChainRange` は同音周期の3の指数の絶対値を `length`、`min(-1,6-length)` を `minStart`、`-1` を `maxStart` として返す。`closeFifthChain` は音高に同音周期の整数倍だけを加え、3の指数が `[start,start+length)` に入る一意の座標を返す。`start` は安全な整数ならスライダーの範囲外も受ける。離散ステップのない音律は `NoDiscreteSteps`、閉じる長さが0、不正な指数や安全整数に収まらない結果は `OutOfRange` とする。入力を変更せず、DTOを凍結する。C02は12平均律の6段階の既知の綴り、17・19・31平均律、負の指数、同音の座標と周期移動での同じ結果、音高の保存、境界とエラーを保証する。
 
 `nameInterval` は3-limitの音程を方向・度数・性質に名付け、`intervalFromName` はその逆を返す。規則は[design 第4.6節](design.md#section-4-6)の音程の名前のとおりで、音律によらない(綴りの名前である)。`nameInterval` は1度を常に上行で返し、指数や度数が安全な整数に収まらなければ `OutOfRange` とする。`intervalFromName` は度数が1未満か安全な整数でない、性質が安全な整数でない名前を `InvalidIntervalName`、結果が安全な整数に収まらなければ `OutOfRange` とする。下行の1度は上行の性質を逆にした音程と同じになる。結果は凍結し、入力を変更しない。
 
@@ -733,6 +738,8 @@ declare function inspectTonnetzShape(space: MusicalSpace, shape: TonnetzShape, d
 ```
 
 `ConfigPatch.tonnetzShape` は `Partial<TonnetzShape>` で、指定した葉(`axes`・`extraEdges` は配列ごと、`nodeSize`)だけを更新し、ほかの設定を保つ。`ConfigPatch.tonnetzDeformation` は `Partial<TonnetzDeformation>` で、同じく指定した葉だけを更新する。読込時の欠損は既定値で補い、[第7.3節](#section-7-3)の述語に外れる欄と上限を超える追加の辺はその欄だけを既定へ戻す。前の形式 `{preset, shear, mirrored}` は未知の項目として既定へ戻す。軸に `drawEdge` がなく `edges` を持つ形式は、軸を既定へ戻し、`edges` を未知の項目として通知し、追加の辺を既定で補う。パッチでは不正値や未知キーがあれば全体を拒否する。runtimeは形と変形のどちらの更新も、更新後の形と変形の組を `resolveTonnetzShape` で確かめ、解決できなければ通知して変えない(形は「トネッツ図の形の設定が無効です。」、変形は「トネッツ図の変形の設定が無効です。」)。runtimeは今の曲の音律と設定から解いた結果を `SceneInput.tonnetzShape` として渡し、解けなければ `null` でトネッツ図を描かない。`inspectTonnetzShape` は編集中の形を今の変形と組にして、`resolveTonnetzShape` の誤りの種類と追加の辺の上限(`TooManyEdges`)で調べ、使える形なら `null` を返す。読込とパッチの検証と同じ規則を使う。`formatMonzoRatio` は `2^two·3^three` を既約の `分子/分母` で書き、指数の絶対値が256を超えれば `null` を返す。`describeTonnetzInterval` はダイアログの表示のために、音程の比(`formatMonzoRatio` と同じ)と曲の音律でのステップ数(離散ステップのない音律では `null`)を返す。`listTonnetzIntervalChoices` は[design 第4.6節](design.md#section-4-6)の音程の選択肢27個を、度数の順、同じ度数では性質の小さい順に、ID・上行の名前・性質・音程・表示とともに返す。結果は深く凍結する。`findTonnetzIntervalChoice` は同じ指数の選択肢を返し、なければ `null` を返す。`findTonnetzShapePreset` は `TONNETZ_SHAPE_PRESET_IDS` の順で、形が設定の値として等しい最初のプリセットのIDを返す。`nextTonnetzExtraEdge` は、追加の辺が上限未満なら、design 第4.6節の候補の順で、どの軸とも追加の辺とも同じ辺(符号違いを含む)でない最初の音程を返し、なければ `null` を返す。`retargetTonnetzAxis` は `shape` の軸の音程を置き換えた形を返し、`drawnShape`(図に出ている形)の軸から `solveTonnetzHorizontalForm` で `h` が解ければ、それを保つようその軸の横の位置を `h·interval`(12桁に丸める)にし、解けなければ横の位置を変えない。`arrangeTonnetzAxes` は2つの軸の横の位置を[design 第4.6節](design.md#section-4-6)の式で解き直した形を返し、軸の音程・`drawEdge`・追加の辺・ノードの大きさは変えない。軸のステップ数が求まらない音律では `null` を返す。どちらも入力を変更せず、結果を深く凍結する。`matchesTonnetzArrangement` は、`arrangeTonnetzAxes` の結果があり、その2つの軸の横の位置がどちらも `shape` の値と `|a − b| ≤ 10⁻⁹·max(1, |a|, |b|)` で等しいときだけ真を返す。C10はこの検証と深い不変性、同じ辺(描く軸と同じ追加の辺、符号違いの追加の辺どうし)を読込でもパッチでも受けること、`inspectTonnetzShape` の各理由と `null`、比の既知の値と上限の境界、選択肢の数・順・既知の値(減1度 `(11,-7)` は `2048/2187`・−1ステップ、完全5度は `3/2`・7ステップなど)と純正律でのステップ数の `null`、軸の選び直しで `h` が変わらないことと既知の横の位置(綴りどおりの直交の軸2を減4度にすると9.5、既定の直交の軸2を長3度にすると22)、配置で4つのプリセットの横の位置が軸の音程から(今の横の位置によらず)再現されること・純正律での `null`、配置の一致の判定(プリセットと配置の結果で真、誤差の内と外の境界、もう一方の配置と純正律で偽)、プリセットの一致の判定、辺の候補の既知の値と上限、選択肢の検索の既知の値を、C12は形と変形の反映と保存、既存ノート・履歴・未保存判定の不変、入力開始時の射影の保持を保証する。
+
+`layout.tonnetzFifthsStart` は五度列の開始位置を安全整数で保存する。欠損は無通知で既定値を補い、不正な保存値はその項目だけを補い、不正なパッチは全体を拒否する。application/configはUI用に `fifthChainRange` を再公開する。Sceneは、`tonnetzSpelledLabels` が偽のとき、今の音律の範囲に収めた開始位置で `closeFifthChain` と `formatPythagoreanPitchClass` を使ってノードのラベルだけを求める。真のときは従来の `spellPitchClass` を使う。閉じる位置でノードの座標・`noteName`・鍵の形・色の添字、鍵盤とピアノロールのラベルを変えない。C06は閉じる位置の反映と座標の不変、非12平均律での相対的な綴り、C10は補完とパッチ、C12は保存とProject・履歴・未保存判定の不変を保証する。
 
 <a id="section-7-11"></a>
 ### 7.11 MidiInputPort / step-input / recording: 外部デバイスから入力する
