@@ -230,6 +230,7 @@ export const TONNETZ_SHAPE_PRESET_IDS = [
   'orthogonal',
   'triangular',
   'wicki-hayden',
+  'wicki-hayden-vertical',
   'janko',
 ] as const;
 export type TonnetzShapePresetId = (typeof TONNETZ_SHAPE_PRESET_IDS)[number];

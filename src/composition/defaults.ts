@@ -1162,6 +1162,20 @@ export const DEFAULT_TONNETZ_SHAPE_PRESETS: TonnetzShapePresets = Object.freeze(
       [{ two: 2, three: -1 }],
       0.5,
     ),
+    'wicki-hayden-vertical': makeTonnetzShape(
+      {
+        interval: { two: -3, three: 2 },
+        horizontalPosition: 2 * Math.sqrt(7),
+        drawEdge: true,
+      },
+      {
+        interval: { two: -1, three: 1 },
+        horizontalPosition: Math.sqrt(7),
+        drawEdge: true,
+      },
+      [{ two: 2, three: -1 }],
+      0.5,
+    ),
     janko: makeTonnetzShape(
       {
         interval: { two: -3, three: 2 },

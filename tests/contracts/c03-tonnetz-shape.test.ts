@@ -27,7 +27,13 @@ import {
 } from '../fixtures/tonnetz-shapes';
 
 const space = deepFreeze(createDefaultSpace());
-const ids = ['orthogonal', 'triangular', 'wicki-hayden', 'janko'] as const;
+const ids = [
+  'orthogonal',
+  'triangular',
+  'wicki-hayden',
+  'wicki-hayden-vertical',
+  'janko',
+] as const;
 
 const expected: Readonly<Record<(typeof ids)[number], TonnetzShape>> = {
   orthogonal: {
@@ -78,6 +84,22 @@ const expected: Readonly<Record<(typeof ids)[number], TonnetzShape>> = {
     extraEdges: [{ two: 2, three: -1 }],
     nodeSize: 0.5,
   },
+  'wicki-hayden-vertical': {
+    axes: [
+      {
+        interval: { two: -3, three: 2 },
+        horizontalPosition: 2 * Math.sqrt(7),
+        drawEdge: true,
+      },
+      {
+        interval: { two: -1, three: 1 },
+        horizontalPosition: Math.sqrt(7),
+        drawEdge: true,
+      },
+    ],
+    extraEdges: [{ two: 2, three: -1 }],
+    nodeSize: 0.5,
+  },
   janko: {
     axes: [
       {
@@ -113,6 +135,11 @@ const expectedDrawnEdges: Readonly<
     { two: 5, three: -3 },
   ],
   'wicki-hayden': [
+    { two: -3, three: 2 },
+    { two: -1, three: 1 },
+    { two: 2, three: -1 },
+  ],
+  'wicki-hayden-vertical': [
     { two: -3, three: 2 },
     { two: -1, three: 1 },
     { two: 2, three: -1 },
@@ -235,6 +262,7 @@ describe('C03 Tonnetz shapes', () => {
     ['orthogonal', { two: 41, three: 67 }],
     ['triangular', { two: 118 / Math.sqrt(3), three: 193 / Math.sqrt(3) }],
     ['wicki-hayden', { two: -2 * Math.sqrt(3), three: -Math.sqrt(3) }],
+    ['wicki-hayden-vertical', { two: 0, three: Math.sqrt(7) }],
     ['janko', { two: -2 * Math.sqrt(3), three: -3 * Math.sqrt(3) }],
   ] as const)('%s resolves its known horizontal form', (id, form) => {
     const result = resolve(expected[id]);
@@ -244,6 +272,82 @@ describe('C03 Tonnetz shapes', () => {
     expect(result.nodeSize).toBe(expected[id].nodeSize);
     expect(Object.isFrozen(result)).toBe(true);
     expect(Object.isFrozen(result.edges)).toBe(true);
+  });
+
+  test('keeps octaves vertical and scale widths constant across registers', () => {
+    const definition = deepFreeze(
+      DEFAULT_TONNETZ_SHAPE_PRESETS['wicki-hayden-vertical'],
+    );
+    const before = structuredClone(definition);
+    const resolved = resolve(definition);
+    const transform = buildTonnetzTransform(
+      space,
+      deepFreeze({
+        horizontalForm: resolved.horizontalForm,
+        horizontalScale: 1,
+        originX: 0,
+        deformation: DEFAULT_TONNETZ_DEFORMATION,
+      }),
+      deepFreeze({
+        referenceHz: space.tuning.originHz,
+        referenceY: 0,
+        pixelsPerOctave: 12,
+      }),
+    );
+    if (!transform.ok) throw new Error(transform.error.code);
+    for (const octave of [-2, -1, 0, 1, 2]) {
+      const origin = pitchToPoint(
+        transform.value,
+        deepFreeze({ two: octave, three: 0 }),
+      );
+      expect(origin.x).toBe(0);
+      expect(origin.y).toBeCloseTo(-12 * octave, 12);
+      const pentatonic = [
+        { two: 0, three: 0 },
+        { two: -3, three: 2 },
+        { two: -6, three: 4 },
+        { two: -1, three: 1 },
+        { two: -4, three: 3 },
+      ];
+      const diatonic = [
+        ...pentatonic,
+        { two: 2, three: -1 },
+        { two: -7, three: 5 },
+      ];
+      for (const [scale, width] of [
+        [pentatonic, 4 * Math.sqrt(7)],
+        [diatonic, 6 * Math.sqrt(7)],
+      ] as const) {
+        const xs = scale.map(
+          (pitch) =>
+            pitchToPoint(
+              transform.value,
+              deepFreeze({ ...pitch, two: pitch.two + octave }),
+            ).x,
+        );
+        expect(Math.max(...xs) - Math.min(...xs)).toBeCloseTo(width, 12);
+      }
+    }
+    const second = pitchToPoint(
+      transform.value,
+      deepFreeze({ two: -3, three: 2 }),
+    );
+    const fifth = pitchToPoint(
+      transform.value,
+      deepFreeze({ two: -1, three: 1 }),
+    );
+    const fourth = pitchToPoint(
+      transform.value,
+      deepFreeze({ two: 2, three: -1 }),
+    );
+    expect(second.x).toBeCloseTo(2 * fifth.x, 12);
+    expect(second.x).toBeGreaterThan(0);
+    expect(fourth.x).toBeCloseTo(-fifth.x, 12);
+    expect(Math.hypot(second.x, second.y)).toBeCloseTo(
+      Math.hypot(fourth.x, fourth.y),
+      12,
+    );
+    expect(definition).toEqual(before);
   });
 
   test.each([

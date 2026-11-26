@@ -234,7 +234,7 @@ describe('C10 Tonnetz shape settings', () => {
     expect(unusableShape.axes[0]?.horizontalPosition).toBe(-3);
   });
 
-  test('arranges every preset from its interval heights', () => {
+  test('arranges each preset from its interval heights', () => {
     const space = deepFreeze(createDefaultSpace());
     for (const [presetId, preset] of Object.entries(
       DEFAULT_TONNETZ_SHAPE_PRESETS,
@@ -249,14 +249,18 @@ describe('C10 Tonnetz shape settings', () => {
       const arrangement =
         presetId === 'orthogonal' ? 'orthogonal' : 'triangular';
       const result = arrangeTonnetzAxes(space, shifted, arrangement);
+      const arrangedPreset =
+        presetId === 'wicki-hayden-vertical'
+          ? DEFAULT_TONNETZ_SHAPE_PRESETS['wicki-hayden']
+          : preset;
 
       expect(result).not.toBeNull();
       expect(result?.axes[0]?.horizontalPosition).toBeCloseTo(
-        preset.axes[0].horizontalPosition,
+        arrangedPreset.axes[0].horizontalPosition,
         12,
       );
       expect(result?.axes[1]?.horizontalPosition).toBeCloseTo(
-        preset.axes[1].horizontalPosition,
+        arrangedPreset.axes[1].horizontalPosition,
         12,
       );
       expect(
@@ -308,7 +312,9 @@ describe('C10 Tonnetz shape settings', () => {
         arrangement === 'orthogonal' ? 'triangular' : 'orthogonal';
       const input = deepFreeze(preset);
       const arranged = arrangeTonnetzAxes(space, input, arrangement);
-      expect(matchesTonnetzArrangement(space, input, arrangement)).toBe(true);
+      expect(matchesTonnetzArrangement(space, input, arrangement)).toBe(
+        presetId !== 'wicki-hayden-vertical',
+      );
       expect(matchesTonnetzArrangement(space, input, otherArrangement)).toBe(
         false,
       );

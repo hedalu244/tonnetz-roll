@@ -32,6 +32,7 @@ const PRESET_NAMES: Readonly<Record<TonnetzShapePresetId, string>> = {
   orthogonal: '直交トネッツ',
   triangular: '正三角形のトネッツ',
   'wicki-hayden': 'Wicki–Hayden',
+  'wicki-hayden-vertical': 'Wicki–Hayden（オクターブ垂直）',
   janko: 'Jankó',
 };
 

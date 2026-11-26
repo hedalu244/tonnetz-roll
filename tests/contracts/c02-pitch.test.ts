@@ -1415,6 +1415,10 @@ describe('C02 pitch', () => {
     ['spelled-orthogonal', SPELLED_ORTHOGONAL_SHAPE],
     ['spelled-triangular', SPELLED_TRIANGULAR_SHAPE],
     ['wicki-hayden', DEFAULT_TONNETZ_SHAPE_PRESETS['wicki-hayden']],
+    [
+      'wicki-hayden-vertical',
+      DEFAULT_TONNETZ_SHAPE_PRESETS['wicki-hayden-vertical'],
+    ],
     ['janko', DEFAULT_TONNETZ_SHAPE_PRESETS.janko],
   ] as const)(
     'selects the specified monzo representatives for %s',

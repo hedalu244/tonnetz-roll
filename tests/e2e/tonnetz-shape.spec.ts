@@ -37,7 +37,13 @@ test('changes geometry immediately, preserves row alignment and restores setting
   const y = await node.getAttribute('cy');
   const dialog = await openShape(page);
   const preset = dialog.getByLabel('トネッツ図のプリセット');
-  for (const id of ['orthogonal', 'triangular', 'wicki-hayden', 'janko']) {
+  for (const id of [
+    'orthogonal',
+    'triangular',
+    'wicki-hayden',
+    'wicki-hayden-vertical',
+    'janko',
+  ]) {
     await preset.selectOption(id);
     await expect(preset).toHaveValue(id);
   }
@@ -46,6 +52,7 @@ test('changes geometry immediately, preserves row alignment and restores setting
     '直交トネッツ',
     '正三角形のトネッツ',
     'Wicki–Hayden',
+    'Wicki–Hayden（オクターブ垂直）',
     'Jankó',
   ]);
   await preset.selectOption('triangular');
@@ -102,6 +109,50 @@ test('changes geometry immediately, preserves row alignment and restores setting
   await expect(node).toHaveAttribute('cx', String(originalX));
   await restored.getByRole('button', { name: '閉じる' }).click();
   await expect(restored).toHaveCount(0);
+});
+
+test('keeps octaves vertical in the Wicki–Hayden variant and restores the preset', async ({
+  page,
+}) => {
+  await page.goto('/');
+  const dialog = await openShape(page);
+  const preset = dialog.getByLabel('トネッツ図のプリセット');
+  await preset.selectOption('wicki-hayden-vertical');
+  await expect(preset).toHaveValue('wicki-hayden-vertical');
+
+  const origin = page.locator(
+    '.tonnetz-node[data-pitch="0,0"] .tonnetz-node-base',
+  );
+  const octave = page.locator(
+    '.tonnetz-node[data-pitch="1,0"] .tonnetz-node-base',
+  );
+  const second = page.locator(
+    '.tonnetz-node[data-pitch="-3,2"] .tonnetz-node-base',
+  );
+  const fifth = page.locator(
+    '.tonnetz-node[data-pitch="-1,1"] .tonnetz-node-base',
+  );
+  const verifyGeometry = async () => {
+    await expect(origin).toBeVisible();
+    await expect(octave).toBeVisible();
+    const originX = Number(await origin.getAttribute('cx'));
+    expect(Number(await octave.getAttribute('cx'))).toBeCloseTo(originX, 8);
+    expect(Number(await octave.getAttribute('cy'))).toBeLessThan(
+      Number(await origin.getAttribute('cy')),
+    );
+    const secondX = Number(await second.getAttribute('cx'));
+    const fifthX = Number(await fifth.getAttribute('cx'));
+    expect(fifthX).toBeGreaterThan(originX);
+    expect(secondX - originX).toBeCloseTo(2 * (fifthX - originX), 8);
+  };
+  await verifyGeometry();
+  await page.reload();
+  await verifyGeometry();
+  const restored = await openShape(page);
+  await expect(restored.getByLabel('トネッツ図のプリセット')).toHaveValue(
+    'wicki-hayden-vertical',
+  );
+  await expect(page).toHaveTitle('Untitled - Tonnetz Roll');
 });
 
 test('switches Tonnetz node labels to spelled pitch classes and restores the setting', async ({

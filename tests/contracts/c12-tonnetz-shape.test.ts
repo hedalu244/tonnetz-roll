@@ -17,6 +17,7 @@ describe('C12 Tonnetz shape runtime', () => {
     ['orthogonal', [3, 4, 7]],
     ['triangular', [7, 4, 3]],
     ['wicki-hayden', [2, 7, 5]],
+    ['wicki-hayden-vertical', [2, 7, 5]],
     ['janko', [2, 1, 1]],
   ] as const)(
     '%s draws its edges and aligns nodes with keyboard rows',
