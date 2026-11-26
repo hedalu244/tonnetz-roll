@@ -799,6 +799,8 @@ interface MidiOutputPort {
 <a id="section-7-12"></a>
 ### 7.12 runtime: 組み立てとライフサイクル
 
+`EditorIntent` の `app-blurred` は窓の失焦を表し、ジェスチャ・試聴・ステップ入力の押鍵状態・レイアウトのプレビュー・開いたメニューと変化点のダイアログを取り消す。再生と録音は続ける。`app-hidden` は同じ取消に加えて再生と録音を停止する。UIは窓の `blur` とページの非表示を区別して通知する。
+
 ```ts
 interface EditorController {
   getSnapshot(): AppSnapshot;

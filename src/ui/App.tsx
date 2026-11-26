@@ -183,14 +183,15 @@ export function App({ controller, settings }: AppProps) {
   });
 
   useEffect(() => {
+    const blur = () => onIntent({ type: 'app-blurred' });
     const stop = () => onIntent({ type: 'app-hidden' });
     const stopWhenHidden = () => {
       if (document.hidden) stop();
     };
-    window.addEventListener('blur', stop);
+    window.addEventListener('blur', blur);
     document.addEventListener('visibilitychange', stopWhenHidden);
     return () => {
-      window.removeEventListener('blur', stop);
+      window.removeEventListener('blur', blur);
       document.removeEventListener('visibilitychange', stopWhenHidden);
     };
   }, [onIntent]);

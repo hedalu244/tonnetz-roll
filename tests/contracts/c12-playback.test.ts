@@ -1796,6 +1796,40 @@ describe('C12 playback runtime', () => {
     editor.dispose();
   });
 
+  test('continues playback but cancels the gesture and audition on blur', async () => {
+    const audio = new ManualAudioPort();
+    const editor = createRuntime(audio, new ManualTimerPort(), {
+      project: projectWithDuration(19200),
+    });
+    dispatch(editor, { type: 'shortcut', command: 'toggle-playback' });
+    await flushMicrotasks();
+    const playbackRun = audio.scheduleCalls[0]?.run;
+    expect(playbackRun).toBeDefined();
+    const before = editor.getSnapshot();
+    const key = before.scene.keyboard.keys.find(({ step }) => step === 2)!;
+    dispatch(editor, {
+      type: 'pointer-down',
+      area: 'keyboard',
+      point: { x: key.rect.x + 4, y: key.centerY },
+      pointerId: 2,
+    });
+    await flushMicrotasks();
+    expect(editor.getSnapshot().gestureActive).toBe(true);
+
+    dispatch(editor, { type: 'app-blurred' });
+
+    const after = editor.getSnapshot();
+    expect(after.playing).toBe(true);
+    expect(after.gestureActive).toBe(false);
+    expect(after.editor.project).toBe(before.editor.project);
+    expect(after.canUndo).toBe(before.canUndo);
+    expect(audio.cancelCalls).toHaveLength(1);
+    expect(audio.cancelCalls.some(({ run }) => run === playbackRun)).toBe(
+      false,
+    );
+    editor.dispose();
+  });
+
   test('stops playback when the application becomes hidden', async () => {
     const audio = new ManualAudioPort();
     const editor = createRuntime(audio, new ManualTimerPort());

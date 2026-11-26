@@ -236,6 +236,63 @@ test('sends playback notes and clears all MIDI channels when stopped', async ({
     .toBe(true);
 });
 
+test('continues MIDI playback after window blur and stops when hidden', async ({
+  page,
+}) => {
+  await installFakeMidi(page);
+  await page.goto('/');
+  await connectOutput(page);
+  await selectMidiOutput(page);
+  await openFile(
+    page,
+    'sustained.mid',
+    smfBytes([
+      smfTrack(smfEvent.noteOn(0, 0, 60, 96), smfEvent.noteOff(19200, 0, 60)),
+    ]),
+  );
+  await page.getByRole('button', { name: '再生', exact: true }).click();
+  await expect(
+    page.getByRole('button', { name: '停止', exact: true }),
+  ).toBeVisible();
+
+  await page.evaluate(() => {
+    window.__midiOutputMessages = [];
+    window.dispatchEvent(new Event('blur'));
+  });
+
+  await expect(
+    page.getByRole('button', { name: '停止', exact: true }),
+  ).toBeVisible();
+  expect(
+    await page.evaluate(() =>
+      window.__midiOutputMessages?.some(
+        ({ data }) => data[0] === 0xb0 && data[1] === 123,
+      ),
+    ),
+  ).toBe(false);
+
+  await page.evaluate(() => {
+    Object.defineProperty(document, 'hidden', {
+      configurable: true,
+      get: () => true,
+    });
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+
+  await expect(
+    page.getByRole('button', { name: '再生', exact: true }),
+  ).toBeVisible();
+  await expect
+    .poll(() =>
+      page.evaluate(() =>
+        window.__midiOutputMessages?.some(
+          ({ data }) => data[0] === 0xb0 && data[1] === 123,
+        ),
+      ),
+    )
+    .toBe(true);
+});
+
 test('sends note on and note off while previewing a piano roll pitch', async ({
   page,
 }) => {

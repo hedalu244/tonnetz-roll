@@ -551,7 +551,7 @@ export function createPointerPressLifecycle(
       dependencies.head.cancelHeadScrub();
       return true;
     }
-    if (intent.type === 'app-hidden') {
+    if (intent.type === 'app-hidden' || intent.type === 'app-blurred') {
       cancelGesture('window-blur');
       clearPress();
       dependencies.head.cancelHeadScrub();
