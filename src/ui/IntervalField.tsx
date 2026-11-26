@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import { isPerfectIntervalNumber, nameInterval } from '../application/config';
+import { findTonnetzIntervalChoice } from '../application/config';
 import type {
   TonnetzIntervalChoice,
+  TonnetzIntervalQuality,
   TonnetzIntervalView,
 } from '../application/config';
 import type { PythagoreanMonzo } from '../core/model';
@@ -15,34 +16,14 @@ type Props = Readonly<{
   onCommit: (value: PythagoreanMonzo) => void;
 }>;
 
-const QUALITY_LABELS: Readonly<Record<string, string>> = Object.freeze({
-  '-1:perfect': '減',
-  '0:perfect': '完全',
-  '1:perfect': '増',
-  '-2:majorMinor': '減',
-  '-1:majorMinor': '短',
-  '0:majorMinor': '長',
-  '1:majorMinor': '増',
-});
-
-function choiceId(choice: TonnetzIntervalChoice): string {
-  return `${choice.name.number}:${choice.name.alteration}`;
-}
-
-function selectionForValue(
-  value: PythagoreanMonzo,
-  choices: readonly TonnetzIntervalChoice[],
-): string {
-  const named = nameInterval(value);
-  if (!named.ok || named.value.direction !== 'up') return 'other';
-  const choice = choices.find(
-    ({ name }) =>
-      name.direction === named.value.direction &&
-      name.number === named.value.number &&
-      name.alteration === named.value.alteration,
-  );
-  return choice === undefined ? 'other' : choiceId(choice);
-}
+const QUALITY_LABELS: Readonly<Record<TonnetzIntervalQuality, string>> =
+  Object.freeze({
+    diminished: '減',
+    minor: '短',
+    perfect: '完全',
+    major: '長',
+    augmented: '増',
+  });
 
 function intervalViewText(view: TonnetzIntervalView): string {
   const ratio = view.ratio ?? '—';
@@ -50,15 +31,7 @@ function intervalViewText(view: TonnetzIntervalView): string {
 }
 
 function choiceLabel(choice: TonnetzIntervalChoice): string {
-  const { alteration, number } = choice.name;
-  const perfect = isPerfectIntervalNumber(number);
-  const quality =
-    QUALITY_LABELS[`${alteration}:${perfect ? 'perfect' : 'majorMinor'}`]!;
-  return `${quality}${number}度（${intervalViewText(choice.view)}）`;
-}
-
-function intervalKey(value: PythagoreanMonzo): string {
-  return `${value.two},${value.three}`;
+  return `${QUALITY_LABELS[choice.quality]}${choice.name.number}度（${intervalViewText(choice.view)}）`;
 }
 
 export function IntervalField({
@@ -69,24 +42,26 @@ export function IntervalField({
   onCommit,
 }: Props) {
   const { two, three } = value;
-  const [selection, setSelection] = useState(() =>
-    selectionForValue(value, choices),
+  const [selection, setSelection] = useState(
+    () => findTonnetzIntervalChoice(choices, value)?.id ?? 'other',
   );
-  const lastCommit = useRef<string | null>(null);
+  const lastCommit = useRef<PythagoreanMonzo | null>(null);
 
   useEffect(() => {
-    const currentKey = intervalKey({ two, three });
-    if (lastCommit.current === currentKey) {
+    if (lastCommit.current?.two === two && lastCommit.current.three === three) {
       lastCommit.current = null;
       return;
     }
     lastCommit.current = null;
-    setSelection(selectionForValue({ two, three }, choices));
+    setSelection(
+      findTonnetzIntervalChoice(choices, { two, three })?.id ?? 'other',
+    );
   }, [choices, two, three]);
 
   function commit(interval: PythagoreanMonzo): void {
-    lastCommit.current = intervalKey(interval);
-    onCommit(Object.freeze({ ...interval }));
+    const committed = Object.freeze({ ...interval });
+    lastCommit.current = committed;
+    onCommit(committed);
   }
 
   return (
@@ -100,14 +75,12 @@ export function IntervalField({
             const nextSelection = event.currentTarget.value;
             setSelection(nextSelection);
             if (nextSelection === 'other') return;
-            const choice = choices.find(
-              (item) => choiceId(item) === nextSelection,
-            );
+            const choice = choices.find((item) => item.id === nextSelection);
             if (choice !== undefined) commit(choice.interval);
           }}
         >
           {choices.map((choice) => (
-            <option key={choiceId(choice)} value={choiceId(choice)}>
+            <option key={choice.id} value={choice.id}>
               {choiceLabel(choice)}
             </option>
           ))}

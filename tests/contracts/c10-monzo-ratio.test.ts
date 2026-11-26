@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import {
   describeTonnetzInterval,
+  findTonnetzIntervalChoice,
   formatMonzoRatio,
   listTonnetzIntervalChoices,
 } from '../../src/application/config';
@@ -64,17 +65,23 @@ describe('C10 Pythagorean ratios and Tonnetz interval views', () => {
     const choices = listTonnetzIntervalChoices(space);
     expect(choices).toHaveLength(27);
     expect(choices[0]).toEqual({
+      id: '1:-1',
       name: { direction: 'up', number: 1, alteration: -1 },
+      quality: 'diminished',
       interval: { two: 11, three: -7 },
       view: { ratio: '2048/2187', steps: -1 },
     });
     expect(choices[1]).toEqual({
+      id: '1:1',
       name: { direction: 'up', number: 1, alteration: 1 },
+      quality: 'augmented',
       interval: { two: -11, three: 7 },
       view: { ratio: '2187/2048', steps: 1 },
     });
     expect(choices[26]).toEqual({
+      id: '8:1',
       name: { direction: 'up', number: 8, alteration: 1 },
+      quality: 'augmented',
       interval: { two: -10, three: 7 },
       view: { ratio: '2187/1024', steps: 13 },
     });
@@ -108,11 +115,20 @@ describe('C10 Pythagorean ratios and Tonnetz interval views', () => {
         ],
       },
     });
-    expect(
-      listTonnetzIntervalChoices(pureSpace).every(
-        ({ view }) => view.steps === null,
-      ),
-    ).toBe(true);
+    const pureChoices = listTonnetzIntervalChoices(pureSpace);
+    expect(pureChoices).toHaveLength(27);
+    expect(pureChoices.every(({ view }) => view.steps === null)).toBe(true);
+    for (const orderedChoices of [choices, pureChoices]) {
+      for (let index = 1; index < orderedChoices.length; index += 1) {
+        const previous = orderedChoices[index - 1]!.name;
+        const current = orderedChoices[index]!.name;
+        expect(
+          current.number > previous.number ||
+            (current.number === previous.number &&
+              current.alteration > previous.alteration),
+        ).toBe(true);
+      }
+    }
     expect(Object.isFrozen(choices)).toBe(true);
     for (const choice of choices) {
       expect(Object.isFrozen(choice)).toBe(true);
@@ -120,6 +136,28 @@ describe('C10 Pythagorean ratios and Tonnetz interval views', () => {
       expect(Object.isFrozen(choice.interval)).toBe(true);
       expect(Object.isFrozen(choice.view)).toBe(true);
     }
+  });
+
+  test('finds interval choices by their monzo values', () => {
+    const choices = listTonnetzIntervalChoices(
+      deepFreeze(createDefaultSpace()),
+    );
+    const fifth = findTonnetzIntervalChoice(
+      choices,
+      deepFreeze({ two: -1, three: 1 }),
+    );
+    expect(fifth).toMatchObject({ id: '5:0', quality: 'perfect' });
+    const minorThird = findTonnetzIntervalChoice(
+      choices,
+      deepFreeze({ two: 5, three: -3 }),
+    );
+    expect(minorThird).toMatchObject({ id: '3:-1', quality: 'minor' });
+    expect(
+      findTonnetzIntervalChoice(choices, deepFreeze({ two: 1, three: -1 })),
+    ).toBeNull();
+    expect(
+      findTonnetzIntervalChoice(choices, deepFreeze({ two: -2, three: 2 })),
+    ).toBeNull();
   });
 
   test('does not mutate monzo input values', () => {

@@ -44,6 +44,8 @@ import {
   tonnetzMetrics,
   buildTonnetzNodes,
   buildTonnetzEdges,
+  monzoKey,
+  tonnetzEdgeKey,
 } from './tonnetz';
 import { buildPitchRowsAndKeys, buildPitchBands } from './pitch-layout';
 import { buildGridLines, buildBaseSceneNotes, buildPreview } from './roll';
@@ -119,12 +121,11 @@ export function createSceneBuilder(): (input: SceneInput) => EditorScene {
     Object.freeze(roll),
   );
 
-  const reuseBaseNodes = createItemReuse<TonnetzNode, string>(
-    (node) => `${node.pitch.two},${node.pitch.three}`,
+  const reuseBaseNodes = createItemReuse<TonnetzNode, string>((node) =>
+    monzoKey(node.pitch),
   );
-  const reuseEdges = createItemReuse<TonnetzEdge, string>(
-    (edge) =>
-      `${edge.kind}:${edge.fromPitch.two},${edge.fromPitch.three}:${edge.toPitch.two},${edge.toPitch.three}`,
+  const reuseEdges = createItemReuse<TonnetzEdge, string>((edge) =>
+    tonnetzEdgeKey(edge),
   );
   const reuseKeys = createItemReuse<KeyboardKey, number>((key) => key.step);
   const reusePitchRows = createItemReuse<PitchRow, number>((row) => row.step);

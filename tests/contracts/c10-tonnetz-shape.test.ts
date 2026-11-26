@@ -2,11 +2,14 @@ import { describe, expect, test } from 'vitest';
 import {
   arrangeTonnetzAxes,
   applyConfigPatch,
+  findTonnetzShapePreset,
   inspectTonnetzShape,
   matchesTonnetzArrangement,
+  nextTonnetzExtraEdge,
   retargetTonnetzAxis,
   resolveConfig,
   TONNETZ_SHAPE_MAX_EXTRA_EDGES,
+  TONNETZ_SHAPE_PRESET_IDS,
 } from '../../src/application/config';
 import type { ConfigPatch } from '../../src/application/config';
 import {
@@ -21,6 +24,103 @@ import { deepFreeze } from '../fixtures/project';
 import { SPELLED_ORTHOGONAL_SHAPE } from '../fixtures/tonnetz-shapes';
 
 describe('C10 Tonnetz shape settings', () => {
+  test('finds each matching preset in its configured order', () => {
+    const presets = deepFreeze(DEFAULT_TONNETZ_SHAPE_PRESETS);
+    for (const id of TONNETZ_SHAPE_PRESET_IDS) {
+      expect(findTonnetzShapePreset(presets, deepFreeze(presets[id]))).toBe(id);
+    }
+    expect(
+      findTonnetzShapePreset(presets, deepFreeze(DEFAULT_TONNETZ_SHAPE)),
+    ).toBe('orthogonal');
+
+    const shifted = deepFreeze({
+      ...DEFAULT_TONNETZ_SHAPE,
+      axes: [
+        {
+          ...DEFAULT_TONNETZ_SHAPE.axes[0],
+          horizontalPosition:
+            DEFAULT_TONNETZ_SHAPE.axes[0].horizontalPosition + 1,
+        },
+        DEFAULT_TONNETZ_SHAPE.axes[1],
+      ] as const,
+    });
+    expect(findTonnetzShapePreset(presets, shifted)).toBeNull();
+  });
+
+  test('selects the next nonduplicate extra edge in the specified order', () => {
+    const defaultShape = deepFreeze(DEFAULT_TONNETZ_SHAPE);
+    const first = nextTonnetzExtraEdge(defaultShape);
+    expect(first).toEqual({ two: -1, three: 1 });
+    expect(first).not.toBeNull();
+    if (first !== null) expect(Object.isFrozen(first)).toBe(true);
+
+    const firstTwoUsed = deepFreeze({
+      ...defaultShape,
+      axes: [
+        {
+          ...defaultShape.axes[0],
+          interval: { two: -1, three: 1 },
+        },
+        {
+          ...defaultShape.axes[1],
+          interval: { two: -6, three: 4 },
+        },
+      ] as const,
+      extraEdges: [
+        { two: -1, three: 1 },
+        { two: -6, three: 4 },
+      ],
+    });
+    expect(nextTonnetzExtraEdge(firstTwoUsed)).toEqual({
+      two: 5,
+      three: -3,
+    });
+
+    const reversedFirst = deepFreeze({
+      ...defaultShape,
+      axes: [
+        {
+          ...defaultShape.axes[0],
+          interval: { two: 1, three: -1 },
+        },
+        defaultShape.axes[1],
+      ] as const,
+    });
+    expect(nextTonnetzExtraEdge(reversedFirst)).toEqual({
+      two: -6,
+      three: 4,
+    });
+
+    const atLimit = deepFreeze({
+      ...defaultShape,
+      extraEdges: Array.from({ length: TONNETZ_SHAPE_MAX_EXTRA_EDGES }, () =>
+        deepFreeze({ two: 1, three: -1 }),
+      ),
+    });
+    expect(nextTonnetzExtraEdge(atLimit)).toBeNull();
+
+    const everyCandidateUsed = deepFreeze({
+      ...defaultShape,
+      axes: [
+        {
+          ...defaultShape.axes[0],
+          interval: { two: -1, three: 1 },
+        },
+        {
+          ...defaultShape.axes[1],
+          interval: { two: -6, three: 4 },
+        },
+      ] as const,
+      extraEdges: [
+        { two: 5, three: -3 },
+        { two: -3, three: 2 },
+        { two: 8, three: -5 },
+        { two: 2, three: -1 },
+      ],
+    });
+    expect(nextTonnetzExtraEdge(everyCandidateUsed)).toBeNull();
+  });
+
   test('retargets an axis while preserving the drawn horizontal form', () => {
     const space = deepFreeze(createDefaultSpace());
     const shape = deepFreeze(SPELLED_ORTHOGONAL_SHAPE);
@@ -29,7 +129,7 @@ describe('C10 Tonnetz shape settings', () => {
 
     expect(result.axes[1]).toEqual({
       interval,
-      horizontalLength: 9.5,
+      horizontalPosition: 9.5,
       drawEdge: shape.axes[1].drawEdge,
     });
     const resolved = resolveTonnetzShape(
@@ -60,7 +160,7 @@ describe('C10 Tonnetz shape settings', () => {
       shape,
     );
 
-    expect(result.axes[1]?.horizontalLength).toBe(22);
+    expect(result.axes[1]?.horizontalPosition).toBe(22);
     const resolved = resolveTonnetzShape(
       space,
       result,
@@ -78,7 +178,7 @@ describe('C10 Tonnetz shape settings', () => {
       ...DEFAULT_TONNETZ_SHAPE,
       axes: [
         DEFAULT_TONNETZ_SHAPE.axes[0],
-        { ...DEFAULT_TONNETZ_SHAPE.axes[1], horizontalLength: -2 },
+        { ...DEFAULT_TONNETZ_SHAPE.axes[1], horizontalPosition: -2 },
       ] as const,
     });
 
@@ -103,8 +203,8 @@ describe('C10 Tonnetz shape settings', () => {
       unusableDrawnShape,
     );
 
-    expect(result.axes[1]?.horizontalLength).toBe(
-      shape.axes[1].horizontalLength,
+    expect(result.axes[1]?.horizontalPosition).toBe(
+      shape.axes[1].horizontalPosition,
     );
     expect(result.axes[1]?.interval).toEqual({ two: 13, three: -8 });
   });
@@ -117,7 +217,7 @@ describe('C10 Tonnetz shape settings', () => {
         {
           ...drawnShape.axes[0],
           interval: { two: -6, three: 4 },
-          horizontalLength: -3,
+          horizontalPosition: -3,
         },
         drawnShape.axes[1],
       ] as const,
@@ -129,9 +229,9 @@ describe('C10 Tonnetz shape settings', () => {
       drawnShape,
     );
 
-    expect(result.axes[0]?.horizontalLength).toBe(4);
+    expect(result.axes[0]?.horizontalPosition).toBe(4);
     expect(result.axes[0]?.interval).toEqual({ two: 5, three: -3 });
-    expect(unusableShape.axes[0]?.horizontalLength).toBe(-3);
+    expect(unusableShape.axes[0]?.horizontalPosition).toBe(-3);
   });
 
   test('arranges every preset from its interval heights', () => {
@@ -142,8 +242,8 @@ describe('C10 Tonnetz shape settings', () => {
       const shifted = deepFreeze({
         ...preset,
         axes: [
-          { ...preset.axes[0], horizontalLength: 1 },
-          { ...preset.axes[1], horizontalLength: -5 },
+          { ...preset.axes[0], horizontalPosition: 1 },
+          { ...preset.axes[1], horizontalPosition: -5 },
         ] as const,
       });
       const arrangement =
@@ -151,12 +251,12 @@ describe('C10 Tonnetz shape settings', () => {
       const result = arrangeTonnetzAxes(space, shifted, arrangement);
 
       expect(result).not.toBeNull();
-      expect(result?.axes[0]?.horizontalLength).toBeCloseTo(
-        preset.axes[0].horizontalLength,
+      expect(result?.axes[0]?.horizontalPosition).toBeCloseTo(
+        preset.axes[0].horizontalPosition,
         12,
       );
-      expect(result?.axes[1]?.horizontalLength).toBeCloseTo(
-        preset.axes[1].horizontalLength,
+      expect(result?.axes[1]?.horizontalPosition).toBeCloseTo(
+        preset.axes[1].horizontalPosition,
         12,
       );
       expect(
@@ -167,15 +267,15 @@ describe('C10 Tonnetz shape settings', () => {
       expect(result?.extraEdges).toEqual(preset.extraEdges);
       expect(result?.nodeSize).toBe(preset.nodeSize);
       expect(
-        shifted.axes.map(({ horizontalLength }) => horizontalLength),
+        shifted.axes.map(({ horizontalPosition }) => horizontalPosition),
       ).toEqual([1, -5]);
       expect(Object.isFrozen(result)).toBe(true);
       expect(Object.isFrozen(result?.axes)).toBe(true);
       expect(Object.isFrozen(result?.axes[0]?.interval)).toBe(true);
       expect(Object.isFrozen(result?.extraEdges)).toBe(true);
       expect(Object.isFrozen(result?.extraEdges[0])).toBe(true);
-      expect(Object.is(result?.axes[0]?.horizontalLength, -0)).toBe(false);
-      expect(Object.is(result?.axes[1]?.horizontalLength, -0)).toBe(false);
+      expect(Object.is(result?.axes[0]?.horizontalPosition, -0)).toBe(false);
+      expect(Object.is(result?.axes[1]?.horizontalPosition, -0)).toBe(false);
     }
   });
 
@@ -187,8 +287,11 @@ describe('C10 Tonnetz shape settings', () => {
       'triangular',
     );
 
-    expect(result?.axes[0]?.horizontalLength).toBeCloseTo(5 / Math.sqrt(3), 12);
-    expect(result?.axes[1]?.horizontalLength).toBeCloseTo(
+    expect(result?.axes[0]?.horizontalPosition).toBeCloseTo(
+      5 / Math.sqrt(3),
+      12,
+    );
+    expect(result?.axes[1]?.horizontalPosition).toBeCloseTo(
       -2 / Math.sqrt(3),
       12,
     );
@@ -223,7 +326,7 @@ describe('C10 Tonnetz shape settings', () => {
       axes: [
         {
           ...defaultShape.axes[0],
-          horizontalLength: 4 + 3e-9,
+          horizontalPosition: 4 + 3e-9,
         },
         defaultShape.axes[1],
       ] as const,
@@ -233,7 +336,7 @@ describe('C10 Tonnetz shape settings', () => {
       axes: [
         {
           ...defaultShape.axes[0],
-          horizontalLength: 4 + 5e-9,
+          horizontalPosition: 4 + 5e-9,
         },
         defaultShape.axes[1],
       ] as const,
@@ -249,14 +352,14 @@ describe('C10 Tonnetz shape settings', () => {
     const jankoWithin = deepFreeze({
       ...janko,
       axes: [
-        { ...janko.axes[0], horizontalLength: 5e-10 },
+        { ...janko.axes[0], horizontalPosition: 5e-10 },
         janko.axes[1],
       ] as const,
     });
     const jankoOutside = deepFreeze({
       ...janko,
       axes: [
-        { ...janko.axes[0], horizontalLength: 2e-9 },
+        { ...janko.axes[0], horizontalPosition: 2e-9 },
         janko.axes[1],
       ] as const,
     });
@@ -346,12 +449,12 @@ describe('C10 Tonnetz shape settings', () => {
           axes: [
             {
               interval: { two: 1, three: 0 },
-              horizontalLength: 12,
+              horizontalPosition: 12,
               drawEdge: true,
             },
             {
               interval: { two: 0, three: 1 },
-              horizontalLength: 19,
+              horizontalPosition: 19,
               drawEdge: true,
             },
           ],
@@ -367,12 +470,12 @@ describe('C10 Tonnetz shape settings', () => {
           axes: [
             {
               interval: { two: 1, three: 0 },
-              horizontalLength: Number.MAX_VALUE,
+              horizontalPosition: Number.MAX_VALUE,
               drawEdge: true,
             },
             {
               interval: { two: 1, three: 1 },
-              horizontalLength: -Number.MAX_VALUE,
+              horizontalPosition: -Number.MAX_VALUE,
               drawEdge: true,
             },
           ],
@@ -463,8 +566,8 @@ describe('C10 Tonnetz shape settings', () => {
         version: 0,
         tonnetzShape: {
           axes: [
-            { interval: { two: 1, three: 0 }, horizontalLength: 0 },
-            { interval: { two: 2, three: 0 }, horizontalLength: 1 },
+            { interval: { two: 1, three: 0 }, horizontalPosition: 0 },
+            { interval: { two: 2, three: 0 }, horizontalPosition: 1 },
           ],
           edges: [{ two: 0, three: 0 }],
           extra: 1,
@@ -489,8 +592,8 @@ describe('C10 Tonnetz shape settings', () => {
         version: 0,
         tonnetzShape: {
           axes: [
-            { interval: { two: 5, three: -3 }, horizontalLength: 4 },
-            { interval: { two: -6, three: 4 }, horizontalLength: -3 },
+            { interval: { two: 5, three: -3 }, horizontalPosition: 4 },
+            { interval: { two: -6, three: 4 }, horizontalPosition: -3 },
           ],
           edges: [
             { two: 5, three: -3 },
@@ -613,8 +716,16 @@ describe('C10 Tonnetz shape settings', () => {
   test('patches axes and extra edges by whole value and retains identical references', () => {
     const defaults = deepFreeze(createDefaultAppConfig());
     const axes = deepFreeze([
-      { interval: { two: 5, three: -3 }, horizontalLength: 2, drawEdge: true },
-      { interval: { two: -6, three: 4 }, horizontalLength: -1, drawEdge: true },
+      {
+        interval: { two: 5, three: -3 },
+        horizontalPosition: 2,
+        drawEdge: true,
+      },
+      {
+        interval: { two: -6, three: 4 },
+        horizontalPosition: -1,
+        drawEdge: true,
+      },
     ] as const);
     const extraEdges = deepFreeze([
       { two: -1, three: 1 },

@@ -226,8 +226,13 @@ export type SoundPreferences = Readonly<{
 
 export const LATENCY_COMPENSATION_MS_MAX = 1000;
 
-export type TonnetzShapePresetId =
-  'orthogonal' | 'triangular' | 'wicki-hayden' | 'janko';
+export const TONNETZ_SHAPE_PRESET_IDS = [
+  'orthogonal',
+  'triangular',
+  'wicki-hayden',
+  'janko',
+] as const;
+export type TonnetzShapePresetId = (typeof TONNETZ_SHAPE_PRESET_IDS)[number];
 export type TonnetzShapePresets = Readonly<
   Record<TonnetzShapePresetId, TonnetzShape>
 >;

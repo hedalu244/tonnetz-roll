@@ -104,7 +104,7 @@ type TimeAxis = Readonly<{ originTick: Tick; originX: number; pixelsPerTick: num
 
 type TonnetzAxis = Readonly<{
   interval: PythagoreanMonzo;
-  horizontalLength: number; // 横の位置。1ステップの高さが単位
+  horizontalPosition: number; // 横の位置。1ステップの高さが単位
   drawEdge: boolean;        // 軸の音程を辺として描くか
 }>;
 type TonnetzShape = Readonly<{
@@ -176,7 +176,7 @@ declare function spanFromDrag(
 
 `representativeProjection` は現在の表示の横方向を取り出し、格子原点からのX差を求める不変DTOを返す。画面内の平行移動成分を含めず、図の形は含める。applicationが入力開始時に取得してpitchへ渡す。
 
-`resolveTonnetzShape` は[design 第4.6節](design.md#section-4-6)の形の定義を検証し、2つの軸の式 `h·interval = horizontalLength` を解いた横の線形形式 `h` と、図に引く辺の並び(`drawEdge` が真の軸の音程を軸1、軸2の順に並べ、追加の辺を続け、前にある辺と同じか符号違いの辺を除いたもの)・ノードの大きさを返す。軸・追加の辺・ノードの大きさの判定は3つの述語と同じ規則で、2つの軸の行列式が0なら `ParallelAxes`、零の追加の辺は `ZeroEdge`、ほかの不正は `InvalidShape`、画面の変換が退化する形(等分律では同音の周期の横の長さ `h·c` が0)は `DegenerateShape`、`h` や変換が有限でなければ `OutOfRange` とする。同じ辺は軸とでも追加の辺どうしでも拒まない。音律の種類やステップ数では拒まない。図に引く辺の並びの順序は辺の番号(`TonnetzEdgeKind`)に対応する。結果は深く読み取り専用で、入力を変更しない。`listRepeatedTonnetzEdges` は、描く軸か前の追加の辺と `sameTonnetzEdge` で同じになる追加の辺の番号を返し、`resolveTonnetzShape` が並びから除く辺と一致する。描かない軸は比べない。形を検証せず、入力を変更せず、凍結した配列を返す。
+`resolveTonnetzShape` は[design 第4.6節](design.md#section-4-6)の形の定義を検証し、2つの軸の式 `h·interval = horizontalPosition` を解いた横の線形形式 `h` と、図に引く辺の並び(`drawEdge` が真の軸の音程を軸1、軸2の順に並べ、追加の辺を続け、前にある辺と同じか符号違いの辺を除いたもの)・ノードの大きさを返す。軸・追加の辺・ノードの大きさの判定は3つの述語と同じ規則で、2つの軸の行列式が0なら `ParallelAxes`、零の追加の辺は `ZeroEdge`、ほかの不正は `InvalidShape`、画面の変換が退化する形(等分律では同音の周期の横の長さ `h·c` が0)は `DegenerateShape`、`h` や変換が有限でなければ `OutOfRange` とする。同じ辺は軸とでも追加の辺どうしでも拒まない。音律の種類やステップ数では拒まない。図に引く辺の並びの順序は辺の番号(`TonnetzEdgeKind`)に対応する。結果は深く読み取り専用で、入力を変更しない。`listRepeatedTonnetzEdges` は、描く軸か前の追加の辺と `sameTonnetzEdge` で同じになる追加の辺の番号を返し、`resolveTonnetzShape` が並びから除く辺と一致する。描かない軸は比べない。形を検証せず、入力を変更せず、凍結した配列を返す。
 
 `buildTonnetzTransform` は `layout.deformation` を、横の形式 `a·(σ·h·horizontalScale + s·pixelsPerOctave·ℓ)`(`σ` は反転の±1、`a` は伸縮、`s` はシアー、`ℓ` は `monzoLog2Sizes`)として `twoVector`・`threeVector` と射影に反映する。縦は変えない。伸縮が有限の正数でない、シアーが有限でない、反転が真偽値でない変形は `GeometryError` とする。伸縮は射影を正の数で倍にするだけなので代表を変えず、反転とシアーは代表を変える。`nearestNodeDistance` は `twoVector`・`threeVector` の張る画面の格子で最も近い2点の距離(画素)をラグランジュ・ガウスの簡約で返し、退化して求められなければ `null` を返す。
 
@@ -711,23 +711,28 @@ declare function normalizeGestureModifierBindings(
 **マウスの設定のC10:** `ConfigPatch.mouse` の形と検証単位は[第8.7節](design.md#section-8-7)に従う。4修飾キーの全16状態とほかのキーの組で開始割当と補助を検証する。schemaを通らない値と許可されない割当は `InvalidValue`(「開始割当または補助割当に使えない値があります。」)、異なる操作(効果)へ解決される競合と単クリック・ダブルクリックの併用不能な編集は `ConflictingPointerBinding`(「開始割当または補助割当が競合しています。」)とし、パッチ全体を拒否する。読込ではどちらも割当と補助割当の2配列を既定へ戻す。診断の文に場所のIDや修飾キーの符号を入れない。候補7の方向は `forward / both` だけを受理し、見送った方式や設定項目を受理しない。欠損補完、空配列、未知キー、非有限値、負の幅・0以下の感度、不正な列挙値、全体と単体の復帰、兄弟保持、深い不変性と同値更新を保証する。`clickLength` は方式別の判別可能なunionで、固定音価の分子・分母は1以上の安全な整数だけを受理し、方式と合わない子のキーを拒否する。パッチはunionの値全体を置き換える。保存値は方針と割当だけとし、記憶値・追従の一時停止・DOMの状態を含めない。
 
 ```ts
-type TonnetzShapePresetId = 'orthogonal' | 'triangular' | 'wicki-hayden' | 'janko';
+declare const TONNETZ_SHAPE_PRESET_IDS: readonly ['orthogonal', 'triangular', 'wicki-hayden', 'janko']; // ダイアログの並びの順
+type TonnetzShapePresetId = (typeof TONNETZ_SHAPE_PRESET_IDS)[number];
 type TonnetzShapePresets = Readonly<Record<TonnetzShapePresetId, TonnetzShape>>; // 値は defaults.ts
+declare function findTonnetzShapePreset(presets: TonnetzShapePresets, shape: TonnetzShape): TonnetzShapePresetId | null;
 declare const TONNETZ_SHAPE_MAX_EXTRA_EDGES: 12;
+declare function nextTonnetzExtraEdge(shape: TonnetzShape): PythagoreanMonzo | null; // 「辺を追加」で足す音程
 declare function formatMonzoRatio(pitch: PythagoreanMonzo): string | null; // (5,-3) → "32/27"。指数の絶対値が256を超えたら null
 type TonnetzIntervalView = Readonly<{ ratio: string | null; steps: number | null }>;
 declare function describeTonnetzInterval(space: MusicalSpace, interval: PythagoreanMonzo): TonnetzIntervalView;
-type TonnetzIntervalChoice = Readonly<{ name: IntervalName; interval: PythagoreanMonzo; view: TonnetzIntervalView }>;
+type TonnetzIntervalQuality = 'diminished' | 'minor' | 'perfect' | 'major' | 'augmented';
+type TonnetzIntervalChoice = Readonly<{ id: string; name: IntervalName; quality: TonnetzIntervalQuality; interval: PythagoreanMonzo; view: TonnetzIntervalView }>; // id は `${度数}:${性質の値}`
 declare function listTonnetzIntervalChoices(space: MusicalSpace): readonly TonnetzIntervalChoice[]; // 1〜8度の27個
+declare function findTonnetzIntervalChoice(choices: readonly TonnetzIntervalChoice[], interval: PythagoreanMonzo): TonnetzIntervalChoice | null;
 declare function retargetTonnetzAxis(shape: TonnetzShape, axisIndex: 0 | 1, interval: PythagoreanMonzo, drawnShape: TonnetzShape): TonnetzShape;
 declare function arrangeTonnetzAxes(space: MusicalSpace, shape: TonnetzShape, arrangement: 'orthogonal' | 'triangular'): TonnetzShape | null;
 declare function matchesTonnetzArrangement(space: MusicalSpace, shape: TonnetzShape, arrangement: 'orthogonal' | 'triangular'): boolean;
 type TonnetzShapeIssue = TonnetzShapeError['code'] | 'TooManyEdges';
 declare function inspectTonnetzShape(space: MusicalSpace, shape: TonnetzShape, deformation: TonnetzDeformation): TonnetzShapeIssue | null;
-// 再公開: nameInterval・intervalFromName・isPerfectIntervalNumber・IntervalName・IntervalNameError(第7.2節)、sameTonnetzEdge・listRepeatedTonnetzEdges(第7.3節)
+// 再公開: IntervalName(第7.2節)、listRepeatedTonnetzEdges(第7.3節)
 ```
 
-`ConfigPatch.tonnetzShape` は `Partial<TonnetzShape>` で、指定した葉(`axes`・`extraEdges` は配列ごと、`nodeSize`)だけを更新し、ほかの設定を保つ。`ConfigPatch.tonnetzDeformation` は `Partial<TonnetzDeformation>` で、同じく指定した葉だけを更新する。読込時の欠損は既定値で補い、[第7.3節](#section-7-3)の述語に外れる欄と上限を超える追加の辺はその欄だけを既定へ戻す。前の形式 `{preset, shear, mirrored}` は未知の項目として既定へ戻す。軸に `drawEdge` がなく `edges` を持つ形式は、軸を既定へ戻し、`edges` を未知の項目として通知し、追加の辺を既定で補う。パッチでは不正値や未知キーがあれば全体を拒否する。runtimeは形と変形のどちらの更新も、更新後の形と変形の組を `resolveTonnetzShape` で確かめ、解決できなければ通知して変えない(形は「トネッツ図の形の設定が無効です。」、変形は「トネッツ図の変形の設定が無効です。」)。runtimeは今の曲の音律と設定から解いた結果を `SceneInput.tonnetzShape` として渡し、解けなければ `null` でトネッツ図を描かない。`inspectTonnetzShape` は編集中の形を今の変形と組にして、`resolveTonnetzShape` の誤りの種類と追加の辺の上限(`TooManyEdges`)で調べ、使える形なら `null` を返す。読込とパッチの検証と同じ規則を使う。`formatMonzoRatio` は `2^two·3^three` を既約の `分子/分母` で書き、指数の絶対値が256を超えれば `null` を返す。`describeTonnetzInterval` はダイアログの表示のために、音程の比(`formatMonzoRatio` と同じ)と曲の音律でのステップ数(離散ステップのない音律では `null`)を返す。`listTonnetzIntervalChoices` は[design 第4.6節](design.md#section-4-6)の音程の選択肢27個を、度数の順、同じ度数では性質の小さい順に、上行の名前・音程・表示とともに返す。結果は深く凍結する。`retargetTonnetzAxis` は `shape` の軸の音程を置き換えた形を返し、`drawnShape`(図に出ている形)の軸から `solveTonnetzHorizontalForm` で `h` が解ければ、それを保つようその軸の横の位置を `h·interval`(12桁に丸める)にし、解けなければ横の位置を変えない。`arrangeTonnetzAxes` は2つの軸の横の位置を[design 第4.6節](design.md#section-4-6)の式で解き直した形を返し、軸の音程・`drawEdge`・追加の辺・ノードの大きさは変えない。軸のステップ数が求まらない音律では `null` を返す。どちらも入力を変更せず、結果を深く凍結する。`matchesTonnetzArrangement` は、`arrangeTonnetzAxes` の結果があり、その2つの軸の横の位置がどちらも `shape` の値と `|a − b| ≤ 10⁻⁹·max(1, |a|, |b|)` で等しいときだけ真を返す。C10はこの検証と深い不変性、同じ辺(描く軸と同じ追加の辺、符号違いの追加の辺どうし)を読込でもパッチでも受けること、`inspectTonnetzShape` の各理由と `null`、比の既知の値と上限の境界、選択肢の数・順・既知の値(減1度 `(11,-7)` は `2048/2187`・−1ステップ、完全5度は `3/2`・7ステップなど)と純正律でのステップ数の `null`、軸の選び直しで `h` が変わらないことと既知の横の位置(綴りどおりの直交の軸2を減4度にすると9.5、既定の直交の軸2を長3度にすると22)、配置で4つのプリセットの横の位置が軸の音程から(今の横の位置によらず)再現されること・純正律での `null`、配置の一致の判定(プリセットと配置の結果で真、誤差の内と外の境界、もう一方の配置と純正律で偽)を、C12は形と変形の反映と保存、既存ノート・履歴・未保存判定の不変、入力開始時の射影の保持を保証する。
+`ConfigPatch.tonnetzShape` は `Partial<TonnetzShape>` で、指定した葉(`axes`・`extraEdges` は配列ごと、`nodeSize`)だけを更新し、ほかの設定を保つ。`ConfigPatch.tonnetzDeformation` は `Partial<TonnetzDeformation>` で、同じく指定した葉だけを更新する。読込時の欠損は既定値で補い、[第7.3節](#section-7-3)の述語に外れる欄と上限を超える追加の辺はその欄だけを既定へ戻す。前の形式 `{preset, shear, mirrored}` は未知の項目として既定へ戻す。軸に `drawEdge` がなく `edges` を持つ形式は、軸を既定へ戻し、`edges` を未知の項目として通知し、追加の辺を既定で補う。パッチでは不正値や未知キーがあれば全体を拒否する。runtimeは形と変形のどちらの更新も、更新後の形と変形の組を `resolveTonnetzShape` で確かめ、解決できなければ通知して変えない(形は「トネッツ図の形の設定が無効です。」、変形は「トネッツ図の変形の設定が無効です。」)。runtimeは今の曲の音律と設定から解いた結果を `SceneInput.tonnetzShape` として渡し、解けなければ `null` でトネッツ図を描かない。`inspectTonnetzShape` は編集中の形を今の変形と組にして、`resolveTonnetzShape` の誤りの種類と追加の辺の上限(`TooManyEdges`)で調べ、使える形なら `null` を返す。読込とパッチの検証と同じ規則を使う。`formatMonzoRatio` は `2^two·3^three` を既約の `分子/分母` で書き、指数の絶対値が256を超えれば `null` を返す。`describeTonnetzInterval` はダイアログの表示のために、音程の比(`formatMonzoRatio` と同じ)と曲の音律でのステップ数(離散ステップのない音律では `null`)を返す。`listTonnetzIntervalChoices` は[design 第4.6節](design.md#section-4-6)の音程の選択肢27個を、度数の順、同じ度数では性質の小さい順に、ID・上行の名前・性質・音程・表示とともに返す。結果は深く凍結する。`findTonnetzIntervalChoice` は同じ指数の選択肢を返し、なければ `null` を返す。`findTonnetzShapePreset` は `TONNETZ_SHAPE_PRESET_IDS` の順で、形が設定の値として等しい最初のプリセットのIDを返す。`nextTonnetzExtraEdge` は、追加の辺が上限未満なら、design 第4.6節の候補の順で、どの軸とも追加の辺とも同じ辺(符号違いを含む)でない最初の音程を返し、なければ `null` を返す。`retargetTonnetzAxis` は `shape` の軸の音程を置き換えた形を返し、`drawnShape`(図に出ている形)の軸から `solveTonnetzHorizontalForm` で `h` が解ければ、それを保つようその軸の横の位置を `h·interval`(12桁に丸める)にし、解けなければ横の位置を変えない。`arrangeTonnetzAxes` は2つの軸の横の位置を[design 第4.6節](design.md#section-4-6)の式で解き直した形を返し、軸の音程・`drawEdge`・追加の辺・ノードの大きさは変えない。軸のステップ数が求まらない音律では `null` を返す。どちらも入力を変更せず、結果を深く凍結する。`matchesTonnetzArrangement` は、`arrangeTonnetzAxes` の結果があり、その2つの軸の横の位置がどちらも `shape` の値と `|a − b| ≤ 10⁻⁹·max(1, |a|, |b|)` で等しいときだけ真を返す。C10はこの検証と深い不変性、同じ辺(描く軸と同じ追加の辺、符号違いの追加の辺どうし)を読込でもパッチでも受けること、`inspectTonnetzShape` の各理由と `null`、比の既知の値と上限の境界、選択肢の数・順・既知の値(減1度 `(11,-7)` は `2048/2187`・−1ステップ、完全5度は `3/2`・7ステップなど)と純正律でのステップ数の `null`、軸の選び直しで `h` が変わらないことと既知の横の位置(綴りどおりの直交の軸2を減4度にすると9.5、既定の直交の軸2を長3度にすると22)、配置で4つのプリセットの横の位置が軸の音程から(今の横の位置によらず)再現されること・純正律での `null`、配置の一致の判定(プリセットと配置の結果で真、誤差の内と外の境界、もう一方の配置と純正律で偽)、プリセットの一致の判定、辺の候補の既知の値と上限、選択肢の検索の既知の値を、C12は形と変形の反映と保存、既存ノート・履歴・未保存判定の不変、入力開始時の射影の保持を保証する。
 
 <a id="section-7-11"></a>
 ### 7.11 MidiInputPort / step-input / recording: 外部デバイスから入力する

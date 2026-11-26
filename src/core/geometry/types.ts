@@ -42,7 +42,7 @@ export type TonnetzLayout = Readonly<{
 
 export type TonnetzAxis = Readonly<{
   interval: PythagoreanMonzo;
-  horizontalLength: number;
+  horizontalPosition: number;
   drawEdge: boolean;
 }>;
 export type TonnetzShape = Readonly<{

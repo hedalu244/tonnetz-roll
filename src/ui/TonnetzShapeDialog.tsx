@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   describeTonnetzInterval,
+  findTonnetzShapePreset,
   inspectTonnetzShape,
   listRepeatedTonnetzEdges,
   listTonnetzIntervalChoices,
-  sameTonnetzEdge,
-  sameConfigValue,
-  TONNETZ_SHAPE_MAX_EXTRA_EDGES,
+  nextTonnetzExtraEdge,
+  TONNETZ_SHAPE_PRESET_IDS,
   arrangeTonnetzAxes,
   matchesTonnetzArrangement,
   retargetTonnetzAxis,
@@ -23,24 +23,12 @@ import type { EditorIntent } from '../application/interaction';
 import { IntervalField } from './IntervalField';
 import { SliderNumberField } from './SliderNumberField';
 
-const PRESET_OPTIONS: readonly Readonly<{
-  id: TonnetzShapePresetId;
-  name: string;
-}>[] = [
-  { id: 'orthogonal', name: '直交トネッツ' },
-  { id: 'triangular', name: '正三角形のトネッツ' },
-  { id: 'wicki-hayden', name: 'Wicki–Hayden' },
-  { id: 'janko', name: 'Jankó' },
-];
-
-const ADD_EDGE_INTERVALS: readonly PythagoreanMonzo[] = [
-  { two: -1, three: 1 },
-  { two: -6, three: 4 },
-  { two: 5, three: -3 },
-  { two: -3, three: 2 },
-  { two: 8, three: -5 },
-  { two: 2, three: -1 },
-];
+const PRESET_NAMES: Readonly<Record<TonnetzShapePresetId, string>> = {
+  orthogonal: '直交トネッツ',
+  triangular: '正三角形のトネッツ',
+  'wicki-hayden': 'Wicki–Hayden',
+  janko: 'Jankó',
+};
 
 const ISSUE_MESSAGES: Readonly<Record<TonnetzShapeIssue, string>> = {
   ParallelAxes: '2つの軸の音程が同じ向きです。',
@@ -119,6 +107,7 @@ export function TonnetzShapeDialog({
     () => new Set(listRepeatedTonnetzEdges(draft)),
     [draft],
   );
+  const nextEdge = nextTonnetzExtraEdge(draft);
 
   useEffect(() => {
     setDraft(shape);
@@ -155,9 +144,7 @@ export function TonnetzShapeDialog({
     };
   }, [onClose]);
 
-  const matchedPreset =
-    PRESET_OPTIONS.find(({ id }) => sameConfigValue(draft, presets[id]))?.id ??
-    'custom';
+  const matchedPreset = findTonnetzShapePreset(presets, draft) ?? 'custom';
   const selectedPreset = customMode ? 'custom' : matchedPreset;
 
   function updateShape(next: TonnetzShape) {
@@ -195,15 +182,6 @@ export function TonnetzShapeDialog({
         edgeIndex === index ? interval : edge,
       ),
     });
-  }
-
-  function availableAddedEdges(): readonly PythagoreanMonzo[] {
-    if (draft.extraEdges.length >= TONNETZ_SHAPE_MAX_EXTRA_EDGES) return [];
-    return ADD_EDGE_INTERVALS.filter(
-      (interval) =>
-        !draft.axes.some((axis) => sameTonnetzEdge(axis.interval, interval)) &&
-        !draft.extraEdges.some((edge) => sameTonnetzEdge(edge, interval)),
-    );
   }
 
   function restoreDeformation() {
@@ -248,9 +226,11 @@ export function TonnetzShapeDialog({
                 setCustomMode(true);
                 return;
               }
-              const selected = PRESET_OPTIONS.find(({ id }) => id === value);
+              const selected = TONNETZ_SHAPE_PRESET_IDS.find(
+                (id) => id === value,
+              );
               if (selected !== undefined) {
-                const nextShape = presets[selected.id];
+                const nextShape = presets[selected];
                 setCustomMode(false);
                 setDraft(nextShape);
                 setShapeIssue(null);
@@ -262,9 +242,9 @@ export function TonnetzShapeDialog({
             }}
           >
             <option value="custom">カスタム</option>
-            {PRESET_OPTIONS.map(({ id, name }) => (
+            {TONNETZ_SHAPE_PRESET_IDS.map((id) => (
               <option key={id} value={id}>
-                {name}
+                {PRESET_NAMES[id]}
               </option>
             ))}
           </select>
@@ -301,10 +281,10 @@ export function TonnetzShapeDialog({
                       </span>
                       <SliderNumberField
                         label={`軸${number}の横の位置`}
-                        value={axis.horizontalLength}
+                        value={axis.horizontalPosition}
                         range={controlRanges.axisPosition}
-                        onChange={(horizontalLength) =>
-                          updateAxis(axisIndex, { horizontalLength })
+                        onChange={(horizontalPosition) =>
+                          updateAxis(axisIndex, { horizontalPosition })
                         }
                       />
                       <span
@@ -398,13 +378,12 @@ export function TonnetzShapeDialog({
               <button
                 className="tonnetz-shape-section-button"
                 type="button"
-                disabled={availableAddedEdges().length === 0}
+                disabled={nextEdge === null}
                 onClick={() => {
-                  const interval = availableAddedEdges()[0];
-                  if (interval !== undefined)
+                  if (nextEdge !== null)
                     updateShape({
                       ...draft,
-                      extraEdges: [...draft.extraEdges, interval],
+                      extraEdges: [...draft.extraEdges, nextEdge],
                     });
                 }}
               >

@@ -98,10 +98,6 @@ const DEFAULT_ORIGIN_MIDI_NOTE = 60 satisfies number;
 const DEFAULT_GENERATOR_STEPS = Object.freeze([
   12, 19,
 ] as const satisfies readonly [number, number]);
-export const DEFAULT_TONNETZ_HORIZONTAL = Object.freeze({
-  two: 3.5,
-  three: 4.5,
-});
 const DEFAULT_GRID = Object.freeze({
   noteQuarters: 0.25,
   kind: 'straight',
@@ -1126,12 +1122,12 @@ export const DEFAULT_TONNETZ_SHAPE_PRESETS: TonnetzShapePresets = Object.freeze(
     orthogonal: makeTonnetzShape(
       {
         interval: { two: 5, three: -3 },
-        horizontalLength: 4,
+        horizontalPosition: 4,
         drawEdge: true,
       },
       {
         interval: { two: 13, three: -8 },
-        horizontalLength: -3,
+        horizontalPosition: -3,
         drawEdge: true,
       },
       [{ two: 18, three: -11 }],
@@ -1140,12 +1136,12 @@ export const DEFAULT_TONNETZ_SHAPE_PRESETS: TonnetzShapePresets = Object.freeze(
     triangular: makeTonnetzShape(
       {
         interval: { two: 18, three: -11 },
-        horizontalLength: 1 / Math.sqrt(3),
+        horizontalPosition: 1 / Math.sqrt(3),
         drawEdge: true,
       },
       {
         interval: { two: 13, three: -8 },
-        horizontalLength: -10 / Math.sqrt(3),
+        horizontalPosition: -10 / Math.sqrt(3),
         drawEdge: true,
       },
       [{ two: 5, three: -3 }],
@@ -1154,12 +1150,12 @@ export const DEFAULT_TONNETZ_SHAPE_PRESETS: TonnetzShapePresets = Object.freeze(
     'wicki-hayden': makeTonnetzShape(
       {
         interval: { two: -3, three: 2 },
-        horizontalLength: 4 * Math.sqrt(3),
+        horizontalPosition: 4 * Math.sqrt(3),
         drawEdge: true,
       },
       {
         interval: { two: -1, three: 1 },
-        horizontalLength: Math.sqrt(3),
+        horizontalPosition: Math.sqrt(3),
         drawEdge: true,
       },
       [{ two: 2, three: -1 }],
@@ -1168,12 +1164,12 @@ export const DEFAULT_TONNETZ_SHAPE_PRESETS: TonnetzShapePresets = Object.freeze(
     janko: makeTonnetzShape(
       {
         interval: { two: -3, three: 2 },
-        horizontalLength: 0,
+        horizontalPosition: 0,
         drawEdge: true,
       },
       {
         interval: { two: 8, three: -5 },
-        horizontalLength: -Math.sqrt(3),
+        horizontalPosition: -Math.sqrt(3),
         drawEdge: true,
       },
       [{ two: -11, three: 7 }],

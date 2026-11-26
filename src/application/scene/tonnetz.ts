@@ -14,8 +14,14 @@ import type { SceneStyleResolver } from './style-resolver';
 import { stepInfo } from './scene-common';
 import { finiteNonNegative } from './geometry';
 
-function pitchKey(pitch: PythagoreanMonzo): string {
+export function monzoKey(pitch: PythagoreanMonzo): string {
   return `${pitch.two},${pitch.three}`;
+}
+
+export function tonnetzEdgeKey(
+  edge: Pick<TonnetzEdge, 'kind' | 'fromPitch' | 'toPitch'>,
+): string {
+  return `${edge.kind}:${monzoKey(edge.fromPitch)}:${monzoKey(edge.toPitch)}`;
 }
 
 export type TonnetzMetricsInput = Readonly<{
@@ -215,7 +221,7 @@ export function buildTonnetzEdges(
         ) {
           continue;
         }
-        const key = `${pitchKey(fromPitch)}>${pitchKey(toPitch)}`;
+        const key = `${monzoKey(fromPitch)}>${monzoKey(toPitch)}`;
         if (edges.has(key)) continue;
         const from = edgeEndpoint(space, transform, fromPitch);
         const to = edgeEndpoint(space, transform, toPitch);

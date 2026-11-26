@@ -9,7 +9,6 @@ import {
   DEFAULT_MIDI_REFERENCE,
   DEFAULT_AUDITION_MAX_SECONDS,
   DEFAULT_AUDITION_MIN_SECONDS,
-  DEFAULT_TONNETZ_HORIZONTAL,
   DEFAULT_PASTE_TO_SOURCE_TRACK,
   createDefaultProject,
   createDefaultTimelineDefaults,
@@ -24,6 +23,7 @@ import { makeMidiNote, validateProject } from '../../src/core/model';
 import { pitchFromMidi } from '../../src/core/midi';
 import { oklchCss, themeToCssVariables } from '../../src/ui';
 import { deepFreeze } from '../fixtures/project';
+import { SPELLED_ORTHOGONAL_HORIZONTAL_FORM } from '../fixtures/tonnetz-shapes';
 
 describe('composition defaults', () => {
   test('provides frozen click-length variants for every mode', () => {
@@ -151,7 +151,7 @@ describe('composition defaults', () => {
     });
 
     const projection = deepFreeze({
-      horizontalForm: DEFAULT_TONNETZ_HORIZONTAL,
+      horizontalForm: SPELLED_ORTHOGONAL_HORIZONTAL_FORM,
     });
     for (let midiNumber = 0; midiNumber <= 127; midiNumber += 1) {
       const midiNote = makeMidiNote(midiNumber);

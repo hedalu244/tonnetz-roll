@@ -13,17 +13,17 @@ import { pitchFromMidi } from '../../src/core/midi';
 import {
   createDefaultProject,
   DEFAULT_MIDI_REFERENCE,
-  DEFAULT_TONNETZ_HORIZONTAL,
 } from '../../src/composition/defaults';
 import {
   planNoteOverlap,
   type NoteOverlapPlan,
 } from '../../src/application/interaction';
 import { deepFreeze } from '../fixtures/project';
+import { SPELLED_ORTHOGONAL_HORIZONTAL_FORM } from '../fixtures/tonnetz-shapes';
 
 const project = deepFreeze({ ...createDefaultProject(), notes: [] });
 const projection = {
-  horizontalForm: DEFAULT_TONNETZ_HORIZONTAL,
+  horizontalForm: SPELLED_ORTHOGONAL_HORIZONTAL_FORM,
 };
 const basePitchResult = pitchFromMidi(
   project.space,

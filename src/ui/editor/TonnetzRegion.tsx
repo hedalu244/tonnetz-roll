@@ -1,6 +1,7 @@
 import { memo } from 'react';
 import type { CSSProperties } from 'react';
 import type { EditorScene } from '../../application/scene';
+import { monzoKey, tonnetzEdgeKey } from '../../application/scene';
 import { oklchCss } from '../theme';
 import { visibleGlowLabel, PitchBands } from './PitchBands';
 
@@ -47,7 +48,7 @@ type TonnetzEdgesProps = Readonly<{
 const TonnetzEdges = memo(function TonnetzEdges({ edges }: TonnetzEdgesProps) {
   return edges.map((edge) => (
     <line
-      key={`${edge.kind}:${edge.fromPitch.two},${edge.fromPitch.three}:${edge.toPitch.two},${edge.toPitch.three}`}
+      key={tonnetzEdgeKey(edge)}
       className={`tonnetz-edge tonnetz-edge--${edge.kind}`}
       x1={edge.from.x}
       y1={edge.from.y}
@@ -67,11 +68,11 @@ const TonnetzNodeShape = memo(function TonnetzNodeShape({
   return (
     <g
       role="group"
-      aria-label={`${node.noteName ?? `音高 ${node.step}`} のノード、2と3の指数 ${node.pitch.two},${node.pitch.three}`}
+      aria-label={`${node.noteName ?? `音高 ${node.step}`} のノード、2と3の指数 ${monzoKey(node.pitch)}`}
       className="tonnetz-node"
       data-step={node.step}
       data-in-scale={node.inScale}
-      data-pitch={`${node.pitch.two},${node.pitch.three}`}
+      data-pitch={monzoKey(node.pitch)}
       data-glow={node.glow?.level}
       data-preview-glow={node.previewGlow === null ? undefined : 'true'}
       data-sub-glow={node.subGlow === null ? undefined : 'true'}
@@ -179,10 +180,7 @@ export const TonnetzRegion = memo(function TonnetzRegion({
       <PitchBands bands={pitchBands} area={area} name="tonnetz" />
       <TonnetzEdges edges={data.edges} />
       {data.nodes.map((node) => (
-        <TonnetzNodeShape
-          key={`${node.pitch.two},${node.pitch.three}`}
-          node={node}
-        />
+        <TonnetzNodeShape key={monzoKey(node.pitch)} node={node} />
       ))}
     </g>
   );

@@ -76,10 +76,10 @@ function inspectAxes(value: unknown): AxesCheck {
   const validAxis = (axis: unknown): axis is TonnetzShape['axes'][number] =>
     typeof axis === 'object' &&
     axis !== null &&
-    hasExactKeys(axis, ['interval', 'horizontalLength', 'drawEdge']) &&
+    hasExactKeys(axis, ['interval', 'horizontalPosition', 'drawEdge']) &&
     isMonzo(Reflect.get(axis, 'interval')) &&
-    typeof Reflect.get(axis, 'horizontalLength') === 'number' &&
-    Number.isFinite(Reflect.get(axis, 'horizontalLength')) &&
+    typeof Reflect.get(axis, 'horizontalPosition') === 'number' &&
+    Number.isFinite(Reflect.get(axis, 'horizontalPosition')) &&
     typeof Reflect.get(axis, 'drawEdge') === 'boolean';
   if (!validAxis(firstAxis) || !validAxis(secondAxis))
     return {
@@ -180,12 +180,12 @@ export function solveTonnetzHorizontalForm(
   const determinantNumber = Number(determinant);
   const horizontalForm: MonzoForm = {
     two:
-      (first.horizontalLength * second.interval.three -
-        first.interval.three * second.horizontalLength) /
+      (first.horizontalPosition * second.interval.three -
+        first.interval.three * second.horizontalPosition) /
       determinantNumber,
     three:
-      (first.interval.two * second.horizontalLength -
-        first.horizontalLength * second.interval.two) /
+      (first.interval.two * second.horizontalPosition -
+        first.horizontalPosition * second.interval.two) /
       determinantNumber,
   };
   if (

@@ -26,9 +26,9 @@ import type { GestureOptions } from '../../src/application/config';
 import {
   createDefaultProject,
   DEFAULT_MIDI_REFERENCE,
-  DEFAULT_TONNETZ_HORIZONTAL,
   createDefaultPitchSystem,
 } from '../../src/composition/defaults';
+import { SPELLED_ORTHOGONAL_HORIZONTAL_FORM } from '../fixtures/tonnetz-shapes';
 import { deepFreeze } from '../fixtures/project';
 import { expectEditGestureCommit, gestureOptions } from '../fixtures/gesture';
 import { createPitchSystemFixture } from '../fixtures/pitch';
@@ -36,7 +36,7 @@ import { createPitchSystemFixture } from '../fixtures/pitch';
 const project = deepFreeze(createDefaultProject());
 const trackId = project.tracks[0]!.id;
 const projection = deepFreeze({
-  horizontalForm: DEFAULT_TONNETZ_HORIZONTAL,
+  horizontalForm: SPELLED_ORTHOGONAL_HORIZONTAL_FORM,
 });
 const pitchSystem = createDefaultPitchSystem(project.space);
 const grid = gridMap(

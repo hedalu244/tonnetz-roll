@@ -34,12 +34,12 @@ const expected: Readonly<Record<(typeof ids)[number], TonnetzShape>> = {
     axes: [
       {
         interval: { two: 5, three: -3 },
-        horizontalLength: 4,
+        horizontalPosition: 4,
         drawEdge: true,
       },
       {
         interval: { two: 13, three: -8 },
-        horizontalLength: -3,
+        horizontalPosition: -3,
         drawEdge: true,
       },
     ],
@@ -50,12 +50,12 @@ const expected: Readonly<Record<(typeof ids)[number], TonnetzShape>> = {
     axes: [
       {
         interval: { two: 18, three: -11 },
-        horizontalLength: 1 / Math.sqrt(3),
+        horizontalPosition: 1 / Math.sqrt(3),
         drawEdge: true,
       },
       {
         interval: { two: 13, three: -8 },
-        horizontalLength: -10 / Math.sqrt(3),
+        horizontalPosition: -10 / Math.sqrt(3),
         drawEdge: true,
       },
     ],
@@ -66,12 +66,12 @@ const expected: Readonly<Record<(typeof ids)[number], TonnetzShape>> = {
     axes: [
       {
         interval: { two: -3, three: 2 },
-        horizontalLength: 4 * Math.sqrt(3),
+        horizontalPosition: 4 * Math.sqrt(3),
         drawEdge: true,
       },
       {
         interval: { two: -1, three: 1 },
-        horizontalLength: Math.sqrt(3),
+        horizontalPosition: Math.sqrt(3),
         drawEdge: true,
       },
     ],
@@ -82,12 +82,12 @@ const expected: Readonly<Record<(typeof ids)[number], TonnetzShape>> = {
     axes: [
       {
         interval: { two: -3, three: 2 },
-        horizontalLength: 0,
+        horizontalPosition: 0,
         drawEdge: true,
       },
       {
         interval: { two: 8, three: -5 },
-        horizontalLength: -Math.sqrt(3),
+        horizontalPosition: -Math.sqrt(3),
         drawEdge: true,
       },
     ],
@@ -270,7 +270,7 @@ describe('C03 Tonnetz shapes', () => {
       const result = resolve(expected[id]);
       for (const axis of expected[id].axes)
         expect(dot(result.horizontalForm, axis.interval)).toBeCloseTo(
-          axis.horizontalLength,
+          axis.horizontalPosition,
           12,
         );
 
@@ -309,8 +309,8 @@ describe('C03 Tonnetz shapes', () => {
           previous.value,
           spelledShape.axes[index]!.interval,
         );
-        expect(point.x).toBeCloseTo(axis.horizontalLength, 10);
-        expect(previousPoint.x).toBeCloseTo(axis.horizontalLength, 10);
+        expect(point.x).toBeCloseTo(axis.horizontalPosition, 10);
+        expect(previousPoint.x).toBeCloseTo(axis.horizontalPosition, 10);
         expect(point.y).toBeCloseTo(previousPoint.y, 10);
       }
       const previousEdges = [
@@ -378,15 +378,15 @@ describe('C03 Tonnetz shapes', () => {
     expect(
       isTonnetzShapeAxes(
         deepFreeze([
-          { interval: { two: 1, three: 0 }, horizontalLength: 0 },
-          { interval: { two: 2, three: 0 }, horizontalLength: 1 },
+          { interval: { two: 1, three: 0 }, horizontalPosition: 0 },
+          { interval: { two: 2, three: 0 }, horizontalPosition: 1 },
         ]),
       ),
     ).toBe(false);
     expect(
       isTonnetzShapeAxes(
         deepFreeze([
-          { interval: { two: 1, three: 0 }, horizontalLength: 0 },
+          { interval: { two: 1, three: 0 }, horizontalPosition: 0 },
           expected.orthogonal.axes[1],
         ]),
       ),
@@ -404,17 +404,17 @@ describe('C03 Tonnetz shapes', () => {
         deepFreeze([
           {
             interval: { two: Number.MAX_SAFE_INTEGER + 1, three: 0 },
-            horizontalLength: 0,
+            horizontalPosition: 0,
           },
-          { interval: { two: 0, three: 1 }, horizontalLength: 1 },
+          { interval: { two: 0, three: 1 }, horizontalPosition: 1 },
         ]),
       ),
     ).toBe(false);
     expect(
       isTonnetzShapeAxes(
         deepFreeze([
-          { interval: { two: 1, three: 0 }, horizontalLength: Infinity },
-          { interval: { two: 0, three: 1 }, horizontalLength: 1 },
+          { interval: { two: 1, three: 0 }, horizontalPosition: Infinity },
+          { interval: { two: 0, three: 1 }, horizontalPosition: 1 },
         ]),
       ),
     ).toBe(false);
@@ -452,12 +452,12 @@ describe('C03 Tonnetz shapes', () => {
       axes: [
         {
           interval: { two: 1, three: 0 },
-          horizontalLength: 12,
+          horizontalPosition: 12,
           drawEdge: true,
         },
         {
           interval: { two: 0, three: 1 },
-          horizontalLength: 19,
+          horizontalPosition: 19,
           drawEdge: true,
         },
       ],
@@ -475,12 +475,12 @@ describe('C03 Tonnetz shapes', () => {
       axes: [
         {
           interval: { two: 1, three: 0 },
-          horizontalLength: Number.MAX_VALUE,
+          horizontalPosition: Number.MAX_VALUE,
           drawEdge: true,
         },
         {
           interval: { two: 1, three: 1 },
-          horizontalLength: -Number.MAX_VALUE,
+          horizontalPosition: -Number.MAX_VALUE,
           drawEdge: true,
         },
       ],
@@ -500,16 +500,16 @@ describe('C03 Tonnetz shapes', () => {
         axes: [
           {
             interval: { two: Number.MAX_SAFE_INTEGER + 1, three: 0 },
-            horizontalLength: 0,
+            horizontalPosition: 0,
           },
-          { interval: { two: 0, three: 1 }, horizontalLength: 1 },
+          { interval: { two: 0, three: 1 }, horizontalPosition: 1 },
         ],
       },
       {
         ...expected.orthogonal,
         axes: [
-          { interval: { two: 1, three: 0 }, horizontalLength: NaN },
-          { interval: { two: 0, three: 1 }, horizontalLength: 1 },
+          { interval: { two: 1, three: 0 }, horizontalPosition: NaN },
+          { interval: { two: 0, three: 1 }, horizontalPosition: 1 },
         ],
       },
       { ...expected.orthogonal, nodeSize: 0 },
@@ -536,7 +536,7 @@ describe('C03 Tonnetz shapes', () => {
             two: -expected.orthogonal.axes[0].interval.two,
             three: -expected.orthogonal.axes[0].interval.three,
           },
-          horizontalLength: 1,
+          horizontalPosition: 1,
           drawEdge: true,
         },
       ],
@@ -562,12 +562,12 @@ describe('C03 Tonnetz shapes', () => {
       axes: [
         {
           interval: { two: 5, three: -3 },
-          horizontalLength: 4,
+          horizontalPosition: 4,
           drawEdge: true,
         },
         {
           interval: { two: 13, three: -8 },
-          horizontalLength: -3,
+          horizontalPosition: -3,
           drawEdge: true,
         },
       ] as const,

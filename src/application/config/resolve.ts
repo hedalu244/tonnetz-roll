@@ -174,12 +174,12 @@ function tonnetzShapeFrom(
     axes: Object.freeze([
       Object.freeze({
         interval: Object.freeze({ ...firstAxis.interval }),
-        horizontalLength: firstAxis.horizontalLength,
+        horizontalPosition: firstAxis.horizontalPosition,
         drawEdge: firstAxis.drawEdge,
       }),
       Object.freeze({
         interval: Object.freeze({ ...secondAxis.interval }),
-        horizontalLength: secondAxis.horizontalLength,
+        horizontalPosition: secondAxis.horizontalPosition,
         drawEdge: secondAxis.drawEdge,
       }),
     ] as const),

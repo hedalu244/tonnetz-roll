@@ -39,17 +39,17 @@ describe('C12 Tonnetz shape runtime', () => {
             axes: [
               {
                 ...firstAxis,
-                horizontalLength:
-                  firstAxis.horizontalLength === 0
+                horizontalPosition:
+                  firstAxis.horizontalPosition === 0
                     ? 0
-                    : -firstAxis.horizontalLength,
+                    : -firstAxis.horizontalPosition,
               },
               {
                 ...secondAxis,
-                horizontalLength:
-                  secondAxis.horizontalLength === 0
+                horizontalPosition:
+                  secondAxis.horizontalPosition === 0
                     ? 0
-                    : -secondAxis.horizontalLength,
+                    : -secondAxis.horizontalPosition,
               },
             ],
           },
@@ -94,12 +94,12 @@ describe('C12 Tonnetz shape runtime', () => {
       axes: [
         {
           interval: { two: 5, three: -3 },
-          horizontalLength: 3754,
+          horizontalPosition: 3754,
           drawEdge: true,
         },
         {
           interval: { two: -6, three: 4 },
-          horizontalLength: 4997,
+          horizontalPosition: 4997,
           drawEdge: true,
         },
       ],
@@ -381,12 +381,12 @@ describe('C12 Tonnetz shape runtime', () => {
       axes: [
         {
           interval: { two: 1, three: 0 },
-          horizontalLength: 12,
+          horizontalPosition: 12,
           drawEdge: true,
         },
         {
           interval: { two: 0, three: 1 },
-          horizontalLength: 19,
+          horizontalPosition: 19,
           drawEdge: true,
         },
       ],

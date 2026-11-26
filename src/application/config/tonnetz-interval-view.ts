@@ -10,8 +10,26 @@ export type TonnetzIntervalView = Readonly<{
   steps: number | null;
 }>;
 
+export type TonnetzIntervalQuality =
+  'diminished' | 'minor' | 'perfect' | 'major' | 'augmented';
+
+const PERFECT_INTERVAL_QUALITIES = [
+  [-1, 'diminished'],
+  [0, 'perfect'],
+  [1, 'augmented'],
+] as const satisfies readonly (readonly [number, TonnetzIntervalQuality])[];
+
+const MAJOR_MINOR_INTERVAL_QUALITIES = [
+  [-2, 'diminished'],
+  [-1, 'minor'],
+  [0, 'major'],
+  [1, 'augmented'],
+] as const satisfies readonly (readonly [number, TonnetzIntervalQuality])[];
+
 export type TonnetzIntervalChoice = Readonly<{
+  id: string;
   name: IntervalName;
+  quality: TonnetzIntervalQuality;
   interval: PythagoreanMonzo;
   view: TonnetzIntervalView;
 }>;
@@ -32,9 +50,10 @@ export function listTonnetzIntervalChoices(
 ): readonly TonnetzIntervalChoice[] {
   const choices: TonnetzIntervalChoice[] = [];
   for (let number = 1; number <= 8; number += 1) {
-    const perfect = isPerfectIntervalNumber(number);
-    const alterations = perfect ? [-1, 0, 1] : [-2, -1, 0, 1];
-    for (const alteration of alterations) {
+    const qualities = isPerfectIntervalNumber(number)
+      ? PERFECT_INTERVAL_QUALITIES
+      : MAJOR_MINOR_INTERVAL_QUALITIES;
+    for (const [alteration, quality] of qualities) {
       if (number === 1 && alteration === 0) continue;
       const name = Object.freeze({
         direction: 'up' as const,
@@ -44,11 +63,26 @@ export function listTonnetzIntervalChoices(
       const interval = intervalFromName(name);
       if (!interval.ok) continue;
       choices.push({
+        id: `${number}:${alteration}`,
         name,
+        quality,
         interval: interval.value,
         view: describeTonnetzInterval(space, interval.value),
       });
     }
   }
   return deepFreeze(choices);
+}
+
+export function findTonnetzIntervalChoice(
+  choices: readonly TonnetzIntervalChoice[],
+  interval: PythagoreanMonzo,
+): TonnetzIntervalChoice | null {
+  return (
+    choices.find(
+      (choice) =>
+        choice.interval.two === interval.two &&
+        choice.interval.three === interval.three,
+    ) ?? null
+  );
 }

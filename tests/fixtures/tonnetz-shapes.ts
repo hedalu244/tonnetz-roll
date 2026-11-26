@@ -14,6 +14,11 @@ export const DEGENERATE_TONNETZ_DEFORMATION = Object.freeze({
   stretch: 1e-12,
 });
 
+export const SPELLED_ORTHOGONAL_HORIZONTAL_FORM = Object.freeze({
+  two: 3.5,
+  three: 4.5,
+});
+
 export function defaultResolvedTonnetzShape(): ResolvedTonnetzShape {
   const resolved = resolveTonnetzShape(
     createDefaultSpace(),
@@ -40,12 +45,12 @@ export const SPELLED_ORTHOGONAL_SHAPE: TonnetzShape = Object.freeze({
   axes: Object.freeze([
     Object.freeze({
       interval: Object.freeze({ two: 5, three: -3 }),
-      horizontalLength: 4,
+      horizontalPosition: 4,
       drawEdge: true,
     }),
     Object.freeze({
       interval: Object.freeze({ two: -6, three: 4 }),
-      horizontalLength: -3,
+      horizontalPosition: -3,
       drawEdge: true,
     }),
   ] as const),
@@ -57,12 +62,12 @@ export const SPELLED_TRIANGULAR_SHAPE: TonnetzShape = Object.freeze({
   axes: Object.freeze([
     Object.freeze({
       interval: Object.freeze({ two: -1, three: 1 }),
-      horizontalLength: 1 / Math.sqrt(3),
+      horizontalPosition: 1 / Math.sqrt(3),
       drawEdge: true,
     }),
     Object.freeze({
       interval: Object.freeze({ two: -6, three: 4 }),
-      horizontalLength: -10 / Math.sqrt(3),
+      horizontalPosition: -10 / Math.sqrt(3),
       drawEdge: true,
     }),
   ] as const),

@@ -403,12 +403,12 @@ test('edits a custom axis position live, changes new keyboard pitches, and resto
     axes: [
       {
         interval: { two: 5, three: -3 },
-        horizontalLength: 4,
+        horizontalPosition: 4,
         drawEdge: true,
       },
       {
         interval: { two: 13, three: -8 },
-        horizontalLength: -2,
+        horizontalPosition: -2,
         drawEdge: true,
       },
     ],
@@ -482,7 +482,7 @@ test('edits interval names and exponents, then adds the first available edge', a
     )
     .toEqual({
       interval: { two: -6, three: 4 },
-      horizontalLength: 22,
+      horizontalPosition: 22,
       drawEdge: true,
     });
   await expect
@@ -502,7 +502,7 @@ test('edits interval names and exponents, then adds the first available edge', a
         JSON.parse(
           localStorage.getItem('tonnetz-roll.settings') ?? '{}',
         ).tonnetzShape.axes.map(
-          (axis: { horizontalLength: number }) => axis.horizontalLength,
+          (axis: { horizontalPosition: number }) => axis.horizontalPosition,
         ),
       ),
     )
@@ -585,7 +585,7 @@ test('edits interval names and exponents, then adds the first available edge', a
         JSON.parse(
           localStorage.getItem('tonnetz-roll.settings') ?? '{}',
         ).tonnetzShape.axes.map(
-          (axis: { horizontalLength: number }) => axis.horizontalLength,
+          (axis: { horizontalPosition: number }) => axis.horizontalPosition,
         ),
       ),
     )
@@ -836,10 +836,10 @@ test('arranges the custom axes as an equilateral triangle', async ({
   const axes = await page.evaluate(
     () =>
       JSON.parse(localStorage.getItem('tonnetz-roll.settings') ?? '{}')
-        .tonnetzShape.axes as readonly { horizontalLength: number }[],
+        .tonnetzShape.axes as readonly { horizontalPosition: number }[],
   );
-  expect(axes[0]?.horizontalLength).toBeCloseTo(5 / Math.sqrt(3), 12);
-  expect(axes[1]?.horizontalLength).toBeCloseTo(-2 / Math.sqrt(3), 12);
+  expect(axes[0]?.horizontalPosition).toBeCloseTo(5 / Math.sqrt(3), 12);
+  expect(axes[1]?.horizontalPosition).toBeCloseTo(-2 / Math.sqrt(3), 12);
 });
 
 test('shows Jankó edge intervals by name', async ({ page }) => {
@@ -880,17 +880,21 @@ test('keeps invalid interval geometry in the dialog draft until it is usable', a
       ),
     )
     .toEqual(savedShape);
-  await dialog.getByLabel('軸1の音程').selectOption('3:-1');
+  await dialog.getByLabel('軸1の音程').selectOption('3:0');
   await expect(issue).toHaveCount(0);
   await expect
     .poll(() =>
       page.evaluate(
         () =>
           JSON.parse(localStorage.getItem('tonnetz-roll.settings') ?? '{}')
-            .tonnetzShape,
+            .tonnetzShape.axes[0],
       ),
     )
-    .toEqual(savedShape);
+    .toEqual({
+      interval: { two: -6, three: 4 },
+      horizontalPosition: 22,
+      drawEdge: true,
+    });
 });
 
 test('accepts repeated edges, draws one copy, and warns on the extra row', async ({

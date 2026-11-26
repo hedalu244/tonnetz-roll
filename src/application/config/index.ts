@@ -91,6 +91,7 @@ export {
   SOUND_OUTPUTS,
   LATENCY_COMPENSATION_MS_MAX,
   TONNETZ_SHAPE_MAX_EXTRA_EDGES,
+  TONNETZ_SHAPE_PRESET_IDS,
   pointerButtonMask,
 } from './config';
 export { isButtonPointerInput } from './config';
@@ -138,25 +139,24 @@ export {
 } from './style';
 export { sameConfigValue } from './same-config-value';
 export { formatMonzoRatio } from './monzo-ratio';
-export type { IntervalName, IntervalNameError } from '../../core/pitch';
-export {
-  intervalFromName,
-  isPerfectIntervalNumber,
-  nameInterval,
-} from '../../core/pitch';
+export type { IntervalName } from '../../core/pitch';
 export type { TonnetzShapeIssue } from './tonnetz-shape-inspection';
 export { inspectTonnetzShape } from './tonnetz-shape-inspection';
 export {
   arrangeTonnetzAxes,
+  findTonnetzShapePreset,
   matchesTonnetzArrangement,
+  nextTonnetzExtraEdge,
   retargetTonnetzAxis,
 } from './tonnetz-shape-operations';
-export { listRepeatedTonnetzEdges, sameTonnetzEdge } from '../../core/geometry';
+export { listRepeatedTonnetzEdges } from '../../core/geometry';
 export type {
   TonnetzIntervalChoice,
+  TonnetzIntervalQuality,
   TonnetzIntervalView,
 } from './tonnetz-interval-view';
 export {
   describeTonnetzInterval,
+  findTonnetzIntervalChoice,
   listTonnetzIntervalChoices,
 } from './tonnetz-interval-view';

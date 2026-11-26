@@ -34,6 +34,7 @@ export type {
   ViewGeometry,
 } from './types';
 export { buildScene, createSceneBuilder } from './scene';
+export { monzoKey, tonnetzEdgeKey } from './tonnetz';
 export { buildViewGeometry } from './geometry';
 export { editableNoteRects } from './roll';
 export { formatBpm, SCALE_OPTIONS, scaleName } from './labels';

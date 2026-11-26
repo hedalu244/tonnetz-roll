@@ -21,7 +21,6 @@ import {
   createDefaultViewConfig,
   createThemePresets,
   DEFAULT_MIDI_REFERENCE,
-  DEFAULT_TONNETZ_HORIZONTAL,
   createDefaultPitchSystem,
 } from '../../src/composition/defaults';
 import {
@@ -30,7 +29,10 @@ import {
 } from '../../src/application/config';
 import { deepFreeze } from '../fixtures/project';
 import { timelineDefaults } from '../fixtures/timeline';
-import { defaultResolvedTonnetzShape } from '../fixtures/tonnetz-shapes';
+import {
+  defaultResolvedTonnetzShape,
+  SPELLED_ORTHOGONAL_HORIZONTAL_FORM,
+} from '../fixtures/tonnetz-shapes';
 
 const SIZE = Object.freeze({ width: 1600, height: 800 });
 const PRESETS = createThemePresets();
@@ -99,7 +101,7 @@ function pitch(project: Project, midi: number) {
     midi as MidiNote,
     DEFAULT_MIDI_REFERENCE,
     {
-      horizontalForm: DEFAULT_TONNETZ_HORIZONTAL,
+      horizontalForm: SPELLED_ORTHOGONAL_HORIZONTAL_FORM,
     },
   );
   if (!result.ok) throw new Error(`MIDI ${midi} cannot be mapped`);
