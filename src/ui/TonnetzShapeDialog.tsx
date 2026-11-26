@@ -206,47 +206,6 @@ export function TonnetzShapeDialog({
           閉じる
         </button>
       </header>
-      <section className="tonnetz-shape-major-section tonnetz-spelling-settings">
-        <h3>音名</h3>
-        <label className="tonnetz-spelling-checkbox">
-          <input
-            type="checkbox"
-            checked={layoutPreferences.tonnetzSpelledLabels}
-            onChange={(event) =>
-              onIntent({
-                type: 'update-layout',
-                patch: {
-                  tonnetzSpelledLabels: event.currentTarget.checked,
-                },
-              })
-            }
-          />
-          <span>トネッツ図の上で異名同音を区別</span>
-        </label>
-        <div className="tonnetz-spelling-slider">
-          <input
-            type="range"
-            aria-label="異名同音の綴り"
-            min={fifthRange.ok ? fifthRange.value.minStart : 0}
-            max={fifthRange.ok ? fifthRange.value.maxStart : 0}
-            step={1}
-            value={fifthStart}
-            disabled={layoutPreferences.tonnetzSpelledLabels || !fifthRange.ok}
-            onChange={(event) =>
-              onIntent({
-                type: 'update-layout',
-                patch: {
-                  tonnetzFifthsStart: Number(event.currentTarget.value),
-                },
-              })
-            }
-          />
-          <div className="tonnetz-spelling-slider-labels" aria-hidden="true">
-            <span>♭を優先</span>
-            <span>♯を優先</span>
-          </div>
-        </div>
-      </section>
       <section className="tonnetz-shape-major-section">
         <h3>変形前の形</h3>
         <span className="tonnetz-shape-item-name tonnetz-shape-indent-1">
@@ -496,6 +455,49 @@ export function TonnetzShapeDialog({
         onClick={restoreDefaults}
         className="tonnetz-shape-reset"
       />
+      <section className="tonnetz-shape-major-section tonnetz-spelling-settings">
+        <h3>音名</h3>
+        <label className="tonnetz-spelling-checkbox">
+          <input
+            type="checkbox"
+            checked={layoutPreferences.tonnetzSpelledLabels}
+            onChange={(event) =>
+              onIntent({
+                type: 'update-layout',
+                patch: {
+                  tonnetzSpelledLabels: event.currentTarget.checked,
+                },
+              })
+            }
+          />
+          <span>トネッツ図の上で異名同音を区別</span>
+        </label>
+        {!layoutPreferences.tonnetzSpelledLabels && (
+          <div className="tonnetz-spelling-slider">
+            <input
+              type="range"
+              aria-label="異名同音の綴り"
+              min={fifthRange.ok ? fifthRange.value.minStart : 0}
+              max={fifthRange.ok ? fifthRange.value.maxStart : 0}
+              step={1}
+              value={fifthStart}
+              disabled={!fifthRange.ok}
+              onChange={(event) =>
+                onIntent({
+                  type: 'update-layout',
+                  patch: {
+                    tonnetzFifthsStart: Number(event.currentTarget.value),
+                  },
+                })
+              }
+            />
+            <div className="tonnetz-spelling-slider-labels" aria-hidden="true">
+              <span>♭を優先</span>
+              <span>♯を優先</span>
+            </div>
+          </div>
+        )}
+      </section>
     </div>
   );
 }

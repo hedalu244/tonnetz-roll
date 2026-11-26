@@ -147,7 +147,7 @@ test('switches Tonnetz node labels to spelled pitch classes and restores the set
   await expect(label).toHaveText('A♯');
 });
 
-test('stores the spelling range, disables it while labels are spelled, and restores it', async ({
+test('stores the spelling range, hides it while labels are spelled, and restores it', async ({
   page,
 }) => {
   await page.goto('/');
@@ -176,21 +176,29 @@ test('stores the spelling range, disables it while labels are spelled, and resto
     name: 'トネッツ図の上で異名同音を区別',
   });
   await checkbox.check();
-  await expect(slider).toBeDisabled();
-  await expect(slider).toHaveValue('-6');
+  await expect(slider).toHaveCount(0);
+  await expect(dialog.locator('.tonnetz-spelling-slider')).toHaveCount(0);
+  await expect(dialog.getByText('♭を優先', { exact: true })).toHaveCount(0);
+  await expect(dialog.getByText('♯を優先', { exact: true })).toHaveCount(0);
   await page.reload();
 
   const restored = await openShape(page);
-  const restoredSlider = restored.getByRole('slider', {
-    name: '異名同音の綴り',
-  });
-  await expect(restoredSlider).toBeDisabled();
-  await expect(restoredSlider).toHaveValue('-6');
+  await expect(
+    restored.getByRole('slider', { name: '異名同音の綴り' }),
+  ).toHaveCount(0);
+  await expect(restored.locator('.tonnetz-spelling-slider')).toHaveCount(0);
+  await expect(restored.getByText('♭を優先', { exact: true })).toHaveCount(0);
+  await expect(restored.getByText('♯を優先', { exact: true })).toHaveCount(0);
   await restored
     .getByRole('checkbox', { name: 'トネッツ図の上で異名同音を区別' })
     .uncheck();
-  await expect(restoredSlider).toBeEnabled();
+  const restoredSlider = restored.getByRole('slider', {
+    name: '異名同音の綴り',
+  });
+  await expect(restoredSlider).toBeVisible();
   await expect(restoredSlider).toHaveValue('-6');
+  await expect(restored.getByText('♭を優先', { exact: true })).toBeVisible();
+  await expect(restored.getByText('♯を優先', { exact: true })).toBeVisible();
 });
 
 test('moves the sharp spellings across the five-note chain one step at a time', async ({
@@ -535,6 +543,37 @@ test('disables reset buttons at defaults and aligns the custom shape checkboxes'
   });
   await expect(deformationReset).toBeDisabled();
   await expect(allReset).toBeDisabled();
+
+  const settingsOrder = await dialog.evaluate((element) => {
+    const children = [...element.children];
+    return {
+      shape: children.findIndex(
+        (child) => child.querySelector('h3')?.textContent === '変形前の形',
+      ),
+      deformation: children.findIndex((child) =>
+        child.classList.contains('tonnetz-deformation-section'),
+      ),
+      reset: children.findIndex((child) =>
+        child.classList.contains('tonnetz-shape-reset'),
+      ),
+      spelling: children.findIndex((child) =>
+        child.classList.contains('tonnetz-spelling-settings'),
+      ),
+    };
+  });
+  expect(settingsOrder.shape).toBeGreaterThanOrEqual(0);
+  expect(settingsOrder.shape).toBeLessThan(settingsOrder.deformation);
+  expect(settingsOrder.deformation).toBeLessThan(settingsOrder.reset);
+  expect(settingsOrder.reset).toBeLessThan(settingsOrder.spelling);
+  const resetBounds = await allReset.boundingBox();
+  const spellingBounds = await dialog
+    .locator('.tonnetz-spelling-settings')
+    .boundingBox();
+  if (resetBounds === null || spellingBounds === null)
+    throw new Error('形のリセットと音名設定の位置を取得できません。');
+  expect(spellingBounds.y).toBeGreaterThanOrEqual(
+    resetBounds.y + resetBounds.height,
+  );
 
   await dialog.getByRole('checkbox', { name: '左右反転' }).check();
   await expect(deformationReset).toBeEnabled();
