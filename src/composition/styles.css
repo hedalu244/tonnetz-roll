@@ -1713,70 +1713,88 @@ dialog h2 {
 }
 
 .sound-dialog {
+  --operation-settings-label-width: 10em;
   width: min(520px, calc(100vw - 32px));
   max-width: min(520px, calc(100vw - 32px));
+  max-height: calc(100dvh - 96px);
+  margin-top: 64px;
+  margin-bottom: auto;
 }
 
-.sound-dialog-section {
-  display: grid;
-  gap: var(--space-control);
+.sound-dialog-content {
+  min-width: 0;
+}
+
+.sound-dialog-section + .sound-dialog-section {
+  margin-top: calc(var(--space-control-group) + var(--space-control-tight));
+}
+
+.sound-dialog-section h3 {
+  margin: 0 0 var(--space-control-tight);
+  padding-bottom: var(--space-control-micro);
+  border-bottom: 1px solid var(--color-grid-line);
+  font-size: 15px;
 }
 
 .sound-dialog-output {
   display: grid;
   gap: var(--space-control-tight);
-  margin: 0;
+  margin: var(--space-control-tight) 0 0;
   padding: 0;
   border: 0;
 }
 
-.sound-dialog-section-title,
-.sound-dialog-output legend {
-  color: var(--color-muted-text);
-  font-size: var(--type-control-label);
-  font-weight: 400;
-}
-
-.sound-dialog-section-title {
+.sound-dialog-choice {
+  display: grid;
+  gap: var(--space-control-tight);
   min-width: 0;
 }
 
-.sound-dialog-output legend {
-  margin-bottom: var(--space-control-tight);
-  padding: 0;
+.sound-dialog-choice-label {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  align-items: center;
+  min-height: 28px;
 }
 
-.sound-dialog-output label {
+.sound-dialog-choice-label input {
+  justify-self: start;
+  width: 16px;
+  height: 16px;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  appearance: auto;
+  background: none;
+  border: 0;
+  border-radius: 50%;
+}
+
+.sound-dialog-choice-children,
+.sound-dialog-rows {
+  display: grid;
+  gap: var(--space-control-tight);
+  min-width: 0;
+}
+
+.sound-dialog-font-file {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: var(--space-control-tight);
-  font-size: var(--type-control-label);
+  width: 100%;
 }
 
-.sound-dialog-output input {
+.sound-dialog-font-name {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.sound-dialog-warning {
   margin: 0;
-}
-
-.sound-dialog-controls {
-  display: flex;
-  align-items: flex-end;
-  gap: var(--space-control);
-}
-
-.sound-dialog-controls .numeric-field {
-  width: 112px;
-}
-
-.sound-dialog-unit {
-  padding-bottom: 6px;
-  color: var(--color-muted-text);
-  font-size: var(--type-control-label);
-}
-
-.sound-dialog-description {
-  margin: 0;
-  color: var(--color-muted-text);
-  font-size: var(--type-control-label);
+  color: var(--color-warning);
+  font-size: 12px;
   line-height: 1.5;
 }
 

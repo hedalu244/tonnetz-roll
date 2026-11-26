@@ -335,6 +335,8 @@ export function App({ controller, settings }: AppProps) {
         sound={snapshot.sound}
         soundFont={snapshot.soundFont}
         soundDestination={snapshot.soundDestination}
+        midiInput={snapshot.midiInput}
+        midiOutput={snapshot.midiOutput}
         defaultSound={settings.defaultSound}
         onIntent={onIntent}
         onClose={onSoundClose}

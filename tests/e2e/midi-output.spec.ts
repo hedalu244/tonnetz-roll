@@ -142,6 +142,24 @@ async function selectMidiOutput(page: Page): Promise<void> {
   await page.getByRole('button', { name: '閉じる', exact: true }).click();
 }
 
+async function openSoundDialog(page: Page): Promise<Locator> {
+  await page.getByText('設定', { exact: true }).click();
+  await page.getByRole('button', { name: '音とMIDI機器' }).click();
+  return page.getByRole('dialog', { name: '音とMIDI機器' });
+}
+
+async function textNodeLeft(locator: Locator): Promise<number> {
+  return locator.evaluate((element) => {
+    const textNode = Array.from(element.childNodes).find(
+      (node) => node.nodeType === Node.TEXT_NODE && node.textContent?.trim(),
+    );
+    if (textNode === undefined) throw new Error('文字ノードが見つかりません。');
+    const range = document.createRange();
+    range.selectNodeContents(textNode);
+    return range.getBoundingClientRect().left;
+  });
+}
+
 async function toolbarRowCount(page: Page): Promise<number> {
   return page
     .locator('.toolbar-group')
@@ -152,6 +170,224 @@ async function toolbarRowCount(page: Page): Promise<number> {
         ).size,
     );
 }
+
+test('shows only the fields for the selected sound destination', async ({
+  page,
+}) => {
+  await installFakeMidi(page);
+  await page.goto('/');
+  const dialog = await openSoundDialog(page);
+  const soundFontRadio = dialog.getByRole('radio', { name: 'SoundFont' });
+  const midiRadio = dialog.getByRole('radio', { name: 'MIDI機器' });
+  const chooser = dialog.getByRole('button', { name: 'SF2を選ぶ' });
+  const output = dialog.getByRole('combobox', { name: '出力機器' });
+  const outputLatency = dialog.getByRole('spinbutton', {
+    name: 'MIDI機器へ送る時刻の補正',
+  });
+
+  await expect(dialog.getByRole('radio', { name: '内蔵音源' })).toBeChecked();
+  await expect(chooser).toHaveCount(0);
+  await expect(output).toHaveCount(0);
+  await expect(outputLatency).toHaveCount(0);
+
+  await soundFontRadio.check();
+  await expect(chooser).toBeVisible();
+  await expect(output).toHaveCount(0);
+  await expect(dialog.getByRole('status')).toHaveText(
+    '読み込むまで内蔵音源で鳴らします。',
+  );
+  await expect(dialog.getByRole('button', { name: '解除' })).toHaveCount(0);
+
+  await midiRadio.check();
+  await expect(chooser).toHaveCount(0);
+  await expect(output).toBeVisible();
+  await expect(dialog.getByRole('status')).toHaveText(
+    '出力機器に接続するまで内蔵音源で鳴らします。',
+  );
+  await expect(outputLatency).toHaveCount(0);
+
+  await output.selectOption({ label: 'Fake Output' });
+  await expect(outputLatency).toBeVisible();
+  await expect(dialog.getByRole('status')).toHaveCount(0);
+  await expect(deviceMenuHeader(page)).toHaveAttribute(
+    'aria-label',
+    '出力: Fake Output',
+  );
+
+  await output.selectOption({ label: '接続しない' });
+  await expect(outputLatency).toHaveCount(0);
+  await expect(deviceMenuHeader(page)).toHaveAttribute(
+    'aria-label',
+    '機器を接続 (出力なし: 内蔵音源)',
+  );
+});
+
+test('shows recording latency correction only while an input device is connected', async ({
+  page,
+}) => {
+  await installFakeMidi(page);
+  await page.goto('/');
+  const dialog = await openSoundDialog(page);
+  const input = dialog.getByRole('combobox', { name: '入力機器' });
+  const latency = dialog.getByRole('spinbutton', {
+    name: '録音の遅延の補正',
+  });
+
+  await expect(input).toHaveValue('');
+  await expect(input.locator('option:checked')).toHaveText('接続しない');
+  await expect(latency).toHaveCount(0);
+
+  await input.selectOption({ label: 'Fake Keyboard' });
+  await expect(latency).toBeVisible();
+  await expect(deviceMenuHeader(page)).toHaveAttribute(
+    'aria-label',
+    '入力: Fake Keyboard',
+  );
+
+  await input.selectOption({ label: '接続しない' });
+  await expect(latency).toHaveCount(0);
+  await expect(deviceMenuHeader(page)).toHaveAttribute(
+    'aria-label',
+    '機器を接続',
+  );
+});
+
+test('keeps the sound dialog top edge fixed when the selected destination changes', async ({
+  page,
+}) => {
+  await installFakeMidi(page);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/');
+  const dialog = await openSoundDialog(page);
+
+  async function bounds(): Promise<Readonly<{ y: number; bottom: number }>> {
+    const box = await dialog.boundingBox();
+    if (box === null) throw new Error('ダイアログの位置が見つかりません。');
+    return { y: box.y, bottom: box.y + box.height };
+  }
+
+  const positions = [await bounds()];
+  await dialog.getByRole('radio', { name: 'SoundFont' }).check();
+  positions.push(await bounds());
+  await dialog.getByRole('radio', { name: 'MIDI機器' }).check();
+  const output = dialog.getByRole('combobox', { name: '出力機器' });
+  await output.selectOption({ label: 'Fake Output' });
+  await expect(
+    dialog.getByRole('spinbutton', {
+      name: 'MIDI機器へ送る時刻の補正',
+    }),
+  ).toBeVisible();
+  positions.push(await bounds());
+
+  expect(
+    Math.max(...positions.map(({ y }) => y)) -
+      Math.min(...positions.map(({ y }) => y)),
+  ).toBeLessThanOrEqual(0.5);
+  for (const position of positions) {
+    expect(position.bottom).toBeLessThanOrEqual(800);
+  }
+});
+
+test('aligns sound destination child labels and control columns', async ({
+  page,
+}) => {
+  await installFakeMidi(page);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/');
+  const dialog = await openSoundDialog(page);
+  const soundFontRadio = dialog.getByRole('radio', { name: 'SoundFont' });
+  await soundFontRadio.check();
+
+  const sf2Label = dialog
+    .locator('.operation-settings-row-label')
+    .filter({ hasText: 'SF2ファイル' });
+  const soundFontText = dialog
+    .locator('.sound-dialog-choice-label span')
+    .filter({ hasText: /^SoundFont$/ });
+  expect(
+    Math.abs(
+      (await textNodeLeft(soundFontText)) - (await textNodeLeft(sf2Label)),
+    ),
+  ).toBeLessThanOrEqual(1);
+
+  const sf2Button = dialog.getByRole('button', { name: 'SF2を選ぶ' });
+  const sf2ButtonBox = await sf2Button.boundingBox();
+  if (sf2ButtonBox === null)
+    throw new Error('SF2ボタンの位置が見つかりません。');
+  const controlsLeft = [sf2ButtonBox.x];
+
+  const midiRadio = dialog.getByRole('radio', { name: 'MIDI機器' });
+  await midiRadio.check();
+  const output = dialog.getByRole('combobox', { name: '出力機器' });
+  const outputLabel = dialog
+    .locator('.operation-settings-row-label')
+    .filter({ hasText: '出力機器' });
+  const midiText = dialog
+    .locator('.sound-dialog-choice-label span')
+    .filter({ hasText: /^MIDI機器$/ });
+  const outputControlBox = await output.boundingBox();
+  if (outputControlBox === null)
+    throw new Error('出力機器欄の位置が見つかりません。');
+  controlsLeft.push(outputControlBox.x);
+  expect(
+    Math.abs(
+      (await textNodeLeft(midiText)) - (await textNodeLeft(outputLabel)),
+    ),
+  ).toBeLessThanOrEqual(1);
+
+  await output.selectOption({ label: 'Fake Output' });
+  const outputLatencyLabel = dialog
+    .locator('.operation-settings-row-label')
+    .filter({ hasText: '送る時刻の補正' });
+  const input = dialog.getByRole('combobox', { name: '入力機器' });
+  const recordingLatencyLabel = dialog
+    .locator('.operation-settings-row-label')
+    .filter({ hasText: '録音の遅延の補正' });
+  const inputLabel = dialog
+    .locator('.operation-settings-row-label')
+    .filter({ hasText: '入力機器' });
+  const builtInRadio = dialog.getByRole('radio', { name: '内蔵音源' });
+  const builtInBox = await builtInRadio.boundingBox();
+  if (builtInBox === null)
+    throw new Error('内蔵音源ラジオボタンの位置が見つかりません。');
+  expect(
+    Math.abs((await textNodeLeft(inputLabel)) - builtInBox.x),
+  ).toBeLessThanOrEqual(1);
+
+  await input.selectOption({ label: 'Fake Keyboard' });
+  const recordingLatency = dialog.getByRole('spinbutton', {
+    name: '録音の遅延の補正',
+  });
+  const inputControlBox = await input.boundingBox();
+  const recordingLatencyBox = await recordingLatency.boundingBox();
+  if (inputControlBox === null || recordingLatencyBox === null)
+    throw new Error('MIDI入力欄の位置が見つかりません。');
+  controlsLeft.push(inputControlBox.x, recordingLatencyBox.x);
+  expect(
+    Math.max(...controlsLeft) - Math.min(...controlsLeft),
+  ).toBeLessThanOrEqual(1);
+
+  const outputLabelBox = await outputLatencyLabel.boundingBox();
+  const recordingLabelBox = await recordingLatencyLabel.boundingBox();
+  if (outputLabelBox === null || recordingLabelBox === null)
+    throw new Error('遅延補正の項目名が見つかりません。');
+  expect(
+    Math.abs(outputLabelBox.height - recordingLabelBox.height),
+  ).toBeLessThanOrEqual(0.5);
+  const lineHeight = await outputLatencyLabel.evaluate((element) =>
+    Number.parseFloat(getComputedStyle(element).lineHeight),
+  );
+  expect(outputLabelBox.height).toBeLessThan(lineHeight * 2);
+  for (const label of [outputLatencyLabel, recordingLatencyLabel]) {
+    expect(
+      await label.evaluate((element) => {
+        const range = document.createRange();
+        range.selectNodeContents(element);
+        return range.getClientRects().length;
+      }),
+    ).toBe(1);
+  }
+});
 
 test('shows input and output device sections and connects the selected output', async ({
   page,
@@ -508,7 +744,7 @@ test('enables percussion mute and solo while SoundFont is ready', async ({
     mimeType: 'audio/sf2',
     buffer: Buffer.from(soundfontFixtureCopy()),
   });
-  await expect(dialog.getByText('選択中: fixture.sf2')).toBeVisible({
+  await expect(dialog.getByText('fixture.sf2', { exact: true })).toBeVisible({
     timeout: 15000,
   });
   await dialog.getByRole('button', { name: '閉じる', exact: true }).click();
@@ -522,10 +758,14 @@ test('enables percussion mute and solo while SoundFont is ready', async ({
 
   await page.getByText('設定', { exact: true }).click();
   await page.getByRole('button', { name: '音とMIDI機器' }).click();
-  await page
-    .getByRole('dialog', { name: '音とMIDI機器' })
-    .getByRole('button', { name: '解除' })
-    .click();
+  const soundDialog = page.getByRole('dialog', { name: '音とMIDI機器' });
+  await soundDialog.getByRole('button', { name: '解除' }).click();
+  const builtInRadio = soundDialog.getByRole('radio', { name: '内蔵音源' });
+  await expect(builtInRadio).toBeChecked();
+  await expect(builtInRadio).toBeFocused();
+  await expect(
+    soundDialog.getByRole('button', { name: 'SF2を選ぶ' }),
+  ).toHaveCount(0);
   await page
     .getByRole('dialog', { name: '音とMIDI機器' })
     .getByRole('button', { name: '閉じる', exact: true })
@@ -539,10 +779,10 @@ test('saves MIDI output latency correction across reloads', async ({
 }) => {
   await installFakeMidi(page);
   await page.goto('/');
-  await page.getByText('設定', { exact: true }).click();
-  await page.getByRole('button', { name: '音とMIDI機器' }).click();
-
-  const dialog = page.getByRole('dialog', { name: '音とMIDI機器' });
+  const dialog = await openSoundDialog(page);
+  await dialog.getByRole('radio', { name: 'MIDI機器' }).check();
+  const output = dialog.getByRole('combobox', { name: '出力機器' });
+  await output.selectOption({ label: 'Fake Output' });
   const latency = dialog.getByRole('spinbutton', {
     name: 'MIDI機器へ送る時刻の補正',
   });
@@ -553,12 +793,23 @@ test('saves MIDI output latency correction across reloads', async ({
   await dialog.getByRole('button', { name: '閉じる' }).click();
 
   await page.reload();
-  await page.getByText('設定', { exact: true }).click();
-  await page.getByRole('button', { name: '音とMIDI機器' }).click();
+  await expect
+    .poll(() => page.evaluate(() => window.__requestMIDIAccessCount))
+    .toBe(0);
+  const reloadedDialog = await openSoundDialog(page);
+  await expect
+    .poll(() => page.evaluate(() => window.__requestMIDIAccessCount))
+    .toBeGreaterThan(0);
   await expect(
-    page
-      .getByRole('dialog', { name: '音とMIDI機器' })
-      .getByRole('spinbutton', { name: 'MIDI機器へ送る時刻の補正' }),
+    reloadedDialog.getByRole('radio', { name: 'MIDI機器' }),
+  ).toBeChecked();
+  await expect(
+    reloadedDialog.getByRole('combobox', { name: '出力機器' }),
+  ).toHaveValue('fake-output');
+  await expect(
+    reloadedDialog.getByRole('spinbutton', {
+      name: 'MIDI機器へ送る時刻の補正',
+    }),
   ).toHaveValue('30');
 });
 
@@ -605,6 +856,7 @@ test('loads an SF2 through the sound dialog, preserves a ready bank on failure, 
   await page.getByText('設定', { exact: true }).click();
   await page.getByRole('button', { name: '音とMIDI機器' }).click();
   const dialog = page.getByRole('dialog', { name: '音とMIDI機器' });
+  await dialog.getByRole('radio', { name: 'SoundFont' }).check();
 
   const firstChooser = page.waitForEvent('filechooser');
   await dialog.getByRole('button', { name: 'SF2を選ぶ' }).click();
@@ -615,7 +867,7 @@ test('loads an SF2 through the sound dialog, preserves a ready bank on failure, 
     mimeType: 'audio/sf2',
     buffer: Buffer.from(soundfontFixtureCopy()),
   });
-  await expect(dialog.getByText('選択中: fixture.sf2')).toBeVisible({
+  await expect(dialog.getByText('fixture.sf2', { exact: true })).toBeVisible({
     timeout: 15000,
   });
   await expect(dialog.getByRole('radio', { name: 'SoundFont' })).toBeChecked();
@@ -631,7 +883,7 @@ test('loads an SF2 through the sound dialog, preserves a ready bank on failure, 
     buffer: Buffer.from([1, 2, 3, 4]),
   });
   await expect(dialog.getByRole('alert')).toBeVisible({ timeout: 15000 });
-  await expect(dialog.getByText('選択中: fixture.sf2')).toBeVisible();
+  await expect(dialog.getByText('fixture.sf2', { exact: true })).toBeVisible();
   await expect(dialog.getByRole('radio', { name: 'SoundFont' })).toBeChecked();
   await dialog.getByRole('button', { name: '閉じる' }).click();
   await expect
@@ -645,7 +897,7 @@ test('loads an SF2 through the sound dialog, preserves a ready bank on failure, 
   await page.getByRole('button', { name: '音とMIDI機器' }).click();
   const reloadedDialog = page.getByRole('dialog', { name: '音とMIDI機器' });
   await expect(
-    reloadedDialog.getByText(/前回の音源: fixture\.sf2/),
+    reloadedDialog.getByText('未選択（前回: fixture.sf2）', { exact: true }),
   ).toBeVisible();
   await expect(reloadedDialog.getByRole('status')).toContainText('内蔵音源');
   await reloadedDialog.screenshot({

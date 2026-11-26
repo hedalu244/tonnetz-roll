@@ -121,12 +121,16 @@ test('records MIDI notes and undoes the take as one edit', async ({ page }) => {
 test('saves recording latency correction and restores it after reload', async ({
   page,
 }) => {
+  await installFakeMidi(page);
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.goto('/');
   await page.getByText('設定', { exact: true }).click();
   await page.getByRole('button', { name: '音とMIDI機器', exact: true }).click();
 
   const dialog = page.getByRole('dialog', { name: '音とMIDI機器' });
+  await dialog
+    .getByRole('combobox', { name: '入力機器' })
+    .selectOption({ label: 'Fake Keyboard' });
   const latency = dialog.getByRole('spinbutton', {
     name: '録音の遅延の補正',
   });
@@ -143,6 +147,9 @@ test('saves recording latency correction and restores it after reload', async ({
   const reloadedDialog = page.getByRole('dialog', {
     name: '音とMIDI機器',
   });
+  await reloadedDialog
+    .getByRole('combobox', { name: '入力機器' })
+    .selectOption({ label: 'Fake Keyboard' });
   await expect(
     reloadedDialog.getByRole('spinbutton', {
       name: '録音の遅延の補正',
