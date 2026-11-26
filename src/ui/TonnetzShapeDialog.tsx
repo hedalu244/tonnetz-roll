@@ -8,6 +8,7 @@ import {
   nextTonnetzExtraEdge,
   TONNETZ_SHAPE_PRESET_IDS,
   arrangeTonnetzAxes,
+  fifthChainRange,
   matchesTonnetzArrangement,
   retargetTonnetzAxis,
   sameConfigValue,
@@ -18,6 +19,7 @@ import type {
   TonnetzShapeIssue,
   TonnetzShapePresetId,
   TonnetzShapePresets,
+  LayoutPreferences,
 } from '../application/config';
 import type { MusicalSpace, PythagoreanMonzo } from '../core/model';
 import type { EditorIntent } from '../application/interaction';
@@ -52,6 +54,7 @@ type ControlRanges = Readonly<{
 
 type Props = Readonly<{
   shape: TonnetzShape;
+  layoutPreferences: LayoutPreferences;
   deformation: TonnetzDeformation;
   space: MusicalSpace;
   defaultShape: TonnetzShape;
@@ -68,6 +71,7 @@ type Props = Readonly<{
 
 export function TonnetzShapeDialog({
   shape,
+  layoutPreferences,
   deformation,
   space,
   defaultShape,
@@ -116,6 +120,16 @@ export function TonnetzShapeDialog({
     [draft],
   );
   const nextEdge = nextTonnetzExtraEdge(draft);
+  const fifthRange = useMemo(() => fifthChainRange(space), [space]);
+  const fifthStart = fifthRange.ok
+    ? Math.min(
+        fifthRange.value.maxStart,
+        Math.max(
+          fifthRange.value.minStart,
+          layoutPreferences.tonnetzFifthsStart,
+        ),
+      )
+    : 0;
 
   useEffect(() => {
     setDraft(shape);
@@ -182,16 +196,57 @@ export function TonnetzShapeDialog({
     <div
       ref={dialog}
       role="dialog"
-      aria-labelledby="tonnetz-shape-title"
+      aria-labelledby="tonnetz-settings-title"
       className="tonnetz-shape-dialog"
       style={{ left, top, maxWidth, maxHeight }}
     >
       <header className="tonnetz-shape-header">
-        <h2 id="tonnetz-shape-title">トネッツ図の形</h2>
+        <h2 id="tonnetz-settings-title">トネッツ図の設定</h2>
         <button type="button" onClick={onClose}>
           閉じる
         </button>
       </header>
+      <section className="tonnetz-shape-major-section tonnetz-spelling-settings">
+        <h3>音名</h3>
+        <label className="tonnetz-spelling-checkbox">
+          <input
+            type="checkbox"
+            checked={layoutPreferences.tonnetzSpelledLabels}
+            onChange={(event) =>
+              onIntent({
+                type: 'update-layout',
+                patch: {
+                  tonnetzSpelledLabels: event.currentTarget.checked,
+                },
+              })
+            }
+          />
+          <span>トネッツ図の上で異名同音を区別</span>
+        </label>
+        <div className="tonnetz-spelling-slider">
+          <input
+            type="range"
+            aria-label="異名同音の綴り"
+            min={fifthRange.ok ? fifthRange.value.minStart : 0}
+            max={fifthRange.ok ? fifthRange.value.maxStart : 0}
+            step={1}
+            value={fifthStart}
+            disabled={layoutPreferences.tonnetzSpelledLabels || !fifthRange.ok}
+            onChange={(event) =>
+              onIntent({
+                type: 'update-layout',
+                patch: {
+                  tonnetzFifthsStart: Number(event.currentTarget.value),
+                },
+              })
+            }
+          />
+          <div className="tonnetz-spelling-slider-labels" aria-hidden="true">
+            <span>♭を優先</span>
+            <span>♯を優先</span>
+          </div>
+        </div>
+      </section>
       <section className="tonnetz-shape-major-section">
         <h3>変形前の形</h3>
         <span className="tonnetz-shape-item-name tonnetz-shape-indent-1">

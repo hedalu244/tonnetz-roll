@@ -15,7 +15,6 @@ import { AREA_LABELS, TIMELINE_LANE_LABELS } from '../areaLabels';
 
 type LayoutMenuProps = Readonly<{
   trackPanelVisible: boolean;
-  tonnetzSpelledLabels: boolean;
   tonnetzVisible: boolean;
   keyboardVisible: boolean;
   velocityLaneVisible: boolean;
@@ -23,13 +22,11 @@ type LayoutMenuProps = Readonly<{
   meterLaneVisible: boolean;
   scaleLaneVisible: boolean;
   defaultLayout: LayoutPreferences;
-  onShapeOpen: () => void;
   onIntent: (intent: EditorIntent) => void;
 }>;
 
 export const LayoutMenu = memo(function LayoutMenu({
   trackPanelVisible,
-  tonnetzSpelledLabels,
   tonnetzVisible,
   keyboardVisible,
   velocityLaneVisible,
@@ -37,7 +34,6 @@ export const LayoutMenu = memo(function LayoutMenu({
   meterLaneVisible,
   scaleLaneVisible,
   defaultLayout,
-  onShapeOpen,
   onIntent,
 }: LayoutMenuProps): JSX.Element {
   const laneVisible: Readonly<Record<TimelineLane, boolean>> = {
@@ -60,18 +56,6 @@ export const LayoutMenu = memo(function LayoutMenu({
 
   return (
     <Menu label="表示">
-      <MenuItem label="トネッツ図の形…" onSelect={onShapeOpen} />
-      <MenuCheckItem
-        label="トネッツ図の音名で異名同音を区別"
-        checked={tonnetzSpelledLabels}
-        onToggle={() =>
-          onIntent({
-            type: 'update-layout',
-            patch: { tonnetzSpelledLabels: !tonnetzSpelledLabels },
-          })
-        }
-      />
-      <MenuSeparator />
       <MenuCheckItem
         label={AREA_LABELS.trackPanel}
         checked={trackPanelVisible}

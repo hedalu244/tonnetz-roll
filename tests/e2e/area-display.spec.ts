@@ -212,8 +212,6 @@ test('display menu shows all areas in the specified order', async ({
   await page.getByText('表示', { exact: true }).click();
   const labels = await page.locator('.menu[open] .menu-item').allTextContents();
   expect(labels).toEqual([
-    'トネッツ図の形…',
-    'トネッツ図の音名で異名同音を区別',
     'トラック一覧',
     'トネッツ図',
     '鍵盤',
@@ -233,9 +231,6 @@ test('display menu shows all areas in the specified order', async ({
       ),
     );
   expect(menuStructure).toEqual([
-    'トネッツ図の形…',
-    'トネッツ図の音名で異名同音を区別',
-    '|',
     'トラック一覧',
     'トネッツ図',
     '鍵盤',

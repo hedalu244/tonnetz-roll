@@ -2933,6 +2933,36 @@ dialog h2 {
   font-weight: 700;
 }
 
+.tonnetz-spelling-checkbox {
+  display: flex;
+  grid-column: 1 / -1;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+}
+
+.tonnetz-spelling-checkbox input {
+  margin: 0;
+}
+
+.tonnetz-spelling-slider {
+  grid-column: 2;
+  min-width: 0;
+}
+
+.tonnetz-spelling-slider input[type='range'] {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+}
+
+.tonnetz-spelling-slider-labels {
+  display: flex;
+  justify-content: space-between;
+  color: var(--color-muted-text);
+  font-size: 12px;
+}
+
 .tonnetz-shape-issue {
   grid-column: 2;
   margin: 2px 0 0;

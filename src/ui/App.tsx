@@ -234,9 +234,6 @@ export function App({ controller, settings }: AppProps) {
           />
           <LayoutMenu
             trackPanelVisible={snapshot.layoutPreferences.trackPanelVisible}
-            tonnetzSpelledLabels={
-              snapshot.layoutPreferences.tonnetzSpelledLabels
-            }
             tonnetzVisible={snapshot.layoutPreferences.tonnetzVisible}
             keyboardVisible={snapshot.layoutPreferences.keyboardVisible}
             velocityLaneVisible={snapshot.editor.session.velocityLaneVisible}
@@ -244,7 +241,6 @@ export function App({ controller, settings }: AppProps) {
             meterLaneVisible={snapshot.layoutPreferences.meterLaneVisible}
             scaleLaneVisible={snapshot.layoutPreferences.scaleLaneVisible}
             defaultLayout={settings.defaultLayout}
-            onShapeOpen={onShapeOpen}
             onIntent={onIntent}
           />
           <SettingsMenu
@@ -252,6 +248,7 @@ export function App({ controller, settings }: AppProps) {
             onAppearanceOpen={onAppearanceOpen}
             onOperationSettingsOpen={onOperationSettingsOpen}
             onSoundOpen={onSoundOpen}
+            onTonnetzSettingsOpen={onShapeOpen}
           />
         </div>
         <div className="toolbar-group" role="group" aria-label="編集">
@@ -407,6 +404,7 @@ export function App({ controller, settings }: AppProps) {
           {shapeDialogOpen && (
             <TonnetzShapeDialog
               shape={snapshot.tonnetzShape}
+              layoutPreferences={snapshot.layoutPreferences}
               deformation={snapshot.tonnetzDeformation}
               space={snapshot.editor.project.space}
               defaultShape={settings.defaultTonnetzShape}

@@ -3,12 +3,12 @@ import type { Locator, Page } from '@playwright/test';
 import { centerOf } from './layout-geometry';
 
 async function openShape(page: Page) {
-  await page.getByText('表示', { exact: true }).click();
+  await page.getByText('設定', { exact: true }).click();
   await page
-    .getByRole('button', { name: 'トネッツ図の形…', exact: true })
+    .getByRole('button', { name: 'トネッツ図の設定…', exact: true })
     .click();
   const dialog = page.getByRole('dialog', {
-    name: 'トネッツ図の形',
+    name: 'トネッツ図の設定',
     exact: true,
   });
   await expect(dialog).toBeVisible();
@@ -60,7 +60,9 @@ test('changes geometry immediately, preserves row alignment and restores setting
   const normalOffset =
     Number(await node.getAttribute('cx')) -
     Number(await origin.getAttribute('cx'));
-  await dialog.getByRole('checkbox', { name: '左右反転' }).check();
+  const mirror = dialog.getByRole('checkbox', { name: '左右反転' });
+  await mirror.scrollIntoViewIfNeeded();
+  await mirror.check();
   await expect(preset).toHaveValue('orthogonal');
   await expect(
     dialog.getByRole('checkbox', { name: '左右反転' }),
@@ -111,20 +113,18 @@ test('switches Tonnetz node labels to spelled pitch classes and restores the set
   const label = page.locator(
     '.tonnetz-node[data-pitch="4,-2"] .tonnetz-node-label',
   );
-  await expect(label).toHaveText('A#');
-  await shape.getByRole('button', { name: '閉じる' }).click();
+  await expect(label).toHaveText('A♯');
 
-  await page.getByText('表示', { exact: true }).click();
-  const spellingCheck = page.getByRole('button', {
-    name: 'トネッツ図の音名で異名同音を区別',
+  const spellingCheck = shape.getByRole('checkbox', {
+    name: 'トネッツ図の上で異名同音を区別',
     exact: true,
   });
-  await expect(spellingCheck).toHaveAttribute('aria-pressed', 'false');
+  await expect(spellingCheck).not.toBeChecked();
   await spellingCheck.click();
   await expect(label).toHaveText('B♭');
 
-  await page.getByText('表示', { exact: true }).click();
-  await expect(spellingCheck).toHaveAttribute('aria-pressed', 'true');
+  await expect(spellingCheck).toBeChecked();
+  await expect(page).toHaveTitle('Untitled - Tonnetz Roll');
   await expect
     .poll(() =>
       page.evaluate(
@@ -137,14 +137,95 @@ test('switches Tonnetz node labels to spelled pitch classes and restores the set
   await page.reload();
   await expect(label).toHaveText('B♭');
 
-  await page.getByText('表示', { exact: true }).click();
-  const restoredCheck = page.getByRole('button', {
-    name: 'トネッツ図の音名で異名同音を区別',
+  const restored = await openShape(page);
+  const restoredCheck = restored.getByRole('checkbox', {
+    name: 'トネッツ図の上で異名同音を区別',
     exact: true,
   });
-  await expect(restoredCheck).toHaveAttribute('aria-pressed', 'true');
+  await expect(restoredCheck).toBeChecked();
   await restoredCheck.click();
-  await expect(label).toHaveText('A#');
+  await expect(label).toHaveText('A♯');
+});
+
+test('stores the spelling range, disables it while labels are spelled, and restores it', async ({
+  page,
+}) => {
+  await page.goto('/');
+  const dialog = await openShape(page);
+  const slider = dialog.getByRole('slider', { name: '異名同音の綴り' });
+  await expect(slider).toHaveAttribute('min', '-6');
+  await expect(slider).toHaveAttribute('max', '-1');
+  await expect(slider).toHaveAttribute('step', '1');
+  await expect(slider).toHaveValue('-1');
+
+  await slider.focus();
+  await slider.press('Home');
+  await expect(slider).toHaveValue('-6');
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () =>
+          JSON.parse(localStorage.getItem('tonnetz-roll.settings') ?? '{}')
+            .layout?.tonnetzFifthsStart,
+      ),
+    )
+    .toBe(-6);
+  await expect(page).toHaveTitle('Untitled - Tonnetz Roll');
+
+  const checkbox = dialog.getByRole('checkbox', {
+    name: 'トネッツ図の上で異名同音を区別',
+  });
+  await checkbox.check();
+  await expect(slider).toBeDisabled();
+  await expect(slider).toHaveValue('-6');
+  await page.reload();
+
+  const restored = await openShape(page);
+  const restoredSlider = restored.getByRole('slider', {
+    name: '異名同音の綴り',
+  });
+  await expect(restoredSlider).toBeDisabled();
+  await expect(restoredSlider).toHaveValue('-6');
+  await restored
+    .getByRole('checkbox', { name: 'トネッツ図の上で異名同音を区別' })
+    .uncheck();
+  await expect(restoredSlider).toBeEnabled();
+  await expect(restoredSlider).toHaveValue('-6');
+});
+
+test('moves the sharp spellings across the five-note chain one step at a time', async ({
+  page,
+}) => {
+  await page.goto('/');
+  const dialog = await openShape(page);
+  const slider = dialog.getByRole('slider', { name: '異名同音の綴り' });
+  const chainSteps = [6, 1, 8, 3, 10];
+  const expectedByStart = [
+    ['G♭', 'D♭', 'A♭', 'E♭', 'B♭'],
+    ['F♯', 'D♭', 'A♭', 'E♭', 'B♭'],
+    ['F♯', 'C♯', 'A♭', 'E♭', 'B♭'],
+    ['F♯', 'C♯', 'G♯', 'E♭', 'B♭'],
+    ['F♯', 'C♯', 'G♯', 'D♯', 'B♭'],
+    ['F♯', 'C♯', 'G♯', 'D♯', 'A♯'],
+  ];
+  await slider.focus();
+  await slider.press('Home');
+
+  for (let index = 0; index < expectedByStart.length; index += 1) {
+    await expect(slider).toHaveValue(String(-6 + index));
+    await Promise.all(
+      chainSteps.map((step, labelIndex) =>
+        expect(
+          page
+            .locator(`.tonnetz-node[data-step="${step}"] .tonnetz-node-label`)
+            .first(),
+        ).toHaveText(expectedByStart[index]![labelIndex]!),
+      ),
+    );
+    if (index < expectedByStart.length - 1) {
+      await slider.press('ArrowRight');
+    }
+  }
 });
 
 test('keeps existing note coordinates while keyboard input uses the selected shape', async ({
@@ -503,7 +584,7 @@ test('disables reset buttons at defaults and aligns the custom shape checkboxes'
   ).toBeLessThanOrEqual(1);
 
   await dialog.evaluate((element) => {
-    element.scrollTop = 100;
+    element.scrollTop = 170;
   });
   await expect(dialog.getByLabel('軸1を辺として描く')).toBeInViewport();
   await expect(dialog.getByLabel('軸2を辺として描く')).toBeInViewport();
