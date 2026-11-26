@@ -32,6 +32,14 @@ type WaveformMetrics = Readonly<{
     fadeEndJump: number;
     silentAfterFade: number;
   }>;
+  holdContinuity: readonly Readonly<{
+    name: string;
+    referenceDifference: number;
+    audibleBeforeCut: number;
+    audibleDuringFade: number;
+    cutJump: number;
+    silentAfterFade: number;
+  }>[];
   chordPeak: number;
 }>;
 
@@ -55,7 +63,7 @@ test('OfflineAudioContext 波形は開始・取消で連続し、停止後は無
     );
 
     const sampleRate = 48000;
-    const durationSeconds = 1;
+    const durationSeconds = 3;
     class OfflineContextFacade {
       static latest: OfflineContextFacade | null = null;
       static forceFallbackCancel = false;
@@ -142,8 +150,9 @@ test('OfflineAudioContext 波形は開始・取消で連続し、停止後は無
       plans: readonly ReturnType<typeof plan>[],
       cancel?: (
         audio: ReturnType<typeof audioModule.createWebAudioPort>,
+        phase: number,
       ) => void,
-      suspendAt?: number,
+      suspendAt?: number | readonly number[],
       forceFallbackCancel = false,
       audioConfig = config,
     ): Promise<Float32Array> => {
@@ -161,14 +170,20 @@ test('OfflineAudioContext 波形は開始・取消で連続し、停止後は無
         throw new Error('offline context fixture is missing');
       let buffer: AudioBuffer;
       if (suspendAt === undefined) {
-        cancel?.(audio);
+        cancel?.(audio, 0);
         buffer = await context.offline.startRendering();
       } else {
-        const suspended = context.offline.suspend(suspendAt);
+        const suspendTimes =
+          typeof suspendAt === 'number' ? [suspendAt] : suspendAt;
+        const suspensions = suspendTimes.map((suspendTime) =>
+          context.offline.suspend(suspendTime),
+        );
         const rendering = context.offline.startRendering();
-        await suspended;
-        cancel?.(audio);
-        await context.offline.resume();
+        for (const [phase, suspended] of suspensions.entries()) {
+          await suspended;
+          cancel?.(audio, phase);
+          await context.offline.resume();
+        }
         buffer = await rendering;
       }
       audio.dispose();
@@ -205,6 +220,23 @@ test('OfflineAudioContext 波形は開始・取消で連続し、停止後は無
         maximum = Math.max(
           maximum,
           Math.abs((samples[index] ?? 0) - (samples[index - 1] ?? 0)),
+        );
+      }
+      return maximum;
+    };
+    const maxSampleDifference = (
+      actual: Float32Array,
+      reference: Float32Array,
+      fromSeconds: number,
+      toSeconds: number,
+    ): number => {
+      const from = Math.max(0, Math.floor(fromSeconds * sampleRate));
+      const to = Math.min(actual.length, Math.ceil(toSeconds * sampleRate));
+      let maximum = 0;
+      for (let index = from; index < to; index += 1) {
+        maximum = Math.max(
+          maximum,
+          Math.abs((actual[index] ?? 0) - (reference[index] ?? 0)),
         );
       }
       return maximum;
@@ -267,6 +299,149 @@ test('OfflineAudioContext 波形は開始・取消で連続し、停止後は無
       ),
     );
 
+    const holdCases: readonly Readonly<{
+      id: string;
+      frequencyHz: number;
+      suspendAt: number;
+      fallback?: boolean;
+    }>[] = [
+      Object.freeze({ id: 'hold-run', frequencyHz: 440, suspendAt: 1.013 }),
+      Object.freeze({
+        id: 'hold-voices-fallback',
+        frequencyHz: 523.25,
+        suspendAt: 1.137,
+        fallback: true,
+      }),
+      Object.freeze({
+        id: 'hold-stop-all',
+        frequencyHz: 392,
+        suspendAt: 1.271,
+      }),
+    ];
+    const holdContinuity = [];
+    for (const [index, scenario] of holdCases.entries()) {
+      const voicePlan = plan(
+        `${scenario.id}-voice`,
+        0.02,
+        2.5,
+        scenario.frequencyHz,
+      );
+      const plans = Object.freeze([voicePlan]);
+      const originalPlan = Object.freeze({ ...voicePlan });
+      const reference = await render(`${scenario.id}-reference`, plans);
+      let cancelRequestedAt = 0;
+      let cutAt = 0;
+      const cancelled = await render(
+        scenario.id,
+        plans,
+        (audio) => {
+          cancelRequestedAt = Number(audio.now());
+          cutAt = cancelRequestedAt + config.safetySeconds;
+          if (index === 0) audio.cancelRun(runId(scenario.id), seconds(0));
+          else if (index === 1)
+            audio.cancelVoices(
+              runId(scenario.id),
+              Object.freeze([voicePlan.voiceId]),
+              seconds(0),
+            );
+          else audio.stopAll(seconds(0));
+        },
+        scenario.suspendAt,
+        scenario.fallback ?? false,
+      );
+      if (
+        !Object.isFrozen(plans) ||
+        !Object.isFrozen(plans[0]) ||
+        voicePlan.frequencyHz !== originalPlan.frequencyHz ||
+        voicePlan.endsAt !== originalPlan.endsAt
+      ) {
+        throw new Error('frozen voice plan was changed');
+      }
+      holdContinuity.push({
+        name: scenario.id,
+        referenceDifference: maxSampleDifference(
+          cancelled,
+          reference,
+          cancelRequestedAt,
+          cutAt,
+        ),
+        audibleBeforeCut: maxMagnitude(
+          cancelled,
+          cancelRequestedAt + 0.001,
+          cutAt,
+        ),
+        audibleDuringFade: maxMagnitude(
+          cancelled,
+          cutAt + 0.015,
+          cutAt + 0.035,
+        ),
+        cutJump: maxAdjacentDifference(cancelled, cutAt + 0.005),
+        silentAfterFade: maxMagnitude(
+          cancelled,
+          cutAt + config.releaseSeconds + 0.02,
+          2.8,
+        ),
+      });
+    }
+
+    const previewPlan = plan('preview-refresh-voice', 0.02, 2.5, 659.25);
+    let previewFirstRequestAt = 0;
+    let previewSecondCutAt = 0;
+    const previewRefresh = await render(
+      'preview-refresh',
+      Object.freeze([previewPlan]),
+      (audio, phase) => {
+        if (phase === 0) {
+          previewFirstRequestAt = Number(audio.now());
+          audio.cancelVoices(
+            runId('preview-refresh'),
+            Object.freeze([previewPlan.voiceId]),
+            seconds(Number(previewPlan.startsAt) + config.auditionMinSeconds),
+          );
+        } else {
+          previewSecondCutAt = Number(audio.now()) + config.safetySeconds;
+          audio.cancelVoices(
+            runId('preview-refresh'),
+            Object.freeze([previewPlan.voiceId]),
+            audio.now(),
+          );
+        }
+      },
+      Object.freeze([0.113, 0.217]),
+    );
+    const previewReference = await render(
+      'preview-refresh-reference',
+      Object.freeze([previewPlan]),
+    );
+
+    const oldDragPlan = plan('drag-old-voice', 0.02, 2.5, 440);
+    const newDragPlan = plan('drag-new-voice', 0, 1.2, 587.33);
+    let dragCancelRequestedAt = 0;
+    let dragCutAt = 0;
+    const drag = await render(
+      'drag-retrigger',
+      Object.freeze([oldDragPlan]),
+      (audio) => {
+        dragCancelRequestedAt = Number(audio.now());
+        dragCutAt = dragCancelRequestedAt + config.safetySeconds;
+        audio.cancelVoices(
+          runId('drag-retrigger'),
+          Object.freeze([oldDragPlan.voiceId]),
+          audio.now(),
+        );
+        const scheduled = audio.schedule(
+          runId('drag-retrigger'),
+          Object.freeze([newDragPlan]),
+        );
+        if (!scheduled.ok) throw new Error(scheduled.error.code);
+      },
+      1.043,
+    );
+    const dragReference = await render(
+      'drag-retrigger-reference',
+      Object.freeze([oldDragPlan]),
+    );
+
     return {
       normal: {
         silentBefore: maxMagnitude(normal, 0, 0.075),
@@ -299,6 +474,59 @@ test('OfflineAudioContext 波形は開始・取消で連続し、停止後は無
         fadeEndJump: maxAdjacentDifference(stopped, 0.31),
         silentAfterFade: maxMagnitude(stopped, 0.32, 0.5),
       },
+      holdContinuity: [
+        ...holdContinuity,
+        {
+          name: 'preview-refresh',
+          referenceDifference: maxSampleDifference(
+            previewRefresh,
+            previewReference,
+            previewFirstRequestAt,
+            previewSecondCutAt,
+          ),
+          audibleBeforeCut: maxMagnitude(
+            previewRefresh,
+            previewFirstRequestAt + 0.02,
+            previewSecondCutAt,
+          ),
+          audibleDuringFade: maxMagnitude(
+            previewRefresh,
+            previewSecondCutAt + 0.015,
+            previewSecondCutAt + 0.035,
+          ),
+          cutJump: maxAdjacentDifference(previewRefresh, previewSecondCutAt),
+          silentAfterFade: maxMagnitude(
+            previewRefresh,
+            previewSecondCutAt + config.releaseSeconds + 0.02,
+            2.8,
+          ),
+        },
+        {
+          name: 'drag-retrigger',
+          referenceDifference: maxSampleDifference(
+            drag,
+            dragReference,
+            dragCancelRequestedAt,
+            dragCutAt,
+          ),
+          audibleBeforeCut: maxMagnitude(
+            drag,
+            dragCancelRequestedAt + 0.001,
+            dragCutAt,
+          ),
+          audibleDuringFade: maxMagnitude(
+            drag,
+            dragCutAt + 0.015,
+            dragCutAt + 0.035,
+          ),
+          cutJump: maxAdjacentDifference(drag, dragCutAt),
+          silentAfterFade: maxMagnitude(
+            drag,
+            Number(newDragPlan.endsAt) + config.releaseSeconds + 0.02,
+            2.8,
+          ),
+        },
+      ],
       chordPeak: maxMagnitude(chord, 0, 1),
     };
   });
@@ -330,4 +558,16 @@ test('OfflineAudioContext 波形は開始・取消で連続し、停止後は無
 
   expect(metrics.chordPeak).toBeGreaterThan(0.001);
   expect(metrics.chordPeak).toBeLessThan(0.89);
+  expect(metrics.holdContinuity).toHaveLength(5);
+  for (const continuity of metrics.holdContinuity) {
+    expect(continuity.referenceDifference, continuity.name).toBeLessThan(
+      0.000001,
+    );
+    expect(continuity.audibleBeforeCut, continuity.name).toBeGreaterThan(0.001);
+    expect(continuity.audibleDuringFade, continuity.name).toBeGreaterThan(
+      0.001,
+    );
+    expect(continuity.cutJump, continuity.name).toBeLessThan(0.003);
+    expect(continuity.silentAfterFade, continuity.name).toBe(0);
+  }
 });
