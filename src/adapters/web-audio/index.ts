@@ -1,4 +1,5 @@
 import { err, makeAudioSeconds, ok, VELOCITY_MAX } from '../../core/model';
+import type { Result } from '../../core/model';
 import type { AudioSeconds, RunId, VoiceId } from '../../core/model';
 import type {
   AudioClockPort,
@@ -27,6 +28,13 @@ type WebAudioConfig = Readonly<{
 
 export type AudioContextConstructor = new () => AudioContext;
 
+export type WebAudioPort = AudioPort &
+  AudioClockPort &
+  Readonly<{
+    getContext(): Result<AudioContext, AudioError>;
+    getOutput(): Result<AudioNode, AudioError>;
+  }>;
+
 type Voice = {
   oscillator: OscillatorNode;
   gain: GainNode;
@@ -50,7 +58,7 @@ export function createWebAudioPort(
   config: WebAudioConfig,
   ContextConstructor?: AudioContextConstructor,
   deviceNow: () => number = () => performance.now(),
-): AudioPort & AudioClockPort {
+): WebAudioPort {
   let context: AudioContext | null = null;
   let masterGain: GainNode | null = null;
   let disposed = false;
@@ -294,6 +302,20 @@ export function createWebAudioPort(
           );
       }
       return ok(undefined);
+    },
+    getContext() {
+      if (disposed || context === null)
+        return err(
+          audioError('AudioUnavailable', '音声出力は準備できていません。'),
+        );
+      return ok(context);
+    },
+    getOutput() {
+      if (disposed || masterGain === null)
+        return err(
+          audioError('AudioUnavailable', '音声出力は準備できていません。'),
+        );
+      return ok(masterGain);
     },
     now,
     sampleClock,

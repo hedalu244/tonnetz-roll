@@ -3,6 +3,7 @@ import type { Locator, Page } from '@playwright/test';
 import { centerOf } from './layout-geometry';
 import { openFile } from './files';
 import { smfBytes, smfEvent, smfTrack } from '../fixtures/smf';
+import { soundfontFixtureCopy } from '../fixtures/soundfont';
 
 type MidiOutputMessage = Readonly<{
   data: readonly number[];
@@ -444,9 +445,7 @@ test('reconnects a remembered output only after opening the device menu', async 
   ).toHaveAttribute('aria-pressed', 'true');
 });
 
-test('enables percussion mute and solo only for MIDI output', async ({
-  page,
-}) => {
+test('enables percussion mute and solo for MIDI output', async ({ page }) => {
   await installFakeMidi(page);
   await page.goto('/');
   await openFile(page, 'percussion.mid', percussionMidi());
@@ -478,6 +477,63 @@ test('enables percussion mute and solo only for MIDI output', async ({
   ).toBeDisabled();
 });
 
+test('enables percussion mute and solo while SoundFont is ready', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(window, 'showOpenFilePicker', {
+      configurable: true,
+      value: undefined,
+    });
+  });
+  await page.goto('/');
+  await openFile(page, 'percussion.mid', percussionMidi());
+
+  const drums = page.locator('.track-row').filter({ hasText: 'Drums' });
+  const mute = drums.locator('.track-row-controls button').nth(2);
+  const solo = drums.locator('.track-row-controls button').nth(3);
+  await expect(mute).toBeDisabled();
+  await expect(solo).toBeDisabled();
+
+  await page.getByText('設定', { exact: true }).click();
+  await page.getByRole('button', { name: '音とMIDI機器' }).click();
+  const dialog = page.getByRole('dialog', { name: '音とMIDI機器' });
+  await dialog.getByRole('radio', { name: 'SoundFont' }).check();
+  const chooser = page.waitForEvent('filechooser');
+  await dialog.getByRole('button', { name: 'SF2を選ぶ' }).click();
+  await (
+    await chooser
+  ).setFiles({
+    name: 'fixture.sf2',
+    mimeType: 'audio/sf2',
+    buffer: Buffer.from(soundfontFixtureCopy()),
+  });
+  await expect(dialog.getByText('選択中: fixture.sf2')).toBeVisible({
+    timeout: 15000,
+  });
+  await dialog.getByRole('button', { name: '閉じる', exact: true }).click();
+
+  await expect(mute).toBeEnabled();
+  await expect(solo).toBeEnabled();
+  await mute.click();
+  await expect(mute).toHaveAttribute('aria-pressed', 'true');
+  await solo.click();
+  await expect(solo).toHaveAttribute('aria-pressed', 'true');
+
+  await page.getByText('設定', { exact: true }).click();
+  await page.getByRole('button', { name: '音とMIDI機器' }).click();
+  await page
+    .getByRole('dialog', { name: '音とMIDI機器' })
+    .getByRole('button', { name: '解除' })
+    .click();
+  await page
+    .getByRole('dialog', { name: '音とMIDI機器' })
+    .getByRole('button', { name: '閉じる', exact: true })
+    .click();
+  await expect(mute).toBeDisabled();
+  await expect(solo).toBeDisabled();
+});
+
 test('saves MIDI output latency correction across reloads', async ({
   page,
 }) => {
@@ -504,4 +560,95 @@ test('saves MIDI output latency correction across reloads', async ({
       .getByRole('dialog', { name: '音とMIDI機器' })
       .getByRole('spinbutton', { name: 'MIDI機器へ送る時刻の補正' }),
   ).toHaveValue('30');
+});
+
+test('falls back to built-in audio and keeps the prior selection when an SF2 file is invalid', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(window, 'showOpenFilePicker', {
+      configurable: true,
+      value: undefined,
+    });
+  });
+  await page.goto('/');
+  await page.getByText('設定', { exact: true }).click();
+  await page.getByRole('button', { name: '音とMIDI機器' }).click();
+  const dialog = page.getByRole('dialog', { name: '音とMIDI機器' });
+  await dialog.getByRole('radio', { name: 'SoundFont' }).check();
+  await expect(dialog.getByRole('status')).toContainText('内蔵音源');
+  const chooser = page.waitForEvent('filechooser');
+  await dialog.getByRole('button', { name: 'SF2を選ぶ' }).click();
+  await (
+    await chooser
+  ).setFiles({
+    name: 'invalid.sf2',
+    mimeType: 'audio/sf2',
+    buffer: Buffer.from([1, 2, 3, 4]),
+  });
+  await expect(dialog.getByRole('alert')).toBeVisible();
+  await expect(dialog.getByRole('radio', { name: 'SoundFont' })).toBeChecked();
+  await expect(dialog.getByRole('status')).toContainText('内蔵音源');
+});
+
+test('loads an SF2 through the sound dialog, preserves a ready bank on failure, and requests it again after reload', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.addInitScript(() => {
+    Object.defineProperty(window, 'showOpenFilePicker', {
+      configurable: true,
+      value: undefined,
+    });
+  });
+  await page.goto('/');
+  await page.getByText('設定', { exact: true }).click();
+  await page.getByRole('button', { name: '音とMIDI機器' }).click();
+  const dialog = page.getByRole('dialog', { name: '音とMIDI機器' });
+
+  const firstChooser = page.waitForEvent('filechooser');
+  await dialog.getByRole('button', { name: 'SF2を選ぶ' }).click();
+  await (
+    await firstChooser
+  ).setFiles({
+    name: 'fixture.sf2',
+    mimeType: 'audio/sf2',
+    buffer: Buffer.from(soundfontFixtureCopy()),
+  });
+  await expect(dialog.getByText('選択中: fixture.sf2')).toBeVisible({
+    timeout: 15000,
+  });
+  await expect(dialog.getByRole('radio', { name: 'SoundFont' })).toBeChecked();
+  await dialog.screenshot({ path: 'test-results/soundfont-ready-dialog.png' });
+
+  const secondChooser = page.waitForEvent('filechooser');
+  await dialog.getByRole('button', { name: 'SF2を選ぶ' }).click();
+  await (
+    await secondChooser
+  ).setFiles({
+    name: 'broken.sf2',
+    mimeType: 'audio/sf2',
+    buffer: Buffer.from([1, 2, 3, 4]),
+  });
+  await expect(dialog.getByRole('alert')).toBeVisible({ timeout: 15000 });
+  await expect(dialog.getByText('選択中: fixture.sf2')).toBeVisible();
+  await expect(dialog.getByRole('radio', { name: 'SoundFont' })).toBeChecked();
+  await dialog.getByRole('button', { name: '閉じる' }).click();
+  await expect
+    .poll(async () =>
+      page.evaluate(() => localStorage.getItem('tonnetz-roll.settings')),
+    )
+    .toContain('fixture.sf2');
+
+  await page.reload();
+  await page.getByText('設定', { exact: true }).click();
+  await page.getByRole('button', { name: '音とMIDI機器' }).click();
+  const reloadedDialog = page.getByRole('dialog', { name: '音とMIDI機器' });
+  await expect(
+    reloadedDialog.getByText(/前回の音源: fixture\.sf2/),
+  ).toBeVisible();
+  await expect(reloadedDialog.getByRole('status')).toContainText('内蔵音源');
+  await reloadedDialog.screenshot({
+    path: 'test-results/soundfont-reselect-dialog.png',
+  });
 });

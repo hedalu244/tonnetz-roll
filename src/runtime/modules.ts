@@ -25,6 +25,7 @@ import { createRecording } from './recording';
 import { createPointer } from './pointer';
 import { createProjectFile } from './project-file';
 import { createSettings } from './settings';
+import { createSoundFont } from './soundfont';
 import { createSnapshotBuilder } from './snapshot';
 import { createStepInput } from './step-input';
 import { createTimeMap } from './time-map';
@@ -129,6 +130,7 @@ export function createEditorRuntimeModules(
     isGestureActive,
   };
   const settings = createSettings(context);
+  const soundFont = createSoundFont(context, settings);
   const midiOutputActions = createMidiOutput(context, {
     getSound: () => settings.sound,
     updateSound: (patch) =>
@@ -137,13 +139,20 @@ export function createEditorRuntimeModules(
   const voiceRouting = createVoiceRouting({
     audio: ports.audio,
     midiOutput: midiOutputActions,
+    ...(ports.soundFont === undefined ? {} : { soundFont: ports.soundFont }),
     getSound: () => settings.sound,
+    soundFontReady: soundFont.destinationReady,
+    soundFontGeneration: soundFont.destinationKey,
     midiDeviceId: () => midiOutputActions.midiState().deviceId,
+    tracks: () => state.editor.project.tracks,
     audioScheduleAheadSeconds: initial.audio.scheduleAheadSeconds,
     midiScheduleAheadSeconds: initial.audio.midiScheduleAheadSeconds,
   });
   const autosave = createAutosave(context);
-  const audition = createAudition(context, voiceRouting);
+  let isPlaybackActive = (): boolean => false;
+  const audition = createAudition(context, voiceRouting, () =>
+    isPlaybackActive(),
+  );
   const follow = createFollow({
     context,
     isPlaying: () => playback.isPlaying(),
@@ -167,6 +176,7 @@ export function createEditorRuntimeModules(
       recording.finish(transport);
     },
   });
+  isPlaybackActive = playback.isPlaying;
   const timeMap = createTimeMap(context, { mouse: () => settings.mouse });
   const tracks = createTracks(
     context,
@@ -259,6 +269,7 @@ export function createEditorRuntimeModules(
     trackPointer: trackPointerActions,
     stepInput: stepInputActions,
     midiOutput: midiOutputActions,
+    soundFont,
     recording,
     audition,
     soundDestination: voiceRouting.destination,
@@ -275,6 +286,7 @@ export function createEditorRuntimeModules(
     trackPointer: trackPointerActions,
     stepInput: stepInputActions,
     midiOutput: midiOutputActions,
+    soundFont,
     recording,
     projectFile,
     clipboard,
@@ -305,6 +317,7 @@ export function createEditorRuntimeModules(
     trackPointer: trackPointerActions,
     stepInput: stepInputActions,
     midiOutput: midiOutputActions,
+    soundFont,
     recording,
     notices,
     snapshot: snapshotBuilder,

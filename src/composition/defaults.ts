@@ -66,6 +66,7 @@ import type { GridSpec } from '../core/timeline';
 const DEFAULT_PPQ = 960 satisfies number;
 export const DEFAULT_SOUND_PREFERENCES: SoundPreferences = Object.freeze({
   output: 'built-in',
+  soundFontName: null,
   outputLatencyMs: 0,
   outputDeviceName: null,
   recordingLatencyMs: 0,
@@ -138,6 +139,7 @@ const DEFAULT_SCHEDULE_AHEAD_SECONDS = 0.5 satisfies number;
 const DEFAULT_MIDI_SCHEDULE_AHEAD_SECONDS = 0.05 satisfies number;
 const DEFAULT_SCHEDULER_INTERVAL_MS = 25 satisfies number;
 export const DEFAULT_AUTOSAVE_DELAY_MS = 3000 satisfies number;
+export const DEFAULT_SOUNDFONT_LOAD_TIMEOUT_MS = 30000 satisfies number;
 const DEFAULT_PLAYBACK_START_LEAD_SECONDS = 0.05 satisfies number;
 const DEFAULT_METRONOME_BAR_HZ = 1760 satisfies number;
 const DEFAULT_METRONOME_BEAT_HZ = 880 satisfies number;

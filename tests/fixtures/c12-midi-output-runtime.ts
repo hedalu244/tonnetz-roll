@@ -14,12 +14,14 @@ import {
 import type { Project } from '../../src/core/model';
 import type {
   AudioPort,
+  FilePort,
   MidiDeviceInfo,
   MidiOutputEvent,
   MidiOutputPort,
   MidiInputPort,
   TimedMidiOutputMessage,
   TimerPort,
+  SoundFontPort,
 } from '../../src/ports';
 import { createRuntime } from './c12-runtime';
 import { deepFreeze } from './project';
@@ -164,6 +166,68 @@ export class ManualAudioPort implements AudioPort {
   dispose(): void {}
 }
 
+export class FakeSoundFontPort implements SoundFontPort {
+  readonly loads: Uint8Array[] = [];
+  readonly scheduled: Array<
+    Readonly<{ run: string; voices: Parameters<SoundFontPort['schedule']>[1] }>
+  > = [];
+  readonly sent: TimedMidiOutputMessage[] = [];
+  readonly canceledRuns: Array<Readonly<{ run: string; at: number }>> = [];
+  readonly canceledVoices: Array<
+    Readonly<{ run: string; voices: readonly string[]; at: number }>
+  > = [];
+  readonly canceledControls: Array<Readonly<{ run: string; from: number }>> =
+    [];
+  stopAllCount = 0;
+  unloadCount = 0;
+  loadResult: Awaited<ReturnType<SoundFontPort['load']>> = ok(undefined);
+
+  async load(bytes: Uint8Array) {
+    this.loads.push(new Uint8Array(bytes));
+    return this.loadResult;
+  }
+
+  unload(): void {
+    this.unloadCount += 1;
+  }
+  schedule(
+    run: Parameters<SoundFontPort['schedule']>[0],
+    voices: Parameters<SoundFontPort['schedule']>[1],
+  ) {
+    this.scheduled.push(deepFreeze({ run, voices: [...voices] }));
+    return ok(undefined);
+  }
+  send(
+    _run: Parameters<SoundFontPort['send']>[0],
+    messages: Parameters<SoundFontPort['send']>[1],
+  ): void {
+    this.sent.push(...messages.map((item) => deepFreeze({ ...item })));
+  }
+  cancelControls(
+    run: Parameters<SoundFontPort['cancelControls']>[0],
+    from: Parameters<SoundFontPort['cancelControls']>[1],
+  ): void {
+    this.canceledControls.push(deepFreeze({ run, from }));
+  }
+  cancelRun(
+    run: Parameters<SoundFontPort['cancelRun']>[0],
+    at: Parameters<SoundFontPort['cancelRun']>[1],
+  ): void {
+    this.canceledRuns.push(deepFreeze({ run, at }));
+  }
+  cancelVoices(
+    run: Parameters<SoundFontPort['cancelVoices']>[0],
+    voices: Parameters<SoundFontPort['cancelVoices']>[1],
+    at: Parameters<SoundFontPort['cancelVoices']>[2],
+  ): void {
+    this.canceledVoices.push(deepFreeze({ run, voices, at }));
+  }
+  stopAll(): void {
+    this.stopAllCount += 1;
+  }
+  dispose(): void {}
+}
+
 export function configWithSound(
   output: SoundOutput,
   outputDeviceName: string | null = null,
@@ -191,6 +255,8 @@ export function createMidiRuntimeHarness(
     midiOutput?: FakeMidiOutputPort;
     timers?: ManualTimerPort;
     midiInput?: MidiInputPort;
+    soundFont?: SoundFontPort;
+    files?: FilePort;
   }> = {},
 ) {
   const midiOutput = options.midiOutput ?? new FakeMidiOutputPort();
@@ -220,9 +286,19 @@ export function createMidiRuntimeHarness(
       ...(options.midiInput === undefined
         ? {}
         : { midiInput: options.midiInput }),
+      ...(options.soundFont === undefined
+        ? {}
+        : { soundFont: options.soundFont }),
+      ...(options.files === undefined ? {} : { files: options.files }),
     },
   );
-  return Object.freeze({ editor, midiOutput, audio, timers });
+  return Object.freeze({
+    editor,
+    midiOutput,
+    audio,
+    timers,
+    soundFont: options.soundFont,
+  });
 }
 
 export async function flushMidiMicrotasks(): Promise<void> {

@@ -33,6 +33,7 @@ type AuditionVoice = Readonly<{
 export function createAudition(
   context: EditorRuntimeContext,
   routing: ReturnType<typeof createVoiceRouting>,
+  isPlaybackActive: () => boolean = () => false,
 ) {
   const voices = new Map<string, AuditionVoice>();
   let nextToken = 0;
@@ -45,9 +46,11 @@ export function createAudition(
     const current = voices.get(key);
     if (current === undefined) return;
     voices.delete(key);
-    routing
-      .outputFor(current.destination)
-      .cancelRun(current.runId, context.ports.audio.now());
+    routing.cancelDestinationRun(
+      current.destination,
+      current.runId,
+      context.ports.audio.now(),
+    );
   }
 
   function stopVoice(key: string, mode: 'finish' | 'cut'): void {
@@ -71,9 +74,11 @@ export function createAudition(
       return;
     }
     const now = context.ports.audio.now();
-    routing
-      .outputFor(current.destination)
-      .cancelRun(current.runId, now > minEnd.value ? now : minEnd.value);
+    routing.cancelDestinationRun(
+      current.destination,
+      current.runId,
+      now > minEnd.value ? now : minEnd.value,
+    );
   }
 
   function stopAllVoices(): void {
@@ -82,7 +87,7 @@ export function createAudition(
     if (current.length === 0) return;
     const now = context.ports.audio.now();
     for (const voice of current)
-      routing.outputFor(voice.destination).cancelRun(voice.runId, now);
+      routing.cancelDestinationRun(voice.destination, voice.runId, now);
   }
 
   function syncDestination(): void {
@@ -91,7 +96,7 @@ export function createAudition(
     for (const [key, voice] of voices) {
       if (voice.destinationKey === destinationKey) continue;
       voices.delete(key);
-      routing.outputFor(voice.destination).cancelRun(voice.runId, now);
+      routing.cancelDestinationRun(voice.destination, voice.runId, now);
     }
   }
 
@@ -204,14 +209,23 @@ export function createAudition(
         trackId: sounding.trackId,
         pitch: sounding.pitch,
       });
-      const result = routing
-        .outputFor(sounding.destination)
-        .schedule(runId, [voice]);
+      if (sounding.destination === 'soundfont' && !isPlaybackActive())
+        routing.sendAuditionChase(
+          runId,
+          sounding.destination,
+          context.state.editor.project,
+          context.state.editor.session.editHead,
+          startsAt.value,
+          new Set([sounding.trackId]),
+        );
+      const result = routing.scheduleVoice(runId, sounding.destination, voice);
       if (!result.ok) {
         if (isCurrent(key, token)) voices.delete(key);
-        routing
-          .outputFor(sounding.destination)
-          .cancelRun(runId, context.ports.audio.now());
+        routing.cancelDestinationRun(
+          sounding.destination,
+          runId,
+          context.ports.audio.now(),
+        );
         context.addNotice(result.error.message);
         context.publishSnapshot();
         return;

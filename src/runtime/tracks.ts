@@ -95,7 +95,8 @@ export function createTracks(
     if (isPercussionTrack(track)) {
       const changeKeys = Object.keys(changes);
       if (
-        playback.destination() !== 'midi-device' ||
+        (playback.destination() !== 'midi-device' &&
+          playback.destination() !== 'soundfont') ||
         changeKeys.length === 0 ||
         changeKeys.some((key) => key !== 'muted' && key !== 'soloed')
       )
@@ -299,13 +300,17 @@ export function createTracks(
     const target = trackOf(trackId);
     if (
       target === undefined ||
-      (isPercussionTrack(target) && playback.destination() !== 'midi-device') ||
+      (isPercussionTrack(target) &&
+        playback.destination() !== 'midi-device' &&
+        playback.destination() !== 'soundfont') ||
       context.isGestureActive()
     )
       return;
     const soloTracks = context.state.editor.project.tracks.filter(
       (track) =>
-        playback.destination() === 'midi-device' || !isPercussionTrack(track),
+        playback.destination() === 'midi-device' ||
+        playback.destination() === 'soundfont' ||
+        !isPercussionTrack(track),
     );
     const targetView = trackViewOf(context.state.editor.session, trackId);
     const isOnlySolo =

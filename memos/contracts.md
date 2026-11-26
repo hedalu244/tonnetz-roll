@@ -508,7 +508,29 @@ interface AudioPort {
   stopAll(at: AudioSeconds): void;
   dispose(): void;
 }
+
+type SoundFontVoicePlan = VoicePlan & Readonly<{
+  channel: number;
+  percussion: boolean;
+}>;
+type SoundFontError = Readonly<{
+  code: 'SoundFontUnavailable' | 'InvalidSoundFont' | 'SoundFontLoadFailed';
+  message: string;
+}>;
+interface SoundFontPort {
+  load(bytes: Uint8Array): Promise<Result<void, SoundFontError>>;
+  unload(): void;
+  schedule(run: RunId, voices: readonly SoundFontVoicePlan[]): Result<void, AudioError>;
+  send(run: RunId, messages: readonly TimedMidiOutputMessage[]): void;
+  cancelControls(run: RunId, from: AudioSeconds): void;
+  cancelRun(run: RunId, at: AudioSeconds): void;
+  cancelVoices(run: RunId, voices: readonly VoiceId[], at: AudioSeconds): void;
+  stopAll(at: AudioSeconds): void;
+  dispose(): void;
+}
 ```
+
+`SoundFontPort` はRunごとのvoiceの予約、時刻付きの保持イベントの送信、保持イベントの取消(`cancelControls` は `from` 以降)、voiceとRunの取消を持つ。`load` は今の音源を保ったまま読み込み、成功したときだけ切り替える。adapterはvoiceごとに音源内の仮想チャンネルを割り当て、仮想チャンネルは元のMIDIチャンネルごとに分けて再利用する(元のチャンネルの異なるvoiceの間でCCの状態を持ち越さない)。同時刻のイベントは停止・取消、保持イベント、ノートオフ、ノートオンの順に処理し、同じ種類の中では登録順を保つ。
 
 `TransportState` は停止か再生中で、再生中の `PlayingState` はRun、tickと音声時刻の対応の基準、基準の時点のループの周(`firstPass`)、計画の元にしたスナップショット、計画に用いた `TimelineDefaults`、計画を持つ。ループなしでは自然終端の音声時刻を持ち、ループ中はループの範囲を持って終端を持たない(`transportEnd` が `null`)。終わり方(`mode`)は、曲末で止まる `'song'` と、停止の操作まで続く `'manual'`(録音で使う)がある。`'manual'` はループがなくても終端を持たず、空の曲でも始められる。`retargetTransport` は終わり方を保ち、`continuePastSongEnd` は再生中の `'song'` を `'manual'` に変える(計画は同じ参照のまま)。
 
@@ -551,7 +573,7 @@ interface AudioPort {
 
 内蔵音源は `AudioConfig.safetySeconds` 以降に開始・取消を予約し、`minEnvelopeSeconds` 以上の直線で立ち上げ・減衰する。`voiceGain` と `limiter` は和音の余裕を決める。取消は早い時刻を優先し、取消時刻まで元の音量変化を保ち、その時点の値を明示的な始点として減衰後に停止する。`AuditionRequest` の `start`・`stop` はポインタの単音、`start-voice`・`stop-voice` はキーで識別する多声、`stop-all` は全試聴の取消を表す。各voiceは再生と独立し、非同期の初期化中に解放や取消が来ても別の鍵を失わない。C07は予定の安全幅と連続性、C11・C12は鍵ごとの試聴と最小時間、波形E2Eは開始・取消・停止の連続性と和音の音量を保証する。
 
-**発音先:** `planWindow`・`overlappingVoices` が返すノートのvoiceは `NoteVoicePlan`(トラックと音高を持つ)で、メトロノームのvoiceは `VoicePlan` のままである。計画は打楽器トラックのノートも含み、鳴らすかどうかは `audibleTrackIds(project, session, destination)` が決める(`'built-in'` では打楽器を除き、`'midi-device'` では含める)。試聴の `start-voice` は行き先の `trackId` を持つ。MIDIへの変換は次の関数で行う([design 第13.3節](design.md#section-13-3))。
+**発音先:** `planWindow`・`overlappingVoices` が返すノートのvoiceは `NoteVoicePlan`(トラックと音高を持つ)で、メトロノームのvoiceは `VoicePlan` のままである。計画は打楽器トラックのノートも含み、鳴らすかどうかは `audibleTrackIds(project, session, destination)` が決める(実際の発音先が`'built-in'`なら打楽器を除き、`'soundfont'`または`'midi-device'`なら含める)。試聴の `start-voice` は行き先の `trackId` を持つ。MIDIへの変換は次の関数で行う([design 第13.3節](design.md#section-13-3))。
 
 ```ts
 declare function passthroughMessages(
@@ -570,11 +592,17 @@ declare function passthroughChase(
   at: AudioSeconds,
   tracks: ReadonlySet<TrackId>
 ): readonly TimedMidiOutputMessage[];
+declare function passthroughChaseAt(
+  project: Project,
+  tick: Tick,
+  at: AudioSeconds,
+  tracks: ReadonlySet<TrackId>,
+): readonly TimedMidiOutputMessage[];
 ```
 
-`passthroughMessages` は、区間に入る保持イベント(コントロールチェンジ・プログラムチェンジ・ピッチベンド)を、その音声時刻とトラックの `midiChannel` で返し、開始の区間とループの始端から始まる区間では、その位置より前の最後の値を区間の開始の時刻で返す。`voiceMidiNote` はトラックがなければ `UnknownTrack`、音高を変換できなければ `pitchToMidi` のエラーを返す。`silenceMessages` は全チャンネルのAll Notes Offとペダルオフを返す。`passthroughChase` は、音声時刻 `at` の再生位置より前の最後の値を、追いかけと同じ順で `at` の時刻に返す(再生中にMIDI機器へ切り替えたときに使う)。`transport/midi-output.ts` はMIDIの境界に置く。
+`passthroughMessages` は、区間に入る保持イベント(コントロールチェンジ・プログラムチェンジ・ピッチベンド)を、その音声時刻とトラックの `midiChannel` で返し、開始の区間とループの始端から始まる区間では、その位置より前の最後の値を区間の開始の時刻で返す。`voiceMidiNote` はトラックがなければ `UnknownTrack`、音高を変換できなければ `pitchToMidi` のエラーを返す。`silenceMessages` は全チャンネルのAll Notes Offとペダルオフを返す。`passthroughChase` は、音声時刻 `at` の再生位置より前の最後の値を、追いかけと同じ順で `at` の時刻に返す(再生中にMIDI機器へ切り替えたときに使う)。`passthroughChaseAt` はtickで指定した位置以前(同じtickを含む)の最後の値を指定の音声時刻に返し、停止中のSoundFontの試聴で編集ヘッドの位置の音色と音量に合わせるのに使う(U276)。`transport/midi-output.ts` はMIDIの境界に置く。
 
-**契約テスト C07:** fake clockで、テンポの相互変換、持続音、区間境界、同時和音・同音重複、予約の重複防止、停止後の未来音の不発、再生初期化失敗、古いRunの無視、ミュートとソロ、先読みの停滞、ループ、`retargetTransport` の保証、`staleVoiceCuts` の全行を検証する。`'manual'` の終わり方(空の曲、曲末の先、張り直しで保つこと、空のループ)、`continuePastSongEnd`、`playbackPosition` の小数のtickと通し番号の周、時刻の不正と範囲外も検証する。ノートのvoiceのトラックと音高、打楽器の計画と発音先ごとの扱い、保持イベントの時刻・チャンネル・値の換算・追いかけの値と順(再生の開始、ループの始端、切り替えの位置)、`voiceMidiNote`・`silenceMessages` も検証する。実ブラウザでは開始・終了・停止を短い音で確認し、メインスレッドを先読み幅より長く止めても再生が続くことを確認する。
+**契約テスト C07:** fake clockで、テンポの相互変換、持続音、区間境界、同時和音・同音重複、予約の重複防止、停止後の未来音の不発、再生初期化失敗、古いRunの無視、ミュートとソロ、先読みの停滞、ループ、`retargetTransport` の保証、`staleVoiceCuts` の全行を検証する。`'manual'` の終わり方(空の曲、曲末の先、張り直しで保つこと、空のループ)、`continuePastSongEnd`、`playbackPosition` の小数のtickと通し番号の周、時刻の不正と範囲外も検証する。ノートのvoiceのトラックと音高、打楽器の計画と発音先ごとの扱い、保持イベントの時刻・チャンネル・値の換算・追いかけの値と順(再生の開始、ループの始端、切り替えの位置)、`voiceMidiNote`・`silenceMessages`・`passthroughChaseAt` も検証する。SoundFontのadapterは、読込の失敗・時間切れ・中断で前の音源を保つことと、予約の列の同時刻の順・取消・停止をfakeで検証する。実ブラウザでは開始・終了・停止を短い音で確認し、メインスレッドを先読み幅より長く止めても再生が続くことを確認する。SoundFontは自作の小さなSF2をAudioWorkletで鳴らし、音量CC・ピッチベンド・音色・打楽器・ペダル中の1音の取消・停止後の無音を波形で確認する。
 
 <a id="section-7-8"></a>
 ### 7.8 project-json / FilePort: 情報を失わず保存する
@@ -588,6 +616,7 @@ declare function encodeProject(
 
 interface FilePort {
   open(): Promise<Result<OpenedFile | null, FileError>>;  // MIDIとマスターを1つの選択で開く
+  openSoundFont?(): Promise<Result<OpenedFile | null, FileError>>;  // SF2を選ぶ。バイナリは設定に保存しない
   save(
     file: SaveFile,
     target: 'current' | 'new' | 'export'
@@ -826,7 +855,9 @@ declare function createEditor(initial: EditorInitialState, ports: EditorPorts): 
 
 `AppSnapshot` は `recording: boolean`(録音中)と `sound: SoundPreferences` を公開し、`EditorIntent` は `update-sound`(`patch`)を受け取る。キー割当のコマンド `toggle-recording` で録音を切り替える。録音中は `canUndo`・`canRedo` を偽にし、`undo`・`redo` を無視する。再生の停止(ページの非表示、Projectの置き換え、`dispose` を含む)の前に録音を終える([design 第13.4節](design.md#section-13-4))。
 
-`AppSnapshot` は出力機器の状態 `midiOutput`(入力の `midiInput` と同じ形)と、今の発音先 `soundDestination: SoundOutput`(設定がMIDI機器で出力機器に接続しているときだけ `'midi-device'`)を公開し、`EditorIntent` は `connect-midi-output`(`deviceId`)と `disconnect-midi-output` を受け取る。`refresh-midi-devices` は入力と出力の一覧を更新し、覚えた名前の出力機器があれば接続する([design 第13.3節](design.md#section-13-3))。
+`SoundOutput` は `'built-in' | 'soundfont' | 'midi-device'` で、`SoundPreferences` は `output` に加えて、再選択を案内するためのファイル名 `soundFontName: string | null` を持つ。SoundFontのファイルの中身は設定へ保存しない。`AppSnapshot.soundFont` は `{ status: 'empty' | 'loading' | 'ready'; name: string | null; error: string | null }` を公開し、`EditorIntent` は `load-soundfont`(ファイルを選んで読み込む)と `unload-soundfont` を受け取る。設定がSoundFontでも、読み込んだ音源がなければ今の発音先は `'built-in'` になる。読込中と読込の失敗では、前に読み込んだ音源があればそれを使い続ける。読込に成功すると `output` を `'soundfont'` に、`soundFontName` をそのファイル名にし、`unload-soundfont` は `output` を `'built-in'` に、`soundFontName` を `null` に戻す(U274)。`createSoundFontPort` は、`AudioPort` と共有する `AudioContext` と出力先のノードを非同期に返す関数を受け取る。
+
+`AppSnapshot` は出力機器の状態 `midiOutput`(入力の `midiInput` と同じ形)と、今の発音先 `soundDestination: SoundOutput`を公開し、`EditorIntent` は `connect-midi-output`(`deviceId`)と `disconnect-midi-output` を受け取る。`refresh-midi-devices` は入力と出力の一覧を更新し、覚えた名前の出力機器があれば接続する([design 第13.3節](design.md#section-13-3))。打楽器トラックのミュートとソロは、今の発音先が `'built-in'` の間は無効にし、`'soundfont'` と `'midi-device'` の間は有効にする(U275)。
 
 `Track.color` は必須である([spec 第3.9節](spec.md#section-3-9))。テーマの `trackPalette` は新しいトラックに与える色の並びで、ランタイムはトラックの追加、新規作成、MIDIの読込で、その時点の有効な配色のテーマの `trackPalette` を使う。`EditorInitialState.createNewProject` はその並びを引数に受け取る。`set-track-color` の `color` はnullを取らない。`AppSnapshot.trackRows` の行は表示色 `color` を持つ。
 
@@ -863,7 +894,7 @@ timelineSelection: readonly TimelinePointRef[];
 
 ランタイムは可変の現在値を所有するが、過去のsnapshotを書き換えない。UIの再マウントやReact Strict Modeで音源・購読が二重起動しないライフサイクルにする。
 
-**契約テスト C12:** subscribe/unsubscribe、snapshot参照の安定、失敗通知、dispose後の無通知・無発音、古い非同期結果の破棄、連続する再生・停止・読込の順序をfake portで検証する。試聴、ジェスチャ中のヘッド、再生中の編集([第3.12節](spec.md#section-3-12)の表の各行)、トラックの切替([第3.9節](spec.md#section-3-9))、クリップボード、キーボードでの編集、未保存の判定を、ランタイムの操作列で確認する。テンポ・拍子・調号について、[第3.14節](spec.md#section-3-14)の変更・削除・追加と、ダイアログの対象(押した変化点、スナップに従って丸めた押した位置)・表示値・変化点の有無の一致、グリッドに乗っていない変化点の変更・削除、ノートと変化点のまとめた選択(置換・追加・除外・反転、時間範囲選択、すべて選択、Undo・Redoでの復元)、選んだノートと変化点の削除と移動(ドラッグとキーボード、重なった変化点の置き換え、複製、確定前の表示とキャンセル)、既にあるノート・変化点を編集した後の編集ヘッドの3つの方式、表示値を変えない操作の無変更、入力・過去snapshotの不変性とUndo/Redoを保証する。配色の更新・保存・失敗時の継続・連続更新の保存順、配色と調号の更新で再生の予約を作り直さないことも確認する。
+**契約テスト C12:** subscribe/unsubscribe、snapshot参照の安定、失敗通知、dispose後の無通知・無発音、古い非同期結果の破棄、連続する再生・停止・読込の順序をfake portで検証する。試聴、ジェスチャ中のヘッド、再生中の編集([第3.12節](spec.md#section-3-12)の表の各行)、トラックの切替([第3.9節](spec.md#section-3-9))、クリップボード、キーボードでの編集、未保存の判定を、ランタイムの操作列で確認する。テンポ・拍子・調号について、[第3.14節](spec.md#section-3-14)の変更・削除・追加と、ダイアログの対象(押した変化点、スナップに従って丸めた押した位置)・表示値・変化点の有無の一致、グリッドに乗っていない変化点の変更・削除、ノートと変化点のまとめた選択(置換・追加・除外・反転、時間範囲選択、すべて選択、Undo・Redoでの復元)、選んだノートと変化点の削除と移動(ドラッグとキーボード、重なった変化点の置き換え、複製、確定前の表示とキャンセル)、既にあるノート・変化点を編集した後の編集ヘッドの3つの方式、表示値を変えない操作の無変更、入力・過去snapshotの不変性とUndo/Redoを保証する。配色の更新・保存・失敗時の継続・連続更新の保存順、配色と調号の更新で再生の予約を作り直さないことも確認する。SoundFontは、読込の成功・失敗・選択の取消・解除、読込中の前の音源の維持、dispose後の無読込、試聴・ステップ入力・録音のモニタの行き先、打楽器、ミュートでの保持イベントの取消、再生の開始とループの周ごとの音色の送信をfake portで確認する。
 
 配色の更新要求とスケールの編集要求は別の意図にする。compositionから `TimelineDefaults` を注入し、照会・Scene・編集・transportへ同じ値を渡す。編集のダイアログの表示値と実際の変化点の有無を区別し、表示・シーク・再生・ダイアログの開閉・無変更の失焦ではProject・履歴・未保存状態を変えない。ダイアログの対象と値は `AppSnapshot.timelineEditor` で公開し、値は対象のtickで照会して小節線へ丸めない。配色の更新は `applyConfigPatch` を通して保存し、Projectと履歴に触れない。キー割当・マウス・layoutの設定も同じ検証・保存経路へ接続し、書込失敗時の編集継続、連続更新の保存順、再起動後の復元を検証する。
 

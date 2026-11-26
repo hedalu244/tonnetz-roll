@@ -102,6 +102,15 @@ function soundFrom(
       'sound.output',
       diagnostics,
     ),
+    soundFontName: fieldOrDefault(
+      input,
+      'soundFontName',
+      defaults.soundFontName,
+      (value): value is string | null =>
+        value === null || (typeof value === 'string' && value.length > 0),
+      'sound.soundFontName',
+      diagnostics,
+    ),
     outputLatencyMs: fieldOrDefault(
       input,
       'outputLatencyMs',

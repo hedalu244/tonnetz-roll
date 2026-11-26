@@ -1,7 +1,9 @@
 import { useEffect, useRef } from 'react';
 import type { SoundPreferences } from '../application/config';
+import type { SoundOutput } from '../application/config';
 import { LATENCY_COMPENSATION_MS_MAX } from '../application/config';
 import type { EditorIntent } from '../application/interaction';
+import type { SoundFontSnapshot } from '../application/interaction';
 import { NumericField } from './NumericField';
 import { ResetButton } from './SettingControls';
 
@@ -9,6 +11,8 @@ type Props = Readonly<{
   open: boolean;
   sound: SoundPreferences;
   defaultSound: SoundPreferences;
+  soundFont: SoundFontSnapshot;
+  soundDestination: SoundOutput;
   onIntent: (intent: EditorIntent) => void;
   onClose: () => void;
 }>;
@@ -66,6 +70,8 @@ export function SoundDialog({
   open,
   sound,
   defaultSound,
+  soundFont,
+  soundDestination,
   onIntent,
   onClose,
 }: Props) {
@@ -114,6 +120,21 @@ export function SoundDialog({
             <input
               type="radio"
               name="sound-output"
+              value="soundfont"
+              checked={sound.output === 'soundfont'}
+              onChange={() =>
+                onIntent({
+                  type: 'update-sound',
+                  patch: { output: 'soundfont' },
+                })
+              }
+            />
+            SoundFont
+          </label>
+          <label>
+            <input
+              type="radio"
+              name="sound-output"
               value="midi-device"
               checked={sound.output === 'midi-device'}
               onChange={() =>
@@ -129,6 +150,38 @@ export function SoundDialog({
             MIDI機器を選ぶと、再生と試聴の音を「機器を接続」で選んだ出力機器へ送ります。メトロノームは内蔵音源で鳴らします。
           </p>
         </fieldset>
+        <section className="sound-dialog-section" aria-label="SoundFont音源">
+          <div className="sound-dialog-section-title">SoundFont音源</div>
+          <p className="sound-dialog-description">
+            {soundFont.name === null
+              ? sound.soundFontName === null
+                ? 'SF2ファイルを選んでください。ファイルの内容は保存されません。'
+                : `前回の音源: ${sound.soundFontName}。起動するたびにSF2ファイルを選び直してください。`
+              : `選択中: ${soundFont.name}`}
+          </p>
+          {sound.output === 'soundfont' && soundDestination === 'built-in' && (
+            <p role="status" className="sound-dialog-description">
+              内蔵音源で鳴らします。SoundFontを読み込むと切り替わります。
+            </p>
+          )}
+          {soundFont.error !== null && <p role="alert">{soundFont.error}</p>}
+          <div className="sound-dialog-controls">
+            <button
+              type="button"
+              disabled={soundFont.status === 'loading'}
+              onClick={() => onIntent({ type: 'load-soundfont' })}
+            >
+              {soundFont.status === 'loading' ? '読み込み中…' : 'SF2を選ぶ'}
+            </button>
+            <button
+              type="button"
+              disabled={soundFont.status === 'empty'}
+              onClick={() => onIntent({ type: 'unload-soundfont' })}
+            >
+              解除
+            </button>
+          </div>
+        </section>
         <SoundLatencyControl
           label="MIDI機器へ送る時刻の補正"
           value={sound.outputLatencyMs}

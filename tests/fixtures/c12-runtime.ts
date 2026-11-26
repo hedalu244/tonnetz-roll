@@ -15,6 +15,8 @@ import type {
   MidiInputEvent,
   MidiInputPort,
   MidiOutputPort,
+  SoundFontPort,
+  FilePort,
   TimerPort,
 } from '../../src/ports';
 import { dispatchEditorIntent, type EditorIntentInput } from './editor-intent';
@@ -110,6 +112,8 @@ export function createRuntime(
     midiInput?: MidiInputPort;
     midiOutput?: MidiOutputPort;
     timers?: TimerPort;
+    soundFont?: SoundFontPort;
+    files?: FilePort;
   }> = {},
 ): EditorController {
   const project = overrides.project ?? createDefaultProject();
@@ -138,7 +142,7 @@ export function createRuntime(
     audio: ports.audio ?? idleAudioPort(),
     timers: ports.timers ?? IDLE_TIMERS,
     autosave: NOOP_AUTOSAVE_PORT,
-    files: DEFAULT_TEST_FILE_PORT,
+    files: ports.files ?? DEFAULT_TEST_FILE_PORT,
     decodeMidi: () => ({
       ok: false,
       error: { code: 'InvalidFile', message: 'unused decoder' },
@@ -149,6 +153,7 @@ export function createRuntime(
     config: ports.config ?? NOOP_CONFIG_STORAGE,
     midiInput: ports.midiInput ?? NOOP_MIDI_INPUT_PORT,
     midiOutput: ports.midiOutput ?? NOOP_MIDI_OUTPUT_PORT,
+    ...(ports.soundFont === undefined ? {} : { soundFont: ports.soundFont }),
   });
 }
 

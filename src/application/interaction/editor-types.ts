@@ -58,6 +58,8 @@ export type EditorIntent =
       type: 'update-sound';
       patch: Partial<SoundPreferences>;
     }>
+  | Readonly<{ type: 'load-soundfont' }>
+  | Readonly<{ type: 'unload-soundfont' }>
   | Readonly<{ type: 'update-keymap'; patch: Partial<Keymap> }>
   | Readonly<{ type: 'update-mouse'; patch: NonNullable<ConfigPatch['mouse']> }>
   | Readonly<{
@@ -239,11 +241,18 @@ export type MidiDeviceSnapshot = Readonly<{
 export type MidiInputSnapshot = MidiDeviceSnapshot;
 export type MidiOutputSnapshot = MidiDeviceSnapshot;
 
+export type SoundFontSnapshot = Readonly<{
+  status: 'empty' | 'loading' | 'ready';
+  name: string | null;
+  error: string | null;
+}>;
+
 export type AppSnapshot = Readonly<{
   tonnetzShape: TonnetzShape;
   tonnetzDeformation: TonnetzDeformation;
   sound: SoundPreferences;
   soundDestination: SoundOutput;
+  soundFont: SoundFontSnapshot;
   editor: EditorState;
   scene: EditorScene;
   appearance: ResolvedAppearance;

@@ -46,7 +46,10 @@ export function audibleTrackIds(
   destination: SoundOutput,
 ): ReadonlySet<TrackId> {
   const tracks = project.tracks.filter(
-    (track) => destination === 'midi-device' || !isPercussionTrack(track),
+    (track) =>
+      destination === 'midi-device' ||
+      destination === 'soundfont' ||
+      !isPercussionTrack(track),
   );
   const hasSolo = tracks.some((track) => trackViewOf(session, track.id).soloed);
   return new Set(

@@ -89,6 +89,41 @@ describe('C08 browser FilePort', () => {
     expect(exported.savedBytes).toEqual(SAVE_FILE.bytes);
   });
 
+  test('opens a local SF2 without replacing the remembered project file handle', async () => {
+    const project = fileHandle('Project.tonnetz.json');
+    const soundFont = fileHandle('Local.sf2');
+    const showOpenFilePicker = vi
+      .fn()
+      .mockResolvedValueOnce([project])
+      .mockResolvedValueOnce([soundFont]);
+    vi.stubGlobal('window', { showOpenFilePicker });
+    const files = createBrowserFilePort();
+
+    const openedProject = await files.open();
+    const openedSoundFont = await files.openSoundFont?.();
+    const saved = await files.save(SAVE_FILE, 'current');
+
+    expect(openedProject.ok && openedProject.value?.name).toBe(
+      'Project.tonnetz.json',
+    );
+    expect(openedSoundFont).toEqual({
+      ok: true,
+      value: { name: 'Local.sf2', bytes: new Uint8Array([1, 2, 3]) },
+    });
+    expect(saved).toEqual({ ok: true, value: 'saved' });
+    expect(project.savedBytes).toEqual(SAVE_FILE.bytes);
+    expect(soundFont.savedBytes).toHaveLength(0);
+    expect(showOpenFilePicker).toHaveBeenNthCalledWith(2, {
+      multiple: false,
+      types: [
+        {
+          description: 'SoundFont 2',
+          accept: { 'audio/sf2': ['.sf2'] },
+        },
+      ],
+    });
+  });
+
   test('clears current handle after MIDI or unknown open', async () => {
     const projectHandle = fileHandle('Project.tonnetz.json');
     const midiHandle = fileHandle('Song.mid');

@@ -77,11 +77,12 @@ async function readHandle(
 
 function openWithInput(
   selectHandle: (handle: BrowserFileHandle | null) => void,
+  accept = '.mid,.midi,.tonnetz.json,.json',
 ): Promise<Result<OpenedFile | null, FileError>> {
   return new Promise((resolve) => {
     const input = document.createElement('input');
     input.type = 'file';
-    input.accept = '.mid,.midi,.tonnetz.json,.json';
+    input.accept = accept;
 
     let settled = false;
     const finish = (result: Result<OpenedFile | null, FileError>): void => {
@@ -216,6 +217,29 @@ export function createBrowserFilePort(): FilePort {
       } catch (error) {
         if (isAbortError(error)) return ok(null);
         return err(fileError('ReadFailed', 'ファイルを開けませんでした。'));
+      }
+    },
+
+    async openSoundFont() {
+      if (browserWindow.showOpenFilePicker === undefined)
+        return openWithInput(() => undefined, '.sf2');
+      try {
+        const handles = await browserWindow.showOpenFilePicker({
+          multiple: false,
+          types: [
+            {
+              description: 'SoundFont 2',
+              accept: { 'audio/sf2': ['.sf2'] },
+            },
+          ],
+        });
+        const handle = handles[0];
+        return handle === undefined ? ok(null) : readHandle(handle);
+      } catch (error) {
+        if (isAbortError(error)) return ok(null);
+        return err(
+          fileError('ReadFailed', 'SoundFontファイルを開けませんでした。'),
+        );
       }
     },
 

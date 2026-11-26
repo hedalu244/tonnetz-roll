@@ -333,6 +333,8 @@ export function App({ controller, settings }: AppProps) {
       <SoundDialog
         open={soundDialogOpen}
         sound={snapshot.sound}
+        soundFont={snapshot.soundFont}
+        soundDestination={snapshot.soundDestination}
         defaultSound={settings.defaultSound}
         onIntent={onIntent}
         onClose={onSoundClose}

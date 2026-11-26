@@ -41,6 +41,7 @@ import type { createSettings } from './settings';
 import type { createAudition } from './audition';
 import type { createStepInput } from './step-input';
 import type { createMidiOutput } from './midi-output';
+import type { createSoundFont } from './soundfont';
 import type { createTrackPointer } from './track-pointer';
 import { sameSize } from './viewport-commands';
 import { gestureOverlapPreviews } from './note-overlap';
@@ -75,6 +76,7 @@ export type RuntimeChangeCheckpoint = Readonly<{
   midiOutputDeviceId: string | null;
   midiOutputDevices: readonly MidiDeviceInfo[];
   recording: boolean;
+  soundFont: ReturnType<ReturnType<typeof createSoundFont>['snapshot']>;
 }>;
 
 type SnapshotDependencies = Readonly<{
@@ -92,6 +94,7 @@ type SnapshotDependencies = Readonly<{
   trackPointer: ReturnType<typeof createTrackPointer>;
   stepInput: ReturnType<typeof createStepInput>;
   midiOutput: ReturnType<typeof createMidiOutput>;
+  soundFont: ReturnType<typeof createSoundFont>;
   audition: ReturnType<typeof createAudition>;
   soundDestination(): SoundOutput;
   recording: ReturnType<typeof createRecording>;
@@ -311,6 +314,7 @@ export function createSnapshotBuilder(dependencies: SnapshotDependencies) {
       notices: dependencies.notices(),
       midiInput: dependencies.stepInput.midiInputSnapshot(),
       midiOutput: dependencies.midiOutput.midiOutputSnapshot(),
+      soundFont: dependencies.soundFont.snapshot(),
     });
   }
 
@@ -345,6 +349,7 @@ export function createSnapshotBuilder(dependencies: SnapshotDependencies) {
       midiOutputDeviceId: midiOutput.deviceId,
       midiOutputDevices: midiOutput.devices,
       recording: dependencies.recording.isRecording(),
+      soundFont: dependencies.soundFont.snapshot(),
     });
   }
 
@@ -396,7 +401,10 @@ export function createSnapshotBuilder(dependencies: SnapshotDependencies) {
         dependencies.midiOutput.midiState().deviceId &&
       previous.midiOutputDevices ===
         dependencies.midiOutput.midiState().devices &&
-      previous.recording === dependencies.recording.isRecording()
+      previous.recording === dependencies.recording.isRecording() &&
+      previous.soundFont.status === dependencies.soundFont.snapshot().status &&
+      previous.soundFont.name === dependencies.soundFont.snapshot().name &&
+      previous.soundFont.error === dependencies.soundFont.snapshot().error
     )
       return;
     publishSnapshot();

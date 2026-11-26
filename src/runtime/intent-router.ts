@@ -10,6 +10,7 @@ import type { createRecording } from './recording';
 import type { createPointer } from './pointer';
 import type { createProjectFile } from './project-file';
 import type { createSettings } from './settings';
+import type { createSoundFont } from './soundfont';
 import type { createStepInput } from './step-input';
 import type { createMidiOutput } from './midi-output';
 import type { createTimeMap } from './time-map';
@@ -27,6 +28,7 @@ type IntentRouterDependencies = Readonly<{
   trackPointer: ReturnType<typeof createTrackPointer>;
   stepInput: ReturnType<typeof createStepInput>;
   midiOutput: ReturnType<typeof createMidiOutput>;
+  soundFont: ReturnType<typeof createSoundFont>;
   projectFile: ReturnType<typeof createProjectFile>;
   clipboard: ReturnType<typeof createClipboard>;
   tracks: ReturnType<typeof createTracks>;
@@ -129,6 +131,10 @@ export function createIntentRouter(dependencies: IntentRouterDependencies) {
       case 'set-snap-enabled':
       case 'set-grid':
         dependencies.settings.handleIntent(intent);
+        return;
+      case 'load-soundfont':
+      case 'unload-soundfont':
+        dependencies.soundFont.handleIntent(intent);
         return;
       case 'add-timeline-point':
       case 'set-timeline-point':

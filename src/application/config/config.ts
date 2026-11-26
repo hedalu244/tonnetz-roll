@@ -214,11 +214,12 @@ export type PointerFollowResumePolicy =
 
 export type HeadAfterInsert = 'drag-start' | 'drag-end';
 
-export const SOUND_OUTPUTS = ['built-in', 'midi-device'] as const;
+export const SOUND_OUTPUTS = ['built-in', 'soundfont', 'midi-device'] as const;
 export type SoundOutput = (typeof SOUND_OUTPUTS)[number];
 
 export type SoundPreferences = Readonly<{
   output: SoundOutput;
+  soundFontName: string | null;
   outputLatencyMs: number;
   outputDeviceName: string | null;
   recordingLatencyMs: number;

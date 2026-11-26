@@ -61,7 +61,7 @@ export const TrackRow = memo(function TrackRow({
   const color = colorDraft?.color ?? row.color;
   const rowName = trackRowName(row);
   const percussionPlaybackDisabled =
-    row.percussion && soundDestination !== 'midi-device';
+    row.percussion && soundDestination === 'built-in';
 
   useLayoutEffect(() => {
     setColorDraft((draft) => {

@@ -88,6 +88,7 @@ export type SaveTarget = 'current' | 'new' | 'export';
 
 export interface FilePort {
   open(): Promise<Result<OpenedFile | null, FileError>>;
+  openSoundFont?(): Promise<Result<OpenedFile | null, FileError>>;
   save(
     file: SaveFile,
     target: SaveTarget,
@@ -163,6 +164,29 @@ export type AudioError = Readonly<{
   code: 'AudioUnavailable' | 'AudioSuspended' | 'ScheduleFailed';
   message: string;
 }>;
+
+export type SoundFontVoicePlan = VoicePlan &
+  Readonly<{ channel: number; percussion: boolean }>;
+
+export type SoundFontError = Readonly<{
+  code: 'SoundFontUnavailable' | 'InvalidSoundFont' | 'SoundFontLoadFailed';
+  message: string;
+}>;
+
+export interface SoundFontPort {
+  load(bytes: Uint8Array): Promise<Result<void, SoundFontError>>;
+  unload(): void;
+  schedule(
+    run: RunId,
+    voices: readonly SoundFontVoicePlan[],
+  ): Result<void, AudioError>;
+  send(run: RunId, messages: readonly TimedMidiOutputMessage[]): void;
+  cancelControls(run: RunId, from: AudioSeconds): void;
+  cancelRun(run: RunId, at: AudioSeconds): void;
+  cancelVoices(run: RunId, voices: readonly VoiceId[], at: AudioSeconds): void;
+  stopAll(at: AudioSeconds): void;
+  dispose(): void;
+}
 
 export interface AudioPort {
   ensureReady(): Promise<Result<void, AudioError>>;

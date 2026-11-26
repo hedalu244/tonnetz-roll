@@ -761,6 +761,7 @@ function chasedMessages(
   trackOrder: number,
   startTick: Tick,
   at: AudioSeconds,
+  includeAtTick = false,
 ): readonly TimedPassthroughMessage[] {
   const latest = new Map<
     string,
@@ -771,7 +772,8 @@ function chasedMessages(
     }>
   >();
   track.passthrough.forEach((event, eventOrder) => {
-    if (event.tick >= startTick) return;
+    if (includeAtTick ? event.tick > startTick : event.tick >= startTick)
+      return;
     const parsed = passthroughMessage(event.event, track.midiChannel);
     if (parsed === null) return;
     const key =
@@ -830,6 +832,20 @@ export function passthroughChase(
   state.project.tracks.forEach((track, trackOrder) => {
     if (tracks.has(track.id))
       messages.push(...chasedMessages(track, trackOrder, startTick.value, at));
+  });
+  return orderedPassthroughMessages(messages);
+}
+
+export function passthroughChaseAt(
+  project: Project,
+  tick: Tick,
+  at: AudioSeconds,
+  tracks: ReadonlySet<TrackId>,
+): readonly TimedMidiOutputMessage[] {
+  const messages: TimedPassthroughMessage[] = [];
+  project.tracks.forEach((track, trackOrder) => {
+    if (tracks.has(track.id))
+      messages.push(...chasedMessages(track, trackOrder, tick, at, true));
   });
   return orderedPassthroughMessages(messages);
 }

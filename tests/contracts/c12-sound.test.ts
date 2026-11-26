@@ -22,6 +22,7 @@ describe('C12 sound settings runtime', () => {
     const after = editor.getSnapshot();
     expect(after.sound).toEqual({
       output: 'midi-device',
+      soundFontName: null,
       outputLatencyMs: 125,
       outputDeviceName: 'USB MIDI',
       recordingLatencyMs: 0,
@@ -45,6 +46,7 @@ describe('C12 sound settings runtime', () => {
     dispatch(editor, intent);
     expect(editor.getSnapshot().sound).toEqual({
       output: 'built-in',
+      soundFontName: null,
       outputLatencyMs: 0,
       outputDeviceName: null,
       recordingLatencyMs: 0,

@@ -124,7 +124,7 @@ export function createPlayback(
       clearTimers();
       const now = context.ports.audio.now();
       deps.routing.cancelRun(transport.runId, now);
-      deps.routing.silenceMidi(now);
+      deps.routing.stopExternal(deps.routing.destination(), now);
       plannedDestination = null;
       deps.onPlaybackStopped();
     }
@@ -153,6 +153,7 @@ export function createPlayback(
   ): void {
     const destination = deps.routing.destination();
     deps.routing.sendPassthrough(
+      state.runId,
       destination,
       state,
       range,
@@ -379,6 +380,16 @@ export function createPlayback(
     const enabled = [...nextAudible].some((id) => !previousAudible.has(id));
     if (silenced.size === 0 && !enabled) return;
     const now = context.ports.audio.now();
+    if (deps.routing.destination() === 'soundfont') {
+      deps.routing.cancelControls(transport.runId, now);
+      deps.routing.sendPassthroughChase(
+        transport.runId,
+        'soundfont',
+        transport,
+        now,
+        nextAudible,
+      );
+    }
     if (silenced.size > 0) {
       const to = makeAudioSeconds(
         plannedUntil > now
@@ -401,6 +412,16 @@ export function createPlayback(
           plannedUntil = now;
       }
       replanAhead(transport);
+    }
+    if (deps.routing.destination() === 'soundfont' && now < plannedUntil) {
+      const from = makeAudioSeconds(now);
+      const to = makeAudioSeconds(plannedUntil);
+      if (from.ok && to.ok && from.value < to.value)
+        sendForwardPassthrough(transport, {
+          from: from.value,
+          to: to.value,
+          initial: false,
+        });
     }
   }
 
@@ -438,17 +459,20 @@ export function createPlayback(
     const now = context.ports.audio.now();
     if (destinationChanged) {
       deps.routing.cancelRun(transport.runId, now);
-      if (plannedDestination !== 'built-in' && destinationKey === 'built-in')
+      if (plannedDestination?.startsWith('soundfont:'))
+        context.ports.soundFont?.stopAll(now);
+      else if (plannedDestination?.startsWith('midi:'))
         deps.routing.silenceMidi(now);
       plannedDestination = destinationKey;
       plannedUntil = now;
     }
     const project = context.state.editor.project;
     const loop = activeLoop();
+    const inputChanged = !samePlaybackInput(transport.project, project);
     if (
       sameLoopRequest(requestedLoop, loop) &&
       transport.timelineDefaults === context.initial.timelineDefaults &&
-      samePlaybackInput(transport.project, project)
+      !inputChanged
     ) {
       if (transport.project !== project)
         phase = Object.freeze({
@@ -478,6 +502,16 @@ export function createPlayback(
     }
     const range = { from: now, to: to.value, initial: false } as const;
     const audible = audibleTracks(destination);
+    if (destination === 'soundfont' && !destinationChanged) {
+      deps.routing.cancelControls(next.runId, now);
+      deps.routing.sendPassthroughChase(
+        next.runId,
+        destination,
+        next,
+        now,
+        audible,
+      );
+    }
     const metronomeEnabled = context.state.editor.session.metronomeEnabled;
     const before = Object.freeze([
       ...overlappingVoices(previous, null, now, to.value),
@@ -497,7 +531,13 @@ export function createPlayback(
     for (const [at, ids] of cutsByTime)
       deps.routing.cancelVoices(next.runId, ids, at);
     if (destinationChanged) {
-      deps.routing.sendPassthroughChase(destination, next, now, audible);
+      deps.routing.sendPassthroughChase(
+        next.runId,
+        destination,
+        next,
+        now,
+        audible,
+      );
       const to = makeAudioSeconds(horizon);
       if (to.ok && to.value > now) {
         const range = scheduleWindow(next, now, to.value, false, audible);
@@ -507,7 +547,9 @@ export function createPlayback(
         }
       }
     } else if (now < plannedUntil) {
-      scheduleWindow(next, now, plannedUntil, false);
+      const range = scheduleWindow(next, now, plannedUntil, false);
+      if (range !== null && destination === 'soundfont')
+        sendForwardPassthrough(next, range);
     }
   }
 

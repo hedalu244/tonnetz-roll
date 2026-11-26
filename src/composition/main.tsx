@@ -7,6 +7,7 @@ import { createBrowserFilePort } from '../adapters/browser-files';
 import { decodeProject, encodeProject } from '../adapters/project-json';
 import { exportMidi, importMidi } from '../adapters/smf';
 import { createWebAudioPort } from '../adapters/web-audio';
+import { createSoundFontPort } from '../adapters/soundfont';
 import {
   createWebMidiInputPort,
   createWebMidiOutputPort,
@@ -41,6 +42,7 @@ import {
   DEFAULT_TONNETZ_SHAPE_PRESETS,
   DEFAULT_TONNETZ_DEFORMATION,
   DEFAULT_TONNETZ_CONTROL_RANGES,
+  DEFAULT_SOUNDFONT_LOAD_TIMEOUT_MS,
 } from './defaults';
 import './styles.css';
 
@@ -76,6 +78,13 @@ async function startApplication(): Promise<void> {
   const config = resolution.config;
   const themePresets = createThemePresets();
   initialNotices.push(...startupConfigNotices(resolution.diagnostics));
+  if (config.sound.output === 'soundfont') {
+    initialNotices.push(
+      config.sound.soundFontName === null
+        ? 'SoundFont を選び直してください。読み込むまでは内蔵音源で鳴らします。'
+        : `SoundFont「${config.sound.soundFontName}」を選び直してください。読み込むまでは内蔵音源で鳴らします。`,
+    );
+  }
 
   const project = createDefaultProject(
     resolveAppearance(config.appearance, themePresets).theme.trackPalette,
@@ -89,6 +98,34 @@ async function startApplication(): Promise<void> {
   const interaction = createDefaultInteractionConfig();
   const audio = createDefaultAudioConfig();
   const audioPort = createWebAudioPort(audio);
+  const soundFontPort = createSoundFontPort(
+    async () => {
+      try {
+        const ready = await audioPort.ensureReady();
+        if (!ready.ok) return ready;
+        const contextResult = audioPort.getContext();
+        if (!contextResult.ok) return contextResult;
+        const outputResult = audioPort.getOutput();
+        if (!outputResult.ok) return outputResult;
+        return {
+          ok: true as const,
+          value: Object.freeze({
+            context: contextResult.value,
+            output: outputResult.value,
+          }),
+        };
+      } catch {
+        return {
+          ok: false as const,
+          error: {
+            code: 'AudioUnavailable' as const,
+            message: '音声出力を準備できませんでした。',
+          },
+        };
+      }
+    },
+    { loadTimeoutMs: DEFAULT_SOUNDFONT_LOAD_TIMEOUT_MS },
+  );
   const controller = createEditor(
     {
       project,
@@ -122,6 +159,7 @@ async function startApplication(): Promise<void> {
       autosave,
       midiInput: createWebMidiInputPort(audioPort),
       midiOutput: createWebMidiOutputPort(audioPort),
+      soundFont: soundFontPort,
     },
   );
 

@@ -66,6 +66,7 @@ export function createEditor(
       modules.head.cancelHeadScrub();
       modules.stepInput.clearStepInput();
       modules.midiOutput.dispose();
+      modules.soundFont.dispose();
       modules.audition.stopAudition();
       modules.playback.dispose();
       ports.audio.stopAll(ports.audio.now());

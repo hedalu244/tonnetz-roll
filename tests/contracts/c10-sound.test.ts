@@ -16,6 +16,7 @@ describe('C10 sound settings', () => {
     const config = createDefaultAppConfig();
     expect(DEFAULT_SOUND_PREFERENCES).toEqual({
       output: 'built-in',
+      soundFontName: null,
       outputLatencyMs: 0,
       outputDeviceName: null,
       recordingLatencyMs: 0,
@@ -30,6 +31,7 @@ describe('C10 sound settings', () => {
       version: 0,
       sound: {
         output: 'midi-device' as const,
+        soundFontName: null,
         outputLatencyMs: 125,
         outputDeviceName: 'USB MIDI',
         recordingLatencyMs: 250,
@@ -43,10 +45,36 @@ describe('C10 sound settings', () => {
       version: 0,
       sound: {
         output: 'midi-device',
+        soundFontName: null,
         outputLatencyMs: 125,
         outputDeviceName: 'USB MIDI',
         recordingLatencyMs: 250,
       },
+    });
+  });
+
+  test('retains a selected SoundFont name and accepts the SoundFont output', () => {
+    const defaults = deepFreeze(createDefaultAppConfig());
+    const input = deepFreeze({
+      version: 0,
+      sound: { output: 'soundfont', soundFontName: 'orchestra.sf2' },
+    });
+    const result = resolveConfig(defaults, input);
+    expect(result.diagnostics).toEqual([]);
+    expect(result.config.sound).toMatchObject({
+      output: 'soundfont',
+      soundFontName: 'orchestra.sf2',
+    });
+    const patch = deepFreeze({
+      sound: { output: 'soundfont' as const, soundFontName: 'orchestra.sf2' },
+    });
+    expect(applyConfigPatch(defaults, patch)).toMatchObject({
+      ok: true,
+      value: { sound: { output: 'soundfont', soundFontName: 'orchestra.sf2' } },
+    });
+    expect(input).toEqual({
+      version: 0,
+      sound: { output: 'soundfont', soundFontName: 'orchestra.sf2' },
     });
   });
 
@@ -197,6 +225,8 @@ describe('C10 sound settings', () => {
 
   test.each([
     { sound: { output: 'unknown' }, path: 'sound.output' },
+    { sound: { soundFontName: '' }, path: 'sound.soundFontName' },
+    { sound: { soundFontName: 1 }, path: 'sound.soundFontName' },
     { sound: { outputLatencyMs: -1 }, path: 'sound.outputLatencyMs' },
     {
       sound: { outputLatencyMs: LATENCY_COMPENSATION_MS_MAX + 1 },

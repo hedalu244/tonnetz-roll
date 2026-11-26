@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest';
-import { makeAudioSeconds, type TrackId } from '../../src/core/model';
+import { makeAudioSeconds, makeTick, type TrackId } from '../../src/core/model';
 import {
+  passthroughChaseAt,
   silenceMessages,
   voiceMidiNote,
 } from '../../src/application/transport';
@@ -98,5 +99,74 @@ describe('C07 MIDI output', () => {
     expect(messages.every((entry) => Object.isFrozen(entry.message))).toBe(
       true,
     );
+  });
+
+  test('chases latest controller and program state through the requested tick', () => {
+    const base = createProject();
+    const tick0 = makeTick(0);
+    const tick10 = makeTick(10);
+    if (!tick0.ok || !tick10.ok) throw new Error('fixture ticks are valid');
+    const project = deepFreeze({
+      ...base,
+      tracks: [
+        {
+          ...base.tracks[0]!,
+          midiChannel: 4,
+          passthrough: [
+            {
+              tick: tick0.value,
+              event: {
+                type: 'controller' as const,
+                channel: 15,
+                controllerType: 7,
+                value: 11,
+              },
+            },
+            {
+              tick: tick10.value,
+              event: {
+                type: 'controller' as const,
+                channel: 15,
+                controllerType: 7,
+                value: 22,
+              },
+            },
+            {
+              tick: tick10.value,
+              event: {
+                type: 'programChange' as const,
+                channel: 15,
+                programNumber: 8,
+              },
+            },
+          ],
+        },
+      ],
+    });
+    const trackIds = new Set([project.tracks[0]!.id]);
+    const input = structuredClone({ project, trackIds });
+    const at = audioSeconds(1);
+    expect(passthroughChaseAt(project, tick10.value, at, trackIds)).toEqual([
+      { at, message: { type: 'program-change', channel: 4, program: 8 } },
+      {
+        at,
+        message: {
+          type: 'control-change',
+          channel: 4,
+          controller: 7,
+          value: 22,
+        },
+      },
+    ]);
+    expect(
+      passthroughChaseAt(
+        project,
+        tick10.value,
+        at,
+        new Set(['missing' as TrackId]),
+      ),
+    ).toEqual([]);
+    expect(project).toEqual(input.project);
+    expect(trackIds).toEqual(input.trackIds);
   });
 });
