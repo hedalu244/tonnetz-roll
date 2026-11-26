@@ -8,6 +8,8 @@ import {
 import {
   intervalFromName,
   nameInterval,
+  closeFifthChain,
+  fifthChainRange,
   representGridStep,
   resolvePitch,
   stepOffset,
@@ -54,6 +56,51 @@ describe('C02 pitch properties', () => {
             ok: true,
             value: monzo,
           });
+        },
+      ),
+    );
+  });
+
+  test('closing any equal-step pitch preserves its discrete pitch and lands in the requested chain', () => {
+    fc.assert(
+      fc.property(
+        fc.constantFrom(
+          [12, 19, 12] as const,
+          [17, 27, 17] as const,
+          [19, 30, 19] as const,
+          [31, 49, 31] as const,
+          [-17, 27, 17] as const,
+          [24, 38, 12] as const,
+          [5, 7, 5] as const,
+        ),
+        fc.integer({ min: -1000, max: 1000 }),
+        fc.integer({ min: -1000, max: 1000 }),
+        fc.integer({ min: -20, max: 20 }),
+        ([a, b, stepsPerPeriod], two, three, start) => {
+          const space = deepFreeze({
+            tuning: {
+              kind: 'equal-step' as const,
+              originHz: 440,
+              periodRatio: { numerator: 2, denominator: 1 },
+              stepsPerPeriod,
+              generatorSteps: [a, b] as const,
+            },
+          });
+          const pitch = deepFreeze({ two, three });
+          const inputBefore = { ...pitch };
+          const result = closeFifthChain(space, pitch, start);
+          expect(result.ok).toBe(true);
+          expect(pitch).toEqual(inputBefore);
+          if (!result.ok) return;
+          const range = fifthChainRange(space);
+          expect(range.ok).toBe(true);
+          if (!range.ok) return;
+          expect(result.value.three).toBeGreaterThanOrEqual(start);
+          expect(result.value.three).toBeLessThan(start + range.value.length);
+          expect(
+            a * (result.value.two - two) + b * (result.value.three - three),
+          ).toBe(0);
+          expect(closeFifthChain(space, result.value, start)).toEqual(result);
         },
       ),
     );

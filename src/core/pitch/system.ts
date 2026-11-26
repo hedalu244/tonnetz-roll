@@ -11,6 +11,7 @@ import type {
   PitchSystem,
   PitchSystemDefinition,
   PitchSystemError,
+  PitchError,
   PitchClassInfo,
   StepInfo,
 } from './types';
@@ -328,7 +329,11 @@ export function spellPitchClass(
     return null;
   }
 
-  const position = pitch.three + 1;
+  return formatFifthsPosition(pitch.three);
+}
+
+function formatFifthsPosition(three: number): string | null {
+  const position = three + 1;
   const letterIndex = positiveModulo(position, 7);
   const letter = 'FCGDAEB'[letterIndex];
   if (letter === undefined) return null;
@@ -338,6 +343,33 @@ export function spellPitchClass(
   const accidental = accidentalCount > 0 ? '♯' : '♭';
   const count = Math.abs(accidentalCount);
   return `${letter}${count <= 4 ? accidental.repeat(count) : `${accidental}×${count}`}`;
+}
+
+export function formatPythagoreanPitchClass(
+  pitch: PythagoreanMonzo,
+): Result<string, PitchError> {
+  if (
+    !Number.isSafeInteger(pitch.two) ||
+    !Number.isSafeInteger(pitch.three) ||
+    !Number.isSafeInteger(pitch.three + 1)
+  ) {
+    return err(
+      Object.freeze({
+        code: 'OutOfRange',
+        message: '音高の指数が安全な整数の範囲外です。',
+      }),
+    );
+  }
+  const formatted = formatFifthsPosition(pitch.three);
+  if (formatted === null) {
+    return err(
+      Object.freeze({
+        code: 'OutOfRange',
+        message: '五度列の音名を計算できません。',
+      }),
+    );
+  }
+  return ok(formatted);
 }
 
 export function standardScaleName(

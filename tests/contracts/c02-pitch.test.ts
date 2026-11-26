@@ -19,6 +19,9 @@ import {
   representGridStep,
   resolvePitch,
   samePitchPeriod,
+  fifthChainRange,
+  closeFifthChain,
+  formatPythagoreanPitchClass,
   scalePitchClasses,
   buildPitchSystem,
   describeStep,
@@ -453,6 +456,200 @@ describe('C02 pitch', () => {
       expect(
         spellPitchClass(system19.value, deepFreeze({ two: 0, three: 0 })),
       ).toBeNull();
+  });
+
+  test('selects fifth-chain spellings from the same-pitch period', () => {
+    expect(fifthChainRange(deepFreeze(initialSpace))).toEqual({
+      ok: true,
+      value: { length: 12, minStart: -6, maxStart: -1 },
+    });
+    expect(fifthChainRange(deepFreeze(equalStepSpace([17, 27], 17)))).toEqual({
+      ok: true,
+      value: { length: 17, minStart: -11, maxStart: -1 },
+    });
+    expect(fifthChainRange(deepFreeze(equalStepSpace([19, 30], 19)))).toEqual({
+      ok: true,
+      value: { length: 19, minStart: -13, maxStart: -1 },
+    });
+    expect(fifthChainRange(deepFreeze(equalStepSpace([31, 49], 31)))).toEqual({
+      ok: true,
+      value: { length: 31, minStart: -25, maxStart: -1 },
+    });
+    expect(fifthChainRange(deepFreeze(equalStepSpace([0, 4])))).toMatchObject({
+      ok: false,
+      error: { code: 'OutOfRange' },
+    });
+    expect(
+      fifthChainRange(
+        deepFreeze({
+          ...initialSpace,
+          tuning: {
+            kind: 'generator-ratios' as const,
+            originHz: 440,
+            generators: [
+              { numerator: 2, denominator: 1 },
+              { numerator: 3, denominator: 1 },
+            ] as const,
+          },
+        }),
+      ),
+    ).toMatchObject({ ok: false, error: { code: 'NoDiscreteSteps' } });
+  });
+
+  test('closes fifth chains without changing pitch and formats independently of tuning', () => {
+    const range = fifthChainRange(deepFreeze(initialSpace));
+    expect(range.ok).toBe(true);
+    if (!range.ok) return;
+
+    const original = deepFreeze({ two: 7, three: 23 });
+    const closed = closeFifthChain(deepFreeze(initialSpace), original, -6);
+    expect(closed).toEqual({ ok: true, value: { two: 45, three: -1 } });
+    if (!closed.ok) return;
+    const period = samePitchPeriod(deepFreeze(initialSpace));
+    expect(period.ok).toBe(true);
+    if (!period.ok) return;
+    expect(
+      resolvePitch(deepFreeze(initialSpace), deepFreeze(closed.value)),
+    ).toMatchObject({
+      ok: true,
+      value: { stepFromOrigin: 45 * 12 - 19 },
+    });
+    expect(
+      closeFifthChain(
+        deepFreeze(initialSpace),
+        deepFreeze({
+          two: original.two + period.value.two,
+          three: original.three + period.value.three,
+        }),
+        -6,
+      ),
+    ).toEqual(closed);
+    expect(
+      formatPythagoreanPitchClass(deepFreeze({ two: 123, three: -6 })),
+    ).toEqual({
+      ok: true,
+      value: 'G♭',
+    });
+    expect(
+      formatPythagoreanPitchClass(deepFreeze({ two: 0, three: 40 })),
+    ).toEqual({
+      ok: true,
+      value: 'B♯×5',
+    });
+    expect(Object.isFrozen(closed.value)).toBe(true);
+  });
+
+  test.each([
+    [-6, ['G♭', 'D♭', 'A♭', 'E♭', 'B♭']],
+    [-5, ['F♯', 'D♭', 'A♭', 'E♭', 'B♭']],
+    [-4, ['F♯', 'C♯', 'A♭', 'E♭', 'B♭']],
+    [-3, ['F♯', 'C♯', 'G♯', 'E♭', 'B♭']],
+    [-2, ['F♯', 'C♯', 'G♯', 'D♯', 'B♭']],
+    [-1, ['F♯', 'C♯', 'G♯', 'D♯', 'A♯']],
+  ] as const)(
+    'closes five enharmonic pitches into the chain starting at %i',
+    (start, expected) => {
+      const inputThree = [-6, -5, -4, -3, -2];
+      const spellings = inputThree.map((three) => {
+        const closed = closeFifthChain(
+          deepFreeze(initialSpace),
+          deepFreeze({ two: 0, three }),
+          start,
+        );
+        expect(closed.ok).toBe(true);
+        if (!closed.ok) return null;
+        const formatted = formatPythagoreanPitchClass(deepFreeze(closed.value));
+        expect(formatted.ok).toBe(true);
+        return formatted.ok ? formatted.value : null;
+      });
+      expect(spellings).toEqual(expected);
+    },
+  );
+
+  test.each([
+    [
+      equalStepSpace([17, 27], 17),
+      -11,
+      { two: 0, three: -12 },
+      { two: -27, three: 5 },
+      'B',
+    ],
+    [
+      equalStepSpace([19, 30], 19),
+      -13,
+      { two: 0, three: 0 },
+      { two: 0, three: 0 },
+      'C',
+    ],
+    [
+      equalStepSpace([31, 49], 31),
+      -25,
+      { two: 0, three: -30 },
+      { two: -49, three: 1 },
+      'G',
+    ],
+  ] as const)(
+    'closes and formats a non-12-period chain from %i',
+    (space, start, pitch, expected, spelling) => {
+      const closed = closeFifthChain(
+        deepFreeze(space),
+        deepFreeze(pitch),
+        start,
+      );
+      expect(closed).toEqual({ ok: true, value: expected });
+      expect(
+        closed.ok
+          ? formatPythagoreanPitchClass(deepFreeze(closed.value))
+          : closed,
+      ).toEqual({ ok: true, value: spelling });
+    },
+  );
+
+  test('handles positive and reduced fifth periods, short chains, and arbitrary starts', () => {
+    expect(fifthChainRange(deepFreeze(equalStepSpace([-17, 27])))).toEqual({
+      ok: true,
+      value: { length: 17, minStart: -11, maxStart: -1 },
+    });
+    expect(fifthChainRange(deepFreeze(equalStepSpace([24, 38])))).toEqual({
+      ok: true,
+      value: { length: 12, minStart: -6, maxStart: -1 },
+    });
+    expect(fifthChainRange(deepFreeze(equalStepSpace([5, 7])))).toEqual({
+      ok: true,
+      value: { length: 5, minStart: -1, maxStart: -1 },
+    });
+    expect(
+      closeFifthChain(
+        deepFreeze(equalStepSpace([12, 19])),
+        deepFreeze({ two: 0, three: Number.MAX_SAFE_INTEGER }),
+        Number.MAX_SAFE_INTEGER,
+      ),
+    ).toEqual({
+      ok: true,
+      value: { two: 0, three: Number.MAX_SAFE_INTEGER },
+    });
+  });
+
+  test('rejects invalid fifth-chain coordinates and unsafe translated exponents', () => {
+    expect(
+      closeFifthChain(
+        deepFreeze(initialSpace),
+        deepFreeze({ two: 0, three: 0 }),
+        0.5,
+      ),
+    ).toMatchObject({ ok: false, error: { code: 'OutOfRange' } });
+    expect(
+      closeFifthChain(
+        deepFreeze(initialSpace),
+        deepFreeze({ two: Number.MAX_SAFE_INTEGER, three: 0 }),
+        Number.MAX_SAFE_INTEGER,
+      ),
+    ).toMatchObject({ ok: false, error: { code: 'OutOfRange' } });
+    expect(
+      formatPythagoreanPitchClass(
+        deepFreeze({ two: 0, three: Number.MAX_SAFE_INTEGER + 1 }),
+      ),
+    ).toMatchObject({ ok: false, error: { code: 'OutOfRange' } });
   });
 
   test('provides periodic steps without 12-tone labels for 19 equal steps', () => {

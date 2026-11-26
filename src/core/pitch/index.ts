@@ -7,6 +7,7 @@ export type {
   PitchCapabilities,
   PitchError,
   PitchErrorCode,
+  FifthChainRange,
   PitchMappingError,
   PitchMappingErrorCode,
   IntervalName,
@@ -18,6 +19,7 @@ export {
   buildPitchSystem,
   describeStep,
   spellPitchClass,
+  formatPythagoreanPitchClass,
   standardPitchClassInfo,
   standardScaleName,
 } from './system';
@@ -28,6 +30,8 @@ export {
   representGridStep,
   resolvePitch,
   samePitchPeriod,
+  fifthChainRange,
+  closeFifthChain,
   scalePitchClasses,
 } from './pitch';
 export {

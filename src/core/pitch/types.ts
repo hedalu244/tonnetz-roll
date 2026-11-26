@@ -71,6 +71,12 @@ export type PitchError = Readonly<{
   message: string;
 }>;
 
+export type FifthChainRange = Readonly<{
+  length: number;
+  minStart: number;
+  maxStart: number;
+}>;
+
 export type PitchMappingErrorCode =
   'NoDiscreteSteps' | 'UnreachableStep' | 'DegenerateProjection';
 

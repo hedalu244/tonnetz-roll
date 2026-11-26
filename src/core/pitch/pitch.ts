@@ -15,6 +15,7 @@ import {
 import type {
   PitchCapabilities,
   PitchError,
+  FifthChainRange,
   PitchMappingError,
   ResolvedPitch,
 } from './types';
@@ -513,6 +514,65 @@ export function samePitchPeriod(
     return err(pitchError('OutOfRange', '同音の周期を計算できません。'));
   }
   return ok(pitchPeriod(parameters, divisor));
+}
+
+export function fifthChainRange(
+  space: MusicalSpace,
+): Result<FifthChainRange, PitchError> {
+  const period = samePitchPeriod(space);
+  if (!period.ok) return period;
+  const length = Math.abs(period.value.three);
+  if (!Number.isSafeInteger(length) || length === 0) {
+    return err(pitchError('OutOfRange', '五度列の周期長を計算できません。'));
+  }
+  return ok(
+    Object.freeze({
+      length,
+      minStart: Math.min(-1, 6 - length),
+      maxStart: -1,
+    }),
+  );
+}
+
+function positiveModuloBigInt(value: bigint, divisor: bigint): bigint {
+  const remainder = value % divisor;
+  return remainder < 0n ? remainder + divisor : remainder;
+}
+
+export function closeFifthChain(
+  space: MusicalSpace,
+  pitch: PythagoreanMonzo,
+  start: number,
+): Result<PythagoreanMonzo, PitchError> {
+  const range = fifthChainRange(space);
+  if (!range.ok) return range;
+  if (
+    !Number.isSafeInteger(start) ||
+    !Number.isSafeInteger(pitch.two) ||
+    !Number.isSafeInteger(pitch.three)
+  ) {
+    return err(
+      pitchError('OutOfRange', '五度列の位置が安全な整数ではありません。'),
+    );
+  }
+
+  const period = samePitchPeriod(space);
+  if (!period.ok) return period;
+  const length = BigInt(range.value.length);
+  const targetThree =
+    BigInt(start) +
+    positiveModuloBigInt(BigInt(pitch.three) - BigInt(start), length);
+  const cycleThree = BigInt(period.value.three);
+  const cycleCount = (targetThree - BigInt(pitch.three)) / cycleThree;
+  const targetTwo = BigInt(pitch.two) + cycleCount * BigInt(period.value.two);
+  if (!safeExponent(targetTwo) || !safeExponent(targetThree)) {
+    return err(
+      pitchError('OutOfRange', '閉じた五度列の指数が安全な整数の範囲外です。'),
+    );
+  }
+  return ok(
+    Object.freeze({ two: Number(targetTwo), three: Number(targetThree) }),
+  );
 }
 
 export function stepOffset(
