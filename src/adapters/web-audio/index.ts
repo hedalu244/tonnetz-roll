@@ -192,7 +192,7 @@ export function createWebAudioPort(
 
     try {
       voice.gain.gain.cancelAndHoldAtTime(cutAt);
-      if (cutAt <= voice.startsAt) voice.gain.gain.setValueAtTime(0, cutAt);
+      restoreEnvelopeThrough(voice, cutAt);
       voice.gain.gain.linearRampToValueAtTime(0, fadeEnd);
       voice.oscillator.stop(stopAt);
     } catch {

@@ -549,7 +549,7 @@ interface AudioPort {
 
 **試聴:** 独立Runのvoiceとして予約し、押している間鳴らす。長い上限の長さで予約し、離したときに止める。離した時点で下限の長さに達していなければ、達するまで鳴らす(`AuditionRequest` の `stop.mode = 'finish'`)。素早いクリックでも音高を確認できるようにするためである。キャンセルでは直ちに切る(`'cut'`)。下限まで鳴らしている音も、次の試聴・解放で切る。
 
-内蔵音源は `AudioConfig.safetySeconds` 以降に開始・取消を予約し、`minEnvelopeSeconds` 以上の直線で立ち上げ・減衰する。`voiceGain` と `limiter` は和音の余裕を決める。取消は早い時刻を優先し、減衰後に停止する。`AuditionRequest` の `start`・`stop` はポインタの単音、`start-voice`・`stop-voice` はキーで識別する多声、`stop-all` は全試聴の取消を表す。各voiceは再生と独立し、非同期の初期化中に解放や取消が来ても別の鍵を失わない。C07は予定の安全幅と連続性、C11・C12は鍵ごとの試聴と最小時間、波形E2Eは開始・取消・停止の連続性と和音の音量を保証する。
+内蔵音源は `AudioConfig.safetySeconds` 以降に開始・取消を予約し、`minEnvelopeSeconds` 以上の直線で立ち上げ・減衰する。`voiceGain` と `limiter` は和音の余裕を決める。取消は早い時刻を優先し、取消時刻まで元の音量変化を保ち、その時点の値を明示的な始点として減衰後に停止する。`AuditionRequest` の `start`・`stop` はポインタの単音、`start-voice`・`stop-voice` はキーで識別する多声、`stop-all` は全試聴の取消を表す。各voiceは再生と独立し、非同期の初期化中に解放や取消が来ても別の鍵を失わない。C07は予定の安全幅と連続性、C11・C12は鍵ごとの試聴と最小時間、波形E2Eは開始・取消・停止の連続性と和音の音量を保証する。
 
 **発音先:** `planWindow`・`overlappingVoices` が返すノートのvoiceは `NoteVoicePlan`(トラックと音高を持つ)で、メトロノームのvoiceは `VoicePlan` のままである。計画は打楽器トラックのノートも含み、鳴らすかどうかは `audibleTrackIds(project, session, destination)` が決める(`'built-in'` では打楽器を除き、`'midi-device'` では含める)。試聴の `start-voice` は行き先の `trackId` を持つ。MIDIへの変換は次の関数で行う([design 第13.3節](design.md#section-13-3))。
 

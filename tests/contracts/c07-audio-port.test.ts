@@ -269,11 +269,11 @@ describe('C07 Web Audio port', () => {
     );
 
     expect(context.gains[1]?.gain.held).toEqual([0.012]);
-    expect(context.gains[1]?.gain.events.at(-1)).toEqual({
-      kind: 'ramp',
-      value: 0,
-      time: 0.062,
-    });
+    const peak = (96 / 127) * 0.125;
+    expect(context.gains[1]?.gain.events.slice(-2)).toEqual([
+      { kind: 'ramp', value: peak * 0.2, time: 0.012 },
+      { kind: 'ramp', value: 0, time: 0.062 },
+    ]);
     expect(context.oscillators[0]?.stops).toEqual([1.05, 0.062]);
     audio.dispose();
   });
@@ -296,6 +296,10 @@ describe('C07 Web Audio port', () => {
     audio.cancelRun(run, audioTime(0.3));
 
     expect(context.gains[1]?.gain.held).toEqual([0.33]);
+    const peak = (96 / 127) * 0.125;
+    const releaseStart = context.gains[1]?.gain.events.at(-2);
+    expect(releaseStart).toMatchObject({ kind: 'ramp', time: 0.33 });
+    expect(releaseStart?.value).toBeCloseTo(peak * 0.4, 14);
     expect(context.gains[1]?.gain.events.at(-1)).toEqual({
       kind: 'ramp',
       value: 0,
@@ -438,6 +442,99 @@ describe('C07 Web Audio port', () => {
       { kind: 'ramp', value: 0, time: 0.1 },
     ]);
     expect(context.oscillators[0]?.stops).toEqual([1.05, 0.1]);
+    audio.dispose();
+  });
+
+  test.each(['cancelRun', 'cancelVoices', 'stopAll'] as const)(
+    'preserves the held peak when %s cancels before the reserved release',
+    async (cancelThrough) => {
+      FakeAudioContext.latest = null;
+      const audio = createWebAudioPort(
+        createDefaultAudioConfig(),
+        FAKE_CONTEXT,
+      );
+      await audio.ensureReady();
+      const context = currentFakeContext();
+      const run = runId(`run-held-cancel-${cancelThrough}`);
+      const plan = deepFreeze(voicePlan(`voice-held-${cancelThrough}`, 0, 2));
+      const voiceIds = deepFreeze([plan.voiceId]);
+      expect(audio.schedule(run, deepFreeze([plan])).ok).toBe(true);
+      if (context === null) throw new Error('audio context fixture is missing');
+      context.currentTime = 1;
+
+      if (cancelThrough === 'cancelRun') {
+        audio.cancelRun(run, audioTime(1));
+      } else if (cancelThrough === 'cancelVoices') {
+        audio.cancelVoices(run, voiceIds, audioTime(1));
+      } else {
+        audio.stopAll(audioTime(1));
+      }
+
+      const peak = (96 / 127) * 0.125;
+      expect(context.gains[1]?.gain.held).toEqual([1.01]);
+      expect(context.gains[1]?.gain.events.slice(-2)).toEqual([
+        { kind: 'ramp', value: peak, time: 1.01 },
+        { kind: 'ramp', value: 0, time: 1.06 },
+      ]);
+      expect(context.oscillators[0]?.stops).toEqual([2.05, 1.06]);
+      expect(plan).toEqual(voicePlan(`voice-held-${cancelThrough}`, 0, 2));
+      expect(voiceIds).toEqual([plan.voiceId]);
+      audio.dispose();
+    },
+  );
+
+  test('adds an earlier start point when an existing future cancellation moves earlier', async () => {
+    FakeAudioContext.latest = null;
+    const audio = createWebAudioPort(createDefaultAudioConfig(), FAKE_CONTEXT);
+    await audio.ensureReady();
+    const context = currentFakeContext();
+    const run = runId('run-earlier-held-cancel');
+    const plan = deepFreeze(voicePlan('voice-earlier-held-cancel', 0, 1.06));
+    expect(audio.schedule(run, deepFreeze([plan])).ok).toBe(true);
+    if (context === null) throw new Error('audio context fixture is missing');
+    context.currentTime = 1;
+
+    audio.cancelRun(run, audioTime(1.05));
+    context.currentTime = 1.01;
+    audio.cancelRun(run, audioTime(1.02));
+
+    const peak = (96 / 127) * 0.125;
+    expect(context.gains[1]?.gain.held).toEqual([1.05, 1.02]);
+    expect(context.gains[1]?.gain.events.slice(-4)).toEqual([
+      { kind: 'ramp', value: peak, time: 1.05 },
+      { kind: 'ramp', value: 0, time: 1.1 },
+      { kind: 'ramp', value: peak, time: 1.02 },
+      { kind: 'ramp', value: 0, time: 1.07 },
+    ]);
+    expect(context.oscillators[0]?.stops).toEqual([1.11, 1.1, 1.07]);
+    expect(plan).toEqual(voicePlan('voice-earlier-held-cancel', 0, 1.06));
+    audio.dispose();
+  });
+
+  test('reconstructs a held peak when cancelAndHoldAtTime is unavailable', async () => {
+    FakeAudioContext.latest = null;
+    const audio = createWebAudioPort(createDefaultAudioConfig(), FAKE_CONTEXT);
+    await audio.ensureReady();
+    const context = currentFakeContext();
+    const run = runId('run-fallback-held-cancel');
+    const plan = deepFreeze(voicePlan('voice-fallback-held-cancel', 0, 2));
+    expect(audio.schedule(run, deepFreeze([plan])).ok).toBe(true);
+    if (context === null) throw new Error('audio context fixture is missing');
+    context.currentTime = 1;
+    const gain = context.gains[1]?.gain;
+    if (gain === undefined) throw new Error('voice gain fixture is missing');
+    gain.cancelAndHoldAtTime = undefined;
+
+    audio.cancelRun(run, audioTime(1));
+
+    const peak = (96 / 127) * 0.125;
+    expect(gain.cancelled).toEqual([1.01]);
+    expect(gain.events.slice(-2)).toEqual([
+      { kind: 'ramp', value: peak, time: 1.01 },
+      { kind: 'ramp', value: 0, time: 1.06 },
+    ]);
+    expect(context.oscillators[0]?.stops).toEqual([2.05, 1.06]);
+    expect(plan).toEqual(voicePlan('voice-fallback-held-cancel', 0, 2));
     audio.dispose();
   });
 
