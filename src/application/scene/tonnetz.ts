@@ -3,6 +3,9 @@ import { pitchToPoint, representativeProjection } from '../../core/geometry';
 import type { Point, Rect, TonnetzTransform } from '../../core/geometry';
 import { log2HzToY } from '../../core/geometry';
 import {
+  closeFifthChain,
+  fifthChainRange,
+  formatPythagoreanPitchClass,
   representGridStep,
   resolvePitch,
   samePitchPeriod,
@@ -51,6 +54,7 @@ export type TonnetzNodesInput = Readonly<{
   ringGapRatio: number;
   labelMinFontPx: number;
   spelledLabels: boolean;
+  fifthsStart: number;
   metrics: TonnetzMetrics;
   scale: Project['scaleMap'][number]['scale'];
   styles: SceneStyleResolver;
@@ -79,6 +83,23 @@ export function buildTonnetzNodes(
   const metrics = input.metrics;
   const drawnRadius = ringRadius + metrics.ringWidth / 2;
   const showLabel = metrics.labelFontSize >= input.labelMinFontPx;
+  const chainRange = fifthChainRange(space);
+  const fifthsStart = chainRange.ok
+    ? Math.max(
+        chainRange.value.minStart,
+        Math.min(input.fifthsStart, chainRange.value.maxStart),
+      )
+    : input.fifthsStart;
+  const labelForPitch = (
+    pitch: PythagoreanMonzo,
+    fallback: string | null,
+  ): string | null => {
+    if (!chainRange.ok) return fallback;
+    const closed = closeFifthChain(space, pitch, fifthsStart);
+    if (!closed.ok) return fallback;
+    const formatted = formatPythagoreanPitchClass(closed.value);
+    return formatted.ok ? formatted.value : fallback;
+  };
   const cycle = samePitchPeriod(space);
   if (!cycle.ok) return Object.freeze([]);
   const periodX =
@@ -103,6 +124,10 @@ export function buildTonnetzNodes(
     const representative = representGridStep(space, step, projection);
     if (!representative.ok) continue;
     const base = representative.value;
+    const closedLabel =
+      showLabel && !spelledLabels
+        ? labelForPitch(base, info.pitchClassName)
+        : null;
     const baseX = pitchToPoint(transform, base).x;
     // シアー時に領域の軸平行境界を逆変換すると候補が膨らむため、周期列を横方向で絞る。
     const first = (area.x - drawnRadius - baseX) / periodX;
@@ -148,7 +173,7 @@ export function buildTonnetzNodes(
           label: showLabel
             ? spelledLabels
               ? (spellPitchClass(pitchSystem, pitch) ?? info.pitchClassName)
-              : info.pitchClassName
+              : closedLabel
             : null,
           inScale: info.inScale,
           style: styles.surface(

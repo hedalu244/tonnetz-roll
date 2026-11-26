@@ -736,6 +736,14 @@ function layoutFrom(
     keyboardWidthPx: size('keyboardWidthPx'),
     velocityLaneHeightPx: size('velocityLaneHeightPx'),
   };
+  const tonnetzFifthsStart = fieldOrDefault(
+    input,
+    'tonnetzFifthsStart',
+    defaults.tonnetzFifthsStart,
+    (value): value is number => Number.isSafeInteger(value),
+    'layout.tonnetzFifthsStart',
+    diagnostics,
+  );
   const flag = (key: LayoutFlagKey): boolean =>
     fieldOrDefault(
       input,
@@ -747,6 +755,7 @@ function layoutFrom(
     );
   return Object.freeze({
     ...sizes,
+    tonnetzFifthsStart,
     trackPanelVisible: flag('trackPanelVisible'),
     trackPanelMinimized: flag('trackPanelMinimized'),
     tonnetzVisible: flag('tonnetzVisible'),

@@ -100,6 +100,7 @@ export type {
   PitchClassPresetParams,
 } from './appearance-presets';
 export { applyConfigPatch, applyLayoutPatch, resolveConfig } from './resolve';
+export { fifthChainRange } from '../../core/pitch';
 export {
   normalizeBindingKey,
   normalizeKeyChord,

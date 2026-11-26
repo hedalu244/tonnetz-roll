@@ -69,6 +69,50 @@ describe('C10 layout configuration', () => {
     expect(Object.isFrozen(partial.config.layout)).toBe(true);
   });
 
+  test('defaults, repairs, and patches the Tonnetz fifth-chain start independently', () => {
+    const missing = resolveConfig(
+      DEFAULTS,
+      deepFreeze({ version: 0, layout: { tonnetzWidthPx: 260 } }),
+    );
+    expect(missing.config.layout.tonnetzFifthsStart).toBe(-1);
+    expect(missing.diagnostics).toEqual([]);
+
+    const invalid = resolveConfig(
+      DEFAULTS,
+      deepFreeze({
+        version: 0,
+        layout: { tonnetzFifthsStart: 1.5, keyboardVisible: false },
+      }),
+    );
+    expect(invalid.config.layout.tonnetzFifthsStart).toBe(-1);
+    expect(invalid.config.layout.keyboardVisible).toBe(false);
+    expect(invalid.diagnostics).toEqual([
+      {
+        path: 'layout.tonnetzFifthsStart',
+        code: 'InvalidValue',
+        message: DIAGNOSTIC_MESSAGE,
+      },
+    ]);
+
+    const patched = applyConfigPatch(
+      DEFAULTS,
+      deepFreeze({ layout: { tonnetzFifthsStart: -3 } }),
+    );
+    expect(patched.ok).toBe(true);
+    if (!patched.ok) return;
+    expect(patched.value.layout.tonnetzFifthsStart).toBe(-3);
+    expect(patched.value.layout.tonnetzWidthPx).toBe(
+      DEFAULTS.layout.tonnetzWidthPx,
+    );
+
+    for (const value of [1.5, Number.NaN, Number.POSITIVE_INFINITY, '0']) {
+      const rejected = applyRawPatch(
+        deepFreeze({ layout: { tonnetzFifthsStart: value } }),
+      );
+      expect(rejected.ok).toBe(false);
+    }
+  });
+
   test('fills the velocity lane height when reading the P3C layout shape', () => {
     const resolved = resolveConfig(
       DEFAULTS,

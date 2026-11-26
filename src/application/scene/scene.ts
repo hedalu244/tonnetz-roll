@@ -241,6 +241,7 @@ export function createSceneBuilder(): (input: SceneInput) => EditorScene {
         ringGapRatio: input.view.tonnetzRingGapRatio,
         labelMinFontPx: input.view.tonnetzLabelMinFontPx,
         spelledLabels: input.layoutPreferences.tonnetzSpelledLabels,
+        fifthsStart: input.layoutPreferences.tonnetzFifthsStart,
         metrics,
         scale: displayScale,
         styles,

@@ -120,6 +120,28 @@ function createRuntime(
 }
 
 describe('C12 settings runtime', () => {
+  test('persists the Tonnetz fifth-chain start without changing project history', async () => {
+    const settings = new FakeSettings();
+    const editor = createRuntime(settings);
+    const initial = editor.getSnapshot();
+    dispatchEditorIntent(editor, {
+      type: 'update-layout',
+      patch: deepFreeze({ tonnetzFifthsStart: -5 }),
+    });
+    const changed = editor.getSnapshot();
+    expect(changed.layoutPreferences.tonnetzFifthsStart).toBe(-5);
+    expect(changed.editor.project).toBe(initial.editor.project);
+    expect(changed.canUndo).toBe(initial.canUndo);
+    expect(changed.canRedo).toBe(initial.canRedo);
+    expect(changed.dirty).toBe(initial.dirty);
+    await flush();
+    expect(settings.writes).toHaveLength(1);
+    expect(settings.writes[0]).toMatchObject({
+      layout: { tonnetzFifthsStart: -5 },
+    });
+    editor.dispose();
+  });
+
   test('publishes mouse preferences and keeps snapshots and adjacent settings stable', async () => {
     const settings = new FakeSettings();
     const defaults = createDefaultAppConfig();

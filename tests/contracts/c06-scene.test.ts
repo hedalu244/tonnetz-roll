@@ -850,7 +850,7 @@ describe('C06 scene', () => {
       ({ pitch }) => pitch.two === 4 && pitch.three === -2,
     );
 
-    expect(regularNode?.label).toBe('A#');
+    expect(regularNode?.label).toBe('A♯');
     expect(spelledNode?.label).toBe('B♭');
     const withoutLabels = (nodes: typeof regular.tonnetz.nodes) =>
       nodes.map((node) =>
@@ -896,6 +896,133 @@ describe('C06 scene', () => {
         ({ pitch }) => pitch.two === 4 && pitch.three === -2,
       )?.label,
     ).toBeNull();
+  });
+
+  test('closes Tonnetz labels in a non-twelve-step tuning without adding pitch metadata', () => {
+    const base = createDefaultProject();
+    const space: Project['space'] = {
+      ...base.space,
+      tuning: {
+        kind: 'equal-step',
+        originHz: base.space.tuning.originHz,
+        periodRatio: { numerator: 2, denominator: 1 },
+        stepsPerPeriod: 19,
+        generatorSteps: [19, 30],
+      },
+    };
+    const project = { ...base, space };
+    const scene = sceneWith(
+      makeInput(project, {
+        tonnetzShape: stretchedResolvedTonnetzShape(0.1),
+        view: { ...createDefaultViewConfig(), tonnetzLabelMinFontPx: 0 },
+      }),
+    );
+    const node = scene.tonnetz.nodes.find(
+      ({ pitch }) => pitch.two === 4 && pitch.three === -2,
+    );
+    expect(node).toBeDefined();
+    expect(node?.label).toBe('A♯♯');
+    expect(node).toMatchObject({
+      colorIndex: null,
+      noteName: null,
+      keyShape: null,
+      inScale: null,
+    });
+  });
+
+  test('updates only Tonnetz labels when the fifth-chain start changes', () => {
+    const base = createDefaultProject();
+    const space: Project['space'] = {
+      ...base.space,
+      tuning: {
+        kind: 'equal-step',
+        originHz: base.space.tuning.originHz,
+        periodRatio: { numerator: 2, denominator: 1 },
+        stepsPerPeriod: 19,
+        generatorSteps: [19, 30],
+      },
+    };
+    const project = { ...base, space };
+    const input = makeInput(project, {
+      tonnetzShape: stretchedResolvedTonnetzShape(0.1),
+      view: { ...createDefaultViewConfig(), tonnetzLabelMinFontPx: 0 },
+    });
+    const build = createSceneBuilder();
+    const first = build(
+      deepFreeze({
+        ...input,
+        layoutPreferences: {
+          ...input.layoutPreferences,
+          tonnetzFifthsStart: -1,
+        },
+      }),
+    );
+    const second = build(
+      deepFreeze({
+        ...input,
+        layoutPreferences: {
+          ...input.layoutPreferences,
+          tonnetzFifthsStart: -13,
+        },
+      }),
+    );
+    expect(first.geometry).toBe(second.geometry);
+    expect(first.pitchRows).toBe(second.pitchRows);
+    expect(first.keyboard).toBe(second.keyboard);
+    const firstClosed = first.tonnetz.nodes.find(
+      ({ pitch }) => pitch.two === 4 && pitch.three === -2,
+    );
+    const secondClosed = second.tonnetz.nodes.find(
+      ({ pitch }) => pitch.two === 4 && pitch.three === -2,
+    );
+    expect(firstClosed?.label).toBe('A♯♯');
+    expect(secondClosed?.label).toBe('B♭');
+    expect(first.tonnetz.nodes.map(({ pitch }) => pitch)).toEqual(
+      second.tonnetz.nodes.map(({ pitch }) => pitch),
+    );
+    const clamped = build(
+      deepFreeze({
+        ...input,
+        layoutPreferences: {
+          ...input.layoutPreferences,
+          tonnetzFifthsStart: Number.MAX_SAFE_INTEGER,
+        },
+      }),
+    );
+    expect(
+      clamped.tonnetz.nodes.find(
+        ({ pitch }) => pitch.two === 4 && pitch.three === -2,
+      )?.label,
+    ).toBe('A♯♯');
+
+    const spelledAtStart = build(
+      deepFreeze({
+        ...input,
+        layoutPreferences: {
+          ...input.layoutPreferences,
+          tonnetzSpelledLabels: true,
+          tonnetzFifthsStart: -1,
+        },
+      }),
+    );
+    const spelledAtOtherStart = build(
+      deepFreeze({
+        ...input,
+        layoutPreferences: {
+          ...input.layoutPreferences,
+          tonnetzSpelledLabels: true,
+          tonnetzFifthsStart: -13,
+        },
+      }),
+    );
+    expect(
+      spelledAtStart.tonnetz.nodes.map(({ pitch, label }) => [pitch, label]),
+    ).toEqual(
+      spelledAtOtherStart.tonnetz.nodes.map(({ pitch, label }) => [
+        pitch,
+        label,
+      ]),
+    );
   });
 
   test('builds generic step rows without requiring a MIDI alias', () => {

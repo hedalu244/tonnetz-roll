@@ -40,6 +40,18 @@ describe('C10 startup configuration notices', () => {
       '保存した設定のトネッツ図の変形の一部を既定値に戻しました。 設定値が不正です。',
     ]);
   });
+  test('names Tonnetz spelling when restoring an invalid fifth-chain start', () => {
+    const issues = deepFreeze([
+      {
+        path: 'layout.tonnetzFifthsStart',
+        code: 'InvalidValue',
+        message: '設定値が不正です。',
+      },
+    ] satisfies readonly ConfigIssue[]);
+    expect(startupConfigNotices(issues)).toEqual([
+      '保存した設定のトネッツ図の綴りを既定値に戻しました。 設定値が不正です。',
+    ]);
+  });
   test.each([
     {
       code: 'InvalidConfig',

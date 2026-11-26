@@ -55,14 +55,16 @@ const TRACK_PANEL_LAYOUT_KEYS: ReadonlySet<keyof LayoutPreferences> = new Set([
   'trackPanelMinimized',
 ]);
 
-// 編集面の配置はトラック一覧の項目を読まないため。
+// 配置計算はトラック一覧の設定と綴りの開始位置を使わないため。
 export function sameEditorAreaPreferences(
   left: LayoutPreferences,
   right: LayoutPreferences,
 ): boolean {
   return (Object.keys(left) as (keyof LayoutPreferences)[]).every(
     (key) =>
-      TRACK_PANEL_LAYOUT_KEYS.has(key) || Object.is(left[key], right[key]),
+      key === 'tonnetzFifthsStart' ||
+      TRACK_PANEL_LAYOUT_KEYS.has(key) ||
+      Object.is(left[key], right[key]),
   );
 }
 

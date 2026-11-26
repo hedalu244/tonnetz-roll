@@ -178,6 +178,7 @@ const DEFAULT_ROLL_MIN_WIDTH_PX = 160 satisfies number;
 const DEFAULT_VELOCITY_LANE_MIN_HEIGHT_PX = 48 satisfies number;
 const DEFAULT_ROLL_MIN_HEIGHT_PX = 96 satisfies number;
 const DEFAULT_LAYOUT_KEYBOARD_STEP_PX = 16 satisfies number;
+const DEFAULT_TONNETZ_FIFTHS_START = -1 satisfies number;
 const DEFAULT_SCROLLBAR_SIZE_PX = 12 satisfies number;
 const DEFAULT_MIN_GRID_LINE_SPACING_PX = 10 satisfies number;
 const DEFAULT_MIN_BAR_LABEL_SPACING_PX = 40 satisfies number;
@@ -1230,6 +1231,7 @@ export function createDefaultLayoutPreferences(): LayoutPreferences {
     tempoLaneVisible: true,
     meterLaneVisible: true,
     scaleLaneVisible: true,
+    tonnetzFifthsStart: DEFAULT_TONNETZ_FIFTHS_START,
   });
 }
 

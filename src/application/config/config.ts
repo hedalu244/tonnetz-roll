@@ -319,7 +319,9 @@ export type LayoutFlagKey =
   | 'scaleLaneVisible';
 
 export type LayoutPreferences = Readonly<
-  Record<LayoutSizeKey, number> & Record<LayoutFlagKey, boolean>
+  Record<LayoutSizeKey, number> &
+    Record<LayoutFlagKey, boolean> &
+    Readonly<{ tonnetzFifthsStart: number }>
 >;
 
 export type ModifierKey = (typeof MODIFIER_KEYS)[number];
