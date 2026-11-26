@@ -10,6 +10,7 @@ import {
   arrangeTonnetzAxes,
   matchesTonnetzArrangement,
   retargetTonnetzAxis,
+  sameConfigValue,
 } from '../application/config';
 import type {
   TonnetzDeformation,
@@ -21,7 +22,9 @@ import type {
 import type { MusicalSpace, PythagoreanMonzo } from '../core/model';
 import type { EditorIntent } from '../application/interaction';
 import { IntervalField } from './IntervalField';
+import { ResetButton } from './SettingControls';
 import { SliderNumberField } from './SliderNumberField';
+import { useDismissableLayer } from './useDismissableLayer';
 
 const PRESET_NAMES: Readonly<Record<TonnetzShapePresetId, string>> = {
   orthogonal: '直交トネッツ',
@@ -83,6 +86,11 @@ export function TonnetzShapeDialog({
   const [customMode, setCustomMode] = useState(false);
   const [draft, setDraft] = useState(shape);
   const [shapeIssue, setShapeIssue] = useState<TonnetzShapeIssue | null>(null);
+  useDismissableLayer({
+    layer: dialog,
+    active: true,
+    onDismiss: onClose,
+  });
   const intervalChoices = useMemo(
     () => listTonnetzIntervalChoices(space),
     [space],
@@ -115,34 +123,8 @@ export function TonnetzShapeDialog({
   }, [shape]);
 
   useEffect(() => {
-    const previousFocus = document.activeElement;
     presetInput.current?.focus();
-    function closeOutside(event: PointerEvent) {
-      if (
-        event.target instanceof Node &&
-        !dialog.current?.contains(event.target)
-      )
-        onClose();
-    }
-    function closeOnEscape(event: KeyboardEvent) {
-      if (event.key !== 'Escape') return;
-      event.preventDefault();
-      event.stopImmediatePropagation();
-      onClose();
-    }
-    const element = dialog.current;
-    document.addEventListener('pointerdown', closeOutside, true);
-    document.addEventListener('keydown', closeOnEscape, true);
-    return () => {
-      document.removeEventListener('pointerdown', closeOutside, true);
-      document.removeEventListener('keydown', closeOnEscape, true);
-      if (
-        previousFocus instanceof HTMLElement &&
-        element?.contains(document.activeElement)
-      )
-        previousFocus.focus();
-    };
-  }, [onClose]);
+  }, []);
 
   const matchedPreset = findTonnetzShapePreset(presets, draft) ?? 'custom';
   const selectedPreset = customMode ? 'custom' : matchedPreset;
@@ -287,11 +269,10 @@ export function TonnetzShapeDialog({
                           updateAxis(axisIndex, { horizontalPosition })
                         }
                       />
-                      <span
-                        className="tonnetz-shape-empty-item"
-                        aria-hidden="true"
-                      />
-                      <label className="tonnetz-axis-draw-edge">
+                      <span className="tonnetz-shape-item-name tonnetz-shape-indent-3">
+                        辺として描く
+                      </span>
+                      <div className="tonnetz-shape-component">
                         <input
                           type="checkbox"
                           aria-label={`軸${number}を辺として描く`}
@@ -302,8 +283,7 @@ export function TonnetzShapeDialog({
                             })
                           }
                         />
-                        辺として描く
-                      </label>
+                      </div>
                     </div>
                   );
                 })}
@@ -444,21 +424,23 @@ export function TonnetzShapeDialog({
           range={controlRanges.shear}
           onChange={(shear) => updateDeformation({ shear })}
         />
-        <button
-          className="tonnetz-shape-section-button"
-          type="button"
+        <ResetButton
+          label="変形"
+          text="変形を既定に戻す"
+          disabled={sameConfigValue(deformation, defaultDeformation)}
           onClick={restoreDeformation}
-        >
-          変形を戻す
-        </button>
+          className="tonnetz-shape-section-button"
+        />
       </section>
-      <button
-        className="tonnetz-shape-reset"
-        type="button"
+      <ResetButton
+        label="形と変形"
+        disabled={
+          sameConfigValue(draft, defaultShape) &&
+          sameConfigValue(deformation, defaultDeformation)
+        }
         onClick={restoreDefaults}
-      >
-        既定に戻す
-      </button>
+        className="tonnetz-shape-reset"
+      />
     </div>
   );
 }

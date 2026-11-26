@@ -2845,7 +2845,7 @@ dialog h2 {
 .tonnetz-shape-dialog {
   --tonnetz-shape-indent: 1em;
   --tonnetz-shape-subsection-gap: 16px;
-  --tonnetz-shape-label-width: 8em;
+  --tonnetz-shape-label-width: 9em;
   --tonnetz-shape-column-gap: 8px;
   position: absolute;
   z-index: 20;
@@ -2913,8 +2913,7 @@ dialog h2 {
 .tonnetz-shape-major-section {
   display: grid;
   grid-column: 1 / -1;
-  grid-template-columns: var(--tonnetz-shape-label-width) minmax(0, 1fr);
-  column-gap: var(--tonnetz-shape-column-gap);
+  grid-template-columns: subgrid;
   row-gap: 0;
   min-width: 0;
 }
@@ -2953,8 +2952,7 @@ dialog h2 {
 .tonnetz-shape-custom {
   display: grid;
   grid-column: 1 / -1;
-  grid-template-columns: var(--tonnetz-shape-label-width) minmax(0, 1fr);
-  column-gap: var(--tonnetz-shape-column-gap);
+  grid-template-columns: subgrid;
   row-gap: var(--tonnetz-shape-subsection-gap);
   min-width: 0;
   margin-top: var(--tonnetz-shape-subsection-gap);
@@ -2963,8 +2961,7 @@ dialog h2 {
 .tonnetz-shape-section {
   display: grid;
   grid-column: 1 / -1;
-  grid-template-columns: var(--tonnetz-shape-label-width) minmax(0, 1fr);
-  column-gap: var(--tonnetz-shape-column-gap);
+  grid-template-columns: subgrid;
   row-gap: 4px;
   min-width: 0;
 }
@@ -2990,6 +2987,7 @@ dialog h2 {
 .tonnetz-shape-edge-list {
   display: grid;
   grid-column: 1 / -1;
+  grid-template-columns: subgrid;
   min-width: 0;
 }
 
@@ -3004,8 +3002,8 @@ dialog h2 {
 .tonnetz-shape-axis,
 .tonnetz-shape-edge-row {
   display: grid;
-  grid-template-columns: var(--tonnetz-shape-label-width) minmax(0, 1fr);
-  column-gap: var(--tonnetz-shape-column-gap);
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
   row-gap: 4px;
   align-items: center;
   min-width: 0;
@@ -3021,12 +3019,6 @@ dialog h2 {
 
 .tonnetz-shape-indent-3 {
   padding-inline-start: calc(3 * var(--tonnetz-shape-indent));
-}
-
-.tonnetz-shape-empty-item {
-  display: block;
-  grid-column: 1;
-  min-width: 0;
 }
 
 .tonnetz-interval-field {
@@ -3078,15 +3070,6 @@ dialog h2 {
 .tonnetz-interval-view {
   margin-top: -2px;
   overflow-wrap: anywhere;
-}
-
-.tonnetz-axis-draw-edge {
-  display: flex;
-  grid-column: 2;
-  align-items: center;
-  gap: 6px;
-  min-height: 24px;
-  font-size: var(--type-control-label);
 }
 
 .tonnetz-shape-edge-controls {

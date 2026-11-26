@@ -94,7 +94,9 @@ test('changes geometry immediately, preserves row alignment and restores setting
   await expect(node).toHaveAttribute('cx', String(originalX));
   await restoredPreset.selectOption('janko');
   await expect(restoredPreset).toHaveValue('janko');
-  await restored.getByRole('button', { name: '既定に戻す' }).click();
+  await restored
+    .getByRole('button', { name: '形と変形を既定に戻す', exact: true })
+    .click();
   await expect(node).toHaveAttribute('cx', String(originalX));
   await restored.getByRole('button', { name: '閉じる' }).click();
   await expect(restored).toHaveCount(0);
@@ -302,7 +304,9 @@ test('applies shear and stretch live while keeping the preset and keyboard pitch
   ]);
 
   const resetDialog = await openShape(page);
-  await resetDialog.getByRole('button', { name: '変形を戻す' }).click();
+  await resetDialog
+    .getByRole('button', { name: '変形を既定に戻す', exact: true })
+    .click();
   await expect(resetDialog.getByLabel('トネッツ図のプリセット')).toHaveValue(
     'orthogonal',
   );
@@ -434,6 +438,83 @@ test('edits a custom axis position live, changes new keyboard pitches, and resto
   ).toHaveValue('-2');
 });
 
+test('disables reset buttons at defaults and aligns the custom shape checkboxes', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/');
+  const dialog = await openShape(page);
+  const deformationReset = dialog.getByRole('button', {
+    name: '変形を既定に戻す',
+    exact: true,
+  });
+  const allReset = dialog.getByRole('button', {
+    name: '形と変形を既定に戻す',
+    exact: true,
+  });
+  await expect(deformationReset).toBeDisabled();
+  await expect(allReset).toBeDisabled();
+
+  await dialog.getByRole('checkbox', { name: '左右反転' }).check();
+  await expect(deformationReset).toBeEnabled();
+  await expect(allReset).toBeEnabled();
+  await deformationReset.click();
+  await expect(deformationReset).toBeDisabled();
+  await expect(allReset).toBeDisabled();
+
+  await dialog.getByLabel('トネッツ図のプリセット').selectOption('custom');
+  const axisPosition = dialog.getByRole('spinbutton', {
+    name: '軸1の横の位置',
+  });
+  await axisPosition.fill('5');
+  await expect(deformationReset).toBeDisabled();
+  await expect(allReset).toBeEnabled();
+
+  const mirror = dialog.getByRole('checkbox', { name: '左右反転' });
+  const drawEdge = dialog.getByRole('checkbox', {
+    name: '軸1を辺として描く',
+  });
+  const mirrorBounds = await mirror.boundingBox();
+  const drawEdgeBounds = await drawEdge.boundingBox();
+  if (mirrorBounds === null || drawEdgeBounds === null)
+    throw new Error('チェックボックスの配置を取得できません。');
+  expect(Math.abs(mirrorBounds.x - drawEdgeBounds.x)).toBeLessThanOrEqual(1);
+
+  const textCenter = (element: Element) => {
+    const range = document.createRange();
+    range.selectNodeContents(element);
+    const bounds = range.getBoundingClientRect();
+    return bounds.y + bounds.height / 2;
+  };
+  const mirrorNameCenter = await dialog
+    .getByText('左右反転', { exact: true })
+    .evaluate(textCenter);
+  const drawEdgeNameCenter = await dialog
+    .getByText('辺として描く', { exact: true })
+    .first()
+    .evaluate(textCenter);
+  expect(
+    Math.abs(mirrorNameCenter - (mirrorBounds.y + mirrorBounds.height / 2)),
+  ).toBeLessThanOrEqual(1);
+  expect(
+    Math.abs(
+      drawEdgeNameCenter - (drawEdgeBounds.y + drawEdgeBounds.height / 2),
+    ),
+  ).toBeLessThanOrEqual(1);
+
+  await dialog.evaluate((element) => {
+    element.scrollTop = 100;
+  });
+  await expect(dialog.getByLabel('軸1を辺として描く')).toBeInViewport();
+  await expect(dialog.getByLabel('軸2を辺として描く')).toBeInViewport();
+  await expect(mirror).toBeInViewport();
+  await expect(deformationReset).toBeInViewport();
+  await expect(allReset).toBeInViewport();
+  await page.screenshot({
+    path: 'test-results/tonnetz-shape-custom-controls-1280x800.png',
+  });
+});
+
 test('edits interval names and exponents, then adds the first available edge', async ({
   page,
 }) => {
@@ -533,7 +614,9 @@ test('edits interval names and exponents, then adds the first available edge', a
   ]);
 
   const exponentDialog = await openShape(page);
-  await exponentDialog.getByRole('button', { name: '既定に戻す' }).click();
+  await exponentDialog
+    .getByRole('button', { name: '形と変形を既定に戻す', exact: true })
+    .click();
   await exponentDialog
     .getByLabel('トネッツ図のプリセット')
     .selectOption('custom');
@@ -923,7 +1006,7 @@ test('accepts repeated edges, draws one copy, and warns on the extra row', async
     .getByRole('button', { name: '追加の辺2を削除' })
     .boundingBox();
   const axisOneDrawEdge = await dialog
-    .locator('.tonnetz-axis-draw-edge')
+    .locator('.tonnetz-shape-axis .tonnetz-shape-component')
     .nth(0)
     .boundingBox();
   const axisTwoInterval = await dialog.getByLabel('軸2の音程').boundingBox();
@@ -1286,7 +1369,8 @@ test('keeps the custom shape editor inside the viewport and allows scrolling to 
     .getByLabel('軸1の横の位置（スライダー）')
     .boundingBox();
   const drawEdgeBounds = await dialog
-    .getByLabel('軸1を辺として描く')
+    .locator('.tonnetz-shape-axis .tonnetz-shape-component')
+    .first()
     .boundingBox();
   if (positionSliderBounds === null || drawEdgeBounds === null)
     throw new Error('横の位置と辺の設定を取得できません。');
@@ -1330,7 +1414,10 @@ test('keeps the custom shape editor inside the viewport and allows scrolling to 
   const deformationSection = dialog.locator('.tonnetz-deformation-section');
   await deformationSection.scrollIntoViewIfNeeded();
   await expect(
-    deformationSection.getByRole('button', { name: '変形を戻す' }),
+    deformationSection.getByRole('button', {
+      name: '変形を既定に戻す',
+      exact: true,
+    }),
   ).toBeInViewport();
   await expect(
     dialog.getByRole('heading', { name: '追加の辺' }),
@@ -1353,7 +1440,10 @@ test('keeps the custom shape editor inside the viewport and allows scrolling to 
   await page.screenshot({
     path: 'test-results/tonnetz-shape-lower-1280x800.png',
   });
-  const reset = dialog.getByRole('button', { name: '既定に戻す' });
+  const reset = dialog.getByRole('button', {
+    name: '形と変形を既定に戻す',
+    exact: true,
+  });
   await reset.scrollIntoViewIfNeeded();
   const headerBounds = await dialog
     .locator('.tonnetz-shape-header')

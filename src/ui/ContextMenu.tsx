@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { EditorIntent } from '../application/interaction';
 import type { ShortcutCommand } from '../application/config';
+import { useDismissableLayer } from './useDismissableLayer';
 
 export type ContextMenuSelection = Readonly<{
   notes: number;
@@ -69,6 +70,11 @@ export function ContextMenu({
   const menuRef = useRef<HTMLDivElement>(null);
   const firstItemRef = useRef<HTMLButtonElement>(null);
   const [adjustedPosition, setAdjustedPosition] = useState(position);
+  useDismissableLayer({
+    layer: menuRef,
+    active: true,
+    onDismiss: onClose,
+  });
 
   useLayoutEffect(() => {
     const menu = menuRef.current;
@@ -96,12 +102,7 @@ export function ContextMenu({
 
   useEffect(() => {
     firstItemRef.current?.focus();
-    const onPointerDown = (event: PointerEvent) => {
-      if (!menuRef.current?.contains(event.target as Node)) onClose();
-    };
-    window.addEventListener('pointerdown', onPointerDown, true);
-    return () => window.removeEventListener('pointerdown', onPointerDown, true);
-  }, [onClose]);
+  }, []);
 
   return (
     <div
@@ -111,12 +112,6 @@ export function ContextMenu({
       aria-label="編集メニュー"
       style={{ left: adjustedPosition.x, top: adjustedPosition.y }}
       onPointerDown={(event) => event.stopPropagation()}
-      onKeyDown={(event) => {
-        if (event.key !== 'Escape') return;
-        event.preventDefault();
-        event.stopPropagation();
-        onClose();
-      }}
     >
       {MENU_ITEMS.map(({ command, label }, index) => {
         const disabled = !commandEnabled(command, selection, canPaste);

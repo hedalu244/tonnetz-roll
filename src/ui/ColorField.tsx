@@ -11,6 +11,7 @@ import { SliderNumberField } from './SliderNumberField';
 import type { ColorFieldProps } from './ColorField.types';
 import { oklchCss } from './theme';
 import { sameOklchColor } from './sameOklchColor';
+import { useDismissableLayer } from './useDismissableLayer';
 
 export type { ColorFieldProps, ColorPickerRanges } from './ColorField.types';
 
@@ -36,7 +37,7 @@ export function ColorField({
   const callbacks = useRef({ onChange, onCommit, onPickerStateChange });
   callbacks.current = { onChange, onCommit, onPickerStateChange };
 
-  const closePicker = useCallback((restoreFocus: boolean): void => {
+  const closePicker = useCallback((): void => {
     const start = sessionStart.current;
     if (start === null) return;
     const finalColor = latest.current;
@@ -45,10 +46,16 @@ export function ColorField({
       pickerRoot.current.hidePopover();
     setPickerOpen(false);
     callbacks.current.onPickerStateChange?.(null);
-    if (restoreFocus) swatch.current?.focus();
     if (!sameOklchColor(start, finalColor))
       callbacks.current.onCommit?.(finalColor);
   }, []);
+
+  useDismissableLayer({
+    layer: pickerRoot,
+    active: pickerOpen,
+    ignore: swatch,
+    onDismiss: closePicker,
+  });
 
   const repositionPicker = useCallback((): void => {
     const panel = pickerRoot.current;
@@ -100,30 +107,6 @@ export function ColorField({
 
   useEffect(() => {
     if (!pickerOpen) return;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return;
-      event.preventDefault();
-      event.stopImmediatePropagation();
-      closePicker(true);
-    };
-    const onPointerDown = (event: PointerEvent) => {
-      if (
-        event.target instanceof Node &&
-        !pickerRoot.current?.contains(event.target) &&
-        !swatch.current?.contains(event.target)
-      )
-        closePicker(false);
-    };
-    document.addEventListener('pointerdown', onPointerDown);
-    document.addEventListener('keydown', onKeyDown, true);
-    return () => {
-      document.removeEventListener('pointerdown', onPointerDown);
-      document.removeEventListener('keydown', onKeyDown, true);
-    };
-  }, [closePicker, pickerOpen]);
-
-  useEffect(() => {
-    if (!pickerOpen) return;
     window.addEventListener('resize', repositionPicker);
     window.addEventListener('scroll', repositionPicker, true);
     return () => {
@@ -162,13 +145,13 @@ export function ColorField({
         aria-expanded={pickerOpen}
         onClick={() => {
           if (pickerOpen) {
-            closePicker(true);
+            closePicker();
             return;
           }
           sessionStart.current = color;
           latest.current = color;
           setPickerOpen(true);
-          callbacks.current.onPickerStateChange?.(() => closePicker(true));
+          callbacks.current.onPickerStateChange?.(closePicker);
         }}
       />
       {pickerOpen && (
@@ -181,13 +164,7 @@ export function ColorField({
           aria-label={`${label} の色選択`}
           onToggle={(event) => {
             if (event.currentTarget.matches(':popover-open')) return;
-            closePicker(false);
-          }}
-          onKeyDown={(event) => {
-            if (event.key !== 'Escape') return;
-            event.preventDefault();
-            event.stopPropagation();
-            closePicker(true);
+            closePicker();
           }}
         >
           <div className="appearance-picker-preview" style={previewStyle} />

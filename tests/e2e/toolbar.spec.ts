@@ -174,6 +174,24 @@ test('view menu check items expose their checked state and icon', async ({
   );
 });
 
+test('view menu check item returns focus to the summary after Enter', async ({
+  page,
+}) => {
+  await page.goto('/');
+  const summary = page.getByText('表示', { exact: true });
+  await summary.click();
+  const tonnetz = page.getByRole('button', {
+    name: 'トネッツ図',
+    exact: true,
+  });
+  await tonnetz.focus();
+  await expect(tonnetz).toBeFocused();
+
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.menu[open]')).toHaveCount(0);
+  await expect(summary).toBeFocused();
+});
+
 test('pressed buttons share the head color except check items and track rows', async ({
   page,
 }) => {

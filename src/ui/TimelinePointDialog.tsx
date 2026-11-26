@@ -8,6 +8,7 @@ import type {
 import type { RulerEditorTarget } from '../application/scene';
 import { TimelinePointFields } from './TimelinePointFields';
 import { TIMELINE_LANE_LABELS } from './areaLabels';
+import { useDismissableLayer } from './useDismissableLayer';
 
 type TimelinePointDialogProps = Readonly<{
   timelineEditor: TimelineEditorSnapshot;
@@ -53,26 +54,11 @@ function TimelinePointEditDialog({
     );
   }, [editorTarget.label, editorTarget.x, layout.ruler]);
 
-  useEffect(() => {
-    const closeOutside = (event: PointerEvent) => {
-      if (!dialog.current?.contains(event.target as Node))
-        onIntent({ type: 'close-timeline-editor' });
-    };
-    document.addEventListener('pointerdown', closeOutside, true);
-    return () =>
-      document.removeEventListener('pointerdown', closeOutside, true);
-  }, [onIntent]);
-
-  useEffect(() => {
-    const closeOnEscape = (event: globalThis.KeyboardEvent) => {
-      if (event.key !== 'Escape') return;
-      event.preventDefault();
-      event.stopPropagation();
-      onIntent({ type: 'close-timeline-editor' });
-    };
-    document.addEventListener('keydown', closeOnEscape, true);
-    return () => document.removeEventListener('keydown', closeOnEscape, true);
-  }, [onIntent]);
+  useDismissableLayer({
+    layer: dialog,
+    active: true,
+    onDismiss: () => onIntent({ type: 'close-timeline-editor' }),
+  });
 
   return (
     <div

@@ -1168,3 +1168,27 @@ test('invalid tempo stays in the add modal and does not add a point', async ({
     page.locator('[data-testid="time-axis-mark"][data-kind="tempo"]'),
   ).toHaveCount(0);
 });
+
+test('restores focus after Escape closes a change point dialog', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto('/');
+  const point = await lanePoint(page, 'tempo', 0.25);
+  const addDialog = await openTimelineDialogAt(page, 'tempo', point.x);
+  await addDialog.getByRole('button', { name: '追加' }).click();
+  const mark = page.locator(
+    '[data-testid="time-axis-mark"][data-kind="tempo"]',
+  );
+  await expect(mark).toHaveCount(1);
+  await page.keyboard.press('Escape');
+  await expect(addDialog).toHaveCount(0);
+
+  const focusTarget = page.getByRole('img', { name: 'Tonnetz Roll エディタ' });
+  await focusTarget.focus();
+  await expect(focusTarget).toBeFocused();
+  const dialog = await openTimelineDialogAtMark(page, 'tempo', mark);
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect(focusTarget).toBeFocused();
+});

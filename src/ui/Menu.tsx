@@ -2,12 +2,12 @@ import {
   createContext,
   useCallback,
   useContext,
-  useLayoutEffect,
   useRef,
   useState,
 } from 'react';
 import type { JSX, ReactNode } from 'react';
 import { Icon } from './Icon';
+import { useDismissableLayer } from './useDismissableLayer';
 
 const MenuCloseContext = createContext<(() => void) | null>(null);
 
@@ -30,38 +30,15 @@ export function Menu({
   const close = useCallback(() => {
     if (menu.current !== null) menu.current.open = false;
   }, []);
-  const closeAndFocus = useCallback(() => {
+  const closeAndFocusSummary = useCallback(() => {
     close();
     menu.current?.querySelector('summary')?.focus();
   }, [close]);
-  const onPointerDown = useCallback(
-    (event: PointerEvent) => {
-      if (event.target instanceof Node && menu.current?.contains(event.target))
-        return;
-      close();
-    },
-    [close],
-  );
-  const onKeyDown = useCallback(
-    (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return;
-      event.preventDefault();
-      event.stopPropagation();
-      event.stopImmediatePropagation();
-      closeAndFocus();
-    },
-    [closeAndFocus],
-  );
-
-  useLayoutEffect(() => {
-    if (!open) return;
-    document.addEventListener('pointerdown', onPointerDown, true);
-    document.addEventListener('keydown', onKeyDown, true);
-    return () => {
-      document.removeEventListener('pointerdown', onPointerDown, true);
-      document.removeEventListener('keydown', onKeyDown, true);
-    };
-  }, [onKeyDown, onPointerDown, open]);
+  useDismissableLayer({
+    layer: menu,
+    active: open,
+    onDismiss: close,
+  });
 
   return (
     <details
@@ -93,7 +70,7 @@ export function Menu({
       <summary aria-label={ariaLabel} aria-pressed={pressed}>
         {label}
       </summary>
-      <MenuCloseContext.Provider value={closeAndFocus}>
+      <MenuCloseContext.Provider value={closeAndFocusSummary}>
         <div className="menu-items" ref={menuItems}>
           {children}
         </div>
