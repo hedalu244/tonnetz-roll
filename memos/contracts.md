@@ -825,6 +825,8 @@ type TonnetzDisplayPreferences = Readonly<{
   nodeSize: number; // 最も近いノードの間隔に対する直径の比。有限の正数
   pitchClassGlow: boolean; // ピッチクラス単位のサブ発光を表示するか
   ringWidthRatio: number; // ノード半径に対するリングの線幅。有限の正数で上限以下
+  labelFontRatio: number; // ノード半径に対するラベルの文字サイズ。有限の正数
+  labelMinFontPx: number; // ラベルを表示する文字サイズの下限。0以上の有限のCSSピクセル
 }>;
 declare const TONNETZ_RING_WIDTH_RATIO_MAX: 0.5;
 declare function findTonnetzShapePreset(presets: TonnetzShapePresets, shape: TonnetzShape): TonnetzShapePresetId | null;

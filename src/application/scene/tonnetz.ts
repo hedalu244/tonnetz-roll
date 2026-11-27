@@ -41,7 +41,9 @@ export function tonnetzMetrics(input: TonnetzMetricsInput): TonnetzMetrics {
     edgeWidth: nodeRadius * finiteNonNegative(input.edgeWidthRatio),
     nodeBorderWidth: nodeRadius * finiteNonNegative(input.nodeBorderWidthRatio),
     ringWidth: nodeRadius * finiteNonNegative(input.ringWidthRatio),
-    labelFontSize: nodeRadius * finiteNonNegative(input.labelFontRatio),
+    labelFontSize: finiteNonNegative(
+      nodeRadius * finiteNonNegative(input.labelFontRatio),
+    ),
   });
 }
 

@@ -863,14 +863,15 @@ describe('C06 scene', () => {
       withoutLabels(spelled.tonnetz.nodes),
     );
 
-    const smallLabelView = {
-      ...view,
-      tonnetzLabelMinFontPx: Number.MAX_SAFE_INTEGER,
+    const hiddenLabelsDisplay = {
+      ...createDefaultAppConfig().tonnetzDisplay,
+      labelMinFontPx: Number.MAX_SAFE_INTEGER,
     };
     const hiddenRegular = buildScene(
       deepFreeze(
         makeInput(project, {
-          view: smallLabelView,
+          view,
+          tonnetzDisplay: hiddenLabelsDisplay,
           tonnetzShape: shape.value,
         }),
       ),
@@ -878,7 +879,8 @@ describe('C06 scene', () => {
     const hiddenSpelled = buildScene(
       deepFreeze(
         makeInput(project, {
-          view: smallLabelView,
+          view,
+          tonnetzDisplay: hiddenLabelsDisplay,
           tonnetzShape: shape.value,
           layoutPreferences: {
             ...createDefaultAppConfig().layout,
@@ -915,7 +917,10 @@ describe('C06 scene', () => {
     const scene = sceneWith(
       makeInput(project, {
         tonnetzShape: stretchedResolvedTonnetzShape(0.1),
-        view: { ...createDefaultViewConfig(), tonnetzLabelMinFontPx: 0 },
+        tonnetzDisplay: {
+          ...createDefaultAppConfig().tonnetzDisplay,
+          labelMinFontPx: 0,
+        },
       }),
     );
     const node = scene.tonnetz.nodes.find(
@@ -946,7 +951,10 @@ describe('C06 scene', () => {
     const project = { ...base, space };
     const input = makeInput(project, {
       tonnetzShape: stretchedResolvedTonnetzShape(0.1),
-      view: { ...createDefaultViewConfig(), tonnetzLabelMinFontPx: 0 },
+      tonnetzDisplay: {
+        ...createDefaultAppConfig().tonnetzDisplay,
+        labelMinFontPx: 0,
+      },
     });
     const build = createSceneBuilder();
     const first = build(
@@ -1369,7 +1377,12 @@ describe('C06 scene', () => {
   test('hides every Tonnetz label below the minimum font size', () => {
     const project = createDefaultProject();
     const session = createDefaultSession(project);
-    const sceneAt = (pitchRowHeight: number, minimumFontPx?: number) =>
+    const sceneAt = (
+      pitchRowHeight: number,
+      displayChanges: Partial<
+        ReturnType<typeof createDefaultAppConfig>['tonnetzDisplay']
+      > = {},
+    ) =>
       sceneWith(
         makeInput(project, {
           session: {
@@ -1380,14 +1393,10 @@ describe('C06 scene', () => {
               scrollY: session.viewport.scrollY * (pitchRowHeight / 16),
             },
           },
-          ...(minimumFontPx === undefined
-            ? {}
-            : {
-                view: {
-                  ...createDefaultViewConfig(),
-                  tonnetzLabelMinFontPx: minimumFontPx,
-                },
-              }),
+          tonnetzDisplay: {
+            ...createDefaultAppConfig().tonnetzDisplay,
+            ...displayChanges,
+          },
         }),
       );
 
@@ -1406,11 +1415,17 @@ describe('C06 scene', () => {
       );
     }
 
-    const atMinimum = sceneAt(32, 26);
+    const atMinimum = sceneAt(32, {
+      labelFontRatio: 13 / 28,
+      labelMinFontPx: 26,
+    });
     expect(atMinimum.tonnetz.nodes.every(({ label }) => label !== null)).toBe(
       true,
     );
-    const belowMinimum = sceneAt(32, 26.5);
+    const belowMinimum = sceneAt(32, {
+      labelFontRatio: 13 / 28,
+      labelMinFontPx: 26.5,
+    });
     expect(
       belowMinimum.tonnetz.nodes.every(({ label }) => label === null),
     ).toBe(true);

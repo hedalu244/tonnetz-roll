@@ -229,7 +229,7 @@ export function createSceneBuilder(): (input: SceneInput) => EditorScene {
       edgeWidthRatio: input.view.tonnetzEdgeWidthRatio,
       nodeBorderWidthRatio: input.view.tonnetzNodeBorderWidthRatio,
       ringWidthRatio: input.tonnetzDisplay.ringWidthRatio,
-      labelFontRatio: input.view.tonnetzLabelFontRatio,
+      labelFontRatio: input.tonnetzDisplay.labelFontRatio,
     });
     const baseNodes = reuseBaseNodes(
       staticNodesFor({
@@ -239,7 +239,7 @@ export function createSceneBuilder(): (input: SceneInput) => EditorScene {
         transform: contentGeometry.tonnetz,
         nodeRadius,
         ringGapRatio: input.view.tonnetzRingGapRatio,
-        labelMinFontPx: input.view.tonnetzLabelMinFontPx,
+        labelMinFontPx: input.tonnetzDisplay.labelMinFontPx,
         spelledLabels: input.layoutPreferences.tonnetzSpelledLabels,
         fifthsStart: input.layoutPreferences.tonnetzFifthsStart,
         metrics,

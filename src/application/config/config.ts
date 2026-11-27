@@ -235,6 +235,8 @@ export type TonnetzDisplayPreferences = Readonly<{
   nodeSize: number;
   pitchClassGlow: boolean;
   ringWidthRatio: number;
+  labelFontRatio: number;
+  labelMinFontPx: number;
 }>;
 
 export const LATENCY_COMPENSATION_MS_MAX = 1000;
@@ -258,8 +260,6 @@ export type ViewConfig = Readonly<{
   tonnetzRingGapRatio: number;
   tonnetzNodeBorderWidthRatio: number;
   tonnetzEdgeWidthRatio: number;
-  tonnetzLabelFontRatio: number;
-  tonnetzLabelMinFontPx: number;
   velocityTipHandlePx: number;
   velocityLaneTopMarginPx: number;
   velocityLaneValueLines: readonly number[];

@@ -1202,6 +1202,8 @@ export const DEFAULT_TONNETZ_DISPLAY_PREFERENCES = Object.freeze({
   nodeSize: 0.7,
   pitchClassGlow: true,
   ringWidthRatio: 0.1,
+  labelFontRatio: DEFAULT_TONNETZ_LABEL_FONT_RATIO,
+  labelMinFontPx: DEFAULT_TONNETZ_LABEL_MIN_FONT_PX,
 });
 export const DEFAULT_TONNETZ_DEFORMATION: TonnetzDeformation = Object.freeze({
   mirrored: false,
@@ -1216,6 +1218,8 @@ export const DEFAULT_TONNETZ_CONTROL_RANGES = Object.freeze({
     max: TONNETZ_RING_WIDTH_RATIO_MAX,
     step: 0.01,
   }),
+  labelFontRatio: Object.freeze({ min: 0.1, max: 1.5, step: 0.05 }),
+  labelMinFontPx: Object.freeze({ min: 0, max: 24, step: 1 }),
   stretch: Object.freeze({ min: 0.25, max: 4, step: 0.05 }),
   shear: Object.freeze({ min: -2, max: 2, step: 0.05 }),
 });
@@ -1321,8 +1325,6 @@ export function createDefaultViewConfig(): ViewConfig {
     tonnetzRingGapRatio: DEFAULT_TONNETZ_RING_GAP_RATIO,
     tonnetzNodeBorderWidthRatio: DEFAULT_TONNETZ_NODE_BORDER_WIDTH_RATIO,
     tonnetzEdgeWidthRatio: DEFAULT_TONNETZ_EDGE_WIDTH_RATIO,
-    tonnetzLabelFontRatio: DEFAULT_TONNETZ_LABEL_FONT_RATIO,
-    tonnetzLabelMinFontPx: DEFAULT_TONNETZ_LABEL_MIN_FONT_PX,
     velocityTipHandlePx: DEFAULT_VELOCITY_TIP_HANDLE_PX,
     velocityLaneTopMarginPx: DEFAULT_VELOCITY_LANE_TOP_MARGIN_PX,
     velocityLaneValueLines: DEFAULT_VELOCITY_LANE_VALUE_LINES,

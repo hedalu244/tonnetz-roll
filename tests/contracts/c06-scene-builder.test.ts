@@ -94,6 +94,73 @@ function withSession(
 }
 
 describe('C06 scene builder', () => {
+  test('updates Tonnetz label sizing through display preferences', () => {
+    const builder = createSceneBuilder();
+    const initial = builder(base);
+    const defaults = createDefaultAppConfig().tonnetzDisplay;
+    const ratioChangedInput = frozenInput({
+      ...base,
+      tonnetzDisplay: { ...defaults, labelFontRatio: 0.5 },
+    });
+    const ratioChanged = builder(ratioChangedInput);
+    expect(ratioChanged.tonnetz.metrics.labelFontSize).toBeCloseTo(
+      ratioChanged.tonnetz.nodes[0]!.radius * 0.5,
+    );
+    expect(ratioChanged.tonnetz.metrics.labelFontSize).not.toBe(
+      initial.tonnetz.metrics.labelFontSize,
+    );
+
+    const boundary = ratioChanged.tonnetz.metrics.labelFontSize;
+    const nodeCount = ratioChanged.tonnetz.nodes.length;
+    const minimumChanged = builder(
+      frozenInput({
+        ...ratioChangedInput,
+        tonnetzDisplay: {
+          ...ratioChangedInput.tonnetzDisplay,
+          labelMinFontPx: boundary,
+        },
+      }),
+    );
+    expect(minimumChanged.tonnetz.nodes).toHaveLength(nodeCount);
+    expect(
+      minimumChanged.tonnetz.nodes.every(({ label }) => label !== null),
+    ).toBe(true);
+    const belowBoundary = builder(
+      frozenInput({
+        ...ratioChangedInput,
+        tonnetzDisplay: {
+          ...ratioChangedInput.tonnetzDisplay,
+          labelMinFontPx: boundary + 0.01,
+        },
+      }),
+    );
+    expect(belowBoundary.tonnetz.nodes).toHaveLength(nodeCount);
+    expect(
+      belowBoundary.tonnetz.nodes.every(({ label }) => label === null),
+    ).toBe(true);
+    const zeroMinimum = builder(
+      frozenInput({
+        ...ratioChangedInput,
+        tonnetzDisplay: {
+          ...ratioChangedInput.tonnetzDisplay,
+          labelMinFontPx: 0,
+        },
+      }),
+    );
+    expect(zeroMinimum.tonnetz.nodes.some(({ label }) => label !== null)).toBe(
+      true,
+    );
+    const oversizedRatio = builder(
+      frozenInput({
+        ...base,
+        tonnetzDisplay: { ...defaults, labelFontRatio: Number.MAX_VALUE },
+      }),
+    );
+    expect(Number.isFinite(oversizedRatio.tonnetz.metrics.labelFontSize)).toBe(
+      true,
+    );
+  });
+
   test('uses gesture maps for ruler marks and carried values while bars use the project map', () => {
     const projectWithMaps = deepFreeze({
       ...project,

@@ -24,6 +24,69 @@ import { deepFreeze } from '../fixtures/project';
 import { SPELLED_ORTHOGONAL_SHAPE } from '../fixtures/tonnetz-shapes';
 
 describe('C10 Tonnetz shape settings', () => {
+  test('resolves and patches Tonnetz label sizing while preserving sibling settings', () => {
+    const defaults = deepFreeze(createDefaultAppConfig());
+    expect(defaults.tonnetzDisplay.labelFontRatio).toBe(13 / 28);
+    expect(defaults.tonnetzDisplay.labelMinFontPx).toBe(9);
+
+    const partial = resolveConfig(
+      defaults,
+      deepFreeze({ version: 0, tonnetzDisplay: { labelFontRatio: 0.8 } }),
+    );
+    expect(partial.config.tonnetzDisplay).toEqual({
+      ...defaults.tonnetzDisplay,
+      labelFontRatio: 0.8,
+    });
+    expect(partial.diagnostics).toEqual([]);
+
+    const missing = resolveConfig(
+      defaults,
+      deepFreeze({ version: 0, tonnetzDisplay: { nodeSize: 1.2 } }),
+    );
+    expect(missing.config.tonnetzDisplay.labelFontRatio).toBe(13 / 28);
+    expect(missing.config.tonnetzDisplay.labelMinFontPx).toBe(9);
+    expect(missing.diagnostics).toEqual([]);
+
+    for (const [field, value] of [
+      ['labelFontRatio', 0],
+      ['labelFontRatio', Infinity],
+      ['labelMinFontPx', -1],
+      ['labelMinFontPx', NaN],
+    ] as const) {
+      const invalid = resolveConfig(
+        defaults,
+        deepFreeze({ version: 0, tonnetzDisplay: { [field]: value } }),
+      );
+      expect(invalid.config.tonnetzDisplay[field]).toBe(
+        defaults.tonnetzDisplay[field],
+      );
+      expect(invalid.diagnostics.map(({ path }) => path)).toEqual([
+        `tonnetzDisplay.${field}`,
+      ]);
+    }
+
+    const patched = applyConfigPatch(
+      defaults,
+      deepFreeze({
+        tonnetzDisplay: { labelMinFontPx: 0, labelFontRatio: 0.9 },
+      }),
+    );
+    expect(patched).toMatchObject({ ok: true });
+    if (patched.ok) {
+      expect(patched.value.tonnetzDisplay).toEqual({
+        ...defaults.tonnetzDisplay,
+        labelMinFontPx: 0,
+        labelFontRatio: 0.9,
+      });
+    }
+    expect(
+      applyConfigPatch(
+        defaults,
+        deepFreeze({ tonnetzDisplay: { labelMinFontPx: Infinity } }),
+      ),
+    ).toMatchObject({ ok: false });
+  });
+
   test('finds each matching preset in its configured order', () => {
     const presets = deepFreeze(DEFAULT_TONNETZ_SHAPE_PRESETS);
     for (const id of TONNETZ_SHAPE_PRESET_IDS) {
@@ -554,9 +617,8 @@ describe('C10 Tonnetz shape settings', () => {
     expect(result.diagnostics).toEqual([]);
     expect(result.config.tonnetzShape).toEqual(defaults.tonnetzShape);
     expect(result.config.tonnetzDisplay).toEqual({
+      ...defaults.tonnetzDisplay,
       nodeSize: 0.75,
-      pitchClassGlow: true,
-      ringWidthRatio: 0.1,
     });
     expect(Object.isFrozen(result.config.tonnetzShape)).toBe(true);
     expect(Object.isFrozen(result.config.tonnetzShape.axes)).toBe(true);
@@ -590,9 +652,8 @@ describe('C10 Tonnetz shape settings', () => {
       }),
     );
     expect(missingNewValue.config.tonnetzDisplay).toEqual({
+      ...defaults.tonnetzDisplay,
       nodeSize: 0.75,
-      pitchClassGlow: true,
-      ringWidthRatio: 0.1,
     });
     expect(missingNewValue.diagnostics).toEqual([]);
   });
@@ -631,9 +692,8 @@ describe('C10 Tonnetz shape settings', () => {
       deepFreeze({ version: 0, tonnetzDisplay: { nodeSize: 1.25 } }),
     );
     expect(storedWithoutSetting.config.tonnetzDisplay).toEqual({
+      ...defaults.tonnetzDisplay,
       nodeSize: 1.25,
-      pitchClassGlow: true,
-      ringWidthRatio: 0.1,
     });
     expect(storedWithoutSetting.diagnostics).toEqual([]);
 
@@ -645,9 +705,9 @@ describe('C10 Tonnetz shape settings', () => {
       }),
     );
     expect(storedOff.config.tonnetzDisplay).toEqual({
+      ...defaults.tonnetzDisplay,
       nodeSize: 1.25,
       pitchClassGlow: false,
-      ringWidthRatio: 0.1,
     });
     expect(storedOff.diagnostics).toEqual([]);
 
@@ -659,9 +719,8 @@ describe('C10 Tonnetz shape settings', () => {
       }),
     );
     expect(storedInvalid.config.tonnetzDisplay).toEqual({
+      ...defaults.tonnetzDisplay,
       nodeSize: 1.25,
-      pitchClassGlow: true,
-      ringWidthRatio: 0.1,
     });
     expect(storedInvalid.diagnostics.map(({ path }) => path)).toEqual([
       'tonnetzDisplay.pitchClassGlow',
@@ -683,9 +742,9 @@ describe('C10 Tonnetz shape settings', () => {
     );
     if (!changedSize.ok) throw new Error('valid size patch rejected');
     expect(changedSize.value.tonnetzDisplay).toEqual({
+      ...defaults.tonnetzDisplay,
       nodeSize: 1.25,
       pitchClassGlow: false,
-      ringWidthRatio: 0.1,
     });
 
     expect(
@@ -722,6 +781,7 @@ describe('C10 Tonnetz shape settings', () => {
         storedWidthInput(ringWidthRatio),
       );
       expect(resolved.config.tonnetzDisplay).toEqual({
+        ...defaults.tonnetzDisplay,
         nodeSize: 1.25,
         pitchClassGlow: false,
         ringWidthRatio: resolvedWidth,
@@ -737,9 +797,9 @@ describe('C10 Tonnetz shape settings', () => {
       }),
     );
     expect(storedWithoutWidth.config.tonnetzDisplay).toEqual({
+      ...defaults.tonnetzDisplay,
       nodeSize: 1.25,
       pitchClassGlow: false,
-      ringWidthRatio: 0.1,
     });
     expect(storedWithoutWidth.diagnostics).toEqual([]);
     expectStoredWidth(0.001, 0.001);
@@ -765,6 +825,7 @@ describe('C10 Tonnetz shape settings', () => {
     );
     if (!changedNodeSize.ok) throw new Error('valid node size patch rejected');
     expect(changedNodeSize.value.tonnetzDisplay).toEqual({
+      ...defaults.tonnetzDisplay,
       nodeSize: 1.4,
       pitchClassGlow: false,
       ringWidthRatio: 0.25,

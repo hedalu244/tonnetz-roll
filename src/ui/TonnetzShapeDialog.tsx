@@ -52,6 +52,8 @@ type ControlRanges = Readonly<{
   axisPosition: Range;
   nodeSize: Range;
   ringWidthRatio: Range;
+  labelFontRatio: Range;
+  labelMinFontPx: Range;
   stretch: Range;
   shear: Range;
 }>;
@@ -493,6 +495,32 @@ export function TonnetzShapeDialog({
             onChange={(ringWidthRatio) => updateDisplay({ ringWidthRatio })}
           />
           <small>ノードの半径に対する比</small>
+        </div>
+        <span className="tonnetz-shape-item-name tonnetz-shape-indent-1">
+          文字サイズ
+        </span>
+        <div className="tonnetz-node-display-control">
+          <SliderNumberField
+            label="文字サイズ"
+            value={tonnetzDisplay.labelFontRatio}
+            range={controlRanges.labelFontRatio}
+            min={Number.MIN_VALUE}
+            onChange={(labelFontRatio) => updateDisplay({ labelFontRatio })}
+          />
+          <small>ノードの半径に対する比</small>
+        </div>
+        <span className="tonnetz-shape-item-name tonnetz-shape-indent-1">
+          文字の最小サイズ
+        </span>
+        <div className="tonnetz-node-display-control">
+          <SliderNumberField
+            label="文字の最小サイズ"
+            value={tonnetzDisplay.labelMinFontPx}
+            range={controlRanges.labelMinFontPx}
+            min={0}
+            onChange={(labelMinFontPx) => updateDisplay({ labelMinFontPx })}
+          />
+          <small>これより小さい文字を非表示（px）</small>
         </div>
       </section>
       <section className="tonnetz-shape-major-section tonnetz-spelling-settings">

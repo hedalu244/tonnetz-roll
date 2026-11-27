@@ -244,6 +244,22 @@ function tonnetzDisplayFrom(
       'tonnetzDisplay.ringWidthRatio',
       diagnostics,
     ),
+    labelFontRatio: fieldOrDefault(
+      display,
+      'labelFontRatio',
+      defaults.labelFontRatio,
+      isPositiveFinite,
+      'tonnetzDisplay.labelFontRatio',
+      diagnostics,
+    ),
+    labelMinFontPx: fieldOrDefault(
+      display,
+      'labelMinFontPx',
+      defaults.labelMinFontPx,
+      isNonNegativeFinite,
+      'tonnetzDisplay.labelMinFontPx',
+      diagnostics,
+    ),
   });
 }
 
@@ -294,6 +310,10 @@ function tonnetzDeformationFrom(
 
 function isPositiveFinite(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value) && value > 0;
+}
+
+function isNonNegativeFinite(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0;
 }
 
 function isTonnetzRingWidthRatio(value: unknown): value is number {

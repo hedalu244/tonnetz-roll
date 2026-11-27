@@ -174,6 +174,65 @@ test('changes ring width for active and preview rings and saves it with sibling 
   ).toBeChecked();
 });
 
+test('changes label sizing immediately and restores both values after reload', async ({
+  page,
+}) => {
+  await page.goto('/');
+  const labels = page.locator('.tonnetz-node-label');
+  await expect(labels.first()).toBeVisible();
+  const initialFontSize = await labels
+    .first()
+    .evaluate((element) =>
+      Number.parseFloat(getComputedStyle(element).fontSize),
+    );
+
+  const dialog = await openShape(page);
+  const ratio = dialog.getByRole('spinbutton', { name: '文字サイズ' });
+  const minimum = dialog.getByRole('spinbutton', { name: '文字の最小サイズ' });
+  await expect(ratio).toHaveValue('0.464');
+  await expect(minimum).toHaveValue('9');
+  await expect(
+    dialog.getByRole('slider', { name: '文字サイズ（スライダー）' }),
+  ).toHaveAttribute('step', '0.05');
+  await expect(
+    dialog.getByRole('slider', { name: '文字の最小サイズ（スライダー）' }),
+  ).toHaveAttribute('step', '1');
+
+  await ratio.fill('0.8');
+  await expect
+    .poll(() =>
+      labels
+        .first()
+        .evaluate((element) =>
+          Number.parseFloat(getComputedStyle(element).fontSize),
+        ),
+    )
+    .toBeGreaterThan(initialFontSize);
+  await minimum.fill('30');
+  await expect(labels).toHaveCount(0);
+  await minimum.fill('0');
+  await expect(labels.first()).toBeVisible();
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () =>
+          JSON.parse(localStorage.getItem('tonnetz-roll.settings') ?? '{}')
+            .tonnetzDisplay,
+      ),
+    )
+    .toMatchObject({ labelFontRatio: 0.8, labelMinFontPx: 0 });
+
+  await page.reload();
+  const restored = await openShape(page);
+  await expect(
+    restored.getByRole('spinbutton', { name: '文字サイズ' }),
+  ).toHaveValue('0.8');
+  await expect(
+    restored.getByRole('spinbutton', { name: '文字の最小サイズ' }),
+  ).toHaveValue('0');
+  await expect(page.locator('.tonnetz-node-label').first()).toBeVisible();
+});
+
 test('changes geometry immediately, preserves row alignment and restores settings after reload', async ({
   page,
 }) => {

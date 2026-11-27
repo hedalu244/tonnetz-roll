@@ -82,6 +82,8 @@ export type AppSettings = Readonly<{
     axisPosition: Readonly<{ min: number; max: number; step: number }>;
     nodeSize: Readonly<{ min: number; max: number; step: number }>;
     ringWidthRatio: Readonly<{ min: number; max: number; step: number }>;
+    labelFontRatio: Readonly<{ min: number; max: number; step: number }>;
+    labelMinFontPx: Readonly<{ min: number; max: number; step: number }>;
     stretch: Readonly<{ min: number; max: number; step: number }>;
     shear: Readonly<{ min: number; max: number; step: number }>;
   }>;
