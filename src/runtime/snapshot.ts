@@ -22,6 +22,7 @@ import type {
   AppSnapshot,
   GestureState,
   Notice,
+  SoundFontSnapshot,
   TimelineEditorSnapshot,
 } from '../application/interaction';
 import type { Note, TrackId } from '../core/model';
@@ -76,7 +77,7 @@ export type RuntimeChangeCheckpoint = Readonly<{
   midiOutputDeviceId: string | null;
   midiOutputDevices: readonly MidiDeviceInfo[];
   recording: boolean;
-  soundFont: ReturnType<ReturnType<typeof createSoundFont>['snapshot']>;
+  soundFont: SoundFontSnapshot;
 }>;
 
 type SnapshotDependencies = Readonly<{
@@ -361,6 +362,7 @@ export function createSnapshotBuilder(dependencies: SnapshotDependencies) {
     );
     const currentPlayback = dependencies.playback.comparisonState();
     const currentProjectFile = dependencies.projectFile.comparisonState();
+    const soundFont = dependencies.soundFont.snapshot();
     if (
       previous.editor === state.editor &&
       previous.appearance === dependencies.settings.appearance &&
@@ -402,9 +404,9 @@ export function createSnapshotBuilder(dependencies: SnapshotDependencies) {
       previous.midiOutputDevices ===
         dependencies.midiOutput.midiState().devices &&
       previous.recording === dependencies.recording.isRecording() &&
-      previous.soundFont.status === dependencies.soundFont.snapshot().status &&
-      previous.soundFont.name === dependencies.soundFont.snapshot().name &&
-      previous.soundFont.error === dependencies.soundFont.snapshot().error
+      previous.soundFont.status === soundFont.status &&
+      previous.soundFont.name === soundFont.name &&
+      previous.soundFont.error === soundFont.error
     )
       return;
     publishSnapshot();

@@ -68,6 +68,7 @@ export {
   editableSelection,
   isTrackEditable,
   isTrackShown,
+  soundsPercussion,
   trackRows,
   trackViewOf,
   validEditTrackId,

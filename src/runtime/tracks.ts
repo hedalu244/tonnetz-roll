@@ -1,6 +1,7 @@
 import {
   commitEdit,
   audibleTrackIds,
+  soundsPercussion,
   trackViewOf,
 } from '../application/editor';
 import type { TrackView } from '../application/editor';
@@ -95,8 +96,7 @@ export function createTracks(
     if (isPercussionTrack(track)) {
       const changeKeys = Object.keys(changes);
       if (
-        (playback.destination() !== 'midi-device' &&
-          playback.destination() !== 'soundfont') ||
+        !soundsPercussion(playback.destination()) ||
         changeKeys.length === 0 ||
         changeKeys.some((key) => key !== 'muted' && key !== 'soloed')
       )
@@ -301,16 +301,13 @@ export function createTracks(
     if (
       target === undefined ||
       (isPercussionTrack(target) &&
-        playback.destination() !== 'midi-device' &&
-        playback.destination() !== 'soundfont') ||
+        !soundsPercussion(playback.destination())) ||
       context.isGestureActive()
     )
       return;
     const soloTracks = context.state.editor.project.tracks.filter(
       (track) =>
-        playback.destination() === 'midi-device' ||
-        playback.destination() === 'soundfont' ||
-        !isPercussionTrack(track),
+        soundsPercussion(playback.destination()) || !isPercussionTrack(track),
     );
     const targetView = trackViewOf(context.state.editor.session, trackId);
     const isOnlySolo =

@@ -37,7 +37,10 @@ import {
   type TransportEndMode,
 } from '../../src/application/transport';
 import type { VoicePlan } from '../../src/ports';
-import { audibleTrackIds } from '../../src/application/editor';
+import {
+  audibleTrackIds,
+  soundsPercussion,
+} from '../../src/application/editor';
 import { createProject, deepFreeze } from '../fixtures/project';
 import { createDefaultSession } from '../../src/composition/defaults';
 import { timelineDefaults } from '../fixtures/timeline';
@@ -60,6 +63,14 @@ function startTransport(
     endMode,
   );
 }
+
+describe('soundsPercussion', () => {
+  test('reports whether each sound destination plays percussion', () => {
+    expect(soundsPercussion('built-in')).toBe(false);
+    expect(soundsPercussion('midi-device')).toBe(true);
+    expect(soundsPercussion('soundfont')).toBe(true);
+  });
+});
 
 function retargetTransport(
   state: PlayingState,

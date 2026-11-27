@@ -1,5 +1,6 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { ButtonHTMLAttributes, CSSProperties } from 'react';
+import { soundsPercussion } from '../application/editor';
 import type { TrackRow as TrackRowDto } from '../application/editor';
 import type { OklchValue } from '../application/config';
 import type { SoundOutput } from '../application/config';
@@ -61,7 +62,7 @@ export const TrackRow = memo(function TrackRow({
   const color = colorDraft?.color ?? row.color;
   const rowName = trackRowName(row);
   const percussionPlaybackDisabled =
-    row.percussion && soundDestination === 'built-in';
+    row.percussion && !soundsPercussion(soundDestination);
 
   useLayoutEffect(() => {
     setColorDraft((draft) => {

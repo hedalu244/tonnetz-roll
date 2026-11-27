@@ -13,6 +13,10 @@ import type { EditorSession } from './session';
 export type { TrackView } from './session';
 export { DEFAULT_TRACK_VIEW } from '../../core/model';
 
+export function soundsPercussion(destination: SoundOutput): boolean {
+  return destination !== 'built-in';
+}
+
 export function trackViewOf(
   session: Pick<EditorSession, 'trackViews'>,
   id: TrackId,
@@ -46,10 +50,7 @@ export function audibleTrackIds(
   destination: SoundOutput,
 ): ReadonlySet<TrackId> {
   const tracks = project.tracks.filter(
-    (track) =>
-      destination === 'midi-device' ||
-      destination === 'soundfont' ||
-      !isPercussionTrack(track),
+    (track) => soundsPercussion(destination) || !isPercussionTrack(track),
   );
   const hasSolo = tracks.some((track) => trackViewOf(session, track.id).soloed);
   return new Set(
