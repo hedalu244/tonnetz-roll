@@ -1,3 +1,5 @@
+import type { MidiControlOutputMessage } from '../../ports';
+
 export type SoundFontWorkletVoice = Readonly<{
   id: string;
   channel: number;
@@ -8,23 +10,6 @@ export type SoundFontWorkletVoice = Readonly<{
   endsAt: number;
   fineTuneCents: number;
 }>;
-
-export type SoundFontWorkletMidiMessage =
-  | Readonly<{
-      type: 'note-on';
-      channel: number;
-      note: number;
-      velocity: number;
-    }>
-  | Readonly<{ type: 'note-off'; channel: number; note: number }>
-  | Readonly<{
-      type: 'control-change';
-      channel: number;
-      controller: number;
-      value: number;
-    }>
-  | Readonly<{ type: 'program-change'; channel: number; program: number }>
-  | Readonly<{ type: 'pitch-bend'; channel: number; value: number }>;
 
 export type SoundFontWorkletRequest =
   | Readonly<{ type: 'load'; bytes: ArrayBuffer; request: number }>
@@ -38,7 +23,7 @@ export type SoundFontWorkletRequest =
       run: string;
       messages: readonly Readonly<{
         at: number;
-        message: SoundFontWorkletMidiMessage;
+        message: MidiControlOutputMessage;
       }>[];
     }>
   | Readonly<{

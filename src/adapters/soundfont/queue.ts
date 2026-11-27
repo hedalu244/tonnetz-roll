@@ -1,14 +1,23 @@
-export type SoundFontQueueEvent<T> = Readonly<{
-  at: number;
-  order: number;
-  type: 'start' | 'end' | 'cancel' | 'midi' | 'stop';
-  run: string;
-  voiceKey?: string;
-  token?: number;
-  payload?: T;
-}>;
+type QueueEventBase = Readonly<{ at: number; order: number; run: string }>;
 
-export type QueuedVoice<T> = {
+export type SoundFontQueueEvent<TMidi> =
+  | (QueueEventBase &
+      Readonly<{
+        type: 'start' | 'end' | 'cancel';
+        voiceKey: string;
+        token: number;
+      }>)
+  | (QueueEventBase & Readonly<{ type: 'midi'; message: TMidi }>)
+  | (QueueEventBase & Readonly<{ type: 'stop'; throughOrder: number }>);
+
+type QueueEventInput<TMidi> =
+  SoundFontQueueEvent<TMidi> extends infer Event
+    ? Event extends QueueEventBase
+      ? Omit<Event, 'order'>
+      : never
+    : never;
+
+type QueuedVoice<T> = {
   readonly run: string;
   readonly id: string;
   readonly key: string;
@@ -22,7 +31,7 @@ export type QueuedVoice<T> = {
   readonly payload: T;
 };
 
-export type SoundFontScheduledVoice<T> = Readonly<{
+type SoundFontScheduledVoice<T> = Readonly<{
   run: string;
   id: string;
   startsAt: number;
@@ -31,7 +40,7 @@ export type SoundFontScheduledVoice<T> = Readonly<{
 }>;
 
 export class SoundFontQueue<TVoice, TMidi> {
-  private events: SoundFontQueueEvent<TMidi | TVoice>[] = [];
+  private events: SoundFontQueueEvent<TMidi>[] = [];
   private voices = new Map<string, QueuedVoice<TVoice>>();
   private nextToken = 1;
   private order = 0;
@@ -51,14 +60,12 @@ export class SoundFontQueue<TVoice, TMidi> {
       ended: false,
     };
     this.voices.set(key, queued);
-    this.removeVoiceEvents(key);
     this.enqueue({
       at: voice.startsAt,
       type: 'start',
       run: voice.run,
       voiceKey: key,
       token,
-      payload: voice.payload,
     });
     this.enqueue({
       at: voice.endsAt,
@@ -66,13 +73,12 @@ export class SoundFontQueue<TVoice, TMidi> {
       run: voice.run,
       voiceKey: key,
       token,
-      payload: voice.payload,
     });
     return token;
   }
 
-  scheduleMidi(run: string, at: number, payload: TMidi): void {
-    this.enqueue({ at, type: 'midi', run, payload });
+  scheduleMidi(run: string, at: number, message: TMidi): void {
+    this.enqueue({ at, type: 'midi', run, message });
   }
 
   markStarted(key: string, token: number): void {
@@ -116,7 +122,6 @@ export class SoundFontQueue<TVoice, TMidi> {
         run,
         voiceKey: voice.key,
         token: voice.token,
-        payload: voice.payload,
       });
     }
     return immediate;
@@ -142,28 +147,28 @@ export class SoundFontQueue<TVoice, TMidi> {
   }
 
   stopAll(at: number): void {
-    const cutoff = this.order;
+    const throughOrder = this.order;
     this.events = this.events.filter((event) => event.at <= at);
-    for (const voice of [...this.voices.values()]) {
+    for (const voice of this.voices.values()) {
       if (!voice.started && voice.startsAt >= at) {
         this.voices.delete(voice.key);
         this.removeVoiceEvents(voice.key);
       }
     }
-    this.enqueue({ at, run: '', type: 'stop', token: cutoff });
+    this.enqueue({ at, run: '', type: 'stop', throughOrder });
   }
 
-  clearThroughOrder(cutoff: number): void {
-    this.events = this.events.filter((event) => event.order > cutoff);
-    for (const voice of [...this.voices.values()])
-      if (voice.createdOrder <= cutoff) this.voices.delete(voice.key);
+  discardScheduledThrough(throughOrder: number): void {
+    this.events = this.events.filter((event) => event.order > throughOrder);
+    for (const voice of this.voices.values())
+      if (voice.createdOrder <= throughOrder) this.voices.delete(voice.key);
   }
 
-  pop(): SoundFontQueueEvent<TMidi | TVoice> | undefined {
+  pop(): SoundFontQueueEvent<TMidi> | undefined {
     return this.events.shift();
   }
 
-  peek(): SoundFontQueueEvent<TMidi | TVoice> | undefined {
+  peek(): SoundFontQueueEvent<TMidi> | undefined {
     return this.events[0];
   }
 
@@ -173,36 +178,49 @@ export class SoundFontQueue<TVoice, TMidi> {
     this.removeVoiceEvents(key);
   }
 
-  activeVoices(): readonly QueuedVoice<TVoice>[] {
-    return [...this.voices.values()];
-  }
-
   clear(): void {
     this.events = [];
     this.voices.clear();
   }
 
-  private enqueue(
-    event: Omit<SoundFontQueueEvent<TMidi | TVoice>, 'order'>,
-  ): void {
-    const queued = { ...event, order: this.order++ };
-    let index = this.events.findIndex(
-      (current) =>
-        current.at > queued.at ||
-        (current.at === queued.at &&
-          (this.priority(current.type) > this.priority(queued.type) ||
-            (this.priority(current.type) === this.priority(queued.type) &&
-              current.order > queued.order))),
+  private enqueue(event: QueueEventInput<TMidi>): void {
+    const queued = {
+      ...event,
+      order: this.order++,
+    } as SoundFontQueueEvent<TMidi>;
+    let low = 0;
+    let high = this.events.length;
+    while (low < high) {
+      const middle = Math.floor((low + high) / 2);
+      const current = this.events[middle];
+      if (current !== undefined && this.compare(current, queued) <= 0)
+        low = middle + 1;
+      else high = middle;
+    }
+    this.events.splice(low, 0, queued);
+  }
+
+  private compare(
+    left: SoundFontQueueEvent<TMidi>,
+    right: SoundFontQueueEvent<TMidi>,
+  ): number {
+    return (
+      left.at - right.at ||
+      this.priority(left.type) - this.priority(right.type) ||
+      left.order - right.order
     );
-    if (index < 0) index = this.events.length;
-    this.events.splice(index, 0, queued);
   }
 
   private removeVoiceEvents(key: string): void {
-    this.events = this.events.filter((event) => event.voiceKey !== key);
+    this.events = this.events.filter(
+      (event) =>
+        event.type === 'midi' ||
+        event.type === 'stop' ||
+        event.voiceKey !== key,
+    );
   }
 
-  private priority(type: SoundFontQueueEvent<TMidi | TVoice>['type']): number {
+  private priority(type: SoundFontQueueEvent<TMidi>['type']): number {
     switch (type) {
       case 'stop':
       case 'cancel':
@@ -218,10 +236,14 @@ export class SoundFontQueue<TVoice, TMidi> {
 
   private removeVoiceAction(
     key: string,
-    type: SoundFontQueueEvent<TMidi | TVoice>['type'],
+    type: 'start' | 'end' | 'cancel',
   ): void {
     this.events = this.events.filter(
-      (event) => event.voiceKey !== key || event.type !== type,
+      (event) =>
+        event.type === 'midi' ||
+        event.type === 'stop' ||
+        event.voiceKey !== key ||
+        event.type !== type,
     );
   }
 

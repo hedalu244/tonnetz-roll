@@ -4,6 +4,8 @@
 
 公開型と振る舞いの契約を先に決め、契約テストを書いてから最も単純な実装を行う。公開 API の契約テストは `tests/contracts/`、独立した数学的性質は `tests/properties/`、重要な操作経路は `tests/e2e/` に置く。契約番号に対応する名前を使う。
 
+AudioWorklet の中で動く部品(`src/adapters/soundfont/queue.ts` と、port と Worklet の間の `protocol.ts` の型)は、主スレッドの公開の入口から呼べないので、`tests/contracts/c07-soundfont-*.test.ts` から直接 import する。
+
 ## 通常作業の検査
 
 - `src/` に変更がない場合はテストを省略できる。ただしテスト定義、runner、依存、設定を変更した場合は、変更した範囲に対応する検証を行う。

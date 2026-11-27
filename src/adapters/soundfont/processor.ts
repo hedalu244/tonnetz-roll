@@ -5,9 +5,11 @@ import {
   SpessaSynthProcessor,
 } from 'spessasynth_core';
 import type { MIDIController } from 'spessasynth_core';
+import { compactMidiControls } from '../../core/midi';
+import type { MidiControlMessage } from '../../core/midi';
+import type { MidiControlOutputMessage } from '../../ports';
 import { SoundFontQueue } from './queue';
 import type {
-  SoundFontWorkletMidiMessage,
   SoundFontWorkletRequest,
   SoundFontWorkletResponse,
   SoundFontWorkletVoice,
@@ -27,19 +29,26 @@ type AudioWorkletProcessorBase = {
 };
 
 type VoicePlan = SoundFontWorkletVoice;
-type MidiMessage = SoundFontWorkletMidiMessage;
 
 type EngineVoice = {
   readonly key: string;
   readonly token: number;
-  readonly plan: VoicePlan;
   channel: number | null;
 };
 
-type QueuePayload = Readonly<{ voice?: VoicePlan; message?: MidiMessage }>;
-type Queue = SoundFontQueue<QueuePayload, QueuePayload>;
+type Queue = SoundFontQueue<VoicePlan, MidiControlOutputMessage>;
 
-type ChannelHistory = MidiMessage[];
+type ControlHistory = {
+  messages: MidiControlMessage[];
+  compactedLength: number;
+};
+
+function createChannelHistories(): ControlHistory[] {
+  return Array.from({ length: 16 }, () => ({
+    messages: [],
+    compactedLength: 0,
+  }));
+}
 
 class SoundFontProcessor extends AudioWorkletProcessor {
   private synth: SpessaSynthProcessor | null = null;
@@ -47,7 +56,7 @@ class SoundFontProcessor extends AudioWorkletProcessor {
   private voices = new Map<string, EngineVoice>();
   private usedChannels = new Set<number>();
   private channelSources = new Map<number, number>();
-  private channelHistory = Array.from({ length: 16 }, (): ChannelHistory => []);
+  private channelHistory = createChannelHistories();
   private disposed = false;
 
   constructor() {
@@ -107,18 +116,16 @@ class SoundFontProcessor extends AudioWorkletProcessor {
           id: plan.id,
           startsAt: plan.startsAt,
           endsAt: plan.endsAt,
-          payload: { voice: plan },
+          payload: plan,
         });
         if (!this.voices.has(key))
-          this.voices.set(key, { key, token, plan, channel: null });
+          this.voices.set(key, { key, token, channel: null });
       }
       return;
     }
     if (message.type === 'send') {
       for (const item of message.messages)
-        this.queue.scheduleMidi(message.run, item.at, {
-          message: item.message,
-        });
+        this.queue.scheduleMidi(message.run, item.at, item.message);
       return;
     }
     if (message.type === 'cancel-controls') {
@@ -153,7 +160,7 @@ class SoundFontProcessor extends AudioWorkletProcessor {
     this.voices.clear();
     this.usedChannels.clear();
     this.channelSources.clear();
-    this.channelHistory = Array.from({ length: 16 }, () => []);
+    this.channelHistory = createChannelHistories();
   }
 
   private allocateChannel(plan: VoicePlan): number | null {
@@ -190,7 +197,7 @@ class SoundFontProcessor extends AudioWorkletProcessor {
     synth.pitchWheel(channel, 8192);
     midiChannel.setDrums(plan.percussion);
     this.usedChannels.add(channel);
-    const history = this.channelHistory[plan.channel];
+    const history = this.channelHistory[plan.channel]?.messages;
     if (history !== undefined) {
       for (const message of history) this.applyMessage(channel, message);
     }
@@ -204,47 +211,44 @@ class SoundFontProcessor extends AudioWorkletProcessor {
     if (event.type === 'stop') {
       synth.stopAll(true);
       synth.reset();
-      this.queue.clearThroughOrder(event.token ?? -1);
-      for (const voice of [...this.voices.values()]) {
+      this.queue.discardScheduledThrough(event.throughOrder);
+      for (const voice of this.voices.values()) {
         const queued = this.queue.voice(voice.key, voice.token);
         if (queued === undefined || voice.channel !== null)
           this.releaseVoice(voice);
       }
       this.usedChannels.clear();
-      this.channelHistory = Array.from({ length: 16 }, () => []);
+      this.channelHistory = createChannelHistories();
       return;
     }
     if (event.type === 'midi') {
-      const message = event.payload?.message;
-      if (message === undefined) return;
-      this.applyMessage(message.channel, message);
-      if (
-        message.type === 'control-change' ||
-        message.type === 'program-change' ||
-        message.type === 'pitch-bend'
-      ) {
-        this.channelHistory[message.channel]?.push(message);
-      }
-      for (const voice of this.voices.values())
-        if (voice.plan.channel === message.channel && voice.channel !== null)
+      const message = event.message;
+      this.recordControl(message.channel, message);
+      for (const voice of this.voices.values()) {
+        const scheduled = this.queue.voice(voice.key, voice.token);
+        if (
+          voice.channel !== null &&
+          scheduled?.payload.channel === message.channel
+        )
           this.applyMessage(voice.channel, message);
+      }
       return;
     }
-    if (event.voiceKey === undefined || event.token === undefined) return;
     const voice = this.voices.get(event.voiceKey);
     const scheduled = this.queue.voice(event.voiceKey, event.token);
     if (voice === undefined || scheduled === undefined) return;
+    const plan = scheduled.payload;
     if (event.type === 'start') {
-      const channel = this.allocateChannel(voice.plan);
+      const channel = this.allocateChannel(plan);
       if (channel === null) {
         this.releaseVoice(voice);
         return;
       }
       voice.channel = channel;
-      synth.noteOn(channel, voice.plan.note, voice.plan.velocity);
+      synth.noteOn(channel, plan.note, plan.velocity);
       this.queue.markStarted(event.voiceKey, event.token);
     } else if (event.type === 'end') {
-      if (voice.channel !== null) synth.noteOff(voice.channel, voice.plan.note);
+      if (voice.channel !== null) synth.noteOff(voice.channel, plan.note);
       this.queue.markEnded(event.voiceKey, event.token);
     } else if (event.type === 'cancel') {
       if (voice.channel !== null)
@@ -259,7 +263,18 @@ class SoundFontProcessor extends AudioWorkletProcessor {
     this.voices.delete(voice.key);
   }
 
-  private applyMessage(channel: number, message: MidiMessage): void {
+  private recordControl(channel: number, message: MidiControlMessage): void {
+    const history = this.channelHistory[channel];
+    if (history === undefined) return;
+    history.messages.push(message);
+    if (history.messages.length > 2 * history.compactedLength) {
+      // 縮めた長さの2倍を超えたら縮め直し、縮める手間をメッセージあたり一定に抑える。
+      history.messages = [...compactMidiControls(history.messages)];
+      history.compactedLength = history.messages.length;
+    }
+  }
+
+  private applyMessage(channel: number, message: MidiControlMessage): void {
     const synth = this.synth;
     if (synth === null) return;
     if (message.type === 'control-change')
@@ -270,17 +285,13 @@ class SoundFontProcessor extends AudioWorkletProcessor {
       );
     else if (message.type === 'program-change')
       synth.programChange(channel, message.program);
-    else if (message.type === 'pitch-bend')
-      synth.pitchWheel(channel, message.value);
-    else if (message.type === 'note-on')
-      synth.noteOn(channel, message.note, message.velocity);
-    else synth.noteOff(channel, message.note);
+    else synth.pitchWheel(channel, message.value);
   }
 
   private reclaimFinishedVoices(): void {
     const synth = this.synth;
     if (synth === null) return;
-    for (const voice of [...this.voices.values()]) {
+    for (const voice of this.voices.values()) {
       if (voice.channel === null) continue;
       const active = synth.midiChannels[voice.channel]?.voiceCount ?? 0;
       if (
