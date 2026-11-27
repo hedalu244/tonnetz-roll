@@ -211,7 +211,7 @@ const PAN_AXES_AT: Readonly<Record<PointerContext, readonly PointerPanAxis[]>> =
     'bar-row': TIME_AXIS_PAN_AXES,
     'loop-edge': TIME_AXIS_PAN_AXES,
     keyboard: ['pitch'],
-    'tonnetz-node': ['pitch', 'tonnetz-x'],
+    'tonnetz-node': ['pitch', 'tonnetz-x', 'tonnetz-both'],
     'track-row': [],
     'track-visibility': [],
     'track-solo': [],
@@ -337,7 +337,7 @@ function isWheelSourceAllowedForPanAxis(
   source: WheelSource,
   axis: PointerPanAxis,
 ): boolean {
-  return (source === 'xy') === (axis === 'both');
+  return (source === 'xy') === (axis === 'both' || axis === 'tonnetz-both');
 }
 
 export function allowedPointerContexts(

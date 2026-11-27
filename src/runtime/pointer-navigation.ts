@@ -32,7 +32,7 @@ type DragNavigationState =
       pointerId: number;
       startPoint: Point;
       lastPoint: Point;
-      axis: 'time' | 'pitch' | 'both' | 'tonnetz-x';
+      axis: PanAction['axis'];
       timeScale: number;
       pitchScale: number;
       tonnetzScale: number;
@@ -209,30 +209,21 @@ export function createPointerNavigation(
     const viewport = dependencies.viewportContext();
     const dx = point.x - previousPoint.x;
     const dy = point.y - previousPoint.y;
-    let result: ReturnType<typeof scrollTime>;
-    if (state.axis === 'tonnetz-x') {
-      result = panTonnetz(
-        context.state.editor.session.viewport,
-        dx * state.tonnetzScale,
-      );
-    } else {
-      const horizontal =
-        state.axis === 'pitch'
-          ? { ok: true as const, value: context.state.editor.session.viewport }
-          : scrollTime(
-              context.state.editor.session.viewport,
-              viewport,
-              -dx * state.timeScale,
-            );
-      if (!horizontal.ok) {
-        context.addNotice(horizontal.error.message);
-        return;
-      }
-      result =
-        state.axis === 'time'
-          ? horizontal
-          : scrollPitch(horizontal.value, viewport, -dy * state.pitchScale);
+    const current = context.state.editor.session.viewport;
+    const horizontal: ReturnType<typeof scrollTime> =
+      state.axis === 'pitch'
+        ? { ok: true, value: current }
+        : state.axis === 'tonnetz-x' || state.axis === 'tonnetz-both'
+          ? panTonnetz(current, dx * state.tonnetzScale)
+          : scrollTime(current, viewport, -dx * state.timeScale);
+    if (!horizontal.ok) {
+      context.addNotice(horizontal.error.message);
+      return;
     }
+    const result =
+      state.axis === 'time' || state.axis === 'tonnetz-x'
+        ? horizontal
+        : scrollPitch(horizontal.value, viewport, -dy * state.pitchScale);
     if (!result.ok) context.addNotice(result.error.message);
     else if (result.value !== context.state.editor.session.viewport)
       context.updateSession({ viewport: result.value });
@@ -308,11 +299,18 @@ export function createPointerNavigation(
             navigationScale(mouse.navigation.scroll.tonnetz),
         );
       else {
-        const horizontal = scrollTime(
-          previous,
-          viewport,
-          intent.deltaX * navigationScale(mouse.navigation.scroll.time),
-        );
+        const horizontal =
+          action.axis === 'tonnetz-both'
+            ? panTonnetz(
+                previous,
+                -intent.deltaX *
+                  navigationScale(mouse.navigation.scroll.tonnetz),
+              )
+            : scrollTime(
+                previous,
+                viewport,
+                intent.deltaX * navigationScale(mouse.navigation.scroll.time),
+              );
         if (!horizontal.ok) {
           context.addNotice(horizontal.error.message);
           return;

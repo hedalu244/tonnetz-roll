@@ -112,7 +112,13 @@ export const POINTER_SELECTION_OPERATIONS = [
   'remove',
   'toggle',
 ] as const;
-export const POINTER_PAN_AXES = ['time', 'pitch', 'both', 'tonnetz-x'] as const;
+export const POINTER_PAN_AXES = [
+  'time',
+  'pitch',
+  'both',
+  'tonnetz-x',
+  'tonnetz-both',
+] as const;
 export const POINTER_ZOOM_AXES = ['time', 'pitch'] as const;
 export const POINTER_INPUT_AXES = ['x', 'y'] as const;
 export const GESTURE_MODIFIER_SCOPES = [

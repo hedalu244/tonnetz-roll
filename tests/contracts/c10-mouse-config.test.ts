@@ -34,7 +34,7 @@ describe('C10 mouse configuration', () => {
       timeRange: true,
       input: false,
     });
-    expect(current.config.mouse.bindings).toHaveLength(48);
+    expect(current.config.mouse.bindings).toHaveLength(49);
     expect(
       current.config.mouse.bindings.filter(({ exact }) => exact === true),
     ).toHaveLength(3);
@@ -119,7 +119,7 @@ describe('C10 mouse configuration', () => {
       defaults,
       deepFreeze({ version: 0, mouse: { bindings: previousBindings } }),
     );
-    expect(previousSaved.config.mouse.bindings).toHaveLength(47);
+    expect(previousSaved.config.mouse.bindings).toHaveLength(48);
     expect(
       previousSaved.config.mouse.bindings.some(({ contexts }) =>
         contexts.includes('loop-edge'),

@@ -63,7 +63,7 @@ const wheelPointer = (
 describe('C10 mouse binding inspection', () => {
   test('reports no unsupported rows or conflicts for defaults', () => {
     const defaults = deepFreeze(createDefaultMousePreferences());
-    expect(defaults.bindings).toHaveLength(48);
+    expect(defaults.bindings).toHaveLength(49);
     expect(defaults.gestureModifiers).toHaveLength(9);
     expect(normalizePointerBindings(defaults.bindings)).toEqual(
       defaults.bindings,

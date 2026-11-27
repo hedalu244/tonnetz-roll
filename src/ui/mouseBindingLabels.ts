@@ -242,6 +242,7 @@ const PAN_AXIS_LABELS: Readonly<Record<PointerPanAxis, string>> = {
   pitch: '音高',
   both: '時間と音高',
   'tonnetz-x': 'トネッツの横',
+  'tonnetz-both': '音高とトネッツの横',
 };
 export const AXIS_VALUES = POINTER_PAN_AXES.map((value) => ({
   value,

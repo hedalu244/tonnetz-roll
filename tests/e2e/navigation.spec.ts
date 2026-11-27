@@ -204,6 +204,47 @@ test('fits the song from the toolbar and F shortcut, and pans with the middle bu
     .toBeGreaterThan(initialPitch);
 });
 
+test('pans the Tonnetz horizontally and vertically with the middle button', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto('/');
+  const tonnetz = page.getByTestId('tonnetz-area');
+  await expect(tonnetz.locator('.tonnetz-node').first()).toBeVisible();
+  const area = await boundsOf(tonnetz);
+  const pitch = await tonnetz.locator('.tonnetz-node').evaluateAll(
+    (nodes, middle) => {
+      const distance = (node: Element) => {
+        const rect = node.getBoundingClientRect();
+        return Math.hypot(
+          rect.x + rect.width / 2 - middle.x,
+          rect.y + rect.height / 2 - middle.y,
+        );
+      };
+      const nearest = nodes.reduce((best, node) =>
+        distance(node) < distance(best) ? node : best,
+      );
+      return nearest.getAttribute('data-pitch');
+    },
+    { x: area.x + area.width / 2, y: area.y + area.height / 2 },
+  );
+  if (pitch === null) throw new Error('トネッツのノードの音高がありません。');
+  const node = tonnetz.locator(
+    `.tonnetz-node[data-pitch="${pitch}"] .tonnetz-node-base`,
+  );
+  const before = await centerOf(node);
+  await page.mouse.move(before.x, before.y);
+  await page.mouse.down({ button: 'middle' });
+  await page.mouse.move(before.x + 40, before.y - 30, { steps: 4 });
+  await page.mouse.up({ button: 'middle' });
+  await expect
+    .poll(async () => {
+      const after = await centerOf(node);
+      return { x: after.x - before.x, y: after.y - before.y };
+    })
+    .toEqual({ x: 40, y: -30 });
+});
+
 test('toggles playback follow mode from the toolbar', async ({ page }) => {
   await page.goto('/');
   const follow = page.getByRole('button', { name: '追従', exact: true });

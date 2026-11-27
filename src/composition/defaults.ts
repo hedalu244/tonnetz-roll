@@ -936,9 +936,16 @@ export function createDefaultMousePreferences(): MousePreferences {
       ['ctrl'],
     ),
     buttonPointerBinding(
-      ['keyboard', 'tonnetz-node'],
+      ['keyboard'],
       'drag',
       { kind: 'pan', axis: 'pitch' },
+      [],
+      'middle',
+    ),
+    buttonPointerBinding(
+      ['tonnetz-node'],
+      'drag',
+      { kind: 'pan', axis: 'tonnetz-both' },
       [],
       'middle',
     ),

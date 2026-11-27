@@ -171,6 +171,39 @@ describe('C05 mouse binding resolution', () => {
     });
   });
 
+  test('pans the Tonnetz on pitch and its own horizontal axis by default middle drag', () => {
+    const middleDrag = { kind: 'drag', button: 'middle' } as const;
+    expect(resolve('tonnetz-node', middleDrag)).toMatchObject({
+      ok: true,
+      value: { action: { kind: 'pan', axis: 'tonnetz-both' } },
+    });
+    expect(resolve('keyboard', middleDrag)).toMatchObject({
+      ok: true,
+      value: { action: { kind: 'pan', axis: 'pitch' } },
+    });
+    expect(resolve('roll-empty', middleDrag)).toMatchObject({
+      ok: true,
+      value: { action: { kind: 'pan', axis: 'both' } },
+    });
+
+    const action = { kind: 'pan', axis: 'tonnetz-both' } as const;
+    const drag = (contexts: PointerBinding['contexts']) =>
+      deepFreeze({ contexts, modifiers: [], trigger: middleDrag, action });
+    const wheel = (source: 'x' | 'y' | 'y-or-x' | 'xy') =>
+      deepFreeze({
+        contexts: ['tonnetz-node'] as const,
+        modifiers: [],
+        trigger: { kind: 'wheel', source } as const,
+        action,
+      });
+    expect(isAllowedPointerBinding(drag(['tonnetz-node']))).toBe(true);
+    expect(isAllowedPointerBinding(drag(['keyboard']))).toBe(false);
+    expect(isAllowedPointerBinding(drag(['roll-empty']))).toBe(false);
+    expect(isAllowedPointerBinding(wheel('xy'))).toBe(true);
+    for (const source of ['x', 'y', 'y-or-x'] as const)
+      expect(isAllowedPointerBinding(wheel(source))).toBe(false);
+  });
+
   test.each([
     ['roll-empty', {}, 0, 1, 'pan', 'pitch', 'y'],
     ['roll-empty', {}, 1, 0, 'pan', 'time', 'x'],

@@ -711,6 +711,72 @@ describe('C12 runtime', () => {
     editor.dispose();
   });
 
+  test('pans the Tonnetz horizontally and the pitch vertically by one middle drag or two-axis wheel', () => {
+    const tonnetzWheel = {
+      contexts: ['tonnetz-node'] as const,
+      modifiers: ['alt'] as const,
+      trigger: { kind: 'wheel' as const, source: 'xy' as const },
+      action: { kind: 'pan' as const, axis: 'tonnetz-both' as const },
+    };
+    const editor = createRuntime({
+      config: {
+        ...DEFAULT_APP_CONFIG,
+        mouse: {
+          ...DEFAULT_APP_CONFIG.mouse,
+          bindings: DEFAULT_APP_CONFIG.mouse.bindings.concat([tonnetzWheel]),
+        },
+      },
+    });
+    const initial = editor.getSnapshot();
+    const node = initial.scene.tonnetz.nodes[0];
+    if (node === undefined) throw new Error('Tonnetz node is missing');
+    const before = initial.editor.session.viewport;
+    const end = { x: node.center.x + 30, y: node.center.y + 20 };
+    dispatch(editor, {
+      type: 'pointer-down',
+      area: 'tonnetz',
+      point: node.center,
+      pointerId: 129,
+      button: 'middle',
+      buttons: 4,
+    });
+    dispatch(editor, {
+      type: 'pointer-move',
+      point: end,
+      pointerId: 129,
+      buttons: 4,
+    });
+    dispatch(editor, {
+      type: 'pointer-up',
+      point: end,
+      pointerId: 129,
+      buttons: 0,
+    });
+    const dragged = editor.getSnapshot().editor;
+    expect(dragged.session.viewport).toMatchObject({
+      tonnetzPanX: before.tonnetzPanX + 30,
+      scrollY: before.scrollY - 20,
+      scrollTick: before.scrollTick,
+    });
+    expect(dragged.project).toBe(initial.editor.project);
+    expect(dragged.history).toBe(initial.editor.history);
+
+    dispatch(editor, {
+      type: 'pointer-wheel',
+      area: 'tonnetz',
+      point: node.center,
+      deltaX: 12,
+      deltaY: 24,
+      modifiers: { alt: true },
+    });
+    expect(editor.getSnapshot().editor.session.viewport).toMatchObject({
+      tonnetzPanX: dragged.session.viewport.tonnetzPanX - 12,
+      scrollY: dragged.session.viewport.scrollY + 24,
+      scrollTick: before.scrollTick,
+    });
+    editor.dispose();
+  });
+
   test('opens the resolved menu on click release and keeps the first click target for double-click', () => {
     const project = createDefaultProject();
     const note = noteFor(
