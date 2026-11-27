@@ -864,6 +864,8 @@ declare function inspectTonnetzShape(space: MusicalSpace, shape: TonnetzShape, d
 
 `layout.tonnetzFifthsStart` は五度列の開始位置を安全整数で保存する。欠損は無通知で既定値を補い、不正な保存値はその項目だけを補い、不正なパッチは全体を拒否する。application/configはUI用に `fifthChainRange` を再公開する。`tonnetzSpelledLabels` が偽なら、Sceneは今の音律の範囲に収めた開始位置で `closeFifthChain` と `formatPythagoreanPitchClass` を使ってノードのラベルを求める。真なら `spellPitchClass` を使う。閉じる位置はノード座標・`noteName`・鍵の形・色の添字・鍵盤とロールのラベルを変えない。
 
+`UserPreferences` は `barNavigationFromPlaybackHead` と `seekPlaybackOnHeadMove` を持つ。旧保存値では既定値で補い、不正な型は該当項目の診断を返して既定値を使う。`update-playback-navigation` は両項目のreadonly partial patchを受け、sessionへ反映して通常の設定保存経路で保存する。設定変更自体は再生runを変えない。
+
 **契約テスト C10:** 外観スタイルの計算、設定とキー割当の読込・更新、割当の許可・競合・正規化を保証する。不正なパッチは全体を拒否し、読込時の補完と有効な設定の保持を検証する。
 
 <a id="section-7-11"></a>
@@ -993,6 +995,8 @@ timelineSelection: readonly TimelinePointRef[];
 ランタイムは可変の現在値を所有するが、過去snapshotを変更しない。UI再マウントで音源や購読を二重起動しない。
 
 **契約テスト C12:** controllerのsnapshot・通知・disposeと非同期処理の順序を保証する。再生、編集、設定、読込、保存、試聴、録音をまたぐ操作で状態・履歴・過去snapshotを保つことを検証する。
+
+再生中の前後小節は `UserPreferences.barNavigationFromPlaybackHead` が有効ならコマンド時のAudioPort時計を基準とし、連打補正は `UserPreferences.seekPlaybackOnHeadMove` も有効な場合だけ行う。グリッド移動は常に編集ヘッド基準である。`seekPlaybackOnHeadMove` が有効なら小節/グリッド移動、先頭/末尾、時間軸位置指定の確定時に新runへシークし、録音中は共通gateで抑止する。ドラッグ途中・取消、ノート/変化点編集、Undo/Redoではシークしない。計画成功後は旧再生runだけを取り消し新しい初回予約を作る。計画の失敗では旧runを保ち、新runの予約失敗では通知して再生を停止する。再生停止副作用と出力先全体の停止を呼ばず、通常のseekでは試聴runを保つ。
 
 配色の更新とスケールの編集は別の意図とする。compositionから注入する同じ `TimelineDefaults` を照会・Scene・編集・transportで使う。表示・シーク・再生・ダイアログの開閉はProject・履歴・未保存状態を変えず、ダイアログの値は対象tickで照会し、小節線へ丸めない。配色と設定の更新は `applyConfigPatch` を通し、Projectと履歴を変えない。
 

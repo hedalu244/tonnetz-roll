@@ -1,5 +1,7 @@
 import { describe, expect, test } from 'vitest';
+import { makeAudioSeconds, ok } from '../../src/core/model';
 import type { Tick, TickDuration } from '../../src/core/model';
+import type { AudioPort } from '../../src/ports';
 import { representativeProjection, tickToX } from '../../src/core/geometry';
 import { representGridStep } from '../../src/core/pitch';
 import { hitTest } from '../../src/application/scene';
@@ -28,7 +30,116 @@ function finishPointer(
   dispatchEditorIntent(editor, { type: 'pointer-up', pointerId, point });
 }
 
+function audioSeconds(value: number) {
+  const result = makeAudioSeconds(value);
+  if (!result.ok) throw new Error('fixture audio time is invalid');
+  return result.value;
+}
+
 describe('C12 runtime', () => {
+  test('uses the live audio clock for bar navigation even when the frame head is stale', async () => {
+    const project = createDefaultProject();
+    const note = noteFor(
+      project,
+      'clock-navigation',
+      { two: 0, three: 0 },
+      {
+        start: 0 as Tick,
+        duration: 50_000 as TickDuration,
+      },
+    );
+    let now = 0;
+    const audio: AudioPort = {
+      ensureReady: async () => ok(undefined),
+      now: () => audioSeconds(now),
+      schedule: () => ok(undefined),
+      cancelRun: () => undefined,
+      cancelVoices: () => undefined,
+      stopAll: () => undefined,
+      dispose: () => undefined,
+    };
+    const editor = createRuntime(
+      {
+        project: { ...project, notes: [note] },
+        session: {
+          ...createDefaultSession(project),
+          editHead: 9_600 as Tick,
+          barNavigationFromPlaybackHead: true,
+        },
+      },
+      undefined,
+      { audio },
+    );
+    dispatch(editor, { type: 'shortcut', command: 'toggle-playback' });
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(editor.getSnapshot().playing).toBe(true);
+    const renderedPlayHead = editor.getSnapshot().scene.playHeadX;
+    now = 3.1;
+    dispatch(editor, { type: 'shortcut', command: 'head-next-bar' });
+    expect(editor.getSnapshot().editor.session.editHead).toBe(19_200);
+    expect(editor.getSnapshot().scene.playHeadX).toBe(renderedPlayHead);
+    editor.dispose();
+  });
+
+  test('explicit head movement seeks with a new playback run and keeps playback active', async () => {
+    const project = createDefaultProject();
+    const note = noteFor(
+      project,
+      'explicit-head-seek',
+      { two: 0, three: 0 },
+      {
+        start: 0 as Tick,
+        duration: 50_000 as TickDuration,
+      },
+    );
+    const scheduledRuns: string[] = [];
+    const cancelledRuns: string[] = [];
+    let nextRun = 0;
+    const audio: AudioPort = {
+      ensureReady: async () => ok(undefined),
+      now: () => audioSeconds(0),
+      schedule: (runId) => {
+        scheduledRuns.push(runId);
+        return ok(undefined);
+      },
+      cancelRun: (runId) => cancelledRuns.push(runId),
+      cancelVoices: () => undefined,
+      stopAll: () => undefined,
+      dispose: () => undefined,
+    };
+    const editor = createRuntime(
+      {
+        project: { ...project, notes: [note] },
+        session: {
+          ...createDefaultSession(project),
+          editHead: 9_600 as Tick,
+          seekPlaybackOnHeadMove: true,
+        },
+      },
+      undefined,
+      {
+        audio,
+        nextRunId: () => `head-run-${++nextRun}`,
+      },
+    );
+    dispatch(editor, { type: 'shortcut', command: 'toggle-playback' });
+    await Promise.resolve();
+    await Promise.resolve();
+    const originalRun = scheduledRuns[0];
+    dispatch(editor, { type: 'shortcut', command: 'head-start' });
+    expect(editor.getSnapshot().playing).toBe(true);
+    expect(editor.getSnapshot().editor.session.editHead).toBe(0);
+    expect(cancelledRuns).toContain(originalRun);
+    expect(scheduledRuns.at(-1)).not.toBe(originalRun);
+    const runAfterFirstSeek = scheduledRuns.at(-1);
+    dispatch(editor, { type: 'shortcut', command: 'head-start' });
+    expect(scheduledRuns.at(-1)).not.toBe(runAfterFirstSeek);
+    expect(cancelledRuns).toContain(runAfterFirstSeek);
+    expect(editor.getSnapshot().playing).toBe(true);
+    editor.dispose();
+  });
+
   test('a fresh same-pointer down discards a missed old release before the next gesture', () => {
     const project = createDefaultProject();
     const session = createDefaultSession(project);

@@ -28,6 +28,8 @@ type Props = Readonly<{
   defaultClickLengths: PointerClickLengthVariants;
   clickLengthVariants: PointerClickLengthVariants;
   onClickLengthChange: (clickLength: PointerClickLength) => void;
+  barNavigationFromPlaybackHead: boolean;
+  seekPlaybackOnHeadMove: boolean;
   onIntent: (intent: EditorIntent) => void;
 }>;
 type EditingPatch = NonNullable<NonNullable<ConfigPatch['mouse']>['editing']>;
@@ -157,6 +159,8 @@ export function EditingPage({
   defaultClickLengths,
   clickLengthVariants,
   onClickLengthChange,
+  barNavigationFromPlaybackHead,
+  seekPlaybackOnHeadMove,
   onIntent,
 }: Props) {
   const editing = mouse.editing;
@@ -415,6 +419,27 @@ export function EditingPage({
       <section className="operation-settings-section">
         <h3>編集ヘッド</h3>
         <div className="operation-settings-rows">
+          <CheckboxControl
+            label="再生中の小節移動を再生ヘッド基準にする"
+            value={barNavigationFromPlaybackHead}
+            onChange={(value) =>
+              onIntent({
+                type: 'update-playback-navigation',
+                patch: { barNavigationFromPlaybackHead: value },
+              })
+            }
+          />
+          <CheckboxControl
+            label="再生中のヘッド移動で再生位置も移動する"
+            value={seekPlaybackOnHeadMove}
+            description="録音中は再生位置を移動しません。"
+            onChange={(value) =>
+              onIntent({
+                type: 'update-playback-navigation',
+                patch: { seekPlaybackOnHeadMove: value },
+              })
+            }
+          />
           <SelectControl
             label="既にあるノートや変化点を編集した後の編集ヘッド"
             value={editing.headAfterEdit}

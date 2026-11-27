@@ -209,6 +209,13 @@ export type EditorIntent =
   | Readonly<{ type: 'show-all-tracks' }>
   | Readonly<{ type: 'shortcut'; command: ShortcutCommand }>
   | Readonly<{ type: 'set-head-after-insert'; value: HeadAfterInsert }>
+  | Readonly<{
+      type: 'update-playback-navigation';
+      patch: Readonly<{
+        barNavigationFromPlaybackHead?: boolean;
+        seekPlaybackOnHeadMove?: boolean;
+      }>;
+    }>
   | Readonly<{ type: 'set-paste-to-source-track'; value: boolean }>
   | Readonly<{ type: 'confirm-paste-unlock' }>
   | Readonly<{ type: 'cancel-paste-unlock' }>

@@ -542,6 +542,43 @@ test('keeps playback running when timeline and Home move the edit head', async (
     .not.toBe(playHeadBeforeHome);
 });
 
+test('seeks to the next bar while playback continues when both navigation settings are enabled', async ({
+  page,
+}) => {
+  const config = createDefaultAppConfig();
+  await installSavedSettings(page, {
+    preferences: {
+      ...config.preferences,
+      barNavigationFromPlaybackHead: true,
+      seekPlaybackOnHeadMove: true,
+    },
+  });
+  await page.goto('/');
+  await openFile(page, 'sustained.mid', sustainedNoteMidi());
+  await expectSavedSettingsAccepted(page);
+  await expect(page.locator('.piano-note')).toHaveCount(1);
+
+  await page.getByRole('button', { name: '再生', exact: true }).click();
+  const stopButton = page.getByRole('button', { name: '停止', exact: true });
+  await expect(stopButton).toBeVisible();
+  const editHead = page.locator('.head-overlay .edit-head-line');
+  const playHead = page.locator('.head-overlay .play-head-line');
+  const initialEditHeadX = Number(await editHead.getAttribute('x1'));
+  const initialPlayHeadX = Number(await playHead.getAttribute('x1'));
+  await page.getByRole('button', { name: '次の小節へ', exact: true }).click();
+
+  await expect(page.locator('.head-status output')).toHaveText('2.1.0');
+  const newEditHeadX = Number(await editHead.getAttribute('x1'));
+  expect(newEditHeadX).not.toBe(initialEditHeadX);
+  await expect
+    .poll(async () => Number(await playHead.getAttribute('x1')), {
+      timeout: 1_000,
+    })
+    .toBeGreaterThanOrEqual(newEditHeadX);
+  expect(Number(await playHead.getAttribute('x1'))).not.toBe(initialPlayHeadX);
+  await expect(stopButton).toBeVisible();
+});
+
 test('pauses playback follow during pan and resumes it from the toolbar', async ({
   page,
 }) => {

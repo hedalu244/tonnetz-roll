@@ -164,6 +164,10 @@ export function createEditorRuntimeModules(
     isPlaying: () => playback.isPlaying(),
     isFollowPlaybackSuspended: follow.isSuspended,
     isGestureActive,
+    isRecording: () => recording.isRecording(),
+    playbackTransport: () => playback.transport(),
+    seekPlayback: (head) =>
+      !recording.isRecording() && playback.seekPlayback(head),
   });
   const playback = createPlayback(context, {
     routing: voiceRouting,

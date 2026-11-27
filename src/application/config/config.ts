@@ -308,6 +308,8 @@ export type UserPreferences = Readonly<{
   snapEnabled: boolean;
   grid: GridSpec;
   followPlayback: boolean;
+  barNavigationFromPlaybackHead: boolean;
+  seekPlaybackOnHeadMove: boolean;
   metronomeEnabled: boolean;
   pasteToSourceTrack: boolean;
   velocityLaneVisible: boolean;
@@ -603,6 +605,7 @@ export type InteractionConfig = Readonly<{
   maxTempoBpm: number;
   maxMeterNumerator: number;
   meterDenominators: readonly number[];
+  barNavigationRepeatMs: number;
 }>;
 
 export type AudioConfig = Readonly<{

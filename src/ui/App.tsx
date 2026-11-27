@@ -74,6 +74,10 @@ export type AppSettings = Readonly<{
   meterDenominators: readonly number[];
   defaultKeymap: Keymap;
   defaultMouse: MousePreferences;
+  defaultPlaybackNavigation: Readonly<{
+    barNavigationFromPlaybackHead: boolean;
+    seekPlaybackOnHeadMove: boolean;
+  }>;
   defaultClickLengths: PointerClickLengthVariants;
   defaultLayout: LayoutPreferences;
   defaultTonnetzShape: TonnetzShape;
@@ -326,6 +330,11 @@ export function App({ controller, settings }: AppProps) {
         defaultMouse={settings.defaultMouse}
         defaultClickLengths={settings.defaultClickLengths}
         gestureActive={snapshot.gestureActive}
+        barNavigationFromPlaybackHead={
+          snapshot.editor.session.barNavigationFromPlaybackHead
+        }
+        seekPlaybackOnHeadMove={snapshot.editor.session.seekPlaybackOnHeadMove}
+        defaultPlaybackNavigation={settings.defaultPlaybackNavigation}
         onIntent={onIntent}
         onClose={onOperationSettingsClose}
       />

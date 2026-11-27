@@ -717,6 +717,8 @@ function preferencesFrom(
     key:
       | 'snapEnabled'
       | 'followPlayback'
+      | 'barNavigationFromPlaybackHead'
+      | 'seekPlaybackOnHeadMove'
       | 'metronomeEnabled'
       | 'pasteToSourceTrack'
       | 'velocityLaneVisible'
@@ -768,6 +770,14 @@ function preferencesFrom(
     followPlayback: booleanPreference(
       'followPlayback',
       defaults.followPlayback,
+    ),
+    barNavigationFromPlaybackHead: booleanPreference(
+      'barNavigationFromPlaybackHead',
+      defaults.barNavigationFromPlaybackHead,
+    ),
+    seekPlaybackOnHeadMove: booleanPreference(
+      'seekPlaybackOnHeadMove',
+      defaults.seekPlaybackOnHeadMove,
     ),
     metronomeEnabled: booleanPreference(
       'metronomeEnabled',

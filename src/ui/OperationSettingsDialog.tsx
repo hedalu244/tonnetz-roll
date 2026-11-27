@@ -24,6 +24,12 @@ type Props = Readonly<{
   appearance: ResolvedAppearance;
   trackColor: OklchValue | null;
   gestureActive: boolean;
+  barNavigationFromPlaybackHead: boolean;
+  seekPlaybackOnHeadMove: boolean;
+  defaultPlaybackNavigation: Readonly<{
+    barNavigationFromPlaybackHead: boolean;
+    seekPlaybackOnHeadMove: boolean;
+  }>;
   onIntent: (intent: EditorIntent) => void;
   onClose: () => void;
 }>;
@@ -50,6 +56,9 @@ export const OperationSettingsDialog = memo(function OperationSettingsDialog({
   appearance,
   trackColor,
   gestureActive,
+  barNavigationFromPlaybackHead,
+  seekPlaybackOnHeadMove,
+  defaultPlaybackNavigation,
   onIntent,
   onClose,
 }: Props) {
@@ -165,6 +174,8 @@ export const OperationSettingsDialog = memo(function OperationSettingsDialog({
         trackColor={trackColor}
         defaultClickLengths={defaultClickLengths}
         clickLengthVariants={clickLengthVariants}
+        barNavigationFromPlaybackHead={barNavigationFromPlaybackHead}
+        seekPlaybackOnHeadMove={seekPlaybackOnHeadMove}
         onClickLengthChange={updateClickLength}
         onIntent={onIntent}
       />
@@ -254,6 +265,15 @@ export const OperationSettingsDialog = memo(function OperationSettingsDialog({
         onConfirm={() => {
           onIntent({ type: 'update-keymap', patch: defaultKeymap });
           onIntent({ type: 'update-mouse', patch: defaultMouse });
+          onIntent({
+            type: 'update-playback-navigation',
+            patch: {
+              barNavigationFromPlaybackHead:
+                defaultPlaybackNavigation.barNavigationFromPlaybackHead,
+              seekPlaybackOnHeadMove:
+                defaultPlaybackNavigation.seekPlaybackOnHeadMove,
+            },
+          });
           setClickLengthVariants(defaultClickLengths);
         }}
         onClose={() => setRestoreAllOpen(false)}

@@ -357,7 +357,7 @@ coreとadapterの大きなモジュールも、変更の単位で分ける。
 | プロトコル・数学上の定義 | MIDIのノート・チャンネル範囲、対数・単位の変換 | 名前付き定数。ユーザー設定にはしない |
 | 音楽データ | 音律(2と3のステップ数または比)、基準周波数、PPQ、明示されたテンポ・拍子・調号の時系列 | Projectの値。表示テーマや図の形で更新しない。未指定区間の導出値は含めない |
 | 時系列の既定値 | 未指定区間のテンポ・拍子・調号 | `TimelineDefaults`。compositionから純粋な計算へ渡し、Projectやファイルへ保存しない |
-| 操作設定 | キー割当、マウス割当・編集方針・視点操作、グリッド、入力後の編集ヘッド、ドラッグ閾値 | `AppConfig.keymap`、`AppConfig.mouse`、`UserPreferences`、`InteractionConfig`。編集UIのない係数は既定設定を注入する |
+| 操作設定 | キー割当、マウス割当・編集方針・視点操作、グリッド、入力後の編集ヘッド、再生中小節の基準、明示ヘッド移動時のシーク、ドラッグ閾値 | `AppConfig.keymap`、`AppConfig.mouse`、`UserPreferences`、`InteractionConfig`。編集UIのない係数は既定設定を注入する |
 | 表示設定 | 縦横倍率の範囲、ノードの大きさ、ノートの端の当たり幅、ラベル、辺、余白、領域幅、表示有無 | `ViewConfig`。トネッツ図の形(軸・追加の辺)、変形(左右反転・伸縮・シアー)、ノードの表示設定は `AppConfig` に保存する。runtimeは形と変形を解いて `SceneInput.tonnetzShape` で、ノードの表示設定を `SceneInput.tonnetzDisplay` で渡す(第4.6節)。形と変形は新規入力の表示Xによる代表選択にも影響する。既存ノートは更新しない |
 | 配色 | 12ピッチクラスのOKLCHパレット、テーマ固有色/カスタム基調色と音の色源、2つの混色強度、ノート/共通発光ごとのベロシティ連動、スケール外/黒鍵の変調、背景、輪郭、発光 | `AppConfig.appearance` に利用者の選択を保存し、`ResolvedAppearance` へ解決する。CSS変数とSceneは同じ解決結果から生成 |
 | 音声 | 波形、ゲイン、エンベロープ、予約の安全幅、試聴の下限と上限の長さ、先読み幅・周期 | `AudioConfig`。音楽上のノート長と音源のリリースを混ぜない。発音先と遅延の補正は利用者の設定として `AppConfig` に置く(第13節) |
@@ -366,6 +366,8 @@ coreとadapterの大きなモジュールも、変更の単位で分ける。
 **起動時の設定の通知:** 保存した設定の読込の診断は、compositionの `startup-notices.ts` が利用者向けの文にして通知する。診断の経路から画面の語の対象(操作設定のキー割当・マウス割当・編集動作・視点操作、配色、ツールバーの各部品)を決め、codeから処理を書く。形式・版が読めないときは「すべて既定値で起動しました」、未知の項目は「無視しました」、不正値と競合は「既定値に戻しました」とし、対象の一部だけを戻したときは「の一部を」とする。同じ文になる診断は1件の通知にまとめ、元の診断の文を後ろに並べる。内部の経路(`mouse.bindings` 等)は通知に出さない。
 
 既定値は `composition/defaults` に集約し、`as const satisfies ...` 等で型検査する。CSS、テスト、変換関数に同じ値を重ねて直書きしない。ロジックの意味を持つ数値には名前・単位・根拠を付ける。式の0/1や添字まで無意味に定数化する必要はない。
+
+`barNavigationFromPlaybackHead` と `seekPlaybackOnHeadMove` は `UserPreferences` に保存し、`createDefaultSession` も同じ既定値を使う。連打補正窓は `InteractionConfig.barNavigationRepeatMs` に置く。設定更新はsessionの値を保存するだけで、再生runを変更しない。
 
 <a id="section-8-2"></a>
 ### 8.2 初期値
@@ -848,6 +850,10 @@ runtimeに長さ・ベロシティの記憶を持つ。新規入力(ポインタ
 
 <a id="section-13-1"></a>
 ### 13.1 時計と発音の経路
+
+純粋な `seekTransport` は再生位置変更用に新Runの時間原点と計画を指定tickから作る。loop範囲と計画は開始時のhelpersを共有し、明示loop終端ちょうどだけ始端へ正規化する。詳しい戻り値と境界保証は[contracts C07](contracts.md#section-7-7)を参照。
+
+再生中の明示ヘッド移動はRuntimeの専用seek経路で扱う。録音中は共通gateで抑止し、seek計画の失敗までは旧runを維持する。計画成功後は旧runの予約とtimerを解除して新runをactivateする。新runの予約に失敗した場合は通知して停止する。`beforePlaybackStop` と発音先全体のstopは通さず、通常のseekでは試聴runを保つ。小節移動の音声クロック基準はコマンド操作時の `AudioPort.now()` から求める。連打補正は `barNavigationFromPlaybackHead` と `seekPlaybackOnHeadMove` の両方が有効な場合に限り、同方向・同run・同Project・同loop条件で `InteractionConfig.barNavigationRepeatMs` の範囲内にあるシーク先を次の基準にする。
 
 時間の正本は今と同じく音声のクロック(`AudioContext.currentTime`、[第7.7節](contracts.md#section-7-7))とする。発音先にMIDI機器を選んでいる間も、時計とメトロノームのためにAudioContextを動かす。
 

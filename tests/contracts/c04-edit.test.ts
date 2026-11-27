@@ -68,6 +68,8 @@ function session(overrides: Partial<EditorSession> = {}): EditorSession {
     headAfterInsert: 'drag-start',
     snapEnabled: true,
     followPlayback: true,
+    barNavigationFromPlaybackHead: false,
+    seekPlaybackOnHeadMove: false,
     loop: null,
     loopEnabled: false,
     metronomeEnabled: false,

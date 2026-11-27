@@ -7,6 +7,7 @@ import {
   overlappingVoices,
   retargetTransport,
   samePlaybackInput,
+  seekTransport,
   startTransport,
   staleVoiceCuts,
   sustainedVoiceIds,
@@ -388,6 +389,58 @@ export function createPlayback(
     return phase.kind === 'playing' ? phase.transport : null;
   }
 
+  function seekPlayback(destination: Tick): boolean {
+    if (phase.kind !== 'playing' || context.state.disposed) return false;
+    const previous = phase.transport;
+    const now = context.ports.audio.now();
+    const loop = activeLoop();
+    const latest = retargetTransport(
+      previous,
+      context.state.editor.project,
+      now,
+      loop,
+      context.initial.timelineDefaults,
+    );
+    const runIdResult = makeRunId(context.ports.nextRunId());
+    const startAt = makeAudioSeconds(
+      now + context.initial.audio.startLeadSeconds,
+    );
+    if (!runIdResult.ok) {
+      context.addNotice(runIdResult.error.message);
+      return false;
+    }
+    if (!startAt.ok) {
+      context.addNotice(startAt.error.message);
+      return false;
+    }
+    const result = seekTransport(
+      latest,
+      destination,
+      runIdResult.value,
+      startAt.value,
+      loop,
+    );
+    if (!result.ok) {
+      context.addNotice(result.error.message);
+      return false;
+    }
+
+    clearTimers();
+    deps.routing.cancelRun(previous.runId, now);
+    plannedDestination = null;
+    plannedUntil = 0;
+    playHead = null;
+    phase = STOPPED_PHASE;
+    if (result.value === null) {
+      deps.onPlaybackStopped();
+      context.publishSnapshot();
+      return true;
+    }
+    requestedLoop = loop;
+    activatePlayback(result.value);
+    return true;
+  }
+
   function updateAudibleTracks(
     previousAudible: ReadonlySet<TrackId>,
     nextAudible: ReadonlySet<TrackId>,
@@ -543,6 +596,7 @@ export function createPlayback(
   return {
     isPlaying,
     transport,
+    seekPlayback,
     getPlayHead: () => playHead,
     comparisonState: () => ({ phase, playHead }),
     stopPlayback,

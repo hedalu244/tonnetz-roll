@@ -133,6 +133,10 @@ export function createIntentRouter(dependencies: IntentRouterDependencies) {
       case 'set-grid':
         dependencies.settings.handleIntent(intent);
         return;
+      case 'update-playback-navigation':
+        dependencies.settings.handleIntent(intent);
+        dependencies.head.resetNavigationRepeat();
+        return;
       case 'load-soundfont':
       case 'unload-soundfont':
         dependencies.soundFont.handleIntent(intent);

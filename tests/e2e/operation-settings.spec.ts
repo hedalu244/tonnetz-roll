@@ -29,6 +29,21 @@ test('persists the head-after-edit preference across reloads', async ({
   await expect(dialog).toContainText(
     'ノートの移動・リサイズ・キーボードでの編集と、変化点の値の変更・移動に働きます。',
   );
+  const barPreference = dialog.getByLabel(
+    '再生中の小節移動を再生ヘッド基準にする',
+  );
+  const seekPreference = dialog.getByLabel(
+    '再生中のヘッド移動で再生位置も移動する',
+  );
+  await expect(dialog).toContainText('録音中は再生位置を移動しません。');
+  await barPreference.check();
+  await seekPreference.check();
+  await expect
+    .poll(async () => (await readSavedSettings(page))?.preferences)
+    .toMatchObject({
+      barNavigationFromPlaybackHead: true,
+      seekPlaybackOnHeadMove: true,
+    });
   await preference.selectOption('position');
   await expect
     .poll(
@@ -44,6 +59,12 @@ test('persists the head-after-edit preference across reloads', async ({
       { exact: true },
     ),
   ).toHaveValue('position');
+  await expect(
+    reloadedDialog.getByLabel('再生中の小節移動を再生ヘッド基準にする'),
+  ).toBeChecked();
+  await expect(
+    reloadedDialog.getByLabel('再生中のヘッド移動で再生位置も移動する'),
+  ).toBeChecked();
 });
 
 test('opens four pages, applies click length, and returns focus on close', async ({
@@ -1050,6 +1071,13 @@ test('restores all operation settings only after confirmation', async ({
   await installSavedSettings(page, {
     mouse: customMouse,
     keymap: customKeymap,
+    preferences: {
+      ...defaults.preferences,
+      barNavigationFromPlaybackHead: true,
+      seekPlaybackOnHeadMove: true,
+      snapEnabled: false,
+      grid: { ...defaults.preferences.grid, noteQuarters: 0.5 },
+    },
   });
   await page.goto('/');
   const appearanceDialog = await openAppearanceDialog(page);
@@ -1074,6 +1102,12 @@ test('restores all operation settings only after confirmation', async ({
   ).toHaveValue('end');
   await expect(dialog.getByLabel('音価の分子')).toHaveValue('3');
   await expect(dialog.getByLabel('音価の分母')).toHaveValue('7');
+  await expect(
+    dialog.getByLabel('再生中の小節移動を再生ヘッド基準にする'),
+  ).toBeChecked();
+  await expect(
+    dialog.getByLabel('再生中のヘッド移動で再生位置も移動する'),
+  ).toBeChecked();
 
   const restore = dialog.getByRole('button', {
     name: '操作設定をすべて既定に戻す',
@@ -1110,6 +1144,23 @@ test('restores all operation settings only after confirmation', async ({
   await expect(
     dialog.getByLabel('ピアノロールで入力するノートの音高', { exact: true }),
   ).toHaveValue(defaults.mouse.editing.inputPitch);
+  await expect(
+    dialog.getByLabel('再生中の小節移動を再生ヘッド基準にする'),
+  ).toBeChecked({
+    checked: defaults.preferences.barNavigationFromPlaybackHead,
+  });
+  await expect(
+    dialog.getByLabel('再生中のヘッド移動で再生位置も移動する'),
+  ).toBeChecked({ checked: defaults.preferences.seekPlaybackOnHeadMove });
+  await expect
+    .poll(
+      async () =>
+        (await readSavedSettings(page))?.preferences?.grid.noteQuarters,
+    )
+    .toBe(0.5);
+  await expect
+    .poll(async () => (await readSavedSettings(page))?.preferences?.snapEnabled)
+    .toBe(false);
   const appearanceAfterRestore = await page.evaluate(() => {
     const settings = JSON.parse(
       localStorage.getItem('tonnetz-roll.settings') ?? '{}',

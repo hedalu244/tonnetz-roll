@@ -161,6 +161,16 @@ export function createSettings(context: EditorRuntimeContext) {
       preferences.grid = session.grid;
     if (previousSession.followPlayback !== session.followPlayback)
       preferences.followPlayback = session.followPlayback;
+    if (
+      previousSession.barNavigationFromPlaybackHead !==
+      session.barNavigationFromPlaybackHead
+    )
+      preferences.barNavigationFromPlaybackHead =
+        session.barNavigationFromPlaybackHead;
+    if (
+      previousSession.seekPlaybackOnHeadMove !== session.seekPlaybackOnHeadMove
+    )
+      preferences.seekPlaybackOnHeadMove = session.seekPlaybackOnHeadMove;
     if (previousSession.metronomeEnabled !== session.metronomeEnabled)
       preferences.metronomeEnabled = session.metronomeEnabled;
     if (previousSession.pasteToSourceTrack !== session.pasteToSourceTrack)
@@ -332,6 +342,9 @@ export function createSettings(context: EditorRuntimeContext) {
         return true;
       case 'set-head-after-insert':
         context.updateSession({ headAfterInsert: intent.value });
+        return true;
+      case 'update-playback-navigation':
+        context.updateSession(intent.patch);
         return true;
       case 'set-snap-enabled':
         context.updateSession({ snapEnabled: intent.value });

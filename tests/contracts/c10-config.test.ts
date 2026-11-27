@@ -96,6 +96,34 @@ describe('C10 config resolution', () => {
     expect(input.appearance.notes).not.toHaveProperty('selectionMixRatio');
   });
 
+  test('defaults missing playback navigation preferences and diagnoses invalid types', () => {
+    const preferences: Record<string, unknown> = {
+      ...defaults.preferences,
+      seekPlaybackOnHeadMove: 'yes',
+    };
+    delete preferences.barNavigationFromPlaybackHead;
+    const input = deepFreeze({
+      ...defaults,
+      preferences,
+    });
+    const result = resolveConfig(defaults, input);
+    expect(result.config.preferences.barNavigationFromPlaybackHead).toBe(
+      defaults.preferences.barNavigationFromPlaybackHead,
+    );
+    expect(result.config.preferences.seekPlaybackOnHeadMove).toBe(
+      defaults.preferences.seekPlaybackOnHeadMove,
+    );
+    expect(result.diagnostics).toEqual([
+      expect.objectContaining({
+        path: 'preferences.seekPlaybackOnHeadMove',
+        code: 'InvalidValue',
+      }),
+    ]);
+    expect(input.preferences).not.toHaveProperty(
+      'barNavigationFromPlaybackHead',
+    );
+  });
+
   test('falls back from non-finite startup values without changing the input', () => {
     const input = deepFreeze({
       version: 0,

@@ -28,6 +28,8 @@ export type EditorSession = Readonly<{
   headAfterInsert: HeadAfterInsert;
   snapEnabled: boolean;
   followPlayback: boolean;
+  barNavigationFromPlaybackHead: boolean;
+  seekPlaybackOnHeadMove: boolean;
   loop: LoopRange | null;
   loopEnabled: boolean;
   metronomeEnabled: boolean;

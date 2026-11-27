@@ -114,6 +114,7 @@ export function createRuntime(
     timers?: TimerPort;
     soundFont?: SoundFontPort;
     files?: FilePort;
+    nextRunId?: () => string;
   }> = {},
 ): EditorController {
   const project = overrides.project ?? createDefaultProject();
@@ -138,7 +139,7 @@ export function createRuntime(
   return createEditor(initial, {
     nextNoteId: idFactory,
     nextTrackId: () => 'unused-track-id',
-    nextRunId: () => 'runtime-run',
+    nextRunId: ports.nextRunId ?? (() => 'runtime-run'),
     audio: ports.audio ?? idleAudioPort(),
     timers: ports.timers ?? IDLE_TIMERS,
     autosave: NOOP_AUTOSAVE_PORT,

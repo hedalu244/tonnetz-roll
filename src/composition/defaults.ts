@@ -112,6 +112,8 @@ const DEFAULT_VELOCITY = 96 as const satisfies number;
 const DEFAULT_HEAD_AFTER_INSERT = 'drag-start' satisfies HeadAfterInsert;
 const DEFAULT_SNAP_ENABLED = true satisfies boolean;
 const DEFAULT_FOLLOW_PLAYBACK = true satisfies boolean;
+const DEFAULT_BAR_NAVIGATION_FROM_PLAYBACK_HEAD = false satisfies boolean;
+const DEFAULT_SEEK_PLAYBACK_ON_HEAD_MOVE = false satisfies boolean;
 const DEFAULT_LOOP_ENABLED = false satisfies boolean;
 const DEFAULT_METRONOME_ENABLED = false satisfies boolean;
 export const DEFAULT_PASTE_TO_SOURCE_TRACK = false satisfies boolean;
@@ -120,6 +122,7 @@ const DEFAULT_VELOCITY_LANE_MINIMIZED = true satisfies boolean;
 const DEFAULT_VELOCITY_LANE_HEIGHT_PX = 96 satisfies number;
 const DEFAULT_VELOCITY_KEY_STEP = 10 satisfies number;
 const DEFAULT_DRAG_THRESHOLD_PX = 4 satisfies number;
+const DEFAULT_BAR_NAVIGATION_REPEAT_MS = 500 satisfies number;
 const DEFAULT_PITCH_ROW_HEIGHT_PX = 16 satisfies number;
 const MIN_PITCH_ROW_HEIGHT_PX = 6 satisfies number;
 const MAX_PITCH_ROW_HEIGHT_PX = 40 satisfies number;
@@ -331,6 +334,7 @@ export function createDefaultInteractionConfig(): InteractionConfig {
     maxTempoBpm: DEFAULT_MAX_TEMPO_BPM,
     maxMeterNumerator: DEFAULT_MAX_METER_NUMERATOR,
     meterDenominators: DEFAULT_METER_DENOMINATORS,
+    barNavigationRepeatMs: DEFAULT_BAR_NAVIGATION_REPEAT_MS,
   });
 }
 
@@ -1232,6 +1236,8 @@ export function createDefaultAppConfig(): AppConfig {
       snapEnabled: DEFAULT_SNAP_ENABLED,
       grid: DEFAULT_GRID,
       followPlayback: DEFAULT_FOLLOW_PLAYBACK,
+      barNavigationFromPlaybackHead: DEFAULT_BAR_NAVIGATION_FROM_PLAYBACK_HEAD,
+      seekPlaybackOnHeadMove: DEFAULT_SEEK_PLAYBACK_ON_HEAD_MOVE,
       metronomeEnabled: DEFAULT_METRONOME_ENABLED,
       pasteToSourceTrack: DEFAULT_PASTE_TO_SOURCE_TRACK,
       velocityLaneVisible: DEFAULT_VELOCITY_LANE_VISIBLE,
@@ -1430,6 +1436,8 @@ export function createDefaultSession(project: Project): EditorSession {
     headAfterInsert: DEFAULT_HEAD_AFTER_INSERT,
     snapEnabled: DEFAULT_SNAP_ENABLED,
     followPlayback: DEFAULT_FOLLOW_PLAYBACK,
+    barNavigationFromPlaybackHead: DEFAULT_BAR_NAVIGATION_FROM_PLAYBACK_HEAD,
+    seekPlaybackOnHeadMove: DEFAULT_SEEK_PLAYBACK_ON_HEAD_MOVE,
     loop: null,
     loopEnabled: DEFAULT_LOOP_ENABLED,
     metronomeEnabled: DEFAULT_METRONOME_ENABLED,

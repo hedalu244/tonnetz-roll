@@ -154,6 +154,7 @@ async function startApplication(): Promise<void> {
           meterDenominators: interaction.meterDenominators,
           defaultKeymap: createDefaultKeymap(),
           defaultMouse: createDefaultMousePreferences(),
+          defaultPlaybackNavigation: defaultConfig.preferences,
           defaultClickLengths: createDefaultClickLengthVariants(),
           defaultLayout: createDefaultLayoutPreferences(),
           defaultTonnetzShape: DEFAULT_TONNETZ_SHAPE,
