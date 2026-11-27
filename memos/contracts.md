@@ -98,6 +98,16 @@ declare function pitchToMidi(space: MusicalSpace, pitch: PythagoreanMonzo, refer
 
 `MidiPitchReference` は基準ノート番号・周波数と数値計算誤差用の許容差を持つ。初期値はA4=69、440Hz。許容差は浮動小数点誤差用であり、微分音を勝手に半音へ丸めるためには使わない。対応は全半音へ到達可能な12平均律に限定する。`pitchFromMidi` はMIDI音高を目標stepへ変換し、表示射影を明示的に渡して `representGridStep` を使用する。未対応音律、到達不能、無効な表示射影を区別する。`pitchToMidi` は任意の保存済み座標を変換し、表示上の代表へ書き換えない。
 
+```ts
+type MidiControlMessage =
+  | Readonly<{ type: 'control-change'; controller: number; value: number }>
+  | Readonly<{ type: 'program-change'; program: number }>
+  | Readonly<{ type: 'pitch-bend'; value: number }>; // 0〜16383、8192が中央
+declare function compactMidiControls(messages: readonly MidiControlMessage[]): readonly MidiControlMessage[];
+```
+
+`compactMidiControls` は1つのチャンネルへ届いた制御のメッセージの列を、同じ順に当てると元の列を全部当てたのと同じチャンネルの状態になる短い列に縮める。規則は[design 第13.3節](design.md#section-13-3)の保持イベントの追いかけのとおりで、値の範囲は確かめない(呼び出し元が確かめる)。縮めた列をもう一度縮めても同じ列になる。入力を変更せず、結果を凍結する。C07は既知の列(同じCCの繰り返し、バンクとプログラム、RPNの選択とデータ、SF2のNRPNの累積する選択、CC121の前後、選択のないデータ)を確かめ、性質試験で、全件を1件ずつ当てるチャンネルのモデルの状態が縮めた列と元の列で一致すること、縮めた列に足して縮め直しても一致すること、縮め直しで変わらないことを保証する。
+
 **契約テスト C02:** 周波数比の乗法的な合成、全MIDIノートの `pitchToMidi(pitchFromMidi(n)) = n`、代表元の最小性と決定性、パンと正の横倍率変更での不変性、表示変更で保存済み座標・Undo履歴を書き換えないこと、退化射影と到達不能な音高の拒否、`stepOffset` の差分の正確さと符号反転を保証する。既定の形とJankóで、鍵盤から入れた音の既知の代表(D・E・F・A・C5は `(-3,2)`・`(-6,4)`・`(2,-1)`・`(-4,3)`・`(1,0)`、JankóのC5は `(-18,12)`)を確かめる。回帰例は同音の周期 `(19,-12)`、全整数ステップを覆わない `generatorSteps` の `(5,10)`、純正律の生成元比 `2/1, 3/1`、参照実装の `(12,19)` と `(19,30)`(19平均律で `(-1,1)` は11ステップ)である。12等分・19等分・非離散の体系と整数境界を検証する。綴りの音名は既知の例(`(16,-10)` E♭♭、`(-18,12)` B♯、`(19,-12)` D♭♭、`(13,-8)` F♭、5つ以上の記号)と、原点がCでない体系・19平均律での `null` を確かめる。音程の名前は既知の例(`(0,0)` 上行の完全1度、`(-3,2)` 長2度、`(8,-5)` 短2度、`(5,-3)` 短3度、`(-6,4)` 長3度、`(13,-8)` 減4度、`(2,-1)` 完全4度、`(-9,6)` 増4度、`(10,-6)` 減5度、`(-1,1)` 完全5度、`(18,-11)` 減6度、`(1,0)` 完全8度、`(6,-3)` 短10度、`(-11,7)` 増1度、`(11,-7)` 上行の減1度、`(-22,14)` 重増1度、`(-19,12)` 下行の減2度、`(19,-12)` 上行の減2度)の往復と不正な名前の拒否を、性質試験で指数±200の音程と上行・2度以上の名前の往復を確かめる。所属音は既知の調号と異名同音の調号で検証し、長調と自然短調の一致、スケールが代表座標を変えないことも保証する。
 
 <a id="section-7-3"></a>
@@ -521,7 +531,7 @@ interface SoundFontPort {
   load(bytes: Uint8Array): Promise<Result<void, SoundFontError>>;
   unload(): void;
   schedule(run: RunId, voices: readonly SoundFontVoicePlan[]): Result<void, AudioError>;
-  send(run: RunId, messages: readonly TimedMidiOutputMessage[]): void;
+  send(run: RunId, messages: readonly TimedMidiControlMessage[]): void;
   cancelControls(run: RunId, from: AudioSeconds): void;
   cancelRun(run: RunId, at: AudioSeconds): void;
   cancelVoices(run: RunId, voices: readonly VoiceId[], at: AudioSeconds): void;
@@ -530,7 +540,7 @@ interface SoundFontPort {
 }
 ```
 
-`SoundFontPort` はRunごとのvoiceの予約、時刻付きの保持イベントの送信、保持イベントの取消(`cancelControls` は `from` 以降)、voiceとRunの取消を持つ。`load` は今の音源を保ったまま読み込み、成功したときだけ切り替える。adapterはvoiceごとに音源内の仮想チャンネルを割り当て、仮想チャンネルは元のMIDIチャンネルごとに分けて再利用する(元のチャンネルの異なるvoiceの間でCCの状態を持ち越さない)。同時刻のイベントは停止・取消、保持イベント、ノートオフ、ノートオンの順に処理し、同じ種類の中では登録順を保つ。
+`SoundFontPort` はRunごとのvoiceの予約、時刻付きの保持イベント(`TimedMidiControlMessage`。コントロールチェンジ・プログラムチェンジ・ピッチベンドだけで、ノートオン・オフは受けない)の送信、保持イベントの取消(`cancelControls` は `from` 以降)、voiceとRunの取消を持つ。`load` は今の音源を保ったまま読み込み、成功したときだけ切り替える。読込はファイルの中身を1回だけ写してWorkletへ渡し、入力の `Uint8Array` を変えない。adapterはvoiceごとに音源内の仮想チャンネルを割り当て、仮想チャンネルは元のMIDIチャンネルごとに分けて再利用する(元のチャンネルの異なるvoiceの間でCCの状態を持ち越さない)。voiceの開始には、元のチャンネルへ届いた保持イベントを `compactMidiControls` で縮めた記録を当てる(記録は保持イベントの種類の数に比例する長さに収まる)。同時刻のイベントは停止・取消、保持イベント、ノートオフ、ノートオンの順に処理し、同じ種類の中では登録順を保つ。
 
 `TransportState` は停止か再生中で、再生中の `PlayingState` はRun、tickと音声時刻の対応の基準、基準の時点のループの周(`firstPass`)、計画の元にしたスナップショット、計画に用いた `TimelineDefaults`、計画を持つ。ループなしでは自然終端の音声時刻を持ち、ループ中はループの範囲を持って終端を持たない(`transportEnd` が `null`)。終わり方(`mode`)は、曲末で止まる `'song'` と、停止の操作まで続く `'manual'`(録音で使う)がある。`'manual'` はループがなくても終端を持たず、空の曲でも始められる。`retargetTransport` は終わり方を保ち、`continuePastSongEnd` は再生中の `'song'` を `'manual'` に変える(計画は同じ参照のまま)。
 
@@ -580,7 +590,7 @@ declare function passthroughMessages(
   state: PlayingState,
   range: AudioTimeRange,
   tracks: ReadonlySet<TrackId>
-): readonly TimedMidiOutputMessage[];
+): readonly TimedMidiControlMessage[];
 declare function voiceMidiNote(
   project: Project,
   voice: Pick<NoteVoicePlan, 'trackId' | 'pitch'>,
@@ -591,18 +601,18 @@ declare function passthroughChase(
   state: PlayingState,
   at: AudioSeconds,
   tracks: ReadonlySet<TrackId>
-): readonly TimedMidiOutputMessage[];
+): readonly TimedMidiControlMessage[];
 declare function passthroughChaseAt(
   project: Project,
   tick: Tick,
   at: AudioSeconds,
   tracks: ReadonlySet<TrackId>,
-): readonly TimedMidiOutputMessage[];
+): readonly TimedMidiControlMessage[];
 ```
 
-`passthroughMessages` は、区間に入る保持イベント(コントロールチェンジ・プログラムチェンジ・ピッチベンド)を、その音声時刻とトラックの `midiChannel` で返し、開始の区間とループの始端から始まる区間では、その位置より前の最後の値を区間の開始の時刻で返す。`voiceMidiNote` はトラックがなければ `UnknownTrack`、音高を変換できなければ `pitchToMidi` のエラーを返す。`silenceMessages` は全チャンネルのAll Notes Offとペダルオフを返す。`passthroughChase` は、音声時刻 `at` の再生位置より前の最後の値を、追いかけと同じ順で `at` の時刻に返す(再生中にMIDI機器へ切り替えたときに使う)。`passthroughChaseAt` はtickで指定した位置以前(同じtickを含む)の最後の値を指定の音声時刻に返し、停止中のSoundFontの試聴で編集ヘッドの位置の音色と音量に合わせるのに使う(U276)。`transport/midi-output.ts` はMIDIの境界に置く。
+`passthroughMessages` は、区間に入る保持イベント(コントロールチェンジ・プログラムチェンジ・ピッチベンド)を、その音声時刻とトラックの `midiChannel` で返し、開始の区間とループの始端から始まる区間では、その位置より前の保持イベントを `compactMidiControls` で縮めた列(追いかけ)を区間の開始の時刻で返す。追いかけはチャンネルごとに、同じチャンネルの複数のトラックの保持イベントをtickの順(同じtickではトラックの順)にまとめて縮める。同じ時刻では追いかけを区間の保持イベントより先にし、トラックの順、トラックの中では元の並びの順に返す。`voiceMidiNote` はトラックがなければ `UnknownTrack`、音高を変換できなければ `pitchToMidi` のエラーを返す。`silenceMessages` は全チャンネルのAll Notes Offとペダルオフを返す。`passthroughChase` は、音声時刻 `at` の再生位置より前の保持イベントを、追いかけと同じ規則で `at` の時刻に返す(再生中の発音先の変更と、SoundFontでの保持イベントの送り直しに使う)。`passthroughChaseAt` はtickで指定した位置以前(同じtickを含む)の保持イベントを同じ規則で指定の音声時刻に返し、停止中のSoundFontの試聴で編集ヘッドの位置の音色と音量に合わせるのに使う(U276)。`transport/midi-output.ts` はMIDIの境界に置く。
 
-**契約テスト C07:** fake clockで、テンポの相互変換、持続音、区間境界、同時和音・同音重複、予約の重複防止、停止後の未来音の不発、再生初期化失敗、古いRunの無視、ミュートとソロ、先読みの停滞、ループ、`retargetTransport` の保証、`staleVoiceCuts` の全行を検証する。`'manual'` の終わり方(空の曲、曲末の先、張り直しで保つこと、空のループ)、`continuePastSongEnd`、`playbackPosition` の小数のtickと通し番号の周、時刻の不正と範囲外も検証する。ノートのvoiceのトラックと音高、打楽器の計画と発音先ごとの扱い、保持イベントの時刻・チャンネル・値の換算・追いかけの値と順(再生の開始、ループの始端、切り替えの位置)、`voiceMidiNote`・`silenceMessages`・`passthroughChaseAt` も検証する。SoundFontのadapterは、読込の失敗・時間切れ・中断で前の音源を保つことと、予約の列の同時刻の順・取消・停止をfakeで検証する。実ブラウザでは開始・終了・停止を短い音で確認し、メインスレッドを先読み幅より長く止めても再生が続くことを確認する。SoundFontは自作の小さなSF2をAudioWorkletで鳴らし、音量CC・ピッチベンド・音色・打楽器・ペダル中の1音の取消・停止後の無音を波形で確認する。
+**契約テスト C07:** fake clockで、テンポの相互変換、持続音、区間境界、同時和音・同音重複、予約の重複防止、停止後の未来音の不発、再生初期化失敗、古いRunの無視、ミュートとソロ、先読みの停滞、ループ、`retargetTransport` の保証、`staleVoiceCuts` の全行を検証する。`'manual'` の終わり方(空の曲、曲末の先、張り直しで保つこと、空のループ)、`continuePastSongEnd`、`playbackPosition` の小数のtickと通し番号の周、時刻の不正と範囲外も検証する。ノートのvoiceのトラックと音高、打楽器の計画と発音先ごとの扱い、保持イベントの時刻・チャンネル・値の換算・追いかけの値と順(再生の開始、ループの始端、切り替えの位置、CC121の前後)、同じ時刻のRPNの選択とデータの順、`voiceMidiNote`・`silenceMessages`・`passthroughChaseAt` も検証する。SoundFontのadapterは、読込の失敗・時間切れ・中断で前の音源を保つこと(前の音源がある置換の読込を含む)、読込の写しが1回で入力を変えないことと、予約の列の同時刻の順・二分探索の挿入・取消・停止・取り消した鍵の予約し直しをfakeで検証する。実ブラウザでは開始・終了・停止を短い音で確認し、メインスレッドを先読み幅より長く止めても再生が続くことを確認する。SoundFontは自作の小さなSF2をAudioWorkletで鳴らし、音量CC・ピッチベンド・音色・打楽器・ペダル中の1音の取消・停止後の無音を波形で確認する。
 
 <a id="section-7-8"></a>
 ### 7.8 project-json / FilePort: 情報を失わず保存する
@@ -821,7 +831,7 @@ interface MidiOutputPort {
 }
 ```
 
-`MidiOutputMessage` はノートオン・ノートオフ・コントロールチェンジ・プログラムチェンジ・ピッチベンド(0〜16383、8192が中央)で、範囲外のメッセージは送らずに捨てる。`send` は1回の呼び出しで時計の対応を1回取り、機器の時刻が今より前のメッセージは時刻なしで送る。接続していなければ何もしない。機器の送信の例外は外へ出さない。
+`MidiOutputMessage` はノートオン・ノートオフ・コントロールチェンジ・プログラムチェンジ・ピッチベンド(0〜16383、8192が中央)で、範囲外のメッセージは送らずに捨てる。そのうちノートを除く3つは `MidiControlOutputMessage`(`core/midi` の `MidiControlMessage` にチャンネルを足したもの)で、時刻付きのものを `TimedMidiControlMessage` とする。`send` は1回の呼び出しで時計の対応を1回取り、機器の時刻が今より前のメッセージは時刻なしで送る。接続していなければ何もしない。機器の送信の例外は外へ出さない。
 
 **契約テスト C11:** velocity 0、和音、同音再打鍵、チャンネル分離、接続喪失、全鍵解放時の一度だけの前進、許可拒否・未対応をfake入力で検証する。時計の対応(出力の時刻の組、取れないときの代わり、負の時刻の0への丸め)、MIDI出力のport(バイト列、時刻の換算と今より前の即時の送信、範囲外の破棄、未接続と切断、接続の取消、送信の例外)と、録音の遷移(丸め、最短1 tick、和音、再打鍵、チャンネルを見ないこと、ループの周をまたぐ鍵、終了、音高のエラー、プレビュー)も検証する。実機接続は別途手動チェックとして残す。
 
@@ -855,7 +865,7 @@ declare function createEditor(initial: EditorInitialState, ports: EditorPorts): 
 
 `AppSnapshot` は `recording: boolean`(録音中)と `sound: SoundPreferences` を公開し、`EditorIntent` は `update-sound`(`patch`)を受け取る。キー割当のコマンド `toggle-recording` で録音を切り替える。録音中は `canUndo`・`canRedo` を偽にし、`undo`・`redo` を無視する。再生の停止(ページの非表示、Projectの置き換え、`dispose` を含む)の前に録音を終える([design 第13.4節](design.md#section-13-4))。
 
-`SoundOutput` は `'built-in' | 'soundfont' | 'midi-device'` で、`SoundPreferences` は `output` に加えて、再選択を案内するためのファイル名 `soundFontName: string | null` を持つ。SoundFontのファイルの中身は設定へ保存しない。`AppSnapshot.soundFont` は `{ status: 'empty' | 'loading' | 'ready'; name: string | null; error: string | null }` を公開し、`EditorIntent` は `load-soundfont`(ファイルを選んで読み込む)と `unload-soundfont` を受け取る。設定がSoundFontでも、読み込んだ音源がなければ今の発音先は `'built-in'` になる。読込中と読込の失敗では、前に読み込んだ音源があればそれを使い続ける。読込に成功すると `output` を `'soundfont'` に、`soundFontName` をそのファイル名にし、`unload-soundfont` は `output` を `'built-in'` に、`soundFontName` を `null` に戻す(U274)。`createSoundFontPort` は、`AudioPort` と共有する `AudioContext` と出力先のノードを非同期に返す関数を受け取る。
+`SoundOutput` は `'built-in' | 'soundfont' | 'midi-device'` で、`SoundPreferences` は `output` に加えて、再選択を案内するためのファイル名 `soundFontName: string | null` を持つ。SoundFontのファイルの中身は設定へ保存しない。`AppSnapshot.soundFont` は `{ status: 'empty' | 'loading' | 'ready'; name: string | null; error: string | null }` を公開し、`EditorIntent` は `load-soundfont`(ファイルを選んで読み込む)と `unload-soundfont` を受け取る。設定がSoundFontでも、読み込んだ音源がなければ今の発音先は `'built-in'` になる。読込中と読込の失敗では、前に読み込んだ音源があればそれを使い続ける。読込に成功すると `output` を `'soundfont'` に、`soundFontName` をそのファイル名にし、`unload-soundfont` は `output` を `'built-in'` に、`soundFontName` を `null` に戻す(U274)。`createSoundFontPort` は、`AudioPort` と共有する `AudioContext` と出力先のノードを非同期に返す関数を受け取る。Web Audioのportの `prepareOutput()` がその関数で、音声出力を準備してから `{ context, output }`(`output` は内蔵音源と共有するマスターの音量のノード)を返し、準備できなければ `AudioError` を返す。
 
 `AppSnapshot` は出力機器の状態 `midiOutput`(入力の `midiInput` と同じ形)と、今の発音先 `soundDestination: SoundOutput`を公開し、`EditorIntent` は `connect-midi-output`(`deviceId`)と `disconnect-midi-output` を受け取る。`refresh-midi-devices` は入力と出力の一覧を更新し、覚えた名前の出力機器があれば接続する([design 第13.3節](design.md#section-13-3))。打楽器トラックのミュートとソロは、今の発音先が `'built-in'` の間は無効にし、`'soundfont'` と `'midi-device'` の間は有効にする(U275)。
 
@@ -894,7 +904,7 @@ timelineSelection: readonly TimelinePointRef[];
 
 ランタイムは可変の現在値を所有するが、過去のsnapshotを書き換えない。UIの再マウントやReact Strict Modeで音源・購読が二重起動しないライフサイクルにする。
 
-**契約テスト C12:** subscribe/unsubscribe、snapshot参照の安定、失敗通知、dispose後の無通知・無発音、古い非同期結果の破棄、連続する再生・停止・読込の順序をfake portで検証する。試聴、ジェスチャ中のヘッド、再生中の編集([第3.12節](spec.md#section-3-12)の表の各行)、トラックの切替([第3.9節](spec.md#section-3-9))、クリップボード、キーボードでの編集、未保存の判定を、ランタイムの操作列で確認する。テンポ・拍子・調号について、[第3.14節](spec.md#section-3-14)の変更・削除・追加と、ダイアログの対象(押した変化点、スナップに従って丸めた押した位置)・表示値・変化点の有無の一致、グリッドに乗っていない変化点の変更・削除、ノートと変化点のまとめた選択(置換・追加・除外・反転、時間範囲選択、すべて選択、Undo・Redoでの復元)、選んだノートと変化点の削除と移動(ドラッグとキーボード、重なった変化点の置き換え、複製、確定前の表示とキャンセル)、既にあるノート・変化点を編集した後の編集ヘッドの3つの方式、表示値を変えない操作の無変更、入力・過去snapshotの不変性とUndo/Redoを保証する。配色の更新・保存・失敗時の継続・連続更新の保存順、配色と調号の更新で再生の予約を作り直さないことも確認する。SoundFontは、読込の成功・失敗・選択の取消・解除、読込中の前の音源の維持、dispose後の無読込、試聴・ステップ入力・録音のモニタの行き先、打楽器、ミュートでの保持イベントの取消、再生の開始とループの周ごとの音色の送信をfake portで確認する。
+**契約テスト C12:** subscribe/unsubscribe、snapshot参照の安定、失敗通知、dispose後の無通知・無発音、古い非同期結果の破棄、連続する再生・停止・読込の順序をfake portで検証する。試聴、ジェスチャ中のヘッド、再生中の編集([第3.12節](spec.md#section-3-12)の表の各行)、トラックの切替([第3.9節](spec.md#section-3-9))、クリップボード、キーボードでの編集、未保存の判定を、ランタイムの操作列で確認する。テンポ・拍子・調号について、[第3.14節](spec.md#section-3-14)の変更・削除・追加と、ダイアログの対象(押した変化点、スナップに従って丸めた押した位置)・表示値・変化点の有無の一致、グリッドに乗っていない変化点の変更・削除、ノートと変化点のまとめた選択(置換・追加・除外・反転、時間範囲選択、すべて選択、Undo・Redoでの復元)、選んだノートと変化点の削除と移動(ドラッグとキーボード、重なった変化点の置き換え、複製、確定前の表示とキャンセル)、既にあるノート・変化点を編集した後の編集ヘッドの3つの方式、表示値を変えない操作の無変更、入力・過去snapshotの不変性とUndo/Redoを保証する。配色の更新・保存・失敗時の継続・連続更新の保存順、配色と調号の更新で再生の予約を作り直さないことも確認する。SoundFontは、読込の成功・失敗・選択の取消・解除、読込中の前の音源の維持、dispose後の無読込、試聴・ステップ入力・録音のモニタの行き先、打楽器、ミュートでの保持イベントの取消とミュートの解除での送り直し、再生の開始とループの周ごとの音色の送信(周の始端の時刻)、読込の失敗の通知、再生中・試聴中の `dispose` の後にportを呼ばないことをfake portで確認する。
 
 配色の更新要求とスケールの編集要求は別の意図にする。compositionから `TimelineDefaults` を注入し、照会・Scene・編集・transportへ同じ値を渡す。編集のダイアログの表示値と実際の変化点の有無を区別し、表示・シーク・再生・ダイアログの開閉・無変更の失焦ではProject・履歴・未保存状態を変えない。ダイアログの対象と値は `AppSnapshot.timelineEditor` で公開し、値は対象のtickで照会して小節線へ丸めない。配色の更新は `applyConfigPatch` を通して保存し、Projectと履歴に触れない。キー割当・マウス・layoutの設定も同じ検証・保存経路へ接続し、書込失敗時の編集継続、連続更新の保存順、再起動後の復元を検証する。
 
