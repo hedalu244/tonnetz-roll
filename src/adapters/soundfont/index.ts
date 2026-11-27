@@ -13,9 +13,7 @@ import type {
 } from './protocol';
 
 type ActiveNode = Readonly<{ node: AudioWorkletNode; gain: GainNode }>;
-export type SoundFontPortOptions = Readonly<{
-  loadTimeoutMs: number;
-}>;
+export type SoundFontPortOptions = Readonly<{ loadTimeoutMs: number }>;
 
 function audioError(code: AudioError['code'], message: string): AudioError {
   return Object.freeze({ code, message });
@@ -26,6 +24,35 @@ function fontError(
   message: string,
 ): SoundFontError {
   return Object.freeze({ code, message });
+}
+
+function aborted(): SoundFontError {
+  return fontError(
+    'SoundFontLoadFailed',
+    'SoundFont読み込みが中断されました。',
+  );
+}
+
+function timeoutError(): SoundFontError {
+  return fontError(
+    'SoundFontLoadFailed',
+    'SoundFontの読み込みがタイムアウトしました。',
+  );
+}
+
+function unavailableError(): SoundFontError {
+  return fontError(
+    'SoundFontUnavailable',
+    'AudioWorkletまたは音声出力を利用できません。',
+  );
+}
+
+function invalidError(): SoundFontError {
+  return fontError('InvalidSoundFont', 'SoundFontを解析できませんでした。');
+}
+
+function disposedError(code: SoundFontError['code']): SoundFontError {
+  return fontError(code, 'SoundFontポートは破棄済みです。');
 }
 
 function noteAndFineTune(
@@ -55,16 +82,21 @@ export function createSoundFontPort(
   const candidates = new Set<ActiveNode>();
   const pending = new Map<
     number,
-    Readonly<{
-      resolve: (result: Result<void, SoundFontError>) => void;
-      cleanup: () => void;
-    }>
+    (result: Result<void, SoundFontError>) => void
   >();
+
+  function post(
+    node: AudioWorkletNode,
+    request: SoundFontWorkletRequest,
+    transfer?: Transferable[],
+  ): void {
+    if (transfer === undefined) node.port.postMessage(request);
+    else node.port.postMessage(request, transfer);
+  }
 
   function destroy(target: ActiveNode): void {
     try {
-      const request: SoundFontWorkletRequest = { type: 'dispose' };
-      target.node.port.postMessage(request);
+      post(target.node, { type: 'dispose' });
     } catch {
       // 閉じたportへの破棄通知は、続けて行う切断処理に影響しないため無視する。
     }
@@ -111,155 +143,88 @@ export function createSoundFontPort(
     return candidate;
   }
 
+  function requestLoad(
+    candidate: ActiveNode,
+    request: number,
+    buffer: ArrayBuffer,
+  ): Promise<'ready' | 'load-error'> {
+    return new Promise((resolve) => {
+      candidate.node.port.onmessage = (event: MessageEvent) => {
+        if (event.data?.request !== request) return;
+        if (event.data.type !== 'ready' && event.data.type !== 'load-error')
+          return;
+        candidate.node.port.onmessage = null;
+        resolve(event.data.type);
+      };
+      post(candidate.node, { type: 'load', bytes: buffer, request }, [buffer]);
+    });
+  }
+
+  function activate(candidate: ActiveNode, context: AudioContext): void {
+    const previous = active;
+    candidate.gain.gain.setValueAtTime(1, context.currentTime);
+    active = candidate;
+    if (previous !== null) destroy(previous);
+  }
+
+  function load(bytes: Uint8Array): Promise<Result<void, SoundFontError>> {
+    if (disposed)
+      return Promise.resolve(err(disposedError('SoundFontUnavailable')));
+    if (bytes.byteLength === 0)
+      return Promise.resolve(
+        err(fontError('InvalidSoundFont', 'SoundFontファイルが空です。')),
+      );
+    const token = ++generation;
+    const id = ++requestId;
+    const buffer = bytes.slice().buffer;
+    return new Promise((resolve) => {
+      let candidate: ActiveNode | null = null;
+      const timer = setTimeout(
+        () => pending.get(id)?.(err(timeoutError())),
+        options.loadTimeoutMs,
+      );
+      const finish = (result: Result<void, SoundFontError>) => {
+        if (!pending.delete(id)) return;
+        clearTimeout(timer);
+        if (candidate !== null) {
+          candidate.node.port.onmessage = null;
+          if (!result.ok) destroy(candidate);
+        }
+        resolve(result);
+      };
+      pending.set(id, finish);
+      const isCurrent = () =>
+        pending.has(id) && !disposed && token === generation;
+      const run = async (): Promise<Result<void, SoundFontError>> => {
+        const audio = await getAudioContext();
+        if (!audio.ok) return err(unavailableError());
+        await ensureModule(audio.value.context);
+        if (!isCurrent()) return err(aborted());
+        candidate = createCandidate(audio.value.context, audio.value.output);
+        const response = await requestLoad(candidate, id, buffer);
+        if (response === 'load-error') return err(invalidError());
+        if (!isCurrent()) return err(aborted());
+        activate(candidate, audio.value.context);
+        return ok(undefined);
+      };
+      void run().then(finish, () => finish(err(unavailableError())));
+    });
+  }
+
   function sendToActive(message: SoundFontWorkletRequest): void {
     if (disposed || active === null) return;
-    active.node.port.postMessage(message);
+    try {
+      post(active.node, message);
+    } catch {
+      // 破棄済みのportへの送信は発音制御に影響しないため無視する。
+    }
   }
 
   return {
-    load(bytes: Uint8Array): Promise<Result<void, SoundFontError>> {
-      if (disposed)
-        return Promise.resolve(
-          err(
-            fontError(
-              'SoundFontUnavailable',
-              'SoundFontポートは破棄済みです。',
-            ),
-          ),
-        );
-      if (bytes.byteLength === 0)
-        return Promise.resolve(
-          err(fontError('InvalidSoundFont', 'SoundFontファイルが空です。')),
-        );
-      const token = ++generation;
-      const id = ++requestId;
-      const inputBytes = bytes.slice();
-      return new Promise((resolve) => {
-        let candidate: ActiveNode | null = null;
-        let context: AudioContext | null = null;
-        let output: AudioNode | null = null;
-        let timeout: ReturnType<typeof setTimeout> | null = null;
-        let settled = false;
-        const cleanup = () => {
-          if (timeout !== null) clearTimeout(timeout);
-          if (candidate !== null) candidate.node.port.onmessage = null;
-        };
-        const settle = (result: Result<void, SoundFontError>) => {
-          if (settled) return;
-          settled = true;
-          pending.delete(id);
-          cleanup();
-          resolve(result);
-        };
-        pending.set(id, { resolve: settle, cleanup });
-        timeout = setTimeout(() => {
-          if (candidate !== null) destroy(candidate);
-          settle(
-            err(
-              fontError(
-                'SoundFontLoadFailed',
-                'SoundFontの読み込みがタイムアウトしました。',
-              ),
-            ),
-          );
-        }, options.loadTimeoutMs);
-        void Promise.resolve()
-          .then(getAudioContext)
-          .then((result) => {
-            if (settled) return undefined;
-            if (!result.ok) throw new Error(result.error.message);
-            context = result.value.context;
-            output = result.value.output;
-            return ensureModule(context);
-          })
-          .then(() => {
-            if (settled) return;
-            if (disposed || token !== generation) {
-              settle(
-                err(
-                  fontError(
-                    'SoundFontLoadFailed',
-                    'SoundFont読み込みが中断されました。',
-                  ),
-                ),
-              );
-              return;
-            }
-            if (context === null || output === null)
-              throw new Error('AudioContext unavailable');
-            const readyContext = context;
-            candidate = createCandidate(readyContext, output);
-            const current = candidate;
-            current.node.port.onmessage = (event: MessageEvent) => {
-              if (event.data?.request !== id) return;
-              if (event.data.type === 'load-error') {
-                destroy(current);
-                settle(
-                  err(
-                    fontError(
-                      'InvalidSoundFont',
-                      'SoundFontを解析できませんでした。',
-                    ),
-                  ),
-                );
-                return;
-              }
-              if (event.data.type !== 'ready') return;
-              if (disposed || token !== generation) {
-                destroy(current);
-                settle(
-                  err(
-                    fontError(
-                      'SoundFontLoadFailed',
-                      'SoundFont読み込みが中断されました。',
-                    ),
-                  ),
-                );
-                return;
-              }
-              const previous = active;
-              current.gain.gain.setValueAtTime(1, readyContext.currentTime);
-              active = current;
-              if (previous !== null) destroy(previous);
-              settle(ok(undefined));
-            };
-            const buffer = new ArrayBuffer(inputBytes.byteLength);
-            new Uint8Array(buffer).set(inputBytes);
-            const request: SoundFontWorkletRequest = {
-              type: 'load',
-              bytes: buffer,
-              request: id,
-            };
-            current.node.port.postMessage(request, [buffer]);
-          })
-          .catch(() => {
-            if (settled) return;
-            if (candidate !== null) destroy(candidate);
-            settle(
-              err(
-                fontError(
-                  'SoundFontUnavailable',
-                  'AudioWorkletまたは音声出力を利用できません。',
-                ),
-              ),
-            );
-          });
-      });
-    },
+    load,
     unload() {
       generation += 1;
-      for (const [id, operation] of pending) {
-        operation.cleanup();
-        operation.resolve(
-          err(
-            fontError(
-              'SoundFontLoadFailed',
-              'SoundFont読み込みが中断されました。',
-            ),
-          ),
-        );
-        pending.delete(id);
-      }
+      for (const finish of [...pending.values()]) finish(err(aborted()));
       for (const candidate of [...candidates]) destroy(candidate);
       active = null;
     },
@@ -268,32 +233,29 @@ export function createSoundFontPort(
         return err(
           audioError('AudioUnavailable', 'SoundFont音源は準備できていません。'),
         );
-      const converted = voices.map((voice) => ({
-        voice,
-        pitch: noteAndFineTune(voice.frequencyHz),
-      }));
-      if (converted.some(({ pitch }) => pitch === null))
-        return err(
-          audioError('ScheduleFailed', 'SoundFontが対応する音域外です。'),
-        );
+      const workletVoices: SoundFontWorkletVoice[] = [];
+      for (const voice of voices) {
+        const pitch = noteAndFineTune(voice.frequencyHz);
+        if (pitch === null)
+          return err(
+            audioError('ScheduleFailed', 'SoundFontが対応する音域外です。'),
+          );
+        workletVoices.push({
+          id: voice.voiceId,
+          channel: voice.channel,
+          percussion: voice.percussion,
+          ...pitch,
+          velocity: voice.velocity,
+          startsAt: voice.startsAt,
+          endsAt: voice.endsAt,
+        });
+      }
       try {
-        const workletVoices: SoundFontWorkletVoice[] = converted.map(
-          ({ voice, pitch }) => ({
-            id: voice.voiceId,
-            channel: voice.channel,
-            percussion: voice.percussion,
-            ...(pitch as NonNullable<typeof pitch>),
-            velocity: voice.velocity,
-            startsAt: voice.startsAt,
-            endsAt: voice.endsAt,
-          }),
-        );
-        const request: SoundFontWorkletRequest = {
+        post(active.node, {
           type: 'schedule',
           run,
           voices: workletVoices,
-        };
-        active.node.port.postMessage(request);
+        });
         return ok(undefined);
       } catch {
         return err(
@@ -302,75 +264,26 @@ export function createSoundFontPort(
       }
     },
     send(run: RunId, messages: readonly TimedMidiControlMessage[]) {
-      try {
-        const request: SoundFontWorkletRequest = {
-          type: 'send',
-          run,
-          messages,
-        };
-        sendToActive(request);
-      } catch {
-        // portが閉じている場合は制御を送り先がないため無視する。
-      }
+      sendToActive({ type: 'send', run, messages });
     },
     cancelRun(run: RunId, at: AudioSeconds) {
-      try {
-        const request: SoundFontWorkletRequest = {
-          type: 'cancel-run',
-          run,
-          at,
-        };
-        sendToActive(request);
-      } catch {
-        // portが閉じている場合は取消を送り先がないため無視する。
-      }
+      sendToActive({ type: 'cancel-run', run, at });
     },
     cancelControls(run: RunId, from: AudioSeconds) {
-      try {
-        const request: SoundFontWorkletRequest = {
-          type: 'cancel-controls',
-          run,
-          from,
-        };
-        sendToActive(request);
-      } catch {
-        // portが閉じている場合は取消を送り先がないため無視する。
-      }
+      sendToActive({ type: 'cancel-controls', run, from });
     },
     cancelVoices(run: RunId, voiceIds: readonly VoiceId[], at: AudioSeconds) {
-      try {
-        const request: SoundFontWorkletRequest = {
-          type: 'cancel-voices',
-          run,
-          ids: voiceIds,
-          at,
-        };
-        sendToActive(request);
-      } catch {
-        // portが閉じている場合は取消を送り先がないため無視する。
-      }
+      sendToActive({ type: 'cancel-voices', run, ids: voiceIds, at });
     },
     stopAll(at: AudioSeconds) {
-      try {
-        const request: SoundFontWorkletRequest = { type: 'stop-all', at };
-        sendToActive(request);
-      } catch {
-        // portが閉じている場合は停止を送り先がないため無視する。
-      }
+      sendToActive({ type: 'stop-all', at });
     },
     dispose() {
       if (disposed) return;
       disposed = true;
       generation += 1;
-      for (const [id, operation] of pending) {
-        operation.cleanup();
-        operation.resolve(
-          err(
-            fontError('SoundFontLoadFailed', 'SoundFontポートは破棄済みです。'),
-          ),
-        );
-        pending.delete(id);
-      }
+      for (const finish of [...pending.values()])
+        finish(err(disposedError('SoundFontLoadFailed')));
       for (const candidate of [...candidates]) destroy(candidate);
       active = null;
     },

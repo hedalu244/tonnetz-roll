@@ -9,6 +9,7 @@ import {
 } from '../../src/core/model';
 import { createSoundFontPort } from '../../src/adapters/soundfont';
 import type { SoundFontWorkletResponse } from '../../src/adapters/soundfont/protocol';
+import { deepFreeze } from '../fixtures/project';
 
 type PortMessage = Readonly<{ type: string; request?: number }>;
 type FakePort = {
@@ -139,7 +140,7 @@ describe('SoundFont adapter loading', () => {
     const first = await port.load(new Uint8Array([1, 2, 3]));
     const replacement = await port.load(new Uint8Array([4, 5, 6]));
     const test = testVoice();
-    const scheduled = port.schedule(test.run, [test.voice]);
+    const scheduled = port.schedule(test.run, deepFreeze([test.voice]));
 
     expect(first.ok).toBe(true);
     expect(replacement).toEqual(
@@ -160,11 +161,115 @@ describe('SoundFont adapter loading', () => {
     const result = await port.load(new Uint8Array([1]));
     await new Promise<void>((resolve) => setTimeout(resolve, 45));
     const test = testVoice();
-    const scheduled = port.schedule(test.run, [test.voice]);
+    const scheduled = port.schedule(test.run, deepFreeze([test.voice]));
 
     expect(result.ok).toBe(false);
     expect(scheduled.ok).toBe(false);
     expect(workletNodes[0]?.disconnected).toBe(true);
+    port.dispose();
+  });
+
+  it('keeps the active bank when a replacement load times out', async () => {
+    let loadCount = 0;
+    responseForLoad = () => {
+      loadCount += 1;
+      return {
+        response: loadCount === 1 ? 'ready' : 'late',
+        delayMs: loadCount === 1 ? 0 : 35,
+      };
+    };
+    const pair = makeContext();
+    const port = createSoundFontPort(() => Promise.resolve(ok(pair)), {
+      loadTimeoutMs: 5,
+    });
+
+    const first = await port.load(new Uint8Array([1]));
+    const replacement = await port.load(new Uint8Array([2]));
+    await new Promise<void>((resolve) => setTimeout(resolve, 45));
+    const test = testVoice();
+    const scheduled = port.schedule(test.run, deepFreeze([test.voice]));
+
+    expect(first.ok).toBe(true);
+    expect(replacement).toEqual(
+      err(expect.objectContaining({ code: 'SoundFontLoadFailed' })),
+    );
+    expect(scheduled.ok).toBe(true);
+    expect(
+      workletNodes[0]?.port.messages.some(
+        (message) => (message as PortMessage).type === 'schedule',
+      ),
+    ).toBe(true);
+    expect(workletNodes[0]?.disconnected).toBe(false);
+    expect(workletNodes[1]?.disconnected).toBe(true);
+    port.dispose();
+  });
+
+  it('interrupts a replacement load when a newer bank is loaded', async () => {
+    let loadCount = 0;
+    responseForLoad = () => {
+      loadCount += 1;
+      return {
+        response: 'ready',
+        delayMs: loadCount === 2 ? 35 : 0,
+      };
+    };
+    const pair = makeContext();
+    const port = createSoundFontPort(() => Promise.resolve(ok(pair)), {
+      loadTimeoutMs: 100,
+    });
+
+    const first = await port.load(new Uint8Array([1]));
+    const replacement = port.load(new Uint8Array([2]));
+    await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    expect(workletNodes).toHaveLength(2);
+    const latest = await port.load(new Uint8Array([3]));
+    const interrupted = await replacement;
+    const test = testVoice();
+    const scheduled = port.schedule(test.run, deepFreeze([test.voice]));
+
+    expect(first.ok).toBe(true);
+    expect(latest.ok).toBe(true);
+    expect(interrupted).toEqual(
+      err(
+        expect.objectContaining({
+          code: 'SoundFontLoadFailed',
+          message: 'SoundFont読み込みが中断されました。',
+        }),
+      ),
+    );
+    expect(scheduled.ok).toBe(true);
+    expect(workletNodes[0]?.disconnected).toBe(true);
+    expect(workletNodes[1]?.disconnected).toBe(true);
+    expect(workletNodes[2]?.disconnected).toBe(false);
+    expect(
+      workletNodes[2]?.port.messages.some(
+        (message) => (message as PortMessage).type === 'schedule',
+      ),
+    ).toBe(true);
+    port.dispose();
+  });
+
+  it('copies load bytes once into an exact buffer without changing the input', async () => {
+    const pair = makeContext();
+    const port = createSoundFontPort(() => Promise.resolve(ok(pair)), {
+      loadTimeoutMs: 100,
+    });
+    const backing = new Uint8Array([9, 1, 2, 3, 9]);
+    const bytes = backing.subarray(1, 4);
+    const before = bytes.slice();
+
+    const result = await port.load(bytes);
+    const message = workletNodes[0]?.port.messages.find(
+      (item) => (item as PortMessage).type === 'load',
+    ) as { type: string; bytes: ArrayBuffer } | undefined;
+
+    expect(result.ok).toBe(true);
+    expect(bytes).toEqual(before);
+    expect(message?.bytes).not.toBe(bytes.buffer);
+    expect(message?.bytes.byteLength).toBe(bytes.byteLength);
+    expect(new Uint8Array(message?.bytes ?? new ArrayBuffer(0))).toEqual(
+      new Uint8Array([1, 2, 3]),
+    );
     port.dispose();
   });
 

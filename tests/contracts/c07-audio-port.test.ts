@@ -168,6 +168,36 @@ function config(
 }
 
 describe('C07 Web Audio port', () => {
+  test('prepares the shared context and master output', async () => {
+    FakeAudioContext.latest = null;
+    const audio = createWebAudioPort(createDefaultAudioConfig(), FAKE_CONTEXT);
+
+    const prepared = await audio.prepareOutput();
+    const context = currentFakeContext();
+
+    expect(prepared.ok).toBe(true);
+    if (prepared.ok) {
+      expect(prepared.value.context).toBe(context);
+      expect(prepared.value.output).toBe(context?.gains[0]);
+    }
+    audio.dispose();
+  });
+
+  test('returns an unavailable error after disposal when preparing output', async () => {
+    FakeAudioContext.latest = null;
+    const audio = createWebAudioPort(createDefaultAudioConfig(), FAKE_CONTEXT);
+    await audio.ensureReady();
+    audio.dispose();
+
+    expect(await audio.prepareOutput()).toEqual({
+      ok: false,
+      error: {
+        code: 'AudioUnavailable',
+        message: '音声ポートは破棄済みです。',
+      },
+    });
+  });
+
   test('creates its context on demand, applies limiter settings, and deduplicates reservations', async () => {
     FakeAudioContext.latest = null;
     const audio = createWebAudioPort(createDefaultAudioConfig(), FAKE_CONTEXT);
@@ -567,7 +597,17 @@ describe('C07 Web Audio port', () => {
     const result = await broken.ensureReady();
     expect(result).toMatchObject({
       ok: false,
-      error: { code: 'AudioUnavailable' },
+      error: {
+        code: 'AudioUnavailable',
+        message: '音声出力を準備できません。',
+      },
+    });
+    expect(await broken.prepareOutput()).toMatchObject({
+      ok: false,
+      error: {
+        code: 'AudioUnavailable',
+        message: '音声出力を準備できません。',
+      },
     });
     expect(broken.schedule(runId('run-failed'), []).ok).toBe(false);
     broken.dispose();

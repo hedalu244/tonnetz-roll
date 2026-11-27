@@ -98,34 +98,9 @@ async function startApplication(): Promise<void> {
   const interaction = createDefaultInteractionConfig();
   const audio = createDefaultAudioConfig();
   const audioPort = createWebAudioPort(audio);
-  const soundFontPort = createSoundFontPort(
-    async () => {
-      try {
-        const ready = await audioPort.ensureReady();
-        if (!ready.ok) return ready;
-        const contextResult = audioPort.getContext();
-        if (!contextResult.ok) return contextResult;
-        const outputResult = audioPort.getOutput();
-        if (!outputResult.ok) return outputResult;
-        return {
-          ok: true as const,
-          value: Object.freeze({
-            context: contextResult.value,
-            output: outputResult.value,
-          }),
-        };
-      } catch {
-        return {
-          ok: false as const,
-          error: {
-            code: 'AudioUnavailable' as const,
-            message: '音声出力を準備できませんでした。',
-          },
-        };
-      }
-    },
-    { loadTimeoutMs: DEFAULT_SOUNDFONT_LOAD_TIMEOUT_MS },
-  );
+  const soundFontPort = createSoundFontPort(() => audioPort.prepareOutput(), {
+    loadTimeoutMs: DEFAULT_SOUNDFONT_LOAD_TIMEOUT_MS,
+  });
   const controller = createEditor(
     {
       project,

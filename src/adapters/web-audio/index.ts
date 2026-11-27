@@ -31,8 +31,9 @@ export type AudioContextConstructor = new () => AudioContext;
 export type WebAudioPort = AudioPort &
   AudioClockPort &
   Readonly<{
-    getContext(): Result<AudioContext, AudioError>;
-    getOutput(): Result<AudioNode, AudioError>;
+    prepareOutput(): Promise<
+      Result<Readonly<{ context: AudioContext; output: AudioNode }>, AudioError>
+    >;
   }>;
 
 type Voice = {
@@ -274,49 +275,54 @@ export function createWebAudioPort(
     oscillator.stop(normalReleaseEnd);
   }
 
-  return {
-    async ensureReady() {
-      const creationError = createContext();
-      if (creationError !== null) return err(creationError);
-      const activeContext = context;
-      if (activeContext === null)
+  async function ensureReady(): Promise<Result<void, AudioError>> {
+    const creationError = createContext();
+    if (creationError !== null) return err(creationError);
+    const activeContext = context;
+    if (activeContext === null)
+      return err(audioError('AudioUnavailable', '音声出力を準備できません。'));
+    if (contextState(activeContext) === 'closed')
+      return err(
+        audioError('AudioUnavailable', '音声出力は閉じられています。'),
+      );
+    if (contextState(activeContext) === 'suspended') {
+      try {
+        await activeContext.resume();
+      } catch {
         return err(
-          audioError('AudioUnavailable', '音声出力を準備できません。'),
+          audioError('AudioSuspended', '音声出力を再開できませんでした。'),
         );
-      if (contextState(activeContext) === 'closed')
-        return err(
-          audioError('AudioUnavailable', '音声出力は閉じられています。'),
-        );
-      if (contextState(activeContext) === 'suspended') {
-        try {
-          await activeContext.resume();
-        } catch {
-          return err(
-            audioError('AudioSuspended', '音声出力を再開できませんでした。'),
-          );
-        }
-        const resumedState = contextState(activeContext);
-        if (resumedState !== 'running')
-          return err(
-            audioError('AudioSuspended', '音声出力が停止したままです。'),
-          );
       }
-      return ok(undefined);
-    },
-    getContext() {
-      if (disposed || context === null)
+      const resumedState = contextState(activeContext);
+      if (resumedState !== 'running')
+        return err(
+          audioError('AudioSuspended', '音声出力が停止したままです。'),
+        );
+    }
+    return ok(undefined);
+  }
+
+  async function prepareOutput(): Promise<
+    Result<Readonly<{ context: AudioContext; output: AudioNode }>, AudioError>
+  > {
+    try {
+      const ready = await ensureReady();
+      if (!ready.ok) return ready;
+      if (disposed || context === null || masterGain === null)
         return err(
           audioError('AudioUnavailable', '音声出力は準備できていません。'),
         );
-      return ok(context);
-    },
-    getOutput() {
-      if (disposed || masterGain === null)
-        return err(
-          audioError('AudioUnavailable', '音声出力は準備できていません。'),
-        );
-      return ok(masterGain);
-    },
+      return ok(Object.freeze({ context, output: masterGain }));
+    } catch {
+      return err(
+        audioError('AudioUnavailable', '音声出力を準備できませんでした。'),
+      );
+    }
+  }
+
+  return {
+    ensureReady,
+    prepareOutput,
     now,
     sampleClock,
     schedule(run, plans) {

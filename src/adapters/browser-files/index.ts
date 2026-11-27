@@ -38,6 +38,11 @@ interface BrowserWindow extends Window {
   showSaveFilePicker?: (options: PickerOptions) => Promise<BrowserFileHandle>;
 }
 
+type PickedFile = Readonly<{
+  file: OpenedFile;
+  handle: BrowserFileHandle | null;
+}>;
+
 function fileError(code: FileError['code'], message: string): FileError {
   return Object.freeze({ code, message });
 }
@@ -76,8 +81,7 @@ async function readHandle(
 }
 
 function openWithInput(
-  selectHandle: (handle: BrowserFileHandle | null) => void,
-  accept = '.mid,.midi,.tonnetz.json,.json',
+  accept: string,
 ): Promise<Result<OpenedFile | null, FileError>> {
   return new Promise((resolve) => {
     const input = document.createElement('input');
@@ -99,7 +103,6 @@ function openWithInput(
         finish(ok(null));
         return;
       }
-      selectHandle(null);
       void file
         .arrayBuffer()
         .then((buffer) =>
@@ -163,6 +166,34 @@ export function createBrowserFilePort(): FilePort {
   let currentHandle: BrowserFileHandle | null = null;
   const browserWindow = window as BrowserWindow;
 
+  async function pickFile(
+    types: NonNullable<PickerOptions['types']>,
+    failure: string,
+  ): Promise<Result<PickedFile | null, FileError>> {
+    if (browserWindow.showOpenFilePicker === undefined) {
+      const opened = await openWithInput(
+        types.flatMap((type) => Object.values(type.accept).flat()).join(','),
+      );
+      if (!opened.ok) return opened;
+      if (opened.value === null) return ok(null);
+      return ok({ file: opened.value, handle: null });
+    }
+    try {
+      const handles = await browserWindow.showOpenFilePicker({
+        multiple: false,
+        types,
+      });
+      const handle = handles[0];
+      if (handle === undefined) return ok(null);
+      const opened = await readHandle(handle);
+      if (!opened.ok) return err(opened.error);
+      return ok({ file: opened.value, handle });
+    } catch (error) {
+      if (isAbortError(error)) return ok(null);
+      return err(fileError('ReadFailed', failure));
+    }
+  }
+
   async function saveAs(
     file: SaveFile,
     rememberCurrent: boolean,
@@ -197,50 +228,30 @@ export function createBrowserFilePort(): FilePort {
 
   return {
     async open() {
-      if (browserWindow.showOpenFilePicker === undefined) {
-        return openWithInput((handle) => {
-          currentHandle = handle;
-        });
-      }
-      try {
-        const handles = await browserWindow.showOpenFilePicker({
-          multiple: false,
-          types: pickerTypes(),
-        });
-        const handle = handles[0];
-        if (handle === undefined) return ok(null);
-        const opened = await readHandle(handle);
-        if (opened.ok)
-          currentHandle =
-            openedFileKind(opened.value.name) === 'project' ? handle : null;
-        return opened;
-      } catch (error) {
-        if (isAbortError(error)) return ok(null);
-        return err(fileError('ReadFailed', 'ファイルを開けませんでした。'));
-      }
+      const picked = await pickFile(
+        pickerTypes(),
+        'ファイルを開けませんでした。',
+      );
+      if (!picked.ok) return picked;
+      if (picked.value === null) return ok(null);
+      const { file, handle } = picked.value;
+      currentHandle = openedFileKind(file.name) === 'project' ? handle : null;
+      return ok(file);
     },
 
     async openSoundFont() {
-      if (browserWindow.showOpenFilePicker === undefined)
-        return openWithInput(() => undefined, '.sf2');
-      try {
-        const handles = await browserWindow.showOpenFilePicker({
-          multiple: false,
-          types: [
-            {
-              description: 'SoundFont 2',
-              accept: { 'audio/sf2': ['.sf2'] },
-            },
-          ],
-        });
-        const handle = handles[0];
-        return handle === undefined ? ok(null) : readHandle(handle);
-      } catch (error) {
-        if (isAbortError(error)) return ok(null);
-        return err(
-          fileError('ReadFailed', 'SoundFontファイルを開けませんでした。'),
-        );
-      }
+      const picked = await pickFile(
+        [
+          {
+            description: 'SoundFont 2',
+            accept: { 'audio/sf2': ['.sf2'] },
+          },
+        ],
+        'SoundFontファイルを開けませんでした。',
+      );
+      if (!picked.ok) return picked;
+      if (picked.value === null) return ok(null);
+      return ok(picked.value.file);
     },
 
     async save(file, target: SaveTarget) {
