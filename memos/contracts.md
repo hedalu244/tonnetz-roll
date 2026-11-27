@@ -575,7 +575,7 @@ interface SoundFontPort {
 - `'whole-song'` は渡された `Project` からその都度範囲を求める。求めた範囲が現在と同じなら基準を保つ。範囲が変わり、再生位置が新しい終端以降なら、位置を始端へ移し、周を1つ進める。`startTransport` も開始位置が終端以降なら始端から始める。編集ヘッドは動かさない。
 - 始端より前のノートを除くのは、折り返した後の周だけである。基準から最初の区間は、`firstPass` が0でなくても、再生位置から新しい始端までのノートも鳴らす。
 
-**開始と停止:** 再生の開始と停止はジェスチャ、ステップ入力、試聴に触れない。再生の停止とプロジェクトの切替はRunを無効化し、予約済みの未来音も含めて解除する。古い非同期完了やタイマーはRun IDで無視する。再生開始直前の `ensureReady` 成功後にクロックを取得し、失敗時は停止のままとする。自然終端は最後のノート終端とし、空のProjectは停止状態を保つ。非表示タブ・失焦でジェスチャと再生を停止し、AudioContextのsuspendを検出しても停止する。
+**開始と停止:** 再生の開始と停止はジェスチャ、ステップ入力、試聴に触れない。再生の停止とプロジェクトの切替はRunを無効化し、予約済みの未来音も含めて解除する。古い非同期完了やタイマーはRun IDで無視する。再生開始直前の `ensureReady` 成功後にクロックを取得し、失敗時は停止のままとする。自然終端は最後のノート終端とし、空のProjectは停止状態を保つ。失焦とページの非表示ではジェスチャを取り消し、再生は続ける。AudioContextのsuspendを検出したら停止する。
 
 **AudioPort:** `schedule` は同じRun/Voice IDの再送で多重発音しない。`cancelVoices` で開始前に切ったvoiceは、同じIDで予約し直せる。`cancelRun`、`stopAll`、`dispose` は冪等とする。`cancelRun` に未来の時刻を渡した後でも、より早い時刻で切り直せる。
 
@@ -838,7 +838,7 @@ interface MidiOutputPort {
 <a id="section-7-12"></a>
 ### 7.12 runtime: 組み立てとライフサイクル
 
-`EditorIntent` の `app-blurred` は窓の失焦を表し、ジェスチャ・試聴・ステップ入力の押鍵状態・レイアウトのプレビュー・開いたメニューと変化点のダイアログを取り消す。再生と録音は続ける。`app-hidden` は同じ取消に加えて再生と録音を停止する。UIは窓の `blur` とページの非表示を区別して通知する。
+`EditorIntent` の `app-blurred` は窓の失焦を表し、ジェスチャ・試聴・ステップ入力の押鍵状態・レイアウトのプレビュー・開いたメニューと変化点のダイアログを取り消す。再生と録音は続ける。UIは窓の `blur` で通知する。ページの非表示(最小化・別のタブ・ほかの窓に覆われたとき)は、その前に窓の `blur` が届くので別の意図を持たず、再生と録音を続ける。
 
 ```ts
 interface EditorController {
@@ -855,11 +855,11 @@ interface TimerPort {
 declare function createEditor(initial: EditorInitialState, ports: EditorPorts): EditorController;
 ```
 
-`EditorPorts` は音声・タイマー・ファイル・自動保存・設定・MIDI入力・MIDI出力のport、JSONとSMFのcodec、ID生成をまとめた注入対象。`EditorIntent` はジェスチャ、編集、シーク、再生・停止、Undo/Redo、表示・設定変更、読込・保存を区別した意味的な要求で、ポインタの要求はボタンと修飾キーも持つ。`AppSnapshot` は不変のEditorState、描画用のScene、有効な配色、開いている変化点のダイアログの対象と値、再生・ジェスチャ・読込の状態、Undo/Redoの可否、未保存の有無、確認待ち、通知を持つ。ジェスチャ中はSceneのヘッドだけが動き、EditorStateの編集ヘッドは確定まで変わらない。クリップボードはランタイムの状態で、スナップショットには貼り付けの可否と、ロックの解除の確認待ちだけを出す。確認の結果は意図として受け取る。
+`EditorPorts` は音声・タイマー・ファイル・自動保存・設定・MIDI入力・MIDI出力のport、JSONとSMFのcodec、ID生成をまとめた注入対象。`EditorIntent` はジェスチャ、編集、シーク、再生・停止、Undo/Redo、表示・設定変更、読込・保存を区別した意味的な要求で、ポインタの要求はボタンと修飾キーも持つ。`AppSnapshot` は不変のEditorState、描画用のScene、有効な配色、開いている変化点のダイアログの対象と値、再生・ジェスチャ・読込の状態、Undo/Redoの可否、未保存の有無、確認待ち、通知を持つ。ジェスチャ中はSceneのヘッドだけが動き、EditorStateの編集ヘッドは確定まで変わらない。クリップボードはランタイムの状態で、スナップショットには貼り付けの可否と、ロックの解除の確認待ちだけを出す。確認の結果は意図として受け取る。ブラウザの `TimerPort` は `every`・`after` をWorkerの時計で動かし、ページが非表示の間も間引かれない([design 第13.1節](design.md#section-13-1))。C11は、fakeのWorkerで開始・時刻の通知・取消・取消の後の通知の無視と、Workerを作れないときの主スレッドのタイマーへの切り替えを確かめる。
 
 `EditorIntent` は `Readonly<{ type: 'update-keymap'; patch: Partial<Keymap> }>` を受け取り、`AppSnapshot` は `keymap: Keymap` を公開する。`InteractionConfig` にキー割当を重ねて持たず、ランタイムが設定を検証・反映し、UIはsnapshotの現在値で表示とショートカット解決を行う。組込み既定値はcompositionから復帰操作用に注入する。
 
-`EditorIntent` は `Readonly<{ type: 'preview-layout'; patch: Partial<LayoutPreferences> }>`、`Readonly<{ type: 'update-layout'; patch: Partial<LayoutPreferences> }>`、`Readonly<{ type: 'cancel-layout-preview' }>` を受け取り、`AppSnapshot` は表示中の `layoutPreferences: LayoutPreferences` を公開する(保存形式の `AppConfig.layout` と同じ型。Sceneの配置済みの矩形 `geometry.layout` と区別するため、名前を変えている)。`preview-layout` は保存済みのlayoutへ `applyLayoutPatch` でパッチを当てて検証した値を表示用状態に置き、保存しない。表示用状態がなかったときは、その時点の保存済みのlayoutと編集面の大きさをSceneの `layoutAnchor` とし、表示用状態を捨てるか確定するまで保つ。不正なパッチは無視する。`update-layout` は `applyConfigPatch` で検証して保存し、表示用状態を捨てる。不正なら通知して有効値を保ち、同値なら保存を省く。`cancel-layout-preview` と `app-hidden` は表示用状態を捨てる。`preview-layout` と `update-layout` はジェスチャ中(`gestureActive`)は無視する。表示用状態がある間は `pointer-down`・`pointer-click-count`・`pointer-wheel`・`track-pointer-down`・`track-click-count` を無視する。表示中のlayoutが変わるたびに、Scene・当たり判定・viewportの範囲制限へ同じ値を使い、範囲を超えたviewportだけを窓のリサイズと同じく詰める。表示用状態はジェスチャに数えない。
+`EditorIntent` は `Readonly<{ type: 'preview-layout'; patch: Partial<LayoutPreferences> }>`、`Readonly<{ type: 'update-layout'; patch: Partial<LayoutPreferences> }>`、`Readonly<{ type: 'cancel-layout-preview' }>` を受け取り、`AppSnapshot` は表示中の `layoutPreferences: LayoutPreferences` を公開する(保存形式の `AppConfig.layout` と同じ型。Sceneの配置済みの矩形 `geometry.layout` と区別するため、名前を変えている)。`preview-layout` は保存済みのlayoutへ `applyLayoutPatch` でパッチを当てて検証した値を表示用状態に置き、保存しない。表示用状態がなかったときは、その時点の保存済みのlayoutと編集面の大きさをSceneの `layoutAnchor` とし、表示用状態を捨てるか確定するまで保つ。不正なパッチは無視する。`update-layout` は `applyConfigPatch` で検証して保存し、表示用状態を捨てる。不正なら通知して有効値を保ち、同値なら保存を省く。`cancel-layout-preview` と `app-blurred` は表示用状態を捨てる。`preview-layout` と `update-layout` はジェスチャ中(`gestureActive`)は無視する。表示用状態がある間は `pointer-down`・`pointer-click-count`・`pointer-wheel`・`track-pointer-down`・`track-click-count` を無視する。表示中のlayoutが変わるたびに、Scene・当たり判定・viewportの範囲制限へ同じ値を使い、範囲を超えたviewportだけを窓のリサイズと同じく詰める。表示用状態はジェスチャに数えない。
 
 `EditorIntent` は `set-velocity-lane-minimized`(`value`)、`close-timeline-editor`、`open-file`(MIDIとマスターを1つの選択で開く)も受け取る。トラック一覧・トネッツ図・鍵盤の最小化は `update-layout` のフラグで変える。`AppSnapshot` は下記の `timelineEditor` を公開する。起動時に自動保存の記録があれば、最初のsnapshotを返す前に確認なしで復元し、復元したProjectは未保存で保存先を持たない。変化点のダイアログはマウスの割当の操作「テンポ・拍子・調の編集」で開き、Projectの置き換え・`cancel-gesture`・`app-hidden`・`close-timeline-editor` で閉じる。
 
@@ -914,7 +914,7 @@ timelineSelection: readonly TimelinePointRef[];
 
 **マウスの設定のC12:** `AppSnapshot.mouse` と `EditorIntent` の `update-mouse` は現在のAppConfigを唯一の有効値として公開・保存する。同値更新の省略、他設定との交互更新と保存順、保存失敗後の継続、過去snapshotの不変、Project・履歴・音声予約の無変更を保証する。更新をジェスチャ中に受けても進行中のmouseと開始用修飾の消費集合は保持し、次の操作から新しい設定を使う。`GestureInput.options` はruntimeが生の4修飾キーから解決する。
 
-**領域の大きさのC12:** 表示用状態でsnapshotの `layoutPreferences` とSceneの配置が変わって保存されないこと、確定で1回だけ保存されること、取消・`app-hidden` で保存済みの値へ戻ること、不正なパッチと同値の確定、ジェスチャ中の無視、表示用状態の間の押下でノートもジェスチャも始まらないこと、保存失敗後の継続と再起動後の復元を確認する。どの操作でもProject・履歴・未保存状態・音声予約・追従の一時停止・過去snapshotを変えず、縦倍率・時間倍率と、範囲内のscrollY・scrollTickを保つことも保証する。ベロシティレーンの高さを下げてピアノロールが高くなり、下端までスクロールしていたscrollYが範囲を超える場合は、範囲の端へ詰めることを確かめる。
+**領域の大きさのC12:** 表示用状態でsnapshotの `layoutPreferences` とSceneの配置が変わって保存されないこと、確定で1回だけ保存されること、取消・`app-blurred` で保存済みの値へ戻ること、不正なパッチと同値の確定、ジェスチャ中の無視、表示用状態の間の押下でノートもジェスチャも始まらないこと、保存失敗後の継続と再起動後の復元を確認する。どの操作でもProject・履歴・未保存状態・音声予約・追従の一時停止・過去snapshotを変えず、縦倍率・時間倍率と、範囲内のscrollY・scrollTickを保つことも保証する。ベロシティレーンの高さを下げてピアノロールが高くなり、下端までスクロールしていたscrollYが範囲を超える場合は、範囲の端へ詰めることを確かめる。
 
 **ポインタの入力接続:** `pointer-down` は `area / point / pointerId / button / buttons / modifiers`、`pointer-move` と `pointer-up` は `point / pointerId / buttons / modifiers` を受ける。buttonはleft/middle/right、buttonsはDOMのビット集合(left=1、right=2、middle=4)、modifiersは独立した4フラグである。`pointer-wheel` は `area / point / deltaX / deltaY / modifiers` を受け、deltaはUIでCSSpxへ換算する。`pointer-click-count` は `area / point / pointerId / button / detail / modifiers` を受け、click/auxclickのdetailだけを使う。
 
