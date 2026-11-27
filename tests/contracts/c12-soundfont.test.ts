@@ -227,6 +227,53 @@ describe('C12 SoundFont runtime', () => {
     runtime.editor.dispose();
   });
 
+  test('does not call a SoundFont port after disposing it during playback and audition', async () => {
+    const soundFont = new FakeSoundFontPort();
+    const runtime = createMidiRuntimeHarness({
+      output: 'built-in',
+      soundFont,
+      files: filesWith(opened('tone.sf2')),
+    });
+    runtime.editor.dispatch(deepFreeze({ type: 'load-soundfont' }));
+    await flushMidiMicrotasks();
+    await startRuntimePlayback(runtime.editor);
+
+    const key = runtime.editor
+      .getSnapshot()
+      .scene.keyboard.keys.find(({ step }) => step === 0)!;
+    const point = deepFreeze({ x: key.rect.x + 4, y: key.centerY });
+    dispatch(
+      runtime.editor,
+      deepFreeze({
+        type: 'pointer-down',
+        area: 'keyboard',
+        point,
+        pointerId: 1,
+      }),
+    );
+    await flushMidiMicrotasks();
+    expect(soundFont.scheduled.length).toBeGreaterThan(1);
+
+    runtime.editor.dispose();
+
+    const disposedAt = soundFont.actions.indexOf('dispose');
+    expect(disposedAt).toBeGreaterThanOrEqual(0);
+    expect(
+      soundFont.actions
+        .slice(disposedAt + 1)
+        .filter((action) =>
+          [
+            'schedule',
+            'send',
+            'cancelRun',
+            'cancelVoices',
+            'cancelControls',
+            'stopAll',
+          ].includes(action),
+        ),
+    ).toEqual([]);
+  });
+
   test('includes percussion voices and cancels the old run when a ready bank is replaced', async () => {
     const soundFont = new FakeSoundFontPort();
     const base = projectWithNotes([
@@ -355,6 +402,107 @@ describe('C12 SoundFont runtime', () => {
     );
     expect(soundFont.canceledControls).toContainEqual(
       expect.objectContaining({ run }),
+    );
+    runtime.editor.dispose();
+  });
+
+  test('resends chased and forward SoundFont controls after a track is unmuted', async () => {
+    const soundFont = new FakeSoundFontPort();
+    const base = projectWithNotes([
+      { id: 'unmuted-control-note', start: 480, duration: 960 },
+    ]);
+    const tick240 = makeTick(240);
+    const tick480 = makeTick(480);
+    const tick481 = makeTick(481);
+    if (!tick240.ok || !tick480.ok || !tick481.ok)
+      throw new Error('fixture ticks are valid');
+    const track = base.tracks[0]!;
+    const project = deepFreeze({
+      ...base,
+      tracks: [
+        {
+          ...track,
+          passthrough: [
+            {
+              tick: tick240.value,
+              event: {
+                type: 'controller' as const,
+                channel: 15,
+                controllerType: 7,
+                value: 22,
+              },
+            },
+            {
+              tick: tick481.value,
+              event: {
+                type: 'controller' as const,
+                channel: 15,
+                controllerType: 7,
+                value: 33,
+              },
+            },
+          ],
+        },
+      ],
+    });
+    const initialSession = createDefaultSession(project);
+    const session = deepFreeze({
+      ...initialSession,
+      editHead: tick480.value,
+      trackViews: {
+        ...initialSession.trackViews,
+        [track.id]: {
+          ...initialSession.trackViews[track.id]!,
+          muted: true,
+        },
+      },
+    });
+    const runtime = createMidiRuntimeHarness({
+      output: 'built-in',
+      project,
+      session,
+      soundFont,
+      files: filesWith(opened('tone.sf2')),
+    });
+    runtime.editor.dispatch(deepFreeze({ type: 'load-soundfont' }));
+    await flushMidiMicrotasks();
+    await startRuntimePlayback(runtime.editor);
+    const actionCount = soundFont.actions.length;
+    const messageCount = soundFont.sent.length;
+
+    runtime.editor.dispatch(
+      deepFreeze({
+        type: 'set-track-view',
+        trackId: track.id,
+        changes: { muted: false },
+      }),
+    );
+
+    expect(
+      soundFont.actions
+        .slice(actionCount)
+        .filter((action) => action === 'cancelControls' || action === 'send'),
+    ).toEqual(['cancelControls', 'send', 'send']);
+    expect(soundFont.sent.slice(messageCount)).toEqual(
+      expect.arrayContaining([
+        {
+          at: 100,
+          message: {
+            type: 'control-change',
+            channel: 3,
+            controller: 7,
+            value: 22,
+          },
+        },
+        expect.objectContaining({
+          message: {
+            type: 'control-change',
+            channel: 3,
+            controller: 7,
+            value: 33,
+          },
+        }),
+      ]),
     );
     runtime.editor.dispose();
   });

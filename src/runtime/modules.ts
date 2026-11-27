@@ -142,16 +142,15 @@ export function createEditorRuntimeModules(
     ...(ports.soundFont === undefined ? {} : { soundFont: ports.soundFont }),
     getSound: () => settings.sound,
     soundFontReady: soundFont.destinationReady,
-    soundFontGeneration: soundFont.destinationKey,
+    soundFontGeneration: soundFont.generation,
     midiDeviceId: () => midiOutputActions.midiState().deviceId,
     tracks: () => state.editor.project.tracks,
     audioScheduleAheadSeconds: initial.audio.scheduleAheadSeconds,
     midiScheduleAheadSeconds: initial.audio.midiScheduleAheadSeconds,
   });
   const autosave = createAutosave(context);
-  let isPlaybackActive = (): boolean => false;
   const audition = createAudition(context, voiceRouting, () =>
-    isPlaybackActive(),
+    playback.isPlaying(),
   );
   const follow = createFollow({
     context,
@@ -176,7 +175,6 @@ export function createEditorRuntimeModules(
       recording.finish(transport);
     },
   });
-  isPlaybackActive = playback.isPlaying;
   const timeMap = createTimeMap(context, { mouse: () => settings.mouse });
   const tracks = createTracks(
     context,

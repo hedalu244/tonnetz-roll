@@ -65,10 +65,10 @@ export function createEditor(
       modules.pointer.clearPress();
       modules.head.cancelHeadScrub();
       modules.stepInput.clearStepInput();
-      modules.midiOutput.dispose();
-      modules.soundFont.dispose();
       modules.audition.stopAudition();
       modules.playback.dispose();
+      modules.midiOutput.dispose();
+      modules.soundFont.dispose();
       ports.audio.stopAll(ports.audio.now());
       ports.audio.dispose();
       unsubscribeMidi();

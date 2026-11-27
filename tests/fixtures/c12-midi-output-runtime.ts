@@ -167,6 +167,7 @@ export class ManualAudioPort implements AudioPort {
 }
 
 export class FakeSoundFontPort implements SoundFontPort {
+  readonly actions: string[] = [];
   readonly loads: Uint8Array[] = [];
   readonly scheduled: Array<
     Readonly<{ run: string; voices: Parameters<SoundFontPort['schedule']>[1] }>
@@ -194,6 +195,7 @@ export class FakeSoundFontPort implements SoundFontPort {
     run: Parameters<SoundFontPort['schedule']>[0],
     voices: Parameters<SoundFontPort['schedule']>[1],
   ) {
+    this.actions.push('schedule');
     this.scheduled.push(deepFreeze({ run, voices: [...voices] }));
     return ok(undefined);
   }
@@ -201,18 +203,21 @@ export class FakeSoundFontPort implements SoundFontPort {
     _run: Parameters<SoundFontPort['send']>[0],
     messages: Parameters<SoundFontPort['send']>[1],
   ): void {
+    this.actions.push('send');
     this.sent.push(...messages.map((item) => deepFreeze({ ...item })));
   }
   cancelControls(
     run: Parameters<SoundFontPort['cancelControls']>[0],
     from: Parameters<SoundFontPort['cancelControls']>[1],
   ): void {
+    this.actions.push('cancelControls');
     this.canceledControls.push(deepFreeze({ run, from }));
   }
   cancelRun(
     run: Parameters<SoundFontPort['cancelRun']>[0],
     at: Parameters<SoundFontPort['cancelRun']>[1],
   ): void {
+    this.actions.push('cancelRun');
     this.canceledRuns.push(deepFreeze({ run, at }));
   }
   cancelVoices(
@@ -220,12 +225,16 @@ export class FakeSoundFontPort implements SoundFontPort {
     voices: Parameters<SoundFontPort['cancelVoices']>[1],
     at: Parameters<SoundFontPort['cancelVoices']>[2],
   ): void {
+    this.actions.push('cancelVoices');
     this.canceledVoices.push(deepFreeze({ run, voices, at }));
   }
   stopAll(): void {
+    this.actions.push('stopAll');
     this.stopAllCount += 1;
   }
-  dispose(): void {}
+  dispose(): void {
+    this.actions.push('dispose');
+  }
 }
 
 export function configWithSound(

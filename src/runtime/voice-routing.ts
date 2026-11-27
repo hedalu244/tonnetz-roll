@@ -7,23 +7,24 @@ import {
 import type { PlayingState } from '../application/transport';
 import type {
   AudioSeconds,
+  Project,
   Result,
   RunId,
-  TrackId,
   Tick,
-  Project,
+  TrackId,
   VoiceId,
 } from '../core/model';
+import { isPercussionTrack } from '../core/model';
+import type { Track } from '../core/model';
 import type {
   AudioError,
   AudioPort,
   NoteVoicePlan,
   SoundFontPort,
   SoundFontVoicePlan,
+  TimedMidiOutputMessage,
   VoicePlan,
 } from '../ports';
-import { isPercussionTrack } from '../core/model';
-import type { Track } from '../core/model';
 import type { createMidiOutput } from './midi-output';
 
 type MidiVoiceOutput = Pick<
@@ -47,30 +48,40 @@ type VoiceRoutingDependencies = Readonly<{
 export type VoiceDestinationKey =
   'built-in' | `midi:${string}` | `soundfont:${number}`;
 
-type Destination = 'built-in' | 'midi-device' | 'soundfont';
+export type VoiceDestination = Readonly<{
+  kind: SoundOutput;
+  key: VoiceDestinationKey;
+}>;
+
+type DestinationOutput = Readonly<{
+  scheduleNotes: (
+    run: RunId,
+    notes: readonly NoteVoicePlan[],
+  ) => Result<void, AudioError>;
+  cancelRun: (run: RunId, at: AudioSeconds) => void;
+  sendControls?: (
+    run: RunId,
+    messages: readonly TimedMidiOutputMessage[],
+  ) => void;
+  cancelQueuedControls?: (run: RunId, from: AudioSeconds) => void;
+  stop?: (at: AudioSeconds) => void;
+}>;
 
 function resolveSoundDestination(
   output: SoundOutput,
   midiConnected: boolean,
   soundFontReady: boolean,
-): Destination {
+): SoundOutput {
   if (output === 'midi-device' && midiConnected) return 'midi-device';
   if (output === 'soundfont' && soundFontReady) return 'soundfont';
   return 'built-in';
 }
 
-function nonNoteMessages(
-  state: PlayingState,
-  range: Parameters<typeof passthroughMessages>[1],
-  tracks: ReadonlySet<TrackId>,
-) {
-  return passthroughMessages(state, range, tracks).filter(
-    ({ message }) => message.type !== 'note-on' && message.type !== 'note-off',
-  );
-}
-
 export function createVoiceRouting(dependencies: VoiceRoutingDependencies) {
-  function destination(): Destination {
+  let mappedTracks: readonly Track[] | null = null;
+  let trackMap = new Map<TrackId, Track>();
+
+  function destination(): SoundOutput {
     return resolveSoundDestination(
       dependencies.getSound().output,
       dependencies.midiDeviceId() !== null,
@@ -78,205 +89,166 @@ export function createVoiceRouting(dependencies: VoiceRoutingDependencies) {
     );
   }
 
-  function destinationKey(): VoiceDestinationKey {
-    const current = destination();
-    if (current === 'soundfont')
-      return `soundfont:${dependencies.soundFontGeneration()}`;
-    if (current === 'midi-device') {
+  function current(): VoiceDestination {
+    const kind = destination();
+    let key: VoiceDestinationKey = 'built-in';
+    if (kind === 'soundfont')
+      key = `soundfont:${dependencies.soundFontGeneration()}`;
+    if (kind === 'midi-device') {
       const deviceId = dependencies.midiDeviceId();
-      return deviceId === null ? 'built-in' : `midi:${deviceId}`;
+      if (deviceId !== null) key = `midi:${deviceId}`;
     }
-    return 'built-in';
+    return Object.freeze({ kind, key });
   }
 
   function soundFontVoices(
     voices: readonly NoteVoicePlan[],
   ): readonly SoundFontVoicePlan[] {
-    const trackMap = new Map(
-      dependencies.tracks().map((track) => [track.id, track]),
-    );
+    const tracks = dependencies.tracks();
+    if (tracks !== mappedTracks) {
+      mappedTracks = tracks;
+      trackMap = new Map(tracks.map((track) => [track.id, track]));
+    }
     return Object.freeze(
       voices.flatMap((voice) => {
         const track = trackMap.get(voice.trackId);
-        if (track === undefined) return [];
-        return [
-          Object.freeze({
-            voiceId: voice.voiceId,
-            frequencyHz: voice.frequencyHz,
-            velocity: voice.velocity,
-            startsAt: voice.startsAt,
-            endsAt: voice.endsAt,
-            channel: track.midiChannel,
-            percussion: isPercussionTrack(track),
-          }),
-        ];
+        return track === undefined
+          ? []
+          : [
+              Object.freeze({
+                voiceId: voice.voiceId,
+                frequencyHz: voice.frequencyHz,
+                velocity: voice.velocity,
+                startsAt: voice.startsAt,
+                endsAt: voice.endsAt,
+                channel: track.midiChannel,
+                percussion: isPercussionTrack(track),
+              }),
+            ];
       }),
     );
   }
 
-  function scheduleAheadSeconds(
-    currentDestination: Destination = destination(),
-  ): number {
-    return currentDestination === 'midi-device'
+  function scheduleAheadSeconds(kind: SoundOutput = destination()): number {
+    return kind === 'midi-device'
       ? dependencies.midiScheduleAheadSeconds +
           dependencies.getSound().outputLatencyMs / 1000
       : dependencies.audioScheduleAheadSeconds;
   }
 
+  function soundFontUnavailable(): Result<void, AudioError> {
+    return {
+      ok: false,
+      error: {
+        code: 'AudioUnavailable',
+        message: 'SoundFontを利用できません。',
+      },
+    };
+  }
+
+  const soundFont = dependencies.soundFont;
+  const soundFontOutput: DestinationOutput =
+    soundFont === undefined
+      ? {
+          scheduleNotes: () => soundFontUnavailable(),
+          cancelRun: () => undefined,
+        }
+      : {
+          scheduleNotes: (run, notes) =>
+            soundFont.schedule(run, soundFontVoices(notes)),
+          cancelRun: (run, at) => soundFont.cancelRun(run, at),
+          sendControls: (run, messages) => soundFont.send(run, messages),
+          cancelQueuedControls: (run, from) =>
+            soundFont.cancelControls(run, from),
+          stop: (at) => soundFont.stopAll(at),
+        };
+  const outputs: Readonly<Record<SoundOutput, DestinationOutput>> =
+    Object.freeze({
+      'built-in': {
+        scheduleNotes: (run, notes) => dependencies.audio.schedule(run, notes),
+        cancelRun: (run, at) => dependencies.audio.cancelRun(run, at),
+      },
+      'midi-device': {
+        scheduleNotes: (run, notes) =>
+          dependencies.midiOutput.schedule(run, notes),
+        cancelRun: (run, at) => dependencies.midiOutput.cancelRun(run, at),
+        sendControls: (_run, messages) =>
+          dependencies.midiOutput.send(messages),
+        stop: (at) => dependencies.midiOutput.silence(at),
+      },
+      soundfont: soundFontOutput,
+    });
+
   function schedulePlayback(
     run: RunId,
-    currentDestination: Destination,
+    kind: SoundOutput,
     notes: readonly NoteVoicePlan[],
     metronome: readonly VoicePlan[],
   ): Result<void, AudioError> {
-    if (currentDestination === 'built-in')
+    if (kind === 'built-in')
       return dependencies.audio.schedule(
         run,
         [...notes, ...metronome].sort(
           (left, right) => left.startsAt - right.startsAt,
         ),
       );
-    const metronomeResult = dependencies.audio.schedule(run, metronome);
-    if (!metronomeResult.ok) return metronomeResult;
-    if (currentDestination === 'midi-device')
-      return dependencies.midiOutput.schedule(run, notes);
-    return (
-      dependencies.soundFont?.schedule(run, soundFontVoices(notes)) ?? {
-        ok: false,
-        error: {
-          code: 'AudioUnavailable',
-          message: 'SoundFontを利用できません。',
-        },
-      }
-    );
-  }
-
-  function scheduleVoice(
-    run: RunId,
-    currentDestination: Destination,
-    voice: NoteVoicePlan,
-  ): Result<void, AudioError> {
-    if (currentDestination === 'built-in')
-      return dependencies.audio.schedule(run, [voice]);
-    if (currentDestination === 'midi-device')
-      return dependencies.midiOutput.schedule(run, [voice]);
-    return (
-      dependencies.soundFont?.schedule(run, soundFontVoices([voice])) ?? {
-        ok: false,
-        error: {
-          code: 'AudioUnavailable',
-          message: 'SoundFontを利用できません。',
-        },
-      }
-    );
-  }
-
-  function cancelVoices(
-    run: RunId,
-    voiceIds: readonly VoiceId[],
-    at: AudioSeconds,
-  ): void {
-    dependencies.audio.cancelVoices(run, voiceIds, at);
-    dependencies.midiOutput.cancelVoices(run, voiceIds, at);
-    dependencies.soundFont?.cancelVoices(run, voiceIds, at);
-  }
-
-  function cancelRun(run: RunId, at: AudioSeconds): void {
-    dependencies.audio.cancelRun(run, at);
-    dependencies.midiOutput.cancelRun(run, at);
-    dependencies.soundFont?.cancelRun(run, at);
-  }
-
-  function cancelControls(run: RunId, from: AudioSeconds): void {
-    dependencies.soundFont?.cancelControls(run, from);
-  }
-
-  function cancelDestinationRun(
-    current: Destination,
-    run: RunId,
-    at: AudioSeconds,
-  ): void {
-    if (current === 'soundfont') dependencies.soundFont?.cancelRun(run, at);
-    else if (current === 'midi-device')
-      dependencies.midiOutput.cancelRun(run, at);
-    else dependencies.audio.cancelRun(run, at);
-  }
-
-  function sendPassthrough(
-    run: RunId,
-    currentDestination: Destination,
-    state: PlayingState,
-    range: Parameters<typeof passthroughMessages>[1],
-    tracks: ReadonlySet<TrackId>,
-  ): void {
-    if (currentDestination === 'midi-device')
-      dependencies.midiOutput.send(passthroughMessages(state, range, tracks));
-    if (currentDestination === 'soundfont')
-      dependencies.soundFont?.send(run, nonNoteMessages(state, range, tracks));
-  }
-
-  function sendPassthroughChase(
-    run: RunId,
-    currentDestination: Destination,
-    state: PlayingState,
-    at: AudioSeconds,
-    tracks: ReadonlySet<TrackId>,
-  ): void {
-    const messages = passthroughChase(state, at, tracks);
-    if (currentDestination === 'midi-device')
-      dependencies.midiOutput.send(messages);
-    if (currentDestination === 'soundfont')
-      dependencies.soundFont?.send(
-        run,
-        messages.filter(
-          ({ message }) =>
-            message.type !== 'note-on' && message.type !== 'note-off',
-        ),
-      );
-  }
-
-  function sendAuditionChase(
-    run: RunId,
-    currentDestination: Destination,
-    project: Project,
-    tick: Tick,
-    at: AudioSeconds,
-    tracks: ReadonlySet<TrackId>,
-  ): void {
-    if (currentDestination !== 'soundfont') return;
-    dependencies.soundFont?.send(
-      run,
-      passthroughChaseAt(project, tick, at, tracks),
-    );
-  }
-
-  function silenceMidi(at: AudioSeconds): void {
-    dependencies.midiOutput.silence(at);
-  }
-
-  function stopExternal(
-    currentDestination: Destination,
-    at: AudioSeconds,
-  ): void {
-    if (currentDestination === 'midi-device')
-      dependencies.midiOutput.silence(at);
-    if (currentDestination === 'soundfont') dependencies.soundFont?.stopAll(at);
+    const result = dependencies.audio.schedule(run, metronome);
+    return result.ok ? outputs[kind].scheduleNotes(run, notes) : result;
   }
 
   return Object.freeze({
     destination,
-    destinationKey,
+    current,
     scheduleAheadSeconds,
     schedulePlayback,
-    scheduleVoice,
-    cancelVoices,
-    cancelRun,
-    cancelControls,
-    cancelDestinationRun,
-    sendPassthrough,
-    sendPassthroughChase,
-    sendAuditionChase,
-    silenceMidi,
-    stopExternal,
+    scheduleVoice: (run: RunId, kind: SoundOutput, voice: NoteVoicePlan) =>
+      outputs[kind].scheduleNotes(run, [voice]),
+    cancelVoices(run: RunId, ids: readonly VoiceId[], at: AudioSeconds): void {
+      dependencies.audio.cancelVoices(run, ids, at);
+      dependencies.midiOutput.cancelVoices(run, ids, at);
+      dependencies.soundFont?.cancelVoices(run, ids, at);
+    },
+    cancelRun(run: RunId, at: AudioSeconds): void {
+      dependencies.audio.cancelRun(run, at);
+      dependencies.midiOutput.cancelRun(run, at);
+      dependencies.soundFont?.cancelRun(run, at);
+    },
+    cancelDestinationRun: (kind: SoundOutput, run: RunId, at: AudioSeconds) =>
+      outputs[kind].cancelRun(run, at),
+    queuesControls: (kind: SoundOutput) =>
+      outputs[kind].cancelQueuedControls !== undefined,
+    cancelQueuedControls: (run: RunId, kind: SoundOutput, from: AudioSeconds) =>
+      outputs[kind].cancelQueuedControls?.(run, from),
+    sendPassthrough: (
+      run: RunId,
+      kind: SoundOutput,
+      state: PlayingState,
+      range: Parameters<typeof passthroughMessages>[1],
+      tracks: ReadonlySet<TrackId>,
+    ) =>
+      outputs[kind].sendControls?.(
+        run,
+        passthroughMessages(state, range, tracks),
+      ),
+    sendPassthroughChase: (
+      run: RunId,
+      kind: SoundOutput,
+      state: PlayingState,
+      at: AudioSeconds,
+      tracks: ReadonlySet<TrackId>,
+    ) => outputs[kind].sendControls?.(run, passthroughChase(state, at, tracks)),
+    sendSoundFontAuditionChase: (
+      run: RunId,
+      project: Project,
+      tick: Tick,
+      at: AudioSeconds,
+      tracks: ReadonlySet<TrackId>,
+    ) =>
+      outputs.soundfont.sendControls?.(
+        run,
+        passthroughChaseAt(project, tick, at, tracks),
+      ),
+    stopExternal: (kind: SoundOutput, at: AudioSeconds) =>
+      outputs[kind].stop?.(at),
   });
 }

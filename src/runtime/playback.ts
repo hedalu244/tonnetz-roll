@@ -35,7 +35,7 @@ import type {
 import type { SoundOutput } from '../application/config';
 import type { AudioError, VoicePlan } from '../ports';
 import type { EditorRuntimeContext } from './context';
-import type { createVoiceRouting, VoiceDestinationKey } from './voice-routing';
+import type { createVoiceRouting, VoiceDestination } from './voice-routing';
 
 type PlaybackDependencies = Readonly<{
   routing: ReturnType<typeof createVoiceRouting>;
@@ -58,7 +58,7 @@ export function createPlayback(
   let requestedLoop: LoopRequest = null;
   let playHead: number | null = null;
   let plannedUntil = 0;
-  let plannedDestination: VoiceDestinationKey | null = null;
+  let plannedDestination: VoiceDestination | null = null;
   let cleanups: (() => void)[] = [];
 
   function isPlaying(): boolean {
@@ -124,7 +124,8 @@ export function createPlayback(
       clearTimers();
       const now = context.ports.audio.now();
       deps.routing.cancelRun(transport.runId, now);
-      deps.routing.stopExternal(deps.routing.destination(), now);
+      if (plannedDestination !== null)
+        deps.routing.stopExternal(plannedDestination.kind, now);
       plannedDestination = null;
       deps.onPlaybackStopped();
     }
@@ -159,6 +160,25 @@ export function createPlayback(
       range,
       audibleTracks(destination),
     );
+  }
+
+  // 予約済みの保持イベントは音源内に残るため、現在の状態で先読みを組み直す。
+  function resendQueuedControls(state: PlayingState): void {
+    const kind = deps.routing.destination();
+    if (!deps.routing.queuesControls(kind)) return;
+    const audible = audibleTracks(kind);
+    const now = context.ports.audio.now();
+    deps.routing.cancelQueuedControls(state.runId, kind, now);
+    deps.routing.sendPassthroughChase(state.runId, kind, state, now, audible);
+    if (now < plannedUntil) {
+      const to = makeAudioSeconds(plannedUntil);
+      if (to.ok)
+        sendForwardPassthrough(state, {
+          from: now,
+          to: to.value,
+          initial: false,
+        });
+    }
   }
 
   function scheduleWindow(
@@ -254,6 +274,7 @@ export function createPlayback(
 
   function activatePlayback(state: PlayingState): void {
     phase = Object.freeze({ kind: 'playing', transport: state });
+    plannedDestination = deps.routing.current();
     playHead = state.startTick;
     deps.pagePlaybackHead(state.startTick);
     const end = transportEndsAt(state);
@@ -262,7 +283,6 @@ export function createPlayback(
     const range = scheduleWindow(state, state.audioStartedAt, initialTo, true);
     if (range === null) return;
     plannedUntil = initialTo;
-    plannedDestination = deps.routing.destinationKey();
     sendForwardPassthrough(state, range);
     const nextCleanups: (() => void)[] = [];
     try {
@@ -380,16 +400,6 @@ export function createPlayback(
     const enabled = [...nextAudible].some((id) => !previousAudible.has(id));
     if (silenced.size === 0 && !enabled) return;
     const now = context.ports.audio.now();
-    if (deps.routing.destination() === 'soundfont') {
-      deps.routing.cancelControls(transport.runId, now);
-      deps.routing.sendPassthroughChase(
-        transport.runId,
-        'soundfont',
-        transport,
-        now,
-        nextAudible,
-      );
-    }
     if (silenced.size > 0) {
       const to = makeAudioSeconds(
         plannedUntil > now
@@ -413,16 +423,7 @@ export function createPlayback(
       }
       replanAhead(transport);
     }
-    if (deps.routing.destination() === 'soundfont' && now < plannedUntil) {
-      const from = makeAudioSeconds(now);
-      const to = makeAudioSeconds(plannedUntil);
-      if (from.ok && to.ok && from.value < to.value)
-        sendForwardPassthrough(transport, {
-          from: from.value,
-          to: to.value,
-          initial: false,
-        });
-    }
+    resendQueuedControls(transport);
   }
 
   function replanAhead(state: PlayingState): void {
@@ -453,26 +454,23 @@ export function createPlayback(
     if (phase.kind !== 'playing') return;
     const transport = phase.transport;
     const destination = deps.routing.destination();
-    const destinationKey = deps.routing.destinationKey();
+    const current = deps.routing.current();
     const destinationChanged =
-      plannedDestination !== null && plannedDestination !== destinationKey;
+      plannedDestination !== null && plannedDestination.key !== current.key;
     const now = context.ports.audio.now();
     if (destinationChanged) {
       deps.routing.cancelRun(transport.runId, now);
-      if (plannedDestination?.startsWith('soundfont:'))
-        context.ports.soundFont?.stopAll(now);
-      else if (plannedDestination?.startsWith('midi:'))
-        deps.routing.silenceMidi(now);
-      plannedDestination = destinationKey;
+      if (plannedDestination !== null)
+        deps.routing.stopExternal(plannedDestination.kind, now);
+      plannedDestination = current;
       plannedUntil = now;
     }
     const project = context.state.editor.project;
     const loop = activeLoop();
-    const inputChanged = !samePlaybackInput(transport.project, project);
     if (
       sameLoopRequest(requestedLoop, loop) &&
       transport.timelineDefaults === context.initial.timelineDefaults &&
-      !inputChanged
+      samePlaybackInput(transport.project, project)
     ) {
       if (transport.project !== project)
         phase = Object.freeze({
@@ -502,16 +500,6 @@ export function createPlayback(
     }
     const range = { from: now, to: to.value, initial: false } as const;
     const audible = audibleTracks(destination);
-    if (destination === 'soundfont' && !destinationChanged) {
-      deps.routing.cancelControls(next.runId, now);
-      deps.routing.sendPassthroughChase(
-        next.runId,
-        destination,
-        next,
-        now,
-        audible,
-      );
-    }
     const metronomeEnabled = context.state.editor.session.metronomeEnabled;
     const before = Object.freeze([
       ...overlappingVoices(previous, null, now, to.value),
@@ -546,10 +534,9 @@ export function createPlayback(
           sendForwardPassthrough(next, range);
         }
       }
-    } else if (now < plannedUntil) {
-      const range = scheduleWindow(next, now, plannedUntil, false);
-      if (range !== null && destination === 'soundfont')
-        sendForwardPassthrough(next, range);
+    } else {
+      if (now < plannedUntil) scheduleWindow(next, now, plannedUntil, false);
+      if (phase.kind === 'playing') resendQueuedControls(next);
     }
   }
 

@@ -25,6 +25,13 @@ export function createSoundFont(
     return context.ports.soundFont !== undefined && readyName !== null;
   }
 
+  function fail(message: string): void {
+    loading = false;
+    error = message;
+    context.addNotice(message);
+    context.publishSnapshot();
+  }
+
   async function chooseAndLoad(): Promise<void> {
     if (loading) return;
     const files = context.ports.files;
@@ -32,9 +39,7 @@ export function createSoundFont(
       files.openSoundFont === undefined ||
       context.ports.soundFont === undefined
     ) {
-      error = 'SoundFontを読み込めません。';
-      context.addNotice(error);
-      context.publishSnapshot();
+      fail('SoundFontを読み込めません。');
       return;
     }
     const token = ++operation;
@@ -51,17 +56,11 @@ export function createSoundFont(
     }
     if (context.state.disposed || token !== operation) return;
     if (selected === null) {
-      loading = false;
-      error = 'SoundFontファイルを開けませんでした。';
-      context.addNotice(error);
-      context.publishSnapshot();
+      fail('SoundFontファイルを開けませんでした。');
       return;
     }
     if (!selected.ok) {
-      loading = false;
-      error = selected.error.message;
-      context.addNotice(error);
-      context.publishSnapshot();
+      fail(selected.error.message);
       return;
     }
     if (selected.value === null) {
@@ -77,13 +76,11 @@ export function createSoundFont(
       result = null;
     }
     if (context.state.disposed || token !== operation) return;
-    loading = false;
     if (result === null || !result.ok) {
-      error = result?.error.message ?? 'SoundFontを読み込めませんでした。';
-      context.addNotice(error);
-      context.publishSnapshot();
+      fail(result?.error.message ?? 'SoundFontを読み込めませんでした。');
       return;
     }
+    loading = false;
     readyName = selected.value.name;
     generation += 1;
     error = null;
@@ -99,7 +96,6 @@ export function createSoundFont(
     loading = false;
     error = null;
     if (context.ports.soundFont !== undefined) {
-      context.ports.soundFont.stopAll(context.ports.audio.now());
       context.ports.soundFont.unload();
     }
     if (readyName !== null) {
@@ -127,7 +123,6 @@ export function createSoundFont(
 
   function dispose(): void {
     operation += 1;
-    context.ports.soundFont?.stopAll(context.ports.audio.now());
     context.ports.soundFont?.unload();
     context.ports.soundFont?.dispose();
     readyName = null;
@@ -137,7 +132,7 @@ export function createSoundFont(
     handleIntent,
     snapshot,
     destinationReady,
-    destinationKey: () => generation,
+    generation: () => generation,
     dispose,
   });
 }
