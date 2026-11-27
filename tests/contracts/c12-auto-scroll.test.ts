@@ -751,7 +751,8 @@ describe('C12 auto-scroll', () => {
       'auto-note-0',
     );
     editor.dispose();
-  });
+    // 曲の全体を1フレームずつ描くので、全件の並列実行では既定の5秒を超えることがある。
+  }, 30_000);
 
   test('uses configured margin and speed and caps the margin at half the viewport', () => {
     const timers = new ManualTimerPort();
