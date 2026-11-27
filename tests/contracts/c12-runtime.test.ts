@@ -697,7 +697,7 @@ describe('C12 runtime', () => {
     editor.dispose();
   });
 
-  test.each(['cancel-gesture', 'shortcut', 'app-hidden'] as const)(
+  test.each(['cancel-gesture', 'shortcut', 'app-blurred'] as const)(
     'restores the original head when cancelled through %s',
     (cancelPath) => {
       const project = createDefaultProject();
@@ -733,7 +733,7 @@ describe('C12 runtime', () => {
       } else if (cancelPath === 'shortcut') {
         dispatch(editor, { type: 'shortcut', command: 'cancel' });
       } else {
-        dispatch(editor, { type: 'app-hidden' });
+        dispatch(editor, { type: 'app-blurred' });
       }
 
       expect(editor.getSnapshot().editor.session.editHead).toBe(600);

@@ -165,7 +165,6 @@ export type EditorIntent =
   | Readonly<{ type: 'close-context-menu' }>
   | Readonly<{ type: 'close-timeline-editor' }>
   | Readonly<{ type: 'cancel-gesture'; reason: CancelReason }>
-  | Readonly<{ type: 'app-hidden' }>
   | Readonly<{ type: 'app-blurred' }>
   | Readonly<{ type: 'refresh-midi-devices' }>
   | Readonly<{ type: 'connect-midi-device'; deviceId: string }>

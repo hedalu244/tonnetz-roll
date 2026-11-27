@@ -456,7 +456,7 @@ describe('C12 realtime recording runtime', () => {
     runtime.editor.dispose();
   });
 
-  test('finishes on device disconnect, app hidden, and project replacement', async () => {
+  test('finishes on device disconnect and project replacement', async () => {
     const disconnected = createRecordingEditor();
     await startRecording(disconnected.editor);
     disconnected.midi.emit(midiEvent('note-on', 60, 0.1));
@@ -468,16 +468,6 @@ describe('C12 realtime recording runtime', () => {
       1,
     );
     disconnected.editor.dispose();
-
-    const hidden = createRecordingEditor();
-    await startRecording(hidden.editor);
-    hidden.midi.emit(midiEvent('note-on', 60, 0.1));
-    hidden.midi.time = 0.3;
-    hidden.editor.dispatch({ type: 'app-hidden' });
-    expect(hidden.editor.getSnapshot().recording).toBe(false);
-    expect(hidden.editor.getSnapshot().playing).toBe(false);
-    expect(hidden.editor.getSnapshot().editor.project.notes).toHaveLength(1);
-    hidden.editor.dispose();
 
     const replaced = createRecordingEditor();
     await startRecording(replaced.editor);

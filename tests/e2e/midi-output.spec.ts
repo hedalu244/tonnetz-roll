@@ -473,9 +473,13 @@ test('sends playback notes and clears all MIDI channels when stopped', async ({
     .toBe(true);
 });
 
-test('continues MIDI playback after window blur and stops when hidden', async ({
+test('continues MIDI playback after window blur and while the page is hidden', async ({
   page,
 }) => {
+  let clockWorkerStarted = false;
+  page.on('worker', () => {
+    clockWorkerStarted = true;
+  });
   await installFakeMidi(page);
   await page.goto('/');
   await connectOutput(page);
@@ -484,13 +488,20 @@ test('continues MIDI playback after window blur and stops when hidden', async ({
     page,
     'sustained.mid',
     smfBytes([
-      smfTrack(smfEvent.noteOn(0, 0, 60, 96), smfEvent.noteOff(19200, 0, 60)),
+      // 4秒(7680 tick)のノートは、非表示にした後の先読みで送られる。
+      smfTrack(
+        smfEvent.noteOn(0, 0, 60, 96),
+        smfEvent.noteOff(960, 0, 60),
+        smfEvent.noteOn(6720, 0, 67, 96),
+        smfEvent.noteOff(11520, 0, 67),
+      ),
     ]),
   );
   await page.getByRole('button', { name: '再生', exact: true }).click();
   await expect(
     page.getByRole('button', { name: '停止', exact: true }),
   ).toBeVisible();
+  await expect.poll(() => clockWorkerStarted).toBe(true);
 
   await page.evaluate(() => {
     window.__midiOutputMessages = [];
@@ -509,6 +520,7 @@ test('continues MIDI playback after window blur and stops when hidden', async ({
   ).toBe(false);
 
   await page.evaluate(() => {
+    window.__midiOutputMessages = [];
     Object.defineProperty(document, 'hidden', {
       configurable: true,
       get: () => true,
@@ -517,17 +529,30 @@ test('continues MIDI playback after window blur and stops when hidden', async ({
   });
 
   await expect(
-    page.getByRole('button', { name: '再生', exact: true }),
+    page.getByRole('button', { name: '停止', exact: true }),
   ).toBeVisible();
   await expect
-    .poll(() =>
-      page.evaluate(() =>
-        window.__midiOutputMessages?.some(
-          ({ data }) => data[0] === 0xb0 && data[1] === 123,
+    .poll(
+      () =>
+        page.evaluate(() =>
+          window.__midiOutputMessages?.some(
+            ({ data }) =>
+              data[0] === 0x90 &&
+              data[1] === 67 &&
+              data[2] !== undefined &&
+              data[2] > 0,
+          ),
         ),
-      ),
+      { timeout: 10_000 },
     )
     .toBe(true);
+  expect(
+    await page.evaluate(() =>
+      window.__midiOutputMessages?.some(
+        ({ data }) => data[0] === 0xb0 && data[1] === 123,
+      ),
+    ),
+  ).toBe(false);
 });
 
 test('sends note on and note off while previewing a piano roll pitch', async ({

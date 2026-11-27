@@ -221,7 +221,7 @@ describe('C12 layout runtime', () => {
     editor.dispose();
   });
 
-  test('cancel and app-hidden restore saved geometry without writing', async () => {
+  test('cancel and app-blurred restore saved geometry without writing', async () => {
     const { editor, settings } = runtime();
     const initial = editor.getSnapshot();
     dispatch(editor, {
@@ -244,7 +244,7 @@ describe('C12 layout runtime', () => {
       type: 'preview-layout',
       patch: { tonnetzWidthPx: 520 },
     });
-    dispatch(editor, { type: 'app-hidden' });
+    dispatch(editor, { type: 'app-blurred' });
     await flush();
     expect(editor.getSnapshot().layoutPreferences).toBe(
       initial.layoutPreferences,

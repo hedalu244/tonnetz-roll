@@ -172,7 +172,6 @@ export function createIntentRouter(dependencies: IntentRouterDependencies) {
         dependencies.context.state.timelineEditor = null;
         return;
       case 'app-blurred':
-      case 'app-hidden':
         dependencies.pointer.handleIntent(intent);
         dependencies.trackPointer.clear();
         clampIfLayoutChanged(dependencies.settings.cancelLayoutPreview());
@@ -180,8 +179,6 @@ export function createIntentRouter(dependencies: IntentRouterDependencies) {
         dependencies.context.state.timelineEditor = null;
         dependencies.stepInput.clearStepInput();
         dependencies.audition.stopAudition();
-        if (intent.type === 'app-hidden')
-          dependencies.playback.stopPlayback(false);
         return;
       case 'refresh-midi-devices':
         dependencies.stepInput.handleIntent(intent);

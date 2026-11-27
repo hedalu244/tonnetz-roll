@@ -1551,7 +1551,7 @@ describe('C12 time-map editing', () => {
     dispatch(editor, { type: 'cancel-gesture', reason: 'escape' });
     expect(editor.getSnapshot().timelineEditor).toBeNull();
     rightClickAt(editor, 'tempo', 480);
-    dispatch(editor, { type: 'app-hidden' });
+    dispatch(editor, { type: 'app-blurred' });
     expect(editor.getSnapshot().timelineEditor).toBeNull();
     editor.dispose();
   });

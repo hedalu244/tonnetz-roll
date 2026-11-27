@@ -1830,20 +1830,6 @@ describe('C12 playback runtime', () => {
     editor.dispose();
   });
 
-  test('stops playback when the application becomes hidden', async () => {
-    const audio = new ManualAudioPort();
-    const editor = createRuntime(audio, new ManualTimerPort());
-    dispatch(editor, { type: 'shortcut', command: 'toggle-playback' });
-    await flushMicrotasks();
-
-    dispatch(editor, { type: 'app-hidden' });
-
-    expect(editor.getSnapshot().playing).toBe(false);
-    expect(editor.getSnapshot().scene.playHeadX).toBeNull();
-    expect(audio.cancelCalls).toHaveLength(1);
-    editor.dispose();
-  });
-
   test('does not reserve an audition if cut precedes ensureReady completion', async () => {
     const audio = new ManualAudioPort();
     audio.deferReady = true;
