@@ -22,6 +22,8 @@ type AudioMetrics = Readonly<{
   futureCancelPeak: number;
   sourceChannelReuseAudible: number;
   silentAfterStop: number;
+  naturalEndAudible: number;
+  silentAfterNaturalEnd: number;
 }>;
 
 test('SoundFont adapter renders loaded SF2 presets through AudioWorklet', async ({
@@ -340,6 +342,36 @@ test('SoundFont adapter renders loaded SF2 presets through AudioWorklet', async 
       );
       await wait(futureBegin + 1.5);
       const futureCancelPeak = rms();
+
+      // チャンネル0はペダルを踏んだままなので、ノートオフで止まる別のチャンネルで鳴らす。
+      const naturalEndRun = run('sf2-natural-end');
+      const naturalEndBegin = current() + 0.15;
+      const naturalEndAt = naturalEndBegin + 0.4;
+      send(naturalEndRun, naturalEndBegin, {
+        type: 'program-change',
+        channel: 1,
+        program: 0,
+      });
+      if (
+        !port.schedule(naturalEndRun, [
+          {
+            voiceId: voiceId('sf2-natural-end-note'),
+            frequencyHz: 440,
+            velocity: velocity(110),
+            startsAt: seconds(naturalEndBegin),
+            endsAt: seconds(naturalEndAt),
+            channel: 1,
+            percussion: false,
+          },
+        ]).ok
+      )
+        throw new Error('natural end voice scheduling failed');
+      await wait(naturalEndBegin + 0.25);
+      const naturalEndAudible = rms();
+      // fixtureはgen 38を持たず、既定releaseの下限1/64秒より十分長い0.2秒待つ。
+      await wait(naturalEndAt + 0.2);
+      const silentAfterNaturalEnd = rms();
+
       port.unload();
       port.dispose();
       await context.close();
@@ -363,6 +395,8 @@ test('SoundFont adapter renders loaded SF2 presets through AudioWorklet', async 
         futureCancelPeak,
         sourceChannelReuseAudible,
         silentAfterStop,
+        naturalEndAudible,
+        silentAfterNaturalEnd,
       };
     },
     Array.from(soundfontFixtureCopy()),
@@ -392,4 +426,6 @@ test('SoundFont adapter renders loaded SF2 presets through AudioWorklet', async 
   expect(metrics.futureCancelPeak).toBeLessThan(0.000001);
   expect(metrics.sourceChannelReuseAudible).toBeGreaterThan(0.0001);
   expect(metrics.silentAfterStop).toBeLessThan(0.000001);
+  expect(metrics.naturalEndAudible).toBeGreaterThan(0.0001);
+  expect(metrics.silentAfterNaturalEnd).toBeLessThan(0.000001);
 });

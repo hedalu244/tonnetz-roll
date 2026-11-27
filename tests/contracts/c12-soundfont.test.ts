@@ -120,6 +120,7 @@ describe('C12 SoundFont runtime', () => {
     await flushMidiMicrotasks();
     const priorSound = runtime.editor.getSnapshot().sound;
     const priorProject = runtime.editor.getSnapshot().editor.project;
+    const noticesBeforeFailure = runtime.editor.getSnapshot().notices.length;
 
     soundFont.loadResult = err({
       code: 'InvalidSoundFont',
@@ -131,11 +132,22 @@ describe('C12 SoundFont runtime', () => {
     expect(runtime.editor.getSnapshot().editor.project).toBe(priorProject);
     expect(runtime.editor.getSnapshot().soundFont.name).toBe('first.sf2');
     expect(runtime.editor.getSnapshot().soundFont.error).toBe('invalid bank');
+    expect(runtime.editor.getSnapshot().notices).toHaveLength(
+      noticesBeforeFailure + 1,
+    );
+    expect(runtime.editor.getSnapshot().notices.at(-1)?.message).toBe(
+      'invalid bank',
+    );
 
+    const noticesBeforeCancellation =
+      runtime.editor.getSnapshot().notices.length;
     runtime.editor.dispatch(deepFreeze({ type: 'load-soundfont' }));
     await flushMidiMicrotasks();
     expect(runtime.editor.getSnapshot().sound).toBe(priorSound);
     expect(runtime.editor.getSnapshot().soundFont.name).toBe('first.sf2');
+    expect(runtime.editor.getSnapshot().notices).toHaveLength(
+      noticesBeforeCancellation,
+    );
     runtime.editor.dispose();
   });
 
@@ -192,13 +204,16 @@ describe('C12 SoundFont runtime', () => {
     const key = runtime.editor
       .getSnapshot()
       .scene.keyboard.keys.find(({ step }) => step === 0)!;
-    const point = { x: key.rect.x + 4, y: key.centerY };
-    dispatch(runtime.editor, {
-      type: 'pointer-down',
-      area: 'keyboard',
-      point,
-      pointerId: 1,
-    });
+    const point = deepFreeze({ x: key.rect.x + 4, y: key.centerY });
+    dispatch(
+      runtime.editor,
+      deepFreeze({
+        type: 'pointer-down',
+        area: 'keyboard',
+        point,
+        pointerId: 1,
+      }),
+    );
     await flushMidiMicrotasks();
     expect(soundFont.scheduled.length).toBeGreaterThan(0);
     expect(soundFont.sent).toContainEqual(
@@ -206,7 +221,10 @@ describe('C12 SoundFont runtime', () => {
         message: { type: 'program-change', channel: 3, program: 8 },
       }),
     );
-    dispatch(runtime.editor, { type: 'pointer-up', point, pointerId: 1 });
+    dispatch(
+      runtime.editor,
+      deepFreeze({ type: 'pointer-up', point, pointerId: 1 }),
+    );
 
     runtime.editor.dispatch(
       deepFreeze({ type: 'connect-midi-device', deviceId: 'device-a' }),
@@ -577,12 +595,20 @@ describe('C12 SoundFont runtime', () => {
     runtime.editor.dispatch(deepFreeze({ type: 'load-soundfont' }));
     await flushMidiMicrotasks();
     await startRuntimePlayback(runtime.editor);
-    expect(
-      soundFont.sent.filter(
-        ({ message }) =>
-          message.type === 'program-change' && message.program === 8,
-      ).length,
-    ).toBeGreaterThan(1);
+    const programChangeTimes = () =>
+      soundFont.sent
+        .filter(
+          ({ message }) =>
+            message.type === 'program-change' && message.program === 8,
+        )
+        .map(({ at }) => at);
+    // 100 s開始、0 sの開始余裕、120 BPM・960 PPQ、240 tick/周で各周は0.125 s。
+    expect(programChangeTimes()).toEqual([100, 100.125, 100.25, 100.375]);
+    runtime.audio.time = 100.51;
+    runtime.timers.fireIntervals();
+    expect(programChangeTimes()).toEqual([
+      100, 100.125, 100.25, 100.375, 100.5, 100.625, 100.75, 100.875, 101,
+    ]);
     runtime.editor.dispose();
   });
 });

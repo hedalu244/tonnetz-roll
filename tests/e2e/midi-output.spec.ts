@@ -726,8 +726,8 @@ test('enables percussion mute and solo while SoundFont is ready', async ({
   await openFile(page, 'percussion.mid', percussionMidi());
 
   const drums = page.locator('.track-row').filter({ hasText: 'Drums' });
-  const mute = drums.locator('.track-row-controls button').nth(2);
-  const solo = drums.locator('.track-row-controls button').nth(3);
+  const mute = drums.getByRole('button', { name: 'Drums をミュート' });
+  const solo = drums.getByRole('button', { name: 'Drums をソロ' });
   await expect(mute).toBeDisabled();
   await expect(solo).toBeDisabled();
 
@@ -791,6 +791,19 @@ test('saves MIDI output latency correction across reloads', async ({
   await expect(latency).toHaveValue('30');
   await dialog.screenshot({ path: 'test-results/sound-dialog-output.png' });
   await dialog.getByRole('button', { name: '閉じる' }).click();
+
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        const saved = localStorage.getItem('tonnetz-roll.settings');
+        if (saved === null) return null;
+        const settings = JSON.parse(saved) as {
+          sound?: { outputLatencyMs?: unknown };
+        };
+        return settings.sound?.outputLatencyMs ?? null;
+      }),
+    )
+    .toBe(30);
 
   await page.reload();
   await expect

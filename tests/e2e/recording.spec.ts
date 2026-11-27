@@ -141,6 +141,19 @@ test('saves recording latency correction and restores it after reload', async ({
   await dialog.screenshot({ path: 'test-results/sound-dialog.png' });
   await dialog.getByRole('button', { name: '閉じる' }).click();
 
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        const saved = localStorage.getItem('tonnetz-roll.settings');
+        if (saved === null) return null;
+        const settings = JSON.parse(saved) as {
+          sound?: { recordingLatencyMs?: unknown };
+        };
+        return settings.sound?.recordingLatencyMs ?? null;
+      }),
+    )
+    .toBe(120);
+
   await page.reload();
   await page.getByText('設定', { exact: true }).click();
   await page.getByRole('button', { name: '音とMIDI機器', exact: true }).click();
