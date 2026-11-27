@@ -824,7 +824,9 @@ type TonnetzShapePresets = Readonly<Record<TonnetzShapePresetId, TonnetzShape>>;
 type TonnetzDisplayPreferences = Readonly<{
   nodeSize: number; // 最も近いノードの間隔に対する直径の比。有限の正数
   pitchClassGlow: boolean; // ピッチクラス単位のサブ発光を表示するか
+  ringWidthRatio: number; // ノード半径に対するリングの線幅。有限の正数で上限以下
 }>;
+declare const TONNETZ_RING_WIDTH_RATIO_MAX: 0.5;
 declare function findTonnetzShapePreset(presets: TonnetzShapePresets, shape: TonnetzShape): TonnetzShapePresetId | null;
 declare const TONNETZ_SHAPE_MAX_EXTRA_EDGES: 12;
 declare function nextTonnetzExtraEdge(shape: TonnetzShape): PythagoreanMonzo | null; // 「辺を追加」で足す音程

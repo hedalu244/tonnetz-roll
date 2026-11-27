@@ -81,6 +81,7 @@ export type AppSettings = Readonly<{
   tonnetzControlRanges: Readonly<{
     axisPosition: Readonly<{ min: number; max: number; step: number }>;
     nodeSize: Readonly<{ min: number; max: number; step: number }>;
+    ringWidthRatio: Readonly<{ min: number; max: number; step: number }>;
     stretch: Readonly<{ min: number; max: number; step: number }>;
     shear: Readonly<{ min: number; max: number; step: number }>;
   }>;

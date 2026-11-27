@@ -36,6 +36,7 @@ import type {
 import {
   LATENCY_COMPENSATION_MS_MAX,
   SOUND_OUTPUTS,
+  TONNETZ_RING_WIDTH_RATIO_MAX,
   TONNETZ_SHAPE_MAX_EXTRA_EDGES,
 } from './config';
 import { normalizeKeyChord, sameKeyChord } from './key-chord';
@@ -235,6 +236,14 @@ function tonnetzDisplayFrom(
       'tonnetzDisplay.pitchClassGlow',
       diagnostics,
     ),
+    ringWidthRatio: fieldOrDefault(
+      display,
+      'ringWidthRatio',
+      defaults.ringWidthRatio,
+      isTonnetzRingWidthRatio,
+      'tonnetzDisplay.ringWidthRatio',
+      diagnostics,
+    ),
   });
 }
 
@@ -285,6 +294,10 @@ function tonnetzDeformationFrom(
 
 function isPositiveFinite(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value) && value > 0;
+}
+
+function isTonnetzRingWidthRatio(value: unknown): value is number {
+  return isPositiveFinite(value) && value <= TONNETZ_RING_WIDTH_RATIO_MAX;
 }
 
 function fieldOrDefault<T>(

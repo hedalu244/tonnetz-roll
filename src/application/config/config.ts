@@ -234,9 +234,11 @@ export type SoundPreferences = Readonly<{
 export type TonnetzDisplayPreferences = Readonly<{
   nodeSize: number;
   pitchClassGlow: boolean;
+  ringWidthRatio: number;
 }>;
 
 export const LATENCY_COMPENSATION_MS_MAX = 1000;
+export const TONNETZ_RING_WIDTH_RATIO_MAX = 0.5;
 
 export const TONNETZ_SHAPE_PRESET_IDS = [
   'orthogonal',
@@ -254,7 +256,6 @@ export const TONNETZ_SHAPE_MAX_EXTRA_EDGES = 12;
 
 export type ViewConfig = Readonly<{
   tonnetzRingGapRatio: number;
-  tonnetzRingWidthRatio: number;
   tonnetzNodeBorderWidthRatio: number;
   tonnetzEdgeWidthRatio: number;
   tonnetzLabelFontRatio: number;

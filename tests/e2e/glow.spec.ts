@@ -245,8 +245,8 @@ test('scales Tonnetz rings, strokes, and labels with the pitch zoom and hides sm
   expect(defaultShape).toEqual({
     radius: 28,
     nodeBorderWidth: 1,
-    ringRadius: 31,
-    ringWidth: 2,
+    ringRadius: 31.4,
+    ringWidth: 2.8,
     labelFontSize: 13,
     edgeWidth: 1,
   });
@@ -258,8 +258,8 @@ test('scales Tonnetz rings, strokes, and labels with the pitch zoom and hides sm
     .toBeCloseTo(20);
   const compactShape = await measureTonnetzShape();
   expect(compactShape.radius).toBeCloseTo(35);
-  expect(compactShape.ringRadius).toBeCloseTo(38.75);
-  expect(compactShape.ringWidth).toBeCloseTo(2.5);
+  expect(compactShape.ringRadius).toBeCloseTo(39.25);
+  expect(compactShape.ringWidth).toBeCloseTo(3.5);
   expect(compactShape.nodeBorderWidth).toBeCloseTo(1.25);
   expect(compactShape.labelFontSize).toBeCloseTo(16.25);
   expect(compactShape.edgeWidth).toBeCloseTo(1.25);
@@ -270,8 +270,8 @@ test('scales Tonnetz rings, strokes, and labels with the pitch zoom and hides sm
     .toBeCloseTo(25);
   const zoomedShape = await measureTonnetzShape();
   expect(zoomedShape.radius).toBeCloseTo(43.75);
-  expect(zoomedShape.ringRadius).toBeCloseTo(48.4375);
-  expect(zoomedShape.ringWidth).toBeCloseTo(3.125);
+  expect(zoomedShape.ringRadius).toBeCloseTo(49.0625);
+  expect(zoomedShape.ringWidth).toBeCloseTo(4.375);
   expect(zoomedShape.nodeBorderWidth).toBeCloseTo(1.5625);
   expect(zoomedShape.labelFontSize).toBeCloseTo(20.3125);
   expect(zoomedShape.edgeWidth).toBeCloseTo(1.5625);

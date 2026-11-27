@@ -9,7 +9,10 @@ import type {
 import type { TimelineDefaults } from '../core/timeline';
 import { microsecondsPerQuarterFromBpm } from '../core/timeline';
 import { MIDI_NOTE_MAX, nextTrackColor, validateProject } from '../core/model';
-import { MODIFIER_KEYS } from '../application/config';
+import {
+  MODIFIER_KEYS,
+  TONNETZ_RING_WIDTH_RATIO_MAX,
+} from '../application/config';
 import type {
   TonnetzAxis,
   TonnetzDeformation,
@@ -145,8 +148,7 @@ const DEFAULT_METRONOME_BAR_HZ = 1760 satisfies number;
 const DEFAULT_METRONOME_BEAT_HZ = 880 satisfies number;
 const DEFAULT_METRONOME_CLICK_SECONDS = 0.03 satisfies number;
 const DEFAULT_METRONOME_VELOCITY = 100 satisfies number;
-const DEFAULT_TONNETZ_RING_GAP_RATIO = (3 / 28) satisfies number;
-const DEFAULT_TONNETZ_RING_WIDTH_RATIO = (1 / 14) satisfies number;
+const DEFAULT_TONNETZ_RING_GAP_RATIO = (1 / 14) satisfies number;
 const DEFAULT_TONNETZ_NODE_BORDER_WIDTH_RATIO = (1 / 28) satisfies number;
 const DEFAULT_TONNETZ_EDGE_WIDTH_RATIO = (1 / 28) satisfies number;
 const DEFAULT_TONNETZ_LABEL_FONT_RATIO = (13 / 28) satisfies number;
@@ -1199,6 +1201,7 @@ export const DEFAULT_TONNETZ_SHAPE = DEFAULT_TONNETZ_SHAPE_PRESETS.orthogonal;
 export const DEFAULT_TONNETZ_DISPLAY_PREFERENCES = Object.freeze({
   nodeSize: 0.7,
   pitchClassGlow: true,
+  ringWidthRatio: 0.1,
 });
 export const DEFAULT_TONNETZ_DEFORMATION: TonnetzDeformation = Object.freeze({
   mirrored: false,
@@ -1208,6 +1211,11 @@ export const DEFAULT_TONNETZ_DEFORMATION: TonnetzDeformation = Object.freeze({
 export const DEFAULT_TONNETZ_CONTROL_RANGES = Object.freeze({
   axisPosition: Object.freeze({ min: -12, max: 12, step: 0.05 }),
   nodeSize: Object.freeze({ min: 0.1, max: 2, step: 0.05 }),
+  ringWidthRatio: Object.freeze({
+    min: 0.02,
+    max: TONNETZ_RING_WIDTH_RATIO_MAX,
+    step: 0.01,
+  }),
   stretch: Object.freeze({ min: 0.25, max: 4, step: 0.05 }),
   shear: Object.freeze({ min: -2, max: 2, step: 0.05 }),
 });
@@ -1311,7 +1319,6 @@ export const DEFAULT_PITCH_SYSTEM_DEFINITION: PitchSystemDefinition =
 export function createDefaultViewConfig(): ViewConfig {
   return Object.freeze({
     tonnetzRingGapRatio: DEFAULT_TONNETZ_RING_GAP_RATIO,
-    tonnetzRingWidthRatio: DEFAULT_TONNETZ_RING_WIDTH_RATIO,
     tonnetzNodeBorderWidthRatio: DEFAULT_TONNETZ_NODE_BORDER_WIDTH_RATIO,
     tonnetzEdgeWidthRatio: DEFAULT_TONNETZ_EDGE_WIDTH_RATIO,
     tonnetzLabelFontRatio: DEFAULT_TONNETZ_LABEL_FONT_RATIO,

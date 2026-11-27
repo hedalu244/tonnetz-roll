@@ -1322,24 +1322,24 @@ describe('C06 scene', () => {
     const expected = [
       {
         height: 16,
-        ringGap: 3,
-        ringWidth: 2,
+        ringGap: 2,
+        ringWidth: 2.8,
         nodeBorderWidth: 1,
         edgeWidth: 1,
         labelFontSize: 13,
       },
       {
         height: 8,
-        ringGap: 1.5,
-        ringWidth: 1,
+        ringGap: 1,
+        ringWidth: 1.4,
         nodeBorderWidth: 0.5,
         edgeWidth: 0.5,
         labelFontSize: 6.5,
       },
       {
         height: 32,
-        ringGap: 6,
-        ringWidth: 4,
+        ringGap: 4,
+        ringWidth: 5.6,
         nodeBorderWidth: 2,
         edgeWidth: 2,
         labelFontSize: 26,
@@ -1352,10 +1352,12 @@ describe('C06 scene', () => {
         ({ pitch }) => pitch.two === 0 && pitch.three === 0,
       );
       expect(node).toBeDefined();
-      expect(node!.emphasisRadii.ringRadius - node!.radius).toBe(
-        values.ringGap,
-      );
-      expect(scene.tonnetz.metrics.ringWidth).toBe(values.ringWidth);
+      expect(
+        node!.emphasisRadii.ringRadius -
+          scene.tonnetz.metrics.ringWidth / 2 -
+          node!.radius,
+      ).toBeCloseTo(values.ringGap, 10);
+      expect(scene.tonnetz.metrics.ringWidth).toBeCloseTo(values.ringWidth, 10);
       expect(scene.tonnetz.metrics.nodeBorderWidth).toBe(
         values.nodeBorderWidth,
       );
@@ -1416,38 +1418,47 @@ describe('C06 scene', () => {
 
   test('lists nodes whose ring reaches the area and keeps the hit area on the circle', () => {
     const project = createDefaultProject();
-    const session = createDefaultSession(project);
-    const baseScene = sceneWith(makeInput(project));
+    const baseInput = makeInput(project, {
+      tonnetzDisplay: {
+        ...createDefaultAppConfig().tonnetzDisplay,
+        ringWidthRatio: 0.25,
+      },
+    });
+    const baseScene = sceneWith(baseInput);
     const baseNode = baseScene.tonnetz.nodes.find(
       ({ pitch }) => pitch.two === 0 && pitch.three === 0,
     );
     expect(baseNode).toBeDefined();
     expect(baseNode!.radius).toBe(28);
-    expect(baseNode!.emphasisRadii.ringRadius + 0.5).toBe(31.5);
+    expect(baseNode!.emphasisRadii.ringRadius).toBe(33.5);
+    expect(baseScene.tonnetz.metrics.ringWidth).toBe(7);
+    const ringOuterRadius =
+      baseNode!.emphasisRadii.ringRadius +
+      baseScene.tonnetz.metrics.ringWidth / 2;
+    expect(ringOuterRadius).toBe(37);
     const area = baseScene.geometry.layout.tonnetz;
     const buildWithNodeAboveArea = (distanceAbove: number) => {
       const scrollDelta = baseNode!.center.y - area.y + distanceAbove;
-      return sceneWith(
-        makeInput(project, {
-          session: {
-            ...session,
-            viewport: {
-              ...session.viewport,
-              scrollY: session.viewport.scrollY + scrollDelta,
-            },
+      return sceneWith({
+        ...baseInput,
+        session: {
+          ...baseInput.session,
+          viewport: {
+            ...baseInput.session.viewport,
+            scrollY: baseInput.session.viewport.scrollY + scrollDelta,
           },
-        }),
-      );
+        },
+      });
     };
 
-    const ringOverlapping = buildWithNodeAboveArea(30);
-    const ringNode = ringOverlapping.tonnetz.nodes.find(
+    const ringAtOuterEdge = buildWithNodeAboveArea(ringOuterRadius - 0.01);
+    const ringNode = ringAtOuterEdge.tonnetz.nodes.find(
       ({ pitch }) => pitch.two === 0 && pitch.three === 0,
     );
     expect(ringNode).toBeDefined();
-    const hit = hitTest(ringOverlapping, 'tonnetz', {
+    const hit = hitTest(ringAtOuterEdge, 'tonnetz', {
       x: ringNode!.center.x,
-      y: ringOverlapping.geometry.layout.tonnetz.y + 0.5,
+      y: ringAtOuterEdge.geometry.layout.tonnetz.y + 0.5,
     });
     expect(hit).not.toEqual(
       expect.objectContaining({
@@ -1456,7 +1467,7 @@ describe('C06 scene', () => {
       }),
     );
 
-    const ringOutside = buildWithNodeAboveArea(33);
+    const ringOutside = buildWithNodeAboveArea(ringOuterRadius + 0.01);
     expect(
       ringOutside.tonnetz.nodes.some(
         ({ pitch }) => pitch.two === 0 && pitch.three === 0,

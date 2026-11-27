@@ -12,6 +12,7 @@ import {
   matchesTonnetzArrangement,
   retargetTonnetzAxis,
   sameConfigValue,
+  TONNETZ_RING_WIDTH_RATIO_MAX,
 } from '../application/config';
 import type {
   TonnetzDeformation,
@@ -50,6 +51,7 @@ type Range = Readonly<{ min: number; max: number; step: number }>;
 type ControlRanges = Readonly<{
   axisPosition: Range;
   nodeSize: Range;
+  ringWidthRatio: Range;
   stretch: Range;
   shear: Range;
 }>;
@@ -452,7 +454,7 @@ export function TonnetzShapeDialog({
         <span className="tonnetz-shape-item-name tonnetz-shape-indent-1">
           ノードの大きさ
         </span>
-        <div className="tonnetz-node-size-control">
+        <div className="tonnetz-node-display-control">
           <SliderNumberField
             label="ノードの大きさ"
             value={tonnetzDisplay.nodeSize}
@@ -478,6 +480,20 @@ export function TonnetzShapeDialog({
         <small className="tonnetz-sub-glow-help">
           オクターブ違いを含む同じピッチクラスにリングを表示
         </small>
+        <span className="tonnetz-shape-item-name tonnetz-shape-indent-1">
+          リングの太さ
+        </span>
+        <div className="tonnetz-node-display-control">
+          <SliderNumberField
+            label="リングの太さ"
+            value={tonnetzDisplay.ringWidthRatio}
+            range={controlRanges.ringWidthRatio}
+            min={Number.MIN_VALUE}
+            max={TONNETZ_RING_WIDTH_RATIO_MAX}
+            onChange={(ringWidthRatio) => updateDisplay({ ringWidthRatio })}
+          />
+          <small>ノードの半径に対する比</small>
+        </div>
       </section>
       <section className="tonnetz-shape-major-section tonnetz-spelling-settings">
         <h3>音名</h3>

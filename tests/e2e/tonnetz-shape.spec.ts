@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import type { Locator, Page } from '@playwright/test';
 import { centerOf } from './layout-geometry';
+import { reloadAndStartNew } from './autosave-recovery';
 
 async function openShape(page: Page) {
   await page.getByText('設定', { exact: true }).click();
@@ -21,6 +22,19 @@ async function textLeft(locator: Locator): Promise<number> {
     range.selectNodeContents(element);
     return range.getBoundingClientRect().left;
   });
+}
+
+async function dragKeyboardPreview(page: Page, step: number): Promise<void> {
+  const key = page
+    .locator(
+      `[data-testid="keyboard-area"] .keyboard-key-center[data-step="${step}"]`,
+    )
+    .first();
+  const start = await centerOf(key);
+  await page.mouse.move(start.x, start.y);
+  await page.mouse.down();
+  await page.mouse.move(start.x + 40, start.y, { steps: 3 });
+  await expect(page.locator('.piano-preview')).toBeVisible();
 }
 
 test('toggles pitch-class rings and restores the saved setting after reload', async ({
@@ -81,6 +95,83 @@ test('toggles pitch-class rings and restores the saved setting after reload', as
     name: 'サブ発光を表示',
   });
   await expect(restoredCheckbox).not.toBeChecked();
+});
+
+test('changes ring width for active and preview rings and saves it with sibling settings', async ({
+  page,
+}) => {
+  await page.goto('/');
+  const key = page.locator('.keyboard-key-center[data-step="0"]');
+  const point = await centerOf(key);
+  await page.mouse.click(point.x, point.y);
+  await expect(page.locator('.piano-note')).toHaveCount(1);
+
+  const activeRing = page
+    .locator(
+      '.tonnetz-node[data-sub-glow="true"] .tonnetz-node-sub-glow-outline',
+    )
+    .first();
+  const dialog = await openShape(page);
+  const width = dialog.getByRole('spinbutton', { name: 'リングの太さ' });
+  const widthSlider = dialog.getByRole('slider', {
+    name: 'リングの太さ（スライダー）',
+  });
+  await expect(width).toHaveValue('0.1');
+  await expect(widthSlider).toHaveAttribute('min', '0.02');
+  await expect(widthSlider).toHaveAttribute('max', '0.5');
+  await expect(widthSlider).toHaveAttribute('step', '0.01');
+  const pitchClassGlow = dialog.getByRole('checkbox', {
+    name: 'サブ発光を表示',
+  });
+  await pitchClassGlow.uncheck();
+  await expect(activeRing).toHaveCount(0);
+  await expect(width).toBeEnabled();
+  await width.fill('0.25');
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () =>
+          JSON.parse(localStorage.getItem('tonnetz-roll.settings') ?? '{}')
+            .tonnetzDisplay,
+      ),
+    )
+    .toMatchObject({ pitchClassGlow: false, ringWidthRatio: 0.25 });
+
+  await pitchClassGlow.check();
+  const ringWidth = (locator: Locator) =>
+    locator.evaluate((element) =>
+      Number.parseFloat(getComputedStyle(element).strokeWidth),
+    );
+  await expect.poll(() => ringWidth(activeRing)).toBe(7);
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () =>
+          JSON.parse(localStorage.getItem('tonnetz-roll.settings') ?? '{}')
+            .tonnetzDisplay,
+      ),
+    )
+    .toMatchObject({ pitchClassGlow: true, ringWidthRatio: 0.25 });
+  await dialog.getByRole('button', { name: '閉じる' }).click();
+
+  await dragKeyboardPreview(page, 4);
+  const previewRing = page
+    .locator(
+      '.tonnetz-node[data-preview-sub-glow="true"] .tonnetz-node-preview-sub-glow-outline',
+    )
+    .first();
+  await expect(previewRing).toBeVisible();
+  await expect.poll(() => ringWidth(previewRing)).toBe(7);
+  await page.mouse.up();
+
+  await reloadAndStartNew(page);
+  const restored = await openShape(page);
+  await expect(
+    restored.getByRole('spinbutton', { name: 'リングの太さ' }),
+  ).toHaveValue('0.25');
+  await expect(
+    restored.getByRole('checkbox', { name: 'サブ発光を表示' }),
+  ).toBeChecked();
 });
 
 test('changes geometry immediately, preserves row alignment and restores settings after reload', async ({
@@ -1687,7 +1778,7 @@ test('keeps the custom shape editor inside the viewport and allows scrolling to 
   await nodeDisplayHeading.scrollIntoViewIfNeeded();
   await expect(nodeDisplayHeading).toBeInViewport();
   const nodeSizeHelpBounds = await dialog
-    .locator('.tonnetz-node-size-control > small')
+    .getByText('最も近いノードの間隔に対する直径', { exact: true })
     .boundingBox();
   const deformationHeadingBounds = await dialog
     .getByRole('heading', { name: '変形', exact: true })

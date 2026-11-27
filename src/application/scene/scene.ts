@@ -228,7 +228,7 @@ export function createSceneBuilder(): (input: SceneInput) => EditorScene {
       nodeRadius,
       edgeWidthRatio: input.view.tonnetzEdgeWidthRatio,
       nodeBorderWidthRatio: input.view.tonnetzNodeBorderWidthRatio,
-      ringWidthRatio: input.view.tonnetzRingWidthRatio,
+      ringWidthRatio: input.tonnetzDisplay.ringWidthRatio,
       labelFontRatio: input.view.tonnetzLabelFontRatio,
     });
     const baseNodes = reuseBaseNodes(

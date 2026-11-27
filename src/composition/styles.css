@@ -2937,7 +2937,7 @@ dialog h2 {
 }
 
 .tonnetz-interval-view,
-.tonnetz-node-size-control > small,
+.tonnetz-node-display-control > small,
 .tonnetz-sub-glow-help,
 .tonnetz-shape-issue {
   color: var(--color-muted-text);
@@ -3157,7 +3157,7 @@ dialog h2 {
   white-space: nowrap;
 }
 
-.tonnetz-node-size-control {
+.tonnetz-node-display-control {
   display: grid;
   grid-column: 2;
   gap: 2px;
@@ -3169,7 +3169,7 @@ dialog h2 {
   margin-top: 2px;
 }
 
-.tonnetz-node-size-control > small {
+.tonnetz-node-display-control > small {
   overflow-wrap: anywhere;
 }
 

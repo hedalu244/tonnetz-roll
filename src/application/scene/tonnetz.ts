@@ -79,8 +79,11 @@ export function buildTonnetzNodes(
   )
     return Object.freeze([]);
   const radius = finiteNonNegative(input.nodeRadius);
-  const ringRadius = radius + radius * finiteNonNegative(input.ringGapRatio);
   const metrics = input.metrics;
+  const ringRadius =
+    radius +
+    radius * finiteNonNegative(input.ringGapRatio) +
+    metrics.ringWidth / 2;
   const drawnRadius = ringRadius + metrics.ringWidth / 2;
   const showLabel = metrics.labelFontSize >= input.labelMinFontPx;
   const chainRange = fifthChainRange(space);

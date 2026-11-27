@@ -556,6 +556,7 @@ describe('C10 Tonnetz shape settings', () => {
     expect(result.config.tonnetzDisplay).toEqual({
       nodeSize: 0.75,
       pitchClassGlow: true,
+      ringWidthRatio: 0.1,
     });
     expect(Object.isFrozen(result.config.tonnetzShape)).toBe(true);
     expect(Object.isFrozen(result.config.tonnetzShape.axes)).toBe(true);
@@ -591,6 +592,7 @@ describe('C10 Tonnetz shape settings', () => {
     expect(missingNewValue.config.tonnetzDisplay).toEqual({
       nodeSize: 0.75,
       pitchClassGlow: true,
+      ringWidthRatio: 0.1,
     });
     expect(missingNewValue.diagnostics).toEqual([]);
   });
@@ -631,6 +633,7 @@ describe('C10 Tonnetz shape settings', () => {
     expect(storedWithoutSetting.config.tonnetzDisplay).toEqual({
       nodeSize: 1.25,
       pitchClassGlow: true,
+      ringWidthRatio: 0.1,
     });
     expect(storedWithoutSetting.diagnostics).toEqual([]);
 
@@ -644,6 +647,7 @@ describe('C10 Tonnetz shape settings', () => {
     expect(storedOff.config.tonnetzDisplay).toEqual({
       nodeSize: 1.25,
       pitchClassGlow: false,
+      ringWidthRatio: 0.1,
     });
     expect(storedOff.diagnostics).toEqual([]);
 
@@ -657,6 +661,7 @@ describe('C10 Tonnetz shape settings', () => {
     expect(storedInvalid.config.tonnetzDisplay).toEqual({
       nodeSize: 1.25,
       pitchClassGlow: true,
+      ringWidthRatio: 0.1,
     });
     expect(storedInvalid.diagnostics.map(({ path }) => path)).toEqual([
       'tonnetzDisplay.pitchClassGlow',
@@ -680,6 +685,7 @@ describe('C10 Tonnetz shape settings', () => {
     expect(changedSize.value.tonnetzDisplay).toEqual({
       nodeSize: 1.25,
       pitchClassGlow: false,
+      ringWidthRatio: 0.1,
     });
 
     expect(
@@ -691,6 +697,88 @@ describe('C10 Tonnetz shape settings', () => {
         }) as unknown as ConfigPatch,
       ),
     ).toMatchObject({ ok: false });
+  });
+
+  test('defaults, validates, and patches the sub-glow ring width independently', () => {
+    const defaults = deepFreeze(createDefaultAppConfig());
+    expect(defaults.tonnetzDisplay.ringWidthRatio).toBe(0.1);
+
+    const storedWidthInput = (ringWidthRatio: number) =>
+      deepFreeze({
+        version: 0,
+        tonnetzDisplay: {
+          nodeSize: 1.25,
+          pitchClassGlow: false,
+          ringWidthRatio,
+        },
+      });
+    const expectStoredWidth = (
+      ringWidthRatio: number,
+      resolvedWidth: number,
+      issuePaths: readonly string[] = [],
+    ) => {
+      const resolved = resolveConfig(
+        defaults,
+        storedWidthInput(ringWidthRatio),
+      );
+      expect(resolved.config.tonnetzDisplay).toEqual({
+        nodeSize: 1.25,
+        pitchClassGlow: false,
+        ringWidthRatio: resolvedWidth,
+      });
+      expect(resolved.diagnostics.map(({ path }) => path)).toEqual(issuePaths);
+    };
+
+    const storedWithoutWidth = resolveConfig(
+      defaults,
+      deepFreeze({
+        version: 0,
+        tonnetzDisplay: { nodeSize: 1.25, pitchClassGlow: false },
+      }),
+    );
+    expect(storedWithoutWidth.config.tonnetzDisplay).toEqual({
+      nodeSize: 1.25,
+      pitchClassGlow: false,
+      ringWidthRatio: 0.1,
+    });
+    expect(storedWithoutWidth.diagnostics).toEqual([]);
+    expectStoredWidth(0.001, 0.001);
+    expectStoredWidth(0.5, 0.5);
+
+    const disabled = applyConfigPatch(
+      defaults,
+      deepFreeze({ tonnetzDisplay: { pitchClassGlow: false } }),
+    );
+    if (!disabled.ok) throw new Error('valid glow patch rejected');
+    const changedWidth = applyConfigPatch(
+      disabled.value,
+      deepFreeze({ tonnetzDisplay: { ringWidthRatio: 0.25 } }),
+    );
+    if (!changedWidth.ok) throw new Error('valid ring width patch rejected');
+    expect(changedWidth.value.tonnetzDisplay).toEqual({
+      ...disabled.value.tonnetzDisplay,
+      ringWidthRatio: 0.25,
+    });
+    const changedNodeSize = applyConfigPatch(
+      changedWidth.value,
+      deepFreeze({ tonnetzDisplay: { nodeSize: 1.4 } }),
+    );
+    if (!changedNodeSize.ok) throw new Error('valid node size patch rejected');
+    expect(changedNodeSize.value.tonnetzDisplay).toEqual({
+      nodeSize: 1.4,
+      pitchClassGlow: false,
+      ringWidthRatio: 0.25,
+    });
+
+    for (const ringWidthRatio of [0, -0.01, 0.5001, Infinity, NaN]) {
+      expectStoredWidth(ringWidthRatio, 0.1, ['tonnetzDisplay.ringWidthRatio']);
+      expect(
+        applyConfigPatch(
+          disabled.value,
+          deepFreeze({ tonnetzDisplay: { ringWidthRatio } }),
+        ),
+      ).toMatchObject({ ok: false });
+    }
   });
 
   test('restores invalid fields independently and diagnoses unknown keys', () => {
