@@ -581,6 +581,13 @@ declare function retargetTransport(
   requestedLoop: LoopRequest,
   defaults: TimelineDefaults
 ): PlayingState;
+declare function seekTransport(
+  state: PlayingState,
+  destination: Tick,
+  runId: RunId,
+  audioStartedAt: AudioSeconds,
+  requestedLoop: LoopRequest
+): Result<PlayingState | null, Readonly<{ code: 'OutOfRange'; message: string }>>;
 declare function samePlaybackInput(left: Project, right: Project): boolean;
 declare function overlappingVoices(
   state: PlayingState,
@@ -628,6 +635,8 @@ interface SoundFontPort {
 `SoundFontPort` はRunごとのvoice予約、CC/Program/Pitch Bendの時刻付き送信、保持イベントの `from` 以降の取消、voice/Run取消を持つ。`load` は既存音源を保ち、成功時だけ切替える。adapterはbytesを一度コピーし、入力を変えない。voiceごとに仮想channelを割り当て、元channel別に分けて再利用し、voice間でCC状態を持ち越さず、開始時にcompact済み保持イベントを適用する。同時刻の順は停止/取消、保持イベント、note-off、note-onで、各種内は登録順。
 
 `TransportState` は停止または再生中。`PlayingState` はRun、tick/audio時刻の基準、基準周 `firstPass`、計画元snapshot・defaults・voice計画を持つ。非loop時は自然終端、loop時は範囲を持ち `transportEnd` はnull。modeは曲末停止の `song` と手動停止まで続く `manual`。manualは空曲でも始められる。retargetはmodeを保ち、`continuePastSongEnd` はsongをmanualへ変え計画参照を保つ。
+
+`seekTransport` は現在のProject・defaults・modeを保ち、指定tickと新Run ID・音声時刻を基準に再計画する。song modeでloop外の自然終端以降ならnull、manualは空曲・曲末でも続く。whole-songは終端以降を始端へ戻し、明示loopは終端ちょうどで始端へ移り、終端より後ではloopを外す。明示loop始端前からのseekは初回だけそこから始端まで鳴らす。初回の重なる持続音は残長で計画し、MIDI保持イベントのchase境界はseek tickを使う。既に再生中の空loopは維持する。
 
 `playbackPosition` は丸めないtickと張り直しをまたぐ通しloop周を返し、`playbackTick` は同じtickを返す。音声時刻が有限・非負でなければ `InvalidAudioTime`、安全整数を超えれば `OutOfRange`、停止中はnull。Run内のtick/秒・bar・metronome・loopは同じdefaultsを使い、第7.6節の規則に従う。transportはeventを追加しない。
 

@@ -18,6 +18,7 @@ export {
   metronomeVoices,
   overlappingVoices,
   retargetTransport,
+  seekTransport,
   samePlaybackInput,
   startTransport,
   staleVoiceCuts,

@@ -368,6 +368,77 @@ export function startTransport(
   });
 }
 
+export function seekTransport(
+  state: PlayingState,
+  destination: Tick,
+  runId: RunId,
+  audioStartedAt: AudioSeconds,
+  requestedLoop: LoopRequest,
+): Result<
+  PlayingState | null,
+  Readonly<{ code: 'OutOfRange'; message: string }>
+> {
+  const project = state.project;
+  const defaults = state.timelineDefaults;
+  const range = requestedRange(project, requestedLoop, defaults);
+  const destinationTick =
+    wholeSongRestartTick(requestedLoop, range, destination) ??
+    (requestedLoop !== 'whole-song' &&
+    range !== null &&
+    destination === range.end
+      ? range.start
+      : destination);
+  const loop = engagedLoop(project, range, destinationTick, defaults);
+  const startSeconds = tickToSeconds(project, destinationTick, defaults);
+  const built = buildPlan(project, destinationTick, loop, defaults);
+  if (loop === null && state.mode === 'song') {
+    if (built.lastEndSeconds === null || built.lastEndSeconds <= startSeconds)
+      return ok(null);
+  }
+  const common = {
+    status: 'playing' as const,
+    mode: state.mode,
+    runId,
+    startTick: destinationTick,
+    audioStartedAt,
+    firstPass: 0,
+    startSeconds,
+    project,
+    timelineDefaults: defaults,
+    plan: built.plan,
+  };
+  if (loop !== null)
+    return ok(Object.freeze({ ...common, loop, transportEnd: null }));
+  if (state.mode === 'manual')
+    return ok(
+      Object.freeze({
+        ...common,
+        mode: 'manual',
+        loop: null,
+        transportEnd: null,
+      }),
+    );
+  if (built.lastEndSeconds === null) return ok(null);
+  const end = makeAudioSeconds(
+    audioStartedAt + built.lastEndSeconds - startSeconds,
+  );
+  if (!end.ok)
+    return err(
+      Object.freeze({
+        code: 'OutOfRange',
+        message: '再生位置が安全な範囲を超えています。',
+      }),
+    );
+  return ok(
+    Object.freeze({
+      ...common,
+      mode: 'song',
+      loop: null,
+      transportEnd: end.value,
+    }),
+  );
+}
+
 export function playbackPosition(
   state: TransportState,
   at: AudioSeconds,

@@ -28,6 +28,7 @@ import {
   metronomeVoices,
   overlappingVoices,
   retargetTransport as retargetTransportApi,
+  seekTransport,
   samePlaybackInput,
   startTransport as startTransportApi,
   staleVoiceCuts,
@@ -2852,5 +2853,235 @@ describe('C07 transport follows the project', () => {
     expect(state).toEqual(before.state);
     expect(position.ok && Object.isFrozen(position)).toBe(true);
     expect(position.ok && Object.isFrozen(position.value)).toBe(true);
+  });
+
+  test('seeks to a new run and plans sustained notes and MIDI chase at its head', () => {
+    const track = {
+      ...makeTrack('track-1', 0),
+      passthrough: [
+        {
+          tick: 0 as Tick,
+          event: { type: 'controller', controllerType: 7, value: 52 },
+        },
+      ],
+    };
+    const project = deepFreeze(
+      createProject({
+        ppq: 480,
+        tracks: [track],
+        notes: [makeNote('seek-sustain', 0, 960)],
+      }),
+    );
+    const started = startTransport(
+      project,
+      0 as Tick,
+      runId('seek-old'),
+      audioSeconds(0),
+      null,
+    );
+    if (started === null) throw new Error('transport did not start');
+    const state = deepFreeze(started);
+    const before = structuredClone(state);
+    const result = seekTransport(
+      state,
+      480 as Tick,
+      runId('seek-new'),
+      audioSeconds(4),
+      null,
+    );
+    expect(result.ok).toBe(true);
+    if (!result.ok || result.value === null) throw new Error('seek failed');
+    expect(result.value).toMatchObject({
+      runId: runId('seek-new'),
+      startTick: 480,
+      audioStartedAt: audioSeconds(4),
+      startSeconds: 0.5,
+    });
+    expect(
+      planWindow(
+        result.value,
+        window(4, 4.1, true),
+        options(result.value, true),
+      )[0],
+    ).toMatchObject({ startsAt: audioSeconds(4), endsAt: audioSeconds(4.5) });
+    expect(
+      passthroughChase(result.value, audioSeconds(4), new Set([track.id])),
+    ).toEqual([
+      {
+        at: audioSeconds(4),
+        message: {
+          type: 'control-change',
+          channel: 0,
+          controller: 7,
+          value: 52,
+        },
+      },
+    ]);
+    expect(state).toEqual(before);
+  });
+
+  test('starts an explicit loop before its beginning and wraps at its exact end', () => {
+    const project = deepFreeze(
+      createProject({ ppq: 480, notes: [makeNote('seek-explicit', 0, 1920)] }),
+    );
+    const source = startTransport(
+      project,
+      0 as Tick,
+      runId('seek-explicit-source'),
+      audioSeconds(0),
+      null,
+    );
+    if (source === null) throw new Error('transport did not start');
+    const requested = { start: 480 as Tick, end: 960 as Tick };
+    const beforeStart = seekTransport(
+      deepFreeze(source),
+      0 as Tick,
+      runId('seek-before-loop'),
+      audioSeconds(2),
+      requested,
+    );
+    const atEnd = seekTransport(
+      deepFreeze(source),
+      960 as Tick,
+      runId('seek-loop-end'),
+      audioSeconds(2),
+      requested,
+    );
+    expect(beforeStart.ok && beforeStart.value).toMatchObject({
+      startTick: 0,
+      loop: { startTick: 480, endTick: 960 },
+    });
+    expect(atEnd.ok && atEnd.value?.startTick).toBe(480);
+  });
+
+  test('drops a loop seeked beyond its end and stops at the natural end', () => {
+    const project = deepFreeze(
+      createProject({ ppq: 480, notes: [makeNote('seek-end', 0, 1920)] }),
+    );
+    const source = startTransport(
+      project,
+      0 as Tick,
+      runId('seek-end-source'),
+      audioSeconds(0),
+      { start: 480 as Tick, end: 960 as Tick },
+    );
+    if (source === null) throw new Error('transport did not start');
+    const pastLoop = seekTransport(
+      deepFreeze(source),
+      1200 as Tick,
+      runId('seek-past-loop'),
+      audioSeconds(2),
+      { start: 480 as Tick, end: 960 as Tick },
+    );
+    const atSongEnd = seekTransport(
+      deepFreeze(source),
+      1920 as Tick,
+      runId('seek-song-end'),
+      audioSeconds(2),
+      null,
+    );
+    expect(pastLoop.ok && pastLoop.value?.loop).toBeNull();
+    expect(atSongEnd).toEqual({ ok: true, value: null });
+  });
+
+  test('restarts whole-song beyond its end and keeps manual empty playback', () => {
+    const project = deepFreeze(
+      createProject({ ppq: 480, notes: [makeNote('seek-whole', 0, 1920)] }),
+    );
+    const whole = startTransport(
+      project,
+      0 as Tick,
+      runId('seek-whole-source'),
+      audioSeconds(0),
+      'whole-song',
+    );
+    if (whole === null) throw new Error('whole-song transport did not start');
+    const restarted = seekTransport(
+      deepFreeze(whole),
+      2400 as Tick,
+      runId('seek-whole-past'),
+      audioSeconds(2),
+      'whole-song',
+    );
+    expect(restarted.ok && restarted.value?.startTick).toBe(0);
+
+    const manualProject = deepFreeze(createProject({ ppq: 480, notes: [] }));
+    const manualSource = startTransport(
+      manualProject,
+      0 as Tick,
+      runId('seek-manual-empty-source'),
+      audioSeconds(0),
+      null,
+      'manual',
+    );
+    if (manualSource === null)
+      throw new Error('manual empty transport did not start');
+    const manual = seekTransport(
+      deepFreeze(manualSource),
+      2400 as Tick,
+      runId('seek-manual-empty'),
+      audioSeconds(2),
+      null,
+    );
+    expect(manual.ok && manual.value?.mode).toBe('manual');
+    expect(manual.ok && manual.value?.plan).toEqual([]);
+  });
+
+  test('keeps loop sustain in the initial pass only and preserves an emptied loop', () => {
+    const project = deepFreeze(
+      createProject({
+        ppq: 480,
+        notes: [makeNote('seek-loop-sustain', 0, 1440)],
+      }),
+    );
+    const source = startTransport(
+      project,
+      0 as Tick,
+      runId('seek-loop-sustain-source'),
+      audioSeconds(0),
+      { start: 480 as Tick, end: 1440 as Tick },
+    );
+    if (source === null) throw new Error('transport did not start');
+    const sought = seekTransport(
+      deepFreeze(source),
+      0 as Tick,
+      runId('seek-loop-sustain-new'),
+      audioSeconds(2),
+      { start: 480 as Tick, end: 1440 as Tick },
+    );
+    if (!sought.ok || sought.value === null) throw new Error('seek failed');
+    const first = planWindow(
+      sought.value,
+      window(2, 2.5, true),
+      options(sought.value, true),
+    );
+    const repeated = planWindow(
+      sought.value,
+      window(3.5, 4),
+      options(sought.value, false),
+    );
+    expect(first.map(({ voiceId }) => String(voiceId))).toEqual([
+      expect.stringContaining('seek-loop-sustain'),
+    ]);
+    expect(repeated).toEqual([]);
+
+    const edited = deepFreeze({ ...project, notes: [] });
+    const emptied = deepFreeze(
+      retargetTransportApi(
+        source,
+        edited,
+        audioSeconds(0.5),
+        { start: 480 as Tick, end: 1440 as Tick },
+        timelineDefaults,
+      ),
+    );
+    const emptySeek = seekTransport(
+      emptied,
+      480 as Tick,
+      runId('seek-empty-loop'),
+      audioSeconds(2),
+      { start: 480 as Tick, end: 1440 as Tick },
+    );
+    expect(emptySeek.ok && emptySeek.value?.loop?.endTick).toBe(1440);
   });
 });
