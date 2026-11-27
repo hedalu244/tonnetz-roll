@@ -155,6 +155,8 @@ Yからの入力は `stepAtY` と `representGridStep`、音高の移動は `step
 
 **ノードの大きさ:** `tonnetzDisplay.nodeSize` は、変形の後の画面で最も近い2つのノードの間隔に対するノードの直径の比である(U249)。間隔は `core/geometry` の `nearestNodeDistance(transform)` が `twoVector`・`threeVector` の張る格子をラグランジュ・ガウスの簡約で求め、Sceneは直径 `nodeSize·間隔` からノードの半径を決める。リング・ラベル・ノードの輪郭と辺の太さはノードの半径に比例させる。ノードの大きさが1以下ならノードは重ならない。
 
+**サブ発光:** Sceneは `tonnetzDisplay.pitchClassGlow` が真のとき、表示ヘッドとプレビューのそれぞれについて周期内の類ごとにリングの発光を求める。ノードの塗りはどちらの設定でも絶対音高のstepで求める。
+
 **プリセット:** 定義は `defaults.ts` の `DEFAULT_TONNETZ_SHAPE_PRESETS` に置く。名前と利用者向けの選択は[spec 第3.18節](spec.md#section-3-18)、値は設定の正本を参照する。`wicki-hayden-vertical` は12平均律でオクターブを垂直にする。非12平均律への拡張は第4.7節で扱う。
 
 - 3-limitの格子では短3度・長3度・完全5度のどの2本も全体を張らない(第4.1節)。プリセットは見やすい配置を優先し、綴りを保つ軸はカスタムで指定できる。

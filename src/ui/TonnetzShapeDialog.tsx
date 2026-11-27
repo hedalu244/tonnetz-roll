@@ -462,6 +462,22 @@ export function TonnetzShapeDialog({
           />
           <small>最も近いノードの間隔に対する直径</small>
         </div>
+        <span className="tonnetz-shape-item-name tonnetz-shape-indent-1">
+          サブ発光を表示
+        </span>
+        <div className="tonnetz-shape-component">
+          <input
+            type="checkbox"
+            aria-label="サブ発光を表示"
+            checked={tonnetzDisplay.pitchClassGlow}
+            onChange={(event) =>
+              updateDisplay({ pitchClassGlow: event.currentTarget.checked })
+            }
+          />
+        </div>
+        <small className="tonnetz-sub-glow-help">
+          オクターブ違いを含む同じピッチクラスにリングを表示
+        </small>
       </section>
       <section className="tonnetz-shape-major-section tonnetz-spelling-settings">
         <h3>音名</h3>

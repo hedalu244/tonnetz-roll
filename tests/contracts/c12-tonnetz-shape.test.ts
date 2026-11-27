@@ -301,7 +301,10 @@ describe('C12 Tonnetz shape runtime', () => {
     const afterNode = after.scene.tonnetz.nodes.find(
       ({ pitch }) => pitch.two === 0 && pitch.three === 0,
     );
-    expect(after.tonnetzDisplay).toEqual({ nodeSize: 1.4 });
+    expect(after.tonnetzDisplay).toEqual({
+      ...before.tonnetzDisplay,
+      nodeSize: 1.4,
+    });
     expect(after.tonnetzShape).toBe(before.tonnetzShape);
     expect(after.scene.tonnetz.nodes).not.toBe(before.scene.tonnetz.nodes);
     expect(afterNode?.radius).toBeCloseTo(beforeNode.radius * 2, 10);
@@ -309,7 +312,7 @@ describe('C12 Tonnetz shape runtime', () => {
     expect(after.dirty).toBe(false);
     await flushConfigWrites();
     expect(storage.writes.at(-1)).toMatchObject({
-      tonnetzDisplay: { nodeSize: 1.4 },
+      tonnetzDisplay: { nodeSize: 1.4, pitchClassGlow: true },
       tonnetzShape: before.tonnetzShape,
     });
     editor.dispose();

@@ -9,7 +9,11 @@ import type {
   Track,
   TrackId,
 } from '../../src/core/model';
-import { buildScene, type SceneInput } from '../../src/application/scene';
+import {
+  buildScene,
+  createSceneBuilder,
+  type SceneInput,
+} from '../../src/application/scene';
 import { resolveAppearance } from '../../src/application/config';
 import type { OklchValue } from '../../src/application/config';
 import {
@@ -95,6 +99,13 @@ function makeScene(input: SceneInput) {
 
 function nodesAt(scene: ReturnType<typeof buildScene>, step: number) {
   return scene.tonnetz.nodes.filter((node) => node.step === step);
+}
+
+function nodeAt(scene: ReturnType<typeof buildScene>, step: number) {
+  const node = scene.tonnetz.nodes.find((candidate) => candidate.step === step);
+  if (node === undefined)
+    throw new Error(`Tonnetz node at step ${step} is missing`);
+  return node;
 }
 
 function previewAt(project: Project, pitch: PythagoreanMonzo) {
@@ -374,6 +385,75 @@ describe('C06 sub-glow', () => {
     expect(scene.keyboard.keys.every((key) => !('subGlow' in key))).toBe(true);
     expect(scene.roll.notes.map(({ step }) => step)).toEqual([0, 12]);
     expect(scene.roll.notes.every((note) => !('subGlow' in note))).toBe(true);
+  });
+
+  test('toggles pitch-class rings without changing active or preview glow', () => {
+    const project = createDefaultProject();
+    const defaults = createDefaultAppConfig();
+    const input = deepFreeze(
+      makeInput(
+        { ...project, notes: [makeNote(project, 'active-c4', C4)] },
+        {
+          previews: [previewAt(project, C5)],
+          tonnetzDisplay: {
+            ...defaults.tonnetzDisplay,
+            pitchClassGlow: true,
+          },
+        },
+      ),
+    );
+    const builder = createSceneBuilder();
+    const enabled = builder(input);
+    const disabled = builder(
+      deepFreeze({
+        ...input,
+        tonnetzDisplay: { ...input.tonnetzDisplay, pitchClassGlow: false },
+      }),
+    );
+    const restored = builder(input);
+    const activeNode = nodeAt(enabled, 0);
+    const previewNode = nodeAt(enabled, 12);
+    const disabledActiveNode = nodeAt(disabled, 0);
+    const disabledPreviewNode = nodeAt(disabled, 12);
+    const restoredActiveNode = nodeAt(restored, 0);
+    const restoredPreviewNode = nodeAt(restored, 12);
+    if (
+      activeNode.glow === null ||
+      activeNode.subGlow === null ||
+      activeNode.previewSubGlow === null ||
+      previewNode.previewGlow === null ||
+      previewNode.previewSubGlow === null ||
+      disabledActiveNode.glow === null ||
+      disabledPreviewNode.previewGlow === null ||
+      restoredActiveNode.subGlow === null ||
+      restoredActiveNode.previewSubGlow === null ||
+      restoredPreviewNode.previewSubGlow === null
+    )
+      throw new Error('An expected active or preview glow is missing');
+    expect(disabledActiveNode.glow).toEqual(activeNode.glow);
+    expect(disabledActiveNode.style).toEqual(activeNode.style);
+    expect(disabledPreviewNode.previewGlow).toEqual(previewNode.previewGlow);
+    expect(
+      disabled.tonnetz.nodes.every(
+        ({ subGlow, previewSubGlow }) =>
+          subGlow === null && previewSubGlow === null,
+      ),
+    ).toBe(true);
+    expect(disabled.geometry).toBe(enabled.geometry);
+    expect(disabled.keyboard.keys).toBe(enabled.keyboard.keys);
+    expect(disabled.pitchBands).toEqual(enabled.pitchBands);
+    expect(new Set(disabled.pitchBands.map(({ step }) => step))).toEqual(
+      new Set([0, 12]),
+    );
+    expect(restoredActiveNode.subGlow).toEqual(activeNode.subGlow);
+    expect(restoredActiveNode.previewSubGlow).toEqual(
+      activeNode.previewSubGlow,
+    );
+    expect(restoredPreviewNode.previewSubGlow).toEqual(
+      previewNode.previewSubGlow,
+    );
+    expect(restored.keyboard.keys).toBe(enabled.keyboard.keys);
+    expect(restored.pitchBands).toEqual(enabled.pitchBands);
   });
 
   test('builds sub-glow from deeply frozen input without mutation', () => {

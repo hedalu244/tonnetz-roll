@@ -227,6 +227,14 @@ function tonnetzDisplayFrom(
       useLegacy ? 'tonnetzShape.nodeSize' : 'tonnetzDisplay.nodeSize',
       diagnostics,
     ),
+    pitchClassGlow: fieldOrDefault(
+      display,
+      'pitchClassGlow',
+      defaults.pitchClassGlow,
+      isBoolean,
+      'tonnetzDisplay.pitchClassGlow',
+      diagnostics,
+    ),
   });
 }
 

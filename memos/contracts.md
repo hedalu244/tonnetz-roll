@@ -525,7 +525,7 @@ declare function layoutResizeRange(view: ViewConfig, areas: Pick<EditorAreaLayou
 
 `ruler` はbar列、各laneの明示markと左端の有効値 `carried`(なければ既定値・tick null)、両端を含むloop範囲、文字寸法、任意の `editorTarget`(lane/tick/x/label)を持つ。target xは表示範囲外でもclampしない。`timelineEditor` はScene再利用判定に含む。変化点移動中は `timelineMaps` でmarks/carried/hitを作り、bar列・grid・note色はProject mapを使う。Hitはbar/lane行・loop端・timeline markを区別し、マウス割当のbar-row/timeline-lane/time-markerへ対応する。
 
-発光は[spec 第3.4節](spec.md#section-3-4)の断面規則に従う。半発光は別層で音高ごとに持つ。表示対象trackをnoteと発光に一貫して適用し、編集対象trackは表示に含めて最前面・同じ採用順にする。
+発光は[spec 第3.4節](spec.md#section-3-4)の断面規則に従う。半発光は別層で音高ごとに持つ。`tonnetzDisplay.pitchClassGlow` が偽なら、トネッツ図の各ノードの `subGlow` と `previewSubGlow` はnullになる。表示対象trackをnoteと発光に一貫して適用し、編集対象trackは表示に含めて最前面・同じ採用順にする。
 
 Sceneは表示tick・ノート/ghost/background区間のscale所属を解決し、keyboardとtonnetzの方針、note本体、共通発光を別々に作る([design 第8.4節](design.md#section-8-4))。描画要素は第7.10節のpure style関数のDTOを持つ。node/keyのscale所属は鍵形と別field。再利用判定は配色・scaleMap・defaultsの変更も見て、古い色を残さない。
 
@@ -823,6 +823,7 @@ type TonnetzShapePresetId = (typeof TONNETZ_SHAPE_PRESET_IDS)[number];
 type TonnetzShapePresets = Readonly<Record<TonnetzShapePresetId, TonnetzShape>>; // 値は defaults.ts
 type TonnetzDisplayPreferences = Readonly<{
   nodeSize: number; // 最も近いノードの間隔に対する直径の比。有限の正数
+  pitchClassGlow: boolean; // ピッチクラス単位のサブ発光を表示するか
 }>;
 declare function findTonnetzShapePreset(presets: TonnetzShapePresets, shape: TonnetzShape): TonnetzShapePresetId | null;
 declare const TONNETZ_SHAPE_MAX_EXTRA_EDGES: 12;

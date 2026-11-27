@@ -553,7 +553,10 @@ describe('C10 Tonnetz shape settings', () => {
     const result = resolveConfig(defaults, input);
     expect(result.diagnostics).toEqual([]);
     expect(result.config.tonnetzShape).toEqual(defaults.tonnetzShape);
-    expect(result.config.tonnetzDisplay).toEqual({ nodeSize: 0.75 });
+    expect(result.config.tonnetzDisplay).toEqual({
+      nodeSize: 0.75,
+      pitchClassGlow: true,
+    });
     expect(Object.isFrozen(result.config.tonnetzShape)).toBe(true);
     expect(Object.isFrozen(result.config.tonnetzShape.axes)).toBe(true);
     expect(Object.isFrozen(result.config.tonnetzShape.axes[0]?.interval)).toBe(
@@ -585,7 +588,10 @@ describe('C10 Tonnetz shape settings', () => {
         tonnetzDisplay: {},
       }),
     );
-    expect(missingNewValue.config.tonnetzDisplay.nodeSize).toBe(0.75);
+    expect(missingNewValue.config.tonnetzDisplay).toEqual({
+      nodeSize: 0.75,
+      pitchClassGlow: true,
+    });
     expect(missingNewValue.diagnostics).toEqual([]);
   });
 
@@ -612,6 +618,79 @@ describe('C10 Tonnetz shape settings', () => {
     expect(invalidNew.diagnostics.map(({ path }) => path)).toEqual([
       'tonnetzDisplay.nodeSize',
     ]);
+  });
+
+  test('defaults pitch-class glow on, validates stored values, and preserves display siblings in patches', () => {
+    const defaults = deepFreeze(createDefaultAppConfig());
+    expect(defaults.tonnetzDisplay.pitchClassGlow).toBe(true);
+
+    const storedWithoutSetting = resolveConfig(
+      defaults,
+      deepFreeze({ version: 0, tonnetzDisplay: { nodeSize: 1.25 } }),
+    );
+    expect(storedWithoutSetting.config.tonnetzDisplay).toEqual({
+      nodeSize: 1.25,
+      pitchClassGlow: true,
+    });
+    expect(storedWithoutSetting.diagnostics).toEqual([]);
+
+    const storedOff = resolveConfig(
+      defaults,
+      deepFreeze({
+        version: 0,
+        tonnetzDisplay: { nodeSize: 1.25, pitchClassGlow: false },
+      }),
+    );
+    expect(storedOff.config.tonnetzDisplay).toEqual({
+      nodeSize: 1.25,
+      pitchClassGlow: false,
+    });
+    expect(storedOff.diagnostics).toEqual([]);
+
+    const storedInvalid = resolveConfig(
+      defaults,
+      deepFreeze({
+        version: 0,
+        tonnetzDisplay: { nodeSize: 1.25, pitchClassGlow: 'off' },
+      }),
+    );
+    expect(storedInvalid.config.tonnetzDisplay).toEqual({
+      nodeSize: 1.25,
+      pitchClassGlow: true,
+    });
+    expect(storedInvalid.diagnostics.map(({ path }) => path)).toEqual([
+      'tonnetzDisplay.pitchClassGlow',
+    ]);
+
+    const disabled = applyConfigPatch(
+      defaults,
+      deepFreeze({ tonnetzDisplay: { pitchClassGlow: false } }),
+    );
+    if (!disabled.ok) throw new Error('valid glow patch rejected');
+    expect(disabled.value.tonnetzDisplay).toEqual({
+      ...defaults.tonnetzDisplay,
+      pitchClassGlow: false,
+    });
+
+    const changedSize = applyConfigPatch(
+      disabled.value,
+      deepFreeze({ tonnetzDisplay: { nodeSize: 1.25 } }),
+    );
+    if (!changedSize.ok) throw new Error('valid size patch rejected');
+    expect(changedSize.value.tonnetzDisplay).toEqual({
+      nodeSize: 1.25,
+      pitchClassGlow: false,
+    });
+
+    expect(
+      applyConfigPatch(
+        disabled.value,
+        deepFreeze({
+          tonnetzDisplay: { pitchClassGlow: 'off' },
+          sound: { outputLatencyMs: 100 },
+        }) as unknown as ConfigPatch,
+      ),
+    ).toMatchObject({ ok: false });
   });
 
   test('restores invalid fields independently and diagnoses unknown keys', () => {
@@ -836,7 +915,10 @@ describe('C10 Tonnetz shape settings', () => {
       deepFreeze({ tonnetzDisplay: { nodeSize: 1.25 } }),
     );
     if (!display.ok) throw new Error('valid display patch rejected');
-    expect(display.value.tonnetzDisplay).toEqual({ nodeSize: 1.25 });
+    expect(display.value.tonnetzDisplay).toEqual({
+      ...defaults.tonnetzDisplay,
+      nodeSize: 1.25,
+    });
     expect(display.value.tonnetzShape).toBe(defaults.tonnetzShape);
     expect(
       applyConfigPatch(

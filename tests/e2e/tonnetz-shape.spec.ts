@@ -23,6 +23,66 @@ async function textLeft(locator: Locator): Promise<number> {
   });
 }
 
+test('toggles pitch-class rings and restores the saved setting after reload', async ({
+  page,
+}) => {
+  await page.goto('/');
+  const key = page.locator('.keyboard-key-center[data-step="0"]');
+  const point = await centerOf(key);
+  await page.mouse.click(point.x, point.y);
+  await expect(page.locator('.piano-note')).toHaveCount(1);
+
+  const dialog = await openShape(page);
+  const pitchClassGlow = dialog.getByRole('checkbox', {
+    name: 'サブ発光を表示',
+  });
+  await expect(pitchClassGlow).toBeChecked();
+  const activeGlow = page
+    .locator(
+      '.tonnetz-node[data-step="0"][data-glow] .tonnetz-node-active-glow',
+    )
+    .first();
+  await expect(activeGlow).toBeVisible();
+  await expect(
+    page.locator('.tonnetz-node[data-sub-glow="true"]').first(),
+  ).toBeVisible();
+  const savedPitchClassGlow = () =>
+    page.evaluate(
+      () =>
+        JSON.parse(localStorage.getItem('tonnetz-roll.settings') ?? '{}')
+          .tonnetzDisplay?.pitchClassGlow,
+    );
+
+  await pitchClassGlow.uncheck();
+  await expect(page.locator('.tonnetz-node[data-sub-glow="true"]')).toHaveCount(
+    0,
+  );
+  await expect(
+    page.locator('.tonnetz-node[data-preview-sub-glow="true"]'),
+  ).toHaveCount(0);
+  await expect(activeGlow).toBeVisible();
+  await expect.poll(savedPitchClassGlow).toBe(false);
+
+  await pitchClassGlow.check();
+  await expect(
+    page.locator('.tonnetz-node[data-sub-glow="true"]').first(),
+  ).toBeVisible();
+  await expect(activeGlow).toBeVisible();
+  await expect.poll(savedPitchClassGlow).toBe(true);
+
+  await pitchClassGlow.uncheck();
+  await expect(page.locator('.tonnetz-node[data-sub-glow="true"]')).toHaveCount(
+    0,
+  );
+  await expect.poll(savedPitchClassGlow).toBe(false);
+  await page.reload();
+  const restoredDialog = await openShape(page);
+  const restoredCheckbox = restoredDialog.getByRole('checkbox', {
+    name: 'サブ発光を表示',
+  });
+  await expect(restoredCheckbox).not.toBeChecked();
+});
+
 test('changes geometry immediately, preserves row alignment and restores settings after reload', async ({
   page,
 }) => {

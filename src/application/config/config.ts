@@ -231,7 +231,10 @@ export type SoundPreferences = Readonly<{
   recordingLatencyMs: number;
 }>;
 
-export type TonnetzDisplayPreferences = Readonly<{ nodeSize: number }>;
+export type TonnetzDisplayPreferences = Readonly<{
+  nodeSize: number;
+  pitchClassGlow: boolean;
+}>;
 
 export const LATENCY_COMPENSATION_MS_MAX = 1000;
 

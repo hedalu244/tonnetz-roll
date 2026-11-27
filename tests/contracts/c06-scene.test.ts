@@ -2028,13 +2028,13 @@ describe('C06 scene', () => {
     const small = build(
       deepFreeze({
         ...input,
-        tonnetzDisplay: { nodeSize: 0.5 },
+        tonnetzDisplay: { ...input.tonnetzDisplay, nodeSize: 0.5 },
       }),
     );
     const large = build(
       deepFreeze({
         ...input,
-        tonnetzDisplay: { nodeSize: 1 },
+        tonnetzDisplay: { ...input.tonnetzDisplay, nodeSize: 1 },
       }),
     );
     const smallNode = small.tonnetz.nodes.find(

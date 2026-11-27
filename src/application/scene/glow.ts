@@ -164,7 +164,8 @@ export function makeActiveSceneState(
       }),
     }) satisfies SceneGlow;
     keepStrongerGlow(glowByStep, step, glow);
-    keepStrongerGlow(glowByStepInPeriod, info.stepInPeriod, glow);
+    if (input.tonnetzDisplay.pitchClassGlow)
+      keepStrongerGlow(glowByStepInPeriod, info.stepInPeriod, glow);
   }
   return Object.freeze({ glowByStep, glowByStepInPeriod });
 }
@@ -218,7 +219,10 @@ export function makePreviewGlow(
       }),
     });
     if (!byStep.has(step)) byStep.set(step, tint);
-    if (!byStepInPeriod.has(info.stepInPeriod))
+    if (
+      input.tonnetzDisplay.pitchClassGlow &&
+      !byStepInPeriod.has(info.stepInPeriod)
+    )
       byStepInPeriod.set(info.stepInPeriod, tint);
   }
   return Object.freeze({ byStep, byStepInPeriod });
