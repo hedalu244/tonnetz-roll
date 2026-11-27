@@ -23,6 +23,7 @@ import {
   playbackTick,
   planWindow,
   passthroughChase,
+  passthroughChaseAt,
   passthroughMessages,
   metronomeVoices,
   overlappingVoices,
@@ -1146,6 +1147,49 @@ describe('C07 transport', () => {
           channel: 5,
           controller: 7,
           value: 99,
+        },
+      },
+    ]);
+  });
+
+  test('chases the last controller value across tracks sharing a MIDI channel', () => {
+    const first = makeTrack('chase-first', 4);
+    const second = makeTrack('chase-second', 4);
+    const project = deepFreeze(
+      createProject({
+        tracks: [
+          {
+            ...first,
+            passthrough: [
+              {
+                tick: 20 as Tick,
+                event: { type: 'controller', controllerType: 7, value: 11 },
+              },
+            ],
+          },
+          {
+            ...second,
+            passthrough: [
+              {
+                tick: 10 as Tick,
+                event: { type: 'controller', controllerType: 7, value: 22 },
+              },
+            ],
+          },
+        ],
+      }),
+    );
+    const at = audioSeconds(1);
+    const tracks = deepFreeze(new Set([first.id, second.id]));
+
+    expect(passthroughChaseAt(project, 30 as Tick, at, tracks)).toEqual([
+      {
+        at,
+        message: {
+          type: 'control-change',
+          channel: 4,
+          controller: 7,
+          value: 11,
         },
       },
     ]);

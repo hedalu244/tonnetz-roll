@@ -6,7 +6,8 @@ import {
 } from '../../src/core/midi';
 import { deepFreeze } from '../fixtures/project';
 
-type ParameterKey = `rpn:${number}:${number}` | `nrpn:${number}:${number}`;
+type ParameterKey =
+  `rpn:${number}:${number}` | `nrpn:${number}:${number}` | `sf2:${number}`;
 
 type SimulatedChannel = Readonly<{
   controllers: readonly (number | null)[];
@@ -17,6 +18,7 @@ type SimulatedChannel = Readonly<{
     kind: 'rpn' | 'nrpn';
     msb: number;
     lsb: number;
+    sf2Generator: number | null;
   }> | null;
   data: number | null;
 }>;
@@ -34,14 +36,20 @@ function simulate(messages: readonly MidiControlMessage[]): SimulatedChannel {
   let pitchBend = 8192;
   let registered = true;
   let data = 0;
+  let sf2Generator = 0;
   const parameters = new Map<ParameterKey, number>();
 
   const writeParameter = () => {
     const msb = controllers[registered ? 101 : 99] ?? 0;
     const lsb = controllers[registered ? 100 : 98] ?? 0;
     if (msb === 127 && lsb === 127) return;
-    const kind: 'rpn' | 'nrpn' = registered ? 'rpn' : 'nrpn';
-    parameters.set(`${kind}:${msb}:${lsb}`, data);
+    const key: ParameterKey =
+      !registered && msb === 120
+        ? `sf2:${sf2Generator}`
+        : registered
+          ? `rpn:${msb}:${lsb}`
+          : `nrpn:${msb}:${lsb}`;
+    parameters.set(key, data);
   };
 
   for (const message of messages) {
@@ -69,9 +77,20 @@ function simulate(messages: readonly MidiControlMessage[]): SimulatedChannel {
     } else if (controller === 101 || controller === 100) {
       registered = true;
       data = 0;
-    } else if (controller === 99 || controller === 98) {
+    } else if (controller === 99) {
       registered = false;
       data = 0;
+      sf2Generator = 0;
+    } else if (controller === 98) {
+      registered = false;
+      data = 0;
+      if ((controllers[99] ?? 0) === 120) {
+        if (sf2Generator % 100 !== 0) sf2Generator = 0;
+        if (value === 100) sf2Generator += 100;
+        else if (value === 101) sf2Generator += 1000;
+        else if (value === 102) sf2Generator += 10000;
+        else if (value < 100) sf2Generator += value;
+      }
     } else if (controller === 121) {
       controllers[1] = 0;
       controllers[11] = 127;
@@ -82,13 +101,22 @@ function simulate(messages: readonly MidiControlMessage[]): SimulatedChannel {
       controllers[101] = 127;
       pitchBend = 8192;
       data = 0;
+      sf2Generator = 0;
     }
   }
 
   const kind: 'rpn' | 'nrpn' = registered ? 'rpn' : 'nrpn';
   const msb = controllers[registered ? 101 : 99] ?? 0;
   const lsb = controllers[registered ? 100 : 98] ?? 0;
-  const selection = msb === 127 && lsb === 127 ? null : { kind, msb, lsb };
+  const selection =
+    msb === 127 && lsb === 127
+      ? null
+      : {
+          kind,
+          msb,
+          lsb,
+          sf2Generator: !registered && msb === 120 ? sf2Generator : null,
+        };
   const comparedControllers = controllers.map((value, index) =>
     index === 6 || index === 38 ? null : value,
   );
@@ -107,7 +135,7 @@ function simulate(messages: readonly MidiControlMessage[]): SimulatedChannel {
 }
 
 const controllers = [0, 1, 6, 7, 11, 32, 38, 64, 98, 99, 100, 101, 121];
-const values = [0, 1, 2, 64, 127];
+const values = [0, 1, 2, 64, 100, 101, 102, 120, 127];
 const messages = fc.oneof(
   fc.record({
     type: fc.constant('control-change' as const),

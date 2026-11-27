@@ -19,6 +19,7 @@ function selectedParameterKey(
 // 同じ項目の値は後から当てる値で置き換わり、CC121より前の更新は先に当たる順を保つ。
 // プログラムはその時点のバンクを読むため、バンク値をプログラム項目へ含めて後続の変更と分ける。
 // パラメータ値は選択後のCC6・CC38で決まるため、各値を選択とデータの組にして当て直す。
+// SF2のNRPNはCC98を累積して生成子を選ぶので、累積を作り直すCC98の列ごと残す。
 export function compactMidiControls(
   messages: readonly MidiControlMessage[],
 ): readonly MidiControlMessage[] {
@@ -30,11 +31,17 @@ export function compactMidiControls(
   let registered = true;
   let dataMsb = 0;
   let dataLsb = 0;
+  let sf2Generator = 0;
+  let sf2Selection: number[] = [];
 
   const setItem = (key: string, item: readonly MidiControlMessage[]) => {
     items.delete(key);
     items.set(key, Object.freeze([...item]));
   };
+  const sf2SelectionMessages = (): MidiControlMessage[] => [
+    controlChange(99, 120),
+    ...sf2Selection.map((selected) => controlChange(98, selected)),
+  ];
 
   for (const message of messages) {
     if (message.type === 'program-change') {
@@ -83,7 +90,27 @@ export function compactMidiControls(
       registered = false;
       dataMsb = 0;
       dataLsb = 0;
-      setItem(`cc:${controller}`, [controlChange(controller, value)]);
+      if (controller === 99) {
+        sf2Generator = 0;
+        sf2Selection = [];
+        setItem(`cc:${controller}`, [controlChange(controller, value)]);
+      } else {
+        if (nrpn.msb === 120) {
+          if (sf2Generator % 100 !== 0) {
+            sf2Generator = 0;
+            sf2Selection = [];
+          }
+          if (value === 100) sf2Generator += 100;
+          else if (value === 101) sf2Generator += 1000;
+          else if (value === 102) sf2Generator += 10000;
+          else if (value < 100) sf2Generator += value;
+          sf2Selection.push(value);
+          setItem('cc:98', sf2SelectionMessages());
+          items.delete('cc:99');
+        } else {
+          setItem(`cc:${controller}`, [controlChange(controller, value)]);
+        }
+      }
       continue;
     }
 
@@ -96,12 +123,23 @@ export function compactMidiControls(
 
       const selectorMsb = registered ? 101 : 99;
       const selectorLsb = registered ? 100 : 98;
-      setItem(selectedParameterKey(kind, selection), [
-        controlChange(selectorMsb, selection.msb),
-        controlChange(selectorLsb, selection.lsb),
-        controlChange(6, dataMsb),
-        controlChange(38, dataLsb),
-      ]);
+      const isSf2 = !registered && selection.msb === 120;
+      let selector: MidiControlMessage[];
+      if (!isSf2)
+        selector = [
+          controlChange(selectorMsb, selection.msb),
+          controlChange(selectorLsb, selection.lsb),
+        ];
+      // CC98を先に戻すと、続くCC99=120が累積を0にし、後続NRPN用の生値も保つ。
+      else if (sf2Selection.length === 0)
+        selector = [controlChange(98, nrpn.lsb), controlChange(99, 120)];
+      else selector = sf2SelectionMessages();
+      setItem(
+        isSf2
+          ? `data:sf2:${sf2Generator}`
+          : selectedParameterKey(kind, selection),
+        [...selector, controlChange(6, dataMsb), controlChange(38, dataLsb)],
+      );
       items.delete(`cc:${selectorMsb}`);
       items.delete(`cc:${selectorLsb}`);
       continue;
@@ -112,6 +150,8 @@ export function compactMidiControls(
       nrpn = { msb: 127, lsb: 127 };
       dataMsb = 0;
       dataLsb = 0;
+      sf2Generator = 0;
+      sf2Selection = [];
       setItem('cc:121', [controlChange(controller, value)]);
       continue;
     }

@@ -93,22 +93,44 @@ function collectChase(
   boundary: ChaseBoundary,
   at: AudioSeconds,
 ): void {
+  const channels = new Map<
+    number,
+    {
+      trackOrder: number;
+      events: {
+        event: PassthroughEvent;
+        trackOrder: number;
+        eventOrder: number;
+      }[];
+    }
+  >();
+
   project.tracks.forEach((track, trackOrder) => {
     if (!tracks.has(track.id)) return;
-    const events = track.passthrough
-      .map((event, eventOrder) => ({ event, eventOrder }))
-      .filter(
-        ({ event }) =>
-          event.tick < boundary.tick ||
-          (boundary.includesTick && event.tick === boundary.tick),
-      )
-      .sort(
-        (left, right) =>
-          left.event.tick - right.event.tick ||
-          left.eventOrder - right.eventOrder,
-      );
+    let channel = channels.get(track.midiChannel);
+    if (channel === undefined) {
+      channel = { trackOrder, events: [] };
+      channels.set(track.midiChannel, channel);
+    }
+    track.passthrough.forEach((event, eventOrder) => {
+      if (
+        event.tick < boundary.tick ||
+        (boundary.includesTick && event.tick === boundary.tick)
+      ) {
+        channel.events.push({ event, trackOrder, eventOrder });
+      }
+    });
+  });
+
+  for (const [midiChannel, channel] of channels) {
+    channel.events.sort(
+      (left, right) =>
+        left.event.tick - right.event.tick ||
+        left.trackOrder - right.trackOrder ||
+        left.eventOrder - right.eventOrder,
+    );
     const controls: MidiControlMessage[] = [];
-    for (const { event } of events) {
+    for (const { event } of channel.events) {
       const message = passthroughMessage(event.event);
       if (message !== null) controls.push(message);
     }
@@ -117,14 +139,14 @@ function collectChase(
       messages.push(
         Object.freeze({
           at,
-          message: Object.freeze({ ...message, channel: track.midiChannel }),
+          message: Object.freeze({ ...message, channel: midiChannel }),
           chase: true,
-          trackOrder,
+          trackOrder: channel.trackOrder,
           messageOrder,
         }),
       );
     });
-  });
+  }
 }
 
 function orderedPassthroughMessages(

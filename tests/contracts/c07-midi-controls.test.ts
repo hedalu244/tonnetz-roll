@@ -90,6 +90,46 @@ describe('C07 MIDI control compaction', () => {
     ]);
   });
 
+  test('preserves cumulative SF2 NRPN generator selection', () => {
+    expect(compact([cc(99, 120), cc(98, 100), cc(98, 1), cc(6, 65)])).toEqual([
+      cc(99, 120),
+      cc(98, 100),
+      cc(98, 1),
+      cc(6, 65),
+      cc(38, 0),
+    ]);
+
+    expect(compact([cc(99, 120), cc(98, 100), cc(6, 1), cc(98, 100)])).toEqual([
+      cc(99, 120),
+      cc(98, 100),
+      cc(6, 1),
+      cc(38, 0),
+      cc(99, 120),
+      cc(98, 100),
+      cc(98, 100),
+    ]);
+
+    expect(compact([cc(99, 120), cc(98, 5), cc(98, 100), cc(98, 2)])).toEqual([
+      cc(99, 120),
+      cc(98, 100),
+      cc(98, 2),
+    ]);
+
+    expect(compact([cc(99, 1), cc(98, 100), cc(98, 1)])).toEqual([
+      cc(99, 1),
+      cc(98, 1),
+    ]);
+  });
+
+  test('restores the raw NRPN LSB before an empty SF2 selection', () => {
+    expect(compact([cc(98, 5), cc(99, 120), cc(6, 1)])).toEqual([
+      cc(98, 5),
+      cc(99, 120),
+      cc(6, 1),
+      cc(38, 0),
+    ]);
+  });
+
   test('keeps only the last pitch bend', () => {
     expect(
       compact([
