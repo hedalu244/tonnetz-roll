@@ -14,6 +14,7 @@ import type {
   SoundPreferences,
   ShortcutCommand,
   TonnetzDeformation,
+  TonnetzDisplayPreferences,
   TonnetzShape,
 } from '../config';
 import type {
@@ -53,6 +54,10 @@ export type EditorIntent =
   | Readonly<{
       type: 'update-tonnetz-deformation';
       patch: NonNullable<ConfigPatch['tonnetzDeformation']>;
+    }>
+  | Readonly<{
+      type: 'update-tonnetz-display';
+      patch: NonNullable<ConfigPatch['tonnetzDisplay']>;
     }>
   | Readonly<{
       type: 'update-sound';
@@ -248,6 +253,7 @@ export type SoundFontSnapshot = Readonly<{
 
 export type AppSnapshot = Readonly<{
   tonnetzShape: TonnetzShape;
+  tonnetzDisplay: TonnetzDisplayPreferences;
   tonnetzDeformation: TonnetzDeformation;
   sound: SoundPreferences;
   soundDestination: SoundOutput;

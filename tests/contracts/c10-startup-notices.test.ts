@@ -16,16 +16,16 @@ describe('C10 startup configuration notices', () => {
       '保存した設定の音とMIDI機器の一部を既定値に戻しました。 設定値が不正です。',
     ]);
   });
-  test('names the Tonnetz shape when restoring an invalid saved field', () => {
+  test('names the Tonnetz display when restoring an invalid saved field', () => {
     const issues = deepFreeze([
       {
-        path: 'tonnetzShape.nodeSize',
+        path: 'tonnetzDisplay.nodeSize',
         code: 'InvalidValue',
         message: '設定値が不正です。',
       },
     ] satisfies readonly ConfigIssue[]);
     expect(startupConfigNotices(issues)).toEqual([
-      '保存した設定のトネッツ図の形の一部を既定値に戻しました。 設定値が不正です。',
+      '保存した設定のトネッツ図の表示の一部を既定値に戻しました。 設定値が不正です。',
     ]);
   });
   test('names the Tonnetz deformation when restoring an invalid saved field', () => {

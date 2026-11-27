@@ -683,6 +683,7 @@ describe('C06 editor area layout', () => {
       playHead: null,
       view: createDefaultViewConfig(),
       tonnetzShape: defaultResolvedTonnetzShape(),
+      tonnetzDisplay: config.tonnetzDisplay,
       noteEditing: config.mouse.editing,
       pitchSystem: createDefaultPitchSystem(project.space),
       size: SIZE,

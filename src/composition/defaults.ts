@@ -1107,7 +1107,6 @@ function makeTonnetzShape(
   first: TonnetzAxis,
   second: TonnetzAxis,
   extraEdges: readonly PythagoreanMonzo[],
-  nodeSize: number,
 ): TonnetzShape {
   return Object.freeze({
     axes: Object.freeze([
@@ -1123,7 +1122,6 @@ function makeTonnetzShape(
     extraEdges: Object.freeze(
       extraEdges.map((edge) => Object.freeze({ ...edge })),
     ),
-    nodeSize,
   });
 }
 
@@ -1141,7 +1139,6 @@ export const DEFAULT_TONNETZ_SHAPE_PRESETS: TonnetzShapePresets = Object.freeze(
         drawEdge: true,
       },
       [{ two: 18, three: -11 }],
-      0.7,
     ),
     triangular: makeTonnetzShape(
       {
@@ -1155,7 +1152,6 @@ export const DEFAULT_TONNETZ_SHAPE_PRESETS: TonnetzShapePresets = Object.freeze(
         drawEdge: true,
       },
       [{ two: 5, three: -3 }],
-      0.5,
     ),
     'wicki-hayden': makeTonnetzShape(
       {
@@ -1169,7 +1165,6 @@ export const DEFAULT_TONNETZ_SHAPE_PRESETS: TonnetzShapePresets = Object.freeze(
         drawEdge: true,
       },
       [{ two: 2, three: -1 }],
-      0.5,
     ),
     'wicki-hayden-vertical': makeTonnetzShape(
       {
@@ -1183,7 +1178,6 @@ export const DEFAULT_TONNETZ_SHAPE_PRESETS: TonnetzShapePresets = Object.freeze(
         drawEdge: true,
       },
       [{ two: 2, three: -1 }],
-      0.5,
     ),
     janko: makeTonnetzShape(
       {
@@ -1197,12 +1191,14 @@ export const DEFAULT_TONNETZ_SHAPE_PRESETS: TonnetzShapePresets = Object.freeze(
         drawEdge: true,
       },
       [{ two: -11, three: 7 }],
-      0.7,
     ),
   },
 );
 
 export const DEFAULT_TONNETZ_SHAPE = DEFAULT_TONNETZ_SHAPE_PRESETS.orthogonal;
+export const DEFAULT_TONNETZ_DISPLAY_PREFERENCES = Object.freeze({
+  nodeSize: 0.7,
+});
 export const DEFAULT_TONNETZ_DEFORMATION: TonnetzDeformation = Object.freeze({
   mirrored: false,
   stretch: 1,
@@ -1233,6 +1229,7 @@ export function createDefaultAppConfig(): AppConfig {
     mouse: createDefaultMousePreferences(),
     layout: createDefaultLayoutPreferences(),
     tonnetzShape: DEFAULT_TONNETZ_SHAPE,
+    tonnetzDisplay: DEFAULT_TONNETZ_DISPLAY_PREFERENCES,
     tonnetzDeformation: DEFAULT_TONNETZ_DEFORMATION,
     sound: DEFAULT_SOUND_PREFERENCES,
   });

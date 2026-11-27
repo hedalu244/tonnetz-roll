@@ -3,6 +3,7 @@ export type {
   TonnetzAxis,
   TonnetzDeformation,
   TonnetzShape,
+  TonnetzDisplayPreferences,
   TonnetzShapePresetId,
   TonnetzShapePresets,
   SoundOutput,

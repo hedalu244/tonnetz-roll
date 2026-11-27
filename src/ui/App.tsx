@@ -403,6 +403,7 @@ export function App({ controller, settings }: AppProps) {
           {shapeDialogOpen && (
             <TonnetzShapeDialog
               shape={snapshot.tonnetzShape}
+              tonnetzDisplay={snapshot.tonnetzDisplay}
               layoutPreferences={snapshot.layoutPreferences}
               deformation={snapshot.tonnetzDeformation}
               space={snapshot.editor.project.space}

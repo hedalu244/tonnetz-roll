@@ -209,13 +209,11 @@ type TonnetzAxis = Readonly<{
 type TonnetzShape = Readonly<{
   axes: readonly [TonnetzAxis, TonnetzAxis];
   extraEdges: readonly PythagoreanMonzo[]; // 軸のほかに描く辺
-  nodeSize: number; // 最も近いノードの間隔に対する直径の比
 }>;
 type ResolvedTonnetzShape = Readonly<{
   horizontalForm: MonzoForm;
   deformation: TonnetzDeformation;
   edges: readonly PythagoreanMonzo[]; // 描く軸(軸1、軸2の順)と追加の辺から、前と同じ辺を除いたもの
-  nodeSize: number;
 }>;
 type TonnetzShapeError = Readonly<{
   code: 'InvalidShape' | 'ParallelAxes' | 'ZeroEdge' | 'DegenerateShape' | 'OutOfRange';
@@ -223,7 +221,6 @@ type TonnetzShapeError = Readonly<{
 }>;
 declare function isTonnetzShapeAxes(value: unknown): value is TonnetzShape['axes'];
 declare function isTonnetzExtraEdges(value: unknown): value is TonnetzShape['extraEdges'];
-declare function isTonnetzNodeSize(value: unknown): value is number;
 declare function sameTonnetzEdge(a: PythagoreanMonzo, b: PythagoreanMonzo): boolean; // 同じか符号違い
 declare function listRepeatedTonnetzEdges(shape: TonnetzShape): readonly number[]; // 図に引く辺から除く追加の辺の番号(0始まり、昇順)
 declare function solveTonnetzHorizontalForm(axes: TonnetzShape['axes']): MonzoForm | null; // 2つの軸の式を解いた h。平行か非有限なら null
@@ -275,7 +272,7 @@ declare function spanFromDrag(
 
 `representativeProjection` は現在の図形の横方向から格子原点との差を求める不変DTOを返す。画面の平行移動は含めず、図形は含める。applicationは入力開始時に取得してpitchへ渡す。
 
-`resolveTonnetzShape` は形を検証し、軸から解いた横の形式 `h`、描く辺、ノードサイズを返す([design 第4.6節](design.md#section-4-6))。辺は描く軸を軸順に並べ、追加辺を続けて同じか符号違いの辺を除き、番号は `TonnetzEdgeKind` に対応する。同じ辺は形の検証時に拒否しない。平行軸は `ParallelAxes`、零の追加辺は `ZeroEdge`、その他の不正は `InvalidShape`、画面上の退化(等分律では周期の横幅 `h·c` が0)は `DegenerateShape`、有限範囲外は `OutOfRange` とする。音律の種類やstep数では拒否しない。結果はdeep readonlyで入力を変えない。`listRepeatedTonnetzEdges` は描く軸と先行する追加辺に重複する追加辺の番号を返す。描かない軸は比較せず、形を検証しない。入力を変えず、凍結した配列を返す。
+`resolveTonnetzShape` は形を検証し、軸から解いた横の形式 `h`、変形、描く辺を返す([design 第4.6節](design.md#section-4-6))。辺は描く軸を軸順に並べ、追加辺を続けて同じか符号違いの辺を除き、番号は `TonnetzEdgeKind` に対応する。同じ辺は形の検証時に拒否しない。平行軸は `ParallelAxes`、零の追加辺は `ZeroEdge`、その他の不正は `InvalidShape`、画面上の退化(等分律では周期の横幅 `h·c` が0)は `DegenerateShape`、有限範囲外は `OutOfRange` とする。音律の種類やstep数では拒否しない。結果はdeep readonlyで入力を変えない。`listRepeatedTonnetzEdges` は描く軸と先行する追加辺に重複する追加辺の番号を返す。描かない軸は比較せず、形を検証しない。入力を変えず、凍結した配列を返す。
 
 `buildTonnetzTransform` は横方向を `a·(σ·h·horizontalScale + s·pixelsPerOctave·ℓ)`(`σ` は反転の±1、`a` は伸縮、`s` はシアー、`ℓ` は `monzoLog2Sizes`)で変形し、`twoVector`・`threeVector` と射影に反映する。縦位置は変えない。伸縮は有限の正数、シアーは有限値、反転は真偽値とし、不正なら `GeometryError`。伸縮は代表を変えず、反転とシアーは変え得る。`nearestNodeDistance` は画面上の格子で最短の2点間距離を返し、退化して求められなければnull。
 
@@ -508,7 +505,7 @@ timelineは `gridLineAfter`・`gridLineBefore`・`gridLinesIn`・`gridShiftNear`
 
 `scaleAt` は有限・非負tickを受け、小数tickも丸めず比較する。不正tickと不正mapは別code。`scaleSegments` は `[from,to)` を一定スケールの半開区間に分け、長さ0の区間を作らない。照会に必要なのは `scaleMap` だけでProject全体も受けられる。背景再利用はmap・表示範囲・配色・defaultsに依存し、ノートだけの編集では区間を作り直さない。
 
-`SceneInput` は `project`・`timelineMaps`・`timelineDefaults`・`timelineEditor`・`appearance`・`session`・`previews`・`hiddenNoteIds`・`velocityPreview`・`marquee`・`displayHead`・`playHead`・`view`・`tonnetzShape`・`noteEditing`・`pitchSystem`・`size`・`layoutPreferences`・`layoutAnchor` を持つ。`tonnetzShape` と `layoutAnchor` はnullを許す。preview velocityは実ノート値か入力既定値。`EditorScene` はReact/SVGに依存しないDTO。`createSceneBuilder` は `buildScene` と同じ結果を返し、node/edge/key/row/note/grid/bar/time-marker/velocity列の等しい項目と配列参照を再利用する。`trackPanelWidthPx`・`trackPanelVisible`・`trackPanelMinimized` だけの変更ではgeometryを作り直さない。layoutAnchorがあれば起点layoutと寸法でcontent座標を作り、領域別 `contentOffsets`(tonnetz/keyboard/roll/ruler/velocity)と `contentLayout` を返す一方、`geometry.layout` と軸は表示位置を保つ。anchorなしではoffsetsは0、`contentLayout` は `layout` と同じ参照([design 第8.6節](design.md#section-8-6))。
+`SceneInput` は `project`・`timelineMaps`・`timelineDefaults`・`timelineEditor`・`appearance`・`session`・`previews`・`hiddenNoteIds`・`velocityPreview`・`marquee`・`displayHead`・`playHead`・`view`・`tonnetzShape`・`tonnetzDisplay`・`noteEditing`・`pitchSystem`・`size`・`layoutPreferences`・`layoutAnchor` を持つ。`tonnetzShape` と `layoutAnchor` はnullを許す。`tonnetzDisplay` はノードの表示設定を持つ。preview velocityは実ノート値か入力既定値。`EditorScene` はReact/SVGに依存しないDTO。`createSceneBuilder` は `buildScene` と同じ結果を返し、node/edge/key/row/note/grid/bar/time-marker/velocity列の等しい項目と配列参照を再利用する。`trackPanelWidthPx`・`trackPanelVisible`・`trackPanelMinimized` だけの変更ではgeometryを作り直さない。layoutAnchorがあれば起点layoutと寸法でcontent座標を作り、領域別 `contentOffsets`(tonnetz/keyboard/roll/ruler/velocity)と `contentLayout` を返す一方、`geometry.layout` と軸は表示位置を保つ。anchorなしではoffsetsは0、`contentLayout` は `layout` と同じ参照([design 第8.6節](design.md#section-8-6))。
 
 ```ts
 declare function editorAreaLayout(view: ViewConfig, preferences: LayoutPreferences, size: SceneSize, velocityLane: AreaDisplay): EditorAreaLayout;
@@ -784,11 +781,11 @@ declare function resolveAppearanceProfile(
 ): Result<AppearanceProfile, readonly ConfigIssue[]>;
 ```
 
-AppConfigは版、UserPreferences、AppearancePreferences、キー割当、`mouse: MousePreferences`、`layout: LayoutPreferences`を持つ。保存値にない項目は既定で補い、通知しない。トネッツ図の形と変形は `tonnetzShape` と `tonnetzDeformation` に、綴りの音名の切り替えは `layout.tonnetzSpelledLabels` に保存する([design 第4.6節](design.md#section-4-6))。`ConfigPatch.layout` は指定した項目だけを置き換える。`applyLayoutPatch` はlayoutだけを同じ規則で検証し、不正なら元の値を変えずにissueを返し、同値なら元の参照を返す。境界のドラッグ中の表示用状態の検証に使う([design 第8.6節](design.md#section-8-6))。`GridSpec.kind` は `straight`・`triplet`・`swing` で、`swing` は2セルの組で裏の線を置く割合を表す([spec 第3.7節](spec.md#section-3-7))。同じ場所・ボタンの単クリック `edit-timeline-point` と別のダブルクリック操作は併用できない。起動時は不正項目を既定値へ補って通知し、更新時はパッチ全体を原子的に検証する。保存失敗でも現在の有効な設定で編集できる。配色はapplication/config、スケールの意味はcore/pitch・timelineに置き、配色の設定からProjectを変えない。
+AppConfigは版、UserPreferences、AppearancePreferences、キー割当、`mouse: MousePreferences`、`layout: LayoutPreferences`を持つ。保存値にない項目は既定で補い、通知しない。トネッツ図の形・変形・ノードの表示設定は `tonnetzShape`・`tonnetzDeformation`・`tonnetzDisplay` に、綴りの音名の切り替えは `layout.tonnetzSpelledLabels` に保存する([design 第4.6節](design.md#section-4-6))。`ConfigPatch.layout` は指定した項目だけを置き換える。`applyLayoutPatch` はlayoutだけを同じ規則で検証し、不正なら元の値を変えずにissueを返し、同値なら元の参照を返す。境界のドラッグ中の表示用状態の検証に使う([design 第8.6節](design.md#section-8-6))。`GridSpec.kind` は `straight`・`triplet`・`swing` で、`swing` は2セルの組で裏の線を置く割合を表す([spec 第3.7節](spec.md#section-3-7))。同じ場所・ボタンの単クリック `edit-timeline-point` と別のダブルクリック操作は併用できない。起動時は不正項目を既定値へ補って通知し、更新時はパッチ全体を原子的に検証する。保存失敗でも現在の有効な設定で編集できる。配色はapplication/config、スケールの意味はcore/pitch・timelineに置き、配色の設定からProjectを変えない。
 
 対象別の設定と計算順は[第8.4節](design.md#section-8-4)。`SurfaceStyleInput` はピッチクラスと所属、NoteStyleInputはそれらにtrackColor・velocity・selected・previewを加える。GlowStyleInputはピッチクラス・所属・trackColor・velocity・level(preview/active/selected)を持つ。trackColorはノートのトラックの `Track.color` である。velocityは1〜127の入力とし、鍵盤・トネッツ・通常背景には渡さない。NoteStyleはfill/outline/label/opacity、GlowStyleはfill/label/opacity/backgroundOpacity、SurfaceStyleはfill/label/opacity、RowStyleはfill/opacityを持つ。塗りのalphaはfillに含め、opacity DTOへ重ねて計上しない。描画時にfill.alphaと対象opacity、さらにpreview/発光段階opacityを各1回適用する。StyleError.codeはInvalidPitchClass/InvalidColor/InvalidStyleInputを区別する。色計算は純粋でDOM・SVG・CSSに依存しない。D/Fは計算上の中間色で、DOM/SVG層は追加しない。
 
-設定の保存版は `0` とし、版の運用は[第1.1節](spec.md#section-1-1)に従う。`version: 0` の現在のフィールドだけを読み、欠損項目は既定値で補う。不正項目は該当する検証単位を既定値へ戻し、未知キーは無視してdiagnosticsへ記録する。版が欠けている場合や `0` 以外の場合は設定全体を既定値へ戻し、UnknownVersionを通知する。更新パッチは現在の型で検証し、不正値や未知キーがあれば全体を拒否する。ThemeOverrides.partColorsなどの部分パッチは指定した葉だけを更新して兄弟を保ち、VelocityPreferencesのbaseまたはsound片方だけの更新も他方を保つ。キー割当・マウス・layoutも同じ版の運用と検証経路を使う。
+設定の保存版は `0` とし、版の運用は[第1.1節](spec.md#section-1-1)に従う。`version: 0` の保存値を読み、欠損項目は既定値で補う。不正項目は該当する検証単位を既定値へ戻し、未知キーは無視してdiagnosticsへ記録する。版が欠けている場合や `0` 以外の場合は設定全体を既定値へ戻し、UnknownVersionを通知する。更新パッチは現在の型で検証し、不正値や未知キーがあれば全体を拒否する。ThemeOverrides.partColorsなどの部分パッチは指定した葉だけを更新して兄弟を保ち、VelocityPreferencesのbaseまたはsound片方だけの更新も他方を保つ。キー割当・マウス・layoutも同じ版の運用と検証経路を使う。
 
 キー割当の契約: `Keymap` は `Readonly<Record<ShortcutCommand, readonly KeyChord[]>>` を保ち、`ConfigPatch.keymap` は指定したコマンドの配列だけを置き換える。空配列を欠損として補完しない。同一コマンド内の同値なキーは重複を除き、異なるコマンド間の同値なキーは `ConflictingKey`、登録できないキーや不正な形は `InvalidValue` とする。未知項目は既存の `UnknownKey` で扱う。読込時は不正なコマンドの割当を組込み既定へ補完し、補完で生じた競合も解消して通知する。更新時は競合の解除・再割当・既定値復帰をパッチ全体の最終形で検証し、失敗なら有効値を保つ。競合先の表示には同じ同値判定で得たキーとすべての競合コマンドを使う。
 
@@ -824,6 +821,9 @@ declare function normalizeGestureModifierBindings(
 declare const TONNETZ_SHAPE_PRESET_IDS: readonly ['orthogonal', 'triangular', 'wicki-hayden', 'wicki-hayden-vertical', 'janko']; // ダイアログの並びの順
 type TonnetzShapePresetId = (typeof TONNETZ_SHAPE_PRESET_IDS)[number];
 type TonnetzShapePresets = Readonly<Record<TonnetzShapePresetId, TonnetzShape>>; // 値は defaults.ts
+type TonnetzDisplayPreferences = Readonly<{
+  nodeSize: number; // 最も近いノードの間隔に対する直径の比。有限の正数
+}>;
 declare function findTonnetzShapePreset(presets: TonnetzShapePresets, shape: TonnetzShape): TonnetzShapePresetId | null;
 declare const TONNETZ_SHAPE_MAX_EXTRA_EDGES: 12;
 declare function nextTonnetzExtraEdge(shape: TonnetzShape): PythagoreanMonzo | null; // 「辺を追加」で足す音程
@@ -842,7 +842,7 @@ declare function inspectTonnetzShape(space: MusicalSpace, shape: TonnetzShape, d
 // 再公開: IntervalName(第7.2節)、listRepeatedTonnetzEdges(第7.3節)
 ```
 
-`ConfigPatch.tonnetzShape` は指定した葉だけを、`ConfigPatch.tonnetzDeformation` は変形の指定した葉だけを更新する。読込時は欠損や不正な欄を既定値で補い、パッチの不正値や未知キーは全体を拒否する。runtimeは形と変形を現在の音律に対して `resolveTonnetzShape` で検証し、解決した形をSceneへ渡す。解けない形は設定を変えず、Sceneでは `null` として図を描かない。`inspectTonnetzShape` は同じ規則と辺数上限を調べ、利用可能なら `null` を返す。
+`ConfigPatch.tonnetzShape`、`ConfigPatch.tonnetzDeformation`、`ConfigPatch.tonnetzDisplay` は指定した葉だけを更新する。読込時に `tonnetzDisplay.nodeSize` が欠けていれば、保存値の旧キー `tonnetzShape.nodeSize` を引き継ぐ。その他の欠損や不正な欄は既定値で補い、パッチの不正値や未知キーは全体を拒否する。runtimeは形と変形を現在の音律に対して `resolveTonnetzShape` で検証し、解決した形をSceneへ渡す。解けない形は設定を変えず、Sceneでは `null` として図を描かない。`inspectTonnetzShape` は同じ規則と辺数上限を調べ、利用可能なら `null` を返す。
 
 `formatMonzoRatio` は `2^two·3^three` を既約分数で返し、指数の絶対値が256を超える場合は `null` を返す。`describeTonnetzInterval` は比と音律内のstep数(離散stepがなければ `null`)を返す。`listTonnetzIntervalChoices` は27個の選択肢を度数・性質の順で返し、結果を深く凍結する。検索関数は一致がなければ `null` を返す。`findTonnetzShapePreset` はプリセットIDの定義順で最初に一致する形を返し、`nextTonnetzExtraEdge` は上限未満なら既存の辺と重ならない最初の候補を返す。
 
@@ -932,6 +932,8 @@ declare function createEditor(initial: EditorInitialState, ports: EditorPorts): 
 `update-keymap` は `Partial<Keymap>` を受け、snapshotは有効な `Keymap` を公開する。ランタイムが設定を検証し、UIはsnapshotの値で表示・解決する。既定値はcompositionから注入する。
 
 `preview-layout`、`update-layout`、`cancel-layout-preview` は `Partial<LayoutPreferences>` を扱い、snapshotは表示中の `layoutPreferences` を公開する。Previewは保存値に `applyLayoutPatch` を適用して表示し、保存しない。最初のpreview時の保存値と面寸法を `Scene.layoutAnchor` に保持し、不正値は無視する。Updateは `applyConfigPatch` で検証・保存し、不正時は通知して有効値を保ち、同値なら保存しない。Cancelとblurはpreviewを破棄する。Gesture中はpreview/updateを無視し、preview中はポインタ・トラック操作の開始を無視する。Scene・当たり判定・viewportは同じlayoutを使い、範囲外のviewportだけを詰める。Previewはgestureに数えない。
+
+`update-tonnetz-display` は `Partial<TonnetzDisplayPreferences>` を受け取り、`applyConfigPatch` で検証した設定をSceneと設定ダイアログへ反映し、設定ストレージへ保存する。
 
 そのほか `set-velocity-lane-minimized`、`close-timeline-editor`、`open-file` を受ける。領域の最小化は `update-layout` で指定する。起動時の自動保存は最初のsnapshotより前に復元し、復元Projectは未保存で保存先を持たない。変化点ダイアログは割当操作で開き、Project置換・gesture取消・blur・close intentで閉じる。
 

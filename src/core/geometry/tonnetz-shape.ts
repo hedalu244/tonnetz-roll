@@ -160,10 +160,6 @@ export function isTonnetzExtraEdges(
   return 'value' in inspectEdgeSequence(value);
 }
 
-export function isTonnetzNodeSize(value: unknown): value is number {
-  return typeof value === 'number' && Number.isFinite(value) && value > 0;
-}
-
 function shapeError(
   code: TonnetzShapeError['code'],
   message: string,
@@ -204,7 +200,7 @@ export function resolveTonnetzShape(
   if (
     typeof shape !== 'object' ||
     shape === null ||
-    !hasExactKeys(shape, ['axes', 'extraEdges', 'nodeSize'])
+    !hasExactKeys(shape, ['axes', 'extraEdges'])
   )
     return shapeError('InvalidShape', 'トネッツ図の形の設定が不正です。');
 
@@ -215,10 +211,6 @@ export function resolveTonnetzShape(
   if (!('value' in extraEdgesCheck))
     return shapeError(extraEdgesCheck.code, extraEdgesCheck.message);
   const { edges } = collectTonnetzEdges(axesCheck.value, extraEdgesCheck.value);
-  const nodeSize = Reflect.get(shape, 'nodeSize');
-  if (!isTonnetzNodeSize(nodeSize))
-    return shapeError('InvalidShape', 'トネッツ図の形の設定が不正です。');
-
   const horizontalForm = solveTonnetzHorizontalForm(axesCheck.value);
   if (horizontalForm === null)
     return shapeError('OutOfRange', '形の座標が有限の範囲を超えました。');
@@ -252,7 +244,6 @@ export function resolveTonnetzShape(
       horizontalForm,
       deformation: Object.freeze({ ...deformation }),
       edges,
-      nodeSize,
     }),
   );
 }

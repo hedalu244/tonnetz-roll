@@ -31,6 +31,7 @@ import type {
   SurfaceStyle,
   RowStyle,
   LayoutPreferences,
+  TonnetzDisplayPreferences,
   ResolvedAppearance,
   ViewConfig,
   PointerEditingPreferences,
@@ -82,6 +83,7 @@ export type SceneInput = Readonly<{
   playHead: number | null;
   view: ViewConfig;
   tonnetzShape: ResolvedTonnetzShape | null;
+  tonnetzDisplay: TonnetzDisplayPreferences;
   noteEditing: SceneNoteEditing;
   pitchSystem: PitchSystem;
   size: SceneSize;

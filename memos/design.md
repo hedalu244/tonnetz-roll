@@ -136,11 +136,11 @@ Yからの入力は `stepAtY` と `representGridStep`、音高の移動は `step
 
 形は表示の設定で、音楽データではない(仕様は[spec 第3.18節](spec.md#section-3-18))。変えるとノードの位置・辺・新しい入力の代表座標が変わるが、保存済みのノートの座標は変えない(第4.4節)。ジェスチャ中は、ジェスチャの開始時の射影を使い続ける。
 
-**表現:** 形の定義 `TonnetzShape` は、2つの軸(音程 `interval`、その横の位置 `horizontalPosition`、辺として描くか `drawEdge`)、追加の辺(音程の並び `extraEdges`)、ノードの大きさ `nodeSize` の3つとし、展開済みの定義のまま `AppConfig.tonnetzShape` に保存する(U244)。その後段の変形 `TonnetzDeformation`(左右反転・伸縮・シアー)は、別の設定 `AppConfig.tonnetzDeformation` に保存する(U253)。
+**表現:** `TonnetzShape` は、2つの軸(音程 `interval`、その横の位置 `horizontalPosition`、辺として描くか `drawEdge`)、追加の辺(音程の並び `extraEdges`)で定義し、展開済みの定義のまま `AppConfig.tonnetzShape` に保存する(U244)。その後段の変形 `TonnetzDeformation`(左右反転・伸縮・シアー)は、別の設定 `AppConfig.tonnetzDeformation` に保存する(U253)。ノードの表示設定 `TonnetzDisplayPreferences` は `AppConfig.tonnetzDisplay` に保存し、runtimeは `SceneInput.tonnetzDisplay` へ渡す。
 
 - 縦は音律が決めるので、2つの軸の式 `h·interval = horizontalPosition` を解くと `h` が決まる(U247)。harmonic-matrixの「2つの音程→2つの画面ベクトル」の行列から、縦を音高に固定した形である。軸は格子を張る必要がなく、行列式が0でなければよい。反転・伸縮・シアーも2つの横の位置の調整で表せるが、利用者の操作としては定義を書き換えない後段の変形に分ける(利用者の指示)。
 - 図に引く辺は、`drawEdge` が真の軸の音程(軸1、軸2の順)に追加の辺を続けた並びである(U257)。たいていの形では軸がそのまま辺になるので、軸ごとのチェックで描き、軸と違う辺だけを追加の辺に持つ。両方の軸を描かずに追加の辺を並べれば、辺を描かない形も、軸と違う辺だけを描く形も表せる。音程の向きは図に効かない(辺 `e` と `−e` は同じ線を引き、軸 `(m, x)` と `(−m, −x)` は同じ `h` を与える)。
-- 形は音律によらない値として持つ(U250)。`core/geometry` の `resolveTonnetzShape(space, shape, deformation)` が `h`・変形・図に引く辺の並び・ノードの大きさ(`ResolvedTonnetzShape`)を返す。`h` は `solveTonnetzHorizontalForm(axes)` が2つの軸の式を解いて求め、軸の選び直しも同じ関数を使う。runtimeは今の曲の音律と設定から解いた結果を1か所で覚え、Sceneと編集面の幾何に `tonnetzShape` として渡す。`ViewConfig` は描画の定数だけを持ち、形から導く値を持たない。今の曲の音律で解けなければ `null` とし、トネッツ図を描かない(既定の形へ黙って戻さない。U261)。
+- 形は音律によらない値として持つ(U250)。`core/geometry` の `resolveTonnetzShape(space, shape, deformation)` が `h`・変形・図に引く辺の並び(`ResolvedTonnetzShape`)を返す。`h` は `solveTonnetzHorizontalForm(axes)` が2つの軸の式を解いて求め、軸の選び直しも同じ関数を使う。runtimeは今の曲の音律と設定から解いた結果を1か所で覚え、Sceneと編集面の幾何に `tonnetzShape` として渡す。`ViewConfig` は描画の定数だけを持ち、形から導く値を持たない。今の曲の音律で解けなければ `null` とし、トネッツ図を描かない(既定の形へ黙って戻さない。U261)。
 
 **変形:** `TonnetzDeformation = { mirrored, stretch, shear }`(既定は反転なし・伸縮1・シアー0)。`TonnetzLayout.deformation` に持たせ、`buildTonnetzTransform` が `twoVector`・`threeVector` と代表選択の射影に反映する。画面の横の形式(画素)は次のとおりで、`σ` は反転で±1、`a` は伸縮(正)、`s` はシアー、`ℓ` は2と3が鳴るlog2の大きさ(`monzoLog2Sizes`)である。
 
@@ -153,7 +153,7 @@ Yからの入力は `stepAtY` と `representGridStep`、音高の移動は `step
 - 等分律の同音の周期 `c` は高さが0なので、変形の後の横の長さは `a·σ·h·c·horizontalScale` で0にならず、変形で退化しない。シアーの縦は画面の音高の軸から求め、ズームで射影が変わらないようにする。
 - プリセットの一致は定義だけで判定するので、変形でプリセットの選択は変わらない。
 
-**ノードの大きさ:** `nodeSize` は、変形の後の画面で最も近い2つのノードの間隔に対するノードの直径の比である(U249)。間隔は `core/geometry` の `nearestNodeDistance(transform)` が `twoVector`・`threeVector` の張る格子をラグランジュ・ガウスの簡約で求め、Sceneは直径 `nodeSize·間隔` からノードの半径を決める。リング・ラベル・ノードの輪郭と辺の太さは今と同じくノードの半径に比例させる。軸や変形を変えると大きさが追従し、ノードは重ならない。
+**ノードの大きさ:** `tonnetzDisplay.nodeSize` は、変形の後の画面で最も近い2つのノードの間隔に対するノードの直径の比である(U249)。間隔は `core/geometry` の `nearestNodeDistance(transform)` が `twoVector`・`threeVector` の張る格子をラグランジュ・ガウスの簡約で求め、Sceneは直径 `nodeSize·間隔` からノードの半径を決める。リング・ラベル・ノードの輪郭と辺の太さはノードの半径に比例させる。ノードの大きさが1以下ならノードは重ならない。
 
 **プリセット:** 定義は `defaults.ts` の `DEFAULT_TONNETZ_SHAPE_PRESETS` に置く。名前と利用者向けの選択は[spec 第3.18節](spec.md#section-3-18)、値は設定の正本を参照する。`wicki-hayden-vertical` は12平均律でオクターブを垂直にする。非12平均律への拡張は第4.7節で扱う。
 
@@ -175,7 +175,7 @@ Yからの入力は `stepAtY` と `representGridStep`、音高の移動は `step
 
 **辺:** 辺は図に引く辺の並び(描く軸と追加の辺)の音程で、ノード `m` と `m + e` を結ぶ。同じ線を2度引かないよう、並びからは、前にある辺と同じ辺(符号違いを含む)を除く。除く追加の辺の番号は `core/geometry` の `listRepeatedTonnetzEdges(shape)` が返し、`resolveTonnetzShape` とダイアログの「すでに描かれています」が同じ規則を使う。描かない軸は前にある辺に数えない。辺の種類(`TonnetzEdgeKind`)は音程の名前ではなく、この並びの番号で持つ。ラベルは[spec 第3.8節](spec.md#section-3-8)の規則で、読めない大きさなら省く。
 
-**検証:** 軸の音程は安全な整数で、2つの軸の行列式が0なら `ParallelAxes`、横の位置は有限、`drawEdge` は真偽値とする。追加の辺は0本以上12本以下(`TONNETZ_SHAPE_MAX_EXTRA_EDGES`。`LATENCY_COMPENSATION_MS_MAX` と同じく検証の規則としてapplication/configに置く)で、成分は安全な整数とし、零の辺は `ZeroEdge` とする。同じ辺(符号違いを含む)は、軸とでも追加の辺どうしでも拒まない(利用者の指示。線が重なるだけで変換に支障がない)。ノードの大きさは有限の正数とする。軸・追加の辺・ノードの大きさの判定はcore/geometryの述語(`isTonnetzShapeAxes`・`isTonnetzExtraEdges`・`isTonnetzNodeSize`)と、理由を返す同じ内部の判定にまとめ、設定の読込と `resolveTonnetzShape` の両方が使う。形は音律の種類やステップ数では拒まず、画面の変換が退化する形(等分律では `h·c = 0`)と、変形と組にすると退化する形(極端な伸縮やシアー)を `DegenerateShape` として拒む。runtimeは形と変形のどちらの更新も、更新後の組を `resolveTonnetzShape` で確かめ、解けなければ反映せずに通知する(U262)。ほかの形の不正は `InvalidShape` とする。変形の伸縮は有限の正数、シアーは有限の数とする(`isTonnetzStretch`・`isTonnetzShear`)。保存された設定は、ほかの設定と同じく壊れた欄だけを既定へ戻して通知する。軸に `drawEdge` がなく `edges` を持つ前の形式は、軸を既定へ戻し、`edges` を未知の項目として通知し、追加の辺を既定で補う(移行は作らない)。
+**検証:** 軸の音程は安全な整数で、2つの軸の行列式が0なら `ParallelAxes`、横の位置は有限、`drawEdge` は真偽値とする。追加の辺は0本以上12本以下(`TONNETZ_SHAPE_MAX_EXTRA_EDGES`。`LATENCY_COMPENSATION_MS_MAX` と同じく検証の規則としてapplication/configに置く)で、成分は安全な整数とし、零の辺は `ZeroEdge` とする。同じ辺(符号違いを含む)は、軸とでも追加の辺どうしでも拒まない(利用者の指示。線が重なるだけで変換に支障がない)。ノードの大きさは有限の正数とし、設定の読込とpatchで検証する。軸と追加の辺の判定はcore/geometryの述語(`isTonnetzShapeAxes`・`isTonnetzExtraEdges`)と、理由を返す同じ内部の判定にまとめ、設定の読込と `resolveTonnetzShape` の両方が使う。形は音律の種類やステップ数では拒まず、画面の変換が退化する形(等分律では `h·c = 0`)と、変形と組にすると退化する形(極端な伸縮やシアー)を `DegenerateShape` として拒む。runtimeは形と変形のどちらの更新も、更新後の組を `resolveTonnetzShape` で確かめ、解けなければ反映せずに通知する(U262)。ほかの形の不正は `InvalidShape` とする。変形の伸縮は有限の正数、シアーは有限の数とする(`isTonnetzStretch`・`isTonnetzShear`)。保存された設定は、ほかの設定と同じく壊れた欄だけを既定へ戻して通知する。保存された `tonnetzDisplay.nodeSize` が欠けていれば、旧形式の `tonnetzShape.nodeSize` を引き継ぐ。軸に `drawEdge` がなく `edges` を持つ前の形式は、軸を既定へ戻し、`edges` を未知の項目として通知し、追加の辺を既定で補う(移行は作らない)。
 
 形と代表選択の検査項目は `tests/` のテストコードを正本とする。
 
@@ -350,7 +350,7 @@ coreとadapterの大きなモジュールも、変更の単位で分ける。
 | 音楽データ | 音律(2と3のステップ数または比)、基準周波数、PPQ、明示されたテンポ・拍子・調号の時系列 | Projectの値。表示テーマや図の形で更新しない。未指定区間の導出値は含めない |
 | 時系列の既定値 | 未指定区間のテンポ・拍子・調号 | `TimelineDefaults`。compositionから純粋な計算へ渡し、Projectやファイルへ保存しない |
 | 操作設定 | キー割当、マウス割当・編集方針・視点操作、グリッド、入力後の編集ヘッド、ドラッグ閾値 | `AppConfig.keymap`、`AppConfig.mouse`、`UserPreferences`、`InteractionConfig`。編集UIのない係数は既定設定を注入する |
-| 表示設定 | 縦横倍率の範囲、ノード径、ノートの端の当たり幅、ラベル、辺、余白、領域幅、表示有無 | `ViewConfig`。トネッツ図の形(軸・追加の辺・ノードの大きさ)と変形(左右反転・伸縮・シアー)は利用者の設定として `AppConfig` に保存し、描く値はruntimeがそこから解いて `SceneInput.tonnetzShape` で渡す(第4.6節)。形と変形は新規入力の表示Xによる代表選択にも影響する。既存ノートは更新しない |
+| 表示設定 | 縦横倍率の範囲、ノードの大きさ、ノートの端の当たり幅、ラベル、辺、余白、領域幅、表示有無 | `ViewConfig`。トネッツ図の形(軸・追加の辺)、変形(左右反転・伸縮・シアー)、ノードの表示設定は `AppConfig` に保存する。runtimeは形と変形を解いて `SceneInput.tonnetzShape` で、ノードの表示設定を `SceneInput.tonnetzDisplay` で渡す(第4.6節)。形と変形は新規入力の表示Xによる代表選択にも影響する。既存ノートは更新しない |
 | 配色 | 12ピッチクラスのOKLCHパレット、テーマ固有色/カスタム基調色と音の色源、2つの混色強度、ノート/共通発光ごとのベロシティ連動、スケール外/黒鍵の変調、背景、輪郭、発光 | `AppConfig.appearance` に利用者の選択を保存し、`ResolvedAppearance` へ解決する。CSS変数とSceneは同じ解決結果から生成 |
 | 音声 | 波形、ゲイン、エンベロープ、予約の安全幅、試聴の下限と上限の長さ、先読み幅・周期 | `AudioConfig`。音楽上のノート長と音源のリリースを混ぜない。発音先と遅延の補正は利用者の設定として `AppConfig` に置く(第13節) |
 | テスト用の値 | 数値計算の許容誤差、境界ケースのfixture値 | テストの名前付き定数。製品の音楽データに混ぜず、UXの数値評価とは切り離す |

@@ -124,6 +124,7 @@ export function createIntentRouter(dependencies: IntentRouterDependencies) {
       case 'update-appearance':
       case 'update-tonnetz-shape':
       case 'update-tonnetz-deformation':
+      case 'update-tonnetz-display':
       case 'update-sound':
       case 'update-keymap':
       case 'update-mouse':

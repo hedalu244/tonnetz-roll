@@ -44,7 +44,6 @@ function copyShape(
   return deepFreeze({
     axes,
     extraEdges: shape.extraEdges.map((edge) => ({ ...edge })),
-    nodeSize: shape.nodeSize,
   });
 }
 

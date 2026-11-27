@@ -19,7 +19,6 @@ export type {
   TonnetzShapeError,
 } from './types';
 export {
-  isTonnetzNodeSize,
   isTonnetzShapeAxes,
   isTonnetzExtraEdges,
   listRepeatedTonnetzEdges,

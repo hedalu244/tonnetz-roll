@@ -15,6 +15,7 @@ import {
 } from '../application/config';
 import type {
   TonnetzDeformation,
+  TonnetzDisplayPreferences,
   TonnetzShape,
   TonnetzShapeIssue,
   TonnetzShapePresetId,
@@ -55,6 +56,7 @@ type ControlRanges = Readonly<{
 
 type Props = Readonly<{
   shape: TonnetzShape;
+  tonnetzDisplay: TonnetzDisplayPreferences;
   layoutPreferences: LayoutPreferences;
   deformation: TonnetzDeformation;
   space: MusicalSpace;
@@ -72,6 +74,7 @@ type Props = Readonly<{
 
 export function TonnetzShapeDialog({
   shape,
+  tonnetzDisplay,
   layoutPreferences,
   deformation,
   space,
@@ -156,6 +159,10 @@ export function TonnetzShapeDialog({
 
   function updateDeformation(patch: Partial<TonnetzDeformation>) {
     onIntent({ type: 'update-tonnetz-deformation', patch });
+  }
+
+  function updateDisplay(patch: Partial<TonnetzDisplayPreferences>) {
+    onIntent({ type: 'update-tonnetz-display', patch });
   }
 
   function updateAxis(
@@ -385,22 +392,6 @@ export function TonnetzShapeDialog({
                 辺を追加
               </button>
             </section>
-            <section className="tonnetz-shape-section">
-              <h4>ノード</h4>
-              <span className="tonnetz-shape-item-name tonnetz-shape-indent-2">
-                大きさ
-              </span>
-              <div className="tonnetz-node-size-control">
-                <SliderNumberField
-                  label="ノードの大きさ"
-                  value={draft.nodeSize}
-                  range={controlRanges.nodeSize}
-                  min={Number.MIN_VALUE}
-                  onChange={(nodeSize) => updateShape({ ...draft, nodeSize })}
-                />
-                <small>最も近いノードの間隔に対する直径</small>
-              </div>
-            </section>
           </div>
         )}
       </section>
@@ -456,6 +447,22 @@ export function TonnetzShapeDialog({
         onClick={restoreDefaults}
         className="tonnetz-shape-reset"
       />
+      <section className="tonnetz-shape-major-section tonnetz-node-display-section">
+        <h3>ノードの表示</h3>
+        <span className="tonnetz-shape-item-name tonnetz-shape-indent-1">
+          ノードの大きさ
+        </span>
+        <div className="tonnetz-node-size-control">
+          <SliderNumberField
+            label="ノードの大きさ"
+            value={tonnetzDisplay.nodeSize}
+            range={controlRanges.nodeSize}
+            min={Number.MIN_VALUE}
+            onChange={(nodeSize) => updateDisplay({ nodeSize })}
+          />
+          <small>最も近いノードの間隔に対する直径</small>
+        </div>
+      </section>
       <section className="tonnetz-shape-major-section tonnetz-spelling-settings">
         <h3>音名</h3>
         <label className="tonnetz-spelling-checkbox">

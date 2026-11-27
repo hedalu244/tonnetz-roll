@@ -55,7 +55,6 @@ export const SPELLED_ORTHOGONAL_SHAPE: TonnetzShape = Object.freeze({
     }),
   ] as const),
   extraEdges: Object.freeze([Object.freeze({ two: -1, three: 1 })]),
-  nodeSize: 0.7,
 });
 
 export const SPELLED_TRIANGULAR_SHAPE: TonnetzShape = Object.freeze({
@@ -72,5 +71,4 @@ export const SPELLED_TRIANGULAR_SHAPE: TonnetzShape = Object.freeze({
     }),
   ] as const),
   extraEdges: Object.freeze([Object.freeze({ two: 5, three: -3 })]),
-  nodeSize: 0.7,
 });

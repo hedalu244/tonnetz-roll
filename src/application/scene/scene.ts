@@ -219,7 +219,7 @@ export function createSceneBuilder(): (input: SceneInput) => EditorScene {
     const nodeRadiusCandidate =
       nearestDistance === null
         ? 0
-        : ((input.tonnetzShape?.nodeSize ?? 0) * nearestDistance) / 2;
+        : (input.tonnetzDisplay.nodeSize * nearestDistance) / 2;
     const nodeRadius =
       Number.isFinite(nodeRadiusCandidate) && nodeRadiusCandidate > 0
         ? nodeRadiusCandidate

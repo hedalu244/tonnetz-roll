@@ -48,13 +48,11 @@ export type TonnetzAxis = Readonly<{
 export type TonnetzShape = Readonly<{
   axes: readonly [TonnetzAxis, TonnetzAxis];
   extraEdges: readonly PythagoreanMonzo[];
-  nodeSize: number;
 }>;
 export type ResolvedTonnetzShape = Readonly<{
   horizontalForm: MonzoForm;
   deformation: TonnetzDeformation;
   edges: readonly PythagoreanMonzo[];
-  nodeSize: number;
 }>;
 export type TonnetzShapeError = Readonly<{
   code:

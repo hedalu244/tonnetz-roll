@@ -54,6 +54,7 @@ export type RuntimeChangeCheckpoint = Readonly<{
   keymap: AppSnapshot['keymap'];
   mouse: AppSnapshot['mouse'];
   tonnetzShape: AppSnapshot['tonnetzShape'];
+  tonnetzDisplay: AppSnapshot['tonnetzDisplay'];
   tonnetzDeformation: AppSnapshot['tonnetzDeformation'];
   sound: AppSnapshot['sound'];
   contextMenu: AppSnapshot['contextMenu'];
@@ -252,6 +253,7 @@ export function createSnapshotBuilder(dependencies: SnapshotDependencies) {
       playHead: dependencies.playback.getPlayHead(),
       view: dependencies.settings.viewConfig,
       tonnetzShape: dependencies.settings.resolvedTonnetzShape,
+      tonnetzDisplay: dependencies.settings.tonnetzDisplay,
       noteEditing: dependencies.settings.mouse.editing,
       pitchSystem: dependencies.settings.pitchSystem,
       size: state.size,
@@ -277,6 +279,7 @@ export function createSnapshotBuilder(dependencies: SnapshotDependencies) {
       keymap: dependencies.settings.keymap,
       mouse: dependencies.settings.mouse,
       tonnetzShape: dependencies.settings.tonnetzShape,
+      tonnetzDisplay: dependencies.settings.tonnetzDisplay,
       tonnetzDeformation: dependencies.settings.tonnetzDeformation,
       sound: dependencies.settings.sound,
       soundDestination: dependencies.soundDestination(),
@@ -329,6 +332,7 @@ export function createSnapshotBuilder(dependencies: SnapshotDependencies) {
       keymap: dependencies.settings.keymap,
       mouse: dependencies.settings.mouse,
       tonnetzShape: dependencies.settings.tonnetzShape,
+      tonnetzDisplay: dependencies.settings.tonnetzDisplay,
       tonnetzDeformation: dependencies.settings.tonnetzDeformation,
       sound: dependencies.settings.sound,
       contextMenu: state.contextMenu,
@@ -370,6 +374,7 @@ export function createSnapshotBuilder(dependencies: SnapshotDependencies) {
       previous.keymap === dependencies.settings.keymap &&
       previous.mouse === dependencies.settings.mouse &&
       previous.tonnetzShape === dependencies.settings.tonnetzShape &&
+      previous.tonnetzDisplay === dependencies.settings.tonnetzDisplay &&
       previous.tonnetzDeformation ===
         dependencies.settings.tonnetzDeformation &&
       previous.sound === dependencies.settings.sound &&

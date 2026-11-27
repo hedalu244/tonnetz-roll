@@ -105,7 +105,6 @@ describe('C12 Tonnetz shape runtime', () => {
         },
       ],
       extraEdges: SPELLED_ORTHOGONAL_SHAPE.extraEdges,
-      nodeSize: SPELLED_ORTHOGONAL_SHAPE.nodeSize,
     };
     dispatch(
       editor,
@@ -281,6 +280,41 @@ describe('C12 Tonnetz shape runtime', () => {
     editor.dispose();
   });
 
+  test('updates and saves node display size independently from shape', async () => {
+    const storage = new FakeConfigStorage();
+    const editor = createRuntime(undefined, undefined, { config: storage });
+    const before = editor.getSnapshot();
+    const beforeNode = before.scene.tonnetz.nodes.find(
+      ({ pitch }) => pitch.two === 0 && pitch.three === 0,
+    );
+    if (beforeNode === undefined) throw new Error('origin node is not visible');
+
+    dispatch(
+      editor,
+      deepFreeze({
+        type: 'update-tonnetz-display',
+        patch: { nodeSize: 1.4 },
+      }),
+    );
+
+    const after = editor.getSnapshot();
+    const afterNode = after.scene.tonnetz.nodes.find(
+      ({ pitch }) => pitch.two === 0 && pitch.three === 0,
+    );
+    expect(after.tonnetzDisplay).toEqual({ nodeSize: 1.4 });
+    expect(after.tonnetzShape).toBe(before.tonnetzShape);
+    expect(after.scene.tonnetz.nodes).not.toBe(before.scene.tonnetz.nodes);
+    expect(afterNode?.radius).toBeCloseTo(beforeNode.radius * 2, 10);
+    expect(after.editor).toBe(before.editor);
+    expect(after.dirty).toBe(false);
+    await flushConfigWrites();
+    expect(storage.writes.at(-1)).toMatchObject({
+      tonnetzDisplay: { nodeSize: 1.4 },
+      tonnetzShape: before.tonnetzShape,
+    });
+    editor.dispose();
+  });
+
   test('rejects a degenerate deformation and does not save it', async () => {
     const storage = new FakeConfigStorage();
     const editor = createRuntime(undefined, undefined, { config: storage });
@@ -392,7 +426,6 @@ describe('C12 Tonnetz shape runtime', () => {
         },
       ],
       extraEdges: [],
-      nodeSize: 1,
     };
     dispatch(
       editor,

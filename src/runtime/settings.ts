@@ -230,6 +230,19 @@ export function createSettings(context: EditorRuntimeContext) {
     persistConfig(config);
   }
 
+  function updateTonnetzDisplay(
+    patch: NonNullable<ConfigPatch['tonnetzDisplay']>,
+  ): void {
+    const updated = applyConfigPatch(config, { tonnetzDisplay: patch });
+    if (!updated.ok) {
+      context.addNotice('トネッツ図の表示設定が無効です。');
+      return;
+    }
+    if (updated.value.tonnetzDisplay === config.tonnetzDisplay) return;
+    config = retainKeymapReference(updated.value);
+    persistConfig(config);
+  }
+
   function updateSound(patch: Partial<SoundPreferences>): void {
     const updated = applyConfigPatch(config, { sound: patch });
     if (!updated.ok) {
@@ -302,6 +315,9 @@ export function createSettings(context: EditorRuntimeContext) {
           'トネッツ図の変形の設定が無効です。',
         );
         return true;
+      case 'update-tonnetz-display':
+        updateTonnetzDisplay(intent.patch);
+        return true;
       case 'update-sound':
         updateSound(intent.patch);
         return true;
@@ -373,6 +389,9 @@ export function createSettings(context: EditorRuntimeContext) {
     },
     get tonnetzDeformation() {
       return config.tonnetzDeformation;
+    },
+    get tonnetzDisplay() {
+      return config.tonnetzDisplay;
     },
     get sound() {
       return config.sound;

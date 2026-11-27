@@ -149,6 +149,7 @@ function input(
     playHead: null,
     view: createDefaultViewConfig(),
     tonnetzShape: defaultResolvedTonnetzShape(),
+    tonnetzDisplay: createDefaultAppConfig().tonnetzDisplay,
     noteEditing: createDefaultAppConfig().mouse.editing,
     pitchSystem: createDefaultPitchSystem(project.space),
     size: SIZE,

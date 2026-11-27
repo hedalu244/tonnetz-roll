@@ -231,6 +231,8 @@ export type SoundPreferences = Readonly<{
   recordingLatencyMs: number;
 }>;
 
+export type TonnetzDisplayPreferences = Readonly<{ nodeSize: number }>;
+
 export const LATENCY_COMPENSATION_MS_MAX = 1000;
 
 export const TONNETZ_SHAPE_PRESET_IDS = [
@@ -526,6 +528,7 @@ export type AppConfig = Readonly<{
   mouse: MousePreferences;
   layout: LayoutPreferences;
   tonnetzShape: TonnetzShape;
+  tonnetzDisplay: TonnetzDisplayPreferences;
   tonnetzDeformation: TonnetzDeformation;
   sound: SoundPreferences;
 }>;
@@ -549,6 +552,7 @@ export type ConfigResolution = Readonly<{
 
 export type ConfigPatch = Readonly<{
   tonnetzShape?: Partial<TonnetzShape>;
+  tonnetzDisplay?: Partial<TonnetzDisplayPreferences>;
   tonnetzDeformation?: Partial<TonnetzDeformation>;
   sound?: Partial<SoundPreferences>;
   preferences?: Partial<UserPreferences>;

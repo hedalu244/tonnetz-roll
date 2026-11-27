@@ -2,7 +2,6 @@ import { err, ok } from '../../core/model';
 import type { Result } from '../../core/model';
 import { isValidGridSpec } from '../../core/timeline';
 import {
-  isTonnetzNodeSize,
   isTonnetzShear,
   isTonnetzStretch,
   isTonnetzShapeAxes,
@@ -32,6 +31,7 @@ import type {
   PointerEditingPreferences,
   SoundOutput,
   SoundPreferences,
+  TonnetzDisplayPreferences,
 } from './config';
 import {
   LATENCY_COMPENSATION_MS_MAX,
@@ -59,6 +59,7 @@ const CONFIG_SECTIONS = [
   'mouse',
   'layout',
   'tonnetzShape',
+  'tonnetzDisplay',
   'tonnetzDeformation',
   'sound',
 ] as const satisfies readonly (keyof ConfigPatch)[];
@@ -151,7 +152,12 @@ function tonnetzShapeFrom(
     );
     return defaults;
   }
-  unknownKeys(input, Object.keys(defaults), 'tonnetzShape', diagnostics);
+  unknownKeys(
+    input,
+    [...Object.keys(defaults), 'nodeSize'],
+    'tonnetzShape',
+    diagnostics,
+  );
   const axes = fieldOrDefault(
     input,
     'axes',
@@ -168,14 +174,6 @@ function tonnetzShapeFrom(
       isTonnetzExtraEdges(value) &&
       value.length <= TONNETZ_SHAPE_MAX_EXTRA_EDGES,
     'tonnetzShape.extraEdges',
-    diagnostics,
-  );
-  const nodeSize = fieldOrDefault(
-    input,
-    'nodeSize',
-    defaults.nodeSize,
-    isTonnetzNodeSize,
-    'tonnetzShape.nodeSize',
     diagnostics,
   );
   const [firstAxis, secondAxis] = axes;
@@ -195,7 +193,40 @@ function tonnetzShapeFrom(
     extraEdges: Object.freeze(
       extraEdges.map((edge) => Object.freeze({ ...edge })),
     ),
-    nodeSize,
+  });
+}
+
+function tonnetzDisplayFrom(
+  defaults: TonnetzDisplayPreferences,
+  input: unknown,
+  legacyShape: unknown,
+  diagnostics: ConfigIssue[],
+): TonnetzDisplayPreferences {
+  if (input !== undefined && !isRecord(input)) {
+    diagnostics.push(
+      issue(
+        'tonnetzDisplay',
+        'InvalidValue',
+        'トネッツ図の表示設定が不正です。',
+      ),
+    );
+    return defaults;
+  }
+  const display: Readonly<Record<string, unknown>> = input ?? {};
+  unknownKeys(display, Object.keys(defaults), 'tonnetzDisplay', diagnostics);
+  const legacy = isRecord(legacyShape) ? legacyShape : {};
+  const useLegacy =
+    !Object.hasOwn(display, 'nodeSize') && Object.hasOwn(legacy, 'nodeSize');
+  const source = useLegacy ? legacy : display;
+  return Object.freeze({
+    nodeSize: fieldOrDefault(
+      source,
+      'nodeSize',
+      defaults.nodeSize,
+      isPositiveFinite,
+      useLegacy ? 'tonnetzShape.nodeSize' : 'tonnetzDisplay.nodeSize',
+      diagnostics,
+    ),
   });
 }
 
@@ -955,6 +986,12 @@ export function resolveConfig(
       userInput.tonnetzShape,
       diagnostics,
     ),
+    tonnetzDisplay: tonnetzDisplayFrom(
+      defaults.tonnetzDisplay,
+      userInput.tonnetzDisplay,
+      userInput.tonnetzShape,
+      diagnostics,
+    ),
     tonnetzDeformation: tonnetzDeformationFrom(
       defaults.tonnetzDeformation,
       userInput.tonnetzDeformation,
@@ -987,6 +1024,7 @@ function patchShapeIssues(
   preferences: UserPreferences,
   layout: LayoutPreferences,
   tonnetzShape: TonnetzShape,
+  tonnetzDisplay: TonnetzDisplayPreferences,
   tonnetzDeformation: TonnetzDeformation,
   sound: SoundPreferences,
 ): readonly ConfigIssue[] {
@@ -1017,6 +1055,13 @@ function patchShapeIssues(
         key,
         diagnostics,
       );
+    if (key === 'tonnetzDisplay' && isRecord(patch.tonnetzDisplay))
+      unknownKeys(
+        patch.tonnetzDisplay,
+        Object.keys(tonnetzDisplay),
+        key,
+        diagnostics,
+      );
     if (key === 'tonnetzDeformation' && isRecord(patch.tonnetzDeformation))
       unknownKeys(
         patch.tonnetzDeformation,
@@ -1044,6 +1089,7 @@ export function applyConfigPatch(
     config.preferences,
     config.layout,
     config.tonnetzShape,
+    config.tonnetzDisplay,
     config.tonnetzDeformation,
     config.sound,
   );
@@ -1072,6 +1118,10 @@ export function applyConfigPatch(
     appearance: mergeAppearancePatch(config.appearance, patch.appearance),
     layout: { ...config.layout, ...patch.layout },
     tonnetzShape: { ...config.tonnetzShape, ...patch.tonnetzShape },
+    tonnetzDisplay: {
+      ...config.tonnetzDisplay,
+      ...patch.tonnetzDisplay,
+    },
     tonnetzDeformation: {
       ...config.tonnetzDeformation,
       ...patch.tonnetzDeformation,
@@ -1089,6 +1139,12 @@ export function applyConfigPatch(
       )
         ? config.tonnetzShape
         : resolved.config.tonnetzShape,
+      tonnetzDisplay: sameConfigValue(
+        resolved.config.tonnetzDisplay,
+        config.tonnetzDisplay,
+      )
+        ? config.tonnetzDisplay
+        : resolved.config.tonnetzDisplay,
       tonnetzDeformation: sameConfigValue(
         resolved.config.tonnetzDeformation,
         config.tonnetzDeformation,

@@ -3178,7 +3178,8 @@ dialog h2 {
   margin: 0;
 }
 
-.tonnetz-deformation-section {
+.tonnetz-deformation-section,
+.tonnetz-node-display-section {
   margin-top: 28px;
 }
 

@@ -14,6 +14,7 @@ const pathTargets: readonly Readonly<{ prefix: string; target: string }>[] =
   Object.freeze([
     { prefix: 'sound', target: '音とMIDI機器' },
     { prefix: 'tonnetzShape', target: 'トネッツ図の形' },
+    { prefix: 'tonnetzDisplay', target: 'トネッツ図の表示' },
     { prefix: 'tonnetzDeformation', target: 'トネッツ図の変形' },
     { prefix: 'layout.tonnetzFifthsStart', target: 'トネッツ図の綴り' },
     { prefix: 'layout', target: '領域の大きさと表示' },

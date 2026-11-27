@@ -1,7 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import {
   buildTonnetzTransform,
-  isTonnetzNodeSize,
   isTonnetzShapeAxes,
   isTonnetzExtraEdges,
   pitchToPoint,
@@ -50,7 +49,6 @@ const expected: Readonly<Record<(typeof ids)[number], TonnetzShape>> = {
       },
     ],
     extraEdges: [{ two: 18, three: -11 }],
-    nodeSize: 0.7,
   },
   triangular: {
     axes: [
@@ -66,7 +64,6 @@ const expected: Readonly<Record<(typeof ids)[number], TonnetzShape>> = {
       },
     ],
     extraEdges: [{ two: 5, three: -3 }],
-    nodeSize: 0.5,
   },
   'wicki-hayden': {
     axes: [
@@ -82,7 +79,6 @@ const expected: Readonly<Record<(typeof ids)[number], TonnetzShape>> = {
       },
     ],
     extraEdges: [{ two: 2, three: -1 }],
-    nodeSize: 0.5,
   },
   'wicki-hayden-vertical': {
     axes: [
@@ -98,7 +94,6 @@ const expected: Readonly<Record<(typeof ids)[number], TonnetzShape>> = {
       },
     ],
     extraEdges: [{ two: 2, three: -1 }],
-    nodeSize: 0.5,
   },
   janko: {
     axes: [
@@ -114,7 +109,6 @@ const expected: Readonly<Record<(typeof ids)[number], TonnetzShape>> = {
       },
     ],
     extraEdges: [{ two: -11, three: 7 }],
-    nodeSize: 0.7,
   },
 };
 
@@ -269,7 +263,6 @@ describe('C03 Tonnetz shapes', () => {
     expect(result.horizontalForm.two).toBeCloseTo(form.two, 12);
     expect(result.horizontalForm.three).toBeCloseTo(form.three, 12);
     expect(result.edges).toEqual(expectedDrawnEdges[id]);
-    expect(result.nodeSize).toBe(expected[id].nodeSize);
     expect(Object.isFrozen(result)).toBe(true);
     expect(Object.isFrozen(result.edges)).toBe(true);
   });
@@ -535,10 +528,6 @@ describe('C03 Tonnetz shapes', () => {
     expect(
       isTonnetzExtraEdges(deepFreeze([{ two: 1, three: 2, extra: 0 }])),
     ).toBe(false);
-    expect(isTonnetzNodeSize(1)).toBe(true);
-    expect(isTonnetzNodeSize(0)).toBe(false);
-    expect(isTonnetzNodeSize(-1)).toBe(false);
-    expect(isTonnetzNodeSize(Infinity)).toBe(false);
   });
 
   test('rejects invalid, degenerate, and out of range shapes', () => {
@@ -566,7 +555,6 @@ describe('C03 Tonnetz shapes', () => {
         },
       ],
       extraEdges: [],
-      nodeSize: 1,
     };
     expect(
       resolveTonnetzShape(
@@ -589,7 +577,6 @@ describe('C03 Tonnetz shapes', () => {
         },
       ],
       extraEdges: [],
-      nodeSize: 1,
     };
     expect(
       resolveTonnetzShape(
@@ -616,9 +603,6 @@ describe('C03 Tonnetz shapes', () => {
           { interval: { two: 0, three: 1 }, horizontalPosition: 1 },
         ],
       },
-      { ...expected.orthogonal, nodeSize: 0 },
-      { ...expected.orthogonal, nodeSize: -1 },
-      { ...expected.orthogonal, nodeSize: Infinity },
     ];
     for (const invalidShape of invalidShapes)
       expect(
@@ -681,7 +665,6 @@ describe('C03 Tonnetz shapes', () => {
         { two: -18, three: 11 },
         { two: 13, three: -8 },
       ],
-      nodeSize: 0.7,
     });
     const repeatedEdgeIndices = listRepeatedTonnetzEdges(repeatedEdges);
     expect(repeatedEdgeIndices).toEqual([0, 2, 3]);

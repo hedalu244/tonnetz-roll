@@ -99,6 +99,7 @@ function makeInput(
     playHead: null,
     view: createDefaultViewConfig(),
     tonnetzShape: defaultResolvedTonnetzShape(),
+    tonnetzDisplay: createDefaultAppConfig().tonnetzDisplay,
     noteEditing: createDefaultAppConfig().mouse.editing,
     pitchSystem: createDefaultPitchSystem(project.space),
     size: SIZE,
@@ -2027,13 +2028,13 @@ describe('C06 scene', () => {
     const small = build(
       deepFreeze({
         ...input,
-        tonnetzShape: { ...input.tonnetzShape!, nodeSize: 0.5 },
+        tonnetzDisplay: { nodeSize: 0.5 },
       }),
     );
     const large = build(
       deepFreeze({
         ...input,
-        tonnetzShape: { ...input.tonnetzShape!, nodeSize: 1 },
+        tonnetzDisplay: { nodeSize: 1 },
       }),
     );
     const smallNode = small.tonnetz.nodes.find(
@@ -2062,7 +2063,7 @@ describe('C06 scene', () => {
     );
     expect(node).toBeDefined();
     expect(node!.radius).toBeCloseTo(
-      ((input.tonnetzShape?.nodeSize ?? 0) * distance) / 2,
+      (input.tonnetzDisplay.nodeSize * distance) / 2,
       10,
     );
     expect(node!.radius).toBeCloseTo(28, 10);
