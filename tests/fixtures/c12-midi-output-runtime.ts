@@ -19,6 +19,7 @@ import type {
   MidiOutputEvent,
   MidiOutputPort,
   MidiInputPort,
+  TimedMidiControlMessage,
   TimedMidiOutputMessage,
   TimerPort,
   SoundFontPort,
@@ -172,7 +173,7 @@ export class FakeSoundFontPort implements SoundFontPort {
   readonly scheduled: Array<
     Readonly<{ run: string; voices: Parameters<SoundFontPort['schedule']>[1] }>
   > = [];
-  readonly sent: TimedMidiOutputMessage[] = [];
+  readonly sent: TimedMidiControlMessage[] = [];
   readonly canceledRuns: Array<Readonly<{ run: string; at: number }>> = [];
   readonly canceledVoices: Array<
     Readonly<{ run: string; voices: readonly string[]; at: number }>

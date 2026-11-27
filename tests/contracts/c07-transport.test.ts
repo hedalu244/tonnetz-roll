@@ -942,7 +942,70 @@ describe('C07 transport', () => {
     ).toBe(true);
   });
 
-  test('chases the last state before an initial start in MIDI order', () => {
+  test('keeps same-tick RPN selection and data events in file order', () => {
+    const track = {
+      ...makeTrack('rpn-order', 3),
+      passthrough: [
+        {
+          tick: 0 as Tick,
+          event: { type: 'controller', controllerType: 101, value: 0 },
+        },
+        {
+          tick: 0 as Tick,
+          event: { type: 'controller', controllerType: 100, value: 0 },
+        },
+        {
+          tick: 0 as Tick,
+          event: { type: 'controller', controllerType: 6, value: 12 },
+        },
+      ],
+    };
+    const project = deepFreeze(
+      createProject({
+        tracks: [track],
+        notes: [makeNote('rpn-order-span', 0, 1920, track.id)],
+      }),
+    );
+    const state = makePlaying(project);
+
+    expect(
+      passthroughMessages(
+        state,
+        window(0, 0.1, true),
+        deepFreeze(new Set([track.id])),
+      ),
+    ).toEqual([
+      {
+        at: audioSeconds(0),
+        message: {
+          type: 'control-change',
+          channel: 3,
+          controller: 101,
+          value: 0,
+        },
+      },
+      {
+        at: audioSeconds(0),
+        message: {
+          type: 'control-change',
+          channel: 3,
+          controller: 100,
+          value: 0,
+        },
+      },
+      {
+        at: audioSeconds(0),
+        message: {
+          type: 'control-change',
+          channel: 3,
+          controller: 6,
+          value: 12,
+        },
+      },
+    ]);
+  });
+
+  test('chases the last state before an initial start in the order it was last set', () => {
     const track = {
       ...makeTrack('chase', 5),
       passthrough: [
@@ -1037,6 +1100,28 @@ describe('C07 transport', () => {
         message: {
           type: 'control-change',
           channel: 5,
+          controller: 1,
+          value: 21,
+        },
+      },
+      {
+        at: audioSeconds(2),
+        message: {
+          type: 'control-change',
+          channel: 5,
+          controller: 7,
+          value: 13,
+        },
+      },
+      {
+        at: audioSeconds(2),
+        message: { type: 'pitch-bend', channel: 5, value: 8192 },
+      },
+      {
+        at: audioSeconds(2),
+        message: {
+          type: 'control-change',
+          channel: 5,
           controller: 0,
           value: 4,
         },
@@ -1059,31 +1144,59 @@ describe('C07 transport', () => {
         message: {
           type: 'control-change',
           channel: 5,
-          controller: 1,
-          value: 21,
-        },
-      },
-      {
-        at: audioSeconds(2),
-        message: {
-          type: 'control-change',
-          channel: 5,
-          controller: 7,
-          value: 13,
-        },
-      },
-      {
-        at: audioSeconds(2),
-        message: {
-          type: 'control-change',
-          channel: 5,
           controller: 7,
           value: 99,
         },
       },
+    ]);
+  });
+
+  test('keeps reset all controllers before later state in the chased sequence', () => {
+    const track = {
+      ...makeTrack('reset-chase', 5),
+      passthrough: [
+        {
+          tick: 0 as Tick,
+          event: { type: 'controller', controllerType: 121, value: 0 },
+        },
+        {
+          tick: 10 as Tick,
+          event: { type: 'controller', controllerType: 1, value: 50 },
+        },
+      ],
+    };
+    const project = deepFreeze(
+      createProject({
+        tracks: [track],
+        notes: [makeNote('reset-chase-span', 0, 1920, track.id)],
+      }),
+    );
+    const state = makePlaying(project, 960, 2);
+
+    expect(
+      passthroughMessages(
+        state,
+        window(2, 2.1, true),
+        deepFreeze(new Set([track.id])),
+      ),
+    ).toEqual([
       {
         at: audioSeconds(2),
-        message: { type: 'pitch-bend', channel: 5, value: 8192 },
+        message: {
+          type: 'control-change',
+          channel: 5,
+          controller: 121,
+          value: 0,
+        },
+      },
+      {
+        at: audioSeconds(2),
+        message: {
+          type: 'control-change',
+          channel: 5,
+          controller: 1,
+          value: 50,
+        },
       },
     ]);
   });

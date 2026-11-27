@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import type { MidiOutputMessage } from '../../src/ports';
+import type { MidiControlOutputMessage } from '../../src/ports';
 import { soundfontFixtureCopy } from '../fixtures/soundfont';
 
 type AudioMetrics = Readonly<{
@@ -83,7 +83,7 @@ test('SoundFont adapter renders loaded SF2 presets through AudioWorklet', async 
       const send = (
         runId: ReturnType<typeof run>,
         at: number,
-        message: MidiOutputMessage,
+        message: MidiControlOutputMessage,
       ) => {
         port.send(runId, [{ at: seconds(at), message }]);
       };

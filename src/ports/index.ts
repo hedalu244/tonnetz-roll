@@ -15,7 +15,7 @@ import type {
   Velocity,
   VoiceId,
 } from '../core/model';
-import type { MidiPitchReference } from '../core/midi';
+import type { MidiControlMessage, MidiPitchReference } from '../core/midi';
 
 export type StorageError = Readonly<{
   code: 'StorageUnavailable' | 'ReadFailed' | 'WriteFailed';
@@ -180,7 +180,7 @@ export interface SoundFontPort {
     run: RunId,
     voices: readonly SoundFontVoicePlan[],
   ): Result<void, AudioError>;
-  send(run: RunId, messages: readonly TimedMidiOutputMessage[]): void;
+  send(run: RunId, messages: readonly TimedMidiControlMessage[]): void;
   cancelControls(run: RunId, from: AudioSeconds): void;
   cancelRun(run: RunId, at: AudioSeconds): void;
   cancelVoices(run: RunId, voices: readonly VoiceId[], at: AudioSeconds): void;
@@ -246,6 +246,9 @@ export interface MidiInputPort {
   disconnect(): void;
 }
 
+export type MidiControlOutputMessage = MidiControlMessage &
+  Readonly<{ channel: number }>;
+
 export type MidiOutputMessage =
   | Readonly<{
       type: 'note-on';
@@ -254,14 +257,12 @@ export type MidiOutputMessage =
       velocity: Velocity;
     }>
   | Readonly<{ type: 'note-off'; channel: number; note: MidiNote }>
-  | Readonly<{
-      type: 'control-change';
-      channel: number;
-      controller: number;
-      value: number;
-    }>
-  | Readonly<{ type: 'program-change'; channel: number; program: number }>
-  | Readonly<{ type: 'pitch-bend'; channel: number; value: number }>;
+  | MidiControlOutputMessage;
+
+export type TimedMidiControlMessage = Readonly<{
+  at: AudioSeconds;
+  message: MidiControlOutputMessage;
+}>;
 
 export type TimedMidiOutputMessage = Readonly<{
   at: AudioSeconds;

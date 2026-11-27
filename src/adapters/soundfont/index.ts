@@ -5,7 +5,7 @@ import type {
   SoundFontError,
   SoundFontPort,
   SoundFontVoicePlan,
-  TimedMidiOutputMessage,
+  TimedMidiControlMessage,
 } from '../../ports';
 import type {
   SoundFontWorkletRequest,
@@ -301,7 +301,7 @@ export function createSoundFontPort(
         );
       }
     },
-    send(run: RunId, messages: readonly TimedMidiOutputMessage[]) {
+    send(run: RunId, messages: readonly TimedMidiControlMessage[]) {
       try {
         const request: SoundFontWorkletRequest = {
           type: 'send',

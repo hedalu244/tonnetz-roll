@@ -147,7 +147,6 @@ describe('C07 MIDI output', () => {
     const input = structuredClone({ project, trackIds });
     const at = audioSeconds(1);
     expect(passthroughChaseAt(project, tick10.value, at, trackIds)).toEqual([
-      { at, message: { type: 'program-change', channel: 4, program: 8 } },
       {
         at,
         message: {
@@ -157,6 +156,7 @@ describe('C07 MIDI output', () => {
           value: 22,
         },
       },
+      { at, message: { type: 'program-change', channel: 4, program: 8 } },
     ]);
     expect(
       passthroughChaseAt(

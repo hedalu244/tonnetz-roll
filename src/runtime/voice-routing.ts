@@ -22,7 +22,7 @@ import type {
   NoteVoicePlan,
   SoundFontPort,
   SoundFontVoicePlan,
-  TimedMidiOutputMessage,
+  TimedMidiControlMessage,
   VoicePlan,
 } from '../ports';
 import type { createMidiOutput } from './midi-output';
@@ -61,7 +61,7 @@ type DestinationOutput = Readonly<{
   cancelRun: (run: RunId, at: AudioSeconds) => void;
   sendControls?: (
     run: RunId,
-    messages: readonly TimedMidiOutputMessage[],
+    messages: readonly TimedMidiControlMessage[],
   ) => void;
   cancelQueuedControls?: (run: RunId, from: AudioSeconds) => void;
   stop?: (at: AudioSeconds) => void;

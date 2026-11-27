@@ -20,7 +20,7 @@ const forbidden = [
       path: '^src/',
       pathNot: [
         '^src/core/midi/',
-        '^src/adapters/(smf|web-midi)/',
+        '^src/adapters/(smf|web-midi|soundfont)/',
         '^src/application/interaction/step-input\\.ts$',
         '^src/application/interaction/recording\\.ts$',
         '^src/application/transport/midi-output\\.ts$',
