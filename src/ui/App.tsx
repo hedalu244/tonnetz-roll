@@ -20,6 +20,7 @@ import type {
   ViewConfig,
   TonnetzShape,
   TonnetzShapePresets,
+  TonnetzDisplayPreferences,
   SoundPreferences,
   TonnetzDeformation,
 } from '../application/config';
@@ -76,6 +77,7 @@ export type AppSettings = Readonly<{
   defaultClickLengths: PointerClickLengthVariants;
   defaultLayout: LayoutPreferences;
   defaultTonnetzShape: TonnetzShape;
+  defaultTonnetzDisplay: TonnetzDisplayPreferences;
   defaultTonnetzDeformation: TonnetzDeformation;
   tonnetzShapePresets: TonnetzShapePresets;
   tonnetzControlRanges: Readonly<{
@@ -411,6 +413,7 @@ export function App({ controller, settings }: AppProps) {
               deformation={snapshot.tonnetzDeformation}
               space={snapshot.editor.project.space}
               defaultShape={settings.defaultTonnetzShape}
+              defaultTonnetzDisplay={settings.defaultTonnetzDisplay}
               defaultDeformation={settings.defaultTonnetzDeformation}
               presets={settings.tonnetzShapePresets}
               controlRanges={settings.tonnetzControlRanges}

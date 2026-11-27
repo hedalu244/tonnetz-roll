@@ -233,6 +233,111 @@ test('changes label sizing immediately and restores both values after reload', a
   await expect(page.locator('.tonnetz-node-label').first()).toBeVisible();
 });
 
+test('resets node display preferences and preserves shape, deformation, and spelling', async ({
+  page,
+}) => {
+  await page.goto('/');
+  const dialog = await openShape(page);
+  const reset = dialog.getByRole('button', {
+    name: 'ノードの表示を既定に戻す',
+    exact: true,
+  });
+  await expect(reset).toBeDisabled();
+
+  const nodeSize = dialog.getByRole('spinbutton', { name: 'ノードの大きさ' });
+  const pitchClassGlow = dialog.getByRole('checkbox', {
+    name: 'サブ発光を表示',
+  });
+  const ringWidth = dialog.getByRole('spinbutton', { name: 'リングの太さ' });
+  const labelFontRatio = dialog.getByRole('spinbutton', {
+    name: '文字サイズ',
+  });
+  const labelMinFontPx = dialog.getByRole('spinbutton', {
+    name: '文字の最小サイズ',
+  });
+
+  await nodeSize.fill('1.2');
+  await pitchClassGlow.uncheck();
+  await ringWidth.fill('0.25');
+  await labelFontRatio.fill('0.8');
+  await labelMinFontPx.fill('15');
+  await dialog.getByLabel('トネッツ図のプリセット').selectOption('janko');
+  await dialog.getByRole('checkbox', { name: '左右反転' }).check();
+  await dialog
+    .getByRole('checkbox', { name: 'トネッツ図の上で異名同音を区別' })
+    .check();
+  await expect(reset).toBeEnabled();
+
+  const savedSettings = () =>
+    page.evaluate(() =>
+      JSON.parse(localStorage.getItem('tonnetz-roll.settings') ?? '{}'),
+    );
+  await expect.poll(savedSettings).toMatchObject({
+    tonnetzDisplay: {
+      nodeSize: 1.2,
+      pitchClassGlow: false,
+      ringWidthRatio: 0.25,
+      labelFontRatio: 0.8,
+      labelMinFontPx: 15,
+    },
+    tonnetzDeformation: { mirrored: true },
+    layout: { tonnetzSpelledLabels: true },
+  });
+  const beforeReset = await savedSettings();
+  const expectResetState = async (target: Locator) => {
+    await expect(
+      target.getByRole('spinbutton', { name: 'ノードの大きさ' }),
+    ).toHaveValue('0.7');
+    await expect(
+      target.getByRole('checkbox', { name: 'サブ発光を表示' }),
+    ).toBeChecked();
+    await expect(
+      target.getByRole('spinbutton', { name: 'リングの太さ' }),
+    ).toHaveValue('0.1');
+    await expect(
+      target.getByRole('spinbutton', { name: '文字サイズ' }),
+    ).toHaveValue('0.464');
+    await expect(
+      target.getByRole('spinbutton', { name: '文字の最小サイズ' }),
+    ).toHaveValue('9');
+    await expect(
+      target.getByRole('button', { name: 'ノードの表示を既定に戻す' }),
+    ).toBeDisabled();
+    await expect(target.getByLabel('トネッツ図のプリセット')).toHaveValue(
+      'janko',
+    );
+    await expect(
+      target.getByRole('checkbox', { name: '左右反転' }),
+    ).toBeChecked();
+    await expect(
+      target.getByRole('checkbox', {
+        name: 'トネッツ図の上で異名同音を区別',
+      }),
+    ).toBeChecked();
+  };
+  await reset.scrollIntoViewIfNeeded();
+  await reset.click();
+
+  await expectResetState(dialog);
+
+  const expectedSettings = {
+    ...beforeReset,
+    tonnetzDisplay: {
+      nodeSize: 0.7,
+      pitchClassGlow: true,
+      ringWidthRatio: 0.1,
+      labelFontRatio: 13 / 28,
+      labelMinFontPx: 9,
+    },
+  };
+  await expect.poll(savedSettings).toEqual(expectedSettings);
+
+  await page.reload();
+  const restored = await openShape(page);
+  await expectResetState(restored);
+  await expect.poll(savedSettings).toEqual(expectedSettings);
+});
+
 test('changes geometry immediately, preserves row alignment and restores settings after reload', async ({
   page,
 }) => {

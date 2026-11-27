@@ -161,6 +161,8 @@ Yからの入力は `stepAtY` と `representGridStep`、音高の移動は `step
 
 Sceneはノード半径に `tonnetzDisplay.labelFontRatio` を掛けてラベルの文字サイズを求め、CSSピクセルで `tonnetzDisplay.labelMinFontPx` 以上のときにラベルを出す。文字サイズの比は有限の正数、最小サイズは0以上の有限の数とする。既定値とスライダー範囲は `defaults.ts` を参照する。
 
+「ノードの表示」の「既定に戻す」にはcompositionから `TonnetzDisplayPreferences` の既定値を渡す。現在値と既定値を比較して押せるかを決め、押すと既定値を1回の `update-tonnetz-display` で送る。
+
 **プリセット:** 定義は `defaults.ts` の `DEFAULT_TONNETZ_SHAPE_PRESETS` に置く。名前と利用者向けの選択は[spec 第3.18節](spec.md#section-3-18)、値は設定の正本を参照する。`wicki-hayden-vertical` は12平均律でオクターブを垂直にする。非12平均律への拡張は第4.7節で扱う。
 
 - 3-limitの格子では短3度・長3度・完全5度のどの2本も全体を張らない(第4.1節)。プリセットは見やすい配置を優先し、綴りを保つ軸はカスタムで指定できる。

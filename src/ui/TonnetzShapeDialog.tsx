@@ -65,6 +65,7 @@ type Props = Readonly<{
   deformation: TonnetzDeformation;
   space: MusicalSpace;
   defaultShape: TonnetzShape;
+  defaultTonnetzDisplay: TonnetzDisplayPreferences;
   defaultDeformation: TonnetzDeformation;
   presets: TonnetzShapePresets;
   controlRanges: ControlRanges;
@@ -83,6 +84,7 @@ export function TonnetzShapeDialog({
   deformation,
   space,
   defaultShape,
+  defaultTonnetzDisplay,
   defaultDeformation,
   presets,
   controlRanges,
@@ -522,6 +524,12 @@ export function TonnetzShapeDialog({
           />
           <small>これより小さい文字を非表示（px）</small>
         </div>
+        <ResetButton
+          label="ノードの表示"
+          disabled={sameConfigValue(tonnetzDisplay, defaultTonnetzDisplay)}
+          onClick={() => updateDisplay(defaultTonnetzDisplay)}
+          className="tonnetz-shape-section-button"
+        />
       </section>
       <section className="tonnetz-shape-major-section tonnetz-spelling-settings">
         <h3>音名</h3>
