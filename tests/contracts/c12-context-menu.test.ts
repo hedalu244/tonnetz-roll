@@ -85,6 +85,7 @@ function runtime(selection: readonly string[] = []): EditorController {
     initialNotices: [],
     autosaveDelayMs: TEST_AUTOSAVE_DELAY_MS,
     recovered: null,
+    initialFile: null,
   });
   const audio: AudioPort = {
     ensureReady: async () => ok(undefined),

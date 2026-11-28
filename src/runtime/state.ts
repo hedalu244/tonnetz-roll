@@ -28,6 +28,7 @@ import type {
   MidiEncoder,
   MidiInputPort,
   MidiOutputPort,
+  OpenedFile,
   SoundFontPort,
   ProjectDecoder,
   ProjectEncoder,
@@ -68,6 +69,7 @@ export type EditorInitialState = Readonly<{
   initialNotices: readonly string[];
   autosaveDelayMs: number;
   recovered: AutosaveRecord | null;
+  initialFile: OpenedFile | null;
 }>;
 
 export type TimelineEditorTarget = Readonly<{

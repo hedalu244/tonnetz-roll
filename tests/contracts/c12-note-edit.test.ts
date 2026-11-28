@@ -160,6 +160,7 @@ function runtime(
     initialNotices: overrides.initialNotices ?? [],
     autosaveDelayMs: TEST_AUTOSAVE_DELAY_MS,
     recovered: null,
+    initialFile: overrides.initialFile ?? null,
   });
   return createEditor(initial, {
     nextNoteId: ids,

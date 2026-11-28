@@ -154,6 +154,7 @@ function createRuntime(
     initialNotices: [],
     autosaveDelayMs: TEST_AUTOSAVE_DELAY_MS,
     recovered: null,
+    initialFile: null,
   });
   let noteId = 0;
   let runId = 0;

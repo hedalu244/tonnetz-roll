@@ -198,6 +198,7 @@ function createRuntime(
     initialNotices: [],
     autosaveDelayMs: TEST_AUTOSAVE_DELAY_MS,
     recovered: null,
+    initialFile: null,
   });
   let nextRun = 0;
   let nextNote = 0;

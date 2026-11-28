@@ -15,7 +15,7 @@ import {
 import { createBrowserSettingsPort } from '../adapters/browser-settings';
 import { createBrowserAutosavePort } from '../adapters/browser-autosave';
 import { resolveAppearance, resolveConfig } from '../application/config';
-import type { AutosaveRecord } from '../ports';
+import type { AutosaveRecord, OpenedFile } from '../ports';
 import { startupConfigNotices } from './startup-notices';
 import {
   createDefaultAudioConfig,
@@ -44,7 +44,9 @@ import {
   DEFAULT_TONNETZ_DEFORMATION,
   DEFAULT_TONNETZ_CONTROL_RANGES,
   DEFAULT_SOUNDFONT_LOAD_TIMEOUT_MS,
+  DEMO_SONG,
 } from './defaults';
+import { loadDemoSong } from './demo-song';
 import './styles.css';
 
 const rootElement = document.getElementById('root');
@@ -60,12 +62,33 @@ async function startApplication(): Promise<void> {
   const defaultConfig = createDefaultAppConfig();
   const initialNotices: string[] = [];
   let recovered: AutosaveRecord | null = null;
+  let autosaveReadSucceeded = false;
   try {
     const loaded = await autosave.read();
-    if (loaded.ok) recovered = loaded.value;
-    else initialNotices.push(loaded.error.message);
+    if (loaded.ok) {
+      autosaveReadSucceeded = true;
+      recovered = loaded.value;
+    } else initialNotices.push(loaded.error.message);
   } catch {
     initialNotices.push('自動保存を読み込めませんでした。');
+  }
+  let initialFile: OpenedFile | null = null;
+  if (
+    autosaveReadSucceeded &&
+    recovered === null &&
+    import.meta.env.VITE_DEMO_SONG !== 'off'
+  ) {
+    const url = new URL(
+      `${import.meta.env.BASE_URL}${DEMO_SONG.path}`,
+      globalThis.location.href,
+    ).href;
+    const loadedDemo = await loadDemoSong(
+      globalThis.fetch,
+      url,
+      DEMO_SONG.fileName,
+    );
+    if (loadedDemo.ok) initialFile = loadedDemo.value;
+    else initialNotices.push(loadedDemo.error);
   }
   let storedConfig: unknown = undefined;
   try {
@@ -119,6 +142,7 @@ async function startApplication(): Promise<void> {
       initialNotices: Object.freeze(initialNotices),
       autosaveDelayMs: DEFAULT_AUTOSAVE_DELAY_MS,
       recovered,
+      initialFile,
     },
     {
       nextNoteId: () => crypto.randomUUID(),

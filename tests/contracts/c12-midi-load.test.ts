@@ -197,6 +197,7 @@ function createRuntime(
     initialNotices: options.initial?.initialNotices ?? [],
     autosaveDelayMs: options.initial?.autosaveDelayMs ?? TEST_AUTOSAVE_DELAY_MS,
     recovered: options.initial?.recovered ?? null,
+    initialFile: options.initial?.initialFile ?? null,
   });
   let nextId = 0;
   return createEditor(initial, {

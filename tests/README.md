@@ -24,12 +24,14 @@ AudioWorklet の中で動く部品(`src/adapters/soundfont/queue.ts` と、port 
 | `npm run test:io`          | C08、C09           |
 | `npm run test:runtime`     | C12                |
 
-| E2E コマンド                  | 対象ファイル                                                                                                                                                              |
-| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `npm run test:e2e:appearance` | appearance, appearance-layout, appearance-mixing, keyboard-appearance, glow, toolbar, tonnetz-shape                                                                       |
-| `npm run test:e2e:editing`    | indirect-input, note-edit, selection, navigation, scale, tracks, layout, area-resize, mouse-input, mouse-integration, timeline-lanes, area-display, mouse-keys            |
-| `npm run test:e2e:playback`   | playback, step-input, audio-envelope, soundfont-audio, recording, midi-output                                                                                             |
-| `npm run test:e2e:files`      | project-file, midi-analysis, settings, key-bindings, mouse-start-bindings, mouse-helper-bindings, mouse-binding-conflicts, mouse-binding-input, operation-settings, smoke |
+| E2E コマンド                  | 対象ファイル                                                                                                                                                                         |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `npm run test:e2e:appearance` | appearance, appearance-layout, appearance-mixing, keyboard-appearance, glow, toolbar, tonnetz-shape                                                                                  |
+| `npm run test:e2e:editing`    | indirect-input, note-edit, selection, navigation, scale, tracks, layout, area-resize, mouse-input, mouse-integration, timeline-lanes, area-display, mouse-keys                       |
+| `npm run test:e2e:playback`   | playback, step-input, audio-envelope, soundfont-audio, recording, midi-output                                                                                                        |
+| `npm run test:e2e:files`      | project-file, midi-analysis, settings, key-bindings, mouse-start-bindings, mouse-helper-bindings, mouse-binding-conflicts, mouse-binding-input, operation-settings, smoke, demo-song |
+
+Playwright は `4174` の e2e mode サーバーと `4173` の通常サーバーを起動する。通常の `chrome` project は `4174` を使い、`.env.e2e` の `VITE_DEMO_SONG=off` によってデモ起動を無効にする。`demo` project は `4173` を使い、`demo-song.spec.ts` だけを実行してデモ起動を検証する。両サーバーとも CI 以外では既存サーバーを再利用する。
 
 ## master へ送る前
 

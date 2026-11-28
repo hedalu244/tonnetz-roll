@@ -20,6 +20,13 @@ export function createEditor(
     const previousCheckpoint = modules.snapshot.captureRuntimeCheckpoint();
     modules.autosave.restore(modules.projectFile.replaceProject);
     modules.snapshot.publishIfChanged(previousCheckpoint);
+  } else if (initial.initialFile !== null) {
+    const previousCheckpoint = modules.snapshot.captureRuntimeCheckpoint();
+    modules.projectFile.requestDroppedFile(
+      initial.initialFile.name,
+      initial.initialFile.bytes,
+    );
+    modules.snapshot.publishIfChanged(previousCheckpoint);
   }
   const unsubscribeMidi = ports.midiInput.subscribe((event) => {
     if (!modules.recording.handleMidiInput(event))

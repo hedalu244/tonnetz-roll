@@ -114,6 +114,7 @@ function createRuntime(
     initialNotices: [],
     autosaveDelayMs: TEST_AUTOSAVE_DELAY_MS,
     recovered: null,
+    initialFile: null,
   });
   return createEditor(initial, {
     nextNoteId: () => `project-file-note-${++nextNoteId}`,

@@ -167,6 +167,7 @@ function createRuntime(
     initialNotices: [],
     autosaveDelayMs: TEST_AUTOSAVE_DELAY_MS,
     recovered: null,
+    initialFile: null,
   });
   const audioTime = makeAudioSeconds(0);
   if (!audioTime.ok) throw new Error('zero is a valid audio time');

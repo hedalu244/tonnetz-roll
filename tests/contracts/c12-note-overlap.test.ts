@@ -180,6 +180,7 @@ function runtime(
     initialNotices: [],
     autosaveDelayMs: TEST_AUTOSAVE_DELAY_MS,
     recovered: null,
+    initialFile: null,
   });
   let nextId = 0;
   let runId = 0;

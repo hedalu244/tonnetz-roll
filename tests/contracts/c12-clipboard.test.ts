@@ -166,6 +166,7 @@ function runtime(
     initialNotices: [],
     autosaveDelayMs: TEST_AUTOSAVE_DELAY_MS,
     recovered: null,
+    initialFile: null,
   });
   let nextId = 0;
   return createEditor(initial, {

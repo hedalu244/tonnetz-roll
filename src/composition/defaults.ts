@@ -67,6 +67,10 @@ import type {
 import type { GridSpec } from '../core/timeline';
 
 const DEFAULT_PPQ = 960 satisfies number;
+export const DEMO_SONG = Object.freeze({
+  path: 'demo/salut-d-amour.mid',
+  fileName: "Salut d'Amour.mid",
+} as const);
 export const DEFAULT_SOUND_PREFERENCES: SoundPreferences = Object.freeze({
   output: 'built-in',
   soundFontName: null,

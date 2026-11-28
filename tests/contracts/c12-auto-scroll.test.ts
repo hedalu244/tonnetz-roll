@@ -117,6 +117,7 @@ function runtime(
     initialNotices: [],
     autosaveDelayMs: TEST_AUTOSAVE_DELAY_MS,
     recovered: null,
+    initialFile: null,
   });
   const audio: AudioPort = {
     ensureReady: async () => ok(undefined),

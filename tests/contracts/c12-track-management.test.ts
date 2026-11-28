@@ -96,6 +96,7 @@ function makeEditor(project: Project, audio = makeAudio()): EditorController {
     initialNotices: [],
     autosaveDelayMs: TEST_AUTOSAVE_DELAY_MS,
     recovered: null,
+    initialFile: null,
   });
   return createEditor(initial, {
     nextNoteId: () => `track-management-note-${++id}`,

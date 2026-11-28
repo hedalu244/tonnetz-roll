@@ -62,6 +62,7 @@ function createRuntime(
     initialNotices,
     autosaveDelayMs: TEST_AUTOSAVE_DELAY_MS,
     recovered: null,
+    initialFile: null,
   });
   return createEditor(initial, {
     nextNoteId: () => 'settings-note',
@@ -755,6 +756,7 @@ describe('C12 settings runtime', () => {
       initialNotices: [],
       autosaveDelayMs: TEST_AUTOSAVE_DELAY_MS,
       recovered: null,
+      initialFile: null,
     });
     const editor = createEditor(initial, {
       nextNoteId: () => 'initial-note',

@@ -11,6 +11,7 @@ import { makeAudioSeconds, ok } from '../../src/core/model';
 import type { EditorController } from '../../src/application/interaction';
 import type {
   AudioPort,
+  AutosavePort,
   ConfigStoragePort,
   MidiInputEvent,
   MidiInputPort,
@@ -18,6 +19,9 @@ import type {
   SoundFontPort,
   FilePort,
   TimerPort,
+  MidiDecoder,
+  ProjectEncoder,
+  ProjectDecoder,
 } from '../../src/ports';
 import { dispatchEditorIntent, type EditorIntentInput } from './editor-intent';
 import { createEditor, type EditorInitialState } from '../../src/runtime';
@@ -115,6 +119,10 @@ export function createRuntime(
     soundFont?: SoundFontPort;
     files?: FilePort;
     nextRunId?: () => string;
+    autosave?: AutosavePort;
+    decodeMidi?: MidiDecoder;
+    encodeProject?: ProjectEncoder;
+    decodeProject?: ProjectDecoder;
   }> = {},
 ): EditorController {
   const project = overrides.project ?? createDefaultProject();
@@ -134,7 +142,8 @@ export function createRuntime(
     config: overrides.config ?? DEFAULT_APP_CONFIG,
     initialNotices: overrides.initialNotices ?? [],
     autosaveDelayMs: TEST_AUTOSAVE_DELAY_MS,
-    recovered: null,
+    recovered: overrides.recovered ?? null,
+    initialFile: overrides.initialFile ?? null,
   });
   return createEditor(initial, {
     nextNoteId: idFactory,
@@ -142,14 +151,16 @@ export function createRuntime(
     nextRunId: ports.nextRunId ?? (() => 'runtime-run'),
     audio: ports.audio ?? idleAudioPort(),
     timers: ports.timers ?? IDLE_TIMERS,
-    autosave: NOOP_AUTOSAVE_PORT,
+    autosave: ports.autosave ?? NOOP_AUTOSAVE_PORT,
     files: ports.files ?? DEFAULT_TEST_FILE_PORT,
-    decodeMidi: () => ({
-      ok: false,
-      error: { code: 'InvalidFile', message: 'unused decoder' },
-    }),
-    decodeProject: UNUSED_PROJECT_DECODER,
-    encodeProject: UNUSED_PROJECT_ENCODER,
+    decodeMidi:
+      ports.decodeMidi ??
+      (() => ({
+        ok: false,
+        error: { code: 'InvalidFile', message: 'unused decoder' },
+      })),
+    decodeProject: ports.decodeProject ?? UNUSED_PROJECT_DECODER,
+    encodeProject: ports.encodeProject ?? UNUSED_PROJECT_ENCODER,
     encodeMidi: UNUSED_MIDI_ENCODER,
     config: ports.config ?? NOOP_CONFIG_STORAGE,
     midiInput: ports.midiInput ?? NOOP_MIDI_INPUT_PORT,

@@ -148,6 +148,7 @@ function runtime(options: RuntimeOptions = {}): {
     initialNotices: [],
     autosaveDelayMs: TEST_AUTOSAVE_DELAY_MS,
     recovered: options.recovered ?? null,
+    initialFile: null,
   });
   const editor = createEditor(initial, {
     nextNoteId: () => `autosave-note-${++nextNoteId}`,
