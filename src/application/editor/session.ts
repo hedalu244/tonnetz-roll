@@ -30,6 +30,7 @@ export type EditorSession = Readonly<{
   followPlayback: boolean;
   barNavigationFromPlaybackHead: boolean;
   seekPlaybackOnHeadMove: boolean;
+  playFromInsertedNotes: boolean;
   loop: LoopRange | null;
   loopEnabled: boolean;
   metronomeEnabled: boolean;

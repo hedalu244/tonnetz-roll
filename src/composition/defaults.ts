@@ -114,6 +114,7 @@ const DEFAULT_SNAP_ENABLED = true satisfies boolean;
 const DEFAULT_FOLLOW_PLAYBACK = true satisfies boolean;
 const DEFAULT_BAR_NAVIGATION_FROM_PLAYBACK_HEAD = false satisfies boolean;
 const DEFAULT_SEEK_PLAYBACK_ON_HEAD_MOVE = false satisfies boolean;
+const DEFAULT_PLAY_FROM_INSERTED_NOTES = false satisfies boolean;
 const DEFAULT_LOOP_ENABLED = false satisfies boolean;
 const DEFAULT_METRONOME_ENABLED = false satisfies boolean;
 export const DEFAULT_PASTE_TO_SOURCE_TRACK = false satisfies boolean;
@@ -1238,6 +1239,7 @@ export function createDefaultAppConfig(): AppConfig {
       followPlayback: DEFAULT_FOLLOW_PLAYBACK,
       barNavigationFromPlaybackHead: DEFAULT_BAR_NAVIGATION_FROM_PLAYBACK_HEAD,
       seekPlaybackOnHeadMove: DEFAULT_SEEK_PLAYBACK_ON_HEAD_MOVE,
+      playFromInsertedNotes: DEFAULT_PLAY_FROM_INSERTED_NOTES,
       metronomeEnabled: DEFAULT_METRONOME_ENABLED,
       pasteToSourceTrack: DEFAULT_PASTE_TO_SOURCE_TRACK,
       velocityLaneVisible: DEFAULT_VELOCITY_LANE_VISIBLE,
@@ -1438,6 +1440,7 @@ export function createDefaultSession(project: Project): EditorSession {
     followPlayback: DEFAULT_FOLLOW_PLAYBACK,
     barNavigationFromPlaybackHead: DEFAULT_BAR_NAVIGATION_FROM_PLAYBACK_HEAD,
     seekPlaybackOnHeadMove: DEFAULT_SEEK_PLAYBACK_ON_HEAD_MOVE,
+    playFromInsertedNotes: DEFAULT_PLAY_FROM_INSERTED_NOTES,
     loop: null,
     loopEnabled: DEFAULT_LOOP_ENABLED,
     metronomeEnabled: DEFAULT_METRONOME_ENABLED,

@@ -310,6 +310,7 @@ export type UserPreferences = Readonly<{
   followPlayback: boolean;
   barNavigationFromPlaybackHead: boolean;
   seekPlaybackOnHeadMove: boolean;
+  playFromInsertedNotes: boolean;
   metronomeEnabled: boolean;
   pasteToSourceTrack: boolean;
   velocityLaneVisible: boolean;

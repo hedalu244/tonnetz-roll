@@ -441,6 +441,58 @@ test('extends an unranged whole-song loop when a note is added after its old end
   await stopButton.click();
 });
 
+test('seeks to the inserted note start while the edit head follows its end', async ({
+  page,
+}) => {
+  const config = createDefaultAppConfig();
+  await installSavedSettings(page, {
+    preferences: {
+      ...config.preferences,
+      headAfterInsert: 'drag-end',
+      seekPlaybackOnHeadMove: true,
+      playFromInsertedNotes: true,
+    },
+  });
+  await page.goto('/');
+  await openFile(page, 'long.mid', longNoteMidi());
+  await expect(page.locator('.piano-note')).toHaveCount(1);
+  await page.getByRole('button', { name: '全体表示', exact: true }).click();
+
+  await page.getByRole('button', { name: '再生', exact: true }).click();
+  const stopButton = page.getByRole('button', { name: '停止', exact: true });
+  await expect(stopButton).toBeVisible();
+  const playHead = page.locator('.head-overlay .play-head-line');
+  await page.keyboard.press('Home');
+  const initialPlayHeadX = Number(await playHead.getAttribute('x1'));
+  const original = await page
+    .locator('.piano-note-shape')
+    .first()
+    .boundingBox();
+  const roll = await page.getByTestId('piano-roll-area').boundingBox();
+  const row = await page.locator('.piano-row[data-step="4"]').boundingBox();
+  if (original === null || roll === null || row === null)
+    throw new Error('ノート入力位置を取得できません。');
+  const point = {
+    x: original.x + original.width / 2,
+    y: row.y + row.height / 2,
+  };
+  if (point.x >= roll.x + roll.width || point.x <= roll.x)
+    throw new Error('追加ノートの入力位置が表示範囲外です。');
+  await page.mouse.move(point.x, point.y);
+  await page.mouse.down();
+  await page.mouse.move(point.x + original.width / 4, point.y, { steps: 4 });
+  await page.mouse.up();
+  await expect(page.locator('.piano-note')).toHaveCount(2);
+
+  const editHead = page.locator('.head-overlay .edit-head-line');
+  const currentPlayHeadX = Number(await playHead.getAttribute('x1'));
+  expect(Math.abs(currentPlayHeadX - initialPlayHeadX)).toBeGreaterThan(50);
+  const playHeadX = Number(await playHead.getAttribute('x1'));
+  const editHeadX = Number(await editHead.getAttribute('x1'));
+  expect(editHeadX).toBeGreaterThan(playHeadX + 5);
+  if (await stopButton.isVisible()) await stopButton.click();
+});
+
 test('plays notes with a moving playhead, stops by Space, and stops at the natural end', async ({
   page,
 }) => {

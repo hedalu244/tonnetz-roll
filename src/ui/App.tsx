@@ -77,6 +77,7 @@ export type AppSettings = Readonly<{
   defaultPlaybackNavigation: Readonly<{
     barNavigationFromPlaybackHead: boolean;
     seekPlaybackOnHeadMove: boolean;
+    playFromInsertedNotes: boolean;
   }>;
   defaultClickLengths: PointerClickLengthVariants;
   defaultLayout: LayoutPreferences;
@@ -334,6 +335,7 @@ export function App({ controller, settings }: AppProps) {
           snapshot.editor.session.barNavigationFromPlaybackHead
         }
         seekPlaybackOnHeadMove={snapshot.editor.session.seekPlaybackOnHeadMove}
+        playFromInsertedNotes={snapshot.editor.session.playFromInsertedNotes}
         defaultPlaybackNavigation={settings.defaultPlaybackNavigation}
         onIntent={onIntent}
         onClose={onOperationSettingsClose}

@@ -69,7 +69,12 @@ export function createClipboard(
         routeByNote.get(note) ?? context.state.editor.session.editTrackId,
       commandContext,
     );
-    if (!dependencies.noteCommands.commitNoteCommand(commit)) return;
+    if (
+      !dependencies.noteCommands.commitNoteCommand(commit, undefined, {
+        insertedInput: true,
+      })
+    )
+      return;
     if (destinations.missingSource)
       context.addNotice(
         'コピー元のトラックがないノートを編集対象へ貼り付けました。',

@@ -214,6 +214,7 @@ export type EditorIntent =
       patch: Readonly<{
         barNavigationFromPlaybackHead?: boolean;
         seekPlaybackOnHeadMove?: boolean;
+        playFromInsertedNotes?: boolean;
       }>;
     }>
   | Readonly<{ type: 'set-paste-to-source-track'; value: boolean }>

@@ -8,7 +8,7 @@ import type {
 import type { MousePreferences, ShortcutCommand } from '../application/config';
 import type { EditorScene } from '../application/scene';
 import type { Point, Rect } from '../core/geometry';
-import type { NoteId } from '../core/model';
+import type { NoteId, Tick } from '../core/model';
 import { createPointerActions } from './pointer-actions';
 import { createPointerAutoScroll } from './pointer-auto-scroll';
 import { createPointerGesture } from './pointer-gesture';
@@ -45,6 +45,8 @@ type PointerDependencies = Readonly<{
   openContextMenu(point: Point, targetId: NoteId | null): void;
   runShortcut(command: ShortcutCommand): void;
   suspendFollowPlayback(): void;
+  isPlaying(): boolean;
+  seekPlayback(head: Tick): boolean;
 }>;
 
 export function createPointer(
@@ -71,6 +73,8 @@ export function createPointer(
     stopAutoScroll: autoScroll.stop,
     prepareAutoScrollInput: autoScroll.prepareInput,
     adjustAutoScrollMarquee: autoScroll.adjustMarquee,
+    isPlaying: dependencies.isPlaying,
+    seekPlayback: dependencies.seekPlayback,
   });
   const navigation = createPointerNavigation(context, {
     viewportContext: dependencies.viewportContext,

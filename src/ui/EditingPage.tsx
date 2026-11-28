@@ -30,6 +30,7 @@ type Props = Readonly<{
   onClickLengthChange: (clickLength: PointerClickLength) => void;
   barNavigationFromPlaybackHead: boolean;
   seekPlaybackOnHeadMove: boolean;
+  playFromInsertedNotes: boolean;
   onIntent: (intent: EditorIntent) => void;
 }>;
 type EditingPatch = NonNullable<NonNullable<ConfigPatch['mouse']>['editing']>;
@@ -161,6 +162,7 @@ export function EditingPage({
   onClickLengthChange,
   barNavigationFromPlaybackHead,
   seekPlaybackOnHeadMove,
+  playFromInsertedNotes,
   onIntent,
 }: Props) {
   const editing = mouse.editing;
@@ -437,6 +439,17 @@ export function EditingPage({
               onIntent({
                 type: 'update-playback-navigation',
                 patch: { seekPlaybackOnHeadMove: value },
+              })
+            }
+          />
+          <CheckboxControl
+            label="再生中のノート入力後に入力範囲の先頭から再生する"
+            value={playFromInsertedNotes}
+            description="入力後の編集ヘッド位置とは独立しています。録音中は再生位置を移動しません。"
+            onChange={(value) =>
+              onIntent({
+                type: 'update-playback-navigation',
+                patch: { playFromInsertedNotes: value },
               })
             }
           />

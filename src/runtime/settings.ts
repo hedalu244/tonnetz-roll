@@ -171,6 +171,8 @@ export function createSettings(context: EditorRuntimeContext) {
       previousSession.seekPlaybackOnHeadMove !== session.seekPlaybackOnHeadMove
     )
       preferences.seekPlaybackOnHeadMove = session.seekPlaybackOnHeadMove;
+    if (previousSession.playFromInsertedNotes !== session.playFromInsertedNotes)
+      preferences.playFromInsertedNotes = session.playFromInsertedNotes;
     if (previousSession.metronomeEnabled !== session.metronomeEnabled)
       preferences.metronomeEnabled = session.metronomeEnabled;
     if (previousSession.pasteToSourceTrack !== session.pasteToSourceTrack)

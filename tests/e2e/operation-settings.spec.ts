@@ -35,14 +35,19 @@ test('persists the head-after-edit preference across reloads', async ({
   const seekPreference = dialog.getByLabel(
     '再生中のヘッド移動で再生位置も移動する',
   );
+  const insertedNotesPreference = dialog.getByLabel(
+    '再生中のノート入力後に入力範囲の先頭から再生する',
+  );
   await expect(dialog).toContainText('録音中は再生位置を移動しません。');
   await barPreference.check();
   await seekPreference.check();
+  await insertedNotesPreference.check();
   await expect
     .poll(async () => (await readSavedSettings(page))?.preferences)
     .toMatchObject({
       barNavigationFromPlaybackHead: true,
       seekPlaybackOnHeadMove: true,
+      playFromInsertedNotes: true,
     });
   await preference.selectOption('position');
   await expect
@@ -64,6 +69,11 @@ test('persists the head-after-edit preference across reloads', async ({
   ).toBeChecked();
   await expect(
     reloadedDialog.getByLabel('再生中のヘッド移動で再生位置も移動する'),
+  ).toBeChecked();
+  await expect(
+    reloadedDialog.getByLabel(
+      '再生中のノート入力後に入力範囲の先頭から再生する',
+    ),
   ).toBeChecked();
 });
 
@@ -1075,6 +1085,7 @@ test('restores all operation settings only after confirmation', async ({
       ...defaults.preferences,
       barNavigationFromPlaybackHead: true,
       seekPlaybackOnHeadMove: true,
+      playFromInsertedNotes: true,
       snapEnabled: false,
       grid: { ...defaults.preferences.grid, noteQuarters: 0.5 },
     },
@@ -1107,6 +1118,9 @@ test('restores all operation settings only after confirmation', async ({
   ).toBeChecked();
   await expect(
     dialog.getByLabel('再生中のヘッド移動で再生位置も移動する'),
+  ).toBeChecked();
+  await expect(
+    dialog.getByLabel('再生中のノート入力後に入力範囲の先頭から再生する'),
   ).toBeChecked();
 
   const restore = dialog.getByRole('button', {
@@ -1152,6 +1166,9 @@ test('restores all operation settings only after confirmation', async ({
   await expect(
     dialog.getByLabel('再生中のヘッド移動で再生位置も移動する'),
   ).toBeChecked({ checked: defaults.preferences.seekPlaybackOnHeadMove });
+  await expect(
+    dialog.getByLabel('再生中のノート入力後に入力範囲の先頭から再生する'),
+  ).toBeChecked({ checked: defaults.preferences.playFromInsertedNotes });
   await expect
     .poll(
       async () =>

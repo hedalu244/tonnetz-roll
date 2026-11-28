@@ -102,6 +102,7 @@ describe('C10 config resolution', () => {
       seekPlaybackOnHeadMove: 'yes',
     };
     delete preferences.barNavigationFromPlaybackHead;
+    delete preferences.playFromInsertedNotes;
     const input = deepFreeze({
       ...defaults,
       preferences,
@@ -113,6 +114,9 @@ describe('C10 config resolution', () => {
     expect(result.config.preferences.seekPlaybackOnHeadMove).toBe(
       defaults.preferences.seekPlaybackOnHeadMove,
     );
+    expect(result.config.preferences.playFromInsertedNotes).toBe(
+      defaults.preferences.playFromInsertedNotes,
+    );
     expect(result.diagnostics).toEqual([
       expect.objectContaining({
         path: 'preferences.seekPlaybackOnHeadMove',
@@ -122,6 +126,7 @@ describe('C10 config resolution', () => {
     expect(input.preferences).not.toHaveProperty(
       'barNavigationFromPlaybackHead',
     );
+    expect(input.preferences).not.toHaveProperty('playFromInsertedNotes');
   });
 
   test('falls back from non-finite startup values without changing the input', () => {

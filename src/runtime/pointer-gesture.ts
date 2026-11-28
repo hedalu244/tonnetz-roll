@@ -1,4 +1,5 @@
 import { commitEditWithOverlap } from './note-overlap';
+import { insertedNoteStart } from './inserted-note-start';
 import { rememberGestureCommit } from './input-memory';
 import { sameOrderedIds, sameTimelinePoints } from '../application/editor';
 import type { EditorRuntimeContext } from './context';
@@ -24,6 +25,7 @@ import type {
 import { resolveGestureOptions } from '../application/config';
 import { samePythagoreanMonzo } from '../core/model';
 import type { Point, Rect } from '../core/geometry';
+import type { Tick } from '../core/model';
 
 export type GestureActionInput =
   | Readonly<{
@@ -61,6 +63,8 @@ type GestureDependencies = Readonly<{
   stopAutoScroll(): void;
   prepareAutoScrollInput(input: GestureActionInput): Point | null;
   adjustAutoScrollMarquee(rect: Rect | null): Rect | null;
+  isPlaying(): boolean;
+  seekPlayback(head: Tick): boolean;
 }>;
 
 function samePoint(left: Point, right: Point): boolean {
@@ -309,6 +313,14 @@ export function createPointerGesture(
       );
       if (result.ok) {
         context.state.editor = result.value;
+        const insertedStart =
+          context.state.editor.session.playFromInsertedNotes &&
+          dependencies.isPlaying() &&
+          previous.status === 'active' &&
+          (previous.kind === 'input' || previous.kind === 'note-edit')
+            ? insertedNoteStart(commit.command)
+            : null;
+        if (insertedStart !== null) dependencies.seekPlayback(insertedStart);
         if (result.notice !== undefined) context.addNotice(result.notice);
         rememberGestureCommit(
           context.state.inputMemory,

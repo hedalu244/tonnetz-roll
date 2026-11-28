@@ -26,9 +26,11 @@ type Props = Readonly<{
   gestureActive: boolean;
   barNavigationFromPlaybackHead: boolean;
   seekPlaybackOnHeadMove: boolean;
+  playFromInsertedNotes: boolean;
   defaultPlaybackNavigation: Readonly<{
     barNavigationFromPlaybackHead: boolean;
     seekPlaybackOnHeadMove: boolean;
+    playFromInsertedNotes: boolean;
   }>;
   onIntent: (intent: EditorIntent) => void;
   onClose: () => void;
@@ -58,6 +60,7 @@ export const OperationSettingsDialog = memo(function OperationSettingsDialog({
   gestureActive,
   barNavigationFromPlaybackHead,
   seekPlaybackOnHeadMove,
+  playFromInsertedNotes,
   defaultPlaybackNavigation,
   onIntent,
   onClose,
@@ -176,6 +179,7 @@ export const OperationSettingsDialog = memo(function OperationSettingsDialog({
         clickLengthVariants={clickLengthVariants}
         barNavigationFromPlaybackHead={barNavigationFromPlaybackHead}
         seekPlaybackOnHeadMove={seekPlaybackOnHeadMove}
+        playFromInsertedNotes={playFromInsertedNotes}
         onClickLengthChange={updateClickLength}
         onIntent={onIntent}
       />
@@ -272,6 +276,8 @@ export const OperationSettingsDialog = memo(function OperationSettingsDialog({
                 defaultPlaybackNavigation.barNavigationFromPlaybackHead,
               seekPlaybackOnHeadMove:
                 defaultPlaybackNavigation.seekPlaybackOnHeadMove,
+              playFromInsertedNotes:
+                defaultPlaybackNavigation.playFromInsertedNotes,
             },
           });
           setClickLengthVariants(defaultClickLengths);

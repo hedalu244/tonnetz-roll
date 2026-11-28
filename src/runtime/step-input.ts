@@ -31,7 +31,11 @@ const STOP_ALL_AUDITION: AuditionRequest = Object.freeze({
 type StepInputDependencies = Readonly<{
   getSnapshot(): AppSnapshot;
   makeNoteIds(count: number): readonly NoteId[] | null;
-  commitNoteCommand(commit: GestureCommit): boolean;
+  commitNoteCommand(
+    commit: GestureCommit,
+    auditionNoteId?: NoteId,
+    options?: Readonly<{ insertedInput?: boolean }>,
+  ): boolean;
   handleAudition(request: AuditionRequest | null): void;
 }>;
 
@@ -107,7 +111,11 @@ export function createStepInput(
     if (transition.error !== null) context.addNotice(transition.error.message);
     if (transition.commit !== null && !context.isGestureActive()) {
       const before = context.state.editor.project;
-      if (dependencies.commitNoteCommand(transition.commit)) {
+      if (
+        dependencies.commitNoteCommand(transition.commit, undefined, {
+          insertedInput: true,
+        })
+      ) {
         const added = notesAddedByCommit(before, context.state.editor.project);
         let earliest = added[0];
         for (const note of added) {

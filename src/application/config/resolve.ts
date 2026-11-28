@@ -719,6 +719,7 @@ function preferencesFrom(
       | 'followPlayback'
       | 'barNavigationFromPlaybackHead'
       | 'seekPlaybackOnHeadMove'
+      | 'playFromInsertedNotes'
       | 'metronomeEnabled'
       | 'pasteToSourceTrack'
       | 'velocityLaneVisible'
@@ -778,6 +779,10 @@ function preferencesFrom(
     seekPlaybackOnHeadMove: booleanPreference(
       'seekPlaybackOnHeadMove',
       defaults.seekPlaybackOnHeadMove,
+    ),
+    playFromInsertedNotes: booleanPreference(
+      'playFromInsertedNotes',
+      defaults.playFromInsertedNotes,
     ),
     metronomeEnabled: booleanPreference(
       'metronomeEnabled',

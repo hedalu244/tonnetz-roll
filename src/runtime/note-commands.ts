@@ -29,7 +29,7 @@ import {
 } from '../application/interaction';
 import { representativeProjection } from '../core/geometry';
 import { makeDuration, makeNoteId } from '../core/model';
-import type { Note, NoteId } from '../core/model';
+import type { Note, NoteId, Tick } from '../core/model';
 import { resolvePitch, stepOffset } from '../core/pitch';
 import { gridMap } from '../core/timeline';
 import type { MousePreferences } from '../application/config';
@@ -37,6 +37,7 @@ import type { EditorRuntimeContext } from './context';
 import type { createHead } from './head';
 import type { createTracks } from './tracks';
 import { commitEditWithOverlap } from './note-overlap';
+import { insertedNoteStart } from './inserted-note-start';
 
 type NoteCommandDependencies = Readonly<{
   head: Pick<
@@ -50,9 +51,14 @@ type NoteCommandDependencies = Readonly<{
   ): void;
   mouse(): MousePreferences;
   cancelGesture(): void;
+  isPlaying(): boolean;
+  seekPlayback(head: Tick): boolean;
 }>;
 
-type NoteCommandOptions = Readonly<{ overlap?: boolean }>;
+type NoteCommandOptions = Readonly<{
+  overlap?: boolean;
+  insertedInput?: boolean;
+}>;
 
 type NoteEditCommand =
   | 'transpose-up'
@@ -184,10 +190,19 @@ export function createNoteCommands(
       context.addNotice(result.error.message);
       return false;
     }
-    if (result.value === context.state.editor) return false;
-    context.state.editor = result.value;
-    if (commit.after.editHead !== undefined)
+    const insertedStart =
+      options.insertedInput === true &&
+      context.state.editor.session.playFromInsertedNotes &&
+      dependencies.isPlaying() &&
+      commit.kind === 'edit'
+        ? insertedNoteStart(commit.command)
+        : null;
+    const changed = result.value !== context.state.editor;
+    if (changed) context.state.editor = result.value;
+    if (changed && commit.after.editHead !== undefined)
       dependencies.head.revealHead(context.state.editor.session.editHead);
+    if (insertedStart !== null) dependencies.seekPlayback(insertedStart);
+    if (!changed) return false;
     if (auditionNoteId !== undefined) {
       const note = context.state.editor.project.notes.find(
         ({ id }) => id === auditionNoteId,
@@ -356,7 +371,9 @@ export function createNoteCommands(
     if (ids === null) return;
     const commandContext = noteCommandContext();
     if (commandContext === null) return;
-    commitNoteCommand(duplicateNotes(notes, ids, commandContext));
+    commitNoteCommand(duplicateNotes(notes, ids, commandContext), undefined, {
+      insertedInput: true,
+    });
   }
 
   function cancelSelectionOrGesture(): void {

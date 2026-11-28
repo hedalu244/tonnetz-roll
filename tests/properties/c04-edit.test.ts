@@ -48,6 +48,7 @@ function editorSession(): EditorSession {
     followPlayback: true,
     barNavigationFromPlaybackHead: false,
     seekPlaybackOnHeadMove: false,
+    playFromInsertedNotes: false,
     loop: null,
     loopEnabled: false,
     metronomeEnabled: false,

@@ -216,6 +216,9 @@ export function createEditorRuntimeModules(
       if (state.gesture.status === 'active')
         pointerActions.applyGestureInput({ type: 'cancel', reason: 'escape' });
     },
+    isPlaying: () => playback.isPlaying(),
+    seekPlayback: (head) =>
+      !recording.isRecording() && playback.seekPlayback(head),
   });
   const clipboard = createClipboard(context, { noteCommands, tracks });
   const pointerActions = createPointer(context, {
@@ -235,6 +238,9 @@ export function createEditorRuntimeModules(
     },
     runShortcut,
     suspendFollowPlayback: follow.suspendFollowPlayback,
+    isPlaying: () => playback.isPlaying(),
+    seekPlayback: (head) =>
+      !recording.isRecording() && playback.seekPlayback(head),
   });
   const trackPointerActions = createTrackPointer({
     context,
