@@ -255,7 +255,16 @@ describe('C10 note appearance presets', () => {
         keyboard: {
           ...presets.scale.keyboard,
           baseSource: 'custom',
-          customBaseColor: { l: 0.5, c: Number.MAX_VALUE, h: 10, alpha: 1 },
+          customBaseColor: {
+            white: {
+              inScale: { l: 0.5, c: Number.MAX_VALUE, h: 10, alpha: 1 },
+              outsideScale: { l: 0.5, c: Number.MAX_VALUE, h: 10, alpha: 1 },
+            },
+            black: {
+              inScale: { l: 0.5, c: Number.MAX_VALUE, h: 10, alpha: 1 },
+              outsideScale: { l: 0.5, c: Number.MAX_VALUE, h: 10, alpha: 1 },
+            },
+          },
           outsideScale: {
             enabled: true,
             modulation: {

@@ -177,7 +177,10 @@ describe('C10 appearance configuration contract', () => {
       deepFreeze({
         appearance: {
           themeOverrides: {
-            partColors: { keyboard: gray(0.3), notes: gray(0.7) },
+            partColors: {
+              keyboard: { white: { inScale: gray(0.3) } },
+              notes: gray(0.7),
+            },
           },
           notes: { velocity: { base: true } },
         },
@@ -198,7 +201,7 @@ describe('C10 appearance configuration contract', () => {
     expect(second.ok).toBe(true);
     if (!second.ok) return;
     expect(second.value.appearance.themeOverrides.partColors).toEqual({
-      keyboard: gray(0.3),
+      keyboard: { white: { inScale: gray(0.3) } },
       notes: gray(0.6),
     });
     expect(second.value.appearance.notes.velocity).toEqual({

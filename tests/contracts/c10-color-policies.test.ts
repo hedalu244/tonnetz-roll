@@ -13,6 +13,7 @@ import type {
   AppearanceProfiles,
   ConfigPatch,
   NoteStyleInput,
+  OklchValue,
 } from '../../src/application/config';
 import {
   createDefaultAppConfig,
@@ -25,6 +26,16 @@ import { deepFreeze } from '../fixtures/project';
 const themes = createThemePresets();
 const defaults = createDefaultAppConfig();
 const input = deepFreeze({ colorIndex: 4, inScale: true });
+
+function keyColors(color: OklchValue) {
+  return deepFreeze({
+    white: { inScale: color, outsideScale: color },
+    black: { inScale: color, outsideScale: color },
+  });
+}
+function scaleColors(color: OklchValue) {
+  return deepFreeze({ inScale: color, outsideScale: color });
+}
 
 function noteInput(overrides: Partial<NoteStyleInput> = {}): NoteStyleInput {
   return deepFreeze({
@@ -196,7 +207,7 @@ describe('C10対象別の配色契約', () => {
       keyboard: {
         ...defaults.appearance.keyboard,
         baseSource: 'custom' as const,
-        customBaseColor: { l: 0.8, c: 0.1, h: 30, alpha: 1 },
+        customBaseColor: keyColors({ l: 0.8, c: 0.1, h: 30, alpha: 1 }),
         outsideScale: {
           enabled: true,
           modulation: {
@@ -215,7 +226,7 @@ describe('C10対象別の配色契約', () => {
       tonnetz: {
         ...defaults.appearance.tonnetz,
         baseSource: 'custom' as const,
-        customBaseColor: { l: 0.8, c: 0.1, h: 30, alpha: 1 },
+        customBaseColor: keyColors({ l: 0.8, c: 0.1, h: 30, alpha: 1 }),
         outsideScale: {
           enabled: true,
           modulation: {
@@ -419,17 +430,17 @@ describe('C10対象別の配色契約', () => {
       keyboard: {
         ...defaults.appearance.keyboard,
         baseSource: 'custom' as const,
-        customBaseColor: { l: 0.37, c: 0.08, h: 30, alpha: 0.9 },
+        customBaseColor: keyColors({ l: 0.37, c: 0.08, h: 30, alpha: 0.9 }),
       },
       tonnetz: {
         ...defaults.appearance.tonnetz,
         baseSource: 'custom' as const,
-        customBaseColor: { l: 0.41, c: 0.08, h: 60, alpha: 0.9 },
+        customBaseColor: keyColors({ l: 0.41, c: 0.08, h: 60, alpha: 0.9 }),
       },
       background: {
         ...defaults.appearance.background,
         baseSource: 'custom' as const,
-        customBaseColor: { l: 0.45, c: 0.08, h: 90, alpha: 0.9 },
+        customBaseColor: scaleColors({ l: 0.45, c: 0.08, h: 90, alpha: 0.9 }),
       },
       notes: {
         ...defaults.appearance.notes,
@@ -565,7 +576,7 @@ describe('C10対象別の配色契約', () => {
           themePreset: 'light',
           themeOverrides: {
             partColors: {
-              background: { l: 0.88, c: 0.02, h: 230, alpha: 1 },
+              background: { inScale: { l: 0.88, c: 0.02, h: 230, alpha: 1 } },
             },
           },
         },

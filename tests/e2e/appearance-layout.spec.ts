@@ -103,7 +103,7 @@ test('shares button states and preserves the color swatch', async ({
   const appearance = await openAppearanceDialog(page);
   await appearance.getByLabel('音の配色').selectOption('custom');
   const swatch = appearance.getByRole('button', {
-    name: '鍵盤のテーマ固有色 の色を選ぶ',
+    name: '鍵盤の白鍵・スケール内のテーマ固有色 の色を選ぶ',
   });
   const swatchBackground = await swatch.evaluate(
     (button) => getComputedStyle(button).backgroundColor,
@@ -150,7 +150,9 @@ test('shares button states and preserves the color swatch', async ({
   await page.screenshot({ path: 'test-results/6f-appearance-swatch.png' });
 });
 
-test('base color source and its swatch stay on one row', async ({ page }) => {
+test('base color source and tuple swatches fit narrow layouts', async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 320, height: 720 });
   await page.goto('/');
   const dialog = await openAppearanceDialog(page);
@@ -159,10 +161,24 @@ test('base color source and its swatch stay on one row', async ({ page }) => {
   const targetNames = ['鍵盤', 'トネッツ', '背景', 'ノート', '共通発光'];
   for (const targetName of targetNames) {
     const card = dialog.getByRole('group', { name: targetName, exact: true });
-    const swatch = card.getByRole('button', {
-      name: `${targetName}のテーマ固有色 の色を選ぶ`,
-    });
-    await expect(swatch).toBeVisible();
+    if (targetName === '鍵盤' || targetName === 'トネッツ')
+      await expect(
+        card.getByRole('button', {
+          name: `${targetName}の白鍵・スケール内のテーマ固有色 の色を選ぶ`,
+        }),
+      ).toBeVisible();
+    else if (targetName === '背景')
+      await expect(
+        card.getByRole('button', {
+          name: '背景のスケール内のテーマ固有色 の色を選ぶ',
+        }),
+      ).toBeVisible();
+    else
+      await expect(
+        card.getByRole('button', {
+          name: `${targetName}のテーマ固有色 の色を選ぶ`,
+        }),
+      ).toBeVisible();
   }
 
   for (const width of [320, 480, 768, 1280]) {
@@ -173,41 +189,27 @@ test('base color source and its swatch stay on one row', async ({ page }) => {
         exact: true,
       });
       const geometry = await card.evaluate((element) => {
-        const source = element.querySelector('.appearance-target-main-row');
-        const select = source?.querySelector('select');
-        const color = element.querySelector('.appearance-target-color');
-        const editor = element.querySelector('.appearance-color-editor');
-        const name = element.querySelector('.appearance-color-name');
+        const select = element.querySelector('.appearance-select-field select');
+        const grid = element.querySelector(
+          '.appearance-base-color-grid, .appearance-note-color-row',
+        );
         const parentDialog = element.closest('dialog');
-        if (!source || !select || !color || !editor || !name || !parentDialog)
-          throw new Error('色源、色見本、色名がありません。');
-        const sourceBounds = source.getBoundingClientRect();
+        if (!select || !grid || !parentDialog)
+          throw new Error('色源または色見本がありません。');
         const selectBounds = select.getBoundingClientRect();
-        const colorBounds = color.getBoundingClientRect();
+        const gridBounds = grid.getBoundingClientRect();
         return {
-          selectRight: selectBounds.right,
-          colorLeft: colorBounds.left,
-          colorRight: colorBounds.right,
-          selectTop: selectBounds.top,
-          colorTop: colorBounds.top,
-          sourceBottom: sourceBounds.bottom,
-          colorBottom: colorBounds.bottom,
-          editorColumns: getComputedStyle(editor).gridTemplateColumns,
-          nameDisplay: getComputedStyle(name).display,
+          gridLeft: gridBounds.left,
+          gridTop: gridBounds.top,
+          selectBottom: selectBounds.bottom,
           dialogWidth: parentDialog.scrollWidth,
           dialogClientWidth: parentDialog.clientWidth,
         };
       });
-      expect(geometry.colorLeft).toBeGreaterThanOrEqual(
-        geometry.selectRight - 1,
+      expect(geometry.gridLeft).toBeGreaterThanOrEqual(0);
+      expect(geometry.gridTop).toBeGreaterThanOrEqual(
+        geometry.selectBottom - 1,
       );
-      expect(geometry.colorTop).toBeGreaterThanOrEqual(geometry.selectTop - 1);
-      expect(geometry.colorTop).toBeLessThanOrEqual(geometry.selectTop + 1);
-      expect(geometry.colorBottom).toBeLessThanOrEqual(
-        geometry.sourceBottom + 1,
-      );
-      expect(geometry.editorColumns.split(' ')).toHaveLength(1);
-      expect(geometry.nameDisplay).toBe('none');
       expect(geometry.dialogWidth).toBeLessThanOrEqual(
         geometry.dialogClientWidth,
       );
@@ -215,7 +217,7 @@ test('base color source and its swatch stay on one row', async ({ page }) => {
   }
 });
 
-test('both intensity sliders and outside-scale disclosure fit their rows', async ({
+test('base-color swatch grids align and remain visible in narrow layouts', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 320, height: 720 });
@@ -244,95 +246,57 @@ test('both intensity sliders and outside-scale disclosure fit their rows', async
       await expect(intensity).toBeVisible();
     }
 
-    const pair = card.locator('.appearance-adjustment-pair').first();
-    const checkbox = pair.getByRole('checkbox', {
-      name: `${targetName}のスケール外の色を調整`,
-    });
-    const details = pair.locator('details');
-    const summary = details.locator('summary');
-    await expect(summary).toHaveText('スケール外の色を調整');
-    await expect(pair.locator('> .appearance-checkbox-field')).toHaveText('');
-    await expect(details).not.toHaveAttribute('open', '');
-    const before = await summary.boundingBox();
-    const wasChecked = await checkbox.isChecked();
-    expect(before).not.toBeNull();
-    const cardTopBefore = await card.evaluate(
-      (element) => element.getBoundingClientRect().top,
-    );
-    const summaryOffsetBefore = before!.y - cardTopBefore;
-    const summaryCenter = before!.y + before!.height / 2;
-    const checkboxBounds = await checkbox.boundingBox();
-    expect(checkboxBounds).not.toBeNull();
-    const checkboxCenter = checkboxBounds!.y + checkboxBounds!.height / 2;
-    expect(Math.abs(summaryCenter - checkboxCenter)).toBeLessThanOrEqual(1);
-
-    await checkbox.click();
-    await expect(details).not.toHaveAttribute('open', '');
-    await expect(checkbox).toHaveJSProperty('checked', !wasChecked);
-    await summary.click();
-    await expect(details).toHaveAttribute('open', '');
-    if (targetName === 'ノート') {
-      const detailSettings = card.locator('details.appearance-detail-settings');
-      await detailSettings.locator('summary').click();
-      const detailSliderLefts = await detailSettings
-        .locator('input[type="range"]')
-        .evaluateAll((inputs) =>
-          inputs.map((input) => input.getBoundingClientRect().left),
-        );
-      expect(detailSliderLefts).toHaveLength(3);
-      expect(
-        Math.max(...detailSliderLefts) - Math.min(...detailSliderLefts),
-      ).toBeLessThanOrEqual(1);
-      await detailSettings.locator('summary').click();
-    }
-    const contentBounds = await details
-      .locator('.appearance-adjustment-content')
-      .boundingBox();
-    const rangeBounds = await details
-      .locator('.slider-number-field')
-      .evaluateAll((elements) =>
-        elements.map((element) => {
-          const bounds = element.getBoundingClientRect();
-          return { left: bounds.left, right: bounds.right };
+    if (targetName !== '鍵盤' && targetName !== 'トネッツ') continue;
+    const grid = card.locator('.appearance-base-color-grid[data-columns="3"]');
+    const swatchCenters = await grid
+      .locator('.appearance-color-editor')
+      .evaluateAll((items) =>
+        items.map((item) => {
+          const rect = item.getBoundingClientRect();
+          return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
         }),
       );
-    const dialogBounds = await dialog.boundingBox();
-    const dialogDimensions = await dialog.evaluate((element) => ({
+    expect(swatchCenters).toHaveLength(4);
+    expect(Math.abs(swatchCenters[0]!.x - swatchCenters[2]!.x)).toBeLessThan(1);
+    expect(Math.abs(swatchCenters[1]!.x - swatchCenters[3]!.x)).toBeLessThan(1);
+    expect(Math.abs(swatchCenters[0]!.y - swatchCenters[1]!.y)).toBeLessThan(1);
+    expect(Math.abs(swatchCenters[2]!.y - swatchCenters[3]!.y)).toBeLessThan(1);
+    const outsideCheckbox = card.getByLabel(`${targetName}のスケール外を表示`);
+    const outsideSwatch = card.getByLabel(
+      `${targetName}の白鍵・スケール外のテーマ固有色 の色を選ぶ`,
+    );
+    const checkboxBounds = await outsideCheckbox.boundingBox();
+    const checkboxCellBounds = await outsideCheckbox
+      .locator('..')
+      .boundingBox();
+    const swatchBounds = await outsideSwatch.boundingBox();
+    expect(checkboxBounds).not.toBeNull();
+    expect(checkboxCellBounds).not.toBeNull();
+    expect(swatchBounds).not.toBeNull();
+    expect(
+      Math.abs(
+        checkboxCellBounds!.x +
+          checkboxCellBounds!.width / 2 -
+          (swatchBounds!.x + swatchBounds!.width / 2),
+      ),
+    ).toBeLessThanOrEqual(1);
+    const gridTopInCard = () =>
+      grid.evaluate((element) => {
+        const card = element.closest('fieldset');
+        if (!(card instanceof HTMLElement))
+          throw new Error('配色カード内の見本位置を取得できません。');
+        return (
+          element.getBoundingClientRect().top - card.getBoundingClientRect().top
+        );
+      });
+    const before = await gridTopInCard();
+    await card.getByText(`${targetName}の詳細設定`, { exact: true }).click();
+    const after = await gridTopInCard();
+    expect(Math.abs(before - after)).toBeLessThanOrEqual(1);
+    const dimensions = await dialog.evaluate((element) => ({
       width: element.clientWidth,
       scrollWidth: element.scrollWidth,
     }));
-    expect(contentBounds).not.toBeNull();
-    expect(dialogBounds).not.toBeNull();
-    const expandedSummaryBounds = await summary.boundingBox();
-    const cardTopAfter = await card.evaluate(
-      (element) => element.getBoundingClientRect().top,
-    );
-    const expandedCheckboxBounds = await checkbox.boundingBox();
-    expect(expandedSummaryBounds).not.toBeNull();
-    expect(
-      Math.abs(expandedSummaryBounds!.y - cardTopAfter - summaryOffsetBefore),
-    ).toBeLessThanOrEqual(1);
-    expect(expandedCheckboxBounds).not.toBeNull();
-    expect(
-      Math.abs(
-        expandedSummaryBounds!.y +
-          expandedSummaryBounds!.height / 2 -
-          (expandedCheckboxBounds!.y + expandedCheckboxBounds!.height / 2),
-      ),
-    ).toBeLessThanOrEqual(1);
-    expect(contentBounds!.x + contentBounds!.width).toBeLessThanOrEqual(
-      dialogBounds!.x + dialogBounds!.width + 1,
-    );
-    for (const bounds of rangeBounds) {
-      expect(bounds.left).toBeGreaterThanOrEqual(dialogBounds!.x - 1);
-      expect(bounds.right).toBeLessThanOrEqual(
-        dialogBounds!.x + dialogBounds!.width + 1,
-      );
-    }
-    expect(dialogDimensions.scrollWidth).toBeLessThanOrEqual(
-      dialogDimensions.width,
-    );
-    await summary.click();
-    await expect(details).not.toHaveAttribute('open', '');
+    expect(dimensions.scrollWidth).toBeLessThanOrEqual(dimensions.width);
   }
 });

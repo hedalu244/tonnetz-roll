@@ -71,6 +71,10 @@ export type {
   ThemeColorToken,
   ThemeColors,
   ThemeConfig,
+  ScaleBaseColors,
+  KeyBaseColors,
+  PartColors,
+  DeepPartial,
   ThemeOverrides,
   ThemePreset,
   ThemePresets,
@@ -133,6 +137,12 @@ export type {
 export type { MouseBindingConflict } from './mouse-inspection';
 export { resolveAppearanceProfile } from './appearance-profile';
 export { resolveAppearance } from './appearance-resolve';
+export {
+  partColorAt,
+  partColorPatch,
+  PART_COLOR_POSITIONS,
+} from './part-colors';
+export type { PartColorPosition } from './part-colors';
 export { expandPitchClassPreset } from './appearance-presets';
 export {
   resolveSurfaceStyle,

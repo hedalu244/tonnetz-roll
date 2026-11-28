@@ -12,6 +12,7 @@ import type {
   AppearancePatch,
   GlowStyleInput,
   NoteStyleInput,
+  OklchValue,
   ResolvedAppearance,
 } from '../../src/application/config';
 import {
@@ -23,6 +24,16 @@ import { deepFreeze } from '../fixtures/project';
 
 const defaults = createDefaultAppConfig();
 const themes = createThemePresets();
+
+function keyColors(color: OklchValue) {
+  return deepFreeze({
+    white: { inScale: color, outsideScale: color },
+    black: { inScale: color, outsideScale: color },
+  });
+}
+function scaleColors(color: OklchValue) {
+  return deepFreeze({ inScale: color, outsideScale: color });
+}
 
 function configured(patch: AppearancePatch = {}): ResolvedAppearance {
   const result = applyConfigPatch(defaults, deepFreeze({ appearance: patch }));
@@ -110,7 +121,7 @@ describe('C10 target-specific pure style resolution', () => {
       },
       keyboard: {
         baseSource: 'custom',
-        customBaseColor: source,
+        customBaseColor: keyColors(source),
         baseIntensity: 0.5,
         opacity: 0.4,
       },
@@ -133,7 +144,9 @@ describe('C10 target-specific pure style resolution', () => {
     const light = configured({
       themePreset: 'light',
       themeOverrides: {
-        partColors: { keyboard: { l: 0.4, c: 0.02, h: 35, alpha: 1 } },
+        partColors: {
+          keyboard: keyColors({ l: 0.4, c: 0.02, h: 35, alpha: 1 }),
+        },
       },
     });
     expect(dark.baseColors.keyboard).toEqual(dark.theme.partColors.keyboard);
@@ -152,7 +165,7 @@ describe('C10 target-specific pure style resolution', () => {
         themeOverrides: { colors: { background: base } },
         keyboard: {
           baseSource: 'custom',
-          customBaseColor: source,
+          customBaseColor: keyColors(source),
           baseIntensity,
         },
       });
@@ -170,7 +183,7 @@ describe('C10 target-specific pure style resolution', () => {
     const appearance = configured({
       background: {
         baseSource: 'custom',
-        customBaseColor: source,
+        customBaseColor: scaleColors(source),
         baseIntensity: 1,
         opacity: 0.4,
         outsideScale: {
@@ -203,17 +216,17 @@ describe('C10 target-specific pure style resolution', () => {
       keyboard: {
         baseSource: 'custom',
         baseIntensity: 1,
-        customBaseColor: { l: 0.2, c: 0.05, h: 20, alpha: 1 },
+        customBaseColor: keyColors({ l: 0.2, c: 0.05, h: 20, alpha: 1 }),
       },
       tonnetz: {
         baseSource: 'custom',
         baseIntensity: 1,
-        customBaseColor: { l: 0.4, c: 0.05, h: 40, alpha: 1 },
+        customBaseColor: keyColors({ l: 0.4, c: 0.05, h: 40, alpha: 1 }),
       },
       background: {
         baseSource: 'custom',
         baseIntensity: 1,
-        customBaseColor: { l: 0.6, c: 0.05, h: 60, alpha: 1 },
+        customBaseColor: scaleColors({ l: 0.6, c: 0.05, h: 60, alpha: 1 }),
       },
       notes: {
         baseSource: 'custom',
@@ -271,7 +284,7 @@ describe('C10 target-specific pure style resolution', () => {
     const appearance = configured({
       keyboard: {
         baseSource: 'custom',
-        customBaseColor: color,
+        customBaseColor: keyColors(color),
         baseIntensity: 0.5,
         outsideScale: {
           enabled: true,
@@ -312,19 +325,19 @@ describe('C10 target-specific pure style resolution', () => {
     const appearance = configured({
       keyboard: {
         baseSource: 'custom',
-        customBaseColor: color,
+        customBaseColor: keyColors(color),
         baseIntensity: 1,
         outsideScale: { enabled: true, modulation: outside },
       },
       tonnetz: {
         baseSource: 'custom',
-        customBaseColor: color,
+        customBaseColor: keyColors(color),
         baseIntensity: 1,
         outsideScale: { enabled: true, modulation: outside },
       },
       background: {
         baseSource: 'custom',
-        customBaseColor: color,
+        customBaseColor: scaleColors(color),
         baseIntensity: 1,
         outsideScale: { enabled: true, modulation: outside },
       },
@@ -399,7 +412,7 @@ describe('C10 target-specific pure style resolution', () => {
     const appearance = configured({
       keyboard: {
         baseSource: 'custom',
-        customBaseColor: { l: 0.9, c: 0.02, h: 260, alpha: 1 },
+        customBaseColor: keyColors({ l: 0.9, c: 0.02, h: 260, alpha: 1 }),
         baseIntensity: 1,
       },
     });

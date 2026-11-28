@@ -25,7 +25,7 @@ export function themeToCssVariables(
     '--color-text': oklchCss(theme.colors.text),
     '--color-muted-text': oklchCss(theme.colors.mutedText),
     '--color-grid-line': oklchCss(theme.colors.gridLine),
-    '--color-row-background': oklchCss(theme.partColors.background),
+    '--color-row-background': oklchCss(theme.partColors.background.inScale),
     '--color-keyboard-border': oklchCss(theme.colors.keyboardBorder),
     '--color-node-border': oklchCss(theme.colors.nodeBorder),
     '--color-selection-outline': oklchCss(theme.colors.selectionOutline),

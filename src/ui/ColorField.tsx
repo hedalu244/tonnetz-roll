@@ -20,6 +20,7 @@ export function ColorField({
   color,
   alpha,
   compact = false,
+  disabled = false,
   pickerPlacement = 'below',
   onChange,
   onCommit,
@@ -139,6 +140,7 @@ export function ColorField({
         ref={swatch}
         type="button"
         className="appearance-color-swatch"
+        disabled={disabled}
         style={previewStyle}
         aria-label={`${label} の色を選ぶ`}
         aria-haspopup="dialog"

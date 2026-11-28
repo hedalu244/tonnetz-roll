@@ -1,12 +1,19 @@
 import type {
   AppearanceTarget,
   NoteSoundColorSource,
+  OklchValue,
   SurfaceSoundColorSource,
 } from '../../application/config';
+import { partColorAt, partColorPatch } from '../../application/config';
+import type { PartColorPosition } from '../../application/config';
 import { ColorField } from '../ColorField';
 import { SliderNumberField } from '../SliderNumberField';
 import { ModulationControls } from './ModulationControls';
-import { appearancePatchForTarget } from './types';
+import {
+  appearancePatchForCustomBaseColor,
+  appearancePatchForTarget,
+} from './types';
+import { partColorPositionLabel } from './part-color-position-label';
 import type {
   AppearanceTargetCardProps,
   AppearanceTargetPatchMap,
@@ -27,7 +34,12 @@ export function AppearanceTargetCard({
   ) {
     onPatch(appearancePatchForTarget(target, patch));
   }
-  const blackKeyPrefs = 'blackKey' in prefs ? prefs.blackKey : null;
+  const blackKeyPrefs =
+    id === 'keyboard'
+      ? appearance.keyboard.blackKey
+      : id === 'tonnetz'
+        ? appearance.tonnetz.blackKey
+        : null;
   const velocityPrefs =
     id === 'notes'
       ? appearance.notes.velocity
@@ -39,6 +51,71 @@ export function AppearanceTargetCard({
       ? ['none', 'pitch-class', 'track']
       : ['none', 'pitch-class'];
   const sourceLabel = `${label}の音の色`;
+  const kind = prefs.baseSource === 'theme' ? 'テーマ固有色' : 'カスタム基調色';
+  const outsideEnabled = prefs.outsideScale.enabled;
+  const blackKeyEnabled = blackKeyPrefs ? blackKeyPrefs.enabled : false;
+
+  function updateBaseColor<Target extends AppearanceTarget>(
+    position: Extract<PartColorPosition, { target: Target }>,
+    color: OklchValue,
+  ) {
+    const colorPatch = partColorPatch(position, color);
+    if (prefs.baseSource === 'theme') {
+      onPatch({ themeOverrides: { partColors: colorPatch } });
+      return;
+    }
+    onPatch(
+      appearancePatchForCustomBaseColor(
+        position.target,
+        colorPatch[position.target],
+      ),
+    );
+  }
+
+  function swatch<Target extends AppearanceTarget>(
+    position: Extract<PartColorPosition, { target: Target }>,
+    disabled = false,
+  ) {
+    const positionLabel = partColorPositionLabel(position);
+    const swatchLabel = positionLabel
+      ? `${label}の${positionLabel}の${kind}`
+      : `${label}の${kind}`;
+    return (
+      <ColorField
+        key={`${position.target}-${positionLabel}`}
+        label={swatchLabel}
+        compact
+        color={partColorAt(appearance.baseColors, position)}
+        alpha
+        disabled={disabled}
+        ranges={appearanceUiRanges}
+        onPickerStateChange={onPickerStateChange}
+        onChange={(color) => updateBaseColor(position, color)}
+      />
+    );
+  }
+
+  function outsideScaleCheckbox(className: string) {
+    return (
+      <label className={`${className} appearance-outside-scale-checkbox`}>
+        <input
+          type="checkbox"
+          aria-label={`${label}のスケール外を表示`}
+          checked={outsideEnabled}
+          onChange={(event) =>
+            updateTarget(id, {
+              outsideScale: { enabled: event.currentTarget.checked },
+            })
+          }
+        />
+        <span>
+          スケール外
+          <wbr />
+          を表示
+        </span>
+      </label>
+    );
+  }
 
   return (
     <fieldset
@@ -48,42 +125,86 @@ export function AppearanceTargetCard({
     >
       <legend>{label}</legend>
       <div className="appearance-mix-group">
-        <div className="appearance-target-main-row">
-          <label className="appearance-select-field">
-            基調色
-            <select
-              aria-label={`${label}の基調色`}
-              value={prefs.baseSource}
-              onChange={(event) => {
-                const value = event.currentTarget.value;
-                if (value === 'theme' || value === 'custom')
-                  updateTarget(id, { baseSource: value });
-              }}
-            >
-              <option value="theme">テーマ固有色</option>
-              <option value="custom">カスタム単色</option>
-            </select>
-          </label>
-          <div className="appearance-target-color">
-            <ColorField
-              label={`${label}の${prefs.baseSource === 'theme' ? 'テーマ固有色' : 'カスタム基調色'}`}
-              compact
-              color={
-                prefs.baseSource === 'theme'
-                  ? appearance.theme.partColors[id]
-                  : prefs.customBaseColor
-              }
-              alpha
-              ranges={appearanceUiRanges}
-              onPickerStateChange={onPickerStateChange}
-              onChange={(color) =>
-                prefs.baseSource === 'theme'
-                  ? onPatch({ themeOverrides: { partColors: { [id]: color } } })
-                  : updateTarget(id, { customBaseColor: color })
-              }
-            />
+        <label className="appearance-select-field">
+          基調色
+          <select
+            aria-label={`${label}の基調色`}
+            value={prefs.baseSource}
+            onChange={(event) => {
+              const value = event.currentTarget.value;
+              if (value === 'theme' || value === 'custom')
+                updateTarget(id, { baseSource: value });
+            }}
+          >
+            <option value="theme">テーマ固有色</option>
+            <option value="custom">カスタム</option>
+          </select>
+        </label>
+        {(id === 'keyboard' || id === 'tonnetz') && (
+          <div
+            className="appearance-base-color-grid"
+            data-columns="3"
+            role="group"
+            aria-label={`${label}の基調色見本`}
+          >
+            <div className="appearance-base-color-heading" />
+            <div className="appearance-base-color-heading">スケール内</div>
+            {outsideScaleCheckbox(
+              'appearance-base-color-heading appearance-center-control',
+            )}
+            <div className="appearance-base-color-row-label">白鍵</div>
+            {swatch({ target: id, keyShape: 'white', scale: 'inScale' }, false)}
+            {swatch(
+              { target: id, keyShape: 'white', scale: 'outsideScale' },
+              !outsideEnabled,
+            )}
+            <label className="appearance-base-color-row-label appearance-center-control">
+              <input
+                type="checkbox"
+                aria-label={`${label}の黒鍵を表示`}
+                checked={blackKeyEnabled}
+                onChange={(event) =>
+                  updateTarget(id, {
+                    blackKey: { enabled: event.currentTarget.checked },
+                  })
+                }
+              />
+              黒鍵を表示
+            </label>
+            {swatch(
+              { target: id, keyShape: 'black', scale: 'inScale' },
+              !blackKeyEnabled,
+            )}
+            {swatch(
+              { target: id, keyShape: 'black', scale: 'outsideScale' },
+              !blackKeyEnabled || !outsideEnabled,
+            )}
           </div>
-        </div>
+        )}
+        {id === 'background' && (
+          <div
+            className="appearance-base-color-grid"
+            data-columns="2"
+            role="group"
+            aria-label={`${label}の基調色見本`}
+          >
+            <div className="appearance-base-color-heading">スケール内</div>
+            {outsideScaleCheckbox(
+              'appearance-base-color-heading appearance-center-control',
+            )}
+            {swatch({ target: 'background', scale: 'inScale' })}
+            {swatch(
+              { target: 'background', scale: 'outsideScale' },
+              !outsideEnabled,
+            )}
+          </div>
+        )}
+        {(id === 'notes' || id === 'glow') && (
+          <div className="appearance-note-color-row">
+            {swatch({ target: id })}
+            {outsideScaleCheckbox('appearance-inline-checkbox')}
+          </div>
+        )}
         <div className="appearance-mix-strength">
           <SliderNumberField
             label={`${label}の基調色の強度`}
@@ -172,66 +293,6 @@ export function AppearanceTargetCard({
         </div>
       </div>
       <div className="appearance-target-adjustments">
-        <div className="appearance-adjustment-toggle appearance-adjustment-pair">
-          <label className="appearance-checkbox-field">
-            <input
-              type="checkbox"
-              aria-label={`${label}のスケール外の色を調整`}
-              checked={prefs.outsideScale.enabled}
-              onChange={(event) =>
-                updateTarget(id, {
-                  outsideScale: { enabled: event.currentTarget.checked },
-                })
-              }
-            />
-          </label>
-          <details className="appearance-adjustments">
-            <summary>スケール外の色を調整</summary>
-            <div className="appearance-adjustment-content">
-              <ModulationControls
-                label={`${label} スケール外の調整`}
-                modulation={prefs.outsideScale.modulation}
-                ranges={appearanceUiRanges}
-                disabled={!prefs.outsideScale.enabled}
-                onChange={(modulation) =>
-                  updateTarget(id, { outsideScale: { modulation } })
-                }
-              />
-            </div>
-          </details>
-        </div>
-        {blackKeyPrefs && (
-          <div className="appearance-adjustment-toggle appearance-adjustment-pair">
-            <label className="appearance-checkbox-field">
-              <input
-                type="checkbox"
-                aria-label={`${label}の黒鍵を調整`}
-                checked={blackKeyPrefs.enabled}
-                onChange={(event) => {
-                  if (id === 'keyboard' || id === 'tonnetz')
-                    updateTarget(id, {
-                      blackKey: { enabled: event.currentTarget.checked },
-                    });
-                }}
-              />
-            </label>
-            <details className="appearance-adjustments">
-              <summary>黒鍵を調整</summary>
-              <div className="appearance-adjustment-content">
-                <ModulationControls
-                  label={`${label} 黒鍵の調整`}
-                  modulation={blackKeyPrefs.modulation}
-                  ranges={appearanceUiRanges}
-                  disabled={!blackKeyPrefs.enabled}
-                  onChange={(modulation) => {
-                    if (id === 'keyboard' || id === 'tonnetz')
-                      updateTarget(id, { blackKey: { modulation } });
-                  }}
-                />
-              </div>
-            </details>
-          </div>
-        )}
         <details className="appearance-adjustments appearance-detail-settings">
           <summary>{label}の詳細設定</summary>
           <div className="appearance-adjustment-content appearance-detail-content">
@@ -243,6 +304,31 @@ export function AppearanceTargetCard({
               limitToRange
               onChange={(value) => updateTarget(id, { opacity: value })}
             />
+            <h4 className="appearance-opacity-heading">スケール外の調整</h4>
+            <ModulationControls
+              label={`${label} スケール外の調整`}
+              modulation={prefs.outsideScale.modulation}
+              ranges={appearanceUiRanges}
+              disabled={!outsideEnabled}
+              onChange={(modulation) =>
+                updateTarget(id, { outsideScale: { modulation } })
+              }
+            />
+            {blackKeyPrefs && (
+              <>
+                <h4 className="appearance-opacity-heading">黒鍵の調整</h4>
+                <ModulationControls
+                  label={`${label} 黒鍵の調整`}
+                  modulation={blackKeyPrefs.modulation}
+                  ranges={appearanceUiRanges}
+                  disabled={!blackKeyPrefs.enabled}
+                  onChange={(modulation) => {
+                    if (id === 'keyboard' || id === 'tonnetz')
+                      updateTarget(id, { blackKey: { modulation } });
+                  }}
+                />
+              </>
+            )}
             {id === 'notes' && (
               <>
                 <SliderNumberField
@@ -272,7 +358,9 @@ export function AppearanceTargetCard({
                 {(['surfaceOpacity', 'backgroundOpacity'] as const).map(
                   (kind) => (
                     <div className="appearance-opacity-group" key={kind}>
-                      <h4>{kind === 'surfaceOpacity' ? '面' : '背景'}の発光</h4>
+                      <h4 className="appearance-opacity-heading">
+                        {kind === 'surfaceOpacity' ? '面' : '背景'}の発光
+                      </h4>
                       <div className="appearance-opacity-levels">
                         {(['preview', 'active', 'selected'] as const).map(
                           (level) => (

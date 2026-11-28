@@ -183,13 +183,15 @@ test('theme part colors are editable and custom base color stays selected across
   const dialog = await openAppearance(page);
   const keyboard = target(dialog, '鍵盤');
   await keyboard
-    .getByRole('button', { name: '鍵盤のテーマ固有色 の色を選ぶ' })
+    .getByRole('button', {
+      name: '鍵盤の白鍵・スケール内のテーマ固有色 の色を選ぶ',
+    })
     .click();
   const themePicker = dialog.getByRole('dialog', {
-    name: '鍵盤のテーマ固有色 の色選択',
+    name: '鍵盤の白鍵・スケール内のテーマ固有色 の色選択',
   });
   const themeLightness = themePicker.getByRole('spinbutton', {
-    name: '鍵盤のテーマ固有色 の L',
+    name: '鍵盤の白鍵・スケール内のテーマ固有色 の L',
   });
   await themeLightness.fill('0.72');
   await themeLightness.press('Enter');
@@ -201,14 +203,18 @@ test('theme part colors are editable and custom base color stays selected across
       appearance: Readonly<{
         keyboard: Readonly<{ baseSource: string }>;
         themeOverrides: Readonly<{
-          partColors: Readonly<Record<string, Readonly<{ l: number }>>>;
+          partColors: Readonly<{
+            keyboard: Readonly<{
+              white: Readonly<{ inScale: Readonly<{ l: number }> }>;
+            }>;
+          }>;
         }>;
       }>;
     }>;
     return {
       baseSource: saved.appearance.keyboard.baseSource,
       keyboardThemeLightness:
-        saved.appearance.themeOverrides.partColors.keyboard?.l,
+        saved.appearance.themeOverrides.partColors.keyboard?.white.inScale.l,
     };
   });
   expect(themed.baseSource).toBe('theme');
@@ -218,14 +224,16 @@ test('theme part colors are editable and custom base color stays selected across
     .getByLabel('鍵盤の基調色', { exact: true })
     .selectOption('custom');
   await keyboard
-    .getByRole('button', { name: '鍵盤のカスタム基調色 の色を選ぶ' })
+    .getByRole('button', {
+      name: '鍵盤の白鍵・スケール内のカスタム基調色 の色を選ぶ',
+    })
     .click();
   const picker = dialog.getByRole('dialog', {
-    name: '鍵盤のカスタム基調色 の色選択',
+    name: '鍵盤の白鍵・スケール内のカスタム基調色 の色選択',
   });
   await expect(picker).toBeVisible();
   const lightness = picker.getByRole('spinbutton', {
-    name: '鍵盤のカスタム基調色 の L',
+    name: '鍵盤の白鍵・スケール内のカスタム基調色 の L',
   });
   await lightness.fill('0.23');
   await lightness.press('Enter');
@@ -251,19 +259,34 @@ test('theme part colors are editable and custom base color stays selected across
       appearance: Readonly<{
         keyboard: Readonly<{
           baseSource: string;
-          customBaseColor: Readonly<{ l: number }>;
+          customBaseColor: Readonly<{
+            white: Readonly<{ inScale: Readonly<{ l: number }> }>;
+          }>;
         }>;
       }>;
     }>;
     return saved.appearance.keyboard;
   });
   expect(preserved.baseSource).toBe('custom');
-  expect(preserved.customBaseColor.l).toBe(0.23);
+  expect(preserved.customBaseColor.white.inScale.l).toBe(0.23);
 
   await dialog.getByLabel('テーマ', { exact: true }).selectOption('custom');
-  for (const label of ['鍵盤', 'トネッツ', '背景', 'ノート', '共通発光']) {
+  for (const label of [
+    '鍵盤のテーマ色 白鍵・スケール内',
+    '鍵盤のテーマ色 白鍵・スケール外',
+    '鍵盤のテーマ色 黒鍵・スケール内',
+    '鍵盤のテーマ色 黒鍵・スケール外',
+    'トネッツのテーマ色 白鍵・スケール内',
+    'トネッツのテーマ色 白鍵・スケール外',
+    'トネッツのテーマ色 黒鍵・スケール内',
+    'トネッツのテーマ色 黒鍵・スケール外',
+    '背景のテーマ色 スケール内',
+    '背景のテーマ色 スケール外',
+    'ノートのテーマ色',
+    '共通発光のテーマ色',
+  ]) {
     await expect(
-      dialog.getByRole('button', { name: `${label}のテーマ色 の色を選ぶ` }),
+      dialog.getByRole('button', { name: `${label} の色を選ぶ` }),
     ).toBeVisible();
   }
   await dialog

@@ -12,6 +12,7 @@ export type ColorFieldProps = Readonly<{
   color: OklchValue;
   alpha: boolean;
   compact?: boolean;
+  disabled?: boolean;
   pickerPlacement?: 'above' | 'below';
   onChange: (color: OklchValue) => void;
   /** ピッカーを閉じた時点の変更を一件にまとめるため。 */

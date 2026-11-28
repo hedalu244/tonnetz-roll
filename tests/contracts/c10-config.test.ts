@@ -14,6 +14,14 @@ import { startupConfigNotices } from '../../src/composition/startup-notices';
 import { deepFreeze } from '../fixtures/project';
 
 const defaults = createDefaultAppConfig();
+function keyColors(
+  color: Readonly<{ l: number; c: number; h: number; alpha: number }>,
+) {
+  return {
+    white: { inScale: color, outsideScale: color },
+    black: { inScale: color, outsideScale: color },
+  };
+}
 function palette(length = 12) {
   return Array.from({ length }, (_, index) => ({
     l: 0.5,
@@ -332,7 +340,7 @@ describe('C10 config resolution', () => {
         appearance: {
           keyboard: {
             baseSource: 'custom',
-            customBaseColor: { l: 0.5, c: 8e307, h: 30, alpha: 1 },
+            customBaseColor: keyColors({ l: 0.5, c: 8e307, h: 30, alpha: 1 }),
             outsideScale: {
               enabled: true,
               modulation: {
@@ -365,7 +373,7 @@ describe('C10 config resolution', () => {
         appearance: {
           keyboard: {
             baseSource: 'custom',
-            customBaseColor: { l: 0.5, c: 0.1, h: 30, alpha: 1 },
+            customBaseColor: keyColors({ l: 0.5, c: 0.1, h: 30, alpha: 1 }),
             outsideScale: {
               enabled: true,
               modulation: {
@@ -398,7 +406,7 @@ describe('C10 config resolution', () => {
         appearance: {
           keyboard: {
             baseSource: 'custom',
-            customBaseColor: { l: 0.5, c: 1e308, h: 30, alpha: 1 },
+            customBaseColor: keyColors({ l: 0.5, c: 1e308, h: 30, alpha: 1 }),
             baseIntensity: 1,
             outsideScale: {
               enabled: true,
@@ -434,7 +442,12 @@ describe('C10 config resolution', () => {
         appearance: {
           keyboard: {
             baseSource: 'custom',
-            customBaseColor: { l: 0.5, c: Number.MAX_VALUE, h: 30, alpha: 1 },
+            customBaseColor: keyColors({
+              l: 0.5,
+              c: Number.MAX_VALUE,
+              h: 30,
+              alpha: 1,
+            }),
             baseIntensity: 0,
             outsideScale: {
               enabled: true,
@@ -462,7 +475,7 @@ describe('C10 config resolution', () => {
         appearance: {
           keyboard: {
             baseSource: 'custom',
-            customBaseColor: { l: 0.5, c: 1e308, h: 30, alpha: 1 },
+            customBaseColor: keyColors({ l: 0.5, c: 1e308, h: 30, alpha: 1 }),
             baseIntensity: 1,
             outsideScale: {
               enabled: true,

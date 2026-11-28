@@ -2,6 +2,8 @@ import type { ColorPickerRanges } from '../ColorField.types';
 import type {
   AppearancePatch,
   AppearanceTarget,
+  DeepPartial,
+  PartColors,
   ResolvedAppearance,
 } from '../../application/config';
 import type { ColorFieldProps } from '../ColorField.types';
@@ -35,11 +37,33 @@ const targetPatchBuilders: {
   glow: (patch) => ({ glow: patch }),
 };
 
+const customBaseColorPatchBuilders: {
+  [Target in AppearanceTarget]: (
+    customBaseColor: DeepPartial<PartColors[Target]>,
+  ) => AppearancePatch;
+} = {
+  keyboard: (customBaseColor) => ({ keyboard: { customBaseColor } }),
+  tonnetz: (customBaseColor) => ({ tonnetz: { customBaseColor } }),
+  background: (customBaseColor) => ({ background: { customBaseColor } }),
+  notes: (customBaseColor) => ({ notes: { customBaseColor } }),
+  glow: (customBaseColor) => ({ glow: { customBaseColor } }),
+};
+
 export function appearancePatchForTarget<Target extends AppearanceTarget>(
   target: Target,
   patch: AppearanceTargetPatchMap[Target],
 ): AppearancePatch {
   return targetPatchBuilders[target](patch);
+}
+
+export function appearancePatchForCustomBaseColor<
+  Target extends AppearanceTarget,
+>(
+  target: Target,
+  customBaseColor: DeepPartial<PartColors[Target]> | undefined,
+): AppearancePatch {
+  if (customBaseColor === undefined) return {};
+  return customBaseColorPatchBuilders[target](customBaseColor);
 }
 
 export type AppearanceUiRanges = ColorPickerRanges &

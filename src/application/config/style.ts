@@ -2,6 +2,13 @@ import { err, ok, VELOCITY_MAX, VELOCITY_MIN } from '../../core/model';
 import type { Result } from '../../core/model';
 import { standardPitchClassInfo } from '../../core/pitch';
 import { cloneColor, parseOklchValue } from './color-values';
+import {
+  COLOR_TARGETS,
+  everyColorLeaf,
+  PART_COLOR_SHAPES,
+} from './appearance-fields';
+import { partColorAt } from './part-colors';
+import type { PartColorPosition } from './part-colors';
 import { mixOklabPremultiplied } from './color-mix';
 import { fromOklab, toOklab } from './oklab';
 import type {
@@ -50,16 +57,13 @@ function invalidAppearance(a: ResolvedAppearance): boolean {
     typeof a.theme.colors !== 'object' ||
     parseOklchValue(a.theme.colors.background) === null ||
     !a.theme.partColors ||
-    !['keyboard', 'tonnetz', 'background', 'notes', 'glow'].every(
-      (target) =>
-        parseOklchValue(a.theme.partColors[target as AppearanceTarget]) !==
-        null,
+    !COLOR_TARGETS.every((target) =>
+      everyColorLeaf(a.theme.partColors[target], PART_COLOR_SHAPES[target]),
     ) ||
     !a.pitchClassColors ||
     !a.baseColors ||
-    !['keyboard', 'tonnetz', 'background', 'notes', 'glow'].every(
-      (target) =>
-        parseOklchValue(a.baseColors[target as AppearanceTarget]) !== null,
+    !COLOR_TARGETS.every((target) =>
+      everyColorLeaf(a.baseColors[target], PART_COLOR_SHAPES[target]),
     ) ||
     !['dark', 'light'].includes(a.themePreset) ||
     !Number.isFinite(a.theme.selectedEmphasisRatio) ||
@@ -70,9 +74,12 @@ function invalidAppearance(a: ResolvedAppearance): boolean {
     a.theme.labelLightnessThreshold > 1
   );
 }
+
 function validTarget(
+  target: AppearanceTarget,
   prefs:
     | ResolvedAppearance['keyboard']
+    | ResolvedAppearance['tonnetz']
     | ResolvedAppearance['background']
     | ResolvedAppearance['notes']
     | ResolvedAppearance['glow'],
@@ -87,7 +94,7 @@ function validTarget(
     prefs.opacity < 0 ||
     prefs.opacity > 1 ||
     !['theme', 'custom'].includes(prefs.baseSource) ||
-    parseOklchValue(prefs.customBaseColor) === null ||
+    !everyColorLeaf(prefs.customBaseColor, PART_COLOR_SHAPES[target]) ||
     !Number.isFinite(prefs.baseIntensity) ||
     prefs.baseIntensity < 0 ||
     prefs.baseIntensity > 1 ||
@@ -182,6 +189,7 @@ function sourceColor(
 }
 function mixedTargetColor(
   target: AppearanceTarget,
+  baseColor: OklchValue,
   colorIndex: number | null,
   trackColor: OklchValue | null | undefined,
   velocity: number | undefined,
@@ -196,7 +204,6 @@ function mixedTargetColor(
     preferences.velocity.base
       ? ratio
       : 1);
-  const baseColor = appearance.baseColors[target];
   if (parseOklchValue(baseColor) === null) return null;
   const base = mixOklabPremultiplied(
     appearance.theme.colors.background,
@@ -223,6 +230,37 @@ function mixedTargetColor(
       ? ratio
       : 1);
   return mixOklabPremultiplied(base, sound, soundWeight);
+}
+
+function baseColorPosition(
+  target: AppearanceTarget,
+  preferences: ResolvedAppearance[typeof target],
+  inScale: boolean | null,
+  keyShape: 'white' | 'black' | null,
+): PartColorPosition {
+  if (target === 'keyboard' || target === 'tonnetz')
+    return {
+      target,
+      keyShape:
+        'blackKey' in preferences &&
+        preferences.blackKey.enabled &&
+        keyShape === 'black'
+          ? 'black'
+          : 'white',
+      scale:
+        preferences.outsideScale.enabled && inScale === false
+          ? 'outsideScale'
+          : 'inScale',
+    };
+  if (target === 'background')
+    return {
+      target,
+      scale:
+        preferences.outsideScale.enabled && inScale === false
+          ? 'outsideScale'
+          : 'inScale',
+    };
+  return { target };
 }
 function labelFor(
   color: OklchValue,
@@ -304,7 +342,7 @@ export function resolveSurfaceStyle(
   const invalid = validateSurfaceInput(input);
   if (invalid) return err(invalid);
   const prefs = appearance[target];
-  if (!validTarget(prefs, ['none', 'pitch-class']))
+  if (!validTarget(target, prefs, ['none', 'pitch-class']))
     return err(failure('InvalidStyleInput', '対象別配色設定が不正です。'));
   if (
     !prefs.blackKey ||
@@ -314,8 +352,15 @@ export function resolveSurfaceStyle(
     return err(failure('InvalidStyleInput', '対象別配色設定が不正です。'));
   if (!validLabelColors(appearance))
     return err(failure('InvalidColor', '文字色が不正です。'));
+  const position = baseColorPosition(
+    target,
+    prefs,
+    input.inScale,
+    surfaceKeyShape(input),
+  );
   const base = mixedTargetColor(
     target,
+    partColorAt(appearance.baseColors, position),
     input.colorIndex,
     undefined,
     undefined,
@@ -353,10 +398,12 @@ export function resolveRowStyle(
   const invalid = validateSurfaceInput(input);
   if (invalid) return err(invalid);
   const prefs = appearance.background;
-  if (!validTarget(prefs, ['none', 'pitch-class']))
+  if (!validTarget('background', prefs, ['none', 'pitch-class']))
     return err(failure('InvalidStyleInput', '背景配色設定が不正です。'));
+  const position = baseColorPosition('background', prefs, input.inScale, null);
   const base = mixedTargetColor(
     'background',
+    partColorAt(appearance.baseColors, position),
     input.colorIndex,
     undefined,
     undefined,
@@ -406,10 +453,12 @@ function resolveColor(
   appearance: ResolvedAppearance,
 ): Result<OklchValue, StyleError> {
   const prefs = appearance[target];
-  if (!validTarget(prefs, ['none', 'pitch-class', 'track']))
+  if (!validTarget(target, prefs, ['none', 'pitch-class', 'track']))
     return err(failure('InvalidStyleInput', '対象別配色設定が不正です。'));
+  const position = baseColorPosition(target, prefs, input.inScale, null);
   const base = mixedTargetColor(
     target,
+    partColorAt(appearance.baseColors, position),
     input.colorIndex,
     input.trackColor,
     input.velocity,

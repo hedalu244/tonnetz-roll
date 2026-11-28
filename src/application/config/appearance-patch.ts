@@ -2,7 +2,10 @@ import { issue, isRecord as record, unknownKeys } from './config-diagnostics';
 import {
   COLOR_TARGET_PATCH_SHAPES,
   COLOR_TARGETS,
+  PART_COLOR_SHAPES,
+  PART_COLORS_SHAPE,
   RESET_THEME_OVERRIDES,
+  mergeColorTree,
 } from './appearance-fields';
 import type { PatchShape } from './appearance-fields';
 import type { AppearancePreferences, ConfigIssue } from './config';
@@ -21,11 +24,7 @@ const PATCH_SHAPE: PatchShape = {
           fields: {},
           anyKey: 'leaf',
         },
-        partColors: {
-          invalidMessage: '対象別テーマ色が不正です。',
-          fields: {},
-          anyKey: 'leaf',
-        },
+        partColors: PART_COLORS_SHAPE,
         trackPalette: 'leaf',
       },
     },
@@ -87,6 +86,15 @@ export function mergeAppearancePatch(
       merged[target] = Object.freeze({
         ...previous,
         ...next,
+        ...(record(next.customBaseColor)
+          ? {
+              customBaseColor: mergeColorTree(
+                previous.customBaseColor,
+                next.customBaseColor,
+                PART_COLOR_SHAPES[target],
+              ),
+            }
+          : {}),
         ...(record(next.outsideScale)
           ? {
               outsideScale: Object.freeze({
@@ -136,7 +144,11 @@ export function mergeAppearancePatch(
       ? Object.freeze({ ...(existing.colors ?? {}), ...next.colors })
       : existing.colors;
     const partColors = record(next.partColors)
-      ? Object.freeze({ ...(existing.partColors ?? {}), ...next.partColors })
+      ? mergeColorTree(
+          existing.partColors ?? {},
+          next.partColors,
+          PART_COLORS_SHAPE,
+        )
       : existing.partColors;
     merged.themeOverrides = Object.freeze({
       ...(colors ? { colors } : {}),

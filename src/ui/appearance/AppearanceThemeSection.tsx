@@ -8,12 +8,19 @@ import type {
   ThemePreset,
   TrackPalette,
 } from '../../application/config';
+import {
+  partColorAt,
+  partColorPatch,
+  PART_COLOR_POSITIONS,
+} from '../../application/config';
+import type { PartColorPosition } from '../../application/config';
 import { sameConfigValue } from '../../application/config';
 import type { EditorIntent } from '../../application/interaction';
 import { ColorField } from '../ColorField';
 import type { ColorFieldProps } from '../ColorField';
 import type { AppearanceUiRanges } from './types';
 import { replaceColor } from './color';
+import { partColorPositionLabel } from './part-color-position-label';
 
 const TOKENS: readonly Readonly<{ token: ThemeColorToken; label: string }>[] =
   Object.freeze([
@@ -33,16 +40,38 @@ const TOKENS: readonly Readonly<{ token: ThemeColorToken; label: string }>[] =
     { token: 'warning', label: '警告' },
     { token: 'dialogBackdrop', label: 'ダイアログ背景' },
   ]);
-const PART_COLORS: readonly Readonly<{
-  target: AppearanceTarget;
+type ThemePartColorLeaf = Readonly<{
+  position: PartColorPosition;
+  color: OklchValue;
   label: string;
-}>[] = Object.freeze([
-  { target: 'keyboard', label: '鍵盤のテーマ色' },
-  { target: 'tonnetz', label: 'トネッツのテーマ色' },
-  { target: 'background', label: '背景のテーマ色' },
-  { target: 'notes', label: 'ノートのテーマ色' },
-  { target: 'glow', label: '共通発光のテーマ色' },
-]);
+}>;
+
+function partColorTargetLabel(target: AppearanceTarget): string {
+  switch (target) {
+    case 'keyboard':
+      return '鍵盤';
+    case 'tonnetz':
+      return 'トネッツ';
+    case 'background':
+      return '背景';
+    case 'notes':
+      return 'ノート';
+    case 'glow':
+      return '共通発光';
+  }
+}
+
+function themePartColorLeaves(
+  partColors: ResolvedAppearance['theme']['partColors'],
+): readonly ThemePartColorLeaf[] {
+  return PART_COLOR_POSITIONS.map((position) => {
+    const positionLabel = partColorPositionLabel(position);
+    const targetLabel = partColorTargetLabel(position.target);
+    let label = `${targetLabel}のテーマ色`;
+    if (positionLabel) label += ` ${positionLabel}`;
+    return { position, color: partColorAt(partColors, position), label };
+  });
+}
 
 type Props = Readonly<{
   open: boolean;
@@ -97,11 +126,12 @@ export function AppearanceThemeSection({
     });
   }
 
-  function updatePartColor(target: AppearanceTarget, color: OklchValue) {
+  function updatePartColor(position: PartColorPosition, color: OklchValue) {
     setCustomThemeMode(true);
+    const partColors = partColorPatch(position, color);
     onIntent({
       type: 'update-appearance',
-      patch: { themeOverrides: { partColors: { [target]: color } } },
+      patch: { themeOverrides: { partColors } },
     });
   }
 
@@ -139,15 +169,15 @@ export function AppearanceThemeSection({
           <div className="appearance-theme-color-group">
             <h5>対象ごとのテーマ固有色</h5>
             <div className="appearance-theme-color-grid">
-              {PART_COLORS.map(({ target, label }) => (
+              {themePartColorLeaves(appearance.theme.partColors).map((leaf) => (
                 <ColorField
-                  key={target}
-                  label={label}
-                  color={appearance.theme.partColors[target]}
+                  key={`${leaf.position.target}-${partColorPositionLabel(leaf.position)}`}
+                  label={leaf.label}
+                  color={leaf.color}
                   alpha
                   ranges={ranges}
                   onPickerStateChange={onPickerStateChange}
-                  onChange={(color) => updatePartColor(target, color)}
+                  onChange={(color) => updatePartColor(leaf.position, color)}
                 />
               ))}
             </div>

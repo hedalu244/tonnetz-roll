@@ -256,8 +256,8 @@ test('note modulation dims out-of-scale segments and stays independent from the 
   await page.goto('/');
   const dialog = await openAppearance(page);
   const notes = target(dialog, 'ノート');
-  await notes.getByLabel('ノートのスケール外の色を調整').check();
-  await notes.getByText('スケール外の色を調整', { exact: true }).click();
+  await notes.getByLabel('ノートのスケール外を表示').check();
+  await notes.getByText('ノートの詳細設定', { exact: true }).click();
   await setSliderValue(
     notes.getByRole('slider', {
       name: 'ノート スケール外の調整 明度倍率（スライダー）',
@@ -265,7 +265,7 @@ test('note modulation dims out-of-scale segments and stays independent from the 
     0.45,
   );
   const keyboard = target(dialog, '鍵盤');
-  const keyboardOutside = keyboard.getByLabel('鍵盤のスケール外の色を調整');
+  const keyboardOutside = keyboard.getByLabel('鍵盤のスケール外を表示');
   const keyboardState = await keyboardOutside.isChecked();
   await dialog.getByRole('button', { name: '閉じる' }).click();
 
@@ -301,11 +301,9 @@ test('note modulation dims out-of-scale segments and stays independent from the 
 
   const updated = await openAppearance(page);
   const updatedNotes = target(updated, 'ノート');
-  await updatedNotes.getByLabel('ノートのスケール外の色を調整').uncheck();
+  await updatedNotes.getByLabel('ノートのスケール外を表示').uncheck();
   await updatedNotes
-    .locator('.appearance-adjustment-toggle')
-    .nth(0)
-    .locator('details')
+    .locator('details.appearance-detail-settings')
     .evaluate((details) => {
       (details as HTMLDetailsElement).open = true;
     });
@@ -323,12 +321,12 @@ test('note modulation dims out-of-scale segments and stays independent from the 
     .toEqual([dimmed[0], dimmed[0]]);
   expect(
     await target(updated, '鍵盤')
-      .getByLabel('鍵盤のスケール外の色を調整')
+      .getByLabel('鍵盤のスケール外を表示')
       .isChecked(),
   ).toBe(keyboardState);
 });
 
-test('black-key adjustment is independent per surface and persists across reloads', async ({
+test('black-key display is independent per surface and persists across reloads', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1600, height: 720 });
@@ -336,13 +334,22 @@ test('black-key adjustment is independent per surface and persists across reload
   const dialog = await openAppearance(page);
   const keyboard = target(dialog, '鍵盤');
   const tonnetz = target(dialog, 'トネッツ');
-  const keyboardToggle = keyboard.getByLabel('鍵盤の黒鍵を調整');
-  const tonnetzToggle = tonnetz.getByLabel('トネッツの黒鍵を調整');
+  const keyboardToggle = keyboard.getByLabel('鍵盤の黒鍵を表示');
+  const tonnetzToggle = tonnetz.getByLabel('トネッツの黒鍵を表示');
   await expect(keyboardToggle).toBeChecked();
   await expect(tonnetzToggle).toBeChecked();
 
   await keyboardToggle.uncheck();
-  await keyboard.getByText('黒鍵を調整', { exact: true }).click();
+  await expect(
+    keyboard.getByLabel('鍵盤の黒鍵・スケール内のテーマ固有色 の色を選ぶ'),
+  ).toBeDisabled();
+  await expect(
+    keyboard.getByLabel('鍵盤の黒鍵・スケール外のテーマ固有色 の色を選ぶ'),
+  ).toBeDisabled();
+  await expect(
+    tonnetz.getByLabel('トネッツの黒鍵・スケール内のテーマ固有色 の色を選ぶ'),
+  ).toBeEnabled();
+  await keyboard.getByText('鍵盤の詳細設定', { exact: true }).click();
   const keyboardMultiplier = keyboard.getByRole('slider', {
     name: '鍵盤 黒鍵の調整 明度倍率（スライダー）',
   });
@@ -358,14 +365,84 @@ test('black-key adjustment is independent per surface and persists across reload
   await page.reload();
   const restored = await openAppearance(page);
   await expect(
-    target(restored, '鍵盤').getByLabel('鍵盤の黒鍵を調整'),
+    target(restored, '鍵盤').getByLabel('鍵盤の黒鍵を表示'),
   ).not.toBeChecked();
   await expect(
-    target(restored, 'トネッツ').getByLabel('トネッツの黒鍵を調整'),
+    target(restored, 'トネッツ').getByLabel('トネッツの黒鍵を表示'),
   ).toBeChecked();
   await expect(
     target(restored, '背景').locator('input[aria-label*="黒鍵"]'),
   ).toHaveCount(0);
+});
+
+test('keyboard black outside swatch changes and display fallbacks select matching colors', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1600, height: 720 });
+  await page.goto('/');
+  const c = page.locator(
+    '[data-testid="keyboard-area"] .keyboard-key--white[data-step="0"] .keyboard-key-shape',
+  );
+  const cSharp = page.locator(
+    '[data-testid="keyboard-area"] .keyboard-key--black[data-step="1"] .keyboard-key-shape',
+  );
+  const dialog = await openAppearance(page);
+  const keyboard = target(dialog, '鍵盤');
+  const cBefore = await c.evaluate((element) => getComputedStyle(element).fill);
+  const cSharpBefore = await cSharp.evaluate(
+    (element) => getComputedStyle(element).fill,
+  );
+  await keyboard
+    .getByRole('button', {
+      name: '鍵盤の黒鍵・スケール外のテーマ固有色 の色を選ぶ',
+    })
+    .click();
+  const picker = dialog.getByRole('dialog', {
+    name: '鍵盤の黒鍵・スケール外のテーマ固有色 の色選択',
+  });
+  await fillAndCommit(
+    picker.getByRole('spinbutton', {
+      name: '鍵盤の黒鍵・スケール外のテーマ固有色 の L',
+    }),
+    '0.22',
+  );
+  await page.keyboard.press('Escape');
+  await expect
+    .poll(() => cSharp.evaluate((element) => getComputedStyle(element).fill))
+    .not.toBe(cSharpBefore);
+  expect(await c.evaluate((element) => getComputedStyle(element).fill)).toBe(
+    cBefore,
+  );
+
+  await keyboard.getByLabel('鍵盤の黒鍵を表示').uncheck();
+  await expect
+    .poll(() => cSharp.evaluate((element) => getComputedStyle(element).fill))
+    .not.toBe(cSharpBefore);
+  const blackFallback = await cSharp.evaluate(
+    (element) => getComputedStyle(element).fill,
+  );
+  expect(blackFallback).toContain('0.69');
+  await keyboard.getByLabel('鍵盤のスケール外を表示').uncheck();
+  await expect
+    .poll(
+      async () =>
+        (await cSharp.evaluate((element) => getComputedStyle(element).fill)) ===
+        (await c.evaluate((element) => getComputedStyle(element).fill)),
+    )
+    .toBe(true);
+  const tonnetz = target(dialog, 'トネッツ');
+  const node = page
+    .locator(
+      '[data-testid="tonnetz-area"] .tonnetz-node[data-step="1"] .tonnetz-node-base',
+    )
+    .first();
+  const nodeBefore = await node.evaluate(
+    (element) => getComputedStyle(element).fill,
+  );
+  await tonnetz.getByLabel('トネッツの黒鍵を表示').uncheck();
+  await expect
+    .poll(() => node.evaluate((element) => getComputedStyle(element).fill))
+    .not.toBe(nodeBefore);
 });
 
 test('note opacity applies once to ordinary notes, previews, and velocity stems', async ({
@@ -681,7 +758,7 @@ test('color swatches align within the pitch grid and the dialog fits a 320px vie
     expect(new Set(rows.map(({ swatchX }) => swatchX)).size).toBe(1);
   }
   const keyboard = target(dialog, '鍵盤');
-  for (const summaryName of ['スケール外の色を調整', '鍵盤の詳細設定']) {
+  for (const summaryName of ['鍵盤の詳細設定']) {
     const summary = keyboard.getByText(summaryName, { exact: true });
     const cardBefore = await keyboard.boundingBox();
     const before = await summary.boundingBox();
@@ -1023,14 +1100,16 @@ test('the shared color picker edits alpha on theme background and target base co
     .getByLabel('鍵盤の基調色', { exact: true })
     .selectOption('custom');
   await dialog
-    .getByRole('button', { name: '鍵盤のカスタム基調色 の色を選ぶ' })
+    .getByRole('button', {
+      name: '鍵盤の白鍵・スケール内のカスタム基調色 の色を選ぶ',
+    })
     .click();
   const basePicker = dialog.getByRole('dialog', {
-    name: '鍵盤のカスタム基調色 の色選択',
+    name: '鍵盤の白鍵・スケール内のカスタム基調色 の色選択',
   });
   await fillAndCommit(
     basePicker.getByRole('spinbutton', {
-      name: '鍵盤のカスタム基調色 の L',
+      name: '鍵盤の白鍵・スケール内のカスタム基調色 の L',
     }),
     '0.22',
   );
@@ -1322,6 +1401,8 @@ test('glow settings keep opacity groups together before velocity controls', asyn
     );
   expect(labels).toEqual([
     '共通発光の不透明度（スライダー）',
+    '共通発光 スケール外の調整 明度倍率（スライダー）',
+    '共通発光 スケール外の調整 彩度倍率（スライダー）',
     '共通発光 面 プレビューの不透明度（スライダー）',
     '共通発光 面 発光中の不透明度（スライダー）',
     '共通発光 面 選択中の不透明度（スライダー）',

@@ -1,9 +1,6 @@
 import type {
+  AppearanceTarget,
   AppearancePreferences,
-  ColorModulation,
-  ColorStylePreferences,
-  GlowColorPreferences,
-  NoteColorPreferences,
   OklchValue,
   PitchClassPalette,
   ResolvedAppearance,
@@ -12,10 +9,16 @@ import type {
   ThemeOverrides,
   ThemePresets,
   TrackPalette,
+  PartColors,
 } from './config';
 import { cloneColor } from './color-values';
-import { isRecord } from './config-diagnostics';
 import { THEME_TOKENS } from './appearance-tokens';
+import {
+  mergeColorTree,
+  PART_COLOR_SHAPES,
+  PART_COLORS_SHAPE,
+} from './appearance-fields';
+import type { PatchShape } from './appearance-fields';
 
 function freezeTheme(theme: ThemeConfig): ThemeConfig {
   const colors = Object.fromEntries(
@@ -23,14 +26,7 @@ function freezeTheme(theme: ThemeConfig): ThemeConfig {
   ) as Record<ThemeColorToken, OklchValue>;
   return Object.freeze({
     colors: Object.freeze(colors),
-    partColors: Object.freeze(
-      Object.fromEntries(
-        Object.entries(theme.partColors).map(([target, color]) => [
-          target,
-          cloneColor(color),
-        ]),
-      ) as ThemeConfig['partColors'],
-    ),
+    partColors: mergeColorTree(theme.partColors, undefined, PART_COLORS_SHAPE),
     trackPalette: Object.freeze(
       theme.trackPalette.map(cloneColor),
     ) as unknown as TrackPalette,
@@ -39,27 +35,21 @@ function freezeTheme(theme: ThemeConfig): ThemeConfig {
   });
 }
 
-function copyTarget<
-  T extends
-    | ColorStylePreferences<'none' | 'pitch-class' | 'track'>
-    | NoteColorPreferences
-    | GlowColorPreferences,
->(value: T): T {
+type CopyTargetValue = AppearancePreferences[AppearanceTarget];
+
+function copyTarget<T extends CopyTargetValue>(value: T, shape: PatchShape): T {
   const copied: Record<string, unknown> = {
     ...value,
-    customBaseColor: cloneColor(value.customBaseColor),
+    customBaseColor: mergeColorTree(value.customBaseColor, undefined, shape),
     outsideScale: Object.freeze({
       ...value.outsideScale,
       modulation: Object.freeze({ ...value.outsideScale.modulation }),
     }),
   };
-  const blackKey = (value as { blackKey?: unknown }).blackKey;
-  if (isRecord(blackKey))
+  if ('blackKey' in value)
     copied.blackKey = Object.freeze({
-      ...blackKey,
-      modulation: Object.freeze({
-        ...(blackKey.modulation as ColorModulation),
-      }),
+      ...value.blackKey,
+      modulation: Object.freeze({ ...value.blackKey.modulation }),
     });
   if ('velocity' in value)
     copied.velocity = Object.freeze({ ...value.velocity });
@@ -81,10 +71,11 @@ export function resolveAppearance(
   const theme = freezeTheme({
     ...base,
     colors: { ...base.colors, ...preferences.themeOverrides.colors },
-    partColors: {
-      ...base.partColors,
-      ...preferences.themeOverrides.partColors,
-    },
+    partColors: mergeColorTree<PartColors>(
+      base.partColors,
+      preferences.themeOverrides.partColors,
+      PART_COLORS_SHAPE,
+    ),
     trackPalette: preferences.themeOverrides.trackPalette ?? base.trackPalette,
   });
   const themeOverrides: ThemeOverrides = Object.freeze({
@@ -109,21 +100,22 @@ export function resolveAppearance(
     ...(preferences.themeOverrides.partColors === undefined
       ? {}
       : {
-          partColors: Object.freeze(
-            Object.fromEntries(
-              Object.entries(preferences.themeOverrides.partColors).map(
-                ([target, value]) => [target, cloneColor(value)],
-              ),
-            ) as NonNullable<ThemeOverrides['partColors']>,
+          partColors: mergeColorTree<NonNullable<ThemeOverrides['partColors']>>(
+            preferences.themeOverrides.partColors,
+            undefined,
+            PART_COLORS_SHAPE,
           ),
         }),
   });
-  const keyboard = copyTarget(preferences.keyboard),
-    tonnetz = copyTarget(preferences.tonnetz),
-    background = copyTarget(preferences.background),
-    notes = copyTarget(preferences.notes),
-    glow = copyTarget(preferences.glow);
-  const baseColors = Object.freeze({
+  const keyboard = copyTarget(preferences.keyboard, PART_COLOR_SHAPES.keyboard),
+    tonnetz = copyTarget(preferences.tonnetz, PART_COLOR_SHAPES.tonnetz),
+    background = copyTarget(
+      preferences.background,
+      PART_COLOR_SHAPES.background,
+    ),
+    notes = copyTarget(preferences.notes, PART_COLOR_SHAPES.notes),
+    glow = copyTarget(preferences.glow, PART_COLOR_SHAPES.glow);
+  const baseColors: PartColors = Object.freeze({
     keyboard:
       keyboard.baseSource === 'theme'
         ? theme.partColors.keyboard

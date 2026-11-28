@@ -2,6 +2,7 @@ import { cloneColor, parseOklchValue } from './color-values';
 import { mixOklabPremultiplied } from './color-mix';
 import { isRecord as record, issue, unknownKeys } from './config-diagnostics';
 import { THEME_TOKENS } from './appearance-tokens';
+import { partColorAt, PART_COLOR_POSITIONS } from './part-colors';
 import type {
   AppearancePreferences,
   AppearanceTarget,
@@ -9,9 +10,11 @@ import type {
   ColorModulation,
   ColorStylePreferences,
   ConfigIssue,
+  DeepPartial,
   GlowOpacity,
   NoteSoundColorSource,
   OklchValue,
+  PartColors,
   ThemeColorToken,
   ThemeOverrides,
   TrackPalette,
@@ -69,6 +72,65 @@ const OPACITY_LEVELS_SHAPE: PatchObjectShape = {
   invalidMessage: '発光不透明度が不正です。',
 };
 
+const SCALE_BASE_COLOR_SHAPE: PatchObjectShape = {
+  fields: { inScale: LEAF, outsideScale: LEAF },
+  invalidMessage: '基調色の形が不正です。',
+};
+const KEY_BASE_COLOR_SHAPE: PatchObjectShape = {
+  fields: { white: SCALE_BASE_COLOR_SHAPE, black: SCALE_BASE_COLOR_SHAPE },
+  invalidMessage: '基調色の形が不正です。',
+};
+
+export const PART_COLOR_SHAPES: Readonly<Record<AppearanceTarget, PatchShape>> =
+  Object.freeze({
+    keyboard: KEY_BASE_COLOR_SHAPE,
+    tonnetz: KEY_BASE_COLOR_SHAPE,
+    background: SCALE_BASE_COLOR_SHAPE,
+    notes: LEAF,
+    glow: LEAF,
+  });
+
+export const PART_COLORS_SHAPE: PatchObjectShape = {
+  fields: PART_COLOR_SHAPES,
+  invalidMessage: '対象別テーマ色が不正です。',
+};
+
+export function everyColorLeaf(value: unknown, shape: PatchShape): boolean {
+  if (shape === 'leaf') return parseOklchValue(value) !== null;
+  if (!record(value)) return false;
+  const keys = Object.keys(shape.fields);
+  return (
+    Object.keys(value).every((key) => key in shape.fields) &&
+    keys.every(
+      (key) => key in value && everyColorLeaf(value[key], shape.fields[key]!),
+    )
+  );
+}
+
+export function mergeColorTree<T>(
+  base: T,
+  patch: DeepPartial<T> | undefined,
+  shape: PatchShape,
+): T {
+  if (shape === 'leaf') {
+    const candidate = patch === undefined ? base : patch;
+    const color = parseOklchValue(candidate);
+    return (color === null ? candidate : cloneColor(color)) as T;
+  }
+  const baseRecord: Readonly<Record<string, unknown>> = record(base)
+    ? base
+    : {};
+  const patchRecord: Readonly<Record<string, unknown>> = record(patch)
+    ? patch
+    : {};
+  const result: Record<string, unknown> = {};
+  for (const [key, childShape] of Object.entries(shape.fields)) {
+    if (!(key in baseRecord) && !(key in patchRecord)) continue;
+    result[key] = mergeColorTree(baseRecord[key], patchRecord[key], childShape);
+  }
+  return Object.freeze(result) as T;
+}
+
 const COMMON_TARGET_SHAPE = {
   baseSource: LEAF,
   customBaseColor: LEAF,
@@ -80,15 +142,26 @@ const COMMON_TARGET_SHAPE = {
 };
 
 const KEYBOARD_PATCH_SHAPE: PatchObjectShape = {
-  fields: { ...COMMON_TARGET_SHAPE, blackKey: BLACK_KEY_SHAPE },
+  fields: {
+    ...COMMON_TARGET_SHAPE,
+    customBaseColor: PART_COLOR_SHAPES.keyboard,
+    blackKey: BLACK_KEY_SHAPE,
+  },
   invalidMessage: '対象別配色が不正です。',
 };
 const TONNETZ_PATCH_SHAPE: PatchObjectShape = {
-  fields: { ...COMMON_TARGET_SHAPE, blackKey: BLACK_KEY_SHAPE },
+  fields: {
+    ...COMMON_TARGET_SHAPE,
+    customBaseColor: PART_COLOR_SHAPES.tonnetz,
+    blackKey: BLACK_KEY_SHAPE,
+  },
   invalidMessage: '対象別配色が不正です。',
 };
 const BACKGROUND_PATCH_SHAPE: PatchObjectShape = {
-  fields: COMMON_TARGET_SHAPE,
+  fields: {
+    ...COMMON_TARGET_SHAPE,
+    customBaseColor: PART_COLOR_SHAPES.background,
+  },
   invalidMessage: '対象別配色が不正です。',
 };
 const NOTES_PATCH_SHAPE: PatchObjectShape = {
@@ -179,7 +252,6 @@ const DEFAULT_MODULATION: ColorModulation = Object.freeze({
   lightnessScale: 1,
   chromaScale: 1,
 });
-
 type TargetReader<Target extends object> = (
   input: Readonly<Record<string, unknown>>,
   path: string,
@@ -189,7 +261,8 @@ type TargetReader<Target extends object> = (
 
 export function parseTarget<
   Source extends NoteSoundColorSource,
-  Target extends ColorStylePreferences<Source>,
+  Base,
+  Target extends ColorStylePreferences<Source, Base>,
 >(
   fallback: Target,
   value: unknown,
@@ -261,11 +334,10 @@ export function parseTarget<
     );
   }
 
-  const customBaseColor = readLeaf(
-    value,
-    'customBaseColor',
+  const customBaseColor = readColorTree(
+    value.customBaseColor,
     fallback.customBaseColor,
-    parseOklchValue,
+    shape.fields.customBaseColor ?? LEAF,
     path + '.customBaseColor',
     'カスタム基調色が不正です。',
     diagnostics,
@@ -283,10 +355,7 @@ export function parseTarget<
       diagnostics,
       missing,
     ),
-    customBaseColor:
-      customBaseColor === null || customBaseColor === undefined
-        ? customBaseColor
-        : cloneColor(customBaseColor),
+    customBaseColor: customBaseColor as Target['customBaseColor'],
     baseIntensity: readLeaf(
       value,
       'baseIntensity',
@@ -354,6 +423,83 @@ export function readLeaf<T>(
   if (parsed !== null) return parsed;
   diagnostics.push(issue(path, 'InvalidValue', message));
   return fallback;
+}
+
+function readColorTree(
+  value: unknown,
+  fallback: unknown,
+  shape: PatchShape,
+  path: string,
+  message: string,
+  diagnostics: ConfigIssue[],
+  missing: MissingFieldBehavior,
+): unknown {
+  if (shape === 'leaf') {
+    if (value === undefined) {
+      if (fallback !== undefined) {
+        if (missing === 'report')
+          diagnostics.push(
+            issue(path, 'InvalidValue', MISSING_PROFILE_MESSAGE),
+          );
+        return fallback;
+      }
+      return undefined;
+    }
+    const color = parseOklchValue(value);
+    if (color !== null) return color;
+    diagnostics.push(issue(path, 'InvalidValue', message));
+    return fallback;
+  }
+
+  if (value === undefined) {
+    if (fallback === undefined && missing === 'report')
+      diagnostics.push(issue(path, 'InvalidValue', MISSING_PROFILE_MESSAGE));
+    if (fallback !== undefined && missing === 'report' && record(fallback))
+      for (const [childKey, childShape] of Object.entries(shape.fields))
+        readColorTree(
+          undefined,
+          fallback[childKey],
+          childShape,
+          `${path}.${childKey}`,
+          message,
+          diagnostics,
+          'report',
+        );
+    return fallback;
+  }
+  if (parseOklchValue(value) !== null) {
+    diagnostics.push(issue(path, 'InvalidValue', message));
+    return fallback;
+  }
+  if (!record(value)) {
+    diagnostics.push(issue(path, 'InvalidValue', message));
+    return fallback;
+  }
+  unknownKeys(value, Object.keys(shape.fields), path, diagnostics);
+  const result: Record<string, unknown> = {};
+  const keys =
+    fallback === undefined ? Object.keys(value) : Object.keys(shape.fields);
+  for (const childKey of keys) {
+    const childShape = shape.fields[childKey];
+    if (childShape === undefined) continue;
+    const childPath = `${path}.${childKey}`;
+    const childFallback =
+      fallback !== undefined && record(fallback)
+        ? fallback[childKey]
+        : undefined;
+    const childValue = childKey in value ? value[childKey] : undefined;
+    const child = readColorTree(
+      childValue,
+      childFallback,
+      childShape,
+      childPath,
+      message,
+      diagnostics,
+      fallback === undefined ? missing : 'report',
+    );
+    if (child !== undefined) result[childKey] = child;
+  }
+  return Object.freeze(result);
 }
 
 export function readBlackKey(
@@ -685,38 +831,48 @@ export function targetColorOverflowPath(
 ): string | null {
   const style = preferences[target];
   const background = preferences.themeOverrides.colors?.background;
-  const base =
+  const colorTree: DeepPartial<PartColors> =
     style.baseSource === 'custom'
-      ? style.customBaseColor
-      : preferences.themeOverrides.partColors?.[target];
+      ? { [target]: style.customBaseColor }
+      : (preferences.themeOverrides.partColors ?? {});
+  const baseCandidates = PART_COLOR_POSITIONS.filter(
+    (position) => position.target === target,
+  ).flatMap((position) => {
+    const color = partColorAt(colorTree, position);
+    return color === undefined ? [] : [color];
+  });
   const sounds: readonly OklchValue[] | undefined =
     style.soundSource === 'none'
       ? []
       : style.soundSource === 'pitch-class'
         ? preferences.pitchClassColors
         : preferences.themeOverrides.trackPalette;
-  let D: OklchValue | null = null;
-  if (style.baseIntensity === 0) D = background ?? null;
-  else if (style.baseIntensity === 1) D = base ?? null;
-  else if (background && base) {
-    D = mixOklabPremultiplied(background, base, style.baseIntensity);
-    if (D === null) return `${target}.baseIntensity`;
-  }
+  let D: readonly (OklchValue | null)[] = [];
+  if (style.baseIntensity === 0) D = background ? [background] : [];
+  else if (style.baseIntensity === 1) D = baseCandidates;
+  else if (background)
+    D = baseCandidates.map((base) =>
+      mixOklabPremultiplied(background, base, style.baseIntensity),
+    );
+  if (D.some((color) => color === null)) return `${target}.baseIntensity`;
   let mixedColors: readonly (OklchValue | null)[] = [];
   if (style.soundSource === 'none' || style.soundIntensity === 0) {
-    if (D !== null) mixedColors = [D];
+    mixedColors = D;
   } else if (style.soundIntensity === 1 && sounds !== undefined) {
     mixedColors = sounds;
-  } else if (D !== null && sounds !== undefined) {
-    const baseTone = D;
-    mixedColors = sounds.map((sound) =>
-      mixOklabPremultiplied(baseTone, sound, style.soundIntensity),
+  } else if (sounds !== undefined) {
+    mixedColors = D.flatMap((base) =>
+      base === null
+        ? []
+        : sounds.map((sound) =>
+            mixOklabPremultiplied(base, sound, style.soundIntensity),
+          ),
     );
   }
   if (mixedColors.some((color) => color === null))
     return `${target}.soundIntensity`;
   for (const color of mixedColors) {
-    if (!color) continue;
+    if (color === null) continue;
     const outside = style.outsideScale.enabled
       ? color.c * style.outsideScale.modulation.chromaScale
       : color.c;
@@ -827,22 +983,23 @@ export function parseThemeOverrides(
         'appearance.themeOverrides.partColors',
         diagnostics,
       );
-      const next: Partial<Record<AppearanceTarget, OklchValue>> = {
+      const next: Record<string, unknown> = {
         ...partColors,
       };
       for (const target of COLOR_TARGETS) {
-        const color = readLeaf(
-          value.partColors,
-          target,
-          partColors?.[target],
-          parseOklchValue,
+        if (!(target in value.partColors)) continue;
+        const color = readColorTree(
+          value.partColors[target],
+          undefined,
+          PART_COLOR_SHAPES[target],
           'appearance.themeOverrides.partColors.' + target,
           '対象別テーマ色が不正です。',
           diagnostics,
+          'use-fallback',
         );
         if (color !== undefined) next[target] = color;
       }
-      partColors = Object.freeze(next);
+      partColors = Object.freeze(next) as ThemeOverrides['partColors'];
     }
   }
 

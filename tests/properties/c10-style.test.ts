@@ -21,6 +21,10 @@ import { deepFreeze } from '../fixtures/project';
 
 const config = createDefaultAppConfig();
 const themes = createThemePresets();
+const keyColors = (color: OklchValue) => ({
+  white: { inScale: color, outsideScale: color },
+  black: { inScale: color, outsideScale: color },
+});
 
 function appearanceWith(patch: AppearancePatch): ResolvedAppearance {
   const result = applyConfigPatch(config, deepFreeze({ appearance: patch }));
@@ -158,7 +162,7 @@ test('zero-alpha endpoint components do not leak into an interior mix', () => {
               },
               keyboard: {
                 baseSource: 'custom',
-                customBaseColor,
+                customBaseColor: keyColors(customBaseColor),
                 baseIntensity: weight,
                 soundSource: 'none',
                 soundIntensity: 0,
@@ -194,7 +198,7 @@ test('two transparent endpoints mix to transparent black and weights preserve ex
           themeOverrides: { colors: { background: left } },
           keyboard: {
             baseSource: 'custom',
-            customBaseColor: right,
+            customBaseColor: keyColors(right),
             baseIntensity: weight,
             soundSource: 'none',
             soundIntensity: 0,
@@ -209,7 +213,7 @@ test('two transparent endpoints mix to transparent black and weights preserve ex
             themeOverrides: { colors: { background: left } },
             keyboard: {
               baseSource: 'custom',
-              customBaseColor: right,
+              customBaseColor: keyColors(right),
               baseIntensity: 0,
               soundSource: 'none',
               soundIntensity: 0,
@@ -223,7 +227,7 @@ test('two transparent endpoints mix to transparent black and weights preserve ex
             themeOverrides: { colors: { background: left } },
             keyboard: {
               baseSource: 'custom',
-              customBaseColor: right,
+              customBaseColor: keyColors(right),
               baseIntensity: 1,
               soundSource: 'none',
               soundIntensity: 0,

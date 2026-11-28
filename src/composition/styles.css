@@ -1942,6 +1942,11 @@ dialog h2 {
   white-space: nowrap;
 }
 
+.appearance-outside-scale-checkbox {
+  white-space: normal;
+  word-break: keep-all;
+}
+
 .appearance-mix-strength .slider-number-field {
   min-width: 0;
 }
@@ -1953,39 +1958,76 @@ dialog h2 {
   accent-color: var(--color-selection-outline);
 }
 
-.appearance-adjustment-toggle {
+.appearance-base-color-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--appearance-space-row);
-}
-
-.appearance-adjustment-pair {
-  position: relative;
-  display: block;
-  min-width: 0;
-  padding-top: 2px;
-}
-
-.appearance-adjustment-pair > .appearance-adjustments {
-  min-width: 0;
-}
-
-.appearance-adjustment-pair > .appearance-adjustments > summary {
-  padding-left: 2.5em;
-}
-
-.appearance-adjustment-pair > .appearance-checkbox-field {
-  position: absolute;
-  top: 3px;
-  left: 0;
-}
-
-.appearance-target-color {
-  display: flex;
-  width: fit-content;
+  width: max-content;
   max-width: 100%;
+  min-width: 0;
+  grid-template-columns: repeat(3, max-content);
   align-items: center;
+  justify-items: center;
+  gap: var(--appearance-space-row) var(--appearance-space-group);
+}
+
+.appearance-base-color-grid[data-columns='2'] {
+  grid-template-columns: repeat(2, max-content);
+}
+
+.appearance-base-color-heading {
+  min-width: 0;
+  color: var(--color-muted-text);
+  font-size: var(--type-control-label);
+  text-align: center;
+  white-space: nowrap;
+}
+
+.appearance-base-color-row-label {
+  justify-self: start;
+  color: var(--color-muted-text);
+  font-size: var(--type-control-label);
+  white-space: nowrap;
+  word-break: keep-all;
+}
+
+.appearance-center-control {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: center;
   gap: var(--appearance-space-item);
+  font-size: var(--type-control-label);
+  white-space: normal;
+  word-break: keep-all;
+  text-align: center;
+}
+
+.appearance-center-control input {
+  width: 16px;
+  min-height: 16px;
+  margin: 0;
+  accent-color: var(--color-selection-outline);
+}
+
+.appearance-base-color-grid .appearance-color-editor {
+  justify-self: center;
+}
+
+.appearance-outside-scale-checkbox > span {
+  display: block;
+}
+
+@media (max-width: 360px) {
+  .appearance-outside-scale-checkbox > span {
+    max-width: 5em;
+  }
+}
+
+.appearance-note-color-row {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--appearance-space-group);
+  flex-wrap: wrap;
 }
 
 .appearance-adjustments > summary {
@@ -2192,7 +2234,7 @@ dialog h2 {
   gap: var(--appearance-space-group);
 }
 
-.appearance-opacity-group h4 {
+.appearance-opacity-heading {
   margin: 0 0 var(--appearance-space-item);
   font-size: var(--appearance-heading-size);
 }
