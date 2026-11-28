@@ -123,7 +123,7 @@ const DEFAULT_VELOCITY_LANE_MINIMIZED = true satisfies boolean;
 const DEFAULT_VELOCITY_LANE_HEIGHT_PX = 96 satisfies number;
 const DEFAULT_VELOCITY_KEY_STEP = 10 satisfies number;
 const DEFAULT_DRAG_THRESHOLD_PX = 4 satisfies number;
-const DEFAULT_BAR_NAVIGATION_REPEAT_MS = 500 satisfies number;
+const DEFAULT_PREVIOUS_BAR_HEAD_THRESHOLD_MS = 500 satisfies number;
 const DEFAULT_PITCH_ROW_HEIGHT_PX = 16 satisfies number;
 const MIN_PITCH_ROW_HEIGHT_PX = 6 satisfies number;
 const MAX_PITCH_ROW_HEIGHT_PX = 40 satisfies number;
@@ -335,7 +335,7 @@ export function createDefaultInteractionConfig(): InteractionConfig {
     maxTempoBpm: DEFAULT_MAX_TEMPO_BPM,
     maxMeterNumerator: DEFAULT_MAX_METER_NUMERATOR,
     meterDenominators: DEFAULT_METER_DENOMINATORS,
-    barNavigationRepeatMs: DEFAULT_BAR_NAVIGATION_REPEAT_MS,
+    previousBarHeadThresholdMs: DEFAULT_PREVIOUS_BAR_HEAD_THRESHOLD_MS,
   });
 }
 

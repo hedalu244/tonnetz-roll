@@ -606,7 +606,7 @@ export type InteractionConfig = Readonly<{
   maxTempoBpm: number;
   maxMeterNumerator: number;
   meterDenominators: readonly number[];
-  barNavigationRepeatMs: number;
+  previousBarHeadThresholdMs: number;
 }>;
 
 export type AudioConfig = Readonly<{

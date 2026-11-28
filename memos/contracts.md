@@ -996,7 +996,7 @@ timelineSelection: readonly TimelinePointRef[];
 
 **契約テスト C12:** controllerのsnapshot・通知・disposeと非同期処理の順序を保証する。再生、編集、設定、読込、保存、試聴、録音をまたぐ操作で状態・履歴・過去snapshotを保つことを検証する。
 
-再生中の前後小節は `UserPreferences.barNavigationFromPlaybackHead` が有効ならコマンド時のAudioPort時計を基準とし、連打補正は `UserPreferences.seekPlaybackOnHeadMove` も有効な場合だけ行う。グリッド移動は常に編集ヘッド基準である。`seekPlaybackOnHeadMove` が有効なら小節/グリッド移動、先頭/末尾、時間軸位置指定の確定時に新runへシークし、録音中は共通gateで抑止する。ドラッグ途中・取消、ノート/変化点編集、Undo/Redoではシークしない。計画成功後は旧再生runだけを取り消し新しい初回予約を作る。計画の失敗では旧runを保ち、新runの予約失敗では通知して再生を停止する。再生停止副作用と出力先全体の停止を呼ばず、通常のseekでは試聴runを保つ。
+再生中の前後小節は `UserPreferences.barNavigationFromPlaybackHead` が有効ならコマンド時のAudioPort時計を基準とする。これに加えて `UserPreferences.seekPlaybackOnHeadMove` が有効で非録音なら、前小節は小節頭から現在位置までの楽曲時間に応じて、現在位置以下で最も近い小節頭またはその直前の小節頭へ移動する。閾値以下(境界を含む)では直前へ移り、超過時は現在小節頭へ移る。判定は毎回の現在位置だけを使い、1操作で見送る小節頭は最大1つである。次小節には閾値を適用しない。グリッド移動は常に編集ヘッド基準である。`seekPlaybackOnHeadMove` が有効なら小節/グリッド移動、先頭/末尾、時間軸位置指定の確定時に新runへシークし、録音中は共通gateで抑止する。ドラッグ途中・取消、ノート/変化点編集、Undo/Redoではシークしない。計画成功後は旧再生runだけを取り消し新しい初回予約を作る。計画の失敗では旧runを保ち、新runの予約失敗では通知して再生を停止する。再生停止副作用と出力先全体の停止を呼ばず、通常のseekでは試聴runを保つ。
 
 `playFromInsertedNotes` は再生中にノート入力・貼付・複製・MIDIステップ入力が確定したとき、主commandに含まれる新規ノートの最小startへ1回シークする。重なり補正前の主入力を使い、完全重複のno-op確定にも適用する。既存編集、取消、失敗、Undo/Redo、録音中はシークしない。入力後の編集ヘッド位置はこのシークと独立する。
 

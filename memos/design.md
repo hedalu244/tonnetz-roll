@@ -367,7 +367,7 @@ coreとadapterの大きなモジュールも、変更の単位で分ける。
 
 既定値は `composition/defaults` に集約し、`as const satisfies ...` 等で型検査する。CSS、テスト、変換関数に同じ値を重ねて直書きしない。ロジックの意味を持つ数値には名前・単位・根拠を付ける。式の0/1や添字まで無意味に定数化する必要はない。
 
-再生中の小節移動基準、ヘッド移動時のシーク、ノート入力後のシークは `UserPreferences` に保存し、`createDefaultSession` も同じ既定値を使う。連打補正窓は `InteractionConfig.barNavigationRepeatMs` に置く。設定更新はsessionの値を保存するだけで、再生runを変更しない。
+再生中の小節移動基準、ヘッド移動時のシーク、ノート入力後のシークは `UserPreferences` に保存し、`createDefaultSession` も同じ既定値を使う。前小節の再生位置判定閾値は `InteractionConfig.previousBarHeadThresholdMs` に置く。設定更新はsessionの値を保存するだけで、再生runを変更しない。
 
 <a id="section-8-2"></a>
 ### 8.2 初期値
@@ -853,7 +853,7 @@ runtimeに長さ・ベロシティの記憶を持つ。新規入力(ポインタ
 
 純粋な `seekTransport` は再生位置変更用に新Runの時間原点と計画を指定tickから作る。loop範囲と計画は開始時のhelpersを共有し、明示loop終端ちょうどだけ始端へ正規化する。詳しい戻り値と境界保証は[contracts C07](contracts.md#section-7-7)を参照。
 
-再生中の明示ヘッド移動はRuntimeの専用seek経路で扱う。録音中は共通gateで抑止し、seek計画の失敗までは旧runを維持する。計画成功後は旧runの予約とtimerを解除して新runをactivateする。新runの予約に失敗した場合は通知して停止する。`beforePlaybackStop` と発音先全体のstopは通さず、通常のseekでは試聴runを保つ。小節移動の音声クロック基準はコマンド操作時の `AudioPort.now()` から求める。連打補正は `barNavigationFromPlaybackHead` と `seekPlaybackOnHeadMove` の両方が有効な場合に限り、同方向・同run・同Project・同loop条件で `InteractionConfig.barNavigationRepeatMs` の範囲内にあるシーク先を次の基準にする。
+再生中の明示ヘッド移動はRuntimeの専用seek経路で扱う。録音中は共通gateで抑止し、seek計画の失敗までは旧runを維持する。計画成功後は旧runの予約とtimerを解除して新runをactivateする。新runの予約に失敗した場合は通知して停止する。`beforePlaybackStop` と発音先全体のstopは通さず、通常のseekでは試聴runを保つ。小節移動の音声クロック基準はコマンド操作時の `AudioPort.now()` から求める。`barNavigationFromPlaybackHead` と `seekPlaybackOnHeadMove` が有効な非録音の前小節移動では、現在tickの小数部を保って小節頭までの楽曲秒を比較し、判定閾値以内なら現在小節頭を1つ見送り、超過なら現在小節頭を選ぶ。判定にシーク履歴は使わず、次小節と他の移動には閾値を適用しない。
 
 ノート入力後のシークは、入力・貼付・複製・MIDIステップ入力の確定境界で主commandの新規ノートだけを調べ、重なり補正前の最小startへ一度行う。既存ノート編集、Undo/Redo、取消、失敗、録音中では行わない。編集結果を状態へ反映してから、シーク先の発音計画を作る。
 

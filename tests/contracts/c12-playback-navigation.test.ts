@@ -2,10 +2,13 @@ import { describe, expect, test } from 'vitest';
 import { makeAudioSeconds, ok } from '../../src/core/model';
 import type { Tick, TickDuration } from '../../src/core/model';
 import { tickToX } from '../../src/core/geometry';
+import { tickToSeconds } from '../../src/core/timeline';
 import type { AudioPort } from '../../src/ports';
 import {
   createDefaultProject,
   createDefaultSession,
+  createDefaultAudioConfig,
+  createDefaultTimelineDefaults,
 } from '../../src/composition/defaults';
 import {
   createRuntime,
@@ -112,11 +115,11 @@ describe('C12 playback head navigation', () => {
     },
   );
 
-  test('repeats backward bar seeks from the previous seek destination only for A+B', async () => {
+  test('uses the live playback position for every backward bar seek', async () => {
     const project = createDefaultProject();
     const note = noteFor(
       project,
-      'repeat-navigation',
+      'current-position-navigation',
       { two: 0, three: 0 },
       { duration: 50_000 as TickDuration },
     );
@@ -137,7 +140,7 @@ describe('C12 playback head navigation', () => {
         audio,
         nextRunId: (() => {
           let id = 0;
-          return () => `repeat-${++id}`;
+          return () => `position-${++id}`;
         })(),
       },
     );
@@ -157,11 +160,11 @@ describe('C12 playback head navigation', () => {
     editor.dispose();
   });
 
-  test('does not accumulate backward bar navigation when playback seeking is off', async () => {
+  test('does not apply the playback-head threshold when playback seeking is off', async () => {
     const project = createDefaultProject();
     const note = noteFor(
       project,
-      'repeat-without-seek',
+      'without-playback-seek',
       { two: 0, three: 0 },
       { duration: 50_000 as TickDuration },
     );
@@ -229,13 +232,13 @@ describe('C12 playback head navigation', () => {
     dispatch(editor, { type: 'shortcut', command: 'head-previous-bar' });
 
     expect(firstHead).toBe(23040);
-    expect(editor.getSnapshot().editor.session.editHead).toBe(23040);
+    expect(editor.getSnapshot().editor.session.editHead).toBe(19200);
     expect(cancelled).toHaveLength(2);
     expect(scheduled).toHaveLength(3);
     editor.dispose();
   });
 
-  test('does not reuse a bar seek after the repeat window expires', async () => {
+  test('returns to a nearby bar head after a long gap between actions', async () => {
     const project = createDefaultProject();
     const note = noteFor(
       project,
@@ -263,12 +266,57 @@ describe('C12 playback head navigation', () => {
     await Promise.resolve();
     now = 3.1;
     dispatch(editor, { type: 'shortcut', command: 'head-previous-bar' });
-    now = 4;
+    now = 5.4;
     dispatch(editor, { type: 'shortcut', command: 'head-previous-bar' });
 
     expect(editor.getSnapshot().editor.session.editHead).toBe(19200);
     expect(scheduled).toHaveLength(3);
     editor.dispose();
+  });
+
+  test('applies the threshold to musical time from the current bar line', async () => {
+    const project = createDefaultProject();
+    const note = noteFor(
+      project,
+      'threshold-navigation',
+      { two: 0, three: 0 },
+      { duration: 50_000 as TickDuration },
+    );
+    const barStart = 19_200;
+    const timelineDefaults = createDefaultTimelineDefaults();
+    const editorAt = async (elapsed: number, seek = true) => {
+      let now = 0;
+      const { audio } = playbackAudio(() => now);
+      const editor = createRuntime(
+        deepFreeze({
+          project: { ...project, notes: [note] },
+          session: {
+            ...createDefaultSession(project),
+            barNavigationFromPlaybackHead: true,
+            seekPlaybackOnHeadMove: seek,
+          },
+        }),
+        undefined,
+        { audio },
+      );
+      dispatch(editor, { type: 'shortcut', command: 'toggle-playback' });
+      await Promise.resolve();
+      await Promise.resolve();
+      now =
+        tickToSeconds(project, barStart, timelineDefaults) +
+        elapsed +
+        createDefaultAudioConfig().startLeadSeconds;
+      dispatch(editor, { type: 'shortcut', command: 'head-previous-bar' });
+      const head = editor.getSnapshot().editor.session.editHead;
+      editor.dispose();
+      return head;
+    };
+
+    expect(await editorAt(0.2)).toBe(15360);
+    expect(await editorAt(0)).toBe(15360);
+    expect(await editorAt(0.5)).toBe(15360);
+    expect(await editorAt(0.5001)).toBe(barStart);
+    expect(await editorAt(0.2, false)).toBe(barStart);
   });
 
   test('blocks playback seeking while recording even when the seek setting is on', async () => {

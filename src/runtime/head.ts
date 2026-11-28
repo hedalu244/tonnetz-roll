@@ -8,7 +8,6 @@ import { xToTick } from '../core/geometry';
 import type { TimeAxis } from '../core/geometry';
 import type { HeadScrubState as HeadScrubReducerState } from '../application/interaction';
 import type { Tick } from '../core/model';
-import type { RunId } from '../core/model';
 import type { PlayingState } from '../application/transport';
 import {
   gridLineAfter,
@@ -16,7 +15,9 @@ import {
   gridMap,
   lastNoteEnd,
   barLineAfter,
+  barLineAtOrBefore,
   barLineBefore,
+  tickToSeconds,
 } from '../core/timeline';
 import type { EditorRuntimeContext } from './context';
 import { currentSnapPolicy } from './snap-policy';
@@ -54,18 +55,9 @@ export function createHead(
   moveHead(head: Tick): void;
   revealHead(head: Tick): void;
   pagePlaybackHead(head: Tick): void;
-  resetNavigationRepeat(): void;
   handleShortcut(command: string): boolean;
 }> {
   let headScrub: ActiveHeadScrub | null = null;
-  let repeat: Readonly<{
-    direction: -1 | 1;
-    tick: Tick;
-    at: number;
-    runId: RunId;
-    project: EditorRuntimeContext['state']['editor']['project'];
-    loopKey: string | null;
-  }> | null = null;
 
   function updateHead(head: Tick): void {
     context.updateSession({ editHead: head });
@@ -99,7 +91,6 @@ export function createHead(
       return false;
     const head = tickAtScrubPoint(x);
     if (head !== null) {
-      repeat = null;
       updateHead(head);
       maybeSeek(head);
     }
@@ -175,24 +166,21 @@ export function createHead(
   }
 
   function moveHead(head: Tick): void {
-    repeat = null;
     updateHead(head);
     revealHead(head);
     maybeSeek(head);
   }
 
-  function maybeSeek(head: Tick): boolean {
+  function maybeSeek(head: Tick): void {
     if (
       context.state.editor.session.seekPlaybackOnHeadMove &&
       dependencies.isPlaying() &&
       !dependencies.isRecording()
     )
-      return dependencies.seekPlayback(head);
-    return false;
+      dependencies.seekPlayback(head);
   }
 
   function seek(direction: -1 | 1): void {
-    repeat = null;
     const current = context.state.editor.session.editHead;
     const grid = gridMap(
       context.state.editor.project,
@@ -215,69 +203,61 @@ export function createHead(
     const session = context.state.editor.session;
     const project = context.state.editor.project;
     const transport = dependencies.playbackTransport();
-    const now = context.ports.audio.now();
     const playingFromClock =
       session.barNavigationFromPlaybackHead &&
       dependencies.isPlaying() &&
       transport !== null;
     let base = session.editHead;
+    let destinationTick: Tick | null = null;
     if (playingFromClock && transport !== null) {
-      const tick = playbackTick(transport, now);
-      const canRepeat =
-        session.seekPlaybackOnHeadMove &&
-        !dependencies.isRecording() &&
-        repeat !== null &&
-        repeat.direction === direction &&
-        repeat.runId === transport.runId &&
-        repeat.project === project &&
-        repeat.loopKey ===
-          (session.loopEnabled
-            ? session.loop === null
-              ? 'whole-song'
-              : `${session.loop.start}:${session.loop.end}`
-            : null) &&
-        now >= repeat.at &&
-        (now - repeat.at) * 1000 <=
-          context.initial.interaction.barNavigationRepeatMs;
-      if (canRepeat && repeat !== null) base = repeat.tick;
-      else if (tick !== null) {
+      const tick = playbackTick(transport, context.ports.audio.now());
+      if (tick !== null) {
         const converted = makeTick(Math.floor(tick));
-        if (converted.ok) base = converted.value;
+        if (converted.ok) {
+          base = converted.value;
+          if (
+            direction < 0 &&
+            session.seekPlaybackOnHeadMove &&
+            !dependencies.isRecording()
+          ) {
+            const barStart = barLineAtOrBefore(
+              project,
+              converted.value,
+              context.initial.timelineDefaults,
+            );
+            const elapsed =
+              tickToSeconds(project, tick, context.initial.timelineDefaults) -
+              tickToSeconds(
+                project,
+                barStart,
+                context.initial.timelineDefaults,
+              );
+            destinationTick =
+              elapsed <=
+              context.initial.interaction.previousBarHeadThresholdMs / 1000
+                ? barLineBefore(
+                    project,
+                    barStart,
+                    context.initial.timelineDefaults,
+                  )
+                : barStart;
+          }
+        }
       }
     }
     const destination = makeTick(
-      direction < 0
-        ? barLineBefore(project, base, context.initial.timelineDefaults)
-        : barLineAfter(project, base, context.initial.timelineDefaults),
+      destinationTick ??
+        (direction < 0
+          ? barLineBefore(project, base, context.initial.timelineDefaults)
+          : barLineAfter(project, base, context.initial.timelineDefaults)),
     );
     if (!destination.ok) {
       context.addNotice(destination.error.message);
-      repeat = null;
       return;
     }
     updateHead(destination.value);
     revealHead(destination.value);
-    const didSeek = maybeSeek(destination.value);
-    const nextTransport = dependencies.playbackTransport();
-    if (
-      didSeek &&
-      playingFromClock &&
-      session.seekPlaybackOnHeadMove &&
-      nextTransport !== null
-    )
-      repeat = Object.freeze({
-        direction,
-        tick: nextTransport.startTick,
-        at: context.ports.audio.now(),
-        runId: nextTransport.runId,
-        project,
-        loopKey: session.loopEnabled
-          ? session.loop === null
-            ? 'whole-song'
-            : `${session.loop.start}:${session.loop.end}`
-          : null,
-      });
-    else repeat = null;
+    maybeSeek(destination.value);
   }
 
   function pagePlaybackHead(head: Tick): void {
@@ -295,10 +275,6 @@ export function createHead(
         head,
       ),
     );
-  }
-
-  function resetNavigationRepeat(): void {
-    repeat = null;
   }
 
   function handleShortcut(command: ShortcutCommand): boolean {
@@ -338,7 +314,6 @@ export function createHead(
     moveHead,
     revealHead,
     pagePlaybackHead,
-    resetNavigationRepeat,
     handleShortcut,
   });
 

@@ -135,7 +135,6 @@ export function createIntentRouter(dependencies: IntentRouterDependencies) {
         return;
       case 'update-playback-navigation':
         dependencies.settings.handleIntent(intent);
-        dependencies.head.resetNavigationRepeat();
         return;
       case 'load-soundfont':
       case 'unload-soundfont':
