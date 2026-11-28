@@ -19,6 +19,7 @@
 | MIDIデバイス | Web MIDI API(入力・出力) | ファイル入出力とは独立。利用可否・接続許可を実行時に確認する。portの公開型にWeb MIDIの型を出さず、ネイティブ側も同じportを実装する(P10、未実装)(第13.5節)。[仕様](https://www.w3.org/TR/webmidi/) |
 | テスト | Vitest + fast-check、重要な操作経路のみPlaywright | 純粋な契約・数学的性質・ブラウザ操作を分担。[Vitest](https://vitest.dev/guide/)、[fast-check](https://fast-check.dev/docs/introduction/)、[Playwright](https://playwright.dev/docs/intro) |
 | 品質・依存管理 | ESLint、Prettier、dependency-cruiser、npm、lockfile | 単一パッケージ。公開境界をlintで制約。Node.jsと依存の版は、Node指定・`packageManager`・lockfileで固定している |
+| 配布 | GitHub Pages。`release` ブランチの静的ビルドを配信する | サーバーを持たずにβ版を配る。Viteのビルドは相対パス(`base: './'`)で出力し、リポジトリ名のサブパスでも読み込めるようにする。公開とリリースの手順は[plan 第10.7節](plan.md#section-10-7)。[GitHub Pages](https://docs.github.com/en/pages) |
 | デスクトップ | デスクトップ用シェル(P10、未実装) | WebのUIとコアを共有し、ファイル・CLI・MIDI入出力をネイティブ側に置く(第13.5節)。 |
 
 <a id="section-4"></a>

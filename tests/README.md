@@ -35,4 +35,6 @@ AudioWorklet の中で動く部品(`src/adapters/soundfont/queue.ts` と、port 
 
 master へ送る前には `npm run check:full` を通す。これは `npm run check` と `npm run test:e2e` を実行する。通常作業で毎回 `check:full` や全 E2E を実行する必要はない。作業報告には実行したコマンドと結果を記し、省略した検査があれば理由を書く。
 
+`release` へ送るのは、`check:full` を通した master のコミットだけとする。Pages へ配信するワークフローはビルドだけを行い、検査をしない。リリースで保存形式の版を上げたときは、公開済みの各版の保存データを読む契約テストを足す。手順は [plan.md 第10.7節](../memos/plan.md#section-10-7) に従う。
+
 変更と対応するテスト・文書は1タスク単位にまとめ、無関係な変更を混ぜない。関連検査はコミット単位で済ませ、全件検査は master 統合前に行う。実装エージェントはコミット、ステージ、push、ブランチ操作を行わず、レビュー担当またはユーザーが扱う。

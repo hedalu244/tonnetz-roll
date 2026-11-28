@@ -52,6 +52,8 @@ function soundFontWorkletPlugin(): Plugin {
 }
 
 export default defineConfig({
+  // GitHub Pages はリポジトリ名のサブパスから配信するので、配信先に依存しない相対パスで出力する。
+  base: './',
   plugins: [react(), soundFontWorkletPlugin()],
   test: {
     environment: 'node',
